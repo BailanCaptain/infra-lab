@@ -94,13 +94,19 @@ test("三维标注在窄屏、旋转和复位后仍与层、算子一一对应",
     await inspectLabels(page);
   };
   await rotate();
-  await button(page, "计算演示").click();
+  await button(page, "单层结构").click();
   await rotate();
   await expect(page.locator('.mx-caption[data-key="op"]')).toHaveCount(17);
   for (const width of [320, 428, 1024, 1280, 1440]) {
     await page.setViewportSize({ width, height: width >= 1024 ? 768 : 856 });
     await expect(page.locator(".mx-caption").first()).toBeVisible();
     await inspectLabels(page);
+    await assertNoHorizontalOverflow(page);
+  }
+  await button(page, "计算演示").click();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: width >= 1024 ? 768 : 856 });
+    await expect(page.locator(".mx-compute-svg")).toBeVisible();
     await assertNoHorizontalOverflow(page);
   }
   expect(errors).toEqual([]);
@@ -118,10 +124,13 @@ test("同一播放位置驱动输入、执行和写出，回退时撤销后续�
   });
   await page.goto("/#/tools?view=model");
   await button(page, "计算演示").click();
+  await expect(page.locator(".mx-rank-lane")).toHaveCount(4);
   const time = page.getByLabel("计算步骤");
   const played = page.locator(".mx-play");
-  const active = page.locator('.mx-caption[data-state="selected"]');
-  await expect(active).toHaveAttribute("aria-label", "Embedding");
+  const active = page.locator('.mx-step-pill[aria-selected="true"]');
+  await expect(active).toContainText("Embedding");
+  await button(page, "逻辑单卡").click();
+  await expect(page.locator(".mx-rank-lane")).toHaveCount(1);
   const jump = async (n: number) =>
     time.evaluate((el: HTMLInputElement, value) => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -130,30 +139,26 @@ test("同一播放位置驱动输入、执行和写出，回退时撤销后续�
     }, n);
   await jump(5.49);
   await expect(played).toHaveAttribute("data-phase", "read");
-  await expect(active).toHaveAttribute("aria-label", "GDN 递推");
-  await expect(page.locator('.mx-wire.route[data-state="in"]')).toHaveCount(2);
-  await expect(page.locator('.mx-caption[data-state="input"]')).toHaveCount(2);
+  await expect(active).toContainText("GDN 递推");
+  await expect(page.locator(".mx-sources button")).toHaveCount(2);
   await time.press("ArrowRight");
   await expect(played).toHaveAttribute("data-phase", "process");
   await jump(5.8);
   await expect(played).toHaveAttribute("data-phase", "write");
-  await expect(played).not.toContainText("已写出");
-  await jump(5.96);
-  await expect(played).toContainText("已写出");
+  await expect(page.locator(".mx-consumers .mx-consumer-chip[data-writing]")).toHaveCount(1);
   await jump(12.23);
-  await expect(page.locator('.mx-wire.route[data-state="in"]')).toHaveCount(3);
+  await expect(page.locator(".mx-sources button")).toHaveCount(3);
   await page.locator(".mx-sources").getByRole("button", { name: "Top 10 路由" }).click();
   await expect(time).toHaveValue("9");
   await time.press("End");
   await expect(played).toContainText("本层完成");
-  await expect(page.locator('.mx-wire.route[data-state="next"]')).toHaveCount(0);
   await page.getByLabel("播放速度").selectOption("2");
   await button(page, "重播").click();
   await expect.poll(async () => Number(await time.inputValue())).toBeLessThan(2);
   await button(page, "暂停").click();
   await time.press("Home");
-  await expect(page.locator('.mx-caption[data-state="done"]')).toHaveCount(0);
-  await expect(active).toHaveAttribute("aria-label", "Embedding");
+  await expect(page.locator(".mx-step-pill[data-done]")).toHaveCount(0);
+  await expect(active).toContainText("Embedding");
   expect(errors).toEqual([]);
 });
 
@@ -214,22 +219,22 @@ test("进度条快速跳转时当前算子和标签同帧进入视口", async ({
   await page.setViewportSize({ width: 1280, height: 690 });
   await page.goto(ds);
   await button(page, "计算演示").click();
-  await page.locator(".mx-caption[data-state=selected]").waitFor();
+  await page.locator('.mx-step-pill[aria-selected="true"]').waitFor();
   const audit = await page.locator(".mx-play").evaluate(async (bar) => {
-    const field = document.querySelector<HTMLElement>(".mx-field")!;
+    const strip = document.querySelector<HTMLElement>(".mx-step-strip")!;
     const slider = bar.querySelector<HTMLInputElement>(".mx-timeline input")!;
     const records: number[] = [];
     const clipped: number[] = [];
     const observer = new MutationObserver(() => {
-      const selected = field.querySelector<HTMLElement>(".mx-caption[data-state=selected]")!;
+      const selected = strip.querySelector<HTMLElement>('.mx-step-pill[aria-selected="true"]')!;
       const step = Number(bar.dataset.step);
       records.push(step);
       const label = selected.getBoundingClientRect();
-      const frame = field.getBoundingClientRect();
+      const frame = strip.getBoundingClientRect();
       if (
-        Number(selected.dataset.id) !== step ||
-        label.top < frame.top - 1 ||
-        label.bottom > frame.bottom + 1
+        Number(selected.dataset.stepIndex) !== step ||
+        label.left < frame.left - 2 ||
+        label.right > frame.right + 2
       )
         clipped.push(step);
     });
@@ -265,16 +270,16 @@ test("右侧详情上下游跳转与计算演示播放头、三维选中态同�
   await detail.getByRole("button", { name: "跳转到下游算子 CSA2 · 写入 注意力", exact: true }).click();
   await expect(detail.locator("h2")).toContainText("CSA2 · 写入 注意力");
   await expect(page.locator(".mx-play")).toHaveAttribute("data-step", "8");
-  await expect(page.locator(".mx-timeline")).toContainText("09 / 17");
+  await expect(page.locator(".mx-timeline")).toContainText(/09 \/ \d+/);
   await expect(slider).toHaveValue("8");
-  await expect(page.locator('.mx-3d .mx-caption[data-state="selected"]')).toHaveAttribute("data-id", "8");
+  await expect(page.locator('.mx-step-pill[aria-selected="true"]')).toHaveAttribute("data-step-index", "8");
 
   await detail.getByRole("button", { name: "跳转到上游算子 稀疏索引", exact: true }).click();
   await expect(detail.locator("h2")).toContainText("稀疏索引");
   await expect(page.locator(".mx-play")).toHaveAttribute("data-step", "7");
-  await expect(page.locator(".mx-timeline")).toContainText("08 / 17");
+  await expect(page.locator(".mx-timeline")).toContainText(/08 \/ \d+/);
   await expect(slider).toHaveValue("7");
-  await expect(page.locator('.mx-3d .mx-caption[data-state="selected"]')).toHaveAttribute("data-id", "7");
+  await expect(page.locator('.mx-step-pill[aria-selected="true"]')).toHaveAttribute("data-step-index", "7");
 
   // Mid-playback jump: start playing, then click downstream chip and verify same-frame pause + lockstep ([P1-01])
   await page.locator(".mx-timeline .mx-toggle").click();
@@ -283,8 +288,8 @@ test("右侧详情上下游跳转与计算演示播放头、三维选中态同�
   await expect(page.locator(".mx-timeline .mx-toggle")).toContainText("播放");
   const sameFrameSync = await page.evaluate(() => ({
     playStep: document.querySelector<HTMLElement>(".mx-play")?.dataset.step,
-    selectedCaptionId: document.querySelector<HTMLElement>('.mx-3d .mx-caption[data-state="selected"]')
-      ?.dataset.id,
+    selectedCaptionId: document.querySelector<HTMLElement>('.mx-step-pill[aria-selected="true"]')?.dataset
+      .stepIndex,
     sliderVal: document.querySelector<HTMLInputElement>(".mx-timeline input[type='range']")?.value,
   }));
   expect(sameFrameSync).toEqual({ playStep: "8", selectedCaptionId: "8", sliderVal: "8" });
@@ -308,11 +313,15 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
   await page.setViewportSize({ width: 359, height: 844 });
   await page.goto(ds);
   await button(page, "计算演示").click();
-  await page.locator('.mx-3d .mx-caption[data-state="selected"]').waitFor();
+  const walk = page.locator(".mx-walk");
+  await page.locator('.mx-step-pill[aria-selected="true"]').waitFor();
+  await walk.scrollIntoViewIfNeeded();
 
-  const layerOrderOk = await page.locator("svg.mx-wires").evaluate((svgEl) => {
-    const children = [...svgEl.children].map((c) => c.getAttribute("class"));
-    return children.indexOf("mx-packets") > children.indexOf("mx-wire-paths");
+  const layerOrderOk = await page.locator("svg.mx-compute-svg").evaluate((svgEl) => {
+    const children = [...svgEl.children].map((c) => c.getAttribute("class") ?? c.tagName);
+    const ranksIdx = children.indexOf("mx-zone-ranks");
+    const lastGIdx = children.length - 1;
+    return ranksIdx >= 0 && lastGIdx > ranksIdx;
   });
   expect(layerOrderOk).toBe(true);
 
@@ -328,75 +337,67 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
   for (const pos of [7.25, 7.88, 8.25, 10.5, 16.25]) {
     await seekTo(pos);
     const expectedStep = Math.floor(pos);
-    const selected = page.locator('.mx-3d .mx-caption[data-state="selected"]');
-    await expect(selected).toHaveAttribute("data-id", String(expectedStep));
+    const selected = page.locator('.mx-step-pill[aria-selected="true"]');
+    await expect(selected).toHaveAttribute("data-step-index", String(expectedStep));
 
     const clearance = await page.evaluate(() => {
-      const sel = document.querySelector<HTMLElement>('.mx-3d .mx-caption[data-state="selected"]')!;
+      const sel = document.querySelector<HTMLElement>('.mx-step-pill[aria-selected="true"]')!;
+      const strip = document.querySelector<HTMLElement>(".mx-step-strip")!;
       const dock = document.querySelector<HTMLElement>(".mx-walk .mx-play")!;
       const main = document.querySelector<HTMLElement>("main.mc.st");
       const sr = sel.getBoundingClientRect();
+      const str = strip.getBoundingClientRect();
       const dr = dock.getBoundingClientRect();
       const topLimit = main ? main.getBoundingClientRect().top : 0;
-      return { srTop: sr.top, srBottom: sr.bottom, dockTop: dr.top, topLimit };
+      return {
+        srTop: sr.top,
+        srBottom: sr.bottom,
+        dockTop: dr.top,
+        topLimit,
+        inStrip: sr.left >= str.left - 2 && sr.right <= str.right + 2,
+      };
     });
     expect(clearance.srTop).toBeGreaterThanOrEqual(clearance.topLimit);
     expect(clearance.srBottom).toBeLessThanOrEqual(clearance.dockTop - 4);
+    expect(clearance.inStrip).toBe(true);
 
     if (pos === 7.25 || pos === 7.88) {
-      const packets = await page.locator("svg.mx-wires g.mx-packets .mx-packet").evaluateAll((els) =>
-        els
-          .filter((g) => g.getAttribute("display") !== "none")
-          .map((g) => {
-            const pill = g.querySelector(".mx-packet-pill")!;
-            const box = g.getBoundingClientRect();
-            return {
-              pillH: Number(pill.getAttribute("height") || 0),
-              shortAxis: Math.min(box.width, box.height),
-            };
-          }),
-      );
-      expect(packets.length).toBeGreaterThan(0);
-      for (const pkt of packets) {
-        expect(pkt.pillH).toBeGreaterThanOrEqual(5.5);
-        expect(pkt.shortAxis).toBeGreaterThanOrEqual(5);
-      }
-      // At step 08 (.88), immediate downstream receiver 09 must also sit completely above sticky dock
-      if (pos === 7.88) {
-        const rec09 = await page.evaluate(() => {
-          const c9 = document.querySelector<HTMLElement>('.mx-3d .mx-caption[data-id="8"]')!;
-          const dock = document.querySelector<HTMLElement>(".mx-walk .mx-play")!;
-          return dock.getBoundingClientRect().top - c9.getBoundingClientRect().bottom;
-        });
-        expect(rec09).toBeGreaterThanOrEqual(4);
-      }
-    }
-    if (pos === 16.25) {
-      // [P3-B] Done captions with " ✓" tick must never clip off the left/right edges of .mx-3d
-      const leftMarginOk = await page.evaluate(() => {
-        const hostRect = document.querySelector<HTMLElement>(".mx-3d")!.getBoundingClientRect();
-        return [...document.querySelectorAll<HTMLElement>('.mx-3d .mx-caption[data-state="done"]')].every(
-          (el) => {
-            const r = el.getBoundingClientRect();
-            return r.left >= hostRect.left + 2 && r.right <= hostRect.right - 2;
-          },
+      const visiblePacketPills = await page.locator("svg.mx-compute-svg").evaluate((svgEl) => {
+        const groups = [...svgEl.querySelectorAll<SVGGElement>(":scope > g[pointer-events='none']")].filter(
+          (g) => Number(g.getAttribute("opacity") ?? "0") > 0,
         );
+        const pills: { w: number; h: number }[] = [];
+        for (const g of groups) {
+          for (const rect of g.querySelectorAll("rect")) {
+            const parentOpacity = rect.parentElement?.getAttribute("opacity");
+            if (parentOpacity === "0") continue;
+            pills.push({
+              w: Number(rect.getAttribute("width") || 0),
+              h: Number(rect.getAttribute("height") || 0),
+            });
+          }
+        }
+        return pills;
       });
-      expect(leftMarginOk).toBe(true);
+      expect(visiblePacketPills.length).toBeGreaterThan(0);
+      for (const pkt of visiblePacketPills) {
+        expect(pkt.h).toBeGreaterThanOrEqual(10);
+        expect(pkt.w).toBeGreaterThanOrEqual(20);
+      }
     }
   }
 
   // [P2-B], [P1-B], [P2-A], [P3-A] Continuous resize sweep: 1280 -> 840 (+WikiPanel open/close) -> 428 -> 320
   await page.setViewportSize({ width: 1280, height: 768 });
   await seekTo(7.88);
-  const desktop1280ReceiverOk = await page.evaluate(() => {
-    const field = document.querySelector<HTMLElement>(".mx-field")!;
-    const c8 = document.querySelector<HTMLElement>('.mx-3d .mx-caption[data-id="7"]')!;
-    const c9 = document.querySelector<HTMLElement>('.mx-3d .mx-caption[data-id="8"]')!;
+  const desktop1280StageOk = await page.evaluate(() => {
+    const field = document.querySelector<HTMLElement>(".mx-field-compute")!;
+    const svg = document.querySelector<SVGSVGElement>("svg.mx-compute-svg")!;
     const fr = field.getBoundingClientRect();
-    return c8.getBoundingClientRect().top >= fr.top && c9.getBoundingClientRect().bottom <= fr.bottom + 1;
+    const sr = svg.getBoundingClientRect();
+    return sr.top >= fr.top - 1 && sr.width >= 400 && sr.height >= 160;
   });
-  expect(desktop1280ReceiverOk).toBe(true);
+  expect(desktop1280StageOk).toBe(true);
 
   await page.setViewportSize({ width: 840, height: 768 });
   await page
@@ -418,19 +419,17 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
       const mc = document.querySelector<HTMLElement>("main.mc.st")!.getBoundingClientRect();
       const panel = panelEl.getBoundingClientRect();
       const dock = document.querySelector<HTMLElement>(".mx-walk .mx-play")!.getBoundingClientRect();
-      const c8 = document
-        .querySelector<HTMLElement>('.mx-3d .mx-caption[data-id="7"]')!
-        .getBoundingClientRect();
-      const c9 = document
-        .querySelector<HTMLElement>('.mx-3d .mx-caption[data-id="8"]')!
+      const stage = document.querySelector<HTMLElement>(".mx-compute-stage")!.getBoundingClientRect();
+      const activePill = document
+        .querySelector<HTMLElement>('.mx-step-pill[aria-selected="true"]')!
         .getBoundingClientRect();
       return {
         workbenchWidth: Number(mc.width.toFixed(1)),
         wikiPanelWidth: Number(panel.width.toFixed(1)),
         overlapPx: Number(Math.max(0, mc.right - panel.left).toFixed(2)),
         seamDeltaPx: Number(Math.abs(mc.right - panel.left).toFixed(2)),
-        active08Unobstructed: c8.right <= panel.left + 1 && c8.bottom <= dock.top + 1,
-        receiver09Unobstructed: c9.right <= panel.left + 1 && c9.bottom <= dock.top + 1,
+        active08Unobstructed: activePill.right <= panel.left + 1 && activePill.bottom <= dock.top + 1,
+        receiver09Unobstructed: stage.right <= panel.left + 1,
         dockUnobstructed: dock.right <= panel.left + 1,
         panelInlineWidth: panelEl.style.width,
         dragVar: shell.style.getPropertyValue("--st-wiki-panel-drag-w"),
@@ -756,55 +755,14 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
 
   await page.setViewportSize({ width: 428, height: 856 });
   await seekTo(7.88);
-  const png428 = (await page.screenshot()).toString("base64");
-  const topPrismsPresent = await page.evaluate(async (b64) => {
-    const host = document.querySelector<HTMLElement>(".mx-3d")!.getBoundingClientRect();
-    const svgRect = document.querySelector<SVGSVGElement>(".mx-3d svg.mx-wires")!.getBoundingClientRect();
-    const w01 = document.querySelector<SVGPathElement>('.mx-wire.route[data-from="0"][data-to="1"]')!;
-    const w1617 = document.querySelector<SVGPathElement>('.mx-wire.route[data-from="15"][data-to="16"]')!;
-    const leftX = svgRect.left + w01.getPointAtLength(0).x;
-    const rightX = svgRect.left + w1617.getPointAtLength(w1617.getTotalLength()).x;
-    const y01 = (() => {
-      const r = document
-        .querySelector<HTMLElement>('.mx-3d .mx-caption[data-id="0"]')!
-        .getBoundingClientRect();
-      return (r.top + r.bottom) * 0.5;
-    })();
-    const y02 = (() => {
-      const r = document
-        .querySelector<HTMLElement>('.mx-3d .mx-caption[data-id="1"]')!
-        .getBoundingClientRect();
-      return (r.top + r.bottom) * 0.5;
-    })();
-    const img = new Image();
-    img.src = `data:image/png;base64,${b64}`;
-    await img.decode();
-    const dpr = img.width / window.innerWidth;
-    const c = document.createElement("canvas");
-    c.width = img.width;
-    c.height = img.height;
-    const cx = c.getContext("2d")!;
-    cx.drawImage(img, 0, 0);
-    const bg = cx.getImageData(Math.round(10 * dpr), Math.round((host.top + 8) * dpr), 1, 1).data;
-    const hasPrismPixels = (x: number, y: number) => {
-      let maxDiff = 0;
-      for (let dy = -6; dy <= 6; dy += 2) {
-        for (let dx = -15; dx <= 15; dx += 3) {
-          if (Math.abs(dx) <= 2) continue;
-          const d = cx.getImageData(Math.round((x + dx) * dpr), Math.round((y + dy) * dpr), 1, 1).data;
-          const diff = Math.abs(d[0]! - bg[0]!) + Math.abs(d[1]! - bg[1]!) + Math.abs(d[2]! - bg[2]!);
-          if (diff > maxDiff) maxDiff = diff;
-        }
-      }
-      return maxDiff > 40;
-    };
-    return {
-      op01: hasPrismPixels(leftX, y01),
-      op02: hasPrismPixels(leftX, y02),
-      op17: hasPrismPixels(rightX, y01),
-    };
-  }, png428);
-  expect(topPrismsPresent).toEqual({ op01: true, op02: true, op17: true });
+  const stage428Ok = await page.evaluate(() => {
+    const lanes = document.querySelectorAll("svg.mx-compute-svg .mx-rank-lane");
+    const legend = document.querySelectorAll(".mx-role-legend > span");
+    return { laneCount: lanes.length, legendCount: legend.length };
+  });
+  expect(stage428Ok.laneCount).toBeGreaterThanOrEqual(1);
+  expect(stage428Ok.legendCount).toBe(6);
+  await assertNoHorizontalOverflow(page);
 
   await page.setViewportSize({ width: 320, height: 856 });
   await seekTo(7.88);

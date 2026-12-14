@@ -303,6 +303,10 @@ test("切换版本、模型和硬件时保留适配范围与来源，停止维�
   await expect(info).toContainText("CANN 9.2.1");
   await expect(info).toContainText("PIECEWISE");
   await page.locator(".st-crumb").click();
+  const archiveToggle = page.getByRole("button", { name: /显示历史归档与边缘小规格/ });
+  if (await archiveToggle.isVisible()) {
+    await archiveToggle.click();
+  }
   const model = page.locator(".st-options button").filter({ hasText: "DeepSeek-V3.2" });
   await expect(model).toContainText("停止维护");
   await model.click();

@@ -1,6 +1,6 @@
 import { fmtBytes, kvBytesPerTokenLayer, linearStateBytesPerSeqLayer } from "./analyze";
 import { buildLayerGraph, type LayerGraph, type Operator, type OpKind } from "./graph";
-import { computeEpExpertRange } from "./placement";
+import { computeEpExpertRange, parallelCoordinates } from "./placement";
 import type { AttentionSpec, LayerSpec, MlpSpec, ModelSpec } from "./types";
 
 export type ComputePhase = "prefill" | "decode";
@@ -35,7 +35,14 @@ export interface LayerExecutionConfig {
   contextLen?: number | undefined;
   tp: number;
   ep: number;
+  pp?: number | undefined;
+  dp?: number | undefined;
+  pcp?: number | undefined;
+  dcp?: number | undefined;
+  enableSharedExpertDp?: boolean | undefined;
   weightBytes: number;
+  expertWeightBytes?: number | undefined;
+  moduleWeightBytes?: ((opKey: string) => number | undefined) | undefined;
   kvBytes: number;
   rank?: number | undefined;
   sharded?: boolean | undefined;
@@ -48,6 +55,7 @@ export interface RankLaneSlice {
   readonly weightLabel: string;
   readonly outputLabel: string;
   readonly role: MatrixRole;
+  readonly weightReadBytes?: number | undefined;
   readonly expertRange?: { readonly start: number; readonly end: number } | null | undefined;
   readonly activeExpertIds?: readonly number[] | undefined;
 }
@@ -142,9 +150,18 @@ export interface LayerExecutionPlan {
 }
 
 export function weightPrecisionBytes(precision: string): number {
-  const p = precision.toLowerCase();
-  if (p.includes("w4")) return 0.5;
-  if (p.includes("w8") || p.includes("fp8") || p.includes("int8") || p.includes("mxfp8")) return 1;
+  const head =
+    precision
+      .trim()
+      .toLowerCase()
+      .split(/[\s(（]/)[0] ?? "";
+  if (head === "bf16" || head === "fp16" || head === "float" || head === "bfloat16" || head === "float16") {
+    return 2;
+  }
+  if (head === "fp32" || head === "float32") return 4;
+  if (head.includes("mxfp8")) return 33 / 32;
+  if (head.includes("w4") || head.includes("fp4") || head.includes("int4")) return 0.5;
+  if (head.includes("w8") || head.includes("fp8") || head.includes("int8")) return 1;
   return 2;
 }
 
@@ -241,10 +258,18 @@ interface StepMathContext {
   readonly contextLen: number;
   readonly tp: number;
   readonly ep: number;
+  readonly pp: number;
+  readonly dp: number;
+  readonly pcp: number;
+  readonly dcp: number;
+  readonly tpHeadGroups: number;
+  readonly enableSharedExpertDp: boolean;
   readonly effectiveTp: number;
   readonly effectiveEp: number;
   readonly sharded: boolean;
   readonly weightBytes: number;
+  readonly expertWeightBytes: number;
+  readonly moduleWeightBytes?: ((opKey: string) => number | undefined) | undefined;
   readonly kvBytes: number;
   readonly actBytes: number;
   readonly inspectedRank: number;
@@ -266,6 +291,7 @@ type DraftStep = Omit<
 function resolveDomainMeta(
   ctx: StepMathContext,
   domain: ParallelDomain,
+  groupWidthOverride?: number,
 ): {
   readonly parallelDomain: ParallelDomain;
   readonly groupTotalRanks: number;
@@ -273,20 +299,30 @@ function resolveDomainMeta(
   readonly visibleRankIds: readonly number[];
   readonly foldedRankCount: number;
 } {
+  const overrideWidth = groupWidthOverride && groupWidthOverride > 1 ? groupWidthOverride : undefined;
   const effectiveDomain: ParallelDomain = !ctx.sharded
     ? "single"
-    : domain === "ep"
-      ? ctx.effectiveEp > 1
-        ? "ep"
-        : ctx.effectiveTp > 1
+    : overrideWidth
+      ? "tp"
+      : domain === "ep"
+        ? ctx.effectiveEp > 1
+          ? "ep"
+          : ctx.effectiveTp > 1
+            ? "tp"
+            : "single"
+        : domain === "tp" && ctx.effectiveTp > 1
           ? "tp"
-          : "single"
-      : domain === "tp" && ctx.effectiveTp > 1
-        ? "tp"
-        : "single";
+          : "single";
   const groupTotalRanks =
-    effectiveDomain === "ep" ? ctx.effectiveEp : effectiveDomain === "tp" ? ctx.effectiveTp : 1;
-  const activeGroupRank = groupTotalRanks > 1 ? ctx.inspectedRank % groupTotalRanks : 0;
+    overrideWidth ??
+    (effectiveDomain === "ep" ? ctx.effectiveEp : effectiveDomain === "tp" ? ctx.effectiveTp : 1);
+  const coords = parallelCoordinates(ctx.inspectedRank, ctx.effectiveTp, ctx.pp, ctx.pcp);
+  const activeGroupRank =
+    groupTotalRanks <= 1
+      ? 0
+      : effectiveDomain === "ep" || overrideWidth
+        ? coords.ep % groupTotalRanks
+        : coords.tp % groupTotalRanks;
   const visibleRankIds = sampleVisibleRankIds(groupTotalRanks, activeGroupRank);
   return {
     parallelDomain: effectiveDomain,
@@ -301,22 +337,24 @@ function buildRankLanes(
   ctx: StepMathContext,
   opts: {
     domain: ParallelDomain;
+    groupWidthOverride?: number | undefined;
     role: MatrixRole;
     sliceLabel: (r: number) => string;
     weightLabel: (r: number) => string;
     outputLabel: (r: number) => string;
+    laneWeightBytes?: ((r: number, activeIds: readonly number[] | undefined) => number) | undefined;
   },
 ): {
   readonly meta: ReturnType<typeof resolveDomainMeta>;
   readonly lanes: RankLaneSlice[];
 } {
-  const meta = resolveDomainMeta(ctx, opts.domain);
+  const meta = resolveDomainMeta(ctx, opts.domain, opts.groupWidthOverride);
   const { layer, activeExperts } = ctx;
   const lanes: RankLaneSlice[] = [];
   for (const r of meta.visibleRankIds) {
     let expertRange: { readonly start: number; readonly end: number } | null = null;
     let activeIds: number[] | undefined;
-    if (layer.mlp.kind === "moe" && opts.domain === "ep") {
+    if (layer.mlp.kind === "moe" && (opts.domain === "ep" || opts.groupWidthOverride)) {
       if (meta.parallelDomain === "ep") {
         const range = computeEpExpertRange(layer.mlp.numExperts, meta.groupTotalRanks, r);
         expertRange = range.count > 0 ? { start: range.startExpert, end: range.endExpert } : null;
@@ -341,6 +379,7 @@ function buildRankLanes(
       weightLabel: opts.weightLabel(r),
       outputLabel: opts.outputLabel(r),
       role: opts.role,
+      weightReadBytes: opts.laneWeightBytes ? Math.round(opts.laneWeightBytes(r, activeIds)) : undefined,
       expertRange,
       activeExpertIds: activeIds,
     });
@@ -354,7 +393,8 @@ function buildMoePreview(ctx: StepMathContext): MoeStepPreview | undefined {
   const localRange =
     ctx.sharded && ctx.effectiveEp > 1
       ? (() => {
-          const epRank = ctx.inspectedRank % ctx.effectiveEp;
+          const epRank =
+            parallelCoordinates(ctx.inspectedRank, ctx.effectiveTp, ctx.pp, ctx.pcp).ep % ctx.effectiveEp;
           const r = computeEpExpertRange(mlp.numExperts, ctx.effectiveEp, epRank);
           return r.count > 0 ? { start: r.startExpert, end: r.endExpert, count: r.count } : null;
         })()
@@ -414,6 +454,7 @@ function makeCommStep(
     shortLabel: string;
     comm: CommKind;
     commBytes: number;
+    commGroupWidth?: number | undefined;
     inputRole: MatrixRole;
     outputRole: MatrixRole;
     localInputShape: string;
@@ -429,8 +470,10 @@ function makeCommStep(
   const isAllToAll = opts.comm === "alltoall_dispatch" || opts.comm === "alltoall_combine";
   const axis: ShardingAxis = isAllToAll ? "comm_alltoall" : "comm_allreduce";
   const domain: ParallelDomain = isAllToAll ? "ep" : "tp";
+  const tpGroupWidth = opts.commGroupWidth ?? ctx.effectiveTp;
   const { meta, lanes } = buildRankLanes(ctx, {
     domain,
+    groupWidthOverride: !isAllToAll && opts.commGroupWidth ? opts.commGroupWidth : undefined,
     role: opts.outputRole,
     sliceLabel: (r) =>
       isAllToAll
@@ -439,7 +482,7 @@ function makeCommStep(
           : `回收专家输出 ← EP${r}`
         : `归约 P${r} → 完整 Y`,
     weightLabel: () =>
-      isAllToAll ? `HCCL AllToAll · EP=${ctx.effectiveEp}` : `HCCL AllReduce · TP=${ctx.effectiveTp}`,
+      isAllToAll ? `HCCL AllToAll · EP=${ctx.effectiveEp}` : `HCCL AllReduce · TP=${tpGroupWidth}`,
     outputLabel: () => opts.localOutputShape,
   });
   return {
@@ -514,6 +557,13 @@ function mapOperatorToSteps(
   const primaryInTail = primaryInOpId ? opTailMap.get(primaryInOpId) : undefined;
   const logicalIn = primaryInOp ? opLogicalShapeString(primaryInOp, T) : fmtShape([T, H]);
   const baseWeightParams = activeWeightParams(op);
+  const resolvedModBytes = ctx.moduleWeightBytes?.(key);
+  const defaultOpWeightBytes =
+    op.kind === "expert" || key === "mlp.shared" ? ctx.expertWeightBytes : weightBytes;
+  const opWeightBytes =
+    resolvedModBytes !== undefined && Number.isFinite(resolvedModBytes) && resolvedModBytes > 0
+      ? resolvedModBytes
+      : defaultOpWeightBytes;
   const streams = ctx.graph.residualStreams;
   const moePreview = buildMoePreview(ctx);
 
@@ -540,13 +590,15 @@ function mapOperatorToSteps(
   let deltaKvTokens = 0;
   let comm: CommKind = "none";
   let commBytes = 0;
-  let weightReadBytes = (baseWeightParams * weightBytes) / Math.max(1, sharded ? effectiveTp : 1);
+  let weightReadBytes = (baseWeightParams * opWeightBytes) / Math.max(1, sharded ? effectiveTp : 1);
   let activationBytes = Math.round(T * H * actBytes * 2);
   let kvTrafficBytes = 0;
   let flops = 0;
   let summaryPrefix = "";
   let summaryOverride: string | null = null;
   let laneRole: MatrixRole = "output";
+  let laneGroupWidthOverride: number | undefined;
+  let laneWeightBytes: ((r: number, activeIds: readonly number[] | undefined) => number) | undefined;
   let sliceFn = (_r: number) => `通道 ${H}`;
   let weightFn = (_r: number) => (baseWeightParams > 0 ? `权重 ${fmtBytes(weightReadBytes)}` : "无矩阵权重");
   let outputFn = (_r: number) => localOut;
@@ -582,7 +634,7 @@ function mapOperatorToSteps(
     commBytes = offload ? tableBytes : 0;
     // Never double-count Host->NPU transfer into HBM kvTrafficBytes
     kvTrafficBytes = offload ? 0 : tableBytes;
-    weightReadBytes = (baseWeightParams * weightBytes) / Math.max(1, sharded ? effectiveTp : 1);
+    weightReadBytes = (baseWeightParams * opWeightBytes) / Math.max(1, sharded ? effectiveTp : 1);
     flops = 2 * T * baseWeightParams;
     kvSummary = offload
       ? `${engram.kind === "ple" ? "PLE" : "Engram"} Host→NPU 搬运 ${fmtBytes(commBytes)}`
@@ -620,7 +672,7 @@ function mapOperatorToSteps(
     outputRole = rowParallel ? "partial" : "output";
     laneRole = outputRole;
     flops = (2 * T * baseWeightParams) / Math.max(1, rowParallel ? effectiveTp : 1);
-    weightReadBytes = (baseWeightParams * weightBytes) / Math.max(1, rowParallel ? effectiveTp : 1);
+    weightReadBytes = (baseWeightParams * opWeightBytes) / Math.max(1, rowParallel ? effectiveTp : 1);
     shardNote = rowParallel
       ? `RowParallel 按输入头切分（每卡 ${localInDim} → ${H}），仅产出局部贡献 Pᵣ，需 AllReduce 求和`
       : "单卡完整输出投影，直接合并所有注意力头回隐藏维";
@@ -667,10 +719,14 @@ function mapOperatorToSteps(
     const isMlaOrGrouped =
       a.kind === "mla" || Boolean(a.v4 || a.v41) || (a.kind === "dsa" && a.kvLoraRank !== undefined);
 
-    // MLA q_a / kv_a low-rank latents and MoE routed_down/routed_up stay replicated to preserve exact edge shapes
+    // MLA q_a / kv_a low-rank latents, MoE routed_down/routed_up, and shared experts ONLY when enableSharedExpertDp is active stay replicated
     const keepReplicated =
-      isQaProj || (isKvProj && isMlaOrGrouped) || isRoutedDown || isRoutedUp || (isShared && effectiveEp > 1);
-    const sharedTpPartial = isShared && sharded && effectiveTp > 1 && effectiveEp <= 1;
+      isQaProj ||
+      (isKvProj && isMlaOrGrouped) ||
+      isRoutedDown ||
+      isRoutedUp ||
+      (isShared && ctx.enableSharedExpertDp);
+    const sharedTpPartial = isShared && sharded && effectiveTp > 1 && !ctx.enableSharedExpertDp;
     const rowParallel = (sharded && effectiveTp > 1 && isDenseDown) || sharedTpPartial;
     const colParallel = sharded && effectiveTp > 1 && !rowParallel && !keepReplicated;
 
@@ -685,59 +741,64 @@ function mapOperatorToSteps(
     laneRole = outputRole;
 
     if (isKvProj && colParallel) {
-      // GQA TP > numKvHeads replication lower bound: each rank holds at least 1 full KV head
-      const localKvHeads = divCeil(a.numKvHeads, effectiveTp);
+      // GQA TP > numKvHeads replication lower bound: each head-sharded group holds at least 1 full KV head
+      const localKvHeads = divCeil(a.numKvHeads, ctx.tpHeadGroups);
       const kvScale = localKvHeads / Math.max(1, a.numKvHeads);
       flops = 2 * T * baseWeightParams * kvScale;
-      weightReadBytes = baseWeightParams * kvScale * weightBytes;
+      weightReadBytes = baseWeightParams * kvScale * opWeightBytes;
       localOut = fmtShape([2, T, localKvHeads, a.headDim]);
       weightShape = `${localKvHeads} KV头/${effectiveTp}卡`;
       shardNote =
-        effectiveTp > a.numKvHeads
-          ? `TP=${effectiveTp} > KV 头数 ${a.numKvHeads}，每卡复制持有 ${localKvHeads} 个完整 KV 头（权重不继续减半）`
-          : `KV 头按 TP=${effectiveTp} 列切分，每卡独立计算 ${localKvHeads} 个 KV 头（零通信）`;
+        ctx.tpHeadGroups > a.numKvHeads
+          ? `TP 头组 ${ctx.tpHeadGroups} > KV 头数 ${a.numKvHeads}，每卡复制持有 ${localKvHeads} 个完整 KV 头（权重不继续减半）`
+          : `KV 头按 ${ctx.tpHeadGroups} 个头组列切分，每卡独立计算 ${localKvHeads} 个 KV 头（零通信）`;
     } else if (isDenseUp && colParallel && mlp.kind === "dense") {
       // Packed [2, T, I] MUST shard the last channel dimension I / TP (NEVER T)
       const localI = divCeil(mlp.intermediate, effectiveTp);
       flops = (2 * T * baseWeightParams) / effectiveTp;
-      weightReadBytes = (baseWeightParams * weightBytes) / effectiveTp;
+      weightReadBytes = (baseWeightParams * opWeightBytes) / effectiveTp;
       localOut = fmtShape([2, T, localI]);
       weightShape = fmtShape([H, localI * 2]);
       shardNote = `ColumnParallel 按中间通道维 I 切分 1/${effectiveTp}（每卡 ${localI} 通道，零通信）`;
     } else if (colParallel && op.shape) {
-      flops = (2 * T * baseWeightParams) / effectiveTp;
-      weightReadBytes = (baseWeightParams * weightBytes) / effectiveTp;
+      const headSharded = isShared ? effectiveTp : key === "self_attn.q" ? ctx.tpHeadGroups : effectiveTp;
+      flops = (2 * T * baseWeightParams) / headSharded;
+      weightReadBytes = (baseWeightParams * opWeightBytes) / headSharded;
       const dims = op.shape.dims;
       const shardedDims = dims.map((d, i) => {
         if (d === "T") return T;
-        if (dims.length === 3 && dims[0] === "T" && i === 1) return divCeil(d as number, effectiveTp);
-        if (dims.length <= 2 && i === dims.length - 1) return divCeil(d as number, effectiveTp);
+        if (dims.length === 3 && dims[0] === "T" && i === 1) return divCeil(d as number, headSharded);
+        if (dims.length <= 2 && i === dims.length - 1) return divCeil(d as number, headSharded);
         return d;
       });
       localOut = fmtShape(shardedDims);
-      weightShape = `1/${effectiveTp} 列切片`;
-      shardNote = `ColumnParallel 按输出头/通道切分 1/${effectiveTp}，各卡独立输出分片（零通信）`;
+      weightShape = `1/${headSharded} 列切片`;
+      shardNote = `ColumnParallel 按输出头/通道切分 1/${headSharded}，各卡独立输出分片（零通信）`;
     } else if (rowParallel) {
       flops = (2 * T * baseWeightParams) / effectiveTp;
-      weightReadBytes = (baseWeightParams * weightBytes) / effectiveTp;
+      weightReadBytes = (baseWeightParams * opWeightBytes) / effectiveTp;
       localOut = `Pᵣ ${fmtShape([T, H])}`;
       weightShape = `1/${effectiveTp} 行切片`;
       shardNote = `RowParallel 按中间维切分 1/${effectiveTp}，各卡产出局部贡献 Pᵣ，需 AllReduce 归约`;
     } else {
       flops = 2 * T * baseWeightParams;
-      weightReadBytes = baseWeightParams * weightBytes;
+      weightReadBytes = baseWeightParams * opWeightBytes;
       weightShape =
         isQaProj || (isKvProj && isMlaOrGrouped)
           ? "低秩投影（跨 TP 复制）"
           : isRoutedDown || isRoutedUp
             ? "路由压缩投影（复制）"
-            : "完整权重";
+            : isShared && ctx.enableSharedExpertDp
+              ? "共享专家 DP（跨卡复制）"
+              : "完整权重";
       shardNote =
         isQaProj || (isKvProj && isMlaOrGrouped)
           ? "低秩潜向量维度极窄，各 TP Rank 完整复制以确保下游按头投影形状一致且避免小包通信"
           : isRoutedDown
             ? `先将激活压缩至 ${mlp.kind === "moe" ? (mlp.routedHidden ?? H) : H} 维再进 EP 分发，直接缩减 AllToAll 流量`
-            : "本地全量矩阵投影";
+            : isShared && ctx.enableSharedExpertDp
+              ? "已开启 enable_shared_expert_dp，各卡持有共享专家完整权重副本以省去 TP AllReduce"
+              : "本地全量矩阵投影";
     }
 
     summaryPrefix = `Cube 核执行 ${ctx.phase === "prefill" ? `批量 GEMM（T=${T}）` : `瘦矩阵 GEMV（B=${batch}）`}，权重读 ${fmtBytes(weightReadBytes)}/卡，`;
@@ -750,14 +811,14 @@ function mapOperatorToSteps(
     weightFn = () => `W ${fmtBytes(weightReadBytes)}`;
     outputFn = (r) => (rowParallel ? `P${r} ${fmtShape([T, H])}` : localOut);
 
-    if (rowParallel && isDenseDown) {
+    if (rowParallel && (isDenseDown || sharedTpPartial)) {
       const arBytes = Math.round(((2 * (effectiveTp - 1)) / effectiveTp) * T * H * actBytes);
       postSteps.push(
         makeCommStep(ctx, {
-          idSuffix: "comm.ffn_allreduce",
+          idSuffix: sharedTpPartial ? "comm.shared_allreduce" : "comm.ffn_allreduce",
           opIndex,
           opId: op.id,
-          name: "HCCL AllReduce（前馈归约）",
+          name: sharedTpPartial ? "HCCL AllReduce（共享专家归约）" : "HCCL AllReduce（前馈归约）",
           shortLabel: "AllReduce",
           comm: "allreduce",
           commBytes: arBytes,
@@ -766,8 +827,8 @@ function mapOperatorToSteps(
           localInputShape: localOut,
           localOutputShape: fmtShape([T, H]),
           upstreamStepIds: [op.id],
-          shardNote: `TP=${effectiveTp} AllReduce 归约前馈局部和 Pᵣ（每卡流量 ${fmtBytes(arBytes)}）`,
-          summary: `将同 TP 组 ${effectiveTp} 张卡 RowParallel Down 投影产出的局部和 Pᵣ 归约为完整前馈输出 Y，交回残差主干。`,
+          shardNote: `TP=${effectiveTp} AllReduce 归约${sharedTpPartial ? "共享专家" : "前馈"}局部和 Pᵣ（每卡流量 ${fmtBytes(arBytes)}）`,
+          summary: `将同 TP 组 ${effectiveTp} 张卡 RowParallel 产出的局部和 Pᵣ 归约为完整输出 Y，交回前馈主干。`,
           residentBytesPerRank: kvWritten ? ctx.kvAfterPerRank : ctx.kvBeforePerRank,
           kvSummary,
         }),
@@ -795,8 +856,12 @@ function mapOperatorToSteps(
     } else {
       const isShared = ctx.kvMode === "shared_kv";
       const isWindow = ctx.kvMode === "sliding_window";
+      const hasCompressedWindow = ctx.kvMode === "compressed_kv" && Boolean(a.slidingWindow);
       kvAction = isShared ? "shared_read" : "write";
-      const slotBytes = isWindow || isShared ? ctx.localWindowSlotBytesPerRank : ctx.globalKvPerTokPerRank;
+      const slotBytes =
+        isWindow || isShared
+          ? ctx.localWindowSlotBytesPerRank
+          : ctx.globalKvPerTokPerRank + (hasCompressedWindow ? ctx.localWindowSlotBytesPerRank : 0);
       kvTrafficBytes = Math.round(T * slotBytes);
       kvSummary = isShared
         ? `复用 L${a.kvSourceLayer} 主 KV + 本层滑窗常驻 ${fmtBytes(ctx.kvAfterPerRank)}/Rank`
@@ -823,7 +888,8 @@ function mapOperatorToSteps(
     const isReusedIndex = sourceIndex !== undefined && sourceIndex !== layer.index;
     const seqCount = ctx.phase === "decode" ? batch : 1;
     const histLen = ctx.phase === "prefill" ? T : contextLen + 1;
-    const topK = a.sparseTopK ?? a.msa?.topK ?? a.qsa?.budget ?? 2048;
+    const topK = a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : 2048);
+    const topKLabel = a.msa ? `${a.msa.topK} 块 (≤${topK} 槽)` : `${topK}`;
     inputRole = "kv";
     outputRole = "output";
     laneRole = "kv";
@@ -833,21 +899,26 @@ function mapOperatorToSteps(
       flops = 0;
       weightReadBytes = 0;
       kvTrafficBytes = Math.round(T * Math.min(histLen, topK) * 4);
-      kvSummary = `沿用 L${sourceIndex} 候选索引（≤${topK} 槽，零打分计算）`;
+      kvSummary = `沿用 L${sourceIndex} 候选索引（≤${topKLabel}，零打分计算）`;
       shardNote = `复用 L${sourceIndex} 的稀疏索引结果，仅读取轻量索引表，跳过索引投影与打分`;
-      summaryOverride = `本层直接复用 L${sourceIndex} 已筛出的 Top-${topK} 历史位置列表，仅消耗 ${fmtBytes(kvTrafficBytes)} 索引读取带宽，无打分 FLOPs。`;
+      summaryOverride = `本层直接复用 L${sourceIndex} 已筛出的 Top-${topKLabel} 历史位置列表，仅消耗 ${fmtBytes(kvTrafficBytes)} 索引读取带宽，无打分 FLOPs。`;
       sliceFn = () => `复用 L${sourceIndex} 索引`;
     } else {
       unit = "cube";
       const idxHeads = a.indexNumHeads ?? a.msa?.heads ?? a.qsa?.heads ?? 32;
-      const idxDim = a.indexHeadDim ?? 128;
+      const idxDim = a.indexHeadDim ?? a.qsa?.dim ?? a.msa?.dim ?? 128;
+      const idxSlotBytes = a.qsa
+        ? (a.qsa.dim * 2) / a.qsa.ratio
+        : a.msa
+          ? a.msa.dim * ctx.kvBytes
+          : (idxDim * (a.indexerKvElemBytes ?? 1)) / Math.max(1, a.indexKpool ?? 1);
       const pairs = ctx.phase === "prefill" ? causalWindowPairs(T) : batch * histLen;
-      kvTrafficBytes = Math.round(histLen * idxDim * 1 * seqCount);
+      kvTrafficBytes = Math.round(histLen * idxSlotBytes * seqCount);
       flops = 2 * pairs * idxHeads * idxDim;
-      kvSummary = `扫描历史 ${histLen.toLocaleString("en-US")} 槽筛选 Top-${topK} 候选块`;
+      kvSummary = `扫描历史 ${histLen.toLocaleString("en-US")} 槽筛选 Top-${topKLabel} 候选块`;
       shardNote = "轻量化索引头预先筛除低分历史位置，降低后续主注意力 HBM 读取量";
-      summaryPrefix = `用 ${idxHeads} 个轻量索引头扫描 ${histLen} 个历史位置挑出 Top-${topK}，`;
-      sliceFn = () => `稀疏筛选 ≤${topK}`;
+      summaryPrefix = `用 ${idxHeads} 个轻量索引头扫描 ${histLen} 个历史位置挑出 Top-${topKLabel}，`;
+      sliceFn = () => `稀疏筛选 ≤${topKLabel}`;
     }
   } else if (op.kind === "attention") {
     const isLinear = a.kind === "linear_kda";
@@ -878,14 +949,16 @@ function mapOperatorToSteps(
       const seqCount = ctx.phase === "decode" ? batch : 1;
       const histLen = ctx.phase === "prefill" ? T : contextLen + 1;
       const winCap = a.slidingWindow;
-      const sparseCap = a.sparseTopK;
+      const sparseCap = a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : undefined);
       const effectiveHist =
         ctx.kvMode === "sliding_window" && winCap
           ? Math.min(histLen, winCap)
           : sparseCap
             ? Math.min(histLen, sparseCap)
             : histLen;
-      const localQHeads = divCeil(a.numHeads, tpDiv);
+      const headDiv = sharded ? ctx.tpHeadGroups : 1;
+      const dcpDiv = sharded ? ctx.dcp : 1;
+      const localQHeads = divCeil(a.numHeads, headDiv);
       const mla = a.kind === "mla" || (a.kind === "dsa" && a.kvLoraRank !== undefined);
       const dh = mla ? (a.qkNopeHeadDim ?? 128) + (a.qkRopeHeadDim ?? 64) : a.headDim;
       const dv = mla ? (a.vHeadDim ?? 128) : a.headDim;
@@ -899,14 +972,19 @@ function mapOperatorToSteps(
         );
       } else if (ctx.kvMode === "sliding_window") {
         kvTrafficBytes = Math.round(effectiveHist * ctx.localWindowSlotBytesPerRank * seqCount);
+      } else if (ctx.kvMode === "compressed_kv" && winCap) {
+        const winHist = Math.min(histLen, winCap);
+        kvTrafficBytes = Math.round(
+          (effectiveHist * ctx.globalKvPerTokPerRank + winHist * ctx.localWindowSlotBytesPerRank) * seqCount,
+        );
       } else {
         kvTrafficBytes = Math.round(effectiveHist * ctx.globalKvPerTokPerRank * seqCount);
       }
 
       const pairs =
-        ctx.phase === "prefill"
+        (ctx.phase === "prefill"
           ? causalWindowPairs(T, ctx.kvMode === "sliding_window" ? winCap : sparseCap)
-          : batch * effectiveHist;
+          : batch * effectiveHist) / dcpDiv;
       flops = 2 * pairs * localQHeads * (dh + dv);
 
       kvSummary =
@@ -941,7 +1019,7 @@ function mapOperatorToSteps(
     if (baseWeightParams > 0) {
       unit = "cube";
       flops = (2 * T * baseWeightParams) / tpDiv;
-      weightReadBytes = (baseWeightParams * weightBytes) / tpDiv;
+      weightReadBytes = (baseWeightParams * opWeightBytes) / tpDiv;
       weightShape = tpDiv > 1 ? `1/${tpDiv} 门控投影` : "完整门控投影";
       summaryPrefix = `执行带权门控线性投影并生成调制系数（权重读 ${fmtBytes(weightReadBytes)}/卡），`;
       sliceFn = () => `门控投影 → ${localOut}`;
@@ -986,9 +1064,10 @@ function mapOperatorToSteps(
   } else if (op.kind === "expert" && mlp.kind === "moe") {
     unit = "cube";
     const epDiv = sharded && effectiveEp > 1 ? effectiveEp : 1;
-    const tpDiv = epDiv === 1 && sharded ? effectiveTp : 1;
-    laneDomain = epDiv > 1 ? "ep" : tpDiv > 1 ? "tp" : "single";
-    shardingAxis = epDiv > 1 ? "expert_ep" : tpDiv > 1 ? "column_tp" : "replicated";
+    const expertTpDiv = epDiv === 1 && sharded ? effectiveTp * ctx.dp * ctx.pcp : 1;
+    laneDomain = epDiv > 1 ? "ep" : expertTpDiv > 1 ? "tp" : "single";
+    laneGroupWidthOverride = epDiv === 1 && expertTpDiv > 1 ? expertTpDiv : undefined;
+    shardingAxis = epDiv > 1 ? "expert_ep" : expertTpDiv > 1 ? "column_tp" : "replicated";
     const expertH = mlp.routedHidden ?? H;
     const perExpertParams = 3 * expertH * mlp.moeIntermediate;
     const localCount = moePreview?.localRange?.count ?? mlp.numExperts;
@@ -1027,22 +1106,24 @@ function mapOperatorToSteps(
       inputRole = "comm";
     }
 
-    weightReadBytes = (hitCount * perExpertParams * weightBytes) / tpDiv;
-    flops = (2 * T * hitCount * perExpertParams) / tpDiv;
+    weightReadBytes = (hitCount * perExpertParams * opWeightBytes) / expertTpDiv;
+    flops = (2 * T * hitCount * perExpertParams) / expertTpDiv;
+    laneWeightBytes = (_r, activeIds) =>
+      ((epDiv > 1 ? (activeIds?.length ?? 0) : mlp.topK) * perExpertParams * opWeightBytes) / expertTpDiv;
     localOut =
       epDiv > 1
         ? `局部专家 ${fmtShape([T, hitCount, expertH])}`
-        : tpDiv > 1
+        : expertTpDiv > 1
           ? `Pᵣ ${fmtShape([T, mlp.topK, expertH])}`
           : fmtShape([T, mlp.topK, expertH]);
     weightShape = `${localCount} 位专家 × [${expertH}×${mlp.moeIntermediate}×3]`;
-    outputRole = epDiv > 1 || tpDiv > 1 ? "partial" : "output";
+    outputRole = epDiv > 1 || expertTpDiv > 1 ? "partial" : "output";
     laneRole = outputRole;
     shardNote =
       epDiv > 1
         ? `EP=${epDiv} 当前卡驻留 ${localCount} 位专家，本示例命中 ${hitCount} 位（未命中专家零读取）`
-        : tpDiv > 1
-          ? `未开 EP，全部 ${mlp.numExperts} 位专家按 TP=${tpDiv} 切分中间维`
+        : expertTpDiv > 1
+          ? `未开 EP，全部 ${mlp.numExperts} 位专家按扁平并行组 ${expertTpDiv} 路切分中间维`
           : `单卡 GroupedMatmul 仅唤醒命中的 Top-${mlp.topK} 专家（其余 ${mlp.numExperts - mlp.topK} 位静默）`;
     if (hitCount === 0) {
       summaryOverride = `示例路由下当前 EP Rank 本地命中 0 位专家，GroupedMatmul 跳过权重加载（权重读 0 B），仅等待跨卡回传。`;
@@ -1056,7 +1137,17 @@ function mapOperatorToSteps(
       }
       return `激活 ${mlp.topK} / ${mlp.numExperts} 专家`;
     };
-    weightFn = () => `GroupedMatmul · ${fmtBytes(weightReadBytes)}`;
+    weightFn = (r) => {
+      if (epDiv > 1) {
+        const range = computeEpExpertRange(mlp.numExperts, epDiv, r);
+        const hits =
+          range.count > 0
+            ? ctx.activeExperts.filter((id) => id >= range.startExpert && id <= range.endExpert).length
+            : 0;
+        return `GroupedMatmul · ${fmtBytes(Math.round(hits * perExpertParams * opWeightBytes))}`;
+      }
+      return `GroupedMatmul · ${fmtBytes(Math.round(weightReadBytes))}`;
+    };
     outputFn = () => localOut;
 
     if (epDiv > 1) {
@@ -1082,8 +1173,9 @@ function mapOperatorToSteps(
           moe: moePreview,
         }),
       );
-    } else if (tpDiv > 1 && mlp.routedHidden) {
-      const arBytes = Math.round(((2 * (tpDiv - 1)) / tpDiv) * T * mlp.topK * expertH * actBytes);
+    } else if (expertTpDiv > 1) {
+      const reducedElems = mlp.routedHidden ? T * mlp.topK * expertH : T * H;
+      const arBytes = Math.round(((2 * (expertTpDiv - 1)) / expertTpDiv) * reducedElems * actBytes);
       postSteps.push(
         makeCommStep(ctx, {
           idSuffix: "comm.moe_allreduce",
@@ -1093,13 +1185,14 @@ function mapOperatorToSteps(
           shortLabel: "AllReduce",
           comm: "allreduce",
           commBytes: arBytes,
+          commGroupWidth: expertTpDiv,
           inputRole: "partial",
           outputRole: "output",
           localInputShape: localOut,
           localOutputShape: fmtShape([T, mlp.topK, expertH]),
           upstreamStepIds: [op.id],
-          shardNote: `未开 EP，TP=${tpDiv} 对专家局部和 Pᵣ 执行 AllReduce 后再进入路由上投影`,
-          summary: `归约各 TP 卡上的路由专家局部和 Pᵣ，得到完整 ${fmtShape([T, mlp.topK, expertH])} 供专家输出投影归一化。`,
+          shardNote: `未开 EP，扁平组 ${expertTpDiv} 卡对路由专家局部和 Pᵣ 执行 AllReduce（每卡 ${fmtBytes(arBytes)}）`,
+          summary: `归约 ${expertTpDiv} 张卡上的路由专家局部和 Pᵣ，得到完整专家分支输出后再与共享专家或残差汇合。`,
           residentBytesPerRank: kvWritten ? ctx.kvAfterPerRank : ctx.kvBeforePerRank,
           kvSummary,
         }),
@@ -1107,18 +1200,11 @@ function mapOperatorToSteps(
     }
   } else if (op.kind === "combine" || op.kind === "add") {
     unit = "vector";
-    const needTpReduce =
-      op.kind === "combine" &&
-      sharded &&
-      effectiveTp > 1 &&
-      effectiveEp <= 1 &&
-      mlp.kind === "moe" &&
-      !mlp.routedHidden;
-    outputRole = needTpReduce ? "partial" : "output";
+    outputRole = "output";
     laneRole = outputRole;
-    localOut = needTpReduce ? `Pᵣ ${fmtShape([T, H])}` : logicalOut;
+    localOut = logicalOut;
     const tpDiv = Math.max(1, sharded ? effectiveTp : 1);
-    weightReadBytes = (baseWeightParams * weightBytes) / tpDiv;
+    weightReadBytes = (baseWeightParams * opWeightBytes) / tpDiv;
     const isMultiStreamMix = op.kind === "add" && (streams > 1 || Boolean(layer.hyperConnection));
     if (isMultiStreamMix) {
       activationBytes = Math.round(T * H * Math.max(2, streams) * actBytes * 2);
@@ -1134,36 +1220,12 @@ function mapOperatorToSteps(
           : "将子层增量逐通道加回残差主干（输出尺寸与层入口一致）";
     summaryOverride =
       op.kind === "combine"
-        ? `汇总各路专家输出为${needTpReduce ? "局部前馈增量 Pᵣ" : `完整前馈增量 ${fmtShape([T, H])}`}。`
+        ? `汇总各路专家输出为完整前馈增量 ${fmtShape([T, H])}。`
         : key === "output"
           ? `本层计算闭环完成，${isMultiStreamMix ? `${streams} 路残差混合` : "残差相加"}输出 ${logicalOut} 移交下一层，蓝色 KV/状态槽持续常驻 HBM。`
           : `注意力分支输出${isMultiStreamMix ? `经 ${streams} 路 mHC 残差混合` : "逐通道加回残差主干"}，保留完整特征进入前馈分支。`;
     sliceFn = () =>
       op.kind === "combine" ? "加权归约 → Y" : isMultiStreamMix ? `${streams} 路残差混合` : "残差相加 → Y";
-
-    if (needTpReduce) {
-      const arBytes = Math.round(((2 * (effectiveTp - 1)) / effectiveTp) * T * H * actBytes);
-      postSteps.push(
-        makeCommStep(ctx, {
-          idSuffix: "comm.moe_allreduce",
-          opIndex,
-          opId: op.id,
-          name: "HCCL AllReduce（MoE 归约）",
-          shortLabel: "AllReduce",
-          comm: "allreduce",
-          commBytes: arBytes,
-          inputRole: "partial",
-          outputRole: "output",
-          localInputShape: localOut,
-          localOutputShape: fmtShape([T, H]),
-          upstreamStepIds: [op.id],
-          shardNote: `未开 EP，TP=${effectiveTp} 对 MoE 局部输出执行 AllReduce（每卡 ${fmtBytes(arBytes)}）`,
-          summary: `合并各 TP 卡上的专家局部输出 Pᵣ，得到完整前馈结果 Y ${fmtShape([T, H])}。`,
-          residentBytesPerRank: kvWritten ? ctx.kvAfterPerRank : ctx.kvBeforePerRank,
-          kvSummary,
-        }),
-      );
-    }
   }
 
   const totalHbm = weightReadBytes + activationBytes + kvTrafficBytes;
@@ -1173,10 +1235,12 @@ function mapOperatorToSteps(
   const residentBytesPerRank = kvWritten ? ctx.kvAfterPerRank : ctx.kvBeforePerRank;
   const { meta, lanes } = buildRankLanes(ctx, {
     domain: laneDomain,
+    groupWidthOverride: laneGroupWidthOverride,
     role: laneRole,
     sliceLabel: sliceFn,
     weightLabel: weightFn,
     outputLabel: outputFn,
+    laneWeightBytes,
   });
 
   const primaryStep: DraftStep = {
@@ -1240,21 +1304,53 @@ export function buildLayerExecution(
   const T = phase === "prefill" ? prefillTokens : decodeBatch;
   const tp = safePosInt(config.tp, 1);
   const ep = safePosInt(config.ep, 1);
-  const sharded = config.sharded ?? (tp > 1 || ep > 1);
+  const pp = safePosInt(config.pp, 1);
+  const dp = safePosInt(config.dp, 1);
+  const pcp = safePosInt(config.pcp, 1);
+  const rawDcp = safePosInt(config.dcp, 1);
+  const moeFlatNoEp = layer.mlp.kind === "moe" && ep <= 1 ? tp * dp * pcp : 1;
+  const sharded = config.sharded ?? (tp > 1 || ep > 1 || moeFlatNoEp > 1);
   const effectiveTp = sharded ? tp : 1;
   const effectiveEp = sharded && layer.mlp.kind === "moe" ? ep : 1;
-  const totalWidth = sharded ? Math.max(effectiveTp, effectiveEp) : 1;
+  const effectivePp = sharded ? pp : 1;
+  const effectiveDp = sharded ? dp : 1;
+  const effectivePcp = sharded ? pcp : 1;
+  const effectiveDcp =
+    sharded && rawDcp > 1 && effectiveTp % rawDcp === 0 ? Math.min(effectiveTp, rawDcp) : 1;
+  const tpHeadGroups = Math.max(1, Math.floor(effectiveTp / effectiveDcp));
+  const enableSharedExpertDp = Boolean(sharded && config.enableSharedExpertDp);
+  const totalWidth = sharded
+    ? Math.max(
+        effectiveTp,
+        effectiveEp,
+        layer.mlp.kind === "moe" && effectiveEp <= 1 ? effectiveTp * effectiveDp * effectivePcp : 1,
+      )
+    : 1;
   const visibleRanks = Math.min(4, totalWidth);
   const inspectedRank = Math.max(0, Math.trunc(config.rank ?? 0));
   const weightBytes = Math.max(0.5, Number.isFinite(config.weightBytes) ? config.weightBytes : 2);
+  const expertWeightBytes = Math.max(
+    0.5,
+    Number.isFinite(config.expertWeightBytes) ? (config.expertWeightBytes as number) : weightBytes,
+  );
   const kvBytes = Math.max(1, Number.isFinite(config.kvBytes) ? config.kvBytes : 2);
   const actBytes = 2;
 
   const { mode: kvMode, label: kvLabel } = resolveKvMode(a);
-  const localKvHeads = divCeil(a.numKvHeads, effectiveTp);
+  const localKvHeads = divCeil(a.numKvHeads, tpHeadGroups);
   const kvPerTokLogical = kvBytesPerTokenLayer(a, kvBytes);
-  const globalKvPerTokPerRank =
-    kvMode === "standard" ? kvPerTokLogical * (localKvHeads / Math.max(1, a.numKvHeads)) : kvPerTokLogical;
+  const globalKvPerTokPerRank = (() => {
+    if (kvMode === "standard" && a.isKvSource !== true) {
+      const mainKvLogical = 2 * Math.max(1, a.numKvHeads) * Math.max(1, a.headDim) * kvBytes;
+      const replicatedIndexLogical = Math.max(0, kvPerTokLogical - mainKvLogical);
+      const localMain = (mainKvLogical * (localKvHeads / Math.max(1, a.numKvHeads))) / effectiveDcp;
+      return localMain + replicatedIndexLogical;
+    }
+    if (effectiveDcp > 1) {
+      return kvPerTokLogical / effectiveDcp;
+    }
+    return kvPerTokLogical;
+  })();
 
   const localWindowSlotBytesPerRank =
     a.v4 || a.v41
@@ -1267,9 +1363,10 @@ export function buildLayerExecution(
     kvMode === "shared_kv" && a.kvSourceLayer !== undefined
       ? (() => {
           const srcAttn = spec.layers[a.kvSourceLayer]?.attention;
-          if (srcAttn) return kvBytesPerTokenLayer(srcAttn, kvBytes);
-          const width = a.kvHeadDim ?? a.kvLoraRank ?? a.headDim;
-          return (width * kvBytes) / Math.max(1, a.kvCompressRatio ?? 1);
+          const baseSrc = srcAttn
+            ? kvBytesPerTokenLayer(srcAttn, kvBytes)
+            : ((a.kvHeadDim ?? a.kvLoraRank ?? a.headDim) * kvBytes) / Math.max(1, a.kvCompressRatio ?? 1);
+          return baseSrc / effectiveDcp;
         })()
       : 0;
 
@@ -1296,11 +1393,18 @@ export function buildLayerExecution(
     kvBeforePerRank = Math.round(beforeTok * localWindowSlotBytesPerRank);
     kvAfterPerRank = Math.round(afterTok * localWindowSlotBytesPerRank);
   } else {
-    // kvBytesPerTokenLayer already divides by V4 / V4.1 compression ratio — never divide twice
+    // kvBytesPerTokenLayer already divides by V4 / V4.1 compression ratio — never divide twice.
+    // Compressed V4 / V4.1 source layers also maintain their local sliding-window cache alongside global compressed KV.
     const beforeTok = phase === "decode" ? contextLen * decodeBatch : 0;
     const afterTok = phase === "decode" ? (contextLen + 1) * decodeBatch : T;
-    kvBeforePerRank = Math.round(beforeTok * globalKvPerTokPerRank);
-    kvAfterPerRank = Math.round(afterTok * globalKvPerTokPerRank);
+    const win = kvMode === "compressed_kv" ? (a.slidingWindow ?? 0) : 0;
+    const winBeforeTok = win > 0 && phase === "decode" ? Math.min(contextLen, win) * decodeBatch : 0;
+    const winAfterTok =
+      win > 0 ? (phase === "decode" ? Math.min(contextLen + 1, win) * decodeBatch : Math.min(T, win)) : 0;
+    kvBeforePerRank = Math.round(
+      beforeTok * globalKvPerTokPerRank + winBeforeTok * localWindowSlotBytesPerRank,
+    );
+    kvAfterPerRank = Math.round(afterTok * globalKvPerTokPerRank + winAfterTok * localWindowSlotBytesPerRank);
   }
 
   const activeExperts =
@@ -1316,10 +1420,18 @@ export function buildLayerExecution(
     contextLen,
     tp,
     ep,
+    pp: effectivePp,
+    dp: effectiveDp,
+    pcp: effectivePcp,
+    dcp: effectiveDcp,
+    tpHeadGroups,
+    enableSharedExpertDp,
     effectiveTp,
     effectiveEp,
     sharded,
     weightBytes,
+    expertWeightBytes,
+    moduleWeightBytes: config.moduleWeightBytes,
     kvBytes,
     actBytes,
     inspectedRank,

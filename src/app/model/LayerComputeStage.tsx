@@ -1,4 +1,13 @@
-import { forwardRef, memo, useEffect, useId, useImperativeHandle, useMemo, useRef } from "react";
+import {
+  forwardRef,
+  memo,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 import { fmtBytes } from "../../sim/modelspec/analyze";
 import type {
   BottleneckKind,
@@ -157,6 +166,21 @@ export const LayerComputeStage = memo(
     const kvDeltaRef = useRef<SVGRectElement>(null);
     const kvPulseRef = useRef<SVGRectElement>(null);
     const kvBytesTextRef = useRef<SVGTextElement>(null);
+    const stripRef = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+      const strip = stripRef.current;
+      if (!strip) return;
+      const activePill = strip.querySelector<HTMLElement>(`[data-step-index="${safeIdx}"]`);
+      if (!activePill) return;
+      const stripRect = strip.getBoundingClientRect();
+      const pillRect = activePill.getBoundingClientRect();
+      if (pillRect.left < stripRect.left + 4) {
+        strip.scrollLeft = Math.max(0, strip.scrollLeft - (stripRect.left + 12 - pillRect.left));
+      } else if (pillRect.right > stripRect.right - 4) {
+        strip.scrollLeft = Math.max(0, strip.scrollLeft + (pillRect.right - (stripRect.right - 12)));
+      }
+    }, [safeIdx]);
 
     const midY = (layout.laneTop + layout.bodyBottom - 10) * 0.5;
     const isKvRead =
@@ -341,7 +365,7 @@ export const LayerComputeStage = memo(
 
     return (
       <div className="mx-compute-stage">
-        <div className="mx-step-strip" role="tablist" aria-label="本层计算与通信步骤">
+        <div ref={stripRef} className="mx-step-strip" role="tablist" aria-label="本层计算与通信步骤">
           {plan.steps.map((s) => (
             <button
               key={s.id}
@@ -349,6 +373,8 @@ export const LayerComputeStage = memo(
               role="tab"
               aria-selected={s.stepIndex === safeIdx}
               className="mx-step-pill"
+              data-step-index={s.stepIndex}
+              data-op-index={s.opIndex}
               data-unit={s.unit}
               data-comm={s.isCommStep || undefined}
               data-done={s.stepIndex < safeIdx || undefined}
@@ -725,7 +751,7 @@ export const LayerComputeStage = memo(
                           className="mx-svg-w-ink"
                           fontSize={14}
                         >
-                          W · {fmtBytes(step.weightReadBytes)}
+                          W · {fmtBytes(lane.weightReadBytes ?? step.weightReadBytes)}
                         </text>
                         {lh >= 72 && (
                           <text

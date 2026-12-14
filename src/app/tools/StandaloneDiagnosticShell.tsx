@@ -31,9 +31,32 @@ import {
 const LazyDoctor = lazy(async () => ({
   default: (await import("./ConfigDoctorView")).ConfigDoctorView,
 }));
-const LazyTroubleshoot = lazy(async () => ({
-  default: (await import("./TroubleshootWorkbenchView")).TroubleshootWorkbenchView,
-}));
+const LazyTroubleshoot = lazy(async () => {
+  const [{ TroubleshootWorkbenchView }, { sharedWorkbenchEnvStore }] = await Promise.all([
+    import("./TroubleshootWorkbenchView"),
+    import("./workbenchContext"),
+  ]);
+  type TroubleshootProps = Parameters<typeof TroubleshootWorkbenchView>[0];
+  function StandaloneTroubleshootHost(props: TroubleshootProps) {
+    useState(() => {
+      if (sharedWorkbenchEnvStore.getState().lastCommandSource === "") {
+        sharedWorkbenchEnvStore.update({
+          modelPresetId: "qwen3.5-397b-a17b",
+          hardwareFamily: "A3",
+          cardId: "a3-die64g",
+          tpSize: 8,
+          ppSize: 1,
+          dpSize: 2,
+          epSize: 16,
+          lastCommandSource: "当前部署方案",
+        });
+      }
+      return true;
+    });
+    return <TroubleshootWorkbenchView {...props} />;
+  }
+  return { default: StandaloneTroubleshootHost };
+});
 const LazyWarGame = lazy(async () => ({
   default: (await import("./IncidentWarGameView")).IncidentWarGameView,
 }));
@@ -302,11 +325,16 @@ export function StandaloneDiagnosticShell({
     setSearchParams(next, { replace: false, preventScrollReset: true, state: { studioSession: session } });
   };
 
-  const upgradeToStudioView = (view: "topology" | "model" | "performance" | "check", panel?: StudioPanel) => {
+  const upgradeToStudioView = (
+    view: "topology" | "model" | "performance" | "check",
+    panel?: StudioPanel,
+    rankIdx?: number,
+  ) => {
     const next = new URLSearchParams();
     preserveWikiBackParams(next, params);
     if (view !== "topology") next.set("view", view);
     if (panel) next.set("task", STUDIO_PANELS[panel]);
+    if (rankIdx !== undefined) next.set("rank", String(rankIdx));
     setSearchParams(next, { replace: false, preventScrollReset: true, state: { studioSession: session } });
     onUpgradeToStudio();
   };
@@ -404,6 +432,8 @@ export function StandaloneDiagnosticShell({
               searchParams={params}
               locationKey={location.key}
               title={title}
+              rankCount={16}
+              onLocateRank={(rankIdx) => upgradeToStudioView("topology", undefined, rankIdx)}
               onNavigateToDoctor={() => switchDiagnosticTask("命令")}
               onNavigateToReconcile={() => upgradeToStudioView("check", "对账")}
               onNavigateToKnobs={() => switchDiagnosticTask("调优")}

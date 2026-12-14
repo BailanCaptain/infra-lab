@@ -19,8 +19,71 @@ import {
   stepIndexForOp,
   weightPrecisionBytes,
 } from "../../sim/modelspec/layerExecution";
+import type { QuantLayerPrecisionEntry, QuantModuleRole } from "../../sim/modelspec/types";
 import { LayerComputeStage, type LayerComputeStageHandle } from "./LayerComputeStage";
 import { motionAt, stageAt } from "./layerFlow";
+
+const OP_KEY_QUANT_ROLES: Readonly<Record<string, readonly QuantModuleRole[]>> = {
+  engram: ["engram.wkv", "ple.key_proj", "ple.value_proj"],
+  "linear_attn.qkv": ["linear_qkvz_proj", "qkv_proj", "q_proj"],
+  "linear_attn.gate": ["linear_ba_proj", "linear_gate_proj", "f_a_proj", "g_a_proj", "g_proj"],
+  "self_attn.q_a": ["q_a_proj", "qkv_a_proj"],
+  "self_attn.q": ["q_b_proj", "q_proj", "qkv_proj"],
+  "self_attn.kv": ["kv_a_proj_with_mqa", "k_proj", "v_proj", "qkv_proj"],
+  "self_attn.cache": ["compressor.wkv", "compressor.wgate"],
+  "self_attn.index": ["indexer", "indexer.compressor.wkv", "indexer.compressor.wgate"],
+  "self_attn.attend": ["kv_b_proj"],
+  "self_attn.gate": ["g_proj"],
+  "attn.o_proj": ["o_proj", "o_a_proj", "o_b_proj"],
+  "mlp.up": ["mlp.gate_up_proj", "mlp.gate_proj", "mlp.up_proj"],
+  "mlp.down": ["mlp.down_proj"],
+  "mlp.routed_down": ["routed_expert_down_proj"],
+  "mlp.routed_up": ["routed_expert_up_proj"],
+  "mlp.shared": ["shared_experts", "shared_experts.gate_proj", "shared_experts.down_proj"],
+};
+
+function resolveWeightedPrecisionBytes(
+  counts: Readonly<Record<string, number>> | undefined,
+  total: number | undefined,
+): number | undefined {
+  if (!counts || !total || total <= 0) return undefined;
+  let weighted = 0;
+  let sum = 0;
+  for (const [tok, cnt] of Object.entries(counts)) {
+    if (cnt > 0) {
+      weighted += cnt * weightPrecisionBytes(tok);
+      sum += cnt;
+    }
+  }
+  return sum > 0 ? weighted / sum : undefined;
+}
+
+function resolveLayerOpWeightBytes(
+  entry: QuantLayerPrecisionEntry | undefined,
+  opKey: string,
+): number | undefined {
+  if (!entry) return undefined;
+  if (opKey === "mlp.experts") {
+    const weighted = resolveWeightedPrecisionBytes(entry.expertPrecisionCounts, entry.expertTotalCount);
+    if (weighted !== undefined) return weighted;
+    const tok = entry.modules.experts;
+    return tok ? weightPrecisionBytes(tok) : undefined;
+  }
+  if (opKey === "mlp.shared") {
+    const weighted = resolveWeightedPrecisionBytes(
+      entry.sharedExpertPrecisionCounts,
+      entry.sharedExpertTotalCount,
+    );
+    if (weighted !== undefined) return weighted;
+  }
+  const roles = OP_KEY_QUANT_ROLES[opKey];
+  if (!roles) return undefined;
+  for (const role of roles) {
+    const tok = entry.modules[role];
+    if (tok) return weightPrecisionBytes(tok);
+  }
+  return undefined;
+}
 
 export const ModelScene = lazy(() => import("./ModelScene"));
 
@@ -51,16 +114,30 @@ export function Walkthrough({
   rank?: number | undefined;
 }) {
   const defaultTp = plan?.inputSummary.tpSize ?? 1;
+  const defaultPp = plan?.inputSummary.ppSize ?? 1;
+  const defaultDp = plan?.inputSummary.dpSize ?? 1;
+  const defaultPcp = plan?.inputSummary.pcpSize ?? 1;
+  const defaultDcp = plan?.inputSummary.dcpSize ?? 1;
+  const defaultSharedExpertDp = Boolean(plan?.inputSummary.enableSharedExpertDp);
   const defaultEp = plan?.inputSummary.enableEp ? (plan.inputSummary.epWorldSize ?? 1) : 1;
-  const defaultSharded = defaultTp > 1 || defaultEp > 1;
+  const isMoeLayer = spec.layers[graph.index]?.mlp.kind === "moe";
+  const defaultMoeFlatWidth = isMoeLayer ? defaultTp * defaultDp * defaultPcp : 1;
+  const defaultSharded = defaultTp > 1 || defaultEp > 1 || defaultMoeFlatWidth > 1;
   const defaultPrefillTokens = plan?.roofline.prefillTokens ?? 512;
   const defaultDecodeBatch = plan?.roofline.decodeBatchSize ?? 16;
   const defaultContextLen = plan?.roofline.decodeContextLen ?? 4096;
-  const weightBytes = plan
-    ? weightPrecisionBytes(plan.inputSummary.weightPrecision)
-    : spec.bytesPerParam || 2;
+  const effectivePrec =
+    plan?.inputSummary.effectiveWeightPrecision ?? plan?.inputSummary.weightPrecision ?? "";
+  const weightBytes = plan ? weightPrecisionBytes(effectivePrec) : spec.bytesPerParam || 2;
+  const staticNoMoe = Boolean(plan && /MoE.*(?:FP16|BF16)/i.test(effectivePrec));
+  const expertWeightBytes = plan ? (staticNoMoe ? spec.bytesPerParam || 2 : weightBytes) : weightBytes;
   const kvBytes = plan ? kvDtypeBytes(plan.inputSummary.kvCacheDtype) : 2;
-  const isMoeLayer = spec.layers[graph.index]?.mlp.kind === "moe";
+  const quantLayerEntry = plan?.quantPrecisionMap?.layers[graph.index];
+  const moduleWeightBytes = useMemo(
+    () =>
+      quantLayerEntry ? (opKey: string) => resolveLayerOpWeightBytes(quantLayerEntry, opKey) : undefined,
+    [quantLayerEntry],
+  );
 
   const [phase, setPhase] = useState<ComputePhase>("decode");
   const [sharded, setSharded] = useState<boolean>(defaultSharded);
@@ -70,12 +147,17 @@ export function Walkthrough({
 
   // Sync sharded default when left-hand deployment config changes
   useEffect(() => {
-    setSharded(defaultTp > 1 || defaultEp > 1);
+    setSharded(defaultTp > 1 || defaultEp > 1 || defaultMoeFlatWidth > 1);
     setPreviewMultiRank(false);
-  }, [defaultTp, defaultEp]);
+  }, [defaultTp, defaultEp, defaultMoeFlatWidth]);
 
   const effectiveTp = sharded ? (defaultTp > 1 ? defaultTp : previewMultiRank ? 4 : 1) : 1;
   const effectiveEp = sharded ? (defaultEp > 1 ? defaultEp : previewMultiRank && isMoeLayer ? 4 : 1) : 1;
+  const useRealTopology = sharded && !previewMultiRank;
+  const effectivePp = useRealTopology ? defaultPp : 1;
+  const effectiveDp = useRealTopology ? defaultDp : 1;
+  const effectivePcp = useRealTopology ? defaultPcp : 1;
+  const effectiveDcp = useRealTopology ? defaultDcp : 1;
 
   const execPlan = useMemo(
     () =>
@@ -86,10 +168,21 @@ export function Walkthrough({
         contextLen: defaultContextLen,
         tp: effectiveTp,
         ep: effectiveEp,
+        pp: effectivePp,
+        dp: effectiveDp,
+        pcp: effectivePcp,
+        dcp: effectiveDcp,
+        enableSharedExpertDp: useRealTopology && defaultSharedExpertDp,
         weightBytes,
+        expertWeightBytes,
+        moduleWeightBytes,
         kvBytes,
         rank,
-        sharded: sharded && (effectiveTp > 1 || effectiveEp > 1),
+        sharded:
+          sharded &&
+          (effectiveTp > 1 ||
+            effectiveEp > 1 ||
+            (isMoeLayer && effectiveTp * effectiveDp * effectivePcp > 1)),
       }),
     [
       spec,
@@ -100,10 +193,19 @@ export function Walkthrough({
       defaultContextLen,
       effectiveTp,
       effectiveEp,
+      effectivePp,
+      effectiveDp,
+      effectivePcp,
+      effectiveDcp,
+      useRealTopology,
+      defaultSharedExpertDp,
       weightBytes,
+      expertWeightBytes,
+      moduleWeightBytes,
       kvBytes,
       rank,
       sharded,
+      isMoeLayer,
     ],
   );
 
@@ -152,7 +254,7 @@ export function Walkthrough({
         scrubWrapRef.current.style.setProperty("--cursor", `${(100 * clamped) / Math.max(1, count)}%`);
       }
       if (scrubInputRef.current) {
-        scrubInputRef.current.value = clamped.toFixed(3);
+        scrubInputRef.current.value = String(Math.round(clamped * 100) / 100);
       }
       if (readDotRef.current) {
         const showRead = ph === "read";

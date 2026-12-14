@@ -481,7 +481,7 @@ export function diagnoseClockSupport(stack: Stack): ClockSupportDiagnosis | null
     return {
       summary: "缺少同拓扑的跨机通信曲线",
       category: "topology",
-      headline: `当前单副本占用 ${placement.nodes} 台节点（${x.tpSize * x.dpSize} Die），A3 算子回放仅支持单台 16 Die 内拓扑`,
+      headline: `当前单副本占用 ${placement.nodes} 台节点（${world} Die），A3 算子回放仅支持单台 16 Die 内拓扑`,
       missingMechanisms: archMissing,
       coveredBackbone,
       quickFixes: canFitSingleNodeW4

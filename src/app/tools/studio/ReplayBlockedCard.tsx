@@ -65,18 +65,32 @@ function largestValidSingleNodeTp(m: Model, preferred = 16): number {
   return options[0] ?? 1;
 }
 
+function assignPoolField<K extends keyof PoolDeployInput>(
+  target: PoolDeployInput,
+  key: K,
+  value: PoolDeployInput[K],
+): void {
+  target[key] = value;
+}
+
 function mergePlanPatches(s: Plan, patches: readonly Partial<Plan>[]): Partial<Plan> {
   let merged: Partial<Plan> = {};
-  let decodePatch: Partial<PoolDeployInput> | null = null;
+  let decodePatch: PoolDeployInput | null = null;
   for (const p of patches) {
     const { decode, ...rest } = p;
     merged = { ...merged, ...rest };
     if (decode) {
-      decodePatch = { ...(decodePatch ?? s.decode), ...decode };
+      const nextDecode: PoolDeployInput = { ...(decodePatch ?? s.decode) };
+      for (const key of Object.keys(decode) as Array<keyof PoolDeployInput>) {
+        if (!Object.is(decode[key], s.decode[key])) {
+          assignPoolField(nextDecode, key, decode[key]);
+        }
+      }
+      decodePatch = nextDecode;
     }
   }
   if (decodePatch && s.split) {
-    merged = { ...merged, decode: decodePatch as PoolDeployInput };
+    merged = { ...merged, decode: decodePatch };
   }
   return merged;
 }

@@ -231,7 +231,9 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
       sharded: true,
     });
     const expectedPerTok = kvBytesPerTokenLayer(hcaLayer.attention, 2);
-    expect(hcaPlan.kvBeforeBytesPerRank).toBe(Math.round(4096 * expectedPerTok));
+    const hcaWin = hcaLayer.attention.slidingWindow ?? 0;
+    const expectedWinBytes = Math.min(4096, hcaWin) * hcaLayer.attention.headDim * 2;
+    expect(hcaPlan.kvBeforeBytesPerRank).toBe(Math.round(4096 * expectedPerTok + expectedWinBytes));
     expect(hcaPlan.kvBeforeBytesPerRank).toBeGreaterThan(4096);
 
     // Pure SWA layer (V4 L0 or V4.1 pure SWA): non-zero resident sliding window and non-zero attention traffic
@@ -505,5 +507,122 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
       expect(engramStep.commBytes).toBeGreaterThan(0);
       expect(engramStep.kvTrafficBytes).toBe(0);
     }
+  });
+
+  it("handles PP>1 EP coordinates, per-lane expert weights, shared-expert TP/DP, flattened non-EP MoE, QSA/MSA caps, and DCP", () => {
+    expect(weightPrecisionBytes("bf16 (原生 FP8 静默反量化)")).toBe(2);
+    expect(weightPrecisionBytes("mxfp8")).toBeCloseTo(33 / 32, 6);
+
+    const dsV3 = getCatalogModel("deepseek-v3.2")!;
+    const moeIdx = dsV3.spec.layers.find((l) => l.mlp.kind === "moe")!.index;
+
+    // 1. PP=2, TP=8, DP=2, EP=16: global rank 9 is (dp=0, pp=1, tp=1) -> epRank MUST be 1 (NOT 9)
+    const ppEpPlan = buildLayerExecution(dsV3.spec, moeIdx, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 4,
+      contextLen: 4096,
+      tp: 8,
+      pp: 2,
+      dp: 2,
+      ep: 16,
+      rank: 9,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const expertEp = ppEpPlan.steps.find((s) => s.kind === "expert")!;
+    expect(expertEp.activeGroupRank).toBe(1);
+    for (const lane of expertEp.ranks) {
+      expect(lane.weightReadBytes).toBeDefined();
+    }
+
+    // 2. Shared expert: sharded 1/TP + AllReduce by default, replicated ONLY when enableSharedExpertDp=true
+    const sharedStepDefault = ppEpPlan.steps.find((s) => s.opId.endsWith(".mlp.shared"))!;
+    expect(sharedStepDefault.shardingAxis).toBe("row_tp");
+    expect(ppEpPlan.steps.some((s) => s.id.endsWith(".comm.shared_allreduce"))).toBe(true);
+
+    const sharedDpPlan = buildLayerExecution(dsV3.spec, moeIdx, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 4,
+      contextLen: 4096,
+      tp: 8,
+      ep: 16,
+      enableSharedExpertDp: true,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const sharedStepDp = sharedDpPlan.steps.find((s) => s.opId.endsWith(".mlp.shared"))!;
+    expect(sharedStepDp.shardingAxis).toBe("replicated");
+    expect(sharedDpPlan.steps.some((s) => s.id.endsWith(".comm.shared_allreduce"))).toBe(false);
+
+    // 3. Flattened non-EP MoE (TP=2, DP=4, EP=1 -> expertTpDiv=8 + comm.moe_allreduce across 8 ranks)
+    const flatNoEp = buildLayerExecution(dsV3.spec, moeIdx, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 4,
+      contextLen: 4096,
+      tp: 2,
+      dp: 4,
+      ep: 1,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const flatExpert = flatNoEp.steps.find((s) => s.kind === "expert")!;
+    const flatMoeAr = flatNoEp.steps.find((s) => s.id.endsWith(".comm.moe_allreduce"))!;
+    expect(flatExpert.groupTotalRanks).toBe(8);
+    expect(flatMoeAr.groupTotalRanks).toBe(8);
+
+    // 4. QSA replicated single-head index K is NOT shrunk by KV-head TP, and sparse budget caps attention read
+    const qsaModel = getCatalogModel("qwen3.8-flash-next");
+    if (qsaModel) {
+      const qsaLayer = qsaModel.spec.layers.find((l) => Boolean(l.attention.qsa))!;
+      const qsaPlan = buildLayerExecution(qsaModel.spec, qsaLayer.index, {
+        phase: "decode",
+        prefillTokens: 512,
+        decodeBatch: 1,
+        contextLen: 32768,
+        tp: qsaLayer.attention.numKvHeads * 2,
+        ep: 1,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: true,
+      });
+      const mainSingleHead = 2 * qsaLayer.attention.headDim * 2;
+      const idxSingleHead = (qsaLayer.attention.qsa!.dim * 2) / qsaLayer.attention.qsa!.ratio;
+      expect(qsaPlan.kvBeforeBytesPerRank).toBe(Math.round(32768 * (mainSingleHead + idxSingleHead)));
+      const qsaAttn = qsaPlan.steps.find((s) => s.kind === "attention")!;
+      expect(qsaAttn.kvTrafficBytes).toBeLessThan(qsaPlan.kvAfterBytesPerRank);
+    }
+
+    // 5. DCP=2 halves per-rank MLA resident KV & attention traffic
+    const dcp1 = buildLayerExecution(dsV3.spec, moeIdx, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 4,
+      contextLen: 4096,
+      tp: 8,
+      dcp: 1,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const dcp2 = buildLayerExecution(dsV3.spec, moeIdx, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 4,
+      contextLen: 4096,
+      tp: 8,
+      dcp: 2,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    expect(dcp2.kvBeforeBytesPerRank).toBe(Math.round(dcp1.kvBeforeBytesPerRank / 2));
   });
 });

@@ -3,12 +3,15 @@
  * inherit a support mark. Discovery uses the very same mapping. */
 const groups: Readonly<Record<string, readonly string[]>> = {
   "Qwen3-Dense": ["0.6", "1.7", "4", "8", "14", "32"].map((n) => `Qwen/Qwen3-${n}B`),
-  "Qwen3.5-Dense": ["4", "9"].map((n) => `Qwen/Qwen3.5-${n}B`),
+  "Qwen3.5-Dense": ["2", "4", "9"].map((n) => `Qwen/Qwen3.5-${n}B`),
   "Qwen3.5-27B/Qwen3.6-27B": ["Qwen/Qwen3.5-27B", "Qwen/Qwen3.6-27B"],
   "Qwen3-Coder-30B-A3B": ["Qwen/Qwen3-Coder-30B-A3B-Instruct"],
+  "Qwen3-Next": ["Qwen/Qwen3-Next-80B-A3B-Instruct", "Qwen/Qwen3-Next-80B-A3B-Thinking"],
   "Qwen3-VL": ["Qwen/Qwen3-VL-8B-Instruct"],
   "Qwen3-VL-30B-A3B": ["Qwen/Qwen3-VL-30B-A3B-Instruct"],
+  "Qwen3-VL-235B-A22B": ["Qwen/Qwen3-VL-235B-A22B-Instruct"],
   "DeepSeek-V3/3.1": ["deepseek-ai/DeepSeek-V3", "deepseek-ai/DeepSeek-V3.1"],
+  "MiniMax-M2.5/2.7": ["MiniMaxAI/MiniMax-M2.5", "MiniMaxAI/MiniMax-M2.7"],
 };
 export function matrixRepos(label: string): readonly string[] {
   const name = label
