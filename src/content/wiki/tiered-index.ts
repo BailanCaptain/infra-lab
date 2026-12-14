@@ -820,12 +820,7 @@ export function createTieredIndexSession(opts: {
     const idx = await ensureTier0();
     const missing = getMissingBuckets(query);
     const { fetchedShards, firstError } = await loadMissingShards(idx, missing);
-    if (
-      missing.length > 0 &&
-      fetchedShards === 0 &&
-      firstError !== undefined &&
-      retrieve(query, idx).length === 0
-    ) {
+    if (missing.length > 0 && firstError !== undefined && retrieve(query, idx).length === 0) {
       throw firstError;
     }
     return { index: idx, fetchedShards };
@@ -849,9 +844,9 @@ export function createTieredIndexSession(opts: {
         const tier0Hits = retrieve(query, idx, retrieveOpts);
         retrieveOpts.onTier0({ hits: tier0Hits, isComplete: false, pagesMeta });
       }
-      const { fetchedShards, firstError } = await loadMissingShards(idx, missing);
+      const { firstError } = await loadMissingShards(idx, missing);
       const finalHits = retrieve(query, idx, retrieveOpts);
-      if (fetchedShards === 0 && firstError !== undefined && finalHits.length === 0) {
+      if (firstError !== undefined && finalHits.length === 0) {
         throw firstError;
       }
       return finalHits;
@@ -859,9 +854,9 @@ export function createTieredIndexSession(opts: {
     async retrieve(query, retrieveOpts) {
       const idx = await ensureTier0();
       const missing = getMissingBuckets(query);
-      const { fetchedShards, firstError } = await loadMissingShards(idx, missing);
+      const { firstError } = await loadMissingShards(idx, missing);
       const finalHits = retrieve(query, idx, retrieveOpts);
-      if (fetchedShards === 0 && firstError !== undefined && finalHits.length === 0) {
+      if (firstError !== undefined && finalHits.length === 0) {
         throw firstError;
       }
       return finalHits;

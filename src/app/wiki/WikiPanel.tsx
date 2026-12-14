@@ -188,7 +188,7 @@ function WikiPanelView({
   const tabRefs = useRef<Partial<Record<WikiPanelTab, HTMLButtonElement | null>>>({});
   const currentTab = useRef(tab);
   currentTab.current = tab;
-  const wasOpen = useRef(open);
+  const wasOpen = useRef(false);
 
   const loadReviews = useCallback(
     async (force = false) => {

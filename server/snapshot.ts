@@ -646,7 +646,7 @@ async function cachedSnapshotAsync(
   if (
     !forceRevalidate &&
     cached &&
-    !cached.hydratedFromDiskOnly &&
+    !(policy === "reject" && !cached.chatSafe && !cached.firstRejectError) &&
     cached.contentVersion === state.workspaceContentVersion &&
     state.watcherAttached &&
     state.watcherHealthy &&
@@ -665,19 +665,43 @@ async function cachedSnapshotAsync(
       if (!snapshotsByRoot.has(resolvedRoot)) {
         const shared = await readSharedSnapshotAsync(resolvedRoot, "skip");
         if (shared) {
-          snapshotsByRoot.set(resolvedRoot, shared);
-          recordRecentSnapshot(resolvedRoot, shared.snapshot);
+          const hydrated: CachedBuildEntry = {
+            ...shared,
+            contentVersion: state.workspaceContentVersion,
+          };
+          snapshotsByRoot.set(resolvedRoot, hydrated);
+          recordRecentSnapshot(resolvedRoot, hydrated.snapshot);
           state.builtKnowledgeGen = state.knowledgeDirtyGen;
           state.lastFullVerifyAt = performance.now();
-          state.fullRescanNeeded = true; // Next dirty change will populate in-memory per-file maps once.
-          if (policy === "skip" || shared.chatSafe) {
-            return shared;
+          state.fullRescanNeeded = false;
+          if (policy === "skip" || hydrated.chatSafe || hydrated.firstRejectError) {
+            return hydrated;
           }
         }
       }
 
       for (let attempt = 0; attempt < 4; attempt++) {
         const existing = snapshotsByRoot.get(resolvedRoot);
+        if (
+          !forceRevalidate &&
+          existing?.hydratedFromDiskOnly &&
+          !(policy === "reject" && !existing.chatSafe && !existing.firstRejectError) &&
+          existing.contentVersion === state.workspaceContentVersion &&
+          !state.fullRescanNeeded &&
+          state.builtKnowledgeGen === state.knowledgeDirtyGen
+        ) {
+          const targetGen = state.knowledgeDirtyGen;
+          const rawList = existing.snapshot.files
+            .filter((f) => f.file.startsWith("raw/"))
+            .map((f) => `wiki/${f.file}`);
+          if ((await inputStampAsync(resolvedRoot, rawList)) === existing.stamp) {
+            if (state.knowledgeDirtyGen === targetGen) {
+              state.lastFullVerifyAt = performance.now();
+              recordRecentSnapshot(resolvedRoot, existing.snapshot);
+              return existing;
+            }
+          }
+        }
         const forceFullScan =
           forceRevalidate || Boolean(existing?.hydratedFromDiskOnly && state.pagesByFile.size === 0);
         const { changed, targetGen, fullScan, dirtyBatch } = await syncWorkspaceInputsAsync(resolvedRoot, {

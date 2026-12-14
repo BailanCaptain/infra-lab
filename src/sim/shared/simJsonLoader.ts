@@ -75,6 +75,16 @@ function datasetFileBasename(url: URL): string {
   return idx >= 0 ? url.pathname.slice(idx + 1) : url.pathname;
 }
 
+/**
+ * Only persist/reuse immutable CacheStorage entries for content-hashed production asset URLs
+ * (e.g. `modelslim-B7x9Kq2a.json`). Unversioned dev URLs such as `/src/.../modelslim.json`
+ * bypass persistent CacheStorage so regenerated datasets are never stale across reloads.
+ */
+function isImmutableVersionedAssetUrl(url: URL): boolean {
+  if (url.pathname.includes("/src/")) return false;
+  return /-[A-Za-z0-9_-]{6,}\.json$/i.test(datasetFileBasename(url));
+}
+
 function matchesDatasetFile(pathname: string, datasetId: SimDatasetId, activeBasename: string): boolean {
   const idx = pathname.lastIndexOf("/");
   const base = idx >= 0 ? pathname.slice(idx + 1) : pathname;
@@ -161,8 +171,10 @@ export function createSimJsonLoader<T>(
     }
 
     const href = assetUrl.href;
-    const cacheApi =
-      opts?.cacheStorage === undefined
+    const usePersistentCache = isImmutableVersionedAssetUrl(assetUrl);
+    const cacheApi = !usePersistentCache
+      ? null
+      : opts?.cacheStorage === undefined
         ? typeof globalThis.caches !== "undefined"
           ? globalThis.caches
           : null

@@ -7,6 +7,15 @@
 import type { SearchWorkerRequest, SearchWorkerResponse } from "./search-worker-client";
 import { createTieredIndexSession, type TieredIndexSession } from "./tiered-index";
 
+function isOfflineOrFallbackableResponse(res: Response, isApiUrl: boolean): boolean {
+  const ct = (res.headers?.get("content-type") ?? "").toLowerCase();
+  if (res.headers?.get("x-wiki-backend-offline") === "1") return true;
+  if (res.status === 404 || res.status === 502 || res.status === 503 || res.status === 504) return true;
+  if (res.ok && ct.includes("text/html")) return true;
+  if (!isApiUrl && !res.ok) return true;
+  return false;
+}
+
 async function fetchJsonWithFallbacks(
   fetchImpl: typeof fetch,
   urls: readonly string[],
@@ -16,19 +25,28 @@ async function fetchJsonWithFallbacks(
   for (let i = 0; i < urls.length; i++) {
     const url = urls[i]!;
     const hasNext = i + 1 < urls.length;
+    const isApiUrl = url.includes("/api/wiki/");
+    let res: Response;
     try {
-      const res = await fetchImpl(url);
-      if (hasNext && (res.headers?.get("x-wiki-backend-offline") === "1" || !res.ok)) {
-        continue;
-      }
-      if (!res.ok) {
-        lastError = new Error(errorLabel);
-        continue;
-      }
-      return await res.json();
+      res = await fetchImpl(url);
     } catch (err) {
       lastError = err;
+      if (hasNext) continue;
+      break;
     }
+    if (isOfflineOrFallbackableResponse(res, isApiUrl)) {
+      lastError = new Error(errorLabel);
+      if (hasNext) continue;
+      break;
+    }
+    if (!res.ok) {
+      const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      const msg = typeof body?.error === "string" && body.error ? body.error : errorLabel;
+      const conflictErr = new Error(msg) as Error & { status?: number };
+      conflictErr.status = res.status;
+      throw conflictErr;
+    }
+    return await res.json();
   }
   throw lastError instanceof Error ? lastError : new Error(errorLabel);
 }

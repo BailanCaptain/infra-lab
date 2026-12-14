@@ -243,4 +243,38 @@ describe("SimJsonLoader", () => {
     expect(structuredClone(forwardTraces).length).toBeGreaterThan(0);
     expect(structuredClone(kernelSources).length).toBeGreaterThan(0);
   });
+
+  it("bypasses persistent CacheStorage for unversioned dev URLs so updated datasets are never stale across reloads", async () => {
+    const { storage, caches } = makeCacheStorage();
+    let devVersion = 1;
+    const fetchImpl: typeof fetch = async () =>
+      new Response(JSON.stringify({ v: devVersion++ }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+
+    const devLoader = createSimJsonLoader(
+      "modelslim",
+      new URL("http://localhost:5173/src/sim/modelspec/presets/modelslim.json"),
+      (raw) => raw as { v: number },
+    );
+
+    const first = await devLoader.ensureLoaded({
+      fetchImpl,
+      cacheStorage: storage,
+      disableNodeFsFallback: true,
+    });
+    expect(first).toEqual({ v: 1 });
+    expect(caches.size).toBe(0);
+
+    // Simulating a page reload in dev: reset memory state -> must fetch fresh v: 2 rather than stale CacheStorage!
+    devLoader.resetForTest();
+    const second = await devLoader.ensureLoaded({
+      fetchImpl,
+      cacheStorage: storage,
+      disableNodeFsFallback: true,
+    });
+    expect(second).toEqual({ v: 2 });
+    expect(caches.size).toBe(0);
+  });
 });

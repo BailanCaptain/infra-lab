@@ -60,14 +60,37 @@ function computeWorkerLimit(): number {
   return 2;
 }
 
+function createResilientDracoLoader(paths: DracoDecoderPaths): DRACOLoader {
+  // Pass { js, wasm } config object so DRACOLoader sets dep_js = null and never fetches draco_decoder.js.
+  const draco = new DRACOLoader().setDecoderPath(paths).setWorkerLimit(computeWorkerLimit());
+  const internal = draco as unknown as {
+    decoderPending: Promise<void> | null;
+    _initDecoder: () => Promise<void>;
+  };
+  if (typeof internal._initDecoder === "function") {
+    const origInit = internal._initDecoder.bind(draco);
+    internal._initDecoder = () => {
+      const pending = origInit();
+      const guarded = pending.catch((err) => {
+        if (internal.decoderPending === pending || internal.decoderPending === guarded) {
+          internal.decoderPending = null;
+        }
+        throw err;
+      });
+      internal.decoderPending = guarded;
+      return guarded;
+    };
+  }
+  return draco;
+}
+
 function ensureSharedDraco(baseUrl?: string): DRACOLoader {
   clearIdleTimer();
   const paths = resolveDracoDecoderPaths(baseUrl);
   const key = `${paths.js}|${paths.wasm}`;
   if (!sharedDraco || (sharedDracoKey !== key && inFlightCount === 0)) {
     sharedDraco?.dispose();
-    // Pass { js, wasm } config object so DRACOLoader sets dep_js = null and never fetches draco_decoder.js.
-    sharedDraco = new DRACOLoader().setDecoderPath(paths).setWorkerLimit(computeWorkerLimit());
+    sharedDraco = createResilientDracoLoader(paths);
     sharedDracoKey = key;
   }
   return sharedDraco;
@@ -92,7 +115,14 @@ function scheduleIdleDracoTrim(): void {
 export function preloadDracoDecoder(baseUrl?: string): void {
   if (typeof window === "undefined" || typeof Worker === "undefined") return;
   try {
-    ensureSharedDraco(baseUrl).preload();
+    const draco = ensureSharedDraco(baseUrl) as DRACOLoader & {
+      _initDecoder?: () => Promise<void>;
+    };
+    if (typeof draco._initDecoder === "function") {
+      void draco._initDecoder().catch(() => {});
+    } else {
+      draco.preload();
+    }
     scheduleIdleDracoTrim();
   } catch {
     // Ignore speculative preload failures; real loadAsync will surface actionable errors.

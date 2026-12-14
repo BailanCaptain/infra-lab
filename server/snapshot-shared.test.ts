@@ -283,3 +283,47 @@ it("bumps workspaceContentVersion on partial scan mutation before rejection and 
     spy.mockRestore();
   }
 });
+
+it("reuses disk-hydrated snapshots on subsequent clean reads without triggering a full workspace rebuild", async () => {
+  const f = setup();
+  const warm = await readKnowledgeSnapshot(f.root);
+  const snapshotUrl = pathToFileURL(join(process.cwd(), "server/snapshot.ts")).href;
+  const wsUrl = pathToFileURL(join(process.cwd(), "server/workspace-cache.ts")).href;
+
+  const out = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--import",
+        import.meta.resolve("tsx"),
+        "--input-type=module",
+        "-e",
+        [
+          `import { readKnowledgeSnapshot } from ${JSON.stringify(snapshotUrl)};`,
+          `import { attachWorkspaceWatcher, clearWorkspaceCache } from ${JSON.stringify(wsUrl)};`,
+          `attachWorkspaceWatcher(process.cwd());`,
+          `const s1 = await readKnowledgeSnapshot(process.cwd());`,
+          `const s2 = await readKnowledgeSnapshot(process.cwd());`,
+          `const s3 = await readKnowledgeSnapshot(process.cwd());`,
+          `clearWorkspaceCache(process.cwd());`,
+          `console.log(JSON.stringify({ r1: s1.revision, r2: s2.revision, r3: s3.revision, same2: s1 === s2, same3: s2 === s3 }));`,
+        ].join(" "),
+      ],
+      {
+        cwd: f.root,
+        windowsHide: true,
+        encoding: "utf8",
+        timeout: 20_000,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    ),
+  ) as { r1: string; r2: string; r3: string; same2: boolean; same3: boolean };
+
+  expect(out).toEqual({
+    r1: warm.revision,
+    r2: warm.revision,
+    r3: warm.revision,
+    same2: true,
+    same3: true,
+  });
+});

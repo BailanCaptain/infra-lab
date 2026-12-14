@@ -163,7 +163,7 @@ export function ModelPicker({
       {source === "目录" ? (
         <>
           <ModelDirectory
-            key={pickerHydration.ready ? "ready" : "pending"}
+            hydrationVersion={pickerHydration.version}
             current={current}
             plan={plan}
             pool={pool}

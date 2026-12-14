@@ -168,10 +168,10 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
     0,
     Math.min(Math.trunc(selected), plan.fourQuestions.q2Capacity.currentTotalCards - 1),
   );
-  useEffect(
-    () => rememberSession(key, { m, s, w: load, base, focus, rank, side: pool, imported }),
-    [key, m, s, load, base, focus, rank, pool, imported],
-  );
+  useEffect(() => {
+    if (waitingWeightRev) return;
+    rememberSession(key, { m, s, w: load, base, focus, rank, side: pool, imported });
+  }, [waitingWeightRev, key, m, s, load, base, focus, rank, pool, imported]);
   // Paste opens a preview. Pasted text never enters the route or the project file.
   useLayoutEffect(() => {
     if (modelOnly || picker || detail) return;
@@ -574,7 +574,7 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
             close={() => open(null)}
           />
         )}
-        {detail && !external && (
+        {detail && !external && !waitingWeightRev && (
           <StudioDialog
             key={detail}
             title={titles[detail]}
@@ -612,7 +612,7 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
           </StudioDialog>
         )}
       </main>
-      {external && (
+      {external && !waitingWeightRev && (
         <Suspense fallback={<p role="status">正在加载…</p>}>
           <Diagnostics
             key={detail}

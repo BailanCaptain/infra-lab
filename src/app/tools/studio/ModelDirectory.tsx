@@ -84,12 +84,14 @@ export function ModelDirectory({
   imported,
   plan,
   pool,
+  hydrationVersion,
   onSelect,
 }: {
   current: Model;
   imported: Model[];
   plan: Plan;
   pool: number;
+  hydrationVersion?: string | undefined;
   onSelect: (m: Model) => void;
 }) {
   const [query, search] = useState("");
@@ -97,6 +99,7 @@ export function ModelDirectory({
   const [showArchive, setShowArchive] = useState(false);
   const terms = parseSearchTerms(query);
   const filtering = isDirectoryFiltering(query, filters);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: hydrationVersion invalidates memoized evidence/checkpoint flags in place when lazy JSON datasets arrive without remounting or clearing user input.
   const all = useMemo(() => {
     const importedIds = new Set(imported.map((m) => m.id));
     const seen = new Set<string>();
@@ -116,7 +119,7 @@ export function ModelDirectory({
     });
     for (const item of visibleCatalog) pushUnique(item, false);
     return entries.map((entry, idx) => modelRow(entry.model, plan, pool, entry.isLocalOrEphemeral, idx));
-  }, [current, imported, plan, pool, showArchive]);
+  }, [current, imported, plan, pool, showArchive, hydrationVersion]);
   const groups = useMemo(() => groupAndSortDirectoryRows(all), [all]);
   const matches = all.filter(
     (row) => terms.every((t) => row.index.includes(t)) && filters.every((k) => row.flags[k]),

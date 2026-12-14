@@ -707,4 +707,41 @@ describe("WikiAssistantProvider & WikiToolBlock", () => {
       (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }).IS_REACT_ACT_ENVIRONMENT = prevAct;
     }
   });
+
+  it("recovers cleanly when React StrictMode aborts the first probeBackendHealth subscriber and immediately starts a second probe", async () => {
+    const { probeBackendHealth, setBackendAvailability, getBackendAvailability } = await import("./api");
+    setBackendAvailability("unknown");
+
+    let healthFetchCount = 0;
+    const fetchImpl: typeof fetch = async (_url, init) => {
+      healthFetchCount += 1;
+      await new Promise<void>((resolve, reject) => {
+        if (init?.signal?.aborted) {
+          reject(new DOMException("aborted", "AbortError"));
+          return;
+        }
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), {
+          once: true,
+        });
+        setTimeout(resolve, 10);
+      });
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const ac1 = new AbortController();
+    const ac2 = new AbortController();
+    const p1 = probeBackendHealth(fetchImpl, 2000, ac1.signal);
+    // StrictMode synchronous cleanup aborts ac1, then immediate remount calls probeBackendHealth with ac2
+    ac1.abort();
+    const p2 = probeBackendHealth(fetchImpl, 2000, ac2.signal);
+
+    const [v1, v2] = await Promise.all([p1, p2]);
+    expect(v1).toBe("unknown");
+    expect(v2).toBe("online");
+    expect(getBackendAvailability()).toBe("online");
+    expect(healthFetchCount).toBe(2);
+  });
 });

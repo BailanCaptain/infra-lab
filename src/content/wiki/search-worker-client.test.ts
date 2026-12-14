@@ -312,6 +312,63 @@ describe("search-worker-client & search.worker", () => {
     const offlineHits = await client.retrieve("cumsum_group_list");
     expect(offlineHits.map((h) => h.id)).toEqual(["kv-cache"]);
 
+    // 4. Online HTTP 409 Conflict on live revision MUST propagate instead of serving stale buildRevision shards
+    const fetchConflict = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/api/wiki/pages")) {
+        return new Response(JSON.stringify({ error: "正文版本与目录不一致，请刷新知识库。" }), {
+          status: 409,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify(encodedBuild.tier0), { status: 200 });
+    }) as unknown as typeof fetch;
+    const conflictEnv = createFakeWorkerEnv(fetchConflict);
+    const conflictClient = createSearchWorkerClient({
+      getRevision: () => revLive,
+      buildRevision: revBuild,
+      createWorker: () => conflictEnv.worker,
+      canUseWorker: () => true,
+      resolveSearchBaseUrl: () => "https://example.github.io/infra-lab/wiki-search/",
+      resolveApiPagesUrl: () => "https://example.github.io/api/wiki/pages",
+      fallbackRetrieve: async () => {
+        throw new Error("正文版本与目录不一致，请刷新知识库。");
+      },
+    });
+    await expect(conflictClient.retrieve("cumsum_group_list")).rejects.toThrow(/不一致|失败/);
+    conflictClient.dispose();
+
+    // 5. Partial shard failure with 0 hits (`脊点 unknownwordxyz`) surfaces error instead of false zero-match
+    const { searchShardBucket, searchShardBucketHex } = await import("./tiered-index");
+    const targetBucket = searchShardBucketHex(searchShardBucket("脊点"));
+    const partialFailEnv = createFakeWorkerEnv((async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(`/tier0-${revBuild}.json`)) {
+        return new Response(JSON.stringify(encodedBuild.tier0), { status: 200 });
+      }
+      if (url.includes(`/shard-${targetBucket}-`)) {
+        return new Response("gateway error", { status: 503 });
+      }
+      const shardMatch = /\/shard-([0-3][0-9a-f])-([a-f0-9]{64})\.json$/.exec(url);
+      if (shardMatch) {
+        return new Response(JSON.stringify(encodedBuild.shards[shardMatch[1]!]!), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch);
+    const partialClient = createSearchWorkerClient({
+      getRevision: () => revBuild,
+      buildRevision: revBuild,
+      createWorker: () => partialFailEnv.worker,
+      canUseWorker: () => true,
+      resolveSearchBaseUrl: () => "https://example.github.io/infra-lab/wiki-search/",
+      resolveApiPagesUrl: () => "https://example.github.io/api/wiki/pages",
+      fallbackRetrieve: async () => {
+        throw new Error("shard load failed");
+      },
+    });
+    await expect(partialClient.retrieveProgressive("脊点 unknownwordxyz")).rejects.toThrow();
+    partialClient.dispose();
+
     client.dispose();
   });
 });

@@ -56,7 +56,12 @@ const LazyStandaloneKnobTuning = lazy(async () => {
     import("./knobLink"),
     import("./workbenchContext"),
   ]);
-  const { ASCEND_KNOB_CATALOG, evaluateKnobRecipe, extractKnobSelectionsFromCommand } = knobsMod;
+  const {
+    ASCEND_KNOB_CATALOG,
+    evaluateKnobRecipe,
+    extractKnobSelectionsFromCommand,
+    mergeKnobsIntoBaseCommand,
+  } = knobsMod;
   const { KnobEditor, KnobPreview, SourceSelect } = editorMod;
   const { matchesKnobFilter, resolveInitialRadarState } = linkMod;
   const { BASELINE_KNOB_CONTEXT, deriveKnobContextFromCommand } = ctxMod;
@@ -74,9 +79,9 @@ const LazyStandaloneKnobTuning = lazy(async () => {
     }, [incoming]);
 
     const [legacy] = useState(() => resolveInitialRadarState(undefined, searchParams));
+    const baseCmd = incoming ? (incoming.baseCommandText ?? incoming.commandText ?? "") : "";
     const initialContext = useMemo(() => {
       if (!incoming) return legacy.context;
-      const baseCmd = incoming.baseCommandText ?? incoming.commandText ?? "";
       if (!baseCmd) {
         return {
           ...legacy.context,
@@ -89,16 +94,15 @@ const LazyStandaloneKnobTuning = lazy(async () => {
         version: incoming.version ?? legacy.context.version,
         soc: incoming.hardwareFamily ?? legacy.context.soc,
       }).context;
-    }, [incoming, legacy.context]);
+    }, [incoming, baseCmd, legacy.context]);
 
     const initialSelections = useMemo(() => {
       if (!incoming) return legacy.selections;
-      const baseCmd = incoming.baseCommandText ?? incoming.commandText ?? "";
       return {
         ...(baseCmd ? extractKnobSelectionsFromCommand(baseCmd, initialContext.version).selections : {}),
         ...incoming.initialSelections,
       };
-    }, [incoming, initialContext.version, legacy.selections]);
+    }, [incoming, baseCmd, initialContext.version, legacy.selections]);
 
     const [{ context, selections }, edit] = useState({
       context: initialContext,
@@ -132,14 +136,24 @@ const LazyStandaloneKnobTuning = lazy(async () => {
     const changes = [...new Set([...Object.keys(selections), ...Object.keys(initialSelections)])].filter(
       (k) => initialSelections[k] !== selections[k],
     );
+    const merged = useMemo(
+      () =>
+        baseCmd
+          ? mergeKnobsIntoBaseCommand(baseCmd, selections, context, {
+              removedKnobIds: Object.keys(initialSelections).filter((k) => !Object.hasOwn(selections, k)),
+            })
+          : null,
+      [baseCmd, selections, initialSelections, context],
+    );
     const contextChanges = (Object.keys(context) as Array<keyof typeof context>).filter(
       (k) => context[k] !== initialContext[k],
     );
     const changed = changes.length + contextChanges.length;
+    const previewCommand = !baseCmd ? res.shellCommand : changed ? merged!.commandText : baseCmd;
 
     const sendToDoctor = () => {
       workbenchHandoffStore.sendToDoctor({
-        commandText: res.shellCommand,
+        commandText: previewCommand,
         hardwareFamily: context.soc,
         version: context.version,
         sourceLabel: "参数对照",
@@ -219,7 +233,7 @@ const LazyStandaloneKnobTuning = lazy(async () => {
           </p>
         ))}
         <KnobPreview
-          command={res.shellCommand}
+          command={previewCommand}
           config={res.additionalConfigObj}
           blocked={Boolean(res.blockers.length)}
           changes={changes}

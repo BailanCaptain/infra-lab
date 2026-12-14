@@ -180,4 +180,44 @@ describe("assetPool glbPrototypeCache bounded LRU & refcount protection", () => 
       wasm: "/draco/draco_decoder.wasm",
     });
   });
+
+  it("clears failed DRACOLoader decoderPending promise so subsequent retries re-fetch draco_decoder.wasm", async () => {
+    const { createConfiguredGLTFLoader, resetSharedDracoLoaderForTest } = await import(
+      "../../three/gltfLoader"
+    );
+    resetSharedDracoLoaderForTest();
+    try {
+      const handle = createConfiguredGLTFLoader({ baseUrl: "/test-base/" });
+      const draco = (
+        handle.loader as unknown as {
+          dracoLoader: {
+            _loadLibrary: () => Promise<unknown>;
+            _initDecoder: () => Promise<void>;
+            decoderPending: unknown;
+          };
+        }
+      ).dracoLoader;
+      let loadLibAttempts = 0;
+      draco._loadLibrary = async () => {
+        loadLibAttempts += 1;
+        if (loadLibAttempts <= 2) {
+          throw new Error("transient WASM network abort");
+        }
+        return new ArrayBuffer(8);
+      };
+      const prevBlob = globalThis.URL.createObjectURL;
+      globalThis.URL.createObjectURL = () => "blob:test-draco";
+      try {
+        await expect(draco._initDecoder()).rejects.toThrow("transient WASM network abort");
+        expect(draco.decoderPending).toBeNull();
+        await expect(draco._initDecoder()).resolves.toBeUndefined();
+        expect(loadLibAttempts).toBe(4);
+      } finally {
+        globalThis.URL.createObjectURL = prevBlob;
+      }
+      handle.release();
+    } finally {
+      resetSharedDracoLoaderForTest();
+    }
+  });
 });
