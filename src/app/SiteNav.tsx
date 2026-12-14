@@ -22,6 +22,13 @@ const ENTRANCES = [
     kind: "wiki",
   },
   {
+    to: "/journey",
+    label: "硅基算力工坊巡礼",
+    display: "工坊",
+    detail: "2.5D 硅基算力工坊漫步 · 贯通全书 8 幕 40 篇顺读主线",
+    kind: "3d",
+  },
+  {
     to: "/model",
     label: "模型",
     display: "模型",
@@ -48,6 +55,7 @@ export function resolveSiteNavCurrent(pathname: string): string {
   if (pathname === "/chapters" || pathname.startsWith("/chapters/") || pathname.startsWith("/wiki")) {
     return "/wiki";
   }
+  if (pathname.startsWith("/journey")) return "/journey";
   if (pathname.startsWith("/tools")) return "/tools";
   if (pathname === "/" || pathname === "/home" || pathname === "/archive/home") return "/home";
   return pathname;

@@ -9,6 +9,7 @@ const ExperiencePage = lazy(async () => ({
 const WikiPage = lazy(async () => ({ default: (await import("./pages/WikiPage")).WikiPage }));
 const HomePage = lazy(async () => ({ default: (await import("./pages/HomePage")).HomePage }));
 const ToolsPage = lazy(async () => ({ default: (await import("./pages/ToolsPage")).ToolsPage }));
+const JourneyPage = lazy(async () => ({ default: (await import("./pages/JourneyPage")).JourneyPage }));
 
 // Commit the destination shell before loading its content, releasing the outgoing 3D scene.
 const wikiRoute = {
@@ -53,6 +54,20 @@ const toolsRoute = {
     </Suspense>
   ),
 };
+const journeyRoute = {
+  element: (
+    <Suspense
+      key="journey"
+      fallback={
+        <p className="reader-loading" role="status">
+          正在载入硅基算力工坊巡礼…
+        </p>
+      }
+    >
+      <JourneyPage />
+    </Suspense>
+  ),
+};
 
 const experienceRoute = (kind: "model" | "hardware") => ({
   element: (
@@ -82,6 +97,7 @@ const router = createHashRouter([
       { path: "hardware", ...experienceRoute("hardware") },
       { path: "wiki", ...wikiRoute },
       { path: "wiki/:id", ...wikiRoute },
+      { path: "journey", ...journeyRoute },
       { path: "tools", ...toolsRoute },
       { path: "archive/home", ...homeRoute },
       { path: "*", Component: NotFoundPage },

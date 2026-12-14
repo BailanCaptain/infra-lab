@@ -359,6 +359,7 @@ export function AppShell() {
   const reader =
     isHome ||
     pathname.startsWith("/wiki") ||
+    pathname.startsWith("/journey") ||
     pathname.startsWith("/tools") ||
     ["/model", "/hardware"].includes(pathname);
   return (

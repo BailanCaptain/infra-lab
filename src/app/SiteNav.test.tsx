@@ -23,6 +23,8 @@ describe("SiteNav 全站导航与推理工作台入口", () => {
     expect(html).toContain("首页");
     expect(html).toContain("主章节");
     expect(html).toContain(`href="/wiki/${FIRST_PAGE_ID}"`);
+    expect(html).toContain("硅基算力工坊巡礼");
+    expect(html).toContain('href="/journey"');
     expect(html).toContain("推理工作台");
     expect(html).toContain("选模型、设计昇腾部署、分析性能与检查配置");
     expect(html).toContain("模型探索");
@@ -32,6 +34,10 @@ describe("SiteNav 全站导航与推理工作台入口", () => {
   it("在各路由下精准高亮当前入口，且主章节一键直达最近阅读页", () => {
     const { pages, skipped } = getReaderState();
     setLastReadPageId("kv-cache", pages, skipped);
+
+    const journeyHtml = renderNavAt("/journey");
+    expect(journeyHtml).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/journey"/);
+    expect(journeyHtml).not.toMatch(/<a[^>]*aria-current="page"[^>]*href="\/tools"/);
 
     const toolsHtml = renderNavAt("/tools?tab=doctor");
     expect(toolsHtml).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/tools"/);

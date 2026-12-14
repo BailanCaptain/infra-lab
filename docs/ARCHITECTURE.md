@@ -8,11 +8,12 @@
 |---|---|---|
 | `/` · `/#/home` | `src/app/pages/IntroPage.tsx` | 3D 算力城市开场页，直达知识库、推理工作台与 3D 探索（`/#/archive/home` 保留历史兼容） |
 | `/#/wiki` · `/#/wiki/:id` | `src/app/pages/WikiPage.tsx` | 12 主题目录 `206` 篇正式知识页、`Spine-40` 八幕 40 篇零逆序顺读主干、1,031 条因果关系图谱、页内 2D/3D 交互场景、页边注与 `WikiPanel` 证据/问答侧栏 |
+| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `experiences/pixel-journey/` | 2.5D 等距硅基算力工坊巡礼：操控皮衣黄按 1→8 幕顺行漫步双层架构剖面，靠近工位触发顶部全息机制剧场并联动 40 篇顺读主干 |
 | `/#/tools` | `src/app/pages/ToolsPage.tsx` → `src/app/tools/studio/Studio.tsx` | **F006 推理工作台（Inference Studio）**：以选定模型、权重、软硬件与负载为中心，聚合「部署拓扑 · 模型结构 · 性能分析 · 配置检查」四视图 |
 | `/#/model` | `src/app/pages/ExperiencePage.tsx` / `Studio(modelOnly)` | 3D 模型内部计算舞台（`Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash`）与结构目录入口 |
 | `/#/hardware` | `src/app/pages/ExperiencePage.tsx` | 5 级物理硬件钻取探索（数据中心 → 机柜 → 服务器 → 模组/主板 → 昇腾 NPU / AI Core） |
 
-顶部导航（`src/app/SiteNav.tsx`）统一提供「首页 · 知识库 · 模型 · 硬件 · 工作台」五入口，支持日间瓷白（Porcelain）与夜间玄武岩（Basalt）双主题切换。
+顶部导航（`src/app/SiteNav.tsx`）统一提供「首页 · 知识库 · 工坊 · 模型 · 硬件 · 工作台」六入口，支持日间瓷白（Porcelain）与夜间玄武岩（Basalt）双主题切换。
 
 ## 2. 技术栈与严格单向依赖边界
 
@@ -32,7 +33,7 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 | `app` | `src/app/` | 页面路由、阅读器、交互场景引擎（`wiki/scene-engine/`、`wiki/scenes-2d/`）、推理工作台（`tools/studio/`）与模型结构视图（`model/`） |
 
 此外，仓库根目录下还有两个活跃运行时资产/体验目录：
-- `experiences/`：独立的 Three.js / WebGL 教学与硬件探索体验模块（`hardware/`、`qwen-flow/`、`glm-flow/` 等），由 `ExperiencePage.tsx` 与 `Studio` 的 `Board.tsx` 直接导入。
+- `experiences/`：独立的 Three.js / WebGL 与 2.5D Canvas 交互体验模块（`pixel-journey/`、`hardware/`、`qwen-flow/`、`glm-flow/` 等），由 `JourneyPage.tsx`、`ExperiencePage.tsx` 与 `Studio` 的 `Board.tsx` 按需动态导入。
 - `public/`：静态分发资产，包含 `.glb` 3D 模型、Draco 解码器、`.webp` 透明去底教学插画（`public/wiki-illustrations/`）与字体/体验静态资源。
 
 ## 3. F006 推理工作台（Inference Studio）架构

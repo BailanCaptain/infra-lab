@@ -72,7 +72,7 @@
   align-items: stretch;
   justify-self: center;
   height: var(--header-height, 44px);
-  gap: 24px;
+  gap: 20px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -301,6 +301,16 @@
   color: var(--color-ink-muted);
   font-size: 16px;
   line-height: 1.75;
+}
+
+@media (max-width: 1360px) {
+  .knowledge-reader .reader-header.is-optical {
+    grid-template-columns: auto 1fr auto;
+  }
+
+  .knowledge-reader .reader-header.is-optical .site-optical-nav {
+    gap: 16px;
+  }
 }
 
 /* ── Widescreen Progressive Optical Header (>= 1720px & >= 2200px) ────────── */
