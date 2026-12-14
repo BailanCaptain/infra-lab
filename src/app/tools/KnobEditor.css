@@ -28,8 +28,31 @@
   border-radius: 5px;
   padding: 7px 10px;
   color: var(--color-ink);
-  background: var(--color-surface);
+  background-color: var(--color-surface);
   font: inherit;
+}
+.kn-wiki select,
+.kn-fields select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 28px;
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+.kn-wiki select::picker-icon,
+.kn-fields select::picker-icon {
+  display: none;
+  content: none;
+}
+.kn-wiki select::-ms-expand,
+.kn-fields select::-ms-expand {
+  display: none;
+}
+.kn-wiki select option,
+.kn-fields select option {
+  background-color: var(--color-surface-elevated);
+  color: var(--color-ink);
 }
 .kn-wiki input {
   flex: 1 1 200px;
@@ -55,6 +78,27 @@
 .kn-preview summary,
 .kn-wiki summary {
   cursor: pointer;
+  list-style: none;
+}
+.kn-fields summary::-webkit-details-marker,
+.kn-preview summary::-webkit-details-marker,
+.kn-wiki summary::-webkit-details-marker {
+  display: none;
+}
+:is(.kn-fields, .kn-preview, .kn-wiki) details > summary:not(:has(svg))::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 7px;
+  vertical-align: 1.5px;
+  border: solid var(--color-ink-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform 140ms ease;
+}
+:is(.kn-fields, .kn-preview, .kn-wiki) details[open] > summary:not(:has(svg))::before {
+  transform: rotate(45deg);
 }
 .kn-fields section summary {
   display: flex;

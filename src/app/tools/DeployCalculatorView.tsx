@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { catalog, getCatalogModel, type Model } from "../../sim/modelspec/catalog";
+import { selectVisibleCatalogModels } from "../../sim/modelspec/catalogTier";
 import { ASCEND_CALC_CARDS } from "../../sim/modelspec/deployCards";
 import { matchExtendedPresetId } from "../../sim/modelspec/modelResolution";
 import { MAX_DEPLOY_OVERLAY_RANKS } from "../model/hardwareDeployOverlay";
@@ -104,9 +105,17 @@ function InlineEstimate({
     });
   };
   const options = [...new Set([1, 2, 4, 8, 16, 32, 64, s.tpSize])].sort((a, b) => a - b);
+  const visibleCatalog = useMemo(
+    () =>
+      selectVisibleCatalogModels(catalog, {
+        activeModelId: m.id,
+        extraModelIds: [initial.m.id],
+      }),
+    [m.id, initial.m.id],
+  );
   let workbench: string | undefined;
   try {
-    workbench = "#/tools?" + planParams(m, s);
+    workbench = `#/tools?${planParams(m, s)}`;
   } catch {
     /* A large local configuration must be imported as a file. */
   }
@@ -135,7 +144,7 @@ function InlineEstimate({
           模型
           <select value={m.id} onChange={(e) => selectModel(e.target.value)} data-testid="calc-model-select">
             {!getCatalogModel(initial.m.id) && <option value={initial.m.id}>{initial.m.name}</option>}
-            {catalog.map((item) => (
+            {visibleCatalog.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.name}
               </option>
@@ -278,14 +287,14 @@ function InlineEstimate({
                 onOpenDraftConfig={
                   workbench
                     ? () => {
-                        window.location.hash = workbench + "&task=parameters";
+                        window.location.hash = `${workbench}&task=parameters`;
                       }
                     : undefined
                 }
                 onJumpToReconcile={
                   workbench
                     ? () => {
-                        window.location.hash = workbench + "&task=reconcile";
+                        window.location.hash = `${workbench}&task=reconcile`;
                       }
                     : undefined
                 }

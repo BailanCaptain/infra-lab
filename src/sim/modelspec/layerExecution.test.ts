@@ -1,0 +1,509 @@
+import { describe, expect, it } from "vitest";
+import { kvBytesPerTokenLayer, linearStateBytesPerSeqLayer } from "./analyze";
+import { catalog, getCatalogModel } from "./catalog";
+import { ASCEND_CALC_CARDS, evaluateDeployPlan } from "./deployCalculator";
+import { buildLayerExecution, kvDtypeBytes, stepIndexForOp, weightPrecisionBytes } from "./layerExecution";
+
+describe("layerExecution — deployment-aware single-layer execution model", () => {
+  it("builds valid execution plans and DAG edges across every distinct layer family in the catalog", () => {
+    const seen = new Set<string>();
+    for (const m of catalog) {
+      for (const l of m.spec.layers) {
+        const sig = `${l.attention.kind}:${l.attention.linearVariant ?? ""}:${l.attention.v4?.ratio ?? ""}:${l.attention.isKvSource ?? ""}:${l.mlp.kind}:${Boolean(l.hyperConnection)}:${Boolean(l.residualStreams)}:${Boolean(m.spec.engram?.layerIds.includes(l.index))}`;
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+
+        for (const phase of ["prefill", "decode"] as const) {
+          const plan = buildLayerExecution(m.spec, l.index, {
+            phase,
+            prefillTokens: 512,
+            decodeBatch: 8,
+            contextLen: 4096,
+            tp: 4,
+            ep: l.mlp.kind === "moe" ? 8 : 1,
+            weightBytes: 1,
+            kvBytes: 2,
+            sharded: true,
+          });
+          expect(plan.steps.length, `${m.id} L${l.index} ${phase}`).toBeGreaterThanOrEqual(
+            plan.graph.ops.length,
+          );
+          expect(plan.visibleRankCount).toBeLessThanOrEqual(4);
+          expect(plan.opToStepIndex).toHaveLength(plan.graph.ops.length);
+          for (let i = 0; i < plan.graph.ops.length; i++) {
+            const si = stepIndexForOp(plan, i);
+            expect(plan.steps[si]?.opIndex).toBe(i);
+            expect(plan.steps[si]?.isCommStep).toBe(false);
+          }
+          for (const step of plan.steps) {
+            expect(step.ranks).toHaveLength(step.visibleRankCount);
+            expect(step.visibleRankCount).toBeLessThanOrEqual(4);
+            expect(Number.isFinite(step.flops)).toBe(true);
+            expect(Number.isFinite(step.weightReadBytes)).toBe(true);
+            expect(Number.isFinite(step.kvTrafficBytes)).toBe(true);
+            expect(Number.isFinite(step.commBytes)).toBe(true);
+            expect(step.relativeDurationWeight).toBeGreaterThanOrEqual(0.55);
+            expect(step.relativeDurationWeight).toBeLessThanOrEqual(2.2);
+            for (const up of step.upstreamStepIndices) {
+              expect(plan.steps[up]?.downstreamStepIndices).toContain(step.stepIndex);
+            }
+          }
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(12);
+  });
+
+  it("consumes real DeployPlanReport.roofline workload parameters accurately", () => {
+    const qwen8b = getCatalogModel("qwen3-8b")!;
+    const report = evaluateDeployPlan({
+      model: qwen8b.spec,
+      cardId: ASCEND_CALC_CARDS[0]!.id,
+      tpSize: 4,
+      dpSize: 1,
+      ppSize: 1,
+      enableEp: false,
+      weightPrecision: "bf16",
+      kvCacheDtype: "auto",
+      maxModelLen: 8192,
+      maxNumSeqs: 32,
+      maxNumBatchedTokens: 1024,
+      gpuMemoryUtilization: 0.9,
+      blockSize: 128,
+      enforceEager: false,
+      decodeBatchSize: 12,
+      decodeContextLen: 3072,
+    });
+    expect(report.roofline.prefillTokens).toBeGreaterThan(0);
+    expect(report.roofline.decodeBatchSize).toBe(12);
+    expect(report.roofline.decodeContextLen).toBe(3072);
+
+    const exec = buildLayerExecution(qwen8b.spec, 0, {
+      phase: "decode",
+      prefillTokens: report.roofline.prefillTokens,
+      decodeBatch: report.roofline.decodeBatchSize,
+      contextLen: report.roofline.decodeContextLen,
+      tp: report.inputSummary.tpSize,
+      ep: report.inputSummary.enableEp ? (report.inputSummary.epWorldSize ?? 1) : 1,
+      weightBytes: weightPrecisionBytes(report.inputSummary.weightPrecision),
+      kvBytes: kvDtypeBytes(report.inputSummary.kvCacheDtype),
+      sharded: report.inputSummary.tpSize > 1,
+    });
+    expect(exec.decodeBatch).toBe(12);
+    expect(exec.contextLen).toBe(3072);
+    expect(exec.effectiveTokens).toBe(12);
+    expect(exec.tp).toBe(4);
+  });
+
+  it("conserves per-rank edge shapes across Dense FFN, MLA latents, and true DAG dependencies", () => {
+    const qwen8b = getCatalogModel("qwen3-8b")!;
+    const decode = buildLayerExecution(qwen8b.spec, 0, {
+      phase: "decode",
+      prefillTokens: 2048,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 4,
+      ep: 1,
+      weightBytes: 2,
+      kvBytes: 2,
+      sharded: true,
+    });
+
+    // Dense FFN Gate/Up shards last axis I / TP (NOT T), conserving shape into SwiGLU -> Down -> AllReduce
+    const up = decode.steps.find((s) => s.opId.endsWith(".mlp.up"))!;
+    const act = decode.steps.find((s) => s.opId.endsWith(".mlp.act"))!;
+    const down = decode.steps.find((s) => s.opId.endsWith(".mlp.down") && !s.isCommStep)!;
+    const ffnAr = decode.steps[down.stepIndex + 1]!;
+    const expectedLocalI = Math.ceil(
+      (qwen8b.spec.layers[0]!.mlp.kind === "dense" ? qwen8b.spec.layers[0]!.mlp.intermediate : 0) / 4,
+    );
+    expect(up.localOutputShape).toBe(`[2 × 1 × ${expectedLocalI}]`);
+    expect(act.localInputShape).toBe(up.localOutputShape);
+    expect(act.localOutputShape).toBe(`[1 × ${expectedLocalI}]`);
+    expect(down.localInputShape).toBe(act.localOutputShape);
+    expect(down.outputRole).toBe("partial");
+    expect(ffnAr.comm).toBe("allreduce");
+    expect(ffnAr.inputRole).toBe("partial");
+    expect(ffnAr.outputRole).toBe("output");
+    expect(ffnAr.localInputShape).toBe(down.localOutputShape);
+    expect(ffnAr.localOutputShape).toBe(`[1 × ${qwen8b.spec.hidden}]`);
+
+    // True DAG edges: Query and Key·Value both read from input_layernorm (NEVER Query -> Key·Value)
+    const ln1 = decode.steps.find((s) => s.opId.endsWith(".input_layernorm"))!;
+    const qStep = decode.steps.find((s) => s.opId.endsWith(".self_attn.q"))!;
+    const kvStep = decode.steps.find((s) => s.opId.endsWith(".self_attn.kv"))!;
+    expect(qStep.upstreamStepIndices).toEqual([ln1.stepIndex]);
+    expect(kvStep.upstreamStepIndices).toEqual([ln1.stepIndex]);
+    expect(qStep.downstreamStepIndices).not.toContain(kvStep.stepIndex);
+
+    // MLA (DeepSeek-V3): q_a_proj / kv_a_proj stay replicated so downstream q_b_proj reads exact qLoraRank
+    const mlaModel = catalog.find((m) =>
+      m.spec.layers.some((l) => l.attention.kind === "mla" && Boolean(l.attention.qLoraRank)),
+    )!;
+    const mlaLayer = mlaModel.spec.layers.find(
+      (l) => l.attention.kind === "mla" && Boolean(l.attention.qLoraRank),
+    )!;
+    const mlaPlan = buildLayerExecution(mlaModel.spec, mlaLayer.index, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 4,
+      contextLen: 4096,
+      tp: 4,
+      ep: 1,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const qa = mlaPlan.steps.find((s) => s.opId.endsWith(".self_attn.q_a"))!;
+    const qb = mlaPlan.steps.find((s) => s.opId.endsWith(".self_attn.q"))!;
+    const kva = mlaPlan.steps.find((s) => s.opId.endsWith(".self_attn.kv"))!;
+    expect(qa.shardingAxis).toBe("replicated");
+    expect(qa.localOutputShape).toBe(`[4 × ${mlaLayer.attention.qLoraRank}]`);
+    expect(qb.localInputShape).toBe(qa.localOutputShape);
+    expect(kva.shardingAxis).toBe("replicated");
+  });
+
+  it("enforces GQA TP > numKvHeads replication lower bound and passes tp to linearStateBytesPerSeqLayer", () => {
+    const qwen8b = getCatalogModel("qwen3-8b")!;
+    const kvHeads = qwen8b.spec.layers[0]!.attention.numKvHeads;
+    const planAtKvHeads = buildLayerExecution(qwen8b.spec, 0, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 2048,
+      tp: kvHeads,
+      ep: 1,
+      weightBytes: 2,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const planOverKvHeads = buildLayerExecution(qwen8b.spec, 0, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 2048,
+      tp: kvHeads * 2,
+      ep: 1,
+      weightBytes: 2,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const kvAt = planAtKvHeads.steps.find((s) => s.opId.endsWith(".self_attn.kv"))!;
+    const kvOver = planOverKvHeads.steps.find((s) => s.opId.endsWith(".self_attn.kv"))!;
+    expect(kvOver.weightReadBytes).toBe(kvAt.weightReadBytes);
+    expect(kvOver.flops).toBe(kvAt.flops);
+    expect(kvOver.localOutputShape).toBe(kvAt.localOutputShape);
+    expect(planOverKvHeads.kvBeforeBytesPerRank).toBe(planAtKvHeads.kvBeforeBytesPerRank);
+
+    // GDN linear state uses linearStateBytesPerSeqLayer(a, tp)
+    const qwen397 = getCatalogModel("qwen3.5-397b-a17b")!;
+    const gdnPlan = buildLayerExecution(qwen397.spec, 0, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 4,
+      contextLen: 4096,
+      tp: 4,
+      ep: 4,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const expectedLinear = linearStateBytesPerSeqLayer(qwen397.spec.layers[0]!.attention, 4).totalBytes * 4;
+    expect(gdnPlan.kvMode).toBe("linear_state");
+    expect(gdnPlan.kvAfterBytesPerRank).toBe(expectedLinear);
+    expect(gdnPlan.kvBeforeBytesPerRank).toBe(expectedLinear);
+  });
+
+  it("avoids double-dividing V4/V4.1 compressed KV and accounts for SWA & shared-KV attention traffic", () => {
+    const v4Model = catalog.find((m) => m.spec.layers.some((l) => l.attention.v4?.ratio === 128))!;
+    const hcaLayer = v4Model.spec.layers.find((l) => l.attention.v4?.ratio === 128)!;
+
+    // V4 128:1 compressed layer MUST NOT divide by 128 twice
+    const hcaPlan = buildLayerExecution(v4Model.spec, hcaLayer.index, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 4,
+      ep: 4,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const expectedPerTok = kvBytesPerTokenLayer(hcaLayer.attention, 2);
+    expect(hcaPlan.kvBeforeBytesPerRank).toBe(Math.round(4096 * expectedPerTok));
+    expect(hcaPlan.kvBeforeBytesPerRank).toBeGreaterThan(4096);
+
+    // Pure SWA layer (V4 L0 or V4.1 pure SWA): non-zero resident sliding window and non-zero attention traffic
+    const swaModel = catalog.find((m) =>
+      m.spec.layers.some(
+        (l) =>
+          l.attention.v4?.ratio === 0 ||
+          (l.attention.isKvSource === false && l.attention.kvSourceLayer === undefined),
+      ),
+    )!;
+    const swaLayer = swaModel.spec.layers.find(
+      (l) =>
+        l.attention.v4?.ratio === 0 ||
+        (l.attention.isKvSource === false && l.attention.kvSourceLayer === undefined),
+    )!;
+    const swaPlan = buildLayerExecution(swaModel.spec, swaLayer.index, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 4,
+      ep: 4,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    expect(swaPlan.kvMode).toBe("sliding_window");
+    expect(swaPlan.kvBeforeBytesPerRank).toBeGreaterThan(0);
+    expect(swaPlan.kvAfterBytesPerRank).toBe(swaPlan.kvBeforeBytesPerRank);
+    const swaAttn = swaPlan.steps.find((s) => s.kind === "attention")!;
+    expect(swaAttn.kvTrafficBytes).toBeGreaterThan(0);
+
+    // V4 hash router copy & zero score FLOPs
+    const hashLayer = v4Model.spec.layers.find(
+      (l) => Boolean(l.attention.v4?.hashVocab) && l.mlp.kind === "moe",
+    );
+    if (hashLayer) {
+      const hashPlan = buildLayerExecution(v4Model.spec, hashLayer.index, {
+        phase: "decode",
+        prefillTokens: 512,
+        decodeBatch: 4,
+        contextLen: 4096,
+        tp: 4,
+        ep: 4,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: true,
+      });
+      const router = hashPlan.steps.find((s) => s.kind === "router")!;
+      expect(router.flops).toBe(0);
+      expect(router.summary).toContain("N-gram 哈希");
+    }
+
+    // V4.1 shared KV consumer layer: non-zero local sliding window + non-zero attention read traffic
+    const v41Model = catalog.find((m) =>
+      m.spec.layers.some((l) => l.attention.isKvSource === false && l.attention.kvSourceLayer !== undefined),
+    )!;
+    const sharedIdx = v41Model.spec.layers.find(
+      (l) => l.attention.isKvSource === false && l.attention.kvSourceLayer !== undefined,
+    )!.index;
+    const sharedPlan = buildLayerExecution(v41Model.spec, sharedIdx, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 4,
+      contextLen: 4096,
+      tp: 4,
+      ep: 4,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    expect(sharedPlan.kvMode).toBe("shared_kv");
+    expect(sharedPlan.kvAfterBytesPerRank).toBeGreaterThan(0);
+    const sharedAttn = sharedPlan.steps.find((s) => s.kind === "attention")!;
+    expect(sharedAttn.kvTrafficBytes).toBeGreaterThan(0);
+  });
+
+  it("separates TP and EP lane domains, keeps rank >= 4 visible, orders routed_down before Dispatch, and handles zero-hit ranks", () => {
+    const qwenMoe = getCatalogModel("qwen3-30b-a3b")!;
+    const plan = buildLayerExecution(qwenMoe.spec, 0, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 8,
+      contextLen: 4096,
+      tp: 2,
+      ep: 8,
+      weightBytes: 1,
+      kvBytes: 2,
+      rank: 6,
+      sharded: true,
+    });
+
+    const attnAr = plan.steps.find((s) => s.comm === "allreduce")!;
+    expect(attnAr.parallelDomain).toBe("tp");
+    expect(attnAr.ranks).toHaveLength(2);
+    expect(attnAr.foldedRankCount).toBe(0);
+
+    const dispatch = plan.steps.find((s) => s.comm === "alltoall_dispatch")!;
+    const expert = plan.steps.find((s) => s.kind === "expert")!;
+    expect(dispatch.parallelDomain).toBe("ep");
+    expect(expert.parallelDomain).toBe("ep");
+    expect(expert.ranks).toHaveLength(4);
+    expect(expert.foldedRankCount).toBe(4);
+    expect(expert.ranks.some((r) => r.rankIndex === 6)).toBe(true);
+
+    // Zero-hit rank at high EP (EP=32 > topK=8): guaranteed to have ranks with 0 local hits reading 0 expert weights
+    let foundZeroHit = false;
+    for (let r = 0; r < 32; r++) {
+      const p = buildLayerExecution(qwenMoe.spec, 0, {
+        phase: "decode",
+        prefillTokens: 512,
+        decodeBatch: 1,
+        contextLen: 4096,
+        tp: 1,
+        ep: 32,
+        weightBytes: 1,
+        kvBytes: 2,
+        rank: r,
+        sharded: true,
+      });
+      const ex = p.steps.find((s) => s.kind === "expert")!;
+      if (ex.moe && ex.moe.localHits.length === 0) {
+        foundZeroHit = true;
+        expect(ex.weightReadBytes).toBe(0);
+        expect(ex.flops).toBe(0);
+        break;
+      }
+    }
+    expect(foundZeroHit).toBe(true);
+
+    // Model with routedHidden (e.g. Kimi-K3 / K3.1-Pro): mlp.routed_down runs BEFORE AllToAll Dispatch
+    const routedModel = catalog.find((m) =>
+      m.spec.layers.some((l) => l.mlp.kind === "moe" && Boolean(l.mlp.routedHidden)),
+    );
+    if (routedModel) {
+      const rl = routedModel.spec.layers.find((l) => l.mlp.kind === "moe" && Boolean(l.mlp.routedHidden))!;
+      const rp = buildLayerExecution(routedModel.spec, rl.index, {
+        phase: "decode",
+        prefillTokens: 512,
+        decodeBatch: 4,
+        contextLen: 4096,
+        tp: 2,
+        ep: 8,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: true,
+      });
+      const downIdx = rp.steps.findIndex((s) => s.opId.endsWith(".mlp.routed_down"));
+      const dispIdx = rp.steps.findIndex((s) => s.comm === "alltoall_dispatch");
+      const expIdx = rp.steps.findIndex((s) => s.kind === "expert");
+      expect(downIdx).toBeGreaterThanOrEqual(0);
+      expect(dispIdx).toBeGreaterThan(downIdx);
+      expect(expIdx).toBeGreaterThan(dispIdx);
+      expect(rp.steps[dispIdx]!.localInputShape).toBe(rp.steps[downIdx]!.localOutputShape);
+    }
+  });
+
+  it("keeps Prefill causal FLOPs & sparse indexer invariant to decodeBatch, skips reused index score FLOPs, and separates Engram h2d_gather", () => {
+    const qwen8b = getCatalogModel("qwen3-8b")!;
+    const prefillSmall = buildLayerExecution(qwen8b.spec, 0, {
+      phase: "prefill",
+      prefillTokens: 4,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 4,
+      ep: 1,
+      weightBytes: 2,
+      kvBytes: 2,
+      sharded: true,
+    });
+    // Tiny Prefill T=4 is memory-bound; summary must agree with bottleneck badge
+    const upSmall = prefillSmall.steps.find((s) => s.opId.endsWith(".mlp.up"))!;
+    expect(upSmall.bottleneck).toBe("memory");
+    expect(upSmall.summary).toContain("HBM 访存带宽");
+
+    // Causal Prefill attention FLOPs uses T*(T+1)/2
+    const attnSmall = prefillSmall.steps.find((s) => s.kind === "attention")!;
+    const a0 = qwen8b.spec.layers[0]!.attention;
+    const expectedCausalFlops = 2 * ((4 * 5) / 2) * (a0.numHeads / 4) * (a0.headDim * 2);
+    expect(attnSmall.flops).toBe(expectedCausalFlops);
+
+    // Prefill sparse indexer is completely invariant to decodeBatch
+    const dsaModel = catalog.find((m) =>
+      m.spec.layers.some(
+        (l) => l.attention.kind === "dsa" && l.attention.reusedIndexFrom === undefined && !l.attention.v4,
+      ),
+    );
+    if (dsaModel) {
+      const idxLayer = dsaModel.spec.layers.find(
+        (l) => l.attention.kind === "dsa" && l.attention.reusedIndexFrom === undefined && !l.attention.v4,
+      )!;
+      const p1 = buildLayerExecution(dsaModel.spec, idxLayer.index, {
+        phase: "prefill",
+        prefillTokens: 512,
+        decodeBatch: 1,
+        contextLen: 4096,
+        tp: 4,
+        ep: 4,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: true,
+      });
+      const p64 = buildLayerExecution(dsaModel.spec, idxLayer.index, {
+        phase: "prefill",
+        prefillTokens: 512,
+        decodeBatch: 64,
+        contextLen: 4096,
+        tp: 4,
+        ep: 4,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: true,
+      });
+      const i1 = p1.steps.find((s) => s.kind === "index");
+      const i64 = p64.steps.find((s) => s.kind === "index");
+      if (i1 && i64) {
+        expect(i1.kvTrafficBytes).toBe(i64.kvTrafficBytes);
+        expect(i1.flops).toBe(i64.flops);
+      }
+    }
+
+    // Reused index layer has 0 score FLOPs
+    const reuseModel = catalog.find((m) =>
+      m.spec.layers.some(
+        (l) =>
+          l.attention.reusedIndexFrom !== undefined ||
+          (l.attention.v41?.indexLayer !== undefined && l.attention.v41.indexLayer !== l.index),
+      ),
+    );
+    if (reuseModel) {
+      const reuseLayer = reuseModel.spec.layers.find(
+        (l) =>
+          l.attention.reusedIndexFrom !== undefined ||
+          (l.attention.v41?.indexLayer !== undefined && l.attention.v41.indexLayer !== l.index),
+      )!;
+      const rp = buildLayerExecution(reuseModel.spec, reuseLayer.index, {
+        phase: "decode",
+        prefillTokens: 512,
+        decodeBatch: 8,
+        contextLen: 4096,
+        tp: 4,
+        ep: 4,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: true,
+      });
+      const idxStep = rp.steps.find((s) => s.kind === "index");
+      if (idxStep) {
+        expect(idxStep.flops).toBe(0);
+        expect(idxStep.unit).toBe("mte");
+      }
+    }
+
+    // Engram host-offload uses h2d_gather and never double-counts into kvTrafficBytes
+    const engramModel = catalog.find((m) => m.spec.engram?.enabled && m.spec.engram.cpuOffload !== false);
+    if (engramModel) {
+      const el = engramModel.spec.engram!.layerIds[0]!;
+      const ep = buildLayerExecution(engramModel.spec, el, {
+        phase: "decode",
+        prefillTokens: 512,
+        decodeBatch: 4,
+        contextLen: 4096,
+        tp: 1,
+        ep: 1,
+        weightBytes: 1,
+        kvBytes: 2,
+        sharded: false,
+      });
+      const engramStep = ep.steps.find((s) => s.kvAction === "engram_lookup")!;
+      expect(engramStep.comm).toBe("h2d_gather");
+      expect(engramStep.commBytes).toBeGreaterThan(0);
+      expect(engramStep.kvTrafficBytes).toBe(0);
+    }
+  });
+});

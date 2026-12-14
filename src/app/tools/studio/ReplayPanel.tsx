@@ -20,6 +20,7 @@ import {
   replayReadiness,
 } from "./performance";
 import type { Plan, Solution } from "./plan";
+import { ReplayBlockedCard } from "./ReplayBlockedCard";
 import { RequestWaterfall } from "./RequestWaterfall";
 import { SizingResults } from "./SizingResults";
 import { StartupSource, useStartupSource } from "./StartupSource";
@@ -316,7 +317,13 @@ export function ReplayPanel({
   trace,
   set,
   startSize,
-}: AnalysisProps & { trace?: BenchReport; set?: (w: Configuration["w"]) => void; startSize?: boolean }) {
+  openEvidence,
+}: AnalysisProps & {
+  trace?: BenchReport;
+  set?: (w: Configuration["w"]) => void;
+  startSize?: boolean;
+  openEvidence?: (() => void) | undefined;
+}) {
   const { source } = useTraffic();
   const [arrival, mode] = useState<"burst" | "target" | "size" | "trace">(
     startSize && set ? "size" : !trace && source ? "trace" : "burst",
@@ -420,7 +427,16 @@ export function ReplayPanel({
           </span>
         </div>
         {block ? (
-          <p className="pf-alert">{block}</p>
+          <ReplayBlockedCard
+            m={m}
+            s={s}
+            w={w}
+            out={out}
+            result={result}
+            block={block}
+            change={change}
+            openEvidence={openEvidence}
+          />
         ) : (
           <>
             {trace && (
@@ -674,13 +690,11 @@ export function ReplayPanel({
           <ReplayDetails output={output} w={w} s={s} change={change} />
         </>
       )}
-      {!block && (
-        <div className="pf-note">
-          {report?.info.warning ??
-            output?.info.warning ??
-            "使用公开的 A3 算子采样、表内插值和理论估算。仅用于比较假设，实际服务还有软件版本、路由与框架开销。"}
-        </div>
-      )}
+      <div className="pf-note">
+        {report?.info.warning ??
+          output?.info.warning ??
+          "使用公开的 A3 算子采样、表内插值和理论估算。仅用于比较假设，实际服务还有软件版本、路由与框架开销。"}
+      </div>
     </>
   );
 }

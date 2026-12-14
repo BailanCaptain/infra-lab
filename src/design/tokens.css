@@ -195,6 +195,7 @@
   --color-ink-muted: #4e555e;
   --color-ink-faint: #848c96;
   --color-ink-inverse: #fcfbf9;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%234e555e' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   --color-reader-paper: #fcfbf9;
   --color-reader-sidebar: #f7f6f2;
@@ -284,6 +285,7 @@
   --color-ink-muted: #939ba8;
   --color-ink-faint: #666f7d;
   --color-ink-inverse: #0f1117;
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23939ba8' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   /* Reader surfaces — Distinct slate sidebar & elevated paper */
   --color-reader-paper: #161a23;

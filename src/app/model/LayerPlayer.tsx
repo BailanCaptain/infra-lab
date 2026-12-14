@@ -1,189 +1,426 @@
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
-import { type CSSProperties, Fragment, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Model } from "../../sim/modelspec/catalog";
+import type { DeployPlanReport } from "../../sim/modelspec/deployCalculator";
 import type { LayerGraph } from "../../sim/modelspec/graph";
+import {
+  buildLayerExecution,
+  type ComputePhase,
+  kvDtypeBytes,
+  stepIndexForOp,
+  weightPrecisionBytes,
+} from "../../sim/modelspec/layerExecution";
+import { LayerComputeStage, type LayerComputeStageHandle } from "./LayerComputeStage";
 import { motionAt, stageAt } from "./layerFlow";
 
 export const ModelScene = lazy(() => import("./ModelScene"));
 
 const phaseTitle = { read: "读取输入", process: "执行算子", write: "写出结果" };
 
-function consumerPhraseSegments(name: string): Array<{ key: string; text: string }> {
-  // Keep infix connectors (" · ", " / ", " × ") and "Top N" glued, splitting only at semantic phrase boundaries
-  const glued = name.replace(/ ([·/×]) /g, "\u00A0$1\u00A0").replace(/\b(Top) (\d+)\b/g, "$1\u00A0$2");
-  const seen = new Map<string, number>();
-  return glued
-    .split(" ")
-    .filter(Boolean)
-    .map((text) => {
-      const n = (seen.get(text) ?? 0) + 1;
-      seen.set(text, n);
-      return { key: `${text}:${n}`, text };
-    });
+interface DiscretePlayState {
+  readonly index: number;
+  readonly phase: "read" | "process" | "write";
+  readonly ended: boolean;
 }
 
-/** A single seekable playhead drives the scene and inspector, including pause and speed changes. */
+/** 60fps/120fps imperative playhead driving the multi-rank LayerComputeStage with zero per-frame React setState. */
 export function Walkthrough({
   graph,
   initial,
   seekRequest,
   onChange,
   spec,
+  plan,
+  rank = 0,
 }: {
   graph: LayerGraph;
   initial: number;
   seekRequest?: { step: number; nonce: number } | null | undefined;
   onChange: (n: number) => void;
   spec: Model["spec"];
+  plan?: DeployPlanReport | undefined;
+  rank?: number | undefined;
 }) {
-  const region = useRef<HTMLDivElement>(null);
-  const playBar = useRef<HTMLElement>(null);
-  const count = graph.ops.length;
-  const [playing, play] = useState(false);
-  const [speed, setSpeed] = useState(1);
-  const [position, seek] = useState(initial);
-  const lastSeekNonce = useRef(seekRequest?.nonce ?? 0);
-  const { index, fraction, phase, ended } = stageAt(position, count);
-  const current = useRef(position);
-  const op = graph.ops[index]!;
-  const motion = motionAt(fraction);
-  const field = useRef<HTMLDivElement>(null);
+  const defaultTp = plan?.inputSummary.tpSize ?? 1;
+  const defaultEp = plan?.inputSummary.enableEp ? (plan.inputSummary.epWorldSize ?? 1) : 1;
+  const defaultSharded = defaultTp > 1 || defaultEp > 1;
+  const defaultPrefillTokens = plan?.roofline.prefillTokens ?? 512;
+  const defaultDecodeBatch = plan?.roofline.decodeBatchSize ?? 16;
+  const defaultContextLen = plan?.roofline.decodeContextLen ?? 4096;
+  const weightBytes = plan
+    ? weightPrecisionBytes(plan.inputSummary.weightPrecision)
+    : spec.bytesPerParam || 2;
+  const kvBytes = plan ? kvDtypeBytes(plan.inputSummary.kvCacheDtype) : 2;
+  const isMoeLayer = spec.layers[graph.index]?.mlp.kind === "moe";
 
-  const inputs = op.inputs.map((k) => graph.ops.find((o) => o.id === k)!);
-  const consumers = graph.ops.flatMap((candidate, idx) =>
-    candidate.inputs.includes(op.id) ? [{ op: candidate, index: idx }] : [],
+  const [phase, setPhase] = useState<ComputePhase>("decode");
+  const [sharded, setSharded] = useState<boolean>(defaultSharded);
+  const [previewMultiRank, setPreviewMultiRank] = useState<boolean>(false);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+
+  // Sync sharded default when left-hand deployment config changes
+  useEffect(() => {
+    setSharded(defaultTp > 1 || defaultEp > 1);
+    setPreviewMultiRank(false);
+  }, [defaultTp, defaultEp]);
+
+  const effectiveTp = sharded ? (defaultTp > 1 ? defaultTp : previewMultiRank ? 4 : 1) : 1;
+  const effectiveEp = sharded ? (defaultEp > 1 ? defaultEp : previewMultiRank && isMoeLayer ? 4 : 1) : 1;
+
+  const execPlan = useMemo(
+    () =>
+      buildLayerExecution(spec, graph.index, {
+        phase,
+        prefillTokens: defaultPrefillTokens,
+        decodeBatch: defaultDecodeBatch,
+        contextLen: defaultContextLen,
+        tp: effectiveTp,
+        ep: effectiveEp,
+        weightBytes,
+        kvBytes,
+        rank,
+        sharded: sharded && (effectiveTp > 1 || effectiveEp > 1),
+      }),
+    [
+      spec,
+      graph.index,
+      phase,
+      defaultPrefillTokens,
+      defaultDecodeBatch,
+      defaultContextLen,
+      effectiveTp,
+      effectiveEp,
+      weightBytes,
+      kvBytes,
+      rank,
+      sharded,
+    ],
   );
 
+  const count = execPlan.steps.length;
+  const initialStep = stepIndexForOp(execPlan, initial);
+  const positionRef = useRef<number>(initialStep);
+  const anchorRef = useRef<{ stepId: string; opId: string; opIndex: number; frac: number }>({
+    stepId: execPlan.steps[initialStep]?.id ?? "",
+    opId: execPlan.steps[initialStep]?.opId ?? "",
+    opIndex: execPlan.steps[initialStep]?.opIndex ?? initial,
+    frac: 0,
+  });
+  const stageRef = useRef<LayerComputeStageHandle>(null);
+  const regionRef = useRef<HTMLDivElement>(null);
+  const scrubWrapRef = useRef<HTMLDivElement>(null);
+  const scrubInputRef = useRef<HTMLInputElement>(null);
+  const readDotRef = useRef<HTMLElement>(null);
+  const writeDotRef = useRef<HTMLElement>(null);
+  const lastSeekNonce = useRef(seekRequest?.nonce ?? 0);
+
+  const [discrete, setDiscrete] = useState<DiscretePlayState>(() => {
+    const st = stageAt(initialStep, count);
+    return { index: st.index, phase: st.phase, ended: st.ended };
+  });
+  const discreteRef = useRef<DiscretePlayState>(discrete);
+
+  const commitDiscreteIfChanged = useCallback(
+    (st: { index: number; phase: "read" | "process" | "write"; ended: boolean }) => {
+      const prev = discreteRef.current;
+      if (prev.index !== st.index || prev.phase !== st.phase || prev.ended !== st.ended) {
+        const next: DiscretePlayState = { index: st.index, phase: st.phase, ended: st.ended };
+        discreteRef.current = next;
+        setDiscrete(next);
+      }
+    },
+    [],
+  );
+
+  const syncImperativeDom = useCallback(
+    (pos: number) => {
+      const clamped = Math.max(0, Math.min(count, pos));
+      const { fraction, phase: ph } = stageAt(clamped, count);
+      const motion = motionAt(fraction);
+      stageRef.current?.setFraction(fraction);
+      if (scrubWrapRef.current) {
+        scrubWrapRef.current.style.setProperty("--cursor", `${(100 * clamped) / Math.max(1, count)}%`);
+      }
+      if (scrubInputRef.current) {
+        scrubInputRef.current.value = clamped.toFixed(3);
+      }
+      if (readDotRef.current) {
+        const showRead = ph === "read";
+        readDotRef.current.style.opacity = showRead ? "1" : "0";
+        readDotRef.current.style.transform = `translate3d(${(motion.read * 100).toFixed(2)}%, 0, 0)`;
+      }
+      if (writeDotRef.current) {
+        const showWrite = ph === "write";
+        writeDotRef.current.style.opacity = showWrite ? "1" : "0";
+        writeDotRef.current.style.transform = `translate3d(${(motion.write * 100).toFixed(2)}%, 0, 0)`;
+      }
+    },
+    [count],
+  );
+
+  const applyPosition = useCallback(
+    (nextPos: number) => {
+      const clamped = Math.max(0, Math.min(count, nextPos));
+      positionRef.current = clamped;
+      const st = stageAt(clamped, count);
+      const curStep = execPlan.steps[Math.min(st.index, count - 1)];
+      if (curStep) {
+        anchorRef.current = {
+          stepId: curStep.id,
+          opId: curStep.opId,
+          opIndex: curStep.opIndex,
+          frac: st.ended ? 0 : st.fraction,
+        };
+      }
+      commitDiscreteIfChanged(st);
+      syncImperativeDom(clamped);
+    },
+    [count, execPlan.steps, commitDiscreteIfChanged, syncImperativeDom],
+  );
+
+  // Anchor to the exact same operator (opId) whenever plan changes (Prefill <-> Decode, Logical <-> Sharded)
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    let targetIdx = execPlan.steps.findIndex((s) => s.id === anchor.stepId);
+    if (targetIdx < 0) {
+      targetIdx = execPlan.steps.findIndex((s) => s.opId === anchor.opId && !s.isCommStep);
+    }
+    if (targetIdx < 0) {
+      targetIdx = stepIndexForOp(execPlan, anchor.opIndex);
+    }
+    const nextPos = Math.min(count - 0.001, Math.max(0, targetIdx + Math.min(0.99, anchor.frac)));
+    applyPosition(nextPos);
+  }, [execPlan, count, applyPosition]);
+
+  // Honor explicit jump requests from right-side Operation panel
   useLayoutEffect(() => {
     if (!seekRequest || seekRequest.nonce === lastSeekNonce.current) return;
     lastSeekNonce.current = seekRequest.nonce;
-    const target = Math.min(Math.max(0, seekRequest.step), Math.max(0, count - 1));
-    play(false);
-    current.current = target;
-    seek(target);
-  }, [seekRequest, count]);
+    const targetStep = stepIndexForOp(execPlan, seekRequest.step);
+    setPlaying(false);
+    applyPosition(targetStep);
+  }, [seekRequest, execPlan, applyPosition]);
 
-  useLayoutEffect(() => {
-    const walk = region.current;
-    const bar = playBar.current;
-    if (!walk || !bar) return;
-    const syncDockHeight = () => {
-      const h = Math.ceil(bar.getBoundingClientRect().height);
-      if (h > 0) walk.style.setProperty("--mx-dock-h", `${h}px`);
-    };
-    syncDockHeight();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(syncDockHeight);
-    observer.observe(bar);
-    return () => observer.disconnect();
-  }, []);
+  const activeStep = execPlan.steps[Math.min(discrete.index, count - 1)]!;
+  const activeOp = graph.ops[activeStep.opIndex]!;
 
+  // Sync only discrete operator index back to ModelStructure (never 60fps floats)
   useEffect(() => {
-    onChange(index);
-  }, [onChange, index]);
+    onChange(activeStep.opIndex);
+  }, [onChange, activeStep.opIndex]);
+
+  // Native VSync 60fps/120fps playback loop with zero 30fps throttle and zero wasted React state setter calls
   useEffect(() => {
     if (!playing) return;
-    let previous = performance.now(),
-      frame = 0;
+    let previous = performance.now();
+    let frame = 0;
+
     function tick(t: number) {
-      const dt = t - previous;
-      if (dt >= 1000 / 30) {
-        previous = t;
-        // A hidden tab must not skip over the interactions when it becomes visible.
-        current.current = Math.min(count, current.current + (Math.min(dt, 100) * speed) / 2400);
-        seek(current.current);
+      const dt = Math.max(0, Math.min(t - previous, 50));
+      previous = t;
+      const next = Math.min(count, positionRef.current + (dt * speed) / 2200);
+      positionRef.current = next;
+
+      const st = stageAt(next, count);
+      const curStep = execPlan.steps[Math.min(st.index, count - 1)];
+      if (curStep) {
+        anchorRef.current = {
+          stepId: curStep.id,
+          opId: curStep.opId,
+          opIndex: curStep.opIndex,
+          frac: st.ended ? 0 : st.fraction,
+        };
       }
-      if (current.current >= count) {
-        play(false);
+      syncImperativeDom(next);
+      commitDiscreteIfChanged(st);
+
+      if (next >= count) {
+        setPlaying(false);
         return;
       }
       frame = requestAnimationFrame(tick);
     }
-    let seen = false;
-    const sync = () => {
+
+    let seen = true;
+    const syncVisibility = () => {
       cancelAnimationFrame(frame);
       if (seen && !document.hidden) {
         previous = performance.now();
         frame = requestAnimationFrame(tick);
       }
     };
-    const visible = new IntersectionObserver(([entry]) => {
-      seen = !!entry?.isIntersecting;
-      sync();
-    });
-    visible.observe(field.current!);
-    document.addEventListener("visibilitychange", sync);
+
+    const observer =
+      typeof IntersectionObserver !== "undefined" && regionRef.current
+        ? new IntersectionObserver(([entry]) => {
+            seen = entry ? entry.isIntersecting : true;
+            syncVisibility();
+          })
+        : null;
+    if (observer && regionRef.current) observer.observe(regionRef.current);
+    else syncVisibility();
+
+    document.addEventListener("visibilitychange", syncVisibility);
     return () => {
       cancelAnimationFrame(frame);
-      visible.disconnect();
-      document.removeEventListener("visibilitychange", sync);
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", syncVisibility);
     };
-  }, [count, playing, speed]);
-  function jump(value: number) {
-    play(false);
-    current.current = value;
-    seek(value);
-  }
+  }, [count, execPlan.steps, playing, speed, syncImperativeDom, commitDiscreteIfChanged]);
+
+  const jump = useCallback(
+    (value: number) => {
+      setPlaying(false);
+      applyPosition(value);
+    },
+    [applyPosition],
+  );
+
+  const isModified = phase !== "decode" || sharded !== defaultSharded || previewMultiRank;
+
+  const resetDefaults = () => {
+    setPlaying(false);
+    setPhase("decode");
+    setSharded(defaultSharded);
+    setPreviewMultiRank(false);
+    applyPosition(0);
+  };
+
+  const upstreamSteps = activeStep.upstreamStepIndices
+    .map((idx) => execPlan.steps[idx])
+    .filter((s): s is (typeof execPlan.steps)[number] => Boolean(s));
+  const downstreamSteps = activeStep.downstreamStepIndices
+    .map((idx) => execPlan.steps[idx])
+    .filter((s): s is (typeof execPlan.steps)[number] => Boolean(s));
+  const initialFrac = stageAt(positionRef.current, count).fraction;
+
   return (
-    <div className="mx-walk" ref={region}>
-      <div ref={field} className="mx-field">
-        <ModelScene
-          spec={spec}
-          overview={false}
-          graph={graph}
-          selected={index}
-          pick={(_, n) => jump(n)}
-          range={null}
-          expert={null}
-          viewport={field}
-          progress={fraction}
+    <div className="mx-walk" ref={regionRef}>
+      <div className="mx-compute-controls" role="toolbar" aria-label="计算演示自变量控制">
+        <fieldset className="mx-ctrl-group" aria-label="推理阶段切换">
+          <button type="button" aria-pressed={phase === "prefill"} onClick={() => setPhase("prefill")}>
+            Prefill · T={defaultPrefillTokens}
+          </button>
+          <button type="button" aria-pressed={phase === "decode"} onClick={() => setPhase("decode")}>
+            Decode · B={defaultDecodeBatch}×1
+          </button>
+        </fieldset>
+
+        <fieldset className="mx-ctrl-group" aria-label="单卡与并行切分切换">
+          <button
+            type="button"
+            aria-pressed={!sharded}
+            onClick={() => {
+              setSharded(false);
+              setPreviewMultiRank(false);
+            }}
+          >
+            逻辑单卡
+          </button>
+          <button
+            type="button"
+            aria-pressed={sharded}
+            onClick={() => {
+              setSharded(true);
+              if (!defaultSharded) setPreviewMultiRank(true);
+            }}
+          >
+            {defaultSharded
+              ? `当前部署 (TP=${defaultTp}${isMoeLayer && defaultEp > 1 ? ` · EP=${defaultEp}` : ""})`
+              : `模拟切分 (TP=4${isMoeLayer ? " · EP=4" : ""})`}
+          </button>
+        </fieldset>
+
+        <div className="mx-ctrl-meta">
+          <span>上下文 {defaultContextLen.toLocaleString("en-US")}</span>
+          {isModified && (
+            <button type="button" className="mx-ctrl-reset" onClick={resetDefaults}>
+              <RotateCcw />
+              复位配置
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="mx-field mx-field-compute">
+        <LayerComputeStage
+          ref={stageRef}
+          plan={execPlan}
+          stepIndex={discrete.index}
+          initialFraction={initialFrac}
+          inspectedRank={rank}
+          onSelectStep={jump}
         />
       </div>
-      <section ref={playBar} className="mx-play" data-phase={phase} data-step={index} data-ended={ended}>
+
+      <section
+        className="mx-play mx-play-fixed"
+        data-phase={discrete.phase}
+        data-step={discrete.index}
+        data-ended={discrete.ended}
+      >
         <div className="mx-timeline">
           <button
             type="button"
             className="mx-toggle"
             onClick={() => {
-              if (
-                !playing &&
-                (window.matchMedia("(max-width:980px)").matches ||
-                  region.current?.closest(".knowledge-reader.is-panel-open"))
-              ) {
-                region.current?.scrollIntoView({ block: "nearest" });
-              }
-              if (ended) jump(0);
-              play(!playing);
+              if (discrete.ended) applyPosition(0);
+              setPlaying((p) => !p);
             }}
           >
-            {playing ? <Pause /> : ended ? <RotateCcw /> : <Play />}
-            {playing ? "暂停" : ended ? "重播" : "播放"}
+            {playing ? <Pause /> : discrete.ended ? <RotateCcw /> : <Play />}
+            {playing ? "暂停" : discrete.ended ? "重播" : "播放"}
           </button>
-          <button type="button" aria-label="上一步" disabled={index === 0} onClick={() => jump(index - 1)}>
+          <button
+            type="button"
+            aria-label="上一步"
+            disabled={discrete.index === 0}
+            onClick={() => jump(discrete.index - 1)}
+          >
             <ChevronLeft />
           </button>
           <div
+            ref={scrubWrapRef}
             className="mx-scrub"
             style={
-              { "--cursor": (100 * position) / count + "%", "--segment": 100 / count + "%" } as CSSProperties
+              {
+                "--cursor": `${(100 * positionRef.current) / Math.max(1, count)}%`,
+                "--segment": `${100 / Math.max(1, count)}%`,
+              } as CSSProperties
             }
           >
             <input
+              ref={scrubInputRef}
               type="range"
               aria-label="计算步骤"
-              aria-valuetext={`第 ${index + 1} 步，${op.name}，${phaseTitle[phase]}`}
+              aria-valuetext={`第 ${discrete.index + 1} 步，${activeStep.name}，${phaseTitle[discrete.phase]}`}
               min={0}
               max={count}
               step={0.01}
-              value={position}
-              onChange={(e) => jump(+e.target.value)}
+              defaultValue={positionRef.current}
+              onInput={(e) => jump(+e.currentTarget.value)}
             />
           </div>
-          <button type="button" aria-label="下一步" disabled={ended} onClick={() => jump(index + 1)}>
+          <button
+            type="button"
+            aria-label="下一步"
+            disabled={discrete.ended}
+            onClick={() => jump(discrete.index + 1)}
+          >
             <ChevronRight />
           </button>
           <code>
-            {String(index + 1).padStart(2, "0")} / {count}
+            {String(discrete.index + 1).padStart(2, "0")} / {count}
           </code>
           <select aria-label="播放速度" value={speed} onChange={(e) => setSpeed(+e.target.value)}>
             {[0.5, 1, 2].map((n) => (
@@ -193,68 +430,65 @@ export function Walkthrough({
             ))}
           </select>
         </div>
-        <div className="mx-transfer">
+
+        <div className="mx-transfer mx-transfer-fixed">
           <div className="mx-sources">
-            <small>{inputs.length > 1 ? inputs.length + " 路输入" : "输入"}</small>
-            {inputs.length ? (
+            <small>读取自（上游）</small>
+            {upstreamSteps.length > 0 ? (
               <div>
-                {inputs.map((o) => (
+                {upstreamSteps.map((src) => (
                   <button
-                    key={o.id}
+                    key={src.id}
                     type="button"
-                    onClick={() => jump(graph.ops.indexOf(o))}
-                    title={o.name + " · " + o.output}
+                    onClick={() => jump(src.stepIndex)}
+                    title={`${src.name} · ${src.localOutputShape}`}
                   >
-                    {o.name}
+                    {src.shortLabel}
                   </button>
                 ))}
               </div>
             ) : (
-              <b>{graph.index === 0 ? "Token ID" : "前一层残差"}</b>
+              <b>{graph.index === 0 ? "Token ID" : `L${graph.index - 1} 输出`}</b>
             )}
           </div>
           <span className="mx-edge">
-            {phase === "read" && <i style={{ left: motion.read * 100 + "%" }} />}
+            <span className="mx-edge-track" ref={readDotRef} style={{ opacity: 0 }}>
+              <i />
+            </span>
           </span>
           <div className="mx-active-op">
-            <b>{op.name}</b>
-            <small>{ended ? "本层完成" : phaseTitle[phase]}</small>
+            <b title={activeStep.name}>{activeStep.shortLabel}</b>
+            <small>{discrete.ended ? "本层完成" : phaseTitle[discrete.phase]}</small>
           </div>
           <span className="mx-edge">
-            {phase === "write" && <i style={{ left: motion.write * 100 + "%" }} />}
+            <span className="mx-edge-track" ref={writeDotRef} style={{ opacity: 0 }}>
+              <i />
+            </span>
           </span>
           <div className="mx-destination">
-            <small>{motion.write === 1 ? "已写出" : op.shape ? "输出形状" : "缓存与范围"}</small>
-            <code>{op.output}</code>
-            <div className="mx-consumers">
-              {consumers.length > 0 ? (
-                <>
-                  <span className="mx-flow-tag">流向</span>
-                  {consumers.map(({ op: c, index: cIdx }) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      className="mx-consumer-chip"
-                      data-writing={phase === "write" || undefined}
-                      aria-label={`跳转到下游算子 ${c.name}`}
-                      title={`${c.name} · ${c.output}`}
-                      onClick={() => jump(cIdx)}
-                    >
-                      {consumerPhraseSegments(c.name).map((seg, segIdx) => (
-                        <Fragment key={seg.key}>
-                          {segIdx > 0 && " "}
-                          <span className="mx-chip-seg">{seg.text}</span>
-                        </Fragment>
-                      ))}
-                    </button>
-                  ))}
-                </>
-              ) : (
-                <span className="mx-terminal-tag">
-                  {graph.index + 1 < spec.numLayers ? `移交 L${graph.index + 1}` : "移交输出头"}
-                </span>
-              )}
-            </div>
+            <small>
+              {activeStep.isCommStep ? "归约输出至（下游）" : activeOp.shape ? "输出至（下游）" : "缓存去向"}
+            </small>
+            {downstreamSteps.length > 0 ? (
+              <div className="mx-consumers">
+                {downstreamSteps.map((dst) => (
+                  <button
+                    key={dst.id}
+                    type="button"
+                    className="mx-consumer-chip"
+                    data-writing={discrete.phase === "write" || undefined}
+                    onClick={() => jump(dst.stepIndex)}
+                    title={`${dst.name} · 读取 ${dst.localInputShape}`}
+                  >
+                    {dst.shortLabel}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="mx-terminal-tag">
+                {graph.index + 1 < spec.numLayers ? `移交 L${graph.index + 1}` : "移交输出头"}
+              </span>
+            )}
           </div>
         </div>
       </section>

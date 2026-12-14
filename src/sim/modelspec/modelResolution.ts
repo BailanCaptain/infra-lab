@@ -168,58 +168,6 @@ const EXTRA_MAINSTREAM_PRESETS: readonly ExtendedModelPresetItem[] = [
               : "custom-dense",
       };
     }),
-  {
-    id: "llama3.1-8b",
-    name: "Llama-3.1-8B",
-    family: "llama",
-    isMoe: false,
-    hasMla: false,
-    hasKda: false,
-    overlayModelKey: "custom-dense",
-    rawConfig: {
-      architectures: ["LlamaForCausalLM"],
-      model_type: "llama",
-      hidden_size: 4096,
-      num_hidden_layers: 32,
-      num_attention_heads: 32,
-      num_key_value_heads: 8,
-      head_dim: 128,
-      intermediate_size: 14336,
-      vocab_size: 128256,
-      max_position_embeddings: 131072,
-      tie_word_embeddings: false,
-      attention_bias: false,
-      rms_norm_eps: 1e-5,
-      rope_theta: 500000,
-      torch_dtype: "bfloat16",
-    },
-  },
-  {
-    id: "llama3.1-70b",
-    name: "Llama-3.1-70B",
-    family: "llama",
-    isMoe: false,
-    hasMla: false,
-    hasKda: false,
-    overlayModelKey: "custom-dense",
-    rawConfig: {
-      architectures: ["LlamaForCausalLM"],
-      model_type: "llama",
-      hidden_size: 8192,
-      num_hidden_layers: 80,
-      num_attention_heads: 64,
-      num_key_value_heads: 8,
-      head_dim: 128,
-      intermediate_size: 28672,
-      vocab_size: 128256,
-      max_position_embeddings: 131072,
-      tie_word_embeddings: false,
-      attention_bias: false,
-      rms_norm_eps: 1e-5,
-      rope_theta: 500000,
-      torch_dtype: "bfloat16",
-    },
-  },
 ];
 
 export const EXTENDED_MODEL_PRESETS: readonly ExtendedModelPresetItem[] = [
@@ -302,15 +250,11 @@ export function matchExtendedPresetId(modelText: string | null | undefined): str
   }
 
   if (/(?:^|[^a-z0-9])(?:distill|distilled|lite|coder[-_.\s]?v2)(?:$|[^a-z0-9])/.test(seg)) return null;
-  const qwen = /^qwen(?:2\.5|3)[-_.\s]?(?:[0-9.]+b)(?:[-_.\s]?a\d+b)?(?:[-_.](?:chat|instruct|base))?$/i;
+  const qwen = /^qwen3[-_.\s]?(?:[0-9.]+b)(?:[-_.\s]?a\d+b)?(?:[-_.](?:chat|instruct|base))?$/i;
   if (qwen.test(plain)) {
     const alias = plain.replace(/[-_.](?:chat|instruct|base)$/, "").replace(/[-_\s]/g, "");
     return snapshots.find((s) => s.id.replace(/[-_\s]/g, "") === alias)?.id ?? null;
   }
-
-  // Llama 3.1 / 3.3 family
-  if (/(?:^|[^a-z0-9])llama[-_.\s]?3(?:\.[123])?[-_.\s]?70b(?![0-9a-z])/.test(seg)) return "llama3.1-70b";
-  if (/(?:^|[^a-z0-9])llama[-_.\s]?3(?:\.[12])?[-_.\s]?8b(?![0-9a-z])/.test(seg)) return "llama3.1-8b";
 
   if (seg === "deepseekv3forcausallm") return "deepseek-v3-mla";
   if (seg === "deepseekv41forcausallm") return "deepseek-v4-1-flash";
@@ -787,11 +731,6 @@ export function parseQuantModelDescription(
   };
 }
 
-const EXAMPLE_REPOS: Readonly<Record<string, string>> = {
-  "llama3.1-8b": "meta-llama/Llama-3.1-8B-Instruct",
-  "llama3.1-70b": "meta-llama/Llama-3.1-70B-Instruct",
-};
-
 /**
  * L1 解析：按预设 ID 返回 `ResolvedModelSource`。
  */
@@ -822,7 +761,7 @@ export function resolveModelFromPreset(
     throw new Error(`预设 ${presetId} 缺少配置定义`);
   }
 
-  const resolvedCliHint = cliModelHint ?? snapshot?.repo ?? EXAMPLE_REPOS[item.id];
+  const resolvedCliHint = cliModelHint ?? snapshot?.repo;
   return {
     tier: "preset",
     spec,

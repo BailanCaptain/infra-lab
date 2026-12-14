@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { catalog, describeModel, getCatalogModel, type Model } from "../../../sim/modelspec/catalog";
+import { ARCHIVE_CATALOG_MODEL_IDS, PRIMARY_CATALOG_MODEL_IDS } from "../../../sim/modelspec/catalogTier";
 import { resolveModelFromQuickSkeleton } from "../../../sim/modelspec/modelResolution";
 import { checkpoints } from "../../../sim/modelspec/modelslim";
 import { ascendSupport } from "../../../sim/modelspec/support";
@@ -41,11 +42,23 @@ describe("classifyModelFamily — 7-tier deterministic hierarchy", () => {
   it("classifies all 7 tiers including local override, DeepSeek distill, Tier 6 appearance order, and Tier 7 fallback", () => {
     const qwen = requireModel("qwen3.5-397b-a17b");
     const deepseek = requireModel("deepseek-v3-mla");
-    const deepseekDistill = requireModel("deepseek-r1-distill-qwen-32b");
+    const deepseekDistill: Model = {
+      ...requireModel("qwen3-32b"),
+      id: "deepseek-r1-distill-qwen-32b",
+      name: "DeepSeek-R1-Distill-Qwen-32B",
+      origin: { kind: "snapshot", repo: "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B" },
+      spec: { ...requireModel("qwen3-32b").spec, modelType: "qwen2" },
+    };
     const glm = requireModel("glm-5.2");
     const kimi = requireModel("kimi-k3");
     const minimax = requireModel("minimax-m3");
-    const llama = requireModel("llama3.1-70b");
+    const llama: Model = {
+      ...requireModel("qwen3-8b"),
+      id: "llama3.1-70b",
+      name: "Llama-3.1-70B",
+      origin: { kind: "example", repo: "meta-llama/Llama-3.1-70B-Instruct" },
+      spec: { ...requireModel("qwen3-8b").spec, modelType: "llama" },
+    };
     const engramDemo = requireModel("engram-conditional");
     const csaDemo = requireModel("csa2-sparse-mla");
     const hybridDemo = requireModel("hybrid-kda-gqa");
@@ -94,9 +107,17 @@ describe("classifyModelFamily — 7-tier deterministic hierarchy", () => {
 
   it("orders catalog families across all 7 tiers and preserves Tier 6 original appearance order", () => {
     const localModel = { ...requireModel("qwen3-8b"), id: "local-custom" };
+    const syntheticLlama: Model = {
+      ...requireModel("qwen3-8b"),
+      id: "llama-custom-70b",
+      name: "Llama-3.1-70B",
+      origin: { kind: "local", repo: "meta-llama/Llama-3.1-70B-Instruct" },
+      spec: { ...requireModel("qwen3-8b").spec, modelType: "llama" },
+    };
     const rows: DirectorySortableRow[] = [
       makeRow(localModel, { isLocalOrEphemeral: true, catalogIndex: 0 }),
       ...catalog.map((m, i) => makeRow(m, { catalogIndex: i + 1 })),
+      makeRow(syntheticLlama, { catalogIndex: catalog.length + 1 }),
     ];
     const groups = groupAndSortDirectoryRows(rows);
     expect(groups.map((g) => g.name)).toEqual([
@@ -114,34 +135,34 @@ describe("classifyModelFamily — 7-tier deterministic hierarchy", () => {
 });
 
 describe("groupAndSortDirectoryRows — in-family priority ordering", () => {
-  it("sorts by direct A3 > related A3 > no A3 > weights > matrix support > original catalog index", () => {
+  it("sorts by matrix support > weights > direct A3 > related A3 > original catalog index", () => {
     const a = requireModel("qwen3-0.6b");
-    const b = requireModel("qwen3-1.7b");
-    const c = requireModel("qwen3-4b");
-    const d = requireModel("qwen3-8b");
-    const e = requireModel("qwen3-14b");
-    const f = requireModel("qwen3-32b");
-    const g = requireModel("qwen2.5-7b");
+    const b = requireModel("qwen3-4b");
+    const c = requireModel("qwen3-8b");
+    const d = requireModel("qwen3-14b");
+    const e = requireModel("qwen3-32b");
+    const f = requireModel("qwen3-30b-a3b");
+    const g = requireModel("qwen3-235b-a22b");
 
     const rows: DirectorySortableRow[] = [
-      makeRow(g, { catalogIndex: 0, supportState: "retired" }),
-      makeRow(f, { catalogIndex: 1, supportState: "unknown" }),
-      makeRow(e, { catalogIndex: 2, supportState: "yes" }),
-      makeRow(d, { catalogIndex: 3, hasWeights: true, supportState: "unknown" }),
-      makeRow(c, { catalogIndex: 4, relatedA3: 5 }),
-      makeRow(b, { catalogIndex: 5, directA3: 1 }),
-      makeRow(a, { catalogIndex: 6, directA3: 2, hasWeights: true }),
+      makeRow(g, { catalogIndex: 0, directA3: 10, hasWeights: true, supportState: "retired" }),
+      makeRow(f, { catalogIndex: 1, directA3: 8, supportState: "unknown" }),
+      makeRow(e, { catalogIndex: 2, hasWeights: true, supportState: "experimental" }),
+      makeRow(d, { catalogIndex: 3, supportState: "yes" }),
+      makeRow(c, { catalogIndex: 4, relatedA3: 5, supportState: "yes" }),
+      makeRow(b, { catalogIndex: 5, directA3: 1, supportState: "yes" }),
+      makeRow(a, { catalogIndex: 6, directA3: 2, hasWeights: true, supportState: "yes" }),
     ];
 
     const [qwenGroup] = groupAndSortDirectoryRows(rows);
     expect(qwenGroup!.rows.map((r) => r.m.id)).toEqual([
-      a.id, // direct A3 + weights
-      b.id, // direct A3
-      c.id, // related A3
-      d.id, // no A3 + weights
-      e.id, // no A3 + matrix yes
-      f.id, // no A3 + matrix unknown
-      g.id, // no A3 + matrix retired
+      a.id, // yes + weights + direct A3
+      b.id, // yes + direct A3
+      c.id, // yes + related A3
+      d.id, // yes + no A3
+      e.id, // experimental + weights
+      f.id, // unknown + direct A3
+      g.id, // retired + weights + direct A3
     ]);
   });
 });
@@ -227,9 +248,9 @@ describe("formatArchitectureSignature — truthful layer-scanned metadata", () =
     expect(kimiK31.summary).toContain("KDA + MLA + Sparse");
     expect(kimiK31.searchKeywords).toEqual(expect.arrayContaining(["kda", "mla", "sparse", "dsa"]));
 
-    // Real DSA with MLA (GLM-5) and Engram + Sparse (DeepSeek-V4.1-Flash, Qwen4)
-    const glm5 = formatArchitectureSignature(requireModel("glm-5"));
-    expect(glm5.summary).toContain("MLA + Sparse");
+    // Real DSA with MLA (GLM-5.1) and Engram + Sparse (DeepSeek-V4.1-Flash, Qwen4)
+    const glm51 = formatArchitectureSignature(requireModel("glm-5.1"));
+    expect(glm51.summary).toContain("MLA + Sparse");
 
     const v41 = formatArchitectureSignature(requireModel("deepseek-v4-1-flash"));
     expect(v41.summary).toBe("MoE · 551.88B 主干 + 196.61B Engram · 16.79B 激活 · Sparse · 40 层");
@@ -299,7 +320,9 @@ describe("ModelDirectory — browsing mode DOM contract", () => {
     // Direct-child family headings inside .st-options without wrapper sections/divs
     const optionsStart = html.indexOf('<div class="st-options">');
     expect(optionsStart).toBeGreaterThan(-1);
-    const optionsHtml = html.slice(optionsStart);
+    const archiveBarStart = html.indexOf('<div class="st-archive-bar">');
+    expect(archiveBarStart).toBeGreaterThan(optionsStart);
+    const optionsHtml = html.slice(optionsStart, archiveBarStart);
     expect(optionsHtml).toContain(
       '<h3 class="st-family-heading"><span>本地导入 / 临时</span><small>1 个模型</small></h3>',
     );
@@ -308,11 +331,48 @@ describe("ModelDirectory — browsing mode DOM contract", () => {
     expect(optionsHtml).toContain('<h3 class="st-family-heading"><span>GLM</span>');
     expect(optionsHtml).toContain('<h3 class="st-family-heading"><span>Kimi</span>');
     expect(optionsHtml).toContain('<h3 class="st-family-heading"><span>MiniMax</span>');
-    expect(optionsHtml).toContain('<h3 class="st-family-heading"><span>Llama</span>');
-    expect(optionsHtml).toContain('<h3 class="st-family-heading"><span>其他模型</span>');
+    expect(optionsHtml).not.toContain('<h3 class="st-family-heading"><span>Llama</span>');
+    expect(optionsHtml).not.toContain('<h3 class="st-family-heading"><span>其他模型</span>');
     expect(optionsHtml).not.toContain("<section");
 
-    // Every model appears once (catalog + 1 local imported)
-    expect((optionsHtml.match(/<button type="button"/g) ?? []).length).toBe(catalog.length + 1);
+    // Curated primary catalog (23) + 1 local imported model shown by default
+    expect((optionsHtml.match(/<button type="button"/g) ?? []).length).toBe(
+      PRIMARY_CATALOG_MODEL_IDS.length + 1,
+    );
+    expect(html).toContain(`显示历史归档与边缘小规格 (${ARCHIVE_CATALOG_MODEL_IDS.length})`);
+
+    // DeepSeek family leads with DeepSeek-V4.1-Flash-1017 as #1 active flagship
+    const deepseekStart = optionsHtml.indexOf('<h3 class="st-family-heading"><span>DeepSeek</span>');
+    const glmStart = optionsHtml.indexOf('<h3 class="st-family-heading"><span>GLM</span>');
+    expect(deepseekStart).toBeGreaterThan(-1);
+    expect(glmStart).toBeGreaterThan(deepseekStart);
+    const deepseekSection = optionsHtml.slice(deepseekStart, glmStart);
+    const dsV41Pos = deepseekSection.indexOf("DeepSeek-V4.1-Flash-1017");
+    const dsV4FlashPos = deepseekSection.indexOf("DeepSeek-V4-Flash-0731");
+    const dsV4ProPos = deepseekSection.indexOf("DeepSeek-V4-Pro-0813");
+    expect(dsV41Pos).toBeGreaterThan(-1);
+    expect(dsV4FlashPos).toBeGreaterThan(dsV41Pos);
+    expect(dsV4ProPos).toBeGreaterThan(dsV4FlashPos);
+    expect(deepseekSection).toContain('data-mark="yes"');
+  });
+
+  it("retains an active archive or hidden model in the directory without crashing when opened via deep link", () => {
+    const activeArchive = requireModel("qwen3-0.6b");
+    const html = renderToStaticMarkup(
+      createElement(ModelDirectory, {
+        current: activeArchive,
+        imported: [],
+        plan: starter(activeArchive),
+        pool: 0,
+        onSelect: () => {},
+      }),
+    );
+    const optionsStart = html.indexOf('<div class="st-options">');
+    const archiveBarStart = html.indexOf('<div class="st-archive-bar">');
+    const optionsHtml = html.slice(optionsStart, archiveBarStart);
+    expect(optionsHtml).toContain("Qwen3-0.6B");
+    expect((optionsHtml.match(/<button type="button"/g) ?? []).length).toBe(
+      PRIMARY_CATALOG_MODEL_IDS.length + 1,
+    );
   });
 });

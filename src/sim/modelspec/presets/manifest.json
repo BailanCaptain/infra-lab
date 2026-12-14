@@ -8,14 +8,6 @@
     "sha256": "80d763e29b4e4f13a730517bd674f3b3986c230e1dcf46b3abe9f665956878bf"
   },
   {
-    "id": "deepseek-r1-distill-qwen-32b",
-    "name": "DeepSeek-R1-Distill-Qwen-32B",
-    "repo": "deepseek-ai/DeepSeek-R1-Distill-Qwen-32B",
-    "revision": "711ad2ea6aa40cfca18895e8aca02ab92df1a746",
-    "checked": "2026-12-12",
-    "sha256": "3c043e3f0be00566c7f8b19cd6d9de916804b2f6265996dd6705bab3258590be"
-  },
-  {
     "id": "deepseek-v2-lite",
     "name": "DeepSeek-V2-Lite",
     "repo": "deepseek-ai/DeepSeek-V2-Lite",
@@ -96,14 +88,6 @@
     "sha256": "6f7d7d36b3d791f0b2152f603f46e52d02315c9a9d2c7cb0f9ea4de1b281d884"
   },
   {
-    "id": "glm-5",
-    "name": "GLM-5",
-    "repo": "zai-org/GLM-5",
-    "revision": "c183ef8c61faee82855eca1ed9bb3a9a7ce3b0b2",
-    "checked": "2026-12-12",
-    "sha256": "7c7c6103601c5121075bbbd30120a1b3c16afd915faa69a863f7006440e9fa0c"
-  },
-  {
     "id": "glm-5-3-flash",
     "name": "GLM-5.3-Flash",
     "repo": "zai-org/GLM-5.3-Flash",
@@ -136,22 +120,6 @@
     "sha256": "ea81e9c16469deb392865cdd071dbcbf9b8a3f46ccda352aeff364254b8a935e"
   },
   {
-    "id": "kimi-k2-thinking",
-    "name": "Kimi-K2-Thinking",
-    "repo": "moonshotai/Kimi-K2-Thinking",
-    "revision": "a51ccc050d73dab088bf7b0e2dd9b30ae85a4e55",
-    "checked": "2026-12-12",
-    "sha256": "c59815a18ed39a3a72962f546d779d02d9f133e19168b0863247aa8d0333b97d"
-  },
-  {
-    "id": "kimi-k2.5",
-    "name": "Kimi-K2.5",
-    "repo": "moonshotai/Kimi-K2.5",
-    "revision": "94b44e57fb4797fde1c1872bed70aef3c93a07f6",
-    "checked": "2026-12-12",
-    "sha256": "6457b72747d291182b793a986aeaa365a98c559cf4e0190996b6b9cb3730d42a"
-  },
-  {
     "id": "kimi-k2.6",
     "name": "Kimi-K2.6",
     "repo": "moonshotai/Kimi-K2.6",
@@ -176,22 +144,6 @@
     "sha256": "d459e18cd052b58d67d5983d62c58463efda97205a770aed4bab662359d6e5a7"
   },
   {
-    "id": "minimax-m2.5",
-    "name": "MiniMax-M2.5",
-    "repo": "MiniMaxAI/MiniMax-M2.5",
-    "revision": "36f171c15db66576b4b40a4011eb77fe9ac770c2",
-    "checked": "2026-12-12",
-    "sha256": "d1f295279df4906cd084656aa4106b8ae9d6395726eda558fff06b6caadf7cdf"
-  },
-  {
-    "id": "minimax-m2.7",
-    "name": "MiniMax-M2.7",
-    "repo": "MiniMaxAI/MiniMax-M2.7",
-    "revision": "0a6536713b0b03f3be97494e5cf8d22f668a3164",
-    "checked": "2026-12-12",
-    "sha256": "56f26a706823ed512136145868925ab72fdcb2da1e47c63cec90611ee8175695"
-  },
-  {
     "id": "minimax-m3",
     "name": "MiniMax-M3",
     "repo": "MiniMaxAI/MiniMax-M3",
@@ -208,44 +160,12 @@
     "sha256": "368636128f2b5a15a9fdbad2ae168ef4b359e568c05f748c9acbb59e56a52aca"
   },
   {
-    "id": "qwen2.5-32b",
-    "name": "Qwen2.5-32B",
-    "repo": "Qwen/Qwen2.5-32B-Instruct",
-    "revision": "5ede1c97bbab6ce5cda5812749b4c0bdf79b18dd",
-    "checked": "2026-12-12",
-    "sha256": "ddfd0c43153251746ef41cc9fbe5d0f9adc1a421162464cf71922161e0837e0d"
-  },
-  {
-    "id": "qwen2.5-72b",
-    "name": "Qwen2.5-72B",
-    "repo": "Qwen/Qwen2.5-72B-Instruct",
-    "revision": "495f39366efef23836d0cfae4fbe635880d2be31",
-    "checked": "2026-12-12",
-    "sha256": "31cd939ebf5fa48e49db9ba36631731492aaa53731c0f7005a4c53c4a6865aaa"
-  },
-  {
-    "id": "qwen2.5-7b",
-    "name": "Qwen2.5-7B",
-    "repo": "Qwen/Qwen2.5-7B-Instruct",
-    "revision": "a09a35458c702b33eeacc393d103063234e8bc28",
-    "checked": "2026-12-12",
-    "sha256": "7897636bc54d5caf539b83cf95bb39d9541b861eb1ccce1e3c340a61dd6eaf1c"
-  },
-  {
     "id": "qwen3-0.6b",
     "name": "Qwen3-0.6B",
     "repo": "Qwen/Qwen3-0.6B",
     "revision": "c1899de289a04d12100db370d81485cdf75e47ca",
     "checked": "2026-12-12",
     "sha256": "7763e3432829df46680c3e87ac6dc2d3495b6bc950c85053a2fd1ee658c4fdf5"
-  },
-  {
-    "id": "qwen3-1.7b",
-    "name": "Qwen3-1.7B",
-    "repo": "Qwen/Qwen3-1.7B",
-    "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
-    "checked": "2026-12-12",
-    "sha256": "bbba370cd47f3aef2d8938b05e3eae1cc9406e990f8e04e49ec3344b39569a3e"
   },
   {
     "id": "qwen3-14b",
@@ -304,38 +224,6 @@
     "sha256": "1ec714c510cbfb3aa193cf1b577b4449b719e3b087ad099c3bf46f775cc7a7d2"
   },
   {
-    "id": "qwen3-coder-480b-a35b-instruct",
-    "name": "Qwen3-Coder-480B-A35B-Instruct",
-    "repo": "Qwen/Qwen3-Coder-480B-A35B-Instruct",
-    "revision": "9d90cf8fca1bf7b7acca42d3fc9ae694a2194069",
-    "checked": "2026-12-12",
-    "sha256": "9bf6707184d0ffda47199de79d6eaf9e9f401b3dcec4d7a7888ea5a736a0807f"
-  },
-  {
-    "id": "qwen3-next-80b-a3b-instruct",
-    "name": "Qwen3-Next-80B-A3B-Instruct",
-    "repo": "Qwen/Qwen3-Next-80B-A3B-Instruct",
-    "revision": "9c7f2fbe84465e40164a94cc16cd30b6999b0cc7",
-    "checked": "2026-12-12",
-    "sha256": "799277fdb28e3ada3621c3b426a9a15a332bb48db410c2995bc017aa079ba863"
-  },
-  {
-    "id": "qwen3-next-80b-a3b-thinking",
-    "name": "Qwen3-Next-80B-A3B-Thinking",
-    "repo": "Qwen/Qwen3-Next-80B-A3B-Thinking",
-    "revision": "e502dd4100cc68c0de57643fd4317ec93a128670",
-    "checked": "2026-12-12",
-    "sha256": "799277fdb28e3ada3621c3b426a9a15a332bb48db410c2995bc017aa079ba863"
-  },
-  {
-    "id": "qwen3-vl-235b-a22b-instruct",
-    "name": "Qwen3-VL-235B-A22B-Instruct",
-    "repo": "Qwen/Qwen3-VL-235B-A22B-Instruct",
-    "revision": "710c13861be6c466e66de3f484069440b8f31389",
-    "checked": "2026-12-12",
-    "sha256": "1263a022b36a42dd1a87667aec6c2bc322e0ab199d63c0fcc1a751d1b5d54781"
-  },
-  {
     "id": "qwen3-vl-30b-a3b-instruct",
     "name": "Qwen3-VL-30B-A3B-Instruct",
     "repo": "Qwen/Qwen3-VL-30B-A3B-Instruct",
@@ -352,36 +240,12 @@
     "sha256": "1d04b3346693df6ed0664b1264ba9cedd40320f77067450ee97744213b9355e0"
   },
   {
-    "id": "qwen3.5-0.8b",
-    "name": "Qwen3.5-0.8B",
-    "repo": "Qwen/Qwen3.5-0.8B",
-    "revision": "2fc06364715b967f1860aea9cf38778875588b17",
-    "checked": "2026-12-12",
-    "sha256": "5b7e4d5208bb5938391a7c5016ac5d74ed639054757edb472074b88f39221050"
-  },
-  {
-    "id": "qwen3.5-122b-a10b",
-    "name": "Qwen3.5-122B-A10B",
-    "repo": "Qwen/Qwen3.5-122B-A10B",
-    "revision": "dc4d348443bc740c68e2d77492492c11606384d5",
-    "checked": "2026-12-12",
-    "sha256": "8709d33406abb80fa68042e41958449b313d1f3f75a50e544d39d2bdc7174b21"
-  },
-  {
     "id": "qwen3.5-27b",
     "name": "Qwen3.5-27B",
     "repo": "Qwen/Qwen3.5-27B",
     "revision": "81a287ca484a5e71148f5beb7f367bb5286d70f9",
     "checked": "2026-12-12",
     "sha256": "940fa5da109b97fd5d24d5a485e2af1b29dc85867d348a4ee55153ae3a5ab091"
-  },
-  {
-    "id": "qwen3.5-2b",
-    "name": "Qwen3.5-2B",
-    "repo": "Qwen/Qwen3.5-2B",
-    "revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
-    "checked": "2026-12-12",
-    "sha256": "8af033d28d716b7c42e86982ecf76aed16e7f9634cc63fcd8216b1034f4db4aa"
   },
   {
     "id": "qwen3.5-35b-a3b",
@@ -430,14 +294,6 @@
     "revision": "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
     "checked": "2026-12-12",
     "sha256": "c1b7288a19361333cec467074b056ac331f9048435228b26834190385000c94d"
-  },
-  {
-    "id": "qwen3.8-2.4t-a95b",
-    "name": "Qwen3.8-2.4T-A95B",
-    "repo": "Qwen/Qwen3.8-2.4T-A95B",
-    "revision": "4f885e51d6bbfee5866446d56d3f96f336c39723",
-    "checked": "2026-12-12",
-    "sha256": "a2f603aec30558c02228644795364c93a63881c52514036268431f39b53c9147"
   },
   {
     "id": "qwen3.8-27b",

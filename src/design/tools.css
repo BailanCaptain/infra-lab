@@ -590,11 +590,16 @@
 
 .wt-select,
 .wt-doc-select {
+  -webkit-appearance: none;
+  appearance: none;
   height: 30px;
-  padding: 0 9px;
+  padding: 0 28px 0 9px;
   border-radius: 4px;
   border: 1px solid var(--color-line-strong);
-  background: var(--color-surface);
+  background-color: var(--color-surface);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 8px center;
   color: var(--color-ink);
   font: 500 12.5px var(--font-sans);
   min-width: 0;
@@ -1473,7 +1478,7 @@
   .wt-select,
   .wt-doc-select {
     height: 34px;
-    padding: 0 11px;
+    padding: 0 30px 0 11px;
     font-size: 14px;
   }
 
@@ -1695,7 +1700,7 @@
   .wt-select,
   .wt-doc-select {
     height: 38px;
-    padding: 0 12px;
+    padding: 0 32px 0 12px;
     font-size: 15px;
   }
 
@@ -1746,7 +1751,32 @@
   color: var(--color-ink);
   border: 1px solid var(--color-line);
   border-radius: 4px;
-  background: var(--color-canvas);
+  background-color: var(--color-canvas);
+}
+.wt-inline-inputs select {
+  display: inline-block;
+  vertical-align: top;
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 26px;
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 6px center;
+}
+.wt-select::picker-icon,
+.wt-doc-select::picker-icon,
+.wt-inline-inputs select::picker-icon {
+  display: none;
+  content: none;
+}
+.wt-select::-ms-expand,
+.wt-doc-select::-ms-expand,
+.wt-inline-inputs select::-ms-expand {
+  display: none;
+}
+.wt-root select option {
+  background-color: var(--color-surface-elevated);
+  color: var(--color-ink);
 }
 
 .wt-cache-architecture {

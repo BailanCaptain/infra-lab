@@ -22,15 +22,20 @@
   min-width: 0;
   border: 1px solid var(--hairline-strong, var(--control-edge));
   border-radius: var(--radius-md, 8px);
-  background: var(--color-surface-sunken, var(--paper));
+  background-color: var(--color-surface-sunken, var(--paper));
   color: var(--ink);
   padding: 5px 10px;
   font: inherit;
   font-size: 12px;
 }
+.st .st-trial-controls select,
+.st .st-trial-report select {
+  padding-right: 28px;
+  background-position: right 8px center;
+}
 .st .st-trial-controls :is(input, select):focus,
 .st .st-trial-report select:focus {
-  background: var(--color-surface-elevated, var(--paper));
+  background-color: var(--color-surface-elevated, var(--paper));
   border-color: var(--color-line-strong);
 }
 .st .st-trial-controls input {

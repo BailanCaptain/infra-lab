@@ -55,16 +55,16 @@ it("includes both affine terms of the DSA key norm and only the routed layers' c
     2 * rows.total + 2 * 58 * 256,
   );
 });
-it("uses Qwen3-Next's gated attention, 3:1 GDN schedule and shared gate", () => {
-  const spec = getPresetSpec("qwen3-next-80b-a3b-instruct");
-  expect(spec.layers.filter((l) => l.attention.linearVariant === "gdn")).toHaveLength(36);
+it("uses Qwen3.5's gated attention, 3:1 GDN schedule and shared gate", () => {
+  const spec = getPresetSpec("qwen3.5-397b-a17b");
+  expect(spec.layers.filter((l) => l.attention.linearVariant === "gdn")).toHaveLength(45);
   expect(spec.layers[3]?.attention.outputGate).toBe(true);
   expect(spec.layers[0]?.mlp).toMatchObject({ sharedGate: true });
-  const hidden = 2048;
-  const full = hidden * (3 * 4096 + 2 * 512) + 2 * 256;
-  const gdn = hidden * (2 * 2048 + 3 * 4096 + 2 * 32) + 4 * (4096 + 4096) + 2 * 32 + 128;
-  const ff = 513 * 3 * hidden * 512 + 513 * hidden;
+  const hidden = 4096;
+  const full = hidden * (3 * 8192 + 2 * 512) + 2 * 256;
+  const gdn = hidden * (2 * 2048 + 3 * 8192 + 2 * 64) + 4 * (2 * 2048 + 8192) + 2 * 64 + 128;
+  const ff = 513 * 3 * hidden * 1024 + 513 * hidden;
   expect(analyzeParams(spec).total).toBe(
-    2 * 151936 * hidden + hidden + 12 * full + 36 * gdn + 48 * (ff + 2 * hidden),
+    2 * 248320 * hidden + hidden + 15 * full + 45 * gdn + 60 * (ff + 2 * hidden),
   );
 });

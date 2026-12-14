@@ -15,25 +15,27 @@ import {
 } from "./modelResolution";
 
 describe("modelResolution: 三阶模型权重解析 (L1 / L2 / L3)", () => {
-  it("L1 扩展预设覆盖 Qwen / DeepSeek / GLM / Llama 常见模型并拒绝占位符与多模态路径", () => {
+  it("L1 扩展预设覆盖 Qwen / DeepSeek / GLM 常见模型并拒绝占位符、已下线旧模型与多模态路径", () => {
     expect(EXTENDED_MODEL_PRESETS.length).toBeGreaterThanOrEqual(16);
 
     expect(matchExtendedPresetId("Qwen/Qwen3-14B")).toBe("qwen3-14b");
-    expect(matchExtendedPresetId("/data/weights/Qwen2.5-72B-Instruct-W8A8")).toBe("qwen2.5-72b");
-    expect(matchExtendedPresetId("/models/Qwen2.5-32B-Instruct/snapshots/abcdef1234")).toBe("qwen2.5-32b");
-    expect(matchExtendedPresetId("deepseek-ai/DeepSeek-R1-Distill-Qwen-32B")).toBe(
-      "deepseek-r1-distill-qwen-32b",
-    );
+    expect(matchExtendedPresetId("/data/weights/Qwen3-32B-W8A8")).toBe("qwen3-32b");
+    expect(matchExtendedPresetId("/models/Qwen3.5-27B/snapshots/abcdef1234")).toBe("qwen3.5-27b");
     expect(matchExtendedPresetId("deepseek-ai/DeepSeek-V3")).toBe("deepseek-v3-mla");
     expect(matchExtendedPresetId("deepseek-ai/DeepSeek-R1")).toBe("deepseek-r1");
     expect(matchExtendedPresetId("deepseek-ai/DeepSeek-V3.1")).toBe("deepseek-v3.1");
     expect(resolveModelFromPreset("deepseek-r1").cliModelHint).toBe("deepseek-ai/DeepSeek-R1");
-    expect(matchExtendedPresetId("meta-llama/Llama-3.1-70B-Instruct")).toBe("llama3.1-70b");
-    expect(matchExtendedPresetId("meta-llama/Llama-3.1-8B-Instruct")).toBe("llama3.1-8b");
     expect(matchExtendedPresetId("/srv/models/GLM-5.3-Flash")).toBe("glm-5-3-flash");
     expect(matchExtendedPresetId("DeepseekV3ForCausalLM")).toBe("deepseek-v3-mla");
     expect(matchExtendedPresetId("DeepseekV41ForCausalLM")).toBe("deepseek-v4-1-flash");
     expect(matchExtendedPresetId("Glm5NextForConditionalGeneration")).toBe("glm-5-3-flash");
+
+    // Retired / removed legacy entries resolve to null (handled via L2 config.json or L3 skeleton)
+    expect(matchExtendedPresetId("/data/weights/Qwen2.5-72B-Instruct-W8A8")).toBeNull();
+    expect(matchExtendedPresetId("/models/Qwen2.5-32B-Instruct/snapshots/abcdef1234")).toBeNull();
+    expect(matchExtendedPresetId("deepseek-ai/DeepSeek-R1-Distill-Qwen-32B")).toBeNull();
+    expect(matchExtendedPresetId("meta-llama/Llama-3.1-70B-Instruct")).toBeNull();
+    expect(matchExtendedPresetId("meta-llama/Llama-3.1-8B-Instruct")).toBeNull();
 
     // Reject placeholders, env vars, and multimodal VL/Omni models
     expect(matchExtendedPresetId("$MODEL_PATH")).toBeNull();
@@ -42,15 +44,15 @@ describe("modelResolution: 三阶模型权重解析 (L1 / L2 / L3)", () => {
     expect(matchExtendedPresetId("Qwen/Qwen2.5-Omni-7B")).toBeNull();
     expect(matchExtendedPresetId("/internal/my-custom-ckpt-v2")).toBeNull();
 
-    const r72 = resolveModelFromPreset("qwen2.5-72b");
-    expect(r72.tier).toBe("preset");
-    expect(r72.confidence).toBe("matched-preset");
-    expect(r72.needsWeightConfirmation).toBe(false);
-    expect(analyzeParams(r72.spec).total / 1e9).toBeCloseTo(72.7, 0);
+    const r27 = resolveModelFromPreset("qwen3.5-27b");
+    expect(r27.tier).toBe("preset");
+    expect(r27.confidence).toBe("matched-preset");
+    expect(r27.needsWeightConfirmation).toBe(false);
+    expect(analyzeParams(r27.spec).total / 1e9).toBeCloseTo(26.9, 0);
 
-    const rDistill = tryResolveModelFromHint("deepseek-ai/DeepSeek-R1-Distill-Qwen-32B");
-    expect(rDistill?.presetId).toBe("deepseek-r1-distill-qwen-32b");
-    expect(rDistill?.spec.maxPosition).toBe(131072);
+    const r14 = tryResolveModelFromHint("Qwen/Qwen3-14B");
+    expect(r14?.presetId).toBe("qwen3-14b");
+    expect(r14?.spec.maxPosition).toBe(40960);
   });
 
   it("L2 解析 HF config.json 与可选 quant_model_description.json 混合精度提示", () => {

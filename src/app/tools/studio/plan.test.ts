@@ -169,7 +169,7 @@ it("uses a board example when available but preserves the explicit local weight 
   expect(s.cudagraphMode).toBe("FULL_DECODE_ONLY");
   const out = solve(k, s);
   expect(out.support[0]?.weights?.repo).toBe("Eco-Tech/Kimi-K3.1-Pro-w4a8");
-  const old = getCatalogModel("kimi-k2.5")!;
+  const old = getCatalogModel("deepseek-v3.2")!;
   expect(solve(old, starter(old)).support[0]?.state).toBe("retired");
   const imported = withQuant(k, JSON.stringify({ "model.layers.0.self_attn.q_proj.weight": "W8A8_DYNAMIC" }));
   expect(starter(imported).weightPrecision).toBe("w8a8_dynamic");

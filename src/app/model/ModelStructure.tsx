@@ -203,6 +203,8 @@ export function ModelStructure({
     [setFocus],
   );
   const [seekRequest, setSeekRequest] = useState<{ step: number; nonce: number } | null>(null);
+  const [rawOpen, setRawOpen] = useState(false);
+  const rawJson = useMemo(() => (rawOpen ? JSON.stringify(m.raw, null, 2) : ""), [rawOpen, m.raw]);
   const jumpToStep = useCallback(
     (target: number) => {
       setStep(target);
@@ -353,12 +355,12 @@ export function ModelStructure({
   }, []);
   const { spec, params } = m;
   const mlp = spec.layers[layer]!.mlp;
-  const placement = expertPlacement(plan, layer);
+  const placement = useMemo(() => expertPlacement(plan, layer), [plan, layer]);
   const range = placement.rangeFor?.(rank) ?? null;
   const graph = useMemo(() => buildLayerGraph(spec, layer), [spec, layer]);
   const active = Math.min(step, graph.ops.length - 1);
   const stats = params.perLayer[layer]!;
-  const loc = rankLocation(plan, rank);
+  const loc = useMemo(() => rankLocation(plan, rank), [plan, rank]);
   const native =
     m.id === "qwen3-30b-a3b"
       ? "model=qwen3-8b&variant=30b-a3b"
@@ -450,6 +452,8 @@ export function ModelStructure({
                   key={layer}
                   graph={graph}
                   spec={spec}
+                  plan={plan}
+                  rank={rank}
                   initial={active}
                   seekRequest={seekRequest}
                   onChange={setStep}
@@ -490,19 +494,33 @@ export function ModelStructure({
               </span>
             </>
           ) : (
-            <span>
-              {view === 2
-                ? "Ⅰ 注意力与状态 → Ⅱ 前馈与残差（自上而下阅读）"
-                : "左台 ↓ 注意力与状态 · 右台 ↑ 前馈与残差"}{" "}
-              · T 为本步 token 数
-              {view === 3 ? " · 播放速度不代表耗时" : view === 1 ? " · 台座与卡件对应张量维度" : ""}
-              {view !== 2 && topKGrouping?.aggregated && topKGrouping.groupLabel
-                ? ` · Top ${topKGrouping.semanticCount} 按 ${topKGrouping.groupLabel} 分组绘制`
-                : ""}
-              {view !== 2 && layerConvGrouping?.aggregated && layerConvGrouping.groupLabel
-                ? ` · 卷积 ${layerConvGrouping.semanticCount} 阶按 ${layerConvGrouping.groupLabel} 分组绘制`
-                : ""}
-            </span>
+            <>
+              <span>
+                {view === 2
+                  ? "Ⅰ 注意力与状态 → Ⅱ 前馈与残差（自上而下阅读）"
+                  : view === 3
+                    ? "左：输入激活 X · 中：并行 Rank 计算台 · 右：常驻 HBM 缓存"
+                    : "左台 ↓ 注意力与状态 · 右台 ↑ 前馈与残差"}{" "}
+                · T 为本步 token 数{view === 1 ? " · 台座与卡件对应张量维度" : ""}
+                {view !== 2 && view !== 3 && topKGrouping?.aggregated && topKGrouping.groupLabel
+                  ? ` · Top ${topKGrouping.semanticCount} 按 ${topKGrouping.groupLabel} 分组绘制`
+                  : ""}
+                {view !== 2 && view !== 3 && layerConvGrouping?.aggregated && layerConvGrouping.groupLabel
+                  ? ` · 卷积 ${layerConvGrouping.semanticCount} 阶按 ${layerConvGrouping.groupLabel} 分组绘制`
+                  : ""}
+              </span>
+              {view === 3 && (
+                <a
+                  className="mx-teach-bridge"
+                  href={native ? `#/model?${native}&view=play` : "#/model?view=play"}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  去 3D 教学舞台看逐元素手算（Qwen3 / GLM-5.3）
+                  <ArrowUpRight />
+                </a>
+              )}
+            </>
           )}
         </div>
       </section>
@@ -652,11 +670,11 @@ export function ModelStructure({
               <div className="mx-ranges" title={`E${range.start} – E${range.end}`}>
                 <span
                   style={{
-                    left: (100 * range.start) / mlp.numExperts + "%",
-                    width: (100 * (range.end - range.start + 1)) / mlp.numExperts + "%",
+                    left: `${(100 * range.start) / mlp.numExperts}%`,
+                    width: `${(100 * (range.end - range.start + 1)) / mlp.numExperts}%`,
                   }}
                 />
-                {chosen !== null && <b style={{ left: (100 * (chosen + 0.5)) / mlp.numExperts + "%" }} />}
+                {chosen !== null && <b style={{ left: `${(100 * (chosen + 0.5)) / mlp.numExperts}%` }} />}
               </div>
             )}
             {chosen !== null && (
@@ -704,16 +722,18 @@ export function ModelStructure({
         <section className="mx-summary">
           <div className="st-row">
             <h2>{m.name}</h2>
-            {native && (
-              <a
-                href={`#/model?${native}&view=${["model", "layer", "arch", "play"][view]}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                教学详解
-                <ArrowUpRight />
-              </a>
-            )}
+            <a
+              href={
+                native
+                  ? `#/model?${native}&view=${["model", "layer", "arch", "play"][view]}`
+                  : "#/model?view=play"
+              }
+              target="_blank"
+              rel="noreferrer"
+            >
+              {native ? "教学详解" : "3D 教学手算舞台"}
+              <ArrowUpRight />
+            </a>
           </div>
           <p>
             {spec.modelType} · {spec.numLayers} 层
@@ -747,13 +767,13 @@ export function ModelStructure({
               GiB，实际占用取决于表精度和共享方式。
             </p>
           )}
-          <details className="mx-raw">
+          <details className="mx-raw" onToggle={(e) => setRawOpen(e.currentTarget.open)}>
             <summary>查看配置字段与估算范围</summary>
             <p>
               图中按逻辑算子展开主干。主干参数量不含独立草稿层和视觉分支。Engram、跨层缓存与稀疏层按配置能确定的部分标注。
             </p>
             {spec.unrecognized.length > 0 && <p>未参与解析的字段　{spec.unrecognized.join("、")}</p>}
-            <pre>{JSON.stringify(m.raw, null, 2)}</pre>
+            {rawOpen && <pre>{rawJson}</pre>}
           </details>
         </section>
       </aside>

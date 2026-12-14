@@ -20,13 +20,7 @@ export type Snapshot = Pin & { raw: Raw };
 export const COMMIT = /^[0-9a-f]{40}$/;
 const SEGMENT = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/;
 const ID = /^[a-z0-9][a-z0-9._-]{0,95}$/;
-const RESERVED = new Set([
-  "hybrid-kda-gqa",
-  "csa2-sparse-mla",
-  "engram-conditional",
-  "llama3.1-8b",
-  "llama3.1-70b",
-]);
+const RESERVED = new Set(["hybrid-kda-gqa", "csa2-sparse-mla", "engram-conditional"]);
 export function repoName(repo: string) {
   const parts = repo.split("/");
   if (

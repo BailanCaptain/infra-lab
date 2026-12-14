@@ -1,14 +1,19 @@
-import { ArrowUpRight, ChartSpline, ChevronRight, Play, Square } from "lucide-react";
+import { ArrowUpRight, BookOpenText, ChartSpline, ChevronRight, Play, Square } from "lucide-react";
 import { useMemo } from "react";
+import { modelEvidence } from "../../../sim/pareto/a3/evidence";
 import { liveMinimumGiBps, simulationRateDeps } from "./browserExperiment";
 import { ConcurrencyResults } from "./ConcurrencyResults";
 import { scanWaves } from "./concurrencyScan";
 import { compactNumber } from "./perfFormat";
 import { defaultLoad, replayReadiness } from "./performance";
+import { firstClockDiagnosis } from "./ReplayBlockedCard";
 import { type AnalysisProps, LatencyHeader, ReplayDetails } from "./ReplayPanel";
 import { useReplay, useSimulationRequest } from "./useReplay";
 
-type Props = AnalysisProps & { set: (w: AnalysisProps["w"]) => void; open: (v: "size" | "replay") => void };
+type Props = AnalysisProps & {
+  set: (w: AnalysisProps["w"]) => void;
+  open: (v: "size" | "replay" | "evidence") => void;
+};
 
 /** One explicit, fixed-length, closed-loop trial. The full replay panel
  * owns all custom traces, startup logs and execution overrides. */
@@ -54,13 +59,27 @@ export function CurrentRun({ m, s, w, out, result, change, open, set }: Props) {
     : scanner.running
       ? "固定长度，分档运行"
       : `固定长度，共 ${concurrency * scanWaves} 条请求`;
+  const rawDiagnosis = ready.error ? firstClockDiagnosis(out) : null;
+  const diagnosis = rawDiagnosis?.summary === ready.error ? rawDiagnosis : null;
+  const proof = ready.error ? modelEvidence(m) : null;
+  const hasEvidence =
+    Boolean(ready.error) &&
+    (Boolean(proof?.available) ||
+      result.references.length > 0 ||
+      result.studies.length > 0 ||
+      result.windows.length > 0 ||
+      result.excluded.length > 0);
+  const evidenceLabel =
+    proof && proof.a3.points === 0 && proof.a3.related > 0 ? "查看同系列公开实测" : "查看本模型公开实测";
   const heading = ready.error ? "A3 算子模拟暂不可用" : ready.queue ? "请求需要排队" : "A3 算子模拟 · 实验值";
   return (
     <section className="pf-probe" aria-label="当前方案模拟">
       <div className="st-row">
         <div>
           <strong>{heading}</strong>
-          <span>{ready.error ?? `${ready.note ?? activity} · 未通过 3% 精度验证`}</span>
+          <span>
+            {diagnosis?.headline ?? ready.error ?? `${ready.note ?? activity} · 未通过 3% 精度验证`}
+          </span>
         </div>
         {!ready.error && (
           <>
@@ -168,9 +187,17 @@ export function CurrentRun({ m, s, w, out, result, change, open, set }: Props) {
         </>
       )}
       {(ready.error || output || error || scanner.scan || scanner.error) && (
-        <button type="button" className="st-text" onClick={() => open("replay")}>
-          进入回放 <ArrowUpRight />
-        </button>
+        <div className="pf-probe-links">
+          <button type="button" className="st-text" onClick={() => open("replay")}>
+            {ready.error ? "查看原因与可回放标尺" : "进入回放"} <ArrowUpRight />
+          </button>
+          {hasEvidence && (
+            <button type="button" className="st-text" onClick={() => open("evidence")}>
+              <BookOpenText />
+              {evidenceLabel} <ArrowUpRight />
+            </button>
+          )}
+        </div>
       )}
     </section>
   );

@@ -52,8 +52,7 @@
 .mx-3d canvas {
   cursor: grab;
   z-index: 1;
-  /* Pixel-moving zero-alpha identity filter forces Blink RenderSurfaceReason::kFilter under sticky dock ([P2-A]) */
-  filter: drop-shadow(0 0 0 transparent);
+  transform: translateZ(0);
 }
 .mx-3d canvas:active {
   cursor: grabbing;

@@ -714,7 +714,7 @@ describe("Deployment Calculator UI Refactor (Weight Anatomy, Script Import, PD D
     expect(fixedRec!.nextPlan.weightBoundaryMetadata.standaloneDraftOmitted).toBeUndefined();
     expect(fixedRec!.nextPlan.weightBoundaryMetadata.uniformQuantAssumed).toBeUndefined();
 
-    const m = getCatalogModel("qwen2.5-72b")!;
+    const m = getCatalogModel("qwen3-32b")!;
     const base = starter(m);
     const pair = {
       ...base,

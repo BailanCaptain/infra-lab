@@ -106,7 +106,7 @@ function DemandSection({
   change: (patch: Partial<Plan>) => void;
   set: (w: Workload) => void;
   showScale: boolean;
-  open: (v: "replay" | "size") => void;
+  open: (v: "replay" | "size" | "evidence") => void;
 }) {
   return (
     <section className="pf-panel pf-demand" aria-label="当前方案的服务要求">
@@ -300,6 +300,7 @@ export default function Performance({
               key={m.id + "/" + goalRevision + "/" + view}
               startSize={view === "size"}
               set={set}
+              openEvidence={() => open("evidence")}
               {...{ m, s, w, out, result, change }}
             />
           ) : (

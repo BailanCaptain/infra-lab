@@ -234,12 +234,16 @@
   height: 12px;
 }
 .st .pf-select {
-  appearance: auto;
+  -webkit-appearance: none;
+  appearance: none;
   border: 1px solid var(--hairline-strong, var(--edge));
-  background: var(--pf-quiet);
+  background-color: var(--pf-quiet);
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 7px center;
   color: var(--ink);
   font-size: 12px;
-  padding: 5px 8px;
+  padding: 5px 26px 5px 8px;
   border-radius: var(--radius-sm, 4px);
   min-width: 0;
   max-width: 100%;
@@ -357,6 +361,9 @@
   background: none;
   padding: 4px 0;
   color: var(--color-kv-ink);
+}
+.st .pf-records .st-proof > summary::before {
+  content: none;
 }
 .st .pf-records .st-proof summary::after {
   content: "＋";
@@ -762,7 +769,8 @@
   min-width: 0;
 }
 .st .pf-filters select {
-  display: block;
+  display: inline-block;
+  vertical-align: top;
   width: 100%;
   margin-top: 6px;
   min-height: 36px;

@@ -277,6 +277,7 @@
   font-size: 13px;
   color: var(--ink);
   font-weight: 500;
+  -webkit-appearance: none;
   appearance: none;
   box-shadow: var(--control-shadow);
   height: 36px;
@@ -286,13 +287,14 @@
   background-color: var(--color-surface-sunken, var(--paper));
   background-repeat: no-repeat;
   background-position: right 9px center;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23798291' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-image: var(--select-chevron);
 }
 .st .st-settings select:focus {
   background-color: var(--color-surface-elevated, var(--paper));
 }
 .st .st-settings select {
-  display: block;
+  display: inline-block;
+  vertical-align: top;
   width: 100%;
   min-width: 0;
   margin-top: 6px;
@@ -612,7 +614,7 @@
 .st .st-rotate .st-macro-btn,
 .st-zoom,
 .st-layer-toggle {
-  background: var(--bg-header, color-mix(in srgb, var(--base) 94%, transparent));
+  background-color: var(--bg-header, color-mix(in srgb, var(--base) 94%, transparent));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--hairline-strong, var(--edge));

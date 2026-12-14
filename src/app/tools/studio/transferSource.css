@@ -9,12 +9,13 @@
   border: 1px solid var(--hairline-strong, var(--control-edge));
   border-radius: var(--radius-md, 8px);
   color: var(--ink);
-  background: var(--color-surface-sunken, var(--paper));
+  background-color: var(--color-surface-sunken, var(--paper));
+  background-position: right 8px center;
   font: inherit;
   font-size: 12px;
   min-width: 0;
   max-width: 100%;
-  padding: 5px 10px;
+  padding: 5px 28px 5px 10px;
   height: 36px;
 }
 .st .pf-transfer-controls {

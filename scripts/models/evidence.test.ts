@@ -122,8 +122,8 @@ it("distinguishes quantized payload, tied aliases, integer buffers and learned t
   const rows = readLedger();
   const get = (id: string) => rows.find((r) => r.id === id)!;
   expect(get("deepseek-v3.2")).toMatchObject({ indexBytes: 1370793842752, payloadBytes: 689471107200 });
-  expect(get("qwen3-1.7b").counts.alias).toBe(151936 * 2048);
-  expect(get("qwen3-next-80b-a3b-instruct").counts.draft).toBe(1650471424);
+  expect(get("qwen3-0.6b").counts.alias).toBe(151936 * 1024);
+  expect(get("deepseek-v3.2").counts.draft).toBe(11624027648);
   expect(get("deepseek-v4-flash").fp4Elements).toBeGreaterThan(0);
   expect(get("deepseek-v4-1-flash")).toMatchObject({ table: 196613849600, counts: { draft: 14225362530 } });
   expect(get("qwen3.8-flash-next")).toMatchObject({
@@ -140,9 +140,9 @@ it("keeps packing overhead, rotary frequencies and head padding separate from le
     expect(row.bytes.buffer).toBe(69 * 32 * 4);
     expect(row.fp4Elements).toBe(92 * 896 * 3 * 3584 * 3072);
   }
-  const k2 = rows.find((r) => r.id === "kimi-k2-thinking")!;
+  const k2 = rows.find((r) => r.id === "kimi-k2.6")!;
   expect(k2.int4Elements).toBeGreaterThan(0);
-  expect(k2.counts.buffer % (60 * 384 * 3 * 2)).toBe(61 * 128);
+  expect(k2.counts.buffer).toBe(60 * 384 * 3 * 2);
   expect(rows.find((r) => r.id === "minimax-m3.1-flash")?.fp4Elements).toBe(57 * 128 * 3 * 6144 * 3072);
 });
 
@@ -165,7 +165,7 @@ it("rejects malformed packed data, missing scale tensors and an unknown KDA padd
     }),
   ).toThrow("scale");
   expect(() =>
-    header("kimi-k2.5", {
+    header("kimi-k2.6", {
       [prefix + "weight_packed"]: { ...packed, dtype: "I32" },
       [prefix + "weight_scale"]: { ...scale, shape: [4, 4], dtype: "BF16" },
     }),

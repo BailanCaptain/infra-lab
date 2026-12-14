@@ -1,6 +1,11 @@
 import { Check, ChevronRight, Search, X } from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { catalog, type Model } from "../../../sim/modelspec/catalog";
+import {
+  ARCHIVE_CATALOG_MODEL_IDS,
+  getPrimaryCatalogRank,
+  selectVisibleCatalogModels,
+} from "../../../sim/modelspec/catalogTier";
 import { checkpoints } from "../../../sim/modelspec/modelslim";
 import { ascendSupport } from "../../../sim/modelspec/support";
 import { modelEvidence } from "../../../sim/pareto/a3/evidence";
@@ -54,6 +59,7 @@ function modelRow(m: Model, plan: Plan, pool: number, isLocalOrEphemeral: boolea
     supportState: info.state,
     isLocalOrEphemeral,
     catalogIndex,
+    curatedRank: isLocalOrEphemeral ? undefined : getPrimaryCatalogRank(m.id),
     index: [
       m.id,
       m.name,
@@ -88,6 +94,7 @@ export function ModelDirectory({
 }) {
   const [query, search] = useState("");
   const [filters, filter] = useState<Tag[]>([]);
+  const [showArchive, setShowArchive] = useState(false);
   const terms = parseSearchTerms(query);
   const filtering = isDirectoryFiltering(query, filters);
   const all = useMemo(() => {
@@ -103,9 +110,13 @@ export function ModelDirectory({
       pushUnique(current, true);
     }
     for (const item of imported) pushUnique(item, true);
-    for (const item of catalog) pushUnique(item, false);
+    const visibleCatalog = selectVisibleCatalogModels(catalog, {
+      includeArchive: showArchive,
+      activeModelId: current.id,
+    });
+    for (const item of visibleCatalog) pushUnique(item, false);
     return entries.map((entry, idx) => modelRow(entry.model, plan, pool, entry.isLocalOrEphemeral, idx));
-  }, [current, imported, plan, pool]);
+  }, [current, imported, plan, pool, showArchive]);
   const groups = useMemo(() => groupAndSortDirectoryRows(all), [all]);
   const matches = all.filter(
     (row) => terms.every((t) => row.index.includes(t)) && filters.every((k) => row.flags[k]),
@@ -196,8 +207,25 @@ export function ModelDirectory({
               <X />
               清除筛选
             </button>
+            {!showArchive && (
+              <button type="button" className="st-text" onClick={() => setShowArchive(true)}>
+                展开历史归档与边缘小规格 ({ARCHIVE_CATALOG_MODEL_IDS.length})
+              </button>
+            )}
           </div>
         )}
+      </div>
+      <div className="st-archive-bar">
+        <button
+          type="button"
+          className="st-text st-archive-toggle"
+          aria-expanded={showArchive}
+          onClick={() => setShowArchive((prev) => !prev)}
+        >
+          {showArchive
+            ? `收起历史归档与边缘小规格 (${ARCHIVE_CATALOG_MODEL_IDS.length})`
+            : `显示历史归档与边缘小规格 (${ARCHIVE_CATALOG_MODEL_IDS.length})`}
+        </button>
       </div>
     </>
   );

@@ -41,7 +41,6 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     canvas,
     alpha: true,
     antialias: true,
-    powerPreference: "low-power",
   });
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.AgXToneMapping;
@@ -199,7 +198,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
   function measureCaptionCache() {
     if (!shapes) return;
     if (!shapes.flow) {
-      const sideCap = Math.max(44, Math.floor(width * 0.45)) + "px";
+      const sideCap = `${Math.max(44, Math.floor(width * 0.45))}px`;
       for (const [i, t] of shapes.labels.entries()) {
         if (t.side !== "middle" && t.key !== "op") {
           (overlay.children[i] as HTMLElement).style.maxWidth = sideCap;
@@ -247,7 +246,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
       const path = guidePaths[i];
       if (!path) continue;
       const p = guide.points.map(project);
-      path.setAttribute("d", "M" + p.map(([x, y]) => x.toFixed(2) + " " + y.toFixed(2)).join(" L"));
+      path.setAttribute("d", `M${p.map(([x, y]) => `${x.toFixed(2)} ${y.toFixed(2)}`).join(" L")}`);
     }
     if (shapes.flow) {
       const subSilhouettes = shapes.flow.centers.map((_, idx) => opSubSilhouettes(idx));
@@ -483,8 +482,8 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
 
     for (let i = 0; i < shapes.labels.length; i++) {
       const el = overlay.children[i] as HTMLElement;
-      el.style.left = coords[i]!.x + "px";
-      el.style.top = coords[i]!.y + "px";
+      el.style.left = `${coords[i]!.x}px`;
+      el.style.top = `${coords[i]!.y}px`;
       el.dataset.h = String(activeCaptionDim(i).h);
     }
   }
@@ -531,13 +530,9 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     attrs.majorAttr.setXYZW(idx, maj[0], maj[1], maj[2], stateFlag);
   }
 
-  function paint() {
-    if (!shapes || !data) return;
-    const active = data.selected;
-    const activeOp = data.graph.ops[active]!;
-    const showOut = time === undefined || isWriteFraction(time);
+  function paintDecor() {
+    if (!shapes) return;
     const defaultRim = new T.Color(colors.rim);
-
     for (const [mesh, parts] of decorPool) {
       const attrs = prismAttrs.get(mesh);
       parts.forEach((b, i) => {
@@ -550,6 +545,14 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
         attrs.majorAttr.needsUpdate = true;
       }
     }
+  }
+
+  function paint() {
+    if (!shapes || !data) return;
+    const active = data.selected;
+    const activeOp = data.graph.ops[active]!;
+    const showOut = time === undefined || isWriteFraction(time);
+    const defaultRim = new T.Color(colors.rim);
 
     for (const [mesh, parts] of pool) {
       const attrs = prismAttrs.get(mesh);
@@ -749,7 +752,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
         el.querySelector("b")!.textContent = slim ? compact(t.label) : t.label;
         if (t.sub) el.querySelector("small")!.textContent = slim ? compact(t.sub) : t.sub;
       }
-      el.style.maxWidth = limit + "px";
+      el.style.maxWidth = `${limit}px`;
     }
     measureCaptionCache();
     const labelWidth = Math.max(...captionSizes.map((s) => Math.max(s.w, s.wDone)));
@@ -757,7 +760,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     const rows = Math.max(flow.split, flow.centers.length - flow.split);
     const minRowPitch = Math.max(rowHeight + (slim ? 7 : 10), slim ? 44 : 50);
     const need = Math.ceil((rows - 1) * minRowPitch) + gutter + 24;
-    host.style.setProperty("--mx-label-min", need + "px");
+    host.style.setProperty("--mx-label-min", `${need}px`);
     return { labelWidth, rows };
   }
 
@@ -1027,6 +1030,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
         return el;
       }),
     );
+    paintDecor();
     paint();
     if (!skipLayout) layout();
   }
@@ -1128,15 +1132,15 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
             id +
             (data.range && id >= data.range.start && id <= data.range.end ? " · 当前 Rank" : "")
           : type === "layer"
-            ? "L" + id + " · " + (l?.mlp.kind === "moe" ? "MoE" : "Dense")
+            ? `L${id} · ${l?.mlp.kind === "moe" ? "MoE" : "Dense"}`
             : (data.graph.ops[id]?.name ?? "");
       tip.hidden = type === "op" && !data.overview;
       paint();
       renderer.render(scene, camera);
     }
     const rect = canvas.getBoundingClientRect();
-    tip.style.left = Math.max(5, Math.min(width - tip.offsetWidth - 6, p.clientX - rect.left + 12)) + "px";
-    tip.style.top = Math.max(4, p.clientY - rect.top - 33) + "px";
+    tip.style.left = `${Math.max(5, Math.min(width - tip.offsetWidth - 6, p.clientX - rect.left + 12))}px`;
+    tip.style.top = `${Math.max(4, p.clientY - rect.top - 33)}px`;
   });
 
   const resize = new ResizeObserver(layout);

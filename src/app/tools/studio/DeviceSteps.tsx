@@ -230,13 +230,18 @@ function CompareSteps() {
 }
 export function DeviceSteps({ model }: { model: string }) {
   const [open, set] = useState(false);
-  const deep = model === "DeepSeek-V4.1-Flash";
+  const isV41Base = model === "DeepSeek-V4.1-Flash";
+  const isV41Variant = model === "DeepSeek-V4.1-Flash-1017";
+  const deep = isV41Base || isV41Variant;
   if (!deep && model !== "GLM-5.3-Flash") return null;
+  const heading = isV41Variant
+    ? "DeepSeek-V4.1-Flash-1017 · 同架构基线步时对照（采集自 DeepSeek-V4.1-Flash）"
+    : isV41Base
+      ? "DeepSeek-V4.1-Flash · 从设备计时到服务吞吐"
+      : "GLM-5.3-Flash · 算子表与真机 Profile";
   return (
     <details className="pf-panel pf-device-steps" onToggle={(e) => set(e.currentTarget.open)}>
-      <summary>
-        {deep ? "DeepSeek-V4.1-Flash · 从设备计时到服务吞吐" : "GLM-5.3-Flash · 算子表与真机 Profile"}
-      </summary>
+      <summary>{heading}</summary>
       {open &&
         (deep ? (
           <CompareSteps />

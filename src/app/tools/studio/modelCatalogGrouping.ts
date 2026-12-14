@@ -31,6 +31,7 @@ export interface DirectorySortableRow {
   readonly supportState: SupportMark;
   readonly isLocalOrEphemeral: boolean;
   readonly catalogIndex: number;
+  readonly curatedRank?: number | undefined;
 }
 
 export interface DirectoryGroup<T> {
@@ -240,10 +241,13 @@ export function isDirectoryFiltering(query: string, filters: readonly string[]):
 function compareRowsInFamily(a: DirectorySortableRow, b: DirectorySortableRow): number {
   const a3TierA = a.directA3 > 0 ? 0 : a.relatedA3 > 0 ? 1 : 2;
   const a3TierB = b.directA3 > 0 ? 0 : b.relatedA3 > 0 ? 1 : 2;
+  const rankA = a.curatedRank ?? Number.POSITIVE_INFINITY;
+  const rankB = b.curatedRank ?? Number.POSITIVE_INFINITY;
   return (
-    a3TierA - a3TierB ||
-    Number(b.hasWeights) - Number(a.hasWeights) ||
     SUPPORT_RANK[a.supportState] - SUPPORT_RANK[b.supportState] ||
+    rankA - rankB ||
+    Number(b.hasWeights) - Number(a.hasWeights) ||
+    a3TierA - a3TierB ||
     a.catalogIndex - b.catalogIndex
   );
 }

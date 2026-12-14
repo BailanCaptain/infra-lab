@@ -107,11 +107,30 @@
 .mc-search,
 .mc .mc-show {
   border: 1px solid var(--hairline-strong, var(--color-line-strong));
-  background: var(--paper);
+  background-color: var(--paper);
   border-radius: var(--radius-md, 8px);
   padding: 5px 10px;
   font-size: 12px;
   box-shadow: var(--inset-elevated, none);
+}
+.mc select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 28px;
+  background-image: var(--select-chevron);
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+.mc select::picker-icon {
+  display: none;
+  content: none;
+}
+.mc select::-ms-expand {
+  display: none;
+}
+.mc select option {
+  background-color: var(--color-surface-elevated, var(--paper));
+  color: var(--ink);
 }
 .mc .mc-show {
   display: none;
@@ -393,6 +412,25 @@
 }
 .st summary {
   cursor: pointer;
+  list-style: none;
+}
+.st summary::-webkit-details-marker {
+  display: none;
+}
+.st details > summary:not(:has(svg))::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 7px;
+  vertical-align: 1.5px;
+  border: solid var(--color-ink-muted, var(--dim));
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform 140ms ease;
+}
+.st details[open] > summary:not(:has(svg))::before {
+  transform: rotate(45deg);
 }
 .st details p {
   margin: 6px 12px;
@@ -525,9 +563,9 @@
 }
 .st
   :is(.st-import, .st-form)
-  :is(input:not([type="file"], [type="checkbox"], [type="radio"]), textarea, select) {
+  :where(input:not([type="file"], [type="checkbox"], [type="radio"]), textarea, select) {
   display: block;
-  background: var(--color-surface-sunken, var(--paper));
+  background-color: var(--color-surface-sunken, var(--paper));
   font: 13px / 1.55 var(--font-mono);
   color: var(--ink);
   margin-top: 6px;
@@ -536,10 +574,16 @@
   border: 1px solid var(--hairline-strong, var(--color-line-strong));
   border-radius: var(--radius-md, 8px);
 }
+.st :is(.st-import, .st-form) select {
+  display: inline-block;
+  vertical-align: top;
+  padding-right: 30px;
+  background-position: right 9px center;
+}
 .st
   :is(.st-import, .st-form)
-  :is(input:not([type="file"], [type="checkbox"], [type="radio"]), textarea, select):focus {
-  background: var(--color-surface-elevated, var(--paper));
+  :where(input:not([type="file"], [type="checkbox"], [type="radio"]), textarea, select):focus {
+  background-color: var(--color-surface-elevated, var(--paper));
   border-color: var(--color-line-strong);
 }
 .st :is(.st-import, .st-form) textarea {
@@ -1418,7 +1462,7 @@
     padding: 5px 8px;
   }
 }
-.st .st-options + .st-row button {
+.st :is(.st-options, .st-archive-bar) + .st-row button {
   flex: none;
   white-space: nowrap;
 }
@@ -1429,6 +1473,20 @@
 .st .st-evidence :is([data-mark="no"], [data-mark="retired"]),
 .st-options [data-mark="retired"] {
   color: var(--color-danger);
+}
+.st-archive-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -6px 0 10px;
+}
+.st-archive-toggle {
+  font-size: 12px;
+  color: var(--color-ink-muted, var(--dim));
+}
+.st-archive-toggle:hover {
+  color: var(--color-ink, var(--ink));
 }
 
 .st .st-checkpoints h3 {

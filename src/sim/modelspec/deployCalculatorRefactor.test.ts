@@ -328,23 +328,23 @@ describe("deployCalculator refactor: EPLB 冗余专家、shared_expert_dp 与 We
     expect(qwen8Starter.weightPrecision).toBe("bf16");
     expect(qwen8Starter.tpSize).toBe(1);
 
-    // Works with ModelSpec (e.g. extended preset qwen2.5-72b) & constrained cards
-    const qwen72 = resolveModelFromPreset("qwen2.5-72b");
-    const qwen72Starter = getSmartColocatedStarterDefaults(qwen72.spec, { cardId: "a2-32g" });
-    const qwen72Rep = evaluateDeployPlan({
-      model: qwen72.spec,
-      cardId: qwen72Starter.cardId,
-      weightPrecision: qwen72Starter.weightPrecision,
-      tpSize: qwen72Starter.tpSize,
-      ppSize: qwen72Starter.ppSize,
-      dpSize: qwen72Starter.dpSize,
-      enableEp: qwen72Starter.enableEp,
-      gpuMemoryUtilization: qwen72Starter.gpuMemoryUtilization,
-      maxModelLen: qwen72Starter.maxModelLen,
-      cudagraphMode: qwen72Starter.cudagraphMode,
+    // Works with ModelSpec (e.g. extended preset qwen3.5-27b) & constrained cards
+    const qwen27 = resolveModelFromPreset("qwen3.5-27b");
+    const qwen27Starter = getSmartColocatedStarterDefaults(qwen27.spec, { cardId: "a2-32g" });
+    const qwen27Rep = evaluateDeployPlan({
+      model: qwen27.spec,
+      cardId: qwen27Starter.cardId,
+      weightPrecision: qwen27Starter.weightPrecision,
+      tpSize: qwen27Starter.tpSize,
+      ppSize: qwen27Starter.ppSize,
+      dpSize: qwen27Starter.dpSize,
+      enableEp: qwen27Starter.enableEp,
+      gpuMemoryUtilization: qwen27Starter.gpuMemoryUtilization,
+      maxModelLen: qwen27Starter.maxModelLen,
+      cudagraphMode: qwen27Starter.cudagraphMode,
     });
-    expect(qwen72Rep.fourQuestions.q1Fit.verdict).not.toBe("blocked");
-    expect(qwen72Rep.fourQuestions.q2Capacity.oomStatus).toBe("fits");
+    expect(qwen27Rep.fourQuestions.q1Fit.verdict).not.toBe("blocked");
+    expect(qwen27Rep.fourQuestions.q2Capacity.oomStatus).toBe("fits");
   });
 
   it("solveMinimalViableColocatedPlan 一键修复 OOM、310P 阻断与余量溢出，并保留健康配置不变", () => {

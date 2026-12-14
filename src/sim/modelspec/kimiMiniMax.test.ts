@@ -24,13 +24,9 @@ const plan = (id: string, changes: Partial<DeployPlanInput> = {}) =>
     ...changes,
   });
 it.each([
-  ["kimi-k2-thinking", 1026408232448],
-  ["kimi-k2.5", 1026408232448],
   ["kimi-k2.6", 1026408232448],
   ["kimi-k3", 2779484476000],
   ["kimi-k3.1-pro", 2779663002208],
-  ["minimax-m2.5", 228689764864],
-  ["minimax-m2.7", 228689764864],
   ["minimax-m3", 426174572928],
   ["minimax-m3.1-flash", 426186370176],
 ] as const)("round trips %s against the public weight shapes", (id, total) => {
@@ -124,7 +120,24 @@ it("validates index coverage, cross-attention flags and latent architecture befo
   );
 });
 it("distinguishes per-layer QK normalization in M2 from per-head M3 and retains a replicated MSA key", () => {
-  const m = spec("minimax-m2.5");
+  const m = parseHfConfig({
+    model_type: "minimax_m2",
+    hidden_size: 3072,
+    num_hidden_layers: 2,
+    num_attention_heads: 48,
+    num_key_value_heads: 8,
+    head_dim: 128,
+    intermediate_size: 1536,
+    num_local_experts: 256,
+    num_experts_per_tok: 8,
+    vocab_size: 200064,
+    max_position_embeddings: 196608,
+    attn_type_list: [1, 1],
+    use_qk_norm: true,
+    qk_norm_type: "per_layer",
+    shared_intermediate_size: 0,
+    use_routing_bias: true,
+  });
   expect(m.layers[0]?.attention.qkNormPerLayer).toBe(true);
   for (const [id, sparse] of [
     ["minimax-m3", 57],

@@ -112,8 +112,9 @@
 .st .pf-sizing-options select {
   border: 1px solid var(--hairline-strong, var(--control-edge));
   color: var(--ink);
-  background: var(--color-surface-sunken, var(--paper));
-  padding: 5px 8px;
+  background-color: var(--color-surface-sunken, var(--paper));
+  background-position: right 7px center;
+  padding: 5px 26px 5px 8px;
   border-radius: var(--radius-sm, 4px);
   font: inherit;
 }
