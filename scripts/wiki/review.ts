@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import matter from "gray-matter";
 import { z } from "zod";
+import { markWorkspaceDirty } from "../../server/workspace-cache";
 import { parseRawRef } from "../../src/content/wiki/schema";
 import { runBuild } from "./build";
 import { validateDropAssets } from "./drop-assets";
@@ -277,6 +278,7 @@ export function createReviewInLock(
   checkBase(root, record);
   if (existsSync(localFile(root, reviewPath(id)))) return readReview(root, id);
   save(root, record);
+  markWorkspaceDirty(root, [reviewPath(record.id)]);
   return record;
 }
 
@@ -416,6 +418,7 @@ export async function approveReview(
     checkBase(root, review);
     review.state = "publishing";
     save(root, review);
+    markWorkspaceDirty(root, [reviewPath(review.id)]);
     // Evidence and pages first; consumed drafts and job receipts last. Original bytes remain in the manifest.
     const priority = (w: Write) =>
       w.path.startsWith("wiki/raw/")
@@ -445,6 +448,7 @@ export async function approveReview(
     }
     review.state = "published";
     save(root, review);
+    markWorkspaceDirty(root);
     return review;
   });
 }
@@ -458,6 +462,7 @@ export async function rejectReview(root: string, id: string, reason: string): Pr
     review.state = "rejected";
     review.reason = reason.trim();
     save(root, review);
+    markWorkspaceDirty(root, [reviewPath(review.id)]);
     return review;
   });
 }
@@ -472,6 +477,7 @@ export async function retireReview(root: string, id: string, reason: string): Pr
     review.state = "rejected";
     review.reason = reason.trim();
     save(root, review);
+    markWorkspaceDirty(root, [reviewPath(review.id), "_jobs/queue"]);
     return review;
   });
 }

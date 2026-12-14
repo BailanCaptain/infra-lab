@@ -777,6 +777,8 @@ export async function mountQwenExperience(host, opts = {}) {
     let autoNext = Boolean(preservedPlay.autoNext);
     let lastTs = 0;
     let clockRaf = 0;
+    let stageIntersecting = true;
+    const isPlayVisible = () => stageIntersecting && (typeof document === 'undefined' || !document.hidden);
 
     const segEls = Array.from($$('.seg'));
     const mboxEls = Array.from($$('.mbox'));
@@ -963,9 +965,14 @@ export async function mountQwenExperience(host, opts = {}) {
     }
 
     function tick(ts) {
-      if (!playing || disposed) return;
-      const dt = (lastTs ? Math.min(0.12, (ts - lastTs) / 1000) : 0.016) * curSpeed;
+      clockRaf = 0;
+      if (!playing || disposed || !isPlayVisible()) {
+        lastTs = 0;
+        return;
+      }
+      const rawDt = lastTs > 0 ? Math.min(0.05, Math.max(0, (ts - lastTs) / 1000)) : 0;
       lastTs = ts;
+      const dt = rawDt * curSpeed;
       const idx = Math.max(0, curSeg - 1);
       const segEnd = segStarts[idx] + segDurs[idx];
       const nextT = elapsed + dt;
@@ -981,6 +988,36 @@ export async function mountQwenExperience(host, opts = {}) {
       }
       locateInSeg(curSeg, nextT - segStarts[idx], false, 'none');
       clockRaf = requestAnimationFrame(tick);
+    }
+
+    const syncClockVisibility = () => {
+      if (!playing || disposed) return;
+      if (!isPlayVisible()) {
+        if (clockRaf) {
+          cancelAnimationFrame(clockRaf);
+          clockRaf = 0;
+        }
+        lastTs = 0;
+      } else if (!clockRaf) {
+        lastTs = 0;
+        clockRaf = requestAnimationFrame(tick);
+      }
+    };
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', syncClockVisibility, { signal });
+    }
+    if (typeof IntersectionObserver === 'function') {
+      const playIo = new IntersectionObserver(
+        (entries) => {
+          const entry = entries.at(-1);
+          if (!entry) return;
+          stageIntersecting = entry.isIntersecting;
+          syncClockVisibility();
+        },
+        { rootMargin: '240px 0px' },
+      );
+      playIo.observe(host);
+      signal.addEventListener('abort', () => playIo.disconnect(), { once: true });
     }
 
     function startPlay(fromSeg = null, restart = false, scrollMode = 'follow') {
@@ -1007,7 +1044,7 @@ export async function mountQwenExperience(host, opts = {}) {
       const playBtn = $id('play');
       if (playBtn && playBtn.textContent !== '⏸ 暂停') playBtn.textContent = '⏸ 暂停';
       updateLiveState();
-      clockRaf = requestAnimationFrame(tick);
+      if (isPlayVisible()) clockRaf = requestAnimationFrame(tick);
     }
 
     const markUserScroll = () => {
@@ -1062,7 +1099,7 @@ export async function mountQwenExperience(host, opts = {}) {
           const playBtn = $id('play');
           if (playBtn && playBtn.textContent !== '⏸ 暂停') playBtn.textContent = '⏸ 暂停';
           updateLiveState();
-          clockRaf = requestAnimationFrame(tick);
+          if (isPlayVisible()) clockRaf = requestAnimationFrame(tick);
         }
       },
       { signal },
@@ -1252,7 +1289,7 @@ export async function mountQwenExperience(host, opts = {}) {
             const playBtn = $id('play');
             if (playBtn) playBtn.textContent = '⏸ 暂停';
             updateLiveState();
-            clockRaf = requestAnimationFrame(tick);
+            if (isPlayVisible()) clockRaf = requestAnimationFrame(tick);
           } else {
             startPlay();
           }

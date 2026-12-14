@@ -10,8 +10,8 @@ import {
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {createConfiguredGLTFLoader} from '../../src/app/three/gltfLoader.ts';
 
 const NS='http://www.w3.org/2000/svg';
 
@@ -1221,6 +1221,7 @@ const DIE_FLOW_CSS={weight:'#c78300',kv:'#4c65b6',act:'#087f73',comm:'#9a4b86'};
 const DIE_FLOW_LABELS={weight:'权重',kv:'KV 状态',act:'激活 / 核内计算',comm:'片间 / 互联'};
 let spread=initialPlan?.78:.65,
  templates={},
+ templateLru=[],
  cabinet,
  server,
  focused,
@@ -4325,7 +4326,30 @@ resize();
 camera.position.set(24.5,21.5,35.5);
 controls.target.set(0,9.2,0);
 
-const loader=new GLTFLoader(),pendingTemplates=new Map();
+const MAX_VIEWER_TEMPLATES=(typeof navigator!=='undefined'&&typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<=4)?4:9;
+const gltfHandle=createConfiguredGLTFLoader({baseUrl}),pendingTemplates=new Map();
+let loadingDelayTimer=0;
+function touchTemplateLru(keyName){
+ const idx=templateLru.indexOf(keyName);
+ if(idx!==-1)templateLru.splice(idx,1);
+ templateLru.push(keyName);
+}
+function evictViewerTemplates(pinnedKeys){
+ let keys=Object.keys(templates);
+ if(keys.length<=MAX_VIEWER_TEMPLATES)return;
+ for(let i=0;i<templateLru.length&&keys.length>MAX_VIEWER_TEMPLATES;){
+  const k=templateLru[i];
+  if(k==='cabinet'||pinnedKeys.has(k)||pendingTemplates.has(k)||!templates[k]){
+   i+=1;
+   continue;
+  }
+  templateLru.splice(i,1);
+  const victim=templates[k];
+  delete templates[k];
+  disposeGroup(victim,true);
+  keys=Object.keys(templates);
+ }
+}
 const retryLoad=document.createElement('button');
 retryLoad.textContent='重试加载';
 retryLoad.hidden=true;
@@ -4333,20 +4357,24 @@ $('#loading').append(retryLoad);
 
 function loadTemplate(keyName){
  if(viewerDisposed)return Promise.resolve(null);
- if(templates[keyName])return Promise.resolve(templates[keyName]);
+ if(templates[keyName]){
+  touchTemplateLru(keyName);
+  return Promise.resolve(templates[keyName]);
+ }
  if(!pendingTemplates.has(keyName)){
   const file=keyName==='cabinet'?'cabinet-42u':MODELS[keyName].file;
   pendingTemplates.set(
    keyName,
-   loader.loadAsync(assetUrl(file)).then(gltf=>{
+   gltfHandle.loadAsync(assetUrl(file)).then(gltf=>{
     const mesh=gltf.scene.children[0];
+    pendingTemplates.delete(keyName);
     if(viewerDisposed){
      disposeGroup(mesh,true);
-     pendingTemplates.delete(keyName);
      return null;
     }
     enhanceTemplateMaterials(mesh);
     templates[keyName]=mesh;
+    touchTemplateLru(keyName);
     return templates[keyName];
    }).catch(error=>{
     pendingTemplates.delete(keyName);
@@ -4369,16 +4397,28 @@ async function loadModel(nextKey){
  const request=++modelLoadSeq;
  const loadingEl=$('#loading');
  ready=false;
+ if(loadingDelayTimer){clearTimeout(loadingDelayTimer);loadingDelayTimer=0;}
  if(!cached){
-  loadingEl.dataset.mode=hasLoadedOnce?'switching':'initial';
-  loadingEl.hidden=false;
-  $('#loading b').textContent=hasLoadedOnce?'正在切换硬件':'正在载入硬件';
-  $('#loading span').textContent=MODELS[nextKey].name;
-  retryLoad.hidden=true;
+  const showLoading=()=>{
+   if(viewerDisposed||request!==modelLoadSeq)return;
+   loadingEl.dataset.mode=hasLoadedOnce?'switching':'initial';
+   loadingEl.hidden=false;
+   $('#loading b').textContent=hasLoadedOnce?'正在切换硬件':'正在载入硬件';
+   $('#loading span').textContent=MODELS[nextKey].name;
+   retryLoad.hidden=true;
+  };
+  if(hasLoadedOnce){
+   loadingDelayTimer=setTimeout(()=>{loadingDelayTimer=0;showLoading();},90);
+  }else{
+   showLoading();
+  }
  }
  try{
   if(!cached)await Promise.all([...needed].map(k=>loadTemplate(k)));
   if(viewerDisposed||request!==modelLoadSeq)return;
+  if(loadingDelayTimer){clearTimeout(loadingDelayTimer);loadingDelayTimer=0;}
+  for(const k of needed)touchTemplateLru(k);
+  evictViewerTemplates(needed);
   currentModel=nextKey;
   if(MODELS[nextKey].vendor==='ascend')lastAscendModel=nextKey;
   else lastNvidiaModel=nextKey;
@@ -4398,6 +4438,7 @@ async function loadModel(nextKey){
   afterFirstDraw();
  }catch(error){
   if(viewerDisposed||request!==modelLoadSeq)return;
+  if(loadingDelayTimer){clearTimeout(loadingDelayTimer);loadingDelayTimer=0;}
   loadingEl.dataset.mode='error';
   loadingEl.hidden=false;
   $('#loading b').textContent='模型载入失败';
@@ -4557,6 +4598,10 @@ function disposeViewer(){
  deployColEntries=[];deployArcEntries=[];deployRearExits=[];activeDeployPartSet=new Set();deployPickables=[];
  for(const tpl of Object.values(templates))disposeGroup(tpl,true);
  templates={};
+ templateLru.length=0;
+ pendingTemplates.clear();
+ if(loadingDelayTimer){clearTimeout(loadingDelayTimer);loadingDelayTimer=0;}
+ gltfHandle.release();
  UNIT_BOX.dispose();
  GUIDE_DOT_GEO.dispose();
  GUIDE_DOT_MAT.dispose();

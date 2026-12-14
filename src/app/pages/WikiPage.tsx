@@ -54,6 +54,7 @@ import {
   DiagramSnapshot,
   hrefOfSource,
 } from "../wiki/CompiledHastView";
+import type { PendingChatAttachment } from "../wiki/chat-controller";
 import { DockStageProvider, useOptionalDockStage } from "../wiki/dockStageContext";
 import {
   clearHighlight,
@@ -348,7 +349,7 @@ export function WikiPage() {
     openEvidence,
     evidenceController,
     registerWikiHost,
-    chat,
+    setPendingAttachment,
   } = assistant;
   const closePanelOnDock = useCallback(() => {
     if (panel !== "closed") setPanel("closed");
@@ -372,7 +373,7 @@ export function WikiPage() {
         snapshotError={snapshotError}
         openChat={openChat}
         openEvidence={openEvidence}
-        setPendingAttachment={chat.setPendingAttachment}
+        setPendingAttachment={setPendingAttachment}
         evidenceController={evidenceController}
         registerWikiHost={registerWikiHost}
       />
@@ -415,7 +416,7 @@ function WikiPageInner({
   snapshotError: string;
   openChat: ReturnType<typeof useWikiAssistant>["openChat"];
   openEvidence: ReturnType<typeof useWikiAssistant>["openEvidence"];
-  setPendingAttachment: ReturnType<typeof useWikiAssistant>["chat"]["setPendingAttachment"];
+  setPendingAttachment: ReturnType<typeof useWikiAssistant>["setPendingAttachment"];
   evidenceController: ReturnType<typeof useWikiAssistant>["evidenceController"];
   registerWikiHost: ReturnType<typeof useWikiAssistant>["registerWikiHost"];
 }) {
@@ -1322,7 +1323,7 @@ export const Article = memo(function Article({
         sectionTitle: string;
         citationTitle: string;
         sourceIndex: number;
-        attachment: NonNullable<ReturnType<typeof useWikiAssistant>["chat"]["pendingAttachment"]>;
+        attachment: PendingChatAttachment;
         trigger: HTMLElement | null;
       }) => void)
     | undefined;
@@ -1358,6 +1359,8 @@ export const Article = memo(function Article({
   // 本页目录的条目从渲染好的正文里读（id 由 anchors.ts 生成），在绘制前拿到，不闪一下
   const bodyRef = useRef<HTMLDivElement>(null);
   const readingRef = useRef<HTMLDivElement>(null);
+  const codeNodesRef = useRef<Array<{ el: HTMLElement; text: string }>>([]);
+  const activeProbeHitsRef = useRef<Set<HTMLElement>>(new Set());
   const [headings, setHeadings] = useState<PageHeading[]>([]);
   const [marginNotes, setMarginNotes] = useState<
     ReadonlyArray<{
@@ -1453,10 +1456,17 @@ export const Article = memo(function Article({
     setHeadings(next);
     onHeadingsChange?.(next);
     if (!el || !hasContent) {
+      codeNodesRef.current = [];
+      activeProbeHitsRef.current.clear();
       setMarginNotes([]);
       setOpenMarginNoteSlug(null);
       return;
     }
+    codeNodesRef.current = Array.from(el.querySelectorAll<HTMLElement>(":not(pre) > code"), (node) => ({
+      el: node,
+      text: node.textContent ?? "",
+    }));
+    activeProbeHitsRef.current.clear();
     const extractedNotes: Array<{
       slug: string;
       num: string;
@@ -1608,11 +1618,26 @@ export const Article = memo(function Article({
 
     const unsubscribeProbe = subscribeHighlight((probe) => {
       const symbol = probe?.symbol;
-      const codes = el.querySelectorAll<HTMLElement>(":not(pre) > code");
-      for (const code of codes) {
-        const hit = Boolean(symbol && matchProbeSymbol(code.textContent ?? "", symbol));
-        if (hit) code.dataset.probeHit = "true";
-        else delete code.dataset.probeHit;
+      const activeHits = activeProbeHitsRef.current;
+      for (const prev of activeHits) {
+        delete prev.dataset.probeHit;
+      }
+      activeHits.clear();
+      if (!symbol) return;
+      let cached = codeNodesRef.current;
+      if (cached.length === 0) {
+        cached = Array.from(el.querySelectorAll<HTMLElement>(":not(pre) > code"), (node) => ({
+          el: node,
+          text: node.textContent ?? "",
+        }));
+        codeNodesRef.current = cached;
+      }
+      for (let i = 0; i < cached.length; i += 1) {
+        const entry = cached[i]!;
+        if (matchProbeSymbol(entry.text, symbol)) {
+          entry.el.dataset.probeHit = "true";
+          activeHits.add(entry.el);
+        }
       }
     });
 

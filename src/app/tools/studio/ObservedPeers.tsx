@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { BenchmarkSeries } from "../../../sim/pareto/a3/benchmarks";
-import { corpus } from "../../../sim/pareto/a3/corpus";
+import { getCorpusOrEmpty } from "../../../sim/pareto/a3/corpus";
 import type { CurveStatistic } from "../../../sim/pareto/a3/curve";
 import { observedPeers } from "../../../sim/pareto/a3/observedPeers";
 import { duration, compactNumber as num } from "./perfFormat";
@@ -23,12 +23,13 @@ export function ObservedPeers({
   label: string;
 }) {
   const [id, choose] = useState("");
-  const result = observedPeers(corpus.series, series, concurrency, stat);
+  const live = getCorpusOrEmpty();
+  const result = observedPeers(live.series, series, concurrency, stat);
   if (!result) return null;
   const { base, alternatives } = result;
   const other = alternatives.find((x) => x.series === id) ?? alternatives[0]!;
   const hasRuns = base.rounds > 1 || other.rounds > 1;
-  const source = corpus.sources[other.source]!;
+  const source = live.sources[other.source];
   const change = other.deltaPct;
   const cost = change.outputPerCard;
   const slower = change.tpotMs;
@@ -96,10 +97,14 @@ export function ObservedPeers({
         {loss && <strong>对照配置逐字时延更短，每卡吞吐也更低。</strong>}
         对比包含整套部署的差异，无法单独归因给某个参数。
         {other.source !== base.source && "两份报告的运行时间与启动设置不同，TP16 基线实际批次预算未知。"}
-        <a href={source.url} target="_blank" rel="noreferrer">
-          {" "}
-          对照原文 · {other.source}
-        </a>
+        {source ? (
+          <a href={source.url} target="_blank" rel="noreferrer">
+            {" "}
+            对照原文 · {other.source}
+          </a>
+        ) : (
+          <span> 对照原文 · {other.source}</span>
+        )}
       </p>
     </details>
   );

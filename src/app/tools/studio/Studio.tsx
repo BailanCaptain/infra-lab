@@ -15,6 +15,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { Link, useLocation } from "react-router";
 import { catalog, type Model } from "../../../sim/modelspec/catalog";
 import { getAscendCalcCard } from "../../../sim/modelspec/deployCards";
+import { ensureModelslimLoaded, tryGetWeightCatalog } from "../../../sim/modelspec/modelslim";
 import { modelEvidence } from "../../../sim/pareto/a3/evidence";
 import { classifyUniversalWorkbenchInput } from "../workbenchContext";
 import { resolveToolsBackTarget, workbenchHandoffStore } from "../workbenchHandoff";
@@ -32,6 +33,7 @@ import { StudioDialog } from "./StudioDialog";
 import { readSession, rememberSession, resetFocus, studioSessionKey } from "./session";
 import { Topology } from "./Topology";
 import { TrafficProvider } from "./TrafficProvider";
+import { useSimDataHydration } from "./useSimDataHydration";
 import "./studio.css";
 import "./workspace.css";
 import "./performance.css";
@@ -88,7 +90,23 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
     modelOnly,
     !!base,
   );
-  const [start] = useState(() => (saved ? { ...saved, error: "" } : initial(params)));
+  const simHydration = useSimDataHydration(["modelslim", "corpus"]);
+  const [waitingWeightRev, setWaitingWeightRev] = useState(
+    () => !saved && params.has("weightRev") && tryGetWeightCatalog() === null,
+  );
+  const weightRevCancelledRef = useRef(false);
+  const cancelPendingWeightRev = () => {
+    weightRevCancelledRef.current = true;
+    setWaitingWeightRev(false);
+  };
+  const [start] = useState(() => {
+    if (saved) return { ...saved, error: "" };
+    if (params.has("weightRev") && tryGetWeightCatalog() === null) {
+      const fallbackModel = catalog[0]!;
+      return { m: fallbackModel, s: starter(fallbackModel), w: defaultLoad, error: "" };
+    }
+    return initial(params);
+  });
   const [m, setModel] = useState(start.m);
   const [s, set] = useState(start.s);
   const [load, setLoad] = useState<Workload>(start.w);
@@ -105,6 +123,40 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
       ),
   );
   const [notice, note] = useState(start.error);
+  useEffect(() => {
+    if (!waitingWeightRev) return;
+    let active = true;
+    void ensureModelslimLoaded().then(
+      () => {
+        if (!active || weightRevCancelledRef.current) return;
+        const resolved = initial(params);
+        setModel(resolved.m);
+        set(resolved.s);
+        setLoad(resolved.w);
+        setFocus(
+          resetFocus(
+            Math.max(
+              0,
+              Math.min(resolved.m.spec.numLayers - 1, Math.trunc(Number(params.get("layer"))) || 0),
+            ),
+          ),
+        );
+        if (resolved.error) {
+          note(resolved.error);
+          open("目录");
+        }
+        setWaitingWeightRev(false);
+      },
+      (err) => {
+        if (!active || weightRevCancelledRef.current) return;
+        note(err instanceof Error ? err.message : "公开权重校验目录载入失败，请联网后重试。");
+        setWaitingWeightRev(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [waitingWeightRev, params]);
   const external = detail === "命令" || detail === "排障" || detail === "案例";
   const scroller = useRef<HTMLDivElement>(null);
   const out = useMemo(() => solve(m, s, load.isolated), [m, s, load.isolated]);
@@ -174,7 +226,15 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
     return () => window.removeEventListener("paste", paste);
   }, [picker, detail, panel, modelOnly]);
   const back = resolveToolsBackTarget(params);
-  const change = (patch: Partial<Plan>) => set((prev) => changePlan(prev, patch));
+  const updatePlan = (next: Parameters<typeof set>[0]) => {
+    cancelPendingWeightRev();
+    set(next);
+  };
+  const updateLoad = (next: Parameters<typeof setLoad>[0]) => {
+    cancelPendingWeightRev();
+    setLoad(next);
+  };
+  const change = (patch: Partial<Plan>) => updatePlan((prev) => changePlan(prev, patch));
   function switchPage(i: number, target?: AnalysisSection) {
     show(i, target);
     scroller.current?.scrollTo(0, 0);
@@ -185,6 +245,7 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
     select(0);
   }
   function apply(next: Model, state: Plan, workload = load) {
+    cancelPendingWeightRev();
     if (next.id === "local")
       next = { ...next, id: "local-" + crypto.getRandomValues(new Uint32Array(3)).join("-") };
     setModel(next);
@@ -201,6 +262,7 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
     }
   }
   function pick(next: Model, bind = false) {
+    cancelPendingWeightRev();
     if (bind) {
       setModel(next);
       keep((prev) => prev.map((item) => (item === m ? next : item)));
@@ -385,9 +447,29 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
             )}
           </div>
         </div>
+        {waitingWeightRev && (
+          <div className="st-notice" role="status">
+            正在载入公开权重校验目录…
+          </div>
+        )}
         {notice && (
           <div className="st-notice" role="alert">
             {notice}
+            {!simHydration.ready && simHydration.error && (
+              <button
+                type="button"
+                className="st-text"
+                onClick={() => {
+                  simHydration.retry();
+                  if (params.has("weightRev")) {
+                    weightRevCancelledRef.current = false;
+                    setWaitingWeightRev(true);
+                  }
+                }}
+              >
+                重试
+              </button>
+            )}
             <button type="button" onClick={() => note("")}>
               <X />
             </button>
@@ -422,7 +504,7 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
                 multiple={s.instanceCount > 1}
                 w={load}
                 set={(next) => {
-                  setLoad(next);
+                  updateLoad(next);
                   if (next === defaultLoad) resetGoals((n) => n + 1);
                 }}
               />
@@ -454,7 +536,7 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
                     s={s}
                     out={out}
                     w={load}
-                    set={setLoad}
+                    set={updateLoad}
                     change={change}
                     openSearch={() => panel("搜索")}
                   />
@@ -517,7 +599,7 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
                 pool={pool}
                 setPool={switchPool}
                 panel={panel}
-                change={set}
+                change={updatePlan}
                 apply={apply}
                 view={tabs[tab]?.[2] ?? "topology"}
                 compare={(other) => {

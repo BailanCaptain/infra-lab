@@ -1,4 +1,8 @@
-import raw from "./forwardWindows.json";
+import {
+  createSimJsonLoader,
+  createSyncedArrayBinding,
+  type SimJsonLoaderOptions,
+} from "../../shared/simJsonLoader";
 
 export type SliceBudget = {
   work: number;
@@ -44,8 +48,36 @@ export interface ForwardTrace {
   counts?: Record<string, number>;
   micro?: Partial<Record<"attention" | "norm" | "rope" | "cache", Micro>>;
 }
-export const forwardRevision = raw.revision;
+export interface ForwardWindowsDataset {
+  readonly revision: string;
+  readonly traces: readonly ForwardTrace[];
+}
+
+export const forwardRevision = "8ef0e96bd2fec57490a4c2d2044b44aac9dadbad";
 export const forwardSource = `https://github.com/Ascend/msmodeling/blob/${forwardRevision}/docs/perf_database/forward_pass_traces/`;
+
+const forwardWindowsAssetUrl = new URL("./forwardWindows.json", import.meta.url);
+
+export const forwardWindowsLoader = createSimJsonLoader<ForwardWindowsDataset>(
+  "forwardWindows",
+  forwardWindowsAssetUrl,
+  (raw) => {
+    const data = raw as { revision?: unknown; traces?: unknown };
+    if (!data || typeof data.revision !== "string" || !Array.isArray(data.traces)) {
+      throw Error("前向设备轨迹数据格式无效");
+    }
+    if (data.revision !== forwardRevision) {
+      throw Error("前向设备轨迹版本不一致");
+    }
+    return { revision: data.revision, traces: data.traces as ForwardTrace[] };
+  },
+);
+
+export const ensureForwardWindowsLoaded = (opts?: SimJsonLoaderOptions): Promise<ForwardWindowsDataset> =>
+  forwardWindowsLoader.ensureLoaded(opts);
+export const isForwardWindowsLoaded = (): boolean => forwardWindowsLoader.isLoaded();
+export const tryGetForwardWindows = (opts?: SimJsonLoaderOptions): ForwardWindowsDataset | null =>
+  forwardWindowsLoader.tryGet(opts);
 const sum = (xs: number[]) => xs.reduce((n, v) => n + v, 0);
 const natural = (v: number) => Number.isSafeInteger(v) && v >= 0;
 
@@ -114,4 +146,7 @@ export function traceStats(t: ForwardTrace) {
     slowest: t.layerNs.indexOf(sorted[n - 1]!),
   };
 }
-export const forwardTraces: readonly ForwardTrace[] = raw.traces as ForwardTrace[];
+export const forwardTraces: readonly ForwardTrace[] = createSyncedArrayBinding(
+  forwardWindowsLoader,
+  () => forwardWindowsLoader.tryGet()?.traces ?? [],
+);

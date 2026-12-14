@@ -13,6 +13,11 @@ import {
   serializeSearchIndex,
 } from "../../src/content/wiki/retrieve";
 import { registrySchema } from "../../src/content/wiki/schema";
+import {
+  createTieredIndexSession,
+  encodeTieredSearchIndex,
+  SEARCH_SHARD_COUNT,
+} from "../../src/content/wiki/tiered-index";
 import { createCachedAgentWikiLoader, loadAgentWiki } from "./agent-access";
 import { localFixVersions, repoGitStamp } from "./chat-trace";
 import { loadPages } from "./pages";
@@ -153,6 +158,7 @@ describe("engineering-eval-suite（204+ 页真实知识库工程检索、反退�
   const liveRevision = resolveLiveRevision(root, registryRaw);
   const fullIndex = buildIndex(pages);
   const browserIndex = deserializeSearchIndex(serializeSearchIndex(fullIndex, liveRevision));
+  const encodedTiered = encodeTieredSearchIndex(fullIndex, liveRevision);
   const agentWiki = loadAgentWiki(root);
 
   const suite = evalSuiteSchema.parse(
@@ -203,22 +209,69 @@ describe("engineering-eval-suite（204+ 页真实知识库工程检索、反退�
     }
   });
 
-  it("满足精确参数/概念 Top-1 = 100%（>=40 题）、正向工程查询 100% Top-3 召回率、负例与相邻错误码零误命中，且三路含图扩展完全一致", () => {
+  it("满足精确参数/概念 Top-1 = 100%（>=40 题）、正向工程查询 100% Top-3 召回率、负例与相邻错误码零误命中，且三路含图扩展与 v2 分级分片索引 0.00% 差异", async () => {
     const positives = suite.cases.filter((c) => !c.expectEmpty);
     const exactCases = positives.filter((c) => Boolean(c.expectedTop1));
     const negatives = suite.cases.filter((c) => c.expectEmpty);
 
     const exactMisses: string[] = [];
     const top3Misses: string[] = [];
+    const tier0Json = JSON.stringify(encodedTiered.tier0);
+    const tier0Bytes = Buffer.byteLength(tier0Json, "utf8");
+    const shardBytesByHex = new Map<string, number>();
+    const shardJsonByHex = new Map<string, string>();
+    let maxShardBytes = 0;
+    for (const [hex, payload] of Object.entries(encodedTiered.shards)) {
+      const json = JSON.stringify(payload);
+      const bytes = Buffer.byteLength(json, "utf8");
+      shardJsonByHex.set(hex, json);
+      shardBytesByHex.set(hex, bytes);
+      if (bytes > maxShardBytes) maxShardBytes = bytes;
+    }
+    expect(Object.keys(encodedTiered.shards)).toHaveLength(SEARCH_SHARD_COUNT);
+    expect(tier0Bytes, `Tier-0 raw size must stay <= 200 KB (got ${tier0Bytes} B)`).toBeLessThanOrEqual(
+      200 * 1024,
+    );
+    expect(
+      maxShardBytes,
+      `Max Tier-1 shard raw size must stay <= 48 KB (got ${maxShardBytes} B)`,
+    ).toBeLessThanOrEqual(48 * 1024);
 
+    const tieredSession = createTieredIndexSession({
+      expectedRevision: liveRevision,
+      loadTier0: async () => JSON.parse(tier0Json),
+      loadShard: async (hex) => JSON.parse(shardJsonByHex.get(hex)!),
+    });
+
+    const coldQueryBytes: number[] = [];
     for (const c of positives) {
       const hits = retrieve(c.query, fullIndex, { limit: 5 });
       const browserHits = retrieve(c.query, browserIndex, { limit: 5 });
       expect(browserHits, `serialized parity for ${c.id}`).toEqual(hits);
 
+      const tieredHits = await tieredSession.retrieve(c.query, { limit: 5 });
+      expect(tieredHits, `v2 tiered parity for ${c.id}`).toEqual(hits);
+
       const expandedDirect = retrieve(c.query, fullIndex, { limit: 5, expand: true });
       const expandedBrowser = retrieve(c.query, browserIndex, { limit: 5, expand: true });
       expect(expandedBrowser, `serialized expanded parity for ${c.id}`).toEqual(expandedDirect);
+      const expandedTiered = await tieredSession.retrieve(c.query, { limit: 5, expand: true });
+      expect(expandedTiered, `v2 tiered expanded parity for ${c.id}`).toEqual(expandedDirect);
+
+      // Measure cold single-query download footprint (Tier-0 + touched unique shards)
+      const touched = new Set<string>();
+      const probeSession = createTieredIndexSession({
+        expectedRevision: liveRevision,
+        loadTier0: async () => JSON.parse(tier0Json),
+        loadShard: async (hex) => {
+          touched.add(hex);
+          return JSON.parse(shardJsonByHex.get(hex)!);
+        },
+      });
+      await probeSession.ensureShardsForQuery(c.query);
+      let totalB = tier0Bytes;
+      for (const hex of touched) totalB += shardBytesByHex.get(hex) ?? 0;
+      coldQueryBytes.push(totalB);
 
       const agentHits = agentWiki.search(c.query, 5);
       expect(
@@ -238,6 +291,24 @@ describe("engineering-eval-suite（204+ 页真实知识库工程检索、反退�
         );
       }
     }
+
+    for (const neg of negatives) {
+      const fullNeg = retrieve(neg.query, fullIndex, { limit: 5 });
+      const tieredNeg = await tieredSession.retrieve(neg.query, { limit: 5 });
+      expect(tieredNeg, `v2 tiered negative parity for ${neg.id}`).toEqual(fullNeg);
+    }
+
+    coldQueryBytes.sort((a, b) => a - b);
+    const p50Idx = Math.min(coldQueryBytes.length - 1, Math.floor(coldQueryBytes.length * 0.5));
+    const p95Idx = Math.min(coldQueryBytes.length - 1, Math.floor(coldQueryBytes.length * 0.95));
+    const p50Bytes = coldQueryBytes[p50Idx] ?? 0;
+    const p95Bytes = coldQueryBytes[p95Idx] ?? 0;
+    expect(p50Bytes, `P50 cold query download must stay <= 512 KB (got ${p50Bytes} B)`).toBeLessThanOrEqual(
+      512 * 1024,
+    );
+    expect(p95Bytes, `P95 cold query download must stay < 1 MB (got ${p95Bytes} B)`).toBeLessThan(
+      1024 * 1024,
+    );
 
     expect(exactCases.length).toBeGreaterThanOrEqual(40);
     expect(exactMisses, "Exact param/concept Top-1 misses").toEqual([]);

@@ -15,6 +15,7 @@ import { defaultLoad } from "./performance";
 import { changePlan, solve, starter } from "./plan";
 import { planParams, readModel } from "./route";
 import { runSearch, type SearchInput, type SearchResult } from "./search";
+import type { StudioWorkerRequest, StudioWorkerResponse } from "./studioWorkerProtocol";
 import { Topology } from "./Topology";
 import { TrafficProvider } from "./TrafficProvider";
 
@@ -232,15 +233,19 @@ it("executes interactive mode-switch, worker search, candidate selection, compar
     () => {},
     () => {
       const fake = {
-        onmessage: null as ((ev: { data: { result?: SearchResult; error?: string } }) => void) | null,
+        onmessage: null as ((ev: { data: StudioWorkerResponse }) => void) | null,
         onerror: null as (() => void) | null,
+        onmessageerror: null as (() => void) | null,
         terminated: false,
         terminate() {
           this.terminated = true;
         },
-        postMessage(msg: SearchInput) {
-          postedInputs.push(msg);
-          this.onmessage?.({ data: { result: runSearch(msg) } });
+        postMessage(req: StudioWorkerRequest) {
+          if (req.kind !== "search") return;
+          postedInputs.push(req.payload);
+          this.onmessage?.({
+            data: { id: req.id, kind: "search", type: "result", ok: true, result: runSearch(req.payload) },
+          });
         },
       };
       return fake as unknown as Worker;
@@ -512,18 +517,32 @@ it("binds mounted Candidates search tasks and results to search basis snapshot, 
   const current2 = { m, s: s2, w: w2, out: solve(m, s2) };
 
   class FakeSearchWorker {
-    onmessage: ((ev: { data: { result?: SearchResult; error?: string } }) => void) | null = null;
+    onmessage: ((ev: { data: StudioWorkerResponse }) => void) | null = null;
     onerror: (() => void) | null = null;
+    onmessageerror: (() => void) | null = null;
     posted: SearchInput | null = null;
+    lastReqId = 0;
     terminated = false;
-    postMessage(msg: SearchInput) {
-      this.posted = msg;
+    postMessage(req: StudioWorkerRequest) {
+      if (req.kind !== "search") return;
+      this.lastReqId = req.id;
+      this.posted = req.payload;
     }
     terminate() {
       this.terminated = true;
     }
     deliverResult() {
-      if (this.posted) this.onmessage?.({ data: { result: runSearch(this.posted) } });
+      if (this.posted) {
+        this.onmessage?.({
+          data: {
+            id: this.lastReqId,
+            kind: "search",
+            type: "result",
+            ok: true,
+            result: runSearch(this.posted),
+          },
+        });
+      }
     }
   }
 
@@ -1318,12 +1337,16 @@ it("invalidates search tasks, results, saved callbacks, and failed search errors
   expect(searchBasisKey(curReorderedLocal)).toBe(searchBasisKey(curLocal));
 
   class FakeSearchWorker {
-    onmessage: ((ev: { data: { result?: SearchResult; error?: string } }) => void) | null = null;
+    onmessage: ((ev: { data: StudioWorkerResponse }) => void) | null = null;
     onerror: (() => void) | null = null;
+    onmessageerror: (() => void) | null = null;
     posted: SearchInput | null = null;
+    lastReqId = 0;
     terminated = false;
-    postMessage(msg: SearchInput) {
-      this.posted = msg;
+    postMessage(req: StudioWorkerRequest) {
+      if (req.kind !== "search") return;
+      this.lastReqId = req.id;
+      this.posted = req.payload;
     }
     terminate() {
       this.terminated = true;
@@ -1331,9 +1354,25 @@ it("invalidates search tasks, results, saved callbacks, and failed search errors
     deliver() {
       if (!this.posted) return;
       try {
-        this.onmessage?.({ data: { result: runSearch(this.posted) } });
+        this.onmessage?.({
+          data: {
+            id: this.lastReqId,
+            kind: "search",
+            type: "result",
+            ok: true,
+            result: runSearch(this.posted),
+          },
+        });
       } catch (e) {
-        this.onmessage?.({ data: { error: e instanceof Error ? e.message : String(e) } });
+        this.onmessage?.({
+          data: {
+            id: this.lastReqId,
+            kind: "search",
+            type: "result",
+            ok: false,
+            error: e instanceof Error ? e.message : String(e),
+          },
+        });
       }
     }
   }

@@ -98,12 +98,69 @@ it("the running server observes new publications without restart and refuses an 
   expect(await (await health()).json()).toMatchObject({ pages: 1 });
   const reader = async () => fetch(`${base}/api/wiki/pages`);
   const firstReader = await reader();
-  expect(await firstReader.json()).toMatchObject({ pageTexts: [{ file: "sources/a.md" }] });
+  expect(firstReader.headers.get("cache-control")).toBe("no-cache");
+  const firstEtag = firstReader.headers.get("etag")!;
+  const firstManifest = (await firstReader.json()) as {
+    kind: string;
+    revision: string;
+    registry: { pages: { id: string; file: string; hasSources?: boolean; sources?: unknown }[] };
+    pageTexts?: unknown;
+  };
+  expect(firstManifest.kind).toBe("manifest");
+  expect(firstManifest.pageTexts).toBeUndefined();
+  expect(firstManifest.registry.pages).toMatchObject([{ id: "a", file: "sources/a.md", hasSources: true }]);
+  expect(firstManifest.registry.pages[0]?.sources).toBeUndefined();
+  expect(firstEtag).toBe(`"${firstManifest.revision}:manifest"`);
+
+  // Both `"<rev>:manifest"` and legacy `"<rev>"` return 304 Not Modified
   const unchanged = await fetch(`${base}/api/wiki/pages`, {
-    headers: { "If-None-Match": firstReader.headers.get("etag")! },
+    headers: { "If-None-Match": firstEtag },
   });
   expect(unchanged.status).toBe(304);
   expect(await unchanged.text()).toBe("");
+  const legacyUnchanged = await fetch(`${base}/api/wiki/pages`, {
+    headers: { "If-None-Match": `"${firstManifest.revision}"` },
+  });
+  expect(legacyUnchanged.status).toBe(304);
+
+  // Backward-compatible `?full=1` still returns complete ReaderSnapshot with pageTexts
+  const fullResp = await fetch(`${base}/api/wiki/pages?full=1`);
+  expect(fullResp.status).toBe(200);
+  expect(await fullResp.json()).toMatchObject({ pageTexts: [{ file: "sources/a.md" }] });
+
+  // On-demand single-page detail, pagination, graph, search-tier0 & search-shard
+  const detailResp = await fetch(`${base}/api/wiki/pages/a`);
+  expect(detailResp.status).toBe(200);
+  const detailJson = (await detailResp.json()) as {
+    id: string;
+    file: string;
+    text?: string;
+    packedCompiled?: unknown;
+    sources: string[];
+  };
+  expect(detailJson).toMatchObject({ id: "a", file: "sources/a.md" });
+  expect(detailJson.text).toBeUndefined();
+  expect(detailJson.packedCompiled).toBeDefined();
+  expect(detailJson.sources.length).toBeGreaterThan(0);
+  expect((await fetch(`${base}/api/wiki/pages/nonexistent`)).status).toBe(404);
+
+  const pageSlice = await fetch(`${base}/api/wiki/pages?offset=0&limit=1`);
+  expect(pageSlice.status).toBe(200);
+  expect(await pageSlice.json()).toMatchObject({ kind: "manifest", total: 1, offset: 0, limit: 1 });
+
+  const graphResp = await fetch(`${base}/api/wiki/pages?view=graph`);
+  expect(graphResp.status).toBe(200);
+  expect(await graphResp.json()).toMatchObject({ revision: firstManifest.revision, edges: [] });
+
+  const tier0Resp = await fetch(`${base}/api/wiki/pages?view=search-tier0`);
+  expect(tier0Resp.status).toBe(200);
+  expect(await tier0Resp.json()).toMatchObject({ revision: firstManifest.revision });
+
+  const shardResp = await fetch(`${base}/api/wiki/pages?view=search-shard&bucket=00`);
+  expect(shardResp.status).toBe(200);
+  expect(await shardResp.json()).toMatchObject({ revision: firstManifest.revision });
+  expect((await fetch(`${base}/api/wiki/pages?view=search-shard&bucket=ff`)).status).toBe(400);
+
   for (const input of [null, { message: 3 }, { message: "", sessionId: {} }]) {
     const invalid = await fetch(`${base}/api/wiki/chat`, {
       method: "POST",
@@ -124,7 +181,7 @@ it("the running server observes new publications without restart and refuses an 
   expect(
     (
       await fetch(`${base}/api/wiki/pages`, {
-        headers: { "If-None-Match": firstReader.headers.get("etag")! },
+        headers: { "If-None-Match": firstEtag },
       })
     ).status,
   ).toBe(503);
@@ -135,9 +192,26 @@ it("the running server observes new publications without restart and refuses an 
   });
   expect(published.status, await published.text()).toBe(200);
   expect(await (await health()).json()).toMatchObject({ pages: 2 });
-  const readerResult = (await (await reader()).json()) as { pageTexts: { file: string; text: string }[] };
-  expect(readerResult.pageTexts).toHaveLength(2);
-  expect(readerResult.pageTexts.find((p) => p.file === "sources/b.md")?.text).toContain("新增知识");
+  const readerResult = (await (await fetch(`${base}/api/wiki/pages?revalidate=1`)).json()) as {
+    kind: string;
+    revision: string;
+    registry: { pages: { id: string; file: string }[] };
+  };
+  expect(readerResult.kind).toBe("manifest");
+  expect(readerResult.registry.pages).toHaveLength(2);
+  const detailB = (await (await fetch(`${base}/api/wiki/pages/b?includeText=1`)).json()) as {
+    file: string;
+    text: string;
+  };
+  expect(detailB.file).toBe("sources/b.md");
+  expect(detailB.text).toContain("新增知识");
+
+  // Previous generation stays reachable via pinned `?revision=` (2-gen recentRevisions retention), unknown rev returns 409
+  const prevPinned = await fetch(`${base}/api/wiki/pages/a?revision=${firstManifest.revision}`);
+  expect(prevPinned.status).toBe(200);
+  expect(prevPinned.headers.get("cache-control")).toContain("immutable");
+  expect((await fetch(`${base}/api/wiki/pages/a?revision=${"0".repeat(64)}`)).status).toBe(409);
+
   const next = await readKnowledgeSnapshot(f.root);
   expect(retrieve("新增知识", next.index).some((hit) => hit.id === "b")).toBe(true);
   expect(first.registry.pages).toHaveLength(1);

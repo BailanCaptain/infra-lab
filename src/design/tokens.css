@@ -120,7 +120,7 @@
   /* 4-Script Typography */
   --font-sans: var(--journey-font-sans);
   --font-display: var(--journey-font-sans);
-  --font-editorial: "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", Georgia, serif;
+  --font-editorial: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "Noto Serif SC", Georgia, serif;
   --font-journey-title: var(--journey-font-title);
   --color-journey-seal: #e04f26;
   --color-journey-seal-ink: #fcfbf9;
@@ -170,7 +170,7 @@
   --header-height: 44px;
   --reader-header-height: 44px;
   --inspector-width: 420px;
-  --font-editorial: "Noto Serif SC", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", Georgia, serif;
+  --font-editorial: "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "Noto Serif SC", Georgia, serif;
 
   /* Optical helper strata (Day — Archival Alabaster) */
   --hairline: rgba(17, 19, 21, 0.09);

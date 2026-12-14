@@ -1,25 +1,32 @@
 import { Clipboard, FileUp, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { BenchReport } from "../../../sim/pareto/a3/measurements";
+import {
+  asDiagnosticBench,
+  type BenchReport,
+  DIAGNOSTIC_ONLY_REASON,
+} from "../../../sim/pareto/a3/measurements";
 import { copyTextToClipboard } from "../workbenchHandoff";
 import type { Configuration } from "./archive";
-import { asDiagnosticBench, benchmarkCommand, DIAGNOSTIC_ONLY_REASON, reconcileSync } from "./measurement";
-import type { ImportReply } from "./measurement.worker";
+import { benchmarkCommandForPlan, reconcileWithPlan } from "./measurementCore";
 import { duration, compactNumber as num } from "./perfFormat";
 import type { Workload } from "./performance";
 import { type AnalysisProps, ReplayPanel } from "./ReplayPanel";
 import { WindowReport } from "./SupplementalReports";
+import { createStudioWorkerLease, type StudioWorkerLease } from "./studioWorkerClient";
+import type { MeasurementImportOutput } from "./studioWorkerProtocol";
 
-type Check = ReturnType<typeof reconcileSync>;
-type Command = Awaited<ReturnType<typeof benchmarkCommand>>;
+type ImportReply = MeasurementImportOutput | { readonly error: string };
 
-function CommandBox({ config }: { config: Configuration }) {
+type Check = ReturnType<typeof reconcileWithPlan>;
+type Command = Awaited<ReturnType<typeof benchmarkCommandForPlan>>;
+
+function CommandBox({ config, out }: { config: Configuration; out: AnalysisProps["out"] }) {
   const [answer, ready] = useState<{ config: Configuration; cmd?: Command; error?: string }>();
   const [copied, copy] = useState("");
   const state = answer?.config === config ? answer : undefined;
   useEffect(() => {
     let live = true;
-    benchmarkCommand(config).then(
+    benchmarkCommandForPlan(config, out).then(
       (cmd) => {
         if (live) ready({ config, cmd });
       },
@@ -30,7 +37,7 @@ function CommandBox({ config }: { config: Configuration }) {
     return () => {
       live = false;
     };
-  }, [config]);
+  }, [config, out]);
   const command = state?.cmd;
   return (
     <section className="pf-panel pf-command">
@@ -85,11 +92,11 @@ export function ImportedBench({
   const { w } = config;
   const audit = useMemo(() => {
     try {
-      return { check: reconcileSync(config, report), error: undefined };
+      return { check: reconcileWithPlan(config, report, props.out), error: undefined };
     } catch (e) {
       return { check: undefined, error: e instanceof Error ? e.message : "压测核对失败" };
     }
-  }, [config, report]);
+  }, [config, report, props.out]);
   const check = audit.check;
   const accuracyEligible = check?.accuracyEligible ?? false;
   const pureDiagnosticFlag =
@@ -218,40 +225,35 @@ export function LocalBenchmark({
 }: Omit<AnalysisProps, "result"> & { result: AnalysisProps["result"] | null; set: (w: Workload) => void }) {
   const { m, s, w, result } = props;
   const config = useMemo(() => ({ m, s, w }), [m, s, w]);
-  const task = useRef<Worker | null>(null);
+  const leaseRef = useRef<StudioWorkerLease | null>(null);
   const [data, read] = useState<ImportReply>();
   const [loading, wait] = useState(false);
   useEffect(
     () => () => {
-      task.current?.terminate();
+      leaseRef.current?.dispose();
+      leaseRef.current = null;
     },
     [],
   );
   function clear() {
-    task.current?.terminate();
-    task.current = null;
+    leaseRef.current?.cancelActive();
     wait(false);
     read(undefined);
   }
   function load(file: File) {
     clear();
     wait(true);
-    try {
-      const worker = new Worker(new URL("./measurement.worker.ts", import.meta.url), { type: "module" });
-      task.current = worker;
-      const done = (x: ImportReply) => {
-        if (task.current !== worker) return;
-        clear();
-        read(x);
-      };
-      worker.onmessage = (e: MessageEvent<ImportReply>) => done(e.data);
-      worker.onerror = worker.onmessageerror = () =>
-        done({ error: "压测文件读取失败。请核对文件和浏览器支持。" });
-      worker.postMessage(file);
-    } catch {
-      clear();
-      read({ error: "浏览器未能启动本地解析线程。" });
-    }
+    if (!leaseRef.current) leaseRef.current = createStudioWorkerLease();
+    const lease = leaseRef.current;
+    lease.dispatch("measurement", file, {
+      errorFallback: "压测文件读取失败。请核对文件和浏览器支持。",
+      messageErrorFallback: "压测文件读取失败。请核对文件和浏览器支持。",
+      startupFallback: "浏览器未能启动本地解析线程。",
+      onResult: (outcome) => {
+        wait(false);
+        read(outcome.ok ? outcome.result : { error: outcome.error });
+      },
+    });
   }
   return (
     <>
@@ -309,7 +311,7 @@ export function LocalBenchmark({
       {result && data && "report" in data && (
         <ImportedBench props={{ ...props, result }} config={config} set={set} report={data.report} />
       )}
-      {result && <CommandBox config={config} />}
+      {result && <CommandBox config={config} out={props.out} />}
     </>
   );
 }

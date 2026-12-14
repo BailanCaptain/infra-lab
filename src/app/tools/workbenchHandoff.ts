@@ -31,10 +31,14 @@ import {
   type RuleVersion,
 } from "../../sim/rules";
 import {
-  type DiagnosticRedactionMasks,
-  redactDiagnosticCredentials,
-  stripTerminalControlSequences,
-} from "../../sim/shared/yamlRedactor";
+  measureMaxCharOrUtf8Bytes,
+  measurePostNeutralizationLength,
+  sanitizeDiagnosticText,
+  sliceUtf8BytesSafe,
+  stripBoundedHtmlComments,
+  stripDiagnosticControlAndInvisibleChars,
+} from "../../sim/shared/diagnosticSanitizer";
+import { stripTerminalControlSequences } from "../../sim/shared/yamlRedactor";
 import {
   classifyEvidenceLine,
   DECISIVE_ERROR_CODE_RE,
@@ -42,7 +46,6 @@ import {
   findSplitRulePredicateGroups,
   getAllPrimarySignalBuckets,
   getPrimarySignalBucket,
-  getUtf8ByteLength,
   getVllmMetricSampleName,
   guardMalformedMetricLinesForAnalyzer,
   hasMetricsTruncatedMarker,
@@ -52,10 +55,6 @@ import {
   isRuleEvidenceLine,
   isVisibleDevicesContextLine,
   METRICS_TRUNCATED_MARKER,
-  measurePostNeutralizationLength,
-  sliceUtf8BytesSafe,
-  stripBoundedHtmlComments,
-  stripDiagnosticControlAndInvisibleChars,
   stripLogIdFieldsForErrorCodes,
 } from "../../sim/troubleshoot/evidenceLineMatcher";
 import { TROUBLESHOOT_FIXTURES } from "../../sim/troubleshoot/fixtures";
@@ -68,22 +67,69 @@ import {
 } from "../../sim/troubleshoot/logAnalyzer";
 import { TIMELINE_SCENARIOS, type TimelineScenarioId } from "../../sim/troubleshoot/timelineSandbox";
 import type { ChatAnalysisPayload } from "../wiki/chat-controller";
+import {
+  base64UrlToBytes,
+  bytesToBase64Url,
+  type DoctorModelHintKey,
+  type DoctorShareLinkResult,
+  decodeDoctorCommandParam,
+  encodeDoctorCommandParam,
+  hasInvalidDoctorCommandChars,
+  type LegacyUpgradeFromVersion,
+  MAX_DOCTOR_COMMAND_CHARS,
+  MAX_WORKBENCH_SHARE_URL_CHARS,
+  validateAndSanitizeDoctorCommands,
+} from "./quickDoctorLink";
+import {
+  applyControlledTabQueryUpdate,
+  type CalculatorConfigHandoffPayload,
+  type CalculatorScriptHandoffPayload,
+  createWorkbenchHandoffStore,
+  type DoctorHandoffPayload,
+  type KnobsHandoffPayload,
+  preserveWikiBackParams,
+  type ReconcileHandoffPayload,
+  resolveToolsBackTarget,
+  type ToolsBackTarget,
+  type TroubleshootHandoffPayload,
+  type WorkbenchTabId,
+  workbenchHandoffStore,
+} from "./workbenchHandoffStore";
 
 export {
+  applyControlledTabQueryUpdate,
+  type CalculatorConfigHandoffPayload,
+  type CalculatorScriptHandoffPayload,
+  createWorkbenchHandoffStore,
+  type DoctorHandoffPayload,
+  type DoctorModelHintKey,
   type DoctorModelTraitOverride,
+  type DoctorShareLinkResult,
+  decodeDoctorCommandParam,
+  encodeDoctorCommandParam,
   extractDoctorModelTraitsFromSpec,
   extractRank,
   hasMetricsTruncatedMarker,
   isRuleEvidenceLine,
+  type KnobsHandoffPayload,
+  type LegacyUpgradeFromVersion,
+  MAX_DOCTOR_COMMAND_CHARS,
+  MAX_WORKBENCH_SHARE_URL_CHARS,
   METRICS_TRUNCATED_MARKER,
+  preserveWikiBackParams,
   RANK_PATTERNS,
+  type ReconcileHandoffPayload,
   resolveDoctorModelTraits,
+  resolveToolsBackTarget,
+  sanitizeDiagnosticText,
   stripDiagnosticControlAndInvisibleChars,
   stripTerminalControlSequences,
+  type ToolsBackTarget,
+  type TroubleshootHandoffPayload,
+  type WorkbenchTabId,
+  workbenchHandoffStore,
 };
 
-export const MAX_WORKBENCH_SHARE_URL_CHARS = 4096;
-export const MAX_DOCTOR_COMMAND_CHARS = 8 * 1024;
 export const MAX_TROUBLESHOOT_TIMELINE_STEP = 1;
 
 const ALLOWED_PRECISIONS = new Set<WeightPrecision>([
@@ -120,8 +166,6 @@ const ALLOWED_PRESETS = new Set<string>([
   ...WAVE4_DEMO_PRESETS.map((d) => d.id),
   ...EXTENDED_MODEL_PRESETS.map((e) => e.id),
 ]);
-export type LegacyUpgradeFromVersion = "v0.23.0" | "v0.26.0rc" | "v0.30.0" | "v0.32.0rc";
-
 const ALLOWED_HARDWARE_FAMILIES = new Set<AscendFamily>(["A2", "A3", "310P", "A5"]);
 const ALLOWED_RULE_VERSIONS = new Set<AscendTargetVersion>(["v0.30.0", "v0.32.0rc", "v0.34.0", "main"]);
 const ALLOWED_UPGRADE_FROM_VERSIONS = new Set<LegacyUpgradeFromVersion>([
@@ -131,15 +175,6 @@ const ALLOWED_UPGRADE_FROM_VERSIONS = new Set<LegacyUpgradeFromVersion>([
   "v0.32.0rc",
 ]);
 const ALLOWED_DOCTOR_TOPOLOGIES = new Set<"single" | "pd">(["single", "pd"]);
-export type DoctorModelHintKey =
-  | "auto"
-  | "qwen3-0.6b"
-  | "qwen3-8b"
-  | "qwen3-30b-a3b"
-  | "qwen3-32b"
-  | "qwen3-235b-a22b"
-  | "deepseek-v4-1-flash"
-  | "glm-5-3-flash";
 
 const ALLOWED_DOCTOR_HINTS = new Set<DoctorModelHintKey>([
   "auto",
@@ -155,48 +190,6 @@ const ALLOWED_DOCTOR_PRESETS = new Set<string>(DOCTOR_PRESETS.map((p) => p.id));
 const ALLOWED_TROUBLESHOOT_PANELS = new Set<"logs" | "timeline">(["logs", "timeline"]);
 const ALLOWED_TROUBLESHOOT_FIXTURES = new Set<string>(TROUBLESHOOT_FIXTURES.map((f) => f.id));
 const ALLOWED_TIMELINE_SCENARIOS = new Set<TimelineScenarioId>(TIMELINE_SCENARIOS.map((s) => s.id));
-const SAFE_WIKI_SLUG_RE = /^[a-z0-9][a-z0-9-_]{0,127}$/i;
-const UNSAFE_ANCHOR_CHAR_RE = /[\r\n\0/\\=<>@"'`#]/;
-
-function sanitizeWikiBackAnchor(rawAnchor: string | null | undefined): string | null {
-  const clean = stripTerminalControlSequences(rawAnchor ?? "")
-    .trim()
-    .replace(/^#+/, "");
-  if (!clean || clean.length > 128 || UNSAFE_ANCHOR_CHAR_RE.test(clean)) return null;
-  if (sanitizeDiagnosticText(clean).redactionCount > 0) return null;
-  return clean;
-}
-
-export type WorkbenchTabId = "calculator" | "doctor" | "troubleshoot" | "wargame";
-
-export function preserveWikiBackParams(target: URLSearchParams, preserve?: URLSearchParams): void {
-  if (!preserve) return;
-  const fromPage = preserve.get("fromPage")?.trim();
-  const safeAnchor = sanitizeWikiBackAnchor(preserve.get("fromAnchor"));
-  if (fromPage && SAFE_WIKI_SLUG_RE.test(fromPage)) {
-    target.set("fromPage", fromPage);
-    if (safeAnchor) {
-      target.set("fromAnchor", safeAnchor);
-    }
-  }
-}
-
-export function applyControlledTabQueryUpdate(
-  activeTab: WorkbenchTabId,
-  ownerTab: WorkbenchTabId,
-  currentParams: URLSearchParams,
-  nextTabParams: URLSearchParams,
-): URLSearchParams | null {
-  if (activeTab !== ownerTab) return null;
-  const merged = new URLSearchParams();
-  merged.set("tab", ownerTab);
-  preserveWikiBackParams(merged, currentParams);
-  for (const [k, v] of nextTabParams.entries()) {
-    if (k === "tab" || k === "fromPage" || k === "fromAnchor") continue;
-    merged.set(k, v);
-  }
-  return merged.toString() === currentParams.toString() ? null : merged;
-}
 
 export interface CalculatorQueryOverrides extends CaptureSettings {
   topology?: "colocated" | "pd" | undefined;
@@ -559,25 +552,6 @@ export function buildCalculatorQueryParams(
   return runQueryCodecsWrite(CALCULATOR_QUERY_CODECS, input, next);
 }
 
-export interface ToolsBackTarget {
-  pathname: string;
-  hash: string;
-  fromPage: string | null;
-}
-
-export function resolveToolsBackTarget(params: URLSearchParams): ToolsBackTarget {
-  const rawPage = params.get("fromPage")?.trim() ?? "";
-  if (!rawPage || !SAFE_WIKI_SLUG_RE.test(rawPage)) {
-    return { pathname: "/wiki", hash: "", fromPage: null };
-  }
-  const safeAnchor = sanitizeWikiBackAnchor(params.get("fromAnchor"));
-  return {
-    pathname: `/wiki/${rawPage}`,
-    hash: safeAnchor ? `#${safeAnchor}` : "",
-    fromPage: rawPage,
-  };
-}
-
 export function cardIdToHardwareFamily(cardId: string): AscendFamily {
   const lower = cardId.toLowerCase();
   if (lower.startsWith("310p")) return "310P";
@@ -596,152 +570,6 @@ export function hasReconcilableStartupMetrics(rawText: string): boolean {
   if (diag.metrics.kvCacheUsageRatio !== undefined) return true;
   return false;
 }
-
-const WORKBENCH_REDACTION_MASKS: DiagnosticRedactionMasks = {
-  keyMask: "[REDACTED_KEY]",
-  tokenMask: "[REDACTED_TOKEN]",
-  flagMask: "[REDACTED]",
-  privateKeyMask: "[REDACTED_PRIVATE_KEY]",
-  authMask: "[REDACTED_AUTH]",
-  ipMask: "<REDACTED_IP>",
-  bracketedIpMask: "[<REDACTED_IP>]",
-};
-
-export function sanitizeDiagnosticText(raw: string): { sanitized: string; redactionCount: number } {
-  const pass1 = redactDiagnosticCredentials(raw, WORKBENCH_REDACTION_MASKS);
-  const stripped = stripDiagnosticControlAndInvisibleChars(pass1.text);
-  if (stripped === pass1.text) {
-    return { sanitized: stripped, redactionCount: pass1.count };
-  }
-  const pass2 = redactDiagnosticCredentials(stripped, WORKBENCH_REDACTION_MASKS);
-  return { sanitized: pass2.text, redactionCount: pass1.count + pass2.count };
-}
-
-export interface DoctorHandoffPayload {
-  readonly seq: number;
-  readonly commandText: string;
-  readonly topology?: "single" | "pd" | undefined;
-  readonly decodeCommandText?: string | undefined;
-  readonly decodeHardwareFamily?: AscendFamily | undefined;
-  readonly hardwareFamily: AscendFamily;
-  readonly cardId?: AscendCalcCardId | undefined;
-  readonly weightPrecision?: WeightPrecision | undefined;
-  readonly version: AscendTargetVersion;
-  readonly sourceLabel: string;
-  readonly modelId?: string | undefined;
-  readonly modelTraitOverride?: DoctorModelTraitOverride | undefined;
-}
-
-export interface ReconcileHandoffPayload {
-  readonly seq: number;
-  readonly logText: string;
-  readonly sourceLabel: string;
-  readonly cardId?: AscendCalcCardId | undefined;
-  readonly tpSize?: number | undefined;
-  readonly hasStartupLines?: boolean | undefined;
-}
-
-export interface TroubleshootHandoffPayload {
-  readonly seq: number;
-  readonly logText: string;
-  readonly attachedCommand?: string | undefined;
-  readonly sourceLabel: string;
-}
-
-export interface KnobsHandoffPayload {
-  readonly seq: number;
-  readonly commandText?: string | undefined;
-  readonly baseCommandText?: string | undefined;
-  readonly initialSelections?: Readonly<Record<string, string | number | boolean>> | undefined;
-  readonly focusKnobIds?: readonly string[] | undefined;
-  readonly searchQuery?: string | undefined;
-  readonly hardwareFamily?: AscendFamily | undefined;
-  readonly version?: AscendTargetVersion | undefined;
-  readonly sourceLabel: string;
-}
-
-export interface CalculatorConfigHandoffPayload {
-  readonly seq: number;
-  readonly configJsonText: string;
-  readonly sourceLabel: string;
-}
-
-export interface CalculatorScriptHandoffPayload {
-  readonly seq: number;
-  readonly topology: "colocated" | "pd";
-  readonly scriptText?: string | undefined;
-  readonly prefillScriptText?: string | undefined;
-  readonly decodeScriptText?: string | undefined;
-  readonly cardId?: AscendCalcCardId | undefined;
-  readonly decodeCardId?: AscendCalcCardId | undefined;
-  readonly version?: AscendTargetVersion | undefined;
-  readonly configJsonText?: string | undefined;
-  readonly sourceLabel: string;
-}
-
-function createHandoffChannel<T extends { readonly seq: number }>(notify: () => void) {
-  let seq = 0;
-  let payload: T | null = null;
-  return {
-    get: () => payload,
-    send(input: Omit<T, "seq">): T {
-      seq += 1;
-      payload = { ...input, seq } as T;
-      notify();
-      return payload;
-    },
-    consume(lastConsumedSeq = 0): T | null {
-      if (!payload || payload.seq <= lastConsumedSeq) return null;
-      const next = payload;
-      payload = null;
-      return next;
-    },
-  };
-}
-
-export function createWorkbenchHandoffStore() {
-  const listeners = new Set<() => void>();
-  const notify = () => {
-    for (const listener of listeners) listener();
-  };
-  const doctor = createHandoffChannel<DoctorHandoffPayload>(notify);
-  const reconcile = createHandoffChannel<ReconcileHandoffPayload>(notify);
-  const troubleshoot = createHandoffChannel<TroubleshootHandoffPayload>(notify);
-  const knobs = createHandoffChannel<KnobsHandoffPayload>(notify);
-  const calculatorConfig = createHandoffChannel<CalculatorConfigHandoffPayload>(notify);
-  const calculatorScript = createHandoffChannel<CalculatorScriptHandoffPayload>(notify);
-
-  return {
-    getState: () => ({
-      doctorPayload: doctor.get(),
-      reconcilePayload: reconcile.get(),
-      troubleshootPayload: troubleshoot.get(),
-      knobsPayload: knobs.get(),
-      calculatorConfigPayload: calculatorConfig.get(),
-      calculatorScriptPayload: calculatorScript.get(),
-    }),
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    sendToDoctor: doctor.send,
-    consumeDoctor: doctor.consume,
-    sendToReconcile: reconcile.send,
-    consumeReconcile: reconcile.consume,
-    sendToTroubleshoot: troubleshoot.send,
-    consumeTroubleshoot: troubleshoot.consume,
-    sendToKnobs: knobs.send,
-    consumeKnobs: knobs.consume,
-    sendToCalculatorConfig: calculatorConfig.send,
-    consumeCalculatorConfig: calculatorConfig.consume,
-    sendToCalculatorScript: calculatorScript.send,
-    consumeCalculatorScript: calculatorScript.consume,
-  };
-}
-
-export const workbenchHandoffStore = createWorkbenchHandoffStore();
 
 const MAX_DEPLOY_CONFIG_BYTES = 64 * 1024;
 const MAX_TROUBLESHOOT_CHARS = 64 * 1024;
@@ -779,30 +607,6 @@ export function hasExplicitDoctorQueryParams(params?: URLSearchParams): boolean 
   return DOCTOR_SHARE_QUERY_KEYS.some((k) => params.has(k));
 }
 
-/** True when `str` contains an unpaired UTF-16 surrogate code unit (0xD800–0xDFFF). */
-function hasLoneSurrogate(str: string): boolean {
-  for (let i = 0; i < str.length; i += 1) {
-    const code = str.charCodeAt(i);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = i + 1 < str.length ? str.charCodeAt(i + 1) : 0;
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        i += 1;
-        continue;
-      }
-      return true;
-    }
-    if (code >= 0xdc00 && code <= 0xdfff) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/** Shared Doctor command character policy enforced identically at encode, share-link, chat, and decode time. */
-function hasInvalidDoctorCommandChars(str: string): boolean {
-  return str.includes("\0") || hasLoneSurrogate(str);
-}
-
 /** Slice `str` to at most `maxChars` UTF-16 code units without splitting a surrogate pair. */
 function sliceCodePointSafe(str: string, maxChars: number): string {
   if (str.length <= maxChars) return str;
@@ -833,64 +637,6 @@ function clampSliceBoundsCodePointSafe(str: string, start: number, end: number):
     }
   }
   return [s, Math.max(s, e)];
-}
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]!);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function base64UrlToBytes(encoded: string): Uint8Array | null {
-  if (!encoded || !/^[A-Za-z0-9_-]+$/.test(encoded) || encoded.length % 4 === 1) return null;
-  const padLen = (4 - (encoded.length % 4)) % 4;
-  const b64 = `${encoded.replace(/-/g, "+").replace(/_/g, "/")}${"=".repeat(padLen)}`;
-  try {
-    const binary = atob(b64);
-    const out = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      out[i] = binary.charCodeAt(i);
-    }
-    return out;
-  } catch {
-    return null;
-  }
-}
-
-export function encodeDoctorCommandParam(text: string): string {
-  if (hasInvalidDoctorCommandChars(text)) {
-    throw new RangeError("Doctor command parameter contains disallowed NUL or lone surrogate character.");
-  }
-  return bytesToBase64Url(new TextEncoder().encode(text));
-}
-
-export function decodeDoctorCommandParam(
-  encoded: string,
-  maxEncodedChars = MAX_WORKBENCH_SHARE_URL_CHARS,
-): string | null {
-  const trimmed = encoded.trim();
-  if (!trimmed || trimmed.length > maxEncodedChars) return null;
-  const bytes = base64UrlToBytes(trimmed);
-  if (!bytes) return null;
-  try {
-    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    const cleaned = stripBoundedHtmlComments(
-      stripDiagnosticControlAndInvisibleChars(stripTerminalControlSequences(decoded)),
-    );
-    if (
-      hasInvalidDoctorCommandChars(decoded) ||
-      !decoded.trim() ||
-      !cleaned.trim() ||
-      measureMaxCharOrUtf8Bytes(decoded) > MAX_DOCTOR_COMMAND_CHARS
-    ) {
-      return null;
-    }
-    return decoded;
-  } catch {
-    return null;
-  }
 }
 
 export interface DoctorQueryOverrides {
@@ -1050,74 +796,6 @@ export function buildDoctorQueryParams(
   next.set("tab", "doctor");
   preserveWikiBackParams(next, preserve);
   return runQueryCodecsWrite(DOCTOR_QUERY_CODECS, input, next);
-}
-
-export type DoctorShareLinkResult =
-  | {
-      ok: true;
-      url: string;
-      params: URLSearchParams;
-      redactionCount: number;
-      usesPresetOnly: boolean;
-    }
-  | {
-      ok: false;
-      reason: string;
-    };
-
-interface DoctorCommandValidationMessages {
-  emptyRaw: string;
-  invalidRaw: string;
-  overMaxRaw: (len: number) => string;
-  emptySanitized?: string;
-  invalidSanitized: string;
-  overMaxSanitized: (len: number) => string;
-}
-
-function validateAndSanitizeDoctorCommands(
-  rawInputs: readonly string[],
-  opts: {
-    trimSanitized?: boolean;
-    checkPostNeutralization?: boolean;
-    messages: DoctorCommandValidationMessages;
-  },
-): { ok: true; sanitized: string[]; redactionCount: number } | { ok: false; reason: string } {
-  const { messages, trimSanitized = false, checkPostNeutralization = false } = opts;
-  const stripped = rawInputs.map((s) => stripTerminalControlSequences(s));
-  for (const raw of stripped) {
-    if (!raw.trim()) return { ok: false, reason: messages.emptyRaw };
-  }
-  for (const raw of stripped) {
-    if (hasInvalidDoctorCommandChars(raw)) return { ok: false, reason: messages.invalidRaw };
-  }
-  for (const raw of stripped) {
-    const len = measureMaxCharOrUtf8Bytes(raw);
-    if (len > MAX_DOCTOR_COMMAND_CHARS) return { ok: false, reason: messages.overMaxRaw(len) };
-  }
-  const results = stripped.map((raw) => sanitizeDiagnosticText(raw));
-  const sanitized = results.map((r) => (trimSanitized ? r.sanitized.trim() : r.sanitized));
-  for (const cmd of sanitized) {
-    if (!cmd.trim() || !stripBoundedHtmlComments(cmd).trim()) {
-      return { ok: false, reason: messages.emptySanitized ?? messages.emptyRaw };
-    }
-  }
-  for (const cmd of sanitized) {
-    if (hasInvalidDoctorCommandChars(cmd)) return { ok: false, reason: messages.invalidSanitized };
-  }
-  for (const cmd of sanitized) {
-    const wireLen = measureMaxCharOrUtf8Bytes(cmd);
-    const effectiveLen = checkPostNeutralization
-      ? Math.max(wireLen, measurePostNeutralizationLength(cmd, true))
-      : wireLen;
-    if (effectiveLen > MAX_DOCTOR_COMMAND_CHARS) {
-      return { ok: false, reason: messages.overMaxSanitized(effectiveLen) };
-    }
-  }
-  return {
-    ok: true,
-    sanitized,
-    redactionCount: results.reduce((sum, r) => sum + r.redactionCount, 0),
-  };
 }
 
 export function buildDoctorShareLink(
@@ -2554,11 +2232,6 @@ const BUCKET_CASCADE = 4;
 const BUCKET_UNCONSUMED_METRIC = 5;
 const BUCKET_GENERIC_FAULT = 6;
 const BUCKET_STAGE_WARN = 7;
-
-function measureMaxCharOrUtf8Bytes(s: string): number {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: intentional ASCII fast path
-  return /[^\x00-\x7f]/.test(s) ? Math.max(s.length, getUtf8ByteLength(s)) : s.length;
-}
 
 function measureTruncateLength(s: string, enforceBytes: boolean): number {
   return enforceBytes ? measureMaxCharOrUtf8Bytes(s) : s.length;

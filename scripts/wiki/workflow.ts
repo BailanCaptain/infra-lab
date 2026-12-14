@@ -11,6 +11,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { open as openAsync, rename as renameAsync, rm as rmAsync } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { CHAT_PROVIDERS } from "../../src/content/wiki/chat-models";
@@ -112,16 +113,16 @@ export function atomicText(path: string, text: string): void {
 export async function atomicTextAsync(path: string, text: string): Promise<void> {
   const temp = `${path}.${randomUUID()}.tmp`;
   try {
-    const fd = openSync(temp, "wx");
+    const handle = await openAsync(temp, "wx");
     try {
-      writeFileSync(fd, text);
-      fsyncSync(fd);
+      await handle.writeFile(text);
+      await handle.sync();
     } finally {
-      closeSync(fd);
+      await handle.close();
     }
     for (let attempt = 0; ; attempt++) {
       try {
-        renameSync(temp, path);
+        await renameAsync(temp, path);
         break;
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
@@ -130,7 +131,7 @@ export async function atomicTextAsync(path: string, text: string): Promise<void>
       }
     }
   } finally {
-    rmSync(temp, { force: true });
+    await rmAsync(temp, { force: true }).catch(() => {});
   }
 }
 
@@ -252,7 +253,7 @@ export class WorkflowStore {
       rmSync(guard, { force: true });
     }
   }
-  async locked<T>(fn: () => T): Promise<T> {
+  async locked<T>(fn: () => T | Promise<T>): Promise<T> {
     mkdirSync(this.runtimeDir, { recursive: true });
     mkdirSync(this.jobsDir, { recursive: true });
     const path = join(this.runtimeDir, "workflow.lock");
@@ -314,7 +315,7 @@ export class WorkflowStore {
     }
     try {
       writeFileSync(fd, JSON.stringify({ pid: this.pid, at: new Date().toISOString() }));
-      return fn();
+      return await fn();
     } finally {
       closeSync(fd);
       rmSync(path, { force: true });
@@ -462,9 +463,9 @@ export class WorkflowStore {
       reason?: string;
       artifacts?: Record<string, string>;
     },
-    publish?: () => void,
+    publish?: () => void | Promise<void>,
   ): Promise<Job> {
-    return this.locked(() => {
+    return this.locked(async () => {
       const job = this.get(id);
       const attempt = job.attempts.at(-1);
       if (job.state !== "running" || !attempt || attempt.token !== token)
@@ -483,7 +484,7 @@ export class WorkflowStore {
         reason = ["单次实际消耗超过预留额度，停止发布", reason].filter(Boolean).join("；");
       if (!reason) {
         try {
-          publish?.();
+          await publish?.();
         } catch (error) {
           reason = String(error);
         }

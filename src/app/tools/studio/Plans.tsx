@@ -1,10 +1,20 @@
 import { ArrowRight, Copy, Download, GitCompareArrows, Save, Trash2, Upload } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ensureModelslimLoaded, tryGetWeightCatalog } from "../../../sim/modelspec/modelslim";
 import { copyTextToClipboard } from "../workbenchHandoff";
 import { fileLimit, pack, unpack } from "./archive";
 import type { DetailProps } from "./Details";
 import { quant, solve } from "./plan";
 import { shareLink } from "./route";
+
+const hasModelscopeWeightRef = (rawJson: string) => /"kind"\s*:\s*"modelscope"/.test(rawJson);
+
+async function unpackPlanAsync(rawJson: string) {
+  if (tryGetWeightCatalog() === null && hasModelscopeWeightRef(rawJson)) {
+    await ensureModelslimLoaded();
+  }
+  return unpack(rawJson);
+}
 
 const prefix = "infra-lab.studio.v1.";
 function savedPlans() {
@@ -34,12 +44,22 @@ export default function Plans({ current, apply, compare, view }: DetailProps) {
   const [undo, remember] = useState<{ key: string; json: string }>();
   const [preview, review] = useState<ReturnType<typeof unpack>>();
   const input = useRef<HTMLInputElement>(null);
+  const loadSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadSeqRef.current++;
+    };
+  }, []);
   async function run(action: () => void | Promise<void>) {
     fail("");
     say("");
     try {
       await action();
     } catch (e) {
+      if (!mountedRef.current) return;
       fail(
         e instanceof DOMException
           ? "浏览器无法保存，可能空间不足或禁止存储，请直接导出文件。"
@@ -49,8 +69,10 @@ export default function Plans({ current, apply, compare, view }: DetailProps) {
       );
     }
   }
-  function open(json: string, asBase = false) {
-    const config = unpack(json);
+  async function open(json: string, asBase = false) {
+    const seq = ++loadSeqRef.current;
+    const config = await unpackPlanAsync(json);
+    if (!mountedRef.current || seq !== loadSeqRef.current) return;
     if (asBase) compare({ ...config, out: solve(config.m, config.s, config.w.isolated) });
     else apply(config.m, config.s, config.w);
   }
@@ -123,9 +145,12 @@ export default function Plans({ current, apply, compare, view }: DetailProps) {
             e.target.value = "";
             if (file)
               void run(async () => {
+                const seq = ++loadSeqRef.current;
                 review(undefined);
                 if (file.size > fileLimit) throw Error("方案文件超过 40 MiB。");
-                review(unpack(await file.text()));
+                const unpacked = await unpackPlanAsync(await file.text());
+                if (!mountedRef.current || seq !== loadSeqRef.current) return;
+                review(unpacked);
               });
           }}
         />

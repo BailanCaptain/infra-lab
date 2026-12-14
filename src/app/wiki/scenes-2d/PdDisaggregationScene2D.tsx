@@ -1,7 +1,8 @@
 import { RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { inferenceFrame, pdStageStatus } from "../scene-inference";
 import { MatrixGroupFrame, OpticalCell, OpticalSectionFrame, RoleLegendChip } from "./MatrixPrimitives";
+import type { Scene2DPlaybackHandle } from "./Scene2DRouter";
 import type { PdArchMode } from "./scene2dState";
 import { useMonographPalette } from "./useMonographPalette";
 
@@ -24,6 +25,7 @@ export interface PdDisaggregationScene2DProps {
   readonly archMode?: PdArchMode;
   readonly onChangeArchMode?: (mode: PdArchMode) => void;
   readonly onSeek: (progress: number) => void;
+  readonly playbackRef?: RefObject<Scene2DPlaybackHandle | null> | undefined;
 }
 
 export function PdDisaggregationScene2D({
@@ -31,14 +33,39 @@ export function PdDisaggregationScene2D({
   archMode: controlledArchMode,
   onChangeArchMode,
   onSeek: _onSeek,
+  playbackRef,
 }: PdDisaggregationScene2DProps) {
   const palette = useMonographPalette();
+  const lane0BarRef = useRef<HTMLDivElement>(null);
+  const lane1BarRef = useRef<HTMLDivElement>(null);
+  const lane2BarRef = useRef<HTMLDivElement>(null);
   const [localArchMode, setLocalArchMode] = useState<PdArchMode>("attention");
   const archMode = controlledArchMode ?? localArchMode;
   const setArchMode = (next: PdArchMode) => {
     setLocalArchMode(next);
     onChangeArchMode?.(next);
   };
+  useEffect(() => {
+    if (!playbackRef) return;
+    playbackRef.current = {
+      updateContinuous(nextProgress: number) {
+        const nf = inferenceFrame(2, nextProgress);
+        const npd = pdStageStatus(nextProgress);
+        if (lane0BarRef.current) {
+          lane0BarRef.current.style.width = `${npd.received[0] ? 100 : nf.phase === 2 ? Math.round(nf.travel * 100) : 0}%`;
+        }
+        if (lane1BarRef.current) {
+          lane1BarRef.current.style.width = `${npd.received[1] ? 100 : nf.phase === 3 ? Math.round(nf.travel * 100) : 0}%`;
+        }
+        if (lane2BarRef.current) {
+          lane2BarRef.current.style.width = `${npd.released ? 100 : nf.phase === 4 ? Math.round(nf.travel * 100) : 0}%`;
+        }
+      },
+    };
+    return () => {
+      playbackRef.current = null;
+    };
+  }, [playbackRef]);
   const isHybrid = archMode === "hybrid";
   const f = inferenceFrame(2, progress);
   const pd = pdStageStatus(progress);
@@ -199,6 +226,7 @@ export function PdDisaggregationScene2D({
           <code>P#7 → D#3（p0, p1）</code>
           <div className="wiki-s2d-progress-rail">
             <div
+              ref={lane0BarRef}
               style={{
                 width: `${pd.received[0] ? 100 : f.phase === 2 ? Math.round(f.travel * 100) : 0}%`,
                 backgroundColor: palette.comm,
@@ -212,6 +240,7 @@ export function PdDisaggregationScene2D({
           <code>{isHybrid ? "P#12 → D#5（p2 KV + 状态 S₃）" : "P#12 → D#5（p2, p3）"}</code>
           <div className="wiki-s2d-progress-rail">
             <div
+              ref={lane1BarRef}
               style={{
                 width: `${pd.received[1] ? 100 : f.phase === 3 ? Math.round(f.travel * 100) : 0}%`,
                 backgroundColor: palette.comm,
@@ -233,6 +262,7 @@ export function PdDisaggregationScene2D({
           <code>D → P 完成信号（仅管释放源端）</code>
           <div className="wiki-s2d-progress-rail">
             <div
+              ref={lane2BarRef}
               style={{
                 width: `${pd.released ? 100 : f.phase === 4 ? Math.round(f.travel * 100) : 0}%`,
                 backgroundColor: palette.roles.output.ink,

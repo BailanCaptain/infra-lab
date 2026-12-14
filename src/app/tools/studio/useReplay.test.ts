@@ -21,6 +21,7 @@ import { defaultLoad, requirements, type Workload } from "./performance";
 import { solve, starter } from "./plan";
 import { LatencyHeader } from "./ReplayPanel";
 import { runSearch } from "./search";
+import type { StudioWorkerRequest, StudioWorkerResponse } from "./studioWorkerProtocol";
 import { TrafficProvider } from "./TrafficProvider";
 import { createReplayController, simulationRequestDependencies } from "./useReplay";
 
@@ -36,19 +37,32 @@ const pdPlan = {
 const baseLoad: Workload = { ...defaultLoad, concurrency: 2, input: 128, output: 4, budget: 2 };
 
 class FakeWorker {
-  onmessage: ((e: MessageEvent<WorkerReply>) => void) | null = null;
+  onmessage: ((e: MessageEvent<StudioWorkerResponse>) => void) | null = null;
   onerror: ((e: ErrorEvent) => void) | null = null;
   onmessageerror: (() => void) | null = null;
   posted: WorkerInput | null = null;
+  lastReqId = 0;
   terminated = false;
-  postMessage(data: WorkerInput) {
-    this.posted = data;
+  postMessage(data: StudioWorkerRequest) {
+    if (data.kind === "experiment") {
+      this.lastReqId = data.id;
+      this.posted = data.payload;
+    }
   }
   terminate() {
     this.terminated = true;
   }
   deliver(reply: WorkerReply) {
-    this.onmessage?.({ data: reply } as MessageEvent<WorkerReply>);
+    const msg: StudioWorkerResponse =
+      "result" in reply
+        ? { id: this.lastReqId, kind: "experiment", type: "result", ok: true, result: reply.result }
+        : { id: this.lastReqId, kind: "experiment", type: "result", ok: false, error: reply.error };
+    this.onmessage?.({ data: msg } as MessageEvent<StudioWorkerResponse>);
+  }
+  deliverProgress(progress: { done: number; total: number }) {
+    this.onmessage?.({
+      data: { id: this.lastReqId, kind: "experiment", type: "progress", progress },
+    } as MessageEvent<StudioWorkerResponse>);
   }
 }
 
@@ -152,14 +166,15 @@ it("spawns zero additional Workers on ScoreCriteria edits while updating scores/
   }
 
   // 2. Fixed-link P/D: changing qps, reserve, budget, first, next, percentile keeps the same request & 0 extra Workers:
+  // Completed worker stays warm and is reused without spawning a second Worker.
   const pdFixed1 = buildFor(pdPlan, baseLoad, "burst", { payloadGiBps: 6, overheadMs: 1 });
   expect(pdFixed1).not.toBe(req1);
   controller.sync(pdFixed1);
   expect(controller.view(pdFixed1).output).toBeNull();
   controller.start(pdFixed1);
-  expect(workers).toHaveLength(2);
+  expect(workers).toHaveLength(1);
   const pdResult = runInBrowser(pdFixed1);
-  workers[1]!.deliver({ result: pdResult });
+  workers[0]!.deliver({ result: pdResult });
 
   const pdFixedGoalsEdited = buildFor(
     pdPlan,
@@ -168,7 +183,7 @@ it("spawns zero additional Workers on ScoreCriteria edits while updating scores/
     { payloadGiBps: 6, overheadMs: 1 },
   );
   expect(pdFixedGoalsEdited).toBe(pdFixed1);
-  expect(workers).toHaveLength(2);
+  expect(workers).toHaveLength(1);
   const pdOut = controller.view(pdFixedGoalsEdited).output as Extract<ReplayOutput, { mode: "pd" }>;
   expect(pdOut.profile.timings).toBe(pdResult.profile.timings);
   const poolHtml = renderToStaticMarkup(
@@ -205,8 +220,8 @@ it("spawns zero additional Workers on ScoreCriteria edits while updating scores/
   expect(targetReserveOnly).toBe(target1);
 
   controller.start(target1);
-  expect(workers).toHaveLength(3);
-  const inFlightWorker = workers[2]!;
+  expect(workers).toHaveLength(1);
+  const inFlightWorker = workers[0]!;
   const targetQpsChanged = buildFor(s, { ...baseLoad, qps: baseLoad.qps + 2 }, "target");
   expect(targetQpsChanged).not.toBe(target1);
   controller.sync(targetQpsChanged);
@@ -218,9 +233,9 @@ it("spawns zero additional Workers on ScoreCriteria edits while updating scores/
 
   // 5. [P3-B3] Switching A -> B -> A (same object reference A) after progress arrives clears cancelled running/progress state:
   controller.start(target1);
-  expect(workers).toHaveLength(4);
-  const workerA = workers[3]!;
-  workerA.onmessage?.({ data: { progress: { done: 1, total: 8 } } } as unknown as MessageEvent<WorkerReply>);
+  expect(workers).toHaveLength(2);
+  const workerA = workers[1]!;
+  workerA.deliverProgress({ done: 1, total: 8 });
   expect(controller.view(target1).running).toBe(true);
   expect(controller.view(target1).progress).toEqual({ done: 1, total: 8 });
   controller.cancelFor(target1);
@@ -229,14 +244,13 @@ it("spawns zero additional Workers on ScoreCriteria edits while updating scores/
   expect(controller.view(target1).progress).toBeUndefined();
 
   controller.start(target1);
-  expect(workers).toHaveLength(5);
-  workers[4]!.onmessage?.({
-    data: { progress: { done: 2, total: 8 } },
-  } as unknown as MessageEvent<WorkerReply>);
+  expect(workers).toHaveLength(3);
+  workers[2]!.deliverProgress({ done: 2, total: 8 });
   controller.sync(targetQpsChanged);
-  expect(workers[4]!.terminated).toBe(true);
+  expect(workers[2]!.terminated).toBe(true);
   expect(controller.view(target1).running).toBe(false);
   expect(controller.view(target1).progress).toBeUndefined();
+  controller.dispose();
 });
 
 class MiniNode {
@@ -436,10 +450,10 @@ it("keeps ImportedBench -> ReplayPanel mounted with 0 new Workers and identical 
   try {
     for (const kind of ["matched", "diagnostic"] as const) {
       const startLoad: Workload = kind === "matched" ? baseLoad : { ...baseLoad, output: 8 };
-      const beforeCount = workers.length;
+      const expectedWorkers = 1;
       renderBenchTree(s, startLoad);
       clickButton("回放实测请求");
-      expect(workers).toHaveLength(beforeCount + 1);
+      expect(workers).toHaveLength(expectedWorkers);
       const worker = workers.at(-1)!;
       const delivered = runInBrowser(worker.posted as Parameters<typeof runInBrowser>[0]);
       const origTimings = delivered.timings;
@@ -467,7 +481,7 @@ it("keeps ImportedBench -> ReplayPanel mounted with 0 new Workers and identical 
       for (const patch of edits) {
         cur = { ...cur, ...patch };
         renderBenchTree(s, cur);
-        expect(workers).toHaveLength(beforeCount + 1);
+        expect(workers).toHaveLength(expectedWorkers);
         expect(findRegion("回放设置")).toBe(replayRegion);
         expect(findRegion("模拟结果")).toBe(simRegion);
       }

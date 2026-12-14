@@ -1,7 +1,7 @@
 import { ArrowUpRight, ChevronRight } from "lucide-react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import type { BenchmarkSeries, BenchmarkSource, Role } from "../../../sim/pareto/a3/benchmarks";
-import { corpus } from "../../../sim/pareto/a3/corpus";
+import { getCorpusOrEmpty } from "../../../sim/pareto/a3/corpus";
 import {
   auditCurve,
   availableStatistics,
@@ -23,6 +23,7 @@ import type { Workload } from "./performance";
 import type { AnalysisProps } from "./ReplayPanel";
 import { SpeculativeComparison } from "./SpeculativeComparison";
 import { SupplementalReports } from "./SupplementalReports";
+import { useSimDataHydration } from "./useSimDataHydration";
 
 const statLabel: Record<CurveStatistic, string> = {
   p50: "P50",
@@ -46,18 +47,6 @@ const cardLabels = {
 };
 const ForwardProfile = lazy(() => import("./ForwardTrace"));
 const traceModels = new Set(forwardTraces.map((t) => t.model));
-const models = [
-  ...new Set(
-    [
-      ...corpus.series,
-      ...forwardTraces,
-      ...(corpus.studies ?? []),
-      ...(corpus.windows ?? []),
-      ...(corpus.excluded ?? []),
-    ].map((x) => x.model),
-  ),
-].sort();
-const count = corpus.series.reduce((n, s) => n + s.points.length, 0);
 const outputLabel = (s: BenchmarkSeries) => s.output ?? (s.outputCap ? "最多 " + s.outputCap : "输出未披露");
 const seriesName = (s: BenchmarkSeries) =>
   [
@@ -248,7 +237,7 @@ function Sweep({ series: s, match, w, set }: SweepProps) {
   const options = availableStatistics(s);
   const [metric, pick] = useState<CurveStatistic>();
   const stat = metric ?? match?.statistic ?? s.statistic;
-  const source = corpus.sources[s.source]!;
+  const source = getCorpusOrEmpty().sources[s.source]!;
   const sorted = [...s.points].sort((a, b) => a.concurrency - b.concurrency);
   const aggregate = trialGrid(s);
   const unique = aggregate?.points ?? sorted.filter((p, i) => p.concurrency !== sorted[i - 1]?.concurrency);
@@ -475,11 +464,29 @@ function Sweep({ series: s, match, w, set }: SweepProps) {
 }
 
 export function ReferenceExplorer({ m, w, result, set }: AnalysisProps & { set: (v: Workload) => void }) {
+  const corpusHydration = useSimDataHydration(["corpus"]);
+  const live = getCorpusOrEmpty();
+  const models = useMemo(
+    () =>
+      [
+        ...new Set(
+          [
+            ...live.series,
+            ...forwardTraces,
+            ...(live.studies ?? []),
+            ...(live.windows ?? []),
+            ...(live.excluded ?? []),
+          ].map((x) => x.model),
+        ),
+      ].sort(),
+    [live],
+  );
+  const count = useMemo(() => live.series.reduce((n, s) => n + s.points.length, 0), [live]);
   const [model, filter] = useState("");
   const [pin, choose] = useState("");
   const related = result.references;
   const matches = related.filter((x) => !model || x.series.model === model);
-  const list = model ? corpus.series.filter((x) => x.model === model) : matches.map((r) => r.series);
+  const list = model ? live.series.filter((x) => x.model === model) : matches.map((r) => r.series);
   const active = list.find((s) => s.id === pin) ?? list[0];
   const match = matches.find((x) => x.series === active);
   const available = result.studies.length + result.windows.length + result.excluded.length;
@@ -492,9 +499,21 @@ export function ReferenceExplorer({ m, w, result, set }: AnalysisProps & { set: 
         <div className="st-row pf-top">
           <h2>公开实测</h2>
           <span>
-            {count} 个实测点 · {corpus.series.length} 组配置 · {forwardTraces.length} 份设备轨迹
+            {corpusHydration.ready
+              ? `${count} 个实测点 · ${live.series.length} 组配置 · ${forwardTraces.length} 份设备轨迹`
+              : corpusHydration.error
+                ? "公开实测加载失败"
+                : "正在载入公开实测基线…"}
           </span>
         </div>
+        {!corpusHydration.ready && corpusHydration.error && (
+          <p role="alert" className="pf-alert">
+            {corpusHydration.error.message}
+            <button type="button" className="st-text" onClick={corpusHydration.retry}>
+              重试载入公开实测
+            </button>
+          </p>
+        )}
         <div className="pf-filters">
           <label>
             模型

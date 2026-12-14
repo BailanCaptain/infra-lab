@@ -1869,3 +1869,25 @@ it("P1-1 & P1-2: reserves the current turn's named page ahead of multi-turn Code
   expect(frame(t4, "cite")).toMatchObject({ cited: false, selfDeclaredUncovered: false });
   expect(frame(t4, "done").answerId).toBeUndefined();
 });
+
+it("PR-5D: verifies Claude materialized sandbox asynchronously and rejects mid-turn sandbox tampering", async () => {
+  let turn = 0;
+  const f = await setup(async (req, on) => {
+    turn++;
+    on.tool?.("Read", join(req.cwd, "sources/a.md"));
+    if (turn === 2) {
+      writeFileSync(join(req.cwd, "sources/a.md"), "tampered-during-turn");
+    }
+    on.text("默认值为 1，见 [A](sources/a.md)。");
+    return { ok: true };
+  });
+
+  // Turn 1: clean Claude sandbox passes async FileStamp + readSnapshotFiles byte verification
+  const cleanBody = await (await f.request({ message: "默认值是多少？" })).text();
+  expect(frame(cleanBody, "error")).toBeUndefined();
+  expect(frame(cleanBody, "cite")).toMatchObject({ cited: true });
+
+  // Turn 2: tampering inside materialized sandbox during runChat is caught by verifySnapshotAsync
+  const tamperedBody = await (await f.request({ message: "再查一次默认值？" })).text();
+  expect(frame(tamperedBody, "error")?.message).toContain("快照被修改");
+});

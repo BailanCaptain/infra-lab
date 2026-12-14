@@ -1,17 +1,65 @@
 /** Build and live readers share one content snapshot, including its revision. */
 import buildSnapshot, {
+  buildRevision,
   loadPage,
   loadPageEvidence,
   loadSearchIndex,
+  loadSearchShard,
+  loadSearchTier0,
   loadWikiGraph,
 } from "virtual:wiki-reader-snapshot";
 import { repoSourceUrl } from "./evidence-schema";
 import { findPageByName } from "./page-names";
+import { syncBootstrapReaderMeta } from "./reader-bootstrap";
 import { createReaderStore } from "./reader-store";
 import { type Hit, type RetrieveOptions, retrieve as retrieveIn } from "./retrieve";
 import { inlineRawSourceHref, type RegistryEntry, type RepoRef, rawSourceHref } from "./schema";
+import { createSearchWorkerClient, type ProgressiveRetrieveOptions } from "./search-worker-client";
+import type { TieredPageMeta } from "./tiered-index";
 
-const reader = createReaderStore(buildSnapshot, loadPage, loadSearchIndex, loadPageEvidence, loadWikiGraph);
+const reader = createReaderStore(buildSnapshot, loadPage, loadSearchIndex, loadPageEvidence, loadWikiGraph, {
+  loadSearchTier0,
+  loadSearchShard,
+});
+
+syncBootstrapReaderMeta(reader.getState());
+reader.subscribe(() => {
+  syncBootstrapReaderMeta(reader.getState());
+});
+
+const getInMemoryPagesMeta = (): ReadonlyArray<TieredPageMeta> =>
+  reader.getState().pages.map((p) => ({ id: p.id, type: p.type }));
+
+const searchWorkerClient = createSearchWorkerClient({
+  getRevision: () => reader.getState().revision,
+  buildRevision,
+  fallbackPreloadTier0: async () => {
+    if (reader.hasInMemorySearchIndex()) return;
+    const session = reader.ensureTieredSearchSession();
+    if (session) {
+      await session.ensureTier0();
+    } else {
+      await reader.ensureSearchIndex();
+    }
+  },
+  fallbackRetrieve: async (query, opts) => {
+    if (reader.hasInMemorySearchIndex()) {
+      const index = await reader.ensureSearchIndex();
+      const hits = retrieveIn(query, index, opts);
+      opts?.onTier0?.({ hits, isComplete: true, pagesMeta: getInMemoryPagesMeta() });
+      return hits;
+    }
+    const session = reader.ensureTieredSearchSession();
+    if (session) {
+      return session.retrieveProgressive(query, opts);
+    }
+    const index = await reader.ensureSearchIndex();
+    const hits = retrieveIn(query, index, opts);
+    opts?.onTier0?.({ hits, isComplete: true, pagesMeta: getInMemoryPagesMeta() });
+    return hits;
+  },
+});
+
 export const ensurePage = reader.ensurePage;
 export const ensurePageEvidence = reader.ensurePageEvidence;
 export const ensureWikiGraph = reader.ensureWikiGraph;
@@ -36,6 +84,8 @@ export { createEvidenceViewController, resolveActiveEvidence } from "./evidence-
 export type { WikiPage } from "./reader-store";
 export type { ReaderGraph, WikiGraphEdge } from "./schema";
 export { resolveCanonicalPageId } from "./schema";
+export type { ProgressiveRetrieveOptions } from "./search-worker-client";
+export type { TieredPageMeta, TieredProgressiveSnapshot } from "./tiered-index";
 
 export function listPages(): RegistryEntry[] {
   return [...reader.getState().pages];
@@ -79,14 +129,43 @@ export function rewriteRelativeLink(href: string, currentId?: string): string {
 
 // ---------- 检索（AC10 的单一入口）----------
 
+/** 预热 Tier-0 索引（打开 ⌘K 或悬停触发按钮时按需触发，绝不预拉取 64 个正文分片）。 */
+export function preloadSearchTier0(): Promise<void> {
+  if (reader.hasInMemorySearchIndex()) return Promise.resolve();
+  return searchWorkerClient.preloadTier0();
+}
+
+/** 返回 Worker / 内存索引已知的轻量页面类型表（用于独立渲染徽章，无需等待完整 wiki-snapshot）。 */
+export function getSearchPagesMeta(): ReadonlyArray<TieredPageMeta> {
+  const fromWorker = searchWorkerClient.getCachedPagesMeta();
+  return fromWorker.length > 0 ? fromWorker : getInMemoryPagesMeta();
+}
+
+/**
+ * 渐进流式检索入口：浏览器中在独立 Web Worker 内先返回 Tier-0 命中，再按需合并目标分片升级为完整 BM25F 结果；
+ * 若当前已安装内存完整快照（如合成测试快照或 `?full=1`），直接本地内存命中且零网络请求。
+ */
+export async function retrieveProgressive(query: string, opts?: ProgressiveRetrieveOptions): Promise<Hit[]> {
+  if (reader.hasInMemorySearchIndex()) {
+    const index = await reader.ensureSearchIndex();
+    const hits = retrieveIn(query, index, opts);
+    opts?.onTier0?.({ hits, isComplete: true, pagesMeta: getInMemoryPagesMeta() });
+    return hits;
+  }
+  return searchWorkerClient.retrieveProgressive(query, opts);
+}
+
 /**
  * 聊天层与前端快捷搜索唯一允许的检索入口。**不要在调用方自己 grep**——
- * 静态构建下按需懒载紧凑预编译索引（不下载全库页面 Markdown 与图），
+ * 静态构建下在独立 Web Worker 内按需懒载 Tier-0 与目标正文分片（不下载 6.70 MB 单体索引或全库页面），
  * 本地刷新后自动对齐同一快照 revision 的检索索引。见 F001 AC10 与风险 R1。
  */
 export async function retrieve(query: string, opts?: RetrieveOptions): Promise<Hit[]> {
-  const index = await reader.ensureSearchIndex();
-  return retrieveIn(query, index, opts);
+  if (reader.hasInMemorySearchIndex()) {
+    const index = await reader.ensureSearchIndex();
+    return retrieveIn(query, index, opts);
+  }
+  return searchWorkerClient.retrieve(query, opts);
 }
 
 /**

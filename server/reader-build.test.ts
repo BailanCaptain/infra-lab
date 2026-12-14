@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createServer, normalizePath } from "vite";
 import { expect, it } from "vitest";
@@ -6,7 +6,12 @@ import { saveRawSnapshot } from "../scripts/wiki/raw";
 import { wikiReaderPlugin } from "../scripts/wiki/reader-plugin";
 import { handbookFixture, wikiFixture } from "../scripts/wiki/test-fixture";
 import { createReaderStore } from "../src/content/wiki/reader-store";
-import { readerGraphSchema } from "../src/content/wiki/schema";
+import {
+  readerGraphSchema,
+  tier0SearchIndexSchema,
+  tier1SearchShardSchema,
+} from "../src/content/wiki/schema";
+import { SEARCH_SHARD_COUNT, searchShardBucketHex } from "../src/content/wiki/tiered-index";
 import { readReaderSnapshot } from "./snapshot";
 
 it("the build reader and API expose the same knowledge revision, pages and content", async () => {
@@ -141,7 +146,16 @@ it("isBuild virtual modules strip heavy manifest fields, omit redundant text, ro
 
     const resolvedSnapshotId = resolveId.call(plugin, "virtual:wiki-reader-snapshot")!;
     const snapshotModuleCode = (await load.call(plugin, resolvedSnapshotId))!;
+    expect(snapshotModuleCode).toContain("export const buildRevision=");
+    expect(snapshotModuleCode).toContain("export const loadSearchTier0=");
+    expect(snapshotModuleCode).toContain("export const loadSearchShard=");
     expect(snapshotModuleCode).toContain("export const loadWikiGraph=");
+
+    const resolvedRoutesId = resolveId.call(plugin, "virtual:wiki-reader-routes")!;
+    const routesModuleCode = (await load.call(plugin, resolvedRoutesId))!;
+    expect(routesModuleCode).toContain("export const canonicalByRouteId =");
+    expect(routesModuleCode).toContain("export const pagesWithSources =");
+    expect(routesModuleCode).toContain("export const defaultEvidencePageId =");
 
     const manifestJsonMatch = /^export default (\{.*\});\n/.exec(snapshotModuleCode);
     expect(manifestJsonMatch).not.toBeNull();
@@ -181,6 +195,22 @@ it("isBuild virtual modules strip heavy manifest fields, omit redundant text, ro
 
     const writeBundle = plugin.writeBundle as (opts: { dir?: string }) => Promise<void>;
     await writeBundle.call(plugin, { dir: outDir });
+
+    // v2 tiered search artifacts: tier0 + 64 shards emitted, monolithic index-<rev>.json eliminated
+    const legacyIndexPath = join(outDir, "wiki-search", `index-${manifest.revision}.json`);
+    expect(existsSync(legacyIndexPath)).toBe(false);
+    const tier0Path = join(outDir, "wiki-search", `tier0-${manifest.revision}.json`);
+    expect(existsSync(tier0Path)).toBe(true);
+    const tier0Data = tier0SearchIndexSchema.parse(JSON.parse(readFileSync(tier0Path, "utf8")));
+    expect(tier0Data.revision).toBe(manifest.revision);
+    for (let b = 0; b < SEARCH_SHARD_COUNT; b++) {
+      const hex = searchShardBucketHex(b);
+      const shardPath = join(outDir, "wiki-search", `shard-${hex}-${manifest.revision}.json`);
+      expect(existsSync(shardPath), shardPath).toBe(true);
+      const shardData = tier1SearchShardSchema.parse(JSON.parse(readFileSync(shardPath, "utf8")));
+      expect(shardData.bucket).toBe(b);
+      expect(shardData.revision).toBe(manifest.revision);
+    }
 
     const graphPath = join(outDir, "wiki-graph", `graph-${manifest.revision}.json`);
     const graphData = readerGraphSchema.parse(JSON.parse(readFileSync(graphPath, "utf8")));

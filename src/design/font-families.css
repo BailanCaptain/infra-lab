@@ -1,13 +1,16 @@
 /* Shared by the React shell and every native experience module. */
 :root {
+  font-synthesis-weight: none;
   --journey-font-sans:
-    "Inter Variable", "Inter", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    "Inter Variable", "Inter", "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "HarmonyOS Sans SC",
+    "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
   --journey-font-title:
-    "Source Han Serif SC", "Noto Serif SC", "Noto Serif CJK SC", "Songti SC", "Noto Sans SC",
-    "Inter Variable", "PingFang SC", "Microsoft YaHei", "STSong", serif;
+    "Inter Variable", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "Noto Serif SC", "PingFang SC",
+    "HarmonyOS Sans SC", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "STSong", serif;
   --journey-font-mono:
-    "JetBrains Mono", "Noto Sans SC", "Cascadia Code", "SF Mono", "Menlo", "Consolas", "PingFang SC",
-    "Microsoft YaHei", ui-monospace, monospace;
+    "JetBrains Mono", "Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "HarmonyOS Sans SC",
+    "Noto Sans SC", "Cascadia Code", "SF Mono", "Menlo", "Consolas", "Microsoft YaHei", ui-monospace,
+    monospace;
   /* Reading and controls share this scale across the shell and embedded scenes. */
   --journey-text-micro: 12px;
   --journey-text-caption: 13px;

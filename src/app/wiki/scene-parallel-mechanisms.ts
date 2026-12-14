@@ -7,9 +7,9 @@ import {
   STRATEGY_CHAPTERS,
   STRATEGY_GUIDES,
   STRATEGY_READING_KEYS,
-  STRATEGY_SECONDS,
   strategyCue,
   strategyFrame,
+  strategySeconds,
   strategyTeaching,
 } from "./scene-parallel-strategy";
 import type { TeachingFrame } from "./scene-teaching";
@@ -18,13 +18,13 @@ export { smooth, span } from "./scene-easing";
 export const MECHANISM_SECONDS = 36;
 export const mechanismSeconds = (kind: number) =>
   isStrategyKind(kind)
-    ? STRATEGY_SECONDS[kind]!
+    ? strategySeconds(kind)
     : kind === 0
-      ? 40
+      ? 34
       : kind === 1 || kind === 2
         ? 48
         : MECHANISM_SECONDS;
-export const PP_SETUP = 0.24;
+export const PP_SETUP = 0.16;
 const MECHANISM_BOUNDARIES = [
   [0, 0.25, 0.5, 0.75, 1],
   [0, 0.2, 0.48, 0.65, 0.83, 1],
@@ -160,12 +160,13 @@ export function mechanismFrame(kind: number, progress: number) {
   const local = (p - boundaries[phase]!) / (boundaries[phase + 1]! - boundaries[phase]!);
   if (kind === 0) {
     const stage = phase;
+    const setupLocal = Math.min(1, raw / PP_SETUP);
     return {
       phase,
       local,
       setup,
       reveal: openingReveal,
-      split: span(raw / PP_SETUP, 0.26, 0.72),
+      split: span(setupLocal, 0.45, 0.82),
       stage,
       receive: span(local, 0, 0.25),
       first: span(local, 0.3, 0.52),

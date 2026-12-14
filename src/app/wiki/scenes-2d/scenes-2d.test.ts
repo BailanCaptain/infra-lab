@@ -30,7 +30,7 @@ import { CollectiveCommScene2D } from "./CollectiveCommScene2D";
 import { DcpLseMergerScene2D } from "./DcpLseMergerScene2D";
 import { KvCpuOffloadScene2D } from "./KvCpuOffloadScene2D";
 import { PdDisaggregationScene2D } from "./PdDisaggregationScene2D";
-import { Scene2DRouter } from "./Scene2DRouter";
+import { compute2DSemanticKey, Scene2DRouter } from "./Scene2DRouter";
 import { SpRowSplitScene2D } from "./SpRowSplitScene2D";
 import {
   compute2DCanvasDataset,
@@ -425,5 +425,76 @@ describe("scenes-2d · A4 7 处精密 2D 光学操纵器 9 组回归契约", () 
     }
     const wikiSceneSrc = readFileSync(resolve("src/app/wiki/WikiScene.tsx"), "utf8");
     expect(wikiSceneSrc).toContain("patchLabState({ collectiveSelection: null })");
+  });
+
+  it("10. imperative-2d-playback：7 处 2D 场景 60fps 播放期间仅在离散语义跳变时触发 React commit（无 is2D 60fps 强制 setTime）", () => {
+    const wikiSceneSrc = readFileSync(resolve("src/app/wiki/WikiScene.tsx"), "utf8");
+    expect(wikiSceneSrc).not.toMatch(/if\s*\(\s*is2D\s*\|\|\s*readKey\s*!==\s*publishedRead/);
+    expect(wikiSceneSrc).toContain("sync2DHostDatasetDom");
+
+    const targets: ReadonlyArray<{
+      id: "collective-communication" | "inference-mechanism" | "parallel-mechanism";
+      step: number;
+      maxCommits: number;
+    }> = [
+      { id: "collective-communication", step: 0, maxCommits: 35 },
+      { id: "collective-communication", step: 7, maxCommits: 60 },
+      { id: "collective-communication", step: 8, maxCommits: 45 },
+      { id: "inference-mechanism", step: 0, maxCommits: 35 },
+      { id: "inference-mechanism", step: 2, maxCommits: 35 },
+      { id: "inference-mechanism", step: 6, maxCommits: 35 },
+      { id: "parallel-mechanism", step: 1, maxCommits: 35 },
+      // 48s clip (2,880 frames at 60fps) -> 59 discrete CPReadout causal-position ticks (~98% reduction)
+      { id: "parallel-mechanism", step: 2, maxCommits: 65 },
+      { id: "parallel-mechanism", step: 3, maxCommits: 35 },
+    ];
+    for (const target of targets) {
+      let commits = 0;
+      let prevKey = "";
+      // Simulate 60fps playback across 1,800 frames (30s clip)
+      for (let i = 0; i <= 1800; i += 1) {
+        const p = i / 1800;
+        const nextKey = compute2DSemanticKey(target.id, target.step, p, DEFAULT_SCENE_2D_STATE);
+        if (nextKey !== prevKey) {
+          commits += 1;
+          prevKey = nextKey;
+        }
+      }
+      expect(commits, `${target.id}:${target.step} semantic commits`).toBeGreaterThanOrEqual(4);
+      expect(commits, `${target.id}:${target.step} semantic commits`).toBeLessThanOrEqual(target.maxCommits);
+    }
+
+    // Offload semantic key must distinguish resumed=false (94%) vs resumed=true (97%) before 100%
+    const offloadBeforeResume = compute2DSemanticKey("inference-mechanism", 6, 0.94, DEFAULT_SCENE_2D_STATE);
+    const offloadAfterResume = compute2DSemanticKey("inference-mechanism", 6, 0.97, DEFAULT_SCENE_2D_STATE);
+    expect(offloadAfterResume).not.toBe(offloadBeforeResume);
+
+    // PCP contiguous mode uses mode-specific computeDynamicCpReadFrame transitions (different from paired)
+    const contiguousLab: Scene2DLabState = { ...DEFAULT_SCENE_2D_STATE, pcpMode: "contiguous" };
+    let contiguousCommits = 0;
+    let prevContig = "";
+    let observedModeDiff = false;
+    for (let i = 0; i <= 1800; i += 1) {
+      const p = i / 1800;
+      const ck = compute2DSemanticKey("parallel-mechanism", 2, p, contiguousLab);
+      const pk = compute2DSemanticKey("parallel-mechanism", 2, p, DEFAULT_SCENE_2D_STATE);
+      if (ck !== pk) observedModeDiff = true;
+      if (ck !== prevContig) {
+        contiguousCommits += 1;
+        prevContig = ck;
+      }
+    }
+    expect(observedModeDiff).toBe(true);
+    expect(contiguousCommits).toBeGreaterThanOrEqual(8);
+    expect(contiguousCommits).toBeLessThanOrEqual(65);
+    // Verify contiguous card-0 read transition changes the key even when paired card-0 stays in the same step
+    const readA = computeDynamicCpReadFrame(2, 0.6, 0, { pcpMode: "contiguous" });
+    const readB = computeDynamicCpReadFrame(2, 0.64, 0, { pcpMode: "contiguous" });
+    expect(`${readA.position}:${readA.consumed}:${readA.scored}:${readA.weighted}`).not.toBe(
+      `${readB.position}:${readB.consumed}:${readB.scored}:${readB.weighted}`,
+    );
+    expect(compute2DSemanticKey("parallel-mechanism", 2, 0.6, contiguousLab)).not.toBe(
+      compute2DSemanticKey("parallel-mechanism", 2, 0.64, contiguousLab),
+    );
   });
 });

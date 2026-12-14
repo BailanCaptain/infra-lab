@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
@@ -69,5 +71,7 @@ describe("SiteNav 全站导航与推理工作台入口", () => {
     const html = renderNavAt("/wiki/request-overview");
     expect(html).not.toContain("<small>");
     expect(html).toContain('title="选模型、设计昇腾部署、分析性能与检查配置"');
+    const navSrc = readFileSync(resolve("src/app/SiteNav.tsx"), "utf8");
+    expect(navSrc).not.toMatch(/from\s+["'][^"']*content\/wiki\/index["']/);
   });
 });

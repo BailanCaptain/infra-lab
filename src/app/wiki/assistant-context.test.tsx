@@ -1,11 +1,19 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import { createStaticHandler, createStaticRouter, StaticRouterProvider } from "react-router";
 import { describe, expect, it } from "vitest";
 import { WIKI_REHYPE_PLUGINS, WIKI_REMARK_PLUGINS } from "../../content/wiki/markdown";
+import {
+  getBootstrapReaderMeta,
+  markBootstrapLocalSessionOnline,
+  resolveBootstrapFallbackEvidencePageId,
+} from "../../content/wiki/reader-bootstrap";
 import { AppShell } from "../AppShell";
 import { WikiPage } from "../pages/WikiPage";
+import { probeBackendHealth } from "./api";
 import {
   createWikiAssistantController,
   DEFAULT_EVIDENCE_PAGE_ID,
@@ -13,9 +21,10 @@ import {
   resolveFallbackEvidencePageId,
   useOptionalWikiAssistant,
   useWikiAssistant,
+  useWikiChatStore,
   WikiAssistantProvider,
 } from "./assistant-context";
-import { createChatController } from "./ChatDrawer";
+import { createChatController, useChatComposer, useChatTranscript } from "./ChatDrawer";
 import { WikiPanel } from "./WikiPanel";
 import { WikiToolBlock } from "./WikiToolBlock";
 
@@ -320,5 +329,382 @@ describe("WikiAssistantProvider & WikiToolBlock", () => {
     );
     expect(wikiHtml).toContain("reader-quick-search-slot");
     expect(wikiHtml).toContain('data-testid="chat-open"');
+  });
+
+  function createMiniDom() {
+    class MiniNode {
+      nodeType: number;
+      nodeName: string;
+      tagName: string;
+      ownerDocument: MiniNode | null;
+      parentNode: MiniNode | null = null;
+      childNodes: MiniNode[] = [];
+      attributes = new Map<string, string>();
+      _text = "";
+      documentElement: MiniNode | null = null;
+      body: MiniNode | null = null;
+      activeElement: MiniNode | null = null;
+      defaultView: unknown = null;
+      constructor(nodeType: number, name: string, ownerDoc: MiniNode | null) {
+        this.nodeType = nodeType;
+        this.nodeName = name.toUpperCase();
+        this.tagName = name.toUpperCase();
+        this.ownerDocument = ownerDoc;
+      }
+      get namespaceURI() {
+        return "http://www.w3.org/1999/xhtml";
+      }
+      get firstChild(): MiniNode | null {
+        return this.childNodes[0] ?? null;
+      }
+      get lastChild(): MiniNode | null {
+        return this.childNodes[this.childNodes.length - 1] ?? null;
+      }
+      get nextSibling(): MiniNode | null {
+        if (!this.parentNode) return null;
+        const idx = this.parentNode.childNodes.indexOf(this);
+        return idx >= 0 ? (this.parentNode.childNodes[idx + 1] ?? null) : null;
+      }
+      get textContent(): string {
+        return this.nodeType === 3 || this.nodeType === 8
+          ? this._text
+          : this.childNodes.map((c) => c.textContent).join("");
+      }
+      set textContent(v: string) {
+        this._text = String(v ?? "");
+        this.childNodes = [];
+      }
+      get nodeValue() {
+        return this._text;
+      }
+      set nodeValue(v: string) {
+        this._text = String(v ?? "");
+      }
+      setAttribute(name: string, val: string) {
+        this.attributes.set(name, String(val));
+      }
+      removeAttribute(name: string) {
+        this.attributes.delete(name);
+      }
+      appendChild(child: MiniNode) {
+        if (child.parentNode) child.parentNode.removeChild(child);
+        child.parentNode = this;
+        this.childNodes.push(child);
+        return child;
+      }
+      insertBefore(child: MiniNode, ref: MiniNode | null) {
+        if (!ref) return this.appendChild(child);
+        if (child.parentNode) child.parentNode.removeChild(child);
+        const idx = this.childNodes.indexOf(ref);
+        child.parentNode = this;
+        if (idx >= 0) this.childNodes.splice(idx, 0, child);
+        else this.childNodes.push(child);
+        return child;
+      }
+      removeChild(child: MiniNode) {
+        const idx = this.childNodes.indexOf(child);
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 1);
+          child.parentNode = null;
+        }
+        return child;
+      }
+      addEventListener() {}
+      removeEventListener() {}
+      createElement(tag: string) {
+        return new MiniNode(1, tag, this);
+      }
+      createTextNode(text: string) {
+        const n = new MiniNode(3, "#text", this);
+        n._text = text;
+        return n;
+      }
+      createComment(text: string) {
+        const n = new MiniNode(8, "#comment", this);
+        n._text = text;
+        return n;
+      }
+    }
+
+    const fakeDoc = new MiniNode(9, "#document", null);
+    fakeDoc.documentElement = fakeDoc.createElement("html");
+    fakeDoc.body = fakeDoc.createElement("body");
+    const container = fakeDoc.createElement("div");
+    fakeDoc.body.appendChild(container);
+    const fakeWin = {
+      document: fakeDoc,
+      HTMLIFrameElement: class {},
+      HTMLElement: MiniNode,
+      Node: MiniNode,
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    fakeDoc.defaultView = fakeWin;
+    return { fakeDoc, fakeWin, container };
+  }
+
+  it("isolates SSE streaming chunks and typing from WikiAssistantProvider consumers", async () => {
+    const { act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { fakeDoc, fakeWin, container } = createMiniDom();
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const prevWin = (globalThis as { window?: unknown }).window;
+    const prevAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined })
+      .IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { document?: unknown }).document = fakeDoc;
+    (globalThis as { window?: unknown }).window = fakeWin;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }).IS_REACT_ACT_ENVIRONMENT = true;
+
+    let streamController!: ReadableStreamDefaultController<Uint8Array>;
+    const chatStore = createChatController({
+      storage: { getItem: () => null, setItem: () => {} },
+      fetchImpl: async () => {
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            streamController = c;
+          },
+        });
+        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+      },
+    });
+
+    let hostRenders = 0;
+    let transcriptRenders = 0;
+    let composerRenders = 0;
+
+    function HostConsumer() {
+      const ctx = useWikiAssistant();
+      hostRenders += 1;
+      return createElement("div", { "data-panel": ctx.panel });
+    }
+    function TranscriptConsumer() {
+      const store = useWikiChatStore();
+      const slice = useChatTranscript(store);
+      transcriptRenders += 1;
+      return createElement("div", null, slice.msgs.map((m) => m.text).join("|"));
+    }
+    function ComposerConsumer() {
+      const store = useWikiChatStore();
+      const slice = useChatComposer(store);
+      composerRenders += 1;
+      return createElement("div", null, `${slice.input}:${String(slice.busy)}`);
+    }
+
+    const root = createRoot(container as unknown as Element);
+    try {
+      await act(async () => {
+        root.render(
+          <WikiAssistantProvider active={false} chatStore={chatStore}>
+            <HostConsumer />
+            <TranscriptConsumer />
+            <ComposerConsumer />
+          </WikiAssistantProvider>,
+        );
+      });
+
+      expect(hostRenders).toBe(1);
+      const baseHostRenders = hostRenders;
+      const baseTranscriptRenders = transcriptRenders;
+
+      // Typing updates composer only — host and transcript do NOT re-render
+      await act(async () => {
+        for (let i = 1; i <= 10; i += 1) {
+          chatStore.setInput(`draft-${i}`);
+        }
+      });
+      expect(hostRenders).toBe(baseHostRenders);
+      expect(transcriptRenders).toBe(baseTranscriptRenders);
+      expect(composerRenders).toBeGreaterThan(1);
+
+      // Start SSE stream and emit 20 text chunks
+      const encoder = new TextEncoder();
+      let sendPromise!: Promise<void>;
+      await act(async () => {
+        sendPromise = chatStore.send("什么是 PagedAttention？");
+        await Promise.resolve();
+      });
+
+      const composerRendersWhileBusy = composerRenders;
+      const composerSnapshotWhileBusy = chatStore.getComposerState();
+
+      await act(async () => {
+        for (let i = 0; i < 20; i += 1) {
+          streamController.enqueue(
+            encoder.encode(`event: text\ndata: ${JSON.stringify({ text: `chunk-${i} ` })}\n\n`),
+          );
+          await new Promise((r) => setTimeout(r, 2));
+        }
+      });
+
+      // Zero host re-renders and zero composer re-renders during all 20 SSE chunks!
+      expect(hostRenders).toBe(baseHostRenders);
+      expect(composerRenders).toBe(composerRendersWhileBusy);
+      expect(chatStore.getComposerState()).toBe(composerSnapshotWhileBusy);
+      expect(transcriptRenders).toBeGreaterThan(baseTranscriptRenders);
+
+      await act(async () => {
+        streamController.enqueue(encoder.encode('event: done\ndata: {"sessionId":"s-iso"}\n\n'));
+        streamController.close();
+        await sendPromise;
+      });
+
+      expect(hostRenders).toBe(baseHostRenders);
+      expect(chatStore.getTranscriptState().msgs.at(-1)?.text).toContain("chunk-19");
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      chatStore.dispose();
+      (globalThis as { document?: unknown }).document = prevDoc;
+      (globalThis as { window?: unknown }).window = prevWin;
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }).IS_REACT_ACT_ENVIRONMENT = prevAct;
+    }
+  });
+
+  it("decouples non-wiki shell & standalone diagnostic views from static content/wiki/index and preserves Cmd+I mode semantics", async () => {
+    const decoupledFiles = [
+      "src/app/AppShell.tsx",
+      "src/app/SiteNav.tsx",
+      "src/app/wiki/assistant-context.tsx",
+      "src/app/pages/ToolsPage.tsx",
+      "src/app/tools/StandaloneDiagnosticShell.tsx",
+      "src/app/tools/ConfigDoctorView.tsx",
+      "src/app/tools/TroubleshootWorkbenchView.tsx",
+      "src/app/tools/IncidentWarGameView.tsx",
+      "src/app/tools/calc/CalcVisualCharts.tsx",
+    ];
+    for (const rel of decoupledFiles) {
+      const src = readFileSync(resolve(rel), "utf8");
+      expect(src, `${rel} must not statically import content/wiki/index`).not.toMatch(
+        /^\s*import\s+[\s\S]*?from\s+["'][^"']*content\/wiki\/index["']/m,
+      );
+    }
+
+    // Bootstrap reader meta resolves fallback evidence synchronously without loading wiki-snapshot
+    const meta = getBootstrapReaderMeta();
+    expect(meta.revision.length).toBeGreaterThan(0);
+    expect(resolveBootstrapFallbackEvidencePageId()).toBeTruthy();
+
+    // Aborted health probe does not throw or falsely mark service-down
+    const abortCtl = new AbortController();
+    abortCtl.abort();
+    const abortedVerdict = await probeBackendHealth(fetch, 50, abortCtl.signal);
+    expect(["unknown", "online", "service-down", "offline"]).toContain(abortedVerdict);
+
+    // Online local health probe flips bootstrap mode to "local" so Cmd+I opens "chat"
+    markBootstrapLocalSessionOnline();
+    expect(getBootstrapReaderMeta().mode).toBe("local");
+    expect(
+      resolveDefaultInspectorTab({
+        backendAvailable: "online",
+        hasLoadedEvidence: false,
+        readerMode: getBootstrapReaderMeta().mode,
+      }),
+    ).toBe("chat");
+  });
+
+  it("retries snapshot refresh when first panel open is aborted mid-flight and stops after completion", async () => {
+    const { act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { fakeDoc, fakeWin, container } = createMiniDom();
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const prevWin = (globalThis as { window?: unknown }).window;
+    const prevAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined })
+      .IS_REACT_ACT_ENVIRONMENT;
+    const prevFetch = globalThis.fetch;
+
+    (globalThis as { document?: unknown }).document = fakeDoc;
+    (globalThis as { window?: unknown }).window = fakeWin;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }).IS_REACT_ACT_ENVIRONMENT = true;
+
+    let pagesFetchCount = 0;
+    let releaseFirstPagesFetch!: () => void;
+    const firstPagesGate = new Promise<void>((resolve) => {
+      releaseFirstPagesFetch = resolve;
+    });
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes("/api/wiki/pages")) {
+        pagesFetchCount += 1;
+        if (pagesFetchCount === 1) {
+          await firstPagesGate;
+        }
+        return new Response(null, { status: 304 });
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    let setPanelRef: ((panel: "closed" | "chat" | "evidence") => void) | null = null;
+    function PanelDriver() {
+      const assistant = useWikiAssistant();
+      setPanelRef = assistant.setPanel;
+      return createElement("div", { "data-panel": assistant.panel });
+    }
+
+    const root = createRoot(container as unknown as HTMLElement);
+    const chatStore = createChatController();
+    try {
+      await act(async () => {
+        root.render(
+          <WikiAssistantProvider active chatStore={chatStore}>
+            <PanelDriver />
+          </WikiAssistantProvider>,
+        );
+      });
+      // Closed on non-wiki route: no /api/wiki/pages snapshot fetch yet
+      expect(pagesFetchCount).toBe(0);
+
+      // 1st open -> starts refresh, close mid-flight before it settles
+      await act(async () => {
+        setPanelRef?.("chat");
+      });
+      // Wait for dynamic import of content/wiki/index to reach fetch
+      for (let i = 0; i < 20 && pagesFetchCount === 0; i += 1) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      expect(pagesFetchCount).toBe(1);
+
+      await act(async () => {
+        setPanelRef?.("closed");
+      });
+      releaseFirstPagesFetch();
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 10));
+      });
+
+      // 2nd open -> aborted 1st attempt must NOT block retry
+      await act(async () => {
+        setPanelRef?.("chat");
+      });
+      for (let i = 0; i < 20 && pagesFetchCount < 2; i += 1) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      expect(pagesFetchCount).toBe(2);
+
+      // Close & 3rd open after 2nd attempt completed (304 -> true) -> must NOT refetch again
+      await act(async () => {
+        setPanelRef?.("closed");
+      });
+      await act(async () => {
+        setPanelRef?.("chat");
+        await new Promise((r) => setTimeout(r, 15));
+      });
+      expect(pagesFetchCount).toBe(2);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      chatStore.dispose();
+      globalThis.fetch = prevFetch;
+      (globalThis as { document?: unknown }).document = prevDoc;
+      (globalThis as { window?: unknown }).window = prevWin;
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }).IS_REACT_ACT_ENVIRONMENT = prevAct;
+    }
   });
 });

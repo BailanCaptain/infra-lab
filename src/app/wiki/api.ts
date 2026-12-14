@@ -181,10 +181,18 @@ const DEFAULT_HEALTH_PROBE_TIMEOUT_MS = 4000;
 export function probeBackendHealth(
   fetchImpl: typeof fetch = fetch,
   timeoutMs = DEFAULT_HEALTH_PROBE_TIMEOUT_MS,
+  signal?: AbortSignal,
 ): Promise<BackendAvailability> {
+  if (signal?.aborted) return Promise.resolve(getBackendAvailability());
   if (pendingHealthProbe) return pendingHealthProbe;
   const probeEpoch = beginBackendRequestEpoch();
   const abortController = new AbortController();
+  let externallyAborted = false;
+  const onExternalAbort = () => {
+    externallyAborted = true;
+    abortController.abort();
+  };
+  signal?.addEventListener("abort", onExternalAbort, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeoutSentinel = Symbol("probe-timeout");
   const timeoutPromise = new Promise<typeof timeoutSentinel>((resolve) => {
@@ -203,6 +211,7 @@ export function probeBackendHealth(
         fetchImpl("/api/wiki/health", { cache: "no-store", signal: abortController.signal }),
         timeoutPromise,
       ]);
+      if (externallyAborted) return getBackendAvailability();
       if (raced === timeoutSentinel) {
         reportBackendFailureForEpoch(probeEpoch, "service-down");
         return "service-down";
@@ -223,6 +232,7 @@ export function probeBackendHealth(
       }
 
       const jsonRaced = await Promise.race([response.json() as Promise<unknown>, timeoutPromise]);
+      if (externallyAborted) return getBackendAvailability();
       if (jsonRaced === timeoutSentinel) {
         reportBackendFailureForEpoch(probeEpoch, "service-down");
         return "service-down";
@@ -245,10 +255,12 @@ export function probeBackendHealth(
       reportBackendFailureForEpoch(probeEpoch, "service-down");
       return "service-down";
     } catch {
+      if (externallyAborted) return getBackendAvailability();
       reportBackendFailureForEpoch(probeEpoch, "service-down");
       return "service-down";
     } finally {
       if (timer !== undefined) clearTimeout(timer);
+      signal?.removeEventListener("abort", onExternalAbort);
     }
   })().finally(() => {
     pendingHealthProbe = null;

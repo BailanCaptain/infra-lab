@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from "react";
 import { eduBtnStyle, type InteractiveDiagramProps, WikiEduSandboxShell } from "./WikiEduSandboxShell";
 
-export const TOKEN_BPE_APPROVED_SHA256 = "c3dfda826ef7b7a9ec021d106223506425efe346bd020a5f2553a7f25388a964";
+export { TOKEN_BPE_APPROVED_SHA256 } from "./interactive-diagram-hashes";
 
 export type TokenBpeMode = "sandbox" | "svg";
 export const TOKEN_BPE_PRESETS = ["tuili", "ben"] as const;

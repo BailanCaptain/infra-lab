@@ -268,6 +268,27 @@ export interface ChatState {
   storageError: string;
 }
 
+export interface ChatTranscriptSlice {
+  msgs: ChatMessage[];
+  busy: boolean;
+  storageError: string;
+  retryFailedMessage: (key: string) => Promise<void>;
+  clear: () => void;
+  send: (preset?: string) => Promise<void>;
+}
+
+export interface ChatComposerSlice {
+  input: string;
+  setInput: (value: string) => void;
+  pendingAttachment: PendingChatAttachment | null;
+  setPendingAttachment: (attachment: PendingChatAttachment | null) => void;
+  busy: boolean;
+  send: (preset?: string) => Promise<void>;
+  stop: () => void;
+}
+
+export type ChatController = ReturnType<typeof createChatController>;
+
 export interface ChatControllerDeps {
   storage?: Pick<Storage, "getItem" | "setItem">;
   fetchImpl?: typeof fetch;
@@ -332,10 +353,30 @@ export function createChatController(deps: ChatControllerDeps = {}) {
     storageError,
   };
 
+  let transcriptSnapshot: ChatTranscriptSlice = {
+    msgs,
+    busy,
+    storageError,
+    retryFailedMessage,
+    clear,
+    send,
+  };
+
+  let composerSnapshot: ChatComposerSlice = {
+    input: effectiveInput(),
+    setInput,
+    pendingAttachment,
+    setPendingAttachment,
+    busy,
+    send,
+    stop,
+  };
+
   const syncSnapshot = () => {
+    const nextInput = effectiveInput();
     snapshot = {
       msgs,
-      input: effectiveInput(),
+      input: nextInput,
       setInput,
       pendingAttachment,
       setPendingAttachment,
@@ -346,6 +387,35 @@ export function createChatController(deps: ChatControllerDeps = {}) {
       stop,
       storageError,
     };
+    if (
+      transcriptSnapshot.msgs !== msgs ||
+      transcriptSnapshot.busy !== busy ||
+      transcriptSnapshot.storageError !== storageError
+    ) {
+      transcriptSnapshot = {
+        msgs,
+        busy,
+        storageError,
+        retryFailedMessage,
+        clear,
+        send,
+      };
+    }
+    if (
+      composerSnapshot.input !== nextInput ||
+      composerSnapshot.pendingAttachment !== pendingAttachment ||
+      composerSnapshot.busy !== busy
+    ) {
+      composerSnapshot = {
+        input: nextInput,
+        setInput,
+        pendingAttachment,
+        setPendingAttachment,
+        busy,
+        send,
+        stop,
+      };
+    }
   };
 
   const flushSave = () => {
@@ -873,6 +943,8 @@ export function createChatController(deps: ChatControllerDeps = {}) {
 
   return {
     getState: () => snapshot,
+    getTranscriptState: () => transcriptSnapshot,
+    getComposerState: () => composerSnapshot,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -888,6 +960,18 @@ export function createChatController(deps: ChatControllerDeps = {}) {
     flush,
     dispose,
   };
+}
+
+export function useChatTranscript(controller: ChatController): ChatTranscriptSlice {
+  return useSyncExternalStore(
+    controller.subscribe,
+    controller.getTranscriptState,
+    controller.getTranscriptState,
+  );
+}
+
+export function useChatComposer(controller: ChatController): ChatComposerSlice {
+  return useSyncExternalStore(controller.subscribe, controller.getComposerState, controller.getComposerState);
 }
 
 export function bindPageHideFlush(

@@ -1,34 +1,24 @@
 import type { Model } from "../../modelspec/catalog";
 import type { DeployPlanReport } from "../../modelspec/deployCalculator";
 import type { PdDeployPlanReport } from "../../modelspec/pdDeployCalculator";
-import manifest from "../../modelspec/presets/manifest.json";
+import { publicModelName } from "../../modelspec/publicIdentity";
 import type { BenchmarkSeries, LaunchFacts, Role } from "./benchmarks";
-import { corpus } from "./corpus";
+import { getCorpusOrEmpty } from "./corpus";
 import { availableStatistics, type CurveStatistic, queryCurve } from "./curve";
 import traceCatalog from "./forwardCatalog.json";
 
-// Never resolve a local display name to a real, measured checkpoint. Dates
-// in a public model name are retained as differences for the same family.
-const byRepo = new Map(manifest.map((x) => [x.repo, x.name]));
+export { publicModelName };
+
 const variants: Readonly<Record<string, string>> = {
   "DeepSeek-V3.1-Terminus": "DeepSeek-V3.1",
   "DeepSeek-V4-Flash-0731": "DeepSeek-V4-Flash",
   "DeepSeek-V4-Pro-0813": "DeepSeek-V4-Pro",
   "DeepSeek-V4.1-Flash-1017": "DeepSeek-V4.1-Flash",
 };
-export function publicModelName(m: Model) {
-  const { repo, revision, kind } = m.origin;
-  return repo &&
-    revision &&
-    /^[a-f0-9]{40}$/.test(revision) &&
-    (kind === "snapshot" || kind === "hub" || kind === "excerpt")
-    ? byRepo.get(repo)
-    : undefined;
-}
 
 const familyOf = (name: string) => variants[name] ?? name;
 function relatedSeries(name: string) {
-  return corpus.series.filter((s) => familyOf(s.model) === familyOf(name));
+  return getCorpusOrEmpty().series.filter((s) => familyOf(s.model) === familyOf(name));
 }
 /** A model-level inventory only. It makes no claim about the selected
  * weights, serving stack, card count or concurrent workload. */
@@ -221,9 +211,10 @@ function compare(s: BenchmarkSeries, q: Comparison, expectedName: string) {
     unknown.size,
     -s.points.length,
   ];
+  const live = getCorpusOrEmpty();
   return {
     series: s,
-    source: corpus.sources[s.source]!,
+    source: live.sources[s.source]!,
     differences,
     unknown: [...unknown],
     lengths,
@@ -261,21 +252,22 @@ export function readReference(ref: PerformanceReference, concurrency: number) {
  * Records excluded from fitting are available for inspection only. */
 export function studyEvidence(model: Model) {
   const name = publicModelName(model);
+  const live = getCorpusOrEmpty();
   const related = (x: { model: string }) => name !== undefined && familyOf(x.model) === familyOf(name);
   return {
-    studies: (corpus.studies ?? []).filter(related).map((study) => ({
+    studies: (live.studies ?? []).filter(related).map((study) => ({
       study,
-      source: corpus.sources[study.source]!,
+      source: live.sources[study.source]!,
       sameCheckpoint: study.model === name,
     })),
-    windows: (corpus.windows ?? []).filter(related).map((report) => ({
+    windows: (live.windows ?? []).filter(related).map((report) => ({
       report,
-      source: corpus.sources[report.source]!,
+      source: live.sources[report.source]!,
       sameCheckpoint: report.model === name,
     })),
-    excluded: (corpus.excluded ?? []).filter(related).map((report) => ({
+    excluded: (live.excluded ?? []).filter(related).map((report) => ({
       report,
-      source: corpus.sources[report.source]!,
+      source: live.sources[report.source]!,
       sameCheckpoint: report.model === name,
     })),
   };

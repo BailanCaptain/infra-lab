@@ -1,5 +1,5 @@
 import { type CSSProperties, useMemo } from "react";
-import { sourceUrl } from "../../../content/wiki/index";
+import { sourceUrl } from "../../../content/wiki/links";
 import { parseRepoRef } from "../../../content/wiki/schema";
 import {
   LEGACY_BASELINE_BADGE_TEXT,

@@ -74,6 +74,7 @@ type Caption = {
   isValue: boolean;
   textCache?: string;
   halfWidth?: number | undefined;
+  lastTransform?: string | undefined;
 };
 
 export interface ParallelMechanismMountOptions {
@@ -93,15 +94,21 @@ export async function mountParallelMechanism(
   if (signal.aborted) return null;
   const hardware = await parallelHardware(kind, signal);
   if (!hardware) return null;
-  const managed = createManagedSceneRenderer(host, {
-    minHardwareDpr: 1.5,
-    envIntensity: [0.4, 0.48],
-    lights: {
-      hemi: { sky: [0xfffdf8, 0xdbe6e3], ground: [0xd4cfc2, 0x1b2421], intensity: [1.35, 1.5] },
-      key: { color: [0xfffcf5, 0xf2f7f5], intensity: [1.65, 1.65], position: [-6, 11, 14] },
-      rim: { color: [0xe6eef8, 0x9bb8c4], intensity: [0.55, 0.65], position: [9, 5, -8] },
-    },
-  });
+  let managed: ReturnType<typeof createManagedSceneRenderer>;
+  try {
+    managed = createManagedSceneRenderer(host, {
+      minHardwareDpr: 1.5,
+      envIntensity: [0.42, 0.48],
+      lights: {
+        hemi: { sky: [0xfffdf8, 0xdbe6e3], ground: [0x8d897f, 0x0d1017], intensity: [0.78, 0.88] },
+        key: { color: [0xfffcf5, 0xf2f7f5], intensity: [2.15, 1.95], position: [-11, 16, 9] },
+        rim: { color: [0xe6eef8, 0x9bb8c4], intensity: [0.58, 0.68], position: [9, 5, -8] },
+      },
+    });
+  } catch (err) {
+    hardware.dispose();
+    throw err;
+  }
   const { scene, renderer } = managed;
   let rawPalette = managed.getPalette();
   let mono = getMonographPalette(rawPalette.isBasalt);
@@ -172,6 +179,8 @@ export async function mountParallelMechanism(
     const el = document.createElement("span");
     el.className = `wiki-mechanism-label ${labelKind}`;
     el.textContent = text;
+    el.style.left = "0px";
+    el.style.top = "0px";
     const isValue = labelKind.split(" ").includes("value");
     if (isPP && !isValue) {
       el.style.background = "transparent";
@@ -281,6 +290,14 @@ export async function mountParallelMechanism(
     return item;
   };
   const connect = (l: Line2, points: T.Vector3[]) => {
+    if (!l.visible && l.userData.linePointsSig !== undefined) return;
+    let sig = `${points.length}:`;
+    for (let i = 0; i < points.length; i++) {
+      const pt = points[i]!;
+      sig += `${Math.round(pt.x * 200)},${Math.round(pt.y * 200)},${Math.round(pt.z * 200)};`;
+    }
+    if (l.userData.linePointsSig === sig) return;
+    l.userData.linePointsSig = sig;
     setWidePolylinePoints(l, points);
   };
   const outsideRoute = (a: T.Vector3, b: T.Vector3, side: number) =>
@@ -497,7 +514,10 @@ export async function mountParallelMechanism(
   };
   const fmt = (x: number | string) => (x === "" ? "" : formatMathNumber(x));
   const paintGrid = (
-    t: Pick<Grid, "outlines" | "cells" | "numbers" | "cols" | "pitch" | "cellWidth"> & { role?: MatrixRole },
+    t: Pick<Grid, "outlines" | "cells" | "numbers" | "cols" | "pitch" | "cellWidth"> & {
+      group?: T.Group;
+      role?: MatrixRole;
+    },
     values: readonly (readonly (number | string)[])[],
     color: string | ((row: number, column: number) => string),
     amount = 1,
@@ -506,16 +526,23 @@ export async function mountParallelMechanism(
     selectedCell?: TpCellSelection | null,
     showOutline = true,
   ) => {
+    if (t.group && !t.group.visible) return;
     const tint = typeof color === "string" ? () => color : color;
     const baseRole: MatrixRole =
       typeof color === "string" ? asRole(color, t.role ?? "input") : asRole(tint(0, 0), t.role ?? "input");
     const frameInk = mono.roles[baseRole].ink;
+    const unfoldScale = 0.15 + 0.85 * unfold;
     t.outlines.forEach((wire, idx) => {
-      wire.scale.x = 0.15 + 0.85 * unfold;
-      wire.material.color.set(frameInk);
+      wire.scale.x = unfoldScale;
+      if (wire.userData.lastInk !== frameInk) {
+        wire.userData.lastInk = frameInk;
+        wire.material.color.set(frameInk);
+      }
       wire.visible = showOutline && unfold > 0.05 && (idx === 0 || baseRole === "input");
     });
     const dpr = renderer.getPixelRatio();
+    const themeBit = rawPalette.isBasalt ? 1 : 0;
+    const dprQ = Math.round(dpr * 100);
     t.cells.forEach((cell, i) => {
       const r = Math.floor(i / t.cols),
         c = i % t.cols,
@@ -525,37 +552,45 @@ export async function mountParallelMechanism(
       const cellRole = asRole(cellSpec, baseRole);
       const isEmpty = value === "";
       const isFocused = Boolean(selectedCell && selectedCell.row === r && selectedCell.col === c);
-      cell.position.x = (c - (t.cols - 1) / 2) * t.pitch * (0.15 + 0.85 * unfold);
+      cell.position.x = (c - (t.cols - 1) / 2) * t.pitch * unfoldScale;
       cell.position.z = 0.14 * Math.sin(written * Math.PI);
-      cell.scale.x = t.cellWidth * (0.15 + 0.85 * unfold);
+      cell.scale.x = t.cellWidth * unfoldScale;
       cell.scale.z = 0.08 + 0.08 * written + (isFocused ? 0.04 : 0);
 
       const shaderMat = cell.material;
       if (shaderMat.userData?.isMatrixCellShader) {
         const useCustomColor = !ROLE_SET.has(cellSpec) && cellSpec.startsWith("#");
-        syncMatrixCellMaterial(shaderMat, cellRole, rawPalette.isBasalt, {
-          written,
-          opacity: isEmpty ? 0.92 : 0.25 + 0.75 * written,
-          focused: isFocused,
-          empty: isEmpty,
-          pixelRatio: dpr,
-          ...(useCustomColor
-            ? {
-                customFill: rawPalette.isBasalt
-                  ? new T.Color(cellSpec).lerp(new T.Color(mono.paper), 0.72).getStyle()
-                  : new T.Color(cellSpec).lerp(new T.Color(mono.paper), 0.82).getStyle(),
-                customInk: cellSpec,
-              }
-            : {}),
-        });
+        const writtenQ = Math.round(written * 1000);
+        const paintSig = `${cellRole}:${themeBit}:${writtenQ}:${written >= 0.08 ? 1 : 0}:${written >= 0.98 ? 1 : 0}:${isEmpty ? 1 : 0}:${isFocused ? 1 : 0}:${dprQ}:${useCustomColor ? cellSpec : ""}`;
+        if (cell.userData.paintSig !== paintSig) {
+          cell.userData.paintSig = paintSig;
+          syncMatrixCellMaterial(shaderMat, cellRole, rawPalette.isBasalt, {
+            written,
+            opacity: isEmpty ? 0.92 : 0.25 + 0.75 * written,
+            focused: isFocused,
+            empty: isEmpty,
+            pixelRatio: dpr,
+            ...(useCustomColor
+              ? {
+                  customFill: rawPalette.isBasalt
+                    ? new T.Color(cellSpec).lerp(new T.Color(mono.paper), 0.72).getStyle()
+                    : new T.Color(cellSpec).lerp(new T.Color(mono.paper), 0.82).getStyle(),
+                  customInk: cellSpec,
+                }
+              : {}),
+          });
+        }
       }
       const numEl = t.numbers[i]!;
-      numEl.textContent = !isEmpty && written === 1 && unfold > 0.65 ? fmt(value) : "";
-      numEl.dataset.zero = value === 0 ? "true" : "false";
-      numEl.dataset.selected = isFocused ? "true" : "false";
+      const nextText = !isEmpty && written === 1 && unfold > 0.65 ? fmt(value) : "";
+      if (numEl.textContent !== nextText) numEl.textContent = nextText;
+      const nextZero = value === 0 ? "true" : "false";
+      if (numEl.dataset.zero !== nextZero) numEl.dataset.zero = nextZero;
+      const nextSel = isFocused ? "true" : "false";
+      if (numEl.dataset.selected !== nextSel) numEl.dataset.selected = nextSel;
       if (r === focus && !selectedCell) {
-        numEl.dataset.rowFocus = "true";
-      } else {
+        if (numEl.dataset.rowFocus !== "true") numEl.dataset.rowFocus = "true";
+      } else if (numEl.dataset.rowFocus !== undefined) {
         delete numEl.dataset.rowFocus;
       }
     });
@@ -2214,25 +2249,31 @@ export async function mountParallelMechanism(
         }
       }
     }
+    const nativeDpr = typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1;
+    const snapPx = (px: number) => (nativeDpr < 1.5 ? String(Math.round(px)) : px.toFixed(1));
+    const applyTransform = (caption: Caption, xPx: number, yPx: number) => {
+      const next = `translate3d(${snapPx(xPx)}px, ${snapPx(yPx)}px, 0) translate(-50%, -50%)`;
+      if (caption.lastTransform !== next) {
+        caption.lastTransform = next;
+        caption.el.style.transform = next;
+      }
+    };
     for (const caption of shown) {
       if (caption.el === header) {
-        caption.el.style.left = "50%";
-        caption.el.style.top = "32px";
+        applyTransform(caption, width * 0.5, 32);
         continue;
       }
       projected.copy(caption.point);
       caption.parent.localToWorld(projected);
       projected.project(camera);
       if (caption.el === footer) {
-        caption.el.style.left = "50%";
-        caption.el.style.top = `${Math.min(height - 34, ((1 - projected.y) * height) / 2).toFixed(2)}px`;
+        applyTransform(caption, width * 0.5, Math.min(height - 34, ((1 - projected.y) * height) / 2));
         continue;
       }
       const rawLeft = ((projected.x + 1) * width) / 2;
       const pad = caption.isValue ? 0 : Math.min(width / 2, (caption.halfWidth ?? 0) + 8);
       const clampedLeft = caption.isValue ? rawLeft : Math.max(pad, Math.min(width - pad, rawLeft));
-      caption.el.style.left = `${clampedLeft.toFixed(2)}px`;
-      caption.el.style.top = `${(((1 - projected.y) * height) / 2).toFixed(2)}px`;
+      applyTransform(caption, clampedLeft, ((1 - projected.y) * height) / 2);
     }
     host.dataset.drawCalls = String(renderer.info.render.calls);
     host.dataset.triangles = String(renderer.info.render.triangles);
@@ -2245,10 +2286,14 @@ export async function mountParallelMechanism(
     hardware.chips.forEach((chip, i) => {
       const lit = strategy ? strategy.glow(i, p) : !(kind === 0 && frame.stage !== i);
       const accentColor = strategy?.glowColor?.(i, p) ?? mono.roles.output.ink;
-      chip.material.color.set(lit ? accentColor : mono.outlineInk);
-      chip.material.emissive.set(lit ? accentColor : "#000000");
-      chip.material.emissiveIntensity = lit ? 0.16 : 0;
-      chip.material.opacity = lit ? 0.17 : 0.02;
+      const chipKey = `${lit ? 1 : 0}:${accentColor}:${rawPalette.isBasalt ? 1 : 0}`;
+      if (chip.userData.chipKey !== chipKey) {
+        chip.userData.chipKey = chipKey;
+        chip.material.color.set(lit ? accentColor : mono.outlineInk);
+        chip.material.emissive.set(lit ? accentColor : "#000000");
+        chip.material.emissiveIntensity = lit ? 0.22 : 0;
+        chip.material.opacity = lit ? 0.28 : 0.08;
+      }
       portFrames[i]!.visible = !strategy && (kind !== 0 || (!frame.setup && frame.stage === i));
       portFrames[i]!.material.opacity = 0.5;
       extraction[i]!.visible =
@@ -2287,7 +2332,10 @@ export async function mountParallelMechanism(
   managed.setResizeHandler((nextWidth, nextHeight) => {
     width = nextWidth;
     height = nextHeight;
-    for (const caption of captions) caption.halfWidth = undefined;
+    for (const caption of captions) {
+      caption.halfWidth = undefined;
+      caption.lastTransform = undefined;
+    }
     const base = strategy ? strategy.camera.half : kind === 0 ? 6.1 : 7.6;
     syncOrthoFrustum(camera, width, height, Math.max(base, (8 * height) / width));
     renderer.setSize(width, height);

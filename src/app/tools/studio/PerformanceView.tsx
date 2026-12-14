@@ -1,6 +1,7 @@
 import { ArrowUpRight, BookOpenText, ChartNoAxesCombined, FileChartColumn, FlaskConical } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { Model } from "../../../sim/modelspec/catalog";
+import { ensureKernelsLoaded, isKernelsLoaded } from "../../../sim/pareto/a3/kernels";
 import { models } from "../../../sim/pareto/a3/planning";
 import { CurrentRun } from "./CurrentRun";
 import { HistoricalCapacity } from "./HistoricalCapacity";
@@ -13,6 +14,7 @@ import { type Demand, requirements, type Workload } from "./performance";
 import { asPool, baseline, type Plan, type Solution } from "./plan";
 import { ReferenceExplorer } from "./ReferenceExplorer";
 import { ReplayPanel } from "./ReplayPanel";
+import { useSimDataHydration } from "./useSimDataHydration";
 
 function Metrics({ values }: { values: [string, string, string][] }) {
   return (
@@ -205,6 +207,25 @@ export default function Performance({
   select: (next: Section) => void;
 }) {
   const navigation = useRef<HTMLDivElement>(null);
+  const corpusHydration = useSimDataHydration(["corpus"]);
+  useEffect(() => {
+    if (typeof window === "undefined" || isKernelsLoaded()) return;
+    const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
+    if (conn?.saveData) return;
+    const warm = () => {
+      void ensureKernelsLoaded().catch(() => {});
+    };
+    const wnd = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof wnd.requestIdleCallback === "function") {
+      const handle = wnd.requestIdleCallback(warm, { timeout: 2000 });
+      return () => wnd.cancelIdleCallback?.(handle);
+    }
+    const timer = window.setTimeout(warm, 300);
+    return () => window.clearTimeout(timer);
+  }, []);
   const open = (v: Section) => {
     select(v);
     const top = navigation.current;
@@ -320,6 +341,19 @@ export default function Performance({
                 />
               ) : result.observed.length ? (
                 <HistoricalScales entries={result.observed} open={() => open("evidence")} />
+              ) : !corpusHydration.ready ? (
+                <div className="pf-unmatched" role={corpusHydration.error ? "alert" : "status"}>
+                  {corpusHydration.error ? (
+                    <>
+                      {corpusHydration.error.message}
+                      <button type="button" className="st-text" onClick={corpusHydration.retry}>
+                        重试载入公开实测
+                      </button>
+                    </>
+                  ) : (
+                    "正在载入公开实测基线…"
+                  )}
+                </div>
               ) : (
                 <div className="pf-unmatched">
                   暂无匹配实测。

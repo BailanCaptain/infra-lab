@@ -2,52 +2,20 @@ import { getCatalogModel, type Model } from "../../../sim/modelspec/catalog";
 import { parseDraftModelConfigJson } from "../../../sim/modelspec/modelResolution";
 import { bindCheckpoint } from "../../../sim/modelspec/modelslim";
 import { compactModelConfig } from "../workbenchHandoff";
+import { ARCHIVE_FORMAT, type Configuration, fileLimit, packDeployConfig } from "./deployPack";
 import { hubRepo, importConfig, tooLarge, withQuant } from "./importModel";
-import type { Workload } from "./performance";
-import { asPool, type Plan, solve } from "./plan";
+import { asPool, solve } from "./plan";
 import { readLoad, readPlan, settingsParams } from "./route";
 
-export interface Configuration {
-  m: Model;
-  s: Plan;
-  w: Workload;
-}
-export const fileLimit = 40 * 1024 * 1024;
-const format = "infra-lab/ascend-plan@1";
+export { type Configuration, fileLimit, packDeployConfig as pack };
+
+const format = ARCHIVE_FORMAT;
 export function readDraft(raw: string) {
   const clean = compactModelConfig(raw, 1024 * 1024);
   if (!clean.ok) throw Error(clean.reason);
   const parsed = parseDraftModelConfigJson(clean.compact);
   if (!parsed.ok) throw Error(parsed.error);
   return parsed.draft;
-}
-export function pack({ m, s, w }: Configuration, title: string) {
-  const preset = getCatalogModel(m.id);
-  if (!preset && !m.source.compactConfigJson) throw Error("请先提供可复算的模型配置。");
-  const params = settingsParams(s, w);
-  const record = {
-    format,
-    title: title.trim().slice(0, 100) || m.name,
-    model: {
-      id: preset?.id,
-      estimated: m.origin.kind === "estimate" || undefined,
-      name: m.name,
-      repo: m.origin.repo,
-      revision: m.origin.revision,
-      config: preset ? undefined : JSON.parse(m.source.compactConfigJson!),
-    },
-    weights:
-      m.quant?.kind === "modelscope"
-        ? m.quant
-        : m.quant
-          ? { modules: JSON.parse(m.quant.modules), repo: m.quant.repo, revision: m.quant.revision }
-          : undefined,
-    draft: s.draft ? JSON.parse(s.draft.compactConfigJson) : undefined,
-    settings: Object.fromEntries(params),
-  };
-  const output = JSON.stringify(record, null, 2);
-  if (tooLarge(output, fileLimit)) throw Error("方案文件超过 40 MiB。");
-  return output;
 }
 
 function object(value: unknown): value is Record<string, unknown> {

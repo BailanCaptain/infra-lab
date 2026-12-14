@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
@@ -6,6 +7,7 @@ import { runBuild } from "../scripts/wiki/build";
 import { diagramSpecSchema, renderDiagram } from "../scripts/wiki/diagrams";
 import { saveRawSnapshot } from "../scripts/wiki/raw";
 import { handbookFixture, wikiFixture } from "../scripts/wiki/test-fixture";
+import { handlePages } from "./pages";
 import { readKnowledgeSnapshot, readReaderSnapshot } from "./snapshot";
 
 const fixtures: ReturnType<typeof wikiFixture>[] = [];
@@ -79,4 +81,35 @@ it("读者缓存不能让问答绕过未引用坏图的严格检查", async () =
   f.write("wiki/diagrams/bad.yaml", "id: bad\ncaption: 未写完\n");
   expect((await readReaderSnapshot(f.root)).registry.pages).toHaveLength(1);
   await expect(readKnowledgeSnapshot(f.root)).rejects.toThrow("图 spec 不合法");
+});
+
+it("瘦身清单 /api/wiki/pages 不内联 SVG，单页详情 /api/wiki/pages/:id 按需返回该页引用的图", async () => {
+  const f = fixtureWithDiagram();
+  const server = createServer((req, res) => {
+    void handlePages(req, res, f.root);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("no addr");
+    const base = `http://127.0.0.1:${addr.port}`;
+    const manifest = (await (await fetch(`${base}/api/wiki/pages`)).json()) as {
+      kind: string;
+      diagrams?: unknown;
+      registry: { pages: { id: string }[] };
+    };
+    expect(manifest.kind).toBe("manifest");
+    expect(manifest.diagrams).toBeUndefined();
+
+    const detail = (await (await fetch(`${base}/api/wiki/pages/a`)).json()) as {
+      id: string;
+      diagrams: { id: string; svg: string }[];
+      packedCompiled?: unknown;
+    };
+    expect(detail.id).toBe("a");
+    expect(detail.packedCompiled).toBeDefined();
+    expect(detail.diagrams).toEqual([{ id: "demo", svg: expect.stringContaining("<title>演示</title>") }]);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

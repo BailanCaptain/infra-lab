@@ -25,12 +25,21 @@ import {
   isPureStaticDeployment,
   resolveFallbackEvidencePageId,
   useOptionalWikiAssistant,
+  useOptionalWikiChatStore,
 } from "./assistant-context";
-import { type ChatState, useChat } from "./chat-controller";
+import {
+  bindPageHideFlush,
+  type ChatController,
+  type ChatState,
+  createChatController,
+} from "./chat-controller";
 import type { EvidenceViewController } from "./EvidencePane";
+import type { WikiPanelTab } from "./panel-types";
 import { ReaderResizeHandle } from "./ReaderResizeHandle";
 import type { ReviewSummary } from "./ReviewPane";
 import { tabIndexAfterKey } from "./tablist";
+
+export type { WikiPanelTab };
 
 const loadChatPane = async () => ({ default: (await import("./ChatDrawer")).ChatPane });
 const loadEvidencePane = async () => ({ default: (await import("./EvidencePane")).EvidencePane });
@@ -40,7 +49,6 @@ const DropPane = lazy(async () => ({ default: (await import("./DropPane")).DropP
 const ReviewPane = lazy(async () => ({ default: (await import("./ReviewPane")).ReviewPane }));
 const StatusPane = lazy(async () => ({ default: (await import("./StatusPane")).StatusPane }));
 
-export type WikiPanelTab = "chat" | "evidence" | "drop" | "review" | "status";
 const TABS: {
   id: WikiPanelTab;
   label: string;
@@ -94,6 +102,7 @@ export interface WikiPanelProps {
   backendAvailable?: BackendAvailability | undefined;
   currentId?: string | undefined;
   chat?: ChatState | undefined;
+  chatStore?: ChatController | undefined;
   evidenceController?: EvidenceViewController | undefined;
   layout?: "closed" | WikiPanelTab | undefined;
   lastTriggerRef?: RefObject<HTMLElement | null> | undefined;
@@ -104,15 +113,21 @@ export interface WikiPanelProps {
 }
 
 export function WikiPanel(props: WikiPanelProps) {
+  const contextChatStore = useOptionalWikiChatStore();
   if (props.chat) {
     return <WikiPanelView {...props} chat={props.chat} />;
+  }
+  const activeStore = props.chatStore ?? contextChatStore;
+  if (activeStore) {
+    return <WikiPanelView {...props} chatStore={activeStore} />;
   }
   return <WikiPanelStandalone {...props} />;
 }
 
 function WikiPanelStandalone(props: WikiPanelProps) {
-  const chat = useChat();
-  return <WikiPanelView {...props} chat={chat} />;
+  const [localStore] = useState<ChatController>(() => createChatController());
+  useEffect(() => bindPageHideFlush(window, localStore), [localStore]);
+  return <WikiPanelView {...props} chatStore={localStore} />;
 }
 
 function WikiPanelView({
@@ -121,12 +136,13 @@ function WikiPanelView({
   backendAvailable: backendAvailableProp,
   currentId,
   chat,
+  chatStore,
   evidenceController,
   layout,
   lastTriggerRef,
   onRefresh,
   onLayout,
-}: Omit<WikiPanelProps, "chat"> & { chat: ChatState }) {
+}: WikiPanelProps) {
   const storeBackendAvailable = useSyncExternalStore(
     subscribeBackendAvailability,
     getBackendAvailability,
@@ -417,7 +433,10 @@ function WikiPanelView({
             aria-label="关闭"
             data-testid="chat-close"
             onClick={() => {
-              if (shouldStopChatOnPanelClose(tab)) chat.stop();
+              if (shouldStopChatOnPanelClose(tab)) {
+                if (chat) chat.stop();
+                else chatStore?.stop();
+              }
               closePanel();
             }}
           >
@@ -460,6 +479,7 @@ function WikiPanelView({
           <ChatPane
             id={panelIdOf("chat")}
             chat={chat}
+            chatStore={chatStore}
             backendAvailable={effectiveBackend}
             currentId={currentId}
             hidden={tab !== "chat"}

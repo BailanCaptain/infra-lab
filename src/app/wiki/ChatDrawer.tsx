@@ -11,7 +11,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { QUALITY_LABELS } from "../../content/wiki/answer-quality";
 import { findByAlias } from "../../content/wiki/index";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
@@ -24,19 +24,33 @@ import {
   subscribeBackendAvailability,
 } from "./api";
 import { ChatMarkdown } from "./ChatMarkdown";
-import type { ChatState, PendingChatAttachment } from "./chat-controller";
+import {
+  type ChatComposerSlice,
+  type ChatController,
+  type ChatMessage,
+  type ChatState,
+  type ChatTranscriptSlice,
+  type PendingChatAttachment,
+  useChatComposer,
+  useChatTranscript,
+} from "./chat-controller";
 import type { Msg, TraceVersions, TraceView } from "./chat-history";
-import { requestOpenQuickSearch } from "./QuickSearch";
+import { requestOpenQuickSearch } from "./quickSearchEvents";
 import { WikiContentLink } from "./WikiLink";
 
 export {
   bindPageHideFlush,
   type ChatAnalysisPayload,
+  type ChatComposerSlice,
+  type ChatController,
   type ChatControllerDeps,
   type ChatState,
+  type ChatTranscriptSlice,
   createChatController,
   type PendingChatAttachment,
   useChat,
+  useChatComposer,
+  useChatTranscript,
 } from "./chat-controller";
 
 export function handleChatFormSubmit(
@@ -356,46 +370,343 @@ function CopyReplyButton({ text }: { text: string }) {
   );
 }
 
-export function ChatPane({
-  id,
-  chat,
-  backendAvailable: backendAvailableProp,
+const ChatMessageBubble = memo(function ChatMessageBubble({
+  msg: m,
+  currentId,
+  disableRetry,
+  isBackendUnavailable,
+  retryFailedMessage,
+  onReview,
+}: {
+  msg: ChatMessage;
+  currentId?: string | undefined;
+  disableRetry: boolean;
+  isBackendUnavailable: boolean;
+  retryFailedMessage?: ((key: string) => Promise<void>) | undefined;
+  onReview: (id: string) => void;
+}) {
+  return (
+    <div className={`wiki-chat-msg is-${m.role}`}>
+      {m.role === "agent" && <div className="wiki-chat-author">知识库助手</div>}
+      {(m.revision || !!m.reading?.length || m.model) && (
+        <details className="wiki-chat-meta">
+          <summary>来源与检索过程</summary>
+          {m.revision && (
+            <p className="wiki-chat-reading" data-testid="chat-version">
+              知识版本 {m.revision.slice(0, 12)}
+              {m.online && <span data-testid="chat-online"> · 本轮可联网</span>}
+            </p>
+          )}
+          {m.reading && m.reading.length > 0 && (
+            <p className="wiki-chat-reading">
+              {m.status === "pending" ? "正在读" : "已读取"}：{m.reading.join("、")}
+            </p>
+          )}
+          {(m.model?.answeredBy || m.model?.requested) && (
+            <p className="wiki-chat-reading" data-testid="chat-model">
+              {m.model.answeredBy
+                ? `作答模型 ${m.model.answeredBy}`
+                : `请求模型 ${m.model.requested}（CLI 未返回实际模型回执）`}
+            </p>
+          )}
+        </details>
+      )}
+      {m.versionNotice && (
+        <p role="status" className="wiki-chat-uncited" data-testid="chat-version-notice">
+          {m.versionNotice}
+        </p>
+      )}
+      {m.model?.switched && (
+        <p role="status" className="wiki-chat-uncited" data-testid="chat-model-notice">
+          {modelNotice(m.model)}
+        </p>
+      )}
+      {m.toolNotice && (
+        <p role="status" className="wiki-chat-uncited" data-testid="chat-tool-notice">
+          {m.toolNotice}
+        </p>
+      )}
+      {m.trace && <TraceResult trace={m.trace} />}
+      {m.role === "agent" ? (
+        m.text ? (
+          <ChatMarkdown text={m.text} currentId={currentId} />
+        ) : m.status !== "interrupted" && m.status !== "failed" ? (
+          <p className="wiki-chat-thinking" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </p>
+        ) : null
+      ) : (
+        <UserMessageContent text={m.text} />
+      )}
+      {m.role === "agent" &&
+        (m.status === "failed" || m.status === "interrupted") &&
+        (m.retryAttachment !== undefined || m.rawDraft !== undefined) &&
+        retryFailedMessage && (
+          <div className="w-row">
+            <button
+              type="button"
+              className="w-btn"
+              data-testid="chat-retry-failed"
+              disabled={disableRetry}
+              onClick={() => void retryFailedMessage(m.key)}
+            >
+              重试发送
+            </button>
+          </div>
+        )}
+      {m.status === "interrupted" && (
+        <p className="wiki-chat-uncited" role="status">
+          回答已中断，已收到的内容保留在这里。可以重新提问。
+        </p>
+      )}
+      {m.uncited && (
+        <p className="wiki-chat-uncited" data-testid="chat-uncited">
+          引用检查未通过：{m.citationReason ?? "没有可核对的知识库引用"}
+          。这段回答未经本库核对，暂不能存进 Wiki。
+        </p>
+      )}
+      {m.uncovered && (
+        <p className="wiki-chat-uncovered" data-testid="chat-uncovered">
+          未收录：模型说知识库里没有这部分内容。回答里没带页面引用的说法来自模型自身知识，未经本库核对。
+        </p>
+      )}
+      {m.gapNotice && (
+        <p role="status" className="wiki-chat-reading" data-testid="chat-gap">
+          {m.gapNotice}
+        </p>
+      )}
+      {m.quality && !(m.quality.status === "checked" && m.quality.decision.satisfied === true) && (
+        <p
+          role="status"
+          className={m.quality.status === "checking" ? "wiki-chat-reading" : "wiki-chat-uncited"}
+          data-testid="chat-quality"
+        >
+          {m.quality.status === "checking"
+            ? "正在独立核对回答与知识库材料…"
+            : m.quality.status === "unavailable"
+              ? "独立核对未完成，本回答尚未经质量判定。"
+              : `独立核对：${QUALITY_LABELS[m.quality.decision.classification] ?? "已完成核对"}。${m.quality.decision.reason}（模型判断，仅限所查材料）`}
+        </p>
+      )}
+      {((m.role === "agent" && (m.status === "complete" || Boolean(m.answerId))) ||
+        (m.quality?.status === "checked" && m.quality.decision.satisfied === true) ||
+        !!m.related?.length) && (
+        <div className="wiki-chat-card-footer">
+          {((m.role === "agent" && (m.status === "complete" || Boolean(m.answerId))) ||
+            (m.quality?.status === "checked" && m.quality.decision.satisfied === true)) && (
+            <div className="w-row wiki-chat-msg-actions" data-testid="chat-msg-actions">
+              {m.role === "agent" && (m.status === "complete" || Boolean(m.answerId)) && m.text && (
+                <CopyReplyButton text={m.text} />
+              )}
+              {m.role === "agent" &&
+                (m.status === "complete" || Boolean(m.answerId)) &&
+                !isBackendUnavailable &&
+                m.answerId && <AnswerSave answerId={m.answerId} onReview={onReview} />}
+              {m.quality?.status === "checked" && m.quality.decision.satisfied === true && (
+                <details
+                  className="wiki-chat-quality-details wiki-chat-quality-ok"
+                  data-testid="chat-quality"
+                >
+                  <summary>
+                    独立核对：{QUALITY_LABELS[m.quality.decision.classification] ?? "已完成核对"}
+                  </summary>
+                  <p role="status">{m.quality.decision.reason}（模型判断，仅限所查材料）</p>
+                </details>
+              )}
+            </div>
+          )}
+          {!!m.related?.length && (
+            <nav className="wiki-chat-related" data-testid="chat-related" aria-label="接着可以看">
+              <strong>接着可以看</strong>
+              <ul>
+                {m.related.map((page) => (
+                  <li key={page.id}>
+                    <WikiContentLink href={page.href} currentId={currentId} title={page.note}>
+                      {page.title}
+                    </WikiContentLink>
+                    <span> · {page.note}</span>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+        </div>
+      )}
+    </div>
+  );
+});
+
+const ChatComposerForm = memo(function ChatComposerForm({
+  input,
+  setInput,
+  pendingAttachment,
+  setPendingAttachment,
+  busy,
+  send,
+  stop,
+  isOffline,
+  isServiceDown,
+  isBackendUnavailable,
+  hidden,
+}: {
+  input: string;
+  setInput: (value: string) => void;
+  pendingAttachment?: PendingChatAttachment | null | undefined;
+  setPendingAttachment?: ((attachment: PendingChatAttachment | null) => void) | undefined;
+  busy: boolean;
+  send: (preset?: string) => Promise<void>;
+  stop: () => void;
+  isOffline: boolean;
+  isServiceDown: boolean;
+  isBackendUnavailable: boolean;
+  hidden: boolean;
+}) {
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const quoteAttachment = isQuoteAttachment(pendingAttachment) ? pendingAttachment : null;
+  const diagnosticAttachment = pendingAttachment && !quoteAttachment ? pendingAttachment : null;
+  const prevHiddenRef = useRef(true);
+  const prevAttachmentRef = useRef<PendingChatAttachment | null | undefined>(null);
+  useEffect(() => {
+    const becameVisible = prevHiddenRef.current && !hidden;
+    const attachmentArrived = pendingAttachment !== null && pendingAttachment !== prevAttachmentRef.current;
+    prevHiddenRef.current = hidden;
+    prevAttachmentRef.current = pendingAttachment;
+    if (hidden || isBackendUnavailable) return;
+    if (!becameVisible && !attachmentArrived) return;
+    const raf = requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [hidden, isBackendUnavailable, pendingAttachment]);
+
+  return (
+    <>
+      {diagnosticAttachment && (
+        <PendingAttachmentCard
+          attachment={diagnosticAttachment}
+          onDismiss={setPendingAttachment ? () => setPendingAttachment(null) : undefined}
+        />
+      )}
+
+      <form
+        className="wiki-chat-input"
+        onSubmit={(e) => handleChatFormSubmit(e, isBackendUnavailable, () => void send())}
+      >
+        {quoteAttachment && (
+          <PendingQuoteChip
+            attachment={quoteAttachment}
+            onDismiss={setPendingAttachment ? () => setPendingAttachment(null) : undefined}
+          />
+        )}
+        <textarea
+          ref={inputRef}
+          value={input}
+          aria-label="输入问题"
+          data-testid="chat-input"
+          placeholder={
+            isOffline
+              ? "当前为静态离线模式，请按 Ctrl+K 检索或复制上方诊断摘要"
+              : isServiceDown
+                ? SERVICE_DOWN_CHAT_HINT
+                : busy
+                  ? "回答中…"
+                  : quoteAttachment
+                    ? "围绕上方引用片段继续追问机制、源码或边界…"
+                    : "问一个概念，或粘贴异常 / traceback"
+          }
+          rows={2}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => handleChatInputKeyDown(e, isBackendUnavailable, () => void send())}
+        />
+        <div className="w-bar wiki-chat-compose-foot">
+          <small className="w-note">
+            {isOffline
+              ? "可使用 Ctrl+K 全站检索知识库"
+              : isServiceDown
+                ? "启动服务后点上方「重新连接」，已敲草稿与诊断附件会自动保留"
+                : "Enter 发送 · Shift + Enter 换行"}
+          </small>
+          {busy ? (
+            <button type="button" className="wiki-chat-stop-btn" aria-label="停止回答" onClick={stop}>
+              <Square size={12} aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="submit"
+              className="wiki-chat-send-btn"
+              data-testid="chat-send"
+              aria-label="发送"
+              disabled={isBackendUnavailable || (!input.trim() && !pendingAttachment)}
+            >
+              <ArrowUp size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </form>
+    </>
+  );
+});
+
+function ChatComposerStoreBound({
+  chatStore,
+  isOffline,
+  isServiceDown,
+  isBackendUnavailable,
+  hidden,
+}: {
+  chatStore: ChatController;
+  isOffline: boolean;
+  isServiceDown: boolean;
+  isBackendUnavailable: boolean;
+  hidden: boolean;
+}) {
+  const composer: ChatComposerSlice = useChatComposer(chatStore);
+  return (
+    <ChatComposerForm
+      input={composer.input}
+      setInput={composer.setInput}
+      pendingAttachment={composer.pendingAttachment}
+      setPendingAttachment={composer.setPendingAttachment}
+      busy={composer.busy}
+      send={composer.send}
+      stop={composer.stop}
+      isOffline={isOffline}
+      isServiceDown={isServiceDown}
+      isBackendUnavailable={isBackendUnavailable}
+      hidden={hidden}
+    />
+  );
+}
+
+function ChatTranscriptArea({
+  transcript,
   currentId,
   hidden,
+  isOffline,
+  isServiceDown,
+  isBackendUnavailable,
   onReview,
   onOpenEvidence,
 }: {
-  id: string;
-  chat: ChatState;
-  backendAvailable?: BackendAvailability | undefined;
+  transcript: {
+    msgs: ChatMessage[];
+    busy: boolean;
+    storageError: string;
+    clear?: (() => void) | undefined;
+    send: (preset?: string) => Promise<void>;
+    retryFailedMessage?: ((key: string) => Promise<void>) | undefined;
+  };
   currentId?: string | undefined;
   hidden: boolean;
+  isOffline: boolean;
+  isServiceDown: boolean;
+  isBackendUnavailable: boolean;
   onReview: (id: string) => void;
   onOpenEvidence?: (() => void) | undefined;
 }) {
-  const storeBackendAvailable = useSyncExternalStore(
-    subscribeBackendAvailability,
-    getBackendAvailability,
-    getBackendAvailability,
-  );
-  const effectiveBackend = backendAvailableProp ?? storeBackendAvailable;
-  const isOffline = effectiveBackend === "offline";
-  const isServiceDown = effectiveBackend === "service-down";
-  const isBackendUnavailable = isOffline || isServiceDown;
-
-  const {
-    msgs,
-    input,
-    setInput,
-    pendingAttachment,
-    setPendingAttachment,
-    retryFailedMessage,
-    clear,
-    busy,
-    send,
-    stop,
-    storageError,
-  } = chat;
+  const { msgs, busy, storageError, clear, send, retryFailedMessage } = transcript;
   const currentEntry = useMemo(() => (currentId ? findByAlias(currentId) : undefined), [currentId]);
   const currentTitle = currentEntry ? pageDisplayTitle(currentEntry) : undefined;
   const shortCurrentTitle = currentTitle ? currentTitle.split(/[：:]/)[0]?.trim() || currentTitle : undefined;
@@ -414,30 +725,14 @@ export function ChatPane({
     msgs.at(-1)?.role === "agent" &&
     msgs.at(-1)?.status === "complete";
   const log = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const follow = useRef(true);
-  const quoteAttachment = isQuoteAttachment(pendingAttachment) ? pendingAttachment : null;
-  const diagnosticAttachment = pendingAttachment && !quoteAttachment ? pendingAttachment : null;
   useEffect(() => {
     if (hidden || !msgs.length || !follow.current || !log.current) return;
     log.current.scrollTop = log.current.scrollHeight;
   }, [msgs, hidden]);
-  const prevHiddenRef = useRef(true);
-  const prevAttachmentRef = useRef<PendingChatAttachment | null | undefined>(null);
-  useEffect(() => {
-    const becameVisible = prevHiddenRef.current && !hidden;
-    const attachmentArrived = pendingAttachment !== null && pendingAttachment !== prevAttachmentRef.current;
-    prevHiddenRef.current = hidden;
-    prevAttachmentRef.current = pendingAttachment;
-    if (hidden || isBackendUnavailable) return;
-    if (!becameVisible && !attachmentArrived) return;
-    const raf = requestAnimationFrame(() => {
-      inputRef.current?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [hidden, isBackendUnavailable, pendingAttachment]);
+
   return (
-    <div id={id} className="w-pane wiki-chat" role="tabpanel" aria-label="问答" hidden={hidden}>
+    <>
       <div className="w-head w-bar">
         <span
           className="w-tag is-border wiki-chat-context-pill"
@@ -555,157 +850,20 @@ export function ChatPane({
             )}
           </div>
         )}
-        {msgs.map((m) => (
-          <div key={m.key} className={`wiki-chat-msg is-${m.role}`}>
-            {m.role === "agent" && <div className="wiki-chat-author">知识库助手</div>}
-            {(m.revision || !!m.reading?.length || m.model) && (
-              <details className="wiki-chat-meta">
-                <summary>来源与检索过程</summary>
-                {m.revision && (
-                  <p className="wiki-chat-reading" data-testid="chat-version">
-                    知识版本 {m.revision.slice(0, 12)}
-                    {m.online && <span data-testid="chat-online"> · 本轮可联网</span>}
-                  </p>
-                )}
-                {m.reading && m.reading.length > 0 && (
-                  <p className="wiki-chat-reading">
-                    {m.status === "pending" ? "正在读" : "已读取"}：{m.reading.join("、")}
-                  </p>
-                )}
-                {(m.model?.answeredBy || m.model?.requested) && (
-                  <p className="wiki-chat-reading" data-testid="chat-model">
-                    {m.model.answeredBy
-                      ? `作答模型 ${m.model.answeredBy}`
-                      : `请求模型 ${m.model.requested}（CLI 未返回实际模型回执）`}
-                  </p>
-                )}
-              </details>
-            )}
-            {m.versionNotice && (
-              <p role="status" className="wiki-chat-uncited" data-testid="chat-version-notice">
-                {m.versionNotice}
-              </p>
-            )}
-            {m.model?.switched && (
-              <p role="status" className="wiki-chat-uncited" data-testid="chat-model-notice">
-                {modelNotice(m.model)}
-              </p>
-            )}
-            {m.toolNotice && (
-              <p role="status" className="wiki-chat-uncited" data-testid="chat-tool-notice">
-                {m.toolNotice}
-              </p>
-            )}
-            {m.trace && <TraceResult trace={m.trace} />}
-            {m.role === "agent" ? (
-              m.text ? (
-                <ChatMarkdown text={m.text} currentId={currentId} />
-              ) : m.status !== "interrupted" && m.status !== "failed" ? (
-                <p className="wiki-chat-thinking" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </p>
-              ) : null
-            ) : (
-              <UserMessageContent text={m.text} />
-            )}
-            {m.role === "agent" &&
-              (m.status === "failed" || m.status === "interrupted") &&
-              (m.retryAttachment !== undefined || m.rawDraft !== undefined) &&
-              retryFailedMessage && (
-                <div className="w-row">
-                  <button
-                    type="button"
-                    className="w-btn"
-                    data-testid="chat-retry-failed"
-                    disabled={busy || isBackendUnavailable}
-                    onClick={() => void retryFailedMessage(m.key)}
-                  >
-                    重试发送
-                  </button>
-                </div>
-              )}
-            {m.status === "interrupted" && (
-              <p className="wiki-chat-uncited" role="status">
-                回答已中断，已收到的内容保留在这里。可以重新提问。
-              </p>
-            )}
-            {m.uncited && (
-              <p className="wiki-chat-uncited" data-testid="chat-uncited">
-                引用检查未通过：{m.citationReason ?? "没有可核对的知识库引用"}
-                。这段回答未经本库核对，暂不能存进 Wiki。
-              </p>
-            )}
-            {m.uncovered && (
-              <p className="wiki-chat-uncovered" data-testid="chat-uncovered">
-                未收录：模型说知识库里没有这部分内容。回答里没带页面引用的说法来自模型自身知识，未经本库核对。
-              </p>
-            )}
-            {m.gapNotice && (
-              <p role="status" className="wiki-chat-reading" data-testid="chat-gap">
-                {m.gapNotice}
-              </p>
-            )}
-            {m.quality && !(m.quality.status === "checked" && m.quality.decision.satisfied === true) && (
-              <p
-                role="status"
-                className={m.quality.status === "checking" ? "wiki-chat-reading" : "wiki-chat-uncited"}
-                data-testid="chat-quality"
-              >
-                {m.quality.status === "checking"
-                  ? "正在独立核对回答与知识库材料…"
-                  : m.quality.status === "unavailable"
-                    ? "独立核对未完成，本回答尚未经质量判定。"
-                    : `独立核对：${QUALITY_LABELS[m.quality.decision.classification] ?? "已完成核对"}。${m.quality.decision.reason}（模型判断，仅限所查材料）`}
-              </p>
-            )}
-            {((m.role === "agent" && (m.status === "complete" || Boolean(m.answerId))) ||
-              (m.quality?.status === "checked" && m.quality.decision.satisfied === true) ||
-              !!m.related?.length) && (
-              <div className="wiki-chat-card-footer">
-                {((m.role === "agent" && (m.status === "complete" || Boolean(m.answerId))) ||
-                  (m.quality?.status === "checked" && m.quality.decision.satisfied === true)) && (
-                  <div className="w-row wiki-chat-msg-actions" data-testid="chat-msg-actions">
-                    {m.role === "agent" && (m.status === "complete" || Boolean(m.answerId)) && m.text && (
-                      <CopyReplyButton text={m.text} />
-                    )}
-                    {m.role === "agent" &&
-                      (m.status === "complete" || Boolean(m.answerId)) &&
-                      !isBackendUnavailable &&
-                      m.answerId && <AnswerSave answerId={m.answerId} onReview={onReview} />}
-                    {m.quality?.status === "checked" && m.quality.decision.satisfied === true && (
-                      <details
-                        className="wiki-chat-quality-details wiki-chat-quality-ok"
-                        data-testid="chat-quality"
-                      >
-                        <summary>
-                          独立核对：{QUALITY_LABELS[m.quality.decision.classification] ?? "已完成核对"}
-                        </summary>
-                        <p role="status">{m.quality.decision.reason}（模型判断，仅限所查材料）</p>
-                      </details>
-                    )}
-                  </div>
-                )}
-                {!!m.related?.length && (
-                  <nav className="wiki-chat-related" data-testid="chat-related" aria-label="接着可以看">
-                    <strong>接着可以看</strong>
-                    <ul>
-                      {m.related.map((page) => (
-                        <li key={page.id}>
-                          <WikiContentLink href={page.href} currentId={currentId} title={page.note}>
-                            {page.title}
-                          </WikiContentLink>
-                          <span> · {page.note}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </nav>
-                )}
-              </div>
-            )}
-          </div>
-        ))}
+        {msgs.map((m) => {
+          const canRetry = m.status === "failed" || m.status === "interrupted";
+          return (
+            <ChatMessageBubble
+              key={m.key}
+              msg={m}
+              currentId={currentId}
+              disableRetry={canRetry ? busy || isBackendUnavailable : false}
+              isBackendUnavailable={isBackendUnavailable}
+              retryFailedMessage={retryFailedMessage}
+              onReview={onReview}
+            />
+          );
+        })}
         {showFollowupPills && (
           <div className="w-col" data-testid="chat-followups">
             <span className="w-row w-note w-bold">
@@ -721,69 +879,126 @@ export function ChatPane({
           </div>
         )}
       </div>
+    </>
+  );
+}
 
-      {diagnosticAttachment && (
-        <PendingAttachmentCard
-          attachment={diagnosticAttachment}
-          onDismiss={setPendingAttachment ? () => setPendingAttachment(null) : undefined}
-        />
-      )}
+function ChatTranscriptStoreBound({
+  chatStore,
+  currentId,
+  hidden,
+  isOffline,
+  isServiceDown,
+  isBackendUnavailable,
+  onReview,
+  onOpenEvidence,
+}: {
+  chatStore: ChatController;
+  currentId?: string | undefined;
+  hidden: boolean;
+  isOffline: boolean;
+  isServiceDown: boolean;
+  isBackendUnavailable: boolean;
+  onReview: (id: string) => void;
+  onOpenEvidence?: (() => void) | undefined;
+}) {
+  const transcript: ChatTranscriptSlice = useChatTranscript(chatStore);
+  return (
+    <ChatTranscriptArea
+      transcript={transcript}
+      currentId={currentId}
+      hidden={hidden}
+      isOffline={isOffline}
+      isServiceDown={isServiceDown}
+      isBackendUnavailable={isBackendUnavailable}
+      onReview={onReview}
+      onOpenEvidence={onOpenEvidence}
+    />
+  );
+}
 
-      <form
-        className="wiki-chat-input"
-        onSubmit={(e) => handleChatFormSubmit(e, isBackendUnavailable, () => void send())}
-      >
-        {quoteAttachment && (
-          <PendingQuoteChip
-            attachment={quoteAttachment}
-            onDismiss={setPendingAttachment ? () => setPendingAttachment(null) : undefined}
+export function ChatPane({
+  id,
+  chat,
+  chatStore,
+  backendAvailable: backendAvailableProp,
+  currentId,
+  hidden,
+  onReview,
+  onOpenEvidence,
+}: {
+  id: string;
+  chat?: ChatState | undefined;
+  chatStore?: ChatController | undefined;
+  backendAvailable?: BackendAvailability | undefined;
+  currentId?: string | undefined;
+  hidden: boolean;
+  onReview: (id: string) => void;
+  onOpenEvidence?: (() => void) | undefined;
+}) {
+  const storeBackendAvailable = useSyncExternalStore(
+    subscribeBackendAvailability,
+    getBackendAvailability,
+    getBackendAvailability,
+  );
+  const effectiveBackend = backendAvailableProp ?? storeBackendAvailable;
+  const isOffline = effectiveBackend === "offline";
+  const isServiceDown = effectiveBackend === "service-down";
+  const isBackendUnavailable = isOffline || isServiceDown;
+
+  if (!chat && !chatStore) {
+    return <div id={id} className="w-pane wiki-chat" role="tabpanel" aria-label="问答" hidden={hidden} />;
+  }
+
+  return (
+    <div id={id} className="w-pane wiki-chat" role="tabpanel" aria-label="问答" hidden={hidden}>
+      {chat ? (
+        <>
+          <ChatTranscriptArea
+            transcript={chat}
+            currentId={currentId}
+            hidden={hidden}
+            isOffline={isOffline}
+            isServiceDown={isServiceDown}
+            isBackendUnavailable={isBackendUnavailable}
+            onReview={onReview}
+            onOpenEvidence={onOpenEvidence}
           />
-        )}
-        <textarea
-          ref={inputRef}
-          value={input}
-          aria-label="输入问题"
-          data-testid="chat-input"
-          placeholder={
-            isOffline
-              ? "当前为静态离线模式，请按 Ctrl+K 检索或复制上方诊断摘要"
-              : isServiceDown
-                ? SERVICE_DOWN_CHAT_HINT
-                : busy
-                  ? "回答中…"
-                  : quoteAttachment
-                    ? "围绕上方引用片段继续追问机制、源码或边界…"
-                    : "问一个概念，或粘贴异常 / traceback"
-          }
-          rows={2}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => handleChatInputKeyDown(e, isBackendUnavailable, () => void send())}
-        />
-        <div className="w-bar wiki-chat-compose-foot">
-          <small className="w-note">
-            {isOffline
-              ? "可使用 Ctrl+K 全站检索知识库"
-              : isServiceDown
-                ? "启动服务后点上方「重新连接」，已敲草稿与诊断附件会自动保留"
-                : "Enter 发送 · Shift + Enter 换行"}
-          </small>
-          {busy ? (
-            <button type="button" className="wiki-chat-stop-btn" aria-label="停止回答" onClick={stop}>
-              <Square size={12} aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="submit"
-              className="wiki-chat-send-btn"
-              data-testid="chat-send"
-              aria-label="发送"
-              disabled={isBackendUnavailable || (!input.trim() && !pendingAttachment)}
-            >
-              <ArrowUp size={15} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </form>
+          <ChatComposerForm
+            input={chat.input}
+            setInput={chat.setInput}
+            pendingAttachment={chat.pendingAttachment}
+            setPendingAttachment={chat.setPendingAttachment}
+            busy={chat.busy}
+            send={chat.send}
+            stop={chat.stop}
+            isOffline={isOffline}
+            isServiceDown={isServiceDown}
+            isBackendUnavailable={isBackendUnavailable}
+            hidden={hidden}
+          />
+        </>
+      ) : (
+        <>
+          <ChatTranscriptStoreBound
+            chatStore={chatStore!}
+            currentId={currentId}
+            hidden={hidden}
+            isOffline={isOffline}
+            isServiceDown={isServiceDown}
+            isBackendUnavailable={isBackendUnavailable}
+            onReview={onReview}
+            onOpenEvidence={onOpenEvidence}
+          />
+          <ChatComposerStoreBound
+            chatStore={chatStore!}
+            isOffline={isOffline}
+            isServiceDown={isServiceDown}
+            isBackendUnavailable={isBackendUnavailable}
+            hidden={hidden}
+          />
+        </>
+      )}
     </div>
   );
 }

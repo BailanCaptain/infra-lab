@@ -1,10 +1,9 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { Link, useLocation } from "react-router";
-import { getReaderState, subscribeReader } from "../content/wiki/index";
-import { resolveCanonicalPageId } from "../content/wiki/schema";
+import { isPlainPrimaryLinkClick } from "../content/wiki/links";
+import { getBootstrapReaderMeta, subscribeBootstrapReaderMeta } from "../content/wiki/reader-bootstrap";
 import { studioSessionKey } from "./tools/studio/session";
 import { FIRST_PAGE_ID, useLastReadPageId } from "./wiki/readingProgressStore";
-import { isPlainPrimaryLinkClick } from "./wiki/WikiLink";
 
 const ENTRANCES = [
   {
@@ -72,12 +71,17 @@ export function SiteNav() {
   const { pathname, search } = location;
   const studio = currentStudio(pathname, search);
   const current = resolveSiteNavCurrent(pathname);
-  const { pages, skipped } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
+  const { canonicalByRouteId } = useSyncExternalStore(
+    subscribeBootstrapReaderMeta,
+    getBootstrapReaderMeta,
+    getBootstrapReaderMeta,
+  );
   const rawLastReadId = useLastReadPageId();
   const resolvedLastReadId = useMemo(() => {
-    if (!rawLastReadId) return undefined;
-    return resolveCanonicalPageId(pages, rawLastReadId, skipped);
-  }, [rawLastReadId, pages, skipped]);
+    const clean = rawLastReadId?.trim();
+    if (!clean) return undefined;
+    return canonicalByRouteId[clean];
+  }, [rawLastReadId, canonicalByRouteId]);
   const wikiTargetTo = `/wiki/${resolvedLastReadId ?? FIRST_PAGE_ID}`;
   const isHome = current === "/home";
 

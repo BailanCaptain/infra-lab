@@ -21,13 +21,21 @@ export const EXPERTS_PER_CARD = 18;
 /** Threshold on 910B NPU local X separating central SoC die (|x|<0.115) from 4 flanking HBM stacks (|x|>=0.115). */
 export const NPU_HBM_X_THRESHOLD = 0.115;
 
-/** Geometrically separate central SoC die triangles from the 4 flanking HBM stack triangles in atlas-800t-a2.glb. */
-export function splitSiliconDieAndHbm(geometry: T.BufferGeometry): {
-  die: T.BufferGeometry | null;
-  hbm: T.BufferGeometry | null;
-  dieTriangles: number;
-  hbmTriangles: number;
-} {
+interface CachedSiliconSplitBuffers {
+  readonly diePos: Float32Array | null;
+  readonly dieNorm: Float32Array | null;
+  readonly hbmPos: Float32Array | null;
+  readonly hbmNorm: Float32Array | null;
+  readonly dieTriangles: number;
+  readonly hbmTriangles: number;
+}
+
+/** Prototype-keyed WeakMap cache: splits each GLB silicon geometry once instead of 8x/16x per mount, and auto-GCs with WP4 LRU eviction. */
+const siliconSplitCache = new WeakMap<T.BufferGeometry, CachedSiliconSplitBuffers>();
+
+function computeCachedSiliconSplit(geometry: T.BufferGeometry): CachedSiliconSplitBuffers {
+  const cached = siliconSplitCache.get(geometry);
+  if (cached) return cached;
   const nonIndexed = geometry.index ? geometry.toNonIndexed() : geometry;
   const pos = nonIndexed.getAttribute("position");
   const norm = nonIndexed.getAttribute("normal");
@@ -46,19 +54,39 @@ export function splitSiliconDieAndHbm(geometry: T.BufferGeometry): {
     }
   }
   if (nonIndexed !== geometry) nonIndexed.dispose();
-  const build = (p: number[], n: number[]) => {
-    if (p.length === 0) return null;
+  const entry: CachedSiliconSplitBuffers = {
+    diePos: diePos.length > 0 ? new Float32Array(diePos) : null,
+    dieNorm: diePos.length > 0 && dieNorm.length === diePos.length ? new Float32Array(dieNorm) : null,
+    hbmPos: hbmPos.length > 0 ? new Float32Array(hbmPos) : null,
+    hbmNorm: hbmPos.length > 0 && hbmNorm.length === hbmPos.length ? new Float32Array(hbmNorm) : null,
+    dieTriangles: diePos.length / 9,
+    hbmTriangles: hbmPos.length / 9,
+  };
+  siliconSplitCache.set(geometry, entry);
+  return entry;
+}
+
+/** Geometrically separate central SoC die triangles from the 4 flanking HBM stack triangles in atlas-800t-a2.glb. */
+export function splitSiliconDieAndHbm(geometry: T.BufferGeometry): {
+  die: T.BufferGeometry | null;
+  hbm: T.BufferGeometry | null;
+  dieTriangles: number;
+  hbmTriangles: number;
+} {
+  const cached = computeCachedSiliconSplit(geometry);
+  const build = (p: Float32Array | null, n: Float32Array | null) => {
+    if (!p || p.length === 0) return null;
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(p, 3));
-    if (n.length === p.length) g.setAttribute("normal", new T.Float32BufferAttribute(n, 3));
+    if (n && n.length === p.length) g.setAttribute("normal", new T.Float32BufferAttribute(n, 3));
     else g.computeVertexNormals();
     return g;
   };
   return {
-    die: build(diePos, dieNorm),
-    hbm: build(hbmPos, hbmNorm),
-    dieTriangles: diePos.length / 9,
-    hbmTriangles: hbmPos.length / 9,
+    die: build(cached.diePos, cached.dieNorm),
+    hbm: build(cached.hbmPos, cached.hbmNorm),
+    dieTriangles: cached.dieTriangles,
+    hbmTriangles: cached.hbmTriangles,
   };
 }
 
@@ -104,6 +132,7 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
   );
   if (!glbScene) return null;
   const detached: T.BufferGeometry[] = [];
+  const extraMaterials: T.Material[] = [];
   const contactShadows: ContactShadowPlate[] = [];
   const originals: T.Object3D[] = [];
   glbScene.traverse((object) => {
@@ -118,7 +147,7 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
       shadow.mesh.removeFromParent();
       shadow.dispose();
     }
-    disposeThreeTree([glbScene, group], { extraResources: detached });
+    disposeThreeTree([glbScene, group], { extraResources: [...detached, ...extraMaterials] });
   };
   if (signal.aborted) {
     dispose();
@@ -152,17 +181,39 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
   });
   const initMonograph = getMonographPalette(initBasalt);
   const creaseMat = new T.LineBasicMaterial({
-    color: initMonograph.outlineInk,
+    color: initBasalt ? "#8A96A8" : "#4B535E",
     transparent: true,
-    opacity: initBasalt ? 0.38 : 0.34,
+    opacity: initBasalt ? 0.54 : 0.56,
     depthWrite: false,
     toneMapped: false,
+  });
+  const dimmedCreaseMat = new T.LineBasicMaterial({
+    color: initMonograph.outlineInk,
+    transparent: true,
+    opacity: initBasalt ? 0.22 : 0.24,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const dimmedClayMat = new T.MeshStandardMaterial({
+    color: initBasalt ? "#1B212B" : "#E6E3DC",
+    roughness: 0.9,
+    metalness: 0.02,
+    transparent: true,
+    opacity: initBasalt ? 0.44 : 0.48,
+  });
+  const hccsBridgeMat = new T.MeshStandardMaterial({
+    color: kind === 5 ? initMonograph.comm : initMonograph.roles.output.ink,
+    roughness: 0.42,
+    metalness: 0.24,
+    transparent: true,
+    opacity: initBasalt ? 0.86 : 0.78,
   });
   const railAccent = new T.MeshStandardMaterial({
     color: initBasalt ? "#39434F" : "#C9C6BE",
     roughness: 0.72,
     metalness: 0.14,
   });
+  extraMaterials.push(creaseMat, dimmedCreaseMat, dimmedClayMat, hccsBridgeMat, railAccent);
 
   const updateTheme = (basalt: boolean) => {
     const mode: ThemeMode = basalt ? "basalt" : "porcelain";
@@ -171,8 +222,14 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
       material.color.set(basalt ? spec.basalt : spec.porcelain);
     }
     const nextMono = getMonographPalette(basalt);
-    creaseMat.color.set(nextMono.outlineInk);
-    creaseMat.opacity = basalt ? 0.38 : 0.34;
+    creaseMat.color.set(basalt ? "#8A96A8" : "#4B535E");
+    creaseMat.opacity = basalt ? 0.54 : 0.56;
+    dimmedCreaseMat.color.set(nextMono.outlineInk);
+    dimmedCreaseMat.opacity = basalt ? 0.22 : 0.24;
+    dimmedClayMat.color.set(basalt ? "#1B212B" : "#E6E3DC");
+    dimmedClayMat.opacity = basalt ? 0.44 : 0.48;
+    hccsBridgeMat.color.set(kind === 5 ? nextMono.comm : nextMono.roles.output.ink);
+    hccsBridgeMat.opacity = basalt ? 0.86 : 0.78;
     railAccent.color.set(basalt ? "#39434F" : "#C9C6BE");
     for (const shadow of contactShadows) {
       shadow.updateTheme(mode);
@@ -183,7 +240,7 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
     updateTheme(theme === "basalt");
   });
 
-  const remapToClay = (rootObj: T.Object3D, skipCooler: boolean) => {
+  const remapToClay = (rootObj: T.Object3D, skipCooler: boolean, inactiveCard = false) => {
     const removeList: T.Object3D[] = [];
     const additions: { parent: T.Object3D; mesh: T.Mesh }[] = [];
     rootObj.traverse((o) => {
@@ -196,6 +253,10 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
         return;
       }
       if (o instanceof T.Mesh) {
+        if (inactiveCard) {
+          o.material = dimmedClayMat;
+          return;
+        }
         const singleMat = Array.isArray(o.material) ? o.material[0] : o.material;
         const matName = (singleMat?.name ?? "").toLowerCase();
         // Split merged Silicon / mirror die into central SoC die vs 4 flanking HBM stacks by vertex X coordinate.
@@ -293,16 +354,21 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
   const modules = boardCenters.flatMap((ox, b) =>
     originals.map((original, slot) => ({ original, ox, index: b * 8 + slot, slot })),
   );
+  const isFourOfEightTray = !isolated && boards === 1 && (kind === 0 || kind === 5);
   modules.forEach(({ original, ox, index, slot }) => {
     if (isolated && slot !== 0) return;
+    const isCardActive = selected.includes(index);
+    const dimInactiveCard = isFourOfEightTray && !isCardActive;
     const x = isolated ? 0 : ox + ((slot % 4) - 1.5) * 1.75,
       z = isolated ? 0 : Math.floor(slot / 4) * 1.95 - 0.98;
     const part = original.clone(true);
-    remapToClay(part, true);
+    remapToClay(part, true, dimInactiveCard);
     part.position.set(0, 0, 0);
     const bounds = new T.Box3().setFromObject(part),
       size = bounds.getSize(new T.Vector3());
     part.scale.multiplyScalar(1.3 / Math.max(size.x, size.z / 1.1));
+    // Subtle vertical relief after stripping the cooler so bare die/HBM wafers read crisply under orthographic projection.
+    if (!dimInactiveCard) part.scale.y *= 1.32;
     const b = new T.Box3().setFromObject(part),
       center = b.getCenter(new T.Vector3());
     const moduleTop = 0.28 + b.max.y - b.min.y;
@@ -310,11 +376,11 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
     group.add(part);
     // Subtle architectural slot frame under each NPU module for crisp structure separation.
     const slotFrameGeo = new T.EdgesGeometry(new T.BoxGeometry(1.36, 0.04, 1.38));
-    const slotFrame = new T.LineSegments(slotFrameGeo, creaseMat);
+    const slotFrame = new T.LineSegments(slotFrameGeo, dimInactiveCard ? dimmedCreaseMat : creaseMat);
     slotFrame.position.set(x, 0.24, z);
     group.add(slotFrame);
 
-    if (!selected.includes(index)) return;
+    if (!isCardActive) return;
     // Subtle semantic tint veil (12–18% visual weight, zero neon bloom).
     const chipMat = new T.MeshStandardMaterial({
       color: typeof document !== "undefined" ? scenePalette(document.documentElement).chip : "#596577",
@@ -406,6 +472,16 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
           clayMaterials.get("hbm")!,
         );
   });
+  // Intra-node HCCS communication bridge rail linking active Cards 0–3 on 4-of-8 trays (TP4 / PP4).
+  if (isFourOfEightTray) {
+    const railZ = -1.78;
+    const railY = 0.27;
+    addBox([5.36, 0.045, 0.085], [0, railY, railZ], hccsBridgeMat);
+    for (let slot = 0; slot < 4; slot++) {
+      const cardX = (slot - 1.5) * 1.75;
+      addBox([0.075, 0.045, 0.24], [cardX, railY, railZ + 0.12], hccsBridgeMat);
+    }
+  }
   let hostPoint: T.Vector3 | undefined;
   if (kind === 8) {
     group.children.forEach((part) => {

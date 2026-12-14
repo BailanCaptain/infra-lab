@@ -17,6 +17,11 @@ import {
   TroubleshootWorkbenchView,
   WikiTroubleshootWorkbenchBlock,
 } from "./TroubleshootWorkbenchView";
+import {
+  getRankFilterRegex,
+  NativeLogStreamViewer,
+  VIRTUALIZE_THRESHOLD,
+} from "./troubleshoot/LogStreamPanel";
 import { computeOscilloscopeLayout } from "./troubleshoot/oscilloscopeLayout";
 import { RankEvidence } from "./troubleshoot/RankEvidence";
 import { sharedWorkbenchEnvStore } from "./workbenchContext";
@@ -776,6 +781,356 @@ describe("TroubleshootWorkbenchView Wave 2 redesign", () => {
         const overlapY = a.y < b.y + b.h && b.y < a.y + a.h;
         expect(overlapX && overlapY).toBe(false);
       }
+    }
+  });
+
+  it("LogStreamPanel 2B: caches rank RegExp, preserves native DOM <= 2500 lines, and virtualizes 10k lines with sync highlight anchoring", () => {
+    // 1. RegExp compilation caching (O(1) identity reuse per rank)
+    const re3a = getRankFilterRegex(3);
+    const re3b = getRankFilterRegex(3);
+    const re0 = getRankFilterRegex(0);
+    expect(re3a).toBe(re3b);
+    expect(re3a).not.toBe(re0);
+    expect(re3a.test("10:00:01 ERROR [Rank 3] RuntimeError: NPU out of memory")).toBe(true);
+    expect(re3a.test("10:00:01 INFO rank=3 ready")).toBe(true);
+    expect(re3a.test("10:00:01 INFO [Rank 30] other")).toBe(false);
+
+    expect(VIRTUALIZE_THRESHOLD).toBe(2500);
+
+    // 2. <= 2500 lines (e.g. 2000 lines with defaultShowAllLines) stay full native DOM (Ctrl+F intact)
+    const mediumLines = Array.from(
+      { length: 2000 },
+      (_, i) => `10:00:00 INFO [Rank ${i % 4}] step=${i}`,
+    ).join("\n");
+    const mediumReport = runGuardedTroubleshootAnalysisSync(mediumLines).report;
+    const mediumHtml = renderToStaticMarkup(
+      createElement(NativeLogStreamViewer, {
+        rawInput: mediumLines,
+        report: mediumReport,
+        highlightedLineNumber: 1200,
+        defaultShowAllLines: true,
+        onSelectLine: () => {},
+      }),
+    );
+    expect(mediumHtml).toContain('data-virtualized="false"');
+    expect(mediumHtml).not.toContain('data-testid="log-stream-virtual-bar"');
+    expect(mediumHtml).toContain('data-testid="log-line-1200"');
+
+    // 3. 10,000 lines expanded -> virtualized <= 50 <li> rows, synchronous anchoring at line 7500, virtual bar + Ctrl+F escape hatch
+    const tenKLines = Array.from({ length: 10000 }, (_, i) =>
+      i === 7499
+        ? "10:01:23 ERROR [Rank 3] RuntimeError: NPU out of memory EI0006"
+        : `10:00:00 INFO [Rank ${i % 8}] tick=${i + 1}`,
+    ).join("\n");
+    const tenKReport = runGuardedTroubleshootAnalysisSync(tenKLines).report;
+    const tenKHtml = renderToStaticMarkup(
+      createElement(NativeLogStreamViewer, {
+        rawInput: tenKLines,
+        report: tenKReport,
+        highlightedLineNumber: 7500,
+        defaultShowAllLines: true,
+        onSelectLine: () => {},
+      }),
+    );
+    expect(tenKHtml).toContain('data-virtualized="true"');
+    expect(tenKHtml).toContain('data-testid="log-stream-virtual-bar"');
+    expect(tenKHtml).toContain('data-testid="log-stream-search-input"');
+    expect(tenKHtml).toContain('data-testid="log-stream-full-dom-toggle"');
+    expect(tenKHtml).toContain('data-testid="log-line-7500"');
+    expect(tenKHtml).toMatch(/data-testid="log-line-7500"[^>]*data-active="true"/);
+    const renderedLogRows = tenKHtml.match(/data-testid="log-line-\d+"/g) ?? [];
+    expect(renderedLogRows.length).toBeGreaterThan(0);
+    expect(renderedLogRows.length).toBeLessThanOrEqual(50);
+  });
+
+  it("LogStreamPanel 2B interactive: preserves manual scroll across ResizeObserver updates and resets searchQuery on log replacement", async () => {
+    const { act } = await import("react");
+    const { createRoot } = await import("react-dom/client");
+
+    class VirtualMiniNode {
+      nodeType: number;
+      nodeName: string;
+      tagName: string;
+      ownerDocument: VirtualMiniNode | null;
+      parentNode: VirtualMiniNode | null = null;
+      childNodes: VirtualMiniNode[] = [];
+      attributes = new Map<string, string>();
+      style: Record<string, string> = {};
+      value = "";
+      defaultValue = "";
+      type = "";
+      scrollTop = 0;
+      clientHeight = 420;
+      _text = "";
+      listeners = new Map<string, Array<(e: unknown) => void>>();
+      documentElement: VirtualMiniNode | null = null;
+      body: VirtualMiniNode | null = null;
+      activeElement: VirtualMiniNode | null = null;
+      defaultView: unknown = null;
+      constructor(nodeType: number, name: string, ownerDoc: VirtualMiniNode | null) {
+        this.nodeType = nodeType;
+        this.nodeName = name.toUpperCase();
+        this.tagName = name.toUpperCase();
+        this.ownerDocument = ownerDoc;
+      }
+      get namespaceURI() {
+        return "http://www.w3.org/1999/xhtml";
+      }
+      get firstChild(): VirtualMiniNode | null {
+        return this.childNodes[0] ?? null;
+      }
+      get lastChild(): VirtualMiniNode | null {
+        return this.childNodes[this.childNodes.length - 1] ?? null;
+      }
+      get nextSibling(): VirtualMiniNode | null {
+        if (!this.parentNode) return null;
+        const idx = this.parentNode.childNodes.indexOf(this);
+        return idx >= 0 ? (this.parentNode.childNodes[idx + 1] ?? null) : null;
+      }
+      get textContent(): string {
+        return this.nodeType === 3 || this.nodeType === 8
+          ? this._text
+          : this.childNodes.map((c) => c.textContent).join("");
+      }
+      set textContent(v: string) {
+        this._text = String(v ?? "");
+        this.childNodes = [];
+      }
+      get nodeValue() {
+        return this._text;
+      }
+      set nodeValue(v: string) {
+        this._text = String(v ?? "");
+      }
+      setAttribute(name: string, val: string) {
+        const s = String(val);
+        this.attributes.set(name, s);
+        if (name === "value") this.value = s;
+        if (name === "type") this.type = s;
+      }
+      getAttribute(name: string): string | null {
+        return this.attributes.get(name) ?? null;
+      }
+      removeAttribute(name: string) {
+        this.attributes.delete(name);
+      }
+      appendChild(child: VirtualMiniNode): VirtualMiniNode {
+        if (child.parentNode) child.parentNode.removeChild(child);
+        child.parentNode = this;
+        this.childNodes.push(child);
+        return child;
+      }
+      insertBefore(child: VirtualMiniNode, ref: VirtualMiniNode | null): VirtualMiniNode {
+        if (!ref) return this.appendChild(child);
+        if (child.parentNode) child.parentNode.removeChild(child);
+        const idx = this.childNodes.indexOf(ref);
+        child.parentNode = this;
+        if (idx >= 0) this.childNodes.splice(idx, 0, child);
+        else this.childNodes.push(child);
+        return child;
+      }
+      removeChild(child: VirtualMiniNode): VirtualMiniNode {
+        const idx = this.childNodes.indexOf(child);
+        if (idx >= 0) {
+          this.childNodes.splice(idx, 1);
+          child.parentNode = null;
+        }
+        return child;
+      }
+      addEventListener(type: string, fn: (e: unknown) => void) {
+        const list = this.listeners.get(type) ?? [];
+        list.push(fn);
+        this.listeners.set(type, list);
+      }
+      removeEventListener(type: string, fn: (e: unknown) => void) {
+        const list = this.listeners.get(type);
+        if (!list) return;
+        const idx = list.indexOf(fn);
+        if (idx >= 0) list.splice(idx, 1);
+      }
+      dispatchEvent(ev: { type: string; target?: unknown; currentTarget?: unknown; bubbles?: boolean }) {
+        ev.target = ev.target ?? this;
+        let cur: VirtualMiniNode | null = this;
+        while (cur) {
+          ev.currentTarget = cur;
+          for (const fn of [...(cur.listeners.get(ev.type) ?? [])]) fn(ev);
+          if (!ev.bubbles) break;
+          cur = cur.parentNode;
+        }
+        return true;
+      }
+      createElement(tag: string) {
+        return new VirtualMiniNode(1, tag, this);
+      }
+      createTextNode(text: string) {
+        const n = new VirtualMiniNode(3, "#text", this);
+        n._text = text;
+        return n;
+      }
+      createComment(text: string) {
+        const n = new VirtualMiniNode(8, "#comment", this);
+        n._text = text;
+        return n;
+      }
+    }
+
+    const findByTestId = (root: VirtualMiniNode, id: string): VirtualMiniNode | null => {
+      if (root.attributes.get("data-testid") === id) return root;
+      for (const child of root.childNodes) {
+        const hit = findByTestId(child, id);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    const countLogRows = (root: VirtualMiniNode): number => {
+      let n = root.attributes.get("data-log-line") ? 1 : 0;
+      for (const child of root.childNodes) n += countLogRows(child);
+      return n;
+    };
+
+    const fakeDoc = new VirtualMiniNode(9, "#document", null);
+    fakeDoc.documentElement = fakeDoc.createElement("html");
+    fakeDoc.body = fakeDoc.createElement("body");
+    const container = fakeDoc.createElement("div");
+    fakeDoc.body.appendChild(container);
+
+    let activeResizeCb:
+      | ((entries: Array<{ target: unknown; contentRect: { height: number } }>) => void)
+      | null = null;
+    const observedTargets = new Set<unknown>();
+    class MockResizeObserver {
+      constructor(cb: (entries: Array<{ target: unknown; contentRect: { height: number } }>) => void) {
+        activeResizeCb = cb;
+      }
+      observe(target: unknown) {
+        observedTargets.add(target);
+      }
+      unobserve(target: unknown) {
+        observedTargets.delete(target);
+      }
+      disconnect() {
+        observedTargets.clear();
+      }
+    }
+
+    const prevDoc = (globalThis as { document?: unknown }).document;
+    const prevWin = (globalThis as { window?: unknown }).window;
+    const prevAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined })
+      .IS_REACT_ACT_ENVIRONMENT;
+    const prevRO = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
+    const prevRAF = (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame;
+    const fakeWin = {
+      document: fakeDoc,
+      HTMLIFrameElement: class {},
+      addEventListener() {},
+      removeEventListener() {},
+    };
+    fakeDoc.defaultView = fakeWin;
+    (globalThis as { document?: unknown }).document = fakeDoc;
+    (globalThis as { window?: unknown }).window = fakeWin;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }).IS_REACT_ACT_ENVIRONMENT = true;
+    (globalThis as { ResizeObserver?: unknown }).ResizeObserver = MockResizeObserver;
+    (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = (cb: () => void) => {
+      cb();
+      return 1;
+    };
+
+    const tenKLines = Array.from(
+      { length: 10000 },
+      (_, i) => `10:00:00 INFO [Rank ${i % 4}] tick=${i + 1}`,
+    ).join("\n");
+    const tenKReport = runGuardedTroubleshootAnalysisSync(tenKLines).report;
+    const shortLines = Array.from({ length: 12 }, (_, i) => `11:00:00 INFO [Rank 0] short=${i + 1}`).join(
+      "\n",
+    );
+    const shortReport = runGuardedTroubleshootAnalysisSync(shortLines).report;
+
+    const root = createRoot(container as unknown as Element);
+    try {
+      await act(async () => {
+        root.render(
+          createElement(NativeLogStreamViewer, {
+            rawInput: tenKLines,
+            report: tenKReport,
+            highlightedLineNumber: 7500,
+            defaultShowAllLines: true,
+            onSelectLine: () => {},
+          }),
+        );
+      });
+
+      const listEl = findByTestId(container, "troubleshoot-log-stream")!;
+      expect(listEl).not.toBeNull();
+      const initialScrollTop = listEl.scrollTop;
+      expect(initialScrollTop).toBeGreaterThan(100000);
+
+      // 1. Manual scroll to scrollTop = 1200, then trigger ResizeObserver height update -> must NOT yank back to line 7500
+      await act(async () => {
+        listEl.scrollTop = 1200;
+        listEl.dispatchEvent({ type: "scroll", bubbles: false });
+      });
+      expect(listEl.scrollTop).toBe(1200);
+
+      const firstObserved = [...observedTargets][0];
+      expect(firstObserved).toBeDefined();
+      await act(async () => {
+        activeResizeCb?.([{ target: firstObserved, contentRect: { height: 48 } }]);
+      });
+      expect(listEl.scrollTop).toBe(1200);
+
+      // Explicit new highlightedLineNumber DOES recenter
+      await act(async () => {
+        root.render(
+          createElement(NativeLogStreamViewer, {
+            rawInput: tenKLines,
+            report: tenKReport,
+            highlightedLineNumber: 4000,
+            defaultShowAllLines: true,
+            onSelectLine: () => {},
+          }),
+        );
+      });
+      expect(listEl.scrollTop).toBeGreaterThan(50000);
+
+      // 2. Apply active searchQuery on long log, then replace with short <=2500 log -> searchQuery resets so all 12 short lines render
+      const searchInput = findByTestId(container, "log-stream-search-input")!;
+      expect(searchInput).not.toBeNull();
+      await act(async () => {
+        searchInput.value = "tick=9999";
+        const propsKey = Object.keys(searchInput).find((k) => k.startsWith("__reactProps$"));
+        const reactProps = propsKey
+          ? (
+              searchInput as unknown as Record<
+                string,
+                { onChange?: (e: { target: { value: string } }) => void }
+              >
+            )[propsKey]
+          : undefined;
+        reactProps?.onChange?.({ target: { value: "tick=9999" } });
+      });
+      expect(countLogRows(container)).toBe(1);
+
+      await act(async () => {
+        root.render(
+          createElement(NativeLogStreamViewer, {
+            rawInput: shortLines,
+            report: shortReport,
+            highlightedLineNumber: null,
+            defaultShowAllLines: true,
+            onSelectLine: () => {},
+          }),
+        );
+      });
+      expect(countLogRows(container)).toBe(12);
+    } finally {
+      await act(async () => {
+        root.unmount();
+      });
+      (globalThis as { document?: unknown }).document = prevDoc;
+      (globalThis as { window?: unknown }).window = prevWin;
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined }).IS_REACT_ACT_ENVIRONMENT = prevAct;
+      (globalThis as { ResizeObserver?: unknown }).ResizeObserver = prevRO;
+      (globalThis as { requestAnimationFrame?: unknown }).requestAnimationFrame = prevRAF;
     }
   });
 });

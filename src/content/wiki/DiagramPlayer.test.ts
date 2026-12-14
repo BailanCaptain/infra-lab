@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { opacityAt, parseFade, parseKeys, pointAt, shownAt } from "./animTimeline";
-import { controlState, ease, focusAfter, parseRoute, pointAlong, resumeFrom } from "./DiagramPlayer";
+import {
+  advanceFlightClock,
+  controlState,
+  createBandFlight,
+  ease,
+  focusAfter,
+  MAX_DIAGRAM_MEMORY_ENTRIES,
+  parseRoute,
+  pointAlong,
+  resumeFrom,
+  writeBoundedMemory,
+} from "./DiagramPlayer";
 
 describe("分镜播放器的路线", () => {
   it("读出渲染器写的 M / L 折线", () => {
@@ -110,5 +121,131 @@ describe("分镜播放器的按钮与接着播", () => {
     expect(resumeFrom(saved, 5, 1005)).toBeUndefined();
     expect(resumeFrom(undefined, 7, 0)).toBeUndefined();
     expect(resumeFrom({ ...saved, leftAt: null }, 7, 99999)).toEqual({ ...saved, leftAt: null });
+  });
+
+  it("累加飞行时钟在后台隐藏或离屏任意时长恢复后首帧 dt 严格为 0，单帧卡顿受 64ms 封顶", () => {
+    const clock = { elapsedMs: 0, lastNow: 0 };
+    // 首帧建立基准时间，贡献 0 ms
+    expect(advanceFlightClock(clock, 1000, true)).toBe(0);
+    expect(advanceFlightClock(clock, 1016, true)).toBe(16);
+    expect(advanceFlightClock(clock, 1032, true)).toBe(32);
+
+    // 切后台/离屏挂起：清空 lastNow
+    expect(advanceFlightClock(clock, 1048, false)).toBe(32);
+    expect(clock.lastNow).toBe(0);
+
+    // 10 秒后切回前台：首帧 dt 必须为 0（不跳变！）
+    expect(advanceFlightClock(clock, 11048, true)).toBe(32);
+    expect(clock.lastNow).toBe(11048);
+
+    // 恢复后正常推进 16 ms；单帧大卡顿（500 ms）被封顶为 64 ms
+    expect(advanceFlightClock(clock, 11064, true)).toBe(48);
+    expect(advanceFlightClock(clock, 11564, true)).toBe(112);
+  });
+
+  it("模块级记忆 Map 采用有界 LRU 策略，超过上限时优先淘汰最久未访问的图 ID", () => {
+    const store = new Map<string, number>();
+    writeBoundedMemory(store, "a", 1, 2);
+    writeBoundedMemory(store, "b", 2, 2);
+    // 重新触碰 a，使 b 成为最旧条目
+    writeBoundedMemory(store, "a", 10, 2);
+    writeBoundedMemory(store, "c", 3, 2);
+    expect([...store.entries()]).toEqual([
+      ["a", 10],
+      ["c", 3],
+    ]);
+    expect(MAX_DIAGRAM_MEMORY_ENTRIES).toBe(64);
+  });
+
+  it("飞行途中被 stop()/卸载打断时同步撤回 rAF、清理中间态 transform/opacity 并立即 settle 为 false", async () => {
+    let nextId = 1;
+    const scheduled = new Map<number, (now: number) => void>();
+    const cancelled: number[] = [];
+    const attrs = new Map<string, string>();
+    let opacityVal: string | null = null;
+    let settledCbCalled = 0;
+    let visible = true;
+
+    const flight = createBandFlight({
+      movers: [
+        {
+          pay: {
+            setAttribute: (name, value) => attrs.set(name, value),
+            removeAttribute: (name) => attrs.delete(name),
+          },
+          points: [
+            { x: 0, y: 0 },
+            { x: 100, y: 0 },
+          ],
+          keys: null,
+          center: { x: 0, y: 0 },
+        },
+      ],
+      timed: [
+        {
+          e: {
+            style: {
+              get opacity() {
+                return opacityVal ?? "";
+              },
+              set opacity(v: string) {
+                opacityVal = v;
+              },
+              removeProperty(name: string) {
+                if (name === "opacity") opacityVal = null;
+              },
+            },
+          },
+          show: 0,
+          hide: 1,
+          fade: null,
+        },
+      ],
+      hold: 0,
+      flyMs: 100,
+      land: 20,
+      isCurrent: () => true,
+      canAnimate: () => visible,
+      onSettled: () => {
+        settledCbCalled += 1;
+      },
+      requestFrame: (cb) => {
+        const id = nextId++;
+        scheduled.set(id, cb);
+        return id;
+      },
+      cancelFrame: (id) => {
+        cancelled.push(id);
+        scheduled.delete(id);
+      },
+    });
+
+    // 推进两帧到达飞行中段，确认 DOM 已写入中间态 transform / opacity
+    const frame1 = scheduled.get(1)!;
+    scheduled.delete(1);
+    frame1(1000);
+    const frame2 = scheduled.get(2)!;
+    scheduled.delete(2);
+    frame2(1050);
+    expect(attrs.get("transform")).toBe("translate(50.0 0.0)");
+    expect(opacityVal).toBe("1");
+    expect(scheduled.has(3)).toBe(true);
+
+    // 模拟隐藏切后台：rAF 撤回；再切回前台继续调度，且首帧 dt = 0
+    visible = false;
+    flight.syncVisibility();
+    expect(cancelled).toContain(3);
+    expect(scheduled.size).toBe(0);
+    visible = true;
+    flight.syncVisibility();
+    expect(scheduled.has(4)).toBe(true);
+
+    // 模拟 stop() / 卸载打断：必须同步取消帧 4、清除中间态 transform/opacity 并立即 resolve(false)
+    flight.cancel();
+    expect(cancelled).toContain(4);
+    expect(attrs.has("transform")).toBe(false);
+    expect(opacityVal).toBeNull();
+    expect(settledCbCalled).toBe(1);
+    await expect(flight.promise).resolves.toBe(false);
   });
 });

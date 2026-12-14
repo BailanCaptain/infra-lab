@@ -1,5 +1,5 @@
 import type { BenchmarkSeries } from "../../../sim/pareto/a3/benchmarks";
-import { corpus } from "../../../sim/pareto/a3/corpus";
+import { getCorpusOrEmpty } from "../../../sim/pareto/a3/corpus";
 import { speculativeComparison } from "../../../sim/pareto/a3/speculativeComparison";
 import { compactNumber as num } from "./perfFormat";
 
@@ -12,7 +12,7 @@ export function SpeculativeComparison({
   series: BenchmarkSeries;
   concurrency: number;
 }) {
-  const audit = speculativeComparison(corpus.series, series, concurrency);
+  const audit = speculativeComparison(getCorpusOrEmpty().series, series, concurrency);
   if (!audit) return null;
   const { measurements, alternatives } = audit;
   const base = measurements[0]!;

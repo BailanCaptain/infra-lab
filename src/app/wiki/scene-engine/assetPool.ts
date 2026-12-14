@@ -1,44 +1,236 @@
 import * as T from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { ThemeMode } from "../../../design/theme";
+import { createConfiguredGLTFLoader } from "../../three/gltfLoader";
 
-const glbPrototypeCache = new Map<string, Promise<T.Group>>();
+export const DEFAULT_MAX_GLB_PROTOTYPES = 3;
+export const DEFAULT_MAX_GLB_PROTOTYPE_BYTES = 16 * 1024 * 1024;
+
+interface GlbPrototypeEntry {
+  readonly url: string;
+  readonly promise: Promise<T.Group>;
+  scene: T.Group | null;
+  refCount: number;
+  approxBytes: number;
+  disposed: boolean;
+}
+
+export interface GlbPrototypeCacheStats {
+  readonly entries: number;
+  readonly totalBytes: number;
+  readonly activeRefs: number;
+  readonly urls: readonly string[];
+}
+
+const glbPrototypeCache = new Map<string, GlbPrototypeEntry>();
+const ownedSceneLeases = new WeakMap<T.Object3D, () => void>();
+const leaseFinalizer =
+  typeof FinalizationRegistry !== "undefined"
+    ? new FinalizationRegistry<() => void>((release) => {
+        release();
+      })
+    : null;
+
+let maxGlbPrototypes = DEFAULT_MAX_GLB_PROTOTYPES;
+let maxGlbPrototypeBytes = DEFAULT_MAX_GLB_PROTOTYPE_BYTES;
+
+type GlbSceneFetcher = (url: string) => Promise<T.Group>;
+const defaultGlbSceneFetcher: GlbSceneFetcher = async (url) => {
+  const handle = createConfiguredGLTFLoader();
+  try {
+    const gltf = await handle.loadAsync(url);
+    return gltf.scene;
+  } finally {
+    handle.release();
+  }
+};
+let glbSceneFetcher: GlbSceneFetcher = defaultGlbSceneFetcher;
+
 const studioEnvCache = new WeakMap<T.WebGLRenderer, Map<ThemeMode, T.WebGLRenderTarget>>();
 const contactShadowTextureCache = new Map<ThemeMode, T.CanvasTexture>();
 
-/**
- * Load and cache a parsed GLB scene prototype in memory for the full session.
- * Concurrent requests for the same URL share one network fetch and one GLB parse.
- */
-export function loadCachedGlbPrototype(url: string): Promise<T.Group> {
+function estimateGroupBytes(root: T.Object3D): number {
+  const seenGeos = new Set<T.BufferGeometry>();
+  let bytes = 0;
+  root.traverse((obj) => {
+    const geo = (obj as unknown as { geometry?: T.BufferGeometry | undefined }).geometry;
+    if (!geo || seenGeos.has(geo)) return;
+    seenGeos.add(geo);
+    for (const attr of Object.values(geo.attributes)) {
+      const arr = attr?.array;
+      if (arr && typeof arr.byteLength === "number") bytes += arr.byteLength;
+    }
+    const idxArr = geo.index?.array;
+    if (idxArr && typeof idxArr.byteLength === "number") bytes += idxArr.byteLength;
+  });
+  return bytes;
+}
+
+function disposePrototypeGroup(root: T.Group): void {
+  const protectedTextures = new Set<T.Texture>(contactShadowTextureCache.values());
+  const geometries = new Set<T.BufferGeometry>();
+  const materials = new Set<T.Material>();
+  const textures = new Set<T.Texture>();
+  const instances = new Set<T.InstancedMesh>();
+
+  root.traverse((obj) => {
+    if (obj instanceof T.InstancedMesh) instances.add(obj);
+    const { geometry, material } = obj as unknown as {
+      geometry?: T.BufferGeometry | undefined;
+      material?: T.Material | T.Material[] | undefined;
+    };
+    if (geometry && typeof geometry.dispose === "function") geometries.add(geometry);
+    if (material) {
+      for (const mat of Array.isArray(material) ? material : [material]) {
+        if (!mat || typeof mat.dispose !== "function") continue;
+        materials.add(mat);
+        for (const val of Object.values(mat as unknown as Record<string, unknown>)) {
+          if (val && typeof val === "object" && "isTexture" in val && (val as T.Texture).isTexture) {
+            textures.add(val as T.Texture);
+          }
+        }
+      }
+    }
+  });
+
+  for (const inst of instances) inst.dispose();
+  for (const geo of geometries) geo.dispose();
+  for (const tex of textures) {
+    if (protectedTextures.has(tex)) continue;
+    tex.dispose();
+    if (typeof ImageBitmap !== "undefined" && tex.image instanceof ImageBitmap) {
+      try {
+        tex.image.close();
+      } catch {
+        // Ignore already-closed bitmap.
+      }
+    }
+  }
+  for (const mat of materials) mat.dispose();
+}
+
+function touchEntry(entry: GlbPrototypeEntry): void {
+  if (glbPrototypeCache.get(entry.url) !== entry) return;
+  glbPrototypeCache.delete(entry.url);
+  glbPrototypeCache.set(entry.url, entry);
+}
+
+function totalPrototypeBytes(): number {
+  let sum = 0;
+  for (const entry of glbPrototypeCache.values()) sum += entry.approxBytes;
+  return sum;
+}
+
+function evictOverflowGlbPrototypes(): void {
+  let bytes = totalPrototypeBytes();
+  if (glbPrototypeCache.size <= maxGlbPrototypes && bytes <= maxGlbPrototypeBytes) return;
+  for (const [url, entry] of [...glbPrototypeCache.entries()]) {
+    if (glbPrototypeCache.size <= maxGlbPrototypes && bytes <= maxGlbPrototypeBytes) break;
+    // Never evict prototypes that are currently in-flight or leased by any mounted scene.
+    if (entry.refCount > 0 || !entry.scene) continue;
+    glbPrototypeCache.delete(url);
+    bytes -= entry.approxBytes;
+    if (!entry.disposed) {
+      entry.disposed = true;
+      disposePrototypeGroup(entry.scene);
+      entry.scene = null;
+    }
+  }
+}
+
+function getOrCreatePrototypeEntry(url: string): GlbPrototypeEntry {
   const existing = glbPrototypeCache.get(url);
-  if (existing) return existing;
-  const pending = new GLTFLoader()
-    .loadAsync(url)
-    .then((gltf) => gltf.scene)
+  if (existing && !existing.disposed) {
+    touchEntry(existing);
+    return existing;
+  }
+  const entry: GlbPrototypeEntry = {
+    url,
+    promise: Promise.resolve(new T.Group()),
+    scene: null,
+    refCount: 0,
+    approxBytes: 0,
+    disposed: false,
+  };
+  const pending = glbSceneFetcher(url)
+    .then((scene) => {
+      if (entry.disposed) {
+        disposePrototypeGroup(scene);
+        return scene;
+      }
+      entry.scene = scene;
+      entry.approxBytes = estimateGroupBytes(scene);
+      evictOverflowGlbPrototypes();
+      return scene;
+    })
     .catch((err) => {
-      glbPrototypeCache.delete(url);
+      if (glbPrototypeCache.get(url) === entry) {
+        glbPrototypeCache.delete(url);
+      }
       throw err;
     });
-  glbPrototypeCache.set(url, pending);
-  return pending;
+  (entry as { promise: Promise<T.Group> }).promise = pending;
+  glbPrototypeCache.set(url, entry);
+  return entry;
+}
+
+/**
+ * Load and cache a parsed GLB scene prototype in the bounded LRU pool.
+ * Concurrent requests for the same URL share one network fetch and one Draco GLB parse.
+ */
+export function loadCachedGlbPrototype(url: string): Promise<T.Group> {
+  return getOrCreatePrototypeEntry(url).promise;
+}
+
+/**
+ * Release the prototype-cache refcount lease bound to a scene returned by `loadOwnedGlbScene`.
+ * Automatically invoked by `disposeThreeTree` in `rendererLifecycle.ts` (and backed by FinalizationRegistry).
+ */
+export function releaseOwnedGlbSceneLease(obj: T.Object3D): void {
+  const release = ownedSceneLeases.get(obj);
+  if (!release) return;
+  ownedSceneLeases.delete(obj);
+  release();
 }
 
 /**
  * Clone a cached GLB prototype with caller-owned geometry and material clones so
- * callers can mutate
- * and dispose trees freely without corrupting the shared prototype cache.
+ * callers can mutate and dispose trees freely without corrupting the shared prototype cache.
+ * Holds an active refcount lease on the prototype until the returned root is disposed via `disposeThreeTree`
+ * (or `releaseOwnedGlbSceneLease`), preventing premature eviction of in-use prototypes/shared ImageBitmaps.
  */
 export async function loadOwnedGlbScene(url: string, signal?: AbortSignal): Promise<T.Group | null> {
   if (signal?.aborted) return null;
-  const prototype = await loadCachedGlbPrototype(url);
-  if (signal?.aborted) return null;
+  const entry = getOrCreatePrototypeEntry(url);
+  entry.refCount += 1;
+  let leaseHeld = true;
+  const releaseLease = () => {
+    if (!leaseHeld) return;
+    leaseHeld = false;
+    entry.refCount = Math.max(0, entry.refCount - 1);
+    evictOverflowGlbPrototypes();
+  };
+
+  let prototype: T.Group;
+  try {
+    prototype = await entry.promise;
+  } catch (err) {
+    releaseLease();
+    throw err;
+  }
+  if (signal?.aborted) {
+    releaseLease();
+    return null;
+  }
+  touchEntry(entry);
+
+  const protectedTextures = new Set<T.Texture>(contactShadowTextureCache.values());
   const cloned = prototype.clone(true);
   const geoMap = new Map<T.BufferGeometry, T.BufferGeometry>();
   const matMap = new Map<T.Material, T.Material>();
   const texMap = new Map<T.Texture, T.Texture>();
 
   const cloneTex = (tex: T.Texture): T.Texture => {
+    if (protectedTextures.has(tex)) return tex;
     let next = texMap.get(tex);
     if (!next) {
       next = tex.clone();
@@ -78,7 +270,46 @@ export async function loadOwnedGlbScene(url: string, signal?: AbortSignal): Prom
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cloneMat) : cloneMat(mesh.material);
     }
   });
+
+  ownedSceneLeases.set(cloned, releaseLease);
+  leaseFinalizer?.register(cloned, releaseLease);
   return cloned;
+}
+
+export function getGlbPrototypeCacheStats(): GlbPrototypeCacheStats {
+  let activeRefs = 0;
+  for (const entry of glbPrototypeCache.values()) activeRefs += entry.refCount;
+  return {
+    entries: glbPrototypeCache.size,
+    totalBytes: totalPrototypeBytes(),
+    activeRefs,
+    urls: [...glbPrototypeCache.keys()],
+  };
+}
+
+/** Unit-test hook for bounded LRU & refcount verification without network GLTF fetches. */
+export function configureGlbPrototypeCacheForTest(opts?: {
+  maxEntries?: number | undefined;
+  maxBytes?: number | undefined;
+  fetcher?: GlbSceneFetcher | undefined;
+  reset?: boolean | undefined;
+}): void {
+  if (opts?.reset) {
+    for (const entry of glbPrototypeCache.values()) {
+      if (entry.scene && !entry.disposed) {
+        entry.disposed = true;
+        disposePrototypeGroup(entry.scene);
+        entry.scene = null;
+      }
+    }
+    glbPrototypeCache.clear();
+    maxGlbPrototypes = DEFAULT_MAX_GLB_PROTOTYPES;
+    maxGlbPrototypeBytes = DEFAULT_MAX_GLB_PROTOTYPE_BYTES;
+    glbSceneFetcher = defaultGlbSceneFetcher;
+  }
+  if (opts?.maxEntries !== undefined) maxGlbPrototypes = opts.maxEntries;
+  if (opts?.maxBytes !== undefined) maxGlbPrototypeBytes = opts.maxBytes;
+  if (opts?.fetcher !== undefined) glbSceneFetcher = opts.fetcher;
 }
 
 /**

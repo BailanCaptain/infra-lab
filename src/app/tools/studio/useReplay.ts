@@ -6,6 +6,7 @@ import {
   type WorkerInput,
   type WorkerReply,
 } from "./browserExperiment";
+import { createStudioWorkerLease, defaultStudioWorkerFactory } from "./studioWorkerClient";
 
 type ReplayState = { source: WorkerInput; reply?: WorkerReply; progress?: RunProgress };
 
@@ -113,10 +114,10 @@ export function useSimulationRequest(params: SimulationRequestParams) {
 
 export function createReplayController(
   onChange: () => void,
-  makeWorker: () => Worker = () =>
-    new Worker(new URL("./experiment.worker.ts", import.meta.url), { type: "module" }),
+  makeWorker: () => Worker = defaultStudioWorkerFactory,
 ) {
-  let task: { worker: Worker; source: WorkerInput } | null = null;
+  const lease = createStudioWorkerLease({ workerFactory: makeWorker });
+  let task: { reqId: number; source: WorkerInput } | null = null;
   let state: ReplayState | undefined;
   const update = (next: ReplayState | undefined) => {
     state = next;
@@ -124,7 +125,7 @@ export function createReplayController(
   };
   function cancelFor(previous: WorkerInput) {
     if (task?.source === previous) {
-      task.worker.terminate();
+      lease.cancelActive();
       task = null;
       if (state?.source === previous && !state.reply) state = undefined;
     }
@@ -132,44 +133,47 @@ export function createReplayController(
   function sync(input: WorkerInput) {
     if (task && task.source !== input) {
       const cancelled = task.source;
-      task.worker.terminate();
+      lease.cancelActive();
       task = null;
       if (state?.source === cancelled && !state.reply) state = undefined;
     }
   }
   function stop() {
-    task?.worker.terminate();
-    task = null;
+    if (task) {
+      lease.cancelActive();
+      task = null;
+    }
     update(undefined);
   }
-  function start(input: WorkerInput) {
-    task?.worker.terminate();
+  function dispose() {
     task = null;
-    update({ source: input });
-    try {
-      const worker = makeWorker();
-      task = { worker, source: input };
-      function finish(reply: WorkerReply) {
-        if (task?.worker !== worker) return;
-        worker.terminate();
-        task = null;
-        update({ source: input, reply });
-      }
-      worker.onmessage = ({ data }: MessageEvent<WorkerReply | { progress: RunProgress }>) => {
-        if (task?.worker !== worker) return;
-        if ("progress" in data) update({ source: input, progress: data.progress });
-        else finish(data);
-      };
-      worker.onerror = (e) => finish({ error: e.message || "回放线程未能启动，请刷新后重试。" });
-      worker.onmessageerror = () => finish({ error: "回放结果读取失败。" });
-      worker.postMessage(input);
-    } catch (e) {
-      task?.worker.terminate();
+    lease.dispose();
+  }
+  function start(input: WorkerInput) {
+    if (task) {
+      lease.cancelActive();
       task = null;
-      update({
-        source: input,
-        reply: { error: e instanceof Error ? e.message : "当前浏览器无法启动回放线程。" },
-      });
+    }
+    update({ source: input });
+    const currentTask = { reqId: 0, source: input };
+    task = currentTask;
+    const handle = lease.dispatch("experiment", input, {
+      errorFallback: "回放线程未能启动，请刷新后重试。",
+      messageErrorFallback: "回放结果读取失败。",
+      startupFallback: "当前浏览器无法启动回放线程。",
+      onProgress: (progress) => {
+        if (task !== currentTask) return;
+        update({ source: input, progress });
+      },
+      onResult: (outcome) => {
+        if (task !== currentTask) return;
+        task = null;
+        const reply: WorkerReply = outcome.ok ? { result: outcome.result } : { error: outcome.error };
+        update({ source: input, reply });
+      },
+    });
+    if (task === currentTask) {
+      currentTask.reqId = handle.reqId;
     }
   }
   function view(input: WorkerInput) {
@@ -186,7 +190,7 @@ export function createReplayController(
       error: data && "error" in data ? data.error : null,
     };
   }
-  return { start, stop, sync, cancelFor, view };
+  return { start, stop, sync, cancelFor, dispose, view };
 }
 
 export function useReplay(input: WorkerInput) {
@@ -201,6 +205,9 @@ export function useReplay(input: WorkerInput) {
   useEffect(() => {
     return () => controller.cancelFor(input);
   }, [controller, input]);
+  useEffect(() => {
+    return () => controller.dispose();
+  }, [controller]);
   const snapshot = controller.view(input);
   return {
     start: () => controller.start(input),

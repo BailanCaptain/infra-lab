@@ -10,7 +10,7 @@ import {
 import { SCHEMATIC_TRACE_BADGE_TEXT } from "../../sim/troubleshoot/timelineSandbox";
 import { WARGAME_SCENARIOS } from "../../sim/wargame/scenarios";
 import { AppShell } from "../AppShell";
-import { ToolsPage, ToolTabErrorBoundary } from "../pages/ToolsPage";
+import { preloadToolsRouteModules, ToolsPage, ToolTabErrorBoundary } from "../pages/ToolsPage";
 import { WikiAssistantProvider } from "../wiki/assistant-context";
 import { WikiToolBlock } from "../wiki/WikiToolBlock";
 import { ConfigDoctorView, extractNormalizedCliModel } from "./ConfigDoctorView";
@@ -64,6 +64,7 @@ const MLA_CONFIG_JSON = JSON.stringify({
 });
 
 async function renderStudio(url: string) {
+  await preloadToolsRouteModules("all");
   const handler = createStaticHandler([
     { path: "/", Component: AppShell, children: [{ path: "tools", Component: ToolsPage }] },
   ]);
@@ -304,7 +305,29 @@ describe("Wave 3/4 interactive tools SSR & honest deep-link gate", () => {
       if (task) expect(html, query).toContain(`data-task="${task}"`);
       else expect(html, query).not.toContain("data-task=");
       expect(html).not.toContain('data-testid="tools-tab-error-studio"');
+      const isStandaloneDiagnostic = ["tab=doctor", "tab=knobs", "tab=troubleshoot", "tab=wargame"].includes(
+        query!,
+      );
+      if (isStandaloneDiagnostic) {
+        expect(html, query).toContain('data-standalone-shell="true"');
+      } else {
+        expect(html, query).not.toContain('data-standalone-shell="true"');
+      }
     }
+
+    // Studio deep-link without tp/pp/dp (carrying model preset + card + u + task=doctor) MUST mount full Studio
+    const studioDoctorHtml = await renderStudio(
+      "http://localhost/tools?preset=qwen3-30b-a3b&card=a2-64g&u=0.85&task=doctor",
+    );
+    expect(studioDoctorHtml).not.toContain('data-standalone-shell="true"');
+    expect(studioDoctorHtml).toContain('data-task="命令"');
+
+    // Standalone troubleshoot shell does not render deployment-bound log-show-hardware button
+    const standaloneTsHtml = await renderStudio(
+      "http://localhost/tools?tab=troubleshoot&panel=timeline&scenario=kv-preemption-storm&step=1",
+    );
+    expect(standaloneTsHtml).toContain('data-standalone-shell="true"');
+    expect(standaloneTsHtml).not.toContain('data-testid="log-show-hardware"');
   });
   it("preserves deployment settings, qualifies the verdict and opens logs with no incident selected", async () => {
     const url =

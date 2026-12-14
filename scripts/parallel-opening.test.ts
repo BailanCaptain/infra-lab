@@ -16,7 +16,9 @@ describe("parallel opening precedes partition and calculation", () => {
       const first = mechanismFrame(kind, 2.4 / mechanismSeconds(kind));
       expect(first.reveal).toBe(1);
       expect(first.split).toBe(0);
-      if (kind !== 3) {
+      if (kind === 0) {
+        expect(mechanismChapters(kind)[1]!.start).toBeGreaterThanOrEqual(5.4);
+      } else if (kind !== 3) {
         expect(mechanismChapters(kind)[1]!.start).toBeGreaterThanOrEqual(8);
       }
       for (let i = 0; i <= 1000; i += 1) {

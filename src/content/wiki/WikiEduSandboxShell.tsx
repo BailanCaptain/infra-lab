@@ -1,5 +1,5 @@
-import type { KeyboardEvent, ReactNode, Ref } from "react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode, Ref } from "react";
+import { Component, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import "../../design/lab-specimen.css";
 import { DEFAULT_THEME, getTheme, subscribeTheme } from "../../design/theme";
 import { syncObsidianSvgDom } from "./svg-obsidian";
@@ -266,4 +266,197 @@ export function WikiEduSandboxShell({
       </output>
     </section>
   );
+}
+
+export interface WikiEduSandboxPlaceholderEntry {
+  readonly id: string;
+  readonly kickerTag: string;
+  readonly kickerTitle: string;
+  readonly question: string;
+  readonly toolbarLabel: string;
+  readonly stageAspectRatio: string;
+}
+
+export interface WikiEduSandboxPlaceholderProps {
+  readonly entry: WikiEduSandboxPlaceholderEntry;
+  readonly safeSvg: string;
+  readonly caption?: string | undefined;
+  readonly scrollRef?: Ref<HTMLDivElement> | undefined;
+  readonly scrollable?: boolean | undefined;
+  readonly onScroll?: (() => void) | undefined;
+  readonly loadFailed?: boolean | undefined;
+}
+
+const PLACEHOLDER_STAGE_SVG_STYLE: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  padding: "12px 14px",
+  boxSizing: "border-box",
+  alignItems: "center",
+  overflow: "auto",
+};
+
+/**
+ * 8 座 2D 交互沙盘懒加载过渡态与离线回退壳：
+ * 复用完全一致的四段式 `.wiki-edu-card` 骨架与精确 `aspectRatio: entry.stageAspectRatio`，
+ * 同时直接渲染已在内存中的审定静态 `safeSvg` 原图 + 禁用态顶栏控件骨架，
+ * 实现 0ms 有图可读、替换 CLS < 0.002，以及 chunk 加载失败时的无损静态图降级。
+ */
+export function WikiEduSandboxPlaceholder({
+  entry,
+  safeSvg,
+  caption,
+  scrollRef,
+  scrollable = false,
+  onScroll,
+  loadFailed = false,
+}: WikiEduSandboxPlaceholderProps) {
+  const html = useMemo(() => ({ __html: safeSvg }), [safeSvg]);
+  const theme = useSyncExternalStore(subscribeTheme, getTheme, () => DEFAULT_THEME);
+  const isDark = theme === "basalt";
+  const staticHostRef = useRef<HTMLDivElement | null>(null);
+  const assignStaticHostRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      staticHostRef.current = node;
+      if (typeof scrollRef === "function") {
+        scrollRef(node);
+      } else if (scrollRef && typeof scrollRef === "object") {
+        (scrollRef as { current: HTMLDivElement | null }).current = node;
+      }
+    },
+    [scrollRef],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: safeSvg determines when static SVG DOM remounts
+  useLayoutEffect(() => {
+    syncObsidianSvgDom(staticHostRef.current, isDark);
+  }, [safeSvg, isDark]);
+
+  const stageStyle: CSSProperties = loadFailed
+    ? { width: "100%" }
+    : {
+        position: "relative",
+        width: "100%",
+        aspectRatio: entry.stageAspectRatio,
+        overflow: "hidden",
+      };
+
+  return (
+    <section
+      aria-label={entry.kickerTitle}
+      className="w-card is-flush is-surface w-col wiki-diagram-interactive wiki-edu-card"
+      data-testid="interactive-diagram-root"
+      data-diagram-id={entry.id}
+      data-mode="svg"
+      data-sandbox-loading={loadFailed ? undefined : "true"}
+      data-sandbox-fallback={loadFailed ? "true" : undefined}
+    >
+      <div className="w-head w-bar is-surface">
+        <div className="w-col wiki-edu-head-left">
+          <div className="w-row w-note w-bold">
+            <span className="w-tag is-border">{formatSandboxKickerTag(entry.kickerTag)}</span>
+            <span>{entry.kickerTitle}</span>
+          </div>
+          <p className="wiki-edu-question">{entry.question}</p>
+        </div>
+        <div className="w-row">
+          <button
+            type="button"
+            className="w-btn"
+            data-testid="diagram-mode-svg"
+            aria-pressed={true}
+            disabled
+            style={STATIC_BTN_IDLE_TOKEN_STYLE}
+          >
+            {loadFailed ? "正在看原静态图" : "查看原静态图"}
+          </button>
+        </div>
+      </div>
+
+      <div
+        className="w-bar wiki-diagram-toolbar wiki-edu-controls"
+        role="toolbar"
+        aria-label={entry.toolbarLabel}
+        {...(loadFailed ? {} : { "aria-busy": true as const })}
+      >
+        <div className="wiki-edu-btn-row" aria-hidden="true">
+          <button type="button" className="wiki-edu-btn" disabled style={STATIC_BTN_IDLE_TOKEN_STYLE}>
+            {loadFailed ? "交互控件暂不可用" : "交互控件加载中…"}
+          </button>
+          <button type="button" className="wiki-edu-btn" disabled style={STATIC_BTN_IDLE_TOKEN_STYLE}>
+            静态原图已就绪
+          </button>
+        </div>
+      </div>
+
+      <div className="wiki-edu-stage" style={stageStyle}>
+        <div
+          className="wiki-diagram-svg"
+          ref={assignStaticHostRef}
+          style={loadFailed ? undefined : PLACEHOLDER_STAGE_SVG_STYLE}
+          {...(onScroll ? { onScroll } : {})}
+          {...(scrollable ? { tabIndex: 0, role: "group", "aria-label": caption || entry.id } : {})}
+          // biome-ignore lint/security/noDangerouslySetInnerHtml: safeSvg 已由共用 sanitizeDiagram 白名单清洗并按实例隔离内部 id
+          dangerouslySetInnerHTML={html}
+        />
+      </div>
+
+      <output className="w-col g8 wiki-edu-footer" data-testid="diagram-step-readout" aria-live="polite">
+        <div className="w-bar">
+          <div className="w-row wiki-edu-takeaway-main">
+            <span className="w-tag is-tok">{loadFailed ? "静态原图" : "交互沙盘加载中"}</span>
+            <span>
+              {loadFailed
+                ? "交互模块加载失败，已无损回退至审定高清静态原图。"
+                : "已先行呈现静态原图，交互控件就绪后自动激活。"}
+            </span>
+          </div>
+          <span className="w-tag is-mono is-border">{loadFailed ? "STATIC SVG" : "LOADING"}</span>
+        </div>
+        <details className="wiki-edu-details">
+          <summary>{loadFailed ? "查看静态图回退说明" : "正在准备工程与源码细节…"}</summary>
+          <div className="w-card w-note wiki-edu-details-body">
+            {loadFailed
+              ? "当前展示内容来自随页面同步下发的审定静态 SVG，刷新页面或恢复网络后即可重新激活交互沙盘。"
+              : "交互沙盘脚本正在按需加载，加载期间可直接阅读上方审定静态原图。"}
+          </div>
+        </details>
+      </output>
+    </section>
+  );
+}
+
+export interface WikiEduSandboxErrorBoundaryProps {
+  readonly id: string;
+  readonly safeSvg: string;
+  readonly fallback: ReactNode;
+  readonly children: ReactNode;
+}
+
+interface WikiEduSandboxErrorBoundaryState {
+  readonly hasError: boolean;
+}
+
+export class WikiEduSandboxErrorBoundary extends Component<
+  WikiEduSandboxErrorBoundaryProps,
+  WikiEduSandboxErrorBoundaryState
+> {
+  override state: WikiEduSandboxErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): WikiEduSandboxErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  override componentDidUpdate(prevProps: WikiEduSandboxErrorBoundaryProps): void {
+    if (this.state.hasError && (prevProps.id !== this.props.id || prevProps.safeSvg !== this.props.safeSvg)) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  override render(): ReactNode {
+    if (this.state.hasError) {
+      return this.props.fallback;
+    }
+    return this.props.children;
+  }
 }

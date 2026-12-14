@@ -1,7 +1,24 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 import type { Hit } from "../../content/wiki/retrieve";
+import { buildHardwareDeployHrefFromCommand } from "../model/hardwareDeployOverlay";
+import {
+  getQuickPresetHardwareHref,
+  getQuickTpHardwareHref,
+  QUICK_PRESET_3D_HREFS,
+  QUICK_TP_3D_HREFS,
+} from "../model/quickSearchDeployHrefs";
+import {
+  buildQuickDoctorSingleShareRoute,
+  decodeDoctorCommandParam,
+  MAX_DOCTOR_COMMAND_CHARS,
+  MAX_WORKBENCH_SHARE_URL_CHARS,
+} from "../tools/quickDoctorLink";
+import { buildDoctorShareLink } from "../tools/workbenchHandoff";
 import * as QuickSearchModule from "./QuickSearch";
 
 describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () => {
@@ -1154,6 +1171,445 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
       ctl.handleKeyDown({ key: "ArrowDown", preventDefault: prevent });
       expect(ctl.handleKeyDown({ key: "Enter", preventDefault: prevent })).toBe(true);
       expect(navigated).toEqual(["hit-paged-attn", "hit-slow-top", "hit-paged-attn-2"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("M1-WP2 静态依赖边界门禁：QuickSearch 与 WikiAskDock 及其轻量依赖不得静态引入 sim/modelspec、sim/doctor 或 sim/troubleshoot", () => {
+    const repoRoot = process.cwd();
+    const resolveRelativeModule = (fromFile: string, specifier: string): string | null => {
+      if (!specifier.startsWith(".")) return null;
+      const base = resolve(dirname(fromFile), specifier);
+      for (const candidate of [
+        base,
+        `${base}.ts`,
+        `${base}.tsx`,
+        resolve(base, "index.ts"),
+        resolve(base, "index.tsx"),
+      ]) {
+        if (existsSync(candidate) && /\.(?:ts|tsx)$/.test(candidate)) return candidate;
+      }
+      return null;
+    };
+
+    const collectStaticRuntimeImports = (filePath: string): string[] => {
+      const code = readFileSync(filePath, "utf8");
+      const sf = ts.createSourceFile(filePath, code, ts.ScriptTarget.Latest, true);
+      const specs: string[] = [];
+      for (const stmt of sf.statements) {
+        if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
+          const clause = stmt.importClause;
+          if (!clause) {
+            specs.push(stmt.moduleSpecifier.text);
+            continue;
+          }
+          if (clause.isTypeOnly) continue;
+          const hasRuntimeDefault = Boolean(clause.name);
+          const bindings = clause.namedBindings;
+          const hasRuntimeNamed =
+            bindings &&
+            (ts.isNamespaceImport(bindings) ||
+              (ts.isNamedImports(bindings) && bindings.elements.some((el) => !el.isTypeOnly)));
+          if (hasRuntimeDefault || hasRuntimeNamed) {
+            specs.push(stmt.moduleSpecifier.text);
+          }
+        } else if (
+          ts.isExportDeclaration(stmt) &&
+          stmt.moduleSpecifier &&
+          ts.isStringLiteral(stmt.moduleSpecifier)
+        ) {
+          if (stmt.isTypeOnly) continue;
+          if (
+            stmt.exportClause &&
+            ts.isNamedExports(stmt.exportClause) &&
+            stmt.exportClause.elements.every((el) => el.isTypeOnly)
+          ) {
+            continue;
+          }
+          specs.push(stmt.moduleSpecifier.text);
+        }
+      }
+      return specs;
+    };
+
+    const entryFiles = [
+      resolve(repoRoot, "src/app/wiki/QuickSearch.tsx"),
+      resolve(repoRoot, "src/app/wiki/WikiAskDock.tsx"),
+      resolve(repoRoot, "src/app/tools/quickDoctorLink.ts"),
+      resolve(repoRoot, "src/app/tools/workbenchHandoffStore.ts"),
+      resolve(repoRoot, "src/app/model/presetModelMatcher.ts"),
+      resolve(repoRoot, "src/app/model/quickSearchDeployHrefs.ts"),
+      resolve(repoRoot, "src/sim/shared/diagnosticSanitizer.ts"),
+      resolve(repoRoot, "src/sim/catalog/quickSearchCatalog.ts"),
+    ];
+
+    const visited = new Set<string>();
+    const queue: Array<{ file: string; trail: string[] }> = entryFiles.map((file) => ({
+      file,
+      trail: [file.replace(repoRoot, "")],
+    }));
+    const forbiddenMatches: string[] = [];
+    const forbiddenRe = /[\\/]src[\\/]sim[\\/](?:modelspec|doctor|troubleshoot)[\\/]/;
+
+    while (queue.length > 0) {
+      const current = queue.shift()!;
+      if (visited.has(current.file)) continue;
+      visited.add(current.file);
+      for (const spec of collectStaticRuntimeImports(current.file)) {
+        const target = resolveRelativeModule(current.file, spec);
+        if (!target) continue;
+        const nextTrail = [...current.trail, target.replace(repoRoot, "")];
+        if (forbiddenRe.test(target)) {
+          forbiddenMatches.push(nextTrail.join(" -> "));
+          continue;
+        }
+        if (!visited.has(target)) {
+          queue.push({ file: target, trail: nextTrail });
+        }
+      }
+    }
+
+    expect(forbiddenMatches).toEqual([]);
+  });
+
+  it("M1-WP2 预计算 3D 路由表与 buildHardwareDeployHrefFromCommand 保持 1:1 精确一致（3 预设 + TP 1..64）", () => {
+    const stripHash = (href: string | null | undefined) => (href ? href.replace(/^#/, "") : null);
+
+    expect(Object.keys(QUICK_PRESET_3D_HREFS).sort()).toEqual([
+      "deepseek-v3-mla",
+      "qwen3-235b-a22b",
+      "qwen3-32b",
+    ]);
+    expect(getQuickPresetHardwareHref("qwen3-235b-a22b")).toBe(
+      stripHash(
+        buildHardwareDeployHrefFromCommand(
+          "vllm serve Qwen/Qwen3-235B-A22B -tp 8 -pp 2 --enable-expert-parallel --quantization w8a8_dynamic",
+          { cardId: "a3-die64g" },
+        ),
+      ),
+    );
+    expect(getQuickPresetHardwareHref("qwen3-32b")).toBe(
+      stripHash(buildHardwareDeployHrefFromCommand("vllm serve Qwen/Qwen3-32B -tp 2", { cardId: "a2-64g" })),
+    );
+    expect(getQuickPresetHardwareHref("deepseek-v3-mla")).toBe(
+      stripHash(
+        buildHardwareDeployHrefFromCommand(
+          "vllm serve deepseek-ai/DeepSeek-V3 -tp 8 -pp 2 --enable-expert-parallel --quantization w8a8_dynamic",
+          { cardId: "a3-die64g" },
+        ),
+      ),
+    );
+
+    expect(Object.keys(QUICK_TP_3D_HREFS)).toHaveLength(64);
+    for (let tp = 1; tp <= 64; tp += 1) {
+      const cardId = tp > 8 ? "a3-die64g" : "a2-64g";
+      const expected = stripHash(
+        buildHardwareDeployHrefFromCommand(`vllm serve Qwen/Qwen3-32B -tp ${tp}`, {
+          cardId,
+          allowBlocked: true,
+        }),
+      );
+      expect(getQuickTpHardwareHref(tp), `tp=${tp}`).toBe(expected);
+    }
+  });
+
+  it("M1-WP2 双 scope 异步 3D 补水：actions 与 all 作用域均在 vllm serve 查询下补出 action:hw3d-cmd 且防串单/保选区", async () => {
+    const { createQuickSearchController } = QuickSearchModule;
+    const cmd = "vllm serve Qwen/Qwen3-8B -tp 2";
+
+    const ctl = createQuickSearchController({
+      search: async () => [],
+      getPages: () => [],
+      onNavigate: () => {},
+    });
+
+    // 1. scope === "actions" 触发异步 3D 补水，并把 action:hw3d-cmd 插在 action:doctor-check-cmd 之后
+    ctl.openSearch("", "actions");
+    await ctl.setQuery(cmd);
+    await vi.waitFor(() => {
+      const ids = ctl.getState().items.map((item) => item.id);
+      expect(ids).toContain("action:doctor-check-cmd");
+      expect(ids).toContain("action:hw3d-cmd");
+    });
+    const actionsState = ctl.getState();
+    const doctorIdx = actionsState.items.findIndex((i) => i.id === "action:doctor-check-cmd");
+    const hwIdx = actionsState.items.findIndex((i) => i.id === "action:hw3d-cmd");
+    expect(hwIdx).toBe(doctorIdx + 1);
+    expect(actionsState.items[hwIdx]?.route).toMatch(
+      /^\/hardware\?vendor=ascend&model=atlas-800t-a2&level=2&deploy=/,
+    );
+
+    // 2. scope === "all" 同样补出 action:hw3d-cmd 且切换 scope 后不串写
+    ctl.setScope("all");
+    await vi.waitFor(() => {
+      const ids = ctl.getState().items.map((item) => item.id);
+      expect(ids).toContain("action:doctor-check-cmd");
+      expect(ids).toContain("action:hw3d-cmd");
+    });
+
+    ctl.setScope("knobs");
+    expect(ctl.getState().scope).toBe("knobs");
+    expect(ctl.getState().items.some((i) => i.id === "action:hw3d-cmd")).toBe(false);
+
+    // 3. 含密钥命令在 actions scope 下保持脱敏且不泄露明文
+    ctl.setScope("actions");
+    await ctl.setQuery("vllm serve Qwen/Qwen3-8B -tp 2 --api-key SECRET");
+    const secretDoctor = ctl.getState().items.find((i) => i.id === "action:doctor-check-cmd");
+    expect(secretDoctor?.route).toContain("tab=doctor");
+    expect(secretDoctor?.route).not.toContain("SECRET");
+    ctl.closeSearch();
+  });
+
+  it("M1-WP2 quickDoctorLink 安全与边界校验与 buildDoctorShareLink 保持 1:1 一致", () => {
+    // 1. 正常命令脱敏与参数编码与 buildDoctorShareLink 完全一致
+    const rawCmd = "HF_TOKEN=hf_Secret999 vllm serve Qwen/Qwen3-32B --api-key TOPSECRET --host 10.2.3.4";
+    const quickRes = buildQuickDoctorSingleShareRoute({
+      hardwareFamily: "A2",
+      version: "v0.30.0",
+      modelHint: "auto",
+      commandText: rawCmd,
+    });
+    const fullRes = buildDoctorShareLink({
+      topology: "single",
+      hardwareFamily: "A2",
+      version: "v0.30.0",
+      modelHint: "auto",
+      commandText: rawCmd,
+    });
+    expect(quickRes.ok).toBe(true);
+    expect(fullRes.ok).toBe(true);
+    if (quickRes.ok && fullRes.ok) {
+      expect(quickRes.params.toString()).toBe(fullRes.params.toString());
+      expect(quickRes.redactionCount).toBe(fullRes.redactionCount);
+      const decoded = decodeDoctorCommandParam(quickRes.params.get("cmd") ?? "");
+      expect(decoded).not.toBeNull();
+      expect(decoded).not.toContain("TOPSECRET");
+      expect(decoded).not.toContain("hf_Secret999");
+      expect(decoded).not.toContain("10.2.3.4");
+    }
+
+    // 2. 拒绝空白 / 仅 HTML 注释 / NUL / 孤立 UTF-16 代理项
+    for (const invalidCmd of [
+      "   ",
+      "<!-- comment only -->",
+      "vllm serve Qwen\0bad",
+      "vllm serve \uD800bad",
+    ]) {
+      const res = buildQuickDoctorSingleShareRoute({
+        hardwareFamily: "A2",
+        version: "v0.30.0",
+        modelHint: "auto",
+        commandText: invalidCmd,
+      });
+      expect(res.ok, JSON.stringify(invalidCmd)).toBe(false);
+    }
+
+    // 3. 超过 MAX_DOCTOR_COMMAND_CHARS (8192) 与超过 MAX_WORKBENCH_SHARE_URL_CHARS (4096) 均显式拒绝不静默截断
+    const overCmdRes = buildQuickDoctorSingleShareRoute({
+      hardwareFamily: "A2",
+      version: "v0.30.0",
+      modelHint: "auto",
+      commandText: `vllm serve Qwen/Qwen3-32B ${"a".repeat(MAX_DOCTOR_COMMAND_CHARS)}`,
+    });
+    expect(overCmdRes.ok).toBe(false);
+
+    const overUrlRes = buildQuickDoctorSingleShareRoute({
+      hardwareFamily: "A2",
+      version: "v0.30.0",
+      modelHint: "auto",
+      commandText: `vllm serve Qwen/Qwen3-32B ${"b".repeat(MAX_WORKBENCH_SHARE_URL_CHARS)}`,
+    });
+    expect(overUrlRes.ok).toBe(false);
+  });
+
+  it("P2-WP2 渐进流式检索（50ms Grace Window）：合并快分片零抖动、慢分片保 selectedItemId、空 Tier-0 不闪空态，且打开即预热 Tier-0", async () => {
+    const { createQuickSearchController, TIER0_COALESCING_GRACE_MS } = QuickSearchModule;
+    vi.useFakeTimers();
+    try {
+      const preloadTier0 = vi.fn();
+      let resolveFinal!: (hits: Hit[]) => void;
+
+      const ctl = createQuickSearchController({
+        search: async () => [],
+        preloadTier0,
+        searchProgressive: (_q, opts) =>
+          new Promise<Hit[]>((resolve) => {
+            resolveFinal = resolve;
+            opts.onTier0({
+              hits: [
+                {
+                  id: "p-a",
+                  title: "Page A",
+                  summary: "Tier-0 Hit A",
+                  evidence: "C",
+                  score: 10,
+                  how: "keyword",
+                },
+                {
+                  id: "p-b",
+                  title: "Page B",
+                  summary: "Tier-0 Hit B",
+                  evidence: "C",
+                  score: 8,
+                  how: "keyword",
+                },
+              ],
+              isComplete: false,
+              pagesMeta: [
+                { id: "p-a", type: "param" },
+                { id: "p-b", type: "feature" },
+                { id: "p-c", type: "concept" },
+              ],
+            });
+          }),
+        getPages: () => [],
+        onNavigate: () => {},
+      });
+
+      ctl.openSearch();
+      expect(preloadTier0).toHaveBeenCalledTimes(1);
+
+      // 1. Slow shard (>50ms): Tier-0 renders after grace window, user moves selection to p-b,
+      // then Tier-1 prepends p-c while keeping selectedIndex locked onto p-b!
+      const slowP = ctl.setQuery("capture");
+      expect(ctl.getState().status).toBe("loading");
+      await vi.advanceTimersByTimeAsync(TIER0_COALESCING_GRACE_MS);
+      expect(ctl.getState().status).toBe("ready");
+      expect(ctl.getState().items.map((i) => `${i.id}:${i.typeLabel}`)).toEqual(["p-a:参数", "p-b:特性"]);
+
+      ctl.handleKeyDown({ key: "ArrowDown", preventDefault: () => {} });
+      expect(ctl.getState().items[ctl.getState().selectedIndex]?.id).toBe("p-b");
+
+      resolveFinal([
+        { id: "p-c", title: "Page C", summary: "Body Hit C", evidence: "C", score: 15, how: "keyword" },
+        { id: "p-a", title: "Page A", summary: "Tier-0 Hit A", evidence: "C", score: 10, how: "keyword" },
+        { id: "p-b", title: "Page B", summary: "Tier-0 Hit B", evidence: "C", score: 8, how: "keyword" },
+      ]);
+      await slowP;
+      expect(ctl.getState().items.map((i) => i.id)).toEqual(["p-c", "p-a", "p-b"]);
+      expect(ctl.getState().items[ctl.getState().selectedIndex]?.id).toBe("p-b");
+
+      // 2. Empty incomplete Tier-0 stays in loading (zero fake empty-state flash)
+      let resolveBodyOnly!: (hits: Hit[]) => void;
+      const bodyOnlyCtl = createQuickSearchController({
+        search: async () => [],
+        searchProgressive: (_q, opts) =>
+          new Promise<Hit[]>((resolve) => {
+            resolveBodyOnly = resolve;
+            opts.onTier0({ hits: [], isComplete: false, pagesMeta: [{ id: "ai-core", type: "concept" }] });
+          }),
+        getPages: () => [],
+        onNavigate: () => {},
+      });
+      bodyOnlyCtl.openSearch();
+      const bodyP = bodyOnlyCtl.setQuery("cumsum_group_list");
+      await vi.advanceTimersByTimeAsync(TIER0_COALESCING_GRACE_MS * 2);
+      expect(bodyOnlyCtl.getState().status).toBe("loading");
+      resolveBodyOnly([
+        {
+          id: "ai-core",
+          title: "AI Core",
+          summary: "Body symbol hit",
+          evidence: "C",
+          score: 9,
+          how: "keyword",
+        },
+      ]);
+      await bodyP;
+      expect(bodyOnlyCtl.getState().status).toBe("ready");
+      expect(bodyOnlyCtl.getState().items.map((i) => i.id)).toEqual(["ai-core"]);
+      ctl.closeSearch();
+      bodyOnlyCtl.closeSearch();
+
+      // 3. Tier-1 rejection after Tier-0 hits rendered must keep Tier-0 hits visible (never wipe to error)
+      let rejectTier1!: (err: Error) => void;
+      const resilientCtl = createQuickSearchController({
+        search: async () => [],
+        searchProgressive: (_q, opts) =>
+          new Promise<Hit[]>((_resolve, reject) => {
+            rejectTier1 = reject;
+            opts.onTier0({
+              hits: [
+                {
+                  id: "p-a",
+                  title: "Page A",
+                  summary: "Tier-0 Hit A",
+                  evidence: "C",
+                  score: 10,
+                  how: "keyword",
+                },
+              ],
+              isComplete: false,
+              pagesMeta: [{ id: "p-a", type: "param" }],
+            });
+          }),
+        getPages: () => [],
+        onNavigate: () => {},
+      });
+      resilientCtl.openSearch();
+      const failTier1P = resilientCtl.setQuery("kv");
+      await vi.advanceTimersByTimeAsync(TIER0_COALESCING_GRACE_MS);
+      expect(resilientCtl.getState().status).toBe("ready");
+      expect(resilientCtl.getState().items.map((i) => i.id)).toEqual(["p-a"]);
+      rejectTier1(new Error("tier1 shard failed"));
+      await failTier1P;
+      expect(resilientCtl.getState().status).toBe("ready");
+      expect(resilientCtl.getState().items.map((i) => i.id)).toEqual(["p-a"]);
+      resilientCtl.closeSearch();
+
+      // 4. Stale query finishing must NOT clear newer query's pending Tier-0 grace timer
+      let resolveStale!: (hits: Hit[]) => void;
+      let resolveFresh!: (hits: Hit[]) => void;
+      const raceCtl = createQuickSearchController({
+        search: async () => [],
+        searchProgressive: (q, opts) =>
+          new Promise<Hit[]>((resolve) => {
+            if (q === "stale") {
+              resolveStale = resolve;
+            } else {
+              resolveFresh = resolve;
+              opts.onTier0({
+                hits: [
+                  {
+                    id: "fresh-hit",
+                    title: "Fresh Hit",
+                    summary: "Tier-0 fresh",
+                    evidence: "C",
+                    score: 10,
+                    how: "keyword",
+                  },
+                ],
+                isComplete: false,
+                pagesMeta: [{ id: "fresh-hit", type: "concept" }],
+              });
+            }
+          }),
+        getPages: () => [],
+        onNavigate: () => {},
+      });
+      raceCtl.openSearch();
+      const staleQ = raceCtl.setQuery("stale");
+      const freshQ = raceCtl.setQuery("fresh");
+      // Stale query resolves BEFORE fresh's 50ms grace timer fires
+      resolveStale([]);
+      await staleQ;
+      // Advancing grace window must still render fresh's Tier-0 hit!
+      await vi.advanceTimersByTimeAsync(TIER0_COALESCING_GRACE_MS);
+      expect(raceCtl.getState().status).toBe("ready");
+      expect(raceCtl.getState().items.map((i) => i.id)).toEqual(["fresh-hit"]);
+      resolveFresh([
+        {
+          id: "fresh-hit",
+          title: "Fresh Hit",
+          summary: "Tier-1 fresh",
+          evidence: "C",
+          score: 12,
+          how: "keyword",
+        },
+      ]);
+      await freshQ;
+      raceCtl.closeSearch();
     } finally {
       vi.useRealTimers();
     }

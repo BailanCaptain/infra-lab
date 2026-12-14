@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { getTheme, subscribeTheme, type ThemeMode } from "../../design/theme";
+import { createConfiguredGLTFLoader } from "../three/gltfLoader";
 import city from "./city.json";
 import {
   buildLandmarkVolumes,
@@ -769,12 +768,9 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   renderer.domElement.addEventListener("pointerup", onPointerUp);
   renderer.domElement.addEventListener("pointercancel", onPointerCancel);
 
-  // GLTF + Draco loader
+  // Shared GLTF + Draco loader (BASE_URL-safe singleton pool with idle worker reclamation)
   const manager = new THREE.LoadingManager();
-  const draco = new DRACOLoader(manager)
-    .setDecoderPath(`${import.meta.env.BASE_URL}draco/`)
-    .setWorkerLimit(1);
-  const loader = new GLTFLoader(manager).setDRACOLoader(draco);
+  const gltfHandle = createConfiguredGLTFLoader({ manager });
 
   function disposeModel(object: THREE.Object3D) {
     const geometries = new Set<THREE.BufferGeometry>();
@@ -802,7 +798,7 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
     }
   }
 
-  loader.load(
+  gltfHandle.load(
     `${import.meta.env.BASE_URL}models/${city.model}`,
     (gltf) => {
       if (disposed) {
@@ -985,7 +981,7 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
       controls.removeEventListener("change", invalidate);
       controls.dispose();
       manager.abort();
-      draco.dispose();
+      gltfHandle.release();
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);

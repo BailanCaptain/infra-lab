@@ -4,6 +4,7 @@ import { bindCheckpoint, checkpoints, checkpointUrl } from "../../../sim/modelsp
 import type { SlimRecipe } from "../../../sim/modelspec/slimRecipe";
 import { ascendSupport } from "../../../sim/modelspec/support";
 import type { Plan } from "./plan";
+import { useSimDataHydration } from "./useSimDataHydration";
 
 function detail(entry: SlimRecipe) {
   const tags = entry.patterns.map((p) => p.modules);
@@ -35,6 +36,25 @@ export function CheckpointList({
   busy: boolean;
   choose: (m: Model) => void;
 }) {
+  const weightsHydration = useSimDataHydration(["modelslim"]);
+  const canHaveCatalogWeights = current.origin.kind === "snapshot" || current.origin.kind === "hub";
+  if (canHaveCatalogWeights && !weightsHydration.ready) {
+    return (
+      <section className="st-checkpoints" aria-label="公开权重版本">
+        <h3>公开权重版本</h3>
+        {weightsHydration.error ? (
+          <p role="alert">
+            {weightsHydration.error.message}
+            <button type="button" className="st-text" onClick={weightsHydration.retry}>
+              重试载入公开权重目录
+            </button>
+          </p>
+        ) : (
+          <p role="status">正在载入公开权重校验目录…</p>
+        )}
+      </section>
+    );
+  }
   const list = checkpoints(current);
   if (!list.length) return null;
   const active = pool ? plan.decode : plan;

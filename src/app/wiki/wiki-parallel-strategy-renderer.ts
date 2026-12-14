@@ -182,10 +182,16 @@ const shared = (kit: StrategyKit) => ({
   operator: (text: string, point: T.Vector3) => flagged(kit)(text, kit.root, point, "operator"),
   /** Travel along a route, drawing it only while the matrix is on the way. */
   travel: (t: StrategyGrid, route: Line2, curve: T.Curve<T.Vector3>, k: number, from: number, to: number) => {
+    if (!t.group.visible) {
+      route.visible = false;
+      return;
+    }
     t.group.position.copy(curve.getPoint(k));
     t.group.scale.setScalar(lerp(from, to, k));
-    route.visible = t.group.visible && k > 0 && k < 1;
-    kit.connect(route, curve.getPoints(32));
+    route.visible = k > 0 && k < 1;
+    if (route.visible) {
+      kit.connect(route, curve.getPoints(32));
+    }
   },
 });
 
@@ -257,6 +263,18 @@ function tensorParallel(kit: StrategyKit): StrategyContent {
   kit.payloads.forEach((p) => {
     p.visible = false;
   });
+  const tpPayloadColor = new T.Color();
+  const tpPaperColor = new T.Color();
+  let lastTpPayloadKey = "";
+  let lastTpThemeBasalt: boolean | null = null;
+  if (kit.pick && kit.seek) {
+    kit.chips?.forEach((chip) => {
+      kit.pick!(chip, () => kit.seek!(0.13));
+    });
+    kit.payloads.forEach((payload) => {
+      kit.pick!(payload, () => kit.seek!(0.13));
+    });
+  }
   const initMono = kit.getMonograph();
   // Full logical X (Rose input) and W (Amber weight) assembled from four card slices.
   const X0 = v(-3.2, -2.55, 0.5),
@@ -385,16 +403,41 @@ function tensorParallel(kit: StrategyKit): StrategyContent {
       const { split: open, land } = m;
       const cellTrace = tpCellContribution(selectedCell.row, selectedCell.col);
 
-      // Sync theme-aware line colors cleanly on every draw.
-      for (const c of xCuts) c.material.color.set(mono.focus);
-      for (const c of wCuts) c.material.color.set(mono.focus);
-      extract.material.color.set(mono.structLine);
-      expandRoutes[0]!.material.color.set(mono.roles.input.ink);
-      expandRoutes[1]!.material.color.set(mono.roles.weight.ink);
-      for (const r of gatherRoutes) r.material.color.set(mono.comm);
-      for (const r of broadcastRoutes) r.material.color.set(mono.comm);
-      (sumSlot.material as T.LineBasicMaterial).color.set(mono.emptySlot);
-      for (const s of miniSlots) (s.material as T.LineBasicMaterial).color.set(mono.emptySlot);
+      // Sync theme-aware line colors only when theme changes.
+      if (lastTpThemeBasalt !== mono.isBasalt) {
+        lastTpThemeBasalt = mono.isBasalt;
+        for (const c of xCuts) c.material.color.set(mono.focus);
+        for (const c of wCuts) c.material.color.set(mono.focus);
+        extract.material.color.set(mono.structLine);
+        expandRoutes[0]!.material.color.set(mono.roles.input.ink);
+        expandRoutes[1]!.material.color.set(mono.roles.weight.ink);
+        for (const r of gatherRoutes) r.material.color.set(mono.comm);
+        for (const r of broadcastRoutes) r.material.color.set(mono.comm);
+        (sumSlot.material as T.LineBasicMaterial).color.set(mono.emptySlot);
+        for (const s of miniSlots) (s.material as T.LineBasicMaterial).color.set(mono.emptySlot);
+      }
+
+      // Show 3D amber resident weight shard plinths on Cards 0–3 once W_0..W_3 land:
+      // full-contrast highlight in Phase 0 landing, subdued 0.55 weight tint in Phases 1–3 so bottom math stays focal.
+      const payloadsVisible = m.phase > 0 || land > 0.4;
+      const payloadSubdued = m.phase > 0;
+      const payloadKey = `${payloadsVisible ? 1 : 0}:${payloadSubdued ? 1 : 0}:${mono.isBasalt ? 1 : 0}`;
+      if (lastTpPayloadKey !== payloadKey) {
+        lastTpPayloadKey = payloadKey;
+        tpPayloadColor.set(mono.roles.weight.ink);
+        if (payloadSubdued) {
+          tpPaperColor.set(mono.paper);
+          tpPayloadColor.lerp(tpPaperColor, 0.45);
+        }
+        kit.payloads.forEach((payload) => {
+          payload.visible = payloadsVisible;
+          if (!payloadsVisible) return;
+          for (let j = 0; j < payload.count; j++) {
+            payload.setColorAt(j, tpPayloadColor);
+          }
+          if (payload.instanceColor) payload.instanceColor.needsUpdate = true;
+        });
+      }
 
       header.textContent = [
         land === 0 ? "TP · 一次 down 投影按输入通道切给 4 张卡" : "TP · 权重片落卡常驻显存",
@@ -419,6 +462,7 @@ function tensorParallel(kit: StrategyKit): StrategyContent {
       const setup = m.phase === 0;
       xSlices.forEach((t, g) => {
         show(t, setup);
+        if (!setup) return;
         const from = v(xCenter(g, open), X0.y, 0.5);
         t.group.position.copy(from).lerp(mini(g), land);
         t.group.position.z += Math.sin(land * Math.PI) * 2.1;
@@ -445,11 +489,13 @@ function tensorParallel(kit: StrategyKit): StrategyContent {
       });
       xCuts.forEach((c, i) => {
         c.visible = setup && open > 0 && land === 0;
+        if (!c.visible) return;
         const x = (xCenter(i, open) + xCenter(i + 1, open)) / 2;
         kit.connect(c, [v(x, X0.y + 1.15, 0.8), v(x, X0.y - 1.15, 0.8)]);
       });
       wCuts.forEach((c, i) => {
         c.visible = setup && open > 0 && land === 0;
+        if (!c.visible) return;
         const y = (wCenter(i, open) + wCenter(i + 1, open)) / 2;
         kit.connect(c, [v(W0.x - 1.45, y, 0.8), v(W0.x + 1.1, y, 0.8)]);
       });
@@ -494,29 +540,40 @@ function tensorParallel(kit: StrategyKit): StrategyContent {
         setOn(o, p1 && m.expand === 1);
       });
       extract.visible = p1;
-      kit.connect(extract, [
-        ports[0]!,
-        v(-6.35, ports[0]!.y, 0.9),
-        v(-6.35, -0.75, 0.9),
-        v(-4.1, -0.75, 0.5),
-      ]);
-      travel(bigX, expandRoutes[0]!, sRoute(mini(0), bigHome[0]!, 0.5), p1 ? m.expand : 0, 0.4, 1);
-      travel(bigW, expandRoutes[1]!, sRoute(wLanded(0), bigHome[1]!, 0.5), p1 ? m.expand : 0, 0.3, 1);
-      paintGrid(bigX, tpInputSlice(0), "input", 1, 1, selectedCell.row);
-      paintGrid(bigW, tpWeightSlice(0), "weight", 1, 1, -1);
-      paintGrid(bigP, TP_PARTIALS[0]!, "partial", m.partial, 1, -1, m.partial > 0.85 ? selectedCell : null);
+      if (p1) {
+        kit.connect(extract, [
+          ports[0]!,
+          v(-6.35, ports[0]!.y, 0.9),
+          v(-6.35, -0.75, 0.9),
+          v(-4.1, -0.75, 0.5),
+        ]);
+        travel(bigX, expandRoutes[0]!, sRoute(mini(0), bigHome[0]!, 0.5), m.expand, 0.4, 1);
+        travel(bigW, expandRoutes[1]!, sRoute(wLanded(0), bigHome[1]!, 0.5), m.expand, 0.3, 1);
+        paintGrid(bigX, tpInputSlice(0), "input", 1, 1, selectedCell.row);
+        paintGrid(bigW, tpWeightSlice(0), "weight", 1, 1, -1);
+        paintGrid(bigP, TP_PARTIALS[0]!, "partial", m.partial, 1, -1, m.partial > 0.85 ? selectedCell : null);
+      } else {
+        expandRoutes[0]!.visible = false;
+        expandRoutes[1]!.visible = false;
+      }
 
       // Phase 2 & 3: four partial sums line up and reduce cell-by-cell with interactive vermilion focus ring!
       const p2 = m.phase === 2;
       const highlightFocus = (p2 && m.gather === 1) || m.phase === 3 ? selectedCell : null;
       gathered.forEach((t, g) => {
         show(t, m.phase >= 2);
+        if (m.phase < 2) {
+          gatherRoutes[g]!.visible = false;
+          return;
+        }
         travel(t, gatherRoutes[g]!, sRoute(mini(g), v(sumXs[g]!, sumY, 0.5), 0.5), m.gather, 0.4, 1);
         t.title.textContent = m.gather === 1 ? `P${SUB[g]} · 卡${g}` : "";
         paintGrid(t, TP_PARTIALS[g]!, "partial", 1, 1, -1, highlightFocus);
       });
       show(total, (p2 && m.gather === 1) || m.phase === 3);
-      paintGrid(total, TP_SUM, "output", m.sum, 1, -1, m.sum > 0.1 ? highlightFocus : null);
+      if (total.group.visible) {
+        paintGrid(total, TP_SUM, "output", m.sum, 1, -1, m.sum > 0.1 ? highlightFocus : null);
+      }
       sumSlot.visible = p2 && m.gather > 0.6 && m.sum === 0;
       plus.forEach((o) => {
         setOn(o, (p2 && m.gather === 1) || m.phase === 3);
@@ -526,6 +583,10 @@ function tensorParallel(kit: StrategyKit): StrategyContent {
       // Phase 3: reduced Y broadcasts back to all 4 cards along amethyst communication paths.
       minis.y.forEach((t, g) => {
         show(t, m.phase === 3 && m.broadcast > 0);
+        if (!t.group.visible) {
+          broadcastRoutes[g]!.visible = false;
+          return;
+        }
         travel(t, broadcastRoutes[g]!, sRoute(totalHome, mini(g), 0.5), m.broadcast, 1, 0.4);
         paintGrid(t, TP_SUM, "output", 1, 1, -1);
       });
@@ -822,13 +883,15 @@ function dataParallel(kit: StrategyKit): StrategyContent {
         t.group.position.copy(flightCurve.getPoint(flightProgress));
         t.group.position.z = 0.5;
         t.group.scale.setScalar(lerp(1, 0.4, flightProgress));
-        const wireCurve = sRoute(
-          requestHome.clone().add(v(0, 1.16, 0)),
-          dest.clone().add(v(0, -0.44, 0)),
-          0.45,
-        );
         routes[reqIdx]!.visible = t.group.visible && flightProgress > 0 && flightProgress < 1;
-        kit.connect(routes[reqIdx]!, wireCurve.getPoints(32));
+        if (routes[reqIdx]!.visible) {
+          const wireCurve = sRoute(
+            requestHome.clone().add(v(0, 1.16, 0)),
+            dest.clone().add(v(0, -0.44, 0)),
+            0.45,
+          );
+          kit.connect(routes[reqIdx]!, wireCurve.getPoints(32));
+        }
         t.title.textContent =
           flightProgress > 0.1
             ? ""

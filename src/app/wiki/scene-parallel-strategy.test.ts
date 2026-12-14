@@ -6,26 +6,37 @@ import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { describe, expect, it } from "vitest";
 import {
+  decodeGlbPrimitive,
+  getNodeDracoModule,
+  parseGlbChunks,
+} from "../../../scripts/testing/glbNodeDecoder";
+import {
+  CLAY_SPECS,
   classifyGlbClayPart,
   createMatrixCellMaterial,
   formatMathNumber,
   getMonographPalette,
 } from "./scene-engine/monographPalette";
 import { splitSiliconDieAndHbm } from "./scene-parallel-hardware";
+import { mechanismSeconds, PP_SETUP } from "./scene-parallel-mechanisms";
 import {
   buildDpExperiment,
   DP_KIND,
   DP_PRESETS,
   dpMotion,
   EP_KIND,
+  STRATEGY_BOUNDARIES,
   strategyCue,
+  strategySeconds,
   strategySemanticKey,
   strategyTeaching,
   TP_KIND,
   TP_PARTIALS,
   TP_SUM,
   tpCellContribution,
+  tpMotion,
 } from "./scene-parallel-strategy";
+import { setWidePolylinePoints } from "./scene-polyline";
 import { modelTeaching } from "./scene-teaching";
 import { mountStrategyContent, type StrategyGrid, type StrategyKit } from "./wiki-parallel-strategy-renderer";
 
@@ -51,34 +62,26 @@ describe("Monograph 4D visual encoding & Architectural Clay mapping", () => {
     expect(classifyGlbClayPart("Recess / warm shadow")).toBe("recess");
   });
 
-  it("geometrically splits the real atlas-800t-a2.glb Silicon mesh into central SoC die and flanking HBM stacks", () => {
+  it("geometrically splits the real atlas-800t-a2.glb Silicon mesh into central SoC die and flanking HBM stacks", async () => {
     const glbPath = path.resolve(process.cwd(), "public/experiences/whole/assets/atlas-800t-a2.glb");
     const buf = fs.readFileSync(glbPath);
-    const jsonLen = buf.readUInt32LE(12);
-    const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString("utf8"));
-    const binStart = 20 + jsonLen + 8;
-    const bin = buf.subarray(binStart);
-    const npu = json.nodes.find((n: { extras?: { kind?: string } }) => n.extras?.kind === "npu");
-    const siliconNodeIdx = (npu.children as number[]).find((ci) => {
-      const node = json.nodes[ci];
-      if (node.mesh === undefined) return false;
-      const prim = json.meshes[node.mesh].primitives[0];
-      return json.materials[prim.material]?.name === "Silicon / mirror die";
+    const { json, bin } = parseGlbChunks(buf);
+    const draco = await getNodeDracoModule();
+    const npu = json.nodes?.find((n) => n.extras?.kind === "npu");
+    expect(npu).toBeDefined();
+    const siliconNodeIdx = (npu?.children ?? []).find((ci) => {
+      const node = json.nodes?.[ci];
+      if (node?.mesh === undefined) return false;
+      const prim = json.meshes?.[node.mesh]?.primitives[0];
+      if (!prim || prim.material === undefined) return false;
+      return json.materials?.[prim.material]?.name === "Silicon / mirror die";
     });
     expect(siliconNodeIdx).toBeDefined();
-    const prim = json.meshes[json.nodes[siliconNodeIdx!].mesh].primitives[0];
-    const posAcc = json.accessors[prim.attributes.POSITION];
-    const posView = json.bufferViews[posAcc.bufferView];
-    const posOffset = (posView.byteOffset ?? 0) + (posAcc.byteOffset ?? 0);
-    const positions = new Float32Array(bin.buffer, bin.byteOffset + posOffset, posAcc.count * 3);
+    const siliconMeshIdx = json.nodes?.[siliconNodeIdx!]?.mesh;
+    const prim = siliconMeshIdx !== undefined ? json.meshes?.[siliconMeshIdx]?.primitives[0] : undefined;
+    expect(prim).toBeDefined();
 
-    const idxAcc = json.accessors[prim.indices];
-    const idxView = json.bufferViews[idxAcc.bufferView];
-    const idxOffset = (idxView.byteOffset ?? 0) + (idxAcc.byteOffset ?? 0);
-    const indices =
-      idxAcc.componentType === 5123
-        ? new Uint16Array(bin.buffer, bin.byteOffset + idxOffset, idxAcc.count)
-        : new Uint32Array(bin.buffer, bin.byteOffset + idxOffset, idxAcc.count);
+    const { positions, indices } = decodeGlbPrimitive(draco, json, bin, prim!);
 
     const geo = new T.BufferGeometry();
     geo.setAttribute("position", new T.BufferAttribute(positions, 3));
@@ -174,6 +177,34 @@ describe("TP (#14) exact partial-sum cell tracing & playback semantic keys", () 
   it("keeps default strategyCue and strategyTeaching unified on (0,0) when tpFocus is omitted", () => {
     expect(strategyTeaching(TP_KIND, 0.72).equation).toContain("= 2");
     expect(strategyCue(TP_KIND, 0.72).detail).toContain("= 2");
+  });
+
+  it("enforces 4A timeline pacing (TP 36s / Phase 0 <= 5.5s, PP 34s / Phase 0 <= 5.5s, DP 38s, EP 40s) and high-contrast 8-part clay luminance", () => {
+    expect(strategySeconds(TP_KIND)).toBe(36);
+    expect(strategySeconds(DP_KIND)).toBe(38);
+    expect(strategySeconds(EP_KIND)).toBe(40);
+    expect(mechanismSeconds(0)).toBe(34);
+
+    const tpPhase0Seconds = strategySeconds(TP_KIND) * STRATEGY_BOUNDARIES[TP_KIND]![1]!;
+    const ppPhase0Seconds = mechanismSeconds(0) * PP_SETUP;
+    expect(tpPhase0Seconds).toBeCloseTo(5.4, 6);
+    expect(tpPhase0Seconds).toBeLessThanOrEqual(5.5);
+    expect(ppPhase0Seconds).toBeCloseTo(5.44, 6);
+    expect(ppPhase0Seconds).toBeLessThanOrEqual(5.5);
+    // Split starts immediately (< 0.5s after play) while keeping first-frame reveal >= 0.72
+    expect(tpMotion(0).reveal).toBeGreaterThanOrEqual(0.72);
+    expect(tpMotion(0.5 / strategySeconds(TP_KIND)).split).toBeGreaterThan(0);
+
+    // Porcelain 8-part clay spans bright chassis (#F2F0EA) down to deep satin die (#46505D)
+    const lum = (hex: string) => {
+      const c = new T.Color(hex);
+      return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    };
+    const lStar = (y: number) => (y > 0.008856 ? 116 * Math.cbrt(y) - 16 : 903.3 * y);
+    const porcelainSpread = lStar(lum(CLAY_SPECS.chassis.porcelain)) - lStar(lum(CLAY_SPECS.die.porcelain));
+    const basaltSpread = lStar(lum(CLAY_SPECS.die.basalt)) - lStar(lum(CLAY_SPECS.chassis.basalt));
+    expect(porcelainSpread).toBeGreaterThanOrEqual(40);
+    expect(basaltSpread).toBeGreaterThanOrEqual(38);
   });
 });
 
@@ -294,7 +325,17 @@ function createMockStrategyHarness(kind: number, initialBasalt: boolean) {
       lines.push(l);
       return l;
     },
-    connect: () => {},
+    connect: (l, points) => {
+      if (!l.visible && l.userData.linePointsSig !== undefined) return;
+      let sig = `${points.length}:`;
+      for (let i = 0; i < points.length; i++) {
+        const pt = points[i]!;
+        sig += `${Math.round(pt.x * 200)},${Math.round(pt.y * 200)},${Math.round(pt.z * 200)};`;
+      }
+      if (l.userData.linePointsSig === sig) return;
+      l.userData.linePointsSig = sig;
+      setWidePolylinePoints(l, points);
+    },
     socket: (parent, point) => {
       const seg = new T.LineSegments(
         new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(1, 0, 0)]),
@@ -403,5 +444,23 @@ describe("TP / DP / EP hot-switch theme parity & EP end-frame outline idempotenc
     ep.setBasalt(true);
     ep.content.animate(1);
     expect(countWritebackOutlines()).toBe(8);
+  });
+
+  it("EP (#16) populates pre-built HCCS/RDMA arc geometries even when initialized hidden (connect first-call guard)", () => {
+    const ep = createMockStrategyHarness(EP_KIND, false);
+    // At p = 24/40 = 0.6 (Phase 4 compute), pre-built hwArcs toggle visible without re-calling connect
+    ep.content.animate(24 / 40);
+    const visibleArcs = ep.lines.filter(
+      (l) => l.visible && l.geometry.attributes.instanceStart !== undefined,
+    );
+    const populatedArcs = visibleArcs.filter((l) => {
+      const start = l.geometry.attributes.instanceStart;
+      const end = l.geometry.attributes.instanceEnd;
+      if (!start || !end || start.count < 20) return false;
+      const dx = end.getX(end.count - 1) - start.getX(0);
+      const dy = end.getY(end.count - 1) - start.getY(0);
+      return Math.hypot(dx, dy) > 0.5;
+    });
+    expect(populatedArcs.length).toBeGreaterThanOrEqual(4);
   });
 });

@@ -1,35 +1,16 @@
 import { useEffect, useMemo } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { preserveWikiBackParams, workbenchHandoffStore } from "../workbenchHandoff";
+import { preserveWikiBackParams } from "../workbenchHandoffStore";
+import { STUDIO_PANELS as panels, routePanel } from "./navigation-meta";
 import type { Panel } from "./Settings";
 import { studioSessionKey } from "./session";
+
+export { routePanel };
 
 const analysisSections = ["load", "evidence", "size", "replay", "bench"] as const;
 export type AnalysisSection = (typeof analysisSections)[number];
 
-const panels: Record<Panel, string> = {
-  显存: "memory",
-  参数: "parameters",
-  脚本: "script",
-  对账: "reconcile",
-  搜索: "search",
-  命令: "doctor",
-  排障: "troubleshoot",
-  案例: "wargame",
-  调优: "knobs",
-  方案: "plans",
-};
 const pages = ["topology", "model", "performance", "check", "compare"];
-export function routePanel(params: URLSearchParams): Panel | null {
-  const tab = params.get("tab");
-  const raw =
-    params.get("task") ?? (tab === "radar" ? "knobs" : tab === "calculator" ? params.get("panel") : tab);
-  if (raw === "pareto" || params.get("mode") === "pareto") return "搜索";
-  const explicit = Object.entries(panels).find(([, key]) => key === raw)?.[0];
-  if (explicit) return explicit as Panel;
-  if (tab === "calculator" && workbenchHandoffStore.getState().calculatorScriptPayload) return "脚本";
-  return null;
-}
 
 export function useStudioNavigation(modelOnly: boolean, hasBase: boolean) {
   const [params, navigate] = useSearchParams();

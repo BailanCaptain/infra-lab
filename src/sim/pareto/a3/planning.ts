@@ -1,8 +1,11 @@
 import { getAscendCalcCard, getCardMaxRanksPerNode } from "../../modelspec/deployCards";
-import type { BenchmarkPoint, BenchmarkSeries } from "./benchmarks";
-import { corpus as data } from "./corpus";
+import { publicModelName } from "../../modelspec/publicIdentity";
+import type { BenchmarkCorpus, BenchmarkPoint, BenchmarkSeries } from "./benchmarks";
+import { tryGetCorpus } from "./corpus";
 import { interpolateCurve } from "./curve";
 import { combineSupport, pairedBounds, revisionSupport, type Support, thresholdSupport } from "./jointBounds";
+
+export { publicModelName };
 
 export const SOURCE = "https://github.com/vllm-project/vllm-ascend/pull/22911";
 export const models = {
@@ -78,7 +81,7 @@ function pairSupport(p: Pair, g: Pick<Goal, "first" | "next" | "percentile">): S
 
 // Only pair the original A3 arms. The same PR contains 950DT measurements
 // at identical sequence lengths, with different weights and topology.
-function loadPairs() {
+function loadPairs(data: BenchmarkCorpus) {
   const pairs = new Map<string, { arms: BenchmarkSeries[]; rows: Pair[] }>();
   const timing = (p: BenchmarkPoint): Sample => {
     if (!p.p95) throw Error("原表缺少 P95");
@@ -137,7 +140,18 @@ function loadPairs() {
     }
   return pairs;
 }
-const pairs = loadPairs();
+const EMPTY_PAIRS: ReadonlyMap<string, { arms: BenchmarkSeries[]; rows: Pair[] }> = new Map();
+let cachedCorpusRef: BenchmarkCorpus | null = null;
+let cachedPairs: Map<string, { arms: BenchmarkSeries[]; rows: Pair[] }> | null = null;
+
+function getPairs(): ReadonlyMap<string, { arms: BenchmarkSeries[]; rows: Pair[] }> {
+  const live = tryGetCorpus();
+  if (!live) return EMPTY_PAIRS;
+  if (live === cachedCorpusRef && cachedPairs) return cachedPairs;
+  cachedPairs = loadPairs(live);
+  cachedCorpusRef = live;
+  return cachedPairs;
+}
 
 export function planCapacity(g: Goal & { concurrency?: number }) {
   if (
@@ -163,7 +177,7 @@ export function planCapacity(g: Goal & { concurrency?: number }) {
   const required = demand / usable;
 
   const samples =
-    g.device === "a3-die64g" && g.output === 256 ? pairs.get(g.model + g.input)?.rows : undefined;
+    g.device === "a3-die64g" && g.output === 256 ? getPairs().get(g.model + g.input)?.rows : undefined;
   const groupCards = (model.tp * model.dp) / getAscendCalcCard(g.device).diesPerPhysicalCard;
   const slots = samples && g.isolated ? 1 : Math.floor(perNode / groupCards);
   const availableCards = g.budget * (samples ? slots * groupCards : perNode);
@@ -273,7 +287,7 @@ export function planCapacity(g: Goal & { concurrency?: number }) {
 export function pairedQuota(g: Goal, concurrency: number) {
   if (g.device !== "a3-die64g" || g.output !== 256 || !Number.isSafeInteger(concurrency) || concurrency < 1)
     return null;
-  const pair = pairs.get(g.model + g.input);
+  const pair = getPairs().get(g.model + g.input);
   if (!pair) return null;
   const row = (p: Pair) => {
     const a = p.base[g.percentile],

@@ -1,7 +1,9 @@
 import { rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { handbookFixture, wikiFixture } from "../scripts/wiki/test-fixture";
+import { handlePages } from "./pages";
 import { readKnowledgeSnapshot, readReaderSnapshot } from "./snapshot";
 
 const fixtures: ReturnType<typeof wikiFixture>[] = [];
@@ -76,4 +78,22 @@ it("保留被跳过页（schema-invalid 与缺图两类）的规范 ID 占位，
   const cleanSkip = await readReaderSnapshot(fSchema.root);
   expect(cleanSkip.registry.pages.map((p) => p.id)).toEqual(["healthy"]);
   expect(cleanSkip.skipped.map((p) => p.id)).toEqual(["unavailable"]);
+
+  // 验证单页详情接口：跳过页返回 404，legacyIds 路由解析至规范页返回 200
+  const server = createServer((req, res) => {
+    void handlePages(req, res, fSchema.root);
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  try {
+    const addr = server.address();
+    if (!addr || typeof addr === "string") throw new Error("no addr");
+    const base = `http://127.0.0.1:${addr.port}`;
+    expect((await fetch(`${base}/api/wiki/pages/unavailable`)).status).toBe(404);
+    expect((await fetch(`${base}/api/wiki/pages/nonexistent`)).status).toBe(404);
+    const legacyResp = await fetch(`${base}/api/wiki/pages/former-healthy`);
+    expect(legacyResp.status).toBe(200);
+    expect(await legacyResp.json()).toMatchObject({ id: "healthy", file: "sources/healthy.md" });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

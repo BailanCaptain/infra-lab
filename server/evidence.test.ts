@@ -326,10 +326,10 @@ describe("离线源码与原文证据构建、安全边界与 HTTP/静态路由�
     const emitted = readerPageEvidenceSchema.parse(JSON.parse(readFileSync(evidenceFile, "utf8")));
     expect(JSON.stringify(emitted)).toContain(uniqueMarker);
 
-    const searchJson = readFileSync(
-      join(f.root, "dist", "wiki-search", `index-${snap.revision}.json`),
-      "utf8",
-    );
+    const searchDir = join(f.root, "dist", "wiki-search");
+    const searchFiles = readdirSync(searchDir).filter((n) => n.endsWith(".json"));
+    expect(searchFiles).toContain(`tier0-${snap.revision}.json`);
+    const searchJson = searchFiles.map((n) => readFileSync(join(searchDir, n), "utf8")).join("\n");
     expect(searchJson).not.toContain(uniqueMarker);
 
     const assetsDir = join(f.root, "dist", "assets");

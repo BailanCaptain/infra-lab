@@ -455,6 +455,7 @@ export const readerManifestEntrySchema = pageFrontmatterObjectSchema
   .extend({
     file: z.string(),
     displayTitle: z.string().min(1).optional(),
+    hasSources: z.boolean().optional(),
     sources: z.array(sourceRefItemSchema).default([]),
     backlinks: z.array(backlinkSchema).default([]),
   })
@@ -489,6 +490,7 @@ export const readerManifestRegistrySchema = z
 /** The directory can be loaded without downloading every article and diagram. */
 export const readerManifestSchema = z
   .object({
+    kind: z.literal("manifest").optional(),
     revision: z.string().regex(/^[a-f0-9]{64}$/),
     registry: readerManifestRegistrySchema,
     skipped: z.array(skippedPageSchema).default([]),
@@ -636,6 +638,36 @@ export const readerSearchIndexSchema = z
     }
   });
 export type ReaderSearchIndex = z.infer<typeof readerSearchIndexSchema>;
+
+const compactPageTupleSchema = z
+  .tuple([
+    idField,
+    z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+    z.string().min(1),
+    z.string(),
+    z.string().min(1),
+  ])
+  .rest(z.unknown());
+
+/** v2 Tier-0 instant search index schema (~188 KB raw, self-contained metadata + anchored postings). */
+export const tier0SearchIndexSchema = z.object({
+  version: z.literal(2),
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  shardCount: z.literal(64),
+  pages: z.array(compactPageTupleSchema),
+  rels: z.array(z.number().int().nonnegative()),
+  fieldLen: z.array(fieldTfSchema),
+  avgLen: z.tuple([z.number().nonnegative(), z.number().nonnegative(), z.number().nonnegative()]),
+  anchoredPackedB64: z.string().min(1),
+});
+
+/** v2 Tier-1 body posting shard schema (one of 64 FNV-1a buckets). */
+export const tier1SearchShardSchema = z.object({
+  version: z.literal(2),
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  bucket: z.number().int().min(0).max(63),
+  bodyPackedB64: z.string().min(1),
+});
 
 /** The build and local API deliver the same complete reader payload. */
 export const readerSnapshotSchema = z

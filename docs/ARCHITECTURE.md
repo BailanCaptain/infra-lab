@@ -9,7 +9,7 @@
 | `/` · `/#/home` | `src/app/pages/IntroPage.tsx` | 3D 算力城市开场页，直达知识库、推理工作台与 3D 探索（`/#/archive/home` 保留历史兼容） |
 | `/#/wiki` · `/#/wiki/:id` | `src/app/pages/WikiPage.tsx` | 12 主题目录 `206` 篇正式知识页、`Spine-40` 八幕 40 篇零逆序顺读主干、1,031 条因果关系图谱、页内 2D/3D 交互场景、页边注与 `WikiPanel` 证据/问答侧栏 |
 | `/#/journey` | `src/app/pages/JourneyPage.tsx` → `experiences/pixel-journey/` | 2.5D 等距硅基算力工坊巡礼：操控皮衣黄按 1→8 幕顺行漫步双层架构剖面，靠近工位触发顶部全息机制剧场并联动 40 篇顺读主干 |
-| `/#/tools` | `src/app/pages/ToolsPage.tsx` → `src/app/tools/studio/Studio.tsx` | **F006 推理工作台（Inference Studio）**：以选定模型、权重、软硬件与负载为中心，聚合「部署拓扑 · 模型结构 · 性能分析 · 配置检查」四视图 |
+| `/#/tools` | `src/app/pages/ToolsPage.tsx` → `StandaloneDiagnosticShell.tsx` / `Studio.tsx` | **F006 推理工作台（Inference Studio）**：以选定模型、权重、软硬件与负载为中心，聚合「部署拓扑 · 模型结构 · 性能分析 · 配置检查」四视图（独立诊断深链 `?tab=doctor\|troubleshoot\|knobs\|wargame` 先行挂载轻量 `StandaloneDiagnosticShell`，按需原地升级完整工作台） |
 | `/#/model` | `src/app/pages/ExperiencePage.tsx` / `Studio(modelOnly)` | 3D 模型内部计算舞台（`Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash`）与结构目录入口 |
 | `/#/hardware` | `src/app/pages/ExperiencePage.tsx` | 5 级物理硬件钻取探索（数据中心 → 机柜 → 服务器 → 模组/主板 → 昇腾 NPU / AI Core） |
 
@@ -51,7 +51,7 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 
 - **部署拓扑（`Topology.tsx` + `Board.tsx`）**：统一逐 rank 权重、激活、预留与 KV 显存核算（`deployCalculator.ts`、`kvAdmission.ts`），复用 `experiences/hardware/` 3D 硬件视图；支持独立实例与 PD 分离拓扑。
 - **模型结构（`src/app/model/ModelStructure.tsx`）**：由统一层图（`src/sim/modelspec/graph.ts`）驱动二维架构图（`Architecture.tsx`）、张量 3D 场景（`ModelScene.tsx`）与分步播放器（`LayerPlayer.tsx`），清晰区分逻辑张量与设备分片。
-- **性能分析（`PerformanceView.tsx`）**：分层呈现服务目标（`ServiceGoals.tsx`）、公开实测对照（`ObservedPeers.tsx`、`ReferenceExplorer.tsx`）、PD 跨池传输（`PdTransfer.tsx`）、设备算子计时（`DeviceSteps.tsx`）、混部/分池回放与规模推算（`CapacityReplay.tsx`、`PoolReplay.tsx`、`PoolSizing.tsx`、`CandidateReplayPanel.tsx`）；计算密集型搜索、回放与本地测量解析通过独立 Web Worker（`search.worker.ts`、`experiment.worker.ts`、`measurement.worker.ts`、`traffic.worker.ts`）执行。
+- **性能分析（`PerformanceView.tsx`）**：分层呈现服务目标（`ServiceGoals.tsx`）、公开实测对照（`ObservedPeers.tsx`、`ReferenceExplorer.tsx`）、PD 跨池传输（`PdTransfer.tsx`）、设备算子计时（`DeviceSteps.tsx`）、混部/分池回放与规模推算（`CapacityReplay.tsx`、`PoolReplay.tsx`、`PoolSizing.tsx`、`CandidateReplayPanel.tsx`）；重型算子与实测 JSON 表通过 `SimJsonLoader`（`src/sim/shared/simJsonLoader.ts`）单副本按需水合，计算密集型搜索、回放与本地测量/轨迹解析统一通过单一 `studio.worker.ts`（动态分包 `studioImportTasks.ts` / `studioComputeTasks.ts` + 控制器级热复用租约池 `studioWorkerClient.ts`）执行。
 - **配置检查（`Diagnostics.tsx`）**：围绕当前模型上下文集成启动命令反算（`ScriptImport.tsx`）、启动配置体检（`ConfigDoctor`）、昇腾调优旋钮雷达（`AscendKnobRadar`）、日志排障（`TroubleshootWorkbench`，内置 25 份真实故障样例）与故障实战闯关（`IncidentWarGame`，8 关）；兼容旧工作台深链（`navigation.ts`、`route.ts`）。
 
 ## 4. 知识库、双入口阅读与多媒介教学
@@ -68,8 +68,8 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 ## 5. LLM-Wiki 检索与本地审阅服务
 
 - **离线静态站 vs 本地增强模式**：
-  - 静态构建（如 GitHub Pages）100% 离线运行，提供全文检索（`Ctrl+K` / `Cmd+K`）、概念速查、证据抽屉、全功能推理工作台与 2D/3D 交互场景；共享检索引擎位于 `src/content/wiki/retrieve.ts`。
-  - 本地运行 `pnpm dev:all` 时启动 `server/`（严格仅绑定 `127.0.0.1`，拒绝非 loopback/跨源请求），解锁本地 AI 问答（`/`）、材料投喂（Drop）与审阅发布流；命令行与 Agent 侧通过 `pnpm -s wiki:find` 与只读 MCP（`pnpm wiki:mcp`）复用同一检索口径。
+  - 静态构建（如 GitHub Pages）100% 离线运行，提供两级分片全文检索（`Ctrl+K` / `Cmd+K`，由 `src/content/wiki/tiered-index.ts` 产出 `tier0` 锚定轻索引 + 64 桶 FNV-1a 正文分片，在独立 `search.worker.ts` 后台线程执行零主线程阻塞检索）、概念速查、证据抽屉、全功能推理工作台与 2D/3D 交互场景（硬件 `.glb` 采用 Draco 压缩并通过 `src/app/three/gltfLoader.ts` 引用计数共享解码器）；共享检索引擎核心位于 `src/content/wiki/search-core.ts`（由 `retrieve.ts` 统一导出）。
+  - 本地运行 `pnpm dev:all` 时启动 `server/`（严格仅绑定 `127.0.0.1`，拒绝非 loopback/跨源请求，基于 `server/workspace-cache.ts` 异步增量缓存、`fs.watch` 实时标脏与 `/api/wiki/pages` 轻目录 `ReaderManifest` + 单页按需 `/api/wiki/pages/:id` 协议），解锁本地 AI 问答（`/`）、材料投喂（Drop）与审阅发布流；命令行与 Agent 侧通过 `pnpm -s wiki:find` 与只读 MCP（`pnpm wiki:mcp`）复用同一检索口径。
 - **统一工程命令**：`scripts/lab.ts` 提供 `pnpm lab status`、`pnpm lab check`、`pnpm lab verify` 与 `pnpm lab build` 统一入口。
 
 ## 6. 历史课程章号兼容索引

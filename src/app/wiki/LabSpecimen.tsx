@@ -14,7 +14,7 @@ import {
   type AscendCalcCardId,
   buildCurrentPlanCliHint,
   type DeployPlanReport,
-  evaluateDeployPlan,
+  evaluateDeployPlanFast,
   GIB,
   MIB,
 } from "../../sim/modelspec/deployCalculator";
@@ -47,9 +47,15 @@ export const SPECIMEN_BASELINE: LabSpecimenState = {
   maxNumBatchedTokens: 4096,
 };
 
+export function resolveLabSpecimenWeightPrecision(cardId: AscendCalcCardId): "bf16" | "fp16" {
+  return cardId === "310p-24g" ? "fp16" : "bf16";
+}
+
 interface SpecimenMetrics {
   readonly plan: DeployPlanReport;
   readonly cliCommand: string;
+  readonly weightPrecision: "bf16" | "fp16";
+  readonly autoAdaptedFp16: boolean;
   readonly totalHbmGiB: number;
   readonly requestedBudgetGiB: number;
   readonly headroomGiB: number;
@@ -66,16 +72,21 @@ interface SpecimenMetrics {
   readonly isModified: boolean;
 }
 
-export function computeLabSpecimenMetrics(state: LabSpecimenState): SpecimenMetrics {
+export function computeLabSpecimenMetrics(
+  state: LabSpecimenState,
+  baseline: LabSpecimenState = SPECIMEN_BASELINE,
+): SpecimenMetrics {
   const isMoe = state.modelId === "qwen3-30b-a3b";
-  const plan = evaluateDeployPlan({
+  const weightPrecision = resolveLabSpecimenWeightPrecision(state.cardId);
+  const autoAdaptedFp16 = state.cardId === "310p-24g";
+  const plan = evaluateDeployPlanFast({
     model: state.modelId,
     cardId: state.cardId,
     tpSize: state.tpSize,
     ppSize: 1,
     dpSize: 1,
     enableEp: isMoe && state.tpSize > 1,
-    weightPrecision: "bf16",
+    weightPrecision,
     gpuMemoryUtilization: state.gpuMemoryUtilization,
     maxModelLen: state.maxModelLen,
     maxNumBatchedTokens: state.maxNumBatchedTokens,
@@ -92,17 +103,13 @@ export function computeLabSpecimenMetrics(state: LabSpecimenState): SpecimenMetr
   const safeMaxU = Math.min(0.98, Math.max(0.5, 1 - (aclGraphBytes + 512 * MIB) / totalBytes));
   const isOom = q2.oomStatus !== "fits";
   const isHeadroomTight = !isOom && (plan.headroomStatus !== "safe" || state.gpuMemoryUtilization > safeMaxU);
-  const isModified =
-    state.modelId !== SPECIMEN_BASELINE.modelId ||
-    state.cardId !== SPECIMEN_BASELINE.cardId ||
-    state.tpSize !== SPECIMEN_BASELINE.tpSize ||
-    Math.abs(state.gpuMemoryUtilization - SPECIMEN_BASELINE.gpuMemoryUtilization) > 0.001 ||
-    state.maxModelLen !== SPECIMEN_BASELINE.maxModelLen ||
-    state.maxNumBatchedTokens !== SPECIMEN_BASELINE.maxNumBatchedTokens;
+  const isModified = isStateModifiedFromBaseline(state, baseline);
 
   return {
     plan,
     cliCommand,
+    weightPrecision,
+    autoAdaptedFp16,
     totalHbmGiB: totalBytes / GIB,
     requestedBudgetGiB: plan.requestedBytes / GIB,
     headroomGiB: plan.unbudgetedHeadroomBytes / GIB,
@@ -147,6 +154,9 @@ interface SafeScrubbableProps {
  * - Gentle click nudge (-1 step on left 40%, +1 step on right 60%) + full keyboard spinbutton control;
  * - Zero React commits during active scrub drag; syncs leaf DOM refs at 60fps and commits on release.
  */
+/** Active drag counter across SafeScrubbableNumber instances to suppress noisy hover highlight broadcasts mid-scrub. */
+let activeScrubDragCount = 0;
+
 function SafeScrubbableNumber({
   label,
   probeSymbol,
@@ -171,6 +181,15 @@ function SafeScrubbableNumber({
 
   liveValRef.current = value;
 
+  useEffect(() => {
+    return () => {
+      if (draggingRef.current) {
+        draggingRef.current = false;
+        activeScrubDragCount = Math.max(0, activeScrubDragCount - 1);
+      }
+    };
+  }, []);
+
   const handlePointerDown = (event: PointerEvent<HTMLSpanElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -188,6 +207,7 @@ function SafeScrubbableNumber({
     const dx = event.clientX - startXRef.current;
     if (!draggingRef.current && Math.abs(dx) >= 4) {
       draggingRef.current = true;
+      activeScrubDragCount += 1;
       rootRef.current?.setAttribute("data-dragging", "true");
     }
     if (!draggingRef.current) return;
@@ -206,6 +226,9 @@ function SafeScrubbableNumber({
     pointerActiveRef.current = false;
     const wasDragging = draggingRef.current;
     draggingRef.current = false;
+    if (wasDragging) {
+      activeScrubDragCount = Math.max(0, activeScrubDragCount - 1);
+    }
     rootRef.current?.removeAttribute("data-dragging");
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -268,8 +291,12 @@ function SafeScrubbableNumber({
       onDoubleClick={() => {
         onCommit(baseline);
       }}
-      onMouseEnter={() => publishHighlight({ source: "specimen", symbol: probeSymbol })}
-      onMouseLeave={() => clearHighlight("specimen")}
+      onMouseEnter={() => {
+        if (activeScrubDragCount === 0) publishHighlight({ source: "specimen", symbol: probeSymbol });
+      }}
+      onMouseLeave={() => {
+        if (activeScrubDragCount === 0) clearHighlight("specimen");
+      }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={stopDrag}
@@ -332,7 +359,10 @@ interface KvSpecimenPreset {
   readonly baseline: LabSpecimenState;
 }
 
-const KV_SPECIMEN_PRESETS: Record<"kv-memory" | "device-memory" | "tensor-parallel", KvSpecimenPreset> = {
+export const KV_SPECIMEN_PRESETS: Record<
+  "kv-memory" | "device-memory" | "tensor-parallel",
+  KvSpecimenPreset
+> = {
   "kv-memory": {
     targetId: "specimen-kv-memory",
     dockTitle: "HBM 显存游标卡尺",
@@ -414,17 +444,14 @@ function KvMemoryLabSpecimen({
   const cliCodeRef = useRef<HTMLElement | null>(null);
   const liveCliRef = useRef<string>("");
 
-  const metrics = useMemo(() => {
-    const raw = computeLabSpecimenMetrics(state);
-    return { ...raw, isModified: isStateModifiedFromBaseline(state, preset.baseline) };
-  }, [state, preset]);
+  const metrics = useMemo(() => computeLabSpecimenMetrics(state, preset.baseline), [state, preset]);
   liveCliRef.current = metrics.cliCommand;
 
   /** 连续搓盘期间零 React Commit：直写叶子节点与 1:1 显存横截面条 */
   const syncLiveDom = useCallback(
     (draft: LabSpecimenState) => {
-      const m = computeLabSpecimenMetrics(draft);
-      const modified = isStateModifiedFromBaseline(draft, preset.baseline);
+      const m = computeLabSpecimenMetrics(draft, preset.baseline);
+      const modified = m.isModified;
       liveCliRef.current = m.cliCommand;
       if (trenchRef.current) {
         trenchRef.current.dataset.modified = modified ? "true" : "false";
@@ -515,6 +542,7 @@ function KvMemoryLabSpecimen({
           <span className="ls-nameplate">{preset.nameplate}</span>
           <span className="ls-title">
             {metrics.plan.spec.name} · {metrics.plan.card.shortName} · TP={state.tpSize}
+            {metrics.autoAdaptedFp16 ? " · FP16" : ""}
           </span>
         </div>
 
@@ -601,6 +629,29 @@ function KvMemoryLabSpecimen({
           <span>Esc 复位</span>
         </button>
       </div>
+
+      {metrics.autoAdaptedFp16 && (
+        <div
+          role="status"
+          data-testid="lab-specimen-310p-fp16-notice"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            margin: "0 14px 10px",
+            padding: "6px 10px",
+            borderRadius: "var(--radius-field, 4px)",
+            border: "1px solid var(--color-accent)",
+            background: "var(--color-accent-soft)",
+            color: "var(--color-ink)",
+            fontSize: 12,
+            lineHeight: 1.45,
+          }}
+        >
+          <strong style={{ color: "var(--color-accent)", whiteSpace: "nowrap" }}>310P → FP16</strong>
+          <span>已按 310P 硬件自动切为 FP16（昇腾 310P 原生不支持 BF16）</span>
+        </div>
+      )}
 
       <div className="ls-body">
         <fieldset className="ls-scrub-strip" aria-label="直接横向拖拽调节显存参数">
@@ -999,6 +1050,7 @@ function RooflineLabSpecimen() {
           <span>Esc 复位</span>
         </button>
       </div>
+
       <div className="ls-body">
         <fieldset className="ls-scrub-strip" aria-label="直接横向拖拽调节 Roofline 参数">
           <span className="ls-scrub-field">
@@ -1347,6 +1399,7 @@ export function PagedAttentionLabSpecimen() {
           <span>Esc 复位</span>
         </button>
       </div>
+
       <div className="ls-body">
         <p className="pmp-summary">
           左右拖动数字或用方向键微调。假设单卡上每条提示词一样长，相同前缀已有完整块可复用。即使提示词完全相同，也要重算末词所在的块。试试关闭共享，看物理块数怎样变化。

@@ -1,5 +1,5 @@
 import { RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import {
   COLLECTIVE_INPUT,
   COLLECTIVE_STEPS,
@@ -11,6 +11,7 @@ import {
   RANKS,
 } from "../scene-collective";
 import { MatrixGroupFrame, OpticalCell, RoleLegendChip } from "./MatrixPrimitives";
+import type { Scene2DPlaybackHandle } from "./Scene2DRouter";
 import type { CollectiveSelection } from "./scene2dState";
 import { useMonographPalette } from "./useMonographPalette";
 
@@ -32,6 +33,7 @@ export interface CollectiveCommScene2DProps {
   readonly selection?: CollectiveSelection | null;
   readonly onChangeSelection?: (sel: CollectiveSelection | null) => void;
   readonly onSeek: (progress: number) => void;
+  readonly playbackRef?: RefObject<Scene2DPlaybackHandle | null> | undefined;
 }
 
 function sampleCubic(p0: number, p1: number, p2: number, p3: number, t: number): number {
@@ -45,8 +47,10 @@ export function CollectiveCommScene2D({
   selection: controlledSel,
   onChangeSelection,
   onSeek,
+  playbackRef,
 }: CollectiveCommScene2DProps) {
   const palette = useMonographPalette();
+  const transferDotsRef = useRef<Map<string, SVGCircleElement>>(new Map());
   const [localSel, setLocalSel] = useState<CollectiveSelection | null>(null);
   const rawSelection = controlledSel !== undefined ? controlledSel : localSel;
   const selection = rawSelection?.mode === "cell" && kind !== 7 ? null : rawSelection;
@@ -134,6 +138,37 @@ export function CollectiveCommScene2D({
       : selection?.mode === "block" && (kind === 7 ? selection.block === r : selection.block === b);
 
   const rankX = (r: number) => 85 + r * 150;
+
+  useEffect(() => {
+    if (!playbackRef) return;
+    if (kind === 8) {
+      playbackRef.current = null;
+      return;
+    }
+    playbackRef.current = {
+      updateContinuous(nextProgress: number) {
+        const nf = collectiveFrame(kind, nextProgress);
+        const transfers = nf.current?.transfers;
+        if (!transfers) return;
+        const u = nf.arrived ? 1 : Math.max(0.12, nf.travel);
+        for (let i = 0; i < transfers.length; i += 1) {
+          const t = transfers[i]!;
+          const dot = transferDotsRef.current.get(`${t.from}-${t.to}`);
+          if (!dot) continue;
+          const x1 = 85 + t.from * 150;
+          const x2 = 85 + t.to * 150;
+          const isLocal = t.from === t.to;
+          const dotX = isLocal ? x1 : sampleCubic(x1, x1, x2, x2, u);
+          const dotY = isLocal ? 26 + 38 * u : sampleCubic(26, 45, 49, 66, u);
+          dot.setAttribute("cx", String(dotX));
+          dot.setAttribute("cy", String(dotY));
+        }
+      },
+    };
+    return () => {
+      playbackRef.current = null;
+    };
+  }, [kind, playbackRef]);
 
   return (
     <div className="wiki-s2d" data-scene-2d="collective-communication">
@@ -407,7 +442,17 @@ export function CollectiveCommScene2D({
                       strokeWidth="2.3"
                       strokeDasharray={isLocal ? "3 2" : undefined}
                     />
-                    <circle cx={dotX} cy={dotY} r="4.8" fill={palette.focus} />
+                    <circle
+                      ref={(node) => {
+                        const key = `${t.from}-${t.to}`;
+                        if (node) transferDotsRef.current.set(key, node);
+                        else transferDotsRef.current.delete(key);
+                      }}
+                      cx={dotX}
+                      cy={dotY}
+                      r="4.8"
+                      fill={palette.focus}
+                    />
                     <text
                       x={mid}
                       y="16"

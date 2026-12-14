@@ -1,7 +1,12 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { scenePalette, subscribeSceneTheme } from "../scene-palette";
-import { acquireStudioEnvironment, getProtectedSharedTextures, releaseStudioEnvironment } from "./assetPool";
+import {
+  acquireStudioEnvironment,
+  getProtectedSharedTextures,
+  releaseOwnedGlbSceneLease,
+  releaseStudioEnvironment,
+} from "./assetPool";
 import { type GpuTier, isFusedOnDemand, probeGpuTier } from "./gpuFuse";
 
 export type ScenePalette = ReturnType<typeof scenePalette>;
@@ -87,6 +92,8 @@ export function disposeThreeTree(
   const instances = new Set<T.InstancedMesh>();
   const stack: T.Object3D[] = [];
 
+  const leasedObjects = new Set<T.Object3D>();
+
   for (const item of roots) {
     if (item instanceof T.Scene) {
       if (isTextureValue(item.environment)) protectedTextures.add(item.environment);
@@ -97,6 +104,7 @@ export function disposeThreeTree(
   while (stack.length > 0) {
     const obj = stack.pop()!;
     if (options.skipObjects?.has(obj)) continue;
+    leasedObjects.add(obj);
     for (const child of obj.children) stack.push(child);
     if (obj instanceof T.InstancedMesh) instances.add(obj);
     const { geometry, material } = obj as unknown as {
@@ -121,6 +129,7 @@ export function disposeThreeTree(
   for (const tex of textures) if (!protectedTextures.has(tex)) tex.dispose();
   for (const mat of materials) mat.dispose();
   if (options.extraResources) for (const res of options.extraResources) res.dispose();
+  for (const leased of leasedObjects) releaseOwnedGlbSceneLease(leased);
   if (options.renderer) disposeWebGLRenderer(options.renderer);
 }
 
@@ -194,10 +203,10 @@ export function createManagedSceneRenderer(
         rimLight.intensity = cfg.rim.intensity[idx];
       }
     }
-    if (!fused) {
-      scene.environment = acquireStudioEnvironment(renderer, palette.theme);
-      scene.environmentIntensity = envIntensity[idx];
-    }
+    // Pre-baked Studio PMREM is generated once per renderer+theme (~0 per-frame cost),
+    // so retain scene.environment even under L2 fused software/integrated GPUs to avoid flat grey clay PBR.
+    scene.environment = acquireStudioEnvironment(renderer, palette.theme);
+    scene.environmentIntensity = envIntensity[idx];
   };
   applyTheme(palette);
 

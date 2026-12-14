@@ -380,6 +380,8 @@ export interface DeployPlanInput extends CaptureSettings {
   decodeBatchSize?: number;
   prefillTokens?: number;
   decodeContextLen?: number;
+  /** 仅需 Stages 1–7 / Q1–Q3 单点核算的实时交互组件设为 true，跳过 Q4 1..64 卡拓扑穷举。 */
+  skipRecommendation?: boolean | undefined;
 }
 
 export type StageId =
@@ -3696,6 +3698,21 @@ function recommendMinCards(params: {
     isMoe,
     currentFeasibleTopology,
   } = params;
+  // Stage-7 headroom overflow blocks every candidate via calc-stage7-headroom-overflow;
+  // short-circuit before enumerating n=1..64 topologies.
+  if (headroomStatus === "overflow" && !currentFeasibleTopology) {
+    return {
+      minCards: null,
+      recommendedTp: null,
+      recommendedPp: null,
+      recommendedDp: null,
+      recommendedPcp: null,
+      recommendedDcp: null,
+      recommendedEnableEp: false,
+      feasible: false,
+      unsolvable: true,
+    };
+  }
   const firstAttn = spec.layers[0]!.attention;
   const fullAttn = spec.layers.find((l) => l.attention.kind !== "linear_kda")?.attention ?? firstAttn;
   const moeInfo = getMoeInfo(spec);
@@ -6853,352 +6870,75 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
   const mapFor = (p: WeightPrecision) => (p === weightPrecision ? input.quantPrecisionMap : undefined);
   const baseSearchPrecision: WeightPrecision =
     card.family === "310P" && weightPrecision === "bf16" ? "fp16" : weightPrecision;
-  const minCards = recommendMinCards({
-    graphCapture,
-    sfaPath,
-    totalHbmBytes,
-    spec,
-    card,
-    version,
-    weightPrecision: baseSearchPrecision,
-    ...(input.activationDtype !== undefined ? { activationDtype: input.activationDtype } : {}),
-    kvCacheDtype,
-    requestedBlockSize,
-    userSpecifiedBlockSize,
-    weightNzMode,
-    kvElemBytes,
-    gpuMemoryUtilization,
-    maxModelLen: Math.max(1, Math.round(rawMaxModelLen)),
-    ...(isAutoMaxModelLen ? { isAutoMaxModelLen: true } : {}),
-    allowLongMaxModelLen,
-    invalidPlanInputReason,
-    maxNumBatchedTokens,
-    maxNumSeqs,
-    numSpecTokens,
-    ...(cleanSpeculativeConfig ? { speculativeConfig: cleanSpeculativeConfig } : {}),
-    ...(input.speculativeConfig ? { rawSpeculativeConfig: input.speculativeConfig } : {}),
-    ...(speculativeMethod !== undefined ? { speculativeMethod } : {}),
-    ...(rawSpeculativeMethod !== undefined ? { rawSpeculativeMethod } : {}),
-    quantPrecisionMap: mapFor(baseSearchPrecision),
-    ...(input.draftModelSpec !== undefined ? { draftModelSpec: input.draftModelSpec } : {}),
-    ...(input.draftWeightPrecision !== undefined ? { draftWeightPrecision: input.draftWeightPrecision } : {}),
-    engramCpuOffload,
-    useV2ModelRunner: version !== "v0.30.0" ? true : useV2ModelRunner,
-    userSpecifiedUseV2ModelRunner,
-    ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
-    cudagraphMode,
-    enforceEager,
-    headroomStatus,
-    hasMla,
-    hasCsa2,
-    hasKda,
-    isMoe: moe.isMoe,
-    ...(oomStatus === "fits" && q1.blockers.length === 0
-      ? {
-          currentFeasibleTopology: {
-            tpSize,
-            ppSize,
-            dpSize,
-            pcpSize,
-            dcpSize,
-            enableEp,
-            worldSize,
-          },
-        }
-      : {}),
-  });
-
-  const recPrec = selectRecommendedPrecision({
-    card,
-    isMoe: moe.isMoe,
-    weightPrecision,
-    minCards,
-  });
-
-  const defaultRecUtil = card.family === "310P" ? 0.85 : moe.isMoe ? 0.9 : 0.92;
-  const headroomForUtil = (u: number): HeadroomStatus => {
-    const req = Math.floor(totalHbmBytes * u);
-    const hr = totalHbmBytes - req;
-    return stage7Low > hr ? "overflow" : stage7High > hr ? "risk" : "safe";
-  };
-  const runCandidateSearch = (prec: WeightPrecision, util: number): MinCardsRecommendation =>
-    recommendMinCards({
-      graphCapture,
-      sfaPath,
-      totalHbmBytes,
-      spec,
-      card,
-      version,
-      weightPrecision: prec,
-      ...(input.activationDtype !== undefined ? { activationDtype: input.activationDtype } : {}),
-      kvCacheDtype,
-      requestedBlockSize,
-      userSpecifiedBlockSize,
-      weightNzMode,
-      kvElemBytes,
-      gpuMemoryUtilization: util,
-      maxModelLen: Math.max(1, Math.round(rawMaxModelLen)),
-      ...(isAutoMaxModelLen ? { isAutoMaxModelLen: true } : {}),
-      allowLongMaxModelLen,
-      invalidPlanInputReason,
-      maxNumBatchedTokens,
-      maxNumSeqs,
-      numSpecTokens,
-      ...(cleanSpeculativeConfig ? { speculativeConfig: cleanSpeculativeConfig } : {}),
-      ...(input.speculativeConfig ? { rawSpeculativeConfig: input.speculativeConfig } : {}),
-      ...(speculativeMethod !== undefined ? { speculativeMethod } : {}),
-      ...(rawSpeculativeMethod !== undefined ? { rawSpeculativeMethod } : {}),
-      quantPrecisionMap: mapFor(prec),
-      ...(input.draftModelSpec !== undefined ? { draftModelSpec: input.draftModelSpec } : {}),
-      ...(input.draftWeightPrecision !== undefined
-        ? { draftWeightPrecision: input.draftWeightPrecision }
-        : {}),
-      engramCpuOffload,
-      useV2ModelRunner,
-      userSpecifiedUseV2ModelRunner,
-      ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
-      cudagraphMode,
-      enforceEager,
-      headroomStatus: headroomForUtil(util),
-      hasMla,
-      hasCsa2,
-      hasKda,
-      isMoe: moe.isMoe,
-      ...(prec === weightPrecision &&
-      Math.abs(util - gpuMemoryUtilization) < 1e-9 &&
-      oomStatus === "fits" &&
-      q1.blockers.length === 0
-        ? {
-            currentFeasibleTopology: {
-              tpSize,
-              ppSize,
-              dpSize,
-              pcpSize,
-              dcpSize,
-              enableEp,
-              worldSize,
-            },
-          }
-        : {}),
-    });
-
-  let q4MinCards: MinCardsRecommendation;
-  if (recPrec !== baseSearchPrecision || Math.abs(gpuMemoryUtilization - defaultRecUtil) > 1e-9) {
-    const candDefault =
-      headroomForUtil(defaultRecUtil) !== "overflow"
-        ? recPrec === baseSearchPrecision && Math.abs(gpuMemoryUtilization - defaultRecUtil) < 1e-9
-          ? minCards
-          : runCandidateSearch(recPrec, defaultRecUtil)
-        : null;
-    const candInput =
-      headroomStatus !== "overflow"
-        ? recPrec === baseSearchPrecision
-          ? minCards
-          : Math.abs(gpuMemoryUtilization - defaultRecUtil) > 1e-9
-            ? runCandidateSearch(recPrec, gpuMemoryUtilization)
-            : null
-        : null;
-    if (
-      candDefault &&
-      !candDefault.unsolvable &&
-      candDefault.minCards !== null &&
-      (!candInput ||
-        candInput.unsolvable ||
-        candInput.minCards === null ||
-        candDefault.minCards <= candInput.minCards)
-    ) {
-      q4MinCards = candDefault;
-    } else if (candInput && !candInput.unsolvable) {
-      q4MinCards = candInput;
-    } else {
-      q4MinCards = candDefault ?? candInput ?? minCards;
-    }
-  } else {
-    q4MinCards = minCards;
-  }
-
-  const canUseRecommendedUtil = (candUtil: number, candPrec: WeightPrecision): boolean => {
-    if (q4MinCards.unsolvable || q4MinCards.recommendedTp === null || q4MinCards.recommendedPp === null)
-      return false;
-    const recTp = q4MinCards.recommendedTp;
-    const recPp = q4MinCards.recommendedPp;
-    const recDp = q4MinCards.recommendedDp ?? 1;
-    const recPcp = q4MinCards.recommendedPcp ?? 1;
-    const recDcp = q4MinCards.recommendedDcp ?? 1;
-    const recEnableEp = q4MinCards.recommendedEnableEp;
-    const recEpWorld = recEnableEp ? recDp * recTp * recPcp : 1;
-    const recWorld = recTp * recPp * recDp * recPcp;
-    const candRequested = Math.floor(totalHbmBytes * candUtil);
-    const candHeadroom = totalHbmBytes - candRequested;
-    const candHeadroomStatus: HeadroomStatus =
-      stage7Low > candHeadroom ? "overflow" : stage7High > candHeadroom ? "risk" : "safe";
-    const candUseV2 = version !== "v0.30.0" ? true : useV2ModelRunner;
-    const candEngramDerived = shouldAutoDeriveEngramDpSharedMemory({
-      spec,
-      version,
-      engramCpuOffload,
-      useV2ModelRunner: candUseV2,
-      dpSize: recDp,
-      pcpSize: recPcp,
-    });
-    const candEngramShared = spec.engram?.enabled ? spec.engram.dpSharedMemory || candEngramDerived : false;
-    const recEffBlockSize = resolveEffectiveBlockSizeForTopology({
-      version,
-      pcpSize: recPcp,
-      spec,
-      kvCacheDtype,
-      kvElemBytes,
-      requestedBlockSize,
-      userSpecifiedBlockSize,
-      tpSize: recTp,
-      numSpecTokens,
-    });
-    const recMaxModelLen = isAutoMaxModelLen ? recEffBlockSize : Math.max(1, Math.round(rawMaxModelLen));
-    const candQ1 = collectQ1Findings({
-      quantPrecisionMap: mapFor(candPrec),
-      spec,
-      card,
-      version,
-      weightPrecision: candPrec,
-      ...(input.activationDtype !== undefined ? { activationDtype: input.activationDtype } : {}),
-      kvCacheDtype,
-      requestedBlockSize,
-      effectiveBlockSize: recEffBlockSize,
-      userSpecifiedBlockSize,
-      weightNzMode,
-      tpSize: recTp,
-      ppSize: recPp,
-      dpSize: recDp,
-      pcpSize: recPcp,
-      dcpSize: recDcp,
-      epWorldSize: recEpWorld,
-      enableEp: recEnableEp,
-      engramCpuOffload,
-      engramDpSharedMemoryDerived: candEngramDerived,
-      tablePrecisions: mapFor(candPrec)?.conditionalTables,
-      useV2ModelRunner: candUseV2,
-      userSpecifiedUseV2ModelRunner,
-      gpuMemoryUtilization: candUtil,
-      ...(isAutoMaxModelLen ? { isAutoMaxModelLen: true } : { maxModelLen: recMaxModelLen }),
-      maxNumBatchedTokens,
-      maxNumSeqs,
-      allowLongMaxModelLen,
-      invalidPlanInputReason,
-      cudagraphMode,
-      enforceEager,
-      oomStatus: "fits",
-      headroomStatus: candHeadroomStatus,
-      hasMla,
-      hasCsa2,
-      hasKda,
-      numSpecTokens,
-      ...(cleanSpeculativeConfig ? { speculativeConfig: cleanSpeculativeConfig } : {}),
-      ...(input.speculativeConfig ? { rawSpeculativeConfig: input.speculativeConfig } : {}),
-      ...(speculativeMethod !== undefined ? { speculativeMethod } : {}),
-      ...(rawSpeculativeMethod !== undefined ? { rawSpeculativeMethod } : {}),
-    });
-    if (candQ1.blockers.length > 0) return false;
-    const recStages = selectBottleneckPpStage({
-      sfaPath,
-      spec,
-      card,
-      version,
-      weightPrecision: candPrec,
-      weightNzMode,
-      tpSize: recTp,
-      ppSize: recPp,
-      dpSize: recDp,
-      pcpSize: recPcp,
-      dcpSize: recDcp,
-      epWorldSize: recEpWorld,
-      enableEp: recEnableEp,
-      engramCpuOffload,
-      engramDpSharedMemory: candEngramShared,
-      useV2ModelRunner: candUseV2,
-      kvElemBytes,
-      effectiveBlockSize: recEffBlockSize,
-      maxModelLen: recMaxModelLen,
-      maxNumSeqs,
-      maxNumBatchedTokens,
-      numSpecTokens,
-      ...(speculativeMethod !== undefined ? { speculativeMethod } : {}),
-      ...(cleanSpeculativeConfig !== undefined ? { speculativeConfig: cleanSpeculativeConfig } : {}),
-      quantPrecisionMap: mapFor(candPrec),
-      ...(input.draftModelSpec !== undefined ? { draftModelSpec: input.draftModelSpec } : {}),
-      ...(input.draftWeightPrecision !== undefined
-        ? { draftWeightPrecision: input.draftWeightPrecision }
-        : {}),
-    });
-    const recAct = computeProfileRunTorchPeak({
-      graphCapture,
-      numSpecTokens,
-      speculativeMethod,
-      dcpSize: recDcp,
-      quantPrecisionMap: mapFor(candPrec),
-      spec,
-      card,
-      version,
-      weightPrecision: candPrec,
-      tpSize: recTp,
-      ppSize: recPp,
-      dpSize: recDp,
-      pcpSize: recPcp,
-      enableEp: recEnableEp,
-      maxNumBatchedTokens,
-      maxNumSeqs,
-    });
-    const recHccl = estimateHcclDomainMemory(
-      {
-        hardwareFamily: card.family,
-        tpSize: recTp,
-        ppSize: recPp,
-        dpSize: recDp,
-        pcpSize: recPcp,
-        dcpSize: recDcp,
+  const currentTopologyFeasible = oomStatus === "fits" && q1.blockers.length === 0;
+  const minCards: MinCardsRecommendation = input.skipRecommendation
+    ? {
+        minCards: currentTopologyFeasible ? worldSize : null,
+        recommendedTp: currentTopologyFeasible ? tpSize : null,
+        recommendedPp: currentTopologyFeasible ? ppSize : null,
+        recommendedDp: currentTopologyFeasible ? dpSize : null,
+        recommendedPcp: currentTopologyFeasible ? pcpSize : null,
+        recommendedDcp: currentTopologyFeasible ? dcpSize : null,
+        recommendedEnableEp: currentTopologyFeasible ? enableEp : false,
+        feasible: currentTopologyFeasible,
+        unsolvable: !currentTopologyFeasible,
+      }
+    : recommendMinCards({
+        graphCapture,
+        sfaPath,
+        totalHbmBytes,
+        spec,
+        card,
+        version,
+        weightPrecision: baseSearchPrecision,
+        ...(input.activationDtype !== undefined ? { activationDtype: input.activationDtype } : {}),
+        kvCacheDtype,
+        requestedBlockSize,
+        userSpecifiedBlockSize,
+        weightNzMode,
+        kvElemBytes,
+        gpuMemoryUtilization,
+        maxModelLen: Math.max(1, Math.round(rawMaxModelLen)),
+        ...(isAutoMaxModelLen ? { isAutoMaxModelLen: true } : {}),
+        allowLongMaxModelLen,
+        invalidPlanInputReason,
+        maxNumBatchedTokens,
+        maxNumSeqs,
+        numSpecTokens,
+        ...(cleanSpeculativeConfig ? { speculativeConfig: cleanSpeculativeConfig } : {}),
+        ...(input.speculativeConfig ? { rawSpeculativeConfig: input.speculativeConfig } : {}),
+        ...(speculativeMethod !== undefined ? { speculativeMethod } : {}),
+        ...(rawSpeculativeMethod !== undefined ? { rawSpeculativeMethod } : {}),
+        quantPrecisionMap: mapFor(baseSearchPrecision),
+        ...(input.draftModelSpec !== undefined ? { draftModelSpec: input.draftModelSpec } : {}),
+        ...(input.draftWeightPrecision !== undefined
+          ? { draftWeightPrecision: input.draftWeightPrecision }
+          : {}),
+        engramCpuOffload,
+        useV2ModelRunner: version !== "v0.30.0" ? true : useV2ModelRunner,
+        userSpecifiedUseV2ModelRunner,
+        ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
+        cudagraphMode,
+        enforceEager,
+        headroomStatus,
+        hasMla,
+        hasCsa2,
+        hasKda,
         isMoe: moe.isMoe,
-        enableExpertParallel: recEnableEp,
-        ...(spec.engram?.enabled
+        ...(oomStatus === "fits" && q1.blockers.length === 0
           ? {
-              engramEnabled: true,
-              engramDpSharedMemory: candEngramShared,
-              etpSize: recStages.w.engramEtpSize,
+              currentFeasibleTopology: {
+                tpSize,
+                ppSize,
+                dpSize,
+                pcpSize,
+                dcpSize,
+                enableEp,
+                worldSize,
+              },
             }
           : {}),
-      },
-      version,
-    );
-    const recNonTorch = computeNonTorchIncrease({
-      paths: recAct.paths,
-      card,
-      hccl: recHccl,
-      isMoe: moe.isMoe,
-      enableEp: recEnableEp,
-      worldSize: recWorld,
-      ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
-    });
-    const recVirtTokens = recEffBlockSize * recDcp;
-    return recStages.allStages.every(({ w: sw, kvState: sk }) => {
-      if (sw.lowBytes >= candRequested || sw.pointBytes + recAct.pointBytes >= candRequested) return false;
-      const rawLow = candRequested - (sw.highBytes + recAct.highBytes + recNonTorch.highBytes);
-      const rawPt = candRequested - (sw.pointBytes + recAct.pointBytes + recNonTorch.pointBytes);
-      if (rawLow <= 0 || rawPt <= 0) return false;
-      const poolLow = scaleKv(rawLow);
-      const poolPt = scaleKv(rawPt);
-      const bBytes =
-        sk.explicitPoolBytesPerBlock ??
-        Math.round(sk.localMainKvBytesPerSlot * recEffBlockSize + sk.perTokenIndexerKvBytes * recVirtTokens);
-      const bMax = bBytes > 0 ? admissionBlocks(sk, recMaxModelLen, recVirtTokens) : 0;
-      const skUnpooledLinMin = sk.linearStatePooledInBlocks
-        ? 0
-        : Math.max(sk.totalFixedLinearStateBytes, sk.perSeqFixedLinearStateBytes);
-      const minOne = (bMax > 0 ? (bMax + 1) * bBytes : 0) + skUnpooledLinMin;
-      if (poolLow < minOne || poolPt < minOne) return false;
-      if (bMax > 0) {
-        return Math.max(0, Math.floor((poolLow - sk.totalFixedLinearStateBytes) / bBytes) - 1) >= bMax;
-      }
-      return true;
-    });
-  };
+      });
 
   const primaryBottleneck: "memory-bound" | "compute-bound" | "kv-bandwidth-bound" =
     roofline.decodeKvTrafficBytesPerStep > roofline.activeWeightBytesPerRank
@@ -7207,46 +6947,359 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
         ? "memory-bound"
         : "compute-bound";
 
-  const q4 = buildRecommendation({
-    indexerKvDtype: input.indexerKvDtype,
-    ...captureSettings(input),
-    spec,
-    cliModelName: safeCliModelName,
-    card,
-    isMoe: moe.isMoe,
-    hasMla,
-    hasCsa2,
-    hasKda,
-    hasEngram,
-    minCards: q4MinCards,
-    enableMlapo: input.enableMlapo,
-    recPrec,
-    weightPrecision,
-    kvCacheDtype,
-    weightNzMode,
-    useV2ModelRunner: version !== "v0.30.0" ? true : useV2ModelRunner,
-    userSpecifiedUseV2ModelRunner: version !== "v0.30.0" ? false : userSpecifiedUseV2ModelRunner,
-    requestedBlockSize,
-    userSpecifiedBlockSize,
-    maxModelLen,
-    ...(autoMaxModelLen !== undefined ? { autoMaxModelLen } : {}),
-    allowLongMaxModelLen,
-    effectiveMaxPosBound,
-    ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
-    userSpecifiedMaxModelLen: input.maxModelLen !== undefined || autoMaxModelLen !== undefined,
-    maxNumBatchedTokens,
-    maxNumSeqs,
-    tpSize,
-    ppSize,
-    dpSize,
-    pcpSize,
-    dcpSize,
-    worldSize,
-    gpuMemoryUtilization,
-    canUseRecommendedUtil,
-    enforceEager,
-    cudagraphMode,
-  });
+  let q4: FourQuestionsReport["q4Recommendation"];
+  if (input.skipRecommendation) {
+    q4 = {
+      feasible: currentTopologyFeasible,
+      unsolvable: !currentTopologyFeasible,
+      recommendedTp: currentTopologyFeasible ? tpSize : null,
+      recommendedPp: currentTopologyFeasible ? ppSize : null,
+      recommendedDp: currentTopologyFeasible ? dpSize : null,
+      recommendedPcp: currentTopologyFeasible ? pcpSize : null,
+      recommendedDcp: currentTopologyFeasible ? dcpSize : null,
+      recommendedEnableEp: currentTopologyFeasible ? enableEp : false,
+      recommendedPrecision: weightPrecision,
+      recommendedGpuMemoryUtilization: gpuMemoryUtilization,
+      cliHint: "",
+      rationale: "",
+      relatedWikiIds: [],
+    };
+  } else {
+    const recPrec = selectRecommendedPrecision({
+      card,
+      isMoe: moe.isMoe,
+      weightPrecision,
+      minCards,
+    });
+
+    const defaultRecUtil = card.family === "310P" ? 0.85 : moe.isMoe ? 0.9 : 0.92;
+    const headroomForUtil = (u: number): HeadroomStatus => {
+      const req = Math.floor(totalHbmBytes * u);
+      const hr = totalHbmBytes - req;
+      return stage7Low > hr ? "overflow" : stage7High > hr ? "risk" : "safe";
+    };
+    const runCandidateSearch = (prec: WeightPrecision, util: number): MinCardsRecommendation =>
+      recommendMinCards({
+        graphCapture,
+        sfaPath,
+        totalHbmBytes,
+        spec,
+        card,
+        version,
+        weightPrecision: prec,
+        ...(input.activationDtype !== undefined ? { activationDtype: input.activationDtype } : {}),
+        kvCacheDtype,
+        requestedBlockSize,
+        userSpecifiedBlockSize,
+        weightNzMode,
+        kvElemBytes,
+        gpuMemoryUtilization: util,
+        maxModelLen: Math.max(1, Math.round(rawMaxModelLen)),
+        ...(isAutoMaxModelLen ? { isAutoMaxModelLen: true } : {}),
+        allowLongMaxModelLen,
+        invalidPlanInputReason,
+        maxNumBatchedTokens,
+        maxNumSeqs,
+        numSpecTokens,
+        ...(cleanSpeculativeConfig ? { speculativeConfig: cleanSpeculativeConfig } : {}),
+        ...(input.speculativeConfig ? { rawSpeculativeConfig: input.speculativeConfig } : {}),
+        ...(speculativeMethod !== undefined ? { speculativeMethod } : {}),
+        ...(rawSpeculativeMethod !== undefined ? { rawSpeculativeMethod } : {}),
+        quantPrecisionMap: mapFor(prec),
+        ...(input.draftModelSpec !== undefined ? { draftModelSpec: input.draftModelSpec } : {}),
+        ...(input.draftWeightPrecision !== undefined
+          ? { draftWeightPrecision: input.draftWeightPrecision }
+          : {}),
+        engramCpuOffload,
+        useV2ModelRunner,
+        userSpecifiedUseV2ModelRunner,
+        ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
+        cudagraphMode,
+        enforceEager,
+        headroomStatus: headroomForUtil(util),
+        hasMla,
+        hasCsa2,
+        hasKda,
+        isMoe: moe.isMoe,
+        ...(prec === weightPrecision &&
+        Math.abs(util - gpuMemoryUtilization) < 1e-9 &&
+        oomStatus === "fits" &&
+        q1.blockers.length === 0
+          ? {
+              currentFeasibleTopology: {
+                tpSize,
+                ppSize,
+                dpSize,
+                pcpSize,
+                dcpSize,
+                enableEp,
+                worldSize,
+              },
+            }
+          : {}),
+      });
+
+    let q4MinCards: MinCardsRecommendation;
+    if (recPrec !== baseSearchPrecision || Math.abs(gpuMemoryUtilization - defaultRecUtil) > 1e-9) {
+      const candDefault =
+        headroomForUtil(defaultRecUtil) !== "overflow"
+          ? recPrec === baseSearchPrecision && Math.abs(gpuMemoryUtilization - defaultRecUtil) < 1e-9
+            ? minCards
+            : runCandidateSearch(recPrec, defaultRecUtil)
+          : null;
+      const candInput =
+        headroomStatus !== "overflow"
+          ? recPrec === baseSearchPrecision
+            ? minCards
+            : Math.abs(gpuMemoryUtilization - defaultRecUtil) > 1e-9
+              ? runCandidateSearch(recPrec, gpuMemoryUtilization)
+              : null
+          : null;
+      if (
+        candDefault &&
+        !candDefault.unsolvable &&
+        candDefault.minCards !== null &&
+        (!candInput ||
+          candInput.unsolvable ||
+          candInput.minCards === null ||
+          candDefault.minCards <= candInput.minCards)
+      ) {
+        q4MinCards = candDefault;
+      } else if (candInput && !candInput.unsolvable) {
+        q4MinCards = candInput;
+      } else {
+        q4MinCards = candDefault ?? candInput ?? minCards;
+      }
+    } else {
+      q4MinCards = minCards;
+    }
+
+    const canUseRecommendedUtil = (candUtil: number, candPrec: WeightPrecision): boolean => {
+      if (q4MinCards.unsolvable || q4MinCards.recommendedTp === null || q4MinCards.recommendedPp === null)
+        return false;
+      const recTp = q4MinCards.recommendedTp;
+      const recPp = q4MinCards.recommendedPp;
+      const recDp = q4MinCards.recommendedDp ?? 1;
+      const recPcp = q4MinCards.recommendedPcp ?? 1;
+      const recDcp = q4MinCards.recommendedDcp ?? 1;
+      const recEnableEp = q4MinCards.recommendedEnableEp;
+      const recEpWorld = recEnableEp ? recDp * recTp * recPcp : 1;
+      const recWorld = recTp * recPp * recDp * recPcp;
+      const candRequested = Math.floor(totalHbmBytes * candUtil);
+      const candHeadroom = totalHbmBytes - candRequested;
+      const candHeadroomStatus: HeadroomStatus =
+        stage7Low > candHeadroom ? "overflow" : stage7High > candHeadroom ? "risk" : "safe";
+      const candUseV2 = version !== "v0.30.0" ? true : useV2ModelRunner;
+      const candEngramDerived = shouldAutoDeriveEngramDpSharedMemory({
+        spec,
+        version,
+        engramCpuOffload,
+        useV2ModelRunner: candUseV2,
+        dpSize: recDp,
+        pcpSize: recPcp,
+      });
+      const candEngramShared = spec.engram?.enabled ? spec.engram.dpSharedMemory || candEngramDerived : false;
+      const recEffBlockSize = resolveEffectiveBlockSizeForTopology({
+        version,
+        pcpSize: recPcp,
+        spec,
+        kvCacheDtype,
+        kvElemBytes,
+        requestedBlockSize,
+        userSpecifiedBlockSize,
+        tpSize: recTp,
+        numSpecTokens,
+      });
+      const recMaxModelLen = isAutoMaxModelLen ? recEffBlockSize : Math.max(1, Math.round(rawMaxModelLen));
+      const candQ1 = collectQ1Findings({
+        quantPrecisionMap: mapFor(candPrec),
+        spec,
+        card,
+        version,
+        weightPrecision: candPrec,
+        ...(input.activationDtype !== undefined ? { activationDtype: input.activationDtype } : {}),
+        kvCacheDtype,
+        requestedBlockSize,
+        effectiveBlockSize: recEffBlockSize,
+        userSpecifiedBlockSize,
+        weightNzMode,
+        tpSize: recTp,
+        ppSize: recPp,
+        dpSize: recDp,
+        pcpSize: recPcp,
+        dcpSize: recDcp,
+        epWorldSize: recEpWorld,
+        enableEp: recEnableEp,
+        engramCpuOffload,
+        engramDpSharedMemoryDerived: candEngramDerived,
+        tablePrecisions: mapFor(candPrec)?.conditionalTables,
+        useV2ModelRunner: candUseV2,
+        userSpecifiedUseV2ModelRunner,
+        gpuMemoryUtilization: candUtil,
+        ...(isAutoMaxModelLen ? { isAutoMaxModelLen: true } : { maxModelLen: recMaxModelLen }),
+        maxNumBatchedTokens,
+        maxNumSeqs,
+        allowLongMaxModelLen,
+        invalidPlanInputReason,
+        cudagraphMode,
+        enforceEager,
+        oomStatus: "fits",
+        headroomStatus: candHeadroomStatus,
+        hasMla,
+        hasCsa2,
+        hasKda,
+        numSpecTokens,
+        ...(cleanSpeculativeConfig ? { speculativeConfig: cleanSpeculativeConfig } : {}),
+        ...(input.speculativeConfig ? { rawSpeculativeConfig: input.speculativeConfig } : {}),
+        ...(speculativeMethod !== undefined ? { speculativeMethod } : {}),
+        ...(rawSpeculativeMethod !== undefined ? { rawSpeculativeMethod } : {}),
+      });
+      if (candQ1.blockers.length > 0) return false;
+      const recStages = selectBottleneckPpStage({
+        sfaPath,
+        spec,
+        card,
+        version,
+        weightPrecision: candPrec,
+        weightNzMode,
+        tpSize: recTp,
+        ppSize: recPp,
+        dpSize: recDp,
+        pcpSize: recPcp,
+        dcpSize: recDcp,
+        epWorldSize: recEpWorld,
+        enableEp: recEnableEp,
+        engramCpuOffload,
+        engramDpSharedMemory: candEngramShared,
+        useV2ModelRunner: candUseV2,
+        kvElemBytes,
+        effectiveBlockSize: recEffBlockSize,
+        maxModelLen: recMaxModelLen,
+        maxNumSeqs,
+        maxNumBatchedTokens,
+        numSpecTokens,
+        ...(speculativeMethod !== undefined ? { speculativeMethod } : {}),
+        ...(cleanSpeculativeConfig !== undefined ? { speculativeConfig: cleanSpeculativeConfig } : {}),
+        quantPrecisionMap: mapFor(candPrec),
+        ...(input.draftModelSpec !== undefined ? { draftModelSpec: input.draftModelSpec } : {}),
+        ...(input.draftWeightPrecision !== undefined
+          ? { draftWeightPrecision: input.draftWeightPrecision }
+          : {}),
+      });
+      const recAct = computeProfileRunTorchPeak({
+        graphCapture,
+        numSpecTokens,
+        speculativeMethod,
+        dcpSize: recDcp,
+        quantPrecisionMap: mapFor(candPrec),
+        spec,
+        card,
+        version,
+        weightPrecision: candPrec,
+        tpSize: recTp,
+        ppSize: recPp,
+        dpSize: recDp,
+        pcpSize: recPcp,
+        enableEp: recEnableEp,
+        maxNumBatchedTokens,
+        maxNumSeqs,
+      });
+      const recHccl = estimateHcclDomainMemory(
+        {
+          hardwareFamily: card.family,
+          tpSize: recTp,
+          ppSize: recPp,
+          dpSize: recDp,
+          pcpSize: recPcp,
+          dcpSize: recDcp,
+          isMoe: moe.isMoe,
+          enableExpertParallel: recEnableEp,
+          ...(spec.engram?.enabled
+            ? {
+                engramEnabled: true,
+                engramDpSharedMemory: candEngramShared,
+                etpSize: recStages.w.engramEtpSize,
+              }
+            : {}),
+        },
+        version,
+      );
+      const recNonTorch = computeNonTorchIncrease({
+        paths: recAct.paths,
+        card,
+        hccl: recHccl,
+        isMoe: moe.isMoe,
+        enableEp: recEnableEp,
+        worldSize: recWorld,
+        ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
+      });
+      const recVirtTokens = recEffBlockSize * recDcp;
+      return recStages.allStages.every(({ w: sw, kvState: sk }) => {
+        if (sw.lowBytes >= candRequested || sw.pointBytes + recAct.pointBytes >= candRequested) return false;
+        const rawLow = candRequested - (sw.highBytes + recAct.highBytes + recNonTorch.highBytes);
+        const rawPt = candRequested - (sw.pointBytes + recAct.pointBytes + recNonTorch.pointBytes);
+        if (rawLow <= 0 || rawPt <= 0) return false;
+        const poolLow = scaleKv(rawLow);
+        const poolPt = scaleKv(rawPt);
+        const bBytes =
+          sk.explicitPoolBytesPerBlock ??
+          Math.round(
+            sk.localMainKvBytesPerSlot * recEffBlockSize + sk.perTokenIndexerKvBytes * recVirtTokens,
+          );
+        const bMax = bBytes > 0 ? admissionBlocks(sk, recMaxModelLen, recVirtTokens) : 0;
+        const skUnpooledLinMin = sk.linearStatePooledInBlocks
+          ? 0
+          : Math.max(sk.totalFixedLinearStateBytes, sk.perSeqFixedLinearStateBytes);
+        const minOne = (bMax > 0 ? (bMax + 1) * bBytes : 0) + skUnpooledLinMin;
+        if (poolLow < minOne || poolPt < minOne) return false;
+        if (bMax > 0) {
+          return Math.max(0, Math.floor((poolLow - sk.totalFixedLinearStateBytes) / bBytes) - 1) >= bMax;
+        }
+        return true;
+      });
+    };
+
+    q4 = buildRecommendation({
+      indexerKvDtype: input.indexerKvDtype,
+      ...captureSettings(input),
+      spec,
+      cliModelName: safeCliModelName,
+      card,
+      isMoe: moe.isMoe,
+      hasMla,
+      hasCsa2,
+      hasKda,
+      hasEngram,
+      minCards: q4MinCards,
+      enableMlapo: input.enableMlapo,
+      recPrec,
+      weightPrecision,
+      kvCacheDtype,
+      weightNzMode,
+      useV2ModelRunner: version !== "v0.30.0" ? true : useV2ModelRunner,
+      userSpecifiedUseV2ModelRunner: version !== "v0.30.0" ? false : userSpecifiedUseV2ModelRunner,
+      requestedBlockSize,
+      userSpecifiedBlockSize,
+      maxModelLen,
+      ...(autoMaxModelLen !== undefined ? { autoMaxModelLen } : {}),
+      allowLongMaxModelLen,
+      effectiveMaxPosBound,
+      ...(input.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: input.hcclBuffsizeMiB } : {}),
+      userSpecifiedMaxModelLen: input.maxModelLen !== undefined || autoMaxModelLen !== undefined,
+      maxNumBatchedTokens,
+      maxNumSeqs,
+      tpSize,
+      ppSize,
+      dpSize,
+      pcpSize,
+      dcpSize,
+      worldSize,
+      gpuMemoryUtilization,
+      canUseRecommendedUtil,
+      enforceEager,
+      cudagraphMode,
+    });
+  }
 
   // Build structured Wave 4 architecture summary for UI banner & tests
   const mlaSummary = hasMla
@@ -7549,6 +7602,94 @@ function evaluate(input: DeployPlanInput, fitOnly: boolean): DeployPlanReport | 
     weightBoundaryMetadata,
     fourQuestions,
   };
+}
+
+const FAST_DEPLOY_PLAN_CACHE_LIMIT = 128;
+const fastDeployPlanCache = new Map<string, DeployPlanReport>();
+const fastDeployPlanObjectIds = new WeakMap<object, number>();
+let nextFastDeployPlanObjectId = 1;
+
+function isParsedModelSpecObject(value: unknown): value is ModelSpec {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    Array.isArray((value as Partial<ModelSpec>).layers) &&
+    typeof (value as Partial<ModelSpec>).numLayers === "number" &&
+    typeof (value as Partial<ModelSpec>).hidden === "number"
+  );
+}
+
+function encodeFastCacheValue(value: unknown): string {
+  if (value === undefined) return "u";
+  if (value === null) return "n";
+  const t = typeof value;
+  if (t === "string") return `s:${JSON.stringify(value)}`;
+  if (t === "number") return `d:${Object.is(value, -0) ? "-0" : String(value)}`;
+  if (t === "boolean") return value ? "b:1" : "b:0";
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => encodeFastCacheValue(item)).join(",")}]`;
+  }
+  if (t === "object") {
+    const obj = value as object;
+    let id = fastDeployPlanObjectIds.get(obj);
+    if (id === undefined) {
+      id = nextFastDeployPlanObjectId++;
+      fastDeployPlanObjectIds.set(obj, id);
+    }
+    return `o:${id}`;
+  }
+  return `x:${String(value)}`;
+}
+
+function buildFastDeployPlanCacheKey(input: DeployPlanInput): string | null {
+  // Raw mutable JSON config objects bypass cache (still run fast skipRecommendation path).
+  if (typeof input.model !== "string" && !isParsedModelSpecObject(input.model)) {
+    return null;
+  }
+  const rec = input as unknown as Record<string, unknown>;
+  const keys = Object.keys(rec).sort();
+  const parts: string[] = [];
+  for (const key of keys) {
+    if (key === "skipRecommendation") continue;
+    const val = rec[key];
+    if (val === undefined) continue;
+    parts.push(`${key}=${encodeFastCacheValue(val)}`);
+  }
+  return parts.join("|");
+}
+
+/**
+ * 实时交互快路径（LabSpecimen / FormulaRuler 专用）：
+ * 强制 `skipRecommendation: true` 跳过 1..64 卡 Q4 组合穷举，并辅以 128 槽有界 LRU 缓存。
+ * Stages 1–7、Q1 体检、Q2 当前拓扑容量与 Q3 Roofline 与完整版 `evaluateDeployPlan` 1:1 全等。
+ */
+export function evaluateDeployPlanFast(input: DeployPlanInput): DeployPlanReport {
+  const cacheKey = buildFastDeployPlanCacheKey(input);
+  if (cacheKey !== null) {
+    const cached = fastDeployPlanCache.get(cacheKey);
+    if (cached !== undefined) {
+      fastDeployPlanCache.delete(cacheKey);
+      fastDeployPlanCache.set(cacheKey, cached);
+      return cached;
+    }
+  }
+  const report = evaluateDeployPlan({ ...input, skipRecommendation: true });
+  if (cacheKey !== null) {
+    if (fastDeployPlanCache.size >= FAST_DEPLOY_PLAN_CACHE_LIMIT) {
+      const oldestKey = fastDeployPlanCache.keys().next().value;
+      if (oldestKey !== undefined) fastDeployPlanCache.delete(oldestKey);
+    }
+    fastDeployPlanCache.set(cacheKey, report);
+  }
+  return report;
+}
+
+export function clearEvaluateDeployPlanFastCache(): void {
+  fastDeployPlanCache.clear();
+}
+
+export function getEvaluateDeployPlanFastCacheSize(): number {
+  return fastDeployPlanCache.size;
 }
 
 // ─── 智能起步默认值 & 混部单池一键修成最小可行配比 ──────────────────────────

@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import type { RequestTrace } from "../../../sim/pareto/a3/requestTrace";
+import { createStudioWorkerLease, type StudioWorkerLease } from "./studioWorkerClient";
 
 type Status = { source?: RequestTrace; error?: string; loading?: boolean };
 const Traffic = createContext<(Status & { read: (file?: File) => void }) | null>(null);
@@ -15,33 +16,31 @@ export function TrafficProvider({
   initialSource?: RequestTrace | undefined;
 }) {
   const [status, set] = useState<Status>(() => (initialSource ? { source: initialSource } : {}));
-  const active = useRef<Worker | null>(null);
-  useEffect(() => () => active.current?.terminate(), []);
+  const leaseRef = useRef<StudioWorkerLease | null>(null);
+  useEffect(
+    () => () => {
+      leaseRef.current?.dispose();
+      leaseRef.current = null;
+    },
+    [],
+  );
   function read(file?: File) {
-    active.current?.terminate();
-    active.current = null;
+    leaseRef.current?.cancelActive();
     if (!file) {
       set({});
       return;
     }
     set({ loading: true });
-    try {
-      const worker = new Worker(new URL("./traffic.worker.ts", import.meta.url), { type: "module" });
-      active.current = worker;
-      function finish(next: Status) {
-        if (active.current !== worker) return;
-        worker.terminate();
-        active.current = null;
-        set(next);
-      }
-      worker.onmessage = ({ data }: MessageEvent<Status>) => finish(data);
-      worker.onerror = worker.onmessageerror = () => finish({ error: "轨迹读取线程不可用，请重新导入。" });
-      worker.postMessage(file);
-    } catch {
-      active.current?.terminate();
-      active.current = null;
-      set({ error: "无法在当前浏览器读取轨迹文件。" });
-    }
+    if (!leaseRef.current) leaseRef.current = createStudioWorkerLease();
+    const lease = leaseRef.current;
+    lease.dispatch("traffic", file, {
+      errorFallback: "轨迹读取线程不可用，请重新导入。",
+      messageErrorFallback: "轨迹读取线程不可用，请重新导入。",
+      startupFallback: "无法在当前浏览器读取轨迹文件。",
+      onResult: (outcome) => {
+        set(outcome.ok ? { source: outcome.result } : { error: outcome.error });
+      },
+    });
   }
   return <Traffic.Provider value={{ ...status, read }}>{children}</Traffic.Provider>;
 }

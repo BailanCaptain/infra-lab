@@ -4,11 +4,13 @@ import { qwenBreakdown } from "../../../sim/pareto/a3/forwardReplay";
 import {
   type ForwardTrace,
   forwardSource,
-  forwardTraces,
   type SliceBudget,
   traceStats,
+  tryGetForwardWindows,
 } from "../../../sim/pareto/a3/forwardWindows";
+import { tryGetKernels } from "../../../sim/pareto/a3/kernels";
 import { compactNumber as num } from "./perfFormat";
+import { useSimDataHydration } from "./useSimDataHydration";
 
 const palette = [
   ["work", "非通信算子", "var(--pf-first)"],
@@ -162,8 +164,31 @@ function IntervalChart({ trace: t }: { trace: ForwardTrace }) {
   );
 }
 export default function ForwardProfile({ model }: { model: string }) {
-  const traces = forwardTraces.filter((t) => t.model === model);
+  const needsKernels = model === "Qwen3-32B";
+  const fwState = useSimDataHydration(needsKernels ? ["forwardWindows", "kernels"] : ["forwardWindows"]);
   const [file, select] = useState("");
+  const fw = tryGetForwardWindows();
+  const kernelsReady = !needsKernels || tryGetKernels() !== null;
+  if (!fw || !kernelsReady) {
+    return (
+      <section className="pf-panel pf-forward">
+        <div className="st-row pf-top">
+          <h2>单 rank 执行轨迹</h2>
+        </div>
+        {fwState.error ? (
+          <p role="alert" className="pf-alert">
+            {fwState.error.message}
+            <button type="button" className="st-text" onClick={fwState.retry}>
+              重试载入设备轨迹
+            </button>
+          </p>
+        ) : (
+          <p role="status">正在读取设备轨迹…</p>
+        )}
+      </section>
+    );
+  }
+  const traces = fw.traces.filter((t) => t.model === model);
   const t = traces.find((v) => v.file === file) ?? traces[0];
   if (!t) return null;
   return (

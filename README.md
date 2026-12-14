@@ -202,7 +202,7 @@ pnpm test:e2e:preview       # 跨平台基于 dist/ 预览服务的 Playwright �
 
 ## 路线图、参与贡献与开源协议
 
-- **性能优化路线图（v0.2）**：Studio Worker 去重、硬件 GLB Draco 压缩与测试迁移、2D 沙盘懒加载与本地 `server/` 异步缓存等计划见 [`docs/ROADMAP-PERF.md`](docs/ROADMAP-PERF.md)。
+- **性能优化架构与实测基准（v0.2）**：Studio Worker 去重与大 JSON 按需水合、硬件 GLB 16/14-bit Draco `-91%` 压缩、两级分片检索 Worker、2D 沙盘懒加载与本地 `server/` 异步增量缓存架构及 `dist/` 实测对账见 [`docs/ROADMAP-PERF.md`](docs/ROADMAP-PERF.md)。
 - **安全与信任边界**：漏洞上报方式与本地 `127.0.0.1` 服务安全边界见 [`SECURITY.md`](SECURITY.md)。
 - **参与贡献**：欢迎提交勘误、补充新版本/新卡型规则或完善源码词条，贡献流程与 PR 门禁见 **[`CONTRIBUTING.md`](CONTRIBUTING.md)**。
 
@@ -218,7 +218,7 @@ pnpm test:e2e:preview       # 跨平台基于 dist/ 预览服务的 Playwright �
 | [`docs/wiki-writing-standard.md`](docs/wiki-writing-standard.md) | 知识库写作、四版本基线与 2D 矢量图规范 |
 | [`docs/2d-teaching-standard.md`](docs/2d-teaching-standard.md) | 页内 2D 交互沙盘工程标准 |
 | [`docs/3d-teaching-standard.md`](docs/3d-teaching-standard.md) | 教学 3D 与交互机制图验收标准 |
-| [`docs/ROADMAP-PERF.md`](docs/ROADMAP-PERF.md) | v0.2 性能优化路线图 |
+| [`docs/ROADMAP-PERF.md`](docs/ROADMAP-PERF.md) | v0.2 性能优化架构与实测基准 |
 | [`wiki/HANDBOOK.md`](wiki/HANDBOOK.md) | 知识库 Schema、切片规则与维护协议 |
 | [`wiki/AGENTS-GUIDE.md`](wiki/AGENTS-GUIDE.md) | 外部 Agent 只读查库指南（直读 / `wiki:find` / MCP） |
 | [`docs/wiki-assets-and-attribution.md`](docs/wiki-assets-and-attribution.md) | 许可证边界、图形插画与上游 Apache-2.0 署名归属 |

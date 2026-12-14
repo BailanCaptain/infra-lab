@@ -15,8 +15,8 @@ import {
 import type { ParetoPlanCandidate } from "../../../sim/pareto/types";
 import { extractStateFromPlan } from "../calc/CalcRecommendationEngine";
 import type { Configuration } from "./archive";
-import { validWorkload } from "./performance";
 import { asPool, type Plan, precisions, solve, starter } from "./plan";
+import { validWorkload } from "./workload";
 
 export type SchedulerSearchMode = ParetoSchedulerMode;
 export type SchedulerChangeScope = "mixed" | "prefill" | "decode";

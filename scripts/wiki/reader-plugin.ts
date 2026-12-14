@@ -8,8 +8,13 @@ import {
   readReaderSnapshotWithEvidenceLock,
 } from "../../server/snapshot";
 import { packCompiledNode } from "../../src/content/wiki/hast-pack";
-import { extractReaderGraph } from "../../src/content/wiki/schema";
+import { extractReaderGraph, type PageType } from "../../src/content/wiki/schema";
 import { SLICE_DIR } from "../../src/content/wiki/slices";
+import {
+  encodeTieredSearchIndex,
+  SEARCH_SHARD_COUNT,
+  searchShardBucketHex,
+} from "../../src/content/wiki/tiered-index";
 import { DIAGRAM_DIR, diagramRefs } from "./diagrams";
 import { buildAllLockedEvidence, getPageEvidenceCached, publishedRawPathsAsync } from "./evidence";
 import { PAGE_DIRS } from "./pages";
@@ -19,11 +24,17 @@ import { emitStaticRawSnapshots, serveWikiRawPage } from "./raw-viewer";
 const WIKI_CHANGED = "wiki:changed";
 const moduleId = "virtual:wiki-reader-snapshot";
 const resolvedId = `\0${moduleId}`;
+const routesModuleId = "virtual:wiki-reader-routes";
+const resolvedRoutesId = `\0${routesModuleId}`;
 const pagePrefix = "virtual:wiki-reader-page/";
 const diagramPrefix = "virtual:wiki-reader-diagram/";
 const indexPrefix = "virtual:wiki-reader-index/";
+const tier0Prefix = "virtual:wiki-reader-search-tier0/";
+const shardPrefix = "virtual:wiki-reader-search-shard/";
 const graphPrefix = "virtual:wiki-reader-graph/";
 const evidencePrefix = "virtual:wiki-reader-evidence/";
+
+const DEFAULT_FALLBACK_EVIDENCE_ID = "kv-cache-memory-profiling";
 
 /** Embed metadata, bodies and identity from one consistent lock-free read; deduplicate shared SVGs across chunks. */
 export function wikiReaderPlugin(): Plugin {
@@ -31,9 +42,12 @@ export function wikiReaderPlugin(): Plugin {
   let outDir = resolve(root, "dist");
   let isBuild = false;
   let lockedPublishedRawPaths: Set<string> | undefined;
-  let lockedSearchIndex: { revision: string; json: string } | undefined;
+  let lockedTieredSearch:
+    | { revision: string; tier0Json: string; shardJsons: Map<string, string> }
+    | undefined;
   let lockedGraph: { revision: string; json: string } | undefined;
   let lockedEvidenceSnapshot: LockedEvidenceSnapshot | undefined;
+  let cachedRoutesSource: { revision: string; code: string } | undefined;
   const revisions = new Map<
     string,
     {
@@ -41,11 +55,43 @@ export function wikiReaderPlugin(): Plugin {
       diagrams: Map<string, string>;
       searchIndex: string;
       searchIndexJson: string;
+      tier0Module: string;
+      tier0Json: string;
+      shardModules: Map<string, string>;
+      shardJsons: Map<string, string>;
       graph: string;
       graphJson: string;
       lockedEvidence: LockedEvidenceSnapshot;
     }
   >();
+
+  const buildRoutesModuleSource = (snapshot: Awaited<ReturnType<typeof readReaderSnapshot>>): string => {
+    const skippedSet = new Set(snapshot.skipped.map((p) => p.id));
+    const canonicalByRouteId: Record<string, string> = {};
+    const pagesWithSources: string[] = [];
+    for (const page of snapshot.registry.pages) {
+      canonicalByRouteId[page.id] = page.id;
+      for (const legacyId of page.legacyIds ?? []) {
+        if (!skippedSet.has(legacyId)) {
+          canonicalByRouteId[legacyId] = page.id;
+        }
+      }
+      if (page.sources.length > 0) {
+        pagesWithSources.push(page.id);
+      }
+    }
+    const defaultEvidencePageId = pagesWithSources.includes(DEFAULT_FALLBACK_EVIDENCE_ID)
+      ? DEFAULT_FALLBACK_EVIDENCE_ID
+      : (pagesWithSources[0] ?? null);
+    return [
+      `export const revision = ${JSON.stringify(snapshot.revision)};`,
+      `export const initialMode = "build";`,
+      `export const canonicalByRouteId = ${JSON.stringify(canonicalByRouteId)};`,
+      `export const pagesWithSources = ${JSON.stringify(pagesWithSources)};`,
+      `export const defaultEvidencePageId = ${JSON.stringify(defaultEvidencePageId)};`,
+    ].join("\n");
+  };
+
   return {
     name: "wiki-reader-snapshot",
     configResolved(config) {
@@ -55,15 +101,25 @@ export function wikiReaderPlugin(): Plugin {
     },
     resolveId(id) {
       return id === moduleId ||
+        id === routesModuleId ||
         id.startsWith(pagePrefix) ||
         id.startsWith(diagramPrefix) ||
         id.startsWith(indexPrefix) ||
+        id.startsWith(tier0Prefix) ||
+        id.startsWith(shardPrefix) ||
         id.startsWith(graphPrefix) ||
         id.startsWith(evidencePrefix)
         ? `\0${id}`
         : undefined;
     },
     async load(id) {
+      if (id === resolvedRoutesId) {
+        if (isBuild && cachedRoutesSource) return cachedRoutesSource.code;
+        const snapshot = await readReaderSnapshot(root);
+        const code = buildRoutesModuleSource(snapshot);
+        cachedRoutesSource = { revision: snapshot.revision, code };
+        return code;
+      }
       if (id.startsWith(`\0${pagePrefix}`)) {
         const [revision, page] = id.slice(pagePrefix.length + 1).split("/");
         const source = revisions.get(revision!)?.pages.get(page!);
@@ -79,6 +135,18 @@ export function wikiReaderPlugin(): Plugin {
       if (id.startsWith(`\0${indexPrefix}`)) {
         const revision = id.slice(indexPrefix.length + 1);
         const source = revisions.get(revision)?.searchIndex;
+        if (!source) throw new Error("知识库版本已更新，请刷新页面。");
+        return source;
+      }
+      if (id.startsWith(`\0${tier0Prefix}`)) {
+        const revision = id.slice(tier0Prefix.length + 1);
+        const source = revisions.get(revision)?.tier0Module;
+        if (!source) throw new Error("知识库版本已更新，请刷新页面。");
+        return source;
+      }
+      if (id.startsWith(`\0${shardPrefix}`)) {
+        const [revision, bucketHex] = id.slice(shardPrefix.length + 1).split("/");
+        const source = revisions.get(revision!)?.shardModules.get(bucketHex!);
         if (!source) throw new Error("知识库版本已更新，请刷新页面。");
         return source;
       }
@@ -163,17 +231,25 @@ export function wikiReaderPlugin(): Plugin {
       const lightRegistry = {
         ...snapshot.registry,
         pages: snapshot.registry.pages.map(
-          ({
-            sources: _sources,
-            rawSources: _rawSources,
-            relations: _relations,
-            backlinks: _backlinks,
-            ...light
-          }) => light,
+          ({ sources, rawSources: _rawSources, relations: _relations, backlinks: _backlinks, ...light }) => ({
+            ...light,
+            ...(sources.length > 0 ? { hasSources: true } : {}),
+          }),
         ),
       };
+      cachedRoutesSource = { revision: snapshot.revision, code: buildRoutesModuleSource(snapshot) };
+      const pageTypesById = new Map<string, PageType>(snapshot.registry.pages.map((p) => [p.id, p.type]));
+      const tiered = encodeTieredSearchIndex(snapshot.searchIndex, snapshot.revision, pageTypesById);
+      const tier0Json = JSON.stringify(tiered.tier0);
+      const shardJsons = new Map<string, string>();
+      const shardModules = new Map<string, string>();
+      for (const [hex, payload] of Object.entries(tiered.shards)) {
+        const json = JSON.stringify(payload);
+        shardJsons.set(hex, json);
+        shardModules.set(hex, `export default ${json};`);
+      }
       const indexPayload = JSON.stringify(snapshot.searchIndex);
-      lockedSearchIndex = { revision: snapshot.revision, json: indexPayload };
+      lockedTieredSearch = { revision: snapshot.revision, tier0Json, shardJsons };
       const graphPayload = JSON.stringify(extractReaderGraph(snapshot.revision, snapshot.registry.pages));
       lockedGraph = { revision: snapshot.revision, json: graphPayload };
       revisions.set(snapshot.revision, {
@@ -181,21 +257,33 @@ export function wikiReaderPlugin(): Plugin {
         diagrams: sharedDiagramModules,
         searchIndex: `export default ${indexPayload};`,
         searchIndexJson: indexPayload,
+        tier0Module: `export default ${tier0Json};`,
+        tier0Json,
+        shardModules,
+        shardJsons,
         graph: `export default ${graphPayload};`,
         graphJson: graphPayload,
         lockedEvidence: locked,
       });
       // Retain the previous dev generation for imports already in flight.
       while (revisions.size > 2) revisions.delete(revisions.keys().next().value!);
-      const fetchIndexExpr = `fetch(${JSON.stringify(`./wiki-search/index-${snapshot.revision}.json`)}).then(r=>{if(!r.ok)throw new Error("检索索引加载失败，请检查连接后重试。");return r.json();},()=>{throw new Error("检索索引加载失败，请检查连接后重试。");})`;
-      const loadIndexExpr = isBuild
-        ? `()=>${fetchIndexExpr}`
-        : `()=>typeof window==="undefined"?import(${JSON.stringify(`${indexPrefix}${snapshot.revision}`)}).then(m=>m.default):${fetchIndexExpr}`;
-      const fetchGraphExpr = `fetch(${JSON.stringify(`./wiki-graph/graph-${snapshot.revision}.json`)}).then(r=>{if(!r.ok)throw new Error("知识图谱加载失败，请检查连接后重试。");return r.json();},()=>{throw new Error("知识图谱加载失败，请检查连接后重试。");})`;
-      const loadGraphExpr = isBuild
-        ? `()=>${fetchGraphExpr}`
-        : `()=>typeof window==="undefined"?import(${JSON.stringify(`${graphPrefix}${snapshot.revision}`)}).then(m=>m.default):${fetchGraphExpr}`;
       const buildRevLiteral = JSON.stringify(snapshot.revision);
+      const fetchJsonWithFallbackHelper = `const _fetchChain=async(urls,msg)=>{let err;for(let i=0;i<urls.length;i++){const last=i===urls.length-1;try{const r=await fetch(urls[i]);if(!last&&(r.headers.get("x-wiki-backend-offline")==="1"||!r.ok))continue;if(!r.ok){err=new Error(msg);continue;}return await r.json();}catch(e){err=e;}}throw err instanceof Error?err:new Error(msg);};`;
+      const fetchLivePageExpr = `(id,rev)=>fetch("/api/wiki/pages/"+encodeURIComponent(id)+"?revision="+encodeURIComponent(rev)).then(r=>{if(!r.ok)throw new Error("页面加载失败，请检查连接后重试。");return r.json();},()=>{throw new Error("页面加载失败，请检查连接后重试。");})`;
+      const loadPageExpr = `(id,rev)=>(!rev||rev===${buildRevLiteral})&&pages[id]?pages[id]():(${fetchLivePageExpr})(id,rev??${buildRevLiteral}).catch(err=>{if(pages[id])return pages[id]();throw err;})`;
+      const fetchIndexExpr = `(rev)=>fetch((!rev||rev===${buildRevLiteral})?${JSON.stringify(`./wiki-search/index-${snapshot.revision}.json`)}:"/api/wiki/pages?view=search-index&revision="+encodeURIComponent(rev)).then(r=>{if(!r.ok)throw new Error("检索索引加载失败，请检查连接后重试。");return r.json();},()=>{throw new Error("检索索引加载失败，请检查连接后重试。");})`;
+      const loadIndexExpr = isBuild
+        ? fetchIndexExpr
+        : `(rev)=>typeof window==="undefined"&&(!rev||rev===${buildRevLiteral})?import(${JSON.stringify(`${indexPrefix}${snapshot.revision}`)}).then(m=>m.default):(${fetchIndexExpr})(rev)`;
+      const fetchTier0Expr = `(rev)=>{const r=rev??${buildRevLiteral};const built=${JSON.stringify(`./wiki-search/tier0-${snapshot.revision}.json`)};const st="./wiki-search/tier0-"+r+".json";return r===${buildRevLiteral}?_fetchChain([built],"检索索引加载失败，请检查连接后重试。"):_fetchChain(["/api/wiki/pages?view=search-tier0&revision="+encodeURIComponent(r),st,built],"检索索引加载失败，请检查连接后重试。");}`;
+      const loadTier0Expr = isBuild
+        ? fetchTier0Expr
+        : `(rev)=>typeof window==="undefined"&&(!rev||rev===${buildRevLiteral})?import(${JSON.stringify(`${tier0Prefix}${snapshot.revision}`)}).then(m=>m.default):(${fetchTier0Expr})(rev)`;
+      const fetchShardExpr = `(hex,rev)=>{const r=rev??${buildRevLiteral};const built="./wiki-search/shard-"+hex+"-"+${buildRevLiteral}+".json";const st="./wiki-search/shard-"+hex+"-"+r+".json";return r===${buildRevLiteral}?_fetchChain([built],"检索索引分片加载失败，请检查连接后重试。"):_fetchChain(["/api/wiki/pages?view=search-shard&bucket="+encodeURIComponent(hex)+"&revision="+encodeURIComponent(r),st,built],"检索索引分片加载失败，请检查连接后重试。");}`;
+      const fetchGraphExpr = `(rev)=>{const r=rev??${buildRevLiteral};const built=${JSON.stringify(`./wiki-graph/graph-${snapshot.revision}.json`)};return r===${buildRevLiteral}?_fetchChain([built],"知识图谱加载失败，请检查连接后重试。"):_fetchChain(["/api/wiki/pages?view=graph&revision="+encodeURIComponent(r),built],"知识图谱加载失败，请检查连接后重试。");}`;
+      const loadGraphExpr = isBuild
+        ? fetchGraphExpr
+        : `(rev)=>typeof window==="undefined"&&(!rev||rev===${buildRevLiteral})?import(${JSON.stringify(`${graphPrefix}${snapshot.revision}`)}).then(m=>m.default):(${fetchGraphExpr})(rev)`;
       const fetchEvidenceExpr = `(id,rev)=>fetch(rev===${buildRevLiteral}?"./wiki-evidence/"+rev+"/"+encodeURIComponent(id)+".json":"/api/wiki/evidence?page="+encodeURIComponent(id)+"&revision="+encodeURIComponent(rev)).then(r=>{if(!r.ok)throw new Error("证据资料加载失败，请检查连接后重试。");return r.json();},()=>{throw new Error("证据资料加载失败，请检查连接后重试。");})`;
       const manifestJson = JSON.stringify({
         revision: snapshot.revision,
@@ -204,13 +292,18 @@ export function wikiReaderPlugin(): Plugin {
         ...(isBuild ? {} : { diagrams: snapshot.diagrams }),
       });
       if (isBuild) {
-        return `export default ${manifestJson};\nconst pages={${loaders.join(",")}};export const loadPage=id=>pages[id]();export const loadSearchIndex=${loadIndexExpr};export const loadWikiGraph=${loadGraphExpr};export const loadPageEvidence=${fetchEvidenceExpr};`;
+        return `export default ${manifestJson};\nexport const buildRevision=${buildRevLiteral};\n${fetchJsonWithFallbackHelper}\nconst pages={${loaders.join(",")}};export const loadPage=${loadPageExpr};export const loadSearchIndex=${loadIndexExpr};export const loadSearchTier0=${loadTier0Expr};export const loadSearchShard=${fetchShardExpr};export const loadWikiGraph=${loadGraphExpr};export const loadPageEvidence=${fetchEvidenceExpr};`;
       }
       const evLoaders = snapshot.registry.pages.map(
         (page) =>
           `${JSON.stringify(page.id)}:()=>import(${JSON.stringify(`${evidencePrefix}${snapshot.revision}/${page.id}`)}).then(m=>m.default)`,
       );
-      return `export default ${manifestJson};\nconst pages={${loaders.join(",")}};const evPages={${evLoaders.join(",")}};export const loadPage=id=>pages[id]();export const loadSearchIndex=${loadIndexExpr};export const loadWikiGraph=${loadGraphExpr};export const loadPageEvidence=(id,rev)=>typeof window==="undefined"&&rev===${buildRevLiteral}&&evPages[id]?evPages[id]():(${fetchEvidenceExpr})(id,rev);`;
+      const shardLoaders = Array.from({ length: SEARCH_SHARD_COUNT }, (_, b) => {
+        const hex = searchShardBucketHex(b);
+        return `${JSON.stringify(hex)}:()=>import(${JSON.stringify(`${shardPrefix}${snapshot.revision}/${hex}`)}).then(m=>m.default)`;
+      });
+      const loadShardDevExpr = `(hex,rev)=>typeof window==="undefined"&&(!rev||rev===${buildRevLiteral})&&searchShards[hex]?searchShards[hex]():(${fetchShardExpr})(hex,rev)`;
+      return `export default ${manifestJson};\nexport const buildRevision=${buildRevLiteral};\n${fetchJsonWithFallbackHelper}\nconst pages={${loaders.join(",")}};const evPages={${evLoaders.join(",")}};const searchShards={${shardLoaders.join(",")}};export const loadPage=${loadPageExpr};export const loadSearchIndex=${loadIndexExpr};export const loadSearchTier0=${loadTier0Expr};export const loadSearchShard=${loadShardDevExpr};export const loadWikiGraph=${loadGraphExpr};export const loadPageEvidence=(id,rev)=>typeof window==="undefined"&&rev===${buildRevLiteral}&&evPages[id]?evPages[id]():(${fetchEvidenceExpr})(id,rev);`;
     },
     configureServer(server) {
       void readReaderSnapshot(root).catch((error) =>
@@ -264,16 +357,50 @@ export function wikiReaderPlugin(): Plugin {
         }
         if (req.url?.startsWith("/wiki-search/")) {
           const pathname = new URL(req.url, "http://127.0.0.1").pathname;
-          const m = /^\/wiki-search\/index-([a-f0-9]{64})\.json$/.exec(pathname);
-          if (!m) {
+          const tier0Match = /^\/wiki-search\/tier0-([a-f0-9]{64})\.json$/.exec(pathname);
+          const shardMatch = /^\/wiki-search\/shard-([0-3][0-9a-f])-([a-f0-9]{64})\.json$/.exec(pathname);
+          const legacyMatch = /^\/wiki-search\/index-([a-f0-9]{64})\.json$/.exec(pathname);
+          if (!tier0Match && !shardMatch && !legacyMatch) {
             res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
             res.end("未找到对应版本的检索索引。");
             return;
           }
-          let json = revisions.get(m[1]!)?.searchIndexJson;
-          if (!json) {
-            const snapshot = await readReaderSnapshot(root);
-            if (snapshot.revision === m[1]) json = JSON.stringify(snapshot.searchIndex);
+          const reqRev = tier0Match?.[1] ?? shardMatch?.[2] ?? legacyMatch![1]!;
+          let json: string | undefined;
+          const cachedRev = revisions.get(reqRev);
+          if (tier0Match) {
+            json = cachedRev?.tier0Json;
+            if (!json) {
+              const snapshot = await readReaderSnapshot(root);
+              if (snapshot.revision === reqRev) {
+                const pageTypes = new Map<string, PageType>(
+                  snapshot.registry.pages.map((p) => [p.id, p.type]),
+                );
+                json = JSON.stringify(
+                  encodeTieredSearchIndex(snapshot.searchIndex, snapshot.revision, pageTypes).tier0,
+                );
+              }
+            }
+          } else if (shardMatch) {
+            const hex = shardMatch[1]!;
+            json = cachedRev?.shardJsons.get(hex);
+            if (!json) {
+              const snapshot = await readReaderSnapshot(root);
+              if (snapshot.revision === reqRev) {
+                const pageTypes = new Map<string, PageType>(
+                  snapshot.registry.pages.map((p) => [p.id, p.type]),
+                );
+                const shard = encodeTieredSearchIndex(snapshot.searchIndex, snapshot.revision, pageTypes)
+                  .shards[hex];
+                if (shard) json = JSON.stringify(shard);
+              }
+            }
+          } else if (legacyMatch) {
+            json = cachedRev?.searchIndexJson;
+            if (!json) {
+              const snapshot = await readReaderSnapshot(root);
+              if (snapshot.revision === reqRev) json = JSON.stringify(snapshot.searchIndex);
+            }
           }
           if (!json) {
             res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
@@ -342,6 +469,9 @@ export function wikiReaderPlugin(): Plugin {
         if (!relevant) return;
         const module = server.moduleGraph.getModuleById(resolvedId);
         if (module) server.moduleGraph.invalidateModule(module);
+        const routesMod = server.moduleGraph.getModuleById(resolvedRoutesId);
+        if (routesMod) server.moduleGraph.invalidateModule(routesMod);
+        cachedRoutesSource = undefined;
         // 一次发布会连着写好几个文件。逐个文件整页重载，读者会在批准途中被反复刷掉——
         // 面板状态丢了，在途的批准请求也断了。攒成一次通知，由页面自己就地换数据。
         clearTimeout(pending);
@@ -356,14 +486,21 @@ export function wikiReaderPlugin(): Plugin {
     async writeBundle(options) {
       const targetOut = options.dir ? resolve(root, options.dir) : outDir;
       const snapshot =
-        lockedPublishedRawPaths && lockedSearchIndex && lockedGraph
+        lockedPublishedRawPaths && lockedTieredSearch && lockedGraph
           ? undefined
           : await readReaderSnapshot(root);
       const published = lockedPublishedRawPaths ?? (await publishedRawPathsAsync(root, snapshot!));
-      const searchEntry = lockedSearchIndex ?? {
-        revision: snapshot!.revision,
-        json: JSON.stringify(snapshot!.searchIndex),
-      };
+      const tieredEntry =
+        lockedTieredSearch ??
+        (() => {
+          const pageTypes = new Map<string, PageType>(snapshot!.registry.pages.map((p) => [p.id, p.type]));
+          const encoded = encodeTieredSearchIndex(snapshot!.searchIndex, snapshot!.revision, pageTypes);
+          return {
+            revision: snapshot!.revision,
+            tier0Json: JSON.stringify(encoded.tier0),
+            shardJsons: new Map(Object.entries(encoded.shards).map(([hex, p]) => [hex, JSON.stringify(p)])),
+          };
+        })();
       const graphEntry = lockedGraph ?? {
         revision: snapshot!.revision,
         json: JSON.stringify(extractReaderGraph(snapshot!.revision, snapshot!.registry.pages)),
@@ -371,7 +508,10 @@ export function wikiReaderPlugin(): Plugin {
       emitStaticRawSnapshots(join(root, "wiki"), targetOut, published);
       const searchDir = join(targetOut, "wiki-search");
       mkdirSync(searchDir, { recursive: true });
-      writeFileSync(join(searchDir, `index-${searchEntry.revision}.json`), searchEntry.json, "utf8");
+      writeFileSync(join(searchDir, `tier0-${tieredEntry.revision}.json`), tieredEntry.tier0Json, "utf8");
+      for (const [hex, json] of tieredEntry.shardJsons) {
+        writeFileSync(join(searchDir, `shard-${hex}-${tieredEntry.revision}.json`), json, "utf8");
+      }
       const graphDir = join(targetOut, "wiki-graph");
       mkdirSync(graphDir, { recursive: true });
       writeFileSync(join(graphDir, `graph-${graphEntry.revision}.json`), graphEntry.json, "utf8");

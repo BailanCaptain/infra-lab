@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   extractWikiToolFences,
   type FormulaRulerMode,
   parseWikiToolFence,
 } from "../../content/wiki/toolFence";
+import * as deployCalculator from "../../sim/modelspec/deployCalculator";
 import { evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
 import { DiagramPageContext } from "../wiki/page-context";
 import { WikiToolBlock } from "../wiki/WikiToolBlock";
@@ -916,6 +917,93 @@ describe("FormulaRulerView & targetMachineStore", () => {
       expect(html, item.mode).not.toMatch(
         /<details[^>]*data-testid="formula-ruler-more-controls"[^>]*\bopen\b/,
       );
+    }
+  });
+
+  it("clarifies tp-shard-comm logical 72 All-Reduce invariance alongside dynamic Ring 2(TP-1) hops and 2(TP-1)/TP outbound bus traffic across TP=2/4/8", () => {
+    const store = createTargetMachineStore(null);
+    store.setPreset("qwen3-8b");
+
+    // TP=1: zero cross-rank All-Reduce
+    store.setTpSize(1);
+    const tp1Html = renderToStaticMarkup(createElement(FormulaRulerView, { mode: "tp-shard-comm", store }));
+    expect(tp1Html).toContain("0 次/层（TP=1 免跨卡）");
+    expect(tp1Html).not.toContain('data-testid="tp-ring-comm-note"');
+
+    // TP=2 -> TP=4 -> TP=8: logical calls stay 72/step while Ring hops (2->6->14, total 144->432->1,008)
+    // and per-card outbound traffic (1.00x->1.50x->1.75x) scale visibly
+    const expectedSteps = [
+      {
+        tp: 2 as const,
+        hops: "Ring 2 跳/次",
+        totalHops: "全步串行 144 跳",
+        factor: "1.00×",
+        decPerCall: "128.0 KiB / 次（1.00×）",
+        decTotal: "36 层累计 9.00 MiB",
+        prePerCall: "4.00 MiB / 次（1.00×）",
+        preTotal: "36 层累计 288.00 MiB",
+      },
+      {
+        tp: 4 as const,
+        hops: "Ring 6 跳/次",
+        totalHops: "全步串行 432 跳",
+        factor: "1.50×",
+        decPerCall: "192.0 KiB / 次（1.50×）",
+        decTotal: "36 层累计 13.50 MiB",
+        prePerCall: "6.00 MiB / 次（1.50×）",
+        preTotal: "36 层累计 432.00 MiB",
+      },
+      {
+        tp: 8 as const,
+        hops: "Ring 14 跳/次",
+        totalHops: "全步串行 1,008 跳",
+        factor: "1.75×",
+        decPerCall: "224.0 KiB / 次（1.75×）",
+        decTotal: "36 层累计 15.75 MiB",
+        prePerCall: "7.00 MiB / 次（1.75×）",
+        preTotal: "36 层累计 504.00 MiB",
+      },
+    ];
+
+    for (const step of expectedSteps) {
+      store.setTpSize(step.tp);
+      const html = renderToStaticMarkup(createElement(FormulaRulerView, { mode: "tp-shard-comm", store }));
+      expect(html, `TP=${step.tp} logical count`).toContain("2 次/层 × 36 层 = 72 次/步（TP≥2 恒定）");
+      expect(html, `TP=${step.tp} card count`).toContain(`2 次/层 · 共 72 次（${step.hops}）`);
+      expect(html, `TP=${step.tp} total hops`).toContain(step.totalHops);
+      expect(html, `TP=${step.tp} decode per-call`).toContain(step.decPerCall);
+      expect(html, `TP=${step.tp} decode total`).toContain(step.decTotal);
+      expect(html, `TP=${step.tp} prefill per-call`).toContain(step.prePerCall);
+      expect(html, `TP=${step.tp} prefill total`).toContain(step.preTotal);
+      expect(html, `TP=${step.tp} note`).toContain('data-testid="tp-ring-comm-note"');
+      expect(html, `TP=${step.tp} factor`).toContain(step.factor);
+    }
+  });
+
+  it("uses evaluateDeployPlanFast (skipRecommendation) inside FormulaRulerView and keeps TpShardCommLens tp1RefPlan memoized independent of tp/plan", () => {
+    deployCalculator.clearEvaluateDeployPlanFastCache();
+    const fastSpy = vi.spyOn(deployCalculator, "evaluateDeployPlanFast");
+    const fullSpy = vi.spyOn(deployCalculator, "evaluateDeployPlan");
+    try {
+      const store = createTargetMachineStore(null);
+      store.setPreset("qwen3-30b-a3b");
+      store.setTpSize(2);
+      renderToStaticMarkup(createElement(FormulaRulerView, { mode: "tp-shard-comm", store }));
+
+      // FormulaRulerView delegates exclusively to evaluateDeployPlanFast
+      expect(fastSpy).toHaveBeenCalled();
+      expect(fullSpy).not.toHaveBeenCalled();
+
+      // Verify TpShardCommLens useMemo dependency list excludes tp & plan so client re-renders across TP=2/4/8 don't recompute tpSize=1
+      const src = readFileSync(join(process.cwd(), "src/app/tools/FormulaRulerView.tsx"), "utf8");
+      const tp1MemoMatch = /const tp1RefPlan = useMemo\([\s\S]*?\[([\s\S]*?)\],\s*\);/.exec(src);
+      expect(tp1MemoMatch).not.toBeNull();
+      const deps = tp1MemoMatch![1]!;
+      expect(deps).not.toMatch(/\btp\b/);
+      expect(deps).not.toMatch(/\bplan,/);
+    } finally {
+      fastSpy.mockRestore();
+      fullSpy.mockRestore();
     }
   });
 });

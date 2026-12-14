@@ -638,6 +638,8 @@ export function mountQwenStage({
   let dirty = true;
   let rafId = 0;
   let disposed = false;
+  let inViewport = true;
+  const isStageActive = () => !disposed && inViewport && (typeof document === 'undefined' || !document.hidden);
   let firstFrameFired = false;
   let activeCamKey = 'whole';
   let lastSegN = -1;
@@ -1030,14 +1032,19 @@ export function mountQwenStage({
       fromT: controls.target.clone(),
       toP: toP.clone(),
       toT: toT.clone(),
-      t0: performance.now(),
+      elapsed: 0,
+      lastNow: 0,
       dur,
     };
   }
 
   function stepCamAnim(now) {
     if (!camAnim) return false;
-    const rawU = clamp01((now - camAnim.t0) / Math.max(1, camAnim.dur));
+    if (camAnim.lastNow > 0 && now > camAnim.lastNow) {
+      camAnim.elapsed += Math.min(now - camAnim.lastNow, 64);
+    }
+    camAnim.lastNow = now;
+    const rawU = clamp01(camAnim.elapsed / Math.max(1, camAnim.dur));
     const e = rawU * rawU * (3 - 2 * rawU);
     _camTgt.lerpVectors(camAnim.fromT, camAnim.toT, e);
     _camOff0.subVectors(camAnim.fromP, camAnim.fromT);
@@ -3252,7 +3259,7 @@ export function mountQwenStage({
   }
 
   function scheduleFrame() {
-    if (disposed || rafId || document.hidden) return;
+    if (rafId || !isStageActive()) return;
     rafId = requestAnimationFrame(frame);
   }
 
@@ -3410,11 +3417,32 @@ export function mountQwenStage({
     userMovedCam = true;
   });
   controls.addEventListener('change', () => { dirty = true; scheduleFrame(); });
-  const onVisChange = () => {
-    if (document.hidden && rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-    else if (!document.hidden) { dirty = true; scheduleFrame(); }
+  const syncStageVisibility = () => {
+    if (!isStageActive()) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (camAnim) camAnim.lastNow = 0;
+    } else {
+      dirty = true;
+      scheduleFrame();
+    }
   };
-  document.addEventListener('visibilitychange', onVisChange, { signal });
+  document.addEventListener('visibilitychange', syncStageVisibility, { signal });
+  let io = null;
+  if (typeof IntersectionObserver === 'function') {
+    io = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (!entry) return;
+        inViewport = entry.isIntersecting;
+        syncStageVisibility();
+      },
+      { rootMargin: '240px 0px' },
+    );
+    io.observe(host);
+  }
 
   const ro = new ResizeObserver(() => {
     const r = host.getBoundingClientRect();
@@ -3469,7 +3497,7 @@ export function mountQwenStage({
 
   function frame() {
     rafId = 0;
-    if (disposed || document.hidden) return;
+    if (!isStageActive()) return;
     const camMoving = stepCamAnim(performance.now());
     const moved = controls.update();
     if (camMoving || moved || dirty) {
@@ -3507,6 +3535,8 @@ export function mountQwenStage({
       camAnim = null;
       if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
       ac.abort();
+      io?.disconnect();
+      io = null;
       ro.disconnect();
       controls.dispose();
       const textures = new Set();
@@ -3535,8 +3565,13 @@ export function mountQwenStage({
       for (const mat of ownedHlMaterials) mat.dispose?.();
       for (const tex of textures) tex.dispose?.();
       look.dispose?.();
-      renderer.forceContextLoss?.();
+      scene.clear();
+      renderer.renderLists?.dispose?.();
       renderer.dispose();
+      try {
+        renderer.forceContextLoss?.();
+      } catch {}
+      renderer.domElement.remove();
       host.innerHTML = '';
     },
   };

@@ -18,23 +18,51 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-// Defer full CJK font slices (keeping all 7 weights so final typography is 100% identical)
-// until first-screen content and any above-the-fold PLATE illustrations finish settling,
-// preventing 100+ VeryHigh-priority .woff2 requests from starving Low-priority SVG <image> loads.
+// 1A font tier: skip CJK WebFont downloads on systems with native multi-weight CJK fonts
+// (macOS/iOS PingFang SC, HarmonyOS Sans SC, or installed Source Han / Noto Sans CJK) or Save-Data;
+// on stock Windows, defer the 4 essential weights (Noto Sans SC 400/600/700 + Noto Serif SC 600)
+// until first-screen content and above-the-fold PLATE illustrations finish settling.
 const PLATE_SETTLED_EVENT = "wiki:plate-settled";
+
+function hasNativeMultiWeightCjk(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (conn?.saveData) return true;
+  if (/\b(?:Macintosh|Mac OS X|iPhone|iPad|iPod|HarmonyOS)\b/i.test(navigator.userAgent)) {
+    return true;
+  }
+  if (typeof document === "undefined") return false;
+  try {
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
+    const sample = "推理显存权重算子";
+    const candidates = ["Source Han Sans SC", "Noto Sans CJK SC", "PingFang SC", "HarmonyOS Sans SC"];
+    for (const fallback of ["monospace", "serif"] as const) {
+      ctx.font = `600 32px ${fallback}`;
+      const baseWidth = ctx.measureText(sample).width;
+      for (const family of candidates) {
+        ctx.font = `600 32px "${family}", ${fallback}`;
+        if (Math.abs(ctx.measureText(sample).width - baseWidth) > 0.5) {
+          return true;
+        }
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
 
 const loadDeferredFonts = (() => {
   let started = false;
   return () => {
     if (started) return;
     started = true;
+    if (hasNativeMultiWeightCjk()) return;
     const scheduleWave2 = () => {
       const runWave2 = () => {
-        void Promise.all([
-          import("@fontsource/noto-sans-sc/500.css"),
-          import("@fontsource/noto-sans-sc/700.css"),
-          import("@fontsource/noto-serif-sc/500.css"),
-        ]);
+        void import("@fontsource/noto-sans-sc/700.css");
       };
       const win = window as Window & {
         requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
@@ -46,7 +74,6 @@ const loadDeferredFonts = (() => {
       }
     };
     void Promise.all([
-      import("@fontsource/jetbrains-mono/600.css"),
       import("@fontsource/noto-sans-sc/400.css"),
       import("@fontsource/noto-sans-sc/600.css"),
       import("@fontsource/noto-serif-sc/600.css"),

@@ -351,6 +351,22 @@ export type BenchReport = ReturnType<typeof readBench> & {
   readonly diagnosticOnly?: boolean;
 };
 
+export const DIAGNOSTIC_ONLY_REASON = "已按诊断模式导入，不用于核对整套服务每卡吞吐或校准预测误差";
+
+export function asDiagnosticBench(r: BenchReport): BenchReport {
+  return r.diagnosticOnly ? r : { ...r, diagnosticOnly: true };
+}
+
+export function readMeasurement(text: string): BenchReport {
+  let data: unknown;
+  try {
+    data = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    throw Error("请提供单轮 vLLM bench serve 详细结果 JSON。");
+  }
+  return readBench(data);
+}
+
 export function requestGoodput(report: BenchReport, firstMs: number, nextMs: number) {
   if (!positive(firstMs) || !positive(nextMs)) throw Error("时延目标无效");
   const pass = report.rows.filter((r) => r.ttftMs <= firstMs && (r.tpotMs ?? 0) <= nextMs);

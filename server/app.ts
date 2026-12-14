@@ -8,8 +8,9 @@ import { HttpError, parseWikiUrl, send } from "./http";
 import { handlePages } from "./pages";
 import { handleRawSource } from "./raw";
 import { handleReview } from "./review";
-import { readKnowledgeSnapshot } from "./snapshot";
+import { readWorkspaceHealthAsync } from "./snapshot";
 import { handleStatus } from "./status";
+import { attachWorkspaceWatcher } from "./workspace-cache";
 
 export async function dispatchWikiRequest(
   req: IncomingMessage,
@@ -28,8 +29,7 @@ export async function dispatchWikiRequest(
   if (await handleChat(req, res, root)) return;
   if (req.method === "GET" && url.pathname === "/api/wiki/health") {
     try {
-      const snapshot = await readKnowledgeSnapshot(root);
-      send(res, 200, { ok: true, pages: snapshot.registry.pages.length, revision: snapshot.revision });
+      send(res, 200, await readWorkspaceHealthAsync(root));
     } catch (error) {
       send(res, 503, { error: String(error) });
     }
@@ -39,7 +39,8 @@ export async function dispatchWikiRequest(
 }
 
 export function createWikiServer(root: string): Server {
-  return createServer(async (req, res) => {
+  const detachWatcher = attachWorkspaceWatcher(root);
+  const server = createServer(async (req, res) => {
     try {
       await dispatchWikiRequest(req, res, root);
     } catch (error) {
@@ -50,4 +51,6 @@ export function createWikiServer(root: string): Server {
       }
     }
   });
+  server.once("close", detachWatcher);
+  return server;
 }

@@ -12,7 +12,7 @@ import {
   type KnobSelectionMap,
 } from "../../sim/knobs";
 import { AppShell } from "../AppShell";
-import { ToolsPage } from "../pages/ToolsPage";
+import { preloadToolsRouteModules, ToolsPage } from "../pages/ToolsPage";
 import { DiagramPageContext } from "../wiki/page-context";
 import { WikiToolBlock } from "../wiki/WikiToolBlock";
 import { AscendKnobRadarView } from "./AscendKnobRadarView";
@@ -101,6 +101,7 @@ describe("Direction 3A · AscendKnobRadarView & dual-habitat integration", () =>
   });
 
   it("renders ToolsPage tab=knobs SSR, restores presets/filters/fromPage, and displays conflicts & 1-click fixes", async () => {
+    await preloadToolsRouteModules("standalone");
     const handler = createStaticHandler([
       {
         path: "/",
@@ -116,6 +117,7 @@ describe("Direction 3A · AscendKnobRadarView & dual-habitat integration", () =>
     };
 
     const defaultKnobsHtml = await renderUrl("http://localhost/tools?tab=knobs");
+    expect(defaultKnobsHtml).toContain('data-standalone-shell="true"');
     expect(defaultKnobsHtml).toContain('data-task="调优"');
     expect(defaultKnobsHtml).toContain('data-active-tab="check"');
     expect(defaultKnobsHtml).toContain("参数与验证");

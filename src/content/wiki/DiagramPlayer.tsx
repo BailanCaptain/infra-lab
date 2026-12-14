@@ -49,6 +49,181 @@ const LAND_MS = 350;
 const PAUSE_MS = 1100;
 /** 卸载后这么久之内又挂载，算同一次阅读里的重新挂载；更久就是换页再回来 */
 const REMOUNT_MS = 1000;
+/** 单帧最大时间步长：防止短时卡顿或切回后单帧跳变 */
+const MAX_FRAME_DT_MS = 64;
+/** 模块级播放记忆 LRU 上限，防止长会话无限增长 */
+export const MAX_DIAGRAM_MEMORY_ENTRIES = 64;
+
+export interface FlightClockState {
+  elapsedMs: number;
+  lastNow: number;
+}
+
+export interface FlightMoverTarget {
+  readonly pay: Pick<Element, "setAttribute" | "removeAttribute">;
+  readonly points: readonly Point[];
+  readonly keys: readonly (number | null)[] | null;
+  readonly center: Point;
+}
+
+export interface FlightTimedTarget {
+  readonly e: { style: { opacity: string; removeProperty(name: string): void } };
+  readonly show: number | null;
+  readonly hide: number | null;
+  readonly fade: readonly [number, number] | null;
+}
+
+export interface BandFlightController {
+  readonly promise: Promise<boolean>;
+  syncVisibility(): void;
+  cancel(): void;
+}
+
+/** 累加式飞行时钟步进：挂起/恢复首帧（lastNow === 0）贡献 0 ms，消除后台切回 dt 跳变。 */
+export function advanceFlightClock(
+  clock: FlightClockState,
+  now: number,
+  canRun: boolean,
+  maxDtMs = MAX_FRAME_DT_MS,
+): number {
+  if (!canRun) {
+    clock.lastNow = 0;
+    return clock.elapsedMs;
+  }
+  if (clock.lastNow > 0 && now > clock.lastNow) {
+    clock.elapsedMs += Math.min(now - clock.lastNow, maxDtMs);
+  }
+  clock.lastNow = now;
+  return clock.elapsedMs;
+}
+
+/**
+ * 驱动单格分镜飞行的可取消控制器：
+ * - 不可见/离屏时撤回 rAF 并将时钟 lastNow 置零，恢复首帧贡献 0 ms；
+ * - 被 stop()/换格/卸载打断时由 cancel() 同步撤回 rAF、清理中间态 transform/opacity 并立即 settle 为 false。
+ */
+export function createBandFlight(opts: {
+  readonly movers: readonly FlightMoverTarget[];
+  readonly timed: readonly FlightTimedTarget[];
+  readonly hold: number;
+  readonly flyMs: number;
+  readonly land: number;
+  readonly isCurrent: () => boolean;
+  readonly canAnimate: () => boolean;
+  readonly onProgress?: ((u: number) => void) | undefined;
+  readonly onSettled?: (() => void) | undefined;
+  readonly requestFrame?: ((cb: (now: number) => void) => number) | undefined;
+  readonly cancelFrame?: ((id: number) => void) | undefined;
+}): BandFlightController {
+  const schedule = opts.requestFrame ?? ((cb) => requestAnimationFrame(cb));
+  const cancelScheduled = opts.cancelFrame ?? ((id) => cancelAnimationFrame(id));
+  const clock: FlightClockState = { elapsedMs: 0, lastNow: 0 };
+  let rafId = 0;
+  let settled = false;
+  let resolvePromise!: (ok: boolean) => void;
+
+  const promise = new Promise<boolean>((resolve) => {
+    resolvePromise = resolve;
+  });
+
+  const place = (u: number) => {
+    for (const m of opts.movers) {
+      const p = m.keys ? pointAt([...m.points], [...m.keys], u) : pointAlong([...m.points], ease(u));
+      m.pay.setAttribute(
+        "transform",
+        `translate(${(p.x - m.center.x).toFixed(1)} ${(p.y - m.center.y).toFixed(1)})`,
+      );
+    }
+    for (const t of opts.timed) {
+      t.e.style.opacity = String(opacityAt(t.show, t.hide, t.fade ? [t.fade[0], t.fade[1]] : null, u));
+    }
+    opts.onProgress?.(u);
+  };
+
+  const finish = (ok: boolean, resetDom: boolean) => {
+    if (settled) return;
+    settled = true;
+    if (rafId) {
+      cancelScheduled(rafId);
+      rafId = 0;
+    }
+    if (resetDom) {
+      for (const m of opts.movers) m.pay.removeAttribute("transform");
+      for (const t of opts.timed) t.e.style.removeProperty("opacity");
+    }
+    opts.onSettled?.();
+    resolvePromise(ok);
+  };
+
+  const tick = (now: number) => {
+    rafId = 0;
+    if (settled) return;
+    if (!opts.isCurrent()) {
+      finish(false, true);
+      return;
+    }
+    if (!opts.canAnimate()) {
+      clock.lastNow = 0;
+      return;
+    }
+    const e = advanceFlightClock(clock, now, true);
+    if (e < opts.hold) place(0);
+    else if (e < opts.hold + opts.flyMs) place((e - opts.hold) / opts.flyMs);
+    else {
+      place(1);
+      if (e >= opts.hold + opts.flyMs + opts.land) {
+        finish(true, false);
+        return;
+      }
+    }
+    rafId = schedule(tick);
+  };
+
+  const syncVisibility = () => {
+    if (settled) return;
+    if (!opts.isCurrent()) {
+      finish(false, true);
+      return;
+    }
+    if (opts.canAnimate()) {
+      if (!rafId) {
+        clock.lastNow = 0;
+        rafId = schedule(tick);
+      }
+    } else {
+      if (rafId) {
+        cancelScheduled(rafId);
+        rafId = 0;
+      }
+      clock.lastNow = 0;
+    }
+  };
+
+  place(0);
+  syncVisibility();
+
+  return {
+    promise,
+    syncVisibility,
+    cancel: () => finish(false, true),
+  };
+}
+
+/** 有界 LRU 写入：触碰已有键或淘汰最旧记录，保持 Map 大小不超过 maxEntries。 */
+export function writeBoundedMemory<K, V>(
+  store: Map<K, V>,
+  key: K,
+  value: V,
+  maxEntries = MAX_DIAGRAM_MEMORY_ENTRIES,
+): void {
+  if (store.has(key)) store.delete(key);
+  store.set(key, value);
+  while (store.size > maxEntries) {
+    const oldest = store.keys().next().value;
+    if (oldest === undefined) break;
+    store.delete(oldest);
+  }
+}
 
 /**
  * 按钮状态。飞行中「下一步」只标 aria-disabled、点了不理，不真禁用：
@@ -152,6 +327,16 @@ export function DiagramPlayer({
   const primaryRef = useRef<HTMLButtonElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const prevRef = useRef<HTMLButtonElement>(null);
+  const controlsRef = useRef<HTMLFieldSetElement>(null);
+  const inViewportRef = useRef(true);
+  const cancelFlyRef = useRef<(() => void) | null>(null);
+  const resumeFlyRef = useRef<(() => void) | null>(null);
+  const resumePauseRef = useRef<(() => void) | null>(null);
+
+  const canAnimate = useCallback(
+    () => inViewportRef.current && (typeof document === "undefined" || !document.hidden),
+    [],
+  );
 
   const root = useCallback(() => host.current?.querySelector("svg") ?? null, [host]);
   const groups = useCallback(
@@ -163,6 +348,7 @@ export function DiagramPlayer({
   // biome-ignore lint/correctness/useExhaustiveDependencies: 见上一行
   useLayoutEffect(() => {
     run.current++;
+    cancelFlyRef.current?.();
     const list = groups().map((g): Band => {
       const r = g.querySelector("rect.wiki-anim-box");
       const n = (a: string) => Number(r?.getAttribute(a) ?? 0);
@@ -182,18 +368,60 @@ export function DiagramPlayer({
   useEffect(() => {
     if (!bands.length) return;
     wrote.current = true;
-    memory.set(id, { step, playing, flying: busy, bands: bands.length, leftAt: null });
+    writeBoundedMemory(memory, id, { step, playing, flying: busy, bands: bands.length, leftAt: null });
   }, [id, step, playing, busy, bands]);
-  // 卸载时记下时刻，用来区分「同一次阅读里重新挂载」和「换页再回来」。
+  // 卸载时记下时刻，用来区分「同一次阅读里重新挂载」和「换页再回来」，并立即终止悬挂 rAF。
   // 只有自己写过记录的实例才记：开发模式下 StrictMode 会把刚挂上的实例先卸一次，
   // 那一次还没读完分镜，不能把换页前留下的旧记录改成「刚卸载」，否则回到本页会接着旧格子播
   useEffect(
     () => () => {
       const saved = memory.get(id);
-      if (wrote.current && saved) memory.set(id, { ...saved, leftAt: performance.now() });
+      if (wrote.current && saved) {
+        writeBoundedMemory(memory, id, { ...saved, leftAt: performance.now() });
+      }
+      run.current++;
+      cancelFlyRef.current?.();
+      cancelFlyRef.current = null;
+      resumeFlyRef.current = null;
+      resumePauseRef.current = null;
     },
     [id],
   );
+
+  const hasControls = bands.length >= 2;
+  // 后台标签页（document.hidden）与离屏（240px 缓冲带外）暂停动画与步间计时，避免 CPU 空转与恢复 dt 跳变。
+  useEffect(() => {
+    if (!hasControls) return;
+    const syncVisibility = () => {
+      resumeFlyRef.current?.();
+      resumePauseRef.current?.();
+    };
+    let observer: IntersectionObserver | null = null;
+    const observeTarget = host.current ?? controlsRef.current;
+    if (observeTarget && typeof IntersectionObserver === "function") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries.at(-1);
+          if (!entry) return;
+          inViewportRef.current = entry.isIntersecting;
+          syncVisibility();
+        },
+        { rootMargin: "240px 0px" },
+      );
+      observer.observe(observeTarget);
+    } else {
+      inViewportRef.current = true;
+    }
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", syncVisibility);
+    }
+    return () => {
+      observer?.disconnect();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", syncVisibility);
+      }
+    };
+  }, [host, hasControls]);
 
   const syncScrubVisual = useCallback((progress: number, totalLast: number) => {
     scrubProgressRef.current = progress;
@@ -219,77 +447,59 @@ export function DiagramPlayer({
 
   /** 第 k 格的块从源块飞到目的块；被打断返回 false */
   const fly = useCallback(
-    (k: number) =>
-      new Promise<boolean>((resolve) => {
-        const token = ++run.current;
-        const g = groups()[k];
-        if (!g) {
-          resolve(false);
-          return;
-        }
-        const movers = [...g.querySelectorAll<SVGGElement>("g.wiki-anim-move")].flatMap((m) => {
-          const route = m.querySelector("path.wiki-anim-route");
-          const pay = m.querySelector<SVGGElement>("g.wiki-anim-payload");
-          const rect = pay?.querySelector("rect");
-          if (!route || !pay || !rect) return [];
-          const n = (a: string) => Number(rect.getAttribute(a) ?? 0);
-          const center = { x: n("x") + n("width") / 2, y: n("y") + n("height") / 2 };
-          const points = parseRoute(route.getAttribute("d") ?? "");
-          return [{ pay, points, keys: parseKeys(m.getAttribute("data-keys"), points.length), center }];
-        });
-        // 到时刻才出现 / 消失的元素：逐张卡演的块、加号、加出来的和
-        const at = (e: Element, a: string) => {
-          const v = e.getAttribute(a);
-          return v === null ? null : Number(v);
-        };
-        const timed = [...g.querySelectorAll<SVGElement>("[data-show],[data-hide],[data-fade]")].map((e) => ({
-          e,
-          show: at(e, "data-show"),
-          hide: at(e, "data-hide"),
-          fade: parseFade(e.getAttribute("data-fade")),
-        }));
-        const keyedMs = Number(g.getAttribute("data-ms") ?? 0);
-        const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-        const [hold, flyMs, land] = still
-          ? [0, 0, 0]
-          : keyedMs > 0
-            ? [KEYED_HOLD_MS, keyedMs, LAND_MS]
-            : [HOLD_MS, FLY_MS, LAND_MS];
-        const place = (u: number) => {
-          for (const m of movers) {
-            const p = m.keys ? pointAt(m.points, m.keys, u) : pointAlong(m.points, ease(u));
-            m.pay.setAttribute(
-              "transform",
-              `translate(${(p.x - m.center.x).toFixed(1)} ${(p.y - m.center.y).toFixed(1)})`,
-            );
-          }
-          for (const t of timed) t.e.style.opacity = String(opacityAt(t.show, t.hide, t.fade, u));
-          syncScrubVisual(k + u, Math.max(0, bands.length - 1));
-        };
-        place(0);
-        const t0 = performance.now();
-        const tick = (now: number) => {
-          if (run.current !== token) {
-            for (const m of movers) m.pay.removeAttribute("transform");
-            for (const t of timed) t.e.style.removeProperty("opacity");
-            resolve(false);
-            return;
-          }
-          const e = now - t0;
-          if (e < hold) place(0);
-          else if (e < hold + flyMs) place((e - hold) / flyMs);
-          else {
-            place(1);
-            if (e >= hold + flyMs + land) {
-              resolve(true);
-              return;
-            }
-          }
-          requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }),
-    [groups, bands.length, syncScrubVisual],
+    (k: number): Promise<boolean> => {
+      cancelFlyRef.current?.();
+      const token = ++run.current;
+      const g = groups()[k];
+      if (!g) return Promise.resolve(false);
+      const movers = [...g.querySelectorAll<SVGGElement>("g.wiki-anim-move")].flatMap((m) => {
+        const route = m.querySelector("path.wiki-anim-route");
+        const pay = m.querySelector<SVGGElement>("g.wiki-anim-payload");
+        const rect = pay?.querySelector("rect");
+        if (!route || !pay || !rect) return [];
+        const n = (a: string) => Number(rect.getAttribute(a) ?? 0);
+        const center = { x: n("x") + n("width") / 2, y: n("y") + n("height") / 2 };
+        const points = parseRoute(route.getAttribute("d") ?? "");
+        return [{ pay, points, keys: parseKeys(m.getAttribute("data-keys"), points.length), center }];
+      });
+      // 到时刻才出现 / 消失的元素：逐张卡演的块、加号、加出来的和
+      const at = (e: Element, a: string) => {
+        const v = e.getAttribute(a);
+        return v === null ? null : Number(v);
+      };
+      const timed = [...g.querySelectorAll<SVGElement>("[data-show],[data-hide],[data-fade]")].map((e) => ({
+        e,
+        show: at(e, "data-show"),
+        hide: at(e, "data-hide"),
+        fade: parseFade(e.getAttribute("data-fade")),
+      }));
+      const keyedMs = Number(g.getAttribute("data-ms") ?? 0);
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      const [hold, flyMs, land] = still
+        ? [0, 0, 0]
+        : keyedMs > 0
+          ? [KEYED_HOLD_MS, keyedMs, LAND_MS]
+          : [HOLD_MS, FLY_MS, LAND_MS];
+      const totalLast = Math.max(0, bands.length - 1);
+      const flight = createBandFlight({
+        movers,
+        timed,
+        hold,
+        flyMs,
+        land,
+        isCurrent: () => run.current === token,
+        canAnimate,
+        onProgress: (u) => syncScrubVisual(k + u, totalLast),
+        onSettled: () => {
+          if (resumeFlyRef.current === flight.syncVisibility) resumeFlyRef.current = null;
+          if (cancelFlyRef.current === flight.cancel) cancelFlyRef.current = null;
+        },
+      });
+      resumeFlyRef.current = flight.syncVisibility;
+      cancelFlyRef.current = flight.cancel;
+      return flight.promise;
+    },
+    [groups, bands.length, syncScrubVisual, canAnimate],
   );
 
   const poseBandAt = useCallback(
@@ -354,17 +564,43 @@ export function DiagramPlayer({
     void advance();
   }, [pending, bands, busy, advance]);
 
-  // 连续播放：落地换格后停一会儿再发下一步，到最后一格自动停
+  // 连续播放：落地换格后停一会儿再发下一步，到最后一格自动停；离屏或切后台时按剩余毫秒挂起
   useEffect(() => {
     if (!playing || busy) return;
     if (step >= last) {
       setPlaying(false);
       return;
     }
-    const timer = window.setTimeout(() => void advance(), kick.current ? 150 : PAUSE_MS);
+    let remainingMs = kick.current ? 150 : PAUSE_MS;
     kick.current = false;
-    return () => window.clearTimeout(timer);
-  }, [playing, busy, step, last, advance]);
+    let deadline = 0;
+    let timer = 0;
+    const arm = () => {
+      if (timer || !canAnimate()) return;
+      deadline = performance.now() + remainingMs;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        remainingMs = 0;
+        void advance();
+      }, remainingMs);
+    };
+    const suspend = () => {
+      if (!timer) return;
+      window.clearTimeout(timer);
+      timer = 0;
+      remainingMs = Math.max(0, deadline - performance.now());
+    };
+    const syncPause = () => {
+      if (canAnimate()) arm();
+      else suspend();
+    };
+    resumePauseRef.current = syncPause;
+    syncPause();
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      if (resumePauseRef.current === syncPause) resumePauseRef.current = null;
+    };
+  }, [playing, busy, step, last, advance, canAnimate]);
 
   // 刚按的按钮在新的一格被禁用了：焦点交给主按钮，别掉到 body
   useLayoutEffect(() => {
@@ -379,6 +615,7 @@ export function DiagramPlayer({
   if (bands.length < 2) return null;
   const stop = () => {
     run.current++;
+    cancelFlyRef.current?.();
     setPlaying(false);
     setBusy(false);
   };
@@ -435,7 +672,7 @@ export function DiagramPlayer({
   const ui = controlState(step, last, busy, playing);
   const initialPct = last > 0 ? Math.min(100, Math.max(0, (step / last) * 100)) : 0;
   return (
-    <fieldset className="wiki-anim-controls" aria-label="分步播放">
+    <fieldset ref={controlsRef} className="wiki-anim-controls" aria-label="分步播放">
       <button
         ref={prevRef}
         type="button"

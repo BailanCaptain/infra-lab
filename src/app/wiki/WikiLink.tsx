@@ -1,8 +1,16 @@
 import type { ReactNode } from "react";
 import { Link, useInRouterContext } from "react-router";
 import { fragmentId } from "../../content/wiki/anchors";
-import { findByAlias, resolvePageId, rewriteRelativeLink, routePathOf } from "../../content/wiki/index";
+import { findByAlias, resolvePageId } from "../../content/wiki/index";
+import {
+  isPlainPrimaryLinkClick,
+  type LinkClickLike,
+  rewriteRelativeLink,
+  routePathOf,
+} from "../../content/wiki/links";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
+
+export { isPlainPrimaryLinkClick, type LinkClickLike };
 
 /**
  * 为指向 3D 模型/硬件体验页的站内链接补挂 `fromPage` 溯源参数（与 `qwen-frame.ts` 保持语义完全一致，
@@ -93,27 +101,6 @@ export function canonicalWikiRedirectTarget(
     search: location.search,
     hash: location.hash,
   };
-}
-
-export interface LinkClickLike {
-  defaultPrevented: boolean;
-  button: number;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-}
-
-/** 仅未阻止的普通主键激活（含键盘 Enter 合成的 button===0 无修饰点击）允许在当前窗口滚动或展开折叠区 */
-export function isPlainPrimaryLinkClick(event: LinkClickLike): boolean {
-  return (
-    !event.defaultPrevented &&
-    event.button === 0 &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.shiftKey &&
-    !event.altKey
-  );
 }
 
 export function WikiContentLink({

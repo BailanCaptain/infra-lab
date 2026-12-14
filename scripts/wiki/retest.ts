@@ -78,13 +78,13 @@ export async function prepareRetest(root: string, input: Omit<z.input<typeof pla
   for (const c of plan.cases.filter((c) => c.kind !== "original"))
     if (snapshot.pageTexts.some((p) => p.text.includes(c.question)))
       throw new Error("留出问题已泄漏进知识正文");
-  return new WorkflowStore(root).locked(() => {
+  return new WorkflowStore(root).locked(async () => {
     const current = readTask(root, plan.taskId);
     if (
       current.state === "running" ||
       current.result?.compilationStarted ||
       current.state === "closed" ||
-      readKnowledgeSnapshotInLock(root).revision !== plan.beforeRevision
+      (await readKnowledgeSnapshotInLock(root)).revision !== plan.beforeRevision
     )
       throw new Error("必须在稳定基线及缺口补写前冻结计划");
     const path = pathOf(root, task.id, "plan");
@@ -268,8 +268,8 @@ export async function acceptRetest(
     .strict()
     .parse(input);
   if (new Set(checked.cases.map((c) => c.kind)).size !== 4) throw new Error("复核需覆盖四类问题");
-  return new WorkflowStore(root).locked(() => {
-    const snapshot = readKnowledgeSnapshotInLock(root);
+  return new WorkflowStore(root).locked(async () => {
+    const snapshot = await readKnowledgeSnapshotInLock(root);
     const plan = planSchema.parse(JSON.parse(readFileSync(pathOf(root, taskId, "plan"), "utf8")));
     const planHash = digest(JSON.stringify(plan));
     const task = readTask(root, taskId);

@@ -98,14 +98,14 @@ export interface ClayPartSpec {
 }
 
 export const CLAY_SPECS: Record<ClayPartKey, ClayPartSpec> = {
-  chassis: { porcelain: "#E9E6DF", basalt: "#242A34", roughness: 0.82, metalness: 0.06 },
-  pcb: { porcelain: "#DDDCD4", basalt: "#1B222B", roughness: 0.9, metalness: 0.01 },
-  substrate: { porcelain: "#D2D4CF", basalt: "#303946", roughness: 0.86, metalness: 0.02 },
-  die: { porcelain: "#AFB7BB", basalt: "#687787", roughness: 0.52, metalness: 0.18 },
-  hbm: { porcelain: "#C2C9CD", basalt: "#485566", roughness: 0.72, metalness: 0.06 },
-  heatsink: { porcelain: "#F0EEE9", basalt: "#39434F", roughness: 0.66, metalness: 0.12 },
-  contacts: { porcelain: "#B5AB97", basalt: "#827B6D", roughness: 0.62, metalness: 0.2 },
-  recess: { porcelain: "#A6AAA9", basalt: "#131820", roughness: 0.94, metalness: 0.0 },
+  chassis: { porcelain: "#F2F0EA", basalt: "#161A22", roughness: 0.78, metalness: 0.04 },
+  pcb: { porcelain: "#E3E0D6", basalt: "#202632", roughness: 0.84, metalness: 0.02 },
+  substrate: { porcelain: "#C5CCD3", basalt: "#2E3746", roughness: 0.68, metalness: 0.08 },
+  die: { porcelain: "#46505D", basalt: "#687990", roughness: 0.34, metalness: 0.28 },
+  hbm: { porcelain: "#7B8593", basalt: "#49566A", roughness: 0.48, metalness: 0.16 },
+  heatsink: { porcelain: "#ECEAE3", basalt: "#2B3340", roughness: 0.7, metalness: 0.08 },
+  contacts: { porcelain: "#B89658", basalt: "#9A7E4B", roughness: 0.44, metalness: 0.32 },
+  recess: { porcelain: "#6C737D", basalt: "#0D1015", roughness: 0.86, metalness: 0.02 },
 };
 
 /** Classify an atlas-800t-a2.glb material + mesh name into the 8 architectural clay parts.

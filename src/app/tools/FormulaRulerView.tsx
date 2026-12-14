@@ -16,7 +16,7 @@ import {
   ASCEND_CALC_CARDS,
   type AscendCalcCardId,
   type DeployPlanReport,
-  evaluateDeployPlan,
+  evaluateDeployPlanFast,
   GIB,
   getPerRankKvHeadLayout,
   KIB,
@@ -553,7 +553,7 @@ function MlaCompressionLens({
     () =>
       wave4Arch.hasMla
         ? null
-        : evaluateDeployPlan({
+        : evaluateDeployPlanFast({
             model: "deepseek-v3-mla",
             cardId: plan.card.id,
             weightPrecision: inputSummary.weightPrecision,
@@ -700,31 +700,32 @@ function MlaCompressionLens({
 function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
   const { spec, inputSummary, roofline } = plan;
   const tp = inputSummary.tpSize;
-  const tp1Plan = useMemo(
+  const tp1RefPlan = useMemo(
     () =>
-      tp === 1
-        ? plan
-        : evaluateDeployPlan({
-            model: spec,
-            cardId: plan.card.id,
-            weightPrecision: inputSummary.weightPrecision,
-            tpSize: 1,
-            maxModelLen: inputSummary.maxModelLen,
-            gpuMemoryUtilization: inputSummary.gpuMemoryUtilization,
-          }),
+      evaluateDeployPlanFast({
+        model: spec,
+        cardId: plan.card.id,
+        weightPrecision: inputSummary.weightPrecision,
+        tpSize: 1,
+        maxModelLen: inputSummary.maxModelLen,
+        gpuMemoryUtilization: inputSummary.gpuMemoryUtilization,
+      }),
     [
-      tp,
-      plan,
       spec,
+      plan.card.id,
       inputSummary.weightPrecision,
       inputSummary.maxModelLen,
       inputSummary.gpuMemoryUtilization,
     ],
   );
+  const tp1Plan = tp === 1 ? plan : tp1RefPlan;
   const uStr = inputSummary.gpuMemoryUtilization.toFixed(2);
   const layers = inputSummary.localLayersPerRank;
   const arPerLayer = tp > 1 ? 2 : 0;
   const arTotal = arPerLayer * layers;
+  const ringHops = tp > 1 ? 2 * (tp - 1) : 0;
+  const totalRingHops = arTotal * ringHops;
+  const ringFactor = tp > 1 ? (2 * (tp - 1)) / tp : 0;
   const H = spec.hidden;
   const decB = roofline.decodeBatchSize;
   const preT = roofline.prefillTokens;
@@ -732,6 +733,10 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
   const singleArPreBytes = preT * H * 2;
   const totalArDecBytes = arTotal * singleArDecBytes;
   const totalArPreBytes = arTotal * singleArPreBytes;
+  const singleArDecOutBytes = Math.round(singleArDecBytes * ringFactor);
+  const singleArPreOutBytes = Math.round(singleArPreBytes * ringFactor);
+  const totalArDecOutBytes = Math.round(totalArDecBytes * ringFactor);
+  const totalArPreOutBytes = Math.round(totalArPreBytes * ringFactor);
 
   return (
     <div data-testid="lens-tp-shard-comm" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -746,41 +751,72 @@ function TpShardCommLens({ plan }: { plan: DeployPlanReport }) {
         <RulerMetricCard
           testId="metric-tp-ar-count"
           tone="comm"
-          label="列切→行切 All-Reduce 次数"
-          value={tp > 1 ? `${arPerLayer} 次/层 · 共 ${arTotal} 次` : "0 次/层（TP=1 免跨卡）"}
+          label="逻辑 All-Reduce · Ring 跳步"
+          value={
+            tp > 1
+              ? `${arPerLayer} 次/层 · 共 ${arTotal} 次（Ring ${ringHops} 跳/次）`
+              : "0 次/层（TP=1 免跨卡）"
+          }
           sub={
             tp > 1
-              ? `o_proj + down_proj 各 1 次 × ${layers} 层（词表另计）`
-              : `扩至 TP≥2 时固定 2 次/层 × ${layers} 层 = ${2 * layers} 次`
+              ? `TP≥2 恒定 2 次/层（o_proj + down_proj × ${layers} 层，词表另计）· 全步串行 ${totalRingHops.toLocaleString("en-US")} 跳`
+              : `扩至 TP≥2 时逻辑调用恒为 2 次/层 × ${layers} 层 = ${2 * layers} 次（Ring 2(TP−1) 跳/次）`
           }
         />
         <RulerMetricCard
           testId="metric-tp-decode-comm"
           tone="comm"
-          label={`Decode 单步激活通信（B=${decB}）`}
+          label={`Decode 单卡实发流量（B=${decB}）`}
           value={
-            tp > 1 ? `${fmtBytes(singleArDecBytes)} / 次` : `0 B（TP≥2 为 ${fmtBytes(singleArDecBytes)}/次）`
+            tp > 1
+              ? `${fmtBytes(singleArDecOutBytes)} / 次（${ringFactor.toFixed(2)}×）`
+              : `0 B（TP≥2 逻辑载荷 ${fmtBytes(singleArDecBytes)}/次）`
           }
           sub={
             tp > 1
-              ? `单词 T=1 为 ${fmtBytes(H * 2)} · ${layers} 层累计 ${fmtBytes(totalArDecBytes)}`
-              : `${layers} 层累计 ${fmtBytes(totalArDecBytes)}（TP≥2 时每步为 ${fmtBytes(2 * layers * singleArDecBytes)}）`
+              ? `逻辑载荷 M=${fmtBytes(singleArDecBytes)}（T=1 为 ${fmtBytes(H * 2)}）× Ring ${ringFactor.toFixed(2)} · ${layers} 层累计 ${fmtBytes(totalArDecOutBytes)}`
+              : `${layers} 层累计 ${fmtBytes(totalArDecBytes)}（TP≥2 时每步为 ${fmtBytes(2 * layers * singleArDecBytes)}）· Ring 单卡实发再乘 2(TP−1)/TP`
           }
         />
         <RulerMetricCard
           testId="metric-tp-prefill-comm"
           tone="accent"
-          label={`Prefill 单步激活通信（T=${preT}）`}
+          label={`Prefill 单卡实发流量（T=${preT}）`}
           value={
-            tp > 1 ? `${fmtBytes(singleArPreBytes)} / 次` : `0 B（TP≥2 为 ${fmtBytes(singleArPreBytes)}/次）`
+            tp > 1
+              ? `${fmtBytes(singleArPreOutBytes)} / 次（${ringFactor.toFixed(2)}×）`
+              : `0 B（TP≥2 逻辑载荷 ${fmtBytes(singleArPreBytes)}/次）`
           }
           sub={
             tp > 1
-              ? `载荷 T×H×2B（H=${H}） · ${layers} 层累计 ${fmtBytes(totalArPreBytes)}`
-              : `${layers} 层累计 ${fmtBytes(totalArPreBytes)}（TP≥2 时每步为 ${fmtBytes(2 * layers * singleArPreBytes)}）`
+              ? `逻辑载荷 T×H×2B=${fmtBytes(singleArPreBytes)}（H=${H}）× Ring ${ringFactor.toFixed(2)} · ${layers} 层累计 ${fmtBytes(totalArPreOutBytes)}`
+              : `${layers} 层累计 ${fmtBytes(totalArPreBytes)}（TP≥2 时每步为 ${fmtBytes(2 * layers * singleArPreBytes)}）· Ring 单卡实发再乘 2(TP−1)/TP`
           }
         />
       </div>
+      {tp > 1 && (
+        <div
+          data-testid="tp-ring-comm-note"
+          style={{
+            padding: "6px 10px",
+            borderRadius: "var(--radius-field)",
+            border: "1px solid var(--color-line)",
+            background: "var(--color-surface)",
+            color: "var(--color-ink-muted)",
+            fontSize: 12,
+            lineHeight: 1.5,
+          }}
+        >
+          口径说明：TP≥2 时逻辑同步恒为{" "}
+          <strong style={{ color: "var(--color-ink)" }}>
+            {arPerLayer} 次/层 × {layers} 层 = {arTotal} 次/步
+          </strong>
+          、单次逻辑张量 <code style={NUM_STYLE}>M</code> 不变；上表跳步与单卡实发按标准 Ring 模型{" "}
+          <code style={NUM_STYLE}>2(TP−1) = {ringHops} 跳/次</code>、
+          <code style={NUM_STYLE}>2(TP−1)/TP = {ringFactor.toFixed(2)}×</code> 换算（底层 HCCL
+          会随包大小与拓扑自动择优算法）。
+        </div>
+      )}
     </div>
   );
 }
@@ -811,7 +847,7 @@ function MoeEpDispatchLens({
   const targetModel = plan.isMoe ? plan.spec : "qwen3-30b-a3b";
   const epOnPlan = useMemo(
     () =>
-      evaluateDeployPlan({
+      evaluateDeployPlanFast({
         model: targetModel,
         cardId: plan.card.id,
         weightPrecision: inputSummary.weightPrecision,
@@ -831,7 +867,7 @@ function MoeEpDispatchLens({
   );
   const epOffPlan = useMemo(
     () =>
-      evaluateDeployPlan({
+      evaluateDeployPlanFast({
         model: targetModel,
         cardId: plan.card.id,
         weightPrecision: inputSummary.weightPrecision,
@@ -1222,7 +1258,7 @@ export function FormulaRulerView({
 
   const plan = useMemo(
     () =>
-      evaluateDeployPlan({
+      evaluateDeployPlanFast({
         model: effective.spec,
         cardId: state.cardId,
         weightPrecision: state.weightPrecision,

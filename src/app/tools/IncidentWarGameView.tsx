@@ -1,6 +1,6 @@
 import "../../design/tools.css";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { sourceUrl } from "../../content/wiki/index";
+import { sourceUrl } from "../../content/wiki/links";
 import { parseRepoRef } from "../../content/wiki/schema";
 import { judgeWarGameSubmission, type WarGameJudgeResult } from "../../sim/wargame/judge";
 import {

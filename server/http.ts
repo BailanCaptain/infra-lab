@@ -11,16 +11,54 @@ export class HttpError extends Error {
   }
 }
 
-export function send(res: ServerResponse, status: number, value: unknown): void {
+export interface SendOptions {
+  readonly etag?: string | undefined;
+  readonly cacheControl?: string | undefined;
+}
+
+function normalizeWeakEtag(tag: string): string {
+  const trimmed = tag.trim();
+  return trimmed.startsWith("W/") || trimmed.startsWith("w/") ? trimmed.slice(2).trim() : trimmed;
+}
+
+/** RFC 9110 §13.1.2 weak comparison for `If-None-Match` (supports `*`, comma lists, and multiple accepted tags). */
+export function matchesIfNoneMatch(
+  header: string | string[] | undefined,
+  ...acceptedEtags: readonly string[]
+): boolean {
+  if (!header || acceptedEtags.length === 0) return false;
+  const raw = Array.isArray(header) ? header.join(",") : header;
+  const accepted = new Set(acceptedEtags.map(normalizeWeakEtag));
+  for (const part of raw.split(",")) {
+    const candidate = part.trim();
+    if (!candidate) continue;
+    if (candidate === "*") return true;
+    if (accepted.has(normalizeWeakEtag(candidate))) return true;
+  }
+  return false;
+}
+
+export function sendNotModified(res: ServerResponse, etag: string, cacheControl = "no-cache"): void {
+  res.writeHead(304, {
+    etag,
+    "cache-control": cacheControl,
+    "x-content-type-options": "nosniff",
+  });
+  res.end();
+}
+
+export function send(res: ServerResponse, status: number, value: unknown, opts?: SendOptions): void {
   const dropUpload = status === 413 || (!res.req.complete && status >= 400);
   if (dropUpload) {
     res.shouldKeepAlive = false;
     res.req.pause();
   }
+  const cacheControl = opts?.cacheControl ?? "no-store";
   res.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
-    "cache-control": "no-store",
+    "cache-control": cacheControl,
     "x-content-type-options": "nosniff",
+    ...(opts?.etag ? { etag: opts.etag } : {}),
     ...(dropUpload ? { connection: "close" } : {}),
   });
   res.end(JSON.stringify(value), () => {

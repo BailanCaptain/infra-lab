@@ -9,6 +9,16 @@ import {
   terms,
   validateSearchIndexEnvelope,
 } from "./retrieve";
+import {
+  createTieredIndexSession,
+  decodeTier0Index,
+  encodeTieredSearchIndex,
+  mergeTier1Shard,
+  SEARCH_SHARD_COUNT,
+  shouldPruneBodyOnlyTerm,
+  validateTier0Envelope,
+  validateTier1ShardEnvelope,
+} from "./tiered-index";
 
 const pages: PageIndex[] = [
   {
@@ -1503,5 +1513,98 @@ describe("search index fast envelope validation & named-topic substring pre-chec
     expect(retrieve("为什么键值缓存架构能加速 decode", idx)[0]?.id).toBe("fia-op");
     // Word boundary guard still blocks partial suffix match ("fiax" contains "fia" but must NOT named-match)
     expect(retrieve("fiax 报错", idx)[0]?.id).toBe("other-page");
+  });
+
+  it("v2 tiered search index round-trips with exact score parity, preserves CJK df=1 & symbols, and rejects corrupted envelopes", async () => {
+    const rev = "d".repeat(64);
+    const encoded = encodeTieredSearchIndex(index, rev);
+    expect(encoded.tier0.version).toBe(2);
+    expect(encoded.tier0.shardCount).toBe(SEARCH_SHARD_COUNT);
+    expect(Object.keys(encoded.shards)).toHaveLength(SEARCH_SHARD_COUNT);
+
+    // Lossless pruning boundaries: never prune CJK bigrams, commit hashes (<64), hex error codes, or CLI/env flags
+    expect(shouldPruneBodyOnlyTerm("ab")).toBe(true);
+    expect(shouldPruneBodyOnlyTerm(`sha256${"a".repeat(64)}`)).toBe(true);
+    expect(shouldPruneBodyOnlyTerm("l12l345")).toBe(true);
+    expect(shouldPruneBodyOnlyTerm("脊点")).toBe(false);
+    expect(shouldPruneBodyOnlyTerm("0x26")).toBe(false);
+    expect(shouldPruneBodyOnlyTerm("507015")).toBe(false);
+    expect(shouldPruneBodyOnlyTerm("c09d3e20")).toBe(false);
+    expect(shouldPruneBodyOnlyTerm("w8")).toBe(false);
+    expect(shouldPruneBodyOnlyTerm("l1")).toBe(false);
+
+    const session = createTieredIndexSession({
+      expectedRevision: rev,
+      loadTier0: async () => JSON.parse(JSON.stringify(encoded.tier0)),
+      loadShard: async (hex) => JSON.parse(JSON.stringify(encoded.shards[hex])),
+    });
+    for (const q of ["kv-cache", "分页缓存", "layer share", "RoPE", "AllReduce"]) {
+      const tieredHits = await session.retrieve(q, { limit: 5, expand: true });
+      expect(tieredHits, q).toEqual(retrieve(q, index, { limit: 5, expand: true }));
+    }
+
+    // Corrupted Tier-0 and Tier-1 envelopes are strictly rejected
+    expect(() => validateTier0Envelope(null)).toThrow(/根节点/);
+    expect(() => validateTier0Envelope({ ...encoded.tier0, version: 1 })).toThrow(/版本/);
+    expect(() => validateTier0Envelope({ ...encoded.tier0, shardCount: 32 })).toThrow(/分片数/);
+    expect(() => validateTier1ShardEnvelope({ ...encoded.shards["00"]!, bucket: 99 })).toThrow(/桶号/);
+    expect(() => validateTier1ShardEnvelope(encoded.shards["00"]!, 1)).toThrow(/桶号不匹配/);
+    const decodedTier0 = decodeTier0Index(encoded.tier0);
+    expect(() => mergeTier1Shard(decodedTier0, { ...encoded.shards["00"]!, bodyPackedB64: "!!!" })).toThrow();
+  });
+
+  it("degrades gracefully to Tier-0 + succeeded shards on partial Tier-1 shard failure, and throws only when all shards fail with zero Tier-0 hits", async () => {
+    const rev = "f".repeat(64);
+    const localIdx = buildIndex([
+      {
+        id: "kv-cache",
+        title: "KV Cache 显存预算",
+        aliases: ["kv-budget"],
+        summary: "管理键值缓存。",
+        chapters: ["02"],
+        evidence: "C",
+        text: "正文独有标记 alpha_shard_token 与 beta_shard_token。",
+      },
+    ]);
+    const encoded = encodeTieredSearchIndex(localIdx, rev);
+
+    // 1. Tier-0 already hits "kv-cache"; even if every Tier-1 shard fails, Tier-0 hits are preserved
+    const tier0Resilient = createTieredIndexSession({
+      expectedRevision: rev,
+      loadTier0: async () => JSON.parse(JSON.stringify(encoded.tier0)),
+      loadShard: async () => {
+        throw new Error("503 shard unavailable");
+      },
+    });
+    const degradedTier0Hits = await tier0Resilient.retrieveProgressive("kv-cache alpha_shard_token", {
+      onTier0: () => {},
+    });
+    expect(degradedTier0Hits[0]?.id).toBe("kv-cache");
+
+    // 2. Body-only query with 2 buckets where 1 succeeds and 1 fails still returns hits from the succeeded shard
+    let failFirst = true;
+    const partialResilient = createTieredIndexSession({
+      expectedRevision: rev,
+      loadTier0: async () => JSON.parse(JSON.stringify(encoded.tier0)),
+      loadShard: async (hex) => {
+        if (failFirst) {
+          failFirst = false;
+          throw new Error("transient shard error");
+        }
+        return JSON.parse(JSON.stringify(encoded.shards[hex]));
+      },
+    });
+    const partialHits = await partialResilient.retrieve("alpha_shard_token beta_shard_token");
+    expect(partialHits.map((h) => h.id)).toEqual(["kv-cache"]);
+
+    // 3. Body-only query where ALL shards fail and Tier-0 has zero hits surfaces the error so UI can retry
+    const allFailSession = createTieredIndexSession({
+      expectedRevision: rev,
+      loadTier0: async () => JSON.parse(JSON.stringify(encoded.tier0)),
+      loadShard: async () => {
+        throw new Error("offline shard 503");
+      },
+    });
+    await expect(allFailSession.retrieve("alpha_shard_token")).rejects.toThrow("offline shard 503");
   });
 });

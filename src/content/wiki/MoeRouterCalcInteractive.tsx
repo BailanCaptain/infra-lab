@@ -6,9 +6,10 @@ import {
   WikiEduSandboxShell,
 } from "./WikiEduSandboxShell";
 
-export const MOE_ROUTER_CALC_APPROVED_SHA256 =
-  "8f8aff05f5d90fdc65e84edd69280d4735f52ed6b8bf8b575cf1380a824f314e";
-export const MOE_ROUTER_CALC_QWEN3_APPROVED_SHA256 = MOE_ROUTER_CALC_APPROVED_SHA256;
+export {
+  MOE_ROUTER_CALC_APPROVED_SHA256,
+  MOE_ROUTER_CALC_QWEN3_APPROVED_SHA256,
+} from "./interactive-diagram-hashes";
 
 export type MoeCalcStep = 1 | 2 | 3 | 4;
 export type MoeCalcMode = "sandbox" | "svg";

@@ -3,6 +3,7 @@ import { packCompiledNode } from "./hast-pack";
 import { createReaderStore } from "./reader-store";
 import { buildIndex, retrieve, serializeSearchIndex } from "./retrieve";
 import type { CompiledNode } from "./schema";
+import { encodeTieredSearchIndex } from "./tiered-index";
 
 function snapshot(version: string) {
   const revision = version.repeat(64);
@@ -557,5 +558,151 @@ describe("reader snapshot state", () => {
     expect(store.getPage("alpha")?.body).toBe("静默预取正文");
     expect(store.getState().diagrams.get("diag-a")).toBe('<svg viewBox="0 0 10 10"/>');
     unsub();
+  });
+
+  it("supports v2 tiered search sessions, hasInMemorySearchIndex short-circuit, and WP5 kind:'manifest' live refresh", async () => {
+    const revA = snapshot("a");
+    const revB = snapshot("b");
+    const indexA = buildIndex([
+      {
+        ...revA.registry.pages[0]!,
+        aliases: [],
+        chapters: [],
+        relations: [],
+        related: [],
+        text: "旧版分片专有词 shard_alpha_only",
+      },
+    ]);
+    const indexB = buildIndex([
+      {
+        ...revB.registry.pages[0]!,
+        aliases: [],
+        chapters: [],
+        relations: [],
+        related: [],
+        text: "新版分片专有词 shard_beta_only",
+      },
+    ]);
+    const encA = encodeTieredSearchIndex(indexA, revA.revision);
+    const encB = encodeTieredSearchIndex(indexB, revB.revision);
+
+    const loadPage = vi.fn(async (id: string, rev?: string) => ({
+      revision: rev ?? revA.revision,
+      file: "sources/a.md",
+      text: `---\nid: ${id}\n---\n按需正文 ${rev?.slice(0, 4)}`,
+      diagrams: [],
+    }));
+    const loadTier0 = vi.fn(async (rev: string) => (rev === revA.revision ? encA.tier0 : encB.tier0));
+    const loadShard = vi.fn(async (hex: string, rev: string) =>
+      rev === revA.revision ? encA.shards[hex] : encB.shards[hex],
+    );
+
+    const store = createReaderStore(
+      { revision: revA.revision, registry: revA.registry },
+      loadPage,
+      undefined,
+      undefined,
+      undefined,
+      { loadSearchTier0: loadTier0, loadSearchShard: loadShard },
+    );
+
+    expect(store.hasInMemorySearchIndex()).toBe(false);
+    const sessionA = store.ensureTieredSearchSession()!;
+    expect(sessionA).not.toBeNull();
+    expect((await sessionA.retrieve("shard_alpha_only")).map((h) => h.id)).toEqual(["a"]);
+    expect(loadTier0).toHaveBeenCalledWith(revA.revision);
+
+    // WP5 live manifest install (kind: "manifest", no pageTexts, no searchIndex) switches revision cleanly
+    store.install({
+      kind: "manifest",
+      revision: revB.revision,
+      registry: {
+        version: 1,
+        pages: revB.registry.pages.map(({ sources: _s, ...rest }) => ({ ...rest, hasSources: true })),
+      },
+      skipped: [],
+    });
+    expect(store.getState().revision).toBe(revB.revision);
+    expect(store.getState().mode).toBe("local");
+    expect(store.hasInMemorySearchIndex()).toBe(false);
+    expect(store.getPage("a")).toBeUndefined();
+
+    // New revision gets a fresh tiered session and passes revB to loadPage
+    const sessionB = store.ensureTieredSearchSession()!;
+    expect(sessionB).not.toBe(sessionA);
+    expect((await sessionB.retrieve("shard_beta_only")).map((h) => h.id)).toEqual(["a"]);
+    expect(await sessionB.retrieve("shard_alpha_only")).toEqual([]);
+    await store.ensurePage("a");
+    expect(loadPage).toHaveBeenCalledWith("a", revB.revision);
+    expect(store.getPage("a")?.body).toBe("按需正文 bbbb");
+
+    // Full snapshot install sets hasInMemorySearchIndex() = true
+    store.install(revA);
+    expect(store.hasInMemorySearchIndex()).toBe(true);
+    expect(store.hasInMemorySearchIndex(revB.revision)).toBe(false);
+  });
+
+  it("accepts built-in buildRevision fallback for page/search when local API goes offline after live manifest, while rejecting unrelated revisions", async () => {
+    const revBuild = snapshot("a");
+    const revLive = snapshot("b");
+    const revBogus = "c".repeat(64);
+    const buildIndexObj = buildIndex([
+      {
+        ...revBuild.registry.pages[0]!,
+        aliases: [],
+        chapters: [],
+        relations: [],
+        related: [],
+        text: "内置静态兜底词 builtin_offline_token",
+      },
+    ]);
+    const encBuild = encodeTieredSearchIndex(buildIndexObj, revBuild.revision);
+
+    let returnBogus = false;
+    const store = createReaderStore(
+      { revision: revBuild.revision, registry: revBuild.registry },
+      async (id) => ({
+        revision: returnBogus ? revBogus : revBuild.revision,
+        file: "sources/a.md",
+        text: `---\nid: ${id}\n---\n静态兜底正文`,
+        diagrams: [],
+      }),
+      undefined,
+      undefined,
+      undefined,
+      {
+        loadSearchTier0: async () =>
+          returnBogus ? { ...encBuild.tier0, revision: revBogus } : encBuild.tier0,
+        loadSearchShard: async (hex) => encBuild.shards[hex],
+      },
+    );
+
+    // Switch to live manifest revision, then simulate API offline falling back to revBuild
+    store.install({
+      kind: "manifest",
+      revision: revLive.revision,
+      registry: revLive.registry,
+      skipped: [],
+    });
+    expect(store.getState().mode).toBe("local");
+
+    await store.ensurePage("a");
+    expect(store.getPage("a")?.body).toBe("静态兜底正文");
+
+    const session = store.ensureTieredSearchSession()!;
+    const hits = await session.retrieve("builtin_offline_token");
+    expect(hits.map((h) => h.id)).toEqual(["a"]);
+    expect(session.revision).toBe(revBuild.revision);
+
+    // Unrelated revision revBogus must still be rejected
+    returnBogus = true;
+    store.install({
+      kind: "manifest",
+      revision: "d".repeat(64),
+      registry: revLive.registry,
+      skipped: [],
+    });
+    await expect(store.ensurePage("a")).rejects.toThrow("目录不一致");
+    await expect(store.ensureTieredSearchSession()!.ensureTier0()).rejects.toThrow("目录不一致");
   });
 });

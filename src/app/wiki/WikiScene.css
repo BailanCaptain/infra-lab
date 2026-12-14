@@ -985,6 +985,8 @@
   padding: 4px 16px;
 }
 .wiki-mechanism-label {
+  left: 0;
+  top: 0;
   width: max-content;
   max-width: calc(100% - 24px);
   white-space: normal;

@@ -12,6 +12,7 @@ import {
   type SearchInput,
   type SearchResult,
 } from "./search";
+import { createStudioWorkerLease, defaultStudioWorkerFactory } from "./studioWorkerClient";
 
 function canonicalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalize);
@@ -427,10 +428,10 @@ export interface CandidatesState {
 export function createCandidatesController(
   getCurrent: () => DetailProps["current"],
   onChange: () => void,
-  makeWorker: () => Worker = () =>
-    new Worker(new URL("./search.worker.ts", import.meta.url), { type: "module" }),
+  makeWorker: () => Worker = defaultStudioWorkerFactory,
 ) {
-  let task: { worker: Worker; basisKey: string; errorKey: string } | null = null;
+  const lease = createStudioWorkerLease({ workerFactory: makeWorker });
+  let task: { reqId: number; basisKey: string; errorKey: string } | null = null;
   let nextResultEpoch = 1;
   let disposed = false;
   let state: CandidatesState = {
@@ -451,8 +452,10 @@ export function createCandidatesController(
     onChange();
   };
   const reset = (patch: Partial<CandidatesState>) => {
-    task?.worker.terminate();
-    task = null;
+    if (task) {
+      lease.cancelActive();
+      task = null;
+    }
     update({
       ...patch,
       busy: false,
@@ -465,8 +468,10 @@ export function createCandidatesController(
     });
   };
   function stop() {
-    task?.worker.terminate();
-    task = null;
+    if (task) {
+      lease.cancelActive();
+      task = null;
+    }
     update({ busy: false });
   }
   function activate() {
@@ -475,8 +480,8 @@ export function createCandidatesController(
   function dispose() {
     disposed = true;
     nextResultEpoch++;
-    task?.worker.terminate();
     task = null;
+    lease.dispose();
     state = {
       ...state,
       busy: false,
@@ -508,7 +513,7 @@ export function createCandidatesController(
     const staleError = state.errorBasisKey !== undefined && state.errorBasisKey !== currentErrKey;
     if (!staleTask && !staleResult && !staleError) return;
     if (staleTask) {
-      task?.worker.terminate();
+      lease.cancelActive();
       task = null;
     }
     update({
@@ -540,8 +545,10 @@ export function createCandidatesController(
     };
   }
   function search() {
-    task?.worker.terminate();
-    task = null;
+    if (task) {
+      lease.cancelActive();
+      task = null;
+    }
     const currentSnapshot = getCurrent();
     const { m, s, w } = currentSnapshot;
     const basisKey = searchBasisKey(currentSnapshot);
@@ -556,64 +563,11 @@ export function createCandidatesController(
       errorBasisKey: undefined,
       busy: true,
     });
-    try {
-      const worker = makeWorker();
-      task = { worker, basisKey, errorKey };
-      worker.onmessage = ({ data }: { data: { result?: SearchResult; error?: string } }) => {
-        if (task?.worker !== worker) return;
-        worker.terminate();
-        task = null;
-        const live = getCurrent();
-        if (basisKey !== searchBasisKey(live)) {
-          update({
-            result: undefined,
-            resultBasisKey: undefined,
-            resultEpoch: undefined,
-            index: 0,
-            error: "",
-            errorBasisKey: undefined,
-            busy: false,
-          });
-          return;
-        }
-        if (data.result) {
-          update({
-            result: data.result,
-            resultBasisKey: basisKey,
-            resultEpoch: nextResultEpoch++,
-            error: "",
-            errorBasisKey: undefined,
-            busy: false,
-          });
-          return;
-        }
-        const keepError = !!data.error && errorKey === errorBasisKey(live);
-        update({
-          result: undefined,
-          resultBasisKey: undefined,
-          resultEpoch: undefined,
-          error: keepError ? (data.error ?? "") : "",
-          errorBasisKey: keepError ? errorKey : undefined,
-          busy: false,
-        });
-      };
-      worker.onerror = () => {
-        if (task?.worker !== worker) return;
-        worker.terminate();
-        task = null;
-        const live = getCurrent();
-        const keepError = basisKey === searchBasisKey(live) && errorKey === errorBasisKey(live);
-        update({
-          result: undefined,
-          resultBasisKey: undefined,
-          resultEpoch: undefined,
-          index: 0,
-          error: keepError ? "搜索引擎载入失败，请刷新重试。" : "",
-          errorBasisKey: keepError ? errorKey : undefined,
-          busy: false,
-        });
-      };
-      worker.postMessage({
+    const currentTask = { reqId: 0, basisKey, errorKey };
+    task = currentTask;
+    const handle = lease.dispatch(
+      "search",
+      {
         m,
         s,
         w,
@@ -621,18 +575,52 @@ export function createCandidatesController(
         morePrecisions: more,
         concurrent: count,
         schedulerMode,
-      } satisfies SearchInput);
-    } catch (e) {
-      task?.worker.terminate();
-      task = null;
-      update({
-        result: undefined,
-        resultBasisKey: undefined,
-        resultEpoch: undefined,
-        error: e instanceof Error ? e.message : "浏览器未能启动搜索。",
-        errorBasisKey: errorKey,
-        busy: false,
-      });
+      } satisfies SearchInput,
+      {
+        errorFallback: "搜索引擎载入失败，请刷新重试。",
+        startupFallback: "浏览器未能启动搜索。",
+        onResult: (outcome) => {
+          if (task !== currentTask) return;
+          task = null;
+          const live = getCurrent();
+          if (basisKey !== searchBasisKey(live)) {
+            update({
+              result: undefined,
+              resultBasisKey: undefined,
+              resultEpoch: undefined,
+              index: 0,
+              error: "",
+              errorBasisKey: undefined,
+              busy: false,
+            });
+            return;
+          }
+          if (outcome.ok) {
+            update({
+              result: outcome.result,
+              resultBasisKey: basisKey,
+              resultEpoch: nextResultEpoch++,
+              error: "",
+              errorBasisKey: undefined,
+              busy: false,
+            });
+            return;
+          }
+          const keepError = !!outcome.error && errorKey === errorBasisKey(live);
+          update({
+            result: undefined,
+            resultBasisKey: undefined,
+            resultEpoch: undefined,
+            index: 0,
+            error: keepError ? outcome.error : "",
+            errorBasisKey: keepError ? errorKey : undefined,
+            busy: false,
+          });
+        },
+      },
+    );
+    if (task === currentTask) {
+      currentTask.reqId = handle.reqId;
     }
   }
   return {

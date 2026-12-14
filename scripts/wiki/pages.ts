@@ -90,6 +90,35 @@ export function composeWikiPage(page: WikiPage, slice?: VersionSlice | null): Wi
   };
 }
 
+/**
+ * 复用已解析的 WikiPage 合成含外部版本切片的有效文本，避免对同一篇 `.md` 重复调用 gray-matter / Zod `parsePage`。
+ */
+export function composeRawMarkdownFromParsed(
+  page: WikiPage,
+  rawText: string,
+  slice?: VersionSlice | null,
+): string {
+  if (!slice) return rawText;
+  const composed = composePageWithVersionSlice(
+    {
+      id: page.fm.id,
+      body: page.body,
+      sources: page.fm.sources,
+      verified: page.fm.verified,
+    },
+    slice,
+  );
+  if (!composed.hasSlice) return rawText;
+  const prefix = rawText.endsWith(page.body) ? rawText.slice(0, rawText.length - page.body.length) : "";
+  const refTag = (src: string) => (/^https?:\/\//.test(src) ? "S" : "C");
+  const sliceSourcesBlock = slice.sources.length
+    ? `\n\n#### 版本切片来源索引\n\n${slice.sources
+        .map((src, i) => `- [${refTag(src)}${composed.sliceSourceOffset + i + 1}] ${src}`)
+        .join("\n")}\n`
+    : "";
+  return `${prefix}${composed.body.trimEnd()}${sliceSourcesBlock}`;
+}
+
 /** 保持磁盘 frontmatter 原文不动，仅将正文部分合成为含外部切片的完整有效文本（用于问答评判/MCP 读取，不污染 `pageTexts`）。 */
 export function composeRawMarkdownWithSlice(
   file: string,
@@ -99,26 +128,7 @@ export function composeRawMarkdownWithSlice(
   if (!slice) return rawText;
   const parsed = parsePage(file, rawText);
   if (!parsed.page || parsed.problems.length) return rawText;
-  const composed = composePageWithVersionSlice(
-    {
-      id: parsed.page.fm.id,
-      body: parsed.page.body,
-      sources: parsed.page.fm.sources,
-      verified: parsed.page.fm.verified,
-    },
-    slice,
-  );
-  if (!composed.hasSlice) return rawText;
-  const prefix = rawText.endsWith(parsed.page.body)
-    ? rawText.slice(0, rawText.length - parsed.page.body.length)
-    : "";
-  const refTag = (src: string) => (/^https?:\/\//.test(src) ? "S" : "C");
-  const sliceSourcesBlock = slice.sources.length
-    ? `\n\n#### 版本切片来源索引\n\n${slice.sources
-        .map((src, i) => `- [${refTag(src)}${composed.sliceSourceOffset + i + 1}] ${src}`)
-        .join("\n")}\n`
-    : "";
-  return `${prefix}${composed.body.trimEnd()}${sliceSourcesBlock}`;
+  return composeRawMarkdownFromParsed(parsed.page, rawText, slice);
 }
 
 export function loadVersionSlices(wikiRoot: string): {

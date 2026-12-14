@@ -3,7 +3,7 @@ import { pageDisplayTitle } from "../../content/wiki/param-display";
 import type { RegistryEntry } from "../../content/wiki/schema";
 import type { BackendAvailability } from "./api";
 import type { OpenChatOptions } from "./assistant-context";
-import { requestOpenQuickSearch } from "./QuickSearch";
+import { requestOpenQuickSearch } from "./quickSearchEvents";
 
 export const YIELD_TARGET_SELECTOR =
   '.wiki-scene-player, .wiki-scene-workbench, .ls-trench, [data-testid="lab-specimen-root"], .lab-specimen';

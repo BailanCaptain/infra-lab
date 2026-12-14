@@ -1,45 +1,138 @@
 import { MessageSquareText, Search } from "lucide-react";
 import {
+  Component,
+  type ComponentProps,
   lazy,
+  type ReactNode,
   Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { Link, Outlet, ScrollRestoration, useLocation } from "react-router";
-import { getReaderState, subscribeReader } from "../content/wiki/index";
-import type { RegistryEntry } from "../content/wiki/schema";
+import { isPlainPrimaryLinkClick } from "../content/wiki/links";
 import { DEFAULT_THEME, getTheme, subscribeTheme, toggleTheme } from "../design/theme";
 import { SiteNav } from "./SiteNav";
 import { useWikiAssistant, WikiAssistantProvider } from "./wiki/assistant-context";
-import type { QuickSearchOpenRequest } from "./wiki/QuickSearch";
+import type { QuickSearchOpenRequest, WikiQuickSearch } from "./wiki/QuickSearch";
 import {
   isQuickSearchShortcut,
   OPEN_QUICK_SEARCH_EVENT,
   type OpenQuickSearchDetail,
 } from "./wiki/quickSearchEvents";
-import { isPlainPrimaryLinkClick } from "./wiki/WikiLink";
-import { WikiPanel } from "./wiki/WikiPanel";
+import type { WikiPanelProps } from "./wiki/WikiPanel";
 import "../design/knowledge-reader.css";
 import "../design/wiki.css";
 import "../design/site.css";
 
-const LazyWikiQuickSearch = lazy(async () => ({
-  default: (await import("./wiki/QuickSearch")).WikiQuickSearch,
-}));
+const preloadQuickSearchModules = () =>
+  Promise.all([import("./wiki/QuickSearch"), import("../content/wiki/index")]);
+
+const LazyWikiQuickSearch = lazy(async () => {
+  const [{ WikiQuickSearch: SearchComp }, { getReaderState, subscribeReader }] =
+    await preloadQuickSearchModules();
+  function ConnectedWikiQuickSearch(
+    props: Omit<ComponentProps<typeof WikiQuickSearch>, "pages" | "revision">,
+  ) {
+    const { pages, revision } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
+    return <SearchComp {...props} pages={pages} revision={revision} />;
+  }
+  return { default: ConnectedWikiQuickSearch };
+});
+
+const preloadWikiPanelModules = () =>
+  Promise.all([import("./wiki/WikiPanel"), import("../content/wiki/index")]);
+
+function createLazyWikiPanel() {
+  return lazy(async () => {
+    const [{ WikiPanel: PanelComp }, { getReaderState, subscribeReader }] = await preloadWikiPanelModules();
+    function ConnectedWikiPanel(props: Omit<WikiPanelProps, "revision" | "mode">) {
+      const { revision, mode } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
+      return <PanelComp {...props} revision={revision} mode={mode} />;
+    }
+    return { default: ConnectedWikiPanel };
+  });
+}
+
+const InitialLazyWikiPanel = createLazyWikiPanel();
+
+interface WikiPanelErrorBoundaryProps {
+  open: boolean;
+  onClose: () => void;
+  onRetry: () => void;
+  children: ReactNode;
+}
+
+class WikiPanelErrorBoundary extends Component<WikiPanelErrorBoundaryProps, { hasError: boolean }> {
+  override state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  override componentDidUpdate(prevProps: WikiPanelErrorBoundaryProps) {
+    if (this.state.hasError && !prevProps.open && this.props.open) {
+      this.setState({ hasError: false });
+      this.props.onRetry();
+    }
+  }
+
+  private handleRetry = () => {
+    this.setState({ hasError: false });
+    this.props.onRetry();
+  };
+
+  private handleClose = () => {
+    this.props.onClose();
+  };
+
+  override render() {
+    if (this.state.hasError) {
+      if (!this.props.open) return null;
+      return (
+        <aside className="wiki-panel" data-testid="wiki-panel-error" aria-label="知识库助手">
+          <header className="wiki-panel-head">
+            <span className="w-mono">知识库助手</span>
+            <div className="wiki-panel-head-actions">
+              <button type="button" className="w-btn" onClick={this.handleClose}>
+                关闭
+              </button>
+            </div>
+          </header>
+          <div className="w-pad w-col g12">
+            <div className="w-card is-surface w-col g8">
+              <p className="w-muted">助手抽屉加载失败，请检查网络连接后重试。</p>
+              <div className="w-row g8">
+                <button
+                  type="button"
+                  className="w-btn"
+                  data-testid="wiki-panel-retry"
+                  onClick={this.handleRetry}
+                >
+                  重试加载
+                </button>
+                <button type="button" className="w-btn" onClick={this.handleClose}>
+                  关闭抽屉
+                </button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function LazyQuickSearchHost({
-  pages,
-  revision,
   slot,
   onAfterNavigate,
 }: {
-  pages: readonly RegistryEntry[];
-  revision: string;
   slot?: HTMLElement | null | undefined;
   onAfterNavigate?: (() => void) | undefined;
 }) {
@@ -91,6 +184,8 @@ function LazyQuickSearchHost({
       aria-label="打开全库快捷搜索"
       aria-haspopup="dialog"
       aria-expanded={false}
+      onPointerEnter={() => void preloadQuickSearchModules()}
+      onFocus={() => void preloadQuickSearchModules()}
       onClick={(event) => triggerOpen(event.currentTarget)}
     >
       <Search size={15} className="optical-narrow-icon" aria-hidden="true" />
@@ -104,13 +199,7 @@ function LazyQuickSearchHost({
 
   return (
     <Suspense fallback={fallbackTrigger}>
-      <LazyWikiQuickSearch
-        pages={pages}
-        revision={revision}
-        slot={slot}
-        onAfterNavigate={onAfterNavigate}
-        initialOpenRequest={openRequest}
-      />
+      <LazyWikiQuickSearch slot={slot} onAfterNavigate={onAfterNavigate} initialOpenRequest={openRequest} />
     </Suspense>
   );
 }
@@ -134,11 +223,24 @@ function isInspectorShortcut(event: KeyboardEvent): boolean {
 
 function AppShellView({ reader, isHome }: { reader: boolean; isHome: boolean }) {
   const { pathname, search } = useLocation();
-  const { pages, revision, mode } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
   const assistant = useWikiAssistant();
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => DEFAULT_THEME);
   const isDark = theme === "basalt";
   const inspectorOpen = reader && assistant.panel !== "closed";
+  const [panelEverOpened, setPanelEverOpened] = useState(false);
+  const [panelRetryKey, setPanelRetryKey] = useState(0);
+  const ActiveLazyWikiPanel = useMemo(
+    () => (panelRetryKey === 0 ? InitialLazyWikiPanel : createLazyWikiPanel()),
+    [panelRetryKey],
+  );
+  const handleRetryWikiPanel = useCallback(() => {
+    setPanelRetryKey((prev) => prev + 1);
+  }, []);
+  useEffect(() => {
+    if (inspectorOpen && !panelEverOpened) {
+      setPanelEverOpened(true);
+    }
+  }, [inspectorOpen, panelEverOpened]);
   const handleToggleTheme = useCallback(() => {
     toggleTheme();
   }, []);
@@ -293,6 +395,8 @@ function AppShellView({ reader, isHome }: { reader: boolean; isHome: boolean }) 
                 aria-expanded={inspectorOpen}
                 aria-label="打开源码与问答抽屉"
                 title={`源码实证与知识库问答 (${inspectorShortcut})`}
+                onPointerEnter={() => void preloadWikiPanelModules()}
+                onFocus={() => void preloadWikiPanelModules()}
                 onClick={(event) => handleToggleInspector(event.currentTarget)}
               >
                 <MessageSquareText size={15} className="optical-narrow-icon" aria-hidden="true" />
@@ -331,22 +435,27 @@ function AppShellView({ reader, isHome }: { reader: boolean; isHome: boolean }) 
       {reader && (
         <>
           <LazyQuickSearchHost
-            pages={pages}
-            revision={revision}
             slot={quickSearchSlot}
             onAfterNavigate={() => assistant.wikiHost?.onQuickSearchNavigate?.()}
           />
-          <WikiPanel
-            revision={revision}
-            mode={mode}
-            chat={assistant.chat}
-            currentId={assistant.wikiHost?.currentId}
-            evidenceController={assistant.wikiHost?.evidenceController ?? assistant.evidenceController}
-            layout={assistant.panel}
-            lastTriggerRef={assistant.lastTriggerRef}
-            onLayout={assistant.setPanel}
-            onRefresh={() => assistant.refresh()}
-          />
+          {(inspectorOpen || panelEverOpened) && (
+            <WikiPanelErrorBoundary
+              open={inspectorOpen}
+              onClose={() => assistant.setPanel("closed")}
+              onRetry={handleRetryWikiPanel}
+            >
+              <Suspense fallback={null}>
+                <ActiveLazyWikiPanel
+                  currentId={assistant.wikiHost?.currentId}
+                  evidenceController={assistant.wikiHost?.evidenceController ?? assistant.evidenceController}
+                  layout={assistant.panel}
+                  lastTriggerRef={assistant.lastTriggerRef}
+                  onLayout={assistant.setPanel}
+                  onRefresh={() => assistant.refresh()}
+                />
+              </Suspense>
+            </WikiPanelErrorBoundary>
+          )}
         </>
       )}
     </div>

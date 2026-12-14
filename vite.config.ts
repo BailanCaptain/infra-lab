@@ -4,8 +4,9 @@ import { defineConfig, type Plugin } from "vite";
 import { wikiReaderPlugin } from "./scripts/wiki/reader-plugin";
 
 /**
- * 构建期裁剪 @fontsource 与 KaTeX CSS 中冗余的传统 `.woff` / `.ttf` 回退源，仅保留 `.woff2`：
- * build.target 为 es2022，目标浏览器 100% 原生支持 WOFF2，可立减 ~20 MB 冗余构建产物并压缩 CJK CSS 体积。
+ * 构建期裁剪 @fontsource 与 KaTeX CSS 中冗余的传统 `.woff` / `.ttf` 回退源，仅保留 `.woff2`，
+ * 同时从 `@fontsource/noto-sans-sc` 与 `@fontsource/noto-serif-sc` 中剔除已被 Inter Variable 覆盖的
+ * `latin` / `latin-ext` / `cyrillic` / `vietnamese` `@font-face` 子集块。
  */
 function stripLegacyFontFallbacksPlugin(): Plugin {
   return {
@@ -20,11 +21,71 @@ function stripLegacyFontFallbacksPlugin(): Plugin {
           normalized.includes("/node_modules/@fontsource-variable/") ||
           normalized.includes("/node_modules/katex/"));
       if (!isTargetFontCss || !code.includes("woff2")) return null;
-      const cleaned = code.replace(
+      let cleaned = code.replace(
         /(format\(["']woff2["']\))(?:\s*,\s*url\([^)]+\)\s*format\(["'](?:woff|truetype)["']\))+/g,
         "$1",
       );
+      const isNotoScCss =
+        normalized.includes("/node_modules/@fontsource/noto-sans-sc/") ||
+        normalized.includes("/node_modules/@fontsource/noto-serif-sc/");
+      if (isNotoScCss) {
+        cleaned = cleaned.replace(
+          /\/\*\s*noto-(?:sans|serif)-sc-(?:latin|latin-ext|cyrillic|vietnamese)-[^*]+\*\/\s*@font-face\s*\{[^}]*\}\s*/g,
+          "",
+        );
+      }
       return cleaned === code ? null : { code: cleaned, map: null };
+    },
+  };
+}
+
+/**
+ * 构建期剥离 Three.js `DRACOLoader.js` 顶层 5 处 `new URL('../libs/draco/...', import.meta.url)`，
+ * 阻止 Vite 资产发射器向 `dist/assets/` 复制约 1.28 MB 未使用的重复 Draco 解码器；
+ * 全站 3D 加载点统一通过 `src/app/three/gltfLoader.ts` 指向 `BASE_URL + "draco/"` 单一 WASM 源。
+ */
+function stripBundledThreeDracoPlugin(): Plugin {
+  return {
+    name: "strip-bundled-three-draco",
+    enforce: "pre",
+    apply: "build",
+    transform(code, id) {
+      const normalized = id.replace(/\\/g, "/");
+      if (!normalized.endsWith("/node_modules/three/examples/jsm/loaders/DRACOLoader.js")) {
+        return null;
+      }
+      const cleaned = code.replace(
+        /new URL\(\s*['"]\.\.\/libs\/draco\/[^'"]+['"]\s*,\s*import\.meta\.url\s*\)\.toString\(\)/g,
+        '""',
+      );
+      return cleaned === code ? null : { code: cleaned, map: null };
+    },
+  };
+}
+
+/**
+ * 构建期压缩发射到 `dist/assets/*.json` 的 `src/sim/` 大型仿真 JSON，去除缩进与冗余空白。
+ */
+function minifyEmittedSimJsonPlugin(): Plugin {
+  return {
+    name: "minify-emitted-sim-json",
+    apply: "build",
+    generateBundle(_options, bundle) {
+      for (const item of Object.values(bundle)) {
+        if (item.type !== "asset" || !item.fileName.endsWith(".json")) continue;
+        const origNames = item.originalFileNames ?? [];
+        const isSimJson = origNames.some((name) => {
+          const norm = name.replace(/\\/g, "/");
+          return norm.startsWith("src/sim/") || norm.includes("/src/sim/");
+        });
+        if (!isSimJson) continue;
+        const raw = typeof item.source === "string" ? item.source : Buffer.from(item.source).toString("utf8");
+        try {
+          item.source = JSON.stringify(JSON.parse(raw));
+        } catch {
+          // Leave malformed or non-JSON assets untouched.
+        }
+      }
     },
   };
 }
@@ -33,6 +94,8 @@ export default defineConfig({
   base: "./",
   plugins: [
     stripLegacyFontFallbacksPlugin(),
+    stripBundledThreeDracoPlugin(),
+    minifyEmittedSimJsonPlugin(),
     wikiReaderPlugin(),
     react({ include: /\.(js|jsx|ts|tsx)$/ }),
     tailwindcss(),

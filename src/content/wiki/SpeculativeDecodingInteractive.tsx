@@ -1,8 +1,7 @@
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from "react";
 import { eduBtnStyle, type InteractiveDiagramProps, WikiEduSandboxShell } from "./WikiEduSandboxShell";
 
-export const SPECULATIVE_DECODING_APPROVED_SHA256 =
-  "5d8d6e36ca97828a56cf52f1d1a364e7c95187e0f8e85bf58b9067ba9bb92058";
+export { SPECULATIVE_DECODING_APPROVED_SHA256 } from "./interactive-diagram-hashes";
 
 export type SpecDecodeStep = 1 | 2 | 3 | 4;
 export type SpecDecodeMode = "sandbox" | "svg";

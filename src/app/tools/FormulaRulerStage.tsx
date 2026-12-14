@@ -398,28 +398,34 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
   } else if (mode === "tp-shard-comm") {
     const arPerLayer = tp > 1 ? 2 : 0;
     const arTotal = arPerLayer * layers;
+    const ringHops = tp > 1 ? 2 * (tp - 1) : 0;
+    const totalRingHops = arTotal * ringHops;
+    const ringFactor = tp > 1 ? (2 * (tp - 1)) / tp : 0;
     const decBytes = roofline.decodeBatchSize * spec.hidden * 2;
+    const decOutBytes = Math.round(decBytes * ringFactor);
     equation = (
       <>
         <span>单卡权重 = </span>
         <Tok tone="weight">{fmtGiB(stages[2].pointEstimateBytes)}</Tok>
         <span className="fr-op"> (TP={tp}) ｜ </span>
-        <span>跨卡 All-Reduce = </span>
+        <span>逻辑同步 = </span>
         <Tok tone="comm">
-          {arPerLayer} 次/层 × {layers} 层 = {arTotal} 次/步
+          {arPerLayer} 次/层 × {layers} 层 = {arTotal} 次/步{tp > 1 ? "（TP≥2 恒定）" : ""}
         </Tok>
         {tp > 1 && (
           <>
             <span className="fr-op"> · </span>
-            <Tok tone="accent">单次 {fmtBytes(decBytes)}</Tok>
+            <Tok tone="accent">
+              Ring {ringHops} 跳/次（单卡实发 {fmtBytes(decOutBytes)} · {ringFactor.toFixed(2)}×）
+            </Tok>
           </>
         )}
       </>
     );
     takeaway =
       tp === 1
-        ? `单卡（TP=1）零跨卡通信，但全部 ${fmtGiB(stages[2].pointEstimateBytes)} 权重压在 1 张卡上；点上方「TP=2 / 4 / 8」立刻看到权重按卡摊薄、同时引入每层 2 次 All-Reduce。`
-        : `切到 TP=${tp} 后单卡权重降到 ${fmtGiB(stages[2].pointEstimateBytes)}，代价是每层 Attention 输出和 MLP 输出各做 1 次 All-Reduce（整步共 ${arTotal} 次）。`;
+        ? `单卡（TP=1）零跨卡通信，但全部 ${fmtGiB(stages[2].pointEstimateBytes)} 权重压在 1 张卡上；点上方「TP=2 / 4 / 8」立刻看到权重按卡摊薄、同时引入每层 2 次逻辑 All-Reduce 与随 TP 增长的 Ring 跳步/总线流量。`
+        : `切到 TP=${tp} 后单卡权重降到 ${fmtGiB(stages[2].pointEstimateBytes)}；逻辑 All-Reduce 调用次数在 TP≥2 时恒为 ${arTotal} 次/步，但标准 Ring 每次需串行走 ${ringHops} 跳（全步 ${totalRingHops.toLocaleString("en-US")} 跳）、单卡实发 ${ringFactor.toFixed(2)}× 逻辑载荷。`;
   } else if (mode === "moe-ep-dispatch") {
     const moeInfo = findFirstMoe(spec);
     const numExperts = moeInfo?.moe.numExperts ?? 128;

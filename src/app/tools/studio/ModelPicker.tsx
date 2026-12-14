@@ -7,6 +7,7 @@ import { fetchHubConfig, importConfig, readJsonFile, withoutQuant, withQuant } f
 import { ModelDirectory } from "./ModelDirectory";
 import type { Plan } from "./plan";
 import { StudioDialog } from "./StudioDialog";
+import { useSimDataHydration } from "./useSimDataHydration";
 
 type Source = "目录" | "本地配置" | "Hugging Face" | "ModelSlim";
 export function ModelPicker({
@@ -27,6 +28,7 @@ export function ModelPicker({
   close: () => void;
 }) {
   const [source, choose] = useState(initial);
+  const pickerHydration = useSimDataHydration(["modelslim", "corpus"]);
   const [name, setName] = useState("");
   const [incoming] = useState(() =>
     initial === "本地配置" ? workbenchHandoffStore.getState().calculatorConfigPayload : null,
@@ -161,12 +163,21 @@ export function ModelPicker({
       {source === "目录" ? (
         <>
           <ModelDirectory
+            key={pickerHydration.ready ? "ready" : "pending"}
             current={current}
             plan={plan}
             pool={pool}
             imported={imported}
             onSelect={(m) => (current.id === m.id ? close() : pick(m))}
           />
+          {!pickerHydration.ready && pickerHydration.error && (
+            <div className="st-row" role="alert">
+              <small>{pickerHydration.error.message}</small>
+              <button type="button" className="st-text" onClick={pickerHydration.retry}>
+                重试载入权重与实测标签
+              </button>
+            </div>
+          )}
           <div className="st-row">
             <small>切换后保留硬件、部署模式和版本，按新模型重置参数。</small>
             <button type="button" className="mc-btn" onClick={() => switchSource("本地配置")}>

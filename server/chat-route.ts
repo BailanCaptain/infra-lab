@@ -44,7 +44,8 @@ import {
   type KnowledgeSnapshot,
   materializeSnapshot,
   readKnowledgeSnapshot,
-  verifySnapshot,
+  verifySnapshotAsync,
+  watchSandboxTurn,
 } from "./snapshot";
 import {
   chatAnalysisInputSchema,
@@ -235,6 +236,7 @@ export async function handleChat(
   if (!url) return true;
   if (url.pathname !== "/api/wiki/chat") return false;
   let lease: ChatLease | undefined;
+  let sandboxTurn: ReturnType<typeof watchSandboxTurn> | undefined;
   let currentLeaseGen = 0;
   let leaseSettled = false;
   let sseStarted = false;
@@ -285,6 +287,9 @@ export async function handleChat(
     // Codex / HTTP API / custom harness receive immutable page text directly; only Claude reads snapshot files.
     const location =
       selectedModel.provider === "claude" ? await materializeSnapshot(root, snapshot) : undefined;
+    if (location) {
+      sandboxTurn = watchSandboxTurn(location);
+    }
     if (input.sessionId) {
       const pendingKey = `${root}::${input.sessionId}`;
       const stale = pendingFailedLeaseReleases.get(pendingKey);
@@ -497,7 +502,13 @@ export async function handleChat(
         switches: outcome.models.switches,
       });
     if (cancel.signal.aborted) outcome = { ...outcome, ok: false, reason: "已取消" };
-    if (location) verifySnapshot(root, location, snapshot);
+    if (location) {
+      await new Promise<void>((resolveImmediate) => setImmediate(resolveImmediate));
+      await verifySnapshotAsync(root, location, snapshot, {
+        readFiles: readSnapshotFiles,
+        forceFullBytes: sandboxTurn ? !sandboxTurn.isClean() : true,
+      });
+    }
     if (outcome.ok && !answer.trim()) outcome = { ok: false, reason: "问答没有返回正文" };
     if (outcome.ok) citations = checkAnswerCitations(answer, citablePages, { files: snapshot.files });
     if (outcome.ok && citations.cited) emit("related", { pages: relatedReading(answer, snapshot) });
@@ -639,6 +650,7 @@ export async function handleChat(
       });
     }
   } finally {
+    sandboxTurn?.release();
     if (lease) {
       const pendingKey = `${root}::${lease.id}`;
       if (!leaseSettled) {

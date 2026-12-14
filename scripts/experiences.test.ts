@@ -2,6 +2,13 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
+import {
+  decodeGlbPrimitive,
+  type GltfRoot,
+  getNodeDracoModule,
+  type NodeDracoModule,
+  parseGlbChunks,
+} from "./testing/glbNodeDecoder";
 
 it("已彻底清剿重复 Three.js、重复字体包与 manifest，全站唯一共享 three 且零 iframe 外壳", () => {
   const pubRoot = "public/experiences";
@@ -126,8 +133,9 @@ it("全部九套硬件三维 GLB 资产完整保留，具备合法二进制头�
   }
 });
 
-it("所有整机风扇墙笼架采用镂空蜂巢框架，不以实心平板遮挡或共面闪烁扇叶孔径", () => {
+it("所有整机风扇墙笼架采用镂空蜂巢框架，不以实心平板遮挡或共面闪烁扇叶孔径", async () => {
   const root = "public/experiences";
+  const draco = await getNodeDracoModule();
   const serverGlbs: [string, [number, number][]][] = [
     [
       "whole/assets/atlas-800t-a2.glb",
@@ -190,47 +198,33 @@ it("所有整机风扇墙笼架采用镂空蜂巢框架，不以实心平板遮�
 
   for (const [relPath, fanCenters] of serverGlbs) {
     const buf = readFileSync(join(root, relPath));
-    const jsonLen = buf.readUInt32LE(12);
-    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString("utf8")) as {
-      nodes: { name?: string; mesh?: number; children?: number[]; extras?: { kind?: string } }[];
-      meshes: { primitives: { attributes: { POSITION: number }; indices: number; material: number }[] }[];
-      materials: { name: string }[];
-      accessors: { bufferView: number; componentType: number; count: number }[];
-      bufferViews: { byteOffset: number; byteLength: number }[];
-    };
-    const binStart = 20 + jsonLen + 8;
-    const fansNode = gltf.nodes.find((n) => n.extras?.kind === "fans");
+    const { json: gltf, bin } = parseGlbChunks(buf);
+    const fansNode = gltf.nodes?.find((n) => n.extras?.kind === "fans");
     expect(fansNode, `${relPath} fans node`).toBeDefined();
 
     // Inspect Silver / warm satin cage frame mesh inside fans node
     for (const childIdx of fansNode!.children ?? []) {
-      const child = gltf.nodes[childIdx]!;
-      if (child.mesh === undefined) continue;
-      for (const prim of gltf.meshes[child.mesh]!.primitives) {
-        if (gltf.materials[prim.material]?.name !== "Silver / warm satin") continue;
-        const posAcc = gltf.accessors[prim.attributes.POSITION]!;
-        const posBv = gltf.bufferViews[posAcc.bufferView]!;
-        const idxAcc = gltf.accessors[prim.indices]!;
-        const idxBv = gltf.bufferViews[idxAcc.bufferView]!;
-        const posStart = binStart + posBv.byteOffset;
-        const idxStart = binStart + idxBv.byteOffset;
-        const isU16 = idxAcc.componentType === 5123;
-
-        const readIdx = (k: number) =>
-          isU16 ? buf.readUInt16LE(idxStart + k * 2) : buf.readUInt32LE(idxStart + k * 4);
-        const readXY = (v: number): [number, number, number] => [
-          buf.readFloatLE(posStart + v * 12),
-          buf.readFloatLE(posStart + v * 12 + 4),
-          buf.readFloatLE(posStart + v * 12 + 8),
-        ];
+      const child = gltf.nodes?.[childIdx];
+      if (!child || child.mesh === undefined) continue;
+      for (const prim of gltf.meshes?.[child.mesh]?.primitives ?? []) {
+        if (prim.material === undefined || gltf.materials?.[prim.material]?.name !== "Silver / warm satin") {
+          continue;
+        }
+        const { positions, indices } = decodeGlbPrimitive(draco, gltf, bin, prim);
 
         // Check if any large silver slab spans > 0.25 width across a fan bore center (fx, fy)
         for (const [fx, fy] of fanCenters) {
           let slabHits = 0;
-          for (let t = 0; t < idxAcc.count; t += 3) {
-            const [ax, ay] = readXY(readIdx(t));
-            const [bx, by] = readXY(readIdx(t + 1));
-            const [cx, cy] = readXY(readIdx(t + 2));
+          for (let t = 0; t < indices.length; t += 3) {
+            const ia = indices[t]! * 3;
+            const ib = indices[t + 1]! * 3;
+            const ic = indices[t + 2]! * 3;
+            const ax = positions[ia]!;
+            const ay = positions[ia + 1]!;
+            const bx = positions[ib]!;
+            const by = positions[ib + 1]!;
+            const cx = positions[ic]!;
+            const cy = positions[ic + 1]!;
             const spanX = Math.max(ax, bx, cx) - Math.min(ax, bx, cx);
             const spanY = Math.max(ay, by, cy) - Math.min(ay, by, cy);
             // Ignore thin 0.012mm finger-guard wires; detect solid wall slabs covering the bore!
@@ -249,8 +243,9 @@ it("所有整机风扇墙笼架采用镂空蜂巢框架，不以实心平板遮�
   }
 });
 
-it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、机箱壁卡死或异材质共面闪烁", () => {
+it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、机箱壁卡死或异材质共面闪烁", async () => {
   const root = "public/experiences/whole/assets";
+  const draco = await getNodeDracoModule();
   const files = [
     "cabinet-42u.glb",
     "atlas-800t-a2.glb",
@@ -263,23 +258,6 @@ it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
     "h100-nvl-pcie.glb",
   ];
 
-  type GltfDoc = {
-    scenes: { nodes: number[] }[];
-    nodes: {
-      name?: string;
-      mesh?: number;
-      translation?: [number, number, number];
-      children?: number[];
-      extras?: { kind?: string; explodeZ?: number; explodeY?: number };
-    }[];
-    meshes: {
-      primitives: { attributes: { POSITION: number; NORMAL: number }; indices: number; material: number }[];
-    }[];
-    materials: { name: string }[];
-    accessors: { bufferView: number; componentType: number; count: number }[];
-    bufferViews: { byteOffset: number; byteLength: number }[];
-  };
-
   type MeshWorldItem = {
     nodePath: string;
     mat: string;
@@ -289,18 +267,18 @@ it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
   };
 
   function loadWorldItems(
-    buf: Buffer,
-    gltf: GltfDoc,
+    dracoMod: NodeDracoModule,
+    bin: Uint8Array,
+    gltf: GltfRoot,
     mode: "closed" | "exploded",
     spread = 1,
   ): MeshWorldItem[] {
-    const jsonLen = buf.readUInt32LE(12);
-    const binStart = 20 + jsonLen + 8;
     const items: MeshWorldItem[] = [];
 
     function visit(nodeIdx: number, ox: number, oy: number, oz: number, prefix: string) {
-      const n = gltf.nodes[nodeIdx]!;
-      const ex = n.extras ?? {};
+      const n = gltf.nodes?.[nodeIdx];
+      if (!n) return;
+      const ex = (n.extras ?? {}) as { kind?: string; explodeZ?: number; explodeY?: number };
       if (mode === "exploded" && ex.kind === "lid") return;
       const tx = ox + (n.translation?.[0] ?? 0);
       let ty = oy + (n.translation?.[1] ?? 0);
@@ -312,41 +290,31 @@ it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
       const curPath =
         n.mesh !== undefined ? prefix : prefix ? `${prefix}/${n.name ?? nodeIdx}` : `${n.name ?? nodeIdx}`;
       if (n.mesh !== undefined) {
-        for (const prim of gltf.meshes[n.mesh]!.primitives) {
-          const pAcc = gltf.accessors[prim.attributes.POSITION]!;
-          const nAcc = gltf.accessors[prim.attributes.NORMAL]!;
-          const iAcc = gltf.accessors[prim.indices]!;
-          const pOff = binStart + gltf.bufferViews[pAcc.bufferView]!.byteOffset;
-          const nOff = binStart + gltf.bufferViews[nAcc.bufferView]!.byteOffset;
-          const iOff = binStart + gltf.bufferViews[iAcc.bufferView]!.byteOffset;
-          const pos = new Float32Array(pAcc.count * 3);
-          const nrm = new Float32Array(nAcc.count * 3);
-          for (let v = 0; v < pAcc.count; v++) {
-            pos[v * 3] = buf.readFloatLE(pOff + v * 12) + tx;
-            pos[v * 3 + 1] = buf.readFloatLE(pOff + v * 12 + 4) + ty;
-            pos[v * 3 + 2] = buf.readFloatLE(pOff + v * 12 + 8) + tz;
-            nrm[v * 3] = buf.readFloatLE(nOff + v * 12);
-            nrm[v * 3 + 1] = buf.readFloatLE(nOff + v * 12 + 4);
-            nrm[v * 3 + 2] = buf.readFloatLE(nOff + v * 12 + 8);
+        for (const prim of gltf.meshes?.[n.mesh]?.primitives ?? []) {
+          const decoded = decodeGlbPrimitive(dracoMod, gltf, bin, prim);
+          const pos = new Float32Array(decoded.positions.length);
+          for (let v = 0; v < decoded.positions.length; v += 3) {
+            pos[v] = decoded.positions[v]! + tx;
+            pos[v + 1] = decoded.positions[v + 1]! + ty;
+            pos[v + 2] = decoded.positions[v + 2]! + tz;
           }
-          const idx = new Uint32Array(iAcc.count);
-          const isU16 = iAcc.componentType === 5123;
-          for (let k = 0; k < iAcc.count; k++) {
-            idx[k] = isU16 ? buf.readUInt16LE(iOff + k * 2) : buf.readUInt32LE(iOff + k * 4);
-          }
+          const nrm = decoded.normals ?? new Float32Array(decoded.positions.length);
           items.push({
             nodePath: curPath,
-            mat: gltf.materials[prim.material]?.name ?? String(prim.material),
+            mat:
+              prim.material !== undefined
+                ? (gltf.materials?.[prim.material]?.name ?? String(prim.material))
+                : "default",
             pos,
             nrm,
-            idx,
+            idx: decoded.indices,
           });
         }
       }
       for (const ch of n.children ?? []) visit(ch, tx, ty, tz, curPath);
     }
 
-    for (const r of gltf.scenes[0]!.nodes) visit(r, 0, 0, 0, "");
+    for (const r of gltf.scenes?.[0]?.nodes ?? []) visit(r, 0, 0, 0, "");
     return items;
   }
 
@@ -474,19 +442,18 @@ it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
   const allFailures: string[] = [];
   for (const file of files) {
     const buf = readFileSync(join(root, file));
-    const jsonLen = buf.readUInt32LE(12);
-    const gltf = JSON.parse(buf.subarray(20, 20 + jsonLen).toString("utf8")) as GltfDoc;
+    const { json: gltf, bin } = parseGlbChunks(buf);
 
-    const closedZf = findCoplanarZFighting(loadWorldItems(buf, gltf, "closed"));
+    const closedZf = findCoplanarZFighting(loadWorldItems(draco, bin, gltf, "closed"));
     for (const h of closedZf) allFailures.push(`${file} [closed] ${h}`);
 
     if (file !== "cabinet-42u.glb") {
-      const items100 = loadWorldItems(buf, gltf, "exploded", 1.0);
+      const items100 = loadWorldItems(draco, bin, gltf, "exploded", 1.0);
       for (const h of findCoplanarZFighting(items100)) {
         if (!closedZf.includes(h)) allFailures.push(`${file} [exploded-100%] ${h}`);
       }
       for (const sp of [0.65, 1.0]) {
-        const itemsSp = sp === 1.0 ? items100 : loadWorldItems(buf, gltf, "exploded", sp);
+        const itemsSp = sp === 1.0 ? items100 : loadWorldItems(draco, bin, gltf, "exploded", sp);
         for (const c of findExplodedCollisions(itemsSp)) {
           allFailures.push(`${file} [spread=${Math.round(sp * 100)}%] ${c}`);
         }
@@ -494,6 +461,31 @@ it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
     }
   }
   expect(allFailures).toEqual([]);
+});
+
+it("Draco 解码器已去重（零 asm.js 冗余且与 three gltf WASM 字节一致），Node 双模解码器可解真实 Draco GLB", async () => {
+  expect(existsSync("public/draco/draco_decoder.js")).toBe(false);
+  expect(existsSync("public/draco/README.md")).toBe(false);
+  const pubWasm = readFileSync("public/draco/draco_decoder.wasm");
+  const threeWasm = readFileSync("node_modules/three/examples/jsm/libs/draco/gltf/draco_decoder.wasm");
+  const pubWrapper = readFileSync("public/draco/draco_wasm_wrapper.js");
+  const threeWrapper = readFileSync("node_modules/three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js");
+  expect(pubWasm.equals(threeWasm)).toBe(true);
+  expect(pubWrapper.equals(threeWrapper)).toBe(true);
+
+  // Verify live KHR_draco_mesh_compression decoding in Node against real public/models/compute-city.glb
+  const draco = await getNodeDracoModule();
+  const cityBuf = readFileSync("public/models/compute-city.glb");
+  const { json: cityGltf, bin: cityBin } = parseGlbChunks(cityBuf);
+  expect(cityGltf.extensionsUsed).toContain("KHR_draco_mesh_compression");
+  const firstDracoPrim = cityGltf.meshes
+    ?.flatMap((m) => m.primitives)
+    .find((p) => Boolean(p.extensions?.KHR_draco_mesh_compression));
+  expect(firstDracoPrim).toBeDefined();
+  const decoded = decodeGlbPrimitive(draco, cityGltf, cityBin, firstDracoPrim!);
+  expect(decoded.positions.length).toBeGreaterThan(0);
+  expect(decoded.indices.length).toBeGreaterThan(0);
+  expect(decoded.indices.length % 3).toBe(0);
 });
 
 it("三维矿物色盘与二维架构令牌 1:1 对齐，激活/权重保持严格明度极性且镜头颜色跟随输出张量", async () => {

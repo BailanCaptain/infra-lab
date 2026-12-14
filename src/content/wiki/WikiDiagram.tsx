@@ -1,6 +1,7 @@
 import {
   type CSSProperties,
   type RefObject,
+  Suspense,
   useCallback,
   useEffect,
   useId,
@@ -22,6 +23,7 @@ import {
 } from "./diagram-sanitize";
 import { resolveInteractiveDiagram } from "./interactive-diagrams";
 import { remapHexForObsidian, type SvgPaintRole, syncObsidianSvgDom } from "./svg-obsidian";
+import { WikiEduSandboxErrorBoundary, WikiEduSandboxPlaceholder } from "./WikiEduSandboxShell";
 
 export const PLATE_SETTLED_EVENT = "wiki:plate-settled";
 export const MAX_PLATE_AUTO_RETRIES = 2;
@@ -876,15 +878,44 @@ export function WikiDiagram({
           <span aria-hidden="true">⇄</span> 图比屏幕宽，左右滑动看全图
         </p>
       )}
-      {InteractiveComponent ? (
-        <InteractiveComponent
+      {interactive && InteractiveComponent ? (
+        <WikiEduSandboxErrorBoundary
           id={id}
           safeSvg={safe}
-          caption={caption}
-          scrollRef={hint.ref}
-          scrollable={hint.scrollable}
-          onScroll={hint.onScroll}
-        />
+          fallback={
+            <WikiEduSandboxPlaceholder
+              entry={interactive}
+              safeSvg={safe}
+              caption={caption}
+              scrollRef={hint.ref}
+              scrollable={hint.scrollable}
+              onScroll={hint.onScroll}
+              loadFailed
+            />
+          }
+        >
+          <Suspense
+            fallback={
+              <WikiEduSandboxPlaceholder
+                entry={interactive}
+                safeSvg={safe}
+                caption={caption}
+                scrollRef={hint.ref}
+                scrollable={hint.scrollable}
+                onScroll={hint.onScroll}
+              />
+            }
+          >
+            <InteractiveComponent
+              id={id}
+              safeSvg={safe}
+              caption={caption}
+              scrollRef={hint.ref}
+              scrollable={hint.scrollable}
+              onScroll={hint.onScroll}
+            />
+          </Suspense>
+        </WikiEduSandboxErrorBoundary>
       ) : (
         <>
           {/* 画布外再包一层：右边缘那道渐隐挂在这一层上，只压住画布，不盖提示和图说明 */}

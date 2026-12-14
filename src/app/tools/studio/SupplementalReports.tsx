@@ -1,14 +1,16 @@
 import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
-import { corpus } from "../../../sim/pareto/a3/corpus";
+import { getCorpusOrEmpty } from "../../../sim/pareto/a3/corpus";
 import { auditWindow, type TrafficWindow } from "../../../sim/pareto/a3/measurements";
 import { compareArms, type Study } from "../../../sim/pareto/a3/studies";
 import { duration, compactNumber as num } from "./perfFormat";
 import type { Demand } from "./performance";
 
 function Source({ id }: { id: string }) {
+  const src = getCorpusOrEmpty().sources[id];
+  if (!src) return <span>原始记录 · {id}</span>;
   return (
-    <a href={corpus.sources[id]!.url} target="_blank" rel="noreferrer">
+    <a href={src.url} target="_blank" rel="noreferrer">
       原始记录 · {id} <ArrowUpRight />
     </a>
   );
@@ -128,14 +130,13 @@ function SingleStudy({ study }: { study: Study }) {
 }
 
 export function SupplementalReports({ model, result }: { model: string; result: Demand }) {
-  const studies = model
-    ? corpus.studies?.filter((x) => x.model === model)
-    : result.studies.map((x) => x.study);
+  const live = getCorpusOrEmpty();
+  const studies = model ? live.studies?.filter((x) => x.model === model) : result.studies.map((x) => x.study);
   const windows = model
-    ? corpus.windows?.filter((x) => x.model === model)
+    ? live.windows?.filter((x) => x.model === model)
     : result.windows.map((x) => x.report);
   const excluded = model
-    ? corpus.excluded?.filter((x) => x.model === model)
+    ? live.excluded?.filter((x) => x.model === model)
     : result.excluded.map((x) => x.report);
   return (
     <>

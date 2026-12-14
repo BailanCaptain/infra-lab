@@ -8,7 +8,9 @@ import { enqueueTask } from "../scripts/wiki/queue";
 import { createReview, rejectReview } from "../scripts/wiki/review";
 import { wikiContents } from "../scripts/wiki/review-files";
 import { wikiFixture } from "../scripts/wiki/test-fixture";
-import { handleStatus, readStatus, saveChatModel } from "./status";
+import { readReaderSnapshot } from "./snapshot";
+import { handleStatus, readStatus, readStatusAsync, saveChatModel } from "./status";
+import { attachWorkspaceWatcher, clearWorkspaceCache, getWorkspaceState } from "./workspace-cache";
 
 it("model selection endpoint requires the local writer guard and validates the body", async () => {
   const f = wikiFixture();
@@ -72,7 +74,10 @@ it("saves the selected provider/model without changing other local settings or c
 
 const fixtures: ReturnType<typeof wikiFixture>[] = [];
 afterEach(() => {
-  for (const f of fixtures.splice(0)) f.cleanup();
+  for (const f of fixtures.splice(0)) {
+    clearWorkspaceCache(f.root);
+    f.cleanup();
+  }
 });
 
 it.each(["live", "dead", "inactive"] as const)(
@@ -436,4 +441,55 @@ it("P1-7: rejects and sanitizes generic sensitive harness long flags (--access-t
     "--max-num-batched-tokens",
     "4096",
   ]);
+});
+
+it("readStatusAsync matches readStatus parity, shares WorkspaceCache frontmatters without re-reading .md files, and observes live updates", async () => {
+  const f = wikiFixture();
+  fixtures.push(f);
+  f.write(
+    "wiki/concepts/cache-guide.md",
+    "---\nid: cache-guide\ntitle: Cache guide\ntype: concept\nsummary: cache\naliases: [kv-cache]\nsources: [https://docs.vllm.ai/en/latest/]\nevidence: I\nupdated: '2026-10-06'\n---\nCache explanation",
+  );
+  f.write("wiki/concepts/rope.md", "invalid frontmatter");
+  f.write("wiki/sync.config.json", JSON.stringify({ maxNewParamPages: 10 }));
+  f.write(
+    "wiki/_jobs/sync/last-run.json",
+    JSON.stringify({ status: "running", startedAt: "2026-10-06T00:00:00Z" }),
+  );
+  f.write("wiki/_jobs/sync/daily-lease.json", JSON.stringify({ pid: 987654, active: true }));
+
+  const killSpy = vi.spyOn(process, "kill").mockImplementation(() => {
+    throw Object.assign(new Error("dead"), { code: "ESRCH" });
+  });
+  try {
+    const syncRes = readStatus(f.root);
+    const asyncRes = await readStatusAsync(f.root);
+    expect(asyncRes).toEqual(syncRes);
+    expect(asyncRes.pages).toEqual({ concepts: 2, params: 0, sources: 0 });
+    expect(asyncRes.nightly?.lastRun?.status).toBe("interrupted");
+    expect(killSpy).toHaveBeenCalledWith(987654, 0);
+  } finally {
+    killSpy.mockRestore();
+  }
+
+  // With watcher attached and snapshot warm, readStatusAsync reuses cached frontmatter with zero extra syncs
+  f.write(
+    "wiki/HANDBOOK.md",
+    "## 页面格式\n### 读页约定\nr\n### 可引来源\nc\n## 提取\ne\n## 整合\ni\n## 查询\nq\n## 覆盖判定\ncov\n## Lint\nl\n",
+  );
+  const detach = attachWorkspaceWatcher(f.root);
+  try {
+    await readReaderSnapshot(f.root);
+    const beforeNamesGen = getWorkspaceState(f.root).namesGen;
+    const warmStatus = await readStatusAsync(f.root);
+    expect(getWorkspaceState(f.root).namesGen).toBe(beforeNamesGen);
+    expect(warmStatus.pages.concepts).toBe(2);
+
+    await saveChatModel(f.root, { chatProvider: "codex", chatModel: "gpt-6-astra" });
+    const afterModel = await readStatusAsync(f.root);
+    expect(afterModel.models.chatProvider).toBe("codex");
+    expect(afterModel.models.chatModel).toBe("gpt-6-astra");
+  } finally {
+    detach();
+  }
 });

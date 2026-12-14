@@ -10,17 +10,18 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { createEvidenceViewController } from "../../content/wiki/evidence-schema";
 import {
-  createEvidenceViewController,
-  ensurePageEvidence,
-  getReaderState,
-  refreshReaderSnapshot,
-} from "../../content/wiki/index";
+  getBootstrapReaderMeta,
+  markBootstrapLocalSessionOnline,
+  resolveBootstrapFallbackEvidencePageId,
+} from "../../content/wiki/reader-bootstrap";
 import type { RegistryEntry } from "../../content/wiki/schema";
 import {
   type BackendAvailability,
   getBackendAvailability,
   isStaticOfflineError,
+  probeBackendHealth,
   requestReaderSnapshot,
   setBackendAvailability,
   subscribeBackendAvailability,
@@ -34,9 +35,15 @@ export function isPureStaticDeployment(): boolean {
   return !import.meta.env.DEV && import.meta.env.MODE !== "test";
 }
 
-import { type ChatState, type PendingChatAttachment, useChat } from "./chat-controller";
+import {
+  bindPageHideFlush,
+  type ChatController,
+  type ChatState,
+  createChatController,
+  type PendingChatAttachment,
+} from "./chat-controller";
 import type { EvidenceViewController } from "./EvidencePane";
-import type { WikiPanelTab } from "./WikiPanel";
+import type { WikiPanelTab } from "./panel-types";
 
 export interface OpenChatOptions {
   prompt?: string | undefined;
@@ -83,11 +90,8 @@ export function resolveFallbackEvidencePageId(
   return pages.find((p) => p.sources.length > 0)?.id ?? null;
 }
 
-export interface WikiAssistantContextValue {
-  panel: "closed" | WikiPanelTab;
+export interface WikiAssistantActionsValue {
   setPanel: (panel: "closed" | WikiPanelTab) => void;
-  backendAvailable: BackendAvailability;
-  snapshotError: string;
   setSnapshotError: (message: string) => void;
   refresh: (signal?: AbortSignal) => Promise<boolean>;
   openChat: (options?: OpenChatOptions) => void;
@@ -96,14 +100,26 @@ export interface WikiAssistantContextValue {
   preloadDefaultEvidence: (preferredPageId?: string) => void;
   evidenceController: EvidenceViewController;
   registerWikiHost: (host: WikiHostRegistration | null) => () => void;
-  wikiHost: WikiHostRegistration | null;
-  chat: ChatState;
   lastTriggerRef: RefObject<HTMLElement | null>;
+  setPendingAttachment: (attachment: PendingChatAttachment | null) => void;
+  stopChat: () => void;
 }
+
+export interface WikiAssistantSessionValue {
+  panel: "closed" | WikiPanelTab;
+  backendAvailable: BackendAvailability;
+  snapshotError: string;
+  wikiHost: WikiHostRegistration | null;
+}
+
+export interface WikiAssistantContextValue extends WikiAssistantActionsValue, WikiAssistantSessionValue {}
 
 const SNAPSHOT_ERROR_MSG = "未能更新，仍显示以上版本。连接问答服务后可重试刷新。";
 const getServerBackendAvailability = (): BackendAvailability => "unknown";
 
+const WikiAssistantActionsContext = createContext<WikiAssistantActionsValue | null>(null);
+const WikiAssistantSessionContext = createContext<WikiAssistantSessionValue | null>(null);
+const WikiChatStoreContext = createContext<ChatController | null>(null);
 const WikiAssistantContext = createContext<WikiAssistantContextValue | null>(null);
 
 export interface WikiAssistantControllerState {
@@ -216,11 +232,13 @@ export async function runAssistantSnapshotRefresh(
   signal?: AbortSignal,
   onSnapshotError: (message: string) => void = () => {},
 ): Promise<boolean> {
+  if (signal?.aborted) return false;
+  const snapshotPromise = requestReaderSnapshot(getBootstrapReaderMeta().revision);
+  snapshotPromise.catch(() => {});
   try {
-    const updated = await refreshReaderSnapshot(
-      () => requestReaderSnapshot(getReaderState().revision),
-      signal,
-    );
+    const { refreshReaderSnapshot } = await import("../../content/wiki/index");
+    if (signal?.aborted) return false;
+    const updated = await refreshReaderSnapshot(() => snapshotPromise, signal);
     if (updated) onSnapshotError("");
     return updated;
   } catch (error) {
@@ -235,12 +253,20 @@ export async function runAssistantSnapshotRefresh(
 
 export function WikiAssistantProvider({
   active = true,
+  chatStore: externalChatStore,
   children,
 }: {
   active?: boolean | undefined;
+  chatStore?: ChatController | undefined;
   children: ReactNode;
 }) {
-  const chat = useChat();
+  const [internalChatStore] = useState<ChatController>(() => externalChatStore ?? createChatController());
+  const chatStore = externalChatStore ?? internalChatStore;
+  useEffect(() => {
+    if (externalChatStore) return;
+    return bindPageHideFlush(window, chatStore);
+  }, [chatStore, externalChatStore]);
+
   const backendAvailable = useSyncExternalStore(
     subscribeBackendAvailability,
     getBackendAvailability,
@@ -253,32 +279,34 @@ export function WikiAssistantProvider({
   const backendRef = useRef<BackendAvailability>(backendAvailable);
   backendRef.current = backendAvailable;
   const [evidenceController] = useState<EvidenceViewController>(() =>
-    createEvidenceViewController({ loadPageEvidence: ensurePageEvidence }),
+    createEvidenceViewController({
+      loadPageEvidence: (pageId) =>
+        import("../../content/wiki/index").then((mod) => mod.ensurePageEvidence(pageId)),
+    }),
   );
   const preloadDefaultEvidence = useCallback(
     (preferredPageId?: string) => {
       const st = evidenceController.getState();
       if (st.target && st.status !== "idle") return;
-      const reader = getReaderState();
-      const targetId = resolveFallbackEvidencePageId(
-        reader.pages,
+      const meta = getBootstrapReaderMeta();
+      const targetId = resolveBootstrapFallbackEvidencePageId(
         preferredPageId ?? wikiHostRef.current?.currentId,
       );
       if (targetId) {
-        void evidenceController.openForSource(targetId, reader.revision, 0);
+        void evidenceController.openForSource(targetId, meta.revision, 0);
       }
     },
     [evidenceController],
   );
   const lastTriggerRef = useRef<HTMLElement | null>(null);
-  const chatRef = useRef(chat);
-  chatRef.current = chat;
+  const chatStoreRef = useRef(chatStore);
+  chatStoreRef.current = chatStore;
   const [controller] = useState(() =>
     createWikiAssistantController({
       active,
-      getChat: () => chatRef.current,
+      getChat: () => chatStoreRef.current.getState(),
       getBackendAvailable: () => backendRef.current,
-      getReaderMode: () => getReaderState().mode,
+      getReaderMode: () => getBootstrapReaderMeta().mode,
       hasLoadedEvidence: () => {
         const st = evidenceController.getState();
         return Boolean(st.target && st.status !== "idle");
@@ -297,6 +325,10 @@ export function WikiAssistantProvider({
     return runAssistantSnapshotRefresh(signal, setSnapshotError);
   }, []);
 
+  const snapshotRefreshedRef = useRef(false);
+  const refreshAttemptRef = useRef(0);
+  const needsFullSnapshot = wikiHost !== null || panel !== "closed";
+
   useEffect(() => {
     if (!active) return;
     if (isPureStaticDeployment()) {
@@ -305,10 +337,42 @@ export function WikiAssistantProvider({
       }
       return;
     }
-    const controller = new AbortController();
-    void refresh(controller.signal).catch(() => {});
-    return () => controller.abort();
-  }, [active, refresh]);
+    const abortController = new AbortController();
+    if (needsFullSnapshot) {
+      if (!snapshotRefreshedRef.current) {
+        const attempt = ++refreshAttemptRef.current;
+        snapshotRefreshedRef.current = true;
+        let completed = false;
+        void refresh(abortController.signal)
+          .then((ok) => {
+            if (refreshAttemptRef.current !== attempt) return;
+            if (!abortController.signal.aborted && ok) {
+              completed = true;
+            } else {
+              snapshotRefreshedRef.current = false;
+            }
+          })
+          .catch(() => {
+            if (refreshAttemptRef.current === attempt) {
+              snapshotRefreshedRef.current = false;
+            }
+          });
+        return () => {
+          abortController.abort();
+          if (!completed && refreshAttemptRef.current === attempt) {
+            snapshotRefreshedRef.current = false;
+          }
+        };
+      }
+    } else if (!snapshotRefreshedRef.current) {
+      void probeBackendHealth(fetch, undefined, abortController.signal).then((verdict) => {
+        if (!abortController.signal.aborted && verdict === "online") {
+          markBootstrapLocalSessionOnline();
+        }
+      });
+    }
+    return () => abortController.abort();
+  }, [active, needsFullSnapshot, refresh]);
 
   useEffect(() => {
     if (!active) return;
@@ -324,12 +388,17 @@ export function WikiAssistantProvider({
     };
   }, []);
 
-  const value = useMemo<WikiAssistantContextValue>(
+  const setPendingAttachment = useCallback((attachment: PendingChatAttachment | null) => {
+    chatStoreRef.current.setPendingAttachment(attachment);
+  }, []);
+
+  const stopChat = useCallback(() => {
+    chatStoreRef.current.stop();
+  }, []);
+
+  const actions = useMemo<WikiAssistantActionsValue>(
     () => ({
-      panel,
       setPanel: controller.setPanel,
-      backendAvailable,
-      snapshotError,
       setSnapshotError,
       refresh,
       openChat: controller.openChat,
@@ -338,25 +407,72 @@ export function WikiAssistantProvider({
       preloadDefaultEvidence,
       evidenceController,
       registerWikiHost,
-      wikiHost,
-      chat,
       lastTriggerRef,
+      setPendingAttachment,
+      stopChat,
     }),
     [
-      panel,
       controller,
-      backendAvailable,
-      snapshotError,
       refresh,
       preloadDefaultEvidence,
       evidenceController,
       registerWikiHost,
-      wikiHost,
-      chat,
+      setPendingAttachment,
+      stopChat,
     ],
   );
 
-  return <WikiAssistantContext.Provider value={value}>{children}</WikiAssistantContext.Provider>;
+  const session = useMemo<WikiAssistantSessionValue>(
+    () => ({
+      panel,
+      backendAvailable,
+      snapshotError,
+      wikiHost,
+    }),
+    [panel, backendAvailable, snapshotError, wikiHost],
+  );
+
+  const value = useMemo<WikiAssistantContextValue>(
+    () => ({
+      ...actions,
+      ...session,
+    }),
+    [actions, session],
+  );
+
+  return (
+    <WikiChatStoreContext.Provider value={chatStore}>
+      <WikiAssistantActionsContext.Provider value={actions}>
+        <WikiAssistantSessionContext.Provider value={session}>
+          <WikiAssistantContext.Provider value={value}>{children}</WikiAssistantContext.Provider>
+        </WikiAssistantSessionContext.Provider>
+      </WikiAssistantActionsContext.Provider>
+    </WikiChatStoreContext.Provider>
+  );
+}
+
+export function useOptionalWikiAssistantActions(): WikiAssistantActionsValue | null {
+  return useContext(WikiAssistantActionsContext);
+}
+
+export function useWikiAssistantActions(): WikiAssistantActionsValue {
+  const ctx = useContext(WikiAssistantActionsContext);
+  if (!ctx) throw new Error("useWikiAssistantActions 必须在 WikiAssistantProvider 内调用");
+  return ctx;
+}
+
+export function useOptionalWikiAssistantSession(): WikiAssistantSessionValue | null {
+  return useContext(WikiAssistantSessionContext);
+}
+
+export function useOptionalWikiChatStore(): ChatController | null {
+  return useContext(WikiChatStoreContext);
+}
+
+export function useWikiChatStore(): ChatController {
+  const store = useContext(WikiChatStoreContext);
+  if (!store) throw new Error("useWikiChatStore 必须在 WikiAssistantProvider 内调用");
+  return store;
 }
 
 export function useOptionalWikiAssistant(): WikiAssistantContextValue | null {

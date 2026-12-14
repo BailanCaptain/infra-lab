@@ -21,6 +21,7 @@ const approveInput = z.object({ revision }).strict();
 const rejectInput = approveInput.extend({ reason: z.string().trim().min(1).max(2000) }).strict();
 
 import { checkLocalReader, checkWriter, HttpError, parseWikiUrl, readJson, send } from "./http";
+import { markWorkspaceDirty } from "./workspace-cache";
 
 /** HTTP only transports existing revisions. CLI and HTTP call the same publisher. */
 export async function handleReview(
@@ -51,6 +52,7 @@ export async function handleReview(
         .parse(await readJson(req));
       const batch = await prepareReviewBatch(root, revisions);
       const result = await approveReview(root, batch.id);
+      markWorkspaceDirty(root);
       send(res, 200, {
         batch: { id: result.id, state: result.state },
         reviews: revisions.map((id) => ({ id, state: "published" })),
@@ -127,6 +129,7 @@ export async function handleReview(
       action === "approve"
         ? await approveReview(root, id)
         : await rejectReview(root, id, rejectInput.parse(input).reason);
+    markWorkspaceDirty(root, action === "approve" ? undefined : [`_jobs/reviews/${review.id}.json`]);
     send(res, 200, { id: review.id, state: review.state, reason: review.reason });
   } catch (error) {
     const status =

@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { getCatalogModel } from "../../../sim/modelspec/catalog";
 import { buildCurrentPlanCliHint, evaluateDeployPlan } from "../../../sim/modelspec/deployCalculator";
-import { bindCheckpoint, checkpoints, weightCatalog } from "../../../sim/modelspec/modelslim";
+import {
+  bindCheckpoint,
+  checkpoints,
+  modelslimLoader,
+  weightCatalog,
+} from "../../../sim/modelspec/modelslim";
 import { importSingleDeployScript } from "../../../sim/modelspec/scriptImporter";
+import { SimDataLoadError, setGlobalSimJsonLoaderOptionsForTest } from "../../../sim/shared/simJsonLoader";
 import { pack, unpack } from "./archive";
 import { defaultLoad } from "./performance";
 import { solve, starter } from "./plan";
@@ -164,6 +170,22 @@ describe("ModelScope public weight recipes", () => {
       expect(w.source.quantPrecisionMap!.mappedLayerCount).toBeGreaterThanOrEqual(model.spec.numLayers);
       expect(e.layerOrder.length).toBe(w.source.quantPrecisionMap!.mappedLayerCount);
     }
+  });
+  it("distinguishes unhydrated/offline modelslim catalog errors from unknown revision mismatches", () => {
+    setGlobalSimJsonLoaderOptionsForTest({ disableNodeFsFallback: true });
+    modelslimLoader.resetForTest();
+    try {
+      expect(checkpoints(m)).toEqual([]);
+      expect(() => bindCheckpoint(m, q4!.revision)).toThrow(SimDataLoadError);
+      expect(() => bindCheckpoint(m, q4!.revision)).toThrow("公开权重校验目录尚未载入完成");
+    } finally {
+      setGlobalSimJsonLoaderOptionsForTest(null);
+      modelslimLoader.resetForTest();
+    }
+    // Once hydrated, unknown revision still reports the business mismatch error.
+    expect(() => bindCheckpoint(m, "f".repeat(40))).toThrow(
+      "权重提交与当前模型不匹配，或本版尚未收录该权重。",
+    );
   });
 });
 

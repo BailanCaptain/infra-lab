@@ -8,20 +8,17 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
-import { retrieve } from "../../content/wiki/index";
+import { preloadSearchTier0, retrieve, retrieveProgressive } from "../../content/wiki/index";
 import type { Hit, RetrieveOptions } from "../../content/wiki/retrieve";
 import type { RegistryEntry } from "../../content/wiki/schema";
+import type { TieredPageMeta } from "../../content/wiki/tiered-index";
 import { applyTheme, getTheme, type ThemeMode, toggleTheme } from "../../design/theme";
-import { UNIFIED_ASCEND_CATALOG, type UnifiedAscendParamEntry } from "../../sim/catalog";
-import {
-  buildHardwareDeployHrefFromCommand,
-  matchDeployPresetModelKey,
-} from "../model/hardwareDeployOverlay";
-import {
-  buildDoctorShareLink,
-  sanitizeDiagnosticText,
-  workbenchHandoffStore,
-} from "../tools/workbenchHandoff";
+import { QUICK_SEARCH_KNOB_CATALOG, type QuickSearchKnobEntry } from "../../sim/catalog/quickSearchCatalog";
+import { sanitizeDiagnosticText } from "../../sim/shared/diagnosticSanitizer";
+import { matchDeployPresetModelKey } from "../model/presetModelMatcher";
+import { getQuickPresetHardwareHref, getQuickTpHardwareHref } from "../model/quickSearchDeployHrefs";
+import { buildQuickDoctorSingleShareRoute } from "../tools/quickDoctorLink";
+import { workbenchHandoffStore } from "../tools/workbenchHandoffStore";
 import type { BackendAvailability } from "./api";
 import { useOptionalWikiAssistant } from "./assistant-context";
 import {
@@ -114,9 +111,25 @@ export interface QuickSearchKeyInput {
 }
 
 export const QUICK_SEARCH_DEBOUNCE_MS = 135;
+export const TIER0_COALESCING_GRACE_MS = 50;
+
+export interface ProgressiveTier0Snapshot {
+  readonly hits: Hit[];
+  readonly isComplete: boolean;
+  readonly pagesMeta?: ReadonlyArray<TieredPageMeta> | undefined;
+}
 
 export interface QuickSearchDeps {
   search: (query: string, opts?: RetrieveOptions) => Promise<Hit[]>;
+  /** 可选渐进流式检索入口；未提供时严格走单次 deps.search，0 ms 附加定时器。 */
+  searchProgressive?:
+    | ((
+        query: string,
+        opts: RetrieveOptions & { readonly onTier0: (snap: ProgressiveTier0Snapshot) => void },
+      ) => Promise<Hit[]>)
+    | undefined;
+  /** 可选 Tier-0 索引按需预热钩子（仅在打开弹层或悬停按钮时触发，绝不后台连发 64 分片）。 */
+  preloadTier0?: (() => void) | undefined;
   getPages: () => readonly Pick<RegistryEntry, "id" | "type">[];
   onNavigate: (id: string) => void;
   onApplyTheme?: (mode: "toggle" | ThemeMode) => void;
@@ -126,6 +139,8 @@ export interface QuickSearchDeps {
   limit?: number;
   /** Optional input debounce delay (ms) for async wiki search queries; defaults to 0 for direct/test callers. */
   debounceMs?: number | undefined;
+  /** Optional Tier-0 -> Tier-1 coalescing grace window (ms); defaults to TIER0_COALESCING_GRACE_MS (50). */
+  tier0GraceMs?: number | undefined;
 }
 
 const CONVERSATIONAL_ASK_RE =
@@ -403,8 +418,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
-      const shareRes = buildDoctorShareLink({
-        topology: "single",
+      const shareRes = buildQuickDoctorSingleShareRoute({
         hardwareFamily: "A2",
         version: "v0.30.0",
         modelHint: "auto",
@@ -425,6 +439,39 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
   }
 
   return null;
+}
+
+type BuildDeployHrefFn = typeof import("../model/hardwareDeployOverlay").buildHardwareDeployHrefFromCommand;
+
+let cachedBuildDeployHref: BuildDeployHrefFn | null = null;
+let deployHrefLoaderPromise: Promise<BuildDeployHrefFn | null> | null = null;
+
+function ensureBuildDeployHref(): Promise<BuildDeployHrefFn | null> {
+  if (cachedBuildDeployHref) return Promise.resolve(cachedBuildDeployHref);
+  if (!deployHrefLoaderPromise) {
+    deployHrefLoaderPromise = import("../model/hardwareDeployOverlay")
+      .then((mod) => {
+        cachedBuildDeployHref = mod.buildHardwareDeployHrefFromCommand;
+        return cachedBuildDeployHref;
+      })
+      .catch(() => {
+        deployHrefLoaderPromise = null;
+        return null;
+      });
+  }
+  return deployHrefLoaderPromise;
+}
+
+function buildServeCmd3dActionItem(sanitized: string, buildFn: BuildDeployHrefFn): QuickSearchItem | null {
+  const hwHref = stripHashPrefix(buildFn(sanitized, { hardwareFamily: "A2" }));
+  if (!hwHref) return null;
+  return makeActionItem(
+    "action:hw3d-cmd",
+    "3d",
+    "在 3D 整机中透视此命令分片（Atlas A2 64G 参考）",
+    "按命令中的模型与 TP/PP/DP/EP 展开单卡权重、KV 池与通信角色",
+    hwHref,
+  );
 }
 
 /**
@@ -451,8 +498,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       );
     } else {
       const { sanitized } = sanitizeDiagnosticText(q);
-      const shareRes = buildDoctorShareLink({
-        topology: "single",
+      const shareRes = buildQuickDoctorSingleShareRoute({
         hardwareFamily: "A2",
         version: "v0.30.0",
         modelHint: "auto",
@@ -468,17 +514,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
           doctorRoute,
         ),
       );
-      const hwHref = stripHashPrefix(buildHardwareDeployHrefFromCommand(sanitized, { hardwareFamily: "A2" }));
-      if (hwHref) {
-        actions.push(
-          makeActionItem(
-            "action:hw3d-cmd",
-            "3d",
-            "在 3D 整机中透视此命令分片（Atlas A2 64G 参考）",
-            "按命令中的模型与 TP/PP/DP/EP 展开单卡权重、KV 池与通信角色",
-            hwHref,
-          ),
-        );
+      if (cachedBuildDeployHref) {
+        const hwItem = buildServeCmd3dActionItem(sanitized, cachedBuildDeployHref);
+        if (hwItem) actions.push(hwItem);
       }
     }
     return actions.slice(0, 2);
@@ -619,8 +657,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
-      const shareRes = buildDoctorShareLink({
-        topology: "single",
+      const shareRes = buildQuickDoctorSingleShareRoute({
         hardwareFamily: "A2",
         version: "v0.30.0",
         modelHint: "auto",
@@ -638,7 +675,6 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       ];
     }
     const tpSize = parsedTp ?? 4;
-    const hwCardId = tpSize > 8 ? "a3-die64g" : "a2-64g";
     const hwTitleHost = tpSize > 8 ? "Atlas A3 16-Die" : "Atlas 800T A2 整机";
     return [
       makeActionItem(
@@ -653,12 +689,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
         "3d",
         `3D 硬件透视：查看 TP=${tpSize} 多卡权重与 KV 头切分`,
         `在 ${hwTitleHost}上点选任一 Rank 查看单卡分片卡`,
-        stripHashPrefix(
-          buildHardwareDeployHrefFromCommand(`vllm serve Qwen/Qwen3-32B -tp ${tpSize}`, {
-            cardId: hwCardId,
-            allowBlocked: true,
-          }),
-        ) ?? `/hardware?vendor=ascend&model=${tpSize > 8 ? "atlas-800i-a3" : "atlas-800t-a2"}&level=2`,
+        getQuickTpHardwareHref(tpSize),
       ),
     ];
   }
@@ -677,13 +708,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
   // 4. 预设模型名（与 hardwareDeployOverlay 共享严格边界匹配，拒绝 Distill / VL / V2 / V4 等混淆变体）
   const matchedPreset = matchDeployPresetModelKey(q, { allowShortMoeAlias: true });
   if (matchedPreset === "qwen3-235b-a22b") {
-    const hw235 =
-      stripHashPrefix(
-        buildHardwareDeployHrefFromCommand(
-          "vllm serve Qwen/Qwen3-235B-A22B -tp 8 -pp 2 --enable-expert-parallel --quantization w8a8_dynamic",
-          { cardId: "a3-die64g" },
-        ),
-      ) ?? "/hardware?vendor=ascend&model=atlas-800i-a3&level=2";
+    const hw235 = getQuickPresetHardwareHref("qwen3-235b-a22b");
     return [
       makeActionItem(
         "action:calc-qwen3-235b",
@@ -720,10 +745,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
     ];
   }
   if (matchedPreset === "qwen3-32b") {
-    const hw32 =
-      stripHashPrefix(
-        buildHardwareDeployHrefFromCommand("vllm serve Qwen/Qwen3-32B -tp 2", { cardId: "a2-64g" }),
-      ) ?? "/hardware?vendor=ascend&model=atlas-800t-a2&level=2";
+    const hw32 = getQuickPresetHardwareHref("qwen3-32b");
     return [
       makeActionItem(
         "action:calc-qwen3-32b",
@@ -778,13 +800,7 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
     ];
   }
   if (matchedPreset === "deepseek-v3-mla") {
-    const hwDs =
-      stripHashPrefix(
-        buildHardwareDeployHrefFromCommand(
-          "vllm serve deepseek-ai/DeepSeek-V3 -tp 8 -pp 2 --enable-expert-parallel --quantization w8a8_dynamic",
-          { cardId: "a3-die64g" },
-        ),
-      ) ?? "/hardware?vendor=ascend&model=atlas-800i-a3&level=2";
+    const hwDs = getQuickPresetHardwareHref("deepseek-v3-mla");
     return [
       makeActionItem(
         "action:calc-deepseek-v3",
@@ -909,22 +925,22 @@ const FEATURED_KNOB_NAMES: readonly string[] = [
   "--compilation-config",
 ];
 
-function formatCatalogKnobMeta(entry: UnifiedAscendParamEntry): string {
-  const def = entry.defaultByVersion["v0.30.0"] ?? entry.defaultByVersion.main;
+function formatCatalogKnobMeta(entry: QuickSearchKnobEntry): string {
+  const def = entry.defaultV030 ?? entry.defaultMain;
   if (def !== null && def !== undefined) {
     const raw = String(def);
     return `default ${raw.length > 14 ? `${raw.slice(0, 12)}…` : raw}`;
   }
-  if (entry.statusByVersion["v0.30.0"] === "absent" && entry.statusByVersion.main === "supported") {
+  if (entry.statusV030 === "absent" && entry.statusMain === "supported") {
     return "main only";
   }
-  if (entry.statusByVersion["v0.30.0"] === "retired") {
+  if (entry.statusV030 === "retired") {
     return "retired";
   }
   return "v0.30→main";
 }
 
-function catalogEntryToQuickSearchItem(entry: UnifiedAscendParamEntry): QuickSearchItem {
+function catalogEntryToQuickSearchItem(entry: QuickSearchKnobEntry): QuickSearchItem {
   const displayTitle = entry.cliFlag ?? entry.envVar ?? entry.name;
   const route = entry.knobId
     ? `/tools?tab=knobs&q=${encodeURIComponent(entry.name)}`
@@ -967,7 +983,7 @@ export function matchUnifiedCatalogKnobs(
     const seen = new Set<string>();
     for (const key of FEATURED_KNOB_NAMES) {
       const k = key.toLowerCase();
-      const hit = UNIFIED_ASCEND_CATALOG.find(
+      const hit = QUICK_SEARCH_KNOB_CATALOG.find(
         (e) => e.name.toLowerCase() === k || e.cliFlag?.toLowerCase() === k || e.envVar?.toLowerCase() === k,
       );
       if (hit && !seen.has(hit.canonicalName)) {
@@ -975,7 +991,7 @@ export function matchUnifiedCatalogKnobs(
         featured.push(catalogEntryToQuickSearchItem(hit));
       }
     }
-    for (const entry of UNIFIED_ASCEND_CATALOG) {
+    for (const entry of QUICK_SEARCH_KNOB_CATALOG) {
       if (featured.length >= limit) break;
       if (!seen.has(entry.canonicalName)) {
         seen.add(entry.canonicalName);
@@ -991,9 +1007,9 @@ export function matchUnifiedCatalogKnobs(
     return [];
   }
 
-  const scored: Array<{ entry: UnifiedAscendParamEntry; rank: number; idx: number }> = [];
-  for (let idx = 0; idx < UNIFIED_ASCEND_CATALOG.length; idx++) {
-    const entry = UNIFIED_ASCEND_CATALOG[idx];
+  const scored: Array<{ entry: QuickSearchKnobEntry; rank: number; idx: number }> = [];
+  for (let idx = 0; idx < QUICK_SEARCH_KNOB_CATALOG.length; idx++) {
+    const entry = QUICK_SEARCH_KNOB_CATALOG[idx];
     if (!entry) continue;
     const keys = [
       entry.name,
@@ -1162,7 +1178,9 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
   };
   let requestSeq = 0;
   const debounceMs = Math.max(0, deps.debounceMs ?? 0);
+  const tier0GraceMs = Math.max(0, deps.tier0GraceMs ?? TIER0_COALESCING_GRACE_MS);
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
   let pendingDebounced:
     | { trimmed: string; scope: QuickSearchScope; seq: number; resolve: () => void }
     | undefined;
@@ -1174,7 +1192,15 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     for (const listener of listeners) listener();
   };
 
+  const clearPendingGrace = () => {
+    if (graceTimer !== undefined) {
+      clearTimeout(graceTimer);
+      graceTimer = undefined;
+    }
+  };
+
   const clearPendingDebounce = () => {
+    clearPendingGrace();
     if (debounceTimer !== undefined) {
       clearTimeout(debounceTimer);
       debounceTimer = undefined;
@@ -1188,86 +1214,172 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     pendingEnterSeq = undefined;
   };
 
-  const executeAsyncSearch = async (trimmed: string, scope: QuickSearchScope, seq: number): Promise<void> => {
-    try {
-      const hits = await deps.search(trimmed, { limit: deps.limit ?? 8 });
-      if (seq !== requestSeq || !state.open) return;
-      const typeById = new Map(deps.getPages().map((p) => [p.id, p.type]));
-      const wikiItems: QuickSearchItem[] = hits.map((h) => {
-        const type = typeById.get(h.id) ?? "concept";
-        return {
-          id: h.id,
-          title: h.title,
-          type,
-          typeLabel: TYPE_LABEL[type] ?? type,
-          summary: h.summary,
-          evidence: h.evidence,
-          how: h.how,
-        };
-      });
-      if (scope === "articles") {
-        let articleItems = wikiItems;
-        if (deps.onAskAssistant && trimmed.length >= 2) {
-          const askItem = buildSearchToAskItem(trimmed, deps.getBackendAvailable?.());
-          articleItems =
-            isConversationalAskQuery(trimmed) || articleItems.length === 0
-              ? [askItem, ...articleItems]
-              : [...articleItems, askItem];
-        }
-        emit({ status: "ready", items: articleItems, selectedIndex: 0, error: "" });
-        if (pendingEnterSeq === seq) {
-          pendingEnterSeq = undefined;
-          if (state.open && state.status === "ready" && state.items.length > 0) {
-            pickItem(state.selectedIndex);
-          }
-        }
-        return;
-      }
-
-      const actionItems = matchQuickSearchActionItems(trimmed);
-      const isLiteralServeCmd = /^vllm\s+serve\s+\S/i.test(trimmed);
-      const isBareErrorCodeWithoutTitleHit =
-        /^(?:507015|ei0006)$/i.test(trimmed) && wikiItems[0]?.how !== "exact";
-      let items: QuickSearchItem[];
-      if (actionItems.length === 0) {
-        items = wikiItems;
-      } else if (wikiItems.length === 0 || isLiteralServeCmd || isBareErrorCodeWithoutTitleHit) {
-        items = [...actionItems, ...wikiItems];
+  const hydrateServeCmd3dAction = (trimmed: string, targetScope: QuickSearchScope, seq: number): void => {
+    if (!/\bvllm\s+serve\b/i.test(trimmed) || /^vllm\s+serve$/i.test(trimmed)) return;
+    if (state.items.some((item) => item.id === "action:hw3d-cmd")) return;
+    const { sanitized } = sanitizeDiagnosticText(trimmed);
+    void ensureBuildDeployHref().then((buildFn) => {
+      if (!buildFn) return;
+      if (seq !== requestSeq || !state.open || (state.scope ?? "all") !== targetScope) return;
+      if (state.items.some((item) => item.id === "action:hw3d-cmd")) return;
+      const hwItem = buildServeCmd3dActionItem(sanitized, buildFn);
+      if (!hwItem) return;
+      const selectedId = state.items[state.selectedIndex]?.id;
+      const doctorIdx = state.items.findIndex((item) => item.id === "action:doctor-check-cmd");
+      const nextItems = [...state.items];
+      if (doctorIdx >= 0) {
+        nextItems.splice(doctorIdx + 1, 0, hwItem);
       } else {
-        items = [...wikiItems, ...actionItems];
+        nextItems.push(hwItem);
       }
+      const nextSelectedIndex =
+        selectedId !== undefined
+          ? Math.max(
+              0,
+              nextItems.findIndex((item) => item.id === selectedId),
+            )
+          : 0;
+      emit({ items: nextItems, selectedIndex: nextSelectedIndex });
+    });
+  };
 
-      // Surface first-class structured Ascend knobs & CANN fault signatures in "all" scope
-      // without duplicating already-present param pages or troubleshoot action cards.
-      const existingParamNames = new Set(
-        wikiItems
-          .filter((w) => w.type === "param")
-          .flatMap((w) => [w.id.toLowerCase(), w.title.toLowerCase().replace(/^--/, "").replace(/-/g, "_")]),
-      );
-      const hasTroubleshootAction = actionItems.some((a) => a.id.startsWith("action:troubleshoot-"));
-      const extraFaults = hasTroubleshootAction
-        ? []
-        : matchFaultSignatures(trimmed, 2, { strictCodeOnly: true });
-      const extraKnobs = isLiteralServeCmd
-        ? []
-        : matchUnifiedCatalogKnobs(trimmed, 3, { strictIdentifierOnly: true }).filter((k) => {
-            const norm = k.title.toLowerCase().replace(/^--/, "").replace(/-/g, "_");
-            return !existingParamNames.has(norm) && !existingParamNames.has(norm.replace(/_/g, "-"));
-          });
-      if (extraFaults.length > 0 || extraKnobs.length > 0) {
-        items = [...items, ...extraFaults, ...extraKnobs];
-      }
-
+  const buildAsyncResultItems = (
+    trimmed: string,
+    scope: QuickSearchScope,
+    hits: Hit[],
+    pagesMeta?: ReadonlyArray<TieredPageMeta>,
+  ): QuickSearchItem[] => {
+    const typeById = new Map<string, string>();
+    if (pagesMeta) {
+      for (const m of pagesMeta) typeById.set(m.id, m.type);
+    }
+    for (const p of deps.getPages()) {
+      typeById.set(p.id, p.type);
+    }
+    const wikiItems: QuickSearchItem[] = hits.map((h) => {
+      const type = typeById.get(h.id) ?? "concept";
+      return {
+        id: h.id,
+        title: h.title,
+        type,
+        typeLabel: TYPE_LABEL[type] ?? type,
+        summary: h.summary,
+        evidence: h.evidence,
+        how: h.how,
+      };
+    });
+    if (scope === "articles") {
+      let articleItems = wikiItems;
       if (deps.onAskAssistant && trimmed.length >= 2) {
         const askItem = buildSearchToAskItem(trimmed, deps.getBackendAvailable?.());
-        if (!isLiteralServeCmd && (isConversationalAskQuery(trimmed) || items.length === 0)) {
-          items = [askItem, ...items];
-        } else {
-          items = [...items, askItem];
-        }
+        articleItems =
+          isConversationalAskQuery(trimmed) || articleItems.length === 0
+            ? [askItem, ...articleItems]
+            : [...articleItems, askItem];
       }
+      return articleItems;
+    }
 
-      emit({ status: "ready", items, selectedIndex: 0, error: "" });
+    const actionItems = matchQuickSearchActionItems(trimmed);
+    const isLiteralServeCmd = /^vllm\s+serve\s+\S/i.test(trimmed);
+    const isBareErrorCodeWithoutTitleHit =
+      /^(?:507015|ei0006)$/i.test(trimmed) && wikiItems[0]?.how !== "exact";
+    let items: QuickSearchItem[];
+    if (actionItems.length === 0) {
+      items = wikiItems;
+    } else if (wikiItems.length === 0 || isLiteralServeCmd || isBareErrorCodeWithoutTitleHit) {
+      items = [...actionItems, ...wikiItems];
+    } else {
+      items = [...wikiItems, ...actionItems];
+    }
+
+    // Surface first-class structured Ascend knobs & CANN fault signatures in "all" scope
+    // without duplicating already-present param pages or troubleshoot action cards.
+    const existingParamNames = new Set(
+      wikiItems
+        .filter((w) => w.type === "param")
+        .flatMap((w) => [w.id.toLowerCase(), w.title.toLowerCase().replace(/^--/, "").replace(/-/g, "_")]),
+    );
+    const hasTroubleshootAction = actionItems.some((a) => a.id.startsWith("action:troubleshoot-"));
+    const extraFaults = hasTroubleshootAction
+      ? []
+      : matchFaultSignatures(trimmed, 2, { strictCodeOnly: true });
+    const extraKnobs = isLiteralServeCmd
+      ? []
+      : matchUnifiedCatalogKnobs(trimmed, 3, { strictIdentifierOnly: true }).filter((k) => {
+          const norm = k.title.toLowerCase().replace(/^--/, "").replace(/-/g, "_");
+          return !existingParamNames.has(norm) && !existingParamNames.has(norm.replace(/_/g, "-"));
+        });
+    if (extraFaults.length > 0 || extraKnobs.length > 0) {
+      items = [...items, ...extraFaults, ...extraKnobs];
+    }
+
+    if (deps.onAskAssistant && trimmed.length >= 2) {
+      const askItem = buildSearchToAskItem(trimmed, deps.getBackendAvailable?.());
+      if (!isLiteralServeCmd && (isConversationalAskQuery(trimmed) || items.length === 0)) {
+        items = [askItem, ...items];
+      } else {
+        items = [...items, askItem];
+      }
+    }
+    return items;
+  };
+
+  const executeAsyncSearch = async (trimmed: string, scope: QuickSearchScope, seq: number): Promise<void> => {
+    let tier0Emitted = false;
+    try {
+      if (seq !== requestSeq || !state.open) return;
+      clearPendingGrace();
+      let latestPagesMeta: ReadonlyArray<TieredPageMeta> | undefined;
+      const limit = deps.limit ?? 8;
+
+      const emitTier0Now = (snap: ProgressiveTier0Snapshot) => {
+        if (seq !== requestSeq || !state.open) return;
+        latestPagesMeta = snap.pagesMeta ?? latestPagesMeta;
+        const items = buildAsyncResultItems(trimmed, scope, snap.hits, latestPagesMeta);
+        tier0Emitted = true;
+        emit({ status: "ready", items, selectedIndex: 0, error: "" });
+        if (scope !== "articles") hydrateServeCmd3dAction(trimmed, scope, seq);
+      };
+
+      const hits = deps.searchProgressive
+        ? await deps.searchProgressive(trimmed, {
+            limit,
+            onTier0: (snap) => {
+              if (seq !== requestSeq || !state.open) return;
+              latestPagesMeta = snap.pagesMeta ?? latestPagesMeta;
+              if (snap.isComplete) {
+                clearPendingGrace();
+                emitTier0Now(snap);
+                return;
+              }
+              if (snap.hits.length === 0) return;
+              clearPendingGrace();
+              if (tier0GraceMs === 0) {
+                emitTier0Now(snap);
+              } else {
+                graceTimer = setTimeout(() => {
+                  graceTimer = undefined;
+                  emitTier0Now(snap);
+                }, tier0GraceMs);
+              }
+            },
+          })
+        : await deps.search(trimmed, { limit });
+
+      if (seq !== requestSeq || !state.open) return;
+      clearPendingGrace();
+      const prevSelectedId = tier0Emitted ? state.items[state.selectedIndex]?.id : undefined;
+      const items = buildAsyncResultItems(trimmed, scope, hits, latestPagesMeta);
+      const preservedIdx =
+        prevSelectedId !== undefined ? items.findIndex((item) => item.id === prevSelectedId) : -1;
+      emit({
+        status: "ready",
+        items,
+        selectedIndex: preservedIdx >= 0 ? preservedIdx : 0,
+        error: "",
+      });
+      if (scope !== "articles") hydrateServeCmd3dAction(trimmed, scope, seq);
       if (pendingEnterSeq === seq) {
         pendingEnterSeq = undefined;
         if (state.open && state.status === "ready" && state.items.length > 0) {
@@ -1276,7 +1388,11 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       }
     } catch (error) {
       if (seq !== requestSeq || !state.open) return;
+      clearPendingGrace();
       if (pendingEnterSeq === seq) pendingEnterSeq = undefined;
+      if (tier0Emitted && state.status === "ready" && state.items.length > 0) {
+        return;
+      }
       emit({
         status: "error",
         items: [],
@@ -1344,6 +1460,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       const seen = new Set(actionItems.map((x) => x.id));
       const merged = withScopedAskEscapeHatch([...actionItems, ...cmdMatches.filter((c) => !seen.has(c.id))]);
       emit({ query: rawQuery, scope, status: "ready", items: merged, selectedIndex: 0, error: "" });
+      hydrateServeCmd3dAction(trimmed, scope, seq);
       return;
     }
 
@@ -1375,6 +1492,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     activeQuerySeq = undefined;
     requestSeq++;
     const trimmed = initialQuery.trim();
+    deps.preloadTier0?.();
     emit({
       open: true,
       query: initialQuery,
@@ -1955,6 +2073,10 @@ export function WikiQuickSearch({
     createQuickSearchController({
       debounceMs: QUICK_SEARCH_DEBOUNCE_MS,
       search: (q, opts) => retrieve(q, opts),
+      searchProgressive: (q, opts) => retrieveProgressive(q, { ...opts, cancelPrevious: true }),
+      preloadTier0: () => {
+        void preloadSearchTier0();
+      },
       getPages: () => pagesRef.current,
       onNavigate: (target) => {
         afterNavRef.current?.();
@@ -2095,6 +2217,12 @@ export function WikiQuickSearch({
       aria-label="打开全库快捷搜索"
       aria-haspopup="dialog"
       aria-expanded={state.open}
+      onMouseEnter={() => {
+        void preloadSearchTier0();
+      }}
+      onFocus={() => {
+        void preloadSearchTier0();
+      }}
       onClick={(event) => openFromTrigger(event.currentTarget)}
     >
       <Search size={15} className="optical-narrow-icon" aria-hidden="true" />

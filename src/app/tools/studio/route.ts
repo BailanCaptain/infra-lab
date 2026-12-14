@@ -7,18 +7,16 @@ import {
 } from "../../../sim/modelspec/deployCalculator";
 import { validDeviceTotal } from "../../../sim/modelspec/deployCards";
 import { bindCheckpoint } from "../../../sim/modelspec/modelslim";
-import type { PoolDeployInput } from "../../../sim/modelspec/pdDeployCalculator";
 import {
-  buildCalculatorQueryParams,
-  type CalculatorQueryOverrides,
   MAX_WORKBENCH_SHARE_URL_CHARS,
   parseCalculatorQueryParams,
   parseCustomModelParam,
   serializeCustomModelForShare,
 } from "../workbenchHandoff";
+import { writePlanSettingsParams } from "./deployPack";
 import { hubRepo, importConfig } from "./importModel";
-import { defaultLoad, validWorkload, type Workload } from "./performance";
 import { asPool, type Plan, solve, starter } from "./plan";
+import { defaultLoad, validWorkload, type Workload } from "./workload";
 
 function integer(v: string | null, min: number, max: number, fallback: number) {
   const n = Number(v);
@@ -163,70 +161,7 @@ export function readModel(params: URLSearchParams): Model {
   return weight === null ? model : bindCheckpoint(model, weight);
 }
 
-// Keep only the speculative settings used for sizing. Private model paths,
-// environment blocks and arbitrary command fields never belong in a link.
-function portableSpec(value: CalculatorQueryOverrides["speculativeConfig"]) {
-  if (!value) return;
-  const entries = Object.entries(value).filter(
-    ([k, v]) =>
-      (typeof v === "number" &&
-        [
-          "num_speculative_tokens",
-          "draft_tensor_parallel_size",
-          "max_model_len",
-          "prompt_lookup_max",
-          "prompt_lookup_min",
-          "speculative_tensor_parallel_size",
-        ].includes(k)) ||
-      (k === "method" && typeof v === "string" && /^[a-z0-9_-]{1,48}$/i.test(v)) ||
-      (k === "disable_padded_drafter_batch" && typeof v === "boolean"),
-  );
-  if (value.model)
-    entries.push([
-      "model",
-      value.model === "[ngram]" || value.model === "ngram" ? value.model : "DRAFT_MODEL_PATH",
-    ]);
-  return Object.fromEntries(entries);
-}
-
-type Side = CalculatorQueryOverrides &
-  Pick<PoolDeployInput, "useV2ModelRunner" | "visibleDevices" | "dynamicEplb" | "totalDeviceGiB">;
-function writeSide(data: Side) {
-  const params = buildCalculatorQueryParams({
-    ...data,
-    cliModelName: undefined,
-    speculativeConfig: portableSpec(data.speculativeConfig),
-  });
-  params.delete("tab");
-  if (data.totalDeviceGiB !== undefined) {
-    if (!data.cardId || !validDeviceTotal(data.cardId, data.totalDeviceGiB))
-      throw Error("请核对单逻辑设备可见显存总量。");
-    params.set("hbm", String(data.totalDeviceGiB));
-  }
-  if (data.useV2ModelRunner !== undefined) params.set("v2", data.useV2ModelRunner ? "1" : "0");
-  if (data.visibleDevices?.length) params.set("devices", data.visibleDevices.join(","));
-  if (data.dynamicEplb) params.set("dynamic", "1");
-  if (data.dpLocalSize !== undefined && !params.has("dpLocal")) throw Error("请先修正节点内 DP 数。");
-  return params;
-}
-export function settingsParams(s: Plan, w?: Workload) {
-  const params = writeSide(s);
-  if (!s.split && s.instanceCount > 1) params.set("replicas", String(s.instanceCount));
-  if (s.split) {
-    params.set("topology", "pd");
-    params.set("pCount", String(s.instanceCount));
-    params.set("dCount", String(s.decode.instanceCount));
-    params.set("connector", s.connector);
-    if (s.inflight) params.set("inflight", String(s.inflight));
-    for (const [k, v] of writeSide({ ...s.decode, enforceEager: s.decode.cudagraphMode === "NONE" }))
-      params.set("d." + k, v);
-  }
-  if (w) {
-    if (!validWorkload(w)) throw Error("请先修正负载输入。");
-    for (const k of Object.keys(defaultLoad) as (keyof Workload)[]) params.set("load." + k, String(w[k]));
-  }
-  return params;
-}
+export const settingsParams = writePlanSettingsParams;
 
 export function planParams(model: Model, s: Plan, w?: Workload) {
   const params = settingsParams(s, w);

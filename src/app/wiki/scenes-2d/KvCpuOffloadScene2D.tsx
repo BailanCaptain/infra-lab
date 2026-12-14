@@ -1,7 +1,8 @@
 import { RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { OFFLOAD_C_DATA, OFFLOAD_DATA } from "../scene-optimization";
 import { MatrixGroupFrame, OpticalCell, OpticalSectionFrame, RoleLegendChip } from "./MatrixPrimitives";
+import type { Scene2DPlaybackHandle } from "./Scene2DRouter";
 import { effectiveOffloadState } from "./scene2dNarrative";
 import { useMonographPalette } from "./useMonographPalette";
 
@@ -13,6 +14,7 @@ export interface KvCpuOffloadScene2DProps {
   readonly holdBarrier?: boolean;
   readonly onChangeHoldBarrier?: (hold: boolean) => void;
   readonly onSeek: (progress: number) => void;
+  readonly playbackRef?: RefObject<Scene2DPlaybackHandle | null> | undefined;
 }
 
 export function KvCpuOffloadScene2D({
@@ -20,14 +22,36 @@ export function KvCpuOffloadScene2D({
   holdBarrier: controlledHold,
   onChangeHoldBarrier,
   onSeek,
+  playbackRef,
 }: KvCpuOffloadScene2DProps) {
   const palette = useMonographPalette();
+  const d2hBarRef = useRef<HTMLDivElement>(null);
+  const h2dBarRef = useRef<HTMLDivElement>(null);
   const [localHold, setLocalHold] = useState(false);
   const holdBarrier = controlledHold ?? localHold;
   const setHoldBarrier = (next: boolean) => {
     setLocalHold(next);
     onChangeHoldBarrier?.(next);
   };
+  useEffect(() => {
+    if (!playbackRef) return;
+    playbackRef.current = {
+      updateContinuous(nextProgress: number) {
+        const nf = effectiveOffloadState(nextProgress, holdBarrier);
+        const nfSaving = nf.phase === 1 || nf.phase === 2;
+        const nfLoading = nf.allocated && (nf.phase === 5 || nf.phase === 6);
+        if (d2hBarRef.current) {
+          d2hBarRef.current.style.width = `${nf.hostReady ? 100 : nfSaving ? Math.round(((nf.phase - 1 + nf.travel) / 2) * 100) : nf.saved[1] ? 90 : nf.saved[0] ? 50 : 0}%`;
+        }
+        if (h2dBarRef.current) {
+          h2dBarRef.current.style.width = `${nf.ready ? 100 : nfLoading ? Math.round(((nf.phase - 5 + nf.travel) / 2) * 100) : nf.loaded[1] ? 90 : nf.loaded[0] ? 50 : 0}%`;
+        }
+      },
+    };
+    return () => {
+      playbackRef.current = null;
+    };
+  }, [holdBarrier, playbackRef]);
   const f = effectiveOffloadState(progress, holdBarrier);
   const showC = f.reclaimed && !f.allocated;
   const saving = f.phase === 1 || f.phase === 2;
@@ -221,6 +245,7 @@ export function KvCpuOffloadScene2D({
             <span>页 2,7 → 槽 0,1</span>
             <div className="wiki-s2d-progress-rail">
               <div
+                ref={d2hBarRef}
                 style={{
                   width: `${f.hostReady ? 100 : saving ? Math.round(((f.phase - 1 + f.travel) / 2) * 100) : f.saved[1] ? 90 : f.saved[0] ? 50 : 0}%`,
                   backgroundColor: palette.roles.kv.ink,
@@ -255,6 +280,7 @@ export function KvCpuOffloadScene2D({
             <span>槽 0,1 → 新页 9,10</span>
             <div className="wiki-s2d-progress-rail">
               <div
+                ref={h2dBarRef}
                 style={{
                   width: `${f.ready ? 100 : loading ? Math.round(((f.phase - 5 + f.travel) / 2) * 100) : f.loaded[1] ? 90 : f.loaded[0] ? 50 : 0}%`,
                   backgroundColor: palette.roles.output.ink,

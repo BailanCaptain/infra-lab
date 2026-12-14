@@ -25,6 +25,7 @@ import { citedPageLinks } from "../src/content/wiki/retrieve";
 import { checkAnswerCitations, pageMatchesCitedHref } from "./citations";
 import { checkWriter, HttpError, parseWikiUrl, readJson, send } from "./http";
 import { type ToolEvidenceV1, toolEvidenceV1Schema, verifyToolEvidence } from "./tool-evidence";
+import { markWorkspaceDirty } from "./workspace-cache";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 export const answerReceiptV1Schema = z
@@ -452,6 +453,7 @@ export async function saveAnswer(
     (stage) => validateIntegration(stage, roots),
     roots,
   );
+  markWorkspaceDirty(root, [`_jobs/reviews/${proposal.reviewId}.json`]);
   return {
     jobId: result.jobId!,
     reviewId: proposal.reviewId,

@@ -2,7 +2,7 @@ import { RankEvidence, type RankTarget } from "./troubleshoot/RankEvidence";
 import "../../design/tools.css";
 import "./TroubleshootWorkbenchView.css";
 import { type MouseEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import { sourceUrl } from "../../content/wiki/index";
+import { sourceUrl } from "../../content/wiki/links";
 import { parseRepoRef } from "../../content/wiki/schema";
 import type { WikiToolSpec } from "../../content/wiki/toolFence";
 import type { AscendTargetVersion } from "../../sim/rules";

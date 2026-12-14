@@ -4,6 +4,7 @@ import { acceptBatch, editBatch, listBatches, readBatch } from "../scripts/wiki/
 import { cancelDrop, type DropRunnerDeps, startDrop } from "../scripts/wiki/drop-run";
 import { dropEditorialGuideSchema, dropItemSchema } from "../src/content/wiki/drop";
 import { checkLocalReader, checkWriter, HttpError, parseWikiUrl, readJson, send } from "./http";
+import { markWorkspaceDirty } from "./workspace-cache";
 
 const runInput = z
   .object({
@@ -48,7 +49,9 @@ export async function handleDrop(
       send(res, 200, { batch: await cancelDrop(root, id) });
     } else if (action === "run") {
       const result = await startDrop(root, id, runInput.parse(body), deps);
-      void result.done.catch((error) => console.error("drop background failure", String(error)));
+      void result.done
+        .then(() => markWorkspaceDirty(root, ["_jobs/reviews"]))
+        .catch((error) => console.error("drop background failure", String(error)));
       send(res, 202, { batch: result.batch });
     } else throw new HttpError(400, "需要明确操作");
   } catch (error) {

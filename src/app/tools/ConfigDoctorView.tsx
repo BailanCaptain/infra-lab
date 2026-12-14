@@ -1,7 +1,7 @@
 import "../../design/tools.css";
 import "./ConfigDoctorView.css";
 import { type MouseEvent, useEffect, useId, useMemo, useRef, useState } from "react";
-import { sourceUrl } from "../../content/wiki/index";
+import { sourceUrl } from "../../content/wiki/links";
 import { parseRepoRef } from "../../content/wiki/schema";
 import { runPdConfigDoctorWithLinks, runSingleConfigDoctorWithLinks } from "../../content/wiki/toolDeeplinks";
 import { parseVllmServeCommand } from "../../sim/doctor/cliParser";

@@ -1,8 +1,7 @@
 import { type KeyboardEvent, type PointerEvent, useId, useMemo, useRef, useState } from "react";
 import { eduBtnStyle, type InteractiveDiagramProps, WikiEduSandboxShell } from "./WikiEduSandboxShell";
 
-export const ROOFLINE_MATMUL_INTENSITY_APPROVED_SHA256 =
-  "63d36b197ada3c087177a84eb7636481c3ae2abe53d18edb817de46360ef903e";
+export { ROOFLINE_MATMUL_INTENSITY_APPROVED_SHA256 } from "./interactive-diagram-hashes";
 
 export const ROOFLINE_PRECISIONS = ["BF16", "W8A8"] as const;
 export type RooflinePrecision = (typeof ROOFLINE_PRECISIONS)[number];

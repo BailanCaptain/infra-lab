@@ -59,8 +59,12 @@ import {
 } from "./scene-request-data";
 import { RESIDUAL_SECONDS, residualMotion } from "./scene-residual-data";
 import { modelTeaching, requestTeaching, spatialTeaching } from "./scene-teaching";
-import { Scene2DRouter } from "./scenes-2d/Scene2DRouter";
-import { compute2DCanvasDataset, isMigrated2DScene } from "./scenes-2d/scene2dMath";
+import { compute2DSemanticKey, type Scene2DPlaybackHandle, Scene2DRouter } from "./scenes-2d/Scene2DRouter";
+import {
+  compute2DCanvasDataset,
+  isMigrated2DScene,
+  type Scene2DCanvasDataset,
+} from "./scenes-2d/scene2dMath";
 import {
   compute2DInferenceTeaching,
   compute2DMechanismCue,
@@ -81,6 +85,23 @@ type View = {
   setTpFocus?: (cell: TpCellSelection) => void;
   setDpExperiment?: (exp: DpExperiment) => void;
 };
+
+function sync2DHostDatasetDom(hostEl: HTMLDivElement | null, data: Scene2DCanvasDataset): void {
+  if (!hostEl) return;
+  const ds = hostEl.dataset;
+  ds.step = data.step;
+  ds.phase = data.phase;
+  ds.progress = data.progress;
+  ds.result = data.result;
+  if (data.mechanism !== undefined) ds.mechanism = data.mechanism;
+  else delete ds.mechanism;
+  if (data.arrived !== undefined) ds.arrived = data.arrived;
+  else delete ds.arrived;
+  if (data.applied !== undefined) ds.applied = data.applied;
+  else delete ds.applied;
+  if (data.landed !== undefined) ds.landed = data.landed;
+  else delete ds.landed;
+}
 
 export function WikiScene({ id, section }: { id: SceneLessonId; section?: number | undefined }) {
   const lesson = SCENE_LESSONS[id];
@@ -107,6 +128,9 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
   const residual = id === "model-compute" && (section === 0 || section === 3);
   const is2D = isMigrated2DScene(id, section);
   const [labState, setLabState] = useState<Scene2DLabState>(DEFAULT_SCENE_2D_STATE);
+  const labStateRef = useRef(labState);
+  labStateRef.current = labState;
+  const scene2DRef = useRef<Scene2DPlaybackHandle | null>(null);
   const patchLabState = useCallback(
     (patch: Partial<Scene2DLabState>) => setLabState((prev) => ({ ...prev, ...patch })),
     [],
@@ -202,6 +226,9 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
       : clipPosition(seconds, latest.current.fixedStep, latest.current.total);
   };
   const computeSemanticKey = (nextStep: number, nextProgress: number) => {
+    if (is2D) {
+      return compute2DSemanticKey(id, nextStep, nextProgress, labStateRef.current);
+    }
     if (mechanism && nextStep >= 2 && nextStep <= 3) {
       // The read cursor stops moving before the two DCP contributions are merged.
       if (nextStep === 3) {
@@ -266,20 +293,30 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
       timeTextRef.current.textContent = `${Math.floor(nextTime)} / ${latest.current.total}s`;
     }
   };
+  const sync2DFrameDom = (nextStep: number, nextProgress: number) => {
+    scene2DRef.current?.updateContinuous(nextProgress);
+    const lab = labStateRef.current;
+    sync2DHostDatasetDom(
+      host.current,
+      compute2DCanvasDataset(id, nextStep, nextProgress, lab.attnQ0, {
+        pcpMode: lab.pcpMode,
+        pdArchMode: lab.pdArchMode,
+        offloadHoldBarrier: lab.offloadHoldBarrier,
+      }),
+    );
+  };
   const seek = (seconds: number, forceCommit = false) => {
     const next = locate(seconds);
     position.current = next.time;
     syncScrubberDom(next.time, next.step, next.progress);
     if (is2D) {
-      semanticKeyRef.current = computeSemanticKey(next.step, next.progress);
-      setTime(next.time);
-      if (next.time === latest.current.total) setPlaying(false);
-      return;
+      sync2DFrameDom(next.step, next.progress);
+    } else {
+      touchCanvasSlot(slotIdRef.current);
+      if (!view.current) wakeMountRef.current?.();
+      view.current?.update(next.step);
+      view.current?.animate(next.progress);
     }
-    touchCanvasSlot(slotIdRef.current);
-    if (!view.current) wakeMountRef.current?.();
-    view.current?.update(next.step);
-    view.current?.animate(next.progress);
     const nextKey = computeSemanticKey(next.step, next.progress);
     const hitBoundary = next.time === 0 || next.time === latest.current.total;
     if (forceCommit || hitBoundary || nextKey !== semanticKeyRef.current) {
@@ -498,12 +535,15 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
     view.current?.animate(next.progress);
     syncScrubberDom(next.time, next.step, next.progress);
   }, [step, total]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sync scrubber DOM when host remounts across portal dock/undock.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sync scrubber & 2D DOM when host remounts across portal dock/undock.
   useEffect(() => {
     if (!hostEl) return;
     const next = locate(position.current);
     syncScrubberDom(next.time, next.step, next.progress);
-  }, [hostEl]);
+    if (is2D) {
+      sync2DFrameDom(next.step, next.progress);
+    }
+  }, [hostEl, isDockedHere, is2D]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: locate reads the latest fixed section without restarting the animation loop.
   useEffect(() => {
     if (!playing || status !== "ready" || !hostEl) return;
@@ -544,14 +584,18 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
         last = now;
         const drawStart = performance.now();
         const next = locate(position.current);
-        view.current?.update(next.step);
-        view.current?.animate(next.progress);
+        if (is2D) {
+          sync2DFrameDom(next.step, next.progress);
+        } else {
+          view.current?.update(next.step);
+          view.current?.animate(next.progress);
+        }
         fuse?.recordFrame(performance.now() - drawStart);
         syncScrubberDom(next.time, next.step, next.progress);
         // Zero React commits between discrete semantic transitions; publish only when
         // caption/readout semantics change or playback completes.
         const readKey = computeSemanticKey(next.step, next.progress);
-        if (is2D || readKey !== publishedRead || next.time === total) {
+        if (readKey !== publishedRead || next.time === total) {
           if (host.current && ringLen > 10) {
             const average = ringSum / ringLen;
             host.current.dataset.playbackFps = (1000 / average).toFixed(1);
@@ -620,7 +664,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
                 : inferenceTeaching(step, p),
             ]
           : isStrategy
-            ? [strategyTeaching(step, p, { tpFocus, dpExperiment })]
+            ? [strategyTeaching(step, p)]
             : mechanism
               ? [is2D ? compute2DMechanismTeaching(step, p, labState) : mechanismTeaching(step, p)]
               : id === "model-compute"
@@ -628,7 +672,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
                 : [0, 1, 2, 3].map((part) => requestTeaching(part, p)),
     );
     const cues = isStrategy
-      ? Array.from({ length: 101 }, (_, i) => strategyCue(step, i / 100, { tpFocus, dpExperiment }))
+      ? Array.from({ length: 101 }, (_, i) => strategyCue(step, i / 100))
       : mechanism
         ? Array.from({ length: 101 }, (_, i) =>
             is2D ? compute2DMechanismCue(step, i / 100, labState) : mechanismCue(step, i / 100),
@@ -641,19 +685,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
       cueTitle: [...new Set(cues.map((f) => f.title))],
       cueDetail: [...new Set(cues.map((f) => f.detail))],
     };
-  }, [
-    collective,
-    inference,
-    isStrategy,
-    mechanism,
-    id,
-    spatial,
-    step,
-    tpFocus,
-    dpExperiment,
-    is2D,
-    labState,
-  ]);
+  }, [collective, inference, isStrategy, mechanism, id, spatial, step, is2D, labState]);
   const teaching = collective
     ? collectiveTeaching(step, progress)
     : inference
@@ -868,6 +900,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
                   progress={progress}
                   labState={labState}
                   onPatchLabState={patchLabState}
+                  playbackRef={scene2DRef}
                   onSeek={(p) => {
                     setPlaying(false);
                     seek(p * total, true);

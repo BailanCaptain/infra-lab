@@ -176,12 +176,12 @@ export async function prepareCoverageReview(
   materialOptions?: CoverageMaterialOptions,
 ) {
   const store = new WorkflowStore(root);
-  return store.locked(() => {
+  return store.locked(async () => {
     const job = store.get(jobId);
     if (job.state !== "draft" || !job.origins.includes("gap")) throw new Error("不是可核对的覆盖诊断");
     const receipt = readReceipt(root, job);
     if (receipt.schemaVersion === 1) throw new Error("旧版诊断未记录材料范围，不能直接准备补料核对");
-    const snapshot = readKnowledgeSnapshotInLock(root);
+    const snapshot = await readKnowledgeSnapshotInLock(root);
     if (snapshot.revision !== receipt.revision) throw new Error("知识版本已变化，需重新判定");
     const gap = listGaps(root).find((g) => g.key === receipt.gapKey);
     if (!gap || digest(JSON.stringify(gap.occurrences)) !== receipt.observationHash)
@@ -308,8 +308,8 @@ export async function assessGap(
     ),
   };
   const store = new WorkflowStore(root);
-  const assertCurrent = () => {
-    if (readKnowledgeSnapshotInLock(root).revision !== snapshot.revision)
+  const assertCurrent = async () => {
+    if ((await readKnowledgeSnapshotInLock(root)).revision !== snapshot.revision)
       throw new Error("知识版本已变化，判定保留为失败，需重新核对");
     const currentGap = listGaps(root).find((g) => g.key === key);
     if (!currentGap || digest(JSON.stringify(currentGap.occurrences)) !== observationHash)
@@ -317,8 +317,8 @@ export async function assessGap(
   };
   const job = await store.enqueue(work, policy);
   if (job.state === "draft")
-    return store.locked(() => {
-      assertCurrent();
+    return store.locked(async () => {
+      await assertCurrent();
       return { ok: true, ...readReceipt(root, job) };
     });
   const attempt = await store.claim(job.id, deps.retry);
@@ -422,8 +422,8 @@ export async function assessGap(
         usage,
         artifacts: { [paths.input]: digest(requestText), [paths.result]: digest(output) },
       },
-      () => {
-        assertCurrent();
+      async () => {
+        await assertCurrent();
         atomicText(localFile(root, `wiki/${paths.result}`), output);
       },
     );

@@ -8,9 +8,10 @@ export const TP_KIND = 5,
   DP_KIND = 6,
   EP_KIND = 7;
 export const isStrategyKind = (kind: number) => kind >= TP_KIND && kind <= EP_KIND;
-export const STRATEGY_SECONDS: Record<number, number> = { 5: 48, 6: 48, 7: 48 };
+export const STRATEGY_SECONDS: Record<number, number> = { 5: 36, 6: 38, 7: 40 };
+export const strategySeconds = (kind: number): number => STRATEGY_SECONDS[kind] ?? 36;
 export const STRATEGY_BOUNDARIES: Record<number, number[]> = {
-  5: [0, 0.26, 0.54, 0.8, 1],
+  5: [0, 0.15, 0.54, 0.8, 1],
   6: [0, 0.18, 0.38, 0.58, 0.8, 1],
   7: [0, 0.16, 0.28, 0.4, 0.54, 0.66, 0.84, 1],
 };
@@ -93,11 +94,11 @@ export function tpMotion(progress: number) {
   return {
     phase,
     local,
-    reveal: phase > 0 ? 1 : 0.72 + 0.28 * span(local, 0, 0.22),
-    split: phase > 0 ? 1 : span(local, 0.22, 0.48),
-    land: phase > 0 ? 1 : span(local, 0.54, 0.92),
-    expand: phase < 1 ? 0 : phase > 1 ? 1 : span(local, 0, 0.16),
-    partial: phase < 1 ? 0 : phase > 1 ? 1 : span(local, 0.2, 0.92),
+    reveal: phase > 0 ? 1 : 0.72 + 0.28 * span(local, 0, 0.08),
+    split: phase > 0 ? 1 : span(local, 0.08, 0.44),
+    land: phase > 0 ? 1 : span(local, 0.44, 0.96),
+    expand: phase < 1 ? 0 : phase > 1 ? 1 : span(local, 0, 0.24),
+    partial: phase < 1 ? 0 : phase > 1 ? 1 : span(local, 0.26, 0.92),
     gather: phase < 2 ? 0 : phase > 2 ? 1 : span(local, 0, 0.3),
     sum: phase < 2 ? 0 : phase > 2 ? 1 : span(local, 0.36, 0.94),
     broadcast: phase < 3 ? 0 : span(local, 0.08, 0.7),
@@ -235,10 +236,10 @@ export function dpMotion(progress: number, experiment: DpExperiment = DP_PRESETS
   return {
     phase,
     local,
-    reveal: 0.72 + 0.28 * prelude(0, 0.17),
-    copy: prelude(0.17, 0.35),
-    cut: prelude(0.37, 0.55),
-    land: prelude(0.57, 0.95),
+    reveal: 0.72 + 0.28 * prelude(0, 0.12),
+    copy: prelude(0.08, 0.3),
+    cut: prelude(0.3, 0.52),
+    land: prelude(0.52, 0.96),
     arrive: [arrive(1), arrive(2)],
     score: [score(1), score(2)],
     route: [route(1), route(2)],
@@ -314,9 +315,9 @@ export function epMotion(progress: number) {
     phase,
     local,
     // Phase 0: 288 routed experts already visible at t=0 -> settle -> slice into 16 × 18 -> fly and land permanently on Cards 0–15.
-    reveal: 0.72 + 0.28 * prelude(0, 0.2),
-    cut: prelude(0.2, 0.5),
-    land: prelude(0.52, 0.96),
+    reveal: 0.72 + 0.28 * prelude(0, 0.12),
+    cut: prelude(0.08, 0.44),
+    land: prelude(0.44, 0.96),
     // Phase 1: every TP card first computes [4,288] FP32 router logits, then MC2 prepare pads (4 valid + 4 pad)
     // and slices [hidden, logits] together to [1,H] & [1,288] per card with zero communication.
     show: phase < 1 ? 0 : phase > 1 ? 1 : span(local, 0, 0.16),

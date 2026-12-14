@@ -5,25 +5,13 @@ import { pdRequestShape } from "../../../sim/modelspec/pdPayload";
 import { unsupportedClock } from "../../../sim/pareto/a3/clockSupport";
 import { findReferences, type PerformanceReference, studyEvidence } from "../../../sim/pareto/a3/evidence";
 import { measuredScale } from "../../../sim/pareto/a3/measuredScale";
-import { example, type Goal, models, pairedQuota, planCapacity } from "../../../sim/pareto/a3/planning";
+import { type Goal, models, pairedQuota, planCapacity } from "../../../sim/pareto/a3/planning";
 import { countLatency } from "../../../sim/pareto/a3/serviceWindow";
 import { sizePools } from "../../../sim/pareto/pdCapacity";
 import { baseline, type Plan, type Solution } from "./plan";
+import { defaultLoad, validWorkload, type Workload } from "./workload";
 
-/** One client cap across the entire service, including all replicas and pools. */
-export type Workload = Omit<Goal, "model" | "device"> & { concurrency: number };
-export const defaultLoad: Workload = {
-  input: example.input,
-  output: example.output,
-  first: example.first,
-  next: example.next,
-  qps: example.qps,
-  reserve: example.reserve,
-  budget: example.budget,
-  percentile: example.percentile,
-  isolated: false,
-  concurrency: 8,
-};
+export { defaultLoad, validWorkload, type Workload };
 export function referenceSettings(m: Model, w: Workload): Partial<Plan> {
   const id = baseline(m);
   if (!id || !validWorkload(w)) return {};
@@ -68,24 +56,6 @@ export function referenceSettings(m: Model, w: Workload): Partial<Plan> {
     numSpecTokens: undefined,
     speculativeConfig: undefined,
   };
-}
-export function validWorkload(w: Workload) {
-  const length = w.input + w.output;
-  const integers = [w.budget, w.input, w.output, w.concurrency];
-  if (
-    !integers.every((n) => Number.isSafeInteger(n) && n >= 1) ||
-    w.budget > 100000 ||
-    w.concurrency > 65536 ||
-    ![w.first, w.next, w.qps].every((n) => Number.isFinite(n) && n >= 0.001 && n <= 1e7) ||
-    !Number.isFinite(w.reserve) ||
-    w.reserve < 0 ||
-    w.reserve > 90 ||
-    (w.percentile !== "P95" && w.percentile !== "P50") ||
-    typeof w.isolated !== "boolean" ||
-    length > 1048576
-  )
-    return false;
-  return true;
 }
 /** Client slots are dealt round-robin across identical replicas, as in
  * fleet.ts: the first `concurrency % instances` replicas take one more. */

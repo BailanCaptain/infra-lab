@@ -1,8 +1,38 @@
-import { studioSessionKey } from "../tools/studio/session";
 import "../../design/tools.css";
-import { Component, type ReactNode, useState } from "react";
-import { useLocation } from "react-router";
-import { Studio } from "../tools/studio/Studio";
+import { Component, type ComponentType, lazy, type ReactNode, Suspense, useState } from "react";
+import { useLocation, useSearchParams } from "react-router";
+import type { StandaloneDiagnosticShellProps } from "../tools/StandaloneDiagnosticShell";
+import { resolveStandaloneDiagnosticTask, STANDALONE_TASK_TITLES } from "../tools/studio/navigation-meta";
+import { readSession, studioSessionKey } from "../tools/studio/session";
+
+let cachedStudio: ComponentType<{ modelOnly?: boolean }> | null = null;
+let cachedStandaloneShell: ComponentType<StandaloneDiagnosticShellProps> | null = null;
+
+const loadStudio = async () => {
+  const mod = await import("../tools/studio/Studio");
+  cachedStudio = mod.Studio;
+  return { default: mod.Studio };
+};
+
+const loadStandaloneShell = async () => {
+  const mod = await import("../tools/StandaloneDiagnosticShell");
+  cachedStandaloneShell = mod.StandaloneDiagnosticShell;
+  return { default: mod.StandaloneDiagnosticShell };
+};
+
+const createLazyStudio = () => lazy(loadStudio);
+const createLazyStandaloneShell = () => lazy(loadStandaloneShell);
+let LazyStudio = createLazyStudio();
+let LazyStandaloneDiagnosticShell = createLazyStandaloneShell();
+
+export async function preloadToolsRouteModules(
+  scope: "all" | "standalone" | "studio" = "all",
+): Promise<void> {
+  const tasks: Array<Promise<unknown>> = [];
+  if (scope === "all" || scope === "studio") tasks.push(loadStudio());
+  if (scope === "all" || scope === "standalone") tasks.push(loadStandaloneShell());
+  await Promise.all(tasks);
+}
 
 type ActiveToolTab = string;
 export interface ToolTabErrorBoundaryProps {
@@ -99,17 +129,54 @@ export class ToolTabErrorBoundary extends Component<ToolTabErrorBoundaryProps, T
 
 export function ToolsPage() {
   const location = useLocation();
+  const [params] = useSearchParams();
   const [retry, attempt] = useState(0);
+  const [upgradedSession, setUpgradedSession] = useState<string | null>(null);
   const session = studioSessionKey(location);
+  const hasSavedSession = Boolean(readSession(session));
+  const standaloneTask = resolveStandaloneDiagnosticTask(params, hasSavedSession);
+  const useStandalone = standaloneTask !== null && upgradedSession !== session;
+
+  if (useStandalone) {
+    const ShellComp = cachedStandaloneShell ?? LazyStandaloneDiagnosticShell;
+    return (
+      <ToolTabErrorBoundary
+        tabId={`diagnostic-${standaloneTask}`}
+        tabLabel={STANDALONE_TASK_TITLES[standaloneTask]}
+        activeTab={`${session}:${standaloneTask}`}
+        retryCount={retry}
+        onRetry={() => {
+          LazyStandaloneDiagnosticShell = createLazyStandaloneShell();
+          attempt((n) => n + 1);
+        }}
+      >
+        <Suspense fallback={<p role="status">正在加载{STANDALONE_TASK_TITLES[standaloneTask]}…</p>}>
+          <ShellComp
+            key={`${session}-${retry}`}
+            task={standaloneTask}
+            onUpgradeToStudio={() => setUpgradedSession(session)}
+            onPreloadStudio={() => void loadStudio()}
+          />
+        </Suspense>
+      </ToolTabErrorBoundary>
+    );
+  }
+
+  const StudioComp = cachedStudio ?? LazyStudio;
   return (
     <ToolTabErrorBoundary
       tabId="studio"
       tabLabel="推理工作台"
       activeTab={session}
       retryCount={retry}
-      onRetry={() => attempt((n) => n + 1)}
+      onRetry={() => {
+        LazyStudio = createLazyStudio();
+        attempt((n) => n + 1);
+      }}
     >
-      <Studio key={session + "-" + retry} />
+      <Suspense fallback={<p role="status">正在加载推理工作台…</p>}>
+        <StudioComp key={session + "-" + retry} />
+      </Suspense>
     </ToolTabErrorBoundary>
   );
 }

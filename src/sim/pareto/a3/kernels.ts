@@ -1,4 +1,8 @@
-import raw from "./kernels.json";
+import {
+  createSimJsonLoader,
+  createSyncedArrayBinding,
+  type SimJsonLoaderOptions,
+} from "../../shared/simJsonLoader";
 import profile from "./profile.json";
 
 export type Kernel =
@@ -23,17 +27,46 @@ export type Kernel =
   | "allGather"
   | "reduceScatter";
 export type Curve = [source: number, sizes: number[], timesUs: number[]];
+export type KernelSource = {
+  version: string;
+  operator: string;
+  points: number;
+  profilingOnly?: boolean;
+};
+
 interface Table {
   schema: number;
   revision: string;
-  sources: { version: string; operator: string; points: number; profilingOnly?: boolean }[];
+  sources: KernelSource[];
   mc2: Record<number, Record<"dispatch" | "combine", { source: number; us: number }>>;
   curves: Record<string, Curve[]>;
 }
-const bank = raw as unknown as Table;
-if (bank.schema !== 2 || bank.revision !== profile.revision) throw Error("A3 算子表版本不一致");
-export const kernelRevision = bank.revision;
-export const kernelSources = bank.sources;
+
+const kernelsAssetUrl = new URL("./kernels.json", import.meta.url);
+
+export const kernelsLoader = createSimJsonLoader<Table>("kernels", kernelsAssetUrl, (raw) => {
+  const bank = raw as unknown as Table;
+  if (!bank || bank.schema !== 2 || bank.revision !== profile.revision) {
+    throw Error("A3 算子表版本不一致");
+  }
+  return bank;
+});
+
+function getBank(): Table {
+  return kernelsLoader.getOrThrow();
+}
+
+export const ensureKernelsLoaded = (opts?: SimJsonLoaderOptions): Promise<Table> =>
+  kernelsLoader.ensureLoaded(opts);
+export const isKernelsLoaded = (): boolean => kernelsLoader.isLoaded();
+export const tryGetKernels = (opts?: SimJsonLoaderOptions): Table | null => kernelsLoader.tryGet(opts);
+export const getKernelSources = (opts?: SimJsonLoaderOptions): readonly KernelSource[] =>
+  kernelsLoader.tryGet(opts)?.sources ?? [];
+
+export const kernelRevision = profile.revision;
+export const kernelSources: readonly KernelSource[] = createSyncedArrayBinding(kernelsLoader, () =>
+  getKernelSources(),
+);
 
 export interface KernelHit {
   source: number;
@@ -68,7 +101,7 @@ export function resolveCurve(curves: readonly Curve[], rows: number, maxRatio = 
 }
 
 export function lookupKernel(kernel: Kernel, dims: readonly number[], rows: number): KernelHit | undefined {
-  const curves = bank.curves[kernel + ":" + dims.join(":")];
+  const curves = getBank().curves[kernel + ":" + dims.join(":")];
   return curves && resolveCurve(curves, rows);
 }
 
@@ -82,7 +115,7 @@ export function hcProxy(
   hidden: number,
   rows: number,
 ): ProxyHit | undefined {
-  const curves = bank.curves[[op, streams, hidden].join(":")];
+  const curves = getBank().curves[[op, streams, hidden].join(":")];
   const hit = curves && resolveCurve(curves, rows, Infinity);
   if (!hit) return;
   const range = hit.upper > 2 * hit.lower ? `，跨 ${hit.lower}～${hit.upper} 行宽区间` : "";
@@ -103,7 +136,7 @@ export function mc2Proxy(
   transportUs: number,
   referenceUs: number,
 ): ProxyHit | undefined {
-  const row = bank.mc2[ranks]?.[kind];
+  const row = getBank().mc2[ranks]?.[kind];
   if (!row) return;
   return {
     source: row.source,
@@ -126,7 +159,7 @@ export function sparseProxy(
   pooling = 1,
   regrouped = false,
 ): ProxyHit | undefined {
-  const curves = bank.curves[kernel + ":" + dims.join(":")];
+  const curves = getBank().curves[kernel + ":" + dims.join(":")];
   const hit = curves && resolveCurve(curves, m);
   if (!hit) return;
   const pooled = pooling > 1;
@@ -149,7 +182,7 @@ export function kdaProxy(kernel: "recurrent" | "chunk", dims: number[], m: numbe
   const high = neighbours[j]!,
     low = high === heads ? high : neighbours[j - 1]!;
   function cost(h: number) {
-    const curves = bank.curves[kernel + ":" + [h, ...dims.slice(1)].join(":")];
+    const curves = getBank().curves[kernel + ":" + [h, ...dims.slice(1)].join(":")];
     return curves && resolveCurve(curves, m, 4);
   }
   const a = cost(low),
@@ -176,7 +209,7 @@ export function convProxy(width: number, taps: number, m: number): ProxyHit | un
  * exposing the mutable bank or mixing operator layouts. */
 export function smallMatrices(kernel: "mm8" | "mm16") {
   const result: { source: number; k: number; n: number; rows: number; us: number }[] = [];
-  for (const [signature, curves] of Object.entries(bank.curves)) {
+  for (const [signature, curves] of Object.entries(getBank().curves)) {
     if (!signature.startsWith(kernel + ":")) continue;
     const [, inner, width] = signature.split(":");
     const k = Number(inner),

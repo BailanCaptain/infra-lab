@@ -1,7 +1,6 @@
 import { type ReaderPageEvidence, readerPageEvidenceSchema } from "./evidence-schema";
 import { unpackCompiledNode } from "./hast-pack";
 import { deriveParamDisplayTitle, pageDisplayTitle } from "./param-display";
-import { deserializeSearchIndex, type Index, validateSearchIndexEnvelope } from "./retrieve";
 import {
   type CompiledNode,
   extractReaderGraph,
@@ -14,6 +13,15 @@ import {
   readerSnapshotSchema,
   type SkippedPage,
 } from "./schema";
+import { deserializeSearchIndex, type Index, validateSearchIndexEnvelope } from "./search-core";
+import { createTieredIndexSession, type TieredIndexSession } from "./tiered-index";
+
+export type ReaderRegistryEntry = RegistryEntry & { readonly hasSources?: boolean | undefined };
+
+export interface ReaderStoreSearchLoaders {
+  readonly loadSearchTier0?: ((revision: string) => Promise<unknown>) | undefined;
+  readonly loadSearchShard?: ((bucketHex: string, revision: string) => Promise<unknown>) | undefined;
+}
 
 export interface WikiPage {
   fm: RegistryEntry;
@@ -39,10 +47,11 @@ function warnSkipped(skipped: SkippedPage[]): void {
 /** Atomic reader state, including its identity. It survives SPA route remounts. */
 export function createReaderStore(
   initial: unknown,
-  loadPage?: (id: string) => Promise<unknown>,
-  loadSearchIndex?: () => Promise<unknown>,
+  loadPage?: (id: string, revision?: string) => Promise<unknown>,
+  loadSearchIndex?: (revision?: string) => Promise<unknown>,
   loadPageEvidence?: (id: string, revision: string) => Promise<unknown>,
-  loadWikiGraph?: () => Promise<unknown>,
+  loadWikiGraph?: (revision?: string) => Promise<unknown>,
+  searchLoaders?: ReaderStoreSearchLoaders,
 ) {
   const prepare = (input: unknown, mode: "build" | "local", lazy = false) => {
     const parsedManifest = lazy ? readerManifestSchema.parse(input) : undefined;
@@ -55,14 +64,14 @@ export function createReaderStore(
         }
       : readerSnapshotSchema.parse(input);
     const texts = new Map(snapshot.pageTexts.map((p) => [p.file, p]));
-    const normalizedPages = snapshot.registry.pages.map((p) => {
+    const normalizedPages: ReaderRegistryEntry[] = snapshot.registry.pages.map((p) => {
       if (p.displayTitle) return p;
       const raw = texts.get(p.file)?.text;
       if (!raw) return p;
       const derived = deriveParamDisplayTitle(p, raw);
       return derived !== p.title ? { ...p, displayTitle: derived } : p;
     });
-    const pages = [...normalizedPages].sort((a, b) =>
+    const pages: ReaderRegistryEntry[] = [...normalizedPages].sort((a, b) =>
       pageDisplayTitle(a).localeCompare(pageDisplayTitle(b), "en"),
     );
     const skippedSet = new Set(snapshot.skipped.map((p) => p.id));
@@ -87,6 +96,7 @@ export function createReaderStore(
       lazy,
       serializedIndex: snapshot.searchIndex,
       index: undefined as Index | undefined,
+      tieredSession: undefined as TieredIndexSession | undefined,
       graph: lazy ? (undefined as ReaderGraph | undefined) : extractReaderGraph(snapshot.revision, pages),
       canonicalIdByRouteId,
       evidenceById: new Map<string, ReaderPageEvidence>(),
@@ -102,6 +112,10 @@ export function createReaderStore(
     };
   };
   let current = prepare(initial, "build", !!loadPage);
+  const buildRevision = current.state.revision;
+  const isAcceptableLoadedRevision = (loadedRev: string, expectedRev: string): boolean =>
+    loadedRev === expectedRev ||
+    (expectedRev !== buildRevision && current.state.mode === "local" && loadedRev === buildRevision);
   warnSkipped(current.skipped);
   let generation = 0;
   const listeners = new Set<() => void>();
@@ -114,7 +128,12 @@ export function createReaderStore(
   let pendingIndex: { revision: string; task: Promise<Index> } | undefined;
   let pendingGraph: { revision: string; task: Promise<ReaderGraph> } | undefined;
   const install = (input: unknown) => {
-    const next = prepare(input, "local");
+    const isLiveManifest =
+      typeof input === "object" &&
+      input !== null &&
+      !Array.isArray(input) &&
+      (input as Record<string, unknown>).kind === "manifest";
+    const next = prepare(input, "local", isLiveManifest);
     generation++;
     if (next.state.revision === current.state.revision) {
       if (!current.serializedIndex && next.serializedIndex) {
@@ -129,9 +148,19 @@ export function createReaderStore(
       let pagesChanged = false;
       if (
         next.state.pages.length === current.state.pages.length &&
-        next.state.pages.some((p, i) => p.displayTitle !== current.state.pages[i]?.displayTitle)
+        next.state.pages.some(
+          (p, i) =>
+            p.displayTitle !== current.state.pages[i]?.displayTitle ||
+            (p.hasSources !== undefined && p.hasSources !== current.state.pages[i]?.hasSources),
+        )
       ) {
-        pages = next.state.pages;
+        pages = next.state.pages.map((p, i) => {
+          const prev = current.state.pages[i];
+          if (!prev) return p;
+          return current.byId.has(p.id)
+            ? prev
+            : { ...prev, ...p, sources: prev.sources.length ? prev.sources : p.sources };
+        });
         pagesChanged = true;
       }
       if (!next.lazy && current.lazy) {
@@ -175,23 +204,24 @@ export function createReaderStore(
   const commitLoadedPage = (
     canonicalId: string,
     revision: string,
-    fallbackFm: RegistryEntry,
+    fallbackFm: ReaderRegistryEntry,
     page: ReturnType<typeof readerPageSchema.parse>,
   ) => {
     if (current.state.revision !== revision || current.byId.has(canonicalId)) return;
     const latestFm = current.state.pages.find((p) => p.id === canonicalId) ?? fallbackFm;
-    if (page.revision !== revision || page.file !== latestFm.file) {
+    if (!isAcceptableLoadedRevision(page.revision, revision) || page.file !== latestFm.file) {
       throw new Error("正文版本与目录不一致，请刷新知识库。");
     }
     const compiled =
       page.compiled ??
       (page.packedCompiled !== undefined ? unpackCompiledNode(page.packedCompiled) : undefined);
     const rawSources = page.rawSources ?? latestFm.rawSources;
+    const { hasSources: _manifestHasSources, ...baseFm } = latestFm;
     let hydratedFm: RegistryEntry = {
-      ...latestFm,
-      sources: page.sources ?? latestFm.sources,
-      relations: page.relations ?? latestFm.relations,
-      backlinks: page.backlinks ?? latestFm.backlinks,
+      ...baseFm,
+      sources: page.sources ?? baseFm.sources,
+      relations: page.relations ?? baseFm.relations,
+      backlinks: page.backlinks ?? baseFm.backlinks,
       ...(rawSources !== undefined ? { rawSources } : {}),
     };
     if (!hydratedFm.displayTitle && page.text) {
@@ -219,19 +249,19 @@ export function createReaderStore(
   const fetchParsedPage = (
     canonicalId: string,
     revision: string,
-    fallbackFm: RegistryEntry,
+    fallbackFm: ReaderRegistryEntry,
   ): Promise<ReturnType<typeof readerPageSchema.parse> | undefined> => {
     const cached = current.prefetchedPages.get(canonicalId);
     if (cached) return Promise.resolve(cached);
     const key = `${revision}/${canonicalId}`;
     const existing = pendingPrefetch.get(key);
     if (existing) return existing;
-    const task = loadPage!(canonicalId)
+    const task = loadPage!(canonicalId, revision)
       .then((input) => {
         if (current.state.revision !== revision || current.byId.has(canonicalId)) return undefined;
         const parsed = readerPageSchema.parse(input);
         const latestFm = current.state.pages.find((p) => p.id === canonicalId) ?? fallbackFm;
-        if (parsed.revision !== revision || parsed.file !== latestFm.file) {
+        if (!isAcceptableLoadedRevision(parsed.revision, revision) || parsed.file !== latestFm.file) {
           throw new Error("正文版本与目录不一致，请刷新知识库。");
         }
         current.prefetchedPages.set(canonicalId, parsed);
@@ -285,7 +315,7 @@ export function createReaderStore(
     }
     const revision = current.state.revision;
     if (pendingIndex?.revision === revision) return pendingIndex.task;
-    const task = loadSearchIndex()
+    const task = loadSearchIndex(revision)
       .then(
         (input): Promise<Index> | Index => {
           if (current.state.revision !== revision) return ensureSearchIndex();
@@ -308,6 +338,31 @@ export function createReaderStore(
       });
     pendingIndex = { revision, task };
     return task;
+  };
+  const hasInMemorySearchIndex = (rev?: string): boolean => {
+    const targetRev = rev ?? current.state.revision;
+    return (
+      current.state.revision === targetRev &&
+      (current.index !== undefined || current.serializedIndex !== undefined)
+    );
+  };
+  const ensureTieredSearchSession = (): TieredIndexSession | null => {
+    if (!searchLoaders?.loadSearchTier0 || !searchLoaders?.loadSearchShard) return null;
+    if (current.tieredSession && current.tieredSession.revision === current.state.revision) {
+      return current.tieredSession;
+    }
+    const revision = current.state.revision;
+    const loadTier0 = searchLoaders.loadSearchTier0;
+    const loadShard = searchLoaders.loadSearchShard;
+    const session = createTieredIndexSession({
+      expectedRevision: revision,
+      fallbackRevision:
+        revision !== buildRevision && current.state.mode === "local" ? buildRevision : undefined,
+      loadTier0: () => loadTier0(revision),
+      loadShard: (bucketHex) => loadShard(bucketHex, session.revision ?? revision),
+    });
+    current.tieredSession = session;
+    return session;
   };
   const ensurePageEvidence = (id: string): Promise<ReaderPageEvidence> => {
     const canonicalId = current.canonicalIdByRouteId.get(id);
@@ -347,12 +402,12 @@ export function createReaderStore(
     }
     const revision = current.state.revision;
     if (pendingGraph?.revision === revision) return pendingGraph.task;
-    const task = loadWikiGraph()
+    const task = loadWikiGraph(revision)
       .then(
         (input): Promise<ReaderGraph> | ReaderGraph => {
           if (current.state.revision !== revision) return ensureWikiGraph();
           const parsed = readerGraphSchema.parse(input);
-          if (parsed.revision !== revision) {
+          if (!isAcceptableLoadedRevision(parsed.revision, revision)) {
             throw new Error("知识图谱版本与目录不一致，请刷新知识库。");
           }
           current.graph = parsed;
@@ -391,6 +446,8 @@ export function createReaderStore(
     install,
     ensurePage,
     ensureSearchIndex,
+    hasInMemorySearchIndex,
+    ensureTieredSearchSession,
     ensurePageEvidence,
     ensureWikiGraph,
     async refresh(load: () => Promise<unknown>, signal?: AbortSignal): Promise<boolean> {

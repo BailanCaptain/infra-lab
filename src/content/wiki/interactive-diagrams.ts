@@ -1,24 +1,14 @@
-import type { ComponentType } from "react";
-import { AclGraphModeInteractive } from "./AclGraphModeInteractive";
-import { ChunkedPrefillInteractive } from "./ChunkedPrefillInteractive";
+import { type ComponentType, type LazyExoticComponent, lazy } from "react";
 import {
+  ACL_GRAPH_MODE_BUDGET_APPROVED_SHA256,
+  CHUNKED_PREFILL_BUDGET_GAME_APPROVED_SHA256,
   CONTEXT_PARALLEL_FIG_INTERLEAVE_SLOTS_APPROVED_SHA256,
-  CpInterleaveSlotsInteractive,
-} from "./CpInterleaveSlotsInteractive";
-import {
   MEM_PROF_FIG_QWEN3_WATERFALL_APPROVED_SHA256,
-  MemProfWaterfallInteractive,
-} from "./MemProfWaterfallInteractive";
-import { MOE_ROUTER_CALC_QWEN3_APPROVED_SHA256, MoeRouterCalcInteractive } from "./MoeRouterCalcInteractive";
-import {
+  MOE_ROUTER_CALC_QWEN3_APPROVED_SHA256,
   ROOFLINE_MATMUL_INTENSITY_APPROVED_SHA256,
-  RooflineMatmulInteractive,
-} from "./RooflineMatmulInteractive";
-import {
   SPECULATIVE_DECODING_APPROVED_SHA256,
-  SpeculativeDecodingInteractive,
-} from "./SpeculativeDecodingInteractive";
-import { TOKEN_BPE_APPROVED_SHA256, TokenBpeInteractive } from "./TokenBpeInteractive";
+  TOKEN_BPE_APPROVED_SHA256,
+} from "./interactive-diagram-hashes";
 import type { InteractiveDiagramProps } from "./WikiEduSandboxShell";
 
 const K = new Uint32Array([
@@ -106,17 +96,21 @@ export interface InteractiveDiagramRegistration {
   readonly id: string;
   /** 绑定人工审定时对应静态 SVG（LF 归一后）的精确 SHA-256；候选预览或正式图变更时自动退回真实静态 SVG */
   readonly approvedSvgSha256: string;
-  readonly Component: ComponentType<InteractiveDiagramProps>;
+  readonly kickerTag: string;
+  readonly kickerTitle: string;
+  readonly question: string;
+  readonly toolbarLabel: string;
+  /** 对应各沙盘默认首帧舞台精确宽高比，确保 Suspense 替换零跳动 */
+  readonly stageAspectRatio: string;
+  readonly Component: LazyExoticComponent<ComponentType<InteractiveDiagramProps>>;
+  readonly preload: () => Promise<void>;
 }
 
 const VALID_DIAGRAM_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
-export const CHUNKED_PREFILL_BUDGET_GAME_APPROVED_SHA256 =
-  "6104ef044abcbb31394d3c5d10d1c7c20788ab4c1735eb4367968573e5a6b1e7";
-export const ACL_GRAPH_MODE_BUDGET_APPROVED_SHA256 =
-  "919524920ff9b4f53d4ee50cbb9cb8c96da51eefb4f2ca1cf07343004b773a77";
-
 export {
+  ACL_GRAPH_MODE_BUDGET_APPROVED_SHA256,
+  CHUNKED_PREFILL_BUDGET_GAME_APPROVED_SHA256,
   CONTEXT_PARALLEL_FIG_INTERLEAVE_SLOTS_APPROVED_SHA256,
   MEM_PROF_FIG_QWEN3_WATERFALL_APPROVED_SHA256,
   MOE_ROUTER_CALC_QWEN3_APPROVED_SHA256,
@@ -125,9 +119,59 @@ export {
   TOKEN_BPE_APPROVED_SHA256,
 };
 
+interface LazyInteractiveDiagramEntry {
+  readonly Component: LazyExoticComponent<ComponentType<InteractiveDiagramProps>>;
+  readonly preload: () => Promise<void>;
+}
+
+function createLazyInteractiveDiagram(
+  loader: () => Promise<{ default: ComponentType<InteractiveDiagramProps> }>,
+): LazyInteractiveDiagramEntry {
+  let resolved: { default: ComponentType<InteractiveDiagramProps> } | undefined;
+  let inflight: Promise<{ default: ComponentType<InteractiveDiagramProps> }> | undefined;
+
+  const loadModule = (): Promise<{ default: ComponentType<InteractiveDiagramProps> }> => {
+    if (resolved) return Promise.resolve(resolved);
+    if (!inflight) {
+      inflight = loader()
+        .then((mod) => {
+          resolved = mod;
+          return mod;
+        })
+        .catch((err: unknown) => {
+          inflight = undefined;
+          throw err;
+        });
+    }
+    return inflight;
+  };
+
+  const Component = lazy(() => {
+    if (resolved) {
+      const mod = resolved;
+      return {
+        // biome-ignore lint/suspicious/noThenProperty: React 19 lazy() requires a synchronous Thenable after preload during Vitest SSR renderToStaticMarkup
+        then(onfulfilled) {
+          return Promise.resolve(onfulfilled ? onfulfilled(mod) : (mod as never));
+        },
+      } as PromiseLike<{ default: ComponentType<InteractiveDiagramProps> }> as Promise<{
+        default: ComponentType<InteractiveDiagramProps>;
+      }>;
+    }
+    return loadModule();
+  });
+
+  const preload = async (): Promise<void> => {
+    await loadModule();
+  };
+
+  return { Component, preload };
+}
+
 /**
  * 人工代码审查的编译期静态白名单注册表（精选 8 座高直觉几何交互沙盘）：
  * 仅保留真正具备动态图形因果且零事实偏差的交互组件；其余 25 张已退回或重绘为高清静态 SVG。
+ * 8 座沙盘全部通过 React.lazy 按需独立拆包，常规无沙盘 Wiki 页零静态导入开销。
  */
 const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistration> = new Map([
   [
@@ -135,7 +179,14 @@ const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistratio
     {
       id: "chunked-prefill-fig-budget-game",
       approvedSvgSha256: CHUNKED_PREFILL_BUDGET_GAME_APPROVED_SHA256,
-      Component: ChunkedPrefillInteractive,
+      kickerTag: "连续调参权衡",
+      kickerTitle: "Chunked Prefill（6,000 词长提问 × 预算与投机槽位跷跷板）",
+      question: "一条 6,000 字长提问插队时，把预算切薄为什么能让老用户更丝滑、却把新请求首字推晚？",
+      toolbarLabel: "Chunked Prefill 预算、并发与投机槽位控制",
+      stageAspectRatio: "840 / 246",
+      ...createLazyInteractiveDiagram(() =>
+        import("./ChunkedPrefillInteractive").then((m) => ({ default: m.ChunkedPrefillInteractive })),
+      ),
     },
   ],
   [
@@ -143,7 +194,14 @@ const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistratio
     {
       id: "acl-graph-fig-mode-budget",
       approvedSvgSha256: ACL_GRAPH_MODE_BUDGET_APPROVED_SHA256,
-      Component: AclGraphModeInteractive,
+      kickerTag: "交互沙盘 · 910B3 实测显存账",
+      kickerTitle: "ACLGraph 图捕获 × gpu_memory_utilization (u)",
+      question: "为什么把 u 调高到 0.90 过了试跑与分段图，却在 FULL 录图期 OOM？",
+      toolbarLabel: "ACLGraph 捕获模式、实测机型与显存利用率沙盘控制",
+      stageAspectRatio: "840 / 272",
+      ...createLazyInteractiveDiagram(() =>
+        import("./AclGraphModeInteractive").then((m) => ({ default: m.AclGraphModeInteractive })),
+      ),
     },
   ],
   [
@@ -151,7 +209,14 @@ const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistratio
     {
       id: "token-bpe",
       approvedSvgSha256: TOKEN_BPE_APPROVED_SHA256,
-      Component: TokenBpeInteractive,
+      kickerTag: "交互沙盘 · 逐对归并演化",
+      kickerTitle: "字节级 BPE 分词（每步仅合并排名最前的 1 对）",
+      question: "为什么常见词能合并成 1 个编号，生僻字却会停在半字字节且永不报未知词？",
+      toolbarLabel: "字节级 BPE 逐轮合并控制",
+      stageAspectRatio: "840 / 244",
+      ...createLazyInteractiveDiagram(() =>
+        import("./TokenBpeInteractive").then((m) => ({ default: m.TokenBpeInteractive })),
+      ),
     },
   ],
   [
@@ -159,7 +224,14 @@ const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistratio
     {
       id: "moe-router-calc-qwen3",
       approvedSvgSha256: MOE_ROUTER_CALC_QWEN3_APPROVED_SHA256,
-      Component: MoeRouterCalcInteractive,
+      kickerTag: "交互沙盘 · 路由手算推演",
+      kickerTitle: "稀疏 MoE 路由手算（Qwen3-30B-A3B 标准 Softmax Top-k）",
+      question: "一层放了上百个专家权重，为什么每个词算起来却跟小模型一样快？",
+      toolbarLabel: "MoE 路由四步与 Top-k 参数控制",
+      stageAspectRatio: "840 / 246",
+      ...createLazyInteractiveDiagram(() =>
+        import("./MoeRouterCalcInteractive").then((m) => ({ default: m.MoeRouterCalcInteractive })),
+      ),
     },
   ],
   [
@@ -167,7 +239,16 @@ const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistratio
     {
       id: "speculative-decoding",
       approvedSvgSha256: SPECULATIVE_DECODING_APPROVED_SHA256,
-      Component: SpeculativeDecodingInteractive,
+      kickerTag: "交互沙盘 · Greedy K=3 错位核对",
+      kickerTitle: "投机解码：草稿连猜 3 词 × 主模型一次批改",
+      question: "草稿层猜错会不会把输出带偏？为什么最差也保底进 1 词、全对能进 4 词？",
+      toolbarLabel: "投机解码四步演进与三种命中情景控制",
+      stageAspectRatio: "840 / 286",
+      ...createLazyInteractiveDiagram(() =>
+        import("./SpeculativeDecodingInteractive").then((m) => ({
+          default: m.SpeculativeDecodingInteractive,
+        })),
+      ),
     },
   ],
   [
@@ -175,7 +256,14 @@ const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistratio
     {
       id: "roofline-matmul-intensity",
       approvedSvgSha256: ROOFLINE_MATMUL_INTENSITY_APPROVED_SHA256,
-      Component: RooflineMatmulInteractive,
+      kickerTag: "母版 B · 连续调参权衡",
+      kickerTitle: "Roofline 算术强度 × 行数 M 与量化位宽",
+      question: "为什么单请求 Decode 连芯片 1% 算力都发挥不出来，拼批和 W8A8 怎么破局？",
+      toolbarLabel: "Roofline 行数 M 与量化精度调节",
+      stageAspectRatio: "840 / 236",
+      ...createLazyInteractiveDiagram(() =>
+        import("./RooflineMatmulInteractive").then((m) => ({ default: m.RooflineMatmulInteractive })),
+      ),
     },
   ],
   [
@@ -183,7 +271,14 @@ const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistratio
     {
       id: "mem-prof-fig-qwen3-waterfall",
       approvedSvgSha256: MEM_PROF_FIG_QWEN3_WATERFALL_APPROVED_SHA256,
-      Component: MemProfWaterfallInteractive,
+      kickerTag: "母版 B · 连续调参权衡",
+      kickerTitle: "64 GiB 七级显存扣减瀑布与 1−u 录图余量",
+      question: "启动时可用 KV 块数是怎么一级级扣出来的？为什么严禁再手工减一遍 HCCL 缓冲？",
+      toolbarLabel: "七级显存扣减瀑布 u 与 TP 调节",
+      stageAspectRatio: "860 / 278",
+      ...createLazyInteractiveDiagram(() =>
+        import("./MemProfWaterfallInteractive").then((m) => ({ default: m.MemProfWaterfallInteractive })),
+      ),
     },
   ],
   [
@@ -191,13 +286,26 @@ const INTERACTIVE_2D_REGISTRY: ReadonlyMap<string, InteractiveDiagramRegistratio
     {
       id: "context-parallel-fig-interleave-slots",
       approvedSvgSha256: CONTEXT_PARALLEL_FIG_INTERLEAVE_SLOTS_APPROVED_SHA256,
-      Component: CpInterleaveSlotsInteractive,
+      kickerTag: "交互沙盘 · CP 交错落槽与防重乘",
+      kickerTitle: "上下文并行（CP）交错落槽、虚拟块防重乘与显存切分边界",
+      question: "为什么虚拟块不再重复乘 PCP，且只有按位置切的主 KV 随 DCP 缩小？",
+      toolbarLabel: "CP 典型拓扑预设、交错粒度与观察窗口控制",
+      stageAspectRatio: "860 / 242",
+      ...createLazyInteractiveDiagram(() =>
+        import("./CpInterleaveSlotsInteractive").then((m) => ({ default: m.CpInterleaveSlotsInteractive })),
+      ),
     },
   ],
 ]);
 
 export function registeredInteractiveDiagramIds(): readonly string[] {
   return [...INTERACTIVE_2D_REGISTRY.keys()];
+}
+
+export async function preloadInteractiveDiagram(id: string): Promise<void> {
+  const entry = INTERACTIVE_2D_REGISTRY.get(id);
+  if (!entry) return;
+  await entry.preload();
 }
 
 export function resolveInteractiveDiagram(options: {

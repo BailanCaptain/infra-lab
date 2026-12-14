@@ -1,9 +1,10 @@
 import { type KeyboardEvent, type PointerEvent, useId, useMemo, useRef, useState } from "react";
 import { eduBtnStyle, type InteractiveDiagramProps, WikiEduSandboxShell } from "./WikiEduSandboxShell";
 
-export const MEM_PROF_QWEN3_WATERFALL_APPROVED_SHA256 =
-  "3ce62b1c69d821792b1aba7a8d23eabe84c22226a9ff6a6dd279b03c10b8d986";
-export const MEM_PROF_FIG_QWEN3_WATERFALL_APPROVED_SHA256 = MEM_PROF_QWEN3_WATERFALL_APPROVED_SHA256;
+export {
+  MEM_PROF_FIG_QWEN3_WATERFALL_APPROVED_SHA256,
+  MEM_PROF_QWEN3_WATERFALL_APPROVED_SHA256,
+} from "./interactive-diagram-hashes";
 
 export const MEM_PROF_TP_OPTIONS = [1, 2, 4, 8] as const;
 export type MemProfTpSize = (typeof MEM_PROF_TP_OPTIONS)[number];

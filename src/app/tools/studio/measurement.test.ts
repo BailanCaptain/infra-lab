@@ -1,9 +1,20 @@
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { getCatalogModel } from "../../../sim/modelspec/catalog";
+import { publicModelName as publicIdentityName } from "../../../sim/modelspec/publicIdentity";
+import { publicModelName as evidenceModelName } from "../../../sim/pareto/a3/evidence";
+import {
+  DIAGNOSTIC_ONLY_REASON as SIM_DIAGNOSTIC_ONLY_REASON,
+  asDiagnosticBench as simAsDiagnosticBench,
+  readMeasurement as simReadMeasurement,
+} from "../../../sim/pareto/a3/measurements";
+import { example as planningExample } from "../../../sim/pareto/a3/planning";
+import { sha256Hex as simSha256Hex } from "../../../sim/shared/sha256";
 import { pack, unpack } from "./archive";
 import { buildSimulationRequest, runInBrowser } from "./browserExperiment";
+import { packDeployConfig } from "./deployPack";
 import { runExperiment } from "./experiment";
 import { ImportedBench } from "./LocalBenchmark";
 import {
@@ -18,10 +29,17 @@ import {
   scoreReplay,
   sha256Hex,
 } from "./measurement";
+import {
+  benchmarkCommandForPlan,
+  type DeploymentPlanSummary,
+  experimentForPlan,
+  reconcileWithPlan,
+} from "./measurementCore";
 import { defaultLoad, requirements } from "./performance";
 import { solve, starter } from "./plan";
 import { LatencyHeader } from "./ReplayPanel";
 import { TrafficProvider } from "./TrafficProvider";
+import { defaultLoad as pureDefaultLoad, validWorkload as pureValidWorkload } from "./workload";
 
 const m = getCatalogModel("qwen3-8b")!;
 const s = starter(m);
@@ -673,4 +691,119 @@ it("P3-A9: scoreReplay returns null instead of Infinity across JS, JSON, and Rea
     const benchHtml = renderBench(c, r, check);
     expect(benchHtml).not.toMatch(/∞|Infinity/);
   }
+});
+
+it("M1-WP1 PR-1A: preserves exact parity across sim-layer primitives, measurementCore, workload, and publicIdentity", async () => {
+  // 1. sim/shared/sha256 NIST vectors & facade identity
+  expect(simSha256Hex).toBe(sha256Hex);
+  expect(simSha256Hex(new Uint8Array())).toBe(
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  );
+  expect(simSha256Hex(new TextEncoder().encode("abc"))).toBe(
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
+
+  // 2. sim/pareto/a3/measurements readMeasurement handles UTF-8 BOM & exports identical symbols
+  expect(simReadMeasurement).toBe(readMeasurement);
+  expect(simAsDiagnosticBench).toBe(asDiagnosticBench);
+  expect(SIM_DIAGNOSTIC_ONLY_REASON).toContain("诊断模式");
+  const bomJson =
+    "\uFEFF" +
+    JSON.stringify({
+      num_prompts: 2,
+      completed: 2,
+      failed: 0,
+      max_concurrency: 2,
+      request_rate: "inf",
+      duration: 1,
+      input_lens: [128, 128],
+      output_lens: [4, 4],
+      ttfts: [0.1, 0.2],
+      latencies: [0.7, 0.8],
+      start_times: [13, 13.1],
+      total_input_tokens: 256,
+      total_output_tokens: 8,
+      output_throughput: 8,
+    });
+  expect(simReadMeasurement(bomJson).n).toBe(2);
+
+  // 3. pure workload defaults stay aligned with planning.ts example & deployPack matches archive.pack
+  expect(pureDefaultLoad).toEqual(defaultLoad);
+  expect({
+    input: pureDefaultLoad.input,
+    output: pureDefaultLoad.output,
+    first: pureDefaultLoad.first,
+    next: pureDefaultLoad.next,
+    qps: pureDefaultLoad.qps,
+    reserve: pureDefaultLoad.reserve,
+    budget: pureDefaultLoad.budget,
+    percentile: pureDefaultLoad.percentile,
+  }).toEqual({
+    input: planningExample.input,
+    output: planningExample.output,
+    first: planningExample.first,
+    next: planningExample.next,
+    qps: planningExample.qps,
+    reserve: planningExample.reserve,
+    budget: planningExample.budget,
+    percentile: planningExample.percentile,
+  });
+  expect(pureValidWorkload(pureDefaultLoad)).toBe(true);
+  expect(packDeployConfig(c, "parity")).toBe(pack(c, "parity"));
+
+  // 4. publicIdentity matches evidence re-export
+  expect(publicIdentityName).toBe(evidenceModelName);
+  expect(publicIdentityName(m)).toBe("Qwen3-8B");
+
+  // 5. measurementCore accepts structural DeploymentPlanSummary with zero ./plan solve() calls
+  const solved = solve(c.m, c.s, c.w.isolated);
+  const minimalSummary: DeploymentPlanSummary = {
+    cards: solved.cards,
+    pd: solved.pd,
+    verdict: solved.verdict,
+    support: solved.support.map((item) => ({
+      unsupported: item.unsupported,
+      env: { commit: item.env.commit },
+    })),
+    plans: solved.plans.map((p) => ({
+      inputSummary: { maxModelLen: p.inputSummary.maxModelLen },
+    })),
+  };
+  const cmdViaCore = await benchmarkCommandForPlan(c, minimalSummary);
+  const cmdViaFacade = await benchmarkCommand(c);
+  expect(cmdViaCore).toEqual(cmdViaFacade);
+
+  const report = run({ infra_plan: cmdViaCore.tag, infra_cards: String(cmdViaCore.cards) });
+  expect(reconcileWithPlan(c, report, minimalSummary)).toEqual(reconcileSync(c, report));
+  expect(experimentForPlan(c, report, minimalSummary)).toEqual(experimentForRun(c, report));
+});
+
+it("M1-WP1 / P2-WP1: enforces strict side-effect isolation in studioImportTasks, measurementCore, workload, deployPack, and sim primitives", () => {
+  const readSrc = (relPath: string) => readFileSync(new URL(relPath, import.meta.url), "utf8");
+
+  const workerSrc = readSrc("./studioImportTasks.ts");
+  expect(workerSrc).not.toMatch(/from\s+["']\.\/measurement["']/);
+  expect(workerSrc).not.toMatch(/from\s+["']\.\/plan["']/);
+  expect(workerSrc).toMatch(/from\s+["']\.\.\/\.\.\/\.\.\/sim\/pareto\/a3\/measurements["']/);
+
+  const coreSrc = readSrc("./measurementCore.ts");
+  expect(coreSrc).not.toMatch(/from\s+["']\.\/plan["']/);
+  expect(coreSrc).not.toMatch(/from\s+["']\.\/archive["']/);
+  expect(coreSrc).not.toMatch(/from\s+["']\.\/performance["']/);
+  expect(coreSrc).not.toMatch(/from\s+["']\.\/route["']/);
+  expect(coreSrc).not.toMatch(/modelslim/);
+
+  const workloadSrc = readSrc("./workload.ts");
+  // Only a type-only import of Goal is allowed; zero runtime imports
+  expect(workloadSrc).not.toMatch(/^import\s+(?!type\b)/m);
+
+  const packSrc = readSrc("./deployPack.ts");
+  expect(packSrc).not.toMatch(/import\s+(?!type\b)[^;]*from\s+["']\.\/plan["']/);
+  expect(packSrc).not.toMatch(/modelslim/);
+
+  const identitySrc = readSrc("../../../sim/modelspec/publicIdentity.ts");
+  expect(identitySrc).not.toMatch(/corpus|public\.json|kernels/);
+
+  const shaSrc = readSrc("../../../sim/shared/sha256.ts");
+  expect(shaSrc).not.toMatch(/^\s*import\b/m);
 });
