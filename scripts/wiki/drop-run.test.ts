@@ -273,199 +273,217 @@ describe("drop-run v3/v4 coexistence, previousOutput repair context, and persist
     expect(recovered.state).toBe("archived");
   });
 
-  it("reuses genuine f44c953 v3 generation cache, repair cache, and pending/publishing review recovery without duplicate model calls or payload mutation", async () => {
-    const repo = resolve(dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "../..");
-    const out = mkdtempSync(join(tmpdir(), "wiki-f44-legacy-v3-"));
-    tempDirs.push(out);
-    const req = createRequire(join(repo, "package.json"));
-    const originals = [
-      "scripts/wiki/drop-run.ts",
-      "scripts/wiki/drop-integration.ts",
-      "scripts/wiki/standard.ts",
-    ];
-    const destinations = new Map(originals.map((p) => [p, join(out, p.split("/").at(-1)!)]));
-    const modulePath = (original: string, spec: string) => {
-      if (spec.startsWith("node:")) return spec;
-      if (!spec.startsWith(".")) return pathToFileURL(req.resolve(spec)).href;
-      const absolute = resolve(dirname(join(repo, original)), spec);
-      const extension = existsSync(absolute) ? "" : existsSync(`${absolute}.ts`) ? ".ts" : ".tsx";
-      const target = absolute + extension;
-      const relative = target.slice(resolve(repo).length + 1).replaceAll("\\", "/");
-      return pathToFileURL(destinations.get(relative) ?? target).href;
-    };
-    for (const original of originals) {
-      const source = execFileSync("git", ["show", `f44c953:${original}`], { cwd: repo, encoding: "utf8" });
-      const transformed = source
-        .replace(/new URL\("([^"]+)", import\.meta\.url\)/g, (_m, spec: string) => {
-          const absolute = resolve(dirname(join(repo, original)), spec);
-          const gitPath = absolute.slice(resolve(repo).length + 1).replaceAll("\\", "/");
-          const saved = join(out, "original-rules", gitPath);
-          mkdirSync(dirname(saved), { recursive: true });
-          writeFileSync(saved, execFileSync("git", ["show", `f44c953:${gitPath}`], { cwd: repo }));
-          return `new URL(${JSON.stringify(pathToFileURL(saved).href)})`;
-        })
-        .replace(
-          /from\s+(["'])([^"']+)\1/g,
-          (_m, _q, spec) => `from ${JSON.stringify(modulePath(original, spec))}`,
-        )
-        .replaceAll("import.meta.url", JSON.stringify(pathToFileURL(join(repo, original)).href));
-      writeFileSync(destinations.get(original)!, transformed);
+  const repoRoot = resolve(
+    dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")),
+    "../..",
+  );
+  const hasLegacyF44c953 = (() => {
+    try {
+      execFileSync("git", ["cat-file", "-e", "f44c953^{commit}"], { cwd: repoRoot, stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
     }
-    const { startDrop: startLegacy } = (await import(
-      pathToFileURL(destinations.get("scripts/wiki/drop-run.ts")!).href
-    )) as { startDrop: typeof startDrop };
+  })();
 
-    const makeAgent =
-      (calls: string[]): RunAgent =>
-      async (request) => {
-        const p = JSON.parse(request.stdin);
-        calls.push(p.mode ?? "(check)");
-        let result: unknown;
-        if (p.mode === "drop-extract" || p.mode === "drop-read") {
-          result = {
-            summary: "Durable cache",
-            quotes: [p.materials[0].text],
-            conditions: [],
-            topics: [{ name: "cache", query: "cache" }],
-          };
-        } else if (p.mode === "drop-discover") {
-          result = {
-            read: [],
-            fetch: [],
-            search: [],
-            pages: [
-              {
-                path: "sources/cache-note.md",
-                reason: "New source",
-                toc: { part: "references", section: "Fixture" },
-                evidence: [p.notes[0].ref],
-                comparisons: [],
-              },
-            ],
-            question: "",
-            report: "New source",
-            done: true,
-            outcome: { kind: "integrate", reason: "New source", comparisons: [] },
-          };
-        } else if (p.mode === "drop-generate") {
-          result = {
-            text: `---\nid: cache-note\ntitle: Cache note\ntype: source\nsummary: Durable cache\nsources: [${p.notes[0].ref}]\nevidence: I\nupdated: '2026-11-15'\n---\nDurable caching preserves version conditions.\n`,
-            diagrams: [],
-            revision: null,
-          };
-        } else {
-          result = { issues: [], contradictions: [], report: "Verified fixture" };
-        }
-        return {
-          id: request.id,
-          ok: true,
-          exitCode: 0,
-          stderrTail: "",
-          costUsd: 0,
-          output: JSON.stringify(result),
-        };
+  it.skipIf(!hasLegacyF44c953)(
+    "reuses genuine f44c953 v3 generation cache, repair cache, and pending/publishing review recovery without duplicate model calls or payload mutation",
+    async () => {
+      const repo = repoRoot;
+      const out = mkdtempSync(join(tmpdir(), "wiki-f44-legacy-v3-"));
+      tempDirs.push(out);
+      const req = createRequire(join(repo, "package.json"));
+      const originals = [
+        "scripts/wiki/drop-run.ts",
+        "scripts/wiki/drop-integration.ts",
+        "scripts/wiki/standard.ts",
+      ];
+      const destinations = new Map(originals.map((p) => [p, join(out, p.split("/").at(-1)!)]));
+      const modulePath = (original: string, spec: string) => {
+        if (spec.startsWith("node:")) return spec;
+        if (!spec.startsWith(".")) return pathToFileURL(req.resolve(spec)).href;
+        const absolute = resolve(dirname(join(repo, original)), spec);
+        const extension = existsSync(absolute) ? "" : existsSync(`${absolute}.ts`) ? ".ts" : ".tsx";
+        const target = absolute + extension;
+        const relative = target.slice(resolve(repo).length + 1).replaceAll("\\", "/");
+        return pathToFileURL(destinations.get(relative) ?? target).href;
       };
-
-    // Subcase A: Genuine f44c953 interrupted after drop-generate (4 calls) -> current engine resumes WITHOUT calling drop-generate again!
-    const fGen = createDropFixture();
-    const bGen = await acceptBatch(fGen.root, {
-      key: "genuine-f44-v3-gen-cache",
-      items: [{ name: "note.md", text: "A new reference explains durable caching and version conditions." }],
-    });
-    const oldGenCalls: string[] = [];
-    const newGenCalls: string[] = [];
-    const firstGen = await (
-      await startLegacy(
-        fGen.root,
-        bGen.id,
-        {},
-        { runAgent: makeAgent(oldGenCalls), testLimits: { calls: 4 } },
-      )
-    ).done;
-    expect(firstGen.state).toBe("failed");
-    expect(oldGenCalls).toEqual(["drop-extract", "drop-discover", "drop-check", "drop-generate"]);
-
-    const resumedGen = await (
-      await startDrop(fGen.root, bGen.id, { retry: true }, { runAgent: makeAgent(newGenCalls) })
-    ).done;
-    expect(resumedGen.state, resumedGen.error).toBe("review");
-    expect(resumedGen.generation).toBe(0);
-    expect(resumedGen.protocol).toBe(3);
-    expect(newGenCalls).toEqual(["drop-check"]);
-    expect(newGenCalls).not.toContain("drop-generate");
-
-    // Subcase B: Genuine f44c953 failed-repair cache on drop-generate -> current engine reuses repaired drop-generate cache!
-    const fRepair = createDropFixture();
-    const bRepair = await acceptBatch(fRepair.root, {
-      key: "genuine-f44-v3-repair-cache",
-      items: [{ name: "note.md", text: "Repair cache compatibility under legacy v3." }],
-    });
-    let legacyGenAttempts = 0;
-    const oldRepairCalls: string[] = [];
-    const legacyRepairAgent: RunAgent = async (req) => {
-      const p = JSON.parse(req.stdin);
-      oldRepairCalls.push(`${p.mode}:${p.repair ? "repair" : "initial"}`);
-      if (p.mode === "drop-generate" && legacyGenAttempts++ === 0) {
-        return {
-          id: req.id,
-          ok: true,
-          exitCode: 0,
-          stderrTail: "",
-          costUsd: 0,
-          output: JSON.stringify({ broken: true }),
-        };
+      for (const original of originals) {
+        const source = execFileSync("git", ["show", `f44c953:${original}`], { cwd: repo, encoding: "utf8" });
+        const transformed = source
+          .replace(/new URL\("([^"]+)", import\.meta\.url\)/g, (_m, spec: string) => {
+            const absolute = resolve(dirname(join(repo, original)), spec);
+            const gitPath = absolute.slice(resolve(repo).length + 1).replaceAll("\\", "/");
+            const saved = join(out, "original-rules", gitPath);
+            mkdirSync(dirname(saved), { recursive: true });
+            writeFileSync(saved, execFileSync("git", ["show", `f44c953:${gitPath}`], { cwd: repo }));
+            return `new URL(${JSON.stringify(pathToFileURL(saved).href)})`;
+          })
+          .replace(
+            /from\s+(["'])([^"']+)\1/g,
+            (_m, _q, spec) => `from ${JSON.stringify(modulePath(original, spec))}`,
+          )
+          .replaceAll("import.meta.url", JSON.stringify(pathToFileURL(join(repo, original)).href));
+        writeFileSync(destinations.get(original)!, transformed);
       }
-      return makeAgent([])(req);
-    };
-    // Calls in legacy: 1 extract, 2 discover, 3 check(coverage), 4 generate(broken), 5 generate(repair) -> limit 5 stops right before final check!
-    const firstRepair = await (
-      await startLegacy(
-        fRepair.root,
-        bRepair.id,
-        {},
-        { runAgent: legacyRepairAgent, testLimits: { calls: 5 } },
-      )
-    ).done;
-    expect(firstRepair.state).toBe("failed");
-    expect(oldRepairCalls).toContain("drop-generate:repair");
+      const { startDrop: startLegacy } = (await import(
+        pathToFileURL(destinations.get("scripts/wiki/drop-run.ts")!).href
+      )) as { startDrop: typeof startDrop };
 
-    const newRepairCalls: string[] = [];
-    const resumedRepair = await (
-      await startDrop(fRepair.root, bRepair.id, { retry: true }, { runAgent: makeAgent(newRepairCalls) })
-    ).done;
-    expect(resumedRepair.state, resumedRepair.error).toBe("review");
-    expect(resumedRepair.protocol).toBe(3);
-    expect(newRepairCalls).toEqual(["drop-check"]);
+      const makeAgent =
+        (calls: string[]): RunAgent =>
+        async (request) => {
+          const p = JSON.parse(request.stdin);
+          calls.push(p.mode ?? "(check)");
+          let result: unknown;
+          if (p.mode === "drop-extract" || p.mode === "drop-read") {
+            result = {
+              summary: "Durable cache",
+              quotes: [p.materials[0].text],
+              conditions: [],
+              topics: [{ name: "cache", query: "cache" }],
+            };
+          } else if (p.mode === "drop-discover") {
+            result = {
+              read: [],
+              fetch: [],
+              search: [],
+              pages: [
+                {
+                  path: "sources/cache-note.md",
+                  reason: "New source",
+                  toc: { part: "references", section: "Fixture" },
+                  evidence: [p.notes[0].ref],
+                  comparisons: [],
+                },
+              ],
+              question: "",
+              report: "New source",
+              done: true,
+              outcome: { kind: "integrate", reason: "New source", comparisons: [] },
+            };
+          } else if (p.mode === "drop-generate") {
+            result = {
+              text: `---\nid: cache-note\ntitle: Cache note\ntype: source\nsummary: Durable cache\nsources: [${p.notes[0].ref}]\nevidence: I\nupdated: '2026-11-15'\n---\nDurable caching preserves version conditions.\n`,
+              diagrams: [],
+              revision: null,
+            };
+          } else {
+            result = { issues: [], contradictions: [], report: "Verified fixture" };
+          }
+          return {
+            id: request.id,
+            ok: true,
+            exitCode: 0,
+            stderrTail: "",
+            costUsd: 0,
+            output: JSON.stringify(result),
+          };
+        };
 
-    // Subcase C: Genuine f44c953 pending & publishing review recovery without payload byte mutation!
-    const fRev = createDropFixture();
-    const bRev = await acceptBatch(fRev.root, {
-      key: "genuine-f44-v3-review-recovery",
-      items: [{ name: "note.md", text: "Pending and publishing review recovery under legacy v3." }],
-    });
-    const completedLegacy = await (await startLegacy(fRev.root, bRev.id, {}, { runAgent: makeAgent([]) }))
-      .done;
-    expect(completedLegacy.state).toBe("review");
-    const reviewFile = join(fRev.root, `wiki/_jobs/reviews/${completedLegacy.reviewId}.json`);
-    const originalReviewBytes = readFileSync(reviewFile, "utf8");
-    const originalPayloadDigest = digest(JSON.stringify(JSON.parse(originalReviewBytes).payload));
+      // Subcase A: Genuine f44c953 interrupted after drop-generate (4 calls) -> current engine resumes WITHOUT calling drop-generate again!
+      const fGen = createDropFixture();
+      const bGen = await acceptBatch(fGen.root, {
+        key: "genuine-f44-v3-gen-cache",
+        items: [
+          { name: "note.md", text: "A new reference explains durable caching and version conditions." },
+        ],
+      });
+      const oldGenCalls: string[] = [];
+      const newGenCalls: string[] = [];
+      const firstGen = await (
+        await startLegacy(
+          fGen.root,
+          bGen.id,
+          {},
+          { runAgent: makeAgent(oldGenCalls), testLimits: { calls: 4 } },
+        )
+      ).done;
+      expect(firstGen.state).toBe("failed");
+      expect(oldGenCalls).toEqual(["drop-extract", "drop-discover", "drop-check", "drop-generate"]);
 
-    const noOpCalls: string[] = [];
-    const recoveredPending = await (
-      await startDrop(fRev.root, bRev.id, {}, { runAgent: makeAgent(noOpCalls) })
-    ).done;
-    expect(recoveredPending.state).toBe("review");
-    expect(noOpCalls).toEqual([]);
-    expect(readFileSync(reviewFile, "utf8")).toBe(originalReviewBytes);
+      const resumedGen = await (
+        await startDrop(fGen.root, bGen.id, { retry: true }, { runAgent: makeAgent(newGenCalls) })
+      ).done;
+      expect(resumedGen.state, resumedGen.error).toBe("review");
+      expect(resumedGen.generation).toBe(0);
+      expect(resumedGen.protocol).toBe(3);
+      expect(newGenCalls).toEqual(["drop-check"]);
+      expect(newGenCalls).not.toContain("drop-generate");
 
-    // Simulate interrupted publishing state and verify approveReview recovers & publishes without mutating payload!
-    const publishingRecord = JSON.parse(originalReviewBytes);
-    publishingRecord.state = "publishing";
-    writeFileSync(reviewFile, `${JSON.stringify(publishingRecord, null, 2)}\n`);
-    const published = await approveReview(fRev.root, completedLegacy.reviewId!, { validate: () => [] });
-    expect(published.state).toBe("published");
-    expect(digest(JSON.stringify(published.payload))).toBe(originalPayloadDigest);
-  });
+      // Subcase B: Genuine f44c953 failed-repair cache on drop-generate -> current engine reuses repaired drop-generate cache!
+      const fRepair = createDropFixture();
+      const bRepair = await acceptBatch(fRepair.root, {
+        key: "genuine-f44-v3-repair-cache",
+        items: [{ name: "note.md", text: "Repair cache compatibility under legacy v3." }],
+      });
+      let legacyGenAttempts = 0;
+      const oldRepairCalls: string[] = [];
+      const legacyRepairAgent: RunAgent = async (req) => {
+        const p = JSON.parse(req.stdin);
+        oldRepairCalls.push(`${p.mode}:${p.repair ? "repair" : "initial"}`);
+        if (p.mode === "drop-generate" && legacyGenAttempts++ === 0) {
+          return {
+            id: req.id,
+            ok: true,
+            exitCode: 0,
+            stderrTail: "",
+            costUsd: 0,
+            output: JSON.stringify({ broken: true }),
+          };
+        }
+        return makeAgent([])(req);
+      };
+      // Calls in legacy: 1 extract, 2 discover, 3 check(coverage), 4 generate(broken), 5 generate(repair) -> limit 5 stops right before final check!
+      const firstRepair = await (
+        await startLegacy(
+          fRepair.root,
+          bRepair.id,
+          {},
+          { runAgent: legacyRepairAgent, testLimits: { calls: 5 } },
+        )
+      ).done;
+      expect(firstRepair.state).toBe("failed");
+      expect(oldRepairCalls).toContain("drop-generate:repair");
+
+      const newRepairCalls: string[] = [];
+      const resumedRepair = await (
+        await startDrop(fRepair.root, bRepair.id, { retry: true }, { runAgent: makeAgent(newRepairCalls) })
+      ).done;
+      expect(resumedRepair.state, resumedRepair.error).toBe("review");
+      expect(resumedRepair.protocol).toBe(3);
+      expect(newRepairCalls).toEqual(["drop-check"]);
+
+      // Subcase C: Genuine f44c953 pending & publishing review recovery without payload byte mutation!
+      const fRev = createDropFixture();
+      const bRev = await acceptBatch(fRev.root, {
+        key: "genuine-f44-v3-review-recovery",
+        items: [{ name: "note.md", text: "Pending and publishing review recovery under legacy v3." }],
+      });
+      const completedLegacy = await (await startLegacy(fRev.root, bRev.id, {}, { runAgent: makeAgent([]) }))
+        .done;
+      expect(completedLegacy.state).toBe("review");
+      const reviewFile = join(fRev.root, `wiki/_jobs/reviews/${completedLegacy.reviewId}.json`);
+      const originalReviewBytes = readFileSync(reviewFile, "utf8");
+      const originalPayloadDigest = digest(JSON.stringify(JSON.parse(originalReviewBytes).payload));
+
+      const noOpCalls: string[] = [];
+      const recoveredPending = await (
+        await startDrop(fRev.root, bRev.id, {}, { runAgent: makeAgent(noOpCalls) })
+      ).done;
+      expect(recoveredPending.state).toBe("review");
+      expect(noOpCalls).toEqual([]);
+      expect(readFileSync(reviewFile, "utf8")).toBe(originalReviewBytes);
+
+      // Simulate interrupted publishing state and verify approveReview recovers & publishes without mutating payload!
+      const publishingRecord = JSON.parse(originalReviewBytes);
+      publishingRecord.state = "publishing";
+      writeFileSync(reviewFile, `${JSON.stringify(publishingRecord, null, 2)}\n`);
+      const published = await approveReview(fRev.root, completedLegacy.reviewId!, { validate: () => [] });
+      expect(published.state).toBe("published");
+      expect(digest(JSON.stringify(published.payload))).toBe(originalPayloadDigest);
+    },
+  );
 
   it("audits non-verbatim v4 page revisions in independent fact-disposition check, repairs semantic corruptions, and approves sealed receipts offline", async () => {
     const f = createDropFixture();
