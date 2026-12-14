@@ -663,15 +663,16 @@ async function cachedSnapshotAsync(
     inflight = (async (): Promise<CachedBuildEntry> => {
       // Cold process boot: try shared disk cache (`reader-snapshot.bin` V3) first before scanning/parsing all pages.
       if (!snapshotsByRoot.has(resolvedRoot)) {
+        const startDirtyGen = state.knowledgeDirtyGen;
         const shared = await readSharedSnapshotAsync(resolvedRoot, "skip");
-        if (shared) {
+        if (shared && state.knowledgeDirtyGen === startDirtyGen) {
           const hydrated: CachedBuildEntry = {
             ...shared,
             contentVersion: state.workspaceContentVersion,
           };
           snapshotsByRoot.set(resolvedRoot, hydrated);
           recordRecentSnapshot(resolvedRoot, hydrated.snapshot);
-          state.builtKnowledgeGen = state.knowledgeDirtyGen;
+          state.builtKnowledgeGen = startDirtyGen;
           state.lastFullVerifyAt = performance.now();
           state.fullRescanNeeded = false;
           if (policy === "skip" || hydrated.chatSafe || hydrated.firstRejectError) {
@@ -686,7 +687,6 @@ async function cachedSnapshotAsync(
           !forceRevalidate &&
           existing?.hydratedFromDiskOnly &&
           !(policy === "reject" && !existing.chatSafe && !existing.firstRejectError) &&
-          existing.contentVersion === state.workspaceContentVersion &&
           !state.fullRescanNeeded &&
           state.builtKnowledgeGen === state.knowledgeDirtyGen
         ) {
@@ -694,16 +694,26 @@ async function cachedSnapshotAsync(
           const rawList = existing.snapshot.files
             .filter((f) => f.file.startsWith("raw/"))
             .map((f) => `wiki/${f.file}`);
-          if ((await inputStampAsync(resolvedRoot, rawList)) === existing.stamp) {
-            if (state.knowledgeDirtyGen === targetGen) {
-              state.lastFullVerifyAt = performance.now();
-              recordRecentSnapshot(resolvedRoot, existing.snapshot);
-              return existing;
+          let currentStamp: string | undefined;
+          try {
+            currentStamp = await inputStampAsync(resolvedRoot, rawList);
+          } catch {
+            currentStamp = undefined;
+          }
+          if (currentStamp === existing.stamp && state.knowledgeDirtyGen === targetGen) {
+            const refreshed: CachedBuildEntry =
+              existing.contentVersion === state.workspaceContentVersion
+                ? existing
+                : { ...existing, contentVersion: state.workspaceContentVersion };
+            if (refreshed !== existing) {
+              snapshotsByRoot.set(resolvedRoot, refreshed);
             }
+            state.lastFullVerifyAt = performance.now();
+            recordRecentSnapshot(resolvedRoot, refreshed.snapshot);
+            return refreshed;
           }
         }
-        const forceFullScan =
-          forceRevalidate || Boolean(existing?.hydratedFromDiskOnly && state.pagesByFile.size === 0);
+        const forceFullScan = forceRevalidate || Boolean(existing?.hydratedFromDiskOnly);
         const { changed, targetGen, fullScan, dirtyBatch } = await syncWorkspaceInputsAsync(resolvedRoot, {
           forceFullScan,
         });

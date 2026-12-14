@@ -326,4 +326,42 @@ it("reuses disk-hydrated snapshots on subsequent clean reads without triggering 
     same2: true,
     same3: true,
   });
+
+  // Status-only workspace scan after disk hydration + page edit must still trigger full input sync (no missing HANDBOOK.md)
+  const statusUrl = pathToFileURL(join(process.cwd(), "server/status.ts")).href;
+  const pagePath = join(f.root, "wiki/sources/a.md");
+  const statusThenEdit = JSON.parse(
+    execFileSync(
+      process.execPath,
+      [
+        "--import",
+        import.meta.resolve("tsx"),
+        "--input-type=module",
+        "-e",
+        [
+          `import { writeFileSync, readFileSync } from "node:fs";`,
+          `import { readKnowledgeSnapshot } from ${JSON.stringify(snapshotUrl)};`,
+          `import { readStatusAsync } from ${JSON.stringify(statusUrl)};`,
+          `import { attachWorkspaceWatcher, clearWorkspaceCache, markWorkspaceDirty } from ${JSON.stringify(wsUrl)};`,
+          `attachWorkspaceWatcher(process.cwd());`,
+          `const s1 = await readKnowledgeSnapshot(process.cwd());`,
+          `await readStatusAsync(process.cwd());`,
+          `const p = ${JSON.stringify(pagePath)};`,
+          `writeFileSync(p, readFileSync(p, "utf8").replace("原始正文", "编辑后正文"));`,
+          `markWorkspaceDirty(process.cwd(), "sources/a.md");`,
+          `const s2 = await readKnowledgeSnapshot(process.cwd());`,
+          `clearWorkspaceCache(process.cwd());`,
+          `console.log(JSON.stringify({ r1: s1.revision, r2: s2.revision, changed: s1.revision !== s2.revision }));`,
+        ].join(" "),
+      ],
+      {
+        cwd: f.root,
+        windowsHide: true,
+        encoding: "utf8",
+        timeout: 20_000,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    ),
+  ) as { r1: string; r2: string; changed: boolean };
+  expect(statusThenEdit.changed).toBe(true);
 });

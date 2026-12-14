@@ -103,8 +103,9 @@ export default function Tuning({ current, pool, panel }: DetailProps) {
     () =>
       mergeKnobsIntoBaseCommand(base, selections, context, {
         removedKnobIds: Object.keys(original).filter((k) => !Object.hasOwn(selections, k)),
+        initialContext: initial,
       }),
-    [base, selections, original, context],
+    [base, selections, original, context, initial],
   );
   const contextChanges = (Object.keys(context) as (keyof typeof context)[]).filter(
     (k) => context[k] !== initial[k],

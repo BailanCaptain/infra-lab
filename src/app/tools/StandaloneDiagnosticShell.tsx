@@ -141,9 +141,10 @@ const LazyStandaloneKnobTuning = lazy(async () => {
         baseCmd
           ? mergeKnobsIntoBaseCommand(baseCmd, selections, context, {
               removedKnobIds: Object.keys(initialSelections).filter((k) => !Object.hasOwn(selections, k)),
+              initialContext,
             })
           : null,
-      [baseCmd, selections, initialSelections, context],
+      [baseCmd, selections, initialSelections, context, initialContext],
     );
     const contextChanges = (Object.keys(context) as Array<keyof typeof context>).filter(
       (k) => context[k] !== initialContext[k],
@@ -234,7 +235,7 @@ const LazyStandaloneKnobTuning = lazy(async () => {
         ))}
         <KnobPreview
           command={previewCommand}
-          config={res.additionalConfigObj}
+          config={merged ? merged.additionalConfigObj : res.additionalConfigObj}
           blocked={Boolean(res.blockers.length)}
           changes={changes}
           original={initialSelections}

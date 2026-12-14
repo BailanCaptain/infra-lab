@@ -300,4 +300,44 @@ describe("commandSync · extractKnobSelectionsFromCommand & lossless mergeKnobsI
       "vllm serve /models/Qwen3-8B --port 8080 --gpu-memory-utilization 0.85",
     );
   });
+
+  it("handles dotted --additional-config.<path>, underscored CLI flags, KV connector removal, and epEnabled fixes", () => {
+    // 1. Dotted --additional-config.weight_nz_mode replaced cleanly on edit
+    const dotted = mergeKnobsIntoBaseCommand(
+      "vllm serve /models/Qwen3-8B --additional-config.weight_nz_mode 1",
+      { cfg_weight_nz_mode: 0 },
+      DEFAULT_SANDBOX_CONTEXT,
+    );
+    expect(dotted.commandText).not.toContain("--additional-config.weight_nz_mode");
+    expect(dotted.commandText).toContain('"weight_nz_mode":0');
+
+    // 2. Underscored CLI flag `--max_num_seqs 64` removed cleanly
+    const underscored = mergeKnobsIntoBaseCommand(
+      "vllm serve /models/Qwen3-8B --max_num_seqs 64 --port 9090",
+      {},
+      DEFAULT_SANDBOX_CONTEXT,
+      { removedKnobIds: ["cli_max_num_seqs"] },
+    );
+    expect(underscored.commandText).not.toContain("max_num_seqs");
+    expect(underscored.commandText).not.toContain("max-num-seqs");
+    expect(underscored.commandText).toContain("--port 9090");
+
+    // 3. Clearing cli_kv_transfer_connector removes --kv-transfer-config
+    const kvRemoved = mergeKnobsIntoBaseCommand(
+      'vllm serve /models/Qwen3-8B --kv-transfer-config \'{"kv_connector":"AscendStoreConnector","kv_role":"kv_both"}\'',
+      {},
+      DEFAULT_SANDBOX_CONTEXT,
+      { removedKnobIds: ["cli_kv_transfer_connector"] },
+    );
+    expect(kvRemoved.commandText).not.toContain("--kv-transfer-config");
+    expect(kvRemoved.commandText).not.toContain("AscendStoreConnector");
+
+    // 4. Enabling context.epEnabled emits --enable-expert-parallel
+    const epFixed = mergeKnobsIntoBaseCommand(
+      "vllm serve /models/Qwen3-30B-A3B -tp 4 --enable-eplb",
+      { cli_enable_eplb: true },
+      { ...DEFAULT_SANDBOX_CONTEXT, modelKind: "moe", tpSize: 4, epEnabled: true },
+    );
+    expect(epFixed.commandText).toContain("--enable-expert-parallel");
+  });
 });

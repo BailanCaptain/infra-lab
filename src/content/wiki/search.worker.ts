@@ -46,7 +46,13 @@ async function fetchJsonWithFallbacks(
       conflictErr.status = res.status;
       throw conflictErr;
     }
-    return await res.json();
+    try {
+      return await res.json();
+    } catch (err) {
+      lastError = err;
+      if (hasNext) continue;
+      break;
+    }
   }
   throw lastError instanceof Error ? lastError : new Error(errorLabel);
 }

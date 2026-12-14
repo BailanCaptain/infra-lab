@@ -21,6 +21,7 @@ export interface ExtractedCommandKnobs {
 
 export interface MergeKnobsOptions {
   readonly removedKnobIds?: ReadonlySet<string> | readonly string[] | undefined;
+  readonly initialContext?: KnobSandboxContext | undefined;
 }
 
 export interface MergedCommandResult {
@@ -562,15 +563,31 @@ function coerceExtractedKnobValue(
   return undefined;
 }
 
+function normalizeCliFlagName(rawFlag: string): string {
+  if (!rawFlag.startsWith("--")) return rawFlag;
+  const dotIdx = rawFlag.indexOf(".");
+  if (dotIdx > 2) {
+    return `--${rawFlag.slice(2, dotIdx).replace(/_/g, "-")}${rawFlag.slice(dotIdx)}`;
+  }
+  return `--${rawFlag.slice(2).replace(/_/g, "-")}`;
+}
+
 function findFlagValueInTokens(
   tokens: readonly ShellTokenSpan[],
   aliases: readonly string[],
 ): string | undefined {
   for (let i = 0; i < tokens.length; i += 1) {
     const tok = tokens[i]!.unquoted;
+    const eqIdx = tok.startsWith("--") ? tok.indexOf("=") : -1;
+    const tokFlag = eqIdx > 2 ? tok.slice(0, eqIdx) : tok;
+    const normTokFlag = normalizeCliFlagName(tokFlag);
     for (const alias of aliases) {
-      if (tok === alias) {
+      const normAlias = normalizeCliFlagName(alias);
+      if (eqIdx < 0 && normTokFlag === normAlias) {
         return tokens[i + 1]?.unquoted;
+      }
+      if (eqIdx > 2 && normTokFlag === normAlias) {
+        return tok.slice(eqIdx + 1);
       }
       if (tok.startsWith(`${alias}=`)) {
         return tok.slice(alias.length + 1);
@@ -586,11 +603,16 @@ function hasBoolFlagInTokens(
   negFlag?: string,
 ): boolean | undefined {
   let state: boolean | undefined;
+  const normFlag = normalizeCliFlagName(flag);
+  const normNeg = negFlag ? normalizeCliFlagName(negFlag) : undefined;
   for (const tok of tokens) {
-    if (tok.unquoted === flag) state = true;
-    else if (negFlag && tok.unquoted === negFlag) state = false;
-    else if (tok.unquoted.startsWith(`${flag}=`)) {
-      const lower = tok.unquoted.slice(flag.length + 1).toLowerCase();
+    const eqIdx = tok.unquoted.startsWith("--") ? tok.unquoted.indexOf("=") : -1;
+    const tokFlag = eqIdx > 2 ? tok.unquoted.slice(0, eqIdx) : tok.unquoted;
+    const normTok = normalizeCliFlagName(tokFlag);
+    if (eqIdx < 0 && normTok === normFlag) state = true;
+    else if (eqIdx < 0 && normNeg && normTok === normNeg) state = false;
+    else if (eqIdx > 2 && normTok === normFlag) {
+      const lower = tok.unquoted.slice(eqIdx + 1).toLowerCase();
       if (lower === "true" || lower === "1") state = true;
       else if (lower === "false" || lower === "0") state = false;
     }
@@ -863,25 +885,38 @@ function findFlagMatches(
   expectsValue: boolean,
 ): FlagMatch[] {
   const matches: FlagMatch[] = [];
+  const normAliases = aliases.map((a) => ({ raw: a, norm: normalizeCliFlagName(a) }));
   for (let i = 0; i < tokens.length; i += 1) {
     const tok = tokens[i]!;
-    for (const alias of aliases) {
-      if (tok.unquoted === alias) {
+    const eqIdx = tok.unquoted.startsWith("--") ? tok.unquoted.indexOf("=") : -1;
+    const tokPrefix = eqIdx > 2 ? tok.unquoted.slice(0, eqIdx) : tok.unquoted;
+    const normTok = normalizeCliFlagName(tokPrefix);
+    for (const alias of normAliases) {
+      if (eqIdx < 0 && (tok.unquoted === alias.raw || normTok === alias.norm)) {
         matches.push({
           flagToken: tok,
           valueToken: expectsValue ? tokens[i + 1] : undefined,
           inline: false,
-          matchedAlias: alias,
+          matchedAlias: tok.unquoted,
         });
         if (expectsValue && tokens[i + 1]) i += 1;
         break;
       }
-      if (tok.unquoted.startsWith(`${alias}=`)) {
+      if (eqIdx > 2 && normTok === alias.norm) {
         matches.push({
           flagToken: tok,
           valueToken: undefined,
           inline: true,
-          matchedAlias: alias,
+          matchedAlias: tokPrefix,
+        });
+        break;
+      }
+      if (tok.unquoted.startsWith(`${alias.raw}=`)) {
+        matches.push({
+          flagToken: tok,
+          valueToken: undefined,
+          inline: true,
+          matchedAlias: alias.raw,
         });
         break;
       }
@@ -962,7 +997,9 @@ function patchOrAppendBoolFlag(
     }
     return;
   }
-  const alreadyEnabled = matches.length > 0 && matches[matches.length - 1]!.flagToken.unquoted === flag;
+  const alreadyEnabled =
+    matches.length > 0 &&
+    normalizeCliFlagName(matches[matches.length - 1]!.flagToken.unquoted) === normalizeCliFlagName(flag);
   if (alreadyEnabled) return;
   for (const m of matches) {
     edits.push(buildRemovalEdit(source, m.flagToken.start, m.flagToken.end, serveStmt.start));
@@ -1147,6 +1184,23 @@ export function mergeKnobsIntoBaseCommand(
   }
 
   if (additionalChanged) {
+    // Remove any dotted `--additional-config.<path>` / `--additional_config.<path>` tokens so
+    // upstream vLLM's FlexibleArgumentParser does not override our consolidated JSON object.
+    for (let i = 0; i < serveStmt.tokens.length; i += 1) {
+      const tok = serveStmt.tokens[i]!;
+      const eqIdx = tok.unquoted.indexOf("=");
+      const prefix = eqIdx > 2 ? tok.unquoted.slice(0, eqIdx) : tok.unquoted;
+      if (normalizeCliFlagName(prefix).startsWith("--additional-config.")) {
+        if (eqIdx > 2) {
+          edits.push(buildRemovalEdit(normalizedBase, tok.start, tok.end, serveStmt.start));
+        } else {
+          const valTok = serveStmt.tokens[i + 1];
+          const end = valTok ? valTok.end : tok.end;
+          edits.push(buildRemovalEdit(normalizedBase, tok.start, end, serveStmt.start));
+          if (valTok) i += 1;
+        }
+      }
+    }
     if (Object.keys(mergedAdditionalObj).length > 0) {
       patchOrAppendValueFlag(
         normalizedBase,
@@ -1277,25 +1331,46 @@ export function mergeKnobsIntoBaseCommand(
       }
     }
 
-    if (removedSet.has("cli_kv_transfer_use_layerwise") && isPlainRecord(baseKv.kv_connector_extra_config)) {
-      if (Object.hasOwn(baseKv.kv_connector_extra_config, "use_layerwise")) {
-        delete baseKv.kv_connector_extra_config.use_layerwise;
-        kvChanged = true;
+    const connectorCleared =
+      removedSet.has("cli_kv_transfer_connector") ||
+      (Object.hasOwn(selections, "cli_kv_transfer_connector") && !evalKv);
+    if (connectorCleared) {
+      if (findFlagMatches(serveStmt.tokens, ["--kv-transfer-config"], true).length > 0) {
+        patchOrAppendValueFlag(
+          normalizedBase,
+          serveStmt,
+          ["--kv-transfer-config"],
+          "--kv-transfer-config",
+          null,
+          edits,
+          appends,
+        );
+        removedItems.push("--kv-transfer-config");
       }
-    }
+    } else {
+      if (
+        removedSet.has("cli_kv_transfer_use_layerwise") &&
+        isPlainRecord(baseKv.kv_connector_extra_config)
+      ) {
+        if (Object.hasOwn(baseKv.kv_connector_extra_config, "use_layerwise")) {
+          delete baseKv.kv_connector_extra_config.use_layerwise;
+          kvChanged = true;
+        }
+      }
 
-    if (kvChanged && Object.keys(baseKv).length > 0) {
-      const serialized = stringifyLosslessJson(baseKv);
-      patchOrAppendValueFlag(
-        normalizedBase,
-        serveStmt,
-        ["--kv-transfer-config"],
-        "--kv-transfer-config",
-        serialized,
-        edits,
-        appends,
-      );
-      patchedItems.push("--kv-transfer-config");
+      if (kvChanged && Object.keys(baseKv).length > 0) {
+        const serialized = stringifyLosslessJson(baseKv);
+        patchOrAppendValueFlag(
+          normalizedBase,
+          serveStmt,
+          ["--kv-transfer-config"],
+          "--kv-transfer-config",
+          serialized,
+          edits,
+          appends,
+        );
+        patchedItems.push("--kv-transfer-config");
+      }
     }
   }
 
@@ -1485,6 +1560,35 @@ export function mergeKnobsIntoBaseCommand(
       appends,
     );
     patchedItems.push("--enable-lora");
+  }
+
+  const baseHasEp =
+    hasBoolFlagInTokens(serveStmt.tokens, "--enable-expert-parallel", "--no-enable-expert-parallel") === true;
+  const epExplicitlyChanged =
+    options?.initialContext !== undefined && options.initialContext.epEnabled !== context.epEnabled;
+  const epRequiredByEplb = validCliFlagValues.has("--enable-eplb") && context.epEnabled;
+  if (baseHasEp && !context.epEnabled) {
+    patchOrAppendBoolFlag(
+      normalizedBase,
+      serveStmt,
+      "--enable-expert-parallel",
+      "--no-enable-expert-parallel",
+      false,
+      edits,
+      appends,
+    );
+    removedItems.push("--enable-expert-parallel");
+  } else if (!baseHasEp && context.epEnabled && (epExplicitlyChanged || epRequiredByEplb)) {
+    patchOrAppendBoolFlag(
+      normalizedBase,
+      serveStmt,
+      "--enable-expert-parallel",
+      "--no-enable-expert-parallel",
+      true,
+      edits,
+      appends,
+    );
+    patchedItems.push("--enable-expert-parallel");
   }
 
   // Parallelism flags: only patch if baseCommand explicitly declared that flag with a different value

@@ -216,6 +216,7 @@ export function probeBackendHealth(
       subscribers: new Set(),
       cancelledAll: false,
     };
+    activeHealthProbe = probeRecord;
 
     probeRecord.promise = (async (): Promise<BackendAvailability> => {
       try {
@@ -277,8 +278,6 @@ export function probeBackendHealth(
         }
       }
     })();
-
-    activeHealthProbe = probeRecord;
   }
 
   const shared = activeHealthProbe;
