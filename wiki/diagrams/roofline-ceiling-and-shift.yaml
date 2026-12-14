@@ -1,0 +1,14 @@
+mode: native-svg
+id: roofline-ceiling-and-shift
+caption: >-
+  对数 Roofline 屋顶图、Ascend 910B3 真机 AI Core 微基准与四象限瓶颈映射：左上以教学示意标尺（320 TFLOP/s 除以 1.6 TB/s 得脊点 200 FLOP/B）标出 Decode M=1、W8A8 右移翻倍、拼批 M=16 与 Prefill M=512 四个工况落点；右上以 910B3 真机 M=2048、K=N=4096 实测展示 BF16 与 W8A8 动态量化三层口径提速衰减（纯矩阵乘 1.312× 经独立 DynamicQuant 与 AddRmsNorm 收窄至 1.095×）；底部汇总四象限瓶颈、昇腾 950PR/950DT 官方规格静态脊点与 MFU 观测红线。
+size: [1160, 750]
+pins:
+  - source: "vllm@ced6857a:vllm/v1/metrics/perf.py#L1740-L1835"
+    symbols:
+      - PerfMetricsProm
+      - avg_tflops_per_gpu
+      - avg_gbps_per_gpu
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L95"
+    symbols:
+      - AscendW8A8DynamicLinearMethod

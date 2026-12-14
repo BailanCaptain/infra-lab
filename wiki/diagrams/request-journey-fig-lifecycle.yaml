@@ -1,0 +1,16 @@
+mode: native-svg
+id: request-journey-fig-lifecycle
+caption: >-
+  一条在线聊天请求从敲下回车到流式吐字结束的五站服务闭环与业界首响指标对齐：上半幅展示请求穿过 API Server 前端进程、waiting/running 排班队列、分页借块与 Prefill、同车 Decode 与 SSE 流式回传、判停还块五站；下半幅严格区分 TTFB（HTTP 首字节）、TTFT（服务端 vllm:time_to_first_token_seconds 仅覆盖 API Server 收到至 OutputProcessor 记账 vs 压测客户端首帧）、TTFC/TTFVT（首可见字符渲染）与 TTFA（跳过 <think> 思考段的首答案）四把时钟。
+size: [1040, 548]
+pins:
+  - source: 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/api_router.py#L54-L80'
+    symbols: [create_chat_completion, StreamingResponse]
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L625'
+    symbols: [step, scheduler, update_from_output]
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L605'
+    symbols: [schedule, token_budget, kv_cache_manager]
+  - source: 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L735'
+    symbols: [process_outputs, _update_stats_from_output, detokenizer, finish_reason]
+  - source: 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L811-L890'
+    symbols: [histogram_time_to_first_token, histogram_inter_token_latency, histogram_request_time_per_output_token, histogram_e2e_time_request]

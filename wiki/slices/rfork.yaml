@@ -1,0 +1,58 @@
+pageId: rfork
+baseline: main
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  RFork 专题遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 已具备会话状态机、结构摘要、先预登记再借租约与五门校验；v0.32.0rc 仅修正细粒度 TP 分片语义；v0.34.0 与 main 源码完全一致，合并了统一 EPLB 绕过、Engram 宿主表、DSpark 状态恢复、可选租约续期、错 key 返回 404 以及与 BigTensorLoader/NetLoader 共用的 weight_state.py 枚举内核。
+matrix:
+  - aspect: 模块布局与张量枚举内核
+    cells:
+      releases/v0.30.0: "13 文件，张量枚举留在 `rfork/tensor_layout.py`（无 `local_weights.py`）[S7]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致，仍为 13 文件"
+      releases/v0.34.0: "14 文件（增 `local_weights.py` 支 Engram）；`#16734` 将 BFS 枚举抽入共享 `weight_state.py` 并由 `tensor_layout.py` 重导出 [C5]"
+      main: "与 `v0.34.0` 完全一致，沿用共享 `weight_state.py` 枚举内核 [S6]"
+  - aspect: 细粒度 TP 与 `sharded_dp_rank` 判定
+    cells:
+      releases/v0.30.0: "`_resolve_sharded_dp_rank` 仍按 `size > 0` 判断细粒度 TP [C1]"
+      releases/v0.32.0rc: "`#20111` 统一收口为 `size > 1`（此为 `v0.32.0rc` 相对 `v0.30.0` 在 `rfork/` 下的唯一代码改动）[C3]"
+      releases/v0.34.0: "延续 `size > 1` 判定，补齐 BFS 去重稳定张量 ID 与 RoPE 派生缓存排除"
+      main: "与 `v0.34.0` 一致"
+  - aspect: 可变权重绕过守卫（EPLB 等）
+    cells:
+      releases/v0.30.0: "`safety.py` 检查休眠模式与在线权重传输；加载器另保留旧 MRV1 EPLB 附加字段绕过分支"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "`#21707` 删去旧 MRV1 附加字段分支，由 `safety.py` 统一检查休眠、在线换权重与 `enable_eplb` [C4]"
+      main: "与 `v0.34.0` 一致"
+  - aspect: 清单接口错键响应与配置强校验
+    cells:
+      releases/v0.30.0: "源实例元数据接口遇错 `seed_key` 返回空字段；尚无 `rfork_model_identity_headers` 与 `rfork_seed_removal_supported` [C2]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "错 `seed_key` 直接返回 HTTP 404；缺必填或严格项非法抛 `RForkConfigurationError` 中止启动，未知配置键告警"
+      main: "与 `v0.34.0` 一致"
+  - aspect: 租约续期与特殊模型状态恢复
+    cells:
+      releases/v0.30.0: "强依赖协调器返回 `LEASE_TTL_SEC`；无 DSpark / DeepSeek MTP 归属恢复与 Engram 宿主表"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "`LEASE_TTL_SEC` 改为可选兼容旧协调器；支持 DSpark 归属恢复（`#21333`）与 Engram 宿主表加载；`/remove_seed` 由 `rfork_seed_removal_supported` 控制"
+      main: "与 `v0.34.0` 一致"
+notes: |
+  ### 早期旧版与历史归档边界
+  - `v0.30.0` 之前的早期旧版及固定 GLM 历史镜像 `db701c1f` 均停留在旧 6 文件架构（先问协调器再搭模型、明文拼 `seed_key`、无清单格式校验、无异步布局同步与底层存储保活），严禁与 `v0.30.0+` 或 `main` 混池互通。
+  - 双机 16 卡 GLM-5.3-Flash 的历史 RFork 推演已迁至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/identity.py#L265-L295"
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/seed_server.py#L175-L193"
+  - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/identity.py#L265-L295"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L488-L502"
+  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

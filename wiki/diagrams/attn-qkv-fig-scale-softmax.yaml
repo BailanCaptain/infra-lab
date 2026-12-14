@@ -1,0 +1,12 @@
+mode: native-svg
+id: attn-qkv-fig-scale-softmax
+caption: >-
+  1/√d_h 缩放与因果掩码联合机制图：左侧以标准 Qwen3-8B / Qwen3-30B-A3B 的 head_dim = 128（√128 ≈ 11.31）对比未缩放（推入 Softmax 赢家通吃饱和区）与乘 1/√128 ≈ 0.0884 拉回单位方差后的权重分布；右侧展示下三角因果可见域（未来位置置 -∞ 后归零）与昇腾 sparse_mode = 3 右下对齐裁剪约定。
+size: [900, 436]
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L99-L168'
+    symbols: ['head_dim', 'scaling', 'q_norm', 'k_norm']
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L225-L258'
+    symbols: ['Attention', 'head_size', 'scale', 'AttentionType']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L632-L636'
+    symbols: ['sparse_mode', 'sliding_window', 'causal']

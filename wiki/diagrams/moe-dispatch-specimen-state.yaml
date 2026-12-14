@@ -1,0 +1,11 @@
+mode: native-svg
+id: moe-dispatch-specimen-state
+caption: "硬件能力、并行度与请求批宽共同决定 MoE 通信路线。A5 上的 MegaMoe 还需设置 2、安装依赖并通过形状筛选。"
+size: [900, 616]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L279-L383
+    symbols: [AscendDeviceType, HardwareProfile, MoECommPolicy, CAPACITY_AND_EXPERT_DENSITY, FUSED_OR_CAPACITY, CAPACITY_AND_WORLD_SIZE, CANN_MEGAMOE]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L27-L40
+    symbols: [MoECommType, _MEGA_MOE_TOKENS_PER_RANK_LIMIT, _DISPATCH_FFN_COMBINE_TOKENS_PER_RANK_LIMIT, _MC2_TOKENS_PER_RANK_LIMIT]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L243-L425
+    symbols: [set_mc2_tokens_capacity, select_moe_comm_method, _select_capacity_and_expert_density_moe_comm_method, _select_fused_or_capacity_moe_comm_method, _select_capacity_and_world_size_moe_comm_method]

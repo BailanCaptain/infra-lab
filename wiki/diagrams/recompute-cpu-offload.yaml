@@ -1,0 +1,133 @@
+layout: figure
+id: recompute-cpu-offload
+caption: v0.30.0 主基线的两条恢复路径（示意：一块 4 个位置，重算路线无可复用缓存）。上面调度器可先把 A 的块号重分给 C，但 worker 必须在清零或写入 C 的数据前，把 A 的 3 块拷到主机；A 排上时分 3 个空块并搬回，完成通知处理后才能继续调度。下面主机存不下整条，3 块还掉，D 发退回标记，代理交给 P 重算问题与已生成内容；细粒度 TP > 1 保存失败直接中止分支见调度器页。
+size: [900, 500]
+frames:
+  - {at: [12, 40], size: [256, 440], label: "① 抢占那一刻"}
+  - {at: [292, 40], size: [290, 200], label: "② 能存：先保存旧内容，再覆写"}
+  - {at: [598, 40], size: [290, 200], label: "③ 池子空出来：A 排上、搬回"}
+  - {at: [292, 280], size: [290, 200], label: "② 存不下：还块，发标记"}
+  - {at: [598, 280], size: [290, 200], label: "③ 预填充节点：整段重算"}
+grids:
+  - at: [72, 84]
+    rows: 1
+    cols: 4
+    cell: [40, 36]
+    gap: 6
+    tone: kv
+    style: empty
+    rowLabels: [显存]
+    cells:
+      - {at: [0, 0], text: A, style: solid}
+      - {at: [0, 1], text: A, style: solid}
+      - {at: [0, 2], text: A, style: solid}
+  - at: [72, 154]
+    rows: 1
+    cols: 4
+    cell: [40, 36]
+    gap: 6
+    tone: kv
+    style: empty
+    rowLabels: [主机]
+  - at: [356, 76]
+    rows: 1
+    cols: 4
+    cell: [40, 36]
+    gap: 6
+    tone: kv
+    style: empty
+    rowLabels: [显存]
+    cells:
+      - {at: [0, 0], text: C, style: plain}
+      - {at: [0, 1], text: C, style: plain}
+      - {at: [0, 2], text: C, style: plain}
+  - at: [356, 142]
+    rows: 1
+    cols: 4
+    cell: [40, 36]
+    gap: 6
+    tone: kv
+    style: empty
+    rowLabels: [主机]
+    cells:
+      - {at: [0, 0], text: A, style: solid}
+      - {at: [0, 1], text: A, style: solid}
+      - {at: [0, 2], text: A, style: solid}
+  - at: [662, 76]
+    rows: 1
+    cols: 4
+    cell: [40, 36]
+    gap: 6
+    tone: kv
+    style: empty
+    rowLabels: [显存]
+    cells:
+      - {at: [0, 1], text: A, style: solid}
+      - {at: [0, 2], text: A, style: solid}
+      - {at: [0, 3], text: A, style: solid}
+  - at: [662, 142]
+    rows: 1
+    cols: 4
+    cell: [40, 36]
+    gap: 6
+    tone: kv
+    style: empty
+    rowLabels: [主机]
+    cells:
+      - {at: [0, 0], text: A, style: faded}
+      - {at: [0, 1], text: A, style: faded}
+      - {at: [0, 2], text: A, style: faded}
+  - at: [356, 328]
+    rows: 1
+    cols: 4
+    cell: [40, 36]
+    gap: 6
+    tone: kv
+    style: empty
+    rowLabels: [显存]
+    cells:
+      - {at: [0, 0], text: C, style: plain}
+      - {at: [0, 1], text: C, style: plain}
+      - {at: [0, 2], text: C, style: plain}
+  - at: [356, 398]
+    rows: 1
+    cols: 4
+    cell: [40, 36]
+    gap: 6
+    tone: kv
+    style: empty
+    rowLabels: [主机]
+  - at: [662, 360]
+    rows: 1
+    cols: 3
+    cell: [40, 36]
+    gap: 6
+    tone: token
+    style: empty
+    rowLabels: [预填充]
+    cells:
+      - {at: [0, 0], text: 算, style: solid}
+      - {at: [0, 1], text: 算, style: solid}
+      - {at: [0, 2], text: 算, style: solid}
+items:
+  - {at: [26, 356], size: [228, 64], text: 问连接器：存得走吗？, sub: 主机块够存下整条才答「能」, style: plain}
+links:
+  - {from: [254, 388], to: [292, 160], via: [[274, 388], [274, 160]], tone: comm}
+  - {from: [254, 388], to: [292, 416], via: [[274, 388], [274, 416]], tone: danger}
+  - {from: [682, 142], to: [728, 114], tone: comm}
+  - {from: [728, 142], to: [774, 114], tone: comm}
+  - {from: [774, 142], to: [820, 114], tone: comm}
+texts:
+  - {at: [26, 240], text: A 已算 9 个位置, strong: true}
+  - {at: [26, 264], text: 一块 4 个位置，占 3 块, note: true}
+  - {at: [26, 330], text: 池子不够，A 被挑中让出块, tone: danger}
+  - {at: [306, 208], text: 新数据写入前，先拷完 3 块, tone: comm}
+  - {at: [612, 208], text: 排上那一步：分 3 个空块、搬回, tone: comm}
+  - {at: [612, 230], text: 完成报告到齐后，继续排队调度, note: true}
+  - {at: [306, 458], text: 3 块还给池子，A 交回预填充, tone: danger}
+  - {at: [612, 458], text: 预填充重算这 9 位，再交解码, tone: token}
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L290-L375
+    symbols: [_create_preempt_state, get_num_free_blocks]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/worker.py#L250-L295
+    symbols: [handle_preemptions, start_load_kv]

@@ -1,0 +1,13 @@
+mode: native-svg
+id: pd-disaggregation
+caption: 一次交接的先后（以设计文档作示例的 Mooncake V1 为例）。代理把同一条请求先发给 P、再转给 D；D 在自己的块池里分好目的块，由后台线程按地址读 P 的源块；D 发出的完成信号让 P 放块，仅成功的请求随后回到 D 队列，算完最后一个位置才开始逐 token 生成。编号与正文步骤一致，图不表示耗时。
+size: [1160, 656]
+pins:
+  - source: vllm@0fc695fc:vllm/config/kv_transfer.py#L70-L73
+    symbols: [kv_load_failure_policy]
+  - source: vllm-ascend@db701c1f:vllm_ascend/platform.py#L892-L900
+    symbols: [_validate_kv_load_failure_policy]
+  - source: vllm-ascend@db701c1f:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1880-L1926
+    symbols: [request_finished]
+  - source: vllm-ascend@db701c1f:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L774-L990
+    symbols: [batch_transfer_sync_read]

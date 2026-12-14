@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 208" width="660" height="208" role="img" aria-label="同一句推理引擎，原文占两个位置，示意模板另占六个位置，编号都来自同一份词表" font-family="var(--font-sans)" fill="#17211f">
+  <title>示意模板在原文前后各加 3 格。8 格都使用已有的编号，词表行数不变。</title>
+  <text x="10" y="22" font-size="16" font-weight="700">同一句话，两种输入长度</text>
+  <text x="650" y="22" font-size="13" text-anchor="end" fill="#66716d">简化示意 · 每格 1 个 token</text>
+  <g font-size="14" font-weight="700">
+    <text x="10" y="68">只编码原文</text>
+    <text x="10" y="152">套用模板</text>
+    <text x="642" y="68" text-anchor="end">2 格</text>
+    <text x="642" y="152" text-anchor="end">8 格</text>
+  </g>
+  <g stroke="#087f73" fill="#ddf4ef">
+    <rect x="280" y="44" width="120" height="38" rx="4"/>
+    <path d="M340 44V82"/>
+    <path d="M280 82V128 M400 82V128" stroke-dasharray="4 3"/>
+    <rect x="280" y="128" width="120" height="38"/>
+    <path d="M340 128V166"/>
+  </g>
+  <g stroke="#9a4b86" fill="#f7e7f2">
+    <rect x="100" y="128" width="180" height="38"/>
+    <rect x="400" y="128" width="180" height="38"/>
+    <path d="M160 128V166 M220 128V166 M460 128V166 M520 128V166"/>
+  </g>
+  <g text-anchor="middle" font-size="14" font-weight="600" fill="#065f56">
+    <text x="310" y="68">推理</text>
+    <text x="370" y="68">引擎</text>
+    <text x="340" y="110" font-size="13">编号不变</text>
+    <text x="310" y="152">推理</text>
+    <text x="370" y="152">引擎</text>
+  </g>
+  <g text-anchor="middle" font-size="14" fill="#7a3a6a">
+    <text x="130" y="152">起始</text>
+    <text x="190" y="152">用户</text>
+    <text x="250" y="152">换行</text>
+    <text x="430" y="152">结束</text>
+    <text x="490" y="152">起始</text>
+    <text x="550" y="152">助手</text>
+    <text x="190" y="192">模板加 3 格</text>
+    <text x="490" y="192">模板加 3 格</text>
+  </g>
+  <text x="340" y="192" text-anchor="middle" font-size="14" fill="#065f56">原文 2 格</text>
+</svg>

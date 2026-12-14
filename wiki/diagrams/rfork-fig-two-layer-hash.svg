@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 490" width="900" height="490" role="img" aria-label="RFork 两层摘要合成身份配对键结构图：对比锁进配对键的配置指纹、结构摘要与分片角色，以及明确不锁入的五类边界" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>RFork 两层摘要合成身份配对键与边界对照：左栏展示进入配对键的三层输入（建会话配置指纹、登记显存后的张量结构摘要、本卡分片编号与主草稿角色）；右栏对照明确不写进配对键的五类边界，说明为何同配置跨机可互借、而同路径悄悄换权重文件不会被钥匙发现。</title>
+  <desc>关联源码符号：build_compatibility_fingerprint, build_structural_digest, _resolve_sharded_dp_rank, build_seed_key</desc>
+  <defs>
+    <marker id="id-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
+    </marker>
+    <marker id="id-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">两层摘要合成身份配对键：哪些锁进钥匙防错借，哪些明确不锁入</text>
+
+  <!-- 左侧三层输入盒子 (x=16..390) -->
+  <rect x="16" y="46" width="374" height="122" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="28" y="70" font-size="14" font-weight="700" fill="#3a4f93">① 配置指纹（建会话时算 64 位摘要）</text>
+  <text x="28" y="94" font-size="12.5" fill="#17211f">• 协议版本 · 模型身份串 · 部署策略名</text>
+  <text x="28" y="116" font-size="12.5" fill="#17211f">• 模型版本号 · 量化配置摘要</text>
+  <text x="28" y="138" font-size="12.5" fill="#17211f">• 架构列表 · 位置编码（RoPE）· 布局语义角色</text>
+  <text x="28" y="158" font-size="12.5" fill="#3a4f93">捕获「形状没变但算出来结果不同」的配置差</text>
+
+  <rect x="16" y="182" width="374" height="104" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="28" y="206" font-size="14" font-weight="700" fill="#936300">② 张量结构摘要（登记空显存时算摘要）</text>
+  <text x="28" y="230" font-size="12.5" fill="#17211f">• 可传张量：稳定编号 · 形状 · 精度 · 昇腾格式</text>
+  <text x="28" y="252" font-size="12.5" fill="#4d5652">自动锁定精度、张量/流水/专家切分与分形排布</text>
+  <text x="28" y="274" font-size="12.5" fill="#936300">在登记本卡空显存之后、向协调器借租约之前绑定</text>
+
+  <rect x="16" y="300" width="374" height="126" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="28" y="324" font-size="14" font-weight="700" fill="#065f56">③ 本卡分片编号与角色（锁定拿哪一份）</text>
+  <text x="28" y="348" font-size="12.5" fill="#17211f">• 张量并行号（必进）· 流水线号（分段时进）</text>
+  <text x="28" y="370" font-size="12.5" fill="#17211f">• 专家并行号（多专家模型开专家并行时进）</text>
+  <text x="28" y="392" font-size="12.5" fill="#17211f">• 跨数据并行分片号（跨组切分才进，纯复制空）</text>
+  <text x="28" y="414" font-size="12.5" font-weight="700" fill="#065f56">• 主模型 / 投机解码草稿标识（严格分池）</text>
+
+  <!-- 汇聚箭头 -> seed_key -->
+  <path d="M 390 107 L 406 107 L 406 234 L 422 234" fill="none" stroke="#4d5652" stroke-width="1.6"/>
+  <line x1="390" y1="234" x2="422" y2="234" stroke="#4d5652" stroke-width="1.6" marker-end="url(#id-arr-ink)"/>
+  <path d="M 390 363 L 406 363 L 406 234" fill="none" stroke="#4d5652" stroke-width="1.6"/>
+
+  <!-- 中央：最终配对键 -->
+  <rect x="424" y="170" width="158" height="130" rx="8" fill="#087f73" stroke="#065f56" stroke-width="1.5"/>
+  <text x="503" y="196" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">身份配对键</text>
+  <text x="503" y="216" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ddf4ef">64 位十六进制串</text>
+  <text x="503" y="240" text-anchor="middle" font-size="13" fill="#ddf4ef">拼成规范文本后</text>
+  <text x="503" y="262" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">再算一次 SHA-256</text>
+  <text x="503" y="286" text-anchor="middle" font-size="12.5" fill="#ddf4ef">协调器逐字精确匹配</text>
+
+  <!-- 右侧：明确不进钥匙的五类边界 -->
+  <rect x="606" y="46" width="278" height="380" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="620" y="72" font-size="14" font-weight="700" fill="#8f3229">✗ 明确不写进配对键（五类边界）</text>
+
+  <text x="620" y="106" font-size="13.5" font-weight="700" fill="#17211f">1. 全局卡号与机器 IP 地址</text>
+  <text x="620" y="128" font-size="12.5" fill="#4d5652">只管端口与日志；跨机同配置可互借</text>
+
+  <text x="620" y="162" font-size="13.5" font-weight="700" fill="#17211f">2. 磁盘权重文件的逐字节校验</text>
+  <text x="620" y="184" font-size="12.5" fill="#8f3229">同路径悄悄换同形状文件，钥匙不变！</text>
+
+  <text x="620" y="218" font-size="13.5" font-weight="700" fill="#17211f">3. RFork 自身的代码提交号</text>
+  <text x="620" y="240" font-size="12.5" fill="#8f3229">升级隔离须手动更换部署策略名</text>
+
+  <text x="620" y="274" font-size="13.5" font-weight="700" fill="#17211f">4. 外部逐层量化描述文件</text>
+  <text x="620" y="296" font-size="12.5" fill="#4d5652">只读模型配置量化字段，不读外置文件</text>
+
+  <text x="620" y="330" font-size="13.5" font-weight="700" fill="#17211f">5. 并发批量上限与请求长度</text>
+  <text x="620" y="352" font-size="12.5" fill="#4d5652">单批最大词元数不进钥匙；</text>
+  <text x="620" y="374" font-size="12.5" fill="#065f56">关联的运行期临时缓冲直接排除不传</text>
+
+  <text x="620" y="408" font-size="13" font-weight="700" fill="#8f3229">日志只打摘要串，排错须逐项对配置</text>
+
+  <!-- 底部多专家并行防错借示例 -->
+  <rect x="16" y="440" width="868" height="38" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="28" y="464" font-size="12.5" fill="#17211f"><tspan font-weight="700" fill="#3a4f93">多专家防错借例（8 卡张量并行 + 16 卡专家并行）：</tspan>卡 1 与卡 9 的张量并行号同为 1，靠专家并行号 1 vs 9 拆成两把钥匙，防错借别组专家。</text>
+</svg>

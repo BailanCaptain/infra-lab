@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 660" width="900" height="660" role="img" aria-label="敲下回车之后：一条聊天请求依次穿过机械回车键、API Server 前端进程、连续批处理排班龙门架、分页 KV 显存块池、昇腾 NPU AI Core 与 SSE 流式回传带的等距立体拆解剖面">
+  <title>敲下回车之后：一条聊天请求穿过推理服务的等距立体拆解剖面</title>
+  <desc>在线请求六站立体拆解源码锚点：create_chat_completion 接入 HTTP/SSE 流，EngineCore.step 驱动 Scheduler.schedule 分配 token_budget 并向 kv_cache_manager 分页借块，NPUModelRunner.execute_model 在昇腾 NPU 执行前向采样，OutputProcessor.process_outputs 增量反分词并回传直至 finish_reason 判停还块。</desc>
+
+  <!-- Tight-cropped transparent 3D isometric cutaway floating directly on open warm paper -->
+  <image href="./wiki-illustrations/request-journey-cutaway.webp" x="63" y="126" width="775" height="420" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- ==================== CRISP NON-CROSSING LEADER LINES & RING DOTS ==================== -->
+  <!-- 1: Tactile mechanical Enter keystroke & chat monitor (left) -->
+  <path d="M 140 92 L 140 356" fill="none" stroke="#087f73" stroke-width="1.8"/>
+  <circle cx="140" cy="356" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="140" cy="356" r="2.5" fill="#087f73"/>
+
+  <!-- 2: Teal HTTP/SSE gateway tunnel turning packet into token cubes (top-left) -->
+  <path d="M 342 92 L 342 192" fill="none" stroke="#087f73" stroke-width="1.8"/>
+  <circle cx="342" cy="192" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="342" cy="192" r="2.5" fill="#087f73"/>
+
+  <!-- 3: Amber Continuous Batching multi-lane boarding gantry (top-center-right) -->
+  <path d="M 646 92 L 646 130 L 526 176" fill="none" stroke="#c78300" stroke-width="1.8"/>
+  <circle cx="526" cy="176" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="526" cy="176" r="2.5" fill="#c78300"/>
+
+  <!-- 6: Plum SSE return conveyor streaming characters back to screen (bottom-left) -->
+  <path d="M 218 562 L 218 516 L 310 456" fill="none" stroke="#9a4b86" stroke-width="1.8"/>
+  <circle cx="310" cy="456" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
+  <circle cx="310" cy="456" r="2.5" fill="#9a4b86"/>
+
+  <!-- 4: Indigo Paged KV Cache locker pit (center-bottom) -->
+  <path d="M 456 562 L 456 386" fill="none" stroke="#4c65b6" stroke-width="1.8"/>
+  <circle cx="456" cy="386" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="456" cy="386" r="2.5" fill="#4c65b6"/>
+
+  <!-- 5: Glowing Ascend NPU AI Core processor block (far right) -->
+  <path d="M 730 562 L 730 368" fill="none" stroke="#c78300" stroke-width="1.8"/>
+  <circle cx="730" cy="368" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="730" cy="368" r="2.5" fill="#c78300"/>
+
+  <!-- ==================== TOP OPEN TYPOGRAPHIC ANNOTATIONS ==================== -->
+  <!-- Callout 1: Top-Left -->
+  <g>
+    <circle cx="26" cy="24" r="12" fill="#087f73"/>
+    <text x="26" y="28.5" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
+    <text x="45" y="29" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">敲下回车：请求离屏发出</text>
+    <text x="45" y="53" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">客户端发起 stream=true 请求</text>
+    <text x="45" y="75" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">TTFB / TTFC / TTFA 从此起跳</text>
+  </g>
+
+  <!-- Callout 2: Top-Center -->
+  <g>
+    <circle cx="322" cy="24" r="12" fill="#087f73"/>
+    <text x="322" y="28.5" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
+    <text x="341" y="29" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">API Server：套模板分词入队</text>
+    <text x="341" y="53" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">校验套模板分词、建异步队列</text>
+    <text x="341" y="75" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">服务端 TTFT 自 API Server 起计</text>
+  </g>
+
+  <!-- Callout 3: Top-Right -->
+  <g>
+    <circle cx="618" cy="24" r="12" fill="#c78300"/>
+    <text x="618" y="28.5" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">3</text>
+    <text x="637" y="29" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">连续批处理：多单同车排班</text>
+    <text x="637" y="53" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">waiting 与 running 按步核对预算</text>
+    <text x="637" y="75" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#c78300">长短请求拆步拼车，免堵死整批</text>
+  </g>
+
+  <!-- ==================== BOTTOM OPEN TYPOGRAPHIC ANNOTATIONS ==================== -->
+  <!-- Callout 6: Bottom-Left -->
+  <g>
+    <circle cx="26" cy="582" r="12" fill="#9a4b86"/>
+    <text x="26" y="586.5" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">6</text>
+    <text x="45" y="587" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">SSE 流式回传与收尾还块</text>
+    <text x="45" y="611" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">先记引擎统计，再反分词推 SSE</text>
+    <text x="45" y="633" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">判停即还块，发 [DONE] 收尾</text>
+  </g>
+
+  <!-- Callout 4: Bottom-Center -->
+  <g>
+    <circle cx="322" cy="582" r="12" fill="#4c65b6"/>
+    <text x="322" y="586.5" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">4</text>
+    <text x="341" y="587" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">分页 KV 显存池：按块借还</text>
+    <text x="341" y="611" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">每 128 词切一物理块存入块柜</text>
+    <text x="341" y="633" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">Decode 复用旧块，块满则排队抢占</text>
+  </g>
+
+  <!-- Callout 5: Bottom-Right -->
+  <g>
+    <circle cx="618" cy="582" r="12" fill="#c78300"/>
+    <text x="618" y="586.5" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">5</text>
+    <text x="637" y="587" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">昇腾 NPU AI Core：算首词吐新词</text>
+    <text x="637" y="611" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">Prefill 拼算力并行写历史产首词</text>
+    <text x="637" y="633" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">Decode 拼带宽每步同批生成新词</text>
+  </g>
+</svg>

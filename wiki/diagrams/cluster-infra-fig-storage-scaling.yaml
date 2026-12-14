@@ -1,0 +1,12 @@
+mode: native-svg
+id: cluster-infra-fig-storage-scaling
+caption: >-
+  四类存储与权重快载方案在「单节点 vs 64 节点并发冷启动」下的吞吐与读权重耗时公式示意（假设每节点需读取 140 GB 权重文件）：单网关 NAS 的共享出口带宽会被 64 节点平分导致线性恶化，而本地 NVMe、多节点并行条带存储（如 Lustre / 3FS）或 NetLoader / RFork 实例间直传可把并发加载稳在秒级到数十秒级。
+size: [900, 440]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/__init__.py#L18-L20
+    symbols: [register_netloader]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/netloader.py#L432-L460
+    symbols: [load_model]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L588-L620
+    symbols: [load_model]

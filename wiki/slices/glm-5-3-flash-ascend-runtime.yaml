@@ -1,0 +1,54 @@
+pageId: glm-5-3-flash-ascend-runtime
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  v0.30.0 至 main 间，GLM-5.3-Flash 昇腾运行时完成了三项结构级收敛：模型源码由单文件 glm5_next.py 拆包至 models/glm5next/；执行器在 v0.32.0rc 将 MRV1 移至 worker/v1/model_runner.py 并默认启用 MRV2，至 v0.34.0 物理删除 worker/v1/ 全面收敛至 worker/v2/model_runner.py；平台接线与 Patch 目录持续收敛，ACLGraph 与 npugraph_ex 保持纯整图门控。
+matrix:
+  - aspect: 模型目录与执行器形态（MRV1 → MRV2）
+    cells:
+      releases/v0.30.0: "模型迁入 `models/glm5next/` 包目录；默认仍走 `model_runner_v1.py`（`VLLM_USE_V2_MODEL_RUNNER=0`），与 `worker/v2/model_runner.py` 并存 [C1]"
+      releases/v0.32.0rc: "默认启用 `worker/v2/model_runner.py`；原 MRV1 移至 `worker/v1/model_runner.py`（设 `VLLM_USE_V2_MODEL_RUNNER=0` 仍可回退）；延续 `models/glm5next/` [C7]"
+      releases/v0.34.0: "物理删除 `worker/v1/` 目录，全面统一至 `worker/v2/model_runner.py`；`models/glm5next/` 演进至 `1,204` 行并适配独立草稿组 [C11]"
+      main: "同 `v0.34.0`，纯 MRV2 与 `models/glm5next/` 持续演进"
+  - aspect: 平台接线、Patch 目录与算子注册
+    cells:
+      releases/v0.30.0: "`platform.py` 与 `HardwareProfile` 统一芯片能力分派；`patch/platform` 与 `patch/worker` 移除旧版本号门控并收敛注册项 [C4]"
+      releases/v0.32.0rc: "入口首行调 `apply_v2_model_runner_config_patch()` 默认切入 MRV2；`patch/platform`（`135L`）与 `patch/worker`（`100L`）精简 V1 逻辑"
+      releases/v0.34.0: "彻底移除 MRV1 遗留补丁；`patch/platform`（`114L`）与 `patch/worker`（`82L`）进一步收窄 [C13]"
+      main: "同 `v0.34.0`，维持精简补丁面与统一自定义算子注册"
+  - aspect: ACLGraph 捕获、npugraph_ex 与 CPU 绑核
+    cells:
+      releases/v0.30.0: "`ACLGraph` / `BreakableACLGraph` / `XliteGraph` 三轨并立；`npugraph_ex` 仅在纯整图模式保留开启；ARM A2 默认拓扑亲和绑核、A5 走完整 cluster"
+      releases/v0.32.0rc: "延续三轨图捕获与 `npugraph_ex` 纯整图门控；`acl_graph.py` 维持 `440L`，`cpu_binding.py` 维持 `802L`"
+      releases/v0.34.0: "`acl_graph.py` 演进至 `446L`，`compiler_interface.py` 收敛至 `385L`；延续 ARM 亲和与 A5 cluster 绑核 [C14]"
+      main: "同 `v0.34.0`，持续维持纯整图融合门控与硬件分级绑核"
+notes: |
+  ### 口径与迁移边界
+  - 本分册 `19` 进程 Patch 账、`128+8,192` 双试跑与 `30.00 GiB / 3,855` 块显存扣减、R1 `1.24 MiB` 执行状态暂存、`FULL_DECODE_ONLY` 7 档宽度及 `DP0 6,048` 拖宽 `DP1 28` 均对应历史双机绑定镜像 `db701c1f`（`MRV1` + 单文件 `models/glm5_next.py`）。
+  - `v0.32.0rc` 起 MRV2 成为默认（原 MRV1 移至 `worker/v1/model_runner.py` 供回退）；自 `v0.34.0` 起 `worker/v1/` 已物理移除，排障或迁移至新版须以 `worker/v2/model_runner.py` 与 `models/glm5next/` 为准。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L1-L140"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1-L160"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L1-L160"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L478-L540"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L1-L132"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L1-L160"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L375-L420"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/model.py#L1-L140"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/__init__.py#L1-L135"
+  - "vllm-ascend@8b228fa5:vllm_ascend/compilation/acl_graph.py#L1-L180"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L1-L160"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/model.py#L1-L140"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L1-L114"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/compilation/acl_graph.py#L1-L180"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L1-L160"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,48 @@
+pageId: placement-search-backtrack-limit-82b03cef98b0
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  placement_search_backtrack_limit 的默认值 32、0–64 校验、单候选独立回溯计数与三条件预算耗尽逻辑在四版本间保持完全一致；仅 v0.34.0 与 main 新增 mode="static" 静态模式（不实例化 STAIR）且 stair.py 行号下移 16 行。
+matrix:
+  - aspect: 字段声明与范围校验
+    cells:
+      releases/v0.30.0: "`StairConfig.placement_search_backtrack_limit: int = 32`（`L225`），合法 `0..64`，拒布尔值 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`L228`）"
+      releases/v0.34.0: "同 `v0.30.0`（`L226`）"
+      main: "同 `v0.34.0`"
+  - aspect: 单候选有界回溯逻辑
+    cells:
+      releases/v0.30.0: "`lpt_placement`（`stair.py#L876-L1127`）对每个候选独立计数；仅当来源可行、该步已有可行选择且已满上限时放弃候选 [C2]"
+      releases/v0.32.0rc: "与 `v0.30.0` 零 diff"
+      releases/v0.34.0: "算法完全一致（行号顺移至 `stair.py#L892-L1143`）[C6]"
+      main: "同 `v0.34.0`"
+  - aspect: 运行时生效边界
+    cells:
+      releases/v0.30.0: "MRv2 动态 STAIR 消费；MRv1 下写 `stair_config` 抛 `ValueError`"
+      releases/v0.32.0rc: "同 `v0.30.0`（MRv2 未知子键改为告警过滤，本已知键越界仍报错）"
+      releases/v0.34.0: "移除 MRv1；仅 `mode=\"dynamic\"` 实例化 STAIR，`mode=\"static\"` 置 `policy=None` 不消费本键 [C7]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 四版本均保持默认 `32` 与「设为 `0` 仍走首个可行选择并跳过来源不可行卡」的语义不变；在 `v0.34.0+` 若使用 `mode="static"` 静态摆放，本键不会生效。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L225-L260"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L876-L1127"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L228-L263"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L876-L1127"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L226-L261"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L892-L1143"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L226-L261"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/eplb/policy/stair.py#L892-L1143"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

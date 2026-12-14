@@ -1,0 +1,60 @@
+pageId: enable-force-eplb-b7ec3661121f
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  enable_force_eplb 的轮转算式与前向替换时机在四版本间保持一致；主要演进集中在 v0.32.0rc 新增启动期精度失效告警，以及 v0.34.0 与 main 移除旧 dynamic_eplb 互斥校验与 MRv1 预建函数 build_force_eplb_topk、并新增与 expert offload 的互斥拦截。
+matrix:
+  - aspect: 字段声明与启动告警
+    cells:
+      releases/v0.30.0: "`AscendConfig.enable_force_eplb: bool = False`（`L580`），启动与路由替换处均无精度警告 [C1]"
+      releases/v0.32.0rc: "字段移至 `L604`；`derive_and_validate` 新增 `logger.warning` 明确提示精度失效且禁用于生产 [C5]"
+      releases/v0.34.0: "字段移至 `L684`；延续 `derive_and_validate` 精度失效与禁止生产告警"
+      main: "同 `v0.34.0`"
+  - aspect: 互斥校验逻辑
+    cells:
+      releases/v0.30.0: "`derive_and_validate` 仅对旧 `eplb_config.dynamic_eplb`（MoE 模型）抛 `ValueError`；不拦截 MRv2 `--enable-eplb`"
+      releases/v0.32.0rc: "延续旧 `dynamic_eplb` 四条件互斥；仍不拦截 MRv2 `--enable-eplb`"
+      releases/v0.34.0: "随 `dynamic_eplb` [v0.34+ 已移除] 删去旧 `ValueError` 校验；`expert_offload_config.py` 新增与 expert offload 的互斥报错；仍不拦截 `--enable-eplb` [C8][C10]"
+      main: "同 `v0.34.0`"
+  - aspect: 捕获前预建与缓存路径
+    cells:
+      releases/v0.30.0: "`model_runner_v1.py` 非捕获 `_dummy_run` 调 `build_force_eplb_topk` 预建；其余路径按需建表缓存 [C4]"
+      releases/v0.32.0rc: "MRv1 迁至 `worker/v1/model_runner.py#L4579-L4581`，仍调用 `build_force_eplb_topk` [C6]"
+      releases/v0.34.0: "移除 MRv1 与 `force_eplb.py` 中的 `build_force_eplb_topk`，统一在首次命中缓存键时按需建表缓存 [C9]"
+      main: "同 `v0.34.0`"
+  - aspect: 前向替换点
+    cells:
+      releases/v0.30.0: "`routed_experts.py#L681-L682` 排在 `elif enable_force_load_balance` 之前替换 `topk_ids`"
+      releases/v0.32.0rc: "逻辑不变（移至 `routed_experts.py#L693-L694`）"
+      releases/v0.34.0: "逻辑不变（移至 `routed_experts.py#L546-L547`）[C11]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，开启本键会在启动日志打印醒目的精度失效告警，便于压测后核查是否遗留关闭。
+  - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后，旧 `eplb_config.dynamic_eplb` 键已移除，因此不再存在 `enable_force_eplb cannot be mixed with dynamic_eplb.` 报错；在全部版本下开启真实 MRv2 EPLB 时都必须手动确认 `enable_force_eplb` 为 `false`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L696"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/force_eplb.py#L24-L144"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/routed_experts.py#L670-L691"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L4267-L4269"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L604-L737"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L4579-L4581"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/routed_experts.py#L688-L703"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L684-L836"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/force_eplb.py#L22-L112"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L120-L122"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/routed_experts.py#L541-L556"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L684-L836"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/force_eplb.py#L22-L112"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L120-L122"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/routed_experts.py#L541-L556"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

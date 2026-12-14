@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 426" width="900" height="426" role="img" aria-label="v0.30.0 标准 Qwen3-8B 启动与运行期的 KVCacheSpec 流水线：启动时 NPUPlatform 设定默认 block_size=128，全模型 36 层上报完全相同的 FullAttentionSpec（8KV 头、d_h=128），直接归并为单一缓存组（18 MiB/块），逻辑块与物理块 1:1 对齐（无异构模型 640 → 5×128 跨档折算）；运行期第 2、3、4 站全层共用同一份块表与槽位映射。">
+  <title>v0.30.0 标准 Qwen3-8B 启动与运行期的 KVCacheSpec 流水线：启动时 NPUPlatform 设定默认 block_size=128，全模型 36 层上报完全相同的 FullAttentionSpec（8KV 头、d_h=128），直接归并为单一缓存组（18 MiB/块），逻辑块与物理块 1:1 对齐（无异构模型 640 → 5×128 跨档折算）；运行期第 2、3、4 站全层共用同一份块表与槽位映射。</title>
+  <defs><marker id="kv-cache-spec-flow-qwen3-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker><marker id="kv-cache-spec-flow-qwen3-ah-kv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-kv, #4c65b6)"/></marker><marker id="kv-cache-spec-flow-qwen3-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker></defs>
+  <path d="M24 302 L876 302" fill="none" stroke="var(--color-ink-muted, #66716d)" stroke-width="1.4" stroke-dasharray="6 5"/>
+  <path d="M216 75 L242 75" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#kv-cache-spec-flow-qwen3-ah-ink)"/>
+  <path d="M434 75 L460 75" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#kv-cache-spec-flow-qwen3-ah-ink)"/>
+  <path d="M652 75 L678 75" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#kv-cache-spec-flow-qwen3-ah-kv)"/>
+  <path d="M777 106 L777 168" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#kv-cache-spec-flow-qwen3-ah-ink)"/>
+  <path d="M678 199 L652 199" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#kv-cache-spec-flow-qwen3-ah-ink)"/>
+  <path d="M460 199 L434 199" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#kv-cache-spec-flow-qwen3-ah-ink)"/>
+  <path d="M242 199 L216 199" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#kv-cache-spec-flow-qwen3-ah-ink)"/>
+  <path d="M120 230 L120 338" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#kv-cache-spec-flow-qwen3-ah-kv)"/>
+  <path d="M280 369 L316 369" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#kv-cache-spec-flow-qwen3-ah-token)"/>
+  <path d="M580 369 L616 369" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#kv-cache-spec-flow-qwen3-ah-token)"/>
+  <rect x="24" y="44" width="192" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="120" y="71" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">平台定默认块长</text>
+  <text x="120" y="90" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">默认 block_size = 128</text>
+  <rect x="242" y="44" width="192" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="338" y="71" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">全 36 层报同一规格</text>
+  <text x="338" y="90" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">FullAttention 8KV×128</text>
+  <rect x="460" y="44" width="192" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="556" y="71" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">Worker 试跑量显存</text>
+  <text x="556" y="90" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">报可用 KV 字节预算</text>
+  <rect x="678" y="44" width="198" height="62" rx="8" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="777" y="71" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">归并为单一缓存组</text>
+  <text x="777" y="90" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">1 个同构组，18 MiB/块</text>
+  <rect x="678" y="168" width="198" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="777" y="195" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">按预算整除算块数</text>
+  <text x="777" y="214" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">同组各卡取 min_num_blocks</text>
+  <rect x="460" y="168" width="192" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="556" y="195" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">分配 36 层物理张量</text>
+  <text x="556" y="214" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">每层每块 512 KiB（BF16）</text>
+  <rect x="242" y="168" width="192" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="338" y="195" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">逻辑块 = 物理块 = 128</text>
+  <text x="338" y="214" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">1:1 直映，无多组拆块</text>
+  <rect x="24" y="168" width="192" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="120" y="195" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">建 Scheduler 与块池</text>
+  <text x="120" y="214" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">前缀哈希同样按 128 tok 计</text>
+  <rect x="24" y="338" width="256" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="152" y="365" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">第 2 站 调度器发块号</text>
+  <text x="152" y="384" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">单组 BlockPool 按 128 tok 借块</text>
+  <rect x="316" y="338" width="264" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="448" y="365" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">第 3 站 计算 slot_mapping</text>
+  <text x="448" y="384" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">slot = block_id × 128 + offset</text>
+  <rect x="616" y="338" width="260" height="62" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="746" y="365" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">第 4 站 36 层共用块表</text>
+  <text x="746" y="384" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">全层直读同一份 AscendMetadata</text>
+  <text x="450" y="20" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">Qwen3-8B 单一同构 KVCacheSpec 流水线（128 tok/块 · 18 MiB/块）</text>
+  <text x="450" y="266" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">对比：仅含线性注意力或稀疏 MLA 的异构混合模型，才需多档块长最小公倍数对齐与多组拆分</text>
+  <text x="144" y="292" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#4d5652">启动时走一次：单一同构规格与建池</text>
+  <text x="144" y="322" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#4d5652">每条请求运行期直读：1:1 块号直通</text>
+</svg>

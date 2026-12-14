@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 640" width="860" height="640" role="img" aria-label="普通分组注意力页交错缓存非连续布局触发融合注意力内部整池拷贝与批内摊销剖析图" font-family="var(--font-sans)">
+  <title>Ascend 910B3 普通分组注意力页交错缓存非连续拷贝税与批内摊销剖析。</title>
+  <desc>展示单块共享显存按 (H, 2H) 步长交错排布 K/V 页使独立视图跨页非连续，在即时解码的融合注意力内部触发每层 2 次整池 Slice 搬运，以及固定单卡下批内摊销效应。</desc>
+  <defs>
+    <marker id="afa-arr-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#66716d"/>
+    </marker>
+    <marker id="afa-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#b54237"/>
+    </marker>
+    <marker id="afa-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <text x="14" y="26" font-size="16" font-weight="700" fill="#17211f">A. 普通分组注意力共享显存：页交错步长 (H, 2H) 使 K / V 视图跨页非连续</text>
+  <text x="14" y="47" font-size="13.5" fill="#66716d">逻辑形状 <tspan font-family="var(--font-mono)" fill="#17211f">[2, 总块数, 块长, KV头数, 头维]</tspan>，单页跨度 <tspan font-family="var(--font-mono)" fill="#17211f">H = 块长 × KV头数 × 头维</tspan></text>
+
+  <g stroke-width="1.4">
+    <rect x="14" y="60" width="96" height="44" rx="5" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="110" y="60" width="96" height="44" rx="5" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="216" y="60" width="96" height="44" rx="5" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="312" y="60" width="96" height="44" rx="5" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="418" y="60" width="96" height="44" rx="5" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="514" y="60" width="96" height="44" rx="5" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="650" y="60" width="98" height="44" rx="5" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="748" y="60" width="98" height="44" rx="5" fill="#fff4cf" stroke="#c78300"/>
+  </g>
+
+  <g text-anchor="middle" font-size="13.5" font-weight="700">
+    <text x="62" y="87" fill="#3a4f93">第0页 · K</text>
+    <text x="158" y="87" fill="#936300">第0页 · V</text>
+    <text x="264" y="87" fill="#3a4f93">第1页 · K</text>
+    <text x="360" y="87" fill="#936300">第1页 · V</text>
+    <text x="466" y="87" fill="#3a4f93">第2页 · K</text>
+    <text x="562" y="87" fill="#936300">第2页 · V</text>
+    <text x="630" y="88" font-size="16" fill="#66716d">···</text>
+    <text x="699" y="87" fill="#3a4f93">末页 · K</text>
+    <text x="797" y="87" fill="#936300">末页 · V</text>
+  </g>
+
+  <g fill="none" stroke="#b54237" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#afa-arr-red)">
+    <path d="M 62 104 Q 163 130 258 106"/>
+    <path d="M 264 104 Q 365 130 460 106"/>
+  </g>
+  <text x="14" y="138" font-size="13.5" font-weight="700" fill="#8f3229">单取 K 或 V 视图时：页间步长 = 2H（跳过相邻对侧页），导致跨页非连续</text>
+
+  <rect x="14" y="150" width="832" height="32" rx="6" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="24" y="171" font-size="13" font-family="var(--font-mono)" fill="#17211f">线上实测: shape=(2,2064,128,8,128) stride=(131072,262144,1024,128,1) <tspan fill="#8f3229" font-weight="700">K/V 均非连续</tspan></text>
+
+  <line x1="14" y1="196" x2="846" y2="196" stroke="#b8bcb5" stroke-width="1.3"/>
+
+  <text x="14" y="220" font-size="15.5" font-weight="700" fill="#17211f">B. 即时解码实测链：融合注意力 FIA 内部触发 2× 整池连续化（无视块表命中数）</text>
+
+  <rect x="14" y="236" width="174" height="66" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="101" y="263" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">分页写入算子</text>
+  <text x="101" y="286" text-anchor="middle" font-size="12.5" fill="#17211f">ScatterPaKvCache 写新页</text>
+
+  <path d="M 188 269 L 208 269" fill="none" stroke="#66716d" stroke-width="2" marker-end="url(#afa-arr-gray)"/>
+
+  <rect x="212" y="232" width="634" height="74" rx="9" fill="#fffaf7" stroke="#b54237" stroke-width="1.3" stroke-dasharray="6 4"/>
+  <rect x="222" y="240" width="356" height="58" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.6"/>
+  <text x="400" y="264" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">2× 整池连续化拷贝（Slice 设备核）</text>
+  <text x="400" y="286" text-anchor="middle" font-size="12.5" fill="#8f3229">每层整池复制 · 搬入占比 99%、向量计算 0%</text>
+
+  <path d="M 578 269 L 598 269" fill="none" stroke="#b54237" stroke-width="2" marker-end="url(#afa-arr-red)"/>
+
+  <rect x="602" y="240" width="234" height="58" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="719" y="264" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">融合注意力计算核（FIA）</text>
+  <text x="719" y="286" text-anchor="middle" font-size="12.5" fill="#065f56">按块表 block_table 算真实注意力</text>
+
+  <text x="14" y="326" font-size="13" fill="#66716d">算子归属：100% 大拷贝落在 FIA 内部前置连续化 <tspan font-family="var(--font-mono)" fill="#17211f">aclnnContiguous</tspan>（首步预填充未触发）</text>
+
+  <rect x="14" y="338" width="408" height="114" rx="8" fill="#ffffff" stroke="#b54237" stroke-width="1.4"/>
+  <text x="28" y="362" font-size="14" font-weight="700" fill="#17211f">Qwen3-8B 实测（36 层，显存比 0.75，1,678 块）</text>
+  <rect x="28" y="374" width="380" height="24" rx="4" fill="#b54237"/>
+  <text x="38" y="391" font-size="13" font-weight="700" fill="#ffffff">整池拷贝: 46.16 ms/步（72 次，读写 58.99 GiB）</text>
+  <rect x="28" y="405" width="12" height="20" rx="3" fill="#087f73"/>
+  <text x="48" y="420" font-size="13" font-weight="700" fill="#065f56">FIA 真实计算仅 2.36 ms（3 步 108 次，占 2.5%）</text>
+  <text x="28" y="442" font-size="12.5" fill="#66716d">大拷贝占总算子 62.22%（含小切片 62.46%）· 1.372 TB/s</text>
+
+  <rect x="438" y="338" width="408" height="114" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <text x="452" y="362" font-size="14" font-weight="700" fill="#17211f">2 层裁剪混合专家实测（显存比 0.60，66,139 块）</text>
+  <rect x="452" y="374" width="380" height="24" rx="4" fill="#b54237"/>
+  <text x="462" y="391" font-size="13" font-weight="700" fill="#ffffff">大拷贝占总算子时 95.99%（单次达 13.67 ms）</text>
+  <rect x="452" y="405" width="16" height="20" rx="3" fill="#c78300"/>
+  <text x="476" y="420" font-size="13" font-weight="700" fill="#936300">其余算子 4.01%（含小切片；FIA 核 0.145 ms）</text>
+  <text x="452" y="442" font-size="12.5" fill="#66716d">全部拷贝占 96.01% → 搬运量随总物理块数线性增长</text>
+
+  <line x1="14" y1="466" x2="846" y2="466" stroke="#b8bcb5" stroke-width="1.3"/>
+
+  <text x="14" y="490" font-size="15.5" font-weight="700" fill="#17211f">C. 批内摊销：单卡 TP=1 从并发 1 升至 16，单词时延 TPOT 仅 +2.84% 而吞吐 15.3×</text>
+
+  <rect x="14" y="504" width="334" height="86" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="28" y="528" font-size="14" font-weight="700" fill="#8f3229">并发 c=1（Qwen3-8B 单卡线上）</text>
+  <text x="28" y="553" font-size="13" fill="#17211f">单请求独扛整步权重读取与批级固定开销</text>
+  <text x="28" y="578" font-size="13.5" font-weight="700" fill="#8f3229">单词时延 78.54 ms · 吞吐 12.73 词/秒</text>
+
+  <path d="M 354 549 L 406 549" fill="none" stroke="#087f73" stroke-width="2.2" marker-end="url(#afa-arr-teal)"/>
+  <text x="380" y="537" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">16× 并发</text>
+
+  <rect x="414" y="504" width="432" height="86" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="428" y="528" font-size="14" font-weight="700" fill="#065f56">并发 c=16（批内均摊读权重与候选整池准备*）</text>
+  <text x="428" y="553" font-size="13" fill="#17211f">同批共享步级固定开销（若整图重放拷贝亦均摊*）</text>
+  <text x="428" y="578" font-size="13.5" font-weight="700" fill="#065f56">单词时延 80.77 ms (+2.84%) · 吞吐 195.28 词/秒 (15.3×)</text>
+
+  <text x="14" y="616" font-size="12.5" fill="#66716d">证据边界：即时解码轨迹已坐实整池拷贝；线上整图 FULL 具非连续视图，是否重放拷贝与 56.77 ms 属待证假设（*）。</text>
+</svg>

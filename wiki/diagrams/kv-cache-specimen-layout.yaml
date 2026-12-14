@@ -1,0 +1,21 @@
+mode: native-svg
+id: kv-cache-specimen-layout
+caption: >-
+  KV Cache 执行数据流、昇腾物理张量池布局与五条减压路线全景（v0.30.0）：左上展示 Prefill 一次并行投影经 reshape_and_cache 写满提示词 KV 块与 Decode 每步仅算新位置追加 1 格并通读历史全部 K/V 的流转过程；右上展示昇腾常驻 HBM 物理张量默认 5D 形状、LBHNC/HND 轴序切换、npu_scatter_pa_kv_cache 写槽、KVCacheConfig 异构层统一池化与 Ascend 910B3 真机实测可用容量；底部对比 GQA、MLA 与线性注意力、C8/MXFP8 量化、Prefix Caching 与 CPU Offload/外部 KV 池五条正交减压路线及落地边界。
+size: [1160, 746]
+pins:
+  - source: "vllm@ced6857a:vllm/v1/kv_cache_interface.py#L478-L555"
+    symbols:
+      - FullAttentionSpec
+      - page_size_bytes
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L108-L124"
+    symbols:
+      - get_kv_cache_shape
+      - VLLM_KV_CACHE_LAYOUT
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L143-L173"
+    symbols:
+      - reshape_and_cache
+      - npu_scatter_pa_kv_cache
+  - source: "vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L250-L385"
+    symbols:
+      - get_computed_blocks

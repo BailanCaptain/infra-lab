@@ -1,0 +1,277 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 660" width="900" height="660" role="img" aria-label="示意：提示词「我喜欢」经两轮四步生成「猫。」的纯矢量机制全景图。每轮均执行 ① 查表 → ② 前向+写KV → ③ 打分采样 → ④ 判停：第 1 轮（Prefill）并行送入 [0, 2]，在注意力阶段写下 K₀,V₀ 与 K₁,V₁，h₀ 本轮不送输出头，末行 h₁ 乘 W_head 选出 3 号「猫」；经判停回流进入第 2 轮（Decode），仅送 [3]，q₂ 读旧 2 格 KV 并写新 K₂,V₂ 得 h₂，选出 5 号「。」触达 max_tokens=2 停机，最终 4 词对应 prompt_len + completion_tokens − 1 = 3 格 KV。" font-family="var(--font-sans)">
+  <title>示意：提示词「我喜欢」经两轮四步生成「猫。」的机制全景图（每轮四步闭环 · 注意力写 KV · 4 词 vs 3 格 KV）</title>
+  <desc>两轮四步自回归生成闭环源码锚点：EngineCore.step 驱动 schedule（维护 num_computed_tokens）与 execute_model，model_runner_v1 按 logits_indices 取末行调用 compute_logits，输出后由 check_stop 核对 max_tokens。</desc>
+
+  <defs>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#087f73"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#c78300"/>
+    </marker>
+    <marker id="arr-cobalt" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="arr-plum" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- ==================== HEADER STRIP ==================== -->
+  <text x="16" y="27" font-size="16" font-weight="700" fill="#17211f">两轮四步自回归闭环：提示词「我喜欢」→ 输出「猫。」</text>
+  <text x="884" y="27" text-anchor="end" font-family="var(--font-mono)" font-size="14" fill="#4d5652">V=6 · d=4 · L=1 · greedy · max_tokens=2</text>
+  <line x1="16" y1="40" x2="884" y2="40" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ==================== BAND 1: ROUND 1 PREFILL (STEPS 1 -> 2 -> 3 -> 4) ==================== -->
+  <rect x="16" y="49" width="132" height="25" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="82" y="66.5" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">第 1 轮 · Prefill</text>
+  <text x="158" y="66.5" font-size="14" fill="#4d5652">并行处理 2 个输入位置，注意力写出 2 格 KV，取末行 h₁ 产首词</text>
+
+  <!-- R1 Step 1: Lookup [0, 2] -->
+  <g id="r1-step-1">
+    <circle cx="28" cy="94" r="11.5" fill="#0b5d54"/>
+    <text x="28" y="99" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">1</text>
+    <text x="45" y="99" font-size="14.5" font-weight="700" fill="#17211f">查表 E [0, 2]</text>
+
+    <rect x="16" y="112" width="180" height="128" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+    <rect x="24" y="122" width="164" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+    <text x="32" y="145" font-family="var(--font-mono)" font-size="14" fill="#065f56">p0</text>
+    <text x="58" y="145" font-size="14" font-weight="700" fill="#17211f">0「我」</text>
+    <text x="180" y="145" text-anchor="end" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#065f56">x₀</text>
+
+    <rect x="24" y="166" width="164" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+    <text x="32" y="189" font-family="var(--font-mono)" font-size="14" fill="#065f56">p1</text>
+    <text x="56" y="189" font-size="14" font-weight="700" fill="#17211f">2「喜欢」</text>
+    <text x="180" y="189" text-anchor="end" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#065f56">x₁</text>
+
+    <text x="106" y="226" text-anchor="middle" font-family="var(--font-mono)" font-size="14" fill="#4d5652">张量 [2, 4]</text>
+  </g>
+
+  <!-- R1 Step 2: Attention (writes K0,V0 + K1,V1) + MLP -> h0, h1 -->
+  <g id="r1-step-2">
+    <circle cx="236" cy="94" r="11.5" fill="#3a4f93"/>
+    <text x="236" y="99" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">2</text>
+    <text x="253" y="99" font-size="14.5" font-weight="700" fill="#17211f">前向 + 注意力写 KV</text>
+
+    <rect x="224" y="112" width="312" height="128" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+    <!-- Attention Sub-box (origin of KV write!) -->
+    <rect x="234" y="122" width="118" height="108" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="293" y="142" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">因果注意力</text>
+    <rect x="261" y="150" width="30" height="26" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+    <text x="276" y="168" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">✓</text>
+    <rect x="295" y="150" width="30" height="26" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1"/>
+    <text x="310" y="168" text-anchor="middle" font-size="14" fill="#66716d">×</text>
+    <rect x="261" y="180" width="30" height="26" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+    <text x="276" y="198" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">✓</text>
+    <rect x="295" y="180" width="30" height="26" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+    <text x="310" y="198" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">✓</text>
+    <text x="293" y="223" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">产 K, V ↓</text>
+
+    <!-- Final Hidden States after MLP: h0 (not sent to head) & h1 (sent to head) -->
+    <rect x="374" y="124" width="152" height="46" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+    <text x="450" y="144" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#4d5652">MLP → h₀</text>
+    <text x="450" y="163" text-anchor="middle" font-size="14" fill="#66716d">本轮不送输出头</text>
+
+    <rect x="374" y="178" width="152" height="50" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.8"/>
+    <text x="450" y="199" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#936300">MLP → h₁ [1,4]</text>
+    <text x="450" y="219" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">取末行送输出头</text>
+  </g>
+
+  <!-- R1 Step 3: Output Head & Greedy Pick 3「猫」 -->
+  <g id="r1-step-3">
+    <circle cx="610" cy="94" r="11.5" fill="#8a5600"/>
+    <text x="610" y="99" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">3</text>
+    <text x="627" y="99" font-size="14.5" font-weight="700" fill="#17211f">打分采样 · 产首词</text>
+
+    <rect x="598" y="112" width="286" height="128" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+    <text x="741" y="134" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#936300">h₁ × W_head [4,6] → logits₁</text>
+
+    <g font-family="var(--font-mono)" font-size="14" text-anchor="middle">
+      <rect x="605" y="144" width="43" height="52" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="626.5" y="164" fill="#66716d">0</text>
+      <text x="626.5" y="187" fill="#4d5652">-0.4</text>
+
+      <rect x="651" y="144" width="43" height="52" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="672.5" y="164" fill="#66716d">1</text>
+      <text x="672.5" y="187" fill="#4d5652">-0.5</text>
+
+      <rect x="697" y="144" width="43" height="52" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="718.5" y="164" fill="#66716d">2</text>
+      <text x="718.5" y="187" fill="#4d5652">0.2</text>
+
+      <rect x="743" y="144" width="43" height="52" rx="4" fill="#0b5d54" stroke="#065f56" stroke-width="1.5"/>
+      <text x="764.5" y="164" font-weight="700" fill="#ffffff">3猫</text>
+      <text x="764.5" y="187" font-weight="700" fill="#ffffff">2.1</text>
+
+      <rect x="789" y="144" width="43" height="52" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="810.5" y="164" fill="#66716d">4</text>
+      <text x="810.5" y="187" fill="#4d5652">0.8</text>
+
+      <rect x="835" y="144" width="43" height="52" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="856.5" y="164" fill="#66716d">5</text>
+      <text x="856.5" y="187" fill="#4d5652">1.0</text>
+    </g>
+
+    <text x="741" y="223" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">贪心选 3「猫」（第 1 轮直出）</text>
+  </g>
+
+  <!-- ==================== MIDDLE BAND: R1 STEP 4 + 4-SLOT KV CACHE VAULT ==================== -->
+  <g id="r1-step-4">
+    <rect x="16" y="282" width="228" height="90" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+    <circle cx="35" cy="304" r="11.5" fill="#7a3a6a"/>
+    <text x="35" y="309" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">4</text>
+    <text x="53" y="309" font-size="14.5" font-weight="700" fill="#17211f">判停未满 · 回流</text>
+    <text x="28" y="336" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#7a3a6a">check_stop: 1 &lt; 2</text>
+    <text x="28" y="360" font-size="14" fill="#4d5652">3「猫」作下轮唯一输入</text>
+  </g>
+
+  <g id="kv-cache-vault">
+    <rect x="260" y="282" width="624" height="90" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
+    <text x="272" y="303" font-size="14" font-weight="700" fill="#3a4f93">共享 KV cache 槽阵（全序列 4 个词 → 实际仅写入前 3 格）</text>
+
+    <rect x="272" y="312" width="144" height="52" rx="5" fill="#dce4fc" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="344" y="333" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#17211f">槽0 · K₀,V₀</text>
+    <text x="344" y="355" text-anchor="middle" font-size="14" fill="#3a4f93">「我」轮 1 写</text>
+
+    <rect x="424" y="312" width="144" height="52" rx="5" fill="#dce4fc" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="496" y="333" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#17211f">槽1 · K₁,V₁</text>
+    <text x="496" y="355" text-anchor="middle" font-size="14" fill="#3a4f93">「喜欢」轮 1 写</text>
+
+    <rect x="576" y="312" width="144" height="52" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+    <text x="648" y="333" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#17211f">槽2 · K₂,V₂</text>
+    <text x="648" y="355" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">「猫」轮 2 写</text>
+
+    <rect x="728" y="312" width="144" height="52" rx="5" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 3"/>
+    <text x="800" y="333" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#66716d">槽3 · 空</text>
+    <text x="800" y="355" text-anchor="middle" font-size="14" fill="#8f3229">「。」停机不写</text>
+  </g>
+
+  <!-- ==================== BAND 2: ROUND 2 DECODE (STEPS 1 -> 2 -> 3 -> 4) ==================== -->
+  <rect x="16" y="392" width="132" height="25" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="82" y="409.5" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">第 2 轮 · Decode</text>
+
+  <!-- R2 Step 1: Lookup [3] -->
+  <g id="r2-step-1">
+    <circle cx="28" cy="434" r="11.5" fill="#0b5d54"/>
+    <text x="28" y="439" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">1</text>
+    <text x="45" y="439" font-size="14.5" font-weight="700" fill="#17211f">查表 E [3]</text>
+
+    <rect x="16" y="450" width="180" height="128" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+    <rect x="24" y="460" width="164" height="32" rx="4" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/>
+    <text x="106" y="481" text-anchor="middle" font-size="14" fill="#66716d">p0, p1 免重算</text>
+
+    <rect x="24" y="500" width="164" height="38" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+    <text x="32" y="524" font-family="var(--font-mono)" font-size="14" fill="#065f56">p2</text>
+    <text x="58" y="524" font-size="14" font-weight="700" fill="#17211f">3「猫」</text>
+    <text x="180" y="524" text-anchor="end" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#065f56">x₂</text>
+
+    <text x="106" y="565" text-anchor="middle" font-family="var(--font-mono)" font-size="14" fill="#4d5652">张量 [1, 4]</text>
+  </g>
+
+  <!-- R2 Step 2: q2 Query + Read Old KV + Write K2,V2 -> h2 -->
+  <g id="r2-step-2">
+    <circle cx="236" cy="434" r="11.5" fill="#3a4f93"/>
+    <text x="236" y="439" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">2</text>
+    <text x="253" y="439" font-size="14.5" font-weight="700" fill="#17211f">前向 + 读写 KV</text>
+
+    <rect x="224" y="450" width="312" height="128" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+    <rect x="234" y="459" width="160" height="84" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="314" y="479" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">q₂ 注意力</text>
+    <rect x="242" y="487" width="44" height="28" rx="4" fill="#dce4fc" stroke="#4c65b6"/>
+    <text x="264" y="506" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#3a4f93">K₀</text>
+    <rect x="292" y="487" width="44" height="28" rx="4" fill="#dce4fc" stroke="#4c65b6"/>
+    <text x="314" y="506" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#3a4f93">K₁</text>
+    <rect x="342" y="487" width="44" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+    <text x="364" y="506" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#065f56">K₂</text>
+    <text x="314" y="535" text-anchor="middle" font-size="14" fill="#4d5652">读2旧 + 写1新</text>
+
+    <rect x="414" y="468" width="112" height="68" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.8"/>
+    <text x="470" y="496" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#936300">h₂ [1,4]</text>
+    <text x="470" y="521" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">送输出头</text>
+
+    <text x="380" y="566" text-anchor="middle" font-size="14" fill="#4d5652">仅算 1 个新位置，免重算前文</text>
+  </g>
+
+  <!-- R2 Step 3: Output Head & Greedy Pick 5「。」 + R2 Step 4: Stop Check -->
+  <g id="r2-step-3-4">
+    <circle cx="610" cy="434" r="11.5" fill="#8a5600"/>
+    <text x="610" y="439" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">3</text>
+    <text x="627" y="439" font-size="14.5" font-weight="700" fill="#17211f">打分采样 · 产末词</text>
+
+    <rect x="598" y="450" width="286" height="84" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+    <text x="741" y="470" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#936300">h₂ × W_head [4,6] → logits₂</text>
+
+    <g font-family="var(--font-mono)" font-size="14" text-anchor="middle">
+      <rect x="605" y="478" width="43" height="48" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="626.5" y="496" fill="#66716d">0</text><text x="626.5" y="518" fill="#4d5652">-0.8</text>
+
+      <rect x="651" y="478" width="43" height="48" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="672.5" y="496" fill="#66716d">1</text><text x="672.5" y="518" fill="#4d5652">-1.3</text>
+
+      <rect x="697" y="478" width="43" height="48" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="718.5" y="496" fill="#66716d">2</text><text x="718.5" y="518" fill="#4d5652">0.0</text>
+
+      <rect x="743" y="478" width="43" height="48" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="764.5" y="496" fill="#66716d">3</text><text x="764.5" y="518" fill="#4d5652">1.0</text>
+
+      <rect x="789" y="478" width="43" height="48" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+      <text x="810.5" y="496" fill="#66716d">4</text><text x="810.5" y="518" fill="#4d5652">-0.4</text>
+
+      <rect x="835" y="478" width="43" height="48" rx="4" fill="#8f3229" stroke="#8f3229" stroke-width="1.5"/>
+      <text x="856.5" y="496" font-weight="700" fill="#ffffff">5。</text><text x="856.5" y="518" font-weight="700" fill="#ffffff">1.6</text>
+    </g>
+
+    <!-- R2 Step 4: Stop Check -->
+    <rect x="598" y="542" width="286" height="40" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+    <circle cx="617" cy="562" r="11.5" fill="#8f3229"/>
+    <text x="617" y="567" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">4</text>
+    <text x="636" y="567" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#8f3229">判停 2 == max_tokens → STOP</text>
+  </g>
+
+  <!-- ==================== FINAL TALLY BAR ==================== -->
+  <rect x="16" y="598" width="868" height="48" rx="6" fill="#f5f2ea" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="450" y="627" text-anchor="middle" font-size="14" fill="#17211f">
+    <tspan font-weight="700" fill="#065f56">终态 4 词「我/喜欢/猫/。」</tspan>
+    <tspan fill="#66716d"> vs </tspan>
+    <tspan font-weight="700" fill="#3a4f93">写入 KV 3 格</tspan>
+    <tspan font-family="var(--font-mono)" fill="#4d5652"> · prompt_len + completion_tokens − 1</tspan>
+  </text>
+
+  <!-- ==================== TOPMOST CONNECTORS (ZERO OCCLUSION, ZERO BORDER CROSSING) ==================== -->
+  <g id="connectors">
+    <line x1="196" y1="176" x2="218" y2="176" stroke="#087f73" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+    <line x1="352" y1="176" x2="368" y2="176" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#arr-cobalt)"/>
+
+    <!-- Wide channel R1 h1 -> R1 Step 3 -->
+    <line x1="536" y1="203" x2="592" y2="203" stroke="#c78300" stroke-width="2" marker-end="url(#arr-amber)"/>
+    <text x="566" y="191" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">切末行</text>
+
+    <!-- Feedback bus R1 Step 3 -> R1 Step 4 -->
+    <path d="M 764.5 240 L 764.5 259 L 130 259 L 130 276" fill="none" stroke="#9a4b86" stroke-width="2" marker-end="url(#arr-plum)"/>
+    <rect x="556" y="246" width="176" height="24" rx="4" fill="#f7e7f2" stroke="#9a4b86"/>
+    <text x="644" y="263" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">首词 3「猫」送判停</text>
+
+    <!-- KV Write strictly from R1 Attention -> KV Cache Vault (with knockout bridge!) -->
+    <line x1="293" y1="242" x2="293" y2="276" stroke="#fbfaf6" stroke-width="8"/>
+    <line x1="293" y1="230" x2="293" y2="276" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#arr-cobalt)"/>
+    <rect x="303" y="246" width="166" height="24" rx="4" fill="#e8edff" stroke="#4c65b6"/>
+    <text x="386" y="263" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#3a4f93">写 K₀,V₀ + K₁,V₁</text>
+
+    <!-- R1 Step 4 -> R2 Step 1 -->
+    <line x1="176" y1="372" x2="176" y2="444" stroke="#9a4b86" stroke-width="2" marker-end="url(#arr-plum)"/>
+
+    <!-- KV Read & Write for Round 2 -->
+    <line x1="416" y1="372" x2="416" y2="444" stroke="#4c65b6" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arr-cobalt)"/>
+    <text x="406" y="405" text-anchor="end" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#3a4f93">读 K₀,V₀,K₁,V₁</text>
+
+    <path d="M 516 450 L 516 404 L 648 404 L 648 378" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#arr-teal)"/>
+    <text x="658" y="409" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#065f56">写 K₂,V₂</text>
+
+    <line x1="196" y1="519" x2="218" y2="519" stroke="#087f73" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+    <line x1="394" y1="502" x2="408" y2="502" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#arr-cobalt)"/>
+
+    <!-- Wide channel R2 h2 -> R2 Step 3 -->
+    <line x1="536" y1="494" x2="592" y2="494" stroke="#c78300" stroke-width="2" marker-end="url(#arr-amber)"/>
+    <text x="566" y="483" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#936300">W_head</text>
+  </g>
+</svg>

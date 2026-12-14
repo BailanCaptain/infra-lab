@@ -1,0 +1,65 @@
+layout: figure
+id: npu-model-runner-code-flow
+caption: 一步里 NPUModelRunner 的先后顺序和岔路。左列是第一次调用（主线第 3、4 站）：先确认上一份执行状态已被取走，再对账持久批次、准备输入、定执行方式、建注意力元数据、前向，最后只把选中的行变成词表分数，存进执行状态并返回空。右列是第二次调用（第 5 站）：取出并清空执行状态，有结构化输出时先套允许词表，再采样、整理结果（仅在开启 MTP/投机解码时追加草拟下一步候选与接受数记录）、打包交回。淡色框是提前离开主路的出口；虚线表示两次调用之间由引擎转手。
+size: [900, 640]
+frames:
+  - { at: [16, 36], size: [428, 588], label: 第一次调用：准备并前向（第 3、4 站） }
+  - { at: [458, 36], size: [426, 588], label: 第二次调用：采样与可选草拟（第 5 站） }
+items:
+  - { at: [28, 56], size: [230, 52], text: 收到调度计划, sub: 先查上一份执行状态已取走, tone: control }
+  - { at: [276, 56], size: [156, 52], text: 没取走, sub: 报错，不往下走, tone: danger, style: faded }
+  - { at: [28, 124], size: [230, 52], text: 对账持久批次, sub: 删、改、加有变化的请求, tone: control }
+  - { at: [276, 124], size: [156, 52], text: 本步 0 个 token, sub: 必要协作后提前返回, tone: control, style: faded }
+  - { at: [28, 192], size: [230, 52], text: 准备输入, sub: token id、位置、槽位、选行, tone: token }
+  - { at: [28, 260], size: [230, 52], text: 定执行方式, sub: 图还是 eager、补齐与对齐, tone: control }
+  - { at: [28, 328], size: [230, 52], text: 建注意力元数据, sub: 每个缓存组、每类后端一份, tone: kv }
+  - { at: [28, 396], size: [230, 52], text: 前向, sub: 全部层在前向上下文里跑, tone: weight }
+  - { at: [276, 396], size: [156, 52], text: PP 未开输出广播, sub: 非末段交中间张量返回, tone: control, style: faded }
+  - { at: [28, 464], size: [230, 52], text: 选行 → 词表分数, sub: 只算被选中的行, tone: token }
+  - { at: [28, 532], size: [230, 52], text: 存进执行状态, sub: 这次调用返回空, tone: control }
+  - { at: [470, 56], size: [236, 52], text: 取出执行状态, sub: 取出后立刻清空, tone: control }
+  - { at: [720, 56], size: [156, 52], text: 没有执行状态, sub: 处理广播与传输协作, tone: control, style: faded }
+  - { at: [470, 124], size: [236, 52], text: 套允许词表, sub: 只在有结构化输出时, tone: control, style: plain }
+  - { at: [470, 192], size: [236, 52], text: 采样, sub: 无草稿直接采，有草稿逐位验, tone: token }
+  - { at: [470, 260], size: [236, 52], text: 整理结果, sub: 按请求拆行，丢掉提示词没算完的, tone: token }
+  - { at: [470, 328], size: [236, 52], text: 草拟下一步候选, sub: 开启 MTP/投机时才执行, tone: weight, style: plain }
+  - { at: [470, 396], size: [236, 52], text: 打包输出, sub: 每条请求这一步的新 token, tone: token }
+  - { at: [470, 464], size: [236, 52], text: 记下接受数与状态收尾, sub: 开启投机或混合状态层时更新, tone: kv, style: plain }
+  - { at: [470, 532], size: [236, 52], text: 交回引擎, sub: 异步调度时结果稍后拷回 CPU, tone: control }
+  - { at: [720, 532], size: [156, 52], text: 多卡 TP 同跑, sub: 仅主回复卡发回结果, tone: control, style: faded }
+links:
+  - { from: [143, 108], to: [143, 124] }
+  - { from: [143, 176], to: [143, 192] }
+  - { from: [143, 244], to: [143, 260] }
+  - { from: [143, 312], to: [143, 328] }
+  - { from: [143, 380], to: [143, 396] }
+  - { from: [143, 448], to: [143, 464] }
+  - { from: [143, 516], to: [143, 532] }
+  - { from: [258, 82], to: [276, 82], dashed: true }
+  - { from: [258, 150], to: [276, 150], dashed: true }
+  - { from: [258, 422], to: [276, 422], dashed: true }
+  - { from: [588, 108], to: [588, 124] }
+  - { from: [588, 176], to: [588, 192] }
+  - { from: [588, 244], to: [588, 260] }
+  - { from: [588, 312], to: [588, 328] }
+  - { from: [588, 380], to: [588, 396] }
+  - { from: [588, 448], to: [588, 464] }
+  - { from: [588, 516], to: [588, 532] }
+  - { from: [706, 82], to: [720, 82], dashed: true }
+  - { from: [706, 558], to: [720, 558], dashed: true }
+  - { from: [258, 558], to: [470, 82], via: [[451, 558], [451, 82]], tone: control, dashed: true }
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2227-L2245
+    symbols: [execute_model, execute_model_state]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L959-L1005
+    symbols: [_update_states, _update_states_after_model_execute]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1310
+    symbols: [_prepare_inputs]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3191-L3460
+    symbols: [_model_forward, _determine_batch_execution_and_padding, _build_attention_metadata]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2552-L2650
+    symbols: [set_ascend_forward_context, is_pooling_model, compute_logits]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2763-L2965
+    symbols: [sample_tokens, apply_grammar_bitmask, _sample, propose_draft_token_ids, _bookkeeping_sync, AsyncGPUModelRunnerOutput]
+  - source: vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L1029-L1060
+    symbols: [worker_busy_loop, output_rank]

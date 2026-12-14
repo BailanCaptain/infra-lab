@@ -1,0 +1,14 @@
+mode: native-svg
+id: custom-op-fig-hardware-profile-gate
+caption: >-
+  HardwareProfile 硬件能力门控矩阵与运行时双分支回退：对比 Atlas A2/A3、昇腾 950（A5）与昇腾 310P 在自定义算子加载（A5 在 v0.30.0 与 v0.32.0rc 尚未包含，v0.34.0 与 main 已补回）、310P 兼容算子替换、强制分形排布及片上向量缓存（192 KiB 对比 128 KB）与 HAS_TRITON 的差异，并标出批不变模式与 if enable_custom_op() 双分支回退规范。
+size: [900, 444]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L382
+    symbols: [HardwareProfile, AscendDeviceType, COMPATIBILITY_OP_IMPLEMENTATIONS, RUNTIME_CUSTOM_OPS, FORCE_NZ]
+  - source: vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L540-L580
+    symbols: [RUNTIME_CUSTOM_OPS]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/utils.py#L540-L585
+    symbols: [enable_custom_op, RUNTIME_CUSTOM_OPS, VLLM_BATCH_INVARIANT]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/triton/triton_utils.py#L13-L65
+    symbols: [DEFAULT_UB_SIZE_BYTES, HAS_TRITON, _resolve_triton_ascend_op]

@@ -1,0 +1,48 @@
+pageId: ascend-flash-attention
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  默认密集注意力主力融合算子 FIA（npu_fused_infer_attention_score）与条件分页解码算子 PA 分流在四版本间保持稳定；主要演进集中在 v0.32.0rc 起新增草稿层 CANN FlashAttn（fa_v1）与生态 FA3 分支、训推一致后端 FA3 新增批不变声明 supports_batch_invariance() 与多词解码动态因果掩码，以及 v0.34.0+ 彻底移除第一代运行器 MRV1、统一由第二代运行器 v2/attn_utils.py 管理非连续页交错 KV 视图。
+matrix:
+  - aspect: 默认密集后端与 `FIA / PA` 分流
+    cells:
+      releases/v0.30.0: "`AscendAttentionBackend` 以 `FIA` 为全阶段主力；`PA` 按 `HardwareProfile.PAGED_ATTENTION`（`A2/A3` 支持、`950DT` 不开启）+ `head_size == 512` 或 `pa_shape_list` 条件分流 [C1]"
+      releases/v0.32.0rc: "延续 `FIA` 主力与 `PA` 条件分流；新增符合条件的本地草稿层 `fa_v1` 与 MiniMax 生态 `flash_attention_v3` 分支 [C3]"
+      releases/v0.34.0: "延续 `FIA / PA` 与 `fa_v1`；生态 FA3 路由泛化为 `_validate_flash_attn_npu_3`（如 `A5` `Step5`） [C6]"
+      main: "同 `v0.34.0`，延续相同多分支注意力路由"
+  - aspect: 普通 GQA KV 物理布局与页交错视图
+    cells:
+      releases/v0.30.0: "非 PA 普通 GQA 默认分配单块共享显存，经 `torch.as_strided` 设为 `(H, 2H)` 页交错步长（`k/v_contiguous=False`）；仅命中 `requires_contiguous_pa_kv_cache` 走连续布局"
+      releases/v0.32.0rc: "默认切 MRV2 后由 `worker/v2/attn_utils.py` `_reshape_combined_attention_kv_cache` 延续单块共享显存与页步长 `as_strided` 视图 [C4]"
+      releases/v0.34.0: "`worker/v1/` 已物理移除；`v2/attn_utils.py` 仍延续共享显存与页步长 `as_strided` 视图 [C7]"
+      main: "同 `v0.34.0`，仍保留共享显存与 `as_strided` 视图，升级不可自动推定拷贝税消失 [C8]"
+  - aspect: "`FA3`（`AscendFABackend`）门禁、批不变与混合批因果掩码"
+    cells:
+      releases/v0.30.0: "须 `not use_pcp` 且 `rl_config.enabled` + `enable_training_consistency` 同为 `true`；手工 `--attention-backend` 重置为 `None`；Decode 段固定传 `causal=False`；禁配 `FULL_DECODE_ONLY` [C2]"
+      releases/v0.32.0rc: "启用门禁与 `PIECEWISE` 约束延续；新增 `supports_batch_invariance() -> True`，Decode 段改为 `num_decode_tokens > num_decodes` 动态决定因果掩码 [C5]"
+      releases/v0.34.0: "延续 `supports_batch_invariance()`、动态因果掩码与 `PIECEWISE` 图模式约束"
+      main: "同 `v0.34.0`，延续相同 `FA3` 约束 [C9]"
+notes: |
+  ### 升级关注点
+  - 在 `v0.32.0rc+` 上对 `FA3`（`AscendFABackend`）执行多 token Decode（如投机解码）时，因果掩码已自动切换为 `num_decode_tokens > num_decodes`，并显式声明支持批不变性；但 `PIECEWISE`（或 eager）图模式硬约束未改变。
+  - 普通非 PA GQA 层在 `v0.32.0rc / v0.34.0 / main` 的 `MRV2`（`worker/v2/attn_utils.py`）中依然沿用单块共享显存的 `(H, 2H)` 页交错 `as_strided` 视图，排查 Decode 带宽税时仍须核对 `k/v_contiguous` 与 Profiler 设备时间线。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L317"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L11-L60"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L310-L355"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/attn_utils.py#L820-L858"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/fa3_v1.py#L15-L140"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L465-L490"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L735-L775"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/attn_utils.py#L788-L825"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/fa3_v1.py#L15-L140"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

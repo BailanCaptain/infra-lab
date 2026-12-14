@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 536" width="900" height="536" role="img" aria-label="vLLM 平台接口的惰性仲裁决策树、CUDA 与昇腾 NPU 启动答卷对照及四版本接口规模扩张" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>Platform 契约：惰性仲裁决策树、CUDA 与 NPU 答卷对照及四版本扩张</title>
+  <desc>Left shows the lazy arbitration decision tree when current_platform is first accessed; right compares CUDA vs Ascend NPU contract answers and shows 4-version Platform method growth (84 to 95).</desc>
+  <defs>
+    <marker id="pi-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#66716d"/></marker>
+    <marker id="pi-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
+    <marker id="pi-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#b54237"/></marker>
+  </defs>
+
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">Platform 契约：启动时先挑出唯一硬件平台，再用统一接口隔离芯片差异</text>
+  <text x="16" y="48" font-size="13.5" fill="#66716d">首次访问当前平台单例时才探测并缓存结果；选中平台只代表拿到实现路径，不证明加速卡已就绪</text>
+
+  <line x1="454" y1="62" x2="454" y2="522" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- LEFT: Lazy Arbitration Decision Tree (x=16..440) -->
+  <text x="16" y="80" font-size="15" font-weight="700" fill="#17211f">左：启动时怎样挑出唯一的硬件平台</text>
+
+  <!-- Node 1: CPU explicit check -->
+  <rect x="16" y="94" width="236" height="48" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="134" y="115" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">环境变量显式指定 CPU 目标？</text>
+  <text x="134" y="134" text-anchor="middle" font-size="12.5" fill="#4d5652">VLLM_TARGET_DEVICE="cpu"</text>
+  <!-- Yes branch right -->
+  <line x1="252" y1="118" x2="294" y2="118" stroke="#087f73" stroke-width="1.7" marker-end="url(#pi-arr-t)"/>
+  <text x="273" y="111" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">是</text>
+  <rect x="300" y="96" width="138" height="44" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="369" y="116" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">直通选 CPU 平台</text>
+  <text x="369" y="133" text-anchor="middle" font-size="12" fill="#065f56">跳过加速卡探测</text>
+
+  <!-- Down to dual probe -->
+  <line x1="134" y1="142" x2="134" y2="160" stroke="#66716d" stroke-width="1.7" marker-end="url(#pi-arr-g)"/>
+  <text x="148" y="156" font-size="13" fill="#66716d">否</text>
+
+  <!-- Node 2: Probe BOTH Builtin + External plugins -->
+  <rect x="16" y="164" width="422" height="52" rx="7" fill="#ece9df" stroke="#66716d" stroke-width="1.4"/>
+  <text x="227" y="187" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">同轮逐个探测：5 个内置候选 + 全部已装外部硬件插件</text>
+  <text x="227" y="207" text-anchor="middle" font-size="12.5" fill="#4d5652">内置含 TPU / CUDA / ROCm / XPU / CPU；两边各自登记激活名单</text>
+
+  <!-- Down to Arbitration 1 -->
+  <line x1="134" y1="216" x2="134" y2="236" stroke="#c78300" stroke-width="1.7" marker-end="url(#pi-arr-g)"/>
+
+  <!-- Node 3: Arbitration 1 (External plugin count) -->
+  <rect x="16" y="240" width="236" height="54" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="134" y="263" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">仲裁①：外部硬件插件激活数</text>
+  <text x="134" y="284" text-anchor="middle" font-size="13" fill="#4d5652">只要有激活，优先级高于内置</text>
+
+  <!-- External == 1 (Ascend path) -->
+  <path d="M252 254 H294" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#pi-arr-t)"/>
+  <text x="273" y="247" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">=1</text>
+  <rect x="300" y="226" width="138" height="46" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="369" y="246" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">外部插件胜出</text>
+  <text x="369" y="264" text-anchor="middle" font-size="12.5" fill="#065f56">昇腾直接压过内置</text>
+
+  <!-- External >= 2 (Error) -->
+  <path d="M252 280 H294" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#pi-arr-r)"/>
+  <text x="273" y="296" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">≥2</text>
+  <rect x="300" y="276" width="138" height="36" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="369" y="299" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">冲突报错停机</text>
+
+  <!-- Down to Arbitration 2 (Builtin count) -->
+  <line x1="134" y1="294" x2="134" y2="320" stroke="#66716d" stroke-width="1.7" marker-end="url(#pi-arr-g)"/>
+  <text x="148" y="313" font-size="13" fill="#66716d">0 个外部插件</text>
+
+  <!-- Node 4: Arbitration 2 (Builtin count) -->
+  <rect x="16" y="324" width="236" height="54" rx="7" fill="#ece9df" stroke="#66716d" stroke-width="1.4"/>
+  <text x="134" y="347" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">仲裁②：内置硬件候选激活数</text>
+  <text x="134" y="368" text-anchor="middle" font-size="13" fill="#4d5652">仅在无外部插件激活时检查</text>
+
+  <!-- Builtin == 1 -->
+  <path d="M252 338 H294" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#pi-arr-t)"/>
+  <text x="273" y="331" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">=1</text>
+  <rect x="300" y="320" width="138" height="36" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="369" y="343" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">选中唯一内置</text>
+
+  <!-- Builtin >= 2 -->
+  <path d="M252 364 H294" fill="none" stroke="#b54237" stroke-width="1.7" marker-end="url(#pi-arr-r)"/>
+  <text x="273" y="380" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">≥2</text>
+  <rect x="300" y="360" width="138" height="36" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="369" y="383" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">冲突报错停机</text>
+
+  <!-- Builtin == 0 -> UnspecifiedPlatform -->
+  <line x1="134" y1="378" x2="134" y2="404" stroke="#66716d" stroke-width="1.7" marker-end="url(#pi-arr-g)"/>
+  <text x="148" y="397" font-size="13" fill="#66716d">0 个内置激活</text>
+
+  <rect x="16" y="408" width="422" height="106" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="30" y="434" font-size="13.5" font-weight="700" fill="#7a3a6a">均无激活 → 退回未指定平台占位类（此刻不报错）</text>
+  <text x="30" y="460" font-size="13" fill="#4d5652">选出赢家后再取类路径、实例化，存入进程内缓存复用</text>
+  <text x="30" y="486" font-size="13" fill="#7a3a6a" font-weight="600">为何懒加载：外部插件须先导入基类，才能定义自己的子类</text>
+
+  <!-- RIGHT: Contract Q&A Grid + 4-Version Growth Bar (x=472..884) -->
+  <text x="472" y="80" font-size="15" font-weight="700" fill="#17211f">右：同一组启动提问，CUDA 与昇腾 NPU 各自作答</text>
+
+  <!-- Table Header -->
+  <rect x="472" y="94" width="128" height="32" rx="4" fill="#ece9df" stroke="#b8bcb5"/>
+  <text x="536" y="115" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">上游提问</text>
+  <rect x="602" y="94" width="136" height="32" rx="4" fill="#ece9df" stroke="#b8bcb5"/>
+  <text x="670" y="115" text-anchor="middle" font-size="13" font-weight="700" fill="#4d5652">CUDA 回答</text>
+  <rect x="740" y="94" width="144" height="32" rx="4" fill="#ddf4ef" stroke="#087f73"/>
+  <text x="812" y="115" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">昇腾 NPU 回答</text>
+
+  <!-- Row 1 -->
+  <rect x="472" y="130" width="128" height="44" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+  <text x="536" y="157" text-anchor="middle" font-size="13" fill="#17211f">设备名 / 分派键</text>
+  <rect x="602" y="130" width="136" height="44" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+  <text x="670" y="157" text-anchor="middle" font-size="13" fill="#4d5652">cuda / CUDA</text>
+  <rect x="740" y="130" width="144" height="44" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="812" y="157" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">npu / PrivateUse1</text>
+
+  <!-- Row 2 -->
+  <rect x="472" y="178" width="128" height="44" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+  <text x="536" y="205" text-anchor="middle" font-size="13" fill="#17211f">限制可见卡变量</text>
+  <rect x="602" y="178" width="136" height="44" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+  <text x="670" y="198" text-anchor="middle" font-size="12.5" fill="#4d5652">CUDA_VISIBLE_</text>
+  <text x="670" y="214" text-anchor="middle" font-size="12.5" fill="#4d5652">DEVICES</text>
+  <rect x="740" y="178" width="144" height="44" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="812" y="198" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">ASCEND_RT_</text>
+  <text x="812" y="214" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">VISIBLE_DEVICES</text>
+
+  <!-- Row 3 -->
+  <rect x="472" y="226" width="128" height="44" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+  <text x="536" y="253" text-anchor="middle" font-size="13" fill="#17211f">执行器 / 通信器</text>
+  <rect x="602" y="226" width="136" height="44" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+  <text x="670" y="246" text-anchor="middle" font-size="12.5" fill="#4d5652">GPU Worker</text>
+  <text x="670" y="262" text-anchor="middle" font-size="12.5" fill="#4d5652">CudaCommunicator</text>
+  <rect x="740" y="226" width="144" height="44" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="812" y="246" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">NPUWorker</text>
+  <text x="812" y="262" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">NPUCommunicator</text>
+
+  <!-- Row 4 -->
+  <rect x="472" y="274" width="128" height="44" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+  <text x="536" y="301" text-anchor="middle" font-size="13" fill="#17211f">多卡通信后端名</text>
+  <rect x="602" y="274" width="136" height="44" rx="4" fill="#ffffff" stroke="#d8d8cf"/>
+  <text x="670" y="301" text-anchor="middle" font-size="13" fill="#4d5652">平台填 nccl</text>
+  <rect x="740" y="274" width="144" height="44" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="812" y="301" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">由 Worker 传 hccl</text>
+
+  <!-- Proportional 4-Version Method Growth Chart (y=334..520) -->
+  <line x1="472" y1="332" x2="884" y2="332" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="472" y="356" font-size="14.5" font-weight="700" fill="#3a4f93">四版本窗口：Platform 契约持续扩张（方法数 / 调用行数）</text>
+
+  <!-- Scale: max 95 -> 238px -->
+  <text x="472" y="388" font-size="13" font-weight="700" fill="#065f56">v0.30.0</text>
+  <rect x="554" y="372" width="210" height="22" rx="4" fill="#ddf4ef" stroke="#087f73"/>
+  <text x="659" y="388" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">84 方法</text>
+  <text x="774" y="388" font-size="13" fill="#065f56">1,498 行引用</text>
+
+  <text x="472" y="420" font-size="13" fill="#4d5652">v0.32.0rc</text>
+  <rect x="554" y="404" width="223" height="22" rx="4" fill="#ece9df" stroke="#66716d"/>
+  <text x="665" y="420" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">89 方法</text>
+  <text x="787" y="420" font-size="13" fill="#4d5652">1,634 行</text>
+
+  <text x="472" y="452" font-size="13" fill="#3a4f93">v0.34.0</text>
+  <rect x="554" y="436" width="233" height="22" rx="4" fill="#e8edff" stroke="#4c65b6"/>
+  <text x="670" y="452" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">93 方法</text>
+  <text x="797" y="452" font-size="13" fill="#3a4f93">1,918 行</text>
+
+  <text x="472" y="484" font-size="13" font-weight="700" fill="#7a3a6a">main</text>
+  <rect x="554" y="468" width="238" height="22" rx="4" fill="#f7e7f2" stroke="#9a4b86"/>
+  <text x="673" y="484" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">95 方法</text>
+  <text x="802" y="484" font-size="13" font-weight="700" fill="#7a3a6a">1,976 行</text>
+
+  <text x="472" y="514" font-size="13" fill="#66716d">上游每版新增提问，外部硬件插件必须同步对齐接口契约</text>
+</svg>

@@ -1,0 +1,10 @@
+mode: native-svg
+id: rfork-fig-two-layer-hash
+caption: >-
+  RFork 两层摘要合成身份配对键（seed_key）与边界对照：左栏拆解进入配对键的三层输入——建会话时算出的配置指纹、预登记本卡显存后绑定的张量结构摘要，以及本卡并行分片编号与主/草稿角色；右栏列出明确不写进配对键的五类边界（全局卡号与节点 IP、磁盘权重字节内容、RFork 代码提交号、外部逐层量化描述文件、并发批量上限），说明升级隔离须换部署策略名且同路径悄悄换权重不能只靠配对键防住。
+size: [900, 490]
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/identity.py#L229-L349
+    symbols: [build_compatibility_fingerprint, _resolve_sharded_dp_rank, build_seed_key]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/tensor_layout.py#L66-L86
+    symbols: [build_structural_digest]

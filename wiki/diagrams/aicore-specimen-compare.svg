@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 450" width="900" height="450" role="img" aria-label="910B 分离架构与昇腾 950 矩阵向量融合架构对比" font-family="var(--font-sans)">
+<title>910B 分离架构经显存 GM 交接 vs 昇腾 950 融合架构 L0C 直通向量缓冲 UB</title>
+<desc>HardwareProfile A2/A3 STANDARD vs A5 FP8_OPTIMIZED</desc>
+<line x1="450" y1="14" x2="450" y2="438" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 4"/>
+<g stroke-width="1.4">
+<rect x="16" y="68" width="224" height="56" rx="7" fill="#fff4cf" stroke="#c78300"/>
+<rect x="260" y="68" width="152" height="56" rx="7" fill="#f7e7f2" stroke="#9a4b86"/>
+<rect x="16" y="148" width="396" height="68" rx="8" fill="#fff0e9" stroke="#b54237"/>
+<rect x="16" y="266" width="188" height="64" rx="7" fill="#e8edff" stroke="#4c65b6"/>
+<rect x="224" y="266" width="188" height="64" rx="7" fill="#ddf4ef" stroke="#087f73"/>
+<rect x="16" y="350" width="396" height="82" rx="8" fill="#fae1d8" stroke="#d88c82"/>
+<rect x="468" y="68" width="232" height="56" rx="7" fill="#fff4cf" stroke="#c78300"/>
+<rect x="720" y="68" width="144" height="56" rx="7" fill="#fff4cf" stroke="#c78300"/>
+<rect x="468" y="148" width="396" height="68" rx="8" fill="#ddf4ef" stroke="#087f73"/>
+<rect x="468" y="266" width="188" height="64" rx="7" fill="#ddf4ef" stroke="#087f73"/>
+<rect x="676" y="266" width="188" height="64" rx="7" fill="#ddf4ef" stroke="#087f73"/>
+<rect x="468" y="350" width="396" height="82" rx="8" fill="#e8edff" stroke="#4c65b6"/>
+</g>
+<path d="M240 96h18m-5-4l5 4-5 4M336 124v22m-4-5l4 5 4-5M214 246v18m-4-5l4 5 4-5" fill="none" stroke="#b54237" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M204 298h18m-5-4l5 4-5 4M700 96h18m-5-4l5 4-5 4M792 124v22m-4-5l4 5 4-5M666 246v18m-4-5l4 5 4-5M656 298h18m-5-4l5 4-5 4" fill="none" stroke="#087f73" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="26" cy="26" r="12" fill="#b54237"/>
+<circle cx="478" cy="26" r="12" fill="#087f73"/>
+<g font-weight="700">
+<text x="26" y="30.5" text-anchor="middle" font-size="12.5" fill="#ffffff">1</text>
+<text x="44" y="32" font-size="15.5" fill="#17211f">910B（A2）分离核，经 GM / L2 交接</text>
+<text x="128" y="91" text-anchor="middle" font-size="14" fill="#936300">矩阵核 AIC：L1 → L0 → Cube</text>
+<text x="336" y="91" text-anchor="middle" font-size="14" fill="#7a3a6a">累加 L0C · FixPipe</text>
+<text x="28" y="175" font-size="14" fill="#8f3229">✗ 核外中转：全局显存 GM / 核外 L2（跨核交接）</text>
+<text x="110" y="292" text-anchor="middle" font-size="13.5" fill="#3a4f93">搬入 MTE2 → 缓冲 UB</text>
+<text x="318" y="292" text-anchor="middle" font-size="13.5" fill="#065f56">向量计算 → 写出 MTE3</text>
+<text x="28" y="377" font-size="14" fill="#8f3229">v0.30.0 硬件档案：A2 / A3（标准族）</text>
+<text x="478" y="30.5" text-anchor="middle" font-size="12.5" fill="#ffffff">2</text>
+<text x="496" y="32" font-size="15.5" fill="#17211f">昇腾 950（A5）融合核：片上直通 UB</text>
+<text x="584" y="91" text-anchor="middle" font-size="14" fill="#936300">片上 L1 (512KB) → 矩阵乘加</text>
+<text x="792" y="91" text-anchor="middle" font-size="14" fill="#936300">累加 L0C (256KB)</text>
+<text x="480" y="175" font-size="14" fill="#065f56">✓ 片上直通：累加区 L0C → 向量缓冲 UB（随路转换）</text>
+<text x="562" y="292" text-anchor="middle" font-size="13.5" fill="#065f56">向量缓冲 UB（2×256 KB）</text>
+<text x="770" y="292" text-anchor="middle" font-size="13.5" fill="#065f56">向量单元 Vector 并行</text>
+<text x="480" y="377" font-size="14" fill="#3a4f93">v0.30.0 硬件档案：A5（低比特优化族）</text>
+</g>
+<g fill="#4d5652">
+<text x="16" y="54" font-size="13">矩阵核与向量核独立取指，中间块须写回核外再重读</text>
+<text x="128" y="113" text-anchor="middle" font-size="13">矩阵乘加算出 [5, -5]</text>
+<text x="336" y="113" text-anchor="middle" font-size="13">随路写回显存</text>
+<text x="110" y="316" text-anchor="middle" font-size="13">从显存重读 [5, -5]</text>
+<text x="28" y="402" font-size="13">开启运行时自定义算子库（加载 vllm_ascend_C）</text>
+<text x="28" y="423" font-size="13">靠融合算子减少中间读写与第二次核外写回</text>
+<text x="468" y="54" font-size="13">1 矩阵 + 2 向量同属子系统，省去核外中转</text>
+<text x="792" y="113" text-anchor="middle" font-size="13">暂存 [5, -5]</text>
+<text x="480" y="402" font-size="13">启用原生微缩放浮点融合（MXFP 动态量化融合）</text>
+<text x="480" y="423" font-size="13">v0.30.0 暂关闭自定义算子库（v0.34.0+ 已补入）</text>
+</g>
+<text x="28" y="201" font-size="13" font-weight="600" fill="#b54237">示意 1024×FP32：写 4096 B + 读 4096 B = 8192 B</text>
+<text x="16" y="238" font-size="13" fill="#66716d">注：FixPipe 写回 L1 仍留矩阵核，不能直入向量核 UB</text>
+<text x="318" y="316" text-anchor="middle" font-size="13" fill="#087f73">激活后写出 [5, 0]</text>
+<text x="584" y="113" text-anchor="middle" font-size="13" fill="#936300">原生 8/4 位浮点 FP8 / HiF8 / MXFP4</text>
+<text x="480" y="201" font-size="13" font-weight="600" fill="#087f73">省去中间块 8192 B 核外读写（片上直达 4096 B）</text>
+<text x="468" y="238" font-size="13" fill="#065f56">按缓冲标识 Buffer ID（get_buf / rel_buf）精准交接</text>
+<text x="562" y="316" text-anchor="middle" font-size="13" fill="#087f73">片上直收 [5, -5]</text>
+<text x="770" y="316" text-anchor="middle" font-size="13" fill="#087f73">仅最终 [5, 0] 写回显存</text>
+</svg>

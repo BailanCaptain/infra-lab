@@ -1,0 +1,9 @@
+mode: native-svg
+id: lmcache-specimen-hma
+caption: "LMCache 的块长会影响可复用的前缀长度。下半图限定在强依赖混合缓存管理的 SSM 模型，普通滑窗模型可能合并规格。"
+size: [900, 456]
+pins:
+  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L1148-L1225
+    symbols: [get_num_new_matched_tokens]
+  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/factory.py#L54-L140
+    symbols: [SupportsHMA]

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 448" width="900" height="448" role="img" aria-label="NPUWorker 五步冷启动生命周期轴与双卡 KV 块木桶收口示意图" font-family="var(--font-sans)">
+<title>NPUWorker 冷启动五步生命周期轴与双卡 KV 块木桶收口（100/80 → 80 块示意）</title>
+<desc>上半部分展示启动快照、加载权重（load_model + 转 NZ）、profile_run 试跑、分配 KV 池、capture_model 录图五步顺序与 1−u 预算外边界；下半部分展示双卡 100 块 vs 80 块经 get_kv_cache_config_from_groups 按 min_num_blocks 全局收口为 80 块的木桶对齐机制。</desc>
+<defs>
+  <marker id="wl-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+</defs>
+
+<rect x="0" y="0" width="900" height="448" fill="#fbfaf6"/>
+<text x="16" y="29" font-size="16" font-weight="700" fill="#17211f">NPUWorker 冷启动五步生命周期与双卡 KV 块木桶收口（100 / 80 → 80 块示意）</text>
+
+<!-- ① 5-Step Lifecycle Spine + Memory Budget Split -->
+<rect x="14" y="42" width="872" height="192" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+<text x="28" y="65" font-size="14" font-weight="700" fill="#065f56">① 五步生命周期顺序与预算分界：先加载试跑再切 KV 池，录图在第 5 步吃 1−u 预算外余量</text>
+
+<rect x="28" y="80" width="148" height="62" rx="6" fill="#ece9df" stroke="#9aa39f" stroke-width="1.2"/>
+<text x="102" y="104" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">1. 启动快照</text>
+<text x="102" y="127" text-anchor="middle" font-size="12" fill="#4d5652">记录初始空闲显存</text>
+
+<rect x="194" y="80" width="158" height="62" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="273" y="104" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">2. 加载权重</text>
+<text x="273" y="127" text-anchor="middle" font-size="12" fill="#4d5652">装权重 + 转分形 NZ</text>
+
+<rect x="370" y="80" width="164" height="62" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="452" y="104" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">3. 热身试跑</text>
+<text x="452" y="127" text-anchor="middle" font-size="12" fill="#4d5652">profile_run 测峰值</text>
+
+<rect x="552" y="80" width="152" height="62" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="628" y="104" text-anchor="middle" font-size="12.5" font-weight="700" fill="#32478c">4. 分配 KV 池</text>
+<text x="628" y="127" text-anchor="middle" font-size="12" fill="#4d5652">kv_cache_memory</text>
+
+<rect x="722" y="80" width="150" height="62" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+<text x="797" y="104" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b54237">5. 图捕获录图</text>
+<text x="797" y="127" text-anchor="middle" font-size="12" fill="#8f3229">capture_model</text>
+
+<g fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#wl-teal)">
+  <line x1="176" y1="111" x2="192" y2="111"/>
+  <line x1="352" y1="111" x2="368" y2="111"/>
+  <line x1="534" y1="111" x2="550" y2="111"/>
+  <line x1="704" y1="111" x2="720" y2="111"/>
+</g>
+
+<rect x="28" y="154" width="676" height="66" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="366" y="177" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">◄── 显存比例 u 预算内：determine_available_memory 实测 1–3 步后才切第 4 步 KV 池 ──►</text>
+<text x="366" y="202" text-anchor="middle" font-size="12" fill="#17211f">请求到达时才从池借块（绝非启动先切好 KV 再往卡里装权重）</text>
+
+<rect x="716" y="154" width="156" height="66" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+<text x="794" y="177" text-anchor="middle" font-size="12" font-weight="700" fill="#b54237">吃 1−u 预算外余量</text>
+<text x="794" y="202" text-anchor="middle" font-size="12" fill="#8f3229">u=0.98 易显存溢出</text>
+
+<!-- ② Multi-Rank Wooden Barrel Block Alignment (100 vs 80 -> 80) -->
+<rect x="14" y="246" width="872" height="188" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="28" y="270" font-size="14" font-weight="700" fill="#32478c">② 双卡 KV 块木桶收口（示意）：0 号卡够 100 块、1 号卡仅够 80 块 → 全局同步对齐 80 块</text>
+
+<text x="28" y="309" font-size="12.5" font-weight="700" fill="#17211f">0 号卡</text>
+<rect x="96" y="288" width="264" height="32" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="228" y="309" text-anchor="middle" font-size="12" font-weight="700" fill="#32478c">有效保留 80 块</text>
+<rect x="364" y="288" width="76" height="32" rx="4" fill="#ece9df" stroke="#9aa39f" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="402" y="309" text-anchor="middle" font-size="12" fill="#66716d">裁 20 块</text>
+<text x="448" y="309" font-size="12" font-weight="700" fill="#32478c">原 100 块</text>
+
+<text x="28" y="353" font-size="12.5" font-weight="700" fill="#b54237">1 号卡</text>
+<rect x="96" y="332" width="264" height="32" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+<text x="228" y="353" text-anchor="middle" font-size="12" font-weight="700" fill="#b54237">最紧木桶：仅够 80 块</text>
+<rect x="364" y="332" width="152" height="32" rx="4" fill="#fff0e9" stroke="#d88c82" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="440" y="353" text-anchor="middle" font-size="12" fill="#8f3229">杂进程挤占显存</text>
+
+<line x1="360" y1="282" x2="360" y2="422" stroke="#b54237" stroke-width="1.6" stroke-dasharray="5 3"/>
+
+<text x="28" y="404" font-size="12.5" font-weight="700" fill="#065f56">全局池</text>
+<rect x="96" y="382" width="264" height="34" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+<text x="228" y="404" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">min_num_blocks = 80 块</text>
+<text x="372" y="404" font-size="12" font-weight="700" fill="#065f56">双卡同步收口对齐</text>
+
+<rect x="536" y="286" width="336" height="132" rx="7" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="550" y="309" font-size="12.5" font-weight="700" fill="#065f56">源码机制：get_kv_cache_config_from_groups</text>
+<text x="550" y="334" font-size="12" fill="#17211f">· 按全组最小空闲显存统一取 min_num_blocks</text>
+<text x="550" y="358" font-size="12" fill="#4d5652">· 任一卡被杂进程吃显存，整组 KV 池一起缩水</text>
+<text x="550" y="382" font-size="12" fill="#4d5652">· 0 号卡多出的 20 块不能单独拿来接请求</text>
+<text x="550" y="406" font-size="12" font-weight="700" fill="#32478c">· 图池 npugraph_memory_bytes 切完池后再占</text>
+</svg>

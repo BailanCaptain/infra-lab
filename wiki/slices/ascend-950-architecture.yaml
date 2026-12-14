@@ -1,0 +1,57 @@
+pageId: ascend-950-architecture
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本均通过集中式 HardwareProfile 管理昇腾 950（AscendDeviceType.A5）能力；v0.32.0rc 新增 requires_2d_nz_linear_input 与图级融合项，v0.34.0 与 main 补回 RUNTIME_CUSTOM_OPS、新增 CANN_MEGAMOE_SHARED_EXPERT_FUSION，并将 block-wise FP8 扩展为 native 与 mxfp8 双模式。
+matrix:
+  - aspect: A5 HardwareProfile 核心能力与布局声明
+    cells:
+      releases/v0.30.0: "集中式 `HardwareProfile` 声明 `FP8_OPTIMIZED`、`FP8_ATTENTION`、`CANN_MEGAMOE_MXFP`、`DYNAMIC_MX_QUANT_FUSION`、`DSV41_PACKED_CACHE`、`NPUGRAPH_EX` 等能力 [C1]"
+      releases/v0.32.0rc: "新增 `requires_2d_nz_linear_input=True`，并扩展 `NPU_TOP_K_TOP_P`、`POOL_KEY_INDEXER_FP8`、`GRAPH_MM_REDUCE_SCATTER_FUSION` [C4]"
+      releases/v0.34.0: "显式声明 `native_weight_formats=_FP8_WEIGHT_FORMATS`，新增 `CANN_MEGAMOE_SHARED_EXPERT_FUSION`、`FLASH_ATTN_NPU_3` 与 `INDEXER_QUANT_CACHE` [C7]"
+      main: "同 `v0.34.0`，延续全量 A5 `HardwareProfile` 与 `native_weight_formats` 声明 [C10]"
+  - aspect: RUNTIME_CUSTOM_OPS 运行时自定义算子开关
+    cells:
+      releases/v0.30.0: "`enable_custom_op()` 查 `HardwareCapability.RUNTIME_CUSTOM_OPS`，A5 档案**未开启**该项（仅含 `AUTO_ENABLE_CUSTOM_OPS`）[C2]"
+      releases/v0.32.0rc: "延续 `v0.30.0`，A5 档案仍未开启 `RUNTIME_CUSTOM_OPS` [C5]"
+      releases/v0.34.0: "**A5 档案补回 `HardwareCapability.RUNTIME_CUSTOM_OPS`**，解除运行时自定义算子拦截 [C8]"
+      main: "同 `v0.34.0`，A5 保持开启 `RUNTIME_CUSTOM_OPS` [C11]"
+  - aspect: 原生 MXFP8 与 block-wise FP8 线性层路径
+    cells:
+      releases/v0.30.0: "`AscendFp8BlockLinearMethod` 在 `is_950()` 下将 block-wise FP8 重组为 `MXFP8`（非 950 或归约维不整除 `32` 时反量化回 `model_dtype`）[C3]"
+      releases/v0.32.0rc: "延续 `v0.30.0` `is_950()` 重组为 `MXFP8` 与回退逻辑 [C6]"
+      releases/v0.34.0: "重构 `fp8_block.py`，支持 `fp8_mode` 区分 `native`（G-B 分块矩阵乘）与默认 `mxfp8` 重组，并新增权重切换规格与显式形状校验 [C9]"
+      main: "同 `v0.34.0`，延续 `native / mxfp8` 双模式与 `MXFP8` 重组路径 [C12]"
+  - aspect: 核内硬件通路（CV / NDDMA / Buffer ID / SIMD-SIMT）
+    cells:
+      releases/v0.30.0: "由目标 CANN 与算子内核决定，框架不直接暴露逐核指令开关"
+      releases/v0.32.0rc: "同 `v0.30.0`，需结合算子 trace 核实实际命中路径"
+      releases/v0.34.0: "同 `v0.30.0`，需结合算子 trace 核实实际命中路径"
+      main: "同 `v0.30.0`，需结合算子 trace 核实实际命中路径"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0` / `main` 后，昇腾 950（`A5`）重新开启了 `RUNTIME_CUSTOM_OPS`，原本被该开关拦下的自定义算子分支会开始生效，升级验收时应重新核对算子精度与时延。
+  - `v0.34.0` 起 `fp8_block.py` 引入 `fp8_mode`（`native` vs `mxfp8`），核查 FP8 模型性能时须确认实际生效模式与回退层告警。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L333-L381"
+  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L566"
+  - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L240"
+  - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L358-L412"
+  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L554-L576"
+  - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L240"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L501-L570"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L624-L645"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L35"
+  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L571"
+  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L624-L645"
+  - "vllm-ascend@9228f19e:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L283-L344"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

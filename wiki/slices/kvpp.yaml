@@ -1,0 +1,54 @@
+pageId: kvpp
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  KVPP 的核心分组（size = TP × PCP）、2 暂存区物理预算、非混合多头潜在/稀疏快速注意力（MLA/SFA）与 eager/PIECEWISE 门槛在四版本间保持稳定；主要演进集中在 v0.32.0rc 统一按第二代执行器（MRV2）speculator 注册草稿层（一代执行器 MRV1 迁留 worker/v1/ 兼容）并新增 Mooncake 逐层池化与 KVPP 广播协同等待，以及 v0.34.0/main 物理移除 worker/v1/、新增 MooncakePushConnector 与 Mooncake 逐层池化 PCP 支持。
+matrix:
+  - aspect: 模型执行器与草稿层注册
+    cells:
+      releases/v0.30.0: "MRV1 与 MRV2 并存；`register_kvpp_draft_layers` 按 `use_v2_model_runner` 分支读取草稿层名，并拒绝草稿层共享主模型 KV [C1]"
+      releases/v0.32.0rc: "默认切至 MRV2 并统一由 `speculator.draft_attn_layer_names` 注册草稿层（旧 MRV1 暂留 `worker/v1/model_runner.py` 兼容路径）[C4]"
+      releases/v0.34.0: "物理移除 `worker/v1/`，完全由 MRV2 统一执行草稿层注册与 KVPP 调度"
+      main: "同 `v0.34.0`，统一走 MRV2 草稿层注册"
+  - aspect: KV 连接器白名单与 PD 分离
+    cells:
+      releases/v0.30.0: "支持 `MooncakeConnectorV2`（仅预填充端，禁 `kv_consumer`）、`AscendStoreConnector` 与 `MultiConnector` [C2]"
+      releases/v0.32.0rc: "延续 `MooncakeConnectorV2` 与 `AscendStoreConnector` 白名单"
+      releases/v0.34.0: "**新增 `MooncakePushConnector`**（同样拒绝 `kv_consumer` 端开 KVPP）[C7]"
+      main: "同 `v0.34.0`，延续三类连接器与 `MultiConnector` 校验"
+  - aspect: Mooncake 逐层 KV 池化协同
+    cells:
+      releases/v0.30.0: "`mooncake_backend.py` 已校验 7 个批量会话接口，但 `KVPPScheduler` 尚无逐层池加载同步钩子 [C3]"
+      releases/v0.32.0rc: "`worker/v2/kvpp.py` 新增 `_uses_layerwise_store` 与 `wait_for_layer_load_ready`，支持 TP/PP 逐层池化（实验性），尚不支持 CP [C5][C6]"
+      releases/v0.34.0: "**开放 Mooncake 逐层池化 + PCP**；`mooncake_backend.py` 仅拒 PCP+DCP 同开与 `dcp > 1` 叠加 `enable_kvpp` [C8]"
+      main: "同 `v0.34.0`，支持 Mooncake 逐层池化 + PCP、拒 DCP+KVPP"
+  - aspect: 执行模式、模型范围与 DCP 边界
+    cells:
+      releases/v0.30.0: "仅放行 `eager` 或 `PIECEWISE`（拒 `FULL` 图）、非混合 MLA/SFA 模型，严格互斥 `DCP > 1`"
+      releases/v0.32.0rc: "延续相同门槛；固定 K 投机解码（MTP/DSpark/EAGLE3）需独立草稿缓存"
+      releases/v0.34.0: "延续相同门槛与非混合 MLA/SFA 限制"
+      main: "延续相同门槛与非混合 MLA/SFA 限制"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，若配合 `AscendStoreConnector`（`backend="mooncake"`, `use_layerwise=true`, `load_async=false`）做实验性逐层 KV 池化，每层常驻卡会先等该层池加载就绪再发起 KVPP 广播；升级至 `v0.34.0+` 后，该路径已支持叠加 PCP，但仍禁止叠加 DCP。
+  - 从 `v0.30.0 / v0.32.0rc` 升级至 `v0.34.0+` 后，PD 分离预填充端除 `MooncakeConnectorV2` 外也可选用 `MooncakePushConnector`，同样必须在解码端（`kv_consumer`）关闭 `enable_kvpp`。
+  - 混合注意力模型（如 GLM-5.3-Flash 稀疏 MLA + KDA）在四个版本均被启动校验直接拒绝；其 11+1 层 MLA 静态变体推演与单层 `2.50 GiB` 广播体量详见 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md#高阶并行耦合边界sp细粒度-tppp-段间交接与-dcp-与-kvpp)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_placement.py#L114-L142"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L38-L110"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/kvpp.py#L74-L114"
+  - "vllm-ascend@8b228fa5:vllm_ascend/core/kv_cache_placement.py#L114-L138"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/kvpp.py#L17-L136"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L320-L355"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L43-L118"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L326-L360"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

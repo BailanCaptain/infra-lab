@@ -1,0 +1,10 @@
+mode: native-svg
+id: kv-cache-quantization-intuition
+caption: >-
+  同一段固定字节的 KV cache 显存池在 BF16（2 B/元素）与 INT8 C8（1 B/元素）下的容量翻倍对照：上排按 BF16 存储装得下 4 块；下排经 _quantize_kv_to_int8 在写入时压成 8 位、读取时乘回静态 k_cache_scale，每块装的位置数不变而单元素宽度减半，同样显存装得下 8 块（如 Qwen3-8B 4,096 词载荷从 576 MiB 降至 288 MiB）；静态缩放系数与偏移随模型权重常驻显存，不计入块载荷池。
+size: [900, 490]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/kv_cache/kv_c8.py#L118-L140
+    symbols: [k_cache_scale, kv_cache_torch_dtype]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1529-L1550
+    symbols: [_quantize_kv_to_int8]

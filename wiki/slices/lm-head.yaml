@@ -1,0 +1,56 @@
+pageId: lm-head
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  标准 TP 词表列切 + All-Gather + 裁剪原词表、skip_gather 早退与 PCP>1 两级收集在四版本间保持稳定；核心变化在于 v0.32.0rc 起细粒度 lmhead_tensor_parallel_size 默认值由 0 改为 1（>1 启用，兼容 0 禁用），且 v0.34.0 起 MRV1 物理移除，打分行精选完全收口至 MRV2。
+matrix:
+  - aspect: 标准 TP 打分、skip_gather 与 PCP 词表分片
+    cells:
+      releases/v0.30.0: "`AscendLogitsProcessor._get_logits` 支持标准列切 + All-Gather、`skip_gather` 提前返回未拼未裁本卡片，以及 `PCP > 1` 两级收集 [C1]"
+      releases/v0.32.0rc: "延续标准路径、`skip_gather` 与 `PCP > 1` 词表分片"
+      releases/v0.34.0: "延续标准路径、`skip_gather` 与 `PCP > 1` 两级词表分片 [C6]"
+      main: "同 `v0.34.0`，双路径与 `skip_gather` 行为不变"
+  - aspect: 细粒度 lmhead_tensor_parallel_size 语义与互斥
+    cells:
+      releases/v0.30.0: "默认 `0`（`> 0` 启用），走 `lmhead_all_to_all`；与 PCP 分片及 MRV2 batch-sharded sampling 互斥 [C2]"
+      releases/v0.32.0rc: "默认改为 `1`（仅 `> 1` 启用，保留 `0` 作为旧禁用别名），互斥规则延续 [C4]"
+      releases/v0.34.0: "延续默认 `1`（`> 1` 启用）与互斥校验"
+      main: "延续默认 `1`（`> 1` 启用）与互斥校验"
+  - aspect: 执行侧 logits_indices 精选打分行入口
+    cells:
+      releases/v0.30.0: "默认 `worker/model_runner_v1.py` 选行调 `compute_logits`，与 `worker/v2/model_runner.py` 并存 [C3]"
+      releases/v0.32.0rc: "默认切至 MRV2；MRV1 移至 `worker/v1/model_runner.py` 兜底"
+      releases/v0.34.0: "MRV1 物理删除，统一由 `worker/v2/model_runner.py` 执行 `compute_logits` [C8]"
+      main: "延续 MRV2 统一入口"
+  - aspect: ParallelLMHead 与 tie_weights 共享机制
+    cells:
+      releases/v0.30.0: "上游 `ParallelLMHead.tie_weights` 绑定或返回嵌入表，直接调用 `forward` 抛 `RuntimeError`"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "同 `v0.30.0`"
+      main: "同 `v0.30.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，`lmhead_tensor_parallel_size` 默认值已变为 `1`，自动化脚本不可再以 `> 0` 判断细粒度输出头 TP 是否启用 [C4]。
+  - 早期版本曾存在实验开关 `enable_reduce_sample`，现役四版本均已彻底移除该开关。
+  - `GLM-5.3-Flash` 双机 TP8 的 `154,880` 词表分片（每卡 `19,360` 行 / `151.25 MiB`）、R1 `1.18 MiB` 收集账与 MTP 共享主模型 `lm_head` 推导已独立归档至 [GLM 词表进出与分段采样分册](glm-5-3-flash-mhc-and-moe.md#词表进出与分段采样154880-词表并行共享-lm_head-与-mtp-验证)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L459-L631"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1350"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2630-L2650"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L938-L958"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1765-L1805"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/vocab_parallel_embedding.py#L452-L630"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1045-L1065"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L408-L445"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1465-L1480"
+  - "vllm@c410543d:vllm/model_executor/layers/vocab_parallel_embedding.py#L583-L647"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 824" width="1160" height="824" role="img" aria-label="Model Runner V1 与 V2 跨代架构与常驻设备缓冲蓝图：上区对比 MRV1 主机全量重排与 MRV2 UVA 固定行异步上传；中区展示 MRV2 NPU 侧常驻 AscendInputBuffers（含 FIA +2 尾格）、Triton AscendBlockTables、共享 2 MiB KV 底板与模块化执行链；底区展示 v0.30.0 到 main 三段演进与 910B3 实测边界" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>Model Runner V1 vs V2 架构演进与常驻设备缓冲全景蓝图（v0.30.0 主基线）</title>
+  <desc>对比第一代单体执行器 MRV1（model_runner_v1.py）与第二代模块化执行器 MRV2（worker/v2/，薄继承上游 GPUModelRunner）：展示 AscendRequestState UVA 固定请求行、torch.from_numpy 零拷贝 CPU 视图、async_copy_to_gpu 异步索引上传、NPU 预分配常驻 AscendInputBuffers（query_start_loc max_num_reqs+2 FIA 尾格）、Triton AscendBlockTables 就地槽位计算、共享 2 MiB 对齐 KV 底板，以及 v0.30.0、v0.32.0rc、v0.34.0/main 四版本切换与 910B3 实测口径边界。</desc>
+  <defs>
+    <marker id="mv2-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+    <marker id="mv2-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="mv2-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="mv2-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Two-Row Semantic Legend Bar -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">Model Runner V1 vs V2：主机重排迁移到常驻设备缓冲全景蓝图（v0.30.0）</text>
+  <text x="1144" y="26" text-anchor="end" font-size="12.5" fill="#66716d">左：旧单体 MRV1（v0.34.0+ 已删） · 右：薄继承模块化 MRV2</text>
+
+  <rect x="16" y="36" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Node Roles -->
+  <text x="28" y="55" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="44" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="118" y="55" font-size="12" fill="#8f3229">MRV1 旧路径与退市边界</text>
+  <rect x="268" y="44" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="290" y="55" font-size="12" fill="#065f56">MRV2 固定请求行 / 核函数</text>
+  <rect x="462" y="44" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="484" y="55" font-size="12" fill="#3a4f93">NPU 常驻预分配缓冲（STATE）</text>
+  <rect x="676" y="44" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="698" y="55" font-size="12" fill="#936300">昇腾精准适配与共享底板</text>
+  <rect x="866" y="44" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.6"/>
+  <text x="888" y="55" font-size="12" fill="#17211f">四版本演进与 910B3 红线</text>
+
+  <!-- Legend Row 2: Edge Semantics (strict 1:1 with drawn arrows) -->
+  <text x="28" y="75" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="71" x2="122" y2="71" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="128" y="75" font-size="12" fill="#8f3229">MRV1 重建拷卡 / 退市红线</text>
+  <line x1="296" y1="71" x2="322" y2="71" stroke="#087f73" stroke-width="2"/>
+  <text x="328" y="75" font-size="12" fill="#065f56">UVA 状态与异步索引上传</text>
+  <line x1="488" y1="71" x2="514" y2="71" stroke="#4c65b6" stroke-width="2"/>
+  <text x="520" y="75" font-size="12" fill="#3a4f93">常驻缓冲与块表就地注入</text>
+  <line x1="680" y1="71" x2="706" y2="71" stroke="#c78300" stroke-width="2"/>
+  <text x="712" y="75" font-size="12" fill="#936300">汇入固定地址前向与采样</text>
+
+  <!-- ROW A: HOST PREPARATION WATERSHED (y=98..286) -->
+  <!-- Left Domain: MRV1 Host Batch Rebuild -->
+  <rect x="16" y="98" width="356" height="188" rx="10" fill="#fff0e9" fill-opacity="0.38" stroke="#b54237" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="28" y="118" font-size="13.5" font-weight="700" fill="#8f3229">MRV1（旧单体）主机 CPU 逐组重建</text>
+
+  <rect x="28" y="130" width="332" height="64" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="292" y="136" width="58" height="18" rx="4" fill="#b54237"/>
+  <text x="321" y="149" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">每步重排</text>
+  <text x="40" y="152" font-size="13" font-weight="700" fill="#8f3229">NPUInputBatch._update_states</text>
+  <text x="40" y="178" font-size="12" fill="#4d5652">CPU 侧维护全量请求行，每步删/补并压紧空行</text>
+
+  <rect x="28" y="206" width="332" height="68" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="40" y="229" font-size="13" font-weight="700" fill="#8f3229">_prepare_inputs（主机逐组重建 + 拷卡）</text>
+  <text x="40" y="250" font-size="12" fill="#17211f">整理 NumPy 输入编号、位置与块表再经 H2D 送入 NPU</text>
+  <text x="40" y="266" font-size="12" fill="#66716d">高并发下 CPU 准备开销易逼近单步计算耗时</text>
+
+  <!-- Right Domain: MRV2 Host / UVA Persistent State & Async Prep -->
+  <rect x="388" y="98" width="756" height="188" rx="10" fill="#ddf4ef" fill-opacity="0.28" stroke="#087f73" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="400" y="118" font-size="13.5" font-weight="700" fill="#065f56">MRV2（worker/v2/ 薄继承 GPUModelRunner）：固定请求行 + UVA 持久态 + 异步上传索引</text>
+
+  <!-- Card A2a: AscendRequestState UVA -->
+  <rect x="400" y="130" width="332" height="144" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="664" y="137" width="58" height="18" rx="4" fill="#087f73"/>
+  <text x="693" y="150" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">常驻行</text>
+  <text x="412" y="153" font-size="13.5" font-weight="700" fill="#065f56">AscendRequestState（固定槽位）</text>
+  <text x="412" y="177" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">all_token_ids (UVA) · states.py</text>
+  <text x="412" y="201" font-size="12" fill="#17211f">• 请求存活期占固定行（不搬动整行）</text>
+  <text x="412" y="224" font-size="12" fill="#4d5652">• UVA 承载 [max_num_reqs, max_model_len]</text>
+  <text x="412" y="247" font-size="12" fill="#3a4f93">• torch.from_numpy 零拷贝暴露已算计数</text>
+
+  <line x1="732" y1="202" x2="764" y2="202" stroke="#087f73" stroke-width="2" marker-end="url(#mv2-arr-teal)"/>
+
+  <!-- Card A2b: prepare_inputs async H2D -->
+  <rect x="768" y="130" width="364" height="144" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="1058" y="137" width="64" height="18" rx="4" fill="#087f73"/>
+  <text x="1090" y="150" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">异步下发</text>
+  <text x="780" y="153" font-size="13.5" font-weight="700" fill="#065f56">轻量步内增量更新与异步索引拷贝</text>
+  <text x="780" y="177" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">async_copy_to_gpu(idx_mapping)</text>
+  <text x="780" y="201" font-size="12" fill="#17211f">• CPU 仅刷变动长度并经 _update_seq_lens_cpu 同步</text>
+  <text x="780" y="224" font-size="12" fill="#4d5652">• 仅异步搬运请求行索引 idx_mapping 与步内边界</text>
+  <text x="780" y="247" font-size="12" fill="#065f56">• 与异步调度协同：不等上轮采样回 CPU 即排下轮</text>
+
+  <!-- BRIDGE BAND (y=286..340, terminating cleanly on Row B domain borders) -->
+  <line x1="194" y1="274" x2="194" y2="337" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#mv2-arr-red)"/>
+  <rect x="74" y="296" width="240" height="20" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+  <text x="194" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">每步重建 H2D · v0.34.0+ 已删</text>
+
+  <line x1="598" y1="274" x2="598" y2="337" stroke="#087f73" stroke-width="2" marker-end="url(#mv2-arr-teal)"/>
+  <rect x="494" y="296" width="208" height="20" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="598" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">UVA 直读 + 异步索引上传</text>
+
+  <line x1="946" y1="274" x2="946" y2="337" stroke="#4c65b6" stroke-width="2" marker-end="url(#mv2-arr-blue)"/>
+  <rect x="838" y="296" width="216" height="20" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="946" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">步内有效切片与块表基表注入</text>
+
+  <!-- ROW B: DEVICE-SIDE PERSISTENT BUFFERS AND EXECUTION CHAIN (y=340..634) -->
+  <!-- Left Domain: MRV1 Device Boundaries -->
+  <rect x="16" y="340" width="356" height="294" rx="10" fill="#ece9df" fill-opacity="0.48" stroke="#b54237" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="28" y="360" font-size="13.5" font-weight="700" fill="#8f3229">MRV1 设备侧受限边界（紧耦合单体）</text>
+
+  <rect x="28" y="372" width="332" height="118" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="40" y="394" font-size="13" font-weight="700" fill="#17211f">能力支持与强制门控边界</text>
+  <text x="40" y="418" font-size="12" fill="#065f56">• 已支持：共享 KV 底板、旧 DYNAMIC_EPLB</text>
+  <text x="40" y="440" font-size="12" fill="#8f3229">• 不支持：PCP 预填上下文并行、R3 专家回传</text>
+  <text x="40" y="462" font-size="12" fill="#8f3229">• 不支持：CPP+async、A5 DeepSeek V4.1</text>
+  <text x="40" y="482" font-size="12" fill="#66716d">• 新特判挤入数千行单体，跨仓合并冲突高</text>
+
+  <rect x="28" y="502" width="332" height="118" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="40" y="525" font-size="13" font-weight="700" fill="#8f3229">MRV1 退市时间线（四版本实核）</text>
+  <text x="40" y="549" font-size="12" fill="#17211f">• v0.30.0：默认执行器（patch 屏蔽自动 V2）</text>
+  <text x="40" y="572" font-size="12" fill="#4d5652">• v0.32.0rc：迁至 worker/v1/ 作黑名单兜底</text>
+  <text x="40" y="595" font-size="12" font-weight="700" fill="#8f3229">• v0.34.0 / main：整目录与开关物理删除</text>
+
+  <!-- Right Domain: MRV2 NPU Resident Buffers and Modular Execution -->
+  <rect x="388" y="340" width="756" height="294" rx="10" fill="#e8edff" fill-opacity="0.28" stroke="#4c65b6" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="400" y="360" font-size="13.5" font-weight="700" fill="#3a4f93">MRV2 NPU 常驻预分配缓冲与模块化执行链（固定显存地址天然契合 ACL Graph）</text>
+
+  <!-- Card B1: AscendInputBuffers -->
+  <rect x="400" y="372" width="264" height="118" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="606" y="378" width="48" height="18" rx="4" fill="#4c65b6"/>
+  <text x="630" y="391" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">常驻</text>
+  <text x="412" y="394" font-size="13" font-weight="700" fill="#3a4f93">AscendInputBuffers</text>
+  <text x="412" y="414" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">input_batch.py</text>
+  <!-- Visual query_start_loc +2 FIA tail cells -->
+  <rect x="412" y="424" width="154" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="489" y="441.5" text-anchor="middle" font-size="12" fill="#3a4f93">query_start_loc[上限]</text>
+  <rect x="570" y="424" width="84" height="26" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="612" y="441.5" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">+2 FIA 尾</text>
+  <text x="412" y="474" font-size="12" fill="#4d5652">seq_lens_cpu / .numpy() 零拷贝共享</text>
+
+  <!-- Card B2: AscendBlockTables -->
+  <rect x="678" y="372" width="220" height="118" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="836" y="378" width="52" height="18" rx="4" fill="#087f73"/>
+  <text x="862" y="391" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">核函数</text>
+  <text x="690" y="394" font-size="13" font-weight="700" fill="#065f56">AscendBlockTables</text>
+  <text x="690" y="414" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">block_table.py</text>
+  <text x="690" y="438" font-size="12" fill="#17211f">NPU 常驻物理块表基表</text>
+  <text x="690" y="459" font-size="12" fill="#4d5652">Triton 核就地算 slot_map</text>
+  <text x="690" y="480" font-size="12" fill="#065f56">免 CPU 逐组重建整批块表</text>
+
+  <!-- Card B3: Shared KV Backing -->
+  <rect x="912" y="372" width="220" height="118" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="1074" y="378" width="48" height="18" rx="4" fill="#c78300"/>
+  <text x="1098" y="391" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">显存</text>
+  <text x="924" y="394" font-size="13" font-weight="700" fill="#936300">共享 KV 底板</text>
+  <text x="924" y="414" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">2 MiB 对齐视图</text>
+  <text x="924" y="438" font-size="12" fill="#17211f">标准化底板（Attn + Mamba）</text>
+  <text x="924" y="459" font-size="12" fill="#4d5652">解锁全注意力 + 滑窗共池</text>
+  <text x="924" y="480" font-size="12" fill="#936300">连续 K/V 切出，减多组碎片</text>
+
+  <!-- Converge Arrows into Execution Strip -->
+  <line x1="532" y1="490" x2="532" y2="519" stroke="#c78300" stroke-width="2" marker-end="url(#mv2-arr-amber)"/>
+  <line x1="788" y1="490" x2="788" y2="519" stroke="#c78300" stroke-width="2" marker-end="url(#mv2-arr-amber)"/>
+  <line x1="1022" y1="490" x2="1022" y2="519" stroke="#c78300" stroke-width="2" marker-end="url(#mv2-arr-amber)"/>
+
+  <!-- Bottom Execution and Modular Mount Strip -->
+  <rect x="400" y="522" width="732" height="98" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.5"/>
+  <text x="414" y="544" font-size="13" font-weight="700" fill="#936300">固定地址前向、ACL Graph 回放与模块化挂载（worker/v2/model_runner.py）</text>
+  <text x="414" y="566" font-size="12" fill="#17211f">BatchExecutionDescriptor 对齐图档位 → ACL Graph / Eager 前向 → sample_tokens / pool</text>
+
+  <rect x="414" y="578" width="228" height="30" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="528" y="597.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">AscendPCPManager（全局批还原）</text>
+
+  <rect x="654" y="578" width="234" height="30" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="771" y="597.5" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">AscendEPLBController（HIXL/gloo）</text>
+
+  <rect x="900" y="578" width="218" height="30" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="1009" y="597.5" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">spec_decode / msprobe / Guard</text>
+
+  <!-- ROW C: FOUR-VERSION SWITCH AND 910B3 BOUNDARY BASE (y=668..810) -->
+  <line x1="160" y1="668" x2="160" y2="637" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mv2-arr-red)"/>
+
+  <rect x="16" y="668" width="1128" height="142" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="689" font-size="13.5" font-weight="700" fill="#17211f">四版本执行器切换演进与 910B3 实测口径基座（v0.30.0 → v0.32.0rc → v0.34.0 / main）</text>
+
+  <!-- Base Card 1: v0.30.0 -->
+  <rect x="28" y="702" width="264" height="96" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="224" y="708" width="58" height="17" rx="4" fill="#4c65b6"/>
+  <text x="253" y="720.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">主基线</text>
+  <text x="40" y="722" font-size="13" font-weight="700" fill="#3a4f93">v0.30.0（默认 MRV1）</text>
+  <text x="40" y="744" font-size="12" fill="#17211f">补丁覆写屏蔽上游自动 V2</text>
+  <text x="40" y="764" font-size="12" fill="#4d5652">需设 VLLM_USE_V2_MODEL_RUNNER=1</text>
+  <text x="40" y="784" font-size="12" fill="#4d5652">5 类特性硬性要求切 MRV2</text>
+
+  <!-- Base Card 2: v0.32.0rc -->
+  <rect x="308" y="702" width="264" height="96" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="504" y="708" width="58" height="17" rx="4" fill="#c78300"/>
+  <text x="533" y="720.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">过渡站</text>
+  <text x="320" y="722" font-size="13" font-weight="700" fill="#936300">v0.32.0rc（默认 MRV2）</text>
+  <text x="320" y="744" font-size="12" fill="#17211f">mrv2_utils.py 默认切入 V2</text>
+  <text x="320" y="764" font-size="12" fill="#4d5652">命中 7 类黑名单自动退 worker/v1</text>
+  <text x="320" y="784" font-size="12" fill="#4d5652">支持 =0 临时回退兜底</text>
+
+  <!-- Base Card 3: v0.34.0 / main -->
+  <rect x="588" y="702" width="264" height="96" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="784" y="708" width="58" height="17" rx="4" fill="#087f73"/>
+  <text x="813" y="720.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">已统一</text>
+  <text x="600" y="722" font-size="13" font-weight="700" fill="#065f56">v0.34.0 / main（纯 V2）</text>
+  <text x="600" y="744" font-size="12" fill="#17211f">物理删除 worker/v1 与开关变量</text>
+  <text x="600" y="764" font-size="12" fill="#4d5652">无条件构造 V2（编码器走 MM）</text>
+  <text x="600" y="784" font-size="12" fill="#4d5652">EPLB 白名单扩至 4 项字段</text>
+
+  <!-- Base Card 4: 910B3 Measured Red Line -->
+  <rect x="868" y="702" width="264" height="96" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <rect x="1076" y="708" width="46" height="17" rx="4" fill="#b54237"/>
+  <text x="1099" y="720.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">红线</text>
+  <text x="880" y="722" font-size="13" font-weight="700" fill="#8f3229">910B3 实测与升级红线</text>
+  <text x="880" y="744" font-size="12" fill="#8f3229">V1 vs V2 耗时暂无本站 910B3 实测</text>
+  <text x="880" y="764" font-size="12" fill="#4d5652">勿与 MooncakeConnectorV2 混为一谈</text>
+  <text x="880" y="784" font-size="12" fill="#4d5652">升 v0.34+ 须删脚本 =0 残留</text>
+</svg>

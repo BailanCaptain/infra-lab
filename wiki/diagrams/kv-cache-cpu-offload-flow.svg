@@ -1,0 +1,180 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 720" width="1160" height="720" role="img" aria-label="KV Cache CPU Offload 异步存与取协议时序图：展示 OffloadingScheduler 调度侧、NPU 计算流、NPU DMA 异步流与宿主机 CPU DRAM 块池之间完整的五步保存、源页保护窗与挂起搬回协议" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>KV Cache CPU Offload 异步存/取协议与四角色交互时序（OffloadingConnector）</title>
+  <desc>四角色纵轴生命线协议时序图：调度侧（OffloadingScheduler）、NPU 计算流（ModelRunner）、NPU DMA 异步流（SingleDirectionNPUOffloadingHandler）与宿主机块池（Pinned DRAM / SharedOffloadRegion）。按正文五步展示：1 调度侧按 offload_prompt_only 筛选完整保存段；2 计算流写完源页后通过 wait_stream 同步触发 D2H 异步拷贝并在源页上开启防覆写保护窗；3 全组 Worker 经 get_finished 回报完成后登记哈希可用并解除源页保护；4 请求 B 入场两级查找命中主机后分配新空页并挂起 WAITING_FOR_REMOTE_KVS；5 独立 H2D 流异步拉回主机段写入空页，全组回报完成后于下一步恢复前向计算。</desc>
+  <defs>
+    <marker id="kco-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="kco-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="kco-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="kco-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <pattern id="kco-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#b54237" stroke-width="2" stroke-opacity="0.38"/>
+    </pattern>
+  </defs>
+
+  <!-- Title and Semantic Legend Strip -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">KV Cache CPU Offload 异步存/取协议与四角色交互时序（OffloadingConnector）</text>
+  <text x="1144" y="26" text-anchor="end" font-size="12.5" fill="#66716d">计划下发 ≠ 字节落盘 · 全组 Worker 回报完成才算就绪</text>
+
+  <rect x="16" y="38" width="1128" height="34" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
+  <line x1="28" y1="55" x2="52" y2="55" stroke="#4c65b6" stroke-width="2" marker-end="url(#kco-arr-blue)"/>
+  <text x="60" y="59" font-size="12" fill="#3a4f93">控制面计划 / 恢复排程</text>
+  <line x1="210" y1="55" x2="234" y2="55" stroke="#c78300" stroke-width="2.2" marker-end="url(#kco-arr-amber)"/>
+  <text x="242" y="59" font-size="12" fill="#936300">D2H 异步备份（设备→主机）</text>
+  <line x1="422" y1="55" x2="446" y2="55" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#kco-arr-plum)"/>
+  <text x="454" y="59" font-size="12" fill="#7a3a6a">H2D 异步预取（主机→设备）</text>
+  <line x1="636" y1="55" x2="660" y2="55" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#kco-arr-teal)"/>
+  <text x="668" y="59" font-size="12" fill="#065f56">事件同步 / 完成回报</text>
+  <rect x="814" y="48" width="16" height="14" rx="2" fill="url(#kco-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="838" y="59" font-size="12" fill="#8f3229">源页保护窗（D2H 未完禁止覆写）</text>
+
+  <!-- Four Actor Headers (y=84..134) -->
+  <rect x="56" y="84" width="252" height="50" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
+  <text x="182" y="105" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">调度侧（OffloadingScheduler）</text>
+  <text x="182" y="124" text-anchor="middle" font-size="12" fill="#4d5652">块哈希账本 · 存/取计划与淘汰</text>
+
+  <rect x="326" y="84" width="244" height="50" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="448" y="105" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">NPU 计算流（ModelRunner）</text>
+  <text x="448" y="124" text-anchor="middle" font-size="12" fill="#4d5652">前向读写 HBM 页 · 记录事件</text>
+
+  <rect x="588" y="84" width="264" height="50" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <text x="720" y="105" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">NPU DMA 异步流（D2H / H2D）</text>
+  <text x="720" y="124" text-anchor="middle" font-size="12" fill="#4d5652">独立有序传输流 · Event 计时</text>
+
+  <rect x="870" y="84" width="274" height="50" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
+  <rect x="1088" y="91" width="46" height="17" rx="4" fill="#9a4b86"/>
+  <text x="1111" y="103.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">块池</text>
+  <text x="884" y="105" font-size="13.5" font-weight="700" fill="#7a3a6a">宿主机块池（CPU DRAM）</text>
+  <text x="884" y="124" font-size="12" fill="#4d5652">锁页张量或 SharedOffloadRegion</text>
+
+  <!-- Vertical Lifelines -->
+  <line x1="182" y1="134" x2="182" y2="704" stroke="#4c65b6" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="5 5"/>
+  <line x1="448" y1="134" x2="448" y2="704" stroke="#087f73" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="5 5"/>
+  <line x1="720" y1="134" x2="720" y2="704" stroke="#c78300" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="5 5"/>
+  <line x1="1007" y1="134" x2="1007" y2="704" stroke="#9a4b86" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="5 5"/>
+
+  <!-- PHASE 1: Schedule Store Plan (y=146..224) -->
+  <rect x="16" y="146" width="1128" height="78" rx="7" fill="#e8edff" fill-opacity="0.30" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="36" cy="168" r="11" fill="#17211f"/>
+  <text x="36" y="172.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+
+  <rect x="64" y="155" width="236" height="60" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="182" y="178" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">第 2 站：筛选完整保存段</text>
+  <text x="182" y="198" text-anchor="middle" font-size="12" fill="#4d5652">默认只存提示词 · 跳过已有段</text>
+
+  <line x1="300" y1="185" x2="438" y2="185" stroke="#4c65b6" stroke-width="2" marker-end="url(#kco-arr-blue)"/>
+  <text x="370" y="177" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">随调度清单下发</text>
+
+  <rect x="442" y="160" width="12" height="54" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="466" y="182" font-size="12.5" font-weight="700" fill="#065f56">请求 A 执行前向并写源 KV 页</text>
+  <text x="466" y="202" font-size="12" fill="#4d5652">此时计划已生成，但 HBM 字节尚未写完</text>
+
+  <!-- PHASE 2: Compute Done -> Async D2H Copy + Guard Start (y=232..324) -->
+  <rect x="16" y="232" width="1128" height="92" rx="7" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-opacity="0.38" stroke-width="1"/>
+  <circle cx="36" cy="254" r="11" fill="#17211f"/>
+  <text x="36" y="258.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+
+  <rect x="340" y="242" width="216" height="56" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="448" y="264" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">第 4 站：前向写完源页</text>
+  <text x="448" y="284" text-anchor="middle" font-size="12" fill="#17211f">记录计算流写完事件</text>
+
+  <line x1="556" y1="270" x2="710" y2="270" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#kco-arr-teal)"/>
+  <text x="633" y="262" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">wait_stream 同步</text>
+  <text x="633" y="288" text-anchor="middle" font-size="12" fill="#4d5652">防拷走半成品</text>
+
+  <rect x="714" y="246" width="12" height="68" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+
+  <line x1="726" y1="270" x2="884" y2="270" stroke="#c78300" stroke-width="2.2" marker-end="url(#kco-arr-amber)"/>
+  <text x="805" y="262" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">D2H 异步 DMA 拷贝</text>
+  <text x="805" y="288" text-anchor="middle" font-size="12" fill="#4d5652">同向排队 · 不堵计算</text>
+
+  <rect x="888" y="242" width="238" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="1007" y="264" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">写入主机段（未登记）</text>
+  <text x="1007" y="284" text-anchor="middle" font-size="12" fill="#4d5652">按多页 chunk 落盘 CPU 内存</text>
+
+  <!-- Source-Page Guard Hatched Bar spanning Phase 2 bottom into Phase 3 -->
+  <rect x="442" y="298" width="12" height="76" rx="2" fill="url(#kco-hatch)" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+
+  <!-- PHASE 3: All-Worker Completion Callback -> Register Available (y=332..424) -->
+  <rect x="16" y="332" width="1128" height="92" rx="7" fill="#ddf4ef" fill-opacity="0.30" stroke="#087f73" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="36" cy="354" r="11" fill="#17211f"/>
+  <text x="36" y="358.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+
+  <rect x="64" y="346" width="236" height="64" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <text x="182" y="369" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">登记主机副本可用</text>
+  <text x="182" y="389" text-anchor="middle" font-size="12" fill="#4d5652">汇总全组完成 · 解除源页保护</text>
+
+  <text x="466" y="352" font-size="12" font-weight="700" fill="#8f3229">源页保护窗（D2H 在途）</text>
+  <text x="466" y="370" font-size="12" fill="#4d5652">即使 A 已归还，未存完前禁止新请求覆写</text>
+
+  <rect x="736" y="344" width="212" height="50" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="842" y="365" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">Event.query() 轮询完毕</text>
+  <text x="842" y="384" text-anchor="middle" font-size="12" fill="#4d5652">汇总 TransferResult 耗时</text>
+
+  <rect x="714" y="344" width="12" height="68" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <line x1="714" y1="404" x2="304" y2="404" stroke="#087f73" stroke-width="2" stroke-dasharray="6 3" marker-end="url(#kco-arr-teal)"/>
+  <rect x="424" y="382" width="206" height="20" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="527" y="396" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">get_finished() 回报全组保存完成</text>
+
+  <!-- PHASE 4: Request B Two-Level Lookup & Suspend (y=432..518) -->
+  <rect x="16" y="432" width="1128" height="86" rx="7" fill="#e8edff" fill-opacity="0.28" stroke="#4c65b6" stroke-opacity="0.34" stroke-width="1"/>
+  <circle cx="36" cy="454" r="11" fill="#17211f"/>
+  <text x="36" y="458.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+
+  <rect x="64" y="442" width="262" height="66" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="195" y="464" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">第 2 站：请求 B 两级查找</text>
+  <text x="195" y="483" text-anchor="middle" font-size="12" fill="#17211f">先查 HBM，再查主机可续接段</text>
+  <text x="195" y="500" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">借空页 · WAITING_FOR_REMOTE_KVS</text>
+
+  <line x1="326" y1="482" x2="710" y2="482" stroke="#4c65b6" stroke-width="2" marker-end="url(#kco-arr-blue)"/>
+  <rect x="396" y="456" width="244" height="21" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="518" y="470.5" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">下发 H2D 加载计划（本步排 0 token）</text>
+
+  <rect x="714" y="446" width="234" height="58" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="831" y="468" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">提交 H2D 异步加载任务</text>
+  <text x="831" y="488" text-anchor="middle" font-size="12" fill="#4d5652">挂起 B，不阻塞同批其他请求推进</text>
+
+  <!-- PHASE 5: Async H2D Prefetch -> All-Worker Callback -> Resume Next Step (y=526..704) -->
+  <rect x="16" y="526" width="1128" height="178" rx="7" fill="#f7e7f2" fill-opacity="0.32" stroke="#9a4b86" stroke-opacity="0.38" stroke-width="1"/>
+  <circle cx="36" cy="548" r="11" fill="#17211f"/>
+  <text x="36" y="552.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
+
+  <!-- Row 5a: H2D Copy L4 -> L3 -> L2 -->
+  <rect x="888" y="538" width="238" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="1007" y="560" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">读取主机段（原段保留）</text>
+  <text x="1007" y="580" text-anchor="middle" font-size="12" fill="#4d5652">供后续同前缀请求继续命中</text>
+
+  <line x1="888" y1="566" x2="730" y2="566" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#kco-arr-plum)"/>
+  <text x="809" y="558" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">H2D 异步 DMA</text>
+
+  <rect x="714" y="540" width="12" height="100" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+
+  <line x1="714" y1="566" x2="560" y2="566" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#kco-arr-plum)"/>
+  <text x="637" y="558" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">写入新分配空页</text>
+
+  <rect x="340" y="538" width="216" height="56" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="448" y="560" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">填充 B 的新 HBM 空页</text>
+  <text x="448" y="580" text-anchor="middle" font-size="12" fill="#4d5652">后台流执行，同批计算继续跑</text>
+
+  <!-- Row 5b: Completion Callback L3 -> L1 and Resume Next Step L1 -> L2 -->
+  <line x1="714" y1="632" x2="286" y2="632" stroke="#087f73" stroke-width="2" stroke-dasharray="6 3" marker-end="url(#kco-arr-teal)"/>
+  <rect x="478" y="608" width="196" height="20" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="576" y="622" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">全组 Worker 回报加载完成</text>
+
+  <rect x="64" y="620" width="218" height="68" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.5"/>
+  <text x="173" y="644" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">解除挂起 → 回就绪队列</text>
+  <text x="173" y="664" text-anchor="middle" font-size="12" fill="#4d5652">至少隔一步后排入前向</text>
+
+  <line x1="282" y1="666" x2="386" y2="666" stroke="#4c65b6" stroke-width="2" marker-end="url(#kco-arr-blue)"/>
+  <text x="334" y="658" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">下步排入</text>
+
+  <rect x="390" y="644" width="244" height="44" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="512" y="670.5" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">第 4 站：从命中边界恢复前向</text>
+</svg>

@@ -1,0 +1,34 @@
+mode: native-svg
+id: pipeline-parallel-flow
+caption: >-
+  流水线并行（PP=4）跨段移交拓扑与有限波首尾气泡时间轴：上半区用 T1 分段架构展示 8 层模型切为 4 段（每段 2 层，非本段放零显存 PPMissingLayer，权重与本段 KV Cache 留在所属段），沿 4×8 隐藏矩阵“好”行前两通道 [1, 0] → [3, 2] → [5, 4] → [7, 6] → [9, 8]（与下方 3D 场景同数）经 pp_group 点对点 isend_tensor_dict/irecv_tensor_dict 交接 IntermediateTensors，并标明与段内 tp_group（机内 HCCS 归约、非 SP 按 1/TP 切片再 All-Gather）的正交关系；下半区用严格等比例 T3 多轨硬件甘特（1 格 = 112px）对比单微批无交叠串行（每波 M=1，忙 8/32 = 25% 即 1/PP，气泡 75%）与有限 M=5 独立微批单波流水（总跨度 M+P−1 = 8 格，左端启动灌入首气泡 0+1+2+3 = 6 格，t=3..5 连续 2 格 4 卡 100% 满载，右端收尾排空尾气泡 3+2+1+0 = 6 格，忙 20/32 = 62.5%、首尾气泡 12/32 = 37.5%，精确吻合公式 (P−1)/(M+P−1) = 3/8；v0.30.0 V2 异步调度批队列深 pp_size + 1）。
+size: [1160, 882]
+pins:
+  - source: 'vllm@ced6857a:vllm/distributed/utils.py#L127-L173'
+    symbols:
+      - get_pp_indices
+      - VLLM_PP_LAYER_PARTITION
+  - source: 'vllm@ced6857a:vllm/model_executor/models/utils.py#L826-L888'
+    symbols:
+      - PPMissingLayer
+      - make_layers
+  - source: 'vllm@ced6857a:vllm/sequence.py#L12-L55'
+    symbols:
+      - IntermediateTensors
+  - source: 'vllm@ced6857a:vllm/distributed/parallel_state.py#L1067-L1324'
+    symbols:
+      - send_tensor_dict
+      - isend_tensor_dict
+      - recv_tensor_dict
+      - irecv_tensor_dict
+  - source: 'vllm@ced6857a:vllm/config/vllm.py#L588-L604'
+    symbols:
+      - max_concurrent_batches
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L775-L843'
+    symbols:
+      - execute_model
+      - get_pp_group
+      - get_tp_group
+      - AsyncIntermediateTensors
+      - isend_tensor_dict
+      - irecv_tensor_dict

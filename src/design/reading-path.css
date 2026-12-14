@@ -1,0 +1,126 @@
+/*
+ * 八幕 40 篇顺读主干的正文路标：正文顶部上下文条、核心问题闭环后的唯一温和出口。
+ * Silicon Monograph：全量复用全站 --journey-text-* 字阶与主题 token，
+ * Porcelain（日）与 Basalt（夜）自动切换，所有文字 >= 12px。
+ */
+
+.reading-path-exit-eyebrow {
+  margin: 0 0 6px;
+  font-family: var(--font-mono);
+  font-size: var(--journey-text-micro, 12px);
+  line-height: 18px;
+  letter-spacing: 0.06em;
+  color: var(--color-ink-muted);
+}
+
+.reading-path-ribbon a,
+.reading-path-exit a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-line-strong);
+  text-underline-offset: 3px;
+}
+
+.reading-path-ribbon a:hover,
+.reading-path-exit a:hover {
+  text-decoration-color: var(--color-accent);
+}
+
+.reading-path-exit-next svg {
+  color: var(--color-accent);
+}
+
+/* ── 正文顶部上下文条 ─────────────────────────────────── */
+.reading-path-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 10px 0 6px;
+  padding: 4px 0;
+  border-top: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+  font-family: var(--font-mono);
+  font-size: var(--journey-text-micro, 12px);
+  line-height: 18px;
+  color: var(--color-ink-muted);
+}
+
+.reading-path-ribbon-pos {
+  display: inline-flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.reading-path-ribbon-act {
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+.reading-path-ribbon-links {
+  display: inline-flex;
+  gap: 14px;
+}
+
+.reading-path-ribbon-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.reading-path-ribbon-muted {
+  color: var(--color-ink-muted);
+}
+
+/* ── 核心问题闭环后的唯一出口 ─────────────────────────── */
+.reading-path-exit-host {
+  display: block;
+}
+
+.wiki-body > .reading-path-exit-host {
+  max-width: var(--wiki-prose-measure);
+  margin-inline: auto;
+}
+
+.reading-path-exit {
+  margin: 36px 0 28px;
+  padding: 14px 0 16px;
+  border-top: 1px solid var(--color-ink);
+  border-bottom: 1px solid var(--color-line);
+  color: var(--color-ink);
+}
+
+.reading-path-exit-question {
+  margin: 0 0 10px;
+  font-family: var(--font-editorial);
+  font-size: var(--journey-text-body, 16px);
+  line-height: 1.62;
+  font-synthesis-weight: none;
+  overflow-wrap: anywhere;
+}
+
+.reading-path-exit-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-sans);
+  font-size: var(--journey-text-label, 14px);
+  line-height: 22px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.reading-path-exit-note {
+  margin: 8px 0 0;
+  font-family: var(--font-sans);
+  font-size: var(--journey-text-caption, 13px);
+  line-height: 20px;
+  color: var(--color-ink-muted);
+}
+
+@media (max-width: 640px) {
+  .reading-path-ribbon-links {
+    gap: 10px;
+  }
+}

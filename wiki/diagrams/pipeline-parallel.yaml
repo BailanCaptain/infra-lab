@@ -1,0 +1,5 @@
+mode: native-svg
+id: pipeline-parallel
+caption: >-
+  源码接口推演变体（未经双机 PP 部署实测；GLM 双机主线实为 TP8/DP2/EP16、PP=1）：按 get_pp_indices 默认公式将 45 层异构模型切成 [0, 23) 与 [23, 45) 两段（23 + 22 层，非本段层位放零显存 PPMissingLayer）；段间交接字典中 residual 恒为 None（仅随元数据传递），mHC 四路隐藏表示按 4 × 4096 × 2 B（BF16，未按 SP 再切分）逻辑体积为 32 KiB/token（T=4 时 128 KiB），末段采样结果构成下一轮自回归输入依赖。
+size: [900, 520]

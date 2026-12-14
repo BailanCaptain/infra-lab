@@ -1,0 +1,50 @@
+pageId: sfa-dcp-force-tmajor-restore-6d9c266d3ece
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本均保留顶层布尔开关 `sfa_dcp_force_tmajor_restore=False` 与无缓存读取函数；主要演进发生在 v0.34.0 起在 `sfa_cp.py` 新增 `_finish_dcp_packed_gather` 分支，使打包量化 KV 路径与常规路径共同受本开关控制。
+matrix:
+  - aspect: 字段定义与无缓存读取
+    cells:
+      releases/v0.30.0: "`AscendConfig` 顶层 `bool = False` (`ascend_config.py:579`)；读取函数无 `lru_cache` (`utils.py:1676`) [C1]"
+      releases/v0.32.0rc: "`AscendConfig` 顶层 `bool = False` (`ascend_config.py:603`)；读取函数无 `lru_cache` (`utils.py:1610`)"
+      releases/v0.34.0: "`AscendConfig` 顶层 `bool = False` (`ascend_config.py:683`)；读取函数无 `lru_cache` (`utils.py:1768`)"
+      main: "同 `v0.34.0` (`ascend_config.py:683`)"
+  - aspect: SFA-DCP 纯 Decode 消费分支
+    cells:
+      releases/v0.30.0: "单处调用 `_finish_dcp_gather(..., keep_view=not enable_sfa_dcp_force_tmajor_restore())` (`sfa_cp.py:1950`) [C3]"
+      releases/v0.32.0rc: "延续单处 `_finish_dcp_gather(..., keep_view=not ...)` (`sfa_cp.py:1356`)"
+      releases/v0.34.0: "新增 `_finish_dcp_packed_gather` 服务打包量化 KV（int8/fp8/TurboQuant），两条分支均传入 `keep_view=not ...` (`sfa_cp.py:967-975`) [C9]"
+      main: "同 `v0.34.0` (`sfa_cp.py:967-975`)"
+  - aspect: 绕过条件（prefill / DSA-CP / kpool）
+    cells:
+      releases/v0.30.0: "含 prefill 走 KV-gather 提前返回；DSA-CP 沿 `dim=0` 汇聚跳过；`model_uses_sfa_sparse` 排除 `index_kpool`"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "同 `v0.30.0`"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后，量化/打包 KV 场景下的纯 Decode 查询汇聚走 `_finish_dcp_packed_gather`，同样遵循 `sfa_dcp_force_tmajor_restore` 的视图与连续化切换逻辑。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L579"
+  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1676-L1683"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/sfa_cp.py#L1943-L1955"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L603"
+  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L1610-L1617"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/context_parallel/sfa_cp.py#L1350-L1360"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L683"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L1768-L1774"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/context_parallel/sfa_cp.py#L690-L712"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/context_parallel/sfa_cp.py#L961-L976"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L683"
+  - "vllm-ascend@9228f19e:vllm_ascend/attention/context_parallel/sfa_cp.py#L961-L976"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

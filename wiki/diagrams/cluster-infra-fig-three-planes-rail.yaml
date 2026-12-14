@@ -1,0 +1,12 @@
+mode: native-svg
+id: cluster-infra-fig-three-planes-rail
+caption: >-
+  现代大规模推理集群三平面物理隔离与 Rail-Optimized（轨优化）Leaf-Spine 架构：Scale-up 域承载机内/超节点高带宽 TP 与同步归约，Scale-out 参数面按卡号分轨连入专属 Rail Leaf（RoCEv2 + ECN/PFC）降低跨 Spine 跳数，业务面与存储面物理隔离承载 API 流量、控制面心跳与大模型权重/KV 落盘。
+size: [900, 640]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/device_communicators/npu_communicator.py#L40-L54
+    symbols: [NPUCommunicator]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/connector.py#L65-L95
+    symbols: [MooncakeBaseConnector]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L99-L130
+    symbols: [AscendStoreConnector]

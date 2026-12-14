@@ -1,0 +1,19 @@
+id: mla
+mode: native-svg
+size: [900, 472]
+caption: GLM 一个稀疏 MLA 层在每张卡上的执行顺序（专用镜像 db701c1f）。左列写历史，中列准备查询，右列选位置，三路在稀疏 FlashAttention 内核汇合，最终经 V 上投影、o_proj 与本层唯一的 TP8 All-Reduce 汇总；右上虚线框是 Q 不做低秩压缩时的另一分支。
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/models/glm5_next.py#L1900-L1963
+    symbols: [fused_qkv_a_proj, q_b_proj, kv_a_proj_with_mqa, kv_b_proj, o_proj]
+  - source: vllm-ascend@db701c1f:vllm_ascend/attention/indexer_kpool_mla_v1.py#L744-L788
+    symbols: [exec_kv, npu_rms_norm, npu_interleave_rope]
+  - source: vllm-ascend@db701c1f:vllm_ascend/attention/sfa_v1.py#L1349-L1361
+    symbols: [_q_proj_and_k_up_proj, W_UK_T]
+  - source: vllm-ascend@db701c1f:vllm_ascend/attention/indexer_kpool_mla_v1.py#L1065-L1104
+    symbols: [_execute_sparse_flash_attention_process, execute_sparse_attention_indexer_kpool_mla]
+  - source: vllm-ascend@db701c1f:vllm_ascend/device/device_op.py#L719-L793
+    symbols: [execute_sparse_attention_indexer_kpool_mla, npu_sparse_flash_attention]
+  - source: vllm-ascend@db701c1f:vllm_ascend/attention/sfa_v1.py#L776-L793
+    symbols: [W_UK_T, W_UV]
+  - source: vllm-ascend@db701c1f:vllm_ascend/attention/sfa_v1.py#L1994-L2028
+    symbols: [_v_up_proj, o_proj]

@@ -1,0 +1,9 @@
+id: mla-fig-decoupled-rope
+mode: native-svg
+size: [900, 412]
+caption: 为什么直接对展开后的 K 施加 RoPE 会因 R(t-s) 夹在中间而破坏 MLA 吸收，DeepSeek-V2 如何通过 Decoupled RoPE（512+64=576 维）拆通道绕开，以及混合架构零维 NoPE 变体（qk_rope_head_dim=0）为何省去位置旁路只存 512 维纯潜向量。
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L140-L230
+    symbols: [qk_rope_head_dim, qk_nope_head_dim]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1765-L1860
+    symbols: [_exec_kv_no_rope, _exec_kv_mla_nope]

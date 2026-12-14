@@ -1,0 +1,10 @@
+mode: native-svg
+id: fine-grained-tp-fig-oproj
+caption: >-
+  attention 输出投影（o_proj）在细粒度 TP 下的特征段交换流水（2 卡、D = 4 示意）：每张卡只存对应特征段的权重行，入口先用 All-to-All 只交换各自所需的一半特征段（卡 0 收 [a1,a2] 与 [b1,b2]，卡 1 收 [a3,a4] 与 [b3,b4]），本卡算完全组 token 的部分和后，再由 Reduce-Scatter 相加并送回各请求所属卡。
+size: [900, 236]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear_op.py#L338-L390'
+    symbols: ['OProjRowParallelOp']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L175-L215'
+    symbols: ['_create_or_get_group']

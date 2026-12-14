@@ -1,0 +1,8 @@
+mode: native-svg
+id: npugraph-ex
+caption: >-
+  同一段「乘系数再相加（x × scale + y）」在融合前后的访存与下发对比（以 4×8 BF16 = 64 B 为教学算例）：不融合时两次独立下发算子，中间结果 temp 要写出 64 B 再读回 64 B（共 128 B 额外显存往返）；经 MulsAddFusionPass 替换为单算子 muls_add 后，中间结果留驻 AI Core 片上 UB 直接累加 y，省去 1 次启动与 128 B 中间往返。
+size: [900, 500]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/passes/muls_add_pass.py#L29-L108
+    symbols: [MulsAddPattern, muls_add]

@@ -1,0 +1,56 @@
+mode: native-svg
+id: ascend-config-system-fig-pydantic-flow
+caption: >-
+  昇腾配置体系全链路架构蓝图（v0.30.0 主基线 → main 四版收口）：上区展示上游通用 CLI、--additional-config 不透明 JSON 容器与 envs.py 懒读环境变量三路输入；桥接带依次呈现 NPUPlatform 先执行 7 项前置校验与 _fix_incompatible_config 后进入 init_ascend_config 工厂、剥离 5 个旧调度键与 refresh / vllm_omni 顶层过滤，以及 VLLM_ASCEND_ENABLE_FLASHCOMM1 经正交虚线直接接入 derive_and_validate 做逻辑或合并；中区左侧为 Pydantic extra="forbid" 严格拆解 12 组强类型子配置、派生校验与退市键红线（torchair_graph_config / ascend_scheduler / dp_allreduce_on_npu），右侧为原子发布的进程级单例 _ASCEND_CONFIG（STATE）及工厂返回后的 NPUPlatform PD 角色二次改写；底部横切汇总四版本 envs.py 减法（14→12→11）、子配置演进（12→14→16→15）、v0.32.0rc+ runtime_config 3 秒热重载控制面与 45 篇现役参数页导览。
+size: [1160, 828]
+pins:
+  - source: 'vllm@ced6857a:vllm/config/vllm.py#L430-L569'
+    symbols:
+      - additional_config
+      - compute_hash
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L562-L635'
+    symbols:
+      - ConfigDict
+      - ascend_compilation_config
+      - scheduler_config
+      - kvpp_config
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L678-L756'
+    symbols:
+      - derive_and_validate
+      - VLLM_ASCEND_ENABLE_FLASHCOMM1
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1795-L1951'
+    symbols:
+      - init_ascend_config
+      - _ASCEND_CONFIG
+      - clear_ascend_config
+      - get_ascend_config
+      - clear_enable_sp
+      - vllm_omni
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L478-L540'
+    symbols:
+      - check_and_update_config
+      - _fix_incompatible_config
+      - init_ascend_config
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1116-L1140'
+    symbols:
+      - recompute_scheduler_enable
+      - kv_producer
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/envs.py#L38-L103'
+    symbols:
+      - env_variables
+      - VLLM_ASCEND_ENABLE_BATCH_MEMCPY
+      - __getattr__
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/__init__.py#L35-L89'
+    symbols:
+      - ADDITIONAL_CONFIG_STRIP_KEYS
+      - runtime_config_hot_reload
+      - build_runtime_config_from_additional
+  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L720-L755'
+    symbols:
+      - runtime_config
+      - operator_timeout_ms
+      - npu_op_timeout_seconds
+  - source: 'vllm-ascend@d9945916:vllm_ascend/envs.py#L51-L95'
+    symbols:
+      - env_variables
+      - VLLM_ASCEND_ENABLE_BATCH_MEMCPY

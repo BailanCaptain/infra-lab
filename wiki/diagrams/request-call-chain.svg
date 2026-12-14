@@ -1,0 +1,296 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 744" width="1160" height="744" role="img" aria-label="一条请求的跨进程架构蓝图：顶部双行节点与连线图例；上层展示 API Server、EngineCore DP0 逻辑与常驻状态及 DP1 空闲组；下层展示 NPUWorker 三站计算逻辑、常驻显存 STATE 与 DP1 空闲陪跑；底部横切展示昇腾六大接入口、单多卡执行器对比、异常冒泡与三层超时" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>一条请求的跨进程架构蓝图：三类进程、七站归属与四条通道（v0.30.0 主基线）</title>
+  <desc>展示 vLLM V1 在昇腾 v0.30.0 主基线下的三类进程与四条通道：API Server 进程负责第 1 站分词入队与第 7 站常驻输出队列反分词；EngineCore 进程负责第 2 站调度排步、第 6 站结果更新与常驻请求队列/块号账本；NPUWorker 进程（多卡每卡 1 进程，单卡同住 EngineCore）负责第 3 站准备输入、第 4 站逐层前向与第 5 站采样，并持有模型权重、KV 块池、持久批次与 ExecuteModelState；右侧标出多 DP 叠 MoE EP 时的空闲 DP1 组经 gloo 与 HCCL 参与陪跑；底部横切展示插件六大接入口、uni vs mp 对比、异常冒泡链与三层超时边界。</desc>
+  <defs>
+    <marker id="rcc-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="rcc-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="rcc-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
+    </marker>
+    <marker id="rcc-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="rcc-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Title & Subtitle -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">一条请求的跨进程架构蓝图：三类进程、七站归属与四条通道（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">虚线框 = 独立 OS 进程内存空间 · 单卡 uni 同进程直调 / 多卡 mp 独立子进程</text>
+
+  <!-- Two-Row Semantic Legend Strip -->
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Node Identity -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">节点身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">无状态逻辑（vllm 上游）</text>
+  <rect x="272" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="294" y="53" font-size="12" fill="#065f56">常驻 STATE（跨步内存/显存）</text>
+  <rect x="480" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="502" y="53" font-size="12" fill="#936300">昇腾设备执行（vllm-ascend）</text>
+  <rect x="688" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="710" y="53" font-size="12" fill="#7a3a6a">空闲 DP 组陪跑（MoE EP）</text>
+  <rect x="880" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="902" y="53" font-size="12" fill="#17211f">跨进程横切基座与边界</text>
+
+  <!-- Legend Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
+  <line x1="96" y1="69" x2="124" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcc-arr-i)"/>
+  <text x="132" y="73" font-size="12" fill="#3a4f93">ZMQ / 共享内存下行下发</text>
+  <line x1="286" y1="69" x2="314" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#rcc-arr-t)"/>
+  <text x="322" y="73" font-size="12" fill="#065f56">结果回传 / 直读写 STATE</text>
+  <line x1="478" y1="69" x2="506" y2="69" stroke="#66716d" stroke-width="1.6" marker-end="url(#rcc-arr-g)"/>
+  <text x="514" y="73" font-size="12" fill="#4d5652">同进程直接调用</text>
+  <line x1="618" y1="69" x2="652" y2="69" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#rcc-arr-p)" marker-end="url(#rcc-arr-p)"/>
+  <text x="660" y="73" font-size="12" fill="#7a3a6a">HCCL 张量 / gloo 跨 DP 集合对齐</text>
+  <line x1="874" y1="69" x2="902" y2="69" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#rcc-arr-r)"/>
+  <text x="910" y="73" font-size="12" fill="#8f3229">平台补丁注入与异常边界</text>
+
+  <!-- ==================== ROW A: CONTROL & FRONTEND PLANE (y=94..274) ==================== -->
+
+  <!-- Domain 1: API Server Process (x=16..286, w=270) -->
+  <rect x="16" y="94" width="270" height="180" rx="10" fill="#ddf4ef" fill-opacity="0.26" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#065f56">API Server 前端进程（① ⑦ 站）</text>
+
+  <rect x="28" y="124" width="246" height="62" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="144" font-size="13.5" font-weight="700" fill="#17211f">① 入口：校验、模板与分词</text>
+  <text x="40" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">create_chat_completion</text>
+  <text x="40" y="179" font-size="12" fill="#4d5652">AsyncLLM.add_request 构造请求并登记</text>
+
+  <rect x="28" y="200" width="246" height="62" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="218" y="206" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="242" y="218.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="40" y="220" font-size="13.5" font-weight="700" fill="#065f56">⑦ 返回与流式推字</text>
+  <text x="40" y="238" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">OutputProcessor</text>
+  <text x="40" y="255" font-size="12" fill="#4d5652">常驻队列与反分词器，按 req_id 推 SSE</text>
+
+  <line x1="151" y1="186" x2="151" y2="198" stroke="#087f73" stroke-width="1.7" marker-end="url(#rcc-arr-t)"/>
+
+  <!-- ZMQ Bidirectional Bridge: API Server <-> EngineCore (x=286..386) -->
+  <line x1="286" y1="155" x2="384" y2="155" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcc-arr-i)"/>
+  <rect x="291" y="130" width="90" height="20" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="336" y="144" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">ZMQ ROUTER</text>
+  <text x="336" y="172" text-anchor="middle" font-size="12" fill="#4d5652">msgpack 请求</text>
+
+  <line x1="386" y1="231" x2="288" y2="231" stroke="#087f73" stroke-width="2" marker-end="url(#rcc-arr-t)"/>
+  <rect x="292" y="206" width="88" height="20" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="336" y="220" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">ZMQ 回传</text>
+  <text x="336" y="248" text-anchor="middle" font-size="12" fill="#4d5652">PULL 每步新词</text>
+
+  <!-- Domain 2: EngineCore DP0 Process (x=386..864, w=478) -->
+  <rect x="386" y="94" width="478" height="180" rx="10" fill="#fff4cf" fill-opacity="0.32" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="398" y="114" font-size="13.5" font-weight="700" fill="#936300">EngineCore 引擎进程（DP0 · ② ⑥ 站，左逻辑 / 右 STATE）</text>
+
+  <!-- EngineCore Left: Stateless Logic -->
+  <rect x="398" y="124" width="222" height="62" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="410" y="144" font-size="13.5" font-weight="700" fill="#17211f">② 调度排步 · ⑥ 结果更新</text>
+  <text x="410" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">Scheduler.schedule</text>
+  <text x="410" y="179" font-size="12" fill="#4d5652">排本步清单、update_from_output</text>
+
+  <rect x="398" y="200" width="222" height="62" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="410" y="220" font-size="13.5" font-weight="700" fill="#17211f">双 RPC 驱动与执行器</text>
+  <text x="410" y="238" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">step · MultiprocExecutor</text>
+  <text x="410" y="255" font-size="12" fill="#4d5652">先 execute 后 sample；单卡 uni 直调</text>
+
+  <line x1="509" y1="186" x2="509" y2="198" stroke="#66716d" stroke-width="1.6" marker-end="url(#rcc-arr-g)"/>
+
+  <!-- EngineCore Right: Long-Lived STATE -->
+  <rect x="632" y="124" width="220" height="62" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="796" y="130" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="820" y="142.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="644" y="144" font-size="13.5" font-weight="700" fill="#065f56">请求与批次队列</text>
+  <text x="644" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">waiting / running</text>
+  <text x="644" y="179" font-size="12" fill="#4d5652">异步 batch_queue 上限 2（领先 1 步）</text>
+
+  <rect x="632" y="200" width="220" height="62" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="796" y="206" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="820" y="218.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="644" y="220" font-size="13.5" font-weight="700" fill="#065f56">KV 块号账本</text>
+  <text x="644" y="238" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">KVCacheManager</text>
+  <text x="644" y="255" font-size="12" fill="#4d5652">仅存整数块号，_free_request 即还块</text>
+
+  <line x1="620" y1="155" x2="630" y2="155" stroke="#087f73" stroke-width="1.7" marker-end="url(#rcc-arr-t)"/>
+  <path d="M620 170 H626 V231 H630" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#rcc-arr-t)"/>
+
+  <!-- gloo Sync Bridge: DP0 EngineCore <-> DP1 EngineCore (x=864..930) -->
+  <line x1="868" y1="168" x2="926" y2="168" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#rcc-arr-p)" marker-end="url(#rcc-arr-p)"/>
+  <rect x="867" y="143" width="60" height="20" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="897" y="157" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">gloo</text>
+  <text x="897" y="185" text-anchor="middle" font-size="12" fill="#7a3a6a">32 步对齐</text>
+
+  <!-- Domain 3: DP1 Idle EngineCore (x=930..1144, w=214) -->
+  <rect x="930" y="94" width="214" height="180" rx="10" fill="#f7e7f2" fill-opacity="0.24" stroke="#9a4b86" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="942" y="114" font-size="13.5" font-weight="700" fill="#7a3a6a">DP1 空闲引擎（MoE EP）</text>
+
+  <rect x="942" y="124" width="190" height="62" rx="7" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="954" y="144" font-size="13" font-weight="700" fill="#7a3a6a">空闲组忙循环</text>
+  <text x="954" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">DPEngineCoreProc</text>
+  <text x="954" y="179" font-size="12" fill="#4d5652">全空才停步，防对侧死等</text>
+
+  <rect x="942" y="200" width="190" height="62" rx="7" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="954" y="220" font-size="13" font-weight="700" fill="#7a3a6a">触发空批次陪跑</text>
+  <text x="954" y="238" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">execute_dummy_batch</text>
+  <text x="954" y="255" font-size="12" fill="#4d5652">对侧在忙时下发空步对齐</text>
+
+  <line x1="1037" y1="186" x2="1037" y2="198" stroke="#66716d" stroke-width="1.6" marker-end="url(#rcc-arr-g)"/>
+
+  <!-- ==================== INTER-PROCESS SHM BRIDGE BAND (y=274..324) ==================== -->
+  <line x1="496" y1="274" x2="496" y2="322" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcc-arr-i)"/>
+  <rect x="376" y="289" width="240" height="20" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="496" y="303" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">SHM 广播队列 rpc_broadcast_mq</text>
+
+  <line x1="742" y1="324" x2="742" y2="276" stroke="#087f73" stroke-width="2" marker-end="url(#rcc-arr-t)"/>
+  <rect x="624" y="289" width="236" height="20" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="742" y="303" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">SHM 响应（仅 output_rank 回传）</text>
+
+  <line x1="1037" y1="274" x2="1037" y2="322" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcc-arr-i)"/>
+  <rect x="974" y="289" width="126" height="20" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="1037" y="303" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">SHM 空批次指令</text>
+
+  <!-- ==================== ROW B: DEVICE WORKER PLANE (y=324..596) ==================== -->
+
+  <!-- Domain 4: Active NPUWorker DP0 Process (x=16..864, w=848) -->
+  <rect x="16" y="324" width="848" height="272" rx="10" fill="#f7e7f2" fill-opacity="0.22" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="346" font-size="13.5" font-weight="700" fill="#7a3a6a">NPUWorker 工作进程（DP0 · 多卡每卡 1 进程，单卡同住 EngineCore · 管第 ③ ④ ⑤ 站）</text>
+
+  <!-- Left Logic 2x2 Grid (x=28..532) -->
+  <rect x="28" y="358" width="242" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="214" y="364" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="238" y="376.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="40" y="378" font-size="13.5" font-weight="700" fill="#936300">③ 准备输入与批同步</text>
+  <text x="40" y="399" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">NPUWorker.execute_model</text>
+  <text x="40" y="420" font-size="12" fill="#4d5652">同步 input_batch，_prepare_inputs</text>
+
+  <rect x="290" y="358" width="242" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="476" y="364" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="500" y="376.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="302" y="378" font-size="13.5" font-weight="700" fill="#936300">④ 逐层前向与算分</text>
+  <text x="302" y="399" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">_model_forward · logits</text>
+  <text x="302" y="420" font-size="12" fill="#4d5652">ACL Graph / Eager 前向，返回 None</text>
+
+  <rect x="28" y="462" width="242" height="78" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="40" y="482" font-size="13.5" font-weight="700" fill="#7a3a6a">Worker 忙循环与算子接管</text>
+  <text x="40" y="503" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">worker_busy_loop</text>
+  <text x="40" y="524" font-size="12" fill="#4d5652">消费广播 RPC；CustomOp 替换算子</text>
+
+  <rect x="290" y="462" width="242" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="476" y="468" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="500" y="480.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="302" y="482" font-size="13.5" font-weight="700" fill="#936300">⑤ 采样与可选草拟</text>
+  <text x="302" y="503" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">sample_tokens · _sample</text>
+  <text x="302" y="524" font-size="12" fill="#4d5652">消费单槽 logits 采样并按需草拟</text>
+
+  <!-- Internal Logic Connectors inside Worker -->
+  <line x1="112" y1="462" x2="112" y2="438" stroke="#66716d" stroke-width="1.6" marker-end="url(#rcc-arr-g)"/>
+  <text x="120" y="453" font-size="12" font-weight="700" fill="#4d5652">1st RPC（前向）</text>
+
+  <line x1="270" y1="397" x2="288" y2="397" stroke="#66716d" stroke-width="1.6" marker-end="url(#rcc-arr-g)"/>
+  <line x1="270" y1="501" x2="288" y2="501" stroke="#66716d" stroke-width="1.6" marker-end="url(#rcc-arr-g)"/>
+
+  <line x1="364" y1="436" x2="364" y2="460" stroke="#087f73" stroke-width="1.8" marker-end="url(#rcc-arr-t)"/>
+  <text x="372" y="453" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">ExecuteModelState</text>
+
+  <!-- Version Seam Bar inside Worker Left -->
+  <rect x="28" y="550" width="504" height="34" rx="6" fill="#e8edff" fill-opacity="0.68" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="5 3"/>
+  <rect x="38" y="558" width="58" height="18" rx="4" fill="#4c65b6"/>
+  <text x="67" y="571" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">v0.30.0</text>
+  <text x="104" y="571" font-size="12" font-weight="700" fill="#3a4f93">默认 MRV1（model_runner_v1.py）；v0.32.0rc 切 MRV2，v0.34.0+ 删 V1</text>
+
+  <!-- Right Long-Lived STATE Zone inside Worker (x=554..852, w=298) -->
+  <rect x="554" y="358" width="298" height="226" rx="9" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-width="1.5"/>
+  <text x="566" y="378" font-size="13" font-weight="700" fill="#065f56">常驻状态 STATE（卡上显存与跨步容器）</text>
+
+  <rect x="566" y="388" width="274" height="58" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="784" y="394" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="808" y="406.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="578" y="407" font-size="13" font-weight="700" fill="#065f56">模型权重与物理 KV 块池</text>
+  <text x="578" y="424" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">weights · block_table (HBM)</text>
+  <text x="578" y="440" font-size="12" fill="#4d5652">启动加载常驻，按块表槽位读写 KV</text>
+
+  <rect x="566" y="454" width="274" height="58" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="784" y="460" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="808" y="472.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="578" y="473" font-size="13" font-weight="700" fill="#065f56">持久批次与前向单槽状态</text>
+  <text x="578" y="490" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">input_batch · ExecuteModelState</text>
+  <text x="578" y="506" font-size="12" fill="#4d5652">跨步增量同步批次；④→⑤ 暂存 logits</text>
+
+  <rect x="566" y="520" width="274" height="58" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="784" y="526" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="808" y="538.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="578" y="539" font-size="13" font-weight="700" fill="#065f56">静态图缓冲与通信域</text>
+  <text x="578" y="556" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">ACL Graph · HCCL / gloo groups</text>
+  <text x="578" y="572" font-size="12" fill="#4d5652">固定显存地址与 TP / EP 通信缓冲</text>
+
+  <!-- Zero-Copy Connectors: Logic <-> Worker STATE -->
+  <line x1="532" y1="397" x2="552" y2="397" stroke="#087f73" stroke-width="2" marker-start="url(#rcc-arr-t)" marker-end="url(#rcc-arr-t)"/>
+  <line x1="532" y1="501" x2="552" y2="501" stroke="#087f73" stroke-width="2" marker-start="url(#rcc-arr-t)" marker-end="url(#rcc-arr-t)"/>
+
+  <!-- Cross-DP Worker Collective Bus (x=864..930) -->
+  <line x1="868" y1="414" x2="926" y2="414" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#rcc-arr-p)" marker-end="url(#rcc-arr-p)"/>
+  <rect x="870" y="390" width="54" height="20" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="897" y="404" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">gloo</text>
+  <text x="897" y="431" text-anchor="middle" font-size="12" fill="#7a3a6a">步宽对齐</text>
+
+  <line x1="868" y1="512" x2="926" y2="512" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#rcc-arr-p)" marker-end="url(#rcc-arr-p)"/>
+  <rect x="870" y="488" width="54" height="20" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="897" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">HCCL</text>
+  <text x="897" y="529" text-anchor="middle" font-size="12" fill="#7a3a6a">TP / EP</text>
+
+  <!-- Domain 5: DP1 Idle Worker (x=930..1144, w=214) -->
+  <rect x="930" y="324" width="214" height="272" rx="10" fill="#f7e7f2" fill-opacity="0.24" stroke="#9a4b86" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="940" y="346" font-size="13.5" font-weight="700" fill="#7a3a6a">DP1 空闲 Worker（MoE EP）</text>
+
+  <rect x="938" y="358" width="198" height="78" rx="7" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="946" y="378" font-size="13" font-weight="700" fill="#7a3a6a">步前元数据对齐</text>
+  <text x="946" y="399" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">_sync_metadata_across_dp</text>
+  <text x="946" y="420" font-size="12" fill="#4d5652">对齐步宽与图模式（走 gloo）</text>
+
+  <line x1="1037" y1="436" x2="1037" y2="460" stroke="#66716d" stroke-width="1.6" marker-end="url(#rcc-arr-g)"/>
+
+  <rect x="938" y="462" width="198" height="78" rx="7" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="946" y="482" font-size="13" font-weight="700" fill="#7a3a6a">空批次陪跑前向</text>
+  <text x="946" y="503" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">_dummy_run (MRV1)</text>
+  <text x="946" y="524" font-size="12" fill="#4d5652">走完主干各层，凑齐 EP 通信</text>
+
+  <rect x="938" y="550" width="198" height="34" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="1037" y="571" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">日志见 _dummy_run 属正常</text>
+
+  <!-- ==================== ROW C: CROSS-CUTTING FOUNDATION LAYER (y=616..732) ==================== -->
+  <line x1="440" y1="616" x2="440" y2="598" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#rcc-arr-r)"/>
+
+  <rect x="16" y="616" width="1128" height="116" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="637" font-size="13.5" font-weight="700" fill="#17211f">跨进程横切基座（API Server / EngineCore / NPUWorker 各自加载插件与补丁，并共用执行器、异常与超时边界）</text>
+
+  <rect x="28" y="649" width="264" height="72" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="234" y="655" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="258" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">插件</text>
+  <text x="40" y="668" font-size="13" font-weight="700" fill="#936300">vllm-ascend 六大接入口</text>
+  <text x="40" y="688" font-size="12" fill="#17211f">NPUPlatform · Worker · AttnBackend</text>
+  <text x="40" y="708" font-size="12" fill="#4d5652">CustomOp · patch/platform · 模型注册</text>
+
+  <rect x="308" y="649" width="264" height="72" rx="7" fill="#ffffff" stroke="#66716d" stroke-width="1.4"/>
+  <rect x="514" y="655" width="48" height="17" rx="4" fill="#66716d"/>
+  <text x="538" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">执行</text>
+  <text x="320" y="668" font-size="13" font-weight="700" fill="#17211f">单卡 uni vs 多卡 mp</text>
+  <text x="320" y="688" font-size="12" fill="#17211f">单卡 UniProcExecutor 同进程直调</text>
+  <text x="320" y="708" font-size="12" fill="#4d5652">无 SHM 广播队列，整机仅 2 个进程</text>
+
+  <rect x="588" y="649" width="264" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <rect x="794" y="655" width="48" height="17" rx="4" fill="#b54237"/>
+  <text x="818" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">异常</text>
+  <text x="600" y="668" font-size="13" font-weight="700" fill="#8f3229">跨进程崩溃冒泡链</text>
+  <text x="600" y="688" font-size="12" fill="#8f3229">WorkerProc → EngineCore dump</text>
+  <text x="600" y="708" font-size="12" fill="#4d5652">前端最终转报 EngineDeadError</text>
+
+  <rect x="868" y="649" width="264" height="72" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="1074" y="655" width="48" height="17" rx="4" fill="#4c65b6"/>
+  <text x="1098" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">超时</text>
+  <text x="880" y="668" font-size="13" font-weight="700" fill="#3a4f93">三层独立超时保护</text>
+  <text x="880" y="688" font-size="12" fill="#17211f">RPC 默 300s（昇腾 &lt;1836→3000s）</text>
+  <text x="880" y="708" font-size="12" fill="#4d5652">HCCL 建链 120s / AIV 执行上限 1091s</text>
+</svg>

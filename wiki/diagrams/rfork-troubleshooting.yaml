@@ -1,0 +1,16 @@
+mode: native-svg
+id: rfork-troubleshooting
+caption: >-
+  RFork 全阶段排错证据漏斗与协调器租约 404/400 判据：上栏按上游 main（9228f19e）真实顺序展开配置解析、显存登记、向协调器借源、拉地址清单、五门核清单、分批读权重（含第 7/12 批失败时前 6 批已写、第 7 批未知写入剖面）、还租约、发布与回退安全门各阶段失败出口及最小首取证据；下栏用 48.2 秒 < 60 秒（确定非到期）与 75.6 秒 ≥ 60 秒（到期为候选）比例标尺拆分 404 诊断，并区分示例协调器中 400 与 404 的真实语义。
+size: [900, 710]
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L833-L936
+    symbols: [RForkConfigurationError, register_destination, acquire_seed, transfer_from_seed, prepare_for_fallback, can_schedule_seed]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/seed_client.py#L58-L110
+    symbols: [fetch_seed_transfer_info]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/manifest.py#L87-L214
+    symbols: [validate_weight_manifest]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/transfer_backend.py#L839-L876
+    symbols: [batch_transfer_sync_read]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/planner_client.py#L207-L255
+    symbols: [release_seed_once]

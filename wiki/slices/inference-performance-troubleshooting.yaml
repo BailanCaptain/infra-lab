@@ -1,0 +1,51 @@
+pageId: inference-performance-troubleshooting
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  六条性能排障证据路径与单变量实验法在四版本间保持通用；主要代码演进为运行器切换（v0.30.0 默认 MRV1 → v0.32.0rc 默认切 MRV2 → v0.34.0+ 物理移除 worker/v1/ 并更新 MS Service Profiler 符号路径）、显式 kv_cache_memory_bytes 快路于 v0.34.0 并入多组缩放与 HiSparse 空间统计，以及剖析器 profile 接口新增迭代窗参数。
+matrix:
+  - aspect: 执行侧 Runner 路径与主机空隙对照
+    cells:
+      releases/v0.30.0: "默认走一代运行器 MRV1（`model_runner_v1.py`），`use_v2_model_runner` 可选切新一代 MRV2"
+      releases/v0.32.0rc: "平台默认切至 MRV2（`worker/v2/model_runner.py`），旧版移入 `worker/v1/` 供显式回退 [C1]"
+      releases/v0.34.0: "物理移除 `worker/v1/`，统一由 `_make_model_runner` 构造 MRV2；MS Service Profiler 示例符号同步切为 `worker.v2.model_runner` [C3][S4]"
+      main: "延续 MRV2 唯一执行路径，常驻设备缓冲与异步调度路径与旧版 MRV1 不同"
+  - aspect: KV 显存预算计算（`determine_available_memory`）
+    cells:
+      releases/v0.30.0: "自动路径依次做多组缩放、KV 卸载与 KVPP 约束；显式 `kv_cache_memory_bytes` 快路仍跑试跑并套用卸载与 KVPP"
+      releases/v0.32.0rc: "延续自动路径与显式快路分工（`worker.py#L661-L767`）"
+      releases/v0.34.0: "显式快路同步并入 `_scale_kv_cache_memory_for_multi_group`，并新增 HiSparse 工作区预处理与显存统计"
+      main: "延续显式快路并入多组缩放与 HiSparse 统计逻辑"
+  - aspect: 设备剖析器入口（`NPUWorker.profile`）
+    cells:
+      releases/v0.30.0: "首次 `/start_profile` 惰性构造 `TorchNPUProfilerWrapper`（须显式传 `--profiler-config`，`VLLM_TORCH_PROFILER_DIR` 已弃用）"
+      releases/v0.32.0rc: "延续惰性构造与 rank 命名逻辑（`worker.py#L1360-L1390`）[C2]"
+      releases/v0.34.0: "签名扩展 `delay_iterations`、`max_iterations` 与 `profiler_kwargs` 支持按步窗采集"
+      main: "延续扩展签名与惰性 `TorchNPUProfilerWrapper` 入口（`worker.py#L1387-L1425`）[C5]"
+  - aspect: 跨版本排查现场记录要求
+    cells:
+      releases/v0.30.0: "须同记实际运行器、静态图命中、多组/卸载/KVPP 预算与移除退市旧键"
+      releases/v0.32.0rc: "对比 `v0.30.0` 时务必核对是否因默认切 MRV2 改变了主机下发与异步重叠"
+      releases/v0.34.0: "同一显式 `kv_cache_memory_bytes` 在多组模型下会触发缩放，切勿直接横比单字节数"
+      main: "结合 MRV2、静态核编译状态与在线服务剖析指南统一留档"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 或 `v0.34.0+` 后，若主机空隙、图捕获行为或吞吐曲线发生变化，**先核实是否已从 MRV1 切到了 MRV2**，再用 [配置体检器](#/tools?tab=doctor) 排查退市键与运行器冲突；如使用 MS Service Profiler 自定义符号，请将 `worker.model_runner_v1` 同步更新为 `worker.v2.model_runner`。
+  - 在 `v0.34.0+` 上沿用旧版显式 `--kv-cache-memory-bytes` 时，混合多组缓存模型会额外执行 `_scale_kv_cache_memory_for_multi_group`，单看可用字节数不能直接等同于旧版的请求并发容量。
+  - 双机 16 卡（`TP8/DP2/EP16`）`GLM-5.3-Flash` 的 3,855 块预算、7 档图与场景 M 跨组拖宽实录已独立归档于 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L582-L767"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L1360-L1390"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L680-L845"
+  - "vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/service_profiling_guide.md#L315-L330"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L1387-L1425"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

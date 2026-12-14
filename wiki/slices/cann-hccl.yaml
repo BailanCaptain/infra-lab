@@ -1,0 +1,52 @@
+pageId: cann-hccl
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  四版本均通过 hccl 后端初始化设备通信域并沿用 tools.ai_qos 三键 CLI 与 HCCL_OP_EXPANSION_MODE=CCU_SCHED 切 comm_mode=ccu；主要演进为 v0.32.0rc 起 CANN 栈升至 9.2.1、parallel_state 新增专家张量并行域 _ETP 重建且 inject_qos 放宽至 0–7（未填不再注入默认 1），v0.34.0 显式配置 MRV2 pp_broadcast 并迁移 950DT 预检至 UB urma_admin / urma_ping，main 新增 npu_op_timeout_seconds 在容错模式下统一覆写 HCCL_EXEC_TIMEOUT 与 HCCL_EVENT_TIMEOUT。
+matrix:
+  - aspect: 发布栈 CANN 版本与 950DT 网络预检
+    cells:
+      releases/v0.30.0: "发布栈钉 `CANN 9.2.0`；安装指南含 A2(0–7)/A3(0–15)/950DT `hccn_tool` 预检与免 CANN 的 CPU-only 打包验证"
+      releases/v0.32.0rc: "发布栈升至 `CANN 9.2.1`，延续 `hccn_tool` 预检与 CPU-only 打包验证"
+      releases/v0.34.0: "发布栈延续 `CANN 9.2.1`；950DT 迁移为 UB 专节，明确改用 `urma_admin show` 与 `urma_ping` 替代 RoCE `hccn_tool` 子命令 [S3]"
+      main: "同 `v0.34.0`，950DT 延续 UB `urma_admin` / `urma_ping` 预检与 `CANN 9.2.1` 栈"
+  - aspect: Worker 建组与 Ascend 扩展通信域
+    cells:
+      releases/v0.30.0: "Worker 选 `hccl` 调 `init_ascend_model_parallel`；建 `edp`（Engram `DP×PCP`）与 `kvpp`（`TP×PCP`）及睡眠清理 `sleep_lifecycle_anchor`"
+      releases/v0.32.0rc: "新增专家张量并行通信域 `_ETP` 重建（覆盖上游 `PCP>1` 时的 TP 回退），延续 `edp` 与 `kvpp` [C1]"
+      releases/v0.34.0: "延续 `_ETP / edp / kvpp`；第二代模型运行器（MRV2）的 `pp_broadcast` 显式接入 `create_hccl_pg_options('pp_broadcast')` [C4]"
+      main: "同 `v0.34.0`，延续扩展通信域与第二代模型运行器（MRV2）`pp_broadcast` 配置"
+  - aspect: 引擎内 KV 传输 `qos_priority`（`inject_qos`）与交换机 AI QoS
+    cells:
+      releases/v0.30.0: "`inject_qos(qos: int)` 严限整数 `0–4`，PD 连接器省略时仍注入默认值 `PD_QOS_DEFAULT=1`；A3 交换机 `tools.ai_qos` 三键 `AIV/SDMA/PCIEDMA`"
+      releases/v0.32.0rc: "改为 `inject_qos(extra_config)`：未显式填写 `qos_priority` 时直接返回不注入；合法范围扩至 `0–7`（`>4` 打 warning）[C2]"
+      releases/v0.34.0: "同 `v0.32.0rc`，延续 `0–7` 范围与未填跳过行为"
+      main: "同 `v0.32.0rc`"
+  - aspect: 容错模式下的 HCCL 执行/事件超时覆写（`npu_op_timeout_seconds`）
+    cells:
+      releases/v0.30.0: "无 `npu_op_timeout_seconds`；`HCCL_CONNECT_TIMEOUT` / `HCCL_EXEC_TIMEOUT` / `HCCL_EVENT_TIMEOUT` 全由环境显式传入"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "同 `v0.30.0`"
+      main: "新增 `npu_op_timeout_seconds`（默认 `60s`，`>=1`）：开启 `enable_fault_tolerance` 时强制覆写 `HCCL_EXEC_TIMEOUT=T` 与 `HCCL_EVENT_TIMEOUT=T+1` 并置 `TORCH_HCCL_ASYNC_ERROR_HANDLING=0`（TP>1）[C5][C6]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升至 `v0.32.0rc+` 时，若 PD 部署依赖旧版“不填 `qos_priority` 自动注入 `1`”的行为，升级后需在 `kv_connector_extra_config` 中显式指定 `qos_priority`。
+  - 在 `main` 开启容错模式（`enable_fault_tolerance`）时，手工导出的 `HCCL_EXEC_TIMEOUT` 与 `HCCL_EVENT_TIMEOUT` 会被 `npu_op_timeout_seconds` 覆写并打印 warning，须统一经 `additional_config.npu_op_timeout_seconds` 调节。
+  - 双机 16 卡历史 GLM-5.3-Flash（`TP8/DP2/EP16`）的 218 次调用边界与三大通信域完整成员账已归档至 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/parallel_state.py#L62-L150"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/utils/utils.py#L18-L60"
+  - "vllm-ascend@4fdaeb39:docs/source/getting_started/installation.md#L310-L405"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L220-L236"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L638-L660"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L745-L752"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

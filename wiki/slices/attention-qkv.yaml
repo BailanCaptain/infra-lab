@@ -1,0 +1,46 @@
+pageId: attention-qkv
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  缩放点积公式、1/√d_k 缩放、因果掩码与 Qwen3Attention 逐头 QK-Norm 在四版本间保持不变；核心演进在于 v0.34.0 起上游 Attention 新增 query_pre_quantized 入参，昇腾 attention_v1.py 抽离 _get_fia_mask_params 并在 Eager 单词解码省略冗余掩码（图捕获仍保 sparse_mode=3）。
+matrix:
+  - aspect: 上游通用 Attention 构造与缩放契约
+    cells:
+      releases/v0.30.0: "`Attention` 接收模型传入的 `scale` 与 `head_size_v`，默认 `attn_type=AttentionType.DECODER` [C1]"
+      releases/v0.32.0rc: "延续 `scale`、`head_size_v` 与 `DECODER` 默认契约"
+      releases/v0.34.0: "延续同一缩放契约，新增 `query_pre_quantized: bool = False` 以跳过已预量化查询的二次量化 [C4]"
+      main: "同 `v0.34.0`，保留 `query_pre_quantized` 与 `DECODER` 默认契约 [C6]"
+  - aspect: Qwen3Attention 逐头 QK-Norm 与缩放
+    cells:
+      releases/v0.30.0: "32Q:8KV、`head_dim=128`、`scaling=head_dim**-0.5`；先做逐头 `q_norm`/`k_norm` 再 RoPE [C2]"
+      releases/v0.32.0rc: "保持相同 `Qwen3Attention` 顺序、缩放与无偏置投影"
+      releases/v0.34.0: "保持相同 `Qwen3Attention` 顺序、缩放与无偏置投影"
+      main: "保持相同默认顺序与缩放，构造器增加可选 `qk_norm: bool = True` 开关"
+  - aspect: 昇腾通用后端 sparse_mode 因果掩码映射
+    cells:
+      releases/v0.30.0: "`attention_v1.py` 行内映射滑窗 `4`、因果 `3`（右下对齐）、无掩码 `0` [C3]"
+      releases/v0.32.0rc: "延续行内 `4 / 3 / 0` 掩码映射"
+      releases/v0.34.0: "抽离 `_get_fia_mask_params`；图捕获保持 `sparse_mode=3`，Eager 单词 Decode 路径省去冗余掩码设 `0` [C5]"
+      main: "同 `v0.34.0`，延续 `_get_fia_mask_params` 与 Eager/图捕获区分 [C7]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 时，Eager 单词 Decode 路径在 `attention_v1.py` 中会跳过构造 `atten_mask` 并传 `sparse_mode=0`（单查询看全历史无需下三角遮挡），但 ACLGraph 图捕获仍强制保留 `sparse_mode=3` 以兼容多词验证/分块重放。
+  - `GLM-5.3-Flash` 的 `34` 层 KDA 线性注意力、`11` 层零维 NoPE 稀疏 MLA（`scale = 1/√256 = 0.0625`）与 `R1` 走读已独立归档至 [GLM-5.3-Flash 分册一：异构混合注意力全景](glm-5-3-flash-attention-and-dsa.md#异构混合注意力全景34-层-kda-与-11-层稀疏-mla-如何分工)。
+sources:
+  - "vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L225-L258"
+  - "vllm@ced6857a:vllm/model_executor/models/qwen3.py#L65-L170"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L632-L636"
+  - "vllm@62d4bc3c:vllm/model_executor/layers/attention/attention.py#L256-L280"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L633-L666"
+  - "vllm@65ada0c4:vllm/model_executor/layers/attention/attention.py#L268-L292"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/attention_v1.py#L667-L700"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

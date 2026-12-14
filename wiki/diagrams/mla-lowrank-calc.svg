@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" width="900" height="400" role="img" aria-label="低秩压缩走一遍（数为示意）：位置 0 的隐藏向量 h₀ 乘下投影，压成只有 2 个数的潜向量 c₀，进 KV cache 的只有它；每个头再用自己的上投影，从同一条 c₀ 还原出自己的 K 和 V。右边四条共 8 个数，是普通多头要为这个位置存的量">
+  <title>低秩压缩走一遍（数为示意）：位置 0 的隐藏向量 h₀ 乘下投影，压成只有 2 个数的潜向量 c₀，进 KV cache 的只有它；每个头再用自己的上投影，从同一条 c₀ 还原出自己的 K 和 V。右边四条共 8 个数，是普通多头要为这个位置存的量</title>
+  <defs><marker id="mla-lowrank-calc-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker><marker id="mla-lowrank-calc-ah-kv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-kv, #4c65b6)"/></marker></defs>
+  <path d="M346 208 L378 208" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mla-lowrank-calc-ah-ink)"/>
+  <path d="M464 208 L500 208 L500 84 L536 84" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#mla-lowrank-calc-ah-kv)"/>
+  <path d="M464 208 L500 208 L500 168 L536 168" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#mla-lowrank-calc-ah-kv)"/>
+  <path d="M464 208 L500 208 L500 252 L536 252" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#mla-lowrank-calc-ah-kv)"/>
+  <path d="M464 208 L500 208 L500 336 L536 336" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#mla-lowrank-calc-ah-kv)"/>
+  <path d="M642 84 L670 84" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mla-lowrank-calc-ah-ink)"/>
+  <path d="M642 168 L670 168" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mla-lowrank-calc-ah-ink)"/>
+  <path d="M642 252 L670 252" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mla-lowrank-calc-ah-ink)"/>
+  <path d="M642 336 L670 336" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mla-lowrank-calc-ah-ink)"/>
+  <rect x="60" y="191" width="40" height="34" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="80" y="212.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="100" y="191" width="40" height="34" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="120" y="212.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="140" y="191" width="40" height="34" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="160" y="212.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="180" y="191" width="40" height="34" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="200" y="212.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M100 191v34M140 191v34M180 191v34" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="60" y="191" width="160" height="34" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="140" y="247" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">隐藏向量 h₀</text>
+  <rect x="262" y="140" width="40" height="34" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="282" y="161.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="302" y="140" width="40" height="34" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="322" y="161.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="262" y="174" width="40" height="34" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="282" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="302" y="174" width="40" height="34" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="322" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="262" y="208" width="40" height="34" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="282" y="229.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="302" y="208" width="40" height="34" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="322" y="229.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="262" y="242" width="40" height="34" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="282" y="263.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="302" y="242" width="40" height="34" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="322" y="263.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M302 140v136M262 174h80M262 208h80M262 242h80" stroke="var(--color-weight, #c78300)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="262" y="140" width="80" height="136" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="302" y="298" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">下投影</text>
+  <rect x="382" y="191" width="40" height="34" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="402" y="212.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="422" y="191" width="40" height="34" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="442" y="212.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <path d="M422 191v34" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="382" y="191" width="80" height="34" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="422" y="247" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">潜向量 c₀</text>
+  <rect x="570" y="58" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="587" y="75.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="604" y="58" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="621" y="75.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <rect x="570" y="84" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="587" y="101.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="604" y="84" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="621" y="101.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M604 58v52M570 84h68" stroke="var(--color-weight, #c78300)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="570" y="58" width="68" height="52" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="604" y="132" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">头 1 的 K 上投影</text>
+  <rect x="674" y="71" width="34" height="26" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="691" y="88.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="708" y="71" width="34" height="26" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="725" y="88.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">4</text>
+  <path d="M708 71v26" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="674" y="71" width="68" height="26" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="708" y="119" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">k₀,₁</text>
+  <rect x="570" y="142" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="587" y="159.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="604" y="142" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="621" y="159.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="570" y="168" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="587" y="185.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="604" y="168" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="621" y="185.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <path d="M604 142v52M570 168h68" stroke="var(--color-weight, #c78300)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="570" y="142" width="68" height="52" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="604" y="216" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">头 1 的 V 上投影</text>
+  <rect x="674" y="155" width="34" height="26" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="691" y="172.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">3</text>
+  <rect x="708" y="155" width="34" height="26" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="725" y="172.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M708 155v26" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="674" y="155" width="68" height="26" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="708" y="203" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">v₀,₁</text>
+  <rect x="570" y="226" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="587" y="243.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="604" y="226" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="621" y="243.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="570" y="252" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="587" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="604" y="252" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="621" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <path d="M604 226v52M570 252h68" stroke="var(--color-weight, #c78300)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="570" y="226" width="68" height="52" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="604" y="300" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">头 2 的 K 上投影</text>
+  <rect x="674" y="239" width="34" height="26" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="691" y="256.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <rect x="708" y="239" width="34" height="26" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="725" y="256.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M708 239v26" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="674" y="239" width="68" height="26" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="708" y="287" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">k₀,₂</text>
+  <rect x="570" y="310" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="587" y="327.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="604" y="310" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="621" y="327.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="570" y="336" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="587" y="353.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="604" y="336" width="34" height="26" fill="var(--color-weight-soft, #fff4cf)"/>
+  <text x="621" y="353.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M604 310v52M570 336h68" stroke="var(--color-weight, #c78300)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="570" y="310" width="68" height="52" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="604" y="384" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">头 2 的 V 上投影</text>
+  <rect x="674" y="323" width="34" height="26" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="691" y="340.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <rect x="708" y="323" width="34" height="26" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="725" y="340.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">3</text>
+  <path d="M708 323v26" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="674" y="323" width="68" height="26" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="708" y="371" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">v₀,₂</text>
+  <circle cx="241" cy="208" r="12" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="241" y="214" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="20" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">×</text>
+  <circle cx="550" cy="84" r="11" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="550" y="90" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="20" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">×</text>
+  <circle cx="550" cy="168" r="11" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="550" y="174" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="20" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">×</text>
+  <circle cx="550" cy="252" r="11" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="550" y="258" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="20" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">×</text>
+  <circle cx="550" cy="336" r="11" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="550" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="20" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">×</text>
+  <text x="30" y="36" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">① 压缩：h₀ 乘下投影，得到 c₀</text>
+  <text x="422" y="272" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">只有它进 KV cache</text>
+  <text x="520" y="36" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">② 还原：c₀ 乘各头自己的上投影</text>
+</svg>

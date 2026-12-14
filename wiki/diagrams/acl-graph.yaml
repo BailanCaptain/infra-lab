@@ -1,0 +1,8 @@
+mode: native-svg
+id: acl-graph
+caption: >-
+  一步前向内 6 个设备任务的两种下发流水对比（示意格数：单个任务 Host 下发 2 格、设备计算 1.5 格，非实测）：逐个下发（eager）时设备每算完 1.5 格就要停等 0.5 格接收下一个任务（斜线空泡），总跨度 6×2 + 1.5 = 13.5 格；ACL Graph（ACLGraphWrapper）将整串任务与固定读写地址录成一张图后，Host 只提交 1 格，设备 6 个任务紧挨连算 9 格，总跨度降为 10 格。两种走法的设备真实计算量同为 9 格，省下的全是 Host 下发开销与提交空泡。
+size: [900, 510]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L66-L250'
+    symbols: [ACLGraphWrapper]

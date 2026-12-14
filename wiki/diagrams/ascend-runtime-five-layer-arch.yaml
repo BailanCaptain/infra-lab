@@ -1,0 +1,48 @@
+mode: native-svg
+id: ascend-runtime-five-layer-arch
+caption: >-
+  昇腾五层运行时栈全景蓝图（v0.30.0 主基线）：自顶向下贯穿 Python 业务层之下的五层系统架构与调优旋钮落点。中上为容器内 NPUWorker 进程用户态，左侧为层 ③ 无状态 Host 到 Device 算子下发流水（平台配置注入与日志热路径、TASK_QUEUE_ENABLE 异步下发队列与 CPU_AFFINITY_CONF 绑核、CANN Runtime 与 ACL_OP_INIT_MODE 编译缓存，以及 ACL Graph 禁档位 2 与 main 容错强设 0 的红线）与容器进程内导出的主机分配器 LD_PRELOAD=libtcmalloc.so（不跨容器透传），右侧为层 ④ NPUCachingAllocator 常驻 HBM 显存状态（expandable_segments 虚拟段跨流复用、KV 分页池，以及与 max_split_size_mb、garbage_collection_threshold、RL 第 5 步剥离与第 10 步非睡眠重注的互斥边界）；中下左侧为层 ② 容器设备透传四件套与宿主机驱动 HAL 挂载（/dev/davinci*、davinci_manager、devmm_svm、hisi_hdc、libascend_hal.so 与 npu-smi info 四数体检），右侧为层 ⑤ 多卡 HCCL 通信展开位置（HOST/AI_CPU、AIV、CCU_SCHED）、非 torch 常驻的 HCCL_BUFFSIZE 中转仓与 RDMA QoS，以及独立计时的三套超时闹钟（主机多进程 RPC、HCCL 建链与执行，main 容错覆写 EXEC/EVENT）；底部横切为层 ① 宿主机 OS 内核四项稳态调优（须宿主机 root 设置、跨容器共享）与昇腾物理计算互联基座。
+size: [1160, 880]
+pins:
+  - source: 'vllm-ascend@c09d3e20:Dockerfile#L55-L58'
+    symbols:
+      - TASK_QUEUE_ENABLE
+      - OMP_NUM_THREADS
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L515-L543'
+    symbols:
+      - init_ascend_config
+      - _set_pytorch_npu_alloc_env
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L942-L950'
+    symbols:
+      - VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1445-L1481'
+    symbols:
+      - _set_pytorch_npu_alloc_env
+      - _disable_expandable_segments
+      - PYTORCH_NPU_ALLOC_CONF
+      - expandable_segments
+      - max_split_size_mb
+      - garbage_collection_threshold
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L1255-L1261'
+    symbols:
+      - HCCL_OP_EXPANSION_MODE
+      - CCU_SCHED
+      - npu_mm_reduce_scatter_base
+  - source: 'vllm-ascend@c09d3e20:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L28-L66'
+    symbols:
+      - HCCL_BUFFSIZE
+      - GetMaxWindowSize
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L420-L445'
+    symbols:
+      - assigned_physical_gpu_ids
+      - visible_device_count
+      - logical_device_id_to_visible_device_id
+  - source: 'vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L660'
+    symbols:
+      - apply_fault_tolerance_comm_settings
+      - npu_op_timeout_seconds
+      - HCCL_EXEC_TIMEOUT
+      - HCCL_EVENT_TIMEOUT
+  - source: 'vllm@ced6857a:vllm/envs.py#L240-L245'
+    symbols:
+      - VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS

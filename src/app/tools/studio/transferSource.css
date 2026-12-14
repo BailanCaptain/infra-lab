@@ -1,0 +1,35 @@
+.st .st-transfer-mode {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.st .st-transfer-mode select {
+  border: 1px solid var(--hairline-strong, var(--control-edge));
+  border-radius: var(--radius-md, 8px);
+  color: var(--ink);
+  background: var(--color-surface-sunken, var(--paper));
+  font: inherit;
+  font-size: 12px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 10px;
+  height: 36px;
+}
+.st .pf-transfer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 16px;
+  margin: 6px 0 10px;
+}
+.st .st-transfer-note {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--dim);
+}
+.st .st-transfer-note a {
+  color: var(--accent);
+}

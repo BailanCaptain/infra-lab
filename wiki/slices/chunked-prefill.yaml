@@ -1,0 +1,61 @@
+pageId: chunked-prefill
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-12"
+summary: >-
+  未完段不会交付生成词。v0.30.0 的 MRV1 在带种子时回拨随机数偏移，不能推广到四版。v0.34.0 的 MRV2 将未完段的采样数清零，相关采样路径使用种子和位置。主要演进为 v0.32.0rc 新增单请求独跑免截断与自适应阈值兜底开关 long_prefill_token_threshold_adaptive，以及 v0.34.0 起上游补上关闭分块忽略单条上限守卫、昇腾移除 profiling_chunk_config（CPP）并收敛至 MRV2 attn_utils.py。
+matrix:
+  - aspect: 单条长提示词阈值 `long_prefill_token_threshold`
+    cells:
+      releases/v0.30.0: "默认 `0`（不限），已移除早期 `max_num_partial_prefills`；`running` 与 `waiting` 先截单条上限再看剩余预算 [C1]"
+      releases/v0.32.0rc: "新增单请求独跑免截断与自适应开关 `long_prefill_token_threshold_adaptive`（默认 `False`，仅在阈值 `> 0` 时按 `max(阈值, input_budget // 请求数)` 兜底） [C6]"
+      releases/v0.34.0: "延续单请求独跑豁免与自适应兜底；新增关闭分块时忽略单条上限的守卫 [C9]"
+      main: "同 `v0.34.0`，延续自适应兜底、单请求豁免与关分块忽略守卫"
+  - aspect: DP 组间 `prefill_schedule_interval` 节流门控
+    cells:
+      releases/v0.30.0: "`prefill_schedule_interval` 默认 `1`（不额外节流）；支持 `throttle_prefills` 与 `prefill_capacity_bound` 两层门控 [C2]"
+      releases/v0.32.0rc: "延续 `prefill_schedule_interval`（默认 `1`）与两层节流门控"
+      releases/v0.34.0: "延续两层 DP 节流门控（`scheduler.py#L767`）"
+      main: "延续两层节流门控（`scheduler.py#L758`）"
+  - aspect: 昇腾动态分块流水线 `profiling_chunk_config`（CPP）
+    cells:
+      releases/v0.30.0: "支持 `ProfilingChunkAsyncScheduler`（配异步调度须启用 MRV2，否则抛 `ValueError`），与 `balance`/`dyntra_lb` 互斥 [C3]"
+      releases/v0.32.0rc: "仍保留 `profiling_chunk_config`（`platform.py#L1263` / `#L1543`） [C7]"
+      releases/v0.34.0: "**彻底移除 `profiling_chunk_config` 与 CPP 调度器** [C11]"
+      main: "同 `v0.34.0`，不含 CPP 调度器"
+  - aspect: Worker 执行标签 `AscendAttentionState` 与 `batch_invariance`
+    cells:
+      releases/v0.30.0: "MRV1 `_build_attn_state` 与 MRV2 `attn_utils.py` 并存；`batch_invariance.md` 明确要求关闭分块与前缀缓存配 `--block-size 128` [C4]"
+      releases/v0.32.0rc: "默认切至 MRV2 `worker/v2/attn_utils.py:build_attn_state`（新增 `pooling` 分支） [C8]"
+      releases/v0.34.0: "移除 MRV1，全量走 MRV2 `worker/v2/attn_utils.py`；确定性模式仍要求显式关分块"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级到 `v0.34.0+` 时，已移除 `profiling_chunk_config`（CPP 动态分块流水线）；普通 `PP > 1` 场景直接按固定预算 `--max-num-batched-tokens` 配合分块即可。
+  - 异构混合模型 `GLM-5.3-Flash` 的 `20,000` token 三步分块（`8,144 / 8,144 / 3,712`）与尾状态组 `2,037` 块瞬时尖峰账，独立归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演)。
+sources:
+  - "vllm@ced6857a:vllm/config/scheduler.py#L70-L95"
+  - "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L625"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1075-L1115"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1706-L1734"
+  - "vllm@5df63a72:vllm/config/scheduler.py#L79-L100"
+  - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L591-L656"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1538-L1560"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/attn_utils.py#L685-L725"
+  - "vllm@62d4bc3c:vllm/config/scheduler.py#L90-L115"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L716-L785"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1780-L1815"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L638-L675"
+  - "vllm@65ada0c4:vllm/config/scheduler.py#L104-L136"
+  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L702-L777"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1850-L1885"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/attn_utils.py#L696-L732"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

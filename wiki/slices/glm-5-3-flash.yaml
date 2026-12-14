@@ -1,0 +1,53 @@
+pageId: glm-5-3-flash
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  GLM-5.3-Flash 主干 45 层结构（34 层 KDA + 11 层零维 NoPE 稀疏 MLA + 288 选 8 MoE + 第 45 层 MTP）在例外 B 绑定基线（db701c1f）与现役四版主线间保持一致；代码实现自 v0.30.0 拆入模块化 models/glm5next/ 并合并 KDA 六路投影，v0.32.0rc 引入 KDA 上下文并行（PCP）与 MTP 融合归一化，v0.34.0 与 main 进一步拆出独立草稿缓存组（draft_groups）与细粒度输入投影切分（KDAInputProjectionTP）。
+matrix:
+  - aspect: 模型目录结构与 KDA 六路投影融合
+    cells:
+      releases/v0.30.0: "模块化拆入 `models/glm5next/`；`Glm5NextLinearAttention` 将六路输入投影合为 `in_proj_qkvbfg_a`（`kda.py#L171-L185`） [C1]"
+      releases/v0.32.0rc: "新增 `PCPGlm5NextMergedColumnParallelLinear` 支持 KDA Prefill 上下文并行（PCP），同步引入 `recoverssm_*` 状态恢复路径 [C4]"
+      releases/v0.34.0: "接入细粒度 `KDAInputProjectionTP`（`qkv_iproj_tensor_parallel_size`）与 `Glm5NextPCPMetadataMixin`"
+      main: "延续 `models/glm5next/` 模块化实现与 `KDAInputProjectionTP` 细粒度切分 [C7]"
+  - aspect: 稀疏 MLA（DSA）投影与索引器缓存精度
+    cells:
+      releases/v0.30.0: "`Glm5NextMLAAttention` 合并 `fused_qkv_a_proj` 并显式保持 `kv_b_proj` 为 `quant_config=None`（BF16）；池 K 为 BF16、尾状态改环形缓冲 [C2]"
+      releases/v0.32.0rc: "延续融合压缩投影与 `kv_b_proj` 非量化保护，A3 新增 `--attention-config.indexer_kv_dtype int8` 索引器键量化选项"
+      releases/v0.34.0: "延续零维 NoPE 与融合投影，索引器支持 950DT FP8 / A3 INT8 及 PCP 行分片均衡"
+      main: "同 `v0.34.0`，支持独立 `--attention-config.indexer_kv_dtype` 配置（950DT FP8 / A3 INT8）"
+  - aspect: MTP 草稿层实现与缓存组布局
+    cells:
+      releases/v0.30.0: "`models/glm5next/mtp.py` 实现第 45 层草稿模型，与主干共用 `_Glm5NextCacheLayout` 三类缓存组"
+      releases/v0.32.0rc: "新增 `glm5next_mtp_eh_norm` 自定义融合算子加速拼接前归一化 [C5]"
+      releases/v0.34.0: "`_Glm5NextCacheLayout` 拆出独立 `draft_groups`（`cache_config.py#L40-L44`），与主干缓存解耦 [C6]"
+      main: "延续 `glm5next_mtp_eh_norm` 与 `draft_groups` 独立草稿组；A3 另支持 DFlash2 草稿模型"
+  - aspect: 运行器模式与显存算例口径边界
+    cells:
+      releases/v0.30.0: "官方教程显式导出 `VLLM_USE_V2_MODEL_RUNNER=0`（一代运行器 V1），支持 A2/A3/950DT 与 W8A8C8，容量需按新规格重算 [S3]"
+      releases/v0.32.0rc: "官方教程全量切换 `VLLM_USE_V2_MODEL_RUNNER=1`（二代运行器 V2），PD Prefill 启用 PCP8/TP1"
+      releases/v0.34.0: "延续二代运行器 V2，A3 PD Prefill 升至 `TP1/PCP16` 并支持 BF16 SSM 状态"
+      main: "同 `v0.34.0`，全量使用 `VLLM_USE_V2_MODEL_RUNNER=1` 与 PCP16/PCP8 食谱 [S8]"
+notes: |
+  ### 例外 B 绑定基线与四版本窗口的口径隔离
+  - 正文 3D `wiki-scene`（mHC 入口/出口混合）与全站统一算例严格钉住例外 B 历史基线 `vllm-ascend@db701c1f` + `vllm@0fc695fc`，不与 `v0.30.0+` 现网缓存规格混算。
+  - 若基于 `v0.30.0` 及后续版本部署，请结合 [GLM-5.3-Flash 六卷专题分册](glm-5-3-flash-attention-and-dsa.md) 与对应版本启动日志重新核定显存与块数。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L170-L190"
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L180-L225"
+  - "vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L15-L40"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kda.py#L188-L320"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/mtp.py#L40-L80"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/cache_config.py#L40-L55"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/kda_input_projection_tp.py#L1-L60"
+  - "vllm-ascend@9228f19e:docs/source/tutorials/models/GLM5.3-Flash.md#L30-L60"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 1040" width="880" height="1040" role="img" aria-label="第 4 站逐层前向里，一层怎样安排 RMSNorm、子层与 residual。主干 45 层走左栏：每个子层前后各一次 mHC 混合，四条流代替单条旁路；MTP 层走右栏的单条 pre-norm 写法。MTP 块外的输入先按位置清零和配方 rot 条件处理，再分别 RMSNorm、拼接投影；出块后先 TP All-Reduce，再 RMSNorm 和词表投影。图中重点画块内的旁路与子层顺序。底部采用本页普通 TP8 教学基线，未走序列并行的 Reduce-Scatter 路径。">
+  <title>第 4 站逐层前向里，一层怎样安排 RMSNorm、子层与 residual。主干 45 层走左栏：每个子层前后各一次 mHC 混合，四条流代替单条旁路；MTP 层走右栏的单条 pre-norm 写法。MTP 块外的输入先按位置清零和配方 rot 条件处理，再分别 RMSNorm、拼接投影；出块后先 TP All-Reduce，再 RMSNorm 和词表投影。图中重点画块内的旁路与子层顺序。底部采用本页普通 TP8 教学基线，未走序列并行的 Reduce-Scatter 路径。</title>
+  <defs><marker id="mlp-residual-norm-flow-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker><marker id="mlp-residual-norm-flow-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker><marker id="mlp-residual-norm-flow-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker></defs>
+  <rect x="24" y="170" width="500" height="610" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="40" y="158" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">主干 45 层 · 四条流（mHC）</text>
+  <rect x="548" y="170" width="308" height="610" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="564" y="158" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">MTP 层 · 单条 residual</text>
+  <rect x="24" y="900" width="832" height="120" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="40" y="888" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">稠密 MLP 内部（第 0–2 层，TP8 每卡）</text>
+  <path d="M440 66 L440 96" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M290 116 L274 116 L274 200" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M590 116 L780 116 L780 200" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M274 244 L274 262" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M274 306 L274 324" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M274 368 L274 386" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M274 430 L274 448" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M274 492 L274 510" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M274 554 L274 572" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M274 624 L274 644" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M274 688 L274 706" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M274 750 L274 800" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M702 252 L702 262" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M702 306 L702 324" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M702 368 L702 386" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M702 430 L702 448" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M702 492 L702 510" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M702 554 L702 572" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M702 624 L702 644" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M702 688 L702 706" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M836 222 L850 222 L850 408 L836 408" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-token)"/>
+  <path d="M836 470 L850 470 L850 666 L836 666" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-token)"/>
+  <path d="M504 598 L536 598 L536 900" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M224 964 L248 964" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M428 964 L452 964" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#mlp-residual-norm-flow-ah-ink)"/>
+  <path d="M632 964 L656 964" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#mlp-residual-norm-flow-ah-comm)"/>
+  <rect x="240" y="16" width="400" height="50" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="440" y="37" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">第 4 站 逐层前向 · 一层的计算</text>
+  <text x="440" y="56" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">按层号选连接方式和 MLP 类型</text>
+  <rect x="290" y="96" width="300" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="440" y="121" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">主干层还是 MTP 层？</text>
+  <rect x="44" y="200" width="460" height="44" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="274" y="227" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">只在第 0 层：一条复制成四条</text>
+  <rect x="44" y="262" width="460" height="44" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="274" y="289" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">入口混合：四条混成一条</text>
+  <rect x="44" y="324" width="460" height="44" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="274" y="351" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">子层前 RMSNorm</text>
+  <rect x="44" y="386" width="460" height="44" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="274" y="413" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">注意力：KDA 或稀疏 MLA</text>
+  <rect x="44" y="448" width="460" height="44" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="274" y="475" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">写回混合：结果写回四条</text>
+  <rect x="44" y="510" width="460" height="44" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="274" y="537" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">入口混合 → 子层前 RMSNorm</text>
+  <rect x="44" y="572" width="460" height="52" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="274" y="594" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">MLP 子层</text>
+  <text x="274" y="613" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">第 0–2 层稠密 MLP ｜ 第 3–44 层 MoE</text>
+  <rect x="44" y="644" width="460" height="44" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="274" y="671" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">写回混合：结果写回四条</text>
+  <rect x="44" y="706" width="460" height="44" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="274" y="733" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">只在第 44 层：四条求平均</text>
+  <rect x="44" y="800" width="460" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="274" y="825" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">层外：最终 RMSNorm → 输出投影</text>
+  <rect x="568" y="200" width="268" height="52" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="702" y="222" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">旁路暂存输入 x</text>
+  <text x="702" y="241" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">块外：两路各 RMSNorm 再拼接投影</text>
+  <rect x="568" y="262" width="268" height="44" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="702" y="289" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">子层前 RMSNorm</text>
+  <rect x="568" y="324" width="268" height="44" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="702" y="351" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">注意力：稀疏 MLA</text>
+  <rect x="568" y="386" width="268" height="44" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="702" y="413" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">相加：x + 注意力输出</text>
+  <rect x="568" y="448" width="268" height="44" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="702" y="475" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">旁路暂存相加结果</text>
+  <rect x="568" y="510" width="268" height="44" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="702" y="537" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">子层前 RMSNorm</text>
+  <rect x="568" y="572" width="268" height="52" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="702" y="603" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">MLP 子层：MoE</text>
+  <rect x="568" y="644" width="268" height="44" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="702" y="671" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">相加：旁路 + MLP 输出</text>
+  <rect x="568" y="706" width="268" height="44" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="702" y="733" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">块外：RMSNorm → 词表投影</text>
+  <rect x="44" y="938" width="180" height="52" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="134" y="960" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">gate、up 合并投影</text>
+  <text x="134" y="979" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">列切 · 本卡 [T,3072]</text>
+  <rect x="248" y="938" width="180" height="52" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="338" y="960" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">限幅 SwiGLU</text>
+  <text x="338" y="979" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">本卡 [T,1536]</text>
+  <rect x="452" y="938" width="180" height="52" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="542" y="960" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">down 投影</text>
+  <text x="542" y="979" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">行切 · 部分和 [T,4096]</text>
+  <rect x="656" y="938" width="180" height="52" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="746" y="960" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">TP8 All-Reduce</text>
+  <text x="746" y="979" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">合齐 [T,4096]</text>
+</svg>

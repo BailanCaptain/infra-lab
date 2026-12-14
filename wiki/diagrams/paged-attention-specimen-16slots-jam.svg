@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 432" width="760" height="432" role="img" aria-label="16 格连续显存的四种困境：1 按最大长度预留导致 9 格内部碎片空置；2 先给小段写满再整段复制搬家拖慢带宽；3 按需分配归还后 3+3+2=8 格外部碎片夹缝挡住 5 词请求 E；4 相同 4 词前缀被迫各自重复存一份" font-family="var(--font-sans)">
+  <title>同一条 16 格连续显存上的四类困境对照</title>
+  <desc>关联源码符号：KV, block</desc>
+  <defs>
+    <pattern id="pa-jam-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#b54237" stroke-width="1.6" stroke-opacity="0.24"/>
+    </pattern>
+    <marker id="pa-jam-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L7,4 L0,7 Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- ==================== 困境一：按最大长度提前预留 ==================== -->
+  <text x="16" y="22" font-size="13.5" font-weight="700" fill="#17211f">① 按最大长度（8 格）提前预留 · 内部碎片</text>
+  <text x="744" y="22" text-anchor="end" font-size="12" font-weight="600" fill="#b54237">仅 A、B 就锁满 16 格，9 格空置闲置（C、D 进不来）</text>
+
+  <rect x="16" y="32" width="133" height="36" rx="4" fill="#4c65b6" stroke="#3a4f93" stroke-width="1.5"/>
+  <text x="82.5" y="55" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">请求 A（3 词）</text>
+
+  <rect x="153" y="32" width="224" height="36" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <rect x="153" y="32" width="224" height="36" rx="4" fill="url(#pa-jam-hatch)"/>
+  <text x="265" y="55" text-anchor="middle" font-size="12" font-weight="600" fill="#8f3229">A 预留空位 5 格（闲置）</text>
+
+  <rect x="383" y="32" width="178" height="36" rx="4" fill="#087f73" stroke="#065f56" stroke-width="1.5"/>
+  <text x="472" y="55" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">请求 B（4 词）</text>
+
+  <rect x="565" y="32" width="179" height="36" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <rect x="565" y="32" width="179" height="36" rx="4" fill="url(#pa-jam-hatch)"/>
+  <text x="654.5" y="55" text-anchor="middle" font-size="12" font-weight="600" fill="#8f3229">B 预留空位 4 格（闲置）</text>
+
+  <line x1="16" y1="84" x2="744" y2="84" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ==================== 困境二：先给一小段，写满再整段搬家 ==================== -->
+  <text x="16" y="108" font-size="13.5" font-weight="700" fill="#17211f">② 先给一小段，写满再整段搬家 · 显存带宽拖慢</text>
+  <text x="744" y="108" text-anchor="end" font-size="12" font-weight="600" fill="#b54237">A 写第 4 词时撞上 B，被迫整段复制历史搬去新空地</text>
+
+  <!-- 原位 A 3格 (旧址待废弃) -->
+  <rect x="16" y="118" width="133" height="36" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="82.5" y="141" text-anchor="middle" font-size="12" font-weight="600" fill="#8f3229">A 旧址 3 格（被挡）</text>
+
+  <!-- B 紧挨在后面 (4格) -->
+  <rect x="153" y="118" width="178" height="36" rx="4" fill="#4c65b6" stroke="#3a4f93" stroke-width="1.5"/>
+  <text x="242" y="141" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">请求 B（紧挨挡路 · 4 格）</text>
+
+  <!-- 搬家目标区: A 搬来 3旧词 + 1新词 + 2扩容位 (6格 = 269px), 剩余空 3 格 (136px) -->
+  <rect x="335" y="118" width="180" height="36" rx="4" fill="#c78300" stroke="#936300" stroke-width="1.5"/>
+  <text x="425" y="141" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">复制 A 旧 3 词 + 写第 4 词</text>
+
+  <rect x="519" y="118" width="88" height="36" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="563" y="141" text-anchor="middle" font-size="12" font-weight="600" fill="#7a5100">新预留 2</text>
+
+  <rect x="611" y="118" width="133" height="36" rx="4" fill="#fbfaf6" stroke="#c5c5bb" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="677.5" y="141" text-anchor="middle" font-size="12" fill="#66716d">余空 3 格</text>
+
+  <!-- 整段搬家弧线（在条带下方净空走廊 y=156..176，不压任何文字） -->
+  <path d="M 82 156 C 140 176, 330 176, 396 157" fill="none" stroke="#b54237" stroke-width="1.7" marker-end="url(#pa-jam-arr)"/>
+  <text x="242" y="182" text-anchor="middle" font-size="12" font-weight="600" fill="#b54237">整段拷贝搬移历史 K、V（真实场景数 GiB 反复复制）</text>
+
+  <line x1="16" y1="196" x2="744" y2="196" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ==================== 困境三：按需分配、用完归还 ==================== -->
+  <text x="16" y="220" font-size="13.5" font-weight="700" fill="#17211f">③ 按需分配、用完立刻归还 · 外部碎片</text>
+  <text x="744" y="220" text-anchor="end" font-size="12" font-weight="600" fill="#b54237">A、C 退场共空出 3 + 3 + 2 = 8 格，最大连续空位仅 3 格</text>
+
+  <rect x="16" y="230" width="133" height="36" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="82.5" y="253" text-anchor="middle" font-size="12" font-weight="700" fill="#b54237">空 3 格（A 退）</text>
+
+  <rect x="153" y="230" width="178" height="36" rx="4" fill="#4c65b6" stroke="#3a4f93" stroke-width="1.5"/>
+  <text x="242" y="253" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">请求 B（在跑 4 格）</text>
+
+  <rect x="335" y="230" width="133" height="36" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="401.5" y="253" text-anchor="middle" font-size="12" font-weight="700" fill="#b54237">空 3 格（C 退）</text>
+
+  <rect x="472" y="230" width="178" height="36" rx="4" fill="#4c65b6" stroke="#3a4f93" stroke-width="1.5"/>
+  <text x="561" y="253" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">请求 D（在跑 4 格）</text>
+
+  <rect x="654" y="230" width="90" height="36" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="699" y="253" text-anchor="middle" font-size="12" font-weight="700" fill="#b54237">空 2 格</text>
+
+  <rect x="16" y="276" width="224" height="30" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.5" stroke-dasharray="6 3"/>
+  <text x="128" y="296" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">✕ 新请求 E（需连续 5 格）</text>
+  <text x="252" y="296" font-size="12" fill="#4d5652">← 比任何一段空隙（3 格、3 格、2 格）都宽，只能干等</text>
+
+  <line x1="16" y1="320" x2="744" y2="320" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ==================== 困境四：相同开头各自重复存一份 ==================== -->
+  <text x="16" y="344" font-size="13.5" font-weight="700" fill="#17211f">④ 相同开头各自重复存一份 · 显存与 Prefill 双重浪费</text>
+  <text x="744" y="344" text-anchor="end" font-size="12" font-weight="600" fill="#b54237">同一段 4 词系统提示词在显存里重复占两份、重算两遍</text>
+
+  <!-- 请求 1: 公共前缀 4 格 + 私有 3 格 -->
+  <rect x="16" y="354" width="178" height="36" rx="4" fill="#9a4b86" stroke="#7a3a6a" stroke-width="1.5"/>
+  <text x="105" y="377" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">请求 1 · 公共提示词 4 格</text>
+
+  <rect x="198" y="354" width="133" height="36" rx="4" fill="#087f73" stroke="#065f56" stroke-width="1.5"/>
+  <text x="264.5" y="377" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">请求 1 续写 3 格</text>
+
+  <!-- 请求 2: 重复拷贝完全相同的公共前缀 4 格 + 私有 3 格 + 余空 2 格 -->
+  <rect x="335" y="354" width="178" height="36" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <rect x="335" y="354" width="178" height="36" rx="4" fill="url(#pa-jam-hatch)"/>
+  <text x="424" y="377" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">请求 2 · 重复存同前缀 4 格</text>
+
+  <rect x="517" y="354" width="133" height="36" rx="4" fill="#4c65b6" stroke="#3a4f93" stroke-width="1.5"/>
+  <text x="583.5" y="377" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">请求 2 续写 3 格</text>
+
+  <rect x="654" y="354" width="90" height="36" rx="4" fill="#fbfaf6" stroke="#c5c5bb" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="699" y="377" text-anchor="middle" font-size="12" fill="#66716d">余空 2 格</text>
+
+  <text x="16" y="416" font-size="12" fill="#4d5652">▲ 四种困境共同的症结：默认要求每条请求的 KV cache 必须在显存里独占一整段首尾相连的连续空间。</text>
+</svg>

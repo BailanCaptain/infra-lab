@@ -1,0 +1,46 @@
+pageId: enable-super-kernel-ce990e186bfa
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  enable_super_kernel 在四版本窗口中保持相同的非可空 bool 字段、省略跟随 enable_static_kernel 规则与 ACL Graph 双点注入；主要内部演进为 v0.34.0 / main 将编译缓存哈希方法 compute_hash 重构为 compile_factors。
+matrix:
+  - aspect: 字段定义与省略跟随
+    cells:
+      releases/v0.30.0: "`AscendCompilationConfig.enable_super_kernel: bool = False`，省略且传 `enable_static_kernel` 时由 before validator 复制，显式 `null` 拒收 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L127`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L132`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L132`）"
+  - aspect: 编译期与捕获期注入
+    cells:
+      releases/v0.30.0: "`compiler_interface.py` 写 `super_kernel_optimize=True`；`acl_graph.py` 框入 `super_kernel_scope` 并调用 `aclgraph.super_kernel_optimize` [C2]"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "同 `v0.30.0`（`acl_graph.py#L218-L258`）"
+      main: "同 `v0.34.0`"
+  - aspect: 缓存哈希因子接口
+    cells:
+      releases/v0.30.0: "`AscendCompiler.compute_hash` 纳入三级开关与 `torch_npu_version`"
+      releases/v0.32.0rc: "同 `v0.30.0`，走 `compute_hash`（`compiler_interface.py#L291-L305`）"
+      releases/v0.34.0: "重构为 `AscendCompiler.compile_factors` 返回因子字典，仍纳入三级开关 [C6]"
+      main: "同 `v0.34.0`，走 `compile_factors`"
+notes: |
+  ### 升级关注点
+  - 四版本均保留 `extra="forbid"` 与三级硬依赖断言（`super -> static -> npugraph_ex`），无需修改 JSON 键名或嵌套层级。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L112-L170"
+  - "vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L210-L252"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L116-L173"
+  - "vllm-ascend@8b228fa5:vllm_ascend/compilation/compiler_interface.py#L170-L308"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L121-L175"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/compilation/compiler_interface.py#L140-L263"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L121-L175"
+  - "vllm-ascend@9228f19e:vllm_ascend/compilation/compiler_interface.py#L140-L263"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,60 @@
+pageId: vllm-ascend-for-rl
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  统一开关 RlConfig.apply()（清零 weight_nz_mode、剥离 expandable_segments、开放开发端点）在四个版本间保持稳定；主要演进集中在 v0.32.0rc 补齐 hccl 训练端工厂并将 /pause 路由迁入 rl/online/、v0.34.0 新增 sparse_hccl 稀疏更新且将 NPUWorker 状态机收口至上游基类，以及 main 延续全套三引擎与 Sampling Mask / Trace Replay 文档契约。
+matrix:
+  - aspect: 统一开关 RlConfig 与三项自动护栏
+    cells:
+      releases/v0.30.0: "`@config` `RlConfig`（4 布尔字段默认 `false`）；`apply()` 强制 `weight_nz_mode=0`、剥离 `expandable_segments`、写 `VLLM_SERVER_DEV_MODE=1`"
+      releases/v0.32.0rc: "延续 `RlConfig.apply()` 三项护栏与三项默认关闭子开关"
+      releases/v0.34.0: "延续 `RlConfig.apply()` 三项护栏与三项默认关闭子开关"
+      main: "延续 `RlConfig.apply()` 三项护栏与三项默认关闭子开关"
+  - aspect: 权重传输后端与训练端工厂注册
+    cells:
+      releases/v0.30.0: "注册 `hccl` / `npu_ipc` 推理后端，训练端工厂仅注册 `npu_ipc`；不含 `sparse_hccl`"
+      releases/v0.32.0rc: "推理后端延续 `hccl` / `npu_ipc`，新增 `hccl` 训练端工厂 `HCCLTrainerWeightTransferEngine` [C3]"
+      releases/v0.34.0: "新增注册 `sparse_hccl` 推理后端与训练端工厂，显式要求未量化 ND 权重（`weight_nz_mode=0`）[C5][C6]"
+      main: "延续 `hccl` / `npu_ipc` / `sparse_hccl` 三套推理与训练端工厂 [C8]"
+  - aspect: NPUWorker 权重更新状态机实现
+    cells:
+      releases/v0.30.0: "`NPUWorker` 本地维护 `init / start / update / finish` 四步状态机与 `_check_nz_disabled()`"
+      releases/v0.32.0rc: "延续 `NPUWorker` 四步状态机与 `NZ` 校验"
+      releases/v0.34.0: "主状态机收口至上游 `WorkerBase`；`NPUWorker` 仅覆写 `_start_weight_update`（含 `is_draft` 草稿更新与 `NZ` 校验）及 `finish_weight_update` 刷新循环门控偏置 [C7]"
+      main: "延续上游 `WorkerBase` 状态机与 `NPUWorker` 轻量化钩子"
+  - aspect: 上游 /pause 与 /resume 路由位置
+    cells:
+      releases/v0.30.0: "位于 `vllm/entrypoints/serve/dev/rlhf/api_router.py`，支持 `abort / wait / keep`"
+      releases/v0.32.0rc: "上游重构迁入 `vllm/entrypoints/rl/online/api_router.py`，暂停语义不变 [C4]"
+      releases/v0.34.0: "延续 `vllm/entrypoints/rl/online/api_router.py`"
+      main: "延续 `vllm/entrypoints/rl/online/api_router.py`"
+  - aspect: Router Replay（R3）、Trace Replay 与扩展能力
+    cells:
+      releases/v0.30.0: "R3 需显式设 `VLLM_USE_V2_MODEL_RUNNER=1`；上游提供 `--enable-trace-replay` 与 `--enable-scale-out`"
+      releases/v0.32.0rc: "默认切至 MRV2（`worker/v1` 移出默认路径），R3 校验仍拦 MRV1"
+      releases/v0.34.0: "物理移除 MRV1 全面收敛至 MRV2；文档补齐 Sparse HCCL、投机草稿权重更新、Weight checker 与 Trace Replay [S1]"
+      main: "延续全套 MRV2 RL 能力，含 Sampling Mask（Distribution Replay）与 Trace Replay 完整流程 [S2]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，训练脚本若直接引用上游内部路径需留意 `/pause` 路由已从 `serve/dev/rlhf/` 迁至 `rl/online/`，HTTP 路径本身保持 `/pause` 与 `/resume` 不变。
+  - 只有升级到 `v0.34.0` 及以上才具备 `sparse_hccl` 稀疏权重更新与投机草稿权重同步能力；在 `v0.30.0` 与 `v0.32.0rc` 传 `backend="sparse_hccl"` 会因未注册而直接报错。
+  - 历史双机异构模型 `GLM-5.3-Flash`（`db701c1f`、`TP8 / DP2 / EP16`、`W8A8`）接入 RL 的四道关卡已剥离归档至 [双机 GLM 接入 RL 的四道异构关卡](glm-5-3-flash-ascend-runtime.md#双机-glm-接入-rl-的四道异构关卡)。
+sources:
+  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/rl.md#L221-L284"
+  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rl.md#L617-L907"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L45"
+  - "vllm@5df63a72:vllm/entrypoints/rl/online/api_router.py#L31-L82"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L55"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/weight_transfer/sparse_hccl_engine.py#L97-L131"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L457-L473"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L55"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,12 @@
+mode: native-svg
+id: mrv2-fig-version-switch
+caption: >-
+  MRV2 四版本切换演进对照：v0.30.0（补丁覆写默认 False 走 MRV1，设 =1 切 V2 且五类特性强制要求 =1）、v0.32.0rc（默认 V2、黑名单自动回退或设 =0 退 worker/v1/model_runner.py）与 v0.34.0 / main（物理删除 worker/v1/ 与开关变量，NPUWorker._make_model_runner 直接实例化 V2）。
+size: [900, 410]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L49
+    symbols: [_patched_use_v2_model_runner, VLLM_USE_V2_MODEL_RUNNER]
+  - source: vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L99-L149
+    symbols: [use_v2_model_runner, apply_v2_model_runner_config_patch]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L682-L698
+    symbols: [_make_model_runner, MMEncoderModelRunner]

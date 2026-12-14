@@ -1,0 +1,48 @@
+pageId: replica-search-num-stages-e4b10925ff97
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  replica_search_num_stages 的默认值 4、1–8 校验、按风险分组与分阶段预算展开算法在四版本间保持完全一致；仅 v0.34.0 与 main 新增 mode="static" 静态模式（不实例化 STAIR）且 stair.py 行号下移 16 行。
+matrix:
+  - aspect: 字段声明与范围校验
+    cells:
+      releases/v0.30.0: "`StairConfig.replica_search_num_stages: int = 4`（`L222`），合法 `1..8`，拒布尔值 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`L225`）"
+      releases/v0.34.0: "同 `v0.30.0`（`L223`）"
+      main: "同 `v0.34.0`"
+  - aspect: 分组展开与增量搜索
+    cells:
+      releases/v0.30.0: "`replica_candidates` 按 `min(num_stages, num_experts)` 分组展开，最后一组贪心补齐（`stair.py#L437-L641`）[C2]"
+      releases/v0.32.0rc: "与 `v0.30.0` 零 diff"
+      releases/v0.34.0: "算法完全一致（行号顺移至 `stair.py#L453-L657`）[C6]"
+      main: "同 `v0.34.0`"
+  - aspect: 运行时生效边界
+    cells:
+      releases/v0.30.0: "MRv2 动态 STAIR 消费；MRv1 下写 `stair_config` 抛 `ValueError`"
+      releases/v0.32.0rc: "同 `v0.30.0`（MRv2 未知子键改为告警过滤，本已知键越界仍报错）"
+      releases/v0.34.0: "移除 MRv1；仅 `mode=\"dynamic\"` 实例化 STAIR，`mode=\"static\"` 置 `policy=None` 不消费本键 [C7]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 四版本均保持默认 `4` 与分阶段副本搜索逻辑不变；在 `v0.34.0+` 若使用 `mode="static"` 静态摆放，本键不会生效。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L222-L254"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L437-L641"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L225-L257"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L437-L641"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L223-L255"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L453-L657"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L223-L255"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/eplb/policy/stair.py#L453-L657"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

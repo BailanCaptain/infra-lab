@@ -1,0 +1,51 @@
+pageId: collective-communication
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  八种集合通信原语的数学语义在四版本间保持稳定；源码演进主要集中在 v0.32.0rc 上游新增 reduce_scatterv_into_output 且修复 A5 硬件画像下 ep_world_size 排除 PP 因子，v0.34.0/main 扩展 enable_fused_mc2 至 0–3 并由上游 vLLM 将 sync_dp_state 迁入带超时的 cpu_all_reduce_。
+matrix:
+  - aspect: 通信组与基础设备通信器封装
+    cells:
+      releases/v0.30.0: "`GroupCoordinator` 委托 `DeviceCommunicatorBase`（原位 `dist.all_reduce`、`all_gather_into_tensor`、`reduce_scatter_tensor`）；`NPUCommunicator` 挂接 `_NpuAll2AllManager` 占位，MoE 变长交换走 `moe_utils.async_all_to_all`"
+      releases/v0.32.0rc: "延续 `DeviceCommunicatorBase` 与 `NPUCommunicator` 结构，上游新增 `reduce_scatterv_into_output` 接口 [C1]"
+      releases/v0.34.0: "延续 `DeviceCommunicatorBase`、`NPUCommunicator` 与 `moe_utils.async_all_to_all` 分工"
+      main: "同 `v0.34.0`，核心原语入口保持一致"
+  - aspect: HCCL 底层通信组缓冲与去重注册表
+    cells:
+      releases/v0.30.0: "`create_hccl_pg_options` 按组名写入 `hccl_buffer_size`（`mc2` 组为 `None`），`HcclPgRegistry`（`make_hccl_pg_key` + `_acquire_hccl_group`）按复用域去重"
+      releases/v0.32.0rc: "延续 `create_hccl_pg_options` 与 `HcclPgRegistry` 去重逻辑"
+      releases/v0.34.0: "延续 `HcclPgRegistry` 去重，第二代模型运行器（MRV2）的 `pp_broadcast` 显式接入 `create_hccl_pg_options` [C3]"
+      main: "同 `v0.34.0`，延续组缓冲去重与 `pp_broadcast` 接入"
+  - aspect: 四族硬件 MoE 通信选路与融合开关
+    cells:
+      releases/v0.30.0: "`select_moe_comm_method` 按四族画像选路（A2 `EP>=16` 进 MC2）；`enable_prefill_mc2=False`，`enable_fused_mc2` 支持 `{0, 1, 2}`"
+      releases/v0.32.0rc: "修复 A5 选路中 `ep_world_size` 排除 `pipeline_parallel_size`；初始化期处理 MegaMoe 回退映射 [C2]"
+      releases/v0.34.0: "`enable_fused_mc2` 扩展至 `{0, 1, 2, 3}`（`3` 支持共享专家与 MegaMoe 融合），延续四族选路 [C4]"
+      main: "延续四族选路与 `enable_fused_mc2` `{0, 1, 2, 3}` 档位及硬件守卫 [C6]"
+  - aspect: 上游 vLLM DP CPU 控制面归约
+    cells:
+      releases/v0.30.0: "`has_unfinished_dp` 用 `MAX`、`sync_dp_state` 双整数 `8 B` 用 `SUM`、`sync_kv_cache_memory_size` 用 `MIN`（均走 `dist.all_reduce`）"
+      releases/v0.32.0rc: "延续三项 CPU 控制面归约接口"
+      releases/v0.34.0: "`sync_dp_state` 迁入带超时的 `cpu_all_reduce_(..., timeout=self.cpu_distributed_timeout)`，`has_unfinished_dp` 与 `sync_kv_cache_memory_size` 保持 `MAX`/`MIN` [C5]"
+      main: "同 `v0.34.0`，`sync_dp_state` 持续使用带超时 `cpu_all_reduce_`"
+notes: |
+  ### 升级关注点
+  - 历史双机 16 卡 `GLM-5.3-Flash`（`TP8/DP2/EP16`）的 218 个同步边界、均衡 ring 估算与大批次 Reduce-Scatter 账本已独立归档至 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md)。
+  - 跨机 RoCE 下同时开启 `PP > 1` 与 `DP > 1` 跑 MoE 仍受底层 `MoeDistributeDispatch` 拓扑限制，升级版本后亦须避免混配。
+sources:
+  - "vllm@5df63a72:vllm/distributed/device_communicators/base_device_communicator.py#L330-L355"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_forward_context.py#L315-L420"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L220-L236"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L710-L802"
+  - "vllm@62d4bc3c:vllm/config/parallel.py#L958-L995"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L725-L820"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

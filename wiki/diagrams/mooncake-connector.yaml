@@ -1,0 +1,10 @@
+mode: native-svg
+id: mooncake-connector
+caption: >-
+  连接器做的三件事：先对表（7→3、12→5），再按层搬，最后按协议分两条完成通知路径——V1 由 D 结束读取尝试后无论成败都通知 P 放块并由 D 按成败判定能否开算；Layerwise 由 P 末层写完回调通知 D 放行且 P 不走请求级押块（块号和层数均为示意）。
+size: [900, 492]
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L774-L962
+    symbols: [batch_transfer_sync_read]
+  - source: vllm-ascend@db701c1f:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L476-L528
+    symbols: [batch_transfer_sync_write]

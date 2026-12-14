@@ -1,0 +1,36 @@
+layout: figure
+id: concurrent-request-graph-decision
+caption: 官方 FULL_DECODE_ONLY 配置下，先选本地图模式与宽度，再跨 DP 同步。同一次同步同时确定模式与宽度，最后按商定结果重新选图。
+size: [900, 890]
+frames:
+  - { at: [24, 518], size: [852, 120], label: 同时确定两项 · 每组都执行 }
+items:
+  - { at: [200, 18], size: [500, 60], text: 决定本地图模式与宽度, sub: 输入本轮真实词元数与每条请求的进度, style: plain }
+  - { at: [200, 124], size: [500, 72], text: 提示词都算完，且是整齐的解码批次？, sub: 每条 4 个；总数 = 4 × 请求数；尺寸在捕获范围内, style: plain }
+  - { at: [24, 258], size: [384, 70], text: 是：向上选最近的捕获尺寸, sub: 本地模式整图回放；允许数据并行组补齐, tone: token }
+  - { at: [492, 258], size: [384, 70], text: 否：按真实宽度执行, sub: 本地模式无图模式，也就是逐算子执行, style: plain }
+  - { at: [200, 402], size: [500, 70], text: 跨数据并行组同步, sub: 全归约汇总交换各组的本地宽度与模式, tone: comm }
+  - { at: [40, 552], size: [368, 66], text: 模式：取两组较低值, sub: 两组都能用图 → 整图回放；其余 → 无图模式, style: plain }
+  - { at: [492, 552], size: [368, 66], text: 宽度：按本地补齐条件决定, sub: 允许 → 两组最大值；其余 → 本地宽度, style: plain }
+  - { at: [200, 694], size: [500, 64], text: 按商定的模式和宽度重新选一次图, sub: 确认实际批次宽度与商定值一致, style: plain }
+  - { at: [24, 814], size: [384, 50], text: 整图回放 → 回放相应尺寸的图, tone: weight }
+  - { at: [492, 814], size: [384, 50], text: 无图模式 → 逐算子执行, tone: weight }
+links:
+  - { from: [450, 78], to: [450, 124] }
+  - { from: [330, 196], to: [216, 258], via: [[216, 226]] }
+  - { from: [570, 196], to: [684, 258], via: [[684, 226]] }
+  - { from: [216, 328], to: [330, 402], via: [[216, 366], [330, 366]] }
+  - { from: [684, 328], to: [570, 402], via: [[684, 366], [570, 366]] }
+  - { from: [450, 472], to: [450, 518] }
+  - { from: [450, 638], to: [450, 694] }
+  - { from: [330, 758], to: [216, 814], via: [[216, 784]] }
+  - { from: [570, 758], to: [684, 814], via: [[684, 784]] }
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/worker/model_runner_v1.py#L2898-L2996
+    symbols: [_determine_batch_execution_and_padding, dispatch, _sync_metadata_across_dp]
+  - source: vllm-ascend@db701c1f:vllm_ascend/worker/model_runner_v1.py#L692-L740
+    symbols: [_sync_metadata_across_dp, allow_dp_padding]
+  - source: vllm@0fc695fc:vllm/v1/cudagraph_dispatcher.py#L76-L96
+    symbols: [_compute_bs_to_padded_graph_size]
+  - source: vllm@0fc695fc:vllm/v1/cudagraph_dispatcher.py#L239-L300
+    symbols: [dispatch]

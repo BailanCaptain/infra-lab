@@ -1,0 +1,23 @@
+mode: native-svg
+id: structured-output-fig-bitmask-pipeline
+caption: >-
+  Qwen3-8B（词表 151,936、并发 B=32）下昇腾 V1 整张 logits 往返 CPU（1:2 比例条）与 V2 / v0.34+ NPU 原地 Triton 快路径对照：V1 默认将整张 32×151,936 logits 搬到 CPU 改写（去程 BF16 9.27 MiB + 回程 FP32 18.55 MiB ≈ 27.82 MiB/卡/步，哪怕仅 1 条请求带约束也搬全批）；V2 与 v0.34+/main 默认仅按实际受约束行单向拷贝位图与索引（单请求 1 行 ≈ 18.55 KiB，满载 32 行预分配缓冲上限 593.5 KiB），由 NPU Triton 核按 bitmask_ptr 原地写入 −∞，零 logits 往返。
+size: [900, 460]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/structured_output/__init__.py#L36-L70'
+    symbols:
+      - StructuredOutputManager
+  - source: 'vllm@ced6857a:vllm/v1/structured_output/__init__.py#L180-L200'
+    symbols:
+      - all_stop_token_ids
+  - source: 'vllm@ced6857a:vllm/v1/structured_output/__init__.py#L310-L345'
+    symbols:
+      - grammar_bitmask
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2803-L2810'
+    symbols:
+      - apply_grammar_bitmask
+      - grammar_output
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/triton/v2/apply_grammar_bitmask.py#L28-L60'
+    symbols:
+      - _apply_grammar_bitmask_kernel_impl
+      - bitmask_ptr

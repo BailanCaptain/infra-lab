@@ -1,0 +1,20 @@
+mode: native-svg
+id: sleep-mode-fig-levels-and-wakeup
+caption: >-
+  睡眠模式一级浅睡（主机锁页内存暂存权重）与二级深睡（丢弃权重仅留辅助张量，醒后按权重池 → 外部重载 → 键值缓存池分阶段唤醒）的显存去向与恢复时序，并标出 v0.30.0 基线引入的轻量通信锚点（sleep_lifecycle_anchor）与两条硬前提（禁 expandable_segments:True、设 weight_nz_mode=0）。
+size: [1160, 688]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L247-L306'
+    symbols:
+      - sleep
+      - wake_up
+      - weight_nz_mode
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device_allocator/sleep_mem_optimized.py#L140-L225'
+    symbols:
+      - _lifecycle_anchor_group
+      - _ensure_lifecycle_anchor
+      - release_lifecycle_anchor
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L363-L388'
+    symbols:
+      - RlConfig
+      - sleep_mode_extra_cleanup

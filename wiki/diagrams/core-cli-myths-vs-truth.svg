@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 268" width="900" height="268" role="img" aria-label="vllm serve 参数求值三阶段与 910B3 可见 60.96 GiB 显存预算出口对比图" font-family="var(--font-sans)">
+  <title>vllm serve 参数三阶段求值（源码默认值 → 命令行显式值 → 平台覆写）与 60.96 GiB 预算出口对比</title>
+  <desc>展示参数默认值、用户显式值与昇腾平台覆写三阶段流水线，并用 910B3 进程可见 60.96 GiB 比例尺对比默认 0.92（56.08 GiB 预算内 + 4.88 GiB 余量）与显式 0.90（54.86 GiB + 6.10 GiB 防录图爆显存）的显存出口。</desc>
+  <defs>
+    <marker id="cc-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4c65b6"/>
+    </marker>
+  </defs>
+
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">参数三阶段落地顺序（源码默认 → 命令行显式 → 平台校验覆写）与 910B3（60.96 GiB）显存出口对比</text>
+
+  <!-- 3-Stage Chain -->
+  <rect x="16" y="44" width="270" height="84" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="151" y="66" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">① 源码默认值（没传参数时）</text>
+  <text x="151" y="90" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" fill="#17211f">gpu_memory_utilization = 0.92</text>
+  <text x="151" y="112" text-anchor="middle" font-size="12.5" fill="#4d5652">常规在线 2048 ｜ 批式数据并行专家 256</text>
+
+  <line x1="288" y1="86" x2="312" y2="86" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#cc-arr)"/>
+
+  <rect x="315" y="44" width="270" height="84" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="450" y="66" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">② 用户显式值（命令行优先）</text>
+  <text x="450" y="90" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" fill="#17211f">--gpu-memory-utilization 0.90</text>
+  <text x="450" y="112" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" fill="#4d5652">--max-num-batched-tokens 8192</text>
+
+  <line x1="587" y1="86" x2="611" y2="86" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#cc-arr)"/>
+
+  <rect x="614" y="44" width="270" height="84" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="749" y="66" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">③ 昇腾平台编译校验覆写</text>
+  <text x="749" y="90" text-anchor="middle" font-size="12.5" fill="#17211f">命中分段图或混合图模式时静默改写</text>
+  <text x="749" y="112" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">三级整图融合开关全部刷回关闭</text>
+
+  <line x1="16" y1="144" x2="884" y2="144" stroke="#d8d8cf" stroke-width="1.2" stroke-dasharray="5 3"/>
+
+  <!-- Proportional 64 GiB Memory Rulers -->
+  <text x="16" y="176" font-size="13" font-weight="700" fill="#3a4f93">默认 0.92</text>
+  <rect x="102" y="162" width="405" height="20" rx="4" fill="#dce4fc" stroke="#4c65b6" stroke-width="1.2"/>
+  <rect x="507" y="162" width="35" height="20" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="556" y="177" font-size="13" font-weight="700" fill="#3a4f93">56.08 GiB 预算内 ｜ 仅余 4.88 GiB 给录图</text>
+
+  <text x="16" y="214" font-size="13" font-weight="700" fill="#065f56">显式 0.90</text>
+  <rect x="102" y="200" width="396" height="20" rx="4" fill="#b8efe4" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="498" y="200" width="44" height="20" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="556" y="215" font-size="13" font-weight="700" fill="#065f56">54.86 GiB 预算内 ｜ 留出 6.10 GiB 防爆显存</text>
+
+  <text x="16" y="250" font-size="12.5" fill="#4d5652">核心物理约束：昇腾图捕获发生在切完键值缓存块之后，只能吃右侧预算外余量（1 − u）；水位拉到 0.96+ 极易在录图期爆显存。</text>
+</svg>

@@ -1,0 +1,18 @@
+mode: native-svg
+id: gqa-specimen-shapes
+caption: >-
+  GQA 投影压缩比、TP 跨卡复制拐点与昇腾 FIA 原生直读执行蓝图（v0.30.0 → main）：左上展示 Qwen3-8B（32Q:8KV 4:1 GQA）在 TP=8 下每卡 4Q:1KV、num_kv_head_replicas=1 零复制切分及 910B3 实测可用 KV 容量；右上展示 Qwen3-30B-A3B（32Q:4KV 8:1 GQA、显式 head_dim=128）在 TP=4 恰 1 头无复制到 TP=8 触发 num_kv_head_replicas=2 跨卡复制地板；中区展示昇腾 FIA 算子原生直读双头数免除 HBM repeat_kv 展开；底部汇总 MHA/GQA/MQA 代价、Mooncake+C8 红线、PCP/DCP 四版演进与 910B3 实测口径。
+size: [1160, 760]
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L85-L125'
+    symbols: ['total_num_heads', 'total_num_kv_heads', 'head_dim', 'qkv_proj']
+  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L258-L305'
+    symbols: ['total_num_heads', 'total_num_kv_heads', 'head_dim', 'QKVParallelLinear']
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1040-L1065'
+    symbols: ['num_kv_head_replicas', 'output_sizes', 'divide']
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1295-L1308'
+    symbols: ['shard_rank', 'tp_rank', 'num_kv_head_replicas']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L550-L570'
+    symbols: ['num_queries_per_kv', 'num_heads', 'num_kv_heads']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L990-L1018'
+    symbols: ['npu_fused_infer_attention_score', 'num_key_value_heads', 'num_heads']

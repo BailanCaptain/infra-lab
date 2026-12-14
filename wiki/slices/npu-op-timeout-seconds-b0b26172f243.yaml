@@ -1,0 +1,39 @@
+pageId: npu-op-timeout-seconds-b0b26172f243
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  v0.30.0、v0.32.0rc 与 v0.34.0 均尚未合入昇腾 NPU 容错超时字段；main 分支新增 `npu_op_timeout_seconds`（默认 60 秒，下限 1 秒），在开启 `--enable-fault-tolerance` 时联动下发 `torch.npu.set_op_timeout_ms` 并覆盖 `HCCL_EXEC_TIMEOUT` / `HCCL_EVENT_TIMEOUT`。
+matrix:
+  - aspect: 字段定义与下限校验
+    cells:
+      releases/v0.30.0: "无此字段（标准环境拒收未知键）[C1]"
+      releases/v0.32.0rc: "无此字段（标准环境拒收未知键）[C2]"
+      releases/v0.34.0: "无此字段（标准环境拒收未知键）[C3]"
+      main: "`AscendConfig.npu_op_timeout_seconds: int = 60` (`#L748`)，开启 `--enable-fault-tolerance` 且值 `< 1` 时直接抛 `ValueError` [C4]"
+  - aspect: HCCL 与 NPU 设备超时联动
+    cells:
+      releases/v0.30.0: "—"
+      releases/v0.32.0rc: "—"
+      releases/v0.34.0: "—"
+      main: "`apply_fault_tolerance_comm_settings` 强设 `TASK_QUEUE_ENABLE=0`、`HCCL_EXEC_TIMEOUT=T`、`HCCL_EVENT_TIMEOUT=T+1`；`NPUWorker.init_device` 下发 `torch.npu.set_op_timeout_ms(T * 1000)` [C5]"
+notes: |
+  ### 升级关注点
+  - 该参数目前仅在 `main` 分支可用（`v0.34.0` 尚无此字段）；请勿把 `npu_op_timeout_seconds` 回填至 `v0.30.0` / `v0.32.0rc` / `v0.34.0` 启动脚本。
+  - `main` 同处声明的 `operator_timeout_ms` 当前无运行时读取点，调整容错超时必须使用 `npu_op_timeout_seconds`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L625"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L600-L645"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L720-L750"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L745-L749"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L660"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L555-L613"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

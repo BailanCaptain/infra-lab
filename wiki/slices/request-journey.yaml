@@ -1,0 +1,50 @@
+pageId: request-journey
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  在线聊天的五站主链路（API Server 接入 → waiting/running 排班 → 分页 KV → 同车 Decode → 判停还块）在四版本间保持一致；核心演进在于 v0.32.0rc 起昇腾侧默认切换至 MRV2（原 MRV1 迁至 worker/v1/model_runner.py 保留回退）、v0.34.0 物理移除 worker/v1/ 仅留 MRV2，同时拆出流式原始生成器与更细粒度排队/首字监控。
+matrix:
+  - aspect: API Server 入口与流式生成器
+    cells:
+      releases/v0.30.0: "`create_chat_completion` 以 `StreamingResponse` + `with_sse_keep_alive` 包装 `chat_completion_stream_generator`"
+      releases/v0.32.0rc: "延续相同 SSE 入口与保活包装"
+      releases/v0.34.0: "入口保持不变，流式路径拆出 `chat_completion_stream_generator_raw` 分担原始增量生成 [C4]"
+      main: "与 `v0.34.0` 一致，维持 `StreamingResponse` 与拆层流式生成器"
+  - aspect: EngineCore 单步循环与 Scheduler 排班
+    cells:
+      releases/v0.30.0: "`EngineCore.step` 串起 `schedule` → `execute_model` → `update_from_output`，统一按 `num_computed_tokens` 分配 `token_budget`"
+      releases/v0.32.0rc: "单步循环与统一预算排班不变（函数行号后移）"
+      releases/v0.34.0: "延续单步循环与统一预算排班"
+      main: "延续单步循环与统一预算排班"
+  - aspect: 昇腾 Worker 执行器路径
+    cells:
+      releases/v0.30.0: "默认运行 `model_runner_v1.py`（MRV1），同时内置 `v2/model_runner.py`（MRV2）供切换 [C1]"
+      releases/v0.32.0rc: "默认切换至 `v2/model_runner.py`（MRV2 `NPUModelRunner.execute_model`，原 MRV1 迁至 `worker/v1/model_runner.py` 保留回退）[C3]"
+      releases/v0.34.0: "物理移除 `worker/v1/`，MRV2 `NPUModelRunner.execute_model` 成为唯一执行器 [C5]"
+      main: "全面运行 MRV2 `NPUModelRunner.execute_model` [C6]"
+  - aspect: TTFT / ITL / TPOT / E2E 观测指标
+    cells:
+      releases/v0.30.0: "`vllm:time_to_first_token_seconds`、`inter_token_latency`、`request_time_per_output_token`、`request_queue/prefill/decode_time`、`e2e_request_latency` 均已就绪"
+      releases/v0.32.0rc: "同上指标集，并支持自定义直方图分桶覆盖（`overrides=custom_buckets`）[C2]"
+      releases/v0.34.0: "延续全套直方图指标与自定义分桶支持"
+      main: "延续全套直方图指标与自定义分桶支持"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 起默认切 MRV2（`worker/v1/model_runner.py` 仅作回退保留），至 `v0.34.0` / `main` 已物理移除 `worker/v1/`；外层 HTTP/SSE 协议与 Prometheus 指标口径无需改动，排查卡上执行时延请直接对照 `vllm_ascend/worker/v2/model_runner.py`[!]。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2227-L2270"
+  - "vllm@5df63a72:vllm/v1/metrics/loggers.py#L930-L995"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L706-L750"
+  - "vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L473-L520"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L791-L835"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L791-L835"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,12 @@
+mode: native-svg
+id: mem-prof-fig-myths
+caption: >-
+  昇腾 HBM 启动量测五步时间线与 64 GiB 显存预算尺（默认 u = 0.92，v0.30.0 主基线）：展示启动快照 → 建组与装权重 → profile_run 试跑 → 切分 KV 池 → capture_model 录图的先后次序，直观说明为何 non_torch_increase 已含 HCCL 缓冲且静态图捕获消耗预算外 1−u 余量。
+size: [900, 310]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L582-L637
+    symbols: [kv_cache_memory_bytes, profile_run, non_torch_increase, free_memory]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L908-L928
+    symbols: [capture_model, redundancy_buffer]
+  - source: vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L2722-L2762
+    symbols: [check_memory, min_num_blocks]

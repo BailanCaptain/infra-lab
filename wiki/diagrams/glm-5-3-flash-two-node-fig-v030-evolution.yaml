@@ -1,0 +1,20 @@
+mode: native-svg
+id: glm-5-3-flash-two-node-fig-v030-evolution
+caption: >-
+  GLM-5.3-Flash 现役食谱增量演进图：横向并置例外 B 历史绑定镜像（db701c1f，用于全站冻结 3D 与 3,855/3,908 块统一算例）、v0.30.0 主基线食谱（c09d3e20，models/glm5next 模块化 + KDA 六路融合投影 + 一代运行器 V1 + A3/950DT 与 W8A8C8/PD/外部缓存池）及 v0.32.0rc 至 v0.34.0 / main 食谱（9228f19e，全量切至二代运行器 V2 + 细粒度输入投影切分 + 独立草稿缓存组 + A3 PD 上下文并行 PCP16）。
+size: [900, 440]
+pins:
+  - source: 'vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L15-L45'
+    symbols:
+      - GLM-5.3-Flash
+      - W8A8C8
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L165-L195'
+    symbols:
+      - in_proj_qkvbfg_a
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L180-L225'
+    symbols:
+      - DeepSeekV2FusedQkvAProjLinear
+      - kv_b_proj
+  - source: 'vllm-ascend@9228f19e:vllm_ascend/models/glm5next/kda_input_projection_tp.py#L1-L60'
+    symbols:
+      - KDAInputProjectionTP

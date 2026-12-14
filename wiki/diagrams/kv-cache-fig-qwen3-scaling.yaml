@@ -1,0 +1,16 @@
+mode: native-svg
+id: kv-cache-fig-qwen3-scaling
+caption: >-
+  Qwen3-8B（144 KiB/token）与 Qwen3-30B-A3B（96 KiB/token）的 KV cache 容量扩展阶梯：上半幅按 1:1 比例对照单 token 全层字节构成与 C8 1 B/数主体理想压缩（72 / 48 KiB）；下半幅展示从单序列 4K、32K 放大到 B=32 并发批次时的显存膨胀（8B 达 144 GiB，C8 主体理想值 72 GiB；INT8 C8 须配 ModelSlim 校准量化权重，MXFP8 限 Ascend 950 / 512 块长并另带 +1/32 E8M0 缩放）。
+size: [900, 496]
+pins:
+  - source: vllm@ced6857a:vllm/v1/kv_cache_interface.py#L478-L555
+    symbols: [AttentionSpec, FullAttentionSpec, num_kv_heads, head_size, page_size_bytes]
+  - source: vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L604-L670
+    symbols: [get_kv_cache_spec, FullAttentionSpec]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L570-L587
+    symbols: [enable_c8_quant, is_c8_mxfp_kv_quant]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1342-L1381
+    symbols: [AscendC8AttentionBackendImpl, _quantize_kv_to_int8]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_c8_mxfp.py#L181-L192
+    symbols: [mxfp_cache_spec, MXFP8_GROUP_SIZE]

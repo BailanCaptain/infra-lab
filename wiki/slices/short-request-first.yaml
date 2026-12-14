@@ -1,0 +1,49 @@
+pageId: short-request-first
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  三车道等待队列（恢复/短/长）、long_max_wait_ms 队头提权、看取一致护栏与 ShortRequestFirstAsyncScheduler 在四版本保持稳定；
+  主要演进集中在 v0.32.0rc 起上游拆分出 kv_holding_waiting 挂起队列，以及 v0.34.0 起移除 profiling_chunk_config（CPP）组合分支。
+matrix:
+  - aspect: 三车道队列与 Pydantic 配置校验
+    cells:
+      releases/v0.30.0: "Pydantic `ShortRequestFirstConfig`（`extra=\"forbid\"`，默认 `False / 256 / 0.0`），同步与 `ShortRequestFirstAsyncScheduler` 均用三车道队列 [C1]"
+      releases/v0.32.0rc: "延续三车道队列、Pydantic 严校验与顶层弃用回退 [C4]"
+      releases/v0.34.0: "延续三车道队列与 Pydantic 校验（`ascend_config.py#L1726`）[C7]"
+      main: "延续同三车道队列与配置校验"
+  - aspect: 平台互斥校验与 `profiling_chunk_config`（CPP）
+    cells:
+      releases/v0.30.0: "仅允许 FCFS，互斥 `batch_job_sched_config` 与 PD `kv_consumer`；允许与 CPP 同开（异步路径强检 MRV2）[C2]"
+      releases/v0.32.0rc: "延续相同互斥规则与 CPP 组合逻辑 [C5]"
+      releases/v0.34.0: "随 CPP 移除取消该组合分支，继续互斥非 FCFS、`batch_job_sched_config` 与 `kv_consumer` [C8]"
+      main: "延续无 CPP 互斥校验逻辑 [C9]"
+  - aspect: 上游挂起队列与安装范围
+    cells:
+      releases/v0.30.0: "上游维护 `waiting` 与 `skipped_waiting`；昇腾仅替换 `self.waiting`，挂起队列仍优先 [C3]"
+      releases/v0.32.0rc: "上游引入 `kv_holding_waiting` 替代旧挂起队列；昇腾仍只替换 `self.waiting` [C6]"
+      releases/v0.34.0: "延续上游 `kv_holding_waiting` 与仅替换 `self.waiting`"
+      main: "延续 `kv_holding_waiting` 与仅替换 `self.waiting`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，上游挂起等待队列已重构为 `kv_holding_waiting`，但挂起请求（如等结构化语法或远端 KV）依然优先于三车道队列。
+  - 历史 `GLM-5.3-Flash` 双机 MTP 场景下的三步排队对照推演归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1557-L1575"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1049-L1085"
+  - "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L200-L210"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1559-L1580"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1210-L1240"
+  - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L220-L235"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1726-L1748"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1400-L1430"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1400-L1430"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

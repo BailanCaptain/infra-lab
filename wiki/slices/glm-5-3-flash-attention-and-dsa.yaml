@@ -1,0 +1,60 @@
+pageId: glm-5-3-flash-attention-and-dsa
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  GLM-5.3-Flash 稀疏 MLA（512 维零维 NoPE 潜向量 + 2051 名额 kpool 选块）与 34 层 KDA 数学语义在四版间保持一致；代码结构于 v0.30.0 拆入独立 models/glm5next/ 子包并将 KDA 六个输入投影合为单次 GEMM，v0.32.0rc 引入 KDA PCP 切分与 RecoverSSM 路径，v0.34.0 与 main 进一步放开 Glm5NextKPoolIndexerBackend 的 PCP 行分片均衡（balanced_indexer_row_shard）与 FP8 索引器路径，但 DCP 仍持续拒绝。
+matrix:
+  - aspect: 模型目录与稀疏 MLA 投影/NoPE 分支
+    cells:
+      releases/v0.30.0: "`models/glm5next/attention.py` 提供 `Glm5NextMLAAttention`，合并 `fused_qkv_a_proj`，`kv_b_proj` 显式设 `quant_config=None`，`skip_rope` 走零宽 NoPE；`patch_glm5next_config.py` 覆写 `is_deepseek_mla` [C1]"
+      releases/v0.32.0rc: "延续 `models/glm5next/attention.py` 零宽 NoPE 与合并压缩投影，移除独立 `patch_glm5next_config.py` 转由上游配置承接"
+      releases/v0.34.0: "延续 `Glm5NextMLAAttention` 零宽 NoPE 与 `fused_qkv_a_proj`，新增 FP8 索引器键路径 [C8]"
+      main: "同 `v0.34.0`，维持 `Glm5NextMLAAttention` 与上游配置识别"
+  - aspect: Lightning Indexer 压池补尾与上下文并行（PCP / DCP）
+    cells:
+      releases/v0.30.0: "`Glm5NextKPoolIndexerBackend` 强校验 `qk_rope_head_dim == 0` 且构造期同时拒绝 PCP 与 DCP；`append_causal_tail` 保持 `topk + pool_size - 1 = 2051` 宽度；支持 MTP 步间复用 `set_skip_topk` [C3]"
+      releases/v0.32.0rc: "延续 `Glm5NextKPoolIndexerBackend` 零维 NoPE 校验与 `append_causal_tail` 补尾逻辑"
+      releases/v0.34.0: "`indexer_kpool.py` 放开 PCP 行分片均衡（`balanced_indexer_row_shard` 与 `prepare_pcp_hidden`）及 `supports_pcp=True`，构造期仅继续拒绝 DCP [C9]"
+      main: "同 `v0.34.0`，维持 PCP 行分片支持与 DCP 拒绝门禁"
+  - aspect: KDA 线性注意力投影融合、PCP 与 RecoverSSM
+    cells:
+      releases/v0.30.0: "`Glm5NextLinearAttention` 将 `q/k/v/b/f_a/g_a` 六投影合为 `in_proj_qkvbfg_a`，调用 `fla_npu.ops.ascendc`（段长 64），构造期强校验 `BF16`、`head_dim=128`、草稿数 <= 7 [C2]"
+      releases/v0.32.0rc: "新增 `PCPColumnParallelLinear` / `PCPGlm5NextMergedColumnParallelLinear` 支持 KDA PCP，新增 `recoverssm_config.py` 支持投机状态恢复 [C6]"
+      releases/v0.34.0: "新增细粒度 `KDAInputProjectionTP` 与 `Glm5NextPCPMetadataMixin`，完善 RecoverSSM 元数据构建器"
+      main: "同 `v0.34.0`，保持六合一 GEMM、PCP 头切分与 RecoverSSM 路径"
+  - aspect: 稀疏 MLA 主缓存精度与 SFA C8 打包
+    cells:
+      releases/v0.30.0: "历史绑定镜像 `db701c1f` 写死主缓存 `BF16`；`v0.30.0` 起 `patch_mamba_config.py` 与 `glm5next/cache_config.py` 支持主缓存 `SFA C8` 紧凑量化，但索引池仍 `BF16`、尾状态仍 `FP32`"
+      releases/v0.32.0rc: "延续主缓存 `SFA C8` 与大小两类物理页拆分"
+      releases/v0.34.0: "延续主缓存 `SFA C8`，并新增 `cache_reuse.py` 配合 `_Glm5NextCacheLayout` 独立 `draft_groups` [C11]"
+      main: "同 `v0.34.0`，延续 `SFA C8` 与独立草稿组布局"
+notes: |
+  ### 历史绑定基线与四版本窗口的口径边界
+  - 本文正文所有单卡形状、字节账与 `2051` 名额推导均严格钉住例外 B 历史双机案例（`vllm@0fc695fc` + `vllm-ascend@db701c1f`）。
+  - 升级至 `v0.30.0+` 后，若开启主缓存 `SFA C8` 量化或 `v0.32.0rc+` 的 RecoverSSM / PCP，单页字节与块数预算会发生变化，不可直接沿用旧 `BF16` 字节账与 `640` 块长假定。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L150-L265"
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L41-L235"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/indexer_kpool.py#L484-L548"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/attention.py#L150-L265"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/indexer_kpool.py#L484-L548"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kda.py#L41-L235"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/cache_config.py#L50-L150"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/attention.py#L150-L265"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/indexer_kpool.py#L803-L930"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/kda.py#L51-L360"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/cache_config.py#L40-L145"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/attention.py#L150-L265"
+  - "vllm-ascend@9228f19e:vllm_ascend/attention/indexer_kpool.py#L803-L930"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/kda.py#L51-L360"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/cache_config.py#L40-L145"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

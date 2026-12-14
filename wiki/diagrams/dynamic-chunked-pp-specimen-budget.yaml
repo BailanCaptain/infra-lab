@@ -1,0 +1,14 @@
+mode: native-svg
+id: dynamic-chunked-pp-specimen-budget
+caption: >-
+  v0.30.0 的动态分块预测使用同一目标耗时。请求 A 和 B 的历史不同，理想块长不同。真正从本步剩余容量扣除的是调度的 token 数。
+size: [900, 450]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/core/profiling_chunk_predictor.py#L166-L205'
+    symbols: ['fit_chunk', 'nnls', 'quadratic_chunk_a', 'history_fitted']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_profiling_chunk.py#L53-L174'
+    symbols: ['_set_time_done', 'history_fitted', 'disable_profiling_timing']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/core/scheduler_profiling_chunk.py#L428-L575'
+    symbols: ['time_budget', 'predict_chunk_size', 'token_budget']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/core/scheduler_profiling_chunk.py#L850-L1038'
+    symbols: ['time_budget', 'token_budget']

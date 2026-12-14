@@ -1,0 +1,266 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 772" width="1160" height="772" role="img" aria-label="一轮投机解码的验证、拒绝、回滚与再起草双栏协议时序图：左栏展示猫坐在床错位一格贪心比对与四条状态收场速查梯；右栏沿 Scheduler、主模型前向、拒绝采样器与草稿器四条生命线展示先验上轮草稿、逐位拒绝重采样、再起草下轮候选与进度回退的五阶段协议" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>一轮投机解码的验证—拒绝—回滚—再起草协议时序（v0.30.0 · K = 3 示意）</title>
+  <desc>双栏 T2 协议时序图：左栏以贪心 K=3「猫 + 坐/在/床」演示主模型并行算 4 格、错开一格核对、第 3 格分歧改写「垫子」、第 4 格「上」作废的词级比对，并列出调度预算、KV 原地覆写、递推层 K+1 状态选槽与前缀缓存/异步占位四条速查规则；右栏沿 Scheduler、主模型前向、拒绝采样器与草稿器四角色生命线，按 ① 排步下发 1+K → ② 主模型并行验证 → ③ 逐位接受/首次分歧补抽 → ④ 基于最新确定词起草下轮 K 候选 → ⑤ 按 num_rejected 回退进度并原地覆写被拒槽的真实顺序展开。</desc>
+  <defs>
+    <marker id="sd-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="sd-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="sd-arr-g" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
+    </marker>
+  </defs>
+
+  <!-- Header -->
+  <text x="16" y="24" font-size="16.5" font-weight="700" fill="#17211f">一轮投机解码的验证—拒绝—回滚—再起草协议时序（v0.30.0 · K = 3 示意）</text>
+  <text x="16" y="44" font-size="12.5" fill="#66716d">左栏为「猫 坐 在 床 → 坐 在 垫子」错位一格贪心比对与回退速查；右栏为四部件单步协议时序（先验上轮草稿，再起草下轮）</text>
+
+  <!-- Compact Semantic Legend Strip -->
+  <rect x="14" y="54" width="1132" height="28" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
+  <line x1="24" y1="68" x2="50" y2="68" stroke="#4c65b6" stroke-width="2" marker-end="url(#sd-arr-i)"/>
+  <text x="56" y="72" font-size="12" fill="#3a4f93">同步调度 / 前向与起草下发</text>
+  <line x1="216" y1="68" x2="242" y2="68" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#sd-arr-t)"/>
+  <text x="248" y="72" font-size="12" fill="#065f56">错位比对 / 结果回传</text>
+  <line x1="376" y1="68" x2="402" y2="68" stroke="#66716d" stroke-width="1.6" marker-end="url(#sd-arr-g)"/>
+  <text x="408" y="72" font-size="12" fill="#4d5652">左栏逐行推演</text>
+  <rect x="498" y="61" width="16" height="14" rx="2" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="520" y="72" font-size="12" fill="#8f3229">分歧拒绝 / 回退</text>
+  <rect x="624" y="61" width="12" height="14" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="642" y="72" font-size="12" fill="#936300">激活柱</text>
+  <circle cx="696" cy="68" r="9" fill="#17211f"/>
+  <text x="696" y="72" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">n</text>
+  <text x="712" y="72" font-size="12" fill="#4d5652">单步 5 阶段序号（先验证上轮，再起草下轮；每轮写 1..K+1 词）</text>
+
+  <!-- ==================== LEFT PANEL: OFFSET-BY-1 WALKTHROUGH & ROLLBACK LADDER (x=14..450) ==================== -->
+  <rect x="14" y="92" width="436" height="666" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="14" y="92" width="436" height="30" rx="9" fill="#ece9df"/>
+  <rect x="14" y="110" width="436" height="12" fill="#ece9df"/>
+  <line x1="14" y1="122" x2="450" y2="122" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="26" y="112" font-size="13.5" font-weight="700" fill="#17211f">(a) 错位一格贪心比对（K=3 示意）与状态回退速查</text>
+
+  <!-- Column headers for positions 5..8 (centers: 152, 234, 316, 398) -->
+  <text x="152" y="142" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">位置 5</text>
+  <text x="234" y="142" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">位置 6</text>
+  <text x="316" y="142" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">位置 7</text>
+  <text x="398" y="142" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">位置 8</text>
+
+  <!-- Row 1: Input 1+K (y=150..192, h=42) -->
+  <text x="24" y="168" font-size="12" font-weight="700" fill="#17211f">① 输入</text>
+  <text x="24" y="185" font-size="12" fill="#66716d">1+K=4 格</text>
+  <rect x="116" y="150" width="72" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="152" y="168" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">猫</text>
+  <text x="152" y="185" text-anchor="middle" font-size="12" fill="#4d5652">已确定</text>
+  <rect x="198" y="150" width="72" height="42" rx="6" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="234" y="168" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">坐</text>
+  <text x="234" y="185" text-anchor="middle" font-size="12" fill="#4d5652">候选 1</text>
+  <rect x="280" y="150" width="72" height="42" rx="6" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="316" y="168" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">在</text>
+  <text x="316" y="185" text-anchor="middle" font-size="12" fill="#4d5652">候选 2</text>
+  <rect x="362" y="150" width="72" height="42" rx="6" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="398" y="168" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">床</text>
+  <text x="398" y="185" text-anchor="middle" font-size="12" fill="#4d5652">候选 3</text>
+
+  <!-- Vertical connectors Row 1 -> Row 2 -->
+  <line x1="152" y1="192" x2="152" y2="210" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+  <line x1="234" y1="192" x2="234" y2="210" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+  <line x1="316" y1="192" x2="316" y2="210" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+  <line x1="398" y1="192" x2="398" y2="210" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+
+  <!-- Row 2: Target predictions (y=212..254, h=42) -->
+  <text x="24" y="230" font-size="12" font-weight="700" fill="#936300">② 主模型</text>
+  <text x="24" y="247" font-size="12" fill="#66716d">预测下格</text>
+  <rect x="116" y="212" width="72" height="42" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="152" y="230" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">坐</text>
+  <text x="152" y="247" text-anchor="middle" font-size="12" fill="#4d5652">→ 位置 6</text>
+  <rect x="198" y="212" width="72" height="42" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="234" y="230" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">在</text>
+  <text x="234" y="247" text-anchor="middle" font-size="12" fill="#4d5652">→ 位置 7</text>
+  <rect x="280" y="212" width="72" height="42" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="316" y="230" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">垫子</text>
+  <text x="316" y="247" text-anchor="middle" font-size="12" fill="#4d5652">→ 位置 8</text>
+  <rect x="362" y="212" width="72" height="42" rx="6" fill="#ece9df" stroke="#8a928f" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="398" y="230" text-anchor="middle" font-size="13" font-weight="700" fill="#66716d">上</text>
+  <text x="398" y="247" text-anchor="middle" font-size="12" fill="#66716d">→ 位置 9</text>
+
+  <!-- Offset-by-1 compare arrows (dashed teal diagonals from draft candidates + vertical from target) -->
+  <line x1="152" y1="254" x2="152" y2="278" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+  <line x1="234" y1="254" x2="234" y2="278" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+  <line x1="316" y1="254" x2="316" y2="278" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+  <line x1="398" y1="254" x2="398" y2="278" stroke="#66716d" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#sd-arr-g)"/>
+  <path d="M214 192 L193 205 L193 260 L174 278" fill="none" stroke="#087f73" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#sd-arr-t)"/>
+  <path d="M296 192 L275 205 L275 260 L256 278" fill="none" stroke="#087f73" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#sd-arr-t)"/>
+  <path d="M378 192 L357 205 L357 260 L338 278" fill="none" stroke="#087f73" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#sd-arr-t)"/>
+
+  <!-- Row 3: Compare (y=280..322, h=42) -->
+  <text x="24" y="298" font-size="12" font-weight="700" fill="#065f56">③ 错位比</text>
+  <text x="24" y="315" font-size="12" fill="#66716d">首歧即停</text>
+  <rect x="116" y="280" width="72" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="152" y="298" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">✓ 对上</text>
+  <text x="152" y="315" text-anchor="middle" font-size="12" fill="#4d5652">坐 = 坐</text>
+  <rect x="198" y="280" width="72" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="234" y="298" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">✓ 对上</text>
+  <text x="234" y="315" text-anchor="middle" font-size="12" fill="#4d5652">在 = 在</text>
+  <rect x="280" y="280" width="72" height="42" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="316" y="298" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">✗ 不对</text>
+  <text x="316" y="315" text-anchor="middle" font-size="12" fill="#8f3229">垫子≠床</text>
+  <rect x="362" y="280" width="72" height="42" rx="6" fill="#ece9df" stroke="#8a928f" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="398" y="298" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">bonus</text>
+  <text x="398" y="315" text-anchor="middle" font-size="12" fill="#66716d">全对才用</text>
+
+  <!-- Vertical connectors Row 3 -> Row 4 -->
+  <line x1="152" y1="322" x2="152" y2="340" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+  <line x1="234" y1="322" x2="234" y2="340" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+  <line x1="316" y1="322" x2="316" y2="340" stroke="#66716d" stroke-width="1.4" marker-end="url(#sd-arr-g)"/>
+  <line x1="398" y1="322" x2="398" y2="340" stroke="#66716d" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#sd-arr-g)"/>
+
+  <!-- Row 4: Committed output (y=342..384, h=42) -->
+  <text x="24" y="360" font-size="12" font-weight="700" fill="#17211f">④ 本轮写</text>
+  <text x="24" y="377" font-size="12" fill="#065f56">共 3 词</text>
+  <rect x="116" y="342" width="72" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="152" y="360" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">坐</text>
+  <text x="152" y="377" text-anchor="middle" font-size="12" fill="#4d5652">位置 6</text>
+  <rect x="198" y="342" width="72" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="234" y="360" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">在</text>
+  <text x="234" y="377" text-anchor="middle" font-size="12" fill="#4d5652">位置 7</text>
+  <rect x="280" y="342" width="72" height="42" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="316" y="360" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">垫子</text>
+  <text x="316" y="377" text-anchor="middle" font-size="12" fill="#936300">主模型词</text>
+  <rect x="362" y="342" width="72" height="42" rx="6" fill="#ece9df" stroke="#8a928f" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="398" y="360" text-anchor="middle" font-size="12.5" font-weight="700" fill="#66716d">作废</text>
+  <text x="398" y="377" text-anchor="middle" font-size="12" fill="#66716d">读过「床」</text>
+
+  <!-- Two Iron Rules Summary Bar -->
+  <rect x="24" y="396" width="416" height="44" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1.1"/>
+  <text x="34" y="414" font-size="12" font-weight="700" fill="#17211f">铁律：写下什么永远由主模型做主；每轮写下 1..K+1 词</text>
+  <text x="34" y="432" font-size="12" fill="#4d5652">本例接受 2 个草稿 + 1 个主模型修正词 = 3 词（全对再加 bonus）</text>
+
+  <!-- State Cleanup & Rollback Quick Ladder (4 Cards, y=452..746) -->
+  <rect x="24" y="452" width="416" height="66" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="36" y="472" font-size="12.5" font-weight="700" fill="#3a4f93">1. 调度预算与 lookahead KV 预留</text>
+  <text x="36" y="492" font-size="12" fill="#17211f">预算吃紧先截短候选数，不推迟整条请求；排步先乐观加 1+K 格</text>
+  <text x="36" y="510" font-size="12" fill="#4d5652">模型类草稿另留 K 格 KV（DFlash 留 K+1；文本匹配留 0）</text>
+
+  <rect x="24" y="526" width="416" height="66" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="36" y="546" font-size="12.5" font-weight="700" fill="#8f3229">2. 被拒按位置 KV（GQA）：退回进度、原地覆写</text>
+  <text x="36" y="566" font-size="12" fill="#17211f">num_rejected = K − accepted_draft（3−2=1），进度 9 → 8</text>
+  <text x="36" y="584" font-size="12" fill="#4d5652">被拒槽位不专门擦除，下步从位置 8 查块表直接原地覆写</text>
+
+  <rect x="24" y="600" width="416" height="66" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="36" y="620" font-size="12.5" font-weight="700" fill="#936300">3. 递推状态层（KDA / Mamba）：预留 K+1 份选槽</text>
+  <text x="36" y="640" font-size="12" fill="#17211f">递推态被错词推过无法倒推，事先分配 K+1=4 份状态槽</text>
+  <text x="36" y="658" font-size="12" fill="#4d5652">按本轮总产出 a=3 取第 a−1=2 号槽续算（卷积缓存同步留 K 格）</text>
+
+  <rect x="24" y="674" width="416" height="72" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="36" y="694" font-size="12.5" font-weight="700" fill="#065f56">4. 前缀缓存隔离与异步调度占位销账</text>
+  <text x="36" y="714" font-size="12" fill="#17211f">仅验证通过的 token 登记 Prefix Cache，草稿绝不跨请求泄露</text>
+  <text x="36" y="734" font-size="12" fill="#4d5652">异步调度同步扣减 num_output_placeholders，草稿留 Worker 显存</text>
+
+  <!-- ==================== RIGHT PANEL: 4-ACTOR PROTOCOL SEQUENCE (x=462..1146) ==================== -->
+  <rect x="462" y="92" width="684" height="666" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="462" y="92" width="684" height="30" rx="9" fill="#ece9df"/>
+  <rect x="462" y="110" width="684" height="12" fill="#ece9df"/>
+  <line x1="462" y1="122" x2="1146" y2="122" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="474" y="112" font-size="13.5" font-weight="700" fill="#17211f">(b) 单步四部件协议时序（先验上轮草稿 → 再起草下轮 → 按拒绝数回退）</text>
+
+  <!-- 4 Actor Headers (y=130..176) -->
+  <rect x="496" y="130" width="138" height="46" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="565" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">Scheduler</text>
+  <text x="565" y="168" text-anchor="middle" font-size="12" fill="#4d5652">EngineCore 记账</text>
+
+  <rect x="650" y="130" width="146" height="46" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="723" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">主模型前向</text>
+  <text x="723" y="168" text-anchor="middle" font-size="12" fill="#4d5652">NPU 1+K 并行验证</text>
+
+  <rect x="812" y="130" width="154" height="46" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="889" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">拒绝采样器</text>
+  <text x="889" y="168" text-anchor="middle" font-size="12" fill="#4d5652">RejectionSampler</text>
+
+  <rect x="982" y="130" width="154" height="46" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="1059" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">草稿器</text>
+  <text x="1059" y="168" text-anchor="middle" font-size="12" fill="#4d5652">MTP / EAGLE / Draft</text>
+
+  <!-- 5 Numbered Phase Bands (Background Layer) -->
+  <rect x="468" y="184" width="670" height="90" rx="6" fill="#e8edff" fill-opacity="0.30" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="481" cy="206" r="10.5" fill="#17211f"/>
+  <text x="481" y="210" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+
+  <rect x="468" y="280" width="670" height="98" rx="6" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="481" cy="302" r="10.5" fill="#17211f"/>
+  <text x="481" y="306" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+
+  <rect x="468" y="384" width="670" height="112" rx="6" fill="#fff0e9" fill-opacity="0.36" stroke="#b54237" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="481" cy="406" r="10.5" fill="#17211f"/>
+  <text x="481" y="410" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+
+  <rect x="468" y="502" width="670" height="114" rx="6" fill="#f7e7f2" fill-opacity="0.32" stroke="#9a4b86" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="481" cy="524" r="10.5" fill="#17211f"/>
+  <text x="481" y="528" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+
+  <rect x="468" y="622" width="670" height="126" rx="6" fill="#ddf4ef" fill-opacity="0.34" stroke="#087f73" stroke-opacity="0.38" stroke-width="1"/>
+  <circle cx="481" cy="644" r="10.5" fill="#17211f"/>
+  <text x="481" y="648" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
+
+  <!-- Vertical Lifelines -->
+  <line x1="565" y1="176" x2="565" y2="748" stroke="#4c65b6" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="723" y1="176" x2="723" y2="748" stroke="#c78300" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="889" y1="176" x2="889" y2="748" stroke="#b54237" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="1059" y1="176" x2="1059" y2="748" stroke="#9a4b86" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+  <!-- Colored Activation Bars -->
+  <rect x="559" y="192" width="12" height="76" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="717" y="256" width="12" height="114" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="883" y="360" width="12" height="172" rx="2" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="1053" y="520" width="12" height="92" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="559" y="604" width="12" height="136" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+
+  <!-- ==================== PHASE 1: SCHEDULE 1+K ==================== -->
+  <rect x="580" y="190" width="548" height="42" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="592" y="207" font-size="12" font-weight="700" fill="#3a4f93">排 1+K=4 格（猫 + 上轮草稿 坐/在/床）；乐观推进进度 5 → 9</text>
+  <text x="592" y="225" font-size="12" fill="#4d5652">按需预留草稿 lookahead KV；ACLGraph 尺寸按 1+K 凑整，FIA 限 1+K ≤ 16</text>
+
+  <line x1="571" y1="262" x2="715" y2="262" stroke="#4c65b6" stroke-width="2" marker-end="url(#sd-arr-i)"/>
+  <text x="643" y="255" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">下发 1+K=4 格清单</text>
+
+  <!-- ==================== PHASE 2: TARGET MODEL PARALLEL FORWARD ==================== -->
+  <rect x="738" y="288" width="390" height="46" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="750" y="307" font-size="12" font-weight="700" fill="#936300">单次读取权重，并行前向验证 4 格（摊薄低并发访存）</text>
+  <text x="750" y="326" font-size="12" fill="#4d5652">顺手写入槽 5..8 KV，并保留隐状态供第 ④ 步草稿复用</text>
+
+  <line x1="729" y1="364" x2="881" y2="364" stroke="#4c65b6" stroke-width="2" marker-end="url(#sd-arr-i)"/>
+  <text x="805" y="357" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">交出 4 格 logits</text>
+
+  <!-- ==================== PHASE 3: REJECTION SAMPLING ==================== -->
+  <rect x="502" y="394" width="372" height="44" rx="6" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+  <text x="514" y="412" font-size="12" font-weight="700" fill="#8f3229">Greedy 逐位核对；Random 以 min(1, p/q) 留</text>
+  <text x="514" y="431" font-size="12" fill="#4d5652">首次分歧按残差 max(0, p−q) 补抽（与主模型等价）</text>
+
+  <rect x="502" y="448" width="372" height="38" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="688" y="471" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">产出「坐 在 垫子」（2 接受 + 1 修正），第 4 格作废</text>
+
+  <rect x="904" y="402" width="224" height="72" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.1"/>
+  <text x="914" y="421" font-size="12" font-weight="700" fill="#17211f">昇腾可选非无偏开关（默关）</text>
+  <text x="914" y="443" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#8f3229">enable_entropy_verify</text>
+  <text x="914" y="464" font-size="12" fill="#66716d">block_verify（v0.34 已移）</text>
+
+  <!-- ==================== PHASE 4: PROPOSE NEXT ROUND DRAFTS ==================== -->
+  <line x1="895" y1="526" x2="1051" y2="526" stroke="#4c65b6" stroke-width="2" marker-end="url(#sd-arr-i)"/>
+  <text x="973" y="519" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">末词「垫子」+ 隐状态</text>
+
+  <rect x="580" y="536" width="464" height="44" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="592" y="554" font-size="12" font-weight="700" fill="#7a3a6a">起草下轮 K=3 候选「上 打 盹」（先验上轮，再起草下轮）</text>
+  <text x="592" y="573" font-size="12" fill="#4d5652">单层 MTP 串行 3 遍；PARD / DFlash 并行 1 遍；ngram 本地匹配</text>
+
+  <line x1="1053" y1="608" x2="573" y2="608" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#sd-arr-t)"/>
+  <text x="813" y="601" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">回传本轮 3 词（同步附草稿；异步草稿留 Worker 显存）</text>
+
+  <!-- ==================== PHASE 5: ROLLBACK, PREFIX CACHE & NEXT STEP ==================== -->
+  <rect x="580" y="632" width="548" height="46" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="592" y="650" font-size="12" font-weight="700" fill="#8f3229">拒绝回退：num_rejected = 3 − 2 = 1 → num_computed_tokens: 9 − 1 = 8</text>
+  <text x="592" y="669" font-size="12" fill="#4d5652">异步调度同步扣减 num_output_placeholders；被拒槽 8 不擦除，下步覆写</text>
+
+  <rect x="580" y="690" width="548" height="48" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="592" y="710" font-size="12" font-weight="700" fill="#065f56">仅验证通过的「坐 在 垫子」写入 Prefix Cache 并推给前端流式输出</text>
+  <text x="592" y="729" font-size="12" fill="#17211f">下一轮：以「垫子」+ 新候选「上 打 盹」（1+K=4 格）回到第 ① 步</text>
+</svg>

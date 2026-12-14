@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 504" width="1160" height="504" role="img" aria-label="PD 分离非对称实例配比约束、小集群拆池吞吐与 EP 缩水权衡，以及 Mooncake V1 vs NIXL 源块释放协议对照蓝图" font-family="var(--font-sans)">
+  <title>PD 分离非对称实例配比、小集群拆池权衡与源块释放协议对照</title>
+  <desc>is_kv_producer, is_kv_consumer, _decode_pp_size, _kv_lease_duration, _heartbeat_interval</desc>
+  <defs>
+    <marker id="pd-arr-plum" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5z" fill="#9a4b86"/>
+    </marker>
+    <marker id="pd-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <!-- Section 1: Asymmetric P vs D & Small-Cluster MoE Split Proportional Bar -->
+  <circle cx="28" cy="26" r="12" fill="#c78300"/>
+  <text x="28" y="30.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
+  <text x="48" y="32" font-size="16.5" font-weight="700" fill="#17211f">P / D 非对称配比约束，以及小规模集群拆池的 EP 缩水与吞吐代价</text>
+
+  <!-- Left: P Node (width 324) -->
+  <rect x="16" y="50" width="324" height="134" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <rect x="268" y="58" width="60" height="17" rx="4" fill="#c78300"/>
+  <text x="298" y="70.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">生产侧</text>
+  <text x="28" y="74" font-size="15" font-weight="700" fill="#936300">P 实例（kv_producer）</text>
+  <text x="28" y="100" font-size="12" fill="#17211f">算力受限：张量/流水线/上下文并行压首词 TTFT</text>
+  <text x="28" y="124" font-size="12" fill="#4d5652">约束：非潜注意力 MLA 须 TP_P % TP_D == 0</text>
+  <text x="28" y="148" font-size="13" fill="#4d5652">交棒：min=max=1；混合 N&gt;1 截末位</text>
+  <text x="28" y="172" font-size="13" font-weight="700" fill="#936300">V1 押源块至收完/超时，抢占碰不到</text>
+
+  <!-- Center: RDMA Bridge -->
+  <line x1="342" y1="104" x2="454" y2="104" stroke="#9a4b86" stroke-width="2.4" marker-end="url(#pd-arr-plum)"/>
+  <text x="398" y="92" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">直连搬 KV</text>
+  <text x="398" y="124" text-anchor="middle" font-size="12.5" fill="#66716d">双边暂占显存</text>
+  <rect x="348" y="140" width="100" height="30" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="398" y="160" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">V2 禁 kv_both</text>
+
+  <!-- Middle-Right: D Node (width 336) -->
+  <rect x="460" y="50" width="336" height="134" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="724" y="58" width="60" height="17" rx="4" fill="#087f73"/>
+  <text x="754" y="70.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">消费侧</text>
+  <text x="472" y="74" font-size="15" font-weight="700" fill="#065f56">D 实例（kv_consumer）</text>
+  <text x="472" y="100" font-size="12" fill="#17211f">带宽受限：大数据/专家并行；V1 强制流水线 PP=1</text>
+  <text x="472" y="124" font-size="12.5" fill="#4d5652">先借块挂 WAITING_FOR_REMOTE_KVS</text>
+  <text x="472" y="148" font-size="13" fill="#4d5652">等待排 0 token，留纯净 decode 图</text>
+  <text x="472" y="172" font-size="13" font-weight="700" fill="#065f56">V1 抢占不重拉旧 P 块；D 自采首词</text>
+
+  <!-- Far Right: Small-Cluster Qwen3-30B-A3B 8-card Split Proportional Bar (width 330) -->
+  <rect x="814" y="50" width="330" height="134" rx="9" fill="#fff0e9" stroke="#b54237" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="830" y="75" font-size="14.5" font-weight="700" fill="#8f3229">8 卡 Qwen3-30B-A3B 拆池代价（实测）</text>
+  <text x="830" y="99" font-size="13" fill="#4d5652">8 卡混部 DP2+TP4+EP8（16 专家/卡）</text>
+  <rect x="830" y="106" width="296" height="22" rx="4" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.3"/>
+  <text x="978" y="121.5" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">c=16 总吞吐 149.45 tok/s（100%）</text>
+
+  <text x="830" y="146" font-size="13" fill="#8f3229">4P+4D 拆池（每侧 EP4 · 吞吐 -69.5%）</text>
+  <!-- 45.59 / 149.45 * 296 = 90.3px -->
+  <rect x="830" y="153" width="90" height="22" rx="4" fill="#b54237" fill-opacity="0.26" stroke="#b54237" stroke-width="1.3"/>
+  <text x="875" y="168.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">45.59</text>
+  <rect x="920" y="153" width="206" height="22" rx="4" fill="#ece9df" stroke="#d8d8cf" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="1023" y="168.5" text-anchor="middle" font-size="12" fill="#66716d">半数卡锁 P 池且叠逐算子即时执行</text>
+
+  <!-- Divider -->
+  <line x1="16" y1="204" x2="1144" y2="204" stroke="#d8d8cf" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- Section 2: Release Protocol Timeline Comparison -->
+  <circle cx="28" cy="234" r="12" fill="#9a4b86"/>
+  <text x="28" y="238.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
+  <text x="48" y="240" font-size="16.5" font-weight="700" fill="#17211f">P 源块何时释放：Mooncake V1 固定超时兜底 vs 上游 NIXL 动态心跳租约</text>
+
+  <!-- Lane A: Mooncake V1 -->
+  <text x="16" y="280" font-size="15" font-weight="700" fill="#7a3a6a">Mooncake V1</text>
+  <text x="16" y="300" font-size="13" fill="#66716d">昇腾基线协议</text>
+
+  <line x1="174" y1="288" x2="1126" y2="288" stroke="#b8bcb5" stroke-width="1.8"/>
+  <circle cx="174" cy="288" r="5.5" fill="#c78300"/>
+  <text x="174" y="270" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">P 算完押块</text>
+
+  <rect x="174" y="274" width="256" height="28" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="302" y="293" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">D 读完/失败发通知</text>
+  <circle cx="430" cy="288" r="5.5" fill="#087f73"/>
+  <text x="430" y="324" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">正常/失败即放块</text>
+
+  <rect x="430" y="274" width="596" height="28" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="728" y="293" text-anchor="middle" font-size="13.5" fill="#8f3229">若 D 失联无回音：持续押块（不可抢占），直至 480 s 兜底</text>
+  <circle cx="1026" cy="288" r="6" fill="#b54237"/>
+  <text x="1084" y="272" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">480 s 强放</text>
+  <text x="780" y="324" text-anchor="middle" font-size="13" fill="#66716d">（两跳落主机 D2RH 先落主机内存，首跳完即可提前放 P）</text>
+
+  <!-- Lane B: NIXL Lease -->
+  <text x="16" y="388" font-size="15" font-weight="700" fill="#3a4f93">上游 NIXL</text>
+  <text x="16" y="408" font-size="13" fill="#66716d">CUDA 拉取对照</text>
+
+  <line x1="174" y1="396" x2="1126" y2="396" stroke="#b8bcb5" stroke-width="1.8"/>
+  <circle cx="174" cy="396" r="5.5" fill="#4c65b6"/>
+  <text x="174" y="378" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">初始 30 s</text>
+
+  <rect x="174" y="382" width="276" height="28" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="312" y="401" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">D 排队每 5 s 发心跳</text>
+  <circle cx="242" cy="382" r="4.5" fill="#087f73"/>
+  <circle cx="312" cy="382" r="4.5" fill="#087f73"/>
+  <circle cx="382" cy="382" r="4.5" fill="#087f73"/>
+
+  <rect x="450" y="382" width="270" height="28" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="585" y="401" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">max(到期, t_hb+20) 续约</text>
+
+  <rect x="742" y="370" width="388" height="52" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="760" y="392" font-size="13.5" font-weight="700" fill="#17211f">消费齐即早放；失联按短租约快收</text>
+  <text x="760" y="413" font-size="12.5" fill="#66716d">跨轮 D 留块 480 s 固定留存时长 TTL（另表详述）</text>
+
+  <!-- Compact Bottom Summary Strip -->
+  <rect x="16" y="454" width="1128" height="36" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.1"/>
+  <text x="580" y="477" text-anchor="middle" font-size="13" font-weight="700" fill="#4d5652">核心差异：Mooncake V1 靠单次完成通知 + 480 s 超时兜底；NIXL 靠排队期心跳把“故障慢回收”与“排队丢状态”解耦（详见后文时间尺）</text>
+</svg>

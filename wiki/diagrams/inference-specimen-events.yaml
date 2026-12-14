@@ -1,0 +1,17 @@
+mode: native-svg
+id: inference-specimen-events
+caption: "沿同一请求比较五个时钟。客户端首字节按收到 HTTP 响应的时刻计，引擎首词按前端收到含首词的结果批次取时，随后才拆批并更新请求统计。"
+size: [1160, 846]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/engine/__init__.py#L168-L196'
+    symbols: [EngineCoreEvent, EngineCoreEventType, monotonic]
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1240-L1255'
+    symbols: [SCHEDULED, PREEMPTED]
+  - source: 'vllm@ced6857a:vllm/v1/metrics/stats.py#L430-L580'
+    symbols: [iteration_timestamp, update_from_output, update_from_events, scheduled_ts, mean_time_per_output_token]
+  - source: 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L690'
+    symbols: [process_outputs, _update_stats_from_output]
+  - source: 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L811-L900'
+    symbols: [time_to_first_token_seconds, inter_token_latency_seconds, request_time_per_output_token_seconds, e2e_request_latency_seconds, request_queue_time_seconds, request_inference_time_seconds, request_prefill_time_seconds, request_decode_time_seconds]
+  - source: 'vllm@ced6857a:vllm/benchmarks/lib/endpoint_request_func.py#L402-L435'
+    symbols: [perf_counter, choices, usage]

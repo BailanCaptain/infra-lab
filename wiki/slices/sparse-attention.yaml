@@ -1,0 +1,46 @@
+pageId: sparse-attention
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本均在昇腾 SFA 后端支持 DeepSeek-V3.2 逐位置 DSA、IndexCache 主干跨层复用与 MTP 步间复用；关键演进在 v0.32.0rc 起 GLM 按池索引器（Glm5NextKPoolIndexerBackend）放开 Prefill 上下文并行（PCP）并保留 wk_weights_proj 为 ND 格式（常规连续多维排布，未转昇腾分形 NZ），仅继续拒绝 DCP。
+matrix:
+  - aspect: DeepSeek DSA 跨层 IndexCache 规则
+    cells:
+      releases/v0.30.0: "上游 `deepseek_v2.py` 按 `index_topk_freq=1`、`index_skip_topk_offset=2`、`index_topk_pattern=None` 判 F/S 层，S 层不构造 indexer [C1]"
+      releases/v0.32.0rc: "延续相同频率、偏移与显式模式优先规则"
+      releases/v0.34.0: "延续相同 F/S 生成规则 [C5]"
+      main: "同 `v0.34.0`"
+  - aspect: 昇腾 SFA 后端清单保存与复用守卫
+    cells:
+      releases/v0.30.0: "`sfa_v1.py` 按 `use_index_cache` 保存清单，区分主干静态共享与运行时 MTP 共享（`skip_indexer_pre_process`） [C2]"
+      releases/v0.32.0rc: "延续 `use_index_cache` 与 MTP 运行时步间复用守卫"
+      releases/v0.34.0: "延续 `sfa_v1.py` 共享与 MTP 步间复用逻辑 [C6]"
+      main: "同 `v0.34.0`"
+  - aspect: 按池索引器（KPool）上下文并行边界
+    cells:
+      releases/v0.30.0: "`Glm5NextKPoolIndexerBackend` 要求 NoPE 查询（`qk_rope_head_dim==0`），同时拒绝 PCP 与 DCP [C3]"
+      releases/v0.32.0rc: "放开 PCP 行分片并保留 `wk_weights_proj` 为 ND 格式（常规连续多维排布，未转昇腾分形 NZ），仅继续拒绝 DCP [C4]"
+      releases/v0.34.0: "延续支持 PCP（`pcp_local_token_count` 行分片）、仅拒绝 DCP [C7]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，按池索引器（KPool）已放开预填充上下文并行（PCP），但解码上下文并行（DCP）依然拒绝。
+  - 双机 `GLM-5.3-Flash` 的四合一压池、2051 清单槽位、`133K` 满长访存账本及 `132.1 MiB` 清单工作区详见[分册一](glm-5-3-flash-attention-and-dsa.md#lightning-indexer-与-kpool-压池如何从-133k-历史挑出-2051-个位置)。
+sources:
+  - "vllm@ced6857a:vllm/model_executor/models/deepseek_v2.py#L1134-L1234"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L820-L875"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/indexer_kpool.py#L484-L535"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/indexer_kpool.py#L510-L560"
+  - "vllm@62d4bc3c:vllm/model_executor/models/deepseek_v2.py#L1140-L1235"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/sfa_v1.py#L910-L965"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/indexer_kpool.py#L800-L845"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

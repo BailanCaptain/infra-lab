@@ -1,0 +1,44 @@
+layout: figure
+id: platform-hooks
+caption: 同一套“启动问卷”，英伟达 GPU 与昇腾 NPU 各交一份答卷：上游 vLLM 核心只负责按统一接口提问，换一种芯片只需替换右侧答卷列，上游调用代码一行不改。
+size: [880, 408]
+items:
+  - { at: [24, 44], size: [196, 64], text: 上游 vLLM 主流程, sub: 构造配置与装配组件, tone: control, style: plain }
+  - { at: [284, 44], size: [216, 64], text: 当前激活平台（单例）, sub: 启动时选定唯一硬件答卷, tone: control }
+  - { at: [280, 168], size: [264, 40], text: 英伟达 CUDA 平台答卷, tone: control, style: plain }
+  - { at: [562, 168], size: [280, 40], text: 昇腾 NPUPlatform 答卷, tone: control }
+frames:
+  - { at: [24, 150], size: [832, 222], label: 同一组接口问卷：由 Platform 基类统一约定 }
+layers:
+  - at: [280, 218]
+    width: 264
+    h: 42
+    gap: 8
+    bands:
+      - { text: 设备名 cuda · 分派键 CUDA, tone: control, style: plain }
+      - { text: 上游 GPU 执行器（Worker）, tone: control, style: plain }
+      - { text: 通信器 CudaCommunicator, tone: control, style: plain }
+  - at: [562, 218]
+    width: 280
+    h: 42
+    gap: 8
+    bands:
+      - { text: 设备名 npu · 分派键 PrivateUse1, tone: control, style: solid }
+      - { text: 昇腾单卡执行器 NPUWorker, tone: control, style: solid }
+      - { text: 通信器 NPUCommunicator, tone: control, style: solid }
+links:
+  - { from: [220, 76], to: [284, 76], tone: control }
+  - { from: [500, 76], to: [704, 168], via: [[540, 76], [540, 128], [704, 128]], tone: control }
+texts:
+  - { at: [24, 28], text: 提问的一侧（硬件无关）, strong: true }
+  - { at: [552, 62], text: 换一种加速卡，只换右侧答卷 }
+  - { at: [552, 86], text: 上游提问与装配逻辑一行不改, note: true }
+  - { at: [44, 196], text: 上游必问的三件事, strong: true }
+  - { at: [44, 245], text: 硬件类型与框架标识？ }
+  - { at: [44, 295], text: 每张卡派谁上场干活？ }
+  - { at: [44, 345], text: 多卡通信找谁传数据？ }
+  - { at: [24, 394], text: 注：多卡底层通信库名 hccl 由 NPUWorker 在建通信组时直接传入，平台负责交出通信器类路径, note: true }
+pins:
+  - { source: 'vllm@ced6857a:vllm/platforms/__init__.py#L233-L320', symbols: [resolve_current_platform_cls_qualname, _current_platform] }
+  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L89-L108', symbols: [NPUPlatform] }
+  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1280-L1292', symbols: [init_distributed_environment] }

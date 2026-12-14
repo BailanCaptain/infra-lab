@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 530" width="900" height="530" role="img" aria-label="EP16 下 rank 0 同时承担源卡派发收回与目的卡 E0-E17 聚合计算的双重角色" font-family="var(--font-sans)">
+<title>EP16 专家并行：同一张卡（rank 0）的源卡派发与目的卡聚合计算双重角色</title>
+<desc>上半部展示 rank 0 作为源卡将 [1,4096] token 按 top-8 经 token_dispatch 发往机内及跨机持有卡并由 token_combine 收回 BF16；下半部展示 rank 0 作为目的卡接收 DP0/DP1 命中 E0-E17 的 N_0 行完成分组矩阵乘并返回原源卡。</desc>
+<defs>
+  <marker id="epa-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#9a4b86"/>
+  </marker>
+  <marker id="epa-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="epa-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+</defs>
+
+<text x="16" y="30" font-size="15.5" font-weight="700" fill="#17211f">EP16 同一张卡（rank 0 · 持有 E0–E17）的双重角色：源卡单行扇出 vs 目的卡多源聚合</text>
+
+<!-- Left Spine: Physical Card rank 0 -->
+<rect x="14" y="44" width="296" height="428" rx="10" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.4"/>
+<rect x="26" y="56" width="272" height="32" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.1"/>
+<text x="162" y="77" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">同一张物理卡 · node0 / rank 0</text>
+
+<!-- Role 1 inside rank 0: Source Role -->
+<rect x="26" y="100" width="272" height="162" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<circle cx="46" cy="122" r="10" fill="#087f73"/>
+<text x="46" y="126.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+<text x="64" y="126.5" font-size="13.5" font-weight="700" fill="#065f56">源卡角色（负责本卡 1 行 token）</text>
+<rect x="38" y="138" width="248" height="52" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+<text x="162" y="159" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">hidden [1, 4096] BF16</text>
+<text x="162" y="180" text-anchor="middle" font-size="12" fill="#17211f">router [1,288] → top-8 编号与权重</text>
+<rect x="38" y="198" width="248" height="52" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+<text x="162" y="219" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">加权合并收回：∑ wᵢ · yᵢ (∑w ≈ 2.5)</text>
+<text x="162" y="240" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">输出 [1, 4096] BF16 路由结果</text>
+
+<!-- Role 2 inside rank 0: Destination Role -->
+<rect x="26" y="278" width="272" height="182" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<circle cx="46" cy="300" r="10" fill="#c78300"/>
+<text x="46" y="304.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+<text x="64" y="304.5" font-size="13.5" font-weight="700" fill="#936300">目的卡角色（持有完整 E0–E17）</text>
+<rect x="38" y="316" width="248" height="62" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
+<text x="162" y="337" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">n_local_physical_experts = 18</text>
+<text x="162" y="357" text-anchor="middle" font-size="12" fill="#17211f">E0..E17（每专家 24 MiB INT8）</text>
+<text x="162" y="373" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">physical_expert_start=0, end=18</text>
+<rect x="38" y="386" width="248" height="62" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
+<text x="162" y="407" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">重排 [N₀, 4096] INT8 → Grouped MM</text>
+<text x="162" y="427" text-anchor="middle" font-size="12" fill="#17211f">gate/up → SwiGLU [N₀,2048] → down</text>
+<text x="162" y="443" text-anchor="middle" font-size="12" fill="#4d5652">N₀ 独立于本卡源行，按 18 组计数算完</text>
+
+<!-- Middle MC2 / EP16 Channel Labels & Bidirectional Arrows (Band 1: Source -> Holders -> Source) -->
+<rect x="332" y="106" width="242" height="64" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="453" y="129" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#7a3a6a">token_dispatch (MC2 · EP16)</text>
+<text x="453" y="150" text-anchor="middle" font-size="12" fill="#17211f">8 份 [4096] INT8 + FP32 scale</text>
+<text x="453" y="165" text-anchor="middle" font-size="12" fill="#7a3a6a">按 r = ⌊e / 18⌋ 送往目标持有卡</text>
+<line x1="298" y1="154" x2="330" y2="154" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#epa-plum)"/>
+<line x1="574" y1="154" x2="606" y2="154" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#epa-plum)"/>
+
+<rect x="332" y="188" width="242" height="58" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="453" y="211" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#7a3a6a">token_combine (EP16 返回)</text>
+<text x="453" y="233" text-anchor="middle" font-size="12" fill="#17211f">8 路 [4096] BF16 结果送回 rank 0</text>
+<line x1="608" y1="218" x2="576" y2="218" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#epa-plum)"/>
+<line x1="332" y1="218" x2="300" y2="218" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#epa-plum)"/>
+
+<!-- Right Upper Box: Top-8 Holder Cards across EP16 -->
+<rect x="608" y="100" width="278" height="162" rx="8" fill="#fbfaf6" stroke="#c78300" stroke-width="1.3"/>
+<text x="747" y="123" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">top-8 选中专家的持有卡（rank 0–15）</text>
+<rect x="620" y="134" width="254" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+<text x="747" y="157" text-anchor="middle" font-size="12" fill="#936300">例 E3 → rank 0 本卡（E0–E17 卡内直算）</text>
+<rect x="620" y="176" width="254" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+<text x="747" y="199" text-anchor="middle" font-size="12" fill="#936300">例 E22, E75 → node0 rank 1, 4（机内链路）</text>
+<rect x="620" y="218" width="254" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+<text x="747" y="241" text-anchor="middle" font-size="12" fill="#936300">例 E274 → node1 rank 15（跨机 E270–E287）</text>
+
+<!-- Middle MC2 / EP16 Channel Labels & Bidirectional Arrows (Band 2: DP0/DP1 Sources -> rank 0 -> Sources) -->
+<rect x="332" y="290" width="242" height="68" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="453" y="313" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#7a3a6a">token_dispatch (多源汇入 N₀ 行)</text>
+<text x="453" y="334" text-anchor="middle" font-size="12" fill="#17211f">凡命中 E0–E17 的 INT8 + scale</text>
+<text x="453" y="350" text-anchor="middle" font-size="12" fill="#7a3a6a">附带原源卡位置与 18 组接收计数</text>
+<line x1="608" y1="324" x2="576" y2="324" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#epa-plum)"/>
+<line x1="332" y1="324" x2="300" y2="324" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#epa-plum)"/>
+
+<rect x="332" y="378" width="242" height="64" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="453" y="402" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#7a3a6a">token_combine (按原路送回)</text>
+<text x="453" y="424" text-anchor="middle" font-size="12" fill="#17211f">[N₀, 4096] BF16 按记录退回各源卡</text>
+<line x1="298" y1="410" x2="330" y2="410" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#epa-plum)"/>
+<line x1="574" y1="410" x2="606" y2="410" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#epa-plum)"/>
+
+<!-- Right Lower Box: Source Cards across Both DP Groups -->
+<rect x="608" y="278" width="278" height="182" rx="8" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3"/>
+<text x="747" y="302" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">两个 DP 执行组的全部源卡</text>
+<rect x="620" y="316" width="254" height="58" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+<text x="747" y="338" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">DP0 · node0（rank 0–7）</text>
+<text x="747" y="360" text-anchor="middle" font-size="12" fill="#17211f">有效源行命中 E0–E17 即汇入 rank 0</text>
+<rect x="620" y="386" width="254" height="62" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+<text x="747" y="408" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">DP1 · node1（rank 8–15）</text>
+<text x="747" y="429" text-anchor="middle" font-size="12" fill="#17211f">跨机 DP 组请求同样共享 EP16 专家池</text>
+<text x="747" y="443" text-anchor="middle" font-size="12" fill="#4d5652">源行补位卡也照常承担目的专家负载</text>
+
+<!-- Bottom Invariant Strip -->
+<rect x="14" y="482" width="872" height="36" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="505" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">寻址与负载铁律：专家 e 归属 rank r = ⌊e / 18⌋（16 卡 × 18 = 288）；源卡只发本卡切片，目的卡行数 N_r 由全局 top-8 命中决定</text>
+</svg>

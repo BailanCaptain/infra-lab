@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 464" width="900" height="464" role="img" aria-label="分布式通信超时三分支对照图：区分某 Rank 根本没到（首错崩溃）、某 Rank 迟到（负载或 GC 拖慢）与全员已到但交换本身慢（链路带宽）" font-family="var(--font-sans)">
+  <title>分布式集合通信超时三分支：根本没到 vs 有人迟到 vs 交换本身慢</title>
+  <desc>Three multi-rank collective communication failure patterns: Rank crashed before barrier (secondary EI0002 Notify wait execute timeout, distinct from link-establish EI0006), straggler rank late due to workload/GC skew, and all ranks arrived simultaneously with slow fabric/link exchange</desc>
+  <defs>
+    <marker id="ts-ff-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+    <pattern id="ts-ff-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#9a4b86" stroke-width="1.5" stroke-opacity="0.32"/>
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="900" height="464" fill="#fbfaf6"/>
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">多卡通信慢或报 EI0002：三种截然不同的时间线，先分清类型再查网络</text>
+  <text x="884" y="26" text-anchor="end" font-size="13" fill="#66716d">相对阶段示意（非实测时长）</text>
+
+  <!-- Shared vertical barrier guide lines for timelines (x=112..608) -->
+  <g stroke="#d8d8cf" stroke-width="1" stroke-dasharray="4 4">
+    <line x1="112" y1="42" x2="112" y2="394"/>
+    <line x1="258" y1="42" x2="258" y2="394"/>
+    <line x1="608" y1="42" x2="608" y2="394"/>
+  </g>
+
+  <!-- ================= CASE A: Rank Never Arrived (First Fault Crash) ================= -->
+  <text x="16" y="54" font-size="14.5" font-weight="700" fill="#8f3229">分支 A · 某张卡根本没到（首发崩溃 → 其余卡干等到超时刷屏 EI0002）</text>
+
+  <text x="16" y="84" font-size="13.5" font-weight="700" fill="#17211f">卡 0–2</text>
+  <rect x="112" y="66" width="146" height="26" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="185" y="84" text-anchor="middle" font-size="13" fill="#936300">前向计算完成</text>
+  <rect x="262" y="66" width="346" height="26" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <rect x="262" y="66" width="346" height="26" rx="5" fill="url(#ts-ff-hatch)"/>
+  <text x="435" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">卡在屏障等通知 → 刷屏 EI0002（次生超时）</text>
+
+  <text x="16" y="120" font-size="13.5" font-weight="700" fill="#8f3229">卡 3 ★</text>
+  <rect x="112" y="102" width="110" height="26" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="167" y="120" text-anchor="middle" font-size="13" fill="#936300">算子 / 录图</text>
+  <rect x="226" y="102" width="212" height="26" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.7"/>
+  <text x="332" y="120" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">★ 首错：显存溢出或算子异常退出</text>
+  <line x1="438" y1="115" x2="474" y2="115" stroke="#b54237" stroke-width="1.6" marker-end="url(#ts-ff-red)"/>
+  <text x="480" y="120" font-size="13" font-weight="700" fill="#8f3229">从未进入集合</text>
+
+  <rect x="624" y="64" width="260" height="66" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="636" y="86" font-size="13.5" font-weight="700" fill="#8f3229">① 先排分支 A：反查最早首错</text>
+  <text x="636" y="106" font-size="12.5" fill="#17211f">合并全组进程与底层 plog 按时刻排</text>
+  <text x="636" y="123" font-size="12" fill="#66716d">勿默认怪卡 0（别被刷屏超时带偏）</text>
+
+  <line x1="16" y1="148" x2="884" y2="148" stroke="#d8d8cf" stroke-width="1.2" stroke-dasharray="6 4"/>
+
+  <!-- ================= CASE B: Rank Late (Straggler / Load / GC Skew) ================= -->
+  <text x="16" y="174" font-size="14.5" font-weight="700" fill="#936300">分支 B · 某张卡迟到（没报错，但分流不均 / 专家热点 / 垃圾回收拖慢）</text>
+
+  <text x="16" y="206" font-size="13.5" font-weight="700" fill="#17211f">卡 0–2</text>
+  <rect x="112" y="188" width="146" height="26" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="185" y="206" text-anchor="middle" font-size="13" fill="#936300">早已算完</text>
+  <rect x="262" y="188" width="260" height="26" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <rect x="262" y="188" width="260" height="26" rx="5" fill="url(#ts-ff-hatch)"/>
+  <text x="392" y="206" text-anchor="middle" font-size="13" fill="#7a3a6a">被算进通信耗时的「干等慢卡」</text>
+  <rect x="526" y="188" width="82" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="567" y="206" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">短交换</text>
+
+  <text x="16" y="242" font-size="13.5" font-weight="700" fill="#936300">卡 3 ⏳</text>
+  <rect x="112" y="224" width="410" height="26" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.7"/>
+  <text x="317" y="242" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">前序计算拉长（分流偏斜 / 专家热点 / 内存回收暂停）</text>
+  <rect x="526" y="224" width="82" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="567" y="242" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">短交换</text>
+  <line x1="524" y1="184" x2="524" y2="256" stroke="#087f73" stroke-width="1.5" stroke-dasharray="3 2"/>
+
+  <rect x="624" y="186" width="260" height="66" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="636" y="208" font-size="13.5" font-weight="700" fill="#936300">② 排分支 B：比设备抵达时刻</text>
+  <text x="636" y="228" font-size="12.5" fill="#17211f">主机同提交 ≠ 卡同进度；控负载验降幅</text>
+  <text x="636" y="245" font-size="12" fill="#66716d">查并行分流 / 专家均衡 / 绑核与回收</text>
+
+  <line x1="16" y1="272" x2="884" y2="272" stroke="#d8d8cf" stroke-width="1.2" stroke-dasharray="6 4"/>
+
+  <!-- ================= CASE C: All Arrived, Exchange Itself Slow ================= -->
+  <text x="16" y="298" font-size="14.5" font-weight="700" fill="#3a4f93">分支 C · 全员同时到齐，但交换本身很慢（真实网卡 / 链路 / 带宽瓶颈）</text>
+
+  <text x="16" y="330" font-size="13.5" font-weight="700" fill="#17211f">卡 0–2</text>
+  <rect x="112" y="312" width="146" height="26" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="185" y="330" text-anchor="middle" font-size="13" fill="#936300">同步抵达</text>
+  <rect x="262" y="312" width="346" height="26" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
+  <text x="435" y="330" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">全员同时在跑多卡通信（HCCL），实测带宽不足</text>
+
+  <text x="16" y="366" font-size="13.5" font-weight="700" fill="#17211f">卡 3</text>
+  <rect x="112" y="348" width="146" height="26" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="185" y="366" text-anchor="middle" font-size="13" fill="#936300">同步抵达</text>
+  <rect x="262" y="348" width="346" height="26" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
+  <text x="435" y="366" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">全员同时在跑多卡通信（HCCL），实测带宽不足</text>
+
+  <rect x="624" y="310" width="260" height="66" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="636" y="332" font-size="13.5" font-weight="700" fill="#3a4f93">③ 落分支 C：全组干净再查网</text>
+  <text x="636" y="352" font-size="12.5" fill="#17211f">网卡自检 + 同拓扑同规模通信测速</text>
+  <text x="636" y="369" font-size="12" fill="#66716d">并核对真实推理下的并发带宽竞争</text>
+
+  <!-- Compact Convergence Footer Strip -->
+  <rect x="16" y="402" width="868" height="46" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="450" y="422" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">现场收敛顺序：① 先清分支 A 假超时 → ② 比设备侧到达排分支 B → ③ 全员同到齐才落分支 C 查链路</text>
+  <text x="450" y="440" text-anchor="middle" font-size="12" fill="#4d5652">v0.30.0 基线：模型执行超时低于 1836s 时平台自动抬至 3000s；建链阶段超时为 EI0006</text>
+</svg>

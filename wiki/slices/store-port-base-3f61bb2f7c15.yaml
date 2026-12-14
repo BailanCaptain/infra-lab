@@ -1,0 +1,30 @@
+pageId: store-port-base-3f61bb2f7c15
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  v0.30.0 与 v0.32.0rc 的 `SparseKVOffloadConfig` 未暴露可配端口基准；v0.34.0 起新增 `store_port_base: int = 8500`，使第 `i` 个数据并行组绑定 `tcp://127.0.0.1:(store_port_base + i)` 以支持同网络命名空间多服务隔离，main 保持一致。
+matrix:
+  - aspect: 字段定义与默认值
+    cells:
+      releases/v0.30.0: "无此字段（标准环境拒收未知键）[C1]"
+      releases/v0.32.0rc: "无此字段（标准环境拒收未知键）[C2]"
+      releases/v0.34.0: "新增 `SparseKVOffloadConfig.store_port_base: int = 8500` (`#L1878`)，范围校验 `[1, 65535]` [C3]"
+      main: "同 `v0.34.0`（`#L1904`），保持相同默认值与端口偏移校验 [C4]"
+notes: |
+  ### 升级关注点
+  - 同宿主机多实例部署稀疏 KV 卸载时，建议升级到 `v0.34.0+` 并为不同服务显式分配不重叠的 `store_port_base`（每个服务占连续 `DP` 个端口）。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1715"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1686-L1715"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1896"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1891-L1922"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

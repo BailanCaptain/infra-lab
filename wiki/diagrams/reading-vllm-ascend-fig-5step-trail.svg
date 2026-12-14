@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 472" width="900" height="472" role="img" aria-label="从插件入口到设备核函数的 5 步源码走读流水线与三条问题路线" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <defs>
+    <marker id="arr-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#4d5652"/>
+    </marker>
+  </defs>
+
+  <text x="20" y="28" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">5 步源码走读流水线：用三条问题路线穿透入口、配置、算子分派与同步点</text>
+
+  <rect x="20" y="42" width="860" height="36" rx="8" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1"/>
+  <circle cx="38" cy="60" r="6" fill="#087f73"/>
+  <text x="50" y="65" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56">路线一 · 数据流</text>
+  <text x="150" y="65" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">（张量与所在设备）</text>
+
+  <circle cx="298" cy="60" r="6" fill="#c78300"/>
+  <text x="310" y="65" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#936300">路线二 · 配置流</text>
+  <text x="410" y="65" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">（合并 → 改写 → 消费）</text>
+
+  <circle cx="578" cy="60" r="6" fill="#4c65b6"/>
+  <text x="590" y="65" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93">路线三 · 实现流</text>
+  <text x="690" y="65" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">（调用 → 注册 → 真实现）</text>
+
+  <rect x="20" y="96" width="154" height="222" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <rect x="20" y="96" width="154" height="34" rx="9" fill="#c78300"/>
+  <rect x="20" y="118" width="154" height="12" fill="#c78300"/>
+  <text x="97" y="119" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">① 锁版本与入口</text>
+  <circle cx="36" cy="147" r="5" fill="#c78300"/>
+  <circle cx="52" cy="147" r="5" fill="#4c65b6"/>
+  <text x="64" y="152" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#936300">启动先定位</text>
+  <text x="30" y="178" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#17211f">固定两仓提交号</text>
+  <text x="30" y="200" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#4d5652">__init__.py</text>
+  <text x="30" y="220" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">查装包入口声明</text>
+  <line x1="30" y1="236" x2="162" y2="236" stroke="#c78300" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="30" y="258" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#936300">硬件能力档案</text>
+  <text x="30" y="280" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">查当前昇腾芯片</text>
+  <text x="30" y="302" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">与平台接口类</text>
+
+  <line x1="174" y1="206" x2="193" y2="206" stroke="#4d5652" stroke-width="1.8" marker-end="url(#arr-dark)"/>
+
+  <rect x="197" y="96" width="154" height="222" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <rect x="197" y="96" width="154" height="34" rx="9" fill="#c78300"/>
+  <rect x="197" y="118" width="154" height="12" fill="#c78300"/>
+  <text x="274" y="119" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">② 配置与补丁</text>
+  <circle cx="213" cy="147" r="5" fill="#c78300"/>
+  <text x="226" y="152" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#936300">路线二主战</text>
+  <text x="207" y="178" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#17211f">强类型配置校验</text>
+  <text x="207" y="200" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">序列并行两路取或</text>
+  <text x="207" y="220" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">核对平台二次改写</text>
+  <line x1="207" y1="236" x2="339" y2="236" stroke="#c78300" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="207" y="258" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#936300">运行时补丁导入</text>
+  <text x="207" y="280" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">核对芯片与开关</text>
+  <text x="207" y="302" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">是否真的被加载</text>
+
+  <line x1="351" y1="206" x2="370" y2="206" stroke="#4d5652" stroke-width="1.8" marker-end="url(#arr-dark)"/>
+
+  <rect x="374" y="96" width="154" height="222" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="374" y="96" width="154" height="34" rx="9" fill="#087f73"/>
+  <rect x="374" y="118" width="154" height="12" fill="#087f73"/>
+  <text x="451" y="119" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">③ 运行器拼输入</text>
+  <circle cx="390" cy="147" r="5" fill="#087f73"/>
+  <text x="403" y="152" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#065f56">路线一主战</text>
+  <text x="384" y="178" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#17211f">先判一代或二代</text>
+  <text x="384" y="200" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">v0.30.0 默认一代</text>
+  <text x="384" y="220" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">v0.32.0rc 起用二代</text>
+  <line x1="384" y1="236" x2="516" y2="236" stroke="#087f73" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="384" y="258" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56">记清边界与状态</text>
+  <text x="384" y="280" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">词元 · 位置 · 块表</text>
+  <text x="384" y="302" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">所在设备与数据类型</text>
+
+  <line x1="528" y1="206" x2="547" y2="206" stroke="#4d5652" stroke-width="1.8" marker-end="url(#arr-dark)"/>
+
+  <rect x="551" y="96" width="154" height="222" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <rect x="551" y="96" width="154" height="34" rx="9" fill="#4c65b6"/>
+  <rect x="551" y="118" width="154" height="12" fill="#4c65b6"/>
+  <text x="628" y="119" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">④ 6 路扩展分派</text>
+  <circle cx="567" cy="147" r="5" fill="#4c65b6"/>
+  <text x="580" y="152" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#3a4f93">路线三主战</text>
+  <text x="561" y="178" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#17211f">顺调用点追实现</text>
+  <text x="561" y="200" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">模型注册 / 子类重写</text>
+  <text x="561" y="220" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">层内直绑 / 平台选路</text>
+  <line x1="561" y1="236" x2="693" y2="236" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="561" y="258" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93">树外算子拦截表</text>
+  <text x="561" y="280" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">按登记表自动换</text>
+  <text x="561" y="302" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">昇腾算子子类</text>
+
+  <line x1="705" y1="206" x2="724" y2="206" stroke="#4d5652" stroke-width="1.8" marker-end="url(#arr-dark)"/>
+
+  <rect x="728" y="96" width="152" height="222" rx="9" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <rect x="728" y="96" width="152" height="34" rx="9" fill="#9a4b86"/>
+  <rect x="728" y="118" width="152" height="12" fill="#9a4b86"/>
+  <text x="804" y="119" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">⑤ 算子与同步点</text>
+  <circle cx="744" cy="147" r="5" fill="#087f73"/>
+  <circle cx="760" cy="147" r="5" fill="#4c65b6"/>
+  <text x="772" y="152" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#7a3a6a">底层落点</text>
+  <text x="738" y="178" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#17211f">看清最终执行路径</text>
+  <text x="738" y="200" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">内置库 / Triton</text>
+  <text x="738" y="220" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">自编译核 csrc/</text>
+  <line x1="738" y1="236" x2="868" y2="236" stroke="#9a4b86" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="738" y="258" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#8f3229">留意异步同步点</text>
+  <text x="738" y="280" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">整图回放前流同步</text>
+  <text x="738" y="302" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">报错帧 ≠ 出错处</text>
+
+  <rect x="20" y="338" width="424" height="118" rx="9" fill="#f7f5ef" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="34" y="364" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#3a4f93">跨版本对照：比行为与函数名，不比行号</text>
+  <text x="34" y="388" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">git show &lt;提交号&gt;:&lt;路径&gt; | git diff A B</text>
+  <text x="34" y="412" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">目录拆分搬迁时（如一代运行器移位），按类名搜新落点</text>
+  <text x="34" y="436" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">发版说明只讲改动动机，目标提交含不含修复必须实查</text>
+
+  <rect x="456" y="338" width="424" height="118" rx="9" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="470" y="364" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#8f3229">写结论的格式与证据边界（读源码 ≠ 实机已跑通）</text>
+  <text x="470" y="388" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="600" fill="#17211f">「提交号 + 硬件配置 + 输入 → 分支 → 输出 + 行号」</text>
+  <text x="470" y="412" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">多进程日志交错：先抓首个原始报错，超时常是连带结果</text>
+  <text x="470" y="436" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">未经真机复现前，只写候选原因，不直接断言为最终根因</text>
+</svg>

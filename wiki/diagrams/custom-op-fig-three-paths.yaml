@@ -1,0 +1,14 @@
+mode: native-svg
+id: custom-op-fig-three-paths
+caption: >-
+  昇腾三条自定义算子实现路径的阶梯选型：第一优先调用 torch_npu 内置加速库算子（零编译、原生支持整图捕获）；其次针对非标访存或索引融合选用 triton-ascend 即时编译（须配 fake_impl 形状推导与 HAS_TRITON / 片上缓存 UB 守卫）；仅经性能剖析证实核心热点且须精细控制矩阵核/向量核或通信融合时，再下沉 csrc/ 编写 AscendC 核函数（须补 Meta 形状推导并经 enable_custom_op() 门控）。
+size: [900, 448]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/utils.py#L540-L585
+    symbols: [enable_custom_op, RUNTIME_CUSTOM_OPS, VLLM_BATCH_INVARIANT]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/triton/triton_utils.py#L13-L65
+    symbols: [DEFAULT_UB_SIZE_BYTES, HAS_TRITON, _resolve_triton_ascend_op]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L382
+    symbols: [HardwareProfile, AscendDeviceType, COMPATIBILITY_OP_IMPLEMENTATIONS, RUNTIME_CUSTOM_OPS]
+  - source: vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L540-L580
+    symbols: [RUNTIME_CUSTOM_OPS]

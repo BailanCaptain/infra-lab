@@ -1,0 +1,37 @@
+layout: figure
+id: rfork-patch-history
+caption: 早期独立分支的七份历史补丁分叉关系：补丁 3 之后分成两路，原来六份补丁走上面一路，补丁 7 建在下面一路上；在补丁 6 上直接打补丁 7 打不上，当年需补一份衔接差异才能重放。目前全章已演进并对齐社区上游 vllm-ascend main（9228f19e，完整覆盖 v0.30.0 → v0.32.0rc → v0.34.0 → main），这七份早期补丁均已退役归档，仅用于追溯历史演进。
+size: [900, 350]
+
+items:
+  - { at: [20, 132], size: [118, 56], text: 早期基线, sub: v0.30.0 前旧分支, tone: control, style: faded }
+  - { at: [164, 135], size: [78, 50], text: 补丁 1, tone: control, style: faded }
+  - { at: [270, 135], size: [78, 50], text: 补丁 2, tone: control, style: faded }
+  - { at: [376, 135], size: [78, 50], text: 补丁 3, tone: control, style: faded }
+  - { at: [524, 37], size: [80, 50], text: 补丁 4, tone: control, style: faded }
+  - { at: [634, 37], size: [80, 50], text: 补丁 5, tone: control, style: faded }
+  - { at: [744, 34], size: [136, 56], text: 补丁 6, sub: 原六份的终点, tone: control, style: faded }
+  - { at: [524, 230], size: [184, 56], text: 另外三次提交, sub: 补丁 7 当初的基底, tone: control, style: faded }
+  - { at: [736, 230], size: [146, 56], text: 补丁 7, sub: 历史终点（已退役）, tone: control, style: plain }
+
+links:
+  - { from: [138, 160], to: [164, 160], tone: control }
+  - { from: [242, 160], to: [270, 160], tone: control }
+  - { from: [348, 160], to: [376, 160], tone: control }
+  - { from: [454, 150], to: [524, 62], via: [[490, 150], [490, 62]], tone: control }
+  - { from: [604, 62], to: [634, 62], tone: control }
+  - { from: [714, 62], to: [744, 62], tone: control }
+  - { from: [454, 170], to: [524, 258], via: [[490, 170], [490, 258]], tone: control }
+  - { from: [708, 258], to: [736, 258], tone: control }
+  - { from: [744, 76], to: [684, 230], via: [[730, 76], [730, 200], [684, 200]], tone: control, dashed: true }
+  - { from: [848, 90], to: [848, 230], tone: danger, dashed: true }
+
+texts:
+  - { at: [524, 22], text: 原来六份补丁这一路（历史归档）, size: 13, note: true }
+  - { at: [524, 306], text: 补丁 7 这一路（历史归档）, size: 13, note: true }
+  - { at: [516, 168], text: 衔接差异：两路终点之间的差, size: 13, tone: control }
+  - { at: [516, 188], text: 另外导出，单独归档存放, size: 13, tone: control }
+  - { at: [450, 336], text: 现行代码已演进至社区上游 main（9228f19e），覆盖 v0.30.0 → v0.34.0 → main，上述早期补丁均已退役, anchor: middle, size: 13, strong: true, tone: weight }
+
+tags:
+  - { at: [758, 150], text: 直接打不上, tone: danger }

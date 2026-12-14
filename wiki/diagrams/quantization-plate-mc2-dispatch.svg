@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="MoE EP MC2 dispatch INT8 通信量化与返程 combine BF16 立体拆解剖面引线图">
+  <title>MoE EP MC2 通信量化立体拆解：源 NPU 按硬件家族 moe_comm_policy 选入 MC2 后，去程 dispatch 以 quant_mode=2 将隐藏向量就地压成 INT8 并附 4 B FP32 dynamic_scale（通信载荷减半）；专家 NPU 零重复量化直接送入 W8A8 分组矩阵乘；返程 combine 默认 quant_mode=0 回传 BF16。</title>
+  <desc>关联源码符号：CAPACITY_AND_EXPERT_DENSITY, FUSED_OR_CAPACITY, ALLGATHER, CAPACITY_AND_WORLD_SIZE, num_experts_per_device, mc2_tokens_capacity, FUSED_MC2, MC2, dispatch_with_quant, get_dst_type, get_scale_type, quant_mode, stage1_kwargs</desc>
+
+  <!-- 紧裁透明底等距拆解剖面主图（零底框、零内层网格笼，大尺寸直浮画布） -->
+  <image href="./wiki-illustrations/quantization-mc2-dispatch-cutaway.webp" x="40" y="130" width="820" height="400" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- 引线与靶点双环圆点（顺时针四站零交叉，精准锚定立体部件空白处不遮字） -->
+  <!-- 1 -> SOURCE NPU 的 MC2 DISPATCH 选路入口金色齿轮 (271, 270) -->
+  <line x1="271" y1="116" x2="271" y2="270" stroke="#4c65b6" stroke-width="1.6"/>
+  <circle cx="271" cy="270" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="271" cy="270" r="2.5" fill="#4c65b6"/>
+
+  <!-- 2 -> 上方 DISPATCH · INT8 桥上的 INT8 数据包顶角（避开 INT8 文字） -->
+  <line x1="560" y1="116" x2="435" y2="310" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="435" cy="310" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="435" cy="310" r="2.5" fill="#087f73"/>
+
+  <!-- 3 -> 右侧 EXPERT NPU 的本地 W8 分组矩阵乘块下方金色侧面（避开 W8 文字） -->
+  <line x1="665" y1="540" x2="665" y2="366" stroke="#c78300" stroke-width="1.6"/>
+  <circle cx="665" cy="366" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="665" cy="366" r="2.5" fill="#c78300"/>
+
+  <!-- 4 -> 下方 COMBINE · BF16 返程宽体通道 -->
+  <line x1="365" y1="540" x2="421" y2="454" stroke="#4c65b6" stroke-width="1.6"/>
+  <circle cx="421" cy="454" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="421" cy="454" r="2.5" fill="#4c65b6"/>
+
+  <!-- 顶部开放式无边框矢量编号直标（对齐 18px 正文字阶：标题 15px，说明 13.5–14px） -->
+  <g id="mc2-callout-policy" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+    <circle cx="28" cy="28" r="12" fill="#4c65b6"/>
+    <text x="28" y="32.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
+    <text x="48" y="33" font-size="15" font-weight="700" fill="#17211f">四族通信选路：何时进融合通信 MC2</text>
+    <text x="48" y="58" font-size="14" fill="#4d5652">A2 看每卡专家数与批次容量选 MC2</text>
+    <text x="48" y="82" font-size="13.5" fill="#4d5652">A3 优先融合版 MC2；310P 走全收集</text>
+    <text x="48" y="105" font-size="13.5" fill="#66716d">受单步通信容量上限等硬件策略控制</text>
+  </g>
+
+  <g id="mc2-callout-dispatch" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+    <circle cx="480" cy="28" r="12" fill="#087f73"/>
+    <text x="480" y="32.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
+    <text x="500" y="33" font-size="15" font-weight="700" fill="#17211f">去程派发 dispatch (模式 2)：载荷减半</text>
+    <text x="500" y="58" font-size="14" fill="#4d5652">发前就地压成 INT8 + 4 字节 FP32 尺</text>
+    <text x="500" y="82" font-size="13.5" fill="#4d5652">按方案自动决定目标精度与缩放尺类型</text>
+    <text x="500" y="105" font-size="13.5" fill="#66716d">950 微缩放路线用模式 4 发块级缩放</text>
+  </g>
+
+  <!-- 底部开放式无边框矢量编号直标（y = 546..614） -->
+  <g id="mc2-callout-combine" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+    <circle cx="28" cy="558" r="12" fill="#4c65b6"/>
+    <text x="28" y="562.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">4</text>
+    <text x="48" y="563" font-size="15" font-weight="700" fill="#17211f">返程汇总 combine (模式 0)：传 BF16</text>
+    <text x="48" y="589" font-size="14" fill="#4d5652">专家输出加权归约，默认回传 BF16 向量</text>
+    <text x="48" y="614" font-size="13.5" fill="#66716d">仅微缩放 MXFP 默认走 4，或手动改配置</text>
+  </g>
+
+  <g id="mc2-callout-expert" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+    <circle cx="480" cy="558" r="12" fill="#c78300"/>
+    <text x="480" y="562.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">3</text>
+    <text x="500" y="563" font-size="15" font-weight="700" fill="#17211f">专家端零重复量化：直入 W8 矩阵乘</text>
+    <text x="500" y="589" font-size="14" fill="#4d5652">专家入口直接复用收到的 INT8 与缩放</text>
+    <text x="500" y="614" font-size="13.5" fill="#66716d">省掉专家入口动态量化，输出恢复 BF16</text>
+  </g>
+</svg>

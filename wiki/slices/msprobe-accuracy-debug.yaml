@@ -1,0 +1,47 @@
+pageId: msprobe-accuracy-debug
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  msprobe 的三级采集粒度（L0/L1/mix）、逐算子与图模式双后端（PrecisionDebugger / AclGraphDumper）及内联 dump_config 落盘逻辑在四版本间保持稳定；主要演进集中在 v0.32.0rc 起默认切换二代执行器（MRV2，初代迁至 worker/v1/ 兜底）并合入在线异常守卫 Runtime Guard，以及 v0.34.0 起物理移除初代执行器、由 MRV2 唯一承接并将 batch_invariant 切至 set_deterministic_level(3) 与 npu_add_rms_norm 替换。
+matrix:
+  - aspect: Model Runner 中 msprobe 启停钩子
+    cells:
+      releases/v0.30.0: "MRV1（`worker/model_runner_v1.py`）与 MRV2 双轨对等接线；每步传 `scheduled_tokens`，支持 `sample_tokens()` 与 `pool()` 收尾，要求 `mindstudio-probe >= v26.2.0`"
+      releases/v0.32.0rc: "默认切至 MRV2，原 MRV1 迁至 `worker/v1/model_runner.py` 保留兜底（两处均维持等价 `PrecisionDebugger` / `AclGraphDumper` 钩子）[C2][C3]"
+      releases/v0.34.0: "物理移除 `worker/v1/` 目录，由 MRV2（`worker/v2/model_runner.py`）唯一承接并延续 `load_model()` 捕图前提前启动机制"
+      main: "延续 MRV2 唯一承接与 `L0/L1/mix` 字段支持表 [S7][C8]"
+  - aspect: Runtime Guard 在线异常守卫与 KV 取证
+    cells:
+      releases/v0.30.0: "尚未合入 `v0.30.0` 正式版；偶发问题需先通过离线受控样本复现"
+      releases/v0.32.0rc: "正式合入 MRV2，提供 `token_repeat` / `logits_finite` / `spec_acceptance` 检测、结构化报告与按配额 `dump_kv`，支持 `runtime_config.json` 热更新 [S1]"
+      releases/v0.34.0: "延续 MRV2 在线检测、热更新水位与按需 `dump_kv` 能力 [S5]"
+      main: "延续 MRV2 在线守卫并继续由 `RuntimeGuardProcessor.bind(self)` 挂载"
+  - aspect: batch_invariant 确定性对照模式
+    cells:
+      releases/v0.30.0: "支持 `VLLM_BATCH_INVARIANT=1` 及 `rl_config.enable_batch_invariant` 联动；调 `torch.use_deterministic_algorithms(True, warn_only=True)` 并经 `enable_custom_op()` 禁用 `vllm_ascend_C`"
+      releases/v0.32.0rc: "延续 `torch.use_deterministic_algorithms(True, warn_only=True)`、`weight_nz_mode=0` 与禁用 `vllm_ascend_C` [C4]"
+      releases/v0.34.0: "改调 `torch_npu.npu.set_deterministic_level(3)`（要求 `torch-npu >= 2.10.0.post7`、CANN `>= 9.2.0`），并直接替换 `npu_add_rms_norm` 与批不变 FIA workspace 查询 [C6]"
+      main: "延续 `set_deterministic_level(3)`、`npu_add_rms_norm` 替换与 `enable_custom_op()` 禁用联动"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 后默认切到二代执行器（MRV2，原初代执行器迁至 `worker/v1/model_runner.py` 作为回退兜底），同时线上环境可开启低侵入的 **Runtime Guard** 先捞出偶发异常样本与键值缓存（KV）现场；升至 `v0.34.0+` 后初代执行器物理移除，全部 `msprobe` 采集统一由 MRV2 承接。
+  - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后，开启 `VLLM_BATCH_INVARIANT=1` 会调用 `torch_npu.npu.set_deterministic_level(3)`（不可在其后再调 `torch.use_deterministic_algorithms`），排查时需确认 `torch-npu` 与 CANN 满足版本下限。
+sources:
+  - "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/runtime_guard.md#L1-L60"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L271-L291"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L441-L460"
+  - "vllm-ascend@8b228fa5:vllm_ascend/batch_invariant.py#L105-L120"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/runtime_guard.md#L1-L60"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/batch_invariant.py#L130-L165"
+  - "vllm-ascend@d9945916:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L1-L75"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L349-L369"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

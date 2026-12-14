@@ -1,0 +1,21 @@
+mode: native-svg
+id: hccl-buffer
+caption: HCCL buffer 逐域配置分派、四元组注册表去重与 HBM 双向拉扯架构（v0.30.0 主基线）：上区串联 GroupCoordinatorPatch 五分支分派、_HCCL_PG_REGISTRY 三隔离域去重与 libhccl.so 收发双份常驻 non_torch 显存；中区对照上限挤压（before_create 快照扣减 KV 预算及 Ascend 910B3 真机 non_torch 跳变，非纯 HCCL 单项）与下限硬拦截（MC2 DispatchFFNCombine 读 HCCL_BUFFSIZE 按 (m×k×topK×1B)×3 + 10 MiB 校验）；底部横切汇总逐域优先级、HCCL_BUFFSIZE_EP 全仓零读取、DP CPU Gloo 同步与四版本演进。
+size: [1160, 824]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L73-L77'
+    symbols: ['_DEFAULT_BUFFER_SIZE', '_MIN_DP_BUFFER_SIZE', 'SLEEP_LIFECYCLE_ANCHOR_BUFFER_SIZE', '_DYNAMIC_EPLB_BUFFER_SIZE']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1241-L1289'
+    symbols: ['create_hccl_pg_options', 'get_hccl_config_for_pg_options', 'calculate_dp_buffer_size']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/worker/patch_distributed.py#L31-L170'
+    symbols: ['_HCCL_PG_REGISTRY', '_resolve_reuse_domain', 'GroupCoordinatorPatch']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/worker/_hccl_pg_registry.py#L60-L135'
+    symbols: ['make_hccl_pg_key', 'HcclPgRegistry']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L625'
+    symbols: ['determine_available_memory']
+  - source: 'vllm@ced6857a:vllm/utils/mem_utils.py#L285-L320'
+    symbols: ['MemoryProfilingResult', 'non_torch_increase']
+  - source: 'vllm-ascend@c09d3e20:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L63-L85'
+    symbols: ['GetMaxWindowSize', 'HCCL_BUFFSIZE']
+  - source: 'vllm-ascend@c09d3e20:csrc/mc2/dispatch_ffn_combine/op_host/dispatch_ffn_combine_tiling.cpp#L285-L295'
+    symbols: ['OP_TILING_CHECK']

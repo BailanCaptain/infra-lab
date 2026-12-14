@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 494" width="900" height="494" role="img" aria-label="vllm-ascend v0.30.0 与 v0.34.0/main 同一残差归一化函数的分支与回退对照" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<title>跨提交行为对照：v0.30.0（c09d3e20）对比 v0.34.0 / main（7f89bbb5 / 9228f19e）的残差归一化回退分支</title>
+<desc>给两个版本的 AscendRMSNorm.forward_oot 喂入相同输入 x=[1,2] 与残差 [1,-1]，对比 v0.30.0 未检查开关直调自编译算子与 v0.34.0/main 恢复门控回退的行为差异。</desc>
+<defs>
+  <marker id="rd-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="rd-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+  <marker id="rd-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4c65b6"/>
+  </marker>
+</defs>
+
+<rect x="14" y="12" width="872" height="92" rx="10" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="450" y="36" text-anchor="middle" font-size="15.5" font-weight="700" fill="#17211f">第一步：对齐同一个函数与同一组输入 —— AscendRMSNorm.forward_oot(输入 x, 残差 residual)</text>
+<rect x="34" y="48" width="246" height="42" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="157" y="74" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#3a4f93">输入向量 x = [1, 2]</text>
+<rect x="308" y="48" width="264" height="42" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="440" y="74" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#3a4f93">残差向量 residual = [1, -1]</text>
+<rect x="600" y="48" width="266" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="733" y="74" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#065f56">相加结果 s = x + 残差 = [2, 1]</text>
+<line x1="280" y1="69" x2="306" y2="69" stroke="#4c65b6" stroke-width="1.5"/>
+<line x1="572" y1="69" x2="598" y2="69" stroke="#087f73" stroke-width="1.6" marker-end="url(#rd-teal)"/>
+
+<rect x="14" y="122" width="424" height="296" rx="10" fill="#fbfaf6" stroke="#c78300" stroke-width="1.4"/>
+<circle cx="36" cy="146" r="11" fill="#c78300"/>
+<text x="36" y="150.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">A</text>
+<text x="54" y="151" font-size="15" font-weight="700" fill="#17211f">v0.30.0 主基线（c09d3e20）</text>
+<text x="54" y="171" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">ops/layernorm.py 第 81–95 行 · 含残差分支</text>
+<line x1="28" y1="182" x2="424" y2="182" stroke="#d8d8cf" stroke-width="1.2"/>
+
+<rect x="30" y="196" width="392" height="50" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="226" y="218" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">调用了 enable_custom_op()，但未检查返回值</text>
+<text x="226" y="238" text-anchor="middle" font-size="12" fill="#4d5652">无论自编译算子库是否开启，都硬闯下一行</text>
+
+<line x1="226" y1="246" x2="226" y2="266" stroke="#c78300" stroke-width="1.6" marker-end="url(#rd-amber)"/>
+
+<rect x="30" y="268" width="392" height="68" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+<text x="226" y="291" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#17211f">npu_add_rms_norm_bias(x, residual, ...)</text>
+<text x="226" y="317" text-anchor="middle" font-size="12" fill="#065f56">单路直调自编译融合算子，产出归一化结果与新残差 s</text>
+
+<rect x="30" y="348" width="392" height="56" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="226" y="370" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">✗ 风险：关闭自定义库时缺少内置算子回退路径</text>
+<text x="226" y="392" text-anchor="middle" font-size="12" fill="#4d5652">在 950（v0.30.0 未开）或批不变模式下会直接报属性错误</text>
+
+<rect x="462" y="122" width="424" height="296" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
+<circle cx="484" cy="146" r="11" fill="#087f73"/>
+<text x="484" y="150.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">B</text>
+<text x="502" y="151" font-size="15" font-weight="700" fill="#17211f">v0.34.0 与 main（7f89bbb5 / 9228f19e）</text>
+<text x="502" y="171" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">ops/layernorm.py 第 88–106 行 · 补齐双路回退</text>
+<line x1="476" y1="182" x2="872" y2="182" stroke="#d8d8cf" stroke-width="1.2"/>
+
+<rect x="478" y="196" width="392" height="50" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="674" y="218" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#065f56">先判断 if enable_custom_op():</text>
+<text x="674" y="238" text-anchor="middle" font-size="12" fill="#4d5652">同时核对芯片自定义算子能力位与批不变开关</text>
+
+<line x1="574" y1="246" x2="574" y2="266" stroke="#087f73" stroke-width="1.6" marker-end="url(#rd-teal)"/>
+<line x1="774" y1="246" x2="774" y2="266" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#rd-indigo)"/>
+
+<rect x="478" y="268" width="188" height="136" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="572" y="291" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">返回 True · 走融合核</text>
+<text x="572" y="316" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">npu_add_rms_norm_bias</text>
+<text x="572" y="342" text-anchor="middle" font-size="12" fill="#4d5652">调用自编译融合算子</text>
+<text x="572" y="366" text-anchor="middle" font-size="12" fill="#065f56">返回归一化结果与 s</text>
+<text x="572" y="391" text-anchor="middle" font-size="12" fill="#66716d">950 在 v0.34.0+ 已开启</text>
+
+<rect x="678" y="268" width="192" height="136" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+<text x="774" y="291" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">返回 False · 安全回退</text>
+<text x="774" y="316" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#3a4f93">npu_add_rms_norm</text>
+<text x="774" y="342" text-anchor="middle" font-size="12" fill="#17211f">退回 torch_npu 内置算子</text>
+<text x="774" y="366" text-anchor="middle" font-size="12" fill="#3a4f93">若有偏置再补加，保持一致</text>
+<text x="774" y="391" text-anchor="middle" font-size="12" fill="#4d5652">兼容批不变确定性模式</text>
+
+<g fill="none" stroke="#4c65b6" stroke-width="1.5">
+  <path d="M733 104v14H226v6" marker-end="url(#rd-amber)"/>
+  <path d="M733 104v14H674v6" marker-end="url(#rd-teal)"/>
+</g>
+
+<rect x="14" y="432" width="872" height="50" rx="8" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="453" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">跨版本对照核心：两边行号几乎一致（81–95 行 对比 88–106 行），行为却大不相同；必须比对条件分支与回退路径</text>
+<text x="450" y="473" text-anchor="middle" font-size="12" fill="#66716d">用 git show 提交号:路径 与 git diff 固定两份快照，拿同一组输入逐行检查输出张量、状态更新与异常边界</text>
+</svg>

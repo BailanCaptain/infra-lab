@@ -1,0 +1,5 @@
+mode: native-svg
+id: dyntra-lb-bubble
+caption: >-
+  一个 MoE 层分阶段执行中的两处跨组同步等待（示意刻度，每格代表一段示意时间）：dispatch 前各 DP 组独立读取本组 KV 算注意力，DP0（估计 131 块）比 DP1（估计 4 块）更晚到齐，产生第一处等待并由 DyntraLB 按 KV 块数换人/暂停压平；combine 前热门专家集中在 DP1，DP0 提前算完等待交回结果，产生第二处等待并由 EPLB 按专家 token 热度重排压平。实际耗时不由 KV 块数直接换算，通信与计算也可能重叠。
+size: [900, 384]

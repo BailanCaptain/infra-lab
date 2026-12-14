@@ -1,0 +1,29 @@
+layout: figure
+id: recompute-scheduler-flow
+caption: v0.30.0 主基线的退回分支发生在第2站，名单到第6站才转成 recomputed 输出；代理随后从入口重投 P/D。该请求本轮不再参与前向；保存分支只登记任务，实际保存和恢复由连接器执行，细粒度 TP>1 保存失败时直接中止。
+size: [880, 370]
+items:
+  - { at: [24, 55], size: [220, 62], text: 第2站：续块失败并选请求, sub: 询问连接器是否接受保存, tone: control }
+  - { at: [330, 55], size: [220, 62], text: 接受：登记保存与抢占, sub: 清零进度、排回等待队首, tone: kv }
+  - { at: [636, 55], size: [220, 62], text: 连接器负责保存和恢复, sub: 以后调度再尝试继续执行, tone: comm }
+  - { at: [24, 217], size: [220, 62], text: 不接受：还块、记退回名单, sub: 本步不再接纳新请求, tone: danger }
+  - { at: [330, 217], size: [220, 62], text: 输出阶段：生成结束帧, sub: 停止帧、无新词、重算标记, tone: control }
+  - { at: [636, 217], size: [220, 62], text: 返回代理：重投预填充, sub: 续接输入、扣额度、再选节点, tone: token }
+links:
+  - { from: [244, 86], to: [330, 86] }
+  - { from: [550, 86], to: [636, 86] }
+  - { from: [134, 117], to: [134, 217], tone: danger }
+  - { from: [244, 248], to: [330, 248], tone: danger }
+  - { from: [550, 248], to: [636, 248], tone: comm }
+texts:
+  - { at: [24, 26], text: 调度的分支与输出的时刻不同，退回不经过本轮前向, size: 14, strong: true }
+  - { at: [24, 332], text: 范围：v0.30.0 普通回 P 分支；细粒度 TP > 1 保存失败直接中止见正文, size: 13.5 }
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L105-L180
+    symbols: [update_state_before_preempt, RecomputeReqInfo]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L462-L470
+    symbols: [_recomputed_reqs]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/core/recompute_scheduler.py#L1013-L1045
+    symbols: [EngineCoreOutput]
+  - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L1000-L1195
+    symbols: [reassign_instances]

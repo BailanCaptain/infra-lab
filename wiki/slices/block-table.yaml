@@ -1,0 +1,60 @@
+pageId: block-table
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  块表按缓存组建表、0 号 null_block 占位与 -1 槽位填充语义在四版本间保持稳定；架构演进集中在 v0.32.0rc 起默认切换 MRV2（AscendBlockTables）以及 v0.34.0 起上游与昇腾彻底删除旧版 V1 worker/block_table.py，统一收敛至 worker/v2/block_table.py 与 ops/triton/block_table/compute_slot_mappings.py。
+matrix:
+  - aspect: 昇腾块表实现与 MRV1 → MRV2 演进
+    cells:
+      releases/v0.30.0: "V1 `worker/block_table.py`（`BlockTable`/`MultiGroupBlockTable`）与 V2 `worker/v2/block_table.py`（`AscendBlockTables`）并存 [C1]"
+      releases/v0.32.0rc: "默认切至 V2 `worker/v2/block_table.py`（`AscendBlockTables`），旧 `worker/block_table.py` 保留作 V1 兜底 [C4]"
+      releases/v0.34.0: "**物理删除 V1 `worker/block_table.py`**，全量收敛至 V2 `worker/v2/block_table.py`（`AscendBlockTables`） [C8]"
+      main: "延续纯 V2 `worker/v2/block_table.py`（`AscendBlockTables`）"
+  - aspect: 上游块表路径与内核块映射
+    cells:
+      releases/v0.30.0: "上游 `v1/worker/block_table.py`（含 `map_to_kernel_blocks`）与 `v1/worker/gpu/block_table.py`（`BlockTables`）并存 [C2]"
+      releases/v0.32.0rc: "上游 `v1/worker/block_table.py` 移除 `map_to_kernel_blocks`，V2 `gpu/block_table.py` 成为主力 [C5]"
+      releases/v0.34.0: "上游**物理移除 `v1/worker/block_table.py`**，统一收口至 `v1/worker/gpu/block_table.py` [C9]"
+      main: "同 `v0.34.0`，仅留 `v1/worker/gpu/block_table.py`"
+  - aspect: NPU 槽位计算 Triton 内核路径
+    cells:
+      releases/v0.30.0: "V1 用 tiled kernel 支持多非 Mamba 组融合；V2 调用 `ops/triton/v2/block_table/compute_slot_mappings.py` [C3]"
+      releases/v0.32.0rc: "V2 延续 `ops/triton/v2/block_table/compute_slot_mappings.py`（`_compute_slot_mappings_kernel`）"
+      releases/v0.34.0: "随 V1 删除去掉 `v2/` 目录层，统一迁至 `ops/triton/block_table/compute_slot_mappings.py` [C10]"
+      main: "延续 `ops/triton/block_table/compute_slot_mappings.py`"
+  - aspect: 平台四路 `block_size` 对齐与 `using_paged_attention`
+    cells:
+      releases/v0.30.0: "`refresh_block_size` 按 C8_MXFP `512` → `deepseek_v4` → hybrid → 通用/`xlite` `128` 四路对齐；`using_paged_attention` 仅作特定纯 decode 调优"
+      releases/v0.32.0rc: "延续四路对齐（`utils.py#L1427`）与 `using_paged_attention` 门控"
+      releases/v0.34.0: "延续四路对齐（`utils.py#L1559`）与 `using_paged_attention` 门控"
+      main: "同 `v0.34.0` [C15]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，旧路径 `vllm_ascend/worker/block_table.py` 与 `vllm/v1/worker/block_table.py` 均已物理删除，块表维护与槽位内核全量收敛到 `vllm_ascend/worker/v2/block_table.py` 与 `vllm_ascend/ops/triton/block_table/compute_slot_mappings.py`。
+  - 异构混合模型 `GLM-5.3-Flash` 的 `5` 张块表、`R1` 首步 `15` 块与 `640 → 5 × 128` 零搬运展开及 `4.19 MiB` 表容量细账，独立归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#5-缓存组规格协商块表写入与前缀复用边界)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L22-L90"
+  - "vllm@ced6857a:vllm/v1/worker/block_table.py#L230-L265"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/block_table.py#L20-L114"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/block_table.py#L20-L166"
+  - "vllm@5df63a72:vllm/v1/worker/block_table.py#L49-L165"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/block_table.py#L125-L160"
+  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L1425-L1500"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/block_table.py#L20-L127"
+  - "vllm@62d4bc3c:vllm/v1/worker/gpu/block_table.py#L17-L75"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L1-L65"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L1555-L1630"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/block_table.py#L20-L127"
+  - "vllm@c410543d:vllm/v1/worker/gpu/block_table.py#L17-L75"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L1-L65"
+  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L1555-L1630"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

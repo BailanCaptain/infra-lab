@@ -1,0 +1,5 @@
+mode: native-svg
+id: mlp-residual-layer
+caption: >-
+  单路残差（residual）、Pre-RMSNorm 与 SwiGLU MLP 子层的三步结构及手算轨迹：单个位置向量 x [H]（批处理 T 个位置时图中记为 [T, H]）分两路——上方恒等旁路不乘权重、不做归一化直接送到出口；下方支路先经入口 RMSNorm 稳定尺度，再由 gate / up 升宽至中间维 F（[T, F]）、SiLU 门控相乘、down 降回原宽 H（[T, H]）产出改变量 Δ；最后出口逐元素相加 y = x + Δ（如示意两维向量 [3, 4] + [0.92, 0.81] = [3.92, 4.81]）。注意力子层沿用同一套旁路、入口归一化与相加骨架。
+size: [900, 480]

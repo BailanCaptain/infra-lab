@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 408" width="880" height="408" role="img" aria-label="同一套“启动问卷”，英伟达 GPU 与昇腾 NPU 各交一份答卷：上游 vLLM 核心只负责按统一接口提问，换一种芯片只需替换右侧答卷列，上游调用代码一行不改。">
+  <title>同一套“启动问卷”，英伟达 GPU 与昇腾 NPU 各交一份答卷：上游 vLLM 核心只负责按统一接口提问，换一种芯片只需替换右侧答卷列，上游调用代码一行不改。</title>
+  <defs><marker id="platform-hooks-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker></defs>
+  <rect x="24" y="150" width="832" height="222" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="40" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">同一组接口问卷：由 Platform 基类统一约定</text>
+  <path d="M220 76 L284 76" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#platform-hooks-ah-control)"/>
+  <path d="M500 76 L540 76 L540 128 L704 128 L704 168" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#platform-hooks-ah-control)"/>
+  <rect x="280" y="218" width="264" height="42" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="298" y="244" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">设备名 cuda · 分派键 CUDA</text>
+  <rect x="280" y="268" width="264" height="42" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="298" y="294" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">上游 GPU 执行器（Worker）</text>
+  <rect x="280" y="318" width="264" height="42" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="298" y="344" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">通信器 CudaCommunicator</text>
+  <rect x="562" y="218" width="280" height="42" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="580" y="244" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">设备名 npu · 分派键 PrivateUse1</text>
+  <rect x="562" y="268" width="280" height="42" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="580" y="294" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">昇腾单卡执行器 NPUWorker</text>
+  <rect x="562" y="318" width="280" height="42" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="580" y="344" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">通信器 NPUCommunicator</text>
+  <rect x="24" y="44" width="196" height="64" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="122" y="72" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">上游 vLLM 主流程</text>
+  <text x="122" y="91" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">构造配置与装配组件</text>
+  <rect x="284" y="44" width="216" height="64" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="392" y="72" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">当前激活平台（单例）</text>
+  <text x="392" y="91" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">启动时选定唯一硬件答卷</text>
+  <rect x="280" y="168" width="264" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="412" y="193" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">英伟达 CUDA 平台答卷</text>
+  <rect x="562" y="168" width="280" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="702" y="193" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">昇腾 NPUPlatform 答卷</text>
+  <text x="24" y="28" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">提问的一侧（硬件无关）</text>
+  <text x="552" y="62" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">换一种加速卡，只换右侧答卷</text>
+  <text x="552" y="86" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">上游提问与装配逻辑一行不改</text>
+  <text x="44" y="196" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">上游必问的三件事</text>
+  <text x="44" y="245" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">硬件类型与框架标识？</text>
+  <text x="44" y="295" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">每张卡派谁上场干活？</text>
+  <text x="44" y="345" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">多卡通信找谁传数据？</text>
+  <text x="24" y="394" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">注：多卡底层通信库名 hccl 由 NPUWorker 在建通信组时直接传入，平台负责交出通信器类路径</text>
+</svg>

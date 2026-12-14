@@ -1,0 +1,98 @@
+layout: figure
+id: rfork-identity
+caption: 每张卡、每个模型角色各算一把身份配对键（seed_key），由三层信息合成：配置指纹与张量结构摘要核对「两边模型、精度、布局一不一样」，本卡分片编号说明「要的是哪一份切分」，最后一格区分主模型与投机解码（Speculative Decoding）草稿模型。新实例 B 的每把钥匙只能和源实例 A 上一字不差的那一把配对；实例 C 加载同一模型的 16 位浮点（BF16）版本，精度不同导致指纹变成 G，分片编号再一样也配不上。图中为 2 卡张量并行（TP2）示意，F、G 代表不同指纹。
+size: [900, 480]
+frames:
+  - { label: 实例 A · 源实例 · 8位量化 · 2卡切分, at: [20, 180], size: [340, 190] }
+  - { label: 实例 B · 新起实例 · 8位量化 · 2卡切分, at: [540, 180], size: [340, 190] }
+  - { label: 实例 C · 新起实例 · 16位浮点 · 2卡切分, at: [540, 392], size: [340, 70] }
+items:
+  - { at: [620, 28], size: [200, 44], text: 身份配对键, sub: 合成 64 位摘要, tone: control }
+  - { at: [375, 146], size: [150, 46], text: 协调器（Planner）, sub: 按配对键逐字查, tone: control, style: plain }
+grids:
+  # 钥匙的三段
+  - at: [40, 30]
+    rows: 1
+    cols: 3
+    cell: [160, 40]
+    gap: 4
+    tone: control
+    style: plain
+    cells:
+      - { at: [0, 0], text: 配置与结构指纹, style: solid }
+      - { at: [0, 1], text: 本卡分片编号, tone: weight, style: faded }
+      - { at: [0, 2], text: 主模型 / 草稿 }
+  # 实例 A 的四把钥匙
+  - at: [78, 200]
+    rows: 4
+    cols: 3
+    cell: [86, 30]
+    gap: 6
+    tone: control
+    style: plain
+    rowLabels: [卡 0, 卡 0, 卡 1, 卡 1]
+    cells:
+      - { at: [0, 0], text: 主指纹 F, style: solid }
+      - { at: [0, 1], text: 切分卡 0, tone: weight, style: faded }
+      - { at: [0, 2], text: 主 }
+      - { at: [1, 0], text: 草稿指纹, style: solid }
+      - { at: [1, 1], text: 切分卡 0, tone: weight, style: faded }
+      - { at: [1, 2], text: 草稿 }
+      - { at: [2, 0], text: 主指纹 F, style: solid }
+      - { at: [2, 1], text: 切分卡 1, tone: weight, style: faded }
+      - { at: [2, 2], text: 主 }
+      - { at: [3, 0], text: 草稿指纹, style: solid }
+      - { at: [3, 1], text: 切分卡 1, tone: weight, style: faded }
+      - { at: [3, 2], text: 草稿 }
+  # 实例 B 的四把钥匙，和 A 一一相同
+  - at: [598, 200]
+    rows: 4
+    cols: 3
+    cell: [86, 30]
+    gap: 6
+    tone: control
+    style: plain
+    rowLabels: [卡 0, 卡 0, 卡 1, 卡 1]
+    cells:
+      - { at: [0, 0], text: 主指纹 F, style: solid }
+      - { at: [0, 1], text: 切分卡 0, tone: weight, style: faded }
+      - { at: [0, 2], text: 主 }
+      - { at: [1, 0], text: 草稿指纹, style: solid }
+      - { at: [1, 1], text: 切分卡 0, tone: weight, style: faded }
+      - { at: [1, 2], text: 草稿 }
+      - { at: [2, 0], text: 主指纹 F, style: solid }
+      - { at: [2, 1], text: 切分卡 1, tone: weight, style: faded }
+      - { at: [2, 2], text: 主 }
+      - { at: [3, 0], text: 草稿指纹, style: solid }
+      - { at: [3, 1], text: 切分卡 1, tone: weight, style: faded }
+      - { at: [3, 2], text: 草稿 }
+  # 实例 C：只画卡 0 的主模型
+  - at: [598, 416]
+    rows: 1
+    cols: 3
+    cell: [86, 30]
+    gap: 6
+    tone: control
+    style: plain
+    rowLabels: [卡 0]
+    cells:
+      - { at: [0, 0], text: 主指纹 G, tone: danger, style: solid }
+      - { at: [0, 1], text: 切分卡 0, tone: weight, style: faded }
+      - { at: [0, 2], text: 主 }
+links:
+  - { from: [532, 50], to: [616, 50], tone: control }
+  - { from: [352, 215], to: [552, 215], ends: both, tone: control, dashed: true }
+  - { from: [352, 251], to: [552, 251], ends: both, tone: control, dashed: true }
+  - { from: [352, 287], to: [552, 287], ends: both, tone: control, dashed: true }
+  - { from: [352, 323], to: [552, 323], ends: both, tone: control, dashed: true }
+texts:
+  - { at: [120, 92], text: 模型、精度与布局一致吗, anchor: middle, note: true }
+  - { at: [284, 92], text: 要的是哪一份切分, anchor: middle, note: true }
+  - { at: [448, 92], text: 主模型还是草稿模型, anchor: middle, note: true }
+  - { at: [452, 207], text: 一字不差 · 可借, anchor: middle, size: 13, tone: control }
+  - { at: [520, 436], text: 指纹不同：分片号一样也配不上, anchor: end, tone: danger, strong: true }
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/identity.py#L229-L349
+    symbols: [build_compatibility_fingerprint, build_seed_key]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L674-L710
+    symbols: [_ensure_rfork_session]

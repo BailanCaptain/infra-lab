@@ -1,0 +1,18 @@
+mode: native-svg
+id: quantization-evaluation-fig-three-gate
+caption: >-
+  量化上线三道顺序闸门与失败回溯图：闸门 1 串联产物抽查→张量误差→独立集质量评测；闸门 2 用四柱显存直方区分磁盘文件、加载驻留、转换峰值与可用 KV 块净增（防 A2 FP8 反量化陷阱）；闸门 3 以 Goodput SLO 达标框区分真收益与超时吞吐；未过闸时沿下方单变量路径回溯定位。
+size: [900, 496]
+pins:
+  - source: 'vllm@ced6857a:vllm/benchmarks/serve.py#L568-L600'
+    symbols:
+      - calculate_metrics
+      - goodput_config_dict
+      - good_completed
+      - tpots
+      - ttfts
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L215'
+    symbols:
+      - resolve_block_scales
+      - model_dtype
+      - maybe_trans_nz

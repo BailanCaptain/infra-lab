@@ -1,0 +1,18 @@
+mode: native-svg
+id: ai-qos-fig-vl-priority-lanes
+caption: >-
+  AI QoS 四时隙排队对比与 v0.30.0 三键虚拟通道映射图：上半部按真实比例对比共享 FIFO（关键通信第 4 隙完成）与严格优先级 SP（关键通信提前至第 1 隙省 3 隙、末份 KV 预取顺延 1 隙、总时长仍 4 隙）；下半部画出 v0.30.0 主基线三键通道（AIV 标签 4→VL2、PCIEDMA 标签 5→VL3、SDMA 标签 6→VL4，cacheable/noncacheable 初始 VL 汇入同目标）、端点与交换机两步运维配套及三条运维红线。
+size: [900, 528]
+pins:
+  - source: 'vllm-ascend@c09d3e20:tools/ai_qos.py#L322-L337'
+    symbols:
+      - AiqosConfig
+      - aiqos_table
+      - masterid_table
+      - MASTER_ID_SDMA
+      - MASTER_ID_PCIEDMA
+  - source: 'vllm-ascend@c09d3e20:tools/ai_qos.py#L433-L473'
+    symbols:
+      - _create_parser
+      - run_unset
+      - set_qos

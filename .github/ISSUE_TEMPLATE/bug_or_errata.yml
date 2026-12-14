@@ -1,0 +1,38 @@
+name: 缺陷反馈 / 知识勘误 (Bug or Errata)
+description: 反馈网站交互 Bug、工作台规则误判，或知识库中的事实、版本差异与源码行号勘误
+title: "[Bug/勘误] "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: 问题所属模块
+      options:
+        - 知识库正文 / 图示勘误（wiki）
+        - 推理工作台（/#/tools）
+        - 3D 模型 / 硬件探索（/#/model 或 /#/hardware）
+        - 搜索 / 导航 / 手机端适配
+        - 本地构建 / 脚本工具
+    validations:
+      required: true
+  - type: input
+    id: page_url
+    attributes:
+      label: 页面链接或文件路径
+      placeholder: "例如 /#/wiki/acl-graph 或 /#/tools?view=check&task=doctor"
+  - type: textarea
+    id: description
+    attributes:
+      label: 现象描述与复现步骤
+      description: 若为工作台误判，请附脱敏后的启动命令、报错片段或操作步骤；若为知识勘误，请说明预期结论与依据。
+      placeholder: |
+        1. 打开 ...
+        2. 粘贴 / 点击 ...
+        3. 实际结果 vs 预期结果
+    validations:
+      required: true
+  - type: input
+    id: version_env
+    attributes:
+      label: 涉及的 vllm / vllm-ascend 版本或硬件环境（可选）
+      placeholder: "例如 vllm-ascend v0.30.0 / v0.32.0rc / v0.34.0 / main，Atlas 800I A2 / A3 / 310P / 950DT"

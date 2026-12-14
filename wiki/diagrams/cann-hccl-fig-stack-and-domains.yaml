@@ -1,0 +1,10 @@
+mode: native-svg
+id: cann-hccl-fig-stack-and-domains
+caption: >-
+  昇腾四层软件栈与双机 16 卡多通信域分工：上半幅区分宿主机驱动固件、昇腾计算栈 CANN（Toolkit/算子包 Ops/加速库 NNAL/集合通信库 HCCL）、PyTorch/TorchNPU/Triton 适配与 vLLM/vllm-ascend 引擎四层责任；下半幅对照机内张量并行组 TP（机内互联 HCCS / 统一总线 UB）、跨机数据并行配对 DP（RoCE）、全 16 卡专家并行组 EP 及主机 CPU gloo 控制组，并标明 W8A8 量化下各通信阶段的真实张量精度与 v0.30.0 扩展通信域。
+size: [900, 520]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1283-L1305
+    symbols: [_init_worker_distributed_environment, init_distributed_environment, ensure_model_parallel_initialized, init_ascend_model_parallel]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L63-L115
+    symbols: [_ENGRAM_DP, _KVPP, init_model_parallel_group]

@@ -1,0 +1,54 @@
+pageId: hccl-buffer
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  v0.30.0 确立默认 200 MiB、dynamic_eplb 100 MiB、dp 下限 50 MiB、sleep_lifecycle_anchor 1 MiB 与 mc2 返回 None 的五分支分派；v0.32.0rc 在 parallel_state.py 新增 _ETP 扩展组；v0.34.0 与 main 移除 dynamic_eplb 专用组与常量，分派简化为四分支。
+matrix:
+  - aspect: "逐组缓冲常量与分派分支"
+    cells:
+      releases/v0.30.0: "五分支：默认 `200 MiB`、`dynamic_eplb` `100 MiB`、`dp` 取 `max(..., 50 MiB)`、`sleep_lifecycle_anchor` `1 MiB`、组名含 `mc2` 返回 `None` 改走 `HCCL_BUFFSIZE` [C1]"
+      releases/v0.32.0rc: "延续 `v0.30.0` 五条分派与全部常量 [C3]"
+      releases/v0.34.0: "移除 `dynamic_eplb` 专用组与常量，分派简化为**四分支**（`mc2 → None`、`sleep_lifecycle_anchor → 1 MiB`、`dp → max(..., 50 MiB)`、其余默认 `200 MiB`）[C5]"
+      main: "同 `v0.34.0`，维持四分支分派（不含 `dynamic_eplb` 特判）[C7]"
+  - aspect: "`edp` / `_ETP` 扩展通信组归属"
+    cells:
+      releases/v0.30.0: "创建 `edp`（按配置走 `gloo` 或 `hccl`，走 `hccl` 时落入默认 `200 MiB` 分派）；无独立 `_ETP` 重建分支 [C2]"
+      releases/v0.32.0rc: "在 `parallel_state.py` 新增 `_ETP` 扩展组重建，走 `hccl` 时同样落入默认 `200 MiB` 分派 [C4]"
+      releases/v0.34.0: "延续 `edp` 与 `_ETP` 扩展组及默认 `200 MiB` 分派，同步移除 `_DYNAMIC_EPLB` [C6]"
+      main: "同 `v0.34.0`"
+  - aspect: "`DispatchFFNCombine` 窗口判据与 `HCCL_BUFFSIZE_EP`"
+    cells:
+      releases/v0.30.0: "读 `HCCL_BUFFSIZE`（默认 `200 MiB`），判 `(m×k×topK×1B)×3 + 10 MiB`；全仓代码对 `HCCL_BUFFSIZE_EP` 零读取"
+      releases/v0.32.0rc: "延续相同 tiling 窗口判据；`HCCL_BUFFSIZE_EP` 零读取"
+      releases/v0.34.0: "延续相同 tiling 窗口判据；`HCCL_BUFFSIZE_EP` 零读取"
+      main: "延续相同 tiling 窗口判据；`HCCL_BUFFSIZE_EP` 零读取"
+  - aspect: "四元组复用注册表与非 torch 记账"
+    cells:
+      releases/v0.30.0: "按 `(有序 ranks, backend, options, reuse_domain)` 去重，划分 `shared / mc2 / eplb` 三复用域；非 torch 增量自 `before_create` 起算"
+      releases/v0.32.0rc: "延续四元组复用注册表与非 torch 增量口径"
+      releases/v0.34.0: "延续四元组复用注册表（仍保留 `eplb` 隔离域判定）与非 torch 增量口径"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0` / `main` 后，`parallel_state.py` 中的 `_DYNAMIC_EPLB` 专用组与 `utils.py` 的 `_DYNAMIC_EPLB_BUFFER_SIZE = 100` 已被移除，分派函数收口为四分支（`patch_distributed.py` 仍保留 `eplb` 隔离域规则，若后续出现含 `eplb` 名称的组则落入默认 `200 MiB`）。注：早期中间快照曾短暂存在 `32 MiB eplb` 特判，现已在当前 `v0.34.0` 与 `main` 基线中收口移除。
+  - `dp_allreduce_on_npu` 选项在 `v0.30.0` 之前已被移除，DP 常规状态同步走宿主机 CPU `gloo` 通道，但 NPU DP 通信组仍按公式保留 `50 MiB` 下限。
+  - `HCCL_BUFFSIZE_EP` 在全部四个版本的 `vllm_ascend/` 与 `csrc/` 代码中均无读取逻辑，调 MC2 窗口应始终使用 `HCCL_BUFFSIZE`。
+  - 历史 GLM-5.3-Flash 双机 16 卡的 650 M 跨卡配置折算（约 82 KV 块直觉参考）与 `HCCL_BUFFSIZE=1024` 双向 2 GiB 预算核算已归档至 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#双机-16-卡通信域218-个同步边界与-hccl-缓冲账)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1241-L1289"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L87-L115"
+  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L1207-L1255"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/parallel_state.py#L88-L115"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1316-L1363"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/parallel_state.py#L88-L140"
+  - "vllm-ascend@d9945916:vllm_ascend/utils.py#L1347-L1394"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

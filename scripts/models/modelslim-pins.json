@@ -1,0 +1,187 @@
+[
+  {
+    "model": "deepseek-v4-flash-0731",
+    "label": "W8A8",
+    "repo": "Eco-Tech/DeepSeek-V4-Flash-0731-w8a8",
+    "revision": "ef626868ccb36e21f198d8f5f60680d592e1e87f",
+    "configSha256": "6c6cdc4a47e00e41137081429b95bd5c1cf91ba62e87309d1398431de7f4a8e1",
+    "descriptionSha256": "4838a071aa32923328521f2e28c384da36f5bfa4bbada5f54d093c99d9cc5909"
+  },
+  {
+    "model": "deepseek-v4-pro-0813",
+    "label": "W4A8",
+    "repo": "Eco-Tech/DeepSeek-V4-Pro-0813-w4a8",
+    "revision": "07cf04e0344200b6a5084ff23694c7b4be6a532e",
+    "configSha256": "94108a7575c4b784f985db673c585c9818de8581ff39305b93dcfed3c6e05948",
+    "descriptionSha256": "73b1cce3d21e96531034d0f30c85f9314d4fce20063f6929d4a0c6e171c79dd7"
+  },
+  {
+    "model": "deepseek-v4-pro",
+    "label": "W4A8",
+    "repo": "Eco-Tech/DeepSeek-V4-Pro-w4a8-mtp",
+    "revision": "a928a35043f35552d9e1aedfd40738bcd1eb294c",
+    "configSha256": "58e4957878ce39ed269c797ffec1b3e95ba9ab2bcbfe02fe6c0f17e0d9a3ecc2",
+    "descriptionSha256": "e97be478cbee74b0a3016e387164c3f179d55e9c22e10e9a720d4adbc80c19ad"
+  },
+  {
+    "model": "deepseek-v4-1-flash-1017",
+    "label": "W4A8",
+    "repo": "Eco-Tech/DeepSeek-V4.1-Flash-1017-w4a8",
+    "revision": "2701ad74996ab465759ea37e2e7df132709716e9",
+    "configSha256": "43d3b2bc55626893d59275b32e04068c0fc916f5c382eb91de73bdbade9c88f7",
+    "descriptionSha256": "1bc65590c213a620738477020127e99a8df5394cfec284198005df33d526178c"
+  },
+  {
+    "model": "deepseek-v4-1-flash-1017",
+    "label": "W8A8",
+    "repo": "Eco-Tech/DeepSeek-V4.1-Flash-1017-w8a8",
+    "revision": "12b85455a58c7df345c1abc43934624a76bac576",
+    "configSha256": "43d3b2bc55626893d59275b32e04068c0fc916f5c382eb91de73bdbade9c88f7",
+    "descriptionSha256": "2f4020a0a12daa621cfd2ff9d09a2c73e5674af7c624ef47df5c66796c3774bf"
+  },
+  {
+    "model": "glm-5.2",
+    "label": "W8A8",
+    "repo": "Eco-Tech/GLM-5.2-w8a8",
+    "revision": "e97ca3547016645d3d38d6d770f81c6e13d332d8",
+    "configSha256": "817f5fb39ca5d4c4b5648de89ca00deaea7537d8c2f130172a459252a05c1073",
+    "descriptionSha256": "3386f968cd7049fe95f896c1a1aeacaa5c1c0659ac2ed9a42cd783cc48ef29ba"
+  },
+  {
+    "model": "glm-5.2",
+    "label": "W8A8C8",
+    "repo": "Eco-Tech/GLM-5.2-w8a8c8",
+    "revision": "f000f00da88cb5238ed6b305617ca86b74eb8e0a",
+    "configSha256": "8620620900a34e1f64fccdece46949a9ea6b292a03d8ee1d4733ee5f118559f7",
+    "descriptionSha256": "26d619538da7eb16a3399e09a6108aa62027997d9755e1121d1619c41461d5c1"
+  },
+  {
+    "model": "glm-5-3-flash",
+    "label": "W8A8",
+    "repo": "Eco-Tech/GLM-5.3-Flash-w8a8",
+    "revision": "3121f187149ef2defa15f2b28adad10e272681d9",
+    "configSha256": "33e63ec7fe607658be712bd6dd3c16c6549960d8e7f0483d34b939881b55f943",
+    "descriptionSha256": "06da9cb1542eddc8748d1e7c3474ef2522a2d3f8946b71daddcee6ddcf11b137"
+  },
+  {
+    "model": "glm-5-3-flash",
+    "label": "W8A8",
+    "repo": "Eco-Tech/GLM-5.3-Flash-w8a8",
+    "revision": "9e55cbc8e2b19e20c63b08b916d2582f25a22504",
+    "configSha256": "33e63ec7fe607658be712bd6dd3c16c6549960d8e7f0483d34b939881b55f943",
+    "descriptionSha256": "9aae1f3c7657115b7e24294bf6d668f6ea062e2c8fe9eccad4a3862284fe665f"
+  },
+  {
+    "model": "glm-5.3",
+    "label": "W8A8C8",
+    "repo": "Eco-Tech/GLM-5.3-w8a8c8",
+    "revision": "4449d7b6573cb5d4bfe70d26a9f59a66c8705d43",
+    "configSha256": "ca8f2f47b07919a514c0ca223dc2ea2bc7445afaa5ac76c013a3784e096426ca",
+    "descriptionSha256": "ddff020caf4158859060a932e90c52339f6cf3274694ba3bb9f7bfc153ae2378"
+  },
+  {
+    "model": "kimi-k2.6",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Kimi-K2.6-w4a8",
+    "revision": "2de1ec2be30b634b1d44254426f772834160bb2f",
+    "configSha256": "83d3abc77267a7690e736d57be3b238b0231d143b5b76a7c77d19c107d1c4509",
+    "descriptionSha256": "ffd6529fdf219f8499d199ea27c4b7fa676c32f5401b04f7975de8fa4a1c1078"
+  },
+  {
+    "model": "kimi-k3",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Kimi-K3-w4a8",
+    "revision": "1cb9bd689fb9ff52c57eb3c6ad332386512417be",
+    "configSha256": "7430bb3fb1f9cf4eb17f76cb0641a9baf70da7b6052bc661b6b10ba8c111930d",
+    "descriptionSha256": "2527010d30a8696ed363b5d0f0bc5f780ffb119b520f4172a786a7ff5c6df4ce"
+  },
+  {
+    "model": "kimi-k3.1-pro",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Kimi-K3.1-Pro-w4a8",
+    "revision": "bc632341a53fb72bcb65fe7c1aab24a3a5990ada",
+    "configSha256": "aef78b673bd3f14ac9f46c3c4ed6aa290b665c665600ab5ff92e666c5549a9a8",
+    "descriptionSha256": "ece7a6b4f173dd7d294385394e41c22a2b241b38ae96f4665e38cdef75f80be5"
+  },
+  {
+    "model": "minimax-m3.1-flash",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Minimax-M3.1-Flash-w8a8",
+    "revision": "894defc750699f8bb30f292a052fd8010a67e7bb",
+    "configSha256": "9e4be56ff47cb5620248c20507c90d707125a5ba5a6faedc17d291064b00f64a",
+    "descriptionSha256": "65d57db0ed6e2411a149696d12f8b0eaceef373f102c44f52aa6d43e3faf2a2f"
+  },
+  {
+    "model": "qwen3-30b-a3b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3-30B-A3B-w8a8",
+    "revision": "19874a22b10b38aedc10d2c3d4b2b62adb24b7ac",
+    "configSha256": "39c0e8a6041b3647888f20449630c6269c4685194f4edfca89caeb8ea385c46d",
+    "descriptionSha256": "6e2fa90bf57fd6fe039c082625eb0e74d783b15225feea723cd289019a76dd5f",
+    "legacyIndex": true
+  },
+  {
+    "model": "qwen3.5-27b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.5-27B-w8a8-mtp",
+    "revision": "357103a3e72f590694fe9cc18404bb1f7d6b7c06",
+    "configSha256": "f8d190c5b89c1521220f935d2567a587d6e291ed69066a45a106560b05a2174c",
+    "descriptionSha256": "25692d6b6b2a68475c7c94f75f9966949648b0bc374470084476b7b5e159bf5d"
+  },
+  {
+    "model": "qwen3.5-397b-a17b",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Qwen3.5-397B-A17B-w4a8-mtp",
+    "revision": "e6bb77158938b056faf79f132f3ff66ab25ed3df",
+    "configSha256": "3ae7fa89c2f7d1354096418ddaf1331e9e0898a8ca11e804fb6dbaa087efb7da",
+    "descriptionSha256": "4863011e85c269ceb9fa3028ef5197ac71e793e17ea6a992e2ad6f695e9d6ca5"
+  },
+  {
+    "model": "qwen3.5-397b-a17b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.5-397B-A17B-w8a8-mtp",
+    "revision": "99f2a04549fc0de1f456a4092efaf70eaff803b3",
+    "configSha256": "3ae7fa89c2f7d1354096418ddaf1331e9e0898a8ca11e804fb6dbaa087efb7da",
+    "descriptionSha256": "060a959a44c1fe326e5025a151352d2d004fa6dc74a77b7e9eb18e06fe0df635"
+  },
+  {
+    "model": "qwen3.6-27b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.6-27B-w8a8",
+    "revision": "07abcfc8473691b3aa614006aa52a014b88565ef",
+    "configSha256": "69db4eb7196bc8190813231b3018ca05d8c2e3abc7b1af19d55c157af44a9d9c",
+    "descriptionSha256": "17d2e9c503d948eb4684338a591adfbf389f26168a1a2d93f62bfafcc5bd1b89"
+  },
+  {
+    "model": "qwen3.6-35b-a3b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.6-35B-A3B-w8a8",
+    "revision": "1a118d717bcbd59480f4a110fe22181d21711b4d",
+    "configSha256": "93a4693fa9d8392fbfccd4b3c9873f4bfdcb14fdede978b123d07d19675efe99",
+    "descriptionSha256": "049331a167909d4223126199c7879ca5b58d78fa34439cf99977266081555dde"
+  },
+  {
+    "model": "qwen3.8-27b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.8-27B-w8a8",
+    "revision": "0bbbd646baf2487b33d9bf1da294448de656218b",
+    "configSha256": "191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab",
+    "descriptionSha256": "ae7835acbab2264a4e9940e1b45507fdc80be75b527fec2dbc21f0701c7c178b"
+  },
+  {
+    "model": "qwen3.8-flash-next",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Qwen3.8-Flash-Next-w4a8",
+    "revision": "7d8d9dcf129d196d771f1e3ce100dbf6df9b6fb3",
+    "configSha256": "889658f2508e8c61d409b02e70e0d78d8d4452ec65aaafbe129805d213d2e74b",
+    "descriptionSha256": "9e78dfb89a8def672043c859ecd4c37e42db5479d0facf3d0c5df6f5631a0341"
+  },
+  {
+    "model": "qwen3.8-flash-next",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.8-Flash-Next-w8a8-mtp",
+    "revision": "66f596e6e0b406b217c413c3b8ee20c944aad35d",
+    "configSha256": "889658f2508e8c61d409b02e70e0d78d8d4452ec65aaafbe129805d213d2e74b",
+    "descriptionSha256": "6f2aab880ad9ef1db24977eb49bb2baa6d72442c25222235708258b4f3aa23bc"
+  }
+]

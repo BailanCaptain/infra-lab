@@ -1,0 +1,36 @@
+pageId: size-40a1c2ca47b8
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  KVPPConfig.size 在四版本窗口中完全稳定：默认 1（关闭），开启 enable_kvpp 后统一按 TP × PCP 自动派生且对象冻结，owner_rank 统一按 pcp_rank × TP + tp_rank 切分，每卡固定留 2 层 scratch 缓冲。
+matrix:
+  - aspect: 字段定义与派生公式
+    cells:
+      releases/v0.30.0: "`KVPPConfig.size: int = 1`（`ascend_config.py#L68`），开启 `enable_kvpp` 时派生 `TP × PCP` [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L71`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L73`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L73`）"
+  - aspect: 归属计算与校验门槛
+    cells:
+      releases/v0.30.0: "`divmod(层数, size)` + `owner = pcp_rank × TP + tp_rank`；eager / `PIECEWISE` + `DCP=1` + 非混合 MLA"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "同 `v0.30.0`，且连接器白名单新增 `MooncakePushConnector` [C3]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 跨四版本升级 `KVPPConfig.size` 的容量估算公式（`L / (ceil(L / size) + 2)`）与分层归属规则保持完全一致。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L64-L109"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L68-L115"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L70-L118"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L70-L118"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

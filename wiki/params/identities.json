@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "bindings": [
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/model_loader/rfork/rfork_loader.py",
+      "class": "",
+      "json_path": "additional_config[\"layer_sharding\"]",
+      "role": "not-param"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "SparseKVOffloadConfig",
+      "json_path": "additional_config[\"sparse_kv_offload_config\"][\"use_fused_overlap\"]",
+      "pageId": "use-fused-overlap-75a180fff6ab",
+      "role": "definition"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py",
+      "class": "YuanrongConfig",
+      "json_path": "YuanrongConfig[\"use_layerwise\"]",
+      "pageId": "use-layerwise-b475778cd352",
+      "role": "definition"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "AscendConfig",
+      "json_path": "additional_config[\"runtime_config_path\"]",
+      "pageId": "runtime-config-abb228bbf148",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "SharedEngramConfig",
+      "json_path": "additional_config[\"shared_engram\"][\"backend\"]",
+      "pageId": "shared-engram-31bf0d820403",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "SharedEngramConfig",
+      "json_path": "additional_config[\"shared_engram\"][\"endpoint\"]",
+      "pageId": "shared-engram-31bf0d820403",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "SharedEngramConfig",
+      "json_path": "additional_config[\"shared_engram\"][\"capacity\"]",
+      "pageId": "shared-engram-31bf0d820403",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "SharedEngramConfig",
+      "json_path": "additional_config[\"shared_engram\"][\"library_path\"]",
+      "pageId": "shared-engram-31bf0d820403",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "SharedEngramConfig",
+      "json_path": "additional_config[\"shared_engram\"][\"listen_port\"]",
+      "pageId": "shared-engram-31bf0d820403",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "SharedEngramConfig",
+      "json_path": "additional_config[\"shared_engram\"][\"local_comm_res\"]",
+      "pageId": "shared-engram-31bf0d820403",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "SharedEngramConfig",
+      "json_path": "additional_config[\"shared_engram\"][\"endpoints\"]",
+      "pageId": "shared-engram-31bf0d820403",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "QuantizedAllReduceConfig",
+      "json_path": "additional_config[\"quantized_all_reduce_config\"][\"enable\"]",
+      "pageId": "quantized-all-reduce-config-3cc69e492011",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "QuantizedAllReduceConfig",
+      "json_path": "additional_config[\"quantized_all_reduce_config\"][\"min_numel\"]",
+      "pageId": "quantized-all-reduce-config-3cc69e492011",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "QuantizedAllReduceConfig",
+      "json_path": "additional_config[\"quantized_all_reduce_config\"][\"quant_dtype\"]",
+      "pageId": "quantized-all-reduce-config-3cc69e492011",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "ExpertOffloadConfig",
+      "json_path": "additional_config[\"expert_offload_config\"][\"enabled\"]",
+      "pageId": "expert-offload-config-5bf72137ecdd",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "ExpertOffloadConfig",
+      "json_path": "additional_config[\"expert_offload_config\"][\"num_device_experts\"]",
+      "pageId": "expert-offload-config-5bf72137ecdd",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "ExpertOffloadConfig",
+      "json_path": "additional_config[\"expert_offload_config\"][\"protected_positions\"]",
+      "pageId": "expert-offload-config-5bf72137ecdd",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "ExpertOffloadConfig",
+      "json_path": "additional_config[\"expert_offload_config\"][\"suffix_experts\"]",
+      "pageId": "expert-offload-config-5bf72137ecdd",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "FinegrainedTPConfig",
+      "json_path": "additional_config[\"finegrained_tp_config\"][\"oproj_tensor_parallel_size\"]",
+      "pageId": "finegrained-tp-config-05b83fcdcf7d",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "FinegrainedTPConfig",
+      "json_path": "additional_config[\"finegrained_tp_config\"][\"lmhead_tensor_parallel_size\"]",
+      "pageId": "finegrained-tp-config-05b83fcdcf7d",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "FinegrainedTPConfig",
+      "json_path": "additional_config[\"finegrained_tp_config\"][\"embedding_tensor_parallel_size\"]",
+      "pageId": "finegrained-tp-config-05b83fcdcf7d",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "FinegrainedTPConfig",
+      "json_path": "additional_config[\"finegrained_tp_config\"][\"mlp_tensor_parallel_size\"]",
+      "pageId": "finegrained-tp-config-05b83fcdcf7d",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "FinegrainedTPConfig",
+      "json_path": "additional_config[\"finegrained_tp_config\"][\"shared_expert_tensor_parallel_size\"]",
+      "pageId": "finegrained-tp-config-05b83fcdcf7d",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "FinegrainedTPConfig",
+      "json_path": "additional_config[\"finegrained_tp_config\"][\"qkv_iproj_tensor_parallel_size\"]",
+      "pageId": "finegrained-tp-config-05b83fcdcf7d",
+      "role": "reference"
+    },
+    {
+      "repo": "vllm-ascend",
+      "file": "vllm_ascend/ascend_config.py",
+      "class": "FinegrainedTPConfig",
+      "json_path": "additional_config[\"finegrained_tp_config\"][\"gproj_tensor_parallel_size\"]",
+      "pageId": "finegrained-tp-config-05b83fcdcf7d",
+      "role": "reference"
+    }
+  ]
+}

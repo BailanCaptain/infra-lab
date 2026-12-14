@@ -1,0 +1,14 @@
+mode: native-svg
+id: kv-cache-cpu-offload-fig-host-swap
+caption: >-
+  KV Cache CPU Offload 三流异步时间线与 v0.30.0 双 Spec 主机内存布局：上半区用计算流、D2H 备份流与 H2D 搬回流三条并行轨道展示计算事件同步、后台重叠拷贝、源页覆写等待护栏及请求 B 挂起 WAITING_FOR_REMOTE_KVS 的至少一步等待；下半区并排画出 CPU-only（NPUOffloadingSpec 执行组共用 cpu_bytes_to_use 预算的私有锁页张量）与多层共享 mmap（NPUTieringOffloadingSpec SharedOffloadRegion + 纯 MLA 去重边界）。
+size: [900, 490]
+pins:
+  - source: 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1016-L1060'
+    symbols: ['get_num_new_matched_tokens']
+  - source: 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1464-L1560'
+    symbols: ['_build_store_jobs']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/npu.py#L41-L65'
+    symbols: ['NPUOffloadingSpec', 'NPUTieringOffloadingSpec', 'create_worker']
+  - source: 'vllm@ced6857a:vllm/v1/kv_offload/cpu/spec.py#L94-L135'
+    symbols: ['cpu_bytes_to_use', 'blocks_per_chunk', 'num_chunks']

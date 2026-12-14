@@ -1,0 +1,43 @@
+pageId: finegrained-tp-config-05b83fcdcf7d
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  `finegrained_tp_config` 在四版本中持续存在且均要求图模式子键配套 `recompute_scheduler_enable=true` 与 `PreemptOffloadConnector`；v0.30.0 含 4 键（默认 0，超图容量静默重置为 0），v0.32.0rc 将默认值与重置目标规范为 1（保留 0 为禁用别名），v0.34.0 与 main 扩至 7 键并对三个新子键的超图容量改为硬报错 `ValueError`。
+matrix:
+  - aspect: 子键集合与默认值
+    cells:
+      releases/v0.30.0: "4 个子键（`oproj`、`lmhead`、`embedding`、`mlp`），默认值均为 `0`"
+      releases/v0.32.0rc: "仍为 4 个子键，默认值规范为 `1`（对齐上游 `ParallelConfig`，兼容旧配置传 `0`）"
+      releases/v0.34.0: "扩至 7 个子键（默认 `1`）：新增 `shared_expert_tensor_parallel_size`、`qkv_iproj_tensor_parallel_size`、`gproj_tensor_parallel_size` [C3]"
+      main: "同 `v0.34.0`，维持 7 个子键与相同前置校验链"
+  - aspect: 图捕获容量不足时的处理策略
+    cells:
+      releases/v0.30.0: "已计算 `max_step` 与最大捕获档位比对：`oproj`/`mlp` 超限时打告警并静默重置回 `0`"
+      releases/v0.32.0rc: "延续 `max_step` 比对，`oproj`/`mlp` 超限时告警并静默重置回 `1`"
+      releases/v0.34.0: "旧键 `oproj`/`mlp` 超限仍告警重置回 `1`；新增 `shared_expert`/`gproj`/Kimi `qkv_iproj` 分支超限时直接抛 `ValueError`"
+      main: "同 `v0.34.0`"
+  - aspect: 重算调度与抢占卸载联动
+    cells:
+      releases/v0.30.0: "`oproj`/`mlp` 强制要求 `scheduler_config.recompute_scheduler_enable=true` 与组合连接器挂载 `PreemptOffloadConnector`"
+      releases/v0.32.0rc: "延续相同双重硬要求"
+      releases/v0.34.0: "通过 `requires_graph()` 扩展覆盖全部图模式子键（含 `shared_expert`/`gproj`/Kimi `qkv_iproj`）"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级到 `v0.32.0rc` 及以上时，各子键默认值与图容量不足时的静默重置值均从 `0` 改为 `1`，但历史脚本里的 `0` 仍被容忍为“禁用”。
+  - `shared_expert_tensor_parallel_size`、`qkv_iproj_tensor_parallel_size` 与 `gproj_tensor_parallel_size` 仅在 `v0.34.0` 及 `main` 可用；切勿回填到 `v0.30.0` / `v0.32.0rc`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1322-L1435"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1320-L1430"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1455-L1640"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1481-L1669"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

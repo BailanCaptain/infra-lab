@@ -1,0 +1,259 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 790" width="1160" height="790" role="img" aria-label="计划摘流与突然故障双路径恢复时序图：左栏为双场景判据、探针与退出码速查梯及流式交付与四项验收契约，右栏为 LB/编排控制面、API Server、EngineCore/Worker 与监控探针四角色生命线时序" font-family="var(--font-sans)">
+  <title>计划摘流 vs 突然故障：双路径恢复时序、探针状态码与回滚边界（v0.30.0 主基线）</title>
+  <desc>T2 双栏协议时序图：左栏对比计划下线与突然故障判据，列出 /health 200、准入/核心挂 503、EngineDeadError 500 与 SIGTERM 超时强杀四档速查梯，以及流式半截输出二选一契约与四项恢复验收标准；右栏以 LB/编排控制面、API Server、EngineCore/Worker、监控探针四条纵轴生命线、彩色激活柱、四段编号阶段色带、实线同步与虚线异步箭头，呈现优雅摘流、迁移接管同步屏障、死信上报隔离、续传/限流重试分支与两级恢复里程碑全链路。</desc>
+  <defs>
+    <marker id="irf-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="irf-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="irf-arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Title & Compact Semantic Legend -->
+  <text x="16" y="25" font-size="16.5" font-weight="700" fill="#17211f">计划摘流 vs 突然故障：双路径恢复时序、探针与回滚边界（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12" fill="#66716d">左栏速查判据与状态码 · 右栏 4 角色控制面/数据面生命线</text>
+
+  <rect x="14" y="34" width="1132" height="26" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
+  <line x1="24" y1="47" x2="48" y2="47" stroke="#4c65b6" stroke-width="2" marker-end="url(#irf-arr-i)"/>
+  <text x="54" y="51" font-size="12" fill="#3a4f93">同步调用 / 探针</text>
+  <line x1="154" y1="47" x2="178" y2="47" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#irf-arr-t)"/>
+  <text x="184" y="51" font-size="12" fill="#065f56">异步回传 / 就绪</text>
+  <line x1="286" y1="47" x2="310" y2="47" stroke="#b54237" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#irf-arr-r)"/>
+  <text x="316" y="51" font-size="12" fill="#8f3229">故障死信 / 异常</text>
+  <rect x="420" y="40" width="16" height="14" rx="3" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="442" y="51" font-size="12" fill="#3a4f93">同步屏障 / 分支</text>
+  <rect x="546" y="40" width="10" height="14" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="562" y="51" font-size="12" fill="#936300">激活柱</text>
+  <path d="M610 42 L620 52 M620 42 L610 52" stroke="#b54237" stroke-width="2.2"/>
+  <text x="626" y="51" font-size="12" fill="#8f3229">进程失联 / 显存不可读</text>
+  <text x="1134" y="51" text-anchor="end" font-size="12" fill="#66716d">图不表示绝对耗时 · 算账见上文</text>
+
+  <!-- ==================== LEFT PANEL: (a) CRITERIA, STATUS & CONTRACT LADDER (x=14..364) ==================== -->
+  <rect x="14" y="68" width="350" height="710" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="14" y="68" width="350" height="32" rx="9" fill="#ece9df"/>
+  <rect x="14" y="88" width="350" height="12" fill="#ece9df"/>
+  <line x1="14" y1="100" x2="364" y2="100" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="28" y="89" font-size="14" font-weight="700" fill="#17211f">(a) 双场景判据、状态码与交付契约速查</text>
+
+  <!-- Scenario Card A: Planned Drain -->
+  <rect x="26" y="110" width="326" height="76" rx="7" fill="#ddf4ef" fill-opacity="0.65" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="36" y="120" width="22" height="20" rx="4" fill="#087f73"/>
+  <text x="47" y="134.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">A</text>
+  <text x="66" y="135" font-size="13" font-weight="700" fill="#065f56">计划下线（优雅摘流 · 显存可读）</text>
+  <text x="36" y="157" font-size="12" font-weight="700" fill="#8f3229">默认 --shutdown-timeout=0 立即中止在途</text>
+  <text x="36" y="176" font-size="12" fill="#17211f">设 &gt;0：摘流拒新单，等在途吐完或确认交接</text>
+
+  <!-- Scenario Card B: Sudden Failure -->
+  <rect x="26" y="194" width="326" height="76" rx="7" fill="#fff0e9" fill-opacity="0.72" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="36" y="204" width="22" height="20" rx="4" fill="#b54237"/>
+  <text x="47" y="218.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">B</text>
+  <text x="66" y="219" font-size="13" font-weight="700" fill="#8f3229">突然故障（失联 · 本地显存未必可读）</text>
+  <text x="36" y="241" font-size="12" fill="#17211f">稳定版单卡退出须隔离整套 TP/EP 通信域</text>
+  <text x="36" y="260" font-size="12" fill="#4d5652">查异地/持久化态：续传、限流重试或返错</text>
+
+  <!-- Section Title: 4-Rung Probe / Admission / Exit Ladder -->
+  <text x="26" y="294" font-size="12.5" font-weight="700" fill="#17211f">探针、准入与退出信号速查梯（v0.30.0）：</text>
+
+  <!-- Rung 1: 200 -->
+  <rect x="26" y="304" width="326" height="56" rx="7" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="36" y="313" width="42" height="20" rx="4" fill="#087f73"/>
+  <text x="57" y="327.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">200</text>
+  <text x="86" y="328" font-size="12.5" font-weight="700" fill="#065f56">GET /health 核心进程存活</text>
+  <text x="36" y="349" font-size="12" fill="#4d5652">仅检 EngineCore 存活，不验缓存温热与路由</text>
+
+  <!-- Rung 2: 503 -->
+  <rect x="26" y="368" width="326" height="56" rx="7" fill="#fff4cf" fill-opacity="0.68" stroke="#c78300" stroke-width="1.2"/>
+  <rect x="36" y="377" width="42" height="20" rx="4" fill="#c78300"/>
+  <text x="57" y="391.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">503</text>
+  <text x="86" y="392" font-size="12.5" font-weight="700" fill="#936300">准入卸荷 / 探针核心退出</text>
+  <text x="36" y="413" font-size="12" fill="#17211f">超排队上限拒单，或 /health 遇核心退出</text>
+
+  <!-- Rung 3: 500 -->
+  <rect x="26" y="432" width="326" height="56" rx="7" fill="#e8edff" fill-opacity="0.65" stroke="#4c65b6" stroke-width="1.2"/>
+  <rect x="36" y="441" width="42" height="20" rx="4" fill="#4c65b6"/>
+  <text x="57" y="455.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">500</text>
+  <text x="86" y="456" font-size="12.5" font-weight="700" fill="#3a4f93">业务请求遇 EngineDeadError</text>
+  <text x="36" y="477" font-size="12" fill="#17211f">非流式返 500；流式推错帧 + 5s 看门狗停服</text>
+
+  <!-- Rung 4: KILL -->
+  <rect x="26" y="496" width="326" height="56" rx="7" fill="#fff0e9" fill-opacity="0.72" stroke="#b54237" stroke-width="1.2"/>
+  <rect x="36" y="505" width="42" height="20" rx="4" fill="#b54237"/>
+  <text x="57" y="519.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">KILL</text>
+  <text x="86" y="520" font-size="12.5" font-weight="700" fill="#8f3229">SIGTERM 超时 → 强杀进程树</text>
+  <text x="36" y="541" font-size="12" fill="#17211f">宽限满调 kill_process_tree；无在途退出码 0</text>
+
+  <!-- Card C: Streaming Output Contract -->
+  <rect x="26" y="564" width="326" height="94" rx="7" fill="#f7e7f2" fill-opacity="0.45" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="36" y="585" font-size="12.5" font-weight="700" fill="#7a3a6a">流式半截输出契约（二选一，严禁盲拼）</text>
+  <text x="36" y="607" font-size="12" fill="#17211f">• 整次重来：作废旧片段，用新尝试整段替换</text>
+  <text x="36" y="627" font-size="12" fill="#17211f">• 验证续传：按协议断点接续并做去重校验</text>
+  <text x="36" y="647" font-size="12" fill="#7a3a6a">• 工具调用：带幂等 ID，防扣款/写入重放</text>
+
+  <!-- Card D: 4-Point Acceptance & Peer Restart Guard -->
+  <rect x="26" y="668" width="326" height="98" rx="7" fill="#ece9df" fill-opacity="0.68" stroke="#66716d" stroke-width="1.2"/>
+  <text x="36" y="689" font-size="12.5" font-weight="700" fill="#17211f">恢复闭环四项验收（非“容器绿了”）</text>
+  <text x="36" y="711" font-size="12" fill="#17211f">① 原请求失败/超时 ② 重试放大算力与读账</text>
+  <text x="36" y="731" font-size="12" fill="#17211f">③ 输出无重复/截断 ④ 新窗口 SLO 重达标</text>
+  <text x="36" y="753" font-size="12" font-weight="700" fill="#8f3229">P/D 同 IP 重启须先清旧句柄再重握手</text>
+
+  <!-- ==================== RIGHT PANEL: (b) 4-ACTOR DUAL-PATH SEQUENCE (x=378..1146) ==================== -->
+  <rect x="378" y="68" width="768" height="710" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="378" y="68" width="768" height="32" rx="9" fill="#ece9df"/>
+  <rect x="378" y="88" width="768" height="12" fill="#ece9df"/>
+  <line x1="378" y1="100" x2="1146" y2="100" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="392" y="89" font-size="14" font-weight="700" fill="#17211f">(b) 计划摘流与突然故障双路径恢复时序（4 角色生命线 · v0.30.0 主基线）</text>
+
+  <!-- Phase Background Bands (drawn behind lifelines for clean layering) -->
+  <rect x="388" y="164" width="748" height="136" rx="7" fill="#ddf4ef" fill-opacity="0.28" stroke="#087f73" stroke-opacity="0.45" stroke-width="1"/>
+  <rect x="388" y="308" width="748" height="118" rx="7" fill="#e8edff" fill-opacity="0.28" stroke="#4c65b6" stroke-opacity="0.45" stroke-width="1"/>
+  <rect x="388" y="456" width="748" height="138" rx="7" fill="#fff0e9" fill-opacity="0.42" stroke="#b54237" stroke-opacity="0.45" stroke-width="1"/>
+  <rect x="388" y="602" width="748" height="166" rx="7" fill="#f7e7f2" fill-opacity="0.30" stroke="#9a4b86" stroke-opacity="0.45" stroke-width="1"/>
+
+  <!-- 4 Actor Headers (y=110..154) -->
+  <rect x="390" y="110" width="138" height="44" rx="7" fill="#ece9df" stroke="#66716d" stroke-width="1.4"/>
+  <text x="459" y="129" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">LB / 编排控制面</text>
+  <text x="459" y="146" text-anchor="middle" font-size="12" fill="#4d5652">流量摘除与容器编排</text>
+
+  <rect x="572" y="110" width="152" height="44" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="648" y="129" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">API Server</text>
+  <text x="648" y="146" text-anchor="middle" font-size="12" fill="#4d5652">AsyncLLM / 信号</text>
+
+  <rect x="766" y="110" width="172" height="44" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="852" y="129" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">EngineCore / Worker</text>
+  <text x="852" y="146" text-anchor="middle" font-size="12" fill="#4d5652">Scheduler / NPU 执行</text>
+
+  <rect x="982" y="110" width="148" height="44" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="1056" y="129" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">监控探针</text>
+  <text x="1056" y="146" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">/health · /metrics</text>
+
+  <!-- Vertical Dashed Lifelines (EngineCore breaks at death X in Phase 3 and resumes on new instance in Phase 4) -->
+  <g stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="5 4">
+    <line x1="459" y1="154" x2="459" y2="764"/>
+    <line x1="648" y1="154" x2="648" y2="764"/>
+    <line x1="852" y1="154" x2="852" y2="518"/>
+    <line x1="852" y1="672" x2="852" y2="735"/>
+    <line x1="1056" y1="154" x2="1056" y2="764"/>
+  </g>
+
+  <!-- ==================== PHASE 1: PLANNED DRAIN START ==================== -->
+  <circle cx="405" cy="180" r="10" fill="#087f73"/>
+  <text x="405" y="184.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="422" y="184" font-size="12.5" font-weight="700" fill="#065f56">路径 A · 计划摘流：停接新单与 SIGTERM 宽限期（--shutdown-timeout）</text>
+
+  <rect x="453" y="198" width="12" height="28" rx="3" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
+  <rect x="642" y="204" width="12" height="86" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="846" y="228" width="12" height="62" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+
+  <line x1="465" y1="212" x2="640" y2="212" stroke="#4c65b6" stroke-width="2" marker-end="url(#irf-arr-i)"/>
+  <text x="552" y="205" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">摘除路由 → 编排发 SIGTERM</text>
+
+  <line x1="654" y1="236" x2="844" y2="236" stroke="#4c65b6" stroke-width="2" marker-end="url(#irf-arr-i)"/>
+  <text x="749" y="229" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">shutdown(timeout)</text>
+  <text x="749" y="253" text-anchor="middle" font-size="12" fill="#4d5652">转发 SIGTERM 给核心</text>
+
+  <rect x="470" y="244" width="166" height="46" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="553" y="263" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">timeout=0（默认 abort）</text>
+  <text x="553" y="281" text-anchor="middle" font-size="12" fill="#8f3229">finish_requests 立即中止</text>
+
+  <rect x="866" y="244" width="180" height="46" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="956" y="263" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">timeout&gt;0（drain）</text>
+  <text x="956" y="281" text-anchor="middle" font-size="12" fill="#17211f">拒晚到 ADD，自然完结</text>
+
+  <!-- ==================== PHASE 2: SYNC BARRIER & SAFE RELEASE ==================== -->
+  <circle cx="405" cy="322" r="10" fill="#4c65b6"/>
+  <text x="405" y="326.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <text x="422" y="326" font-size="12.5" font-weight="700" fill="#3a4f93">路径 A · 同步屏障（迁移接管确认）与安全放块退出</text>
+
+  <rect x="453" y="337" width="12" height="26" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="846" y="337" width="12" height="58" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="642" y="382" width="12" height="36" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="1050" y="396" width="12" height="22" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+
+  <rect x="472" y="337" width="366" height="26" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4" stroke-dasharray="5 3"/>
+  <text x="655" y="354.5" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">同步屏障（若迁移）：先收接收方“容量够、KV 全、已接管”回执</text>
+
+  <line x1="844" y1="391" x2="656" y2="391" stroke="#087f73" stroke-width="1.9" stroke-dasharray="5 3" marker-end="url(#irf-arr-t)"/>
+  <text x="750" y="385" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">_free_request 排空 → 退 0</text>
+
+  <rect x="470" y="390" width="166" height="26" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+  <text x="553" y="407" text-anchor="middle" font-size="12" fill="#8f3229">超时 → kill_process_tree</text>
+
+  <line x1="1048" y1="410" x2="656" y2="410" stroke="#4c65b6" stroke-width="1.9" marker-end="url(#irf-arr-i)"/>
+  <rect x="866" y="399" width="174" height="21" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="953" y="413.5" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">GET /metrics 核在途归零</text>
+
+  <!-- ==================== SCENARIO DIVIDER ==================== -->
+  <line x1="388" y1="438" x2="1136" y2="438" stroke="#b54237" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <rect x="598" y="427" width="328" height="22" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="762" y="442" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">路径 B：突然故障（掉电 / NPU 报错 / 进程强杀）</text>
+
+  <!-- ==================== PHASE 3: SUDDEN FAILURE & ISOLATION ==================== -->
+  <circle cx="405" cy="472" r="10" fill="#b54237"/>
+  <text x="405" y="476.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">3</text>
+  <text x="422" y="476" font-size="12.5" font-weight="700" fill="#8f3229">路径 B · 死信上报、/health 503 与整组故障域隔离</text>
+
+  <rect x="846" y="486" width="12" height="24" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="642" y="492" width="12" height="92" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="1050" y="530" width="12" height="54" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="453" y="542" width="12" height="44" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+
+  <!-- EngineCore Lifeline Termination Mark X -->
+  <path d="M844 510 L860 526 M860 510 L844 526" stroke="#b54237" stroke-width="2.6"/>
+  <rect x="868" y="492" width="166" height="22" rx="4" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+  <text x="951" y="507" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">✕ 进程死 · 显存失联</text>
+
+  <line x1="844" y1="500" x2="656" y2="500" stroke="#b54237" stroke-width="1.9" stroke-dasharray="5 3" marker-end="url(#irf-arr-r)"/>
+  <text x="750" y="494" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">ENGINE_CORE_DEAD / 哨兵</text>
+  <text x="750" y="517" text-anchor="middle" font-size="12" fill="#66716d">engine_dead=True · 5s 停服</text>
+
+  <line x1="1048" y1="544" x2="656" y2="544" stroke="#4c65b6" stroke-width="1.9" marker-end="url(#irf-arr-i)"/>
+  <rect x="794" y="533" width="116" height="20" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="852" y="547" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">GET /health</text>
+
+  <line x1="656" y1="572" x2="1048" y2="572" stroke="#b54237" stroke-width="1.9" stroke-dasharray="5 3" marker-end="url(#irf-arr-r)"/>
+  <rect x="746" y="561" width="212" height="20" rx="4" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+  <text x="852" y="575" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">HTTP 503 (EngineDeadError)</text>
+
+  <line x1="640" y1="556" x2="467" y2="556" stroke="#b54237" stroke-width="1.9" stroke-dasharray="5 3" marker-end="url(#irf-arr-r)"/>
+  <text x="554" y="549" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">返 500 / 流式断流</text>
+  <text x="554" y="573" text-anchor="middle" font-size="12" fill="#4d5652">LB 隔离整组 TP/EP 域</text>
+
+  <!-- ==================== PHASE 4: FALLBACK / RETRY & REPLACEMENT GATE ==================== -->
+  <circle cx="405" cy="618" r="10" fill="#9a4b86"/>
+  <text x="405" y="622.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">4</text>
+  <text x="422" y="622" font-size="12.5" font-weight="700" fill="#7a3a6a">路径 B · 故障回滚 / 重试分支与替代实例全链路就绪验收</text>
+
+  <rect x="453" y="634" width="12" height="122" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="642" y="680" width="12" height="48" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="846" y="674" width="12" height="24" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1050" y="704" width="12" height="24" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+
+  <!-- Fallback / Retry Branch Card -->
+  <rect x="472" y="634" width="162" height="124" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="553" y="652" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">回滚 / 重试二选一</text>
+  <text x="480" y="673" font-size="12" font-weight="700" fill="#065f56">✓ 有异地完整态：</text>
+  <text x="480" y="691" font-size="12" fill="#17211f">断点续传（清旧句柄）</text>
+  <text x="480" y="713" font-size="12" font-weight="700" fill="#8f3229">✗ 无可续状态：</text>
+  <text x="480" y="731" font-size="12" fill="#17211f">退避限流重试或返错</text>
+  <text x="480" y="749" font-size="12" fill="#66716d">同源 ID 防重试雪崩</text>
+
+  <!-- New Replacement Instance Creation -->
+  <rect x="766" y="634" width="172" height="38" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="852" y="650" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">新替代实例冷启动</text>
+  <text x="852" y="666" text-anchor="middle" font-size="12" fill="#17211f">建链→载权→试跑录图</text>
+
+  <line x1="844" y1="690" x2="656" y2="690" stroke="#087f73" stroke-width="1.9" stroke-dasharray="5 3" marker-end="url(#irf-arr-t)"/>
+  <text x="750" y="684" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">EngineCoreReadyResponse</text>
+
+  <line x1="1048" y1="716" x2="656" y2="716" stroke="#4c65b6" stroke-width="1.9" marker-end="url(#irf-arr-i)"/>
+  <rect x="770" y="705" width="164" height="20" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="852" y="719" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">GET /health → 200</text>
+
+  <!-- Two-Stage Recovery Milestones -->
+  <rect x="654" y="735" width="476" height="25" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="892" y="751.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">里程碑：真实路由代表单通过→计回产能；积压清零+新窗 SLO 达标→恢复闭环</text>
+</svg>

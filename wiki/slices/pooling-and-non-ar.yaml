@@ -1,0 +1,51 @@
+pageId: pooling-and-non-ar
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  昇腾四族硬件的 Pooling 掩码分岔（A2/A3/950DT 双向返 None 走 npu_fusion_attention、310P 构造全零 FRACTAL_NZ 掩码）、Encoder-Decoder 整段交叉注意力 KV 写入与 platform.py 图模式降级至 PIECEWISE/NONE，以及上游生成式评分与语音上传/实时转写契约在四版本间保持稳定；v0.32.0rc 起全面切换至 MRV2（v0.34.0/main 删除 model_runner_v1.py），attention_v1.py 亦针对 prefill_no_cache 与 shared_kv 细化了 ENCODER_DECODER 判据。
+matrix:
+  - aspect: 昇腾 Pooling 注意力掩码与执行器
+    cells:
+      releases/v0.30.0: "A2/A3/950DT 双向返回 `None` 走 `npu_fusion_attention`，310P 构造全零 `FRACTAL_NZ` 掩码；`model_runner_v1` 跳过 `compute_logits` 直入 `_pool()` [C1][C2]"
+      releases/v0.32.0rc: "延续双向 `None` 与 310P `FRACTAL_NZ` 掩码分岔；`MRV2` 与 `worker/v1/` 并存 [C5]"
+      releases/v0.34.0: "移除 `MRV1`，统一由 `MRV2` 承接 Pooling；`attention_v1.py` 保留双向非因果分支并细化 `prefill_no_cache` 判据 [C8]"
+      main: "同 `v0.34.0` [C11]"
+  - aspect: Encoder-Decoder 交叉注意力与图模式降级
+    cells:
+      releases/v0.30.0: "`attention_v1.py` 特判 `AttentionType.ENCODER_DECODER` 不按解码步截断 KV；`platform.py` 强制将 `FULL*` 图模式降级回 `PIECEWISE` 或 `NONE` [C3][C4]"
+      releases/v0.32.0rc: "延续完整交叉注意力 KV 写入与 `platform.py` 图模式降级 [C6][C7]"
+      releases/v0.34.0: "延续 `ENCODER_DECODER` 特判与 `platform.py` 图模式降级 [C9][C10]"
+      main: "同 `v0.34.0` [C12][C13]"
+  - aspect: 生成式评分与语音上传 / 实时转写
+    cells:
+      releases/v0.30.0: "`/generative_scoring` 按 `items` 数做准入检查并限 64 位有符号 `priority`；语音上传限量读取、默认 `600s` 与 `256 MiB` 解码上限，支持 `diarized_json`（非流式）"
+      releases/v0.32.0rc: "延续 `/generative_scoring`、`CLSPool`/`MeanPool` `is_partial_prefill()` 拦截与语音 `diarized_json`"
+      releases/v0.34.0: "同 `v0.32.0rc`"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 四版本均保持 `CLSPool`/`MeanPool` 不支持分块预填充与 `is_encoder_decoder` 自动降级图模式的安全约束；升级至 `v0.34.0`/`main` 后无需调整 `--runner pooling` 或 `/generative_scoring` 请求协议。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_mask.py#L57-L70"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2624-L2638"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1189-L1196"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1231-L1247"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/attention_mask.py#L57-L70"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/attention_v1.py#L1220-L1235"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1385-L1405"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/attention_mask.py#L57-L70"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/attention_v1.py#L1280-L1300"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1600-L1620"
+  - "vllm-ascend@9228f19e:vllm_ascend/attention/attention_mask.py#L57-L70"
+  - "vllm-ascend@9228f19e:vllm_ascend/attention/attention_v1.py#L1280-L1300"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1600-L1620"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

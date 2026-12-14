@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 424" width="900" height="424" role="img" aria-label="分层命中的教学示意：假设主机内存有段 1、段 2，磁盘或远端有段 3，段 4 未命中、自己计算。箭头表示查询与恢复的逻辑方向；是否逐层探测、远端数据是否经过主机内存由外部 LMCache 实现决定，本图的 pins 只证明连接器的查询、加载与保存接口。">
+  <title>分层命中的教学示意：假设主机内存有段 1、段 2，磁盘或远端有段 3，段 4 未命中、自己计算。箭头表示查询与恢复的逻辑方向；是否逐层探测、远端数据是否经过主机内存由外部 LMCache 实现决定，本图的 pins 只证明连接器的查询、加载与保存接口。</title>
+  <defs><marker id="lmcache-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="lmcache-ah-kv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-kv, #4c65b6)"/></marker></defs>
+  <rect x="20" y="60" width="860" height="92" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="48" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">显存（本实例）</text>
+  <rect x="20" y="186" width="860" height="92" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="174" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">LMCache 主机内存层</text>
+  <rect x="20" y="312" width="860" height="92" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="300" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">更远的一层：本地磁盘 / 远端存储</text>
+  <path d="M420 156 L420 182" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#lmcache-ah-control)"/>
+  <path d="M420 282 L420 308" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#lmcache-ah-control)"/>
+  <path d="M470 308 L470 282" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#lmcache-ah-kv)"/>
+  <path d="M470 182 L470 156" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#lmcache-ah-kv)"/>
+  <rect x="56" y="100" width="86" height="40" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <text x="99" y="124.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">待搬回</text>
+  <rect x="150" y="100" width="86" height="40" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <text x="193" y="124.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">待搬回</text>
+  <rect x="244" y="100" width="86" height="40" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <text x="287" y="124.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">待搬回</text>
+  <rect x="338" y="100" width="86" height="40" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="381" y="124.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">段4</text>
+  <rect x="56" y="226" width="86" height="40" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="99" y="250.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">段1</text>
+  <rect x="150" y="226" width="86" height="40" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="193" y="250.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">段2</text>
+  <rect x="244" y="226" width="86" height="40" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="338" y="226" width="86" height="40" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="56" y="352" width="86" height="40" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="150" y="352" width="86" height="40" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="244" y="352" width="86" height="40" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="287" y="376.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">段3</text>
+  <rect x="338" y="352" width="86" height="40" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <text x="560" y="112" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">① 本地一段都没有</text>
+  <text x="560" y="134" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">段 4 哪一层都没有，照常自己算</text>
+  <text x="560" y="224" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">② 这一层存着段 1、段 2</text>
+  <text x="560" y="246" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">命中就从这里搬回显存</text>
+  <text x="560" y="350" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">③ 段 3 只在这一层</text>
+  <text x="560" y="372" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">命中得越远，等得越久</text>
+  <text x="392" y="174" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="#4d5652" text-anchor="end">往外问</text>
+  <text x="486" y="174" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="#3a4f93">搬回</text>
+</svg>

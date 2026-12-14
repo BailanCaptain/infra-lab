@@ -1,0 +1,39 @@
+pageId: multistream-overlap-shared-expert-8d7558953faf
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  multistream_overlap_shared_expert 在四版本中保持默认 False 及与 enable_fused_mc2 / mix_placement 的互斥规则；v0.32.0rc 起引入 maybe_record_event() 避免关闭重叠时的无效事件记录，v0.34.0 / main 在 A5 启用 enable_fused_mc2=3 时由 MegaMoE 接管共享专家融合。
+matrix:
+  - aspect: 字段定义与互斥规则
+    cells:
+      releases/v0.30.0: "`AscendConfig.multistream_overlap_shared_expert: bool = False`（`#L575`）；互斥融合 MC2（静默关）与 `mix_placement`（报错）"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L599`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L679`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L679`）"
+  - aspect: 事件记录与共享专家路线演进
+    cells:
+      releases/v0.30.0: "`AscendSharedExperts` + `RoutedMoEMilestones`，关闭时仍触发主流 `record_event()`"
+      releases/v0.32.0rc: "新增 `maybe_record_event()`，关闭重叠时跳过主流 `before_gmm2_evt` 记录 [C3]"
+      releases/v0.34.0: "延续 `maybe_record_event()`；A5 传 `enable_fused_mc2=3` 时由 MegaMoE 融合接管共享专家"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 四版本均不允许同时启用 `enable_fused_mc2` 与 `multistream_overlap_shared_expert`；PD 分离场景建议仅在未开融合 MC2 的 Decode 节点开启本项。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L575"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L599"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L679"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L679"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

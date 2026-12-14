@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" width="900" height="430" role="img" aria-label="v0.30.0 W8A8_MIX 组合式双方法架构与 is_kv_consumer Prefill/Decode 分流图">
+  <title>v0.30.0 W8A8_MIX（w8a8_pdmix.py）组合架构与 PD 角色分派：统一按静态路径加载全套缓冲区并补建 weight_scale_fp32，前向依 kv_transfer_config.is_kv_consumer 分流——Prefill/混部走动态逐 token 量化保精度，Decode/kv_both 走静态省算子开销（仅注册 linear，已移除 moe）。</title>
+  <desc>关联源码符号：W8A8_MIX, AscendW8A8PDMixLinearMethod, _static_method, _dynamic_method, is_kv_consumer, weight_scale_fp32, process_weights_after_loading, quant_bias, deq_scale, weight_scale</desc>
+  <defs>
+    <marker id="pd-arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 0.5 L 9.5 5 L 0 9.5 z" fill="#17211f"/>
+    </marker>
+    <marker id="pd-arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 0.5 L 9.5 5 L 0 9.5 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="pd-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 0.5 L 9.5 5 L 0 9.5 z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <!-- 顶部开放标题与注册边界提示（无顶栏黑条、无整图底框、无外层列框） -->
+  <g font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+    <text x="16" y="30" font-size="15.5" font-weight="700" fill="#17211f">预填充/解码（PD）分离混合方案 (W8A8_MIX)</text>
+    <text x="884" y="30" text-anchor="end" font-size="14" font-weight="700" fill="#8f3229">v0.30.0 仅注册普通线性层 (W8A8_MIX) · 勿写 W8A8_PDMIX</text>
+  </g>
+
+  <!-- 第 1 站：加载期统一建参 -->
+  <g id="pd-ckpt" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+    <circle cx="28" cy="64" r="12" fill="var(--color-weight, #c78300)"/>
+    <text x="28" y="68.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
+    <text x="48" y="69" font-size="15" font-weight="700" fill="#17211f">加载期统一建参</text>
+
+    <rect x="16" y="86" width="252" height="58" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+    <text x="28" y="110" font-size="14.5" font-weight="700" fill="#17211f">INT8 权重主体</text>
+    <text x="28" y="133" font-size="13.5" fill="#4d5652">转置 [输入, 输出] + 分形排布 NZ</text>
+
+    <rect x="16" y="154" width="252" height="58" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+    <text x="28" y="178" font-size="14" font-weight="700" fill="#065f56">静态激活缩放尺 / 零点</text>
+    <text x="28" y="201" font-size="13.5" fill="#4d5652">附整数偏置 + 反量化系数</text>
+
+    <rect x="16" y="222" width="252" height="58" rx="8" fill="var(--color-kv-soft, #e8edff)" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="28" y="246" font-size="14" font-weight="700" fill="#3a4f93">逐通道权重缩放尺</text>
+    <text x="28" y="269" font-size="13.5" fill="#3a4f93">加载后处理补建 FP32 副本</text>
+
+    <text x="16" y="306" font-size="13.5" font-weight="600" fill="#4d5652">权重加载后统一就绪</text>
+    <text x="16" y="329" font-size="13.5" font-style="italic" fill="#4d5652">一份静态权重喂饱动/静两套算子</text>
+  </g>
+
+  <!-- 汇流箭头：静态缓冲区 -> 组合方法 -->
+  <path d="M 268 115 L 280 115 L 280 251 L 268 251" fill="none" stroke="#17211f" stroke-width="1.4"/>
+  <line x1="280" y1="183" x2="292" y2="183" stroke="#17211f" stroke-width="1.5" marker-end="url(#pd-arr-ink)"/>
+
+  <!-- 第 2 站：组合双实例与 PD 角色门 -->
+  <g id="pd-router" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+    <circle cx="308" cy="64" r="12" fill="var(--color-control, #66716d)"/>
+    <text x="308" y="68.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
+    <text x="328" y="69" font-size="15" font-weight="700" fill="#17211f">双实例与角色判定</text>
+
+    <rect x="296" y="86" width="256" height="58" rx="8" fill="var(--color-surface-sunken, #ece9df)" stroke="#17211f" stroke-width="1.4"/>
+    <text x="308" y="110" font-size="14.5" font-weight="700" fill="#4c65b6">动态量化子实例 (逐词)</text>
+    <text x="308" y="133" font-size="13.5" fill="#4d5652">每次前向按输入现算缩放尺</text>
+
+    <rect x="296" y="154" width="256" height="58" rx="8" fill="var(--color-surface-sunken, #ece9df)" stroke="#17211f" stroke-width="1.4"/>
+    <text x="308" y="178" font-size="14.5" font-weight="700" fill="#087f73">静态量化子实例 (整张量)</text>
+    <text x="308" y="201" font-size="13.5" fill="#4d5652">直接复用离线校准激活参数</text>
+
+    <rect x="296" y="222" width="256" height="108" rx="8" fill="var(--color-control, #66716d)" stroke="#17211f" stroke-width="1.5"/>
+    <text x="424" y="248" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">前向读取分离角色开关</text>
+    <text x="424" y="274" text-anchor="middle" font-size="13.5" fill="#fff4cf">是否为解码消费端</text>
+    <text x="424" y="297" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" fill="#ffffff">(is_kv_consumer)</text>
+    <text x="424" y="319" text-anchor="middle" font-size="13.5" fill="#ece9df">否 → 动态 ｜ 是 → 静态</text>
+  </g>
+
+  <!-- 分流连线 -->
+  <path d="M 552 260 L 566 260 L 566 143 L 576 143" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#pd-arr-blue)"/>
+  <path d="M 552 292 L 566 292 L 566 273 L 576 273" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#pd-arr-teal)"/>
+
+  <!-- 第 3 站：按角色执行算子 -->
+  <g id="pd-branches" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+    <circle cx="592" cy="64" r="12" fill="var(--color-comm, #9a4b86)"/>
+    <text x="592" y="68.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">3</text>
+    <text x="612" y="69" font-size="15" font-weight="700" fill="#17211f">按节点角色分流执行</text>
+
+    <rect x="580" y="86" width="304" height="114" rx="8" fill="var(--color-kv-soft, #e8edff)" stroke="#4c65b6" stroke-width="1.5"/>
+    <text x="594" y="112" font-size="15" font-weight="700" fill="#3a4f93">预填充 / 混部 → 动态量化</text>
+    <text x="594" y="138" font-size="13.5" fill="#17211f">前向逐词动态压成 INT8</text>
+    <text x="594" y="162" font-size="13.5" fill="#4d5652">乘回 FP32 权重缩放尺副本</text>
+    <text x="594" y="187" font-size="13.5" font-weight="700" fill="#4c65b6">✓ 逐词现算，保长文预填充精度</text>
+
+    <rect x="580" y="216" width="304" height="114" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="#087f73" stroke-width="1.5"/>
+    <text x="594" y="242" font-size="15" font-weight="700" fill="#065f56">解码 / 混部消费端 → 静态量化</text>
+    <text x="594" y="268" font-size="13.5" fill="#17211f">直接复用离线校准激活缩放尺</text>
+    <text x="594" y="292" font-size="13.5" fill="#4d5652">结合整数偏置与反量化系数还原</text>
+    <text x="594" y="317" font-size="13.5" font-weight="700" fill="#065f56">✓ 省掉每步在线极值统计开销</text>
+  </g>
+
+  <!-- 底部开放式虚线分隔说明 -->
+  <line x1="16" y1="354" x2="884" y2="354" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 5"/>
+  <g font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+    <text x="16" y="382" font-size="14" fill="#4d5652">通信重叠复用：预量化入口同样按节点角色委托对应子方法构造输入，</text>
+    <text x="16" y="408" font-size="14" fill="#4d5652">保证共享专家与通信重叠直接复用已量化激活，不重复量化（v0.30.0 已移除专家层注册）。</text>
+  </g>
+</svg>

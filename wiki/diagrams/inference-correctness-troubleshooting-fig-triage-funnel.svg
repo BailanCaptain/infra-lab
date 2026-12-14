@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 828" width="1160" height="828" role="img" aria-label="输出异常六步二分隔离与取证决策全景：顶部双行图例说明节点角色与决策流向；上区为步骤 1 输入词元编号对齐与步骤 2 贪心锁首次分歧，右侧接两处提前拦停出口；中区为步骤 3 至 4 五路单变量受控隔离矩阵（关图 Eager、关前缀缓存、批不变、拆并行与量化、PD 跨机双时点核对）；下区分流步骤 5A 离线 MSProbe 逐层二分与步骤 5B 线上 Runtime Guard 监测取证，并收束于步骤 6 生产回切复验与跨版本红线" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>输出异常六步二分隔离与取证决策全景（v0.30.0 主基线 → v0.32.0rc+ 线上守卫）</title>
+  <desc>T1/T8 排障决策架构蓝图：沿步骤 1 输入编号对齐与步骤 2 贪心首次分歧（含两处提前拦停出口）、步骤 3-4 五路单变量对照隔离（--enforce-eager、--no-enable-prefix-caching、VLLM_BATCH_INVARIANT、TP/精度分离、PD 双时点核对），分流至步骤 5A 离线 MSProbe 逐层二分与步骤 5B v0.32.0rc+ 二代运行器 Runtime Guard 在线监测取证，最终以步骤 6 回切生产复验闭环。</desc>
+  <defs>
+    <marker id="ict-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
+    </marker>
+    <marker id="ict-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+    <marker id="ict-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="ict-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Two-Row Semantic Legend Bar -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">输出异常六步二分隔离与取证决策全景（v0.30.0 主基线 → v0.32.0rc+ 线上守卫）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">先锁输入与首次分歧 · 再做五路单变量隔离 · 最后离线 MSProbe / 线上 Runtime Guard 取证</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Node Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">节点角色：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="118" y="53" font-size="12" fill="#3a4f93">输入与模板核验</text>
+  <rect x="226" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="248" y="53" font-size="12" fill="#936300">贪心与首次分歧锁点</text>
+  <rect x="380" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="402" y="53" font-size="12" fill="#7a3a6a">五路单变量隔离实验</text>
+  <rect x="534" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="556" y="53" font-size="12" fill="#065f56">离线二分 / 解码出口</text>
+  <rect x="688" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="710" y="53" font-size="12" fill="#8f3229">提前拦停 / 线上守卫红线</text>
+
+  <!-- Legend Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">决策流向：</text>
+  <line x1="96" y1="69" x2="122" y2="69" stroke="#66716d" stroke-width="1.8" marker-end="url(#ict-arr-ink)"/>
+  <text x="128" y="73" font-size="12" fill="#4d5652">通过当前关，进入下一步</text>
+  <line x1="278" y1="69" x2="304" y2="69" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#ict-arr-red)"/>
+  <text x="310" y="73" font-size="12" fill="#8f3229">命中边界早停或转线上守卫</text>
+  <line x1="478" y1="69" x2="504" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#ict-arr-plum)"/>
+  <text x="510" y="73" font-size="12" fill="#7a3a6a">原始 logits 分歧，进单变量隔离</text>
+  <line x1="704" y1="69" x2="730" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#ict-arr-teal)"/>
+  <text x="736" y="73" font-size="12" fill="#065f56">输出 ID 一致或转离线 MSProbe 二分</text>
+
+  <!-- Row A: Gates 1 and 2 with Early Stop Exits (y=96..292) -->
+  <rect x="16" y="96" width="744" height="196" rx="10" fill="#f7f5ee" fill-opacity="0.6" stroke="#66716d" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="116" font-size="13.5" font-weight="700" fill="#17211f">前两关：先排除模板/分词、采样抽签与反分词解析失误（把问题拦在最早边界）</text>
+
+  <!-- Step 1 Card: Token Alignment -->
+  <rect x="28" y="128" width="346" height="152" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="322" y="134" width="44" height="17" rx="4" fill="#4c65b6"/>
+  <text x="344" y="146.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤1</text>
+  <text x="40" y="148" font-size="13" font-weight="700" fill="#3a4f93">对齐实际输入 token ID</text>
+  <g font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" text-anchor="middle">
+    <text x="48" y="177" font-weight="700" fill="#3a4f93">A:</text>
+    <rect x="64" y="161" width="32" height="22" rx="4" fill="#ffffff" stroke="#4c65b6"/><text x="80" y="176" fill="#17211f">11</text>
+    <rect x="100" y="161" width="32" height="22" rx="4" fill="#ffffff" stroke="#4c65b6"/><text x="116" y="176" fill="#17211f">23</text>
+    <rect x="136" y="161" width="32" height="22" rx="4" fill="#ffffff" stroke="#4c65b6"/><text x="152" y="176" fill="#17211f">7</text>
+    <text x="190" y="177" font-weight="700" fill="#8f3229">B:</text>
+    <rect x="206" y="161" width="32" height="22" rx="4" fill="#ffffff" stroke="#4c65b6"/><text x="222" y="176" fill="#17211f">11</text>
+    <rect x="242" y="161" width="32" height="22" rx="4" fill="#ffffff" stroke="#4c65b6"/><text x="258" y="176" fill="#17211f">23</text>
+    <rect x="278" y="161" width="32" height="22" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/><text x="294" y="176" font-weight="700" fill="#8f3229">9</text>
+    <rect x="314" y="161" width="32" height="22" rx="4" fill="#ffffff" stroke="#4c65b6"/><text x="330" y="176" fill="#17211f">7</text>
+  </g>
+  <text x="40" y="206" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">safe_apply_chat_template</text>
+  <text x="40" y="230" font-size="12" fill="#4d5652">核对模板展开、return_dict=False 与多模态预处理</text>
+  <text x="40" y="254" font-size="12" fill="#66716d">记下 Transformers 版本与引擎实际收到的编号序列</text>
+
+  <!-- Step 1 to Step 2 Horizontal Arrow -->
+  <line x1="374" y1="204" x2="402" y2="204" stroke="#66716d" stroke-width="1.8" marker-end="url(#ict-arr-ink)"/>
+
+  <!-- Step 2 Card: Greedy and First Divergence -->
+  <rect x="406" y="128" width="342" height="152" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="696" y="134" width="44" height="17" rx="4" fill="#c78300"/>
+  <text x="718" y="146.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">步骤2</text>
+  <text x="418" y="148" font-size="13" font-weight="700" fill="#936300">锁贪心并冻结首次分歧共同前缀</text>
+  <text x="418" y="174" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">temperature &lt; 1e-5 (all_greedy)</text>
+  <text x="418" y="198" font-size="12" fill="#17211f">同截 ① 原始 logits 与 ② 惩罚/掩码后分数</text>
+  <text x="418" y="222" font-size="12" fill="#4d5652">按引擎最终接受 token ID 对齐（含投机/MTP）</text>
+  <text x="418" y="246" font-size="12" fill="#66716d">切忌拿分叉后滚雪球的长段译文直接对比</text>
+  <text x="418" y="268" font-size="12" font-weight="700" fill="#936300">① 同 ② 异 → 查惩罚与结构化语法掩码</text>
+
+  <!-- Early-Stop Connectors -->
+  <line x1="760" y1="164" x2="792" y2="164" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#ict-arr-red)"/>
+  <line x1="760" y1="244" x2="792" y2="244" stroke="#087f73" stroke-width="2" marker-end="url(#ict-arr-teal)"/>
+
+  <!-- Right Domain: Early-Stop Exits (x=794..1144) -->
+  <rect x="794" y="96" width="350" height="196" rx="10" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.4"/>
+  <text x="806" y="116" font-size="13.5" font-weight="700" fill="#17211f">提前拦停出口（无需触碰权重与算子）</text>
+
+  <rect x="806" y="128" width="326" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="818" y="150" font-size="13" font-weight="700" fill="#8f3229">出口 A · 输入编号不等 → 停在输入层</text>
+  <text x="818" y="172" font-size="12" fill="#4d5652">对齐聊天模板、特殊词元与渲染选项</text>
+  <text x="818" y="191" font-size="12" fill="#8f3229">切回旧模板复现故障，形成双闭环实证</text>
+
+  <rect x="806" y="210" width="326" height="72" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="818" y="232" font-size="13" font-weight="700" fill="#065f56">出口 B · 输出 ID 相同 → 查解码与解析</text>
+  <text x="818" y="254" font-size="12" fill="#4d5652">增量反分词、stop 尾部缓冲与 min_tokens</text>
+  <text x="818" y="273" font-size="12" fill="#065f56">reasoning_parser / tool_parser 与前端拼接</text>
+
+  <!-- Bridge Band 1 (y=292..354, height=62) -->
+  <line x1="577" y1="292" x2="577" y2="352" stroke="#9a4b86" stroke-width="2" marker-end="url(#ict-arr-plum)"/>
+  <rect x="347" y="311" width="460" height="24" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="577" y="327" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">同输入、同前缀下「原始 logits」已分歧 → 进入步骤 3–4 五路单变量隔离</text>
+
+  <!-- Row B: Five-Way Single-Variable Isolation Matrix (y=354..554) -->
+  <rect x="16" y="354" width="1128" height="200" rx="10" fill="#f7e7f2" fill-opacity="0.24" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="374" font-size="13.5" font-weight="700" fill="#7a3a6a">步骤 3–4 · 五路单变量受控隔离（每次仅切一项，严禁把 TP1/TP4 与 W8A8/BF16 混在同一实验）</text>
+
+  <!-- Card B1: Eager vs ACLGraph (x=28, w=203) -->
+  <rect x="28" y="386" width="203" height="154" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="180" y="392" width="44" height="17" rx="4" fill="#9a4b86"/>
+  <text x="202" y="404.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">图模式</text>
+  <text x="38" y="406" font-size="13" font-weight="700" fill="#7a3a6a">3A. 关静态图转急切</text>
+  <text x="38" y="432" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">--enforce-eager</text>
+  <text x="38" y="458" font-size="12" fill="#4d5652">ACLGraph ⇄ 逐算子急切</text>
+  <text x="38" y="484" font-size="12" fill="#4d5652">仅图错 → 查缓冲刷新同步</text>
+  <text x="38" y="512" font-size="12" fill="#8f3229">关图正常不等于最终根因</text>
+
+  <!-- Card B2: Prefix Cache (x=247, w=228) -->
+  <rect x="247" y="386" width="228" height="154" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="424" y="392" width="44" height="17" rx="4" fill="#9a4b86"/>
+  <text x="446" y="404.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">缓存</text>
+  <text x="257" y="406" font-size="13" font-weight="700" fill="#7a3a6a">3B. 关前缀缓存复用</text>
+  <text x="257" y="432" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">--no-enable-prefix-caching</text>
+  <text x="257" y="458" font-size="12" fill="#4d5652">冷启动 ⇄ 前缀命中对照</text>
+  <text x="257" y="484" font-size="12" fill="#4d5652">仅命中错 → 查块表与槽位</text>
+  <text x="257" y="512" font-size="12" fill="#8f3229">显示命中不等于块内容正确</text>
+
+  <!-- Card B3: Batch Invariance (x=491, w=203) -->
+  <rect x="491" y="386" width="203" height="154" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="643" y="392" width="44" height="17" rx="4" fill="#9a4b86"/>
+  <text x="665" y="404.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">批序</text>
+  <text x="501" y="406" font-size="13" font-weight="700" fill="#7a3a6a">3C. 批形状与批不变</text>
+  <text x="501" y="432" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">VLLM_BATCH_INVARIANT=1</text>
+  <text x="501" y="458" font-size="12" fill="#4d5652">单条独跑 ⇄ 混批对照</text>
+  <text x="501" y="484" font-size="12" fill="#4d5652">v0.30 需扩展 · v0.34 级3</text>
+  <text x="501" y="512" font-size="12" fill="#66716d">离线关多进程改随机态</text>
+
+  <!-- Card B4: TP/EP and Quant (x=710, w=203) -->
+  <rect x="710" y="386" width="203" height="154" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="862" y="392" width="44" height="17" rx="4" fill="#9a4b86"/>
+  <text x="884" y="404.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">精度</text>
+  <text x="720" y="406" font-size="13" font-weight="700" fill="#7a3a6a">4A. 拆并行与量化</text>
+  <text x="720" y="432" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">TP1⇄TP4 · BF16⇄W8A8</text>
+  <text x="720" y="458" font-size="12" fill="#4d5652">先同精度比并行归约序</text>
+  <text x="720" y="484" font-size="12" fill="#4d5652">再同拓扑比量化与缩放</text>
+  <text x="720" y="512" font-size="12" fill="#8f3229">换高精度正常禁跳过定位</text>
+
+  <!-- Card B5: PD Handoff (x=929, w=203) -->
+  <rect x="929" y="386" width="203" height="154" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="1081" y="392" width="44" height="17" rx="4" fill="#9a4b86"/>
+  <text x="1103" y="404.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">跨机</text>
+  <text x="939" y="406" font-size="13" font-weight="700" fill="#7a3a6a">4B. PD 双时点核对</text>
+  <text x="939" y="432" font-size="12" font-weight="700" fill="#7a3a6a">P 算完 ⇄ D 收完未用</text>
+  <text x="939" y="458" font-size="12" fill="#4d5652">传输成功不等于内容无错</text>
+  <text x="939" y="484" font-size="12" fill="#4d5652">按逻辑位置比块校验摘要</text>
+  <text x="939" y="512" font-size="12" fill="#66716d">先分 P 端错还是传输错位</text>
+
+  <!-- Bridge Band 2 (y=554..616, height=62) -->
+  <line x1="292" y1="554" x2="292" y2="614" stroke="#087f73" stroke-width="2" marker-end="url(#ict-arr-teal)"/>
+  <rect x="128" y="573" width="328" height="24" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="292" y="589" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">离线稳定复现 → 转步骤 5A MSProbe 逐层二分</text>
+
+  <line x1="868" y1="554" x2="868" y2="614" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#ict-arr-red)"/>
+  <rect x="704" y="573" width="328" height="24" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+  <text x="868" y="589" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">线上偶发抓不到 → 转步骤 5B Runtime Guard</text>
+
+  <!-- Row C: Step 5A Offline MSProbe vs Step 5B Online Runtime Guard and Step 6 Closure (y=616..814) -->
+  <!-- Left Card: Step 5A MSProbe -->
+  <rect x="16" y="616" width="552" height="198" rx="10" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.6"/>
+  <rect x="502" y="623" width="54" height="18" rx="4" fill="#087f73"/>
+  <text x="529" y="636" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">全四版</text>
+  <text x="28" y="638" font-size="13.5" font-weight="700" fill="#065f56">步骤 5A · 离线稳定复现 → MSProbe 逐层二分定位首错算子</text>
+  <text x="28" y="662" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">dump_config: task="statistics" → "tensor" (L0 / L1 / mix)</text>
+  <text x="28" y="688" font-size="12" fill="#17211f">先用 L1 statistics 找首错层，再缩范围切 tensor 录值（msprobe ≥ v26.2.0）</text>
+  <text x="28" y="712" font-size="12" fill="#4d5652">固定同请求、同共同前缀、同 step 与 rank；L0/mix 支持 graph_visualize 对比</text>
+  <text x="28" y="736" font-size="12" font-weight="700" fill="#8f3229">边界：静态图不支持 step/scope/async_dump 过滤；图转储须编 aclgraph_dump</text>
+
+  <rect x="28" y="752" width="528" height="50" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="40" y="773" font-size="12" font-weight="700" fill="#065f56">步骤 6 · 修复后必须切回原目标生产配置（关转储 / 恢复图模式与并发）</text>
+  <text x="40" y="793" font-size="12" fill="#4d5652">复测正确性、固定评测集得分与吞吐时延；严禁拿开取证工具的跑数做性能验收</text>
+
+  <!-- Right Card: Step 5B Runtime Guard -->
+  <rect x="592" y="616" width="552" height="198" rx="10" fill="#fff0e9" fill-opacity="0.45" stroke="#b54237" stroke-width="1.6"/>
+  <rect x="1038" y="623" width="94" height="18" rx="4" fill="#b54237"/>
+  <text x="1085" y="636" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">v0.32rc+ MRV2</text>
+  <text x="604" y="638" font-size="13.5" font-weight="700" fill="#8f3229">步骤 5B · 线上偶发 → Runtime Guard 监测与限额转储</text>
+  <text x="604" y="662" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#8f3229">runtime_config: token_repeat · logits_finite · spec_acceptance</text>
+  <text x="604" y="688" font-size="12" fill="#17211f">先只开报告拿请求号与触发步，怀疑历史坏块再开 dump_kv（核实落盘文件）</text>
+  <text x="604" y="712" font-size="12" fill="#4d5652">manual_dump 为递增水位（1→2→3），切忌一次写 100 导致连续追赶写盘</text>
+  <text x="604" y="736" font-size="12" font-weight="700" fill="#8f3229">边界：v0.30.0 无此功能；仅覆末 PP 阶段全 TP 卡；异步模式易混入掩码 -inf</text>
+
+  <rect x="604" y="752" width="528" height="50" rx="6" fill="#ffffff" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 2"/>
+  <text x="616" y="773" font-size="12" font-weight="700" fill="#8f3229">跨版本核对红线：同步记录运行器代际（v0.30 MRV1 / v0.32+ MRV2）</text>
+  <text x="616" y="793" font-size="12" fill="#4d5652">明确区分「逐位一致 / token ID 一致 / 评测集任务得分达标」三档验收目标</text>
+</svg>

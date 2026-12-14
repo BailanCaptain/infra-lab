@@ -1,0 +1,281 @@
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { pageDisplayTitle } from "../../content/wiki/param-display";
+import type { RegistryEntry } from "../../content/wiki/schema";
+import type { BackendAvailability } from "./api";
+import type { OpenChatOptions } from "./assistant-context";
+import { requestOpenQuickSearch } from "./QuickSearch";
+
+export const YIELD_TARGET_SELECTOR =
+  '.wiki-scene-player, .wiki-scene-workbench, .ls-trench, [data-testid="lab-specimen-root"], .lab-specimen';
+
+export type AskDockPage = Pick<RegistryEntry, "id" | "type" | "title" | "aliases" | "sources">;
+
+export interface AskDockExample {
+  readonly chipLabel: string;
+  readonly prompt: string;
+}
+
+const CURATED_DOCK_EXAMPLES: Record<string, AskDockExample> = {
+  "kv-cache-memory-profiling": {
+    chipLabel: "为什么 1-u 会挤爆 ACLGraph？",
+    prompt: "为什么 gpu_memory_utilization (u) 过高时，预算外 1-u 余量不足会挤爆 ACLGraph 静态图捕获？",
+  },
+  "acl-graph": {
+    chipLabel: "FULL 与 PIECEWISE 差多少显存？",
+    prompt: "ACLGraph 的 FULL 与 PIECEWISE 模式在显存占用与捕获稳定性上有哪些关键差异？",
+  },
+  "paged-attention": {
+    chipLabel: "为什么必须扣留 Block #0？",
+    prompt: "PagedAttention 物理块池为什么必须扣留 Block #0，以及多卡木桶对齐是怎么算的？",
+  },
+  "device-memory": {
+    chipLabel: "为什么 64G 卡可见只有 60.96G？",
+    prompt: "昇腾 910B3 标称 64 GiB HBM，为什么 acl.rt 可见总显存只有约 60.96 GiB？",
+  },
+  "tensor-parallel": {
+    chipLabel: "TP=8 为何反推高图显存？",
+    prompt: "为什么固定 u 把 TP 从 1 扩到 8 后，ACLGraph 静态图显存反而会逆向增长？",
+  },
+  "collective-communication": {
+    chipLabel: "HCCL 缓冲为何不能二次扣减？",
+    prompt: "为什么 HCCL 通信域缓冲已经计入 non_torch_increase，估算显存时不能二次扣减？",
+  },
+};
+
+function clipSubject(text: string, maxChars: number): string {
+  const clean = text.replace(/^--/, "").trim();
+  return clean.length > maxChars ? `${clean.slice(0, maxChars - 1)}…` : clean;
+}
+
+export function pickAskDockExample(page: AskDockPage): AskDockExample {
+  const curated = CURATED_DOCK_EXAMPLES[page.id];
+  if (curated) return curated;
+  const fullTitle = pageDisplayTitle(page);
+  const shortTitle = fullTitle.split(/[：:]/)[0]?.trim() || fullTitle;
+  if (page.type === "param") {
+    return {
+      chipLabel: `${clipSubject(shortTitle, 14)} 调参边界？`,
+      prompt: `${fullTitle} 的默认行为、调参边界与常见误用风险是什么？`,
+    };
+  }
+  if (page.type === "feature") {
+    return {
+      chipLabel: `${clipSubject(shortTitle, 13)} 的代价与限制？`,
+      prompt: `在昇腾部署中开启「${shortTitle}」省下了什么开销，有哪些前置条件或版本限制？`,
+    };
+  }
+  return {
+    chipLabel: `${clipSubject(shortTitle, 14)} 的核心机制？`,
+    prompt: `结合源码讲清「${shortTitle}」的核心机制、显存/吞吐代价与常见踩坑点。`,
+  };
+}
+
+export function isOfflineAskMode(
+  backendAvailable: BackendAvailability,
+  readerMode: "build" | "local",
+): boolean {
+  return backendAvailable === "offline" || readerMode === "build";
+}
+
+export function shouldIgnoreSlashShortcut(target: EventTarget | null, hasModalOpen = false): boolean {
+  if (hasModalOpen) return true;
+  if (!target || typeof (target as { tagName?: unknown }).tagName !== "string") return false;
+  const el = target as HTMLElement;
+  const tag = el.tagName.toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (el.isContentEditable) return true;
+  if (typeof el.closest === "function" && el.closest('[contenteditable="true"], [role="spinbutton"]')) {
+    return true;
+  }
+  return false;
+}
+
+export interface WikiAskDockProps {
+  page: AskDockPage;
+  hidden?: boolean | undefined;
+  dimmed?: boolean | undefined;
+  backendAvailable: BackendAvailability;
+  readerMode: "build" | "local";
+  bodyRef: RefObject<HTMLElement | null>;
+  onOpenChat: (options?: OpenChatOptions) => void;
+  onOpenEvidence: (trigger?: HTMLElement | null) => void;
+}
+
+export function WikiAskDock({
+  page,
+  hidden = false,
+  dimmed = false,
+  backendAvailable,
+  readerMode,
+  bodyRef,
+  onOpenChat,
+  onOpenEvidence,
+}: WikiAskDockProps) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [yielding, setYielding] = useState(false);
+  const offline = isOfflineAskMode(backendAvailable, readerMode);
+  const example = useMemo(() => pickAskDockExample(page), [page]);
+
+  // Global `/` shortcut on /wiki/* articles (guarded against editable fields, IME & open dialogs)
+  useEffect(() => {
+    if (hidden) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+      const modalOpen = Boolean(document.querySelector('[role="dialog"][aria-modal="true"]'));
+      if (shouldIgnoreSlashShortcut(event.target, modalOpen)) return;
+      event.preventDefault();
+      if (offline) {
+        requestOpenQuickSearch({ origin: triggerRef.current });
+      } else {
+        onOpenChat({ trigger: triggerRef.current });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [hidden, offline, onOpenChat]);
+
+  // Yield smoothly whenever a 3D scene player or caliper specimen occupies the bottom 96px viewport band
+  useEffect(() => {
+    if (hidden) {
+      setYielding(false);
+      return;
+    }
+    const bodyEl = bodyRef.current;
+    if (!bodyEl || typeof IntersectionObserver === "undefined") return;
+
+    let observer: IntersectionObserver | null = null;
+    const intersecting = new Set<Element>();
+
+    const rebuildObserver = () => {
+      observer?.disconnect();
+      intersecting.clear();
+      const topInset = Math.max(0, window.innerHeight - 96);
+      observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting) {
+              intersecting.add(entry.target);
+            } else {
+              intersecting.delete(entry.target);
+            }
+          }
+          setYielding(intersecting.size > 0);
+        },
+        { root: null, rootMargin: `-${topInset}px 0px 0px 0px`, threshold: 0 },
+      );
+      for (const el of bodyEl.querySelectorAll(YIELD_TARGET_SELECTOR)) {
+        observer.observe(el);
+      }
+    };
+
+    rebuildObserver();
+    const mutationObserver =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver(() => {
+            rebuildObserver();
+          })
+        : null;
+    mutationObserver?.observe(bodyEl, { childList: true, subtree: true });
+    window.addEventListener("resize", rebuildObserver, { passive: true });
+
+    return () => {
+      observer?.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener("resize", rebuildObserver);
+    };
+  }, [hidden, bodyRef]);
+
+  const wrapClass = [
+    "wiki-ask-dock-wrap",
+    hidden ? "is-hidden" : "",
+    yielding ? "is-yielding" : "",
+    dimmed ? "is-dimmed" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <div
+      className={wrapClass}
+      data-testid="wiki-ask-dock"
+      data-mode={offline ? "offline" : "online"}
+      data-yielding={yielding ? "true" : undefined}
+      aria-hidden={hidden || yielding || undefined}
+    >
+      <section className="wiki-ask-dock" aria-label={offline ? "全库检索与源码证据" : "对照本篇追问"}>
+        {offline ? (
+          <>
+            <button
+              ref={triggerRef}
+              type="button"
+              className="wiki-ask-dock-trigger"
+              data-testid="wiki-ask-dock-trigger"
+              tabIndex={hidden || yielding ? -1 : 0}
+              onClick={(event) => requestOpenQuickSearch({ origin: event.currentTarget })}
+            >
+              <span className="wiki-ask-dock-spark" aria-hidden="true">
+                ✦
+              </span>
+              <span className="wiki-ask-dock-placeholder">检索全库或直查本页 AST 源码 (Ctrl+K)</span>
+            </button>
+            {page.sources.length > 0 && (
+              <>
+                <span className="wiki-ask-dock-sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="wiki-ask-dock-chip"
+                  data-testid="wiki-ask-dock-evidence"
+                  tabIndex={hidden || yielding ? -1 : 0}
+                  onClick={(event) => onOpenEvidence(event.currentTarget)}
+                >
+                  查本页源码证据
+                </button>
+              </>
+            )}
+          </>
+        ) : (
+          <>
+            <button
+              ref={triggerRef}
+              type="button"
+              className="wiki-ask-dock-trigger"
+              data-testid="wiki-ask-dock-trigger"
+              tabIndex={hidden || yielding ? -1 : 0}
+              onClick={(event) => onOpenChat({ trigger: event.currentTarget })}
+            >
+              <span className="wiki-ask-dock-spark" aria-hidden="true">
+                ✦
+              </span>
+              <span className="wiki-ask-dock-placeholder">对照本篇与源码追问…</span>
+            </button>
+            <button
+              type="button"
+              className="wiki-ask-dock-chip"
+              data-testid="wiki-ask-dock-chip"
+              title={example.prompt}
+              tabIndex={hidden || yielding ? -1 : 0}
+              onClick={(event) =>
+                onOpenChat({ prompt: example.prompt, submit: true, trigger: event.currentTarget })
+              }
+            >
+              例：{example.chipLabel}
+            </button>
+            <span className="wiki-ask-dock-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="wiki-ask-dock-submit"
+              data-testid="wiki-ask-dock-submit"
+              title="按 / 发起追问"
+              tabIndex={hidden || yielding ? -1 : 0}
+              onClick={(event) => onOpenChat({ trigger: event.currentTarget })}
+            >
+              <kbd className="wiki-kbd-chip">/</kbd>
+              <span>提问</span>
+              <kbd className="wiki-kbd-chip">↵</kbd>
+            </button>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

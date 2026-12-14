@@ -1,0 +1,10 @@
+mode: native-svg
+id: expert-parallel-split
+caption: >-
+  GLM 双机场景 M 与纯 decode 对照下，每卡、每步（主模型 42 个 MoE 层，MTP 另计）按同一线性比例（0.11 px/MiB）绘制的逻辑通信载荷：纯 decode（两组对齐宽度 64 行，每卡 8 行）走 PrepareAndFinalizeWithMC2，源侧上界 ≤55.1 MiB（其中 dispatch+combine ≤31.5 MiB）；混入 6000-token prefill 后两组对齐宽度升至 6048 行（全局 12096 行）并切入 _prepare_with_dp_group / _finalize_with_dp_group（AllGather），载荷升至 6.09 GiB ≈ 6232.6 MiB（跨机 DP 约 4.15 GiB），两档相差约 113 倍（宽度与路径同时变化，时延以实测为准）。
+size: [900, 480]
+pins:
+  - source: 'vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/prepare_finalize.py#L193-L314'
+    symbols: [PrepareAndFinalizeWithMC2, finalize]
+  - source: 'vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/prepare_finalize.py#L440-L560'
+    symbols: [_prepare_with_dp_group, _finalize_with_dp_group]

@@ -1,0 +1,53 @@
+pageId: dev-new-model-and-custom-op
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  模型架构注册、WeightsMapper、@register_scheme 量化注册表与 CustomOp 树外算子拦截在四版本间保持稳定；核心演进集中在 v0.34.0 起昇腾 950（A5）补回 RUNTIME_CUSTOM_OPS 与 native_weight_formats、AscendRMSNorm 补齐 enable_custom_op() 残差回退分支，以及新增面向 950 的 TileLang 即时编译算子路径（HAS_TILELANG 与单卡预热）。
+matrix:
+  - aspect: 硬件能力档案（HardwareProfile）与 950 自定义库门控
+    cells:
+      releases/v0.30.0: "引入不可变 `HardwareProfile`（A2/A3/310P/A5）；A5 尚未包含 `RUNTIME_CUSTOM_OPS`，`enable_custom_op()` 返回 `False`"
+      releases/v0.32.0rc: "延续 `HardwareProfile` 四家族档案；A5 仍未包含 `RUNTIME_CUSTOM_OPS`，自定义库默认关闭 [C1]"
+      releases/v0.34.0: "A5 档案正式补回 `RUNTIME_CUSTOM_OPS`，并新增 `native_weight_formats=_FP8_WEIGHT_FORMATS` 语义能力 [C3]"
+      main: "延续 A5 `RUNTIME_CUSTOM_OPS` 与按芯片家族声明 `native_weight_formats` [C7]"
+  - aspect: 算子落地路径（ACLNN/ATB · Triton · AscendC · TileLang）
+    cells:
+      releases/v0.30.0: "三条主路径：`torch_npu`（ACLNN/ATB）、`triton-ascend`（`ops/triton/`）与 `AscendC`（`csrc/` 编入 `vllm_ascend_C`）"
+      releases/v0.32.0rc: "延续三条主路径，`ops/` 增补 `triton_ple.py` 等 Triton 融合内核"
+      releases/v0.34.0: "新增第四条可选路径 `TileLang`（`ops/tilelang/` 与 `HAS_TILELANG`），面向昇腾 950PR/950DT 提供 JIT 核函数与单卡预热，并配套贡献与 `FakeTensor` 规范 [C5][S6]"
+      main: "延续四路径并存；`ops/__init__.py` 进一步丰富 `HAS_TRITON` 保护下的 QKV/归一化/旋转融合核 [C8]"
+  - aspect: AscendRMSNorm 残差分支与 enable_custom_op() 回退
+    cells:
+      releases/v0.30.0: "`AscendRMSNorm.forward_oot` 残差分支调 `enable_custom_op()` 但未判返回值直接调用自定义库；仅 `AscendGemmaRMSNorm` 具备双分支回退"
+      releases/v0.32.0rc: "同 `v0.30.0`，`AscendRMSNorm` 残差路径仍未判返回值 [C2]"
+      releases/v0.34.0: "修复 `AscendRMSNorm.forward_oot`：残差路径改为标准 `if enable_custom_op(): ... else: torch_npu.npu_add_rms_norm(...)`；同文件 `AscendGemmaRMSNorm.forward_oot` 则移除 `enable_custom_op()` 分支，直接调用 `torch_npu.npu_add_rms_norm` [C4]"
+      main: "延续 `v0.34.0`：`AscendRMSNorm` 保持 `if enable_custom_op():` 双分支回退，`AscendGemmaRMSNorm` 直调 `torch_npu.npu_add_rms_norm`"
+  - aspect: 量化方案注册表（@register_scheme）与 310P 兼容替换
+    cells:
+      releases/v0.30.0: "`@register_scheme(quant_type, layer_type)` 登记进 `_SCHEME_REGISTRY`；310P 按 `COMPATIBILITY_OP_IMPLEMENTATIONS` 批量替换 `_310p/` 子类并强制 `FORCE_NZ`"
+      releases/v0.32.0rc: "注册表接口与 310P 兼容算子表、强制分形排布策略完全延续"
+      releases/v0.34.0: "延续 `@register_scheme` 查表与 310P 能力位替换机制"
+      main: "延续 `@register_scheme` 与 `HardwareProfile` 驱动的 310P/A5 能力分流"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级到 `v0.34.0` 或 `main` 后，昇腾 950（A5）的 `HardwareProfile` 已恢复 `RUNTIME_CUSTOM_OPS`，且 `AscendRMSNorm` 补齐了 `if enable_custom_op():` 回退分支；但在自定义新算子时仍必须保留回退分支，以兼容 `VLLM_BATCH_INVARIANT=1` 批不变模式和无自定义库环境。
+  - 若面向昇腾 950（950PR/950DT）编写自定义算子，自 `v0.34.0` 起除 `torch_npu`、`triton-ascend` 与 `AscendC` 外，还可评估 `vllm_ascend/ops/tilelang/` 路径，上线同样须补齐 `FakeTensor` 推导、非目标设备回退与精度/预热测试。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L335-L410"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/layernorm.py#L81-L124"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L501-L570"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L90-L126"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/tilelang/__init__.py#L1-L7"
+  - "vllm-ascend@7f89bbb5:docs/source/developer_guide/contribution/contributing_tilelang_operators.md#L1-L40"
+  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L572"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/__init__.py#L18-L45"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,68 @@
+layout: figure
+id: rfork-startup
+caption: 新实例 B 的单个工作进程按上游 main（9228f19e）顺序走 ①–⑩。①–⑥ 与 ⑦ 的前半段（登记本地目的显存并绑定结构摘要与配对键）都在申请租约之前完成，不占租约有效期；④ ⑥ 与登记显存画成浅虚框，因为未命中或失败会清理重建。⑥ 和 ⑨ 的后处理二选一：开了量化、权重分形开关为 2 或硬件要求分形排布的模型在 ⑥ 做并等 NPU 流同步完成，第 ⑨ 步只按需刷新宿主量化标量并切推理模式；其他模型到 ⑨ 才做适用后处理（跳过未量化专家层重复转置）。⑦ 后半段向协调器拿到防误删租约后才进入「占着租约」区间，⑧ 拉清单、五门核对并按批直读；读完后安排后台归还租约，⑨ 收尾切推理模式，⑩ 尝试挂牌成为新源实例再交回模型。两处提前离开：② 命中可变权重守卫（休眠模式 / 在线换权重 / 动态专家负载均衡）直接走默认磁盘加载；⑤ 草稿模型整份共用主模型显存就直接复用交回。登记失败、没借到、读失败或可恢复异常都先清理干净再回退默认加载（缺必填或严格项非法直接报错中止，不进入回退）。
+size: [900, 590]
+items:
+  - { at: [130, 20], size: [330, 40], text: 选中远端权重加载方式, style: plain }
+  - { at: [130, 70], size: [330, 40], text: 查可变权重安全绕过守卫, style: plain }
+  - { at: [130, 120], size: [330, 40], text: 建会话：验配置、算指纹、备引擎壳, style: plain }
+  - { at: [130, 170], size: [330, 40], text: 拍全局快照，在卡上搭空模型, tone: weight, style: faded }
+  - { at: [130, 220], size: [330, 40], text: 草稿模型是否整份共用主模型？, style: plain }
+  - { at: [130, 270], size: [330, 40], text: 要转布局时：后处理并等同步完, tone: weight, style: faded }
+  - { at: [130, 320], size: [330, 40], text: 登记显存，绑定结构摘要与配对键, tone: weight, style: faded }
+  - { at: [130, 370], size: [330, 40], text: 向协调器借源实例与防误删租约, tone: control }
+  - { at: [130, 420], size: [330, 40], text: 要清单 · 五门核对 · 按批直读, tone: comm }
+  - { at: [130, 470], size: [330, 40], text: 读后收尾（适用后处理）；进推理模式, tone: weight }
+  - { at: [130, 520], size: [330, 40], text: 尝试挂牌当新源实例，再交回模型, tone: control, style: plain }
+  - { at: [545, 70], size: [335, 40], text: 直接走默认磁盘加载，不建会话, tone: control, style: plain }
+  - { at: [545, 220], size: [335, 40], text: 复用主模型的权重显存，直接交回, tone: weight, style: plain }
+  - { at: [545, 326], size: [335, 126], text: 先清理：停服务 · 安排还租约 · 注销登记, sub: 再按快照撤掉半成品模型留下的全局登记, tone: danger, style: faded }
+  - { at: [545, 514], size: [335, 46], text: 从共享存储默认加载（方式改回自动）, tone: weight, style: plain }
+badges:
+  - { at: [130, 20], n: 1 }
+  - { at: [130, 70], n: 2 }
+  - { at: [130, 120], n: 3 }
+  - { at: [130, 170], n: 4 }
+  - { at: [130, 220], n: 5 }
+  - { at: [130, 270], n: 6 }
+  - { at: [130, 320], n: 7, tone: control }
+  - { at: [130, 420], n: 8, tone: comm }
+  - { at: [130, 470], n: 9, tone: weight }
+  - { at: [130, 520], n: 10, tone: control }
+links:
+  - { from: [295, 60], to: [295, 70] }
+  - { from: [295, 110], to: [295, 120] }
+  - { from: [295, 160], to: [295, 170] }
+  - { from: [295, 210], to: [295, 220] }
+  - { from: [295, 260], to: [295, 270] }
+  - { from: [295, 310], to: [295, 320] }
+  - { from: [295, 360], to: [295, 370] }
+  - { from: [295, 410], to: [295, 420] }
+  - { from: [295, 460], to: [295, 470] }
+  - { from: [295, 510], to: [295, 520] }
+  - { from: [460, 90], to: [545, 90], tone: control }
+  - { from: [460, 240], to: [545, 240], tone: weight }
+  - { from: [460, 340], to: [545, 340], tone: danger, dashed: true }
+  - { from: [460, 390], to: [545, 390], tone: danger, dashed: true }
+  - { from: [460, 440], to: [545, 440], tone: danger, dashed: true }
+  - { from: [615, 452], to: [615, 514], tone: weight }
+  - { from: [790, 452], to: [790, 476], tone: danger }
+  - { from: [545, 540], to: [460, 540], tone: weight }
+  - { from: [104, 20], to: [104, 360], ends: none }
+  - { from: [104, 370], to: [104, 460], ends: none, tone: control }
+  - { from: [104, 470], to: [104, 560], ends: none, tone: weight }
+texts:
+  - { at: [96, 195], text: 不占租约, anchor: end, size: 13 }
+  - { at: [96, 420], text: 占着租约, anchor: end, size: 13, tone: control }
+  - { at: [96, 520], text: 读完之后, anchor: end, size: 13, tone: weight }
+  - { at: [502, 82], text: 命中, anchor: middle, size: 13 }
+  - { at: [502, 232], text: 是, anchor: middle, size: 13 }
+  - { at: [502, 332], text: 登记失败, anchor: middle, size: 13, tone: danger }
+  - { at: [502, 382], text: 没借到, anchor: middle, size: 13, tone: danger }
+  - { at: [502, 432], text: 读失败, anchor: middle, size: 13, tone: danger }
+  - { at: [626, 488], text: 清干净了, size: 13, tone: weight }
+tags:
+  - { at: [706, 476], text: 清不干净：报错终止 }
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L747-L957
+    symbols: [register_destination, acquire_seed, transfer_from_seed, prepare_for_fallback, _load_with_default_loader]

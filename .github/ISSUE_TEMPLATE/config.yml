@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 在线浏览知识库与推理工作台
+    url: https://bailancaptain.github.io/infra-lab/
+    about: 直接在浏览器中体验 206 篇源码钉点文档、2D/3D 可视化与 F006 推理工作台（Inference Studio）

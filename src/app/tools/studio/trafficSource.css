@@ -1,0 +1,58 @@
+.st .st-traffic {
+  min-width: 0;
+  border: 0;
+  margin: 12px 0;
+  padding: 12px 14px;
+  background: var(--tint);
+  border-radius: 8px;
+  color: var(--dim);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.st .st-traffic .st-row,
+.st .st-traffic-data {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px 14px;
+}
+.st .st-traffic input[hidden] {
+  display: none;
+}
+.st .st-traffic details,
+.st .st-traffic-data,
+.st .st-traffic p {
+  margin: 8px 0 0;
+}
+.st .st-traffic summary {
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+}
+.st .st-traffic b,
+.st .st-traffic code {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.st .st-traffic code {
+  display: block;
+  margin-top: 8px;
+  white-space: normal;
+  user-select: all;
+}
+.st .st-traffic .mc-btn svg {
+  height: 14px;
+  width: 14px;
+}
+.st .pf-run .pf-arrival .mc-options {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  height: auto;
+}
+.st .pf-run .pf-arrival .mc-options button {
+  white-space: nowrap;
+  flex: 1;
+}

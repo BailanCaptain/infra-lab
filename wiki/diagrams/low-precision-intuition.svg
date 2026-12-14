@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="低精度 FP4 量化与 scale 缩放直觉：0.3、1.2、2.8 除以 0.5 后舍入到 E2M1 格 0.5、2、6 并配对保存 scale，读回得 0.25、1.00、3.00，右侧对照离群值拉粗尺子" font-family="var(--font-sans)">
+<title>低精度格式直觉：4 位编码载荷 + 同组缩放尺（scale）与离群值塌缩效应</title>
+<desc>左侧四步展示原值 [0.3, 1.2, 2.8] 除以 scale=0.5 得 [0.6, 2.4, 5.6]，落入 E2M1 非均匀离散格 [0.5, 2, 6] 并与 scale=0.5 成套存储，乘回得 [0.25, 1.00, 3.00]；右侧解释载荷与尺子不可拆及离群值 24 迫使 scale=4 引发的小数塌缩。</desc>
+<defs>
+  <marker id="lpi-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="lpi-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4c65b6"/>
+  </marker>
+  <marker id="lpi-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+</defs>
+
+<text x="16" y="29" font-size="15.5" font-weight="700" fill="#17211f">低精度格式直觉：4 位离散格载荷 + 同组缩放尺（scale），省字节与量化误差取舍</text>
+
+<!-- Left Container: 4-Step Quantize / Store / Readback -->
+<rect x="16" y="46" width="554" height="410" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3"/>
+
+<!-- Step 1: Original Values -->
+<text x="30" y="83" font-size="13" font-weight="700" fill="#17211f">① 原值向量 x</text>
+<rect x="150" y="58" width="102" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="201" y="84" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#065f56">0.3</text>
+<rect x="264" y="58" width="102" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="315" y="84" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#065f56">1.2</text>
+<rect x="378" y="58" width="102" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="429" y="84" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#065f56">2.8</text>
+
+<line x1="315" y1="100" x2="315" y2="126" stroke="#087f73" stroke-width="1.7" marker-end="url(#lpi-teal)"/>
+<text x="330" y="118" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">÷ 缩放尺 scale (0.5)</text>
+
+<!-- Step 2: Scaled Values -->
+<text x="30" y="153" font-size="13" font-weight="700" fill="#4d5652">② 除以尺子后</text>
+<rect x="150" y="128" width="102" height="42" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="201" y="154" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#17211f">0.6</text>
+<rect x="264" y="128" width="102" height="42" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="315" y="154" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#17211f">2.4</text>
+<rect x="378" y="128" width="102" height="42" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="429" y="154" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#17211f">5.6</text>
+
+<line x1="315" y1="170" x2="315" y2="192" stroke="#4c65b6" stroke-width="1.7" marker-end="url(#lpi-indigo)"/>
+
+<!-- E2M1 Discrete Grid Ruler Strip -->
+<rect x="30" y="194" width="526" height="58" rx="7" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="44" y="215" font-size="12" font-weight="700" fill="#3a4f93">FP4 (E2M1) 非负可表示格：0 · 0.5 · 1 · 1.5 · 2 · 3 · 4 · 6（数值越大格距越粗）</text>
+<text x="44" y="238" font-family="var(--font-mono)" font-size="12" fill="#4d5652">就近舍入：0.6 → 0.5      2.4 → 2      5.6 → 6（无 5.6 这一格）</text>
+
+<line x1="315" y1="252" x2="315" y2="274" stroke="#4c65b6" stroke-width="1.7" marker-end="url(#lpi-indigo)"/>
+
+<!-- Step 3: Stored Bundle (Payload + Paired Scale) -->
+<rect x="28" y="276" width="528" height="82" rx="8" fill="#ece9df" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="40" y="307" font-size="12.5" font-weight="700" fill="#3a4f93">③ 实际保存</text>
+<text x="40" y="328" font-size="12" fill="#66716d">成套不可拆</text>
+
+<rect x="144" y="290" width="92" height="54" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="190" y="313" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#3a4f93">0.5</text>
+<text x="190" y="333" text-anchor="middle" font-size="12" fill="#3a4f93">4 位编码</text>
+
+<rect x="246" y="290" width="92" height="54" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="292" y="313" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#3a4f93">2</text>
+<text x="292" y="333" text-anchor="middle" font-size="12" fill="#3a4f93">4 位编码</text>
+
+<rect x="348" y="290" width="92" height="54" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="394" y="313" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#3a4f93">6</text>
+<text x="394" y="333" text-anchor="middle" font-size="12" fill="#3a4f93">4 位编码</text>
+
+<text x="451" y="322" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">+</text>
+
+<rect x="462" y="290" width="84" height="54" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+<text x="504" y="312" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">缩放尺</text>
+<text x="504" y="334" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#17211f">0.5</text>
+
+<!-- Dequantize Arrows (Payload + Scale -> Readback) -->
+<line x1="292" y1="358" x2="292" y2="384" stroke="#087f73" stroke-width="1.7" marker-end="url(#lpi-teal)"/>
+<path d="M504 344V372H430" fill="none" stroke="#c78300" stroke-width="1.6" marker-end="url(#lpi-amber)"/>
+<text x="304" y="376" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">× 缩放尺 (0.5)</text>
+
+<!-- Step 4: Dequantized Readback Values -->
+<text x="30" y="416" font-size="13" font-weight="700" fill="#065f56">④ 读回值 x̂</text>
+<rect x="150" y="386" width="102" height="56" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="201" y="410" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#065f56">0.25</text>
+<text x="201" y="431" text-anchor="middle" font-size="12" fill="#66716d">误差 -0.05</text>
+
+<rect x="264" y="386" width="102" height="56" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="315" y="410" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#065f56">1.00</text>
+<text x="315" y="431" text-anchor="middle" font-size="12" fill="#66716d">误差 -0.20</text>
+
+<rect x="378" y="386" width="102" height="56" rx="6" fill="#fff0e9" stroke="#e85b32" stroke-width="1.4"/>
+<text x="429" y="410" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#b54237">3.00</text>
+<text x="429" y="431" text-anchor="middle" font-size="12" font-weight="700" fill="#b54237">2.8→3 (+0.2)</text>
+
+<!-- Right Sidebar: Pairing Invariant & Outlier Collapse -->
+<rect x="584" y="46" width="300" height="410" rx="10" fill="#fbfaf6" stroke="#c78300" stroke-width="1.4"/>
+<text x="734" y="71" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">为什么尺子与分组粒度决定可用精度</text>
+<line x1="598" y1="82" x2="870" y2="82" stroke="#d8d8cf" stroke-width="1.2"/>
+
+<rect x="598" y="94" width="272" height="142" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="734" y="116" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">1. 载荷与缩放尺必须成套解释</text>
+<text x="610" y="140" font-size="12" fill="#17211f">• 4 位仅有 2⁴ = 16 种离散编码</text>
+<text x="610" y="163" font-size="12" fill="#17211f">• 编码定疏密，缩放尺定幅度区间</text>
+<text x="610" y="186" font-size="12" fill="#17211f">• 分片、转置、换入须同步搬尺</text>
+<text x="610" y="209" font-size="12" font-weight="700" fill="#3a4f93">• 配错系数会导致整组漂移失真</text>
+
+<rect x="598" y="248" width="272" height="194" rx="7" fill="#fff0e9" stroke="#e85b32" stroke-width="1.3"/>
+<text x="734" y="270" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b54237">2. 离群大值（Outlier）拉粗尺子</text>
+<text x="610" y="294" font-size="12" fill="#17211f">若同组混入大值 24（防溢出）：</text>
+<text x="610" y="318" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#b54237">• 缩放尺被迫从 0.5 拉大到 4</text>
+<text x="610" y="341" font-size="12" fill="#17211f">• 原三项 ÷ 4 = (0.075, 0.3, 0.7)</text>
+<text x="610" y="364" font-size="12" fill="#17211f">• 舍入到 E2M1 挤成 (0, 0.5, 0.5)</text>
+<text x="610" y="387" font-size="12" font-weight="700" fill="#b54237">• 乘回 4 得 (0, 2, 2)，细节塌缩</text>
+<text x="610" y="418" font-size="12" fill="#66716d">→ 需靠细粒度分组或平滑隔离离群值</text>
+
+<!-- Bottom Invariant Strip -->
+<rect x="16" y="468" width="868" height="38" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="492" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">核心脉络：与 w=(1,-1,2) 点积时精算 y=4.7、量化后 ŷ=5.25；检查同名 FP8/FP4 必查位域、分组粒度、尺格式与算子解释</text>
+</svg>

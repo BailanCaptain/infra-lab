@@ -1,0 +1,24 @@
+{
+  "model": "Qwen3-Coder-30B-A3B-Instruct",
+  "tp": 4,
+  "expertParallel": true,
+  "inputTokens": 8192,
+  "outputTokens": 512,
+  "concurrency": 4,
+  "requests": 20,
+  "prefillBudget": 16384,
+  "anchor": {
+    "scenario": {
+      "model": "Qwen3-Coder-30B-A3B-Instruct",
+      "tp": 4,
+      "expertParallel": true,
+      "inputTokens": 2048,
+      "outputTokens": 2048,
+      "concurrency": 32,
+      "requests": 100,
+      "prefillBudget": 16384
+    },
+    "ttftMs": 1007.98,
+    "tpotMs": 21.35
+  }
+}

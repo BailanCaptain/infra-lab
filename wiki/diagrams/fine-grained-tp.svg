@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 720" width="900" height="720" role="img" aria-label="数为示意。词表缩成 8 行、每个词 2 个数，2 张卡一组：卡 0 存第 0–3 行，卡 1 存第 4–7 行。A 要查的第 6 行在卡 1，B 要查的第 1 行在卡 0。两张卡先互相收集编号，都拿到 [6, 1]；各自只查本卡有的行，不归本卡的编号填 0；再按位置相加，每张卡只取回自己请求的那一行。">
+  <title>数为示意。词表缩成 8 行、每个词 2 个数，2 张卡一组：卡 0 存第 0–3 行，卡 1 存第 4–7 行。A 要查的第 6 行在卡 1，B 要查的第 1 行在卡 0。两张卡先互相收集编号，都拿到 [6, 1]；各自只查本卡有的行，不归本卡的编号填 0；再按位置相加，每张卡只取回自己请求的那一行。</title>
+  <defs><marker id="fine-grained-tp-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker><marker id="fine-grained-tp-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker></defs>
+  <rect x="20" y="60" width="860" height="245" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="48" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 0 · 请求 A</text>
+  <rect x="20" y="410" width="860" height="245" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="398" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 1 · 请求 B</text>
+  <path d="M170 165 L225 340" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#fine-grained-tp-ah-comm)"/>
+  <path d="M170 515 L225 370" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#fine-grained-tp-ah-comm)"/>
+  <path d="M274 340 L330 165" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#fine-grained-tp-ah-comm)"/>
+  <path d="M274 370 L330 515" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#fine-grained-tp-ah-comm)"/>
+  <path d="M420 165 L450 165" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#fine-grained-tp-ah-token)"/>
+  <path d="M420 515 L450 515" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#fine-grained-tp-ah-token)"/>
+  <path d="M590 165 L640 168" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#fine-grained-tp-ah-token)"/>
+  <path d="M590 515 L640 518" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#fine-grained-tp-ah-token)"/>
+  <path d="M715 168 L751 335" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#fine-grained-tp-ah-comm)"/>
+  <path d="M715 518 L751 375" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#fine-grained-tp-ah-comm)"/>
+  <path d="M794 340 L889 340 L889 252 L865 252" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#fine-grained-tp-ah-comm)"/>
+  <path d="M794 370 L830 585" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#fine-grained-tp-ah-comm)"/>
+  <rect x="330" y="145" width="45" height="40" fill="var(--color-control-soft, #f1efe8)"/>
+  <text x="352.5" y="169.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">6</text>
+  <rect x="375" y="145" width="45" height="40" fill="var(--color-control-soft, #f1efe8)"/>
+  <text x="397.5" y="169.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M375 145v40" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="330" y="145" width="90" height="40" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="375" y="207" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">两个编号</text>
+  <rect x="330" y="495" width="45" height="40" fill="var(--color-control-soft, #f1efe8)"/>
+  <text x="352.5" y="519.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">6</text>
+  <rect x="375" y="495" width="45" height="40" fill="var(--color-control-soft, #f1efe8)"/>
+  <text x="397.5" y="519.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M375 495v40" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="330" y="495" width="90" height="40" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="375" y="557" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">两个编号</text>
+  <rect x="640" y="140" width="75" height="28" fill="var(--color-control-soft, #f1efe8)"/>
+  <text x="677.5" y="158.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">[0, 0]</text>
+  <rect x="640" y="168" width="75" height="28" fill="var(--color-control-soft, #f1efe8)"/>
+  <text x="677.5" y="186.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">[1, 3]</text>
+  <path d="M640 168h75" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="640" y="140" width="75" height="56" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="677.5" y="218" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">本卡查到的</text>
+  <rect x="640" y="490" width="75" height="28" fill="var(--color-control-soft, #f1efe8)"/>
+  <text x="677.5" y="508.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">[2, 5]</text>
+  <rect x="640" y="518" width="75" height="28" fill="var(--color-control-soft, #f1efe8)"/>
+  <text x="677.5" y="536.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">[0, 0]</text>
+  <path d="M640 518h75" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="640" y="490" width="75" height="56" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="677.5" y="568" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">本卡查到的</text>
+  <rect x="795" y="235" width="70" height="35" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="830" y="257.2" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">[2, 5]</text>
+  <rect x="795" y="235" width="70" height="35" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="830" y="292" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">A 的向量</text>
+  <rect x="795" y="585" width="70" height="35" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="830" y="607.2" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">[1, 3]</text>
+  <rect x="795" y="585" width="70" height="35" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="830" y="642" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">B 的向量</text>
+  <rect x="65" y="145" width="105" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="117.5" y="170" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">编号 = 6</text>
+  <rect x="65" y="495" width="105" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="117.5" y="520" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">编号 = 1</text>
+  <rect x="450" y="125" width="140" height="80" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="520" y="161" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">词表第 0–3 行</text>
+  <text x="520" y="180" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">行 1 = [1, 3]</text>
+  <rect x="450" y="475" width="140" height="80" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="520" y="511" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">词表第 4–7 行</text>
+  <text x="520" y="530" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">行 6 = [2, 5]</text>
+  <circle cx="250" cy="355" r="26" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="250" y="361" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="20" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">AG</text>
+  <circle cx="770" cy="355" r="26" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="770" y="361" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="20" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">RS</text>
+  <text x="185" y="355" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="#7a3a6a" text-anchor="end">收集 All-Gather</text>
+  <text x="710" y="355" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="#7a3a6a" text-anchor="end">归约分片 Reduce-Scatter</text>
+  <text x="450" y="700" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">收集的是整数编号，归约的是向量</text>
+</svg>

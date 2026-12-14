@@ -1,0 +1,14 @@
+mode: native-svg
+id: hf-fig-four-hidden-traps
+caption: >-
+  模型目录里 config.json 之外的四个隐形坑：chat_template 四级回落链、tokenizer_config.json 中 model_max_length 对 max_model_len 的静默截断（1:10 真实比例，需修正该字段或配 VLLM_ALLOW_LONG_MAX_MODEL_LEN=1）、safetensors.index.json 的缺片检测与合并文件去重，以及 generation_config.json 对采样默认参数的静默覆写与额外 eos_token_id 并集停词。
+size: [900, 436]
+pins:
+  - source: 'vllm@ced6857a:vllm/renderers/hf.py#L263-L315'
+    symbols: ['resolve_chat_template']
+  - source: 'vllm@ced6857a:vllm/config/model.py#L2393-L2425'
+    symbols: ['_get_and_verify_max_len', 'model_max_length']
+  - source: 'vllm@ced6857a:vllm/model_executor/model_loader/weight_utils.py#L610-L637'
+    symbols: ['filter_duplicate_safetensors_files', 'weight_map']
+  - source: 'vllm@ced6857a:vllm/transformers_utils/config.py#L1155-L1182'
+    symbols: ['try_get_generation_config']

@@ -1,0 +1,51 @@
+pageId: dspark
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  DFlash / DSpark 块扩散草稿与置信度动态验证预算在四版本中持续从 MRV1 向 MRV2 收敛：v0.30.0 双 Runner 共存且保留
+  DynamicSpecScheduler 与 draft_window_size；v0.32.0rc 默认切 MRV2；v0.34.0 与 main 彻底移除 MRV1 入口，统一由 MRV2
+  AdaptiveVerificationManager 承接并新增 LiLiCorr 格点注意力重评分草稿。
+matrix:
+  - aspect: DFlash / DFlash2 / LiLiCorr 草稿家族
+    cells:
+      releases/v0.30.0: "MRV1/MRV2 均支持 `DFlash` 与 `DFlash2`（`method=\"dflash\"` 自动识别，MRV2 `DFlash2` 限 eager）；无 `LiLiCorr` [C1]"
+      releases/v0.32.0rc: "延续 `DFlash` / `DFlash2`，默认走 MRV2 `init_speculator` 路径 [C4]"
+      releases/v0.34.0: "MRV2 `method=\"dflash\"` 依次匹配 `LiLiCorr`、`DFlash2`、`DFlash`；`DFlash2` 支持 draft full ACLGraph [C6][C7]"
+      main: "延续 `LiLiCorr` / `DFlash2` / `DFlash` 三级分派与全图草稿能力 [C9]"
+  - aspect: DSpark 执行器与 Runner 架构
+    cells:
+      releases/v0.30.0: "MRV1 `AscendDSparkProposer` 与 MRV2 `AscendDSparkSpeculator` 共存，支持 `Qwen3DSparkModel` 等 [C2]"
+      releases/v0.32.0rc: "默认切至 MRV2 `AscendDSparkSpeculator` [C5]"
+      releases/v0.34.0: "物理移除 MRV1，统一由 MRV2 `AscendDSparkSpeculator` 承接 [C8]"
+      main: "延续 MRV2 `AscendDSparkSpeculator` 单轨实现 [C10]"
+  - aspect: 置信度动态验证预算与草稿滑窗
+    cells:
+      releases/v0.30.0: "MRV1 提供 `DynamicSpecScheduler`（默认初始 `5`、间隔 `16`、阈值 `0.3`）与 `draft_window_size`；MRV2 提供 `enable_adaptive_verification` [C3]"
+      releases/v0.32.0rc: "同 `v0.30.0`，MRV2 侧优先使用 `enable_adaptive_verification`"
+      releases/v0.34.0: "随 MRV1 退场移除 `dynamic_spec_config` 与 `draft_window_size`，变长验证统一收敛至 MRV2 `AdaptiveVerificationManager`"
+      main: "延续 MRV2 `AdaptiveVerificationManager`（`enable_adaptive_verification`）单轨收敛"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 时，原 MRV1 的 `additional_config.dynamic_spec_config` 与 `draft_window_size` 已随 MRV1 移除，需迁移至 `speculative_config.enable_adaptive_verification=true`。
+  - `v0.34.0+` 新增的 `LiLiCorr` 要求 $K \le 16$ 二次幂且不支持昇腾细粒度词表切分。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/spec_decode/__init__.py#L50-L70"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L58-L95"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1294-L1318"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/spec_decode/__init__.py#L29-L90"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L58-L95"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/spec_decode/__init__.py#L68-L115"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/spec_decode/lilicorr/speculator.py#L16-L48"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L61-L95"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/spec_decode/lilicorr/speculator.py#L16-L48"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L61-L95"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

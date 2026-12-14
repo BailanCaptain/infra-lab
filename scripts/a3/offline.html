@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3 推理选型 · 公开实测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#142e31;background:#f4f6f4;font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main,header{max-width:1110px;padding:0 24px;margin:auto}
+header,.line{display:flex;align-items:center;justify-content:space-between;gap:16px}header{height:76px;border-bottom:1px solid #d9e1df}
+strong{font-size:16px}a{color:#136c60;text-underline-offset:4px}.logo{display:flex;align-items:center;gap:12px}
+h1{font-size:clamp(25px,3vw,34px);margin:30px 0 3px;letter-spacing:-.6px}h2{font-size:17px;margin:0}
+p{margin:4px 0;color:#516769}small,.note{font-size:13px;color:#536c6e}
+.panel{background:white;border:1px solid #dce5e1;border-radius:16px;overflow:hidden;margin-top:22px}
+.controls{display:grid;grid-template-columns:1.7fr 1fr 1fr 1fr 1fr;gap:18px;padding:22px}
+label{font-size:13px;color:#395657;font-weight:600}
+select,input{display:block;margin-top:7px;background:white;color:#132f32;border:1px solid #c9d5d2;padding:10px;border-radius:8px;font:15px system-ui;width:100%;height:44px;min-width:0}
+:focus-visible{outline:3px solid #068773;outline-offset:2px}
+.banner{padding:23px 26px;color:#edfff9;background:#103d3d;display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:16px;align-items:center}
+.banner small{display:block;color:#c1e5da}.big{font-size:34px;line-height:1.4;font-weight:650;letter-spacing:-1px;color:#aaf3d9}
+.banner b{font-size:19px;display:block}.line{padding:19px 23px}.scroll{overflow-x:auto}
+table{width:100%;text-align:right;white-space:nowrap;border-collapse:collapse}
+th,td{padding:11px 22px;border-top:1px solid #e7edeb}th{font-weight:500;font-size:13px;color:#4d6567;background:#f9faf9}
+td:first-child,th:first-child{text-align:left}td:first-child{font-weight:650}.best{background:#e4f6ee;color:#035849}.miss{color:#ad4825}
+.bar{display:inline-block;height:8px;width:100px;border-radius:3px;overflow:hidden;background:#e8efee;margin-right:12px;vertical-align:middle}
+i{height:100%;display:block;background:#6ba99e}.best i{background:#067a60}.number{display:inline-block;width:60px}
+.foot{padding:14px 22px;border-top:1px solid #e7edeb}details{padding:18px 22px;margin-bottom:32px}
+summary{font-weight:600;cursor:pointer}details p{margin-top:12px}footer{padding-bottom:30px}
+@media(max-width:800px){header,main{padding:0 14px}.controls{grid-template-columns:1fr 1fr;gap:13px;padding:16px}.controls label:first-child{grid-column:1/-1}.banner{grid-template-columns:1fr 1fr;padding:16px}.banner div:last-child{grid-column:1/-1}.big{font-size:28px}.line{flex-wrap:wrap;gap:5px;padding:16px}th,td{padding:10px 13px}.bar{width:52px}.logo strong{font-size:14px}.foot{padding:12px}.note,small{font-size:12px}header{height:58px}}
+@media(max-width:650px){
+table,tbody{display:block}thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+tr{display:grid;grid-template-columns:1fr auto;padding:10px 15px;border-top:1px solid #dce5e1}
+td,td:first-child{padding:3px 0;border:0;display:flex;align-items:center;justify-content:flex-end;gap:4px}
+td:first-child{justify-content:flex-start;font-size:16px}td:first-child:before{content:"并发";margin-right:4px}
+td:last-child{grid-column:2;grid-row:1;font-weight:600}
+td:nth-child(n+2):nth-child(-n+5){grid-column:1/-1}
+td:before{font-size:12px;color:#496465;margin-right:auto}
+td:nth-child(2):before{content:"TTFT · ms"}td:nth-child(3):before{content:"TPOT · ms"}
+td:nth-child(4):before{content:"每卡输出 · tok/s"}td:nth-child(5):before{content:"两版较低吞吐"}
+}
+</style>
+<header><div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#103d3d"/><path d="M7 21L14 9M13 22L20 10M19 22L25 12" fill="none" stroke="#9ee5c8" stroke-width="3"/></svg><strong>Infra View　/　A3</strong></div><a href="https://github.com/vllm-project/vllm-ascend/pull/22911" target="_blank" rel="noopener">查看实测原文 ↗</a></header>
+<main>
+<h1>延迟达标时，每卡能输出多少？</h1>
+<p>按延迟上限筛选公开 A3 实测，比较不同并发的输出吞吐。无需连接设备。</p>
+<section class="panel">
+<div class="controls">
+<label>模型<select id="model"><option value="qwen">Qwen3.5-397B-A17B</option><option value="glm">GLM-5.3-Flash</option></select></label>
+<label>输入 / 输出 token<select id="length"><option value="8K">8192 / 256</option><option value="128K">131072 / 256</option></select></label>
+<label>延迟分位数<select id="percentile"><option>P50</option><option>P95</option></select></label>
+<label>首字上限 · ms<input type="number" min="0.01" step="any" id="first" value="3200"></label>
+<label>后续每词上限 · ms<input type="number" min="0.01" step="any" id="next" value="55"></label>
+</div>
+<div class="banner" aria-live="polite" id="summary"></div>
+<div class="foot note" id="setup"></div>
+</section>
+<section class="panel">
+<div class="line"><h2>逐档实测对照</h2><small>同一档内均按基线版 / 融合版显示　·　橙色表示超限</small></div>
+<div class="scroll"><table><thead><tr><th>并发</th><th>TTFT · ms</th><th>TPOT · ms</th><th>每卡输出 · tok/s</th><th>两版较低吞吐</th><th>延迟达标</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="foot note">优先选择两个版本都满足两项上限、且两版较低吞吐最高的实测档。仅比较表内档位，初始上限为示例。两个分位数分别达标不代表单个请求同时达标。</div>
+</section>
+<details class="panel" open><summary>只参考基线版，换到融合版会怎样？</summary>
+<p id="transfer"></p><p id="comparison"></p>
+<p>公开表来自同一篇 PR 的单组对照。融合版本与基线版本不是同一配置的多轮重复。这里展示历史观测，无法保证你的集群、不同模型、另一套启动参数或未测并发也有同样的表现。</p>
+</details>
+<footer class="note">数据范围　Ascend A3 · vLLM-Ascend #22911 · 两个模型、两个版本、40 条实测 · 本页离线计算</footer>
+</main>
+<script>
+const report=__DATA__;
+const el=id=>document.getElementById(id);
+const fmt=n=>n.toFixed(2);
+const label=c=>c?'并发 '+c:'无符合档位';
+function render(){
+ const model=report.data[el("model").value],length=el("length").value,
+       {base,fused}=model.workloads[length],p=el('percentile').value==='P95'?3:0,
+       f=el('first').valueAsNumber,t=el('next').valueAsNumber,valid=f>0&&t>0&&Number.isFinite(f+t);
+ const ok=v=>valid&&v[p]<=f&&v[p+1]<=t;
+ const list=Object.keys(base).map(Number).sort((a,b)=>a-b);
+ const rate=c=>Math.min(base[c][2],fused[c][2]);
+ function pick(test,get){return list.filter(test).sort((a,b)=>get(b)-get(a)||a-b)[0]}
+ const winner=pick(c=>ok(base[c])&&ok(fused[c]),rate);
+ const old=pick(c=>ok(base[c]),c=>base[c][2]),now=pick(c=>ok(fused[c]),c=>fused[c][2]);
+ el('summary').innerHTML='<div><small>两版都达标的优选档</small><div class="big">'+(valid?label(winner):'请填写正数')+'</div></div>'+
+ '<div><small>两版较低吞吐 · tok/s/卡</small><div class="big">'+(winner?fmt(rate(winner)):'—')+'</div></div>'+
+ '<div><small>各版本单独筛选</small><b>基线　'+label(old)+'</b><b>融合　'+label(now)+'</b></div>';
+ el('setup').textContent=model.deployment+' · '+model.cards+' 张物理卡 · 基线 '+model.base+' / 融合 '+model.fused+' · 每步预算 8192 · 每路最多 64 条序列';
+ const max=Math.max(...list.map(rate));
+ function pair(c,i,limit){return [base[c],fused[c]].map(v=>'<span class="'+(valid&&v[i]>limit?'miss':'')+'">'+fmt(v[i])+'</span>').join(' / ')}
+ el('rows').innerHTML=list.map(c=>'<tr class="'+(c===winner?'best':'')+'"><td>'+c+(c===winner?' ✓':'')+'</td><td>'+pair(c,p,f)+'</td><td>'+pair(c,p+1,t)+'</td><td>'+pair(c,2,Infinity)+'</td><td><span class="bar"><i style="width:'+rate(c)/max*100+'%"></i></span><span class="number">'+fmt(rate(c))+'</span></td><td>'+(!valid?'—':ok(base[c])?(ok(fused[c])?'两版':'仅基线'):(ok(fused[c])?'仅融合':'未达标'))+'</td></tr>').join('');
+ el('transfer').textContent=old?'按基线会选并发 '+old+'。融合版同档首字 '+fmt(fused[old][p])+' ms，后续每词 '+fmt(fused[old][p+1])+' ms，'+(ok(fused[old])?'仍达标。':'超出当前上限。'):'基线版没有可用档位。';
+ const checks=report.results[p?'paired_p95':'paired'].rows.filter(r=>r.model===el('model').value&&r.workload===length);
+ el('comparison').textContent='当前模型和长度下，直接用同档基线数值估计融合版，三项误差同时不超过 3% 的有 '+checks.filter(r=>r.passed).length+' / '+checks.length+' 档。';
+}
+for(const node of document.querySelectorAll("input,select"))node.addEventListener("input",render);
+render();
+</script></html>

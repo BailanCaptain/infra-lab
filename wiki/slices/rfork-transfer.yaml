@@ -1,0 +1,45 @@
+pageId: rfork-transfer
+baseline: main
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  RFork 传输页遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 已完整具备 Ex 批量登记、双保活列表、草稿排除区间、五门清单校验与 1 GiB / 512 段拆段装批；v0.32.0rc 在传输链路无改动；v0.34.0 与 main 完全一致，将错 seed_key 元数据响应改为 HTTP 404、新增视图调整汇总日志并复用共享 weight_state.py 稠密校验内核。
+matrix:
+  - aspect: 元数据接口协议与错键响应
+    cells:
+      releases/v0.30.0: "单接口返回协议版本 `1`、严格五元组与 NPU 存储格式表；错 `seed_key` 返回空字段 JSON [C1]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "错 `seed_key` 改为直接返回 HTTP 404，`/health_check_with_key` 错键返回 HTTP 400"
+      main: "与 `v0.34.0` 完全一致 [S6]"
+  - aspect: 分批直读与视图调整汇总
+    cells:
+      releases/v0.30.0: "已具备 `1 GiB` 先拆段 + `≤ 1 GiB / ≤ 512 段` 装批、Ex 批量登记、双保活列表与草稿排除；尚无 `RFork reshaped` 汇总日志 [C2][S5]"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致 [C3]"
+      releases/v0.34.0: "复用预登记阶段扫描结果与结构摘要，并新增 `RFork reshaped %d tensor(s) to the seed layout` 汇总日志"
+      main: "与 `v0.34.0` 一致"
+  - aspect: 稠密存储复验与张量枚举内核
+    cells:
+      releases/v0.30.0: "`is_non_overlapping_dense_tensor` 留在 `rfork/tensor_layout.py` 内部"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "将 `is_non_overlapping_dense_tensor` 与 BFS 枚举抽入共享 `weight_state.py`，由 `tensor_layout.py` 重导出 [C4]"
+      main: "与 `v0.34.0` 一致"
+notes: |
+  ### 早期旧版与历史归档边界
+  - `v0.30.0` 之前的早期 6 文件架构不支持单张量超 `1 GiB` 先拆段、无双保活列表与草稿排除区间，且缺 `rfork_protocol_version` 与 NPU 格式清单校验，严禁与 `v0.30.0+` / `main` 混池互通。
+  - 双机 16 卡 GLM-5.3-Flash 的两会话 22 批下界与草稿旧词表保活推演已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/seed_server.py#L175-L193"
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/transfer_backend.py#L768-L805"
+  - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/transfer_backend.py#L768-L805"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L88-L118"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

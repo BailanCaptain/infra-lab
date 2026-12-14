@@ -1,0 +1,9 @@
+{
+  "stack": "glm-base",
+  "limits": { "budget": 8192, "maxSeqs": 4, "blockSize": 128, "blocks": 64, "maxLength": 8192 },
+  "jobs": [
+    { "arrivalMs": 0, "input": 4096, "output": 8 },
+    { "arrivalMs": 0, "input": 4096, "output": 8 },
+    { "arrivalMs": 30, "input": 2048, "cachedTokens": 1024, "output": 4 }
+  ]
+}

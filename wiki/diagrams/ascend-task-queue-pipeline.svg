@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" role="img" aria-label="昇腾算子下发三档流水线泳道、虚拟段跨流显存复用与多卡通信展开位置机制图">
+  <title>昇腾算子下发流水、跨流显存复用与通信展开选路</title>
+  <desc>上半部用多泳道时间轴对比 TASK_QUEUE_ENABLE=0（关闭主机异步队列、主线程直发，定位行号另配 ASCEND_LAUNCH_BLOCKING=1）、=1（官方镜像默认一级异步队列，兼容 ACL Graph 静态图录播）与 =2（二级均衡与唤醒优化，掩盖 CPU 耗时但抬高在途显存峰值，且 torch_npu 在 NPU 图捕获遇档位 2 会直接抛 RuntimeError）；下半部展示 expandable_segments:True 虚拟地址段跨流显存复用及与 max_split_size_mb / garbage_collection_threshold 的互斥边界，以及 HCCL_OP_EXPANSION_MODE 三类通信展开位置（默认、AIV、CCU_SCHED）与容器设备四件套（/dev/davinci*、/dev/davinci_manager、/dev/devmm_svm、/dev/hisi_hdc）及宿主机硬件抽象驱动库挂载。</desc>
+
+  <!-- ================= BAND 1: Swimlane Timelines for TASK_QUEUE_ENABLE ================= -->
+  <text x="16" y="28" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">1. 为什么芯片经常空等？三档算子下发队列（TASK_QUEUE_ENABLE）时序对比</text>
+
+  <!-- Mode 0 Swimlane (y=46..122) -->
+  <rect x="16" y="46" width="230" height="76" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.5" />
+  <text x="131" y="69" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#8f3229">TASK_QUEUE_ENABLE=0</text>
+  <text x="131" y="90" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#17211f">关后台队列 · 主线程亲自发</text>
+  <text x="131" y="110" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#8f3229">排障另配阻塞开关定位行号</text>
+
+  <text x="254" y="68" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#66716d">CPU 主线程</text>
+  <rect x="330" y="52" width="152" height="24" rx="4" fill="#ece9df" stroke="#66716d" stroke-width="1.2" />
+  <text x="406" y="69" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">CPU 准备并直发算子 1</text>
+  <rect x="490" y="52" width="152" height="24" rx="4" fill="#ece9df" stroke="#66716d" stroke-width="1.2" />
+  <text x="566" y="69" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">CPU 准备并直发算子 2</text>
+
+  <text x="254" y="106" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">计算核</text>
+  <rect x="482" y="90" width="58" height="24" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3" />
+  <text x="511" y="107" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">算子 1</text>
+  <rect x="544" y="90" width="98" height="24" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 3" />
+  <text x="593" y="107" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#8f3229">空等下发气泡</text>
+  <rect x="646" y="90" width="58" height="24" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3" />
+  <text x="675" y="107" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">算子 2</text>
+  <text x="712" y="107" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#8f3229">← CPU 喂活慢，芯片空转</text>
+
+  <!-- Mode 1 Swimlane (y=134..214) -->
+  <rect x="16" y="134" width="230" height="80" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5" />
+  <text x="131" y="159" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#3a4f93">TASK_QUEUE_ENABLE=1</text>
+  <text x="131" y="180" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#17211f">官方镜像默认 · 一级异步队列</text>
+  <text x="131" y="200" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#3a4f93">兼容静态图录播（ACL Graph）</text>
+
+  <text x="254" y="154" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#66716d">主线程</text>
+  <rect x="330" y="139" width="84" height="22" rx="4" fill="#ece9df" stroke="#66716d" stroke-width="1.1" />
+  <text x="372" y="155" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">入队算子 1</text>
+  <rect x="420" y="139" width="84" height="22" rx="4" fill="#ece9df" stroke="#66716d" stroke-width="1.1" />
+  <text x="462" y="155" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">入队算子 2</text>
+  <rect x="510" y="139" width="84" height="22" rx="4" fill="#ece9df" stroke="#66716d" stroke-width="1.1" />
+  <text x="552" y="155" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">入队算子 3</text>
+
+  <text x="254" y="180" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#3a4f93">后台线程</text>
+  <rect x="378" y="165" width="108" height="22" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1" />
+  <text x="432" y="181" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#3a4f93">底层接口下发 1</text>
+  <rect x="492" y="165" width="108" height="22" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1" />
+  <text x="546" y="181" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#3a4f93">底层接口下发 2</text>
+
+  <text x="254" y="206" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">计算核</text>
+  <rect x="486" y="191" width="60" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3" />
+  <text x="516" y="207" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">算子 1</text>
+  <rect x="600" y="191" width="60" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3" />
+  <text x="630" y="207" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">算子 2</text>
+  <text x="670" y="207" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#3a4f93">← 主线程与下发拆开并行</text>
+
+  <!-- Mode 2 Swimlane (y=226..318) -->
+  <rect x="16" y="226" width="230" height="92" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.8" />
+  <text x="131" y="250" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#065f56">TASK_QUEUE_ENABLE=2</text>
+  <text x="131" y="271" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#17211f">二级均衡 + 唤醒优化流水</text>
+  <text x="131" y="291" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#8f3229">显存峰值升高 · 图捕获报错</text>
+  <text x="131" y="309" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#4d5652">（开静态图录播须回 1 或 0）</text>
+
+  <text x="254" y="246" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#065f56">两级队列</text>
+  <rect x="330" y="231" width="268" height="22" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2" />
+  <text x="464" y="247" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#065f56">两级后台队列并行预填，持续向芯片喂活</text>
+
+  <text x="254" y="274" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">计算核</text>
+  <rect x="384" y="259" width="60" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3" />
+  <text x="414" y="275" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">算子 1</text>
+  <rect x="448" y="259" width="60" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3" />
+  <text x="478" y="275" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">算子 2</text>
+  <rect x="512" y="259" width="60" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3" />
+  <text x="542" y="275" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#936300">算子 3</text>
+  <text x="582" y="275" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#065f56">← 算子背靠背连跑（掩盖 CPU 耗时）</text>
+
+  <rect x="330" y="289" width="554" height="24" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.1" />
+  <text x="607" y="306" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#8f3229">代价：超前积压拉长在途显存寿命；开启 NPU 图捕获遇档位 2 会直接报错拦停</text>
+
+  <!-- Section Divider -->
+  <line x1="16" y1="336" x2="884" y2="336" stroke="#d8d8cf" stroke-width="1.5" />
+
+  <!-- ================= BAND 2: Cross-Stream Memory Reuse & HCCL Dispatch ================= -->
+  <text x="16" y="361" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">2. 虚拟段跨流显存复用（PYTORCH_NPU_ALLOC_CONF）与多卡通信展开选路</text>
+
+  <!-- Left Panel: expandable_segments vs max_split_size_mb -->
+  <rect x="16" y="376" width="428" height="168" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5" />
+  <text x="230" y="400" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#3a4f93">虚拟段显存池（expandable_segments:True）</text>
+  <rect x="28" y="412" width="404" height="58" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1" />
+  <text x="230" y="434" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#17211f">非连续物理块拼成可扩展虚拟段 + 跨流提前归还</text>
+  <text x="230" y="455" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#66716d">通信流读完即归还给计算流，不必苦等整条通信链结清</text>
+
+  <rect x="28" y="480" width="404" height="52" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.1" />
+  <text x="230" y="501" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#8f3229">互斥项：大块防切上限与垃圾回收水位开关</text>
+  <text x="230" y="520" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#66716d">单开睡眠模式跳过自动注入；强化学习配睡眠时自动剥离</text>
+
+  <!-- Right Panel: HCCL_OP_EXPANSION_MODE & Device Stack -->
+  <rect x="456" y="376" width="428" height="168" rx="9" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5" />
+  <text x="670" y="400" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#7a3a6a">多卡通信展开位置（HCCL_OP_EXPANSION_MODE）</text>
+
+  <rect x="468" y="412" width="128" height="66" rx="6" fill="#ffffff" stroke="#66716d" stroke-width="1.1" />
+  <text x="532" y="434" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#17211f">默认主机/控制核</text>
+  <text x="532" y="453" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#66716d">A2 主机 · A3 混部</text>
+  <text x="532" y="470" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#66716d">大包稳态通用</text>
+
+  <rect x="606" y="412" width="128" height="66" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3" />
+  <text x="670" y="434" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#065f56">向量核直驱 AIV</text>
+  <text x="670" y="453" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#065f56">片上向量核发通信</text>
+  <text x="670" y="470" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#66716d">契合小包解码</text>
+
+  <rect x="744" y="412" width="128" height="66" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2" />
+  <text x="808" y="434" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#936300">专用通信核（CCU）</text>
+  <text x="808" y="453" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#936300">950DT 分离预填/解码</text>
+  <text x="808" y="470" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#66716d">独立通信核调度</text>
+
+  <rect x="468" y="486" width="404" height="46" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1" />
+  <text x="670" y="505" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#7a3a6a">容器透传四件套：计算卡 · 全局管理 · 虚拟内存 · 主机通道</text>
+  <text x="670" y="523" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#66716d">连同宿主机硬件抽象驱动库一并挂载，打通容器与物理卡</text>
+</svg>

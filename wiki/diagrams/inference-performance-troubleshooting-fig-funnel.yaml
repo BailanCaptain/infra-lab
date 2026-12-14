@@ -1,0 +1,19 @@
+mode: native-svg
+id: inference-performance-troubleshooting-fig-funnel
+caption: >-
+  性能排障六阶段锚定决策图：顶部沿请求生命周期标出入队等待、单步长批、主机下发、KV 缓存、多卡同步与响应返回六个阶段，下方逐一对应最小首取证据、单变量区分实验、优先杠杆与必检代价边界。
+size: [900, 520]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L555-L625'
+    symbols:
+      - schedule
+      - token_budget
+      - max_num_scheduled_tokens
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L495-L670'
+    symbols:
+      - determine_available_memory
+      - use_v2_model_runner
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1225-L1260'
+    symbols:
+      - profile
+      - TorchNPUProfilerWrapper

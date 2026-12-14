@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 360" width="900" height="360" role="img" aria-label="同一矩阵的分块重排（2×2 小块为教学示意）。左侧是逻辑行列，右侧每行是连续存下的一个小块；块间先向下再向右，块内逐行。5 的逻辑坐标不变，存储位置从第 5 项变成第 3 项。">
+  <title>同一矩阵的分块重排（2×2 小块为教学示意）。左侧是逻辑行列，右侧每行是连续存下的一个小块；块间先向下再向右，块内逐行。5 的逻辑坐标不变，存储位置从第 5 项变成第 3 项。</title>
+  <defs></defs>
+  <rect x="85" y="68" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="109" y="96.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="133" y="68" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="157" y="96.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <rect x="181" y="68" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="205" y="96.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">3</text>
+  <rect x="229" y="68" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="253" y="96.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">4</text>
+  <rect x="85" y="116" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="109" y="144.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">5</text>
+  <rect x="133" y="116" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="157" y="144.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">6</text>
+  <rect x="181" y="116" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="205" y="144.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">7</text>
+  <rect x="229" y="116" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="253" y="144.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">8</text>
+  <rect x="85" y="164" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="109" y="192.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">9</text>
+  <rect x="133" y="164" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="157" y="192.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">10</text>
+  <rect x="181" y="164" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="205" y="192.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">11</text>
+  <rect x="229" y="164" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="253" y="192.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">12</text>
+  <rect x="85" y="212" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="109" y="240.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">13</text>
+  <rect x="133" y="212" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="157" y="240.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">14</text>
+  <rect x="181" y="212" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="205" y="240.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">15</text>
+  <rect x="229" y="212" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="253" y="240.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">16</text>
+  <path d="M133 68v192M181 68v192M229 68v192M85 116h192M85 164h192M85 212h192" stroke="var(--color-weight, #c78300)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="85" y="68" width="192" height="192" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="575" y="68" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="599" y="96.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="623" y="68" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="647" y="96.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <rect x="671" y="68" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="695" y="96.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">5</text>
+  <rect x="719" y="68" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="743" y="96.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">6</text>
+  <rect x="575" y="116" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="599" y="144.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">9</text>
+  <rect x="623" y="116" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="647" y="144.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">10</text>
+  <rect x="671" y="116" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="695" y="144.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">13</text>
+  <rect x="719" y="116" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="743" y="144.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">14</text>
+  <rect x="575" y="164" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="599" y="192.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">3</text>
+  <rect x="623" y="164" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="647" y="192.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">4</text>
+  <rect x="671" y="164" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="695" y="192.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">7</text>
+  <rect x="719" y="164" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="743" y="192.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">8</text>
+  <rect x="575" y="212" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="599" y="240.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">11</text>
+  <rect x="623" y="212" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="647" y="240.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">12</text>
+  <rect x="671" y="212" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="695" y="240.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">15</text>
+  <rect x="719" y="212" width="48" height="48" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="743" y="240.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">16</text>
+  <path d="M623 68v192M671 68v192M719 68v192M575 116h192M575 164h192M575 212h192" stroke="var(--color-weight, #c78300)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="575" y="68" width="192" height="192" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="85" y="40" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">逻辑矩阵：通用行存 ND</text>
+  <text x="575" y="40" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">分形排布 NZ：每行存一个块</text>
+  <text x="352" y="90" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">块间：大 N</text>
+  <text x="352" y="122" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">左上 → 左下 →</text>
+  <text x="352" y="154" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">右上 → 右下</text>
+  <text x="352" y="206" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">块内：小 z</text>
+  <text x="352" y="238" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">每块内部逐行存</text>
+  <text x="450" y="313" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">数值 5 的存储位置：第 5 项 → 第 3 项</text>
+</svg>

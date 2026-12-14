@@ -1,0 +1,200 @@
+{
+  "schemaVersion": 1,
+  "term": "enable_matmul_allreduce",
+  "paths": [
+    "vllm_ascend/"
+  ],
+  "interpretation": "textual-presence-not-runtime-behavior",
+  "presence": [
+    {
+      "ref": "main",
+      "commit": "8d6180e28e0941fcfc85999bf2aafe194e98f8f6",
+      "files": 0
+    },
+    {
+      "ref": "releases/v0.23.0",
+      "commit": "2c59ff1047573f40a471cf7535f01a8877344415",
+      "files": 3
+    },
+    {
+      "ref": "releases/v0.26.0rc",
+      "commit": "2ed6cbbaf481d84cfd3f2d01d47bcf79ee064c1f",
+      "files": 0
+    },
+    {
+      "ref": "releases/v0.30.0rc2",
+      "commit": "7d825229c77025cfb185a010c25819c1214b9450",
+      "files": 0
+    },
+    {
+      "ref": "releases/v0.30.0",
+      "commit": "c09d3e20b9c45c80b34ae3781440d90904a44023",
+      "files": 0
+    }
+  ],
+  "events": [
+    {
+      "commit": "958daf83205ecad0afec3784be0b2a8b38725cd8",
+      "date": "2026-05-21",
+      "subject": "[Refactor]: migrate env vars to AscendConfig (#9064)",
+      "kind": "introduced",
+      "topFiles": [
+        {
+          "path": "vllm_ascend/ops/fused_moe/moe_comm_method.py",
+          "added": 347,
+          "removed": 347
+        },
+        {
+          "path": "vllm_ascend/utils.py",
+          "added": 41,
+          "removed": 19
+        },
+        {
+          "path": "vllm_ascend/ascend_forward_context.py",
+          "added": 7,
+          "removed": 7
+        },
+        {
+          "path": "vllm_ascend/batch_invariant.py",
+          "added": 5,
+          "removed": 6
+        },
+        {
+          "path": "vllm_ascend/patch/platform/patch_balance_schedule.py",
+          "added": 21,
+          "removed": 5
+        }
+      ],
+      "pr": 9064,
+      "containedIn": {
+        "tags": [
+          "v0.20.2rc1",
+          "v0.21.0rc1",
+          "v0.22.1rc1",
+          "v0.23.0",
+          "v0.23.0.post1",
+          "v0.23.0rc1",
+          "v0.24.0rc1",
+          "v0.25.1rc1",
+          "v0.26.0rc1",
+          "v0.26.0rc2",
+          "v0.27.1rc1",
+          "v0.28.0.rc1",
+          "v0.29.0.rc1",
+          "v0.30.0",
+          "v0.30.0rc1",
+          "v0.30.0rc2",
+          "v0.31.0rc1",
+          "v0.32.0rc1"
+        ],
+        "branches": [
+          "origin/arc-fedsched-e2e-lab",
+          "origin/dependabot/github_actions/jlumbroso/free-disk-space-2.0.0",
+          "origin/main",
+          "origin/releases/v0.20.2rc",
+          "origin/releases/v0.21.0rc",
+          "origin/releases/v0.22.1rc",
+          "origin/releases/v0.23.0",
+          "origin/releases/v0.24.0rc",
+          "origin/releases/v0.25.1rc",
+          "origin/releases/v0.26.0rc",
+          "origin/releases/v0.27.1rc",
+          "origin/releases/v0.28.0rc",
+          "origin/releases/v0.29.0rc",
+          "origin/releases/v0.30.0",
+          "origin/releases/v0.30.0rc2",
+          "origin/releases/v0.31.0rc",
+          "origin/releases/v0.32.0rc",
+          "origin/releases/v0.33.0rc",
+          "origin/revert-20758-feature/glm53-kernel-block-size",
+          "origin/revert-21727-codex/dspark-megamoe-cann921",
+          "origin/revert-22181-codex/kimi-pcp-dcp-dspark-main",
+          "origin/revert-22679-accuracy-lower-bound-only",
+          "origin/rfc/0.26.0rc1-bugfix",
+          "origin/rfc/community-contrib",
+          "origin/rfc/megakernel",
+          "origin/rfc/vllm_cann"
+        ]
+      }
+    },
+    {
+      "commit": "2ee50f3847e4873e61d280911b2a24d85f5278d6",
+      "date": "2026-07-18",
+      "subject": "[Refactor] Remove matmulallreduce and pass optimization techniques (#12119)",
+      "kind": "removed",
+      "topFiles": [
+        {
+          "path": "vllm_ascend/compilation/passes/allreduce_rmsnorm_fusion_pass.py",
+          "added": 0,
+          "removed": 159
+        },
+        {
+          "path": "vllm_ascend/ops/linear_op.py",
+          "added": 0,
+          "removed": 45
+        },
+        {
+          "path": "vllm_ascend/ascend_config.py",
+          "added": 1,
+          "removed": 40
+        },
+        {
+          "path": "vllm_ascend/compilation/graph_fusion_pass_manager.py",
+          "added": 0,
+          "removed": 5
+        },
+        {
+          "path": "vllm_ascend/utils.py",
+          "added": 0,
+          "removed": 4
+        }
+      ],
+      "pr": 12119,
+      "containedIn": {
+        "tags": [
+          "v0.25.1rc1",
+          "v0.26.0rc1",
+          "v0.26.0rc2",
+          "v0.27.1rc1",
+          "v0.28.0.rc1",
+          "v0.29.0.rc1",
+          "v0.30.0",
+          "v0.30.0rc1",
+          "v0.30.0rc2",
+          "v0.31.0rc1",
+          "v0.32.0rc1"
+        ],
+        "branches": [
+          "origin/arc-fedsched-e2e-lab",
+          "origin/dependabot/github_actions/jlumbroso/free-disk-space-2.0.0",
+          "origin/main",
+          "origin/releases/v0.25.1rc",
+          "origin/releases/v0.26.0rc",
+          "origin/releases/v0.27.1rc",
+          "origin/releases/v0.28.0rc",
+          "origin/releases/v0.29.0rc",
+          "origin/releases/v0.30.0",
+          "origin/releases/v0.30.0rc2",
+          "origin/releases/v0.31.0rc",
+          "origin/releases/v0.32.0rc",
+          "origin/releases/v0.33.0rc",
+          "origin/revert-20758-feature/glm53-kernel-block-size",
+          "origin/revert-21727-codex/dspark-megamoe-cann921",
+          "origin/revert-22181-codex/kimi-pcp-dcp-dspark-main",
+          "origin/revert-22679-accuracy-lower-bound-only",
+          "origin/rfc/0.26.0rc1-bugfix",
+          "origin/rfc/megakernel"
+        ]
+      }
+    }
+  ],
+  "tagsWithTerm": [
+    "v0.20.2rc1",
+    "v0.21.0rc1",
+    "v0.22.1rc1",
+    "v0.23.0",
+    "v0.23.0.post1",
+    "v0.23.0rc1",
+    "v0.24.0rc1"
+  ]
+}

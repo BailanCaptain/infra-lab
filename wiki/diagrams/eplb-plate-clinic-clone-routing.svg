@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 609" width="900" height="609" role="img" aria-label="EPLB 专家并行热点副本分流负载均衡机制纯矢量图：上半展示静态 1:1 摆放时 8 个路由到热门专家 E0 的 token 全压在卡 0，导致其余三卡在 Combine 集合通信屏障前空等；下半展示 EPLB 在卡 3 冗余槽位部署只读副本 E0 撇并更新物理专家映射，假设本步 E0 恰好按 4+4 分流到卡 0 与卡 3，最大单卡负载由 8 降至 5（下降 37.5%），数学输出等价" font-family="var(--font-sans)">
+  <title>EPLB 热门专家副本分流：静态 1:1 单卡过载 vs 只读副本分流（最大负载 8 → 5，下降 37.5%）</title>
+  <desc>关联源码符号：dynamic_eplb, load_collection_phase, stair_config, AscendEPLBController, resolve_ascend_eplb_communicator, AscendEplbState</desc>
+
+  <!-- Header -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">EPLB 负载均衡：给热门专家部署只读副本，削平单卡热点长尾</text>
+  <text x="884" y="26" text-anchor="end" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">示意：4 卡 EP · 本步 13 tok（E0 占 8 tok）</text>
+  <line x1="16" y1="39" x2="884" y2="39" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ==================== TOP BAND: STATIC 1:1 PLACEMENT ==================== -->
+  <g id="eplb-static">
+    <rect x="16" y="50" width="868" height="234" rx="6" fill="#fbfaf6" stroke="#b54237" stroke-width="1.4"/>
+    <rect x="26" y="61" width="268" height="25" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+    <text x="160" y="78.5" text-anchor="middle" font-size="13.8" font-weight="700" fill="#8f3229">关闭 EPLB · 静态 1:1 固定摆放</text>
+    <text x="870" y="78.5" text-anchor="end" font-size="13.8" font-weight="700" fill="#8f3229">全组受最慢卡 0（8 tok）拖累</text>
+
+    <rect x="26" y="100" width="158" height="148" rx="5" fill="#ece9df" stroke="#b8bcb5"/>
+    <text x="105" y="123" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">本步逻辑选票</text>
+    <text x="36" y="151" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#8f3229">E0 (热): 8 tok</text>
+    <text x="36" y="175" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">E1:      2 tok</text>
+    <text x="36" y="199" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">E2:      2 tok</text>
+    <text x="36" y="223" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">E3 (冷): 1 tok</text>
+
+    <!-- 4 NPU Cards Timeline Bars (labels x=196..296, bars start cleanly at x=308, 58px/tok -> barrier at x=776) -->
+    <text x="196" y="122" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#8f3229">卡0 [E0]</text>
+    <rect x="308" y="103" width="464" height="28" rx="4" fill="#8f3229"/>
+    <text x="540" y="122" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">E0 独扛 8 个 token</text>
+
+    <text x="196" y="158" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">卡1 [E1]</text>
+    <rect x="308" y="139" width="116" height="28" rx="4" fill="#3a4f93"/>
+    <text x="366" y="158" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">E1 (2)</text>
+    <rect x="428" y="139" width="344" height="28" rx="4" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="5 3"/>
+    <text x="600" y="158" text-anchor="middle" font-size="13.8" fill="#66716d">提前算完 · 空等卡 0</text>
+
+    <text x="196" y="194" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">卡2 [E2]</text>
+    <rect x="308" y="175" width="116" height="28" rx="4" fill="#3a4f93"/>
+    <text x="366" y="194" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">E2 (2)</text>
+    <rect x="428" y="175" width="344" height="28" rx="4" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="5 3"/>
+    <text x="600" y="194" text-anchor="middle" font-size="13.8" fill="#66716d">提前算完 · 空等卡 0</text>
+
+    <text x="196" y="230" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">卡3 [E3]</text>
+    <rect x="308" y="211" width="58" height="28" rx="4" fill="#3a4f93"/>
+    <text x="337" y="230" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">1</text>
+    <rect x="370" y="211" width="402" height="28" rx="4" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="5 3"/>
+    <text x="571" y="230" text-anchor="middle" font-size="13.8" fill="#66716d">极轻负载 · 长期空等</text>
+
+    <line x1="776" y1="98" x2="776" y2="248" stroke="#9a4b86" stroke-width="2.2" stroke-dasharray="6 3"/>
+    <text x="830" y="168" text-anchor="middle" font-size="13.8" font-weight="700" fill="#7a3a6a">Combine</text>
+    <text x="830" y="190" text-anchor="middle" font-size="13.8" fill="#7a3a6a">同步屏障</text>
+
+    <text x="450" y="272" text-anchor="middle" font-size="13.8" fill="#8f3229">单步瓶颈由全组最大负载卡（8 tok）决定，其余三卡在同步屏障前出现大量空闲等待</text>
+  </g>
+
+  <!-- ==================== BOTTOM BAND: EPLB REDUNDANT REPLICA ROUTING ==================== -->
+  <g id="eplb-balanced">
+    <rect x="16" y="298" width="868" height="250" rx="6" fill="#fbfaf6" stroke="#087f73" stroke-width="1.5"/>
+    <rect x="26" y="310" width="318" height="25" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+    <text x="185" y="327.5" text-anchor="middle" font-size="13.8" font-weight="700" fill="#065f56">开启 EPLB · 热门 E0 部署只读副本 E0′</text>
+    <text x="870" y="327.5" text-anchor="end" font-size="13.8" font-weight="700" fill="#065f56">假设本步 E0 恰好分流 4+4，最大负载下降 37.5%</text>
+
+    <rect x="26" y="348" width="158" height="150" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+    <text x="105" y="370" text-anchor="middle" font-size="13.8" font-weight="700" fill="#065f56">副本分流示意</text>
+    <text x="36" y="395" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#065f56">E0 (8 tok)：</text>
+    <text x="36" y="419" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#17211f">→ 4 送卡0 E0</text>
+    <text x="36" y="442" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#936300">→ 4 送卡3 E0′</text>
+    <text x="36" y="468" font-size="13.8" fill="#4d5652">逻辑选票不变</text>
+    <text x="36" y="489" font-size="13.8" fill="#4d5652">更新物理映射</text>
+
+    <!-- Balanced 4 NPU Cards Timeline Bars (labels x=196..294, bars start at x=308 -> zero overlap!) -->
+    <text x="196" y="369" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#065f56">卡0 [E0]</text>
+    <rect x="308" y="350" width="232" height="28" rx="4" fill="#0b5d54"/>
+    <text x="424" y="369" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">E0 分担 4 tok</text>
+
+    <text x="196" y="405" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">卡1 [E1]</text>
+    <rect x="308" y="386" width="116" height="28" rx="4" fill="#3a4f93"/>
+    <text x="366" y="405" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">E1 (2)</text>
+
+    <text x="196" y="441" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">卡2 [E2]</text>
+    <rect x="308" y="422" width="116" height="28" rx="4" fill="#3a4f93"/>
+    <text x="366" y="441" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">E2 (2)</text>
+
+    <text x="196" y="477" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#936300">卡3 [E3+E0′]</text>
+    <rect x="308" y="458" width="58" height="28" rx="4" fill="#3a4f93"/>
+    <text x="337" y="477" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">1</text>
+    <rect x="368" y="458" width="232" height="28" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+    <text x="484" y="477" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#936300">只读副本 E0′ · 4 tok</text>
+
+    <line x1="604" y1="344" x2="604" y2="496" stroke="#087f73" stroke-width="2.4" stroke-dasharray="6 3"/>
+
+    <rect x="616" y="364" width="254" height="118" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+    <text x="743" y="390" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">同步屏障左移</text>
+    <text x="743" y="416" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#17211f">最大负载：8 → 5 (-37.5%)</text>
+    <text x="743" y="442" text-anchor="middle" font-size="13.8" fill="#4d5652">E0′(x) 与 E0(x) 权重完全一致</text>
+    <text x="743" y="466" text-anchor="middle" font-size="13.8" font-weight="700" fill="#065f56">输出等价，压低木桶短板等待</text>
+
+    <text x="450" y="530" text-anchor="middle" font-size="13.8" fill="#4d5652">动态调度：周期统计热度（load_collection_phase），迁移与更新物理映射尽量与前向重叠，换表前仍需同步</text>
+  </g>
+
+  <rect x="16" y="558" width="868" height="39" rx="5" fill="#f5f2ea" stroke="#d8d8cf"/>
+  <text x="450" y="583" text-anchor="middle" font-size="13.8" fill="#17211f">
+    <tspan font-weight="700" fill="#936300">显存代价：</tspan>
+    <tspan>需为冗余专家预留额外权重槽位（如每卡多配 1 个冗余槽），以少量静态显存换取负载均衡</tspan>
+  </text>
+</svg>

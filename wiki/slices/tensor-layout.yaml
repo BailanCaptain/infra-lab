@@ -1,0 +1,47 @@
+pageId: tensor-layout
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  v0.30.0 起普通权重分形排布（FRACTAL_NZ）转换统一由顶层整数字段 additional_config.weight_nz_mode（0/1/2，默认 1）与硬件档案 HardwareProfile 强制策略（310P 强制转分形 FORCE_NZ）共同裁决，旧环境变量 VLLM_ASCEND_ENABLE_NZ 已彻底退役；v0.32.0rc 起昇腾 950（A5）档案新增 requires_2d_nz_linear_input=True 约束线性输入维度形态。
+matrix:
+  - aspect: "`weight_nz_mode` 配置入口与强校验"
+    cells:
+      releases/v0.30.0: "`ascend_config.py` 顶层整数字段默认 `1`，Pydantic 强校验 `0/1/2`；已退役 `VLLM_ASCEND_ENABLE_NZ`；`rl_config.enabled` 自动覆写为 `0` [C1]"
+      releases/v0.32.0rc: "延续顶层整数字段、强校验与 RL 覆写为 `0`（`ascend_config.py#L386-L395`、`#L643-L685`） [C3]"
+      releases/v0.34.0: "延续顶层整数字段、强校验与 RL 覆写为 `0`（`ascend_config.py#L359-L368`、`#L729-L770`） [C6]"
+      main: "同 `v0.34.0`，延续相同配置校验与 RL 覆写规则"
+  - aspect: "`_should_trans_nz` 判定顺序与 `310P` 强制策略"
+    cells:
+      releases/v0.30.0: "排除 FP32/`meta`/末两维含 `1` 的 ≥2D 张量 → `310P` `WeightLayoutPolicy.FORCE_NZ` 先于 `mode=0` 强制转 NZ → 按 `weight_nz_mode` 判断 [C2]"
+      releases/v0.32.0rc: "延续 `_should_trans_nz` 与 `310P` `FORCE_NZ` 优先级；`A5` 档案新增 `requires_2d_nz_linear_input=True` [C4][C5]"
+      releases/v0.34.0: "延续判定顺序与 `A5` 的 `requires_2d_nz_linear_input=True` 约束 [C7][C8]"
+      main: "同 `v0.34.0`，延续相同硬件策略与判定顺序"
+  - aspect: 联动转置与 `enable_kv_nz` 独立边界
+    cells:
+      releases/v0.30.0: "`maybe_trans_nz_with_scale` 同步处理权重与 scale；`enable_kv_nz` 独立控制非稀疏 MLA 解码节点缓存布局"
+      releases/v0.32.0rc: "延续 `maybe_trans_nz_with_scale` 与独立 `enable_kv_nz` 边界"
+      releases/v0.34.0: "延续联动转置与独立 `enable_kv_nz` 边界"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.23 / v0.26` 迁入 `v0.30.0+` 后，旧环境变量 `VLLM_ASCEND_ENABLE_NZ` 已不再读取，须统一改为 `--additional-config '{"weight_nz_mode": 0|1|2}'`，且非法范围或放入子对象会直接触发 Pydantic 校验报错。
+  - 历史双机 `GLM-5.3-Flash`（`9e55cbc8` / `3121f187` 逐层配方差异与 W8A8 专家直接转 NZ）归档于 [GLM-5.3-Flash 昇腾运行器与算子分册](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L615-L657"
+  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L352-L412"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L643-L685"
+  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L350-L410"
+  - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L340-L368"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L729-L770"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L420-L480"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L482-L518"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

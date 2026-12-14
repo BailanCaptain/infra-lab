@@ -1,0 +1,53 @@
+pageId: structured-output
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  v0.30.0 昇腾默认走 MRV1 整张 logits 往返 CPU 改写，显式设 VLLM_USE_V2_MODEL_RUNNER=1 可切 V2 NPU 原地 Triton 核；v0.32.0rc 在 patch_structured_output.py 新增 _patch_xgrammar_disable_any_whitespace() 规避 xgrammar 逗号截断；v0.34.0 与 main 物理删除 MRV1，全量默认启用 NPU 原地 Triton 核（ops/triton/apply_grammar_bitmask.py，310P 走专用适配），同时保留单后端校验与上游完整停止集合传递。
+matrix:
+  - aspect: 昇腾 bitmask 施加路径（CPU 往返 vs NPU 原地 Triton）
+    cells:
+      releases/v0.30.0: "默认 `MRV1`（`model_runner_v1.py`）将整张 logits 搬回 CPU 转 FP32 改写再拷回；设 `VLLM_USE_V2_MODEL_RUNNER=1` 走 `ops/triton/v2/apply_grammar_bitmask.py` NPU 原地核 [C1]"
+      releases/v0.32.0rc: "`worker/v1/` 保留兼容兜底，`worker/v2/model_runner.py` 走 `ops/triton/v2/apply_grammar_bitmask.py` 原地核 [C5]"
+      releases/v0.34.0: "删除 `MRV1`，全量默认走 V2 NPU 原地 Triton 核（迁至 `ops/triton/apply_grammar_bitmask.py`；310P 走 `_310p/worker/v2/structured_outputs.py`） [C8]"
+      main: "同 `v0.34.0`，全量默认 NPU 原地 Triton 快路径"
+  - aspect: 昇腾平台补丁（单后端校验与 XGrammar 兼容）
+    cells:
+      releases/v0.30.0: "`patch_structured_output.py` 执行单后端拒绝补丁，并修正 `outlines` 终态接受结束编号 [C3]"
+      releases/v0.32.0rc: "延续单后端与 `outlines` 修正；新增 `_patch_xgrammar_disable_any_whitespace()` 为未指定 `separators` 的 JSON 编译补传 `separators=None` [C6]"
+      releases/v0.34.0: "保留单后端补丁与 `_patch_xgrammar_disable_any_whitespace()`，移除旧 `outlines` 补丁"
+      main: "同 `v0.34.0`"
+  - aspect: 上游 StructuredOutputManager 与停止集合
+    cells:
+      releases/v0.30.0: "统一约束起点计算（去 `-1` 占位、留推理前缀、遇拒止步并 rollback），并将 `all_stop_token_ids` 传给 `xgrammar` 覆盖 matcher 停止集合 [C4]"
+      releases/v0.32.0rc: "延续统一约束起点与完整停止集合传递"
+      releases/v0.34.0: "延续契约并适配全量 MRV2 执行器"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0` / `main` 后，结构化输出默认走 NPU 原地 Triton 核，彻底消除 `MRV1` 整张 logits 往返 CPU 的高带宽瓶颈，不再需要手工设 `VLLM_USE_V2_MODEL_RUNNER=1`。
+  - 历史 `GLM-5.3-Flash` 双机 154,880 词表 24 个空槽、MTP 3 草稿位图账本及旧 `glm47` 工具解析器例外已独立归档至 [GLM-5.3-Flash mHC 与 MoE 分册](glm-5-3-flash-mhc-and-moe.md#结构化输出与异步-mtp-位掩码边界)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2803-L2810"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/triton/v2/apply_grammar_bitmask.py#L28-L133"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_structured_output.py#L20-L163"
+  - "vllm@ced6857a:vllm/v1/structured_output/__init__.py#L36-L218"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L1210-L1230"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_structured_output.py#L160-L202"
+  - "vllm@5df63a72:vllm/v1/structured_output/__init__.py#L47-L160"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/triton/apply_grammar_bitmask.py#L28-L129"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_structured_output.py#L130-L173"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L1320-L1340"
+  - "vllm@62d4bc3c:vllm/v1/structured_output/__init__.py#L50-L160"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/triton/apply_grammar_bitmask.py#L28-L129"
+  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_structured_output.py#L130-L173"
+  - "vllm@c410543d:vllm/v1/structured_output/__init__.py#L50-L160"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,51 @@
+pageId: pd-disaggregation
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  v0.30.0 确立 MooncakeConnectorV1/V2(Pull)/D2RH 与 NIXL 时钟换算（scheduler_clock + 5s 到期余量）基线；v0.32.0rc 引入 ECCPUConnector/AscendECMooncakeConnector；v0.34.0 与 main 落地 MooncakePushConnector、MooncakeSFACompatibleConnector、V2 动态心跳租约（默认 120s）及 NIXL registration_generation 代次校验。
+matrix:
+  - aspect: 昇腾点对点 PD 连接器注册与 V2 演进
+    cells:
+      releases/v0.30.0: "注册 `MooncakeConnectorV1`、`MooncakeLayerwiseConnector`、`MooncakeHybridConnector`、`MooncakeD2RHConnectorV1` 与 `MooncakeConnectorV2`（别名 `MooncakePullConnector`）；V2 拒绝 `kv_both` 并经 `failed_recving` 分离上报失败"
+      releases/v0.32.0rc: "延续 V1/V2/D2RH/Layerwise/Hybrid 注册（`MooncakePushConnector` 仍占位），新增 `ECCPUConnector` 与 `AscendECMooncakeConnector` [C1]"
+      releases/v0.34.0: "`MooncakeConnectorV2`/`MooncakePullConnector` 映射至 `MooncakeSFACompatibleConnector`（兼容 SFA 稀疏融合注意力卸载），正式注册 `MooncakePushConnector`，新增 V2 心跳租约 `heartbeat.py`（默认 `120 s`）[C2][C3]"
+      main: "同 `v0.34.0`，延续 SFA 兼容 V2 入口、Push 路径与 `120 s` 心跳租约（`kv_lease_duration` 须 `>= 6` 且双端一致）[C5]"
+  - aspect: 混合模型截断与多组失败上报
+    cells:
+      releases/v0.30.0: "含递推态模型 $N>1$ 时 P 截断末位（`align` 模式按提示词位置选最终状态块）；V2 经 `get_transfer_results` 上报 `failed_recving` 交由 `kv_load_failure_policy`（默认 `fail`）"
+      releases/v0.32.0rc: "延续 $N>1$ 截断与 V2 失败分离上报"
+      releases/v0.34.0: "延续 $N>1$ 截断、V2 按组逻辑块裁剪与 `failed_recving` 上报"
+      main: "同 `v0.34.0`"
+  - aspect: 上游 NIXL 动态租约、代次校验与到期保护
+    cells:
+      releases/v0.30.0: "`NixlConnector` 为 `NixlPullConnector` 别名；导出 `remote_blocks_expiry_time`、按 `scheduler_clock` 折算 worker 时钟并保留 `5.0 s` 安全余量"
+      releases/v0.32.0rc: "延续 `scheduler_clock` 时钟折算与 `5.0 s` 读回安全余量"
+      releases/v0.34.0: "新增 `_remote_registration_generations` 追踪远端重启代次，延续 `scheduler_clock` + `5.0 s` 保护与 `NixlPushConnector` [C4]"
+      main: "延续 `registration_generation` 代次追踪并明确记录 `kv_lease_duration` 到期失败与 `kv_load_failure_policy` 处置 [C6]"
+  - aspect: 编码器分离（EPD / 本机 EC）协同
+    cells:
+      releases/v0.30.0: "新增 `ECMemcacheConnector`；跨机 EPD 以 `ECExampleConnector` / `ECMemcacheConnector` + `MooncakeLayerwiseConnector` 组合"
+      releases/v0.32.0rc: "新增 `ECCPUConnector`（单机共享 mmap）与 `AscendECMooncakeConnector`（跨机 Mooncake 底座）"
+      releases/v0.34.0: "扩展 `AscendECMooncakeConnector` 异步拉取与存储后端，全面切换 MRV2（第二代模型执行器）"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0` / `main` 使用 `MooncakeConnectorV2` 时，P 与 D 两侧须配置相同的 `kv_lease_duration`（整数且 `>= 6`，默认 `120 s`），否则会触发 `Mooncake kv_lease_duration mismatch` 报错。
+  - 双机 16 卡 `GLM-5.3-Flash` 的五组混合状态交接、旧版 V1 full 组压缩比偏差（`2,000` token `4 → 1` 块）与硬拆 1P1D 退回 EP8/失 MC2 推演，统一归档于 [GLM PD 与分级卸载分册](glm-5-3-flash-pd-and-offload.md#双机硬拆-1p1d-与-mooncake-五组状态交接账)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L162"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L160"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_sfa/connector.py#L22-L46"
+  - "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L33-L155"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L424-L488"
+  - "vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L120-L195"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

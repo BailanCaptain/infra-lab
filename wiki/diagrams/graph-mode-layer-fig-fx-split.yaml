@@ -1,0 +1,14 @@
+mode: native-svg
+id: graph-mode-layer-fig-fx-split
+caption: >-
+  图模式三件事拆解：上半对比分段编译路线（PIECEWISE / FULL_AND_PIECEWISE 沿 unified_attention_with_output、mla_forward、dsa_forward 切开 FX 图并走本地 fusion_pass_compile）与纯整图编译路线（FULL / FULL_DECODE_ONLY 清空 splitting_ops=[] 后由 AscendCompiler 按 enable_npugraph_ex 分流：默认 True 进 npugraph_ex_compile，显式 False 仍走本地 fusion_pass_compile）；下半五档分派矩阵明确区分 FULL（后端支持时混合批也整图回放）与 FULL_DECODE_ONLY（仅此档在混入 prefill 时退回 eager）。
+size: [900, 560]
+pins:
+  - source: vllm@ced6857a:vllm/config/compilation.py#L765-L785
+    symbols: [unified_attention_with_output]
+  - source: vllm@ced6857a:vllm/config/compilation.py#L1147-L1175
+    symbols: [set_splitting_ops_for_v1]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1310-L1354
+    symbols: [splitting_ops, enable_npugraph_ex, mla_forward, dsa_forward]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/compiler_interface.py#L179-L265
+    symbols: [npugraph_ex_compile, AscendCompiler]

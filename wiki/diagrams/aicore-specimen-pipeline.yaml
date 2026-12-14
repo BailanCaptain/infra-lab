@@ -1,0 +1,9 @@
+mode: native-svg
+id: aicore-specimen-pipeline
+caption: "以向量计算为例，输入和输出队列分别双缓冲。第三拍同时搬入块 2、计算块 1、写出块 0。"
+size: [900, 244]
+pins:
+  - source: vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L347
+    symbols: [CopyIn, Compute, CopyOutY, TQue, PipeBarrier]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L588
+    symbols: [enable_custom_op, RUNTIME_CUSTOM_OPS]

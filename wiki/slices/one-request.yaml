@@ -1,0 +1,51 @@
+pageId: one-request
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  主线四版本（v0.30.0 → main）延续「调度 → 执行 → 采样与草拟 → 更新」七站主循环，但 GLM 模型代码已拆包至 models/glm5next/，MTP 草稿层由早期强制 eager 演进为多缓存组草稿图捕获与 MRV2 spec_decode，Model Runner 从 v0.30.0 默认 MRV1 经 v0.32.0rc 默认切入 MRV2 最终在 v0.34.0 物理移除 MRV1，全局结束共识步距也由固定 32 步改为可配默认 16 步。
+matrix:
+  - aspect: GLM 模型与 MTP 草稿执行路径
+    cells:
+      releases/v0.30.0: "模型拆包至 `models/glm5next/`；`AscendMultiKVCacheGroupMTPProposer` 放开多缓存组草稿图捕获（区别于例外 B 镜像 `db701c1f` 强制 eager），仍尊重显式 `enforce_eager` [C1]"
+      releases/v0.32.0rc: "延续 `models/glm5next/`，MRV2 侧投机解码目录迁入 `worker/v2/spec_decode/`（含 `mtp/` 与 `multi_module_mtp/`）"
+      releases/v0.34.0: "`Glm5NextMTP` 融合 `eh_norm` 并配合 `_Glm5NextCacheLayout` 独立 `draft_groups`，统一走 MRV2 投机链路 [C4]"
+      main: "同 `v0.34.0`，维持 `models/glm5next/mtp.py` 与 MRV2 `worker/v2/spec_decode/` 统一草稿链路"
+  - aspect: Model Runner 架构（MRV1 → MRV2）
+    cells:
+      releases/v0.30.0: "默认仍走一代运行器 `worker/model_runner_v1.py`（`VLLM_USE_V2_MODEL_RUNNER=0`），与 `worker/v2/model_runner.py` 并存"
+      releases/v0.32.0rc: "默认启用二代运行器 `worker/v2/model_runner.py`（原 MRV1 移至 `worker/v1/model_runner.py` 供回退）[C3]"
+      releases/v0.34.0: "物理删除 `worker/v1/`，全链路统一收敛至 `worker/v2/model_runner.py`"
+      main: "纯 MRV2 架构，初始化期统一配置 MC2 门槛与持久批缓冲 [C5]"
+  - aspect: MC2 通信容量门槛初始化
+    cells:
+      releases/v0.30.0: "`set_mc2_tokens_capacity` 按 `max_num_reqs` 与 `uniform_decode_query_len` 显式初始化全局门槛（A2 仍按专家密度与容量判 MC2 / AllGather）[C2]"
+      releases/v0.32.0rc: "MRV2 初始化阶段调用 `set_mc2_tokens_capacity` 绑定全局容量门槛 [C3]"
+      releases/v0.34.0: "延续 `set_mc2_tokens_capacity` 初始化，并扩展 `FUSED_MC2` 与硬件分族选路"
+      main: "同 `v0.34.0`，在 `worker/v2/model_runner.py` 初始化阶段绑定门槛 [C5]"
+  - aspect: 异步调度（AsyncScheduler）与双机结束共识
+    cells:
+      releases/v0.30.0: "延续 `AsyncScheduler` 两批交错占位销账；DP 全局结束共识周期由例外 B 的固定 32 步改为可配 `--dp-sync-interval`（默认 16 步）"
+      releases/v0.32.0rc: "延续 `AsyncScheduler` 与默认 16 步结束共识检查"
+      releases/v0.34.0: "延续 `AsyncScheduler` 与 `--dp-sync-interval=16`；上游与昇腾进一步收敛异步投机输出占位与回退路径"
+      main: "维持 `AsyncScheduler` 两批交错执行与默认 16 步跨 DP 结束共识 [C6]"
+notes: |
+  ### 例外 B 算例与四版本升级边界
+  - 正文 `R1` 首步 `15` 块（`119.5 MiB`）、主干 `218` 次集合通信、`128` token MC2 门槛、MTP 草稿强制 eager 与「每 32 步检查、最多多跑 31 步」均严格钉住例外 B 历史绑定案例（`vllm@0fc695fc` + `vllm-ascend@db701c1f`）。
+  - 升级至 `v0.30.0` 及以上版本后，缓存组拆分、草稿图捕获与 `MRV2` 持久输入缓冲路径均已重构，显存块数与端到端吞吐须结合实机日志与 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md) 重新核对。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/spec_decode/multi_kv_cache_group_proposer.py#L18-L48"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L243-L278"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L255-L275"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/mtp.py#L235-L265"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L325-L345"
+  - "vllm@c410543d:vllm/v1/core/sched/async_scheduler.py#L10-L55"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

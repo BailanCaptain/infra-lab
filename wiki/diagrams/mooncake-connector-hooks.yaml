@@ -1,0 +1,14 @@
+mode: native-svg
+id: mooncake-connector-hooks
+caption: >-
+  Mooncake 连接器双角色跨进程架构与 TransferEngine 钩子蓝图（v0.30.0 主基线）：同一连接器类在调度进程（KVConnectorRole.SCHEDULER，只管块号账本与挂起/押块状态，不碰显存）与每卡 Worker 进程（KVConnectorRole.WORKER，持有已注册 KV 显存池与地址簿）各实例化一份。调度侧通过 ①–③ 打包连接器清单经 SHM 下发，Worker 侧在 ④ start_load_kv 投递后台收发线程、⑤ save_kv_layer（V1 空操作 / Layerwise 逐层推）与 ⑥ wait_for_save / get_finished 步末回报，再经调度侧 ⑦–⑧ 决定押块、释放或唤醒；后台线程驱动 Mooncake TransferEngine 按 (src_addr, dst_addr, length_list) 经 ADXL / RDMA / HIXL 单边批量读写，底部横切展示三层生态分工、启动硬校验、D2RH/AscendStore 变体与 v0.34.0+ 演进。
+size: [1160, 804]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L256-L435'
+    symbols: [KVCacheSendingThread, KVCacheRecvingThread]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1638-L1705'
+    symbols: [get_num_new_matched_tokens, update_state_after_alloc, build_connector_meta, request_finished_all_groups, get_finished, start_load_kv, wait_for_layer_load, save_kv_layer, wait_for_save]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L825-L865'
+    symbols: [start_load_kv, save_kv_layer, wait_for_save]
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2885-L3018'
+    symbols: [request_finished_all_groups, update_connector_output]

@@ -1,0 +1,53 @@
+pageId: request-overview
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  “切词查表 → 逐层前向与 KV 复用 → 末行打分采样 → 判停与增量反分词”两轮四件事主循环在四版本间保持稳定；核心演进在于 v0.32.0rc 起移除 return_assistant_tokens_mask、默认切换至 MRV2（v2/model_runner.py，MRV1 迁至 worker/v1/model_runner.py 供 VLLM_USE_V2_MODEL_RUNNER=0 回退，并于 v0.34.0 物理删除），并修正 tokenizer.max_token_id 上界为 vocab_size - 1。
+matrix:
+  - aspect: 模板分词与词表上界校验
+    cells:
+      releases/v0.30.0: "`safe_apply_chat_template` 保留 `return_assistant_tokens_mask=False` [C1]；`HfTokenizer` 仍取 `max(max_token_id, vocab_size)`，`InputProcessor` 校验非负与上界"
+      releases/v0.32.0rc: "移除 `return_assistant_tokens_mask`；`HfTokenizer` 修正上界为 `vocab_size - 1` [C4]"
+      releases/v0.34.0: "延续无 `return_assistant_tokens_mask` 与 `vocab_size - 1` 上界 [C6]"
+      main: "延续 `vocab_size - 1` 上界与渲染层统一校验"
+  - aspect: 统一调度与 KV cache 复用
+    cells:
+      releases/v0.30.0: "`Scheduler.schedule` 统一按 `num_computed_tokens` 追赶总长度，不设独立 Prefill/Decode 模式切换"
+      releases/v0.32.0rc: "延续统一 `num_computed_tokens` 调度循环"
+      releases/v0.34.0: "延续统一 `num_computed_tokens` 调度循环"
+      main: "延续统一 `num_computed_tokens` 调度循环"
+  - aspect: 末位 logits_indices 与 AscendLogitsProcessor
+    cells:
+      releases/v0.30.0: "`model_runner_v1.py` 按 `query_start_loc.gpu[1:num_reqs+1] - 1` 选末行；`AscendLogitsProcessor._get_logits` 支持 `skip_gather` 与三路 `VocabParallelMode` [C2]"
+      releases/v0.32.0rc: "MRV2（`v2/model_runner.py`）成为默认，由 `sample()` 驱动 `compute_logits`；MRV1 迁至 `worker/v1/model_runner.py`（`VLLM_USE_V2_MODEL_RUNNER=0` 回退）；`AscendLogitsProcessor` 延续 [C5]"
+      releases/v0.34.0: "`worker/v1/` 物理删除，MRV2 `v2/model_runner.py` 成为唯一路径，延续 `sample()` 驱动与 `AscendLogitsProcessor` 三路分发 [C7]"
+      main: "同 `v0.34.0`，MRV2 `v2/model_runner.py` 与 `AscendLogitsProcessor` 保持一致 [C8]"
+  - aspect: 停止检查与增量反分词
+    cells:
+      releases/v0.30.0: "`check_stop` 依次检查结束符、长度上限、`min_tokens` 与 `repetition_detection`；`Detokenizer.update` 默认跳过末停止符文字解码 [C3]"
+      releases/v0.32.0rc: "延续同一停止顺序与增量反分词行为"
+      releases/v0.34.0: "延续同一停止顺序与增量反分词行为"
+      main: "延续同一停止顺序与增量反分词行为"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 后，昇腾侧默认切换至 MRV2（`vllm_ascend/worker/v2/model_runner.py`），原 MRV1 迁至 `worker/v1/model_runner.py` 仅作 `VLLM_USE_V2_MODEL_RUNNER=0` 回退，并于 `v0.34.0` 物理删除；排查末行 `logits_indices` 提取与 `lmhead-TP` 对齐需转向 `v2/model_runner.py`。
+  - `v0.32.0rc+` 修复了 `HfTokenizer.max_token_id` 将 `vocab_size`（计数）直接当作最大编号的差一问题，改为 `vocab_size - 1`。
+sources:
+  - "vllm@ced6857a:vllm/renderers/hf.py#L753-L810"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1680"
+  - "vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136"
+  - "vllm@5df63a72:vllm/tokenizers/hf.py#L120-L150"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L1193-L1215"
+  - "vllm@62d4bc3c:vllm/tokenizers/hf.py#L120-L150"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1300-L1322"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1367-L1388"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,15 @@
+mode: native-svg
+id: engram-specimen-sharing
+caption: "四种表放置方案的区别在于权重存在哪里和谁能直接读取。机内共享仍需满足头数整除条件。"
+size: [900, 544]
+pins:
+  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/distributed/parallel_state.py#L88-L138'
+    symbols: ['_ETP', '_ENGRAM_DP', 'etp', 'edp', 'dp_shared_memory', 'gloo']
+  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/engram/npu.py#L158-L210'
+    symbols: ['HostUvaBuffer', 'aclrtHostRegisterV2', 'aclrtHostGetDevicePointer']
+  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/engram/npu.py#L298-L380'
+    symbols: ['SharedUvaBuffer', 'SharedMemory', 'aclrtHostRegisterV2', 'aclrtHostGetDevicePointer']
+  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L456-L490'
+    symbols: ['SharedEngramConfig', 'backend', 'endpoint', 'capacity', 'local_comm_res']
+  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/local_weights.py#L61-L97'
+    symbols: ['load_local_weights', 'get_local_tensor_ids', 'release_local_weights']

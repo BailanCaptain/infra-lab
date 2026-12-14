@@ -1,0 +1,56 @@
+pageId: ascend-model-onboarding
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  从 v0.30.0 到 v0.32.0rc、v0.34.0 与 main，新模型上线四道关的骨架保持不变，但有三处必须提前知道的升级变化：一是底层配套从 CANN 9.2.1 + PyTorch 2.10.0 + vllm v0.30.0 升级到 CANN 9.3.0 + PyTorch 2.13.0 + vllm v0.34.0（transformers 升至 5.19.0）；二是昇腾注册模型数从 29 项扩充到 40 项、仍维护部署指南从 25 篇增至 30 篇（main 为 31 篇）；三是最关键的防坑升级——v0.34.0 起在 Atlas A2/A3 上加载原生分块 FP8 不再静默反量化成 BF16 撑爆显存，而是直接抛出 NotImplementedError 明确拒载。
+matrix:
+  - aspect: 五维基础配套（上游 vLLM / CANN / 核心依赖）
+    cells:
+      releases/v0.30.0: "配套 `vllm@ced6857a`（`v0.30.0`）、`CANN 9.2.1`（`NNAL 9.2.0`、`HDK 26.1.1`）、`torch 2.10.0` + `torch-npu 2.10.0.post7`、`triton-ascend 3.6.0.post2`、`transformers 5.14.1`"
+      releases/v0.32.0rc: "配套 `vllm@5df63a72`（`VLLM_TAG=v0.32.0`）、`CANN 9.2.1` 叠加 `ops-transformer 9.3.0`、`torch 2.10.0` + `torch-npu 2.10.0.post7`、`transformers 5.19.0` [C1]"
+      releases/v0.34.0: "配套 `vllm@62d4bc3c`（`VLLM_TAG=v0.34.0`）、`CANN 9.3.0` 基础镜像、`torch 2.13.0` + `torch-npu 2.13.0.post1`、`triton-ascend 3.6.0+dev20261202`、`transformers 5.19.0` [C2][C3]"
+      main: "配套 `vllm@65ada0c4`（`Dockerfile` 追踪 `VLLM_TAG=v0.34.0`）、`CANN 9.3.0` 基础镜像、`torch 2.13.0` + `torch-npu 2.13.0.post1`、`triton-ascend 3.6.0.post2`、`transformers 5.19.0` [C4][C5]"
+  - aspect: 昇腾注册模型数（vllm_ascend/models/__init__.py）
+    cells:
+      releases/v0.30.0: "`29` 次 `ModelRegistry.register_model(...)`（`25` 项覆写上游 + `4` 项昇腾独有，含 `Qwen3_5*` 覆写）"
+      releases/v0.32.0rc: "增至 `33` 次 `ModelRegistry.register_model(...)` [C6]"
+      releases/v0.34.0: "增至 `40` 次 `ModelRegistry.register_model(...)` [C7]"
+      main: "保持 `40` 次 `ModelRegistry.register_model(...)`"
+  - aspect: 部署指南目录活跃数（docs/source/tutorials/models/）
+    cells:
+      releases/v0.30.0: "共 `52` 篇模型文档 = `25` 篇仍维护指南（`20` 标准镜像 + `5` 专属镜像/预览）+ `27` 篇停止维护公告"
+      releases/v0.32.0rc: "共 `54` 篇模型文档 = `27` 篇仍维护指南 + `27` 篇停止维护公告"
+      releases/v0.34.0: "共 `57` 篇模型文档 = `30` 篇仍维护指南 + `27` 篇停止维护公告"
+      main: "共 `58` 篇模型文档 = `31` 篇仍维护指南（新增 `Qwen4-35B-A3B.md`）+ `27` 篇停止维护公告"
+  - aspect: 量化自动探测与原生分块 FP8 在 A2/A3 的行为
+    cells:
+      releases/v0.30.0: "插件依次探测 `quant_model_description.json` / `compressed-tensors` / `fp8`；分块 `FP8` 在 `950DT` 转 `MXFP8`，在 `A2/A3` 静默反量化回 `BF16`（显存翻倍）"
+      releases/v0.32.0rc: "`detect_quantization_method` 精简为仅探测昇腾 `quant_model_description.json`，其余交回上游 vLLM [C8]；分块 `FP8` 在 `A2/A3` 仍静默反量化回 `BF16`"
+      releases/v0.34.0: "新增 `_require_fp8_weight_matmul()` 在 `A2/A3` 上直接抛 `NotImplementedError` 拒载原生分块 `FP8`；`950DT` 新增 `fp8_mode: \"native\"` 可选 `128x128` 原生分块路径（与动态 EPLB 及 MoE `enable_fused_mc2` 互斥）[C9]"
+      main: "延续 `_require_fp8_weight_matmul()` 硬拒载与 `950DT` 的 `MXFP8` / `native` 分块路径 [C10]"
+notes: |
+  ### 升级关注点
+  - **最关键的破坏性变化（`v0.30.0 / v0.32.0rc → v0.34.0+`）**：如果在 `Atlas A2 / A3` 上曾靠 `v0.30.0` 的静默反量化跑原生分块 `FP8` 检查点，升级到 `v0.34.0` 或 `main` 后会在启动期直接收到 `NotImplementedError`。官方要求改用该模型的 `BF16` 原版权重，或改用 ModelSlim / LLM-Compressor 重新量化后的权重；在 `950DT` 上需要切换原位分块与 `MXFP8` 路径时，详见 [`fp8_mode`](../params/fp8-mode-cc9d1189e501.md)。
+  - **PyTorch / TorchNPU 栈升级（`v0.34.0+`）**：`v0.34.0` 与 `main` 已同步将 `torch` 升至 `2.13.0`、`torch-npu` 升至 `2.13.0.post1`、`CANN` 升至 `9.3.0`，升级时切勿沿用旧容器或混装 `2.10.0` 依赖。
+  - **硬件卡型抽象与校验保持不变**：四个活跃版本均延续 `vllm_ascend/device/`（`hardware.py`、`device_config.py`、`hardware_profile.py`）的编译期 `__device_type__` 锁死与启动期 `check_ascend_device_type()` 校验；默认 `pip` 预编译 wheel 依旧仅面向 `Atlas A2`。
+sources:
+  - "vllm-ascend@8b228fa5:Dockerfile#L17-L70"
+  - "vllm-ascend@4fdaeb39:Dockerfile#L17-L70"
+  - "vllm-ascend@4fdaeb39:requirements.txt#L16-L41"
+  - "vllm-ascend@d9945916:Dockerfile#L17-L75"
+  - "vllm-ascend@d9945916:requirements.txt#L16-L42"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/__init__.py#L1-L118"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/models/__init__.py#L1-L149"
+  - "vllm-ascend@8b228fa5:vllm_ascend/quantization/utils.py#L137-L195"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L79"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/configs/fp8_config.py#L24-L79"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

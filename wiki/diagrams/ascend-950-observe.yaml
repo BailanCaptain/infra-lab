@@ -1,0 +1,8 @@
+mode: native-svg
+id: ascend-950-observe
+caption: >-
+  昇腾 950 第 4 站取证漏斗：硬件白皮书规格只提供候选假设，必须核实实际调用的算子与 kernel 通路、同分块数值及耗时变化（如教学观测 12 μs → 9 μs），再按结果一致性分流至坐标/缓冲同步排查或请求关键路径性能验收。
+size: [860, 456]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L281-L381
+    symbols: [AscendDeviceType, HardwareProfile]

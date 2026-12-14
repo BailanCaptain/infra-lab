@@ -1,0 +1,49 @@
+pageId: load-window-bins-cc21068b082d
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  load_window_bins 的默认值 64、2–256 校验与向下取整分箱算式在四版本间保持稳定；主要实现演进是 v0.34.0 与 main 为 prepare_local_load_stats 新增可选 1D slot_indices 索引路径，支持直接对环形缓冲区有效槽位按时间序分箱求和。
+matrix:
+  - aspect: 字段声明与范围校验
+    cells:
+      releases/v0.30.0: "`StairConfig.load_window_bins: int = 64`（`L216`），合法 `2..256`，拒布尔值 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`L219`）"
+      releases/v0.34.0: "同 `v0.30.0`（`L217`）"
+      main: "同 `v0.34.0`"
+  - aspect: 局部负载分箱实现（prepare_local_load_stats）
+    cells:
+      releases/v0.30.0: "直接对连续切片 `load_samples[start:end]` 求和分箱（`stair.py#L286-L297`）[C2]"
+      releases/v0.32.0rc: "与 `v0.30.0` 零 diff"
+      releases/v0.34.0: "新增可选 1D `slot_indices` 参数，使用 `index_select(0, slot_indices[start:end])` 直接按时间序索引环形/过滤槽位分箱；边界切分算式不变 [C6][C7]"
+      main: "同 `v0.34.0`"
+  - aspect: 运行时生效边界
+    cells:
+      releases/v0.30.0: "MRv2 动态 STAIR 消费；MRv1 下写 `stair_config` 抛 `ValueError`"
+      releases/v0.32.0rc: "同 `v0.30.0`（MRv2 未知子键改为告警过滤，本已知键越界仍报错）"
+      releases/v0.34.0: "移除 MRv1；仅 `mode=\"dynamic\"` 实例化 STAIR，`mode=\"static\"` 置 `policy=None` 不消费本键 [C8]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - `v0.34.0+` 的 `slot_indices` 改造属于内部环形窗口采样优化，不改变 `load_window_bins` 的配置范围、默认 `64` 或分箱边界公式。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L216-L242"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L219-L245"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L217-L243"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L279-L346"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/eplb_state.py#L896-L919"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L217-L243"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/eplb/policy/stair.py#L279-L346"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

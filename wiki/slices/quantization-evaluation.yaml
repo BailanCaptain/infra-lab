@@ -1,0 +1,49 @@
+pageId: quantization-evaluation
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  AISBench 与 EvalScope 评测入口及上游 TPOT/Goodput 统计公式在四版本间保持连续；关键演进在 v0.34.0 落盘：非 FP8 硬件加载原生分块 FP8 从静默反量化 BF16 改为直接抛 NotImplementedError 拦截，昇腾 950 新增 fp8_mode="native" 路径，且上游压测客户端新增解析服务端 server_ttft 以便与客户端首包耗时拆账。
+matrix:
+  - aspect: 昇腾精度评测与压测工具入口
+    cells:
+      releases/v0.30.0: "官方文档覆盖 `AISBench`（`using_ais_bench.md`）、`EvalScope`（`using_evalscope.md`）与 `performance_benchmark.md`"
+      releases/v0.32.0rc: "延续 `AISBench`、`EvalScope` 与性能压测三份官方指南 [C3]"
+      releases/v0.34.0: "延续双评测工具与性能压测文档体系"
+      main: "延续双评测工具与性能压测文档体系"
+  - aspect: 原生分块 FP8 硬件分流与验收防坑
+    cells:
+      releases/v0.30.0: "昇腾 950（A5）重定量为 `MXFP8`；非 950（Atlas A2/A3）静默反量化回 `model_dtype` 走 `unquantized_gemm`，显存反弹为 2× [C1]"
+      releases/v0.32.0rc: "延续 `v0.30.0` 分流行为（非 950 仍反量化回 `model_dtype`）[C4]"
+      releases/v0.34.0: "`_require_fp8_weight_matmul` 在无 FP8 硬件上直接抛 `NotImplementedError` 杜绝假 FP8 基线；昇腾 950 新增 `fp8_mode='native'`（`128×128`，不支持动态专家负载均衡 EPLB 与融合通算 MC2）[C6][C7]"
+      main: "延续非 FP8 硬件显式拦截与昇腾 950 双模式（`mxfp8` / `native`）分流 [C9]"
+  - aspect: 上游 vllm bench serve 的 TPOT / Goodput 与 TTFT 口径
+    cells:
+      releases/v0.30.0: "`calculate_metrics` 排除 `output_len <= 1` 于普通 TPOT 样本，Goodput 下记 `0`；客户端仅记录请求发包至首内容块耗时 [C2]"
+      releases/v0.32.0rc: "延续相同 TPOT / Goodput 统计规则与客户端首包计时 [C5]"
+      releases/v0.34.0: "`endpoint_request_func.py` 新增从末帧 `usage` 解析服务端 `server_ttft`（`time_to_first_token_ms`）与 `server_queue_time`，可与客户端首包拆账 [C8]"
+      main: "延续 TPOT / Goodput 规则与服务端 `server_ttft` 拆账 [C10]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0 / v0.32.0rc` 升级至 `v0.34.0+` 后，在 `Ascend 910B`（A2/A3）上加载社区原生 block-wise FP8 权重不再静默展开回 `BF16`，而是启动即抛 `NotImplementedError`，验收脚本应显式切换至 `BF16` 原始权重或 ModelSlim 重定量权重。
+  - `v0.34.0+` 压测脚本在比较跨版本 TTFT 时，务必核对报告使用的是客户端首包时间还是新引入的服务端 `server_ttft`，切勿将计时边界变化误判为量化提速。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L245"
+  - "vllm@ced6857a:vllm/benchmarks/serve.py#L568-L658"
+  - "vllm-ascend@8b228fa5:docs/source/developer_guide/evaluation/using_ais_bench.md#L1-L20"
+  - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L245"
+  - "vllm@5df63a72:vllm/benchmarks/serve.py#L573-L664"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/configs/fp8_config.py#L24-L79"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L525-L600"
+  - "vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L118-L130"
+  - "vllm-ascend@9228f19e:vllm_ascend/quantization/configs/fp8_config.py#L24-L79"
+  - "vllm@c410543d:vllm/benchmarks/serve.py#L602-L693"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

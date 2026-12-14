@@ -1,0 +1,50 @@
+pageId: multistream-engram-overlap-29113aa3f8fc
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本均保持相同的硬件画像动态默认（仅 Atlas A5 / FP8_OPTIMIZED 默认 `True`）与单步 `cg_mode in (NONE, FULL)` 重叠门控；主要演进在 v0.34.0 起在 `DeepseekV41Model` 适配 `shared_engram` 初始化并通过独立 `engram/model_state.py` 转发单步 `prepare_engram_inputs`。
+matrix:
+  - aspect: 字段定义与动态默认
+    cells:
+      releases/v0.30.0: "`AscendConfig` 顶层 `bool`，`FP8_OPTIMIZED` 默认 `True` (`ascend_config.py:570`) [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0` (`ascend_config.py:593`)"
+      releases/v0.34.0: "同 `v0.30.0` (`ascend_config.py:673`)"
+      main: "同 `v0.34.0` (`ascend_config.py:673`)"
+  - aspect: 模型层读取与输入路由
+    cells:
+      releases/v0.30.0: "`DeepseekV41Model` 初始化读入 `_engram_overlap_enabled` (`model.py:1068`)"
+      releases/v0.32.0rc: "延续 `DeepseekV41Model` 直接读取 (`model.py:1078`)"
+      releases/v0.34.0: "在 `shared_engram` 初始化分支后读取 (`model.py:1375`)，并由 `engram/model_state.py` 转发 `prepare_engram_inputs` [C8]"
+      main: "同 `v0.34.0` (`model.py:1375`)"
+  - aspect: 图模式门控条件
+    cells:
+      releases/v0.30.0: "单步 `cg_mode in (NONE, FULL)`（含 `FULL_DECODE_ONLY`）且开关为真时走辅助流，其余回退串行 [C3]"
+      releases/v0.32.0rc: "同 `v0.30.0` (`model.py:1446`)"
+      releases/v0.34.0: "同 `v0.30.0` (`model.py:1834`)"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 四版本下该键的默认值与图模式门控语义完全一致，无需调整开关取值；跨机型迁移时仍建议显式写出 `true` 或 `false`，避免 A5 与 A2/A3 的默认策略差异。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L570"
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L1065-L1078"
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L1425-L1445"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L593"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/deepseek_v41/model.py#L1075-L1085"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/deepseek_v41/model.py#L1438-L1456"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L673"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/model.py#L1370-L1382"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/model.py#L1826-L1844"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/engram/model_state.py#L257-L270"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L673"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/model.py#L1370-L1382"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

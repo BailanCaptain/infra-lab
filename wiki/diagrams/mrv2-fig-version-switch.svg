@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 410" width="900" height="410" role="img" aria-label="v0.30.0、v0.32.0rc 与 v0.34.0/main 三个阶段的二代运行器切换决策对照" font-family="var(--font-sans)">
+  <title>VLLM_USE_V2_MODEL_RUNNER 四版本切换演进：v0.30.0 默认一代运行器 → v0.32.0rc 默认二代可回退 → v0.34.0+ 物理删除一代</title>
+  <desc>Three-stage decision comparison across vLLM Ascend v0.30.0 (default MRV1 via patch on model_runner_v1, opt-in VLLM_USE_V2_MODEL_RUNNER=1 into worker/v2/, plus 5 mandatory MRV2 gates: PCP&gt;1, DeepseekV41/DSpark A5, enable_return_routed_experts R3, profiling_chunk+async_sched CPP, --enable-eplb phase/stair), v0.32.0rc (mrv2_utils.py MRV2 default with 7-class blacklist auto-fallback and =0 fallback to worker/v1/model_runner.py), and v0.34.0/main (worker/v1/ and env var physically deleted, _make_model_runner builds V2 directly and MMEncoder handles pure multimodal)</desc>
+
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">一代 → 二代运行器三阶段演进：v0.30.0 可选、v0.32.0rc 默认可退、v0.34.0+ 仅留二代</text>
+  <text x="884" y="28" text-anchor="end" font-size="13.5" fill="#66716d">未设环境变量时的真实行为</text>
+
+  <!-- Col 1: Ascend v0.30.0 -->
+  <rect x="16" y="48" width="276" height="196" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <rect x="28" y="60" width="252" height="32" rx="5" fill="#c78300"/>
+  <text x="154" y="81" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">v0.30.0（正式主基线）</text>
+  <text x="154" y="116" text-anchor="middle" font-size="14.5" font-weight="700" fill="#936300">默认一代运行器 · 开二代开关切换</text>
+  <text x="30" y="144" font-size="13.5" fill="#4d5652">补丁屏蔽上游自动开启，</text>
+  <text x="30" y="166" font-size="13.5" fill="#4d5652">未设变量固定走一代运行器</text>
+  <rect x="28" y="186" width="252" height="44" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="154" y="206" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">开启二代开关</text>
+  <text x="154" y="224" text-anchor="middle" font-size="13.5" fill="#4d5652">显式开启才切入二代运行器</text>
+
+  <!-- Col 2: Ascend v0.32.0rc -->
+  <rect x="312" y="48" width="276" height="196" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <rect x="324" y="60" width="252" height="32" rx="5" fill="#4c65b6"/>
+  <text x="450" y="81" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">v0.32.0rc（过渡默认二代）</text>
+  <text x="450" y="116" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">默认二代运行器 · 关二代开关退回</text>
+  <text x="326" y="144" font-size="13.5" fill="#4d5652">运行器切换工具默认启用二代；</text>
+  <text x="326" y="166" font-size="13.5" fill="#4d5652">命中 7 类黑名单自动退回一代</text>
+  <rect x="324" y="186" width="252" height="44" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="450" y="206" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">关闭二代开关</text>
+  <text x="450" y="224" text-anchor="middle" font-size="13.5" fill="#4d5652">兜底回退一代运行器路径</text>
+
+  <!-- Col 3: Ascend v0.34.0 / main -->
+  <rect x="608" y="48" width="276" height="196" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="620" y="60" width="252" height="32" rx="5" fill="#087f73"/>
+  <text x="746" y="81" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">v0.34.0 / main（仅留二代）</text>
+  <text x="746" y="116" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">物理删除一代运行器目录</text>
+  <text x="622" y="144" font-size="13.5" fill="#4d5652">工厂函数直建二代运行器，</text>
+  <text x="622" y="166" font-size="13.5" fill="#4d5652">纯多模态编码走独立编码器</text>
+  <rect x="620" y="186" width="252" height="44" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="746" y="206" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">旧开关变量已同步移除！</text>
+  <text x="746" y="224" text-anchor="middle" font-size="13.5" fill="#4d5652">残留关闭开关触发告警/拒启</text>
+
+  <!-- Bottom: 5 Mandatory MRV2 Gates in v0.30.0 -->
+  <line x1="16" y1="264" x2="884" y2="264" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="16" y="292" font-size="15.5" font-weight="700" fill="#8f3229">v0.30.0 下未开二代开关即启动报错的五类硬性场景：</text>
+
+  <rect x="16" y="308" width="164" height="84" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="98" y="334" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">1. 上下文并行</text>
+  <text x="98" y="358" text-anchor="middle" font-size="13.5" fill="#4d5652">预填充并行 &gt; 1</text>
+  <text x="98" y="378" text-anchor="middle" font-size="13.5" fill="#66716d">一代运行器不支持</text>
+
+  <rect x="192" y="308" width="164" height="84" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="274" y="334" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">2. 新卡新模型</text>
+  <text x="274" y="358" text-anchor="middle" font-size="13.5" fill="#4d5652">DeepSeek V4.1</text>
+  <text x="274" y="378" text-anchor="middle" font-size="13.5" fill="#66716d">及昇腾 950 芯片</text>
+
+  <rect x="368" y="308" width="164" height="84" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="450" y="334" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">3. 专家路由回传</text>
+  <text x="450" y="358" text-anchor="middle" font-size="13.5" fill="#4d5652">启用回传所选</text>
+  <text x="450" y="378" text-anchor="middle" font-size="13.5" fill="#66716d">专家编号开关</text>
+
+  <rect x="544" y="308" width="164" height="84" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="626" y="334" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">4. 分块采样+异步</text>
+  <text x="626" y="358" text-anchor="middle" font-size="13.5" fill="#4d5652">分块性能采样</text>
+  <text x="626" y="378" text-anchor="middle" font-size="13.5" fill="#66716d">叠加异步调度</text>
+
+  <rect x="720" y="308" width="164" height="84" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="802" y="334" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">5. 专家负载均衡</text>
+  <text x="802" y="358" text-anchor="middle" font-size="13.5" fill="#4d5652">开启专家均衡</text>
+  <text x="802" y="378" text-anchor="middle" font-size="13.5" fill="#66716d">配分阶段策略</text>
+</svg>

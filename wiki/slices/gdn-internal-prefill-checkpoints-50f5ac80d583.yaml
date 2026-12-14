@@ -1,0 +1,46 @@
+pageId: gdn-internal-prefill-checkpoints-50f5ac80d583
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  v0.30.0 与 v0.32.0rc 尚未引入 `gdn_internal_prefill_checkpoints`；v0.34.0 起新增该顶层布尔开关、64-token 对齐检查点导出器与跨层复用的 FP32 工作区，main 保持一致。
+matrix:
+  - aspect: 顶层字段定义与默认值
+    cells:
+      releases/v0.30.0: "无此字段（标准环境拒收未知键）"
+      releases/v0.32.0rc: "无此字段（标准环境拒收未知键）"
+      releases/v0.34.0: "`AscendConfig.gdn_internal_prefill_checkpoints: bool = False` (`ascend_config.py:754`) [C3]"
+      main: "同 `v0.34.0` (`ascend_config.py:754`)"
+  - aspect: 层能力门槛与上游依赖校验
+    cells:
+      releases/v0.30.0: "—"
+      releases/v0.32.0rc: "—"
+      releases/v0.34.0: "要求 `mamba_cache_mode=='align'`、`PCP==1`、`BF16`、未开 `use_ubatching`、`head_k_dim==head_v_dim==128` 及 vLLM PR #60050；P/D 分离告警回退 [C4]"
+      main: "同 `v0.34.0`"
+  - aspect: Triton 递推选路与工作区共享
+    cells:
+      releases/v0.30.0: "—"
+      releases/v0.32.0rc: "—"
+      releases/v0.34.0: "`attention/gdn.py` 在 Profiling 期预分配跨层复用 `(max_num_seqs, local_v_heads, 128, 128)` FP32 工作区，非投机 Prefill 统一走 `run_gdn_checkpoint_prefill` [C5]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 该开关自 `v0.34.0` 起可用，且强依赖配套 vLLM 包含 `MambaSpec.num_prefill_checkpoint_blocks`（PR #60050）；在 `v0.30.0` 或 `v0.32.0rc` 传入会触发未知键校验失败。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L625"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L600-L645"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L754"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/gdn_checkpoint.py#L11-L112"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn.py#L628-L638"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn.py#L1064-L1098"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L754"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/gdn_checkpoint.py#L11-L112"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

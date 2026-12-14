@@ -1,0 +1,16 @@
+mode: native-svg
+id: vllm-ascend-for-rl-cycle
+caption: >-
+  在线强化学习（PPO/GRPO）中 vLLM-Ascend 与训练框架的单轮闭环：上半区生成阶段由推理端用当前版权重批量 rollout 产出 token ID、logprobs 与可选专家路由记录；下半区更新阶段经评分与梯度反传算出新权重，必须先暂停或休眠推理端再经 NPU IPC / HCCL 同步装载，确保单条样本绝不横跨新旧两版权重。
+size: [900, 446]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L363-L395'
+    symbols:
+      - RlConfig
+      - apply
+      - weight_nz_mode
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/weight_transfer/__init__.py#L23-L40'
+    symbols:
+      - register_engine
+      - HCCLWeightTransferEngine
+      - NPUIPCWeightTransferEngine

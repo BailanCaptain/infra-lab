@@ -1,0 +1,49 @@
+pageId: inference-performance-walkthrough
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  调度器按位置预算分配、EngineCore 异步批次队列与 NPUWorker 惰性剖析入口在四版本保持主干稳定；主要演进为 v0.32.0rc 起运行器默认切至 MRV2（新一代模型运行器 V2）、v0.34.0 物理移除旧版 `worker/v1/`，以及上游压测客户端自 v0.34.0 起收紧为 `_choice_has_streamed_output` 才推进流式计时。
+matrix:
+  - aspect: 调度与批次队列交接入口
+    cells:
+      releases/v0.30.0: "`Scheduler.schedule`、`EngineCore.step_with_batch_queue` 与 `OutputProcessor.process_outputs` 构成三段取证主链"
+      releases/v0.32.0rc: "延续三段交接模型，`scheduler.py` 行号后移 [C1]"
+      releases/v0.34.0: "延续三段交接模型"
+      main: "延续三段交接模型"
+  - aspect: 昇腾执行侧 Runner 路径
+    cells:
+      releases/v0.30.0: "默认 `worker/model_runner_v1.py`，可选 `worker/v2/model_runner.py`"
+      releases/v0.32.0rc: "默认切至 MRV2（`worker/v2/model_runner.py`），旧版移入 `worker/v1/`"
+      releases/v0.34.0: "物理移除 `worker/v1/`，统一落在 `worker/v2/model_runner.py` [C3]"
+      main: "延续 `worker/v2/model_runner.py` 唯一运行器"
+  - aspect: Worker 设备 Profiler 入口
+    cells:
+      releases/v0.30.0: "`NPUWorker.profile` 首次 `start` 惰性创建 `TorchNPUProfilerWrapper`"
+      releases/v0.32.0rc: "延续惰性创建逻辑（`worker.py#L1360`）[C2]"
+      releases/v0.34.0: "延续惰性创建逻辑（`worker.py#L1329`）"
+      main: "延续惰性 `TorchNPUProfilerWrapper` 入口"
+  - aspect: 压测客户端流式计时口径
+    cells:
+      releases/v0.30.0: "ChatCompletion/audio 仅非空 `choices` 片段推进计时，尾部纯 `usage` 不拉长结束时间"
+      releases/v0.32.0rc: "延续非空 `choices` 推进计时，过滤尾部纯 `usage`"
+      releases/v0.34.0: "新增 `_choice_has_streamed_output(choices[0])` 过滤空增量包（思考/工具增量仍须与可见正文区分）[C4]"
+      main: "延续 `_choice_has_streamed_output` 严格流式计时"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，跨版本对比压测客户端的 `TTFT` / `ITL` 时务必固定同一版压测工具：`_choice_has_streamed_output` 过滤掉仅带 `role` 或空 `delta` 的首包后，客户端测得的 `TTFT` 口径会比旧版略偏真实首内容，切勿把客户端口径变化误判成服务端推理变慢。
+  - 双机 16 卡（`TP8/DP2/EP16`）`GLM-5.3-Flash` 场景 M（`6,048` vs `28`）的完整跨组拖宽数据已独立归档于 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-cpu-绑核性能剖析与-glm5-教程同文件分叉)。
+sources:
+  - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L591-L650"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L1360-L1390"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L163-L275"
+  - "vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L398-L490"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

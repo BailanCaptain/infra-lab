@@ -1,0 +1,52 @@
+layout: figure
+id: collective-communication
+caption: 两张卡分别持有 [1, 2] 和 [10, 20]。中间沿紫色箭头看 All-Reduce 怎样按位置求和，灰色虚线表示本卡的数据。下方对照两种操作，每张卡求和后得到 2 个数，直接拼接则得到 4 个数。
+size: [600, 504]
+frames:
+  - { label: 发之前：两张卡各有一份部分和, at: [8, 30], size: [584, 90] }
+  - { label: All-Reduce 求和时，每张卡把对方发来的数加到对应位置, at: [8, 158], size: [584, 210] }
+  - { label: 用最上方的两份输入分别做一次通信，每张卡会拿到什么？, at: [8, 406], size: [584, 90] }
+grids:
+  # 发之前
+  - { at: [60, 52], rows: 1, cols: 2, cell: [100, 30], tone: token, style: faded, label: 卡 0,
+      cells: [{ at: [0, 0], text: '1' }, { at: [0, 1], text: '2' }] }
+  - { at: [340, 52], rows: 1, cols: 2, cell: [100, 30], tone: token, style: faded, label: 卡 1,
+      cells: [{ at: [0, 0], text: '10' }, { at: [0, 1], text: '20' }] }
+  # 交换：卡 0 收第 0 块、第 1 块
+  - { at: [71, 190], rows: 1, cols: 2, cell: [36, 28], gap: 6, tone: token, style: faded,
+      colLabels: [卡 0, 卡 1], cells: [{ at: [0, 0], text: '1' }, { at: [0, 1], text: '10' }] }
+  - { at: [171, 190], rows: 1, cols: 2, cell: [36, 28], gap: 6, tone: token, style: faded,
+      colLabels: [卡 0, 卡 1], cells: [{ at: [0, 0], text: '2' }, { at: [0, 1], text: '20' }] }
+  - { at: [60, 300], rows: 1, cols: 2, cell: [100, 30], tone: token, style: solid, label: 卡 0,
+      cells: [{ at: [0, 0], text: '11' }, { at: [0, 1], text: '22' }] }
+  # 交换：卡 1 收第 0 块、第 1 块
+  - { at: [351, 190], rows: 1, cols: 2, cell: [36, 28], gap: 6, tone: token, style: faded,
+      colLabels: [卡 0, 卡 1], cells: [{ at: [0, 0], text: '1' }, { at: [0, 1], text: '10' }] }
+  - { at: [451, 190], rows: 1, cols: 2, cell: [36, 28], gap: 6, tone: token, style: faded,
+      colLabels: [卡 0, 卡 1], cells: [{ at: [0, 0], text: '2' }, { at: [0, 1], text: '20' }] }
+  - { at: [340, 300], rows: 1, cols: 2, cell: [100, 30], tone: token, style: solid, label: 卡 1,
+      cells: [{ at: [0, 0], text: '11' }, { at: [0, 1], text: '22' }] }
+  # 同一输入下的两种结果
+  - { at: [70, 428], rows: 1, cols: 2, cell: [60, 30], tone: token, style: solid, label: All-Reduce · 按位求和,
+      cells: [{ at: [0, 0], text: '11' }, { at: [0, 1], text: '22' }] }
+  - { at: [290, 428], rows: 1, cols: 4, cell: [60, 30], tone: comm, style: faded, label: All-Gather · 按卡号拼接,
+      cells: [{ at: [0, 0], text: '1' }, { at: [0, 1], text: '2' }, { at: [0, 2], text: '10' }, { at: [0, 3], text: '20' }] }
+links:
+  # 卡 0 第 0 块：自己的 1 加上卡 1 送来的 10
+  - { from: [89, 218], to: [110, 272], curve: [[89, 245], [110, 245]], tone: control, dashed: true, ends: none }
+  - { from: [131, 218], to: [110, 272], curve: [[131, 245], [110, 245]], tone: comm, ends: none }
+  - { from: [110, 272], to: [110, 298], tone: comm }
+  # 卡 0 第 1 块
+  - { from: [189, 218], to: [210, 272], curve: [[189, 245], [210, 245]], tone: control, dashed: true, ends: none }
+  - { from: [231, 218], to: [210, 272], curve: [[231, 245], [210, 245]], tone: comm, ends: none }
+  - { from: [210, 272], to: [210, 298], tone: comm }
+  # 卡 1 第 0 块：卡 0 送来的 1 加上自己的 10
+  - { from: [369, 218], to: [390, 272], curve: [[369, 245], [390, 245]], tone: comm, ends: none }
+  - { from: [411, 218], to: [390, 272], curve: [[411, 245], [390, 245]], tone: control, dashed: true, ends: none }
+  - { from: [390, 272], to: [390, 298], tone: comm }
+  # 卡 1 第 1 块
+  - { from: [469, 218], to: [490, 272], curve: [[469, 245], [490, 245]], tone: comm, ends: none }
+  - { from: [511, 218], to: [490, 272], curve: [[511, 245], [490, 245]], tone: control, dashed: true, ends: none }
+  - { from: [490, 272], to: [490, 298], tone: comm }
+texts:
+  - { at: [592, 18], text: 数为示意, size: 12.5, note: true, anchor: end }

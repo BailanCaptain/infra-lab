@@ -1,0 +1,110 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 584" width="900" height="584" role="img" aria-label="图编译三级融合二维矩阵、多调度器后写覆盖链与 P/D 分离双实例联检红线图" font-family="var(--font-sans)">
+  <title>图编译三级融合矩阵、多调度器后写覆盖链与预填充/解码分离双实例联检红线</title>
+  <desc>2D compatibility matrix for cudagraph_mode vs 3-level graph fusion, Last-Writer-Wins scheduler override pipeline, and P-to-D Mooncake topology/C8 guardrail</desc>
+  <defs>
+    <marker id="gsm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>
+    </marker>
+    <marker id="gsm-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Section 1: True 2D Guardrail Matrix -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">一、图模式 × 三级融合护栏矩阵（哪些保留、哪些悄悄关闭、哪些启动报错）</text>
+
+  <!-- Matrix Header -->
+  <rect x="16" y="38" width="868" height="32" rx="5" fill="#ece9df"/>
+  <g font-size="13" font-weight="700" fill="#17211f">
+    <text x="28" y="59">图模式 / 芯片硬件前提</text>
+    <text x="356" y="59" text-anchor="middle">整图扩展</text>
+    <text x="454" y="59" text-anchor="middle">静态核编译</text>
+    <text x="556" y="59" text-anchor="middle">超级核融合</text>
+    <text x="626" y="59">v0.30.0 实际结局</text>
+  </g>
+
+  <!-- Row 1 -->
+  <rect x="16" y="74" width="868" height="32" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="28" y="95" font-size="13" font-weight="700" fill="#065f56">整图解码 / 全整图（A2 / A3 / 950）</text>
+  <text x="356" y="95" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">✓ 保留</text>
+  <text x="454" y="95" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">✓ 保留</text>
+  <text x="556" y="95" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">随静态核自动开</text>
+  <text x="626" y="95" font-size="12.5" fill="#065f56">三级生效（缺前置单开抛断言错）</text>
+
+  <!-- Row 2 -->
+  <rect x="16" y="110" width="868" height="32" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="28" y="131" font-size="12.5" font-weight="700" fill="#936300">无图 / 分段图 / 默认 FULL_AND_PIECEWISE</text>
+  <text x="356" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
+  <text x="454" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
+  <text x="556" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
+  <text x="626" y="131" font-size="12.5" font-weight="700" fill="#936300">⚠ 不报错，启动期静默全部清空</text>
+
+  <!-- Row 3 -->
+  <rect x="16" y="146" width="868" height="32" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="28" y="167" font-size="12.5" font-weight="700" fill="#936300">Atlas 300I DUO（310P 无整图融合）</text>
+  <text x="356" y="167" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
+  <text x="454" y="167" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
+  <text x="556" y="167" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
+  <text x="626" y="167" font-size="12.5" fill="#936300">⚠ 告警降级（950 另静默关自研库）</text>
+
+  <!-- Row 4 -->
+  <rect x="16" y="182" width="868" height="32" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="28" y="203" font-size="12.5" font-weight="700" fill="#8f3229">闪电注意力 3（FA3）+ 整图解码模式</text>
+  <text x="466" y="203" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">✗ 禁止组合（改分段图或即时执行）</text>
+  <text x="626" y="203" font-size="12.5" font-weight="700" fill="#8f3229">✗ 启动直接抛 ValueError 拦停</text>
+
+  <!-- Section 2: Scheduler Override Chain -->
+  <text x="16" y="246" font-size="16" font-weight="700" fill="#17211f">二、多扩展调度器并存时的「后写覆盖前写」静默覆盖链</text>
+
+  <rect x="16" y="260" width="268" height="106" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="30" y="286" font-size="14" font-weight="700" fill="#3a4f93">前序候选（先查角色门禁）</text>
+  <text x="30" y="311" font-size="13" fill="#17211f">重算调度（仅限分离解码端）</text>
+  <text x="30" y="333" font-size="13" fill="#17211f">动态负载均衡 / 短请求优先</text>
+  <text x="30" y="355" font-size="12.5" fill="#66716d">预填充端开重算调度会静默置假</text>
+
+  <line x1="284" y1="313" x2="314" y2="313" stroke="#c78300" stroke-width="1.8" marker-end="url(#gsm-arr)"/>
+
+  <rect x="318" y="260" width="264" height="106" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="332" y="286" font-size="13.5" font-weight="700" fill="#936300">中段覆盖（v0.30.0 / v0.32.0rc）</text>
+  <text x="332" y="311" font-size="13" font-weight="700" fill="#936300">动态分块流水（profiling_chunk）</text>
+  <text x="332" y="333" font-size="13" fill="#17211f">直接顶掉前序重算调度器</text>
+  <text x="332" y="355" font-size="12.5" fill="#8f3229">与动态负载均衡同开抛异常</text>
+
+  <line x1="582" y1="313" x2="612" y2="313" stroke="#c78300" stroke-width="1.8" marker-end="url(#gsm-arr)"/>
+
+  <rect x="616" y="260" width="268" height="106" rx="8" fill="#faeab8" stroke="#c78300" stroke-width="1.6"/>
+  <text x="630" y="286" font-size="14" font-weight="700" fill="#936300">末位胜出（最终唯一生效）</text>
+  <text x="630" y="311" font-size="13" font-weight="700" fill="#936300">批作业感知（batch_job_sched）</text>
+  <text x="630" y="333" font-size="13" fill="#17211f">无条件覆盖前面所有调度器</text>
+  <text x="630" y="355" font-size="12.5" fill="#8f3229">与短请求优先同开会提前报错</text>
+
+  <!-- Section 3: P -> Mooncake -> D Topology Visual -->
+  <text x="16" y="406" font-size="16" font-weight="700" fill="#17211f">三、预填充 / 解码分离（P/D 分离）跨实例拓扑与量化硬红线</text>
+
+  <!-- P Node -->
+  <rect x="16" y="422" width="256" height="146" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="28" y="448" font-size="14" font-weight="700" fill="#3a4f93">预填充节点（P 端生产缓存）</text>
+  <text x="28" y="474" font-size="12.5" fill="#17211f">可单开流水并行或上下文并行</text>
+  <text x="28" y="497" font-size="12" font-weight="700" fill="#8f3229">✗ 禁流水 PP&gt;1 与预填充并行 PCP&gt;1 同开</text>
+  <text x="28" y="520" font-size="12.5" fill="#17211f">开上下文并行须显式切二代执行器</text>
+  <text x="28" y="544" font-size="12.5" fill="#4d5652">分组注意力默认存 16位浮点 BF16</text>
+
+  <!-- Bridge: Mooncake Connector -->
+  <line x1="272" y1="472" x2="294" y2="472" stroke="#9a4b86" stroke-width="2" marker-end="url(#gsm-plum)"/>
+  <rect x="296" y="422" width="308" height="146" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="450" y="448" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">Mooncake 跨实例缓存传输校验</text>
+  <text x="450" y="474" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">头分片整除：P 端张量并行 % D 端 == 0</text>
+  <rect x="308" y="486" width="284" height="32" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="450" y="507" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">✗ 分组注意力开 8位缓存量化 C8 裸传报错</text>
+  <rect x="308" y="524" width="284" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="450" y="545" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">✓ 改逐层量化传输或关闭 8位缓存量化 C8</text>
+  <line x1="604" y1="472" x2="626" y2="472" stroke="#9a4b86" stroke-width="2" marker-end="url(#gsm-plum)"/>
+
+  <!-- D Node -->
+  <rect x="628" y="422" width="256" height="146" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="640" y="448" font-size="14" font-weight="700" fill="#065f56">解码节点（D 端消费缓存）</text>
+  <text x="640" y="474" font-size="12.5" font-weight="700" fill="#8f3229">强制单段流水 PP=1、PCP=1</text>
+  <text x="640" y="497" font-size="12.5" fill="#17211f">靠大数据并行 + 专家并行扩吞吐</text>
+  <text x="640" y="520" font-size="12" fill="#8f3229">跨机直访 RoCE 禁流水 PP + 数据并行 DP</text>
+  <text x="640" y="544" font-size="12.5" fill="#4d5652">（无启动断言，运行期才报错）</text>
+</svg>

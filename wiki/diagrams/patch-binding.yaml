@@ -1,0 +1,14 @@
+mode: native-svg
+id: patch-binding
+caption: >-
+  Python 模块符号表改写与 from-import 副本滞留对比：左侧展示 global patch（patch/platform）与 worker patch（patch/worker）分别改写模块级符号绑定，后续按「模块.名字」查表即转向昇腾实现（均衡开关关闭时 BalanceScheduler.schedule 转调父类）；右侧展示上游模块早先执行 from ... import ... 复制走引用后，仅改源模块会留下旧引用，必须同步覆写消费方模块副本。
+size: [900, 456]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L17-L62'
+    symbols: [patch_use_v2_model_runner, patch_engine_core]
+  - source: 'vllm-ascend@db701c1f:vllm_ascend/patch/platform/patch_balance_schedule.py#L661-L718'
+    symbols: [BalanceScheduler]
+  - source: 'vllm-ascend@db701c1f:vllm_ascend/patch/worker/patch_distributed.py#L268-L268'
+    symbols: [GroupCoordinatorPatch]
+  - source: 'vllm-ascend@db701c1f:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L811-L831'
+    symbols: [resolve_kv_cache_block_sizes, _ascend_resolve_kv_cache_block_sizes]

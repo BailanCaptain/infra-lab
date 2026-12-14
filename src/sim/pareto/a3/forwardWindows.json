@@ -1,0 +1,6465 @@
+{
+  "revision": "8ef0e96bd2fec57490a4c2d2044b44aac9dadbad",
+  "traces": [
+    {
+      "model": "DeepSeek-V3",
+      "phase": "decode",
+      "tokens": 1,
+      "file": "dsv3_dc_1tok.csv",
+      "sha256": "ad80d8d641bfb788380584bcaba1bf8bf9d383a7cc281b30f1abb8f2b12514e5",
+      "anchor": "FusedInferAttentionScore",
+      "marks": 61,
+      "layerNs": [
+        478810,
+        277976,
+        285114,
+        601306,
+        690048,
+        716924,
+        656548,
+        610728,
+        691506,
+        679866,
+        696406,
+        693266,
+        713086,
+        653448,
+        574868,
+        717686,
+        557528,
+        706666,
+        656166,
+        608848,
+        702708,
+        728464,
+        702766,
+        703206,
+        606968,
+        684066,
+        704566,
+        699286,
+        693366,
+        666168,
+        687186,
+        696346,
+        686226,
+        693286,
+        680166,
+        703246,
+        689848,
+        658726,
+        672686,
+        724666,
+        727826,
+        675926,
+        704646,
+        713144,
+        761006,
+        675666,
+        698646,
+        677926,
+        679208,
+        676986,
+        682126,
+        706106,
+        701046,
+        685306,
+        695966,
+        669908,
+        695546,
+        668186,
+        719906,
+        722586
+      ],
+      "breakdown": {
+        "commNs": [
+          208936,
+          18438,
+          23258,
+          31880,
+          33900,
+          32720,
+          33460,
+          32080,
+          33900,
+          31718,
+          35518,
+          31420,
+          52818,
+          32740,
+          36318,
+          38120,
+          36638,
+          35018,
+          38240,
+          37460,
+          34520,
+          36236,
+          39498,
+          36460,
+          37738,
+          37760,
+          32198,
+          37778,
+          36260,
+          32278,
+          33500,
+          34120,
+          35778,
+          36220,
+          36700,
+          36018,
+          45958,
+          36720,
+          34900,
+          31420,
+          37698,
+          34698,
+          36000,
+          43620,
+          38800,
+          30638,
+          31780,
+          34960,
+          32060,
+          31538,
+          36720,
+          34120,
+          35480,
+          41180,
+          33080,
+          33138,
+          36460,
+          33260,
+          32640,
+          36038
+        ],
+        "overlapNs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "aiCpuOnlyNs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "blankNs": [
+          20658,
+          17960,
+          20020,
+          31278,
+          33938,
+          34000,
+          31820,
+          33560,
+          34718,
+          32240,
+          33660,
+          32640,
+          31740,
+          32440,
+          27360,
+          32638,
+          34000,
+          33880,
+          32898,
+          31700,
+          32040,
+          33300,
+          31940,
+          31960,
+          31200,
+          33600,
+          30600,
+          34960,
+          31240,
+          33838,
+          33280,
+          30600,
+          30940,
+          32196,
+          32700,
+          32080,
+          30258,
+          31480,
+          33078,
+          33040,
+          29660,
+          33240,
+          32098,
+          31980,
+          31378,
+          32420,
+          31776,
+          34200,
+          34438,
+          33560,
+          30520,
+          34078,
+          32640,
+          30420,
+          31038,
+          33658,
+          31080,
+          34100,
+          32540,
+          31718
+        ]
+      },
+      "beforeNs": 717786,
+      "afterNs": 1083618,
+      "leaders": [
+        [
+          {
+            "op": "hcom_allReduce_",
+            "ns": 208936
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 123698
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35740
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 121738
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 37040
+          },
+          {
+            "op": "AscendQuantV2",
+            "ns": 23480
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 122298
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36338
+          },
+          {
+            "op": "AscendQuantV2",
+            "ns": 24040
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 237674
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 94278
+          },
+          {
+            "op": "PadV3AiCore",
+            "ns": 54718
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 335234
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 93160
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36460
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 361272
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 94158
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36700
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 303554
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 93756
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35860
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 258616
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 93074
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36400
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 337294
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 94256
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35620
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 328234
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 93838
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36220
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 337714
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 94680
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36640
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 339092
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 93816
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36260
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 340494
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 93638
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 39158
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 290392
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 96178
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36000
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 216816
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90718
+          },
+          {
+            "op": "PadV3",
+            "ns": 38218
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 367994
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91920
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36978
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 204196
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91398
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36900
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 359074
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91938
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36660
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 299252
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91898
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36620
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 262154
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90338
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36200
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 356532
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91638
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36220
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 380432
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92918
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35718
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 353954
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90678
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35760
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 354852
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90778
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36660
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 259076
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90758
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36060
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 332974
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92536
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35900
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 353292
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92158
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36020
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 345874
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91398
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35740
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 345252
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 89816
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35880
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 319056
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 89520
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 39600
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 335092
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 93260
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 39158
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 356814
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91696
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35638
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 339014
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91818
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36300
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 342014
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92138
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36358
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 328994
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91216
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 37820
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 357232
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91896
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35840
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 331154
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92180
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36820
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 309652
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91758
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36038
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 321634
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91678
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36678
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 382432
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91298
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36020
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 381012
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91960
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35638
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 330772
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91640
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35378
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 356194
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91760
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36178
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 362232
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90878
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35360
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 411352
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90598
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35680
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 326134
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92258
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 39578
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 348434
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92800
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 39400
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 330992
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91496
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36160
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 333914
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92140
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36580
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 324214
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90558
+          },
+          {
+            "op": "PadV3",
+            "ns": 39240
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 335034
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90498
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 37598
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 359674
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 89960
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36680
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 356672
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90898
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35780
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 332854
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91876
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36240
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 352192
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92956
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36380
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 325476
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91420
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35640
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 338092
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 93638
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36558
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 324334
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 90158
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35938
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 368492
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 92080
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 36060
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 377432
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 91200
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 35258
+          }
+        ]
+      ],
+      "special": {},
+      "spanNs": 39988402,
+      "commRows": 354,
+      "distinctComm": 177,
+      "rawCommNs": 4561096,
+      "commNs": 2280548,
+      "nonCommNs": 35803834,
+      "overlapNs": 0,
+      "uncoveredNs": 1904020,
+      "aiCpuNs": 0,
+      "aiCpuOnlyNs": 0,
+      "blankNs": 1904020
+    },
+    {
+      "model": "DeepSeek-V3",
+      "phase": "prefill",
+      "tokens": 4099,
+      "file": "dsv3_pf_4099tok.csv",
+      "sha256": "edf5157a2f0a0301ccfe83f11fc2fc23969db409eef98c39e11910a21e21215f",
+      "anchor": "FusedInferAttentionScore",
+      "marks": 61,
+      "layerNs": [
+        4551988,
+        4552108,
+        4556470,
+        7318014,
+        6967160,
+        6854804,
+        7357392,
+        7348214,
+        7541530,
+        7363912,
+        7217816,
+        7357052,
+        8106740,
+        7690084,
+        7315976,
+        7685846,
+        7168956,
+        7587530,
+        7925420,
+        7818144,
+        7693126,
+        7497690,
+        7504590,
+        7451652,
+        7260594,
+        7948922,
+        8016000,
+        7539210,
+        7784384,
+        7623468,
+        8229296,
+        8111916,
+        7793324,
+        8074300,
+        7673466,
+        7665166,
+        7074500,
+        7555948,
+        7847784,
+        7382372,
+        7833764,
+        7200956,
+        7415852,
+        7544070,
+        7165996,
+        7383472,
+        7193738,
+        7852362,
+        8687126,
+        8573668,
+        7565110,
+        7229976,
+        7662026,
+        8226036,
+        8022880,
+        8498550,
+        8313454,
+        8907862,
+        8016320,
+        8529430
+      ],
+      "breakdown": {
+        "commNs": [
+          1240036,
+          1244952,
+          1244296,
+          1523852,
+          1578208,
+          1535532,
+          1555430,
+          1559650,
+          1543368,
+          1526912,
+          1544690,
+          1522470,
+          1554730,
+          1555466,
+          1519690,
+          1571068,
+          1545168,
+          1558210,
+          1543068,
+          1576866,
+          1526488,
+          1565208,
+          1531430,
+          1533890,
+          1529370,
+          1568470,
+          1564070,
+          1522748,
+          1576132,
+          1596072,
+          1520970,
+          1525790,
+          1562548,
+          1533592,
+          1570770,
+          1523390,
+          1544412,
+          1560308,
+          1538808,
+          1522708,
+          1523092,
+          1555426,
+          1513166,
+          1569906,
+          1550870,
+          1567250,
+          1557810,
+          1563610,
+          1508070,
+          1533848,
+          1550790,
+          1537904,
+          1540446,
+          1561706,
+          1512550,
+          1574030,
+          1534632,
+          1564964,
+          1565668,
+          1511312
+        ],
+        "overlapNs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "aiCpuOnlyNs": [
+          19920,
+          20440,
+          20580,
+          28480,
+          28360,
+          30620,
+          29418,
+          28758,
+          28920,
+          29996,
+          29818,
+          30280,
+          30380,
+          29818,
+          29380,
+          31398,
+          29560,
+          29158,
+          30660,
+          31080,
+          29638,
+          27920,
+          29318,
+          28380,
+          30460,
+          30560,
+          28856,
+          29320,
+          29820,
+          29200,
+          29138,
+          28040,
+          29660,
+          29160,
+          29040,
+          29738,
+          30440,
+          28898,
+          27818,
+          29700,
+          29078,
+          27800,
+          29798,
+          30200,
+          30198,
+          28018,
+          30660,
+          28818,
+          30018,
+          29460,
+          29078,
+          28018,
+          29800,
+          29600,
+          28598,
+          29300,
+          13660,
+          0,
+          0,
+          0
+        ],
+        "blankNs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          16398,
+          29280,
+          29700,
+          28780
+        ]
+      },
+      "beforeNs": 2154618,
+      "afterNs": 8303014,
+      "leaders": [
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 1418570
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1240036
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 615368
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 1414576
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1244952
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 617888
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 1435730
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1244296
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 607148
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2555568
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1245056
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 850760
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2175918
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1284914
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 847804
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2114576
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1258216
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 855318
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2564128
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1263256
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 861622
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2552890
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1268096
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 858046
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2791864
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1253914
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 850722
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2614028
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1242136
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 858222
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2472810
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1248094
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 856458
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2603288
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1239476
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 852504
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3330172
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1261256
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 855780
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2912464
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1268114
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 855788
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2564088
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1232996
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 858740
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2892104
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1283714
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 856088
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2378132
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1255834
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 855026
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2774164
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1254356
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 852782
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3167658
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1250674
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 854424
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3024060
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1279152
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 860522
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2945862
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1243074
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 853826
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2679406
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1283714
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 854324
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2748464
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1244116
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 863860
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2689868
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1233276
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 858908
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2503210
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1254056
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 851564
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3153696
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1266896
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 862606
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3219796
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1261176
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 862608
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2795124
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1239354
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 861422
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2993860
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1272236
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 850738
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2808144
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1314716
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 863356
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3466872
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1246596
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 867160
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3363254
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1238396
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 853884
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3005520
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1276954
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 854824
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3324032
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1256076
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 852158
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2892222
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1275996
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 851820
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2910962
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1249796
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 860648
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2299852
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1256456
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 856796
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2764446
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1256336
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 863586
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3074698
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1237994
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 866322
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2632268
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1238614
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 865764
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3071578
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1246456
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 850778
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2398652
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1258552
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 859804
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2647948
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1226712
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 871624
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2746386
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1264672
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 855530
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2423872
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1270896
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 846922
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2591688
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1271356
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 854382
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2420012
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1255996
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 866282
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3068120
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1265156
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 853944
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3932462
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1234274
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 856664
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3793344
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1242894
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 858464
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2802524
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1262536
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 850226
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2463332
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1258332
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 857230
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 2901422
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1256132
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 855844
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3447532
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1273792
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 856922
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3283234
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1232934
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 857920
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3682546
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1267996
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 858320
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3548328
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1247396
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 851840
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 4129998
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1258352
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 846550
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3222896
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1273174
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 864328
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 3777744
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 1227556
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 856138
+          }
+        ]
+      ],
+      "special": {},
+      "spanNs": 451835512,
+      "commRows": 177,
+      "distinctComm": 177,
+      "rawCommNs": 91857886,
+      "commNs": 91857886,
+      "nonCommNs": 358239238,
+      "overlapNs": 0,
+      "uncoveredNs": 1738388,
+      "aiCpuNs": 423891252,
+      "aiCpuOnlyNs": 1634230,
+      "blankNs": 104158
+    },
+    {
+      "model": "GLM-5.1",
+      "phase": "decode",
+      "tokens": 1,
+      "file": "glm5-5.1_dc_1tok_ctx2500.csv",
+      "sha256": "e0dfd9d8063f0553f4951ee73c107f03edccbebb6696f8ec6fceff9fa84dd9ad",
+      "anchor": "SparseFlashAttention",
+      "marks": 80,
+      "layerNs": [
+        459660,
+        458920,
+        461320,
+        743740,
+        779800,
+        762180,
+        711280,
+        721780,
+        708360,
+        724720,
+        729640,
+        715780,
+        760620,
+        731120,
+        730540,
+        713500,
+        737700,
+        715040,
+        712120,
+        723180,
+        759000,
+        725860,
+        720920,
+        733100,
+        715020,
+        711760,
+        714560,
+        719560,
+        711800,
+        748880,
+        728620,
+        754740,
+        731520,
+        768600,
+        730300,
+        689320,
+        682920,
+        763840,
+        689040,
+        715900,
+        714260,
+        737860,
+        732760,
+        714580,
+        707340,
+        682120,
+        731980,
+        704700,
+        706140,
+        705400,
+        715220,
+        708740,
+        723440,
+        759520,
+        727800,
+        676940,
+        762620,
+        693840,
+        716220,
+        743720,
+        671160,
+        703880,
+        718200,
+        750820,
+        727040,
+        741000,
+        753980,
+        772420,
+        730120,
+        746540,
+        730660,
+        769260,
+        729440,
+        786620,
+        710100,
+        720380,
+        719600,
+        3695600,
+        1531360
+      ],
+      "breakdown": {
+        "commNs": [
+          27480,
+          19660,
+          19680,
+          26020,
+          38420,
+          33380,
+          30360,
+          26480,
+          32420,
+          41220,
+          26520,
+          31900,
+          35040,
+          34620,
+          40660,
+          30000,
+          28780,
+          28860,
+          27380,
+          39020,
+          34660,
+          26820,
+          28620,
+          34840,
+          27740,
+          36100,
+          25540,
+          32820,
+          37280,
+          34540,
+          27000,
+          28980,
+          26780,
+          37080,
+          35580,
+          27900,
+          23840,
+          27380,
+          26440,
+          35420,
+          33240,
+          27220,
+          44040,
+          35660,
+          27460,
+          25780,
+          32240,
+          38440,
+          41540,
+          36920,
+          25200,
+          25000,
+          30660,
+          27740,
+          28460,
+          28600,
+          29740,
+          25920,
+          34880,
+          27500,
+          33920,
+          36120,
+          43060,
+          49080,
+          37000,
+          45880,
+          31340,
+          39120,
+          38340,
+          26240,
+          26420,
+          27380,
+          33300,
+          27840,
+          26560,
+          27200,
+          24480,
+          59560,
+          51140
+        ],
+        "overlapNs": [
+          0,
+          0,
+          0,
+          6800,
+          7480,
+          5360,
+          7240,
+          8540,
+          6240,
+          7780,
+          7240,
+          7640,
+          7540,
+          0,
+          8680,
+          6680,
+          6260,
+          6980,
+          7980,
+          6860,
+          7220,
+          9100,
+          7940,
+          9580,
+          8080,
+          8380,
+          7580,
+          7800,
+          7360,
+          9100,
+          7440,
+          8500,
+          6940,
+          6420,
+          8220,
+          7560,
+          6940,
+          6200,
+          7500,
+          7340,
+          8140,
+          6320,
+          8040,
+          8280,
+          9600,
+          8380,
+          6980,
+          7600,
+          7080,
+          8360,
+          3940,
+          8280,
+          7400,
+          6140,
+          8600,
+          8120,
+          7820,
+          6700,
+          8960,
+          6880,
+          8360,
+          6980,
+          9320,
+          7140,
+          7280,
+          6500,
+          6460,
+          5820,
+          8100,
+          7500,
+          7920,
+          7740,
+          6320,
+          6880,
+          10240,
+          5780,
+          7700,
+          7120,
+          0
+        ],
+        "aiCpuOnlyNs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          329920,
+          0
+        ],
+        "blankNs": [
+          20100,
+          17600,
+          19700,
+          22520,
+          23240,
+          23120,
+          21600,
+          23360,
+          22440,
+          20800,
+          20580,
+          20420,
+          23420,
+          24080,
+          21040,
+          20320,
+          22140,
+          20000,
+          20540,
+          20680,
+          19380,
+          21800,
+          20320,
+          21300,
+          21120,
+          20060,
+          20900,
+          23520,
+          20720,
+          21020,
+          20880,
+          21820,
+          20320,
+          20960,
+          21680,
+          23000,
+          20120,
+          20120,
+          20860,
+          19160,
+          22340,
+          20340,
+          20500,
+          22580,
+          19040,
+          19760,
+          20460,
+          21240,
+          20840,
+          20000,
+          18820,
+          21220,
+          20860,
+          23560,
+          22960,
+          21560,
+          21500,
+          20040,
+          21960,
+          22000,
+          22160,
+          20100,
+          19540,
+          24100,
+          22300,
+          20940,
+          21200,
+          20980,
+          21700,
+          22740,
+          21420,
+          21280,
+          22760,
+          23520,
+          18980,
+          22860,
+          20720,
+          199420,
+          39080
+        ]
+      },
+      "beforeNs": 0,
+      "afterNs": 1957260,
+      "leaders": [
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 116020
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88000
+          },
+          {
+            "op": "mla_preprocess_0_mix_aic",
+            "ns": 69840
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 116120
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86940
+          },
+          {
+            "op": "mla_preprocess_0_mix_aic",
+            "ns": 64960
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 118700
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 93540
+          },
+          {
+            "op": "mla_preprocess_0_mix_aic",
+            "ns": 72280
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 377320
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 291780
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 85200
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 396520
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 315080
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86300
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 383600
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 303980
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88940
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 345640
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 266360
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89300
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 363160
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 279140
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89240
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 341420
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 254500
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86920
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 340100
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 268360
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86540
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 366040
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 281520
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87000
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 333980
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 264940
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89380
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 379540
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 302880
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87100
+          }
+        ],
+        [
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 281880
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 95180
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 85500
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 349220
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 271640
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88060
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 345560
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 261800
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87400
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 361860
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 288680
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87820
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 350980
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 271600
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87260
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 350040
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 264720
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 90600
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 348900
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 266980
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88060
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 376920
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 299980
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87220
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 360860
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 280060
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89540
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 350940
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 271480
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 95260
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 352580
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 270300
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88320
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 354880
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 266080
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89120
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 335120
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 248800
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86440
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 341460
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 272920
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89140
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 342200
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 262640
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88420
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 326540
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 248580
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86180
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 366880
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 288460
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89280
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 367460
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 283320
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86640
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 378300
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 290240
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 95780
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 374500
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 289720
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 85460
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 386020
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 312240
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 90140
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 355480
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 272920
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86600
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 315680
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 229180
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87760
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 309800
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 230660
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89800
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 387580
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 310340
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87040
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 326960
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 244940
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88280
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 346500
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 268380
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86540
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 350900
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 267760
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 85260
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 371720
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 285340
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89860
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 355540
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 268880
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88860
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 334760
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 254980
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 93360
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 339220
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 244800
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87400
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 320220
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 239060
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88240
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 357920
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 275280
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88260
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 333260
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 252080
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88620
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 329080
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 244920
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88700
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 328580
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 241440
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88640
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 332840
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 263260
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88840
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 344140
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 262660
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89860
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 359020
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 275000
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86120
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 386580
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 302640
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87160
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 365280
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 278320
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87960
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 314360
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 232180
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87920
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 396320
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 314140
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88960
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 328300
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 240360
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89600
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 345080
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 255180
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 85860
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 381880
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 295280
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89000
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 302540
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 213420
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 90040
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 331760
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 256040
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 84500
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 334060
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 257540
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88200
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 367440
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 283540
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88320
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 344340
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 264860
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 95580
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 361760
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 270560
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86460
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 381020
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 300980
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 91820
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 388580
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 315420
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88060
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 350840
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 265700
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 94320
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 372720
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 283280
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 97400
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 372840
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 282500
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 86740
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 405780
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 321660
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 90640
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 360860
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 273520
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 89460
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 417140
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 324500
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 88040
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 346700
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 249240
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87680
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 351120
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 264600
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 87820
+          }
+        ],
+        [
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 352700
+          },
+          {
+            "op": "DispatchFFNCombine",
+            "ns": 266640
+          },
+          {
+            "op": "SparseFlashAttention",
+            "ns": 91980
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 695680
+          },
+          {
+            "op": "ApplyTopKTopPCustom",
+            "ns": 546140
+          },
+          {
+            "op": "Sort",
+            "ns": 467180
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 627540
+          },
+          {
+            "op": "QuantBatchMatmulV3",
+            "ns": 158920
+          },
+          {
+            "op": "GroupedMatmulSwigluQuant",
+            "ns": 105500
+          }
+        ]
+      ],
+      "special": {
+        "77": {
+          "ApplyTopKTopPCustom": 546140,
+          "ArgMaxV2": 19220,
+          "sample_recovered_tokens_kernel": 54020,
+          "rejection_random_sample_kernel": 2320
+        },
+        "78": {
+          "ArgMaxV2": 20080
+        }
+      },
+      "spanNs": 60389640,
+      "commRows": 476,
+      "distinctComm": 238,
+      "rawCommNs": 5086960,
+      "commNs": 2543480,
+      "nonCommNs": 56197380,
+      "overlapNs": 555280,
+      "uncoveredNs": 2204060,
+      "aiCpuNs": 329920,
+      "aiCpuOnlyNs": 329920,
+      "blankNs": 1874140
+    },
+    {
+      "model": "Qwen3-32B",
+      "phase": "decode",
+      "tokens": 16,
+      "file": "qwen3-32b_dc_16tok.csv",
+      "sha256": "eebce79f15b3e1206545e12193b03a8105fd319883c650e6824eaefc45203244",
+      "anchor": "FusedInferAttentionScore",
+      "marks": 64,
+      "layerNs": [
+        354212,
+        228136,
+        244876,
+        224814,
+        224056,
+        225336,
+        224634,
+        228836,
+        228956,
+        228056,
+        228776,
+        223094,
+        228696,
+        228754,
+        228416,
+        225156,
+        232136,
+        231636,
+        225974,
+        223236,
+        227274,
+        226716,
+        223136,
+        227796,
+        233556,
+        225774,
+        222416,
+        223376,
+        236834,
+        239876,
+        237016,
+        296254,
+        255554,
+        240276,
+        243856,
+        221614,
+        236036,
+        231994,
+        223176,
+        224736,
+        227716,
+        225296,
+        222334,
+        228456,
+        232514,
+        224316,
+        227176,
+        222236,
+        224676,
+        226816,
+        226354,
+        222716,
+        223596,
+        227034,
+        221736,
+        226016,
+        224396,
+        223156,
+        229034,
+        224116,
+        222236,
+        225874,
+        222296
+      ],
+      "breakdown": {
+        "commNs": [
+          170058,
+          48218,
+          46740,
+          44540,
+          44938,
+          47218,
+          46800,
+          46920,
+          47718,
+          47800,
+          48980,
+          43258,
+          46520,
+          48940,
+          48700,
+          40178,
+          53198,
+          48800,
+          47718,
+          44480,
+          41960,
+          42260,
+          38498,
+          51798,
+          45580,
+          40840,
+          44318,
+          43618,
+          54720,
+          55118,
+          53498,
+          70136,
+          77020,
+          66318,
+          66140,
+          44118,
+          62998,
+          44780,
+          43320,
+          51558,
+          50278,
+          47340,
+          46698,
+          49020,
+          48038,
+          44240,
+          50278,
+          47198,
+          50720,
+          54340,
+          50618,
+          39640,
+          47018,
+          44340,
+          39600,
+          49918,
+          45300,
+          44900,
+          50138,
+          38360,
+          43398,
+          48120,
+          44100
+        ],
+        "overlapNs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          15318,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "aiCpuOnlyNs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "blankNs": [
+          5440,
+          5260,
+          5140,
+          5740,
+          5440,
+          5300,
+          6000,
+          5740,
+          5860,
+          6180,
+          5220,
+          6860,
+          5740,
+          6840,
+          7500,
+          7380,
+          6280,
+          6940,
+          5600,
+          6320,
+          7596,
+          6760,
+          5860,
+          7740,
+          8480,
+          8680,
+          6260,
+          5940,
+          7340,
+          7060,
+          5940,
+          5940,
+          6320,
+          5920,
+          5620,
+          5600,
+          5898,
+          5720,
+          5640,
+          5800,
+          5820,
+          5920,
+          6220,
+          6360,
+          5678,
+          5460,
+          5240,
+          5540,
+          6878,
+          5360,
+          6520,
+          5580,
+          6680,
+          5660,
+          5158,
+          6960,
+          5920,
+          7800,
+          6520,
+          5220,
+          5660,
+          5480,
+          5920
+        ]
+      },
+      "beforeNs": 767804,
+      "afterNs": 703146,
+      "leaders": [
+        [
+          {
+            "op": "hcom_allReduce_",
+            "ns": 170058
+          },
+          {
+            "op": "MatMulCommon",
+            "ns": 71238
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50898
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 79078
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 52660
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 48218
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 89496
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 53300
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 46740
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 84500
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46298
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44540
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81178
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 47060
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44938
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81140
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 48658
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 47218
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81798
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 46800
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46718
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 82418
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50760
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 46920
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81378
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 52300
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 47718
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80976
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50120
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 47800
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80418
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 52198
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 48980
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81700
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 48038
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 43258
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 86498
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 46520
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46400
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 84658
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 48940
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 45398
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81456
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 48700
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 47620
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 82378
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 52300
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 40178
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80100
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 53198
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50220
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78118
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 52998
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 48800
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78660
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 52278
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 47718
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78800
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 51538
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44480
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81320
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 55358
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 41960
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 83240
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50120
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 42260
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 87258
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 49240
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 38498
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 79718
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 51798
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46500
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 82376
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 47480
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 45580
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 86180
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46778
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 40840
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 82500
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 47840
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44318
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81120
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50678
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 43618
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80638
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 54720
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50198
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 79798
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 55118
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 54160
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81460
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 53498
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 52500
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 113940
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 70136
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46838
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80338
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 77020
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 48138
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78298
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 66318
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46460
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 82578
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 66140
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46358
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80780
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 48138
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44118
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 77460
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 62998
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 48260
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80238
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 52198
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44780
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80156
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 51480
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 43320
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 77640
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 51558
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 47160
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 83460
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 50278
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 45300
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81718
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 48598
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 47340
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78720
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 48138
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 46698
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80816
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 49920
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 49020
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 82260
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 52298
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 48038
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 83658
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 49220
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44240
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78538
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 50278
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 49480
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 79558
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 47500
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 47198
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 77558
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 50720
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46660
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78318
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 54340
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46578
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78680
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 50618
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 47218
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78598
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50138
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 39640
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 79080
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 48018
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 47018
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81238
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 53878
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44340
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 82478
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 51800
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 39600
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80438
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 49918
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46240
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 81818
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 48020
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 45300
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 80318
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 46978
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44900
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 82760
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 50138
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 47618
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 87356
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 51340
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 38360
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78920
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50498
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 43398
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 78998
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 49698
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 48120
+          }
+        ],
+        [
+          {
+            "op": "MatMulV2",
+            "ns": 79316
+          },
+          {
+            "op": "FusedInferAttentionScore",
+            "ns": 50340
+          },
+          {
+            "op": "hcom_allReduce_",
+            "ns": 44100
+          }
+        ]
+      ],
+      "special": {},
+      "spanNs": 14565148,
+      "commRows": 252,
+      "distinctComm": 126,
+      "rawCommNs": 6347836,
+      "commNs": 3173918,
+      "nonCommNs": 11018100,
+      "overlapNs": 15318,
+      "uncoveredNs": 388448,
+      "aiCpuNs": 0,
+      "aiCpuOnlyNs": 0,
+      "blankNs": 388448,
+      "counts": {
+        "attention": 63,
+        "out": 63,
+        "allReduce": 252,
+        "norm": 126,
+        "gateUp": 63,
+        "activation": 63,
+        "down": 63,
+        "qkv": 63,
+        "rope": 63,
+        "cache": 63,
+        "other": 7
+      },
+      "groupsNs": {
+        "attention": 3109118,
+        "out": 624246,
+        "allReduce": 3173918,
+        "norm": 628244,
+        "gateUp": 2188338,
+        "activation": 300590,
+        "down": 1565554,
+        "qkv": 769626,
+        "rope": 1589448,
+        "cache": 226878,
+        "other": 89658
+      },
+      "micro": {
+        "norm": {
+          "operator": "AddRmsNormBias",
+          "version": "vllm0.18.0",
+          "us": 5.48,
+          "input": "16,5120;16,5120;5120;"
+        }
+      }
+    },
+    {
+      "model": "Qwen3-32B",
+      "phase": "prefill",
+      "tokens": 4112,
+      "file": "qwen3-32b_pf_4112tok.csv",
+      "sha256": "77c9155eb65148bec2878534246fa6fb6d3bbab24f9aa5fbe85b6d52c349ae41",
+      "anchor": "FusedInferAttentionScore",
+      "marks": 64,
+      "layerNs": [
+        3216976,
+        2613068,
+        2609048,
+        2610368,
+        2615246,
+        2607488,
+        2584890,
+        2633206,
+        2595148,
+        2618188,
+        2632408,
+        2607168,
+        2630486,
+        2615768,
+        2608988,
+        2608628,
+        2602728,
+        2636428,
+        2608368,
+        2607828,
+        2600108,
+        2632928,
+        2607708,
+        2611786,
+        2615148,
+        2600028,
+        2615468,
+        2626428,
+        2611708,
+        2604808,
+        2599948,
+        2600028,
+        2607448,
+        2610188,
+        2639786,
+        2624368,
+        2627128,
+        2639928,
+        2609248,
+        2629866,
+        2637868,
+        2620666,
+        2586710,
+        2591788,
+        2611448,
+        2602248,
+        2616886,
+        2619508,
+        2604728,
+        2614668,
+        2595068,
+        2604768,
+        2597868,
+        2613728,
+        2611048,
+        2601188,
+        2601308,
+        2612068,
+        2609468,
+        2602208,
+        2609228,
+        2608968,
+        2600068
+      ],
+      "breakdown": {
+        "commNs": [
+          1748526,
+          1286276,
+          1287238,
+          1281936,
+          1292376,
+          1282894,
+          1268654,
+          1307772,
+          1287012,
+          1287632,
+          1298114,
+          1281478,
+          1296556,
+          1296074,
+          1297334,
+          1288014,
+          1282952,
+          1308234,
+          1296792,
+          1286872,
+          1276014,
+          1305336,
+          1285076,
+          1281834,
+          1293732,
+          1270212,
+          1298152,
+          1304194,
+          1283394,
+          1290756,
+          1281496,
+          1281996,
+          1293716,
+          1283978,
+          1323836,
+          1305134,
+          1302114,
+          1313774,
+          1284396,
+          1301172,
+          1319172,
+          1298996,
+          1260516,
+          1269336,
+          1284174,
+          1284234,
+          1292896,
+          1299716,
+          1278674,
+          1287712,
+          1276532,
+          1285952,
+          1272552,
+          1299134,
+          1287934,
+          1284234,
+          1285314,
+          1295214,
+          1283494,
+          1283414,
+          1278334,
+          1287634,
+          1284394
+        ],
+        "overlapNs": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          51778,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "aiCpuOnlyNs": [
+          8860,
+          4780,
+          4740,
+          13120,
+          14038,
+          14180,
+          14520,
+          13460,
+          14440,
+          13800,
+          13200,
+          13980,
+          13820,
+          14080,
+          13880,
+          14418,
+          13680,
+          13480,
+          14138,
+          13660,
+          13400,
+          14140,
+          13640,
+          13098,
+          13860,
+          13880,
+          14018,
+          14800,
+          13620,
+          12698,
+          13340,
+          14840,
+          13460,
+          13776,
+          13400,
+          14040,
+          13700,
+          13418,
+          13260,
+          13878,
+          13520,
+          13678,
+          13680,
+          13320,
+          13940,
+          13860,
+          13360,
+          14400,
+          14140,
+          14100,
+          13360,
+          13420,
+          14460,
+          13900,
+          14060,
+          13138,
+          13580,
+          13720,
+          14118,
+          14100,
+          14220,
+          2200,
+          0
+        ],
+        "blankNs": [
+          156598,
+          8920,
+          9120,
+          1020,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          11178,
+          13760
+        ]
+      },
+      "beforeNs": 141863206,
+      "afterNs": 2869782,
+      "leaders": [
+        [
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 1178598
+          },
+          {
+            "op": "MatMulV3",
+            "ns": 778386
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 569928
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 793906
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 696348
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 589928
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 777246
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 720588
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 566650
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 781944
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 712146
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 569790
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 785524
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 706426
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 585950
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 788344
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 696784
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 586110
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 782004
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 704644
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 564010
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 777224
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 719044
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 588728
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 776644
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 722944
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 564068
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 788306
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 686704
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 600928
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 796946
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 701046
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 597068
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 791222
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 687568
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 593910
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 788602
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 695948
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 600608
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 785104
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 717146
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 578928
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 778964
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 726126
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 571208
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 785064
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 700706
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 587308
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 782064
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 716504
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 566448
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 786922
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 731006
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 577228
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 776766
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 691946
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 604846
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 787046
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 693286
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 593586
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 785486
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 695588
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 580426
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 788826
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 715408
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 589928
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 785864
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 700006
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 585070
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 791344
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 690964
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 590870
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 780904
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 700784
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 592948
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 786724
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 692944
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 577268
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 781666
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 698864
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 599288
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 784006
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 712846
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 591348
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 786406
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 692246
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 591148
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 782984
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 706026
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 584730
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 784086
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 708906
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 572590
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 781444
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 690706
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 591290
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 781364
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 709326
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 584390
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 784606
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 709668
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 574310
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 784902
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 737626
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 586210
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 781564
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 701286
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 603848
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 788142
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 722526
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 579588
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 784866
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 736526
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 577248
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 783624
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 714566
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 569830
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 786846
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 704184
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 596988
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 786186
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 701424
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 617748
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 785984
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 694686
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 604310
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 785662
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 678046
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 582470
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 788346
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 688826
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 580510
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 783546
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 695406
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 588768
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 777764
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 717724
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 566510
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 783202
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 708586
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 584310
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 786202
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 690708
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 609008
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 785184
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 695286
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 583388
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 784324
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 689566
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 598146
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 781964
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 709826
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 566706
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 783044
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 702226
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 583726
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 787404
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 692626
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 579926
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 781224
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 706986
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 592148
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 784844
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 693066
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 594868
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 779724
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 703626
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 580608
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 780904
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 704706
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 580608
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 785484
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 692226
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 602988
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 787704
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 693046
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 590448
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 782782
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 702106
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 581308
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 788822
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 710706
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 567628
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 783184
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 696006
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 591628
+          }
+        ],
+        [
+          {
+            "op": "MatMulV3",
+            "ns": 780682
+          },
+          {
+            "op": "hcom_reduceScatter_",
+            "ns": 695426
+          },
+          {
+            "op": "hcom_allGather_",
+            "ns": 588968
+          }
+        ]
+      ],
+      "special": {},
+      "spanNs": 165149980,
+      "commRows": 252,
+      "distinctComm": 252,
+      "rawCommNs": 81702610,
+      "commNs": 81702610,
+      "nonCommNs": 82477738,
+      "overlapNs": 51778,
+      "uncoveredNs": 1021410,
+      "aiCpuNs": 155829746,
+      "aiCpuOnlyNs": 820814,
+      "blankNs": 200596,
+      "counts": {
+        "attention": 63,
+        "other": 133,
+        "out": 63,
+        "reduceScatter": 126,
+        "norm": 126,
+        "allGather": 126,
+        "gateUp": 63,
+        "activation": 63,
+        "down": 63,
+        "qkv": 63,
+        "rope": 63,
+        "cache": 63
+      },
+      "groupsNs": {
+        "attention": 9958718,
+        "other": 1033980,
+        "out": 4654430,
+        "reduceScatter": 44809340,
+        "norm": 2368608,
+        "allGather": 36893270,
+        "gateUp": 31182824,
+        "activation": 2146788,
+        "down": 18235224,
+        "qkv": 7920024,
+        "rope": 3176332,
+        "cache": 1825788
+      },
+      "micro": {
+        "attention": {
+          "operator": "FusedInferAttentionScore",
+          "version": "vllm0.18.0",
+          "us": 152.48,
+          "input": "4112,4,128;4112,1,128;4112,1,128;;2048,2048;2;2;;;;;;;;;;;;;;;;;;;;;;;;",
+          "seqEnds": "4104,4112",
+          "kvEnds": "4104,4112"
+        },
+        "rope": {
+          "operator": "split_qkv_rmsnorm_rope_kernel",
+          "version": "vllm0.18.0",
+          "us": 47.16,
+          "input": "4112,768;128"
+        },
+        "norm": {
+          "operator": "AddRmsNormBias",
+          "version": "vllm0.18.0",
+          "us": 20.8,
+          "input": "257,5120;257,5120;5120;"
+        },
+        "cache": {
+          "operator": "ReshapeAndCacheNdKernel",
+          "version": "vllm0.18.0",
+          "us": 44.982,
+          "input": "4104,1,128;4104,1,128;12550,128,1,128;12550,128,1,128;4104"
+        }
+      }
+    }
+  ]
+}

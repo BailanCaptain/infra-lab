@@ -1,0 +1,8 @@
+mode: native-svg
+id: data-parallel
+caption: >-
+  MoE + EP 下两个 DP 组（DPEngineCoreProc · run_busy_loop）的分工与同波陪跑：前端将新请求派入 DP 组 0（自有队列、调度器与 KV cache，持有示意专家 e0–e3）；DP 组 1 虽无本地请求，但处于活跃波次（engines_running）且持有另一半路由专家 e4–e7，故在本步无本地工作时调用 execute_dummy_batch 陪跑、按兼容次序参与跨组 dispatch/combine 为组 0 计算命中 e6 的结果并送回（假输入自身输出丢弃，步后周期调 _has_global_unfinished_reqs 决定波次续停）。
+size: [900, 560]
+pins:
+  - source: vllm@ced6857a:vllm/v1/engine/core.py#L2181-L2275
+    symbols: [run_busy_loop, execute_dummy_batch, _has_global_unfinished_reqs]

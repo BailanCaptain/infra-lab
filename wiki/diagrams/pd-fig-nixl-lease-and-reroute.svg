@@ -1,0 +1,227 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 640" width="1160" height="640" role="img" aria-label="上游 NIXL 动态心跳租约时间标尺、三类定时器分级速查与跨轮双向复用四角色协议时序图" font-family="var(--font-sans)">
+  <title>NIXL 动态心跳租约标尺与跨轮双向复用协议时序（30 s / 450 s / 480 s 分离计时）</title>
+  <desc>左栏按比例展示 30s 初始租约、5s 心跳与 20s 续约窗 max(t_expire, t_hb+20) 及 P/代理/旧 D 三类定时器速查；右栏以旧 D、多轮代理、P、新 D 四条纵轴生命线与四阶段色带展示跨轮双向复用完整协议。</desc>
+  <defs>
+    <marker id="nx-arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="nx-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="nx-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="nx-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="nx-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
+    </marker>
+  </defs>
+
+  <!-- ==================== LEFT PANEL: (a) PROPORTIONAL LEASE RULER & 3-TIMER LADDER (x=16..482) ==================== -->
+  <rect x="16" y="14" width="466" height="612" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <text x="28" y="38" font-size="14.5" font-weight="700" fill="#17211f">(a) NIXL 租约标尺：max(t_expire, t_hb + 20)</text>
+  <text x="28" y="56" font-size="12" fill="#66716d">不是无脑累加，仅当 t_hb + 20 超过原到期才推后</text>
+
+  <!-- Proportional Time Ruler: 0s..40s -> x=122..442 (exact 8 px/s) -->
+  <g stroke="#ece9df" stroke-width="1.1">
+    <line x1="122" y1="84" x2="122" y2="236"/>
+    <line x1="162" y1="84" x2="162" y2="236"/>
+    <line x1="202" y1="84" x2="202" y2="236"/>
+    <line x1="242" y1="84" x2="242" y2="236"/>
+    <line x1="282" y1="84" x2="282" y2="236"/>
+    <line x1="322" y1="84" x2="322" y2="236"/>
+    <line x1="402" y1="84" x2="402" y2="236"/>
+    <line x1="442" y1="84" x2="442" y2="236"/>
+  </g>
+  <line x1="362" y1="80" x2="362" y2="238" stroke="#4c65b6" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <line x1="402" y1="184" x2="402" y2="238" stroke="#087f73" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <line x1="122" y1="84" x2="452" y2="84" stroke="#17211f" stroke-width="1.4"/>
+  <g text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#66716d">
+    <text x="122" y="76">0s</text>
+    <text x="162" y="76" font-weight="700" fill="#936300">5s</text>
+    <text x="242" y="76" font-weight="700" fill="#065f56">15s</text>
+    <text x="322" y="76">25s</text>
+    <text x="362" y="76" font-weight="700" fill="#3a4f93">30s</text>
+    <text x="402" y="76" font-weight="700" fill="#065f56">35s</text>
+    <text x="442" y="76">40s</text>
+  </g>
+
+  <!-- Row 1: Initial 0..30s -->
+  <text x="28" y="114" font-size="12.5" font-weight="700" fill="#3a4f93">初始租约</text>
+  <text x="28" y="130" font-size="12" fill="#66716d">默认 30 s</text>
+  <rect x="122" y="98" width="240" height="30" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="242" y="118" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">P 算完初始留 30 s</text>
+  <text x="370" y="118" font-size="12" font-weight="700" fill="#3a4f93">→ 30 s</text>
+
+  <!-- Row 2: t=5s Heartbeat -> 5+20=25s <= 30s -->
+  <text x="28" y="162" font-size="12.5" font-weight="700" fill="#936300">t = 5 s 心跳</text>
+  <text x="28" y="178" font-size="12" fill="#66716d">间隔 30÷6</text>
+  <circle cx="162" cy="161" r="4.5" fill="#c78300"/>
+  <rect x="162" y="146" width="160" height="30" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="242" y="166" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">5 + 20 = 25 s</text>
+  <rect x="322" y="146" width="40" height="30" rx="4" fill="#e8edff" fill-opacity="0.55" stroke="#4c65b6" stroke-width="1.1" stroke-dasharray="3 2"/>
+  <text x="370" y="166" font-size="12" font-weight="700" fill="#4d5652">仍 30 s</text>
+
+  <!-- Row 3: t=15s Heartbeat -> 15+20=35s > 30s -->
+  <text x="28" y="210" font-size="12.5" font-weight="700" fill="#065f56">t = 15 s 心跳</text>
+  <text x="28" y="226" font-size="12" fill="#66716d">推后到期</text>
+  <circle cx="242" cy="209" r="4.5" fill="#087f73"/>
+  <rect x="242" y="194" width="120" height="30" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="302" y="214" text-anchor="middle" font-size="12" fill="#065f56">15 + 20 = 35 s</text>
+  <rect x="362" y="194" width="40" height="30" rx="4" fill="#087f73" fill-opacity="0.28" stroke="#087f73" stroke-width="1.6"/>
+  <text x="382" y="214" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">+5s</text>
+  <text x="410" y="214" font-size="12" font-weight="700" fill="#065f56">→ 35s</text>
+
+  <!-- 3-Timer Separate-Clock Ladder -->
+  <text x="28" y="264" font-size="13" font-weight="700" fill="#17211f">三套独立计时器分级对照（互不共用倒计时）：</text>
+
+  <!-- Timer 1: P Dynamic Lease -->
+  <rect x="28" y="276" width="442" height="106" rx="7" fill="#ddf4ef" fill-opacity="0.65" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="38" y="286" width="22" height="22" rx="5" fill="#087f73"/>
+  <text x="49" y="302" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="68" y="302" font-size="13" font-weight="700" fill="#065f56">P 侧源块动态租约（kv_lease_duration = 30 s）</text>
+  <text x="68" y="324" font-size="12" fill="#17211f">• 心跳每 5 s 续约 20 s 窗；scheduler_clock 调度→Worker 校时</text>
+  <text x="68" y="346" font-size="12" fill="#065f56">• 全部消费者报读完 → 立刻释放源块（不等满 30 s）</text>
+  <text x="68" y="368" font-size="12" fill="#8f3229">• D 失联断心跳 → 到期由执行循环回收（受长前向影响）</text>
+
+  <!-- Timer 2: Proxy Routing Record -->
+  <rect x="28" y="394" width="442" height="94" rx="7" fill="#fff4cf" fill-opacity="0.65" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="38" y="404" width="22" height="22" rx="5" fill="#c78300"/>
+  <text x="49" y="420" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <text x="68" y="420" font-size="12.5" font-weight="700" fill="#936300">多轮代理查路记录（代理留存时长 TTL = 450 s）</text>
+  <text x="68" y="442" font-size="12" fill="#17211f">• 按 conversation_id 存旧 D 地址与块定位</text>
+  <text x="68" y="464" font-size="12" fill="#936300">• 下一轮取出即删 · 代理侧不逐 token 校验前缀</text>
+
+  <!-- Timer 3: Old D Fixed TTL -->
+  <rect x="28" y="500" width="442" height="112" rx="7" fill="#e8edff" fill-opacity="0.72" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="38" y="510" width="22" height="22" rx="5" fill="#4c65b6"/>
+  <text x="49" y="526" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">3</text>
+  <text x="68" y="526" font-size="13" font-weight="700" fill="#3a4f93">旧 D 侧固定留块（decoder_kv_blocks_ttl = 480 s）</text>
+  <text x="68" y="548" font-size="12" fill="#17211f">• 固定留存时长 TTL 留块，无心跳续约（下轮客户端触发）</text>
+  <text x="68" y="570" font-size="12" fill="#3a4f93">• 导出 remote_blocks_expiry_time 交由下轮 P 判定</text>
+  <text x="68" y="592" font-size="12" fill="#4d5652">• P 读前预留 5 s 安全余量；不足 64 字直接重算</text>
+
+  <!-- ==================== RIGHT PANEL: (b) 4-ACTOR MULTI-TURN REUSE SEQUENCE (x=498..1144) ==================== -->
+  <rect x="498" y="14" width="646" height="612" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <text x="512" y="38" font-size="14.5" font-weight="700" fill="#17211f">(b) 跨轮双向复用协议时序（旧 D → 代理 → P → 新 D）</text>
+  <text x="1132" y="38" text-anchor="end" font-size="12" fill="#66716d">实线=数据/转交 · 虚线=信号/心跳</text>
+
+  <!-- Phase Background Bands -->
+  <rect x="506" y="106" width="628" height="90" rx="8" fill="#e8edff" fill-opacity="0.35" stroke="#4c65b6" stroke-width="1"/>
+  <rect x="506" y="206" width="628" height="140" rx="8" fill="#fff4cf" fill-opacity="0.42" stroke="#c78300" stroke-width="1"/>
+  <rect x="506" y="356" width="628" height="140" rx="8" fill="#ddf4ef" fill-opacity="0.38" stroke="#087f73" stroke-width="1"/>
+  <rect x="506" y="506" width="628" height="108" rx="8" fill="#f7e7f2" fill-opacity="0.36" stroke="#9a4b86" stroke-width="1"/>
+
+  <!-- 4 Actor Headers (y=52..96) -->
+  <rect x="604" y="52" width="102" height="44" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="655" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">旧 D</text>
+  <text x="655" y="89" text-anchor="middle" font-size="12" fill="#4d5652">首轮 480 s</text>
+
+  <rect x="726" y="52" width="110" height="44" rx="7" fill="#ece9df" stroke="#17211f" stroke-width="1.4"/>
+  <text x="781" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">多轮代理</text>
+  <text x="781" y="89" text-anchor="middle" font-size="12" fill="#66716d">代理 450 s</text>
+
+  <rect x="856" y="52" width="112" height="44" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="912" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">P 节点</text>
+  <text x="912" y="89" text-anchor="middle" font-size="12" fill="#4d5652">Prefill 30 s</text>
+
+  <rect x="988" y="52" width="142" height="44" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="1059" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">新 D</text>
+  <text x="1059" y="89" text-anchor="middle" font-size="12" fill="#4d5652">本轮 Decode</text>
+
+  <!-- Vertical Dashed Lifelines -->
+  <g stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="5 4">
+    <line x1="655" y1="96" x2="655" y2="612"/>
+    <line x1="781" y1="96" x2="781" y2="612"/>
+    <line x1="912" y1="96" x2="912" y2="612"/>
+    <line x1="1059" y1="96" x2="1059" y2="612"/>
+  </g>
+
+  <!-- ==================== PHASE 1: TURN 1 PIN & REGISTER ==================== -->
+  <circle cx="524" cy="128" r="11" fill="#4c65b6"/>
+  <text x="524" y="132.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="542" y="132" font-size="12.5" font-weight="700" fill="#3a4f93">首轮留块</text>
+  <text x="516" y="156" font-size="12" fill="#4d5652">固定 480 s</text>
+  <text x="516" y="174" font-size="12" fill="#4d5652">返代理定位</text>
+
+  <rect x="649" y="118" width="12" height="66" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="775" y="148" width="12" height="36" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.3"/>
+
+  <line x1="661" y1="162" x2="773" y2="162" stroke="#4c65b6" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#nx-arr-indigo)"/>
+  <text x="717" y="153" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">返旧 D 定位</text>
+
+  <rect x="802" y="118" width="322" height="66" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="814" y="138" font-size="12" font-weight="700" fill="#3a4f93">旧 D 导出块定位与到期时刻</text>
+  <text x="814" y="158" font-size="12" fill="#17211f">• 代理按 conversation_id 登记（450 s 有效）</text>
+  <text x="814" y="176" font-size="12" fill="#4d5652">• 旧 D 块独立计时 480 s，不走心跳续约</text>
+
+  <!-- ==================== PHASE 2: TURN 2 P READS OLD D ==================== -->
+  <circle cx="524" cy="228" r="11" fill="#c78300"/>
+  <text x="524" y="232.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <text x="542" y="232" font-size="12.5" font-weight="700" fill="#936300">P 读旧 D</text>
+  <text x="516" y="256" font-size="12" fill="#4d5652">留 5 s 余量</text>
+  <text x="516" y="274" font-size="12" fill="#4d5652">算后缀授租</text>
+
+  <rect x="775" y="218" width="12" height="36" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.3"/>
+  <rect x="649" y="264" width="12" height="42" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="906" y="226" width="12" height="108" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+
+  <line x1="787" y1="238" x2="904" y2="238" stroke="#66716d" stroke-width="1.8" marker-end="url(#nx-arr-ink)"/>
+  <text x="846" y="229" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">转交旧 D 地址</text>
+  <text x="846" y="255" text-anchor="middle" font-size="12" fill="#66716d">取出即删记录</text>
+
+  <line x1="661" y1="286" x2="904" y2="286" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#nx-arr-plum)"/>
+  <rect x="688" y="268" width="192" height="20" rx="4" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="784" y="282" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">① P 读取旧 D 历史 KV</text>
+  <text x="784" y="304" text-anchor="middle" font-size="12" fill="#4d5652">读前留 5 s 余量；&lt;64 字直接重算</text>
+
+  <rect x="928" y="288" width="196" height="46" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="1026" y="308" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">P 算完本轮新输入后缀</text>
+  <text x="1026" y="326" text-anchor="middle" font-size="12" fill="#4d5652">源块授 30 s 初始动态租约</text>
+
+  <!-- ==================== PHASE 3: NEW D HEARTBEAT & PULL ==================== -->
+  <circle cx="524" cy="378" r="11" fill="#087f73"/>
+  <text x="524" y="382.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">3</text>
+  <text x="542" y="382" font-size="12.5" font-weight="700" fill="#065f56">新 D 拉取</text>
+  <text x="516" y="406" font-size="12" fill="#4d5652">5 s 心跳续</text>
+  <text x="516" y="424" font-size="12" fill="#4d5652">读完立刻释</text>
+
+  <rect x="906" y="368" width="12" height="118" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="1053" y="368" width="12" height="118" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+
+  <line x1="1051" y1="386" x2="920" y2="386" stroke="#c78300" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#nx-arr-amber)"/>
+  <text x="986" y="378" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">每 5 s 心跳续 20 s</text>
+
+  <line x1="918" y1="426" x2="1051" y2="426" stroke="#087f73" stroke-width="2.2" marker-end="url(#nx-arr-teal)"/>
+  <rect x="928" y="408" width="114" height="20" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="985" y="422" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">② 新 D 拉 KV</text>
+
+  <line x1="1051" y1="468" x2="920" y2="468" stroke="#087f73" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#nx-arr-teal)"/>
+  <text x="986" y="460" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">finished_recving</text>
+  <text x="986" y="486" text-anchor="middle" font-size="12" fill="#065f56">停心跳并立即释放源块</text>
+
+  <rect x="604" y="374" width="290" height="104" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="616" y="396" font-size="12.5" font-weight="700" fill="#065f56">P 侧源块两条释放出口：</text>
+  <text x="616" y="420" font-size="12" fill="#065f56">✓ 正常：全部消费者报读完 → 立刻还块</text>
+  <text x="616" y="442" font-size="12" fill="#4d5652">  （_stop_heartbeat 停发，不等满 30 s）</text>
+  <text x="616" y="466" font-size="12" fill="#8f3229">✗ 失联：断心跳到期由执行循环回收</text>
+
+  <!-- ==================== PHASE 4: DECODE & NEXT-TURN LOOP ==================== -->
+  <circle cx="524" cy="528" r="11" fill="#9a4b86"/>
+  <text x="524" y="532.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">4</text>
+  <text x="542" y="532" font-size="12.5" font-weight="700" fill="#7a3a6a">补算留存</text>
+  <text x="516" y="556" font-size="12" fill="#4d5652">补算末位</text>
+  <text x="516" y="574" font-size="12" fill="#4d5652">续 480 s</text>
+
+  <rect x="1053" y="518" width="12" height="84" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <rect x="775" y="568" width="12" height="34" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.3"/>
+
+  <rect x="814" y="518" width="228" height="46" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="928" y="538" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">按原提示词长度补算末位并解码</text>
+  <text x="928" y="556" text-anchor="middle" font-size="12" fill="#4d5652">结束后再存 480 s 供下轮复用</text>
+
+  <line x1="1051" y1="588" x2="789" y2="588" stroke="#9a4b86" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#nx-arr-plum)"/>
+  <text x="920" y="580" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">回写新 D 定位，闭合下一轮双向复用</text>
+</svg>

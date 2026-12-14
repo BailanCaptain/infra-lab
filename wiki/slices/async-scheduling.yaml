@@ -1,0 +1,58 @@
+pageId: async-scheduling
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  异步调度默认自动判定（None）、输出占位加减与批次队列循环，以及昇腾重置上游 enable_dbo=False 在四版本保持稳定；
+  核心演进在于 v0.32.0rc 默认切换 MRV2 并推广 async_copy_to_gpu（async_tensor_h2d 别名）异步 H2D 拷贝，v0.34.0 物理移除 MRV1 与 profiling_chunk_config（CPP），以及 main 新增 async_scheduling_depth 将最大在途批数泛化为 pp_size + async_scheduling_depth - 1。
+matrix:
+  - aspect: 上游异步自动判定与并发批数
+    cells:
+      releases/v0.30.0: "`async_scheduling=None` 自动分支放行 `draft_model`/`dspark`/`Eagle`/`NgramGPU`；V1 `PP=1` 为 `2` 批，V2 为 `pp_size + 1` 批 [C1]"
+      releases/v0.32.0rc: "延续自动判定、`pp_size + 1` 并发批数与 `max_in_flight_tokens` [C4]"
+      releases/v0.34.0: "移除 V1 后，开启异步无条件返回 `pp_size + 1` 并发批数 [C7]"
+      main: "新增 `async_scheduling_depth`（默认 `2`，`>=2`），将最大在途批数泛化为 **`pp_size + async_scheduling_depth - 1`** [C9][C10]"
+  - aspect: Runner 形态与异步 H2D 拷贝
+    cells:
+      releases/v0.30.0: "MRV1/MRV2 双轨并存（`VLLM_USE_V2_MODEL_RUNNER` 控制）；MRV2 已接入 `async_copy_to_gpu`（`async_tensor_h2d` 别名）[C2]"
+      releases/v0.32.0rc: "默认切至 MRV2，核心输入缓冲统一走 `async_copy_to_gpu`（`async_tensor_h2d` 别名）异步 H2D 拷贝 [C5]"
+      releases/v0.34.0: "物理移除 MRV1，全仓收敛至 MRV2 `async_copy_to_gpu`（`async_tensor_h2d` 别名）拷贝路径 [C8]"
+      main: "延续 MRV2 `async_copy_to_gpu`（`async_tensor_h2d` 别名）单轨实现 [C11]"
+  - aspect: "`profiling_chunk_config`（CPP）与自定义异步调度器"
+    cells:
+      releases/v0.30.0: "支持 `Recompute`/`SRF`/`BatchJobAware`/`DyntraLB` 异步版；`CPP + async` 强检 MRV2 并分派 `ProfilingChunkAsyncScheduler` [C3]"
+      releases/v0.32.0rc: "延续各扩展调度器异步版与 `CPP + async` 强检 MRV2 [C6]"
+      releases/v0.34.0: "**移除 `profiling_chunk_config`（CPP）**，保留其余扩展调度器异步版"
+      main: "延续无 CPP 状态，保留其余扩展调度器异步版"
+  - aspect: 上游 DBO（双批次重叠）在昇腾的状态
+    cells:
+      releases/v0.30.0: "昇腾 `platform.py` 重置 `enable_dbo=False`、`ubatch_size=0` 并打警告"
+      releases/v0.32.0rc: "同 `v0.30.0`，重置 `enable_dbo=False`"
+      releases/v0.34.0: "同 `v0.30.0`，重置 `enable_dbo=False`"
+      main: "同 `v0.30.0`，重置 `enable_dbo=False`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 时，MRV1 与 `profiling_chunk_config`（CPP）均已移除，异步调度全面运行在 MRV2 体系下（并发批数 `pp_size + 1`）。
+  - 在 `main` 分支中，若低批多节点投机解码的主机往返耗时超过单步 NPU 执行时间，可通过 `async_scheduling_depth`（`>= 2`）拉深在途队列，避免提前阻塞。
+  - `GLM-5.3-Flash` 双机带 3 个 MTP 候选的逐轮占位销账图谱归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)。
+sources:
+  - "vllm@ced6857a:vllm/config/scheduler.py#L190-L220"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L42"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1075-L1085"
+  - "vllm@5df63a72:vllm/config/vllm.py#L575-L595"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L884-L980"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1540-L1565"
+  - "vllm@62d4bc3c:vllm/config/vllm.py#L558-L580"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1000-L1135"
+  - "vllm@65ada0c4:vllm/config/vllm.py#L648-L660"
+  - "vllm@65ada0c4:vllm/config/scheduler.py#L273-L286"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1068-L1200"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

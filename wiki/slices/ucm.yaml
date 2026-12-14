@@ -1,0 +1,47 @@
+pageId: ucm
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  vllm-ascend 仓内 UCM 薄转发外壳（UCMConnectorV1）在四版本间保持声明 SupportsHMA 与委托外部分发器的定位；v0.32.0rc 起仓内新增类名别名注册（UCMConnector + UCMConnectorV1）与 get_loaded_kv_cache_group_ids 转发，同期上游 vLLM 移除 ec_connector.cpu.common._get_encoder_cache_hidden_dim 私有函数改用 model_config.get_inputs_embeds_size()，外部 UCM EC 模块须同步适配。
+matrix:
+  - aspect: 仓内注册名与薄转发外壳
+    cells:
+      releases/v0.30.0: "注册 `UCMConnector` 指向 `ucm_connector.connector:UCMConnectorV1`；实现 `SupportsHMA`，保留钩子优先委托外部分发器 [C1][C2]"
+      releases/v0.32.0rc: "改用 `_register_with_class_name_alias` 同时注册 `UCMConnector` 与类名别名 `UCMConnectorV1`（防 `MultiConnector` 按类名重建指标报 `ValueError`），并新增 `get_loaded_kv_cache_group_ids` 转发 [C3][C4]"
+      releases/v0.34.0: "延续双注册名与 `get_loaded_kv_cache_group_ids` 转发，同步更新 UCM 部署文档 [C5]"
+      main: "同 `v0.34.0`"
+  - aspect: 混合模型 KDA 自动 `align` 补丁
+    cells:
+      releases/v0.30.0: "`patch_mamba_config` 只识别 `AscendStoreConnector`，接 UCM 不会自动将线性状态切为 `align`"
+      releases/v0.32.0rc: "延续仅识别 `AscendStoreConnector`"
+      releases/v0.34.0: "延续仅识别 `AscendStoreConnector`"
+      main: "同 `v0.34.0`"
+  - aspect: 上游多模态 EC 编码宽度依赖
+    cells:
+      releases/v0.30.0: "上游 `ec_connector/cpu/common.py` 提供 `_get_encoder_cache_hidden_dim` 辅助函数 [C6]"
+      releases/v0.32.0rc: "上游移除 `_get_encoder_cache_hidden_dim`，改由 `model_config.get_inputs_embeds_size()` 直接获取，固定外部 UCM 的 `UCMECConnector` 须同步适配 [C7]"
+      releases/v0.34.0: "延续 `get_inputs_embeds_size()`（新增 `encoder_output_width.py` 实测宽度定长） [C8]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级到 `v0.32.0rc+` 时，若使用多模态外部编码器缓存 `UCMECConnector`，务必确认所装外部 `ucm` 包已不再导入已移除的上游私有函数 `_get_encoder_cache_hidden_dim`。
+  - 双机 16 卡异构混合模型 `GLM-5.3-Flash` 接入 UCM（须手动开启前缀缓存以让 KDA 落齐 640 块、以及 UCM 新 HLA 混合路径补丁边界）的完整对照，独立归档于 [GLM-5.3-Flash 分册五](glm-5-3-flash-pd-and-offload.md#跨实例共享缓存池kv-pool-分卡存档与-ucm-混合状态演进)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L90-L98"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L37-L70"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/__init__.py#L125-L135"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ucm_connector/connector.py#L288-L298"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/__init__.py#L135-L145"
+  - "vllm@ced6857a:vllm/distributed/ec_transfer/ec_connector/cpu/common.py#L69-L92"
+  - "vllm@5df63a72:vllm/distributed/ec_transfer/ec_connector/cpu/common.py#L70-L95"
+  - "vllm@62d4bc3c:vllm/distributed/ec_transfer/ec_connector/cpu/common.py#L70-L95"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

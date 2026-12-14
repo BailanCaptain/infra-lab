@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 665" width="900" height="665" role="img" aria-label="五级存储层级厨房动线类比破冰图" font-family="var(--font-sans)">
+  <title>五级存储层级厨房动线类比破冰图</title>
+  <desc>determine_available_memory</desc>
+
+  <image href="./wiki-illustrations/memory-hierarchy-kitchen-scene.webp" x="104" y="140" width="692" height="358" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- Leader lines -->
+  <g fill="none" stroke-width="1.6">
+    <line x1="146" y1="110" x2="222" y2="294" stroke="#66716d"/>
+    <line x1="333" y1="110" x2="333" y2="262" stroke="#4c65b6"/>
+    <line x1="668" y1="110" x2="535" y2="232" stroke="#9a4b86"/>
+    <path d="M 280 538 V 512 H 446 V 336" stroke="#087f73"/>
+    <line x1="559" y1="538" x2="588" y2="280" stroke="#c78300"/>
+    <line x1="726" y1="538" x2="688" y2="240" stroke="#b54237"/>
+  </g>
+
+  <!-- Target dots -->
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="222" cy="294" r="5.5" stroke="#66716d"/>
+    <circle cx="333" cy="262" r="5.5" stroke="#4c65b6"/>
+    <circle cx="535" cy="232" r="5.5" stroke="#9a4b86"/>
+    <circle cx="446" cy="336" r="5.5" stroke="#087f73"/>
+    <circle cx="588" cy="280" r="5.5" stroke="#c78300"/>
+    <circle cx="688" cy="240" r="5.5" stroke="#b54237"/>
+  </g>
+  <circle cx="222" cy="294" r="2.5" fill="#66716d"/>
+  <circle cx="333" cy="262" r="2.5" fill="#4c65b6"/>
+  <circle cx="535" cy="232" r="2.5" fill="#9a4b86"/>
+  <circle cx="446" cy="336" r="2.5" fill="#087f73"/>
+  <circle cx="588" cy="280" r="2.5" fill="#c78300"/>
+  <circle cx="688" cy="240" r="2.5" fill="#b54237"/>
+
+  <!-- Numbered badges -->
+  <g font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <circle cx="27" cy="26" r="7.5" fill="#ffffff" stroke="#66716d" stroke-width="2.2"/>
+    <circle cx="27" cy="26" r="3.2" fill="#66716d"/>
+    <circle cx="323" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="323" cy="26" r="3.2" fill="#4c65b6"/>
+    <circle cx="617" cy="26" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+    <circle cx="617" cy="26" r="3.2" fill="#9a4b86"/>
+    <circle cx="27" cy="560" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="27" cy="560" r="3.2" fill="#087f73"/>
+    <circle cx="323" cy="560" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="323" cy="560" r="3.2" fill="#c78300"/>
+    <circle cx="617" cy="560" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
+    <circle cx="617" cy="560" r="3.2" fill="#b54237"/>
+  </g>
+
+  <!-- Titles -->
+  <g font-size="15" font-weight="700" fill="#17211f">
+    <text x="44" y="31">冷库 = 固态盘 SSD / 共享盘</text>
+    <text x="340" y="31">大货架 = 主机内存 DRAM</text>
+    <text x="634" y="31">保温传菜架 = 片上共享 L2 缓存</text>
+    <text x="44" y="565">过门推车 = 直接搬运 PCIe DMA</text>
+    <text x="340" y="565">主配菜台 = 片旁高带宽显存 HBM</text>
+    <text x="634" y="565">调料碗与炒锅 = 片上缓冲+计算核</text>
+  </g>
+
+  <!-- Subtitles -->
+  <g font-size="13" fill="#4d5652">
+    <text x="44" y="55">囤下整套几百 GB 原始权重文件</text>
+    <text x="44" y="77">断电不丢，但每次去冷库取货极慢</text>
+    <text x="44" y="99" fill="#66716d">只在启动或冷 KV 落盘时往返</text>
+
+    <text x="340" y="55">容量上 TB，放得下整机中转食材</text>
+    <text x="340" y="77">CPU 可直接拿，但隔着一道墙（总线）</text>
+    <text x="340" y="99" fill="#3a4f93">厨师无法直接伸手从大货架抓料</text>
+
+    <text x="634" y="55">自动留住刚用过的热门半成品</text>
+    <text x="634" y="77">多灶台（多核）同取一份直接命中</text>
+    <text x="634" y="99" fill="#7a3a6a">厨师不用操心换货，硬件自动管理</text>
+
+    <text x="44" y="589">专门负责跨墙批量运货进后厨</text>
+    <text x="44" y="611">门宽有限（31.5–63 GB/s）</text>
+    <text x="44" y="633" fill="#065f56">锁页内存让推车直接装走、免倒手</text>
+
+    <text x="340" y="589">宽大高吞吐，常驻本卡权重与 KV</text>
+    <text x="340" y="611">带宽比推车宽 50–100 倍（TB/s）</text>
+    <text x="340" y="633" fill="#936300">解码每步都要把整台权重过一遍</text>
+
+    <text x="634" y="589">手边小碗仅几百 KB，但随手即取</text>
+    <text x="634" y="611">炒完一锅的同时把下一碗配好（双缓冲）</text>
+    <text x="634" y="633" fill="#8f3229">绝不能把半成品倒回配菜台再重盛</text>
+  </g>
+</svg>

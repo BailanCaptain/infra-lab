@@ -1,0 +1,36 @@
+pageId: kvpp-config-0445bd352140
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  kvpp_config 在四版本中保持冻结派生对象、_NON_USER_INPUT_KEYS 静默剔除及 eager/PIECEWISE + 非混合 MLA + DCP=1 校验；v0.34.0 与 main 在连接器白名单中新增 MooncakePushConnector（同样拒绝 kv_consumer）。
+matrix:
+  - aspect: 字段位置与工厂剥离
+    cells:
+      releases/v0.30.0: "`AscendConfig.kvpp_config`（`#L633`），由 `enable_kvpp` 与 `TP×PCP` 派生，手写被剥离 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L662`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L748`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L748`）"
+  - aspect: 支持的 KV 连接器白名单
+    cells:
+      releases/v0.30.0: "`MooncakeConnectorV2`（拒 `kv_consumer`）、`AscendStoreConnector`、`MultiConnector`"
+      releases/v0.32.0rc: "同 `v0.30.0`（`#L41`）"
+      releases/v0.34.0: "新增 `MooncakePushConnector`（同样拒 `kv_consumer`，`#L43, #L105`）[C3]"
+      main: "同 `v0.34.0`（`#L43, #L105`）"
+notes: |
+  ### 升级关注点
+  - 四版本均禁止手写 `kvpp_config`；若 PD 分离 P 节点使用 `MooncakePushConnector` 并希望搭配 KVPP，需升级至 `v0.34.0+`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L38-L110"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L41-L115"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L43-L118"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L43-L118"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

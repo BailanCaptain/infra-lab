@@ -1,0 +1,12 @@
+mode: native-svg
+id: continuous-batching-static-vs-iter
+caption: >-
+  等比例多轨甘特对比（教学示意）：上栏静态批处理锁死二维矩形导致提示词 <pad> 浪费、R1 撞 EOS 陪跑与 R3 队头阻塞共耗 6 步；下栏 vLLM V1 连续批处理按单步重排、一维无填充拼接（query_start_loc）并在 t=2 末当场释块供 R3 在 t=3 补位混跑，4 步全清节省 2 步长尾。
+size: [1160, 650]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L620'
+    symbols: [step, schedule, execute_model, update_from_output]
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136'
+    symbols: [check_stop, eos_token_id, max_tokens]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1463'
+    symbols: [_prepare_inputs, query_start_loc, total_num_scheduled_tokens]

@@ -1,0 +1,53 @@
+pageId: token
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  字节级 BPE 分词、四级 chat_template 解析与增量反分词在四版本间保持稳定；核心演进在于 v0.32.0rc 起移除 slow 分词器模式与 return_assistant_tokens_mask、将词表上下界校验下沉至 BaseRenderer.validate_token_ids 并修正 vocab_size - 1 上界，同时昇腾默认切至 MRV2 input_buffers；v0.34.0 物理删除 MRV1 并新增 glm5_next 分词器注册。
+matrix:
+  - aspect: Chat 模板包装与 `assistant_tokens_mask`
+    cells:
+      releases/v0.30.0: "`safe_apply_chat_template` 保留 `return_assistant_tokens_mask=False`，模板异常转 HTTP 400 `VLLMValidationError`"
+      releases/v0.32.0rc: "移除 `return_assistant_tokens_mask` 分支；保留模板异常转 HTTP 400 [C1]"
+      releases/v0.34.0: "延续无 `return_assistant_tokens_mask` 与 HTTP 400 包装"
+      main: "同 `v0.34.0`"
+  - aspect: 分词器注册表与 `--tokenizer-mode`
+    cells:
+      releases/v0.30.0: "含 `cohere`/`deepseek_v41`/`kimi_k3`；仍支持 `slow` 模式（强制 `use_fast=False`）"
+      releases/v0.32.0rc: "**移除 `slow` 模式**，其余内置注册项延续 [C2]"
+      releases/v0.34.0: "新增 `glm5_next` 分词器注册；无 `slow` 模式 [C5]"
+      main: "同 `v0.34.0`，保留 `glm5_next` 且无 `slow` 模式"
+  - aspect: 词表上下界校验与 `max_token_id`
+    cells:
+      releases/v0.30.0: "`InputProcessor` 拦截负数与越界编号；`HfTokenizer.max_token_id` 仍取 `max(..., tokenizer.vocab_size)`"
+      releases/v0.32.0rc: "校验下沉至 `BaseRenderer.validate_token_ids`（`tokenizer is None` 时仍跳过）；`HfTokenizer` 修正为 `vocab_size - 1` [C3]"
+      releases/v0.34.0: "`BaseRenderer.validate_token_ids` 在无 `tokenizer` 时亦强制按 `model_vocab_size - 1` 校验；延续 `vocab_size - 1` 上界 [C8]"
+      main: "同 `v0.34.0`"
+  - aspect: 昇腾 Worker 设备输入张量准备
+    cells:
+      releases/v0.30.0: "`model_runner_v1.py` 的 `_prepare_inputs` 管理设备侧 `input_ids` 与 `positions` 拷贝"
+      releases/v0.32.0rc: "MRV2（`v2/model_runner.py`）成为默认，由 `input_buffers.input_ids` 与 `positions` 管理设备输入；MRV1 迁至 `worker/v1/` 作回退 [C4]"
+      releases/v0.34.0: "`worker/v1/` 物理移除，唯一保留 MRV2 `v2/model_runner.py` `input_buffers` 准备路径 [C6]"
+      main: "延续 MRV2 `v2/model_runner.py` `input_buffers` 准备路径 [C7]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，`--tokenizer-mode slow` 已移除，启动命令若显式传入会报错；升级至 `v0.34.0+` 后，无分词器路径（`skip_tokenizer_init=True`）也会由 `BaseRenderer.validate_token_ids` 强制按 `model_vocab_size - 1` 拦截越界编号；昇腾侧 `v0.32.0rc` 默认切换至 MRV2，`v0.34.0` 起物理删除 `worker/v1/`。
+  - `GLM-5.3-Flash` 的 `154,880` 三段词表、`ignore_merges` 与双机 DP 入口选组已归档至 [GLM 词表进出与分段采样分册](glm-5-3-flash-mhc-and-moe.md#词表进出与分段采样154880-词表并行共享-lm_head-与-mtp-验证)。
+sources:
+  - "vllm@5df63a72:vllm/renderers/hf.py#L759-L805"
+  - "vllm@5df63a72:vllm/tokenizers/registry.py#L45-L210"
+  - "vllm@5df63a72:vllm/renderers/base.py#L420-L460"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L1030-L1085"
+  - "vllm@62d4bc3c:vllm/tokenizers/registry.py#L50-L95"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L295-L330"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L305-L340"
+  - "vllm@62d4bc3c:vllm/renderers/base.py#L453-L492"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

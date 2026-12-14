@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 475" width="900" height="475" role="img" aria-label="五级存储容量带宽与延迟数量级对照图" font-family="var(--font-sans)">
+  <title>五级存储容量、带宽与访问延迟数量级对照图</title>
+  <desc>AscendDeviceType, determine_available_memory</desc>
+
+  <!-- Column headers -->
+  <g font-size="14" font-weight="700" fill="#17211f">
+    <text x="16" y="32">存储层级与介质</text>
+    <text x="242" y="32">典型容量</text>
+    <text x="386" y="32">理论带宽量级（对数比例条）</text>
+    <text x="742" y="32">访问延迟量级</text>
+  </g>
+  <line x1="16" y1="44" x2="884" y2="44" stroke="#d8d8cf" stroke-width="1.5"/>
+
+  <!-- Log-scale gridlines for bandwidth bar area x=[386, 718] (1 GB/s -> 100 TB/s = 5 decades, 66.4px/decade) -->
+  <g stroke="#ece9df" stroke-width="1" stroke-dasharray="3,4">
+    <line x1="386" y1="50" x2="386" y2="412"/>
+    <line x1="452" y1="50" x2="452" y2="412"/>
+    <line x1="519" y1="50" x2="519" y2="412"/>
+    <line x1="585" y1="50" x2="585" y2="412"/>
+    <line x1="652" y1="50" x2="652" y2="412"/>
+    <line x1="718" y1="50" x2="718" y2="412"/>
+  </g>
+  <g font-size="12" fill="#66716d" font-family="var(--font-mono)" text-anchor="middle">
+    <text x="386" y="64">1 GB/s</text>
+    <text x="452" y="64">10 GB/s</text>
+    <text x="519" y="64">100 GB/s</text>
+    <text x="585" y="64">1 TB/s</text>
+    <text x="652" y="64">10 TB/s</text>
+    <text x="718" y="64">100 TB/s</text>
+  </g>
+
+  <!-- Row 1: NVMe SSD -->
+  <g transform="translate(0, 82)">
+    <rect x="16" y="6" width="8" height="44" rx="4" fill="#66716d"/>
+    <text x="32" y="25" font-size="14.5" font-weight="700" fill="#17211f">NVMe SSD（非易失盘）</text>
+    <text x="32" y="45" font-size="12.5" fill="#66716d">模型权重文件冷源 / 持久落盘</text>
+    <text x="242" y="25" font-size="13.5" font-weight="600" fill="#17211f" font-family="var(--font-mono)">TB – PB 级</text>
+    <text x="242" y="45" font-size="12.5" fill="#66716d">单盘数 TB</text>
+    <!-- ~3 to 14 GB/s: log10(3)=0.48 -> x=418; log10(14)=1.15 -> x=462 -->
+    <rect x="386" y="14" width="76" height="24" rx="5" fill="#ece9df" stroke="#66716d" stroke-width="1.2"/>
+    <rect x="418" y="14" width="44" height="24" rx="4" fill="#66716d"/>
+    <text x="470" y="31" font-size="12.5" font-weight="600" fill="#17211f" font-family="var(--font-mono)">3–14 GB/s</text>
+    <text x="742" y="25" font-size="13.5" font-weight="600" fill="#b54237" font-family="var(--font-mono)">10 – 100 µs</text>
+    <text x="742" y="45" font-size="12.5" fill="#66716d">块设备 I/O 协议栈</text>
+  </g>
+  <line x1="16" y1="146" x2="884" y2="146" stroke="#ece9df" stroke-width="1"/>
+
+  <!-- Row 2: Host DDR DRAM -->
+  <g transform="translate(0, 152)">
+    <rect x="16" y="6" width="8" height="44" rx="4" fill="#4c65b6"/>
+    <text x="32" y="25" font-size="14.5" font-weight="700" fill="#17211f">主机 DDR4/DDR5 DRAM</text>
+    <text x="32" y="45" font-size="12.5" fill="#66716d">1T1C 电容阵列 · 64-bit/通道</text>
+    <text x="242" y="25" font-size="13.5" font-weight="600" fill="#17211f" font-family="var(--font-mono)">512 GB – 2 TB+</text>
+    <text x="242" y="45" font-size="12.5" fill="#66716d">整机多通道</text>
+    <!-- ~200 to 460 GB/s per socket: log10(200)=2.30 -> 539; log10(460)=2.66 -> 563 -->
+    <rect x="386" y="14" width="177" height="24" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+    <rect x="538" y="14" width="25" height="24" rx="4" fill="#4c65b6"/>
+    <text x="571" y="31" font-size="12.5" font-weight="600" fill="#3a4f93" font-family="var(--font-mono)">200–460 GB/s</text>
+    <text x="742" y="25" font-size="13.5" font-weight="600" fill="#3a4f93" font-family="var(--font-mono)">60 – 120 ns</text>
+    <text x="742" y="45" font-size="12.5" fill="#66716d">跨节点 NUMA 更高</text>
+  </g>
+  <line x1="16" y1="216" x2="884" y2="216" stroke="#ece9df" stroke-width="1"/>
+
+  <!-- Row 3: Device HBM -->
+  <g transform="translate(0, 222)">
+    <rect x="16" y="6" width="8" height="44" rx="4" fill="#c78300"/>
+    <text x="32" y="25" font-size="14.5" font-weight="700" fill="#17211f">片旁 HBM 显存（全局显存 GM）</text>
+    <text x="32" y="45" font-size="12.5" fill="#66716d">3D 硅通孔堆叠 · 单栈 1024-bit</text>
+    <text x="242" y="25" font-size="13.5" font-weight="600" fill="#17211f" font-family="var(--font-mono)">64 – 180 GB</text>
+    <text x="242" y="45" font-size="12.5" fill="#66716d">单卡/单模组</text>
+    <!-- 1.6 to 8 TB/s: log10(1600)=3.20 -> 599; log10(8000)=3.90 -> 645 -->
+    <rect x="386" y="14" width="259" height="24" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+    <rect x="599" y="14" width="46" height="24" rx="4" fill="#c78300"/>
+    <text x="653" y="31" font-size="12.5" font-weight="600" fill="#936300" font-family="var(--font-mono)">1.6–8 TB/s</text>
+    <text x="742" y="25" font-size="13.5" font-weight="600" fill="#936300" font-family="var(--font-mono)">100 – 400 ns</text>
+    <text x="742" y="45" font-size="12.5" fill="#66716d">高带宽但仍需掩盖</text>
+  </g>
+  <line x1="16" y1="286" x2="884" y2="286" stroke="#ece9df" stroke-width="1"/>
+
+  <!-- Row 4: Shared L2 Cache -->
+  <g transform="translate(0, 292)">
+    <rect x="16" y="6" width="8" height="44" rx="4" fill="#9a4b86"/>
+    <text x="32" y="25" font-size="14.5" font-weight="700" fill="#17211f">片上共享 L2 Cache</text>
+    <text x="32" y="45" font-size="12.5" fill="#66716d">硬件透明 SRAM · 跨核复用吸收</text>
+    <text x="242" y="25" font-size="13.5" font-weight="600" fill="#17211f" font-family="var(--font-mono)">50 – 128 MB</text>
+    <text x="242" y="45" font-size="12.5" fill="#66716d">H100 / 950 全芯片</text>
+    <!-- ~5 to 15+ TB/s: log10(5000)=3.70 -> 632; log10(16000)=4.20 -> 665 -->
+    <rect x="386" y="14" width="279" height="24" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+    <rect x="632" y="14" width="33" height="24" rx="4" fill="#9a4b86"/>
+    <text x="510" y="31" font-size="12.5" font-weight="700" fill="#7a3a6a" text-anchor="middle">数 – 十余 TB/s</text>
+    <text x="742" y="25" font-size="13.5" font-weight="600" fill="#7a3a6a" font-family="var(--font-mono)">~数 – 数十 ns</text>
+    <text x="742" y="45" font-size="12.5" fill="#66716d">片上互联直达</text>
+  </g>
+  <line x1="16" y1="356" x2="884" y2="356" stroke="#ece9df" stroke-width="1"/>
+
+  <!-- Row 5: On-Core Scratchpad SRAM -->
+  <g transform="translate(0, 362)">
+    <rect x="16" y="6" width="8" height="44" rx="4" fill="#087f73"/>
+    <text x="32" y="25" font-size="14.5" font-weight="700" fill="#17211f">核内 Scratchpad SRAM</text>
+    <text x="32" y="45" font-size="12.5" fill="#66716d">核内暂存区 L1/UB · 显式分块</text>
+    <text x="242" y="25" font-size="13.5" font-weight="600" fill="#17211f" font-family="var(--font-mono)">数百 KB / 核</text>
+    <text x="242" y="45" font-size="12.5" fill="#66716d">UB 256 KB / L1 512 KB</text>
+    <!-- >30 to 100 TB/s aggregate: log10(30000)=4.48 -> 683; log10(100000)=5.00 -> 718 -->
+    <rect x="386" y="14" width="332" height="24" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+    <rect x="683" y="14" width="35" height="24" rx="4" fill="#087f73"/>
+    <text x="534" y="31" font-size="12.5" font-weight="700" fill="#065f56" text-anchor="middle">数十 TB/s 聚合带宽</text>
+    <text x="742" y="25" font-size="13.5" font-weight="600" fill="#065f56" font-family="var(--font-mono)">~1 – 数周期</text>
+    <text x="742" y="45" font-size="12.5" fill="#66716d">紧贴矩阵/向量核</text>
+  </g>
+
+  <!-- Concise reference bridge note -->
+  <line x1="16" y1="430" x2="884" y2="430" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="16" y="452" font-size="12" fill="#66716d">说明：实色段标示主流区间；主机–加速卡 PCIe 4.0×16（单向 31.5 GB/s）与 PCIe 5.0×16（单向 63 GB/s）带宽位于 SSD 与 DRAM 之间。</text>
+  <text x="16" y="470" font-size="12" fill="#66716d">容量口径：Atlas A2 单卡 64 GB / 1.6 TB/s、Atlas A3 双芯模组 128 GB / 3.2 TB/s、950DT 144/96 GB / 4 TB/s、H100 80 GB、B200 180 GB。</text>
+</svg>

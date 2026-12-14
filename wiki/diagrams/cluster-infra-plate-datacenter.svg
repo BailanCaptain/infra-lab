@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 645" width="900" height="645" role="img" aria-label="现代大规模推理集群机房立体解剖图" font-family="var(--font-sans)">
+  <title>现代大规模推理集群机房立体解剖图</title>
+  <desc>NPUCommunicator, AscendStoreConnector</desc>
+
+  <image href="./wiki-illustrations/cluster-datacenter-cutaway.webp" x="35" y="147" width="830" height="316" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- Leader lines -->
+  <g fill="none" stroke-width="1.6">
+    <line x1="193" y1="110" x2="193" y2="232" stroke="#c78300"/>
+    <line x1="450" y1="110" x2="450" y2="215" stroke="#9a4b86"/>
+    <line x1="696" y1="110" x2="696" y2="285" stroke="#4c65b6"/>
+    <line x1="226" y1="518" x2="226" y2="362" stroke="#66716d"/>
+    <line x1="556" y1="518" x2="556" y2="275" stroke="#087f73"/>
+    <line x1="746" y1="518" x2="746" y2="364" stroke="#b54237"/>
+  </g>
+
+  <!-- Target dots -->
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="193" cy="232" r="5.5" stroke="#c78300"/>
+    <circle cx="450" cy="215" r="5.5" stroke="#9a4b86"/>
+    <circle cx="696" cy="285" r="5.5" stroke="#4c65b6"/>
+    <circle cx="226" cy="362" r="5.5" stroke="#66716d"/>
+    <circle cx="556" cy="275" r="5.5" stroke="#087f73"/>
+    <circle cx="746" cy="364" r="5.5" stroke="#b54237"/>
+  </g>
+  <circle cx="193" cy="232" r="2.5" fill="#c78300"/>
+  <circle cx="450" cy="215" r="2.5" fill="#9a4b86"/>
+  <circle cx="696" cy="285" r="2.5" fill="#4c65b6"/>
+  <circle cx="226" cy="362" r="2.5" fill="#66716d"/>
+  <circle cx="556" cy="275" r="2.5" fill="#087f73"/>
+  <circle cx="746" cy="364" r="2.5" fill="#b54237"/>
+
+  <!-- Numbered badges -->
+  <g font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <circle cx="27" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="27" cy="26" r="3.2" fill="#c78300"/>
+    <circle cx="319" cy="26" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+    <circle cx="319" cy="26" r="3.2" fill="#9a4b86"/>
+    <circle cx="617" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="617" cy="26" r="3.2" fill="#4c65b6"/>
+    <circle cx="27" cy="540" r="7.5" fill="#ffffff" stroke="#66716d" stroke-width="2.2"/>
+    <circle cx="27" cy="540" r="3.2" fill="#66716d"/>
+    <circle cx="319" cy="540" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="319" cy="540" r="3.2" fill="#087f73"/>
+    <circle cx="617" cy="540" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
+    <circle cx="617" cy="540" r="3.2" fill="#b54237"/>
+  </g>
+
+  <!-- Titles -->
+  <g font-size="15" font-weight="700" fill="#17211f">
+    <text x="44" y="31">42U 算力机柜与机顶交换机 ToR</text>
+    <text x="336" y="31">参数面轨优化（叶脊 Leaf+Spine）</text>
+    <text x="634" y="31">并行条带存储 (Lustre / 3FS)</text>
+    <text x="44" y="545">机柜供电散热与机内高速域</text>
+    <text x="336" y="545">独立业务与控制面网络</text>
+    <text x="634" y="545">网络存储 NAS 与冷源对象存储</text>
+  </g>
+
+  <!-- Subtitles -->
+  <g font-size="13" fill="#4d5652">
+    <text x="44" y="55">每柜堆叠多台 4U/8U/10U 推理节点</text>
+    <text x="44" y="77">单柜功耗墙决定风冷与液冷装机密度</text>
+    <text x="44" y="99" fill="#936300">机顶交换机就近汇聚柜内服务器网口</text>
+
+    <text x="336" y="55">无损以太网 RoCEv2（防丢包+降速）</text>
+    <text x="336" y="77">按卡号分轨接入叶交换机，减少跨脊跳</text>
+    <text x="336" y="99" fill="#7a3a6a">专跑跨机专家并行、流水线与 KV 传输</text>
+
+    <text x="634" y="55">多存储节点固态盘条带聚合百 GB/s+</text>
+    <text x="634" y="77">支持远程直存 RDMA 绕过内核读盘</text>
+    <text x="634" y="99" fill="#3a4f93">承载共享模型权重与外置 KV 落盘</text>
+
+    <text x="44" y="569">双路配电 PDU 供电 + 前后冷热通道</text>
+    <text x="44" y="591">超节点经统一总线 UB / NVLink 扩域</text>
+    <text x="44" y="613" fill="#66716d">高频张量并行 TP 尽量锁在机内高速域</text>
+
+    <text x="336" y="569">承载 API 请求、容器编排 K8s 探针与事件</text>
+    <text x="336" y="591">与参数面物理隔离，不触发流控反压</text>
+    <text x="336" y="613" fill="#065f56">另设带外管理口 iBMC 管上下电告警</text>
+
+    <text x="634" y="569">通用 NAS 适合小规模配置与共享目录</text>
+    <text x="634" y="591">对象存储（OBS/S3）做便宜无限冷仓库</text>
+    <text x="634" y="613" fill="#8f3229">百机同时拉权重切忌直怼单网关 NAS</text>
+  </g>
+</svg>

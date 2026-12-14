@@ -1,0 +1,51 @@
+pageId: rfork-config
+baseline: main
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  RFork 配置遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 均为 11 项配置且强制要求协调器返回 LEASE_TTL_SEC；v0.34.0 与 main 源码完全一致，扩展至 13 项配置（新增可读模型头与撤回接口开关）、支持未知键告警、将 LEASE_TTL_SEC 改为可选兼容旧协调器，并由 safety.py 统一收口 EPLB 绕过检查。
+matrix:
+  - aspect: 客户端配置项与校验严格度
+    cells:
+      releases/v0.30.0: "11 项配置，缺三项必填或严格项非法抛 `RForkConfigurationError` 中止启动 [C1][S6]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致（`rfork/` 下本版仅调整 `identity.py`）"
+      releases/v0.34.0: "13 项配置（新增 `rfork_model_identity_headers` 与 `rfork_seed_removal_supported`），未知键打警告并忽略，不再支持旧短别名"
+      main: "与 `v0.34.0` 完全一致，官方指南同步列明三类环境回退规则 [S5]"
+  - aspect: 源实例 HTTP 端口与传输引擎端点
+    cells:
+      releases/v0.30.0: "源 HTTP 端口按 `base + 2 × global_rank + slot` 双槽预选（越界或占用退随机）；传输引擎传 `port=0` 并调 `get_rpc_port()` 读回 [C3]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "与 `v0.30.0` 一致，继续支持 `YR_TE_RPC_PORT_MIN/MAX` 与 `YR_TE_HIXL_BASE_PORT`（默认 `22000`）"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 租约续期与撤回接口兼容
+    cells:
+      releases/v0.30.0: "强依赖协调器返回 `LEASE_TTL_SEC` 驱动 `/renew_seed_lease`；后台归还先 3 次快试再转 ≥60 秒慢试 [C2]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "`LEASE_TTL_SEC` 改为可选以兼容旧协调器；`/remove_seed` 由 `rfork_seed_removal_supported` 控制（默认关闭）"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 可变权重绕过守卫
+    cells:
+      releases/v0.30.0: "`safety.py` 拦截睡眠模式与在线权重传输；加载器另保留旧 MRV1 EPLB 附加字段绕过分支"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "删去旧 MRV1 附加字段分支，由 `safety.py` 统一检查睡眠模式、在线权重传输与 `parallel_config.enable_eplb` [C4]"
+      main: "与 `v0.34.0` 完全一致"
+notes: |
+  ### 早期旧版边界
+  - `v0.30.0` 之前的早期旧版停留在旧 6 文件架构（简化参数无 `RForkConfig` 严格校验、仅随机源端口、通过 `get_open_port()` 预选引擎端口、无租约续期且同步归还 1 次），与 `v0.30.0+` / `main` 互不兼容，切勿混池。
+  - 完整四版本总览见[总览](rfork.md#版本差异)，官方指南逐图核读见[官方文档核读](../sources/rfork-official-guide.md)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/config.py#L11-L136"
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/planner_client.py#L117-L245"
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/transfer_backend.py#L224-L269"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
+  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L74-L143"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

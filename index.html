@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="porcelain">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="《大模型推理之旅》：面向 vLLM 与 vLLM-Ascend 的源码级交互知识库、无界知识导览星图、2D/3D 空间实验室与昇腾多卡部署排障工作台。" />
+    <title>infra-lab · 大模型推理之旅</title>
+    <script>
+      (() => {
+        try {
+          const stored =
+            window.localStorage.getItem("infra-lab-theme") ?? window.localStorage.getItem("infer-lab-theme");
+          const theme = stored === "basalt" || stored === "porcelain" ? stored : "porcelain";
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme === "basalt" ? "dark" : "light";
+        } catch {
+          document.documentElement.dataset.theme = "porcelain";
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

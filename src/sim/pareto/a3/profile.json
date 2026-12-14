@@ -1,0 +1,83 @@
+{
+  "revision": "8ef0e96bd2fec57490a4c2d2044b44aac9dadbad",
+  "operators": {
+    "QuantBatchMatmulV3": {
+      "rows": 4653,
+      "memoryRows": 1912,
+      "computeRows": 1396,
+      "floorUs": 11.0611,
+      "bytesPerUs": 837859.11,
+      "opsPerUs": 448896774.46
+    },
+    "MatMulV2": {
+      "rows": 1940,
+      "memoryRows": 753,
+      "computeRows": 304,
+      "floorUs": 6.12,
+      "bytesPerUs": 1044106.87,
+      "opsPerUs": 254460313.9
+    },
+    "GroupedMatmul": {
+      "rows": 780,
+      "memoryRows": 52,
+      "computeRows": 239,
+      "floorUs": 28.3984,
+      "bytesPerUs": 1792505.15,
+      "opsPerUs": 607607406.32
+    },
+    "GroupedMatmulSwigluQuant": {
+      "rows": 846,
+      "memoryRows": 52,
+      "computeRows": 239,
+      "floorUs": 54.1055,
+      "bytesPerUs": 1495748.92,
+      "opsPerUs": 556603117.31
+    },
+    "DynamicQuant": {
+      "rows": 4449,
+      "memoryRows": 2528,
+      "computeRows": 0,
+      "floorUs": 2.24,
+      "bytesPerUs": 639546.3,
+      "opsPerUs": 0
+    },
+    "RmsNorm": {
+      "rows": 3732,
+      "memoryRows": 2630,
+      "computeRows": 0,
+      "floorUs": 2.8266,
+      "bytesPerUs": 743748.69,
+      "opsPerUs": 0
+    },
+    "SwiGlu": {
+      "rows": 2697,
+      "memoryRows": 1890,
+      "computeRows": 0,
+      "floorUs": 2.14,
+      "bytesPerUs": 1140758.17,
+      "opsPerUs": 0
+    }
+  },
+  "hccl": {
+    "allReduce": {
+      "2": [
+        3.84, 3.81, 3.35, 3.31, 3.38, 3.17, 3.32, 3.44, 3.84, 4.59, 7.64, 10.64, 14.65, 24.18, 42.59, 195.02,
+        229.72, 246.61, 354.91, 594.89, 1201.2, 2384.99, 4792.98
+      ],
+      "4": [
+        5.02, 4.5, 4.28, 4.3, 4.31, 4.37, 4.38, 4.6, 4.89, 5.91, 8.6, 11.1, 16.04, 27.2, 47.23, 89.53, 325.38,
+        330.59, 359.49, 552.48, 1033.72, 2066.05, 4064.36
+      ]
+    },
+    "alltoallv": {
+      "2": [
+        5.36, 5.5, 7.57, 7.66, 7.7, 7.65, 7.48, 7.63, 7.65, 7.72, 7.92, 9.0, 10.95, 14.34, 21.32, 35.1, 64.3,
+        120.34, 258.06, 481.93, 1126.47, 2205.22, 3932.48
+      ],
+      "4": [
+        8.71, 11.14, 8.86, 11.53, 11.64, 11.95, 11.72, 11.86, 11.94, 11.82, 11.8, 12.14, 13.01, 15.69, 20.6,
+        30.56, 50.41, 90.15, 170.23, 372.44, 830.55, 1614.08, 2972.01
+      ]
+    }
+  }
+}

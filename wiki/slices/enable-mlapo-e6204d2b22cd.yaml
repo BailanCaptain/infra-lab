@@ -1,0 +1,36 @@
+pageId: enable-mlapo-e6204d2b22cd
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  enable_mlapo 在四版本窗口中保持完全一致的配置契约：默认 True、旧环境变量 VLLM_ASCEND_ENABLE_MLAPO 均已退役、mlapo_keep_prefill_weights 联动校验与 A2/A3/A5 门控规则一脉相承。
+matrix:
+  - aspect: 字段定义与默认
+    cells:
+      releases/v0.30.0: "`AscendConfig.enable_mlapo: bool = True`（`ascend_config.py#L606`）[C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L634`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L720`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L720`）"
+  - aspect: "`mlapo_keep_prefill_weights` 联动校验"
+    cells:
+      releases/v0.30.0: "要求 `enable_mlapo=True` 且为 DeepSeek MLA 模型，否则抛 `ValueError`（`#L867-L872`）"
+      releases/v0.32.0rc: "同 `v0.30.0`（`#L847-L858`）"
+      releases/v0.34.0: "同 `v0.30.0`（`#L941-L952`）"
+      main: "同 `v0.34.0`（`#L941-L952`）"
+notes: |
+  ### 升级关注点
+  - 四版本均已彻底移除旧环境变量 `VLLM_ASCEND_ENABLE_MLAPO`，统一使用 `--additional-config '{"enable_mlapo": ...}'`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L606"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L634-L642"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L720-L728"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L720-L728"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

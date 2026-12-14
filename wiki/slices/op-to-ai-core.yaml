@@ -1,0 +1,61 @@
+pageId: op-to-ai-core
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本中 csrc/moe/add_rms_norm_bias/ 的 AscendC Host tiling（457 行）与 aclnnAddRmsNormBias 下发链路保持稳定；关键变化集中在 v0.34.0 与 main 恢复了 AscendRMSNorm 带残差分支的 if enable_custom_op() 回退与 A5 的 RUNTIME_CUSTOM_OPS 能力，且 AscendGemmaRMSNorm 带残差改直调 torch_npu.npu_add_rms_norm。
+matrix:
+  - aspect: AscendRMSNorm 无 residual 单参分支
+    cells:
+      releases/v0.30.0: "直调 `torch_npu.npu_rms_norm`，有已加载 `bias` 再补逐元素相加 [C1]"
+      releases/v0.32.0rc: "延续单参 `npu_rms_norm` 分支"
+      releases/v0.34.0: "延续单参 `npu_rms_norm` 分支"
+      main: "同 `v0.34.0` [C8]"
+  - aspect: AscendRMSNorm 带 residual 融合分支
+    cells:
+      releases/v0.30.0: "调用 `enable_custom_op()` 但未作 `if` 回退判断，继续直调 `vllm_ascend_C` 的 `npu_add_rms_norm_bias` [C1]"
+      releases/v0.32.0rc: "延续 `v0.30.0`，无 `torch_npu` 回退 [C4]"
+      releases/v0.34.0: "**恢复 `if enable_custom_op()` 分支**，关闭扩展（如 `VLLM_BATCH_INVARIANT`）时退回 `torch_npu.npu_add_rms_norm` + `bias` [C6]"
+      main: "延续 `if enable_custom_op()` 回退分支 [C8]"
+  - aspect: AscendGemmaRMSNorm 带 residual 分支
+    cells:
+      releases/v0.30.0: "保留 `if enable_custom_op()` 在自编译扩展与 `npu_add_rms_norm` 间二选一"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "改为直接调用 `torch_npu.npu_add_rms_norm(x, residual, 1.0 + weight, eps)`"
+      main: "同 `v0.34.0`"
+  - aspect: 扩展门控（enable_custom_op）与 A5 档案
+    cells:
+      releases/v0.30.0: "查 `VLLM_BATCH_INVARIANT` 与 `RUNTIME_CUSTOM_OPS`；A5 档案不含该能力 [C2]"
+      releases/v0.32.0rc: "同 `v0.30.0`，A5 仍禁用"
+      releases/v0.34.0: "A5 档案恢复 `RUNTIME_CUSTOM_OPS` [C7]"
+      main: "同 `v0.34.0` [C9]"
+  - aspect: AscendC Host tiling 与 aclnn 下发链
+    cells:
+      releases/v0.30.0: "`add_rms_norm_bias_tiling.cpp`（457 行）算普通核/尾核与 UB 模板；C++ 预分配 `(y, rstd, s)` 经 `EXEC_NPU_CMD(aclnnAddRmsNormBias)` 下发 [C3]"
+      releases/v0.32.0rc: "同 `v0.30.0`（457 行）[C5]"
+      releases/v0.34.0: "同 `v0.30.0`（457 行）"
+      main: "同 `v0.30.0`（457 行）[C10]"
+notes: |
+  ### 升级关注点
+  - 在 `v0.30.0` / `v0.32.0rc` 下若禁用自定义扩展运行带残差 `AscendRMSNorm` 会直接报错；升级至 `v0.34.0+` 后已自动回退 `torch_npu.npu_add_rms_norm`。
+  - 异构模型 `GLM-5.3-Flash` 因多路残差 `mHC` 先混出单路输入而全程落入无 `residual` 单参分支的案例归档于 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md#输入打包npumodelrunner-两步步进与逐层算子映射)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L124"
+  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L588"
+  - "vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/layernorm.py#L81-L124"
+  - "vllm-ascend@8b228fa5:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L88-L130"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L501-L565"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L88-L130"
+  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L566"
+  - "vllm-ascend@9228f19e:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

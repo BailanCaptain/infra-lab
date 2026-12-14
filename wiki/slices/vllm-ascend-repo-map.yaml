@@ -1,0 +1,51 @@
+pageId: vllm-ascend-repo-map
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本目录架构的核心演进是从双运行器并存向纯二代运行器（MRV2）收敛：v0.30.0 以 model_runner_v1.py 为默认并与 worker/v2/ 并存；v0.32.0rc 将一代运行器迁入 worker/v1/ 回退目录并由 mrv2_utils.py 切换默认 MRV2；v0.34.0 与 main 物理删除 worker/v1/、顶层 eplb/ 与 sample/，并新增 hisparse/、kv_trace/ 及 csrc/engram_hixl/。
+matrix:
+  - aspect: vllm_ascend/ 顶层直接树项与子目录
+    cells:
+      releases/v0.30.0: "直接树项 `36` 项（含 `24` 个子目录）：顶层保留 `eplb/`、`sample/`、`spec_decode/`、`ec_manager/`、`observability/`、`weight_switch/`"
+      releases/v0.32.0rc: "直接树项 `37` 项（含 `23` 个子目录）：新增 `mrv2_utils.py` 与 `watch_dog.py`，移出顶层 `spec_decode/`（归入 `worker/v1/` 与 `worker/v2/`），`observability/` 扩出 `ms_metrics/`、`runtime_config/`、`runtime_guard/` [C1]"
+      releases/v0.34.0: "直接树项 `38` 项（含 `24` 个子目录）：**物理移除顶层 `eplb/`、`sample/`、`mrv2_utils.py`、`watch_dog.py`**，新增 `hisparse/`、`kv_offload/`、`kv_trace/`、`shared_engram.py`、`shared_engram_rdma.py`"
+      main: "直接树项 `38` 项（含 `24` 个子目录）：延续 `v0.34.0` 顶层目录布局，无顶层 `eplb/`、`sample/` 与 `spec_decode/`"
+  - aspect: worker/ 与 Model Runner 运行器演进
+    cells:
+      releases/v0.30.0: "默认 `worker/model_runner_v1.py`（一代运行器），与 `worker/v2/` 并存，由 `patch_use_v2_model_runner.py` 按环境变量 `VLLM_USE_V2_MODEL_RUNNER` 控制切换"
+      releases/v0.32.0rc: "一代运行器移入 **`worker/v1/` 回退目录**（含 `worker/v1/model_runner.py`）[C2]，由 `mrv2_utils.py` 将 **`worker/v2/` 设为默认运行器**，仅显式切回或命中黑名单时退回 V1"
+      releases/v0.34.0: "**物理删除 `worker/v1/`**（以及 `block_table.py`、`npu_input_batch.py` 等旧 V1 辅助文件），`worker/v2/model_runner.py` 成为唯一执行入口[C3]，专家负载均衡状态保留于 `worker/v2/eplb.py`[C4]"
+      main: "延续 `v0.34.0` 纯 MRV2 架构，`worker/v2/model_runner.py` 为唯一模型运行器，无 `worker/v1/` 与顶层 `eplb/`[C6]"
+  - aspect: core/ 调度与缓存辅助演进
+    cells:
+      releases/v0.30.0: "含 `dyntra_lb_scheduler.py`、`recompute_scheduler.py`、`scheduler_profiling_chunk.py`、`profiling_chunk_predictor.py` 等扩展调度模块"
+      releases/v0.32.0rc: "新增 `core/kv_cache_config_builder.py`，保留 `scheduler_profiling_chunk.py`"
+      releases/v0.34.0: "移除 `scheduler_profiling_chunk.py` 与 `profiling_chunk_predictor.py`，新增 `kv_cache_dtype_handlers.py` 与 `scheduler_output.py`[C5]"
+      main: "同 `v0.34.0`，维持 `kv_cache_config_builder.py` 与 `kv_cache_dtype_handlers.py`"
+  - aspect: 根目录 csrc/ AscendC 核函数目录
+    cells:
+      releases/v0.30.0: "含 `csrc/attention/sparse_attention_score/` 与 `msa_index_score/`，尚无 `engram_hixl/`"
+      releases/v0.32.0rc: "移除 `msa_index_score/`，仍保留 `sparse_attention_score/`"
+      releases/v0.34.0: "移除 `csrc/attention/sparse_attention_score/` 与 `chunk_kda_fwd/`，新增 `csrc/engram_hixl/`、`csrc/engram_vmm/` 与 `csrc/attention/hisparse_resolve_residency/`"
+      main: "延续 `v0.34.0` `csrc/` 布局，保留 `engram_hixl/` 与 `engram_vmm/`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 后，默认模型运行器已切为 `worker/v2/`，一代运行器退居 `worker/v1/`；升级至 `v0.34.0` 与 `main` 后，`worker/v1/` 与顶层 `vllm_ascend/eplb/` 已被物理删除，所有针对旧路径的脚本或二次开发补丁必须迁往 `worker/v2/`。
+  - 历史双机 16 卡异构模型 `GLM-5.3-Flash`（`db701c1f` 单文件 `models/glm5_next.py`）的专用运行实录已独立归档至 [GLM-5.3-Flash 昇腾平台接线与运行器实录](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L1-L119"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1-L40"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L120-L170"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L1-L60"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/core/kv_cache_dtype_handlers.py#L1-L45"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L120-L170"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

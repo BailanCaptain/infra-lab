@@ -1,0 +1,538 @@
+/* ==========================================================================
+   Global 44px Optical Header & Fallback Shell
+   Silicon Monograph × Optical Precision Instrument (strict 4px / 8px / 12px)
+   Route styles split into home.css & quick-search.css.
+   ========================================================================== */
+
+.knowledge-reader {
+  --reader-header-height: var(--header-height, 44px);
+}
+
+/* ── Global 44px Single-Plane Optical Header ──────────────────────────────── */
+.knowledge-reader .reader-header.is-optical {
+  position: sticky;
+  top: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  height: var(--header-height, 44px);
+  min-height: var(--header-height, 44px);
+  padding: 0 20px;
+  background: var(--bg-header);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.reader-header.is-optical .optical-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+  color: var(--color-ink);
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.optical-monogram {
+  color: var(--color-ink);
+  flex-shrink: 0;
+}
+
+.optical-brand-name {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.optical-brand-sep,
+.optical-cal-sep {
+  color: var(--color-ink-faint);
+  font-size: 12px;
+}
+
+.optical-brand-ver {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+  padding: 1px 5px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--code-wash);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Center Pure-Text Hairline Tabs — zero boxes, icons, or pills */
+.knowledge-reader .reader-header.is-optical .site-optical-nav {
+  display: flex;
+  align-items: stretch;
+  justify-self: center;
+  height: var(--header-height, 44px);
+  gap: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.knowledge-reader .reader-header.is-optical .site-optical-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 100%;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+  text-decoration: none;
+  box-shadow: none;
+  transition: color 140ms ease;
+}
+
+.site-optical-tab strong {
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.knowledge-reader .reader-header.is-optical .site-optical-tab:hover {
+  background: transparent;
+  color: var(--color-ink);
+}
+
+.knowledge-reader .reader-header.is-optical .site-optical-tab.active {
+  background: transparent;
+  color: var(--color-ink);
+  box-shadow: inset 0 -1.5px 0 var(--color-ink);
+}
+
+/* Right Optical Header Controls */
+.reader-header.is-optical .optical-header-tools {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.knowledge-reader .reader-header.is-optical .optical-tool-btn {
+  appearance: none;
+  width: auto;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md, 8px);
+  background: transparent;
+  color: var(--color-ink-muted);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  backdrop-filter: none;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background-color 140ms ease;
+}
+
+.knowledge-reader .reader-header.is-optical .optical-tool-btn:hover {
+  border-color: var(--hairline-strong);
+  color: var(--color-ink);
+  background: var(--color-surface-elevated);
+  box-shadow: var(--inset-elevated);
+}
+
+.knowledge-reader .reader-header.is-optical .optical-tool-btn.is-active {
+  background: var(--tab-active-bg);
+  color: var(--tab-active-ink);
+  border-color: var(--tab-active-border);
+  box-shadow: var(--tab-active-shadow);
+}
+
+.knowledge-reader .reader-header.is-optical .optical-tool-btn.is-active .optical-kbd {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: var(--tab-active-ink);
+}
+
+.knowledge-reader .reader-header.is-optical .optical-cmd-trigger {
+  min-width: 192px;
+  justify-content: space-between;
+  background: var(--color-surface-sunken);
+}
+
+.optical-cmd-placeholder {
+  color: var(--color-ink-faint);
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.optical-kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--hairline);
+  background: var(--color-surface-elevated);
+  box-shadow: var(--inset-elevated);
+  color: var(--color-ink-faint);
+}
+
+.optical-cal-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-ink);
+  flex-shrink: 0;
+}
+
+.optical-cal-label {
+  color: var(--color-ink-faint);
+  font-size: 12px;
+}
+
+.optical-cal-label.is-active {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+/* ── Minimal 404 Fallback Shell ───────────────────────────────────────────── */
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 44px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--hairline);
+  background: var(--color-surface);
+}
+
+.site-brand {
+  font-family: var(--font-editorial);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+
+.site-brand small {
+  margin-left: 8px;
+  font: 500 11px var(--font-mono);
+  color: var(--color-ink-faint);
+}
+
+.site-header-note {
+  color: var(--color-ink-muted);
+  font-size: 12.5px;
+}
+
+.site-skip {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 20;
+  padding: 10px 14px;
+  background: var(--color-surface);
+}
+
+.site-skip:focus {
+  top: 8px;
+}
+
+.site-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border: 1px solid var(--btn-primary-border);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  box-shadow: var(--btn-primary-shadow);
+  border-radius: var(--radius-md, 8px);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.site-action:hover {
+  background: var(--btn-primary-hover);
+}
+
+:root[data-theme="basalt"] .knowledge-reader .reader-header.is-optical .optical-cmd-trigger {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.36);
+}
+
+:root[data-theme="basalt"] .site-header {
+  box-shadow: var(--inset-elevated);
+}
+
+.course-content {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+
+.course-question {
+  max-width: 680px;
+  margin: 12px 0 24px;
+  color: var(--color-ink-muted);
+  font-size: 16px;
+  line-height: 1.75;
+}
+
+/* ── Widescreen Progressive Optical Header (>= 1720px & >= 2200px) ────────── */
+@media (min-width: 1720px) {
+  .knowledge-reader .reader-header.is-optical {
+    padding: 0 28px;
+    gap: 16px;
+  }
+
+  .optical-monogram {
+    width: 20px;
+    height: 20px;
+  }
+
+  .optical-brand-name {
+    font-size: 14.5px;
+  }
+
+  .optical-brand-sep,
+  .optical-cal-sep {
+    font-size: 13.5px;
+  }
+
+  .optical-brand-ver {
+    font-size: 12px;
+    padding: 2px 6px;
+  }
+
+  .knowledge-reader .reader-header.is-optical .site-optical-nav {
+    gap: 30px;
+  }
+
+  .site-optical-tab strong {
+    font-size: 15.5px;
+  }
+
+  .reader-header.is-optical .optical-header-tools {
+    gap: 10px;
+  }
+
+  .knowledge-reader .reader-header.is-optical .optical-tool-btn {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 11px;
+    gap: 8px;
+    font-size: 13.5px;
+  }
+
+  .knowledge-reader .reader-header.is-optical .optical-cmd-trigger {
+    min-width: 236px;
+  }
+
+  .optical-cmd-placeholder {
+    font-size: 13px;
+  }
+
+  .optical-kbd {
+    font-size: 11.5px;
+    padding: 2px 5px;
+  }
+
+  .optical-cal-dot {
+    width: 7px;
+    height: 7px;
+  }
+
+  .optical-cal-label {
+    font-size: 13.5px;
+  }
+}
+
+@media (min-width: 2200px) {
+  .knowledge-reader .reader-header.is-optical {
+    padding: 0 36px;
+    gap: 20px;
+  }
+
+  .optical-monogram {
+    width: 22px;
+    height: 22px;
+  }
+
+  .optical-brand-name {
+    font-size: 16px;
+  }
+
+  .optical-brand-ver {
+    font-size: 13px;
+    padding: 2px 7px;
+  }
+
+  .knowledge-reader .reader-header.is-optical .site-optical-nav {
+    gap: 36px;
+  }
+
+  .site-optical-tab strong {
+    font-size: 16.5px;
+  }
+
+  .reader-header.is-optical .optical-header-tools {
+    gap: 12px;
+  }
+
+  .knowledge-reader .reader-header.is-optical .optical-tool-btn {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 13px;
+    gap: 9px;
+    font-size: 14.5px;
+  }
+
+  .knowledge-reader .reader-header.is-optical .optical-cmd-trigger {
+    min-width: 276px;
+  }
+
+  .optical-cmd-placeholder {
+    font-size: 14px;
+  }
+
+  .optical-kbd {
+    font-size: 12.5px;
+    padding: 3px 6px;
+  }
+
+  .optical-cal-label {
+    font-size: 14.5px;
+  }
+}
+
+/* ── Responsive Optical Header (Zero Mobile Overflow & Zero Sticky Gap) ───── */
+@media (max-width: 1120px) {
+  .knowledge-reader .reader-header.is-optical .optical-cmd-trigger {
+    min-width: auto;
+  }
+
+  .optical-cmd-placeholder {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .knowledge-reader {
+    --reader-header-height: var(--header-height, 44px);
+  }
+
+  .knowledge-reader .reader-header.is-optical {
+    grid-template-columns: auto 1fr auto;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .optical-brand-sep,
+  .optical-brand-ver,
+  .optical-theme-switch .optical-cal-label,
+  .optical-theme-switch .optical-cal-sep,
+  .optical-inspector-btn .optical-kbd {
+    display: none;
+  }
+
+  .knowledge-reader .reader-header.is-optical .site-optical-nav {
+    gap: 14px;
+  }
+}
+
+@media (max-width: 640px) {
+  .knowledge-reader {
+    --reader-header-height: var(--header-height, 44px);
+  }
+
+  .knowledge-reader .reader-header.is-optical {
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .optical-brand-name,
+  .optical-inspector-label {
+    display: none;
+  }
+
+  .knowledge-reader .reader-header.is-optical .site-optical-nav {
+    gap: 10px;
+  }
+
+  .site-optical-tab strong {
+    font-size: 12.5px;
+    letter-spacing: 0;
+  }
+
+  .reader-header.is-optical .optical-header-tools {
+    gap: 4px;
+  }
+
+  .knowledge-reader .reader-header.is-optical .optical-tool-btn {
+    height: 26px;
+    min-height: 26px;
+    padding: 0 6px;
+    gap: 0;
+  }
+
+  .knowledge-reader .reader-header.is-optical .optical-theme-switch {
+    width: 26px;
+    justify-content: center;
+    padding: 0;
+  }
+}
+
+.optical-narrow-icon {
+  display: none;
+}
+@media (max-width: 640px) {
+  .reader-header .optical-tool-btn .optical-kbd {
+    display: none;
+  }
+  .reader-header .optical-tool-btn .optical-narrow-icon {
+    display: block;
+  }
+  .knowledge-reader .reader-header.is-optical .optical-tool-btn {
+    padding: 0;
+    width: 28px;
+    min-width: 28px;
+    justify-content: center;
+  }
+}
+@media (max-width: 375px) {
+  .knowledge-reader .reader-header.is-optical {
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  .knowledge-reader .reader-header.is-optical .site-optical-nav {
+    gap: 7px;
+  }
+  .site-optical-tab strong {
+    font-size: 12px;
+  }
+}

@@ -1,0 +1,9 @@
+id: linear-attention-flow
+mode: native-svg
+size: [900, 442]
+caption: v0.30.0 昇腾线性注意力层（以 Qwen3-Next GDN 为主线，KDA 同构）在混合批次中的前向执行流：共享输入投影与短卷积后，按行类型分流进入 Prefill 分段并行、Decode 逐词递推与投机 1+K 验证三路，算完拼回原行序并做输出门控与单次 TP All-Reduce；无元数据试跑或空闲陪跑则跳过短卷积与递推。
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/gdn.py#L220-L290
+    symbols: [AscendGatedDeltaNetAttention, npu_chunk_gated_delta_rule]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/gdn.py#L706-L875
+    symbols: [recurrent_gated_delta_rule, l2norm_fwd, split_non_spec]

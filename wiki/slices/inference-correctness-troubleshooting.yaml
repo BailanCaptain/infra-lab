@@ -1,0 +1,59 @@
+pageId: inference-correctness-troubleshooting
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  输入模板兼容（Transformers v5 return_dict）、贪心阈值 1e-5、停止串尾部缓冲与 MSProbe 逐层二分在四版间保持一致；核心演进在于 v0.32.0rc 正式落地二代运行器（MRV2）专属的 Runtime Guard 在线监测与递增水位 KV 转储，v0.34.0 批不变切至 set_deterministic_level(3) 且上游重构采样器路径并先统计 num_nans。
+matrix:
+  - aspect: Runtime Guard 在线监测与 KV 转储
+    cells:
+      releases/v0.30.0: "无（`observability/` 仅含基础指标，严格配置解析会拒收 `runtime_config` 等键）"
+      releases/v0.32.0rc: "正式落地 `observability/runtime_guard/`（仅接二代运行器 MRV2）[C2]；提供复读、打分有限性与投机接受三类检测器与热更新递增水位转储 [S3][S4]"
+      releases/v0.34.0: "延续 `Runtime Guard` 与热更新，并在 `ms_metrics` 中新增 `runtime_guard_metrics.yaml` 指标接入"
+      main: "延续 `Runtime Guard` 在线取证、末流水线阶段全 TP 卡覆盖与指标接入 [S7]"
+  - aspect: 采样器路径与贪心判据
+    cells:
+      releases/v0.30.0: "位于 `vllm/v1/sample/sampler.py`，`_SAMPLING_EPS = 1e-5`，全贪心走提前返回路径"
+      releases/v0.32.0rc: "延续 `vllm/v1/sample/sampler.py` 与 `1e-5` 贪心判据"
+      releases/v0.34.0: "上游重构迁至 `vllm/v1/worker/gpu/sample/sampler.py`，采样前先算 `num_nans` 再做惩罚与温度缩放 [C6]"
+      main: "延续 `worker/gpu/sample/sampler.py` 采样路径与贪心/随机分流"
+  - aspect: 工具与思考解析器（Tool / Reasoning Parser）
+    cells:
+      releases/v0.30.0: "`vllm@ced6857a` 内置映射含 51 个工具解析器与 34 个思考解析器；`serving.py` 透传 `reasoning_parser_kwargs`"
+      releases/v0.32.0rc: "`vllm@5df63a72` 扩至 54 个工具解析器映射与 38 个思考解析器映射"
+      releases/v0.34.0: "`vllm@62d4bc3c` 扩至 62 个工具解析器映射与 44 个思考解析器映射（旧 GLM 专属思考补丁已退场）"
+      main: "`vllm@65ada0c4` 维持 62 个工具解析器映射与 44 个思考解析器映射"
+  - aspect: 批不变性（VLLM_BATCH_INVARIANT）
+    cells:
+      releases/v0.30.0: "依赖 Triton 或自编译 AscendC 扩展；`attention_v1.py` 按批不变拆分混合批 [C1]，预编译 wheel 不含 csrc"
+      releases/v0.32.0rc: "延续 `reduce_sum` 与 `enable_batch_invariant_mode` 扩展注册路径"
+      releases/v0.34.0: "改用 `torch_npu.npu.set_deterministic_level(3)` 并补丁 `npu_add_rms_norm` [C5]"
+      main: "延续确定性等级 `3` 与归一化补丁，详表见 [批不变性](batch-invariance.md#版本差异)"
+  - aspect: MSProbe 逐层精度对齐
+    cells:
+      releases/v0.30.0: "需 `msprobe >= v26.2.0` 兼容 `scheduled_tokens`；静态图转储需源码编译 `aclgraph_dump`"
+      releases/v0.32.0rc: "延续 `L0/L1/mix` 与 `statistics/tensor` 分级采集"
+      releases/v0.34.0: "延续 `msprobe` 逐层二分与 `graph_visualize` 图对照流程"
+      main: "延续 `msprobe` 指南与动态过滤仅支持急切模式的边界 [S8]"
+notes: |
+  ### 升级关注点
+  - **`v0.30.0` 不能直接套用 `Runtime Guard` 配置**：`runtime_config`、`runtime_config_path` 与 `runtime_config_hot_reload` 从 `v0.32.0rc` 才落地且仅接入二代运行器（`VLLM_USE_V2_MODEL_RUNNER=1`），复制到 `v0.30.0` 会触发严格配置报错。
+  - **跨版本核对时务必同录运行器代际**：`v0.30.0` 默认一代运行器，`v0.32.0rc` 起默认切至二代运行器（`v0.34.0` 起物理移除一代代码）；排查同输入分歧时请先确认两边运行器代际与并行拓扑一致。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L975-L1020"
+  - "vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_guard/hooks.py#L55-L155"
+  - "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/runtime_guard.md#L1-L129"
+  - "vllm-ascend@8b228fa5:docs/source/user_guide/configuration/runtime_config.md#L1-L161"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/batch_invariant.py#L135-L175"
+  - "vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L140-L220"
+  - "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/runtime_guard.md#L1-L168"
+  - "vllm-ascend@d9945916:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L1-L452"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

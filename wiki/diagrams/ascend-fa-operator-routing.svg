@@ -1,0 +1,227 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 814" width="1160" height="814" role="img" aria-label="昇腾密集注意力算子选路与片上分块执行全景蓝图：顶部双行图例；上层为平台配置收敛、HardwareProfile 硬件识别、get_attn_backend_cls 后端分发与常驻硬件/布局 STATE；中层正交扇出至默认 FIA/条件 PA 主干、训推一致 FA3 与 310P/独立后端家族，并汇入昇腾 AI Core 片上 Cube×Vector Tiling 与 Online Softmax 执行流水；底层为图模式边界、C8/NZ 量化交互、Ascend 910B3 实测拷贝税与四版演进基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>昇腾注意力算子族选路与片上分块执行蓝图（v0.30.0 主基线）</title>
+  <desc>T1 架构蓝图：展示 NPUPlatform.get_attn_backend_cls 如何先重置手工 attention_config.backend 并校验 rl_config、C8 静态配方与 HardwareProfile，再正交扇出至三路后端——默认主力 AscendAttentionBackend（FIA 全阶段统一主力 + A2/A3 特定 Decode 条件分流 PA）、RL 训推一致 AscendFABackend（FA3，Host 侧算 tiling 必配 PIECEWISE 或 eager）、以及 310P / MLA·SFA / 视觉残留 PFA；三路落入昇腾 AI Core 片上 Cube×Vector 分块与 Online Softmax 融合流水，底层汇总图模式门禁、C8/NZ 交互、Ascend 910B3 非连续 KV 拷贝税实测与 v0.30.0 到 main 四版演进。</desc>
+  <defs>
+    <marker id="fa-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="fa-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="fa-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="fa-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Subtitle -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾注意力算子族选路与片上分块执行蓝图（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">A2/A3/950DT 默认统一走 FIA · FA3 专供 RL 训推一致 · 片上 Tiling 零 N×N 写回</text>
+
+  <!-- Two-Row Semantic Legend Strip -->
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Row 1: Node Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">平台选路 / 兼容后端</text>
+  <rect x="252" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="274" y="53" font-size="12" fill="#936300">默认推理主干（FIA / PA）</text>
+  <rect x="434" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="456" y="53" font-size="12" fill="#7a3a6a">训推一致后端（FA3 beta）</text>
+  <rect x="626" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="648" y="53" font-size="12" fill="#065f56">常驻 STATE / AI Core 片上执行</text>
+  <rect x="844" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="866" y="53" font-size="12" fill="#17211f">约束、实测与演进基座</text>
+
+  <!-- Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
+  <line x1="96" y1="69" x2="124" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#fa-arr-i)"/>
+  <text x="132" y="73" font-size="12" fill="#3a4f93">默认推理主干流转 / 片上流水</text>
+  <line x1="322" y1="69" x2="356" y2="69" stroke="#087f73" stroke-width="2" marker-start="url(#fa-arr-t)" marker-end="url(#fa-arr-t)"/>
+  <text x="364" y="73" font-size="12" fill="#065f56">读取硬件能力与 KV 布局 STATE</text>
+  <line x1="564" y1="69" x2="594" y2="69" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#fa-arr-a)"/>
+  <text x="602" y="73" font-size="12" fill="#936300">条件分流（FA3 / 310P / 边界）</text>
+  <line x1="794" y1="69" x2="824" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#fa-arr-p)"/>
+  <text x="832" y="73" font-size="12" fill="#7a3a6a">FA3 分段图（PIECEWISE）核执行</text>
+
+  <!-- ROW A: PLATFORM BACKEND SELECTION AND STATE (y=94..264) -->
+  <rect x="16" y="94" width="1128" height="170" rx="10" fill="#fff4cf" fill-opacity="0.26" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#936300">阶段 1：NPUPlatform 后端选路与硬件/量化门禁（左：选路校验链 / 右：常驻硬件能力与 KV 布局 STATE）</text>
+
+  <!-- Step 1 -->
+  <rect x="28" y="124" width="218" height="128" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="145" font-size="13.5" font-weight="700" fill="#17211f">① 配置前置收敛</text>
+  <text x="40" y="164" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">platform.py 入口校验</text>
+  <text x="40" y="185" font-size="12" fill="#4d5652">手工 --attention-backend</text>
+  <text x="40" y="203" font-size="12" fill="#4d5652">一律重置为 None 交插件</text>
+  <text x="40" y="221" font-size="12" fill="#4d5652">校验 rl_config 与 C8 配方</text>
+  <text x="40" y="239" font-size="12" fill="#936300">未量化 GQA 禁开 int8</text>
+
+  <line x1="246" y1="188" x2="271" y2="188" stroke="#4c65b6" stroke-width="2" marker-end="url(#fa-arr-i)"/>
+
+  <!-- Step 2 -->
+  <rect x="273" y="124" width="218" height="128" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="285" y="145" font-size="13.5" font-weight="700" fill="#17211f">② 模型与硬件识别</text>
+  <text x="285" y="164" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">HardwareProfile</text>
+  <text x="285" y="185" font-size="12" fill="#4d5652">区分 MHA/GQA vs MLA/SFA</text>
+  <text x="285" y="203" font-size="12" fill="#4d5652">识别 A2 / A3 / 950DT / 310P</text>
+  <text x="285" y="221" font-size="12" fill="#4d5652">检查 use_pcp 与滑窗标志</text>
+  <text x="285" y="239" font-size="12" fill="#4d5652">读取 pa_shape_list 白名单</text>
+
+  <line x1="491" y1="188" x2="516" y2="188" stroke="#4c65b6" stroke-width="2" marker-end="url(#fa-arr-i)"/>
+
+  <!-- Step 3 -->
+  <rect x="518" y="124" width="218" height="128" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="530" y="145" font-size="13.5" font-weight="700" fill="#17211f">③ 后端类路由分发</text>
+  <text x="530" y="164" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">get_attn_backend_cls()</text>
+  <text x="530" y="185" font-size="12" fill="#4d5652">1) 查 _validate_fa3_backend</text>
+  <text x="530" y="203" font-size="12" fill="#4d5652">2) 默认分派 AscendAttention</text>
+  <text x="530" y="221" font-size="12" fill="#4d5652">3) 310P / MLA / SFA 独立表</text>
+  <text x="530" y="239" font-size="12" fill="#936300">FA3 拒 MLA/SFA 与滑窗</text>
+
+  <!-- Right Long-Lived STATE Zone (x=778..1132, w=354) -->
+  <rect x="778" y="122" width="354" height="132" rx="9" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-width="1.5"/>
+
+  <rect x="788" y="130" width="334" height="56" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="135" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="147.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="798" y="148" font-size="13" font-weight="700" fill="#065f56">硬件能力位与图捕获状态</text>
+  <text x="798" y="164" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">PAGED_ATTENTION · pa_shape=[]</text>
+  <text x="798" y="180" font-size="12" fill="#4d5652">950DT 关 PA；默认走 full_graph_fia</text>
+
+  <rect x="788" y="192" width="334" height="56" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="197" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="209.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="798" y="210" font-size="13" font-weight="700" fill="#065f56">KV 物理布局与量化状态</text>
+  <text x="798" y="226" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">(H,2H) 页交错 · enable_c8_quant</text>
+  <text x="798" y="242" font-size="12" fill="#4d5652">普通 GQA 跨页非连续；C8 走 5D NZ</text>
+
+  <!-- Bidirectional connector: Selection <-> STATE (38px wide) -->
+  <line x1="738" y1="188" x2="776" y2="188" stroke="#087f73" stroke-width="2" marker-start="url(#fa-arr-t)" marker-end="url(#fa-arr-t)"/>
+
+
+  <!-- BRIDGE BAND 1: ORTHOGONAL FAN-OUT FROM STEP 3 (x=560 / 627 / 694, zero crossings) (y=252..342) -->
+  <!-- Branch 1: Step 3 (x=560) -> 4A AscendAttentionBackend (x=286) -->
+  <path d="M 560 252 V 284 H 286 V 340" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#fa-arr-i)"/>
+  <rect x="166" y="302" width="240" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="286" y="316" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">A2 / A3 / 950DT 默认推理主干</text>
+
+  <!-- Branch 2: Step 3 (x=627) -> 4B AscendFABackend FA3 (x=627) -->
+  <line x1="627" y1="252" x2="627" y2="340" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#fa-arr-a)"/>
+  <rect x="527" y="302" width="200" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="627" y="316" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">rl_config 双开（仅 A2/A3）</text>
+
+  <!-- Branch 3: Step 3 (x=694) -> 4C Compat and Standalone Family (x=990) -->
+  <path d="M 694 252 V 284 H 990 V 340" fill="none" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#fa-arr-a)"/>
+  <rect x="886" y="302" width="208" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="990" y="316" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">310P / MLA·SFA / 视觉 PFA</text>
+
+  <!-- ROW B: BACKEND OPERATOR DISPATCH AND AI CORE ON-CHIP TILING (y=342..656) -->
+  <rect x="16" y="342" width="1128" height="314" rx="10" fill="#eef1fb" fill-opacity="0.38" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="362" font-size="13.5" font-weight="700" fill="#3a4f93">阶段 2–3：后端内算子选路（Prefill / Chunked / Spec / Decode / C8）与昇腾 AI Core 片上分块融合执行</text>
+
+  <!-- 4A: Default AscendAttentionBackend (x=28..544, w=516) -->
+  <rect x="28" y="376" width="516" height="160" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="40" y="396" font-size="13.5" font-weight="700" fill="#936300">④A 默认主力后端（AscendAttentionBackendImpl）</text>
+
+  <rect x="40" y="408" width="276" height="116" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="268" y="414" width="40" height="17" rx="4" fill="#087f73"/>
+  <text x="288" y="426.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">主力</text>
+  <text x="50" y="428" font-size="13" font-weight="700" fill="#065f56">统一融合推理主力 FIA</text>
+  <text x="50" y="446" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">npu_fused_infer_attention_score</text>
+  <text x="50" y="466" font-size="12" fill="#4d5652">• 统包 Prefill / 混批 / 投机 / Decode</text>
+  <text x="50" y="485" font-size="12" fill="#4d5652">• TND 紧凑排布 + block_table 分页读</text>
+  <text x="50" y="504" font-size="12" fill="#4d5652">• 支持 full_graph_fia 与 C8 INT8 路径</text>
+
+  <rect x="328" y="408" width="204" height="116" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="338" y="428" font-size="13" font-weight="700" fill="#936300">条件分页解码 PA</text>
+  <text x="338" y="446" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">_npu_paged_attention</text>
+  <text x="338" y="466" font-size="12" fill="#4d5652">• 仅 A2/A3 纯 Decode</text>
+  <text x="338" y="485" font-size="12" fill="#4d5652">• 无滑窗 / 无投机解码</text>
+  <text x="338" y="504" font-size="12" fill="#4d5652">• head=512 或命中列表</text>
+
+  <!-- 4B: AscendFABackend FA3 (x=562..830, w=268) -->
+  <rect x="562" y="376" width="268" height="160" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <rect x="762" y="382" width="58" height="17" rx="4" fill="#9a4b86"/>
+  <text x="791" y="394.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">RL beta</text>
+  <text x="574" y="396" font-size="13.5" font-weight="700" fill="#7a3a6a">④B 训推一致 FA3</text>
+  <text x="574" y="416" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">flash_attn_with_kvcache</text>
+  <text x="574" y="438" font-size="12" fill="#4d5652">• 对齐 veRL 训练侧归约顺序</text>
+  <text x="574" y="458" font-size="12" fill="#4d5652">• 固定块长 128；混批拆两段</text>
+  <text x="574" y="478" font-size="12" fill="#4d5652">• Host 算 tiling，不接入全图</text>
+  <text x="574" y="498" font-size="12" font-weight="600" fill="#8f3229">• 必配 PIECEWISE 或 eager</text>
+  <text x="574" y="518" font-size="12" fill="#4d5652">• 拒 MLA/SFA/滑窗/FP8</text>
+
+  <!-- 4C: 310P / Standalone / Legacy (x=848..1132, w=284) -->
+  <rect x="848" y="376" width="284" height="160" rx="8" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="860" y="396" font-size="13.5" font-weight="700" fill="#17211f">④C 310P / 独立后端 / 旧接口</text>
+  <text x="860" y="418" font-size="12" font-weight="700" fill="#3a4f93">Atlas 310P（COMPATIBILITY）：</text>
+  <text x="860" y="436" font-size="12" fill="#4d5652">_npu_flash_attention + _splitfuse</text>
+  <text x="860" y="460" font-size="12" font-weight="700" fill="#065f56">MLA / SFA（独立潜向量与稀疏）：</text>
+  <text x="860" y="478" font-size="12" fill="#4d5652">走独立 MLA / DSA 后端与 MLAPO</text>
+  <text x="860" y="502" font-size="12" font-weight="700" fill="#66716d">早期拆算子 PFA / IFA 现状：</text>
+  <text x="860" y="520" font-size="12" fill="#4d5652">IFA 零生产调用；PFA 仅视觉残留</text>
+
+  <!-- Drops from backends to On-Chip Hardware Strip (32px vertical arrows) -->
+  <line x1="286" y1="536" x2="286" y2="568" stroke="#4c65b6" stroke-width="2" marker-end="url(#fa-arr-i)"/>
+  <line x1="696" y1="536" x2="696" y2="568" stroke="#9a4b86" stroke-width="2" marker-end="url(#fa-arr-p)"/>
+  <line x1="990" y1="536" x2="990" y2="568" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#fa-arr-a)"/>
+
+  <!-- Step 5: On-Chip Cube x Vector Tiling Strip (y=570..644) -->
+  <rect x="28" y="570" width="1104" height="74" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="42" y="590" font-size="13.5" font-weight="700" fill="#065f56">⑤ 昇腾 AI Core 片上分块（Tiling）与 Online Softmax 融合执行流水（HBM 零 N×N 落盘）</text>
+  <rect x="1016" y="576" width="104" height="17" rx="4" fill="#087f73"/>
+  <text x="1068" y="588.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">Cube × Vector</text>
+
+  <rect x="42" y="600" width="344" height="34" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="214" y="621.5" text-anchor="middle" font-size="12" font-weight="600" fill="#17211f">HBM → L1/L0：分块流式搬入 Q_i 与 K_j / V_j</text>
+
+  <line x1="386" y1="617" x2="412" y2="617" stroke="#4c65b6" stroke-width="2" marker-end="url(#fa-arr-i)"/>
+
+  <rect x="414" y="600" width="344" height="34" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="586" y="621.5" text-anchor="middle" font-size="12" font-weight="600" fill="#17211f">Cube 算 S_ij = Q_i K_jᵀ → UB 在线重标定 (m, l)</text>
+
+  <line x1="758" y1="617" x2="784" y2="617" stroke="#4c65b6" stroke-width="2" marker-end="url(#fa-arr-i)"/>
+
+  <rect x="786" y="600" width="334" height="34" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="953" y="621.5" text-anchor="middle" font-size="12" font-weight="600" fill="#17211f">Cube 乘 P_ij V_j 累加 Õ → 末块一次 /l 回写 HBM</text>
+
+  <!-- BRIDGE BAND 2: CONSTRAINTS AND BOUNDARIES (y=656..700) -->
+  <line x1="580" y1="656" x2="580" y2="698" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#fa-arr-a)"/>
+  <rect x="596" y="667" width="408" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="800" y="681" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">图模式门禁 / 量化排布 / 非连续 KV 拷贝税与四版演进边界</text>
+
+  <!-- ROW C: CROSS-CUTTING FOUNDATION LAYER (y=700..802) -->
+  <rect x="16" y="700" width="1128" height="102" rx="10" fill="#ece9df" fill-opacity="0.72" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="720" font-size="13.5" font-weight="700" fill="#17211f">横切基座层：图模式边界、C8/NZ 量化交互、Ascend 910B3 非连续 KV 拷贝税实测与四版演进</text>
+
+  <rect x="28" y="730" width="264" height="62" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="236" y="735" width="46" height="17" rx="4" fill="#4c65b6"/>
+  <text x="259" y="747.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">图模式</text>
+  <text x="38" y="749" font-size="13" font-weight="700" fill="#3a4f93">全图 FIA vs 分段 FA3</text>
+  <text x="38" y="767" font-size="12" fill="#4d5652">FIA 接入 register_task 支持全图</text>
+  <text x="38" y="783" font-size="12" fill="#4d5652">FA3 禁 FULL_DECODE_ONLY 必分段</text>
+
+  <rect x="308" y="730" width="264" height="62" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="524" y="735" width="38" height="17" rx="4" fill="#087f73"/>
+  <text x="543" y="747.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">量化</text>
+  <text x="318" y="749" font-size="13" font-weight="700" fill="#065f56">C8 INT8 与 5D NZ 交互</text>
+  <text x="318" y="767" font-size="12" fill="#4d5652">GQA 开 int8 须配 ModelSlim 静态</text>
+  <text x="318" y="783" font-size="12" fill="#4d5652">写 5D NZ 分页；Decode 走 BNSD</text>
+
+  <rect x="588" y="730" width="264" height="62" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="794" y="735" width="48" height="17" rx="4" fill="#9a4b86"/>
+  <text x="818" y="747.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">910B3</text>
+  <text x="598" y="749" font-size="13" font-weight="700" fill="#7a3a6a">Eager 页交错整池 Slice 税</text>
+  <text x="598" y="767" font-size="12" fill="#4d5652">8B 3 步 144 次 92.31 ms 占 62.22%</text>
+  <text x="598" y="783" font-size="12" fill="#4d5652">FIA 核仅 2.356 ms（全图待测）</text>
+
+  <rect x="868" y="730" width="264" height="62" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="1084" y="735" width="38" height="17" rx="4" fill="#c78300"/>
+  <text x="1103" y="747.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="878" y="749" font-size="13" font-weight="700" fill="#936300">v0.30.0 → main 演进</text>
+  <text x="878" y="767" font-size="12" fill="#4d5652">v0.32+ FA3 批不变与动态因果掩码</text>
+  <text x="878" y="783" font-size="12" fill="#4d5652">v0.34+ 移 MRV1 统一 v2/attn_utils</text>
+</svg>

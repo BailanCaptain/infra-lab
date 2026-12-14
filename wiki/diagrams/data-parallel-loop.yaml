@@ -1,0 +1,14 @@
+mode: native-svg
+id: data-parallel-loop
+caption: >-
+  固定 GLM 双机快照（vllm@0fc695fc + vllm-ascend@db701c1f）中 MoE DP 组 DPEngineCoreProc 的 run_busy_loop 单圈流转：处理队列后，若本步未跑真实请求但本地仍有请求或 engines_running 为真，则调用 execute_dummy_batch（起点 4 token，按条件补齐对侧宽度并跳过状态更新）；每 32 步经 sync_dp_state 交换全局未完请求与暂停计数，均无时结束本波（wave+1）。v0.30.0 默认改为第 1 步及每 16 步检查。
+size: [900, 610]
+pins:
+  - source: vllm@0fc695fc:vllm/v1/engine/core.py#L1869-L1945
+    symbols: [run_busy_loop, execute_dummy_batch, engines_running, _has_global_unfinished_reqs]
+  - source: vllm-ascend@db701c1f:vllm_ascend/worker/worker.py#L972-L973
+    symbols: [execute_dummy_batch, _dummy_run]
+  - source: vllm@0fc695fc:vllm/v1/engine/coordinator.py#L23-L58
+    symbols: [START_DP_WAVE]
+  - source: vllm@0fc695fc:vllm/config/parallel.py#L683-L707
+    symbols: [sync_dp_state, has_unfinished_global, pause_count]

@@ -1,0 +1,53 @@
+pageId: platform-plugin-registration
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本窗口内，vllm-ascend 的安装元数据入口点清单均保留在 setup.py（三组六个入口），主要演进集中在 v0.32.0rc 将服务指标入口迁至观测子模块、新增编码器缓存（EC）传输连接器并临时注入二代运行器（MRV2）配置补丁，v0.34.0 起移除临时运行器补丁、新增大张量权重加载器并将外部平台探测异常日志升级为 warning。
+matrix:
+  - aspect: setup.py 安装入口点清单（三组六入口）
+    cells:
+      releases/v0.30.0: "3 组 6 入口：`vllm.platform_plugins`（1 项）、`vllm.general_plugins`（4 项）、`ms_service_metric.providers` 指向 `observability:get_metric_provider`"
+      releases/v0.32.0rc: "保持 3 组 6 入口；第三组服务指标入口迁至 `vllm_ascend.observability.ms_metrics:get_metric_provider` [C1]"
+      releases/v0.34.0: "同 `v0.32.0rc`，仍声明在 `setup.py`（未迁入 `pyproject.toml`）"
+      main: "同 `v0.34.0`，保持 3 组 6 入口"
+  - aspect: 通用插件入口实现（全局补丁、连接器与加载器）
+    cells:
+      releases/v0.30.0: "前 3 入口首行调 `_ensure_global_patch()` 执行 `adapt_patch`；连接器登记键值缓存（KV）搬运与权重传输；加载器登记 Netloader 与跨实例直传 RFork；模型入口登记 29 条架构映射"
+      releases/v0.32.0rc: "`_ensure_global_patch()` 临时先调 `apply_v2_model_runner_config_patch()` 默认启用二代模型运行器（MRV2）；`register_connector()` 新增编码器缓存传输（`ec_transfer`）；模型入口增至 33 条映射 [C2]"
+      releases/v0.34.0: "一代运行器移除后撤销临时配置补丁，回归纯 `adapt_patch`；`register_model_loader()` 新增 `bigtensorloader` 大张量加载器（共 3 种）；模型入口增至 40 条映射 [C4]"
+      main: "沿用 `v0.34.0` 实现（纯 `adapt_patch`、三类连接器、三种加载器、40 条模型架构映射） [C6]"
+  - aspect: 上游平台发现、显式 CPU 直通与探测异常日志
+    cells:
+      releases/v0.30.0: "`VLLM_TARGET_DEVICE=\"cpu\"` 时直接返回通用处理器（CPU）平台跳过外部插件；内置与外部平台探测异常均记 `debug` 级别日志；新增默认拒绝的网页接口路由插件组（`vllm.endpoint_plugins`）"
+      releases/v0.32.0rc: "延续显式 CPU 直通、默认拒绝路由插件组与全 `debug` 探测日志"
+      releases/v0.34.0: "延续显式 CPU 直通；内置平台探测异常仍记 `debug`，外部硬件插件探测异常升级为 `warning` 级别便于排错 [C5]"
+      main: "沿用 `v0.34.0`，外部插件探测异常记 `warning` 级别 [C7]"
+  - aspect: 输入输出插件（IO Processor）与统计记录器插件
+    cells:
+      releases/v0.30.0: "在线先同步调插件生成子请求再异步渲染、按编号收齐；保留已废弃的 `output_to_response` 兼容钩子并告警；离线按 `max_num_seqs × 2` 分批投喂且拒绝零输入；统计插件校验 `StatLoggerBase` 子类"
+      releases/v0.32.0rc: "彻底移除已废弃的 `output_to_response` 钩子，在线统一返回 `IOProcessorResponse`；离线为每个子请求独立拷贝池化参数（`param.clone()`）防相互污染 [C3]"
+      releases/v0.34.0: "沿用 `v0.32.0rc` 接口契约与 `StatLoggerBase` 子类校验"
+      main: "沿用 `v0.34.0` 接口契约与 `StatLoggerBase` 子类校验"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级到 `v0.32.0rc+` 后，若外部监控脚本直接按旧模块路径引用 `vllm_ascend.observability:get_metric_provider`，需改走入口点发现或切到 `vllm_ascend.observability.ms_metrics`。
+  - 升级到 `v0.34.0+` 后，外部硬件平台插件在探测阶段抛出异常会以 `warning` 级别显式打印，排障“装了包却没选中硬件”时无需先开 `debug` 日志即可直接定位。
+  - 历史双机异构模型 `GLM-5.3-Flash`（`db701c1f` 镜像）的 2 组 5 入口与 19 进程 76 次通用登记实录已单独归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减)。
+sources:
+  - "vllm-ascend@8b228fa5:setup.py#L506-L517"
+  - "vllm-ascend@8b228fa5:vllm_ascend/__init__.py#L52-L118"
+  - "vllm@5df63a72:vllm/entrypoints/pooling/pooling/io_processor.py#L109-L160"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/__init__.py#L52-L118"
+  - "vllm@62d4bc3c:vllm/platforms/__init__.py#L240-L275"
+  - "vllm-ascend@9228f19e:vllm_ascend/__init__.py#L52-L118"
+  - "vllm@c410543d:vllm/platforms/__init__.py#L240-L275"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

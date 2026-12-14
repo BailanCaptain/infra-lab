@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 718" width="860" height="718" role="img" aria-label="Engram 条件记忆开启主机卸载（未开时驻留显存）与跨实例共享池的两级物理存储立体拆解剖面图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>Engram 条件记忆开启主机卸载（cpu_offload=True）与跨实例共享池（v0.34.0 / main）的两级物理存储拆解</title>
+  <desc>关联源码符号：AscendParallelEngramEmbedding, AscendEngram, forward, HostUvaBuffer</desc>
+
+  <image href="./wiki-illustrations/engram-dram-cutaway.webp" x="140" y="145" width="580" height="429" preserveAspectRatio="xMidYMid meet"/>
+
+  <line x1="254" y1="114" x2="254" y2="294" stroke="#4c65b6" stroke-width="1.6"/>
+  <circle cx="254" cy="294" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="254" cy="294" r="2.5" fill="#4c65b6"/>
+
+  <line x1="408" y1="114" x2="408" y2="250" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="408" cy="250" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="408" cy="250" r="2.5" fill="#087f73"/>
+
+  <path d="M 620 114 V 136 H 460 V 356" fill="none" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="460" cy="356" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="460" cy="356" r="2.5" fill="#087f73"/>
+
+  <path d="M 380 610 V 586 H 624 V 434" fill="none" stroke="#c78300" stroke-width="1.6"/>
+  <circle cx="624" cy="434" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="624" cy="434" r="2.5" fill="#c78300"/>
+
+  <line x1="540" y1="610" x2="540" y2="474" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="540" cy="474" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="540" cy="474" r="2.5" fill="#087f73"/>
+
+  <g id="callout-host-vault">
+    <circle cx="23" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="23" cy="26" r="3.2" fill="#4c65b6"/>
+    <text x="38" y="31" font-size="14" font-weight="700" fill="#17211f">宿主机内存与共享池</text>
+    <text x="38" y="55" font-size="12.5" fill="#4d5652">主机卸载存大表（关闭则留显存）</text>
+    <text x="38" y="77" font-size="12.5" fill="#4d5652">同机副本经共享内存合为唯一底存</text>
+    <text x="38" y="99" font-size="12.5" fill="#3a4f93">v0.34.0 起新增跨实例远程共享池</text>
+  </g>
+
+  <g id="callout-sparse-hit">
+    <circle cx="303" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="303" cy="26" r="3.2" fill="#087f73"/>
+    <text x="318" y="31" font-size="14" font-weight="700" fill="#17211f">相邻短词哈希点亮</text>
+    <text x="318" y="55" font-size="12.5" fill="#4d5652">按紧邻词元窗口算哈希定位命中行</text>
+    <text x="318" y="77" font-size="12.5" fill="#4d5652">遇图片占位用死标记截断防拼伪词</text>
+    <text x="318" y="99" font-size="12.5" fill="#065f56">只扩记忆容量，不增每步矩阵乘算量</text>
+  </g>
+
+  <g id="callout-pinned-dma">
+    <circle cx="583" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="583" cy="26" r="3.2" fill="#087f73"/>
+    <text x="598" y="31" font-size="14" font-weight="700" fill="#17211f">按行直读（统一寻址与跨机拉取）</text>
+    <text x="598" y="55" font-size="12.5" fill="#4d5652">本机统一寻址与 A3 全局地址直读</text>
+    <text x="598" y="77" font-size="12.5" fill="#4d5652">A2/A5 跨机拉行，机内共享免跨副本交换</text>
+    <text x="598" y="99" font-size="12.5" fill="#065f56">数百 GiB 静置主机，每步只取命中行</text>
+  </g>
+
+  <g id="callout-hbm-save">
+    <circle cx="23" cy="634" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="23" cy="634" r="3.2" fill="#c78300"/>
+    <text x="38" y="639" font-size="14" font-weight="700" fill="#17211f">腾出高带宽板载显存（专供主干权重与键值缓存）</text>
+    <text x="38" y="663" font-size="12.5" fill="#4d5652">低频随机读的只读大表移出显存，与动态键值缓存各司其职</text>
+    <text x="38" y="686" font-size="12.5" fill="#936300">昂贵的板载显存专供每步必算的主干权重与长文键值缓存</text>
+  </g>
+
+  <g id="callout-gate-add">
+    <circle cx="445" cy="634" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="445" cy="634" r="3.2" fill="#087f73"/>
+    <text x="460" y="639" font-size="14" font-weight="700" fill="#17211f">分组反量化与门控融合（加回残差流）</text>
+    <text x="460" y="663" font-size="12.5" fill="#4d5652">命中行在卡上反量化（8 位整型或微缩浮点）并拼齐全部头</text>
+    <text x="460" y="686" font-size="12.5" fill="#065f56">经轻量线性投影算出门控权重，按需融回当前层隐藏状态</text>
+  </g>
+</svg>

@@ -1,0 +1,64 @@
+pageId: inference-capacity-and-reliability
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本均延续 Prometheus /metrics 挂载、shutdown_timeout=0 默认立即中止与 Scheduler.finish_requests 块释放机制；主要演进集中在 v0.32.0rc 起合入 NIXL 对端重启换代清理与准入拒绝统计并把昇腾 ms_service_metric 迁入 observability/ms_metrics/，v0.34.0 起新增 gRPC 优雅摘流、shared_engram 强制摘流超时与 MRV2 监控钩子，以及 main 起合入 NIXL 休眠换代/租约过期防护与昇腾 NPU 容错（--enable-fault-tolerance + npu_op_timeout_seconds）。
+matrix:
+  - aspect: 准入控制与过载卸荷（HTTP 503 服务暂不可用）
+    cells:
+      releases/v0.30.0: "`AsyncLLM.check_admission` 支持 `max_num_queued_reqs` 与 `max_num_queued_tokens`（均默认 `None`，API Server 侧跨全部 DP 秩计数），超限抛 `QueueOverflowError` / `MaxQueuedTokensError` 返回 HTTP 503"
+      releases/v0.32.0rc: "延续双限流闸门并新增 `_record_admission_rejection` 记录按原因分类的拒绝计数 [C1]"
+      releases/v0.34.0: "延续双限流闸门与按原因拒绝监控计数"
+      main: "延续双限流闸门与按原因拒绝监控计数"
+  - aspect: 优雅摘流（`--shutdown-timeout`）与请求收尾
+    cells:
+      releases/v0.30.0: "`shutdown_timeout` 默认 `0`（不等待在途请求直接中止）；`Scheduler.finish_requests` 回收等待/运行中请求的键值缓存（KV）块"
+      releases/v0.32.0rc: "延续 `shutdown_timeout = 0` 默认与 HTTP 入口优雅摘流路径"
+      releases/v0.34.0: "延续 `shutdown_timeout = 0` 默认；gRPC 入口新增 `_drain_and_stop` 按宽限期等待在途 RPC 完成 [C2]；Atlas A2/A5 启用 `shared_engram` 时硬校验 `--shutdown-timeout > 0` 以回收读租约 [C8]"
+      main: "延续 HTTP/gRPC 摘流、`shared_engram` 强制摘流超时校验与 `Scheduler.finish_requests` 块释放 [C3]"
+  - aspect: 昇腾 `ms_service_metric` 观测与运行守卫
+    cells:
+      releases/v0.30.0: "位于 `observability/provider.py` 与 `config/base_metrics.yaml`，钩挂一代运行器 `model_runner_v1` 耗时与 8 项 `engine:memory:*` 水位指标"
+      releases/v0.32.0rc: "迁入 `observability/ms_metrics/provider.py`，同步引入 `runtime_guard` 运行态异常检测模块 [C6]"
+      releases/v0.34.0: "扩展至 7 套专项 YAML 配置，支持 `POST /set_metrics_level` 内存分级切换（不与 `runtime_config.json` 混用），默认钩子随 MRV2 迁至 `worker/v2/model_runner` [S7]"
+      main: "扩至 8 份专项配置（新增 `parallel_metrics.yaml`），延续分级控制、运行守卫与 `worker/v2/model_runner` 钩子"
+  - aspect: 预填充/解码（P/D）对端同地址重启换代识别（NIXL 拉取模式）
+    cells:
+      releases/v0.30.0: "`ced6857a` 尚未包含 PR #50047，对端原地重启后留守端可能误用旧连接与显存句柄，须按实际镜像核对"
+      releases/v0.32.0rc: "已包含 PR #50047 逻辑：NIXL 通过 `_invalid_remote_engines` 隔离失效对端，并在旧态安全清理后对排队请求重新握手 [C4]"
+      releases/v0.34.0: "延续 `_invalid_remote_engines` 隔离与排队请求重新握手"
+      main: "除 `_invalid_remote_engines` 外，新增 `registration_generation` 识别休眠唤醒等重注册并主动清旧重连，同时拦截超过 `kv_lease_duration` 的过期读请求（仍不原地续传旧请求）[C5]"
+  - aspect: 昇腾 NPU 容错恢复与超时联动（`--enable-fault-tolerance`）
+    cells:
+      releases/v0.30.0: "尚未接入昇腾 NPU 容错恢复链路；跨机专家通信域单卡退出按整套故障域停摆处理"
+      releases/v0.32.0rc: "尚未接入昇腾 NPU 容错恢复链路"
+      releases/v0.34.0: "尚未接入昇腾 NPU 容错恢复链路"
+      main: "接入 `--enable-fault-tolerance` 与 `npu_op_timeout_seconds`（默认 60 秒、最小 1 秒）：强制 `TASK_QUEUE_ENABLE=0`、TP>1 关闭异步 HCCL 中止并联动 `HCCL_EXEC_TIMEOUT=T` / `HCCL_EVENT_TIMEOUT=T+1` [C9]，校验阈值并提示 Ascend 950（A5）暂不支持容错缩容 [C10]，配合 `FaultToleranceConfig`（`fail` / `recompute`）恢复 [C11]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，若自定义了 `ms_service_metric` 配置钩子指向 `vllm_ascend.worker.model_runner_v1`，在 `v0.34.0+` 物理移除一代运行器（MRV1）后该符号会失效（仅停用受影响指标、不阻断推理），须同步改为 `vllm_ascend.worker.v2.model_runner:NPUModelRunner.prepare_inputs / execute_model`。
+  - 在 `v0.34.0+` 中切勿混用 `POST /set_metrics_level` 与编辑 `runtime_config.json`：接口只改内存级别，文件后续任何改动触发热重载时都会静默用文件里的旧级别覆盖回去。
+  - 全四版 `--shutdown-timeout` 默认均为 `0`；集群滚动发版若未显式设置大于 0 的摘流窗口，退出信号仍会立即打断在途流式响应（`v0.34.0+` 启用 A2/A5 `shared_engram` 时未设此值会直接启动报错）。
+  - `main` 启用 `--enable-fault-tolerance` 时会强制关闭 `TASK_QUEUE_ENABLE` 并接管 HCCL 超时变量，可能引入额外下发开销，须在目标机型（特别是确认非 A5 容错缩容场景）实测吞吐与故障注入后再上线。
+sources:
+  - "vllm@5df63a72:vllm/v1/engine/async_llm.py#L316-L378"
+  - "vllm@62d4bc3c:vllm/entrypoints/launchers/grpc_server.py#L123-L160"
+  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L3150-L3190"
+  - "vllm@5df63a72:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L137-L161"
+  - "vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L170-L194"
+  - "vllm-ascend@8b228fa5:vllm_ascend/observability/ms_metrics/provider.py#L1-L21"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/ms_service_metric.md#L1-L122"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L810-L813"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L660"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1097-L1103"
+  - "vllm@65ada0c4:vllm/config/fault_tolerance.py#L13-L52"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

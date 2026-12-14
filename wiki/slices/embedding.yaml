@@ -1,0 +1,60 @@
+pageId: embedding
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  标准 TP 入口“行切 + 掩码置零 + All-Reduce”与 PCP>1 词表分片（_forward_with_token_exchange）在四版本间保持稳定；核心演进在于 v0.32.0rc 起细粒度 embedding_tensor_parallel_size 默认值由 0 改为 1（>1 生效，兼容 0 禁用）以对齐 ParallelConfig 语义。
+matrix:
+  - aspect: 标准 TP 查表与归约路径
+    cells:
+      releases/v0.30.0: "`_forward_standard` 固定走 `torch.ops.vllm.all_reduce`，不再在入口改为 Reduce-Scatter；`token_exchange_group` 非空走 `_forward_with_token_exchange` [C1]"
+      releases/v0.32.0rc: "延续 `_forward_standard` 与 `_forward_with_token_exchange` 双路径 [C4]"
+      releases/v0.34.0: "延续双路径，标准入口保持 All-Reduce [C8]"
+      main: "同 `v0.34.0`，双路径与标准 All-Reduce 不变"
+  - aspect: PCP 词表分片开关
+    cells:
+      releases/v0.30.0: "`enable_pcp_embedding_lmhead_weight_sharding` 默认 `True`，须 `PCP > 1` 且模块匹配才启用 [C2]"
+      releases/v0.32.0rc: "默认仍 `True`，规则不变 [C5]"
+      releases/v0.34.0: "默认仍 `True`，规则不变 [C9]"
+      main: "默认仍 `True`，规则不变"
+  - aspect: 细粒度 embedding_tensor_parallel_size 语义
+    cells:
+      releases/v0.30.0: "默认 `0`，按 `> 0` 启用 [C3]"
+      releases/v0.32.0rc: "默认改为 `1`，仅 `> 1` 启用（保留 `0` 作为旧禁用别名）[C6]"
+      releases/v0.34.0: "延续默认 `1`（`> 1` 启用）[C10]"
+      main: "延续默认 `1`（`> 1` 启用）"
+  - aspect: 上游 VocabParallelEmbedding.forward
+    cells:
+      releases/v0.30.0: "含融合查表与非融合 FP8 按 int8 视图归约分支"
+      releases/v0.32.0rc: "延续融合查表与标准归约语义 [C7]"
+      releases/v0.34.0: "延续融合查表与标准归约语义 [C11]"
+      main: "延续融合查表与标准归约语义"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，检查脚本若以 `embedding_tensor_parallel_size > 0` 判断细粒度 TP 是否开启会产生误判，需改按 `> 1` 判定。
+  - `GLM-5.3-Flash` 双机 TP8 的 `154,880` 词表切分（每卡 `19,360` 行 / `151.25 MiB`）与 R1 入口 `32 KiB` 归约账已归档至 [GLM 词表进出与分段采样分册](glm-5-3-flash-mhc-and-moe.md#词表进出与分段采样154880-词表并行共享-lm_head-与-mtp-验证)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L301-L457"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L590"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1350"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/vocab_parallel_embedding.py#L301-L418"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L604-L612"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1335-L1425"
+  - "vllm@5df63a72:vllm/model_executor/layers/vocab_parallel_embedding.py#L522-L565"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/vocab_parallel_embedding.py#L334-L450"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L684-L692"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1465-L1628"
+  - "vllm@62d4bc3c:vllm/model_executor/layers/vocab_parallel_embedding.py#L527-L565"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/vocab_parallel_embedding.py#L334-L450"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L684-L692"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1465-L1628"
+  - "vllm@c410543d:vllm/model_executor/layers/vocab_parallel_embedding.py#L527-L565"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

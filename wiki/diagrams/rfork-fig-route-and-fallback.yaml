@@ -1,0 +1,14 @@
+mode: native-svg
+id: rfork-fig-route-and-fallback
+caption: >-
+  RFork 单卡工作进程主干加载、四种「成功」解耦与严格双门回退全景：前半程经可变权重守卫（休眠模式、动态专家负载均衡或在线换权重任一命中即直接默认加载）、搭空位与按需后处理、预登记高带宽显存并绑定结构摘要与配对键 seed_key，随后向协调器（Planner）借防误删租约（Lease）、经五门清单校验并分批同步直读；传完后分叉为主线程交回模型与后台线程归还租约/发布新源两条并行线。可恢复失败须经最多两轮清理并通过「服务已停且显存已注销」严格双门才允许回退默认加载；右侧对照同卡主模型与投机草稿双会话及读取账与常驻账的区别。
+size: [900, 680]
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/safety.py#L9-L21
+    symbols: [mutable_weights_bypass_reason]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L747-L957
+    symbols: [register_destination, acquire_seed, transfer_from_seed, prepare_for_fallback, RForkConfigurationError]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/types.py#L68-L81
+    symbols: [RForkFallbackCleanupResult, service_stopped, memory_reset, can_schedule_seed]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/session.py#L490-L559
+    symbols: [start_seed_service, DEFERRED]

@@ -1,0 +1,10 @@
+mode: native-svg
+id: mooncake-layerwise
+caption: >-
+  同样 3 层、同样字节下整批拉（MooncakeConnectorV1）与逐层推（MooncakeLayerwiseConnector）的时间线对比（示意：每层计算 1.0 单位、单层传输 0.5 单位）：V1 在 P 算完 3 层后才由 D 调用 batch_transfer_sync_read 一次读回（4.5 到齐，期间 P 押住源块）；Layerwise 在 P 开算前先在 D 分好目的块，每层计算事件完成后由 P 调用 batch_transfer_sync_write 写出，将前 L−1 = 2 层传输藏进后续层计算（3.5 到齐，省下 1.0 单位），但最后一层 0.5 单位传输仍不可省且 D 仍须等三层到齐才开始 decode。
+size: [900, 510]
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L774-L962
+    symbols: [batch_transfer_sync_read]
+  - source: vllm-ascend@db701c1f:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L476-L528
+    symbols: [batch_transfer_sync_write]

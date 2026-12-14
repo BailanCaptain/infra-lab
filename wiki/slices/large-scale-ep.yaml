@@ -1,0 +1,50 @@
+pageId: large-scale-ep
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  v0.30.0 将跨机 MoE 选路收敛为硬件画像驱动的 select_moe_comm_method 并完善 decode 跳过 DP 同步守卫；v0.32.0rc 延续主体逻辑；v0.34.0 与 main 移除旧 enable_mc2_hierarchy_comm 字段（统一用 mc2_comm_alg="hierarchy"），并在跳过 DP 同步守卫中新增细粒度 TP 图模式与 qkv_iproj 排除项。
+matrix:
+  - aspect: "跨机 EP MoE 选路与分层通信开关"
+    cells:
+      releases/v0.30.0: "硬件画像驱动 `select_moe_comm_method`（LoRA+EP 强制 `ALLTOALL`）；`enable_mc2_hierarchy_comm` 标为弃用，由 `mc2_comm_alg=\"hierarchy\"` 接替 [C1]"
+      releases/v0.32.0rc: "延续 `select_moe_comm_method` 与 `enable_mc2_hierarchy_comm` 兼容过渡 [C4]"
+      releases/v0.34.0: "延续 `select_moe_comm_method`；移除旧 `enable_mc2_hierarchy_comm` 字段，统一经 `get_mc2_comm_alg()` 判定分层通信 [C7]"
+      main: "同 `v0.34.0` [C10]"
+  - aspect: "Decode 侧跳过每步 DP 同步守卫"
+    cells:
+      releases/v0.30.0: "须为 MoE 键值缓存消费端（`kv_consumer`）、关闭分层通信与 MegaMoe，且 `decode` 走 MC2 与（`prefill` 走 MC2 且图不分预填充/解码 P/D，或开 `recompute_scheduler_enable`） [C2]"
+      releases/v0.32.0rc: "延续 `v0.30.0` 跳过 DP 同步守卫 [C5]"
+      releases/v0.34.0: "新增两道排除项：`qkv_iproj_tensor_parallel_size > 1`，以及非草稿模型启用图模式依赖细粒度 TP（`finegrained_tp_config.requires_graph`）时禁止跳过 [C8]"
+      main: "同 `v0.34.0` [C11]"
+  - aspect: "外置 DP 负载均衡与 Mooncake 端口偏移"
+    cells:
+      releases/v0.30.0: "要求 `DP > 1` 且仅限 MoE；`data_parallel_size_local != 1` 报 `ValueError`；`additional_config` 默认严格校验拒绝未知键；Mooncake 端口按 `DP rank × TP × PP × PCP + device_index` 偏移 [C3]"
+      releases/v0.32.0rc: "延续外置 DP 校验（含弹性专家并行 Elastic EP 与外置/混合负载均衡 LB 互斥）与 Mooncake 端口偏移 [C6]"
+      releases/v0.34.0: "延续外置 DP 校验与 Mooncake 端口偏移 [C9]"
+      main: "延续外置 DP 校验与 Mooncake 端口偏移"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0+` 时，若配置中仍残留废弃的 `enable_mc2_hierarchy_comm: true`，须替换为 `mc2_comm_alg: "hierarchy"` 以免触发严格配置校验报错。
+  - 历史 GLM-5.3-Flash 双机 16 卡（EP16 跨机第一档、内置单前端 + headless 与场景 M 113 倍载荷跃升）已归档至 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L373-L426"
+  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1378-L1435"
+  - "vllm@ced6857a:vllm/engine/arg_utils.py#L2215-L2260"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_forward_context.py#L401-L455"
+  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L1344-L1405"
+  - "vllm@5df63a72:vllm/config/parallel.py#L960-L970"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_forward_context.py#L410-L465"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L1450-L1525"
+  - "vllm@62d4bc3c:vllm/config/parallel.py#L589-L600"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_forward_context.py#L410-L465"
+  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L1454-L1525"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

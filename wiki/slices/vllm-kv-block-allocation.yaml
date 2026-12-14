@@ -1,0 +1,47 @@
+pageId: vllm-kv-block-allocation
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  BlockPool 的双向链表分头归还（无哈希前插 LIFO、带哈希后插 LRU）与 null_block 隔离在四版本间保持稳定；演进集中在 v0.34.0 起上游改用弱引用管理跨池归还并支持 evict_first 前插，以及昇腾侧修复 AscendMambaManager 运行请求虚报 +1 块并简化 MRV2 KV 清零器判定。
+matrix:
+  - aspect: 池归属、跨池归还与 `evict_first`（`block_pool.py`）
+    cells:
+      releases/v0.30.0: "支持 HiSparse 源管理器绑定独立 host pool，归还按 `block.pool` 转交；无哈希块 `prepend_n`、带哈希块 `append_n` [C1]"
+      releases/v0.32.0rc: "延续按 `block.pool` 跨池归还与分头入队 [C3]"
+      releases/v0.34.0: "改用弱引用 `self._weak_self` 跨池转交防循环引用；`free_blocks` 新增 `evict_first=True` 强制前插 [C5]"
+      main: "与 `v0.34.0` 一致（`block_pool.py#L145`、`#L798-L840`）[C7]"
+  - aspect: 昇腾 `AscendMambaManager` 额外需求计数（`patch_mamba_manager.py`）
+    cells:
+      releases/v0.30.0: "用 `len(new_computed_blocks) * block_size` 估算本地命中，运行请求无外部 KV 时每 Mamba 组仍多报 `+1` 块 [C2]"
+      releases/v0.32.0rc: "延续旧估算口径，另增 `_cache_partial_tail_block` 兼容守卫 [C4]"
+      releases/v0.34.0: "**修复**：优先采用 `num_local_computed_tokens` 度量本地已算进度，运行请求不再虚报 `+1` [C6]"
+      main: "延续修复后的 `num_local_computed_tokens` 口径 [C8]"
+  - aspect: 昇腾初始化 KV 清零器（`worker.py`）
+    cells:
+      releases/v0.30.0: "`needs_kv_cache_zeroing` 为真且（启用 MRV2 或旧 MRV1 满足 `eagle3` 且投机数 `> 1`）时初始化"
+      releases/v0.32.0rc: "MRV2 默认化后大多数模型直接遵循 `needs_kv_cache_zeroing`（回退 MRV1 仍走旧 `eagle3` 判定）"
+      releases/v0.34.0: "全量收敛至 MRV2，**直接取 `kv_cache_config.needs_kv_cache_zeroing`**（`worker.py#L1323`）"
+      main: "与 `v0.34.0` 一致"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0+` 后，混合模型（如 Mamba / KDA）运行期不再出现每组虚报 `+1` 块导致的提前抢占，同时 MRV2 统一按 `needs_kv_cache_zeroing` 初始化清零器。
+  - 双机 16 卡历史 GLM-5.3-Flash 的 24 片双档页、R1 15 块首借、尾状态 1,501 块脉冲与 2,167 块重入预检细账见 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#5-缓存组规格协商块表写入与前缀复用边界)。
+sources:
+  - "vllm@ced6857a:vllm/v1/core/block_pool.py#L770-L805"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_mamba_manager.py#L53-L91"
+  - "vllm@5df63a72:vllm/v1/core/block_pool.py#L774-L808"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_mamba_manager.py#L55-L105"
+  - "vllm@62d4bc3c:vllm/v1/core/block_pool.py#L798-L840"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_mamba_manager.py#L48-L95"
+  - "vllm@c410543d:vllm/v1/core/block_pool.py#L798-L840"
+  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_mamba_manager.py#L48-L95"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

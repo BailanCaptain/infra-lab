@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 456" width="900" height="456" role="img" aria-label="LMCache 按固定块整块取整失配示意与混合注意力接口互斥死锁图" font-family="var(--font-sans)">
+  <title>LMCache 256 位整块失配比例条与强依赖 HMA 的 SSM 模型两种启动失败</title>
+  <desc>Proportional chunk-aligned prefix lookup showing 500 shared tokens only matching 256 tokens at chunk_size=256, and HMA mutual exclusion blocking multi-group hybrid attention models</desc>
+  <defs>
+    <marker id="lmc2-arr-danger" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Zone 1: Chunk Alignment Ruler (0..600 -> x=136..856, 1.2 px/token) -->
+  <circle cx="24" cy="24" r="12" fill="#4c65b6"/>
+  <text x="24" y="28.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
+  <text x="44" y="30" font-size="16" font-weight="700" fill="#17211f">按固定块整块认人（示意每块 256 位）：共享 500 位为何只省 256 位</text>
+
+  <!-- Scale markers: 0(136), 256(443.2), 500(736), 512(750.4), 600(856) -->
+  <g text-anchor="middle" font-size="13.5" fill="#66716d">
+    <text x="136" y="58">0</text>
+    <text x="443" y="58" font-weight="700" fill="#065f56">256</text>
+    <text x="720" y="58" font-weight="700" fill="#8f3229">500 分叉</text>
+    <text x="768" y="58">512</text>
+    <text x="856" y="58">600</text>
+  </g>
+  <line x1="736" y1="64" x2="736" y2="180" stroke="#b54237" stroke-width="1.6" stroke-dasharray="4 3"/>
+
+  <!-- Row A: Request A stored -->
+  <text x="16" y="92" font-size="14" font-weight="700" fill="#3a4f93">请求 A 存入</text>
+  <text x="16" y="110" font-size="13.5" fill="#66716d">600 位存 2 块</text>
+  <rect x="136" y="72" width="307" height="38" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="289" y="96" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">第 0 块（0–255）存入 ✓</text>
+  <rect x="445" y="72" width="305" height="38" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="597" y="96" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">第 1 块（256–511）存入 ✓</text>
+  <rect x="752" y="72" width="104" height="38" rx="4" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="804" y="96" text-anchor="middle" font-size="13.5" fill="#66716d">88 位不存</text>
+
+  <!-- Row B: Request B lookup -->
+  <text x="16" y="152" font-size="14" font-weight="700" fill="#065f56">请求 B 查询</text>
+  <text x="16" y="170" font-size="13.5" fill="#66716d">前 500 位相同</text>
+  <rect x="136" y="132" width="307" height="38" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="289" y="156" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">第 0 块整块命中 ✓（省 256 位）</text>
+  <!-- Chunk 1: 256..499 same, 500..511 diff -> whole chunk miss! -->
+  <rect x="445" y="132" width="291" height="38" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <rect x="736" y="132" width="14" height="38" rx="2" fill="#b54237" fill-opacity="0.35" stroke="#b54237" stroke-width="1.5"/>
+  <text x="590" y="156" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">500–511 异 → 整块失配 ✗（244 位白共享）</text>
+  <rect x="752" y="132" width="104" height="38" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="804" y="156" text-anchor="middle" font-size="13.5" fill="#936300">自算尾巴</text>
+
+  <text x="450" y="198" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">最终结果：B 仅复用 256 位，其余 344 位全自算；自带适配层仅按输入提示词查询，补不回同请求已生成段</text>
+
+  <!-- Divider -->
+  <line x1="16" y1="214" x2="884" y2="214" stroke="#d8d8cf" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- Zone 2: Hybrid Attention HMA Mutual Exclusion Deadlock & Shape Mismatch -->
+  <circle cx="24" cy="238" r="12" fill="#b54237"/>
+  <text x="24" y="242.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
+  <text x="44" y="244" font-size="16" font-weight="700" fill="#17211f">SSM 强依赖 HMA 时的两种启动失败：未声明混合缓存接口（SupportsHMA）+ 形状错位</text>
+
+  <!-- Left origin node -->
+  <rect x="16" y="294" width="210" height="86" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.6"/>
+  <text x="121" y="322" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8f3229">LMCache 连接器</text>
+  <text x="121" y="346" text-anchor="middle" font-size="13.5" fill="#17211f">未声明支持混合缓存</text>
+  <text x="121" y="368" text-anchor="middle" font-size="13" fill="#8f3229">（多缓存组强依赖混合管理）</text>
+
+  <!-- Two dead-end arrows -->
+  <path d="M226 322 H260 V296 H282" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#lmc2-arr-danger)"/>
+  <path d="M226 352 H260 V386 H282" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#lmc2-arr-danger)"/>
+
+  <!-- Dead-end 1 -->
+  <rect x="288" y="260" width="318" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="302" y="281" font-size="13.5" font-weight="700" fill="#8f3229">路径 1 · 不显式表态混合缓存</text>
+  <text x="302" y="303" font-size="12.5" fill="#17211f">自动关混合管理 → 强依赖者报错 ✗</text>
+  <text x="302" y="323" font-size="12" fill="#66716d">（报错关键词：ValueError）</text>
+
+  <!-- Dead-end 2 -->
+  <rect x="288" y="350" width="318" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="302" y="371" font-size="13.5" font-weight="700" fill="#8f3229">路径 2 · 显式强制开启混合管理</text>
+  <text x="302" y="393" font-size="12.5" fill="#17211f">建连接器即拒：不支持混合缓存 ✗</text>
+  <text x="302" y="413" font-size="12" fill="#66716d">（报错：does not support HMA）</text>
+
+  <!-- Right secondary blockers -->
+  <rect x="622" y="260" width="262" height="162" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="636" y="285" font-size="14.5" font-weight="700" fill="#936300">即使改通互斥仍有两处阻断</text>
+  <text x="636" y="312" font-size="13" fill="#17211f">① 形状错位：线性递推状态不按</text>
+  <text x="636" y="334" font-size="13" fill="#4d5652">   位置存，稀疏潜在注意力含索引</text>
+  <text x="636" y="362" font-size="13" fill="#17211f">② 多头潜在注意力（MLA）逐层</text>
+  <text x="636" y="384" font-size="13" fill="#4d5652">   校验直接报不支持</text>
+  <text x="636" y="410" font-size="13" font-weight="700" fill="#936300">单组 Qwen3-8B：每块占 36 MiB</text>
+
+  <text x="16" y="445" font-size="13" fill="#66716d">对比 AscendStore：后者声明混合缓存接口（SupportsHMA）并把线性递推状态切为对齐（align）模式，不触发互斥。</text>
+</svg>

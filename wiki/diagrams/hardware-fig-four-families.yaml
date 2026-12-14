@@ -1,0 +1,12 @@
+mode: native-svg
+id: hardware-fig-four-families
+caption: >-
+  昇腾四族硬件识别分派（AscendDeviceType）与 HardwareProfile 能力矩阵全景（v0.30.0 主基线）：编译期 SOC_VERSION 与运行期 get_soc_version 双校验锁卡并绑定不可变能力档案，正交分派至 Atlas A2、Atlas A3、Atlas 300I DUO（310P）与昇腾 950PR/950DT（A5）四族硬件的硅片拓扑、精度格式、显存互联与 Qwen3 选卡边界，底层汇总 Ascend 910B3 真机指纹与四版演进。
+size: [1160, 808]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware.py#L16-L76'
+    symbols: [AscendDeviceType, device_type_from_soc_version, device_type_from_runtime_soc]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L185-L401'
+    symbols: [HardwareProfile, DeviceAddressingMode, WeightLayoutPolicy, get_current_hardware_profile]
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L215-L245'
+    symbols: [WeightFormat]

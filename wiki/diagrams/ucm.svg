@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="预填充与解码分离部署中集中式 UCM 共享存储两趟交接与点对点 Mooncake 直传加预填充侧前缀复用对比" font-family="var(--font-sans)">
+<title>预填充/解码分离下 UCM 的两种站位：集中式共享存储交接 vs 点对点 Mooncake 直传 + 预填充侧前缀复用</title>
+<desc>对比集中式 PD（P、D 均挂 UCMConnector，经共享存储 2 趟搬运 128 MiB）与 P2P PD（P 同时挂 MooncakeConnectorV1 与 UCM，当次状态 1 趟 64 MiB 直传 D，UCM 仅管 P 侧前缀复用）。</desc>
+<defs>
+  <marker id="uc-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#9a4b86"/>
+  </marker>
+  <marker id="uc-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4c65b6"/>
+  </marker>
+  <marker id="uc-indigo-rev" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M9 1.5L1.5 5L9 8.5Z" fill="#4c65b6"/>
+  </marker>
+</defs>
+
+<text x="16" y="28" font-size="15.5" font-weight="700" fill="#17211f">预填充/解码（PD）分离时 UCM 站在哪：分清“跨请求前缀复用”与“当次预填充→解码交接”</text>
+
+<!-- ==================== LEFT: CENTRALIZED PD ==================== -->
+<rect x="14" y="44" width="428" height="390" rx="10" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1.4"/>
+<text x="228" y="69" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">集中式分离 · 共享存储兼做交接点</text>
+<text x="228" y="88" text-anchor="middle" font-size="12" fill="#66716d">预填充与解码两端均挂 UCM 连接器（共用同一份配置）</text>
+
+<!-- P Node (Left) -->
+<rect x="30" y="104" width="180" height="84" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="120" y="127" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">预填充节点（P）</text>
+<text x="120" y="149" text-anchor="middle" font-size="12" fill="#17211f">挂 UCM 连接器</text>
+<text x="120" y="170" text-anchor="middle" font-size="12" fill="#4d5652">算完提交异步保存</text>
+
+<!-- D Node (Right) -->
+<rect x="246" y="104" width="180" height="84" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<text x="336" y="127" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">解码节点（D）</text>
+<text x="336" y="149" text-anchor="middle" font-size="12" fill="#17211f">挂 UCM 连接器</text>
+<text x="336" y="170" text-anchor="middle" font-size="12" fill="#936300">查可见前缀 + 补算尾部</text>
+
+<!-- Arrows P -> Shared Storage -> D -->
+<path d="M120 188V238" fill="none" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#uc-plum)"/>
+<path d="M336 240V190" fill="none" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#uc-plum)"/>
+<text x="110" y="218" text-anchor="end" font-size="12" font-weight="700" fill="#7a3a6a">① 写 64 MiB</text>
+<text x="346" y="218" text-anchor="start" font-size="12" font-weight="700" fill="#7a3a6a">② 读 64 MiB</text>
+
+<!-- Shared Storage -->
+<rect x="46" y="242" width="364" height="68" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+<text x="228" y="267" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">UCM 共享持久存储（3FS / 共享文件等）</text>
+<text x="228" y="290" text-anchor="middle" font-size="12" fill="#17211f">唯一交接介质：已落盘可见的前缀块才能被解码端查到</text>
+
+<!-- Centralized Ledger -->
+<rect x="30" y="324" width="396" height="96" rx="7" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="46" y="346" font-size="12.5" font-weight="700" fill="#17211f">流量账：2 趟搬运 = 128 MiB（以 64 MiB 状态计）</text>
+<text x="46" y="368" font-size="12" fill="#7a3a6a">注意：示例代理仅按先后转发，不查存储持久化写完回执</text>
+<text x="46" y="389" font-size="12" fill="#66716d">在途未可见块、不足整块或保留尾部均由解码端自行重算</text>
+<text x="46" y="408" font-size="12" fill="#3a4f93">优势：预填充与解码完全解耦，集中式示例显式关逐层传输</text>
+
+<!-- ==================== RIGHT: P2P PD ==================== -->
+<rect x="458" y="44" width="428" height="390" rx="10" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.4"/>
+<text x="672" y="69" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">点对点直传（P2P）· Mooncake 直传 + 预填充前缀池</text>
+<text x="672" y="88" text-anchor="middle" font-size="12" fill="#66716d">预填充端双挂连接器（Mooncake + UCM）；解码端只挂 Mooncake</text>
+
+<!-- P Node (Left in P2P) -->
+<rect x="474" y="104" width="172" height="84" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="560" y="127" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">预填充节点（P）</text>
+<text x="560" y="149" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">Mooncake + UCM</text>
+<text x="560" y="170" text-anchor="middle" font-size="12" fill="#4d5652">多连接器组合挂载</text>
+
+<!-- Direct P2P Mooncake Link -->
+<line x1="646" y1="146" x2="696" y2="146" stroke="#9a4b86" stroke-width="2" marker-end="url(#uc-plum)"/>
+<text x="672" y="124" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">1 趟直传</text>
+<text x="672" y="166" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#7a3a6a">64 MiB</text>
+
+<!-- D Node (Right in P2P) -->
+<rect x="698" y="104" width="172" height="84" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<text x="784" y="127" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">解码节点（D）</text>
+<text x="784" y="149" text-anchor="middle" font-size="12" fill="#17211f">Mooncake 连接器</text>
+<text x="784" y="170" text-anchor="middle" font-size="12" fill="#936300">只挂直传连接器接收</text>
+
+<!-- Bidirectional Prefix Reuse between P and UCM -->
+<line x1="560" y1="190" x2="560" y2="238" stroke="#4c65b6" stroke-width="1.8" marker-start="url(#uc-indigo-rev)" marker-end="url(#uc-indigo)"/>
+<text x="572" y="219" text-anchor="start" font-size="12" font-weight="700" fill="#3a4f93">查/存公共前缀</text>
+
+<!-- UCM Prefix Store (P side only) -->
+<rect x="474" y="242" width="236" height="68" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+<text x="592" y="267" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">UCM 前缀存储（仅服务预填充端）</text>
+<text x="592" y="290" text-anchor="middle" font-size="12" fill="#17211f">帮下次同开头请求少算一段</text>
+
+<rect x="722" y="242" width="148" height="68" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="796" y="270" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">解码端不接 UCM</text>
+<text x="796" y="291" text-anchor="middle" font-size="12" fill="#66716d">无外部存储开销</text>
+
+<!-- P2P Ledger -->
+<rect x="474" y="324" width="396" height="96" rx="7" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="490" y="346" font-size="12" font-weight="700" fill="#17211f">流量账：当次状态 1 趟直传 = 64 MiB（大规模专家并行 EP）</text>
+<text x="490" y="368" font-size="12" fill="#065f56">预填充先从 UCM 取回共享前缀，再经 Mooncake 发给解码端</text>
+<text x="490" y="389" font-size="12" fill="#66716d">示例默认在预填充侧开逐层传输；适合同构低时延部署</text>
+<text x="490" y="408" font-size="12" fill="#7a3a6a">v0.30.0 仓内仅留薄转发壳（声明混合缓存接口 SupportsHMA）</text>
+
+<!-- Bottom Invariant Strip -->
+<rect x="14" y="448" width="872" height="38" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="472" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">核对铁律：集中式靠共享存储管前缀与交接（2 趟）；点对点直传（P2P）由 Mooncake 直传（1 趟）、UCM 仅管预填充复用</text>
+</svg>

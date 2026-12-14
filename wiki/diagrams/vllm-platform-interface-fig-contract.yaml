@@ -1,0 +1,14 @@
+mode: native-svg
+id: vllm-platform-interface-fig-contract
+caption: >-
+  上游 Platform 惰性仲裁决策树与四版本接口规模：左侧画出首次访问当前平台单例时的决策流程（先看是否显式指定 CPU 目标直通 → 再同轮探测 5 个内置硬件候选与所有外部硬件插件 → 先按外部插件激活数 1 / ≥2 / 0 仲裁，无外部激活再看内置 1 / ≥2 / 0 → 均无激活时退回兜底占位类 UnspecifiedPlatform）；右侧对照英伟达 CUDA 与昇腾 NPU 对同一组启动问题的回答，底部以比例条展示四版本窗口内 Platform 接口方法数（84 → 89 → 93 → 95）与上游调用行数的持续扩张。
+size: [900, 536]
+pins:
+  - source: 'vllm@ced6857a:vllm/platforms/__init__.py#L233-L320'
+    symbols: [resolve_current_platform_cls_qualname, _current_platform]
+  - source: 'vllm@ced6857a:vllm/platforms/interface.py#L134-L160'
+    symbols: [Platform]
+  - source: 'vllm@ced6857a:vllm/platforms/interface.py#L506-L586'
+    symbols: [get_device_total_memory, pre_register_and_update, check_and_update_config]
+  - source: 'vllm@ced6857a:vllm/platforms/interface.py#L1065-L1075'
+    symbols: [get_device_communicator_cls]

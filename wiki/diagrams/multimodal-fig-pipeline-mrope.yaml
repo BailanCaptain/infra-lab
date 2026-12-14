@@ -1,0 +1,12 @@
+mode: native-svg
+id: multimodal-fig-pipeline-mrope
+caption: >-
+  多模态请求从图像切块（448×448 → 256 token）经 _merge_multimodal_embeddings 原地覆写占位槽，到 M-RoPE [16,24,24] / 交错三维频段注入，并在底部对比 ViT 在 weights 模式（54–64 次层内 All-Reduce）与 data 模式（0 次内部同步 + 出口单次 All-Gather）的跨卡通信结构。
+size: [900, 516]
+pins:
+  - source: vllm@ced6857a:vllm/model_executor/models/utils.py#L689-L725
+    symbols: [_merge_multimodal_embeddings, inputs_embeds, multimodal_embeddings, is_multimodal]
+  - source: vllm@ced6857a:vllm/model_executor/models/vision.py#L295-L325
+    symbols: [run_dp_sharded_vision_model, tensor_model_parallel_all_gather]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L601-L683
+    symbols: [AscendMRotaryEmbedding, forward_triton, triton_mrope, npu_mrope, mrope_section]

@@ -1,0 +1,19 @@
+mode: native-svg
+id: vllm-ascend-repo-map-fig-v030-subsystems
+caption: >-
+  两仓目录架构地图：左侧上游 vllm/（引擎主循环、调度与块池、多卡分发）经插件扩展口接入右侧 vllm_ascend/ 四层子系统（启动与芯片档案、单卡执行中枢、定制模型与算子、多卡通信与运行观测）及底部根目录 csrc/ 昇腾核函数底座，并标明四版本目录演进（v0.30.0 36 项 → v0.32.0rc 37 项移入 worker/v1/ 回退并默认二代运行器 → v0.34.0 与 main 38 项，物理移除 worker/v1/ 与顶层 eplb/）。
+size: [900, 500]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L218-L401'
+    symbols:
+      - HardwareProfile
+      - get_current_hardware_profile
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ec_manager/score_ec_manager.py#L24-L45'
+    symbols:
+      - ScoreEncoderCacheConfig
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L135-L155'
+    symbols:
+      - NPUModelRunner
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/__init__.py#L75-L98'
+    symbols:
+      - Glm5NextForCausalLM

@@ -1,0 +1,60 @@
+pageId: npu-platform
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本均延续 HardwareProfile 硬件画像分流与守卫式总显存查询（参数解析早于设备初始化，未显式传参的在线服务默认落入 2048 档）；核心演进是运行器从 v0.30.0 默认 MRV1，经 v0.32.0rc 入口补丁默认翻转至 MRV2（含 7 项回退黑名单）并在选后端后加入 KV 缓存精度强校验，到 v0.34.0/main 彻底移除 MRV1 并新增 native_weight_formats 硬件权重清单。
+matrix:
+  - aspect: 运行器默认代际（MRV1 → MRV2）
+    cells:
+      releases/v0.30.0: "默认一代运行器 MRV1（须显式设 `VLLM_USE_V2_MODEL_RUNNER=1` 才切 MRV2）；DeepSeek V4.1 在 A5 上强制要求 MRV2"
+      releases/v0.32.0rc: "入口首行调 `apply_v2_model_runner_config_patch()` 默认切至 MRV2；设 `VLLM_USE_V2_MODEL_RUNNER=0` 或命中 7 项黑名单（如视觉编码器图、`draft_model`/`ngram`/`suffix` 投机、`p-eagle`）时自动退回 MRV1 [C2][C3]"
+      releases/v0.34.0: "物理删除 MRV1 路径，移除入口补丁与 `_validate_model_runner_config`，全量收敛至 MRV2 [C5]"
+      main: "同 `v0.34.0`，全量 MRV2"
+  - aspect: check_and_update_config 入口与前置校验
+    cells:
+      releases/v0.30.0: "L478 起执行 7 项前置校验（runner、indexer PP、路由回放、PCP/DCP、草稿 DCP、parallel、engram），MRV1 下拒绝 `PCP > 1`"
+      releases/v0.32.0rc: "L574 起先打 MRV2 补丁与 `sync_v2_extra_kwargs`，兼容恢复 `compress_ratios`，移除路由回放前置校验并新增 `_validate_aux_output_config`"
+      releases/v0.34.0: "L758 起新增 `_normalize_sleep_backend`、`_validate_target_dcp_config`、`_validate_deepseek_v41_adaptive_config` 与 `_validate_direct_reload_config`"
+      main: "同 `v0.34.0`，延续 L758 全套 MRV2 校验链"
+  - aspect: 硬件画像分流（A2 / A3 / Ascend 950 A5 / 310P）
+    cells:
+      releases/v0.30.0: "统一按 `HardwareProfile` 派发：`A2/A3/A5` 用 `NPUWorker`，`310P` 用 `NPUWorker310` 与兼容注意力/量化族；仅 `A5`（Ascend 950）支持 `FP8_ATTENTION` 与 `FP8_OPTIMIZED` 适配器"
+      releases/v0.32.0rc: "延续四芯片画像分流与仅 `A5` 放行 `FP8_ATTENTION`"
+      releases/v0.34.0: "新增 `native_weight_formats` 清单：`310P` 仅支持 16 位浮点 BF16/FP16 与 8 位整型 INT8，`A2/A3` 增 4 位整型 INT4，`A5`（Ascend 950）增 8 位浮点 FP8、昇腾混合 8 位浮点 HiF8 与微缩放浮点 MXFP8/MXFP4 [C6]"
+      main: "延续 `native_weight_formats`；`310P` 画像新增 `HardwareCapability.NPU_TOP_K_TOP_P` 采样算子能力 [C7]"
+  - aspect: 注意力后端选择与 KV 缓存精度门控
+    cells:
+      releases/v0.30.0: "通用接口按 `(use_mla, use_sparse, use_compress)` 查表，`310P` 走兼容表，FA3 仅在未开 PCP 且开启 RL 训推一致性时启用"
+      releases/v0.32.0rc: "在 `get_attn_backend_cls` 查表后立即核对 `supported_kv_cache_dtypes`（不支持则直接抛 `ValueError`），并新增 `_validate_flash_attn_backend` 与 `_validate_minimax_ecosystem_fa3` 分支 [C1]"
+      releases/v0.34.0: "延续后端 `supports_kv_cache_dtype` 强校验与 `_validate_flash_attn_backend`，并将生态 FA3 校验重命名为 `_validate_flash_attn_npu_3` [C4]"
+      main: "同 `v0.34.0`，延续后端 KV 精度门控与多代 FA 分支"
+  - aspect: 总显存守卫查询与默认 2048 预算回落
+    cells:
+      releases/v0.30.0: "`get_device_total_memory` 在 `torch.npu` 初始化前抛 `NotImplementedError`，初始化后读 `mem_get_info`；参数解析早于初始化，在线服务默认落 `2048` 档"
+      releases/v0.32.0rc: "延续守卫式查询与未显式传参回落 `2048` 档"
+      releases/v0.34.0: "延续守卫式查询；上游三档表新增 GB10 降小档判定，昇腾早期拒答仍落 `2048` 档"
+      main: "延续守卫式查询与上游 `get_batch_defaults` 异常归零回落 `2048` 档 [C8]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 时，运行器默认由 MRV1 自动翻转为 MRV2，且 `get_attn_backend_cls` 新增后端 `supported_kv_cache_dtypes` 强校验（不兼容的 `--kv-cache-dtype` 会在建层期直接报错）；若业务依赖多模态视觉图、`draft_model` / `ngram` / `suffix` 投机解码或 `p-eagle`，`v0.32.0rc` 会自动按黑名单退回 MRV1（也可显式设 `VLLM_USE_V2_MODEL_RUNNER=0`）。
+  - 升级至 `v0.34.0` / `main` 后 MRV1 已彻底删除，无法再通过环境变量回退一代运行器，迁移前必须核对所有特性在 MRV2 下的可用性。
+  - 历史双机 GLM-5.3-Flash（`db701c1f`）的 `640` 块长豁免、`index_topk` 精度覆写与旧版 `DP + PCP` 拦截案例已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L265-L345"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L574-L645"
+  - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L69-L149"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L413-L510"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L758-L844"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L362-L545"
+  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L477-L505"
+  - "vllm@c410543d:vllm/engine/arg_utils.py#L3003-L3060"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

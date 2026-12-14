@@ -1,0 +1,60 @@
+pageId: acl-graph
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  v0.30.0 已齐备 ACLGraphWrapper、BreakableACLGraphWrapper、updatable_graph 与 XliteWorker 并在录图后输出扣除 150 MiB 余量的推荐 KV 字节预算；v0.32.0rc 默认切至 MRV2 的 ModelAclGraphManager；v0.34.0 与 main 物理删除 worker/v1/、支持拆分后的 prefill/decode 捕获尺寸，并取消了 PIECEWISE / FULL_AND_PIECEWISE 对 npugraph_ex 的静默关闭（同时明确文档化 TASK_QUEUE_ENABLE=2 与录图冲突）。
+matrix:
+  - aspect: 图捕获执行器与三大图路径
+    cells:
+      releases/v0.30.0: "齐备 `ACLGraphWrapper`、`updatable_graph`、`BreakableACLGraphWrapper` 与 `XliteWorker`；默认走 MRV1，MRV2 可选"
+      releases/v0.32.0rc: "默认切换 MRV2 `ModelAclGraphManager`（`worker/v2/aclgraph_utils.py`）统一管理整图与可更新图，MRV1 退至 `worker/v1/` 兜底 [C1]"
+      releases/v0.34.0: "`worker/v1/` 物理删除，全面收敛至 MRV2 `ModelAclGraphManager` 与三大图路径 [C4]"
+      main: "同 `v0.34.0`"
+  - aspect: 分段图与 `npugraph_ex` 融合联动 + 捕获尺寸字段
+    cells:
+      releases/v0.30.0: "仅 `FULL` / `FULL_DECODE_ONLY` 保留 `enable_npugraph_ex`、`static_kernel` 与 `super_kernel`；`PIECEWISE` 与默认 `FULL_AND_PIECEWISE` 启动期静默将三项置 `False`"
+      releases/v0.32.0rc: "延续 `PIECEWISE` / `FULL_AND_PIECEWISE` 静默关闭 `npugraph_ex` 行为"
+      releases/v0.34.0: "移除静默关闭：`PIECEWISE` 与 `FULL_AND_PIECEWISE` 改为保留每段 `npugraph_ex` 编译优化与融合 pass；支持拆分 `prefill_cudagraph_capture_token_sizes` [C5]"
+      main: "延续分段保留 `npugraph_ex` 与拆分捕获尺寸逻辑 [C8]"
+  - aspect: 可更新图（`updatable_graph`）、回放前同步与 `TASK_QUEUE_ENABLE=2`
+    cells:
+      releases/v0.30.0: "非 `enable_enpu`、非 eagle 合图的 `FULL` 路径先 `current_stream().synchronize()` 再进 `_updatable_graph_replay`（先 replay 后 update）；保留 `207008` / `Alloc sq cq fail` 诊断"
+      releases/v0.32.0rc: "延续先流同步再回放与旧 HDK 诊断"
+      releases/v0.34.0: "延续同一同步与可更新图时序 [C3]；调优指南明确文档化 `torch_npu` 录图限制：`TASK_QUEUE_ENABLE=2` 与 NPU 录图互斥（抛 `RuntimeError`，须用 `1` 或 `0`）[S6]"
+      main: "延续同一时序与 `TASK_QUEUE_ENABLE=2` 限制 [C7]；开启 `--enable-fault-tolerance` 时强制 `TASK_QUEUE_ENABLE=0`"
+  - aspect: 录图显存余量与 150 MiB 推荐预算日志
+    cells:
+      releases/v0.30.0: "捕获显存来自 $F - u \\times T$ 余量；未在 `capture_model()` 抛异常时汇总 `non_kv_memory` 扣 `150 MiB` 打印建议值（日志误印 `--kv-cache-memory=`，正式 CLI 为 `--kv-cache-memory-bytes`）"
+      releases/v0.32.0rc: "延续 `non_kv_memory` 扣 `150 MiB` 推荐预算输出 [C2]"
+      releases/v0.34.0: "延续推荐预算公式，并纳入拆分捕获尺寸与 `_get_gpu_memory_utilization()`"
+      main: "同 `v0.34.0`"
+  - aspect: 视觉编码器图（`cudagraph_mm_encoder`）
+    cells:
+      releases/v0.30.0: "通用多路径预算；NPU V1 使用 `EncoderAclGraphManager`，拒绝非空 `capture axes` 抛 `NotImplementedError`；MRV2 分开判断视觉与语言图入口"
+      releases/v0.32.0rc: "默认切入 MRV2 后视觉与语言图捕获入口独立判断"
+      releases/v0.34.0: "延续 MRV2 视觉图独立捕获入口，Qwen3-VL 裁剪仍置空图模态"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - **最容易忽略的默认行为变化（`v0.30.0 / v0.32.0rc → v0.34.0+`）**：`v0.30.0` 下如果不传 `--compilation-config`，默认 `FULL_AND_PIECEWISE` 会静默关闭 `enable_npugraph_ex`；升级到 `v0.34.0` 或 `main` 后，`PIECEWISE` 与 `FULL_AND_PIECEWISE` 已改为保留逐段 `npugraph_ex` 编译优化与融合 pass。
+  - 从 `v0.30.0` 升至 `v0.32.0rc+` 后，图捕获管理器默认切至 `worker/v2/aclgraph_utils.py` 的 `ModelAclGraphManager`（`v0.34.0` 起 `worker/v1/` 已物理删除）。
+  - 历史双机 16 卡 `GLM-5.3-Flash` 的 `FULL_DECODE_ONLY` 7 档宽度、历史回放前同步与未实现视觉图协议边界已独立归档至 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md#持久缓冲刷新aclgraph-分档捕获与-npugraph_ex-图融合)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/aclgraph_utils.py#L1-L140"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L990-L1060"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L230-L325"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/aclgraph_utils.py#L84-L245"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1676-L1755"
+  - "vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L106-L110"
+  - "vllm-ascend@d9945916:vllm_ascend/compilation/acl_graph.py#L230-L325"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1747-L1826"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

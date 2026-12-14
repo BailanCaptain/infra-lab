@@ -1,0 +1,33 @@
+layout: figure
+id: glm-flash-mtp-flow
+caption: MTP 将两路输入分别处理后拼接，再经过一个预测层。启用 is_rot_used 时，隐藏输入先经 rot 再做 hnorm；这里两个固定 W8A8 配方都启用它。下一遍接收的是预测层后 RMSNorm 的隐藏向量和本遍选出的 token；候选数量由部署配置决定。
+size: [880, 570]
+items:
+  - { at: [30, 66], size: [260, 74], text: 下一词元的词向量, sub: 词向量归一化, tone: token }
+  - { at: [30, 208], size: [260, 74], text: 上一位置的隐藏向量, sub: 正交旋转 → 隐藏态归一化, tone: token }
+  - { at: [350, 136], size: [260, 74], text: 拼接投影降维, sub: 词向量在前，8192 → 4096, tone: weight }
+  - { at: [350, 252], size: [260, 70], text: 预测层：稀疏 MLA → MoE, sub: 单条残差流，随后张量并行合并, tone: weight }
+  - { at: [350, 364], size: [260, 58], text: 均方根归一化, sub: 此处的隐藏向量供下一遍使用, tone: weight }
+  - { at: [650, 364], size: [200, 58], text: 乘主模型词表输出投影, sub: 得到词表候选打分, tone: weight }
+  - { at: [650, 478], size: [200, 66], text: 取最高分候选词元, sub: 候选数量已满？, style: plain }
+  - { at: [350, 478], size: [260, 66], text: 是：交给主模型验证, tone: token }
+links:
+  - { from: [290, 103], to: [350, 158], via: [[320, 103], [320, 158]] }
+  - { from: [290, 245], to: [350, 188], via: [[332, 245], [332, 188]] }
+  - { from: [480, 210], to: [480, 252] }
+  - { from: [480, 322], to: [480, 364] }
+  - { from: [610, 393], to: [650, 393] }
+  - { from: [750, 422], to: [750, 478] }
+  - { from: [650, 511], to: [610, 511] }
+  - { from: [850, 511], to: [160, 66], via: [[866, 511], [866, 32], [160, 32]], tone: token }
+  - { from: [350, 393], to: [160, 282], via: [[160, 393]], tone: token, dashed: true }
+texts:
+  - { at: [480, 20], text: 否：位置 +1，候选成为新输入, anchor: middle, size: 14, tone: token }
+  - { at: [42, 437], text: 虚线：反馈隐藏向量, size: 14, tone: token }
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/models/glm5_next_mtp.py#L94-L191
+    symbols: [hnorm, enorm, eh_proj, mtp_block, shared_head, compute_logits]
+  - source: vllm-ascend@db701c1f:vllm_ascend/spec_decode/llm_base_proposer.py#L589-L596
+    symbols: [lm_head]
+  - source: vllm-ascend@db701c1f:vllm_ascend/spec_decode/llm_base_proposer.py#L1173-L1454
+    symbols: [_run_merged_draft, argmax]

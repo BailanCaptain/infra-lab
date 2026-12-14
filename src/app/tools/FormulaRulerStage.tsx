@@ -1,0 +1,509 @@
+import type { ReactNode } from "react";
+import type { FormulaRulerMode } from "../../content/wiki/toolFence";
+import { fmtBytes } from "../../sim/modelspec/analyze";
+import {
+  type AscendCalcCardId,
+  type DeployPlanReport,
+  GIB,
+  getPerRankKvHeadLayout,
+  KIB,
+  MIB,
+} from "../../sim/modelspec/deployCalculator";
+import type { AttentionSpec, MlpSpec, ModelSpec } from "../../sim/modelspec/types";
+import { selectMoeCommMethod } from "../../sim/rules/moeComm";
+import {
+  RULER_TP_OPTIONS,
+  type RulerMaxModelLen,
+  type RulerTpSize,
+  type RulerWeightPrecision,
+  type TargetMachineState,
+} from "./targetMachineStore";
+
+export function formatFormulaRulerTitle(rawTitle: string | undefined): string {
+  const cleaned = (rawTitle ?? "").replace(/^随文活体算例标尺(?:\s*[·•\-—:：]\s*)?/, "").trim();
+  return cleaned ? `动手代入算一算 · ${cleaned}` : "动手代入算一算";
+}
+
+function fmtGiB(bytes: number): string {
+  return `${(bytes / GIB).toFixed(2)} GiB`;
+}
+
+function fmtKiB(bytes: number): string {
+  return `${(bytes / KIB).toFixed(2)} KiB`;
+}
+
+function getPrimaryAttn(spec: ModelSpec): AttentionSpec {
+  const full = spec.layers.find((l) => l.attention.kind !== "linear_kda");
+  return (full ?? spec.layers[0])!.attention;
+}
+
+function findFirstMoe(spec: ModelSpec): { moe: Extract<MlpSpec, { kind: "moe" }>; layers: number } | null {
+  let moe: Extract<MlpSpec, { kind: "moe" }> | null = null;
+  let layers = 0;
+  for (const l of spec.layers) {
+    if (l.mlp.kind === "moe") {
+      layers += 1;
+      if (!moe) moe = l.mlp;
+    }
+  }
+  return moe ? { moe, layers } : null;
+}
+
+function PillGroup<T extends string | number>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T | null;
+  onChange: (next: T) => void;
+}) {
+  return (
+    <div className="fr-control-group">
+      <span className="fr-control-label">{label}</span>
+      <fieldset className="wt-segmented fr-seg-fieldset" aria-label={label}>
+        {options.map((opt) => (
+          <button
+            key={String(opt.value)}
+            type="button"
+            className={`wt-seg-btn${value === opt.value ? " is-active" : ""}`}
+            style={{ fontVariantNumeric: "tabular-nums" }}
+            aria-pressed={value === opt.value}
+            onClick={() => onChange(opt.value)}
+          >
+            {opt.label}
+          </button>
+        ))}
+      </fieldset>
+    </div>
+  );
+}
+
+export interface FormulaPrimaryControlsProps {
+  mode: FormulaRulerMode;
+  activePresetId: string | null;
+  state: TargetMachineState;
+  onSelectPreset: (id: string) => void;
+  onSelectTp: (tp: RulerTpSize) => void;
+  onSelectMaxLen: (len: RulerMaxModelLen) => void;
+  onSelectPrecision: (prec: RulerWeightPrecision) => void;
+  onSelectCard: (cardId: AscendCalcCardId) => void;
+  onSelectU: (u: number) => void;
+}
+
+const TP_PILLS = RULER_TP_OPTIONS.map((tp) => ({ value: tp, label: `TP=${tp}` }));
+const EP_PILLS = RULER_TP_OPTIONS.map((tp) => ({ value: tp, label: `${tp}卡` }));
+const LEN_PILLS: readonly { value: RulerMaxModelLen; label: string }[] = [
+  { value: 4096, label: "4K" },
+  { value: 32768, label: "32K" },
+  { value: 131072, label: "128K" },
+];
+const U_PILLS: readonly { value: number; label: string }[] = [
+  { value: 0.85, label: "0.85" },
+  { value: 0.9, label: "0.90 推荐" },
+  { value: 0.92, label: "0.92 默认" },
+  { value: 0.95, label: "0.95" },
+];
+const CARD_PILLS: readonly { value: AscendCalcCardId; label: string }[] = [
+  { value: "a2-32g", label: "A2 32G" },
+  { value: "a2-64g", label: "A2 64G" },
+  { value: "a3-die64g", label: "A3 64G" },
+  { value: "950dt-128g", label: "A5 144G" },
+];
+
+export function FormulaPrimaryControls({
+  mode,
+  activePresetId,
+  state,
+  onSelectPreset,
+  onSelectTp,
+  onSelectMaxLen,
+  onSelectPrecision,
+  onSelectCard,
+  onSelectU,
+}: FormulaPrimaryControlsProps) {
+  return (
+    <div className="fr-primary-bar" data-testid="formula-ruler-primary-controls">
+      {mode === "kv-token-bytes" && (
+        <>
+          <PillGroup
+            label="模型"
+            value={activePresetId}
+            options={[
+              { value: "qwen3-8b", label: "Qwen3-8B" },
+              { value: "qwen3-30b-a3b", label: "Qwen3-30B-A3B" },
+              { value: "deepseek-v3-mla", label: "DeepSeek-V3" },
+            ]}
+            onChange={onSelectPreset}
+          />
+          <PillGroup label="上下文" value={state.maxModelLen} options={LEN_PILLS} onChange={onSelectMaxLen} />
+          <PillGroup label="并行" value={state.tpSize} options={TP_PILLS} onChange={onSelectTp} />
+        </>
+      )}
+
+      {mode === "gqa-ratio" && (
+        <>
+          <PillGroup
+            label="对比模型"
+            value={activePresetId}
+            options={[
+              { value: "qwen3-8b", label: "Qwen3-8B (32Q:8KV)" },
+              { value: "qwen3-30b-a3b", label: "Qwen3-30B-A3B (32Q:4KV)" },
+            ]}
+            onChange={onSelectPreset}
+          />
+          <PillGroup
+            label="张量并行（试拉到超 KV 头数）"
+            value={state.tpSize}
+            options={TP_PILLS}
+            onChange={onSelectTp}
+          />
+        </>
+      )}
+
+      {mode === "mla-compression" && (
+        <>
+          <PillGroup
+            label="切换对照"
+            value={activePresetId}
+            options={[
+              { value: "qwen3-8b", label: "Qwen3-8B (GQA)" },
+              { value: "deepseek-v3-mla", label: "DeepSeek-V3 (MLA)" },
+            ]}
+            onChange={onSelectPreset}
+          />
+          <PillGroup
+            label="张量并行（观察切头 vs 复制）"
+            value={state.tpSize}
+            options={TP_PILLS}
+            onChange={onSelectTp}
+          />
+        </>
+      )}
+
+      {mode === "tp-shard-comm" && (
+        <>
+          <PillGroup label="张量并行" value={state.tpSize} options={TP_PILLS} onChange={onSelectTp} />
+          <PillGroup
+            label="权重精度"
+            value={state.weightPrecision}
+            options={[
+              { value: "bf16", label: "BF16" },
+              { value: "w8a8", label: "W8A8" },
+            ]}
+            onChange={onSelectPrecision}
+          />
+          <PillGroup
+            label="模型"
+            value={activePresetId}
+            options={[
+              { value: "qwen3-8b", label: "Qwen3-8B" },
+              { value: "qwen3-30b-a3b", label: "Qwen3-30B-A3B" },
+            ]}
+            onChange={onSelectPreset}
+          />
+        </>
+      )}
+
+      {mode === "moe-ep-dispatch" && (
+        <>
+          <PillGroup label="卡数 / EP" value={state.tpSize} options={EP_PILLS} onChange={onSelectTp} />
+          <PillGroup
+            label="MoE 模型"
+            value={activePresetId}
+            options={[
+              { value: "qwen3-30b-a3b", label: "Qwen3-30B-A3B" },
+              { value: "deepseek-v3-mla", label: "DeepSeek-V3" },
+            ]}
+            onChange={onSelectPreset}
+          />
+          <PillGroup
+            label="昇腾卡型"
+            value={state.cardId}
+            options={[
+              { value: "a2-64g", label: "A2" },
+              { value: "a3-die64g", label: "A3" },
+              { value: "950dt-128g", label: "A5" },
+            ]}
+            onChange={onSelectCard}
+          />
+        </>
+      )}
+
+      {mode === "cold-start-budget" && (
+        <>
+          <PillGroup label="昇腾卡型" value={state.cardId} options={CARD_PILLS} onChange={onSelectCard} />
+          <PillGroup
+            label="显存比例 u"
+            value={state.gpuMemoryUtilization}
+            options={U_PILLS}
+            onChange={onSelectU}
+          />
+          <PillGroup label="TP" value={state.tpSize} options={TP_PILLS} onChange={onSelectTp} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Tok({ tone = "kv", children }: { tone?: "kv" | "weight" | "comm" | "accent"; children: ReactNode }) {
+  return (
+    <span className={`fr-tok is-${tone}`} style={{ fontVariantNumeric: "tabular-nums" }}>
+      {children}
+    </span>
+  );
+}
+
+export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; plan: DeployPlanReport }) {
+  const { spec, inputSummary, fourQuestions, wave4Arch, stages, roofline } = plan;
+  const q2 = fourQuestions.q2Capacity;
+  const attn = getPrimaryAttn(spec);
+  const tp = inputSummary.tpSize;
+  const kvElemBytes = inputSummary.kvCacheDtype === "int8" ? 1 : 2;
+  const layers = inputSummary.localLayersPerRank;
+
+  let equation: ReactNode;
+  let takeaway: string;
+
+  if (mode === "kv-token-bytes") {
+    const isPureLinear = attn.kind === "linear_kda";
+    const csa2 = wave4Arch.csa2?.indexerBytesPerTokenPerLayer ?? 0;
+    const perLayer = isPureLinear
+      ? 0
+      : wave4Arch.mla
+        ? wave4Arch.mla.latentBytesPerTokenPerLayer + csa2
+        : 2 * getPerRankKvHeadLayout(attn, tp).localKvDim * kvElemBytes + csa2;
+    equation = isPureLinear ? (
+      <>
+        <span>纯线性 KDA 分页 KV = </span>
+        <Tok tone="kv">0 B/tok</Tok>
+        <span className="fr-op">｜</span>
+        <span>固定状态 = </span>
+        <Tok tone="weight">{fmtGiB(q2.perSeqFixedLinearStateBytes)} / 并发</Tok>
+      </>
+    ) : wave4Arch.mla ? (
+      <>
+        <span>单层 1 token = </span>
+        <Tok tone="kv">
+          ({wave4Arch.mla.kvLoraRank}+{wave4Arch.mla.qkRopeHeadDim})×{kvElemBytes}B
+          {csa2 > 0 ? `+${csa2}B` : ""}
+        </Tok>
+        <span className="fr-op"> = </span>
+        <strong className="fr-eq-result">{perLayer.toLocaleString("en-US")} B</strong>
+        <span className="fr-op"> × {layers}层 = </span>
+        <Tok tone="accent">{fmtKiB(q2.kvBytesPerTokenPerRank)}/tok</Tok>
+        <span className="fr-op"> → </span>
+        <Tok tone="weight">{(q2.kvBytesPerBlock / MIB).toFixed(3)} MiB/块</Tok>
+      </>
+    ) : (
+      <>
+        <span>单层 1 token = </span>
+        <Tok tone="kv">
+          2(K,V) × {inputSummary.localKvHeadsPerRank}头 × {attn.headDim}维 × {kvElemBytes}B
+        </Tok>
+        <span className="fr-op"> = </span>
+        <strong className="fr-eq-result">{perLayer.toLocaleString("en-US")} B</strong>
+        <span className="fr-op"> × {layers}层 = </span>
+        <Tok tone="accent">{fmtKiB(q2.kvBytesPerTokenPerRank)}/tok</Tok>
+        <span className="fr-op"> → </span>
+        <Tok tone="weight">{(q2.kvBytesPerBlock / MIB).toFixed(3)} MiB/块</Tok>
+      </>
+    );
+    const linearExhausted =
+      q2.kvPoolPointBytes > 0 &&
+      q2.totalFixedLinearStateBytes > 0 &&
+      q2.kvBytesPerBlock > 0 &&
+      q2.usableBlocksPoint === 0;
+    takeaway = linearExhausted
+      ? `总 KV 池 ${fmtGiB(q2.kvPoolPointBytes)} 已被 KDA 固定线性状态占满（剩余分页 0 块）；需调小并发上限或扩卡。`
+      : q2.kvPoolPointBytes > 0
+        ? `当前 ${plan.card.shortName}（TP=${tp}、u=${inputSummary.gpuMemoryUtilization.toFixed(2)}）剩余 KV 池 ${fmtGiB(q2.kvPoolPointBytes)}，每卡约可装 ${q2.totalKvTokenSlotsPoint.toLocaleString("en-US")} token（${Math.round(inputSummary.maxModelLen / 1024)}K 满长并发约 ${q2.maxConcurrencyPoint.toFixed(1)} 条）。`
+        : `当前 ${plan.card.shortName}（TP=${tp}）权重与开销已占满预算，没有剩余 KV 池；试着调大 TP、切 W8A8 或换大显存卡。`;
+  } else if (mode === "gqa-ratio") {
+    const nQ = attn.numHeads;
+    const nKv = wave4Arch.hasMla ? 1 : attn.numKvHeads;
+    const fullLayers = spec.layers.filter((l) => l.attention.kind !== "linear_kda").length;
+    const ratio = wave4Arch.hasMla ? wave4Arch.mla!.compressionRatio : nKv > 0 ? nQ / nKv : 1;
+    const replicated = !wave4Arch.hasMla && fullLayers > 0 && tp > nKv;
+    const replicas = replicated ? Math.ceil(tp / nKv) : 1;
+    const qDivisible = nQ % tp === 0;
+    const kvDivisible = replicated ? tp % nKv === 0 : nKv % tp === 0;
+    const headsIndivisible = !wave4Arch.hasMla && fullLayers > 0 && (!qDivisible || !kvDivisible);
+    equation =
+      fullLayers === 0 ? (
+        <>
+          <span>纯线性 KDA = </span>
+          <Tok tone="kv">0 层分页 KV</Tok>
+          <span className="fr-op"> ｜ </span>
+          <span>线性状态池 = </span>
+          <Tok tone="weight">{fmtGiB(q2.totalFixedLinearStateBytes)}</Tok>
+        </>
+      ) : (
+        <>
+          <span>压缩比 = </span>
+          <Tok tone="weight">{nQ} Q头</Tok>
+          <span className="fr-op"> ÷ </span>
+          <Tok tone="kv">{nKv} KV头</Tok>
+          <span className="fr-op"> = </span>
+          <strong className="fr-eq-result">{ratio.toFixed(1)}×</strong>
+          <span className="fr-op"> ｜ </span>
+          <span>TP={tp} 每卡 KV 头 = </span>
+          <Tok tone={headsIndivisible || replicated ? "comm" : "accent"}>
+            {headsIndivisible
+              ? `整除阻塞（TP=${tp} 无法均衡切分）`
+              : `${inputSummary.localKvHeadsPerRank} 头${replicated ? `（跨 ${replicas} 卡复制）` : "（均分）"}`}
+          </Tok>
+        </>
+      );
+    takeaway =
+      fullLayers === 0
+        ? `该模型全部为线性 KDA 注意力层，不按 token 增长分页 KV，改为按并发数固定预留线性状态。`
+        : headsIndivisible
+          ? `当前 TP=${tp} 不能整除头数（${nQ}Q : ${nKv}KV），无法直接启动，请调整 TP。`
+          : replicated
+            ? `TP=${tp} 已超过模型的 ${nKv} 个 KV 头，每张卡保底留 1 个完整 KV 头（每头被复制 ${replicas} 份），再加卡也不会减少单卡 KV 显存。`
+            : `相比同头宽 MHA，当前把单 token KV 压缩了 ${ratio.toFixed(1)}×；在 TP ≤ ${nKv} 之前，KV 头都能均分到各卡。`;
+  } else if (mode === "mla-compression") {
+    const mla = wave4Arch.mla;
+    equation = mla ? (
+      <>
+        <span>MLA 单层 = </span>
+        <Tok tone="kv">
+          (d_c={mla.kvLoraRank} + d_R={mla.qkRopeHeadDim}) × 2B
+        </Tok>
+        <span className="fr-op"> = </span>
+        <strong className="fr-eq-result">{mla.latentBytesPerTokenPerLayer.toLocaleString("en-US")} B</strong>
+        <span className="fr-op">
+          {" "}
+          vs MHA {mla.equivalentMhaBytesPerTokenPerLayer.toLocaleString("en-US")} B →{" "}
+        </span>
+        <Tok tone="accent">压缩 {mla.compressionRatio.toFixed(2)}×</Tok>
+      </>
+    ) : (
+      <>
+        <span>
+          当前 {spec.name} (TP={tp}) ={" "}
+        </span>
+        <Tok tone="kv">{fmtKiB(q2.kvBytesPerTokenPerRank)}/tok</Tok>
+        <span className="fr-op"> ｜ </span>
+        <span>DeepSeek-V3 MLA 单层 = </span>
+        <Tok tone="accent">(512+64)×2B = 1,152 B</Tok>
+      </>
+    );
+    takeaway = mla
+      ? `MLA 把每层每 token 压缩到 ${mla.latentBytesPerTokenPerLayer.toLocaleString("en-US")} B（较 128 头 MHA 省 ${((1 - 1 / mla.compressionRatio) * 100).toFixed(1)}%）；但注意纯 TP=${tp} 时共享潜向量整份复制，不随 TP 变薄。`
+      : `把 TP 从 1 切到 8 看看区别：GQA 会随 TP 把每卡 KV 头越切越薄，而 MLA 潜向量在纯 TP 下需整份复制。点上方「DeepSeek-V3 (MLA)」可直接实算。`;
+  } else if (mode === "tp-shard-comm") {
+    const arPerLayer = tp > 1 ? 2 : 0;
+    const arTotal = arPerLayer * layers;
+    const decBytes = roofline.decodeBatchSize * spec.hidden * 2;
+    equation = (
+      <>
+        <span>单卡权重 = </span>
+        <Tok tone="weight">{fmtGiB(stages[2].pointEstimateBytes)}</Tok>
+        <span className="fr-op"> (TP={tp}) ｜ </span>
+        <span>跨卡 All-Reduce = </span>
+        <Tok tone="comm">
+          {arPerLayer} 次/层 × {layers} 层 = {arTotal} 次/步
+        </Tok>
+        {tp > 1 && (
+          <>
+            <span className="fr-op"> · </span>
+            <Tok tone="accent">单次 {fmtBytes(decBytes)}</Tok>
+          </>
+        )}
+      </>
+    );
+    takeaway =
+      tp === 1
+        ? `单卡（TP=1）零跨卡通信，但全部 ${fmtGiB(stages[2].pointEstimateBytes)} 权重压在 1 张卡上；点上方「TP=2 / 4 / 8」立刻看到权重按卡摊薄、同时引入每层 2 次 All-Reduce。`
+        : `切到 TP=${tp} 后单卡权重降到 ${fmtGiB(stages[2].pointEstimateBytes)}，代价是每层 Attention 输出和 MLP 输出各做 1 次 All-Reduce（整步共 ${arTotal} 次）。`;
+  } else if (mode === "moe-ep-dispatch") {
+    const moeInfo = findFirstMoe(spec);
+    const numExperts = moeInfo?.moe.numExperts ?? 128;
+    const topK = moeInfo?.moe.topK ?? 8;
+    const localExperts = Math.ceil(numExperts / tp);
+    const comm = selectMoeCommMethod(
+      {
+        hardwareFamily: plan.card.family,
+        tpSize: tp,
+        ppSize: 1,
+        dpSize: 1,
+        pcpSize: 1,
+        isMoe: true,
+        enableExpertParallel: true,
+        numExperts,
+        numExpertsPerTok: topK,
+        maxNumBatchedTokens: inputSummary.maxNumBatchedTokens,
+        maxNumSeqs: inputSummary.maxNumSeqs,
+      },
+      plan.version,
+    );
+    equation = (
+      <>
+        <span>每卡完整专家 = </span>
+        <Tok tone="weight">{numExperts} 专家</Tok>
+        <span className="fr-op"> ÷ </span>
+        <Tok tone="accent">EP={tp}</Tok>
+        <span className="fr-op"> = </span>
+        <strong className="fr-eq-result">{localExperts} 个/卡</strong>
+        <span className="fr-op"> ｜ </span>
+        <span>每 token 激活 </span>
+        <Tok tone="kv">
+          top-{topK}（{((topK / numExperts) * 100).toFixed(1)}%）
+        </Tok>
+        <span className="fr-op"> · </span>
+        <Tok tone="comm">{tp <= 1 ? "单卡零派发" : (comm.method ?? "ALLTOALL")}</Tok>
+      </>
+    );
+    takeaway =
+      tp <= 1
+        ? `单卡无需跨卡派发；把卡数切到 2 / 4 / 8，对照「EP 开启（整份放专家）」与「EP 关闭（所有专家切成窄条）」以及 ${plan.card.family} 芯片的通信选路变化。`
+        : `EP=${tp} 时每张卡完整放 ${localExperts} 个专家（不把每个专家的 FFN 切碎），当前 ${plan.card.shortName} 自动选路为 ${comm.method ?? "ALLTOALL"}。`;
+  } else {
+    const wBytes = stages[2].pointEstimateBytes;
+    const overhead = stages[3].pointEstimateBytes + stages[4].pointEstimateBytes;
+    equation = (
+      <>
+        <span>显存预算 = </span>
+        <Tok tone="kv">
+          {fmtGiB(plan.totalHbmBytes)} × {inputSummary.gpuMemoryUtilization.toFixed(2)} ={" "}
+          {fmtGiB(plan.requestedBytes)}
+        </Tok>
+        <span className="fr-op"> − </span>
+        <Tok tone="weight">权重 {fmtGiB(wBytes)}</Tok>
+        <span className="fr-op"> − </span>
+        <Tok tone="comm">激活/系统 {fmtGiB(overhead)}</Tok>
+        <span className="fr-op"> = </span>
+        <strong className="fr-eq-result">
+          KV 池 {q2.kvPoolPointBytes > 0 ? fmtGiB(q2.kvPoolPointBytes) : "0.00 GiB (超支)"}
+        </strong>
+      </>
+    );
+    takeaway =
+      q2.kvPoolPointBytes > 0
+        ? `把 u 调高能多挤出 KV 池，但预算外留给 ACLGraph 录图的 1−u 余量（当前 ${fmtGiB(plan.unbudgetedHeadroomBytes)}）会同步变薄，建议优先守在 u=0.90。`
+        : `当前预算 ${fmtGiB(plan.requestedBytes)} 放不下权重加系统开销，请尝试调大 TP、换大显存卡或切换 W8A8 量化。`;
+  }
+
+  return (
+    <div className="fr-stage-card">
+      <div
+        className="fr-equation"
+        data-testid="formula-ruler-equation"
+        style={{ fontVariantNumeric: "tabular-nums" }}
+      >
+        {equation}
+      </div>
+      <p
+        className="fr-takeaway"
+        data-testid="formula-ruler-takeaway"
+        style={{ fontVariantNumeric: "tabular-nums" }}
+      >
+        {takeaway}
+      </p>
+    </div>
+  );
+}

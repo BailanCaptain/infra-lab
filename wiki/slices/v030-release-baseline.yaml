@@ -1,0 +1,60 @@
+pageId: v030-release-baseline
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  以 v0.30.0 为生产主基线，v0.32.0rc 起默认翻转至 MRV2（第二代模型执行器）并保留 7 项黑名单 V1 回退，v0.34.0 与 main 彻底删除 MRV1 与内置 EPLB 目录、将 A2/A3 原生分块 FP8 改为硬抛 NotImplementedError、移除 profiling_chunk_config 与 dynamic_spec_config，并为 A5（昇腾 950）恢复 RUNTIME_CUSTOM_OPS。
+matrix:
+  - aspect: 模型执行器（MRV1 → MRV2）
+    cells:
+      releases/v0.30.0: "默认仍走 **MRV1**（`patch_use_v2_model_runner.py` 返回 `False`）；仅 PCP / DeepSeek V4.1 A5 / R3（`--enable-return-routed-experts`）/ CPP+async / V2 EPLB 要求显式设 `VLLM_USE_V2_MODEL_RUNNER=1`"
+      releases/v0.32.0rc: "**默认翻转至 MRV2**（`mrv2_utils.py`）；命中 7 项黑名单特性（VL 编码器图、`draft_window_size`、`suffix`/`ngram`/`draft_model`、`dflash2` 图、`p-eagle`）或显式设 `=0` 时回退 `worker/v1` [C1]"
+      releases/v0.34.0: "**彻底删除 MRV1**（`worker/v1`、`mrv2_utils.py` 与补丁均移除）；上游 `interface.py` 对 `VLLM_USE_V2_MODEL_RUNNER=0` 直接抛 `ValueError`，设 `=1` 打印冗余告警 [C6]"
+      main: "同 `v0.34.0`，仅存 MRV2，残留 `=0` 启动即抛 `ValueError` [C8]"
+  - aspect: 原生分块 FP8 在 A2/A3 与 A5（950）的处置
+    cells:
+      releases/v0.30.0: "A5 合格层重定量为 MXFP8（约 1 B/参）；A2/A3 静默反量化回 `BF16`（显存翻倍，走普通矩阵乘）"
+      releases/v0.32.0rc: "同 `v0.30.0`，A2/A3 仍静默反量化回 `BF16`"
+      releases/v0.34.0: "`_require_fp8_weight_matmul()` 按 `HardwareProfile.native_weight_formats` 硬门控，**A2/A3 直接抛 `NotImplementedError`**；A5 新增 `fp8_mode`（`mxfp8` / `native`）[C2]"
+      main: "同 `v0.34.0`，延续 A2/A3 硬拦截原生分块 FP8 与 A5 `fp8_mode`"
+  - aspect: EPLB 专家负载均衡收口
+    cells:
+      releases/v0.30.0: "仓内旧 `vllm_ascend/eplb/`（V1）与上游 `--enable-eplb`（V2）双轨并存，`platform.py` 按 runner 分流校验"
+      releases/v0.32.0rc: "延续双轨并存，保留旧内置目录供 V1 回退分支使用"
+      releases/v0.34.0: "**删除旧内置 `vllm_ascend/eplb/` 目录**，全面外置收口至上游 `--enable-eplb` + `distributed/eplb/` + `worker/v2/eplb.py`；`_validate_eplb_config` 告警并剔除 V2 白名单外旧字段，新增 `mode`（`dynamic`/`static`）与 `expert_placement_path` [C3]"
+      main: "同 `v0.34.0`，统一走上游 `--enable-eplb` 与 V2 白名单字段"
+  - aspect: 退市配置旋钮、环境变量收口与新增参数
+    cells:
+      releases/v0.30.0: "4 个旧环境变量（NZ / MLAPO / FUSED_MC2 / MSMONITOR）退役迁入 JSON（`envs.py` 14 条）；`VLLM_ASCEND_ENABLE_FLASHCOMM1` 留 `os.getenv` 逻辑或兜底；`W8A8_MIX` 移除 MoE 仅留 `linear`；保留 `profiling_chunk_config` 与 `dynamic_spec_config`"
+      releases/v0.32.0rc: "`envs.py` 缩至 12 条，延续 `FLASHCOMM1` 兜底与 `profiling_chunk_config`，短暂新增 `b1_paged_verify_config`"
+      releases/v0.34.0: "**移除 `profiling_chunk_config`、`dynamic_spec_config` 与 `b1_paged_verify_config`**（旧脚本触发 `extra=\"forbid\"`）；`envs.py` 缩至 11 条；上游移除 `PassConfig.enable_sp`，SP 与 `quantized_all_reduce_config` 互斥自动关闭；新增 `fp8_mode`、`expert_offload_config` 与 `kv_trace` [C5]"
+      main: "`envs.py` 维持 11 条；回退移除 `kv_trace`，新增 `npu_op_timeout_seconds`（默认 60）与 `shared_engram.endpoints` [C9]"
+  - aspect: 显存水位默认值与 HardwareProfile（A5 自研算子库）
+    cells:
+      releases/v0.30.0: "`CacheConfig.gpu_memory_utilization` 默认 `0.92`；四家族 `HardwareProfile` 落地，A5 暂不含 `RUNTIME_CUSTOM_OPS`"
+      releases/v0.32.0rc: "`gpu_memory_utilization` 仍默认 `0.92`；A5 档案仍不含 `RUNTIME_CUSTOM_OPS`"
+      releases/v0.34.0: "`gpu_memory_utilization` 字段改默认 `None` 由 `resolved_gpu_memory_utilization` 按模式解析（常规与昇腾仍为 `0.92`，可扩展池为 `1.0`）[C7]；**A5 恢复 `RUNTIME_CUSTOM_OPS`** 默认启用 `vllm_ascend_C` [C4]"
+      main: "同 `v0.34.0`，维持按模式解析水位与 A5 自研算子库启用"
+notes: |
+  ### 生产升级节奏建议
+  - 现网从旧版迁入本知识库默认主基线 **`v0.30.0`** 时，先完成旧环境变量清退、`W8A8_MIX` MoE 替换，并按真机显存基数显式设置 `--gpu-memory-utilization`（`910B3` 常用 `0.85~0.90`）。
+  - 计划跨往 **`v0.34.0` / `main`** 时，建议先在 `v0.30.0` 或 `v0.32.0rc` 灰度开启 MRV2 验收精度与时延，同时清理 `VLLM_USE_V2_MODEL_RUNNER=0`、`profiling_chunk_config`、`dynamic_spec_config`、V1 EPLB 私有字段以及 A2/A3 上的原生分块 FP8 权重。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L69-L135"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L45"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1269-L1348"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L570"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L720-L895"
+  - "vllm@62d4bc3c:vllm/platforms/interface.py#L1480-L1498"
+  - "vllm@62d4bc3c:vllm/config/cache.py#L215-L235"
+  - "vllm@65ada0c4:vllm/platforms/interface.py#L1671-L1685"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L740-L775"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

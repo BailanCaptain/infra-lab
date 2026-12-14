@@ -1,0 +1,45 @@
+pageId: enable-static-kernel-0a7b93dc8b97
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  enable_static_kernel 在四版本中保持默认 False、强依赖 enable_npugraph_ex 并自动跟随开启 enable_super_kernel；v0.32.0rc 起黑名单加入 PoolKeyIndexer，v0.34.0 / main 将静态核黑名单与运行时初始化抽离至独立的 compilation/static_kernel.py 并改由 compile_factors 输出缓存因子。
+matrix:
+  - aspect: 字段定义与继承规则
+    cells:
+      releases/v0.30.0: "`AscendCompilationConfig.enable_static_kernel: bool = False`，省略超核时自动同步置真 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L126`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L131`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L131`）"
+  - aspect: 黑名单与运行时载体
+    cells:
+      releases/v0.30.0: "内嵌 `compiler_interface.py`，跳过 5 个不兼容算子（`TopKV2`、`QuantBatchMatmulV3` 等）"
+      releases/v0.32.0rc: "仍在 `compiler_interface.py`，黑名单新增 `PoolKeyIndexer`（增至 6 个）[C3]"
+      releases/v0.34.0: "抽离为独立模块 `compilation/static_kernel.py`（保留 `TopKV2`、`PoolKeyIndexer` 等黑名单）[C5]"
+      main: "同 `v0.34.0`，位于 `compilation/static_kernel.py`"
+  - aspect: 缓存哈希与可断图交互
+    cells:
+      releases/v0.30.0: "`AscendCompiler.compute_hash` 纳入三级开关；非全图清零"
+      releases/v0.32.0rc: "延续 `compute_hash` 与非全图清零"
+      releases/v0.34.0: "改由 `compile_factors` 输出哈希因子；开启 breakable cudagraph 时由 worker 预热编译静态核"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 四版本用户 JSON 写法与依赖关系一致；定位黑名单算子时，`v0.34.0+` 请查阅 `vllm_ascend/compilation/static_kernel.py`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L123-L169"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L126-L173"
+  - "vllm-ascend@8b228fa5:vllm_ascend/compilation/compiler_interface.py#L135-L185"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L131-L175"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/compilation/static_kernel.py#L15-L40"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L131-L175"
+  - "vllm-ascend@9228f19e:vllm_ascend/compilation/static_kernel.py#L15-L40"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

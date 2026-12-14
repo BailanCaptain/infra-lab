@@ -1,0 +1,296 @@
+# 10 章「引擎架构与插件机制」+ 20 章「读源码」· vllm-ascend 代码导览批（15 页）。
+# 和 vllm-ascend.yaml 用同一组 ref 与同一份本地工作树，不另钉版本——读者在同一个
+# 分支上开发，两批页说的必须是同一份源码。
+# 这批页是 2026-09-19 直接读本地钉住的源码手写的，没有走付费 ingest。seeds 留在这里
+# 是为了让 wiki:audit / wiki:sync 能继续巡检和刷新它们，不是声称它们由 agent 编译产出。
+# 跑法：pnpm wiki:clone --seeds wiki/seeds/vllm-ascend-code.yaml && pnpm wiki:audit --seeds wiki/seeds/vllm-ascend-code.yaml
+repos:
+  # 上游 vLLM。讲「两边各管什么」必须能引它的源码，否则 vLLM 那一侧全是无来源断言。
+  # 只钉一个 commit：0fc695fc 就是 vLLM 的 v0.23.0 tag 所指的提交，与
+  # vllm-ascend releases/v0.23.0 配套（官方版本策略：releases/vX.Y.Z 对应 vLLM X.Y.Z）。
+  # ref 键写 main 是 clone 工具的要求（DEFAULT_REF），正文一律称「vLLM v0.23.0」，
+  # 不把这个键名当版本名。
+  vllm:
+    url: https://github.com/vllm-project/vllm
+    path: tools/repos/vllm
+    refs:
+      main: "65ada0c40e18d1100deee9c3deb351326a309e82" # 与 vllm-ascend@d9945916 .github/vllm-main-verified.commit 对齐
+      "releases/v0.30.0": "ced6857afa0ea7b2e3f0846a62e1394e90f15607" # 配套 Ascend v0.30.0 的上游对齐提交
+      "releases/v0.32.0": "5df63a7203cdb9328d824a27b682e77c7b9928be" # 配套 Ascend releases/v0.32.0rc
+      "releases/v0.34.0": "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca" # 配套 Ascend releases/v0.34.0
+    pins:
+      glm-5-3-flash-vllm: "0fc695fc6d1d82e9a5ac6835ac8e4e1c83703665" # 例外 B 与历史 GLM 固定基线（由 evidence.ts:resolveVersionRefs 识别）
+      v0-23-0-tag: "0fc695fc6d1d82e9a5ac6835ac8e4e1c83703665"
+      v0-26-0-tag: "568afb3a13806beb53bb2e6bd518269357b237c0"
+      v0-30-0-main2main: "ced6857afa0ea7b2e3f0846a62e1394e90f15607"
+      v0-32-0-tag: "5df63a7203cdb9328d824a27b682e77c7b9928be"
+      v0-34-0-tag: "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca"
+      main-verified: "65ada0c40e18d1100deee9c3deb351326a309e82"
+      main-20261201-archive: "c410543d9ffff03f5f6c4a8c0ae1d3ad082c4a15"
+      main-v1-archive: "ba15685ab7f4f5fbed8630bbb7441f8837e76fbe"
+      main-fetched: "c84273be384d7faaeadfb36caced2f9d5a112f7f"
+      nixl-rehandshake: "dfb7dd92a406f5dc8c963fd274e59e55ae648fc4" # NIXL 动态重握手 PR 独立提交
+  vllm-ascend:
+    url: https://github.com/vllm-project/vllm-ascend
+    path: tools/repos/vllm-ascend
+    refs:
+      main: "d99459164dddfb6115d7ec6b07fe476a77706a92"
+      "releases/v0.30.0": "c09d3e20b9c45c80b34ae3781440d90904a44023"   # V2 全站默认主基线
+      "releases/v0.32.0rc": "8b228fa503bc96f08cad151c90ab0c4b5b2f1dcf" # V2 四版窗口
+      "releases/v0.34.0": "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6"   # V2 四版窗口（含 v0.34.0rc1 标签与后续修复）
+    pins:
+      main-baseline: "d99459164dddfb6115d7ec6b07fe476a77706a92"
+      main-20261201-archive: "9228f19e678b3a1a8e6a399641f87fd638901419"
+      main-v1-archive: "8d6180e28e0941fcfc85999bf2aafe194e98f8f6"
+      main-phase1-archive: "baa023ada41a5b889cac6249845a688aab130892"
+      v0-23-0-tip: "2c59ff1047573f40a471cf7535f01a8877344415"
+      v0-26-0rc-tip: "2ed6cbbaf481d84cfd3f2d01d47bcf79ee064c1f"
+      v0-30-0rc2-tip: "7d825229c77025cfb185a010c25819c1214b9450"
+      v0-30-0-tag: "c09d3e20b9c45c80b34ae3781440d90904a44023"
+      v0-32-0rc-tip: "8b228fa503bc96f08cad151c90ab0c4b5b2f1dcf"
+      v0-34-0-pre-rc1-archive: "7f89bbb5a2f434c7f2b04587386fde0062ae2bd2"
+      v0-34-0rc1-tag: "f76408ca5744871adfe43a15a31a458d973b45fd"
+      v0-34-0-tip: "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6"
+      glm-5-3-flash: "db701c1fd31de40ab028628ee2580ae68c7fd3c0"
+
+features:
+  - id: vllm-ascend-overview
+    title: vLLM-Ascend 是什么
+    type: concept
+    chapters: ["10"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [setup.py, vllm_ascend/__init__.py, vllm_ascend/platform.py]
+    docs: [docs/source/index.md]
+    ask: vllm-ascend 与上游 vLLM 的代码边界在哪；它是一个 out-of-tree 插件而不是 fork 意味着什么；五个注册入口各自接进 vLLM 的哪一层。
+
+  - id: platform-plugin-registration
+    title: 插件注册机制
+    type: feature
+    chapters: ["10"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [setup.py, vllm_ascend/__init__.py]
+    ask: vllm.platform_plugins 与 vllm.general_plugins 两个 entry point 组的区别；register() 为什么返回字符串而不是类；四个 general plugin 为什么每个都要先 _ensure_global_patch()。
+
+  - id: npu-platform
+    title: NPUPlatform
+    type: feature
+    chapters: ["10"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/platform.py]
+    ask: NPUPlatform 继承自上游 Platform 后覆盖了哪几类方法；check_and_update_config 在启动的哪一步被调用、会改写和拦住哪些配置；后端选择类方法如何把请求转给昇腾实现。
+
+  - id: ascend-patch-system
+    title: Patch 机制
+    type: feature
+    chapters: ["10"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/patch/__init__.py, vllm_ascend/utils.py, vllm_ascend/patch/platform/__init__.py]
+    docs: [docs/source/developer_guide/Design_Documents/patch.md]
+    ask: patch/platform 与 patch/worker 的两个生效时机；adapt_patch 怎么按 is_global_patch 分流；patch 清单的自文档格式；怎么判断某个上游行为在昇腾上被改过。
+
+  - id: engine-processes
+    title: 三个进程与 patch 注入点
+    type: concept
+    chapters: ["10"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/__init__.py, vllm_ascend/patch/__init__.py, vllm_ascend/worker/worker.py]
+    ask: V1 引擎的 Main / EngineCore / Worker 三类进程分别由谁拉起；每类进程里 patch 是怎么进去的；为什么 EngineCore 进程要靠 general_plugins 补一次全局 patch。
+
+  - id: ascend-config-system
+    title: AscendConfig 配置系统
+    type: feature
+    chapters: ["10"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ascend_config.py, vllm_ascend/envs.py, vllm_ascend/platform.py]
+    docs: [docs/source/user_guide/configuration/additional_config.md]
+    ask: --additional-config 的 JSON 怎么变成 AscendConfig 的嵌套子配置；单例 _ASCEND_CONFIG 的初始化与读取时机；环境变量与 additional_config 的分工。
+
+  - id: vllm-ascend-repo-map
+    title: vllm_ascend 目录地图
+    type: concept
+    chapters: ["20"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/__init__.py]
+    ask: vllm_ascend 下 23 个子目录各自的职责与规模；按什么顺序读；哪些目录第一次读可以跳过；两个 ref 之间目录层面的差异。
+
+  - id: npu-worker-lifecycle
+    title: NPUWorker 启动时序
+    type: feature
+    chapters: ["20"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/worker/worker.py]
+    ask: NPUWorker 从 __init__ 到可以接请求之间的固定顺序；每一步改变了什么状态；哪一步决定 KV Cache 能拿到多少显存。
+
+  - id: npu-model-runner
+    title: NPUModelRunner 怎么读
+    type: feature
+    chapters: ["20"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/worker/model_runner_v1.py]
+    ask: 这个近 30 万字节的单文件按什么分区；execute_model 主循环的固定几步；想改某一类行为应该从哪个方法切入。
+
+  - id: request-call-chain
+    title: 一次请求的调用链
+    type: concept
+    chapters: ["20"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/worker/worker.py, vllm_ascend/worker/model_runner_v1.py]
+    ask: 一次请求从进程边界到 token 产出穿过哪些函数；哪几跳在上游 vLLM、哪几跳在昇腾侧；每跳交接的是什么数据。
+
+  - id: prepare-inputs-flow
+    title: prepare_inputs 数据流
+    type: feature
+    chapters: ["20"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/worker/npu_input_batch.py, vllm_ascend/worker/block_table.py]
+    docs: [docs/source/developer_guide/Design_Documents/ModelRunner_prepare_inputs.md]
+    ask: 调度器给出的请求集合怎么变成算子要的那几个张量；InputBatch 与 BlockTable 各自持有什么；slot mapping 在哪一步算出来。
+
+  - id: attention-backend-family
+    title: 注意力后端家族
+    type: feature
+    chapters: ["20"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/attention/attention_v1.py, vllm_ascend/attention/mla_v1.py, vllm_ascend/platform.py]
+    ask: attention 目录下几个 *_v1 后端各自服务哪类模型与算法；get_attn_backend_cls 按什么条件选；各后端声明的 KV Cache 形状差异。
+
+  - id: ops-and-kernels
+    title: 算子层与自定义算子
+    type: feature
+    chapters: ["20"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ops/__init__.py, csrc/CMakeLists.txt]
+    docs: [docs/source/developer_guide/Design_Documents/add_custom_aclnn_op.md]
+    ask: 一个算子从 Python 调用到 AI Core 之间经过哪几层；ops/ 里替换上游算子的方式；csrc/ 下自定义 aclnn 算子怎么注册进来。
+
+  - id: graph-mode-layer
+    title: 图模式层
+    type: feature
+    chapters: ["20"]
+    priority: 3
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/compilation, vllm_ascend/platform.py]
+    docs: [docs/source/developer_guide/Design_Documents/ACL_Graph.md]
+    ask: compilation/ 与 xlite/ 的分工；ACL Graph 的捕获与回放接在哪一步；什么条件下回退到 eager。
+
+  - id: reading-vllm-ascend
+    title: 怎么读这个仓库
+    type: concept
+    chapters: ["20"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/patch/__init__.py, vllm_ascend/platform.py]
+    ask: 从一条 traceback、一个特性名、一个上游类名三个方向分别怎么定位到昇腾侧代码；两个 ref 之间怎么做对照；哪些查法会得出错误结论。
+
+  # 2026-09-19 第二轮补的：讲 vllm-ascend 就绕不开 vLLM 本身，边界两侧只讲一侧等于没讲。
+  # 这几页的 repo 是 vllm，refs 用 main 这个键（它钉的是 v0.23.0 tag 那个 commit，见文件开头）。
+  - id: one-request
+    title: 贯穿全书的那条请求
+    type: concept
+    chapters: ["00"]
+    priority: 1
+    repo: vllm
+    # 例外 B 单一出处页（固定绑定 vllm@0fc695fc，见 pins.glm-5-3-flash-vllm）；不随浮动 vllm main 自动重写
+    refs: ["releases/v0.30.0"]
+    entry: [vllm/v1/engine/core.py, vllm/v1/core/sched/scheduler.py, vllm/v1/core/kv_cache_manager.py]
+    ask: 全库共用的那条样例请求的设定与派生数是什么；它在时间轴上有哪两个要记住的时刻；它代表不了哪些情形。
+
+  - id: vllm-v1-shape
+    title: "vLLM 的形状：三个进程，两道边界"
+    type: concept
+    chapters: ["10"]
+    priority: 1
+    repo: vllm
+    refs: ["main"]
+    entry: [vllm/v1/engine/async_llm.py, vllm/v1/engine/core.py, vllm/v1/executor/abstract.py]
+    ask: 一条请求要穿过哪几个进程；每道边界上传的是什么对象；Executor 在这个结构里是什么角色。
+
+  - id: vllm-engine-core
+    title: "EngineCore：那个 while 循环"
+    type: concept
+    chapters: ["10"]
+    priority: 1
+    repo: vllm
+    refs: ["main"]
+    entry: [vllm/v1/engine/core.py]
+    ask: 引擎主循环的循环体有哪几句；空闲时是阻塞还是轮询；step() 里为什么先拿 future 再取结果。
+
+  - id: vllm-scheduler
+    title: "调度器：没有 prefill 和 decode 之分"
+    type: concept
+    chapters: ["12"]
+    priority: 1
+    repo: vllm
+    refs: ["main"]
+    entry: [vllm/v1/core/sched/scheduler.py, vllm/config/scheduler.py, vllm/engine/arg_utils.py]
+    ask: 调度一步的规则是什么；token 预算默认值怎么算出来的；chunked prefill 是开关还是自然结果。
+
+  - id: vllm-kv-block-allocation
+    title: block 是怎么分出来的
+    type: concept
+    chapters: ["11"]
+    priority: 1
+    repo: vllm
+    refs: ["main"]
+    entry: [vllm/v1/core/kv_cache_manager.py, vllm/v1/core/block_pool.py]
+    ask: 一条请求在什么时刻触发分块；块什么时候才算可复用；释放时为什么按逆序还回队列。
+
+  - id: vllm-platform-interface
+    title: "Platform：上游留给硬件的那张问卷"
+    type: concept
+    chapters: ["10"]
+    priority: 1
+    repo: vllm
+    refs: ["main"]
+    entry: [vllm/platforms/interface.py, vllm/platforms/__init__.py, vllm/config/vllm.py]
+    ask: Platform 上有哪几类题；check_and_update_config 在哪一刻被调用；out-of-tree 插件与内置平台谁优先。
+
+  # 2026-09-19 第三轮：这两页原本各是别人页里的一节，拆出来单写。
+  - id: op-to-ai-core
+    title: 一个算子从 Python 走到 AI Core
+    type: concept
+    chapters: ["16"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ops/layernorm.py, vllm_ascend/utils.py, csrc/moe/add_rms_norm_bias]
+    docs: [docs/source/developer_guide/Design_Documents/add_custom_aclnn_op.md]
+    ask: 一次 RMSNorm 从上游分派到 AI Core 要穿过哪四层；决定要不要下到 csrc/ 的那个判断是什么；tiling 与 op_kernel 各自跑在哪儿。
+
+  - id: attention-cost
+    title: 四种注意力的代价
+    type: concept
+    chapters: ["04"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/core/kv_cache_interface.py, vllm_ascend/attention, vllm_ascend/worker/model_runner_v1.py]
+    ask: 四个注意力后端每个 token 每层各占多少字节；那个乘 2 属于哪些后端；稀疏与 C8 各自加减了什么。

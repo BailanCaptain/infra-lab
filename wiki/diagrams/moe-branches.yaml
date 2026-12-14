@@ -1,0 +1,40 @@
+layout: figure
+id: moe-branches
+caption: GLM 双机 W8A8、共享专家 TP8、多流关闭的教学基线下，两支都使用同一 token 的隐藏向量，连线不表示同时执行。左侧先打分选 8 个，跨卡派发与回收见专家并行页；右侧所有 token 都过，调用反量化、限幅 SwiGLU、再量化的融合算子。两支输出在出口相加，宽度不变；共享专家复制等条件改变时须另核分片与通信。
+size: [880, 488]
+frames:
+  - { label: 路由专家分支 · 要打分, at: [40, 128], size: [364, 252] }
+  - { label: 共享专家分支 · 不打分, at: [468, 128], size: [372, 252] }
+items:
+  - { at: [330, 44], size: [220, 50], text: 这一层的输入, sub: 每个 token 一个隐藏向量, tone: token }
+  - { at: [56, 148], size: [332, 42], text: 打分：宽度 4096 → 288 个分数, tone: control }
+  - { at: [56, 202], size: [332, 42], text: 加偏置选 8 个，算出组合权重, tone: control }
+  - { at: [56, 256], size: [332, 42], text: 8 个专家各做三个逻辑投影, tone: weight }
+  - { at: [56, 310], size: [332, 42], text: 按组合权重加权求和, tone: token }
+  - { at: [484, 148], size: [340, 42], text: 激活量化, tone: weight }
+  - { at: [484, 202], size: [340, 42], text: gate 与 up 投影, tone: weight }
+  - { at: [484, 256], size: [340, 42], text: 反量化 + 限幅 SwiGLU + 再量化（融合）, tone: weight }
+  - { at: [484, 310], size: [340, 42], text: down 投影, tone: weight }
+nodes:
+  - { at: [440, 412], r: 19, text: "+" }
+links:
+  - { from: [330, 69], to: [300, 148], via: [[300, 69]], tone: token }
+  - { from: [550, 69], to: [700, 148], via: [[700, 69]], tone: token }
+  - { from: [222, 190], to: [222, 202], tone: control }
+  - { from: [222, 244], to: [222, 256], tone: control }
+  - { from: [222, 298], to: [222, 310], tone: weight }
+  - { from: [654, 190], to: [654, 202], tone: weight }
+  - { from: [654, 244], to: [654, 256], tone: weight }
+  - { from: [654, 298], to: [654, 310], tone: weight }
+  - { from: [222, 352], to: [421, 412], via: [[222, 412]], tone: token }
+  - { from: [654, 352], to: [459, 412], via: [[654, 412]], tone: token }
+texts:
+  - { at: [24, 22], text: 一层 MoE 的两条分支 · W8A8, strong: true }
+  - { at: [40, 398], text: 这 8 个专家可能散在多张卡上, size: 13 }
+  - { at: [674, 398], text: 所有 token 都过这一支, size: 13 }
+  - { at: [440, 464], text: 这一层的输出，宽度不变, anchor: middle, size: 13, strong: true }
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/models/glm5_next.py#L1445-L1538
+    symbols: [AscendGlm5NextMoE, shared_experts, e_score_correction_bias]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/fused_moe_0_23_0.py#L559-L671
+    symbols: [_forward_shared_experts, npu_dequant_swiglu_quant]

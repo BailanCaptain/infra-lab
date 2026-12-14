@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" role="img" aria-label="A2 TP8/DP2/EP16 部署下 MoE 层 MC2 路线与 AllGather 路线的四个通信边界与张量形状演变" font-family="var(--font-sans)">
+<title>A2 双机 MoE 集合通信双分支：MC2（&lt;=128）vs ALLGATHER（&gt;128）四个通信边界</title>
+<desc>展示 A0 建组与 A4 注意力归约后，进入 42 层 MoE 时按容量门槛 128 分流为 MC2 路线与 ALLGATHER 路线，对比各自的 4 个集合通信边界、形状变化与共享专家归约时机。</desc>
+<defs>
+  <marker id="cc-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#9a4b86"/>
+  </marker>
+  <marker id="cc-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="cc-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#66716d"/>
+  </marker>
+</defs>
+
+<text x="16" y="28" font-size="15.5" font-weight="700" fill="#17211f">A2 双机 MoE 通信依赖分流（TP8 / DP2 / EP16）：容量门槛 128 决定两条四边界路线</text>
+
+<!-- Top Trunk: A0 Group Init -> A4 Attention All-Reduce -->
+<rect x="16" y="42" width="402" height="54" rx="7" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.2"/>
+<text x="32" y="64" font-size="12.5" font-weight="700" fill="#17211f">A0 · 启动建组：TP8（机内 HCCS）/ DP2 · EP16（跨机）</text>
+<text x="32" y="84" font-size="12" fill="#66716d">每卡驻留 18 个路由专家；SP、共享专家 DP 与归约替换均未启用</text>
+
+<line x1="418" y1="69" x2="452" y2="69" stroke="#9a4b86" stroke-width="1.7" marker-end="url(#cc-plum)"/>
+
+<rect x="454" y="42" width="430" height="54" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="470" y="64" font-size="12.5" font-weight="700" fill="#7a3a6a">A4 · 词嵌入与 Attention 输出：TP8 All-Reduce 合齐部分和</text>
+<text x="470" y="84" font-family="var(--font-mono)" font-size="12" fill="#17211f">R1: [4,4096] 32,768 B → 均衡 ring 单卡收发各 57,344 B</text>
+
+<line x1="669" y1="96" x2="669" y2="108" stroke="#66716d" stroke-width="1.5"/>
+<path d="M669 108H450V114" fill="none" stroke="#66716d" stroke-width="1.5" marker-end="url(#cc-ink)"/>
+
+<!-- Decision Gate -->
+<rect x="190" y="116" width="520" height="32" rx="6" fill="#ece9df" stroke="#17211f" stroke-width="1.3"/>
+<text x="450" y="136.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">进入 MoE（42 层）· 两组最大执行宽度 &lt;= 128？（_select_a2_moe_comm_method）</text>
+
+<path d="M310 148V158H228V168" fill="none" stroke="#9a4b86" stroke-width="1.7" marker-end="url(#cc-plum)"/>
+<path d="M590 148V158H672V168" fill="none" stroke="#9a4b86" stroke-width="1.7" marker-end="url(#cc-plum)"/>
+<text x="16" y="162" text-anchor="start" font-size="12" font-weight="700" fill="#7a3a6a">是（&lt;= 128，如 R1 判路 4 行）</text>
+<text x="684" y="162" text-anchor="start" font-size="12" font-weight="700" fill="#7a3a6a">否（&gt; 128，如场景 M 6048 行）</text>
+
+<!-- ==================== LEFT LANE: MC2 PATH ==================== -->
+<rect x="14" y="170" width="428" height="380" rx="10" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="228" y="193" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">左支：MC2 通算协同路线（4 个通信边界）</text>
+
+<!-- L1: Dispatch -->
+<rect x="28" y="204" width="400" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="44" y="225" font-size="12.5" font-weight="700" fill="#7a3a6a">通信 ① · 切 token 行 [1,4096] + EP16 dispatch</text>
+<text x="44" y="246" font-size="12" fill="#17211f">按选中 8 专家定向派发（R1 有效行副本 &lt;= 32,800 B，含重排/量化）</text>
+<line x1="228" y1="260" x2="228" y2="270" stroke="#9a4b86" stroke-width="1.5" marker-end="url(#cc-plum)"/>
+
+<!-- L2: Local Experts -->
+<rect x="28" y="272" width="400" height="50" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="44" y="293" font-size="12.5" font-weight="700" fill="#936300">计算 · 本卡 18 个路由专家前馈</text>
+<text x="44" y="312" font-size="12" fill="#17211f">仅处理派发到本卡的有效 token 行（与分块通信流水协同）</text>
+<line x1="228" y1="322" x2="228" y2="332" stroke="#9a4b86" stroke-width="1.5" marker-end="url(#cc-plum)"/>
+
+<!-- L3: Combine -->
+<rect x="28" y="334" width="400" height="54" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="44" y="355" font-size="12.5" font-weight="700" fill="#7a3a6a">通信 ② · EP16 combine 返回并按路由权重组合</text>
+<text x="44" y="375" font-size="12" fill="#17211f">8 份结果送回源卡合齐（R1 单行返回上界 &lt;= 65,536 B）</text>
+<line x1="228" y1="388" x2="228" y2="398" stroke="#9a4b86" stroke-width="1.5" marker-end="url(#cc-plum)"/>
+
+<!-- L4: TP8 All-Gather finalize -->
+<rect x="28" y="400" width="400" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="44" y="421" font-size="12.5" font-weight="700" fill="#7a3a6a">通信 ③ · finalize：机内 TP8 All-Gather 拼齐 token 行</text>
+<text x="44" y="442" font-family="var(--font-mono)" font-size="12" fill="#17211f">每卡贡献 8,192 B → 收齐 [8,4096] 后去补位恢复 [4,4096]</text>
+<line x1="228" y1="456" x2="228" y2="466" stroke="#9a4b86" stroke-width="1.5" marker-end="url(#cc-plum)"/>
+
+<!-- L5: Shared Expert + TP8 All-Reduce -->
+<rect x="28" y="468" width="400" height="70" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="44" y="489" font-size="12.5" font-weight="700" fill="#065f56">通信 ④ · shared_forward_impl → TP8 All-Reduce</text>
+<text x="44" y="509" font-size="12" fill="#17211f">共享专家单独归约合齐，再与已合齐的路由专家结果相加</text>
+<text x="44" y="527" font-size="12" fill="#66716d">注：开启共享专家多流时，共享计算可按事件与路由分支重叠</text>
+
+<!-- ==================== RIGHT LANE: ALLGATHER PATH ==================== -->
+<rect x="458" y="170" width="428" height="380" rx="10" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="672" y="193" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">右支：MoECommType.ALLGATHER 路线（4 个通信边界）</text>
+
+<!-- R1: 2x DP2 All-Gather -->
+<rect x="472" y="204" width="400" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="488" y="225" font-size="12.5" font-weight="700" fill="#7a3a6a">通信 ①② · all_gather：跨机 DP2 All-Gather 共两次</text>
+<text x="488" y="246" font-family="var(--font-mono)" font-size="12" fill="#17211f">hidden [6048→12096,4096] (49.5 MB) + 分数 [12096,288]</text>
+<line x1="672" y1="260" x2="672" y2="270" stroke="#9a4b86" stroke-width="1.5" marker-end="url(#cc-plum)"/>
+
+<!-- R2: Local Experts -->
+<rect x="472" y="272" width="400" height="50" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="488" y="293" font-size="12.5" font-weight="700" fill="#936300">计算 · 两张 DP 对应卡筛出本卡专家工作</text>
+<text x="488" y="312" font-size="12" fill="#17211f">遍历全部 12096 行中落在本卡的专家任务，产出同形状部分和</text>
+<line x1="672" y1="322" x2="672" y2="332" stroke="#9a4b86" stroke-width="1.5" marker-end="url(#cc-plum)"/>
+
+<!-- R3: DP2 Reduce-Scatter -->
+<rect x="472" y="334" width="400" height="54" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="488" y="355" font-size="12.5" font-weight="700" fill="#7a3a6a">通信 ③ · reduce_scatter：跨机 DP2 Reduce-Scatter</text>
+<text x="488" y="375" font-family="var(--font-mono)" font-size="12" fill="#17211f">[12096→6048,4096] 输入 99.1 MB，归约后各留本组 49.5 MB</text>
+<line x1="672" y1="388" x2="672" y2="398" stroke="#9a4b86" stroke-width="1.5" marker-end="url(#cc-plum)"/>
+
+<!-- R4: Shared Expert Partial Sum -->
+<rect x="472" y="400" width="400" height="56" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="488" y="421" font-size="12.5" font-weight="700" fill="#936300">计算 · 本地共享专家前馈并叠入部分和</text>
+<text x="488" y="442" font-size="12" fill="#17211f">路由贡献与共享专家贡献先在卡内相加，省一次独立归约</text>
+<line x1="672" y1="456" x2="672" y2="466" stroke="#9a4b86" stroke-width="1.5" marker-end="url(#cc-plum)"/>
+
+<!-- R5: TP8 All-Reduce -->
+<rect x="472" y="468" width="400" height="70" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="488" y="489" font-size="12.5" font-weight="700" fill="#065f56">通信 ④ · tensor_model_parallel_all_reduce（TP8）</text>
+<text x="488" y="509" font-family="var(--font-mono)" font-size="12" fill="#17211f">[6048,4096] 机内一次归约合齐路由与共享专家的全部贡献</text>
+<text x="488" y="527" font-size="12" fill="#66716d">由 _maybe_all_reduce_tensor_model_parallel_impl 统一收口</text>
+
+<!-- Merge Connectors & Bottom Output Bar -->
+<path d="M228 550V562H360V572" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#cc-teal)"/>
+<path d="M672 550V562H540V572" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#cc-teal)"/>
+
+<rect x="14" y="574" width="872" height="34" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="450" y="596" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">汇合出口：每卡均持有本 DP 执行组的完整 hidden → 进入下一层（两路每层皆含 4 个通信边界，Attention 另计 1 次）</text>
+</svg>

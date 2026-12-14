@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="四个数值按缩放系数 s=0.1 对称量化为 INT8 再还原的舍入误差与 127 截断误差对照" font-family="var(--font-sans)">
+<title>对称 INT8 量化算例（s = 0.1）：舍入误差与上限 127 截断误差对照</title>
+<desc>展示 0.26、1.04、-0.18、13 四个原始值经 q = clamp(round(x/0.1), -128, 127) 变为 3、10、-2、127，再乘回 0.1 还原为 0.3、1.0、-0.2、12.7；前三列误差在半格 0.05 内，13 触发上限截断产生 -0.3 误差。</desc>
+<defs>
+  <marker id="qt-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+  <marker id="qt-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="qt-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#b54237"/>
+  </marker>
+</defs>
+
+<text x="16" y="30" font-size="15.5" font-weight="700" fill="#17211f">对称量化逐格算账（共用缩放尺 s = 0.1）：半格舍入误差 vs 离群值 127 截断误差</text>
+
+<!-- Left Stage Labels Column -->
+<rect x="14" y="50" width="184" height="68" rx="8" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.2"/>
+<text x="106" y="77" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">① 原始值 x（十进制示意）</text>
+<text x="106" y="100" text-anchor="middle" font-size="12" fill="#66716d">如 BF16 占 2 B · 待压成 1 B</text>
+
+<rect x="14" y="146" width="184" height="58" rx="8" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="106" y="171" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">x / s (s = 0.1)</text>
+<text x="106" y="192" text-anchor="middle" font-size="12" fill="#4d5652">四舍五入后再截断</text>
+
+<rect x="14" y="232" width="184" height="72" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<text x="106" y="260" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">② 量化整数 q (INT8)</text>
+<text x="106" y="283" text-anchor="middle" font-size="12" fill="#17211f">每元素 1 字节 · [-128, 127]</text>
+
+<rect x="14" y="334" width="184" height="82" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="106" y="362" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">③ 还原值 x̂ = s × q</text>
+<text x="106" y="385" text-anchor="middle" font-size="12" fill="#17211f">对比误差 Δ = x̂ − x</text>
+<text x="106" y="405" text-anchor="middle" font-size="12" fill="#4d5652">无截断上限 ±s/2 = ±0.05</text>
+
+<!-- Row 1: Original Values x (4 columns: x=212, 382, 552, 722; width=158) -->
+<g font-family="var(--font-mono)" text-anchor="middle">
+  <rect x="212" y="50" width="158" height="68" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="291" y="78" font-size="15" font-weight="700" fill="#17211f">0.26</text>
+  <text x="291" y="101" font-family="var(--font-sans)" font-size="12" fill="#66716d">落在 [-12.8, 12.7] 内</text>
+
+  <rect x="382" y="50" width="158" height="68" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="461" y="78" font-size="15" font-weight="700" fill="#17211f">1.04</text>
+  <text x="461" y="101" font-family="var(--font-sans)" font-size="12" fill="#66716d">落在 [-12.8, 12.7] 内</text>
+
+  <rect x="552" y="50" width="158" height="68" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="631" y="78" font-size="15" font-weight="700" fill="#17211f">-0.18</text>
+  <text x="631" y="101" font-family="var(--font-sans)" font-size="12" fill="#66716d">落在 [-12.8, 12.7] 内</text>
+
+  <rect x="722" y="50" width="164" height="68" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="804" y="78" font-size="15" font-weight="700" fill="#b54237">13</text>
+  <text x="804" y="101" font-family="var(--font-sans)" font-size="12" font-weight="700" fill="#b54237">离群值 &gt; 12.7 上限</text>
+</g>
+
+<!-- Arrows Row 1 -> Row 2 -->
+<line x1="291" y1="118" x2="291" y2="144" stroke="#c78300" stroke-width="1.6" marker-end="url(#qt-amber)"/>
+<line x1="461" y1="118" x2="461" y2="144" stroke="#c78300" stroke-width="1.6" marker-end="url(#qt-amber)"/>
+<line x1="631" y1="118" x2="631" y2="144" stroke="#c78300" stroke-width="1.6" marker-end="url(#qt-amber)"/>
+<line x1="804" y1="118" x2="804" y2="144" stroke="#b54237" stroke-width="1.7" marker-end="url(#qt-red)"/>
+
+<!-- Row 2: Scaled & Rounded Intermediate -->
+<g font-family="var(--font-mono)" font-size="12" text-anchor="middle">
+  <rect x="212" y="146" width="158" height="58" rx="7" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="291" y="171" fill="#17211f">÷0.1 = 2.6</text>
+  <text x="291" y="192" font-weight="700" fill="#936300">舍入 → 3</text>
+
+  <rect x="382" y="146" width="158" height="58" rx="7" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="461" y="171" fill="#17211f">÷0.1 = 10.4</text>
+  <text x="461" y="192" font-weight="700" fill="#936300">舍入 → 10</text>
+
+  <rect x="552" y="146" width="158" height="58" rx="7" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="631" y="171" fill="#17211f">÷0.1 = -1.8</text>
+  <text x="631" y="192" font-weight="700" fill="#936300">舍入 → -2</text>
+
+  <rect x="722" y="146" width="164" height="58" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="804" y="171" fill="#b54237">÷0.1 = 130 (&gt;127)</text>
+  <text x="804" y="192" font-weight="700" fill="#b54237">超界截断 → 127</text>
+</g>
+
+<!-- Arrows Row 2 -> Row 3 -->
+<line x1="291" y1="204" x2="291" y2="230" stroke="#c78300" stroke-width="1.6" marker-end="url(#qt-amber)"/>
+<line x1="461" y1="204" x2="461" y2="230" stroke="#c78300" stroke-width="1.6" marker-end="url(#qt-amber)"/>
+<line x1="631" y1="204" x2="631" y2="230" stroke="#c78300" stroke-width="1.6" marker-end="url(#qt-amber)"/>
+<line x1="804" y1="204" x2="804" y2="230" stroke="#b54237" stroke-width="1.7" marker-end="url(#qt-red)"/>
+
+<!-- Row 3: Stored INT8 Integer q -->
+<g font-family="var(--font-mono)" text-anchor="middle">
+  <rect x="212" y="232" width="158" height="72" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="291" y="261" font-size="15.5" font-weight="700" fill="#936300">q = 3</text>
+  <text x="291" y="286" font-family="var(--font-sans)" font-size="12" fill="#4d5652">INT8 (1 字节) 正常格</text>
+
+  <rect x="382" y="232" width="158" height="72" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="461" y="261" font-size="15.5" font-weight="700" fill="#936300">q = 10</text>
+  <text x="461" y="286" font-family="var(--font-sans)" font-size="12" fill="#4d5652">INT8 (1 字节) 正常格</text>
+
+  <rect x="552" y="232" width="158" height="72" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="631" y="261" font-size="15.5" font-weight="700" fill="#936300">q = -2</text>
+  <text x="631" y="286" font-family="var(--font-sans)" font-size="12" fill="#4d5652">INT8 (1 字节) 正常格</text>
+
+  <rect x="722" y="232" width="164" height="72" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="804" y="261" font-size="15.5" font-weight="700" fill="#b54237">q = 127</text>
+  <text x="804" y="286" font-family="var(--font-sans)" font-size="12" font-weight="700" fill="#b54237">饱和钉死最大整数格</text>
+</g>
+
+<!-- Arrows Row 3 -> Row 4 (Multiply by s = 0.1) -->
+<line x1="291" y1="304" x2="291" y2="332" stroke="#087f73" stroke-width="1.6" marker-end="url(#qt-teal)"/>
+<line x1="461" y1="304" x2="461" y2="332" stroke="#087f73" stroke-width="1.6" marker-end="url(#qt-teal)"/>
+<line x1="631" y1="304" x2="631" y2="332" stroke="#087f73" stroke-width="1.6" marker-end="url(#qt-teal)"/>
+<line x1="804" y1="304" x2="804" y2="332" stroke="#b54237" stroke-width="1.7" marker-end="url(#qt-red)"/>
+
+<!-- Row 4: Dequantized x_hat & Error Breakdown -->
+<g font-family="var(--font-mono)" text-anchor="middle">
+  <rect x="212" y="334" width="158" height="82" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="291" y="361" font-size="14.5" font-weight="700" fill="#065f56">x̂ = 0.3</text>
+  <text x="291" y="384" font-size="12" fill="#17211f">Δ = +0.04</text>
+  <text x="291" y="405" font-family="var(--font-sans)" font-size="12" fill="#065f56">仅舍入误差</text>
+
+  <rect x="382" y="334" width="158" height="82" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="461" y="361" font-size="14.5" font-weight="700" fill="#065f56">x̂ = 1.0</text>
+  <text x="461" y="384" font-size="12" fill="#17211f">Δ = -0.04</text>
+  <text x="461" y="405" font-family="var(--font-sans)" font-size="12" fill="#065f56">仅舍入误差</text>
+
+  <rect x="552" y="334" width="158" height="82" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="631" y="361" font-size="14.5" font-weight="700" fill="#065f56">x̂ = -0.2</text>
+  <text x="631" y="384" font-size="12" fill="#17211f">Δ = -0.02</text>
+  <text x="631" y="405" font-family="var(--font-sans)" font-size="12" fill="#065f56">仅舍入误差</text>
+
+  <rect x="722" y="334" width="164" height="82" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="804" y="361" font-size="14.5" font-weight="700" fill="#b54237">x̂ = 12.7</text>
+  <text x="804" y="384" font-size="12" font-weight="700" fill="#b54237">Δ = -0.30</text>
+  <text x="804" y="405" font-family="var(--font-sans)" font-size="12" font-weight="700" fill="#b54237">超限截断误差</text>
+</g>
+
+<!-- Bottom Tradeoff Strip -->
+<rect x="14" y="428" width="872" height="38" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="452" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">步长取舍：s 小则格细但易截断（如 13→12.7）；若按 s = max|x|/127 ≈ 0.102 免截断，离群值 13 又会把同组其余小数格距拉粗</text>
+</svg>

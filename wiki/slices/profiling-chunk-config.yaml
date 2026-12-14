@@ -1,0 +1,42 @@
+pageId: profiling-chunk-config
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  profiling_chunk_config 在 v0.30.0 与 v0.32.0rc 完整保留（推荐挂在 scheduler_config 下，支持 MRV2 异步调度与非负最小二乘在线拟合）；v0.34.0 与 main 已随 PR #21310（839f53831）整体移除整套 CPP 功能与配置，升级必须删键 [C3][C4]。
+matrix:
+  - aspect: 配置存在性与入口
+    cells:
+      releases/v0.30.0: "存在，推荐 `scheduler_config.profiling_chunk_config`（顶层兼容并打弃用告警）[C1]"
+      releases/v0.32.0rc: "延续 `v0.30.0` 入口与字段校验 [C2]"
+      releases/v0.34.0: "**已整体移除**（PR #21310），普通进程按未知键拒收 [C3]"
+      main: "**已整体移除**，普通进程按未知键拒收 [C4]"
+  - aspect: 预测器与调度器文件
+    cells:
+      releases/v0.30.0: "`profiling_chunk_predictor.py`（非负最小二乘 `a·C(C+H)+b·C+c`）+ 同步/异步调度器"
+      releases/v0.32.0rc: "延续完整预测器与 MRV2 异步调度支持"
+      releases/v0.34.0: "预测器、调度器及平台补丁文件全部删除"
+      main: "同 `v0.34.0`，相关文件均已删除"
+  - aspect: 互斥与前置条件
+    cells:
+      releases/v0.30.0: "要求 `PP > 1`；互斥均衡调度与 DyntraLB；异步调度强制 MRV2"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "—"
+      main: "—"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0` 或 `main` 时，必须同时删除 `--additional-config` 顶层与 `scheduler_config` 下的 `profiling_chunk_config`，否则 Pydantic `extra="forbid"` 会直接阻止服务启动（仅在装有 `vllm_omni` 时顶层未知键会被告警剥离）。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1629-L1680"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1630-L1685"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L2110-L2125"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L2110-L2125"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

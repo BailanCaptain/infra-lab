@@ -1,0 +1,61 @@
+pageId: streaming-output
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  增量反分词（最先完成停止串选取）、请求级 stream_interval、SSE 注释保活（with_sse_keep_alive）与单槽收集器合并语义在四版本间保持稳定；主要演进为 v0.34.0 起上游重构 chat_completion_stream_generator_raw / request.resolve_reasoning_ended，以及昇腾移除历史平台补丁 patch_glm53_reasoning。
+matrix:
+  - aspect: 增量反分词与多停止串冲突选取
+    cells:
+      releases/v0.30.0: "`FastIncrementalDetokenizer` + 慢路径；同轮命中多停止串取文字里最先完成者（并列按列表序）[C1]"
+      releases/v0.32.0rc: "延续 `FastIncrementalDetokenizer` 与最先完成停止串选取（`detokenizer.py#L321`）"
+      releases/v0.34.0: "延续相同增量反分词与最先完成停止串选取（`detokenizer.py#L325`）"
+      main: "同 `v0.34.0`（`detokenizer.py#L325`）"
+  - aspect: "`OutputProcessor` 记账顺序、请求级 `stream_interval` 与单槽合并"
+    cells:
+      releases/v0.30.0: "先 `_update_stats_from_output`（服务端 TTFT 停表）再 `detokenizer.update`；请求级 `stream_interval` 与服务值取大；单槽合并与每片 `128` 条让出 [C2]"
+      releases/v0.32.0rc: "延续先记账后反分词、请求级 `stream_interval` 取大与共享准入计数更新 [C6]"
+      releases/v0.34.0: "延续同一记账顺序、单槽合并与请求级 `stream_interval` 语义"
+      main: "同 `v0.34.0`（`output_processor.py#L731` / `#L778`） [C14]"
+  - aspect: SSE 保活注释与 `include_reasoning` 思考过滤链路
+    cells:
+      releases/v0.30.0: "`entrypoints/serve/utils/sse_keep_alive.py` 提供 `: keep-alive`；`serving.py` 内联 `include_reasoning=false` 清空思考与 `logprobs`/`token_ids` 并传 `reasoning_ended=True` [C3]"
+      releases/v0.32.0rc: "延续 `sse_keep_alive.py` 与相同思考过滤及元数据抑制逻辑"
+      releases/v0.34.0: "`serving.py` 拆出 `chat_completion_stream_generator_raw` 并改由 `request.resolve_reasoning_ended(...)` 统一计算思考起点；SSE 保活路径不变 [C11]"
+      main: "延续 `chat_completion_stream_generator_raw` 与 `resolve_reasoning_ended`"
+  - aspect: 昇腾流式平台补丁（`patch/platform/__init__.py`）
+    cells:
+      releases/v0.30.0: "反分词与输出处理器复用上游；平台补丁保留 `patch_glm53_reasoning` 修正特定思考模板参数 [C4]"
+      releases/v0.32.0rc: "仍保留 `patch_glm53_reasoning`（`patch/platform/__init__.py#L21`）"
+      releases/v0.34.0: "**移除 `patch_glm53_reasoning`**，全量收口上游通用思考解析与流式链路 [C12]"
+      main: "同 `v0.34.0`，无 GLM 流式专有平台补丁"
+notes: |
+  ### 升级关注点
+  - 四个现役版本均支持 `--sse-keep-alive-interval`、请求级 `stream_interval`（与服务端配置取大）以及多停止串按最早结束位置截断，客户端无需为这些能力区分版本分支。
+  - 双机 `GLM-5.3-Flash` 单前端接双 DP 组、MTP `1–4` 词确认推送与历史工具拆帧补丁，独立归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)。
+sources:
+  - "vllm@ced6857a:vllm/v1/engine/detokenizer.py#L310-L362"
+  - "vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L690"
+  - "vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L346-L377"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L19-L55"
+  - "vllm@5df63a72:vllm/v1/engine/detokenizer.py#L315-L373"
+  - "vllm@5df63a72:vllm/v1/engine/output_processor.py#L681-L740"
+  - "vllm@5df63a72:vllm/entrypoints/serve/utils/sse_keep_alive.py#L1-L65"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/__init__.py#L19-L55"
+  - "vllm@62d4bc3c:vllm/v1/engine/detokenizer.py#L320-L375"
+  - "vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L725-L795"
+  - "vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L473-L520"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L15-L50"
+  - "vllm@c410543d:vllm/v1/engine/detokenizer.py#L320-L377"
+  - "vllm@c410543d:vllm/v1/engine/output_processor.py#L731-L800"
+  - "vllm@c410543d:vllm/entrypoints/openai/chat_completion/serving.py#L484-L530"
+  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/__init__.py#L15-L50"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

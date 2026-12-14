@@ -1,0 +1,52 @@
+pageId: memory-hierarchy-and-data-movement
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  锁页内存能力判定（NPUPlatform.is_pin_memory_available() 恒返回 True）、上游权重锁页卸载开关与四族硬件类型定义在四版本间保持稳定；主要演进集中在 worker.py 与 model_loader/utils.py 的行号随二代模型运行器（MRV2）迁移及多组 KV 缩放逻辑演进。
+matrix:
+  - aspect: "`NPUPlatform.is_pin_memory_available()`"
+    cells:
+      releases/v0.30.0: "恒返回 `True`（`platform.py#L146-L150`） [C1]"
+      releases/v0.32.0rc: "恒返回 `True`（`platform.py#L162-L166`） [C3]"
+      releases/v0.34.0: "恒返回 `True`（`platform.py#L303-L307`） [C6]"
+      main: "恒返回 `True`（`platform.py#L303-L307`）"
+  - aspect: 上游 `is_pin_memory_available()` 与权重锁页卸载
+    cells:
+      releases/v0.30.0: "委托 `current_platform`；权重 CPU 卸载经 `VLLM_WEIGHT_OFFLOADING_DISABLE_PIN_MEMORY` 控制锁页开关"
+      releases/v0.32.0rc: "延续平台委托与权重锁页卸载开关（`model_loader/utils.py#L230-L248`） [C4]"
+      releases/v0.34.0: "延续平台委托与权重锁页卸载开关（`model_loader/utils.py#L238-L256`） [C7]"
+      main: "延续平台委托与权重锁页卸载开关"
+  - aspect: 设备显存探测与模型加载入口
+    cells:
+      releases/v0.30.0: "`NPUWorker.determine_available_memory` 与 `load_model`（`worker.py#L567-L598`、`#L854-L875`） [C2]"
+      releases/v0.32.0rc: "逻辑延续，默认配合 MRV2 加载与探测（`worker.py#L661-L698`、`#L954-L975`） [C5]"
+      releases/v0.34.0: "逻辑延续，完全基于 MRV2 运行器（`worker.py#L744-L790`、`#L1023-L1045`） [C8]"
+      main: "同 `v0.34.0`，延续 MRV2 显存探测与加载入口"
+  - aspect: 四族硬件档案识别（`A2 / A3 / 310P / A5`）
+    cells:
+      releases/v0.30.0: "收口至 `vllm_ascend/device/hardware.py#L16-L35` 与 `hardware_profile.py`"
+      releases/v0.32.0rc: "延续 `device/hardware.py` 与 `hardware_profile.py` 分层"
+      releases/v0.34.0: "延续 `device/hardware.py` 分层并扩充 `A5` 原生低比特与共享专家融合能力"
+      main: "同 `v0.34.0`，延续四族硬件能力档案"
+notes: |
+  ### 升级关注点
+  - 存储层级物理规律（NVMe SSD → DDR DRAM → PCIe DMA → HBM → 共享 L2 → 核内 Scratchpad SRAM）不随软件版本变化；升级至 `v0.32.0rc+` 后，锁页内存直传与权重卸载路径在 `MRV2` 下保持一致。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L146-L150"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L598"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L162-L166"
+  - "vllm@5df63a72:vllm/model_executor/model_loader/utils.py#L230-L248"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L661-L698"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L303-L307"
+  - "vllm@62d4bc3c:vllm/model_executor/model_loader/utils.py#L238-L256"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L744-L790"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

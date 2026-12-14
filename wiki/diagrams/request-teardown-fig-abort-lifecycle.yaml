@@ -1,0 +1,12 @@
+mode: native-svg
+id: request-teardown-fig-abort-lifecycle
+caption: >-
+  请求跨进程中止、双队列释放与异步延步删行协议时序图：左栏按触发入口与四类回收动作分级速查（投机被拒 / 清空前缀缓存 / 抢占 / 收尾）并标注幂等与延迟还块底线；右栏用四角色纵轴生命线、彩色激活柱与四段编号阶段色带展开前端断连/停止串清理、ZMQ 双队列防漏防重、_free_request 倒序还块与异步调度 Step k → k+1 → k+2 延迟删行全过程。
+size: [1160, 700]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L740-L760'
+    symbols: ['_process_aborts_queue', 'aborts_queue', 'abort_requests']
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2561-L2646'
+    symbols: ['finished_req_ids', '_free_blocks', '_free_request_blocks', 'deferred_frees']
+  - source: 'vllm@ced6857a:vllm/v1/core/block_pool.py#L770-L810'
+    symbols: ['free_blocks', 'ref_cnt', 'free_block_queue']

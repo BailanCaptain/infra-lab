@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 496" width="900" height="496" role="img" aria-label="门控前馈 SwiGLU 的双分支结构、gate_up_proj 合并投影与 swiglu_limit 非对称限幅算例" font-family="var(--font-sans)">
+<title>门控前馈（SwiGLU）：gate / up 双分支、合并投影与非对称限幅（gate ≤ 10, −10 ≤ up ≤ 10）</title>
+<desc>从左至右展示输入 [T, H] 经合并投影 [T, 2F] 拆为 gate 分支（上界截断 ≤10 后过 SiLU）与 up 分支（双侧截断 [−10, 10]），逐元素相乘得 [T, F] 后经 down_proj [F, H] 输出 [T, H]，下方附限幅数值算例。</desc>
+<defs>
+  <marker id="gf-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="gf-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+</defs>
+
+<text x="18" y="30" font-size="16" font-weight="700" fill="#17211f">门控前馈（SwiGLU）：同一输入分两路，由输入自己决定中间每一维放大多少</text>
+
+<!-- Main Architecture Panel -->
+<rect x="14" y="44" width="872" height="278" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+
+<!-- Input Tensor [T, H] -->
+<rect x="28" y="150" width="118" height="68" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+<text x="87" y="177" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">归一化输入 n</text>
+<text x="87" y="199" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#065f56">[T, H]</text>
+
+<!-- Dashed Fused gate_up_proj Envelope -->
+<rect x="162" y="62" width="214" height="232" rx="9" fill="#fff4cf" fill-opacity="0.38" stroke="#c78300" stroke-width="1.3" stroke-dasharray="5 3"/>
+<text x="269" y="82" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">合并 gate_up_proj [T, 2F]</text>
+
+<!-- Gate Projection -->
+<rect x="186" y="96" width="166" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+<text x="269" y="123" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">gate 门控投影</text>
+<text x="269" y="145" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#936300">W_gate [H, F] → [T, F]</text>
+
+<!-- Up Projection -->
+<rect x="186" y="218" width="166" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+<text x="269" y="245" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">up 内容投影</text>
+<text x="269" y="267" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#936300">W_up [H, F] → [T, F]</text>
+
+<!-- Upper Branch: Clamp + SiLU -->
+<rect x="388" y="96" width="200" height="68" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+<text x="488" y="121" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">上界截断 + SiLU</text>
+<text x="488" y="142" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">g'=min(g,10) → g'·σ(g')</text>
+<text x="488" y="158" text-anchor="middle" font-size="12" fill="#66716d">Qwen3: 直接过 SiLU(g)</text>
+
+<!-- Lower Branch: Two-sided Clamp -->
+<rect x="388" y="218" width="200" height="68" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+<text x="488" y="243" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">双侧截断（内容分支）</text>
+<text x="488" y="264" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">u' = clamp(u, −10, 10)</text>
+<text x="488" y="280" text-anchor="middle" font-size="12" fill="#66716d">Qwen3: 原值直通</text>
+
+<!-- Elementwise Multiply Node & Down Projection -->
+<circle cx="622" cy="190" r="19" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+<text x="622" y="196" text-anchor="middle" font-size="16" font-weight="700" fill="#065f56">⊙</text>
+<text x="636" y="238" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">z [T, F]</text>
+
+<rect x="656" y="156" width="116" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+<text x="714" y="183" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">down 投影</text>
+<text x="714" y="205" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#936300">W_down [F, H]</text>
+
+<rect x="788" y="156" width="88" height="68" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+<text x="832" y="183" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">输出 Δ</text>
+<text x="832" y="205" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#065f56">[T, H]</text>
+
+<!-- Flow Connectors -->
+<g fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#gf-teal)">
+  <path d="M146 184h12v-54h26"/>
+  <path d="M146 184h12v68h26"/>
+  <line x1="352" y1="130" x2="386" y2="130"/>
+  <line x1="352" y1="252" x2="386" y2="252"/>
+  <path d="M588 130h10v51h5"/>
+  <path d="M588 252h10v-53h5"/>
+  <line x1="641" y1="190" x2="654" y2="190"/>
+  <line x1="772" y1="190" x2="786" y2="190"/>
+</g>
+<text x="488" y="313" text-anchor="middle" font-size="12" fill="#66716d">门控系数 SiLU(g') 连续调节内容分支 u' 的每一维（放大、压小或趋零），非离散开关</text>
+
+<!-- Bottom Card 1: Asymmetric Clamping Math -->
+<rect x="14" y="334" width="428" height="148" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3"/>
+<text x="30" y="359" font-size="13.5" font-weight="700" fill="#065f56">非对称限幅算例（swiglu_limit = 10：为什么 gate 不限下界）</text>
+<rect x="28" y="370" width="400" height="50" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="228" y="390" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">g=13, u=−12 → g'=10, u'=−10 → 10.0×(−10) = −100</text>
+<text x="228" y="410" text-anchor="middle" font-size="12" fill="#17211f">不截断则为 SiLU(13)×(−12) ≈ −156；截断把每维绝对值压在 ≤100</text>
+<text x="30" y="444" font-size="12" fill="#17211f">• g = −15 时 SiLU(−15) ≈ −0.0000046（负半轴最小值约 −0.28 天然有界）</text>
+<text x="30" y="466" font-size="12" fill="#66716d">• 夹住的是进入 SiLU 与相乘前的两路输入，而非乘完后的输出</text>
+
+<!-- Bottom Card 2: Concrete Shapes & Kernel Fusion -->
+<rect x="458" y="334" width="428" height="148" rx="10" fill="#fbfaf6" stroke="#c78300" stroke-width="1.3"/>
+<text x="474" y="359" font-size="13.5" font-weight="700" fill="#936300">标准主干形状与算子融合（Qwen3-8B 稠密层实例）</text>
+<rect x="470" y="370" width="404" height="50" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="672" y="390" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">[T,4096] → [T,24576] → [T,12288] → [T,4096]</text>
+<text x="672" y="410" text-anchor="middle" font-size="12" fill="#17211f">H = 4096, F = 12288 = 3H（128 对齐，便于硬件分块与 TP 切分）</text>
+<text x="474" y="444" font-size="12" fill="#17211f">• AscendSiluAndMul 一次读入 [T, 2F] 前后拆半完成 SiLU(g) ⊙ u</text>
+<text x="474" y="466" font-size="12" fill="#66716d">• 合并投影只减少一次算子下发，三组独立训练权重仍在</text>
+</svg>

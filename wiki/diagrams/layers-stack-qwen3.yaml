@@ -1,0 +1,11 @@
+id: layers-stack-qwen3
+mode: native-svg
+size: [900, 422]
+caption: "标准 Qwen3-8B 在主线第 4 站的单流逐层前向栈：embed_tokens 查表产出单条 [T, 4096] 残差高速路，循环穿过 36 个同构 DecoderLayer（73 次主干子层入口与最终 RMSNorm，不含每层 Attention 内独立的 q_norm / k_norm；72 次残差相加），经最终 model.norm 与 lm_head 输出词表分数。"
+pins:
+  - source: vllm@ced6857a:vllm/model_executor/models/qwen3.py#L150-L170
+    symbols: [q_norm, k_norm, rotary_emb, o_proj]
+  - source: vllm@ced6857a:vllm/model_executor/models/qwen3.py#L173-L247
+    symbols: [Qwen3DecoderLayer, input_layernorm, post_attention_layernorm, self_attn, mlp]
+  - source: vllm@ced6857a:vllm/model_executor/models/qwen3.py#L271-L315
+    symbols: [Qwen3ForCausalLM, lm_head]

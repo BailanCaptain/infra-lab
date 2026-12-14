@@ -1,0 +1,9 @@
+mode: native-svg
+id: balance-scheduling-fig-gate-vs-width
+caption: Balance Scheduling 的双环节协同（引擎主循环末尾在 _has_global_unfinished_reqs 处每步经 CPU Gloo 全收集互报在算条数以涵盖陪跑组，下一步接纳排队时按全局最大值等于上限共同落闸），以及只数条数能管与管不到的步宽盲区对照。
+size: [900, 532]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L392-L408'
+    symbols: ['balance_queue', 'max_num_running_reqs', '_select_waiting_queue_for_scheduling']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L30-L46'
+    symbols: ['_patch_dp_engine_core_proc', 'DyntraLBDPEngineCoreProc', 'BalanceDPEngineCoreProc']

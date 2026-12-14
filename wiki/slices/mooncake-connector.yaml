@@ -1,0 +1,44 @@
+pageId: mooncake-connector
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  v0.30.0 确立 V1/Layerwise/Hybrid/D2RH 与 V2(Pull) 并存的注册格局，新增 GQA+C8 拒绝普通 MooncakeConnector、DCP 交错对齐与 V2 失败分离上报（failed_recving）；v0.34.0 与 main 落地 MooncakePushConnector、MooncakeSFACompatibleConnector 兼容入口及 V2 心跳租约（kv_lease_duration 默认 120 s）。
+matrix:
+  - aspect: 点对点连接器家族与 V2 路由
+    cells:
+      releases/v0.30.0: "注册 `MooncakeConnectorV1`、`MooncakeLayerwiseConnector`、`MooncakeHybridConnector`、`MooncakeD2RHConnectorV1` 及 `MooncakeConnectorV2`（别名 `MooncakePullConnector`）；`MooncakePushConnector` 仍占位 [C1]"
+      releases/v0.32.0rc: "延续 V1/V2/D2RH/Layerwise/Hybrid 注册格局（`MooncakePushConnector` 尚未注册）"
+      releases/v0.34.0: "`MooncakeConnectorV2` 与 `MooncakePullConnector` 路由至 `MooncakeSFACompatibleConnector`（兼容 SFA 稀疏融合注意力卸载，非稀疏自动分发 V2 Pull/Push）；正式注册 `MooncakePushConnector` [C3]"
+      main: "同 `v0.34.0`，延续 SFA 兼容 V2 入口与完整 Push 实现"
+  - aspect: V2 源块释放兜底协议（超时 vs 动态心跳租约）
+    cells:
+      releases/v0.30.0: "通知丢失时沿用 `480 s` 超时强放；D 侧拉取失败经 `failed_recving` 上报调度器按 `kv_load_failure_policy` 处置 [C2]"
+      releases/v0.32.0rc: "延续 `480 s` 超时兜底与 `failed_recving` 分离上报"
+      releases/v0.34.0: "新增 `mooncake/heartbeat.py`，引入动态心跳租约（`DEFAULT_KV_LEASE_DURATION = 120 s`，间隔 `20 s`、续约 `80 s`），强检 P/D 两侧 `kv_lease_duration` 一致 [C4]"
+      main: "同 `v0.34.0`，延续 `120 s` 动态心跳租约与一致性校验 [C5]"
+  - aspect: 核心配置校验与并发约束
+    cells:
+      releases/v0.30.0: "强检非 MLA `TP_P % TP_D == 0`、D 端 `PP = 1`、GQA+C8 拒绝普通 Mooncake、DCP `cp_kv_cache_interleave_size == block_size` 及 V2 单角色守卫"
+      releases/v0.32.0rc: "延续全部启动硬校验"
+      releases/v0.34.0: "延续全部启动校验；开启稀疏卸载配 `MooncakeSFACompatibleConnector` 时强检 `use_layerwise = false`"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0` / `main` 使用 `MooncakeConnectorV2` 时，P/D 两侧须配置相同的 `kv_lease_duration`（整数且 `>= 6`，默认 `120 s`）；开启逐层推送可直接用 `MooncakePushConnector` 或在 V2 中配 `use_layerwise: true`（稀疏卸载场景须保持 `false`）。
+  - 双机 16 卡 `GLM-5.3-Flash` 1P1D 下 R1 full 组 `63.75 MiB`、34 层 KDA `18.2 MiB/卡`、24 段显存注册与旧 Layerwise 单层多缓存名断言，统一归档于 [GLM PD 与分级卸载分册](glm-5-3-flash-pd-and-offload.md#双机硬拆-1p1d-与-mooncake-五组状态交接账)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L730-L750"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L60-L105"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L420-L490"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

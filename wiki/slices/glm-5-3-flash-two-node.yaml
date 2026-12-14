@@ -1,0 +1,52 @@
+pageId: glm-5-3-flash-two-node
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  双机 16 卡 A2 混部（TP8/DP2/EP16 W8A8）的 3,855/3,908 块容量账严格绑定例外 B 基线（db701c1f）；现役四版主线自 v0.30.0 扩展至 A3/950DT 单机、W8A8C8 与 1P1D PD/KV Pool（锁定 V1 运行器），v0.32.0rc 全量切换 Model Runner V2 并引入 PCP8/TP1 与 A3 INT8 索引器，v0.34.0 与 main 进一步升级 A3 PD 至 TP1/PCP16、拆分 draft_groups 并接入细粒度 KDAInputProjectionTP。
+matrix:
+  - aspect: 模型目录、投影融合与缓存分组
+    cells:
+      releases/v0.30.0: "模块化拆入 `models/glm5next/`；KDA 六路输入合为 `in_proj_qkvbfg_a`，压池尾状态改每请求 1 格环形缓冲 [C2]"
+      releases/v0.32.0rc: "延续 `models/glm5next/`，新增 `recoverssm_*` 与 KDA 上下文并行投影类"
+      releases/v0.34.0: "`_Glm5NextCacheLayout` 拆出独立 `draft_groups`（`cache_config.py#L40-L44`），配合 `cache_reuse.py` 管理复用 [C5]"
+      main: "延续 `draft_groups` 拆分与细粒度 `KDAInputProjectionTP`（`qkv_iproj_tensor_parallel_size`） [C6]"
+  - aspect: 活跃教程运行器模式（MRV1 vs MRV2）
+    cells:
+      releases/v0.30.0: "全硬件官方教程显式导出 `VLLM_USE_V2_MODEL_RUNNER=0`，锁定一代运行器 V1 [S1]"
+      releases/v0.32.0rc: "全硬件官方教程切换 `VLLM_USE_V2_MODEL_RUNNER=1`，全面启用二代运行器 V2 [S3]"
+      releases/v0.34.0: "延续 `VLLM_USE_V2_MODEL_RUNNER=1`（二代运行器 V2），统一覆盖单机与 PD 食谱 [S4]"
+      main: "延续 `VLLM_USE_V2_MODEL_RUNNER=1`（二代运行器 V2） [S7]"
+  - aspect: 硬件覆盖、PD 分离与上下文并行（PCP）
+    cells:
+      releases/v0.30.0: "覆盖 A2 双机混部/4 机 PD、A3 单机/PD、950DT 单机/PD（`w8a8-mxfp8`），支持 W8A8C8 与宿主机 DDR KV Pool"
+      releases/v0.32.0rc: "所有 PD Prefill 角色统一启用 `TP1/PCP8`（Decode 保持 `PCP1`），A3 新增 `--attention-config.indexer_kv_dtype int8`"
+      releases/v0.34.0: "A3 PD Prefill 升级为 `TP1/PCP16`（A2/950DT 为 `TP1/PCP8`），引入 `--mamba-ssm-cache-dtype bfloat16` 与 A3 DFlash2 草稿支持"
+      main: "延续 A3 `TP1/PCP16`、A2/950DT `TP1/PCP8`、BF16 SSM 状态与 DFlash2 食谱"
+  - aspect: 显存与 KV 块容量核定口径
+    cells:
+      releases/v0.30.0: "新 `KVCacheSpec` 与 W8A8C8（`int8`/`fp8` KV）改变每块字节，不得沿用 `db701c1f` 的 3,855/3,908 块算例"
+      releases/v0.32.0rc: "MRV2 持久输入缓冲与 INT8 索引器键改变显存基线，须按本版启动 profile 实测重算"
+      releases/v0.34.0: "独立 `draft_groups` 与 BF16 SSM 状态进一步改变块池分配，须按本版 profile 重算"
+      main: "同 `v0.34.0`，按实际部署日志与 profile 余量核定块数"
+notes: |
+  ### 例外 B 绑定算例与四版本现网食谱的边界
+  - 正文 16 卡分组、20.58/20.81 GiB 语言子账、640 逻辑块与 3,855/3,908 块预算严格钉住例外 B 历史基线 `vllm-ascend@db701c1f` + `vllm@0fc695fc`，供全站 3D 与单/多请求演练页统一回链。
+  - 若基于 `v0.30.0` 及后续版本部署，请先核对 [v0.30.0 正式版升级与避坑清单](v030-release-baseline.md) 与 [GLM-5.3-Flash 六卷专题分册](glm-5-3-flash-parallel-comm.md)。
+sources:
+  - "vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L15-L40"
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L170-L190"
+  - "vllm-ascend@8b228fa5:docs/source/tutorials/models/GLM5.3-Flash.md#L30-L65"
+  - "vllm-ascend@7f89bbb5:docs/source/tutorials/models/GLM5.3-Flash.md#L34-L60"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/cache_config.py#L40-L55"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/kda_input_projection_tp.py#L1-L60"
+  - "vllm-ascend@9228f19e:docs/source/tutorials/models/GLM5.3-Flash.md#L34-L60"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

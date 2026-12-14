@@ -1,0 +1,5 @@
+mode: native-svg
+id: quantization-evaluation-intuition
+caption: >-
+  量化验收的四维同条件对照框架：固定同一输入模板、分词器与采样策略，让高精度基线与量化候选并行产出参考张量与量化载荷，再依次核对产物与尺度配对、中间张量误差（MSE / Rel-L2）、下游任务质量（PPL / 准确率）以及显存四笔账与达标吞吐（Goodput）。
+size: [900, 396]

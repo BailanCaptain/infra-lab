@@ -1,0 +1,46 @@
+mode: native-svg
+id: async-scheduling-flow
+caption: >-
+  异步调度跨进程占位、卡上补值与销账协议时序（v0.30.0 主基线，站号对应请求七站）：左栏给出普通 Decode 占位递推（已知 + 占位 − 已算）、投机解码 K=2/A=1 乐观加账与两笔销账闭环（总减账 (K−A)+(1+A)=1+K），以及前缀缓存登记上限（已算 − 占位）、抢占过期输出（num_stale_output_tokens 与清缓存 drop_stale_output）、结构化输出推迟采样、ACLGraph FULL 当前流 synchronize()（ENPU/EAGLE 草稿豁免）与三版队列深度演进；右栏沿 EngineCore、Worker 主线程（NPUModelRunner）、NPU 主计算流与 D2H 异步拷贝流四条生命线展开非阻塞提交、主机写 −1 与设备侧直抄 prev_sampled_token_ids、双路分流（留卡 + async_output_copy_stream 异步回传）及队列满阻塞 pop 最老批次销账推前端的完整协议闭环。
+size: [1160, 778]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/async_scheduler.py#L12-L68'
+    symbols:
+      - _update_after_schedule
+      - num_output_placeholders
+      - _update_request_with_output
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L615-L660'
+    symbols:
+      - num_computed_tokens
+      - num_output_placeholders
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1477-L1520'
+    symbols:
+      - _preempt_request
+      - drop_stale_output
+      - num_stale_output_tokens
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L630-L710'
+    symbols:
+      - step_with_batch_queue
+      - batch_queue
+  - source: 'vllm@ced6857a:vllm/v1/worker/gpu_model_runner.py#L1790-L1850'
+    symbols:
+      - _prepare_input_ids
+      - prev_sampled_token_ids
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1515-L1535'
+    symbols:
+      - update_num_computed_tokens_for_batch_change
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1610-L1625'
+    symbols:
+      - _needs_seq_lens_cpu_sync
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1846-L1900'
+    symbols:
+      - _correct_optimistic_seq_lens_cpu
+      - prev_sampled_token_ids
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2950-L2970'
+    symbols:
+      - AsyncGPUModelRunnerOutput
+      - async_output_copy_stream
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L285-L305'
+    symbols:
+      - synchronize
+      - replay

@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="两张卡 rank 0 与 rank 1 通过框架层、CANN HCCL 与物理链路完成 All-Reduce(SUM) 的实线交出与虚线交回路径" font-family="var(--font-sans)">
+<title>CANN 与 HCCL 双卡 All-Reduce(SUM) 路径：框架请求、HCCL 组织归约与物理链路交换</title>
+<desc>左右对称展示参与者 rank 0（卡 0）与 rank 1（卡 1）：实线向下表示框架交出 [T, 4096] BF16 部分和给 CANN 内的 HCCL，再到设备经物理链路交换归约；虚线向上表示操作完成后两卡各自拿到相同的完整归约和并交回后续计算。</desc>
+<defs>
+  <marker id="ch-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#9a4b86"/>
+  </marker>
+  <marker id="ch-plum-start" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M9 1.5L1.5 5L9 8.5Z" fill="#9a4b86"/>
+  </marker>
+  <marker id="ch-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+</defs>
+
+<text x="18" y="30" font-size="16" font-weight="700" fill="#17211f">一张卡上的通信请求怎样到达另一张卡：框架 → CANN (HCCL) → 物理链路</text>
+
+<!-- Rank 0 Outer Frame -->
+<rect x="18" y="46" width="318" height="392" rx="10" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.3"/>
+<text x="34" y="71" font-size="14" font-weight="700" fill="#17211f">参与者 rank 0（张量并行 TP=2 左卡）</text>
+
+<!-- Rank 0 Framework Box -->
+<rect x="32" y="84" width="290" height="86" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+<text x="177" y="106" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">框架层（vLLM / torch.distributed）</text>
+<text x="177" y="127" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">部分和 P₀ [T, 4096] = [1.2, −0.5, …]</text>
+<text x="177" y="147" text-anchor="middle" font-size="12" fill="#065f56">收到完整和 [2.0, 1.0, …] → 后续归一化</text>
+
+<!-- Rank 0 CANN + HCCL Frame -->
+<rect x="32" y="200" width="290" height="112" rx="8" fill="#ece9df" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="46" y="221" font-size="12.5" font-weight="700" fill="#7a3a6a">CANN 计算软件体系（含 ACL 运行时）</text>
+<rect x="44" y="230" width="266" height="70" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="177" y="253" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">HCCL 集合通信库</text>
+<text x="177" y="273" text-anchor="middle" font-size="12" fill="#7a3a6a">校验同组约定 · 组织分片收发与 SUM 归约</text>
+<text x="177" y="291" text-anchor="middle" font-size="12" fill="#66716d">管理通信缓冲与设备流事件</text>
+
+<!-- Rank 0 NPU Chip -->
+<rect x="62" y="342" width="230" height="80" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+<text x="177" y="368" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">逻辑设备 · 卡 0</text>
+<text x="177" y="389" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">16位浮点 BF16: T=1 为 8 KiB</text>
+<text x="177" y="408" text-anchor="middle" font-size="12" fill="#66716d">T=512 预填充为 4 MiB</text>
+
+<!-- Rank 1 Outer Frame -->
+<rect x="564" y="46" width="318" height="392" rx="10" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.3"/>
+<text x="580" y="71" font-size="14" font-weight="700" fill="#17211f">参与者 rank 1（张量并行 TP=2 右卡）</text>
+
+<!-- Rank 1 Framework Box -->
+<rect x="578" y="84" width="290" height="86" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+<text x="723" y="106" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">框架层（vLLM / torch.distributed）</text>
+<text x="723" y="127" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">部分和 P₁ [T, 4096] = [0.8, +1.5, …]</text>
+<text x="723" y="147" text-anchor="middle" font-size="12" fill="#065f56">收到完整和 [2.0, 1.0, …] → 后续归一化</text>
+
+<!-- Rank 1 CANN + HCCL Frame -->
+<rect x="578" y="200" width="290" height="112" rx="8" fill="#ece9df" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="592" y="221" font-size="12.5" font-weight="700" fill="#7a3a6a">CANN 计算软件体系（含 ACL 运行时）</text>
+<rect x="590" y="230" width="266" height="70" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="723" y="253" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">HCCL 集合通信库</text>
+<text x="723" y="273" text-anchor="middle" font-size="12" fill="#7a3a6a">校验同组约定 · 组织分片收发与 SUM 归约</text>
+<text x="723" y="291" text-anchor="middle" font-size="12" fill="#66716d">管理通信缓冲与设备流事件</text>
+
+<!-- Rank 1 NPU Chip -->
+<rect x="608" y="342" width="230" height="80" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+<text x="723" y="368" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">逻辑设备 · 卡 1</text>
+<text x="723" y="389" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">16位浮点 BF16: T=1 为 8 KiB</text>
+<text x="723" y="408" text-anchor="middle" font-size="12" fill="#66716d">T=512 预填充为 4 MiB</text>
+
+<!-- Center Coordination Badges & Legend -->
+<rect x="352" y="94" width="196" height="66" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="450" y="121" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#7a3a6a">All-Reduce(SUM)</text>
+<text x="450" y="144" text-anchor="middle" font-size="12" fill="#7a3a6a">两侧同组共同发起 P₀ + P₁</text>
+
+<rect x="352" y="218" width="196" height="72" rx="8" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="245" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">↓ 实线：向下交出通信请求</text>
+<text x="450" y="271" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">↑ 虚线：向上交回归约结果</text>
+
+<!-- Vertical Solid Request & Dashed Return Arrows -->
+<g stroke="#9a4b86" stroke-width="1.8" marker-end="url(#ch-plum)">
+  <line x1="134" y1="170" x2="134" y2="198"/>
+  <line x1="134" y1="312" x2="134" y2="340"/>
+  <line x1="680" y1="170" x2="680" y2="198"/>
+  <line x1="680" y1="312" x2="680" y2="340"/>
+</g>
+<g stroke="#087f73" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#ch-teal)">
+  <line x1="220" y1="342" x2="220" y2="314"/>
+  <line x1="220" y1="200" x2="220" y2="172"/>
+  <line x1="766" y1="342" x2="766" y2="314"/>
+  <line x1="766" y1="200" x2="766" y2="172"/>
+</g>
+
+<!-- Physical Interconnect Link -->
+<text x="450" y="366" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">物理链路 · 双向交换字节</text>
+<line x1="296" y1="382" x2="604" y2="382" stroke="#9a4b86" stroke-width="2.4" marker-start="url(#ch-plum-start)" marker-end="url(#ch-plum)"/>
+<text x="450" y="405" text-anchor="middle" font-size="12" fill="#66716d">机内互联 HCCS / 统一总线 UB ｜ 跨机网络 RoCE</text>
+
+<!-- Bottom Layer Distinction Strip -->
+<rect x="18" y="448" width="864" height="40" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="473" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">四层分工：并行策略定谁算哪片 → 通信原语定交回什么（如 Qwen3-8B 36 层共 72 次归约）→ HCCL 组织收发 → 物理链路搬字节</text>
+</svg>

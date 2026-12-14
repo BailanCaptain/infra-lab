@@ -1,0 +1,283 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 744" width="1160" height="744" role="img" aria-label="vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景：顶部图例区分上游通用逻辑、长寿命状态、昇腾扩展点与运行时替换；中上展示前端接口进程、引擎调度中枢与插件路由；中下展示单卡工作进程逻辑与显存状态；底部展示跨进程各自初始化的横切基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景（v0.30.0 主基线）</title>
+  <desc>展示通用推理引擎 vLLM 与昇腾硬件插件 vllm-ascend 在前端接口进程、引擎调度中枢与单卡工作进程中的分工、显存状态归属与跨进程各自初始化的底层基座。</desc>
+  <defs>
+    <marker id="bp-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="bp-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
+    </marker>
+    <marker id="bp-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="bp-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="bp-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+    <marker id="bp-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+  </defs>
+
+  <!-- Title & Two-Row Legend Bar -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">独立插件包 · 非复制改写 · 多进程各自加载</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Node Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">上游通用逻辑</text>
+  <rect x="214" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="236" y="53" font-size="12" fill="#065f56">常驻状态（内存/显存账本）</text>
+  <rect x="424" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="446" y="53" font-size="12" fill="#936300">昇腾插件扩展点</text>
+  <rect x="560" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="582" y="53" font-size="12" fill="#8f3229">运行时函数替换（补丁）</text>
+  <rect x="742" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="764" y="53" font-size="12" fill="#17211f">跨进程初始化基座 / 归属边界</text>
+
+  <!-- Legend Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="69" x2="122" y2="69" stroke="#4c65b6" stroke-width="2"/>
+  <text x="128" y="73" font-size="12" fill="#3a4f93">跨进程消息与共享内存</text>
+  <line x1="276" y1="69" x2="302" y2="69" stroke="#66716d" stroke-width="1.6"/>
+  <text x="308" y="73" font-size="12" fill="#4d5652">进程内直接调用</text>
+  <line x1="418" y1="69" x2="444" y2="69" stroke="#087f73" stroke-width="2"/>
+  <text x="450" y="73" font-size="12" fill="#065f56">直接读写常驻张量</text>
+  <line x1="576" y1="69" x2="602" y2="69" stroke="#9a4b86" stroke-width="2"/>
+  <text x="608" y="73" font-size="12" fill="#7a3a6a">多卡集合通信</text>
+  <line x1="708" y1="69" x2="734" y2="69" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3"/>
+  <text x="740" y="73" font-size="12" fill="#8f3229">运行时替换上游函数</text>
+  <line x1="884" y1="69" x2="910" y2="69" stroke="#c78300" stroke-width="1.8" stroke-dasharray="2 3"/>
+  <text x="916" y="73" font-size="12" fill="#936300">插件清单自动发现与分派</text>
+
+  <!-- ==================== ROW A: TOP 3 DOMAINS (y=94..264) ==================== -->
+
+  <!-- Domain 1: API Server Process (x=16..278) -->
+  <rect x="16" y="94" width="262" height="170" rx="10" fill="#ddf4ef" fill-opacity="0.28" stroke="#087f73" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#065f56">前端接口进程（API Server）</text>
+
+  <rect x="28" y="124" width="238" height="58" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="143" font-size="13.5" font-weight="700" fill="#17211f">网络收发与异步接入</text>
+  <text x="40" y="160" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">api_server · async_llm</text>
+  <text x="40" y="176" font-size="12" fill="#4d5652">接收网页请求、流式返回与分组派发</text>
+
+  <rect x="28" y="196" width="238" height="58" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="215" font-size="13.5" font-weight="700" fill="#17211f">分词与输出拼装</text>
+  <text x="40" y="232" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">tokenizer · output_processor</text>
+  <text x="40" y="248" font-size="12" fill="#4d5652">套用对话模板、切词与增量还原文字</text>
+
+  <line x1="147" y1="182" x2="147" y2="194" stroke="#66716d" stroke-width="1.5" marker-end="url(#bp-arr-ink)"/>
+
+  <!-- Domain 2: EngineCore Process (x=324..818) -->
+  <rect x="324" y="94" width="494" height="170" rx="10" fill="#fff4cf" fill-opacity="0.32" stroke="#c78300" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="336" y="114" font-size="13.5" font-weight="700" fill="#936300">引擎调度中枢 EngineCore（左：排班逻辑 / 右：进程内账本）</text>
+
+  <!-- EngineCore Left: Logic -->
+  <rect x="336" y="124" width="218" height="58" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="348" y="143" font-size="13.5" font-weight="700" fill="#17211f">主循环与调度器</text>
+  <text x="348" y="160" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">core.py · scheduler.py</text>
+  <text x="348" y="176" font-size="12" fill="#4d5652">排每步算谁、分块预填充与预算控制</text>
+
+  <rect x="336" y="196" width="218" height="58" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="348" y="215" font-size="13.5" font-weight="700" fill="#17211f">执行器 Executor</text>
+  <text x="348" y="232" font-size="12" fill="#66716d">单卡同进程 / 多卡独立子进程</text>
+  <text x="348" y="248" font-size="12" fill="#4d5652">把排班计划下发给各张昇腾卡</text>
+
+  <line x1="445" y1="182" x2="445" y2="194" stroke="#66716d" stroke-width="1.5" marker-end="url(#bp-arr-ink)"/>
+
+  <!-- EngineCore Right: State Units -->
+  <rect x="572" y="124" width="234" height="58" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="752" y="130" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="775" y="142.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">账本</text>
+  <text x="584" y="143" font-size="13.5" font-weight="700" fill="#065f56">请求队列与进度表</text>
+  <text x="584" y="160" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">waiting / running</text>
+  <text x="584" y="176" font-size="12" fill="#4d5652">记录排队顺序、已算词数与结束清单</text>
+
+  <rect x="572" y="196" width="234" height="58" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="752" y="202" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="775" y="214.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">账本</text>
+  <text x="584" y="215" font-size="13.5" font-weight="700" fill="#065f56">缓存整数块号池</text>
+  <text x="584" y="232" font-size="12" fill="#065f56">默认每块 128 词（BlockPool）</text>
+  <text x="584" y="248" font-size="12" fill="#4d5652">管借还块号、前缀复用与引用计数</text>
+
+  <line x1="554" y1="153" x2="570" y2="153" stroke="#087f73" stroke-width="1.7" marker-end="url(#bp-arr-teal)"/>
+  <path d="M554 166 H563 V225 H570" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#bp-arr-teal)"/>
+
+  <!-- ZMQ Bidirectional Connector: API Server <-> EngineCore -->
+  <line x1="278" y1="140" x2="322" y2="140" stroke="#4c65b6" stroke-width="2" marker-end="url(#bp-arr-blue)"/>
+  <line x1="324" y1="176" x2="280" y2="176" stroke="#4c65b6" stroke-width="2" marker-end="url(#bp-arr-blue)"/>
+  <rect x="279" y="149" width="44" height="18" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="301" y="162" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">消息</text>
+
+  <!-- Domain 3: Plugin Discovery & Hardware Routing (x=842..1144) -->
+  <rect x="842" y="94" width="302" height="170" rx="10" fill="#e8edff" fill-opacity="0.35" stroke="#4c65b6" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="854" y="114" font-size="13.5" font-weight="700" fill="#3a4f93">插件发现与昇腾硬件路由</text>
+
+  <rect x="854" y="124" width="278" height="58" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="1076" y="130" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="1100" y="142.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="866" y="143" font-size="13.5" font-weight="700" fill="#936300">安装包插件清单</text>
+  <text x="866" y="160" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">setup.py · 3 组 6 入口</text>
+  <text x="866" y="176" font-size="12" fill="#4d5652">平台按需导入 + 4 通用插件 + 监控</text>
+
+  <rect x="854" y="196" width="278" height="58" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="1076" y="202" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="1100" y="214.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="866" y="215" font-size="13.5" font-weight="700" fill="#936300">硬件能力档案四家族</text>
+  <text x="866" y="232" font-size="12" fill="#936300">A2 标准 · A3 双芯片 · A5 原生低精度</text>
+  <text x="866" y="248" font-size="12" fill="#4d5652">310P 推理卡专用工作进程与兼容算子</text>
+
+  <!-- ==================== INTER-PROCESS BRIDGE BAND (y=264..306) ==================== -->
+  <line x1="445" y1="264" x2="445" y2="304" stroke="#4c65b6" stroke-width="2" marker-end="url(#bp-arr-blue)"/>
+  <rect x="292" y="274" width="306" height="20" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="445" y="288" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">本步排班计划（共享内存广播 / 单卡直调）</text>
+
+  <line x1="690" y1="306" x2="690" y2="266" stroke="#4c65b6" stroke-width="2" marker-end="url(#bp-arr-blue)"/>
+  <rect x="616" y="274" width="148" height="20" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="690" y="288" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">本步选出的新词结果</text>
+
+  <line x1="993" y1="264" x2="993" y2="304" stroke="#c78300" stroke-width="1.8" stroke-dasharray="2 3" marker-end="url(#bp-arr-amber)"/>
+  <rect x="886" y="274" width="214" height="20" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
+  <text x="993" y="288" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">分派工作进程 · 算子 · 通信器</text>
+
+  <!-- ==================== ROW B: NPU WORKER PROCESS (y=306..592) ==================== -->
+  <rect x="16" y="306" width="1128" height="286" rx="10" fill="#f7e7f2" fill-opacity="0.24" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="327" font-size="13.5" font-weight="700" fill="#7a3a6a">单卡工作进程 NPUWorker（每张昇腾卡 1 进程；单卡时同住调度中枢内）— 左：计算逻辑 / 右：常驻显存状态</text>
+
+  <!-- Left Logic Zone: Top Row (y=340..418) -->
+  <rect x="28" y="340" width="222" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="194" y="346" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="218" y="358.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="40" y="360" font-size="13.5" font-weight="700" fill="#936300">单卡守卡外壳</text>
+  <text x="40" y="381" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">NPUWorker / 310 / Xlite</text>
+  <text x="40" y="402" font-size="12" fill="#4d5652">认领显卡、量显存、建通信与收尾</text>
+
+  <rect x="268" y="340" width="222" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="434" y="346" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="458" y="358.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="280" y="360" font-size="13.5" font-weight="700" fill="#936300">模型运行器</text>
+  <text x="280" y="381" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">NPUModelRunner (V1/V2)</text>
+  <text x="280" y="402" font-size="12" fill="#4d5652">把排班翻成卡上张量并驱动前向</text>
+
+  <rect x="508" y="340" width="222" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="674" y="346" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="698" y="358.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="520" y="360" font-size="13.5" font-weight="700" fill="#936300">静态整图回放</text>
+  <text x="520" y="381" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">ACLGraphWrapper</text>
+  <text x="520" y="402" font-size="12" fill="#4d5652">提前录制固定宽度计算图、减少空等</text>
+
+  <line x1="250" y1="379" x2="266" y2="379" stroke="#66716d" stroke-width="1.6" marker-end="url(#bp-arr-ink)"/>
+  <line x1="490" y1="379" x2="506" y2="379" stroke="#66716d" stroke-width="1.6" marker-end="url(#bp-arr-ink)"/>
+
+  <!-- Left Logic Zone: Bottom Row (y=444..522) -->
+  <rect x="28" y="444" width="222" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="194" y="450" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="218" y="462.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="40" y="464" font-size="13.5" font-weight="700" fill="#936300">模型注册与前向</text>
+  <text x="40" y="485" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">ModelRegistry · 29 注册</text>
+  <text x="40" y="506" font-size="12" fill="#4d5652">标准模型直接复用 · 特殊架构走定制</text>
+
+  <rect x="268" y="444" width="222" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="434" y="450" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="458" y="462.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="280" y="464" font-size="13.5" font-weight="700" fill="#936300">注意力与定制算子</text>
+  <text x="280" y="485" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">AscendAttentionBackend</text>
+  <text x="280" y="506" font-size="12" fill="#4d5652">融合注意力 · 混合专家 · 量化矩阵乘</text>
+
+  <rect x="508" y="444" width="222" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="674" y="450" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="698" y="462.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="520" y="464" font-size="13.5" font-weight="700" fill="#936300">多卡通信封装</text>
+  <text x="520" y="485" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">NPUCommunicator</text>
+  <text x="520" y="506" font-size="12" fill="#4d5652">桥接昇腾通信库与计算通信融合</text>
+
+  <line x1="379" y1="418" x2="379" y2="442" stroke="#66716d" stroke-width="1.6" marker-end="url(#bp-arr-ink)"/>
+  <path d="M298 418 V431 H139 V442" fill="none" stroke="#66716d" stroke-width="1.5" marker-end="url(#bp-arr-ink)"/>
+  <line x1="250" y1="483" x2="266" y2="483" stroke="#66716d" stroke-width="1.6" marker-end="url(#bp-arr-ink)"/>
+  <line x1="490" y1="483" x2="506" y2="483" stroke="#9a4b86" stroke-width="2" marker-end="url(#bp-arr-plum)"/>
+
+  <!-- State Ownership Seam Bar inside Worker Left -->
+  <rect x="28" y="538" width="702" height="42" rx="7" fill="#e8edff" fill-opacity="0.65" stroke="#4c65b6" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <rect x="38" y="550" width="52" height="18" rx="4" fill="#4c65b6"/>
+  <text x="64" y="563" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">边界</text>
+  <text x="100" y="563" font-size="12.5" font-weight="700" fill="#3a4f93">排障分界：排不上队先查上游引擎（队列/块号账本）；答非所问先查右侧工作进程（显存张量/块表）</text>
+
+  <!-- Right Long-Lived NPU HBM State Zone (x=754..1132, y=340..580) -->
+  <rect x="754" y="340" width="378" height="240" rx="9" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-width="1.5"/>
+  <text x="768" y="361" font-size="13" font-weight="700" fill="#065f56">常驻卡上显存状态（由单卡工作进程持有）</text>
+
+  <rect x="766" y="372" width="172" height="92" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="886" y="378" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="909" y="390.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">显存</text>
+  <text x="776" y="392" font-size="13" font-weight="700" fill="#065f56">模型权重张量</text>
+  <text x="776" y="416" font-size="12" fill="#17211f">浮点 / 8位量化 / 分形排布</text>
+  <text x="776" y="438" font-size="12" fill="#4d5652">含缩放系数 · 启动载入</text>
+  <text x="776" y="456" font-size="12" fill="#66716d">加载后全程常驻不释放</text>
+
+  <rect x="948" y="372" width="172" height="92" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1068" y="378" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="1091" y="390.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">显存</text>
+  <text x="958" y="392" font-size="13" font-weight="700" fill="#065f56">物理缓存块池</text>
+  <text x="958" y="416" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">block_table 查表</text>
+  <text x="958" y="438" font-size="12" fill="#4d5652">存放分页键值缓存张量</text>
+  <text x="958" y="456" font-size="12" fill="#66716d">混合架构按组拆分块表</text>
+
+  <rect x="766" y="476" width="172" height="92" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="886" y="482" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="909" y="494.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">显存</text>
+  <text x="776" y="496" font-size="13" font-weight="700" fill="#065f56">多卡通信组</text>
+  <text x="776" y="520" font-size="12" fill="#17211f">张量 / 数据 / 专家并行</text>
+  <text x="776" y="542" font-size="12" fill="#4d5652">通信缓冲区与同步事件</text>
+  <text x="776" y="560" font-size="12" fill="#66716d">机内高速互联 · 跨机网络</text>
+
+  <rect x="948" y="476" width="172" height="92" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1068" y="482" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="1091" y="494.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">显存</text>
+  <text x="958" y="496" font-size="13" font-weight="700" fill="#065f56">图缓冲与元数据</text>
+  <text x="958" y="520" font-size="12" fill="#17211f">录图专用固定显存地址</text>
+  <text x="958" y="542" font-size="12" fill="#4d5652">每步刷新的注意力元数据</text>
+  <text x="958" y="560" font-size="12" fill="#66716d">由预留显存余量承担</text>
+
+  <!-- Zero-Copy Connectors: Logic <-> HBM State -->
+  <line x1="730" y1="386" x2="752" y2="386" stroke="#087f73" stroke-width="2" marker-start="url(#bp-arr-teal)" marker-end="url(#bp-arr-teal)"/>
+  <line x1="730" y1="490" x2="752" y2="490" stroke="#9a4b86" stroke-width="2" marker-start="url(#bp-arr-plum)" marker-end="url(#bp-arr-plum)"/>
+
+  <!-- ==================== ROW C: CROSS-CUTTING PER-PROCESS BASE (y=612..730) ==================== -->
+  <line x1="440" y1="612" x2="440" y2="594" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#bp-arr-red)"/>
+
+  <rect x="16" y="612" width="1128" height="118" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="633" font-size="13.5" font-weight="700" fill="#17211f">跨进程初始化基座（默认以全新子进程启动时，前端、引擎与每个工作进程都各自初始化一遍）</text>
+
+  <rect x="28" y="646" width="264" height="72" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="234" y="652" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="258" y="664.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="40" y="665" font-size="13" font-weight="700" fill="#936300">硬件平台 NPUPlatform</text>
+  <text x="40" y="685" font-size="12" fill="#17211f">外部硬件插件接入 · 设备名 npu</text>
+  <text x="40" y="705" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">ASCEND_RT_VISIBLE_DEVICES</text>
+
+  <rect x="308" y="646" width="264" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <rect x="514" y="652" width="48" height="17" rx="4" fill="#b54237"/>
+  <text x="538" y="664.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">补丁</text>
+  <text x="320" y="665" font-size="13" font-weight="700" fill="#8f3229">运行时替换 adapt_patch</text>
+  <text x="320" y="685" font-size="12" fill="#8f3229">上游无接口处改绑函数与类</text>
+  <text x="320" y="705" font-size="12" fill="#4d5652">v0.30.0 共 65 份 · v0.34.0+ 减至 53</text>
+
+  <rect x="588" y="646" width="264" height="72" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="794" y="652" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="818" y="664.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="600" y="665" font-size="13" font-weight="700" fill="#936300">配置单例 AscendConfig</text>
+  <text x="600" y="685" font-size="12" fill="#17211f">合并命令行、附加配置与环境变量</text>
+  <text x="600" y="705" font-size="12" fill="#4d5652">强类型严检错键 · 每进程缓存一份</text>
+
+  <rect x="868" y="646" width="264" height="72" rx="7" fill="#ffffff" stroke="#17211f" stroke-width="1.5"/>
+  <rect x="1074" y="652" width="48" height="17" rx="4" fill="#17211f"/>
+  <text x="1098" y="664.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="880" y="665" font-size="13" font-weight="700" fill="#17211f">运行器两代收敛</text>
+  <text x="880" y="685" font-size="12" fill="#3a4f93">v0.30.0 默认一代 · v0.32.0rc 二代</text>
+  <text x="880" y="705" font-size="12" fill="#4d5652">v0.34.0 与 main 彻底移除一代</text>
+</svg>

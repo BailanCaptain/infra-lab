@@ -1,0 +1,257 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 688" width="1160" height="688" role="img" aria-label="睡眠模式双层显存交接、分阶段唤醒与通信锚点协议时序：左侧对比主机内存与昇腾卡显存示意账及两条硬前提，右侧展示训练控制器、工作进程、睡眠分配器与额外清理管理器的四阶段交互" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>睡眠模式显存交接、分阶段唤醒与通信锚点协议时序（一级 vs 二级 · v0.30.0 基线）</title>
+  <desc>Dual-panel T2 protocol diagram: left panel compares Host DRAM pinned backup vs proportional NPU HBM stacked bars (1 GiB = 22px) for Running, parallel Level 1 vs Level 2 sleep, and 2-stage wake_up plus expandable_segments and weight_nz_mode guardrails; right panel shows 4-actor vertical lifeline sequence with continuous lifecycle anchor bridge.</desc>
+  <defs>
+    <marker id="sm-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="sm-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="sm-arr-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
+    </marker>
+    <marker id="sm-arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="sm-arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1160" height="688" fill="#fbfaf6"/>
+
+  <!-- Header -->
+  <text x="16" y="26" font-size="17" font-weight="700" fill="#17211f">睡眠模式显存交接、分阶段唤醒与通信锚点协议时序（v0.30.0 基线）</text>
+  <text x="16" y="46" font-size="12.5" fill="#66716d">左侧为主机内存与昇腾卡显存示意账（1 GiB = 22 px）及两条硬前提；右侧为 4 角色休眠释放、训练借卡、分阶段唤醒与锚点桥接时序</text>
+
+  <!-- ==================== LEFT PANEL: DUAL-PLANE MEMORY & GUARDRAILS ==================== -->
+  <rect x="14" y="60" width="460" height="616" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="14" y="60" width="460" height="30" rx="9" fill="#ece9df"/>
+  <rect x="14" y="78" width="460" height="12" fill="#ece9df"/>
+  <line x1="14" y1="90" x2="474" y2="90" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="28" y="80" font-size="13.5" font-weight="700" fill="#17211f">(a) 双层显存示意账（一级 / 二级二选一）与硬前提</text>
+
+  <!-- Compact Bar Legend (y=98..116) -->
+  <rect x="26" y="100" width="12" height="12" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+  <text x="43" y="111" font-size="12" fill="#936300">权重 2G</text>
+  <rect x="102" y="100" width="12" height="12" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="119" y="111" font-size="12" fill="#3a4f93">缓存 3G</text>
+  <rect x="178" y="100" width="12" height="12" rx="2" fill="#ece9df" stroke="#8a928f" stroke-width="1.1"/>
+  <text x="195" y="111" font-size="12" fill="#4d5652">常驻 1G</text>
+  <rect x="254" y="100" width="12" height="12" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1" stroke-dasharray="3 2"/>
+  <text x="271" y="111" font-size="12" fill="#065f56">释放 5G（借给训练）</text>
+
+  <!-- Plane A: Host DRAM Backup Band (y=122..180) -->
+  <rect x="24" y="122" width="440" height="58" rx="6" fill="#e8edff" fill-opacity="0.4" stroke="#c3cde8" stroke-width="1"/>
+  <text x="32" y="142" font-size="12" font-weight="700" fill="#3a4f93">主机内存</text>
+  <text x="32" y="162" font-size="12" fill="#66716d">锁页备份区</text>
+
+  <!-- Host DRAM blocks aligned with L1 / L2 / Stage 1 -->
+  <rect x="110" y="130" width="82" height="42" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="151" y="148" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">+2,048 MiB</text>
+  <text x="151" y="165" text-anchor="middle" font-size="12" fill="#3a4f93">锁页权重</text>
+
+  <rect x="198" y="130" width="82" height="42" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="239" y="148" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">+16 MiB</text>
+  <text x="239" y="165" text-anchor="middle" font-size="12" fill="#936300">仅辅助张量</text>
+
+  <text x="333" y="148" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">一级拷回 /</text>
+  <text x="333" y="165" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">二级外部重载</text>
+
+  <text x="422" y="156" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">重建缓存池</text>
+
+  <!-- Vertical transfer arrows between Host DRAM & NPU HBM -->
+  <line x1="151" y1="204" x2="151" y2="176" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#sm-arr-i)"/>
+  <line x1="239" y1="204" x2="239" y2="176" stroke="#c78300" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#sm-arr-a)"/>
+  <line x1="333" y1="176" x2="333" y2="204" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#sm-arr-p)"/>
+
+  <!-- Plane B: NPU HBM Baseline (1 GiB = 22px; baseline y=340, 6 GiB top y=208) -->
+  <line x1="24" y1="340" x2="464" y2="340" stroke="#8a928f" stroke-width="1.4"/>
+
+  <!-- Parallel L1 / L2 Dashed Enclosure -->
+  <rect x="104" y="198" width="182" height="168" rx="7" fill="none" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="5 4"/>
+
+  <!-- Bar 1: Running 6G (x=26..98, w=72) -->
+  <rect x="26" y="208" width="72" height="66" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="62" y="245" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">缓存 3G</text>
+  <rect x="26" y="274" width="72" height="44" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="62" y="300" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">权重 2G</text>
+  <rect x="26" y="318" width="72" height="22" rx="3" fill="#ece9df" stroke="#8a928f" stroke-width="1.1"/>
+  <text x="62" y="333" text-anchor="middle" font-size="12" fill="#4d5652">常驻 1G</text>
+  <text x="62" y="359" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">睡前 6G</text>
+
+  <!-- Bar 2A: L1 Sleep (x=110..192, w=82) -->
+  <rect x="110" y="208" width="82" height="110" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="151" y="254" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">释放 5G</text>
+  <text x="151" y="276" text-anchor="middle" font-size="12" fill="#3a4f93">权重暂存主机</text>
+  <rect x="110" y="318" width="82" height="22" rx="3" fill="#ece9df" stroke="#8a928f" stroke-width="1.1"/>
+  <text x="151" y="333" text-anchor="middle" font-size="12" fill="#4d5652">余 1G</text>
+  <text x="151" y="359" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">选项一·浅睡</text>
+
+  <!-- Bar 2B: L2 Sleep (x=198..280, w=82) -->
+  <rect x="198" y="208" width="82" height="110" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="239" y="254" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">释放 5G</text>
+  <text x="239" y="276" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">✕ 丢弃权重</text>
+  <rect x="198" y="318" width="82" height="22" rx="3" fill="#ece9df" stroke="#8a928f" stroke-width="1.1"/>
+  <text x="239" y="333" text-anchor="middle" font-size="12" fill="#4d5652">余 1G</text>
+  <text x="239" y="359" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">选项二·深睡</text>
+
+  <!-- Bar 3: Stage 1 wake weights (x=292..374, w=82) -->
+  <rect x="292" y="208" width="82" height="66" rx="4" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="333" y="245" text-anchor="middle" font-size="12" fill="#66716d">缓存未醒</text>
+  <rect x="292" y="274" width="82" height="44" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="333" y="292" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">权重 2G</text>
+  <text x="333" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">二级须重载</text>
+  <rect x="292" y="318" width="82" height="22" rx="3" fill="#ece9df" stroke="#8a928f" stroke-width="1.1"/>
+  <text x="333" y="333" text-anchor="middle" font-size="12" fill="#4d5652">常驻 1G</text>
+  <text x="333" y="359" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">阶段一·3G</text>
+
+  <!-- Bar 4: Stage 2 wake kv_cache (x=382..462, w=80) -->
+  <rect x="382" y="208" width="80" height="66" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="422" y="238" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">空缓存 3G</text>
+  <text x="422" y="256" text-anchor="middle" font-size="12" fill="#66716d">旧值已清</text>
+  <rect x="382" y="274" width="80" height="44" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="422" y="300" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">就绪 2G</text>
+  <rect x="382" y="318" width="80" height="22" rx="3" fill="#ece9df" stroke="#8a928f" stroke-width="1.1"/>
+  <text x="422" y="333" text-anchor="middle" font-size="12" fill="#4d5652">常驻 1G</text>
+  <text x="422" y="359" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">阶段二·6G</text>
+
+  <!-- Control Boundary + Two Hard Guardrails -->
+  <rect x="26" y="378" width="436" height="66" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="38" y="399" font-size="13" font-weight="700" fill="#3a4f93">控制面边界：全部标签恢复才放行调度，二级务必先重载</text>
+  <text x="38" y="420" font-size="12" fill="#17211f">仅唤醒权重时引擎核心保持暂停；先重载新权重再唤醒缓存池</text>
+  <text x="38" y="437" font-size="12" fill="#4d5652">另：开启睡眠模式时，多实例共享快启会自动回退默认加载器</text>
+
+  <rect x="26" y="454" width="436" height="72" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="38" y="476" font-size="13" font-weight="700" fill="#8f3229">✗ 硬前提 1：禁止可扩展分配段与睡眠池同开</text>
+  <text x="38" y="498" font-size="12" fill="#17211f">显存分配环境变量若残留可扩展段选项，会与虚实解绑池冲突</text>
+  <text x="38" y="518" font-size="12" font-weight="700" fill="#8f3229">建池即断言报错，启动前须清除该选项（或开强化学习总开关）</text>
+
+  <rect x="26" y="536" width="436" height="72" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="38" y="558" font-size="13" font-weight="700" fill="#8f3229">✗ 硬前提 2：关闭权重分形排布唤醒守卫</text>
+  <text x="38" y="580" font-size="12" fill="#17211f">唤醒入口直接检查分形排布配置值，非零即抛错（不看张量实况）</text>
+  <text x="38" y="600" font-size="12" font-weight="700" fill="#8f3229">须显式设为 0，或开启会自动清零该项的强化学习总开关</text>
+
+  <!-- Left Bottom Legend -->
+  <line x1="26" y1="622" x2="462" y2="622" stroke="#d8d8cf" stroke-width="1"/>
+  <line x1="28" y1="642" x2="54" y2="642" stroke="#087f73" stroke-width="1.8" marker-end="url(#sm-arr-t)"/>
+  <text x="60" y="646" font-size="12" fill="#4d5652">同步调用</text>
+  <line x1="126" y1="642" x2="152" y2="642" stroke="#9a4b86" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#sm-arr-p)"/>
+  <text x="158" y="646" font-size="12" fill="#4d5652">外部重载 / 返回</text>
+  <rect x="268" y="635" width="14" height="14" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="288" y="646" font-size="12" font-weight="700" fill="#065f56">通信锚点组持续存活桥</text>
+
+  <!-- ==================== RIGHT PANEL: 4-ACTOR LIFELINE SEQUENCE ==================== -->
+  <rect x="486" y="60" width="660" height="616" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="486" y="60" width="660" height="30" rx="9" fill="#ece9df"/>
+  <rect x="486" y="78" width="660" height="12" fill="#ece9df"/>
+  <line x1="486" y1="90" x2="1146" y2="90" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="500" y="80" font-size="13.5" font-weight="700" fill="#17211f">(b) 四角色休眠、训练借卡、分阶段唤醒与通信锚点协议时序</text>
+
+  <!-- Actor Headers (y=102..148) -->
+  <rect x="494" y="102" width="116" height="46" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="552" y="122" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">训练控制器</text>
+  <text x="552" y="140" text-anchor="middle" font-size="12" fill="#4d5652">休眠与唤醒接口</text>
+
+  <rect x="664" y="102" width="120" height="46" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="724" y="122" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">卡上工作进程</text>
+  <text x="724" y="140" text-anchor="middle" font-size="12" fill="#4d5652">守卡执行入口</text>
+
+  <rect x="828" y="102" width="136" height="46" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="896" y="122" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">睡眠显存分配器</text>
+  <text x="896" y="140" text-anchor="middle" font-size="12" fill="#4d5652">虚实解绑显存池</text>
+
+  <rect x="1000" y="102" width="136" height="46" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="1068" y="122" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">额外清理管理器</text>
+  <text x="1068" y="140" text-anchor="middle" font-size="12" fill="#4d5652">通信锚点与计算图</text>
+
+  <!-- Vertical Lifelines -->
+  <line x1="552" y1="148" x2="552" y2="664" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+  <line x1="724" y1="148" x2="724" y2="664" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+  <line x1="896" y1="148" x2="896" y2="664" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+  <line x1="1068" y1="148" x2="1068" y2="664" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+
+  <!-- PHASE 1: Sleep & Extra Cleanup -->
+  <rect x="494" y="158" width="644" height="140" rx="6" fill="#fff4cf" fill-opacity="0.45" stroke="#c78300" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="504" y="176" font-size="12.5" font-weight="700" fill="#936300">① 休眠卸载：发起一级或二级休眠（先暂停请求调度，再归还物理显存与可选额外清理）</text>
+
+  <!-- PHASE 2: RL Training Window -->
+  <rect x="494" y="306" width="644" height="72" rx="6" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="504" y="324" font-size="12.5" font-weight="700" fill="#065f56">② 同卡训练借用窗口：昇腾卡释放 5 GiB 物理显存供训练使用；通信锚点全程保活</text>
+
+  <!-- PHASE 3: Stage 1 Wake Weights -->
+  <rect x="494" y="386" width="644" height="134" rx="6" fill="#f7e7f2" fill-opacity="0.48" stroke="#9a4b86" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="504" y="404" font-size="12.5" font-weight="700" fill="#7a3a6a">③ 阶段一唤醒权重：重绑权重显存（先过分形排布守卫；二级深睡须由外部重载新权重）</text>
+
+  <!-- PHASE 4: Stage 2 Wake KV Cache & Release Anchor -->
+  <rect x="494" y="528" width="644" height="138" rx="6" fill="#e8edff" fill-opacity="0.48" stroke="#4c65b6" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="504" y="546" font-size="12.5" font-weight="700" fill="#3a4f93">④ 阶段二重建缓存池与通信域：重绑键值缓存显存 → 释放通信锚点并放行推理</text>
+
+  <!-- Continuous lifecycle anchor bridge across Phases 1..4 -->
+  <rect x="1062" y="258" width="12" height="362" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+
+  <!-- Phase 1 Activation Bars & Messages -->
+  <rect x="718" y="196" width="12" height="92" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <rect x="890" y="216" width="12" height="28" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+
+  <line x1="558" y1="202" x2="716" y2="202" stroke="#c78300" stroke-width="1.8" marker-end="url(#sm-arr-a)"/>
+  <text x="637" y="195" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">下发休眠（一级/二级）</text>
+
+  <line x1="730" y1="222" x2="888" y2="222" stroke="#c78300" stroke-width="1.8" marker-end="url(#sm-arr-a)"/>
+  <text x="809" y="215" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">解绑并释放物理页</text>
+  <text x="809" y="238" text-anchor="middle" font-size="12" fill="#4d5652">一级备权重 / 二级存辅助张量</text>
+
+  <line x1="730" y1="266" x2="1060" y2="266" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#sm-arr-p)"/>
+  <rect x="742" y="248" width="304" height="20" rx="4" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1"/>
+  <text x="894" y="262" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">可选额外清理：释放业务通信组与计算图工作区</text>
+  <text x="894" y="287" text-anchor="middle" font-size="12" fill="#065f56">先建轻量通信锚点组并同步 → 再拆业务通信组与旧图</text>
+
+  <!-- Phase 2 Content -->
+  <rect x="504" y="332" width="440" height="38" rx="5" fill="#fbfaf6" stroke="#087f73" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="724" y="355" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">训练端借用腾出的 5 GiB 显存（推理进程存活，业务组已拆）</text>
+
+  <rect x="954" y="330" width="178" height="42" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="1043" y="348" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">轻量通信锚点组</text>
+  <text x="1043" y="365" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">持续保活（防清底）</text>
+
+  <!-- Phase 3 Activation Bars & Messages -->
+  <rect x="718" y="420" width="12" height="92" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <rect x="890" y="454" width="12" height="28" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+
+  <line x1="558" y1="426" x2="716" y2="426" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#sm-arr-p)"/>
+  <text x="637" y="419" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">仅唤醒权重池</text>
+
+  <rect x="736" y="414" width="318" height="24" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="895" y="430" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">分形排布守卫：配置非零且未开强化学习开关 → 抛错</text>
+
+  <line x1="730" y1="462" x2="888" y2="462" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#sm-arr-p)"/>
+  <text x="809" y="456" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">重绑权重物理页</text>
+  <text x="809" y="479" text-anchor="middle" font-size="12" fill="#4d5652">一级拷回 / 二级复原辅助张量</text>
+
+  <line x1="558" y1="504" x2="716" y2="504" stroke="#9a4b86" stroke-width="1.7" stroke-dasharray="5 3" marker-end="url(#sm-arr-p)"/>
+  <text x="637" y="498" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">二级：外部重载新权重</text>
+
+  <rect x="736" y="490" width="318" height="24" rx="4" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="895" y="506" text-anchor="middle" font-size="12" fill="#7a3a6a">二级必经：灌入兼容新权重，完成后再唤醒缓存池</text>
+
+  <!-- Phase 4 Activation Bars & Messages -->
+  <rect x="718" y="564" width="12" height="92" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <rect x="890" y="564" width="12" height="22" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+
+  <line x1="558" y1="570" x2="716" y2="570" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#sm-arr-i)"/>
+  <text x="637" y="563" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">仅唤醒键值缓存池</text>
+
+  <line x1="730" y1="570" x2="888" y2="570" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#sm-arr-i)"/>
+  <text x="809" y="563" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">重映射空缓存池 (3G)</text>
+
+  <line x1="730" y1="604" x2="1060" y2="604" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#sm-arr-i)"/>
+  <rect x="740" y="588" width="308" height="20" rx="4" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1"/>
+  <text x="894" y="602" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">重建业务通信组、专家路由状态与静态计算图</text>
+
+  <rect x="906" y="620" width="226" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="1019" y="637" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">释放轻量通信锚点组</text>
+
+  <line x1="716" y1="652" x2="558" y2="652" stroke="#087f73" stroke-width="1.7" stroke-dasharray="5 3" marker-end="url(#sm-arr-t)"/>
+  <text x="637" y="646" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">全标签就绪 → 恢复调度放行</text>
+</svg>

@@ -1,0 +1,40 @@
+pageId: linear-attention
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  GDN（Qwen3-Next）与 KDA（Kimi Linear / GLM）在四版本间保持「Prefill 分段并行 + Decode 逐词递推」双执行态；主要演进为 v0.32.0rc 引入 GLM RecoverSSM 投机零额外块与 PCP（预填充上下文并行）切分，以及 v0.34.0 起昇腾将 GDN 迁至 attention/gdn.py 并新增 gdn_internal_prefill_checkpoints 导出 64-token 中间状态检查点。
+matrix:
+  - aspect: GDN（Qwen3-Next）昇腾算子与路径迁移
+    cells:
+      releases/v0.30.0: "`ops/gdn.py` 实现 `AscendGatedDeltaNetAttention`：Prefill 优先 `fla_npu`、次选 `npu_chunk_gated_delta_rule`、回退 Triton；Decode 走 `recurrent_gated_delta_rule` [C1]"
+      releases/v0.32.0rc: "仍在 `ops/gdn.py`，新增自适应投机验证二维 state-index 支持"
+      releases/v0.34.0: "迁至 `attention/gdn.py`（昇腾 310P 推理卡迁至 `_310p/attention/gdn_310.py`），并新增 `gdn_internal_prefill_checkpoints` 导出 64-token Prefill 检查点 [C5][C6]"
+      main: "同 `v0.34.0`，延续 `attention/gdn.py` 与 Prefill 检查点导出"
+  - aspect: KDA（Kimi / GLM）层实现与投机优化
+    cells:
+      releases/v0.30.0: "`models/glm5next/kda.py` 合并输入投影 `in_proj_qkvbfg_a`，经 `ops/kda.py` 调 `fla_npu.ops.ascendc`（段长 64） [C2]"
+      releases/v0.32.0rc: "新增 `use_glm_recoverssm`（投机解码零额外状态块）与 PCP（预填充上下文并行）输入投影切分 [C4]"
+      releases/v0.34.0: "延续 `use_glm_recoverssm` 与 `attention/gdn_attn_builder.py` 统一接入 [C7]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后，排查 `AscendGatedDeltaNetAttention` 应查看 `vllm_ascend/attention/gdn.py`，若需提升混合模型长前缀复用命中率，可评估开启 [`gdn_internal_prefill_checkpoints`](../params/gdn-internal-prefill-checkpoints-50f5ac80d583.md)。
+  - 双机 `GLM-5.3-Flash` 的 `34` 层 KDA 三口径显存账（`18.2 / 85.0 / 95.6 MiB`）、`12` 个块号与空闲 DP 陪跑早退细节详见[分册一](glm-5-3-flash-attention-and-dsa.md#34-层-kda-线性注意力门控增量更新短卷积与定长状态账)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/gdn.py#L220-L290"
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L107-L190"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/gdn.py#L267-L320"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kda.py#L220-L280"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn.py#L366-L430"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/gdn_checkpoint.py#L1-L50"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn_attn_builder.py#L1875-L1900"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

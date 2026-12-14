@@ -1,0 +1,58 @@
+pageId: netloader-guide
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  NetLoader 在 v0.30.0 与 v0.32.0rc 逐文件一致，核心协议为默认 INT8_CACHE="no" 下后处理推理布局直传、张量清单校验与保留 3 项多线程键的磁盘回退；自 v0.34.0（延续至 main）起新增两道硬防线：开启专家动态负载均衡（EPLB）时自动禁用网络直传回退读盘，并在建立临时通信组前追加张量总数与键序严格一致校验，同时修正官方文档中的 HCCL_BUFFSIZE 拼写。
+matrix:
+  - aspect: 默认推理布局直传与缓存路径
+    cells:
+      releases/v0.30.0: "默认 `INT8_CACHE=\"no\"` 直传加载后处理完成的推理布局，分形排布（NZ）自动转常规排布（ND）过 HCCL 后还原；`hbm`/`dram` 走原始 8 位权重副本，草稿通道非 `no` 强制 `hbm`"
+      releases/v0.32.0rc: "与 `v0.30.0` 逐文件一致 [C1]"
+      releases/v0.34.0: "延续推理布局直传与三轨缓存；`pre_transfer_weight_processing` 兼容 `quant_method` / `_quant_method` 双属性名"
+      main: "与 `v0.34.0` 逐文件一致"
+  - aspect: 握手与通信前张量清单校验
+    cells:
+      releases/v0.30.0: "TCP 握手核对 rank、模型路径字符串、TP、PP 与非空 `int8_cache`，`JOIN_ACK` 携带形状清单；建 HCCL 前核对各张量名称与元素总数"
+      releases/v0.32.0rc: "与 `v0.30.0` 逐文件一致 [C1]"
+      releases/v0.34.0: "在建 HCCL 前追加张量总数与键序与供方清单严格一致校验，防位置错配导致字节静默灌错张量 [C4]"
+      main: "延续张量总数与键序严格一致校验"
+  - aspect: 专家动态负载均衡（EPLB）兼容性
+    cells:
+      releases/v0.30.0: "未在入口拦停 EPLB，仅在失败回退快照中回滚 `VllmEplbAdaptor._registered_moe_layers`"
+      releases/v0.32.0rc: "与 `v0.30.0` 逐文件一致 [C1]"
+      releases/v0.34.0: "新增 `_is_eplb_enabled()` 检查：开启 `enable_eplb` 时因在线重绑会令供方清单失效，直接禁用网络直传并回退读盘（与 RFork 对齐）[C2][C3]"
+      main: "延续开启 EPLB 自动禁用并回退读盘 [C6]"
+  - aspect: 磁盘回退配置保留与端口校验
+    cells:
+      releases/v0.30.0: "`disk_fallback_loader_extra_config` 保留 `enable_multithread_load`、`num_threads`、`enable_weights_track` 三键；校验含 `rank` 与草稿 `+10000` 后的最终端口 `1024..65535`"
+      releases/v0.32.0rc: "与 `v0.30.0` 逐文件一致"
+      releases/v0.34.0: "延续三键保留与端口范围校验；回退释放编译钩子时改为可选调用 `cleanup()`"
+      main: "与 `v0.34.0` 逐文件一致"
+  - aspect: 官方指南缓冲环境变量拼写
+    cells:
+      releases/v0.30.0: "指南正文仍误拼为 `HCCL_BUFFERSIZE`（CANN 9.0 实际变量名为 `HCCL_BUFFSIZE`）"
+      releases/v0.32.0rc: "同 `v0.30.0`，仍写作 `HCCL_BUFFERSIZE`"
+      releases/v0.34.0: "指南已修正为 `HCCL_BUFFSIZE`，并将测试模型列表规范化为 `Deepseek-V4-Flash-w8a8-mtp` [S5]"
+      main: "与 `v0.34.0` 一致"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0` 或 `main` 时，若线上 MoE 实例同时打开了专家动态负载均衡（`enable_eplb=True`），NetLoader 会主动打印告警并回退 `DefaultModelLoader` 读盘，避免拉到因专家迁移而过期的权重清单。
+  - 若升级后在日志中看到 `Transfer tensor count mismatch` 或 `Transfer tensor order mismatch`，说明供需两端代码版本或模型枚举顺序存在差异，应立即统一镜像版本后再做 P2P 扩容，不要强行跨版混接。
+  - 历史双机 16 卡 `GLM-5.3-Flash`（`db701c1f`）沿用早期原始参数协议且官方配方未开启 NetLoader，详见 [GLM-5.3-Flash 昇腾平台接线与执行实录](glm-5-3-flash-ascend-runtime.md#双机冷启动不走-netloader-与-ep16mtp-扩容边界)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/netloader/netloader.py#L432-L565"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/netloader/netloader.py#L205-L215"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/netloader/netloader.py#L484-L496"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/netloader/executor/elastic_load.py#L193-L230"
+  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/netloader.md#L84-L91"
+  - "vllm-ascend@9228f19e:vllm_ascend/model_loader/netloader/netloader.py#L484-L496"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

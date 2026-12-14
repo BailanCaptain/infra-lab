@@ -1,0 +1,10 @@
+mode: native-svg
+id: cluster-infra-plate-storage-herd
+caption: >-
+  大规模集群并发加载权重破冰对照图：左侧数十个推理节点同时挤向单出口 NAS 网关引发「惊群效应」导致冷启动拖成十几分钟；右侧通过多节点并行条带存储（Lustre / 3FS）提供多车道并发吐出，并在弹性扩容时叠加 NetLoader / RFork 实例间高速直传旁路。
+size: [900, 665]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/__init__.py#L18-L20
+    symbols: [register_netloader]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L588-L620
+    symbols: [load_model]

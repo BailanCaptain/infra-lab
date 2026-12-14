@@ -1,0 +1,57 @@
+pageId: prefix-caching
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本均默认对生成式单组与混合模型按支持判定开启 APC，且昇腾标准路径均以 block_size=128 为基准并延续链式块哈希与 HybridKVCacheCoordinator
+  逐组缩短交集逻辑；主要演进为 v0.34.0 起上游抽离 get_max_cache_hit_length 封顶入口并由昇腾移除 patch_kv_cache_utils.py，
+  收口至 patch_kv_cache_coordinator.py 与 patch_mamba_config.py，main 进一步新增原生协调器分支。
+matrix:
+  - aspect: 生成式与混合模型 APC 默认开关及昇腾块长约束
+    cells:
+      releases/v0.30.0: "未显式传参时取模型 `is_prefix_caching_supported`，生成式单组与混合模型均默认开启；昇腾 `refresh_block_size` 在开启 APC 或分块预填充时将标准模型块长锁为 `128`"
+      releases/v0.32.0rc: "延续按 `is_prefix_caching_supported` 取默认与昇腾标准路径 `128` 块长约束"
+      releases/v0.34.0: "延续默认开启与标准路径 `128` 块长约束"
+      main: "延续默认开启与 `128` 块长约束；`utils.py` 新增 `get_mamba_cache_mode` 在 APC 开启时默认回落 `align` [C9]"
+  - aspect: 全命中上限与末词重算边界
+    cells:
+      releases/v0.30.0: "`KVCacheManager.get_computed_blocks` 直接按 `request.num_tokens - 1` 封顶，保证末词产出 `logits` [C1]"
+      releases/v0.32.0rc: "延续 `request.num_tokens - 1` 封顶逻辑"
+      releases/v0.34.0: "抽离为 `request.get_max_cache_hit_length(...)`，默认仍留末词重算 [C4]"
+      main: "延续 `request.get_max_cache_hit_length(...)` 封顶并向 `find_longest_cache_hit` 传入总长度 `request.num_tokens` [C7]"
+  - aspect: 昇腾混合模型可缓存组过滤与补丁入口
+    cells:
+      releases/v0.30.0: "`patch_kv_cache_utils.py` 按 `is_prefix_cacheable` 过滤私有尾状态组，与 `patch_kv_cache_coordinator.py`、`patch_mamba_config.py`（纯 PD 及 `extract_hidden_states` 不强切 `align`）并存 [C2]"
+      releases/v0.32.0rc: "`patch_kv_cache_coordinator.py` 新增零可缓存组（`num_cacheable_groups == 0`）直通回退与 `group_block_sizes` 镜像，仍与 `patch_kv_cache_utils.py` 并存 [C3]"
+      releases/v0.34.0: "移除 `patch_kv_cache_utils.py`，收口至 `patch_kv_cache_coordinator.py`（改读 `prefix_cache_retention_interval`、支持 DCP 部分命中与 `num_hash_lookahead_tokens`）与 `patch_mamba_config.py` [C5][C6]"
+      main: "延续 `patch_kv_cache_coordinator.py`（新增 `_NativeHybridKVCacheCoordinator` 分支）与 `patch_mamba_config.py`（非 `0.34.0` 保留显式 `mamba_block_size`）收口实现 [C8]"
+  - aspect: 细粒度匹配入口与哈希算法
+    cells:
+      releases/v0.30.0: "支持 `--prefix-match-unit` 整除校验；哈希默认 `sha256`，可选 `sha256_cbor`、`xxhash`、`xxhash_cbor`"
+      releases/v0.32.0rc: "延续 `--prefix-match-unit` 与四类哈希算法"
+      releases/v0.34.0: "延续 `--prefix-match-unit` 与四类哈希算法"
+      main: "延续 `--prefix-match-unit` 与四类哈希算法"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0+` 后，昇腾已移除 `patch_kv_cache_utils.py`，多组混合模型的可缓存组过滤与公共命中边界协同全部收口在 `patch_kv_cache_coordinator.py`。
+  - 历史 `GLM-5.3-Flash` 双机特例（五组缓存、`align` 对齐与 `640` 公共边界）归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#5-缓存组规格协商块表写入与前缀复用边界)。
+sources:
+  - "vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L265-L321"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L84-L140"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_kv_cache_coordinator.py#L540-L570"
+  - "vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L288-L335"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_kv_cache_coordinator.py#L115-L266"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L42-L176"
+  - "vllm@65ada0c4:vllm/v1/core/kv_cache_manager.py#L280-L325"
+  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_kv_cache_coordinator.py#L614-L645"
+  - "vllm-ascend@d9945916:vllm_ascend/utils.py#L842-L847"
+  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_mamba_config.py#L70-L162"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,52 @@
+pageId: inference-performance-analysis
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  四版本均延续 Roofline 流量模型、Prometheus 三类指标（Gauge / Counter / Histogram）、默认 1% 分配抽样的 KV 块保留时间与 OTLP 请求 span 契约，以及昇腾 Worker 惰性构造 TorchNPUProfilerWrapper（与 msmonitor_use_daemon 互斥）；主要演进集中在 v0.32.0rc 起上游新增 custom_histogram_buckets 自定义直方图桶与 /start_profile 会话级覆盖参数，以及 v0.34.0 起昇腾 NPUWorker.profile 正式接通 delay_iterations、max_iterations 与 profiler_kwargs 并全面收敛至新一代模型运行器 MRV2。
+matrix:
+  - aspect: 昇腾 Worker 剖析入口（`NPUWorker.profile`）
+    cells:
+      releases/v0.30.0: "`worker.py#L1230-L1260` 惰性构造 `TorchNPUProfilerWrapper`（`ProfilerLevel.Level1`、`PipeUtilization`、`with_modules` 映射 `with_stack`），与 `msmonitor_use_daemon` 互斥"
+      releases/v0.32.0rc: "`worker.py#L1360-L1390` 延续惰性 `TorchNPUProfilerWrapper` 与互斥检查，运行器默认切至 MRV2 [C3]"
+      releases/v0.34.0: "`worker.py#L1330-L1372` 新增 `delay_iterations`、`max_iterations` 与 `profiler_kwargs` 会话级控制，运行器统一收口至 MRV2 [C4]"
+      main: "`worker.py#L1387-L1427` 延续 `delay_iterations` / `max_iterations` / `profiler_kwargs` 与统一 MRV2 剖析入口 [C6]"
+  - aspect: 在线 `/start_profile` 端点协议
+    cells:
+      releases/v0.30.0: "仅当 `--profiler-config` 非空时注册零参 `POST /start_profile` 与 `/stop_profile`（旧环境变量 `VLLM_TORCH_PROFILER_DIR` 已移除），未配时返回 404"
+      releases/v0.32.0rc: "新增可选请求体 `StartProfileRequest`（`profile_prefix` / `delay_iterations` / `max_iterations` / `profiler_kwargs`）[C2]"
+      releases/v0.34.0: "延续 `StartProfileRequest` 并由昇腾 `NPUWorker.profile` 接通迭代延迟与步数上限控制"
+      main: "同 `v0.34.0`，保持条件注册与会话级覆盖参数 [C7]"
+  - aspect: Prometheus 直方图桶与 KV 块保留采样
+    cells:
+      releases/v0.30.0: "固定默认桶边界；`--kv-cache-metrics` 默认关闭、抽样率 `0.01`（范围 `(0, 1]`），每块保留近 4 次命中于淘汰时发布"
+      releases/v0.32.0rc: "`ObservabilityConfig` 新增 `custom_histogram_buckets` 支持按指标族自定义桶边界，KV 抽样契约不变 [C1]"
+      releases/v0.34.0: "延续 `custom_histogram_buckets` 与 `(0, 1]` KV 抽样契约 [C5]"
+      main: "同 `v0.34.0`"
+  - aspect: 六项日志/统计默认与离线 `LLM.get_metrics()`
+    cells:
+      releases/v0.30.0: "`VLLM_LOGGING_LEVEL=INFO`、`CONFIGURE=1`、`INTERVAL=10s`、`disable_log_stats` 在线 `false` / 离线 `true`；仅调度器有统计而无请求输出时也更新记录"
+      releases/v0.32.0rc: "延续六项默认、`CONFIGURE=0` 与 JSON 路径冲突校验及离线快照契约"
+      releases/v0.34.0: "延续同默认与周期任务路径（`entrypoints/launchers/utils/server_utils.py`）"
+      main: "延续同默认与离线快照契约"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，在线抓取 `torch_npu.profiler` 轨迹可直接向 `/start_profile` 传入 `delay_iterations` 与 `max_iterations` 自动跳过预热并限定采集步数，避免手工卡表导致轨迹文件暴涨。
+  - 若从 `v0.32.0rc+` 起使用了 `custom_histogram_buckets` 修改了直方图桶边界，跨实例做 `histogram_quantile` 聚合前务必核对各实例桶边界完全一致；异构双机 `GLM-5.3-Flash`（`db701c1f`）的跨组拖宽与 7 档整图剖析实录已归档至[GLM 昇腾执行层分册](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm@5df63a72:vllm/config/observability.py#L65-L85"
+  - "vllm@5df63a72:vllm/entrypoints/serve/profile/api_router.py#L18-L50"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L1360-L1390"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1330-L1372"
+  - "vllm@62d4bc3c:vllm/config/observability.py#L65-L85"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L1387-L1427"
+  - "vllm@65ada0c4:vllm/entrypoints/serve/profile/api_router.py#L20-L50"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

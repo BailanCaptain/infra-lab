@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 506" width="900" height="506" role="img" aria-label="DSA 内容稀疏选位、稀疏重归一化比例条与 IndexCache 复用对照图" font-family="var(--font-sans)">
+  <title>DSA 轻量索引器选位与按池变体、稀疏集合重归一化比例条对比，以及主干 F/S 跨层复用与 MTP 步间复用对照。</title>
+  <desc>上半部分展示轻量索引器对因果历史粗打分（逐位置选 Top-2048，或按池变体每 4 位置压池选 Top-512 并补尾）产出位置清单，交昇腾 SFA 按 block_table 直读选中潜向量；左下部分用比例概率条对比 4 位置分数 [ln2, 0, 0, 0] 在密集（0.4/0.2/0.2/0.2）、错误删项（0.4+0.2=0.6）与稀疏重归一化（0.667+0.333=1.0）下的差异；右下部分用 5 层 F→S→S→F→S 色带对照主干跨层 IndexCache 与 MTP 步间复用。</desc>
+  <defs>
+    <marker id="saf-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
+    </marker>
+    <marker id="saf-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>
+    </marker>
+    <marker id="saf-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4c65b6"/>
+    </marker>
+  </defs>
+
+  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">一、按内容稀疏选位流水线：轻量索引器粗打分 → Top-k 位置清单 → 稀疏注意力按表直读</text>
+
+  <!-- Top visual pipeline container -->
+  <rect x="14" y="38" width="872" height="172" rx="10" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+
+  <!-- Left: Indexer scoring (token-wise vs pooled variant) -->
+  <rect x="28" y="52" width="330" height="144" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <text x="40" y="74" font-size="14" font-weight="700" fill="#065f56">1. 轻量索引器扫描因果历史粗打分</text>
+
+  <!-- Token slots -->
+  <rect x="40" y="84" width="22" height="22" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <rect x="64" y="84" width="22" height="22" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <rect x="88" y="84" width="22" height="22" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <rect x="112" y="84" width="22" height="22" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="87" y="100" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#065f56">0..3</text>
+
+  <rect x="142" y="84" width="22" height="22" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+  <rect x="166" y="84" width="22" height="22" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+  <rect x="190" y="84" width="22" height="22" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+  <rect x="214" y="84" width="22" height="22" rx="3" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+  <text x="189" y="100" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">4..7</text>
+
+  <rect x="252" y="84" width="26" height="22" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <rect x="282" y="84" width="26" height="22" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="280" y="100" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">尾</text>
+
+  <!-- Scoring variants below -->
+  <rect x="40" y="122" width="144" height="28" rx="5" fill="#087f73"/>
+  <text x="112" y="141" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">DSA：逐位置 ReLU 选</text>
+  <rect x="192" y="122" width="154" height="28" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="269" y="141" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">压池变体：4 合 1+补尾</text>
+
+  <text x="40" y="176" font-size="13" fill="#4d5652">未来位置置 −∞ 严守因果；头少维窄开销远低</text>
+
+  <line x1="358" y1="124" x2="380" y2="124" stroke="#087f73" stroke-width="2" marker-end="url(#saf-arr-t)"/>
+
+  <!-- Middle: Top-k index buffer -->
+  <rect x="384" y="52" width="264" height="144" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <text x="396" y="74" font-size="14" font-weight="700" fill="#936300">2. 位置清单（典型预算 k = 2,048）</text>
+
+  <!-- Visual bar of [Top-k slots | optional tail | -1 empty] -->
+  <rect x="396" y="92" width="144" height="34" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="468" y="114" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">入围位置 ≤ 2,048</text>
+  <rect x="544" y="92" width="44" height="34" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="566" y="114" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">+尾</text>
+  <rect x="592" y="92" width="44" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+  <text x="614" y="114" text-anchor="middle" font-size="13" font-family="var(--font-mono)" fill="#66716d">−1</text>
+
+  <text x="396" y="152" font-size="13.5" fill="#17211f">• 历史 ≤ k 时全选（等价密集因果）</text>
+  <text x="396" y="176" font-size="13.5" fill="#4d5652">• 长上下文（如 128K）仅读 <tspan font-weight="700" fill="#936300">1/64</tspan></text>
+
+  <line x1="648" y1="124" x2="670" y2="124" stroke="#c78300" stroke-width="2" marker-end="url(#saf-arr-a)"/>
+
+  <!-- Right: SFA gather + renorm -->
+  <rect x="674" y="52" width="198" height="144" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="688" y="74" font-size="14" font-weight="700" fill="#3a4f93">3. 主注意力按表直读</text>
+  <text x="688" y="102" font-size="13.5" fill="#17211f">稀疏注意力经块表</text>
+  <text x="688" y="124" font-size="13.5" fill="#17211f">只取选中历史潜向量</text>
+  <text x="688" y="150" font-size="13.5" font-family="var(--font-mono)" fill="#3a4f93">sparse_mode = 3</text>
+  <text x="688" y="176" font-size="13" fill="#4d5652">未选中历史仍须全留缓存</text>
+
+  <!-- Section 2 -->
+  <text x="14" y="242" font-size="16" font-weight="700" fill="#17211f">二、两个核心机制对照：集合内重归一化 vs 两种位置清单复用</text>
+
+  <!-- Bottom left: Proportional weight bar comparison -->
+  <rect x="14" y="256" width="430" height="238" rx="10" fill="#ffffff" stroke="#b54237" stroke-width="1.4"/>
+  <text x="28" y="280" font-size="14.5" font-weight="700" fill="#17211f">A. 4 位置分数 [ln2, 0, 0, 0]，仅选位置 0 与 3</text>
+
+  <!-- Row 1: Dense (total 300px = 1.0) -->
+  <text x="28" y="308" font-size="13" font-weight="700" fill="#4d5652">密集分母 5：</text>
+  <rect x="118" y="292" width="120" height="24" rx="3" fill="#4c65b6"/>
+  <text x="178" y="309" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">0.4</text>
+  <rect x="240" y="292" width="58" height="24" rx="3" fill="#b8bcb5"/>
+  <text x="269" y="309" text-anchor="middle" font-size="13" fill="#17211f">0.2</text>
+  <rect x="300" y="292" width="58" height="24" rx="3" fill="#b8bcb5"/>
+  <text x="329" y="309" text-anchor="middle" font-size="13" fill="#17211f">0.2</text>
+  <rect x="360" y="292" width="58" height="24" rx="3" fill="#087f73"/>
+  <text x="389" y="309" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">0.2</text>
+
+  <!-- Row 2: Wrong drop -->
+  <text x="28" y="356" font-size="13" font-weight="700" fill="#8f3229">✗ 密集直删：</text>
+  <rect x="118" y="340" width="120" height="24" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="178" y="357" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">0.4</text>
+  <rect x="240" y="340" width="58" height="24" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="269" y="357" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">0.2</text>
+  <rect x="302" y="340" width="116" height="24" rx="3" fill="#ffffff" stroke="#b54237" stroke-width="1" stroke-dasharray="3 2"/>
+  <text x="360" y="357" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">缺 0.4（和=0.6）</text>
+
+  <!-- Row 3: Correct sparse renorm -->
+  <text x="28" y="404" font-size="13" font-weight="700" fill="#065f56">✓ 稀疏重归：</text>
+  <rect x="118" y="388" width="200" height="26" rx="3" fill="#4c65b6"/>
+  <text x="218" y="406" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">位置 0：2/3 ≈ 0.667</text>
+  <rect x="320" y="388" width="98" height="26" rx="3" fill="#087f73"/>
+  <text x="369" y="406" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">3：0.333</text>
+
+  <rect x="28" y="432" width="402" height="48" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="229" y="453" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">分母只含选中集 J(t)（e^ln2 + e^0 = 3），总和严守 1.0</text>
+  <text x="229" y="472" text-anchor="middle" font-size="13" fill="#4d5652">输出与密集不同，模型必须按稀疏模式训练过</text>
+
+  <!-- Bottom right: IndexCache F->S->S->F->S strip vs MTP step reuse -->
+  <rect x="460" y="256" width="426" height="238" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="474" y="280" font-size="14.5" font-weight="700" fill="#3a4f93">B. 位置清单复用的两条独立轴（仍维护索引 Key）</text>
+
+  <!-- Track 1: Backbone F->S->S->F->S -->
+  <text x="474" y="306" font-size="13.5" font-weight="700" fill="#3a4f93">轴 1 · 主干跨层复用（IndexCache，如 DeepSeek DSA）</text>
+  <rect x="474" y="316" width="70" height="44" rx="5" fill="#4c65b6"/>
+  <text x="509" y="335" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">L0: F</text>
+  <text x="509" y="352" text-anchor="middle" font-size="13" fill="#e8edff">选[1,4]</text>
+
+  <rect x="554" y="316" width="70" height="44" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="589" y="335" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">L1: S</text>
+  <text x="589" y="352" text-anchor="middle" font-size="13" fill="#4d5652">用[1,4]</text>
+
+  <rect x="634" y="316" width="70" height="44" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="669" y="335" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">L2: S</text>
+  <text x="669" y="352" text-anchor="middle" font-size="13" fill="#4d5652">用[1,4]</text>
+
+  <rect x="714" y="316" width="70" height="44" rx="5" fill="#087f73"/>
+  <text x="749" y="335" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">L3: F</text>
+  <text x="749" y="352" text-anchor="middle" font-size="13" fill="#ddf4ef">选[0,5]</text>
+
+  <rect x="794" y="316" width="74" height="44" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="831" y="335" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">L4: S</text>
+  <text x="831" y="352" text-anchor="middle" font-size="13" fill="#4d5652">用[0,5]</text>
+
+  <text x="474" y="378" font-size="13" fill="#4d5652">S 层省 top-k，仍拿本层 Q/K/V 跑完整主 attention</text>
+
+  <!-- Track 2: MTP draft step reuse -->
+  <text x="474" y="408" font-size="13.5" font-weight="700" fill="#936300">轴 2 · MTP 草稿步间复用（set_skip_topk）</text>
+  <rect x="474" y="418" width="122" height="36" rx="5" fill="#c78300"/>
+  <text x="535" y="441" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">草稿步 0：选清单</text>
+  <line x1="596" y1="436" x2="616" y2="436" stroke="#c78300" stroke-width="1.8" marker-end="url(#saf-arr-a)"/>
+  <rect x="620" y="418" width="118" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="679" y="441" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">步 1：沿用</text>
+  <line x1="738" y1="436" x2="758" y2="436" stroke="#c78300" stroke-width="1.8" marker-end="url(#saf-arr-a)"/>
+  <rect x="762" y="418" width="106" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="815" y="441" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">步 2：沿用</text>
+  <text x="474" y="476" font-size="13" fill="#4d5652">后几步跳过重选，但照常更新索引 Key 与尾状态供下轮用</text>
+</svg>

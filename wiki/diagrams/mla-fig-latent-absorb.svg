@@ -1,0 +1,231 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 788" width="1160" height="788" role="img" aria-label="昇腾 MLA 双路径执行与多后端耦合全景蓝图：顶部双行图例区分前向逻辑、常驻潜缓存状态、MLAPO 融合算子与硬约束；中上展示入口低秩压缩、双 NoPE 写缓存分支与卡上常驻潜缓存及保址权重；中下对比 Prefill 高密度展开路径与 Decode 矩阵吸收及 MLAPO 融合前处理路径；底部横切展示上游识别、KV NZ 与量化、稀疏 MLA 及 TP/PCP/DCP 并行基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>昇腾 MLA 双路径执行与多后端耦合全景蓝图（v0.30.0 主基线）</title>
+  <desc>T1 系统架构蓝图：展示昇腾 AscendMLAImpl 在 v0.30.0 主基线下的完整运行结构。上区左侧为入口低秩下投影（c_kv 512 维、独立 q_lora_rank 不进缓存）与双写缓存分支（_exec_kv_no_rope vs _exec_kv_mla_nope），右侧为卡上常驻 STATE（vLLM 记为 1 个 KV 头、TP 逐卡复制完整潜缓存、加载后 kv_b_proj 拆 W_UK_T/W_UV 并以 replace_parameter 保址刷新）；中区左为 Prefill 展开高密度矩阵乘，右为 Decode 矩阵吸收与 npu_mla_prolog_v3（MLAPO，纯 Decode 且 ≤1024 token、A2/A3 默认仅 PD 解码节点）；底部横切基座层汇总 VLLM_MLA_DISABLE、enable_kv_nz、kv_b_proj 禁量化、稀疏 SFA C8/LI C8-C4 互斥以及 v0.34.0+ DCP 查询复制 dcp_q_replicate_enabled。</desc>
+  <defs>
+    <marker id="mlat-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
+    </marker>
+    <marker id="mlat-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="mlat-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="mlat-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="mlat-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Title & Two-Row Semantic Legend Bar -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾 MLA 双路径执行与多后端耦合全景蓝图（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">Prefill 展开 vs Decode 矩阵吸收 + MLAPO 融合前处理 · 显存 STATE 与硬件基座</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Node Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">无状态前向计算与投影</text>
+  <rect x="256" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="278" y="53" font-size="12" fill="#065f56">常驻 STATE（潜缓存/保址权重）</text>
+  <rect x="472" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="494" y="53" font-size="12" fill="#936300">昇腾融合算子（MLAPO/写块）</text>
+  <rect x="676" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="698" y="53" font-size="12" fill="#3a4f93">Prefill 展开域</text>
+  <rect x="794" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="816" y="53" font-size="12" fill="#7a3a6a">Decode 吸收域</text>
+  <rect x="920" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="942" y="53" font-size="12" fill="#8f3229">硬约束与禁配红线</text>
+
+  <!-- Legend Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="69" x2="122" y2="69" stroke="#66716d" stroke-width="1.8" marker-end="url(#mlat-arr-ink)"/>
+  <text x="128" y="73" font-size="12" fill="#4d5652">下投影至写缓存</text>
+  <line x1="234" y1="69" x2="260" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#mlat-arr-teal)"/>
+  <text x="266" y="73" font-size="12" fill="#065f56">读写潜缓存 C（1 KV 头）</text>
+  <line x1="426" y1="69" x2="452" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#mlat-arr-blue)"/>
+  <text x="458" y="73" font-size="12" fill="#3a4f93">Prefill 展开多头 K/V 路径</text>
+  <line x1="628" y1="69" x2="654" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#mlat-arr-plum)"/>
+  <text x="660" y="73" font-size="12" fill="#7a3a6a">Decode 吸收与 MLAPO 路径</text>
+  <line x1="836" y1="69" x2="862" y2="69" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mlat-arr-red)"/>
+  <text x="868" y="73" font-size="12" fill="#8f3229">NZ 格式互斥 / 权重守卫</text>
+
+  <!-- ==================== ROW A: ENTRY COMPRESSION & LONG-LIVED STATE (y=94..288) ==================== -->
+  <!-- Left Domain: Entry Compression & Dual NoPE Write (x=16..564) -->
+  <rect x="16" y="94" width="548" height="194" rx="10" fill="#f7f5ee" fill-opacity="0.6" stroke="#66716d" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#17211f">入口低秩压缩与双 NoPE 写缓存分流（AscendMLAImpl）</text>
+
+  <rect x="28" y="126" width="244" height="150" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="40" y="146" font-size="13" font-weight="700" fill="#17211f">隐藏态下投影 + 独立 Q</text>
+  <text x="40" y="168" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">c_kv = RMSNorm(h·W_DKV)</text>
+  <text x="40" y="190" font-size="12" fill="#4d5652">宽 d_c=512（DeepSeek-V2/V3）</text>
+  <text x="40" y="212" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">q_lora_rank=1536（不存）</text>
+  <text x="40" y="234" font-size="12" fill="#4d5652">可选解耦位置键 k_pe（64 或 0）</text>
+  <text x="40" y="258" font-size="12" font-weight="700" fill="#065f56">较 128 头 MHA 省 56.9× 缓存</text>
+
+  <line x1="272" y1="201" x2="298" y2="201" stroke="#66716d" stroke-width="1.8" marker-end="url(#mlat-arr-ink)"/>
+
+  <rect x="300" y="126" width="252" height="150" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="490" y="132" width="52" height="17" rx="4" fill="#c78300"/>
+  <text x="516" y="144.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">写缓存</text>
+  <text x="312" y="146" font-size="13" font-weight="700" fill="#936300">双 NoPE 写缓存分支</text>
+  <text x="312" y="168" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">_exec_kv_no_rope</text>
+  <text x="312" y="188" font-size="12" fill="#4d5652">use_mla_rope=False 留未旋槽</text>
+  <text x="312" y="212" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">_exec_kv_mla_nope</text>
+  <text x="312" y="232" font-size="12" fill="#4d5652">qk_rope_head_dim=0 真零宽</text>
+  <text x="312" y="258" font-size="12" fill="#66716d">v0.34.0+ 增 QuantFlashMLA FP8</text>
+
+  <!-- Connector: Left Write -> Right Packed State -->
+  <line x1="564" y1="201" x2="590" y2="201" stroke="#087f73" stroke-width="2" marker-end="url(#mlat-arr-teal)"/>
+
+  <!-- Right Domain: Long-Lived NPU HBM STATE (x=592..1144) -->
+  <rect x="592" y="94" width="552" height="194" rx="10" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.5"/>
+  <text x="604" y="114" font-size="13.5" font-weight="700" fill="#065f56">常驻卡上显存 STATE（TP 每卡均存全量潜缓存 · 保址吸收权重）</text>
+
+  <rect x="604" y="126" width="258" height="150" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="804" y="132" width="50" height="17" rx="4" fill="#087f73"/>
+  <text x="829" y="144.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="616" y="146" font-size="13" font-weight="700" fill="#065f56">打包潜向量缓存 C</text>
+  <text x="616" y="168" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">num_kv_heads = 1</text>
+  <text x="616" y="190" font-size="12" fill="#17211f">宽 d_c + d_h^R（无 K/V 两倍项）</text>
+  <text x="616" y="212" font-size="12" fill="#4d5652">576×2B = 1,152 B/tok（BF16）</text>
+  <text x="616" y="234" font-size="12" fill="#4d5652">TP 切不开潜向量，各卡存全量</text>
+  <text x="616" y="258" font-size="12" fill="#66716d">零拷贝视图拆 NoPE / RoPE</text>
+
+  <rect x="874" y="126" width="258" height="150" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="1074" y="132" width="50" height="17" rx="4" fill="#4c65b6"/>
+  <text x="1099" y="144.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="886" y="146" font-size="13" font-weight="700" fill="#3a4f93">加载拆分与保址权重</text>
+  <text x="886" y="168" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">kv_b_proj → W_UK_T, W_UV</text>
+  <text x="886" y="190" font-size="12" font-weight="700" fill="#8f3229">强断言 UnquantizedLinear</text>
+  <text x="886" y="212" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">replace_parameter(prefer_copy)</text>
+  <text x="886" y="234" font-size="12" fill="#4d5652">图捕获与 RL 重载地址不变</text>
+  <text x="886" y="258" font-size="12" fill="#66716d">非 MLAPO 时 W_UK_T 可转 NZ</text>
+
+  <!-- ==================== BRIDGE BAND 1 (y=288..344, height=56) ==================== -->
+  <line x1="238" y1="290" x2="238" y2="342" stroke="#4c65b6" stroke-width="2" marker-end="url(#mlat-arr-blue)"/>
+  <rect x="98" y="305" width="280" height="22" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="238" y="320" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">num_prefills &gt; 0 · 长提示词走展开</text>
+
+  <line x1="734" y1="290" x2="734" y2="342" stroke="#087f73" stroke-width="2" marker-end="url(#mlat-arr-teal)"/>
+  <rect x="598" y="305" width="272" height="22" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="734" y="320" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">直读同一份潜缓存 C 兼任 K 与 V</text>
+
+  <line x1="1014" y1="290" x2="1014" y2="342" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mlat-arr-red)"/>
+  <rect x="896" y="305" width="236" height="22" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+  <text x="1014" y="320" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">MLAPO 下 W_UK_T 禁转 NZ</text>
+
+  <!-- ==================== ROW B: PREFILL EXPAND vs DECODE ABSORB + MLAPO (y=344..564) ==================== -->
+  <!-- Left Domain: Prefill Expand Path (x=16..462) -->
+  <rect x="16" y="344" width="446" height="220" rx="10" fill="#e8edff" fill-opacity="0.26" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="364" font-size="13.5" font-weight="700" fill="#3a4f93">Prefill 展开路径（_forward_prefill · 新 token 多）</text>
+
+  <rect x="28" y="376" width="198" height="110" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="174" y="382" width="44" height="17" rx="4" fill="#4c65b6"/>
+  <text x="196" y="394.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">展开</text>
+  <text x="38" y="396" font-size="13" font-weight="700" fill="#3a4f93">显式还原多头 K/V</text>
+  <text x="38" y="420" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">c_kv·W_UK / W_UV</text>
+  <text x="38" y="446" font-size="12" fill="#4d5652">还原新块与缓存前文</text>
+  <text x="38" y="468" font-size="12" fill="#66716d">每头拼回 k_pe 位置段</text>
+
+  <line x1="226" y1="431" x2="250" y2="431" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#mlat-arr-blue)"/>
+
+  <rect x="252" y="376" width="198" height="110" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="398" y="382" width="44" height="17" rx="4" fill="#4c65b6"/>
+  <text x="420" y="394.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">计算</text>
+  <text x="262" y="396" font-size="13" font-weight="700" fill="#3a4f93">高密度多头注意力</text>
+  <text x="262" y="420" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">chunked_context</text>
+  <text x="262" y="446" font-size="12" fill="#4d5652">大矩阵乘吃满 AI Core</text>
+  <text x="262" y="468" font-size="12" fill="#66716d">分母按逻辑头宽 √d_qk</text>
+
+  <rect x="28" y="498" width="422" height="54" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="40" y="519" font-size="12" font-weight="700" fill="#3a4f93">物理取舍：新查询多、算术强度高，展开成常规头宽更划算</text>
+  <text x="40" y="540" font-size="12" fill="#4d5652">纯 D 节点开 MLAPO 可释放预填权重（可设参数保留）</text>
+
+  <!-- Right Domain: Decode Absorb + MLAPO Path (x=480..1144) -->
+  <rect x="480" y="344" width="664" height="220" rx="10" fill="#f7e7f2" fill-opacity="0.24" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="492" y="364" font-size="13.5" font-weight="700" fill="#7a3a6a">Decode 吸收路径（_forward_decode · 矩阵吸收 + 昇腾 MLAPO 融合前处理）</text>
+
+  <rect x="492" y="376" width="198" height="110" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="628" y="382" width="54" height="17" rx="4" fill="#c78300"/>
+  <text x="655" y="394.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">MLAPO</text>
+  <text x="502" y="396" font-size="13" font-weight="700" fill="#936300">融合前处理核</text>
+  <text x="502" y="420" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">npu_mla_prolog_v3</text>
+  <text x="502" y="446" font-size="12" fill="#4d5652">合 Q/KV 投影、RoPE、写块</text>
+  <text x="502" y="468" font-size="12" fill="#66716d">纯 Decode 且 ≤ 1024 tok</text>
+
+  <line x1="690" y1="431" x2="714" y2="431" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#mlat-arr-plum)"/>
+
+  <rect x="716" y="376" width="198" height="110" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="862" y="382" width="44" height="17" rx="4" fill="#9a4b86"/>
+  <text x="884" y="394.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">吸收</text>
+  <text x="726" y="396" font-size="13" font-weight="700" fill="#7a3a6a">查询吸收与打分</text>
+  <text x="726" y="420" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">q̃ = q_i · W_UK_T</text>
+  <text x="726" y="446" font-size="12" fill="#4d5652">q̃·C^T + q_pe·k_pe^T</text>
+  <text x="726" y="468" font-size="12" fill="#66716d">缩放按 √d_qk（非 √512）</text>
+
+  <line x1="914" y1="431" x2="938" y2="431" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#mlat-arr-plum)"/>
+
+  <rect x="940" y="376" width="192" height="110" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="1080" y="382" width="44" height="17" rx="4" fill="#9a4b86"/>
+  <text x="1102" y="394.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">汇合</text>
+  <text x="950" y="396" font-size="13" font-weight="700" fill="#7a3a6a">汇合后乘 W_UV</text>
+  <text x="950" y="420" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">(p · C) · W_UV</text>
+  <text x="950" y="446" font-size="12" fill="#4d5652">潜维 512 → d_v → o_proj</text>
+  <text x="950" y="468" font-size="12" fill="#66716d">全程免逐历史位置展开</text>
+
+  <rect x="492" y="498" width="640" height="54" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 2"/>
+  <text x="504" y="519" font-size="12" font-weight="700" fill="#8f3229">MLAPO 门禁：A2/A3 默认仅 PD-D（is_kv_consumer）；具 UNRESTRICTED_MLAPO 硬件不限</text>
+  <text x="504" y="540" font-size="12" fill="#4d5652">权重须 W8A8 / MXFP8 / A2-A3 INT8_DYNAMIC（A5 原生浮点）；草稿与 PCP 分片不走</text>
+
+  <!-- ==================== BRIDGE BAND 2 (y=564..620, height=56) ==================== -->
+  <line x1="238" y1="566" x2="238" y2="618" stroke="#4c65b6" stroke-width="2" marker-end="url(#mlat-arr-blue)"/>
+  <rect x="112" y="581" width="252" height="22" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="238" y="596" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">Metadata 构建 · 分块上下文与块表</text>
+
+  <line x1="812" y1="566" x2="812" y2="618" stroke="#9a4b86" stroke-width="2" marker-end="url(#mlat-arr-plum)"/>
+  <rect x="668" y="581" width="288" height="22" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="812" y="596" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">硬件排布、稀疏选位与多卡并行边界</text>
+
+  <!-- ==================== ROW C: CROSS-CUTTING ASCEND BACKEND & COUPLING BASE (y=620..774) ==================== -->
+  <rect x="16" y="620" width="1128" height="154" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="641" font-size="13.5" font-weight="700" fill="#17211f">昇腾 MLA 多后端基座与耦合边界（AscendMLAMetadataBuilder · AscendConfig · 四版本演进）</text>
+
+  <!-- Base Card 1: Upstream Detection -->
+  <rect x="28" y="654" width="264" height="108" rx="7" fill="#ffffff" stroke="#17211f" stroke-width="1.4"/>
+  <rect x="238" y="660" width="46" height="17" rx="4" fill="#17211f"/>
+  <text x="261" y="672.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">识别</text>
+  <text x="40" y="675" font-size="13" font-weight="700" fill="#17211f">上游识别与禁用开关</text>
+  <text x="40" y="698" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">VLLM_MLA_DISABLE</text>
+  <text x="40" y="722" font-size="12" fill="#4d5652">is_deepseek_mla 自动识别生效</text>
+  <text x="40" y="746" font-size="12" fill="#8f3229">禁用回退展开存储极易 OOM</text>
+
+  <!-- Base Card 2: KV NZ & Quantization -->
+  <rect x="308" y="654" width="264" height="108" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="518" y="660" width="46" height="17" rx="4" fill="#c78300"/>
+  <text x="541" y="672.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">排布</text>
+  <text x="320" y="675" font-size="13" font-weight="700" fill="#936300">KV NZ 分形与量化边界</text>
+  <text x="320" y="698" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">enable_kv_nz · fa_quant</text>
+  <text x="320" y="722" font-size="12" fill="#4d5652">KV NZ 仅限非稀疏 MLA PD-D</text>
+  <text x="320" y="746" font-size="12" fill="#8f3229">kv_b_proj 严禁线性权重量化</text>
+
+  <!-- Base Card 3: Sparse MLA SFA/DSA -->
+  <rect x="588" y="654" width="264" height="108" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="798" y="660" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="821" y="672.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">稀疏</text>
+  <text x="600" y="675" font-size="13" font-weight="700" fill="#065f56">稀疏 MLA（SFA / DSA）叠加</text>
+  <text x="600" y="698" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">enable_sparse_sfa_c8</text>
+  <text x="600" y="722" font-size="12" fill="#4d5652">主潜缓存仍全存，另计索引器</text>
+  <text x="600" y="746" font-size="12" fill="#66716d">LI C8 与 LI C4 底层互斥报错</text>
+
+  <!-- Base Card 4: TP / PCP / DCP & 4-Version -->
+  <rect x="868" y="654" width="264" height="108" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="1078" y="660" width="46" height="17" rx="4" fill="#4c65b6"/>
+  <text x="1101" y="672.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">并行</text>
+  <text x="880" y="675" font-size="13" font-weight="700" fill="#3a4f93">TP / PCP / DCP 与四版演进</text>
+  <text x="880" y="698" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">dcp_q_replicate_enabled</text>
+  <text x="880" y="722" font-size="12" fill="#4d5652">TP 须整除头数且每卡复制 c_kv</text>
+  <text x="880" y="746" font-size="12" fill="#66716d">v0.34.0+ DCP 自动聚合 w_uk_t</text>
+</svg>

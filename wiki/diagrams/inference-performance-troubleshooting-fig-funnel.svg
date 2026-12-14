@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="基于请求全生命周期阶段锚定的六分支性能排障决策图：从入队、单步计算、主机下发、历史缓存、多卡同步到响应返回逐段对应首取证据与单变量实验" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>性能排障六阶段锚定图：先定位最长等待阶段，再选单变量区分实验</title>
+  <desc>Lifecycle-anchored 6-branch performance troubleshooting map linking queue, long step, host gap, cache preemption, multi-card straggler, and return stall to evidence, discriminating experiments, and tradeoff guardrails</desc>
+  <defs>
+    <marker id="ipt-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
+    </marker>
+  </defs>
+
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">性能排障六阶段锚定图：把慢请求先落到时间轴上的一段，再做单变量对照</text>
+
+  <!-- Top Lifecycle Rail: 6 sequential stages across x=16..884 -->
+  <rect x="16" y="44" width="132" height="46" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="82" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">① 入队等待</text>
+  <text x="82" y="83" text-anchor="middle" font-size="13" fill="#4d5652">首词前排长队</text>
+  <line x1="148" y1="67" x2="162" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+
+  <rect x="164" y="44" width="132" height="46" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="230" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">② 单步长批</text>
+  <text x="230" y="83" text-anchor="middle" font-size="13" fill="#4d5652">长短混算/长文</text>
+  <line x1="296" y1="67" x2="310" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+
+  <rect x="312" y="44" width="132" height="46" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="378" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">③ 主机下发</text>
+  <text x="378" y="83" text-anchor="middle" font-size="13" fill="#4d5652">芯片空转等活</text>
+  <line x1="444" y1="67" x2="458" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+
+  <rect x="460" y="44" width="132" height="46" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="526" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">④ 历史缓存池</text>
+  <text x="526" y="83" text-anchor="middle" font-size="13" fill="#4d5652">抢占与重算多</text>
+  <line x1="592" y1="67" x2="606" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+
+  <rect x="608" y="44" width="132" height="46" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="674" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">⑤ 多卡同步</text>
+  <text x="674" y="83" text-anchor="middle" font-size="13" fill="#4d5652">掉队卡/通信慢</text>
+  <line x1="740" y1="67" x2="754" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+
+  <rect x="756" y="44" width="128" height="46" rx="6" fill="#ece9df" stroke="#8a928f" stroke-width="1.5"/>
+  <text x="820" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">⑥ 响应返回</text>
+  <text x="820" y="83" text-anchor="middle" font-size="13" fill="#4d5652">算完未到屏幕</text>
+
+  <!-- Subtle divider with routing cue -->
+  <text x="16" y="114" font-size="13.5" font-weight="700" fill="#4d5652">▼ 命中哪一段，就只进入对应分支取最小证据并执行单变量对照：</text>
+
+  <!-- Row 1: Branches 1, 2, 3 (y=128..274) -->
+  <rect x="16" y="128" width="278" height="146" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.5"/>
+  <rect x="17" y="129" width="276" height="34" rx="7" fill="#fff4cf"/>
+  <text x="30" y="151" font-size="14.5" font-weight="700" fill="#936300">① 没轮到计算（排队主导）</text>
+  <text x="30" y="185" font-size="13" fill="#17211f">证据：入队到开算占比最高</text>
+  <text x="30" y="210" font-size="13" fill="#4d5652">实验：降到达率 + 分组查偏斜</text>
+  <text x="30" y="235" font-size="13" font-weight="700" fill="#936300">办法：限流 / 均衡路由 / 扩容</text>
+  <text x="30" y="260" font-size="13" fill="#8f3229">边界：降压变快 ≠ 同负载加速</text>
+
+  <rect x="311" y="128" width="278" height="146" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="312" y="129" width="276" height="34" rx="7" fill="#ddf4ef"/>
+  <text x="325" y="151" font-size="14.5" font-weight="700" fill="#065f56">② 已安排但单步很长</text>
+  <text x="325" y="185" font-size="13" fill="#17211f">证据：同批待算词数与历史长</text>
+  <text x="325" y="210" font-size="13" fill="#4d5652">实验：缩单步预算看是否真切块</text>
+  <text x="325" y="235" font-size="13" font-weight="700" fill="#065f56">办法：分块预填充 / 量化 / 投机</text>
+  <text x="325" y="260" font-size="13" fill="#8f3229">边界：切小稳吐字但拉长首词</text>
+
+  <rect x="606" y="128" width="278" height="146" rx="8" fill="#ffffff" stroke="#b54237" stroke-width="1.5"/>
+  <rect x="607" y="129" width="276" height="34" rx="7" fill="#fff0e9"/>
+  <text x="620" y="151" font-size="14.5" font-weight="700" fill="#8f3229">③ 计算卡两段活间反复空着</text>
+  <text x="620" y="185" font-size="13" fill="#17211f">证据：时间线空档多、单算子快</text>
+  <text x="620" y="210" font-size="13" fill="#4d5652">实验：拆主机迟交与等设备依赖</text>
+  <text x="620" y="235" font-size="13" font-weight="700" fill="#8f3229">办法：静态图录播 / 绑核 / 异步</text>
+  <text x="620" y="260" font-size="13" fill="#66716d">边界：核实图回放与运行器版本</text>
+
+  <!-- Row 2: Branches 4, 5, 6 (y=290..436) -->
+  <rect x="16" y="290" width="278" height="146" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.5"/>
+  <rect x="17" y="291" width="276" height="34" rx="7" fill="#e8edff"/>
+  <text x="30" y="313" font-size="14.5" font-weight="700" fill="#3a4f93">④ 缓存告急与抢占风暴</text>
+  <text x="30" y="347" font-size="13" fill="#17211f">证据：空闲块枯竭、重算计数飙升</text>
+  <text x="30" y="372" font-size="13" fill="#4d5652">实验：降并发或控长文看抢占降</text>
+  <text x="30" y="397" font-size="13" font-weight="700" fill="#3a4f93">办法：控并发 / 缓存量化 / 卸载</text>
+  <text x="30" y="422" font-size="13" fill="#8f3229">边界：扩缓存会挤占录图与通信</text>
+
+  <rect x="311" y="290" width="278" height="146" rx="8" fill="#ffffff" stroke="#9a4b86" stroke-width="1.5"/>
+  <rect x="312" y="291" width="276" height="34" rx="7" fill="#f7e7f2"/>
+  <text x="325" y="313" font-size="14.5" font-weight="700" fill="#7a3a6a">⑤ 多卡一起慢（通信区间长）</text>
+  <text x="325" y="347" font-size="13" fill="#17211f">证据：全部计算卡设备抵达时刻</text>
+  <text x="325" y="372" font-size="13" fill="#4d5652">实验：控掉队卡工作量对比链路</text>
+  <text x="325" y="397" font-size="13" font-weight="700" fill="#7a3a6a">办法：组间均衡 / 专家重排 / 换并行</text>
+  <text x="325" y="422" font-size="13" fill="#8f3229">边界：批宽跨门槛会切通信路径</text>
+
+  <rect x="606" y="290" width="278" height="146" rx="8" fill="#ffffff" stroke="#8a928f" stroke-width="1.5"/>
+  <rect x="607" y="291" width="276" height="34" rx="7" fill="#ece9df"/>
+  <text x="620" y="313" font-size="14.5" font-weight="700" fill="#17211f">⑥ 芯片算完，客户端还在等</text>
+  <text x="620" y="347" font-size="13" fill="#17211f">证据：芯片早结束但字晚到屏幕</text>
+  <text x="620" y="372" font-size="13" fill="#4d5652">实验：直连对比代理流式回传</text>
+  <text x="620" y="397" font-size="13" font-weight="700" fill="#17211f">办法：关代理缓冲 / 查前端解码</text>
+  <text x="620" y="422" font-size="13" fill="#8f3229">边界：勿拿缩步预算治返回卡顿</text>
+
+  <!-- Bottom Acceptance Guardrail -->
+  <rect x="16" y="454" width="868" height="54" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="450" y="478" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">验收铁律：关掉性能采集回目标配置复测 → 同报达标吞吐、首词与词间时延、失败数、显存与质量</text>
+  <text x="450" y="499" text-anchor="middle" font-size="13" fill="#4d5652">联动核验：改完配置必记运行器版本、实际静态图命中率、专家通信选路与历史缓存显存余量</text>
+</svg>

@@ -1,0 +1,141 @@
+.st .pf-sized h3 {
+  margin: 14px 0 8px;
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.st .pf-sized-plan {
+  background: var(--tint);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin: 12px 0;
+  font-size: 12px;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.st .pf-sized-plan b {
+  color: var(--ink);
+  margin-right: 16px;
+  font-weight: 560;
+}
+.st .pf-sized-plan div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(114px, 100%), 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+.st .pf-sized-plan strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 570;
+  color: var(--ink);
+  margin-top: 4px;
+}
+.st .pf-sized-plan span:first-child strong {
+  color: var(--pf-output);
+}
+.st .pf-crosscheck {
+  border-left: 2px solid var(--accent);
+  padding: 4px 0 4px 12px;
+  margin: 16px 0;
+  font-size: 13px;
+}
+.st .pf-crosscheck[data-risk="true"] {
+  border-color: var(--pf-warn);
+  color: var(--pf-warn);
+}
+.st .pf-crosscheck strong {
+  font-weight: 600;
+}
+.st .pf-crosscheck a {
+  margin-left: 12px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.st .pf-sized .pf-crosscheck p {
+  margin: 5px 0 0;
+}
+.st .pf-sized .pf-layouts {
+  max-height: 345px;
+  margin-top: 10px;
+}
+.st .pf-layouts th {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  z-index: 1;
+}
+.st .pf-sized details {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.st .pf-sized summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.st .pf-bandwidth {
+  margin: 16px 0;
+}
+.st .pf-bandwidth > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 0;
+  border-top: 1px solid var(--edge);
+  gap: 5px 12px;
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.st .pf-bandwidth span {
+  flex: 1 0 40%;
+}
+.st .pf-bandwidth > div[data-main="true"] {
+  color: var(--ink);
+  font-weight: 550;
+}
+.st .pf-sizing-options {
+  display: flex;
+  align-items: center;
+  gap: 10px 20px;
+  flex-wrap: wrap;
+  margin: 14px 0 4px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.st .pf-sizing-options input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  accent-color: var(--accent);
+}
+.st .pf-sizing-options select {
+  border: 1px solid var(--hairline-strong, var(--control-edge));
+  color: var(--ink);
+  background: var(--color-surface-sunken, var(--paper));
+  padding: 5px 8px;
+  border-radius: var(--radius-sm, 4px);
+  font: inherit;
+}
+.st .pf-run .pf-arrival .mc-options {
+  flex-wrap: wrap;
+  max-width: 100%;
+  height: auto;
+}
+.st .pf-run .pf-arrival {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@container (max-width: 460px) {
+  .st .pf-bandwidth span {
+    flex: 1 1 140px;
+  }
+  .st .pf-run .pf-arrival .mc-options button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .st .pf-sized-plan > span {
+    display: block;
+    margin-top: 4px;
+  }
+}

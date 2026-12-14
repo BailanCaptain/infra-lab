@@ -1,0 +1,52 @@
+pageId: hf-model-anatomy
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  HF 模型目录的通用解析规则（head_dim 显式优先、model_max_length 取小值截断、safetensors 文件头 dtype 推断、maybe_untie_word_embeddings 解绑保护）在四版本间保持稳定；昇腾侧有两处关键演进：一是 v0.32.0rc 起 vllm_ascend/quantization/utils.py 把 config.json 里的 compressed-tensors 与 fp8 识别交回上游 vLLM，只专注探测 ModelSlim 的 quant_model_description.json；二是 v0.34.0 起在 A2/A3 等无 FP8 矩阵核硬件上不再静默反量化原生分块 FP8 回 BF16，而是直接抛 NotImplementedError 拦截，并在 Ascend 950 上新增 fp8_mode（mxfp8 / native）。
+matrix:
+  - aspect: 昇腾量化目录自动识别职责
+    cells:
+      releases/v0.30.0: "`detect_quantization_method` 依次探测 `quant_model_description.json`（`ascend`）、`compressed-tensors` 与 `fp8` [C1]"
+      releases/v0.32.0rc: "精简为仅探测昇腾专属 `quant_model_description.json`；其余 `config.json` 量化格式统一交回上游 vLLM 解析 [C2]"
+      releases/v0.34.0: "延续 `v0.32.0rc` 职责分工，插件只负责 `quant_model_description.json` 自动识别 [C3]"
+      main: "同 `v0.34.0`，仅识别 ModelSlim 描述文件，其余交上游 vLLM"
+  - aspect: 原生分块 FP8 目录门禁与硬件行为
+    cells:
+      releases/v0.30.0: "`AscendFp8Config` 拦截非分块/非动态 FP8；合法分块 FP8 在 Ascend 950 上重定量为 `MXFP8`（约 1 B/参），在 A2/A3 上静默反量化回 `BF16`（显存翻倍）"
+      releases/v0.32.0rc: "延续分块 + 动态激活门禁与分硬件处理路径"
+      releases/v0.34.0: "新增 `_require_fp8_weight_matmul()` 对无 FP8 矩阵核硬件（A2/A3）直接抛 `NotImplementedError` 拦截，杜绝静默翻倍；950 上新增 `fp8_mode` 支持 `mxfp8`（默认）与 `native`（128×128）[C7]"
+      main: "同 `v0.34.0`，延续非 FP8 硬件硬拦截与 `fp8_mode` 校验"
+  - aspect: tie_word_embeddings 与独立 lm_head 冲突保护
+    cells:
+      releases/v0.30.0: "`maybe_untie_word_embeddings` 在加载前探测独立 `lm_head`，临时解绑载入后再按值比对决定是否合并"
+      releases/v0.32.0rc: "延续三步解绑核验逻辑（上游 `vllm/config/model.py#L1242-L1270`）[C4]"
+      releases/v0.34.0: "延续相同保护（上游 `vllm/config/model.py#L1275-L1303`）[C5]"
+      main: "延续相同保护（上游 `vllm/config/model.py#L1340-L1367`）[C6]"
+  - aspect: 显式 head_dim、dtype 文件头推断与上下文截断
+    cells:
+      releases/v0.30.0: "显式 `head_dim > 0` 优先于 `H // n_q`；缺 `torch_dtype` 时扫 `.safetensors` 文件头；与 `tokenizer_config.json` 的 `model_max_length` 取小值"
+      releases/v0.32.0rc: "核心解析规则与 `v0.30.0` 保持一致"
+      releases/v0.34.0: "核心解析规则与 `v0.30.0` 保持一致"
+      main: "核心解析规则与 `v0.30.0` 保持一致"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` / `v0.34.0` / `main` 时，目录里有 `quant_model_description.json` 依然会自动走 `--quantization ascend`，而 `compressed-tensors` 与原生 `fp8` 改由上游 vLLM 直接识别，启动命令保持兼容。
+  - 从 `v0.30.0` 升到 `v0.34.0` / `main` 时，在 **Atlas A2 / A3** 上启动原生分块 FP8 权重不再“静默反量化回 BF16 硬跑”，而是直接抛 `NotImplementedError` 提前报错——在 A2/A3 上请改用 BF16 原始权重，或用 ModelSlim（`--quantization ascend`）/ `llm-compressor` 重新量化。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/quantization/utils.py#L134-L215"
+  - "vllm-ascend@8b228fa5:vllm_ascend/quantization/utils.py#L137-L195"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/utils.py#L141-L200"
+  - "vllm@5df63a72:vllm/config/model.py#L1242-L1270"
+  - "vllm@62d4bc3c:vllm/config/model.py#L1275-L1303"
+  - "vllm@65ada0c4:vllm/config/model.py#L1340-L1367"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L115"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 633" width="900" height="633" role="img" aria-label="Roofline 带宽墙与算力墙机制纯矢量图：上半对比相同宽度 1.6 TB/s 显存通道下 M=1 解码仅算 1 行与 M=256 预填充/合批复用同一份权重算 256 行；下半为精确对数坐标 Roofline 图，纵轴为算力上界（0.32..320 TFLOP/s），横轴为浮点运算次数除以 HBM 读写字节（FLOP/B），标出 1.6 TB/s 斜坡、320 TFLOP/s 屋顶、拐点 I*=200 FLOP/B 及 M=1→16→256 精确对数工作点" font-family="var(--font-sans)">
+  <title>带宽不变，复用翻倍：同一条 1.6 TB/s HBM 通道下，扩大批行数 M 如何把运行点从带宽斜坡推上算力屋顶</title>
+  <desc>关联源码符号：PerfMetricsProm, avg_tflops_per_gpu, avg_gbps_per_gpu, inter_token_latencies_iter, mean_time_per_output_token</desc>
+
+  <defs>
+    <marker id="rf-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#087f73"/>
+    </marker>
+    <marker id="rf-arr-cobalt" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#4c65b6"/>
+    </marker>
+  </defs>
+
+  <!-- Header -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">合批不加宽 HBM 管道，而是把“搬 1 次权重”摊给更多位置</text>
+  <text x="884" y="26" text-anchor="end" font-family="var(--font-mono)" font-size="14" fill="#4d5652">示例：1.6 TB/s · 320 TFLOP/s · I*=200 FLOP/B</text>
+  <line x1="16" y1="39" x2="884" y2="39" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ==================== TOP HALF: SAME-WIDTH HBM PIPE COMPARISON ==================== -->
+  <g id="decode-panel">
+    <rect x="16" y="50" width="424" height="234" rx="6" fill="#fbfaf6" stroke="#b54237" stroke-width="1.4"/>
+    <rect x="28" y="61" width="182" height="25" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+    <text x="119" y="78.5" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">M = 1 · 单条 Decode</text>
+    <text x="426" y="78.5" text-anchor="end" font-size="14" font-weight="700" fill="#8f3229">访存带宽受限</text>
+
+    <rect x="28" y="100" width="102" height="108" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+    <text x="79" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">HBM 权重</text>
+    <text x="79" y="156" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#17211f">W [K, N]</text>
+    <text x="79" y="182" text-anchor="middle" font-size="13.8" fill="#4d5652">整层搬 1 次</text>
+
+    <!-- Fixed-width HBM Pipe (104x28 — IDENTICAL to right panel!) -->
+    <rect x="134" y="141" width="104" height="28" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="186" y="160" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#3a4f93">1.6 TB/s</text>
+    <text x="186" y="132" text-anchor="middle" font-size="13.8" fill="#4d5652">固定显存管道</text>
+    <line x1="240" y1="155" x2="258" y2="155" stroke="#4c65b6" stroke-width="2" marker-end="url(#rf-arr-cobalt)"/>
+
+    <rect x="264" y="100" width="162" height="108" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4"/>
+    <text x="345" y="122" text-anchor="middle" font-size="14" font-weight="700" fill="#4d5652">AI Core 矩阵单元</text>
+    <rect x="276" y="131" width="138" height="20" rx="3" fill="#8f3229"/>
+    <text x="345" y="146" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">只算 1 行</text>
+    <rect x="276" y="156" width="138" height="44" rx="3" fill="#fbfaf6" stroke="#b8bcb5" stroke-dasharray="4 3"/>
+    <text x="345" y="183" text-anchor="middle" font-size="13.8" fill="#66716d">绝大部分算力空等</text>
+
+    <text x="228" y="236" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#8f3229">算术强度 I ≈ 1.0 FLOP/B ≪ 200（拐点）</text>
+    <text x="228" y="264" text-anchor="middle" font-size="13.8" fill="#4d5652">搬 1 份权重只算 1 行；仅拉高算力峰值无济于事</text>
+  </g>
+
+  <g id="prefill-panel">
+    <rect x="460" y="50" width="424" height="234" rx="6" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
+    <rect x="472" y="61" width="206" height="25" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+    <text x="575" y="78.5" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">M = 256 · Prefill / 大批</text>
+    <text x="870" y="78.5" text-anchor="end" font-size="14" font-weight="700" fill="#065f56">算力屋顶受限</text>
+
+    <rect x="472" y="100" width="102" height="108" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+    <text x="523" y="130" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">同一份权重</text>
+    <text x="523" y="156" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#17211f">W [K, N]</text>
+    <text x="523" y="182" text-anchor="middle" font-size="13.8" fill="#4d5652">仍只搬 1 次</text>
+
+    <!-- EXACT SAME-WIDTH HBM Pipe (104x28) -->
+    <rect x="578" y="141" width="104" height="28" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="630" y="160" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#3a4f93">1.6 TB/s</text>
+    <text x="630" y="132" text-anchor="middle" font-size="13.8" font-weight="700" fill="#3a4f93">同宽管道</text>
+    <line x1="684" y1="155" x2="702" y2="155" stroke="#087f73" stroke-width="2" marker-end="url(#rf-arr-teal)"/>
+
+    <rect x="708" y="100" width="162" height="108" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+    <text x="789" y="122" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">AI Core 矩阵单元</text>
+    <rect x="720" y="131" width="138" height="16" rx="2" fill="#0b5d54"/>
+    <rect x="720" y="150" width="138" height="16" rx="2" fill="#0b5d54"/>
+    <rect x="720" y="169" width="138" height="16" rx="2" fill="#0b5d54"/>
+    <rect x="720" y="188" width="138" height="16" rx="2" fill="#0b5d54"/>
+    <text x="789" y="164" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#ffffff">复用算满 256 行</text>
+
+    <text x="672" y="236" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#065f56">算术强度 I ≈ 228 FLOP/B &gt; 200（4096² BF16）</text>
+    <text x="672" y="264" text-anchor="middle" font-size="13.8" fill="#4d5652">一份权重复用 256 行，跨过拐点进入算力屋顶平台</text>
+  </g>
+
+  <!-- ==================== BOTTOM HALF: EXACT LOG10 ROOFLINE CHART ==================== -->
+  <g id="roofline-chart">
+    <text x="16" y="313" font-size="14.5" font-weight="700" fill="#17211f">固定硬件 Roofline 曲线（精确对数坐标）：只改变批行数 M，工作点沿屋檐右移</text>
+
+    <!-- Exact log10 background zones split at Ridge I* = 200 (x = 156 + 220*log10(200) = 662.2) -->
+    <rect x="100" y="336" width="562.2" height="228" fill="#fff0e9"/>
+    <rect x="662.2" y="336" width="193.8" height="228" fill="#ddf4ef"/>
+
+    <!-- Decade gridlines: 320 -> y=366, 32 -> y=432, 3.2 -> y=498, 0.32 -> y=564 (66px/decade) -->
+    <line x1="100" y1="366" x2="856" y2="366" stroke="#d8d8cf" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="100" y1="432" x2="856" y2="432" stroke="#d8d8cf" stroke-width="1" stroke-dasharray="4 3"/>
+    <line x1="100" y1="498" x2="856" y2="498" stroke="#d8d8cf" stroke-width="1" stroke-dasharray="4 3"/>
+
+    <!-- Vertical ridge line at I* = 200 FLOP/B (x = 662.2) -->
+    <line x1="662.2" y1="336" x2="662.2" y2="564" stroke="#c78300" stroke-width="1.6" stroke-dasharray="6 4"/>
+
+    <!-- Axes -->
+    <line x1="100" y1="334" x2="100" y2="564" stroke="#17211f" stroke-width="1.6"/>
+    <line x1="100" y1="564" x2="860" y2="564" stroke="#17211f" stroke-width="1.6"/>
+
+    <!-- Y-axis ticks & title (placed between 320 and 32 ticks with zero overlap) -->
+    <g font-family="var(--font-mono)" font-size="13.8" fill="#4d5652" text-anchor="end">
+      <text x="92" y="371" font-weight="700" fill="#065f56">320</text>
+      <text x="92" y="437">32</text>
+      <text x="92" y="503">3.2</text>
+      <text x="92" y="564">0.32</text>
+    </g>
+    <text x="16" y="400" font-size="13.8" font-weight="700" fill="#17211f">算力上界</text>
+    <text x="16" y="419" font-family="var(--font-mono)" font-size="13.8" fill="#4d5652">TFLOP/s</text>
+
+    <!-- X-axis ticks: x(I) = 156 + 220*log10(I) -->
+    <g font-family="var(--font-mono)" font-size="13.8" fill="#4d5652" text-anchor="middle">
+      <text x="156" y="583">1</text>
+      <text x="420.9" y="583">16</text>
+      <text x="662.2" y="583" font-weight="700" fill="#936300">200(拐点)</text>
+      <text x="752" y="583">512</text>
+      <text x="816" y="583">1000</text>
+    </g>
+    <text x="478" y="605" text-anchor="middle" font-size="13.8" font-weight="700" fill="#17211f">算术强度 I = 浮点运算次数 / HBM 读写字节（FLOP/B，精确对数刻度）</text>
+
+    <!-- Zone Headers -->
+    <text x="340" y="355" text-anchor="middle" font-size="13.8" font-weight="700" fill="#8f3229">← 带宽受限斜坡（1.6 TB/s 上界）</text>
+    <text x="760" y="355" text-anchor="middle" font-size="13.8" font-weight="700" fill="#065f56">算力屋顶（320）→</text>
+
+    <!-- Exact Log-Log Roofline Polyline: slope -66/220 = -0.3000 -->
+    <polyline points="100,534.7 662.2,366 856,366" fill="none" stroke="#17211f" stroke-width="3"/>
+
+    <!-- Operating Point Callout Cards (drawn before dots) -->
+    <rect x="172" y="502" width="214" height="46" rx="4" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+    <text x="182" y="521" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#8f3229">M=1 (I≈1, 1.6 TFLOP/s)</text>
+    <text x="182" y="541" font-size="13.8" fill="#4d5652">仅达算力上界的 0.5%</text>
+
+    <rect x="434" y="438" width="208" height="46" rx="4" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+    <text x="444" y="457" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#936300">M=16 (≈25.4 TFLOP/s)</text>
+    <text x="444" y="477" font-size="13.8" fill="#4d5652">吞吐 ×16，仍在带宽坡上</text>
+
+    <text x="652" y="404" text-anchor="end" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#936300">I*=200</text>
+
+    <rect x="670" y="392" width="182" height="66" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+    <text x="680" y="413" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#065f56">M=256 (I≈228)</text>
+    <text x="680" y="433" font-size="13.8" fill="#17211f">达 320 TFLOP/s 屋顶</text>
+    <text x="680" y="452" font-size="13.8" fill="#4d5652">再增 M 进入吞吐平台</text>
+
+    <!-- Exact Log-Log Operating Dots -->
+    <circle cx="156" cy="517.9" r="7" fill="#b54237" stroke="#ffffff" stroke-width="2"/>
+    <circle cx="420.2" cy="438.6" r="7" fill="#c78300" stroke="#ffffff" stroke-width="2"/>
+    <circle cx="662.2" cy="366" r="5.5" fill="#c78300" stroke="#ffffff" stroke-width="1.8"/>
+    <circle cx="674.5" cy="366" r="7.5" fill="#087f73" stroke="#ffffff" stroke-width="2"/>
+
+    <!-- Motion shift arrows strictly above slope, clear of all text -->
+    <path d="M 178 500 L 398 434" fill="none" stroke="#4c65b6" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#rf-arr-cobalt)"/>
+    <path d="M 444 420 L 626 366" fill="none" stroke="#087f73" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#rf-arr-teal)"/>
+
+    <text x="450" y="626" text-anchor="middle" font-size="13.8" fill="#4d5652">破局对照：带宽区靠<tspan font-weight="700" fill="#8f3229">量化压权重/KV 读量</tspan>或<tspan font-weight="700" fill="#065f56">扩大合批 M</tspan>；算力区靠更高矩阵算力与低精度 Cube 算子</text>
+  </g>
+</svg>

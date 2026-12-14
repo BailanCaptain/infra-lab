@@ -1,0 +1,17 @@
+mode: native-svg
+id: netloader-guide-fig-p2p-broadcast
+caption: >-
+  Netloader 启动期主节点到新实例的 P2P 权重广播、v0.30.0 后处理布局握手与失败回退流：每个新实例 rank 通过 TCP 与同分片供方核验 rank/模型路径字符串/TP/PP（v0.30.0 增缓存模式与 transfer manifest），建 2 进程临时 HCCL 通信组逐参数传输；INT8_CACHE 区分推理布局直传（v0.30.0 no）与原始 int8 缓存（hbm/dram，draft 强制 hbm）；失败时经 disk_fallback_loader_extra_config 保留 3 项多线程加载键回退磁盘加载。
+size: [900, 498]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/netloader.py#L102-L175'
+    symbols:
+      - ModelNetLoaderElastic
+      - INT8_CACHE
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/netloader.py#L741-L765'
+    symbols:
+      - disk_fallback_loader_extra_config
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/utils.py#L24-L46'
+    symbols:
+      - disk_fallback_loader_extra_config
+      - enable_multithread_load

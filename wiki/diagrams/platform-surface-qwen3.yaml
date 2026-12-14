@@ -1,0 +1,35 @@
+layout: figure
+id: platform-surface-qwen3
+caption: v0.30.0 主基线下，启动标准 Qwen3 模型时 NPUPlatform 完成的三步接管：先对照芯片硬件档案拦截不兼容参数；再就地补齐单卡执行器、同构缓存块长 128 与执行图配置；最后在搭建全部网络层时统一返回标准昇腾注意力后端。
+size: [900, 510]
+items:
+  - { at: [24, 66], size: [268, 60], text: '汇总启动参数与模型配置', sub: '命令行与模型设置合流进入平台', tone: control }
+  - { at: [24, 152], size: [268, 60], text: '一、对照芯片档案做体检', sub: '识别 A2 / A3 / A5 / 310P 能力边界', tone: danger }
+  - { at: [24, 250], size: [268, 64], text: '二、原地补齐昇腾默认值', sub: '同一入口内校验并直接改写配置', tone: control }
+  - { at: [24, 366], size: [268, 60], text: '三、建层时统一答复算子后端', sub: '按注意力类型查表返回实现路径', tone: token }
+  - { at: [396, 146], size: [248, 54], text: '不兼容参数组合：当场拦截', sub: '在建通信组与载权重前报错退出', tone: danger }
+  - { at: [396, 218], size: [248, 54], text: '指派单卡执行器与运行器', sub: '常规卡选 NPUWorker（默认一代）', tone: weight }
+  - { at: [396, 286], size: [248, 54], text: '写回缓存块长 128', sub: '普通稠密模型统一按 128 对齐', tone: kv }
+  - { at: [668, 252], size: [208, 54], text: '配置编译与执行图', sub: '挂昇腾编译器与图包装类', tone: control, style: plain }
+  - { at: [396, 369], size: [480, 54], text: 'Qwen3 全 36 / 48 层统一选用 AscendAttentionBackend', sub: '标准分组查询注意力（GQA）全层走通用表，无需私有后端绕行', tone: token }
+links:
+  - { from: [158, 126], to: [158, 152], tone: control }
+  - { from: [158, 212], to: [158, 250], tone: control }
+  - { from: [158, 314], to: [158, 366], tone: token }
+  - { from: [292, 182], to: [396, 173], via: [[342, 182], [342, 173]], tone: danger }
+  - { from: [292, 270], to: [396, 245], via: [[342, 270], [342, 245]], tone: weight }
+  - { from: [292, 292], to: [396, 313], via: [[342, 292], [342, 313]], tone: kv }
+  - { from: [644, 245], to: [668, 279], via: [[656, 245], [656, 279]] }
+  - { from: [292, 396], to: [396, 396], tone: token }
+texts:
+  - { at: [24, 34], text: 'NPUPlatform 启动期三步接管（v0.30.0 标准 Qwen3 路径）', strong: true }
+  - { at: [450, 474], text: '命令行未显式指定时由平台补齐默认值；体检拦截与就地改写在同一入口依序完成', anchor: middle, note: true }
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L288
+    symbols: [get_attn_backend_cls, AscendAttentionBackend]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L478-L525
+    symbols: [check_and_update_config]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1360-L1375
+    symbols: [worker_cls, refresh_block_size]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L218-L240
+    symbols: [HardwareProfile, default_worker_cls]

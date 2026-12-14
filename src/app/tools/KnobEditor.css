@@ -1,0 +1,128 @@
+.kn-wiki,
+.kn-fields,
+.kn-preview {
+  font-size: 13px;
+  line-height: 1.65;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kn-wiki {
+  max-width: 100%;
+  color: var(--color-ink);
+}
+.kn-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.kn-wiki > .kn-line {
+  margin: 12px 0;
+}
+.kn-wiki :is(select, input),
+.kn-fields select {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 5px;
+  padding: 7px 10px;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  font: inherit;
+}
+.kn-wiki input {
+  flex: 1 1 200px;
+}
+.kn-fields > section {
+  border-top: 1px solid var(--color-line);
+  padding: 12px 0;
+}
+.kn-fields .kn-line code {
+  white-space: normal;
+  max-width: 100%;
+  font: 600 13px var(--font-mono);
+}
+.kn-fields p,
+.kn-preview p {
+  margin: 6px 0;
+}
+.kn-fields details,
+.kn-preview details {
+  font-size: 12.5px;
+}
+.kn-fields summary,
+.kn-preview summary,
+.kn-wiki summary {
+  cursor: pointer;
+}
+.kn-fields section summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  list-style: none;
+  color: var(--color-kv-ink);
+}
+.kn-fields section details[open] summary svg {
+  transform: rotate(90deg);
+}
+.kn-fields svg,
+.kn-preview svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+.kn-fields a {
+  color: var(--color-kv-ink);
+}
+.kn-wiki pre,
+.kn-fields pre,
+.kn-preview pre {
+  font: 12px / 1.6 var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  padding: 12px;
+  margin: 8px 0;
+}
+.kn-fields .kn-findings {
+  border: 1px solid var(--color-line);
+  border-radius: 5px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+.kn-findings details {
+  margin: 6px 0;
+}
+.kn-findings [data-level] {
+  color: var(--color-warning);
+  padding-right: 10px;
+}
+.kn-findings [data-level="blocker"] {
+  color: var(--color-danger);
+}
+.kn-findings [data-level="synergy"] {
+  color: var(--color-token-ink);
+}
+.kn-wiki .kn-action,
+.mc .kn-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-kv-ink);
+  cursor: pointer;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 0;
+}
+.kn-wiki button:disabled,
+.mc .kn-action:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.kn-preview details {
+  margin-top: 6px;
+}

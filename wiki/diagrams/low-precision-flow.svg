@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 486" width="880" height="486" role="img" aria-label="低精度问题四层取证路线：位域切分、离散舍入、点积传递与尺度错配突刺" font-family="var(--font-sans)">
+<title>低精度问题四层取证路线：位域错读、正常舍入与尺度错配排查</title>
+<desc>依次对比 00111100 的 E4M3/E5M2 解码差异、E2M1 正常舍入、点积 4.70 到 5.25 传递，以及缓存换入错配 scale=4 放大为 (2, 8, 24) 的突刺</desc>
+<g stroke-width="1.4">
+<rect x="16" y="64" width="848" height="88" rx="9" fill="#f3f2ea" stroke="#c5c6bc"/>
+<rect x="590" y="74" width="256" height="32" rx="6" fill="#e8edff" stroke="#4c65b6"/>
+<rect x="590" y="112" width="256" height="32" rx="6" fill="#fff4cf" stroke="#c78300"/>
+<rect x="16" y="172" width="848" height="88" rx="9" fill="#fcfbf7" stroke="#4c65b6"/>
+<rect x="430" y="184" width="186" height="64" rx="7" fill="#e8edff" stroke="#4c65b6"/>
+<rect x="646" y="184" width="200" height="64" rx="7" fill="#ddf4ef" stroke="#087f73"/>
+<rect x="16" y="280" width="848" height="88" rx="9" fill="#fcfbf7" stroke="#c78300"/>
+<rect x="430" y="292" width="196" height="64" rx="7" fill="#fff4cf" stroke="#c78300"/>
+<rect x="652" y="292" width="194" height="64" rx="7" fill="#f7e7f2" stroke="#9a4b86"/>
+<rect x="16" y="388" width="848" height="86" rx="9" fill="#fff0e9" stroke="#b54237"/>
+<rect x="456" y="400" width="164" height="62" rx="7" fill="#f3f2ea" stroke="#b8bcb5"/>
+<rect x="650" y="400" width="196" height="62" rx="7" fill="#fff0e9" stroke="#b54237"/>
+</g>
+<g stroke-width="1.2">
+<rect x="420" y="94" width="18" height="28" rx="3" fill="#ddf4ef" stroke="#087f73"/>
+<rect x="440" y="94" width="18" height="28" rx="3" fill="#e8edff" stroke="#4c65b6"/>
+<rect x="460" y="94" width="18" height="28" rx="3" fill="#e8edff" stroke="#4c65b6"/>
+<rect x="480" y="94" width="18" height="28" rx="3" fill="#e8edff" stroke="#4c65b6"/>
+<rect x="500" y="94" width="18" height="28" rx="3" fill="#e8edff" stroke="#4c65b6"/>
+<rect x="520" y="94" width="18" height="28" rx="3" fill="#fff4cf" stroke="#c78300"/>
+<rect x="540" y="94" width="18" height="28" rx="3" fill="#fff4cf" stroke="#c78300"/>
+<rect x="560" y="94" width="18" height="28" rx="3" fill="#fff4cf" stroke="#c78300"/>
+</g>
+<path d="M440 152v18m-4-5l4 5 4-5M440 260v18m-4-5l4 5 4-5M440 368v18m-4-5l4 5 4-5" fill="none" stroke="#66716d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M618 216h24m-5-4l5 4-5 4" fill="none" stroke="#087f73" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M628 324h20m-5-4l5 4-5 4" fill="none" stroke="#9a4b86" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M622 431h24m-5-4l5 4-5 4" fill="none" stroke="#b54237" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<g font-weight="700">
+<text x="16" y="26" font-size="16" fill="#17211f">低精度问题四层取证路线：先分清位域错读、正常舍入与尺度错配</text>
+<text x="34" y="91" font-size="14" fill="#17211f">① 加载期：核对同一串字节按哪种位域规则切分</text>
+<text x="34" y="199" font-size="14" fill="#17211f">② 量化期：保留一组可复算的原值、载荷与读回值</text>
+<text x="34" y="307" font-size="14" fill="#17211f">③ 第 3–5 站前向：固定同一输入定位首次数值分歧</text>
+<text x="34" y="415" font-size="14" fill="#8f3229">④ 仅缓存换入或分片后异常：严查载荷与缩放尺配对</text>
+<text x="718" y="95" text-anchor="middle" font-size="13" fill="#3a4f93">按 E4M3 (1/4/3) → 读出 1.5</text>
+<text x="718" y="133" text-anchor="middle" font-size="13" fill="#936300">按 E5M2 (1/5/2) → 读出 1.0</text>
+<text x="523" y="210" text-anchor="middle" font-size="13.5" fill="#3a4f93">E2M1 格载荷 + 系数</text>
+<text x="746" y="210" text-anchor="middle" font-size="13.5" fill="#065f56">正常舍入读回 x̂</text>
+<text x="528" y="318" text-anchor="middle" font-size="13.5" fill="#936300">高精度参考点积 y</text>
+<text x="749" y="318" text-anchor="middle" font-size="13.5" fill="#7a3a6a">量化后点积 ŷ</text>
+<text x="538" y="425" text-anchor="middle" font-size="13" fill="#17211f">缓存载荷未变</text>
+<text x="748" y="425" text-anchor="middle" font-size="13" fill="#8f3229">✗ 误乘异组缩放尺 s = 4</text>
+</g>
+<g font-size="13" fill="#17211f">
+<text x="34" y="115">底层 8 位编码未坏，换错格式就会把 1.5 读成 1.0</text>
+<text x="34" y="223">原值 (0.3, 1.2, 2.8) 除以本组 s = 0.5 落入最近格</text>
+<text x="34" y="331">与权重 w = (1, -1, 2) 点积后追踪后续层放大情况</text>
+<text x="34" y="439">同一份 [0.5, 2, 6] 载荷被放大 8 倍，与舍入误差性质不同</text>
+<text x="429" y="113" text-anchor="middle">0</text>
+<text x="449" y="113" text-anchor="middle">0</text>
+<text x="469" y="113" text-anchor="middle">1</text>
+<text x="489" y="113" text-anchor="middle">1</text>
+<text x="509" y="113" text-anchor="middle">1</text>
+<text x="529" y="113" text-anchor="middle">1</text>
+<text x="549" y="113" text-anchor="middle">0</text>
+<text x="569" y="113" text-anchor="middle">0</text>
+<text x="523" y="234" text-anchor="middle">[0.5, 2, 6] · s = 0.5</text>
+<text x="746" y="234" text-anchor="middle">(0.25, 1, 3)</text>
+<text x="528" y="342" text-anchor="middle">4.70（基线结果）</text>
+<text x="749" y="342" text-anchor="middle">5.25（差 +0.55）</text>
+<text x="538" y="448" text-anchor="middle">[0.5, 2, 6]</text>
+<text x="748" y="448" text-anchor="middle" fill="#8f3229" font-weight="600">突刺 (2, 8, 24) !</text>
+</g>
+<g font-size="12.5" fill="#4d5652">
+<text x="16" y="47">箭头表示排查下一项检查，不表示前向时序；实际注意力层先读历史缓存转换后再算，新缓存写入也在前向内部</text>
+<text x="499" y="86" text-anchor="middle">同一字节 00111100</text>
+<text x="34" y="137">核对项：数据类型枚举、指数偏置、HiF8 动态位域</text>
+<text x="34" y="245">核对项：分组粒度（16 / 32 项）与预期半格误差</text>
+<text x="34" y="353">同步拆出取数、在线量化与矩阵核 Cube 乘加耗时</text>
+<text x="34" y="461" fill="#8f3229">核对项：块号映射、转置轴向与成套换入恢复</text>
+</g>
+</svg>

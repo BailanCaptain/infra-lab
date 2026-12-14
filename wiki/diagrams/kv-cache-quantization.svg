@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 778" width="1160" height="778" role="img" aria-label="INT8 C8 键值缓存写入量化、三路读取与跨路径架构总览：上区展示 BF16 新 k/v 逐通道量化并按槽写入 5D NZ 分页 INT8 缓存池；中区展示预填充无历史直通浮点、预填充接历史收拢展开、解码融合算子直读分页 INT8 三条读路；底区展示 PD 分离双格式守卫、MXFP8/FA/TurboQuant 路径与四版本演进" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>INT8 C8 键值缓存写入量化、分路读取与跨路径架构总览（v0.30.0）</title>
+  <desc>展示 vllm-ascend v0.30.0 中单实例 BF16 输入下 INT8 C8 静态缓存量化的完整读写数据流（_quantize_kv_to_int8、npu_scatter_pa_kv_cache、_nz_5d_view、PrefillNoCache、_dequant_paged_kv_to_dense、_forward_c8_decode 与 npu_fused_infer_attention_score），以及底层 PD 分离双格式守卫、MXFP8/FA/TurboQuant 独立路径与 v0.30.0 至 main 演进基座。</desc>
+  <defs>
+    <marker id="kvq-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="kvq-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="kvq-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="kvq-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Title & Two-Row Legend Bar -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">INT8 C8 键值缓存写入量化、分路读取与跨路径架构总览（v0.30.0 主基线）</text>
+  <text x="1144" y="26" text-anchor="end" font-size="12.5" fill="#66716d">主通路：单实例 BF16 输入 INT8 C8 · 写入压窄 + 三路读回</text>
+
+  <rect x="16" y="36" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Node Roles -->
+  <text x="28" y="55" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="44" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="118" y="55" font-size="12" fill="#3a4f93">BF16 浮点张量与直通</text>
+  <rect x="256" y="44" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="278" y="55" font-size="12" fill="#065f56">INT8 常驻缓存与直读快路</text>
+  <rect x="444" y="44" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="466" y="55" font-size="12" fill="#936300">昇腾量化与融合算子</text>
+  <rect x="604" y="44" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="626" y="55" font-size="12" fill="#8f3229">临时展开工作区 / 启动守卫</text>
+  <rect x="804" y="44" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.6"/>
+  <text x="826" y="55" font-size="12" fill="#17211f">跨路径与四版本演进基座</text>
+
+  <!-- Legend Row 2: Edge Semantics (strict 1:1 with drawn arrows) -->
+  <text x="28" y="75" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="71" x2="122" y2="71" stroke="#4c65b6" stroke-width="2"/>
+  <text x="128" y="75" font-size="12" fill="#3a4f93">BF16 张量传递</text>
+  <line x1="230" y1="71" x2="256" y2="71" stroke="#4c65b6" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="262" y="75" font-size="12" fill="#3a4f93">同步浮点直通（零反量化）</text>
+  <line x1="432" y1="71" x2="458" y2="71" stroke="#087f73" stroke-width="2"/>
+  <text x="464" y="75" font-size="12" fill="#065f56">INT8 写入 / 分页直读</text>
+  <line x1="604" y1="71" x2="630" y2="71" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="636" y="75" font-size="12" fill="#8f3229">收拢展开 / 守卫约束</text>
+  <line x1="774" y1="71" x2="800" y2="71" stroke="#c78300" stroke-width="2"/>
+  <text x="806" y="75" font-size="12" fill="#936300">汇入融合注意力计算</text>
+
+  <!-- ==================== ROW A: WRITE PIPELINE (y=98..278) ==================== -->
+  <rect x="16" y="98" width="1128" height="180" rx="10" fill="#ddf4ef" fill-opacity="0.22" stroke="#087f73" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="28" y="118" font-size="13.5" font-weight="700" fill="#065f56">1 · 写入通路：本步有新 k、v 时，先压缩再按槽写入分页池（AscendC8AttentionBackendImpl）</text>
+  <text x="1132" y="118" text-anchor="end" font-size="12" fill="#8f3229">初始化守卫：缺 C8 权重直传 int8 抛 ValueError · 拒融合输出量化</text>
+
+  <!-- Card 1: New BF16 K/V -->
+  <rect x="28" y="132" width="214" height="132" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="38" y="140" width="22" height="20" rx="10" fill="#4c65b6"/>
+  <text x="49" y="154.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="68" y="155" font-size="13.5" font-weight="700" fill="#3a4f93">本步新位置 k、v</text>
+  <text x="40" y="178" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">key, value (BF16)</text>
+  <text x="40" y="202" font-size="12" fill="#17211f">本层刚算出的新词浮点值</text>
+  <text x="40" y="224" font-size="12" fill="#4d5652">非纯解码步保留浮点引用</text>
+  <text x="40" y="246" font-size="12" fill="#3a4f93">供左下「无历史」直通</text>
+
+  <line x1="242" y1="198" x2="264" y2="198" stroke="#4c65b6" stroke-width="2" marker-end="url(#kvq-arr-blue)"/>
+
+  <!-- Card 2: Quantize to INT8 -->
+  <rect x="268" y="132" width="266" height="132" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="278" y="140" width="22" height="20" rx="10" fill="#c78300"/>
+  <text x="289" y="154.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <text x="308" y="155" font-size="13.5" font-weight="700" fill="#936300">逐通道压成 INT8</text>
+  <text x="280" y="178" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">_quantize_kv_to_int8</text>
+  <text x="280" y="202" font-size="12" fill="#17211f">乘倒数、加偏移、舍入截断至 [-128, 127]</text>
+  <text x="280" y="224" font-size="12" fill="#4d5652">scale/offset 随权重常驻 · 按 TP 切头</text>
+  <text x="280" y="246" font-size="12" font-weight="700" fill="#8f3229">分页读回不减 offset，须零偏移配方</text>
+
+  <line x1="534" y1="198" x2="556" y2="198" stroke="#087f73" stroke-width="2" marker-end="url(#kvq-arr-teal)"/>
+
+  <!-- Card 3: Scatter into 5D NZ Blocks -->
+  <rect x="560" y="132" width="254" height="132" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="570" y="140" width="22" height="20" rx="10" fill="#c78300"/>
+  <text x="581" y="154.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+  <text x="600" y="155" font-size="13.5" font-weight="700" fill="#936300">按槽位写入 NZ 块池</text>
+  <text x="572" y="178" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">npu_scatter_pa_kv_cache</text>
+  <text x="572" y="202" font-size="12" fill="#17211f">经 _nz_5d_view 切为 5D 分形视图</text>
+  <text x="572" y="224" font-size="12" fill="#4d5652">按 slot_mapping 写入目标块与槽</text>
+  <text x="572" y="246" font-size="12" fill="#4d5652">仅写本步新词，不触碰历史块</text>
+
+  <line x1="814" y1="198" x2="836" y2="198" stroke="#087f73" stroke-width="2" marker-end="url(#kvq-arr-teal)"/>
+
+  <!-- Card 4: Paged INT8 Cache Pool (HBM Resident) -->
+  <rect x="840" y="132" width="292" height="132" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="1074" y="139" width="46" height="18" rx="4" fill="#087f73"/>
+  <text x="1097" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">显存</text>
+  <text x="852" y="155" font-size="13.5" font-weight="700" fill="#065f56">分页 INT8 缓存池</text>
+  <text x="852" y="176" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">key_cache / value_cache (int8)</text>
+
+  <!-- Mini 2x6 Paged Block Grid inside Card 4 -->
+  <text x="852" y="202" font-size="12" font-weight="700" fill="#065f56">K</text>
+  <rect x="872" y="188" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="913" y="188" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="954" y="188" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="995" y="188" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="1036" y="188" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="1077" y="188" width="36" height="19" rx="3" fill="#ffffff" stroke="#087f73" stroke-width="1.1" stroke-dasharray="3 2"/>
+
+  <text x="852" y="227" font-size="12" font-weight="700" fill="#065f56">V</text>
+  <rect x="872" y="213" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="913" y="213" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="954" y="213" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="995" y="213" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="1036" y="213" width="36" height="19" rx="3" fill="#087f73" fill-opacity="0.22" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="1077" y="213" width="36" height="19" rx="3" fill="#ffffff" stroke="#087f73" stroke-width="1.1" stroke-dasharray="3 2"/>
+
+  <text x="852" y="252" font-size="12" fill="#065f56">单元素 2 B → 1 B · 页长须为 32 倍数</text>
+
+  <!-- ==================== ROW B: THREE READ PATHS & ATTENTION (y=330..590) ==================== -->
+  <rect x="16" y="330" width="1128" height="260" rx="10" fill="#fff4cf" fill-opacity="0.22" stroke="#c78300" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="28" y="350" font-size="13.5" font-weight="700" fill="#936300">2 · 读取通路：按执行阶段分三路</text>
+  <text x="790" y="350" text-anchor="middle" font-size="12" fill="#4d5652">混合批：解码直读 · 预填充整批判定</text>
+
+  <!-- Bridge Arrows from Row A into Row B (routed clear of Row B titles) -->
+  <path d="M133 264 V298 H342 V360" fill="none" stroke="#4c65b6" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#kvq-arr-blue)"/>
+  <rect x="150" y="288" width="178" height="20" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="239" y="302" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">同步浮点直通（不读池）</text>
+
+  <path d="M890 264 V298 H580 V360" fill="none" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#kvq-arr-red)"/>
+  <rect x="640" y="288" width="190" height="20" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+  <text x="735" y="302" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">按块表收拢并展开临时副本</text>
+
+  <line x1="1040" y1="264" x2="1040" y2="360" stroke="#087f73" stroke-width="2" marker-end="url(#kvq-arr-teal)"/>
+  <rect x="952" y="288" width="176" height="20" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="1040" y="302" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">直读分页 INT8（零展开）</text>
+
+  <!-- Col 4: Prefill without history -->
+  <rect x="28" y="364" width="354" height="132" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="38" y="372" width="22" height="20" rx="10" fill="#4c65b6"/>
+  <text x="49" y="386.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+  <text x="68" y="387" font-size="13.5" font-weight="700" fill="#3a4f93">预填充无历史（全新提示词）</text>
+  <text x="40" y="410" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">PrefillNoCache / all_new_prefill</text>
+  <text x="40" y="434" font-size="12" fill="#17211f">• 直接复用第 1 步手中的浮点 k、v</text>
+  <text x="40" y="456" font-size="12" fill="#4d5652">• 不回读分页缓存池，零反量化开销</text>
+  <text x="40" y="478" font-size="12" fill="#4d5652">• 混合批须本批所有预填充均无历史</text>
+
+  <!-- Col 5: Prefill with history -->
+  <rect x="403" y="364" width="354" height="132" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <rect x="413" y="372" width="22" height="20" rx="10" fill="#b54237"/>
+  <text x="424" y="386.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
+  <text x="443" y="387" font-size="13.5" font-weight="700" fill="#8f3229">预填充接历史（命中前缀 / 续写分块）</text>
+  <text x="415" y="410" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#8f3229">_dequant_paged_kv_to_dense</text>
+  <text x="415" y="434" font-size="12" fill="#17211f">• 按块表收拢 5D NZ 块并 permute 转 ND</text>
+  <text x="415" y="456" font-size="12" fill="#4d5652">• 用 valid_mask 掩掉块尾空槽，乘 scale</text>
+  <text x="415" y="478" font-size="12" font-weight="700" fill="#8f3229">• 另占临时显存（最长块表 × 页大小）</text>
+
+  <!-- Col 6: Decode direct paged INT8 -->
+  <rect x="778" y="364" width="354" height="132" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="788" y="372" width="22" height="20" rx="10" fill="#087f73"/>
+  <text x="799" y="386.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">6</text>
+  <text x="818" y="387" font-size="13.5" font-weight="700" fill="#065f56">解码直读 8 位（零展开快路径）</text>
+  <text x="790" y="410" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">_forward_c8_decode (BNSD)</text>
+  <text x="790" y="434" font-size="12" fill="#17211f">• 断言 block_size % 32 == 0</text>
+  <text x="790" y="456" font-size="12" fill="#4d5652">• 融合算子边读分页 INT8 边乘静态 scale</text>
+  <text x="790" y="478" font-size="12" font-weight="700" fill="#065f56">• 无临时浮点副本，读取带宽落到 8 位</text>
+
+  <!-- Converging Arrows into Attention Compute Bar -->
+  <line x1="205" y1="496" x2="205" y2="521" stroke="#c78300" stroke-width="2" marker-end="url(#kvq-arr-amber)"/>
+  <line x1="580" y1="496" x2="580" y2="521" stroke="#c78300" stroke-width="2" marker-end="url(#kvq-arr-amber)"/>
+  <line x1="955" y1="496" x2="955" y2="521" stroke="#c78300" stroke-width="2" marker-end="url(#kvq-arr-amber)"/>
+
+  <!-- Converged Attention Compute Bar -->
+  <rect x="28" y="524" width="1104" height="54" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.5"/>
+  <rect x="1050" y="532" width="68" height="18" rx="4" fill="#c78300"/>
+  <text x="1084" y="545" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">核心算子</text>
+  <text x="42" y="546" font-size="13.5" font-weight="700" fill="#936300">融合推理注意力计算（npu_fused_infer_attention_score）</text>
+  <text x="42" y="567" font-size="12" fill="#17211f">左/中路：input_layout=&quot;TND&quot;（浮点 k/v，block_table=None）  ·  右路：input_layout=&quot;BNSD&quot;（分页 INT8 + key/value_antiquant_scale，antiquant_mode=0）</text>
+
+  <!-- ==================== ROW C: CROSS-CUTTING GUARDRAILS & EVOLUTION BASE (y=624..766) ==================== -->
+  <line x1="160" y1="624" x2="160" y2="593" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#kvq-arr-red)"/>
+
+  <rect x="16" y="624" width="1128" height="142" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="645" font-size="13.5" font-weight="700" fill="#17211f">跨路径与部署边界基座（PD 分离双格式守卫 · 昇腾其余缓存量化分支 · v0.30.0 → main 演进）</text>
+
+  <!-- Base Card 1: PD Split Guard -->
+  <rect x="28" y="658" width="264" height="96" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <rect x="236" y="664" width="46" height="17" rx="4" fill="#b54237"/>
+  <text x="259" y="676.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">守卫</text>
+  <text x="40" y="678" font-size="13" font-weight="700" fill="#8f3229">PD 分离双格式守卫</text>
+  <text x="40" y="700" font-size="12" fill="#17211f">P 端留 BF16 · D 端配 INT8</text>
+  <text x="40" y="720" font-size="12" fill="#8f3229">禁普通 MooncakeConnector 直搬</text>
+  <text x="40" y="740" font-size="12" fill="#4d5652">须换 MooncakeLayerwiseConnector</text>
+
+  <!-- Base Card 2: MXFP8 & FA Quant -->
+  <rect x="308" y="658" width="264" height="96" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="516" y="664" width="46" height="17" rx="4" fill="#c78300"/>
+  <text x="539" y="676.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">分支</text>
+  <text x="320" y="678" font-size="13" font-weight="700" fill="#936300">MXFP8 与 MLA FA 量化</text>
+  <text x="320" y="700" font-size="12" fill="#17211f">MXFP8：K 动态 FP8 + V 静态 E8M0</text>
+  <text x="320" y="720" font-size="12" fill="#4d5652">强制 512 核块页 · 拒 PCP/DCP</text>
+  <text x="320" y="740" font-size="12" fill="#4d5652">FA 仅压潜向量（A2 限 PD 解码端）</text>
+
+  <!-- Base Card 3: Sparse C8 & TurboQuant -->
+  <rect x="588" y="658" width="264" height="96" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="796" y="664" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="819" y="676.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">分支</text>
+  <text x="600" y="678" font-size="13" font-weight="700" fill="#065f56">稀疏 C8 与 TurboQuant</text>
+  <text x="600" y="700" font-size="12" fill="#17211f">稀疏 SFA/LI 8 位由 dtype 自动派生</text>
+  <text x="600" y="720" font-size="12" fill="#4d5652">TurboQuant 4-bit：仅 A2/A3+BF16</text>
+  <text x="600" y="740" font-size="12" fill="#4d5652">按层跳量化：skip-layers 列表</text>
+
+  <!-- Base Card 4: Four-Version Evolution -->
+  <rect x="868" y="658" width="264" height="96" rx="7" fill="#ffffff" stroke="#17211f" stroke-width="1.5"/>
+  <rect x="1076" y="664" width="46" height="17" rx="4" fill="#17211f"/>
+  <text x="1099" y="676.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="880" y="678" font-size="13" font-weight="700" fill="#17211f">四版本演进（v0.30→main）</text>
+  <text x="880" y="700" font-size="12" fill="#3a4f93">v0.34+ MXFP8 增 Memcache 传输</text>
+  <text x="880" y="720" font-size="12" fill="#4d5652">v0.34+ 增 A5 HiF8 C8 与注册器</text>
+  <text x="880" y="740" font-size="12" fill="#4d5652">v0.34+ 移除 TurboQuant V2 断言</text>
+</svg>

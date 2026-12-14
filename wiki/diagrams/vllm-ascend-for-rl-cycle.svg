@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 446" width="900" height="446" role="img" aria-label="vLLM-Ascend 在线强化学习采样生成与权重同步单轮闭环图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>在线强化学习单轮闭环：推理端批量生成样本与训练信号，训练端反传算出新权重，在暂停边界内安全换装</title>
+  <desc>Two-band closed loop diagram showing upper Rollout phase (prompt token IDs -> vLLM-Ascend -> token IDs + logprobs + R3 routed experts) and lower Update phase (PPO/GRPO reward -> npu_ipc / hccl weight transfer -> pause/sleep handover -> resume).</desc>
+  <defs>
+    <marker id="rlc-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="rlc-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
+    </marker>
+    <marker id="rlc-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="rlc-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Upper Band: Rollout Phase -->
+  <rect x="16" y="16" width="868" height="172" rx="8" fill="#f5f1e8" stroke="#d5cfc0" stroke-width="1.3"/>
+  <text x="32" y="42" font-size="15" font-weight="700" fill="#17211f">① 采样生成阶段：推理引擎用当前版权重批量产出可计算样本</text>
+
+  <rect x="32" y="62" width="212" height="92" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="138" y="88" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">题目批（提示词输入）</text>
+  <text x="138" y="112" text-anchor="middle" font-size="12.5" fill="#17211f">文本或直接传词元编号</text>
+  <text x="138" y="136" text-anchor="middle" font-size="12.5" fill="#4d5652">常对同一道题并行采样一组回答</text>
+
+  <path d="M 244 108 L 304 108" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#rlc-arr-t)"/>
+
+  <rect x="310" y="56" width="268" height="104" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <text x="444" y="82" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">昇腾推理引擎</text>
+  <rect x="334" y="94" width="220" height="28" rx="4" fill="#f6dca0" stroke="#c78300" stroke-width="1.2"/>
+  <text x="444" y="113" text-anchor="middle" font-size="13" font-weight="700" fill="#7a5100">全程锁定同一版权重</text>
+  <text x="444" y="144" text-anchor="middle" font-size="12.5" fill="#4d5652">沿用调度 → 前向 → 采样主线</text>
+
+  <path d="M 578 108 L 638 108" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#rlc-arr-t)"/>
+
+  <rect x="644" y="62" width="224" height="92" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="756" y="88" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">样本与训练信号</text>
+  <text x="756" y="112" text-anchor="middle" font-size="12.5" fill="#17211f">词元编号 + 对数概率</text>
+  <text x="756" y="136" text-anchor="middle" font-size="12.5" fill="#4d5652">按需附专家路由记录</text>
+
+  <!-- Lower Band: Update & Handover Phase -->
+  <rect x="16" y="232" width="868" height="198" rx="8" fill="#f5f1e8" stroke="#d5cfc0" stroke-width="1.3"/>
+  <text x="32" y="256" font-size="15" font-weight="700" fill="#17211f">② 训练更新与安全换装：先停生成再同步装载新权重，绝不混用版本</text>
+
+  <rect x="644" y="264" width="224" height="92" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="756" y="290" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">打分与梯度反传</text>
+  <text x="756" y="314" text-anchor="middle" font-size="12.5" fill="#17211f">规则判题 / 外部工具反馈</text>
+  <text x="756" y="338" text-anchor="middle" font-size="12.5" fill="#4d5652">策略优化算法反传算出新权重</text>
+
+  <path d="M 644 310 L 584 310" fill="none" stroke="#c78300" stroke-width="2" marker-end="url(#rlc-arr-a)"/>
+
+  <rect x="310" y="264" width="268" height="92" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <text x="444" y="290" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">权重重分片并推送新参数</text>
+  <text x="444" y="314" text-anchor="middle" font-size="12.5" fill="#17211f">同物理卡：进程间共享显存句柄</text>
+  <text x="444" y="338" text-anchor="middle" font-size="12.5" fill="#4d5652">跨物理卡：卡间集合通信广播</text>
+
+  <path d="M 310 310 L 250 310" fill="none" stroke="#9a4b86" stroke-width="2" marker-end="url(#rlc-arr-p)"/>
+
+  <rect x="32" y="264" width="212" height="92" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
+  <text x="138" y="290" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">推理端暂停并换装</text>
+  <text x="138" y="314" text-anchor="middle" font-size="12.5" fill="#17211f">停流等待或休眠让出显存</text>
+  <text x="138" y="338" text-anchor="middle" font-size="12.5" fill="#4d5652">逐层装载并同步收尾</text>
+
+  <path d="M 756 154 L 756 262" fill="none" stroke="#087f73" stroke-width="2.2" marker-end="url(#rlc-arr-t)"/>
+  <rect x="672" y="196" width="168" height="24" rx="4" fill="#fbfaf6" stroke="#087f73" stroke-width="1.1"/>
+  <text x="756" y="213" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">交回训练框架打分</text>
+
+  <path d="M 32 310 L 8 310 L 8 208 L 444 208 L 444 162" fill="none" stroke="#b54237" stroke-width="2" marker-end="url(#rlc-arr-r)"/>
+  <rect x="202" y="196" width="204" height="24" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+  <text x="304" y="213" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">全员装齐后恢复下一轮</text>
+
+  <rect x="32" y="372" width="836" height="42" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="450" y="398" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">版本隔离红线：换权重期间必须挡住推理流量，禁止同一条样本前半段读旧权重、后半段读新权重</text>
+</svg>

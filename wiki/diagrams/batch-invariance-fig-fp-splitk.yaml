@@ -1,0 +1,22 @@
+mode: native-svg
+id: batch-invariance-fig-fp-splitk
+caption: >-
+  批不变性的数学根源与固定归约解法：（一）两棵 FP32 二叉加法树直观对比 (2²⁴+1)−2²⁴=0 与 2²⁴+(1−2²⁴)=1；（二）默认实现随批行数 M 在并行 Split-K 树形归约与顺序 K 累加间切换导致 logits 末位漂移；（三）写死 K 方向固定 8×64 顺序累加链后，M=1（1 块）与 M=300（3 块）保持完全相同的归约顺序。
+size: [900, 486]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L68-L189'
+    symbols:
+      - enable_batch_invariant_mode
+      - override_envs_for_invariance
+      - init_batch_invariance
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L590'
+    symbols:
+      - enable_custom_op
+      - VLLM_BATCH_INVARIANT
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L975-L1085'
+    symbols:
+      - npu_fused_infer_attention_score
+  - source: 'vllm-ascend@9228f19e:vllm_ascend/batch_invariant.py#L100-L195'
+    symbols:
+      - set_deterministic_level
+      - enable_batch_invariant_mode

@@ -1,0 +1,18 @@
+mode: native-svg
+id: paged-attention-specimen-exec-flow
+caption: >-
+  PagedAttention 主机块池调度到昇腾 NPU 原地分页读写链路（v0.30.0 主基线）：上层由主机侧 KVCacheManager 与 BlockPool 在双向空闲链表上流转块号，同步 block_table 到设备，再由设备计算 slot_mapping；下层在 NPU 上经 reshape_and_cache 离散落槽写入 HBM 物理块池，再由融合算子 FIA 原地跨块读取。
+size: [1160, 684]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/block_pool.py#L143-L203'
+    symbols: ['BlockPool', 'free_block_queue', 'null_block']
+  - source: 'vllm@ced6857a:vllm/v1/core/block_pool.py#L664-L801'
+    symbols: ['get_new_blocks', 'touch', 'free_blocks']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L109-L152'
+    symbols: ['get_kv_cache_shape', 'get_supported_kernel_block_sizes']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L897-L954'
+    symbols: ['_get_fia_params', 'npu_fused_infer_attention_score']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1158-L1200'
+    symbols: ['reshape_and_cache']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L318'
+    symbols: ['using_paged_attention']

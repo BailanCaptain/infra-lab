@@ -1,0 +1,41 @@
+layout: figure
+id: ascend-950-device-handoff
+caption: 逐层前向中展开卡 0 的设备任务。灰色虚线表示任务与依赖，紫色实线表示通信数据。CCU 根据预置程序组织搬运、求和和同步，远端数据仍须按程序到达；图不指定某个框架实际选中的算法。
+size: [880, 650]
+frames:
+  - { at: [24, 76], size: [578, 486], label: 卡 0：设备执行 }
+  - { at: [642, 244], size: [214, 216], label: 卡 1：远端贡献 }
+  - { at: [60, 280], size: [504, 228], label: 通信单元 CCU：执行软件给定的通信程序 }
+grids:
+  - { at: [369, 182], rows: 1, cols: 2, cell: [48, 36], tone: token, style: faded, cells: [{ at: [0, 0], text: '1' }, { at: [0, 1], text: '2' }] }
+  - { at: [700, 286], rows: 1, cols: 2, cell: [48, 36], tone: token, style: faded, cells: [{ at: [0, 0], text: '10' }, { at: [0, 1], text: '20' }] }
+  - { at: [266, 594], rows: 1, cols: 2, cell: [48, 36], tone: token, style: solid, cells: [{ at: [0, 0], text: '11' }, { at: [0, 1], text: '22' }] }
+items:
+  - { at: [188, 18], size: [248, 34], text: 主机提交任务与依赖, tone: control, style: plain }
+  - { at: [68, 114], size: [484, 38], text: STARS 2.0：按条件安排设备任务, tone: control, style: solid }
+  - { at: [68, 180], size: [204, 40], text: 本地计算产出部分结果, tone: weight, style: faded }
+  - { at: [88, 316], size: [446, 36], text: 通信前端 CCUM：解析任务包指令, tone: control, style: plain }
+  - { at: [88, 394], size: [210, 62], text: 通信后端 CCUA：暂存数据, sub: 硬件归约单元求和, tone: comm, style: solid }
+  - { at: [356, 394], size: [178, 62], text: 远程访存 URMA, sub: 发起数据搬运, tone: comm, style: faded }
+  - { at: [680, 394], size: [138, 42], text: 端口与内存, tone: comm, style: faded }
+  - { at: [410, 594], size: [192, 36], text: 下一段使用完整结果, tone: weight, style: solid }
+links:
+  - { from: [312, 52], to: [312, 112], tone: control, dashed: true }
+  - { from: [170, 152], to: [170, 178], tone: control, dashed: true }
+  - { from: [272, 200], to: [367, 200], tone: token }
+  - { from: [506, 152], to: [506, 314], tone: control, dashed: true }
+  - { from: [417, 218], to: [86, 425], via: [[417, 240], [44, 240], [44, 425]], tone: token }
+  - { from: [193, 352], to: [193, 392], tone: control, dashed: true }
+  - { from: [445, 352], to: [445, 392], tone: control, dashed: true }
+  - { from: [748, 322], to: [748, 392], tone: comm }
+  - { from: [680, 415], to: [536, 415], tone: comm }
+  - { from: [356, 425], to: [300, 425], tone: comm }
+  - { from: [193, 456], to: [264, 612], via: [[193, 612]], tone: token }
+  - { from: [364, 612], to: [408, 612], tone: token }
+  - { from: [534, 466], to: [506, 592], via: [[534, 541], [506, 541]], tone: control, dashed: true }
+texts:
+  - { at: [538, 239], text: 通信任务, size: 13 }
+  - { at: [608, 391], text: 远端数据, anchor: middle, size: 13 }
+  - { at: [326, 481], text: 搬运、求和与等待按程序分步执行, anchor: middle, size: 13 }
+  - { at: [489, 535], text: 完成条件, anchor: end, size: 13 }
+  - { at: [182, 586], text: 取得完整和后, anchor: end, size: 13 }

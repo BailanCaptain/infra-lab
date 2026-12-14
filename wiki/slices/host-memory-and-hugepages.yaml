@@ -1,0 +1,58 @@
+pageId: host-memory-and-hugepages
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本均坚持通用调优主推 TCMalloc 与宿主机内核稳态四件套；v0.32.0rc 起在 Kimi-K3 明确将 jemalloc 禁配范围扩至 Atlas A3 与 950DT，并在 Qwen3.8-Flash-Next 与 Qwen3.5-397B 补齐 1 GiB 大页排障与 memlock 207001 指引；v0.34.0 起新增跨机共享 Engram HIXL 锁页暂存缓冲文档，且 MooncakeBackend.register_buffer 改为接收 BufferDescriptor 并显式拒绝 Host 池缓冲。
+matrix:
+  - aspect: 静态大页池化指南与 1 GiB 排障配方
+    cells:
+      releases/v0.30.0: "`kv_cache_pool_ascend_store.md` 收录 `950PR/950DT` 清零残留大页与远戎 `--enable_huge_tlb true`，`GLM5.2` 给出 `vm.nr_hugepages=200000` [S1]"
+      releases/v0.32.0rc: "延续 `kv_cache_pool_ascend_store.md`，并在 `Qwen3.8-Flash-Next.md` 新增 `PFNs busy` 场景下按 NUMA 节点预留 `1 GiB` 静态大页排障方案 [S4]"
+      releases/v0.34.0: "延续 `kv_cache_pool_ascend_store.md` 与 `Qwen3.8-Flash-Next.md` 的 `1 GiB` 静态大页排障方案 [S8]"
+      main: "同 `v0.34.0`，大页清理、远戎 `HugeTLB` 与 `1 GiB` 排障指引保持一致"
+  - aspect: 分配器建议与 jemalloc 硬件禁配范围
+    cells:
+      releases/v0.30.0: "通用调优文档仅推荐 `TCMalloc`；`Kimi-K3` 明确禁止在 `Atlas 800I A3` 上预加载 `jemalloc` 并要求 `unset LD_PRELOAD` [S2]"
+      releases/v0.32.0rc: "`Kimi-K3` 进一步写明 **`Atlas 800I A3` 与 `950DT` 均不支持 `jemalloc`** [S5]；`DeepSeek-V4-Flash` 配方覆盖层保留按需注入 [C6]"
+      releases/v0.34.0: "延续 `Atlas A3` 与 `950DT` 禁配 `jemalloc` 说明 [S9]；`DeepSeek-V4-Flash` 覆盖层仍保留 `libjemalloc.so.2` 注入"
+      main: "同 `v0.34.0`，`TCMalloc` 主推与 `A3 / 950DT` `Kimi-K3` 禁配红线保持一致"
+  - aspect: 容器 memlock 207001 与 Engram 锁页路径
+    cells:
+      releases/v0.30.0: "同机 Engram `SharedUvaBuffer` 调用 `madvise(MADV_HUGEPAGE)` + `aclrtHostRegisterV2` 映射 UVA；`Qwen3.5-397B` 尚无 `207001` 专项提示"
+      releases/v0.32.0rc: "`Qwen3.5-397B` 教程新增 `--shm-size=64g` 与放开 `memlock` 防 `aclrtMallocHostWithCfg error 207001` 提示 [S7]；同机 Engram 路径延续"
+      releases/v0.34.0: "延续 `207001` `memlock` 提示，并新增 `shared_engram_rdma.md` 跨机共享 Engram 文档，结合 **HIXL**（昇腾点对点高速传输库）使用已注册锁页暂存缓冲 [S10]"
+      main: "同 `v0.34.0`，保留同机 `MADV_HUGEPAGE` + UVA 与跨机 HIXL 锁页暂存路径 [S12]"
+  - aspect: MooncakeBackend.register_buffer 与 2 MiB 对齐
+    cells:
+      releases/v0.30.0: "`register_buffer(ptrs, lengths)` 按独立 `store` / `global_te` / `use_fabric_mem` 三路分派；`pool_worker._align_kv_ptrs` 向下取整，`mooncake_connector` 严格校验 `2 MiB` [C3]"
+      releases/v0.32.0rc: "延续 `register_buffer` 三路分派与 `pool_worker` / `mooncake_connector` 两种 `2 MiB` 边界行为"
+      releases/v0.34.0: "`register_buffer` 重构为接收 `list[BufferDescriptor]`，遇 `MemoryLocation.HOST` 直接抛 `ValueError` 拒绝注册，并支持 `_prefetch_conf.use_dict_setup` 走 `store.register_buffer` [C11]"
+      main: "同 `v0.34.0`，保留 `BufferDescriptor` 接口与 Host 缓冲显式拒检 [C13]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，在 `950DT` 与 `Atlas 800I A3` 上运行 `Kimi-K3` 均须确保未通过 `LD_PRELOAD` 预加载 `jemalloc`。
+  - `v0.34.0` 与 `main` 中 `MooncakeBackend.register_buffer()` 明确拒绝 `MemoryLocation.HOST` 池缓冲（抛出 `ValueError("Mooncake does not support Host pool buffers")`），二次开发调用底层后端时须区分设备缓冲与主机缓冲。
+sources:
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/kv_cache_pool_ascend_store.md#L540-L572"
+  - "vllm-ascend@c09d3e20:docs/source/tutorials/models/Kimi-K3.md#L800-L822"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L314-L330"
+  - "vllm-ascend@8b228fa5:docs/source/tutorials/models/Qwen3.8-Flash-Next.md#L1986-L2010"
+  - "vllm-ascend@8b228fa5:docs/source/tutorials/models/Kimi-K3.md#L810-L826"
+  - "vllm-ascend@8b228fa5:recipes/overlays/deepseek-ai/DeepSeek-V4-Flash.yaml#L35-L49"
+  - "vllm-ascend@8b228fa5:docs/source/tutorials/models/Qwen3.5-397B-A17B.md#L185-L200"
+  - "vllm-ascend@7f89bbb5:docs/source/tutorials/models/Qwen3.8-Flash-Next.md#L1910-L1935"
+  - "vllm-ascend@7f89bbb5:docs/source/tutorials/models/Kimi-K3.md#L705-L725"
+  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L1-L30"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L627-L646"
+  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L1-L30"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L627-L646"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

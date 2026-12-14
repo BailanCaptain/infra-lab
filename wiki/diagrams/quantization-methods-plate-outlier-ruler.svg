@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 642" width="900" height="642" role="img" aria-label="4-bit 对称量化刻度碰撞与分组细尺机制纯矢量图：以真实数值 [0.4, 0.8, 1.2, 14.0] 映射到 INT4 [-7..+7] 整数格为例，上半展示全局单尺 s=2.0 将 0.4 与 0.8 同时压进 0 号格发生碰撞且 2..6 格全空；下半展示分组细尺 s=1.2/7 将三个正常值精准区分到 [2, 5, 7] 三格并独立处理离群值 14.0" font-family="var(--font-sans)">
+  <title>真实数值演示 4-bit 离群值刻度碰撞：全局单尺 s=2.0 把 0.4 与 0.8 糊进同一格 vs 分组细尺 s=0.171 精准区分</title>
+  <desc>关联源码符号：QuantSpec, QuantKey, QuantizationConfigArgs, AscendW8A8DynamicLinearMethod, get_perchannel_param, AscendW4A4MXFP4DynamicLinearMethod, get_pergroup_param, group_size</desc>
+
+  <defs>
+    <marker id="q-arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#b54237"/>
+    </marker>
+    <marker id="q-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <!-- Header -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">离群值如何撑废量化刻度：4 个数落在 INT4 对称格 [0..7] 的真实碰撞</text>
+  <text x="884" y="26" text-anchor="end" font-family="var(--font-mono)" font-size="12.5" fill="#4d5652">输入示意：[0.4, 0.8, 1.2, 14.0] · 4-bit 正半轴 8 格</text>
+  <line x1="16" y1="39" x2="884" y2="39" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ==================== TOP BAND: PER-TENSOR GLOBAL SCALE (COLLISION!) ==================== -->
+  <g id="per-tensor-band">
+    <rect x="16" y="52" width="868" height="252" rx="6" fill="#fbfaf6" stroke="#b54237" stroke-width="1.5"/>
+    <rect x="28" y="64" width="236" height="24" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+    <text x="146" y="80.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">方案 A · Per-Tensor 全局单把尺</text>
+    <text x="278" y="80.5" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#8f3229">s = 14.0 / 7 = 2.0（被迫迁就离群值 14.0）</text>
+
+    <!-- 8 Integer Bins 0..7: x=36..860, width=96 each, gap=8 (8*96 + 7*8 = 824 -> x=38..862) -->
+    <!-- Original Value Pills above -->
+    <g font-family="var(--font-mono)" font-size="12.5" text-anchor="middle">
+      <rect x="38" y="102" width="60" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+      <text x="68" y="120.5" font-weight="700" fill="#065f56">0.4</text>
+
+      <rect x="106" y="102" width="60" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+      <text x="136" y="120.5" font-weight="700" fill="#065f56">0.8</text>
+
+      <rect x="174" y="102" width="60" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+      <text x="204" y="120.5" font-weight="700" fill="#065f56">1.2</text>
+
+      <!-- Outlier 14.0 pill on far right -->
+      <rect x="774" y="102" width="84" height="28" rx="4" fill="#b54237"/>
+      <text x="816" y="120.5" font-weight="700" fill="#ffffff">14.0 离群</text>
+    </g>
+
+    <!-- Mapping arrows into bins -->
+    <path d="M 68 130 L 76 164" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#q-arr-red)"/>
+    <path d="M 136 130 L 98 164" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#q-arr-red)"/>
+    <path d="M 204 130 L 190 164" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#q-arr-red)"/>
+    <line x1="816" y1="130" x2="816" y2="164" stroke="#b54237" stroke-width="2" marker-end="url(#q-arr-red)"/>
+
+    <!-- 8 Integer Bins (0..7) -->
+    <g font-family="var(--font-mono)" text-anchor="middle">
+      <!-- Bin 0: COLLISION! -->
+      <rect x="38" y="170" width="96" height="72" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="2"/>
+      <text x="86" y="191" font-size="13.8" font-weight="700" fill="#8f3229">格 0 (0.0)</text>
+      <text x="86" y="213" font-family="var(--font-sans)" font-size="13.8" font-weight="700" fill="#b54237">0.4、0.8 同格</text>
+      <text x="86" y="233" font-family="var(--font-sans)" font-size="13.8" fill="#8f3229">失去区分度</text>
+
+      <!-- Bin 1 -->
+      <rect x="142" y="170" width="96" height="72" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+      <text x="190" y="190" font-size="13" font-weight="700" fill="#936300">格 1 (2.0)</text>
+      <text x="190" y="212" font-size="12" fill="#17211f">1.2 → 2.0</text>
+      <text x="190" y="231" font-size="12" fill="#936300">误差 +67%</text>
+
+      <!-- Bins 2..6: ALL EMPTY WASTED! -->
+      <rect x="246" y="170" width="96" height="72" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/>
+      <text x="294" y="196" font-size="12.5" fill="#66716d">格 2 (4.0)</text>
+      <text x="294" y="220" font-size="12" fill="#66716d">空置浪费</text>
+
+      <rect x="350" y="170" width="96" height="72" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/>
+      <text x="398" y="196" font-size="12.5" fill="#66716d">格 3 (6.0)</text>
+      <text x="398" y="220" font-size="12" fill="#66716d">空置浪费</text>
+
+      <rect x="454" y="170" width="96" height="72" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/>
+      <text x="502" y="196" font-size="12.5" fill="#66716d">格 4 (8.0)</text>
+      <text x="502" y="220" font-size="12" fill="#66716d">空置浪费</text>
+
+      <rect x="558" y="170" width="96" height="72" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/>
+      <text x="606" y="196" font-size="12.5" fill="#66716d">格 5 (10.0)</text>
+      <text x="606" y="220" font-size="12" fill="#66716d">空置浪费</text>
+
+      <rect x="662" y="170" width="96" height="72" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-dasharray="4 3"/>
+      <text x="710" y="196" font-size="12.5" fill="#66716d">格 6 (12.0)</text>
+      <text x="710" y="220" font-size="12" fill="#66716d">空置浪费</text>
+
+      <!-- Bin 7: Outlier alone -->
+      <rect x="766" y="170" width="96" height="72" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.6"/>
+      <text x="814" y="190" font-size="13" font-weight="700" fill="#8f3229">格 7 (14.0)</text>
+      <text x="814" y="214" font-size="12" font-weight="700" fill="#8f3229">14.0 独占</text>
+      <text x="814" y="232" font-size="12" fill="#4d5652">撑爆全局尺</text>
+    </g>
+
+    <text x="450" y="268" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">结论：仅 1 个离群值就让格 2~6 全部闲置，多个不同小值（0.4 与 0.8）被迫舍入到同一格</text>
+    <text x="450" y="290" text-anchor="middle" font-size="13" fill="#4d5652">反量化结果：[0.0, 0.0, 2.0, 14.0] — 正常小值挤在最低两格，细粒度区分度显著受损</text>
+  </g>
+
+  <!-- ==================== BOTTOM BAND: PER-GROUP INDEPENDENT FINE SCALE ==================== -->
+  <g id="per-group-band">
+    <rect x="16" y="320" width="868" height="256" rx="6" fill="#fbfaf6" stroke="#087f73" stroke-width="1.5"/>
+    <rect x="28" y="332" width="236" height="25" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+    <text x="146" y="349.5" text-anchor="middle" font-size="13.8" font-weight="700" fill="#065f56">方案 B · Per-Group 分组细尺</text>
+    <text x="278" y="349.5" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#065f56">第 1 组细尺 s₁ = 1.2 / 7 ≈ 0.171</text>
+
+    <!-- Left 8 fine bins for Group 1 [0.4, 0.8, 1.2] (x=32..672, 8 bins × 74px + 7×6px = 634px -> x=32..666) -->
+    <g font-family="var(--font-mono)" text-anchor="middle">
+      <!-- Input pills above their exact target bins -->
+      <rect x="192" y="370" width="74" height="26" rx="4" fill="#0b5d54"/>
+      <text x="229" y="387.5" font-size="12.5" font-weight="700" fill="#ffffff">0.4 → 格2</text>
+      <line x1="229" y1="396" x2="229" y2="424" stroke="#087f73" stroke-width="1.8" marker-end="url(#q-arr-teal)"/>
+
+      <rect x="432" y="370" width="74" height="26" rx="4" fill="#0b5d54"/>
+      <text x="469" y="387.5" font-size="12.5" font-weight="700" fill="#ffffff">0.8 → 格5</text>
+      <line x1="469" y1="396" x2="469" y2="424" stroke="#087f73" stroke-width="1.8" marker-end="url(#q-arr-teal)"/>
+
+      <rect x="592" y="370" width="74" height="26" rx="4" fill="#0b5d54"/>
+      <text x="629" y="387.5" font-size="12.5" font-weight="700" fill="#ffffff">1.2 → 格7</text>
+      <line x1="629" y1="396" x2="629" y2="424" stroke="#087f73" stroke-width="1.8" marker-end="url(#q-arr-teal)"/>
+
+      <!-- 8 fine bins: width=74, step=80, x=32, 112, 192, 272, 352, 432, 512, 592 -->
+      <rect x="32" y="430" width="74" height="68" rx="4" fill="#ece9df" stroke="#d8d8cf"/>
+      <text x="69" y="454" font-size="12" fill="#66716d">格 0</text>
+      <text x="69" y="478" font-size="12" fill="#66716d">0.00</text>
+
+      <rect x="112" y="430" width="74" height="68" rx="4" fill="#ece9df" stroke="#d8d8cf"/>
+      <text x="149" y="454" font-size="12" fill="#66716d">格 1</text>
+      <text x="149" y="478" font-size="12" fill="#66716d">0.17</text>
+
+      <rect x="192" y="430" width="74" height="68" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.8"/>
+      <text x="229" y="452" font-size="12.5" font-weight="700" fill="#065f56">格 2</text>
+      <text x="229" y="472" font-size="12" font-weight="700" fill="#17211f">≈0.34</text>
+      <text x="229" y="490" font-size="12" fill="#065f56">无碰撞</text>
+
+      <rect x="272" y="430" width="74" height="68" rx="4" fill="#ece9df" stroke="#d8d8cf"/>
+      <text x="309" y="454" font-size="12" fill="#66716d">格 3</text>
+      <text x="309" y="478" font-size="12" fill="#66716d">0.51</text>
+
+      <rect x="352" y="430" width="74" height="68" rx="4" fill="#ece9df" stroke="#d8d8cf"/>
+      <text x="389" y="454" font-size="12" fill="#66716d">格 4</text>
+      <text x="389" y="478" font-size="12" fill="#66716d">0.69</text>
+
+      <rect x="432" y="430" width="74" height="68" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.8"/>
+      <text x="469" y="452" font-size="12.5" font-weight="700" fill="#065f56">格 5</text>
+      <text x="469" y="472" font-size="12" font-weight="700" fill="#17211f">≈0.86</text>
+      <text x="469" y="490" font-size="12" fill="#065f56">无碰撞</text>
+
+      <rect x="512" y="430" width="74" height="68" rx="4" fill="#ece9df" stroke="#d8d8cf"/>
+      <text x="549" y="454" font-size="12" fill="#66716d">格 6</text>
+      <text x="549" y="478" font-size="12" fill="#66716d">1.03</text>
+
+      <rect x="592" y="430" width="74" height="68" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.8"/>
+      <text x="629" y="452" font-size="12.5" font-weight="700" fill="#065f56">格 7</text>
+      <text x="629" y="472" font-size="12" font-weight="700" fill="#17211f">1.20</text>
+      <text x="629" y="490" font-size="12" fill="#065f56">精准对齐</text>
+    </g>
+
+    <!-- Right Isolated Outlier Group Box (x=684..870, strictly Per-Group!) -->
+    <rect x="684" y="370" width="186" height="128" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+    <text x="777" y="396" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">第 2 组独立缩放尺</text>
+    <text x="777" y="424" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#17211f">s₂ = 14.0 / 7 = 2.0</text>
+    <text x="777" y="452" text-anchor="middle" font-size="13.8" fill="#4d5652">14.0 落入本组格 7</text>
+    <text x="777" y="478" text-anchor="middle" font-size="13.8" fill="#4d5652">不撑大第 1 组细尺 s₁</text>
+
+    <text x="450" y="530" text-anchor="middle" font-size="13.8" font-weight="700" fill="#065f56">结果：[0.4, 0.8, 1.2] 按 s₁ 清晰落入 [格 2, 格 5, 格 7] → 反量化 [0.34, 0.86, 1.20]</text>
+    <text x="450" y="556" text-anchor="middle" font-size="13.8" fill="#4d5652">工程代价：缩至 group_size=32/128（或 MXFP 块缩放）会增加缩放系数元数据，须硬件算子原生支持</text>
+  </g>
+
+  <!-- Footer legend -->
+  <rect x="16" y="590" width="868" height="40" rx="5" fill="#f5f2ea" stroke="#d8d8cf"/>
+  <text x="450" y="615" text-anchor="middle" font-size="12.5" fill="#17211f">
+    <tspan font-weight="700" fill="#3a4f93">昇腾落地对照：</tspan>
+    <tspan>W8A8 动态量化采用「权重逐通道 per-channel + 激活逐词元 per-token」；W4A4 / MXFP4 进一步缩至分组块缩放（per-group）</tspan>
+  </text>
+</svg>

@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 490" width="900" height="490" role="img" aria-label="DeepSeek-V4.1-Flash 40 层前后半栈比例层带、4 个全局历史来源映射弧线与三笔独立内存账比例图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>DeepSeek-V4.1-Flash：40 层前后半栈层带、4 源全局历史映射与三笔独立内存账</title>
+  <desc>40-layer CED architectural strip showing L0-1 SWA-only, 4 global KV source layers (L2, L8, L14 at 2x compression; L20 at 1x compression) feeding downstream layers via arcs, flanked by Vision 32L and DSpark 3L, plus proportional 128-token Block KV bar (113,920 B) alongside State Cache and Host Engram</desc>
+  <defs>
+    <marker id="ds41-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="ds41-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="ds41-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
+    </marker>
+  </defs>
+
+  <!-- ZONE 1: 40-Layer CED Strip + KV Source Arcs -->
+  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">① 40 层前后半栈语言主干与 4 个全局历史来源（隐藏宽 5120 · 混合专家 1 共享 + 384 选 6）</text>
+
+  <!-- Vision Input Box -->
+  <rect x="14" y="88" width="110" height="114" rx="6" fill="#ece9df" stroke="#8a928f" stroke-width="1.3"/>
+  <text x="69" y="114" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">视觉编码器</text>
+  <text x="69" y="136" text-anchor="middle" font-size="13.5" fill="#4d5652">32 层·宽1024</text>
+  <text x="69" y="158" text-anchor="middle" font-size="13.5" fill="#4d5652">切块边长 14</text>
+  <text x="69" y="182" text-anchor="middle" font-size="13.5" fill="#66716d">独立于主干</text>
+  <path d="M 124 145 L 146 145" fill="none" stroke="#4d5652" stroke-width="1.6" marker-end="url(#ds41-arr-g)"/>
+
+  <!-- 40-Layer CED Band: x=150..750 (600px => 15px per layer!) -->
+  <!-- Bracket headers above Encoder (L0-19: 150..450) and Decoder (L20-39: 450..750) -->
+  <rect x="150" y="42" width="296" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="298" y="60.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">前半编码栈 0–19 层（预填充全长·压缩 2 倍）</text>
+
+  <rect x="454" y="42" width="296" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="602" y="60.5" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">后半解码栈 20–39 层（仅算末尾·压缩 1 倍）</text>
+
+  <!-- 40 Layer Visual Blocks Grouped by KV Source -->
+  <!-- L0-L1 (30px): SWA-only -->
+  <rect x="150" y="114" width="30" height="58" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="165" y="138" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">0</text>
+  <text x="165" y="158" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">1</text>
+
+  <!-- L2 (source #1) + L3-L7 consumers -->
+  <rect x="182" y="106" width="24" height="66" rx="4" fill="#087f73" stroke="#17211f" stroke-width="1.5"/>
+  <text x="194" y="144" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">2</text>
+  <rect x="208" y="114" width="60" height="58" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="238" y="148" text-anchor="middle" font-size="13.5" fill="#065f56">3–7</text>
+  <path d="M 194 106 C 194 84, 238 84, 238 110" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#ds41-arr-t)"/>
+
+  <!-- L8 (source #2) + L9-L13 consumers -->
+  <rect x="270" y="106" width="24" height="66" rx="4" fill="#087f73" stroke="#17211f" stroke-width="1.5"/>
+  <text x="282" y="144" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">8</text>
+  <rect x="296" y="114" width="60" height="58" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="326" y="148" text-anchor="middle" font-size="13.5" fill="#065f56">9–13</text>
+  <path d="M 282 106 C 282 84, 326 84, 326 110" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#ds41-arr-t)"/>
+
+  <!-- L14 (source #3) + L15-L19 consumers -->
+  <rect x="358" y="106" width="28" height="66" rx="4" fill="#087f73" stroke="#17211f" stroke-width="1.5"/>
+  <text x="372" y="144" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">14</text>
+  <rect x="388" y="114" width="58" height="58" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="417" y="148" text-anchor="middle" font-size="13.5" fill="#065f56">15–19</text>
+  <path d="M 372 106 C 372 84, 417 84, 417 110" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#ds41-arr-t)"/>
+
+  <!-- L20 (source #4) + L21-L39 shared global KV -->
+  <rect x="454" y="106" width="32" height="66" rx="4" fill="#4c65b6" stroke="#17211f" stroke-width="1.5"/>
+  <text x="470" y="144" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">20</text>
+  <rect x="490" y="114" width="260" height="58" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="620" y="138" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">21–39 层共用第 20 层全局历史</text>
+  <text x="620" y="160" text-anchor="middle" font-size="13.5" fill="#4d5652">两级稀疏索引：2048 候选 → 512</text>
+  <path d="M 470 106 C 470 78, 620 78, 620 110" fill="none" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#ds41-arr-b)"/>
+
+  <!-- Under-strip notes -->
+  <text x="150" y="196" font-size="13" fill="#936300">0–1 仅滑窗</text>
+  <text x="266" y="196" font-size="13" font-weight="700" fill="#065f56">深色 4 柱 = 仅有的 4 个主历史来源</text>
+  <text x="538" y="196" font-size="13" fill="#3a4f93">索引模块 8 源，索引键随 4 主源</text>
+
+  <!-- Arrow to DSpark -->
+  <path d="M 750 145 L 772 145" fill="none" stroke="#4d5652" stroke-width="1.6" marker-end="url(#ds41-arr-g)"/>
+  <rect x="776" y="88" width="110" height="114" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="831" y="114" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">多层投机草稿</text>
+  <text x="831" y="138" text-anchor="middle" font-size="13.5" fill="#4d5652">3 个草稿层</text>
+  <text x="831" y="160" text-anchor="middle" font-size="13.5" fill="#4d5652">单轮出 5 候选</text>
+  <text x="831" y="184" text-anchor="middle" font-size="13.5" fill="#7a3a6a">不计入 40 层</text>
+
+  <line x1="14" y1="220" x2="886" y2="220" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 5"/>
+
+  <!-- ZONE 2: Proportional 128-Token Block KV Bar + Three Separate Memory Accounts -->
+  <text x="14" y="248" font-size="15.5" font-weight="700" fill="#17211f">② 账目 A · 单块 128 位置分页全局历史构成（按 320 条真实比例，非“40 层乘一遍”）</text>
+
+  <!-- Proportional 320-entry bar: 3x64 = 192 (60% -> 523px), 1x128 = 128 (40% -> 349px) -->
+  <rect x="14" y="264" width="172" height="44" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="100" y="291" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">第 2 层源：64 条</text>
+  <rect x="190" y="264" width="172" height="44" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="276" y="291" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">第 8 层源：64 条</text>
+  <rect x="366" y="264" width="172" height="44" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="452" y="291" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">第 14 层源：64 条</text>
+  <rect x="542" y="264" width="344" height="44" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="714" y="291" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">第 20 层后半源（不压缩）：128 条（占 40%）</text>
+  <text x="14" y="330" font-size="13" font-weight="700" fill="#3a4f93">原版合计 320 条 ×（主键值 288 字节 + 索引键 68 字节 = 356 字节）= 113,920 字节/块 ≈ 890 字节/原始位置</text>
+
+  <!-- Two Side-by-Side Remaining Accounts (State Cache + Host Engram) -->
+  <rect x="14" y="352" width="424" height="122" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="28" y="378" font-size="14" font-weight="700" fill="#936300">账目 B · 每请求独立运行态缓存（不跨请求共享）</text>
+  <text x="28" y="404" font-size="12.5" fill="#17211f">逐层 128 位滑窗（528 字节/位）+ 压缩暂存 + 草稿回退槽</text>
+  <text x="28" y="428" font-size="13" fill="#4d5652">随活跃请求数线性增长；生产仅前半滑窗落主机内存</text>
+  <text x="28" y="454" font-size="13" font-weight="700" fill="#936300">后半滑窗在解码前有界回放重建（不持久化仍占显存）</text>
+
+  <rect x="462" y="352" width="424" height="122" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="476" y="378" font-size="14" font-weight="700" fill="#8f3229">账目 C · 主机 8 位条件记忆表（非历史缓存）</text>
+  <text x="476" y="404" font-size="13" fill="#17211f">A3 暴露 16 逻辑卡 vs 24 个头（24÷16=1.5 不可均分）</text>
+  <text x="476" y="428" font-size="12.5" fill="#4d5652">须同开主机卸载、同机共享内存与宿主机共享命名空间</text>
+  <text x="476" y="454" font-size="12.5" font-weight="700" fill="#8f3229">同机 4 副本共享使主机表 4 份缩为 1 份（查表带宽不合并）</text>
+</svg>

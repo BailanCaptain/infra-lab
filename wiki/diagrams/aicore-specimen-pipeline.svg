@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 244" width="900" height="244" role="img" aria-label="AI Core 双缓冲（Ping/Pong）三级流水重叠时间轴" font-family="var(--font-sans)">
+  <title>双缓冲（Ping / Pong）三级流水重叠时间轴：拍 T1..T4 掩盖访存气泡</title>
+  <desc>展示 Ascend C 算子搬入 CopyIn（MTE 搬运引擎）、计算 Compute（Cube 矩阵与 Vector 向量单元）、写出 CopyOut（FixPipe 与 MTE3）在双缓冲 Ping/Pong 槽位下经拍 T1 预热、T2 叠入、T3 满流稳态与 T4 收尾的三级重叠过程，由片上队列 TQue 与流水屏障 PipeBarrier 守卫槽位复用。</desc>
+
+  <rect x="0" y="0" width="900" height="244" fill="#fbfaf6"/>
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">双缓冲（Ping / Pong）三级流水重叠时间轴：掩盖气泡，逼近屋顶</text>
+
+  <rect x="14" y="40" width="872" height="190" rx="10" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="530" y="50" width="176" height="148" rx="8" fill="#ddf4ef" fill-opacity="0.35" stroke="#087f73" stroke-width="1" stroke-dasharray="4 3"/>
+
+  <g font-weight="700" text-anchor="middle" font-size="13">
+    <text x="266" y="68" fill="#66716d">拍 T1（预热）</text>
+    <text x="442" y="68" fill="#66716d">拍 T2（叠入）</text>
+    <text x="618" y="68" fill="#065f56">拍 T3（满流稳态）</text>
+    <text x="794" y="68" fill="#66716d">拍 T4（收尾）</text>
+  </g>
+
+  <g font-weight="700" font-size="13">
+    <text x="24" y="102" fill="#3a4f93">搬入 CopyIn (MTE)</text>
+    <text x="24" y="144" fill="#936300">计算 Compute (算核)</text>
+    <text x="24" y="186" fill="#065f56">写出 CopyOut (写回)</text>
+  </g>
+
+  <g stroke-width="1.4">
+    <rect x="184" y="80" width="164" height="34" rx="6" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="360" y="80" width="164" height="34" rx="6" fill="#f7e7f2" stroke="#9a4b86"/>
+    <rect x="360" y="122" width="164" height="34" rx="6" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="536" y="80" width="164" height="34" rx="6" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="536" y="122" width="164" height="34" rx="6" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="536" y="164" width="164" height="30" rx="6" fill="#ddf4ef" stroke="#087f73"/>
+    <rect x="712" y="122" width="164" height="34" rx="6" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="712" y="164" width="164" height="30" rx="6" fill="#ddf4ef" stroke="#087f73"/>
+  </g>
+
+  <g font-weight="700" text-anchor="middle" font-size="13">
+    <text x="266" y="102" fill="#3a4f93">块0 · Ping 搬入</text>
+    <text x="442" y="102" fill="#7a3a6a">块1 · Pong 搬入</text>
+    <text x="442" y="144" fill="#936300">块0 · Ping 计算</text>
+    <text x="618" y="102" fill="#3a4f93">块2 · 输入 Ping</text>
+    <text x="618" y="144" fill="#936300">块1 · Pong 计算</text>
+    <text x="618" y="184" fill="#065f56">块0 · 输出 Ping</text>
+    <text x="794" y="144" fill="#936300">块2 · Ping 计算</text>
+    <text x="794" y="184" fill="#065f56">块1 · Pong 写出</text>
+  </g>
+
+  <text x="24" y="218" font-size="12.5" fill="#4d5652">输入与输出各用一对缓冲，同一队列内须等前一块释放才可复用。T4 开始排空，T5 写出块 2。</text>
+</svg>

@@ -1,0 +1,58 @@
+pageId: sequence-parallel
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  v0.30.0 将 enable_sp() 统一为 MoE 序列并行与 Qwen3.5 稠密 SP 两条入口并保留上游 PassConfig.enable_sp；v0.32.0rc 起上游移除 PassConfig.enable_sp、昇腾移除 enable_dsa_cp 联动；v0.34.0 与 main 恢复经 STANDARD_WORKER_PATCHES 门控的 Qwen3.5 稠密 SP，并新增与 quantized_all_reduce_config 的互斥降级保护。
+matrix:
+  - aspect: FlashComm1 开关与派生联动
+    cells:
+      releases/v0.30.0: "JSON `enable_flashcomm1` 与环境变量 `VLLM_ASCEND_ENABLE_FLASHCOMM1` 取或；`enable_dsa_cp` 自动联动开启 FlashComm1；驱动 MoE SP 与 Qwen3.5 稠密族 SP [C1]"
+      releases/v0.32.0rc: "延续 JSON 与环境变量取或；移除 `enable_dsa_cp` 联动分支 [C4]"
+      releases/v0.34.0: "延续 JSON 与环境变量取或；同时开启 `FlashComm1` 与 `use_sequence_parallel_moe` 时，若开启 `quantized_all_reduce_config` 则告警并将其置 `False` [C7]"
+      main: "延续 `v0.34.0` 开关与 `quantized_all_reduce_config` 互斥关闭保护"
+  - aspect: "`enable_sp()` 判定与硬件门控"
+    cells:
+      releases/v0.30.0: "判定 `use_sequence_parallel_moe or enable_dense_sp(vllm_config)`，覆盖 MoE EP 与 Qwen3.5 稠密族（要求 `TP > 1, PP == 1`） [C2]"
+      releases/v0.32.0rc: "精简为直接返回 `use_sequence_parallel_moe` [C5]"
+      releases/v0.34.0: "恢复双支判定：`use_sequence_parallel_moe` 或经 `STANDARD_WORKER_PATCHES` 硬件能力门控的 `patch_qwen3_5.enable_dense_sp`（规避昇腾 310P 推理卡导入线性注意力算子包 `fla_npu`） [C8]"
+      main: "同 `v0.34.0`，保留硬件门控下的双支判定 [C11]"
+  - aspect: "上游图编译改写 `PassConfig.enable_sp`"
+    cells:
+      releases/v0.30.0: "存在且默认关；同开 `SP + PP > 1` 且未禁 `-rms_norm` 时，自动向 `custom_ops` 追加 `+rms_norm` [C3]"
+      releases/v0.32.0rc: "上游 `vllm@5df63a72` 已移除 `PassConfig.enable_sp` 字段 [C6]"
+      releases/v0.34.0: "延续移除状态，由 `use_sequence_parallel_moe` 与昇腾 `enable_sp()` 承接"
+      main: "同 `v0.34.0`"
+  - aspect: "`SP + PCP > 1` 批长倍数对齐"
+    cells:
+      releases/v0.30.0: "`max_num_batched_tokens` 不能整除 `tp_size × pcp_size` 时告警并自动向上补齐"
+      releases/v0.32.0rc: "延续自动向上补齐与告警"
+      releases/v0.34.0: "延续自动向上补齐与告警"
+      main: "延续自动向上补齐与告警 [C10]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升至 `v0.32.0rc+` 后，上游 `PassConfig.enable_sp` 已移除，勿再通过 `--compilation-config '{"pass_config": {"enable_sp": true}}'` 开启图改写 SP。
+  - 在 `v0.34.0` / `main` 上同时打开 `FlashComm1`（且命中 MoE SP）与 `quantized_all_reduce_config` 时，后者会被自动关闭，因为 SP 已用 Reduce-Scatter / All-Gather 替换了 TP All-Reduce。
+  - 历史 GLM-5.3-Flash 双机 16 卡算例中三路 SP 开关默认关闭、R1 4→8 行补齐与 mHC 四路残差行切推演详见 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#高阶并行耦合边界sp细粒度-tppp-段间交接与-dcp-与-kvpp)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L739-L828"
+  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1031-L1090"
+  - "vllm@ced6857a:vllm/config/vllm.py#L1877-L1898"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L775-L815"
+  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L1022-L1040"
+  - "vllm@5df63a72:vllm/config/parallel.py#L764-L790"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L844-L905"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L1102-L1135"
+  - "vllm@62d4bc3c:vllm/config/parallel.py#L859-L886"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L844-L905"
+  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L1102-L1135"
+  - "vllm@c410543d:vllm/config/parallel.py#L864-L891"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

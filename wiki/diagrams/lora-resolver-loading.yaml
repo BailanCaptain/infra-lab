@@ -1,0 +1,15 @@
+mode: native-svg
+id: lora-resolver-loading
+caption: >-
+  LoRA Resolver 按请求名自动查找与加载流程：API 前端先查基座名与已登记适配器（命中即走左侧零查找快路）；遇到未知名且开启运行时更新开关时，加同名并发锁并依次调用已注册查找插件核对 adapter_config.json 与基座路径，再交引擎读盘校验秩与目标层，成功后登记复用（无候选返 404，全部加载失败返 400）。
+size: [900, 500]
+pins:
+  - source: 'vllm@ced6857a:vllm/entrypoints/serve/engine/serving.py#L40-L68'
+    symbols:
+      - _check_model
+  - source: 'vllm@ced6857a:vllm/entrypoints/openai/models/serving.py#L282-L344'
+    symbols:
+      - resolve_lora
+  - source: 'vllm@ced6857a:vllm/plugins/lora_resolvers/filesystem_resolver.py#L1-L62'
+    symbols:
+      - resolve_lora

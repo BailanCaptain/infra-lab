@@ -1,0 +1,5 @@
+mode: native-svg
+id: token-entry-flow
+caption: >-
+  示例请求 R1（p₀–p₃ 共 4 个 token）从 A1 主机入口到 A4 设备计算的跨边界流转：A1 在主机 CPU 套对话模板、分词并校验词表上界（0fc695fc 验 id ≤ 154879，v0.30.0+ 同时拦截负数；越界直接在入口抛 Token id ... is out of vocabulary），随后在 OutputProcessor 登记反分词输出队列并按 4×waiting + running 选组（两组同为 0 分时选中 DP0），经 ZMQ 送入 EngineCore 完成 A2 调度后，由 A3 NPUModelRunner._prepare_inputs 在设备 HBM 构造 input_ids/positions，再进入 A4 每卡分片查表与 TP8 归约。
+size: [1160, 596]

@@ -1,0 +1,48 @@
+pageId: eplb
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  EPLB 在四版本窗口内完成了从「双轨并存」到「新一代执行器（MRv2）单一控面 + 动/静双模式」的彻底演进：v0.30.0 主基线默认一代执行器并存新一代 STAIR；v0.32.0rc 将一代迁至 worker/v1/model_runner.py 回退并默认启用 MRv2；v0.34.0 与 main 物理删除 worker/v1/、vllm_ascend/eplb/ 及一代配置键，新增 mode="dynamic"|"static" 与 expert_placement_path 快照导出/静态落位，main 进一步放开 W4A8 MXFP 并明确拒绝分块 FP8。
+matrix:
+  - aspect: 执行器路线与旧一代 EPLB 去留
+    cells:
+      releases/v0.30.0: "**一代与新一代互斥双轨并存**：一代（`worker/model_runner_v1.py`）走 `DYNAMIC_EPLB=true` + `eplb_config.dynamic_eplb`（`600/50/L` 周期）；新一代须设 `VLLM_USE_V2_MODEL_RUNNER=1` + `--enable-eplb`"
+      releases/v0.32.0rc: "**一代迁至 `worker/v1/model_runner.py` 作为回退**（仍保留 `dynamic_eplb` 与 `vllm_ascend/eplb/`），默认执行器切至新一代 `AscendEPLBController` [C1]"
+      releases/v0.34.0: "**物理删除 `worker/v1/`、`vllm_ascend/eplb/` 及全部一代 `EplbConfig` 字段**（`dynamic_eplb`、`expert_heat_collection_interval` 等），仅留新一代 `AscendEPLBController` 唯一控面 [C2]"
+      main: "延续纯新一代 `AscendEPLBController` 唯一控面 [C4]"
+  - aspect: 新一代策略、通信协商与动/静双模式
+    cells:
+      releases/v0.30.0: "默认策略切为 `stair`（`window_size=1000` / `step_interval=3000` / `use_async=true`）；全组 HIXL 绑定一致则直连，否则回退 Gloo 并收紧未设限额为 `1`；隔离草稿模型；无 `mode=static`"
+      releases/v0.32.0rc: "延续 STAIR 策略、HIXL/Gloo 全组协商、`load_collection_phase` 与草稿隔离"
+      releases/v0.34.0: "**新增 `eplb_config.mode=\"static\"` 与 `expert_placement_path`**（`dynamic` 自动原子导出全局峰均比最低快照，`static` 经 `ACTIVE_STATIC_CONTROLLER` 启动直装并忽略 `load_collection_phase`，平台层强校 `--enable-eplb` / 路径并拒绝 5 类预分片加载格式） [C3][C9]"
+      main: "延续 `dynamic`（STAIR + 最优快照导出）与 `static`（`expert_placement_path` 静态直装）双模式"
+  - aspect: 量化格式支持与 W4A8 MXFP / FP8 口径
+    cells:
+      releases/v0.30.0: "支持 BF16/FP16、W8A8/Dynamic、W4A8 及 950 系列 MXFP；拒绝 W4A16/W4A16 MXFP；**`W4A8 MXFP`** 文档标 `Enabled`（未独立验证）[S5]"
+      releases/v0.32.0rc: "**`W4A8 MXFP` 文档改为 `Rejected`**（与代码保留 `supports_eplb = True` 存在分叉）[S6]"
+      releases/v0.34.0: "延续 Atlas A2 禁冗余专家与量化白名单；`W4A8 MXFP` 文档仍标 `Rejected` [S7]"
+      main: "**`W4A8 MXFP` 恢复 `Enabled`**（950 上按 NZ 布局搬运 MXFP4 权重、scale 保持 ND）；文档新增 **`FP8 (block-wise)` 明确 `Rejected`** [S8]"
+notes: |
+  ### 升级关注点
+  - 在 `v0.32.0rc` 中默认执行器已切至新一代，但一代执行器仍在 `vllm_ascend/worker/v1/model_runner.py` 作为回退保留；升至 `v0.34.0+` 后 `worker/v1/`、`vllm_ascend/eplb/` 及 `dynamic_eplb` 等旧配置键均已物理删除，请统一迁至上游 `--enable-eplb` + `--eplb-config` + `additional_config.eplb_config`（[`mode`](../params/mode-11ac6282423a.md)、[`expert_placement_path`](../params/expert-placement-path-0a04e2307bf9.md)、[`stair_config`](../params/stair-config-cca9e594a052.md) 与 `load_collection_phase`）。
+  - 历史双机 16 卡混合部署（`GLM-5.3-Flash` EP16 静态 18 专家摆法与假设开 16 个冗余槽位占 `1,488 MiB` 推演）统一归档于 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L596-L612"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L280-L310"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L120"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L279-L310"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L64-L86"
+  - "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L64-L86"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L40-L62"
+  - "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L40-L62"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1305-L1345"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

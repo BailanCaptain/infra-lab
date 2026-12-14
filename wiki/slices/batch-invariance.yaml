@@ -1,0 +1,57 @@
+pageId: batch-invariance
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本窗口内 VLLM_BATCH_INVARIANT=1 经 enable_custom_op() 禁用 vllm_ascend_C、AscendC 优先 + Triton 补位与混合批 FIA 拆分保持连续；主要演进集中在 v0.32.0rc 后端选择器对 use_batch_invariant 显式避让 FlashAttn/FA3，以及 v0.34.0 起切至 torch_npu.npu.set_deterministic_level(3)、无条件前置拆分 npu_add_rms_norm 并补齐批不变 FIA 图捕获工作区查询防 EZ1010。
+matrix:
+  - aspect: 自定义融合核总门禁（`enable_custom_op`）
+    cells:
+      releases/v0.30.0: "`VLLM_BATCH_INVARIANT=1` 或芯片缺 `RUNTIME_CUSTOM_OPS` 时首次求值缓存 `False`，跳过 `vllm_ascend_C` 扩展加载"
+      releases/v0.32.0rc: "延续相同门禁与进程级缓存行为"
+      releases/v0.34.0: "延续相同门禁与进程级缓存行为 [C4]"
+      main: "同 `v0.34.0`"
+  - aspect: 确定性全局开关与算子级别 API
+    cells:
+      releases/v0.30.0: "设 `weight_nz_mode=0`、`HCCL_DETERMINISTIC=strict`、`LCCL_DETERMINISTIC=1`，调 `torch.use_deterministic_algorithms(True, warn_only=True)`"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
+      releases/v0.34.0: "改用 `torch_npu.npu.set_deterministic_level(3)`（要求 `torch-npu >= 2.10.0.post7` 与 `CANN >= 9.2.0`，且不可再调 `use_deterministic_algorithms`） [C3]"
+      main: "同 `v0.34.0`"
+  - aspect: 残差归一化拆分与双供应链算子替换
+    cells:
+      releases/v0.30.0: "AscendC 优先覆 `mm/matmul/FIA/torch.sum/Tensor.sum` 并在其分支内拆 `npu_add_rms_norm`；Triton 常驻覆 `addmm/bmm/softmax`，缺 AscendC 时补 `mm/matmul/linear`"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致；平台层 FlashAttn / MiniMax FA3 选路器显式对 `selector.use_batch_invariant` 避让 [C1]"
+      releases/v0.34.0: "`torch_npu.npu_add_rms_norm = add_rms_norm` 提到 `enable_batch_invariant_mode()` 顶部无条件拆开；AscendC 分支同步覆写 `_npu_fused_infer_attention_score_get_max_workspace` 并在旧包缺失时显式抛 `RuntimeError` 防图捕获 `EZ1010` [C3]"
+      main: "延续 `v0.34.0`，并补齐 Triton 批不变矩阵乘契约文档 [S6]"
+  - aspect: 混合批融合注意力（FIA）拆分
+    cells:
+      releases/v0.30.0: "无 sink、因果且非滑窗的混合批按 prefill 与 decode 拆成两次 FIA 调用"
+      releases/v0.32.0rc: "延续混合批 prefill / decode 拆分路径 [C2]"
+      releases/v0.34.0: "同 `v0.32.0rc`"
+      main: "同 `v0.32.0rc`"
+  - aspect: 调度限制、官方验证清单与监控日志
+    cells:
+      releases/v0.30.0: "指南标注 beta，验证 4 个 Qwen3 模型（A2/A3/950）与 `Qwen3.5-35B-A3B`（A2/A3）；须手动关 chunked prefill（配 `--block-size 128`）与 prefix caching 并防抢占；日志标 `GPU KV cache`"
+      releases/v0.32.0rc: "延续 `v0.30.0` 调度前提与验证清单"
+      releases/v0.34.0: "延续 `v0.30.0`；多模态编码器录图（`cudagraph_mm_encoder`）若触发旧包缺工作区查询会提示同步置 `False` [C3]"
+      main: "延续验证清单与调度前提，指南将监控日志文案更新为 `NPU KV cache size / usage` [S5]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0` / `main` 时，务必确认 `torch-npu >= 2.10.0.post7`、`CANN >= 9.2.0` 与匹配版本的 `batch_invariant_ops` 扩展包；旧扩展包在开启图捕获（包括多模态编码器录图 `cudagraph_mm_encoder`）时会因缺少批不变工作区查询入口直接报错，避免静默落入非批不变工作区估算引发 `EZ1010`。
+  - 历史双机 16 卡 `GLM-5.3-Flash`（`vllm-ascend@db701c1f`）的 `48` vs `6,048` 混批跨度、34 层 KDA 与 mHC 绕过门禁等异构模型覆盖缺口，已独立归档至 [GLM-5.3-Flash 分册六：双机批不变性边界](glm-5-3-flash-ascend-runtime.md#双机批不变性边界与-34-层-kda--mhc-覆盖缺口)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1747-L1834"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/attention_v1.py#L1015-L1035"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/batch_invariant.py#L42-L195"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L630-L650"
+  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/batch_invariance.md#L184-L210"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/triton/docs/matmul_bias_persistent.md#L1-L49"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

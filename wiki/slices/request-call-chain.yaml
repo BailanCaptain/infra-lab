@@ -1,0 +1,55 @@
+pageId: request-call-chain
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  前端 API server、EngineCore 双 RPC 与离线/公开 RPC 契约在四版本间保持稳定；核心演进落在第 3–5 站单卡执行器：v0.30.0 默认 MRV1（worker/model_runner_v1.py），v0.32.0rc 切为默认 MRV2 并留 worker/v1/model_runner.py 兜底，v0.34.0 与 main 物理删除 worker/v1/ 全面收敛至 worker/v2/model_runner.py。
+matrix:
+  - aspect: 第 3–5 站执行器与栈帧入口
+    cells:
+      releases/v0.30.0: "默认 MRV1（`worker/model_runner_v1.py`，含 `_prepare_inputs`/`_model_forward`/`sample_tokens`）；设 `VLLM_USE_V2_MODEL_RUNNER=1` 可选切 `worker/v2/model_runner.py` [C1]"
+      releases/v0.32.0rc: "默认 MRV2（`worker/v2/model_runner.py`）；命中黑名单或设 `VLLM_USE_V2_MODEL_RUNNER=0` 回退 `worker/v1/model_runner.py` [C3]"
+      releases/v0.34.0: "**物理删除 `worker/v1/`**；`NPUWorker._make_model_runner` 直接实例化 `worker/v2/model_runner.py`（`prepare_inputs`/`execute_model`/`sample_tokens`；纯编码器走 `MMEncoderModelRunner`）[C6]"
+      main: "同 `v0.34.0`，唯一 MRV2 执行栈（`worker.py#L706-L735`）[C9]"
+  - aspect: EngineCore 双 RPC 与批次队列骨架
+    cells:
+      releases/v0.30.0: "`step` / `step_with_batch_queue` 先 `execute_model`，返回 `None` 再 `sample_tokens`；支持 `level=0` 仅停调度"
+      releases/v0.32.0rc: "延续双 RPC 与批次队列骨架（`core.py#L657-L760`），新增 `call_utility_all_async` 等控制面工具"
+      releases/v0.34.0: "延续双 RPC 与批次队列骨架（`core.py#L713-L815`），同步移除上游 V1 GPU runner"
+      main: "延续双 RPC 与批次队列骨架（`core.py#L701-L805`）"
+  - aspect: 离线队列与公开 RPC（`enqueue` / `collective_rpc` / `apply_model`）
+    cells:
+      releases/v0.30.0: "保留 `enqueue` / `enqueue_chat` / `wait_for_completion` 与 `collective_rpc` / `apply_model`；MP 负剩余 timeout 钳为 `0`"
+      releases/v0.32.0rc: "延续相同 Python 签名与默认多进程行为（`llm.py#L484-L625`）"
+      releases/v0.34.0: "延续相同 Python 签名与默认多进程行为（`llm.py#L493-L635`）"
+      main: "同 `v0.34.0`，签名与行为不变（`llm.py#L508-L650`）"
+  - aspect: "`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS` 平台保护"
+    cells:
+      releases/v0.30.0: "上游默认 `300 s`；Ascend 平台将 `< 1836` 的值自动抬至 `3000 s` [C2]"
+      releases/v0.32.0rc: "延续上游默认 `300 s` 与 Ascend `< 1836 → 3000 s` 改写（`platform.py#L1080-L1087`）"
+      releases/v0.34.0: "延续上游默认 `300 s` 与 Ascend `< 1836 → 3000 s` 改写（`platform.py#L1259-L1266`）"
+      main: "延续上游默认 `300 s` 与 Ascend `< 1836 → 3000 s` 改写（`platform.py#L1330-L1338`）"
+notes: |
+  ### 排障与升级提示
+  - 跨版本读第 3–5 站 traceback 时，先认文件路径与方法名：`v0.30.0` 默认落 `worker/model_runner_v1.py`（含 `_model_forward`），`v0.32.0rc` 兜底退 `worker/v1/model_runner.py`，`v0.34.0+` 全部落 `worker/v2/model_runner.py`（`prepare_inputs` / `execute_model` / `sample_tokens`）与 `worker/v2/spec_decode/`。
+  - 双机 16 卡异构 GLM-5.3-Flash 的 19 个补丁装载主进程（另含 1 个 DP 协调器共 20 进程）清单、五处旧调度补丁与历史镜像实录已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L498-L521"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L942-L950"
+  - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L99-L149"
+  - "vllm@5df63a72:vllm/v1/engine/core.py#L657-L760"
+  - "vllm@5df63a72:vllm/entrypoints/llm.py#L484-L625"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L682-L710"
+  - "vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L815"
+  - "vllm@62d4bc3c:vllm/entrypoints/llm.py#L493-L635"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L706-L735"
+  - "vllm@65ada0c4:vllm/v1/engine/core.py#L701-L805"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

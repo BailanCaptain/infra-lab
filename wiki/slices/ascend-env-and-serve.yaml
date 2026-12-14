@@ -1,0 +1,57 @@
+pageId: ascend-env-and-serve
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本窗口中，官方镜像底座在 v0.34.0 由 CANN 9.2.1 升级至 CANN 9.3.0（配套 PyTorch 2.13.0 / TorchNPU 2.13.0.post1 与 triton-ascend 3.6.0+dev20261202；Dockerfile 仍默认写入 TASK_QUEUE_ENABLE=1 与 OMP_NUM_THREADS=1）；插件环境变量表从 14 项持续收口至 12 项再至 11 项，并在 v0.34.0 改用 _bool_env 兼容空串解析；权重转 NZ 固定走 additional_config.weight_nz_mode，上游 gpu_memory_utilization 则在 v0.34.0 改为默认 None 再由解析属性回落至 0.92。
+matrix:
+  - aspect: 插件环境变量表（vllm_ascend/envs.py）
+    cells:
+      releases/v0.30.0: "共 `14` 项（`8` 项编译期 + `6` 项运行期），含 `DYNAMIC_EPLB`、`KVPOOL_RANGE_DEBUG`、`ROPE_UB_SIZE_KB`，引入 `_strict_binary_env`"
+      releases/v0.32.0rc: "精简至 `12` 项（移除 `KVPOOL_RANGE_DEBUG`、`ROPE_UB_SIZE_KB` 与 `_strict_binary_env`，保留 `DYNAMIC_EPLB`）[C1]"
+      releases/v0.34.0: "精简至 `11` 项（再移除 `DYNAMIC_EPLB`），改用 `_bool_env()` 兼容空串并严格校验 `'0'/'1'` [C2]"
+      main: "维持 `11` 项与 `_bool_env()` 校验逻辑"
+  - aspect: 官方镜像 CANN 底座与默认运行时变量
+    cells:
+      releases/v0.30.0: "基础镜像 `cann:9.2.1`（配套 `torch 2.10.0` / `torch-npu 2.10.0.post7` / `triton-ascend 3.6.0.post2`）；`Dockerfile` 默认写入 `TASK_QUEUE_ENABLE=1` 与 `OMP_NUM_THREADS=1`"
+      releases/v0.32.0rc: "沿用 `cann:9.2.1` 及 `TASK_QUEUE_ENABLE=1`、`OMP_NUM_THREADS=1`"
+      releases/v0.34.0: "底座升级为 `cann:9.3.0`（`20261128161700`）[C3]，依赖升至 `torch 2.13.0`、`torch-npu 2.13.0.post1` 与 `triton-ascend 3.6.0+dev20261202`[C4]；仍默认写入 `TASK_QUEUE_ENABLE=1` 与 `OMP_NUM_THREADS=1`"
+      main: "底座沿用 `cann:9.3.0` 新镜像快照（`20261203200000`）及 `TASK_QUEUE_ENABLE=1`、`OMP_NUM_THREADS=1` [C6]"
+  - aspect: 权重转 NZ 入口与旧变量兼容边界
+    cells:
+      releases/v0.30.0: "仅认 `additional_config.weight_nz_mode`（默认 `1`；开启 `rl_config` 覆写为 `0`）；仅 `VLLM_ASCEND_ENABLE_FLASHCOMM1` 保留 `os.getenv` 逻辑或回退"
+      releases/v0.32.0rc: "延续 `weight_nz_mode` 单一入口与 `VLLM_ASCEND_ENABLE_FLASHCOMM1` 回退"
+      releases/v0.34.0: "延续 `weight_nz_mode` 单一入口与 `VLLM_ASCEND_ENABLE_FLASHCOMM1` 回退"
+      main: "延续 `weight_nz_mode` 单一入口与 `VLLM_ASCEND_ENABLE_FLASHCOMM1` 回退"
+  - aspect: PYTORCH_NPU_ALLOC_CONF 分配器默认注入
+    cells:
+      releases/v0.30.0: "第 5 步 `rl_config.apply()` 先剥离 `expandable_segments`，第 10 步 `_set_pytorch_npu_alloc_env()` 在未开睡眠模式且无互斥项时自动注入/追加 `expandable_segments:True`"
+      releases/v0.32.0rc: "同 `v0.30.0`，非睡眠模式自动追加 `expandable_segments:True`，配合 `--enable-sleep-mode` 时保持剥离"
+      releases/v0.34.0: "同 `v0.30.0`，非睡眠模式自动追加 `expandable_segments:True`，配合 `--enable-sleep-mode` 时保持剥离"
+      main: "同 `v0.30.0`，非睡眠模式自动追加 `expandable_segments:True`，配合 `--enable-sleep-mode` 时保持剥离"
+  - aspect: 上游 gpu_memory_utilization 默认声明
+    cells:
+      releases/v0.30.0: "`CacheConfig.gpu_memory_utilization` 字段直接默认 `0.92`（`910B3` 真机通常显式传 `0.85~0.88`）"
+      releases/v0.32.0rc: "字段仍默认 `0.92`，新增设备无关别名 `device_memory_utilization`"
+      releases/v0.34.0: "字段默认改为 `None`，常规模式下经 `resolved_gpu_memory_utilization` 仍解析为 `0.92` [C5]"
+      main: "同 `v0.34.0`，字段默认 `None` 并经 `resolved_gpu_memory_utilization` 解析为 `0.92`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0` / `main` 时，容器底层 CANN 基线已切至 `9.3.0`，且依赖升至 PyTorch `2.13.0` / TorchNPU `2.13.0.post1`，请同步核对宿主机驱动与固件兼容矩阵，避免用户态 CANN 与宿主机驱动版本脱节。
+  - `v0.32.0rc` 起不再读取 `VLLM_ASCEND_KVPOOL_RANGE_DEBUG` 与 `VLLM_ASCEND_ROPE_UB_SIZE_KB`，`v0.34.0` 起 `DYNAMIC_EPLB` 也从 `envs.py` 移出；上线前建议用配置体检器扫一遍历史启动脚本。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/envs.py#L26-L78"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/envs.py#L26-L93"
+  - "vllm-ascend@4fdaeb39:Dockerfile#L17-L78"
+  - "vllm-ascend@4fdaeb39:requirements.txt#L16-L20"
+  - "vllm@62d4bc3c:vllm/config/cache.py#L185-L505"
+  - "vllm-ascend@d9945916:Dockerfile#L17-L78"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

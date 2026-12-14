@@ -1,0 +1,12 @@
+mode: native-svg
+id: op-to-ai-core
+caption: >-
+  AscendRMSNorm 的实参分派与片上流水：准备输入阶段构造好缓存元数据供注意力使用，归一化则按是否传入 residual 分流——不传 residual（如首层或前置预混残差）走左路单参 npu_rms_norm；标准 Qwen3-8B 走右路带 residual 的融合扩展 npu_add_rms_norm_bias（v0.30.0 / v0.32.0rc 直调扩展，v0.34.0 / main 经 enable_custom_op 门控），依次经过 C++ 预分配、Host Tiling 分核与 AI Core Vector 片上 CopyIn / Compute / CopyOut 三段循环。
+size: [900, 540]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L102
+    symbols: [forward_oot]
+  - source: vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/add_rms_norm_bias_torch_adpt.h#L21-L53
+    symbols: [EXEC_NPU_CMD, aclnnAddRmsNormBias]
+  - source: vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L155
+    symbols: [CopyIn, Compute, CopyOutY]

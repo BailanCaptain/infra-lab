@@ -1,0 +1,69 @@
+.wiki-scene[data-kind="collective-communication"] {
+  & .wiki-scene-canvas {
+    background: radial-gradient(
+      ellipse at 45% 30%,
+      var(--scene-paper),
+      color-mix(in oklab, var(--scene-paper) 92%, var(--scene-line))
+    );
+  }
+  & .wiki-scene-explanation {
+    background: var(--scene-surface);
+  }
+  & .wiki-scene-steps {
+    gap: 6px;
+    padding: 18px 22px;
+  }
+  & .wiki-scene-steps button {
+    flex: 0 1 auto;
+    padding: 10px 13px;
+    border: 1px solid var(--scene-line);
+    border-radius: 5px;
+    font-size: 13px;
+  }
+  & .wiki-scene-workbench[data-expanded] .wiki-scene-canvas {
+    height: calc(100vh - 230px);
+  }
+}
+:is(.wiki-collective-turns, .wiki-collective-rounds) {
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.wiki-collective-turns {
+  margin-top: 22px;
+  gap: 10px;
+}
+:is(.wiki-collective-turns, .wiki-collective-rounds) button {
+  padding: 7px 10px;
+  border: 1px solid var(--scene-line);
+  border-radius: 4px;
+  background: var(--scene-surface);
+  font-size: 12px;
+}
+.wiki-collective-turns span {
+  font-size: 12px;
+}
+:is(.wiki-collective-rounds, .wiki-scene[data-kind="collective-communication"] .wiki-scene-steps)
+  button[aria-pressed="true"] {
+  background: color-mix(in oklab, var(--color-reader-accent) 16%, var(--scene-surface));
+  border-color: var(--color-reader-accent);
+  color: var(--scene-ink);
+}
+.wiki-scene[data-kind="collective-communication"] .wiki-scene-steps button[aria-pressed="true"] {
+  color: var(--color-reader-accent);
+}
+.wiki-collective-transfer {
+  gap: 7px;
+  padding: 15px 0;
+  font-size: 13px;
+}
+.wiki-collective-transfer :is(span, small) {
+  color: var(--scene-muted);
+}
+.wiki-collective-transfer b {
+  font-weight: 600;
+}
+@media (max-width: 650px) {
+  .wiki-scene[data-kind="collective-communication"] .wiki-scene-canvas {
+    min-width: 650px;
+  }
+}

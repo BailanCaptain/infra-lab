@@ -1,0 +1,45 @@
+pageId: enable-npugraph-ex-ffc890dd7afe
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  enable_npugraph_ex 在四版本中保持默认 True 与 HardwareCapability.NPUGRAPH_EX 能力门控；v0.34.0 / main 在启用可断图（breakable cudagraph）时会在 derive_and_validate 末尾将 enable_npugraph_ex 主动置为 False，并改由 compile_factors 输出缓存因子。
+matrix:
+  - aspect: 字段定义与硬件门控
+    cells:
+      releases/v0.30.0: "`AscendCompilationConfig.enable_npugraph_ex: bool = True`，按 `HardwareCapability.NPUGRAPH_EX` 裁剪 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L125`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L130`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L130`）"
+  - aspect: 图模式覆写与可断图交互
+    cells:
+      releases/v0.30.0: "`platform.py` 在 `NONE`/分段图模式将三级开关写回 `False`，全图清空 `splitting_ops`"
+      releases/v0.32.0rc: "延续全图/分段覆写逻辑（`platform.py#L1470-L1510`）"
+      releases/v0.34.0: "`is_breakable_cudagraph_enabled` 为真时在 `ascend_config.py` 主动置 `enable_npugraph_ex = False` [C5]"
+      main: "同 `v0.34.0`"
+  - aspect: 缓存哈希接口
+    cells:
+      releases/v0.30.0: "`AscendCompiler.compute_hash` + Triton 子图跳过落盘缓存"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "改为 `AscendCompiler.compile_factors` 返回因子字典"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 四版本均保留 `FULL` / `FULL_DECODE_ONLY` 才生效的规则；若在 `v0.34.0+` 开启可断图，`enable_npugraph_ex` 会被框架置假跳过整图模型编译。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L122-L169"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L125-L173"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1468-L1512"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L130-L175"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1070-L1078"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L130-L175"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1070-L1078"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

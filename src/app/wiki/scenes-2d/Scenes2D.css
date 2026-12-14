@@ -1,0 +1,914 @@
+/**
+ * Precision 2D Optical Interactive Manipulatives (A4 Migration).
+ * Silicon Monograph × Optical Precision Instrument:
+ * - Zero 999px candy pills, zero white DOM stickers, zero legacy green chrome.
+ * - 4D Orthogonal Matrix Encoding + U+2212 minus + open 4-corner blueprint receiver slots.
+ */
+.wiki-s2d {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px 16px;
+  background: var(--scene-paper);
+  color: var(--scene-ink);
+  font: 13.5px / 1.5 var(--font-sans);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Override inherited .wiki-prose :not(pre) > code (0,2,1) & browser <small> (0.8em) so all 2D text >= 12px */
+.wiki-scene[data-media="2d"] .wiki-s2d code,
+.wiki-scene[data-media="2d"] .wiki-scene-explanation code {
+  padding: 1px 4px;
+  font: 500 13px / 1.45 var(--font-mono);
+}
+
+.wiki-scene[data-media="2d"] .wiki-s2d small,
+.wiki-scene[data-media="2d"] .wiki-scene-explanation small {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Override 3D floating overlay absolute positioning inside 2D flow */
+.wiki-s2d :is(.wiki-mechanism-label, .wiki-inference-label) {
+  position: static;
+  transform: none;
+  text-shadow: none;
+  max-width: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+
+.wiki-s2d-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--scene-line);
+}
+
+.wiki-s2d-control-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.wiki-s2d-control-label {
+  font: 600 12.5px / 1.35 var(--font-mono);
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-keycap {
+  padding: 4px 9px;
+  border: 1px solid var(--scene-line);
+  border-radius: 3px;
+  background: var(--scene-surface);
+  color: var(--scene-ink);
+  font: 500 12.5px / 1.35 var(--font-mono);
+  transition: border-color 120ms ease;
+}
+
+.wiki-s2d-keycap:hover {
+  border-color: var(--scene-ink);
+}
+
+.wiki-s2d-keycap[aria-pressed="true"] {
+  background: var(--tab-active-bg, #141619);
+  color: var(--tab-active-ink, #fcfbf9);
+  border-color: var(--tab-active-border, #141619);
+  box-shadow: inset 2px 0 0 var(--scene-signal);
+  font-weight: 600;
+}
+
+.wiki-s2d-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--scene-signal);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--scene-signal);
+  font: 600 12px / 1.35 var(--font-sans);
+}
+
+/* ---------- 4D Orthogonal Optical Matrix Cells ---------- */
+.wiki-s2d-vec4 {
+  display: inline-grid;
+  grid-template-columns: repeat(4, minmax(38px, 1fr));
+  gap: 4px;
+  align-items: center;
+}
+
+.wiki-s2d-vec4.is-output-frame {
+  padding: 3px;
+  border: 1.5px solid var(--scene-result);
+  border-radius: 3px;
+}
+
+.wiki-s2d-vec1 {
+  display: inline-grid;
+  grid-template-columns: minmax(46px, auto);
+}
+
+.wiki-s2d-cell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 38px;
+  height: 28px;
+  padding: 0 5px;
+  border: 1px solid var(--scene-line);
+  border-radius: 2px;
+  font: 600 13px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+.wiki-s2d-cell.is-clickable {
+  cursor: pointer;
+}
+
+.wiki-s2d-cell.is-focused {
+  outline: 2px solid var(--s2d-focus-ink, var(--scene-signal));
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.wiki-s2d-cell.has-staged {
+  min-width: 54px;
+  padding: 0 5px;
+}
+
+.wiki-s2d-staged-addon {
+  margin-left: 2px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.wiki-s2d-matrix-group {
+  display: inline-grid;
+  padding: 3px;
+  border: 1.5px solid var(--scene-line);
+  border-radius: 3px;
+}
+
+.wiki-s2d-matrix-group.is-block {
+  display: grid;
+  gap: 5px;
+  padding: 6px;
+}
+
+.wiki-s2d-owner-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  border: 1px solid var(--scene-line);
+  border-radius: 2px;
+  background: var(--scene-paper);
+  color: var(--scene-ink);
+  font: 600 12px / 1.25 var(--font-mono);
+  white-space: nowrap;
+}
+
+.wiki-s2d-vernier {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 116px;
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--scene-line);
+  border-radius: 3px;
+  background: var(--scene-paper);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.wiki-s2d-vernier-rail {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  background: var(--scene-line);
+}
+
+.wiki-s2d-vernier-tick {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 8px;
+  background: var(--scene-muted);
+  transform: translateX(-50%);
+}
+
+.wiki-s2d-vernier-thumb {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 16px;
+  border: 1.5px solid var(--scene-ink);
+  border-radius: 2px;
+  background: var(--scene-signal);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+/* Open 4-corner blueprint receiver slot for uncomputed / empty positions */
+.wiki-s2d-cell.is-empty {
+  border-color: transparent;
+}
+
+.wiki-s2d-receiver-corners {
+  position: absolute;
+  inset: 2px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--s2d-bracket-ink, #777f89), var(--s2d-bracket-ink, #777f89)) top left / 6px 1.3px
+    no-repeat,
+    linear-gradient(var(--s2d-bracket-ink, #777f89), var(--s2d-bracket-ink, #777f89)) top left / 1.3px 6px
+    no-repeat,
+    linear-gradient(var(--s2d-bracket-ink, #777f89), var(--s2d-bracket-ink, #777f89)) top right / 6px 1.3px
+    no-repeat,
+    linear-gradient(var(--s2d-bracket-ink, #777f89), var(--s2d-bracket-ink, #777f89)) top right / 1.3px 6px
+    no-repeat,
+    linear-gradient(var(--s2d-bracket-ink, #777f89), var(--s2d-bracket-ink, #777f89)) bottom left / 6px 1.3px
+    no-repeat,
+    linear-gradient(var(--s2d-bracket-ink, #777f89), var(--s2d-bracket-ink, #777f89)) bottom left / 1.3px 6px
+    no-repeat,
+    linear-gradient(var(--s2d-bracket-ink, #777f89), var(--s2d-bracket-ink, #777f89)) bottom right / 6px 1.3px
+    no-repeat,
+    linear-gradient(var(--s2d-bracket-ink, #777f89), var(--s2d-bracket-ink, #777f89)) bottom right / 1.3px 6px
+    no-repeat;
+}
+
+/* ---------- Panels, Headers, Query Bar & Attention Table ---------- */
+.wiki-s2d-panel {
+  display: grid;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--scene-line);
+  border-left-width: 3px;
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-panel.is-dashed {
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.wiki-s2d-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.wiki-s2d-panel-title {
+  font: 600 13.5px / 1.4 var(--font-sans);
+  color: var(--scene-ink);
+}
+
+.wiki-s2d-panel-badge,
+.wiki-s2d-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--scene-line);
+  border-radius: 3px;
+  background: var(--scene-paper);
+  color: var(--scene-muted);
+  font: 600 12px / 1.35 var(--font-mono);
+}
+
+.wiki-s2d-stage-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 11px;
+  border-left: 3px solid var(--scene-signal);
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-stage-banner .wiki-s2d-heading {
+  font: 600 14px / 1.4 var(--font-sans);
+  color: var(--scene-ink);
+}
+
+.wiki-s2d-invariant-pill {
+  font: 500 12px / 1.4 var(--font-sans);
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-query-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 9px 12px;
+  border: 1px solid var(--scene-line);
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-query-box {
+  display: grid;
+  gap: 4px;
+}
+
+.wiki-s2d-tag {
+  font: 500 12px / 1.3 var(--font-sans);
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-inline-vec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.wiki-s2d-inline-vec > strong {
+  font: 600 13px / 1.3 var(--font-mono);
+}
+
+.wiki-s2d-flow-arrow {
+  width: 132px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.wiki-s2d-stat-pill {
+  display: grid;
+  gap: 2px;
+  padding: 5px 10px;
+  border-left: 2px solid var(--color-comm, #8036a7);
+  background: var(--scene-paper);
+  font-size: 12.5px;
+}
+
+.wiki-s2d-stat-pill strong {
+  font: 600 15px / 1.3 var(--font-mono);
+}
+
+.wiki-s2d-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--scene-line);
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-attn-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.wiki-s2d-attn-table th {
+  padding: 6px 4px;
+  text-align: left;
+  font: 600 12px / 1.3 var(--font-sans);
+  color: var(--scene-muted);
+  border-bottom: 1px solid var(--scene-line);
+  white-space: nowrap;
+}
+
+.wiki-s2d-attn-table td {
+  padding: 4px 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--scene-line) 55%, transparent);
+  vertical-align: middle;
+}
+
+.wiki-s2d-attn-table .wiki-s2d-vec4 {
+  grid-template-columns: repeat(4, minmax(31px, 1fr));
+  gap: 2px;
+}
+
+.wiki-s2d-attn-table .wiki-s2d-vec1 {
+  grid-template-columns: minmax(36px, auto);
+}
+
+.wiki-s2d-attn-table .wiki-s2d-cell {
+  min-width: 31px;
+  height: 25px;
+  padding: 0 2px;
+  font-size: 12px;
+}
+
+.wiki-s2d-attn-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.wiki-s2d-attn-table tr.is-active-row {
+  background: color-mix(in srgb, var(--scene-signal) 8%, var(--scene-surface));
+}
+
+.wiki-s2d-pos-cell {
+  display: grid;
+  white-space: nowrap;
+}
+
+.wiki-s2d-pos-cell strong {
+  font: 600 13px / 1.25 var(--font-mono);
+}
+
+.wiki-s2d-pos-cell span {
+  font-size: 12px;
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-share-meter {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 86px;
+}
+
+.wiki-s2d-share-frac {
+  min-width: 28px;
+  font: 600 12.5px / 1.2 var(--font-mono);
+}
+
+.wiki-s2d-share-track {
+  flex: 1;
+  height: 10px;
+  border: 1px solid var(--scene-line);
+  border-radius: 2px;
+  background: var(--scene-paper);
+  overflow: hidden;
+}
+
+.wiki-s2d-share-fill {
+  height: 100%;
+}
+
+.wiki-s2d-share-meter small,
+.wiki-s2d-muted-slot {
+  font: 500 12px / 1.2 var(--font-mono);
+  color: var(--scene-muted);
+  white-space: nowrap;
+}
+
+/* ---------- Output Dock, Equation Bar, DCP Balance & Dual Grids ---------- */
+.wiki-s2d-output-dock {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--scene-result);
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-output-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.wiki-s2d-output-label {
+  display: grid;
+  gap: 2px;
+}
+
+.wiki-s2d-output-label span {
+  font-size: 12px;
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-equation-bar {
+  padding: 8px 11px;
+  border-left: 2.5px solid var(--scene-result);
+  background: var(--scene-surface);
+  font: 500 13.5px / 1.55 var(--font-mono);
+  overflow-x: auto;
+}
+
+.wiki-scene[data-media="2d"] .wiki-s2d .wiki-s2d-equation-bar code {
+  padding: 0;
+  font: 600 14px / 1.5 var(--font-mono);
+}
+
+.wiki-s2d-dual-grid,
+.wiki-s2d-compare-grid,
+.wiki-s2d-block-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.wiki-s2d-mini-rows,
+.wiki-s2d-stack,
+.wiki-s2d-sp-steps {
+  display: grid;
+  gap: 7px;
+}
+
+.wiki-s2d-kv-pair-row,
+.wiki-s2d-matrix-row,
+.wiki-s2d-sp-norm-row,
+.wiki-s2d-sp-proj-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wiki-s2d-matrix-row.has-row-cut {
+  padding-bottom: 6px;
+  margin-bottom: 2px;
+  border-bottom: 1.5px dashed var(--scene-signal);
+}
+
+.wiki-s2d-row-tag {
+  min-width: 32px;
+  font: 600 12px / 1.2 var(--font-mono);
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-kv-mini {
+  font: 500 12px / 1.4 var(--font-mono);
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-card-stats {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--scene-line);
+}
+
+.wiki-s2d-stat-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.wiki-s2d-lse-chip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 5px 8px;
+  background: var(--scene-paper);
+  border-radius: 3px;
+  font: 500 12px / 1.35 var(--font-mono);
+}
+
+.wiki-s2d-balance-box {
+  display: grid;
+  gap: 6px;
+  padding: 9px 12px;
+  border: 1px solid var(--scene-line);
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-balance-head,
+.wiki-s2d-compare-head,
+.wiki-s2d-block-head,
+.wiki-s2d-sp-stage-head,
+.wiki-s2d-load-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  font-size: 12.5px;
+}
+
+.wiki-s2d-balance-svg,
+.wiki-s2d-ring-svg,
+.wiki-s2d-bus-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.wiki-s2d-compare-card {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--scene-line);
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-compare-card.is-fallacy {
+  border-style: dashed;
+}
+
+.wiki-s2d-compare-card small,
+.wiki-s2d-footnote {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--scene-muted);
+}
+
+/* ---------- PD / Offload / Collective / SP / PCP & Container Breakpoints ---------- */
+.wiki-s2d-pool-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.wiki-s2d-pool-label {
+  font: 600 12px / 1.3 var(--font-sans);
+  color: var(--scene-muted);
+  margin-right: 4px;
+}
+
+.wiki-s2d-pool-slot {
+  padding: 2px 6px;
+  border: 1px solid var(--scene-line);
+  border-radius: 2px;
+  font: 600 12px / 1.25 var(--font-mono);
+}
+
+.wiki-s2d-pool-slot.is-freed {
+  border-style: dashed;
+}
+
+.wiki-s2d-address-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 11px;
+  border: 1px solid var(--scene-line);
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-address-note {
+  font-size: 12px;
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-block-card,
+.wiki-s2d-rank-card,
+.wiki-s2d-sp-stage {
+  display: grid;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid var(--scene-line);
+  border-radius: 3px;
+  background: var(--scene-paper);
+}
+
+.wiki-s2d-col-headers {
+  display: grid;
+  grid-template-columns: 32px repeat(4, minmax(38px, 1fr));
+  align-items: center;
+  gap: 4px;
+}
+
+.wiki-s2d-block-card .wiki-s2d-matrix-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+}
+
+.wiki-s2d-block-card .wiki-s2d-vec4 {
+  display: grid;
+  width: 100%;
+}
+
+.wiki-s2d-col-headers .wiki-s2d-minihead,
+.wiki-s2d-col-headers .wiki-s2d-colhead {
+  min-width: 38px;
+  text-align: center;
+  font: 600 12px / 1.2 var(--font-mono);
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-corridor {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px dashed var(--scene-line);
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-corridor-lane,
+.wiki-s2d-dma-channel {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.wiki-s2d-corridor-title {
+  font-weight: 600;
+}
+
+.wiki-s2d-progress-rail,
+.wiki-s2d-load-track {
+  height: 8px;
+  border: 1px solid var(--scene-line);
+  border-radius: 2px;
+  background: var(--scene-paper);
+  overflow: hidden;
+}
+
+.wiki-s2d-progress-rail > div,
+.wiki-s2d-load-fill {
+  height: 100%;
+  transition: width 120ms linear;
+}
+
+.wiki-s2d-offload-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 156px minmax(0, 1fr);
+  gap: 10px;
+  align-items: stretch;
+}
+
+.wiki-s2d-dma-bridge {
+  display: grid;
+  align-content: space-around;
+  gap: 10px;
+  padding: 10px;
+  border: 1px dashed var(--scene-line);
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-dma-barrier {
+  display: grid;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1.5px solid var(--scene-line);
+  border-radius: 3px;
+  background: var(--scene-paper);
+  font-size: 12px;
+  text-align: center;
+}
+
+.wiki-s2d-triad-pills,
+.wiki-s2d-ring-stepper,
+.wiki-s2d-legend-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  font-size: 12px;
+}
+
+.wiki-s2d-collective-grid,
+.wiki-s2d-ring-lab,
+.wiki-s2d-ring-arena {
+  display: grid;
+  gap: 10px;
+}
+
+.wiki-s2d-tier-label,
+.wiki-s2d-mini-caption {
+  font: 600 12px / 1.35 var(--font-mono);
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-cards4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wiki-s2d-bus-box {
+  padding: 6px 10px;
+  border: 1px dashed var(--scene-line);
+  border-radius: 4px;
+  background: var(--scene-surface);
+}
+
+.wiki-s2d-rms-chip {
+  padding: 2px 6px;
+  border: 1px solid var(--scene-line);
+  border-radius: 2px;
+  font: 600 12px / 1.2 var(--font-mono);
+  white-space: nowrap;
+}
+
+.wiki-s2d-proj-arrow {
+  font: 600 14px / 1 var(--font-mono);
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-pcp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(240px, 0.9fr);
+  gap: 10px;
+}
+
+.wiki-s2d-pcp-side,
+.wiki-s2d-pcp-inspect,
+.wiki-s2d-load-meter {
+  display: grid;
+  gap: 8px;
+}
+
+.wiki-s2d-pcp-grid-wrap {
+  display: grid;
+  gap: 3px;
+  overflow-x: auto;
+}
+
+.wiki-s2d-pcp-header-row,
+.wiki-s2d-pcp-row {
+  display: grid;
+  grid-template-columns: 72px repeat(8, minmax(28px, 1fr)) 74px;
+  gap: 3px;
+  align-items: center;
+}
+
+.wiki-s2d-pcp-row {
+  padding: 3px 4px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  outline: 1.5px solid transparent;
+  text-align: left;
+}
+
+.wiki-s2d-pcp-corner,
+.wiki-s2d-pcp-colhead,
+.wiki-s2d-pcp-counthead,
+.wiki-s2d-pcp-rowhead,
+.wiki-s2d-pcp-rowsum {
+  font: 600 12px / 1.25 var(--font-mono);
+  white-space: nowrap;
+}
+
+.wiki-s2d-pcp-colhead {
+  text-align: center;
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-pcp-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border: 1px solid var(--scene-line);
+  border-radius: 2px;
+  font: 600 12px / 1 var(--font-mono);
+}
+
+.wiki-s2d-load-summary {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-legend-bar {
+  padding-top: 8px;
+  border-top: 1px solid var(--scene-line);
+  color: var(--scene-muted);
+}
+
+.wiki-s2d-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wiki-s2d-legend-chip i {
+  width: 11px;
+  height: 11px;
+  border: 1.3px solid currentColor;
+  border-radius: 2px;
+}
+
+@container (max-width: 719px) {
+  .wiki-s2d-dual-grid,
+  .wiki-s2d-compare-grid,
+  .wiki-s2d-block-pair,
+  .wiki-s2d-offload-grid,
+  .wiki-s2d-corridor,
+  .wiki-s2d-cards4,
+  .wiki-s2d-pcp-layout {
+    grid-template-columns: 1fr;
+  }
+}

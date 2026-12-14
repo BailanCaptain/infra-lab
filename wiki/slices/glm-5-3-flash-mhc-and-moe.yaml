@@ -1,0 +1,47 @@
+pageId: glm-5-3-flash-mhc-and-moe
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  GLM-5.3-Flash 的 45 层主干骨架、mHC 四流残差（20 轮 Sinkhorn）、限幅 10 SwiGLU 与 288 选 8 Sigmoid 偏置路由在四版本间数学等价；代码在 v0.30.0 统一迁入 models/glm5next/model.py 并由 C++ 注册 npu_hc_post / npu_hc_pre_v2 / npu_hc_pre_v3，延迟写回与下段入口合并为 hc_post_pre，v0.34.0 起主干支持 Eagle3 投机接口且 MRV2 原地 Triton 位掩码逐步取代 V1 CPU 往返。
+matrix:
+  - aspect: mHC 四流残差融合算子与层间合并
+    cells:
+      releases/v0.30.0: "`models/glm5next/model.py` 实现 `hc_post_pre` 合并上段写回与本段入口，C++ 注册 `npu_hc_post`、`npu_hc_pre_v2`、`npu_hc_pre_v3`；末层维持无权重平均 [C1][C2]"
+      releases/v0.32.0rc: "延续 `hc_post_pre` 延迟写回合并与三组 C++ mHC 算子注册 [C3][C4]"
+      releases/v0.34.0: "延续 `hc_post_pre` 与三组 mHC 算子，主干扩展 `SupportsEagle3` 接入 [C5][C6]"
+      main: "同 `v0.34.0`，维持 `hc_post_pre` 与三组 mHC 融合算子 [C7][C8]"
+  - aspect: 限幅 SwiGLU 与 288 选 8 MoE 路由
+    cells:
+      releases/v0.30.0: "`Glm5NextMLP` 走 `SiluAndMulWithClamp(swiglu_limit)`，`Glm5NextMoE` 维持 288 选 8 Sigmoid 偏置路由与 `routed_scaling_factor = 2.5` [C1]"
+      releases/v0.32.0rc: "延续 `Glm5NextMLP` 限幅与 `Glm5NextMoE` 偏置路由逻辑 [C3]"
+      releases/v0.34.0: "延续 `Glm5NextMLP` 与 `Glm5NextMoE`（继承 `DeepseekV2MixtureOfExperts`）[C5]"
+      main: "同 `v0.34.0`，路由与限幅数学保持不变 [C7]"
+  - aspect: 输出头分段归约与结构化输出位掩码
+    cells:
+      releases/v0.30.0: "移除历史 `enable_reduce_sample`；MRV1 仍走 CPU 往返施加 bitmask，上游开始将请求全部停止编号交给 XGrammar matcher"
+      releases/v0.32.0rc: "MRV2 成为默认执行器并携带 NPU 原地 Triton bitmask 核，减少 113.4 MiB 级双向搬运"
+      releases/v0.34.0: "彻底移除 MRV1，统一走 MRV2 原地 bitmask 与全停止集传递"
+      main: "同 `v0.34.0`，全量统一 MRV2 原地路径"
+notes: |
+  ### 口径与迁移提醒
+  - 正文中的 `20.58 GiB` / `20.81 GiB` 语言权重子账、`135 MiB` mHC 权重与 `113.4 MiB/卡/步` V1 bitmask 搬运量均钉住例外 B 历史案例（`db701c1f` + `0fc695fc`）。
+  - `hc_post_pre` 合并调用只减少 Python/控制面拆分，不代表所有分支融合成单个硬件 kernel；开启序列并行（SP）或流水线并行（PP）后，四流状态会在卡间切分或随段间交接传递。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L119-L330"
+  - "vllm-ascend@c09d3e20:csrc/torch_binding.cpp#L1527-L1680"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/model.py#L119-L330"
+  - "vllm-ascend@8b228fa5:csrc/torch_binding.cpp#L1527-L1680"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/model.py#L119-L330"
+  - "vllm-ascend@7f89bbb5:csrc/torch_binding.cpp#L1650-L1800"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/model.py#L119-L330"
+  - "vllm-ascend@9228f19e:csrc/torch_binding.cpp#L1650-L1800"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

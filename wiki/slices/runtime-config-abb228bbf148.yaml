@@ -1,0 +1,42 @@
+pageId: runtime-config-abb228bbf148
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  v0.30.0 尚未引入 Runtime Guard 控制面与 `runtime_config` 附加键；v0.32.0rc 正式引入 `runtime_config`、`runtime_config_path` 及启动期覆写落盘链路；v0.34.0 与 main 保持配置结构不变，并将内部 `config_version` 改为单调递增应用版本号以避免 NFS 同秒编辑缓存陈旧。
+matrix:
+  - aspect: 顶层字段与配套路径键
+    cells:
+      releases/v0.30.0: "无此字段（标准环境因严格校验拒收未知键）[C1]"
+      releases/v0.32.0rc: "`AscendConfig` 新增 `runtime_config_path` (`#L626`) 与 `runtime_config` (`#L629`) [C2]"
+      releases/v0.34.0: "延续 `runtime_config_path` (`#L708`) 与 `runtime_config` (`#L711`) [C5]"
+      main: "同 `v0.34.0` (`#L708/#L711`) [C8]"
+  - aspect: 启动剥离与引导落盘
+    cells:
+      releases/v0.30.0: "—"
+      releases/v0.32.0rc: "`init_ascend_config` 调 `build_runtime_config_from_additional` 剥离解析，Leader Worker 启动覆写 `runtime_config.json` [C3][C4]"
+      releases/v0.34.0: "延续启动覆写语义；`config_version` 改为单调递增应用版本号（不再直接复用文件 `mtime`），修复同秒 NFS 编辑下检测器缓存不刷新的问题 [C6][C7]"
+      main: "同 `v0.34.0` [C9]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后即可使用 `runtime_config` 与 `runtime_config_path` 启用 Runtime Guard 在线控制面；不要把该键回填到标准 `v0.30.0` 启动脚本，否则会触发未知键校验失败。
+  - 若共享网络文件系统（如 NFS）存在秒级时间戳精度限制，建议使用 `v0.34.0+` 以获得单调递增的 `config_version` 刷新保障。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L565-L610"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L625-L632"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1865-L1946"
+  - "vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_config/config.py#L602-L675"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L708-L712"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L2053-L2132"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/observability/runtime_config/config.py#L514-L530"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L708-L712"
+  - "vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/config.py#L514-L530"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

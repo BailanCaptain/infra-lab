@@ -1,0 +1,39 @@
+layout: figure
+id: plugin-registration-flow
+caption: 以单机四卡张量并行（TP4）默认独立子进程（spawn）启动为例：1 个前端、1 个引擎核心与 4 个占卡 Worker 各自执行一次通用插件登记；三个入口先补齐全局补丁，模型入口只登记映射。平台组则在各进程首次访问当前平台且缓存为空时懒解析并缓存。
+size: [880, 470]
+frames:
+  - { label: 通用组：各角色进程初始化时各自跑一遍（单机四卡共 6 个核心进程）, at: [16, 62], size: [848, 258] }
+items:
+  - { at: [34, 78], size: [176, 54], text: 前端接口进程 ×1, sub: 解析启动参数时, tone: control }
+  - { at: [34, 158], size: [176, 54], text: 引擎核心进程 ×1, sub: EngineCore 初始化时, tone: control }
+  - { at: [34, 238], size: [176, 54], text: 占卡计算进程 ×4, sub: Worker 初始化时, tone: control }
+  - { at: [256, 158], size: [178, 54], text: 读通用组清单, sub: 进程内防重标记锁死, tone: weight }
+  - { at: [486, 88], size: [180, 54], text: 前三个入口函数, sub: 首行先打全局运行补丁, tone: weight }
+  - { at: [486, 238], size: [180, 54], text: 模型登记入口, sub: 不打补丁，只加映射, tone: weight }
+  - { at: [692, 88], size: [158, 54], text: 登记三类能力, sub: 缓存搬运、加载、采集, tone: weight }
+  - { at: [700, 238], size: [150, 54], text: 模型注册表, sub: 追加架构到类的映射, tone: weight }
+  - { at: [34, 388], size: [176, 54], text: 本进程第一次, sub: 读取当前硬件平台, tone: control }
+  - { at: [256, 388], size: [178, 54], text: 加载并调用平台入口, sub: 仲裁选定类路径字符串, tone: control }
+  - { at: [486, 388], size: [180, 54], text: 按路径导入并建对象, sub: 缓存复用直到进程退出, tone: control }
+links:
+  - { from: [210, 105], to: [256, 178], via: [[233, 105], [233, 178]], tone: weight }
+  - { from: [210, 185], to: [256, 185], tone: weight }
+  - { from: [210, 265], to: [256, 192], via: [[233, 265], [233, 192]], tone: weight }
+  - { from: [434, 185], to: [486, 115], via: [[460, 185], [460, 115]], tone: weight }
+  - { from: [434, 185], to: [486, 265], via: [[460, 185], [460, 265]], tone: weight }
+  - { from: [666, 115], to: [692, 115], tone: weight }
+  - { from: [666, 265], to: [700, 265], tone: weight }
+  - { from: [210, 415], to: [256, 415], tone: control }
+  - { from: [434, 415], to: [486, 415], tone: control }
+dividers:
+  - { from: [16, 344], to: [864, 344], sides: [通用组, 平台组：用到才解析] }
+texts:
+  - { at: [16, 26], text: 两组入口的触发时机不同：一组进程初始化就执行，一组首次访问才懒解析, size: 15, strong: true }
+  - { at: [692, 160], text: 先保证本进程补丁就位, note: true }
+  - { at: [486, 322], text: 只登记映射，此时不建网络层也不读权重, note: true }
+  - { at: [692, 388], text: 平台对象仅留在本进程, note: true }
+pins:
+  - { source: 'vllm@ced6857a:vllm/plugins/__init__.py#L77-L91', symbols: [load_general_plugins] }
+  - { source: 'vllm@ced6857a:vllm/platforms/__init__.py#L289-L319', symbols: [current_platform] }
+  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L52-L70', symbols: [_ensure_global_patch] }

@@ -1,0 +1,179 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 656" width="900" height="656" role="img" aria-label="PagedAttention 分页注意力机制纯矢量路由图：左侧请求 A（3 个连续逻辑块）与请求 B（2 个连续逻辑块）经中央整数块表 BLOCK TABLE 形成 5 条独立完整映射路径，转接到右侧 6 槽位 HBM KV 物理块池；其中 A0 与 B0 经各自独立端口共指 0 号共享前缀物理块（ref_cnt=2），A1、B1、A2 离散落入 2、3、5 号物理块，1 号与 4 号为空闲块" font-family="var(--font-sans)">
+  <title>PagedAttention 分页寻址与前缀共享：连续逻辑块 → 整数块表 5 路独立映射 → 离散等长物理块池（ref_cnt=2 零拷贝共享）</title>
+  <desc>关联源码符号：BlockPool, free_block_queue, null_block, get_new_blocks, touch, free_blocks, ref_cnt, allocate_slots, block_size</desc>
+
+  <defs>
+    <marker id="pa-arr-plum" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="pa-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#087f73"/>
+    </marker>
+    <marker id="pa-arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#c78300"/>
+    </marker>
+    <marker id="pa-arr-cobalt" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#4c65b6"/>
+    </marker>
+  </defs>
+
+  <!-- Header Strip -->
+  <text x="16" y="27" font-size="16" font-weight="700" fill="#17211f">PagedAttention 块表寻址：拆开连续逻辑顺序与离散物理显存（示意 block_size = 4）</text>
+  <line x1="16" y1="40" x2="884" y2="40" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- Column Headers -->
+  <circle cx="28" cy="63" r="12" fill="#0b5d54"/>
+  <text x="28" y="68" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">1</text>
+  <text x="46" y="68" font-size="15" font-weight="700" fill="#17211f">请求侧连续逻辑块</text>
+
+  <circle cx="336" cy="63" r="12" fill="#8a5600"/>
+  <text x="336" y="68" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">2</text>
+  <text x="354" y="68" font-size="15" font-weight="700" fill="#17211f">整数块表 BLOCK TABLE</text>
+
+  <circle cx="622" cy="63" r="12" fill="#3a4f93"/>
+  <text x="622" y="68" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">3</text>
+  <text x="640" y="68" font-size="15" font-weight="700" fill="#17211f">HBM 等长物理块池（6 槽示意）</text>
+
+  <!-- ==================== LEFT COLUMN: LOGICAL VIEW (REQ A: 3 BLOCKS, REQ B: 2 BLOCKS) ==================== -->
+  <g id="logical-column">
+    <!-- Request A Card (3 logical blocks) -->
+    <rect x="16" y="84" width="260" height="242" rx="6" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
+    <text x="28" y="108" font-size="14.5" font-weight="700" fill="#17211f">请求 A · 连续逻辑视角（9 词）</text>
+
+    <rect x="28" y="120" width="236" height="56" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
+    <text x="40" y="143" font-size="14" font-weight="700" fill="#7a3a6a">逻辑块 A0（满 4/4 格）</text>
+    <text x="40" y="165" font-size="14" fill="#4d5652">公共系统提示词前缀</text>
+
+    <rect x="28" y="186" width="236" height="56" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+    <text x="40" y="209" font-size="14" font-weight="700" fill="#065f56">逻辑块 A1（满 4/4 格）</text>
+    <text x="40" y="231" font-size="14" fill="#4d5652">请求 A 私有历史</text>
+
+    <rect x="28" y="252" width="236" height="60" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+    <text x="40" y="275" font-size="14" font-weight="700" fill="#936300">逻辑块 A2（尾块 1/4 格）</text>
+    <text x="40" y="299" font-size="14" fill="#4d5652">余 3 空位（≤ block_size − 1）</text>
+
+    <!-- Request B Card (2 logical blocks) -->
+    <rect x="16" y="344" width="260" height="188" rx="6" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="28" y="368" font-size="14.5" font-weight="700" fill="#17211f">请求 B · 连续逻辑视角（6 词）</text>
+
+    <rect x="28" y="382" width="236" height="56" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
+    <text x="40" y="405" font-size="14" font-weight="700" fill="#7a3a6a">逻辑块 B0（满 4/4 格）</text>
+    <text x="40" y="427" font-size="14" fill="#4d5652">同款公共提示词前缀</text>
+
+    <rect x="28" y="448" width="236" height="68" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
+    <text x="40" y="473" font-size="14" font-weight="700" fill="#3a4f93">逻辑块 B1（尾块 2/4 格）</text>
+    <text x="40" y="498" font-size="14" fill="#4d5652">各自私有续写 · 余 2 空位</text>
+  </g>
+
+  <!-- ==================== CENTER COLUMN: INTEGER BLOCK TABLE ==================== -->
+  <g id="block-table-column">
+    <rect x="324" y="84" width="194" height="448" rx="6" fill="#fbfaf6" stroke="#c78300" stroke-width="1.6"/>
+    <text x="336" y="108" font-size="14.5" font-weight="700" fill="#17211f">请求 A 块表 [0, 2, 5]</text>
+
+    <rect x="334" y="124" width="174" height="48" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+    <text x="421" y="153" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#7a3a6a">逻辑 0 → 物理 #0</text>
+
+    <rect x="334" y="190" width="174" height="48" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+    <text x="421" y="219" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#065f56">逻辑 1 → 物理 #2</text>
+
+    <rect x="334" y="258" width="174" height="48" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+    <text x="421" y="287" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#936300">逻辑 2 → 物理 #5</text>
+
+    <line x1="336" y1="334" x2="506" y2="334" stroke="#d8d8cf" stroke-width="1.2"/>
+    <text x="336" y="368" font-size="14.5" font-weight="700" fill="#17211f">请求 B 块表 [0, 3]</text>
+
+    <rect x="334" y="386" width="174" height="48" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+    <text x="421" y="415" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#7a3a6a">逻辑 0 → 物理 #0</text>
+
+    <rect x="334" y="458" width="174" height="48" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+    <text x="421" y="487" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#3a4f93">逻辑 1 → 物理 #3</text>
+  </g>
+
+  <!-- ==================== RIGHT COLUMN: 6-BAY HBM KV BLOCK POOL ==================== -->
+  <g id="hbm-pool-column">
+    <rect x="608" y="84" width="276" height="448" rx="6" fill="#f5f2ea" stroke="#4c65b6" stroke-width="1.6"/>
+
+    <!-- Bay 0: Shared Prefix Block (2 distinct ports!) -->
+    <rect x="620" y="98" width="252" height="64" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="2.2"/>
+    <text x="632" y="123" font-size="14" font-weight="700" fill="#7a3a6a">物理块 #0 · 共享</text>
+    <rect x="774" y="106" width="90" height="24" rx="4" fill="#7a3a6a"/>
+    <text x="819" y="123" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#ffffff">ref_cnt=2</text>
+    <text x="632" y="150" font-size="14" fill="#4d5652">双请求独立端口共指（零拷贝）</text>
+
+    <!-- Bay 1: Empty Free Block -->
+    <rect x="620" y="172" width="252" height="58" rx="5" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 3"/>
+    <text x="632" y="196" font-size="14" font-weight="700" fill="#66716d">物理块 #1 · 空闲待借</text>
+    <text x="632" y="219" font-size="14" fill="#66716d">位于 free_block_queue</text>
+
+    <!-- Bay 2: Req A Block 1 -->
+    <rect x="620" y="240" width="252" height="58" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+    <text x="632" y="264" font-size="14" font-weight="700" fill="#065f56">物理块 #2 · A1 私有满块</text>
+    <text x="632" y="287" font-size="14" fill="#4d5652">ref_cnt = 1 · 4/4 已写满</text>
+
+    <!-- Bay 3: Req B Tail Block 1 -->
+    <rect x="620" y="308" width="252" height="58" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
+    <text x="632" y="332" font-size="14" font-weight="700" fill="#3a4f93">物理块 #3 · B1 私有尾块</text>
+    <text x="632" y="355" font-size="14" fill="#4d5652">ref_cnt = 1 · 已用 2/4 格</text>
+
+    <!-- Bay 4: Empty Free Block -->
+    <rect x="620" y="376" width="252" height="58" rx="5" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 3"/>
+    <text x="632" y="400" font-size="14" font-weight="700" fill="#66716d">物理块 #4 · 空闲待借</text>
+    <text x="632" y="423" font-size="14" fill="#66716d">散落空块无需相邻即可分配</text>
+
+    <!-- Bay 5: Req A Tail Block 2 -->
+    <rect x="620" y="444" width="252" height="64" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+    <text x="632" y="469" font-size="14" font-weight="700" fill="#936300">物理块 #5 · A2 私有尾块</text>
+    <text x="632" y="494" font-size="14" fill="#4d5652">ref_cnt = 1 · 已用 1/4（余 3 空）</text>
+  </g>
+
+  <!-- ==================== BOTTOM MECHANISM INVARIANTS ==================== -->
+  <g id="bottom-invariants">
+    <rect x="16" y="548" width="422" height="94" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+    <circle cx="36" cy="572" r="12" fill="#0b5d54"/>
+    <text x="36" y="577" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">4</text>
+    <text x="56" y="577" font-size="15" font-weight="700" fill="#17211f">算子直读块表 · 原地跨块寻址</text>
+    <text x="28" y="604" font-size="14" fill="#4d5652">Attention 按块表直接在 #0 → #2 → #5 上跨块读取</text>
+    <text x="28" y="628" font-size="14" fill="#4d5652">绝不把离散物理块重拷拼成连续大张量</text>
+
+    <rect x="462" y="548" width="422" height="94" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+    <circle cx="482" cy="572" r="12" fill="#3a4f93"/>
+    <text x="482" y="577" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">5</text>
+    <text x="502" y="577" font-size="15" font-weight="700" fill="#17211f">零外部碎片 · 末块空位严格有界</text>
+    <text x="474" y="604" font-size="14" fill="#4d5652">等长物理块随借随还，块间外部夹缝彻底消失</text>
+    <text x="474" y="628" font-size="14" fill="#4d5652">内部未用空位仅留各请求尾块（≤ block_size − 1）</text>
+  </g>
+
+  <!-- ==================== 5 UNBROKEN ROUTING PATHS (DRAWN TOPMOST, ZERO OCCLUSION) ==================== -->
+  <g id="routing-wires">
+    <!-- Left Logical Blocks -> Block Table Rows -->
+    <line x1="264" y1="148" x2="328" y2="148" stroke="#9a4b86" stroke-width="2" marker-end="url(#pa-arr-plum)"/>
+    <line x1="264" y1="214" x2="328" y2="214" stroke="#087f73" stroke-width="2" marker-end="url(#pa-arr-teal)"/>
+    <line x1="264" y1="282" x2="328" y2="282" stroke="#c78300" stroke-width="2" marker-end="url(#pa-arr-amber)"/>
+    <line x1="264" y1="410" x2="328" y2="410" stroke="#9a4b86" stroke-width="2" marker-end="url(#pa-arr-plum)"/>
+    <line x1="264" y1="482" x2="328" y2="482" stroke="#4c65b6" stroke-width="2" marker-end="url(#pa-arr-cobalt)"/>
+
+    <!-- Wire 1: A[0] -> Physical Block #0 Port A (y=116) -->
+    <path d="M 508 148 L 534 148 L 534 116 L 614 116" fill="none" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#pa-arr-plum)"/>
+
+    <!-- Wire 2: A[1] -> Physical Block #2 Port (y=269) -->
+    <path d="M 508 214 L 566 214 L 566 269 L 614 269" fill="none" stroke="#087f73" stroke-width="2.2" marker-end="url(#pa-arr-teal)"/>
+
+    <!-- Wire 3: A[2] -> Physical Block #5 Port (y=476) -->
+    <path d="M 508 282 L 580 282 L 580 476 L 614 476" fill="none" stroke="#c78300" stroke-width="2.2" marker-end="url(#pa-arr-amber)"/>
+
+    <!-- Wire 4: B[0] -> Physical Block #0 Port B (y=146) with crisp knockout bridge -->
+    <path d="M 508 410 L 550 410 L 550 146 L 614 146" fill="none" stroke="#fbfaf6" stroke-width="6.5"/>
+    <path d="M 508 410 L 550 410 L 550 146 L 614 146" fill="none" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#pa-arr-plum)"/>
+
+    <!-- Wire 5: B[1] -> Physical Block #3 Port (y=337) with crisp knockout bridge -->
+    <path d="M 508 482 L 594 482 L 594 337 L 614 337" fill="none" stroke="#fbfaf6" stroke-width="6.5"/>
+    <path d="M 508 482 L 594 482 L 594 337 L 614 337" fill="none" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#pa-arr-cobalt)"/>
+
+    <!-- Explicit Destination Port Sockets on Physical Bays (2 separate ports on Block #0!) -->
+    <circle cx="620" cy="116" r="4.2" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
+    <circle cx="620" cy="146" r="4.2" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
+    <circle cx="620" cy="269" r="4.2" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+    <circle cx="620" cy="337" r="4.2" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+    <circle cx="620" cy="476" r="4.2" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  </g>
+</svg>

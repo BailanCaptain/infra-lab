@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 536" width="1160" height="536" role="img" aria-label="RecomputeScheduler D 节点续块失败三路决策漏斗与 64=60+4 预算挤压比例条蓝图" font-family="var(--font-sans)">
+  <title>RecomputeScheduler D 节点续块失败三路决策树与 64=60+4 预算挤压比例条</title>
+  <desc>RecomputeScheduler, _preempt_or_recompute, update_state_before_preempt, _finish_recomputed_request, FINISHED_ABORTED, recompute_scheduler_enable, PreemptOffloadConnector</desc>
+  <defs>
+    <marker id="rs1-arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L9 5L0 8.5z" fill="#17211f"/></marker>
+    <marker id="rs1-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L9 5L0 8.5z" fill="#087f73"/></marker>
+    <marker id="rs1-arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L9 5L0 8.5z" fill="#c78300"/></marker>
+    <marker id="rs1-arr-danger" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L9 5L0 8.5z" fill="#b54237"/></marker>
+  </defs>
+
+  <!-- Section 1: 3-Way Decision Funnel -->
+  <circle cx="28" cy="26" r="12" fill="#4c65b6"/>
+  <text x="28" y="30.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
+  <text x="48" y="32" font-size="16.5" font-weight="700" fill="#17211f">解码节点续块失败（allocate_slots 返回空）三路决策树（v0.30.0–main 四版本）</text>
+
+  <!-- Step 1: Pending frees guard (left) + Stop branch (right) -->
+  <rect x="16" y="50" width="756" height="46" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="394" y="78" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">前置守门：检查待释放块与即时可还块 → 按优先级策略选出请求</text>
+
+  <line x1="772" y1="73" x2="824" y2="73" stroke="#66716d" stroke-width="1.8" marker-end="url(#rs1-arr-ink)"/>
+  <rect x="830" y="50" width="314" height="46" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="987" y="78" text-anchor="middle" font-size="13.5" font-weight="700" fill="#4d5652">无即时可还块 → 停止本轮抢占</text>
+
+  <!-- Step 2: Connector hook query (centered at x=580) -->
+  <path d="M394 96 V108 H580 V118" fill="none" stroke="#17211f" stroke-width="1.8" marker-end="url(#rs1-arr-ink)"/>
+  <rect x="230" y="122" width="700" height="46" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="580" y="150" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">询问 update_state_before_preempt(req, blocks, computed)（异常捕获按失败）</text>
+
+  <!-- 3 Branch Arrows -->
+  <path d="M380 168 V186 H196 V202" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#rs1-arr-teal)"/>
+  <line x1="580" y1="168" x2="580" y2="202" stroke="#c78300" stroke-width="2" marker-end="url(#rs1-arr-amber)"/>
+  <path d="M780 168 V186 H964 V202" fill="none" stroke="#b54237" stroke-width="2" marker-end="url(#rs1-arr-danger)"/>
+
+  <!-- Branch A: Offload -->
+  <rect x="16" y="208" width="360" height="132" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="32" y="233" font-size="14.5" font-weight="700" fill="#065f56">路线 A · 主机卸载（返回 True）</text>
+  <rect x="32" y="246" width="328" height="32" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="196" y="267" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">显存块 ──拷往主机──▶ 宿主机内存</text>
+  <text x="32" y="300" font-size="13.5" fill="#17211f">还显存块、排回等待队首</text>
+  <text x="32" y="324" font-size="13.5" font-weight="700" fill="#065f56">步内禁新 · 排回搬回免重算</text>
+
+  <!-- Branch B: Return to P -->
+  <rect x="400" y="208" width="360" height="132" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="416" y="233" font-size="14.5" font-weight="700" fill="#936300">路线 B · 退回 P（False / 无卸载）</text>
+  <rect x="416" y="246" width="328" height="32" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="580" y="267" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">结束请求 → 发 STOP + recomputed 帧</text>
+  <text x="416" y="300" font-size="13.5" fill="#17211f">本步禁新，不走本地重算</text>
+  <text x="416" y="324" font-size="13.5" font-weight="700" fill="#936300">代理拼「原问题+已生成」投 P</text>
+
+  <!-- Branch C: Fine-grained TP Abort -->
+  <rect x="784" y="208" width="360" height="132" rx="9" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="800" y="233" font-size="14.5" font-weight="700" fill="#8f3229">路线 C · 细粒度 TP 直接中止</text>
+  <rect x="800" y="246" width="328" height="32" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="964" y="267" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">输出/前馈投影 (oproj/mlp) 分片 &gt; 1</text>
+  <text x="800" y="300" font-size="13.5" fill="#17211f">启动强制配 PreemptOffload</text>
+  <text x="800" y="324" font-size="13.5" font-weight="700" fill="#8f3229">保存失败直置 FINISHED_ABORTED</text>
+
+  <!-- Divider -->
+  <line x1="16" y1="358" x2="1144" y2="358" stroke="#d8d8cf" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- Section 2: D-Budget Squeeze Proportional Bar (64 = 60 + 4) -->
+  <circle cx="28" cy="386" r="12" fill="#b54237"/>
+  <text x="28" y="390.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
+  <text x="48" y="392" font-size="16.5" font-weight="700" fill="#17211f">对照：为何不能在 D 本机重算？64 位置预算被 15 条 Decode 挤到只剩 4 位</text>
+
+  <!-- Exact proportional bar: total 1128px = 64 tokens -> 60 tokens = 1057px, 4 tokens = 71px -->
+  <rect x="16" y="412" width="1055" height="40" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="543" y="437" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">其余 15 条在线 Decode 请求占满：15 × (1 + 3 草稿) = 60 个位置 / 步（93.75%）</text>
+
+  <rect x="1073" y="412" width="71" height="40" rx="4" fill="#b54237" fill-opacity="0.24" stroke="#b54237" stroke-width="1.6"/>
+  <text x="1108" y="437" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">余 4</text>
+
+  <!-- Consequence & Scope bar -->
+  <rect x="16" y="468" width="1128" height="54" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="34" y="490" font-size="13.5" font-weight="700" fill="#8f3229">本机重算 6,400 个位置需 6,400 ÷ 4 = 1,600 步（关闭分块预填充甚至无法接纳）</text>
+  <text x="34" y="512" font-size="13" fill="#4d5652">仅预填充/解码分离的解码节点启用（预填充误开告警关闭，混部报错异常）；与 DyntraLB 组 4 专用类，防排后调度器静默覆写。</text>
+</svg>

@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 536" width="900" height="536" role="img" aria-label="NPUPlatform 两条启动时间线：早于设备初始化拒答显存回落 2048，以及汇总配置阶段的校验拦截与五处就地改写" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>NPUPlatform 两条启动时间线：T1 拒答显存回落 2048，T2 就地改写级联</title>
+  <desc>Timeline T1 shows early parameter parsing querying total memory before torch_npu initialization, falling back to 2048 tier through two independent user gates; Timeline T2 shows check_and_update_config pre-checks and five in-place config mutations.</desc>
+  <defs>
+    <marker id="np-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#b54237"/></marker>
+    <marker id="np-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#c78300"/></marker>
+    <marker id="np-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
+    <marker id="np-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#66716d"/></marker>
+  </defs>
+
+  <!-- TIMELINE T1: Early arg parsing budget fallback -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">① 时间线一（参数解析阶段，早于加速卡初始化）：拒答总显存 → 默认单步预算落回 2048</text>
+
+  <!-- Step T1.1 -->
+  <rect x="16" y="42" width="220" height="114" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="28" y="68" font-size="14" font-weight="700" fill="#8f3229">询问单卡总显存被拒</text>
+  <text x="28" y="92" font-size="12.5" fill="#4d5652" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">get_device_total_memory</text>
+  <text x="28" y="116" font-size="13" fill="#8f3229" font-weight="600">此时未初始化，主动抛异常</text>
+  <text x="28" y="140" font-size="13" fill="#66716d">避免提前拉起底层设备库</text>
+
+  <line x1="236" y1="99" x2="262" y2="99" stroke="#b54237" stroke-width="1.8" marker-end="url(#np-arr-r)"/>
+
+  <!-- Step T1.2 -->
+  <rect x="268" y="42" width="246" height="114" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="280" y="68" font-size="14" font-weight="700" fill="#936300">上游吞错按 0 字节挑小档</text>
+  <rect x="280" y="80" width="110" height="32" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="335" y="101" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">在线服务：2048</text>
+  <rect x="396" y="80" width="106" height="32" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="449" y="101" text-anchor="middle" font-size="13" fill="#4d5652">离线库：8192</text>
+  <text x="280" y="138" font-size="12.5" fill="#66716d">特例支路：批式数据并行混合专家取 256</text>
+
+  <!-- Fork to 2 Independent User Gates -->
+  <path d="M514 78 H558" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#np-arr-t)"/>
+  <path d="M514 126 H558" fill="none" stroke="#c78300" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#np-arr-a)"/>
+
+  <!-- Gate A: Explicit -->
+  <rect x="564" y="42" width="320" height="54" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="578" y="65" font-size="14" font-weight="700" fill="#065f56">闸门 A · 命令显式传入 → 原值直通</text>
+  <text x="578" y="86" font-size="13" fill="#4d5652">例如显式写 8192，小档起点不会覆盖它</text>
+
+  <!-- Gate B: Omitted -->
+  <rect x="564" y="104" width="320" height="52" rx="7" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
+  <text x="578" y="127" font-size="14" font-weight="700" fill="#17211f">闸门 B · 省略该参数 → 填起点再加减</text>
+  <text x="578" y="148" font-size="12.5" fill="#4d5652">吞吐模式翻倍 / 关分块抬升 / 并发×长度收窄</text>
+
+  <!-- Note bar under T1 -->
+  <text x="16" y="182" font-size="13" fill="#66716d">注：v0.30.0 起实行守卫式查询（加速卡初始化完成后即可读真实总显存），但解析参数早于初始化，未传预算的在线服务仍落 2048</text>
+
+  <!-- Divider -->
+  <line x1="16" y1="200" x2="884" y2="200" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- TIMELINE T2: check_and_update_config -->
+  <text x="16" y="228" font-size="16" font-weight="700" fill="#17211f">② 时间线二（汇总配置构造后段）：前置体检拦截 + 五处常见“就地改写”</text>
+
+  <!-- Rail Top: 3 Pre-check Steps -->
+  <rect x="16" y="244" width="254" height="62" rx="7" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
+  <text x="28" y="268" font-size="14" font-weight="700" fill="#17211f">1. 两道早退与运行器代际</text>
+  <text x="28" y="292" font-size="12.5" fill="#4d5652">v0.30.0 默认一代；v0.32.0rc 切二代</text>
+
+  <line x1="270" y1="275" x2="296" y2="275" stroke="#66716d" stroke-width="1.7" marker-end="url(#np-arr-g)"/>
+
+  <rect x="302" y="244" width="292" height="62" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="314" y="268" font-size="14" font-weight="700" fill="#8f3229">2. 七项前置组合校验与量化识别</text>
+  <text x="314" y="292" font-size="12.5" fill="#4d5652">例如一代运行器禁用预填充上下文并行</text>
+
+  <line x1="594" y1="275" x2="620" y2="275" stroke="#66716d" stroke-width="1.7" marker-end="url(#np-arr-g)"/>
+
+  <rect x="626" y="244" width="258" height="62" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="638" y="268" font-size="14" font-weight="700" fill="#936300">3. 清理冲突项并建昇腾配置</text>
+  <text x="638" y="292" font-size="12.5" fill="#4d5652">重置 GPU 专属项 → 发布进程单例</text>
+
+  <!-- 5 In-Place Mutation Before -> After Cards -->
+  <text x="16" y="334" font-size="14.5" font-weight="700" fill="#065f56">随后同一次调用内执行五处“就地改写”（命令里写的值 ≠ 最终跑起来的值）：</text>
+
+  <!-- Mutation 1: block_size -->
+  <rect x="16" y="348" width="276" height="80" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="28" y="372" font-size="14" font-weight="700" fill="#3a4f93">缓存块长对齐（block_size）</text>
+  <text x="28" y="396" font-size="13" fill="#17211f" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">16 → 128</text>
+  <text x="104" y="396" font-size="13" fill="#4d5652">（普通模型强归 128）</text>
+  <text x="28" y="418" font-size="13" font-weight="700" fill="#3a4f93">混合注意力模型豁免，保留原块长</text>
+
+  <!-- Mutation 2: worker_cls -->
+  <rect x="312" y="348" width="276" height="80" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="324" y="372" font-size="14" font-weight="700" fill="#065f56">自动指派单卡执行器（Worker）</text>
+  <text x="324" y="396" font-size="13" fill="#17211f" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">auto → NPUWorker</text>
+  <text x="324" y="418" font-size="12.5" fill="#4d5652">按硬件档案切 310P 或 Xlite 子类</text>
+
+  <!-- Mutation 3: compile & graph -->
+  <rect x="608" y="348" width="276" height="80" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="620" y="372" font-size="14" font-weight="700" fill="#936300">编译后端与执行图独立控制</text>
+  <text x="620" y="396" font-size="13" fill="#17211f" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">use_inductor → False</text>
+  <text x="620" y="418" font-size="12.5" fill="#4d5652">仅关默认编译路，仍可跑昇腾执行图</text>
+
+  <!-- Mutation 4: cache_dtype -->
+  <rect x="16" y="442" width="424" height="78" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="30" y="466" font-size="14" font-weight="700" fill="#7a3a6a">KV 缓存精度与芯片硬件能力守门</text>
+  <text x="30" y="490" font-size="13" fill="#4d5652">开启 8 位浮点（FP8）缓存时，断言芯片档案支持 FP8 注意力</text>
+  <text x="30" y="510" font-size="12.5" fill="#7a3a6a">Ascend 950（A5）放行；A2/A3/310P 在启动期直接拦截</text>
+
+  <!-- Mutation 5: PD role checks -->
+  <rect x="460" y="442" width="424" height="78" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="474" y="466" font-size="14" font-weight="700" fill="#8f3229">预填充 / 解码分离（PD）角色收口</text>
+  <text x="474" y="490" font-size="13" fill="#4d5652">预填充节点开重算调度会打告警并静默重置为关闭</text>
+  <text x="474" y="510" font-size="12.5" fill="#8f3229">均衡调度禁止显式指定单边角色；混合模型禁重算恢复</text>
+</svg>

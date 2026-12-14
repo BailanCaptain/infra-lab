@@ -1,0 +1,10 @@
+mode: native-svg
+id: paged-attention-specimen-qwen3-blocks
+caption: >-
+  严格按 1:1 真实二维面积绘制的单物理块显存体积对照（block_size = 128，BF16）：横宽严格对应本卡 KV 头数（8 头 : 4 头 : 1 头），纵高严格对应层数（36 层 : 48 层 : 48 层），实心色块面积精确呈现 18 MiB : 12 MiB : 3 MiB（6 : 4 : 1）的单块占用比例及 10 GiB 预算下的可借块数。
+size: [880, 344]
+pins:
+  - source: vllm@ced6857a:vllm/v1/kv_cache_interface.py#L479-L525
+    symbols: [AttentionSpec, num_kv_heads, head_size, page_size_bytes]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L109-L152
+    symbols: [get_kv_cache_shape, get_supported_kernel_block_sizes]

@@ -1,0 +1,16 @@
+mode: native-svg
+id: deepseek-serving-case-fig-topology-compare
+caption: >-
+  DeepSeek 生产 E/P/D + 3FS 分离拓扑与 vLLM-Ascend 跨代硬件（Atlas A2 / Atlas A3 / 昇腾 950DT）演进图：上半对照 DeepInfer 生产形态（图像编码单卡、预填充池 2–8 卡专家/数据并行四层按长度分流、逐字解码池 64–128 卡双维分流与 3FS 分页全局历史 + 本机滑窗），下半呈现 v0.30.0 到 main 三代昇腾硬件配方演进及统一收敛至二代模型运行器与 Mooncake/Memcache 缓存池路径。
+size: [900, 480]
+pins:
+  - source: 'vllm-ascend@c09d3e20:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L65'
+    symbols:
+      - DeepSeek-V4.1-Flash
+  - source: 'vllm-ascend@9228f19e:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L70'
+    symbols:
+      - DeepSeek-V4.1-Flash
+      - V2
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L1-L55'
+    symbols:
+      - uses_a5_packed_cache

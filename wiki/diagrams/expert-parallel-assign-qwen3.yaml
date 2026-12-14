@@ -1,0 +1,10 @@
+mode: native-svg
+id: expert-parallel-assign-qwen3
+caption: >-
+  Qwen3-30B-A3B 的 128 个路由专家均分在 EP=4 四张卡上（每卡 32 个完整专家、0 个共享专家）：以 rank 0 上一个 token 选出 {E5, E19, E37, E48, E60, E99, E112, E124} 为示意，本地直接算 rank 0 的 2 个，逻辑目的卡仅含 rank 1 与 rank 3 各 3 份；rank 2 对本 token 承担 0 份本地专家计算（点对点/MC2 派发下收到 0 载荷；A2 EP=4 走 AllGather 路径则先汇聚再本地过滤），全 4 卡均须参加同轮 EP 集合通信。
+size: [900, 526]
+pins:
+  - source: vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L130-L215
+    symbols: [Qwen3MoeSparseMoeBlock, FusedMoEFactory, renormalize]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L227-L335
+    symbols: [token_dispatch, token_combine]

@@ -1,0 +1,53 @@
+pageId: paged-attention
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  昇腾侧 128 标准块长、A5 C8_MXFP 512 块长护栏与 BlockPool 双向队列 LIFO/LRU 归还语义在四版本间保持稳定；上游 CacheConfig 默认块长自 v0.34.0 起由 16 提升至 64，但昇腾未显式传参时仍统一由平台接管为 128。
+matrix:
+  - aspect: 上游 `CacheConfig` 基准默认块长
+    cells:
+      releases/v0.30.0: "`DEFAULT_BLOCK_SIZE = 16`，通过 `user_specified_block_size` 区分用户显式传参 [C1]"
+      releases/v0.32.0rc: "`DEFAULT_BLOCK_SIZE = 16`，新增 `effective_attention_block_size` 记录实际生效块长 [C4]"
+      releases/v0.34.0: "**基准提升为 `DEFAULT_BLOCK_SIZE = 64`**（昇腾未传参仍由平台接管为 `128`）[C6]"
+      main: "维持 `DEFAULT_BLOCK_SIZE = 64`（昇腾未传参仍接管为 `128`）"
+  - aspect: 昇腾 `refresh_block_size` 与 `C8_MXFP 512` 护栏
+    cells:
+      releases/v0.30.0: "按序校验 A5 `C8_MXFP`（`512` 倍数）、`deepseek_v4`（`32/64/128`）、hybrid 放行，以及常规开启 APC/分块/`xlite` 回落 `128` [C2]"
+      releases/v0.32.0rc: "延续四路对齐与 `A5_C8_MXFP_KV_CACHE_BLOCK_SIZE = 512` 自动抬升及 `ValueError` 护栏"
+      releases/v0.34.0: "延续四路对齐与 `512` / `128` 护栏 [C7]"
+      main: "同 `v0.34.0`，延续四路对齐与全部护栏"
+  - aspect: 昇腾内核块长接口与缓存轴序
+    cells:
+      releases/v0.30.0: "`get_supported_kernel_block_sizes()` 返回 `[128]`（特定 FP8 模型含 `[64, 128]`）；支持 `VLLM_KV_CACHE_LAYOUT` 切换 `LBHNC`/`HND` [C3]"
+      releases/v0.32.0rc: "签名扩展为 `get_supported_kernel_block_sizes(kv_cache_spec=None)`，标准路径仍为 `[128]`，轴序切换不变 [C5]"
+      releases/v0.34.0: "延续 `kv_cache_spec` 可选签名与 `LBHNC`/`HND` 轴序切换"
+      main: "同 `v0.34.0`"
+  - aspect: "`BlockPool` 借还队列与 `using_paged_attention` 门控"
+    cells:
+      releases/v0.30.0: "`null_block` 占 `0` 号块，`free_blocks` 无哈希插队头、带哈希挂队尾，`unpin_blocks` 支持延迟复用；`using_paged_attention` 仅作特定纯 decode 调优分支"
+      releases/v0.32.0rc: "延续同一 `BlockPool` 双端归还语义与 `using_paged_attention` 门控"
+      releases/v0.34.0: "延续同一 `BlockPool` 队列语义与 `using_paged_attention` 门控"
+      main: "延续同一 `BlockPool` 队列语义与 `using_paged_attention` 门控 [C8]"
+notes: |
+  ### 升级关注点
+  - 上游在 `v0.34.0` 将 GPU 默认块长从 `16` 调高至 `64`，但在昇腾 NPU 上，`refresh_block_size` 与 `AscendAttentionBackend` 依然稳定收口到 `128`（`mxfp8` 自动抬升至 `512`），部署脚本无需因上游默认值变更而手写 `--block-size`。
+  - 开启 `--kv-cache-dtype mxfp8` 时请省略 `--block-size` 或显式传入 `512` 的整数倍，切勿沿用 `--block-size 128` 导致启动期抛 `ValueError`。
+sources:
+  - "vllm@ced6857a:vllm/config/cache.py#L71-L80"
+  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1446-L1554"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L109-L152"
+  - "vllm@5df63a72:vllm/config/cache.py#L72-L85"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/attention_v1.py#L115-L160"
+  - "vllm@62d4bc3c:vllm/config/cache.py#L185-L198"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1528-L1625"
+  - "vllm@65ada0c4:vllm/v1/core/block_pool.py#L790-L830"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

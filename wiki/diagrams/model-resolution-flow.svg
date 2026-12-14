@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 580" width="900" height="580" role="img" aria-label="模型结构配置、执行代码、权重分片与分词器的四项独立解析路径及在词向量查表处的汇合约定" font-family="var(--font-sans)">
+<title>模型四要素解析与职责汇合：get_config、resolve_model_cls、权重加载与分词器</title>
+<desc>顶部为模型仓库/本地目录来源；左侧链依次通过 get_config 解析结构配置、resolve_model_cls 选定执行实现、Worker 第③步构造参数并按 --load-format 加载权重分片及按条件做布局后处理；右侧链在主机入口通过 cached_tokenizer_from_config 生成 token 编号并警示错配风险；底部在 embed_tokens 按同一行号约定汇合。</desc>
+<defs>
+  <marker id="mrf-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+  <marker id="mrf-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="mrf-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4d5652"/>
+  </marker>
+</defs>
+
+<text x="16" y="29" font-size="15.5" font-weight="700" fill="#17211f">结构说明、执行代码、数值权重与分词规则：四项独立选择及词向量行号汇合</text>
+
+<!-- Top Source Bar -->
+<rect x="14" y="42" width="872" height="62" rx="9" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.3"/>
+<text x="450" y="66" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">模型来源与 revision（支持独立指定 config 来源、--hf-overrides 与 --tokenizer）</text>
+<text x="450" y="89" text-anchor="middle" font-size="12" fill="#4d5652">本地目录直读 config.json / 权重分片 / tokenizer 文件；远端仓库先查缓存，缺失再访 Hub</text>
+
+<!-- Split Arrows -->
+<line x1="286" y1="104" x2="286" y2="124" stroke="#4d5652" stroke-width="1.7" marker-end="url(#mrf-dark)"/>
+<line x1="734" y1="104" x2="734" y2="124" stroke="#087f73" stroke-width="1.7" marker-end="url(#mrf-teal)"/>
+
+<!-- Left Track: Structure -> Code -> Worker Step 3 Params -> Weights -->
+<!-- Step L1: get_config -->
+<rect x="14" y="126" width="544" height="78" rx="8" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.3"/>
+<circle cx="36" cy="150" r="10" fill="#4d5652"/>
+<text x="36" y="154.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+<text x="54" y="154.5" font-size="13" font-weight="700" fill="#17211f">选择配置类 · get_config（读 config.json 的 model_type）</text>
+<text x="54" y="176" font-size="12" fill="#17211f">查内置登记类或 AutoConfig，拿到层数、隐藏维、头数等结构描述</text>
+<text x="54" y="195" font-size="12" fill="#66716d">边界：可早于 Worker 创建执行；此时尚未实例化网络层或读取任何权重</text>
+
+<line x1="286" y1="204" x2="286" y2="222" stroke="#c78300" stroke-width="1.7" marker-end="url(#mrf-amber)"/>
+
+<!-- Step L2: resolve_model_cls -->
+<rect x="14" y="224" width="544" height="84" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<circle cx="36" cy="248" r="10" fill="#c78300"/>
+<text x="36" y="252.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+<text x="54" y="252.5" font-size="13" font-weight="700" fill="#936300">选择执行实现类 · resolve_model_cls（按 architectures）</text>
+<text x="54" y="274" font-size="12" fill="#17211f">优先命中原生 ModelRegistry（含 vllm-ascend 昇腾注册实现）</text>
+<text x="54" y="295" font-size="12" fill="#4d5652">auto 仅在未登记且通过兼容检查时回退 Transformers；算子报错不自动换后端</text>
+
+<line x1="286" y1="308" x2="286" y2="326" stroke="#c78300" stroke-width="1.7" marker-end="url(#mrf-amber)"/>
+
+<!-- Step L3: Worker Step 3 Parameter Construction -->
+<rect x="14" y="328" width="544" height="68" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+<text x="34" y="353" font-size="13" font-weight="700" fill="#936300">Worker 第③步前半 · 按配置与模型类构造本卡参数空壳</text>
+<text x="34" y="376" font-size="12" fill="#17211f">形状由配置类 + 执行实现 + 张量 TP / 专家 EP 切分共同敲定（--hf-overrides 不改权重）</text>
+
+<line x1="286" y1="396" x2="286" y2="414" stroke="#c78300" stroke-width="1.7" marker-end="url(#mrf-amber)"/>
+
+<!-- Step L4: Load Weights & FRACTAL_NZ Post-processing -->
+<rect x="14" y="416" width="544" height="72" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<circle cx="36" cy="440" r="10" fill="#c78300"/>
+<text x="36" y="444.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+<text x="54" y="444.5" font-size="13" font-weight="700" fill="#936300">选择权重分片并做布局后处理 · load_model</text>
+<text x="54" y="466" font-size="12" fill="#17211f">按 --load-format 读 safetensors/bin/pt，张量名与形状须同加载器一一对应</text>
+<text x="54" y="482" font-size="12" fill="#4d5652">后处理按条件重排布局（如默认仅量化权重转分形排布 FRACTAL_NZ）</text>
+
+<!-- Right Track: Host Entry Tokenizer -->
+<rect x="582" y="126" width="304" height="362" rx="9" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3"/>
+<text x="734" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">文本入口进程（非每张 NPU 各存一份）</text>
+<line x1="598" y1="162" x2="870" y2="162" stroke="#d8d8cf" stroke-width="1.1"/>
+
+<rect x="596" y="174" width="276" height="86" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<circle cx="617" cy="198" r="10" fill="#087f73"/>
+<text x="617" y="202.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+<text x="634" y="202.5" font-size="12.5" font-weight="700" fill="#065f56">初始化分词器</text>
+<text x="734" y="225" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#065f56">cached_tokenizer_from_config</text>
+<text x="734" y="246" text-anchor="middle" font-size="12" fill="#17211f">独立读取 --tokenizer 与修订</text>
+
+<line x1="734" y1="260" x2="734" y2="280" stroke="#087f73" stroke-width="1.7" marker-end="url(#mrf-teal)"/>
+
+<rect x="596" y="282" width="276" height="72" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="734" y="307" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">字符串 → token_ids 整数序列</text>
+<text x="734" y="329" text-anchor="middle" font-size="12" fill="#17211f">只产出离散行号，绝不重排模型权重</text>
+<text x="734" y="346" text-anchor="middle" font-size="12" fill="#66716d">例：训练约定「猫」→ id = 7</text>
+
+<rect x="596" y="368" width="276" height="106" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+<text x="734" y="392" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b54237">错配硬边界警示</text>
+<text x="734" y="415" text-anchor="middle" font-size="12" fill="#17211f">若误换分词器把「猫」编成 id = 12</text>
+<text x="734" y="437" text-anchor="middle" font-size="12" fill="#b54237">即使词表行数（vocab_size）相同也抽错行</text>
+<text x="734" y="459" text-anchor="middle" font-size="12" fill="#66716d">导致词义彻底错乱且无尺寸报错</text>
+
+<!-- Converging Arrows into Bottom Embedding Lookup -->
+<line x1="286" y1="488" x2="286" y2="508" stroke="#c78300" stroke-width="1.8" marker-end="url(#mrf-amber)"/>
+<line x1="734" y1="488" x2="734" y2="508" stroke="#087f73" stroke-width="1.8" marker-end="url(#mrf-teal)"/>
+
+<!-- Bottom Convergence Strip -->
+<rect x="14" y="510" width="872" height="58" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+<text x="450" y="534" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">汇合点：模型按输入 token_id 查 embed_tokens 词向量表并执行逐层前向</text>
+<text x="450" y="556" text-anchor="middle" font-size="12" fill="#17211f">刚性契约：分词器编号语义、config.json 结构超参与训练权重行号约定必须同一真源对齐（本图表达职责依赖，非并发时序）</text>
+</svg>

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 294" width="900" height="294" role="img" aria-label="张量并行双卡行切部分和先归约再激活数值算例图" font-family="var(--font-sans)">
+<title>张量并行（TP）双卡行切部分和算例：先 All-Reduce 相加再过 ReLU 得 [1, 2] vs 反序误得 [2, 3]</title>
+<desc>对比双卡行切部分和 P0=[2,-1] 与 P1=[-1,3] 先经 tensor_model_parallel_all_reduce 相加得 [1,2] 再过 ReLU 得 [1,2]（正确）与各卡先 ReLU 再加误得 [2,3]（错误），说明先列后行法则。</desc>
+<defs>
+  <marker id="tp-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="tp-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#b54237"/>
+  </marker>
+</defs>
+
+<rect x="0" y="0" width="900" height="294" fill="#fbfaf6"/>
+<text x="16" y="29" font-size="16" font-weight="700" fill="#17211f">张量并行（TP）双卡行切部分和算例：为什么不能在归约前做非线性激活？</text>
+
+<!-- Partial Sum vs ReLU Order Numerical Comparison -->
+<rect x="14" y="42" width="872" height="238" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+<text x="28" y="65" font-size="14" font-weight="700" fill="#065f56">数值对照：先 All-Reduce 相加再过 ReLU 得 [1, 2]；各卡先 ReLU 再加误得 [2, 3]</text>
+
+<rect x="28" y="86" width="170" height="62" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="113" y="108" text-anchor="middle" font-size="12.5" font-weight="700" fill="#32478c">卡 0 部分和 P₀</text>
+<text x="113" y="135" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">[ 2, -1 ]</text>
+
+<rect x="28" y="162" width="170" height="62" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="113" y="184" text-anchor="middle" font-size="12.5" font-weight="700" fill="#32478c">卡 1 部分和 P₁</text>
+<text x="113" y="211" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">[ -1, 3 ]</text>
+
+<!-- Correct Path -->
+<rect x="226" y="80" width="646" height="72" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="240" y="101" font-size="12.5" font-weight="700" fill="#065f56">✓ 正确顺序：先跨卡归约补齐完整值，再做逐元素非线性激活</text>
+<rect x="240" y="110" width="210" height="34" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
+<text x="345" y="132" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">全归约 All-Reduce → [1, 2]</text>
+<rect x="468" y="110" width="164" height="34" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+<text x="550" y="132" text-anchor="middle" font-size="12" fill="#17211f">过 ReLU([1, 2])</text>
+<rect x="650" y="110" width="208" height="34" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+<text x="754" y="132" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">正确结果 = [1, 2]</text>
+
+<!-- Wrong Path -->
+<rect x="226" y="160" width="646" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+<text x="240" y="181" font-size="12.5" font-weight="700" fill="#b54237">✗ 错误顺序：误对未加齐的部分和各卡先做 ReLU，正负抵消被截断破坏</text>
+<rect x="240" y="190" width="210" height="34" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+<text x="345" y="212" text-anchor="middle" font-size="12" fill="#8f3229">各卡先 ReLU：[2,0] 与 [0,3]</text>
+<rect x="468" y="190" width="164" height="34" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+<text x="550" y="212" text-anchor="middle" font-size="12" fill="#8f3229">再相加 [2,0] + [0,3]</text>
+<rect x="650" y="190" width="208" height="34" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+<text x="754" y="212" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b54237">误算 [2, 3] ≠ [1, 2]</text>
+
+<g fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#tp-teal)">
+  <path d="M198 117 L224 117"/>
+  <line x1="450" y1="127" x2="466" y2="127"/>
+  <line x1="632" y1="127" x2="648" y2="127"/>
+</g>
+<g fill="none" stroke="#b54237" stroke-width="1.6" marker-end="url(#tp-coral)">
+  <path d="M198 193 L224 193"/>
+  <line x1="450" y1="207" x2="466" y2="207"/>
+  <line x1="632" y1="207" x2="648" y2="207"/>
+</g>
+<text x="28" y="261" font-size="12" font-weight="700" fill="#065f56">先列后行法则：先列切得完整输出列本地激活 → 再行切得部分和 → 末尾经 tensor_model_parallel_all_reduce 一次归约。</text>
+</svg>

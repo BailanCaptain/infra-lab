@@ -1,0 +1,52 @@
+pageId: stair-config-cca9e594a052
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  stair_config 及其 10 个数值子键、默认值、范围校验与 Gloo 回退收紧在四版本间保持稳定；主要演进集中在 v0.32.0rc 起 MRv2 对未知 eplb_config/stair_config 键由报错改为告警过滤，v0.34.0 与 main 彻底移除 MRv1 及 8 个旧 V1 EPLB 键并新增 mode="static" 静态模式（静态模式下不实例化 STAIR）。
+matrix:
+  - aspect: EplbConfig 字段与 V1 旧键演进
+    cells:
+      releases/v0.30.0: "含 8 个 MRv1 旧键 + `load_collection_phase` + `stair_config`（`L298`），MRv1 与 MRv2 并存 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`stair_config` 在 `L305`），仍暂留 8 个 MRv1 旧键声明"
+      releases/v0.34.0: "彻底移除 8 个 V1 EPLB 键（`dynamic_eplb` 等 [v0.34+ 已移除]）；仅留 `load_collection_phase`、`mode`、`stair_config`（`L298`）、`expert_placement_path` [C6]"
+      main: "同 `v0.34.0`"
+  - aspect: MRv2 未知键与旧键校验
+    cells:
+      releases/v0.30.0: "`_validate_eplb_config` 拒收不支持的 `eplb_config` 键，`StairConfig` 的 `extra=\"forbid\"` 拒收拼错子键 [C2]"
+      releases/v0.32.0rc: "`_validate_eplb_config` 改为对不支持的 `eplb_config` 键与未知 `stair_config` 子键打印告警并过滤丢弃；已知子键越界/布尔值仍报错 [C4]"
+      releases/v0.34.0: "延续告警过滤策略，`_V2_EPLB_CONFIG_FIELDS` 扩展为 4 键（新增 `mode`、`expert_placement_path`）；移除 MRv1 分支 [C7]"
+      main: "同 `v0.34.0`"
+  - aspect: STAIR 运行时接入与静态模式边界
+    cells:
+      releases/v0.30.0: "MRv2 下 `AscendEPLBController` 默认接入 `stair` 策略；未显式指定通信器回退 `torch_gloo` 时收紧未配置限额为 `1`"
+      releases/v0.32.0rc: "延续默认 `stair` 策略与 Gloo 回退收紧，`stair.py` 与 `v0.30.0` 一致"
+      releases/v0.34.0: "`mode=\"dynamic\"` 延续默认 `stair` 与 Gloo 回退收紧，`prepare_local_load_stats` 新增 1D `slot_indices` 支持；`mode=\"static\"` 置 `policy=None` 不实例化 STAIR [C8][C10]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，拼错 `stair_config` 子键不会再直接启动报错，而是打 `WARNING` 日志并被静默过滤，调参后务必检查启动日志确认键名生效。
+  - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后，8 个旧 MRv1 EPLB 键（`dynamic_eplb`、`expert_map_path`、`expert_heat_collection_interval`、`algorithm_execution_interval`、`expert_map_record_path`、`num_redundant_experts`、`eplb_policy_type`、`eplb_heat_collection_stage`）已彻底移除；若启用 `eplb_config.mode="static"`，动态 STAIR 规划器不会启动，`stair_config` 不参与运行。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L185-L326"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L961-L1017"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L188-L333"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1099-L1179"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_eplb.py#L152-L240"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L186-L310"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1269-L1348"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_eplb.py#L162-L249"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L286-L312"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L186-L310"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1269-L1348"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

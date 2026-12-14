@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 350" width="900" height="350" role="img" aria-label="身份与 text_config 解包路由图" font-family="var(--font-sans)">
+  <title>身份字段三级回退（architectures → model_type → --hf-overrides）与多模态 text_config 解包路径。</title>
+  <desc>get_config 首选 architectures，漏写时按 model_type 查 MODEL_MAPPING_NAMES 补齐，仍未命中须传 hf_overrides；多模态配置由 get_hf_text_config 提取 text_config 子对象。</desc>
+  <defs>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
+    </marker>
+    <marker id="arrTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="arrRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Upper Track: Architecture Resolution Chain -->
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">A. 模型架构类三级定位链（优先读类名，漏写查内置映射表）</text>
+
+  <rect x="16" y="46" width="180" height="124" rx="8" fill="#ffffff" stroke="#17211f" stroke-width="1.5"/>
+  <text x="28" y="72" font-size="15" font-weight="700" fill="#17211f">顶层 config.json</text>
+  <text x="28" y="98" font-size="14" font-family="var(--font-mono)" font-weight="700" fill="#4c65b6">"architectures"</text>
+  <text x="28" y="124" font-size="14" font-family="var(--font-mono)" font-weight="700" fill="#c78300">"model_type"</text>
+  <text x="28" y="150" font-size="13.5" fill="#4d5652">或 Mistral params</text>
+
+  <!-- Step 1: Primary -->
+  <line x1="196" y1="74" x2="212" y2="74" stroke="#4c65b6" stroke-width="1.7" marker-end="url(#arrBlue)"/>
+  <rect x="216" y="44" width="324" height="60" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="228" y="69" font-size="14.5" font-weight="700" fill="#4c65b6">① 首选 architectures 类名</text>
+  <text x="228" y="93" font-size="12.5" font-family="var(--font-mono)" fill="#17211f">architectures: ["Qwen3ForCausalLM"]</text>
+
+  <!-- Step 2: Fallback model_type -->
+  <path d="M 196 128 L 206 128 L 206 142 L 212 142" fill="none" stroke="#c78300" stroke-width="1.7" stroke-dasharray="5 3" marker-end="url(#arrAmber)"/>
+  <rect x="216" y="112" width="324" height="60" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="228" y="137" font-size="14.5" font-weight="700" fill="#936300">② 漏写按 model_type 回退查表</text>
+  <text x="228" y="161" font-size="12.5" fill="#4d5652">如 "qwen3" → 查内置类型映射表补齐类名</text>
+
+  <!-- Step 3: CLI Override or Fail -->
+  <line x1="540" y1="142" x2="554" y2="142" stroke="#b54237" stroke-width="1.7" stroke-dasharray="5 3" marker-end="url(#arrRed)"/>
+  <rect x="558" y="112" width="178" height="60" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="570" y="137" font-size="14" font-weight="700" fill="#b54237">③ 未命中：手动指定</text>
+  <text x="570" y="161" font-size="12.5" fill="#4d5652">传 --hf-overrides 覆盖</text>
+
+  <!-- Registered Model Registry Target -->
+  <line x1="540" y1="74" x2="740" y2="74" stroke="#087f73" stroke-width="1.7" marker-end="url(#arrTeal)"/>
+  <path d="M 736 142 L 816 142 L 816 108" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#arrTeal)"/>
+  <rect x="744" y="44" width="142" height="60" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="815" y="69" text-anchor="middle" font-size="14.5" font-weight="700" fill="#087f73">命中模型注册表</text>
+  <text x="815" y="93" text-anchor="middle" font-size="13.5" fill="#4d5652">昇腾算子就绪</text>
+
+  <!-- Open Dashed Divider -->
+  <line x1="16" y1="194" x2="884" y2="194" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 4"/>
+
+  <!-- Lower Track: Multimodal text_config Unpacking -->
+  <text x="16" y="224" font-size="16" font-weight="700" fill="#17211f">B. 多模态复合配置解包链（自动剥壳提取语言主干）</text>
+
+  <rect x="16" y="242" width="308" height="90" rx="8" fill="#f7e7f2" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="28" y="268" font-size="14.5" font-weight="700" fill="#4c65b6">多模态外层 config.json（复合壳）</text>
+  <rect x="28" y="280" width="132" height="38" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="94" y="304" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#3a4f93">vision_config</text>
+  <rect x="168" y="280" width="144" height="38" rx="5" fill="#faeab8" stroke="#c78300" stroke-width="1.4"/>
+  <text x="240" y="304" text-anchor="middle" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#936300">text_config</text>
+
+  <line x1="324" y1="287" x2="354" y2="287" stroke="#087f73" stroke-width="1.7" marker-end="url(#arrTeal)"/>
+  <rect x="358" y="252" width="246" height="70" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="481" y="280" text-anchor="middle" font-size="15" font-weight="700" fill="#087f73">自动剥壳提取语言主干</text>
+  <text x="481" y="306" text-anchor="middle" font-size="13.5" fill="#4d5652">剥离外层壳，提取语言子对象</text>
+
+  <line x1="604" y1="287" x2="634" y2="287" stroke="#4c65b6" stroke-width="1.7" marker-end="url(#arrBlue)"/>
+  <rect x="638" y="242" width="248" height="90" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="762" y="268" text-anchor="middle" font-size="15" font-weight="700" fill="#4c65b6">文本模型尺寸推导</text>
+  <text x="762" y="294" text-anchor="middle" font-size="13.5" fill="#4d5652">读取层数 L、隐藏维 H、头数</text>
+  <text x="762" y="318" text-anchor="middle" font-size="13.5" fill="#4d5652">显式 head_dim 与词表大小 V</text>
+</svg>

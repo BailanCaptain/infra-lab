@@ -1,0 +1,11 @@
+mode: native-svg
+id: engram-specimen-dram
+caption: "Engram 主机卸载时按需取行。机内副本共享表，跨机路径仍需拉取对应行。"
+size: [860, 718]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/embedding.py#L51-L120
+    symbols: [AscendParallelEngramEmbedding]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/layer.py#L14-L57
+    symbols: [AscendEngram, forward]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/engram/npu.py#L145-L185
+    symbols: [HostUvaBuffer]

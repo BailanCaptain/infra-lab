@@ -1,0 +1,45 @@
+pageId: lmcache
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本窗口内 vllm-ascend 均不再注册仓内 LMCacheAscendConnector 薄包装，统一改由外部 LMCache-Ascend 插件包自注册；上游 vLLM 的 LMCacheConnectorV1 持续演进，v0.30.0 起具备逐层分段图捕获（piecewise）约束与 bind_connector_metadata，v0.34.0 起补齐投机解码前瞻（lookahead）块哈希支持，main 暂不向外部 LMCache 转发 shutdown() 以规避 libzmq 跨线程退出崩溃。
+matrix:
+  - aspect: 昇腾仓内注册与部署文档
+    cells:
+      releases/v0.30.0: "已移除仓内 `LMCacheAscendConnector` 注册与薄包装模块，部署文档指引改用 `LMCache-Ascend` 插件文档 [C1]"
+      releases/v0.32.0rc: "延续移除仓内注册，由外部插件包自注册 [C2]"
+      releases/v0.34.0: "延续外部插件包自注册；部署指南移除错误的 `ASCEND_VISIBLE_DEVICES` 示例 [C4]"
+      main: "同 `v0.34.0`"
+  - aspect: 上游 `LMCacheConnectorV1` 生命周期与图模式
+    cells:
+      releases/v0.30.0: "`use_native` 双路切换（默认 `False` 走外部包）；逐层模式经 `requires_piecewise_for_cudagraph` 强制 piecewise 录图；支持 `bind_connector_metadata` 适配延迟加载 [C3]"
+      releases/v0.32.0rc: "延续 `use_native`、逐层 piecewise 与 `bind_connector_metadata`，并修复无前向步骤时的保存收尾"
+      releases/v0.34.0: "延续上述能力，并支持投机解码 lookahead 块哈希与外部连接器显存注册声明 [C5]"
+      main: "新增 `shutdown()` 空实现兜底——暂不向外部 LMCache 转发关闭以规避 `libzmq` 跨线程关闭导致的进程中止 [C6]"
+  - aspect: 混合缓存管理器（HMA）声明
+    cells:
+      releases/v0.30.0: "未继承 `SupportsHMA`，与需要多缓存组 HMA 的异构模型互斥"
+      releases/v0.32.0rc: "未继承 `SupportsHMA`"
+      releases/v0.34.0: "未继承 `SupportsHMA`"
+      main: "未继承 `SupportsHMA`"
+notes: |
+  ### 升级关注点
+  - 升级到 `v0.30.0+` 后，启动参数继续写历史名称 `LMCacheAscendConnector` 会报找不到连接器；务必安装与当前 `vllm` / `vllm-ascend` 版本配套的 `LMCache-Ascend` 插件包并改用其注册入口。
+  - 异构混合模型（如 `GLM-5.3-Flash` 五组状态）接入外部缓存池的完整对照，见 [KV Pool](kv-pool.md) 与 [GLM-5.3-Flash 分册五](glm-5-3-flash-pd-and-offload.md#跨实例共享缓存池kv-pool-分卡存档与-ucm-混合状态演进)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L165"
+  - "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L72-L148"
+  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/lmcache_ascend_deployment.md#L1-L72"
+  - "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L68-L145"
+  - "vllm@c410543d:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L258-L275"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,54 @@
+pageId: kv-cache-cpu-offload
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  v0.30.0 起昇腾全面以 native/npu.py 覆盖上游 CPUOffloadingSpec 与 TieringOffloadingSpec，统一按执行组字节预算 cpu_bytes_to_use 与 blocks_per_chunk/block_size 互斥配置；v0.34.0 与 main 移除 SimpleCPUOffloadConnector、在 NPUTieringOffloadingSpec 显式拒绝 store_threshold >= 2，并在上游新增 store_triggers 与对象/P2P 分层卸载后端。
+matrix:
+  - aspect: 昇腾注册入口与 Spec 覆盖
+    cells:
+      releases/v0.30.0: "注册 `AscendOffloadingConnector`，将上游 `CPUOffloadingSpec`/`TieringOffloadingSpec` 覆盖为 `NPUOffloadingSpec`/`NPUTieringOffloadingSpec`；同存 `SimpleCPUOffloadConnector` 与 `PreemptOffloadConnector` [C1]"
+      releases/v0.32.0rc: "延续 `OffloadingConnector` 与 `SimpleCPUOffloadConnector` 覆盖（`override=True`）[C3]"
+      releases/v0.34.0: "移除 `SimpleCPUOffloadConnector` 注册与目录，保留原生 `OffloadingConnector` 与 `PreemptOffloadConnector` [C4]"
+      main: "同 `v0.34.0`，保留原生 `OffloadingConnector` 与 `PreemptOffloadConnector` [C7]"
+  - aspect: 容量预算与段大小参数
+    cells:
+      releases/v0.30.0: "按执行组总预算 `cpu_bytes_to_use` 切段（或由 `--kv-offloading-size` 按 GiB 展开）；`blocks_per_chunk`（默认 `1`）与 `block_size` 二选一互斥 [C2]"
+      releases/v0.32.0rc: "同 `v0.30.0`，延续 `cpu_bytes_to_use` 与 `blocks_per_chunk`/`block_size` 互斥校验"
+      releases/v0.34.0: "同 `v0.30.0`，上游校验位于 `offloading/config.py#L121-L167` [C6]"
+      main: "同 `v0.34.0`，按执行组字节预算在 `cpu/spec.py` 换算 `num_chunks` [C8]"
+  - aspect: 多层卸载（Tiering）与过滤阈值
+    cells:
+      releases/v0.30.0: "`NPUTieringOffloadingSpec` 使用 `SharedOffloadRegion` 共享 mmap；支持文件系统等次级层"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "`NPUTieringOffloadingSpec` 显式拒绝 `store_threshold >= 2`（抛 `ValueError`）[C5]；上游扩展 `store_triggers`、`tiering/obj` 与 `tiering/p2p`"
+      main: "同 `v0.34.0`，保留 `store_threshold >= 2` 拦截与多层后端"
+  - aspect: 只存提示词默认值与部分尾状态
+    cells:
+      releases/v0.30.0: "`offload_prompt_only` 默认 `True`；支持单块同长且含 align 递推组时的部分尾状态存取"
+      releases/v0.32.0rc: "延续 `offload_prompt_only = True` 与部分尾状态路径"
+      releases/v0.34.0: "延续 `offload_prompt_only = True`，上游新增 `store_triggers`（`on_compute` / `on_handoff`）"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0` / `main` 时，昇腾侧已移除 `SimpleCPUOffloadConnector`（即使上游仍保留 `VLLM_USE_SIMPLE_KV_OFFLOAD` 环境变量判断），昇腾部署务必保持该环境变量未开启，统一使用 `--kv-offloading-size`（默认 `native`）或显式 `OffloadingConnector`。
+  - `v0.34.0+` 下使用 `TieringOffloadingSpec` 时不得再配 `store_threshold >= 2`，否则启动立即抛出 `ValueError`。
+  - 异构五组模型 `GLM-5.3-Flash` 的历史镜像三道阻断点与抢占释放口径见 [GLM PD 与分级卸载分册](glm-5-3-flash-pd-and-offload.md#本机分级卸载cpu-同步栅栏逐层节奏与稀疏卸载门槛)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L125"
+  - "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/config.py#L95-L140"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L162"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L162"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/npu.py#L43-L106"
+  - "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/offloading/config.py#L121-L167"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L165"
+  - "vllm@65ada0c4:vllm/v1/kv_offload/cpu/spec.py#L100-L152"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

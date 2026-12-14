@@ -1,0 +1,13 @@
+mode: native-svg
+id: cluster-specimen-routing
+caption: "对比两种集群部署和前缀路由。若只有一个实例保留前缀，等概率随机分配的命中概率为实例数的倒数。"
+size: [900, 440]
+pins:
+  - source: vllm@ced6857a:vllm/entrypoints/serve/instrumentator/health.py#L22-L33
+    symbols: [health, check_health, EngineDeadError]
+  - source: vllm@ced6857a:vllm/entrypoints/serve/instrumentator/basic.py#L30-L51
+    symbols: [get_server_load_metrics]
+  - source: vllm@ced6857a:vllm/entrypoints/launchers/launcher.py#L138-L163
+    symbols: [handle_shutdown, shutdown_timeout]
+  - source: vllm@ced6857a:vllm/config/kv_events.py#L11-L52
+    symbols: [KVEventsConfig, enable_kv_cache_events]

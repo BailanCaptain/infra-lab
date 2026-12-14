@@ -1,0 +1,23 @@
+mode: native-svg
+id: kv-cache-cpu-offload-flow
+caption: >-
+  KV Cache CPU Offload 四角色异步存/取协议时序（OffloadingConnector）：调度侧按 offload_prompt_only 筛选完整保存段并随调度清单下发；计算流写完源页后由 wait_stream 同步触发独立 D2H 异步流写入宿主机块池，未存完前源页受保护禁止覆写；全组 Worker 经 get_finished 回报完成后才登记哈希可用；新请求 B 两级查找命中主机后分配空页并挂起 WAITING_FOR_REMOTE_KVS，经独立 H2D 流异步拉回并等待全组回报后在下一步恢复前向。
+size: [1160, 720]
+pins:
+  - source: "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1016-L1065"
+    symbols:
+      - get_num_new_matched_tokens
+  - source: "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1464-L1560"
+    symbols:
+      - _build_store_jobs
+  - source: "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/offloading/scheduler.py#L1901-L1930"
+    symbols:
+      - request_finished
+  - source: "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1195-L1230"
+    symbols:
+      - WAITING_FOR_REMOTE_KVS
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/native/cpu_npu.py#L65-L264"
+    symbols:
+      - SingleDirectionNPUOffloadingHandler
+      - transfer_async
+      - get_finished

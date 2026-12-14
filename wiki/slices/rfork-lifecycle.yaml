@@ -1,0 +1,43 @@
+pageId: rfork-lifecycle
+baseline: main
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  RFork 生命周期遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 已具备八状态机、快慢归还重试与延期挂牌，但强依赖协调器返回 LEASE_TTL_SEC 且直接调用 /remove_seed；v0.34.0 与 main 源码完全一致，改为可选 LEASE_TTL_SEC 兼容旧协调器，新增无 TTL 租约关停尾次归还与 rfork_seed_removal_supported 排空开关。
+matrix:
+  - aspect: 会话状态机与后台归还重试
+    cells:
+      releases/v0.30.0: "八状态（含预登记 `REGISTERED`），后台 `3` 次快试转 `>=60` 秒慢试，支持延期挂牌 `DEFERRED` 与首次上报暂态错入 `SERVING` [C2]"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致（该版本在 `rfork/` 下仅修改 `identity.py`）"
+      releases/v0.34.0: "延续八状态与快慢归还，细化撤回结果枚举并补齐无有效期旧租约关停时的尾次归还与本地引擎收尾 [C3]"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 租约有效期与周期续租（`LEASE_TTL_SEC`）
+    cells:
+      releases/v0.30.0: "强依赖 `/get_seed` 返回有限正数 `LEASE_TTL_SEC`，并自动周期调用 `/renew_seed_lease` 续租 [C1]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "`LEASE_TTL_SEC` 改为可选以兼容旧协调器；返回有效 TTL 时按 `clamp(TTL/3, 0.1, 30.0)` 秒续租，缺省时不启续租并在关停时做有界尾次归还"
+      main: "与 `v0.34.0` 一致"
+  - aspect: 撤销源登记与排空态（`/remove_seed` / `409 draining`）
+    cells:
+      releases/v0.30.0: "停服与关停时直接调用 `/remove_seed`，尚无独立开关控制 [S4]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "新增 `rfork_seed_removal_supported`（默认 `false`，支持 `true`/`null` 自动探测）；示例协调器对仍有活跃租约的源实例返回 `409` 进入排空态 `draining`"
+      main: "与 `v0.34.0` 一致"
+notes: |
+  ### 早期旧版与历史归档边界
+  - `v0.30.0` 之前的早期旧版尚未拆出独立 `RForkSession` 状态机：传完权重后由启动主线程同步调一次 `/put_seed`，没有后台快慢重试、延期挂牌、周期续租与 `draining` 排空保护，严禁与 `v0.30.0+` 或 `main` 混池互通。
+  - 双机 16 卡 `GLM-5.3-Flash`（32 个会话）的 RFork 历史推演已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/planner_client.py#L117-L245"
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/session.py#L261-L364"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/session.py#L660-L864"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

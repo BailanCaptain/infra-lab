@@ -1,0 +1,36 @@
+layout: figure
+id: dp-request-routing-flow
+caption: 虚线是负载计数回传路径，实线是请求下发路径。① 各组引擎核心（EngineCore）在每步前后把排队、在算条数与键值缓存占用率报给数据并行（DP）协调器，数值没变就不报；② 协调器按默认最小间隔 100 ms 轮询推送（并含约 50 ms 聚合等待）；③ 前端服务进程收到后替换整张快照表（但保留本地在途计数兜底）；④ 前端打分选组，经进程间队列送往目标引擎输入队列，引擎在下一圈开头才收进排队队列。
+size: [900, 470]
+frames:
+  - { at: [20, 60], size: [250, 330], label: 前端 · 接口服务进程, inside: true }
+  - { at: [600, 60], size: [282, 150], label: DP0 · 引擎核心进程, inside: true }
+  - { at: [600, 240], size: [282, 150], label: DP1 · 引擎核心进程, inside: true }
+items:
+  - { at: [44, 104], size: [200, 60], text: 路由选组, sub: 看请求头，没有就打分, tone: token }
+  - { at: [44, 300], size: [200, 60], text: 本地计数表, sub: 快照条数 + 缓存占用率, tone: control, style: plain }
+  - { at: [612, 104], size: [100, 60], text: 输入队列, sub: 本步新到的, style: plain }
+  - { at: [732, 104], size: [140, 60], text: 调度器, sub: 排队 · 在算队列, tone: control }
+  - { at: [612, 284], size: [100, 60], text: 输入队列, sub: 本步新到的, style: plain }
+  - { at: [732, 284], size: [140, 60], text: 调度器, sub: 排队 · 在算队列, tone: control }
+  - { at: [320, 380], size: [230, 56], text: 数据并行协调器, sub: 汇总并推送各组状态, tone: comm }
+links:
+  # 请求走的路
+  - { from: [244, 126], to: [610, 126], tone: token }
+  - { from: [244, 148], to: [610, 306], tone: token }
+  - { from: [712, 134], to: [730, 134] }
+  - { from: [712, 314], to: [730, 314] }
+  # 计数走的路
+  - { from: [872, 134], to: [552, 424], via: [[892, 134], [892, 424]], tone: comm, dashed: true }
+  - { from: [802, 344], to: [552, 400], via: [[802, 400]], tone: comm, dashed: true }
+  - { from: [318, 408], to: [246, 330], via: [[290, 408], [290, 330]], tone: comm, dashed: true }
+  - { from: [144, 298], to: [144, 166] }
+badges:
+  - { at: [802, 372], n: 1, tone: comm }
+  - { at: [700, 424], n: 1, tone: comm }
+  - { at: [435, 368], n: 2, tone: comm }
+  - { at: [290, 370], n: 3, tone: comm }
+  - { at: [430, 126], n: 4, tone: token }
+texts:
+  - { at: [450, 26], text: 负载快照如何从各组引擎回传到前端, anchor: middle, strong: true }
+  - { at: [742, 192], text: 算完本步才把新请求收进排队队列, anchor: middle, note: true }

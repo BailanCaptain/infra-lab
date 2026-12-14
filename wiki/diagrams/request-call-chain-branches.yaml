@@ -1,0 +1,43 @@
+layout: figure
+id: request-call-chain-branches
+caption: 同一条请求在第 1 步（Prefill）与第 2 步（Decode，常规 1 token 或投机 1+k token）沿同一主干前进，在队列来源、执行图模式与采样器三处岔口分流；开启投机解码时两路汇合后都会草拟下一轮候选。
+size: [880, 760]
+items:
+  - { at: [214, 16], size: [452, 48], text: Scheduler.schedule：请求来自哪个队列？, style: plain }
+  - { at: [48, 122], size: [350, 58], text: waiting → 首次排入, sub: 开始计算提示词（或首个分块）, style: plain }
+  - { at: [482, 122], size: [350, 58], text: running → 续算与续块, sub: 上一步已建立缓存，继续逐词推进, style: plain }
+  - { at: [48, 244], size: [350, 58], text: 含提示词计算（Prefill）, sub: 判为 eager 或分段图，按本步宽度执行, style: plain }
+  - { at: [482, 244], size: [350, 58], text: 纯 Decode 且宽度命中已录档位, sub: 跨 DP 对齐满足图条件 → 选捕获尺寸, style: plain }
+  - { at: [48, 366], size: [350, 58], text: 逐算子前向（eager / 分段图）, sub: 不走整图纯解码回放, tone: weight }
+  - { at: [482, 366], size: [350, 58], text: 回放已捕获静态图（ACL Graph）, sub: 按选定档位尺寸完成整图前向, tone: weight }
+  - { at: [48, 488], size: [350, 76], text: 无待验证候选（普通采样）, sub: AscendSampler → 选出首词 / 下一个 token, tone: token }
+  - { at: [482, 488], size: [350, 76], text: 开启投机且带 k 个候选, sub: AscendRejectionSampler → 逐位接受或修正, tone: token }
+  - { at: [214, 666], size: [452, 66], text: 按需草拟下轮候选 → 第 6 站更新结果, sub: 无投机直接回传；有投机则草拟并在第 6 站按拒绝数回退, style: plain }
+links:
+  - { from: [330, 64], to: [320, 122], via: [[320, 78]] }
+  - { from: [550, 64], to: [560, 122], via: [[560, 78]] }
+  - { from: [223, 180], to: [223, 244] }
+  - { from: [657, 180], to: [657, 244] }
+  - { from: [223, 302], to: [223, 366] }
+  - { from: [657, 302], to: [657, 366] }
+  - { from: [223, 424], to: [223, 488] }
+  - { from: [657, 424], to: [657, 488] }
+  - { from: [223, 564], to: [330, 666], via: [[223, 636], [330, 636]] }
+  - { from: [657, 564], to: [550, 666], via: [[657, 636], [550, 636]] }
+texts:
+  - { at: [48, 108], text: 第 1 步 · Prefill, strong: true, size: 14 }
+  - { at: [832, 108], text: 第 2 步 · Decode（及可选投机验证）, strong: true, size: 14, anchor: end }
+  - { at: [440, 215], text: 准备输入后判断图模式，多 DP 时跨组对齐, anchor: middle, size: 14 }
+  - { at: [440, 337], text: 主模型前向, anchor: middle, size: 14 }
+  - { at: [440, 459], text: sample_tokens 中选择采样器, anchor: middle, size: 14 }
+pins:
+  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L560-L1050
+    symbols: [schedule]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2763-L2910
+    symbols: [_sample, sample_tokens, propose_draft_token_ids]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3328-L3440
+    symbols: [_determine_batch_execution_and_padding]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L823-L890
+    symbols: [_sync_metadata_across_dp]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L140-L260
+    symbols: [__call__]

@@ -1,0 +1,10 @@
+﻿mode: native-svg
+id: kv-cache-lifecycle
+caption: >-
+  混合模型中一个逻辑块 #b 与 KDA 状态页（p₀..p₃）的生命周期闭环：A2 由 EngineCore 在 CPU 分配整数块号；A3/A4 在 Worker 将 #b 展开为 5 个 128 核块写入 MLA 潜向量，或原地更新 KDA 候选页；A6 验稿回退时 MLA 仅回退 num_computed_tokens 下步覆写、KDA 选定对应接受页续算；A7 结束仅归还块引用，不清零 HBM。
+size: [900, 500]
+pins:
+  - source: vllm@0fc695fc:vllm/v1/core/kv_cache_manager.py#L198-L269
+    symbols: [allocate_slots]
+  - source: vllm@0fc695fc:vllm/v1/core/sched/scheduler.py#L1414-L1436
+    symbols: [num_computed_tokens]

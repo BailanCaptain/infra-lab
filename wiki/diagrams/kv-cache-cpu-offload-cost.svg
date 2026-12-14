@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 336" width="900" height="336" role="img" aria-label="4096 位置 512 MiB 前缀在 16 GiB/s 与 2 GiB/s 有效带宽下从主机搬回耗时对比 250 ms 设备重算耗时" font-family="var(--font-sans)">
+<title>KV Cache 主机卸载时间账：搬回耗时 vs Prefill 重算耗时与 2 GiB/s 盈亏平衡线</title>
+<desc>按 0 到 250 ms 等比例时间轴对比 4096 位置（512 MiB）前缀：16 GiB/s 搬回耗时 31.25 ms（快 8 倍），2 GiB/s 搬回耗时 250 ms（盈亏平衡），16384 位置/s 设备重算耗时 250 ms。</desc>
+<defs>
+  <pattern id="oc-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="8" height="8" fill="#f7e7f2"/>
+    <line x1="0" y1="0" x2="0" y2="8" stroke="#9a4b86" stroke-width="1.8" stroke-opacity="0.45"/>
+  </pattern>
+</defs>
+
+<rect x="0" y="0" width="900" height="336" fill="#fbfaf6"/>
+<text x="16" y="28" font-size="15.5" font-weight="700" fill="#17211f">搬回 vs 重算等比例时间标尺：4,096 位置前缀（512 MiB = 4,096 × 128 KiB）</text>
+
+<!-- Main Timeline Card -->
+<rect x="14" y="42" width="872" height="236" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+
+<!-- Proportional Time Axis: x=250 (0 ms) to x=850 (250 ms), scale = 2.4 px/ms -->
+<g stroke="#b8bcb5" stroke-width="1" stroke-dasharray="3 3">
+  <line x1="250" y1="68" x2="250" y2="262"/>
+  <line x1="370" y1="68" x2="370" y2="262"/>
+  <line x1="490" y1="68" x2="490" y2="262"/>
+  <line x1="610" y1="68" x2="610" y2="262"/>
+  <line x1="730" y1="68" x2="730" y2="262"/>
+  <line x1="850" y1="68" x2="850" y2="262"/>
+</g>
+<line x1="250" y1="68" x2="850" y2="68" stroke="#66716d" stroke-width="1.4"/>
+<g font-family="var(--font-mono)" font-size="12" fill="#66716d" text-anchor="middle">
+  <text x="250" y="61">0 ms</text>
+  <text x="370" y="61">50 ms</text>
+  <text x="490" y="61">100 ms</text>
+  <text x="610" y="61">150 ms</text>
+  <text x="730" y="61">200 ms</text>
+  <text x="850" y="61">250 ms</text>
+</g>
+
+<!-- Lane 1: H2D @ 16 GiB/s -> 31.25 ms (w = 75px) -->
+<text x="28" y="102" font-size="13" font-weight="700" fill="#065f56">主机搬回（16 GiB/s）</text>
+<text x="28" y="121" font-family="var(--font-mono)" font-size="12" fill="#66716d">512 MiB ÷ 16 GiB/s</text>
+<rect x="250" y="88" width="75" height="34" rx="5" fill="#087f73" stroke="#065f56" stroke-width="1.3"/>
+<rect x="331" y="88" width="519" height="34" rx="5" fill="#ddf4ef" stroke="#3c7d51" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="590" y="109.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">搬回仅 31.25 ms → 净省 218.75 ms（比重算快 8 倍）</text>
+
+<!-- Lane 2: H2D @ 2 GiB/s -> 250 ms (Break-even) -->
+<text x="28" y="162" font-size="13" font-weight="700" fill="#7a3a6a">主机搬回（2 GiB/s）</text>
+<text x="28" y="181" font-family="var(--font-mono)" font-size="12" fill="#66716d">512 MiB ÷ 2 GiB/s</text>
+<rect x="250" y="148" width="600" height="34" rx="5" fill="url(#oc-hatch)" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="550" y="169.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">250 ms · 盈亏平衡线（带宽跌至此值则与重算耗时持平）</text>
+
+<!-- Lane 3: Recompute on NPU -> 250 ms -->
+<text x="28" y="222" font-size="13" font-weight="700" fill="#936300">设备重算 4,096 位置</text>
+<text x="28" y="241" font-family="var(--font-mono)" font-size="12" fill="#66716d">4,096 ÷ 16,384 位置/s</text>
+<rect x="250" y="208" width="600" height="34" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+<text x="550" y="229.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">250 ms · 全量 Prefill 重算基线（未命中外部缓存时的代价）</text>
+
+<!-- Compact Single-Line Formula Footer Strip -->
+<rect x="14" y="288" width="872" height="36" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="450" y="311" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">盈亏平衡：B_盈亏 = 128 KiB/位置 × 16,384 位置/s = 2 GiB/s ｜ 实测有效主机→显存带宽 &gt; 2 GiB/s 搬回划算（仅省重算，不扩显存池）</text>
+</svg>

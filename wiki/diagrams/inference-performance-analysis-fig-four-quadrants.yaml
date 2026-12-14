@@ -1,0 +1,21 @@
+mode: native-svg
+id: inference-performance-analysis-fig-four-quadrants
+caption: >-
+  推理性能四象限几何特征归因图：以四幅缩微时间轴与屋顶线（Roofline）分别呈现主机喂活慢（Host-bound，CPU 下发滞后留出 NPU 气泡）、算力撞顶（Compute-bound，2048 词元落在算力平顶）、显存搬运慢（Memory-bound，单词元卡在带宽斜坡）与跨卡通信/慢卡拖累（0 号卡 450 ms 算完却干等 1 号卡到 600 ms，实际数据交换仅 20 ms），并对齐每个象限的首查证据与优化手段。
+size: [900, 500]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L625-L715'
+    symbols:
+      - step_with_batch_queue
+      - execute_model
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1225-L1260'
+    symbols:
+      - profile
+      - TorchNPUProfilerWrapper
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/profiler/torch_npu_profiler.py#L25-L75'
+    symbols:
+      - TorchNPUProfilerWrapper
+  - source: 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L805-L905'
+    symbols:
+      - histogram_time_to_first_token
+      - histogram_inter_token_latency

@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="TP=8 下标准 GQA、GLM 稀疏 MLA 与 GLM 线性 KDA 三条注意力支路的加载切分、缓存规格与算子前向对比" font-family="var(--font-sans)">
+<title>TP=8 下三条注意力支路对照：标准 GQA vs GLM 稀疏 MLA vs GLM 线性 KDA</title>
+<desc>对比同一 vLLM 框架下标准 GQA、GLM 11 层稀疏 MLA 与 34 层线性 KDA 在模型加载切分、启动缓存规格计算及第 4 站逐层前向三个阶段的头数、形状与状态差异。</desc>
+<defs>
+  <marker id="gf-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#66716d"/>
+  </marker>
+  <marker id="gf-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4c65b6"/>
+  </marker>
+</defs>
+
+<text x="16" y="28" font-size="15.5" font-weight="700" fill="#17211f">同一套 vLLM 流程按层分流（TP=8 视角）：GQA 分组头 vs 稀疏 MLA 潜向量 vs KDA 定长状态</text>
+
+<!-- Top Dispatcher Pill & 3-Way Fan -->
+<rect x="280" y="38" width="340" height="28" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+<text x="450" y="56.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">当前层采用哪类历史压缩机制？</text>
+<g fill="none" stroke="#66716d" stroke-width="1.5" marker-end="url(#gf-ink)">
+  <path d="M350 66V74H155V82"/>
+  <path d="M450 66V82"/>
+  <path d="M550 66V74H745V82"/>
+</g>
+
+<!-- ==================== COLUMN 1: STANDARD GQA ==================== -->
+<rect x="14" y="84" width="282" height="418" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3"/>
+<text x="155" y="107" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">标准 GQA 路线（Qwen3 等）</text>
+<text x="155" y="125" text-anchor="middle" font-size="12" fill="#66716d">8B (32Q:8KV) / 30B-A3B (32Q:4KV)</text>
+
+<!-- Mini Graphic: 4 Q heads sharing 1 KV head -->
+<rect x="26" y="134" width="258" height="48" rx="6" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.1"/>
+<g fill="#087f73">
+  <rect x="40" y="142" width="18" height="12" rx="2"/><rect x="62" y="142" width="18" height="12" rx="2"/>
+  <rect x="84" y="142" width="18" height="12" rx="2"/><rect x="106" y="142" width="18" height="12" rx="2"/>
+</g>
+<path d="M49 154L82 165M71 154L82 165M93 154L82 165M115 154L82 165" stroke="#4c65b6" stroke-width="1.2"/>
+<rect x="52" y="165" width="60" height="11" rx="2" fill="#4c65b6"/>
+<text x="138" y="154" font-size="12" font-weight="700" fill="#065f56">单卡 4Q 共读 1KV</text>
+<text x="138" y="172" font-size="12" fill="#3a4f93">512 B/tok (BF16)</text>
+
+<!-- Col 1 Stage 1: Load -->
+<rect x="26" y="192" width="258" height="92" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="42" y="213" font-size="12.5" font-weight="700" fill="#936300">① 加载：按 TP 定头与复制</text>
+<text x="42" y="234" font-family="var(--font-mono)" font-size="12" fill="#17211f">total_num_kv_heads &gt;= 8 均分</text>
+<text x="42" y="254" font-size="12" fill="#936300">不足 8 头则每卡保底 1 个 KV 头</text>
+<text x="42" y="273" font-family="var(--font-mono)" font-size="12" fill="#66716d">replicas = TP/n_kv（4KV 时为 2）</text>
+<line x1="155" y1="284" x2="155" y2="296" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#gf-indigo)"/>
+
+<!-- Col 1 Stage 2: Spec -->
+<rect x="26" y="298" width="258" height="92" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="42" y="319" font-size="12.5" font-weight="700" fill="#3a4f93">② 建池：按本卡 KV 头数算页</text>
+<text x="42" y="340" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">real_page_size_bytes</text>
+<text x="42" y="360" font-size="12" fill="#17211f">= 2×块长×本卡KV头×128×元素字节</text>
+<text x="42" y="379" font-size="12" fill="#66716d">TP&gt;n_kv 触底 1 头，加卡不再缩小</text>
+<line x1="155" y1="390" x2="155" y2="402" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#gf-indigo)"/>
+
+<!-- Col 1 Stage 3: Forward -->
+<rect x="26" y="404" width="258" height="86" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="42" y="425" font-size="12.5" font-weight="700" fill="#065f56">③ 前向：FIA 原生双头数直读</text>
+<text x="38" y="446" font-family="var(--font-mono)" font-size="12" fill="#17211f">num_heads, num_key_value_heads</text>
+<text x="42" y="466" font-size="12" fill="#065f56">HBM 零 repeat_kv 展开</text>
+<text x="42" y="483" font-size="12" fill="#66716d">同组 Q 头共读完全相同的 K、V</text>
+
+<!-- ==================== COLUMN 2: GLM SPARSE MLA ==================== -->
+<rect x="309" y="84" width="282" height="418" rx="10" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="450" y="107" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">GLM 稀疏 MLA（11 层 + MTP）</text>
+<text x="450" y="125" text-anchor="middle" font-size="12" fill="#66716d">配置写 64 头，实存共享潜向量</text>
+
+<!-- Mini Graphic: 8 Q heads projecting onto 1 shared 512d latent bar -->
+<rect x="321" y="134" width="258" height="48" rx="6" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.1"/>
+<g fill="#9a4b86">
+  <rect x="333" y="142" width="9" height="12" rx="1.5"/><rect x="345" y="142" width="9" height="12" rx="1.5"/>
+  <rect x="357" y="142" width="9" height="12" rx="1.5"/><rect x="369" y="142" width="9" height="12" rx="1.5"/>
+  <rect x="381" y="142" width="9" height="12" rx="1.5"/><rect x="393" y="142" width="9" height="12" rx="1.5"/>
+  <rect x="405" y="142" width="9" height="12" rx="1.5"/><rect x="417" y="142" width="9" height="12" rx="1.5"/>
+</g>
+<rect x="333" y="162" width="93" height="13" rx="2" fill="#4c65b6"/>
+<text x="438" y="154" font-size="12" font-weight="700" fill="#7a3a6a">本卡 8Q · 潜向量不切</text>
+<text x="438" y="172" font-size="12" fill="#3a4f93">512d 潜向量 × 8 卡全存</text>
+
+<!-- Col 2 Stage 1: Load -->
+<rect x="321" y="192" width="258" height="92" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="337" y="213" font-size="12.5" font-weight="700" fill="#936300">① 加载：头切分但潜向量全留</text>
+<text x="337" y="234" font-family="var(--font-mono)" font-size="12" fill="#17211f">num_local_heads = 64 / 8 = 8Q</text>
+<text x="337" y="254" font-family="var(--font-mono)" font-size="12" fill="#936300">fused_qkv_a_proj 潜向量不按头切</text>
+<text x="337" y="273" font-size="12" fill="#66716d">TP8 下每卡各算、各存完整一份</text>
+<line x1="450" y1="284" x2="450" y2="296" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#gf-indigo)"/>
+
+<!-- Col 2 Stage 2: Spec -->
+<rect x="321" y="298" width="258" height="92" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="337" y="319" font-size="12.5" font-weight="700" fill="#3a4f93">② 建池：借槽写 1 个 KV 头</text>
+<text x="337" y="340" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">MLAAttentionSpec (num_kv_heads=1)</text>
+<text x="337" y="360" font-size="12" fill="#17211f">头宽填潜向量宽（GLM 实取 512 维）</text>
+<text x="337" y="379" font-size="12" fill="#66716d">仅借槽记账，绝非 64 组独立 K、V</text>
+<line x1="450" y1="390" x2="450" y2="402" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#gf-indigo)"/>
+
+<!-- Col 2 Stage 3: Forward -->
+<rect x="321" y="404" width="258" height="86" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="337" y="425" font-size="12.5" font-weight="700" fill="#065f56">③ 前向：潜空间直读与汇合后投影</text>
+<text x="337" y="446" font-size="12" fill="#17211f">查询吸收 W_UKᵀ 直读共享潜向量打分</text>
+<text x="337" y="466" font-size="12" fill="#065f56">在 512 维汇合后再乘各头专属 W_UV</text>
+<text x="337" y="483" font-size="12" fill="#4d5652">全程不还原完整 K/V（强于 MQA 同 K/V）</text>
+
+<!-- ==================== COLUMN 3: GLM LINEAR KDA ==================== -->
+<rect x="604" y="84" width="282" height="418" rx="10" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="745" y="107" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">GLM 线性 KDA（主干 34 层）</text>
+<text x="745" y="125" text-anchor="middle" font-size="12" fill="#66716d">线性注意力 · 递推矩阵 + 短卷积状态</text>
+
+<!-- Mini Graphic: Fixed 128x128 state tiles + conv_state -->
+<rect x="616" y="134" width="258" height="48" rx="6" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.1"/>
+<g fill="#e8edff" stroke="#4c65b6" stroke-width="1.2">
+  <rect x="628" y="143" width="22" height="22" rx="3"/>
+  <rect x="655" y="143" width="22" height="22" rx="3"/>
+  <rect x="682" y="143" width="22" height="22" rx="3"/>
+  <rect x="709" y="143" width="22" height="22" rx="3"/>
+</g>
+<text x="738" y="154" font-size="12" font-weight="700" fill="#3a4f93">递推 + 短卷积状态</text>
+<text x="738" y="172" font-size="12" fill="#065f56">8×[128²] + conv_state</text>
+
+<!-- Col 3 Stage 1: Load -->
+<rect x="616" y="192" width="258" height="92" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="632" y="213" font-size="12.5" font-weight="700" fill="#936300">① 加载：q / k / v 同头数等分</text>
+<text x="632" y="234" font-size="12" fill="#17211f">q、k、v 均为 64 头（头宽 128）</text>
+<text x="632" y="254" font-family="var(--font-mono)" font-size="12" fill="#936300">local_num_heads = 64 / 8 = 8</text>
+<text x="632" y="273" font-size="12" fill="#4d5652">按 TP8 均匀切到各卡，无复制冗余</text>
+<line x1="745" y1="284" x2="745" y2="296" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#gf-indigo)"/>
+
+<!-- Col 3 Stage 2: Spec -->
+<rect x="616" y="298" width="258" height="92" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="632" y="319" font-size="12.5" font-weight="700" fill="#3a4f93">② 建池：不存逐位置的 K、V</text>
+<text x="632" y="340" font-size="12" fill="#17211f">每卡配 8 头递推矩阵 [128×128]</text>
+<text x="632" y="360" font-size="12" fill="#3a4f93">+ 短卷积状态 conv_state（36,864 B）</text>
+<text x="632" y="379" font-size="12" fill="#4d5652">每请求每层 561,152 B 恒定不随长涨</text>
+<line x1="745" y1="390" x2="745" y2="402" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#gf-indigo)"/>
+
+<!-- Col 3 Stage 3: Forward -->
+<rect x="616" y="404" width="258" height="86" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="632" y="425" font-size="12.5" font-weight="700" fill="#065f56">③ 前向：先改写状态再用 q 读出</text>
+<text x="632" y="446" font-size="12" fill="#17211f">经短卷积更新 conv_state 并汇入矩阵</text>
+<text x="632" y="466" font-size="12" fill="#065f56">随后用当步 q 乘递推状态读出输出</text>
+<text x="632" y="483" font-size="12" fill="#4d5652">历史再长，单步状态读写量恒定</text>
+
+<!-- Bottom Invariant Strip -->
+<rect x="14" y="512" width="872" height="36" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="535" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">核对铁律：GLM-5.3-Flash 虽配置 num_key_value_heads=64，但全模型 0 层走左支 GQA/MHA（11 层走中支 MLA，34 层走右支 KDA）</text>
+</svg>

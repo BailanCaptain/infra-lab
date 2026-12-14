@@ -1,0 +1,11 @@
+mode: native-svg
+id: eplb-fig-mrv1-vs-mrv2-stair
+caption: EPLB 在 v0.30.0 主基线的一代/新一代互斥双轨，以及 v0.32.0rc 一代退居 worker/v1 回退、v0.34.0 物理删除一代执行器与旧 eplb/ 目录并新增静态放置模式的演进对比：涵盖一代三段计数器与异步卡间搬运、新一代阶梯渐进重均衡（STAIR）与全组一致直连/CPU 通信协商，以及 Atlas A2 无冗余专家与量化格式兼容边界。
+size: [900, 572]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L276-L335'
+    symbols: ['dynamic_eplb', 'expert_heat_collection_interval', 'algorithm_execution_interval', 'load_collection_phase', 'stair_config']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L85'
+    symbols: ['AscendEPLBController', 'resolve_ascend_eplb_communicator', 'AscendEplbState', 'maybe_register_speculator']
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L105'
+    symbols: ['AscendEPLBController', 'ACTIVE_STATIC_CONTROLLER']

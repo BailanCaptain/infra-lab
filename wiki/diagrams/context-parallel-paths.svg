@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 822" width="1160" height="822" role="img" aria-label="Ascend 上下文并行 PCP 与 DCP 双阶段切分、三条注意力通信路径及权重切分与四版演进架构蓝图" font-family="var(--font-sans)">
+  <title>Ascend 上下文并行（PCP + DCP）双阶段切分、三条注意路径与权重基座蓝图（v0.30.0 主基线）</title>
+  <desc>T1 架构蓝图：顶部双行节点与连线图例；上区展示 AscendPCPManager 的 Prefill DualChunkSwap 头尾配对、Decode 轮询分派以及常驻交错 KV 块表（虚拟块按 physical_block_size × dcp_world_size 计算且不重乘 PCP）；中区三条虚线执行域展示 PCP 非分块 K/V All-Gather、MLA/稀疏 SFA 分块收上下文潜向量、以及 Decode/GQA 分块送 Q 读本地历史后经 all_to_all_single 与 npu_attention_update 按 LSE 重归一化合并；下区横切基座归纳 PCP o_proj 与词表权重切分、MRV2 硬门禁、KVPP/DSA-CP/SP 耦合及 v0.30.0 至 main 四版演进。</desc>
+  <defs>
+    <marker id="cpp-arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="cpp-arr-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="cpp-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="cpp-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+  </defs>
+
+  <!-- Title & Two-Row Semantic Legend -->
+  <text x="16" y="25" font-size="16.5" font-weight="700" fill="#17211f">Ascend 上下文并行（PCP + DCP）双阶段切分、三条注意路径与权重基座蓝图（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12" fill="#66716d">设备网格 = PP × TP × PCP · DCP 复用已有卡</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Node Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="118" y="53" font-size="12" fill="#3a4f93">PCP 排班与元信息</text>
+  <rect x="238" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="260" y="53" font-size="12" fill="#065f56">常驻 STATE（交错 KV / 块表）</text>
+  <rect x="444" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="466" y="53" font-size="12" fill="#7a3a6a">收齐 K/V 计算路径</text>
+  <rect x="592" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="614" y="53" font-size="12" fill="#936300">局部 (O, LSE) 合并路径</text>
+  <rect x="768" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="790" y="53" font-size="12" fill="#8f3229">启动硬拦截 / 互斥</text>
+  <rect x="912" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.6"/>
+  <text x="934" y="53" font-size="12" fill="#17211f">权重切分与四版基座</text>
+
+  <!-- Legend Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="69" x2="122" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#cpp-arr-p)"/>
+  <text x="128" y="73" font-size="12" fill="#7a3a6a">跨 _PCP / _DCP 收集 K/V</text>
+  <line x1="292" y1="69" x2="318" y2="69" stroke="#c78300" stroke-width="2" marker-end="url(#cpp-arr-a)"/>
+  <text x="324" y="73" font-size="12" fill="#936300">跨 _DCP 换 Q 与 (O, LSE) 合并</text>
+  <line x1="518" y1="69" x2="544" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#cpp-arr-t)"/>
+  <text x="550" y="73" font-size="12" fill="#065f56">本地交错 KV 读写与归序汇出</text>
+  <line x1="734" y1="69" x2="760" y2="69" stroke="#4c65b6" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#cpp-arr-i)"/>
+  <text x="766" y="73" font-size="12" fill="#3a4f93">底层配置 / 权重切分与互斥约束</text>
+
+  <!-- ==================== ROW A: DUAL-STAGE PARTITIONING & INTERLEAVED STATE (y=94..216) ==================== -->
+  <!-- Left Domain: AscendPCPManager -->
+  <rect x="16" y="94" width="552" height="122" rx="10" fill="#e8edff" fill-opacity="0.28" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#3a4f93">入口切分与排班（AscendPCPManager · 强绑 MRV2）</text>
+
+  <rect x="28" y="124" width="260" height="80" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="40" y="145" font-size="12.5" font-weight="700" fill="#3a4f93">Prefill：DualChunkSwap 头尾配对</text>
+  <text x="40" y="169" font-size="12" fill="#17211f">切 2×PCP 块，rank r 领 (r, 2P−1−r)</text>
+  <text x="40" y="191" font-size="12" fill="#4d5652">平衡因果三角算量（2 卡 18/18 对）</text>
+
+  <rect x="300" y="124" width="256" height="80" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="312" y="145" font-size="12.5" font-weight="700" fill="#3a4f93">Decode：轮询分派 + 还原下标</text>
+  <text x="312" y="169" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">decode_ordinal % pcp_world_size</text>
+  <text x="312" y="191" font-size="12" fill="#4d5652">记录 hidden_restore_idx 供末段归序</text>
+
+  <!-- Connector Left -> Right -->
+  <line x1="568" y1="158" x2="590" y2="158" stroke="#087f73" stroke-width="2" marker-end="url(#cpp-arr-t)"/>
+
+  <!-- Right Domain: Interleaved KV Cache STATE -->
+  <rect x="592" y="94" width="552" height="122" rx="10" fill="#ddf4ef" fill-opacity="0.32" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="604" y="114" font-size="13.5" font-weight="700" fill="#065f56">常驻显存 STATE：交错 KV 块表与虚拟块映射（与头尾切分解耦）</text>
+
+  <rect x="604" y="124" width="260" height="80" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="808" y="130" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="832" y="142.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="616" y="145" font-size="12.5" font-weight="700" fill="#065f56">虚拟块防重乘公式</text>
+  <text x="616" y="169" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">block_size × dcp_world_size</text>
+  <text x="616" y="191" font-size="12" fill="#4d5652">不重乘 PCP（DCP 组已含 PCP 维）</text>
+
+  <rect x="876" y="124" width="256" height="80" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1076" y="130" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1100" y="142.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="888" y="145" font-size="12.5" font-weight="700" fill="#065f56">交错写槽与轮换粒度</text>
+  <text x="888" y="169" font-size="12" fill="#17211f">非本卡位置填 -1 跳过写入</text>
+  <text x="888" y="191" font-size="12" fill="#4d5652">粒度整除块大小；PD 须等于整块</text>
+
+  <!-- ==================== BRIDGE 1: STAGE FAN-OUT TO 3 ATTENTION PATHS (y=216..282) ==================== -->
+  <line x1="196" y1="216" x2="196" y2="280" stroke="#9a4b86" stroke-width="2" marker-end="url(#cpp-arr-p)"/>
+  <rect x="82" y="236" width="228" height="22" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="196" y="251" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">普通 PCP 非分块预填充</text>
+
+  <path d="M500 216 V225 H660 V216 M580 225 V280" fill="none" stroke="#9a4b86" stroke-width="2" marker-end="url(#cpp-arr-p)"/>
+  <rect x="456" y="236" width="248" height="22" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="580" y="251" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">MLA / 稀疏 SFA 分块预填充</text>
+
+  <line x1="964" y1="216" x2="964" y2="280" stroke="#c78300" stroke-width="2" marker-end="url(#cpp-arr-a)"/>
+  <rect x="822" y="236" width="284" height="22" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="964" y="251" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">全部 Decode + v0.30 GQA 分块</text>
+
+  <!-- ==================== ROW B: 3 ASCEND CP EXECUTION LANES (y=282..546) ==================== -->
+  <!-- Lane 1: PCP Non-Chunked Prefill (x=16..376) -->
+  <rect x="16" y="282" width="360" height="264" rx="9" fill="#f7e7f2" fill-opacity="0.34" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="28" y="292" width="336" height="30" rx="6" fill="#9a4b86"/>
+  <text x="196" y="311.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">路径 1 · PCP 非分块预填充（收齐本层 K/V）</text>
+
+  <rect x="28" y="334" width="336" height="84" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="40" y="356" font-size="12.5" font-weight="700" fill="#7a3a6a">① 跨 _PCP 组 All-Gather 本层 K/V</text>
+  <text x="40" y="380" font-size="12" fill="#17211f">• 拼出临时完整序列 K/V 缓冲（按原位排）</text>
+  <text x="40" y="402" font-size="12" fill="#4d5652">• 仅把本卡归属槽位写入本地交错 KV 池</text>
+
+  <line x1="196" y1="418" x2="196" y2="446" stroke="#9a4b86" stroke-width="2" marker-end="url(#cpp-arr-p)"/>
+
+  <rect x="28" y="448" width="336" height="86" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="40" y="470" font-size="12.5" font-weight="700" fill="#7a3a6a">② 本卡局部查询 Q 算完整因果注意力</text>
+  <text x="40" y="494" font-size="12" fill="#17211f">• 位置 7 仍读取 0..7，因果掩码按原位置</text>
+  <text x="40" y="517" font-size="12" font-weight="700" fill="#7a3a6a">• 本层算完即释放临时完整 K/V 缓冲</text>
+
+  <!-- Lane 2: MLA / Sparse SFA Chunked Prefill (x=398..762) -->
+  <rect x="398" y="282" width="364" height="264" rx="9" fill="#ddf4ef" fill-opacity="0.34" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="410" y="292" width="340" height="30" rx="6" fill="#087f73"/>
+  <text x="580" y="311.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">路径 2 · MLA / 稀疏 SFA 分块预填充</text>
+
+  <rect x="410" y="334" width="340" height="84" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="422" y="356" font-size="12.5" font-weight="700" fill="#065f56">① 从交错 KV 池收齐历史潜向量块</text>
+  <text x="422" y="380" font-size="12" fill="#17211f">• 标准 MLA 按块表收齐上下文潜向量</text>
+  <text x="422" y="402" font-size="12" font-weight="700" fill="#065f56">• 稀疏 SFA 经索引器仅收 top-k 选中块</text>
+
+  <line x1="580" y1="418" x2="580" y2="446" stroke="#087f73" stroke-width="2" marker-end="url(#cpp-arr-t)"/>
+
+  <rect x="410" y="448" width="340" height="86" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="422" y="470" font-size="12.5" font-weight="700" fill="#065f56">② 拼齐上下文后本卡直接算注意力</text>
+  <text x="422" y="494" font-size="12" fill="#17211f">• 绕开 MLA 单潜头无法按头拆 Ulysses</text>
+  <text x="422" y="517" font-size="12" fill="#4d5652">• 不走右侧 (O, LSE) 跨卡再合并路径</text>
+
+  <!-- Lane 3: Decode & GQA Chunked Local History (x=784..1144) -->
+  <rect x="784" y="282" width="360" height="264" rx="9" fill="#fff4cf" fill-opacity="0.38" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="796" y="292" width="336" height="30" rx="6" fill="#c78300"/>
+  <text x="964" y="311.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">路径 3 · Decode 与 GQA 分块局部历史</text>
+
+  <rect x="796" y="334" width="336" height="84" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="808" y="356" font-size="12.5" font-weight="700" fill="#936300">① 送 Q 找本地交错 KV → 算局部 (O, LSE)</text>
+  <text x="808" y="380" font-size="12" fill="#17211f">• 跨 _DCP 组按头换 Q，各卡仅读本地 KV</text>
+  <text x="808" y="402" font-size="12" fill="#4d5652">• SFA 默认保步长视图（可设强制还原）</text>
+
+  <line x1="964" y1="418" x2="964" y2="446" stroke="#c78300" stroke-width="2" marker-end="url(#cpp-arr-a)"/>
+
+  <rect x="796" y="448" width="336" height="86" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="808" y="470" font-size="12.5" font-weight="700" fill="#936300">② 拼 [O, LSE] 跨卡重归一化合并</text>
+  <text x="808" y="494" font-family="var(--font-mono)" font-size="12" fill="#936300">all_to_all_single + npu_attention_update</text>
+  <text x="808" y="517" font-size="12" font-weight="700" fill="#8f3229">• 按 exp(L_r − L) 加权，禁直接相加/平均</text>
+
+  <!-- ==================== CONVERGENCE OUTPUT STRIP (y=546..612) ==================== -->
+  <line x1="196" y1="546" x2="196" y2="568" stroke="#087f73" stroke-width="2" marker-end="url(#cpp-arr-t)"/>
+  <line x1="580" y1="546" x2="580" y2="568" stroke="#087f73" stroke-width="2" marker-end="url(#cpp-arr-t)"/>
+  <line x1="964" y1="546" x2="964" y2="568" stroke="#087f73" stroke-width="2" marker-end="url(#cpp-arr-t)"/>
+
+  <rect x="16" y="570" width="1128" height="42" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="580" y="595.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">输出归位 → o_proj 投影、残差与后续层：Prefill 末段由 AscendPCPManager 按 hidden_restore_idx 恢复全局批序</text>
+
+  <!-- ==================== ROW C: CROSS-CUTTING WEIGHT SHARDING, GUARDS & 4-VERSION BASE (y=646..812) ==================== -->
+  <line x1="160" y1="646" x2="160" y2="614" stroke="#4c65b6" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#cpp-arr-i)"/>
+  <line x1="440" y1="646" x2="440" y2="614" stroke="#4c65b6" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#cpp-arr-i)"/>
+  <line x1="720" y1="646" x2="720" y2="614" stroke="#4c65b6" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#cpp-arr-i)"/>
+  <line x1="1000" y1="646" x2="1000" y2="614" stroke="#4c65b6" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#cpp-arr-i)"/>
+
+  <rect x="16" y="646" width="1128" height="166" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.7"/>
+  <text x="28" y="668" font-size="13.5" font-weight="700" fill="#17211f">昇腾 CP 权重切分（additional_config）、耦合硬门禁与四版本演进基座（v0.30.0 → main）</text>
+
+  <!-- Base Card 1: PCP Weight Sharding -->
+  <rect x="28" y="680" width="264" height="118" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="236" y="687" width="46" height="17" rx="4" fill="#c78300"/>
+  <text x="259" y="699.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">权重</text>
+  <text x="40" y="700" font-size="13" font-weight="700" fill="#936300">PCP 权重切分（默认开）</text>
+  <text x="40" y="724" font-size="12" fill="#17211f">o_proj：SFA/DSA 沿 PCP 切输入轴</text>
+  <text x="40" y="745" font-size="12" fill="#17211f">词表/lm_head：沿 TP×PCP 网格切分</text>
+  <text x="40" y="766" font-size="12" fill="#8f3229">互斥 finegrained_tp 词表/头切分</text>
+  <text x="40" y="787" font-size="12" fill="#4d5652">不整除时 o_proj 告警回退未切分</text>
+
+  <!-- Base Card 2: MRV2 & Graph Hard Guards -->
+  <rect x="308" y="680" width="264" height="118" rx="7" fill="#fff0e9" fill-opacity="0.72" stroke="#b54237" stroke-width="1.4"/>
+  <rect x="516" y="687" width="46" height="17" rx="4" fill="#b54237"/>
+  <text x="539" y="699.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">门禁</text>
+  <text x="320" y="700" font-size="13" font-weight="700" fill="#8f3229">MRV2 与图模式硬拦截</text>
+  <text x="320" y="724" font-size="12" fill="#17211f">PCP&gt;1 强绑 MRV2（否则 ValueError）</text>
+  <text x="320" y="745" font-size="12" fill="#8f3229">拒编解码 / LoRA / FULL 全图模式</text>
+  <text x="320" y="766" font-size="12" fill="#17211f">投机限 mtp/eagle3/dspark（+dflash）</text>
+  <text x="320" y="787" font-size="12" fill="#4d5652">v0.34+ 拒 DeepSeek V4.1 自适应</text>
+
+  <!-- Base Card 3: Coupling with KVPP / DSA-CP / SP -->
+  <rect x="588" y="680" width="264" height="118" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="796" y="687" width="46" height="17" rx="4" fill="#4c65b6"/>
+  <text x="819" y="699.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">耦合</text>
+  <text x="600" y="700" font-size="13" font-weight="700" fill="#3a4f93">KVPP / DSA-CP / SP 边界</text>
+  <text x="600" y="724" font-size="12" fill="#8f3229">DCP&gt;1 严格互斥 enable_kvpp</text>
+  <text x="600" y="745" font-size="12" fill="#8f3229">enable_dsa_cp 互斥 PCP 与 MRV2</text>
+  <text x="600" y="766" font-size="12" fill="#17211f">SP+PCP 自动对齐批宽至 TP×PCP</text>
+  <text x="600" y="787" font-size="12" fill="#4d5652">SFA：sfa_dcp_force_tmajor_restore</text>
+
+  <!-- Base Card 4: Four-Version Evolution -->
+  <rect x="868" y="680" width="264" height="118" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="1076" y="687" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="1099" y="699.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="880" y="700" font-size="13" font-weight="700" fill="#065f56">四版本窗口演进脉络</text>
+  <text x="880" y="724" font-size="12" fill="#17211f">GQA DCP：v0.30 支→v0.32 弃→v0.34 拒</text>
+  <text x="880" y="745" font-size="12" fill="#17211f">KPool：v0.30 全拒→v0.32+ 开 PCP</text>
+  <text x="880" y="766" font-size="12" fill="#4d5652">v0.34+ 删 block_table 迁 dcp_utils</text>
+  <text x="880" y="787" font-size="12" fill="#065f56">main 增 kimi_linear/k31 分片索引</text>
+</svg>

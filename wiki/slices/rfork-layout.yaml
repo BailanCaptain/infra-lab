@@ -1,0 +1,49 @@
+pageId: rfork-layout
+baseline: main
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  本页遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 在布局与张量采集代码上完全一致，已具备三条件分流、NPU 流同步、两道 MoE 临时钩子与单一项 topk_indices_buffer 排除；v0.34.0 与 main 源码完全一致，合并了 PR #16734 共享 weight_state.py 两阶段最短路径 BFS 内核、三项运行期排除名单以及 Engram 本地宿主表非 NPU 豁免。
+matrix:
+  - aspect: 处理后布局判定与收尾
+    cells:
+      releases/v0.30.0: "量化、`weight_nz_mode == 2`、`FORCE_NZ` 三条件分流；含 NPU 流同步、两道 MoE 临时钩子、FlatQuant 刷新与读前稠密步长复验 [C2]"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
+      releases/v0.34.0: "延续三条件与两道 MoE 钩子，`AscendMoERunner` 同时兼容 `quant_method` 与 `_quant_method` 属性名"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 张量采集内核与去重策略
+    cells:
+      releases/v0.30.0: "采集逻辑位于 `rfork/tensor_layout.py`，支持结构摘要与逐张量 NPU 格式核对 [S4]"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
+      releases/v0.34.0: "`#16734` 将枚举抽入三加载器共享内核 `weight_state.py`（由 `tensor_layout.py` 重导出），采用两阶段最短路径 BFS 去重并复用布局摘要 [C3]"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 运行期本机工作区排除名单
+    cells:
+      releases/v0.30.0: "`_RUNTIME_ONLY_TENSOR_NAMES` 仅含 `topk_indices_buffer` 一项 [C1]"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
+      releases/v0.34.0: "扩展为 `topk_indices_buffer`、`_rope_derived_cos_cache` 与 `_rope_derived_sin_cache` 三项"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 非 NPU 宿主状态检查
+    cells:
+      releases/v0.30.0: "拒绝所有已物化但不在 NPU 上的参数与 `buffer`"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
+      releases/v0.34.0: "新增 `local_weights.py`，豁免已完成本地加载的 Engram 宿主侧 CPU 表，其余未加载非 NPU 状态仍拒绝"
+      main: "与 `v0.34.0` 完全一致"
+notes: |
+  ### 早期旧版与历史归档边界
+  - `v0.30.0` 之前的早期旧版仅按 `quantization` 非空判定布局路径，不含 `tensor_layout.py`、流同步、两道 MoE 钩子与运行期排除名单，不可与 `v0.30.0+` 或 `main` 混池互通。
+  - 双机 16 卡 GLM-5.3-Flash 的 W8A8 布局路径与 `132.09 / 136.0 MiB` 索引器工作区推演已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/tensor_layout.py#L30-L61"
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L459-L469"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L441-L502"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

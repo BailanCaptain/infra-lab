@@ -1,0 +1,59 @@
+layout: figure
+id: lmcache
+caption: 分层命中的教学示意：假设主机内存有段 1、段 2，磁盘或远端有段 3，段 4 未命中、自己计算。箭头表示查询与恢复的逻辑方向；是否逐层探测、远端数据是否经过主机内存由外部 LMCache 实现决定，本图的 pins 只证明连接器的查询、加载与保存接口。
+size: [900, 424]
+frames:
+  - { label: 显存（本实例）, at: [20, 60], size: [860, 92] }
+  - { label: LMCache 主机内存层, at: [20, 186], size: [860, 92] }
+  - { label: 更远的一层：本地磁盘 / 远端存储, at: [20, 312], size: [860, 92] }
+grids:
+  - at: [56, 100]
+    rows: 1
+    cols: 4
+    cell: [86, 40]
+    gap: 8
+    tone: kv
+    style: empty
+    cells:
+      - { at: [0, 0], text: 待搬回 }
+      - { at: [0, 1], text: 待搬回 }
+      - { at: [0, 2], text: 待搬回 }
+      - { at: [0, 3], text: 段4, tone: token, style: solid }
+  - at: [56, 226]
+    rows: 1
+    cols: 4
+    cell: [86, 40]
+    gap: 8
+    tone: kv
+    style: empty
+    cells:
+      - { at: [0, 0], text: 段1, style: solid }
+      - { at: [0, 1], text: 段2, style: solid }
+  - at: [56, 352]
+    rows: 1
+    cols: 4
+    cell: [86, 40]
+    gap: 8
+    tone: kv
+    style: empty
+    cells:
+      - { at: [0, 2], text: 段3, style: solid }
+links:
+  - { from: [420, 156], to: [420, 182], tone: control, dashed: true }
+  - { from: [420, 282], to: [420, 308], tone: control, dashed: true }
+  - { from: [470, 308], to: [470, 282], tone: kv }
+  - { from: [470, 182], to: [470, 156], tone: kv }
+texts:
+  - { at: [560, 112], text: ① 本地一段都没有, strong: true }
+  - { at: [560, 134], text: 段 4 哪一层都没有，照常自己算, note: true }
+  - { at: [560, 224], text: ② 这一层存着段 1、段 2 }
+  - { at: [560, 246], text: 命中就从这里搬回显存, note: true }
+  - { at: [560, 350], text: ③ 段 3 只在这一层 }
+  - { at: [560, 372], text: 命中得越远，等得越久, note: true }
+  - { at: [392, 174], text: 往外问, anchor: end, tone: control }
+  - { at: [486, 174], text: 搬回, tone: kv }
+pins:
+  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_integration/vllm_v1_adapter.py#L1148-L1225
+    symbols: [get_num_new_matched_tokens]
+  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/lmcache_connector.py#L150-L220
+    symbols: [start_load_kv, wait_for_save]

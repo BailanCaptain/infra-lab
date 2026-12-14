@@ -1,0 +1,12 @@
+mode: native-svg
+id: memory-hierarchy-plate-cutaway
+caption: >-
+  大模型推理五级存储层级立体拆解：从左到右追踪数据如何从持久化 NVMe SSD 读入主机 DDR DRAM，经 PCIe DMA 搬入片旁 3D TSV 堆叠 HBM 显存，再经片上共享 L2 Cache 吸收复用，最终由搬运引擎按块装入核内 Scratchpad（L1 / UB）送进 Cube 与 Vector 计算阵。
+size: [900, 620]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L146-L150
+    symbols: [is_pin_memory_available]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L854-L875
+    symbols: [load_model]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware.py#L16-L35
+    symbols: [AscendDeviceType]

@@ -1,0 +1,46 @@
+layout: figure
+id: ascend-vs-upstream-qwen3
+caption: 标准 Qwen3-8B 请求在 vLLM（ced6857a）与 vllm-ascend（c09d3e20）之间的分工：上半由上游 vLLM 负责接口分词、按 128 词一块借还缓存并排班、多卡任务分发及复用标准模型骨架；下半由 vllm-ascend 插件接管昇腾平台接口、单卡工作进程、模型运行器与昇腾算子后端。
+size: [900, 510]
+items:
+  - { at: [24, 32], size: [200, 58], text: 请求接入（上游 vLLM）, sub: 接口收包、分词与队列入队, tone: control }
+  - { at: [262, 32], size: [204, 58], text: 调度器 Scheduler（上游）, sub: 按 128 词一块借还缓存并排班, tone: control }
+  - { at: [504, 32], size: [200, 58], text: 执行器 Executor（上游）, sub: 下发模型前向与采样选词任务, tone: control }
+  - { at: [24, 176], size: [200, 58], text: 插件注册入口, sub: 装包声明入口、启动自动发现, style: plain }
+  - { at: [262, 176], size: [204, 58], text: 算子拦截表与运行时补丁, sub: 替换归一化、激活函数与通信, style: plain }
+  - { at: [504, 176], size: [200, 58], text: 单卡工作进程 NPUWorker, sub: 管理本卡显存池与多卡通信组, tone: weight }
+  - { at: [24, 282], size: [200, 58], text: 昇腾平台 NPUPlatform, sub: 定默认块长、选注意力后端, style: plain }
+  - { at: [262, 282], size: [204, 58], text: 复用上游 Qwen3 模型, sub: 直接沿用上游网络结构代码, tone: token, style: plain }
+  - { at: [504, 282], size: [200, 58], text: 模型运行器 ModelRunner, sub: 拼输入张量、块表与图回放, tone: weight }
+  - { at: [24, 388], size: [200, 58], text: 昇腾配置与图编译, sub: 解析图档位、量化与开关配置, style: plain }
+  - { at: [504, 388], size: [200, 58], text: 昇腾注意力与算子后端, sub: 融合/分页注意力与旋转编码, tone: weight }
+links:
+  - { from: [224, 61], to: [262, 61], tone: control }
+  - { from: [466, 61], to: [504, 61], tone: control }
+  - { from: [604, 90], to: [604, 176], tone: weight }
+  - { from: [604, 234], to: [604, 282], tone: weight }
+  - { from: [604, 340], to: [604, 388], tone: weight }
+  - { from: [704, 417], to: [704, 61], via: [[746, 417], [746, 61]], tone: weight }
+  - { from: [124, 234], to: [124, 282], dashed: true }
+  - { from: [124, 388], to: [124, 340], dashed: true }
+  - { from: [224, 311], to: [262, 311], dashed: true }
+  - { from: [466, 311], to: [504, 311], dashed: true }
+  - { from: [364, 234], to: [364, 282], dashed: true }
+  - { from: [364, 340], to: [504, 417], via: [[364, 417]], dashed: true }
+dividers:
+  - { from: [16, 132], to: [884, 132], sides: ['上游 vLLM (ced6857a)：引擎编排与标准模型骨架', '平台边界以下：vllm-ascend (c09d3e20) 昇腾插件接管层'] }
+texts:
+  - { at: [758, 248], text: 采样选出新词, note: true }
+  - { at: [758, 270], text: 交回上游引擎, note: true }
+  - { at: [24, 486], text: 实线：每一步在线推理的真实调用顺序；虚线：启动期插件注册、模型复用与算子绑定, note: true }
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L72-L85
+    symbols: [register, NPUPlatform]
+  - source: vllm@ced6857a:vllm/v1/executor/abstract.py#L38-L92
+    symbols: [Executor]
+  - source: vllm@ced6857a:vllm/model_executor/models/qwen3.py#L271-L315
+    symbols: [Qwen3ForCausalLM]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L123-L140
+    symbols: [NPUWorker]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L371-L395
+    symbols: [NPUModelRunner]

@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="Qwen3-8B 稠密模型 DP=2 主循环：副本 0 独立调度计算 A 和 C，副本 1 队列为空时直接阻塞休眠，零跨组通信与零陪跑" font-family="var(--font-sans)">
+<title>Qwen3-8B 稠密数据并行（DP=2）：双独立副本循环与空闲阻塞休眠（零陪跑）</title>
+<desc>展示 Qwen3-8B 稠密模型 DP=2 部署下，前端 API Server 按负载将请求派往两个独立 EngineCoreProc：副本 0 活跃执行 run_busy_loop，副本 1 队列空时阻塞休眠，两副本间无任何 All-Reduce 或 dummy batch。</desc>
+<defs>
+  <marker id="dpq-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="dpq-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+  <marker id="dpq-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#66716d"/>
+  </marker>
+</defs>
+
+<text x="16" y="29" font-size="15.5" font-weight="700" fill="#17211f">Qwen3-8B 稠密数据并行（DP=2, TP=1）：双独立副本各自循环，空闲零陪跑</text>
+
+<!-- Top Frontend Router -->
+<rect x="210" y="42" width="480" height="54" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+<text x="450" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">前端 API Server · DP 负载路由（分词后按队列负载派发）</text>
+<text x="450" y="85" text-anchor="middle" font-size="12" fill="#17211f">整条请求一旦派定全程留在同一副本 · 新 token 算完直接回传前端</text>
+
+<!-- Routing Arrows -->
+<path d="M320 96V112H211V126" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#dpq-teal)"/>
+<text x="200" y="110" text-anchor="end" font-size="12" font-weight="700" fill="#065f56">派入请求 A, C</text>
+
+<path d="M580 96V112H689V126" fill="none" stroke="#66716d" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#dpq-muted)"/>
+<text x="700" y="110" text-anchor="start" font-size="12" fill="#66716d">当前无新请求</text>
+
+<!-- Left Replica 0: Active EngineCoreProc -->
+<rect x="16" y="128" width="390" height="334" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
+<text x="30" y="152" font-size="13.5" font-weight="700" fill="#065f56">DP 副本 0 · 活跃运行（EngineCoreProc #0）</text>
+<rect x="30" y="162" width="362" height="26" rx="5" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.1"/>
+<text x="211" y="179.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">reconfigure → 内部 dp_size=1 · index=0</text>
+
+<rect x="30" y="198" width="362" height="54" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="211" y="219" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">run_busy_loop → _process_input_queue</text>
+<text x="211" y="240" text-anchor="middle" font-size="12" fill="#17211f">独立输入队列接收请求 [A, C]，加入调度器 0 待排池</text>
+
+<line x1="211" y1="252" x2="211" y2="266" stroke="#087f73" stroke-width="1.6" marker-end="url(#dpq-teal)"/>
+
+<rect x="30" y="268" width="362" height="56" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="211" y="289" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">独立块池 BlockPool 0 · 18 MiB/块物理键值缓存 KV 池</text>
+<text x="211" y="311" text-anchor="middle" font-size="12" fill="#3a4f93">本副本独占分配 [A 块][C 块] 与前缀缓存，不跨卡共享</text>
+
+<line x1="211" y1="324" x2="211" y2="338" stroke="#c78300" stroke-width="1.6" marker-end="url(#dpq-amber)"/>
+
+<rect x="30" y="340" width="362" height="60" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<text x="211" y="362" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">_process_engine_step：调度器 0 调度 + 前向采样</text>
+<text x="211" y="384" text-anchor="middle" font-size="12" fill="#17211f">排入 [A, C] · 常驻 36 层权重（~15.26 GiB），无需等副本 1</text>
+
+<rect x="30" y="410" width="362" height="38" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="211" y="434" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">产出 A、C 新 token → 直接流回前端 API Server</text>
+
+<!-- Center Zero-Sync Isolation Wall (x=406..494) -->
+<line x1="450" y1="128" x2="450" y2="462" stroke="#b8bcb5" stroke-width="1.6" stroke-dasharray="6 4"/>
+<rect x="408" y="236" width="84" height="106" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.3"/>
+<text x="450" y="259" text-anchor="middle" font-size="12" font-weight="700" fill="#3c7d51">完全隔离</text>
+<text x="450" y="281" text-anchor="middle" font-size="12" fill="#66716d">0 跨组通信</text>
+<text x="450" y="303" text-anchor="middle" font-size="12" fill="#66716d">0 波次同步</text>
+<text x="450" y="325" text-anchor="middle" font-size="12" font-weight="700" fill="#3c7d51">0 陪跑</text>
+
+<!-- Right Replica 1: Idle Sleeping EngineCoreProc -->
+<rect x="494" y="128" width="390" height="334" rx="10" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.4"/>
+<text x="508" y="152" font-size="13.5" font-weight="700" fill="#4d5652">DP 副本 1 · 空闲休眠（EngineCoreProc #1）</text>
+<rect x="508" y="162" width="362" height="26" rx="5" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.1"/>
+<text x="689" y="179.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">reconfigure → 内部 dp_size=1 · index=1</text>
+
+<rect x="508" y="198" width="362" height="54" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="689" y="219" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4d5652">输入队列为空 · _process_input_queue 阻塞等</text>
+<text x="689" y="240" text-anchor="middle" font-size="12" fill="#66716d">调度器 1 挂起休眠，不与副本 0 锁步对齐</text>
+
+<rect x="508" y="268" width="362" height="56" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="689" y="289" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">独立块池 BlockPool 1 · 18 MiB/块物理键值缓存 KV 池</text>
+<text x="689" y="311" text-anchor="middle" font-size="12" fill="#66716d">显存池与块表独立常驻，等待后续请求 B、D 到达</text>
+
+<rect x="508" y="340" width="362" height="60" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="5 3"/>
+<text x="689" y="362" text-anchor="middle" font-size="12.5" font-weight="700" fill="#66716d">36 层完整权重（~15.26 GiB）静置待命</text>
+<text x="689" y="384" text-anchor="middle" font-size="12" fill="#66716d">不发起前向算子 · NPU 算力与互联带宽零空转</text>
+
+<rect x="508" y="410" width="362" height="38" rx="6" fill="#edf7f0" stroke="#3c7d51" stroke-width="1.3"/>
+<text x="689" y="434" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3c7d51">0 次 execute_dummy_batch · 无跨 DP All-Reduce</text>
+
+<!-- Bottom Invariant Strip -->
+<rect x="16" y="472" width="868" height="36" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="495" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">核心边界：稠密模型两套权重共占 ~30.52 GiB 换双倍独立调度线；仅混合专家 MoE 跨 DP 分放路由专家时才触发空闲组陪跑</text>
+</svg>

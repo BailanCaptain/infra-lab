@@ -1,0 +1,15 @@
+mode: native-svg
+id: attention-qkv-specimen-qwen3
+caption: Qwen3-8B 单层标准注意力全链路（TP=1, d_h=128）：上区展示 QKVParallelLinear 无偏置合并投影 → Q/K 逐头 128 维独立 q_norm/k_norm 与全维 RoPE、V 旁路直通 → reshape_and_cache 写入 HBM KV STATE 与昇腾 FIA（1/√128 缩放、sparse_mode=3 右下因果掩码）原地跨块计算 → RowParallelLinear o_proj 与 TP 行并行 All-Reduce；中区汇总缩放与掩码不变式、Ascend 910B3 108 次 FIA 2.356 ms 真机锚点及注意力家族五页分工；底部横切总结 QKV 解耦、QK-Norm 顺序、两类 Softmax 辨析与四版本演进。
+size: [1160, 808]
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L65-L170'
+    symbols: ['QKVParallelLinear', 'RowParallelLinear', 'head_dim', 'scaling', 'q_norm', 'k_norm', 'rotary_emb', 'o_proj']
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L225-L258'
+    symbols: ['head_size_v']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L632-L636'
+    symbols: ['sparse_mode', 'causal']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L897-L954'
+    symbols: ['npu_fused_infer_attention_score']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1158-L1200'
+    symbols: ['reshape_and_cache']

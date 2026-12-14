@@ -1,0 +1,16 @@
+mode: native-svg
+id: rfork-transfer
+caption: >-
+  RFork 五门清单校验与双上限分批读取：上栏展示取回清单后、写入第 1 个字节前必须全过的五道门（名字集合与共享跳过、协议版本与严格五元组、数据类型与昇腾存储格式、总条数/总字节/无重叠稠密复验、全过放行）；下栏按比例展示 2.5 GiB 大张量的地址递进拆段（1 + 1 + 0.5 GiB），以及单批 1 GiB 字节上限与 512 段数量上限两道硬封批规则。
+size: [900, 680]
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/seed_client.py#L58-L110
+    symbols: [fetch_seed_transfer_info]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/manifest.py#L87-L214
+    symbols: [validate_weight_manifest]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/weight_state.py#L88-L102
+    symbols: [is_non_overlapping_dense_tensor]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/transfer_backend.py#L38-L165
+    symbols: [iter_transfer_chunks, MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_CHUNK_SEGMENTS]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/transfer_backend.py#L839-L876
+    symbols: [batch_transfer_sync_read]

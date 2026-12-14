@@ -1,0 +1,16 @@
+mode: native-svg
+id: speculative-decoding-fig-protocol-seq
+caption: >-
+  一轮投机解码的验证—拒绝—回滚—再起草双栏协议时序（v0.30.0 · K=3 示意）：左栏以贪心例「猫 + 坐/在/床」演示主模型并行算 4 格、错开一格核对、第 3 格分歧改写「垫子」、第 4 格作废，并列出预算截短、按位置 KV 退回覆写、递推层 K+1 选槽与前缀缓存/异步占位四条速查规则；右栏沿 Scheduler、主模型前向、拒绝采样器与草稿器四角色生命线，按先验证上轮草稿、逐位拒绝重采样、基于最新确定词起草下轮候选、再按 num_rejected 回退进度并原地覆写被拒槽的真实顺序展开。
+size: [1160, 772]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1976-L2002'
+    symbols: [num_draft_tokens, num_accepted, num_rejected, num_computed_tokens, num_output_placeholders]
+  - source: 'vllm@ced6857a:vllm/config/vllm.py#L627-L650'
+    symbols: [num_lookahead_tokens, num_speculative_tokens]
+  - source: 'vllm@ced6857a:vllm/v1/sample/rejection_sampler.py#L719-L860'
+    symbols: [rejection_greedy_sample_kernel, rejection_random_sample_kernel]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2763-L2910'
+    symbols: [sample_tokens, _sample, propose_draft_token_ids]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/gdn_attn_builder.py#L495-L520'
+    symbols: [num_accepted_tokens]

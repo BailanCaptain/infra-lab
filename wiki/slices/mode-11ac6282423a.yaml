@@ -1,0 +1,38 @@
+pageId: mode-11ac6282423a
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  v0.30.0 与 v0.32.0rc 的 `EplbConfig` 仍采用旧版动态开关（`dynamic_eplb` / `expert_map_path`），尚未引入 `mode` 字段；v0.34.0 将 `EplbConfig` 收口为 4 个 MRV2 专用字段并正式引入 `mode`（`"dynamic"` / `"static"`），main 保持一致。
+matrix:
+  - aspect: 字段定义与 EplbConfig 结构演进
+    cells:
+      releases/v0.30.0: "无 `mode` 字段；旧 `EplbConfig` 含 `dynamic_eplb` / `expert_map_path` 等 10 项 [C1]"
+      releases/v0.32.0rc: "无 `mode` 字段；延续旧 `EplbConfig` 结构 [C2]"
+      releases/v0.34.0: "`EplbConfig` 收口为 4 键（`load_collection_phase`、`mode`、`stair_config`、`expert_placement_path`），新增 `mode: Literal['dynamic', 'static'] = 'dynamic'` (`#L297`) [C3]"
+      main: "同 `v0.34.0`（`#L296`），延续静态导入与异步动态双模式 [C5]"
+  - aspect: 平台层校验与静态加载格式限制
+    cells:
+      releases/v0.30.0: "—"
+      releases/v0.32.0rc: "—"
+      releases/v0.34.0: "平台层校验 `mode='static'` 必配 `--enable-eplb` 与 `expert_placement_path`，拦截弹性 EP 与五类预分片/直映 `load_format` [C4]"
+      main: "同 `v0.34.0`；`static` 仅开 `log_balancedness` 时兼容上游 `DefaultEplbPolicy` 只读记录 [C6]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0+` 时，旧版 `eplb_config` 的 `dynamic_eplb`、`expert_map_path` 等历史字段已被平台层过滤并告警；静态部署请统一迁移到 `mode="static"` + `expert_placement_path`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L276-L315"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L283-L320"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L291-L310"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1282-L1350"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L289-L309"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1376-L1419"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

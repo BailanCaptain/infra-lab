@@ -1,0 +1,76 @@
+# 参与贡献（Contributing to infra-lab）
+
+感谢你对 **infra-lab** 的关注！无论是指出一条过时的参数默认值、补充一条 `vllm-ascend` 排障规则、修复前端交互体验，还是完善概念页与图示，都非常欢迎通过 Issue 或 Pull Request 参与共建。
+
+---
+
+## 一、快速准备本地环境
+
+环境要求：**Node.js 22.21+ 或 24.5+**、**pnpm 10.x**（无需昇腾 NPU、驱动或模型权重）。
+
+```bash
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+开发服务器启动后，在浏览器打开 **`http://127.0.0.1:5173`**（仅在修改 `wiki/` 下的词条、图或目录后再执行 `pnpm wiki:build`）。
+
+---
+
+## 二、几类常见贡献的规范与门禁
+
+### 1. 修改或新增知识库页面（`wiki/concepts/*.md` / `wiki/params/*.md` / `wiki/sources/*.md`）
+- 修改前请先阅读 [docs/wiki-writing-standard.md](docs/wiki-writing-standard.md)（写作与视觉唯一规范出处）以及 [wiki/HANDBOOK.md](wiki/HANDBOOK.md)。
+- **版本基线与事实保真**：
+  - 全站默认主基线为 `vllm-ascend v0.30.0 (c09d3e20)` + `vllm (ced6857a)`，活跃四版本窗口为 `v0.30.0 / v0.32.0rc / v0.34.0 / main`；不要把不同版本默认值或不同模型算例混写在同一结论里。
+  - 所有 `[C#]/[S#]/[M#]` 等机器证据角标和源码行号统一放在文末默认折叠的 `## 对照源码` 小节内（参数页允许在 `## 事实表` 保留紧凑标识），正文保持自然语言交代成立条件。
+  - 修改参数页 `wiki/params/*.md` 时，不要手工编辑 `## 参数定义（自动生成）` 与 `## 版本谱系` 自动生成区块。
+- 修改后请执行：
+  ```bash
+  pnpm wiki:build
+  pnpm wiki:lint
+  pnpm wiki:gaps --check
+  ```
+
+### 2. 修改或新增 2D 矢量图（`wiki/diagrams/`）
+- 配色遵循 [docs/DESIGN.md](docs/DESIGN.md) 与 `src/design/tokens.css` 语义色系，字号不低于 `12px`；常规画布宽 `<= 900px`（T1/T2 宽图 `<= 1160px`）。
+- 修改后必须运行规格校验与 Chromium 真实渲染几何校验（首次运行需执行 `npx playwright install chromium`，Linux 另需安装 `fonts-noto-cjk`）：
+  ```bash
+  pnpm wiki:diagrams --check
+  pnpm wiki:svg-geometry
+  ```
+
+### 3. 修改仿真规则引擎、推理工作台或 2D/3D 场景（`src/sim/`、`src/app/`、`experiences/`）
+- 先阅读 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，遵守严格单向依赖边界：`design ← sim ← viz2d ← content ← app`（由 `pnpm check:deps` 守护）。
+- 修改页内 2D 交互沙盘或教学 3D 场景前，先阅读 [docs/2d-teaching-standard.md](docs/2d-teaching-standard.md) 与 [docs/3d-teaching-standard.md](docs/3d-teaching-standard.md)。
+- 修复 Bug 建议先补充可复现的 Vitest 单元测试（红），再修复通过（绿）。
+- 涉及 `src/sim/knobs/` 或 `src/sim/doctor/` 规则改动时，需确保跨引擎一致性守卫 `src/sim/knobs/knobDoctorConsistency.test.ts` 通过。
+- 涉及前端 UI/交互改动时，请在桌面端与手机窄屏（如 `375×812`）以及日间/夜间双主题下实测确认无溢出、无控制台报错。
+
+---
+
+## 三、提交 Pull Request 前的必跑检查
+
+> **命令说明**：`pnpm check`（等价于 `pnpm lab check`）仅执行静态门禁（`check:deps`、知识索引校验、`biome lint`、`wiki:diagrams --check`、`wiki:lint`、`check:content`、`typecheck`），**不包含 Vitest 测试**；提交 PR 前请运行 `pnpm lab verify`（静态全检 + `test:unit`）以及 `pnpm test:integration`。
+
+```bash
+pnpm lab verify            # 全量静态门禁 + Vitest 单元测试（unit）
+pnpm test:integration      # Vitest 知识库与构建集成测试
+pnpm wiki:gaps --check     # 概念引用缺口检查
+pnpm build                 # 生产构建
+```
+
+如果改动涉及前端页面、推理工作台或 3D 交互，请先完成 `pnpm build`，再运行跨平台 Playwright 预览验收（Windows / macOS / Linux 通用）：
+
+```bash
+pnpm test:e2e:preview tests/intro.spec.ts tests/site-shell.spec.ts tests/inference-studio.spec.ts tests/workbench-contracts.spec.ts tests/wiki-search.spec.ts tests/tools-and-3d-handoff.spec.ts
+```
+
+代码格式使用 Biome 统一检查，可直接运行 `pnpm format` 自动格式化。安全漏洞请勿直接提公开 Issue，参见 [SECURITY.md](SECURITY.md)。
+
+---
+
+## 四、开源协议
+
+向本仓库提交的所有贡献默认遵循项目根目录的 **[MIT 许可证](LICENSE)**；引用的上游 `vLLM` / `vLLM-Ascend` 源码片段保留其原始 Apache-2.0 版权与署名归属（参见 [docs/wiki-assets-and-attribution.md](docs/wiki-assets-and-attribution.md)）。

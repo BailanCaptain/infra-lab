@@ -1,0 +1,61 @@
+pageId: ascend-config-system
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  四版本均坚持 Pydantic extra="forbid" 严格解析与 VLLM_ASCEND_ENABLE_FLASHCOMM1 唯一环境变量逻辑或兜底；持续推进环境变量减法（envs.py 14 → 12 → 11 条）与强类型子配置演进（12 → 14 → 16 → main 收口为 15 项），v0.32.0rc 起引入可观测性热重载控制面 runtime_config，v0.34.0 移除 profiling_chunk_config 与 dynamic_spec_config，main 移除 kv_trace 并新增容错超时字段 operator_timeout_ms 与 npu_op_timeout_seconds。
+matrix:
+  - aspect: Pydantic 解析与未知键策略
+    cells:
+      releases/v0.30.0: "`ConfigDict(extra=\"forbid\")` 重建时拒收未知键（保留类型转换）；检测到 `vllm_omni` 时未知顶层键先告警后过滤"
+      releases/v0.32.0rc: "延续 `extra=\"forbid\"` 与 `vllm_omni` 顶层过滤；工厂另剥离 `5` 个 `runtime_*` 控制面键"
+      releases/v0.34.0: "延续 `extra=\"forbid\"`、`vllm_omni` 顶层过滤与 `runtime_*` 剥离"
+      main: "延续 `extra=\"forbid\"`、`vllm_omni` 顶层过滤与 `runtime_*` 剥离"
+  - aspect: 工厂剥离的顶层旧调度键
+    cells:
+      releases/v0.30.0: "剥离 `5` 个旧键（含 `profiling_chunk_config`）转交 `scheduler_config` [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`，仍剥离 `5` 个旧键"
+      releases/v0.34.0: "减为 `4` 个（已移除 `profiling_chunk_config`）[C9]"
+      main: "同 `v0.34.0`，剥离 `4` 个旧键"
+  - aspect: AscendConfig 子配置与热重载控制面
+    cells:
+      releases/v0.30.0: "`12` 组：`compilation/fusion/warmup`、`eplb`、`rejection_sampler`、`rl_config`、`xlite_graph`、`finegrained_tp`、`scheduler`、`dynamic_spec_config`、`sparse_kv_offload_config`（`Any`）、`kvpp_config`"
+      releases/v0.32.0rc: "扩至 `14` 项：新增 `runtime_config`（`runtime_config_hot_reload` 布尔开启 3s 热重载）与仅在 `32rc` 出现的 `b1_paged_verify_config` [C2]"
+      releases/v0.34.0: "扩至 `16` 项：移除 `dynamic_spec_config` 与 `b1_paged_verify_config`，新增 `shared_engram`、`kv_trace`、`quantized_all_reduce_config`、`expert_offload_config` [C5]"
+      main: "收口为 `15` 项（移除 `kv_trace`，保留 14 组业务子配置 + `runtime_config`），并新增容错超时字段 `operator_timeout_ms` / `npu_op_timeout_seconds` [C8]"
+  - aspect: envs.py 环境变量收口
+    cells:
+      releases/v0.30.0: "`14` 条（`3` 条带 `VLLM_ASCEND_` 前缀：`ENABLE_BATCH_MEMCPY`、`KVPOOL_RANGE_DEBUG`、`ROPE_UB_SIZE_KB`）[D]"
+      releases/v0.32.0rc: "`12` 条（仅 `1` 条带前缀：`VLLM_ASCEND_ENABLE_BATCH_MEMCPY`）[C3]"
+      releases/v0.34.0: "`11` 条（移出 `DYNAMIC_EPLB`，仅留 `1` 条前缀：`VLLM_ASCEND_ENABLE_BATCH_MEMCPY`）[C6]"
+      main: "`11` 条（同 `v0.34.0`，仅 `1` 条带前缀：`VLLM_ASCEND_ENABLE_BATCH_MEMCPY`）"
+  - aspect: 平台前置校验与工厂校验顺序
+    cells:
+      releases/v0.30.0: "7 个前置校验 + `_fix_incompatible_config` + `init_ascend_config`（依次跑 RL `apply`、细粒度 TP、Xlite）"
+      releases/v0.32.0rc: "入口首行调 `apply_v2_model_runner_config_patch()` 固定 MRV2；工厂校验链延续 `v0.30.0`"
+      releases/v0.34.0: "彻底移除 MRV1 补丁，新增 `target_dcp` / `deepseek_v41_adaptive` / `direct_reload` 校验；工厂在 RL 前新增 `quantized_all_reduce_config._validate_preconditions` 且与 SP 互斥自动关闭 [C7]"
+      main: "同 `v0.34.0` 前置校验链与 `quantized_all_reduce_config` 校验顺序"
+notes: |
+  ### 升级防坑提示
+  - 早期版本已退市的 `torchair_graph_config`、`ascend_scheduler` 与 `dp_allreduce_on_npu`，以及 `v0.34.0+` 移除的 `profiling_chunk_config`、`dynamic_spec_config` 与 `32rc` 临时键 `b1_paged_verify_config`，在现役版本传入均会触发 `extra="forbid"` 启动报错[!]。
+  - `v0.32.0rc+` 的 `runtime_config_hot_reload` 仅接受布尔或 `0`/`1`（`true` 按固定 3 秒间隔轮询 `runtime_config.json`，专服务可观测性守卫，不热更 `AscendConfig` 主配置）；传入旧版秒数等其他整数会直接抛 `ValueError`。
+  - `v0.34.0` / `main` 同时开启 `quantized_all_reduce_config` 与 FlashComm1/SP 时，`derive_and_validate` 会告警并自动将 `quantized_all_reduce_config.enable` 置回 `False`[!]。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1795-L1951"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L580-L682"
+  - "vllm-ascend@8b228fa5:vllm_ascend/envs.py#L31-L80"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L574-L645"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L660-L895"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/envs.py#L51-L95"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L758-L835"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L675-L915"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1991-L2160"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

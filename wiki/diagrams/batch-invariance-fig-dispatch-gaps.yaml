@@ -1,0 +1,22 @@
+mode: native-svg
+id: batch-invariance-fig-dispatch-gaps
+caption: >-
+  昇腾批不变双供应链派发、算子覆盖边界与三层验收：（一）VLLM_BATCH_INVARIANT=1 经 enable_custom_op() 禁用 vllm_ascend_C 并锁定 HCCL/LCCL 与 weight_nz_mode=0，再按 AscendC 优先、Triton 叠加补位顺序替换算子（v0.34.0/main 切至 set_deterministic_level(3) 并无条件前置拆分 npu_add_rms_norm）；（二）区分已覆盖的标准稠密/MoE 路径与未覆盖的专有线性注意力核或绕过门禁扩展，并列出三项调度前提、图捕获工作区边界与三层验收口径。
+size: [900, 470]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L68-L189'
+    symbols:
+      - enable_batch_invariant_mode
+      - override_envs_for_invariance
+      - init_batch_invariance
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L590'
+    symbols:
+      - enable_custom_op
+      - VLLM_BATCH_INVARIANT
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L974-L1020'
+    symbols:
+      - npu_fused_infer_attention_score
+  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/batch_invariant.py#L42-L195'
+    symbols:
+      - set_deterministic_level
+      - _missing_bi_fia_workspace_query

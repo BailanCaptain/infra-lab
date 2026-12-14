@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 310" width="900" height="310" role="img" aria-label="昇腾 HBM 启动量测五步时间线与 64 GiB 显存预算尺图" font-family="var(--font-sans)">
+  <title>启动量测五步时间线 + 64 GiB 显存预算尺（默认 u = 0.92，v0.30.0 主基线）。</title>
+  <desc>画出启动快照、建通信组与装权重、profile_run 试跑、切分 KV 池、capture_model 录图五阶段时间线及 64 GiB（58.88 GiB 预算内联合扣账 + 5.12 GiB 预算外余量）等比例预算尺，说明为何不二次单扣 HCCL 以及录图为何消耗预算外余量。</desc>
+  <defs>
+    <marker id="mpm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4d5652"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="900" height="310" fill="#fbfaf6"/>
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">启动量测五步时间线 + 64 GiB 显存预算尺（默认 u = 0.92）</text>
+
+  <!-- Hero Panel: 5-Stage Timeline + 64 GiB Proportional Ruler -->
+  <rect x="14" y="40" width="872" height="256" rx="10" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.3"/>
+  <text x="28" y="63" font-size="13.5" font-weight="700" fill="#17211f">为什么不二次单扣 HCCL、录图又为何吃预算外？看清快照起点与切池终点的先后次序</text>
+
+  <!-- 5 Stage Boxes -->
+  <rect x="28" y="76" width="154" height="56" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="105" y="99" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">① 启动快照</text>
+  <text x="105" y="120" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">free_memory 起点</text>
+
+  <rect x="200" y="76" width="154" height="56" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="277" y="99" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">② 建组 + 装权重</text>
+  <text x="277" y="120" text-anchor="middle" font-size="12" fill="#7a3a6a">HCCL 缓冲入驻</text>
+
+  <rect x="372" y="76" width="154" height="56" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="449" y="99" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">③ 试跑量测峰值</text>
+  <text x="449" y="120" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#936300">profile_run()</text>
+
+  <rect x="544" y="76" width="154" height="56" rx="7" fill="#dce4fc" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="621" y="99" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">④ 切分 KV 池</text>
+  <text x="621" y="120" text-anchor="middle" font-size="12" fill="#3a4f93">扣完尾款全归 KV</text>
+
+  <rect x="716" y="76" width="154" height="56" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="793" y="99" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">⑤ 捕获静态图</text>
+  <text x="793" y="120" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#8f3229">capture_model()</text>
+
+  <g stroke="#4d5652" stroke-width="1.5" marker-end="url(#mpm-arr)">
+    <line x1="182" y1="104" x2="197" y2="104"/><line x1="354" y1="104" x2="369" y2="104"/>
+    <line x1="526" y1="104" x2="541" y2="104"/><line x1="698" y1="104" x2="713" y2="104"/>
+  </g>
+  <path d="M 105 135 L 105 145 L 449 145 L 449 135" fill="none" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="277" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">↑ 快照差 non_torch_increase 已把第②步 HCCL 算在内（免二次手扣）</text>
+  <text x="736" y="163" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">↑ 晚于第④步切池，全靠预算外买单！</text>
+
+  <!-- 64 GiB Exact Proportional Ruler -->
+  <text x="36" y="194" font-size="12.5" font-weight="700" fill="#065f56">预算内 92% = 58.88 GiB（权重 + 试跑激活峰值 + 非 Torch 增量联合扣账）</text>
+  <text x="864" y="194" text-anchor="end" font-size="12.5" font-weight="700" fill="#8f3229">预算外 8% = 5.12 GiB</text>
+
+  <rect x="36" y="204" width="210" height="20" rx="3" fill="#c78300"/>
+  <rect x="246" y="204" width="166" height="20" rx="0" fill="#9a4b86"/>
+  <rect x="412" y="204" width="360" height="20" rx="0" fill="#4c65b6"/>
+  <rect x="772" y="204" width="64" height="20" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+
+  <text x="141" y="244" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">静态权重</text>
+  <text x="329" y="244" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">试跑峰值 + HCCL 缓冲</text>
+  <text x="592" y="244" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">可用 KV cache 块池尾款</text>
+  <text x="804" y="244" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">静态图等</text>
+
+  <text x="450" y="276" text-anchor="middle" font-size="12" fill="#4d5652">总尺 64.00 GiB（示意标尺）：录图后日志另按 <tspan font-family="var(--font-mono)" font-weight="600">redundancy_buffer = 150 MiB</tspan> 给出显式 <tspan font-family="var(--font-mono)" font-weight="600">--kv-cache-memory</tspan> 建议值</text>
+</svg>

@@ -1,0 +1,14 @@
+mode: native-svg
+id: pd-disaggregation-fig-asymmetric-and-lease
+caption: >-
+  PD 分离非对称实例配比约束与源块释放协议对照：上半幅对比 P 实例（算力受限 TP/PP/PCP、仅按长度上限交棒、混合模型 N>1 截断末位）与 D 实例（带宽受限大 DP/EP + PP=1、WAITING_FOR_REMOTE_KVS 挂起与专属 RecomputeScheduler 退路），并以 8 卡 Qwen3-30B-A3B 实测对照小集群拆池的 EP 缩水与吞吐代价；下半幅对照 Mooncake V1 480s 押块超时与上游 NIXL 30s 初始租约 / 5s 心跳 / 20s 续约窗口。
+size: [1160, 504]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L40-L85
+    symbols: [kv_transfer_config, is_kv_consumer, is_kv_producer, side_channel_port]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2235-L2243
+    symbols: [_decode_tp_size, _decode_dp_size, _decode_pp_size]
+  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L250-L294
+    symbols: [_kv_lease_duration, decoder_kv_blocks_ttl, remote_blocks_expiry_time]
+  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_scheduler.py#L470-L506
+    symbols: [scheduler_clock, _heartbeat_interval, _stop_heartbeat]

@@ -1,0 +1,250 @@
+.wiki-scene[data-kind="token-flow"] .wiki-scene-canvas {
+  height: 710px;
+}
+.wiki-request-anchor {
+  height: 0;
+  scroll-margin-top: 110px;
+}
+.wiki-scene[data-journey] .wiki-scene-workbench {
+  scroll-margin-top: 100px;
+}
+.wiki-request-chapters {
+  display: flex;
+  gap: 4px;
+  padding: 10px 16px 0;
+}
+.wiki-request-chapters button {
+  flex: 1;
+  padding: 9px 4px 11px;
+  border-bottom: 2px solid transparent;
+  color: var(--scene-muted);
+  font-size: var(--text-compact);
+}
+.wiki-request-chapters button[aria-pressed="true"] {
+  border-bottom-color: var(--scene-result);
+  color: var(--scene-result);
+  font-weight: 650;
+}
+.wiki-request-chapters button span {
+  margin-right: 7px;
+  font-size: var(--text-caption);
+  opacity: 0.7;
+}
+.wiki-request-current {
+  letter-spacing: 0;
+}
+.wiki-request-binding {
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+:is(.wiki-request-binding-owner, .wiki-request-binding-bracket, .wiki-request-binding-guide),
+.wiki-request-binding-output {
+  stroke: var(--scene-result);
+  stroke-width: 1.5;
+}
+.wiki-request-binding-guide {
+  stroke-dasharray: 4 5;
+  opacity: 0.65;
+}
+:is(.wiki-request-binding-input, .wiki-request-binding-output) {
+  stroke-width: 2;
+}
+.wiki-request-binding-input {
+  stroke: var(--scene-weight);
+}
+.wiki-request-binding-output[data-ready="false"] {
+  stroke-dasharray: 3 4;
+}
+:is(.wiki-request-label, .wiki-request-cell, .wiki-request-location, .wiki-request-key) {
+  position: absolute;
+}
+.wiki-request-label {
+  transform: translate(-50%, -100%);
+  text-align: center;
+  width: max-content;
+  max-width: 225px;
+  line-height: 1.5;
+}
+.wiki-request-label[data-node] {
+  max-width: 145px;
+}
+.wiki-request-label:not([data-node], .wiki-request-footnote) {
+  background: var(--scene-paper);
+  padding-inline: 4px;
+}
+.wiki-request-label.wiki-request-port {
+  padding-inline: 0;
+}
+.wiki-request-label.wiki-request-transfer-port {
+  transform: translate(0, -100%);
+}
+:where(.wiki-request-label) strong {
+  font: 650 15px var(--font-sans);
+}
+.wiki-request-label small {
+  font-size: 13px;
+  color: var(--scene-muted);
+}
+:where(.wiki-request-port) strong {
+  border: 1px solid var(--scene-result);
+  padding: 1px 5px;
+  color: var(--scene-result);
+  font-size: 15px;
+}
+:where(.wiki-request-port[data-port="input"]) strong {
+  color: var(--scene-weight);
+  border-color: var(--scene-weight);
+}
+:where(.wiki-request-label) strong[data-port] {
+  --port-opacity: 1;
+}
+:where(.wiki-request-label) strong[data-port]::before {
+  content: "A";
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border: 1px solid var(--scene-weight);
+  border-radius: 3px;
+  color: var(--scene-weight);
+  font: 12px / 18px var(--font-sans);
+  vertical-align: 1px;
+  opacity: var(--port-opacity);
+}
+:where(.wiki-request-label) strong[data-port="output"]::before {
+  content: "B";
+  border-color: var(--scene-result);
+  color: var(--scene-result);
+}
+:where(.wiki-request-label) strong[data-port="both"]::before {
+  content: "A → B";
+}
+.wiki-request-cell {
+  transform: translate(-50%, -50%);
+  font: 600 15px / 18px var(--font-sans);
+  white-space: nowrap;
+}
+:where(.wiki-request-label[data-active="true"]) strong {
+  color: var(--scene-result);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+:where(.wiki-request-label[data-node])[data-receiving="true"] strong {
+  background: var(--scene-result);
+  color: var(--scene-paper);
+  border-radius: 4px;
+  padding: 2px 5px;
+  text-decoration: none;
+}
+.wiki-request-label[data-input-receiving="true"]::after {
+  content: attr(data-arrival);
+  display: block;
+  width: max-content;
+  margin: 3px auto 0;
+  padding: 1px 7px;
+  border: 1px solid var(--scene-result);
+  color: var(--scene-result);
+  font: 600 12px var(--font-sans);
+}
+.wiki-request-location {
+  top: 14px;
+  inset-inline: 20px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.wiki-request-key {
+  bottom: 12px;
+  left: 20px;
+}
+.wiki-request-footnote {
+  inset-inline: 20px;
+  bottom: 42px;
+  width: auto;
+  max-width: none;
+  transform: none;
+}
+.wiki-request-readout {
+  margin: 8px 0 20px;
+  padding: 13px 0;
+  border-block: 1px solid var(--scene-line);
+}
+.wiki-request-transfer {
+  margin-bottom: 18px;
+  padding: 12px;
+  border: 1px solid var(--scene-line);
+  border-left: 3px solid var(--scene-result);
+  border-radius: 6px;
+}
+.wiki-request-transfer > strong {
+  font: 600 var(--text-body) / 1.5 var(--font-sans);
+}
+.wiki-request-transfer p {
+  margin: 5px 0 0;
+  line-height: 1.6;
+}
+.wiki-request-arrival {
+  gap: 7px;
+  font-weight: 600;
+}
+.wiki-request-arrival-dot {
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.wiki-request-arrival:is([data-phase="settled"], [data-phase="computing"]) .wiki-request-arrival-dot {
+  background: currentColor;
+}
+.wiki-request-conversation {
+  gap: 12px;
+}
+.wiki-request-example {
+  letter-spacing: 0.04em;
+}
+.wiki-request-conversation p {
+  margin: 4px 0 0;
+  font: var(--text-body) / 1.65 var(--font-sans);
+}
+.wiki-request-reply {
+  padding: 10px 12px;
+  border-left: 2px solid var(--scene-result);
+  background: color-mix(in srgb, var(--scene-result) 6%, var(--scene-paper));
+}
+.wiki-request-wire :is(p, pre) {
+  line-height: 1.6;
+}
+.wiki-request-wire pre {
+  white-space: pre-wrap;
+}
+.wiki-request-readout dl > div {
+  grid-template-columns: 66px 1fr;
+  gap: 7px;
+  margin: 8px 0;
+}
+@container (max-width: 760px) {
+  .wiki-scene[data-kind="token-flow"] .wiki-scene-canvas {
+    height: 650px;
+  }
+}
+@media (max-width: 700px) {
+  .wiki-scene[data-journey] .wiki-scene-workbench {
+    scroll-margin-top: 180px;
+  }
+  .wiki-request-anchor {
+    scroll-margin-top: 190px;
+  }
+  .wiki-request-chapters {
+    padding-inline: 10px;
+    gap: 0;
+  }
+  .wiki-request-chapters button span {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .wiki-scene[data-kind="token-flow"] .wiki-scene-canvas {
+    min-width: 640px;
+  }
+}

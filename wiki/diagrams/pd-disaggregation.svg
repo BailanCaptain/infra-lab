@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 656" width="1160" height="656" role="img" aria-label="PD 分离一次请求交接六步协议时序图（P 实例、代理、D 实例，以 Mooncake V1 为例）" font-family="var(--font-sans)">
+  <title>PD 分离六步交接协议时序（Mooncake V1）：P 算完押块 → D 拉取 KV → 完成信号放块 → D 算末位解码</title>
+  <desc>三角色纵轴生命线协议时序：P 实例（独立块池）、代理、D 实例（独立块池）。按正文编号 ①–⑥ 依次呈现：代理发给 P 仅生成 1 token、P 算完按长度上限结束并押块交回块号地址、代理转给 D、D 分配自己的目的块并挂起、D 后台线程按块拉取 P 源块、D 无论成败通知 P 释放源块（或超时强制释放）、仅成功请求在 D 算完最后 1 个位置后开始逐词生成。</desc>
+  <defs>
+    <marker id="pdh-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#4c65b6"/></marker>
+    <marker id="pdh-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#9a4b86"/></marker>
+    <marker id="pdh-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
+    <marker id="pdh-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#c78300"/></marker>
+    <pattern id="pdh-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#c78300" stroke-width="2" stroke-opacity="0.32"/>
+    </pattern>
+  </defs>
+
+  <!-- Title & Semantic Legend -->
+  <text x="16" y="28" font-size="16.5" font-weight="700" fill="#17211f">PD 分离一次交接的六步协议时序（Mooncake V1 示例 · 图不表示耗时）</text>
+  <text x="1144" y="28" text-anchor="end" font-size="12.5" fill="#66716d">两边的块号各属自己的块池 · D 拉取，不是 P 推送</text>
+
+  <rect x="16" y="39" width="1128" height="30" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
+  <line x1="26" y1="54" x2="52" y2="54" stroke="#4c65b6" stroke-width="2" marker-end="url(#pdh-arr-i)"/>
+  <text x="58" y="58" font-size="12" fill="#3a4f93">控制面转发/元数据</text>
+  <line x1="176" y1="54" x2="202" y2="54" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#pdh-arr-p)"/>
+  <text x="208" y="58" font-size="12" fill="#7a3a6a">按块拉取（远程直连 RDMA / 昇腾直连 ADXL）</text>
+  <line x1="484" y1="54" x2="510" y2="54" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#pdh-arr-t)"/>
+  <text x="516" y="58" font-size="12" fill="#065f56">完成通知（成败均发）</text>
+  <rect x="652" y="47" width="16" height="14" rx="2" fill="url(#pdh-hatch)" stroke="#c78300" stroke-width="1.2"/>
+  <text x="674" y="58" font-size="12" fill="#936300">P 源块押留窗（请求已结束，块仍押着）</text>
+  <rect x="912" y="46" width="42" height="16" rx="4" fill="#087f73"/>
+  <text x="933" y="58" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">块池</text>
+  <text x="960" y="58" font-size="12" fill="#4d5652">各实例独立块池</text>
+
+  <!-- ==================== THREE ACTOR HEADERS (y=80..128) ==================== -->
+  <!-- Actor 1: P Instance (center x=220) -->
+  <rect x="52" y="80" width="336" height="48" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <rect x="330" y="88" width="48" height="17" rx="4" fill="#c78300"/>
+  <text x="354" y="100.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">块池</text>
+  <text x="68" y="101" font-size="14.5" font-weight="700" fill="#936300">P 实例（kv_producer）</text>
+  <text x="68" y="120" font-size="12" fill="#4d5652">独立 P 侧 KV 块池 · 负责算 Prefill 与押源块</text>
+
+  <!-- Actor 2: Proxy (center x=580) -->
+  <rect x="444" y="80" width="272" height="48" rx="8" fill="#ece9df" stroke="#66716d" stroke-width="1.6"/>
+  <text x="580" y="101" text-anchor="middle" font-size="14.5" font-weight="700" fill="#17211f">代理（Proxy）</text>
+  <text x="580" y="120" text-anchor="middle" font-size="12" fill="#4d5652">无显存 · 先交 P、再带元信息转 D</text>
+
+  <!-- Actor 3: D Instance (center x=940) -->
+  <rect x="772" y="80" width="336" height="48" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <rect x="1050" y="88" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1074" y="100.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">块池</text>
+  <text x="788" y="101" font-size="14.5" font-weight="700" fill="#065f56">D 实例（kv_consumer）</text>
+  <text x="788" y="120" font-size="12" fill="#4d5652">独立 D 侧 KV 块池 · 后台拉块并逐词解码</text>
+
+  <!-- Vertical Lifelines -->
+  <line x1="220" y1="128" x2="220" y2="612" stroke="#c78300" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="5 5"/>
+  <line x1="580" y1="128" x2="580" y2="338" stroke="#66716d" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="5 5"/>
+  <line x1="940" y1="128" x2="940" y2="612" stroke="#087f73" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="5 5"/>
+
+  <!-- ==================== PHASE BANDS (6 Steps Matching Host Prose) ==================== -->
+  <!-- Phase 1: Send to P & Prefill (y=138..214) -->
+  <rect x="16" y="138" width="1128" height="74" rx="7" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="38" cy="158" r="11" fill="#17211f"/>
+  <text x="38" y="162.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+
+  <rect x="574" y="148" width="12" height="44" rx="2" fill="#ece9df" stroke="#66716d" stroke-width="1.2"/>
+  <rect x="478" y="148" width="204" height="52" rx="6" fill="#ffffff" stroke="#66716d" stroke-width="1.3"/>
+  <text x="580" y="170" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">发给 P</text>
+  <text x="580" y="190" text-anchor="middle" font-size="12" fill="#4d5652">只生成 1 个 token</text>
+
+  <line x1="478" y1="174" x2="366" y2="174" stroke="#4c65b6" stroke-width="2" marker-end="url(#pdh-arr-i)"/>
+  <text x="422" y="166" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">转发提示词</text>
+
+  <rect x="64" y="148" width="298" height="52" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="213" y="170" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">prefill 提示词</text>
+  <text x="213" y="190" text-anchor="middle" font-size="12" fill="#4d5652">混合模型多于 1 个位置才截尾</text>
+
+  <!-- Phase 2: P Finishes & Pins Blocks -> Returns Metadata to Proxy (y=220..298) -->
+  <rect x="16" y="220" width="1128" height="78" rx="7" fill="#e8edff" fill-opacity="0.34" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="38" cy="242" r="11" fill="#17211f"/>
+  <text x="38" y="246.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+
+  <rect x="64" y="232" width="298" height="54" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <text x="213" y="255" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">按长度上限结束（request_finished）</text>
+  <text x="213" y="275" text-anchor="middle" font-size="12" fill="#936300">打包块号与地址，源块先不放</text>
+
+  <path d="M362 259 H580 V312" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#pdh-arr-i)"/>
+  <rect x="410" y="234" width="128" height="20" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="474" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">交回块号、显存地址</text>
+
+  <!-- Phase 3: Proxy Hands Off to D -> D Allocates Own Blocks & Suspends (y=306..378) -->
+  <rect x="16" y="306" width="1128" height="72" rx="7" fill="#e8edff" fill-opacity="0.24" stroke="#4c65b6" stroke-opacity="0.3" stroke-width="1"/>
+  <circle cx="38" cy="328" r="11" fill="#17211f"/>
+  <text x="38" y="332.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+
+  <!-- P Pinning Bar starts from Phase 2 bottom down through Phase 4 -->
+  <rect x="213" y="286" width="14" height="184" rx="3" fill="url(#pdh-hatch)" stroke="#c78300" stroke-width="1.3"/>
+  <text x="236" y="338" font-size="12" font-weight="700" fill="#936300">请求已结束，块仍押着</text>
+  <text x="236" y="356" font-size="12" fill="#66716d">等待 D 按地址读取，不被抢占</text>
+
+  <rect x="478" y="316" width="204" height="52" rx="6" fill="#ffffff" stroke="#66716d" stroke-width="1.3"/>
+  <text x="580" y="338" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">转给 D</text>
+  <text x="580" y="358" text-anchor="middle" font-size="12" fill="#4d5652">带上 P 交回的信息</text>
+
+  <line x1="682" y1="342" x2="776" y2="342" stroke="#4c65b6" stroke-width="2" marker-end="url(#pdh-arr-i)"/>
+  <text x="729" y="334" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">投递元数据</text>
+
+  <rect x="780" y="316" width="320" height="52" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="940" y="338" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">分配 D 自己的块</text>
+  <text x="940" y="358" text-anchor="middle" font-size="12" fill="#17211f">请求挂起，等远端状态（WAITING_FOR_REMOTE_KVS）</text>
+
+  <!-- Phase 4: Background Thread Pulls P's Source Blocks (y=386..458) -->
+  <rect x="16" y="386" width="1128" height="72" rx="7" fill="#f7e7f2" fill-opacity="0.38" stroke="#9a4b86" stroke-opacity="0.4" stroke-width="1"/>
+  <circle cx="38" cy="408" r="11" fill="#17211f"/>
+  <text x="38" y="412.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+
+  <rect x="64" y="396" width="298" height="52" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="213" y="418" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">源块保留中</text>
+  <text x="213" y="438" text-anchor="middle" font-size="12" fill="#4d5652">等 D 按地址来读（不主动推送）</text>
+
+  <line x1="362" y1="422" x2="776" y2="422" stroke="#9a4b86" stroke-width="2.4" marker-end="url(#pdh-arr-p)"/>
+  <rect x="412" y="398" width="318" height="21" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="571" y="412.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">按块读取历史状态（batch_transfer_sync_read）</text>
+
+  <rect x="780" y="396" width="320" height="52" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="940" y="418" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">后台线程读 P 的块</text>
+  <text x="940" y="438" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">D 拉，不是 P 推（写入 D 侧目的块）</text>
+
+  <!-- Phase 5: Completion Signal -> Release P Source Blocks (y=466..534) -->
+  <rect x="16" y="466" width="1128" height="68" rx="7" fill="#ddf4ef" fill-opacity="0.3" stroke="#087f73" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="38" cy="488" r="11" fill="#17211f"/>
+  <text x="38" y="492.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
+
+  <rect x="64" y="474" width="298" height="52" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <text x="213" y="496" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">释放源块</text>
+  <text x="213" y="516" text-anchor="middle" font-size="12" fill="#4d5652">收到通知，或超时强制释放</text>
+
+  <line x1="780" y1="500" x2="366" y2="500" stroke="#087f73" stroke-width="2" stroke-dasharray="6 3" marker-end="url(#pdh-arr-t)"/>
+  <rect x="456" y="477" width="230" height="20" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="571" y="491" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">完成信号（后台消息通道 ZMQ 回告）</text>
+
+  <rect x="780" y="474" width="320" height="52" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <text x="940" y="496" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">通知 P 收完</text>
+  <text x="940" y="516" text-anchor="middle" font-size="12" fill="#065f56">成功或失败都会发（防 P 侧长期死押）</text>
+
+  <!-- Phase 6: D Computes Last Position & Starts Decode (y=542..612) -->
+  <rect x="16" y="542" width="1128" height="70" rx="7" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-opacity="0.45" stroke-width="1"/>
+  <circle cx="38" cy="564" r="11" fill="#17211f"/>
+  <text x="38" y="568.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">6</text>
+
+  <rect x="64" y="556" width="676" height="42" rx="6" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.1"/>
+  <text x="402" y="582" text-anchor="middle" font-size="12.5" fill="#4d5652">失败处理策略（<tspan font-family="var(--font-mono)" fill="#17211f">kv_load_failure_policy</tspan>）：默认直接报错结束；仅在满足重算条件时才回退重算</text>
+
+  <rect x="780" y="550" width="320" height="54" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="940" y="573" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">成功后算最后 1 个位置 → 逐词生成</text>
+  <text x="940" y="593" text-anchor="middle" font-size="12" fill="#17211f">失败默认结束，重算须满足条件</text>
+
+  <!-- Footer Note -->
+  <text x="580" y="640" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4d5652">边界提醒：两边的块号各属自己的块池（编号互不共用，D 按已注册显存地址拉取）</text>
+</svg>

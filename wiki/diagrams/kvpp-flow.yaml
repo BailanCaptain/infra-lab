@@ -1,0 +1,73 @@
+layout: figure
+id: kvpp-flow
+caption: v0.30.0 主基线上 KVPP 的代码走向。上两排在启动时走一次：开关打开、组大小大于 1 才做检查；随后建组、分常驻层、按常驻与草稿层及 2 个暂存区算有效缓存块数，再换回逻辑字节报给引擎，分配时另有 2 MiB 对齐余量。下排按 MLA 路径示意：本批没有历史、试跑或测显存时不广播；否则开头先发第 0 层，在首次访问缓存前等本层到位，随即发下一层。SFA 融合路径在融合预处理前等待。
+size: [900, 495]
+dividers:
+  - { from: [24, 262], to: [876, 262], sides: [启动时走一次, 每步前向都走] }
+items:
+  - { at: [24, 40], size: [150, 60], text: 读开关, sub: 默认关, tone: control, style: plain }
+  - { at: [194, 40], size: [150, 60], text: 定组大小, sub: 张量 TP × 预填充 PCP, tone: control, style: plain }
+  - { at: [364, 40], size: [150, 60], text: 启动检查, sub: 模型与组合, tone: control, style: plain }
+  - { at: [534, 40], size: [170, 60], text: 建 kvpp 通信组, sub: 数据 DP 与流水 PP 内, tone: comm, style: plain }
+  - { at: [724, 40], size: [152, 60], text: 层分给常驻卡, sub: 连续均分，草稿层除外, tone: kv, style: plain }
+  - { at: [194, 118], size: [150, 36], text: 组大小 1：不启用, tone: ink, style: faded }
+  - { at: [364, 118], size: [150, 36], text: 不满足：报错退出, tone: danger, style: faded }
+  - { at: [724, 180], size: [152, 60], text: 算块数, sub: 常驻 + 草稿 + 2 暂存, tone: kv, style: plain }
+  - { at: [534, 180], size: [170, 60], text: 报给引擎, sub: 块数 × 逻辑每块字节, tone: control, style: plain }
+  - { at: [364, 180], size: [150, 60], text: 分配缓存, sub: 别人的层指向暂存区, tone: kv, style: plain }
+  - { at: [194, 180], size: [150, 60], text: 挂等待点, sub: 每个注意力层, tone: control, style: plain }
+  - { at: [24, 290], size: [170, 60], text: 本批有历史吗, sub: 已算 token 数 > 0, tone: control, style: plain }
+  - { at: [24, 392], size: [190, 50], text: 整步不广播, sub: 新预填充、试跑、测显存, tone: ink, style: faded }
+  - { at: [244, 290], size: [140, 60], text: 发第 0 层, sub: 单独的传输流, tone: comm, style: plain }
+  - { at: [424, 290], size: [120, 60], text: 算投影, sub: Q 与新 KV, tone: token, style: plain }
+  - { at: [584, 290], size: [120, 60], text: 等本层到位, tone: comm, style: plain }
+  - { at: [744, 290], size: [132, 60], text: 立刻发下一层, tone: comm, style: plain }
+  - { at: [584, 386], size: [200, 56], text: 注意力读写 + 其余计算, tone: token, style: plain }
+links:
+  - { from: [174, 70], to: [194, 70] }
+  - { from: [344, 70], to: [364, 70] }
+  - { from: [514, 70], to: [534, 70] }
+  - { from: [704, 70], to: [724, 70] }
+  - { from: [269, 100], to: [269, 118], dashed: true }
+  - { from: [439, 100], to: [439, 118], dashed: true, tone: danger }
+  - { from: [800, 100], to: [800, 180] }
+  - { from: [724, 210], to: [704, 210] }
+  - { from: [534, 210], to: [514, 210] }
+  - { from: [364, 210], to: [344, 210] }
+  - { from: [194, 320], to: [244, 320] }
+  - { from: [109, 350], to: [109, 392], dashed: true }
+  - { from: [384, 320], to: [424, 320] }
+  - { from: [544, 320], to: [584, 320] }
+  - { from: [704, 320], to: [744, 320] }
+  - { from: [810, 350], to: [784, 414], via: [[810, 414]] }
+  - { from: [584, 414], to: [484, 350], via: [[484, 414]], dashed: true }
+texts:
+  - { at: [24, 475], text: "主线位置：模型执行；调度器已给出本步批次与块表", note: true }
+  - { at: [206, 312], text: 有 }
+  - { at: [118, 378], text: 没有 }
+  - { at: [494, 404], text: 下一层 }
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L70-L82
+    symbols: [from_vllm_config, enable_kvpp, prefill_context_parallel_size]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L83-L110
+    symbols: [validate, decode_context_parallel_size, enforce_eager, is_hybrid]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1658-L1664
+    symbols: [kvpp_config]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L108-L125
+    symbols: [kvpp_group_ranks]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_placement.py#L143-L191
+    symbols: [map_kvpp_layers_to_owners, find_draft_layers]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/core/kv_cache_placement.py#L21-L46
+    symbols: [KVPP_SCRATCH_BUFFER_COUNT, get_num_blocks]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L558-L568
+    symbols: [_apply_kvpp_memory_budget]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/kvpp_cache.py#L30-L57
+    symbols: [allocate_kvpp_cache]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/kvpp.py#L23-L64
+    symbols: [layerwise_kv_cache_hook]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2530-L2536
+    symbols: [prepare_forward, num_computed_tokens_cpu]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/kvpp.py#L87-L114
+    symbols: [schedule_forward, start_layer_prefetch, wait_for_layer]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L2517-L2522
+    symbols: [wait_for_layer]

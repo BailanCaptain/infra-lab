@@ -1,0 +1,10 @@
+mode: native-svg
+id: rfork-lifecycle-threads
+caption: >-
+  RFork 工作进程权重传完（t=0s）后的四泳道并行时间线（示意秒数）：启动主线程在第 3 秒完成读后收尾，见租约未还便登记「延期发布」并立刻交回模型让 vLLM 继续启动（不等待 36 秒网络归还）；后台还租约线程在第 2 秒遇 503 暂态错后等 30 秒重试，第 34 秒收到 200 确认还上，随即在同一线程内补办挂牌（第 34–36 秒起本地源服务并首次上报）；周期心跳线程启动后先等满 30 秒心跳间隔，到第 66 秒才发首次报活。
+size: [900, 382]
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/session.py#L310-L445
+    symbols: [_retry_seed_lease_release, _promote_deferred_seed, RELEASED]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/session.py#L660-L719
+    symbols: [_run_seed_heartbeat, heartbeat_interval_sec]

@@ -1,0 +1,8 @@
+mode: native-svg
+id: concurrent-request-rounds
+caption: >-
+  场景 M 的连续三步（每列一步，列宽仅对齐步次、不代表真实耗时）：新请求 N（6000 个提示词 token）在第 1 步调度结束后到达并进入 DP0 waiting；第 2 步先排 DP0 原 12 条 decode（48 token，剩余 token_budget = 8144），一次纳管 N 的 6000 个位置形成 6048 token 混合步，迫使两组执行宽度从 64 档回放图切换为 6048 eager、MoE 通信从 MC2 切换为 all-gather；第 3 步 N 转入 4 位 decode（DP0 合计 52 token），两组恢复 64 档回放图与 MC2。
+size: [900, 512]
+pins:
+  - source: vllm@0fc695fc:vllm/v1/core/sched/scheduler.py#L562-L570
+    symbols: [max_num_running_reqs, token_budget]

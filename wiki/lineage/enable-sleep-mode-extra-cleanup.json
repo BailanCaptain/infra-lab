@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "term": "enable_sleep_mode_extra_cleanup",
+  "paths": [
+    "vllm_ascend/"
+  ],
+  "interpretation": "textual-presence-not-runtime-behavior",
+  "presence": [
+    {
+      "ref": "main",
+      "commit": "8d6180e28e0941fcfc85999bf2aafe194e98f8f6",
+      "files": 0
+    },
+    {
+      "ref": "releases/v0.23.0",
+      "commit": "2c59ff1047573f40a471cf7535f01a8877344415",
+      "files": 2
+    },
+    {
+      "ref": "releases/v0.26.0rc",
+      "commit": "2ed6cbbaf481d84cfd3f2d01d47bcf79ee064c1f",
+      "files": 2
+    },
+    {
+      "ref": "releases/v0.30.0rc2",
+      "commit": "7d825229c77025cfb185a010c25819c1214b9450",
+      "files": 0
+    },
+    {
+      "ref": "releases/v0.30.0",
+      "commit": "c09d3e20b9c45c80b34ae3781440d90904a44023",
+      "files": 0
+    }
+  ],
+  "events": [
+    {
+      "commit": "92eeab2fe9a73394d2118de3c8459d69cc9d8e62",
+      "date": "2026-06-22",
+      "subject": "[Feature] vllm-ascend sleep mode optimization for residual memory usage (#9585)",
+      "kind": "introduced",
+      "topFiles": [
+        {
+          "path": "vllm_ascend/patch/worker/patch_distributed.py",
+          "added": 85,
+          "removed": 49
+        },
+        {
+          "path": "vllm_ascend/ascend_config.py",
+          "added": 2,
+          "removed": 0
+        },
+        {
+          "path": "vllm_ascend/compilation/acl_graph.py",
+          "added": 2,
+          "removed": 0
+        },
+        {
+          "path": "vllm_ascend/device_allocator/sleep_mem_optimized.py",
+          "added": 186,
+          "removed": 0
+        },
+        {
+          "path": "vllm_ascend/ops/fused_moe/token_dispatcher.py",
+          "added": 7,
+          "removed": 0
+        }
+      ],
+      "pr": 9585,
+      "containedIn": {
+        "tags": [
+          "v0.23.0",
+          "v0.23.0.post1",
+          "v0.23.0rc1",
+          "v0.24.0rc1",
+          "v0.25.1rc1",
+          "v0.26.0rc1",
+          "v0.26.0rc2",
+          "v0.27.1rc1",
+          "v0.28.0.rc1",
+          "v0.29.0.rc1",
+          "v0.30.0",
+          "v0.30.0rc1",
+          "v0.30.0rc2",
+          "v0.31.0rc1",
+          "v0.32.0rc1"
+        ],
+        "branches": [
+          "origin/arc-fedsched-e2e-lab",
+          "origin/dependabot/github_actions/jlumbroso/free-disk-space-2.0.0",
+          "origin/main",
+          "origin/releases/v0.23.0",
+          "origin/releases/v0.24.0rc",
+          "origin/releases/v0.25.1rc",
+          "origin/releases/v0.26.0rc",
+          "origin/releases/v0.27.1rc",
+          "origin/releases/v0.28.0rc",
+          "origin/releases/v0.29.0rc",
+          "origin/releases/v0.30.0",
+          "origin/releases/v0.30.0rc2",
+          "origin/releases/v0.31.0rc",
+          "origin/releases/v0.32.0rc",
+          "origin/releases/v0.33.0rc",
+          "origin/revert-20758-feature/glm53-kernel-block-size",
+          "origin/revert-21727-codex/dspark-megamoe-cann921",
+          "origin/revert-22181-codex/kimi-pcp-dcp-dspark-main",
+          "origin/revert-22679-accuracy-lower-bound-only",
+          "origin/rfc/0.26.0rc1-bugfix",
+          "origin/rfc/community-contrib",
+          "origin/rfc/megakernel",
+          "origin/rfc/vllm_cann"
+        ]
+      }
+    },
+    {
+      "commit": "9cf7a0a23944b032d512040f4da542777042cc3e",
+      "date": "2026-08-24",
+      "subject": "[Refactor][Config] Migrate AscendConfig to @config pydantic dataclass (#13838)",
+      "kind": "removed",
+      "topFiles": [
+        {
+          "path": "vllm_ascend/ascend_config.py",
+          "added": 674,
+          "removed": 748
+        },
+        {
+          "path": "vllm_ascend/utils.py",
+          "added": 17,
+          "removed": 25
+        },
+        {
+          "path": "vllm_ascend/compilation/graph_fusion_pass_manager.py",
+          "added": 7,
+          "removed": 5
+        },
+        {
+          "path": "vllm_ascend/model_loader/rfork/rfork_loader.py",
+          "added": 3,
+          "removed": 5
+        },
+        {
+          "path": "vllm_ascend/spec_decode/llm_base_proposer.py",
+          "added": 5,
+          "removed": 3
+        }
+      ],
+      "pr": 13838,
+      "containedIn": {
+        "tags": [
+          "v0.27.1rc1",
+          "v0.28.0.rc1",
+          "v0.29.0.rc1",
+          "v0.30.0",
+          "v0.30.0rc1",
+          "v0.30.0rc2",
+          "v0.31.0rc1",
+          "v0.32.0rc1"
+        ],
+        "branches": [
+          "origin/arc-fedsched-e2e-lab",
+          "origin/dependabot/github_actions/jlumbroso/free-disk-space-2.0.0",
+          "origin/main",
+          "origin/releases/v0.27.1rc",
+          "origin/releases/v0.28.0rc",
+          "origin/releases/v0.29.0rc",
+          "origin/releases/v0.30.0",
+          "origin/releases/v0.30.0rc2",
+          "origin/releases/v0.31.0rc",
+          "origin/releases/v0.32.0rc",
+          "origin/releases/v0.33.0rc",
+          "origin/revert-20758-feature/glm53-kernel-block-size",
+          "origin/revert-21727-codex/dspark-megamoe-cann921",
+          "origin/revert-22181-codex/kimi-pcp-dcp-dspark-main",
+          "origin/revert-22679-accuracy-lower-bound-only",
+          "origin/rfc/megakernel"
+        ]
+      }
+    }
+  ],
+  "tagsWithTerm": [
+    "v0.23.0",
+    "v0.23.0.post1",
+    "v0.23.0rc1",
+    "v0.24.0rc1",
+    "v0.25.1rc1",
+    "v0.26.0rc1",
+    "v0.26.0rc2"
+  ]
+}

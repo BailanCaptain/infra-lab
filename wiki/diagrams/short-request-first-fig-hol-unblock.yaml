@@ -1,0 +1,19 @@
+mode: native-svg
+id: short-request-first-fig-hol-unblock
+caption: >-
+  短请求优先（ShortRequestFirst）四级挑选次序、老化等待时间轴与工程护栏：顶区按真实比例刻度对比 16 槽预算下 FCFS（平均 1.5 步）与 SRF（平均 1.25 步）；中区标出挂起队列之后的四级挑选次序（恢复车道 → 达 long_max_wait_ms 的长队头 → 短车道 → 长车道）；底区用真实毫秒时间轴演示长请求 A 从 1,000 ms 入队、2,400 ms 未达门槛到 3,100 ms 触发老化插队的全过程，并标出 peek 钉住车道与连插 3 次退化警告。
+size: [900, 496]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/core/short_request_first_scheduler.py#L148-L195'
+    symbols:
+      - _long_head_wait_ms
+      - _select_schedulable_queue
+      - _immediate_queue
+      - _short_queue
+      - _long_queue
+      - long_max_wait_ms
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1049-L1085'
+    symbols:
+      - short_request_first_config
+      - batch_job_sched_config
+      - profiling_chunk_config

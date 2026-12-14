@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="LoRA 冻结基座分支与压窄抬回低秩旁路手算算例及参数对比" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<title>LoRA 低秩适配：冻结基座 W 与 A/B 压窄抬回旁路（y = xWᵀ + s(xAᵀ)Bᵀ）</title>
+<desc>以输入 x=[2,1,1,0]、基座 W(3×4)、适配器 A(1×4) 与 B(3×1)、秩 r=1、缩放 s=1 演示两路并行计算与逐元素相加得到 [4,6,4]，并对比参数开销与 PunicaWrapperNPU 运行边界。</desc>
+<defs>
+  <marker id="lr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="lr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+  <marker id="lr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#9a4b86"/>
+  </marker>
+</defs>
+
+<text x="18" y="30" font-size="15.5" font-weight="700" fill="#17211f">LoRA 双路计算（y = xWᵀ + s(xAᵀ)Bᵀ）：基座不动，旁挂压窄–抬回低秩适配器</text>
+
+<!-- Shared Input x=[2, 1, 1, 0] -->
+<rect x="14" y="168" width="166" height="122" rx="9" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3"/>
+<text x="97" y="191" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">输入行向量 x [1×4]</text>
+<g font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" text-anchor="middle">
+  <rect x="25" y="204" width="33" height="30" rx="4" fill="#b8efe4" stroke="#087f73"/><text x="41.5" y="224" fill="#065f56">2</text>
+  <rect x="62" y="204" width="33" height="30" rx="4" fill="#b8efe4" stroke="#087f73"/><text x="78.5" y="224" fill="#065f56">1</text>
+  <rect x="99" y="204" width="33" height="30" rx="4" fill="#b8efe4" stroke="#087f73"/><text x="115.5" y="224" fill="#065f56">1</text>
+  <rect x="136" y="204" width="33" height="30" rx="4" fill="#b8efe4" stroke="#087f73"/><text x="152.5" y="224" fill="#065f56">0</text>
+</g>
+<text x="97" y="256" text-anchor="middle" font-size="12" fill="#17211f">同一份激活同时送入</text>
+<text x="97" y="275" text-anchor="middle" font-size="12" fill="#4d5652">基座主路与 LoRA 旁路</text>
+
+<!-- Upper Branch: Frozen Base W [3x4] -->
+<rect x="212" y="46" width="468" height="162" rx="10" fill="#fbfaf6" stroke="#c78300" stroke-width="1.3"/>
+<text x="228" y="70" font-size="13.5" font-weight="700" fill="#936300">① 冻结基座主路：xWᵀ（W 一个数都不改，全任务共享一份）</text>
+<rect x="228" y="82" width="218" height="112" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="337" y="102" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">基座权重 W [3×4]（共 12 参数）</text>
+<g font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f" text-anchor="middle">
+  <text x="337" y="125">行0: [ 1,  0,  1,  0 ] → 3</text>
+  <text x="337" y="148" font-weight="700" fill="#936300">行1: [ 1,  1,  1,  0 ] → 4</text>
+  <text x="337" y="171">行2: [ 2,  1,  0,  0 ] → 5</text>
+</g>
+<line x1="446" y1="138" x2="468" y2="138" stroke="#c78300" stroke-width="1.6" marker-end="url(#lr-amber)"/>
+<rect x="470" y="82" width="194" height="112" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+<text x="567" y="103" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">基座输出 xWᵀ [1×3]</text>
+<g font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" text-anchor="middle">
+  <rect x="498" y="116" width="42" height="30" rx="4" fill="#fff4cf" stroke="#c78300"/><text x="519" y="136" fill="#936300">3</text>
+  <rect x="546" y="116" width="42" height="30" rx="4" fill="#fde598" stroke="#c78300"/><text x="567" y="136" fill="#17211f">4</text>
+  <rect x="594" y="116" width="42" height="30" rx="4" fill="#fff4cf" stroke="#c78300"/><text x="615" y="136" fill="#936300">5</text>
+</g>
+<text x="567" y="172" text-anchor="middle" font-size="12" fill="#4d5652">第 2 维：2+1+1+0 = 4</text>
+
+<!-- Lower Branch: Punica Low-Rank Bypass (bgmv_shrink + bgmv_expand) -->
+<rect x="212" y="224" width="468" height="190" rx="10" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="228" y="248" font-size="13" font-weight="700" fill="#7a3a6a">② 低秩旁路：s·(xAᵀ)Bᵀ（按槽号先压窄到 r=1 再抬回，s=1）</text>
+
+<rect x="226" y="262" width="176" height="136" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="314" y="283" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">压窄 A（bgmv_shrink）</text>
+<text x="314" y="305" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">A [1×4] = [1, 0, -1, 0]</text>
+<text x="314" y="329" text-anchor="middle" font-size="12" fill="#7a3a6a">4 维压窄至秩 r = 1</text>
+<text x="314" y="353" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">xAᵀ = 2 - 1 = 1</text>
+<text x="314" y="378" text-anchor="middle" font-size="12" fill="#4d5652">仅 4 个适配器参数</text>
+
+<line x1="402" y1="330" x2="416" y2="330" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#lr-plum)"/>
+<rect x="418" y="296" width="58" height="68" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="447" y="320" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">窄瓶颈</text>
+<text x="447" y="346" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="14" font-weight="700" fill="#7a3a6a">[1]</text>
+<line x1="476" y1="330" x2="490" y2="330" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#lr-plum)"/>
+
+<rect x="492" y="262" width="174" height="136" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="579" y="283" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">抬回 B（bgmv_expand）</text>
+<text x="579" y="304" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">B [3×1] = [1, 2, -1]ᵀ</text>
+<g font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" text-anchor="middle">
+  <rect x="513" y="318" width="40" height="28" rx="4" fill="#f7e7f2" stroke="#9a4b86"/><text x="533" y="337" fill="#7a3a6a">1</text>
+  <rect x="559" y="318" width="40" height="28" rx="4" fill="#f7e7f2" stroke="#9a4b86"/><text x="579" y="337" fill="#7a3a6a">2</text>
+  <rect x="605" y="318" width="40" height="28" rx="4" fill="#f7e7f2" stroke="#9a4b86"/><text x="625" y="337" fill="#7a3a6a">-1</text>
+</g>
+<text x="579" y="368" text-anchor="middle" font-size="12" fill="#7a3a6a">第 2 维：1 × 2 = +2</text>
+<text x="579" y="387" text-anchor="middle" font-size="12" fill="#4d5652">仅 3 个参数（乘 s=1）</text>
+<!-- Split & Merge Connectors -->
+<path d="M180 218h14V138h16" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#lr-amber)"/>
+<path d="M180 242h14v88h16" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#lr-plum)"/>
+<path d="M680 138h18v58h14" fill="none" stroke="#c78300" stroke-width="1.7" marker-end="url(#lr-teal)"/>
+<path d="M680 330h18v-86h14" fill="none" stroke="#9a4b86" stroke-width="1.7" marker-end="url(#lr-teal)"/>
+
+<!-- Right Column: Elementwise Sum Output y = [4, 6, 4] -->
+<rect x="714" y="132" width="172" height="196" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
+<circle cx="800" cy="162" r="14" fill="#087f73"/>
+<text x="800" y="167" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">+</text>
+<text x="800" y="196" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">逐元素相加 y [1×3]</text>
+<g font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" text-anchor="middle">
+  <rect x="731" y="210" width="42" height="32" rx="4" fill="#ddf4ef" stroke="#087f73"/><text x="752" y="231" fill="#065f56">4</text>
+  <rect x="779" y="210" width="42" height="32" rx="4" fill="#b8efe4" stroke="#087f73"/><text x="800" y="231" fill="#065f56">6</text>
+  <rect x="827" y="210" width="42" height="32" rx="4" fill="#ddf4ef" stroke="#087f73"/><text x="848" y="231" fill="#065f56">4</text>
+</g>
+<text x="800" y="266" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">[3,4,5] + [1,2,-1]</text>
+<text x="800" y="289" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">第 2 维：4 + 2 = 6</text>
+<text x="800" y="311" text-anchor="middle" font-size="12" fill="#4d5652">同批可混跑多适配器</text>
+
+<!-- Bottom Parameter & v0.30.0 Rule Strip -->
+<rect x="14" y="428" width="872" height="78" rx="9" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="451" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">参数账：本例仅需 r×(d_in+d_out) = 7 个参数 vs 完整更新 12 个（Qwen3-8B 单层 4096×4096, r=16 仅占 0.78%）</text>
+<text x="450" y="474" text-anchor="middle" font-size="12" fill="#17211f">昇腾 v0.30.0 规则：① 显存按「并发名额 × 最大秩」预付；原生算子覆盖秩 8–64，配置 ≥128 静默退纯 PyTorch</text>
+<text x="450" y="494" text-anchor="middle" font-size="12" fill="#4d5652">② A2/A3 单名额（max_loras=1）优先走 Triton 融合快路，否则退独立矩阵乘或 SGMV/BGMV；专家并行 EP&gt;1 强制切 ALLTOALL</text>
+</svg>

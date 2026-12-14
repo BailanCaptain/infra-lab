@@ -1,0 +1,261 @@
+.wiki-scene[data-kind="inference-mechanism"] :is(.wiki-scene-canvas, .wiki-scene-explanation) {
+  background: var(--scene-paper);
+}
+.wiki-inference-label {
+  font: 13.5px / 1.3 var(--font-sans);
+}
+.wiki-inference-label:is(.name, .hardware, .region, .equation, .rank-pill, .operator) {
+  font-weight: 650;
+  padding: 2px 7px;
+}
+.wiki-inference-label.hardware {
+  padding: 3px 10px;
+  box-shadow: 0 2px 8px color-mix(in oklab, var(--scene-ink) 8%, transparent);
+}
+.wiki-inference-label.region {
+  letter-spacing: 0.02em;
+  padding: 2px 9px;
+  border-radius: 6px;
+}
+.wiki-inference-label.equation {
+  padding: 6px 13px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.wiki-inference-label.rank-pill {
+  font: 700 12.5px var(--font-sans);
+  border: 1.5px solid var(--scene-muted);
+  padding: 2px 8px;
+  box-shadow: 0 2px 6px color-mix(in oklab, var(--scene-ink) 8%, transparent);
+}
+.wiki-inference-label.operator {
+  font: 750 16px var(--font-sans);
+  padding: 0 5px;
+}
+.wiki-inference-label.row {
+  font: 650 12.5px var(--font-sans);
+  padding: 1px 5px;
+}
+.wiki-inference-label.subhead {
+  font: 650 11.5px var(--font-sans);
+  color: var(--scene-muted);
+  padding: 1px 5px;
+}
+.wiki-inference-label.value {
+  line-height: 1;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+.wiki-inference-label.value:is(.muted, [data-zero="true"]) {
+  color: var(--scene-muted);
+  font-weight: 550;
+}
+.wiki-inference-label.status {
+  font: 600 13px var(--font-sans);
+}
+.wiki-inference-label.fraction {
+  font: 650 19px var(--font-sans);
+}
+.wiki-inference-chapters {
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 25px;
+}
+.wiki-inference-chapters button {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 9px 7px;
+  border-radius: 4px 4px 0 0;
+  color: var(--scene-muted);
+  text-align: left;
+}
+.wiki-inference-chapters :where(button) span {
+  font: 11px var(--font-mono);
+  opacity: 0.72;
+}
+.wiki-inference-chapters button[aria-pressed="true"] {
+  border-color: var(--color-reader-accent);
+  background: color-mix(in oklab, var(--color-reader-accent) 14%, var(--scene-surface));
+  font-weight: 650;
+}
+.wiki-inference-eyebrow {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+}
+:is(.wiki-inference-current, .wiki-cache-current) h4 {
+  margin: 0 0 12px;
+  font: 600 22px / 1.45 var(--font-sans);
+}
+.wiki-inference-current h4 {
+  margin-top: 8px;
+  line-height: 1.4;
+  letter-spacing: -0.025em;
+}
+.wiki-inference-readout p {
+  margin: 10px 0;
+  font: 14px / 1.85 var(--font-sans);
+}
+.wiki-inference-current {
+  min-height: 225px;
+}
+:where(.wiki-inference-chapters button, .wiki-inference-readout :is(dl div, details)) {
+  font-size: 13px;
+}
+.wiki-inference-ledger {
+  padding-top: 18px;
+}
+.wiki-inference-readout dl {
+  margin: 14px 0;
+}
+.wiki-inference-readout dl div {
+  display: flex;
+  gap: 10px;
+  padding: 9px 0;
+}
+.wiki-inference-readout dd {
+  text-align: right;
+}
+.wiki-inference-readout .wiki-inference-number {
+  font: 600 23px var(--font-sans);
+  letter-spacing: -0.02em;
+}
+.wiki-inference-vector {
+  font-weight: 650;
+}
+.wiki-inference-share {
+  display: flex;
+  gap: 3px;
+  height: 34px;
+  margin: 16px 0 9px;
+}
+.wiki-inference-share span {
+  min-width: 0;
+  font: 650 12px var(--font-sans);
+  background: #85a9ec;
+  border: 1px solid #5d82c7;
+}
+.wiki-inference-share [data-tone="gold"] {
+  background: #e0948b;
+  border-color: #bc6c63;
+}
+.wiki-inference-part {
+  gap: 4px;
+  margin-top: 16px;
+}
+.wiki-inference-part b {
+  font: 500 21px var(--font-sans);
+}
+:is(.wiki-inference-readout .wiki-inference-outcome, .wiki-cache-readout .wiki-cache-answer) {
+  padding-left: 12px;
+  border-left: 2px solid var(--color-reader-accent);
+  margin-top: 20px;
+}
+.wiki-cache-readout .wiki-cache-answer {
+  margin-top: 26px;
+}
+.wiki-inference-readout details {
+  margin-top: 20px;
+  padding-top: 14px;
+}
+.wiki-inference-readout.wiki-cache-readout {
+  display: block;
+}
+.wiki-cache-readout .wiki-cache-premise {
+  margin: 0 0 24px;
+}
+.wiki-cache-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 28px;
+}
+.wiki-cache-steps li + li {
+  margin-top: 8px;
+}
+.wiki-cache-steps button {
+  gap: 12px;
+  padding: 9px 0;
+  color: var(--scene-muted);
+  text-align: left;
+  font-size: 14px;
+}
+.wiki-cache-steps button[aria-pressed="true"] {
+  color: var(--scene-ink);
+  font-weight: 650;
+}
+.wiki-cache-steps span {
+  width: 25px;
+  height: 25px;
+  border: 1px solid var(--scene-line);
+  border-radius: 50%;
+  font-size: 12px;
+}
+.wiki-cache-steps :where([aria-pressed="true"]) span {
+  background: var(--color-reader-accent);
+  border-color: var(--color-reader-accent);
+  color: var(--color-ink-inverse);
+}
+.wiki-cache-current {
+  padding-top: 22px;
+  min-height: 220px;
+}
+.wiki-cache-count {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+.wiki-cache-count span {
+  width: 38px;
+  height: 34px;
+  border-bottom: 2px solid var(--scene-line);
+  color: var(--scene-muted);
+}
+.wiki-cache-count [data-selected] {
+  background: color-mix(in oklab, var(--color-reader-accent) 16%, var(--scene-surface));
+  border-color: var(--color-reader-accent);
+  color: var(--scene-ink);
+  font-weight: 700;
+}
+.wiki-cache-owners b {
+  font-size: 32px;
+  color: var(--color-comm-ink, #82547b);
+}
+.wiki-scene[data-kind="inference-mechanism"] .wiki-scene-workbench[data-expanded] .wiki-scene-canvas {
+  height: calc(100vh - 155px);
+}
+@media (max-width: 1200px) {
+  .wiki-inference-readout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 30px;
+  }
+  .wiki-inference-chapters {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, 1fr);
+    margin-bottom: 18px;
+  }
+  .wiki-inference-current {
+    min-height: 0;
+  }
+  .wiki-inference-ledger {
+    border-top: 0;
+    padding-top: 0;
+  }
+}
+@media (max-width: 650px) {
+  .wiki-scene[data-kind="inference-mechanism"] .wiki-scene-canvas {
+    min-width: 620px;
+    height: 760px;
+  }
+  .wiki-inference-readout {
+    display: block;
+  }
+  .wiki-inference-current {
+    margin-bottom: 20px;
+  }
+  .wiki-scene[data-cache] .wiki-scene-canvas {
+    min-width: 0;
+    height: 520px;
+  }
+}

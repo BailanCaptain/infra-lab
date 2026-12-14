@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="Engram 条件记忆 N-gram 短语哈希查表几何流与三笔独立内存账对照图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>Engram 条件记忆：相邻短语哈希稀疏查表反量化、机内共享直通与三笔独立内存账</title>
+  <desc>Geometric N-gram sliding window with image dead-mask cut, dp_shared_memory EDP bypass, sparse 32-row hit from 10^8-row read-only table via Triton CHUNK_ROWS pointer table, EDP AllToAll / TP All-Gather, wkv gate, and 3-account comparison</desc>
+  <defs>
+    <marker id="egf-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="egf-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="egf-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="egf-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
+    </marker>
+  </defs>
+
+  <!-- ZONE 1: Geometric Lookup Flow -->
+  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">① 单步稀疏查表流：从相邻短词哈希到门控融合（仅反量化命中行，绝不搬整表）</text>
+
+  <!-- Step 1: N-gram Sliding Window + Dead Mask -->
+  <rect x="14" y="44" width="204" height="176" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="116" y="68" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">1. 相邻词元拼短语哈希</text>
+  <rect x="24" y="80" width="48" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="48" y="99" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">图片</text>
+  <line x1="77" y1="76" x2="77" y2="112" stroke="#b54237" stroke-width="2" stroke-dasharray="3 2"/>
+  <rect x="83" y="80" width="40" height="28" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="103" y="99" text-anchor="middle" font-size="13" fill="#065f56">t−2</text>
+  <rect x="127" y="80" width="40" height="28" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="147" y="99" text-anchor="middle" font-size="13" fill="#065f56">t−1</text>
+  <rect x="171" y="80" width="38" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="190" y="99" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">t</text>
+  <text x="24" y="134" font-size="13" fill="#8f3229" font-weight="700">遇图片等死标记当场截断</text>
+  <text x="24" y="156" font-size="13" fill="#4d5652">前文来自本批+回看+滑窗</text>
+  <text x="24" y="178" font-size="13" fill="#065f56">输出各层各头整型行号</text>
+  <text x="24" y="202" font-size="13" fill="#66716d">填充位填 −1 防串请求</text>
+
+  <!-- Step 2: Fork (Shared Bypass vs EDP All-Gather) -->
+  <path d="M 218 106 L 238 86" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#egf-arr-t)"/>
+  <path d="M 218 158 L 238 178" fill="none" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#egf-arr-p)"/>
+
+  <rect x="242" y="46" width="162" height="72" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="323" y="70" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">开启机内共享表</text>
+  <text x="323" y="92" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">直通！跳过跨副本通信</text>
+  <text x="323" y="110" text-anchor="middle" font-size="12.5" fill="#4d5652">各副本直查共享主存</text>
+
+  <rect x="242" y="142" width="162" height="76" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="323" y="166" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">未共享跨副本拆表</text>
+  <text x="323" y="188" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">先全收集汇总行号</text>
+  <text x="323" y="208" text-anchor="middle" font-size="12.5" fill="#4d5652">按跨副本分组拼齐哈希</text>
+
+  <path d="M 404 86 L 424 106" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#egf-arr-t)"/>
+  <path d="M 404 178 L 424 158" fill="none" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#egf-arr-p)"/>
+
+  <!-- Step 3: Huge Read-Only Table with Sparse 32-row Hit -->
+  <rect x="428" y="44" width="244" height="176" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="550" y="68" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">2. 分片巨表稀疏查行</text>
+  <rect x="444" y="80" width="212" height="72" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <rect x="448" y="92" width="204" height="10" rx="2" fill="#087f73"/>
+  <rect x="448" y="114" width="204" height="10" rx="2" fill="#087f73"/>
+  <rect x="448" y="134" width="204" height="10" rx="2" fill="#087f73"/>
+  <text x="550" y="174" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">示意：1 亿行(26.8 GiB) 仅取 32 行</text>
+  <text x="550" y="194" text-anchor="middle" font-size="12.5" fill="#4d5652">分块指针表直查（419 万行/块）</text>
+  <text x="550" y="212" text-anchor="middle" font-size="12" fill="#065f56">现场反量化，仅 16 KiB 写入显存</text>
+
+  <path d="M 672 132 L 692 132" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#egf-arr-b)"/>
+
+  <!-- Step 4: Exchange + wkv Gate into Residual -->
+  <rect x="696" y="44" width="190" height="176" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="791" y="68" text-anchor="middle" font-size="14.5" font-weight="700" fill="#936300">3. 归集与门控融合</text>
+  <rect x="708" y="80" width="166" height="32" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="791" y="101" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">跨副本全交换（若拆表）</text>
+  <rect x="708" y="118" width="166" height="32" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="791" y="139" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">卡间全收集拼齐全部头</text>
+  <rect x="708" y="156" width="166" height="52" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="791" y="177" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">轻量投影算键值与门控</text>
+  <text x="791" y="198" text-anchor="middle" font-size="13" fill="#4d5652">按门控权重融回残差流</text>
+
+  <line x1="14" y1="238" x2="886" y2="238" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 5"/>
+
+  <!-- ZONE 2: 3-Account Comparison Strip -->
+  <text x="14" y="264" font-size="16" font-weight="700" fill="#17211f">② 三笔独立内存账对照：卸载条件记忆表不会顺带搬走键值缓存，也不会清零显存缓冲</text>
+
+  <rect x="14" y="280" width="280" height="146" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="154" y="306" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">Engram 条件记忆表</text>
+  <rect x="28" y="318" width="252" height="28" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="154" y="337" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">只读模型参数 · 体积恒定</text>
+  <text x="28" y="368" font-size="13" fill="#17211f">全请求共享，每步仅随机触达极少行</text>
+  <text x="28" y="392" font-size="13" fill="#4d5652">放宿主机内存或跨实例共享池</text>
+  <text x="28" y="414" font-size="13" font-weight="700" fill="#3a4f93">省容量，但各副本查表带宽仍叠加</text>
+
+  <rect x="310" y="280" width="280" height="146" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="450" y="306" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">请求动态键值缓存</text>
+  <rect x="324" y="318" width="252" height="28" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
+  <text x="450" y="337" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">每请求私有 · 随长度增长</text>
+  <text x="324" y="368" font-size="13" fill="#17211f">运行期持续追加与按块表连续读取</text>
+  <text x="324" y="392" font-size="13" fill="#4d5652">与条件记忆表卸载开关相互独立</text>
+  <text x="324" y="414" font-size="13" font-weight="700" fill="#065f56">主机卸载把板载显存腾给长文键值缓存</text>
+
+  <rect x="606" y="280" width="280" height="146" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="746" y="306" text-anchor="middle" font-size="14.5" font-weight="700" fill="#8f3229">查表瞬时产物（板载显存）</text>
+  <rect x="620" y="318" width="252" height="28" rx="4" fill="#ffffff" stroke="#b54237" stroke-width="1"/>
+  <text x="746" y="337" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">仅命中行反量化写入显存</text>
+  <text x="620" y="368" font-size="13" fill="#17211f">单步算完门控后即可释放复用</text>
+  <text x="620" y="392" font-size="13" fill="#4d5652">跨机拉取另开上限 26 万行中转区</text>
+  <text x="620" y="414" font-size="13" font-weight="700" fill="#8f3229">仍保留卡间拼头与层内投影显存</text>
+</svg>

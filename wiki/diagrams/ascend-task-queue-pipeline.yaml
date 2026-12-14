@@ -1,0 +1,22 @@
+mode: native-svg
+id: ascend-task-queue-pipeline
+caption: >-
+  昇腾算子下发三档时序泳道、虚拟段跨流显存复用与多卡通信展开选路：TASK_QUEUE_ENABLE=0 关闭主机侧异步队列、由主线程直发（设备计算仍异步，同步排障定位另配 ASCEND_LAUNCH_BLOCKING=1），小批解码时易让计算核空等产生气泡；官方镜像默认 1，把主要 ACLNN 接口下发移入后台线程并行；设为 2 开启二级均衡与唤醒优化进一步掩盖 CPU 准备耗时，但超前积压会抬高在途显存峰值，且 torch_npu 在开启 NPU 图捕获遇 2 会直接抛 RuntimeError（v0.34.0 调优指南起明文记录）。下半部对照 expandable_segments:True 虚拟地址段跨流提前复用（与 max_split_size_mb、garbage_collection_threshold 及睡眠模式互斥）与 HCCL_OP_EXPANSION_MODE 三类展开位置（默认 HOST / AICPU、片上向量核直驱 AIV、950DT 专用通信单元 CCU_SCHED）以及容器透传四件套。
+size: [900, 560]
+pins:
+  - source: 'vllm-ascend@c09d3e20:Dockerfile#L55-L58'
+    symbols:
+      - TASK_QUEUE_ENABLE
+      - OMP_NUM_THREADS
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1445-L1481'
+    symbols:
+      - _set_pytorch_npu_alloc_env
+      - _disable_expandable_segments
+      - PYTORCH_NPU_ALLOC_CONF
+      - expandable_segments
+      - max_split_size_mb
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L1255-L1261'
+    symbols:
+      - HCCL_OP_EXPANSION_MODE
+      - CCU_SCHED
+      - npu_mm_reduce_scatter_base

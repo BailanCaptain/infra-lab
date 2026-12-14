@@ -1,0 +1,16 @@
+mode: native-svg
+id: cpu-binding
+caption: >-
+  CPU 绑核全链路架构蓝图（v0.30.0 主基线）：NPUWorker 在启动收尾阶段（图捕获与 ATB 预热之后）按 enable_cpu_binding 与 ARM 架构守卫进入 bind_cpus，采集 /proc/self/status 允许核集、npu-smi 逻辑卡映射与拓扑亲和、lscpu NUMA 表；随后按 HardwareProfile 分流为 A2/310P 拓扑亲和补池（缺失拓扑时自动回退 global-slice）、Atlas A3 全局设备号均分，或 Ascend 950 整组 8/16 核簇与 UVB 线程绑定；再按池内位置切出 2 核 IRQ、主线程池与末 2 核 acl/release 后台线程，依次经 taskset、migratepages（Engram cpu_offload 自动传 migrate_memory=False 跳过）与 /proc/irq 掩码落地，底层汇总开关辨析、降级边界、Ascend 910B3 容器回退实录与 v0.34.0+ 演进。
+size: [1160, 852]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L960-L974'
+    symbols: [bind_cpus, migrate_memory]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L280-L355'
+    symbols: [CPUBindingMode, IRQ_CPU_RESERVATION, CLUSTER_CPU_TOPOLOGY]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L257-L280'
+    symbols: [average_distribute, extend_numa]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L460-L625'
+    symbols: [build_global_slice_cpu_pool, build_cpu_pools, _build_topo_affinity_cpu_pool, _allocate_default_roles]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L639-L802'
+    symbols: [bind_memory, bind_threads, bind_npu_irq, run_all, bind_cpus]

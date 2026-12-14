@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 530" width="860" height="530" role="img" aria-label="左侧彩色块对应固定 DeepInfer 快照中可沿文件阅读的离线引擎代码（依次为 offline_inference.py、LLMEngine / EngineType、LLMEngine.step 与 cache_engine.py）；右侧虚线块是仍须单独装配、核实的在线服务组件。箭头仅表示阅读顺序，不表示这些函数严格串行运行。">
+  <title>左侧彩色块对应固定 DeepInfer 快照中可沿文件阅读的离线引擎代码（依次为 offline_inference.py、LLMEngine / EngineType、LLMEngine.step 与 cache_engine.py）；右侧虚线块是仍须单独装配、核实的在线服务组件。箭头仅表示阅读顺序，不表示这些函数严格串行运行。</title>
+  <defs><marker id="deepseek-serving-code-boundary-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker></defs>
+  <rect x="20" y="50" width="400" height="445" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="38" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">公开的离线引擎：可以追到代码</text>
+  <rect x="450" y="50" width="390" height="445" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="466" y="38" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">完整在线服务：仍需单独装配</text>
+  <path d="M220 145 L220 185" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#deepseek-serving-code-boundary-ah-ink)"/>
+  <path d="M220 250 L220 290" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#deepseek-serving-code-boundary-ah-ink)"/>
+  <path d="M220 355 L220 395" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#deepseek-serving-code-boundary-ah-ink)"/>
+  <rect x="480" y="80" width="330" height="65" fill="none"/>
+  <rect x="483" y="83" width="324" height="59" rx="3" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <text x="645" y="117.2" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#4d5652" text-anchor="middle">在线入口与跨实例分流</text>
+  <rect x="480" y="80" width="330" height="65" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <rect x="480" y="185" width="330" height="65" fill="none"/>
+  <rect x="483" y="188" width="324" height="59" rx="3" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <text x="645" y="222.2" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#4d5652" text-anchor="middle">编码/预填充/解码分池编排</text>
+  <rect x="480" y="185" width="330" height="65" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <rect x="480" y="290" width="330" height="65" fill="none"/>
+  <rect x="483" y="293" width="324" height="59" rx="3" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <text x="645" y="327.2" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#4d5652" text-anchor="middle">完整历史缓存存储系统</text>
+  <rect x="480" y="290" width="330" height="65" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <rect x="480" y="395" width="330" height="65" fill="none"/>
+  <rect x="483" y="398" width="324" height="59" rx="3" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <text x="645" y="432.2" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#4d5652" text-anchor="middle">伸缩、迁移与恢复控制</text>
+  <rect x="480" y="395" width="330" height="65" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <rect x="50" y="80" width="340" height="65" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-control, #66716d)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="220" y="108.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">离线推理示例脚本</text>
+  <text x="220" y="127.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">创建引擎，准备样例，再生成</text>
+  <rect x="50" y="185" width="340" height="65" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-token, #087f73)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="220" y="213.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">引擎主类与角色枚举</text>
+  <text x="220" y="232.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">配置、请求进入与预填充/解码角色</text>
+  <rect x="50" y="290" width="340" height="65" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="220" y="318.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">单步推进循环</text>
+  <text x="220" y="337.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">调度、执行、结果处理</text>
+  <rect x="50" y="395" width="340" height="65" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="220" y="423.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">缓存管理模块</text>
+  <text x="220" y="442.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">设备内缓存分配与状态布局</text>
+  <text x="430" y="520" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">引擎支持某种类型，只证明有这段能力；还要核对跨实例的数据与控制协议</text>
+</svg>

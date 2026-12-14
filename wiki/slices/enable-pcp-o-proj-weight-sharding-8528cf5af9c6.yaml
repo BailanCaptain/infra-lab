@@ -1,0 +1,54 @@
+pageId: enable-pcp-o-proj-weight-sharding-8528cf5af9c6
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本均默认开启 `enable_pcp_o_proj_weight_sharding=True` 并覆盖 SFA-PCP 与 DSA-PCP；主要演进集中在 v0.32.0rc 将两路实现统一收拢到 `ParallelOProjection.prepare_weight_load()` 并接入 DeepSeek V4.1 DSA 预热与投影，v0.34.0 将 SFA-PCP 初始化迁至 `sfa_v1.py` 并统一至 V2 Runner。
+matrix:
+  - aspect: 字段定义与默认值
+    cells:
+      releases/v0.30.0: "`AscendConfig` 顶层 `bool = True` (`ascend_config.py:581`) [C1]"
+      releases/v0.32.0rc: "`AscendConfig` 顶层 `bool = True` (`ascend_config.py:605`)"
+      releases/v0.34.0: "`AscendConfig` 顶层 `bool = True` (`ascend_config.py:685`)"
+      main: "同 `v0.34.0` (`ascend_config.py:685`)"
+  - aspect: 后端封装与异常回退位置
+    cells:
+      releases/v0.30.0: "SFA-PCP (`sfa_cp.py`) 与 DSA-PCP (`dsa_cp.py`) 各自做前置校验并告警回退未切分权重"
+      releases/v0.32.0rc: "统一收拢至 `ParallelOProjection.prepare_weight_load()`（`sfa_cp.py` / `dsa_cp.py`），捕获 `(RuntimeError, ValueError)` 回退；V4.1 DSA (`dsa_v41.py`) 复用 `projector` 开关 [C6]"
+      releases/v0.34.0: "SFA-PCP 的 `ParallelOProjection` 挂载迁至 `sfa_v1.py`，DSA-PCP 保留在 `dsa_cp.py`，V4.1 DSA 沿用 `dsa_v41.py` 复用 [C11]"
+      main: "同 `v0.34.0`"
+  - aspect: Model Runner 前提
+    cells:
+      releases/v0.30.0: "`platform.py` 要求开启 Model Runner V2 才允许 `PCP > 1`"
+      releases/v0.32.0rc: "延续 `platform.py` 的 Model Runner V2 校验"
+      releases/v0.34.0: "旧版 Runner 已移除，统一运行于 V2 架构"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升至 `v0.32.0rc+` 后，SFA-PCP 与 DSA-PCP 均经由 `ParallelOProjection.prepare_weight_load()` 统一捕获 `(RuntimeError, ValueError)` 并回退未切分权重，旧的 `sfa_cp.py` 手写检查逻辑已收口；`v0.34.0+` 中排查 SFA-PCP 分片状态请直接查看 `vllm_ascend/attention/sfa_v1.py`。
+  - 旧 `enable_dsa_cp` 路径在四版本中均不读取本键，不要与 DSA-PCP 混淆。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L581"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/sfa_cp.py#L80-L108"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/dsa_cp.py#L2585-L2655"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1652-L1658"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L605"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/context_parallel/sfa_cp.py#L78-L98"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/context_parallel/dsa_cp.py#L529-L553"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/dsa_v41.py#L770-L785"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L2124-L2130"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L685"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/sfa_v1.py#L1020-L1044"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/context_parallel/dsa_cp.py#L535-L559"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/dsa_v41.py#L826-L840"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L685"
+  - "vllm-ascend@9228f19e:vllm_ascend/attention/sfa_v1.py#L1020-L1044"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

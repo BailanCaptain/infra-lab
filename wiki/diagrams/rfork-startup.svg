@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 590" width="900" height="590" role="img" aria-label="新实例 B 的单个工作进程按上游 main（9228f19e）顺序走 ①–⑩。①–⑥ 与 ⑦ 的前半段（登记本地目的显存并绑定结构摘要与配对键）都在申请租约之前完成，不占租约有效期；④ ⑥ 与登记显存画成浅虚框，因为未命中或失败会清理重建。⑥ 和 ⑨ 的后处理二选一：开了量化、权重分形开关为 2 或硬件要求分形排布的模型在 ⑥ 做并等 NPU 流同步完成，第 ⑨ 步只按需刷新宿主量化标量并切推理模式；其他模型到 ⑨ 才做适用后处理（跳过未量化专家层重复转置）。⑦ 后半段向协调器拿到防误删租约后才进入「占着租约」区间，⑧ 拉清单、五门核对并按批直读；读完后安排后台归还租约，⑨ 收尾切推理模式，⑩ 尝试挂牌成为新源实例再交回模型。两处提前离开：② 命中可变权重守卫（休眠模式 / 在线换权重 / 动态专家负载均衡）直接走默认磁盘加载；⑤ 草稿模型整份共用主模型显存就直接复用交回。登记失败、没借到、读失败或可恢复异常都先清理干净再回退默认加载（缺必填或严格项非法直接报错中止，不进入回退）。">
+  <title>新实例 B 的单个工作进程按上游 main（9228f19e）顺序走 ①–⑩。①–⑥ 与 ⑦ 的前半段（登记本地目的显存并绑定结构摘要与配对键）都在申请租约之前完成，不占租约有效期；④ ⑥ 与登记显存画成浅虚框，因为未命中或失败会清理重建。⑥ 和 ⑨ 的后处理二选一：开了量化、权重分形开关为 2 或硬件要求分形排布的模型在 ⑥ 做并等 NPU 流同步完成，第 ⑨ 步只按需刷新宿主量化标量并切推理模式；其他模型到 ⑨ 才做适用后处理（跳过未量化专家层重复转置）。⑦ 后半段向协调器拿到防误删租约后才进入「占着租约」区间，⑧ 拉清单、五门核对并按批直读；读完后安排后台归还租约，⑨ 收尾切推理模式，⑩ 尝试挂牌成为新源实例再交回模型。两处提前离开：② 命中可变权重守卫（休眠模式 / 在线换权重 / 动态专家负载均衡）直接走默认磁盘加载；⑤ 草稿模型整份共用主模型显存就直接复用交回。登记失败、没借到、读失败或可恢复异常都先清理干净再回退默认加载（缺必填或严格项非法直接报错中止，不进入回退）。</title>
+  <defs><marker id="rfork-startup-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker><marker id="rfork-startup-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="rfork-startup-ah-weight" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-weight, #c78300)"/></marker><marker id="rfork-startup-ah-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-danger, #b54237)"/></marker></defs>
+  <path d="M295 60 L295 70" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M295 110 L295 120" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M295 160 L295 170" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M295 210 L295 220" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M295 260 L295 270" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M295 310 L295 320" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M295 360 L295 370" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M295 410 L295 420" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M295 460 L295 470" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M295 510 L295 520" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-ink)"/>
+  <path d="M460 90 L545 90" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-control)"/>
+  <path d="M460 240 L545 240" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-weight)"/>
+  <path d="M460 340 L545 340" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-startup-ah-danger)"/>
+  <path d="M460 390 L545 390" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-startup-ah-danger)"/>
+  <path d="M460 440 L545 440" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-startup-ah-danger)"/>
+  <path d="M615 452 L615 514" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-weight)"/>
+  <path d="M790 452 L790 476" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-danger)"/>
+  <path d="M545 540 L460 540" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#rfork-startup-ah-weight)"/>
+  <path d="M104 20 L104 360" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4"/>
+  <path d="M104 370 L104 460" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <path d="M104 470 L104 560" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="130" y="20" width="330" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="295" y="45" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">选中远端权重加载方式</text>
+  <rect x="130" y="70" width="330" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="295" y="95" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">查可变权重安全绕过守卫</text>
+  <rect x="130" y="120" width="330" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="295" y="145" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">建会话：验配置、算指纹、备引擎壳</text>
+  <rect x="130" y="170" width="330" height="40" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="295" y="195" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">拍全局快照，在卡上搭空模型</text>
+  <rect x="130" y="220" width="330" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="295" y="245" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">草稿模型是否整份共用主模型？</text>
+  <rect x="130" y="270" width="330" height="40" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="295" y="295" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">要转布局时：后处理并等同步完</text>
+  <rect x="130" y="320" width="330" height="40" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="295" y="345" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">登记显存，绑定结构摘要与配对键</text>
+  <rect x="130" y="370" width="330" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="295" y="395" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">向协调器借源实例与防误删租约</text>
+  <rect x="130" y="420" width="330" height="40" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="295" y="445" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">要清单 · 五门核对 · 按批直读</text>
+  <rect x="130" y="470" width="330" height="40" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="295" y="495" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">读后收尾（适用后处理）；进推理模式</text>
+  <rect x="130" y="520" width="330" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="295" y="545" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">尝试挂牌当新源实例，再交回模型</text>
+  <rect x="545" y="70" width="335" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="712.5" y="95" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">直接走默认磁盘加载，不建会话</text>
+  <rect x="545" y="220" width="335" height="40" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="712.5" y="245" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">复用主模型的权重显存，直接交回</text>
+  <rect x="545" y="326" width="335" height="126" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-danger, #b54237)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="712.5" y="385" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">先清理：停服务 · 安排还租约 · 注销登记</text>
+  <text x="712.5" y="404" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">再按快照撤掉半成品模型留下的全局登记</text>
+  <rect x="545" y="514" width="335" height="46" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="712.5" y="542" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">从共享存储默认加载（方式改回自动）</text>
+  <text x="96" y="195" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">不占租约</text>
+  <text x="96" y="420" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="end">占着租约</text>
+  <text x="96" y="520" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="end">读完之后</text>
+  <text x="502" y="82" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">命中</text>
+  <text x="502" y="232" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">是</text>
+  <text x="502" y="332" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">登记失败</text>
+  <text x="502" y="382" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">没借到</text>
+  <text x="502" y="432" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">读失败</text>
+  <text x="626" y="488" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300">清干净了</text>
+  <rect x="706" y="476" width="141" height="24" rx="12" fill="var(--color-danger-soft, #fbe5e2)" stroke="var(--color-danger, #b54237)" stroke-width="1.4"/>
+  <text x="776.5" y="493" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#8f3229" text-anchor="middle">清不干净：报错终止</text>
+  <circle cx="130" cy="20" r="11" fill="var(--color-ink, #17211f)"/><text x="130" y="25" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">1</text>
+  <circle cx="130" cy="70" r="11" fill="var(--color-ink, #17211f)"/><text x="130" y="75" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">2</text>
+  <circle cx="130" cy="120" r="11" fill="var(--color-ink, #17211f)"/><text x="130" y="125" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">3</text>
+  <circle cx="130" cy="170" r="11" fill="var(--color-ink, #17211f)"/><text x="130" y="175" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">4</text>
+  <circle cx="130" cy="220" r="11" fill="var(--color-ink, #17211f)"/><text x="130" y="225" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">5</text>
+  <circle cx="130" cy="270" r="11" fill="var(--color-ink, #17211f)"/><text x="130" y="275" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">6</text>
+  <circle cx="130" cy="320" r="11" fill="var(--color-control, #66716d)"/><text x="130" y="325" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">7</text>
+  <circle cx="130" cy="420" r="11" fill="var(--color-comm, #9a4b86)"/><text x="130" y="425" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">8</text>
+  <circle cx="130" cy="470" r="11" fill="var(--color-weight, #c78300)"/><text x="130" y="475" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">9</text>
+  <circle cx="130" cy="520" r="11" fill="var(--color-control, #66716d)"/><text x="130" y="525" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink-inverse, #ffffff)" text-anchor="middle">10</text>
+</svg>

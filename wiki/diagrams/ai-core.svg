@@ -1,0 +1,241 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 824" width="1160" height="824" role="img" aria-label="昇腾 AI Core 内部微架构、片上三级缓冲与 AIC:AIV 1:2 协同流水蓝图：顶部双行图例区分硬件角色与搬运通道；上区展示核外 GM 与共享 L2 经 MTE2/MTE1/FixPipe/MTE3 异步双缓冲连接矩阵核 AIC（L1、L0A/L0B、16×16×16 Cube、L0C、FixPipe）与 1:2 配比向量核 AIV（UB、Vector）并标注昇腾 950 L0C 直通 UB 差异；中区对照 Ascend 910B3 真机微基准（BF16 320.19 µs vs W8A8 292.45 µs 及 177.8% 流水重叠）与 Eager 144 次整池 Slice 占 62.22% 反面实测；底部横切汇总 NZ 对齐、双缓冲边界、910B vs 950 代际与四版本框架演进" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>昇腾 AI Core 内部微架构、片上三级缓冲与 AIC:AIV 1:2 协同流水蓝图</title>
+  <desc>T1 架构与实测对照蓝图：上区完整拆解核外 GM/L2、Host Tiling 双缓冲与分离式 AIC（L1→L0A/L0B→16×16×16 Cube→L0C→FixPipe）及 1:2 配比 AIV（UB↔Vector→MTE3）数据通路，并对比 910B 经核外 GM/L2 交接与昇腾 950 L0C→UB 片上直通；中区呈现 Ascend 910B3 Qwen3-8B [2048, 4096] BF16 vs W8A8 实测占比条与 Eager 144 次整池 Slice 占 62.22% 反面剖析；底部横切总结 FRACTAL_NZ 对齐、双缓冲硬边界、910B vs 950 代际及 v0.30→main 框架演进。</desc>
+  <defs>
+    <marker id="ac-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="ac-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="ac-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="ac-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Two-Row Semantic Legend Bar -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾 AI Core 内部微架构、片上三级缓冲与 AIC:AIV 1:2 协同流水蓝图</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">HBM/GM ↔ MTE 异步双缓冲 ↔ Cube (16×16×16 NZ) &amp; Vector/UB · 910B3 实测锚点</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Hardware Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">硬件角色：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">核外 GM / 共享 L2</text>
+  <rect x="234" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="256" y="53" font-size="12" fill="#936300">矩阵核 AIC（Cube / L1 / L0）</text>
+  <rect x="434" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="456" y="53" font-size="12" fill="#065f56">向量核 AIV（Vector / UB）</text>
+  <rect x="618" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="640" y="53" font-size="12" fill="#3a4f93">控制与搬运 MTE / FixPipe</text>
+  <rect x="806" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="828" y="53" font-size="12" fill="#7a3a6a">跨侧交接与 950 直通</text>
+
+  <!-- Legend Row 2: Pipeline Flows -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">搬运通道：</text>
+  <line x1="96" y1="69" x2="122" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#ac-arr-blue)"/>
+  <text x="128" y="73" font-size="12" fill="#3a4f93">MTE2 / MTE1 异步搬入与拆块</text>
+  <line x1="308" y1="69" x2="334" y2="69" stroke="#c78300" stroke-width="2" marker-end="url(#ac-arr-amber)"/>
+  <text x="340" y="73" font-size="12" fill="#936300">Cube 累加与 FixPipe 写出</text>
+  <line x1="506" y1="69" x2="532" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#ac-arr-teal)"/>
+  <text x="538" y="73" font-size="12" fill="#065f56">Vector 读写 UB 与 MTE3 写回</text>
+  <line x1="726" y1="69" x2="752" y2="69" stroke="#9a4b86" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#ac-arr-plum)"/>
+  <text x="758" y="73" font-size="12" fill="#7a3a6a">昇腾 950（A5）L0C → UB 片上直通</text>
+
+  <!-- Row A: Off-Core GM/L2 and Separated AIC + 2x AIV Microarchitecture (y=96..430) -->
+  <!-- Left Column: Off-Core Global Memory and Shared L2 (x=16..228) -->
+  <rect x="16" y="96" width="212" height="334" rx="10" fill="#ece9df" fill-opacity="0.55" stroke="#66716d" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="116" font-size="13.5" font-weight="700" fill="#17211f">核外全局显存 GM &amp; L2</text>
+
+  <rect x="28" y="128" width="188" height="80" rx="6" fill="#ffffff" stroke="#66716d" stroke-width="1.3"/>
+  <text x="38" y="148" font-size="12.5" font-weight="700" fill="#17211f">单卡 HBM 全局空间</text>
+  <text x="38" y="168" font-size="12" fill="#4d5652">常驻权重（FRACTAL_NZ）</text>
+  <text x="38" y="188" font-size="12" fill="#66716d">KV 池 / 激活 / 输出张量</text>
+
+  <rect x="28" y="218" width="188" height="94" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="38" y="238" font-size="12.5" font-weight="700" fill="#7a3a6a">核外共享 L2 中转区</text>
+  <text x="38" y="258" font-size="12" fill="#4d5652">910B AIC ↔ AIV 交接</text>
+  <text x="38" y="278" font-size="12" fill="#66716d">FixPipe 落 GM/L2 后</text>
+  <text x="38" y="298" font-size="12" fill="#66716d">再由 AIV MTE2 读入 UB</text>
+
+  <rect x="28" y="322" width="188" height="96" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="38" y="342" font-size="12.5" font-weight="700" fill="#3a4f93">Host Tiling 分块喂数</text>
+  <text x="38" y="362" font-size="12" fill="#4d5652">大张量切百 KB 级小块</text>
+  <text x="38" y="382" font-size="12" fill="#4d5652">Ping / Pong 双缓冲掩盖</text>
+  <text x="38" y="402" font-size="12" fill="#66716d">限单卡内，非跨卡 HCCL</text>
+
+  <!-- Transfer Corridor: GM <-> AIC / AIV (x=228..284) -->
+  <line x1="230" y1="168" x2="282" y2="168" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#ac-arr-blue)"/>
+  <text x="256" y="158" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">MTE2</text>
+  <text x="256" y="185" text-anchor="middle" font-size="12" fill="#66716d">入 L1</text>
+
+  <line x1="282" y1="230" x2="230" y2="230" stroke="#c78300" stroke-width="2.2" marker-end="url(#ac-arr-amber)"/>
+  <text x="256" y="220" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">FixPipe</text>
+  <text x="256" y="247" text-anchor="middle" font-size="12" fill="#66716d">写 GM</text>
+
+  <line x1="230" y1="330" x2="282" y2="330" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#ac-arr-blue)"/>
+  <text x="256" y="320" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">MTE2</text>
+  <text x="256" y="347" text-anchor="middle" font-size="12" fill="#66716d">入 UB</text>
+
+  <line x1="282" y1="392" x2="230" y2="392" stroke="#087f73" stroke-width="2.2" marker-end="url(#ac-arr-teal)"/>
+  <text x="256" y="382" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">MTE3</text>
+  <text x="256" y="409" text-anchor="middle" font-size="12" fill="#66716d">回 GM</text>
+
+  <!-- Top Right Sub-Domain: AIC Matrix Core (x=284..1144, y=96..254) -->
+  <rect x="284" y="96" width="860" height="158" rx="10" fill="#fff4cf" fill-opacity="0.30" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="296" y="116" font-size="13.5" font-weight="700" fill="#936300">AIC 矩阵核（910B3 含 20 AIC · 独立 Scalar 控制流 · 16×16×16 矩阵乘流水）</text>
+
+  <rect x="296" y="128" width="164" height="114" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="306" y="149" font-size="12.5" font-weight="700" fill="#936300">L1 一级片上缓冲</text>
+  <text x="306" y="171" font-size="12" fill="#4d5652">暂存输入与权重分块</text>
+  <text x="306" y="192" font-size="12" fill="#4d5652">Ping / Pong 预取复用</text>
+  <text x="306" y="214" font-size="12" fill="#66716d">950 规格：512 KB</text>
+
+  <line x1="462" y1="185" x2="492" y2="185" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#ac-arr-blue)"/>
+  <text x="477" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">MTE1</text>
+  <text x="477" y="203" text-anchor="middle" font-size="12" fill="#66716d">拆块</text>
+
+  <rect x="494" y="128" width="164" height="114" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="504" y="149" font-size="12.5" font-weight="700" fill="#936300">L0A / L0B 矩阵缓冲</text>
+  <text x="504" y="171" font-size="12" fill="#4d5652">按 16×16 NZ 分形对齐</text>
+  <text x="504" y="192" font-size="12" fill="#4d5652">就近喂给 Cube 阵列</text>
+  <text x="504" y="214" font-size="12" fill="#66716d">950 规格：各 64 KB</text>
+
+  <line x1="660" y1="185" x2="690" y2="185" stroke="#c78300" stroke-width="2.2" marker-end="url(#ac-arr-amber)"/>
+  <text x="675" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">乘加</text>
+
+  <rect x="692" y="128" width="206" height="114" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <text x="702" y="149" font-size="12.5" font-weight="700" fill="#936300">Cube (16×16×16) → L0C</text>
+  <text x="702" y="171" font-size="12" fill="#17211f">高算术强度 GEMM / GMM</text>
+  <text x="702" y="192" font-size="12" fill="#4d5652">L0C 高位宽 FP32/INT32 累加</text>
+  <text x="702" y="214" font-size="12" fill="#66716d">950 规格：L0C 256 KB</text>
+
+  <line x1="900" y1="185" x2="930" y2="185" stroke="#c78300" stroke-width="2.2" marker-end="url(#ac-arr-amber)"/>
+  <text x="915" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">写出</text>
+
+  <rect x="932" y="128" width="200" height="114" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="942" y="149" font-size="12.5" font-weight="700" fill="#3a4f93">FixPipe 随路后处理</text>
+  <text x="942" y="171" font-size="12" fill="#4d5652">量化折算 / 转类型 / 转排布</text>
+  <text x="942" y="192" font-size="12" fill="#4d5652">910B：写回 GM/L2（或 L1）</text>
+  <text x="942" y="214" font-size="12" font-weight="700" fill="#7a3a6a">950：L0C → UB 片上直通</text>
+
+  <!-- Direct On-Chip Connector for Ascend 950 (y=254..288) -->
+  <line x1="1010" y1="254" x2="1010" y2="286" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ac-arr-plum)"/>
+  <rect x="602" y="260" width="392" height="22" rx="11" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
+  <text x="798" y="275" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">仅昇腾 950（A5）打通 L0C → UB 直通（省去核外 GM/L2 往返）</text>
+
+  <!-- Bottom Right Sub-Domain: AIV Vector Core 1:2 Ratio (x=284..1144, y=288..430) -->
+  <rect x="284" y="288" width="860" height="142" rx="10" fill="#ddf4ef" fill-opacity="0.34" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="296" y="308" font-size="13.5" font-weight="700" fill="#065f56">AIV ×2 向量核（910B3 含 40 AIV · AIC:AIV = 1:2 · CopyIn / Compute / CopyOut 三段流水）</text>
+
+  <rect x="296" y="320" width="254" height="98" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="306" y="340" font-size="12.5" font-weight="700" fill="#065f56">Unified Buffer（UB · 核内 SRAM）</text>
+  <text x="306" y="361" font-size="12" fill="#4d5652">TQue (VECIN/VECOUT) + 双缓冲槽</text>
+  <text x="306" y="382" font-size="12" fill="#4d5652">PipeBarrier 与硬件事件保序同步</text>
+  <text x="306" y="402" font-size="12" fill="#66716d">950 规格：2×256 KB = 512 KB</text>
+
+  <line x1="552" y1="369" x2="592" y2="369" stroke="#087f73" stroke-width="2.2" marker-end="url(#ac-arr-teal)"/>
+  <text x="572" y="359" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">原地</text>
+  <text x="572" y="386" text-anchor="middle" font-size="12" fill="#66716d">读写</text>
+
+  <rect x="594" y="320" width="260" height="98" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="604" y="340" font-size="12.5" font-weight="700" fill="#065f56">Vector 单元（逐项 + 整行归约）</text>
+  <text x="604" y="361" font-size="12" fill="#17211f">RMSNorm 归约 · Softmax · SwiGLU</text>
+  <text x="604" y="382" font-size="12" fill="#4d5652">动态量化产 INT8 + pertoken_scale</text>
+  <text x="604" y="402" font-size="12" fill="#66716d">融合算子避免中途落回 GM 再读</text>
+
+  <line x1="856" y1="369" x2="894" y2="369" stroke="#087f73" stroke-width="2.2" marker-end="url(#ac-arr-teal)"/>
+  <text x="875" y="359" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">融合</text>
+  <text x="875" y="386" text-anchor="middle" font-size="12" fill="#66716d">收益</text>
+
+  <rect x="896" y="320" width="236" height="98" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="906" y="340" font-size="12.5" font-weight="700" fill="#7a3a6a">融合与防落盘关键边界</text>
+  <text x="906" y="361" font-size="12" fill="#4d5652">未融合量化多一次 GM 读写</text>
+  <text x="906" y="382" font-size="12" fill="#4d5652">共享专家可经辅助流预量化</text>
+  <text x="906" y="402" font-size="12" fill="#66716d">UB ≠ 超节点互联 Unified Bus</text>
+
+  <!-- Row B: Ascend 910B3 Real Measured Microbenchmark and Eager Slice Contrast (y=446..676) -->
+  <!-- Left Domain: 910B3 BF16 vs W8A8 Microbenchmark (x=16..570) -->
+  <rect x="16" y="446" width="554" height="230" rx="10" fill="#fff4cf" fill-opacity="0.26" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="466" font-size="13.5" font-weight="700" fill="#936300">Ascend 910B3 真机实测：Qwen3-8B [2048, 4096] BF16 vs W8A8</text>
+  <text x="28" y="485" font-size="12" fill="#66716d">等比例耗时条（1 px = 1 µs）：绿 AddRmsNorm · 紫 DynQuant 31.79 µs · 橙/蓝 矩阵乘</text>
+
+  <text x="28" y="512" font-size="12" font-weight="700" fill="#17211f">BF16 全段</text>
+  <rect x="116" y="495" width="64" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="148" y="512" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">63.6</text>
+  <rect x="180" y="495" width="257" height="26" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="308" y="512" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">MatMulV3 256.61 µs (Cube 96.9%)</text>
+  <text x="444" y="512" font-size="12" font-weight="700" fill="#17211f">320.19 µs</text>
+
+  <text x="28" y="550" font-size="12" font-weight="700" fill="#17211f">W8A8 全段</text>
+  <rect x="116" y="533" width="65" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="148" y="550" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">65.0</text>
+  <rect x="181" y="533" width="32" height="26" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <rect x="213" y="533" width="196" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="311" y="550" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">QuantBMM 195.61 µs</text>
+  <text x="416" y="550" font-size="12" font-weight="700" fill="#065f56">292.45 µs (1.095×)</text>
+
+  <rect x="28" y="572" width="530" height="92" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="40" y="592" font-size="12" font-weight="700" fill="#936300">实测核心证据（3 次活跃采样均值 · M=2048, K=N=4096）：</text>
+  <text x="40" y="612" font-size="12" fill="#4d5652">• 流水重叠：MatMulV3 中 aic_mac 95.4% + aic_mte2 82.4% = 177.8% &gt; 100%</text>
+  <text x="40" y="632" font-size="12" fill="#4d5652">• 提速折损：纯矩阵乘 1.312× → 含未融合量化 1.128× → 全段 1.095×</text>
+  <text x="40" y="652" font-size="12" fill="#66716d">• 诚实标注：仅引用 910B3 真源实测；核内 SRAM 绝对带宽暂无本站实测</text>
+
+  <!-- Right Domain: 910B3 Eager Full-Pool Slice Anti-Example (x=590..1144) -->
+  <rect x="590" y="446" width="554" height="230" rx="10" fill="#fff0e9" fill-opacity="0.32" stroke="#b54237" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="602" y="466" font-size="13.5" font-weight="700" fill="#8f3229">反面实测教材：无效搬运如何压垮 AI Core（910B3 Eager）</text>
+
+  <rect x="602" y="478" width="530" height="82" rx="6" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="614" y="499" font-size="12" font-weight="700" fill="#17211f">Qwen3-8B（36 层, u=0.75, 1,678 块）两步 Eager Decode 算子时间占比：</text>
+  <rect x="614" y="512" width="315" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="771" y="530" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">144 次整池 Slice（92.31 ms · 62.22%）</text>
+  <rect x="929" y="512" width="14" height="28" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="943" y="512" width="177" height="28" rx="4" fill="#ece9df" stroke="#66716d" stroke-width="1.2"/>
+  <text x="1031" y="530" text-anchor="middle" font-size="12" fill="#4d5652">其余含 FIA (2.36 ms)</text>
+
+  <rect x="602" y="570" width="530" height="94" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="614" y="590" font-size="12.5" font-weight="700" fill="#8f3229">为什么“峰值算力再高也怕无效搬运”：</text>
+  <text x="614" y="610" font-size="12" fill="#4d5652">• 真正算注意力的 108 次 FIA 仅耗 2.356 ms，被 92.31 ms 整池复制淹没</text>
+  <text x="614" y="630" font-size="12" fill="#4d5652">• 每步最低读写达 58.992 GiB，AIV 向量核沦为无效搬运通道</text>
+  <text x="614" y="650" font-size="12" fill="#66716d">• 工程优先序：先查布局连续性、算子融合与双缓冲，再追峰值算力</text>
+
+  <!-- Row C: Cross-Cutting Hardware and Four-Version Framework Base (y=692..810) -->
+  <!-- Card 1: FRACTAL_NZ Alignment -->
+  <rect x="16" y="692" width="270" height="118" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="16" y="692" width="270" height="5" rx="2" fill="#c78300"/>
+  <text x="28" y="716" font-size="13" font-weight="700" fill="#936300">16×16 FRACTAL_NZ 对齐</text>
+  <text x="28" y="738" font-size="12" fill="#4d5652">• 权重加载期一次转 NZ，不计步耗</text>
+  <text x="28" y="758" font-size="12" fill="#4d5652">• 贴合 Cube 16×16×16 硬件分块</text>
+  <text x="28" y="778" font-size="12" fill="#4d5652">• 小块未满对齐会放大有效流量</text>
+  <text x="28" y="798" font-size="12" fill="#4d5652">• 排布细节见 tensor-layout 页</text>
+
+  <!-- Card 2: Double Buffering Boundaries -->
+  <rect x="302" y="692" width="270" height="118" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="302" y="692" width="270" height="5" rx="2" fill="#087f73"/>
+  <text x="314" y="716" font-size="13" font-weight="700" fill="#065f56">双缓冲两条硬边界</text>
+  <text x="314" y="738" font-size="12" fill="#4d5652">• 只消除串行气泡、推近 Roofline</text>
+  <text x="314" y="758" font-size="12" fill="#4d5652">• 无法让硬件峰值算力翻倍</text>
+  <text x="314" y="778" font-size="12" fill="#4d5652">• 片上槽位减半，过碎反增同步</text>
+  <text x="314" y="798" font-size="12" fill="#4d5652">• 须靠 TQue / PipeBarrier 保序</text>
+
+  <!-- Card 3: 910B vs Ascend 950 -->
+  <rect x="588" y="692" width="270" height="118" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="588" y="692" width="270" height="5" rx="2" fill="#4c65b6"/>
+  <text x="600" y="716" font-size="13" font-weight="700" fill="#3a4f93">910B vs 昇腾 950 代际</text>
+  <text x="600" y="738" font-size="12" fill="#4d5652">• 910B/A2·A3：经 GM/L2 跨核交接</text>
+  <text x="600" y="758" font-size="12" fill="#4d5652">• 950/A5：1 Cube + 2 Vector 直通</text>
+  <text x="600" y="778" font-size="12" fill="#4d5652">• 950 新增 Buffer ID 与原生 FP8</text>
+  <text x="600" y="798" font-size="12" fill="#4d5652">• 跨代镜像错配启动抛 RuntimeError</text>
+
+  <!-- Card 4: Four-Version Framework Evolution -->
+  <rect x="874" y="692" width="270" height="118" rx="8" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="874" y="692" width="270" height="5" rx="2" fill="#9a4b86"/>
+  <text x="886" y="716" font-size="13" font-weight="700" fill="#7a3a6a">四版本框架演进（v0.30→main）</text>
+  <text x="886" y="738" font-size="12" fill="#4d5652">• v0.30/32rc：A5 暂关自定义库</text>
+  <text x="886" y="758" font-size="12" fill="#4d5652">• v0.34+：A5 补入 RUNTIME_CUSTOM</text>
+  <text x="886" y="778" font-size="12" fill="#4d5652">• v0.34+：新增 WeightFormat 枚举</text>
+  <text x="886" y="798" font-size="12" fill="#4d5652">• v0.34+：新增 Megamoe 共享融合</text>
+</svg>

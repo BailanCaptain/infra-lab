@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 420" width="880" height="420" role="img" aria-label="装包时写入的扩展清单在启动期被按组名读出：平台组只交回昇腾平台类的路径字符串，选中后再导入；通用组当场逐个执行四个登记函数。两组之间没有固定先后，任一通用函数抛错都会直接中断启动。">
+  <title>装包时写入的扩展清单在启动期被按组名读出：平台组只交回昇腾平台类的路径字符串，选中后再导入；通用组当场逐个执行四个登记函数。两组之间没有固定先后，任一通用函数抛错都会直接中断启动。</title>
+  <defs><marker id="plugin-registration-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="plugin-registration-ah-weight" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-weight, #c78300)"/></marker></defs>
+  <path d="M184 206 L226 206" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#plugin-registration-ah-control)"/>
+  <path d="M402 206 L424 206 L424 100 L446 100" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#plugin-registration-ah-control)"/>
+  <path d="M402 206 L424 206 L424 312 L446 312" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#plugin-registration-ah-weight)"/>
+  <path d="M634 100 L678 100" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#plugin-registration-ah-control)"/>
+  <path d="M634 312 L678 312" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#plugin-registration-ah-weight)"/>
+  <rect x="20" y="168" width="164" height="76" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="102" y="202" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">包里的扩展清单</text>
+  <text x="102" y="221" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">安装元数据入口点</text>
+  <rect x="226" y="168" width="176" height="76" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="314" y="202" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">按组名去问谁登记了</text>
+  <text x="314" y="221" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">读安装元数据</text>
+  <rect x="446" y="62" width="188" height="76" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="540" y="96" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">平台组（1 个入口）</text>
+  <text x="540" y="115" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">交回平台类路径字符串</text>
+  <rect x="446" y="274" width="188" height="76" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="540" y="308" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">通用组（4 个入口）</text>
+  <text x="540" y="327" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">当场执行登记函数</text>
+  <rect x="678" y="62" width="182" height="76" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="769" y="96" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">当前硬件平台</text>
+  <text x="769" y="115" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">昇腾 NPUPlatform 对象</text>
+  <rect x="678" y="274" width="182" height="76" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="769" y="308" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">引擎内部注册表</text>
+  <text x="769" y="327" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">架构名、连接器与加载器</text>
+  <text x="20" y="32" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">装包那一刻清单就写好了，启动时才被读取并执行</text>
+  <text x="446" y="46" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">分支一：决定用哪套硬件平台</text>
+  <text x="446" y="258" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">分支二：登记模型、搬运与采集能力</text>
+  <text x="678" y="158" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">先交路径字符串，选中后再导入</text>
+  <text x="678" y="370" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">逐个执行，抛错会直接中断启动</text>
+  <text x="20" y="290" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)">安装时写入清单</text>
+  <text x="20" y="312" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)">新进程各自扫描</text>
+  <text x="20" y="402" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">每个新启动的 Python 进程独立扫描；进程内防重标记不代表全部执行成功</text>
+</svg>

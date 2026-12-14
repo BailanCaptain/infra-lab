@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 500" width="880" height="500" role="img" aria-label="同一对部分结果从“各自算完”走到“各自拿到完整和”。通信必须取得两卡的贡献，随后才能交给下一段。数字复用集合通信页的教学例子，图中间只表示数据交换与求和，不指定具体通信算法。">
+  <title>同一对部分结果从“各自算完”走到“各自拿到完整和”。通信必须取得两卡的贡献，随后才能交给下一段。数字复用集合通信页的教学例子，图中间只表示数据交换与求和，不指定具体通信算法。</title>
+  <defs><marker id="ascend-950-handoff-intuition-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker><marker id="ascend-950-handoff-intuition-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker></defs>
+  <rect x="32" y="50" width="816" height="112" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="48" y="38" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">本地计算完成：每卡只有自己的贡献</text>
+  <rect x="32" y="278" width="816" height="172" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="48" y="266" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">交接完成：每卡都有完整的和</text>
+  <path d="M190 132 L190 217 L394 217" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#ascend-950-handoff-intuition-ah-comm)"/>
+  <path d="M686 132 L686 217 L482 217" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#ascend-950-handoff-intuition-ah-comm)"/>
+  <path d="M414 244 L414 288 L190 288 L190 314" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#ascend-950-handoff-intuition-ah-comm)"/>
+  <path d="M462 244 L462 288 L686 288 L686 314" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#ascend-950-handoff-intuition-ah-comm)"/>
+  <path d="M190 358 L190 396" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#ascend-950-handoff-intuition-ah-token)"/>
+  <path d="M686 358 L686 396" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#ascend-950-handoff-intuition-ah-token)"/>
+  <rect x="128" y="90" width="62" height="42" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="159" y="115.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">1</text>
+  <rect x="190" y="90" width="62" height="42" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="221" y="115.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">2</text>
+  <path d="M190 90v42" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="128" y="90" width="124" height="42" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="624" y="90" width="62" height="42" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="655" y="115.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">10</text>
+  <rect x="686" y="90" width="62" height="42" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="717" y="115.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">20</text>
+  <path d="M686 90v42" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="624" y="90" width="124" height="42" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="128" y="316" width="62" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="159" y="341.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">11</text>
+  <rect x="190" y="316" width="62" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="221" y="341.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">22</text>
+  <path d="M190 316v42" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="128" y="316" width="124" height="42" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="624" y="316" width="62" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="655" y="341.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">11</text>
+  <rect x="686" y="316" width="62" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="717" y="341.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">22</text>
+  <path d="M686 316v42" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="624" y="316" width="124" height="42" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="394" y="192" width="88" height="52" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="438" y="223" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">＋</text>
+  <rect x="105" y="396" width="170" height="34" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="190" y="418" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">下一段计算</text>
+  <rect x="601" y="396" width="170" height="34" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="686" y="418" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">下一段计算</text>
+  <text x="82" y="116" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">卡 0</text>
+  <text x="578" y="116" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">卡 1</text>
+  <text x="82" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">卡 0</text>
+  <text x="578" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">卡 1</text>
+  <text x="438" y="180" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">交换数据，按位置求和</text>
+  <text x="440" y="480" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">任何一份贡献迟到，完整结果就要继续等</text>
+</svg>

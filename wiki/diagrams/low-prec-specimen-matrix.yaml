@@ -1,0 +1,14 @@
+mode: native-svg
+id: low-prec-specimen-matrix
+caption: >-
+  昇腾四族硬件三段精度真相、动态范围标尺与源码拦截门禁全景（v0.30.0 → main）：上区以对数标尺对比 FP32/BF16、FP16/E5M2、FP8 E4M3、MXFP8/MXFP4（每 32 项共用 E8M0 共享指数）与 INT8/INT4 的动态范围特征；中区按磁盘权重文件、加载后 HBM 驻留与 Cube 矩阵乘计算三段拆清 Ascend 950（FP8_OPTIMIZED 重组 MXFP8 与 v0.34+ native）、Atlas A2/A3（加载原生 FP8 在 v0.30.0 静默展开 BF16 翻倍而 v0.34+ 启动阻断；常规主力为 BF16/INT8 W8A8）与 Atlas 300I DUO 310P（COMPATIBILITY 仅 FP16/INT8）的真实路径；底区汇总源码门禁、950 双轨与排错实测边界。
+size: [1160, 772]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L138-L259
+    symbols: [AscendFp8BlockLinearMethod, resolve_block_scales, _supports_mx_regroup, unquantized_gemm]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L341-L349
+    symbols: [QuantizationBackendFamily, AscendFp8Config, AscendModelSlimConfig310]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L340
+    symbols: [_310P, COMPATIBILITY, FP8_OPTIMIZED]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L50
+    symbols: [_require_fp8_weight_matmul, _use_native_fp8]

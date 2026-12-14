@@ -1,0 +1,55 @@
+pageId: attention-backend-family
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本均延续「前置特判 → 310P 兼容族 → PCP 映射表 → (use_mla, use_sparse, use_compress) 四项表」骨架与线性层直报旁路；v0.32.0rc 起新增 CANN fa_v1、flash_attention_v3 与后端级 supported_kv_cache_dtypes 校验，v0.34.0 进一步将 flash_attention_v3 扩展至 Qwen/Step5/MiniMax/GLM DFlash2 并放开 GLM 索引器与 KDA 的 PCP 支持。
+matrix:
+  - aspect: 平台选择树与前置分支
+    cells:
+      releases/v0.30.0: "前置仅检查训推一致 FA3（`fa3_v1`），随后依次判 310P 兼容族、`use_pcp` 表与三元组 4 项表 [C1]"
+      releases/v0.32.0rc: "新增 `fa_v1`（A5 草稿）与 `flash_attention_v3` 前置分支，并对声明 `supported_kv_cache_dtypes` 的后端做缓存精度校验 [C3]"
+      releases/v0.34.0: "`_validate_flash_attn_npu_3` 扩展支持 MiniMax、Step5、Qwen 与局部 GLM DFlash2；延续 dtype 校验 [C6]"
+      main: "同 `v0.34.0`，选择树保持稳定"
+  - aspect: 密集默认后端（FIA / PA 选路门控）
+    cells:
+      releases/v0.30.0: "`AscendAttentionBackend` 默认走 FIA；切 PA 须满足 `DecodeOnly`、无滑窗/投机、硬件支持且命中 `FULL_DECODE_ONLY` + `pa_shape_list` [C2]"
+      releases/v0.32.0rc: "延续 FIA 主干与 `FULL_DECODE_ONLY` + `pa_shape_list` PA 门控"
+      releases/v0.34.0: "延续 FIA 主干与 `pa_shape_list` PA 门控（`attention/utils.py#L369-L374`）"
+      main: "同 `v0.34.0`"
+  - aspect: 训推一致 FA3（`fa3_v1.AscendFABackend`）
+    cells:
+      releases/v0.30.0: "未开 PCP 且 `rl_config.enabled` 与 `enable_training_consistency` 同为真时命中；拒 MLA/SFA、滑窗与非 eager 的 `FULL_DECODE_ONLY`"
+      releases/v0.32.0rc: "同 `v0.30.0`，建议搭配 `PIECEWISE` 图模式"
+      releases/v0.34.0: "同 `v0.30.0`（`platform.py#L2270-L2295`）"
+      main: "同 `v0.34.0`"
+  - aspect: 混合模型（GLM 索引器与 KDA）的 PCP / DCP 演进
+    cells:
+      releases/v0.30.0: "KDA 与 `Glm5NextKPoolIndexerBackend` 均同时拒绝 `PCP > 1` 与 `DCP > 1`"
+      releases/v0.32.0rc: "`models/glm5next/kda.py` 开始引入 PCP 序列重排（`supports_pcp`）与状态切分"
+      releases/v0.34.0: "`kda.py`（`Glm5NextPCPMetadataMixin`）与 `indexer_kpool.py` 均放开 PCP 支持，但 DCP 仍拒绝 [C8]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 排障与选型提醒
+  - 从 `v0.32.0rc` 起，若配置了所选后端不支持的 `--kv-cache-dtype`，`get_attn_backend_cls` 会在启动期直接抛出带可用精度列表的 `ValueError`。
+  - 异构混合模型 GLM-5.3-Flash 的三条目缓存注册（主 MLA + 索引器 K 池 + 尾状态）、`33.6 / 370 MFLOP` 与 `2051` 位置上界归档于 [GLM-5.3-Flash 分册一](glm-5-3-flash-attention-and-dsa.md#133k-满长访存账与注意力后端三条目注册)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L290"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L310"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L263-L360"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/utils.py#L300-L330"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kda.py#L40-L85"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L413-L512"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/utils.py#L365-L385"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/kda.py#L50-L95"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L413-L512"
+  - "vllm-ascend@9228f19e:vllm_ascend/attention/indexer_kpool.py#L803-L845"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

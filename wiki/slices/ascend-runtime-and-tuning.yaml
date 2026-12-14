@@ -1,0 +1,52 @@
+pageId: ascend-runtime-and-tuning
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本均在官方 Dockerfile 默认写入 TASK_QUEUE_ENABLE=1 与 OMP_NUM_THREADS=1，系统调优指南全程仅推荐 TCMalloc，并延续非睡眠自动注入 expandable_segments:True、RL 剥离与 device_op.py 的 HCCL_OP_EXPANSION_MODE=CCU_SCHED 分支；主要演进包括 envs.py 从 14 条收口至 11 条、v0.32.0rc 清理个别教程残留 jemalloc 预载、v0.34.0 调优指南明文补记 TASK_QUEUE_ENABLE=2 与图捕获冲突，以及 main 开启容错模式强制 TASK_QUEUE_ENABLE=0 并按 npu_op_timeout_seconds 覆盖 HCCL 双超时。
+matrix:
+  - aspect: 镜像默认任务队列与插件 envs.py 数量
+    cells:
+      releases/v0.30.0: "`Dockerfile` 默认 `TASK_QUEUE_ENABLE=1`、`OMP_NUM_THREADS=1`；`envs.py` 含 `14` 条插件变量，底层下发/分配/HCCL 变量均由 `torch_npu`/CANN 直读"
+      releases/v0.32.0rc: "`Dockerfile` 延续默认 `1`；`envs.py` 收敛为 `12` 条 [C1]"
+      releases/v0.34.0: "`Dockerfile` 延续默认 `1`；`envs.py` 收敛为 `11` 条 [C3]"
+      main: "同 `v0.34.0` 维持 `11` 条；但开启 `--enable-fault-tolerance` 时 `apply_fault_tolerance_comm_settings` 强设 `TASK_QUEUE_ENABLE=0` [C6]"
+  - aspect: 调优指南文档（TASK_QUEUE_ENABLE=2 与主机分配器）
+    cells:
+      releases/v0.30.0: "调优指南记录 `=2` 抬高显存峰值并仅推荐 `TCMalloc`（宿主机内核 4 项调优齐备）；仅个别模型教程残留 `libjemalloc.so.2` 预载（`Kimi-K3` 已明示不兼容）"
+      releases/v0.32.0rc: "调优指南延续仅推荐 `TCMalloc`，并清理完毕个别模型教程里残留的 `libjemalloc.so.2` 预载"
+      releases/v0.34.0: "调优指南明文补记 `torch_npu` 限制（开启 NPU 图捕获遇 `=2` 抛 `RuntimeError`），延续仅推荐 `TCMalloc` [S4]"
+      main: "延续 `v0.34.0` 调优指南、仅推荐 `TCMalloc` 与宿主机内核 4 项建议 [S5]"
+  - aspect: PYTORCH_NPU_ALLOC_CONF 自动注入与 RL/睡眠时序
+    cells:
+      releases/v0.30.0: "第 5 步 `rl_config.apply` 剥离 `expandable_segments`，第 10 步非睡眠路径自动注入/追加 `expandable_segments:True`（避开互斥项）；单开睡眠仅跳过注入"
+      releases/v0.32.0rc: "延续自动注入、互斥避让与 RL 路径主动剥离"
+      releases/v0.34.0: "延续相同两阶段注入与剥离顺序"
+      main: "延续相同两阶段注入与剥离顺序"
+  - aspect: HCCL 展开模式与容错超时覆盖
+    cells:
+      releases/v0.30.0: "`device_op.py` 识别 `HCCL_OP_EXPANSION_MODE=\"CCU_SCHED\"`；RPC 超时 `< 1836s` 自动抬至 `3000s`"
+      releases/v0.32.0rc: "延续 `CCU_SCHED` 分支与 RPC `3000s` 抬升"
+      releases/v0.34.0: "延续 `CCU_SCHED` 分支与 RPC `3000s` 抬升"
+      main: "延续 `CCU_SCHED` 与 `3000s` 抬升；开启 `--enable-fault-tolerance` 时按 `npu_op_timeout_seconds` 覆盖 `HCCL_EXEC_TIMEOUT=T` 与 `HCCL_EVENT_TIMEOUT=T+1`（`TP>1` 同时禁 `TORCH_HCCL_ASYNC_ERROR_HANDLING`）"
+notes: |
+  ### 升级关注点
+  - 开启 ACL Graph 图捕获时，`torch_npu` 底层不支持 `TASK_QUEUE_ENABLE=2`（`v0.34.0` 起官方文档已明文写死该 `RuntimeError`）；生产开启图模式统一保持默认 `TASK_QUEUE_ENABLE=1`。
+  - 在 `main` 开启 `--enable-fault-tolerance` 后，平台会主动把 `TASK_QUEUE_ENABLE` 强制置 `0` 并用 `npu_op_timeout_seconds` 覆盖手写的 `HCCL_EXEC_TIMEOUT` / `HCCL_EVENT_TIMEOUT`，勿再靠旧环境变量双头配置。
+  - 跨版本单开 `--enable-sleep-mode`（未开 `rl_config`）前，请检查并清空 shell 中手工导出的 `expandable_segments:True`。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/envs.py#L31-L80"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1665-L1701"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/envs.py#L51-L95"
+  - "vllm-ascend@4fdaeb39:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L90-L140"
+  - "vllm-ascend@d9945916:docs/source/developer_guide/performance_and_debug/optimization_and_tuning.md#L90-L140"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L660"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

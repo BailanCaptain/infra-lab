@@ -1,0 +1,53 @@
+pageId: api-server-entry
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  API server 入口在 v0.30.0 已收口至 entrypoints/launchers/ 与 OnlineRenderer 体系；四版本核心演进集中在 v0.32.0rc 起取消渲染期输出长度预扣、补齐流式 /derender 的思考与工具解析器支持，以及 v0.34.0 起移除昇腾遗留的 patch_glm53_reasoning 入口补丁。
+matrix:
+  - aspect: 渲染期输入长度上限（`renderers/params.py`）
+    cells:
+      releases/v0.30.0: "`max_input_tokens` 预扣 `max_output_tokens`（`max_total_tokens - max_output_tokens`）[C1]"
+      releases/v0.32.0rc: "**不再预扣 `max_output_tokens`**，仅按总长校验，由 `get_max_tokens()` 收紧输出上限 [C3]"
+      releases/v0.34.0: "延续不预扣策略（`params.py#L225`）[C5]"
+      main: "与 `v0.34.0` 一致（`params.py#L225`）[C7]"
+  - aspect: 流式后处理 `/derender` 解析器支持
+    cells:
+      releases/v0.30.0: "支持 `stream=true` 单 choice 逐片段后处理，但配置思考或工具解析器时直接抛 `NotImplementedError` [C2]"
+      releases/v0.32.0rc: "补齐逐片段 `reasoning_parser` / `tool_parser` 支持（需附原 `chat_request` 与 `prompt_token_ids`）[C4]"
+      releases/v0.34.0: "延续完整逐片段解析器支持（`online_derenderer.py#L634`）[C6]"
+      main: "延续逐片段解析器支持并新增思考 token 明细统计 [C8]"
+  - aspect: 多候选 `n > 1` 准入与子请求登记（`async_llm.py`）
+    cells:
+      releases/v0.30.0: "引入 `SharedAdmissionStats` 跨前端共享槽位；`n > 1` 逐子请求串行执行准入、登记与发送"
+      releases/v0.32.0rc: "延续共享准入与子请求流"
+      releases/v0.34.0: "先一次性校验 `n` 个在途槽位并集中登记全部子请求再发送，中途异常统一中止父请求"
+      main: "延续先批量占槽与集中登记策略"
+  - aspect: "`vllm-ascend` 前端入口补丁边界"
+    cells:
+      releases/v0.30.0: "HTTP 路由复用上游，仅留 `patch_glm53_reasoning` 轻量思考提取补丁"
+      releases/v0.32.0rc: "延续仅留 `patch_glm53_reasoning`"
+      releases/v0.34.0: "移除 `patch_glm53_reasoning`，前端入口完全复用上游"
+      main: "与 `v0.34.0` 一致，前端入口完全复用上游"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，客户端传「提示词 + 声明 `max_tokens` 略超 `max_model_len`（但提示词自身未超总长）」不再在分词渲染阶段回 `400`，而是由 `get_max_tokens()` 自动把输出预算收紧到剩余空间。
+  - 若使用独立 CPU `render / derender` 拆分服务并开启工具或思考解析器，流式 `/derender` 须升级至 `v0.32.0rc+` 并在每次调用中附带原始 `chat_request` 与 `prompt_token_ids`。
+sources:
+  - "vllm@ced6857a:vllm/renderers/params.py#L217-L260"
+  - "vllm@ced6857a:vllm/renderers/online_derenderer.py#L271-L324"
+  - "vllm@5df63a72:vllm/renderers/params.py#L209-L245"
+  - "vllm@5df63a72:vllm/renderers/online_derenderer.py#L362-L415"
+  - "vllm@62d4bc3c:vllm/renderers/params.py#L225-L260"
+  - "vllm@62d4bc3c:vllm/renderers/online_derenderer.py#L634-L698"
+  - "vllm@c410543d:vllm/renderers/params.py#L225-L260"
+  - "vllm@c410543d:vllm/renderers/online_derenderer.py#L125-L175"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

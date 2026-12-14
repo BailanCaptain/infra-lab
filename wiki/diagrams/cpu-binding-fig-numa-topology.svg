@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 544" width="900" height="544" role="img" aria-label="昇腾 NPU 与主机多 NUMA 物理拓扑、单节点补池跨片绕路路径，以及 A2/A3/Ascend 950 三类机型默认绑核模式对照" font-family="var(--font-sans)">
+  <title>CPU 绑核：物理 NUMA/PCIe 拓扑、单节点补池跨片绕路（A2 示意）及 A2 / A3 / A5（950）分核对照</title>
+  <desc>Physical dual-socket NUMA topology showing Socket/NUMA k (cores 144-167, local host memory) connected via PCIe Root Complex to both NPU0 and NPU2, inter-socket bus to NUMA k+1 (cores 168-191 added by single-node pool extension) causing NPU2 threads and page migration to hop across sockets, plus A2/310P vs A3 vs Ascend 950 core-layout comparison and migrate_memory guardrail.</desc>
+  <defs>
+    <marker id="cb-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="cb-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+    <marker id="cb-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="cb-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
+    </marker>
+  </defs>
+
+  <!-- BAND 1: Physical Dual-Socket NUMA + PCIe + NPU Topology -->
+  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">① A2 物理 NUMA / PCIe 拓扑：为什么单节点补池会让 NPU2 产生跨片绕路</text>
+
+  <!-- Left Silicon Enclosure: Socket / NUMA k -->
+  <rect x="14" y="40" width="388" height="142" rx="8" fill="#ece9df" stroke="#8a928f" stroke-width="1.5"/>
+  <text x="26" y="61" font-size="13.5" font-weight="700" fill="#17211f">NUMA 节点 k（核 144–167 · 24 核）</text>
+  <text x="390" y="61" text-anchor="end" font-size="12.5" font-weight="700" fill="#065f56">原亲和节点</text>
+
+  <!-- NPU0 24-core allocation strip inside Socket k -->
+  <text x="26" y="83" font-size="12.5" font-weight="700" fill="#065f56">NPU0 分得前段 24 核（按池顺序切 4 类角色）：</text>
+  <g stroke-width="1.2" font-size="12.5" font-weight="700" text-anchor="middle">
+    <rect x="26" y="90" width="58" height="32" rx="4" fill="#fff0e9" stroke="#b54237"/>
+    <text x="55" y="111" fill="#8f3229">2 中断</text>
+    <rect x="88" y="90" width="206" height="32" rx="4" fill="#ddf4ef" stroke="#087f73"/>
+    <text x="191" y="111" fill="#065f56">20 核 · 主线程喂活</text>
+    <rect x="298" y="90" width="44" height="32" rx="4" fill="#f7e7f2" stroke="#9a4b86"/>
+    <text x="320" y="111" fill="#7a3a6a">接口</text>
+    <rect x="346" y="90" width="44" height="32" rx="4" fill="#e8edff" stroke="#4c65b6"/>
+    <text x="368" y="111" fill="#3a4f93">释放</text>
+  </g>
+  <!-- Local Memory Strip inside Socket k -->
+  <rect x="26" y="134" width="364" height="34" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="208" y="156" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">本地主机内存 · NPU0 迁页落此（最小核 144）</text>
+
+  <!-- Inter-Socket Bridge -->
+  <line x1="402" y1="96" x2="498" y2="96" stroke="#b54237" stroke-width="2.2" stroke-dasharray="5 3"/>
+  <line x1="402" y1="108" x2="498" y2="108" stroke="#b54237" stroke-width="2.2" stroke-dasharray="5 3" marker-end="url(#cb-arr-r)"/>
+  <text x="450" y="72" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">跨片总线</text>
+  <text x="450" y="88" text-anchor="middle" font-size="12" fill="#936300">单节点补池</text>
+  <text x="450" y="130" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">跨节点绕路</text>
+
+  <!-- Right Silicon Enclosure: Socket / NUMA k+1 -->
+  <rect x="498" y="40" width="388" height="142" rx="8" fill="#ece9df" stroke="#b54237" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="510" y="61" font-size="13.5" font-weight="700" fill="#17211f">NUMA 节点 k+1（核 168–191 · 24 核）</text>
+  <text x="874" y="61" text-anchor="end" font-size="12.5" font-weight="700" fill="#936300">补入节点</text>
+
+  <!-- NPU2 24-core allocation strip inside Socket k+1 -->
+  <text x="510" y="83" font-size="12.5" font-weight="700" fill="#8f3229">NPU2 分得后段 24 核（整段落入下一节点）：</text>
+  <g stroke-width="1.2" font-size="12.5" font-weight="700" text-anchor="middle">
+    <rect x="510" y="90" width="58" height="32" rx="4" fill="#fff0e9" stroke="#b54237"/>
+    <text x="539" y="111" fill="#8f3229">2 中断</text>
+    <rect x="572" y="90" width="206" height="32" rx="4" fill="#fff4cf" stroke="#c78300"/>
+    <text x="675" y="111" fill="#936300">20 核 · 主线程喂活</text>
+    <rect x="782" y="90" width="44" height="32" rx="4" fill="#f7e7f2" stroke="#9a4b86"/>
+    <text x="804" y="111" fill="#7a3a6a">接口</text>
+    <rect x="830" y="90" width="44" height="32" rx="4" fill="#e8edff" stroke="#4c65b6"/>
+    <text x="852" y="111" fill="#3a4f93">释放</text>
+  </g>
+  <!-- Remote Memory Strip inside Socket k+1 -->
+  <rect x="510" y="134" width="364" height="34" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="692" y="156" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">远端主机内存 · NPU2 迁页落此（最小核 168）</text>
+
+  <!-- PCIe Root Complex physically wired beneath Socket k -->
+  <line x1="150" y1="182" x2="150" y2="204" stroke="#4c65b6" stroke-width="2.2"/>
+  <line x1="286" y1="182" x2="286" y2="204" stroke="#4c65b6" stroke-width="2.2"/>
+  <rect x="50" y="204" width="316" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="208" y="223" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">PCIe 总线根桥（直挂 NUMA 节点 k）</text>
+
+  <!-- Physical NPU0 chip (direct local path) -->
+  <line x1="120" y1="232" x2="120" y2="250" stroke="#087f73" stroke-width="2.4"/>
+  <rect x="56" y="250" width="128" height="44" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.8"/>
+  <text x="120" y="270" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">NPU 0</text>
+  <text x="120" y="287" text-anchor="middle" font-size="12" fill="#065f56">直连本节点 · 零绕路</text>
+
+  <!-- Physical NPU2 chip (cross-socket detour path!) -->
+  <line x1="296" y1="232" x2="296" y2="250" stroke="#b54237" stroke-width="2.4"/>
+  <rect x="232" y="250" width="128" height="44" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.8"/>
+  <text x="296" y="270" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">NPU 2</text>
+  <text x="296" y="287" text-anchor="middle" font-size="12" fill="#8f3229">卡在 k · 核落在 k+1</text>
+
+  <!-- Visual Cross-NUMA Detour Path from NPU2 -> PCIe -> Cross-Socket -> NUMA k+1 -->
+  <path d="M 360 272 L 450 272 L 450 151 L 506 151" fill="none" stroke="#b54237" stroke-width="2.2" stroke-dasharray="6 3" marker-end="url(#cb-arr-r)"/>
+
+  <!-- Right bottom open explanatory callout for cross-die penalty -->
+  <rect x="498" y="204" width="388" height="90" rx="6" fill="#fff8f4" stroke="#d8b4ad" stroke-width="1.2"/>
+  <text x="514" y="226" font-size="13.5" font-weight="700" fill="#8f3229">跨 NUMA 绕路从何而来？</text>
+  <text x="514" y="248" font-size="12.5" fill="#17211f">NPU0 与 NPU2 同挂节点 k 的 PCIe 总线；因交集 24 核全</text>
+  <text x="514" y="267" font-size="12.5" fill="#17211f">在同一节点，算法自动补入节点 k+1 再按卡序平分。</text>
+  <text x="514" y="286" font-size="12.5" fill="#8f3229">NPU2 线程与迁页落入 k+1，喂活与搬运数据需跨片绕行。</text>
+
+  <line x1="14" y1="312" x2="886" y2="312" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 5"/>
+
+  <!-- BAND 2: Three Hardware Core-Layout Ruler -->
+  <text x="14" y="338" font-size="16" font-weight="700" fill="#17211f">② 三类昇腾机型默认挑核与分核策略对照（ARM 默认开，x86 自动跳过）</text>
+
+  <!-- Track 1: Atlas A2 / 310P -->
+  <rect x="14" y="354" width="170" height="44" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="99" y="374" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">Atlas A2 / 310P</text>
+  <text x="99" y="392" text-anchor="middle" font-size="12.5" fill="#3a4f93">按硬件拓扑就近亲和</text>
+
+  <rect x="196" y="354" width="440" height="44" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="204" y="362" width="76" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+  <text x="242" y="381" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">2 核中断</text>
+  <rect x="284" y="362" width="228" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="398" y="381" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">主线程喂活（≥1 核）</text>
+  <rect x="516" y="362" width="54" height="28" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="543" y="381" text-anchor="middle" font-size="13" fill="#7a3a6a">接口</text>
+  <rect x="574" y="362" width="54" height="28" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="601" y="381" text-anchor="middle" font-size="13" fill="#3a4f93">释放</text>
+
+  <text x="648" y="374" font-size="13.5" font-weight="700" fill="#3a4f93">每卡至少 5 核</text>
+  <text x="648" y="393" font-size="13" fill="#4d5652">无拓扑退回全局均分</text>
+
+  <!-- Track 2: Atlas A3 -->
+  <rect x="14" y="406" width="170" height="44" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="99" y="426" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">Atlas A3</text>
+  <text x="99" y="444" text-anchor="middle" font-size="12.5" fill="#936300">按全局卡号等宽均分</text>
+
+  <rect x="196" y="406" width="440" height="44" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="204" y="414" width="102" height="28" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+  <text x="255" y="433" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">设备 0 均分</text>
+  <rect x="312" y="414" width="102" height="28" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+  <text x="363" y="433" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">设备 1 均分</text>
+  <rect x="420" y="414" width="102" height="28" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+  <text x="471" y="433" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">设备 2 均分</text>
+  <rect x="528" y="414" width="100" height="28" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+  <text x="578" y="433" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">… 等宽切分</text>
+
+  <text x="648" y="426" font-size="13.5" font-weight="700" fill="#936300">段内同样 5 核拆分</text>
+  <text x="648" y="445" font-size="13" fill="#4d5652">须统一容器核集防重叠</text>
+
+  <!-- Track 3: Ascend 950 (A5) -->
+  <rect x="14" y="458" width="170" height="44" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="99" y="478" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">Ascend 950 (A5)</text>
+  <text x="99" y="496" text-anchor="middle" font-size="12.5" fill="#7a3a6a">按完整核簇独立分核</text>
+
+  <rect x="196" y="458" width="440" height="44" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="204" y="466" width="268" height="28" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="338" y="485" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">完整核簇（8 或 16 核全归主线程）</text>
+  <rect x="478" y="466" width="150" height="28" rx="4" fill="#ece9df" stroke="#8a928f" stroke-width="1.1"/>
+  <text x="553" y="485" text-anchor="middle" font-size="13" fill="#17211f">主机轮询 → 节点 0</text>
+
+  <text x="648" y="478" font-size="13.5" font-weight="700" fill="#7a3a6a">不切中断与后台核</text>
+  <text x="648" y="497" font-size="13" fill="#4d5652">容器须共享主机进程号</text>
+
+  <!-- Bottom Guardrail Strip -->
+  <rect x="14" y="510" width="872" height="28" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="450" y="529" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">v0.30.0+ 支持跳过迁页（开启 Engram 主机内存卸载时自动关闭，保护锁页区）；绑核异常仅告警不拦启动</text>
+</svg>

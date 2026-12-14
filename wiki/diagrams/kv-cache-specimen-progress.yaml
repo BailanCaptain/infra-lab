@@ -1,0 +1,10 @@
+mode: native-svg
+id: kv-cache-specimen-progress
+caption: >-
+  请求内部编号（all_token_ids）、调度进度（num_computed_tokens）与实际缓存写入的对照：普通同步逐词生成在本步执行完毕后（如 P=3, G=4），末词 y₃ 刚采样尚未作为输入进入前向，因此内部编号有 7 格而步末已写 KV 仅 6 格；下方对照分块预填充未完、前缀缓存全命中（上限 N-1）与投机拒稿/抢占重算三种可能改变进度差的运行情形。
+size: [900, 424]
+pins:
+  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1613-L1670
+    symbols: [num_computed_tokens, all_token_ids]
+  - source: vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L250-L385
+    symbols: [get_computed_blocks, max_cache_hit_length, allocate_slots]

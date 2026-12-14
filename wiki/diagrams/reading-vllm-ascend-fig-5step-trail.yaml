@@ -1,0 +1,22 @@
+mode: native-svg
+id: reading-vllm-ascend-fig-5step-trail
+caption: >-
+  5 步源码走读流水线与三条问题路线对照：用色点标出数据流、配置流、实现流分别穿过的环节（固定两仓提交与芯片能力档案 → 强类型配置校验、序列并行两路取或与条件补丁 → 一代/二代模型运行器拼输入与数据类型边界 → 6 类扩展分派 → 设备核函数与异步流同步点），底部给出按函数名跨版本对照的方法与静态读源的证据边界。
+size: [900, 472]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L72-L110'
+    symbols:
+      - register
+      - register_model
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L218-L401'
+    symbols:
+      - HardwareProfile
+      - get_current_hardware_profile
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L819-L905'
+    symbols:
+      - register_ascend_customop
+      - REGISTERED_ASCEND_OPS
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L35'
+    symbols:
+      - _patched_use_v2_model_runner
+      - VLLM_USE_V2_MODEL_RUNNER

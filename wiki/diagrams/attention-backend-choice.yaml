@@ -1,0 +1,10 @@
+mode: native-svg
+id: attention-backend-choice
+caption: >-
+  注意力后端按层类型分流对比：上方标准同构模型（如 Qwen3-8B 全 36 层 GQA）统一绑定 AscendAttentionBackend 并共用一份分页元数据；下方混合模型（GLM 45 主干层 + MTP 第 45 层）一次前向同时走 34 层 KDA 定长递推状态分支与 12 层稀疏 MLA 分支，后者每层还附挂两个只管缓存的辅助条目。
+size: [900, 490]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L290
+    symbols: [get_attn_backend_cls, AscendAttentionBackend, AscendMLABackend, AscendSFABackend]
+  - source: vllm-ascend@db701c1f:vllm_ascend/worker/model_runner_v1.py#L5039-L5083
+    symbols: [get_attn_backends_for_group, create_attn_groups]

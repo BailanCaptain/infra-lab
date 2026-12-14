@@ -1,0 +1,238 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 824" width="1160" height="824" role="img" aria-label="HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构：顶部双行图例区分角色与流向；上区展示 vllm-ascend 建组拦截五分支分派、四元组注册表去重三隔离域与底层 libhccl.so 常驻 HBM 通信域 STATE；中区呈现上限挤压 KV cache 预算（含 Ascend 910B3 真机 non_torch 跳变）与下限硬拦截 MC2 DispatchFFNCombine 窗口校验；底部横切汇总优先级双向口径、HCCL_BUFFSIZE_EP 零读取辟谣、DP Gloo 同步与四版本演进" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构（v0.30.0 主基线）</title>
+  <desc>T1 架构蓝图：上区展示 GroupCoordinatorPatch 拦截、get_hccl_config_for_pg_options 五分支分派（200M / 100M / 50M / 1M / None）、_HCCL_PG_REGISTRY 四元组去重（shared / mc2 / eplb 三复用域）与 libhccl.so 底层独立通信域收发双份常驻 non_torch HBM STATE；中区对照上限挤压（before_create 快照扣减 KV 预算及 910B3 non_torch 实测跳变）与下限硬拦截（MC2 DispatchFFNCombine 读 HCCL_BUFFSIZE 按 (m*k*topK*1B)*3 + 10 MiB 校验）；底部横切总结逐域优先级与双向预算、HCCL_BUFFSIZE_EP 零读取辟谣、DP 50 M 保底与四版本演进。</desc>
+  <defs>
+    <marker id="hc-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="hc-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="hc-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="hc-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Two-Row Semantic Legend Bar -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">HCCL buffer 逐域配置、去重复用与 HBM 双向拉扯架构（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">五分支分派 · 四元组注册表去重 · 非 torch 扣 KV 上限 vs MC2 窗口下限</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Domain Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">节点角色：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="118" y="53" font-size="12" fill="#3a4f93">逻辑建组与分派</text>
+  <rect x="224" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="246" y="53" font-size="12" fill="#065f56">四元组注册表去重</text>
+  <rect x="366" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="388" y="53" font-size="12" fill="#936300">底层通信域 HBM STATE</text>
+  <rect x="546" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="568" y="53" font-size="12" fill="#7a3a6a">non_torch 预算扣减</text>
+  <rect x="706" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="728" y="53" font-size="12" fill="#8f3229">MC2 窗口硬校验红线</text>
+
+  <!-- Legend Row 2: Flow Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="69" x2="122" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#hc-arr-blue)"/>
+  <text x="128" y="73" font-size="12" fill="#3a4f93">逐组 Options 与建组流</text>
+  <line x1="278" y1="69" x2="304" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#hc-arr-teal)"/>
+  <text x="310" y="73" font-size="12" fill="#065f56">摸底时序与预算结算</text>
+  <line x1="454" y1="69" x2="480" y2="69" stroke="#c78300" stroke-width="2" marker-end="url(#hc-arr-amber)"/>
+  <text x="486" y="73" font-size="12" fill="#936300">常驻 HBM 扣减 KV 上限</text>
+  <line x1="646" y1="69" x2="672" y2="69" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#hc-arr-red)"/>
+  <text x="678" y="73" font-size="12" fill="#8f3229">HCCL_BUFFSIZE 接管与硬拦截</text>
+
+  <!-- Row A: Group Creation, Deduplication Registry, and Underlying HCCL Domain STATE (y=96..348) -->
+  <!-- Left Domain: vllm-ascend Dispatch (x=16..370) -->
+  <rect x="16" y="96" width="354" height="252" rx="10" fill="#e8edff" fill-opacity="0.26" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="116" font-size="13.5" font-weight="700" fill="#3a4f93">1. vllm-ascend 建组拦截与五分支分派</text>
+
+  <rect x="28" y="128" width="330" height="48" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="40" y="148" font-size="12.5" font-weight="700" fill="#17211f">GroupCoordinatorPatch 接管建组入口</text>
+  <text x="40" y="166" font-size="12" fill="#66716d">调 get_hccl_config_for_pg_options(name)</text>
+
+  <rect x="28" y="184" width="330" height="152" rx="6" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="203" font-size="12" font-weight="700" fill="#17211f">v0.30.0 五分支分派（1 M = 1024² B）</text>
+
+  <!-- Five Dispatch Rows -->
+  <text x="40" y="226" font-size="12" fill="#17211f" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">world/tp/ep/pp/dcp/pcp/edp</text>
+  <rect x="274" y="211" width="74" height="20" rx="10" fill="#e8edff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="311" y="225" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">200 M</text>
+
+  <text x="40" y="250" font-size="12" fill="#17211f">dynamic_eplb（动态均衡）</text>
+  <rect x="274" y="235" width="74" height="20" rx="10" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="311" y="249" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">100 M</text>
+
+  <text x="40" y="274" font-size="12" fill="#17211f">dp（按规模取下限保底）</text>
+  <rect x="274" y="259" width="74" height="20" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="311" y="273" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">≥ 50 M</text>
+
+  <text x="40" y="298" font-size="12" fill="#17211f">sleep_lifecycle_anchor</text>
+  <rect x="274" y="283" width="74" height="20" rx="10" fill="#ece9df" stroke="#66716d" stroke-width="1"/>
+  <text x="311" y="297" text-anchor="middle" font-size="12" font-weight="700" fill="#4d5652">1 M</text>
+
+  <text x="40" y="322" font-size="12" fill="#8f3229" font-weight="700">组名含 mc2（留空不写）</text>
+  <rect x="266" y="307" width="82" height="20" rx="10" fill="#fff0e9" stroke="#b54237" stroke-width="1"/>
+  <text x="307" y="321" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">None→ENV</text>
+
+  <!-- Arrow Corridor 1 (x=370..416) -->
+  <line x1="372" y1="222" x2="414" y2="222" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#hc-arr-blue)"/>
+  <text x="393" y="212" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">逐组</text>
+  <text x="393" y="239" text-anchor="middle" font-size="12" fill="#66716d">配置</text>
+
+  <!-- Middle Domain: Deduplication Registry (x=416..748) -->
+  <rect x="416" y="96" width="332" height="252" rx="10" fill="#ddf4ef" fill-opacity="0.34" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="428" y="116" font-size="13.5" font-weight="700" fill="#065f56">2. 进程级去重 _HCCL_PG_REGISTRY</text>
+
+  <rect x="428" y="128" width="308" height="64" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="440" y="147" font-size="12.5" font-weight="700" fill="#17211f">四元组复用键（make_hccl_pg_key）</text>
+  <text x="440" y="165" font-size="12" fill="#065f56" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">(有序 ranks, backend, options, 复用域)</text>
+  <text x="440" y="183" font-size="12" fill="#66716d">成员顺序不同视为不同键；未知选项回退新建</text>
+
+  <rect x="428" y="200" width="308" height="76" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="440" y="219" font-size="12.5" font-weight="700" fill="#065f56">三条隔离复用域（_resolve_reuse_domain）</text>
+  <rect x="438" y="230" width="90" height="36" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="483" y="247" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">shared</text>
+  <text x="483" y="261" text-anchor="middle" font-size="12" fill="#66716d">常规并行</text>
+  <rect x="537" y="230" width="90" height="36" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+  <text x="582" y="247" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">mc2</text>
+  <text x="582" y="261" text-anchor="middle" font-size="12" fill="#66716d">通算融合</text>
+  <rect x="636" y="230" width="90" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+  <text x="681" y="247" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">eplb</text>
+  <text x="681" y="261" text-anchor="middle" font-size="12" fill="#66716d">专家均衡</text>
+
+  <rect x="428" y="284" width="308" height="52" rx="6" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="440" y="304" font-size="12" font-weight="700" fill="#065f56">命中同键：仅 refcount + 1，复用底层句柄</text>
+  <text x="440" y="324" font-size="12" fill="#66716d">不重复建域，non_torch 不二次计费</text>
+
+  <!-- Arrow Corridor 2 (x=748..794) -->
+  <line x1="750" y1="222" x2="792" y2="222" stroke="#c78300" stroke-width="2.2" marker-end="url(#hc-arr-amber)"/>
+  <text x="771" y="212" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">未命中</text>
+  <text x="771" y="239" text-anchor="middle" font-size="12" fill="#66716d">新建域</text>
+
+  <!-- Right Domain: Underlying libhccl.so HBM STATE (x=794..1144) -->
+  <rect x="794" y="96" width="350" height="252" rx="10" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="806" y="116" font-size="13.5" font-weight="700" fill="#936300">3. 底层 libhccl.so 通信域 STATE（HBM）</text>
+
+  <rect x="806" y="128" width="326" height="58" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="818" y="148" font-size="12.5" font-weight="700" fill="#936300">shared 底层域（如 world / tp 复用）</text>
+  <text x="818" y="168" font-size="12" fill="#4d5652">收发双份常驻 HBM · 逐域 Options 生效</text>
+
+  <rect x="806" y="194" width="326" height="58" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="818" y="214" font-size="12.5" font-weight="700" fill="#8f3229">mc2 独立域（留空听 HCCL_BUFFSIZE）</text>
+  <text x="818" y="234" font-size="12" fill="#4d5652">默认 200 M；设 1024 → 单域双向 2 GiB</text>
+
+  <rect x="806" y="260" width="326" height="76" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="818" y="280" font-size="12.5" font-weight="700" fill="#17211f">与 PyTorch 缓存分配器完全隔离</text>
+  <text x="818" y="300" font-size="12" fill="#4d5652">• 归属 non_torch 显存，空闲不归还 KV 池</text>
+  <text x="818" y="320" font-size="12" fill="#4d5652">• 业务输入张量不改变启动期已定缓冲上限</text>
+
+  <!-- Bridge Band: Orthogonal HBM Upper-Bound and MC2 Lower-Bound Routing (y=348..408) -->
+  <path d="M 910 348 L 910 374 L 294 374 L 294 406" fill="none" stroke="#c78300" stroke-width="2.2" marker-end="url(#hc-arr-amber)"/>
+  <rect x="434" y="363" width="340" height="22" rx="11" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="604" y="378" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">常驻 non_torch 增量 → 启动摸底扣减可用 KV 预算</text>
+
+  <path d="M 1036 348 L 1036 406" fill="none" stroke="#b54237" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#hc-arr-red)"/>
+  <rect x="938" y="365" width="196" height="22" rx="11" fill="#ffffff" stroke="#b54237" stroke-width="1"/>
+  <text x="1036" y="380" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">MC2 读 HCCL_BUFFSIZE 校验</text>
+
+  <!-- Row B: HBM Tug-of-War (Upper-Bound KV Budget Squeeze vs Lower-Bound MC2 Tiling Guard, y=408..674) -->
+  <!-- Row B Left Domain: Upper-Bound KV Cache Budget Subtraction (x=16..570) -->
+  <rect x="16" y="408" width="554" height="266" rx="10" fill="#f7e7f2" fill-opacity="0.28" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="428" font-size="13.5" font-weight="700" fill="#7a3a6a">上限挤压：non_torch 增量扣减 KV cache 预算（worker.py）</text>
+
+  <rect x="28" y="440" width="530" height="60" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <rect x="36" y="447" width="146" height="46" rx="5" fill="#ece9df" stroke="#66716d" stroke-width="1"/>
+  <text x="109" y="465" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">① before_create</text>
+  <text x="109" y="483" text-anchor="middle" font-size="12" fill="#4d5652">建组前初始快照</text>
+  <line x1="184" y1="470" x2="200" y2="470" stroke="#087f73" stroke-width="1.8" marker-end="url(#hc-arr-teal)"/>
+
+  <rect x="202" y="447" width="152" height="46" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="278" y="465" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">② 建组+权重+试跑</text>
+  <text x="278" y="483" text-anchor="middle" font-size="12" fill="#4d5652">HCCL 落入 non_torch</text>
+  <line x1="356" y1="470" x2="372" y2="470" stroke="#087f73" stroke-width="1.8" marker-end="url(#hc-arr-teal)"/>
+
+  <rect x="374" y="447" width="176" height="46" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="462" y="465" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">③ 结算可用 KV 预算</text>
+  <text x="462" y="483" text-anchor="middle" font-size="12" fill="#065f56">目标−(权重+峰值+增量)</text>
+
+  <rect x="28" y="508" width="530" height="154" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="40" y="528" font-size="12" font-weight="700" fill="#7a3a6a">Ascend 910B3 真机实测 non_torch 跳变（含 HCCL 域 + 运行时）</text>
+
+  <text x="40" y="551" font-size="12" fill="#17211f">Qwen3-8B · TP=1（无跨卡）</text>
+  <rect x="264" y="540" width="10" height="14" rx="3" fill="#b8bcb5"/>
+  <text x="282" y="551" font-size="12" font-weight="700" fill="#4d5652">0.03 GiB</text>
+
+  <text x="40" y="577" font-size="12" fill="#17211f">Qwen3-8B · TP=2 / 4 / 8</text>
+  <rect x="264" y="566" width="132" height="14" rx="3" fill="#9a4b86"/>
+  <text x="404" y="577" font-size="12" font-weight="700" fill="#7a3a6a">0.43 ~ 0.44 GiB</text>
+
+  <text x="40" y="603" font-size="12" fill="#17211f">Qwen3-30B-A3B · TP4+EP4</text>
+  <rect x="264" y="592" width="136" height="14" rx="3" fill="#c78300"/>
+  <text x="408" y="603" font-size="12" font-weight="700" fill="#936300">0.45 GiB</text>
+
+  <text x="40" y="629" font-size="12" fill="#17211f">Qwen3-30B-A3B · DP2+TP4+EP8</text>
+  <rect x="264" y="618" width="166" height="14" rx="3" fill="#b54237"/>
+  <text x="438" y="629" font-size="12" font-weight="700" fill="#8f3229">0.55 GiB</text>
+
+  <text x="40" y="652" font-size="12" fill="#66716d">注：不同 HCCL_BUFFSIZE 档位扫参暂无本站 910B3 实测；复用域不重复计费</text>
+
+  <!-- Row B Right Domain: Lower-Bound MC2 Tiling Window Check (x=590..1144) -->
+  <rect x="590" y="408" width="554" height="266" rx="10" fill="#fff0e9" fill-opacity="0.34" stroke="#b54237" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="602" y="428" font-size="13.5" font-weight="700" fill="#8f3229">下限硬拦截：MC2 DispatchFFNCombine 窗口校验（tiling.cpp）</text>
+
+  <rect x="602" y="440" width="530" height="68" rx="6" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="614" y="459" font-size="12.5" font-weight="700" fill="#8f3229">GetMaxWindowSize() 解析环境变量 HCCL_BUFFSIZE</text>
+  <text x="614" y="478" font-size="12" fill="#4d5652">未设默认 200 M · 超 uint16 上限打警告回落 200 M · 须建组前导出</text>
+  <text x="614" y="497" font-size="12" fill="#66716d">mc2 组不写逐组字段：防外层 Options 与算子片间切窗错位</text>
+
+  <rect x="602" y="516" width="530" height="70" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="614" y="536" font-size="12.5" font-weight="700" fill="#17211f">开启 enable_fused_mc2=1 时的硬判定公式（单位 MiB）：</text>
+  <text x="614" y="557" font-size="13" font-weight="700" fill="#8f3229" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">(m × k × topK × 1 B) × 3 + 10 MiB ≤ HCCL_BUFFSIZE</text>
+  <text x="614" y="576" font-size="12" fill="#66716d">源码细节：报错文案打印 "+ 3MB"，C++ 实际按 "+ 10 MiB" 判定</text>
+
+  <rect x="602" y="594" width="530" height="68" rx="6" fill="#ece9df" stroke="#66716d" stroke-width="1.2"/>
+  <text x="614" y="614" font-size="12.5" font-weight="700" fill="#17211f">装不下时的行为分化（普通通信 vs 融合 MC2）：</text>
+  <text x="614" y="633" font-size="12" fill="#4d5652">• 普通集合通信：自动拆批多轮搬运，吞吐与时延劣化（CANN 指南）</text>
+  <text x="614" y="652" font-size="12" fill="#8f3229" font-weight="700">• MC2 算子：tiling 直接返回 GRAPH_FAILED 失败退出，不拆批回退</text>
+
+  <!-- Row C: Cross-Cutting Engineering Constraints and Version Evolution (y=690..810) -->
+  <!-- Card 1: Priority and Bidirectional Budget -->
+  <rect x="16" y="690" width="270" height="120" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="16" y="690" width="270" height="5" rx="2" fill="#c78300"/>
+  <text x="28" y="715" font-size="13" font-weight="700" fill="#936300">优先级与双向预算口径</text>
+  <text x="28" y="738" font-size="12" fill="#4d5652">• 逐域 Options 优先于环境变量</text>
+  <text x="28" y="758" font-size="12" fill="#4d5652">• CANN 按收发各一份计单域预算</text>
+  <text x="28" y="778" font-size="12" fill="#4d5652">• HCCL_BUFFSIZE=1024 → 2 GiB/域</text>
+  <text x="28" y="798" font-size="12" fill="#4d5652">• 建组前导出，运行期改值无效</text>
+
+  <!-- Card 2: HCCL_BUFFSIZE_EP Zero Reads -->
+  <rect x="302" y="690" width="270" height="120" rx="8" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="302" y="690" width="270" height="5" rx="2" fill="#b54237"/>
+  <text x="314" y="715" font-size="13" font-weight="700" fill="#8f3229">HCCL_BUFFSIZE_EP 零读取</text>
+  <text x="314" y="738" font-size="12" fill="#4d5652">• vllm_ascend/ 与 csrc/ 均不读</text>
+  <text x="314" y="758" font-size="12" fill="#4d5652">• 常规 ep 组由 Options 固定 200 M</text>
+  <text x="314" y="778" font-size="12" fill="#4d5652">• 仅见个别旧教程，设了静默失效</text>
+  <text x="314" y="798" font-size="12" fill="#4d5652">• 调 MC2 窗口统一用 HCCL_BUFFSIZE</text>
+
+  <!-- Card 3: DP 50 M Floor and CPU Gloo -->
+  <rect x="588" y="690" width="270" height="120" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="588" y="690" width="270" height="5" rx="2" fill="#4c65b6"/>
+  <text x="600" y="715" font-size="13" font-weight="700" fill="#3a4f93">DP 50 M 下限与 CPU Gloo</text>
+  <text x="600" y="738" font-size="12" fill="#4d5652">• DP 元数据同步只传少量 int32</text>
+  <text x="600" y="758" font-size="12" fill="#4d5652">• 常规走宿主机 CPU gloo 通道</text>
+  <text x="600" y="778" font-size="12" fill="#4d5652">• dp_allreduce_on_npu v0.30 已删</text>
+  <text x="600" y="798" font-size="12" fill="#4d5652">• NPU DP 组仍按公式保底 50 M</text>
+
+  <!-- Card 4: Four-Version Evolution -->
+  <rect x="874" y="690" width="270" height="120" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="874" y="690" width="270" height="5" rx="2" fill="#087f73"/>
+  <text x="886" y="715" font-size="13" font-weight="700" fill="#065f56">四版本演进（v0.30 → main）</text>
+  <text x="886" y="738" font-size="12" fill="#4d5652">• v0.30：5 分支含 dynamic_eplb</text>
+  <text x="886" y="758" font-size="12" fill="#4d5652">• v0.32rc：新增 _ETP 组（200 M）</text>
+  <text x="886" y="778" font-size="12" fill="#4d5652">• v0.34/main：删 dynamic_eplb</text>
+  <text x="886" y="798" font-size="12" fill="#4d5652">• 简化为 4 分支（eplb 域保留）</text>
+</svg>

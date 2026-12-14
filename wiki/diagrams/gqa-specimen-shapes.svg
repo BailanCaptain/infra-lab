@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 760" width="1160" height="760" role="img" aria-label="GQA 分组投影比例、TP 切分与跨卡复制拐点及昇腾 FIA 原生广播执行蓝图：上区并排对比 Qwen3-8B 4:1 TP=8 零复制与 Qwen3-30B-A3B 8:1 TP=8 触发 2 倍 KV 复制；中区展示昇腾 FIA 算子原生直读双头数免 repeat_kv HBM 展开；底部汇总 MHA/GQA/MQA 代价、Mooncake+C8 红线、PCP/DCP 四版演进与 910B3 实测口径" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>GQA 投影压缩比、TP 跨卡复制拐点与昇腾 FIA 原生直读执行蓝图（v0.30.0 → main）</title>
+  <desc>左上展示 Qwen3-8B（32Q:8KV 4:1 GQA，H=4096）在 TP=8 下每卡 4Q:1KV、num_kv_head_replicas=1 零复制及 910B3 实测可用 KV 容量；右上展示 Qwen3-30B-A3B（32Q:4KV 8:1 GQA，H=2048 显式 head_dim=128）在 TP=4 恰 1 头无复制到 TP=8 触发 num_kv_head_replicas=2 跨卡复制地板；中区展示昇腾 FIA 算子原生接收 num_heads 与 num_key_value_heads 并在核内完成分组映射、免除 HBM repeat_kv 展开；底部汇总四项工程与版本边界。</desc>
+  <defs>
+    <marker id="gq-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="gq-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="gq-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Two-Row Semantic Legend -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">GQA 投影压缩比、TP 跨卡复制拐点与昇腾 FIA 原生直读执行蓝图（v0.30.0 → main）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">TP ≤ n_kv 按头零冗余切分 · TP &gt; n_kv 触底复制 · FIA 零 repeat_kv 展开</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Module Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="118" y="53" font-size="12" fill="#3a4f93">Q 投影与查询头（不压缩）</text>
+  <rect x="274" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="296" y="53" font-size="12" fill="#065f56">零复制 KV 切分 / 分页块池</text>
+  <rect x="466" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="488" y="53" font-size="12" fill="#7a3a6a">TP &gt; n_kv 跨卡复制（replicas≥2）</text>
+  <rect x="692" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="714" y="53" font-size="12" fill="#936300">昇腾 FIA 融合算子 / 演进约束</text>
+  <rect x="904" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="926" y="53" font-size="12" fill="#8f3229">PD 传输与配置拦截红线</text>
+
+  <!-- Legend Row 2: Arrows (1:1 with 3 defs) -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="69" x2="120" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#gq-arr-teal)"/>
+  <text x="128" y="73" font-size="12" fill="#065f56">TP ≤ n_kv 零复制分片与 KV 直传 FIA</text>
+  <line x1="364" y1="69" x2="388" y2="69" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#gq-arr-plum)"/>
+  <text x="396" y="73" font-size="12" fill="#7a3a6a">TP &gt; n_kv 跨卡复制路径（单卡触底 1 头）</text>
+  <line x1="654" y1="69" x2="678" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#gq-arr-blue)"/>
+  <text x="686" y="73" font-size="12" fill="#3a4f93">本卡完整查询头 Q 直传 FIA（免 repeat_kv）</text>
+
+  <!-- ROW A LEFT: QWEN3-8B (4:1 GQA, TP=8 ZERO REPLICATION) (x=16..568, y=94..326) -->
+  <rect x="16" y="94" width="552" height="232" rx="10" fill="#ddf4ef" fill-opacity="0.22" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="478" y="101" width="78" height="18" rx="4" fill="#087f73"/>
+  <text x="517" y="114" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">零复制切分</text>
+  <text x="28" y="115" font-size="13.5" font-weight="700" fill="#065f56">1A · Qwen3-8B（32Q : 8KV，4:1 GQA · H=4096）</text>
+
+  <!-- Proportional Projection Width Bars -->
+  <rect x="28" y="128" width="528" height="86" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <rect x="40" y="138" width="320" height="22" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="48" y="153.5" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#3a4f93">W_Q [4096, 4096]（32 Q 头，100%）</text>
+  <rect x="40" y="166" width="80" height="22" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="128" y="181.5" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">W_K, W_V [4096, 1024]（1/4 宽 · 省 4×）</text>
+  <text x="40" y="205" font-size="12" fill="#4d5652">全层 BF16 KV 静态推导：144.0 KiB/tok · 910B3 实测 TP=1 36.29 GiB → TP=8 49.27 GiB/卡</text>
+
+  <!-- TP=8 8-Rank Sharding Strip -->
+  <rect x="28" y="222" width="528" height="94" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="40" y="242" font-size="12.5" font-weight="700" fill="#065f56">QKVParallelLinear（TP = 8 ≤ n_kv = 8）：每卡 4Q : 1KV</text>
+  <rect x="40" y="252" width="120" height="30" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="100" y="271.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">R0: KV0</text>
+  <rect x="168" y="252" width="120" height="30" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="228" y="271.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">R1: KV1</text>
+  <rect x="296" y="252" width="120" height="30" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="356" y="271.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">… R6: KV6</text>
+  <rect x="424" y="252" width="120" height="30" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="484" y="271.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">R7: KV7</text>
+  <text x="40" y="304" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#4d5652">num_kv_head_replicas = 1 · shard_rank = tp_rank · 8 卡合计 8 份</text>
+
+  <!-- ROW A RIGHT: QWEN3-30B-A3B (8:1 GQA, TP=8 2x REPLICATION) (x=592..1144, y=94..326) -->
+  <rect x="592" y="94" width="552" height="232" rx="10" fill="#f7e7f2" fill-opacity="0.28" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="1048" y="101" width="84" height="18" rx="4" fill="#9a4b86"/>
+  <text x="1090" y="114" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">触发 2× 复制</text>
+  <text x="604" y="115" font-size="13.5" font-weight="700" fill="#7a3a6a">1B · Qwen3-30B-A3B（32Q : 4KV，8:1 · 显式 d_h=128）</text>
+
+  <!-- Proportional Projection Width Bars -->
+  <rect x="604" y="128" width="528" height="86" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <rect x="616" y="138" width="320" height="22" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="624" y="153.5" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#3a4f93">W_Q [2048, 4096]（32 Q × 128）</text>
+  <rect x="616" y="166" width="40" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="664" y="181.5" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">W_K, W_V [2048, 512]（1/8 宽 · 省 8×）</text>
+  <text x="616" y="205" font-size="12" fill="#4d5652">全层 BF16 KV：96.0 KiB/tok · 910B3 TP4+EP4 实测每卡 1 KV 头 38.73 GiB（无复制）</text>
+
+  <!-- TP=8 2x Replication Strip -->
+  <rect x="604" y="222" width="528" height="94" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="616" y="242" font-size="12.5" font-weight="700" fill="#7a3a6a">QKVParallelLinear（TP = 8 &gt; n_kv = 4）：每卡触底保底 1 KV 头</text>
+  <rect x="616" y="252" width="120" height="30" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="676" y="271.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">R0,R1: KV0</text>
+  <rect x="744" y="252" width="120" height="30" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="804" y="271.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">R2,R3: KV1</text>
+  <rect x="872" y="252" width="120" height="30" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="932" y="271.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">R4,R5: KV2</text>
+  <rect x="1000" y="252" width="120" height="30" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="1060" y="271.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">R6,R7: KV3</text>
+  <text x="616" y="304" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">num_kv_head_replicas = 2 · shard_rank = tp_rank // 2 · 总驻留翻倍</text>
+
+  <!-- BRIDGE BAND (y=326..372) -->
+  <line x1="292" y1="326" x2="292" y2="368" stroke="#087f73" stroke-width="2" marker-end="url(#gq-arr-teal)"/>
+  <rect x="112" y="336" width="360" height="22" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="292" y="351" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">TP ≤ n_kv：各卡独享不同 KV 头，单卡显存随 TP 线性缩小</text>
+
+  <line x1="868" y1="326" x2="868" y2="368" stroke="#9a4b86" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#gq-arr-plum)"/>
+  <rect x="688" y="336" width="360" height="22" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="868" y="351" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">TP &gt; n_kv：单卡触底 1 头（24 KiB/tok），加 TP 不再省 KV</text>
+
+  <!-- ROW B: ASCEND FIA NATIVE BROADCAST EXECUTION (ZERO repeat_kv) (y=372..556) -->
+  <rect x="16" y="372" width="1128" height="184" rx="10" fill="#f7f5ee" stroke="#17211f" stroke-width="1.6"/>
+  <text x="28" y="394" font-size="13.5" font-weight="700" fill="#17211f">2 · 昇腾 FIA 原生分组广播执行流水（调用前绝不在 HBM 里 repeat_kv 物理展开）</text>
+
+  <!-- Left Stack: Q tensor and K/V block pool -->
+  <rect x="28" y="408" width="400" height="60" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="42" y="431" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#3a4f93">query: [T, num_heads_local, 128]</text>
+  <text x="42" y="454" font-size="12" fill="#4d5652">本卡全部查询头不压缩，独立打分并产出独立头输出</text>
+
+  <rect x="28" y="482" width="400" height="60" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="42" y="505" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#065f56">K / V: […, num_kv_heads_local, 128]</text>
+  <text x="42" y="528" font-size="12" fill="#4d5652">HBM 仅驻留本卡 KV 头，配合分页 block_table 直传</text>
+
+  <!-- Direct Pass Arrows (x=428..552, 124px runway!) -->
+  <line x1="428" y1="438" x2="548" y2="438" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#gq-arr-blue)"/>
+  <text x="488" y="428" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">直传 num_heads</text>
+
+  <line x1="428" y1="512" x2="548" y2="512" stroke="#087f73" stroke-width="2.2" marker-end="url(#gq-arr-teal)"/>
+  <text x="488" y="502" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">直传 num_kv_heads</text>
+
+  <!-- Right Box: FIA Kernel -->
+  <rect x="552" y="408" width="580" height="134" rx="7" fill="#fff4cf" fill-opacity="0.6" stroke="#c78300" stroke-width="1.5"/>
+  <text x="566" y="432" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#936300">npu_fused_infer_attention_score（Ascend FIA）</text>
+  <text x="566" y="460" font-size="12" fill="#17211f">• 免 HBM 物理展开：算子原生接收双头数，不在显存把 K/V 展开成 n_q 份</text>
+  <text x="566" y="488" font-size="12" fill="#4d5652">• 核内分组映射：g(h) = ⌊h / num_queries_per_kv⌋，抬升 Decode 算术强度</text>
+  <text x="566" y="516" font-size="12" fill="#4d5652">• 布局与拆段：input_layout="TND" 压平变长批；批不变或分阶段开关拆两段调用</text>
+
+  <!-- ROW C: FOUR CROSS-CUTTING ENGINEERING & GUARD CARDS (y=572..746) -->
+  <!-- Card C1: MHA/GQA/MQA Cost -->
+  <rect x="16" y="572" width="273" height="174" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="28" y="596" font-size="13" font-weight="700" fill="#3a4f93">① MHA→GQA→MQA 代价</text>
+  <text x="28" y="622" font-size="12" fill="#17211f">• 省 W_K/W_V 与 KV cache 容量</text>
+  <text x="28" y="646" font-size="12" fill="#4d5652">• QKᵀ、PV 与 W_O 一点不省</text>
+  <text x="28" y="670" font-size="12" fill="#4d5652">• 5% 是论文续训示例</text>
+  <text x="28" y="694" font-size="12" fill="#8f3229">• 不可手改 config.json 强开</text>
+  <text x="28" y="726" font-size="12" font-weight="700" fill="#3a4f93">仅同请求内共享 ≠ Prefix</text>
+
+  <!-- Card C2: Mooncake + GQA + C8 -->
+  <rect x="301" y="572" width="273" height="174" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <text x="313" y="596" font-size="13" font-weight="700" fill="#8f3229">② Mooncake+C8 红线</text>
+  <text x="313" y="622" font-size="12" fill="#17211f">• GQA 开 C8 时 P=BF16、D=INT8</text>
+  <text x="313" y="646" font-size="12" fill="#8f3229">• 裸传 MooncakeConnector 报错</text>
+  <text x="313" y="670" font-size="12" fill="#4d5652">• 须换 MooncakeLayerwise</text>
+  <text x="313" y="694" font-size="12" fill="#4d5652">  发送前逐层量化防字节错读</text>
+  <text x="313" y="726" font-size="12" font-weight="700" fill="#8f3229">AscendConfig 启动即拦截</text>
+
+  <!-- Card C3: PCP/DCP & 4-Version Evolution -->
+  <rect x="586" y="572" width="273" height="174" rx="8" fill="#fff4cf" fill-opacity="0.38" stroke="#c78300" stroke-width="1.4"/>
+  <text x="598" y="596" font-size="13" font-weight="700" fill="#936300">③ PCP/DCP 与四版演进</text>
+  <text x="598" y="622" font-size="12" fill="#17211f">• 两者都大于 1 时须相等</text>
+  <text x="598" y="646" font-size="12" fill="#8f3229">• v0.34.0+：目标 GQA 拒启 DCP</text>
+  <text x="598" y="670" font-size="12" fill="#4d5652">  （仅 MLA 与 SFA 支持 DCP）</text>
+  <text x="598" y="694" font-size="12" fill="#4d5652">• QKV 改继承 StackedColumn</text>
+  <text x="598" y="726" font-size="12" font-weight="700" fill="#936300">复制公式四版本保持不变</text>
+
+  <!-- Card C4: 910B3 Boundary & Non-GQA -->
+  <rect x="871" y="572" width="273" height="174" rx="8" fill="#ddf4ef" fill-opacity="0.4" stroke="#087f73" stroke-width="1.4"/>
+  <text x="883" y="596" font-size="13" font-weight="700" fill="#065f56">④ 910B3 口径与分工</text>
+  <text x="883" y="622" font-size="12" fill="#17211f">• 910B3 仅引可用 KV 容量实测</text>
+  <text x="883" y="646" font-size="12" fill="#8f3229">• MHA vs GQA 提速暂无实测</text>
+  <text x="883" y="670" font-size="12" fill="#4d5652">• MLA 潜向量 / KDA 递推 / 稀疏</text>
+  <text x="883" y="694" font-size="12" fill="#4d5652">  均不套用本页 GQA 压缩公式</text>
+  <text x="883" y="726" font-size="12" font-weight="700" fill="#065f56">互链 mla / tensor-parallel</text>
+</svg>

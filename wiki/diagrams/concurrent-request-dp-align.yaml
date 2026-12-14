@@ -1,0 +1,62 @@
+layout: figure
+id: concurrent-request-dp-align
+caption: 场景 M 中两组对齐后的宽度：实色是真实 token，斜纹是填充。上半第 1 步按每 token 9 px，下半第 2 步按每 token 0.095 px，两半比例不同；M′ 的 DP1 没有请求，只有 4 个空批次 token。其他批次仍按图模式与草拟条件决定是否统一主干宽度，原本 eager 的组可保留本地宽度，MoE 内部另补齐。
+size: [900, 526]
+bars:
+  - at: [180, 80]
+    h: 28
+    scale: 9
+    frame: { value: 64, label: 宽 64, tone: control }
+    segments:
+      - { value: 48, tone: token, text: 真实 48 }
+      - { value: 16, style: hatch, text: 补到图 64 }
+  - at: [180, 146]
+    h: 28
+    scale: 9
+    frame: { value: 64, label: 宽 64, tone: control }
+    segments:
+      - { value: 28, tone: token, text: 真实 28 }
+      - { value: 4, style: hatch }
+      - { value: 32, style: hatch, text: 对齐补 32 }
+  - at: [180, 212]
+    h: 28
+    scale: 9
+    frame: { value: 64, label: 宽 64, tone: control }
+    segments:
+      - { value: 4, tone: control }
+      - { value: 60, style: hatch, text: 对齐补 60 }
+  - at: [180, 340]
+    h: 28
+    scale: 0.095
+    frame: { value: 6048, label: 宽 6048, tone: danger }
+    segments:
+      - { value: 48, tone: token }
+      - { value: 6000, tone: token, text: 真实 48 + 6000 }
+  - at: [180, 406]
+    h: 28
+    scale: 0.095
+    frame: { value: 6048, label: 宽 6048, tone: danger }
+    segments:
+      - { value: 28, tone: token }
+      - { value: 6020, style: hatch, text: 真实 28，对齐补 6020 }
+  - at: [180, 472]
+    h: 28
+    scale: 0.095
+    frame: { value: 6048, label: 宽 6048, tone: danger }
+    segments:
+      - { value: 4, tone: control }
+      - { value: 6044, style: hatch, text: 空批次 4，对齐补 6044 }
+texts:
+  - { at: [24, 36], text: 第 1 步 · 纯解码 · 两组都回放 64 的图, strong: true }
+  - { at: [24, 99], text: DP0 · 12 条 }
+  - { at: [24, 165], text: DP1 · 7 条 }
+  - { at: [24, 231], text: M′ 的 DP1 }
+  - { at: [24, 292], text: 第 2 步 · 两组都逐算子执行 · 同比例要宽 94 倍, strong: true }
+  - { at: [24, 359], text: DP0 · 13 条 }
+  - { at: [24, 425], text: DP1 · 7 条 }
+  - { at: [24, 491], text: M′ 的 DP1 }
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/worker/model_runner_v1.py#L692-L740
+    symbols: [_sync_metadata_across_dp]
+  - source: vllm-ascend@db701c1f:vllm_ascend/worker/model_runner_v1.py#L2898-L2996
+    symbols: [_determine_batch_execution_and_padding, allow_dp_padding]

@@ -1,0 +1,15 @@
+mode: native-svg
+id: ai-core
+caption: 昇腾 AI Core 内部微架构、片上三级缓冲与 AIC:AIV 1:2 协同流水蓝图：上区串联核外 GM/L2、Host Tiling 双缓冲与分离式 AIC（L1→L0A/L0B→16×16×16 Cube→L0C→FixPipe）及 1:2 配比 AIV（UB↔Vector→MTE3）数据通路，并对比 910B 经核外 GM/L2 交接与昇腾 950 L0C→UB 片上直通；中区呈现 Ascend 910B3 真机微基准（BF16 320.19 µs vs W8A8 292.45 µs 与 177.8% 流水重叠）及 Eager 144 次整池 Slice 占 62.22% 反面剖析；底部横切汇总 FRACTAL_NZ 对齐、双缓冲硬边界、910B vs 950 代际及四版本框架演进。
+size: [1160, 824]
+pins:
+  - source: 'vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L347'
+    symbols: ['CopyIn', 'Compute', 'CopyOutY', 'TQue', 'PipeBarrier']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L148-L381'
+    symbols: ['HardwareCapability', 'RUNTIME_CUSTOM_OPS', 'FP8_OPTIMIZED']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L588'
+    symbols: ['enable_custom_op']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L155'
+    symbols: ['prepare_input_for_overlap', 'npu_dynamic_quant', 'npu_quant_matmul']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L448-L540'
+    symbols: ['prepare_input_for_overlap']

@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 474" width="900" height="474" role="img" aria-label="二代运行器内预填充上下文并行序列切分还原几何与专家负载均衡三平面协同边界" font-family="var(--font-sans)">
+  <title>二代运行器模块化集成边界：预填充上下文并行双向映射 vs 专家负载均衡三平面</title>
+  <desc>Left: MRV2 PCP (AscendPCPManager) splitting global_batch + global_slot_mappings (after get_global_graph_num_reqs) across PCP Rank 0/1 Prefill segments and restoring global_batch via AscendPCPAttentionContext (hidden_restore_idx) before sample_tokens even on non-last PP ranks; v0.30.0 gate rejects MRV1 + prefill_context_parallel_size &gt; 1 without VLLM_USE_V2_MODEL_RUNNER=1 (ValueError). Right: AscendEPLBController 3-plane design with load_collection_phase (all/prefill/decode) filter, MoE expert map, HIXL/torch_gloo transfer, in-place AscendEplbState swap, and _validate_eplb_config mutual-exclusion guard against V1 DYNAMIC_EPLB / EXPERT_MAP_RECORD in favor of MRV2 --enable-eplb + load_collection_phase / stair_config.</desc>
+  <defs>
+    <marker id="pe-arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="pe-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="pe-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <line x1="450" y1="14" x2="450" y2="460" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 4"/>
+
+  <!-- LEFT: PCP Sequence Split & Global Restore -->
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">A. 预填充上下文并行（并行管理器）</text>
+  <text x="16" y="48" font-size="13.5" fill="#66716d">长提示词按并行秩切分前向，采样前必还回全局批</text>
+
+  <!-- Global Batch Bar -->
+  <rect x="16" y="64" width="412" height="54" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="222" y="86" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">全局批次与全局槽位映射表</text>
+  <text x="222" y="108" text-anchor="middle" font-size="13.5" fill="#4d5652">先对齐跨秩一致的录图请求数档位</text>
+
+  <!-- Split into 2 PCP ranks -->
+  <path d="M 140 120 L 116 146" fill="none" stroke="#4c65b6" stroke-width="1.7" marker-end="url(#pe-arr-indigo)"/>
+  <path d="M 304 120 L 328 146" fill="none" stroke="#4c65b6" stroke-width="1.7" marker-end="url(#pe-arr-indigo)"/>
+
+  <rect x="16" y="150" width="196" height="62" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="114" y="176" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">0 号并行秩局部段</text>
+  <text x="114" y="198" text-anchor="middle" font-size="13.5" fill="#4d5652">切分预填充序列前段</text>
+
+  <rect x="232" y="150" width="196" height="62" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="330" y="176" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">1 号并行秩局部段</text>
+  <text x="330" y="198" text-anchor="middle" font-size="13.5" fill="#4d5652">切分预填充序列后段</text>
+
+  <!-- Context badge holding restore index -->
+  <path d="M 114 214 L 180 242" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#pe-arr-teal)"/>
+  <path d="M 330 214 L 264 242" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#pe-arr-teal)"/>
+
+  <rect x="16" y="246" width="412" height="84" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="222" y="272" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">并行注意力上下文 → 采样前还原</text>
+  <text x="222" y="296" text-anchor="middle" font-size="13.5" fill="#4d5652">靠隐藏态还原索引拼回全局顺序</text>
+  <text x="222" y="318" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">即便非末段流水线，采样前也先切回全局批</text>
+
+  <!-- Hard Guard Bottom Left -->
+  <rect x="16" y="348" width="412" height="108" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="30" y="374" font-size="14" font-weight="700" fill="#8f3229">v0.30.0 准入门禁</text>
+  <text x="30" y="398" font-size="12.5" fill="#4d5652">一代运行器完全不支持预填充上下文并行；</text>
+  <text x="30" y="419" font-size="12.5" fill="#4d5652">若未开启二代运行器总开关</text>
+  <text x="30" y="440" font-size="12.5" font-weight="700" fill="#8f3229">且上下文并行度大于 1 → 启动即报参数错误</text>
+
+  <!-- RIGHT: EPLB 3-Plane Architecture -->
+  <text x="472" y="28" font-size="16" font-weight="700" fill="#17211f">B. 专家负载均衡（二代均衡控制器）</text>
+  <text x="472" y="48" font-size="13.5" fill="#66716d">直接继承上游控制面，昇腾仅接三个清晰边界</text>
+
+  <!-- Plane 1: Control Plane -->
+  <rect x="472" y="64" width="412" height="72" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="486" y="90" font-size="14.5" font-weight="700" fill="#936300">① 控制面（复用上游 + 批首相位过滤）</text>
+  <text x="486" y="116" font-size="12.5" fill="#4d5652">按负载采样阶段（全量/预填充/解码）决定本批记账</text>
+
+  <line x1="576" y1="138" x2="576" y2="162" stroke="#087f73" stroke-width="1.7" marker-end="url(#pe-arr-teal)"/>
+  <line x1="780" y1="138" x2="780" y2="162" stroke="#9a4b86" stroke-width="1.7" marker-end="url(#pe-arr-plum)"/>
+
+  <!-- Plane 2 & 3 side by side -->
+  <rect x="472" y="166" width="198" height="84" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="571" y="192" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">② 数据面（每层专家网络）</text>
+  <text x="571" y="216" text-anchor="middle" font-size="13.5" fill="#4d5652">逻辑专家编号查表</text>
+  <text x="571" y="236" text-anchor="middle" font-size="13.5" fill="#065f56">→ 本地物理专家编号</text>
+
+  <rect x="686" y="166" width="198" height="84" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="785" y="192" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">③ 异步搬迁面</text>
+  <text x="785" y="216" text-anchor="middle" font-size="13.5" fill="#4d5652">默认高速直连零拷贝</text>
+  <text x="785" y="236" text-anchor="middle" font-size="13.5" fill="#7a3a6a">缺失回退通用通信后端</text>
+
+  <!-- Commit swap bar -->
+  <path d="M 785 252 L 785 272 L 678 272" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#pe-arr-indigo)"/>
+  <path d="M 571 252 L 571 272" fill="none" stroke="#4c65b6" stroke-width="1.6"/>
+  <rect x="472" y="274" width="412" height="56" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="678" y="298" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">后台搬完 → 主线程步间原地刷新专家映射状态</text>
+  <text x="678" y="319" text-anchor="middle" font-size="13.5" fill="#4d5652">不打断正在进行的前向计算</text>
+
+  <!-- Hard Guard Bottom Right -->
+  <rect x="472" y="348" width="412" height="108" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="486" y="374" font-size="14" font-weight="700" fill="#8f3229">新旧控面互斥红线（启动配置校验）</text>
+  <text x="486" y="398" font-size="12.5" fill="#4d5652">严禁混入一代的动态均衡或专家映射记录</text>
+  <text x="486" y="419" font-size="12.5" fill="#4d5652">旧环境变量；二代运行器仅接受开启专家均衡</text>
+  <text x="486" y="440" font-size="12.5" font-weight="700" fill="#8f3229">以及负载采样阶段与阶梯重排配置</text>
+</svg>

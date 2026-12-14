@@ -1,0 +1,47 @@
+pageId: recompute-scheduler
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  RecomputeScheduler 在四版本间保持 D 节点专用、先问 PreemptOffloadConnector 后退 P（细粒度 TP>1 直接 FINISHED_ABORTED）的核心三路分流；演进集中在 v0.32.0rc 起自动关闭滑动窗口有界回放（SWA bounded replay）并保留重复多模态编码输入，v0.34.0 起移除 profiling_chunk_config 静默覆写并补齐重算路径日志与缺少 KV 传输参数告警。
+matrix:
+  - aspect: 角色校验与多调度器覆写顺序
+    cells:
+      releases/v0.30.0: "仅 `kv_consumer` 生效，P 节点警告关闭并写回 `scheduler_config`，混部报 `ValueError`；排后的 `profiling_chunk_config` 与 `batch_job_sched_config` 会静默覆写 `scheduler_cls`（DyntraLB 走 4 类组合不覆写） [C1][C2]"
+      releases/v0.32.0rc: "延续角色门禁与覆写顺序；新增 `_swa_bounded_replay_unsupported_mode`，开启重算调度时自动关闭 SWA bounded replay [C3]"
+      releases/v0.34.0: "移除 `profiling_chunk_config` 及其覆写分支，仅剩 `batch_job_sched_config` 排后覆写；延续 DyntraLB 4 类组合与 SWA 自动关闭 [C5][C6]"
+      main: "同 `v0.34.0` [C8]"
+  - aspect: 细粒度 TP 与保存失败语义
+    cells:
+      releases/v0.30.0: "`oproj`/`mlp` 细粒度 TP 配置 `> 0` 要求开启本调度器，实际分片 `> 1` 强制配 `PreemptOffloadConnector` 且保存失败直置 `FINISHED_ABORTED` [C1]"
+      releases/v0.32.0rc: "延续上述约束，并修复重算调度保留重复多模态编码器输入 [C4]"
+      releases/v0.34.0: "细粒度 TP 强依赖收口至图模式专用场景（兼容 Kimi 细粒度投影与共享专家 TP），保存失败中止语义不变 [C7]"
+      main: "同 `v0.34.0`"
+  - aspect: 运行期可观测与编码器输入同步
+    cells:
+      releases/v0.30.0: "含 pending frees 前置守门、按策略（含 `PRIORITY`）选抢占请求及捕获保存钩子异常"
+      releases/v0.32.0rc: "同步上游 v0.32 调度器框架并修复重复编码器输入丢失 [C4]"
+      releases/v0.34.0: "新增 PD 分离重算路径专用日志与「D 端请求缺少 KV 传输参数」告警，并同步上游编码器输入处理 [C7]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级到 `v0.32.0rc+` 后，开启 `recompute_scheduler_enable` 会自动关闭 SWA bounded replay；升级到 `v0.34.0+` 后不再存在 `profiling_chunk_config`，但若同时开启 `batch_job_sched_config` 仍会静默覆写 `scheduler_cls`。
+  - 历史双机 16 卡 `GLM-5.3-Flash`（混部禁开、硬拆 1P1D 退回 EP8 失去 MC2 与跨 DP 跳过优化）的完整对照，独立归档于 [GLM-5.3-Flash 分册五](glm-5-3-flash-pd-and-offload.md#重算抢占与水位路由在双机混合模型下的约束)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1116-L1157"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1380-L1410"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1568-L1612"
+  - "vllm-ascend@8b228fa5:vllm_ascend/core/recompute_scheduler.py#L110-L185"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1454-L1500"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1778-L1820"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/core/recompute_scheduler.py#L130-L205"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1454-L1500"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

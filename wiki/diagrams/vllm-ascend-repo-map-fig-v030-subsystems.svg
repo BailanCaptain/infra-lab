@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="上游 vllm 与 vllm_ascend 五层子系统目录地图及四版本目录演进" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <defs>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#087f73"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#4c65b6"/>
+    </marker>
+  </defs>
+
+  <text x="20" y="28" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">两仓源码目录地图：上游 vllm 控制底座 与 vllm_ascend 昇腾插件（v0.30.0 主基线）</text>
+
+  <rect x="20" y="46" width="204" height="354" rx="10" fill="#f7f5ef" stroke="#b8bcb5" stroke-width="1.5"/>
+  <rect x="20" y="46" width="204" height="34" rx="10" fill="#4d5652"/>
+  <rect x="20" y="68" width="204" height="12" fill="#4d5652"/>
+  <text x="122" y="69" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">上游 vllm/ 控制底座</text>
+
+  <rect x="32" y="94" width="180" height="72" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="42" y="116" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" fill="#17211f">v1/engine/</text>
+  <text x="42" y="136" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">引擎核心主循环</text>
+  <text x="42" y="155" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#66716d">先派任务再取回结果</text>
+
+  <rect x="32" y="182" width="180" height="72" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="42" y="204" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" fill="#17211f">v1/core/</text>
+  <text x="42" y="224" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">请求排班与显存块池</text>
+  <text x="42" y="243" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#66716d">不同于插件的 core/</text>
+
+  <rect x="32" y="270" width="180" height="72" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="42" y="292" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" fill="#17211f">v1/executor/</text>
+  <text x="42" y="312" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">多卡工作进程分发</text>
+  <text x="42" y="331" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#66716d">派发前向计算与采样</text>
+
+  <text x="122" y="378" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="600" fill="#4d5652">两仓拼装运行 · 同开同读</text>
+
+  <line x1="242" y1="50" x2="242" y2="398" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <line x1="224" y1="128" x2="262" y2="128" stroke="#087f73" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+  <line x1="224" y1="216" x2="262" y2="216" stroke="#087f73" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+  <line x1="224" y1="306" x2="262" y2="306" stroke="#087f73" stroke-width="1.8" marker-end="url(#arr-teal)"/>
+
+  <rect x="268" y="46" width="612" height="78" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <rect x="268" y="46" width="142" height="78" rx="9" fill="#c78300"/>
+  <rect x="398" y="46" width="12" height="78" fill="#c78300"/>
+  <text x="339" y="79" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">① 启动与硬件</text>
+  <text x="339" y="101" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#fff4cf">插件入口 · 能力表</text>
+
+  <rect x="422" y="55" width="146" height="26" rx="13" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="495" y="73" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">插件入口 __init__.py</text>
+  <rect x="576" y="55" width="146" height="26" rx="13" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="649" y="73" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">平台接口 platform.py</text>
+  <rect x="730" y="55" width="140" height="26" rx="13" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="800" y="73" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">配置 ascend_config</text>
+
+  <rect x="422" y="88" width="214" height="26" rx="13" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="529" y="106" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#936300">芯片能力档案 hardware_profile</text>
+  <rect x="644" y="88" width="110" height="26" rx="13" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="699" y="106" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">运行时补丁 patch/</text>
+  <rect x="762" y="88" width="108" height="26" rx="13" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="816" y="106" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">310P 兼容 _310p/</text>
+
+  <rect x="268" y="136" width="612" height="80" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="268" y="136" width="142" height="80" rx="9" fill="#087f73"/>
+  <rect x="398" y="136" width="12" height="80" fill="#087f73"/>
+  <text x="339" y="170" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">② 卡上执行中枢</text>
+  <text x="339" y="192" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#ddf4ef">拼输入 · 跑模型</text>
+
+  <rect x="422" y="145" width="124" height="26" rx="13" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
+  <text x="484" y="163" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">单卡进程 worker.py</text>
+  <rect x="552" y="145" width="318" height="26" rx="13" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="711" y="163" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="600" fill="#8f3229">v0.30.0 一代 → v0.32.0rc 二代 → v0.34.0+ 仅二代</text>
+
+  <rect x="422" y="180" width="142" height="26" rx="13" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
+  <text x="493" y="198" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">调度扩展 core/</text>
+  <rect x="572" y="180" width="146" height="26" rx="13" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
+  <text x="645" y="198" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">投机草拟 spec_decode/</text>
+  <rect x="726" y="180" width="144" height="26" rx="13" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
+  <text x="798" y="198" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">采样选词 sample/</text>
+
+  <rect x="268" y="228" width="612" height="78" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <rect x="268" y="228" width="142" height="78" rx="9" fill="#4c65b6"/>
+  <rect x="398" y="228" width="12" height="78" fill="#4c65b6"/>
+  <text x="339" y="261" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">③ 模型与算子</text>
+  <text x="339" y="283" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#e8edff">结构 · 量化 · 后端</text>
+
+  <rect x="422" y="237" width="154" height="26" rx="13" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="499" y="255" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#3a4f93">定制模型 models/</text>
+  <rect x="584" y="237" width="148" height="26" rx="13" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="658" y="255" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">量化方案 quantization/</text>
+  <rect x="740" y="237" width="130" height="26" rx="13" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="805" y="255" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">昇腾算子 ops/</text>
+
+  <rect x="422" y="270" width="144" height="26" rx="13" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="494" y="288" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">注意力 attention/</text>
+  <rect x="574" y="270" width="156" height="26" rx="13" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="652" y="288" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">权重加载 model_loader/</text>
+  <rect x="738" y="270" width="132" height="26" rx="13" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="804" y="288" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">专家均衡 eplb/</text>
+
+  <rect x="268" y="318" width="612" height="82" rx="9" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <rect x="268" y="318" width="142" height="82" rx="9" fill="#9a4b86"/>
+  <rect x="398" y="318" width="12" height="82" fill="#9a4b86"/>
+  <text x="339" y="352" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">④ 通信与演进</text>
+  <text x="339" y="374" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#f7e7f2">跨卡 · 编译 · 观测</text>
+
+  <rect x="422" y="328" width="126" height="26" rx="13" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
+  <text x="485" y="346" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">多卡通信 distributed/</text>
+  <rect x="554" y="328" width="148" height="26" rx="13" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
+  <text x="628" y="346" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">图编译 compilation/ xlite/</text>
+  <rect x="708" y="328" width="162" height="26" rx="13" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
+  <text x="789" y="346" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">显存分配器 device_allocator/</text>
+
+  <rect x="422" y="362" width="212" height="26" rx="13" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="528" y="380" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#7a3a6a">视觉特征缓存 ec_manager/</text>
+  <rect x="642" y="362" width="228" height="26" rx="13" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="756" y="380" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#7a3a6a">运行期监控与护栏 observability/</text>
+
+  <line x1="574" y1="400" x2="574" y2="418" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#arr-indigo)"/>
+  <rect x="20" y="422" width="860" height="64" rx="9" fill="#ece9df" stroke="#4d5652" stroke-width="1.5"/>
+  <rect x="20" y="422" width="152" height="64" rx="9" fill="#17211f"/>
+  <rect x="160" y="422" width="12" height="64" fill="#17211f"/>
+  <text x="96" y="449" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" fill="#ffffff">⑤ 根目录 csrc/</text>
+  <text x="96" y="471" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#ece9df">昇腾核函数底座</text>
+
+  <text x="184" y="447" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#17211f">C++ 与昇腾核函数（AscendC）：主机编排、核内实现、绑定与形状推导 → torch.ops._C_ascend</text>
+  <text x="184" y="470" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#4d5652">目录演进：v0.30.0（36 项）→ v0.32.0rc（37 项，worker/v1 回退）→ v0.34.0/main（38 项，移出 worker/v1 与顶层 eplb/）</text>
+</svg>

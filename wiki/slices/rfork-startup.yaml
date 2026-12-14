@@ -1,0 +1,49 @@
+pageId: rfork-startup
+baseline: main
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  本页遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 在启动编排、预登记与回退路径上完全一致，已确立先准备并预登记再借租约与配置错中止；v0.34.0 与 main 源码完全一致，合并了统一 EPLB 绕过（PR #21707）、DeepSeek MTP / DSpark 归属恢复（PR #21333）、Engram 宿主表加载与全卡共享一致性协调器，并移除已废弃的 VllmEplbAdaptor 快照、新增三项昇腾 RoPE 缓存恢复。
+matrix:
+  - aspect: 预登记与晚申请启动顺序
+    cells:
+      releases/v0.30.0: "已确立「搭空模型 → 必要布局同步 → 预登记绑定结构摘要 → 申请租约」顺序 [C1]"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
+      releases/v0.34.0: "延续晚申请顺序，新增 DeepSeek MTP / DSpark checkpoint 归属恢复、`local_weights.py` 宿主表加载与 `_RForkLoadCoordinator` 全卡一致检查"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 可变权重绕过守卫
+    cells:
+      releases/v0.30.0: "`safety.py` 检查睡眠模式与在线权重传输；加载器另保留旧 Model Runner V1 EPLB 附加字段绕过分支 [S4]"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
+      releases/v0.34.0: "`#21707` 删去 V1 EPLB 附加字段旧分支，由 `safety.py` 统一检查睡眠模式、在线权重传输与 `enable_eplb` [C3]"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 配置错误中止与可恢复异常边界
+    cells:
+      releases/v0.30.0: "缺必填或非法配置抛 `RForkConfigurationError` 中止；`RFORK_FALLBACK_EXCEPTIONS` 收窄为四元组（`ImportError` / `OSError` / `RuntimeError` / `ValueError`）"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
+      releases/v0.34.0: "延续四元组边界；开启 Engram 时，模型构造失败、共享判定跨卡分裂或共享收尾失败均改为不可回退中止"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 回退时的进程级全局状态恢复
+    cells:
+      releases/v0.30.0: "按快照恢复编译前向上下文、MoE 列表、`VllmEplbAdaptor`、`_ROPE_DICT` 与 Dynamo 字节码钩子 [C2]"
+      releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
+      releases/v0.34.0: "移除已废弃的 `VllmEplbAdaptor` 快照；新增三项昇腾 RoPE 缓存（`_cos_sin_cache` / `_cos_cache` / `_sin_cache`）恢复与 Engram 宿主表释放"
+      main: "与 `v0.34.0` 完全一致"
+notes: |
+  ### 早期旧版与历史归档边界
+  - `v0.30.0` 之前的早期旧版采用「搭模型前先问协调器」顺序，将配置错误包进回退且不恢复进程级全局状态，严禁与 `v0.30.0+` 或 `main` 混池互通。
+  - 双机 16 卡 GLM-5.3-Flash 的 32 会话冷启动、MTP 草稿不早退及 TP8 默认 `INFO` 仅见 4 行汇总推演，已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L588-L735"
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L247-L320"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

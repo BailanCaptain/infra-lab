@@ -1,0 +1,17 @@
+mode: native-svg
+id: quantization-methods-fig-family-map
+caption: >-
+  三大训练后量化（PTQ）算法几何机理（SmoothQuant 峰值迁移、AWQ 重要通道缩放保护、GPTQ 分块二阶误差补偿）与 v0.30.0 昇腾注册表覆盖矩阵（W8A8 静态与 W8A8_MIX 仅注册普通线性层 linear，W8A8_DYNAMIC 同时覆盖线性层与混合专家层 MoE，原生分块 FP8_BLOCK 在昇腾 950 重组为微缩放 MXFP8，在 Atlas A2/A3 上 v0.30.0 反量化回 BF16、v0.34.0+ 直接报错阻断）。
+size: [900, 524]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_pdmix.py#L36-L56'
+    symbols:
+      - AscendW8A8PDMixLinearMethod
+      - AscendW8A8LinearMethod
+      - AscendW8A8DynamicLinearMethod
+      - _is_kv_consumer
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L215'
+    symbols:
+      - resolve_block_scales
+      - AscendW8A8MXFP8DynamicLinearMethod
+      - maybe_trans_nz

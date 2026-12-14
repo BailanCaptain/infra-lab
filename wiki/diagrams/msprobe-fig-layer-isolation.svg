@@ -1,0 +1,244 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 832" width="1160" height="832" role="img" aria-label="msprobe 精度排障全链路蓝图：上区展示 dump_config 互斥落盘、逐算子 PrecisionDebugger 与图模式 AclGraphDumper 双后端接入并统一落盘至 step/rank 目录；中区展示 Pass 1 全层 statistics 摘要断崖定位与 Pass 2 单层单步 tensor 聚焦及双侧 graph_visualize 三尺比对；底区展示 Runtime Guard、batch_invariant、高频红线与四版本演进基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>msprobe 精度排障全链路：双后端接入、两轮由粗到细隔离与双侧比对（v0.30.0）</title>
+  <desc>展示 vllm-ascend v0.30.0 中 msprobe 从 AscendConfig._resolve_dump_config_path 互斥校验落盘、按 cudagraph_mode 分派 PrecisionDebugger（Eager 每步 start/forward/_finalize_dump_data）与 AclGraphDumper（图模式 load_model 捕图前提前启动）并统一写入 step/rank 目录树，到 Pass 1 全层 statistics 摘要断崖定位、Pass 2 单层单步 tensor 落盘与双侧 graph_visualize 三尺联合比对，以及底部 Runtime Guard、batch_invariant 与四版本演进基座。</desc>
+  <defs>
+    <marker id="mp-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="mp-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="mp-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="mp-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Two-Row Semantic Legend Bar -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">msprobe 精度排障全链路：双后端接入、两轮隔离与双侧比对（v0.30.0 主基线）</text>
+  <text x="1144" y="26" text-anchor="end" font-size="12.5" fill="#66716d">单请求锁温度 0 · 先全层摘要找断崖，再单层切张量</text>
+
+  <rect x="16" y="36" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Node Roles -->
+  <text x="28" y="55" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="44" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="118" y="55" font-size="12" fill="#3a4f93">配置校验与双侧比对</text>
+  <rect x="246" y="44" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="268" y="55" font-size="12" fill="#065f56">逐算子 PrecisionDebugger / 落盘</text>
+  <rect x="466" y="44" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="488" y="55" font-size="12" fill="#7a3a6a">图模式 AclGraphDumper</text>
+  <rect x="644" y="44" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="666" y="55" font-size="12" fill="#8f3229">首错层下钻与红线守卫</text>
+  <rect x="818" y="44" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.6"/>
+  <text x="840" y="55" font-size="12" fill="#17211f">三级分诊与四版本演进基座</text>
+
+  <!-- Legend Row 2: Edge Semantics (strict 1:1 with drawn arrows) -->
+  <text x="28" y="75" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="71" x2="122" y2="71" stroke="#4c65b6" stroke-width="2"/>
+  <text x="128" y="75" font-size="12" fill="#3a4f93">配置落盘与坐标轴</text>
+  <line x1="246" y1="71" x2="272" y2="71" stroke="#087f73" stroke-width="2"/>
+  <text x="278" y="75" font-size="12" fill="#065f56">逐算子模式与 Pass 1 采集流</text>
+  <line x1="454" y1="71" x2="480" y2="71" stroke="#9a4b86" stroke-width="2"/>
+  <text x="486" y="75" font-size="12" fill="#7a3a6a">图模式与 Pass 2 张量流</text>
+  <line x1="644" y1="71" x2="670" y2="71" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="676" y="75" font-size="12" fill="#8f3229">首错放大下钻 / 分诊红线约束</text>
+
+  <!-- ROW A: CONFIG MATERIALIZATION, DUAL-BACKEND HOOKS, AND DUMP ARTIFACTS (y=98..282) -->
+  <rect x="16" y="98" width="1128" height="184" rx="10" fill="#e8edff" fill-opacity="0.22" stroke="#4c65b6" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="28" y="118" font-size="13.5" font-weight="700" fill="#3a4f93">1 · 接入与采集层：dump_config 互斥落盘，按 cudagraph_mode 分派双后端并写入 step/rank 目录树</text>
+
+  <!-- Card A1: AscendConfig materialize -->
+  <rect x="28" y="130" width="256" height="138" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="38" y="138" width="22" height="20" rx="10" fill="#4c65b6"/>
+  <text x="49" y="152.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="68" y="153" font-size="13.5" font-weight="700" fill="#3a4f93">AscendConfig 落盘</text>
+  <text x="40" y="177" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">_resolve_dump_config_path</text>
+  <text x="40" y="201" font-size="12" fill="#17211f">内联 dump_config 自动写 JSON</text>
+  <text x="40" y="224" font-size="12" fill="#4d5652">与 dump_config_path 互斥</text>
+  <text x="40" y="247" font-size="12" font-weight="700" fill="#8f3229">单卡 rank 留空 []（勿填 [0]）</text>
+
+  <line x1="284" y1="199" x2="308" y2="199" stroke="#4c65b6" stroke-width="2" marker-end="url(#mp-arr-blue)"/>
+
+  <!-- Card A2: Execution mode router -->
+  <rect x="312" y="130" width="204" height="138" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="322" y="138" width="22" height="20" rx="10" fill="#c78300"/>
+  <text x="333" y="152.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <text x="352" y="153" font-size="13.5" font-weight="700" fill="#936300">执行模式路由</text>
+  <text x="324" y="177" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">cudagraph_mode</text>
+  <text x="324" y="201" font-size="12" fill="#065f56">NONE（Eager）→ 上支</text>
+  <text x="324" y="224" font-size="12" fill="#7a3a6a">FULL / PIECE → 下支</text>
+  <text x="324" y="247" font-size="12" fill="#4d5652">MRV1 / MRV2 双轨等价</text>
+
+  <!-- Branch arrows from A2 to A3a / A3b -->
+  <line x1="516" y1="162" x2="550" y2="162" stroke="#087f73" stroke-width="2" marker-end="url(#mp-arr-teal)"/>
+  <line x1="516" y1="236" x2="550" y2="236" stroke="#9a4b86" stroke-width="2" marker-end="url(#mp-arr-plum)"/>
+
+  <!-- Card A3a: Eager PrecisionDebugger -->
+  <rect x="554" y="130" width="388" height="64" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="876" y="137" width="56" height="18" rx="4" fill="#087f73"/>
+  <text x="904" y="150" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">逐算子</text>
+  <text x="566" y="152" font-size="13.5" font-weight="700" fill="#065f56">PrecisionDebugger（pip &gt;= v26.2.0）</text>
+  <text x="566" y="178" font-size="12" fill="#17211f">每步 start → _finalize · 支持 step/scope/list</text>
+
+  <!-- Card A3b: Graph AclGraphDumper -->
+  <rect x="554" y="204" width="388" height="64" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <rect x="876" y="211" width="56" height="18" rx="4" fill="#9a4b86"/>
+  <text x="904" y="224" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">图模式</text>
+  <text x="566" y="226" font-size="13.5" font-weight="700" fill="#7a3a6a">AclGraphDumper（源码编 aclgraph_dump）</text>
+  <text x="566" y="252" font-size="12" fill="#17211f">捕图前启动 · 不支持 step/scope，仅 list 收窄</text>
+
+  <!-- Converge arrows from A3a and A3b into A4 -->
+  <line x1="942" y1="162" x2="972" y2="162" stroke="#087f73" stroke-width="2" marker-end="url(#mp-arr-teal)"/>
+  <line x1="942" y1="236" x2="972" y2="236" stroke="#9a4b86" stroke-width="2" marker-end="url(#mp-arr-plum)"/>
+
+  <!-- Card A4: Unified Dump Directory Artifacts -->
+  <rect x="976" y="130" width="156" height="138" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="1078" y="137" width="44" height="18" rx="4" fill="#087f73"/>
+  <text x="1100" y="150" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">落盘</text>
+  <text x="988" y="153" font-size="13.5" font-weight="700" fill="#065f56">采集产物</text>
+  <text x="988" y="177" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">step{t}/rank{id}</text>
+  <text x="988" y="201" font-size="12" fill="#17211f">dump.json（摘要）</text>
+  <text x="988" y="224" font-size="12" fill="#4d5652">construct / stack</text>
+  <text x="988" y="247" font-size="12" fill="#7a3a6a">*.pt（tensor 轮）</text>
+
+  <!-- ROW B: TWO-PASS CLIFF-DROP ISOLATION AND DUAL-SIDE COMPARE (y=344..640) -->
+  <rect x="16" y="344" width="1128" height="296" rx="10" fill="#fff4cf" fill-opacity="0.20" stroke="#c78300" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="28" y="364" font-size="13.5" font-weight="700" fill="#936300">2 · 两轮定位法：先全层摘要找断崖，再单层切张量锁源头</text>
+
+  <!-- Bridge Arrows from Card A4 into Row B (staggered vertically, zero overlap) -->
+  <path d="M 1004 268 V 298 H 500 V 372" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#mp-arr-teal)"/>
+  <rect x="550" y="288" width="186" height="20" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="643" y="302" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Pass 1：全层 statistics 摘要</text>
+
+  <line x1="1052" y1="268" x2="1052" y2="372" stroke="#9a4b86" stroke-width="2" marker-end="url(#mp-arr-plum)"/>
+  <rect x="966" y="314" width="172" height="20" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="1052" y="328" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">Pass 2：单层 tensor 比对</text>
+
+  <!-- Left Sub-Panel: Pass 1 Statistics Cosine Similarity Cliff-Drop Curve -->
+  <rect x="28" y="374" width="580" height="252" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <text x="42" y="396" font-size="13.5" font-weight="700" fill="#065f56">Pass 1：task=&quot;statistics&quot;（L0 / L1）逐层摘要对照曲线</text>
+  <text x="594" y="396" text-anchor="end" font-size="12" fill="#66716d">教学示意曲线（非 910B3 实测）</text>
+
+  <!-- Highlight band for Layer k -->
+  <rect x="344" y="428" width="60" height="138" rx="4" fill="#fff0e9" opacity="0.85"/>
+  <line x1="92" y1="566" x2="584" y2="566" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#mp-arr-blue)"/>
+  <line x1="92" y1="566" x2="92" y2="422" stroke="#4c65b6" stroke-width="1.5" marker-end="url(#mp-arr-blue)"/>
+
+  <!-- Y axis ticks and label -->
+  <g font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#66716d" text-anchor="end">
+    <text x="84" y="442">1.0</text>
+    <text x="84" y="504">0.5</text>
+    <text x="84" y="566">0.0</text>
+  </g>
+  <text x="38" y="470" font-size="12.5" font-weight="700" fill="#17211f">余弦</text>
+  <text x="38" y="488" font-size="12.5" fill="#4d5652">相似</text>
+
+  <!-- Dashed reference line at 1.0 -->
+  <line x1="92" y1="438" x2="574" y2="438" stroke="#087f73" stroke-width="1.1" stroke-dasharray="4 3"/>
+
+  <!-- Cosine similarity curve -->
+  <polyline points="126,440 186,441 246,441 306,442" fill="none" stroke="#087f73" stroke-width="2.8"/>
+  <polyline points="306,442 374,518 446,538 526,550" fill="none" stroke="#b54237" stroke-width="2.8"/>
+  <g fill="#087f73">
+    <circle cx="126" cy="440" r="4.5"/>
+    <circle cx="186" cy="441" r="4.5"/>
+    <circle cx="246" cy="441" r="4.5"/>
+    <circle cx="306" cy="442" r="5"/>
+  </g>
+  <circle cx="374" cy="518" r="6.5" fill="#b54237" stroke="#ffffff" stroke-width="1.5"/>
+  <circle cx="446" cy="538" r="4.5" fill="#b54237"/>
+  <circle cx="526" cy="550" r="4.5" fill="#b54237"/>
+
+  <!-- X axis labels -->
+  <g font-size="12" fill="#4d5652" text-anchor="middle">
+    <text x="126" y="586">词嵌入</text>
+    <text x="186" y="586">第 0 层</text>
+    <text x="246" y="586">第 1 层</text>
+    <text x="306" y="586">第 k−1 层</text>
+    <text x="374" y="586" font-weight="700" fill="#8f3229">★ 第 k 层</text>
+    <text x="446" y="586">第 k+1 层</text>
+    <text x="526" y="586">词表打分</text>
+  </g>
+
+  <!-- Plot callouts -->
+  <text x="114" y="426" font-size="12.5" font-weight="700" fill="#065f56">前 k−1 层对齐（Max/Min/Mean/Norm 一致）</text>
+  <text x="488" y="486" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">首现断崖 / NaN·Inf →</text>
+  <text x="488" y="505" text-anchor="middle" font-size="12" fill="#8f3229">下游层被带偏，无需全存</text>
+  <text x="42" y="612" font-size="12" fill="#4d5652">仅落盘轻量 dump.json 摘要，避免几十层大模型全量 tensor 写爆磁盘</text>
+
+  <!-- Zoom Connector Arrow from Pass 1 to Pass 2 -->
+  <line x1="608" y1="490" x2="650" y2="490" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#mp-arr-red)"/>
+
+  <!-- Right Sub-Panel: Pass 2 Single-Layer Tensor and Dual-Side Compare -->
+  <rect x="654" y="374" width="478" height="252" rx="8" fill="#fff0e9" fill-opacity="0.68" stroke="#b54237" stroke-width="1.5" stroke-dasharray="4 2"/>
+  <text x="668" y="396" font-size="13.5" font-weight="700" fill="#8f3229">Pass 2：缩至第 k 层单步切 task=&quot;tensor&quot; 锁源头算子</text>
+  <text x="668" y="418" font-size="12" fill="#17211f">配 step:[t] + 成对 scope:[start,end]（或 mix+list），子键同步改 &quot;tensor&quot;</text>
+
+  <!-- Mini Operator Zoom Strip -->
+  <rect x="668" y="432" width="122" height="52" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="729" y="454" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">算子输入</text>
+  <text x="729" y="473" text-anchor="middle" font-size="12" fill="#065f56">余弦 ≈ 1.0</text>
+
+  <line x1="790" y1="458" x2="820" y2="458" stroke="#087f73" stroke-width="2" marker-end="url(#mp-arr-teal)"/>
+
+  <rect x="824" y="432" width="114" height="52" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="881" y="454" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">目标算子</text>
+  <text x="881" y="473" text-anchor="middle" font-size="12" fill="#936300">单层单步 .pt</text>
+
+  <line x1="938" y1="458" x2="968" y2="458" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#mp-arr-red)"/>
+
+  <rect x="972" y="432" width="146" height="52" rx="6" fill="#ffffff" stroke="#b54237" stroke-width="1.5"/>
+  <text x="1045" y="454" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">输出骤降</text>
+  <text x="1045" y="473" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">★ 首错源头算子</text>
+
+  <!-- Dual-Side Compare Box -->
+  <rect x="668" y="500" width="450" height="110" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="680" y="521" font-size="13" font-weight="700" fill="#3a4f93">双侧比对与三尺联合判据（NPU 待测侧 vs CPU/GPU/Eager 标杆侧）</text>
+  <text x="680" y="544" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">msprobe graph_visualize -tp &lt;NPU&gt; -gp &lt;标杆&gt; -o &lt;out&gt;</text>
+  <text x="680" y="568" font-size="12" fill="#17211f">• 须 L0/mix 产 construct.json，用 TensorBoard 查高亮差值</text>
+  <text x="680" y="592" font-size="12" fill="#4d5652">• 三尺同查：余弦看方向 + 绝对/相对误差防倍乘盲区 + NaN/Inf</text>
+
+  <!-- ROW C: THREE-LAYER TRIAGE AND FOUR-VERSION EVOLUTION BASE (y=674..818) -->
+  <line x1="160" y1="674" x2="160" y2="643" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mp-arr-red)"/>
+
+  <rect x="16" y="674" width="1128" height="144" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="695" font-size="13.5" font-weight="700" fill="#17211f">三级分诊协同与四版本演进基座（先低成本缩圈再离线显微切片 · v0.30.0 → main）</text>
+
+  <!-- Card C1: Runtime Guard -->
+  <rect x="28" y="708" width="264" height="98" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="236" y="714" width="46" height="17" rx="4" fill="#4c65b6"/>
+  <text x="259" y="726.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">线上</text>
+  <text x="40" y="728" font-size="13" font-weight="700" fill="#3a4f93">1 · Runtime Guard</text>
+  <text x="40" y="751" font-size="12" fill="#17211f">v0.32.0rc+ MRV2 在线守卫</text>
+  <text x="40" y="772" font-size="12" fill="#4d5652">拦复读 / 非有限 logits / 投机异常</text>
+  <text x="40" y="793" font-size="12" fill="#4d5652">支持热更新与配额 dump_kv 取证</text>
+
+  <!-- Card C2: batch_invariant -->
+  <rect x="308" y="708" width="264" height="98" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="516" y="714" width="46" height="17" rx="4" fill="#c78300"/>
+  <text x="539" y="726.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">快筛</text>
+  <text x="320" y="728" font-size="13" font-weight="700" fill="#936300">2 · batch_invariant</text>
+  <text x="320" y="751" font-size="12" fill="#17211f">VLLM_BATCH_INVARIANT=1 对照</text>
+  <text x="320" y="772" font-size="12" fill="#4d5652">强制 weight_nz_mode=0</text>
+  <text x="320" y="793" font-size="12" fill="#4d5652">同步关 vllm_ascend_C 须拆开复核</text>
+
+  <!-- Card C3: Red Lines -->
+  <rect x="588" y="708" width="264" height="98" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <rect x="796" y="714" width="46" height="17" rx="4" fill="#b54237"/>
+  <text x="819" y="726.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">红线</text>
+  <text x="600" y="728" font-size="13" font-weight="700" fill="#8f3229">3 · 高频踩坑守卫</text>
+  <text x="600" y="751" font-size="12" fill="#17211f">单卡 rank 留空 [] · 勿填 [0]</text>
+  <text x="600" y="772" font-size="12" fill="#8f3229">v0.30.0+ 须 probe &gt;= v26.2.0</text>
+  <text x="600" y="793" font-size="12" fill="#4d5652">禁在线上高并发节点全量落盘</text>
+
+  <!-- Card C4: Four-Version Evolution -->
+  <rect x="868" y="708" width="264" height="98" rx="7" fill="#ffffff" stroke="#17211f" stroke-width="1.5"/>
+  <rect x="1076" y="714" width="46" height="17" rx="4" fill="#17211f"/>
+  <text x="1099" y="726.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="880" y="728" font-size="13" font-weight="700" fill="#17211f">4 · 四版本演进</text>
+  <text x="880" y="751" font-size="12" fill="#3a4f93">v0.32.0rc 默认 MRV2 + Guard</text>
+  <text x="880" y="772" font-size="12" fill="#4d5652">v0.34.0+ 移除 worker/v1 目录</text>
+  <text x="880" y="793" font-size="12" fill="#4d5652">v0.34.0+ 切 deterministic_level(3)</text>
+</svg>

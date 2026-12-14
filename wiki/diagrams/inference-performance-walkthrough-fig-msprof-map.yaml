@@ -1,0 +1,22 @@
+mode: native-svg
+id: inference-performance-walkthrough-fig-msprof-map
+caption: >-
+  msprof / Ascend PyTorch Profiler 与服务记录的统一时间轴拼接图（教学示意，2.5 px/ms 共享横轴）：用 request_id、step=42 与 rank 垂直对齐客户端 SSE（410→650 ms）、调度与异步交错区、设备执行（430→620 ms），并将 620–650 ms 如实标为待细分区间（服务发送 / 代理转发 / 客户端读取），一眼区分没轮到计算、混合步变长与返回阻塞三类等待。
+size: [900, 510]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L555-L625'
+    symbols:
+      - schedule
+      - token_budget
+      - max_num_scheduled_tokens
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L625-L715'
+    symbols:
+      - step_with_batch_queue
+      - execute_model
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1225-L1260'
+    symbols:
+      - profile
+      - TorchNPUProfilerWrapper
+  - source: 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L629-L690'
+    symbols:
+      - process_outputs

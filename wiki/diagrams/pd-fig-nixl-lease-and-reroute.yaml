@@ -1,0 +1,10 @@
+mode: native-svg
+id: pd-fig-nixl-lease-and-reroute
+caption: >-
+  上游 NIXL 动态租约标尺与跨轮双向复用协议时序图：左栏按比例标出 30 s 初始租约、5 s 心跳与 20 s 续约窗（max(t_expire, t_hb + 20)），并分层对照 P 侧动态租约（30 s）、代理查路记录（450 s 取出即删）与旧 D 侧固定留块（480 s 无心跳）；右栏以旧 D、多轮代理、P、新 D 四角色纵轴生命线与四段阶段色带展开首轮留块、下轮 P 读旧 D、新 D 心跳拉取与读完即释的完整闭环。
+size: [1160, 640]
+pins:
+  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L250-L294
+    symbols: [_kv_lease_duration, decoder_kv_blocks_ttl, remote_blocks_expiry_time]
+  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_scheduler.py#L470-L506
+    symbols: [scheduler_clock, _heartbeat_interval, _stop_heartbeat]

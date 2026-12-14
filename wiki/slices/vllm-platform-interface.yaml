@@ -1,0 +1,66 @@
+pageId: vllm-platform-interface
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本窗口内 NPUPlatform 始终保持外部硬件插件（OOT / npu）身份、HardwareProfile 自动选 Worker 与守卫式总显存查询；核心演进在于上游 Platform 基类由 84 方法持续扩至 95 方法，v0.32.0rc 起昇腾为注意力后端补上 kv_cache_dtype 校核并在配置入口同步 MRV2 参数，v0.34.0 起彻底收敛至统一模型运行器校验并将外部插件探测异常由 debug 升级为 warning。
+matrix:
+  - aspect: 上游 Platform 类体方法数与引用规模
+    cells:
+      releases/v0.30.0: "基类 84 个方法（`interface.py#L134-L1337`）；`vllm/` 下 `current_platform.` 引用 1,498 行 / 496 文件"
+      releases/v0.32.0rc: "基类扩至 89 个方法；引用 1,634 行 / 536 文件 [C1]"
+      releases/v0.34.0: "基类扩至 93 个方法；引用 1,918 行 / 645 文件 [C5]"
+      main: "基类扩至 95 个方法；引用 1,976 行 / 654 文件 [C7]"
+  - aspect: 当前平台仲裁与探测异常日志级别
+    cells:
+      releases/v0.30.0: "支持 `VLLM_TARGET_DEVICE=\"cpu\"` 直通（含 `ZenCpuPlatform`）；内置与外部插件探测异常均记 `debug`"
+      releases/v0.32.0rc: "延续显式 CPU 直通与全量 `debug` 探测日志"
+      releases/v0.34.0: "内置候选探测异常维持 `debug`，外部硬件插件探测异常升级为 `logger.warning` 显式告警 [C4]"
+      main: "延续显式 CPU 直通与外部插件 `logger.warning` 告警"
+  - aspect: 平台配置校验与上游后置运行器校验
+    cells:
+      releases/v0.30.0: "`check_and_update_config` 走 7 步辅助流水线；上游后置分流 `_validate_v2_model_runner` / `_validate_v1_model_runner`（非标准补丁档案由补丁跳过 V2 校验）"
+      releases/v0.32.0rc: "配置入口新增 `apply_v2_model_runner_config_patch()` 与 `sync_v2_extra_kwargs(vllm_config)` 以承接默认 MRV2 切换；上游仍保留 V2/V1 双校验分支 [C3]"
+      releases/v0.34.0: "MRV1 移除后不再保留 V2 补丁桥接，上游收口为统一 `_validate_model_runner()`；昇腾入口新增 `_normalize_sleep_backend` 与 `compress_ratios` 恢复"
+      main: "延续统一 `_validate_model_runner()` 与 `_normalize_sleep_backend` / `compress_ratios` 入口"
+  - aspect: 守卫式总显存查询与默认预算回退档
+    cells:
+      releases/v0.30.0: "`torch.npu` 未初始化抛 `NotImplementedError`，初始化后读 `torch.npu.mem_get_info`；上游早期捕错落三档表 `else` 小档（API 服务默认 2,048）"
+      releases/v0.32.0rc: "延续守卫式查询与三档默认预算回退 [C2]"
+      releases/v0.34.0: "上游三档表新增 GB10（算力版本 12.1）降小档判定，未初始化查询失败仍回落 `else` 小档（API 服务 2,048）[C6]"
+      main: "延续守卫式查询与含 GB10 判定的三档回退结构 [C8]"
+  - aspect: 通用注意力后端选择与 KV 精度校核
+    cells:
+      releases/v0.30.0: "`get_attn_backend_cls` 按 MLA / 稀疏 / 压缩条件查表返回昇腾后端类路径"
+      releases/v0.32.0rc: "查表返回后，对可导入且自声明 `supported_kv_cache_dtypes` 的后端追加 `supports_kv_cache_dtype` 校验，不兼容直接抛 `ValueError`"
+      releases/v0.34.0: "延续 `supports_kv_cache_dtype` 精准校核（未自声明或导入缺依赖时放行由后续显式报错）"
+      main: "延续相同 `supports_kv_cache_dtype` 校核契约"
+  - aspect: 自动 Worker 选择（`worker_cls="auto"`）
+    cells:
+      releases/v0.30.0: "读取 `HardwareProfile.default_worker_cls`（常规 A2/A3/A5 为 `NPUWorker`），开启 Xlite 且支持标准补丁时切 `XliteWorker`"
+      releases/v0.32.0rc: "延续 `HardwareProfile.default_worker_cls` 与 Xlite 门控分支"
+      releases/v0.34.0: "延续 `HardwareProfile.default_worker_cls` 与 Xlite 门控分支"
+      main: "延续 `HardwareProfile.default_worker_cls` 与 Xlite 门控分支"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，`NPUPlatform.get_attn_backend_cls` 会在后端自声明 `supported_kv_cache_dtypes` 时主动校核 `--kv-cache-dtype`，不兼容组合会提前在启动阶段抛 `ValueError`。
+  - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后，上游彻底移除 V1 模型运行器校验分支并收口为 `_validate_model_runner()`，同时外部硬件插件探测阶段的异常会以 `warning` 级别直接打印，不再静默沉在 `debug` 日志里。
+  - 历史双机异构算例（`GLM-5.3-Flash` `db701c1f` 固定镜像无条件拒答 `get_device_total_memory` 与 `640` 块长豁免）独立归档于 [GLM 昇腾平台与运行器实录](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm@5df63a72:vllm/platforms/interface.py#L137-L1461"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L248-L310"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L574-L600"
+  - "vllm@62d4bc3c:vllm/platforms/__init__.py#L240-L292"
+  - "vllm@62d4bc3c:vllm/platforms/interface.py#L137-L1526"
+  - "vllm@62d4bc3c:vllm/engine/arg_utils.py#L2995-L3035"
+  - "vllm@c410543d:vllm/platforms/interface.py#L137-L1574"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L398-L460"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

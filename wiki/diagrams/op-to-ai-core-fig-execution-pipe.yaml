@@ -1,0 +1,12 @@
+mode: native-svg
+id: op-to-ai-core-fig-execution-pipe
+caption: >-
+  npu_add_rms_norm_bias 从 Python 到 AI Core 的几何流水：上半展示 C++ 预分配三输出（y / rstd / s）与 Host Tiling 将 10 行划为 3+3+3+1 交给 4 个 Vector 核并按可用 UB 生成 tiling key；下半呈现 GM 与片上 UB 间 CopyIn（同时写回残差 s）→ Vector 归约同步缩放 → CopyOut 循环。
+size: [900, 558]
+pins:
+  - source: vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/add_rms_norm_bias_torch_adpt.h#L21-L53
+    symbols: [EXEC_NPU_CMD, aclnnAddRmsNormBias]
+  - source: vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L250-L290
+    symbols: [CalculateBlockParameters, DetermineModeParameters]
+  - source: vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_kernel/add_rms_norm_bias.h#L96-L155
+    symbols: [CopyIn, Compute, CopyOutY]

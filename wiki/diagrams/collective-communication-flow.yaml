@@ -1,0 +1,18 @@
+mode: native-svg
+id: collective-communication-flow
+caption: >-
+  A2 双机部署（TP8/DP2/EP16，每卡 18 专家，SP/共享专家 DP/归约替换未启用）单层 MoE 的两条互斥通信路线与四个通信边界：_select_a2_moe_comm_method 按两组最大执行宽度是否 <= 128 分流——左支 MC2 路线（如 R1 判路时输入 4 行，进入 MC2 后补齐至 8 行）依次经 EP16 dispatch、本地专家计算、EP16 combine、TP8 All-Gather 去补位，再对共享专家单独做 TP8 All-Reduce 后相加；右支 ALLGATHER 路线（如场景 M 6048 行）先做两次 DP2 All-Gather（hidden 与路由分数），本地专家算完经 DP2 Reduce-Scatter 留本组行，叠加共享专家部分和后由一次 TP8 All-Reduce 统一合齐。
+size: [900, 620]
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/ascend_forward_context.py#L202-L252
+    symbols: [_select_a2_moe_comm_method]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/prepare_finalize.py#L193-L227
+    symbols: [finalize]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/prepare_finalize.py#L440-L469
+    symbols: [all_gather]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/prepare_finalize.py#L543-L560
+    symbols: [reduce_scatter]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/fused_moe_0_23_0.py#L663-L719
+    symbols: [shared_forward_impl, tensor_model_parallel_all_reduce]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/register_custom_ops.py#L157-L167
+    symbols: [_maybe_all_reduce_tensor_model_parallel_impl]

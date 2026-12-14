@@ -1,0 +1,9 @@
+mode: native-svg
+id: op-to-ai-core-intuition
+caption: >-
+  算子在 AI Core 内的硬件单元分工与张量数值流转：上半主轨展示矩阵乘与激活融合算子——1×2 输入 [1,2] 乘 2×2 权重 [[1,-1],[2,0]] 先经 Cube 矩阵单元算出中间结果 [5,-1]，再交 Vector 向量单元执行逐元素 ReLU 得 [5,0]；下半旁轨对照纯向量的 RMSNorm——输入 [3,4] 在 Vector 内完成整行归约求尺度与逐元素缩放产出同宽输出，全程不经过 Cube。
+size: [900, 480]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L332-L355'
+    symbols:
+      - npu_grouped_matmul_swiglu_quant

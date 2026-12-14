@@ -1,0 +1,36 @@
+mode: native-svg
+id: inference-correctness-troubleshooting-fig-triage-funnel
+caption: >-
+  输出异常六步二分隔离与取证决策全景（v0.30.0 主基线 → v0.32.0rc+ 线上守卫）：上区为步骤 1 输入词元编号对齐（safe_apply_chat_template 与 return_dict=False）和步骤 2 贪心锁首次分歧（temperature < 1e-5、同截原始 logits 与后处理分数），并在右侧设两处提前拦停出口（输入层修复与反分词/解析器排查）；中区为步骤 3–4 五路单变量受控隔离矩阵（--enforce-eager 关静态图、--no-enable-prefix-caching 关前缀缓存、VLLM_BATCH_INVARIANT 批不变、拆分 TP/EP 并行与量化变量、PD 跨机双时点核对）；下区按离线稳定复现与线上偶发分流至步骤 5A MSProbe 逐层二分（L1 statistics → tensor）与步骤 5B v0.32.0rc+ 二代运行器 Runtime Guard（token_repeat / logits_finite / spec_acceptance 与递增水位 dump_kv），并收束于步骤 6 生产回切复验与跨版本红线。
+size: [1160, 828]
+pins:
+  - source: 'vllm@ced6857a:vllm/renderers/hf.py#L753-L868'
+    symbols:
+      - safe_apply_chat_template
+      - return_dict
+  - source: 'vllm@ced6857a:vllm/v1/sample/sampler.py#L240-L310'
+    symbols:
+      - sample
+      - greedy_sample
+  - source: 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L130-L170'
+    symbols:
+      - tool_parser
+      - reasoning_parser
+  - source: 'vllm@ced6857a:vllm/v1/engine/detokenizer.py#L80-L165'
+    symbols:
+      - stop_buffer_length
+      - min_tokens
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L68-L189'
+    symbols:
+      - enable_batch_invariant_mode
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/batch_invariant.py#L135-L175'
+    symbols:
+      - set_deterministic_level
+      - npu_add_rms_norm
+  - source: 'vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_guard/hooks.py#L55-L155'
+    symbols:
+      - runtime_guard_step
+      - runtime_guard_sample_tokens
+  - source: 'vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_guard/detector/manager.py#L55-L95'
+    symbols:
+      - DetectorManager

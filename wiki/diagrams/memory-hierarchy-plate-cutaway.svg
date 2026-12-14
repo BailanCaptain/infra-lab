@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" role="img" aria-label="大模型推理五级存储层级立体拆解图" font-family="var(--font-sans)">
+  <title>大模型推理五级存储层级立体拆解图</title>
+  <desc>is_pin_memory_available, load_model, AscendDeviceType</desc>
+
+  <image href="./wiki-illustrations/memory-hierarchy-cutaway.webp" x="131" y="165" width="638" height="278" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- Leader lines -->
+  <g fill="none" stroke-width="1.6">
+    <line x1="131" y1="112" x2="190" y2="236" stroke="#66716d"/>
+    <line x1="486" y1="112" x2="486" y2="262" stroke="#c78300"/>
+    <line x1="794" y1="112" x2="716" y2="354" stroke="#087f73"/>
+    <line x1="255" y1="498" x2="274" y2="326" stroke="#4c65b6"/>
+    <line x1="433" y1="498" x2="384" y2="314" stroke="#087f73"/>
+    <polyline points="690,498 690,455 616,455 616,326" stroke="#9a4b86"/>
+  </g>
+
+  <!-- Target dots -->
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="190" cy="236" r="5.5" stroke="#66716d"/>
+    <circle cx="486" cy="262" r="5.5" stroke="#c78300"/>
+    <circle cx="716" cy="354" r="5.5" stroke="#087f73"/>
+    <circle cx="274" cy="326" r="5.5" stroke="#4c65b6"/>
+    <circle cx="384" cy="314" r="5.5" stroke="#087f73"/>
+    <circle cx="616" cy="326" r="5.5" stroke="#9a4b86"/>
+  </g>
+  <circle cx="190" cy="236" r="2.5" fill="#66716d"/>
+  <circle cx="486" cy="262" r="2.5" fill="#c78300"/>
+  <circle cx="716" cy="354" r="2.5" fill="#087f73"/>
+  <circle cx="274" cy="326" r="2.5" fill="#4c65b6"/>
+  <circle cx="384" cy="314" r="2.5" fill="#087f73"/>
+  <circle cx="616" cy="326" r="2.5" fill="#9a4b86"/>
+
+  <!-- Numbered badges -->
+  <g font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <circle cx="27" cy="26" r="7.5" fill="#ffffff" stroke="#66716d" stroke-width="2.2"/>
+    <circle cx="27" cy="26" r="3.2" fill="#66716d"/>
+    <circle cx="329" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="329" cy="26" r="3.2" fill="#c78300"/>
+    <circle cx="625" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="625" cy="26" r="3.2" fill="#087f73"/>
+    <circle cx="27" cy="520" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="27" cy="520" r="3.2" fill="#4c65b6"/>
+    <circle cx="329" cy="520" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="329" cy="520" r="3.2" fill="#087f73"/>
+    <circle cx="625" cy="520" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+    <circle cx="625" cy="520" r="3.2" fill="#9a4b86"/>
+  </g>
+
+  <!-- Titles -->
+  <g font-size="15" font-weight="700" fill="#17211f">
+    <text x="44" y="31">持久化盘 (NVMe SSD)</text>
+    <text x="346" y="31">3D 堆叠显存 (HBM · GM)</text>
+    <text x="642" y="31">核内缓冲与计算阵 (SRAM)</text>
+    <text x="44" y="525">主机内存 (Host DDR DRAM)</text>
+    <text x="346" y="525">跨总线搬运 (PCIe DMA)</text>
+    <text x="642" y="525">片上共享缓存 (L2 Cache)</text>
+  </g>
+
+  <!-- Subtitles -->
+  <g font-size="13" fill="#4d5652">
+    <text x="44" y="55">存放 safetensors 权重冷源与日志</text>
+    <text x="44" y="77">容量 TB–PB 级，微秒级块设备 I/O</text>
+    <text x="44" y="99" fill="#66716d">启动时经系统页缓存读入主机内存</text>
+
+    <text x="346" y="55">硅中介层 + 硅通孔堆叠，1024-bit</text>
+    <text x="346" y="77">单卡 64–180 GB，带宽 1.6–8 TB/s</text>
+    <text x="346" y="99" fill="#936300">解码读权重与 KV 缓存的主战场</text>
+
+    <text x="642" y="55">核内 L1/UB 紧贴矩阵与向量核</text>
+    <text x="642" y="77">容量数百 KB/核，延迟仅 1–数周期</text>
+    <text x="642" y="99" fill="#065f56">软件按分块(Tile)显式双缓冲搬运</text>
+
+    <text x="44" y="549">64-bit/通道，整机 512 GB–2 TB+</text>
+    <text x="44" y="571">承担权重中转、分词与 CPU KV 卸载</text>
+    <text x="44" y="593" fill="#3a4f93">跨 NUMA 访问会拉低有效带宽</text>
+
+    <text x="346" y="549">Gen4×16 ~31.5 / Gen5×16 ~63 GB/s</text>
+    <text x="346" y="571">开启 <tspan font-family="var(--font-mono)" font-weight="700">pin_memory</tspan> 省一次 CPU 拷贝</text>
+    <text x="346" y="593" fill="#065f56">比 HBM 慢 25–100×，忌热路径搬权重</text>
+
+    <text x="642" y="549">硬件自动管理的数十–百 MB SRAM</text>
+    <text x="642" y="571">昇腾 950 全芯片 128 MB，H100 50 MB</text>
+    <text x="642" y="593" fill="#7a3a6a">吸收跨核共享权重与热门块重复读</text>
+  </g>
+</svg>

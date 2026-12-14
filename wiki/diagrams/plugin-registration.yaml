@@ -1,0 +1,30 @@
+layout: figure
+id: plugin-registration
+caption: 装包时写入的扩展清单在启动期被按组名读出：平台组只交回昇腾平台类的路径字符串，选中后再导入；通用组当场逐个执行四个登记函数。两组之间没有固定先后，任一通用函数抛错都会直接中断启动。
+size: [880, 420]
+items:
+  - { at: [20, 168], size: [164, 76], text: 包里的扩展清单, sub: 安装元数据入口点, tone: control }
+  - { at: [226, 168], size: [176, 76], text: 按组名去问谁登记了, sub: 读安装元数据, tone: control }
+  - { at: [446, 62], size: [188, 76], text: 平台组（1 个入口）, sub: 交回平台类路径字符串, tone: control }
+  - { at: [446, 274], size: [188, 76], text: 通用组（4 个入口）, sub: 当场执行登记函数, tone: weight }
+  - { at: [678, 62], size: [182, 76], text: 当前硬件平台, sub: 昇腾 NPUPlatform 对象, tone: control }
+  - { at: [678, 274], size: [182, 76], text: 引擎内部注册表, sub: 架构名、连接器与加载器, tone: weight }
+links:
+  - { from: [184, 206], to: [226, 206], tone: control }
+  - { from: [402, 206], to: [446, 100], via: [[424, 206], [424, 100]], tone: control }
+  - { from: [402, 206], to: [446, 312], via: [[424, 206], [424, 312]], tone: weight }
+  - { from: [634, 100], to: [678, 100], tone: control }
+  - { from: [634, 312], to: [678, 312], tone: weight }
+texts:
+  - { at: [20, 32], text: 装包那一刻清单就写好了，启动时才被读取并执行, size: 15, strong: true }
+  - { at: [446, 46], text: 分支一：决定用哪套硬件平台, size: 13, strong: true }
+  - { at: [446, 258], text: 分支二：登记模型、搬运与采集能力, size: 13, strong: true }
+  - { at: [678, 158], text: 先交路径字符串，选中后再导入, note: true }
+  - { at: [678, 370], text: 逐个执行，抛错会直接中断启动, note: true }
+  - { at: [20, 290], text: 安装时写入清单, size: 13 }
+  - { at: [20, 312], text: 新进程各自扫描, size: 13 }
+  - { at: [20, 402], text: 每个新启动的 Python 进程独立扫描；进程内防重标记不代表全部执行成功, note: true }
+pins:
+  - { source: 'vllm-ascend@c09d3e20:setup.py#L506-L517', symbols: [entry_points] }
+  - { source: 'vllm@ced6857a:vllm/plugins/__init__.py#L36-L91', symbols: [load_plugins_by_group, load_general_plugins] }
+  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/models/__init__.py#L1-L40', symbols: [register_model] }

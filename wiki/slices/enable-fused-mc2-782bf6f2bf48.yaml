@@ -1,0 +1,36 @@
+pageId: enable-fused-mc2-782bf6f2bf48
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  enable_fused_mc2 在 v0.30.0 与 v0.32.0rc 支持 0/1/2 三档（旧环境变量均已退役）；v0.34.0 与 main 新增档位 3（MegaMoE 共享专家融合，仅 Atlas A5 非 Latent-MoE），并将 _MEGA_MOE_SUPPORTED 改为实例字段 self._megamoe_supported。
+matrix:
+  - aspect: 合法整数档位
+    cells:
+      releases/v0.30.0: "`0 / 1 / 2`（`2` 归一为 `1` 并探测 `cann_ops_transformer`）"
+      releases/v0.32.0rc: "同 `v0.30.0`，仅允许 `0 / 1 / 2`（`ascend_config.py#L633`）"
+      releases/v0.34.0: "扩展为 `0 / 1 / 2 / 3`，`=3` 派生 `megamoe_shared_expert_fusion=True`（限 A5）[C3]"
+      main: "同 `v0.34.0`，支持 `0 / 1 / 2 / 3`"
+  - aspect: MegaMoE 支持标记载体
+    cells:
+      releases/v0.30.0: "模块级全局变量 `_MEGA_MOE_SUPPORTED`"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "改为实例字段 `self._megamoe_supported`，遇 SwiGLU 限幅回退时一并清零"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 档位 `3` 仅自 `v0.34.0` 起引入；在 `v0.30.0` 或 `v0.32.0rc` 传 `3` 会直接触发 `ValueError`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L605-L672"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L633-L702"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L715-L798"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L715-L798"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

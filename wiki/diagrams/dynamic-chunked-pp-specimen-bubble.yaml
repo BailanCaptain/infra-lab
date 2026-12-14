@@ -1,0 +1,11 @@
+mode: native-svg
+id: dynamic-chunked-pp-specimen-bubble
+caption: "每条请求从相同时间目标反解块长，平滑并取整后再考虑下限、块对齐与剩余位置数。历史批次拟合的常数项按请求数累计。"
+size: [900, 274]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/core/profiling_chunk_predictor.py#L166-L205'
+    symbols: ['fit_chunk', 'nnls', 'quadratic_chunk_a', 'linear_chunk_b', 'constant_chunk_c']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1386-L1407'
+    symbols: ['ProfilingChunkAsyncScheduler', 'ProfilingChunkScheduler', 'BatchJobAwareScheduler']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L711-L735'
+    symbols: ['profiling_chunk_config', 'min_chunk', 'pipeline_parallel_size', 'enable_balance_scheduling']

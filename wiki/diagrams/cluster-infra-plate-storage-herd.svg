@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 665" width="900" height="665" role="img" aria-label="单出口NAS惊群堵车对比并行存储与实例快载破冰图" font-family="var(--font-sans)">
+  <title>单出口 NAS 惊群效应 vs 并行条带存储与实例间快载</title>
+  <desc>register_netloader, load_model</desc>
+
+  <image href="./wiki-illustrations/cluster-storage-herd-scene.webp" x="62" y="138" width="777" height="358" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- Leader lines -->
+  <g fill="none" stroke-width="1.6">
+    <line x1="349" y1="108" x2="349" y2="212" stroke="#b54237"/>
+    <line x1="616" y1="108" x2="616" y2="212" stroke="#4c65b6"/>
+    <line x1="256" y1="538" x2="256" y2="338" stroke="#b54237"/>
+    <path d="M 455 538 V 514 H 626 V 344" stroke="#c78300"/>
+    <line x1="736" y1="538" x2="736" y2="286" stroke="#087f73"/>
+  </g>
+
+  <!-- Target dots -->
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="349" cy="212" r="5.5" stroke="#b54237"/>
+    <circle cx="616" cy="212" r="5.5" stroke="#4c65b6"/>
+    <circle cx="256" cy="338" r="5.5" stroke="#b54237"/>
+    <circle cx="626" cy="344" r="5.5" stroke="#c78300"/>
+    <circle cx="736" cy="286" r="5.5" stroke="#087f73"/>
+  </g>
+  <circle cx="349" cy="212" r="2.5" fill="#b54237"/>
+  <circle cx="616" cy="212" r="2.5" fill="#4c65b6"/>
+  <circle cx="256" cy="338" r="2.5" fill="#b54237"/>
+  <circle cx="626" cy="344" r="2.5" fill="#c78300"/>
+  <circle cx="736" cy="286" r="2.5" fill="#087f73"/>
+
+  <!-- Numbered badges -->
+  <g font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <circle cx="121" cy="26" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
+    <circle cx="121" cy="26" r="3.2" fill="#b54237"/>
+    <circle cx="487" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="487" cy="26" r="3.2" fill="#4c65b6"/>
+    <circle cx="27" cy="560" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
+    <circle cx="27" cy="560" r="3.2" fill="#b54237"/>
+    <circle cx="313" cy="560" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="313" cy="560" r="3.2" fill="#c78300"/>
+    <circle cx="599" cy="560" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="599" cy="560" r="3.2" fill="#087f73"/>
+  </g>
+
+  <!-- Titles -->
+  <g font-size="15" font-weight="700" fill="#17211f">
+    <text x="138" y="31">单网关网络存储 NAS（出口打满告警）</text>
+    <text x="504" y="31">多存储节点条带仓库（并行文件 / 3FS）</text>
+    <text x="44" y="565">百节点惊群排队（独木桥阻塞）</text>
+    <text x="330" y="565">多车道并发读盘（带宽线性叠加）</text>
+    <text x="616" y="565">热实例快载 (NetLoader / RFork)</text>
+  </g>
+
+  <!-- Subtitles -->
+  <g font-size="13" fill="#4d5652">
+    <text x="138" y="55">所有节点挤同一个共享存储 NFS 出口</text>
+    <text x="138" y="77">元数据锁与网关带宽先见顶，触发重传</text>
+    <text x="138" y="99" fill="#8f3229">单机 14 s 的加载，64 机并发拖到 15 分钟</text>
+
+    <text x="504" y="55">把同一个权重文件切块条带分布到多台存储机</text>
+    <text x="504" y="77">客户端经远程直存 RDMA 并发拉取数据</text>
+    <text x="504" y="99" fill="#3a4f93">存储加节点，集群聚合读吞吐随之线性放大</text>
+
+    <text x="44" y="589">扩容或滚动发版同时拉起几十个 Pod</text>
+    <text x="44" y="611">容器启动探针 startupProbe 超时误杀重拉</text>
+    <text x="44" y="633" fill="#8f3229">陷入「超时重启 → 再抢盘」雪崩循环</text>
+
+    <text x="330" y="589">并行存储或预热到本地多盘固态阵列</text>
+    <text x="330" y="611">每台推理节点各占独立读取通道</text>
+    <text x="330" y="633" fill="#936300">大并发冷启动仍可压在数十秒内</text>
+
+    <text x="616" y="589">已热实例直接走高速网把显存权重传给新实例</text>
+    <text x="616" y="611">完全绕过共享存储与磁盘反序列化</text>
+    <text x="616" y="633" fill="#065f56">弹性扩容按秒级就绪（详见专页）</text>
+  </g>
+</svg>

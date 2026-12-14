@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 570" width="900" height="570" role="img" aria-label="RFork 张量布局双路径与共享采集内核、运行期排除名单对照图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>RFork 张量布局双路径与采集范围对照：上栏按量化、权重分形排布开关与硬件强制分形策略三条件分流「先转好布局再借权重」与「先借权重再做后处理」两条路径；下栏对比共享内核两阶段最短路径采集涵盖的派生属性与三项运行期排除名单。</title>
+  <desc>关联源码符号：_requires_processed_layout_transfer, process_weights_after_loading, synchronize, _RUNTIME_ONLY_TENSOR_NAMES, collect_transferable_tensors, weight_state.py</desc>
+  <defs>
+    <marker id="ly-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
+    </marker>
+    <marker id="ly-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
+    </marker>
+    <marker id="ly-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="ly-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <!-- 区域 1：三条件判据分流两条布局路径 -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">① 三个条件决定后处理放在「从源卡直读」之前还是之后（两条路都从源卡显存读权重）</text>
+
+  <!-- 左侧三条件判据盒 -->
+  <rect x="16" y="54" width="216" height="198" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="30" y="79" font-size="14.5" font-weight="700" fill="#3a4f93">三条件满足任一项？</text>
+  <text x="30" y="106" font-size="13.5" font-weight="700" fill="#17211f">1. 模型开启了量化</text>
+  <text x="42" y="125" font-size="12.5" fill="#4d5652">例如 8 位整数量化权重</text>
+  <text x="30" y="152" font-size="13.5" font-weight="700" fill="#17211f">2. 权重分形开关配为 2</text>
+  <text x="42" y="171" font-size="12.5" fill="#4d5652">浮点权重也会转分形排布</text>
+  <text x="30" y="198" font-size="13.5" font-weight="700" fill="#17211f">3. 昇腾硬件强制分形</text>
+  <text x="42" y="217" font-size="12.5" fill="#4d5652">芯片策略要求权重用分形</text>
+  <text x="30" y="242" font-size="12.5" font-weight="700" fill="#3a4f93">结构摘要兜底，两端必同</text>
+
+  <!-- 上支路：先转好布局再借权重 (任一成立) -->
+  <path d="M 232 100 L 288 100" fill="none" stroke="#c78300" stroke-width="1.8" marker-end="url(#ly-arr-amber)"/>
+  <text x="260" y="90" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">是</text>
+
+  <rect x="290" y="50" width="594" height="96" rx="7" fill="#fff4cf" fill-opacity="0.55" stroke="#c78300" stroke-width="1.4"/>
+  <text x="304" y="72" font-size="14" font-weight="700" fill="#936300">先转好布局再借权重（量化模型、分形排布模型均走此路）</text>
+
+  <rect x="304" y="82" width="184" height="54" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="396" y="104" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">空壳跑后处理 + 等同步</text>
+  <text x="396" y="124" text-anchor="middle" font-size="12.5" fill="#4d5652">先造最终形状、分形与派生位</text>
+
+  <line x1="488" y1="109" x2="510" y2="109" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#ly-arr-plum)"/>
+
+  <rect x="512" y="82" width="166" height="54" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="595" y="104" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">预登记 + 从源直读</text>
+  <text x="595" y="124" text-anchor="middle" font-size="12.5" fill="#4d5652">连普通公开属性一起扫齐</text>
+
+  <line x1="678" y1="109" x2="700" y2="109" stroke="#087f73" stroke-width="1.6" marker-end="url(#ly-arr-teal)"/>
+
+  <rect x="702" y="82" width="170" height="54" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="787" y="104" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">沿用登记当新源实例</text>
+  <text x="787" y="124" text-anchor="middle" font-size="12.5" fill="#4d5652">按需补刷宿主量化标量</text>
+
+  <!-- 下支路：先借权重再做后处理 (全不成立) -->
+  <path d="M 232 206 L 288 206" fill="none" stroke="#4d5652" stroke-width="1.8" marker-end="url(#ly-arr-ink)"/>
+  <text x="260" y="196" text-anchor="middle" font-size="13.5" font-weight="700" fill="#4d5652">全否</text>
+
+  <rect x="290" y="160" width="594" height="96" rx="7" fill="#ece9df" fill-opacity="0.7" stroke="#66716d" stroke-width="1.4"/>
+  <text x="304" y="182" font-size="14" font-weight="700" fill="#17211f">先借权重再做后处理（不保证源卡里仍是原始磁盘形状）</text>
+
+  <rect x="304" y="192" width="184" height="54" rx="5" fill="#f5f3ec" stroke="#66716d" stroke-width="1.3"/>
+  <text x="396" y="214" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">搭空骨架 → 登记显存</text>
+  <text x="396" y="234" text-anchor="middle" font-size="12.5" fill="#4d5652">扫参数表、缓冲区与算子对象</text>
+
+  <line x1="488" y1="219" x2="510" y2="219" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#ly-arr-plum)"/>
+
+  <rect x="512" y="192" width="166" height="54" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="595" y="214" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">按需改视图 + 直读</text>
+  <text x="595" y="234" text-anchor="middle" font-size="12.5" fill="#4d5652">元素数相同时改形状接转置</text>
+
+  <line x1="678" y1="219" x2="700" y2="219" stroke="#c78300" stroke-width="1.6" marker-end="url(#ly-arr-amber)"/>
+
+  <rect x="702" y="192" width="170" height="54" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="787" y="214" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">补跑后处理 · 重登显存</text>
+  <text x="787" y="234" text-anchor="middle" font-size="12.5" fill="#4d5652">跳过未量化专家层重复转置</text>
+
+  <!-- 分隔线 -->
+  <line x1="16" y1="278" x2="884" y2="278" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- 区域 2：采集范围 vs 3 项运行期排除 -->
+  <text x="16" y="306" font-size="16" font-weight="700" fill="#17211f">② 要搬的张量不只在参数表里，而本机临时工作区绝不从源卡搬</text>
+
+  <!-- 左侧：进清单的三类张量 -->
+  <rect x="16" y="324" width="466" height="226" rx="7" fill="#ddf4ef" fill-opacity="0.55" stroke="#087f73" stroke-width="1.4"/>
+  <text x="32" y="350" font-size="14" font-weight="700" fill="#065f56">✓ 共享内核两阶段最短路径扫齐（同地址去重、同名必一致）</text>
+
+  <rect x="32" y="366" width="206" height="68" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="44" y="390" font-size="13.5" font-weight="700" fill="#17211f">1. 参数表与普通缓冲区</text>
+  <text x="44" y="414" font-size="12.5" fill="#4d5652">两条布局路径都会优先扫描</text>
+
+  <rect x="252" y="366" width="214" height="68" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="264" y="390" font-size="13.5" font-weight="700" fill="#17211f">2. 算子实现对象下属性</text>
+  <text x="264" y="414" font-size="12.5" fill="#065f56">如潜在注意力拆出的上投影</text>
+
+  <rect x="32" y="446" width="434" height="88" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="44" y="470" font-size="13.5" font-weight="700" fill="#936300">3. 其他模块公开属性（仅「先转后借」路径扫描）</text>
+  <text x="44" y="494" font-size="12.5" fill="#17211f">捕获量化专家后处理新建的 32 位浮点缩放副本等派生权重；</text>
+  <text x="44" y="518" font-size="12.5" fill="#4d5652">跳过占位张量、空张量与非昇腾显存张量（本地已载宿主表除外）</text>
+
+  <!-- 右侧：3 项运行期排除名单 -->
+  <rect x="502" y="324" width="382" height="226" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="518" y="350" font-size="14" font-weight="700" fill="#8f3229">✗ 运行期本机工作区排除名单（写死 3 项）</text>
+  <text x="518" y="374" font-size="12.5" fill="#4d5652">按属性名末段切断分支，无论挂在属性、缓冲或算子下：</text>
+
+  <rect x="518" y="388" width="350" height="44" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="530" y="415" font-size="13" font-weight="700" fill="#8f3229">稀疏注意力前 k 项下标暂存区</text>
+  <text x="856" y="415" text-anchor="end" font-size="12.5" fill="#4d5652">随批上限变化</text>
+
+  <rect x="518" y="440" width="350" height="44" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="530" y="467" font-size="13" font-weight="700" fill="#8f3229">旋转位置编码派生的余弦 / 正弦缓存</text>
+  <text x="856" y="467" text-anchor="end" font-size="12.5" fill="#4d5652">各机本地派生</text>
+
+  <text x="518" y="510" font-size="13" font-weight="700" fill="#8f3229">测试样例（批上限 2048 对 4096）：工作区差 16 MiB</text>
+  <text x="518" y="532" font-size="12.5" fill="#4d5652">不排除必报形状不匹配；新增临时区仍须逐项加入名单</text>
+</svg>

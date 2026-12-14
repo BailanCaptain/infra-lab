@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420" width="900" height="420" role="img" aria-label="新实例 B 的权重有两条来路。① B 先建好空模型、开好放权重的显存空位，再向外部协调器（Planner）借一个身份相同、正在服务的源实例（这里是 A，即 Seed），拿到防误删租约（Lease）和 A 的位置；② B 按显存地址把 A 的权重字节直接读进自己的空位，绕过共享磁盘，协调器也不经手权重；读完后 B 在后台归还租约，确认收回后可尝试发布为新源实例；③ 没借到或中途出错时，先停本机元数据服务、注销已登记显存，双门均通过才从共享磁盘默认加载；任一清理失败则保活旧存储并报错，租约暂未归还本身不阻止回退。A 首次冷启动也是从磁盘加载。格子数为示意。">
+  <title>新实例 B 的权重有两条来路。① B 先建好空模型、开好放权重的显存空位，再向外部协调器（Planner）借一个身份相同、正在服务的源实例（这里是 A，即 Seed），拿到防误删租约（Lease）和 A 的位置；② B 按显存地址把 A 的权重字节直接读进自己的空位，绕过共享磁盘，协调器也不经手权重；读完后 B 在后台归还租约，确认收回后可尝试发布为新源实例；③ 没借到或中途出错时，先停本机元数据服务、注销已登记显存，双门均通过才从共享磁盘默认加载；任一清理失败则保活旧存储并报错，租约暂未归还本身不阻止回退。A 首次冷启动也是从磁盘加载。格子数为示意。</title>
+  <defs><marker id="rfork-two-paths-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="rfork-two-paths-ah-weight" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-weight, #c78300)"/></marker><marker id="rfork-two-paths-ah-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-danger, #b54237)"/></marker><marker id="rfork-two-paths-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker></defs>
+  <rect x="20" y="80" width="270" height="240" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="68" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">源实例 A · 已在服务（Seed）</text>
+  <rect x="610" y="80" width="270" height="240" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="626" y="68" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">新实例 B · 正在扩容启动</text>
+  <path d="M292 124 L346 124" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-two-paths-ah-control)"/>
+  <path d="M608 124 L554 124" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-two-paths-ah-control)"/>
+  <path d="M244 227 L628 227" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#rfork-two-paths-ah-weight)"/>
+  <path d="M554 376 L745 376 L745 322" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-two-paths-ah-danger)"/>
+  <path d="M346 376 L155 376 L155 322" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-two-paths-ah-ink)"/>
+  <rect x="44" y="170" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="94" y="170" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="144" y="170" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="194" y="170" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="44" y="210" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="94" y="210" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="144" y="210" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="194" y="210" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="44" y="250" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="94" y="250" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="144" y="250" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="194" y="250" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="634" y="170" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="684" y="170" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="734" y="170" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="784" y="170" width="44" height="34" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="634" y="210" width="44" height="34" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="684" y="210" width="44" height="34" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="734" y="210" width="44" height="34" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="784" y="210" width="44" height="34" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="634" y="250" width="44" height="34" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="684" y="250" width="44" height="34" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="734" y="250" width="44" height="34" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="784" y="250" width="44" height="34" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="348" y="96" width="204" height="56" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="450" y="120" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">协调器（Planner）</text>
+  <text x="450" y="139" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">身份配对 · 发防误删租约</text>
+  <rect x="348" y="350" width="204" height="52" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="450" y="372" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">共享磁盘权重文件</text>
+  <text x="450" y="391" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">默认读盘加载路径</text>
+  <text x="44" y="160" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">NPU 高带宽显存里已就绪的权重</text>
+  <text x="634" y="160" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">先建空模型、开好显存空位</text>
+  <text x="319" y="113" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">登记</text>
+  <text x="581" y="113" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">① 借</text>
+  <text x="436" y="214" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#936300" text-anchor="middle">② 跨卡按地址直读权重字节</text>
+  <text x="745" y="304" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">读完还租约后 B 也可当新源</text>
+  <text x="600" y="400" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="#8f3229">③ 停服务且注销显存才回退</text>
+  <text x="300" y="400" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="end" font-style="italic">A 首次冷启动也从磁盘读</text>
+</svg>

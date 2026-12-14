@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 280" width="900" height="280" role="img" aria-label="双 DP 组稠密休眠与 MoE 陪跑时间线及 16 步停机刻度图" font-family="var(--font-sans)">
+  <title>DP 双组时间线（DP0 有请求，DP1 空闲）：稠密休眠 vs MoE 陪跑与 16 步停机刻度</title>
+  <desc>展示两个 DP 组的时间线：DP0 跑请求、DP1 空闲，对比稠密组全程休眠与 MoE 组唤醒跑 dummy batch 陪跑，并标明首步及每 dp_sync_interval=16 步的全局停机检查刻度。</desc>
+
+  <rect x="0" y="0" width="900" height="280" fill="#fbfaf6"/>
+  <text x="16" y="28" font-size="15.5" font-weight="700" fill="#17211f">双数据并行 DP 组时间线（DP0 有请求，DP1 空闲）：稠密休眠 vs 混合专家 MoE 陪跑与 16 步刻度</text>
+
+  <rect x="14" y="42" width="872" height="222" rx="10" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.3"/>
+
+  <!-- Time Axis & Stop Check Ticks (Step 1, Step 16, Step 32) -->
+  <text x="92" y="69" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">全局停机刻度</text>
+  <line x1="166" y1="74" x2="872" y2="74" stroke="#b8bcb5" stroke-width="1.3"/>
+  <g stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="3 3">
+    <line x1="210" y1="74" x2="210" y2="218"/>
+    <line x1="510" y1="74" x2="510" y2="218"/>
+    <line x1="794" y1="74" x2="794" y2="218"/>
+  </g>
+  <text x="210" y="66" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">第 1 步核停机</text>
+  <text x="360" y="66" text-anchor="middle" font-size="12" fill="#66716d">第 2..15 步波次内免检</text>
+  <text x="510" y="66" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">第 16 步核停机</text>
+  <text x="652" y="66" text-anchor="middle" font-size="12" fill="#66716d">第 20 步本地完</text>
+  <text x="794" y="66" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">第 32 步核完停波</text>
+
+  <!-- Lane 1: Active DP0 -->
+  <rect x="26" y="86" width="132" height="34" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="92" y="108" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">DP0（有请求）</text>
+  <rect x="166" y="86" width="496" height="34" rx="6" fill="#b8efe4" stroke="#087f73" stroke-width="1.3"/>
+  <text x="414" y="108" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">第 1..20 步正常执行示例请求 A（第 20 步完成吐字）</text>
+  <rect x="666" y="86" width="128" height="34" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1" stroke-dasharray="4 2"/>
+  <text x="730" y="108" text-anchor="middle" font-size="12" fill="#7a3a6a">尾跑等第 32 步</text>
+  <rect x="798" y="86" width="74" height="34" rx="6" fill="#ece9df" stroke="#b8bcb5"/>
+  <text x="835" y="108" text-anchor="middle" font-size="12" fill="#66716d">休眠</text>
+
+  <!-- Lane 2: Idle DP1 (Dense) -->
+  <rect x="26" y="132" width="132" height="34" rx="6" fill="#ece9df" stroke="#8c8577" stroke-width="1.2"/>
+  <text x="92" y="154" text-anchor="middle" font-size="12" font-weight="700" fill="#4d5652">DP1 · 稠密模型</text>
+  <rect x="166" y="132" width="706" height="34" rx="6" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="5 3"/>
+  <text x="519" y="154" text-anchor="middle" font-size="12" fill="#66716d">各组独立持有完整权重且无跨组通信 → 空闲 DP1 全程休眠（零陪跑开销）</text>
+
+  <!-- Lane 3: Idle DP1 (MoE) -->
+  <rect x="26" y="178" width="132" height="36" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="92" y="201" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">DP1 · MoE 模型</text>
+  <rect x="166" y="178" width="628" height="36" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="480" y="201" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">唤醒入场跑占位批(dummy batch)陪跑（替 DP0 算本组专家 + 参与每层跨组通信）</text>
+  <rect x="798" y="178" width="74" height="36" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="835" y="201" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">停波</text>
+
+  <text x="26" y="244" font-size="12" fill="#17211f">刻度与补齐：v0.30.0 由 _has_global_unfinished_reqs 在首步及每 dp_sync_interval=16 步调 sync_dp_state；按 max_tokens_across_dp 条件补齐。</text>
+</svg>

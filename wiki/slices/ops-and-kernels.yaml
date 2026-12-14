@@ -1,0 +1,68 @@
+pageId: ops-and-kernels
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本均保持三道独立算子关卡（OOT 类替换、CustomOp 方法绑定、enable_custom_op 扩展门控）与 vLLM IR 优先级契约；主要演进在 v0.34.0 与 main 恢复了 Ascend 950（A5）的 RUNTIME_CUSTOM_OPS 能力与 AscendRMSNorm 带残差分支的 torch_npu 回退，同时 AscendGemmaRMSNorm 带残差路径改直调 torch_npu.npu_add_rms_norm。
+matrix:
+  - aspect: 上游 CustomOp / PluggableLayer 与 custom_ops 校验
+    cells:
+      releases/v0.30.0: "`PluggableLayer` 换整类、`CustomOp` 选方法；拒绝空串/仅符号项与重复默认模式，冲突抛 `ValueError` [C1]"
+      releases/v0.32.0rc: "延续校验与默认补齐规则（`VLLM_COMPILE` + `inductor` 补 `none`，其余补 `all`）"
+      releases/v0.34.0: "延续同一类替换与配置校验契约"
+      main: "同 `v0.34.0` [C13]"
+  - aspect: 上游 IR 优先级分派与 ir_enable_torch_wrap
+    cells:
+      releases/v0.30.0: "用户优先级在前、平台默认在后；缺省仅 `VLLM_COMPILE` + `inductor` 开启包装 [C2]"
+      releases/v0.32.0rc: "延续同一 `dispatch` 与包装默认规则"
+      releases/v0.34.0: "延续同一规则"
+      main: "延续同一规则 [C14]"
+  - aspect: register_ascend_customop 与 310P 兼容覆盖
+    cells:
+      releases/v0.30.0: "由 `HardwareCapability.COMPATIBILITY_OP_IMPLEMENTATIONS` 统一触发 310P `_310p` 覆盖，并按 `AUTO_ENABLE_CUSTOM_OPS` 设 `custom_ops=[\"all\"]` [C3]"
+      releases/v0.32.0rc: "延续硬件能力门控与统一注册流程"
+      releases/v0.34.0: "延续能力门控与统一注册流程 [C10]"
+      main: "同 `v0.34.0`"
+  - aspect: enable_custom_op 与 Ascend 950（A5）能力档案
+    cells:
+      releases/v0.30.0: "查 `VLLM_BATCH_INVARIANT` 与 `RUNTIME_CUSTOM_OPS`；A2/A3/310P 开启，**A5 档案不含该能力（返回 False）**"
+      releases/v0.32.0rc: "延续 `v0.30.0`：A5 档案仍不含 `RUNTIME_CUSTOM_OPS` [C7]"
+      releases/v0.34.0: "**A5 硬件档案恢复 `RUNTIME_CUSTOM_OPS`**，不再一刀切禁用自编译扩展 [C11]"
+      main: "同 `v0.34.0`，A5 保持开启 `RUNTIME_CUSTOM_OPS` [C16]"
+  - aspect: AscendRMSNorm 与 AscendGemmaRMSNorm 带残差路径
+    cells:
+      releases/v0.30.0: "`AscendRMSNorm` 调用 `enable_custom_op()` 但未作 `if` 分支，直调 `npu_add_rms_norm_bias`（无 `torch_npu` 回退）；`AscendGemmaRMSNorm` 保留 `if enable_custom_op()` 分支 [C4]"
+      releases/v0.32.0rc: "同 `v0.30.0`：`AscendRMSNorm` 直调扩展，`AscendGemmaRMSNorm` 保留回退分支 [C8]"
+      releases/v0.34.0: "`AscendRMSNorm` **恢复 `if enable_custom_op()` 回退**（禁用或批不变时退回 `torch_npu.npu_add_rms_norm`）；`AscendGemmaRMSNorm` 带残差改直调 `torch_npu.npu_add_rms_norm` [C12]"
+      main: "同 `v0.34.0` [C17]"
+notes: |
+  ### 升级关注点
+  - 在 `v0.30.0` 与 `v0.32.0rc` 开启 `VLLM_BATCH_INVARIANT` 或缺失 `vllm_ascend_C` 时，`AscendRMSNorm` 带残差路径无 `torch_npu` 回退；自 `v0.34.0` 起已恢复 `if enable_custom_op()` 回退，同时 Ascend 950（A5）重新开放 `RUNTIME_CUSTOM_OPS`。
+  - 异构混合模型 `GLM-5.3-Flash` 的 mHC 硬编码扩展、34 层 KDA 与 11 层稀疏 MLA 四套算子选路已独立归档至 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md#输入打包npumodelrunner-两步步进与逐层算子映射)。
+sources:
+  - "vllm@ced6857a:vllm/model_executor/custom_op.py#L32-L210"
+  - "vllm@ced6857a:vllm/ir/op.py#L327-L366"
+  - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L588"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L124"
+  - "vllm@5df63a72:vllm/model_executor/custom_op.py#L32-L210"
+  - "vllm@5df63a72:vllm/ir/op.py#L321-L360"
+  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L554-L598"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/layernorm.py#L81-L124"
+  - "vllm@62d4bc3c:vllm/model_executor/custom_op.py#L32-L210"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L896-L1005"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L501-L565"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L88-L130"
+  - "vllm@c410543d:vllm/model_executor/custom_op.py#L32-L210"
+  - "vllm@c410543d:vllm/ir/op.py#L321-L360"
+  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L896-L1005"
+  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L566"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L88-L130"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

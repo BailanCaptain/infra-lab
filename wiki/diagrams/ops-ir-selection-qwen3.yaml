@@ -1,0 +1,14 @@
+mode: native-svg
+id: ops-ir-selection-qwen3
+caption: >-
+  v0.30.0 标准 Qwen3-8B / Qwen3-30B-A3B 的三层算子与图分派链路：① 启动期区分 RMSNorm（CustomOp 绑 forward_oot）、LinearBase / RoutedExperts（PluggableLayer 整类替换）与 Attention 后端注册；② 编译期经 oot_compiler / AscendCompiler 按档位决定保留注意力 splitting_ops 分段或清空切点做 npugraph_ex 整图融合；③ 运行期由 ACLGraphWrapper 按 BatchDescriptor 分派——以同为 4 行的两批对照，后端与已捕获档位允许时，整齐纯 decode [1,1,1,1] 走 FULL 整图回放，混入 prefill 的 [2,1,1] 批走 PIECEWISE 分段回放。
+size: [900, 620]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L95
+    symbols: [AscendRMSNorm, forward_oot]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1310-L1346
+    symbols: [oot_compiler, splitting_ops, enable_npugraph_ex]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/compiler_interface.py#L256-L330
+    symbols: [AscendCompiler, npugraph_ex_compile]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L66-L110
+    symbols: [ACLGraphWrapper]

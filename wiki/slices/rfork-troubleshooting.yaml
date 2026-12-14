@@ -1,0 +1,39 @@
+pageId: rfork-troubleshooting
+baseline: main
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  RFork 排错页遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 已具备 RForkConfigurationError 硬中止、五门清单拒绝点、快慢归还重试与双门回退安全拦截；v0.32.0rc 仅修正细粒度 TP 配对键判定；v0.34.0 与 main 源码一致，将 LEASE_TTL_SEC 改为可选、错 seed_key 元数据响应改为 HTTP 404、新增 Engram 多卡协调中止与 409 draining 语义，并将运行期排除名单迁至 weight_state.py。
+matrix:
+  - aspect: 配置硬中止与协调器租约容错
+    cells:
+      releases/v0.30.0: "已具备 `RForkConfigurationError` 硬中止、协议版本 `1` 校验与快慢归还重试，但强依赖协调器返回 `LEASE_TTL_SEC` [C1][C2][S5]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致；仅将细粒度 TP 分片判定收口为 `size > 1`，消除单卡配对键误判 [C3]"
+      releases/v0.34.0: "`LEASE_TTL_SEC` 改为可选兼容旧协调器；新增未知配置键告警、错 `seed_key` 元数据回 HTTP 404、Engram 多卡协调中止（`_RForkLoadAborted`）与源排空 `409 draining`"
+      main: "与 `v0.34.0` 完全一致 [S6]"
+  - aspect: 运行期排除名单与容器冲突报错位置
+    cells:
+      releases/v0.30.0: "`_RUNTIME_ONLY_TENSOR_NAMES` 与张量枚举留在 `rfork/tensor_layout.py` 内部"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "`_RUNTIME_ONLY_TENSOR_NAMES`（3 项）与容器同名冲突检测迁至共享 `weight_state.py` [C4]"
+      main: "与 `v0.34.0` 一致"
+notes: |
+  ### 早期旧版与历史归档边界
+  - `v0.30.0` 之前的早期 6 文件架构无独立会话状态机、无五门清单与 NPU 格式校验、也无 `400` / `404` 归还状态分类，排错日志格式与当前四版本窗口完全不同。
+  - 双机 16 卡 GLM-5.3-Flash 的 32 套会话/租约与 `rank 0` / `rank 8` 默认 `INFO` 盲区推演已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/planner_client.py#L117-L245"
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L714-L760"
+  - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/identity.py#L265-L295"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L311-L320"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

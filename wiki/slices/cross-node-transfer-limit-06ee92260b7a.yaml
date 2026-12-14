@@ -1,0 +1,52 @@
+pageId: cross-node-transfer-limit-06ee92260b7a
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  cross_node_transfer_limit 的声明默认 -1（合法 >= -1，0 禁跨机）、Gloo 回退收紧、按节点双向计数与 1e-9 平局少跨机偏好在四版本间保持稳定；v0.34.0 与 main 仅新增 mode="static"（静态模式下跳过通信器探查与 STAIR 实例化）。
+matrix:
+  - aspect: 字段声明与范围校验
+    cells:
+      releases/v0.30.0: "`StairConfig.cross_node_transfer_limit: int = -1`（`L221`），合法 `>= -1`（`0` 禁跨机，`< -1` 与布尔值报错）[C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`L224`）"
+      releases/v0.34.0: "同 `v0.30.0`（`L222`）"
+      main: "同 `v0.34.0`"
+  - aspect: Gloo 回退收紧机制
+    cells:
+      releases/v0.30.0: "未显式指定 `communicator` 且 HIXL 共识失败回退 `torch_gloo` 时，仅将未显式填写项收紧为 `1`（`patch_eplb.py#L152-L240`）[C3]"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "动态模式同 `v0.30.0`（`patch_eplb.py#L162-L249`）；`mode=\"static\"` 跳过 `resolve_ascend_eplb_communicator` 与 STAIR [C10]"
+      main: "同 `v0.34.0`"
+  - aspect: 节点双向校验与平局偏好
+    cells:
+      releases/v0.30.0: "`_has_feasible_migration_sources` / `_migration_sources` 校验卡/节点额度；`plan_layer` 在 `1e-9` 内优先少跨节点（`stair.py#L680-L842`）[C2]"
+      releases/v0.32.0rc: "与 `v0.30.0` 零 diff"
+      releases/v0.34.0: "算法完全一致（行号顺移至 `stair.py#L696-L858`）[C8]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 四版本均保留「显式写 `0` 禁跨机或写 `-1` 不被 Gloo 回退覆盖」规则；若在 `v0.34.0+` 启用 `mode="static"`，不执行动态搬运，本键不生效。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L221-L252"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L680-L842"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_eplb.py#L152-L240"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L224-L255"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L680-L842"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_eplb.py#L152-L240"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L222-L253"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L696-L858"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_eplb.py#L162-L249"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L222-L253"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/eplb/policy/stair.py#L696-L858"
+  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_eplb.py#L162-L249"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

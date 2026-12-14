@@ -1,0 +1,51 @@
+pageId: concurrent-requests
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  主线四版本（v0.30.0 → main）在多请求并发与跨 DP 协同上完成四项演进：前端选组评分由纯 waiting×4+running 升级为含在途下限、KV 压力加权与同分旋转扫描；跨 DP 宽度补齐在 v0.30.0 移除 allow_dp_padding 参数并在 v0.32.0rc–v0.34.0 全面迁入 MRV2；全局空闲结束共识由固定 32 步改为可配 --dp-sync-interval（默认 16 步）；GLM MTP 亦由强制 eager 升级为草稿图捕获与 MRV2 投机执行。
+matrix:
+  - aspect: 前端 DP 选组评分规则
+    cells:
+      releases/v0.30.0: "基础分取「前端进程数 × 本前端在途数」与 `waiting + running` 较大值，KV 使用率过半后加重 `waiting` 惩罚，同分旋转扫描起点 [C1]"
+      releases/v0.32.0rc: "延续含在途下限、KV 压力惩罚与同分旋转扫描的选组算法"
+      releases/v0.34.0: "延续同一负载均衡评分模型，兼容多前端并发派发与请求头定向"
+      main: "同 `v0.30.0` 起的新版选组算法（`DPLBAsyncMPClient.get_core_engine_for_request`）[C6]"
+  - aspect: Model Runner 与跨 DP 宽度/图模式对齐
+    cells:
+      releases/v0.30.0: "默认 MRV1；`_sync_metadata_across_dp` 移除 `allow_dp_padding`，只要图模式非 `NONE`、正在草拟、选 `MC2`/`AllGather`/`FUSED_MC2` 或细粒度 TP > 1 即统一宽度 [C2]"
+      releases/v0.32.0rc: "默认切入 MRV2（`worker/v2/aclgraph_utils.py` 承接跨 DP 宽度同步与图回放）；原 MRV1 迁入 `worker/v1/` 供回退 [C4]"
+      releases/v0.34.0: "物理移除 `worker/v1/`，全链路收敛至 MRV2 统一宽度对齐与 `set_mc2_tokens_capacity` 初始化 [C5]"
+      main: "纯 MRV2 架构，延续统一跨 DP 宽度同步与硬件分族 MoE 选路"
+  - aspect: 全局空闲结束共识周期
+    cells:
+      releases/v0.30.0: "由例外 B 固定每 32 步（末条结束后最多空跑 31 步）改为可配 `--dp-sync-interval`（默认 `16`，首步及每间隔步检查）"
+      releases/v0.32.0rc: "延续 `--dp-sync-interval` 默认 `16` 步检查（`DPEngineCoreProc`）[C3]"
+      releases/v0.34.0: "延续 `--dp-sync-interval=16`（各 DP rank 须保持一致）"
+      main: "同 `v0.34.0`，维持可配 `--dp-sync-interval`（默认 `16`）"
+  - aspect: GLM MTP 草稿图与 MoE 通信切换
+    cells:
+      releases/v0.30.0: "`AscendMultiKVCacheGroupMTPProposer` 放开 GLM 草稿图捕获；A2 仍按专家密度与 `mc2_tokens_capacity` 在 `MC2` / `AllGather` 间切换"
+      releases/v0.32.0rc: "MRV2 投机目录迁入 `worker/v2/spec_decode/`；延续 `mc2_tokens_capacity` 初始化与草稿图支持"
+      releases/v0.34.0: "`worker/v2/model_runner.py` 统一初始化 MC2 容量门槛，适配 `_Glm5NextCacheLayout` 独立 `draft_groups` [C5]"
+      main: "同 `v0.34.0`，纯 MRV2 统一执行草稿验证与跨 DP MoE 通信"
+notes: |
+  ### 例外 B 算例与四版本升级边界
+  - 正文场景 M（`48 + 6,000 = 6,048` 混合步拖宽 `DP1`、`128` 门槛切换 `AllGather`、每卡 `6.09 GiB` 逻辑张量量级与 `2,167` 块抢占重入预检）与变体 M′（每 32 步检查、最多多跑 31 步）均严格钉住例外 B 历史案例（`vllm@0fc695fc` + `vllm-ascend@db701c1f`）。
+  - 升级至 `v0.30.0+` 后，前端选组不再是静态 `waiting × 4 + running`，空闲尾步上限默认减半至 `15` 步（`--dp-sync-interval 16`），且 `v0.32.0rc+` 默认走 MRV2，排障与压测对照请联动 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md) 与 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm@ced6857a:vllm/v1/engine/core_client.py#L1546-L1596"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L823-L883"
+  - "vllm@5df63a72:vllm/v1/engine/core.py#L2405-L2425"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/aclgraph_utils.py#L155-L185"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L325-L345"
+  - "vllm@c410543d:vllm/v1/engine/core_client.py#L1821-L1860"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

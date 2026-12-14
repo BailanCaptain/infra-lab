@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 486" width="900" height="486" role="img" aria-label="vLLM-Ascend RL 同物理卡显存共享与跨物理卡通信拓扑及统一总开关护栏图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>同物理卡进程间显存共享 vs 跨物理卡集合通信广播与统一强化学习总开关护栏</title>
+  <desc>Dual hardware-lane comparison of same-physical-NPU time-sliced sleep + npu_ipc vs cross-NPU HCCL broadcast (world_size = 1 + N) and v0.34.0+ sparse_hccl, plus RlConfig.apply() 3 forced guardrails (weight_nz_mode=0, expandable_segments strip, VLLM_SERVER_DEV_MODE=1) vs 3 opt-in switches (sleep_mode_extra_cleanup, enable_training_consistency/FA3, enable_batch_invariant) and abort/wait/keep pause rules.</desc>
+  <defs>
+    <marker id="rl-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="rl-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="rl-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+    <marker id="rl-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
+    </marker>
+  </defs>
+
+  <!-- UPPER BAND: Dual Hardware Lanes -->
+  <text x="14" y="26" font-size="15.5" font-weight="700" fill="#17211f">① 先看物理芯片是否共用，再选交接方式（同机不同卡仍算跨卡）</text>
+  <line x1="450" y1="36" x2="450" y2="236" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="5 4"/>
+
+  <!-- Left Lane: Same Physical NPU -->
+  <text x="14" y="50" font-size="13.5" font-weight="700" fill="#3a4f93">模式 A · 同物理卡轮占（二级休眠 + 进程间显存共享）</text>
+  <rect x="14" y="62" width="422" height="124" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="26" y="84" font-size="13.5" font-weight="700" fill="#3a4f93">同一张物理昇腾芯片（按时间片轮流占用显存）</text>
+
+  <rect x="24" y="94" width="88" height="48" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="68" y="114" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">推理端</text>
+  <text x="68" y="135" text-anchor="middle" font-size="12.5" fill="#4d5652">二级休眠</text>
+  <path d="M 112 118 L 126 118" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#rl-arr-b)"/>
+
+  <rect x="130" y="94" width="90" height="48" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="175" y="114" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">训练端</text>
+  <text x="175" y="135" text-anchor="middle" font-size="12.5" fill="#4d5652">占满显存</text>
+  <path d="M 220 118 L 234 118" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#rl-arr-b)"/>
+
+  <rect x="238" y="94" width="188" height="48" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="332" y="114" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">共享句柄 → 装载权重</text>
+  <text x="332" y="135" text-anchor="middle" font-size="12.5" fill="#4d5652">醒权重 → 换装 → 醒缓存</text>
+
+  <text x="26" y="172" font-size="12" font-weight="700" fill="#3a4f93">须选昇腾专用共享后端（勿填通用名）；仍需重建句柄与装载</text>
+  <text x="14" y="210" font-size="12.5" fill="#4d5652">v0.30.0 起已补齐批量打包装载与逐层重载收尾</text>
+
+  <!-- Right Lane: Separate Physical NPUs -->
+  <text x="464" y="50" font-size="13.5" font-weight="700" fill="#065f56">模式 B · 跨物理卡常驻（暂停调度 + 卡间集合通信广播）</text>
+
+  <rect x="464" y="66" width="122" height="114" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="525" y="94" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">训练发送端</text>
+  <text x="525" y="118" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">全局 0 号节点</text>
+  <text x="525" y="144" text-anchor="middle" font-size="12.5" fill="#4d5652">独立训练卡</text>
+  <text x="525" y="166" text-anchor="middle" font-size="12.5" fill="#4d5652">广播或打包发</text>
+
+  <path d="M 586 106 L 670 88" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#rl-arr-t)"/>
+  <path d="M 586 138 L 670 156" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#rl-arr-t)"/>
+  <rect x="593" y="108" width="74" height="30" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="630" y="128" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">卡间广播</text>
+
+  <rect x="676" y="64" width="210" height="52" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="781" y="87" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">推理进程 0（通信组 1 号）</text>
+  <text x="781" y="107" text-anchor="middle" font-size="12.5" fill="#4d5652">常驻显存 · 无需休眠</text>
+
+  <rect x="676" y="128" width="210" height="52" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="781" y="151" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">推理进程 1（通信组 2 号）</text>
+  <text x="781" y="171" text-anchor="middle" font-size="12.5" fill="#4d5652">编号含数据并行偏移防撞号</text>
+
+  <text x="464" y="204" font-size="12.5" fill="#065f56" font-weight="700">通信组总人数 = 1 + 推理卡数（此例共 3）</text>
+  <text x="464" y="224" font-size="12.5" fill="#065f56" font-weight="700">v0.34.0 起新增稀疏权重广播（限未量化常规排布）</text>
+
+  <line x1="14" y1="242" x2="886" y2="242" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 5"/>
+
+  <!-- LOWER BAND: RlConfig.apply() Guardrails -->
+  <text x="14" y="270" font-size="15" font-weight="700" fill="#17211f">② 统一强化学习总开关（v0.30.0 起）：3 项自动护栏 + 3 项按需子开关</text>
+
+  <rect x="14" y="316" width="136" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="82" y="345" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">统一总开关</text>
+  <text x="82" y="369" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">显式开启</text>
+
+  <path d="M 150 336 L 190 302" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#rl-arr-r)"/>
+  <path d="M 150 352 L 190 352" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#rl-arr-r)"/>
+  <path d="M 150 368 L 190 400" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#rl-arr-r)"/>
+
+  <rect x="196" y="284" width="338" height="36" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="206" y="307" font-size="12.5" font-weight="700" fill="#8f3229">① 强制关闭权重分形加速排布（保持常规排布）</text>
+
+  <rect x="196" y="328" width="338" height="46" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="206" y="348" font-size="12.5" font-weight="700" fill="#8f3229">② 自动剥离显存分配器的可扩展内存段</text>
+  <text x="206" y="367" font-size="12" fill="#4d5652">（须同步开启睡眠模式开关才最终保持剥离）</text>
+
+  <rect x="196" y="382" width="338" height="36" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="206" y="405" font-size="12.5" font-weight="700" fill="#8f3229">③ 自动开放内部暂停、休眠与换权重控制接口</text>
+
+  <rect x="548" y="284" width="338" height="134" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="562" y="308" font-size="14" font-weight="700" fill="#936300">三项按需子开关（默认全关闭）</text>
+  <line x1="562" y1="318" x2="872" y2="318" stroke="#c78300" stroke-width="1" opacity="0.5"/>
+  <text x="562" y="342" font-size="12" fill="#17211f">休眠深度清理开关（连同通信域与计算图一并释放）</text>
+  <text x="562" y="368" font-size="12" fill="#17211f">训推注意力一致开关（切换第三代闪电注意力适配层）</text>
+  <text x="562" y="394" font-size="12" fill="#17211f">批大小不变确定性开关（消除合批抖动，须源码重编）</text>
+
+  <rect x="14" y="432" width="872" height="40" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="450" y="457" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">暂停模式红线：换权重必须选「立即中止」或「等待排空」；选「原地冻结」会混接新旧两版权重</text>
+</svg>

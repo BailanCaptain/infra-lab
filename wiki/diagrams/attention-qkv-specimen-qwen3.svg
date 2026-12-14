@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 808" width="1160" height="808" role="img" aria-label="Qwen3-8B 单层标准注意力全链路与昇腾 FIA 架构蓝图：顶部双行图例区分通道与流向；上区串联四阶段张量流转（QKVParallelLinear 合并投影 → 逐头 QK-Norm 与 RoPE 及 V 旁路 → reshape_and_cache 写 KV 池与 FIA 缩放因果注意力 → RowParallelLinear o_proj 与多卡 TP All-Reduce）；中区对照缩放点积与 sparse_mode 不变式、Ascend 910B3 真机 FIA 剖析锚点及注意力家族五页分工；底部横切汇总 QKV 三矩阵解耦、QK-Norm 红线、两类 Softmax 辨析与四版本演进" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>Qwen3-8B 单层标准注意力全链路：从合并 QKV 投影到昇腾 FIA 与 o_proj 归约</title>
+  <desc>T1/T5 架构与张量形状蓝图：上区完整展示 Qwen3-8B（32Q:8KV, head_dim=128）单层注意力四阶段（QKVParallelLinear 合并无偏置投影 → Q/K 逐头 128 维 RMSNorm 后接全维 RoPE、V 旁路直通 → reshape_and_cache 写入 HBM KV STATE 与 FIA npu_fused_infer_attention_score 原地跨块缩放因果计算 → RowParallelLinear o_proj 与 TP 行并行 All-Reduce）；中区汇总缩放与 sparse_mode 不变式、910B3 真机 108 次 FIA 2.356 ms 实测锚点及注意力家族五页分工；底部横切总结 QKV 解耦、QK-Norm 顺序、Softmax 辨析与四版本演进。</desc>
+  <defs>
+    <marker id="aq-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="aq-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="aq-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="aq-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Two-Row Semantic Legend Bar -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">Qwen3-8B 单层注意力全链路：QKV 投影、FIA 与 o_proj 归约</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">QKVParallelLinear → QK-Norm+RoPE → FIA (1/√128, s=3) → o_proj</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Track Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">通道角色：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="118" y="53" font-size="12" fill="#3a4f93">隐藏输入与线性投影</text>
+  <rect x="244" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="266" y="53" font-size="12" fill="#936300">Q 路（32 头 · Norm+RoPE）</text>
+  <rect x="442" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="464" y="53" font-size="12" fill="#065f56">K/V 路（8 头 · V 旁路）</text>
+  <rect x="616" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="638" y="53" font-size="12" fill="#7a3a6a">HBM KV Cache STATE</text>
+  <rect x="782" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="804" y="53" font-size="12" fill="#8f3229">昇腾 FIA 核与 TP 归约</text>
+
+  <!-- Legend Row 2: Tensor Flows -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">张量流向：</text>
+  <line x1="96" y1="69" x2="122" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#aq-arr-blue)"/>
+  <text x="128" y="73" font-size="12" fill="#3a4f93">隐藏主干与 o_proj 回写</text>
+  <line x1="278" y1="69" x2="304" y2="69" stroke="#c78300" stroke-width="2" marker-end="url(#aq-arr-amber)"/>
+  <text x="310" y="73" font-size="12" fill="#936300">Q 查询直入 FIA（不进 KV 池）</text>
+  <line x1="496" y1="69" x2="522" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#aq-arr-teal)"/>
+  <text x="528" y="73" font-size="12" fill="#065f56">K/V 写槽与跨块读取</text>
+  <line x1="664" y1="69" x2="690" y2="69" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#aq-arr-red)"/>
+  <text x="696" y="73" font-size="12" fill="#8f3229">多卡 TP 行并行 All-Reduce</text>
+
+  <!-- Row A: Four-Stage Tensor-Shape Pipeline (y=96..396) -->
+  <!-- Stage 1: Input and Merged QKV Projection (x=16..204) -->
+  <rect x="16" y="96" width="188" height="300" rx="10" fill="#e8edff" fill-opacity="0.28" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="116" font-size="13.5" font-weight="700" fill="#3a4f93">1. 合并 QKV 投影</text>
+
+  <rect x="26" y="128" width="168" height="64" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="36" y="147" font-size="12.5" font-weight="700" fill="#3a4f93">输入隐藏张量 X</text>
+  <text x="36" y="166" font-size="12" fill="#17211f" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">shape: [T, 4096]</text>
+  <text x="36" y="184" font-size="12" fill="#66716d">已完成层前 RMSNorm</text>
+
+  <line x1="110" y1="194" x2="110" y2="216" stroke="#4c65b6" stroke-width="2" marker-end="url(#aq-arr-blue)"/>
+
+  <rect x="26" y="218" width="168" height="166" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="36" y="238" font-size="12.5" font-weight="700" fill="#3a4f93">QKVParallelLinear</text>
+  <text x="36" y="257" font-size="12" fill="#17211f">一次 GEMM 合并三投影</text>
+  <text x="36" y="276" font-size="12" fill="#4d5652" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">W_Q [4096, 4096]</text>
+  <text x="36" y="295" font-size="12" fill="#4d5652" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">W_K [4096, 1024]</text>
+  <text x="36" y="314" font-size="12" fill="#4d5652" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">W_V [4096, 1024]</text>
+  <text x="36" y="334" font-size="12" fill="#4d5652">bias = false（无偏置）</text>
+  <text x="36" y="354" font-size="12" font-weight="700" fill="#3a4f93">TP 按列切头免通信</text>
+  <text x="36" y="373" font-size="12" fill="#66716d">产出 [T, 6144] 拆三路</text>
+
+  <!-- Split Arrows Stage 1 (QKVParallelLinear) to Stage 2 (x=194..258) -->
+  <path d="M 194 234 H 224 V 168 H 256" fill="none" stroke="#c78300" stroke-width="2.2" marker-end="url(#aq-arr-amber)"/>
+  <text x="234" y="158" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">Q 路</text>
+
+  <line x1="194" y1="264" x2="256" y2="264" stroke="#087f73" stroke-width="2.2" marker-end="url(#aq-arr-teal)"/>
+  <text x="225" y="254" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">K 路</text>
+
+  <line x1="194" y1="346" x2="256" y2="346" stroke="#087f73" stroke-width="2.2" marker-end="url(#aq-arr-teal)"/>
+  <text x="225" y="336" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">V 路</text>
+
+  <!-- Stage 2: Per-Head QK-Norm, RoPE, and V Bypass (x=246..506) -->
+  <rect x="246" y="96" width="260" height="300" rx="10" fill="#ece9df" fill-opacity="0.34" stroke="#66716d" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="258" y="116" font-size="13.5" font-weight="700" fill="#17211f">2. 逐头 QK-Norm + RoPE 与 V 旁路</text>
+
+  <rect x="258" y="128" width="236" height="82" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="268" y="147" font-size="12" font-weight="700" fill="#936300">Q：[T, 32, 128]（32 查询头）</text>
+  <text x="268" y="166" font-size="12" fill="#4d5652">① 128 维 q_norm（独立增益）</text>
+  <text x="268" y="185" font-size="12" fill="#4d5652">② 施加全维 RoPE 位置旋转</text>
+  <text x="268" y="203" font-size="12" fill="#66716d">用完即丢，不写入 KV Cache</text>
+
+  <rect x="258" y="218" width="236" height="82" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="268" y="237" font-size="12" font-weight="700" fill="#065f56">K：[T, 8, 128]（8 键头 · 4:1）</text>
+  <text x="268" y="256" font-size="12" fill="#4d5652">① 128 维 k_norm（独立增益）</text>
+  <text x="268" y="275" font-size="12" fill="#4d5652">② 施加全维 RoPE（不可颠倒）</text>
+  <text x="268" y="293" font-size="12" fill="#66716d">送入写槽并常驻 KV Cache</text>
+
+  <rect x="258" y="308" width="236" height="76" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="268" y="328" font-size="12" font-weight="700" fill="#065f56">V：[T, 8, 128]（旁路直通）</text>
+  <text x="268" y="348" font-size="12" font-weight="700" fill="#8f3229">既不做 RMSNorm，也不做 RoPE</text>
+  <text x="268" y="368" font-size="12" fill="#66716d">直接按 slot_mapping 写入 KV 池</text>
+
+  <!-- Arrows Stage 2 to Stage 3 (x=494..560) -->
+  <line x1="494" y1="168" x2="558" y2="168" stroke="#c78300" stroke-width="2.2" marker-end="url(#aq-arr-amber)"/>
+  <text x="526" y="158" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">Q</text>
+  <text x="526" y="185" text-anchor="middle" font-size="12" fill="#66716d">直入</text>
+
+  <path d="M 494 260 H 524 V 326 H 558" fill="none" stroke="#087f73" stroke-width="2.2" marker-end="url(#aq-arr-teal)"/>
+  <path d="M 494 346 H 524 V 326" fill="none" stroke="#087f73" stroke-width="2.2"/>
+  <text x="524" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">K,V</text>
+  <text x="524" y="366" text-anchor="middle" font-size="12" fill="#66716d">写槽</text>
+
+  <!-- Stage 3: Ascend FIA Kernel and HBM KV Cache STATE (x=548..872) -->
+  <rect x="548" y="96" width="324" height="300" rx="10" fill="#fff0e9" fill-opacity="0.28" stroke="#b54237" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="560" y="116" font-size="13.5" font-weight="700" fill="#8f3229">3. 昇腾融合注意力核（AscendAttention）</text>
+
+  <rect x="560" y="128" width="300" height="116" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="570" y="148" font-size="12.5" font-weight="700" fill="#8f3229">FIA：npu_fused_infer_attention_score</text>
+  <text x="570" y="168" font-size="12" fill="#17211f">• 缩放点积：Q·Kᵀ × 1/√128 (0.0884)</text>
+  <text x="570" y="188" font-size="12" fill="#4d5652">• 因果掩码：sparse_mode=3（右下对齐）</text>
+  <text x="570" y="208" font-size="12" fill="#4d5652">• 片上在线 Softmax + 汇合 V（免落盘）</text>
+  <text x="570" y="228" font-size="12" font-weight="700" fill="#8f3229">• 输出拼回 [T, 32, 128] → [T, 4096]</text>
+
+  <!-- Vertical KV Read Connector -->
+  <line x1="710" y1="282" x2="710" y2="246" stroke="#087f73" stroke-width="2.2" marker-end="url(#aq-arr-teal)"/>
+  <rect x="572" y="253" width="276" height="22" rx="11" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
+  <text x="710" y="268" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">block_table 原地跨块读全量历史 K/V</text>
+
+  <rect x="560" y="282" width="300" height="102" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="570" y="302" font-size="12.5" font-weight="700" fill="#7a3a6a">reshape_and_cache 写 → HBM KV STATE</text>
+  <text x="570" y="322" font-size="12" fill="#17211f" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">[2, num_blocks, 128, 8, 128]</text>
+  <text x="570" y="342" font-size="12" fill="#4d5652">Prefill 批量写 0..T−1；Decode 写 1 格</text>
+  <text x="570" y="362" font-size="12" fill="#66716d">每 token 144 KiB · 4:1 GQA 原生广播读</text>
+
+  <!-- Arrow Stage 3 to Stage 4 (x=872..924, 52px corridor) -->
+  <line x1="874" y1="186" x2="922" y2="186" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#aq-arr-blue)"/>
+  <text x="898" y="176" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">[T,</text>
+  <text x="898" y="204" text-anchor="middle" font-size="12" fill="#66716d">4096]</text>
+
+  <!-- Stage 4: Output Projection o_proj and TP All-Reduce (x=924..1144) -->
+  <rect x="924" y="96" width="220" height="300" rx="10" fill="#e8edff" fill-opacity="0.28" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="936" y="116" font-size="13.5" font-weight="700" fill="#3a4f93">4. 输出投影与 TP 归约</text>
+
+  <rect x="936" y="128" width="196" height="110" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="946" y="149" font-size="12.5" font-weight="700" fill="#3a4f93">RowParallelLinear o_proj</text>
+  <text x="946" y="169" font-size="12" fill="#17211f" font-family="'JetBrains Mono','Noto Sans SC','PingFang SC','Microsoft YaHei',monospace">W_O: [4096, 4096]</text>
+  <text x="946" y="189" font-size="12" fill="#4d5652">无偏置 · 融合 32 个头</text>
+  <text x="946" y="209" font-size="12" fill="#4d5652">回写单残差流 [T, 4096]</text>
+  <text x="946" y="227" font-size="12" fill="#66716d">TP&gt;1 时每卡产部分和</text>
+
+  <line x1="1034" y1="238" x2="1034" y2="278" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#aq-arr-red)"/>
+  <rect x="962" y="247" width="144" height="22" rx="11" fill="#ffffff" stroke="#b54237" stroke-width="1"/>
+  <text x="1034" y="262" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">TP&gt;1 行并行归约</text>
+
+  <rect x="936" y="280" width="196" height="104" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="946" y="300" font-size="12.5" font-weight="700" fill="#8f3229">HCCS All-Reduce</text>
+  <text x="946" y="320" font-size="12" fill="#4d5652">跨卡汇总 o_proj 部分和</text>
+  <text x="946" y="340" font-size="12" fill="#4d5652">36 层共 36 处注意力归约</text>
+  <text x="946" y="360" font-size="12" fill="#66716d">加 MLP 共 72 处/整网</text>
+
+  <!-- Row B: Mathematical Invariants vs Ascend 910B3 FIA Anchor and Page Division (y=414..658) -->
+  <!-- Left Domain: Scaling, Mask, and Shape Invariants (x=16..570) -->
+  <rect x="16" y="414" width="554" height="244" rx="10" fill="#fff4cf" fill-opacity="0.26" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="434" font-size="13.5" font-weight="700" fill="#936300">缩放点积、因果掩码与 Qwen3-8B 单层不变式</text>
+
+  <rect x="28" y="446" width="530" height="62" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="40" y="466" font-size="12.5" font-weight="700" fill="#936300">标准缩放点积：Attention(Q,K,V) = softmax(Q·Kᵀ / √d_k + mask) · V</text>
+  <text x="40" y="488" font-size="12" fill="#4d5652">d_k=128 → 1/√128 ≈ 0.0884（未缩放时 1 倍标准差分差 e^11.31 ≈ 81,634 饱和）</text>
+
+  <rect x="28" y="516" width="530" height="62" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="40" y="536" font-size="12" font-weight="700" fill="#936300">模型显式传入 scale：Attention 层不自动替模型算 1/√d_k</text>
+  <text x="40" y="558" font-size="12" fill="#4d5652">整除门禁：total_num_heads % tp == 0，且 total_num_kv_heads 与 tp 互整除</text>
+
+  <rect x="28" y="586" width="530" height="60" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="40" y="606" font-size="12" font-weight="700" fill="#3a4f93">sparse_mode 掩码约定（attention_v1.py）：滑窗=4 · 因果=3 · 无掩码=0</text>
+  <text x="40" y="628" font-size="12" fill="#66716d">注：DCP 稀疏路径由索引器先因果裁剪并重映射，后续传 0 ≠ 允许偷看未来</text>
+
+  <!-- Right Domain: Ascend 910B3 Measured FIA Anchor and Five-Page Division (x=590..1144) -->
+  <rect x="590" y="414" width="554" height="244" rx="10" fill="#ddf4ef" fill-opacity="0.30" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="602" y="434" font-size="13.5" font-weight="700" fill="#065f56">Ascend 910B3 真机 FIA 剖析锚点与注意力家族分工（#57 红线）</text>
+
+  <rect x="602" y="446" width="530" height="82" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="614" y="466" font-size="12" font-weight="700" fill="#065f56">910B3 实测锚点（Qwen3-8B, 36 层, u=0.75 1 次 Prefill + 2 步 Decode）：</text>
+  <text x="614" y="486" font-size="12" fill="#17211f">• 3 次前向 × 36 层 = 108 次 FIA，核耗时合计 2.356 ms</text>
+  <text x="614" y="506" font-size="12" fill="#66716d">• 诚实标注：不同序列长度下 FIA / PA 时延扫参曲线暂无本站 910B3 真机实测</text>
+
+  <rect x="602" y="536" width="530" height="110" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="614" y="556" font-size="12" font-weight="700" fill="#065f56">注意力家族五页分工（本页不重复推导）：</text>
+  <text x="614" y="577" font-size="12" fill="#4d5652">• RoPE（位置编码）→ 复数平面旋转位置编码与长上下文外推</text>
+  <text x="614" y="597" font-size="12" fill="#4d5652">• GQA（分组查询）→ 32:8 省 4× KV 缓存与 TP &gt; n_kv 头复制</text>
+  <text x="614" y="617" font-size="12" fill="#4d5652">• MLA（潜向量压缩）→ 低秩 KV 压缩与权重吸收矩阵融合</text>
+  <text x="614" y="637" font-size="12" fill="#4d5652">• Ascend FlashAttention → FIA 片上分块、在线 Softmax 与带宽复用</text>
+
+  <!-- Row C: Cross-Cutting Takeaways and Four-Version Evolution (y=674..792) -->
+  <!-- Card 1: Why Three Separate Matrices -->
+  <rect x="16" y="674" width="270" height="118" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="16" y="674" width="270" height="5" rx="2" fill="#c78300"/>
+  <text x="28" y="698" font-size="13" font-weight="700" fill="#936300">Q/K/V 为何拆三套矩阵</text>
+  <text x="28" y="720" font-size="12" fill="#4d5652">• Q 管“找谁”、K 管“被谁匹配”</text>
+  <text x="28" y="740" font-size="12" fill="#4d5652">• V 管“选中后交出的内容”</text>
+  <text x="28" y="760" font-size="12" fill="#4d5652">• 评分空间与内容空间解耦学习</text>
+  <text x="28" y="780" font-size="12" fill="#4d5652">• Q 用完即丢，仅 K/V 进 KV 池</text>
+
+  <!-- Card 2: QK-Norm and V Bypass Order -->
+  <rect x="302" y="674" width="270" height="118" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="302" y="674" width="270" height="5" rx="2" fill="#087f73"/>
+  <text x="314" y="698" font-size="13" font-weight="700" fill="#065f56">QK-Norm 与 V 旁路红线</text>
+  <text x="314" y="720" font-size="12" fill="#4d5652">• Q/K 先 128 维逐头 Norm 再 RoPE</text>
+  <text x="314" y="740" font-size="12" fill="#4d5652">• q_norm 与 k_norm 增益独立</text>
+  <text x="314" y="760" font-size="12" fill="#4d5652">• V 既不做 Norm 也不做 RoPE</text>
+  <text x="314" y="780" font-size="12" fill="#4d5652">• 颠倒顺序引发隐蔽精度漂移</text>
+
+  <!-- Card 3: Two Softmax Axes -->
+  <rect x="588" y="674" width="270" height="118" rx="8" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="588" y="674" width="270" height="5" rx="2" fill="#b54237"/>
+  <text x="600" y="698" font-size="13" font-weight="700" fill="#8f3229">两类 Softmax 切勿混淆</text>
+  <text x="600" y="720" font-size="12" fill="#4d5652">• 注意力 Softmax：沿历史位置轴</text>
+  <text x="600" y="740" font-size="12" fill="#4d5652">• 采样 Softmax：沿 15 万词表轴</text>
+  <text x="600" y="760" font-size="12" fill="#4d5652">• 数值稳定均先减本行最大值</text>
+  <text x="600" y="780" font-size="12" fill="#4d5652">• 权重高 ≠ 人类可命名语法功能</text>
+
+  <!-- Card 4: Four-Version Evolution -->
+  <rect x="874" y="674" width="270" height="118" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="874" y="674" width="270" height="5" rx="2" fill="#4c65b6"/>
+  <text x="886" y="698" font-size="13" font-weight="700" fill="#3a4f93">四版本演进（v0.30 → main）</text>
+  <text x="886" y="720" font-size="12" fill="#4d5652">• Qwen3 QK-Norm 与缩放稳定</text>
+  <text x="886" y="740" font-size="12" fill="#4d5652">• v0.34+：新增 query_pre_quantized</text>
+  <text x="886" y="760" font-size="12" fill="#4d5652">• v0.34+：抽离 _get_fia_mask_params</text>
+  <text x="886" y="780" font-size="12" fill="#4d5652">• Eager 单词省掩码，图捕获保 3</text>
+</svg>

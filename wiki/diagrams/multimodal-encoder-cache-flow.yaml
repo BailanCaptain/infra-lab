@@ -1,0 +1,25 @@
+mode: native-svg
+id: multimodal-encoder-cache-flow
+caption: >-
+  多模态 EncoderCacheManager 媒体键引用生命周期与 ViT 预算装箱图回放链路：上半部展示同一图片 X 在两条不同前缀请求中按独立 mm_hash 命中免重算，活跃引用经历 2 → 1 → 0 后进入 freeable 可回收队列（未被挤出前原地复活），并区分默认单级管理器与显式配置 ScoreEncoderCacheManager 分支内的 100,000 Pinned CPU 槽；下半部展示未命中时升序装箱（96+160=256 满桶、192 在 256 档余 64 槽）、EncoderAclGraphManager 主流与侧流 Event 等待/放行同步、散回原序及 msmodelslim / msprobe 护栏。
+size: [900, 640]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1672-L1761'
+    symbols:
+      - _try_schedule_encoder_inputs
+      - encoder_cache_manager
+      - check_and_update_cache
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1490-L1500'
+    symbols:
+      - _preempt_request
+      - free
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/encoder_acl_graph.py#L257-L368'
+    symbols:
+      - EncoderAclGraphManager
+      - _capture_budget_graph
+      - _run_budget_graph
+      - update_encoder_graph_params
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L279-L312'
+    symbols:
+      - PrecisionDebugger
+      - AclGraphDumper

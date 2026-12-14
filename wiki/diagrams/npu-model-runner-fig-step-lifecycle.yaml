@@ -1,0 +1,16 @@
+mode: native-svg
+id: npu-model-runner-fig-step-lifecycle
+caption: >-
+  NPUModelRunner 单槽位状态机与对象寿命标尺：上半刻画 ExecuteModelState 在 EMPTY 与 OCCUPIED 之间随 execute_model / sample_tokens 严格交替（RPC 2 入口先解包并置槽 None，再用局部引用完成采样与草拟）、槽非空抛 State error、固定图缓冲原地覆写红线及四条不写槽旁路（含未开 broadcast_pp_output 的 PP 非末段）；下半用三级寿命条区分服务级、跨步级与单步级对象。
+size: [900, 560]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L353-L375
+    symbols: [ExecuteModelState]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2227-L2245
+    symbols: [execute_model]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2763-L2845
+    symbols: [sample_tokens, propose_draft_token_ids]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3924-L3955
+    symbols: [_dummy_run]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L785-L820
+    symbols: [execute_model]

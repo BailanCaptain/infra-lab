@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 594" width="900" height="594" role="img" aria-label="PreemptOffloadConnector 四泳道同步换出换回时序与 16383 主机块比例条" font-family="var(--font-sans)">
+  <title>PreemptOffloadConnector 四泳道同步换出换回（Scheduler + 2 TP Workers + Host Pool）与 16,384-1=16,383 主机块容量比例条</title>
+  <desc>PreemptOffloadConnectorV1, _resolve_offload_capacity, offload_host_memory_ratio, cpu_bytes_to_use_per_rank, resolve_dcp_kv_block_size</desc>
+  <defs>
+    <marker id="rco-arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5z" fill="#17211f"/>
+    </marker>
+    <marker id="rco-arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5z" fill="#c78300"/>
+    </marker>
+    <marker id="rco-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5z" fill="#087f73"/>
+    </marker>
+    <marker id="rco-arr-danger" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5z" fill="#b54237"/>
+    </marker>
+    <marker id="rco-arr-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L9 5L0 8.5z" fill="#4c65b6"/>
+    </marker>
+  </defs>
+
+  <!-- Zone 1 Header -->
+  <circle cx="24" cy="24" r="12" fill="#4c65b6"/>
+  <text x="24" y="28.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
+  <text x="44" y="30" font-size="16" font-weight="700" fill="#17211f">四泳道同步换出换回（2 卡张量并行）：先拷出 A，再写 C，双卡集齐 A 才恢复</text>
+
+  <!-- Swimlane background guide lines -->
+  <g stroke="#ece9df" stroke-width="1.2">
+    <line x1="128" y1="80" x2="884" y2="80"/>
+    <line x1="128" y1="144" x2="884" y2="144"/>
+    <line x1="128" y1="204" x2="884" y2="204"/>
+    <line x1="128" y1="274" x2="884" y2="274"/>
+  </g>
+
+  <!-- Swimlane Labels -->
+  <rect x="16" y="54" width="108" height="52" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="70" y="77" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">调度器</text>
+  <text x="70" y="96" text-anchor="middle" font-size="13.5" fill="#4d5652">Scheduler</text>
+
+  <rect x="16" y="120" width="108" height="48" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="70" y="149" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">0 号计算卡</text>
+
+  <rect x="16" y="180" width="108" height="48" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="70" y="209" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">1 号计算卡</text>
+
+  <rect x="16" y="246" width="108" height="54" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="70" y="270" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">宿主机池</text>
+  <text x="70" y="289" text-anchor="middle" font-size="13.5" fill="#4d5652">锁页内存</text>
+
+  <!-- Phase 1: Preempt query & Whole-request reject branch -->
+  <rect x="136" y="54" width="152" height="52" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="212" y="76" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">① 问：存 A (3 块)?</text>
+  <text x="212" y="96" text-anchor="middle" font-size="13.5" fill="#4d5652">还显存块、排队首</text>
+
+  <line x1="172" y1="106" x2="172" y2="242" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#rco-arr-blue)"/>
+  <rect x="136" y="248" width="152" height="50" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="212" y="270" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">够 3 块 → 锁主机块</text>
+  <text x="212" y="289" text-anchor="middle" font-size="13.5" fill="#4d5652">记显存→主机表</text>
+
+  <!-- Host-full reject branch -->
+  <line x1="212" y1="298" x2="212" y2="316" stroke="#b54237" stroke-width="1.6" marker-end="url(#rco-arr-danger)"/>
+  <rect x="136" y="318" width="388" height="42" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="330" y="335" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">✗ 若主机剩余 &lt; 3 块（全有或全无）→ 整条拒存</text>
+  <text x="330" y="353" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">→ 退回预填充重算 / 细粒度张量并行中止</text>
+
+  <!-- Phase 2: Sync D2H before C overwrites -->
+  <rect x="304" y="122" width="134" height="44" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <text x="371" y="142" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">② 同步拷往主机</text>
+  <text x="371" y="160" text-anchor="middle" font-size="13.5" fill="#4d5652">整步阻塞拷 A</text>
+
+  <rect x="304" y="182" width="134" height="44" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <text x="371" y="202" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">② 同步拷往主机</text>
+  <text x="371" y="220" text-anchor="middle" font-size="13.5" fill="#4d5652">整步阻塞拷 A</text>
+
+  <!-- D2H -> Host Pool arrow -->
+  <line x1="371" y1="226" x2="371" y2="246" stroke="#c78300" stroke-width="1.6" marker-end="url(#rco-arr-amber)"/>
+  <rect x="304" y="250" width="144" height="46" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="376" y="271" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">A 副本落锁页</text>
+  <text x="376" y="289" text-anchor="middle" font-size="13.5" fill="#4d5652">各卡独立张量</text>
+
+  <!-- Hard Sync Barrier: D2H Done -> C can overwrite -->
+  <line x1="448" y1="114" x2="448" y2="232" stroke="#b54237" stroke-width="2.2" stroke-dasharray="5 3"/>
+  <rect x="456" y="122" width="84" height="104" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="498" y="158" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">C 覆写</text>
+  <text x="498" y="180" text-anchor="middle" font-size="13.5" fill="#4d5652">拷完后</text>
+  <text x="498" y="200" text-anchor="middle" font-size="13.5" fill="#4d5652">才清零写</text>
+
+  <!-- Phase 3: world_size=2 completion barrier -->
+  <path d="M438 144 H452 M438 204 H452" fill="none" stroke="#b54237" stroke-width="1.4"/>
+  <path d="M540 144 H576 V112" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#rco-arr-blue)"/>
+  <path d="M540 204 H638 V112" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#rco-arr-blue)"/>
+  <text x="582" y="160" font-size="13.5" fill="#3a4f93">报 1/2</text>
+  <text x="644" y="208" font-size="13.5" font-weight="700" fill="#3a4f93">报 2/2</text>
+
+  <rect x="546" y="54" width="150" height="52" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
+  <text x="621" y="76" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">③ 集齐全部 2 张卡</text>
+  <text x="621" y="96" text-anchor="middle" font-size="13.5" fill="#4d5652">未齐答空并跳过</text>
+
+  <!-- Phase 4: Resume & Sync H2D -->
+  <line x1="696" y1="80" x2="718" y2="80" stroke="#087f73" stroke-width="1.8" marker-end="url(#rco-arr-teal)"/>
+  <rect x="724" y="54" width="160" height="52" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="804" y="76" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">④ 就绪 → 分 3 新块</text>
+  <text x="804" y="96" text-anchor="middle" font-size="13.5" fill="#4d5652">挂起等远端加载</text>
+
+  <!-- H2D from Host Pool up to both ranks -->
+  <path d="M448 274 H752 V232" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#rco-arr-teal)"/>
+  <path d="M752 274 H838 V172" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#rco-arr-teal)"/>
+
+  <rect x="724" y="122" width="160" height="44" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="804" y="142" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">⑤ 同步搬回显存 A</text>
+  <text x="804" y="160" text-anchor="middle" font-size="13.5" fill="#4d5652">前向前等完</text>
+
+  <rect x="724" y="182" width="160" height="44" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="804" y="202" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">⑤ 同步搬回显存 A</text>
+  <text x="804" y="220" text-anchor="middle" font-size="13.5" fill="#4d5652">报收齐 → 释主机块</text>
+
+  <rect x="546" y="322" width="338" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="715" y="343" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">收齐通知后下一步续算第 10 位，同时释放主机块</text>
+
+  <!-- Divider -->
+  <line x1="16" y1="370" x2="884" y2="370" stroke="#d8d8cf" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- Zone 2: Proportional Host Budget Bar (16,384 - 1 = 16,383 blocks) -->
+  <circle cx="24" cy="396" r="12" fill="#9a4b86"/>
+  <text x="24" y="400.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
+  <text x="44" y="402" font-size="16" font-weight="700" fill="#17211f">主机块比例条（示意 8 GiB ÷ 512 KiB = 16,384 块）：差 1 块为何装不下第 2 条</text>
+
+  <!-- Proportional bar container: total width = 856px (x=16..872), null_block = 8px, req1 = 424px (8192), remain = 422px (8191) -->
+  <!-- Null block sliver -->
+  <rect x="16" y="424" width="10" height="44" rx="2" fill="#b54237"/>
+  <!-- Req 1: 8,192 blocks -->
+  <rect x="28" y="424" width="420" height="44" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="238" y="451" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">请求 1（32,768 位）已占：8,192 块</text>
+
+  <!-- Remaining 8,191 blocks -->
+  <rect x="450" y="424" width="414" height="44" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="657" y="445" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">仅余 8,191 块（16,383 - 8,192）</text>
+  <text x="657" y="463" text-anchor="middle" font-size="13.5" fill="#8f3229">请求 2 需 8,192 块 → 缺 1 块，整条拒存！</text>
+
+  <!-- Crimson 1-block overhang box showing Req 2 exceeds pool by 1 block -->
+  <rect x="866" y="424" width="18" height="44" rx="2" fill="#fff0e9" stroke="#b54237" stroke-width="1.6" stroke-dasharray="3 2"/>
+  <text x="875" y="451" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">-1</text>
+
+  <!-- Null block callout below -->
+  <line x1="21" y1="468" x2="21" y2="492" stroke="#b54237" stroke-width="1.4"/>
+  <text x="30" y="497" font-size="13.5" font-weight="700" fill="#8f3229">1 块保留空块（块池永久扣除）→ 可借总量 = 16,384 - 1 = 16,383 块</text>
+  <text x="884" y="497" text-anchor="end" font-size="13.5" fill="#8f3229">超出 1 块 → 整条退回预填充</text>
+
+  <!-- 3-Tier Budget Priority Footer -->
+  <rect x="16" y="514" width="868" height="68" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="26" y="534" font-size="13" font-weight="700" fill="#17211f">预算三档优先级（v0.30.0–main）：① 单卡主机字节上限 &gt; ② 整实例主机字节 ÷ (张量×流水×预填充并行，不含数据并行)</text>
+  <text x="26" y="554" font-size="13" font-weight="700" fill="#17211f">&gt; ③ 默认 1:1 比例（同显存块数）；每个工作进程独立锁页（本机总占 = 单卡 × 本地工作进程数）</text>
+  <text x="26" y="573" font-size="13" fill="#4d5652">v0.32.0rc+ 解除上下文并行=1 硬断言，改按本地块跨度核算。</text>
+</svg>

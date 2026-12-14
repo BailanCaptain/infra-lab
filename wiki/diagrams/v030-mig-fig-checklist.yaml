@@ -1,0 +1,14 @@
+mode: native-svg
+id: v030-mig-fig-checklist
+caption: >-
+  从 v0.30.0 生产主基线经 v0.32.0rc 升级至 v0.34.0 与 main 的六大冲击波对照：一代运行器退场与二代运行器默认翻转、A2/A3 原生分块 FP8 硬报错、专家负载均衡外置统一、退市配置旋钮、显存水位与 950 自研算子库恢复，以及混合量化与序列并行规则。
+size: [900, 456]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L604-L620
+    symbols: [enable_fused_mc2, enable_mlapo, msmonitor_use_daemon, weight_nz_mode]
+  - source: vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L69-L135
+    symbols: [use_v2_model_runner, _v2_blacklist]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L40
+    symbols: [_require_fp8_weight_matmul, NotImplementedError]
+  - source: vllm@62d4bc3c:vllm/platforms/interface.py#L1480-L1495
+    symbols: [VLLM_USE_V2_MODEL_RUNNER]

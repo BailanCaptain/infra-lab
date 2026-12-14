@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 312" width="900" height="312" role="img" aria-label="四卡推理排障首错反查时间轴图（12 ms 首错 vs 40 ms EI0006）" font-family="var(--font-sans)">
+<title>推理排障四卡日志时间轴：Rank 3 12 ms 首错 vs Rank 0/1/2 40 ms 刷屏 EI0006</title>
+<desc>展示 Rank 3 在 12 ms 首发设备算子错误、牵连 Rank 0/1/2 在 40 ms 报 EI0006 通信超时的四卡时间轴，并附首错 Rank 分流判据、VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS 与 abort_requests_async 清理要点。</desc>
+<defs>
+  <marker id="ts-coral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#b54237"/>
+  </marker>
+</defs>
+
+<rect x="0" y="0" width="900" height="312" fill="#fbfaf6"/>
+<text x="16" y="29" font-size="16" font-weight="700" fill="#17211f">四卡排障时间轴：按时间戳反查 12 ms 首发故障，勿死盯 40 ms 次生超时</text>
+
+<!-- 4-Rank Fault Propagation Timeline -->
+<rect x="14" y="42" width="872" height="256" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+<text x="28" y="65" font-size="14" font-weight="700" fill="#065f56">四卡时间轴（示意）：卡 3 在 12 ms 首发算子错，牵连卡 0/1/2 在 40 ms 刷屏次生超时</text>
+
+<g font-size="12" font-weight="700" text-anchor="middle">
+  <text x="98" y="88" fill="#66716d">0 ms</text>
+  <text x="240" y="88" fill="#b54237">12 ms (首错)</text>
+  <text x="468" y="88" fill="#7a3a6a">40 ms (超时)</text>
+</g>
+<g stroke-width="1.2" stroke-dasharray="4 3">
+  <line x1="98" y1="93" x2="98" y2="252" stroke="#d8d8cf"/>
+  <line x1="240" y1="93" x2="240" y2="252" stroke="#b54237"/>
+  <line x1="468" y1="93" x2="468" y2="252" stroke="#9a4b86"/>
+</g>
+
+<g font-size="12.5" font-weight="700" fill="#17211f">
+  <text x="28" y="120">卡 0</text>
+  <text x="28" y="158">卡 1</text>
+  <text x="28" y="196">卡 2</text>
+  <text x="28" y="237" fill="#b54237">卡 3 ★</text>
+</g>
+
+<g fill="#ddf4ef" stroke="#087f73" stroke-width="1.1">
+  <rect x="98" y="100" width="138" height="30" rx="4"/>
+  <rect x="98" y="138" width="138" height="30" rx="4"/>
+  <rect x="98" y="176" width="138" height="30" rx="4"/>
+  <rect x="98" y="216" width="138" height="32" rx="4"/>
+</g>
+<g font-size="12" text-anchor="middle" fill="#065f56">
+  <text x="167" y="120">正常计算</text>
+  <text x="167" y="158">正常计算</text>
+  <text x="167" y="196">正常计算</text>
+  <text x="167" y="237">正常计算</text>
+</g>
+
+<g fill="#ece9df" stroke="#9aa39f" stroke-width="1.1" stroke-dasharray="4 3">
+  <rect x="240" y="100" width="224" height="30" rx="4"/>
+  <rect x="240" y="138" width="224" height="30" rx="4"/>
+  <rect x="240" y="176" width="224" height="30" rx="4"/>
+</g>
+<g font-size="12" text-anchor="middle" fill="#4d5652">
+  <text x="352" y="120">卡在多卡汇总通信等待</text>
+  <text x="352" y="158">卡在多卡汇总通信等待</text>
+  <text x="352" y="196">卡在多卡汇总通信等待</text>
+</g>
+
+<g fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2">
+  <rect x="468" y="100" width="132" height="30" rx="4"/>
+  <rect x="468" y="138" width="132" height="30" rx="4"/>
+  <rect x="468" y="176" width="132" height="30" rx="4"/>
+</g>
+<g font-size="12" font-weight="700" text-anchor="middle" fill="#7a3a6a">
+  <text x="534" y="120">40ms 报次生超时</text>
+  <text x="534" y="158">40ms 报次生超时</text>
+  <text x="534" y="196">40ms 报次生超时</text>
+</g>
+
+<rect x="240" y="216" width="360" height="32" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+<text x="420" y="237" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b54237">★ 12 ms 首发设备算子错（从未进入通信）</text>
+<line x1="252" y1="216" x2="252" y2="207" stroke="#b54237" stroke-width="1.6" marker-end="url(#ts-coral)"/>
+<text x="28" y="276" font-size="12" font-weight="700" fill="#065f56">首取证据：合并各卡底层日志 plog 按时间反查 12 ms 首错卡 3，勿被 40 ms 超时带偏！</text>
+
+<rect x="614" y="80" width="258" height="204" rx="7" fill="#fbfaf6" stroke="#087f73" stroke-width="1.2"/>
+<text x="626" y="103" font-size="13" font-weight="700" fill="#065f56">首错卡分流判据</text>
+<text x="626" y="126" font-size="12" fill="#b54237">✗ 误盯卡 0 或盲目调大通信超时</text>
+<text x="626" y="149" font-size="12" fill="#17211f">✓ 查首错卡 12 ms 显存/算子报错栈</text>
+<text x="626" y="172" font-size="12" fill="#4d5652">· 全卡同时超时才排查网卡与交换机</text>
+<text x="626" y="195" font-size="12" fill="#4d5652">· 次生码区分：执行期 EI0002</text>
+<text x="626" y="216" font-size="12" fill="#4d5652">  建链期 EI0006（均可能由早退引起）</text>
+<text x="626" y="238" font-size="12" font-weight="700" fill="#32478c">· 平台自动抬高模型执行超时至 3000s</text>
+<text x="626" y="259" font-size="12" fill="#4d5652">· 取消请求时须核对异步中止块释放</text>
+</svg>

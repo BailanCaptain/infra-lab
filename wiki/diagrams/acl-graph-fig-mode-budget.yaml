@@ -1,0 +1,16 @@
+mode: native-svg
+id: acl-graph-fig-mode-budget
+caption: >-
+  ACL Graph 四档模式矩阵、三大图实现与显存/流资源预算：上半按整齐 decode 与混合批对照四档模式与默认 512 上限（FULL 遇不支持整图的 NEVER 后端启动抛 ValueError，仅支持 UNIFORM 等部分级别则降级告警）；下半按 92%:8% 真实比例绘制 u × total_memory 与 (1-u) 录图余量（v0.30.0 默认 u=0.92，生产常传 0.90 对应 10%），附录图后扣 150 MiB 建议及 207008 流资源告警。
+size: [900, 540]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1318-L1346
+    symbols: [requires_piecewise_compilation, splitting_ops, enable_npugraph_ex]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1530-L1546
+    symbols: [max_cudagraph_capture_size, decode_query_len]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L26-L54
+    symbols: [_STREAM_RESOURCE_ERROR_CODE, use_updatable_graph]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/compilation/breakable_aclgraph.py#L38-L55
+    symbols: [BreakableACLGraphWrapper]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L905-L945
+    symbols: [npugraph_memory_bytes, non_kv_memory]

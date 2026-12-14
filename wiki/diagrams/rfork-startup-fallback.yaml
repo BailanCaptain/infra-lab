@@ -1,0 +1,47 @@
+layout: figure
+id: rfork-startup-fallback
+caption: 失败回退这一段在加载器里的先后与分支。缺少必填配置或严格参数非法会直接抛配置错误中止启动，不进入此回退流程；只有没借到源实例或遇到可恢复异常才进入回退。会话已经建起来时，先停源服务、安排后台还租约、注销显存登记（最多试两轮），再按拍好的快照撤掉半成品模型留下的全局登记；只要服务没停下或显存没注销干净，就直接报错终止，绝不冒险分配第二份模型。若建会话阶段本身就失败（例如并行组未就绪或旧会话冲突），则跳过清理直接走默认磁盘加载，事后也不挂牌当源实例。默认加载自身失败会直接向外抛错；成功后，满足会话在、清理安全门通过且模型状态已备妥时，会尝试挂牌当新源实例，发布失败也照样交回模型。
+size: [900, 586]
+items:
+  - { at: [220, 20], size: [320, 44], text: ⑦ 没借到源，或遇可恢复异常, tone: danger }
+  - { at: [220, 82], size: [320, 44], text: 本轮会话建起来了吗？, style: plain }
+  - { at: [220, 144], size: [320, 44], text: 停源服务 · 安排还租约 · 注销登记, tone: danger, style: faded }
+  - { at: [220, 206], size: [320, 44], text: 按快照撤掉半成品留下的全局登记, tone: danger, style: faded }
+  - { at: [220, 268], size: [320, 44], text: 服务停了且显存注销干净了吗？, style: plain }
+  - { at: [220, 330], size: [320, 44], text: 回收半成品模型，清空显存缓存池, style: plain }
+  - { at: [220, 392], size: [320, 44], text: 默认磁盘加载：加载方式改回自动, tone: weight }
+  - { at: [220, 454], size: [320, 44], text: 会话在且状态备妥吗？, style: plain }
+  - { at: [220, 516], size: [320, 44], text: 尝试挂牌当新源，再交回模型, tone: control, style: plain }
+  - { at: [16, 76], size: [172, 56], text: 会话没建起来, sub: 并行组未建或会话冲突, style: plain }
+  - { at: [620, 268], size: [264, 44], text: 报错终止，绝不分配第二份模型, tone: danger }
+  - { at: [620, 392], size: [264, 44], text: 直接抛错：两层失败原因都要查, tone: danger }
+  - { at: [620, 454], size: [264, 44], text: 只交回模型，不挂牌当源实例, style: plain }
+links:
+  - { from: [380, 64], to: [380, 82] }
+  - { from: [380, 126], to: [380, 144] }
+  - { from: [380, 188], to: [380, 206] }
+  - { from: [380, 250], to: [380, 268] }
+  - { from: [380, 312], to: [380, 330] }
+  - { from: [380, 374], to: [380, 392] }
+  - { from: [380, 436], to: [380, 454] }
+  - { from: [380, 498], to: [380, 516] }
+  - { from: [220, 104], to: [188, 104] }
+  - { from: [100, 132], to: [220, 414], via: [[100, 414]], dashed: true }
+  - { from: [540, 290], to: [620, 290], tone: danger }
+  - { from: [540, 414], to: [620, 414], tone: danger }
+  - { from: [540, 476], to: [620, 476] }
+texts:
+  - { at: [204, 95], text: 否, anchor: middle, size: 13 }
+  - { at: [110, 280], text: 跳过清理, size: 13, note: true }
+  - { at: [392, 140], text: 是, size: 13 }
+  - { at: [552, 168], text: 最多试两轮；租约交给后台去还, size: 13, note: true }
+  - { at: [552, 230], text: 编译上下文、专家表、位置编码、编译器、宿主表, size: 13, note: true }
+  - { at: [580, 281], text: 否, anchor: middle, size: 13, tone: danger }
+  - { at: [392, 326], text: 是, size: 13 }
+  - { at: [580, 405], text: 失败, anchor: middle, size: 13, tone: danger }
+  - { at: [580, 467], text: 否, anchor: middle, size: 13 }
+  - { at: [392, 512], text: 是, size: 13 }
+  - { at: [552, 542], text: 挂牌失败，模型也照样交回, size: 13, note: true }
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L889-L957
+    symbols: [RForkConfigurationError, prepare_for_fallback, _reset_process_global_model_state, _load_with_default_loader, _start_rfork_seed_service]

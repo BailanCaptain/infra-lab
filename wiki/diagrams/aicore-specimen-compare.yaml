@@ -1,0 +1,9 @@
+mode: native-svg
+id: aicore-specimen-compare
+caption: "以 910B（A2）为例看矩阵核与向量核经 GM / L2 交接，再看 950 的片上路径。图中示意块的逻辑读写量不等同于实测 HBM 流量。"
+size: [900, 450]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L281-L381
+    symbols: [AscendDeviceType, HardwareProfile, FP8_OPTIMIZED, RUNTIME_CUSTOM_OPS, DYNAMIC_MX_QUANT_FUSION]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L94-L144
+    symbols: [npu_dynamic_quant, npu_quant_matmul, PreparedLinearInput, maybe_trans_nz]

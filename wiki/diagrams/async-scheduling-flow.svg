@@ -1,0 +1,206 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 778" width="1160" height="778" role="img" aria-label="异步调度跨进程占位、卡上补值与销账协议时序：左栏给出普通解码与投机解码的占位销账速查梯及三条协议边界，右栏展示 EngineCore、Worker 主线程、NPU 主计算流与 D2H 异步拷贝流四角色的四阶段协议时序" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>异步调度跨进程占位、卡上补值与销账协议时序（v0.30.0 主基线）</title>
+  <desc>T2 双栏协议时序图：左栏列出普通 Decode 占位递推（已知+占位−已算）、投机解码 K=2/A=1 乐观加账与两笔销账闭环，以及前缀缓存上限（已算−占位）、抢占过期输出（num_stale_output_tokens / drop_stale_output）、结构化输出推迟采样与 ACLGraph FULL 当前流同步边界；右栏沿 EngineCore、Worker 主线程（NPUModelRunner）、NPU 主计算流与 D2H 异步拷贝流四条生命线展开第 2 至第 7 站的异步批次循环、主机写 −1 与设备直抄 prev_sampled_token_ids、双路分流与队列满阻塞销账。</desc>
+  <defs>
+    <marker id="asf-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="asf-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="asf-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="asf-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Header -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">异步调度跨进程占位、卡上补值与销账协议时序（v0.30.0 主基线）</text>
+  <text x="16" y="45" font-size="12.5" fill="#66716d">左栏：输出占位与投机销账速查梯及三条保护边界；右栏：EngineCore、Worker 主线程、NPU 计算流与 D2H 拷贝流四角色时序</text>
+
+  <!-- ==================== LEFT PANEL: LEDGER LADDER & GUARDRAILS (x=14..444, y=58..746) ==================== -->
+  <rect x="14" y="58" width="430" height="706" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="14" y="58" width="430" height="30" rx="9" fill="#ece9df"/>
+  <rect x="14" y="76" width="430" height="12" fill="#ece9df"/>
+  <line x1="14" y1="88" x2="444" y2="88" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="26" y="78" font-size="13.5" font-weight="700" fill="#17211f">(a) 占位账本速查梯与三条协议边界</text>
+
+  <!-- Ladder 1: Normal Decode Placeholder Ledger (y=98..244) -->
+  <rect x="24" y="98" width="410" height="146" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="36" y="119" font-size="13" font-weight="700" fill="#065f56">1. 普通 Decode 占位账（PP=1 · 队列上限 2 批）</text>
+  <text x="36" y="139" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">Δnew = 已知 + 输出占位 − 已算</text>
+
+  <rect x="34" y="150" width="390" height="24" rx="4" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="44" y="166" font-size="12" font-weight="700" fill="#17211f">排 k+1 前</text>
+  <text x="116" y="166" font-size="12" fill="#4d5652">已知 8 · 占位 1 · 已算 8</text>
+  <text x="414" y="166" text-anchor="end" font-size="12" font-weight="700" fill="#065f56">8+1−8 = 排 1 位</text>
+
+  <rect x="34" y="180" width="390" height="24" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="44" y="196" font-size="12" font-weight="700" fill="#936300">排完 k+1</text>
+  <text x="116" y="196" font-size="12" fill="#4d5652">已知 8 · 占位 2 · 已算 9</text>
+  <text x="414" y="196" text-anchor="end" font-size="12" font-weight="700" fill="#936300">队满 → 阻塞收 k</text>
+
+  <rect x="34" y="210" width="390" height="24" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="44" y="226" font-size="12" font-weight="700" fill="#065f56">收 k 回传</text>
+  <text x="116" y="226" font-size="12" fill="#4d5652">已知 9 · 占位 1 · 已算 9</text>
+  <text x="414" y="226" text-anchor="end" font-size="12" font-weight="700" fill="#065f56">销账 → 排 k+2</text>
+
+  <!-- Ladder 2: Spec Decode Optimistic Bookkeeping (y=254..382) -->
+  <rect x="24" y="254" width="410" height="128" rx="7" fill="#e8edff" fill-opacity="0.45" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="36" y="275" font-size="13" font-weight="700" fill="#3a4f93">2. 投机解码乐观记账（示意 K=2 猜、A=1 接受）</text>
+  <text x="36" y="297" font-size="12" fill="#17211f">• 排步加账：占位 +(1+K) = +3（1 确定 + 2 候选 −1）</text>
+  <text x="36" y="319" font-size="12" fill="#17211f">• 回传首减：被拒 K−A = 1 → 已算 −1、占位 −1</text>
+  <text x="36" y="341" font-size="12" fill="#17211f">• 回传再减：实收 1+A = 2 → 占位 −2（共 −3 归零）</text>
+  <text x="36" y="366" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#3a4f93">assert request.num_output_placeholders &gt;= 0</text>
+
+  <!-- Guardrail A: Prefix Cache & Chunked Prefill (y=392..472) -->
+  <rect x="24" y="392" width="410" height="80" rx="7" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-width="1.3"/>
+  <text x="36" y="413" font-size="13" font-weight="700" fill="#065f56">边界 A · 前缀缓存登记上限与分块预填充</text>
+  <text x="36" y="435" font-size="12" fill="#17211f">cache_blocks 上限锁在 已算 − 占位，不提前暴露在途块</text>
+  <text x="36" y="457" font-size="12" fill="#4d5652">Chunked Prefill 中间分块不产出新词，不加输出占位</text>
+
+  <!-- Guardrail B: Preemption Stale Tokens & Structured Output (y=482..562) -->
+  <rect x="24" y="482" width="410" height="80" rx="7" fill="#fff4cf" fill-opacity="0.55" stroke="#c78300" stroke-width="1.3"/>
+  <text x="36" y="503" font-size="13" font-weight="700" fill="#936300">边界 B · 抢占在途账与结构化输出推迟采样</text>
+  <text x="36" y="525" font-size="12" fill="#17211f">抢占记 num_stale_output_tokens；清缓存 drop 丢弃防乱序</text>
+  <text x="36" y="547" font-size="12" fill="#4d5652">结构化输出照常提交前向，推迟采样待前批回传更新语法</text>
+
+  <!-- Guardrail C: ACLGraph FULL Sync & Queue Depth (y=572..652) -->
+  <rect x="24" y="572" width="410" height="80" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="36" y="593" font-size="13" font-weight="700" fill="#8f3229">边界 C · ACLGraph FULL 同步点与批次队列深度</text>
+  <text x="36" y="615" font-size="12" fill="#17211f">FULL 回放前同步 current_stream()（ENPU/EAGLE 豁免）</text>
+  <text x="36" y="637" font-size="12" fill="#4d5652">队列深度：V1 PP=1 为 2；V2 为 pp+1；main 为 pp+depth−1</text>
+
+  <!-- Left Panel Bottom Arrow Legend (y=668..736) -->
+  <line x1="24" y1="668" x2="434" y2="668" stroke="#d8d8cf" stroke-width="1"/>
+  <line x1="28" y1="692" x2="56" y2="692" stroke="#4c65b6" stroke-width="2" marker-end="url(#asf-arr-i)"/>
+  <text x="64" y="696" font-size="12" fill="#3a4f93">跨进程非阻塞提交</text>
+  <line x1="216" y1="692" x2="244" y2="692" stroke="#c78300" stroke-width="2" marker-end="url(#asf-arr-a)"/>
+  <text x="252" y="696" font-size="12" fill="#936300">主机流内下发设备核</text>
+
+  <line x1="28" y1="720" x2="56" y2="720" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#asf-arr-t)"/>
+  <text x="64" y="724" font-size="12" fill="#065f56">异步 D2H 拷贝与回传</text>
+  <line x1="216" y1="720" x2="244" y2="720" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#asf-arr-p)"/>
+  <text x="252" y="724" font-size="12" fill="#7a3a6a">设备常驻直抄（不绕 CPU）</text>
+
+  <!-- ==================== RIGHT PANEL: 4-ACTOR LIFELINE SEQUENCE (x=456..1146, y=58..746) ==================== -->
+  <rect x="456" y="58" width="690" height="706" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="456" y="58" width="690" height="30" rx="9" fill="#ece9df"/>
+  <rect x="456" y="76" width="690" height="12" fill="#ece9df"/>
+  <line x1="456" y1="88" x2="1146" y2="88" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="470" y="78" font-size="13.5" font-weight="700" fill="#17211f">(b) 四角色跨进程占位、卡上补值与异步回传协议时序（站号对应请求七站）</text>
+
+  <!-- 4 Actor Headers (y=100..148; centers x=542, 714, 886, 1058) -->
+  <rect x="468" y="100" width="148" height="48" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="542" y="120" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">EngineCore</text>
+  <text x="542" y="139" text-anchor="middle" font-size="12" fill="#4d5652">AsyncScheduler · 队列</text>
+
+  <rect x="638" y="100" width="152" height="48" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="714" y="120" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">Worker 主线程</text>
+  <text x="714" y="139" text-anchor="middle" font-size="12" fill="#4d5652">NPUModelRunner</text>
+
+  <rect x="812" y="100" width="148" height="48" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="886" y="120" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">NPU 主计算流</text>
+  <text x="886" y="139" text-anchor="middle" font-size="12" fill="#4d5652">前向 · 采样 · 留卡</text>
+
+  <rect x="984" y="100" width="148" height="48" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="1058" y="120" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">D2H 异步拷贝流</text>
+  <text x="1058" y="139" text-anchor="middle" font-size="12" fill="#4d5652">拷回主机 + 完成事件</text>
+
+  <!-- Vertical Lifelines -->
+  <line x1="542" y1="148" x2="542" y2="754" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+  <line x1="714" y1="148" x2="714" y2="754" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+  <line x1="886" y1="148" x2="886" y2="754" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+  <line x1="1058" y1="148" x2="1058" y2="754" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+
+  <!-- ==================== PHASE 1: SCHEDULE & NON-BLOCKING SUBMIT (y=158..288) ==================== -->
+  <rect x="466" y="158" width="670" height="130" rx="6" fill="#e8edff" fill-opacity="0.34" stroke="#4c65b6" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="476" y="176" font-size="12.5" font-weight="700" fill="#3a4f93">① 第 2 站 · 排第 k+1 步、当场记占位并异步提交（EngineCore.step_with_batch_queue）</text>
+
+  <rect x="536" y="188" width="12" height="90" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <rect x="708" y="246" width="12" height="32" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+
+  <rect x="556" y="188" width="168" height="46" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="640" y="207" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">schedule() 算 Δnew</text>
+  <text x="640" y="225" text-anchor="middle" font-size="12" fill="#4d5652">已算+=步 · 占位+=1+K</text>
+
+  <line x1="548" y1="262" x2="706" y2="262" stroke="#4c65b6" stroke-width="2" marker-end="url(#asf-arr-i)"/>
+  <text x="627" y="253" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">非阻塞 execute_model</text>
+  <text x="627" y="279" text-anchor="middle" font-size="12" fill="#4d5652">回执入 batch_queue</text>
+
+  <rect x="734" y="188" width="394" height="88" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="746" y="209" font-size="12.5" font-weight="700" fill="#3a4f93">batch_queue 放行判据（灌满队列优先于等结果）</text>
+  <text x="746" y="232" font-size="12" fill="#17211f">• 队列未满且有待排请求：先返 None 继续排（PP=1 容 2 批）</text>
+  <text x="746" y="254" font-size="12" fill="#4d5652">• 遇待决结构化输出：暂缓 sample_tokens，待前批回传再采</text>
+
+  <!-- ==================== PHASE 2: HOST -1 & ON-DEVICE BACKFILL (y=298..456) ==================== -->
+  <rect x="466" y="298" width="670" height="158" rx="6" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="476" y="316" font-size="12.5" font-weight="700" fill="#936300">② 第 3 站 · 主机写 −1 占位，设备侧原地补真值与乐观长度纠正（NPUModelRunner）</text>
+
+  <rect x="708" y="328" width="12" height="90" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <rect x="880" y="366" width="12" height="52" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+
+  <rect x="554" y="328" width="146" height="46" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="627" y="347" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">主机输入表写 −1</text>
+  <text x="627" y="365" text-anchor="middle" font-size="12" fill="#4d5652">不绕 CPU 等新词</text>
+
+  <line x1="720" y1="392" x2="878" y2="392" stroke="#c78300" stroke-width="2" marker-end="url(#asf-arr-a)"/>
+  <text x="799" y="384" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">下发卡上补值核</text>
+  <text x="799" y="410" text-anchor="middle" font-size="12" fill="#4d5652">设备有效数纠偏</text>
+
+  <line x1="934" y1="392" x2="894" y2="392" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#asf-arr-p)"/>
+  <rect x="936" y="362" width="194" height="58" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="1033" y="379" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">卡上直抄留存真值</text>
+  <text x="1033" y="397" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#7a3a6a">prev_sampled_token_ids</text>
+  <text x="1033" y="413" text-anchor="middle" font-size="12" fill="#4d5652">覆写 −1 与草稿槽</text>
+
+  <rect x="554" y="427" width="576" height="23" rx="5" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="842" y="443" text-anchor="middle" font-size="12" fill="#4d5652">仅当注意力后端需要 CPU 长度时，Worker 等计数事件调 _correct_optimistic_seq_lens_cpu 纠偏</text>
+
+  <!-- ==================== PHASE 3: FORWARD, SAMPLE & DUAL SPLIT (y=466..602) ==================== -->
+  <rect x="466" y="466" width="670" height="136" rx="6" fill="#ddf4ef" fill-opacity="0.32" stroke="#087f73" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="476" y="484" font-size="12.5" font-weight="700" fill="#065f56">③ 第 4–5 站 · 前向、采样与双路分流（一路留卡供下步直抄，一路走 D2H 拷贝流）</text>
+
+  <rect x="708" y="496" width="12" height="44" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <rect x="880" y="496" width="12" height="94" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="1052" y="548" width="12" height="44" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+
+  <line x1="720" y1="516" x2="878" y2="516" stroke="#c78300" stroke-width="2" marker-end="url(#asf-arr-a)"/>
+  <text x="799" y="508" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">前向 + 采样 (+ 草拟)</text>
+
+  <rect x="900" y="494" width="228" height="42" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="1014" y="512" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">FULL 回放前同步当前流</text>
+  <text x="1014" y="530" text-anchor="middle" font-size="12" fill="#4d5652">ENPU / EAGLE 草稿路径豁免</text>
+
+  <!-- Dual Split: Left Retain on Device (dashed plum), Right D2H Copy Stream (dashed teal) -->
+  <rect x="656" y="548" width="166" height="44" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="739" y="567" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">采样真值留在卡上</text>
+  <text x="739" y="585" text-anchor="middle" font-size="12" fill="#4d5652">供第 k+2 步原地直抄</text>
+  <line x1="880" y1="570" x2="824" y2="570" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#asf-arr-p)"/>
+  <text x="852" y="561" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">留卡</text>
+
+  <line x1="892" y1="570" x2="1050" y2="570" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#asf-arr-t)"/>
+  <text x="971" y="561" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">异步 D2H 拷贝流</text>
+  <text x="971" y="588" text-anchor="middle" font-size="12" fill="#4d5652">record 完成事件交回</text>
+
+  <!-- ==================== PHASE 4: DEQUEUE OLDEST STEP, CANCEL LEDGER & STREAM OUT (y=612..754) ==================== -->
+  <rect x="466" y="612" width="670" height="142" rx="6" fill="#f7e7f2" fill-opacity="0.32" stroke="#9a4b86" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="476" y="630" font-size="12.5" font-weight="700" fill="#7a3a6a">④ 第 6–7 站 · 队满阻塞收最老一批（第 k 步）结果、两笔销账与流式推前端</text>
+
+  <rect x="536" y="644" width="12" height="100" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <rect x="1052" y="644" width="12" height="28" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+
+  <line x1="1052" y1="658" x2="550" y2="658" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#asf-arr-t)"/>
+  <rect x="640" y="647" width="320" height="22" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="800" y="662" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">future.result() 等第 k 步事件收真词（pop 最老批）</text>
+
+  <rect x="560" y="684" width="280" height="60" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="700" y="705" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">第 6 站 · 两笔销账与前缀缓存登记</text>
+  <text x="700" y="727" text-anchor="middle" font-size="12" fill="#4d5652">先减被拒、再减实收；stale 仅扣不改占位</text>
+
+  <rect x="854" y="684" width="274" height="60" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="991" y="705" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">第 7 站 · 新词推前端 + 腾出队列槽</text>
+  <text x="991" y="727" text-anchor="middle" font-size="12" fill="#4d5652">若有待决结构化输出，此刻补发采样</text>
+</svg>

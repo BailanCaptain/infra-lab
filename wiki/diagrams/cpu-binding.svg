@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 852" width="1160" height="852" role="img" aria-label="CPU 绑核全链路架构蓝图：顶部双行节点与通道图例；上层为 Worker 启动收尾入口、架构守卫、DeviceInfo 拓扑采集、HardwareProfile 正交扇出与只读容器边界 STATE；中层为 A2/310P 拓扑亲和补池、A3 与容器回退 global-slice 共同汇入角色切分，Ascend 950 整簇直入线程与迁页落地并跳过角色切分与 IRQ 绑核；底层为开关辨析、降级边界、910B3 实测标本与四版演进基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>CPU 绑核全链路蓝图：拓扑探测、三路建池切核、落地执行与容器回退（v0.30.0 主基线）</title>
+  <desc>T1 架构蓝图：NPUWorker 在启动收尾阶段按 enable_cpu_binding 与 is_arm_cpu 守卫调用 bind_cpus，经 DeviceInfo 采集 cpuset、npu-smi 拓扑与 lscpu NUMA 表后，由 HardwareProfile 正交扇出至三路建池分支：A2/310P 拓扑亲和（单节点触发 extend_numa 补池，缺失拓扑回退 global-slice）与 A3 全局设备号均分共同汇入 _allocate_default_roles 切片为 2 核 IRQ、主线程池与末 2 核 acl/release 后台线程，再依次执行 taskset、migratepages 与仅 A2/A3/310P 的 /proc/irq 掩码写入；Ascend 950 整组 8/16 核簇与主机 UVB 绑定则正交直入线程与迁页落地，跳过角色切片与 IRQ 绑核。</desc>
+  <defs>
+    <marker id="cb-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="cb-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="cb-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="cb-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Title & Subtitle -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">CPU 绑核全链路蓝图：拓扑探测、三路建池切核、落地执行与容器回退（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">Worker 启动收尾触发 · 仅 ARM 生效 · 异常转告警不拦启动</text>
+
+  <!-- Two-Row Semantic Legend Strip -->
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Row 1: Node Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">入口守卫与硬件探测</text>
+  <rect x="252" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="274" y="53" font-size="12" fill="#936300">三路核池构建算法</text>
+  <rect x="396" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="418" y="53" font-size="12" fill="#065f56">常驻 STATE / 容器硬边界与角色切分</text>
+  <rect x="646" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="668" y="53" font-size="12" fill="#7a3a6a">线程 / 迁页 / 中断系统落地</text>
+  <rect x="844" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="866" y="53" font-size="12" fill="#17211f">容器边界与四版演进基座</text>
+
+  <!-- Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
+  <line x1="96" y1="69" x2="124" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#cb-arr-i)"/>
+  <text x="132" y="73" font-size="12" fill="#3a4f93">启动顺序 / 建池汇入角色切分</text>
+  <line x1="322" y1="69" x2="356" y2="69" stroke="#087f73" stroke-width="2" marker-start="url(#cb-arr-t)" marker-end="url(#cb-arr-t)"/>
+  <text x="364" y="73" font-size="12" fill="#065f56">读写 cpuset / 拓扑只读 STATE</text>
+  <line x1="552" y1="69" x2="582" y2="69" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#cb-arr-a)"/>
+  <text x="590" y="73" font-size="12" fill="#936300">机型分流 / 拓扑回退 / 950 跳过直入</text>
+  <line x1="812" y1="69" x2="840" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#cb-arr-p)"/>
+  <text x="848" y="73" font-size="12" fill="#7a3a6a">OS 系统调用落地（taskset / migratepages / irq）</text>
+
+  <!-- ==================== ROW A: ENTRY GUARD & TOPOLOGY PROBE (y=94..274) ==================== -->
+  <rect x="16" y="94" width="1128" height="180" rx="10" fill="#fff4cf" fill-opacity="0.28" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#936300">阶段 1–2：NPUWorker 启动收尾入口与主机环境探测（左：守卫与采集流程 / 右：读取到的只读硬件与容器 STATE）</text>
+
+  <!-- Step 1 -->
+  <rect x="28" y="128" width="218" height="132" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="149" font-size="13.5" font-weight="700" fill="#17211f">① 入口与架构守卫</text>
+  <text x="40" y="169" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">worker.py → bind_cpus</text>
+  <text x="40" y="190" font-size="12" fill="#4d5652">enable_cpu_binding 默认开</text>
+  <text x="40" y="208" font-size="12" fill="#4d5652">平台屏蔽上游 --numa-bind</text>
+  <text x="40" y="226" font-size="12" fill="#4d5652">仅 ARM 继续；x86 直接跳过</text>
+  <text x="40" y="244" font-size="12" fill="#936300">Engram 卸载传 migrate=False</text>
+
+  <line x1="246" y1="194" x2="271" y2="194" stroke="#4c65b6" stroke-width="2" marker-end="url(#cb-arr-i)"/>
+
+  <!-- Step 2 -->
+  <rect x="273" y="128" width="218" height="132" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="285" y="149" font-size="13.5" font-weight="700" fill="#17211f">② 采集设备与允许核</text>
+  <text x="285" y="169" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">DeviceInfo.__init__()</text>
+  <text x="285" y="190" font-size="12" fill="#4d5652">读 /proc/self/status 允许核</text>
+  <text x="285" y="208" font-size="12" fill="#4d5652">npu-smi info -m / -t topo</text>
+  <text x="285" y="226" font-size="12" fill="#4d5652">映射逻辑卡号与本进程卡</text>
+  <text x="285" y="244" font-size="12" fill="#4d5652">lscpu -e=CPU,NODE 建核表</text>
+
+  <line x1="491" y1="194" x2="516" y2="194" stroke="#4c65b6" stroke-width="2" marker-end="url(#cb-arr-i)"/>
+
+  <!-- Step 3 -->
+  <rect x="518" y="128" width="218" height="132" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="530" y="149" font-size="13.5" font-weight="700" fill="#17211f">③ 按机型分发建池模式</text>
+  <text x="530" y="169" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">HardwareProfile</text>
+  <text x="530" y="190" font-size="12" fill="#4d5652">A2/310P → TOPO_AFFINITY</text>
+  <text x="530" y="208" font-size="12" fill="#4d5652">A3 → GLOBAL_SLICE 均分</text>
+  <text x="530" y="226" font-size="12" fill="#4d5652">A5 (950) → CLUSTER 整簇</text>
+  <text x="530" y="244" font-size="12" fill="#936300">异常由 Worker 捕获转告警</text>
+
+  <!-- Right STATE Zone inside Row A (x=778..1132, w=354) -->
+  <rect x="778" y="124" width="354" height="140" rx="9" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-width="1.5"/>
+
+  <rect x="788" y="132" width="334" height="58" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="138" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="150.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="798" y="151" font-size="13" font-weight="700" fill="#065f56">容器硬边界 cpuset 与 NUMA 表</text>
+  <text x="798" y="168" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">allowed_cpus · cpu_node{}</text>
+  <text x="798" y="184" font-size="12" fill="#4d5652">绝对天花板，永不越出 Cpus_allowed_list</text>
+
+  <rect x="788" y="198" width="334" height="58" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="204" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="216.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="798" y="217" font-size="13" font-weight="700" fill="#065f56">本机逻辑 NPU 视图与亲和表</text>
+  <text x="798" y="234" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">all_logic_npus · npu_affinity</text>
+  <text x="798" y="250" font-size="12" fill="#4d5652">含本进程不可见卡，用于多进程防重叠切池</text>
+
+  <!-- Bidirectional connector: Probe <-> STATE (38px wide) -->
+  <line x1="738" y1="194" x2="776" y2="194" stroke="#087f73" stroke-width="2" marker-start="url(#cb-arr-t)" marker-end="url(#cb-arr-t)"/>
+
+
+  <!-- ==================== BRIDGE BAND 1: ORTHOGONAL FAN-OUT FROM ③ HardwareProfile (y=260..352) ==================== -->
+  <!-- Branch 1: ③ (x=568) -> ④A (x=206) -->
+  <path d="M 568 260 V 292 H 206 V 350" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#cb-arr-i)"/>
+  <rect x="110" y="312" width="192" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="206" y="326" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">A2/310P 默认拓扑亲和</text>
+
+  <!-- Branch 2: ③ (x=612) -> ④B (x=612) -->
+  <line x1="612" y1="260" x2="612" y2="350" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#cb-arr-a)"/>
+  <rect x="488" y="312" width="248" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="612" y="326" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">A3 默认 / A2 拓扑缺失回退</text>
+
+  <!-- Branch 3: ③ (x=676) -> ④C (x=968) -->
+  <path d="M 676 260 V 292 H 968 V 350" fill="none" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#cb-arr-a)"/>
+  <rect x="866" y="312" width="204" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="968" y="326" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">Ascend 950 (A5) 整簇路径</text>
+
+  <!-- ==================== ROW B: POOL BUILDING, ROLE SLICING & EXECUTION (y=352..692) ==================== -->
+  <rect x="16" y="352" width="1128" height="340" rx="10" fill="#eef1fb" fill-opacity="0.40" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="372" font-size="13.5" font-weight="700" fill="#3a4f93">阶段 3–7：三路核池构建 → 按池位置切角色（④A/④B 共入 ⑤）→ 线程 / 迁页 / 硬件中断落地（950 跳过 ⑤⑦ 直入 ⑥）</text>
+
+  <!-- Upper Sub-row: Three Pool-Building Branches (y=386..492) -->
+  <rect x="28" y="386" width="356" height="106" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="40" y="406" font-size="13.5" font-weight="700" fill="#936300">④A 拓扑亲和与单节点跨界补池</text>
+  <text x="40" y="424" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">_build_topo_affinity_cpu_pool</text>
+  <text x="40" y="443" font-size="12" fill="#4d5652">1) 取亲和核 ∩ allowed_cpus（空集报错）</text>
+  <text x="40" y="461" font-size="12" fill="#4d5652">2) 全落单节点：extend_numa 补下一节点</text>
+  <text x="40" y="479" font-size="12" fill="#4d5652">3) 同池多卡（含不可见卡）按序平分防重叠</text>
+
+  <!-- Fallback Arrow: Path 1 -> Path 2 (56px wide) -->
+  <text x="414" y="429" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">无拓扑</text>
+  <line x1="386" y1="442" x2="442" y2="442" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#cb-arr-a)"/>
+  <text x="414" y="459" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">回退</text>
+
+  <rect x="444" y="386" width="336" height="106" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="456" y="406" font-size="13.5" font-weight="700" fill="#936300">④B 全局设备号均分（A3 / 回退）</text>
+  <text x="456" y="424" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">build_global_slice_cpu_pool</text>
+  <text x="456" y="443" font-size="12" fill="#4d5652">按全机 total_npus 均分 allowed_cpus</text>
+  <text x="456" y="461" font-size="12" fill="#4d5652">每卡按全局 ID 切片，余数给前 extra 卡</text>
+  <text x="456" y="479" font-size="12" fill="#936300">910B3 容器实测回退此路（16 核→[2..13]/14/15）</text>
+
+  <rect x="804" y="386" width="328" height="106" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="816" y="406" font-size="13.5" font-weight="700" fill="#936300">④C Ascend 950 整簇与 UVB</text>
+  <text x="816" y="424" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">build_ascend_950_cpu_pools</text>
+  <text x="816" y="443" font-size="12" fill="#4d5652">亲和节点内挑完整 8 核（SMT 16 核）簇</text>
+  <text x="816" y="461" font-size="12" fill="#4d5652">整簇全归 main，不切 ACL/release/IRQ</text>
+  <text x="816" y="479" font-size="12" fill="#4d5652">ps -Te 寻 uvb 线程绑 NUMA0（须 --pid=host）</text>
+
+  <!-- Internal Orthogonal Bridge inside Row B (y=492..568, zero crossings!) -->
+  <!-- ④A (x=160) -> ⑤ _allocate_default_roles (x=160) -->
+  <line x1="160" y1="492" x2="160" y2="566" stroke="#4c65b6" stroke-width="2" marker-end="url(#cb-arr-i)"/>
+  <rect x="76" y="514" width="168" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="160" y="528" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">A2/310P ≥5 核进切分</text>
+
+  <!-- ④B (x=548) -> ⑤ _allocate_default_roles (x=324) -->
+  <path d="M 548 492 V 524 H 324 V 566" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#cb-arr-i)"/>
+  <rect x="346" y="514" width="180" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="436" y="528" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">A3 / 回退同进角色切分</text>
+
+  <!-- ④C Ascend 950 (x=968) -> ⑥ bind_threads · bind_memory (x=640), skipping ⑤ & ⑦ -->
+  <path d="M 968 492 V 524 H 640 V 566" fill="none" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#cb-arr-a)"/>
+  <rect x="686" y="514" width="236" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="804" y="528" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">950 整簇直入线程/迁页（跳 ⑤⑦）</text>
+
+  <!-- Lower Sub-row: Step 5 Role Slicing & Step 6-7 OS Execution (y=568..680) -->
+  <rect x="28" y="568" width="350" height="112" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="324" y="574" width="44" height="17" rx="4" fill="#087f73"/>
+  <text x="346" y="586.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">ROLE</text>
+  <text x="40" y="589" font-size="13.5" font-weight="700" fill="#065f56">⑤ 按池内位置切四类角色</text>
+  <text x="40" y="607" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">_allocate_default_roles()</text>
+  <text x="40" y="627" font-size="12" fill="#4d5652">cpu_pool[0..1] → 本卡 SQ / CQ 硬件中断</text>
+  <text x="40" y="645" font-size="12" fill="#4d5652">cpu_pool[2:-2] → Worker 主线程与子线程</text>
+  <text x="40" y="663" font-size="12" fill="#4d5652">cpu_pool[-2] / [-1] → acl / release 线程</text>
+
+  <line x1="378" y1="624" x2="403" y2="624" stroke="#9a4b86" stroke-width="2" marker-end="url(#cb-arr-p)"/>
+
+  <rect x="405" y="568" width="350" height="112" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="417" y="589" font-size="13.5" font-weight="700" fill="#7a3a6a">⑥ 钉线程与一次性迁页</text>
+  <text x="417" y="607" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">bind_threads · bind_memory</text>
+  <text x="417" y="627" font-size="12" fill="#4d5652">taskset -acp 绑主进程及全部子线程</text>
+  <text x="417" y="645" font-size="12" fill="#4d5652">taskset -cp 单独挪 acl / release 线程</text>
+  <text x="417" y="663" font-size="12" fill="#4d5652">migratepages 迁已有页至 cpu_pool[0] 节点</text>
+
+  <line x1="755" y1="624" x2="780" y2="624" stroke="#9a4b86" stroke-width="2" marker-end="url(#cb-arr-p)"/>
+
+  <rect x="782" y="568" width="350" height="112" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <rect x="1022" y="574" width="100" height="17" rx="4" fill="#9a4b86"/>
+  <text x="1072" y="586.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">950 跳过 IRQ</text>
+  <text x="794" y="589" font-size="13.5" font-weight="700" fill="#7a3a6a">⑦ 硬件中断掩码落地</text>
+  <text x="794" y="607" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">bind_npu_irq() · 仅 A2/A3/310P</text>
+  <text x="794" y="627" font-size="12" fill="#4d5652">按 PCIe msi_irqs 定位 SQ 与 CQ 中断号</text>
+  <text x="794" y="645" font-size="12" fill="#4d5652">写 /proc/irq/&lt;id&gt;/smp_affinity 位掩码</text>
+  <text x="794" y="663" font-size="12" fill="#7a3a6a">有写权且运行 irqbalance 时自动停整机服务</text>
+
+  <!-- ==================== BRIDGE BAND 2: DEGRADATION & GUARDRAILS (y=692..738) ==================== -->
+  <line x1="580" y1="692" x2="580" y2="736" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#cb-arr-a)"/>
+  <rect x="596" y="705" width="396" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="794" y="719" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">权限缺失 / 缺工具 / 核不足 → 告警跳过或降级，不阻断服务启动</text>
+
+  <!-- ==================== ROW C: CROSS-CUTTING FOUNDATION LAYER (y=738..840) ==================== -->
+  <rect x="16" y="738" width="1128" height="102" rx="10" fill="#ece9df" fill-opacity="0.72" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="758" font-size="13.5" font-weight="700" fill="#17211f">横切基座层：开关与环境变量辨析、容器降级边界、Ascend 910B3 实测标本与四版演进</text>
+
+  <rect x="28" y="768" width="264" height="62" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="244" y="773" width="38" height="17" rx="4" fill="#087f73"/>
+  <text x="263" y="785.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">配置</text>
+  <text x="38" y="787" font-size="13" font-weight="700" fill="#065f56">唯一原生开关与叠加变量</text>
+  <text x="38" y="805" font-size="12" fill="#4d5652">仅靠 enable_cpu_binding（无同名 env）</text>
+  <text x="38" y="821" font-size="12" fill="#4d5652">与 CPU_AFFINITY_CONF / OMP 线程叠加</text>
+
+  <rect x="308" y="768" width="264" height="62" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="524" y="773" width="38" height="17" rx="4" fill="#c78300"/>
+  <text x="543" y="785.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">权限</text>
+  <text x="318" y="787" font-size="13" font-weight="700" fill="#936300">缺工具与权限降级规则</text>
+  <text x="318" y="805" font-size="12" fill="#4d5652">缺 migratepages 跳迁页；&lt;5 核告警</text>
+  <text x="318" y="821" font-size="12" fill="#4d5652">无 /proc/irq 写权仅跳中断，不回滚线程</text>
+
+  <rect x="588" y="768" width="264" height="62" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="804" y="773" width="38" height="17" rx="4" fill="#9a4b86"/>
+  <text x="823" y="785.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">实测</text>
+  <text x="598" y="787" font-size="13" font-weight="700" fill="#7a3a6a">Ascend 910B3 实机标本</text>
+  <text x="598" y="805" font-size="12" fill="#4d5652">8 卡 192 核与单卡 16 核均回退均分</text>
+  <text x="598" y="821" font-size="12" fill="#4d5652">暂无开/关绑核 A/B 端到端吞吐实测</text>
+
+  <rect x="868" y="768" width="264" height="62" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="1084" y="773" width="38" height="17" rx="4" fill="#4c65b6"/>
+  <text x="1103" y="785.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="878" y="787" font-size="13" font-weight="700" fill="#3a4f93">v0.30.0 → main 演进</text>
+  <text x="878" y="805" font-size="12" fill="#4d5652">核心算法与 migrate_memory 保护稳定</text>
+  <text x="878" y="821" font-size="12" fill="#4d5652">v0.34.0+ 移去 --privileged 建议</text>
+</svg>

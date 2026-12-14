@@ -1,0 +1,12 @@
+mode: native-svg
+id: device-memory
+caption: >-
+  主机内存（Host DRAM）与本卡设备显存（NPU HBM）双账边界：两侧 5×3 网格均代表已选出的本卡权重分片 W，加载期经一次 H2D 复制常驻 HBM（复制不自动释放主机源数据，稳态权重 H2D = 0）；右侧 HBM 还须独立容纳试跑激活、non_torch、物理 KV 块池与录图余量，而主机锁页 UVA 区虽可远端访问却不计入 HBM 容量。
+size: [880, 386]
+pins:
+  - source: vllm@ced6857a:vllm/config/cache.py#L103-L115
+    symbols: [gpu_memory_utilization]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L558-L598
+    symbols: [determine_available_memory]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/patch/worker/patch_v2/patch_uva.py#L29-L55
+    symbols: [is_uva_available]

@@ -1,0 +1,64 @@
+pageId: engram-conditional-memory
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  Engram 条件记忆在 v0.30.0 奠定 N-gram 哈希查表、Host UVA 主机卸载与机内 dp_shared_memory 共享；v0.32.0rc 默认切换至二代运行器 MRV2（初代退居 worker/v1/ 兜底）并随上游将 dp_shared_memory 改为按条件自动协商；v0.34.0 物理移除 MRV1 并大幅扩展跨实例共享池（A3 MemFabric BM 全局直读与 A2/A5 HIXL RDMA 拉取）、本地 VMM 共享、A3 旋转门控融合核及 RFork 宿主表协同；main 延续昇腾侧全量实现，上游新增 CUDA 域 peer_group_size。
+matrix:
+  - aspect: 上游 EngramConfig 默认值与边界
+    cells:
+      releases/v0.30.0: "`cpu_offload` 读 `VLLM_PLE_CPU_OFFLOAD`（默认开）；`dp_shared_memory=False`；昇腾补丁解除 CUDA 限制并放宽 `PCP > 1`"
+      releases/v0.32.0rc: "`cpu_offload=True` 直写默认、`dp_shared_memory=None` 自动协商并增 `use_thp`，移除 CUDA 限制 [C1][S2]"
+      releases/v0.34.0: "延续自动协商，上游新增 CUDA/Qwen4Exp 专用 `disk_offload` 与 `compile_factors` [C4]"
+      main: "上游新增 CUDA NVLink 显存分片 `peer_group_size` / `peer_group_store`（仅 HBM） [C12][S13]"
+  - aspect: 昇腾并行组（etp / edp）与配置推导
+    cells:
+      releases/v0.30.0: "仅 `PCP > 1` 建 `edp` 组（共享走 Gloo、非共享走设备后端）；MRV2 自动开共享漏检 `cpu_offload`"
+      releases/v0.32.0rc: "默认切换至二代运行器 MRV2（初代退居 `worker/v1/` 兜底）；`ascend_config` 自动共享显式豁免 `Qwen4Exp` [C3]"
+      releases/v0.34.0: "物理移除 MRV1；重建 `PCP > 1` 下 `etp` 组、放宽 `PCP == 1` 共享建组；自动开共享补齐 `cpu_offload` 守卫 [C5][C7]"
+      main: "与 `v0.34.0` 保持一致（`etp` / `edp` 与守卫无差异）"
+  - aspect: Host DRAM 卸载与机内共享演进
+    cells:
+      releases/v0.30.0: "`HostUvaBuffer`（`aclrtMallocHost`）与 `SharedUvaBuffer`（POSIX `/dev/shm` + `MADV_HUGEPAGE` + `aclrtHostRegisterV2`）"
+      releases/v0.32.0rc: "延续 `HostUvaBuffer` / `SharedUvaBuffer` 与 `migrate_memory=False` 防 NUMA 迁页"
+      releases/v0.34.0: "新增 `HOST_OFFLOAD_STORAGE_ATTR` 防重载建回显存，并引入 `local_shared_vmm` 与 A3 旋转门控融合核"
+      main: "与 `v0.34.0` 保持一致"
+  - aspect: 跨实例共享池（shared_engram）
+    cells:
+      releases/v0.30.0: "无跨实例共享（每台主机各持一份表底存）"
+      releases/v0.32.0rc: "无跨实例共享"
+      releases/v0.34.0: "新增 `SharedEngramConfig`：A3 走 MemFabric BM 全局直读 [C6][S10]；A2/A5 走 HIXL RDMA 按行拉取（上限 262,144 行，强需 `--shutdown-timeout > 0`） [C8][S11]"
+      main: "与 `v0.34.0` 保持一致"
+  - aspect: RFork 权重快载宿主表协同
+    cells:
+      releases/v0.30.0: "无专用宿主表协同钩子"
+      releases/v0.32.0rc: "无专用宿主表协同钩子"
+      releases/v0.34.0: "新增 `rfork/local_weights.py`：本地独立加载、弱引用豁免设备传输登记与安全回退释放 [C9]"
+      main: "与 `v0.34.0` 保持一致"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升至 `v0.32.0rc+` 后，上游不再通过 `VLLM_PLE_CPU_OFFLOAD` 推导 `cpu_offload`，且 `dp_shared_memory` 改为自动协商；在 `v0.34.0+` 补齐 `cpu_offload` 守卫前，`v0.30.0` 下若在 MRV2 显式设 `cpu_offload=false` 且 `DP > 1` 或 `PCP > 1`，会触发派生冲突。
+  - 需要多机 P/D 集群将全集群 Engram 表底存压为唯一一份时，须升至 `v0.34.0+` 启用 `shared_engram`（A3 需配修复版 MemFabric wheel `cafd1251`；A2/A5 须编译 `libengram_hixl.so` 并设 `--shutdown-timeout > 0`）。
+sources:
+  - "vllm@5df63a72:vllm/config/engram.py#L34-L110"
+  - "vllm@5df63a72:docs/features/engram.md#L1-L80"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L708-L725"
+  - "vllm@62d4bc3c:vllm/config/engram.py#L45-L125"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/parallel_state.py#L88-L138"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L456-L490"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L810-L829"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/engram/shared_rdma.py#L27-L56"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/local_weights.py#L1-L97"
+  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/shared_engram.md#L1-L189"
+  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L1-L86"
+  - "vllm@c410543d:vllm/config/engram.py#L61-L165"
+  - "vllm@c410543d:docs/features/engram.md#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

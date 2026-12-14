@@ -1,0 +1,54 @@
+mode: native-svg
+id: mla-fig-latent-absorb
+caption: >-
+  昇腾 MLA 双路径执行与多后端耦合全景蓝图（v0.30.0 主基线）：上区左侧展示入口低秩压缩（DeepSeek-V2/V3 512 维潜向量与 64/0 维解耦位置段、q_lora_rank=1536 不进缓存）与双 NoPE 写缓存分支（_exec_kv_no_rope 保留未旋槽位 vs _exec_kv_mla_nope 零宽纯潜向量），右侧展示卡上常驻 STATE（vLLM 固定记为 1 个 KV 头、TP 逐卡全量复制潜缓存、process_weights_after_loading 拆出 W_UK_T/W_UV 并以 replace_parameter 保址刷新）；中区左为 Prefill 高密度展开多头 K/V 路径，右为 Decode 矩阵吸收与昇腾融合前处理核 npu_mla_prolog_v3（MLAPO，限纯 Decode 且 ≤1024 token、A2/A3 默认仅 PD 解码节点、MLAPO 下 W_UK_T 禁转 NZ）；底部横切展示 VLLM_MLA_DISABLE、enable_kv_nz、kv_b_proj 禁线性量化、稀疏 SFA C8 与 LI C8/C4 互斥以及 v0.34.0+ DCP 查询复制 dcp_q_replicate_enabled 耦合基座。
+size: [1160, 788]
+pins:
+  - source: 'vllm@ced6857a:vllm/config/model.py#L1512-L1545'
+    symbols:
+      - is_deepseek_mla
+      - get_num_kv_heads
+  - source: 'vllm@ced6857a:vllm/config/model.py#L1920-L1940'
+    symbols:
+      - use_mla
+      - VLLM_MLA_DISABLE
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1270-L1355'
+    symbols:
+      - process_weights_after_loading
+      - W_UK
+      - W_UV
+      - W_UK_T
+      - replace_parameter
+      - enable_mlapo
+      - maybe_trans_nz
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1765-L1860'
+    symbols:
+      - _exec_kv_no_rope
+      - _exec_kv_mla_nope
+      - kv_lora_rank
+      - qk_rope_head_dim
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L3495-L3525'
+    symbols:
+      - enable_mlapo
+      - MLAPO_MAX_SUPPORTED_TOKENS
+      - fa_quant_layer
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L40-L46'
+    symbols:
+      - MLAPO_MAX_SUPPORTED_TOKENS
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L665-L676'
+    symbols:
+      - enabling_mlapo
+      - is_kv_consumer
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L900-L940'
+    symbols:
+      - enable_kv_nz
+      - enable_sparse_sfa_c8
+      - enable_sparse_li_c8
+      - enable_sparse_li_c4
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1348-L1360'
+    symbols:
+      - dcp_q_replicate_enabled
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1881-L1920'
+    symbols:
+      - _exec_kv_no_rope
+      - use_quant_flashmla

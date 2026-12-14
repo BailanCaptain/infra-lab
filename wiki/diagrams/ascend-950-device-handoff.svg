@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 650" width="880" height="650" role="img" aria-label="逐层前向中展开卡 0 的设备任务。灰色虚线表示任务与依赖，紫色实线表示通信数据。CCU 根据预置程序组织搬运、求和和同步，远端数据仍须按程序到达；图不指定某个框架实际选中的算法。">
+  <title>逐层前向中展开卡 0 的设备任务。灰色虚线表示任务与依赖，紫色实线表示通信数据。CCU 根据预置程序组织搬运、求和和同步，远端数据仍须按程序到达；图不指定某个框架实际选中的算法。</title>
+  <defs><marker id="ascend-950-device-handoff-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="ascend-950-device-handoff-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker><marker id="ascend-950-device-handoff-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker></defs>
+  <rect x="24" y="76" width="578" height="486" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="40" y="64" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 0：设备执行</text>
+  <rect x="642" y="244" width="214" height="216" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="658" y="232" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 1：远端贡献</text>
+  <rect x="60" y="280" width="504" height="228" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="76" y="268" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">通信单元 CCU：执行软件给定的通信程序</text>
+  <path d="M312 52 L312 112" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#ascend-950-device-handoff-ah-control)"/>
+  <path d="M170 152 L170 178" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#ascend-950-device-handoff-ah-control)"/>
+  <path d="M272 200 L367 200" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#ascend-950-device-handoff-ah-token)"/>
+  <path d="M506 152 L506 314" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#ascend-950-device-handoff-ah-control)"/>
+  <path d="M417 218 L417 240 L44 240 L44 425 L86 425" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#ascend-950-device-handoff-ah-token)"/>
+  <path d="M193 352 L193 392" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#ascend-950-device-handoff-ah-control)"/>
+  <path d="M445 352 L445 392" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#ascend-950-device-handoff-ah-control)"/>
+  <path d="M748 322 L748 392" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#ascend-950-device-handoff-ah-comm)"/>
+  <path d="M680 415 L536 415" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#ascend-950-device-handoff-ah-comm)"/>
+  <path d="M356 425 L300 425" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#ascend-950-device-handoff-ah-comm)"/>
+  <path d="M193 456 L193 612 L264 612" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#ascend-950-device-handoff-ah-token)"/>
+  <path d="M364 612 L408 612" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#ascend-950-device-handoff-ah-token)"/>
+  <path d="M534 466 L534 541 L506 541 L506 592" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#ascend-950-device-handoff-ah-control)"/>
+  <rect x="369" y="182" width="48" height="36" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="393" y="204.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">1</text>
+  <rect x="417" y="182" width="48" height="36" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="441" y="204.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">2</text>
+  <path d="M417 182v36" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="369" y="182" width="96" height="36" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="700" y="286" width="48" height="36" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="724" y="308.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">10</text>
+  <rect x="748" y="286" width="48" height="36" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="772" y="308.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">20</text>
+  <path d="M748 286v36" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="700" y="286" width="96" height="36" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="266" y="594" width="48" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="290" y="616.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">11</text>
+  <rect x="314" y="594" width="48" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="338" y="616.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">22</text>
+  <path d="M314 594v36" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="266" y="594" width="96" height="36" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="188" y="18" width="248" height="34" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="312" y="40" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">主机提交任务与依赖</text>
+  <rect x="68" y="114" width="484" height="38" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="310" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">STARS 2.0：按条件安排设备任务</text>
+  <rect x="68" y="180" width="204" height="40" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="170" y="205" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">本地计算产出部分结果</text>
+  <rect x="88" y="316" width="446" height="36" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="311" y="339" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">通信前端 CCUM：解析任务包指令</text>
+  <rect x="88" y="394" width="210" height="62" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="193" y="421" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">通信后端 CCUA：暂存数据</text>
+  <text x="193" y="440" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">硬件归约单元求和</text>
+  <rect x="356" y="394" width="178" height="62" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-comm, #9a4b86)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="445" y="421" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">远程访存 URMA</text>
+  <text x="445" y="440" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">发起数据搬运</text>
+  <rect x="680" y="394" width="138" height="42" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-comm, #9a4b86)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="749" y="420" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">端口与内存</text>
+  <rect x="410" y="594" width="192" height="36" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="506" y="617" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">下一段使用完整结果</text>
+  <text x="538" y="239" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)">通信任务</text>
+  <text x="608" y="391" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">远端数据</text>
+  <text x="326" y="481" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">搬运、求和与等待按程序分步执行</text>
+  <text x="489" y="535" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">完成条件</text>
+  <text x="182" y="586" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">取得完整和后</text>
+</svg>

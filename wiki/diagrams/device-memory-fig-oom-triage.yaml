@@ -1,0 +1,12 @@
+mode: native-svg
+id: device-memory-fig-oom-triage
+caption: >-
+  主机容器 cgroup v2 内存阈值标尺（memory.high 回收节流 vs memory.max 强杀悬崖、嵌套上层控制组与 Exit 137 鉴别）、设备 HBM 三类启动报错分流，以及 UVA/MemFabric“可访问 ≠ 本地容量”边界图。
+size: [900, 496]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L464-L474
+    symbols: [init_snapshot, gpu_memory_utilization, requested_memory]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L231-L244
+    symbols: [get_device_total_memory, mem_get_info]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L377-L388
+    symbols: [_disable_expandable_segments, weight_nz_mode]

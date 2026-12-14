@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="64节点并发读取140GB模型权重的耗时对比示意" font-family="var(--font-sans)">
+  <title>64 节点并发拉取 140 GB 权重的理想下界耗时对比（公式示意）</title>
+  <desc>register_netloader, load_model</desc>
+
+  <text x="16" y="28" font-size="15.5" font-weight="700" fill="#17211f">公式推演示意：每节点读 140 GB 模型权重 · 单节点 vs 64 节点同时拉起</text>
+  <text x="16" y="48" font-size="12.5" fill="#66716d">下表仅按「总读取量 ÷ 可用聚合带宽」估算纯 I/O 下界（不含格式转换与图捕获），用于直观暴露共享存储出口瓶颈。</text>
+  <line x1="16" y1="60" x2="884" y2="60" stroke="#d8d8cf" stroke-width="1.2"/>
+
+  <!-- Column headers -->
+  <g font-size="13.5" font-weight="700" fill="#17211f">
+    <text x="16" y="84">存储 / 权重分发方案</text>
+    <text x="304" y="84">64 节点并发单机带宽</text>
+    <text x="500" y="84">纯读权重时间下界（对数比例条）</text>
+  </g>
+  <!-- Log axis x=500 (1s) -> 852 (10000s = 4 decades, 88px/decade) -->
+  <g stroke="#ece9df" stroke-width="1" stroke-dasharray="3,4">
+    <line x1="500" y1="92" x2="500" y2="380"/>
+    <line x1="588" y1="92" x2="588" y2="380"/>
+    <line x1="676" y1="92" x2="676" y2="380"/>
+    <line x1="764" y1="92" x2="764" y2="380"/>
+    <line x1="852" y1="92" x2="852" y2="380"/>
+  </g>
+  <g font-size="12" fill="#66716d" font-family="var(--font-mono)" text-anchor="middle">
+    <text x="500" y="106">1 s</text>
+    <text x="588" y="106">10 s</text>
+    <text x="676" y="106">100 s</text>
+    <text x="764" y="106">1,000 s</text>
+    <text x="852" y="106">10,000 s</text>
+  </g>
+
+  <!-- Row 1: Single-gateway NAS (10 GB/s total / 64 = 0.156 GB/s -> 896s) -->
+  <g transform="translate(0, 122)">
+    <text x="16" y="22" font-size="14" font-weight="700" fill="#8f3229">① 通用单出口 NAS（假设 10 GB/s）</text>
+    <text x="16" y="42" font-size="12" fill="#66716d">64 机争抢同一网关，触发惊群效应</text>
+    <text x="304" y="24" font-size="13" font-weight="700" fill="#b54237" font-family="var(--font-mono)">~0.16 GB/s / 节点</text>
+    <text x="304" y="42" font-size="12" fill="#66716d">单机 14 s → 64 机暴涨 64×</text>
+    <!-- log10(896)=2.952 -> 500 + 260 = 760 -->
+    <rect x="500" y="12" width="260" height="24" rx="5" fill="#b54237"/>
+    <text x="768" y="29" font-size="13" font-weight="700" fill="#8f3229" font-family="var(--font-mono)">~896 s (15m)</text>
+  </g>
+  <line x1="16" y1="176" x2="884" y2="176" stroke="#ece9df" stroke-width="1"/>
+
+  <!-- Row 2: Object Storage OBS/S3 (e.g. 100 GB/s bucket cap / 64 = 1.56 GB/s -> 90s) -->
+  <g transform="translate(0, 188)">
+    <text x="16" y="22" font-size="14" font-weight="700" fill="#936300">② 对象存储直拉（假设 100 GB/s）</text>
+    <text x="16" y="42" font-size="12" fill="#66716d">HTTP 分片并发高，受业务网与桶限约束</text>
+    <text x="304" y="24" font-size="13" font-weight="700" fill="#936300" font-family="var(--font-mono)">~1.56 GB/s / 节点</text>
+    <text x="304" y="42" font-size="12" fill="#66716d">适合做冷源仓库与异步预热</text>
+    <!-- log10(90)=1.954 -> 500 + 172 = 672 -->
+    <rect x="500" y="12" width="172" height="24" rx="5" fill="#c78300"/>
+    <text x="680" y="29" font-size="13" font-weight="700" fill="#936300" font-family="var(--font-mono)">~90 s</text>
+  </g>
+  <line x1="16" y1="242" x2="884" y2="242" stroke="#ece9df" stroke-width="1"/>
+
+  <!-- Row 3: Parallel File System / 3FS (e.g. 500 GB/s cluster -> 7.8 GB/s/node -> 18s) -->
+  <g transform="translate(0, 254)">
+    <text x="16" y="22" font-size="14" font-weight="700" fill="#3a4f93">③ 并行条带存储（假设 500 GB/s）</text>
+    <text x="16" y="42" font-size="12" fill="#66716d">Lustre / OceanStor Pacific / 3FS</text>
+    <text x="304" y="24" font-size="13" font-weight="700" fill="#3a4f93" font-family="var(--font-mono)">~7.8 GB/s / 节点</text>
+    <text x="304" y="42" font-size="12" fill="#66716d">多存储节点条带化，线性扩展</text>
+    <!-- log10(18)=1.255 -> 500 + 110 = 610 -->
+    <rect x="500" y="12" width="110" height="24" rx="5" fill="#4c65b6"/>
+    <text x="618" y="29" font-size="13" font-weight="700" fill="#3a4f93" font-family="var(--font-mono)">~18 s</text>
+  </g>
+  <line x1="16" y1="308" x2="884" y2="308" stroke="#ece9df" stroke-width="1"/>
+
+  <!-- Row 4: Local NVMe / NetLoader / RFork (e.g. 20-50 GB/s per node -> 3-7s) -->
+  <g transform="translate(0, 320)">
+    <text x="16" y="22" font-size="14" font-weight="700" fill="#065f56">④ 本地 NVMe / RFork / NetLoader</text>
+    <text x="16" y="42" font-size="12" fill="#66716d">本地固态盘并发或经远程直存热实例直传</text>
+    <text x="304" y="24" font-size="13" font-weight="700" fill="#065f56" font-family="var(--font-mono)">20–50 GB/s / 节点</text>
+    <text x="304" y="42" font-size="12" fill="#66716d">节点间不互抢共享存储出口</text>
+    <!-- log10(7)=0.845 -> 74px; log10(3)=0.477 -> 42px -->
+    <rect x="500" y="12" width="74" height="24" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+    <rect x="500" y="12" width="42" height="24" rx="5" fill="#087f73"/>
+    <text x="582" y="29" font-size="13" font-weight="700" fill="#065f56" font-family="var(--font-mono)">~3 – 7 s</text>
+  </g>
+
+  <line x1="16" y1="392" x2="884" y2="392" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="16" y="414" font-size="12" fill="#66716d">口径说明：140 GB ≈ 70B 参数 BF16 模型权重体积（示意值）；实机冷启动还须加上权重转分形排布 NZ、HCCL 建链与图捕获耗时。</text>
+  <text x="16" y="432" font-size="12" fill="#66716d">NetLoader 适合由已有实例通过临时 HCCL 分发，RFork 通过调度中心 Planner 与租约零拷贝复用热显存权重，均详见对应专页。</text>
+</svg>

@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 806" width="1160" height="806" role="img" aria-label="昇腾 HCCL 通信底座全景蓝图：顶部双行图例；上层为 Worker 建组初始化链（hccl 后端、上游基础通信域与昇腾扩展域）及常驻 HCCL 设备域与 Gloo 控制面 STATE；中层正交扇出至普通设备通信器、HCCL_OP_EXPANSION_MODE 算子展开模式分流、通算融合 MC2 与 HIXL，下沉至机内 HCCS、跨机 RoCEv2 与 950DT UB 物理平面；底层为三层超时与 main 容错覆写、hccl-buffer 分工、Ascend 910B3 微基准标本与四版演进基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>昇腾 HCCL 通信底座全景：多通信域初始化、算子展开模式与机内/跨机链路（v0.30.0 主基线）</title>
+  <desc>T1 架构蓝图：展示 NPUWorker 启动期经 _init_worker_distributed_environment 选定 hccl 后端，依次调用 ensure_model_parallel_initialized 建立 TP/PP/DP/EP/CP 与 cpu_group gloo 控制面、调用 init_ascend_model_parallel 扩展 edp/kvpp/mc2/_ETP 域；前向阶段正交分流至普通设备通信器（All-Reduce/All-Gather/变长 All-to-All）、HCCL_OP_EXPANSION_MODE 展开路径（AIV/AI_CPU/HOST/CCU_SCHED）以及 MC2 通算融合与 HIXL 端点传输，下沉机内 HCCS/UB 与跨机 RoCEv2 物理平面；底层汇总三层超时与 main npu_op_timeout_seconds 覆写、hccl-buffer 分工、Ascend 910B3 实测标本与四版演进。</desc>
+  <defs>
+    <marker id="ch-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="ch-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="ch-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="ch-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Subtitle -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾 HCCL 通信底座全景：多通信域初始化、算子展开模式与机内/跨机链路（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">Worker 选 hccl 建组 · CPU 控制面走 Gloo · 逻辑通信域与物理链路解耦</text>
+
+  <!-- Two-Row Semantic Legend Strip -->
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Row 1: Node Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">建组与普通设备通信器</text>
+  <rect x="262" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="284" y="53" font-size="12" fill="#936300">HCCL 算子展开模式</text>
+  <rect x="424" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="446" y="53" font-size="12" fill="#065f56">常驻通信域与 Gloo STATE</text>
+  <rect x="614" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="636" y="53" font-size="12" fill="#7a3a6a">MC2 / HIXL 与物理互联平面</text>
+  <rect x="816" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="838" y="53" font-size="12" fill="#17211f">三层超时与四版演进基座</text>
+
+  <!-- Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
+  <line x1="96" y1="69" x2="124" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#ch-arr-i)"/>
+  <text x="132" y="73" font-size="12" fill="#3a4f93">启动建组顺序 / 普通通信调用</text>
+  <line x1="318" y1="69" x2="352" y2="69" stroke="#087f73" stroke-width="2" marker-start="url(#ch-arr-t)" marker-end="url(#ch-arr-t)"/>
+  <text x="360" y="73" font-size="12" fill="#065f56">注册与查询常驻通信域 STATE</text>
+  <line x1="552" y1="69" x2="582" y2="69" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ch-arr-a)"/>
+  <text x="590" y="73" font-size="12" fill="#936300">展开模式选路 / MC2 与超时边界</text>
+  <line x1="796" y1="69" x2="824" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#ch-arr-p)"/>
+  <text x="832" y="73" font-size="12" fill="#7a3a6a">下沉机内 HCCS / 跨机 RoCE / UB 物理平面</text>
+
+  <!-- ROW A: MULTI-DOMAIN INITIALIZATION AND STATE (y=94..266) -->
+  <rect x="16" y="94" width="1128" height="172" rx="10" fill="#fff4cf" fill-opacity="0.26" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#936300">阶段 1：启动期多平面通信域初始化（左：Worker 建组链 / 右：进程内常驻 HCCL 设备域与 Gloo 控制组 STATE）</text>
+
+  <!-- Step 1 -->
+  <rect x="28" y="126" width="218" height="128" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="147" font-size="13.5" font-weight="700" fill="#17211f">① 初始化分布式后端</text>
+  <text x="40" y="166" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">worker.py → hccl</text>
+  <text x="40" y="187" font-size="12" fill="#4d5652">指定 torch.distributed hccl</text>
+  <text x="40" y="205" font-size="12" fill="#4d5652">HCCL_IF_IP 优先于网口名</text>
+  <text x="40" y="223" font-size="12" fill="#4d5652">建链超时受 CONNECT 约束</text>
+  <text x="40" y="241" font-size="12" fill="#936300">批不变设 DETERMINISTIC</text>
+
+  <line x1="246" y1="190" x2="271" y2="190" stroke="#4c65b6" stroke-width="2" marker-end="url(#ch-arr-i)"/>
+
+  <!-- Step 2 -->
+  <rect x="273" y="126" width="218" height="128" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="285" y="147" font-size="13.5" font-weight="700" fill="#17211f">② 建立上游基础分组</text>
+  <text x="285" y="166" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">ensure_model_parallel</text>
+  <text x="285" y="187" font-size="12" fill="#4d5652">切分 TP / PP / DP / EP / CP</text>
+  <text x="285" y="205" font-size="12" fill="#4d5652">同步建立 cpu_group (gloo)</text>
+  <text x="285" y="223" font-size="12" fill="#4d5652">同 rank 可同时属多个组</text>
+  <text x="285" y="241" font-size="12" fill="#4d5652">控制标志与张量通道隔离</text>
+
+  <line x1="491" y1="190" x2="516" y2="190" stroke="#4c65b6" stroke-width="2" marker-end="url(#ch-arr-i)"/>
+
+  <!-- Step 3 -->
+  <rect x="518" y="126" width="218" height="128" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="530" y="147" font-size="13.5" font-weight="700" fill="#17211f">③ 扩展昇腾专属域</text>
+  <text x="530" y="166" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">init_ascend_model_par</text>
+  <text x="530" y="187" font-size="12" fill="#4d5652">建 edp / kvpp / mc2 通信域</text>
+  <text x="530" y="205" font-size="12" fill="#4d5652">v0.32+ 重建专家 _ETP 组</text>
+  <text x="530" y="223" font-size="12" fill="#4d5652">v0.34+ MRV2 pp_broadcast</text>
+  <text x="530" y="241" font-size="12" fill="#936300">睡眠清理设 1 MiB 保护锚</text>
+
+  <!-- Right Long-Lived STATE Zone (x=778..1132, w=354) -->
+  <rect x="778" y="124" width="354" height="132" rx="9" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-width="1.5"/>
+
+  <rect x="788" y="132" width="334" height="56" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="137" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="149.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="798" y="150" font-size="13" font-weight="700" fill="#065f56">常驻设备张量通信域（HCCL）</text>
+  <text x="798" y="166" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">TP · PP · DP · EP · CP · MC2</text>
+  <text x="798" y="182" font-size="12" fill="#4d5652">每域在 libhccl.so 另占 non_torch 缓冲</text>
+
+  <rect x="788" y="194" width="334" height="56" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="199" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="211.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="798" y="212" font-size="13" font-weight="700" fill="#065f56">宿主机 CPU 控制面（Gloo）</text>
+  <text x="798" y="228" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">cpu_group · edp(cpu_offload)</text>
+  <text x="798" y="244" font-size="12" fill="#4d5652">同步未完成请求标志与跨 DP 元数据</text>
+
+  <!-- Bidirectional connector: Init <-> STATE (38px wide) -->
+  <line x1="738" y1="190" x2="776" y2="190" stroke="#087f73" stroke-width="2" marker-start="url(#ch-arr-t)" marker-end="url(#ch-arr-t)"/>
+
+
+  <!-- BRIDGE BAND 1: ORTHOGONAL FAN-OUT FROM STEP 3 (x=560 / 627 / 694, zero crossings) (y=254..344) -->
+  <!-- Branch 1: Step 3 (x=560) -> 4A Standard Communicator (x=214) -->
+  <path d="M 560 254 V 286 H 214 V 342" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#ch-arr-i)"/>
+  <rect x="110" y="304" width="208" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="214" y="318" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">RowParallel / 变长 All-to-All</text>
+
+  <!-- Branch 2: Step 3 (x=627) -> 4B Expansion Mode (x=627) -->
+  <line x1="627" y1="254" x2="627" y2="342" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ch-arr-a)"/>
+  <rect x="515" y="304" width="224" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="627" y="318" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">HCCL_OP_EXPANSION_MODE</text>
+
+  <!-- Branch 3: Step 3 (x=694) -> 4C MC2 and HIXL (x=957) -->
+  <path d="M 694 254 V 286 H 957 V 342" fill="none" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ch-arr-a)"/>
+  <rect x="855" y="304" width="204" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="957" y="318" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">MoE 融合与跨池 KV 搬运</text>
+
+  <!-- ROW B: FORWARD DISPATCH, EXPANSION MODES AND PHYSICAL LINKS (y=344..650) -->
+  <rect x="16" y="344" width="1128" height="306" rx="10" fill="#eef1fb" fill-opacity="0.38" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="364" font-size="13.5" font-weight="700" fill="#3a4f93">阶段 2–3：前向通信调用分流、HCCL_OP_EXPANSION_MODE 算子展开路径与机内 HCCS / 跨机 RoCE 物理平面</text>
+
+  <!-- 4A: Standard Device Communicator (x=28..400, w=372) -->
+  <rect x="28" y="378" width="372" height="152" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="40" y="398" font-size="13.5" font-weight="700" fill="#3a4f93">④A 普通设备通信器（torch.distributed）</text>
+  <text x="40" y="417" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">NPUCommunicator · base_comm</text>
+  <text x="40" y="438" font-size="12" fill="#4d5652">• All-Reduce / All-Gather：TP 部分和与词表</text>
+  <text x="40" y="457" font-size="12" fill="#4d5652">• 变长 async_all_to_all：先切片交换再拼接</text>
+  <text x="40" y="476" font-size="12" fill="#4d5652">• W8A8 TP 归约仍传恢复后的 BF16（2 B）</text>
+  <text x="40" y="495" font-size="12" fill="#4d5652">• W8A8 MoE dispatch 传 INT8 + FP32 缩放</text>
+  <text x="40" y="514" font-size="12" fill="#4d5652">• 全部按选定 device_group 提交给 HCCL</text>
+
+  <!-- 4B: HCCL_OP_EXPANSION_MODE (x=420..762, w=342) -->
+  <rect x="420" y="378" width="342" height="152" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="432" y="398" font-size="13.5" font-weight="700" fill="#936300">④B HCCL 算子展开路径分流</text>
+  <text x="432" y="417" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">HCCL_OP_EXPANSION_MODE</text>
+  <text x="432" y="438" font-size="12" fill="#4d5652">• AIV：展开至向量核，缓解 AI CPU 瓶颈</text>
+  <text x="432" y="457" font-size="12" fill="#4d5652">• AI_CPU：默认通用路径（mm_rs 默认值）</text>
+  <text x="432" y="476" font-size="12" fill="#4d5652">• HOST：宿主机侧展开（建链/兼容路径）</text>
+  <text x="432" y="495" font-size="12" font-weight="600" fill="#936300">• CCU_SCHED：device_op 切 comm_mode=ccu</text>
+  <text x="432" y="514" font-size="12" fill="#66716d">• 按模型基线选配（部分混部基线不设 AIV）</text>
+
+  <!-- 4C: MC2 and HIXL (x=782..1132, w=350) -->
+  <rect x="782" y="378" width="350" height="152" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="794" y="398" font-size="13.5" font-weight="700" fill="#7a3a6a">④C 通算融合 MC2 与点对点 HIXL</text>
+  <text x="794" y="417" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">npu_mm_reduce_scatter · HIXL</text>
+  <text x="794" y="438" font-size="12" fill="#4d5652">• MC2：矩阵乘与归约/派发分块流水重叠</text>
+  <text x="794" y="457" font-size="12" fill="#4d5652">• 窗口受 HCCL_BUFFSIZE 约束（见专页）</text>
+  <text x="794" y="476" font-size="12" fill="#4d5652">• HIXL：PD 分离与 KV 池点对点直传</text>
+  <text x="794" y="495" font-size="12" fill="#4d5652">• LocalCommRes：CANN 9.2 起自动生成</text>
+  <text x="794" y="514" font-size="12" fill="#4d5652">• A3 AI QoS 与 KV qos_priority 为两套体系</text>
+
+  <!-- Drops into Physical Interconnect Plane (36px purple arrows) -->
+  <line x1="214" y1="530" x2="214" y2="564" stroke="#9a4b86" stroke-width="2" marker-end="url(#ch-arr-p)"/>
+  <line x1="591" y1="530" x2="591" y2="564" stroke="#9a4b86" stroke-width="2" marker-end="url(#ch-arr-p)"/>
+  <line x1="957" y1="530" x2="957" y2="564" stroke="#9a4b86" stroke-width="2" marker-end="url(#ch-arr-p)"/>
+
+  <!-- Step 5: Physical Interconnect Plane (y=566..638) -->
+  <rect x="28" y="566" width="1104" height="72" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="42" y="586" font-size="13.5" font-weight="700" fill="#7a3a6a">⑤ 物理互联承载平面（机内全互联 vs 跨机无损以太网 vs 950DT 统一总线）</text>
+
+  <rect x="42" y="595" width="346" height="34" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="215" y="616.5" text-anchor="middle" font-size="12" font-weight="600" fill="#17211f">机内 HCCS / UB：承接 TP 逐层归约（高带宽）</text>
+
+  <rect x="408" y="595" width="352" height="34" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="584" y="616.5" text-anchor="middle" font-size="12" font-weight="600" fill="#17211f">跨机 RoCEv2：承接跨节点 DP / EP（hccn_tool）</text>
+
+  <rect x="780" y="595" width="338" height="34" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="949" y="616.5" text-anchor="middle" font-size="12" font-weight="600" fill="#17211f">Ascend 950DT UB：v0.34+ 切 urma_admin/ping</text>
+
+  <!-- BRIDGE BAND 2: TIMEOUTS AND GUARDRAILS (y=650..692) -->
+  <line x1="580" y1="650" x2="580" y2="690" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ch-arr-a)"/>
+  <rect x="596" y="661" width="396" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="794" y="675" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">三层超时守卫、显存缓冲分工与 Ascend 910B3 真机标尺</text>
+
+  <!-- ROW C: CROSS-CUTTING FOUNDATION LAYER (y=692..794) -->
+  <rect x="16" y="692" width="1128" height="102" rx="10" fill="#ece9df" fill-opacity="0.72" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="712" font-size="13.5" font-weight="700" fill="#17211f">横切基座层：三层超时与 main 覆写、HCCL 缓冲分工、Ascend 910B3 实测标尺与四版演进</text>
+
+  <rect x="28" y="722" width="264" height="62" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="244" y="727" width="38" height="17" rx="4" fill="#b54237"/>
+  <text x="263" y="739.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">超时</text>
+  <text x="38" y="741" font-size="13" font-weight="700" fill="#8f3229">三层超时与 main 覆写</text>
+  <text x="38" y="759" font-size="12" fill="#4d5652">CONNECT 建链 / EXEC 执行 / EVENT</text>
+  <text x="38" y="775" font-size="12" fill="#4d5652">main 容错由 npu_op_timeout 覆写后两项</text>
+
+  <rect x="308" y="722" width="264" height="62" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="524" y="727" width="38" height="17" rx="4" fill="#087f73"/>
+  <text x="543" y="739.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">显存</text>
+  <text x="318" y="741" font-size="13" font-weight="700" fill="#065f56">与 hccl-buffer 清晰分工</text>
+  <text x="318" y="759" font-size="12" fill="#4d5652">本页管建组、展开模式与物理链路</text>
+  <text x="318" y="775" font-size="12" fill="#4d5652">non_torch 缓冲与窗口详见 hccl-buffer</text>
+
+  <rect x="588" y="722" width="264" height="62" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="794" y="727" width="48" height="17" rx="4" fill="#9a4b86"/>
+  <text x="818" y="739.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">910B3</text>
+  <text x="598" y="741" font-size="13" font-weight="700" fill="#7a3a6a">TP=4 HCCS 微基准标本</text>
+  <text x="598" y="759" font-size="12" fill="#4d5652">16 MiB AR 522.66~525.10 µs 零重叠</text>
+  <text x="598" y="775" font-size="12" fill="#4d5652">跨机 RoCE / AIV 对比暂无本站实测</text>
+
+  <rect x="868" y="722" width="264" height="62" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="1084" y="727" width="38" height="17" rx="4" fill="#4c65b6"/>
+  <text x="1103" y="739.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="878" y="741" font-size="13" font-weight="700" fill="#3a4f93">v0.30.0 → main 演进</text>
+  <text x="878" y="759" font-size="12" fill="#4d5652">v0.32+ _ETP 重建与 QoS 扩 0–7</text>
+  <text x="878" y="775" font-size="12" fill="#4d5652">v0.34+ 950DT 切 urma · main 超时</text>
+</svg>

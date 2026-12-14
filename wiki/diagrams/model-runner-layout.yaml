@@ -1,0 +1,41 @@
+mode: native-svg
+id: model-runner-layout
+caption: >-
+  NPUModelRunner（v0.30.0 默认 MRV1）单步双 RPC 与持久状态架构蓝图：上区展示卡上跨步常驻的四块 STATE（持久批次 InputBatch、物理 KV Cache 池、模型权重与 ACLGraph 静态缓冲、异步账本与接受数表）；中上区展开第一次调用 execute_model() 五步主干（以示意批次 A 续算 1 词 a₅ + C 新来 3 词 c₀..c₂ 为例：单槽空检、_update_states 增量对账、_prepare_inputs 与 gloo cpu_group DP 同步、set_ascend_forward_context 跑 4 行前向、logits_indices=[0,3] 仅 2 行过 lm_head 写入 12 字段单槽并返回 None）；中间带并排呈现单槽 ExecuteModelState、引擎并行下发的允许词表掩码窗口与 v0.30.0→main MRV2 演进标尺；下区展开第二次调用 sample_tokens() 四步（取出清空、CPU FP32 掩码与采样/验证、整理结果与按需草拟、记录接受数并按请求交回 A→a₆、C→c₃）。
+size: [1160, 832]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L353-L385'
+    symbols:
+      - ExecuteModelState
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L823-L856'
+    symbols:
+      - _sync_metadata_across_dp
+      - cpu_group
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L959-L1005'
+    symbols:
+      - _update_states
+      - _update_states_after_model_execute
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1310'
+    symbols:
+      - _prepare_inputs
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2227-L2250'
+    symbols:
+      - execute_model
+      - execute_model_state
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2540-L2720'
+    symbols:
+      - set_ascend_forward_context
+      - logits_indices
+      - compute_logits
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2763-L2910'
+    symbols:
+      - sample_tokens
+      - apply_grammar_bitmask
+      - propose_draft_token_ids
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L4583-L4625'
+    symbols:
+      - has_mamba_layers
+      - need_accepted_tokens
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L785-L820'
+    symbols:
+      - execute_model

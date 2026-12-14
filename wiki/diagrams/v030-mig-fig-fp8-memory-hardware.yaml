@@ -1,0 +1,25 @@
+mode: native-svg
+id: v030-mig-fig-fp8-memory-hardware
+caption: >-
+  v0.30.0 生产基线与四版本演进三大底层对照：（一）原生分块 FP8 权重在昇腾 950（A5）对合格层重定量为 MXFP8 保持约 1 B/参（v0.34.0+ 另支持 native 模式），在 A2/A3 上于 v0.30.0/v0.32.0rc 静默反量化回 BF16 导致显存翻倍，自 v0.34.0 起直接抛 NotImplementedError；（二）Ascend 910B3 实测可见 60.96 GiB 上源码默认水位 0.92 较手传 0.90 缩窄 1.22 GiB 录图余量；（三）HardwareProfile 四家族能力档案矩阵与 A5 自研算子库恢复节点。
+size: [900, 478]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L34'
+    symbols:
+      - float8_e4m3fn
+      - weight_scale_inv
+      - MXFP8
+      - npu_quant_matmul
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L40'
+    symbols:
+      - _require_fp8_weight_matmul
+      - NotImplementedError
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L382'
+    symbols:
+      - HardwareProfile
+      - HardwareCapability
+      - RUNTIME_CUSTOM_OPS
+      - FP8_OPTIMIZED
+  - source: 'vllm@ced6857a:vllm/config/cache.py#L103-L115'
+    symbols:
+      - gpu_memory_utilization

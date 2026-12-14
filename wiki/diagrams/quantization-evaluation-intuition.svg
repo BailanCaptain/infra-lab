@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 396" width="900" height="396" role="img" aria-label="量化验收四维同条件对照：高精度基线与量化候选的四道核验标尺" font-family="var(--font-sans)">
+<title>量化验收四维同条件对照：产物、数值、任务质量与系统收益</title>
+<desc>相同输入与分词条件下，高精度基线与量化候选并行输出，依次核验产物尺度配对、张量误差、下游任务质量与显存/达标吞吐</desc>
+<g stroke-width="1.4">
+<rect x="16" y="130" width="168" height="148" rx="9" fill="#ddf4ef" stroke="#087f73"/>
+<rect x="212" y="80" width="206" height="96" rx="9" fill="#f3f2ea" stroke="#b8bcb5"/>
+<rect x="212" y="232" width="206" height="96" rx="9" fill="#fff4cf" stroke="#c78300"/>
+<rect x="474" y="64" width="410" height="68" rx="8" fill="#e8edff" stroke="#4c65b6"/>
+<rect x="474" y="144" width="410" height="68" rx="8" fill="#fff4cf" stroke="#c78300"/>
+<rect x="474" y="224" width="410" height="68" rx="8" fill="#f7e7f2" stroke="#9a4b86"/>
+<rect x="474" y="304" width="410" height="72" rx="8" fill="#ddf4ef" stroke="#087f73"/>
+</g>
+<path d="M184 184h14v-56h12m-4-4l4 4-4 4M184 224h14v56h12m-4-4l4 4-4 4" fill="none" stroke="#087f73" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M418 128h26v76M418 280h26v-76" fill="none" stroke="#66716d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M444 204h14V98h14m-4-4l4 4-4 4M458 178h14m-4-4l4 4-4 4M458 204v54h14m-4-4l4 4-4 4M458 258v82h14m-4-4l4 4-4 4" fill="none" stroke="#4c65b6" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<g font-weight="700">
+<text x="16" y="26" font-size="16" fill="#17211f">量化验收四维同条件对照：能生成一句话不等于验收过关</text>
+<text x="100" y="162" text-anchor="middle" font-size="14" fill="#065f56">相同输入条件</text>
+<text x="315" y="108" text-anchor="middle" font-size="14" fill="#17211f">高精度基线（BF16）</text>
+<text x="315" y="260" text-anchor="middle" font-size="14" fill="#936300">待验收量化候选</text>
+<text x="490" y="89" font-size="13.5" fill="#3a4f93">① 产物与尺度核查：先排除格式错读</text>
+<text x="490" y="169" font-size="13.5" fill="#936300">② 中间张量误差：均方误差 · 相对 L2 · 饱和率</text>
+<text x="490" y="249" font-size="13.5" fill="#7a3a6a">③ 下游任务质量：困惑度 PPL 与业务专项集</text>
+<text x="490" y="329" font-size="13.5" fill="#065f56">④ 系统真实收益：显存四笔账与达标吞吐 Goodput</text>
+</g>
+<g font-size="12.5" fill="#17211f">
+<text x="100" y="188" text-anchor="middle">统一提示词模板</text>
+<text x="100" y="210" text-anchor="middle">同一分词器与窗口</text>
+<text x="100" y="232" text-anchor="middle">固定采样与停止条件</text>
+<text x="315" y="132" text-anchor="middle">逐层参考输出 x</text>
+<text x="315" y="284" text-anchor="middle">低位载荷 + 缩放系数 / 零点</text>
+<text x="490" y="113">核对数值类型、分组方向、转置轴与常规/分形排布</text>
+<text x="490" y="193">如 x=(1,2,4) 对 x̂=(1.1,1.8,4) → 相对 L2 ≈ 4.88%</text>
+<text x="490" y="273">测数学、代码与长上下文；看结果前预先定阈值</text>
+<text x="490" y="353">分算文件/驻留/KV 块数；测首字/单字时延与达标吞吐</text>
+</g>
+<g font-size="12" fill="#4d5652">
+<text x="16" y="47">只改变待评估的量化方案，保持其余条件恒定；四项指标回答不同问题，缺一不可</text>
+<text x="100" y="256" text-anchor="middle" fill="#065f56">与校准样本分开</text>
+<text x="315" y="154" text-anchor="middle">基准质量与延迟</text>
+<text x="315" y="306" text-anchor="middle" fill="#936300">还原值 x̂ 与实测容量/时延</text>
+</g>
+</svg>

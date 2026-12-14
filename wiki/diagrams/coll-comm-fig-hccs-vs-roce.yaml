@@ -1,0 +1,18 @@
+mode: native-svg
+id: coll-comm-fig-hccs-vs-roce
+caption: >-
+  五大集合通信原语流量公式、并行策略映射与昇腾 HCCL / MC2 物理承载全景（v0.30.0 主基线）：上区按完整张量 S 口径统一换算 All-Reduce、Reduce-Scatter、All-Gather、All-to-All 与 Broadcast/P2P 的单卡发送量及并行映射；中区按等比例条对比机内 HCCS 7 链理论聚合 392 GB/s 与跨机 200GE RoCE 25 GB/s 的十倍以上带宽悬崖及 MC2/ALLGATHER/PP/DP 路由；底层汇总 Ascend 910B3 TP=4 微基准标尺、实测口径边界、通信三页分工与四版演进。
+size: [1160, 808]
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L608-L611'
+    symbols: [tensor_model_parallel_all_gather]
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1775-L1777'
+    symbols: [tensor_model_parallel_all_reduce]
+  - source: 'vllm@ced6857a:vllm/distributed/parallel_state.py#L721-L796'
+    symbols: [all_reduce, all_gather, reduce_scatter]
+  - source: 'vllm@ced6857a:vllm/distributed/parallel_state.py#L1148-L1285'
+    symbols: [isend_tensor_dict, irecv_tensor_dict]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L27-L31'
+    symbols: [MoECommType, ALLGATHER, MC2, ALLTOALL, FUSED_MC2]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L373-L413'
+    symbols: [select_moe_comm_method]

@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 448" width="900" height="448" role="img" aria-label="昇腾三条自定义算子实现路径阶梯选型图：内置加速库、triton-ascend 与 AscendC 对比" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <defs>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#c78300"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="arr-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#4d5652"/>
+    </marker>
+  </defs>
+
+  <text x="20" y="28" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">自定义算子三条实现路径：从零编译复用逐级升级到片上精细控制</text>
+
+  <rect x="20" y="42" width="860" height="28" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="34" y="61" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56">低维护代价 · 零 C++ 编译</text>
+  <line x1="214" y1="56" x2="624" y2="56" stroke="#4d5652" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arr-slate)"/>
+  <text x="418" y="52" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">仅在性能剖析证实热点瓶颈后再向右升级</text>
+  <text x="866" y="61" text-anchor="end" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93">极致控制矩阵核/向量核/通信</text>
+
+  <path d="M274,176 C292,150 302,138 318,138" fill="none" stroke="#c78300" stroke-width="2" marker-end="url(#arr-amber)"/>
+  <rect x="234" y="106" width="124" height="24" rx="12" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="296" y="122" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#936300">非标访存/索引融合</text>
+
+  <path d="M580,144 C598,118 608,104 624,104" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#arr-indigo)"/>
+  <rect x="530" y="76" width="144" height="24" rx="12" fill="#e8edff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="602" y="92" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#3a4f93">热点矩阵核与通信融合</text>
+
+  <rect x="20" y="156" width="256" height="218" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1.8"/>
+  <rect x="20" y="156" width="256" height="36" rx="10" fill="#087f73"/>
+  <rect x="20" y="180" width="256" height="12" fill="#087f73"/>
+  <text x="32" y="180" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">① 内置库 torch_npu</text>
+  <rect x="196" y="162" width="70" height="22" rx="11" fill="#ffffff"/>
+  <text x="231" y="178" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#065f56">第一优先</text>
+
+  <text x="32" y="214" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56">调用方式与交付</text>
+  <text x="32" y="234" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#17211f">torch_npu.npu_* / 加速库 ATB</text>
+  <text x="32" y="254" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">零 C++ 编译，随昇腾软件栈发版</text>
+
+  <line x1="32" y1="268" x2="262" y2="268" stroke="#087f73" stroke-opacity="0.3" stroke-width="1"/>
+  <text x="32" y="288" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56">图捕获与适用场景</text>
+  <text x="32" y="308" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">原生支持编译图与整图捕获</text>
+  <text x="32" y="328" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">归一化 · 融合注意力 · 量化矩阵乘</text>
+  <text x="32" y="356" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#065f56">✓ 也是 950 与批不变的兜底路径</text>
+
+  <rect x="322" y="122" width="260" height="252" rx="10" fill="#fff4cf" stroke="#c78300" stroke-width="1.8"/>
+  <rect x="322" y="122" width="260" height="36" rx="10" fill="#c78300"/>
+  <rect x="322" y="146" width="260" height="12" fill="#c78300"/>
+  <text x="334" y="146" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">② triton-ascend（Python 即时编译）</text>
+
+  <text x="334" y="180" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#936300">源码目录与构建</text>
+  <text x="334" y="200" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#17211f">vllm_ascend/ops/triton/</text>
+  <text x="334" y="220" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">@triton.jit 零 C++，运行期即时编译</text>
+
+  <line x1="334" y1="234" x2="568" y2="234" stroke="#c78300" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="334" y="254" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#936300">图捕获与硬件约束</text>
+  <text x="334" y="274" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">须配自定义登记与形状推导 fake_impl</text>
+  <text x="334" y="294" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">受片上 UB 缓存限制（192 KiB / 128 KB）</text>
+  <text x="334" y="314" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#936300">须判环境是否装有 Triton（310P 常缺）</text>
+
+  <line x1="334" y1="330" x2="568" y2="330" stroke="#c78300" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="334" y="354" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#4d5652">块表槽位映射 · 查询键值（QKV）拆切融合</text>
+
+  <rect x="628" y="88" width="252" height="286" rx="10" fill="#e8edff" stroke="#4c65b6" stroke-width="1.8"/>
+  <rect x="628" y="88" width="252" height="36" rx="10" fill="#4c65b6"/>
+  <rect x="628" y="112" width="252" height="12" fill="#4c65b6"/>
+  <text x="640" y="112" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">③ AscendC（自编译 C++ 核函数）</text>
+
+  <text x="640" y="146" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93">源码与绑定入口</text>
+  <text x="640" y="166" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#17211f">csrc/ 主机编排 + 核内实现</text>
+  <text x="640" y="186" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#17211f">→ torch.ops._C_ascend.*</text>
+  <text x="640" y="206" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">build_aclnn.sh 按芯片型号编译</text>
+
+  <line x1="640" y1="220" x2="866" y2="220" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="640" y="240" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93">两道上线硬门槛</text>
+  <rect x="638" y="250" width="232" height="28" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="648" y="269" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#3a4f93">1. 补空壳张量（Meta）形状推导</text>
+  <rect x="638" y="284" width="232" height="28" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1"/>
+  <text x="648" y="303" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#8f3229">2. 经 enable_custom_op() 保护</text>
+
+  <line x1="640" y1="326" x2="866" y2="326" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
+  <text x="640" y="346" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">精细操控矩阵核/向量核与片上切块</text>
+  <text x="640" y="364" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">残差归一化 · 稀疏注意力 · 通信融合</text>
+
+  <rect x="20" y="390" width="860" height="44" rx="8" fill="#f7f5ef" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="34" y="417" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#17211f">选型铁律：</text>
+  <text x="108" y="417" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">能用 ① 绝不造轮子；遇非标访存或索引融合先上 ② 快速验证；证实热点须控矩阵核/向量核或通信融合再写 ③</text>
+</svg>

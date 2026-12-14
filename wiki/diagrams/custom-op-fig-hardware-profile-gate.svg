@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 444" width="900" height="444" role="img" aria-label="HardwareProfile 跨代芯片能力门控矩阵与 enable_custom_op 双分支回退规范" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <desc>HardwareProfile capability matrix across Atlas A2/A3, Ascend 950 (A5), and Ascend 310P covering RUNTIME_CUSTOM_OPS, COMPATIBILITY_OP_IMPLEMENTATIONS, WeightLayoutPolicy.FORCE_NZ, HAS_TRITON, UB size, and enable_custom_op() fallback.</desc>
+  <defs>
+    <marker id="arr-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#4d5652"/>
+    </marker>
+  </defs>
+
+  <text x="20" y="28" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">HardwareProfile 硬件能力门控矩阵：查能力开关，绝不硬编码芯片型号</text>
+
+  <rect x="20" y="42" width="272" height="32" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="32" y="63" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#8f3229">✗ 禁止写死: if soc == "Ascend950"</text>
+  <line x1="296" y1="58" x2="326" y2="58" stroke="#4d5652" stroke-width="1.6" marker-end="url(#arr-dark)"/>
+  <rect x="332" y="42" width="548" height="32" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="344" y="62" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">✓ 统一查能力位: get_current_hardware_profile().supports(能力项)</text>
+
+  <rect x="20" y="88" width="268" height="38" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="34" y="112" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#17211f">能力项 / 运行时约束</text>
+
+  <rect x="294" y="88" width="188" height="38" rx="6" fill="#087f73"/>
+  <text x="388" y="112" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">Atlas A2 / A3（主力卡）</text>
+
+  <rect x="488" y="88" width="196" height="38" rx="6" fill="#4c65b6"/>
+  <text x="586" y="112" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">昇腾 950 / A5（新一代）</text>
+
+  <rect x="690" y="88" width="190" height="38" rx="6" fill="#c78300"/>
+  <text x="785" y="112" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">昇腾 310P（推理兼容）</text>
+
+  <rect x="20" y="132" width="268" height="46" rx="5" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="32" y="152" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#17211f">RUNTIME_CUSTOM_OPS</text>
+  <text x="32" y="170" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#66716d">控制自编译算子库按需加载</text>
+
+  <rect x="294" y="132" width="188" height="46" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="388" y="160" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56">✓ 四版本均默认支持</text>
+
+  <rect x="488" y="132" width="196" height="46" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="586" y="152" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#8f3229">v0.30.0 / v0.32.0rc ✗ 未开启</text>
+  <text x="586" y="170" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="600" fill="#3a4f93">v0.34.0 / main ✓ 已补回</text>
+
+  <rect x="690" y="132" width="190" height="46" rx="5" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="785" y="160" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">按 310P 能力档案门控</text>
+
+  <rect x="20" y="184" width="268" height="46" rx="5" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="32" y="204" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#17211f">兼容算子替换能力位</text>
+  <text x="32" y="222" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#66716d">启动注册时替换兼容算子</text>
+
+  <rect x="294" y="184" width="188" height="46" rx="5" fill="#ffffff" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="388" y="212" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#66716d">— 走标准树外算子表</text>
+
+  <rect x="488" y="184" width="196" height="46" rx="5" fill="#ffffff" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="586" y="212" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#66716d">— 走标准树外算子表</text>
+
+  <rect x="690" y="184" width="190" height="46" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="785" y="204" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#936300">✓ 批量替换为 _310p/</text>
+  <text x="785" y="222" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">Ascend*310 兼容子类</text>
+
+  <rect x="20" y="236" width="268" height="46" rx="5" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="32" y="256" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#17211f">WeightLayoutPolicy</text>
+  <text x="32" y="274" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#66716d">权重显存排布策略</text>
+
+  <rect x="294" y="236" width="188" height="46" rx="5" fill="#ffffff" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="388" y="264" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">普通排布 ND / 按需转分形 NZ</text>
+
+  <rect x="488" y="236" width="196" height="46" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="586" y="264" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#3a4f93">普通排布 ND / 原生块量化</text>
+
+  <rect x="690" y="236" width="190" height="46" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="785" y="256" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#936300">强制分形（FORCE_NZ）</text>
+  <text x="785" y="274" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">统一重排为 16×16 分形布局</text>
+
+  <rect x="20" y="288" width="268" height="46" rx="5" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="32" y="308" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#17211f">Triton 可用性与片上缓存（UB）</text>
+  <text x="32" y="326" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#66716d">triton_utils 安全探测下界 4 KiB</text>
+
+  <rect x="294" y="288" width="188" height="46" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="388" y="316" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="600" fill="#065f56">片上缓存默认 192 KiB</text>
+
+  <rect x="488" y="288" width="196" height="46" rx="5" fill="#ffffff" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="586" y="316" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">导入期须判 HAS_TRITON</text>
+
+  <rect x="690" y="288" width="190" height="46" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1"/>
+  <text x="785" y="308" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#8f3229">物理缓存仅 128 KB</text>
+  <text x="785" y="326" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">常未安装 triton-ascend</text>
+
+  <rect x="20" y="346" width="420" height="84" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="34" y="370" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#8f3229">第二道运行闸门：批不变模式 VLLM_BATCH_INVARIANT=1</text>
+  <text x="34" y="393" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#17211f">即便芯片支持自定义算子，开启批不变确定性模式后</text>
+  <text x="34" y="415" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#4d5652">enable_custom_op() 也强制返回 False（且惰性加载防过早启驱动）</text>
+
+  <rect x="454" y="346" width="426" height="84" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="468" y="370" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#065f56">树外算子标准双分支写法（参照 AscendGemmaRMSNorm）</text>
+  <text x="468" y="393" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#17211f">if enable_custom_op(): torch.ops._C_ascend.*</text>
+  <text x="468" y="415" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">else: torch_npu.npu_add_rms_norm(...)  # 严禁无保护直调</text>
+</svg>

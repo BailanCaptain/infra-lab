@@ -1,0 +1,226 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 700" width="1160" height="700" role="img" aria-label="请求跨进程中止、双队列释放与异步延步删行协议时序图：左栏为四类触发入口与回收动作分级速查，右栏为四角色纵轴生命线与四阶段色带时序" font-family="var(--font-sans)">
+  <title>请求跨进程中止、双队列释放与异步延步删行协议时序（v0.30.0 主基线）</title>
+  <desc>左栏展示四类触发入口与四档易混回收动作分级速查（投机被拒、清空前缀缓存、抢占、请求收尾）及双队列幂等与 deferred_frees 底线；右栏以 Client、API Server、EngineCore、NPUWorker 四条纵轴生命线、彩色激活柱与 4 条阶段色带展示跨进程中止与异步 k/k+1/k+2 延迟删行时序。</desc>
+  <defs>
+    <marker id="tx-arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="tx-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="tx-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="tx-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="tx-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+    <marker id="tx-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4d5652"/>
+    </marker>
+  </defs>
+
+  <!-- ==================== LEFT PANEL: (a) TRIGGERS & RECLAIM LADDER (x=16..350) ==================== -->
+  <rect x="16" y="14" width="334" height="672" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <text x="28" y="38" font-size="14.5" font-weight="700" fill="#17211f">(a) 触发入口与四档回收分级速查</text>
+  <text x="28" y="56" font-size="12" fill="#66716d">先分清「还块」与「删请求」，再追右栏时序</text>
+
+  <!-- 2x2 Trigger Chips (y=68..164) -->
+  <rect x="28" y="68" width="150" height="44" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="38" y="86" font-size="12.5" font-weight="700" fill="#065f56">1. 引擎判停</text>
+  <text x="38" y="103" font-size="12" fill="#4d5652">EOS / length 当步放</text>
+
+  <rect x="188" y="68" width="150" height="44" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="198" y="86" font-size="12.5" font-weight="700" fill="#3a4f93">2. 前端停止串</text>
+  <text x="198" y="103" font-size="12" fill="#4d5652">反分词命中 → ABORT</text>
+
+  <rect x="28" y="120" width="150" height="44" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="38" y="138" font-size="12.5" font-weight="700" fill="#936300">3. 客户端断连</text>
+  <text x="38" y="155" font-size="12" fill="#4d5652">取消推流 → ABORT</text>
+
+  <rect x="188" y="120" width="150" height="44" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="198" y="138" font-size="12.5" font-weight="700" fill="#8f3229">4. 运行报错</text>
+  <text x="198" y="155" font-size="12" fill="#4d5652">引擎挂时不发 ABORT</text>
+
+  <!-- Section Title: 4-Rung Reclaim Ladder -->
+  <text x="28" y="190" font-size="13" font-weight="700" fill="#17211f">易混回收动作分级（影响由轻到重 0 → 3）：</text>
+
+  <!-- Rung 0 -->
+  <rect x="28" y="202" width="310" height="74" rx="7" fill="#ece9df" fill-opacity="0.7" stroke="#b8bcb5" stroke-width="1.2"/>
+  <rect x="38" y="213" width="22" height="22" rx="5" fill="#66716d"/>
+  <text x="49" y="229" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">0</text>
+  <text x="68" y="229" font-size="13" font-weight="700" fill="#17211f">投机候选被拒（如 MTP 猜错）</text>
+  <text x="68" y="249" font-size="12" fill="#4d5652">KV 块引用不动 · 请求表项保留</text>
+  <text x="68" y="267" font-size="12" fill="#66716d">仅已算位置回退，下一步原地覆写</text>
+
+  <!-- Rung 1 -->
+  <rect x="28" y="286" width="310" height="82" rx="7" fill="#fff4cf" fill-opacity="0.7" stroke="#c78300" stroke-width="1.2"/>
+  <rect x="38" y="297" width="22" height="22" rx="5" fill="#c78300"/>
+  <text x="49" y="313" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="68" y="313" font-size="13" font-weight="700" fill="#936300">清空前缀缓存（reset_prefix_cache）</text>
+  <text x="68" y="333" font-size="12" fill="#17211f">KV 块与请求表不动 · 仅抹内容指纹</text>
+  <text x="68" y="351" font-size="12" fill="#8f3229">有块被持有时默认失败（不自动抢占）</text>
+
+  <!-- Rung 2 -->
+  <rect x="28" y="378" width="310" height="82" rx="7" fill="#e8edff" fill-opacity="0.75" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="38" y="389" width="22" height="22" rx="5" fill="#4c65b6"/>
+  <text x="49" y="405" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <text x="68" y="405" font-size="13" font-weight="700" fill="#3a4f93">显存抢占（preemption）</text>
+  <text x="68" y="425" font-size="12" fill="#17211f">KV 块引用全 −1 · 请求表项仍保留</text>
+  <text x="68" y="443" font-size="12" fill="#3a4f93">进度归零退回 waiting 队首 · 不断流</text>
+
+  <!-- Rung 3 -->
+  <rect x="28" y="470" width="310" height="90" rx="7" fill="#ddf4ef" fill-opacity="0.82" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="38" y="481" width="22" height="22" rx="5" fill="#087f73"/>
+  <text x="49" y="497" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">3</text>
+  <text x="68" y="497" font-size="13" font-weight="700" fill="#065f56">请求收尾（结束 / abort）</text>
+  <text x="68" y="517" font-size="12" fill="#17211f">KV 块倒序引用 −1 · 彻底删请求表项</text>
+  <text x="68" y="535" font-size="12" fill="#065f56">入 finished_req_ids · 不再被调度</text>
+  <text x="68" y="553" font-size="12" fill="#4d5652">前端删记录并关流，Worker 下步删行</text>
+
+  <!-- Bottom Safety Net Box (RSInfer fig3(a) style) -->
+  <rect x="28" y="576" width="310" height="96" rx="7" fill="#fff0e9" fill-opacity="0.7" stroke="#b54237" stroke-width="1.2"/>
+  <text x="40" y="598" font-size="12.5" font-weight="700" fill="#8f3229">安全底线：防漏、防重与延迟回收</text>
+  <text x="40" y="619" font-size="12" fill="#17211f">• 双队列防漏防重，晚到或重复 ID 跳过</text>
+  <text x="40" y="639" font-size="12" fill="#17211f">• 块归零不擦 HBM，留指纹供前缀捡回</text>
+  <text x="40" y="659" font-size="12" fill="#8f3229">• PD 传 KV / 在途写经 deferred_frees 护块</text>
+
+  <!-- ==================== RIGHT PANEL: (b) 4-ACTOR SEQUENCE DIAGRAM (x=366..1144) ==================== -->
+  <rect x="366" y="14" width="778" height="672" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <text x="380" y="38" font-size="14.5" font-weight="700" fill="#17211f">(b) 跨进程中止、双队列释放与异步延步删行时序（v0.30.0 主基线）</text>
+  <text x="1132" y="38" text-anchor="end" font-size="12" fill="#66716d">实线 = 同步推进 · 虚线 = 异步消息</text>
+
+  <!-- Phase Background Bands (drawn behind lifelines for clean layering) -->
+  <rect x="376" y="108" width="758" height="118" rx="8" fill="#e8edff" fill-opacity="0.35" stroke="#4c65b6" stroke-width="1"/>
+  <rect x="376" y="236" width="758" height="116" rx="8" fill="#fff4cf" fill-opacity="0.42" stroke="#c78300" stroke-width="1"/>
+  <rect x="376" y="362" width="758" height="134" rx="8" fill="#ddf4ef" fill-opacity="0.38" stroke="#087f73" stroke-width="1"/>
+  <rect x="376" y="506" width="758" height="170" rx="8" fill="#f7e7f2" fill-opacity="0.36" stroke="#9a4b86" stroke-width="1"/>
+
+  <!-- 4 Actor Headers (y=52..96) -->
+  <rect x="492" y="52" width="96" height="44" rx="7" fill="#ece9df" stroke="#17211f" stroke-width="1.4"/>
+  <text x="540" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">Client</text>
+  <text x="540" y="89" text-anchor="middle" font-size="12" fill="#66716d">调用方流</text>
+
+  <rect x="614" y="52" width="144" height="44" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="686" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">API Server</text>
+  <text x="686" y="89" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">OutputProcessor</text>
+
+  <rect x="786" y="52" width="154" height="44" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="863" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">EngineCore</text>
+  <text x="863" y="89" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">Scheduler / Pool</text>
+
+  <rect x="974" y="52" width="154" height="44" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="1051" y="72" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">NPUWorker ×R</text>
+  <text x="1051" y="89" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">ModelRunner</text>
+
+  <!-- Vertical Dashed Lifelines -->
+  <g stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="5 4">
+    <line x1="540" y1="96" x2="540" y2="674"/>
+    <line x1="686" y1="96" x2="686" y2="674"/>
+    <line x1="863" y1="96" x2="863" y2="674"/>
+    <line x1="1051" y1="96" x2="1051" y2="674"/>
+  </g>
+
+  <!-- ==================== PHASE 1: FRONTEND DETECT & CLEANUP ==================== -->
+  <circle cx="394" cy="130" r="11" fill="#4c65b6"/>
+  <text x="394" y="134.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="412" y="134" font-size="12.5" font-weight="700" fill="#3a4f93">前端清理</text>
+  <text x="386" y="158" font-size="12" fill="#4d5652">断连或命中</text>
+  <text x="386" y="176" font-size="12" fill="#4d5652">stop 串先清</text>
+
+  <!-- Activation bar: API Server -->
+  <rect x="680" y="124" width="12" height="78" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+
+  <line x1="540" y1="134" x2="678" y2="134" stroke="#4c65b6" stroke-width="2" marker-end="url(#tx-arr-indigo)"/>
+  <text x="609" y="126" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">断连 / stop 命中</text>
+
+  <rect x="572" y="148" width="232" height="26" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="688" y="165.5" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">删前端记录 + 写 abort/stop 末果</text>
+
+  <line x1="692" y1="196" x2="857" y2="196" stroke="#4c65b6" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#tx-arr-indigo)"/>
+  <rect x="706" y="180" width="138" height="19" rx="4" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="775" y="193.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">ZMQ ABORT</text>
+  <text x="778" y="218" text-anchor="middle" font-size="12" fill="#4d5652">按 DP 路由表定向发（n&gt;1 全中止）</text>
+
+  <!-- ==================== PHASE 2: DUAL-QUEUE ENQUEUE ==================== -->
+  <circle cx="394" cy="258" r="11" fill="#c78300"/>
+  <text x="394" y="262.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <text x="412" y="262" font-size="12.5" font-weight="700" fill="#936300">双队列防漏</text>
+  <text x="386" y="286" font-size="12" fill="#4d5652">快清 + 保序</text>
+  <text x="386" y="304" font-size="12" fill="#4d5652">重到幂等跳</text>
+
+  <!-- Activation bars: EngineCore & Concurrent NPUWorker -->
+  <rect x="857" y="248" width="12" height="94" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="1045" y="248" width="12" height="82" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+
+  <rect x="492" y="250" width="356" height="88" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="504" y="270" font-size="12.5" font-weight="700" fill="#936300">EngineCore 同批写入双队列（重复/未知 ID 跳过）</text>
+  <text x="504" y="294" font-size="12" fill="#17211f">• <tspan font-family="var(--font-mono)" font-weight="700">aborts_queue</tspan>：前向算完、更新前优先清</text>
+  <text x="504" y="316" font-size="12" fill="#4d5652">• <tspan font-family="var(--font-mono)" font-weight="700">input_queue</tspan>：排在新增后保序，防提前漏清</text>
+
+  <rect x="974" y="250" width="150" height="44" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="1049" y="269" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Step k 卡上执行中</text>
+  <text x="1049" y="286" text-anchor="middle" font-size="12" fill="#66716d">消息未到前照常算</text>
+
+  <line x1="1045" y1="322" x2="871" y2="322" stroke="#087f73" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#tx-arr-teal)"/>
+  <text x="958" y="314" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Step k 产出回传</text>
+
+  <!-- ==================== PHASE 3: _free_request UNIFIED RELEASE ==================== -->
+  <circle cx="394" cy="384" r="11" fill="#087f73"/>
+  <text x="394" y="388.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">3</text>
+  <text x="412" y="388" font-size="12.5" font-weight="700" fill="#065f56">统一释放</text>
+  <text x="386" y="412" font-family="var(--font-mono)" font-size="12" fill="#065f56">_free_request</text>
+  <text x="386" y="432" font-size="12" fill="#4d5652">引擎判停亦</text>
+  <text x="386" y="450" font-size="12" fill="#4d5652">直接入此步</text>
+
+  <!-- Activation bars: EngineCore & API Server wake -->
+  <rect x="857" y="372" width="12" height="104" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="680" y="464" width="12" height="26" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+
+  <rect x="492" y="374" width="356" height="78" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="504" y="394" font-size="12.5" font-weight="700" fill="#065f56">① 移出队列 → 记 finished_req_ids</text>
+  <text x="504" y="416" font-size="12" fill="#17211f">② 倒序还块 ref_cnt−1（已哈希队尾；无哈希队头）→ 删表项</text>
+  <text x="504" y="438" font-size="12" fill="#8f3229">③ PD 传 KV / 在途写保护经 deferred_frees 延后还块与删表项</text>
+
+  <line x1="857" y1="472" x2="694" y2="472" stroke="#087f73" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#tx-arr-teal)"/>
+  <text x="775" y="464" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">末果 + finished_req_ids</text>
+  <text x="775" y="489" text-anchor="middle" font-size="12" fill="#4d5652">前端删 DP 路由与准入计数</text>
+
+  <!-- ==================== PHASE 4: ASYNC WORKER DELAYED REMOVAL ==================== -->
+  <circle cx="394" cy="528" r="11" fill="#9a4b86"/>
+  <text x="394" y="532.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">4</text>
+  <text x="412" y="532" font-size="12.5" font-weight="700" fill="#7a3a6a">延步删行</text>
+  <text x="386" y="556" font-size="12" fill="#4d5652">异步多排 1 步</text>
+  <text x="386" y="574" font-size="12" fill="#4d5652">Step k+2</text>
+  <text x="386" y="592" font-size="12" fill="#4d5652">真正清行</text>
+
+  <!-- Activation bars: EngineCore & NPUWorker -->
+  <rect x="857" y="518" width="12" height="148" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <rect x="1045" y="528" width="12" height="138" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+
+  <!-- Left Invariant Callout Box inside Phase 4 (RSInfer fig3(b) style) -->
+  <rect x="492" y="522" width="354" height="140" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="504" y="544" font-size="12.5" font-weight="700" fill="#7a3a6a">Worker 删行与异步调度差异（_update_states）</text>
+  <text x="504" y="568" font-size="12" fill="#17211f">• 同步调度：Step k+1 清单即带 finished_req_ids</text>
+  <text x="504" y="591" font-size="12" fill="#8f3229">• 异步调度：k+1 已提前发出，延至 k+2 才删行</text>
+  <text x="504" y="614" font-size="12" fill="#4d5652">• 长度到限例外：预判必达 max_tokens 不多排</text>
+  <text x="504" y="637" font-size="12" fill="#065f56">• 清理动作：删 input_batch 行、块表与采样态</text>
+  <text x="504" y="655" font-size="12" fill="#66716d">• 末条请求：清单非空时补跑一次空调度送达</text>
+
+  <!-- Step k+1 already dispatched -->
+  <line x1="869" y1="538" x2="1043" y2="538" stroke="#c78300" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#tx-arr-amber)"/>
+  <text x="956" y="530" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">Step k+1（已提前发出）</text>
+  <text x="956" y="554" text-anchor="middle" font-size="12" fill="#66716d">A 仍在途占位借块</text>
+
+  <!-- Step k+1 result discarded -->
+  <line x1="1045" y1="586" x2="871" y2="586" stroke="#b54237" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#tx-arr-red)"/>
+  <text x="958" y="578" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">k+1 结果返回 → 直接丢弃</text>
+  <text x="958" y="602" text-anchor="middle" font-size="12" fill="#8f3229">预借块已在 k 步一并收回</text>
+
+  <!-- Step k+2 carries finished_req_ids -->
+  <line x1="869" y1="636" x2="1043" y2="636" stroke="#087f73" stroke-width="2" marker-end="url(#tx-arr-teal)"/>
+  <text x="956" y="628" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">Step k+2：finished_req_ids</text>
+  <text x="956" y="654" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">各卡 _update_states 删行 ✓</text>
+</svg>

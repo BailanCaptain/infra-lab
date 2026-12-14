@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 456" width="900" height="456" role="img" aria-label="GLM-5.3-Flash 对话模板包裹与分词序列：前置 4 个 special 标记加系统说明、正文 4 个 BPE 词元、后置 assistant 与非 special 的 think 标记" font-family="var(--font-sans)">
+<title>对话模板包裹与分词序列：GLM-5.3-Flash 前后 6 个独立标记与正文 BPE 切块</title>
+<desc>展示单轮用户消息「推理引擎怎么工作」经 GLM-5.3-Flash 自带 chat_template 渲染后的分词结构：前置真实标记 [gMASK](154822)、&lt;sop&gt;(154824)、&lt;|system|&gt;(154826)、推理强度说明、&lt;|user|&gt;(154827)，正文 4 个双字词 token（教学示意编号 9123, 40517, 2256, 1180），后置真实标记 &lt;|assistant|&gt;(154828, special=true) 与 &lt;think&gt;(154841, special=false)。</desc>
+<defs>
+  <marker id="ts-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4c65b6"/>
+  </marker>
+  <marker id="ts-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+</defs>
+
+<text x="16" y="29" font-size="15.5" font-weight="700" fill="#17211f">先套模板再分词：GLM-5.3-Flash 单轮消息的完整 Token 序列与 special 属性边界</text>
+
+<!-- Step 1: Raw User Message -->
+<rect x="190" y="42" width="520" height="52" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+<text x="450" y="64" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">① 用户原始正文：「推理引擎怎么工作」（8 汉字 = 24 UTF-8 字节）</text>
+<text x="450" y="84" text-anchor="middle" font-size="12" fill="#17211f">主机 CPU 先调 Jinja chat_template 拼接角色控制符，再一步编码为扁平整数序列</text>
+
+<line x1="450" y1="94" x2="450" y2="112" stroke="#4c65b6" stroke-width="1.7" marker-end="url(#ts-indigo)"/>
+
+<!-- Band 1: Template Prefix Segment -->
+<rect x="16" y="114" width="868" height="118" rx="10" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="30" y="137" font-size="13" font-weight="700" fill="#3a4f93">② 模板插在前面的「前置包裹段」：4 个独立控制标记（均标 special=true）+ 默认系统说明</text>
+
+<rect x="30" y="148" width="146" height="72" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="103" y="170" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#3a4f93">[gMASK]</text>
+<text x="103" y="191" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">ID: 154822</text>
+<text x="103" y="210" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">special=true</text>
+
+<rect x="188" y="148" width="146" height="72" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="261" y="170" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#3a4f93">&lt;sop&gt;</text>
+<text x="261" y="191" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">ID: 154824</text>
+<text x="261" y="210" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">special=true</text>
+
+<rect x="346" y="148" width="164" height="72" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="428" y="170" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">&lt;|system|&gt;</text>
+<text x="428" y="191" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">ID: 154826</text>
+<text x="428" y="210" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">special=true</text>
+
+<rect x="522" y="148" width="178" height="72" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="611" y="171" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4d5652">推理强度说明</text>
+<text x="611" y="192" text-anchor="middle" font-size="12" fill="#66716d">若干常规词表 token</text>
+<text x="611" y="210" text-anchor="middle" font-size="12" fill="#66716d">模板默认注入正文</text>
+
+<rect x="712" y="148" width="158" height="72" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="791" y="170" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">&lt;|user|&gt;</text>
+<text x="791" y="191" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">ID: 154827</text>
+<text x="791" y="210" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">special=true</text>
+
+<!-- Sequence Continuation Arrow from Row 1 end to Row 2 start -->
+<path d="M791 220V241H81V252" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#ts-teal)"/>
+
+<!-- Band 2 Left: User Body BPE Tokens -->
+<rect x="16" y="254" width="484" height="136" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
+<text x="30" y="277" font-size="13" font-weight="700" fill="#065f56">③ 正文 BPE 切块段（24 字节合并 20 次 → 4 词，编号示意）</text>
+
+<rect x="28" y="290" width="106" height="86" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="81" y="314" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">推理</text>
+<text x="81" y="338" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#17211f">ID: 9123</text>
+<text x="81" y="360" text-anchor="middle" font-size="12" fill="#065f56">6 B 双字词</text>
+
+<rect x="146" y="290" width="106" height="86" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="199" y="314" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">引擎</text>
+<text x="199" y="338" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#17211f">ID: 40517</text>
+<text x="199" y="360" text-anchor="middle" font-size="12" fill="#065f56">6 B 双字词</text>
+
+<rect x="264" y="290" width="106" height="86" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="317" y="314" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">怎么</text>
+<text x="317" y="338" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#17211f">ID: 2256</text>
+<text x="317" y="360" text-anchor="middle" font-size="12" fill="#065f56">6 B 双字词</text>
+
+<rect x="382" y="290" width="106" height="86" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="435" y="314" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">工作</text>
+<text x="435" y="338" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#17211f">ID: 1180</text>
+<text x="435" y="360" text-anchor="middle" font-size="12" fill="#065f56">6 B 双字词</text>
+
+<line x1="500" y1="333" x2="516" y2="333" stroke="#4c65b6" stroke-width="1.7" marker-end="url(#ts-indigo)"/>
+
+<!-- Band 2 Right: Template Suffix Segment -->
+<rect x="518" y="254" width="366" height="136" rx="10" fill="#fbfaf6" stroke="#e85b32" stroke-width="1.4"/>
+<text x="532" y="277" font-size="13" font-weight="700" fill="#17211f">④ 模板后置引导段（留意 special 差异）</text>
+
+<rect x="532" y="290" width="164" height="86" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="614" y="314" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">&lt;|assistant|&gt;</text>
+<text x="614" y="338" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">ID: 154828</text>
+<text x="614" y="360" text-anchor="middle" font-size="12" fill="#3a4f93">special=true 隐去</text>
+
+<rect x="708" y="290" width="162" height="86" rx="6" fill="#fff0e9" stroke="#e85b32" stroke-width="1.6"/>
+<text x="789" y="314" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#b54237">&lt;think&gt;</text>
+<text x="789" y="338" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#17211f">ID: 154841</text>
+<text x="789" y="360" text-anchor="middle" font-size="12" font-weight="700" fill="#b54237">special=false 保留</text>
+
+<!-- Bottom Invariant Strip -->
+<rect x="16" y="402" width="868" height="40" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="427" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">核心规则：prompt_len 统计套模板后的全序列；占独立编号 ≠ special=true，&lt;think&gt; 在 skip_special_tokens 下仍保留</text>
+</svg>

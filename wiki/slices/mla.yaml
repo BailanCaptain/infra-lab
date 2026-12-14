@@ -1,0 +1,58 @@
+pageId: mla
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  四版本均延续 MLA 潜向量压缩、Decode 矩阵吸收、MLAPO 融合前处理门禁（≤1024 token、非 MLAPO 时 W_UK_T 转 NZ）与双 NoPE 写缓存分支；核心演进在于 v0.32.0rc 起融合门控 qkv_a_gate_fused 自动禁用 MLAPO，v0.34.0 起新增 DCP 查询复制（dcp_q_replicate_enabled 聚合 w_uk_t 并保址刷新）与 _exec_kv_no_rope 静态 FP8 量化路径（use_quant_flashmla），以及上游模型配置统一承接 MLA 识别。
+matrix:
+  - aspect: 吸收权重拆分与图捕获保址刷新
+    cells:
+      releases/v0.30.0: "`mla_v1.py` 拆出 `W_UK_T`/`W_UV` 后调用 `replace_parameter(..., prefer_copy=True)`，兼容时原位刷新、保障图捕获与 RL 权重更新地址稳定 [C1]"
+      releases/v0.32.0rc: "延续 `replace_parameter(..., prefer_copy=True)` 保址刷新逻辑"
+      releases/v0.34.0: "延续 `replace_parameter` 保址刷新，并新增 `dcp_q_replicate_enabled` 在 DCP 下聚合 `w_uk_t` [C8]"
+      main: "同 `v0.34.0`，延续 DCP 查询复制与保址刷新"
+  - aspect: MLAPO 融合前处理、权重释放与 W_UK_T NZ 互斥
+    cells:
+      releases/v0.30.0: "默认 `enable_mlapo=True`（A2/A3 限 PD-D，上限 `1024` token），未开 MLAPO/FA 量化时 `W_UK_T` 转 NZ；`mlapo_keep_prefill_weights` 控制是否保留预填权重 [C2]"
+      releases/v0.32.0rc: "延续 MLAPO 与 `W_UK_T` NZ 互斥；新增 `qkv_a_gate_fused` 融合门控检测，命中时自动禁用 MLAPO [C5]"
+      releases/v0.34.0: "同 `v0.32.0rc`，延续 `qkv_a_gate_fused` 禁 MLAPO 与 `mlapo_keep_prefill_weights` 开关"
+      main: "同 `v0.34.0`，延续 MLAPO 门禁与 NZ 互斥"
+  - aspect: 不旋转切片与零宽 NoPE 写缓存分流
+    cells:
+      releases/v0.30.0: "先判 `use_mla_rope=False` 走 `_exec_kv_no_rope`（保留未旋切片），再判 `qk_rope_head_dim==0` 走 `_exec_kv_mla_nope`（零宽纯潜向量，支持跳过填充槽位） [C3]"
+      releases/v0.32.0rc: "延续 `_exec_kv_no_rope` 与 `_exec_kv_mla_nope` 双分支"
+      releases/v0.34.0: "延续双分支，`_exec_kv_no_rope` 新增 `use_quant_flashmla` 静态尺度 FP8 量化潜向量分片 [C9]"
+      main: "同 `v0.34.0`，延续双写缓存分支与 `use_quant_flashmla` 量化路径"
+  - aspect: 上游 MLA 识别与禁用入口
+    cells:
+      releases/v0.30.0: "`vllm/config/model.py` 通过 `is_deepseek_mla` 与 `VLLM_MLA_DISABLE` 控制 `use_mla`，MLA 层每卡记为 `1` 个 KV 头 [C4]"
+      releases/v0.32.0rc: "同 `v0.30.0`，`is_deepseek_mla` 覆盖更多社区 MLA 模型"
+      releases/v0.34.0: "延续 `is_deepseek_mla` 与 `VLLM_MLA_DISABLE`，GLM 配置识别由上游配置承接"
+      main: "同 `v0.34.0`，延续上游统一识别与 `VLLM_MLA_DISABLE` 开关"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，若模型层启用 `qkv_a_gate_fused` 三路融合投影，`AscendMLAImpl` 会自动关闭该层 MLAPO 融合前处理并回退至标准预处理路径。
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，若启用解码上下文并行（DCP）且打开查询头复制，`mla_v1.py` 会在权重后处理阶段自动对 `w_uk_t` 执行聚合；同时 `_exec_kv_no_rope` 新增 `use_quant_flashmla` 静态 FP8 潜向量量化支持。
+  - `GLM-5.3-Flash` 零维 NoPE 稀疏 MLA 的逐卡 6 步张量流转与 `SFA C8` 演进详见[分册一](glm-5-3-flash-attention-and-dsa.md#稀疏-mla-与零维-nope潜向量压缩矩阵吸收与非-gqa-路线)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1270-L1355"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1498-L1524"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1765-L1860"
+  - "vllm@ced6857a:vllm/config/model.py#L1512-L1545"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/mla_v1.py#L1013-L1050"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/mla_v1.py#L1282-L1365"
+  - "vllm@5df63a72:vllm/config/model.py#L1632-L1665"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1320-L1395"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/mla_v1.py#L1881-L1960"
+  - "vllm@62d4bc3c:vllm/config/model.py#L1665-L1698"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/mla_v1.py#L1352-L1425"
+  - "vllm@65ada0c4:vllm/config/model.py#L1861-L1895"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

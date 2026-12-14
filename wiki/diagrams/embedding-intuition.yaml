@@ -1,0 +1,86 @@
+layout: figure
+id: embedding-intuition
+caption: 第 1 轮送入「我喜欢」编号 0、2 取出两行 [2, 4]，选出「猫」后第 2 轮再按编号 3 取出第 3 行 [1, 4]，汇总为三个位置的查表记录（示意）。这里每条画 4 个数，数是编的；真实模型每条有几千个数
+size: [900, 294]
+texts:
+  - { at: [40, 48], text: 本轮输入 token, strong: true }
+  - { at: [184, 48], text: 编号, strong: true }
+  - { at: [520, 48], text: 三个位置的查表记录, strong: true }
+dividers:
+  - { from: [506, 196], to: [776, 196], sides: ['第 1 轮 [2, 4]', '第 2 轮 [1, 4]'] }
+items:
+  - { at: [40, 68], size: [96, 36], text: 我, tone: token, style: faded }
+  - { at: [40, 128], size: [96, 36], text: 喜欢, tone: token, style: faded }
+  - { at: [40, 224], size: [96, 36], text: 猫, tone: token, style: faded }
+  - { at: [184, 68], size: [64, 36], text: '0', tone: token }
+  - { at: [184, 128], size: [64, 36], text: '2', tone: token }
+  - { at: [184, 224], size: [64, 36], text: '3', tone: token }
+  - { at: [806, 62], size: [66, 198], text: 第 1 层, tone: ink, style: plain }
+grids:
+  - at: [340, 84]
+    rows: 6
+    cols: 4
+    cell: [28, 22]
+    tone: weight
+    style: empty
+    rowLabels: ['0', '1', '2', '3', '4', '5']
+    label: 嵌入表：编号是几就取第几行
+    cells:
+      - { at: [0, 0], style: solid }
+      - { at: [0, 1], style: solid }
+      - { at: [0, 2], style: solid }
+      - { at: [0, 3], style: solid }
+      - { at: [2, 0], style: solid }
+      - { at: [2, 1], style: solid }
+      - { at: [2, 2], style: solid }
+      - { at: [2, 3], style: solid }
+      - { at: [3, 0], style: solid }
+      - { at: [3, 1], style: solid }
+      - { at: [3, 2], style: solid }
+      - { at: [3, 3], style: solid }
+  - at: [520, 68]
+    rows: 1
+    cols: 4
+    cell: [60, 36]
+    tone: token
+    style: solid
+    cells:
+      - { at: [0, 0], text: '0.2' }
+      - { at: [0, 1], text: '−0.1' }
+      - { at: [0, 2], text: '0.5' }
+      - { at: [0, 3], text: '0.3' }
+  - at: [520, 128]
+    rows: 1
+    cols: 4
+    cell: [60, 36]
+    tone: token
+    style: solid
+    cells:
+      - { at: [0, 0], text: '−0.3' }
+      - { at: [0, 1], text: '0.8' }
+      - { at: [0, 2], text: '0.1' }
+      - { at: [0, 3], text: '0.0' }
+  - at: [520, 224]
+    rows: 1
+    cols: 4
+    cell: [60, 36]
+    tone: token
+    style: solid
+    cells:
+      - { at: [0, 0], text: '0.7' }
+      - { at: [0, 1], text: '0.2' }
+      - { at: [0, 2], text: '−0.4' }
+      - { at: [0, 3], text: '0.9' }
+links:
+  - { from: [136, 86], to: [184, 86] }
+  - { from: [136, 146], to: [184, 146] }
+  - { from: [136, 242], to: [184, 242] }
+  - { from: [248, 86], to: [316, 95], via: [[282, 86], [282, 95]] }
+  - { from: [248, 146], to: [316, 139], via: [[282, 146], [282, 139]] }
+  - { from: [248, 242], to: [316, 161], via: [[298, 242], [298, 161]] }
+  - { from: [452, 95], to: [520, 86], via: [[482, 95], [482, 86]], tone: token }
+  - { from: [452, 139], to: [520, 146], via: [[482, 139], [482, 146]], tone: token }
+  - { from: [452, 161], to: [520, 242], via: [[494, 161], [494, 242]], tone: token }
+  - { from: [760, 86], to: [806, 86], tone: token }
+  - { from: [760, 146], to: [806, 146], tone: token }
+  - { from: [760, 242], to: [806, 242], tone: token }

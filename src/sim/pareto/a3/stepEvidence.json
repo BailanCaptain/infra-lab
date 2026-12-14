@@ -1,0 +1,637 @@
+{
+  "zstep": [
+    {
+      "dp": 2,
+      "release": 179,
+      "concurrency": 1,
+      "service": {
+        "outputTps": 64.07,
+        "tpotMs": 14.99,
+        "ttftMs": 76.5
+      },
+      "verify": {
+        "batch": 1,
+        "ms": 34.77
+      }
+    },
+    {
+      "dp": 2,
+      "release": 179,
+      "concurrency": 10,
+      "service": {
+        "outputTps": 393.32,
+        "tpotMs": 22.81
+      },
+      "verify": {
+        "batch": 5,
+        "ms": 49.33
+      }
+    },
+    {
+      "dp": 2,
+      "release": 179,
+      "concurrency": 64,
+      "service": {
+        "outputTps": 1103.78,
+        "tpotMs": 51.46,
+        "ttftMs": 519.5
+      },
+      "verify": {
+        "batch": 32,
+        "ms": 88.22
+      }
+    },
+    {
+      "dp": 4,
+      "release": 179,
+      "concurrency": 10,
+      "service": {
+        "outputTps": 328.52,
+        "tpotMs": 27.72
+      }
+    },
+    {
+      "dp": 4,
+      "release": 179,
+      "concurrency": 32,
+      "service": {
+        "outputTps": 765.27,
+        "tpotMs": 37.1
+      }
+    },
+    {
+      "dp": 4,
+      "release": 179,
+      "concurrency": 64,
+      "service": {
+        "outputTps": 1113.73,
+        "tpotMs": 51.67,
+        "ttftMs": 522.4
+      },
+      "verify": {
+        "batch": 16,
+        "ms": 71.91
+      },
+      "prefill4Ms": 195.93
+    },
+    {
+      "dp": 2,
+      "release": 182,
+      "concurrency": 1,
+      "service": {
+        "outputTps": 66.36,
+        "tpotMs": 14.48,
+        "ttftMs": 73.6
+      }
+    },
+    {
+      "dp": 2,
+      "release": 182,
+      "concurrency": 10,
+      "service": {
+        "outputTps": 396.33,
+        "tpotMs": 22.68
+      }
+    },
+    {
+      "dp": 2,
+      "release": 182,
+      "concurrency": 64,
+      "service": {
+        "outputTps": 1182.79,
+        "tpotMs": 47.96,
+        "ttftMs": 492
+      },
+      "verify": {
+        "batch": 32,
+        "ms": 83.36
+      },
+      "prefill4Ms": 143.36
+    },
+    {
+      "dp": 4,
+      "release": 182,
+      "concurrency": 10,
+      "service": {
+        "outputTps": 333.48,
+        "tpotMs": 27.32
+      }
+    },
+    {
+      "dp": 4,
+      "release": 182,
+      "concurrency": 32,
+      "service": {
+        "outputTps": 781.95,
+        "tpotMs": 36.39
+      }
+    },
+    {
+      "dp": 4,
+      "release": 182,
+      "concurrency": 64,
+      "service": {
+        "outputTps": 1178.95,
+        "tpotMs": 48.96
+      },
+      "verify": {
+        "batch": 16,
+        "ms": 68.97
+      },
+      "prefill4Ms": 195.73
+    },
+    {
+      "dp": 2,
+      "release": 185,
+      "concurrency": 1,
+      "service": {
+        "outputTps": 65.68,
+        "tpotMs": 14.64,
+        "ttftMs": 73.6
+      },
+      "verify": {
+        "batch": 1,
+        "ms": 34.77
+      }
+    },
+    {
+      "dp": 2,
+      "release": 185,
+      "concurrency": 10,
+      "service": {
+        "outputTps": 397.06,
+        "tpotMs": 22.57,
+        "ttftMs": 243.1
+      },
+      "verify": {
+        "batch": 5,
+        "ms": 49.2
+      },
+      "rounds": [
+        {
+          "outputTps": 392.27,
+          "tpotMs": 22.79
+        },
+        {
+          "outputTps": 397.06,
+          "tpotMs": 22.57
+        },
+        {
+          "outputTps": 407.08,
+          "tpotMs": 22.22
+        }
+      ]
+    },
+    {
+      "dp": 2,
+      "release": 185,
+      "concurrency": 64,
+      "service": {
+        "outputTps": 1187.35,
+        "tpotMs": 47.89,
+        "ttftMs": 497.8
+      },
+      "verify": {
+        "batch": 32,
+        "ms": 82.45
+      },
+      "rounds": [
+        {
+          "outputTps": 1187.35,
+          "tpotMs": 47.89
+        },
+        {
+          "outputTps": 1247.57,
+          "tpotMs": 45.51
+        },
+        {
+          "outputTps": 1179.54,
+          "tpotMs": 48.47
+        }
+      ],
+      "prefill4Ms": 142.2
+    },
+    {
+      "dp": 4,
+      "release": 185,
+      "concurrency": 10,
+      "service": {
+        "outputTps": 336.07,
+        "tpotMs": 27.14,
+        "ttftMs": 246
+      },
+      "rounds": [
+        {
+          "outputTps": 334.75,
+          "tpotMs": 27.27
+        },
+        {
+          "outputTps": 336.07,
+          "tpotMs": 27.14
+        },
+        {
+          "outputTps": 340.08,
+          "tpotMs": 27
+        }
+      ]
+    },
+    {
+      "dp": 4,
+      "release": 185,
+      "concurrency": 32,
+      "service": {
+        "outputTps": 782.21,
+        "tpotMs": 36.61,
+        "ttftMs": 366.1
+      },
+      "verify": {
+        "batch": 8,
+        "ms": 56.57
+      },
+      "rounds": [
+        {
+          "outputTps": 760.22,
+          "tpotMs": 37.51
+        },
+        {
+          "outputTps": 789.6,
+          "tpotMs": 36.23
+        },
+        {
+          "outputTps": 782.21,
+          "tpotMs": 36.61
+        }
+      ]
+    },
+    {
+      "dp": 4,
+      "release": 185,
+      "concurrency": 64,
+      "service": {
+        "outputTps": 1215.73,
+        "tpotMs": 47.37,
+        "ttftMs": 471.1
+      },
+      "verify": {
+        "batch": 16,
+        "ms": 67.57
+      },
+      "rounds": [
+        {
+          "outputTps": 1140.95,
+          "tpotMs": 50.5
+        },
+        {
+          "outputTps": 1224.52,
+          "tpotMs": 46.79
+        },
+        {
+          "outputTps": 1215.73,
+          "tpotMs": 47.37
+        }
+      ],
+      "prefill4Ms": 182.19
+    }
+  ],
+  "holdout": [
+    {
+      "dp": 2,
+      "concurrency": 1,
+      "release": 191,
+      "service": {
+        "outputTps": 65.36,
+        "ttftMs": 71.4,
+        "tpotMs": 14.73
+      },
+      "verify": {
+        "batch": 1,
+        "ms": 34.49
+      }
+    },
+    {
+      "dp": 2,
+      "concurrency": 10,
+      "release": 191,
+      "service": {
+        "outputTps": 409.63,
+        "ttftMs": 241.2,
+        "tpotMs": 21.98
+      },
+      "verify": {
+        "batch": 5,
+        "ms": 48.73
+      }
+    },
+    {
+      "dp": 2,
+      "concurrency": 64,
+      "release": 191,
+      "service": {
+        "outputTps": 1236.27,
+        "ttftMs": 478.1,
+        "tpotMs": 45.96
+      },
+      "verify": {
+        "batch": 32,
+        "ms": 80.42
+      }
+    },
+    {
+      "dp": 4,
+      "concurrency": 10,
+      "release": 191,
+      "service": {
+        "outputTps": 341.63,
+        "ttftMs": 239.2,
+        "tpotMs": 26.71
+      }
+    },
+    {
+      "dp": 4,
+      "concurrency": 32,
+      "release": 191,
+      "service": {
+        "outputTps": 760.21,
+        "ttftMs": 353.1
+      },
+      "bestTpotMs": 36,
+      "verify": {
+        "batch": 8,
+        "ms": 56.44
+      }
+    },
+    {
+      "dp": 4,
+      "concurrency": 64,
+      "release": 191,
+      "service": {
+        "outputTps": 1208.14,
+        "ttftMs": 475.6
+      },
+      "bestTpotMs": 46.9,
+      "verify": {
+        "batch": 16,
+        "ms": 66.76
+      },
+      "prefill4Ms": 179.5
+    }
+  ],
+  "transfer": {
+    "long": [
+      {
+        "input": 3746,
+        "concurrency": 4,
+        "before": {
+          "ttftMs": 748.5,
+          "tpotMs": 16.35,
+          "reportedTps": 165.51
+        },
+        "after": {
+          "ttftMs": 557,
+          "tpotMs": 14.44,
+          "reportedTps": 192.37
+        },
+        "verify": {
+          "batch": 2,
+          "context": 4096,
+          "before": 24.8,
+          "after": 21.82
+        }
+      },
+      {
+        "input": 7451,
+        "concurrency": 2,
+        "before": {
+          "ttftMs": 1005.5,
+          "tpotMs": 12,
+          "reportedTps": 72.64
+        },
+        "after": {
+          "ttftMs": 794.5,
+          "tpotMs": 11.32,
+          "reportedTps": 84.55
+        },
+        "verify": {
+          "batch": 1,
+          "context": 8192,
+          "before": 23.53,
+          "after": 21.03
+        }
+      },
+      {
+        "input": 14892,
+        "concurrency": 2,
+        "before": {
+          "ttftMs": 1889.7,
+          "tpotMs": 12.43,
+          "reportedTps": 47.35
+        },
+        "after": {
+          "ttftMs": 1506.7,
+          "tpotMs": 11.1,
+          "reportedTps": 57.29
+        },
+        "verify": {
+          "batch": 1,
+          "context": 16384,
+          "before": 23.77,
+          "after": 20.91
+        }
+      }
+    ],
+    "prefill": {
+      "before": 243.13,
+      "after": 191.76
+    },
+    "short": [
+      {
+        "concurrency": 1,
+        "batch": 1,
+        "beforeDefault": 113.12,
+        "beforeUncapped": 113.61,
+        "afterUncapped": 110.09,
+        "verifyBefore": 18.43,
+        "verifyAfter": 18.03
+      },
+      {
+        "concurrency": 10,
+        "batch": 5,
+        "beforeDefault": 683.44,
+        "beforeUncapped": 689.41,
+        "afterUncapped": 690.31,
+        "verifyBefore": 22.65,
+        "verifyAfter": 22.09
+      },
+      {
+        "concurrency": 32,
+        "batch": 16,
+        "beforeDefault": 1157.46,
+        "beforeUncapped": 1541.71,
+        "afterUncapped": 1578.15,
+        "verifyBefore": 27.38,
+        "verifyAfter": 26.67
+      },
+      {
+        "concurrency": 64,
+        "batch": 32,
+        "beforeDefault": 2032.07,
+        "beforeUncapped": 2607.41,
+        "afterUncapped": 2583.26,
+        "verifyBefore": 32.8,
+        "verifyAfter": 32.03
+      }
+    ]
+  },
+  "ablation": [
+    {
+      "dp": 2,
+      "concurrency": 1,
+      "prior": {
+        "megaUs": 204.83,
+        "matmulUs": 108.34,
+        "summedMs": 32.26,
+        "runs": [
+          {
+            "outputTps": 89.73,
+            "ttftMs": 69.7,
+            "tpotMs": 10.55
+          },
+          {
+            "outputTps": 88.98,
+            "ttftMs": 69.9,
+            "tpotMs": 10.64
+          }
+        ]
+      },
+      "next": {
+        "megaUs": 191.13,
+        "matmulUs": 103.58,
+        "summedMs": 31.16,
+        "runs": [
+          {
+            "outputTps": 92.4,
+            "ttftMs": 64.2,
+            "tpotMs": 10.28
+          },
+          {
+            "outputTps": 91.07,
+            "ttftMs": 66.7,
+            "tpotMs": 10.41
+          }
+        ]
+      }
+    },
+    {
+      "dp": 4,
+      "concurrency": 1,
+      "prior": {
+        "megaUs": 208.71,
+        "matmulUs": 110.6,
+        "summedMs": 35.74,
+        "runs": [
+          {
+            "outputTps": 85.22,
+            "ttftMs": 90.8,
+            "tpotMs": 10.93
+          }
+        ]
+      },
+      "next": {
+        "megaUs": 189.48,
+        "matmulUs": 101.69,
+        "summedMs": 34.06,
+        "runs": [
+          {
+            "outputTps": 88.3,
+            "ttftMs": 83.3,
+            "tpotMs": 10.6
+          },
+          {
+            "outputTps": 88.22,
+            "ttftMs": 82,
+            "tpotMs": 10.62
+          }
+        ]
+      }
+    },
+    {
+      "dp": 2,
+      "concurrency": 10,
+      "prior": {
+        "megaUs": 237.6,
+        "matmulUs": 120.47,
+        "summedMs": 39.41,
+        "runs": [
+          {
+            "outputTps": 448.5,
+            "ttftMs": 367.5
+          },
+          {
+            "outputTps": 443.74,
+            "ttftMs": 371.5
+          }
+        ]
+      },
+      "next": {
+        "megaUs": 223.51,
+        "matmulUs": 113.78,
+        "summedMs": 38.47,
+        "runs": [
+          {
+            "outputTps": 568.53,
+            "ttftMs": 203.6
+          },
+          {
+            "outputTps": 573.1,
+            "ttftMs": 195.7
+          }
+        ]
+      }
+    },
+    {
+      "dp": 4,
+      "concurrency": 10,
+      "prior": {
+        "megaUs": 248.54,
+        "matmulUs": 122.8,
+        "summedMs": 42.31,
+        "runs": [
+          {
+            "outputTps": 537.82,
+            "ttftMs": 241
+          }
+        ]
+      },
+      "next": {
+        "megaUs": 225.77,
+        "matmulUs": 113.79,
+        "summedMs": 40.4,
+        "runs": [
+          {
+            "outputTps": 559.45,
+            "ttftMs": 219
+          },
+          {
+            "outputTps": 561.28,
+            "ttftMs": 218.4
+          }
+        ]
+      }
+    }
+  ],
+  "kpool": {
+    "split": {
+      "matmulUs": 11.51,
+      "castUs": 1.32,
+      "totalUs": 282
+    },
+    "fused": {
+      "matmulUs": 8.17,
+      "castUs": 1.49,
+      "totalUs": 133
+    },
+    "itl": [37.1, 36.85],
+    "tpot": [14.84, 14.74],
+    "reportedTpotDelta": -0.08
+  }
+}

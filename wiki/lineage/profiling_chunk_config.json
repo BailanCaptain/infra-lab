@@ -1,0 +1,244 @@
+{
+  "schemaVersion": 1,
+  "term": "profiling_chunk_config",
+  "paths": [
+    "vllm_ascend/"
+  ],
+  "interpretation": "textual-presence-not-runtime-behavior",
+  "presence": [
+    {
+      "ref": "releases/v0.13.0",
+      "commit": "f92eadfca968666893715f0a295f036c7bc9d207",
+      "files": 0
+    },
+    {
+      "ref": "releases/v0.18.0",
+      "commit": "35b0fdf7d57aee5bd93793e03506ae2d85959595",
+      "files": 0
+    },
+    {
+      "ref": "releases/v0.20.2rc",
+      "commit": "792ea0c6de317f364d542aff0e758af383ce9aec",
+      "files": 5
+    },
+    {
+      "ref": "releases/v0.21.0rc",
+      "commit": "b4884b4200a377240d92ec0d1630bdb091a7f3a1",
+      "files": 5
+    },
+    {
+      "ref": "releases/v0.22.1rc",
+      "commit": "6fb87d07d99cd9f7f16220b7599aaa9ce1494fb2",
+      "files": 5
+    },
+    {
+      "ref": "releases/v0.23.0",
+      "commit": "c399628f2e5d7ff4905aed32d0efce266eb3bf20",
+      "files": 5
+    },
+    {
+      "ref": "releases/v0.24.0rc",
+      "commit": "b19127c7e855af6a1ee6a67d3825205086a87a8e",
+      "files": 5
+    },
+    {
+      "ref": "releases/v0.25.1rc",
+      "commit": "73953fc05401783b8da544cabe2e8280d4f1c1cf",
+      "files": 5
+    },
+    {
+      "ref": "releases/v0.26.0rc",
+      "commit": "b98aab21139be21988b91fcea2a71c815b47acf9",
+      "files": 5
+    },
+    {
+      "ref": "releases/v0.27.1rc",
+      "commit": "0ce124446a0f59c431da76e31ffcc53489622513",
+      "files": 7
+    },
+    {
+      "ref": "releases/v0.28.0rc",
+      "commit": "96df623103f921df1a4488170d106f36689acb59",
+      "files": 8
+    },
+    {
+      "ref": "releases/v0.29.0rc",
+      "commit": "b3d3bb6805ffaf8fcc20086d5e59dbf2352083b4",
+      "files": 8
+    },
+    {
+      "ref": "releases/v0.30.0",
+      "commit": "972cd38e7e5e5f7f60e6af2ffb56f93f4d787be2",
+      "files": 9
+    },
+    {
+      "ref": "releases/v0.30.0rc2",
+      "commit": "7d825229c77025cfb185a010c25819c1214b9450",
+      "files": 9
+    },
+    {
+      "ref": "releases/v0.31.0rc",
+      "commit": "5e40bc723165bfc8d8b1ec245ce5908a45dfd9d2",
+      "files": 9
+    },
+    {
+      "ref": "releases/v0.32.0rc",
+      "commit": "2dd5b2b2d2e22995821efeee8b0b265fcba5b612",
+      "files": 9
+    },
+    {
+      "ref": "main",
+      "commit": "8d6180e28e0941fcfc85999bf2aafe194e98f8f6",
+      "files": 0
+    }
+  ],
+  "events": [
+    {
+      "commit": "bec63146cf1442542940d4c2ce9f7eee8ab9845c",
+      "date": "2026-04-17",
+      "subject": "[Feature][PP] Support Dynamic Chunk for Chunked Pipeline Parallelism (#7896)",
+      "kind": "introduced",
+      "topFiles": [
+        {
+          "path": "vllm_ascend/ascend_config.py",
+          "added": 68,
+          "removed": 4
+        },
+        {
+          "path": "vllm_ascend/worker/model_runner_v1.py",
+          "added": 48,
+          "removed": 4
+        },
+        {
+          "path": "vllm_ascend/core/profiling_chunk_predictor.py",
+          "added": 379,
+          "removed": 0
+        },
+        {
+          "path": "vllm_ascend/core/scheduler_profiling_chunk.py",
+          "added": 723,
+          "removed": 0
+        },
+        {
+          "path": "vllm_ascend/patch/__init__.py",
+          "added": 28,
+          "removed": 0
+        }
+      ],
+      "pr": 7896,
+      "containedIn": {
+        "tags": [
+          "v0.19.1rc1",
+          "v0.20.2rc1",
+          "v0.21.0rc1",
+          "v0.22.1rc1",
+          "v0.23.0",
+          "v0.23.0.post1",
+          "v0.23.0rc1",
+          "v0.24.0rc1",
+          "v0.25.1rc1",
+          "v0.26.0rc1",
+          "v0.26.0rc2",
+          "v0.27.1rc1",
+          "v0.28.0.rc1",
+          "v0.29.0.rc1",
+          "v0.30.0",
+          "v0.30.0rc1",
+          "v0.30.0rc2",
+          "v0.31.0rc1",
+          "v0.32.0rc1"
+        ],
+        "branches": [
+          "origin/arc-fedsched-e2e-lab",
+          "origin/dependabot/github_actions/actions/labeler-7",
+          "origin/dependabot/github_actions/actions/setup-python-7.0.0",
+          "origin/main",
+          "origin/pr-20926",
+          "origin/releases/v0.20.2rc",
+          "origin/releases/v0.21.0rc",
+          "origin/releases/v0.22.1rc",
+          "origin/releases/v0.23.0",
+          "origin/releases/v0.24.0rc",
+          "origin/releases/v0.25.1rc",
+          "origin/releases/v0.26.0rc",
+          "origin/releases/v0.27.1rc",
+          "origin/releases/v0.28.0rc",
+          "origin/releases/v0.29.0rc",
+          "origin/releases/v0.30.0",
+          "origin/releases/v0.30.0rc2",
+          "origin/releases/v0.31.0rc",
+          "origin/releases/v0.32.0rc",
+          "origin/revert-13905-releases/v0.23.0_bugbix_w8a8_mxfp8_for_rl",
+          "origin/revert-15210-glm52_v2_dspark",
+          "origin/revert-15908-new-refactor",
+          "origin/rfc/0.26.0rc1-bugfix",
+          "origin/rfc/community-contrib",
+          "origin/rfc/megakernel",
+          "origin/rfc/vllm_cann",
+          "origin/zxy_fix_boradash"
+        ]
+      }
+    },
+    {
+      "commit": "839f538312e3b32b0f09935381c3e4eb78a88e2c",
+      "date": "2026-11-15",
+      "subject": "[Refactor][Core] Remove dynamic chunk size CPP feature, configuration, and documentation (#21310)",
+      "kind": "removed",
+      "topFiles": [
+        {
+          "path": "vllm_ascend/core/scheduler_profiling_chunk.py",
+          "added": 0,
+          "removed": 1168
+        },
+        {
+          "path": "vllm_ascend/core/profiling_chunk_predictor.py",
+          "added": 0,
+          "removed": 466
+        },
+        {
+          "path": "vllm_ascend/patch/platform/patch_profiling_chunk.py",
+          "added": 0,
+          "removed": 215
+        },
+        {
+          "path": "vllm_ascend/ascend_config.py",
+          "added": 2,
+          "removed": 86
+        },
+        {
+          "path": "vllm_ascend/worker/v2/spec_decode/pcp_utils.py",
+          "added": 0,
+          "removed": 77
+        }
+      ],
+      "pr": 21310,
+      "containedIn": {
+        "tags": [],
+        "branches": [
+          "origin/main"
+        ]
+      }
+    }
+  ],
+  "tagsWithTerm": [
+    "v0.19.1rc1",
+    "v0.20.2rc1",
+    "v0.21.0rc1",
+    "v0.22.1rc1",
+    "v0.23.0",
+    "v0.23.0.post1",
+    "v0.23.0rc1",
+    "v0.24.0rc1",
+    "v0.25.1rc1",
+    "v0.26.0rc1",
+    "v0.26.0rc2",
+    "v0.27.1rc1",
+    "v0.28.0.rc1",
+    "v0.29.0.rc1",
+    "v0.30.0",
+    "v0.30.0rc1",
+    "v0.30.0rc2",
+    "v0.31.0rc1",
+    "v0.32.0rc1"
+  ]
+}

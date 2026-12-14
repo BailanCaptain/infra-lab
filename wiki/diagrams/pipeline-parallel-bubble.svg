@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="4 段流水线单请求 25% 利用率（24 格气泡）与 A-D 四微批交错 81% 利用率（6 格灌入气泡）的时序对比" font-family="var(--font-sans)">
+<title>流水线并行气泡（Pipeline Bubble）：单请求串行等待 vs 多微批交错填满</title>
+<desc>对比 4 段流水线在 8 个时间格（32 个卡·格）下的忙闲网格：上半单请求 A 受自回归依赖限制仅忙 8 格（25%）、空等 24 格；下半 A/B/C/D 四批次错开进入，仅前 3 格灌入空 6 格，t=3 起 4 卡全忙，总利用率升至 26/32≈81%。</desc>
+<defs>
+  <marker id="ppb-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#b54237"/>
+  </marker>
+  <marker id="ppb-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+</defs>
+
+<text x="18" y="29" font-size="15.5" font-weight="700" fill="#17211f">4 段流水线忙闲时序：单请求自回归气泡（25%）vs 四微批错开填满（≈81%）</text>
+
+<!-- Top Panel: Single Request A (8/32 = 25%) -->
+<rect x="14" y="42" width="872" height="204" rx="10" fill="#fbfaf6" stroke="#b54237" stroke-width="1.3"/>
+<circle cx="35" cy="64" r="10.5" fill="#b54237"/>
+<text x="35" y="68.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+<text x="52" y="69" font-size="14" font-weight="700" fill="#17211f">只有请求 A：A2 必须等 A1 走完卡 3 出 token 才能开始</text>
+<text x="872" y="68" text-anchor="end" font-size="12" fill="#66716d">虚线灰格 = 气泡（卡在空等）</text>
+
+<!-- Top Grid: x0=102, 8 cols * 72px = 576px (ends at 678), 4 rows * 30px -->
+<g font-size="12.5" font-weight="700" fill="#17211f" text-anchor="end">
+  <text x="92" y="102">卡 0</text>
+  <text x="92" y="132">卡 1</text>
+  <text x="92" y="162">卡 2</text>
+  <text x="92" y="192">卡 3</text>
+</g>
+<rect x="102" y="83" width="576" height="118" rx="4" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1" stroke-dasharray="4 3"/>
+<path d="M174 83v118M246 83v118M318 83v118M462 83v118M534 83v118M606 83v118M102 112.5h576M102 142h576M102 171.5h576" stroke="#c8cac2" stroke-width="1"/>
+<line x1="390" y1="79" x2="390" y2="210" stroke="#b54237" stroke-width="1.6" stroke-dasharray="4 2"/>
+
+<g font-family="var(--font-mono)" font-size="12.5" font-weight="700" text-anchor="middle">
+  <rect x="103" y="84" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="138" y="102.5" fill="#065f56">A1</text>
+  <rect x="175" y="113.5" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="210" y="132" fill="#065f56">A1</text>
+  <rect x="247" y="143" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="282" y="161.5" fill="#065f56">A1</text>
+  <rect x="319" y="172.5" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="354" y="191" fill="#065f56">A1</text>
+
+  <rect x="391" y="84" width="70" height="27.5" rx="3" fill="#ddf4ef" stroke="#087f73"/><text x="426" y="102.5" fill="#065f56">A2</text>
+  <rect x="463" y="113.5" width="70" height="27.5" rx="3" fill="#ddf4ef" stroke="#087f73"/><text x="498" y="132" fill="#065f56">A2</text>
+  <rect x="535" y="143" width="70" height="27.5" rx="3" fill="#ddf4ef" stroke="#087f73"/><text x="570" y="161.5" fill="#065f56">A2</text>
+  <rect x="607" y="172.5" width="70" height="27.5" rx="3" fill="#ddf4ef" stroke="#087f73"/><text x="642" y="191" fill="#065f56">A2</text>
+</g>
+<path d="M386 186c14-18 14-68 6-86" fill="none" stroke="#b54237" stroke-width="1.5" marker-end="url(#ppb-red)"/>
+<g font-family="var(--font-mono)" font-size="12" fill="#66716d" text-anchor="middle">
+  <text x="102" y="218">0</text><text x="174" y="218">1</text><text x="246" y="218">2</text><text x="318" y="218">3</text>
+  <text x="390" y="218" font-weight="700" fill="#b54237">4</text>
+  <text x="462" y="218">5</text><text x="534" y="218">6</text><text x="606" y="218">7</text><text x="678" y="218">8</text>
+</g>
+<text x="390" y="236" text-anchor="middle" font-size="12" font-weight="700" fill="#b54237">t = 4：A1 采样出词，A2 才能回卡 0</text>
+
+<rect x="694" y="83" width="178" height="118" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+<text x="783" y="108" text-anchor="middle" font-size="13" font-weight="700" fill="#b54237">利用率 25% (1/PP)</text>
+<text x="783" y="133" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#17211f">忙 8 格 / 共 32 格</text>
+<text x="783" y="157" text-anchor="middle" font-size="12" fill="#b54237">气泡空等 24 格</text>
+<text x="783" y="180" text-anchor="middle" font-size="12" fill="#4d5652">同时刻仅 1 张卡干活</text>
+
+<!-- Bottom Panel: 4 Interleaved Batches A-D (26/32 ≈ 81%) -->
+<rect x="14" y="256" width="872" height="208" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3"/>
+<circle cx="35" cy="278" r="10.5" fill="#087f73"/>
+<text x="35" y="282.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+<text x="52" y="283" font-size="14" font-weight="700" fill="#17211f">4 个独立批次 A–D 错开 1 格进入：第 3 格起 4 张卡 100% 满载</text>
+
+<g font-size="12.5" font-weight="700" fill="#17211f" text-anchor="end">
+  <text x="92" y="316">卡 0</text>
+  <text x="92" y="346">卡 1</text>
+  <text x="92" y="376">卡 2</text>
+  <text x="92" y="406">卡 3</text>
+</g>
+<rect x="102" y="297" width="576" height="118" rx="4" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1" stroke-dasharray="4 3"/>
+<path d="M174 297v118M246 297v118M390 297v118M462 297v118M534 297v118M606 297v118M102 326.5h576M102 356h576M102 385.5h576" stroke="#c8cac2" stroke-width="1"/>
+
+<g font-family="var(--font-mono)" font-size="12" font-weight="700" text-anchor="middle">
+  <!-- Card 0: A1 B1 C1 D1 A2 B2 C2 D2 -->
+  <rect x="103" y="298" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="138" y="316.5" fill="#065f56">A1</text>
+  <rect x="175" y="298" width="70" height="27.5" rx="3" fill="#fff4cf" stroke="#c78300"/><text x="210" y="316.5" fill="#936300">B1</text>
+  <rect x="247" y="298" width="70" height="27.5" rx="3" fill="#e8edff" stroke="#4c65b6"/><text x="282" y="316.5" fill="#3a4f93">C1</text>
+  <rect x="319" y="298" width="70" height="27.5" rx="3" fill="#f7e7f2" stroke="#9a4b86"/><text x="354" y="316.5" fill="#7a3a6a">D1</text>
+  <rect x="391" y="298" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="426" y="316.5" fill="#065f56">A2</text>
+  <rect x="463" y="298" width="70" height="27.5" rx="3" fill="#fff4cf" stroke="#c78300"/><text x="498" y="316.5" fill="#936300">B2</text>
+  <rect x="535" y="298" width="70" height="27.5" rx="3" fill="#e8edff" stroke="#4c65b6"/><text x="570" y="316.5" fill="#3a4f93">C2</text>
+  <rect x="607" y="298" width="70" height="27.5" rx="3" fill="#f7e7f2" stroke="#9a4b86"/><text x="642" y="316.5" fill="#7a3a6a">D2</text>
+  <!-- Card 1: idle, A1 B1 C1 D1 A2 B2 C2 -->
+  <rect x="175" y="327.5" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="210" y="346" fill="#065f56">A1</text>
+  <rect x="247" y="327.5" width="70" height="27.5" rx="3" fill="#fff4cf" stroke="#c78300"/><text x="282" y="346" fill="#936300">B1</text>
+  <rect x="319" y="327.5" width="70" height="27.5" rx="3" fill="#e8edff" stroke="#4c65b6"/><text x="354" y="346" fill="#3a4f93">C1</text>
+  <rect x="391" y="327.5" width="70" height="27.5" rx="3" fill="#f7e7f2" stroke="#9a4b86"/><text x="426" y="346" fill="#7a3a6a">D1</text>
+  <rect x="463" y="327.5" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="498" y="346" fill="#065f56">A2</text>
+  <rect x="535" y="327.5" width="70" height="27.5" rx="3" fill="#fff4cf" stroke="#c78300"/><text x="570" y="346" fill="#936300">B2</text>
+  <rect x="607" y="327.5" width="70" height="27.5" rx="3" fill="#e8edff" stroke="#4c65b6"/><text x="642" y="346" fill="#3a4f93">C2</text>
+  <!-- Card 2: 2 idle, A1 B1 C1 D1 A2 B2 -->
+  <rect x="247" y="357" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="282" y="375.5" fill="#065f56">A1</text>
+  <rect x="319" y="357" width="70" height="27.5" rx="3" fill="#fff4cf" stroke="#c78300"/><text x="354" y="375.5" fill="#936300">B1</text>
+  <rect x="391" y="357" width="70" height="27.5" rx="3" fill="#e8edff" stroke="#4c65b6"/><text x="426" y="375.5" fill="#3a4f93">C1</text>
+  <rect x="463" y="357" width="70" height="27.5" rx="3" fill="#f7e7f2" stroke="#9a4b86"/><text x="498" y="375.5" fill="#7a3a6a">D1</text>
+  <rect x="535" y="357" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="570" y="375.5" fill="#065f56">A2</text>
+  <rect x="607" y="357" width="70" height="27.5" rx="3" fill="#fff4cf" stroke="#c78300"/><text x="642" y="375.5" fill="#936300">B2</text>
+  <!-- Card 3: 3 idle, A1 B1 C1 D1 A2 -->
+  <rect x="319" y="386.5" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="354" y="405" fill="#065f56">A1</text>
+  <rect x="391" y="386.5" width="70" height="27.5" rx="3" fill="#fff4cf" stroke="#c78300"/><text x="426" y="405" fill="#936300">B1</text>
+  <rect x="463" y="386.5" width="70" height="27.5" rx="3" fill="#e8edff" stroke="#4c65b6"/><text x="498" y="405" fill="#3a4f93">C1</text>
+  <rect x="535" y="386.5" width="70" height="27.5" rx="3" fill="#f7e7f2" stroke="#9a4b86"/><text x="570" y="405" fill="#7a3a6a">D1</text>
+  <rect x="607" y="386.5" width="70" height="27.5" rx="3" fill="#b8efe4" stroke="#087f73"/><text x="642" y="405" fill="#065f56">A2</text>
+</g>
+<line x1="318" y1="293" x2="318" y2="424" stroke="#087f73" stroke-width="1.8" stroke-dasharray="4 2"/>
+
+<g font-family="var(--font-mono)" font-size="12" fill="#66716d" text-anchor="middle">
+  <text x="102" y="432">0</text><text x="174" y="432">1</text><text x="246" y="432">2</text>
+  <text x="318" y="432" font-weight="700" fill="#065f56">3</text>
+  <text x="390" y="432">4</text><text x="462" y="432">5</text><text x="534" y="432">6</text><text x="606" y="432">7</text><text x="678" y="432">8</text>
+</g>
+<text x="384" y="451" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">t = 3 起 4 张卡全满载（灌入气泡仅 0+1+2+3 = 6 格），t = 4 时 A2 紧接 A1</text>
+
+<rect x="694" y="297" width="178" height="118" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="783" y="322" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">利用率 ≈ 81%</text>
+<text x="783" y="347" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#17211f">忙 26 格 / 共 32 格</text>
+<text x="783" y="371" text-anchor="middle" font-size="12" fill="#065f56">灌入期卡 1–3 空 6 格</text>
+<text x="783" y="394" text-anchor="middle" font-size="12" fill="#4d5652">理想等时 t≥3 满载 100%</text>
+
+<!-- Bottom Rule Strip -->
+<rect x="14" y="474" width="872" height="34" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="496" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">在途微批门槛：同时在途微批 ≥ 段数 PP 才可填满；默认并发批数 = pp_size（异步调度配二代运行器 V2 为 pp_size + 1）</text>
+</svg>

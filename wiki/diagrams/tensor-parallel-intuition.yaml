@@ -1,0 +1,12 @@
+mode: native-svg
+id: tensor-parallel-intuition
+caption: >-
+  N 张卡成对切分 MLP（Y = ∑ φ(X·W1_col)·W2_row）与 Attention 投影矩阵（中间本地计算换为逐头独立打分）：每卡持同一份输入 X [T, H]，先乘 ColumnParallelLinear 的竖向列片得到 [T, D/N]（数值完整、通道不全），在本卡直接完成通道内计算，再紧接乘 RowParallelLinear 对应的横向行片得到 [T, H] 部分和 P_r（形状完整、数值未齐），整对矩阵中间零通信，仅在末尾由 tensor_model_parallel_all_reduce 求和一次得到完整 Y。
+size: [900, 500]
+pins:
+  - source: vllm@ced6857a:vllm/model_executor/layers/linear.py#L430-L470
+    symbols: [ColumnParallelLinear]
+  - source: vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1680
+    symbols: [RowParallelLinear]
+  - source: vllm@ced6857a:vllm/model_executor/layers/linear.py#L1765-L1782
+    symbols: [tensor_model_parallel_all_reduce]

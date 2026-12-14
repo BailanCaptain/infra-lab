@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 544" width="900" height="544" role="img" aria-label="Engram 三层物理内存拓扑（远端共享池、宿主机内存与计算卡显存）四档放置对照及 4 台 A3 表底存比例条" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>Engram 三层物理内存平面放置对照与 4×A3 超节点表底存实测比例（824 → 208 GiB）</title>
+  <desc>Three physical memory elevation planes (Remote Owner Pool, Host DRAM / POSIX shm, NPU HBM &amp; Compute) showing how Engram tables climb up the hierarchy across 4 placement modes, plus proportional 4xA3 backing memory comparison (824 GiB vs 208 GiB = 25.2%).</desc>
+  <defs>
+    <marker id="ego-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="ego-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="ego-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- BAND 1: Multi-Tier Physical Memory Hierarchy Planes -->
+  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">① 条件记忆表沿三级内存逐级上移：板载显存 → 本机内存 → 机内共享 → 全集群唯一池</text>
+
+  <!-- Column headers across the 4 progressive placement stages -->
+  <text x="214" y="50" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">1. 板载显存分片</text>
+  <text x="214" y="67" text-anchor="middle" font-size="12" fill="#66716d">关闭主机卸载</text>
+
+  <text x="406" y="50" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">2. 本机统一寻址</text>
+  <text x="406" y="67" text-anchor="middle" font-size="12" fill="#66716d">开启主机卸载</text>
+
+  <text x="598" y="50" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">3. 机内副本共享</text>
+  <text x="598" y="67" text-anchor="middle" font-size="12" fill="#065f56">同机共享内存</text>
+
+  <text x="790" y="50" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">4. 跨实例共享 (v0.34.0+)</text>
+  <text x="790" y="67" text-anchor="middle" font-size="12" fill="#7a3a6a">全集群共享池</text>
+
+  <!-- Three Horizontal Elevation Bands -->
+  <rect x="14" y="78" width="872" height="68" rx="6" fill="#f7e7f2" fill-opacity="0.45" stroke="#d8bfd2" stroke-width="1"/>
+  <text x="24" y="106" font-size="13" font-weight="700" fill="#7a3a6a">远端共享池</text>
+  <text x="24" y="125" font-size="12" fill="#66716d">持有者 / 网络</text>
+
+  <rect x="14" y="156" width="872" height="74" rx="6" fill="#e8edff" fill-opacity="0.55" stroke="#c3cde8" stroke-width="1"/>
+  <text x="24" y="186" font-size="13" font-weight="700" fill="#3a4f93">宿主机内存</text>
+  <text x="24" y="205" font-size="12" fill="#66716d">主板大容量内存</text>
+
+  <rect x="14" y="240" width="872" height="84" rx="6" fill="#fff4cf" fill-opacity="0.48" stroke="#e2cc8f" stroke-width="1"/>
+  <text x="24" y="274" font-size="13" font-weight="700" fill="#936300">计算卡显存</text>
+  <text x="24" y="293" font-size="12" fill="#66716d">板载高带宽显存</text>
+
+  <!-- Subtle Vertical Column Separators -->
+  <line x1="118" y1="42" x2="118" y2="352" stroke="#d8d8cf" stroke-width="1.2"/>
+  <line x1="310" y1="42" x2="310" y2="352" stroke="#d8d8cf" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="502" y1="42" x2="502" y2="352" stroke="#d8d8cf" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <line x1="694" y1="42" x2="694" y2="352" stroke="#d8d8cf" stroke-width="1.2" stroke-dasharray="4 4"/>
+
+  <!-- COLUMN 1: Mode 1 (NPU HBM Sharded) -->
+  <text x="214" y="116" text-anchor="middle" font-size="12.5" fill="#9aa39f">— 未使用 —</text>
+  <text x="214" y="198" text-anchor="middle" font-size="12.5" fill="#9aa39f">— 不放表 —</text>
+  <rect x="128" y="250" width="76" height="58" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <text x="166" y="269" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">卡 0</text>
+  <rect x="135" y="276" width="62" height="24" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+  <text x="166" y="293" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">表片 0</text>
+
+  <rect x="224" y="250" width="76" height="58" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <text x="262" y="269" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">卡 1</text>
+  <rect x="231" y="276" width="62" height="24" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+  <text x="262" y="293" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">表片 1</text>
+
+  <line x1="204" y1="288" x2="224" y2="288" stroke="#9a4b86" stroke-width="2.4"/>
+  <text x="214" y="344" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">挤占键值缓存 · 24头÷16卡报错</text>
+
+  <!-- COLUMN 2: Mode 2 (Local Host UVA, per-replica) -->
+  <text x="406" y="116" text-anchor="middle" font-size="12.5" fill="#9aa39f">— 未使用 —</text>
+  <text x="406" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">每副本独立锁页注册</text>
+  <rect x="322" y="184" width="78" height="36" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="361" y="207" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">表副本 E</text>
+  <rect x="412" y="184" width="78" height="36" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="451" y="207" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">表副本 E</text>
+  <path d="M 361 220 L 361 258" fill="none" stroke="#4c65b6" stroke-width="1.9" marker-end="url(#ego-arr-b)"/>
+  <path d="M 451 220 L 451 258" fill="none" stroke="#4c65b6" stroke-width="1.9" marker-end="url(#ego-arr-b)"/>
+  <rect x="322" y="264" width="78" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="361" y="287" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">副本 0</text>
+  <rect x="412" y="264" width="78" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="451" y="287" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">副本 1</text>
+  <text x="406" y="316" text-anchor="middle" font-size="12" fill="#065f56">按行直读进显存（无整表拷）</text>
+  <text x="406" y="344" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">代价：D 个副本占 D×E</text>
+
+  <!-- COLUMN 3: Mode 3 (Intra-Node POSIX /dev/shm) -->
+  <text x="598" y="116" text-anchor="middle" font-size="12.5" fill="#9aa39f">— 单机内 —</text>
+  <text x="598" y="175" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">主机侧协调 · 零跨副本通信</text>
+  <rect x="514" y="184" width="168" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="598" y="207" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">1 份共享内存（仅占 1E）</text>
+  <path d="M 552 220 L 552 258" fill="none" stroke="#087f73" stroke-width="1.9" marker-end="url(#ego-arr-t)"/>
+  <path d="M 644 220 L 644 258" fill="none" stroke="#087f73" stroke-width="1.9" marker-end="url(#ego-arr-t)"/>
+  <rect x="514" y="264" width="76" height="36" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="552" y="287" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">副本 0</text>
+  <rect x="606" y="264" width="76" height="36" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="644" y="287" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">副本 1</text>
+  <text x="598" y="316" text-anchor="middle" font-size="12" fill="#4d5652">同机共享，头数仍须整除 TP</text>
+  <text x="598" y="344" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">机内 4E → 1E · 二代运行器自动开</text>
+
+  <!-- COLUMN 4: Mode 4 (Cross-Instance Shared Pool) -->
+  <rect x="706" y="90" width="168" height="40" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.7"/>
+  <text x="790" y="115" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">唯一持有者（全集群 1E）</text>
+
+  <path d="M 744 130 L 744 258" fill="none" stroke="#9a4b86" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ego-arr-p)"/>
+  <path d="M 836 130 L 836 258" fill="none" stroke="#9a4b86" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ego-arr-p)"/>
+  <rect x="706" y="168" width="168" height="48" rx="5" fill="#f3f5fc" stroke="#c3cde8" stroke-width="1.1"/>
+  <text x="790" y="188" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">消费机 0 整表内存</text>
+  <text x="790" y="207" text-anchor="middle" font-size="12" fill="#4d5652">A3 超节点直读 | A2/A5 拉取</text>
+
+  <rect x="706" y="264" width="76" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="744" y="287" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">预填充节点</text>
+  <rect x="798" y="264" width="76" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="836" y="287" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">解码节点</text>
+  <text x="790" y="316" text-anchor="middle" font-size="12" fill="#4d5652">跨机拉取有界缓冲 ≤262,144 行</text>
+  <text x="790" y="344" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">A3 强需二代运行器 · 需设退出超时</text>
+
+  <!-- BAND 2: 4xA3 Measured Backing Memory Proportion Bar -->
+  <line x1="14" y1="364" x2="886" y2="364" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 5"/>
+  <text x="14" y="392" font-size="16" font-weight="700" fill="#17211f">② 4 台 A3 超节点实测表底存比例条（3 组预填充 + 1 组解码，共 64 卡）</text>
+
+  <text x="14" y="434" font-size="14.5" font-weight="700" fill="#17211f">原生机内卸载</text>
+  <text x="14" y="454" font-size="13" fill="#4d5652">4 实例各存 1 份</text>
+  <rect x="148" y="416" width="640" height="38" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="164" y="440" font-size="14" font-weight="700" fill="#3a4f93">≈ 824 GiB（4 台各自存 1 份机内共享表，每台约 206 GiB）</text>
+  <text x="800" y="440" font-size="14.5" font-weight="700" fill="#3a4f93">100%</text>
+
+  <text x="14" y="498" font-size="14.5" font-weight="700" fill="#065f56">跨实例共享池</text>
+  <text x="14" y="518" font-size="13" fill="#4d5652">1 持有者 + 64 卡</text>
+  <rect x="148" y="480" width="162" height="38" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="310" y="480" width="478" height="38" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="160" y="504" font-size="14" font-weight="700" fill="#065f56">≈ 208 GiB</text>
+  <text x="326" y="504" font-size="13" fill="#4d5652">省下约 616 GiB 重复表底存（仅计表底存，不含总内存与键值缓存池）</text>
+  <text x="800" y="504" font-size="14.5" font-weight="700" fill="#065f56">25.2%</text>
+</svg>

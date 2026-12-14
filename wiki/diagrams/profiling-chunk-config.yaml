@@ -1,0 +1,22 @@
+mode: native-svg
+id: profiling-chunk-config
+caption: >-
+  v0.30.0–v0.32.0rc 动态切块（CPP）工作流：启动期实测拟合二次曲线并设目标时延，运行期按已算前缀反解正根、平滑、向上对齐并仅收窄 token 预算（在线校准首次成功拟合即置 with_history_ready 切至非负最小二乘历史模型，最早第 5 个样本；须累计 3 次零历史且历史样本严格超过 max_fit_chunk 才停表）；v0.34.0 / main 已随 PR #21310（839f53831）整体移除。
+size: [900, 616]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/core/profiling_chunk_predictor.py#L265-L382'
+    symbols:
+      - base_chunk_size
+      - target_latency
+      - discriminant
+      - smoothed
+      - smooth_factor
+      - min_chunk
+      - page_size
+      - predict_with_history
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/core/scheduler_profiling_chunk.py#L430-L450'
+    symbols: [predict_chunk_size, predicted_chunk, num_new_tokens]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L711-L737'
+    symbols: [max_num_batched_tokens, profiling_chunk_config, enable_balance_scheduling]
+  - source: 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L2110-L2125'
+    symbols: [unknown_keys]

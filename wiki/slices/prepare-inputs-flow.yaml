@@ -1,0 +1,54 @@
+pageId: prepare-inputs-flow
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  v0.30.0 默认在 model_runner_v1.py 的 _prepare_inputs 里由主机 NumPy 展平并拷往设备（支持设环境变量切 MRV2）；v0.32.0rc 切为默认 MRV2 常驻缓冲（V1 迁至 worker/v1/model_runner.py 兜底）；v0.34.0 与 main 物理删除 V1，统一走 worker/v2/model_runner.py 与 AscendInputBuffers 就地切片。
+matrix:
+  - aspect: 输入准备主入口
+    cells:
+      releases/v0.30.0: "默认 MRV1 `model_runner_v1.py#L1279` `_prepare_inputs`（主机展平 + 非阻塞提交块表）[C1]；可选切 `worker/v2/model_runner.py#L789` `prepare_inputs`"
+      releases/v0.32.0rc: "默认 MRV2 `worker/v2/model_runner.py#L1160` `prepare_inputs` → `_prepare_inputs_impl`（#L884）[C4]；设 `=0` 回退 `worker/v1/model_runner.py#L1390`"
+      releases/v0.34.0: "**物理删除 `worker/v1/`**；统一走 `worker/v2/model_runner.py#L1260` `prepare_inputs` → `_prepare_inputs_impl`（#L978）[C7]"
+      main: "同 `v0.34.0`，唯一 `worker/v2/model_runner.py#L1260` 入口"
+  - aspect: 持久批次与状态组织
+    cells:
+      releases/v0.30.0: "MRV1 主机 `NPUInputBatch` 增删压紧与四段重排；MRV2 由 `AscendRequestState` + `AscendInputBuffers` 固定行按索引收集"
+      releases/v0.32.0rc: "默认走 MRV2 固定状态行与 `AscendInputBuffers`（含 FIA `max_num_reqs + 2` 尾格与共享 `seq_lens_np`）"
+      releases/v0.34.0: "完全收敛至 MRV2 固定状态行与常驻设备缓冲，`worker/npu_input_batch.py` 已移除 [C8]"
+      main: "延续 MRV2 常驻设备缓冲与设备侧就地切片"
+  - aspect: 形态标签、选行与线性注意力专用边界
+    cells:
+      releases/v0.30.0: "MRV1 `_build_attn_state`（#L1706）、无草稿 `query_start_loc.gpu[1:num_reqs+1]-1`（#L1643）与 `gdn_query_start_loc` 重复末边界 [C3]"
+      releases/v0.32.0rc: "MRV2 统一迁入 `worker/v2/input_batch.py` 与 `model_states/mamba_hybrid.py`；V1 兜底分支保留 `gdn_query_start_loc`（#L1553）"
+      releases/v0.34.0: "全部由 `worker/v2/` 元数据与 `model_states/` 承接"
+      main: "同 `v0.34.0`"
+  - aspect: 槽位计算与上下文并行（PCP / DCP）
+    cells:
+      releases/v0.30.0: "MRV1 `block_table.py#L151` 保留 DCP 交错核但平台拒绝 MRV1 开 `PCP > 1`；MRV2 由 `AscendBlockTables` Triton 核承接 PCP/DCP"
+      releases/v0.32.0rc: "默认走 MRV2 `AscendBlockTables` Triton 槽位核与 `AscendPCPManager`"
+      releases/v0.34.0: "`worker/block_table.py` 已随 V1 删除；统一由 `worker/v2/block_table.py` 与 `pcp_manager.py` 承接"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 迁移提醒
+  - 从 `v0.30.0` 迁往 `v0.32.0rc+` 后，原 `model_runner_v1.py` 宿主 NumPy 展平逻辑不再是默认路径；到 `v0.34.0+` 时 `model_runner_v1.py`、`worker/block_table.py` 与 `worker/npu_input_batch.py` 全部物理删除，排查输入拼装请直接查 `worker/v2/model_runner.py` 与 `worker/v2/input_batch.py`（详述见 [Model Runner V2](model-runner-v2.md)）。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1340"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L789-L845"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1633-L1735"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L884-L930"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1390-L1450"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/input_batch.py#L29-L85"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L978-L1020"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/input_batch.py#L29-L85"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L1260-L1305"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/input_batch.py#L29-L85"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

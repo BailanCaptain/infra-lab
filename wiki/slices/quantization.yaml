@@ -1,0 +1,57 @@
+pageId: quantization
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本窗口内，平台 6 项 supported_quantization、ModelSlim 逐层查表、W8A8_MIX 仅注册 linear 与 310P 兼容后端（COMPATIBILITY）隔离均保持稳定；核心演进集中在 v0.32.0rc 收敛 detect_quantization_method 仅探测 ModelSlim 并为 W4A8_DYNAMIC 补齐 linear 注册，以及 v0.34.0 阻断 A2/A3 原生 FP8 静默展开、新增 Ascend 950 fp8_mode="native" 路径并移除 TurboQuant 的二代模型运行器（MRV2）环境变量校验。
+matrix:
+  - aspect: detect_quantization_method 自动探测范围
+    cells:
+      releases/v0.30.0: "依次探测 ModelSlim（`quant_model_description.json`）、`compressed-tensors` 与 `fp8`"
+      releases/v0.32.0rc: "收敛为仅探测 ModelSlim（`quant_model_description.json`），其余交上游 `ModelConfig._verify_quantization` [C1]"
+      releases/v0.34.0: "延续仅探测 ModelSlim"
+      main: "同 `v0.34.0`"
+  - aspect: W4A8_DYNAMIC 层类型注册
+    cells:
+      releases/v0.30.0: "仅注册 `(\"W4A8_DYNAMIC\", \"moe\")`"
+      releases/v0.32.0rc: "新增 `(\"W4A8_DYNAMIC\", \"linear\")` 注册，同时覆盖 MoE 专家与普通线性层 [C2]"
+      releases/v0.34.0: "延续同时覆盖 `moe` 与 `linear`"
+      main: "同 `v0.34.0`"
+  - aspect: 原生分块 FP8（fp8_config / fp8_block）
+    cells:
+      releases/v0.30.0: "950 重组 `MXFP8`（`kv_b_proj` 与 `in_features%32!=0` 留浮点）；A2/A3 静默反量化回 `model_dtype`（通常 `BF16`）；310P 不注册 `AscendFp8Config`"
+      releases/v0.32.0rc: "延续 `v0.30.0` 行为（A2/A3 仍静默反量化回 `model_dtype`）"
+      releases/v0.34.0: "新增 `_require_fp8_weight_matmul()`，A2/A3 启动即抛 `NotImplementedError`；950 新增 [`fp8_mode`](../params/fp8-mode-cc9d1189e501.md)（默认 `\"mxfp8\"`，可选 `\"native\"` 原生 128×128 分块 FP8 路径） [C3][C4]"
+      main: "同 `v0.34.0`，维持非 950 启动阻断与 950 双轨路径 [C6]"
+  - aspect: W8A8_MIX / W8A8 / W8A8_DYNAMIC 与 6 项平台入口
+    cells:
+      releases/v0.30.0: "`supported_quantization` 为 6 项；`W8A8` 与 `W8A8_MIX` 仅注册 `linear`；`W8A8_DYNAMIC` 覆盖 `linear`+`moe` 并支持 `PreparedLinearInput`"
+      releases/v0.32.0rc: "延续 6 项入口与相同注册矩阵"
+      releases/v0.34.0: "延续 6 项入口与相同注册矩阵"
+      main: "同 `v0.34.0`"
+  - aspect: TurboQuant（turboquant_4bit_nc）校验
+    cells:
+      releases/v0.30.0: "Route B（DeepSeek V4）要求开启二代模型运行器（`VLLM_USE_V2_MODEL_RUNNER=1`）"
+      releases/v0.32.0rc: "延续 `use_v2_model_runner` 校验（二代运行器 MRV2 已成为默认）"
+      releases/v0.34.0: "因 `v0.34.0` 起已移除一代运行器（MRV1），源码移除 `use_v2_model_runner` 校验 [C5]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，`W4A8_DYNAMIC` 开始覆盖普通线性层；若依赖 `detect_quantization_method` 探测非 ModelSlim 包，需知该步骤已统一归口至上游 `ModelConfig._verify_quantization`。
+  - 升级至 `v0.34.0+` / `main` 后，A2/A3 加载原生分块 `FP8` 包不再静默展开为 BF16，而是直接抛 `NotImplementedError` 拦截；Ascend 950 可通过 [`fp8_mode`](../params/fp8-mode-cc9d1189e501.md) 在 `"mxfp8"` 与 `"native"` 之间切换。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/quantization/utils.py#L137-L195"
+  - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w4a8/w4a8.py#L570-L585"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L82"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L524-L668"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/kv_cache/turboquant/config.py#L45-L95"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/configs/fp8_config.py#L24-L82"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

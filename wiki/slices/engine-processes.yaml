@@ -1,0 +1,53 @@
+pageId: engine-processes
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  API Server / EngineCore / Worker 的三进程 ZMQ IPC 边界、多前端共享准入统计（SharedAdmissionStats）与三类进程独立补丁入口在四版本间保持稳定；演进集中在 MRV1 动态 EPLB 补丁退场与 patch_engine_core.py 移除 profiling_chunk 钩子。
+matrix:
+  - aspect: 上游多前端准入统计与 DP 参数校验
+    cells:
+      releases/v0.30.0: "`SharedAdmissionStats` 64B 槽位共享在途请求数；`data_parallel_rpc_port` 限 `1–65535`；`start_rank is not None` 判定 hybrid [C1]"
+      releases/v0.32.0rc: "延续 `SharedAdmissionStats`、端口区间与 `start_rank` 规则"
+      releases/v0.34.0: "延续 `SharedAdmissionStats` 与 DP 启动校验"
+      main: "延续 `SharedAdmissionStats` 与 DP 启动校验"
+  - aspect: 昇腾 `patch_engine_core.py` 引擎入口包装
+    cells:
+      releases/v0.30.0: "先 `init_ascend_config`，按需挂 `profiling_chunk`、DyntraLB / BalanceDP 与 `pp_mtp` [C2]"
+      releases/v0.32.0rc: "延续上述钩子并新增 `patch_watchdog_for_engine_core` 守护入口 [C4]"
+      releases/v0.34.0: "移除 `profiling_chunk` 与 `pp_mtp` 调用，保留 `init_ascend_config` 与 DyntraLB / BalanceDP 分派 [C6]"
+      main: "与 `v0.34.0` 一致 [C8]"
+  - aspect: 昇腾 MRV1 动态 EPLB 与 `patch_multiproc_executor`
+    cells:
+      releases/v0.30.0: "MRV1 凭 `DYNAMIC_EPLB` / `EXPERT_MAP_RECORD` 导入 `daemon=False` 补丁；MRV2 见两者即抛 `ValueError` 要求改 `--enable-eplb` [C3]"
+      releases/v0.32.0rc: "MRV2 默认化后改为对两项环境变量打 warning 并忽略；MRV1 回退分支仍保留 `patch_multiproc_executor` [C5]"
+      releases/v0.34.0: "**物理移除 `patch_multiproc_executor.py` 与 MRV1 EPLB 环境变量检查**，统一走 MRV2 `--enable-eplb` [C7]"
+      main: "与 `v0.34.0` 一致，全量走 MRV2 `--enable-eplb`"
+  - aspect: 昇腾各进程补丁入口行号（`__init__.py` / `worker.py`）
+    cells:
+      releases/v0.30.0: "`__init__.py` L55 定义（L79/89/99 调用）；`worker.py` L124 初始化打补丁并建配置"
+      releases/v0.32.0rc: "`__init__.py` L55 定义（L81/97/107 调用）；`worker.py` L162 初始化并挂 `mrv2_utils`"
+      releases/v0.34.0: "`__init__.py` L55 定义（L79/95/107 调用）；`worker.py` L187 初始化，移除 MRV1 入口"
+      main: "与 `v0.34.0` 一致"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 后，MRV2 成为默认运行器，继续遗留 `DYNAMIC_EPLB=true` 会收到忽略告警；升级至 `v0.34.0+` 后 `patch_multiproc_executor.py` 已移除，动态专家均衡须统一改用 `--enable-eplb`。
+  - 历史双机 16 卡 GLM-5.3-Flash 的 20 角色进程与 19 进程补丁实录见 [GLM 昇腾运行器分册](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减)。
+sources:
+  - "vllm@ced6857a:vllm/v1/engine/admission_control.py#L13-L52"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L31-L74"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L984-L991"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_engine_core.py#L33-L75"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1137-L1146"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_engine_core.py#L30-L65"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L30-L45"
+  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_engine_core.py#L30-L65"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

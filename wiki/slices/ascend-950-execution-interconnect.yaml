@@ -1,0 +1,49 @@
+pageId: ascend-950-execution-interconnect
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本均通过 A5 HardwareProfile 声明 LOCAL_KV_COMM_RESOURCE、MOE_DISPATCH_EXTRA_ARGS 与 MM_REDUCE_SCATTER_AI_CPU_INFERENCE；v0.32.0rc 起新增图级 GRAPH_MM_REDUCE_SCATTER_FUSION，v0.34.0 与 main 进一步补充 MM_REDUCE_SCATTER_BF16 与 CANN_MEGAMOE_SHARED_EXPERT_FUSION，而底层 CCU/URMA 卸载仍取决于 CANN/HCCL 运行时。
+matrix:
+  - aspect: A5 本地 KV 通信资源钩子
+    cells:
+      releases/v0.30.0: "`HardwareProfile` A5 档案显式声明 `LOCAL_KV_COMM_RESOURCE`（`L365`）管理本地 KV 通信端点资源 [C1]"
+      releases/v0.32.0rc: "延续 `LOCAL_KV_COMM_RESOURCE`（`L395`）[C3]"
+      releases/v0.34.0: "延续 `LOCAL_KV_COMM_RESOURCE`（`L549`）[C6]"
+      main: "延续 `LOCAL_KV_COMM_RESOURCE`（`L550`）[C9]"
+  - aspect: MoE 派发参数与矩阵乘-通信融合标志
+    cells:
+      releases/v0.30.0: "声明 `MOE_DISPATCH_EXTRA_ARGS`（`token_dispatcher.py#L120` 消费）与 `MM_REDUCE_SCATTER_AI_CPU_INFERENCE`；尚无图级 `GRAPH_MM_REDUCE_SCATTER_FUSION` [C2]"
+      releases/v0.32.0rc: "新增图级 `GRAPH_MM_REDUCE_SCATTER_FUSION`（`hardware_profile.py#L392`，`graph_fusion_pass_manager.py#L76` 消费）[C4][C5]"
+      releases/v0.34.0: "延续图级融合与派发标志，新增 `MM_REDUCE_SCATTER_BF16`（`L558`）与 `CANN_MEGAMOE_SHARED_EXPERT_FUSION`（`L528`）[C7][C8]"
+      main: "同 `v0.34.0`，延续全套图级通信融合与共享专家融合标志 [C10]"
+  - aspect: STARS 2.0 / CCU / URMA / UB Memory 运行时实测边界
+    cells:
+      releases/v0.30.0: "框架暴露能力钩子，底层是否卸载到 CCU / URMA 仍由 CANN / HCCL 运行时与环境变量决定，缺 950 实机 trace"
+      releases/v0.32.0rc: "同 `v0.30.0`，需结合目标 CANN 与实机 trace 核验实际路径"
+      releases/v0.34.0: "同 `v0.30.0`，需结合目标 CANN 与实机 trace 核验实际路径"
+      main: "同 `v0.30.0`，需结合目标 CANN 与实机 trace 核验实际路径"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，`GRAPH_MM_REDUCE_SCATTER_FUSION` 在 A5 上正式合入图融合管理器（`graph_fusion_pass_manager.py`）；评估跨卡 All-Reduce / Reduce-Scatter 耗时变化时，须先核对图融合 pass 是否开启。
+  - `v0.34.0` 与 `main` 新增 `MM_REDUCE_SCATTER_BF16` 与 `CANN_MEGAMOE_SHARED_EXPERT_FUSION`，但均不替代对慢卡迟到（`max(t_0, t_1)`）的优先排查。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L365-L372"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L115-L128"
+  - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L390-L405"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/token_dispatcher.py#L115-L128"
+  - "vllm-ascend@8b228fa5:vllm_ascend/compilation/graph_fusion_pass_manager.py#L65-L79"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L525-L560"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/token_dispatcher.py#L115-L128"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/compilation/graph_fusion_pass_manager.py#L65-L79"
+  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L526-L561"
+  - "vllm-ascend@9228f19e:vllm_ascend/compilation/graph_fusion_pass_manager.py#L65-L79"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

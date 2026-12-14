@@ -1,0 +1,152 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 412" width="1160" height="412" role="img" aria-label="异步调度三轨硬件比例甘特图：对比同步 3 步 13 格的跨步气泡与异步 3 步 11 格的主机 CPU、NPU 计算流与卡到主机回传流重叠，标出输出占位记账与卡上补真值" font-family="var(--font-sans)">
+  <title>异步调度三轨比例甘特：CPU 预排记占位（-1）→ 卡上就地补真值 → 卡到主机回传流异步销账</title>
+  <desc>关联源码符号与术语：Async Scheduling, AsyncScheduler, Host CPU, D2H, prefill, token, placeholders, _update_after_schedule, _update_request_with_output, num_output_placeholders, _spec_token_placeholders, profiling_chunk_config, ProfilingChunkAsyncScheduler, batch_job_sched_config</desc>
+  <defs>
+    <marker id="as-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="as-arr-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
+    </marker>
+    <pattern id="as-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#b54237" stroke-width="1.6" stroke-opacity="0.38"/>
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="1160" height="412" fill="#fbfaf6"/>
+
+  <!-- Header + Legend -->
+  <text x="16" y="26" font-size="16.5" font-weight="700" fill="#17211f">异步调度多轨比例甘特：CPU 预排记占位（-1）→ 卡上就地补真值 → 拷贝流异步回传</text>
+  <text x="16" y="45" font-size="12.5" fill="#66716d">示意时间尺：1 格 = 72 px（CPU 排步 1 格 / NPU 计算 3 格）；同步 3 步共 13 格，异步连续压缩至 11 格（消除跨步气泡）</text>
+
+  <rect x="14" y="56" width="1132" height="26" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1"/>
+  <rect x="26" y="63" width="12" height="12" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
+  <text x="44" y="73" font-size="12" fill="#936300">CPU 排步 / 记占位 (+1 或 1+K)</text>
+  <rect x="236" y="63" width="12" height="12" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="254" y="73" font-size="12" fill="#3a4f93">NPU 计算流（前向 + 采样）</text>
+  <rect x="424" y="63" width="12" height="12" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="442" y="73" font-size="12" fill="#065f56">卡上补真值 / 卡到主机回传</text>
+  <rect x="632" y="63" width="12" height="12" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="650" y="73" font-size="12" fill="#7a3a6a">销账（减占位 / 建前缀缓存）</text>
+  <rect x="836" y="63" width="12" height="12" rx="2" fill="url(#as-hatch)" stroke="#b54237" stroke-width="1.1"/>
+  <text x="854" y="73" font-size="12" fill="#8f3229">NPU 跨步气泡（空等）</text>
+
+  <!-- Time Axis Ruler (x=156..1092 => 13 units * 72px = 936px) -->
+  <line x1="156" y1="104" x2="1092" y2="104" stroke="#8a928f" stroke-width="1.3"/>
+  <g font-size="12" font-family="var(--font-mono)" fill="#66716d" text-anchor="middle">
+    <text x="156" y="99">0</text>
+    <text x="228" y="99">1</text>
+    <text x="300" y="99">2</text>
+    <text x="372" y="99">3</text>
+    <text x="444" y="99">4</text>
+    <text x="516" y="99">5</text>
+    <text x="588" y="99">6</text>
+    <text x="660" y="99">7</text>
+    <text x="732" y="99">8</text>
+    <text x="804" y="99">9</text>
+    <text x="876" y="99">10</text>
+    <text x="948" y="99">11</text>
+    <text x="1020" y="99">12</text>
+    <text x="1092" y="99">13</text>
+  </g>
+  <g stroke="#d8d8cf" stroke-width="1" stroke-dasharray="3 4">
+    <line x1="228" y1="104" x2="228" y2="376"/>
+    <line x1="444" y1="104" x2="444" y2="376"/>
+    <line x1="516" y1="104" x2="516" y2="376"/>
+    <line x1="660" y1="104" x2="660" y2="376"/>
+    <line x1="732" y1="104" x2="732" y2="376"/>
+    <line x1="876" y1="104" x2="876" y2="376"/>
+    <line x1="948" y1="104" x2="948" y2="376"/>
+    <line x1="1092" y1="104" x2="1092" y2="376"/>
+  </g>
+
+  <!-- PANEL A: SYNC (y=114..186) -->
+  <rect x="14" y="114" width="1132" height="72" rx="8" fill="#fff0e9" fill-opacity="0.32" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="26" y="138" font-size="13" font-weight="700" fill="#8f3229">A. 同步串行</text>
+  <text x="26" y="158" font-size="12" fill="#66716d">等结果再排下步</text>
+  <text x="26" y="176" font-size="12" font-weight="700" fill="#8f3229">3 步 = 13 格</text>
+
+  <rect x="156" y="128" width="72" height="44" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="192" y="155" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">排 k</text>
+
+  <rect x="228" y="128" width="216" height="44" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="336" y="155" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">NPU 算第 k 步</text>
+
+  <rect x="444" y="128" width="72" height="44" rx="5" fill="url(#as-hatch)" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="480" y="147" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">空等</text>
+  <text x="480" y="164" text-anchor="middle" font-size="12" fill="#936300">收k+排k+1</text>
+
+  <rect x="516" y="128" width="216" height="44" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="624" y="155" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">NPU 算第 k+1 步</text>
+
+  <rect x="732" y="128" width="72" height="44" rx="5" fill="url(#as-hatch)" stroke="#b54237" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="768" y="147" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">空等</text>
+  <text x="768" y="164" text-anchor="middle" font-size="12" fill="#936300">收+排k+2</text>
+
+  <rect x="804" y="128" width="216" height="44" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="912" y="155" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">NPU 算第 k+2 步</text>
+
+  <rect x="1020" y="128" width="72" height="44" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="1056" y="155" text-anchor="middle" font-size="12" fill="#7a3a6a">收 k+2</text>
+
+  <!-- PANEL B: ASYNC 3-TRACK HARDWARE GANTT (y=198..400) -->
+  <rect x="14" y="198" width="1132" height="202" rx="8" fill="#ddf4ef" fill-opacity="0.24" stroke="#087f73" stroke-width="1.3"/>
+  <text x="26" y="220" font-size="13" font-weight="700" fill="#065f56">B. 异步三轨重叠（一代流水=1 为 2 批；二代为段数+1）</text>
+  <text x="1134" y="220" text-anchor="end" font-size="12.5" font-weight="700" fill="#065f56">3 步缩至 11 格（省 2 格气泡 · NPU 背靠背零空等）</text>
+
+  <text x="26" y="256" font-size="12.5" font-weight="700" fill="#936300">主机 CPU 调度</text>
+  <text x="26" y="310" font-size="12.5" font-weight="700" fill="#3a4f93">NPU 计算流</text>
+  <text x="26" y="360" font-size="12.5" font-weight="700" fill="#065f56">卡到主机回传流</text>
+
+  <!-- Track 1: Host CPU -->
+  <rect x="156" y="234" width="72" height="38" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="192" y="258" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">排 k (+1)</text>
+
+  <rect x="234" y="234" width="144" height="38" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="306" y="250" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">提前排 k+1（槽填 -1）</text>
+  <text x="306" y="266" text-anchor="middle" font-size="12" fill="#66716d">占位计数 +1</text>
+
+  <rect x="480" y="234" width="160" height="38" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="560" y="250" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">收 k 销账 + 排 k+2</text>
+  <text x="560" y="266" text-anchor="middle" font-size="12" fill="#7a3a6a">前缀缓存 = 已算−占位</text>
+
+  <rect x="696" y="234" width="144" height="38" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="768" y="250" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">收 k+1 销账</text>
+  <text x="768" y="266" text-anchor="middle" font-size="12" fill="#66716d">先减拒数，再减实收</text>
+
+  <rect x="912" y="234" width="108" height="38" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="966" y="258" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">收 k+2 销账</text>
+
+  <!-- Track 2: NPU Compute Stream -->
+  <rect x="228" y="288" width="216" height="38" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="336" y="312" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">NPU 算第 k 步（真值留卡上）</text>
+
+  <rect x="444" y="288" width="216" height="38" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="552" y="312" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">NPU 紧接算 k+1（卡上补真值）</text>
+
+  <rect x="660" y="288" width="216" height="38" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="768" y="312" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">NPU 紧接算 k+2（卡上补真值）</text>
+
+  <rect x="954" y="288" width="138" height="38" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <text x="1023" y="312" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">节省 2 格气泡</text>
+
+  <!-- Track 3: Async D2H Copy Stream -->
+  <rect x="444" y="340" width="44" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="466" y="358" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">回传k</text>
+
+  <rect x="660" y="340" width="44" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="682" y="358" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">k+1</text>
+
+  <rect x="876" y="340" width="44" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="898" y="358" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">k+2</text>
+
+  <!-- Causal Arrows -->
+  <line x1="224" y1="272" x2="232" y2="286" stroke="#c78300" stroke-width="1.5" marker-end="url(#as-arr-a)"/>
+  <line x1="378" y1="272" x2="442" y2="288" stroke="#c78300" stroke-width="1.5" stroke-dasharray="4 2" marker-end="url(#as-arr-a)"/>
+  <line x1="444" y1="340" x2="444" y2="328" stroke="#087f73" stroke-width="1.5"/>
+  <path d="M 488 354 L 502 354 L 502 332 L 456 332 L 456 274 L 478 274" fill="none" stroke="#087f73" stroke-width="1.4" stroke-dasharray="4 2" marker-end="url(#as-arr-t)"/>
+  <path d="M 704 354 L 718 354 L 718 332 L 672 332 L 672 274 L 694 274" fill="none" stroke="#087f73" stroke-width="1.4" stroke-dasharray="4 2" marker-end="url(#as-arr-t)"/>
+  <path d="M 920 354 L 934 354 L 934 274" fill="none" stroke="#087f73" stroke-width="1.4" stroke-dasharray="4 2" marker-end="url(#as-arr-t)"/>
+
+  <text x="26" y="390" font-size="12" fill="#4d5652">注：分块预填充中间段不记占位；真词元留在卡上直接抄入下步输入，另走卡到主机回传流销账；强制清空抢占时占位转待丢弃计数</text>
+</svg>

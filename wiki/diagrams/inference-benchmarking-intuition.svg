@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 430" width="880" height="430" role="img" aria-label="四条请求都在逐步生成，示意每条被选中的请求本步输出一个 token。左侧本步选两条，右侧选四条；本步产出更多是否值得，还要结合步长、未入选请求的等待和服务目标测量。">
+  <title>四条请求都在逐步生成，示意每条被选中的请求本步输出一个 token。左侧本步选两条，右侧选四条；本步产出更多是否值得，还要结合步长、未入选请求的等待和服务目标测量。</title>
+  <defs><marker id="inference-benchmarking-intuition-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker></defs>
+  <rect x="24" y="40" width="394" height="340" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="40" y="28" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">较小批次：本步选两条</text>
+  <rect x="452" y="40" width="404" height="340" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="468" y="28" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">较大批次：本步选四条</text>
+  <path d="M148 122 L148 182" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#inference-benchmarking-intuition-ah-token)"/>
+  <path d="M644 122 L644 182" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#inference-benchmarking-intuition-ah-token)"/>
+  <path d="M148 236 L148 288" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#inference-benchmarking-intuition-ah-token)"/>
+  <path d="M644 236 L644 288" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#inference-benchmarking-intuition-ah-token)"/>
+  <rect x="82" y="80" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="115" y="105.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₁</text>
+  <rect x="148" y="80" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="181" y="105.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₂</text>
+  <rect x="214" y="80" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="247" y="105.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">D₃</text>
+  <rect x="280" y="80" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="313" y="105.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">D₄</text>
+  <path d="M148 80v42M214 80v42M280 80v42" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="82" y="80" width="264" height="42" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="512" y="80" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="545" y="105.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₁</text>
+  <rect x="578" y="80" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="611" y="105.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₂</text>
+  <rect x="644" y="80" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="677" y="105.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₃</text>
+  <rect x="710" y="80" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="743" y="105.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₄</text>
+  <path d="M578 80v42M644 80v42M710 80v42" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="512" y="80" width="264" height="42" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="82" y="288" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="115" y="313.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₁</text>
+  <rect x="148" y="288" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="181" y="313.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₂</text>
+  <path d="M148 288v42" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="82" y="288" width="132" height="42" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="148" y="352" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">本步新增 2 个 token</text>
+  <rect x="512" y="288" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="545" y="313.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₁</text>
+  <rect x="578" y="288" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="611" y="313.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₂</text>
+  <rect x="644" y="288" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="677" y="313.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₃</text>
+  <rect x="710" y="288" width="66" height="42" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="743" y="313.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D₄</text>
+  <path d="M578 288v42M644 288v42M710 288v42" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="512" y="288" width="264" height="42" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="644" y="352" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">本步新增 4 个 token</text>
+  <rect x="72" y="182" width="174" height="54" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="159" y="214" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">处理两条请求</text>
+  <rect x="512" y="182" width="264" height="54" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="644" y="214" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">处理四条请求</text>
+  <text x="280" y="160" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">D₃、D₄ 本步等候</text>
+  <text x="440" y="411" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">数整体产出，也量每个人等多久；不能只看一轮交出了几个 token</text>
+</svg>

@@ -1,0 +1,10 @@
+mode: native-svg
+id: data-parallel-loop-qwen3
+caption: >-
+  标准 Qwen3-8B 稠密模型 DP=2（TP=1）主循环：启动期经 reconfigure_for_independent_dp_rank 将两副本内部重配为独立单实例，各持完整 36 层权重（~15.26 GiB）、独立 Scheduler 与 18 MiB/块物理 KV 池；当副本 0 跑请求 A、C 而副本 1 队列为空时，副本 1 直接阻塞休眠等待新请求，全程 0 次跨组 All-Reduce、0 次宽度对齐、0 次 dummy batch 陪跑。
+size: [900, 520]
+pins:
+  - source: vllm@ced6857a:vllm/v1/engine/core.py#L1403-L1475
+    symbols: [run_busy_loop, _process_input_queue, _process_engine_step]
+  - source: vllm@ced6857a:vllm/distributed/parallel_state.py#L2188-L2265
+    symbols: [_DP, _EP, data_parallel_size]

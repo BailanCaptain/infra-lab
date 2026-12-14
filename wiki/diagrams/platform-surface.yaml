@@ -1,0 +1,38 @@
+layout: figure
+id: platform-surface
+caption: 一份配置交给平台，先经过前置校验再就地改写；后面仍有图模式与 PD 角色检查，后续报错时前面的改写已经发生。Worker 类名、缓存精度与块大小在相应条件下写入，GLM 混合模型保留补丁更早写入的 640；之后组件按类名创建，GLM 两类注意力层自带后端绑定
+size: [900, 500]
+items:
+  - { at: [24, 70], size: [250, 62], text: 汇总配置进来, sub: 命令行与模型配置, tone: control }
+  - { at: [24, 152], size: [250, 62], text: 一、按组合校验, sub: 不支持就拒绝启动, tone: danger }
+  - { at: [24, 234], size: [250, 62], text: 二、就地改写, sub: 改的是同一个对象, tone: control }
+  - { at: [24, 350], size: [250, 62], text: 三、组件按名创建, sub: 拿到类名去创建, tone: token }
+  - { at: [400, 152], size: [230, 54], text: 启动直接失败, sub: 报错就在校验里, tone: danger }
+  - { at: [400, 224], size: [230, 54], text: Worker 类名, sub: 写进并行配置, tone: weight }
+  - { at: [400, 292], size: [230, 54], text: 块大小与缓存精度, sub: 写进缓存配置, tone: kv }
+  - { at: [400, 356], size: [230, 54], text: 层来问注意力后端, sub: 按条件答一个类名, tone: token }
+  - { at: [660, 356], size: [216, 54], text: GLM 两类层自带, sub: 不问平台这张表, tone: token, style: faded }
+links:
+  - { from: [149, 132], to: [149, 152], tone: control }
+  - { from: [149, 214], to: [149, 234], tone: control }
+  - { from: [149, 296], to: [149, 350], tone: token }
+  - { from: [274, 183], to: [400, 179], via: [[340, 183], [340, 179]], tone: danger }
+  - { from: [274, 258], to: [400, 251], via: [[340, 258], [340, 251]], tone: weight }
+  - { from: [274, 275], to: [400, 319], via: [[364, 275], [364, 319]], tone: kv }
+  - { from: [274, 381], to: [400, 383], tone: token }
+  - { from: [630, 383], to: [660, 383], tone: token }
+texts:
+  - { at: [24, 36], text: 平台在启动时做的三件事, strong: true }
+  - { at: [24, 440], text: 写进命令的值和最后生效的值可以不是一回事, note: true, width: 340 }
+  - { at: [400, 440], text: 启动时校验与改写交错；注意力后端在建层时选择, note: true, width: 476 }
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/platform.py#L450-L480
+    symbols: [check_and_update_config]
+  - source: vllm-ascend@db701c1f:vllm_ascend/platform.py#L650-L662
+    symbols: [worker_cls, refresh_block_size]
+  - source: vllm-ascend@db701c1f:vllm_ascend/platform.py#L805-L831
+    symbols: [get_attn_backend_cls]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/indexer_kpool_mla.py#L74-L84
+    symbols: [AscendIndexerKPoolMLABackend]
+  - source: vllm-ascend@db701c1f:vllm_ascend/platform.py#L636-L700
+    symbols: [enable_balance_scheduling, check_and_update_config]

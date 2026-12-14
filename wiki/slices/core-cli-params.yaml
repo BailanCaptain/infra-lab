@@ -1,0 +1,59 @@
+pageId: core-cli-params
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本窗口内，批预算早退归零、6 分支求值与 SP+PCP（序列并行+预填充上下文并行）向上取整保持稳定；主要破坏性演进集中在 v0.34.0：上游将 gpu_memory_utilization 默认值改为按模式解析（普通模式仍为 0.92）、移除动态分块流水 profiling_chunk_config 与 PassConfig.enable_sp、A2/A3 加载原生分块 FP8（8 位浮点）从静默反量化改为直接抛 NotImplementedError，且 A5 恢复自定义算子库 RUNTIME_CUSTOM_OPS。
+matrix:
+  - aspect: 显存早退与默认批预算 6 分支
+    cells:
+      releases/v0.30.0: "`torch_npu` 未初始化时 `get_device_total_memory` 抛 `NotImplementedError` 令显存归零，在线默认 `2048` / 并发 `256`（批式 DP MoE 数据并行混合专家 `256`），走 6 分支与 `SP+PCP` 取整"
+      releases/v0.32.0rc: "延续未初始化抛 `NotImplementedError`、三档硬件表、独立缺省求值与 `SP+PCP` 整除对齐 [C2]"
+      releases/v0.34.0: "延续未初始化抛 `NotImplementedError`、三档硬件表、独立缺省求值与 `SP+PCP` 整除对齐"
+      main: "同 `v0.34.0`，维持显存早退与 `SP+PCP` 向上取整 [C7]"
+  - aspect: gpu_memory_utilization 默认行为
+    cells:
+      releases/v0.30.0: "`CacheConfig` 字段默认 `0.92`（旧 FAQ 滞留 `0.9` 文本）"
+      releases/v0.32.0rc: "同 `v0.30.0`，字段默认 `0.92`"
+      releases/v0.34.0: "字段默认改为 `None`，由 `resolved_gpu_memory_utilization` 在常规模式下解析为 `0.92`（可扩展 KV 池为 `1.0`）[C6]"
+      main: "同 `v0.34.0`，按模式解析默认值 [C8]"
+  - aspect: 扩展调度器链与动态分块 CPP
+    cells:
+      releases/v0.30.0: "`profiling_chunk_config`（CPP）与 `batch_job_sched_config` 按顺序后写覆盖 `scheduler_cls`"
+      releases/v0.32.0rc: "延续 `profiling_chunk_config → batch_job_sched_config` 顺序覆盖链 [C3]"
+      releases/v0.34.0: "**彻底移除 `profiling_chunk_config`（CPP）**，`batch_job_sched_config` 仍覆盖前序调度器 [C4]"
+      main: "同 `v0.34.0`，无 `profiling_chunk_config`，旧脚本传入将触发未知键拒收"
+  - aspect: 三级图融合与 Ascend 950 自定义算子库
+    cells:
+      releases/v0.30.0: "仅 `FULL_DECODE_ONLY`/`FULL` 保留三级融合；`A5`（950）暂缺 `RUNTIME_CUSTOM_OPS`，静默禁用 `vllm_ascend_C`"
+      releases/v0.32.0rc: "延续三级融合与分段图重置；`A5` 仍未开启 `RUNTIME_CUSTOM_OPS`"
+      releases/v0.34.0: "`A5` 档案补回 `RUNTIME_CUSTOM_OPS`，默认启用 `vllm_ascend_C`"
+      main: "同 `v0.34.0`，`A5` 默认启用 `vllm_ascend_C`"
+  - aspect: 原生分块 FP8 在 A2/A3 上的处置
+    cells:
+      releases/v0.30.0: "A5 转 MXFP8；A2/A3 在加载后处理静默反量化回 `BF16`（被转换权重显存翻倍）[C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`，A2/A3 仍静默反量化回 `BF16`"
+      releases/v0.34.0: "`_require_fp8_weight_matmul()` 硬门控：缺 FP8 矩阵乘的 A2/A3 直接抛 `NotImplementedError`；A5 新增 `fp8_mode`（`mxfp8`/`native`）[C5]"
+      main: "同 `v0.34.0`，A2/A3 硬拦截原生分块 FP8"
+notes: |
+  ### 跨版本调参迁移提醒
+  - 从 `v0.30.0` 升级到 `v0.34.0` / `main` 时，务必移除 `--additional-config` 中已退市的 `profiling_chunk_config`（CPP），否则 Pydantic `extra="forbid"` 会直接拒启。
+  - 若在 A2 / A3 上曾直接加载社区原生分块 FP8 权重（在 `v0.30.0` 仅默默退化为 BF16），升至 `v0.34.0` 起将直接抛 `NotImplementedError`，须提前换回 BF16 或 ModelSlim 重定量权重。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L34"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L247-L265"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1530-L1570"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1775-L1805"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/configs/fp8_config.py#L24-L40"
+  - "vllm@62d4bc3c:vllm/config/cache.py#L215-L235"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L397-L415"
+  - "vllm@c410543d:vllm/config/cache.py#L216-L236"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

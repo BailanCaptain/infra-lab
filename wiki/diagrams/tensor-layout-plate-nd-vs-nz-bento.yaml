@@ -1,0 +1,12 @@
+mode: native-svg
+id: tensor-layout-plate-nd-vs-nz-bento
+caption: >-
+  ND 行优先与 FRACTAL_NZ 分形块内存布局对比图：沿用正文 4×4 矩阵（1..16）与 2×2 硬件分块教学算例，左侧通用 ND 按自然行逐行平铺，Cube 矩阵单元读取第 1 列分块时需跨全部 4 行按步长跳跃取数；右侧 FRACTAL_NZ 按“块间列向大 N、块内行向小 z”将同色分块聚拢为物理连续段（如元素 5 从第 5 项移至第 3 项，逻辑坐标不变），单次突发搬运即可直喂片上缓冲，底部标出非整除边界补零区与 weight_nz_mode 选路。
+size: [900, 640]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L352-L412'
+    symbols: [_should_trans_nz, maybe_trans_nz, ACL_FORMAT_FRACTAL_NZ]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L615-L657'
+    symbols: [weight_nz_mode]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L320'
+    symbols: [WeightLayoutPolicy, FORCE_NZ]

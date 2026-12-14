@@ -1,0 +1,130 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="vLLM V1 两道边界紧凑消息载荷与单卡、多卡、DP 空闲陪跑拓扑对照" font-family="var(--font-sans)">
+  <title>vLLM V1 两道边界消息契约（首步/续步/结束）与三种执行拓扑对照</title>
+  <desc>Zone 1 details wire-level payloads across Boundary 1 (ZMQ EngineCoreRequest/Outputs) and Boundary 2 (SchedulerOutput new_reqs, cached_reqs, finished_req_ids plus ModelRunnerOutput; v0.30.0 default MRV1, v0.34.0+ unified MRV2); Zone 2 contrasts TP=1 in-process UniprocExecutor, multi-rank SHM broadcast, and MoE DP+EP idle dummy_batch participation.</desc>
+  <defs>
+    <marker id="v1-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
+    <marker id="v1-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#c78300"/></marker>
+    <marker id="v1-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#4c65b6"/></marker>
+    <marker id="v1-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#9a4b86"/></marker>
+    <marker id="v1-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#b54237"/></marker>
+  </defs>
+
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">① 两道跨进程消息边界：重权重与 KV 留卡不动，仅传轻账本与差量编号</text>
+
+  <!-- 3 Vertical Role Pillars (headers + slim rails) -->
+  <rect x="16" y="42" width="128" height="274" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="80" y="70" text-anchor="middle" font-size="15" font-weight="700" fill="#065f56">前端</text>
+  <text x="80" y="92" text-anchor="middle" font-size="13.5" fill="#4d5652" font-family="var(--font-mono)">AsyncLLM</text>
+  <text x="80" y="132" text-anchor="middle" font-size="13.5" fill="#4d5652">套模板 / 分词</text>
+  <text x="80" y="156" text-anchor="middle" font-size="13.5" fill="#4d5652">反分词 / SSE</text>
+  <text x="80" y="180" text-anchor="middle" font-size="13.5" fill="#4d5652">停止串匹配</text>
+  <text x="80" y="236" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">asyncio 循环</text>
+  <text x="80" y="262" text-anchor="middle" font-size="13.5" fill="#66716d">不碰权重/KV</text>
+
+  <rect x="336" y="42" width="144" height="274" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="408" y="70" text-anchor="middle" font-size="15" font-weight="700" fill="#936300">EngineCore</text>
+  <text x="408" y="92" text-anchor="middle" font-size="13.5" fill="#4d5652">Scheduler 排步</text>
+  <text x="408" y="114" text-anchor="middle" font-size="13.5" fill="#4d5652">Executor 传话</text>
+  <text x="408" y="158" text-anchor="middle" font-size="13.5" fill="#936300" font-weight="700">只记整数账本</text>
+  <text x="408" y="182" text-anchor="middle" font-size="13.5" fill="#4d5652">req 进度 + 块号</text>
+  <text x="408" y="236" text-anchor="middle" font-size="13.5" fill="#4d5652">含全局补丁注入</text>
+  <text x="408" y="262" text-anchor="middle" font-size="13.5" fill="#66716d">异步交叠两步</text>
+
+  <rect x="752" y="42" width="132" height="274" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="818" y="70" text-anchor="middle" font-size="15" font-weight="700" fill="#3a4f93">Worker</text>
+  <text x="818" y="92" text-anchor="middle" font-size="13.5" fill="#4d5652">NPUModelRunner</text>
+  <text x="818" y="132" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">HBM 常驻不动</text>
+  <text x="818" y="156" text-anchor="middle" font-size="13.5" fill="#4d5652">权重 + KV 张量</text>
+  <text x="818" y="180" text-anchor="middle" font-size="13.5" fill="#4d5652">本地请求缓存</text>
+  <text x="818" y="218" text-anchor="middle" font-size="13" fill="#4d5652">v0.30.0</text>
+  <text x="818" y="236" text-anchor="middle" font-size="13" fill="#4d5652">默认一代运行器</text>
+  <text x="818" y="268" text-anchor="middle" font-size="13" fill="#7a3a6a" font-weight="600">v0.34.0+</text>
+  <text x="818" y="286" text-anchor="middle" font-size="13" fill="#7a3a6a" font-weight="600">全面二代运行器</text>
+
+  <!-- Boundary 1: ZMQ Packets (x=144..336) -->
+  <text x="240" y="58" text-anchor="middle" font-size="13.5" font-weight="700" fill="#66716d">边界 1 · ZMQ（不传文字）</text>
+  <rect x="160" y="72" width="160" height="74" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="240" y="95" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56" font-family="var(--font-mono)">EngineCoreRequest</text>
+  <text x="240" y="117" text-anchor="middle" font-size="13.5" fill="#4d5652">req_id + prompt_ids</text>
+  <text x="240" y="137" text-anchor="middle" font-size="13.5" fill="#4d5652">采样参数 + 目标 DP</text>
+  <line x1="144" y1="109" x2="156" y2="109" stroke="#087f73" stroke-width="1.8"/>
+  <line x1="320" y1="109" x2="332" y2="109" stroke="#087f73" stroke-width="1.8" marker-end="url(#v1-arr-t)"/>
+
+  <rect x="160" y="208" width="160" height="66" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="240" y="232" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a" font-family="var(--font-mono)">EngineCoreOutputs</text>
+  <text x="240" y="256" text-anchor="middle" font-size="13.5" fill="#4d5652">新 token ID + 结束原因</text>
+  <line x1="336" y1="241" x2="320" y2="241" stroke="#9a4b86" stroke-width="1.8"/>
+  <line x1="160" y1="241" x2="148" y2="241" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#v1-arr-p)"/>
+
+  <!-- Boundary 2: SchedulerOutput 3 Compact Payloads + ModelRunnerOutput (x=480..752) -->
+  <text x="616" y="58" text-anchor="middle" font-size="13.5" font-weight="700" fill="#66716d">边界 2 · SchedulerOutput（差量下发）</text>
+
+  <!-- Packet 1: scheduled_new_reqs -->
+  <rect x="498" y="68" width="236" height="50" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="508" y="90" font-size="13.5" font-weight="700" fill="#065f56">scheduled_new_reqs（全量）</text>
+  <text x="508" y="110" font-size="13.5" fill="#4d5652">prompt + 采样参数 + 初始块号</text>
+  <line x1="480" y1="93" x2="494" y2="93" stroke="#087f73" stroke-width="1.7"/>
+  <line x1="734" y1="93" x2="748" y2="93" stroke="#087f73" stroke-width="1.7" marker-end="url(#v1-arr-t)"/>
+
+  <!-- Packet 2: scheduled_cached_reqs + scheduled_spec_decode_tokens -->
+  <rect x="498" y="124" width="236" height="60" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="508" y="145" font-size="13.5" font-weight="700" fill="#936300">scheduled_cached_reqs 差量</text>
+  <text x="508" y="164" font-size="13.5" fill="#4d5652">新借块 + 进度 + spec_decode</text>
+  <text x="508" y="180" font-size="13.5" fill="#936300">同步传草稿 ID / 异步传占位</text>
+  <line x1="480" y1="154" x2="494" y2="154" stroke="#c78300" stroke-width="1.7"/>
+  <line x1="734" y1="154" x2="748" y2="154" stroke="#c78300" stroke-width="1.7" marker-end="url(#v1-arr-a)"/>
+
+  <!-- Packet 3: finished_req_ids -->
+  <rect x="498" y="190" width="236" height="48" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="508" y="212" font-size="13.5" font-weight="700" fill="#8f3229">finished_req_ids（收尾）</text>
+  <text x="508" y="231" font-size="13.5" fill="#4d5652">随下步通知 Worker 删缓存</text>
+  <line x1="480" y1="214" x2="494" y2="214" stroke="#b54237" stroke-width="1.7"/>
+  <line x1="734" y1="214" x2="748" y2="214" stroke="#b54237" stroke-width="1.7" marker-end="url(#v1-arr-r)"/>
+
+  <!-- Return Packet: ModelRunnerOutput -->
+  <rect x="498" y="250" width="236" height="56" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="616" y="274" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93" font-family="var(--font-mono)">ModelRunnerOutput</text>
+  <text x="616" y="296" text-anchor="middle" font-size="13.5" fill="#4d5652">req 行映射 + 采样 token（TP0）</text>
+  <line x1="752" y1="278" x2="734" y2="278" stroke="#4c65b6" stroke-width="1.8"/>
+  <line x1="498" y1="278" x2="484" y2="278" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#v1-arr-i)"/>
+
+  <!-- Divider -->
+  <line x1="16" y1="334" x2="884" y2="334" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- ZONE 2: Three Execution Topology Contrasts -->
+  <text x="16" y="362" font-size="16" font-weight="700" fill="#17211f">② Executor 三种落地拓扑：单卡进程内直调 vs 多卡广播 vs MoE 空闲组陪跑</text>
+
+  <!-- Card A: TP=1 Uniproc -->
+  <rect x="16" y="378" width="276" height="168" rx="8" fill="#ece9df" stroke="#66716d" stroke-width="1.4"/>
+  <text x="30" y="404" font-size="14.5" font-weight="700" fill="#17211f">A. 单卡 TP=1（Uniproc）</text>
+  <text x="30" y="428" font-size="13.5" fill="#4d5652">如 Qwen3-8B 单卡部署</text>
+  <rect x="30" y="440" width="248" height="46" rx="6" fill="#ffffff" stroke="#66716d" stroke-width="1.2"/>
+  <text x="154" y="460" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">EngineCore 进程内直调 Worker</text>
+  <text x="154" y="479" text-anchor="middle" font-size="13.5" fill="#66716d">边界仍在，零 IPC / 无广播队列</text>
+  <text x="30" y="512" font-size="13.5" fill="#4d5652">共 2 进程：1 前端 + 1 引擎</text>
+  <text x="30" y="534" font-size="13.5" fill="#66716d">无 DP 协调器，无空批次陪跑</text>
+
+  <!-- Card B: Multi-rank Multiproc -->
+  <rect x="312" y="378" width="276" height="168" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="326" y="404" font-size="14.5" font-weight="700" fill="#3a4f93">B. 多卡（Multiproc 广播）</text>
+  <text x="326" y="428" font-size="13.5" fill="#4d5652">如 Qwen3-8B TP4 / TP8</text>
+  <rect x="326" y="440" width="248" height="46" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="450" y="460" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">共享内存写 1 次 → N 卡同读 1 份</text>
+  <text x="450" y="479" text-anchor="middle" font-size="13.5" fill="#4d5652">仅 TP0 回传结果，卡间走 HCCL</text>
+  <text x="326" y="512" font-size="13.5" fill="#4d5652">两次调用：execute + sample</text>
+  <text x="326" y="534" font-size="13.5" fill="#66716d">TP 切头与矩阵，不切请求列表</text>
+
+  <!-- Card C: MoE DP1 Dummy EP Participation -->
+  <rect x="608" y="378" width="276" height="168" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="622" y="404" font-size="14.5" font-weight="700" fill="#7a3a6a">C. MoE 跨组 DP+EP 陪跑</text>
+  <text x="622" y="428" font-size="13.5" fill="#4d5652">如 Qwen3-30B-A3B DP2×TP4</text>
+  <rect x="622" y="440" width="104" height="46" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="674" y="460" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">DP0 (4卡)</text>
+  <text x="674" y="479" text-anchor="middle" font-size="13.5" fill="#065f56">算请求</text>
+  <line x1="726" y1="463" x2="758" y2="463" stroke="#9a4b86" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#v1-arr-p)"/>
+  <rect x="764" y="440" width="106" height="46" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="817" y="460" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">DP1 (4卡)</text>
+  <text x="817" y="479" text-anchor="middle" font-size="13.5" fill="#7a3a6a">dummy_batch</text>
+  <text x="622" y="512" font-size="13.5" fill="#7a3a6a" font-weight="600">一起进出 8 卡 EP 专家通信</text>
+  <text x="622" y="534" font-size="13.5" fill="#4d5652">防跨组 MoE 集合通信挂死</text>
+</svg>

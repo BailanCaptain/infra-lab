@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 676" width="900" height="676" role="img" aria-label="RFork 跨实例显存直读立体拆解图：源实例 A 的高带宽显存权重经高速远程直读通道按地址写入新实例 B 的显存空位，绕过灰色磁盘，顶部协调器虚线负责身份配对与防误删租约" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>RFork 跨实例权重直读立体拆解：源实例 A（Seed）显存中已处理好的权重经高速网络直读通道直接按地址写入新实例 B 的显存空位，绕过共享磁盘；顶部协调器（Planner）只经手身份配对、防误删租约借还与心跳，不中转权重字节。</title>
+  <desc>关联源码符号：RForkModelLoader, register_destination, acquire_seed, transfer_from_seed, batch_transfer_sync_read, prepare_for_fallback, can_schedule_seed</desc>
+
+  <!-- 紧裁透明底等距立体剖面插画（无外框、无网格笼，大尺寸直浮画布） -->
+  <image href="./wiki-illustrations/rfork-seed-borrow-cutaway.webp" x="55" y="122" width="770" height="429" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- 零交叉引线与双环靶点 -->
+  <!-- 1 -> 源实例 A 高带宽显存琥珀色权重块 -->
+  <line x1="242" y1="108" x2="242" y2="248" stroke="#c78300" stroke-width="1.7"/>
+  <circle cx="242" cy="248" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="242" cy="248" r="2.5" fill="#c78300"/>
+
+  <!-- 2 -> 协调器青色控制盒 -->
+  <line x1="532" y1="108" x2="532" y2="190" stroke="#087f73" stroke-width="1.7"/>
+  <circle cx="532" cy="190" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="532" cy="190" r="2.5" fill="#087f73"/>
+
+  <!-- 3 -> 高速远程直读梅紫色数据通道与传输中的权重块 -->
+  <path d="M 156 558 L 156 518 L 424 518 L 424 342" fill="none" stroke="#9a4b86" stroke-width="1.7"/>
+  <circle cx="424" cy="342" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
+  <circle cx="424" cy="342" r="2.5" fill="#9a4b86"/>
+
+  <!-- 4 -> 新实例 B 显存空位（已填 + 待填） -->
+  <path d="M 456 558 L 456 536 L 636 536 L 636 408" fill="none" stroke="#4c65b6" stroke-width="1.7"/>
+  <circle cx="636" cy="408" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="636" cy="408" r="2.5" fill="#4c65b6"/>
+
+  <!-- 5 -> 右下角被绕过的灰色磁盘 -->
+  <line x1="770" y1="558" x2="770" y2="496" stroke="#b54237" stroke-width="1.7"/>
+  <circle cx="770" cy="496" r="5.5" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
+  <circle cx="770" cy="496" r="2.5" fill="#b54237"/>
+
+  <!-- 顶部开放式无边框矢量编号直标 -->
+  <g id="callout-seed-a">
+    <circle cx="27" cy="28" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="27" cy="28" r="3.2" fill="#c78300"/>
+    <text x="44" y="33" font-size="15" font-weight="700" fill="#17211f">源实例 A（Seed）· 显存已就绪权重</text>
+    <text x="44" y="57" font-size="13.5" fill="#4d5652">同分片工作进程，高带宽显存（HBM）已登记</text>
+    <text x="44" y="80" font-size="13.5" fill="#4d5652">只读不搬走：借出期间 A 照常推理继续当源</text>
+    <text x="44" y="102" font-size="13" fill="#936300">元数据接口只报地址、形状、数据类型与昇腾格式</text>
+  </g>
+
+  <g id="callout-planner">
+    <circle cx="471" cy="28" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="471" cy="28" r="3.2" fill="#087f73"/>
+    <text x="488" y="33" font-size="15" font-weight="700" fill="#17211f">协调器（Planner）· 身份配对与租约</text>
+    <text x="488" y="57" font-size="13.5" fill="#4d5652">顶部虚线只走控制面：源登记、心跳、借还租约</text>
+    <text x="488" y="80" font-size="13.5" fill="#4d5652">按身份配对键匹配，绝不经手权重字节</text>
+    <text x="488" y="102" font-size="13" fill="#065f56">发防误删租约（Lease）；带有效期时自动续租</text>
+  </g>
+
+  <!-- 底部开放式无边框矢量编号直标（三列等宽零拥挤） -->
+  <g id="callout-rdma">
+    <circle cx="27" cy="576" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+    <circle cx="27" cy="576" r="3.2" fill="#9a4b86"/>
+    <text x="44" y="581" font-size="15" font-weight="700" fill="#17211f">远程直读（RDMA）· 分批拉取</text>
+    <text x="44" y="606" font-size="13.5" fill="#4d5652">由新实例 B 主动卡对卡同步读取</text>
+    <text x="44" y="629" font-size="13.5" fill="#4d5652">每批上限 1 GiB 且最多 512 段</text>
+    <text x="44" y="652" font-size="13.5" fill="#7a3a6a">只抄权重字节，不复制进程或共享显存</text>
+  </g>
+
+  <g id="callout-instance-b">
+    <circle cx="325" cy="576" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="325" cy="576" r="3.2" fill="#4c65b6"/>
+    <text x="342" y="581" font-size="15" font-weight="700" fill="#17211f">新实例 B（接收方）· 预登记空位</text>
+    <text x="342" y="606" font-size="13.5" fill="#4d5652">先搭空模型、按需转布局并流同步</text>
+    <text x="342" y="629" font-size="13.5" fill="#4d5652">登记空显存、绑结构摘要后再借租约</text>
+    <text x="342" y="652" font-size="13.5" fill="#3a4f93">读完还租约后 B 也可发布成新源实例</text>
+  </g>
+
+  <g id="callout-disk">
+    <circle cx="627" cy="576" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
+    <circle cx="627" cy="576" r="3.2" fill="#b54237"/>
+    <text x="644" y="581" font-size="15" font-weight="700" fill="#17211f">绕过磁盘 · 失败才安全回退</text>
+    <text x="644" y="606" font-size="13.5" fill="#4d5652">命中跳过读盘、切片与主机拷显存</text>
+    <text x="644" y="629" font-size="13.5" fill="#4d5652">借不到或读失败：清理后退回读盘</text>
+    <text x="644" y="652" font-size="13.5" fill="#8f3229">须停服务且注销显存双门通过才回退</text>
+  </g>
+</svg>

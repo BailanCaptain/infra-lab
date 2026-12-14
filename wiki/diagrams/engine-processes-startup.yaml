@@ -1,0 +1,33 @@
+layout: figure
+id: engine-processes-startup
+caption: 进程由上往下一个拉起一个。启动方法决定子进程是否带着父进程已经换好的名字；执行器决定 Worker 是否独立成进程。CLI 在环境未预设启动方法时选 spawn，库读取默认则是 fork。下方画 uni 与 mp 两种执行器，默认选择还受全局卡数、Ray 等条件影响，不能仅凭单组卡数判断。每条路径都经过自己的补丁入口。
+size: [900, 610]
+items:
+  - { at: [150, 30], size: [600, 64], text: 启动进程（node0 上它就是 API server）, sub: 解析参数：加载通用插件、调平台钩子 → 全局补丁；建配置 → Ascend 配置缓存, tone: control }
+  - { at: [60, 160], size: [360, 60], text: fork, sub: 复制父进程内存，已换好的名字一起带过来, style: plain }
+  - { at: [480, 160], size: [360, 60], text: spawn, sub: 全新的解释器，父进程里的替换都不在, style: plain }
+  - { at: [150, 276], size: [600, 64], text: EngineCore 进程初始化, sub: 再加载一次通用插件 → 全局补丁（本进程已打过就跳过）, tone: control }
+  - { at: [60, 406], size: [360, 60], text: 单进程执行器 uni, sub: Worker 是本进程里的一个对象, style: plain }
+  - { at: [480, 406], size: [360, 60], text: 多进程执行器 mp, sub: 每张卡起一个 Worker 进程，启动方法同上, style: plain }
+  - { at: [150, 522], size: [600, 64], text: Worker 初始化（NPUWorker）, sub: Worker 补丁 → 登记昇腾算子 → Ascend 配置缓存, tone: weight }
+links:
+  - { from: [300, 94], to: [240, 160], via: [[300, 112], [240, 112]], tone: control }
+  - { from: [600, 94], to: [660, 160], via: [[600, 112], [660, 112]], tone: control }
+  - { from: [240, 220], to: [300, 276], via: [[240, 248], [300, 248]], tone: control }
+  - { from: [660, 220], to: [600, 276], via: [[660, 248], [600, 248]], tone: control }
+  - { from: [300, 340], to: [240, 406], via: [[300, 358], [240, 358]], tone: control }
+  - { from: [600, 340], to: [660, 406], via: [[600, 358], [660, 358]], tone: control }
+  - { from: [240, 466], to: [300, 522], via: [[240, 494], [300, 494]], tone: weight }
+  - { from: [660, 466], to: [600, 522], via: [[660, 494], [600, 494]], tone: weight }
+texts:
+  - { at: [450, 140], text: 拉起 EngineCore：用哪种启动方法？, size: 13, strong: true, anchor: middle }
+  - { at: [450, 386], text: 当前选择哪一种执行器？, size: 13, strong: true, anchor: middle }
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L55-L103
+    symbols: [_ensure_global_patch, register_connector]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L115-L165
+    symbols: [NPUWorker, adapt_patch, init_ascend_config]
+  - source: vllm@ced6857a:vllm/utils/system_utils.py#L125-L181
+    symbols: [get_mp_context, VLLM_WORKER_MULTIPROC_METHOD]
+  - source: vllm@ced6857a:vllm/config/parallel.py#L962-L1011
+    symbols: [distributed_executor_backend, world_size_across_dp]

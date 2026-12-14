@@ -1,0 +1,50 @@
+pageId: multimodal-inference
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  前端媒体预处理、占位原地覆写（_merge_multimodal_embeddings）、ViT 数据并行（run_dp_sharded_vision_model）与 AscendMRotaryEmbedding 四通路选路在四版本间保持稳定；核心演进在 Worker 侧：ScoreEncoderCacheManager 两级 CPU-NPU 搬运在 v0.30.0 由 model_runner_v1 消费，v0.32.0rc 迁至 worker/v1/model_runner.py 兜底，v0.34.0 与 main 删除 MRV1 后 Score 仅保留调度器策略与重复 mm_hash 引用计数修复，尚未在 MRV2 接通搬运消费者。
+matrix:
+  - aspect: 视觉占位原地覆写与 ViT 数据并行
+    cells:
+      releases/v0.30.0: "`_merge_multimodal_embeddings` 按掩码原地覆写；`run_dp_sharded_vision_model` 支持 `--mm-encoder-tp-mode data` 与头数不可整除回退 [C1]"
+      releases/v0.32.0rc: "保持原地覆写与 ViT 数据并行出口单次 All-Gather"
+      releases/v0.34.0: "延续原地覆写与 ViT 数据并行，文件行数随多模态模型扩充后移 [C7]"
+      main: "同 `v0.34.0`"
+  - aspect: AscendMRotaryEmbedding 四通路选路
+    cells:
+      releases/v0.30.0: "支持融合 `triton_split_qkv_rmsnorm_mrope`、独立 `triton_mrope`（超 `65535` 补齐并行保护）、原生 `npu_mrope`（`[16,24,24]`）与 `310P` 预合并 [C2]"
+      releases/v0.32.0rc: "延续四通路选路与交错排布路径 [C5]"
+      releases/v0.34.0: "延续四通路选路并扩展融合补丁覆盖"
+      main: "同 `v0.34.0`"
+  - aspect: ScoreEncoderCacheManager 两级编码缓存与 Worker 消费
+    cells:
+      releases/v0.30.0: "由 `model_runner_v1.py` 完整消费 `ec_manager_metadata`，实现 Pinned CPU / 常驻 NPU / `tmp_encoder_cache` 三态异步搬运 [C3]"
+      releases/v0.32.0rc: "调度侧保留 `ScoreEncoderCacheManager`，`MRV1` 迁至 `worker/v1/model_runner.py` 保留搬运实现；`MRV2` 未接通消费 [C6]"
+      releases/v0.34.0: "`worker/v1/` 已删除；`score_ec_manager.py` 补齐同请求重复 `mm_hash` 引用计数 `request_hash_refs` 与 `get_cached_num_encoder_embeds`，并注释明确不提供原生 MRV2 传输 [C9]"
+      main: "同 `v0.34.0`，调度策略保留但 MRV2 侧尚无搬运消费者 [C12]"
+notes: |
+  ### 升级关注点
+  - 若业务依赖 `ScoreEncoderCacheManager` 的 Pinned CPU 与 NPU 自动晋升搬运，在 `v0.30.0` 下可端到端运行；升级至全量 `MRV2` 的 `v0.34.0` / `main` 前，须确认该版本 Worker 侧已接通搬运消费或改用上游单级 `EncoderCacheManager` / 独立 EPD 分离池。
+sources:
+  - "vllm@ced6857a:vllm/model_executor/models/utils.py#L689-L725"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L601-L684"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1142-L1278"
+  - "vllm@5df63a72:vllm/model_executor/models/utils.py#L717-L760"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/rotary_embedding.py#L643-L730"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1195-L1320"
+  - "vllm@62d4bc3c:vllm/model_executor/models/utils.py#L784-L825"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/rotary_embedding.py#L647-L735"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
+  - "vllm@c410543d:vllm/model_executor/models/utils.py#L784-L825"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/rotary_embedding.py#L647-L735"
+  - "vllm-ascend@9228f19e:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

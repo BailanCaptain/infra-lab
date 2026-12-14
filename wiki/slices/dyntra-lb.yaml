@@ -1,0 +1,46 @@
+pageId: dyntra-lb
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  DyntraLB 的核心四步规划器、定长 int32 互报向量与仅限单机 MoE D 节点前提在四版本间保持稳定；演进集中在 v0.32.0rc 起等待队列改接上游 kv_holding_waiting 并自动降级关闭滑动窗口有界回放（SWA bounded replay），以及 v0.34.0 起移除 profiling_chunk_config 及其互斥校验。
+matrix:
+  - aspect: 配置位置与默认参数
+    cells:
+      releases/v0.30.0: "仅认 `scheduler_config.dyntra_lb_config` 嵌套写法，默认 `enabled=false`、`mode=\"dynamic\"`、`start_step=250`、`bubble_threshold=5.0`、`long_req_block_threshold=700`、`dynamic_max_step=256` [C1]"
+      releases/v0.32.0rc: "延续嵌套写法与 7 项默认参数"
+      releases/v0.34.0: "延续嵌套写法与 7 项默认参数"
+      main: "同 `v0.34.0`"
+  - aspect: 互斥检查与 SWA 联动
+    cells:
+      releases/v0.30.0: "互斥 `enable_balance_scheduling` 与 `profiling_chunk_config`；可与 `recompute_scheduler_enable` 组合为 4 个专用类 [C2]"
+      releases/v0.32.0rc: "延续上述互斥；新增 `_swa_bounded_replay_unsupported_mode`，开启 DyntraLB 时自动关闭 SWA bounded replay [C3]"
+      releases/v0.34.0: "移除 `profiling_chunk_config` 及对应互斥项；保留与 Balance Scheduling 互斥、Recompute 4 类组合与 SWA 自动关闭 [C5]"
+      main: "同 `v0.34.0` [C7]"
+  - aspect: 等待队列与调度器同步适配
+    cells:
+      releases/v0.30.0: "合并 `skipped_waiting` 与 `waiting` 准备候选并执行 KV 预取"
+      releases/v0.32.0rc: "等待队列改接上游 `kv_holding_waiting` 与 `waiting`，并适配延迟释放抢占守卫与 `uses_mrope` 传递 [C4]"
+      releases/v0.34.0: "延续 `kv_holding_waiting`，同步上游 `has_sync_kv_loads` 记账与多模态编码器输入处理 [C6]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 时，若模型开启了滑动窗口有界回放（SWA bounded replay），启用 DyntraLB 会自动将其降级关闭；自 `v0.34.0` 起 `profiling_chunk_config` 已整体移除。
+  - 双机 16 卡异构混合模型 `GLM-5.3-Flash` 在 640 块长下满长 208 块达不到默认 700 块唤醒线的完整推演，独立归档于 [GLM-5.3-Flash 分册五](glm-5-3-flash-pd-and-offload.md#重算抢占与水位路由在双机混合模型下的约束)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1579-L1635"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1086-L1115"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1568-L1612"
+  - "vllm-ascend@8b228fa5:vllm_ascend/core/dyntra_lb_scheduler.py#L70-L160"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1425-L1460"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/core/dyntra_lb_scheduler.py#L680-L715"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1425-L1460"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

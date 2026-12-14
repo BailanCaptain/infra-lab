@@ -1,0 +1,271 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 828" width="1160" height="828" role="img" aria-label="七站跨进程函数调用与双 RPC 协议时序：左栏为七站入口、日志前缀与认站速查梯；右栏为 API Server、EngineCore、NPUWorker output_rank 与其余 Worker 四角色生命线、彩色激活柱、编号阶段色带与双 RPC 流式推字路径" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>七站跨进程函数调用与双 RPC 协议时序（v0.30.0 默认 MRV1）</title>
+  <desc>双栏 T2 协议时序图：左栏按 ①–⑦ 给出每站归属进程、日志前缀、代码仓与最内层栈帧认站地标；右栏沿 API Server、EngineCore、NPUWorker（output_rank）与其余 Worker 卡四条纵轴生命线，展示 ZMQ 请求提交、Scheduler 排步、EngineCore 经 SHM 广播总线同时下发第一次 RPC execute_model 给全组 Worker（含 _prepare_inputs、_model_forward 与 HCCL/gloo 同步，返回 None 且 logits 暂存 ExecuteModelState）、EngineCore 经 SHM 广播总线同时下发第二次 RPC sample_tokens（仅 output_rank 经响应队列交回 ModelRunnerOutput）、Scheduler.update_from_output 记账还块与 ZMQ 回传前端 OutputProcessor 增量反分词、判停止串并推 SSE。</desc>
+  <defs>
+    <marker id="rcf-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="rcf-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="rcf-arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Header -->
+  <text x="16" y="24" font-size="16.5" font-weight="700" fill="#17211f">七站跨进程函数调用与双 RPC 协议时序（v0.30.0 默认 MRV1）</text>
+  <text x="16" y="44" font-size="12.5" fill="#66716d">左栏为七站入口、日志前缀与认站速查梯；右栏为四角色生命线、彩色激活柱、编号阶段色带与跨进程双 RPC / 流式推字路径</text>
+
+  <!-- Compact Semantic Legend Strip -->
+  <rect x="14" y="54" width="1132" height="28" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
+  <line x1="24" y1="68" x2="50" y2="68" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcf-arr-i)"/>
+  <text x="56" y="72" font-size="12" fill="#3a4f93">跨进程请求 / SHM 广播下发</text>
+  <line x1="226" y1="68" x2="252" y2="68" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#rcf-arr-t)"/>
+  <text x="258" y="72" font-size="12" fill="#065f56">跨进程异步回传 / 流式推字</text>
+  <line x1="428" y1="68" x2="460" y2="68" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#rcf-arr-p)" marker-end="url(#rcf-arr-p)"/>
+  <text x="466" y="72" font-size="12" fill="#7a3a6a">卡间 HCCL / gloo 同步</text>
+  <rect x="618" y="61" width="12" height="14" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="636" y="72" font-size="12" fill="#936300">激活柱（进程执行窗口）</text>
+  <circle cx="794" cy="68" r="9" fill="#17211f"/>
+  <text x="794" y="72" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">n</text>
+  <text x="810" y="72" font-size="12" fill="#4d5652">七站编号（单卡 uni：③–⑤ 同住 EngineCore）</text>
+
+  <!-- ==================== LEFT PANEL: 7-STATION LADDER & LOG LANDMARKS (x=14..386) ==================== -->
+  <rect x="14" y="92" width="372" height="722" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="14" y="92" width="372" height="30" rx="9" fill="#ece9df"/>
+  <rect x="14" y="110" width="372" height="12" fill="#ece9df"/>
+  <line x1="14" y1="122" x2="386" y2="122" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="26" y="112" font-size="13.5" font-weight="700" fill="#17211f">(a) 七站入口、日志前缀与认站速查梯</text>
+
+  <!-- Log Prefix Reference Sub-Banner -->
+  <rect x="24" y="130" width="352" height="46" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1.1"/>
+  <text x="34" y="149" font-size="12" font-weight="700" fill="#17211f">日志前缀：(APIServer) / (EngineCore) / (Worker_TP*)</text>
+  <text x="34" y="167" font-size="12" fill="#4d5652">多 DP/EP 展开为 EngineCore_DP* 与 Worker_DP*_TP*_EP*</text>
+
+  <!-- Station 1 Card (y=184, h=74) -->
+  <rect x="24" y="184" width="352" height="74" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <circle cx="42" cy="206" r="11" fill="#087f73"/>
+  <text x="42" y="210.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="60" y="205" font-size="13" font-weight="700" fill="#065f56">入口 · API Server 前端入队</text>
+  <rect x="318" y="192" width="48" height="17" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="342" y="204.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">vllm</text>
+  <text x="60" y="226" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">serving.py · async_llm.py</text>
+  <text x="60" y="246" font-size="12" fill="#4d5652">套模板分词，本地登记输出队列与反分词器</text>
+
+  <!-- Station 2 Card (y=264, h=74) -->
+  <rect x="24" y="264" width="352" height="74" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <circle cx="42" cy="286" r="11" fill="#c78300"/>
+  <text x="42" y="290.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <text x="60" y="285" font-size="13" font-weight="700" fill="#936300">调度 · EngineCore 排步借块</text>
+  <rect x="302" y="272" width="64" height="17" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="334" y="284.5" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">vllm/补丁</text>
+  <text x="60" y="306" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">scheduler.py · kv_cache_manager</text>
+  <text x="60" y="326" font-size="12" fill="#4d5652">按预算排 SchedulerOutput 并分配空闲块</text>
+
+  <!-- Station 3 Card (y=344, h=88) -->
+  <rect x="24" y="344" width="352" height="88" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <circle cx="42" cy="368" r="11" fill="#4c65b6"/>
+  <text x="42" y="372.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+  <text x="60" y="367" font-size="13" font-weight="700" fill="#3a4f93">准备输入 · Worker 展平张量</text>
+  <rect x="310" y="354" width="56" height="17" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="338" y="366.5" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">ascend</text>
+  <text x="60" y="392" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">worker.py · model_runner_v1.py</text>
+  <text x="60" y="415" font-size="12" fill="#4d5652">同步 input_batch，_prepare_inputs 算槽位</text>
+
+  <!-- Station 4 Card (y=438, h=88) -->
+  <rect x="24" y="438" width="352" height="88" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <circle cx="42" cy="462" r="11" fill="#c78300"/>
+  <text x="42" y="466.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+  <text x="60" y="461" font-size="13" font-weight="700" fill="#936300">逐层前向 · 在 ③ 调用内完成</text>
+  <rect x="310" y="448" width="56" height="17" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="338" y="460.5" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">ascend</text>
+  <text x="60" y="486" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">_model_forward · compute_logits</text>
+  <text x="60" y="509" font-size="12" fill="#4d5652">ACL Graph / Eager 前向，logits 存单槽</text>
+
+  <!-- Station 5 Card (y=532, h=102) -->
+  <rect x="24" y="532" width="352" height="102" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <circle cx="42" cy="558" r="11" fill="#9a4b86"/>
+  <text x="42" y="562.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
+  <text x="60" y="557" font-size="13" font-weight="700" fill="#7a3a6a">采样与草拟 · 第二次 RPC 触发</text>
+  <rect x="310" y="544" width="56" height="17" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="338" y="556.5" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">ascend</text>
+  <text x="60" y="584" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">sample_tokens · _sample</text>
+  <text x="60" y="610" font-size="12" fill="#4d5652">取空 ExecuteModelState 采样并按需草拟</text>
+
+  <!-- Station 6 Card (y=640, h=80) -->
+  <rect x="24" y="640" width="352" height="80" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <circle cx="42" cy="662" r="11" fill="#4c65b6"/>
+  <text x="42" y="666.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">6</text>
+  <text x="60" y="661" font-size="13" font-weight="700" fill="#3a4f93">结果更新 · EngineCore 记账还块</text>
+  <rect x="318" y="648" width="48" height="17" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="342" y="660.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">vllm</text>
+  <text x="60" y="684" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">scheduler.py · update_from_output</text>
+  <text x="60" y="706" font-size="12" fill="#4d5652">追加新词、token 级判停并 _free_request 还块</text>
+
+  <!-- Station 7 Card (y=726, h=80) -->
+  <rect x="24" y="726" width="352" height="80" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <circle cx="42" cy="748" r="11" fill="#087f73"/>
+  <text x="42" y="752.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">7</text>
+  <text x="60" y="747" font-size="13" font-weight="700" fill="#065f56">返回与收尾 · API Server 推流</text>
+  <rect x="318" y="734" width="48" height="17" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="342" y="746.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">vllm</text>
+  <text x="60" y="770" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">output_processor.py · detokenizer</text>
+  <text x="60" y="792" font-size="12" fill="#4d5652">按 req_id 寻队列，增量反分词、判停止串推 SSE</text>
+
+  <!-- ==================== RIGHT PANEL: 4-ACTOR PROTOCOL SEQUENCE (x=398..1146) ==================== -->
+  <rect x="398" y="92" width="748" height="722" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="398" y="92" width="748" height="30" rx="9" fill="#ece9df"/>
+  <rect x="398" y="110" width="748" height="12" fill="#ece9df"/>
+  <line x1="398" y1="122" x2="1146" y2="122" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="410" y="112" font-size="13.5" font-weight="700" fill="#17211f">(b) 四角色跨进程协议时序（控制面 ZMQ / SHM 双 RPC 广播 + 数据面 NPU 前向采样）</text>
+
+  <!-- Actor Headers (y=130..176) -->
+  <rect x="436" y="130" width="156" height="46" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="514" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">API Server</text>
+  <text x="514" y="168" text-anchor="middle" font-size="12" fill="#4d5652">入口与 OutputProcessor</text>
+
+  <rect x="610" y="130" width="166" height="46" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="693" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">EngineCore</text>
+  <text x="693" y="168" text-anchor="middle" font-size="12" fill="#4d5652">Scheduler + Executor</text>
+
+  <rect x="794" y="130" width="166" height="46" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="877" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">NPUWorker (Rank 0)</text>
+  <text x="877" y="168" text-anchor="middle" font-size="12" fill="#4d5652">output_rank · MRV1</text>
+
+  <rect x="978" y="130" width="158" height="46" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="1057" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">其余 Worker 卡</text>
+  <text x="1057" y="168" text-anchor="middle" font-size="12" fill="#4d5652">同组广播 + HCCL</text>
+
+  <!-- 7 Numbered Phase Bands (Background Layer) -->
+  <rect x="404" y="184" width="734" height="74" rx="6" fill="#ddf4ef" fill-opacity="0.30" stroke="#087f73" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="418" cy="206" r="10.5" fill="#17211f"/>
+  <text x="418" y="210" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+
+  <rect x="404" y="264" width="734" height="74" rx="6" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="418" cy="286" r="10.5" fill="#17211f"/>
+  <text x="418" y="290" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+
+  <rect x="404" y="344" width="734" height="88" rx="6" fill="#e8edff" fill-opacity="0.32" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="418" cy="368" r="10.5" fill="#17211f"/>
+  <text x="418" y="372" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
+
+  <rect x="404" y="438" width="734" height="88" rx="6" fill="#fff4cf" fill-opacity="0.40" stroke="#c78300" stroke-opacity="0.40" stroke-width="1"/>
+  <circle cx="418" cy="462" r="10.5" fill="#17211f"/>
+  <text x="418" y="466" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
+
+  <rect x="404" y="532" width="734" height="102" rx="6" fill="#f7e7f2" fill-opacity="0.34" stroke="#9a4b86" stroke-opacity="0.38" stroke-width="1"/>
+  <circle cx="418" cy="558" r="10.5" fill="#17211f"/>
+  <text x="418" y="562" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
+
+  <rect x="404" y="640" width="734" height="80" rx="6" fill="#e8edff" fill-opacity="0.30" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
+  <circle cx="418" cy="662" r="10.5" fill="#17211f"/>
+  <text x="418" y="666" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">6</text>
+
+  <rect x="404" y="726" width="734" height="80" rx="6" fill="#ddf4ef" fill-opacity="0.40" stroke="#087f73" stroke-opacity="0.40" stroke-width="1"/>
+  <circle cx="418" cy="748" r="10.5" fill="#17211f"/>
+  <text x="418" y="752" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">7</text>
+
+  <!-- Vertical Lifelines -->
+  <line x1="514" y1="176" x2="514" y2="806" stroke="#087f73" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="693" y1="176" x2="693" y2="806" stroke="#c78300" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="877" y1="176" x2="877" y2="806" stroke="#4c65b6" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
+  <line x1="1057" y1="176" x2="1057" y2="806" stroke="#9a4b86" stroke-opacity="0.50" stroke-width="1.5" stroke-dasharray="5 5"/>
+
+  <!-- Colored Activation Bars -->
+  <!-- API Server: Phase 1 & Phase 7 -->
+  <rect x="508" y="190" width="12" height="58" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="508" y="732" width="12" height="66" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+
+  <!-- EngineCore: Phase 1->3 broadcast, Phase 5 broadcast/wait, Phase 6 update -->
+  <rect x="687" y="232" width="12" height="146" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="687" y="542" width="12" height="74" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="687" y="646" width="12" height="68" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+
+  <!-- Worker 0 (output_rank): Phase 3->4 (1st RPC), Phase 5 (2nd RPC) -->
+  <rect x="871" y="384" width="12" height="136" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="871" y="572" width="12" height="44" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+
+  <!-- Peer Workers: Phase 3->4 (1st RPC), Phase 5 (2nd RPC) -->
+  <rect x="1051" y="384" width="12" height="112" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="1051" y="572" width="12" height="28" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+
+  <!-- ==================== PHASE 1 MESSAGES ==================== -->
+  <rect x="526" y="188" width="156" height="24" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="604" y="204" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">add_request 登记队列</text>
+
+  <line x1="520" y1="238" x2="685" y2="238" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcf-arr-i)"/>
+  <text x="602" y="231" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">ZMQ ROUTER (msgpack)</text>
+  <text x="602" y="253" text-anchor="middle" font-size="12" fill="#4d5652">EngineCoreRequest</text>
+
+  <!-- ==================== PHASE 2 MESSAGES ==================== -->
+  <rect x="608" y="274" width="170" height="54" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <text x="693" y="295" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">Scheduler.schedule()</text>
+  <text x="693" y="315" text-anchor="middle" font-size="12" fill="#4d5652">排批 + allocate_slots 借块</text>
+
+  <rect x="792" y="282" width="338" height="38" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.1"/>
+  <text x="961" y="305" text-anchor="middle" font-size="12" fill="#4d5652">异步调度：batch_queue 未满（上限 2）优先抢跑下一圈</text>
+
+  <!-- ==================== PHASE 3 MESSAGES (1st RPC Broadcast Bus from EngineCore) ==================== -->
+  <path d="M699 369 H1057 V382" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcf-arr-i)"/>
+  <circle cx="877" cy="369" r="3.2" fill="#4c65b6"/>
+  <line x1="877" y1="369" x2="877" y2="382" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcf-arr-i)"/>
+  <text x="786" y="361" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">1st RPC: execute_model</text>
+  <text x="967" y="361" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">SHM 广播同一 SchedulerOutput</text>
+
+  <rect x="526" y="392" width="154" height="30" rx="5" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1.1" stroke-dasharray="4 3"/>
+  <text x="603" y="411" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">CPU 并行编语法掩码</text>
+
+  <rect x="796" y="394" width="162" height="28" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="877" y="412" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">_prepare_inputs 展平张量</text>
+
+  <rect x="978" y="394" width="154" height="28" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="1055" y="412" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">同卡展平 + 对齐步宽</text>
+
+  <!-- ==================== PHASE 4 MESSAGES (Forward inside 1st RPC) ==================== -->
+  <rect x="706" y="444" width="160" height="40" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="786" y="460" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">④ _model_forward</text>
+  <text x="786" y="477" text-anchor="middle" font-size="12" fill="#4d5652">compute_logits 存单槽</text>
+
+  <line x1="885" y1="464" x2="1049" y2="464" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#rcf-arr-p)" marker-end="url(#rcf-arr-p)"/>
+  <text x="967" y="456" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">HCCL (TP / MoE EP)</text>
+  <text x="967" y="480" text-anchor="middle" font-size="12" fill="#7a3a6a">步前 gloo 对齐步宽</text>
+
+  <line x1="871" y1="514" x2="701" y2="514" stroke="#087f73" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#rcf-arr-t)"/>
+  <text x="786" y="507" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">SHM 返回 None（logits 留卡）</text>
+
+  <!-- ==================== PHASE 5 MESSAGES (2nd RPC Broadcast Bus from EngineCore) ==================== -->
+  <path d="M699 557 H1057 V570" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcf-arr-i)"/>
+  <circle cx="877" cy="557" r="3.2" fill="#4c65b6"/>
+  <line x1="877" y1="557" x2="877" y2="570" stroke="#4c65b6" stroke-width="2" marker-end="url(#rcf-arr-i)"/>
+  <text x="786" y="549" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">2nd RPC: sample_tokens</text>
+  <text x="967" y="549" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">SHM 广播全组 + grammar_output</text>
+
+  <rect x="890" y="574" width="154" height="24" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="967" y="590" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">取空单槽 · 采样/草拟</text>
+
+  <line x1="871" y1="612" x2="701" y2="612" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#rcf-arr-t)"/>
+  <text x="786" y="605" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">SHM 响应（仅 output_rank）</text>
+  <text x="786" y="627" text-anchor="middle" font-size="12" fill="#4d5652">回传 ModelRunnerOutput</text>
+
+  <!-- ==================== PHASE 6 MESSAGES (Update & Loop) ==================== -->
+  <rect x="706" y="648" width="254" height="46" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="833" y="666" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">⑥ Scheduler.update_from_output</text>
+  <text x="833" y="685" text-anchor="middle" font-size="12" fill="#4d5652">追加、token 判停、_free_request 还块</text>
+
+  <rect x="974" y="648" width="156" height="46" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="1052" y="666" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">未完请求 → 下一圈</text>
+  <text x="1052" y="685" text-anchor="middle" font-size="12" fill="#4d5652">回第 ② 站继续排步</text>
+
+  <line x1="687" y1="710" x2="516" y2="710" stroke="#087f73" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#rcf-arr-t)"/>
+  <text x="602" y="704" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">ZMQ PULL · 每步新 token</text>
+
+  <!-- ==================== PHASE 7 MESSAGES (Detokenize & SSE) ==================== -->
+  <rect x="526" y="738" width="296" height="54" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="674" y="758" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">⑦ OutputProcessor.process_outputs</text>
+  <text x="674" y="779" text-anchor="middle" font-size="12" fill="#17211f">按 req_id 寻队列 · 反分词、判停止串推 SSE</text>
+
+  <rect x="832" y="738" width="298" height="54" rx="6" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="981" y="758" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">异步调度（max_concurrent_batches = 2）：</text>
+  <text x="981" y="779" text-anchor="middle" font-size="12" fill="#4d5652">第 ⑥ 站更新对应旧批，查日志须按步号配对</text>
+</svg>

@@ -1,0 +1,54 @@
+layout: figure
+id: rfork-identity-flow
+caption: 新实例 B 的每张卡按上游 main（9228f19e）顺序先建会话与算配置指纹，再搭空模型并按需完成布局转换，随后登记本卡空显存并绑定张量结构摘要合成身份配对键（seed_key），最后才带这把钥匙向协调器（Planner）申请防误删租约。建会话时若缺三项必填配置或严格参数非法，直接抛配置错误中止启动、不走回退；若是并行组未初始化、指纹冲突或登记显存失败，则先清理并退回硬盘默认加载（会话未建时回退后不当源实例）。向协调器查询有三种结果：借到租约就去拉清单直读；回 404 表示暂无可用源或名额已满；网络异常、状态码非法或响应头校验失败是没问成，后两种同样走回退读盘并在条件满足后登记成新源实例。
+size: [900, 430]
+items:
+  # 第一排：9228f19e 真实先后顺序
+  - { at: [20, 36], size: [196, 58], text: 建会话 · 算配置指纹, sub: 验三项必填 · 分片 · 指纹, tone: control, style: plain }
+  - { at: [242, 36], size: [172, 58], text: 搭空模型与布局, sub: 先开空位 · 按需后处理, tone: weight, style: faded }
+  - { at: [440, 36], size: [202, 58], text: 登记显存 · 算配对键, sub: 绑结构摘要 → 合成钥匙, tone: control, style: plain }
+  - { at: [668, 36], size: [212, 58], text: 向协调器申请租约, sub: 只带这把 64 位配对键, tone: control }
+  # 第二排：五类出口
+  - { at: [20, 186], size: [196, 60], text: 缺必填或非法配置, sub: 直接抛配置错误中止, tone: danger, style: solid }
+  - { at: [232, 186], size: [182, 60], text: 会话或登记报错, sub: 并行组未建 · 登记失败, tone: danger, style: plain }
+  - { at: [430, 186], size: [140, 60], text: 没问成, sub: 网络 · 异常响应, tone: danger, style: plain }
+  - { at: [586, 186], size: [140, 60], text: 协调器说没有, sub: 404：无源或满额, tone: control, style: plain }
+  - { at: [742, 186], size: [138, 60], text: 借到：拿租约, sub: 地址与租约齐全, tone: control }
+  # 第三排：最终后果
+  - { at: [20, 322], size: [196, 58], text: 直接中止启动, sub: 不静默退回硬盘加载, tone: danger, style: faded }
+  - { at: [232, 322], size: [494, 58], text: 先清理，再改从硬盘加载（启动不停）, sub: 会话未建不当源；登记失败或未借到回退后可当源, tone: control, style: faded }
+  - { at: [742, 322], size: [138, 58], text: 按地址直读权重, sub: 先取并核五门清单, tone: weight }
+links:
+  # 第一排顺序流
+  - { from: [216, 65], to: [242, 65], tone: control }
+  - { from: [414, 65], to: [440, 65], tone: control }
+  - { from: [642, 65], to: [668, 65], tone: control }
+  # 建会话出错分支：配置错直接中止；可恢复错进回退
+  - { from: [86, 94], to: [86, 186], tone: danger }
+  - { from: [176, 94], to: [286, 186], via: [[176, 126], [286, 126]], tone: danger, dashed: true }
+  # 登记显存失败：同样进会话/登记报错
+  - { from: [541, 94], to: [360, 186], via: [[541, 126], [360, 126]], tone: danger, dashed: true }
+  # 问协调器的三种结果
+  - { from: [811, 94], to: [811, 186], tone: control }
+  - { from: [760, 94], to: [656, 186], via: [[760, 148], [656, 148]], tone: control }
+  - { from: [760, 148], to: [500, 186], via: [[500, 148]], tone: danger, dashed: true }
+  # 第三排归宿
+  - { from: [118, 246], to: [118, 322], tone: danger }
+  - { from: [323, 246], to: [323, 322], tone: danger, dashed: true }
+  - { from: [500, 246], to: [500, 322], tone: danger, dashed: true }
+  - { from: [656, 246], to: [656, 322], tone: control }
+  - { from: [811, 246], to: [811, 322], tone: weight }
+texts:
+  - { at: [128, 288], text: 抛错中止, size: 13, tone: danger }
+  - { at: [332, 288], text: 打传输失败告警, size: 13, tone: danger }
+  - { at: [578, 288], text: 同打「未借到源实例」, anchor: middle, size: 13 }
+  - { at: [450, 410], text: 缺必填配置直接中止；仅可恢复错误与未借到走清理后硬盘加载, anchor: middle, note: true, size: 13 }
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L775-L848
+    symbols: [_ensure_rfork_session, initialize_model, register_destination, acquire_seed]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/session.py#L115-L143
+    symbols: [register_destination, bind_structural_digest, seed_key]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/planner_client.py#L97-L195
+    symbols: [seed_key, acquire_seed]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L880-L957
+    symbols: [_RForkSeedUnavailable, RForkConfigurationError, _start_rfork_seed_service]

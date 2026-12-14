@@ -1,0 +1,200 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 750" width="1160" height="750" role="img" aria-label="一条请求穿过 Transformer 整座模型七大站蓝图：顶部展示分词与嵌入入口、输出头与采样判停出口及自回归循环；中区展示重复层主干内的 RMSNorm、QKV 与 RoPE、GQA 与常驻 KV Cache、以及 Dense SwiGLU 与 MoE 替换点；底部汇总 Prefill 与 Decode 形状差异、Qwen3-8B 与 Qwen3-30B-A3B 静态规格与全站四幕导览" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>一条请求穿过 Transformer 整座模型七大站：张量形状、Dense/MoE 替换点与第一幕导览</title>
+  <desc>端到端展示大语言模型推理的七大站：站 1 主机分词与长度校验，站 2 Embedding 查表，进入 L 层重复主干（站 3 RMSNorm 与 QKV/RoPE，站 4 GQA 注意力与每层常驻 KV Cache 读写，站 5 Post-RMSNorm 与 Dense SwiGLU 或 Sparse MoE 前馈替换点），末层仅取末行进入站 6 Final Norm 与 lm_head 打分，再经站 7 采样与判停，未停时仅将新生成的 1 个 token 回送站 2 进入 Decode 循环。底部对照 Prefill/Decode 形状、Qwen3-8B 与 Qwen3-30B-A3B 静态维度及全站四幕学习地图。</desc>
+  <defs>
+    <marker id="ro-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="ro-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="ro-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <marker id="ro-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Two-Row Semantic Legend -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">一条请求穿过 Transformer 整座模型七大站：张量形状、Dense/MoE 替换点与导览</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">Qwen3-8B（Dense）vs Qwen3-30B-A3B（MoE）静态维度对照</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Module Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">主机侧分词 / 判停</text>
+  <rect x="242" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="264" y="53" font-size="12" fill="#3a4f93">词表查表 / 输出打分</text>
+  <rect x="404" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="426" y="53" font-size="12" fill="#936300">×L 重复层主干</text>
+  <rect x="530" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="552" y="53" font-size="12" fill="#065f56">常驻 HBM KV Cache</text>
+  <rect x="692" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="714" y="53" font-size="12" fill="#7a3a6a">Dense ↔ MoE 替换点</text>
+
+  <!-- Legend Row 2: Arrows (1:1 with defs) -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="69" x2="120" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
+  <text x="128" y="73" font-size="12" fill="#3a4f93">主干隐藏张量流 [M, H]</text>
+  <line x1="274" y1="69" x2="298" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#ro-arr-teal)"/>
+  <text x="306" y="73" font-size="12" fill="#065f56">每层写入 / 读取 KV Cache</text>
+  <line x1="472" y1="69" x2="500" y2="69" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#ro-arr-plum)" marker-end="url(#ro-arr-plum)"/>
+  <text x="508" y="73" font-size="12" fill="#7a3a6a">Dense 与 MoE 替换对照</text>
+  <line x1="664" y1="69" x2="688" y2="69" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ro-arr-amber)"/>
+  <text x="696" y="73" font-size="12" fill="#936300">自回归反馈（Decode M=1 回站 2）</text>
+
+  <!-- AUTOREGRESSIVE FEEDBACK RAIL (y=90..118) -->
+  <path d="M1009 118 V100 H359 V114" fill="none" stroke="#c78300" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ro-arr-amber)"/>
+  <rect x="492" y="90" width="384" height="20" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
+  <text x="684" y="104" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">自回归 Decode 循环：未命中停止符时仅送新 1 词回站 ②（M = 1）</text>
+
+  <!-- ROW A: ENTRY STATIONS 1-2 & EXIT STATIONS 6-7 (y=118..224) -->
+  <!-- Station 1 -->
+  <rect x="16" y="118" width="206" height="106" rx="8" fill="#ece9df" stroke="#66716d" stroke-width="1.5"/>
+  <rect x="166" y="125" width="46" height="17" rx="4" fill="#66716d"/>
+  <text x="189" y="137.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 1</text>
+  <text x="28" y="140" font-size="13" font-weight="700" fill="#17211f">① 分词与校验</text>
+  <text x="28" y="164" font-size="12" fill="#4d5652">文本 → token_ids</text>
+  <text x="28" y="186" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">Host: [P] / [1]</text>
+  <text x="28" y="210" font-size="12" fill="#3a4f93">导览：token.md</text>
+
+  <line x1="222" y1="171" x2="250" y2="171" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
+
+  <!-- Station 2 -->
+  <rect x="254" y="118" width="210" height="106" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <rect x="408" y="125" width="46" height="17" rx="4" fill="#4c65b6"/>
+  <text x="431" y="137.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 2</text>
+  <text x="266" y="140" font-size="13" font-weight="700" fill="#3a4f93">② Embedding</text>
+  <text x="266" y="164" font-size="12" fill="#4d5652">按号查表 E[151936, H]</text>
+  <text x="266" y="186" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">输出 [M, 4096/2048]</text>
+  <text x="266" y="210" font-size="12" fill="#3a4f93">导览：embedding.md</text>
+
+  <!-- Center Shape Callout -->
+  <rect x="480" y="130" width="112" height="82" rx="7" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="536" y="152" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">两轮行数 M</text>
+  <text x="536" y="176" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">Prefill: P</text>
+  <text x="536" y="198" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">Decode: 1</text>
+
+  <!-- Station 6 -->
+  <rect x="608" y="118" width="234" height="106" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <rect x="786" y="125" width="46" height="17" rx="4" fill="#4c65b6"/>
+  <text x="809" y="137.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 6</text>
+  <text x="620" y="140" font-size="13" font-weight="700" fill="#3a4f93">⑥ Norm + lm_head</text>
+  <text x="620" y="164" font-size="12" fill="#4d5652">仅取末行 [1, H] 乘 W_head</text>
+  <text x="620" y="186" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">logits [1, 151936]</text>
+  <text x="620" y="210" font-size="12" fill="#3a4f93">导览：lm-head.md</text>
+
+  <line x1="842" y1="171" x2="870" y2="171" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
+
+  <!-- Station 7 -->
+  <rect x="874" y="118" width="270" height="106" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="1088" y="125" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="1111" y="137.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 7</text>
+  <text x="886" y="140" font-size="13" font-weight="700" fill="#065f56">⑦ 采样选词与判停反分词</text>
+  <text x="886" y="164" font-size="12" fill="#17211f">Sampler 选号 → check_stop</text>
+  <text x="886" y="186" font-size="12" fill="#4d5652">停机返文字；未停进下轮 Decode</text>
+  <text x="886" y="210" font-size="12" fill="#065f56">导览：sampling.md</text>
+
+  <!-- VERTICAL BRIDGE ROW A <-> ROW B (y=224..260) -->
+  <line x1="359" y1="224" x2="359" y2="256" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#ro-arr-blue)"/>
+  <text x="372" y="246" font-size="12" font-weight="700" fill="#3a4f93">送入第 0 层 [M, H]</text>
+
+  <line x1="725" y1="260" x2="725" y2="228" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#ro-arr-blue)"/>
+  <text x="738" y="246" font-size="12" font-weight="700" fill="#3a4f93">末层末行 h_last [1, H]</text>
+
+  <!-- ROW B: xL REPEATED TRANSFORMER BLOCK (y=260..502) -->
+  <rect x="16" y="260" width="1128" height="242" rx="10" fill="#fff4cf" fill-opacity="0.22" stroke="#c78300" stroke-width="1.6" stroke-dasharray="6 4"/>
+  <text x="28" y="281" font-size="13.5" font-weight="700" fill="#936300">重复层主干（Qwen3-8B 共 L=36 层 · Qwen3-30B-A3B 共 L=48 层 · 含残差连接与每层 KV 读写）</text>
+
+  <!-- Station 3 -->
+  <rect x="28" y="294" width="246" height="110" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="218" y="301" width="46" height="17" rx="4" fill="#c78300"/>
+  <text x="241" y="313.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 3</text>
+  <text x="40" y="316" font-size="13" font-weight="700" fill="#936300">③ RMSNorm+QKV+RoPE</text>
+  <text x="40" y="340" font-size="12" fill="#17211f">归一化并投影出 Q、K、V</text>
+  <text x="40" y="362" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#4d5652">8B: 32Q/8KV · 30B: 32Q/4KV</text>
+  <text x="40" y="388" font-size="12" fill="#3a4f93">导览：matmul · rope.md</text>
+
+  <line x1="274" y1="349" x2="300" y2="349" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
+
+  <!-- Station 4 -->
+  <rect x="304" y="294" width="258" height="110" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="506" y="301" width="46" height="17" rx="4" fill="#087f73"/>
+  <text x="529" y="313.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 4</text>
+  <text x="316" y="316" font-size="13" font-weight="700" fill="#065f56">④ GQA 注意力 + O 投影</text>
+  <text x="316" y="340" font-size="12" fill="#17211f">因果掩码打分 + 加权汇总 V</text>
+  <text x="316" y="362" font-size="12" fill="#4d5652">O_proj 回 [M, H] + 残差相加</text>
+  <text x="316" y="388" font-size="12" fill="#065f56">导览：attention-qkv · gqa</text>
+
+  <line x1="562" y1="349" x2="588" y2="349" stroke="#4c65b6" stroke-width="2" marker-end="url(#ro-arr-blue)"/>
+
+  <!-- Bidirectional KV Arrows between Station 4 and KV Cache STATE -->
+  <line x1="392" y1="404" x2="392" y2="430" stroke="#087f73" stroke-width="2" marker-end="url(#ro-arr-teal)"/>
+  <text x="380" y="422" text-anchor="end" font-size="12" font-weight="700" fill="#065f56">写入新 K/V</text>
+  <line x1="472" y1="432" x2="472" y2="406" stroke="#087f73" stroke-width="2" marker-end="url(#ro-arr-teal)"/>
+  <text x="484" y="422" font-size="12" font-weight="700" fill="#065f56">通读历史</text>
+
+  <!-- Resident KV Cache STATE under Stations 3-4 -->
+  <rect x="28" y="432" width="534" height="56" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="488" y="439" width="64" height="17" rx="4" fill="#087f73"/>
+  <text x="520" y="451.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">常驻 KV</text>
+  <text x="40" y="453" font-size="12.5" font-weight="700" fill="#065f56">每层常驻 HBM：KV Cache（Prefill 写 P 格 · Decode 追 1 格读全量）</text>
+  <text x="40" y="476" font-size="12" fill="#4d5652">Qwen3-8B: 144 KiB/tok（36 层 8 KV 头） · Qwen3-30B-A3B: 96 KiB/tok（48 层 4 KV 头）</text>
+
+  <!-- Station 5 Split Box: Dense SwiGLU vs Sparse MoE -->
+  <rect x="592" y="294" width="538" height="194" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <rect x="1074" y="301" width="46" height="17" rx="4" fill="#9a4b86"/>
+  <text x="1097" y="313.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">站 5</text>
+  <text x="604" y="316" font-size="13" font-weight="700" fill="#7a3a6a">⑤ Post-RMSNorm + 前馈网络（Dense ↔ MoE 替换点）+ 残差</text>
+
+  <!-- 5A: Dense SwiGLU -->
+  <rect x="604" y="328" width="244" height="146" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="616" y="349" font-size="12.5" font-weight="700" fill="#3a4f93">Dense SwiGLU（Qwen3-8B）</text>
+  <text x="616" y="373" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">4096 → 12288 → 4096</text>
+  <text x="616" y="397" font-size="12" fill="#4d5652">• SiluAndMul 门控激活</text>
+  <text x="616" y="421" font-size="12" fill="#4d5652">• 单词激活全量 8.19B 参数</text>
+  <text x="616" y="454" font-size="12" font-weight="700" fill="#3a4f93">导览：mlp-residual-norm.md</text>
+
+  <line x1="850" y1="401" x2="872" y2="401" stroke="#9a4b86" stroke-width="2" stroke-dasharray="3 2" marker-start="url(#ro-arr-plum)" marker-end="url(#ro-arr-plum)"/>
+
+  <!-- 5B: Sparse MoE -->
+  <rect x="874" y="328" width="244" height="146" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="886" y="349" font-size="12.5" font-weight="700" fill="#7a3a6a">Sparse MoE（Qwen3-30B-A3B）</text>
+  <text x="886" y="373" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">Router 128 选 Top-8 专家</text>
+  <text x="886" y="397" font-size="12" fill="#4d5652">• 单专家 2048 → 768 → 2048</text>
+  <text x="886" y="421" font-size="12" fill="#4d5652">• 总参 30.53B · 仅激活 3.35B</text>
+  <text x="886" y="454" font-size="12" font-weight="700" fill="#7a3a6a">导览：expert-parallel.md</text>
+
+  <!-- ROW C: THREE SUMMARY / NAVIGATION CARDS (y=518..734) -->
+  <!-- Card C1: Prefill vs Decode Shapes -->
+  <rect x="16" y="518" width="370" height="216" rx="8" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-width="1.4"/>
+  <text x="30" y="542" font-size="13" font-weight="700" fill="#936300">Prefill vs Decode 张量形状与硬件瓶颈</text>
+  <text x="30" y="568" font-size="12" fill="#17211f">• Prefill（第 1 轮）：输入 [P, H] 一次并行算完</text>
+  <text x="30" y="592" font-size="12" fill="#4d5652">  写满 P 格 KV，仅取末行 h_last 当场选出首词</text>
+  <text x="30" y="616" font-size="12" fill="#936300">  算力受限（AI Core 吃满）→ 主导首字 TTFT</text>
+  <text x="30" y="646" font-size="12" fill="#17211f">• Decode（第 2+ 轮）：输入 [1, H] 逐词续跑</text>
+  <text x="30" y="670" font-size="12" fill="#4d5652">  搬整套权重 + 全量历史 KV → 主导 TPOT / ITL</text>
+  <text x="30" y="704" font-size="12" font-weight="700" fill="#8f3229">• 终态细节：KV 有效位置数 = 最终总词数 - 1</text>
+
+  <!-- Card C2: Real Qwen3 Static Specs -->
+  <rect x="398" y="518" width="370" height="216" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="412" y="542" font-size="13" font-weight="700" fill="#3a4f93">真实标尺对照（config.json 静态推导）</text>
+  <text x="412" y="568" font-size="12" fill="#17211f">• 首尾词表（不共享）：V = 151,936（8B 占 2.32 GiB）</text>
+  <text x="412" y="592" font-size="12" fill="#3a4f93">• Qwen3-8B（Dense）：L=36, H=4096, 32Q/8KV×128</text>
+  <text x="412" y="616" font-size="12" fill="#4d5652">  BF16 权重 15.26 GiB · KV 144.0 KiB/tok</text>
+  <text x="412" y="646" font-size="12" fill="#7a3a6a">• Qwen3-30B-A3B（MoE）：L=48, H=2048, 32Q/4KV</text>
+  <text x="412" y="670" font-size="12" fill="#8f3229">  显式 head_dim=128（非 H/n_q=64，防少算一半！）</text>
+  <text x="412" y="704" font-size="12" fill="#4d5652">  BF16 权重 56.87 GiB · 激活 3.35B · KV 96 KiB/tok</text>
+
+  <!-- Card C3: 4-Act Navigation + 910B3 Boundary -->
+  <rect x="780" y="518" width="364" height="216" rx="8" fill="#ddf4ef" fill-opacity="0.38" stroke="#087f73" stroke-width="1.4"/>
+  <text x="794" y="542" font-size="13" font-weight="700" fill="#065f56">全站四幕导览与 910B3 实测口径</text>
+  <text x="794" y="568" font-size="12" fill="#17211f">• 第一幕：token → embedding → attention → lm_head</text>
+  <text x="794" y="592" font-size="12" fill="#17211f">• 第二幕：request-journey → prefill → kv-cache</text>
+  <text x="794" y="616" font-size="12" fill="#17211f">• 第三幕：roofline → ai-core → quant → TP / EP</text>
+  <text x="794" y="640" font-size="12" fill="#17211f">• 第四幕：hf-model-anatomy → ascend-env-and-serve</text>
+  <text x="794" y="674" font-size="12" font-weight="700" fill="#065f56">• 910B3 实测：Qwen3-8B TP=1 权占 15.29 GiB</text>
+  <text x="794" y="704" font-size="12" fill="#4d5652">  可用 KV 36.29 GiB（单层逐站耗时暂无本站实测）</text>
+</svg>

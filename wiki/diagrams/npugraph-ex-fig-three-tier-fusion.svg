@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="三级编译开关门控流程图与静态核宽度档位筛选标尺" font-family="var(--font-sans)">
+  <title>图扩展后端 → 静态编译核 → 超级融合核两道门控流程与 2/4/8 静态编译档位筛选</title>
+  <desc>Hardware and graph-mode gate flowchart for the three-tier compilation switches (npugraph_ex, static_kernel, super_kernel; hardware capability NPUGRAPH_EX on A2/A3/A5 vs 310P warning fallback to False; ValidationError on dependency violation; FULL / FULL_DECODE_ONLY clearing splitting_ops vs NONE / PIECEWISE / FULL_AND_PIECEWISE resetting to False), dual-path pass consumption (npugraph_ex_compile with torchair fallback vs fusion_pass_compile local FX pass; v0.32.0rc+ MatmulReduceScatter), and static kernel visual bucket filter S_static selecting widths 2, 4, 8 out of 2, 4, 8, 16, 32 plus Super Kernel merging ACL static sub-kernels while skipping Triton kernel cache.</desc>
+  <defs>
+    <marker id="ng-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
+    </marker>
+    <marker id="ng-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="ng-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Section 1: 3-Tier Switch & Two Hard Gates -->
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">① 三级开关门控流程：硬件能力 → 依赖链校验 → 图模式复筛</text>
+  <text x="884" y="28" text-anchor="end" font-size="13.5" fill="#66716d">v0.30.0+ 开静态核省超级核时自动跟随</text>
+
+  <!-- Input Switch Stack -->
+  <rect x="16" y="48" width="184" height="122" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="108" y="72" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">用户三级配置</text>
+  <rect x="28" y="82" width="160" height="24" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="108" y="99" text-anchor="middle" font-size="13" fill="#065f56">图扩展后端（开）</text>
+  <rect x="28" y="110" width="160" height="24" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="108" y="127" text-anchor="middle" font-size="13" fill="#3a4f93">静态编译核（关）</text>
+  <rect x="28" y="138" width="160" height="24" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="108" y="155" text-anchor="middle" font-size="13" fill="#7a3a6a">超级融合核（关）</text>
+
+  <line x1="202" y1="109" x2="226" y2="109" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ng-arr-ink)"/>
+
+  <!-- Gate 1: Hardware Capability -->
+  <rect x="230" y="48" width="194" height="122" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="327" y="74" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">门控 1 · 硬件能力</text>
+  <text x="327" y="98" text-anchor="middle" font-size="13.5" fill="#17211f">芯片支持图扩展？</text>
+  <text x="327" y="124" text-anchor="middle" font-size="13" fill="#065f56">910B/910C/950：查依赖</text>
+  <text x="327" y="146" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">违超级 ≤ 静态 ≤ 图扩展</text>
+  <text x="327" y="164" text-anchor="middle" font-size="13" fill="#8f3229">→ 校验报错拒启</text>
+
+  <!-- Gate 1 Downward Exit: 310P -->
+  <line x1="327" y1="172" x2="327" y2="202" stroke="#b54237" stroke-width="1.6" marker-end="url(#ng-arr-red)"/>
+  <rect x="218" y="206" width="218" height="44" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="327" y="226" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">昇腾 310P（不支持）：不报错</text>
+  <text x="327" y="244" text-anchor="middle" font-size="13.5" fill="#4d5652">打告警 → 三项静默置关</text>
+
+  <line x1="426" y1="109" x2="452" y2="109" stroke="#087f73" stroke-width="1.7" marker-end="url(#ng-arr-teal)"/>
+
+  <!-- Gate 2: Graph Mode -->
+  <rect x="456" y="48" width="194" height="122" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="553" y="74" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">门控 2 · 纯整图档位</text>
+  <text x="553" y="98" text-anchor="middle" font-size="13.5" fill="#17211f">全图 / 纯解码整图？</text>
+  <text x="553" y="124" text-anchor="middle" font-size="13.5" fill="#065f56">是 → 清空切分算子列表</text>
+  <text x="553" y="148" text-anchor="middle" font-size="13.5" fill="#4d5652">保留三级有效开关</text>
+
+  <!-- Gate 2 Downward Exit: Non-Full -->
+  <line x1="553" y1="172" x2="553" y2="202" stroke="#b54237" stroke-width="1.6" marker-end="url(#ng-arr-red)"/>
+  <rect x="448" y="206" width="212" height="44" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="554" y="226" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">关闭 / 分段 / 混合整图</text>
+  <text x="554" y="244" text-anchor="middle" font-size="13" fill="#4d5652">v0.30 置关(v0.34+分段留)</text>
+
+  <line x1="652" y1="84" x2="670" y2="84" stroke="#087f73" stroke-width="1.7" marker-end="url(#ng-arr-teal)"/>
+  <line x1="652" y1="142" x2="670" y2="142" stroke="#4d5652" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ng-arr-ink)"/>
+
+  <!-- Dual-Path Output -->
+  <rect x="674" y="48" width="212" height="62" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="780" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">图扩展外部编译后端</text>
+  <text x="780" y="96" text-anchor="middle" font-size="13" fill="#4d5652">开：外部图后端（缺包自动退回）</text>
+
+  <rect x="674" y="118" width="212" height="62" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="780" y="144" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">本地图融合编译通道</text>
+  <text x="780" y="166" text-anchor="middle" font-size="13" fill="#4d5652">关：本地算子图改写（仍做融合）</text>
+
+  <!-- Dual-Path Registration Badge -->
+  <rect x="674" y="192" width="212" height="58" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="780" y="216" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">规则一次注册 · 双路消费</text>
+  <text x="780" y="237" text-anchor="middle" font-size="12" fill="#4d5652">v0.32.0rc+ 新增乘加归约散播融合</text>
+
+  <!-- Divider -->
+  <line x1="16" y1="274" x2="884" y2="274" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- Section 2: Static Kernel Bucket Filter (2/4/8 out of 2,4,8,16,32) -->
+  <text x="16" y="302" font-size="16" font-weight="700" fill="#17211f">② 静态核档位筛选器：只编译落入 [1+k, N×(1+k)] 闭区间的既有捕获宽</text>
+  <text x="16" y="324" font-size="13.5" fill="#66716d">示意配置：捕获表 {2, 4, 8, 16, 32}，最大并发 N = 4，草稿数 k = 1 → 闭区间 [1+1, 4×2] = [2, 8]（绝不补造表外新档）</text>
+
+  <!-- 5 Width Buckets -->
+  <rect x="16" y="346" width="118" height="64" rx="7" fill="#087f73" stroke="#065f56" stroke-width="1.5"/>
+  <text x="75" y="374" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">宽度 2</text>
+  <text x="75" y="398" text-anchor="middle" font-size="13.5" fill="#ddf4ef">✓ 静态编译</text>
+
+  <rect x="150" y="346" width="118" height="64" rx="7" fill="#087f73" stroke="#065f56" stroke-width="1.5"/>
+  <text x="209" y="374" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">宽度 4</text>
+  <text x="209" y="398" text-anchor="middle" font-size="13.5" fill="#ddf4ef">✓ 静态编译</text>
+
+  <rect x="284" y="346" width="118" height="64" rx="7" fill="#087f73" stroke="#065f56" stroke-width="1.5"/>
+  <text x="343" y="374" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">宽度 8</text>
+  <text x="343" y="398" text-anchor="middle" font-size="13.5" fill="#ddf4ef">✓ 静态编译</text>
+
+  <!-- Cutoff vertical dashed line -->
+  <line x1="418" y1="336" x2="418" y2="454" stroke="#b54237" stroke-width="1.8" stroke-dasharray="5 3"/>
+
+  <rect x="434" y="346" width="118" height="64" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="493" y="374" text-anchor="middle" font-size="16" font-weight="700" fill="#66716d">宽度 16</text>
+  <text x="493" y="398" text-anchor="middle" font-size="13.5" fill="#8f3229">✗ 超上界 8</text>
+
+  <rect x="568" y="346" width="118" height="64" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="627" y="374" text-anchor="middle" font-size="16" font-weight="700" fill="#66716d">宽度 32</text>
+  <text x="627" y="398" text-anchor="middle" font-size="13.5" fill="#8f3229">✗ 超上界 8</text>
+
+  <!-- Right callout: k=3 variation -->
+  <rect x="704" y="346" width="180" height="106" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="794" y="372" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">若草稿数改为 k=3</text>
+  <text x="794" y="396" text-anchor="middle" font-size="13.5" fill="#4d5652">k=3, N=4 → [4, 16]</text>
+  <text x="794" y="418" text-anchor="middle" font-size="13.5" fill="#3a4f93">筛出 {4, 8, 16} 三档</text>
+  <text x="794" y="440" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">（与实际接受数无关）</text>
+
+  <!-- Bracket below 2/4/8 -->
+  <path d="M 16 420 L 16 432 L 402 432 L 402 420" fill="none" stroke="#087f73" stroke-width="1.6"/>
+  <text x="209" y="452" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">筛选结果静态档位 = {2, 4, 8}（按节点分组协调分发安装）</text>
+
+  <!-- Bottom note -->
+  <rect x="16" y="474" width="868" height="52" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="30" y="497" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#7a3a6a">超级融合核（第 3 级）：</tspan>在计算图捕获期将已静态编译的子核二进制合为大核并按依赖插同步；</text>
+  <text x="30" y="517" font-size="13.5" fill="#4d5652">此路径刻意关闭原地改写以防算子回退主机引起拷贝；含自定义编译核时自动跳过编译缓存。</text>
+</svg>

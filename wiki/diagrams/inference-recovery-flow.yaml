@@ -1,0 +1,32 @@
+mode: native-svg
+id: inference-recovery-flow
+caption: >-
+  计划下线（优雅摘流）与突然故障的双路径恢复时序、探针状态码与回滚边界（v0.30.0 主基线）：左栏速查双场景判据、/health 与准入/退出码阶梯、流式半截输出二选一契约与四项恢复验收；右栏以 LB/编排控制面、API Server、EngineCore/Worker、监控探针四条生命线展开 SIGTERM 宽限摘流（timeout=0 立即 finish_requests 中止 vs timeout>0 拒新单并随 _free_request 排空退出）、迁移接管同步屏障，以及突然失联后的死信上报、/health 503 隔离、续传/退避重试分支与两级恢复里程碑（真实路由代表请求通过计回产能；积压清零且新窗口 SLO 达标宣告恢复闭环）。
+size: [1160, 790]
+pins:
+  - source: 'vllm@ced6857a:vllm/entrypoints/launchers/launcher.py#L138-L210'
+    symbols:
+      - handle_shutdown
+      - watchdog_loop
+      - terminate_if_errored
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L1484-L1577'
+    symbols:
+      - _handle_shutdown
+      - _reject_add_in_shutdown
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L1630-L1652'
+    symbols:
+      - _send_engine_dead
+      - ENGINE_CORE_DEAD
+      - EngineCoreReadyResponse
+  - source: 'vllm@ced6857a:vllm/entrypoints/serve/instrumentator/health.py#L22-L33'
+    symbols:
+      - health
+      - EngineDeadError
+  - source: 'vllm@ced6857a:vllm/v1/utils.py#L610-L662'
+    symbols:
+      - shutdown
+      - kill_process_tree
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2585'
+    symbols:
+      - finish_requests
+      - _free_request

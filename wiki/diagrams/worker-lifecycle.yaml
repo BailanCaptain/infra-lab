@@ -1,0 +1,34 @@
+mode: native-svg
+id: worker-lifecycle
+caption: >-
+  NPUWorker 六步冷启动双驱动时序与跨卡栅栏：WorkerProc 本地顺次驱动 ① 构造换补丁验卡型、② 绑卡拍快照与 HCCL 建组（栅栏 1）、③ 分片读盘与 ND→NZ 后处理（可选后台线程重叠首次 NZ 与 Triton 预热并在返回前 join）；EngineCore 广播驱动 ④ 多卡预算汇总取全局 min_num_blocks 并收缩富余卡（栅栏 2）、⑤ 切出物理 KV 池（清零元数据置睡眠池外）、⑥ 7 类预热后用 1−u 余量捕获 ACLGraph 并以 ATB 预热收尾；底部标注 NPUWorker310 五处硬件定制差异。
+size: [900, 636]
+pins:
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L123-L200"
+    symbols:
+      - NPUWorker
+      - adapt_patch
+      - register_ascend_customop
+      - check_ascend_device_type
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L391-L521"
+    symbols:
+      - _init_device
+      - init_device
+      - _init_worker_distributed_environment
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L854-L992"
+    symbols:
+      - load_model
+      - compile_or_warm_up_model
+      - capture_model
+      - _warm_up_atb
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1185-L1229"
+    symbols:
+      - initialize_from_config
+      - _init_kv_zero_meta
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/_310p/worker_310p.py#L34-L208"
+    symbols:
+      - NPUWorker310
+  - source: "vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L2617-L2774"
+    symbols:
+      - min_num_blocks
+      - get_kv_cache_configs

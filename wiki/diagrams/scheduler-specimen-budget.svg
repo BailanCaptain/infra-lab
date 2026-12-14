@@ -1,0 +1,195 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 734" width="1160" height="734" role="img" aria-label="vLLM V1 统一 Scheduler 单步闭环蓝图：顶部双行模块与通道图例；上层为 schedule() 双阶段排班（先 running 续跑与抢占循环、再 waiting 前缀查表借块）、A/B/C/D 20 位置预算示意条与常驻双队列/块池 STATE；中层为增量 SchedulerOutput 打包、Worker 执行与步末 update_from_output 销账还块；底层为昇腾 BalanceScheduler 透传、ascend_scheduler_config 退市辟谣、默认预算档位与四版演进基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>vLLM V1 统一 Scheduler 单步闭环蓝图：双阶段排班、增量同步与步末销账（v0.30.0 主基线）</title>
+  <desc>T1 架构蓝图：展示 EngineCore 进程内 Scheduler.schedule() 每步统一按「应算位置 − 已算位置」先续 running（缺块查连接器止损后抢占队尾退回 waiting）、再用余量接纳 waiting（full_isl 预检与前缀查表借块），辅以 A/B/C/D 20 位置预算分配示意；随后打包增量 SchedulerOutput（scheduled_new_reqs / scheduled_cached_reqs）广播至 Worker 执行，并在步末通过 update_from_output() 处理投机拒稿回退、停止判定与 _free_request 归还块池，底层汇总昇腾 BalanceScheduler、ascend_scheduler_config 退市辟谣、v0.30.0 默认档位与 v0.30.0 到 main 四版演进。</desc>
+  <defs>
+    <marker id="tb-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="tb-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="tb-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+    <marker id="tb-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Subtitle -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">vLLM V1 统一 Scheduler 单步闭环蓝图：双阶段排班、增量同步与步末销账（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">EngineCore 进程内运行 · 不分 prefill/decode · 统一算「应算 − 已算」</text>
+
+  <!-- Two-Row Semantic Legend Strip -->
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Row 1: Node Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">排班逻辑 / Worker 执行</text>
+  <rect x="268" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="290" y="53" font-size="12" fill="#936300">预算切分与增量输出</text>
+  <rect x="424" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="446" y="53" font-size="12" fill="#065f56">常驻队列与 KV 块池 STATE</text>
+  <rect x="616" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="638" y="53" font-size="12" fill="#7a3a6a">步末销账与归还块池</text>
+  <rect x="780" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="802" y="53" font-size="12" fill="#17211f">昇腾扩展与四版演进基座</text>
+
+  <!-- Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
+  <line x1="96" y1="69" x2="124" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#tb-arr-i)"/>
+  <text x="132" y="73" font-size="12" fill="#3a4f93">排班流转 / 增量清单广播 Worker</text>
+  <line x1="336" y1="69" x2="370" y2="69" stroke="#087f73" stroke-width="2" marker-start="url(#tb-arr-t)" marker-end="url(#tb-arr-t)"/>
+  <text x="378" y="73" font-size="12" fill="#065f56">读写双队列与整数块池 STATE</text>
+  <line x1="564" y1="69" x2="594" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#tb-arr-p)"/>
+  <text x="602" y="73" font-size="12" fill="#7a3a6a">步末回写进度与释放 KV 块</text>
+  <line x1="782" y1="69" x2="812" y2="69" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#tb-arr-r)"/>
+  <text x="820" y="73" font-size="12" fill="#8f3229">抢占回退 / 启动配置边界拦截</text>
+
+  <!-- ROW A: TWO-PHASE SCHEDULING AND 20-TOKEN BUDGET EXAMPLE (y=94..316) -->
+  <rect x="16" y="94" width="1128" height="222" rx="10" fill="#fff4cf" fill-opacity="0.26" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#936300">阶段 1–2：Scheduler.schedule() 双阶段排班（先 running 续跑与抢占循环 → 再 waiting 前缀查表借块）— 右：常驻账本 STATE</text>
+
+  <!-- Phase 1: running -->
+  <rect x="28" y="126" width="346" height="110" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="146" font-size="13.5" font-weight="700" fill="#17211f">① 先扫 running：续跑与后进先出抢占</text>
+  <text x="40" y="164" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">num_tokens_with_spec - num_computed</text>
+  <text x="40" y="183" font-size="12" fill="#4d5652">• 请求 A / B 各差 1 位置 → 先续 1 + 1 = 2</text>
+  <text x="40" y="201" font-size="12" fill="#4d5652">• 跨块边界调 allocate_slots 借新 KV 块</text>
+  <text x="40" y="219" font-size="12" fill="#8f3229">• 缺块先查连接器止损 → 抢占队尾退 waiting</text>
+
+  <line x1="374" y1="181" x2="400" y2="181" stroke="#4c65b6" stroke-width="2" marker-end="url(#tb-arr-i)"/>
+
+  <!-- Phase 2: waiting -->
+  <rect x="402" y="126" width="346" height="110" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="414" y="146" font-size="13.5" font-weight="700" fill="#17211f">② 再扫 waiting：前缀命中与余量接纳</text>
+  <text x="414" y="164" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">get_computed_blocks + allocate_slots</text>
+  <text x="414" y="183" font-size="12" fill="#4d5652">• 本步无抢占且未满 max_num_seqs 才准入</text>
+  <text x="414" y="201" font-size="12" fill="#4d5652">• full_isl 预检整句容积 → 仅借本步所需块</text>
+  <text x="414" y="219" font-size="12" fill="#8f3229">• 余 18 给 C（剩 9 下步），D 耗尽顺延不抢占</text>
+
+  <!-- Teaching 20-Token Budget Proportional Bar (y=248..304) -->
+  <rect x="28" y="248" width="720" height="56" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="40" y="267" font-size="12.5" font-weight="700" fill="#936300">教学示意：本步 20 位置预算分配（draft_slots = 0）</text>
+  <text x="736" y="267" text-anchor="end" font-size="12" fill="#66716d">先给 running 续差额，余量切给 waiting</text>
+
+  <rect x="40" y="274" width="38" height="22" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="59" y="289" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">A:1</text>
+
+  <rect x="82" y="274" width="38" height="22" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="101" y="289" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">B:1</text>
+
+  <rect x="124" y="274" width="380" height="22" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="314" y="289" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">C 拿走余量 18 位置（首段分块预填充）</text>
+
+  <rect x="514" y="274" width="222" height="22" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="625" y="289" text-anchor="middle" font-size="12" font-weight="600" fill="#8f3229">C 余 9 留给下步 · D 本步顺延</text>
+
+  <!-- Right Long-Lived STATE Zone (x=788..1132, w=344, y=124..304) -->
+  <rect x="788" y="124" width="344" height="180" rx="9" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-width="1.5"/>
+
+  <rect x="798" y="132" width="324" height="78" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1064" y="138" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1088" y="150.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="808" y="152" font-size="13" font-weight="700" fill="#065f56">双队列与请求状态账本</text>
+  <text x="808" y="171" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">running[] · waiting (FCFS/Prio)</text>
+  <text x="808" y="191" font-size="12" fill="#4d5652">记录已算进度、占位与抢占退回队首状态</text>
+
+  <rect x="798" y="218" width="324" height="78" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1064" y="224" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1088" y="236.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="808" y="238" font-size="13" font-weight="700" fill="#065f56">KV 块号管理器（仅存整数）</text>
+  <text x="808" y="257" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">KVCacheManager · BlockPool</text>
+  <text x="808" y="277" font-size="12" fill="#4d5652">按块借还与前缀哈希查表，不触碰设备显存</text>
+
+  <!-- Bidirectional connectors: Logic <-> STATE (36px wide) -->
+  <line x1="750" y1="172" x2="786" y2="172" stroke="#087f73" stroke-width="2" marker-start="url(#tb-arr-t)" marker-end="url(#tb-arr-t)"/>
+  <line x1="750" y1="258" x2="786" y2="258" stroke="#087f73" stroke-width="2" marker-start="url(#tb-arr-t)" marker-end="url(#tb-arr-t)"/>
+
+
+  <!-- BRIDGE BAND 1: SCHEDULE OUTPUT DOWN AND STEP UPDATE UP (y=316..372) -->
+  <!-- Left: Schedule Logic -> Card 3 (x=203) -->
+  <line x1="203" y1="316" x2="203" y2="370" stroke="#4c65b6" stroke-width="2" marker-end="url(#tb-arr-i)"/>
+  <rect x="63" y="333" width="280" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="203" y="347" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">产出增量 SchedulerOutput（先推进已算）</text>
+
+  <!-- Right: Card 5 update_from_output -> Right STATE (x=957) -->
+  <line x1="957" y1="372" x2="957" y2="318" stroke="#9a4b86" stroke-width="2" marker-end="url(#tb-arr-p)"/>
+  <rect x="813" y="334" width="288" height="20" rx="10" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
+  <text x="957" y="348" text-anchor="middle" font-size="12" font-weight="600" fill="#7a3a6a">步末回写进度 / 判停 / 释放 KV 块回池</text>
+
+  <!-- ROW B: INCREMENTAL SYNC, WORKER EXECUTION AND UPDATE_FROM_OUTPUT (y=372..576) -->
+  <rect x="16" y="372" width="1128" height="204" rx="10" fill="#eef1fb" fill-opacity="0.38" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="392" font-size="13.5" font-weight="700" fill="#3a4f93">阶段 3–4：增量差分同步至 Worker 执行，步末按 ModelRunnerOutput 统一销账、回退投机拒稿与归还物理块</text>
+
+  <!-- Card 3: SchedulerOutput -->
+  <rect x="28" y="406" width="350" height="156" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="40" y="427" font-size="13.5" font-weight="700" fill="#936300">③ 打包增量 SchedulerOutput</text>
+  <text x="40" y="446" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">scheduled_new / cached_reqs</text>
+  <text x="40" y="467" font-size="12" fill="#4d5652">• 新入传完整元数据，续跑传差分</text>
+  <text x="40" y="486" font-size="12" fill="#4d5652">• 恢复时 MRV1 走 cached，MRV2 走 new</text>
+  <text x="40" y="505" font-size="12" fill="#4d5652">• 附带 finished_req_ids / preempted 列表</text>
+  <text x="40" y="524" font-size="12" fill="#936300">• _update_after_schedule 提前前移已算</text>
+  <text x="40" y="543" font-size="12" fill="#4d5652">• 经 SHM 广播至各 NPUWorker 执行前向</text>
+
+  <line x1="378" y1="484" x2="403" y2="484" stroke="#4c65b6" stroke-width="2" marker-end="url(#tb-arr-i)"/>
+
+  <!-- Card 4: Worker Execution -->
+  <rect x="405" y="406" width="350" height="156" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="417" y="427" font-size="13.5" font-weight="700" fill="#3a4f93">④ Worker 侧前向与异步队列</text>
+  <text x="417" y="446" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">execute_model → sample_tokens</text>
+  <text x="417" y="467" font-size="12" fill="#4d5652">• Worker 按差分更新 InputBatch 与块表</text>
+  <text x="417" y="486" font-size="12" fill="#4d5652">• 决定是否命中 ACLGraph 静态图档位</text>
+  <text x="417" y="505" font-size="12" fill="#4d5652">• 采样输出 sampled_token_ids 回传核心</text>
+  <text x="417" y="524" font-size="12" fill="#3a4f93">• 异步调度下不等回传即提前排下一轮</text>
+  <text x="417" y="543" font-size="12" fill="#4d5652">• 附带 kv_connector_output 收发完工表</text>
+
+  <line x1="755" y1="484" x2="780" y2="484" stroke="#9a4b86" stroke-width="2" marker-end="url(#tb-arr-p)"/>
+
+  <!-- Card 5: update_from_output -->
+  <rect x="782" y="406" width="350" height="156" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="794" y="427" font-size="13.5" font-weight="700" fill="#7a3a6a">⑤ 步末销账、判停与归还块</text>
+  <text x="794" y="446" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">update_from_output()</text>
+  <text x="794" y="467" font-size="12" fill="#4d5652">• 投机拒稿回退 num_computed 与占位</text>
+  <text x="794" y="486" font-size="12" fill="#4d5652">• 判 EOS、停止 ID 和长度，前端判字符串</text>
+  <text x="794" y="505" font-size="12" fill="#4d5652">• 结束请求调 _free_request 归还块池</text>
+  <text x="794" y="524" font-size="12" fill="#7a3a6a">• 排空 defer_block_free / 处理失败 KV</text>
+  <text x="794" y="543" font-size="12" fill="#4d5652">• 汇总 EngineCoreOutputs 推回前端</text>
+
+  <!-- BRIDGE BAND 2: CONFIG GUARDRAILS (y=576..620) -->
+  <line x1="580" y1="576" x2="580" y2="618" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#tb-arr-r)"/>
+  <rect x="596" y="587" width="376" height="20" rx="10" fill="#ffffff" stroke="#b54237" stroke-width="1"/>
+  <text x="784" y="601" text-anchor="middle" font-size="12" font-weight="600" fill="#8f3229">配置越界 / 互斥选类 / 已退市旧键 → 启动期直接拦截</text>
+
+  <!-- ROW C: CROSS-CUTTING FOUNDATION LAYER (y=620..722) -->
+  <rect x="16" y="620" width="1128" height="102" rx="10" fill="#ece9df" fill-opacity="0.72" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="640" font-size="13.5" font-weight="700" fill="#17211f">横切基座层：昇腾包装与扩展选类、已退市旧键辟谣、双预算默认值与 v0.30.0 → main 演进</text>
+
+  <rect x="28" y="650" width="264" height="62" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="244" y="655" width="38" height="17" rx="4" fill="#087f73"/>
+  <text x="263" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
+  <text x="38" y="669" font-size="13" font-weight="700" fill="#065f56">BalanceScheduler 包装</text>
+  <text x="38" y="687" font-size="12" fill="#4d5652">默认关闭时 super().schedule() 透传</text>
+  <text x="38" y="703" font-size="12" fill="#4d5652">另提供 Recompute / SRF / BatchJob</text>
+
+  <rect x="308" y="650" width="264" height="62" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="524" y="655" width="38" height="17" rx="4" fill="#b54237"/>
+  <text x="543" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">辟谣</text>
+  <text x="318" y="669" font-size="13" font-weight="700" fill="#8f3229">旧调度配置键已退市</text>
+  <text x="318" y="687" font-size="12" fill="#4d5652">ascend_scheduler_config 已彻底移除</text>
+  <text x="318" y="703" font-size="12" fill="#4d5652">v0.34.0+ 同步移除 profiling_chunk</text>
+
+  <rect x="588" y="650" width="264" height="62" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="804" y="655" width="38" height="17" rx="4" fill="#c78300"/>
+  <text x="823" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">默认</text>
+  <text x="598" y="669" font-size="13" font-weight="700" fill="#936300">v0.30.0 常规 serve 档位</text>
+  <text x="598" y="687" font-size="12" fill="#4d5652">预算 2048 · 并发 256（离线 8192）</text>
+  <text x="598" y="703" font-size="12" fill="#4d5652">纯 decode 满载占 256/2048 = 12.5%</text>
+
+  <rect x="868" y="650" width="264" height="62" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="1084" y="655" width="38" height="17" rx="4" fill="#4c65b6"/>
+  <text x="1103" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="878" y="669" font-size="13" font-weight="700" fill="#3a4f93">v0.30.0 → main 演进</text>
+  <text x="878" y="687" font-size="12" fill="#4d5652">v0.32+ PAUSED_NEW 与自适应阈值</text>
+  <text x="878" y="703" font-size="12" fill="#4d5652">v0.34+ loads_only（main 移 local）</text>
+</svg>

@@ -1,0 +1,13 @@
+mode: native-svg
+id: netloader-guide-intuition
+caption: >-
+  NetLoader 启动期卡间点对点权重交接三阶段与异常回退分流：阶段 ① 供方实例从磁盘加载模型分片并监听 LISTEN_PORT；阶段 ② 新实例建同形状空位，经 TCP 握手后建 2 进程临时 HCCL 组复制权重；阶段 ③ 双方各自持有独立显存副本继续推理或初始化；阶段 ④ 区分两类失败边界——TCP 连接/注册失败时可从候选源 A 顺序试候选 B 直至耗尽才读盘，而已选定供方进入 HCCL 后接收失败则直接走 disk_fallback_loader_extra_config 回退默认加载路径。
+size: [900, 504]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/netloader.py#L102-L175'
+    symbols:
+      - ModelNetLoaderElastic
+      - INT8_CACHE
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/model_loader/netloader/netloader.py#L741-L765'
+    symbols:
+      - disk_fallback_loader_extra_config

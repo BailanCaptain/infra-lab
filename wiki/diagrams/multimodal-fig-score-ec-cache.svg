@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 490" width="900" height="490" role="img" aria-label="评分编码器缓存两级三态流转、评分公式以及卡上常驻池 20% 晋升门槛与 20% 预留水位标尺图">
+  <title>评分编码器缓存两级流转与卡上评分水位标尺</title>
+  <desc>上半部分展示 ViT 新算嵌入经 _cache_encoder_output() 异步 D2H 落入 pinned CPU 大池（cpu_encoder_cache，100,000 槽，pin_memory + non_blocking，score = (freq + clock) × cal_cost(s)，O(s²)）与请求存续期暂存的 tmp_encoder_cache（无活跃请求引用该 mm_hash 即删），二次命中经 should_promote() 在空槽足够或不含 clock 得分 ≥ promote_percentile=0.2 门槛时于当前 NPU 流经 non_blocking H2D 晋升至常驻池 encoder_cache（HBM），不足时由 evict_from_npu() 淘汰低分项；下半部分展示按 score 升序标尺、watermark=20% 预留水位、clock 每 64 次请求衰减（上限 15，Qwen3.5 L_vis=27/默认 32）及 Worker 侧 _process_encoder_cache_scheduler_output 由 torch.npu.Event 追踪拷贝完成与源缓冲寿命机制，原生 EncoderCacheManager 仅做 NPU 内 FIFO。</desc>
+  <defs>
+    <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73" />
+    </marker>
+    <marker id="arr-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#c78300" />
+    </marker>
+    <marker id="arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4c65b6" />
+    </marker>
+    <marker id="arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#b54237" />
+    </marker>
+    <marker id="arr-m" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#66716d" />
+    </marker>
+  </defs>
+
+  <!-- ================= TOP BAND: 3-State Flow ================= -->
+  <text x="20" y="28" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">1. 评分编码器缓存三态流转（主机池 · 临时槽 · 卡上常驻池）</text>
+
+  <!-- Node 1: ViT Fresh Encode -->
+  <rect x="20" y="54" width="130" height="106" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.6" />
+  <text x="85" y="82" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#936300">视觉首次编码</text>
+  <text x="85" y="112" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#17211f">缓存编码器输出</text>
+  <text x="85" y="142" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#66716d">未命中产新嵌入</text>
+
+  <!-- Arrow 1a: ViT -> Pinned CPU Cache -->
+  <path d="M 150 88 L 252 88" fill="none" stroke="#4c65b6" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arr-i)" />
+  <text x="203" y="79" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#3a4f93">异步卡到主机回传</text>
+
+  <!-- Arrow 1b: ViT -> tmp_encoder_cache -->
+  <path d="M 85 160 L 85 196 L 252 196" fill="none" stroke="#66716d" stroke-width="1.8" marker-end="url(#arr-m)" />
+  <text x="168" y="188" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">请求期暂存</text>
+
+  <!-- Node 2: Pinned CPU Cache Pool -->
+  <rect x="256" y="48" width="248" height="114" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6" />
+  <text x="380" y="72" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93">主机锁页大池（二级托底）</text>
+  <text x="380" y="95" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">默认 10 万槽 · 锁页非阻塞搬运</text>
+  <rect x="264" y="108" width="232" height="42" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2" />
+  <text x="380" y="126" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#17211f">得分 = (频次 + 时钟) × 计算代价</text>
+  <text x="380" y="144" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#4d5652">大图平方重算更贵，同热度得分高</text>
+
+  <!-- Node 2b: tmp_encoder_cache -->
+  <rect x="256" y="176" width="248" height="44" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4" />
+  <text x="380" y="196" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#4d5652">设备临时槽（请求期暂存）</text>
+  <text x="380" y="214" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#66716d">无活跃请求引用即删；缺项同步补拷</text>
+
+  <!-- Arrow 2 -> 3: should_promote -> NPU Resident Cache -->
+  <path d="M 504 96 L 622 96" fill="none" stroke="#087f73" stroke-width="2.2" marker-end="url(#arr-t)" />
+  <text x="565" y="84" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56">空槽足或达门槛</text>
+  <text x="565" y="114" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#065f56">当前流主机到卡搬入</text>
+
+  <!-- Fallback arrow CPU -> tmp_encoder_cache -->
+  <path d="M 380 162 L 380 174" fill="none" stroke="#66716d" stroke-width="1.6" stroke-dasharray="3 2" marker-end="url(#arr-m)" />
+
+  <!-- Node 3: NPU Resident Cache -->
+  <rect x="626" y="48" width="254" height="172" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.8" />
+  <text x="753" y="74" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#065f56">昇腾卡常驻池（编码器缓存）</text>
+  <text x="753" y="98" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#17211f">高频 + 高重算代价嵌入直驻显存</text>
+  <rect x="638" y="112" width="230" height="44" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2" />
+  <text x="753" y="131" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56">晋升门槛判定</text>
+  <text x="753" y="149" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">空槽足直晋；不足则得分 ≥ 门槛</text>
+  <rect x="638" y="164" width="230" height="44" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" />
+  <text x="753" y="183" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#8f3229">卡上批量淘汰腾挪</text>
+  <text x="753" y="201" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">淘汰低分项直至留出水位空槽</text>
+
+  <!-- Section Divider -->
+  <line x1="20" y1="238" x2="880" y2="238" stroke="#d8d8cf" stroke-width="1.5" />
+
+  <!-- ================= BOTTOM BAND: NPU HBM Score-Sorted Ruler & Event Strip ================= -->
+  <text x="20" y="264" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">2. 卡上可回收槽位按得分升序标尺：晋升分位门槛与预留水位</text>
+
+  <!-- Horizontal Sorted Bar (x=20..880, width=860) -->
+  <!-- Left 20% = 172px: Eviction / Promote Percentile Threshold -->
+  <rect x="20" y="298" width="172" height="52" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.6" />
+  <text x="106" y="320" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#8f3229">低分 0%–20%</text>
+  <text x="106" y="341" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#8f3229">优先淘汰区</text>
+
+  <!-- Next 20% = 172px: Watermark Headroom Target -->
+  <rect x="194" y="298" width="172" height="52" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6" stroke-dasharray="5 3" />
+  <text x="280" y="320" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#936300">预留水位 = 20%</text>
+  <text x="280" y="341" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">腾挪目标空槽余量</text>
+
+  <!-- Right 60% = 512px: High-Score Hot Resident Zone -->
+  <rect x="368" y="298" width="512" height="52" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6" />
+  <text x="624" y="320" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14.5" font-weight="700" fill="#065f56">高分热点常驻区（得分越高越靠右，稳定留守高带宽显存）</text>
+  <text x="624" y="341" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">时钟每 64 次请求衰减（上限 15）· 视觉层数默认 32（Qwen3.5 为 27）</text>
+
+  <!-- Vertical Threshold Pin at x=192 -->
+  <line x1="192" y1="278" x2="192" y2="366" stroke="#b54237" stroke-width="2.4" />
+  <text x="198" y="290" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#8f3229">▲ 晋升门槛 = 20%（得分 ≥ 门槛即晋升）</text>
+
+  <!-- Event Tracking Strip at bottom -->
+  <rect x="20" y="382" width="860" height="94" rx="8" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.3" />
+  <text x="34" y="404" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#17211f">工作进程拷贝护航（调度输出缓存处理）：</text>
+  <rect x="34" y="416" width="214" height="24" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2" />
+  <text x="141" y="433" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#3a4f93">当前流非阻塞异步拷贝</text>
+  <line x1="248" y1="428" x2="278" y2="428" stroke="#087f73" stroke-width="1.6" marker-end="url(#arr-t)" />
+  <rect x="282" y="416" width="194" height="24" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2" />
+  <text x="379" y="433" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#065f56">硬件事件追踪完成与释放</text>
+  <text x="34" y="463" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">拷贝在当前计算流排队，由硬件事件追踪完成与源缓冲寿命；默认单级缓存仅做卡内先进先出</text>
+</svg>

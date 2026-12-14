@@ -1,0 +1,50 @@
+pageId: kv-pool-range-debug-83e8b165addd
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  v0.30.0 尚未引入 `additional_config["kv_pool_range_debug"]`，由严格二值环境变量 `VLLM_ASCEND_KVPOOL_RANGE_DEBUG` 控制；v0.32.0rc 起移除该环境变量并正式迁入 `AscendConfig.kv_pool_range_debug=False`，同时分层埋点随目录重构迁至 `layerwise/kv_transfer.py`，v0.34.0 与 main 保持一致。
+matrix:
+  - aspect: 配置入口形式
+    cells:
+      releases/v0.30.0: "无 `AscendConfig` 字段；由 `envs.VLLM_ASCEND_KVPOOL_RANGE_DEBUG`（仅认 `0`/`1`）控制 [C1]"
+      releases/v0.32.0rc: "移除旧环境变量，引入 `AscendConfig.kv_pool_range_debug: bool = False` (`ascend_config.py:601`) [C4]"
+      releases/v0.34.0: "延续 `AscendConfig.kv_pool_range_debug: bool = False` (`ascend_config.py:682`)"
+      main: "同 `v0.34.0` (`ascend_config.py:682`)"
+  - aspect: Mooncake 整键埋点
+    cells:
+      releases/v0.30.0: "`mooncake_backend.py` 读取 `envs.VLLM_ASCEND_KVPOOL_RANGE_DEBUG` 输出 JSON"
+      releases/v0.32.0rc: "同文件改读 `get_ascend_config().kv_pool_range_debug` (`#L46-L62`)"
+      releases/v0.34.0: "延续 `get_ascend_config().kv_pool_range_debug` (`#L52-L68`)"
+      main: "同 `v0.34.0` (`#L52-L68`)"
+  - aspect: 分层区间与提交埋点
+    cells:
+      releases/v0.30.0: "`ascend_store/kv_transfer.py` 两处读取 `envs`"
+      releases/v0.32.0rc: "迁入 `ascend_store/layerwise/kv_transfer.py` 两处改读 `AscendConfig` [C6]"
+      releases/v0.34.0: "同 `v0.32.0rc` (`layerwise/kv_transfer.py#L34-L88`)"
+      main: "同 `v0.34.0` (`layerwise/kv_transfer.py#L34-L88`)"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，原有 `VLLM_ASCEND_KVPOOL_RANGE_DEBUG=1` 不再生效，须改为 `--additional-config '{"kv_pool_range_debug": true}'`；反之把新键写进标准 `v0.30.0` 会在启动校验阶段直接报错。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/envs.py#L83-L86"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L43-L59"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/kv_transfer.py#L47-L102"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L601"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L46-L62"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L682"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L52-L68"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L682"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L52-L68"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

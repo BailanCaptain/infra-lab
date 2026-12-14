@@ -1,0 +1,18 @@
+mode: native-svg
+id: request-overview-fig-transformer-blueprint
+caption: >-
+  一条请求穿过 Transformer 整座模型七大站全景蓝图：顶部展示主机分词与输入校验（站 1）、Embedding 查表（站 2）、Final Norm 与 lm_head 末行打分（站 6）、采样判停与反分词（站 7）及自回归 Decode（M=1）反馈闭环；中区展示 ×L 重复层主干内的 RMSNorm/QKV/RoPE（站 3）、GQA 注意力与常驻 HBM KV Cache 读写（站 4）及 Dense SwiGLU（Qwen3-8B）与 Sparse MoE（Qwen3-30B-A3B）替换点（站 5）；底部汇总 Prefill 与 Decode 形状差异、真实标尺静态维度与全站四幕导览。
+size: [1160, 750]
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L510-L575'
+    symbols: ['embedding', 'ParallelLMHead']
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/attention/attention.py#L485-L530'
+    symbols: ['forward', 'kv_cache']
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/layernorm.py#L37-L105'
+    symbols: ['RMSNorm']
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/activation.py#L116-L155'
+    symbols: ['SiluAndMul']
+  - source: 'vllm@ced6857a:vllm/v1/sample/sampler.py#L244-L304'
+    symbols: ['sample', 'greedy_sample']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2633-L2646'
+    symbols: ['logits_indices', 'compute_logits']

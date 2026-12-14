@@ -1,0 +1,39 @@
+pageId: combine-quant-mode-2a3f7cd47997
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  combine_quant_mode 在四版本窗口中保持完全一致的类型、白名单与四级优先级语义（Literal[0, 2, 3, 4] = 0，仅非融合 MC2CommImpl 的 token_combine 消费）。
+matrix:
+  - aspect: 字段类型与白名单校验
+    cells:
+      releases/v0.30.0: "`AscendConfig.combine_quant_mode: Literal[0, 2, 3, 4] = 0`（`ascend_config.py#L588`），拒收非法整数与字符串 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L612`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L691`）[C4]"
+      main: "同 `v0.34.0`（`ascend_config.py#L691`）"
+  - aspect: combine 侧四级优先级与消费路径
+    cells:
+      releases/v0.30.0: "非零 `combine_quant_mode` > 模型 `comm_quant_mode` > `W8A8MXFP` 自动 `4` > `0`（仅非融合 `MC2CommImpl`）"
+      releases/v0.32.0rc: "同 `v0.30.0`（`token_dispatcher.py#L290-L300`）"
+      releases/v0.34.0: "同 `v0.30.0`（`token_dispatcher.py#L294-L305`）"
+      main: "同 `v0.34.0`（`token_dispatcher.py#L294-L305`）"
+notes: |
+  ### 升级关注点
+  - 四版本均仅在非融合 MC2 路径读取本参数；若同时开启 `enable_fused_mc2=1/2/3`，本开关会被直接绕过。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L588"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L612"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/token_dispatcher.py#L288-L305"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L691"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/token_dispatcher.py#L292-L310"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L691"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/token_dispatcher.py#L292-L310"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

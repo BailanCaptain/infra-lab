@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 274" width="900" height="274" role="img" aria-label="动态分块流水线单步块长反解四步流水与四版本生命周期图" font-family="var(--font-sans)">
+  <title>动态分块流水线（CPP）：单步块长反解四步流水与 v0.30.0 → v0.34.0 / main 版本生命周期</title>
+  <desc>上半展示二次方程求正根、平滑与下限保护、向上凑整对齐、预算取小扣账四步流水（只截小不切大）；下半对照 v0.30.0 主基线保留增强与 v0.32.0rc 弃用至 v0.34.0 / main PR #21310 整体移除。</desc>
+  <defs>
+    <marker id="cpp-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/></marker>
+    <marker id="cpp-arr-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#66716d"/></marker>
+  </defs>
+
+  <text x="12" y="26" font-size="16" font-weight="700" fill="#17211f">单步块长反解四步流水（只截小、不切大）与四版本生命周期</text>
+  <line x1="12" y1="36" x2="888" y2="36" stroke="#b8bcb5" stroke-width="1.3"/>
+
+  <g stroke-width="1.4">
+    <rect x="12" y="48" width="212" height="96" rx="9" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="246" y="48" width="198" height="96" rx="9" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="466" y="48" width="196" height="96" rx="9" fill="#f7e7f2" stroke="#9a4b86"/>
+    <rect x="684" y="48" width="204" height="96" rx="9" fill="#ddf4ef" stroke="#087f73"/>
+  </g>
+  <g fill="none" stroke-width="2">
+    <path d="M 224 96 L 240 96" stroke="#66716d" marker-end="url(#cpp-arr-gray)"/>
+    <path d="M 444 96 L 460 96" stroke="#66716d" marker-end="url(#cpp-arr-gray)"/>
+    <path d="M 662 96 L 678 96" stroke="#087f73" marker-end="url(#cpp-arr-teal)"/>
+  </g>
+  <g font-size="14" font-weight="700">
+    <text x="24" y="72" fill="#3a4f93">1. 二次方程求正根</text>
+    <text x="258" y="72" fill="#936300">2. 平滑与下限保护</text>
+    <text x="478" y="72" fill="#7a3a6a">3. 向上凑整对齐</text>
+    <text x="696" y="72" fill="#065f56">4. 预算取小与扣账</text>
+  </g>
+  <g font-size="12.5" fill="#4d5652">
+    <text x="24" y="95" font-family="var(--font-mono)" fill="#3a4f93">ax²+(2aL+b)x = 目标 τ</text>
+    <text x="24" y="115">开机 1 热身 + 64 次试跑</text>
+    <text x="24" y="133">&lt;8 有效点退回固定切块</text>
+
+    <text x="258" y="95">按平滑系数 <tspan font-family="var(--font-mono)" fill="#936300">smooth_factor</tspan></text>
+    <text x="258" y="115">下限 <tspan font-family="var(--font-mono)" fill="#936300">min_chunk=4096</tspan></text>
+    <text x="258" y="133">避免块太碎压垮算子效率</text>
+
+    <text x="478" y="95">向上取整至整数倍：</text>
+    <text x="478" y="115" font-family="var(--font-mono)" fill="#7a3a6a">max(block_size, 64)</text>
+    <text x="478" y="133">粗粒度凑整会带回少量空等</text>
+
+    <text x="696" y="95" font-family="var(--font-mono)" fill="#065f56">min(x, 剩余 token 预算)</text>
+    <text x="696" y="115">只切小、不突破步预算上限</text>
+    <text x="696" y="133">解码只扣 token 预算</text>
+  </g>
+
+  <g stroke-width="1.4">
+    <rect x="12" y="160" width="430" height="102" rx="9" fill="#ece9df" stroke="#b8bcb5"/>
+    <rect x="458" y="160" width="430" height="102" rx="9" fill="#fff0e9" stroke="#b54237"/>
+  </g>
+  <text x="26" y="184" font-size="14.5" font-weight="700" fill="#17211f">v0.30.0（c09d3e20，主基线）：保留并升级</text>
+  <g font-size="12.5" fill="#4d5652">
+    <text x="26" y="207">• 非负拟合 a∑C(C+H)+b∑C+cN，N 为请求数</text>
+    <text x="26" y="228">• 新增 <tspan font-family="var(--font-mono)" fill="#3a4f93">ProfilingChunkAsyncScheduler</tspan>（二代运行器）</text>
+    <text x="26" y="249">• 须流水线 <tspan font-family="var(--font-mono)">PP &gt; 1</tspan>；与负载均衡 / 动态均衡 DyntraLB 互斥</text>
+  </g>
+  <text x="472" y="184" font-size="14.5" font-weight="700" fill="#8f3229">v0.32.0rc 日落弃用 → v0.34.0 / main 整体移除</text>
+  <g font-size="12.5" fill="#4d5652">
+    <text x="472" y="207">• v0.32.0rc 告警弃用（提案 RFC #21304），v0.34.0 彻底移除</text>
+    <text x="472" y="228">• 删除 <tspan font-family="var(--font-mono)">ProfilingChunkConfig</tspan>、预测器、调度器与补丁</text>
+    <text x="472" y="249">• 升级至 <tspan font-weight="700" fill="#8f3229">v0.34.0+</tspan> 不可再依赖 <tspan font-family="var(--font-mono)">profiling_chunk_config</tspan></text>
+  </g>
+</svg>

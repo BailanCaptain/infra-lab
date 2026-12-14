@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 460" width="900" height="460" role="img" aria-label="自回归注意力机制在读到她时回头对小红赋权 0.52 并屏蔽未来位置的比重分布与加权汇总" font-family="var(--font-sans)">
+<title>Attention 直觉：位置 7「她」回看上下文的归一化比重（∑ = 1.00）与因果边界</title>
+<desc>展示句子「小明把书借给小红，因为她……」中位置 7「她」向位置 0..7 分配注意力权重 0.18、0.02、0.05、0.08、0.52、0.01、0.04、0.10（总和 1.00），主要聚合位置 4「小红」（0.52），右侧位置 8+ 受因果掩码屏蔽不可见。</desc>
+<defs>
+  <marker id="ai-teal-lg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="ai-teal-sm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4d8f86"/>
+  </marker>
+</defs>
+
+<text x="18" y="30" font-size="15.5" font-weight="700" fill="#17211f">Attention 直觉：读到位置 7「她」时，按内容相关度回看前文并加权取回信息</text>
+
+<!-- Backward Attention Arcs from pos 7 (cx=741) to earlier tokens -->
+<path d="M 735 136 C 680 42, 510 42, 450 134" fill="none" stroke="#087f73" stroke-width="3.2" marker-end="url(#ai-teal-lg)"/>
+<rect x="524" y="48" width="166" height="26" rx="13" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="607" y="65.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">主指代回看 · 0.52</text>
+
+<path d="M 726 136 C 580 28, 220 28, 62 134" fill="none" stroke="#4d8f86" stroke-width="1.9" stroke-dasharray="6 3" marker-end="url(#ai-teal-sm)"/>
+<rect x="184" y="45" width="188" height="25" rx="12.5" fill="#fbfaf6" stroke="#4d8f86" stroke-width="1.1"/>
+<text x="278" y="62" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">次相关「小明」· 0.18</text>
+
+<path d="M 731 136 C 640 84, 430 84, 353 134" fill="none" stroke="#4d8f86" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ai-teal-sm)"/>
+<path d="M 758 136 C 780 94, 712 94, 734 134" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#ai-teal-sm)"/>
+<text x="798" y="114" text-anchor="middle" font-size="12" fill="#065f56">自身 0.10</text>
+
+<!-- 9 Token Cards (x = 18 + i*97, width = 88, height = 68) -->
+<g text-anchor="middle">
+  <!-- pos 0 -->
+  <rect x="18" y="138" width="88" height="68" rx="8" fill="#fbfaf6" stroke="#087f73" stroke-width="1.2"/>
+  <text x="62" y="160" font-family="var(--font-mono)" font-size="12" fill="#66716d">pos 0</text>
+  <text x="62" y="189" font-size="15" font-weight="700" fill="#17211f">小明</text>
+  <!-- pos 1 -->
+  <rect x="115" y="138" width="88" height="68" rx="8" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="159" y="160" font-family="var(--font-mono)" font-size="12" fill="#66716d">pos 1</text>
+  <text x="159" y="189" font-size="15" font-weight="700" fill="#17211f">把</text>
+  <!-- pos 2 -->
+  <rect x="212" y="138" width="88" height="68" rx="8" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="256" y="160" font-family="var(--font-mono)" font-size="12" fill="#66716d">pos 2</text>
+  <text x="256" y="189" font-size="15" font-weight="700" fill="#17211f">书</text>
+  <!-- pos 3 -->
+  <rect x="309" y="138" width="88" height="68" rx="8" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="353" y="160" font-family="var(--font-mono)" font-size="12" fill="#66716d">pos 3</text>
+  <text x="353" y="189" font-size="15" font-weight="700" fill="#17211f">借给</text>
+  <!-- pos 4 (Primary target) -->
+  <rect x="406" y="138" width="88" height="68" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.8"/>
+  <text x="450" y="160" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">pos 4</text>
+  <text x="450" y="189" font-size="15" font-weight="700" fill="#065f56">小红</text>
+  <!-- pos 5 -->
+  <rect x="503" y="138" width="88" height="68" rx="8" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="547" y="160" font-family="var(--font-mono)" font-size="12" fill="#66716d">pos 5</text>
+  <text x="547" y="189" font-size="15" font-weight="700" fill="#17211f">，</text>
+  <!-- pos 6 -->
+  <rect x="600" y="138" width="88" height="68" rx="8" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="644" y="160" font-family="var(--font-mono)" font-size="12" fill="#66716d">pos 6</text>
+  <text x="644" y="189" font-size="15" font-weight="700" fill="#17211f">因为</text>
+  <!-- pos 7 (Current Query Token) -->
+  <rect x="697" y="138" width="88" height="68" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.8"/>
+  <text x="741" y="160" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">pos 7 · Q</text>
+  <text x="741" y="189" font-size="15" font-weight="700" fill="#936300">她</text>
+  <!-- pos 8+ (Causal Masked Future) -->
+  <rect x="794" y="138" width="88" height="68" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="838" y="160" font-family="var(--font-mono)" font-size="12" fill="#66716d">pos 8+</text>
+  <text x="838" y="189" font-size="14" font-weight="700" fill="#66716d">……</text>
+</g>
+
+<!-- Weight Distribution Panel (Heatmap + Proportional Bars) -->
+<rect x="18" y="222" width="767" height="126" rx="9" fill="#fbfaf6" stroke="#087f73" stroke-width="1.2"/>
+<text x="32" y="245" font-size="12.5" font-weight="700" fill="#065f56">「她」(pos 7) 对可见位置 0..7 的注意力权重 α₇,ⱼ（归一化总和 ∑ = 1.00）</text>
+
+<!-- Proportional Bars (baseline y = 304, max height 52px for 0.52) -->
+<rect x="34" y="286" width="56" height="18" rx="2" fill="#7fd6c7"/>
+<rect x="131" y="301" width="56" height="3" rx="1.5" fill="#ccece6"/>
+<rect x="228" y="299" width="56" height="5" rx="2" fill="#b8efe4"/>
+<rect x="325" y="296" width="56" height="8" rx="2" fill="#9fe2d6"/>
+<rect x="422" y="252" width="56" height="52" rx="3" fill="#087f73"/>
+<rect x="519" y="302" width="56" height="2" rx="1" fill="#dcebe7"/>
+<rect x="616" y="300" width="56" height="4" rx="2" fill="#ccece6"/>
+<rect x="713" y="294" width="56" height="10" rx="2" fill="#9fe2d6"/>
+<line x1="28" y1="304" x2="775" y2="304" stroke="#b8bcb5" stroke-width="1.1"/>
+
+<!-- Numeric Heatmap Cells (width=82..88 -> use clean centered text per column at y=330) -->
+<g font-family="var(--font-mono)" font-size="13" font-weight="700" text-anchor="middle">
+  <text x="62" y="331" fill="#065f56">0.18</text>
+  <text x="159" y="331" fill="#66716d">0.02</text>
+  <text x="256" y="331" fill="#4d5652">0.05</text>
+  <text x="353" y="331" fill="#065f56">0.08</text>
+  <text x="450" y="331" fill="#065f56">0.52</text>
+  <text x="547" y="331" fill="#66716d">0.01</text>
+  <text x="644" y="331" fill="#66716d">0.04</text>
+  <text x="741" y="331" fill="#065f56">0.10</text>
+</g>
+
+<!-- Causal Boundary Card on Right (pos 8+) -->
+<rect x="794" y="222" width="88" height="126" rx="9" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="838" y="262" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">因果掩码</text>
+<text x="838" y="286" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#66716d">MASK</text>
+<text x="838" y="310" text-anchor="middle" font-size="12" fill="#66716d">未来词</text>
+<text x="838" y="331" text-anchor="middle" font-size="12" fill="#66716d">不可见</text>
+
+<!-- Bottom Weighted Aggregation Formula Card -->
+<rect x="18" y="364" width="864" height="80" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="450" y="391" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#065f56">o₇(她) = 0.52·v₄(小红) + 0.18·v₀(小明) + 0.10·v₇(她) + 0.08·v₃(借给) + 其余 4 项(0.12)</text>
+<text x="450" y="416" text-anchor="middle" font-size="12.5" fill="#17211f">一步直连任意前文位置（无需像 RNN 逐步传递冲淡），再经输出投影加回残差隐藏向量</text>
+<text x="450" y="435" text-anchor="middle" font-size="12" fill="#4d5652">代价：T 个位置两两打分随长度呈 T(T+1)/2 平方增长，生成阶段须将历史 K/V 驻留 KV cache</text>
+</svg>

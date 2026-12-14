@@ -1,0 +1,10 @@
+mode: native-svg
+id: rfork-fig-lease-window
+caption: >-
+  RFork 晚申请租约窗口对比：早期（v0.30.0 之前）先借后搭方案一启动就向协调器申请租约，使搭空模型、布局转换与显存登记全耗在 60 秒租约有效期内；上游 main（9228f19e）把上述本地准备与预登记全部移到申请租约之前，大幅压缩租约占用并让配对键携带真实张量结构摘要，代价是无可用源实例的首次冷启动须清理恢复进程全局状态并重建一遍模型。
+size: [900, 410]
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L747-L957
+    symbols: [register_destination, acquire_seed, transfer_from_seed, prepare_for_fallback]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L495-L560
+    symbols: [_reset_process_global_model_state]

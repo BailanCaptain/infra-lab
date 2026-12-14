@@ -1,0 +1,249 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 700" width="1160" height="700" role="img" aria-label="RFork 会话八状态可循环状态机与传完后并发协议时序：左侧展示全部八个 RForkLifecycleState 及 CLEANUP_REQUIRED 正常过渡与重入中枢，右侧展示启动线程、后台归还线程、Planner 与 Seed 心跳线程的四角色交互时序" font-family="var(--font-sans)">
+  <title>RFork 会话八状态可循环状态机与传完后借还租约/延期发布协议时序</title>
+  <desc>Dual-panel T2 diagram: left panel shows all 8 RForkLifecycleState states (INITIALIZED, REGISTERED, LEASED, TRANSFERRED, READY, SERVING, FINALIZED, and central CLEANUP_REQUIRED hub with verified reentry to INITIALIZED); right panel shows 4-actor vertical lifeline sequence after TRANSFERRED (Startup Thread returning model immediately on DEFERRED while Lease Release Thread performs lock-free /put_seed with RELEASED, RETRYABLE 3x30s to >=60s, and REJECTED branches).</desc>
+  <defs>
+    <marker id="lc-arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
+    </marker>
+    <marker id="lc-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="lc-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="lc-arr-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
+    </marker>
+    <marker id="lc-arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="lc-arr-r" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1160" height="700" fill="#fbfaf6"/>
+
+  <!-- Header -->
+  <text x="16" y="26" font-size="17" font-weight="700" fill="#17211f">RFork 会话八状态流转，以及权重传完后的「交模型 / 还租约」双线并行时序</text>
+  <text x="16" y="46" font-size="12.5" fill="#66716d">左栏看单张卡会话的八个状态与清理回环；右栏看传完权重后，启动主线程与后台还租约线程如何彻底解耦</text>
+
+  <!-- ==================== LEFT PANEL: 8-STATE CYCLIC STATE MACHINE ==================== -->
+  <rect x="14" y="60" width="444" height="628" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="14" y="60" width="444" height="30" rx="9" fill="#ece9df"/>
+  <rect x="14" y="78" width="444" height="12" fill="#ece9df"/>
+  <line x1="14" y1="90" x2="458" y2="90" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="28" y="80" font-size="13.5" font-weight="700" fill="#17211f">(a) 单卡会话的八状态循环（仅记录本机资源进度）</text>
+
+  <!-- Left Column: Borrow & Load Progression (States 1..4) -->
+  <!-- 1. INITIALIZED -->
+  <rect x="48" y="104" width="154" height="48" rx="6" fill="#ece9df" stroke="#66716d" stroke-width="1.4"/>
+  <text x="125" y="125" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#17211f">INITIALIZED</text>
+  <text x="125" y="144" text-anchor="middle" font-size="12" fill="#4d5652">① 已建立 / 已注销</text>
+
+  <line x1="125" y1="152" x2="125" y2="170" stroke="#4d5652" stroke-width="1.6" marker-end="url(#lc-arr-k)"/>
+
+  <!-- 2. REGISTERED -->
+  <rect x="48" y="172" width="154" height="48" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="125" y="193" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">REGISTERED</text>
+  <text x="125" y="212" text-anchor="middle" font-size="12" fill="#4d5652">② 预登记目的显存</text>
+
+  <line x1="125" y1="220" x2="125" y2="238" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#lc-arr-i)"/>
+
+  <!-- 3. LEASED -->
+  <rect x="48" y="240" width="154" height="48" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="125" y="261" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#936300">LEASED</text>
+  <text x="125" y="280" text-anchor="middle" font-size="12" fill="#4d5652">③ 已借租约 + 续租</text>
+
+  <line x1="125" y1="288" x2="125" y2="306" stroke="#c78300" stroke-width="1.6" marker-end="url(#lc-arr-a)"/>
+
+  <!-- 4. TRANSFERRED -->
+  <rect x="48" y="308" width="154" height="48" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="125" y="329" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#065f56">TRANSFERRED</text>
+  <text x="125" y="348" text-anchor="middle" font-size="12" fill="#065f56">④ 直读完成（分叉）</text>
+
+  <!-- Connector 4 -> 5 -->
+  <path d="M 202 332 L 236 332 L 236 196 L 284 196" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#lc-arr-t)"/>
+
+  <!-- Right Column: Seed & Shutdown Progression (States 5..7) -->
+  <!-- 5. READY -->
+  <rect x="288" y="172" width="154" height="48" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="365" y="193" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">READY</text>
+  <text x="365" y="212" text-anchor="middle" font-size="12" fill="#4d5652">⑤ 备好当源（可重登）</text>
+
+  <line x1="365" y1="220" x2="365" y2="238" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#lc-arr-p)"/>
+
+  <!-- 6. SERVING -->
+  <rect x="288" y="240" width="154" height="48" rx="6" fill="#9a4b86" stroke="#7a3a6a" stroke-width="1.5"/>
+  <text x="365" y="261" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#ffffff">SERVING</text>
+  <text x="365" y="280" text-anchor="middle" font-size="12" fill="#f7e7f2">⑥ 本地服务 + 心跳</text>
+
+  <line x1="365" y1="288" x2="365" y2="306" stroke="#4d5652" stroke-width="1.6" marker-end="url(#lc-arr-k)"/>
+
+  <!-- 7. FINALIZED -->
+  <rect x="288" y="308" width="154" height="48" rx="6" fill="#ece9df" stroke="#17211f" stroke-width="1.5"/>
+  <text x="365" y="329" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#17211f">FINALIZED</text>
+  <text x="365" y="348" text-anchor="middle" font-size="12" fill="#4d5652">⑦ 停服 + 引擎收尾</text>
+
+  <!-- Direct path note: fallback disk load can also enter READY -->
+  <path d="M 202 128 L 365 128 L 365 168" fill="none" stroke="#4c65b6" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#lc-arr-i)"/>
+  <text x="288" y="121" text-anchor="middle" font-size="12" fill="#3a4f93">磁盘默认加载直达 READY</text>
+
+  <!-- State 8 Hub: CLEANUP_REQUIRED -->
+  <rect x="48" y="406" width="394" height="114" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.7"/>
+  <text x="245" y="429" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">⑧ 待清理（CLEANUP_REQUIRED · 过渡与清理中枢）</text>
+  <text x="60" y="452" font-size="12" fill="#17211f">• 正常必经：开始登记显存、开始直读、读后重登、停源服务</text>
+  <text x="60" y="474" font-size="12" fill="#4d5652">• 异常切入：起服务失败、心跳被永久拒绝或本地服务退出</text>
+  <text x="60" y="496" font-size="12" font-weight="700" fill="#8f3229">• 单独停源服务不退回「就绪」；未清净则留此态保活显存</text>
+  <text x="60" y="513" font-size="12" fill="#66716d">（只要已登记显存注销成功，就会重入①「已建立」状态）</text>
+
+  <!-- Arrows into CLEANUP_REQUIRED -->
+  <path d="M 164 356 L 164 404" fill="none" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#lc-arr-r)"/>
+  <text x="158" y="388" text-anchor="end" font-size="12" fill="#8f3229">登记/读权必经</text>
+  <path d="M 326 288 L 326 300 L 266 300 L 266 404" fill="none" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#lc-arr-r)"/>
+  <text x="272" y="388" font-size="12" fill="#8f3229">心跳被拒/停服</text>
+
+  <!-- Reentry Loop Arrow along left corridor (x=28): CLEANUP_REQUIRED -> INITIALIZED -->
+  <path d="M 48 464 L 26 464 L 26 128 L 45 128" fill="none" stroke="#087f73" stroke-width="1.9" marker-end="url(#lc-arr-t)"/>
+  <rect x="18" y="362" width="60" height="22" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="48" y="377" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">注销重入</text>
+
+  <!-- Bottom State Machine Invariants (y=534..676) -->
+  <rect x="26" y="534" width="418" height="66" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="38" y="555" font-size="12.5" font-weight="700" fill="#065f56">回退双门与重入边界</text>
+  <text x="38" y="575" font-size="12" fill="#17211f">• 显存注销成功即回到「已建立」（即便后台仍在还旧租约）</text>
+  <text x="38" y="593" font-size="12" fill="#4d5652">• 必须同时满足「服务已停」且「显存已注销」才放行回退读盘</text>
+
+  <rect x="26" y="608" width="418" height="68" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="38" y="629" font-size="12.5" font-weight="700" fill="#17211f">终态与语义分界</text>
+  <text x="38" y="649" font-size="12" fill="#4d5652">• 无有效期旧租约未还仍可引擎收尾（但关停返回 False）</text>
+  <text x="38" y="667" font-size="12" fill="#4d5652">• 「就绪 / 服务中」仅代表当源进度，不等价整个接口就绪</text>
+
+  <!-- ==================== RIGHT PANEL: POST-TRANSFERRED PROTOCOL SEQUENCE ==================== -->
+  <rect x="472" y="60" width="674" height="628" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="472" y="60" width="674" height="30" rx="9" fill="#ece9df"/>
+  <rect x="472" y="78" width="674" height="12" fill="#ece9df"/>
+  <line x1="472" y1="90" x2="1146" y2="90" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="486" y="80" font-size="13.5" font-weight="700" fill="#17211f">(b) 权重传完后的并发时序：模型立刻交回，后台还清租约才挂牌当源</text>
+
+  <!-- 4 Actor Headers (y=102..148) -->
+  <rect x="480" y="102" width="112" height="46" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="536" y="122" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">启动主线程</text>
+  <text x="536" y="140" text-anchor="middle" font-size="12" fill="#4d5652">模型加载主线</text>
+
+  <rect x="676" y="102" width="128" height="46" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="740" y="122" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">后台还租约线程</text>
+  <text x="740" y="140" text-anchor="middle" font-size="12" fill="#4d5652">1 张租约 1 条线程</text>
+
+  <rect x="854" y="102" width="122" height="46" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="915" y="122" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">协调器</text>
+  <text x="915" y="140" text-anchor="middle" font-size="12" fill="#4d5652">还租 / 登记名册</text>
+
+  <rect x="1008" y="102" width="130" height="46" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="1073" y="122" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">本地源服务 / 心跳</text>
+  <text x="1073" y="140" text-anchor="middle" font-size="12" fill="#4d5652">对外供源 · 报活</text>
+
+  <!-- Vertical Lifelines -->
+  <line x1="536" y1="148" x2="536" y2="676" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+  <line x1="740" y1="148" x2="740" y2="676" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+  <line x1="915" y1="148" x2="915" y2="676" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+  <line x1="1073" y1="148" x2="1073" y2="676" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 5"/>
+
+  <!-- PHASE 1: Post-Transfer Fork & DEFERRED Return (y=158..276) -->
+  <rect x="480" y="158" width="658" height="118" rx="6" fill="#ddf4ef" fill-opacity="0.45" stroke="#087f73" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="490" y="177" font-size="12.5" font-weight="700" fill="#065f56">① 传完即分叉：启动主线程绝不等网络归还，记下「延期挂牌」后立刻交回模型</text>
+
+  <rect x="530" y="194" width="12" height="72" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="734" y="194" width="12" height="72" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+
+  <line x1="542" y1="202" x2="732" y2="202" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#lc-arr-p)"/>
+  <text x="637" y="195" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">停续租 · 起后台归还线程</text>
+
+  <rect x="484" y="212" width="244" height="56" rx="5" fill="#087f73" stroke="#065f56" stroke-width="1.2"/>
+  <text x="606" y="233" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">收尾 / 推理态 → 尝试挂牌当源</text>
+  <text x="606" y="254" text-anchor="middle" font-size="12" fill="#ddf4ef">旧租约未还先记延期，立刻交模型</text>
+
+  <rect x="756" y="212" width="374" height="56" rx="5" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="943" y="233" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">启动推进（建 KV 池 / 录图）与后台归还彻底解耦</text>
+  <text x="943" y="254" text-anchor="middle" font-size="12" fill="#4d5652">无论挂牌已启动、延期或失败，都照常交回模型推理</text>
+
+  <!-- PHASE 2: Lock-free /put_seed & LeaseReleaseResult 3-way Fork (y=284..526) -->
+  <rect x="480" y="284" width="658" height="242" rx="6" fill="#fff4cf" fill-opacity="0.38" stroke="#c78300" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="490" y="303" font-size="12.5" font-weight="700" fill="#936300">② 放开会话锁发归还请求（/put_seed）：按三种结果决定后续动作</text>
+
+  <rect x="734" y="318" width="12" height="198" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <rect x="909" y="320" width="12" height="20" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+
+  <!-- Lock protocol note on left -->
+  <rect x="488" y="314" width="234" height="44" rx="5" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="605" y="332" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">锁外网络请求（每轮三步）</text>
+  <text x="605" y="350" text-anchor="middle" font-size="12" fill="#4d5652">加锁取租 → 放锁发请求 → 回锁核对</text>
+
+  <!-- Call arrow /put_seed -->
+  <line x1="746" y1="328" x2="907" y2="328" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#lc-arr-i)"/>
+  <text x="826" y="321" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">归还租约 /put_seed</text>
+
+  <!-- Left retry & rejection policy card -->
+  <rect x="488" y="368" width="234" height="146" rx="6" fill="#fbfaf6" stroke="#c78300" stroke-width="1.2"/>
+  <text x="500" y="390" font-size="12.5" font-weight="700" fill="#936300">先快后慢重试与永久拒绝边界</text>
+  <text x="500" y="413" font-size="12" fill="#17211f">• 快试默认 3 次（首试立即 + 2×30 秒）</text>
+  <text x="500" y="435" font-size="12" fill="#17211f">• 超次自动降频，至少隔 60 秒慢试</text>
+  <text x="500" y="456" font-size="12" fill="#4d5652">• 慢试期间不会放弃「延期挂牌」</text>
+  <text x="500" y="482" font-size="12" fill="#8f3229">• 永久拒绝后显存保活至退出，且阻</text>
+  <text x="500" y="502" font-size="12" fill="#8f3229">  止同一会话再次向协调器发起借用</text>
+
+  <!-- Branch A: RELEASED -->
+  <rect x="752" y="346" width="380" height="52" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="909" y="364" width="12" height="22" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <line x1="907" y1="376" x2="748" y2="376" stroke="#087f73" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#lc-arr-t)"/>
+  <text x="828" y="369" text-anchor="middle" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#065f56">200 / 404</text>
+  <text x="928" y="368" font-size="12.5" font-weight="700" fill="#065f56">已归还：清空租约</text>
+  <text x="928" y="388" font-size="12" fill="#4d5652">原地补办延期挂牌 ↓（404 不证按时）</text>
+
+  <!-- Branch B: RETRYABLE -->
+  <rect x="752" y="406" width="380" height="52" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="909" y="424" width="12" height="22" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <line x1="907" y1="436" x2="748" y2="436" stroke="#c78300" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#lc-arr-a)"/>
+  <text x="828" y="429" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">408/429/5xx/网错</text>
+  <text x="928" y="428" font-size="12.5" font-weight="700" fill="#936300">暂态可重试：3 次快试 → ≥60 秒</text>
+  <text x="928" y="448" font-size="12" fill="#4d5652">保持延期挂牌不取消，持续后台重试</text>
+
+  <!-- Branch C: REJECTED -->
+  <rect x="752" y="466" width="380" height="52" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <rect x="909" y="484" width="12" height="22" rx="2" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <line x1="907" y1="496" x2="748" y2="496" stroke="#b54237" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#lc-arr-r)"/>
+  <text x="828" y="489" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">400 / 3xx / 异常</text>
+  <text x="928" y="488" font-size="12.5" font-weight="700" fill="#8f3229">永久拒绝：停试并取消延期</text>
+  <text x="928" y="508" font-size="12" fill="#8f3229">不再挂牌当源，本机照常推理</text>
+
+  <!-- PHASE 3: Deferred Promotion to SERVING & Heartbeat (y=534..678) -->
+  <rect x="480" y="534" width="658" height="144" rx="6" fill="#f7e7f2" fill-opacity="0.48" stroke="#9a4b86" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="490" y="553" font-size="12.5" font-weight="700" fill="#7a3a6a">③ 延期转正进入「服务中」与心跳保活（由还租约线程原地补办，非启动线程回头做）</text>
+
+  <rect x="734" y="564" width="12" height="36" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <rect x="1067" y="568" width="12" height="98" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+
+  <!-- Left note on SERVING semantics -->
+  <rect x="488" y="568" width="234" height="100" rx="6" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="500" y="589" font-size="12.5" font-weight="700" fill="#7a3a6a">「服务中」与心跳边界</text>
+  <text x="500" y="611" font-size="12" fill="#17211f">• 首次上报遇暂态错也先入「服</text>
+  <text x="500" y="629" font-size="12" fill="#17211f">  务中」，交由后续心跳补报</text>
+  <text x="500" y="649" font-size="12" fill="#8f3229">• 心跳被拒或本地服务退出</text>
+  <text x="500" y="665" font-size="12" fill="#8f3229">  → 切回「待清理」状态</text>
+
+  <!-- Arrow: Lease Release Thread starts Seed Server -->
+  <line x1="746" y1="582" x2="1065" y2="582" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#lc-arr-p)"/>
+  <rect x="760" y="564" width="290" height="20" rx="4" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1"/>
+  <text x="905" y="578" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">归还线程原地补办：起本地源服务</text>
+
+  <!-- Arrow: First /add_seed -->
+  <line x1="1065" y1="612" x2="921" y2="612" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#lc-arr-i)"/>
+  <text x="993" y="605" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">首次挂牌 /add_seed</text>
+
+  <!-- Arrow: Periodic heartbeat after waiting 1 full interval -->
+  <line x1="1065" y1="642" x2="921" y2="642" stroke="#c78300" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#lc-arr-a)"/>
+  <text x="993" y="635" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">等满间隔后周期心跳</text>
+
+  <rect x="752" y="648" width="310" height="24" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="907" y="664" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">进入候选池：B 现可作为新源实例对外借出权重</text>
+</svg>

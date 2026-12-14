@@ -1,0 +1,38 @@
+pageId: expert-placement-path-0a04e2307bf9
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  v0.30.0 与 v0.32.0rc 使用旧版 `expert_map_path` / `expert_map_record_path`，无 `expert_placement_path`；v0.34.0 起在收口后的 `EplbConfig` 中引入统一的 `expert_placement_path`（兼顾动态最优快照导出与静态落位导入），main 保持一致。
+matrix:
+  - aspect: 快照路径配置入口
+    cells:
+      releases/v0.30.0: "无此字段；旧版使用 `expert_map_path` 与 `expert_map_record_path` [C1]"
+      releases/v0.32.0rc: "无此字段；延续旧版映射路径键 [C2]"
+      releases/v0.34.0: "新增 `EplbConfig.expert_placement_path: str | None = None` (`#L299`)，由 `validate_expert_placement_path` 严格校验 `.json` 路径 [C3]"
+      main: "同 `v0.34.0`（`#L298`），保持相同的 `.json` 校验与双语义导出/导入逻辑 [C5]"
+  - aspect: 动态导出与静态广播导入
+    cells:
+      releases/v0.30.0: "—"
+      releases/v0.32.0rc: "—"
+      releases/v0.34.0: "动态模式在全局 Rank 0 原子导出峰均比新低布局；静态模式由 Rank 0 读取 `version: 1` 快照沿 PP/EP 广播并在加载期直接落位 [C4]"
+      main: "同 `v0.34.0` [C6]"
+notes: |
+  ### 升级关注点
+  - 升级至 `v0.34.0+` 后，旧版 `expert_map_path` / `expert_map_record_path` 会被平台层过滤忽略，请切换至 `expert_placement_path` 与 `mode`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L276-L315"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L283-L320"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L280-L310"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1315-L1335"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L279-L309"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1386-L1404"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

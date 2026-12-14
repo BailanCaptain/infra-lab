@@ -1,0 +1,61 @@
+pageId: glm-5-3-flash-parallel-comm
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  双机 16 卡 GLM-5.3-Flash 的 TP8/DP2/EP16 基本拓扑语义在四版本间延续；v0.30.0 起 MoE 选路收敛为四族硬件动态 select_moe_comm_method，DP 全局停机同步步距由 32 改为可配默认 16，细粒度 TP 改绑 oproj/mlp 并增图步宽清零守卫，且正式版引入 KVPP（仍拒混合模型）；v0.32.0rc–main 陆续移除 CPP（profiling_chunk_config）、扩展 KDA PCP 与细粒度 qkv_iproj_tensor_parallel_size，并在 v0.34.0+ 放开 KPool 索引器 PCP 行分片。
+matrix:
+  - aspect: MoE 通信选路与动态容量门槛
+    cells:
+      releases/v0.30.0: "`select_moe_comm_method` 按四族硬件画像动态选路，A2 以专家密度 + `mc2_tokens_capacity` 判 `MC2` / `ALLGATHER`（LoRA+EP 走 `ALLTOALL`）[C2]"
+      releases/v0.32.0rc: "延续四族硬件选路与 `mc2_tokens_capacity` 动态容量判据"
+      releases/v0.34.0: "延续四族硬件选路，扩展 `FUSED_MC2` / `ALLTOALL` 分支与量化通信覆盖 [C10]"
+      main: "同 `v0.34.0`，延续统一 `select_moe_comm_method` 架构"
+  - aspect: HCCL 缓冲域与 DP 同步/均衡调度
+    cells:
+      releases/v0.30.0: "`parallel_state.py` 新增 `sleep_lifecycle_anchor=1M`、`edp=200M`；DP 同步步距 `dp_sync_interval` 默认 `16`；删 `VLLM_ASCEND_BALANCE_SCHEDULING` 环境变量并令 `BalanceScheduling` 与 `DyntraLB` 互斥 [C1]"
+      releases/v0.32.0rc: "延续 `dp_sync_interval=16` 与 `scheduler_config.enable_balance_scheduling` 校验"
+      releases/v0.34.0: "移除 `profiling_chunk_config`（CPP）；扩展 `etp` 通信域与 `quantized_all_reduce_config`（与 SP 互斥自动关闭）[C9]"
+      main: "同 `v0.34.0`，维持 `etp` 通信域、MRV2 STAIR EPLB 与 `quantized_all_reduce_config` 门禁"
+  - aspect: 细粒度 TP 与序列并行（SP）演化
+    cells:
+      releases/v0.30.0: "移除 `olora`，4 个字段默认 `0`；`oproj/mlp > 1` 绑定 `recompute_scheduler` + `PreemptOffloadConnector` + 图步宽清零守卫；`lm_head` 改用 `all_to_all_single` [C3]"
+      releases/v0.32.0rc: "延续 4 字段细粒度 TP 守卫与 `enable_sp()` 判定"
+      releases/v0.34.0: "新增 `qkv_iproj_tensor_parallel_size` 为 5 字段且默认值改为 `1`；上游移除 `PassConfig.enable_sp` [C11]"
+      main: "同 `v0.34.0`，维持 5 字段默认 `1` 与 `enable_sp()` 统一逻辑"
+  - aspect: 上下文并行（PCP / DCP）与 KVPP 混合模型限制
+    cells:
+      releases/v0.30.0: "GLM KPool 索引器与 KDA 均拒 PCP/DCP；KVPP 启动校验显式拒绝混合模型（仅限非混合 MLA/SFA）"
+      releases/v0.32.0rc: "KDA 新增 PCP 线性层支持；KVPP 仍拒混合模型"
+      releases/v0.34.0: "KPool 索引器放开 PCP 行分片支持（`supports_pcp=True`），仍拒绝 DCP；KVPP 仍拒混合模型"
+      main: "同 `v0.34.0`，延续 PCP 支持与 DCP / 混合 KVPP 拒绝门禁"
+notes: |
+  ### 跨节点与升级红线
+  - 跨节点 RoCE 运行 MoE 时，`MoeDistributeDispatch` 不支持 `PP > 1` 与 `DP > 1` 同开，且无 Python 启动拦截，升级或改拓扑须固定其中一项为 `1`。
+  - 本文 `218` 边界、`128` 门槛、`55.1 MiB → 6.09 GiB` 113 倍载荷跃升与 `1,488 MiB` EPLB 推算均钉住例外 B 历史案例（`db701c1f` + `0fc695fc`）。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/parallel_state.py#L1-L160"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/moe_comm_method.py#L1-L220"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1300-L1410"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1030-L1165"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/parallel_state.py#L1-L160"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/moe_comm_method.py#L1-L220"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1340-L1430"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1100-L1250"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/parallel_state.py#L1-L160"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/moe_comm_method.py#L1-L220"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1440-L1550"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1200-L1350"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/parallel_state.py#L1-L160"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/moe_comm_method.py#L1-L220"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1440-L1550"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1200-L1350"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

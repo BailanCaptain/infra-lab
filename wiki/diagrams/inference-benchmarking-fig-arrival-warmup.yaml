@@ -1,0 +1,24 @@
+mode: native-svg
+id: inference-benchmarking-fig-arrival-warmup
+caption: >-
+  压测可比性三大防线：（一）同一水平时间轴对比闭环固定并发（卡顿时自动停发造成协调遗漏）与开环到达率（照常发单暴露队列堆高与真实 P95/P99）；（二）按 2 px/ms 比例绘出生成器迟发 200 ms + 实发起 TTFT 100 ms 的漏记陷阱；（三）预热剔除、交错无采集正式测与独立短窗 Profiler 三段隔离流水。
+size: [900, 492]
+pins:
+  - source: 'vllm@ced6857a:vllm/benchmarks/serve.py#L403-L640'
+    symbols:
+      - calculate_metrics
+      - request_rate
+      - burstiness
+      - goodput
+  - source: 'vllm@ced6857a:vllm/benchmarks/serve.py#L780-L820'
+    symbols:
+      - benchmark
+  - source: 'vllm@ced6857a:vllm/benchmarks/lib/endpoint_request_func.py#L402-L434'
+    symbols:
+      - ttft
+      - itl
+  - source: 'vllm@ced6857a:vllm/v1/metrics/stats.py#L430-L584'
+    symbols:
+      - queued_time
+      - prefill_time
+      - decode_time

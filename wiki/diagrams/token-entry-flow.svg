@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 596" width="1160" height="596" role="img" aria-label="请求 R1 从主机 A1 分词校验、输出登记、DP 选组、ZMQ 投递到 EngineCore A2 调度与 NPU A3/A4 设备张量查表的跨进程蓝图" font-family="var(--font-sans)">
+  <title>Token 入口全链路蓝图（A1 → A4）：主机分词选组账本与设备 HBM 张量账本分离</title>
+  <desc>上半区按进程边界拆分为 API Server（A1 套模板分词校验与越界拦截、OutputProcessor 登记、分支 A/B DP 选组）经 ZMQ 投递至 DP0 EngineCore（A2 调度与 KV 块号账本）；下半区跨入 Device NPU HBM，经 A3 NPUModelRunner._prepare_inputs 写入 input_ids 与 positions，再由 A4 每卡分片查 embed_tokens 并做 TP8 归约进入逐层前向。</desc>
+  <defs>
+    <marker id="tef-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
+    <marker id="tef-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#4c65b6"/></marker>
+    <marker id="tef-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#9a4b86"/></marker>
+    <marker id="tef-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#b54237"/></marker>
+    <marker id="tef-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#66716d"/></marker>
+  </defs>
+
+  <!-- Title & Legend -->
+  <text x="16" y="28" font-size="16.5" font-weight="700" fill="#17211f">Token 入口跨进程蓝图（示例 R1：p₀–p₃）：A1 主机整数序列 → ZMQ/A2 调度 → A3/A4 设备张量</text>
+  <text x="1144" y="28" text-anchor="end" font-size="12.5" fill="#66716d">主机字符串/编号账本与 NPU HBM 显存账本严格隔离</text>
+
+  <rect x="16" y="39" width="1128" height="30" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
+  <rect x="28" y="47" width="16" height="14" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="50" y="58" font-size="12" fill="#065f56">API Server 进程（Host CPU）</text>
+  <rect x="226" y="47" width="16" height="14" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="248" y="58" font-size="12" fill="#936300">DP0 EngineCore 进程（A2）</text>
+  <rect x="424" y="47" width="16" height="14" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="446" y="58" font-size="12" fill="#3a4f93">Device NPU &amp; HBM（A3/A4）</text>
+  <rect x="634" y="46" width="46" height="16" rx="4" fill="#087f73"/>
+  <text x="657" y="58" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="686" y="58" font-size="12" fill="#4d5652">跨步状态 / 常驻显存</text>
+  <line x1="824" y1="54" x2="854" y2="54" stroke="#9a4b86" stroke-width="2" marker-end="url(#tef-p)"/>
+  <text x="862" y="58" font-size="12" fill="#7a3a6a">ZMQ / SHM 跨进程</text>
+  <line x1="994" y1="54" x2="1024" y2="54" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#tef-r)"/>
+  <text x="1032" y="58" font-size="12" fill="#b54237">CPU 入口拦截</text>
+
+  <!-- ==================== BAND A: HOST CPU & DRAM (y=82..354) ==================== -->
+  <!-- Left Process Domain: API Server (x=16..824) -->
+  <rect x="16" y="82" width="808" height="272" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="30" y="103" font-size="13" font-weight="700" fill="#065f56">API Server 进程 · HOST CPU &amp; 主机内存账本（字符串 · token_ids 列表 · 跨进程消息）</text>
+
+  <!-- Step 1: A1 Template + Tokenize + Validate -->
+  <rect x="30" y="114" width="464" height="76" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <circle cx="50" cy="136" r="10" fill="#087f73"/>
+  <text x="50" y="140.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="68" y="140.5" font-size="13.5" font-weight="700" fill="#065f56">A1 · 套模板、分词与上界校验</text>
+  <text x="68" y="162" font-size="12" fill="#17211f">聊天消息 → 套模板 + BPE 切分得 R1 序列 [p₀, p₁, p₂, p₃]（位置 0–3）</text>
+  <text x="68" y="181" font-family="var(--font-mono)" font-size="12" fill="#065f56">上界 id ≤ 154879（0fc695fc 验上界；v0.30.0+ 增验 id ≥ 0）</text>
+
+  <!-- Fail-Fast Rejection Card -->
+  <line x1="494" y1="152" x2="528" y2="152" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#tef-r)"/>
+  <rect x="532" y="114" width="278" height="76" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="671" y="137" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b54237">返回入口错误（不进模型）</text>
+  <text x="671" y="159" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">Token id ... is out of vocabulary</text>
+  <text x="671" y="179" text-anchor="middle" font-size="12" fill="#66716d">或模板解析失败，CPU 侧直接拦截</text>
+
+  <!-- Step 2: AsyncLLM.add_request & OutputProcessor -->
+  <line x1="262" y1="190" x2="262" y2="206" stroke="#087f73" stroke-width="1.8" marker-end="url(#tef-t)"/>
+  <rect x="30" y="208" width="780" height="58" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="752" y="216" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="776" y="228.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="46" y="232" font-size="13" font-weight="700" fill="#17211f">AsyncLLM.add_request · 包装请求并登记 OutputProcessor</text>
+  <text x="46" y="253" font-size="12" fill="#4d5652">绑定采样参数与 EOS 停止符集合；预留反分词拼字状态机与流式输出队列（先登记回程，再发引擎）</text>
+
+  <!-- Routing Fork -->
+  <path d="M262 266 V276 H172 V284" fill="none" stroke="#66716d" stroke-width="1.6" marker-end="url(#tef-g)"/>
+  <path d="M262 266 V276 H564 V284" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#tef-t)"/>
+
+  <rect x="30" y="286" width="286" height="56" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="173" y="309" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4d5652">分支 A：请求显式指定执行组</text>
+  <text x="173" y="330" text-anchor="middle" font-size="12" fill="#66716d">直接路由至请求声明的目标 DP 组</text>
+
+  <rect x="332" y="286" width="478" height="56" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="571" y="309" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">分支 B：未指定执行组 · 按 (4 × waiting + running) 选组</text>
+  <text x="571" y="330" text-anchor="middle" font-size="12" fill="#17211f">R1 到达时 DP0=0 分、DP1=0 分，从 DP0 起比 → 选中 node0 · DP0</text>
+
+  <!-- ZMQ Bridge to Right Process Domain: DP0 EngineCore -->
+  <line x1="810" y1="314" x2="874" y2="314" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#tef-p)"/>
+  <rect x="822" y="286" width="48" height="20" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="846" y="300" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#7a3a6a">ZMQ</text>
+
+  <!-- Right Process Domain: DP0 EngineCore (x=878..1144) -->
+  <rect x="878" y="82" width="266" height="272" rx="10" fill="#fff4cf" fill-opacity="0.38" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="892" y="103" font-size="13" font-weight="700" fill="#936300">DP0 EngineCore 进程（A2）</text>
+
+  <rect x="892" y="114" width="238" height="106" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="1074" y="122" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1098" y="134.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="904" y="138" font-size="13" font-weight="700" fill="#936300">A2 · 调度与块号账本</text>
+  <text x="904" y="162" font-size="12" fill="#17211f">• 分配 4 token 步预算</text>
+  <text x="904" y="184" font-size="12" fill="#17211f">• 分配 KV 物理块号（整数）</text>
+  <text x="904" y="206" font-size="12" fill="#4d5652">• 不持真实权重与 KV 张量</text>
+
+  <rect x="892" y="234" width="238" height="108" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="904" y="258" font-size="13" font-weight="700" fill="#7a3a6a">ZMQ 跨进程收单 → 下发</text>
+  <text x="904" y="282" font-size="12" fill="#17211f">将 R1 初始资料与块号写入</text>
+  <text x="904" y="303" font-family="var(--font-mono)" font-size="12" fill="#7a3a6a">SchedulerOutput</text>
+  <text x="904" y="325" font-size="12" fill="#4d5652">经 SHM 广播至 8 个 Worker</text>
+
+  <!-- Cross Host -> Device HBM Boundary Arrow -->
+  <path d="M1011 354 V372 H290 V392" fill="none" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#tef-p)"/>
+  <rect x="498" y="361" width="316" height="22" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="656" y="376" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">SHM 广播至 8 个 NPUWorker 进程（入 A3 后执行 H2D）</text>
+
+  <!-- ==================== BAND B: DEVICE NPU & HBM (y=394..540) ==================== -->
+  <rect x="16" y="394" width="1128" height="146" rx="10" fill="#e8edff" fill-opacity="0.56" stroke="#4c65b6" stroke-width="1.6" stroke-dasharray="6 4"/>
+  <text x="30" y="416" font-size="13.5" font-weight="700" fill="#3a4f93">NPUWorker 进程 ×8 · DEVICE NPU &amp; HBM 显存账本（输入张量 · 常驻词表矩阵 · 激活与分页 KV 块）</text>
+
+  <!-- Step A3: NPUModelRunner._prepare_inputs -->
+  <rect x="30" y="428" width="520" height="98" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="46" y="454" font-size="13.5" font-weight="700" fill="#3a4f93">A3 · NPUModelRunner._prepare_inputs</text>
+  <text x="46" y="479" font-family="var(--font-mono)" font-size="12.5" fill="#17211f">H2D 写入 HBM：input_ids [4] + positions [0,1,2,3]</text>
+  <text x="46" y="504" font-size="12" fill="#4d5652">同步提交本步块表槽位，保留主机请求元数据与持久批次状态</text>
+
+  <line x1="550" y1="477" x2="606" y2="477" stroke="#087f73" stroke-width="2.2" marker-end="url(#tef-t)"/>
+
+  <!-- Step A4: Embedding Lookup & Layer Forward -->
+  <rect x="610" y="428" width="520" height="98" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="1072" y="436" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1096" y="448.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="626" y="454" font-size="13.5" font-weight="700" fill="#065f56">A4 · 设备查 embed_tokens → 逐层前向计算</text>
+  <text x="626" y="479" font-family="var(--font-mono)" font-size="12.5" fill="#065f56">每卡分片 [19360,4096] 查表 + TP8 归约 → [4,4096]</text>
+  <text x="626" y="504" font-size="12" fill="#17211f">进入多层 Attention / MLP / MoE 与采样循环（读/写 HBM 常驻权重与分页 KV 块）</text>
+
+  <!-- Compact Bottom Seam Strip -->
+  <rect x="16" y="552" width="1128" height="32" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.1"/>
+  <rect x="28" y="559" width="46" height="18" rx="4" fill="#4c65b6"/>
+  <text x="51" y="572" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#ffffff">SEAM</text>
+  <text x="84" y="572" font-size="12.5" font-weight="700" fill="#17211f">账本隔离铁律：4 个 token 整数只是主机序列长度；进入 A3/A4 后显存占大头的是常驻词表/权重、分页 KV 块与 [4,4096] 激活</text>
+</svg>

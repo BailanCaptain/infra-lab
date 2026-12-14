@@ -1,0 +1,53 @@
+pageId: ascend-patch-system
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本延续 adapt_patch 分流、三个通用插件入口经 _ensure_global_patch 去重与 NPUWorker.__init__ 注入骨架；演进主线是先在 v0.32.0rc 退役 patch_v2/ 子目录并默认切换 MRV2（总数 65 → 68），再于 v0.34.0 / main 随着上游吸收 KV 工具、数据类型注册与运行器切换逻辑，将补丁总数瘦身至 53 个（24 平台 + 29 Worker）。
+matrix:
+  - aspect: patch_*.py 目录分布（platform / worker / patch_v2）
+    cells:
+      releases/v0.30.0: "**32 / 19 / 14（共 65 个）**；MRV1 与 MRV2 补丁分目录并存 [C1]"
+      releases/v0.32.0rc: "**35 / 33 / 0（共 68 个）**；`patch_v2/` 整体退役并扁平合入 `patch/worker/` [C3]"
+      releases/v0.34.0: "**24 / 29 / 0（共 53 个）**；平台侧删去 11 项已合入或退役补丁，Worker 侧收束至 29 项 [C5]"
+      main: "**24 / 29 / 0（共 53 个）**；与 `v0.34.0` 保持同一精简目录骨架 [C7]"
+  - aspect: 全局补丁入口与 MRV2 运行器切换
+    cells:
+      releases/v0.30.0: "`_ensure_global_patch` 调 `adapt_patch(True)`；`patch_use_v2_model_runner` 未设环境变量默认 `False`（走 MRV1）"
+      releases/v0.32.0rc: "`_ensure_global_patch` 先调 `apply_v2_model_runner_config_patch()` 默认切 MRV2，再打全局补丁 [C4]"
+      releases/v0.34.0: "移除 `patch_use_v2_model_runner.py`，`_ensure_global_patch` 回归直接调用 `adapt_patch(True)`"
+      main: "同 `v0.34.0`，全面原生走 MRV2，无需运行器选择补丁"
+  - aspect: 硬件与环境门控方式
+    cells:
+      releases/v0.30.0: "`HardwareProfile` 能力表 + `HAS_TRITON` + `DYNAMIC_EPLB` [C2]"
+      releases/v0.32.0rc: "延续能力表 + `HAS_TRITON` + `DYNAMIC_EPLB`，保留 310P 草稿图管理器覆写"
+      releases/v0.34.0: "延续能力表与 `HAS_TRITON`；`patch_ascend_ops`（昇腾 C++ 自定义算子 AscendC 封装）先于 `patch_triton` 导入以固定 `causal_conv1d_update` 覆写顺序 [C6]"
+      main: "同 `v0.34.0`，延续能力表与 `patch_ascend_ops → patch_triton` 顺序约束"
+  - aspect: 重点平台补丁增删（KV / 调度 / 专项）
+    cells:
+      releases/v0.30.0: "含 `patch_kv_cache_utils`、`patch_kv_cache_dtype`、`patch_glm5next_config`、`patch_glm53_reasoning`、`patch_profiling_chunk`、`patch_balance_schedule`"
+      releases/v0.32.0rc: "移除 `patch_glm5next_config`；新增 `patch_kv_cache_admission` 修正滑动窗口注意力（SWA）与局部注意力准入账本"
+      releases/v0.34.0: "移除 `patch_kv_cache_utils`、`patch_kv_cache_dtype`、`patch_glm53_reasoning`、`patch_profiling_chunk`；保留 `patch_kv_cache_admission`、`patch_balance_schedule` 与 `patch_engine_core`"
+      main: "同 `v0.34.0`，核心平台补丁收敛至 24 项"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，`patch/worker/patch_v2/` 目录已不存在，所有 V2 Worker 补丁均扁平合入 `patch/worker/`。
+  - 升级至 `v0.34.0` / `main` 后，`patch_kv_cache_utils`、`patch_use_v2_model_runner` 与 `patch_profiling_chunk` 等 11 项平台补丁已随上游合入或特性退役而删除，排障时不要再按旧文件名检索。
+  - 历史双机 16 卡 GLM-5.3-Flash 的 19 进程 Patch 装载清单归档于 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L17-L62"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/worker/__init__.py#L18-L85"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/__init__.py#L17-L55"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L1-L28"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L14-L50"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/worker/__init__.py#L16-L70"
+  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/__init__.py#L14-L50"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

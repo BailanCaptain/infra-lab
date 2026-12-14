@@ -1,0 +1,10 @@
+mode: native-svg
+id: lora
+caption: >-
+  LoRA 双分支计算与手算数值对齐（按行向量约定，以 d_in=4, d_out=3, r=1, s=α/r=1 为例）：输入 x=[2, 1, 1, 0] 同时走冻结基座分支 xWᵀ=[3, 4, 5] 与低秩旁路分支——先经 bgmv_shrink 算 xAᵀ（A=[1, 0, -1, 0]）压至 1 维标量 1，再经 bgmv_expand 算 s·(xAᵀ)Bᵀ（B=[1, 2, -1]ᵀ）抬回 3 维更新量 [1, 2, -1]，最后逐元素相加得 y=[4, 6, 4]（适配器仅 4+3=7 个参数，完整更新需 4×3=12 个参数）。
+size: [900, 520]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/lora/punica_npu.py#L16-L70'
+    symbols: [PunicaWrapperNPU, LORA_CUSTOM_OPS, max_loras]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/lora/lora_ops.py#L30-L70'
+    symbols: [bgmv_shrink, bgmv_expand]

@@ -1,0 +1,43 @@
+pageId: rfork-maintenance
+baseline: main
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  RFork 版本维护遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口清晰呈现 rfork/ 从 v0.30.0（13 文件正式落地上游）→ v0.32.0rc（单点修正细粒度 TP 判定）→ v0.34.0 / main（14 文件、共享 weight_state.py 枚举内核、Engram 宿主表、MTP/DSpark 归属恢复与统一 EPLB 绕过）的完整演进。
+matrix:
+  - aspect: 模块数量与张量枚举归属
+    cells:
+      releases/v0.30.0: "13 个模块落地上游（直接复用原生 `hardware_profile`，无历史 `compat.py`）；张量枚举留在 `rfork/tensor_layout.py` [C1]"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致，仍为 13 文件"
+      releases/v0.34.0: "14 个模块（新增 `local_weights.py` 支持 Engram 宿主表）；`#16734` 将规范最短路径 BFS 枚举与 `_RUNTIME_ONLY_TENSOR_NAMES` 抽入共享 `weight_state.py` [C3]"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 身份配对与可变权重守卫演进
+    cells:
+      releases/v0.30.0: "`_resolve_sharded_dp_rank` 按 `size > 0` 判定细粒度 TP；加载器另留旧 MRV1 EPLB 附加字段绕过分支 [S4]"
+      releases/v0.32.0rc: "`#20111` 将细粒度 TP 判定收口为 `size > 1`（此版本在 `rfork/` 下唯一改动）[C2]"
+      releases/v0.34.0: "`#21707` 删除旧 MRV1 EPLB 附加字段分支，统一收口至 `safety.py` 检查休眠、在线换权重与 `enable_eplb`"
+      main: "与 `v0.34.0` 完全一致"
+  - aspect: 草稿恢复、配置校验与协调器协议
+    cells:
+      releases/v0.30.0: "强依赖 `LEASE_TTL_SEC`；尚无 MTP/DSpark 归属恢复、Engram 宿主表、`rfork_seed_removal_supported` 与错键 HTTP 404"
+      releases/v0.32.0rc: "与 `v0.30.0` 一致"
+      releases/v0.34.0: "补齐 `#21333` DSpark 归属恢复、Engram 宿主表、`13` 项配置强校验与未知键告警、可选 `LEASE_TTL_SEC`、`409 draining` 与错 `seed_key` 返回 HTTP 404"
+      main: "与 `v0.34.0` 完全一致"
+notes: |
+  ### 早期外部补丁与历史归档边界
+  - `v0.30.0` 之前的早期旧版（6 文件雏形）及早期独立工作分支（七份历史补丁 + 衔接差异终点 `3284850b`，曾含旧版兼容垫片 `compat.py`）已完成核验并在开源发布前退役移出公开仓库，仅留历史演进说明供追溯，严禁与现役四版本混池互通。
+  - 四版本跨页总对照见 [RFork 总览](rfork.md#版本差异)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L600-L710"
+  - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/identity.py#L265-L295"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L488-L502"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

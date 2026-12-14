@@ -1,0 +1,49 @@
+pageId: inference-benchmarking
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  引擎内部首次调度事件（IterationStats）、抢占次数直方图与压测聚合函数（calculate_metrics）在四版本间保持语义一致；主要变化集中在 v0.34.0 起上游压测客户端新增 _choice_has_streamed_output 严格过滤仅含 role 或空增量的首包，以及昇腾侧运行器逐步统一至 MRV2（新一代模型运行器 V2）。
+matrix:
+  - aspect: 引擎内部阶段事件与 `TPOT` 统计
+    cells:
+      releases/v0.30.0: "`IterationStats` 仅记首次 `SCHEDULED`；排队/Prefill/Decode/Inference 按单调事件边界计算，不足两词请求 `mean_tpot` 记 `0`"
+      releases/v0.32.0rc: "延续同口径"
+      releases/v0.34.0: "延续同口径"
+      main: "延续同口径（`stats.py#L606-L655`）[C3]"
+  - aspect: 抢占指标与直方图
+    cells:
+      releases/v0.30.0: "除累计计数外，在请求结束时记录 `vllm:request_num_preemptions` 直方图"
+      releases/v0.32.0rc: "延续 `vllm:request_num_preemptions` 直方图（支持自定义桶覆盖）"
+      releases/v0.34.0: "延续直方图与自定义桶配置"
+      main: "同 `v0.34.0`"
+  - aspect: 压测客户端 Chat 流式计时与成功判定
+    cells:
+      releases/v0.30.0: "跳过 `:` 保活帧后，首个非空 `choices` 片段即推进计时（含仅声明 `role` 的首帧），尾部纯 `usage` 不拉长结束时间，至少收到一个有效片段才判成功"
+      releases/v0.32.0rc: "延续非空 `choices` 推进计时与 `calculate_metrics` 聚合口径 [C1]"
+      releases/v0.34.0: "收紧为 `_choice_has_streamed_output(choices[0])` 才推进计时，过滤仅含 `role` 或空增量的首包（仍须区分思考与正文）[C2]"
+      main: "延续 `_choice_has_streamed_output` 严格流式计时"
+  - aspect: 昇腾 Worker 剖析入口（`NPUWorker.profile`）
+    cells:
+      releases/v0.30.0: "`worker.py#L1230` 惰性构造 `TorchNPUProfilerWrapper`（默认旧代运行器 MRV1，可选 MRV2）"
+      releases/v0.32.0rc: "延续惰性剖析入口（`worker.py#L1360`，默认切至 MRV2）"
+      releases/v0.34.0: "延续惰性剖析入口（`worker.py#L1330`，统一 MRV2）"
+      main: "延续 MRV2 统一剖析入口（`worker.py#L1387`）[C4]"
+notes: |
+  ### 升级关注点
+  - 横向比较 `v0.30.0` 与 `v0.34.0+` 的推理性能时，请使用**同一版本的压测客户端**（或明确标注客户端版本）：`v0.34.0` 引入 `_choice_has_streamed_output` 后会跳过仅声明 `role` 的空增量首包，客户端侧 `TTFT` / `E2EL` 与成功判定边界的微调不能误当作服务端算子变慢或加速。
+  - `calculate_metrics` 在四个版本中均保持“普通 `TPOT` 要求输出 `>1`、未配 `--goodput` 阈值时达标计数保持 `0`”的约定。
+sources:
+  - "vllm@5df63a72:vllm/benchmarks/serve.py#L573-L645"
+  - "vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L398-L490"
+  - "vllm@65ada0c4:vllm/v1/metrics/stats.py#L606-L655"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L1387-L1416"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

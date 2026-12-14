@@ -1,0 +1,20 @@
+mode: native-svg
+id: inference-capacity-fig-sla-knee-metrics
+caption: >-
+  单实例 SLO 饱和拐点曲线、双通道监控汇聚与 N+1 故障积压消退模型：左上方绘出 3→5 条/秒稳态与 6 条/秒跌穿 95% 首字门槛的饱和拐点；右上方展示 vLLM EngineCore 与昇腾 ms_service_metric 汇入同一 /metrics 端点；下半给出 3 套实例少 1 套后 120 秒积压 240 条、恢复后再经 80 秒清空的完整时间轴。
+size: [900, 500]
+pins:
+  - source: 'vllm@ced6857a:vllm/entrypoints/serve/instrumentator/metrics.py#L56-L82'
+    symbols:
+      - attach_router
+      - make_asgi_app
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/observability/provider.py#L1-L21'
+    symbols:
+      - MetricProvider
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/observability/config/base_metrics.yaml#L1-L45'
+    symbols:
+      - execute_model
+      - _prepare_inputs
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2535'
+    symbols:
+      - finish_requests

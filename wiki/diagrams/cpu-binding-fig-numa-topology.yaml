@@ -1,0 +1,21 @@
+mode: native-svg
+id: cpu-binding-fig-numa-topology
+caption: >-
+  昇腾 NPU 与主机多 NUMA 物理拓扑及三类机型默认分核策略对照：A2/310P 先取硬件亲和核与容器允许核集（cpuset）的交集，若全落单节点则自动补入下一节点，多卡共用池时按卡序平分并按池顺序切出「2 核硬件中断 + 主线程 + 接口线程 + 释放线程」（每卡至少 5 核），最后把已有内存页迁至池内最小核所在节点；对比 A3 按全局设备号均分、Ascend 950 整组 8/16 核簇与主机轮询线程绑定，以及 v0.30.0+ 开启 Engram 主机内存卸载时自动跳过页迁移。
+size: [900, 544]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L255-L280'
+    symbols:
+      - average_distribute
+      - extend_numa
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L540-L615'
+    symbols:
+      - build_ascend_950_cpu_pools
+      - _allocate_default_roles
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/cpu_binding.py#L784-L802'
+    symbols:
+      - bind_cpus
+      - migrate_memory
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L280-L320'
+    symbols:
+      - cpu_binding_mode

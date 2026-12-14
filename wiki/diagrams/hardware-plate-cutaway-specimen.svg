@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 650" width="900" height="650" role="img" aria-label="昇腾四级物理层级与双裸片拓扑立体拆解图" font-family="var(--font-sans)">
+  <title>昇腾四级物理层级与双裸片拓扑立体拆解图</title>
+  <desc>DeviceAddressingMode, DIRECT, DUAL_CHIP_CARD, card_id, chip_id, NPUPlatform, ASCEND_RT_VISIBLE_DEVICES</desc>
+
+  <image href="./wiki-illustrations/ascend-four-hardware-cutaway.webp" x="111" y="135" width="678" height="369" preserveAspectRatio="xMidYMid meet"/>
+
+  <g fill="none" stroke-width="1.6">
+    <polyline points="268,114 268,220 218,220" stroke="#087f73"/>
+    <polyline points="558,114 558,286 506,286" stroke="#9a4b86"/>
+    <polyline points="832,114 832,276 742,276" stroke="#4c65b6"/>
+    <line x1="165" y1="528" x2="165" y2="422" stroke="#c78300"/>
+    <line x1="434" y1="528" x2="434" y2="382" stroke="#66716d"/>
+    <line x1="696" y1="528" x2="680" y2="338" stroke="#b54237"/>
+  </g>
+
+  <g fill="#ffffff" stroke-width="2">
+    <circle cx="218" cy="220" r="5.5" stroke="#087f73"/>
+    <circle cx="506" cy="286" r="5.5" stroke="#9a4b86"/>
+    <circle cx="742" cy="276" r="5.5" stroke="#4c65b6"/>
+    <circle cx="165" cy="422" r="5.5" stroke="#c78300"/>
+    <circle cx="434" cy="382" r="5.5" stroke="#66716d"/>
+    <circle cx="680" cy="338" r="5.5" stroke="#b54237"/>
+  </g>
+  <circle cx="218" cy="220" r="2.5" fill="#087f73"/>
+  <circle cx="506" cy="286" r="2.5" fill="#9a4b86"/>
+  <circle cx="742" cy="276" r="2.5" fill="#4c65b6"/>
+  <circle cx="165" cy="422" r="2.5" fill="#c78300"/>
+  <circle cx="434" cy="382" r="2.5" fill="#66716d"/>
+  <circle cx="680" cy="338" r="2.5" fill="#b54237"/>
+
+  <g font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">
+    <circle cx="27" cy="28" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="27" cy="28" r="3.2" fill="#087f73"/>
+    <circle cx="321" cy="28" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+    <circle cx="321" cy="28" r="3.2" fill="#9a4b86"/>
+    <circle cx="601" cy="28" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="601" cy="28" r="3.2" fill="#4c65b6"/>
+    <circle cx="27" cy="548" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="27" cy="548" r="3.2" fill="#c78300"/>
+    <circle cx="331" cy="548" r="7.5" fill="#ffffff" stroke="#66716d" stroke-width="2.2"/>
+    <circle cx="331" cy="548" r="3.2" fill="#66716d"/>
+    <circle cx="601" cy="548" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
+    <circle cx="601" cy="548" r="3.2" fill="#b54237"/>
+  </g>
+
+  <g font-size="15" font-weight="700" fill="#17211f">
+    <text x="44" y="33">单芯卡 (Atlas A2 · 1 裸片 + 显存)</text>
+    <text x="338" y="33">单机高速域 (片间互联 HCCS/UB)</text>
+    <text x="618" y="33">机柜与超节点 (Rack / SuperPoD)</text>
+    <text x="44" y="553">Atlas A3：1 张板卡，2 个逻辑设备</text>
+    <text x="348" y="553">主机侧边界 (主机 CPU · 内存)</text>
+    <text x="618" y="553">跨机以太网口 (RoCE 网卡)</text>
+  </g>
+
+  <g font-size="13.5" fill="#4d5652">
+    <text x="44" y="57">1 张物理卡暴露 1 个 <tspan font-family="var(--font-mono)" font-weight="700">davinci</tspan> 设备</text>
+    <text x="44" y="80">档案走 <tspan font-family="var(--font-mono)" font-weight="700">DIRECT</tspan> 直通寻址</text>
+    <text x="44" y="103" fill="#66716d">权重与 KV 常驻片旁 HBM 显存</text>
+
+    <text x="338" y="57">8 物理模组：A2 为 8 卡，A3 为 16 逻辑卡</text>
+    <text x="338" y="80">800T A2 每路 7 链聚合峰值 392 GB/s</text>
+    <text x="338" y="103" fill="#7a3a6a">逐层张量并行(TP)优先锁在机内域</text>
+
+    <text x="618" y="57">机柜负责供电散热与交换机互联</text>
+    <text x="618" y="80">超节点借灵衢 UB 与内存池扩高速域</text>
+    <text x="618" y="103" fill="#3a4f93">显存仍按设备分账，远端访问有开销</text>
+
+    <text x="44" y="577">1 张物理卡含 2 颗计算 Die，成对挂节点</text>
+    <text x="44" y="600"><tspan font-family="var(--font-mono)" font-weight="700">DUAL_CHIP_CARD</tspan> 按 <tspan font-family="var(--font-mono)">npu//2</tspan> 拆卡号</text>
+    <text x="44" y="623" fill="#936300">单挂 <tspan font-family="var(--font-mono)">davinci0</tspan> 会破坏双芯拓扑</text>
+
+    <text x="348" y="577">CPU 管分词、请求队列与权重加载中转</text>
+    <text x="348" y="600">主机 DRAM 与设备 HBM 分记两本账</text>
+    <text x="348" y="623" fill="#66716d">输入须经 PCIe 拷入设备显存才可算</text>
+
+    <text x="618" y="577">200GE 单口理论 25 GB/s（NPU 可直出）</text>
+    <text x="618" y="600">远低于机内互联，忌跨机切张量并行</text>
+    <text x="618" y="623" fill="#8f3229">跨机专家并行仅传激活，权重常驻原卡</text>
+  </g>
+</svg>

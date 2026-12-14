@@ -1,0 +1,46 @@
+pageId: recompute-cpu-offload
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  PreemptOffloadConnector（PreemptOffloadConnectorV1）在四版本间保持三级预算优先级（per_rank_bytes > total_bytes > offload_host_memory_ratio=1）与同步逐块 D2H/H2D 语义；演进集中在 v0.32.0rc 起解除 DCP=1/PCP=1 硬断言并适配混合缓存视图，v0.34.0 起移除一代模型运行器（MRV1）并将 handle_preemptions 统一收口于二代模型运行器（MRV2）与类名别名注册。
+matrix:
+  - aspect: 连接器注册与预算优先级
+    cells:
+      releases/v0.30.0: "注册为 `PreemptOffloadConnector`（实现 `PreemptOffloadConnectorV1`）；预算优先级为 `cpu_bytes_to_use_per_rank` > `cpu_bytes_to_use` > `offload_host_memory_ratio`（默认 `1`，主机块数等于显存块数）；`enable_offload_prefix_caching` 默认 `False` [C1]"
+      releases/v0.32.0rc: "延续配置名与三级预算优先级；新增 `_register_with_class_name_alias` 同步注册类名别名 `PreemptOffloadConnectorV1` [C4]"
+      releases/v0.34.0: "延续配置名、类名别名与三级预算优先级 [C6]"
+      main: "同 `v0.34.0`"
+  - aspect: DCP / PCP 上下文并行与混合状态
+    cells:
+      releases/v0.30.0: "构造期硬断言 `dcp_world_size == 1 and pcp_world_size == 1`；支持 Mamba 尾部 `1 + 草稿数` 块、环形单私有块与因果卷积偏移校正 [C2]"
+      releases/v0.32.0rc: "解除 `DCP=1 / PCP=1` 硬断言，改按 `resolve_dcp_kv_block_size` 核算本地跨度（本地 `cpu_coordinator` 固定 `pcp_world_size=1`），并修复混合缓存视图处理 [C3]"
+      releases/v0.34.0: "延续 PCP/DCP 支持与混合状态校正"
+      main: "同 `v0.34.0` [C7]"
+  - aspect: 执行器 `handle_preemptions` 调用点
+    cells:
+      releases/v0.30.0: "`model_runner_v1.py` 与 `worker/v2/model_runner.py` 均在更新状态前调用 `handle_preemptions`，拷贝保持同步"
+      releases/v0.32.0rc: "延续双执行器调用点，默认执行器转向 MRV2"
+      releases/v0.34.0: "移除 `model_runner_v1.py`，统一由 `worker/v2/model_runner.py` 调用 `handle_preemptions`；拷贝仍为同步 [C5]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，开启解耦上下文并行（DCP）或预填充上下文并行（PCP）不再触发构造期断言失败；同时类名 `PreemptOffloadConnectorV1` 也已注册别名，避免多连接器按类名重建指标时报错。
+  - 历史双机 16 卡 `GLM-5.3-Flash` 按旧默认 `8 GiB` 实例预算折合每卡 `127` 可借块（仅容 `1` 条 `67K` 请求）的完整核算，独立归档于 [GLM-5.3-Flash 分册五](glm-5-3-flash-pd-and-offload.md#重算抢占与水位路由在双机混合模型下的约束)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/preempt_offload_connector.py#L41-L115"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L70-L120"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L95-L120"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/__init__.py#L135-L165"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L800-L820"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/__init__.py#L145-L165"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L95-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

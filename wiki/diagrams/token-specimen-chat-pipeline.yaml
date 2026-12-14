@@ -1,0 +1,17 @@
+mode: native-svg
+id: token-specimen-chat-pipeline
+caption: "普通文本请求在前端分词。送往引擎的消息还包括请求 ID 和采样参数。设备按编号查表、打分，前端再把返回的编号逐步拼成文本。"
+size: [1160, 748]
+pins:
+  - source: 'vllm@ced6857a:vllm/renderers/hf.py#L263-L315'
+    symbols: [resolve_chat_template, AutoProcessor, AutoTokenizer]
+  - source: 'vllm@ced6857a:vllm/renderers/hf.py#L787-L885'
+    symbols: [safe_apply_chat_template, ChatTemplateResolutionError, return_dict]
+  - source: 'vllm@ced6857a:vllm/v1/engine/input_processor.py#L440-L550'
+    symbols: [_validate_prompt_len, _validate_model_input, max_token_id]
+  - source: 'vllm@ced6857a:vllm/v1/engine/detokenizer.py#L96-L180'
+    symbols: [update, decode_next, FastIncrementalDetokenizer, include_stop_str_in_output]
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136'
+    symbols: [check_stop, eos_token_id, stop_token_ids]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1470'
+    symbols: [_prepare_inputs, input_ids]

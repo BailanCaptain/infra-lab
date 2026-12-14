@@ -1,0 +1,53 @@
+pageId: multimodal-encoder-cache
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  EncoderAclGraphManager 在 v0.32.0rc 起全面支持多维捕获轴 (token_budget, axis_keys)、侧流 wait_stream 防竞态与 patch_model_state.py MRV2 挂载；v0.34.0 与 main 物理删除 MRV1 后 ScoreEncoderCacheManager 在 MRV2 侧尚无搬运消费者，同时原生块缩放 FP8 权重迁移至 fp8_config.py._require_fp8_weight_matmul() 做硬件硬校验。
+matrix:
+  - aspect: 编码器缓存管理器与 Worker 接线
+    cells:
+      releases/v0.30.0: "`EncoderCacheManagerConfig` 工厂支持自定义管理器；昇腾 `ScoreEncoderCacheManager` 由 `model_runner_v1.py` 完整消费 CPU/常驻 NPU/临时 NPU 三态搬运 [C1]"
+      releases/v0.32.0rc: "`MRV1` 迁至 `worker/v1/model_runner.py` 保留三态搬运；`MRV2` 侧未接通 Score 搬运消费 [C4]"
+      releases/v0.34.0: "上游移除 `EncoderCacheManagerMetadata` 基类；昇腾删除 `worker/v1/`，保留 `ScoreEncoderCacheManager`（补齐 `request_hash_refs` 防重复哈希误释），`MRV2` 未接入搬运导致缺项报错 [C7][C8]"
+      main: "同 `v0.34.0`，`ScoreEncoderCacheManager` 尚无 MRV2 原生传输消费者 [C11][C12]"
+  - aspect: EncoderAclGraphManager 视觉图与 MRV2 挂载
+    cells:
+      releases/v0.30.0: "挂载于 `MRV1`，仅支持单维 `token_budget` 键，传入非空 `axis_keys` 直接抛 `NotImplementedError` [C2]"
+      releases/v0.32.0rc: "新增 `patch_model_state.py` 挂载至 `MRV2`，支持 `(token_budget, axis_keys)` 复合键并补齐 `update_stream.wait_stream` 防拷贝竞态 [C5][C6]"
+      releases/v0.34.0: "延续 `MRV2` 挂载、复合键与侧流同步保护 [C9]"
+      main: "同 `v0.34.0` [C13]"
+  - aspect: 原生块缩放 FP8 权重硬件校验与 msprobe
+    cells:
+      releases/v0.30.0: "非 950 硬件加载原生块缩放 FP8 权重可解析块缩放走模型精度乘加；`MRV1/V2` 双轨内建 `msprobe` [C3]"
+      releases/v0.32.0rc: "延续 `MRV2` `PrecisionDebugger`/`AclGraphDumper` 钩子"
+      releases/v0.34.0: "`fp8_config.py` 新增 `_require_fp8_weight_matmul()` 硬拒绝缺少原生 FP8 矩阵乘的硬件；`msprobe` 统一位于 `worker/v2/model_runner.py` [C10]"
+      main: "同 `v0.34.0` [C14]"
+notes: |
+  ### 升级关注点
+  - 开启 `--compilation-config '{"cudagraph_mm_encoder": true}'` 并使用多维捕获轴（`axis_keys`）的多模态模型需升至 `v0.32.0rc+`。
+  - 在 `v0.34.0` / `main` 下 `worker/v1/` 已彻底移除：若仍配置 `ScoreEncoderCacheManager`，调度器下发的 CPU 晋升条目在 `MRV2` `EncoderRunner` 会触发 `Encoder cache miss`；请等待 MRV2 搬运消费者合入或切换默认单级缓存 / EPD 分离。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1107-L1279"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/encoder_acl_graph.py#L257-L368"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L279-L312"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1195-L1320"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/encoder_acl_graph.py#L335-L450"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/worker/patch_model_state.py#L1-L48"
+  - "vllm@62d4bc3c:vllm/v1/worker/gpu/mm/encoder_runner.py#L250-L290"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/encoder_acl_graph.py#L335-L450"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/configs/fp8_config.py#L20-L180"
+  - "vllm@c410543d:vllm/v1/worker/gpu/mm/encoder_runner.py#L250-L290"
+  - "vllm-ascend@9228f19e:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/encoder_acl_graph.py#L335-L450"
+  - "vllm-ascend@9228f19e:vllm_ascend/quantization/configs/fp8_config.py#L20-L180"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

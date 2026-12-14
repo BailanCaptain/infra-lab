@@ -1,0 +1,27 @@
+mode: native-svg
+id: worker-life-fig-myths
+caption: >-
+  NPUWorker 冷启动五步生命周期轴与双卡 KV 块木桶收口（v0.30.0）：上半部分展示启动快照 → 加载权重（转 NZ）→ profile_run 试跑 → 分配 KV 池 → capture_model 录图的先后顺序与 1−u 预算外边界；下半部分展示双卡 100 块 vs 80 块经 get_kv_cache_config_from_groups 按 min_num_blocks 全局收口为 80 块。
+size: [900, 448]
+pins:
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L638"
+    symbols:
+      - determine_available_memory
+      - kv_cache_memory_bytes
+      - profile_run
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L907-L928"
+    symbols:
+      - capture_model
+      - npugraph_memory_bytes
+  - source: "vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L2757-L2773"
+    symbols:
+      - min_num_blocks
+      - get_kv_cache_config_from_groups
+  - source: "vllm@ced6857a:vllm/model_executor/model_loader/__init__.py#L50-L66"
+    symbols:
+      - DummyModelLoader
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L369-L407"
+    symbols:
+      - weight_nz_mode
+      - npu_format_cast
+      - ACL_FORMAT_FRACTAL_NZ

@@ -1,0 +1,12 @@
+mode: native-svg
+id: structured-output-plate-grammar-gate
+caption: >-
+  结构化输出采样前位图掩码机制图：在当前前缀 {"city": 之后，即使非法词 #3 逗号在原始 logits 中得分最高（+3.4），语法自动机（正则 FSM / 嵌套 JSON 下推自动机 PDA）也会在采样与 Softmax 之前通过 grammar_bitmask 将非法位置置为 −∞（概率归零），只在合法集内一次采样命中 #6 引号并推进状态，在未截断/中止时保持约束合规。
+size: [900, 656]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/structured_output/__init__.py#L36-L70'
+    symbols: [StructuredOutputManager]
+  - source: 'vllm@ced6857a:vllm/v1/structured_output/__init__.py#L310-L345'
+    symbols: [grammar_bitmask]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2803-L2810'
+    symbols: [apply_grammar_bitmask, grammar_output]

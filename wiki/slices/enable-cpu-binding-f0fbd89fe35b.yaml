@@ -1,0 +1,38 @@
+pageId: enable-cpu-binding-f0fbd89fe35b
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  enable_cpu_binding 在四版本窗口中完全稳定：均默认 True、屏蔽上游 --numa-bind、按 A2/A3/A5 硬件画像分流绑核，并在 Engram 开启 cpu_offload 时设 migrate_memory=False，仅源码行号随前后逻辑自然推移。
+matrix:
+  - aspect: 字段定义与默认
+    cells:
+      releases/v0.30.0: "`AscendConfig.enable_cpu_binding: bool = True`（`ascend_config.py#L565`）[C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L588`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L667`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L667`）"
+  - aspect: Worker 绑核与 Engram 联动
+    cells:
+      releases/v0.30.0: "`worker.py#L963-L971` 在预热捕获后调 `bind_cpus(..., migrate_memory=not engram.cpu_offload)`"
+      releases/v0.32.0rc: "逻辑不变，屏蔽 `--numa-bind` 位于 `platform.py#L1032-L1037`"
+      releases/v0.34.0: "逻辑不变，`worker.py#L1160-L1169` 保持捕获后绑核并保护 `HOST_UVA`"
+      main: "同 `v0.34.0`（`worker.py#L1160-L1169`）"
+notes: |
+  ### 升级关注点
+  - 跨四版本升级无需调整 `enable_cpu_binding` 写法，但升级到容器编排环境时仍应检查 `ASCEND_RT_VISIBLE_DEVICES` 与 cgroup 核池是否一致。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L565"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L588"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L667"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L1160-L1169"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L667"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/worker.py#L1160-L1169"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

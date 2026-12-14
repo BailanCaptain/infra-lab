@@ -1,0 +1,47 @@
+pageId: kv-cache-sparse-offload
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  v0.30.0 与 v0.32.0rc 均以融合 LIM（热槽管理）+ Copy-SFA（融合拷入稀疏注意力，topk_buffer_size 默认 -1、dram_size_per_dp_GB 默认 110）与三路木桶规划为默认路径，严格限定 Atlas A3、D 端角色且禁止与 PreemptOffloadConnector 同开；v0.34.0 与 main 进一步新增 store_port_base=8500 隔离同机多服务端口并引入 request_identity 模块。
+matrix:
+  - aspect: 核心默认参数与端口隔离
+    cells:
+      releases/v0.30.0: "`topk_buffer_size = -1`（自动 `(1 + 草稿数) × 2048`）、`dram_size_per_dp_GB = 110`、`use_fused_overlap = False` [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`，维持 `-1` / `110` / `False` 默认值 [C3]"
+      releases/v0.34.0: "延续 `-1` / `110` 默认值，新增 `store_port_base = 8500`（按 `base + dp_index` 隔离同机多服务端口）[C4]"
+      main: "同 `v0.34.0`，保留 `store_port_base = 8500` 与范围校验 [C6]"
+  - aspect: 默认 Decode 路径与热槽尾块
+    cells:
+      releases/v0.30.0: "默认走融合 LIM + Copy-SFA（`use_fused_copy_sfa`），运行时自动追加 `COPY_SFA_TAIL_BLOCKS = 2` 尾块 [C2]"
+      releases/v0.32.0rc: "延续融合 LIM + Copy-SFA 默认路径与 2 个自动尾块"
+      releases/v0.34.0: "延续融合 LIM + Copy-SFA 与 2 尾块；新增 `request_identity.py` 规范化跨步请求标识 [C5]"
+      main: "同 `v0.34.0` [C7]"
+  - aspect: 容量规划与硬拦截边界
+    cells:
+      releases/v0.30.0: "`plan_sparse_kv_offload_memory` 三路木桶（`npu`/`dram`/`workload`）取最小；启动拦 `950` 与 `PreemptOffloadConnector`，管理器仅放行 Atlas A3 [C1][C2]"
+      releases/v0.32.0rc: "延续三路木桶规划、仅 A3 放行与 `PreemptOffloadConnector` 互斥拦截 [C3]"
+      releases/v0.34.0: "延续三路木桶规划（`manager.py#L252`）、仅 A3 放行（`#L2181`）与互斥拦截 [C5]"
+      main: "同 `v0.34.0` [C7]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0` / `main` 且同机部署多套共享网络命名空间的稀疏卸载服务时，可通过 `store_port_base`（默认 `8500`）显式错开端口基址。
+  - 开启 DSpark 投机解码联合稀疏卸载时须使用 Model Runner V2（MRV2，第二代模型执行器，`v0.34.0+` 已全面切换）。
+  - 双机 A2 `GLM-5.3-Flash` 的四道代码门禁与假设 `3.75 GiB` 热缓冲推算见 [GLM PD 与分级卸载分册](glm-5-3-flash-pd-and-offload.md#本机分级卸载cpu-同步栅栏逐层节奏与稀疏卸载门槛)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1772"
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L215-L290"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1686-L1774"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1865-L1955"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L250-L295"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1865-L1955"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L2175-L2188"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

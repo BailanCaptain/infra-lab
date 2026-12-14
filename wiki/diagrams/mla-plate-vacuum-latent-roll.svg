@@ -1,0 +1,157 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 648" width="900" height="648" role="img" aria-label="MLA 多头潜在注意力低秩潜向量缓存与矩阵吸收机制纯矢量图：左侧对比传统 MHA 必须在 HBM 中为每词逐头保存展开的完整 K 和 V 矩阵；右侧展示 MLA 仅在 HBM 中存储低秩潜向量 c_t^KV（kv_lora_rank）与独立位置键 k_t^R（qk_rope_head_dim），并在解码前向时把升维权重 W_UK 吸收进查询侧 q·W_UK^T，直接对潜向量算注意力，全程不把完整 K 解压回 HBM" font-family="var(--font-sans)">
+  <title>MLA 低秩潜向量缓存与矩阵吸收：存 c_t^KV 与独立位置键，解码靠权重吸收直算注意力，无需先解压再算</title>
+  <desc>关联源码符号：process_weights_after_loading, W_UK, W_UV, W_UK_T, _exec_kv_no_rope, _exec_kv_mla_nope, kv_lora_rank, qk_rope_head_dim</desc>
+
+  <defs>
+    <marker id="mla-arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#b54237"/>
+    </marker>
+    <marker id="mla-arr-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#087f73"/>
+    </marker>
+    <marker id="mla-arr-cobalt" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="mla-arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 1 1.5 L 9 5 L 1 8.5 Z" fill="#c78300"/>
+    </marker>
+  </defs>
+
+  <!-- Header -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">MLA 低秩潜向量缓存与矩阵吸收：省下 90%+ KV 显存，且解码无需解压</text>
+  <line x1="16" y1="39" x2="884" y2="39" stroke="#d8d8cf" stroke-width="1"/>
+
+  <!-- ==================== LEFT COLUMN: STANDARD MHA (LARGE FULL KV IN HBM) ==================== -->
+  <g id="mha-panel">
+    <rect x="16" y="52" width="276" height="518" rx="6" fill="#fbfaf6" stroke="#b54237" stroke-width="1.4"/>
+    <rect x="28" y="64" width="252" height="26" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+    <text x="154" y="81.5" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">传统 MHA：逐头存完整 K, V</text>
+
+    <!-- Input hidden h_t -->
+    <rect x="64" y="106" width="180" height="38" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+    <text x="154" y="130" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#17211f">输入隐藏态 h_t [d]</text>
+
+    <line x1="154" y1="144" x2="154" y2="170" stroke="#b54237" stroke-width="1.8" marker-end="url(#mla-arr-red)"/>
+    <text x="164" y="162" font-family="var(--font-mono)" font-size="12" fill="#8f3229">W_K, W_V</text>
+
+    <!-- Huge HBM KV Cache Block -->
+    <rect x="32" y="176" width="244" height="236" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.6"/>
+    <text x="154" y="198" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">HBM 显存里常驻展开大矩阵</text>
+
+    <!-- Full K multi-head blocks -->
+    <rect x="44" y="210" width="106" height="148" rx="4" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+    <text x="97" y="232" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#8f3229">完整 K 缓存</text>
+    <rect x="52" y="242" width="90" height="22" rx="3" fill="#fff0e9" stroke="#b54237"/>
+    <text x="97" y="257" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#8f3229">Head 0 (d_h)</text>
+    <rect x="52" y="269" width="90" height="22" rx="3" fill="#fff0e9" stroke="#b54237"/>
+    <text x="97" y="284" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#8f3229">Head 1 (d_h)</text>
+    <text x="97" y="311" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#66716d">⋮ (n_h 个头)</text>
+    <rect x="52" y="324" width="90" height="22" rx="3" fill="#fff0e9" stroke="#b54237"/>
+    <text x="97" y="339" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#8f3229">Head n_h−1</text>
+
+    <!-- Full V multi-head blocks -->
+    <rect x="158" y="210" width="106" height="148" rx="4" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+    <text x="211" y="232" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#8f3229">完整 V 缓存</text>
+    <rect x="166" y="242" width="90" height="22" rx="3" fill="#fff0e9" stroke="#b54237"/>
+    <text x="211" y="257" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#8f3229">Head 0 (d_h)</text>
+    <rect x="166" y="269" width="90" height="22" rx="3" fill="#fff0e9" stroke="#b54237"/>
+    <text x="211" y="284" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#8f3229">Head 1 (d_h)</text>
+    <text x="211" y="311" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#66716d">⋮ (n_h 个头)</text>
+    <rect x="166" y="324" width="90" height="22" rx="3" fill="#fff0e9" stroke="#b54237"/>
+    <text x="211" y="339" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#8f3229">Head n_h−1</text>
+
+    <text x="154" y="382" text-anchor="middle" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#8f3229">每词占 2 × n_h × d_h</text>
+    <text x="154" y="403" text-anchor="middle" font-size="13.8" fill="#4d5652">如 2 × 128 × 128 = 32,768 个数</text>
+
+    <!-- Bottom cost summary -->
+    <rect x="32" y="430" width="244" height="122" rx="5" fill="#ece9df" stroke="#d8d8cf"/>
+    <text x="154" y="456" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">长上下文两重瓶颈</text>
+    <text x="44" y="484" font-size="12.5" fill="#4d5652">1. 显存容量迅速见底，并发受限</text>
+    <text x="44" y="510" font-size="12.5" fill="#4d5652">2. Decode 每步从 HBM 重读全套</text>
+    <text x="44" y="534" font-size="12.5" fill="#4d5652">   K, V，带宽压力随上下文飙升</text>
+  </g>
+
+  <!-- ==================== RIGHT COLUMN: MLA LATENT CACHE + MATRIX ABSORPTION ==================== -->
+  <g id="mla-panel">
+    <rect x="310" y="52" width="574" height="518" rx="6" fill="#fbfaf6" stroke="#087f73" stroke-width="1.5"/>
+    <rect x="322" y="64" width="388" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+    <text x="516" y="81.5" text-anchor="middle" font-size="13.8" font-weight="700" fill="#065f56">MLA：存 c_t^KV + k_t^R · 解码矩阵吸收</text>
+    <text x="870" y="81.5" text-anchor="end" font-family="var(--font-mono)" font-size="13.8" font-weight="700" fill="#065f56">免解压直算</text>
+
+    <!-- Step 1: Compress h_t -> Compact Latent Cache in HBM (y=104..258) -->
+    <rect x="324" y="106" width="122" height="54" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+    <text x="385" y="129" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#17211f">h_t [d]</text>
+    <text x="385" y="149" text-anchor="middle" font-size="12" fill="#4d5652">下投影压缩</text>
+
+    <!-- Split arrows: main latent c_KV + small decoupled RoPE k_R -->
+    <path d="M 446 124 L 498 124" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#mla-arr-cobalt)"/>
+    <text x="472" y="116" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">W^DKV</text>
+
+    <path d="M 446 146 L 474 146 L 474 208 L 498 208" fill="none" stroke="#c78300" stroke-width="1.8" marker-end="url(#mla-arr-amber)"/>
+    <text x="466" y="190" text-anchor="end" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#936300">RoPE</text>
+
+    <!-- Compact HBM Cache Vault (x=504..870, y=102..246) -->
+    <rect x="504" y="102" width="366" height="142" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
+    <text x="687" y="122" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">HBM 实际只存这两小条（单份跨所有头共享）</text>
+
+    <!-- c_t^KV latent bar -->
+    <rect x="518" y="132" width="234" height="44" rx="5" fill="#dce4fc" stroke="#4c65b6" stroke-width="1.6"/>
+    <text x="635" y="151" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#17211f">c_t^KV (kv_lora_rank)</text>
+    <text x="635" y="169" text-anchor="middle" font-size="12" fill="#3a4f93">如仅 512 维 · 无位置编码 (NoPE)</text>
+
+    <!-- k_t^R decoupled RoPE bar -->
+    <rect x="518" y="186" width="234" height="44" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+    <text x="635" y="205" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#936300">k_t^R (qk_rope_head_dim)</text>
+    <text x="635" y="223" text-anchor="middle" font-size="12" fill="#4d5652">如仅 64 维 · 独立保留旋转位置</text>
+
+    <!-- Savings callout pill inside HBM vault -->
+    <rect x="762" y="132" width="96" height="98" rx="5" fill="#0b5d54"/>
+    <text x="810" y="162" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#ffffff">512+64</text>
+    <text x="810" y="184" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">总计 576 维</text>
+    <text x="810" y="208" text-anchor="middle" font-size="12" fill="#ffffff">显存直降 90%+</text>
+
+    <!-- Step 2: MATRIX ABSORPTION ENGINE (y=266..556) -->
+    <rect x="324" y="268" width="546" height="286" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+    <text x="597" y="292" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">核心机制：Decode 矩阵吸收（不解压回全尺寸 K, V，直接对 c_i^KV 算注意力）</text>
+
+    <!-- Contrast: Crossed-out Naive Decompression -->
+    <rect x="338" y="306" width="518" height="36" rx="4" fill="#fff0e9" stroke="#b54237" stroke-dasharray="5 3"/>
+    <text x="597" y="329" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">× 误区：把 c_i^KV 乘 W^UK 解压成全套大 K 再算 — 会把显存读写带宽打回原形！</text>
+
+    <!-- Algebraic Absorption Equation Box -->
+    <rect x="338" y="354" width="518" height="58" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.5"/>
+    <text x="597" y="378" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#17211f">q_t^C · (c_i^KV · W^UK)^T  ≡  (q_t^C · W^UK,T) · (c_i^KV)^T</text>
+    <text x="597" y="401" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">利用矩阵乘法结合律：把升维权重 W^UK 提前吸收到当前 1 行查询 q_t^C 侧！</text>
+
+    <!-- Direct Runtime Flow (3 clean boxes) -->
+    <rect x="338" y="426" width="160" height="72" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="418" y="448" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#936300">q̃_t = q_t^C · W^UK,T</text>
+    <text x="418" y="470" text-anchor="middle" font-size="12" fill="#17211f">单步仅变换当前 q</text>
+    <text x="418" y="488" text-anchor="middle" font-size="12" fill="#4d5652">（加载时预备 W_UK_T）</text>
+
+    <line x1="500" y1="462" x2="522" y2="462" stroke="#087f73" stroke-width="2" marker-end="url(#mla-arr-teal)"/>
+
+    <rect x="526" y="426" width="166" height="72" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+    <text x="609" y="448" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#3a4f93">直读 c_i^KV + k_i^R</text>
+    <text x="609" y="470" text-anchor="middle" font-size="12" fill="#17211f">零解压直接点积打分</text>
+    <text x="609" y="488" text-anchor="middle" font-size="12" fill="#3a4f93">+ 独立 RoPE 分数相加</text>
+
+    <line x1="694" y1="462" x2="716" y2="462" stroke="#087f73" stroke-width="2" marker-end="url(#mla-arr-teal)"/>
+
+    <rect x="720" y="426" width="136" height="72" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+    <text x="788" y="448" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#065f56">加权后再乘 W^UV</text>
+    <text x="788" y="470" text-anchor="middle" font-size="12" fill="#17211f">合并吸收进输出侧</text>
+    <text x="788" y="488" text-anchor="middle" font-size="12" fill="#4d5652">全程无全量 V 落盘</text>
+
+    <text x="597" y="536" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">为何拆出独立 k_t^R？因为 RoPE 旋转矩阵夹在 q 与 k 之间，会阻断 W^UK 与 q 的线性结合吸收</text>
+  </g>
+
+  <!-- Footer -->
+  <rect x="16" y="586" width="868" height="48" rx="5" fill="#f5f2ea" stroke="#d8d8cf"/>
+  <text x="450" y="615" text-anchor="middle" font-size="12.5" fill="#17211f">
+    <tspan font-weight="700" fill="#065f56">一句话记住 MLA：</tspan>
+    <tspan>不是“先压缩入库、用时再解压”，而是靠</tspan>
+    <tspan font-weight="700" fill="#936300">解耦 RoPE + 矩阵吸收</tspan>
+    <tspan>，让解码全程直接消费紧致潜向量</tspan>
+  </text>
+</svg>

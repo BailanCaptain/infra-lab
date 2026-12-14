@@ -1,0 +1,114 @@
+layout: figure
+id: attention-cost
+caption: 一个新位置做注意力时逻辑上访问多少历史。历史从 4 份增长到 12 份，图中的稀疏注意力按内容选择，主 attention 预算示意为 4 份；固定滑窗等其他稀疏模式见正文。实色格是这一步要访问的，虚线格仍留在缓存里但这一步不读；细条是 indexer 打分用的 key，每份比主 attention 的 K/V 小得多，但每一份都要扫到。固定状态不按位置保存历史，每一步只读写同一块状态。图中份数不等于实测 HBM 读取次数。
+size: [900, 290]
+grids:
+  - at: [180, 40]
+    rows: 1
+    cols: 4
+    cell: [16, 26]
+    gap: 3
+    tone: kv
+    style: solid
+  - at: [293, 40]
+    rows: 1
+    cols: 8
+    cell: [16, 26]
+    gap: 3
+    tone: kv
+    style: solid
+  - at: [482, 40]
+    rows: 1
+    cols: 12
+    cell: [16, 26]
+    gap: 3
+    tone: kv
+    style: solid
+  - at: [180, 120]
+    rows: 1
+    cols: 4
+    cell: [16, 8]
+    gap: 3
+    tone: weight
+    style: solid
+    rowLabels: [索引器打分]
+  - at: [293, 120]
+    rows: 1
+    cols: 8
+    cell: [16, 8]
+    gap: 3
+    tone: weight
+    style: solid
+  - at: [482, 120]
+    rows: 1
+    cols: 12
+    cell: [16, 8]
+    gap: 3
+    tone: weight
+    style: solid
+  - at: [180, 142]
+    rows: 1
+    cols: 4
+    cell: [16, 26]
+    gap: 3
+    tone: kv
+    style: solid
+    rowLabels: [主注意力]
+  - at: [293, 142]
+    rows: 1
+    cols: 8
+    cell: [16, 26]
+    gap: 3
+    tone: kv
+    style: solid
+    cells:
+      - { at: [0, 0], style: ghost }
+      - { at: [0, 2], style: ghost }
+      - { at: [0, 3], style: ghost }
+      - { at: [0, 5], style: ghost }
+  - at: [482, 142]
+    rows: 1
+    cols: 12
+    cell: [16, 26]
+    gap: 3
+    tone: kv
+    style: solid
+    cells:
+      - { at: [0, 0], style: ghost }
+      - { at: [0, 1], style: ghost }
+      - { at: [0, 3], style: ghost }
+      - { at: [0, 4], style: ghost }
+      - { at: [0, 6], style: ghost }
+      - { at: [0, 7], style: ghost }
+      - { at: [0, 8], style: ghost }
+      - { at: [0, 10], style: ghost }
+  - at: [192, 206]
+    rows: 3
+    cols: 3
+    cell: [16, 16]
+    tone: control
+    style: solid
+    label: 历史 4 份
+  - at: [343, 206]
+    rows: 3
+    cols: 3
+    cell: [16, 16]
+    tone: control
+    style: solid
+    label: 历史 8 份
+  - at: [570, 206]
+    rows: 3
+    cols: 3
+    cell: [16, 16]
+    tone: control
+    style: solid
+    label: 历史 12 份
+texts:
+  - { at: [735, 22], text: 历史变长时, strong: true }
+  - { at: [20, 58], text: 密集注意力, strong: true }
+  - { at: [735, 58], text: 读的份数跟着增长 }
+  - { at: [20, 106], text: 内容选取稀疏, strong: true }
+  - { at: [735, 129], text: 打分仍跟着增长, size: 13 }
+  - { at: [735, 160], text: 读到预算就封顶 }
+  - { at: [20, 232], text: 固定状态（线性）, strong: true }
+  - { at: [735, 232], text: 始终是同一块 }

@@ -1,0 +1,58 @@
+pageId: enable-pcp-embedding-lmhead-weight-sharding-91c5a17a08c9
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本均默认开启 `enable_pcp_embedding_lmhead_weight_sharding=True` 并保持 `disable_tp` 优先及 `TP×PCP` 词表切分逻辑；主要演进集中在 v0.32.0rc 起将细粒度 TP 默认值从 0 改为 1（兼容 0）并新增与 `enable_batch_sharded_sampling` 的互斥校验，以及 v0.34.0 起全面移除旧版 Runner。
+matrix:
+  - aspect: 字段定义与默认值
+    cells:
+      releases/v0.30.0: "`AscendConfig` 顶层 `bool = True` (`ascend_config.py:582`) [C1]"
+      releases/v0.32.0rc: "`AscendConfig` 顶层 `bool = True` (`ascend_config.py:606`)"
+      releases/v0.34.0: "`AscendConfig` 顶层 `bool = True` (`ascend_config.py:686`)"
+      main: "同 `v0.34.0` (`ascend_config.py:686`)"
+  - aspect: 复制分支与模块生效门
+    cells:
+      releases/v0.30.0: "`disable_tp=True` 优先保持复制；否则匹配 `embed_tokens` / `head` 且 `PCP > 1`"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "同 `v0.30.0`"
+      main: "同 `v0.34.0`"
+  - aspect: 细粒度 TP 与批量采样互斥
+    cells:
+      releases/v0.30.0: "细粒度 TP 默认 `0` 为关，与本键同开抛 `ValueError`；未拦截 `enable_batch_sharded_sampling`"
+      releases/v0.32.0rc: "细粒度 TP 默认改为 `1`（兼容 `0`）；`PCP > 1` 时新增与 `enable_batch_sharded_sampling` 互斥 [C6]"
+      releases/v0.34.0: "延续细粒度 TP 默认 `1` 与 `enable_batch_sharded_sampling` 互斥校验"
+      main: "同 `v0.34.0`"
+  - aspect: Model Runner 前提
+    cells:
+      releases/v0.30.0: "`platform.py` 强制要求启用 Model Runner V2 才允许 `PCP > 1`"
+      releases/v0.32.0rc: "延续 `platform.py` 的 Model Runner V2 校验"
+      releases/v0.34.0: "旧版 Runner 已移除，统一运行于 V2 架构，不再需要单独拦截开关"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升至 `v0.32.0rc+` 后，若同时开启 `PCP > 1` 与 `enable_batch_sharded_sampling`，须显式设 `"enable_pcp_embedding_lmhead_weight_sharding": false`，否则会在配置校验期直接抛 `ValueError`。
+  - `finegrained_tp_config` 的关闭默认值在 `v0.32.0rc+` 由 `0` 调整为 `1`（仍兼容旧脚本传 `0`），排查细粒度 TP 冲突时注意以 `> 1` 判断是否启用。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L582"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L92-L133"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1334-L1425"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1652-L1658"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L606"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L939-L956"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/vocab_parallel_embedding.py#L92-L133"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L2124-L2130"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L686"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1047-L1064"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/vocab_parallel_embedding.py#L92-L133"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L686"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1047-L1064"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

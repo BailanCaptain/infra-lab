@@ -1,0 +1,53 @@
+pageId: ai-qos
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  tools/ai_qos.py、CMakeLists.txt 与 ai_qos.cpp 在四版本间逐字节稳定，均采用模块入口 python -m tools.ai_qos 与三键通道（AIV / SDMA / PCIEDMA）；主要变化在 v0.34.0 起官方指南将容器权限说明从笼统的“必须特权容器”细化为按需挂载 DSMI 驱动库与设备权限并核验宿主机驱动放行。
+matrix:
+  - aspect: 命令行入口与三类通道分级
+    cells:
+      releases/v0.30.0: "`python -m tools.ai_qos`（默认 `apply` / `auto`）；三键 `--AIV`（默认 `high`）、`--SDMA`（默认 `low`）、`--PCIEDMA`（默认 `high`），均支持 `low/middle/high` [C1]"
+      releases/v0.32.0rc: "与 `v0.30.0` 逐字节一致，延续 `python -m tools.ai_qos` 三键入口 [C3]"
+      releases/v0.34.0: "与 `v0.30.0` 逐字节一致，延续三键入口与默认值 [C5]"
+      main: "与 `v0.30.0` 逐字节一致，延续三键入口与默认值 [C7]"
+  - aspect: 源标签、初始 VL 与目标 VL 映射表
+    cells:
+      releases/v0.30.0: "`AIV` 标签 `4 → VL 2`、`PCIEDMA` 标签 `5 → VL 3`、`SDMA` 标签 `6 → VL 4`；`cacheable(0)` 与 `noncacheable(1)` 初始 VL 汇入同类目标 VL，等级改优先级 `1/2/3`"
+      releases/v0.32.0rc: "同 `v0.30.0`，映射表与命令生成逻辑无变化"
+      releases/v0.34.0: "同 `v0.30.0`，映射表与命令生成逻辑无变化"
+      main: "同 `v0.30.0`，映射表与命令生成逻辑无变化"
+  - aspect: 容器权限说明与软硬件前提
+    cells:
+      releases/v0.30.0: "支持 Atlas 800T A3 / Atlas 900 A3 SuperPoD、HDK `25.5.2+`、UB Switch `1.5.1+`，指南要求在特权容器中运行，且 `AIV` 暂不生效 [S2]"
+      releases/v0.32.0rc: "同 `v0.30.0`，指南与软件前提无变化 [S4]"
+      releases/v0.34.0: "指南删去笼统“必须特权容器”措辞，改为要求**挂载 DSMI 驱动库、透传带适当权限的 NPU 设备并确认宿主机驱动放行容器 QoS 配置**；`AIV` 仍暂不生效 [S6]"
+      main: "同 `v0.34.0`，延续按需挂载 DSMI 与验证宿主机驱动放行的指引 [S8]"
+  - aspect: C++ 扩展与状态恢复边界
+    cells:
+      releases/v0.30.0: "需编译 `tools/ai_qos`（`dsmi_common_interface.h` + `libdrvdsmi_host.so`）；`unset` 在人工操作交换机前删除 `tools/ai_qos_state.json`"
+      releases/v0.32.0rc: "与 `v0.30.0` 逐字节一致"
+      releases/v0.34.0: "与 `v0.30.0` 逐字节一致"
+      main: "与 `v0.30.0` 逐字节一致"
+notes: |
+  ### 升级关注点
+  - 四版本均已收敛为三键 `--AIV / --SDMA / --PCIEDMA`，`--SDMA` 统一控制经 SDMA 走的设备间通信与主机搬运；若现场遗留旧版五键脚本（如 `--SDMA_H2D`），调用 `python -m tools.ai_qos` 会直接触发 `argparse` 报错。
+  - `v0.34.0` 与 `main` 允许在非全特权容器下按需挂载 DSMI 库与设备权限运行，但仍须预先核验宿主机驱动是否放行容器内 QoS 写入。
+sources:
+  - "vllm-ascend@c09d3e20:tools/ai_qos.py#L322-L473"
+  - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L60-L86"
+  - "vllm-ascend@8b228fa5:tools/ai_qos.py#L322-L473"
+  - "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L60-L86"
+  - "vllm-ascend@7f89bbb5:tools/ai_qos.py#L322-L473"
+  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L65-L88"
+  - "vllm-ascend@9228f19e:tools/ai_qos.py#L322-L473"
+  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L65-L88"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

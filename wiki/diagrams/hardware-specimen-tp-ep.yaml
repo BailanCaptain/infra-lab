@@ -1,0 +1,13 @@
+mode: native-svg
+id: hardware-specimen-tp-ep
+caption: "双机示例将 TP8 放在同一 HCCS 域，EP 按目的地分发激活并收回结果。若实现改用全收集，跨机流量随之改变。"
+size: [900, 544]
+pins:
+  - source: 'vllm@ced6857a:vllm/distributed/parallel_state.py#L1772-L1830'
+    symbols:
+      - init_distributed_environment
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L284-L388'
+    symbols:
+      - HardwareProfile
+      - DUAL_CHIP_CARD
+      - FP8_OPTIMIZED

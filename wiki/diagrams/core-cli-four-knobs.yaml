@@ -1,0 +1,26 @@
+mode: native-svg
+id: core-cli-four-knobs
+caption: >-
+  昇腾 910B3（进程可见 60.96 GiB）单卡显存全景账本与五类参数归属：上半幅用真机实测并排对照稠密 Qwen3-8B（TP=1，权重 15.29 / KV 36.29 GiB）与 MoE Qwen3-30B-A3B（TP4+EP4 权重 14.27 → DP2+TP4+EP8 权重腰斩至 7.52、KV 增至 45.21 GiB）；下半幅标明动权重、KV、激活、非 Torch 通信底噪与预算外录图区的全部参数家族。
+size: [900, 556]
+pins:
+  - source: "vllm@ced6857a:vllm/config/cache.py#L103-L110"
+    symbols:
+      - gpu_memory_utilization
+  - source: "vllm@ced6857a:vllm/config/model.py#L2497-L2544"
+    symbols:
+      - max_model_len
+  - source: "vllm@ced6857a:vllm/config/scheduler.py#L42-L68"
+    symbols:
+      - max_num_batched_tokens
+      - max_num_seqs
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L601-L637"
+    symbols:
+      - profile_run
+      - non_kv_cache_memory
+      - available_kv_cache_memory_bytes
+      - requested_memory
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L907-L945"
+    symbols:
+      - npugraph_memory_bytes
+      - capture_model

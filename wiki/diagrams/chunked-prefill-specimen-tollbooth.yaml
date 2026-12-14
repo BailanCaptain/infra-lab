@@ -1,0 +1,13 @@
+mode: native-svg
+id: chunked-prefill-specimen-tollbooth
+caption: "同一条 NPU 执行车道下的时间片切分对照：未开启分块（大预算放行整段 Prefill）时，Step 1 将在途解码 D1(1)、D2(1) 与 12 词长提示 P 整段拼成 14-token 膨胀长步，D1/D2 被迫等整步算完才吐出 1 字导致 ITL 尖刺；开启 Chunked Prefill 并设单步预算 token_budget=8 后，将 P 切为 6+6 两段与 D1/D2 按 1+1+6=8 混编执行，既共享权重搬运又稳住解码吐字间隔（实际步长仍受历史 KV 长度影响）。"
+size: [900, 560]
+pins:
+  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L665
+    symbols: [schedule, token_budget]
+  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1050-L1085
+    symbols: [enable_chunked_prefill, num_computed_tokens]
+  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1520-L1545
+    symbols: [_update_after_schedule, is_prefill_chunk]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1706-L1734
+    symbols: [_build_attn_state, ChunkedPrefill]

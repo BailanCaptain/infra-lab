@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 456" width="900" height="456" role="img" aria-label="v0.30.0 生产主基线到 v0.32.0rc 与 v0.34.0 及 main 的六大升级冲击波对照图" font-family="var(--font-sans)">
+  <title>v0.30.0 生产主基线 → v0.32.0rc → v0.34.0 / main 六大升级冲击波全景</title>
+  <desc>Six upgrade shockwaves from v0.30.0 production baseline through v0.32.0rc to v0.34.0 and main: MRV2 flip and MRV1 deletion, FP8 hard error on A2/A3, EPLB externalization, retired knobs, memory utilization and A5 custom ops, and quantization/SP rules</desc>
+  <g stroke-width="1.4">
+    <!-- Row 1: MRV2 -->
+    <rect x="16" y="64" width="276" height="54" rx="6" fill="#ddf4ef" stroke="#087f73"/>
+    <rect x="312" y="64" width="276" height="54" rx="6" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="608" y="64" width="276" height="54" rx="6" fill="#fff0e9" stroke="#b54237"/>
+    <!-- Row 2: FP8_BLOCK -->
+    <rect x="16" y="128" width="276" height="54" rx="6" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="312" y="128" width="276" height="54" rx="6" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="608" y="128" width="276" height="54" rx="6" fill="#fff0e9" stroke="#b54237"/>
+    <!-- Row 3: EPLB -->
+    <rect x="16" y="192" width="276" height="54" rx="6" fill="#ddf4ef" stroke="#087f73"/>
+    <rect x="312" y="192" width="276" height="54" rx="6" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="608" y="192" width="276" height="54" rx="6" fill="#f7e7f2" stroke="#9a4b86"/>
+    <!-- Row 4: Retired knobs -->
+    <rect x="16" y="256" width="276" height="54" rx="6" fill="#ddf4ef" stroke="#087f73"/>
+    <rect x="312" y="256" width="276" height="54" rx="6" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="608" y="256" width="276" height="54" rx="6" fill="#fff0e9" stroke="#b54237"/>
+    <!-- Row 5: Memory & HardwareProfile -->
+    <rect x="16" y="320" width="276" height="54" rx="6" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="312" y="320" width="276" height="54" rx="6" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="608" y="320" width="276" height="54" rx="6" fill="#ddf4ef" stroke="#087f73"/>
+    <!-- Row 6: W8A8_MIX & FLASHCOMM1 -->
+    <rect x="16" y="384" width="276" height="54" rx="6" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="312" y="384" width="276" height="54" rx="6" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="608" y="384" width="276" height="54" rx="6" fill="#e8edff" stroke="#4c65b6"/>
+  </g>
+
+  <path d="M292 91h18m-5-4l5 4-5 4M588 91h18m-5-4l5 4-5 4M292 155h18m-5-4l5 4-5 4M588 155h18m-5-4l5 4-5 4M292 219h18m-5-4l5 4-5 4M588 219h18m-5-4l5 4-5 4M292 283h18m-5-4l5 4-5 4M588 283h18m-5-4l5 4-5 4M292 347h18m-5-4l5 4-5 4M588 347h18m-5-4l5 4-5 4M292 411h18m-5-4l5 4-5 4M588 411h18m-5-4l5 4-5 4" fill="none" stroke="#66716d" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Column headers -->
+  <g font-weight="700">
+    <text x="16" y="28" font-size="14.5" fill="#065f56">v0.30.0 生产主基线</text>
+    <text x="312" y="28" font-size="14.5" fill="#936300">v0.32.0rc 过渡版</text>
+    <text x="608" y="28" font-size="14.5" fill="#8f3229">v0.34.0 / main 硬切版</text>
+
+    <!-- Row 1 titles -->
+    <text x="26" y="86" font-size="12.5" fill="#065f56">① 执行器：默认一代运行器（V1）</text>
+    <text x="322" y="86" font-size="12.5" fill="#936300">① 默认翻转为二代运行器（V2）</text>
+    <text x="618" y="86" font-size="12.5" fill="#8f3229">① 彻底删除一代运行器（V1）</text>
+
+    <!-- Row 2 titles -->
+    <text x="26" y="150" font-size="12" fill="#936300">② 分块 FP8：A2/A3 悄转 16位浮点 BF16</text>
+    <text x="322" y="150" font-size="12.5" fill="#936300">② 延续 A2/A3 静默反量化</text>
+    <text x="618" y="150" font-size="12.5" fill="#8f3229">② A2/A3 硬报错拒绝加载 FP8</text>
+
+    <!-- Row 3 titles -->
+    <text x="26" y="214" font-size="12.5" fill="#065f56">③ 专家均衡：一代内置与二代并存</text>
+    <text x="322" y="214" font-size="12.5" fill="#3a4f93">③ 延续双轨，逐步切向二代</text>
+    <text x="618" y="214" font-size="12.5" fill="#7a3a6a">③ 旧内置目录删除，统一外置</text>
+
+    <!-- Row 4 titles -->
+    <text x="26" y="278" font-size="12.5" fill="#065f56">④ 配置收口：4 个旧环境变量退役</text>
+    <text x="322" y="278" font-size="12.5" fill="#3a4f93">④ 仍保留动态分块流水（CPP）</text>
+    <text x="618" y="278" font-size="12.5" fill="#8f3229">④ 移除 CPP 与动态投机配置键</text>
+
+    <!-- Row 5 titles -->
+    <text x="26" y="342" font-size="12.5" fill="#936300">⑤ 水位默认 0.92 + 950 关自研库</text>
+    <text x="322" y="342" font-size="12.5" fill="#3a4f93">⑤ 延续 0.92 与四家族硬件档案</text>
+    <text x="618" y="342" font-size="12.5" fill="#065f56">⑤ 水位按模式解析 + 950 开自研库</text>
+
+    <!-- Row 6 titles -->
+    <text x="26" y="406" font-size="12" fill="#936300">⑥ 8位混合量化 W8A8_MIX 删专家层</text>
+    <text x="322" y="406" font-size="12.5" fill="#3a4f93">⑥ 延续线性层注册与环境变量兜底</text>
+    <text x="618" y="406" font-size="12" fill="#3a4f93">⑥ 序列并行 SP 与量化归约互斥关闭</text>
+  </g>
+
+  <!-- Subtitles -->
+  <g fill="#4d5652">
+    <text x="16" y="48" font-size="12.5">当前稳定基准，旧脚本须先清退旧环境变量</text>
+    <text x="312" y="48" font-size="12.5">首次默认切 V2，黑名单特性仍自动兜底</text>
+    <text x="608" y="48" font-size="12.5">旧写法不再告警妥协，直接启动报错拦停</text>
+
+    <text x="26" y="108" font-size="12">预填充上下文并行 PCP 等要求显式开 V2</text>
+    <text x="322" y="108" font-size="12">7 项未就绪特性或设 =0 自动回退 V1</text>
+    <text x="618" y="108" font-size="12">残留 VLLM_USE_V2_MODEL_RUNNER=0 报错</text>
+
+    <text x="26" y="172" font-size="12">显存翻倍无加速；950 转微缩放8位 MXFP8</text>
+    <text x="322" y="172" font-size="12">能跑通但极易挤爆单卡键值缓存预算</text>
+    <text x="618" y="172" font-size="12">抛 NotImplementedError；950 增原生模式</text>
+
+    <text x="26" y="236" font-size="12">旧 eplb_worker 与上游 --enable-eplb 共存</text>
+    <text x="322" y="236" font-size="12">保留旧目录供 V1 回退分支兼容使用</text>
+    <text x="618" y="236" font-size="12">改走上游 --enable-eplb，旧字段告警剔除</text>
+
+    <text x="26" y="300" font-size="12">分形排布 NZ / 注意力融合 MLAPO 迁 JSON</text>
+    <text x="322" y="300" font-size="12">envs 减至 12 条，暂增 b1_paged_verify</text>
+    <text x="618" y="300" font-size="12">旧脚本传 profiling_chunk 触发未知键错</text>
+
+    <text x="26" y="364" font-size="12">910B3 可见 60.96G，0.92 仅留 4.88G</text>
+    <text x="322" y="364" font-size="12">950 档案仍不含运行时自研算子能力位</text>
+    <text x="618" y="364" font-size="12">常规仍 0.92（可扩展池 1.0）；A5 补回</text>
+
+    <text x="26" y="428" font-size="12">混合专家 MoE 改动态；序列并行 SP 留兜底</text>
+    <text x="322" y="428" font-size="12">旧 FLASHCOMM1=1 仍会盖掉 JSON false</text>
+    <text x="618" y="428" font-size="12">上游删 PassConfig.enable_sp，保告警兜底</text>
+  </g>
+</svg>

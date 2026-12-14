@@ -1,0 +1,12 @@
+mode: native-svg
+id: tensor-parallel-forward-qwen3
+caption: >-
+  Qwen3-8B 在 TP=2 下单个 Decoder 层的几何切分与通信边界：自注意力把 32Q + 8KV 按头列切为每卡 4 组（16Q + 4KV），本地完成 q/k_norm + RoPE + FlashAttn 后经 o_proj 上下半行切输出部分和 P₀、P₁ 并做第 1 次 All-Reduce；SwiGLU 成对列切 gate/up（各 6,144 维）、本地 SiluAndMul 零通信后经 down_proj 上下半行切输出部分和 P₀′、P₁′ 并做第 2 次 All-Reduce。
+size: [900, 744]
+pins:
+  - source: vllm@ced6857a:vllm/model_executor/models/qwen3.py#L105-L170
+    symbols: [QKVParallelLinear, RowParallelLinear, q_norm, k_norm, rotary_emb, o_proj]
+  - source: vllm@ced6857a:vllm/model_executor/models/qwen2.py#L81-L115
+    symbols: [Qwen2MLP, MergedColumnParallelLinear, SiluAndMul, down_proj]
+  - source: vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1780
+    symbols: [RowParallelLinear, reduce_results, tensor_model_parallel_all_reduce]

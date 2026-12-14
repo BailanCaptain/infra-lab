@@ -1,0 +1,61 @@
+pageId: npugraph-ex
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  v0.30.0 与 v0.32.0rc 仅在 FULL / FULL_DECODE_ONLY 保留 npugraph_ex、static kernel 与 super kernel（PIECEWISE / FULL_AND_PIECEWISE / NONE 静默置 False）并强制三级依赖链；v0.32.0rc 起序列并行新增 MatmulReduceScatterFusionPass；v0.34.0 与 main 取消分段图静默清零、改为逐段 npugraph_ex 编译与静态核优化，并独立出 static_kernel.py 支持热身期静态核编译。
+matrix:
+  - aspect: AscendCompilationConfig 校验与三级联动
+    cells:
+      releases/v0.30.0: "Pydantic `@config`（`extra=\"forbid\"`）；默认 `True / False / False`；显式传 `static` 省 `super` 时自动跟随；A2/A3/A5 严格校验 `super <= static <= npugraph_ex`（违依赖抛 `ValidationError`，`type=assertion_error`），310P 告警后静默刷 `False`"
+      releases/v0.32.0rc: "延续完整三级依赖校验、省略跟随与 310P 静默置 `False` [C1]"
+      releases/v0.34.0: "保留省略 `super` 自动跟随 `static`、310P 静默置 `False` 与 `super <= static` 断言；**移除 `static <= npugraph_ex` 配置期断言**，配合 `static_kernel.py` 支持捕获热身期独立静态核编译 [C4]"
+      main: "同 `v0.34.0`"
+  - aspect: 图模式门控（纯整图 vs 分段图保留）
+    cells:
+      releases/v0.30.0: "`_setup_compile_backend` 在 `NONE`、`PIECEWISE` 与默认 `FULL_AND_PIECEWISE` 下将三项开关全部静默刷回 `False`；仅 `FULL` / `FULL_DECODE_ONLY` 保留并清空 `splitting_ops`"
+      releases/v0.32.0rc: "延续 `NONE` / `PIECEWISE` / `FULL_AND_PIECEWISE` 静默置 `False` 策略；切分清单追加 `glm5next_kda_forward_with_output` [C2]"
+      releases/v0.34.0: "**移除分段图静默清零**：`PIECEWISE` 与 `FULL_AND_PIECEWISE` 保留用户 `ascend_compilation_config` 开关，由 `npugraph_ex`（`force_eager`）逐段编译并执行静态/超核优化；新增 `is_breakable_cudagraph_enabled` 早退分支，仅 `NONE` 或不支持模式置 `False` [C5]"
+      main: "延续分段保留 `npugraph_ex` 与 breakable 早退分支 [C8]"
+  - aspect: GraphFusionPassManager 注册规则清单
+    cells:
+      releases/v0.30.0: "登记三类核心 pass：`AddRMSNormQuantFusionPass`、`QKNormRopeFusionPass`（含 Gemma QKVNormRoPE）与 `MulsAddFusionPass`"
+      releases/v0.32.0rc: "在三类核心 pass 之上，序列并行 + `GRAPH_MM_REDUCE_SCATTER_FUSION` 时**新增 `MatmulReduceScatterFusionPass`** [C3]"
+      releases/v0.34.0: "延续四类融合 pass（含 `MatmulReduceScatterFusionPass`）"
+      main: "延续四类融合 pass [C9]"
+  - aspect: 静态核宽度筛选、黑名单与编译缓存
+    cells:
+      releases/v0.30.0: "静态核仅筛 `[1+k, N×(1+k)]` 闭区间 decode 档位；黑名单 5 项算子；含 `triton_kernel_wrapper` 时跳过磁盘缓存；Worker 退出经 `uninstall.sh` 卸载静态核"
+      releases/v0.32.0rc: "延续 decode 闭区间筛选、5 项黑名单与 Triton 跳缓存逻辑"
+      releases/v0.34.0: "分段模式下静态核改按拆分后的 `prefill_cudagraph_capture_token_sizes` + `decode_cudagraph_capture_request_sizes` 编核，且通过 `_without_aot_autograd_cache()` 禁用 PyTorch AOTAutograd 缓存 [C6]；黑名单迁至 `static_kernel.py` 增至 6 项（新增 `PoolKeyIndexer`），并联动 `VLLM_DISABLE_COMPILE_CACHE` 透传 `disable_static_kernel_compile_cache` [C7]"
+      main: "同 `v0.34.0`"
+  - aspect: 视觉编码器编译入口（compile_mm_encoder）
+    cells:
+      releases/v0.30.0: "`Qwen2.5-VL` 与 `Qwen3-VL VisionBlock` 均具门控；仅放宽末段编译区间上界至 `2^31 - 1`；图模式 `NONE` 同步关闭共享编译"
+      releases/v0.32.0rc: "延续视觉编译门控与末段区间放宽"
+      releases/v0.34.0: "延续同一视觉编译契约"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - **最关键的默认行为变化（`v0.30.0 / v0.32.0rc → v0.34.0+`）**：在 `v0.30.0` 和 `v0.32.0rc` 下，不传 `--compilation-config` 落入默认 `FULL_AND_PIECEWISE` 时，`enable_npugraph_ex`、`enable_static_kernel` 与 `enable_super_kernel` 会被静默刷回 `False`；升级到 `v0.34.0` 或 `main` 后，`PIECEWISE` 与 `FULL_AND_PIECEWISE` 均保留逐段 `npugraph_ex` 与静态/超核优化，且默认无需再为了启用 `npugraph_ex` 强切 `FULL_DECODE_ONLY`。
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，序列并行场景会自动新增 `MatmulReduceScatterFusionPass` 融合规则；排查通信算子差异时需注意该变化。
+  - 双机 16 卡 `GLM-5.3-Flash` 在 `FULL_DECODE_ONLY` 下对本地规则门槛与 `4–128` 静态档位的核对案例已归档至 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md#持久缓冲刷新aclgraph-分档捕获与-npugraph_ex-图融合)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L115-L173"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1465-L1509"
+  - "vllm-ascend@8b228fa5:vllm_ascend/compilation/graph_fusion_pass_manager.py#L52-L79"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L120-L170"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1703-L1753"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L43-L165"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/static_kernel.py#L20-L92"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1774-L1824"
+  - "vllm-ascend@d9945916:vllm_ascend/compilation/graph_fusion_pass_manager.py#L52-L79"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

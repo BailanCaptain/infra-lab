@@ -1,0 +1,53 @@
+pageId: deepseek-v4-1-flash
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  DeepSeek-V4.1-Flash 的 40 层 CED 结构、4 个主 KV 来源层与 A5 打包缓存单价（970 B/位置）在四版本间保持稳定；核心演进在于 v0.32.0rc 全硬件收敛至 Model Runner V2、新增 decoder_replay_layers.py 并主推 W4A8，v0.34.0 起新增 trim_cut_layer 精确截断门控与跨实例 Shared Engram 生命周期管理，main 完整延续该路径。
+matrix:
+  - aspect: 模型代码目录与回放模块
+    cells:
+      releases/v0.30.0: "合入 `models/deepseek_v41/`（`cache_config.py`、`compressor.py`、`dspark.py`、`engram/`、`indexer.py`、`model.py` 等），尚未拆出 `decoder_replay_layers.py` [C2]"
+      releases/v0.32.0rc: "新增 `decoder_replay_layers.py`（`AscendDecoderReplayLayers`）与 `decoder_replay_state.py`，承接 MRV2 后半层滑窗有界回放聚散 [C4]"
+      releases/v0.34.0: "`make_decoder_replay` 新增 `trim_cut_layer` 门控（仅 `PCP==1`、关 SP 且第 20 层非 Engram 时从 L20 收紧，否则从 L21 起）[C6]"
+      main: "延续 `decoder_replay_layers.py` 的 `trim_cut_layer` 门控，并配有 `engram_lifecycle.py` 与 `engram/shared_{host,pool,rdma}.py`"
+  - aspect: 三代昇腾硬件配方与运行器
+    cells:
+      releases/v0.30.0: "A3 用 W8A8 + INT8 Engram + MRV1（P: DP4/TP4，D: DP8/TP2）；A2 用 W8A8 4 机 PD；950DT 用原生 MXFP + MRV2（DP8/TP1/EP8）[S1]"
+      releases/v0.32.0rc: "A2/A3/950DT 全部统一 MRV2；A2/A3 推荐 W4A8（A2 2 机 PD 为 P: DP2/TP1/PCP4 + D: DP8/TP1；A3 2 机 PD 为 P: DP4/PCP4/TP1 + D: DP16/TP1，保留 W8A8 备选）[S3]"
+      releases/v0.34.0: "延续全线 MRV2 与 W4A8/MXFP；A3 1P1D 概览收口为双机每角色 DP16/TP1（Prefill 启用 SWA 有界回放与 MegaMoE）[S5]"
+      main: "延续 v0.34.0 的全线 MRV2、A2/A3 W4A8 与 950DT 原生 MXFP 单多机及 PD 配方（支持可选 Mooncake/Memcache 池）[S7]"
+  - aspect: Engram 条件记忆卸载与共享
+    cells:
+      releases/v0.30.0: "支持机内主机卸载（`cpu_offload`）与同机 DP 进程共享（`dp_shared_memory` + `--ipc=host`）"
+      releases/v0.32.0rc: "延续机内 CPU offload 与同机 DP 共享分配路径"
+      releases/v0.34.0: "新增 `engram_lifecycle.py`、`local_shared_vmm.py` 与 `shared_host/pool/rdma.py`，扩展跨实例共享 Engram 路径"
+      main: "延续跨实例 Shared Engram（Host / Pool / RDMA 共享与生命周期管理）[C8]"
+  - aspect: 与 DeepInfer 原版分页字节账的关系
+    cells:
+      releases/v0.30.0: "共享层映射同源，但 A5 打包缓存改用 2 字节 BF16 缩放尺（主 KV `320 B` + 索引 K `68 B` 折合 `970 B/位置`，SWA `544 B`），非 A5 用 BF16/INT8"
+      releases/v0.32.0rc: "延续 A5 打包缓存与非 A5 BF16/INT8 分派口径"
+      releases/v0.34.0: "延续 A5 打包缓存与非 A5 BF16/INT8 分派口径"
+      main: "延续 A5 打包缓存与非 A5 BF16/INT8 分派口径"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级到 `v0.32.0rc+` 后，A2 与 A3 不再使用 `VLLM_USE_V2_MODEL_RUNNER=0`，须改按 Model Runner V2 教程准备 W4A8（或对应 W8A8 备选）权重并核对 `PCP` 与有界回放起始层条件。
+  - 950DT 的 A5 紧凑打包缓存（`970 B/位置`）依赖硬件特性探测 `uses_a5_packed_cache()`，不能外推至 A2/A3 的显存预算。
+sources:
+  - "vllm-ascend@c09d3e20:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L65"
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L37-L107"
+  - "vllm-ascend@8b228fa5:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L70"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/deepseek_v41/decoder_replay_layers.py#L1-L40"
+  - "vllm-ascend@7f89bbb5:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L70"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/decoder_replay_layers.py#L153-L195"
+  - "vllm-ascend@9228f19e:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L70"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/engram_lifecycle.py#L1-L24"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

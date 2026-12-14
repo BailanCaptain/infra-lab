@@ -1,0 +1,52 @@
+pageId: hardware-devices
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  四大家族硬件抽象（A2 / A3 / 310P / A5）与守卫式总显存查询在 v0.30.0 起成型并贯穿后续版本；主要演进集中在 v0.32.0rc 为 A5 增加 requires_2d_nz_linear_input 并默认切至 MRV2，v0.34.0+ 新增 WeightFormat 原生低比特权重枚举、为 A5 开启 RUNTIME_CUSTOM_OPS 并移除旧一代运行器目录。
+matrix:
+  - aspect: 平台身份与可见设备变量
+    cells:
+      releases/v0.30.0: "`device_type = \"npu\"`，按 `ASCEND_RT_VISIBLE_DEVICES` 过滤并重映射本地设备号"
+      releases/v0.32.0rc: "延续 `device_type = \"npu\"` 与 `ASCEND_RT_VISIBLE_DEVICES`"
+      releases/v0.34.0: "延续 `device_type = \"npu\"` 与 `ASCEND_RT_VISIBLE_DEVICES`"
+      main: "延续 `device_type = \"npu\"` 与 `ASCEND_RT_VISIBLE_DEVICES`"
+  - aspect: 四族识别与 `HardwareProfile` 能力档案
+    cells:
+      releases/v0.30.0: "`device/hardware.py`（`A3` 运行码 `250..256`、`A5` `260`）、`device_config.py`（失配抛 `RuntimeError`）与不可变 `HardwareProfile`；`A5` 未含 `RUNTIME_CUSTOM_OPS`"
+      releases/v0.32.0rc: "延续三模块架构；`A5` 档案新增 `requires_2d_nz_linear_input=True`，仍未含 `RUNTIME_CUSTOM_OPS` [C1]"
+      releases/v0.34.0: "新增 `WeightFormat` 枚举（`FP8/HIF8/MXFP8/MXFP4`）[C4]、`CANN_MEGAMOE_SHARED_EXPERT_FUSION`，并在 `A5` 补入 `RUNTIME_CUSTOM_OPS` [C5]"
+      main: "同 `v0.34.0`，延续 `WeightFormat` 与 `A5` 的 `RUNTIME_CUSTOM_OPS` 能力契约"
+  - aspect: "`get_device_total_memory(device_id=0)` 守卫查询"
+    cells:
+      releases/v0.30.0: "未初始化 `torch.npu` 时抛 `NotImplementedError` 防提前初始化；已初始化后调 `mem_get_info` 返回总量"
+      releases/v0.32.0rc: "延续初始化前 `NotImplementedError` 守卫查询 [C2]"
+      releases/v0.34.0: "延续初始化前 `NotImplementedError` 守卫查询"
+      main: "延续初始化前 `NotImplementedError` 守卫查询 [C7]"
+  - aspect: Worker 选卡、显存快照与运行器路径
+    cells:
+      releases/v0.30.0: "`NPUWorker._init_device()` 完成 DP 本地偏移、`set_device()`、快照校验与建组；默认一代运行器（MRV1）与二代运行器（MRV2）并存"
+      releases/v0.32.0rc: "`_init_device()` 延续；MRV1 退入 `worker/v1/`，默认切换至二代运行器（MRV2） [C3]"
+      releases/v0.34.0: "`_init_device()` 延续；物理删除 `worker/v1/`，全面收敛至二代运行器（MRV2） [C6]"
+      main: "同 `v0.34.0`，纯二代运行器（MRV2）路径"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，昇腾 950（`A5`）的 `HardwareProfile` 新增 `WeightFormat` 原生格式声明并开启 `RUNTIME_CUSTOM_OPS`，不再像 `v0.30.0` 那样门控关闭自定义算子扩展。
+  - 历史双机 16 卡 `GLM-5.3-Flash`（`2×A2×8`、`TP8/DP2/EP16`）的 20 角色启动账与 91 次机内 TP 归约已独立归档至 [GLM-5.3-Flash 双机并行与通信分册](glm-5-3-flash-parallel-comm.md)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L355-L420"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L248-L261"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L475-L530"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L215-L245"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L500-L570"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L540-L595"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L430-L450"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

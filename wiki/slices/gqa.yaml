@@ -1,0 +1,53 @@
+pageId: gqa
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  QKVParallelLinear 的 TP > num_kv_heads 跨卡复制、Attention 整除校验、昇腾 FIA 双头数直读与 Mooncake+C8 拦截在四版本间保持稳定；核心演进在于 v0.34.0 起上游 QKVParallelLinear 改继承 StackedColumnParallelLinear，而昇腾平台对 GQA/MQA 收紧了 DCP 策略，由 v0.30.0/v0.32.0rc 的 PCP==DCP 门禁改为直接拒绝目标模型开启 DCP（仅 MLA/SFA 支持）。
+matrix:
+  - aspect: QKVParallelLinear 切分、跨卡复制与继承结构
+    cells:
+      releases/v0.30.0: "继承 `ColumnParallelLinear`；`tp_size >= total_num_kv_heads` 按整除设 `num_kv_head_replicas` 并按 `tp_rank // replicas` 取分片 [C1]"
+      releases/v0.32.0rc: "延续 `ColumnParallelLinear` 继承与相同复制/分片公式"
+      releases/v0.34.0: "改继承 `StackedColumnParallelLinear`，`num_kv_head_replicas` 与 `shard_rank` 公式不变 [C5]"
+      main: "延续 `StackedColumnParallelLinear` 继承与相同复制/分片公式"
+  - aspect: 昇腾 FIA 双头数直读与混合批分阶段执行
+    cells:
+      releases/v0.30.0: "`attention_v1.py` 算 `num_queries_per_kv` 并向 FIA 原生直传双头数（零 `repeat_kv`）；`VLLM_BATCH_INVARIANT` 或 `CHUNKED_PREFILL_PHASE_SPLIT` 拆两段调用 [C2]"
+      releases/v0.32.0rc: "延续双头数直传与混合批分阶段拆段"
+      releases/v0.34.0: "延续双头数直传、混合批拆段与独立 `_get_fia_mask_params` 封装 [C6]"
+      main: "同 `v0.34.0`，延续双头数直传与混合批拆段"
+  - aspect: Mooncake + GQA + C8 量化传输拦截
+    cells:
+      releases/v0.30.0: "`AscendConfig._check_mooncake_c8_kv_cache_quant` 禁止 GQA+C8 搭配 `MooncakeConnector`，提示换用 `MooncakeLayerwiseConnector` [C3]"
+      releases/v0.32.0rc: "延续同一 GQA+C8 拦截规则"
+      releases/v0.34.0: "延续同一 GQA+C8 拦截规则"
+      main: "延续同一 GQA+C8 拦截规则"
+  - aspect: GQA/MQA 上下文并行（PCP / DCP）门禁演进
+    cells:
+      releases/v0.30.0: "`platform.py:_validate_model_pcp_dcp_config` 允许 GQA/MQA 叠用 PCP+DCP，但强制 `PCP == DCP`（草稿 GQA 另校 `TP > n_kv` 与整除）[C4]"
+      releases/v0.32.0rc: "延续 `_validate_model_pcp_dcp_config` 与 `PCP == DCP` 约束"
+      releases/v0.34.0: "移除旧 GQA `PCP==DCP` 门禁，改由 `_validate_target_dcp_config` 直接拒绝目标 GQA/MQA 开启 DCP（仅 MLA/SFA 支持）[C7]"
+      main: "同 `v0.34.0`，目标 GQA/MQA 开启 DCP 直接抛 `ValueError` [C8]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0+` 时，若生产部署曾为 GQA/MQA 模型配置 `--decode-context-parallel-size > 1`，启动期将被 `_validate_target_dcp_config` 直接拦截（仅 MLA 与 SFA 模型支持 DCP）。
+  - 异构混合模型 `GLM-5.3-Flash`（配置写 `64` 头却走稀疏 MLA 单潜向量槽与 KDA 定长状态、零层 GQA）的完整分析已独立归档至 [GLM-5.3-Flash 分册一：稀疏 MLA 与零维 NoPE](glm-5-3-flash-attention-and-dsa.md#稀疏-mla-与零维-nope潜向量压缩矩阵吸收与非-gqa-路线)。
+sources:
+  - "vllm@ced6857a:vllm/model_executor/layers/linear.py#L995-L1065"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L560-L575"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1019-L1043"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1688-L1795"
+  - "vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1057-L1125"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L575-L640"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2480-L2492"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L2554-L2566"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,14 @@
+mode: native-svg
+id: ref-diff
+caption: >-
+  跨版本行为对照法（以 v0.30.0 c09d3e20 与 v0.34.0/main 7f89bbb5/9228f19e 的 AscendRMSNorm 含残差分支为例）：先固定两个提交与同一函数 forward_oot，喂入相同的输入 x=[1,2] 与残差 [1,-1]，再对比分支逻辑——v0.30.0 未判断开关返回值就直调自编译融合算子，而 v0.34.0 与 main 补齐了 if enable_custom_op() 门控及关闭时的内置算子回退；行号相近绝不代表行为一致。
+size: [900, 494]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L95'
+    symbols:
+      - forward_oot
+      - enable_custom_op
+  - source: 'vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L88-L106'
+    symbols:
+      - forward_oot
+      - enable_custom_op

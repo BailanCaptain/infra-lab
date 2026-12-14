@@ -1,0 +1,46 @@
+layout: figure
+id: large-scale-ep-flow
+caption: 左：多 rank 示例取 DP 大于 1。启动时给出自己的 DP rank 编号，进入外置负载均衡模式，只管本机这一个 rank；在这些条件下稠密模型报错。MoE 服务仍要到 DP 主节点握手，和全组一起走每层 MoE；前端数量取默认值 1。右：vllm-ascend 示例 proxy 处理一条请求的先后；KV 由连接器在 P、D 之间直接传，proxy 只转交传输参数。
+size: [900, 624]
+frames:
+  - { at: [18, 44], size: [416, 564], label: 启动：一个 vllm serve 进程成为一个 rank }
+  - { at: [466, 44], size: [416, 564], label: 一条请求：proxy 先挑 P，再挑 D }
+items:
+  - { at: [38, 72], size: [376, 58], text: 数据并行 DP>1，指定本机编号, sub: 同时给主节点地址与通信端口, style: plain }
+  - { at: [38, 164], size: [250, 58], text: 模型是混合专家 (MoE) 吗？, sub: 外置分派只对 MoE 开放, tone: control }
+  - { at: [306, 164], size: [108, 58], text: 不是：报错, sub: 改起独立实例, tone: danger }
+  - { at: [38, 256], size: [376, 58], text: 本机只管这 1 个副本, sub: 本地 DP 个数只能是 1 或不写, tone: control }
+  - { at: [38, 348], size: [376, 58], text: 默认起 1 个 HTTP 前端服务, sub: 请求分派交给外部路由代理, tone: control }
+  - { at: [38, 440], size: [376, 58], text: 前端只连本机核心调度引擎, sub: 不再替其他副本排队与打分, tone: control }
+  - { at: [38, 532], size: [376, 58], text: 到主节点握手，加入专家并行组, sub: 每层 MoE 仍和全组一起派发与收回, tone: comm }
+  - { at: [486, 72], size: [376, 58], text: proxy 收到请求, sub: 按请求体长度给 P、D 各记一笔估算, tone: control }
+  - { at: [486, 164], size: [376, 58], text: 挑估分之和最小的 P rank, sub: 只做 prefill，最多生成 1 个 token, tone: control }
+  - { at: [486, 256], size: [376, 58], text: P 算完 prefill，返回 KV 传输参数, sub: 说明 D 该去哪里取哪些 KV 块, tone: kv }
+  - { at: [486, 348], size: [376, 58], text: 挑手上负载最小的 D rank, sub: 把 KV 传输参数一并转交, tone: control }
+  - { at: [486, 440], size: [376, 58], text: D 通过连接器直接从 P 取 KV, sub: KV 不经过 proxy, tone: kv }
+  - { at: [486, 532], size: [376, 58], text: D 接着 decode, sub: 生成的结果经 proxy 返回用户, tone: token }
+links:
+  - { from: [163, 130], to: [163, 164] }
+  - { from: [288, 193], to: [306, 193], tone: danger }
+  - { from: [163, 222], to: [163, 256] }
+  - { from: [226, 314], to: [226, 348] }
+  - { from: [226, 406], to: [226, 440] }
+  - { from: [226, 498], to: [226, 532], tone: comm }
+  - { from: [674, 130], to: [674, 164] }
+  - { from: [674, 222], to: [674, 256] }
+  - { from: [674, 314], to: [674, 348] }
+  - { from: [674, 406], to: [674, 440], tone: kv }
+  - { from: [674, 498], to: [674, 532] }
+texts:
+  - { at: [172, 244], text: 是 }
+pins:
+  - source: vllm@ced6857a:vllm/engine/arg_utils.py#L2215-L2260
+    symbols: [data_parallel_external_lb, data_parallel_size_local]
+  - source: vllm@ced6857a:vllm/entrypoints/cli/serve.py#L80-L155
+    symbols: [is_external_lb, api_server_count, run_server]
+  - source: vllm@ced6857a:vllm/config/parallel.py#L604-L612
+    symbols: [local_engines_only]
+  - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L819-L838
+    symbols: [build_prefill_request, do_remote_decode]
+  - source: vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L943-L985
+    symbols: [assign_instances, kv_transfer_params]

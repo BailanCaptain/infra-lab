@@ -1,0 +1,61 @@
+pageId: expert-parallel
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本窗口内，专家并行 EP 默认关闭（--enable-expert-parallel / -ep）与四族 HardwareProfile 选路框架保持一致；主要演进为 v0.32.0rc 修复昇腾 950（A5）在 PP>1 下的 ep_world_size 口径，v0.34.0 在 Atlas A2 新增全融合 FUSED_MC2 快速路径、将 enable_fused_mc2 扩至 0/1/2/3 并新增静态 EPLB 与单卡专家卸载，main 将上游 all2all_backend 默认值由 allgather_reducescatter 切为 auto。
+matrix:
+  - aspect: EP 开关、校验与 `FusedMoEParallelConfig`
+    cells:
+      releases/v0.30.0: "`enable_expert_parallel=False`（正反 CLI 与 `-ep`）；已含 `enable_ep_weight_filter=False`、`all2all_backend=\"allgather_reducescatter\"`；拒绝非混合专家 MoE 开 EP；单成员 `use_ep=False`；默认 `linear` 连续放置、关闭 `enable_eplb=False`"
+      releases/v0.32.0rc: "延续默认关闭、非 MoE 校验与 `all2all_backend=\"allgather_reducescatter\"` [C1]"
+      releases/v0.34.0: "延续默认关闭与校验，`FusedMoEParallelConfig` 随上游扩展后端透传 [C5]；昇腾侧新增静态/动态 `eplb_config.mode`、`expert_placement_path` 与单卡 `expert_offload_config` [S9]"
+      main: "延续默认关闭与校验，上游将 `ParallelConfig.all2all_backend` 默认值由 `\"allgather_reducescatter\"` 切为 `\"auto\"`（昇腾平台仍由 `HardwareProfile` 选路）[C8]"
+  - aspect: Atlas A2 选路判据（`CAPACITY_AND_EXPERT_DENSITY`）
+    cells:
+      releases/v0.30.0: "每卡专家 $\\le 24$、EP $\\ge 16$、词数 `is None` 或 $\\le$ 动态 `mc2_tokens_capacity` → 通算融合 `MC2`，否则回退全收集 `ALLGATHER`"
+      releases/v0.32.0rc: "延续 A2 密度与容量判据 [C2]"
+      releases/v0.34.0: "在密度与容量判据之前**新增全融合 `FUSED_MC2` 快速路径**：满足 `use_cann_megamoe` 或 (`enable_fused_mc2=1` 且 `EP <= 32`) 优先走 `FUSED_MC2` [C6]"
+      main: "同 `v0.34.0`"
+  - aspect: Atlas A3 / 310P / 昇腾 950（A5）选路判据
+    cells:
+      releases/v0.30.0: "A3 优先 `FUSED_MC2`，容内 `MC2`，超容点对点 `ALLTOALL`；310P 恒 `ALLGATHER`；A5 按 `world_size_across_dp` 在四路径间切分"
+      releases/v0.32.0rc: "A5 修复 `PP > 1` 口径（`ep_world_size = world_size_across_dp // pipeline_parallel_size`），并为非 MegaMoE 量化草拟模型限幅及跳过序列并行草拟普通 `MC2` [C3]"
+      releases/v0.34.0: "延续 A3/310P 与 A5 `PP > 1` 修正口径"
+      main: "同 `v0.34.0`"
+  - aspect: 动态 `mc2_tokens_capacity` 与 `enable_fused_mc2`
+    cells:
+      releases/v0.30.0: "`enable_fused_mc2` 接受 `0/1/2`；普通 MC2 每 rank 上限 `512`，超级专家算子 MegaMoE 每 rank 上限 `16384`"
+      releases/v0.32.0rc: "延续 `0/1/2` 枚举（内部回滚 `2 → 1` 并保持 MiniMax M3 互斥检查）[C4]"
+      releases/v0.34.0: "`enable_fused_mc2` 扩至 **`0/1/2/3`**（`3` 为仅限 A5 的 MegaMoE 共享专家融合，拒 latent-MoE）；容量推导新增预填充上下文并行与解码目标图过滤 [C7]"
+      main: "同 `v0.34.0`"
+  - aspect: 低秩微调 LoRA + EP 覆盖分支与平台 worker 选择
+    cells:
+      releases/v0.30.0: "LoRA + EP 入口优先强制 `ALLTOALL`；平台按 `HardwareProfile.default_worker_cls` 选 worker，不再改写上游 `all2all_backend`"
+      releases/v0.32.0rc: "延续 LoRA 优先 `ALLTOALL` 与 `HardwareProfile` 分发"
+      releases/v0.34.0: "延续 LoRA 优先 `ALLTOALL` 与 `HardwareProfile` 分发"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，Atlas A2 上若配置 `enable_fused_mc2=1` 且 `EP <= 32`（或开启超级专家算子 MegaMoE），会在常规密度/容量判据前优先命中 `FUSED_MC2`；昇腾 950（A5）上启用 `enable_fused_mc2=3` 需安装 `cann_ops_transformer` 且不兼容 Kimi K3 等 latent-MoE 模型。
+  - `v0.34.0+` 起，若只需离线固化热点摆放而不想承受在线迁移抖动，可在 `additional_config.eplb_config` 下配置 `mode="static"` 与 `expert_placement_path`；单卡显存吃紧时亦可评估 `expert_offload_config`。
+  - 历史 `GLM-5.3-Flash` 双机算例（固定 `128` 门槛、单请求 `R1` 三阶段重组、场景 `M` 从 `<= 55.1 MiB` 跃升至 `6.09 GiB` 的 `113` 倍载荷账与动态均衡 EPLB `1,488 MiB` 推演）已独立归档至 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
+sources:
+  - "vllm@5df63a72:vllm/config/parallel.py#L189-L220"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_forward_context.py#L312-L350"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_forward_context.py#L351-L405"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L690-L710"
+  - "vllm@62d4bc3c:vllm/config/parallel.py#L198-L230"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L240-L430"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L775-L805"
+  - "vllm@65ada0c4:vllm/config/parallel.py#L300-L335"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L79-L210"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

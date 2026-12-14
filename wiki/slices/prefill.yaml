@@ -1,0 +1,52 @@
+pageId: prefill
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  V1 调度器无阶段进度差公式与 FULL_DECODE_ONLY 纯解码整图语义在四版本间保持稳定；主要演进集中在 v0.32.0rc 新增自适应长提示词阈值 long_prefill_token_threshold_adaptive 并默认切至 MRV2，以及 v0.34.0 起上游与昇腾均物理删除旧版 MRV1 执行器（收敛至 worker/v2/model_runner.py 与 attn_utils.py）。
+matrix:
+  - aspect: V1 无阶段进度差调度与长提示词阈值
+    cells:
+      releases/v0.30.0: "`scheduler.py` 按进度差统一排预算；`long_prefill_token_threshold` 默认 `0`（不限），无自适应选项 [C1]"
+      releases/v0.32.0rc: "延续统一进度差调度；`SchedulerConfig` 新增 `long_prefill_token_threshold_adaptive`（默认 `False`）[C4]"
+      releases/v0.34.0: "延续统一进度差与自适应开关（`config/scheduler.py`）"
+      main: "同 `v0.34.0`，延续统一进度差与自适应阈值开关 [C7]"
+  - aspect: 昇腾注意力状态标签与执行器架构
+    cells:
+      releases/v0.30.0: "MRV1 `model_runner_v1.py`（默认）与 MRV2 `worker/v2/attn_utils.py` 并存，构建 `PrefillNoCache` / `DecodeOnly` / `SpecDecoding` / `ChunkedPrefill` / `PrefillCacheHit` [C2]"
+      releases/v0.32.0rc: "默认切至 MRV2 `worker/v2/attn_utils.py:build_attn_state`；旧 MRV1 移至 `worker/v1/model_runner.py` 兜底 [C5]"
+      releases/v0.34.0: "**物理移除 `worker/v1/`**，全量收敛至 MRV2 `worker/v2/attn_utils.py` 与 `worker/v2/model_runner.py` [C6]"
+      main: "延续纯 MRV2 `worker/v2/attn_utils.py` 与 `worker/v2/model_runner.py`"
+  - aspect: 末行切片 `logits_indices` 与 `prompt_logprobs` 管线
+    cells:
+      releases/v0.30.0: "MRV1 由 `gpu_model_runner.py` 处理四模式 `prompt_logprobs`；MRV2 经 `PromptLogprobsWorker` 与 `input_batch.logits_indices` 驱动 [C3]"
+      releases/v0.32.0rc: "MRV1 与 MRV2 `PromptLogprobsWorker` 并存，四模式语义与默认跳过前缀缓存读取不变"
+      releases/v0.34.0: "上游移除 `gpu_model_runner.py`，统一收敛至 `worker/gpu/model_runner.py` 的 `PromptLogprobsWorker`"
+      main: "延续 `PromptLogprobsWorker` 与 `input_batch.logits_indices` 统一路径"
+  - aspect: "`FULL_DECODE_ONLY` 整图派发与分块中间段丢弃"
+    cells:
+      releases/v0.30.0: "`uniform_decode` 要求全批已有历史且整齐等宽，混合批与 Prefill 退回 Eager；分块中间段丢弃并回拨 RNG 偏移 `4`"
+      releases/v0.32.0rc: "MRV2 `worker/v2/model_runner.py` 延续相同纯解码整图派发与中间段丢弃语义"
+      releases/v0.34.0: "延续相同 `FULL_DECODE_ONLY` 派发与中间分块丢弃语义"
+      main: "延续相同整图派发与中间分块丢弃语义"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级到 `v0.32.0rc+` 后，默认运行器切换为 MRV2，调试 `AscendAttentionState` 或 `logits_indices` 需改看 `vllm_ascend/worker/v2/attn_utils.py` 与 `vllm_ascend/worker/v2/model_runner.py`（`v0.34.0` 起旧 MRV1 已物理删除）。
+  - 双机 `GLM-5.3-Flash`（`34` 层 KDA + `11` 层稀疏 MLA + MTP 3 候选）的跨步步进与混合批跨 `128` 通信门槛实录，统一归档于 [GLM 昇腾运行器分册](glm-5-3-flash-ascend-runtime.md#输入打包npumodelrunner-两步步进与逐层算子映射)。
+sources:
+  - "vllm@ced6857a:vllm/config/scheduler.py#L70-L122"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1706-L1733"
+  - "vllm@ced6857a:vllm/v1/worker/gpu/model_runner.py#L335-L360"
+  - "vllm@5df63a72:vllm/config/scheduler.py#L79-L95"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/attn_utils.py#L685-L725"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L636-L678"
+  - "vllm@65ada0c4:vllm/config/scheduler.py#L104-L125"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

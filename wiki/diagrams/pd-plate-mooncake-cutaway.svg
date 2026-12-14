@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 590" width="900" height="590" role="img" aria-label="PD 分离与 Mooncake RDMA 跨实例 KV 交接立体拆解直觉图：展示左侧 PREFILL INSTANCE 算力阵列、中央 MOONCAKE RDMA 跨机传输桥与 KV BLOCKS、右侧 DECODE INSTANCE 的 KV MEMORY DRAWER BANK 与逐词生成流" font-family="var(--font-sans)">
+  <title>PD 分离与 Mooncake RDMA 跨实例交接立体拆解：P 实例（kv_producer）专注处理长提示词并行 Prefill，生成历史状态后经 Mooncake RDMA 连接器把 KV blocks 交接到右侧 D 实例（kv_consumer）的本地块池抽屉中（V1 整批拉时 P 押块等 D 拉完释放，Layerwise 逐层推由 D 先分块且 P 不走请求级押块）；D 实例接住历史后专注纯净 Decode 逐词输出，彻底消除长 Prefill 对在线 Decode 时延的打断。</title>
+  <desc>关联源码符号：KVTransferConfig, kv_connector, kv_role, is_kv_producer, is_kv_consumer, register_connector, MooncakeConnectorV1, MooncakeLayerwiseConnector, get_num_new_matched_tokens, update_state_after_alloc, build_connector_meta</desc>
+
+  <!-- 紧裁透明底等距拆解剖面主图（零外层底框、零网格笼，大尺寸直浮画布） -->
+  <image href="./wiki-illustrations/pd-mooncake-cluster-cutaway.webp" x="140" y="138" width="620" height="299" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- 零交叉垂直引线与双环靶点 -->
+  <!-- 1 -> PREFILL INSTANCE 算力芯片阵列 -->
+  <line x1="225" y1="112" x2="225" y2="258" stroke="#c78300" stroke-width="1.6"/>
+  <circle cx="225" cy="258" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="225" cy="258" r="2.5" fill="#c78300"/>
+
+  <!-- 2 -> MOONCAKE RDMA 传输桥上的 KV BLOCKS -->
+  <line x1="512" y1="112" x2="468" y2="226" stroke="#9a4b86" stroke-width="1.6"/>
+  <circle cx="468" cy="226" r="5.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2"/>
+  <circle cx="468" cy="226" r="2.5" fill="#9a4b86"/>
+
+  <!-- 3 -> DECODE INSTANCE 右侧 KV MEMORY DRAWER BANK -->
+  <line x1="695" y1="112" x2="695" y2="258" stroke="#4c65b6" stroke-width="1.6"/>
+  <circle cx="695" cy="258" r="5.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="695" cy="258" r="2.5" fill="#4c65b6"/>
+
+  <!-- 4 -> PREFILL INSTANCE 底座与 P 侧押块窗口 -->
+  <line x1="260" y1="464" x2="260" y2="305" stroke="#c78300" stroke-width="1.6"/>
+  <circle cx="260" cy="305" r="5.5" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="260" cy="305" r="2.5" fill="#c78300"/>
+
+  <!-- 5 -> DECODE INSTANCE 左侧 Decode 计算核与逐词流 -->
+  <line x1="648" y1="464" x2="648" y2="326" stroke="#087f73" stroke-width="1.6"/>
+  <circle cx="648" cy="326" r="5.5" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="648" cy="326" r="2.5" fill="#087f73"/>
+
+  <!-- 顶部开放式无边框矢量编号直标（标题 15px，说明 13.5px） -->
+  <g id="callout-prefill">
+    <circle cx="19" cy="28" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="19" cy="28" r="3.2" fill="#c78300"/>
+    <text x="34" y="33" font-size="15" font-weight="700" fill="#17211f">P 实例算力池 (<tspan font-family="var(--font-mono)">kv_producer</tspan>)</text>
+    <text x="34" y="58" font-size="13.5" fill="#4d5652">专跑长提示词并行 Prefill 算满算力</text>
+    <text x="34" y="81" font-size="13.5" fill="#4d5652">由 <tspan font-family="var(--font-mono)" font-weight="700">KVTransferConfig</tspan> 标定生产角色</text>
+    <text x="34" y="104" font-size="13.5" fill="#936300">P 采样 1 次触发交接；D 产生对外首 token</text>
+  </g>
+
+  <g id="callout-mooncake">
+    <circle cx="329" cy="28" r="7.5" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+    <circle cx="329" cy="28" r="3.2" fill="#9a4b86"/>
+    <text x="344" y="33" font-size="14.5" font-weight="700" fill="#17211f">Mooncake 远程直连（RDMA）交棒</text>
+    <text x="344" y="58" font-size="13.5" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">V1</tspan> 整批拉：P 算完押块等 D 拉取</text>
+    <text x="344" y="81" font-size="13.5" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">Layerwise</tspan> 逐层推：D 先分块 P 推层</text>
+    <text x="344" y="104" font-size="13.5" fill="#7a3a6a">代价：搬运完前请求在 D 只能等待</text>
+  </g>
+
+  <g id="callout-kvbank">
+    <circle cx="619" cy="28" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="619" cy="28" r="3.2" fill="#4c65b6"/>
+    <text x="634" y="33" font-size="15" font-weight="700" fill="#17211f">D 侧本地块池 (<tspan font-family="var(--font-mono)">kv_consumer</tspan>)</text>
+    <text x="634" y="58" font-size="13.5" fill="#4d5652">独立维护块池，先借块再接远端写入</text>
+    <text x="634" y="81" font-size="13.5" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">update_state_after_alloc</tspan> 记映射</text>
+    <text x="634" y="104" font-size="13.5" fill="#3a4f93">源块号与目的块号各属两本独立账</text>
+  </g>
+
+  <!-- 底部开放式无边框矢量编号直标 -->
+  <g id="callout-hold">
+    <circle cx="31" cy="484" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="31" cy="484" r="3.2" fill="#c78300"/>
+    <text x="48" y="489" font-size="15" font-weight="700" fill="#17211f">解耦并行配比与分协议押块边界</text>
+    <text x="48" y="515" font-size="13.5" fill="#4d5652">P 与 D 各自选张量 / 数据并行（TP / DP）与机数</text>
+    <text x="48" y="540" font-size="13.5" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700">V1</tspan> 押 P 块等 D 拉完；<tspan font-family="var(--font-mono)" font-weight="700">Layerwise</tspan> 逐层推不走请求级押块</text>
+    <text x="48" y="565" font-size="13.5" fill="#936300">含线性递推（如 KDA）状态的混合模型须对齐末位</text>
+  </g>
+
+  <g id="callout-decode">
+    <circle cx="475" cy="484" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="475" cy="484" r="3.2" fill="#087f73"/>
+    <text x="492" y="489" font-size="15" font-weight="700" fill="#17211f">纯净 Decode 步：不再被长 Prefill 打断</text>
+    <text x="492" y="515" font-size="14" fill="#4d5652">D 侧仅读本地 KV 抽屉逐词吐出，稳住字间时延 (TPOT)</text>
+    <text x="492" y="540" font-size="14" fill="#4d5652">通过 <tspan font-family="var(--font-mono)" font-weight="700">build_connector_meta</tspan> 与 Worker 对齐收发进度</text>
+    <text x="492" y="565" font-size="13.5" fill="#065f56">相对混部多出一次跨实例状态传输与双向显存占用窗口</text>
+  </g>
+</svg>

@@ -1,0 +1,52 @@
+pageId: sleep-mode
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  Sleep Mode 的两档虚实解绑语义与 rl_config.sleep_mode_extra_cleanup 锚点保活在四版本间一脉相承；主要演进为 v0.32.0rc 引入二级参数白名单（sleep_preserve_parameter_names）、每块 is_asleep 追踪与 discard() 以及 Mooncake 缓冲反注册，v0.34.0 抽离 sleep_mode_backend、醒后保留主机锁页备份复用并放行纯 kv_cache 唤醒的 FRACTAL_NZ 守卫，main 新增 MRV2 kv_cache 唤醒恢复 c8/mxfp 缩放缓存。
+matrix:
+  - aspect: 开关默认值与二级保留参数白名单
+    cells:
+      releases/v0.30.0: "`enable_sleep_mode` 默认 `False`；二级深睡仅保留 `named_buffers`，尚无参数白名单字段"
+      releases/v0.32.0rc: "上游新增 `sleep_preserve_parameter_names` [C2]；Worker 新增 `_save_sleep_parameters`/`_restore_sleep_parameters`，在 `weights` 阶段唤醒恢复发送方省略的参数 [C1]"
+      releases/v0.34.0: "延续 `enable_sleep_mode=False` 与 `sleep_preserve_parameter_names`，并将保存与恢复收归 `sleep_mode_backend`"
+      main: "同 `v0.34.0`，延续 `enable_sleep_mode` 与参数保留语义"
+  - aspect: 睡眠执行架构、池释放与主机锁页备份策略
+    cells:
+      releases/v0.30.0: "`NPUWorker.sleep`/`wake_up` 直调 `CaMemAllocator`；`level=1/2` 均对 `weights` 与 `kv_cache` 两池全量解除 HBM 映射，`level=1` 仅按 `offload_tags=(\"weights\",)` 备份权重并在唤醒拷回后立刻释放主机锁页备份"
+      releases/v0.32.0rc: "延续直调与唤醒即释放主机备份；`CaMemAllocator` 新增每块 `is_asleep` 状态追踪与按标签 `discard()` 接口 [C3]"
+      releases/v0.34.0: "抽离 `sleep_mode_backend.suspend(discardable)`/`resume(tags)` 与 `NPUWorker.discard()` [C4]；`CaMemAllocator.sleep` 新增 `discardable` 过滤，且 `wake_up()` **醒后保留主机锁页备份供后续休眠复用**（直至 `discard` 或释放）[C5][S6]"
+      main: "同 `v0.34.0`，由 `sleep_mode_backend` 统一承接休眠、唤醒与丢弃并保留主机锁页备份复用"
+  - aspect: FRACTAL_NZ 唤醒守卫与 KV 传输协同
+    cells:
+      releases/v0.30.0: "`wake_up()` 无条件检查 `weight_nz_mode`，非零即抛 `ValueError`；休眠期不操作 Mooncake 传输缓冲"
+      releases/v0.32.0rc: "延续无条件 NZ 守卫；休眠前调 `global_te.unregister_buffer()`，于 `kv_cache` 唤醒时调 `reregister_buffer()`"
+      releases/v0.34.0: "仅在唤醒或丢弃包含 `weights` 时执行 NZ 守卫（纯 `kv_cache` 释放与唤醒不再误拒 NZ 权重）；逆序联动 KV 连接器钩子与 Mooncake，增 `disconnect_kv_transfer_peers()`"
+      main: "延续 `v0.34.0` 纯 `kv_cache` 放行 NZ 与 KV 连接器协同；MRV2 在 `kv_cache` 唤醒路径新增 `restore_c8_mxfp_v_scale_caches()` 恢复量化缩放缓存 [C7]"
+  - aspect: 额外清理与 HCCL 通信锚点保活
+    cells:
+      releases/v0.30.0: "`rl_config.sleep_mode_extra_cleanup` 与 `rl_config.enabled` 同真触发；拆业务组前建 `sleep_lifecycle_anchor` 锚点并留至 `kv_cache` 唤醒后释放"
+      releases/v0.32.0rc: "延续 `rl_config.sleep_mode_extra_cleanup` 与 `sleep_lifecycle_anchor` 保活机制"
+      releases/v0.34.0: "新增 `_extra_cleanup_pending` 状态位确保部分拆解失败也可在 `wake_up()` 恢复，且仅在 `kv_cache` 唤醒后清零"
+      main: "同 `v0.34.0`，延续 `_extra_cleanup_pending` 与锚点保活机制"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 后，若强化学习权重发送端省略了部分不可训练或冻结参数（如 Engram 嵌入表或草稿私有参数），可通过上游 `sleep_preserve_parameter_names` 在二级深睡期保留；同时 PD 分离下的 Mooncake 远端直接访问缓冲会自动在休眠前反注册。
+  - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后需关注两项核心行为变化：① 一级浅睡唤醒后**主机锁页备份默认常驻保留以便后续周期复用**，共址 RL 在活跃推理期需为宿主机内存多留一份权重预算；② 若仅释放与唤醒 `kv_cache`（权重常驻卡上），`wake_up(tags=["kv_cache"])` 不再因 `weight_nz_mode != 0` 报错，但只要涉及 `weights` 标签的休眠、丢弃或唤醒，仍须保持 `weight_nz_mode=0`（或开启 `rl_config.enabled: true`）。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L296-L386"
+  - "vllm@5df63a72:vllm/config/model.py#L366-L370"
+  - "vllm-ascend@8b228fa5:vllm_ascend/device_allocator/camem.py#L220-L305"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L363-L468"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device_allocator/camem.py#L182-L290"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/sleep_mode.md#L70-L85"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L373-L482"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

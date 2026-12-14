@@ -1,0 +1,62 @@
+pageId: cluster-serving
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本间多实例集群编排的核心契约保持稳定：--shutdown-timeout 默认均为 0（abort）、--enable-server-load-tracking 默认均为 False、DPSupervisor 均在全部子 DP 服务就绪后再启动聚合探针端口。主要演进集中在 v0.32.0rc 将 POST /pause 路由迁至 rl/online/api_router.py，以及 v0.34.0 起外部 DP 启动脚本升级为 9 参数（新增 PCP/PP 与 0.1s 进程组退出联动清理）并将 cli_args 迁入 common/ 目录。
+matrix:
+  - aspect: 外部 DP 启动模板与多维并行（external_online_dp）
+    cells:
+      releases/v0.30.0: "7 个位置参数（设备、端口、DP/TP），多线程按本地秩拉起 `run_dp_template.sh`"
+      releases/v0.32.0rc: "延续 7 参数外部 DP 模板与默认 `9000 + i` 端口分配 [S1]"
+      releases/v0.34.0: "升级为 9 参数，新增 `--pcp-size`（`$8`）、`--pp-size`（`$9`）与 `--template`；每秩占 `TP×PCP×PP` 连续卡，每 `0.1 s` 巡检退出并联动清理进程组 [S2][C4]"
+      main: "延续 9 参数、`TP×PCP×PP` 设备切分与 `0.1 s` 进程组联动清理 [S3]"
+  - aspect: 动态长度分桶与外部 LB 分支
+    cells:
+      releases/v0.30.0: "提供 `dynamic_bucket_load_balancer` 短/长双桶示例；`cli/serve.py` 区分 `--headless`、逐秩外部/混合 LB 与多端口 `DPSupervisor`"
+      releases/v0.32.0rc: "延续短/长动态分桶代理与多端口 `DPSupervisor` 启动路径"
+      releases/v0.34.0: "延续短/长动态分桶代理与三类外部 LB 分支"
+      main: "延续短/长动态分桶代理与三类外部 LB 分支"
+  - aspect: DPSupervisor 聚合探针时机
+    cells:
+      releases/v0.30.0: "先拉起并等待全部子 DP Server 就绪，随后才调 `_start_server()` 监听聚合 `/health`、`/ready`、`/readyz`（就绪返 `200`，关停或失活返 `503`）"
+      releases/v0.32.0rc: "延续全子服务就绪后再监听聚合探针端口 [C5]"
+      releases/v0.34.0: "延续全子服务就绪后再监听聚合探针端口"
+      main: "延续全子服务就绪后再监听聚合探针端口"
+  - aspect: 负载探测与 ZMQ KV 事件广播
+    cells:
+      releases/v0.30.0: "`--enable-server-load-tracking` 默认 `False`（定义在 `launchers/cli_args.py`）；`KVEventsConfig` 默认 `tcp://*:5557`、`replay_endpoint=None`、`buffer_steps=10_000`、`hwm=100_000`"
+      releases/v0.32.0rc: "延续默认关闭负载追踪与可选重放配置"
+      releases/v0.34.0: "`cli_args.py` 迁入 `entrypoints/common/cli_args.py`，默认值不变 [C10]；`KVEventsConfig` 明确重放发送高水位为 `2*(buffer_steps+1)`"
+      main: "延续 `common/cli_args.py` 与 `KVEventsConfig` 广播/重放参数 [C11]"
+  - aspect: 优雅摘流超时与原地暂停 `/pause`
+    cells:
+      releases/v0.30.0: "`shutdown_timeout=0` 默认 `abort`，`>0` 走 `drain`；`POST /pause` 位于 `serve/dev/rlhf/api_router.py`"
+      releases/v0.32.0rc: "`shutdown_timeout` 语义不变；`POST /pause` 迁至 `entrypoints/rl/online/api_router.py`（支持 `abort`/`wait`/`keep`）[C8]"
+      releases/v0.34.0: "延续 `shutdown_timeout` 双分支 [C6]；`/pause` 文档明确 `abort`/`wait` 期间新请求返 HTTP `503` 直至 `/resume` [C9]"
+      main: "延续 `shutdown_timeout` 排空分支与 `rl/online` 暂停路由 [C7]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0+` 时，若团队自维护了 `run_dp_template.sh` 自定义模板，须按 9 参数契约补充 `$8`（`PCP`）与 `$9`（`PP`），且模板内不要使用 `setsid` 或后台守护化进程，以免破坏启动器的进程组联动清理。
+  - 四个活跃版本中 `--shutdown-timeout` 始终默认为 `0`、`--enable-server-load-tracking` 始终默认为 `False`，线上模板升级时不可省略显式传参。
+sources:
+  - "vllm-ascend@8b228fa5:examples/external_online_dp/README.md#L1-L41"
+  - "vllm-ascend@7f89bbb5:examples/external_online_dp/README.md#L1-L80"
+  - "vllm-ascend@9228f19e:examples/external_online_dp/README.md#L1-L80"
+  - "vllm-ascend@7f89bbb5:examples/external_online_dp/launch_online_dp.py#L11-L46"
+  - "vllm@5df63a72:vllm/entrypoints/launchers/dp_supervisor.py#L220-L330"
+  - "vllm@62d4bc3c:vllm/entrypoints/launchers/launcher.py#L262-L290"
+  - "vllm@c410543d:vllm/entrypoints/launchers/launcher.py#L269-L297"
+  - "vllm@5df63a72:vllm/entrypoints/rl/online/api_router.py#L31-L66"
+  - "vllm@62d4bc3c:vllm/entrypoints/rl/online/api_router.py#L31-L66"
+  - "vllm@62d4bc3c:vllm/entrypoints/common/cli_args.py#L155-L165"
+  - "vllm@c410543d:vllm/config/kv_events.py#L10-L54"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

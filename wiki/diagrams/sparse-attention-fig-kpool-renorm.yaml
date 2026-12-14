@@ -1,0 +1,9 @@
+mode: native-svg
+id: sparse-attention-fig-kpool-renorm
+caption: DSA 按内容挑选与重归一化机制：轻量索引器给因果历史打分选出 Top-k 清单（如 DeepSeek-V3.2 逐位置取 2,048，压池变体 KPool 每 4 位置压池选 Top-512 并补 0–3 尾），对比稀疏重归一化与错误删项，并区分主干跨层 IndexCache 复用与 MTP 草稿步间复用。
+size: [900, 506]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L820-L875'
+    symbols: ['use_index_cache', 'skip_topk', 'skip_indexer_pre_process', 'topk_indices_buffer']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/indexer_kpool.py#L484-L535'
+    symbols: ['Glm5NextKPoolIndexerBackend', 'topk_tokens', 'index_kpool']

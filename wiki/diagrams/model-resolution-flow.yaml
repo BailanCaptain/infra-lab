@@ -1,0 +1,12 @@
+mode: native-svg
+id: model-resolution-flow
+caption: >-
+  模型目录与参数来源的四项独立解析职责及其在词表查表处的汇合：左侧主线经 get_config（按 model_type 选配置类）与 resolve_model_cls（按 architectures 与 --model-impl 选原生或兼容 Transformers 实现），在 Worker 第③步构造本卡参数、按 --load-format 加载匹配权重文件（safetensors / bin / pt）并按条件执行布局后处理（如 weight_nz_mode 控制哪些权重转 FRACTAL_NZ）；右侧入口进程经 cached_tokenizer_from_config 将文本切为 token_ids，两者在 embed_tokens 行号约定处汇合（展示职责依赖，非并发时序）。
+size: [900, 580]
+pins:
+  - source: vllm@ced6857a:vllm/transformers_utils/config.py#L757-L850
+    symbols: [get_config]
+  - source: vllm@ced6857a:vllm/model_executor/models/registry.py#L1371-L1450
+    symbols: [resolve_model_cls]
+  - source: vllm@ced6857a:vllm/tokenizers/registry.py#L308-L321
+    symbols: [cached_tokenizer_from_config]

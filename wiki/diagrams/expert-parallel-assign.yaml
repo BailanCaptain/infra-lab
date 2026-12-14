@@ -1,0 +1,10 @@
+mode: native-svg
+id: expert-parallel-assign
+caption: >-
+  EP16 下同一张物理卡（rank 0，持有 E0–E17）的双重非对称角色：上半部作为源卡，将本卡负责的 [1, 4096] token 按 top-8 与 r = ⌊e/18⌋ 量化派发（INT8 + FP32 scale）至机内/跨机专家持有卡，再经 token_combine 收回 8 路 BF16 加权求和；下半部作为目的卡，接收 DP0（rank 0–7）与 DP1（rank 8–15）所有命中 E0–E17 的 N_0 行请求，按 18 个本地专家分组完成 gate/up/SwiGLU/down 计算后送回原源卡。
+size: [900, 530]
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/models/glm5_next.py#L1493-L1522
+    symbols: [n_local_physical_experts, physical_expert_start, physical_expert_end]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/token_dispatcher.py#L150-L339
+    symbols: [token_dispatch, token_combine]

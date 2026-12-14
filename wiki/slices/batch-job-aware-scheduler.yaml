@@ -1,0 +1,50 @@
+pageId: batch-job-aware-scheduler
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  BatchJobAwareScheduler 的块预留、EWMA 估计与 6 项配置默认值在四版本保持稳定；
+  核心演进在于 v0.34.0 起移除 profiling_chunk_config 覆盖分支并修复 remove_request 未清理 _peeked 缓存的边界问题。
+matrix:
+  - aspect: 调度器与 Pydantic 配置校验
+    cells:
+      releases/v0.30.0: "Pydantic `@config`（`extra=\"forbid\"`，拼错子键直接拒绝），6 项默认值不变，支持同步与 `BatchJobAwareAsyncScheduler` [C1]"
+      releases/v0.32.0rc: "延续 Pydantic 校验与 6 项默认值（`ascend_config.py#L1519`）[C4]"
+      releases/v0.34.0: "延续 Pydantic 校验与 6 项默认值（`ascend_config.py#L1686`）[C6]"
+      main: "延续同配置类与 6 项默认值"
+  - aspect: 多调度器互斥与静默覆盖顺序
+    cells:
+      releases/v0.30.0: "与 `ShortRequestFirst` 互斥抛 `ValueError`；覆盖顺序排最末（`recompute → dyntra_lb → profiling_chunk → batch_job_sched`）[C2][C3]"
+      releases/v0.32.0rc: "延续相同互斥规则与最末静默覆盖顺序 [C5]"
+      releases/v0.34.0: "移除 `profiling_chunk`，`batch_job_sched` 仍排最末覆盖 `recompute` / `dyntra_lb`，且保留 SWA 有界回放兼容 [C7]"
+      main: "延续移除 `profiling_chunk` 后的最末覆盖顺序 [C9]"
+  - aspect: "`remove_request` 清理 `_peeked` 缓存"
+    cells:
+      releases/v0.30.0: "`remove_request` 未清空 `self._peeked`，被移除请求可能残留于单步缓存"
+      releases/v0.32.0rc: "同 `v0.30.0`，尚未清理 `self._peeked`"
+      releases/v0.34.0: "已修复：移除匹配请求时同步置 `self._peeked = None` [C8]"
+      main: "延续 `remove_request` 同步清理 `_peeked` 修复 [C10]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，取消/中止排队请求时 `remove_request` 会同步清空 `_peeked` 缓存，消除已删请求残留的边界隐患。
+  - 异构五组缓存模型 `GLM-5.3-Flash` 的准入块长失准推演（`133,120` / `640` vs 实需 `1,523` 块）归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1517-L1555"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1058-L1066"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1380-L1408"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1519-L1558"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1540-L1570"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1686-L1725"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1780-L1798"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/core/batch_job_aware_scheduler.py#L437-L456"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1780-L1798"
+  - "vllm-ascend@9228f19e:vllm_ascend/core/batch_job_aware_scheduler.py#L437-L456"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,14 @@
+mode: native-svg
+id: custom-op-fig-model-onboarding
+caption: >-
+  新 HuggingFace 模型接入昇腾的四道适配关口与选路分岔：依次核查架构名登记、权重键名映射、量化方案登记与树外算子拦截；上游已有架构（如 Qwen3-8B / Qwen3-30B-A3B）直接零侵入复用，仅四类特殊场景才在 vllm_ascend/models/ 补充或覆写。
+size: [900, 426]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/models/__init__.py#L1-L45
+    symbols: [register_model, ModelRegistry]
+  - source: vllm@ced6857a:vllm/model_executor/models/utils.py#L47-L60
+    symbols: [WeightsMapper]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/registry.py#L20-L62
+    symbols: [register_scheme, get_scheme_class]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/utils.py#L815-L955
+    symbols: [REGISTERED_ASCEND_OPS, CustomOp, COMPATIBILITY_OP_IMPLEMENTATIONS]

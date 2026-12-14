@@ -1,0 +1,36 @@
+pageId: megamoe-shared-expert-fusion-5a99901d47e6
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  megamoe_shared_expert_fusion 在 v0.30.0 与 v0.32.0rc 均不存在（enable_fused_mc2 仅认 0/1/2）；v0.34.0 与 main 随 enable_fused_mc2=3 引入该内部派生标志并仅对 Atlas A5 非 Latent-MoE 开放。
+matrix:
+  - aspect: 字段定义与 `enable_fused_mc2` 档位
+    cells:
+      releases/v0.30.0: "不存在；`enable_fused_mc2` 仅认 `(0, 1, 2)`，写本键或传 `3` 均报错"
+      releases/v0.32.0rc: "不存在；`enable_fused_mc2` 仅认 `(0, 1, 2)`"
+      releases/v0.34.0: "新增内部派生字段 `megamoe_shared_expert_fusion: bool = False`，由 `enable_fused_mc2=3` 置真 [C3]"
+      main: "同 `v0.34.0`（`ascend_config.py#L719`）"
+  - aspect: 硬件、模型与逐层门槛
+    cells:
+      releases/v0.30.0: "—"
+      releases/v0.32.0rc: "—"
+      releases/v0.34.0: "非 A5 或含 `routed_expert_hidden_size` 抛 `NotImplementedError`；限幅 SwiGLU 清零；逐层核对 MXFP/无门控/无 bias/TP 权重复制"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 该字段为源码明示的非用户内部标志，请始终通过 `enable_fused_mc2: 3` 控制（仅 `v0.34.0+` 且 Atlas A5 适用）。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L646-L672"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L685-L705"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L715-L798"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L715-L798"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

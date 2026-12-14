@@ -1,0 +1,15 @@
+mode: native-svg
+id: aisbench-fig-accuracy-pitfalls
+caption: >-
+  AISBench / EvalScope 精度基线四类高频非算子掉点陷阱：（一）输出上限过短截断长思维链，官方指南建议服务端上下文长度 > 35000（v0.34.0+ 写作 >= 35000）、输出上限 32768；（二）未配置 extract_non_reasoning_content 剥离思考标签导致正则误抓试错数字；（三）AIME 2024 仅 30 题，高温随机采样单题即可带来约 3.33 百分点波动，工程回归应锁 temperature=0；（四）VLLM_USE_MODELSCOPE 与 HF_ENDPOINT 分管模型与数据集下载。
+size: [900, 448]
+pins:
+  - source: 'vllm-ascend@c09d3e20:docs/source/developer_guide/evaluation/using_ais_bench.md#L1-L245'
+    symbols:
+      - VLLMCustomAPIChat
+      - extract_non_reasoning_content
+      - max_out_len
+  - source: 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/performance_benchmark.md#L70-L230'
+    symbols:
+      - VLLM_USE_MODELSCOPE
+      - HF_ENDPOINT

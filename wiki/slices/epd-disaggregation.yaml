@@ -1,0 +1,42 @@
+pageId: epd-disaggregation
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  v0.30.0 引入基于 Memcache 与注册 NPU recv_buffer 的 ECMemcacheConnector；v0.32.0rc 新增 ec_transfer/__init__.py 自动覆盖注册单机共享 mmap 的 AscendECCPUConnector 与跨机 AscendECMooncakeConnector；v0.34.0 与 main 进一步补齐 Mooncake EC 异步拉取与存储后端，并随 MRV1（第一代模型执行器）移除全面切换至 MRV2（第二代模型执行器）worker 入口。
+matrix:
+  - aspect: 昇腾内置 ECConnector 家族
+    cells:
+      releases/v0.30.0: "新增 `ECMemcacheConnector`（`ec_memcache_connector.py`），接入 `MemcacheBackend` 与 `[2048, max_num_batched_tokens]` NPU 接收缓冲校验；无内置 Mooncake / CPU EC 覆盖 [C1]"
+      releases/v0.32.0rc: "新增 `ec_transfer/__init__.py` 自动注册 `AscendECCPUConnector`（单机共享 `mmap`）与 `AscendECMooncakeConnector`（Mooncake 底座），保留 `ECMemcacheConnector` [C3][C4]"
+      releases/v0.34.0: "在 `ec_connector/mooncake/` 新增 `async_store_get.py`、`scheduler.py`、`store_backend.py` 与 `store_client.py` 完善异步拉取路径 [C6]"
+      main: "同 `v0.34.0`，延续 Memcache / CPU / Mooncake 三类昇腾 EC 连接器 [C8]"
+  - aspect: E 节点早退与 Runner 接入路径
+    cells:
+      releases/v0.30.0: "`model_runner_v1.py#L2311-L2320` 检测 `has_ec_transfer() and not is_consumer` 后仅执行 `_execute_mm_encoder` 并返回空输出 [C2]"
+      releases/v0.32.0rc: "V1 早退迁至 `worker/v1/model_runner.py#L2435-L2443`，同时在 `worker.py#L976` 接入 MRV2 EC 路径 [C5]"
+      releases/v0.34.0: "`model_runner_v1` 已物理移除，统一经 MRV2 与 `worker.py#L1056` 承接 EC 传输 [C7]"
+      main: "同 `v0.34.0`，全量走 MRV2 EC 路径 [C9]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升至 `v0.32.0rc+` 后，若仅需单机多进程复用视觉嵌入可直接选用 `ECCPUConnector`（昇腾自动覆盖为 `AscendECCPUConnector`）；若已部署 Mooncake 底座，可切换 `ECMooncakeConnector` 与 PD 共享底层传输栈。
+  - `v0.34.0+` 已移除 `model_runner_v1.py`，部署 EPD 请直接按 MRV2 路径校验多模态编码缓存与 `ScoreEncoderCacheManager` 配置。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L1-L130"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2311-L2320"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/ec_transfer/__init__.py#L1-L40"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/connector.py#L1-L38"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L2430-L2448"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/async_store_get.py#L30-L60"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L1050-L1068"
+  - "vllm-ascend@9228f19e:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/connector.py#L1-L48"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/worker.py#L1050-L1068"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

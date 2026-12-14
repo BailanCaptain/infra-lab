@@ -1,0 +1,49 @@
+pageId: swa-bounded-replay
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本均在上游与昇腾支持通用滑窗注意力（SlidingWindowSpec + sparse_mode=4）；面向 DeepSeek-V4.1 的有界回放演进清晰分界在 v0.30.0（仅具 STATE_RING_ROWS=32 与 make_swa_cache_spec，尚无有界回放模块）与 v0.32.0rc+（新增 bounded_replay 参数、MRV2 第二代模型执行器的 DecoderReplayState 子批收拢与 AscendDecoderReplayLayers）。
+matrix:
+  - aspect: 通用 SWA 规格与昇腾掩码算子
+    cells:
+      releases/v0.30.0: "上游 `SlidingWindowSpec` 配合昇腾 `attention_v1.py`（`sparse_mode=4`、`pre_tokens=sliding_window`、`next_tokens=0`） [C1][C3]"
+      releases/v0.32.0rc: "延续 `SlidingWindowSpec` 与 `sparse_mode=4` 滑窗掩码配置"
+      releases/v0.34.0: "延续通用 SWA 规格与 `sparse_mode=4` [C7][C9]"
+      main: "同 `v0.34.0`"
+  - aspect: DeepSeek-V4.1 SWA 环形状态与有界回放模块
+    cells:
+      releases/v0.30.0: "引入 `models/deepseek_v41/cache_config.py`（`STATE_RING_ROWS=32` 与 `make_swa_cache_spec`，Atlas A5 采用微缩放 8 位浮点配 BF16 缩放打包格式 `a5_mxfp8_bf16_scale`），尚无 `bounded_replay` 与 `decoder_replay_state.py` [C2]"
+      releases/v0.32.0rc: "`make_swa_cache_spec` 新增 `bounded_replay=False`，引入 `decoder_replay_state.py`（`DecoderReplayInputs` / `DecoderReplayState`）与 `decoder_replay_layers.py`（`AscendDecoderReplayLayers`） [C4][C5]"
+      releases/v0.34.0: "延续 `bounded_replay=False` 与 MRV2 解码器有界回放子批收拢模块 [C8]"
+      main: "同 `v0.34.0`"
+  - aspect: DeepInfer 环境变量与昇腾接口边界
+    cells:
+      releases/v0.30.0: "vLLM Ascend 不沿用 DeepInfer 的 `DEEPINFER_YOCO_*` 环境变量"
+      releases/v0.32.0rc: "昇腾通过 `core/kv_cache_interface.py` 的 `resolve_bounded_replay` 与 MRV2 `DecoderReplayState` 控制，不沿用 `DEEPINFER_YOCO_*` [C6]"
+      releases/v0.34.0: "同 `v0.32.0rc`"
+      main: "同 `v0.32.0rc`"
+notes: |
+  ### 升级关注点
+  - DeepInfer 快照 `774ce244` 的 `DEEPINFER_YOCO_PREFILL_TRUNCATION_MODE`（`off`/`mask`/`compact`）与 `yoco_equiv.py` 等价性验证脚本仅适用于 DeepInfer 仓库，不能直接套用到 vLLM Ascend。
+  - 需在 vLLM Ascend 上使用 DeepSeek-V4.1 解码器有界回放子批收拢（`DecoderReplayState`）时，请升级至 `v0.32.0rc` 及以上版本（MRV2）。
+sources:
+  - "vllm@ced6857a:vllm/v1/kv_cache_interface.py#L807-L815"
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L27-L60"
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L633-L635"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/deepseek_v41/cache_config.py#L35-L65"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/deepseek_v41/decoder_replay_state.py#L1-L70"
+  - "vllm-ascend@8b228fa5:vllm_ascend/core/kv_cache_interface.py#L116-L155"
+  - "vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L915-L930"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/cache_config.py#L30-L63"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/attention_v1.py#L970-L995"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/decoder_replay_state.py#L38-L70"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

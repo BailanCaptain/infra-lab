@@ -1,0 +1,10 @@
+mode: native-svg
+id: mla-plate-vacuum-latent-roll
+caption: >-
+  MLA 低秩潜向量缓存与矩阵吸收机制图：左侧传统 MHA 需在 HBM 逐头保存展开后的完整 K、V；右侧 MLA 将各头共用的无位置历史压成紧致潜向量 c_t^KV（kv_lora_rank）并拆出小维度独立位置键 k_t^R（qk_rope_head_dim），在解码时借由矩阵乘法结合律把升维权重 W^UK 吸收到查询 q 侧（W^UV 吸收到输出侧），直接对潜向量算注意力而全程免去解压回 HBM。
+size: [900, 648]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1270-L1320'
+    symbols: [process_weights_after_loading, W_UK, W_UV, W_UK_T]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1765-L1840'
+    symbols: [_exec_kv_no_rope, _exec_kv_mla_nope, kv_lora_rank, qk_rope_head_dim]

@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 656" width="900" height="656" role="img" aria-label="HCCL buffer 逐通信域五条分派、四元组注册表去重流向与 KV 预算记账规则图" font-family="var(--font-sans)">
+  <title>HCCL buffer：五条分派、四元组去重流向与 KV 预算记账</title>
+  <desc>三段式架构图：第一段以统一 MiB 比例条展示 v0.30.0/main 五条逐通信域分派（默认 200 MiB 含 world/tp/ep/edp/etp、dynamic_eplb 100 MiB、dp 下限 50 MiB、sleep_lifecycle_anchor 1 MiB、名含 mc2 返回 None 改读环境变量 HCCL_BUFFSIZE）；第二段画出逻辑组经 _HCCL_PG_REGISTRY 四元组键映射到 shared/mc2/eplb 三条复用域的流向，并标注实机 hccl_config 含 group_name 跨组名复用待核边界；第三段展示建组前快照至非 torch 增量扣减 KV 预算流水线，以及 DispatchFFNCombine 窗口校验与 HCCL_BUFFSIZE_EP 零读取排雷。</desc>
+  <defs>
+    <marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73"/>
+    </marker>
+    <marker id="arr-w" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#c78300"/>
+    </marker>
+    <marker id="arr-p" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="arr-d" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#17211f"/>
+    </marker>
+  </defs>
+
+  <!-- Band 1: 5-branch dispatch proportional scale -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">一、逐通信域配置分派（<tspan font-family="var(--font-mono)">get_hccl_config_for_pg_options</tspan>，v0.30.0 → v0.34.0+）</text>
+  <line x1="16" y1="38" x2="884" y2="38" stroke="#d8d8cf" stroke-width="1.4"/>
+
+  <g font-size="13.5" font-weight="700">
+    <text x="16" y="72" fill="#3a4f93">默认组（world / tp / ep / edp…）</text>
+    <text x="16" y="110" fill="#7a3a6a">动态专家均衡组（eplb）</text>
+    <text x="16" y="148" fill="#065f56">数据并行元数据组（dp）</text>
+    <text x="16" y="186" fill="#66716d">睡眠锚点（sleep_lifecycle）</text>
+    <text x="16" y="224" fill="#936300">通算融合组（名含 mc2）</text>
+  </g>
+
+  <!-- Bars anchored at x=254; 200 MiB = 300 px (1.5 px/MiB) -->
+  <g stroke-width="1.4">
+    <rect x="254" y="52" width="300" height="28" rx="5" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="254" y="90" width="150" height="28" rx="5" fill="#f7e7f2" stroke="#9a4b86"/>
+    <rect x="254" y="128" width="75" height="28" rx="5" fill="#ddf4ef" stroke="#087f73"/>
+    <rect x="254" y="166" width="12" height="28" rx="3" fill="#ece9df" stroke="#8a928f"/>
+    <rect x="254" y="204" width="340" height="28" rx="5" fill="#fff4cf" stroke="#c78300" stroke-dasharray="6 4"/>
+  </g>
+
+  <g font-size="13" font-weight="700" font-family="var(--font-mono)">
+    <text x="266" y="71" fill="#3a4f93">200 MiB（_DEFAULT_BUFFER_SIZE）</text>
+    <text x="266" y="109" fill="#7a3a6a">100 MiB</text>
+    <text x="266" y="147" fill="#065f56">50 MiB</text>
+    <text x="274" y="185" fill="#4d5652">1 MiB（示意宽 · v0.30.0+）</text>
+    <text x="266" y="223" fill="#936300">None → 读环境变量 HCCL_BUFFSIZE</text>
+  </g>
+
+  <g font-size="12.5" fill="#4d5652">
+    <text x="566" y="71">未特判组一律落此（v0.32.0rc+ 增 etp）</text>
+    <text x="416" y="109">v0.30/32 为 dynamic_eplb 100M；v0.34+ 改 eplb 32M</text>
+    <text x="342" y="147"><tspan font-family="var(--font-mono)">max(⌈(dp+1)×4/1024²⌉, 50)</tspan>；默认走 CPU 通信库 Gloo</text>
+    <text x="488" y="185">按需建组，不代表每次启动必占 1 MiB</text>
+    <text x="606" y="223">防逐组覆盖与算子窗口划分错位</text>
+  </g>
+
+  <!-- Band 2: Visual 4-tuple registry & 3 reuse domains -->
+  <text x="16" y="272" font-size="16" font-weight="700" fill="#17211f">二、四元组注册表去重与三条独立复用域（严禁把「组数 × 200 MiB」当实占）</text>
+  <line x1="16" y1="284" x2="884" y2="284" stroke="#d8d8cf" stroke-width="1.4"/>
+
+  <!-- Left column: Logical groups -->
+  <rect x="16" y="298" width="212" height="44" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="122" y="317" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">常规逻辑组</text>
+  <text x="122" y="335" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#4d5652">world / tp / ep / dp / edp</text>
+
+  <rect x="16" y="352" width="212" height="40" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="122" y="377" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">MC2 逻辑组（名含 mc2）</text>
+
+  <rect x="16" y="402" width="212" height="40" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="122" y="427" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">动态均衡组（名含 eplb）</text>
+
+  <!-- Arrows left -> center registry -->
+  <path d="M 228 320 L 280 344" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#arr-k)"/>
+  <path d="M 228 372 L 280 372" fill="none" stroke="#c78300" stroke-width="1.6" marker-end="url(#arr-w)"/>
+  <path d="M 228 422 L 280 398" fill="none" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#arr-p)"/>
+
+  <!-- Center gate: 4-tuple registry -->
+  <rect x="286" y="298" width="328" height="144" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.6"/>
+  <text x="450" y="320" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">_HCCL_PG_REGISTRY 复用键校验</text>
+  <rect x="300" y="330" width="300" height="42" rx="6" fill="#ddf4ef" stroke="#79aaa1" stroke-width="1.1"/>
+  <text x="450" y="348" text-anchor="middle" font-size="12" font-family="var(--font-mono)" font-weight="700" fill="#065f56">(有序 ranks, backend,</text>
+  <text x="450" y="365" text-anchor="middle" font-size="12" font-family="var(--font-mono)" font-weight="700" fill="#065f56"> options 配置, reuse_domain)</text>
+  <text x="302" y="392" font-size="12.5" fill="#17211f">• 键完全相同 → 引用计数 +1，不新建底层域</text>
+  <text x="302" y="411" font-size="12" fill="#8f3229">• ⚠ 实机 hccl_config 写入 group_name，跨组名</text>
+  <text x="314" y="428" font-size="12" fill="#8f3229">是否真复用须看现场 Options（待实机核验）</text>
+
+  <!-- Arrows center -> right 3 reuse domains -->
+  <path d="M 614 334 L 664 320" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#arr-t)"/>
+  <path d="M 614 372 L 664 372" fill="none" stroke="#c78300" stroke-width="1.6" marker-end="url(#arr-w)"/>
+  <path d="M 614 408 L 664 422" fill="none" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#arr-p)"/>
+
+  <!-- Right column: 3 isolated reuse domains -->
+  <rect x="670" y="298" width="214" height="44" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="777" y="317" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">共用复用域（shared）</text>
+  <text x="777" y="335" text-anchor="middle" font-size="12" fill="#4d5652">有序成员与配置一致可共享</text>
+
+  <rect x="670" y="352" width="214" height="40" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="777" y="377" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">mc2 独立域（不混入 shared）</text>
+
+  <rect x="670" y="402" width="214" height="40" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="777" y="427" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">eplb 独立域（不混入 shared）</text>
+
+  <!-- Band 3: Accounting timeline & MC2 window boundary -->
+  <text x="16" y="482" font-size="16" font-weight="700" fill="#17211f">三、KV 预算记账流水线与 MC2 窗口排雷</text>
+  <line x1="16" y1="494" x2="884" y2="494" stroke="#d8d8cf" stroke-width="1.4"/>
+
+  <!-- Left panel: KV accounting pipeline -->
+  <rect x="16" y="506" width="468" height="136" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4"/>
+  <text x="30" y="528" font-size="13.5" font-weight="700" fill="#17211f">KV 预算按「非 torch 实测增量」扣减（不按配置值累加）</text>
+  <rect x="26" y="540" width="110" height="42" rx="5" fill="#ffffff" stroke="#66716d" stroke-width="1.2"/>
+  <text x="81" y="558" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">① 拍快照</text>
+  <text x="81" y="574" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#4d5652">before_create</text>
+  <path d="M 136 561 L 146 561" fill="none" stroke="#17211f" stroke-width="1.5" marker-end="url(#arr-d)"/>
+  <rect x="148" y="540" width="100" height="42" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="198" y="558" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">② 建组+权重</text>
+  <text x="198" y="574" text-anchor="middle" font-size="12" fill="#4d5652">新增通信域</text>
+  <path d="M 248 561 L 258 561" fill="none" stroke="#17211f" stroke-width="1.5" marker-end="url(#arr-d)"/>
+  <rect x="260" y="540" width="102" height="42" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="311" y="558" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">③ 跑试算</text>
+  <text x="311" y="574" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#4d5652">profile_run</text>
+  <path d="M 362 561 L 372 561" fill="none" stroke="#17211f" stroke-width="1.5" marker-end="url(#arr-d)"/>
+  <rect x="374" y="540" width="98" height="42" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="423" y="558" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">④ 算 KV 池</text>
+  <text x="423" y="574" text-anchor="middle" font-size="12" fill="#065f56">扣非 torch Δ</text>
+  <text x="30" y="606" font-size="12.5" fill="#17211f">公式：<tspan font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">可用 KV = 预算 − (权重 + 激活峰值 + 非 torch 增量)</tspan></text>
+  <text x="30" y="628" font-size="12" fill="#4d5652">注：CANN 收发各配一份（如 1024 → 单域 2 GiB 预算），实际以实机增量为准</text>
+
+  <!-- Right panel: MC2 window check & HCCL_BUFFSIZE_EP warning -->
+  <rect x="498" y="506" width="386" height="136" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="512" y="528" font-size="13.5" font-weight="700" fill="#8f3229">通算融合 MC2 窗口校验与环境变量排雷</text>
+  <text x="512" y="552" font-size="12.5" fill="#17211f">• 逐域 <tspan font-family="var(--font-mono)">hccl_buffer_size</tspan> 仅管该组，不改 MC2 窗口</text>
+  <text x="512" y="574" font-size="12.5" fill="#17211f">• <tspan font-family="var(--font-mono)" font-weight="700" fill="#8f3229">DispatchFFNCombine</tspan> 算子切分（tiling）校验：</text>
+  <text x="518" y="594" font-size="12" font-family="var(--font-mono)" font-weight="700" fill="#8f3229">(m×k×topK×1B)×3 + 10 MiB ≤ HCCL_BUFFSIZE</text>
+  <rect x="512" y="606" width="358" height="26" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="691" y="624" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">排雷：HCCL_BUFFSIZE_EP 在源码中零代码读取</text>
+</svg>

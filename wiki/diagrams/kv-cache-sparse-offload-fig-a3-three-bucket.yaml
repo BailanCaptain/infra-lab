@@ -1,0 +1,12 @@
+mode: native-svg
+id: kv-cache-sparse-offload-fig-a3-three-bucket
+caption: >-
+  Atlas A3 D 节点 Sparse KV offload 的热槽缺失补搬链路与三路木桶容量规划（v0.30.0 / main）：NPU 常驻索引缓存与定额热槽，每步选出 top-k 后仅从主机内存 DRAM 补搬缺失行（默认热槽管理 LIM + 融合拷入稀疏注意力 Copy-SFA 路径）；总块数由 NPU、每层扣 6 MiB（3×2 MiB）对齐后的主机内存 DRAM 与工作负载三路上限取最小值。
+size: [900, 492]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1684-L1772
+    symbols: [SparseKVOffloadConfig, topk_buffer_size, dram_size_per_dp_GB, use_fused_copy_sfa]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L214-L290
+    symbols: [plan_sparse_kv_offload_memory, limiting_factor, _split_host_device_kv_specs]
+  - source: vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1865-L1895
+    symbols: [SparseKVOffloadConfig, store_port_base, use_fused_overlap]

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 590" width="900" height="590" role="img" aria-label="默认批预算早退置零、6 分支顺序求值流水线与序列加预填充上下文并行向上取整图" font-family="var(--font-sans)">
+  <title>昇腾 v0.30.0 上默认批预算的早退回落、6 分支顺序求值与并行粒度静默取整</title>
+  <desc>Sequential evaluation pipeline: NotImplementedError zeroes device_memory, 6 ordered default branches when unspecified (bypassed if CLI value passed), then mandatory SP+PCP ceiling alignment</desc>
+  <defs>
+    <marker id="bt-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
+    </marker>
+    <marker id="bt-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">为什么 64 GiB / 128 GiB 昇腾卡跑 vllm serve 默认退回 2048？全链路顺序求值图</text>
+
+  <!-- Top Gate: Early Exit -->
+  <rect x="16" y="42" width="620" height="80" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.6"/>
+  <text x="32" y="68" font-size="14.5" font-weight="700" fill="#8f3229">前置早退：命令行解析早于 NPU 运行时初始化 → 显存查询归零</text>
+  <text x="32" y="92" font-size="13.5" fill="#17211f">查询总显存主动抛 <tspan font-family="var(--font-mono)">NotImplementedError</tspan>，避免过早初始化干扰子进程派生</text>
+  <text x="32" y="113" font-size="13.5" fill="#8f3229">跳过 ≥160 GiB（16384）与 ≥70 GiB（8192）高档，直接落入兜底小档</text>
+
+  <!-- Explicit CLI bypass track on the right -->
+  <rect x="658" y="42" width="226" height="80" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="771" y="70" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">若命令行手传具体值</text>
+  <text x="771" y="95" text-anchor="middle" font-size="13.5" fill="#17211f">跳过批预算默认推算</text>
+  <text x="771" y="114" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">仍须并发收口与并行对齐 ↓</text>
+  <line x1="771" y1="122" x2="771" y2="470" stroke="#9a4b86" stroke-width="1.8" stroke-dasharray="6 4" marker-end="url(#bt-plum)"/>
+
+  <!-- Flow arrow from Early Exit down to Branch 1 -->
+  <line x1="326" y1="122" x2="326" y2="146" stroke="#4d5652" stroke-width="1.7" marker-end="url(#bt-arr)"/>
+
+  <!-- Row 1: 1 -> 2 -->
+  <rect x="16" y="150" width="296" height="86" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="28" y="175" font-size="14" font-weight="700" fill="#3a4f93">① 常规入口按显存档位起算</text>
+  <text x="28" y="200" font-size="13.5" fill="#17211f">在线服务 → <tspan font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">2048</tspan>（默认并发 256）</text>
+  <text x="28" y="222" font-size="13.5" fill="#4d5652">离线批推理 → <tspan font-family="var(--font-mono)" font-weight="700">8192</tspan>（默认并发 256）</text>
+
+  <line x1="312" y1="193" x2="338" y2="193" stroke="#4d5652" stroke-width="1.6" marker-end="url(#bt-arr)"/>
+
+  <rect x="340" y="150" width="296" height="86" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="352" y="175" font-size="14" font-weight="700" fill="#936300">② 批式数据并行专家模型替代起点</text>
+  <text x="352" y="200" font-size="13.5" fill="#17211f">开启多副本批量同步专家路由时</text>
+  <text x="352" y="222" font-size="13.5" font-weight="700" fill="#936300">跳过 ①，批预算起点压低为 256</text>
+
+  <line x1="488" y1="236" x2="488" y2="256" stroke="#4d5652" stroke-width="1.6" marker-end="url(#bt-arr)"/>
+
+  <!-- Row 2: 4 <- 3 -->
+  <rect x="340" y="260" width="296" height="86" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="352" y="285" font-size="14" font-weight="700" fill="#065f56">③ 吞吐优先模式成倍放大</text>
+  <text x="352" y="310" font-size="13" fill="#17211f">传入 <tspan font-family="var(--font-mono)">--performance-mode throughput</tspan></text>
+  <text x="352" y="332" font-size="13.5" font-weight="700" fill="#065f56">未手传项 ×2（2048→4096，并发 512）</text>
+
+  <line x1="340" y1="303" x2="314" y2="303" stroke="#4d5652" stroke-width="1.6" marker-end="url(#bt-arr)"/>
+
+  <rect x="16" y="260" width="296" height="86" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="28" y="285" font-size="14" font-weight="700" fill="#936300">④ 关闭分块预填充抬高下限</text>
+  <text x="28" y="310" font-size="13" fill="#17211f">传 <tspan font-family="var(--font-mono)">--no-enable-chunked-prefill</tspan></text>
+  <text x="28" y="332" font-size="13.5" font-weight="700" fill="#936300">整条提示词一步算完：至少等于最大句长</text>
+
+  <line x1="164" y1="346" x2="164" y2="366" stroke="#4d5652" stroke-width="1.6" marker-end="url(#bt-arr)"/>
+
+  <!-- Row 3: 5 -> 6 -->
+  <rect x="16" y="370" width="296" height="86" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="28" y="395" font-size="14" font-weight="700" fill="#3a4f93">⑤ 多模态不可切块媒体保底</text>
+  <text x="28" y="420" font-size="13.5" fill="#17211f">多模态整图前缀模型不能拆块喂入</text>
+  <text x="28" y="442" font-size="13.5" font-weight="700" fill="#3a4f93">自动抬升至单张图/音频所需最低词数</text>
+
+  <line x1="312" y1="413" x2="338" y2="413" stroke="#4d5652" stroke-width="1.6" marker-end="url(#bt-arr)"/>
+
+  <rect x="340" y="370" width="296" height="86" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="352" y="395" font-size="14" font-weight="700" fill="#065f56">⑥ 总容量封顶与并发反向对齐</text>
+  <text x="352" y="420" font-size="13.5" fill="#17211f">不超过「最大并发数 × 单句最大长度」</text>
+  <text x="352" y="442" font-size="13.5" fill="#065f56">未手传并发上限时，不超过最终批预算</text>
+
+  <line x1="488" y1="456" x2="488" y2="472" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#bt-plum)"/>
+
+  <!-- Bottom Mandatory SP+PCP Rounding Bar -->
+  <rect x="16" y="476" width="868" height="100" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
+  <text x="32" y="503" font-size="15" font-weight="700" fill="#7a3a6a">必经后置对齐（无论默认还是手传都触发）：序列并行（SP）+ 预填充上下文并行（PCP）向上取整</text>
+  <text x="32" y="529" font-size="13.5" fill="#17211f">条件：同时开启预填充上下文并行（<tspan font-family="var(--font-mono)">PCP &gt; 1</tspan>）与序列并行（<tspan font-family="var(--font-mono)">SP</tspan>）→ 按「张量并行 × 上下文并行」向上整除</text>
+  <rect x="32" y="540" width="836" height="28" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="450" y="559" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#7a3a6a">算例：张量并行 TP=8、PCP=2（对齐粒度 16）· 手传 2050 → 向上对齐为 2064（打印告警并静默改写）</text>
+</svg>

@@ -1,0 +1,10 @@
+mode: native-svg
+id: rfork-fig-upgrade-isolation
+caption: >-
+  RFork 版本升级隔离策略与验收边界：左栏对比不更换部署策略名（model_deploy_strategy_name）时，因代码提交号不进兼容性指纹导致的跨版本混池风险，以及通过切换策略名自然分池并等待活跃读者排空的上线原则；右栏划清本地静态门禁（源码审计 / 格式检查 / 图表校验）与真机现场必验五件事的边界。
+size: [900, 390]
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/identity.py#L229-L349
+    symbols: [build_compatibility_fingerprint, build_seed_key]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/safety.py#L9-L21
+    symbols: [mutable_weights_bypass_reason]

@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "term": "enable_super_kernel",
+  "definitionClass": "AscendCompilationConfig",
+  "paths": [
+    "vllm_ascend/ascend_config.py"
+  ],
+  "interpretation": "field-presence-at-selected-commits",
+  "presence": [
+    {
+      "ref": "main",
+      "commit": "baa023ada41a5b889cac6249845a688aab130892",
+      "files": 1
+    },
+    {
+      "ref": "releases/v0.23.0",
+      "commit": "2c59ff1047573f40a471cf7535f01a8877344415",
+      "files": 0
+    },
+    {
+      "ref": "releases/v0.26.0rc",
+      "commit": "2ed6cbbaf481d84cfd3f2d01d47bcf79ee064c1f",
+      "files": 1
+    },
+    {
+      "ref": "releases/v0.30.0rc2",
+      "commit": "7d825229c77025cfb185a010c25819c1214b9450",
+      "files": 1
+    }
+  ],
+  "events": [],
+  "tagsWithTerm": []
+}

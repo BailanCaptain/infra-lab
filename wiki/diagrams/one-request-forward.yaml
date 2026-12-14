@@ -1,0 +1,30 @@
+layout: figure
+id: one-request-forward
+caption: R1 第一步在 node0 每张卡上的前向（T = 4），采用正文的 SP 关闭、共享专家 TP8 和完整词表路径。实线框是计算，标签是所列通信操作及次数，MLP 下的 ×3 + ×42 是 3 个稠密层加 42 个共享专家；派发与组合走 EP16，其余所列操作在 TP8 内。不含 MTP 和每步 DP 元数据通信
+size: [900, 520]
+frames:
+  - { at: [406, 64], size: [472, 230], label: 每一层，共 45 层 }
+items:
+  - { at: [24, 100], size: [150, 56], text: 词嵌入, sub: "[4] → [4, 4096]", tone: token }
+  - { at: [210, 100], size: [160, 56], text: 展开四路残差, sub: "[4, 4, 4096]", style: plain }
+  - { at: [418, 100], size: [224, 56], text: 注意力, sub: 线性 34 层 · 潜向量 11 层, tone: token }
+  - { at: [670, 100], size: [194, 56], text: 前馈层, sub: 稠密 3 层 · 混合专家 42 层, tone: token }
+  - { at: [670, 330], size: [194, 56], text: 四路求均值与归一化, sub: "[4, 4096]", style: plain }
+  - { at: [430, 330], size: [190, 56], text: 词表投影, sub: "最后 1 行 → [1, 154880]", tone: token }
+  - { at: [210, 330], size: [160, 56], text: 采样, sub: 选出 y₀, style: plain }
+links:
+  - { from: [174, 128], to: [210, 128] }
+  - { from: [370, 128], to: [418, 128] }
+  - { from: [642, 128], to: [670, 128] }
+  - { from: [864, 128], to: [864, 358], via: [[888, 128], [888, 358]] }
+  - { from: [670, 358], to: [620, 358] }
+  - { from: [430, 358], to: [370, 358] }
+tags:
+  - { at: [40, 180], text: 全归约求和 ×1, tone: comm }
+  - { at: [446, 180], text: 全归约求和 ×45, tone: comm }
+  - { at: [670, 180], text: 全归约求和 ×3 + ×42, tone: comm }
+  - { at: [670, 216], text: 通算融合派发与组合 ×84（16 卡）, tone: comm }
+  - { at: [670, 252], text: 全收集拼回 ×42, tone: comm }
+  - { at: [446, 410], text: 全收集拼回 ×1, tone: comm }
+texts:
+  - { at: [24, 470], text: 主干所列通信操作共 218 次；逻辑载荷不等于链路流量, strong: true }

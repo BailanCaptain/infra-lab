@@ -1,0 +1,20 @@
+layout: figure
+id: quantization-methods-flow
+caption: 从量化方法到运行还要经过产物和算子契约。训练后量化（PTQ）从已训练模型生成参数，量化感知训练（QAT）在训练中模拟误差后导出；加载器读取配套数据，逐层匹配实现并准备排布，才能进入逐层前向执行。
+size: [900, 430]
+items:
+  - {at: [35, 65], size: [160, 60], text: 原始浮点模型, tone: weight}
+  - {at: [260, 25], size: [250, 60], text: 训练后量化 PTQ：统计或重构, sub: 可使用代表性校准样本, tone: control, style: plain}
+  - {at: [260, 130], size: [250, 60], text: 量化感知训练 QAT：模拟误差, sub: 训练后转换与导出低位格式, tone: control, style: plain}
+  - {at: [595, 65], size: [270, 70], text: 量化模型产物, sub: 权重、系数、分组和逐层精度, tone: weight}
+  - {at: [35, 300], size: [160, 64], text: 加载器读取产物, sub: 检查元数据与分片一致, tone: control, style: plain}
+  - {at: [260, 300], size: [250, 64], text: 匹配层实现与准备布局, sub: 转置、打包或昇腾分形排布 NZ, tone: weight}
+  - {at: [595, 300], size: [270, 64], text: 推理执行：逐层前向计算, sub: 后端算子执行，再做质量验收, tone: token}
+links:
+  - {from: [195, 85], to: [260, 55], via: [[228, 85], [228, 55]]}
+  - {from: [195, 105], to: [260, 160], via: [[228, 105], [228, 160]]}
+  - {from: [510, 55], to: [595, 85], via: [[552, 55], [552, 85]]}
+  - {from: [510, 160], to: [595, 115], via: [[552, 160], [552, 115]]}
+  - {from: [730, 135], to: [115, 300], via: [[730, 235], [115, 235]], tone: weight}
+  - {from: [195, 332], to: [260, 332]}
+  - {from: [510, 332], to: [595, 332]}

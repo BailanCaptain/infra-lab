@@ -1,0 +1,12 @@
+mode: native-svg
+id: inference-analysis-critical-path
+caption: >-
+  昇腾多轨性能剖析时间轴（MindStudio Insight 五轨）与关键路径重叠示意：上层解剖 Host Python 调度、CANN ACL 下发、Task Queue 任务队列、NPU AI Core 计算流与 HCCL 通信流之间的异步入队因果及三类气泡（主机下发气泡、非连续 KV 整池 Slice 搬运、串行 AllReduce 零重叠）；中层按 0–8 ms 同比例时间尺呈现 0–6 ms 计算与 3–8 ms 独立通信重叠及“只加速非关键计算至 4 ms 仍卡在 8 ms 汇合点”的反直觉结论；底层汇总 torch_npu.profiler / msprof / msserviceprofiler 分工及 Ascend 910B3 真机实测标本。
+size: [1160, 766]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L630-L715'
+    symbols: [step_with_batch_queue, execute_model]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1230-L1260'
+    symbols: [profile, TorchNPUProfilerWrapper]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/profiler/torch_npu_profiler.py#L29-L77'
+    symbols: [TorchNPUProfilerWrapper, ProfilerLevel, PipeUtilization, with_modules]

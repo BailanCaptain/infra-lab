@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 610" width="900" height="610" role="img" aria-label="MoE 数据并行 DPEngineCoreProc 主循环：队列唤醒、真实步或 4-token dummy batch 陪跑、每 32 步 sync_dp_state 停波共识与 GLM 宽度对齐实例" font-family="var(--font-sans)">
+<title>MoE DP 引擎主循环（run_busy_loop）：陪跑分支、32 步停波检查与宽度补齐实例</title>
+<desc>左侧展示 DPEngineCoreProc 每转一圈的四阶段状态流转（输入队列/START_DP_WAVE、真实前向 vs execute_dummy_batch、每 32 步 sync_dp_state 全局检查、续跑或停波 wave+1）；右侧对照 GLM 双机 R1 与 M′ 的宽度对齐及 v0.30.0 节拍差异。</desc>
+<defs>
+  <marker id="dpl-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="dpl-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+  <marker id="dpl-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4c65b6"/>
+  </marker>
+  <marker id="dpl-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#9a4b86"/>
+  </marker>
+</defs>
+
+<text x="16" y="29" font-size="15.5" font-weight="700" fill="#17211f">MoE DP 组主循环（run_busy_loop）：空闲陪跑、周期停机共识与双机宽度对齐</text>
+
+<!-- Stage 1: Input Queue & Wave Wakeup -->
+<rect x="148" y="46" width="436" height="58" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+<text x="366" y="69" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">① 处理输入队列（_process_input_queue）</text>
+<text x="366" y="90" text-anchor="middle" font-size="12" fill="#17211f">收新请求或 START_DP_WAVE 唤醒广播 → 置 engines_running = True</text>
+
+<line x1="366" y1="104" x2="366" y2="120" stroke="#c78300" stroke-width="1.7" marker-end="url(#dpl-amber)"/>
+
+<!-- Stage 2: Scheduler + Real Step Attempt -->
+<rect x="148" y="122" width="436" height="60" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+<text x="366" y="145" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">② 尝试调度并执行本组一步（Scheduler → Worker）</text>
+<text x="366" y="166" text-anchor="middle" font-size="12" fill="#17211f">有可算请求时：先在 DP 通信组对齐宽度与图模式，再跑前向与采样</text>
+
+<!-- Split to Real vs Dummy Branches -->
+<path d="M260 182V198H152V212" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#dpl-teal)"/>
+<path d="M450 182V198H430V212" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#dpl-indigo)"/>
+
+<!-- Left Branch: Executed Real Batch -->
+<rect x="44" y="214" width="216" height="122" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+<text x="152" y="238" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">分支 A：已执行真实请求</text>
+<text x="152" y="263" text-anchor="middle" font-size="12" fill="#17211f">本步已完成跨组宽度对齐</text>
+<text x="152" y="285" text-anchor="middle" font-size="12" fill="#17211f">与各层 MoE 专家集合通信</text>
+<text x="152" y="312" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">直接进入下方周期检查</text>
+
+<!-- Right Branch: Dummy Batch Escort -->
+<rect x="276" y="214" width="308" height="122" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+<text x="430" y="237" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">分支 B：本步未跑真实请求（陪跑判定）</text>
+<text x="430" y="260" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">execute_dummy_batch → _dummy_run</text>
+<text x="430" y="282" text-anchor="middle" font-size="12" fill="#17211f">本地有未完请求或 engines_running 时进 ③</text>
+<text x="430" y="303" text-anchor="middle" font-size="12" fill="#17211f">起点 4 token，按条件补齐对侧宽度并保通信</text>
+<text x="430" y="323" text-anchor="middle" font-size="12" fill="#66716d">（若均否：不跑 dummy 也不进 ③，直接回 ① 等队列）</text>
+
+<!-- Merge into Stage 3 -->
+<path d="M152 336V350H280V362" fill="none" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#dpl-plum)"/>
+<path d="M430 336V362" fill="none" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#dpl-plum)"/>
+
+<!-- Stage 3: Periodic Global State Sync -->
+<rect x="148" y="364" width="436" height="68" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+<text x="366" y="384" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">③ 第 32、64、96… 步：sync_dp_state 全局停机检查</text>
+<text x="366" y="404" text-anchor="middle" font-size="12" fill="#17211f">两元素 All-Reduce 求和本地 [未完标志, 暂停标志]</text>
+<text x="366" y="423" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#7a3a6a">→ has_unfinished_global, pause_count</text>
+
+<path d="M260 432V446H165V458" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#dpl-teal)"/>
+<path d="M460 432V446H441V458" fill="none" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#dpl-indigo)"/>
+
+<!-- Stage 4A: Keep Running Loopback -->
+<rect x="44" y="460" width="242" height="84" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="165" y="483" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">仍有未完请求 / 非检查步</text>
+<text x="165" y="505" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">engines_running = True</text>
+<text x="165" y="527" text-anchor="middle" font-size="12" fill="#065f56">回 ① 继续下一圈主循环</text>
+
+<!-- Orthogonal Loopback Bus on Far Left (x=22) -->
+<path d="M44 502H22V75H146" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#dpl-teal)"/>
+
+<!-- Stage 4B: End Wave -->
+<rect x="300" y="460" width="284" height="84" rx="8" fill="#ece9df" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="442" y="483" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">全组无未完请求 且 无待达成共识</text>
+<text x="442" y="505" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">engines_running = False · wave + 1</text>
+<text x="442" y="527" text-anchor="middle" font-size="12" fill="#4d5652">自然停波可被唤醒；运维暂停须显式恢复</text>
+
+<!-- Right Sidebar: GLM Two-Node Worked Cases & Version Diff -->
+<rect x="602" y="46" width="282" height="498" rx="10" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="743" y="71" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">GLM 双机陪跑实况与版本对照</text>
+<line x1="616" y1="82" x2="870" y2="82" stroke="#d8d8cf" stroke-width="1.2"/>
+
+<rect x="616" y="94" width="254" height="116" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+<text x="743" y="116" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">场景 R1（仅 DP0 有 1 条 decode）</text>
+<text x="628" y="140" font-size="12" fill="#17211f">• DP0 真实步宽：4 token (MTP)</text>
+<text x="628" y="164" font-size="12" fill="#17211f">• DP1 空闲起点：4 token</text>
+<text x="628" y="188" font-size="12" font-weight="700" fill="#936300">• 对齐后同回放 4 词计算图</text>
+
+<rect x="616" y="222" width="254" height="142" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+<text x="743" y="244" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">变体 M′（DP0 混 6000 词 prefill）</text>
+<text x="628" y="268" font-size="12" fill="#17211f">• DP1 空闲 4 词被拉宽至 6048</text>
+<text x="628" y="291" font-size="12" fill="#17211f">• 双机退回 eager 共同算专家</text>
+<text x="628" y="314" font-size="12" fill="#17211f">• 假词输出丢弃，专家通信有效</text>
+<text x="628" y="337" font-size="12" fill="#66716d">• 跳过注意力元数据与状态递推</text>
+
+<rect x="616" y="376" width="254" height="154" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="743" y="398" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">停波节拍跨版本差异</text>
+<text x="628" y="422" font-size="12" fill="#17211f">• 固定 GLM 快照 (0fc695fc)：</text>
+<text x="628" y="443" font-size="12" fill="#66716d">  每 32 步查，尾段最多空跑 31 步</text>
+<text x="628" y="467" font-size="12" fill="#065f56">• v0.30.0 / main 主基线：</text>
+<text x="628" y="488" font-size="12" fill="#065f56">  第 1 步及每 16 步查（尾段 ≤15）</text>
+<text x="628" y="513" font-size="12" fill="#4d5652">• 非 MoE 组按 DP=1 跑，无此陪跑</text>
+
+<!-- Bottom Invariant Strip -->
+<rect x="16" y="558" width="868" height="36" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="450" y="581" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">核心规则：触发 DPEngineCoreProc 陪跑的是 MoE 跨组共享专家而非 EP 开关；dummy 步保集合通信配对但禁改递推状态</text>
+</svg>

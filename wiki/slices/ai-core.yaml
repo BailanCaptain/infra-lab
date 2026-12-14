@@ -1,0 +1,46 @@
+pageId: ai-core
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  AI Core 的 Cube、Vector、Scalar 与片上缓冲物理架构随芯片代际固定；框架侧自 v0.34.0 起在 HardwareProfile 新增 WeightFormat 枚举、为昇腾 950（A5）补入 RUNTIME_CUSTOM_OPS 自定义算子库并新增共享专家融合能力 CANN_MEGAMOE_SHARED_EXPERT_FUSION。
+matrix:
+  - aspect: "`W8A8` 动态量化线性层与预量化重叠"
+    cells:
+      releases/v0.30.0: "位于 `quantization/methods/w8a8/w8a8_dynamic.py`；提供 `prepare_input_for_overlap` 构造 `PreparedLinearInput` 供共享专家辅助流提前执行 AIV 动态量化 [C1]"
+      releases/v0.32.0rc: "延续 `w8a8_dynamic.py` 与 `PreparedLinearInput` 辅助流重叠接口 [C3]"
+      releases/v0.34.0: "延续 `w8a8_dynamic.py` 与 `PreparedLinearInput` 接口"
+      main: "同 `v0.34.0`，延续单次 `npu_quant_matmul` 与 `PreparedLinearInput` [C7]"
+  - aspect: 共享专家与 MoE `gmm1 / gmm2` 组织
+    cells:
+      releases/v0.30.0: "`moe_mlp.py` 收敛为统一调度器，W8A8 专家路径由方案类 `apply_gmm1_act_quant` / `apply_gmm2` 分发；`shared_experts.py` 在辅助流复用 `PreparedLinearInput`"
+      releases/v0.32.0rc: "延续方案类分发与共享专家辅助流重叠"
+      releases/v0.34.0: "`shared_experts.py` 新增面向 `A3 / A5` 的 `MegamoeSharedExpertFusion`，联动 `CANN_MEGAMOE_SHARED_EXPERT_FUSION` [C5]"
+      main: "同 `v0.34.0`，延续 `MegamoeSharedExpertFusion` 融合路径"
+  - aspect: 昇腾 950（`A5`）`HardwareProfile` 与 `vllm_ascend_C` 门控
+    cells:
+      releases/v0.30.0: "`A2 / A3`（`STANDARD`）与 `310P`（`COMPATIBILITY`）含 `RUNTIME_CUSTOM_OPS`；`A5`（`FP8_OPTIMIZED`）未列入，由 `enable_custom_op()` 门控关闭自定义库 [C2]"
+      releases/v0.32.0rc: "`A5` 仍未列入 `RUNTIME_CUSTOM_OPS`，维持自定义库门控关闭 [C4]"
+      releases/v0.34.0: "新增 `WeightFormat` 枚举（`FP8/HIF8/MXFP8/MXFP4`），并在 `A5` 档案补入 `HardwareCapability.RUNTIME_CUSTOM_OPS` 开启自定义算子库 [C6]"
+      main: "同 `v0.34.0`，延续 `A5` 原生低比特声明与自定义算子库开启"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0+` 后，昇腾 950（`A5`）的 `HardwareProfile` 已补入 `RUNTIME_CUSTOM_OPS` 并新增 `MegamoeSharedExpertFusion`，共享专家与自定义算子选路行为与 `v0.30.0` 不同。
+  - 历史双机 `GLM-5.3-Flash`（`db701c1f`）的 `moe_mlp.py` `MC2` 三路 `gmm1` 分派树与单卡 `Vector ↔ Cube` 接力归档于 [GLM-5.3-Flash 昇腾运行器与算子分册](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L144"
+  - "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L325-L381"
+  - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L144"
+  - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L350-L410"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L175-L245"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L215-L570"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L95-L155"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

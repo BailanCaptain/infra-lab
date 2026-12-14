@@ -1,0 +1,51 @@
+pageId: dp-request-routing
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  内置 DP 路由的核心打分公式（在途请求兜底 + KV 占用率超过 50% 后的等待斜坡罚分）、旋转扫描起点与三类负载均衡模式（internal/hybrid/external）在四版本间保持稳定；主要演进为 v0.34.0 起在选组入口最前新增 streaming_reqs 流式输入会话亲和，命中在途会话直接复用原 DP 组。
+matrix:
+  - aspect: 选组优先级与流式会话亲和
+    cells:
+      releases/v0.30.0: "顺序为：显式请求头 `X-data-parallel-rank` → 池化 late interaction CRC32 键 → 负载打分（无流式会话亲和）[C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`，无流式会话亲和 [C3]"
+      releases/v0.34.0: "入口最前新增 `streaming_reqs` 流式输入会话亲和：命中 `reqs_in_flight` 直接复用原引擎 [C4]"
+      main: "延续 `streaming_reqs` 流式会话亲和优先级 [C5]"
+  - aspect: 内置打分公式与平分决胜
+    cells:
+      releases/v0.30.0: "`max(client_count * inflight, waiting + running) + waiting * 6.0 * max(0, kv_cache_usage - 0.5)`；每次选组后旋转 `eng_start_index` 消除平分偏置"
+      releases/v0.32.0rc: "延续同一打分公式、在途兜底与旋转扫描起点"
+      releases/v0.34.0: "延续同一打分公式、在途兜底与旋转扫描起点"
+      main: "延续同一打分公式、在途兜底与旋转扫描起点"
+  - aspect: 显式指定组号与本地在途记账
+    cells:
+      releases/v0.30.0: "跳过打分与本地 `waiting` 补记，但仍执行 `engine_inflight[chosen] += 1`，不被协调器推送清零"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "同 `v0.30.0`"
+      main: "同 `v0.30.0`"
+  - aspect: 部署模式与 Ascend 侧组内调节
+    cells:
+      releases/v0.30.0: "不修改上游选组；支持 internal/hybrid/external；Ascend 在 PD 分离 D 节点可选 `dyntra_lb_config` 组内 KV 均衡 [C2]"
+      releases/v0.32.0rc: "延续不改上游选组与 `dyntra_lb_config`"
+      releases/v0.34.0: "延续不改上游选组与 `dyntra_lb_config`"
+      main: "延续不改上游选组与 `dyntra_lb_config` [C6]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0 / v0.32.0rc` 升级至 `v0.34.0+` 后，同一流式输入会话的续传请求会优先复用 `reqs_in_flight` 中记录的原 DP 引擎，不再因负载波动被拆到其他组。
+  - 历史双机 16 卡混合部署（`vllm@0fc695fc` 旧版 `waiting × 4 + running` 与场景 M 落点 `6,048` vs `6,028` 步宽推演）统一归档于 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md#机内-tp8-与-dp2-协同kda-与稀疏-mla-切分差异场景-m-与空闲陪跑)。
+sources:
+  - "vllm@ced6857a:vllm/v1/engine/core_client.py#L1546-L1597"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1078-L1106"
+  - "vllm@5df63a72:vllm/v1/engine/core_client.py#L1642-L1697"
+  - "vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1818-L1880"
+  - "vllm@c410543d:vllm/v1/engine/core_client.py#L1821-L1883"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1428-L1455"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 526" width="900" height="526" role="img" aria-label="vLLM 插件发现四关故障传播图与昇腾包三组六入口结构图" font-family="var(--font-sans)">
+  <title>插件发现、VLLM_PLUGINS 精确过滤、四关故障分支与三组六入口映射</title>
+  <desc>Top shows 4-gate plugin loading pipeline with distinct failure branches; bottom maps the 3-group 6-entry vllm-ascend inventory and CPU target bypass.</desc>
+  <defs>
+    <marker id="pr-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#66716d"/></marker>
+    <marker id="pr-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#b54237"/></marker>
+    <marker id="pr-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
+  </defs>
+
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">① 插件加载四关与故障传播边界：「装包成功」≠「注册成功」≠「设备可用」</text>
+
+  <!-- Gate 1 -->
+  <rect x="16" y="46" width="194" height="86" rx="8" fill="#ece9df" stroke="#66716d" stroke-width="1.4"/>
+  <text x="28" y="72" font-size="14.5" font-weight="700" fill="#17211f">1. 读安装元数据</text>
+  <text x="28" y="96" font-size="13" fill="#4d5652">按组名扫描包清单</text>
+  <text x="28" y="118" font-size="13" fill="#4d5652">只查目录，不导入代码</text>
+
+  <line x1="210" y1="89" x2="236" y2="89" stroke="#66716d" stroke-width="1.8" marker-end="url(#pr-arr-g)"/>
+
+  <!-- Gate 2 -->
+  <rect x="242" y="46" width="194" height="86" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="254" y="72" font-size="14.5" font-weight="700" fill="#936300">2. 白名单精确过滤</text>
+  <text x="254" y="96" font-size="13" fill="#4d5652" font-family="var(--font-mono)">VLLM_PLUGINS</text>
+  <text x="254" y="118" font-size="13" fill="#4d5652">未设全放；只认入口名</text>
+
+  <line x1="436" y1="89" x2="462" y2="89" stroke="#66716d" stroke-width="1.8" marker-end="url(#pr-arr-g)"/>
+
+  <!-- Gate 3 -->
+  <rect x="468" y="46" width="194" height="86" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="480" y="72" font-size="14.5" font-weight="700" fill="#3a4f93">3. 导入模块取函数</text>
+  <text x="480" y="96" font-size="13" fill="#4d5652">按路径加载入口对象</text>
+  <text x="480" y="118" font-size="13" fill="#3a4f93" font-weight="600">外层有异常捕获兜底</text>
+
+  <line x1="662" y1="89" x2="688" y2="89" stroke="#087f73" stroke-width="1.8" marker-end="url(#pr-arr-t)"/>
+
+  <!-- Gate 4 -->
+  <rect x="694" y="46" width="190" height="86" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="706" y="72" font-size="14.5" font-weight="700" fill="#065f56">4. 执行注册函数</text>
+  <text x="706" y="96" font-size="13" fill="#8f3229" font-weight="700">先置进程防重锁为真</text>
+  <text x="706" y="118" font-size="13" fill="#4d5652">通用组抛错不兜底</text>
+
+  <!-- 4 Explicit Downward Failure Exits -->
+  <line x1="113" y1="132" x2="113" y2="164" stroke="#b54237" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#pr-arr-r)"/>
+  <rect x="16" y="170" width="194" height="68" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="28" y="195" font-size="13.5" font-weight="700" fill="#8f3229">查不到条目</text>
+  <text x="28" y="220" font-size="13" fill="#4d5652">跨环境装包或尚未安装</text>
+
+  <line x1="339" y1="132" x2="339" y2="164" stroke="#b54237" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#pr-arr-r)"/>
+  <rect x="242" y="170" width="194" height="68" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="254" y="195" font-size="13.5" font-weight="700" fill="#8f3229">写成 =all 反而滤空！</text>
+  <text x="254" y="220" font-size="13" fill="#4d5652">不认包名，漏名如未装</text>
+
+  <line x1="565" y1="132" x2="565" y2="164" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#pr-arr-g)"/>
+  <rect x="468" y="170" width="194" height="68" rx="6" fill="#ece9df" stroke="#66716d" stroke-width="1.2"/>
+  <text x="480" y="195" font-size="13.5" font-weight="700" fill="#17211f">容错跳过（静默退回）</text>
+  <text x="480" y="220" font-size="13" fill="#4d5652">记日志继续，或落他平台</text>
+
+  <line x1="789" y1="132" x2="789" y2="164" stroke="#b54237" stroke-width="1.8" marker-end="url(#pr-arr-r)"/>
+  <rect x="694" y="170" width="190" height="68" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="706" y="195" font-size="13.5" font-weight="700" fill="#8f3229">直接中止当前进程！</text>
+  <text x="706" y="220" font-size="13" fill="#8f3229">同进程后续调用不重试</text>
+
+  <!-- Divider -->
+  <line x1="16" y1="260" x2="884" y2="260" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- ZONE 2: 3 Groups 6 Entries Map (v0.30.0 baseline) -->
+  <text x="16" y="288" font-size="16" font-weight="700" fill="#17211f">② 昇腾包三组六个扩展入口（v0.30.0 基线）与硬件平台裁决规则</text>
+
+  <!-- Group 1: platform_plugins -->
+  <rect x="16" y="306" width="276" height="96" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="30" y="332" font-size="14" font-weight="700" fill="#065f56">组 1 · 硬件平台组（1 项）</text>
+  <text x="30" y="358" font-size="13" fill="#17211f" font-family="var(--font-mono)">ascend → NPUPlatform</text>
+  <text x="30" y="384" font-size="13" fill="#4d5652">只交类路径字符串，不探测设备</text>
+
+  <!-- Group 3: ms_service_metric -->
+  <rect x="16" y="414" width="276" height="94" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="30" y="440" font-size="14" font-weight="700" fill="#7a3a6a">组 3 · 服务指标组（1 项）</text>
+  <text x="30" y="466" font-size="13" fill="#4d5652">供外部监控采集服务级指标</text>
+  <text x="30" y="490" font-size="12.5" fill="#7a3a6a">v0.32.0rc 起迁至观测子模块</text>
+
+  <!-- Group 2: general_plugins (center, showing 3 patch vs 1 model-only) -->
+  <rect x="310" y="306" width="320" height="202" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="324" y="332" font-size="14" font-weight="700" fill="#936300">组 2 · 通用能力组（4 项）</text>
+
+  <rect x="324" y="346" width="292" height="86" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="336" y="370" font-size="13.5" font-weight="700" fill="#936300">前 3 项首行先打全局运行补丁：</text>
+  <text x="336" y="394" font-size="13" fill="#4d5652">缓存搬运 · 权重加载 · 性能采集</text>
+  <text x="336" y="417" font-size="12" fill="#66716d">v0.32.0rc 增编码传输；v0.34.0 增大张量加载</text>
+
+  <rect x="324" y="442" width="292" height="54" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="336" y="465" font-size="13.5" font-weight="700" fill="#3a4f93">第 4 项：模型注册（不打补丁）</text>
+  <text x="336" y="487" font-size="13" fill="#4d5652">仅登记「架构名 → 昇腾模型类」映射</text>
+
+  <!-- Right Panel: Arbitration + CPU bypass -->
+  <rect x="648" y="306" width="236" height="202" rx="8" fill="#ece9df" stroke="#66716d" stroke-width="1.3"/>
+  <text x="662" y="332" font-size="14" font-weight="700" fill="#17211f">硬件平台裁决与 CPU 直通</text>
+  <rect x="662" y="346" width="208" height="44" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="766" y="366" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">单外部激活 → 压过内置</text>
+  <text x="766" y="384" text-anchor="middle" font-size="12.5" fill="#4d5652">切回他卡须卸包或白名单排除</text>
+
+  <rect x="662" y="400" width="208" height="44" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.1"/>
+  <text x="766" y="420" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">≥2 外部激活 → 冲突停机</text>
+  <text x="766" y="438" text-anchor="middle" font-size="12.5" fill="#4d5652">报平台冲突异常并立即退出</text>
+
+  <rect x="662" y="454" width="208" height="42" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="766" y="473" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">显式指定 CPU 目标时直通</text>
+  <text x="766" y="490" text-anchor="middle" font-size="12" fill="#4d5652">跳过外部插件探测防误选</text>
+</svg>

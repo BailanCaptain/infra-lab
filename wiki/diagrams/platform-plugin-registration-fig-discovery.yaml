@@ -1,0 +1,14 @@
+mode: native-svg
+id: platform-plugin-registration-fig-discovery
+caption: >-
+  vLLM 插件加载四关故障传播图与昇腾包三组六个扩展入口：上区对照「读安装元数据 → 白名单精确过滤（写成 =all 反而滤空）→ 导入模块（外层有异常捕获容错跳过）→ 执行注册函数（先锁防重标记且通用组不兜底直接中止）」的四个关卡；下区标出 v0.30.0 基线下的三组六个入口、前三个入口首行先打全局运行补丁的分工，以及显式 CPU 目标直通例外。
+size: [900, 526]
+pins:
+  - source: 'vllm@ced6857a:vllm/plugins/__init__.py#L36-L91'
+    symbols: [load_plugins_by_group, load_general_plugins, plugins_loaded]
+  - source: 'vllm@ced6857a:vllm/platforms/__init__.py#L233-L315'
+    symbols: [resolve_current_platform_cls_qualname, _current_platform]
+  - source: 'vllm-ascend@c09d3e20:setup.py#L506-L517'
+    symbols: [vllm, platform_plugins, general_plugins, ms_service_metric]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/__init__.py#L55-L110'
+    symbols: [_ensure_global_patch, register, register_connector, register_model]

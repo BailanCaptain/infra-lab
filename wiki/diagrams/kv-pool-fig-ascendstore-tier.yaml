@@ -1,0 +1,10 @@
+mode: native-svg
+id: kv-pool-fig-ascendstore-tier
+caption: >-
+  AscendStore 记录键碰撞反例与上游 MooncakeStore 四类资源归属：上半幅以键结构解剖两类「名字对上、内容不对」反例（换权重但末级目录同名、TP8→TP4 按卡号撞键）；下半幅按比例画出 4 rank 下 embedded（32+4 GiB）与 standalone-store（0+4 GiB 移出 32 GiB 至 Owner Client）的资源切分，并标出 Owner SSD 1,280 MiB 暂存分批红线。
+size: [900, 594]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L99-L195
+    symbols: [AscendStoreConnector, SupportsHMA, requires_piecewise_for_cudagraph, configure_dspark_prefix_cache]
+  - source: vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/mooncake/store/connector.py#L125-L170
+    symbols: [MooncakeStoreConnector, _validate_kv_cache_config]

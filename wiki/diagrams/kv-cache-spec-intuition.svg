@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 356" width="900" height="356" role="img" aria-label="三类 KV cache 规格从存储形态到页大小补齐再到缓存分组的总览图" font-family="var(--font-sans)">
+  <title>KV cache 规格（KVCacheSpec）如何把普通注意力、MLA 与递推状态换算成单页字节，并按实际模型布局决定是否页补齐与编成缓存组。</title>
+  <desc>三排自上而下展示：一、三类规格各算各的页字节——AttentionSpec 按 2×block_size×n_kv×d_h×bytes、MLAAttentionSpec 无系数 2 且支持压缩比 r、MambaSpec 按固定卷积与递推矩阵字节与块长无关；二、按模型布局决定是否补齐（单组同构如 Qwen3-8B 免补齐，异构共用显存槽位时通过 page_size_padded 在档内对齐）；三、兼容的层编入同一 KVCacheGroupSpec，同组共用块号清单，各层独享自己的页。</desc>
+  <defs>
+    <marker id="ksi-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
+    </marker>
+    <pattern id="ksi-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#c78300" stroke-width="1.6" stroke-opacity="0.45"/>
+    </pattern>
+  </defs>
+
+  <text x="14" y="24" font-size="16" font-weight="700" fill="#17211f">每层先报「规格」→ 换算并补齐「页单价」→ 按管理规则编成「缓存组」</text>
+
+  <!-- Row 1: 3 Spec classes -->
+  <rect x="14" y="40" width="278" height="106" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="28" y="64" font-size="14.5" font-weight="700" fill="#3a4f93">1A. AttentionSpec（GQA / 滑窗）</text>
+  <text x="28" y="88" font-size="13.5" fill="#17211f">每位置存 K、V 两份（系数 2）</text>
+  <text x="28" y="110" font-size="13" font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">2 × B × n_kv × d_h × bytes</text>
+  <text x="28" y="132" font-size="13" fill="#4d5652">例：Qwen3-8B 单层 512 KiB/块</text>
+
+  <rect x="310" y="40" width="278" height="106" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="318" y="64" font-size="13" font-weight="700" fill="#065f56">1B. MLAAttentionSpec（压缩潜向量）</text>
+  <text x="324" y="88" font-size="13.5" fill="#17211f">不分 K/V（无系数 2），支持压缩比 r</text>
+  <text x="324" y="110" font-size="13" font-family="var(--font-mono)" font-weight="700" fill="#065f56">(B ÷ r) × 1 × (d_c+d_r) × bytes</text>
+  <text x="324" y="132" font-size="13" fill="#4d5652">例：DeepSeek MLA 128×576×2 = 144 KiB</text>
+
+  <rect x="606" y="40" width="280" height="106" rx="9" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="620" y="64" font-size="14.5" font-weight="700" fill="#936300">1C. MambaSpec（GDN / 线性状态）</text>
+  <text x="620" y="88" font-size="13.5" fill="#17211f">整份卷积 + 递推矩阵，与块长无关</text>
+  <text x="620" y="110" font-size="13" font-family="var(--font-mono)" font-weight="700" fill="#936300">Σ(state_shape × bytes)</text>
+  <text x="620" y="132" font-size="13" fill="#4d5652">例：线性层按请求留固定大小状态页</text>
+
+  <!-- Arrows down to Row 2 -->
+  <line x1="153" y1="146" x2="153" y2="170" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ksi-arr)"/>
+  <line x1="449" y1="146" x2="449" y2="170" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ksi-arr)"/>
+  <line x1="746" y1="146" x2="746" y2="170" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ksi-arr)"/>
+
+  <!-- Row 2: Page alignment / padding visual -->
+  <rect x="14" y="174" width="872" height="72" rx="9" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4"/>
+  <text x="28" y="198" font-size="14.5" font-weight="700" fill="#17211f">2. 按模型布局决定是否页对齐（同构单组免补齐；异构共用槽位时同档须等跨度）</text>
+
+  <!-- Page A: Full unpadded (250 px) -->
+  <rect x="28" y="208" width="250" height="28" rx="4" fill="#087f73"/>
+  <text x="153" y="227" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">较大基准页（满载零空白，如注意力页）</text>
+
+  <text x="294" y="227" text-anchor="middle" font-size="14" font-weight="700" fill="#4d5652">=</text>
+
+  <!-- Page B: Effective state + padding -->
+  <rect x="310" y="208" width="206" height="28" rx="4" fill="#c78300"/>
+  <text x="413" y="227" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">较小有效状态（如线性状态页）</text>
+  <rect x="516" y="208" width="44" height="28" rx="3" fill="url(#ksi-hatch)" stroke="#c78300" stroke-width="1.2"/>
+  <text x="572" y="227" font-size="13" fill="#936300">← page_size_padded 补齐空白（示意）</text>
+
+  <line x1="450" y1="246" x2="450" y2="270" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ksi-arr)"/>
+
+  <!-- Row 3: Grouping -->
+  <rect x="14" y="274" width="872" height="68" rx="9" fill="#17211f"/>
+  <text x="450" y="302" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">3. 按兼容管理方式编成缓存组（KVCacheGroupSpec）</text>
+  <text x="450" y="326" text-anchor="middle" font-size="13.5" fill="#ddf4ef">同组各层共用 1 张 block_table（同一串块号），各层数据仍写入各自独立的物理页</text>
+</svg>

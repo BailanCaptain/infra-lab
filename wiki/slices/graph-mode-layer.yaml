@@ -1,0 +1,57 @@
+pageId: graph-mode-layer
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本延续「分段编译保留 splitting_ops 并关 npugraph_ex、纯整图清空 splitting_ops」的平台分工；关键演进在 v0.32.0rc 起默认切换 MRV2（MRV1 退至 worker/v1/ 兜底），并在 v0.34.0 与 main 物理删除 worker/v1/，同时上游拆分 prefill/decode 捕获尺寸字段并同步重算上限。
+matrix:
+  - aspect: 分段切点（splitting_ops）与编译后端分流
+    cells:
+      releases/v0.30.0: "分段模式调上游 `set_splitting_ops_for_v1` 并追加 `mla_forward`、`dsa_forward`、`minimax_m3_fused_sparse_forward`，同步关闭 `npugraph_ex`/静态核/超核；纯整图清空 `splitting_ops` [C1]"
+      releases/v0.32.0rc: "延续分段切点与纯整图清空 `splitting_ops` 策略"
+      releases/v0.34.0: "延续同一切分与编译后端分流逻辑"
+      main: "同 `v0.34.0` [C11]"
+  - aspect: cudagraph_mode 与可更新图（updatable_graph）
+    cells:
+      releases/v0.30.0: "五档枚举默认 O2 填 `FULL_AND_PIECEWISE`；`FULL` + `use_updatable_graph` 走侧流变参更新，保留旧 HDK `Alloc sq cq fail` 诊断 [C2]"
+      releases/v0.32.0rc: "延续五档与可更新图，默认经 MRV2 `ModelAclGraphManager` 编排 [C5]"
+      releases/v0.34.0: "延续五档、可更新图与旧 HDK 错误识别"
+      main: "同 `v0.34.0`"
+  - aspect: 捕获尺寸字段与自动上限（reduced_cg_cap）
+    cells:
+      releases/v0.30.0: "单一 `cudagraph_capture_sizes`；未手写表与上限时 Ascend 注入 `min(N×q, 512)` 后补入并交上游重算"
+      releases/v0.32.0rc: "延续单一捕获表与 `reduced_cg_cap = min(N×q, 512)` 注入 [C4]"
+      releases/v0.34.0: "上游新增拆分字段 `prefill_cudagraph_capture_token_sizes` 与 `decode_cudagraph_capture_request_sizes`；Ascend 检查全部拆分字段未设时才注入 `reduced_cg_cap` 并同步重算 [C8][C10]"
+      main: "同 `v0.34.0` [C12]"
+  - aspect: 执行器代际与投机草稿图控制
+    cells:
+      releases/v0.30.0: "MRV1 默认（`spec_decode/llm_base_proposer.py` 对未声明支持草稿图的 GLM 强制置假），MRV2 可选 [C3]"
+      releases/v0.32.0rc: "MRV2 默认（`worker/v2/spec_decode/` 按 `speculative_config.enforce_eager` 控制草稿图）；MRV1 退至 `worker/v1/` 供 `VLLM_USE_V2_MODEL_RUNNER=0` 回退 [C7]"
+      releases/v0.34.0: "`worker/v1/` 物理删除，全面收敛至 MRV2 speculator 与 `ModelAclGraphManager`"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升至 `v0.32.0rc` 后默认切换 MRV2（`VLLM_USE_V2_MODEL_RUNNER=0` 仍可回退 `worker/v1/`）；升至 `v0.34.0+` 后 `worker/v1/` 已物理移除，且上游拆分了 prefill/decode 捕获尺寸字段。
+  - 双机 16 卡 `GLM-5.3-Flash` 的 `FULL_DECODE_ONLY` 7 档宽度（`4..128`）、五条等宽投机回放判据与异构持久缓冲刷新已归档至 [GLM 昇腾运行时分册](glm-5-3-flash-ascend-runtime.md#持久缓冲刷新aclgraph-分档捕获与-npugraph_ex-图融合)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1249-L1355"
+  - "vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L225-L319"
+  - "vllm-ascend@c09d3e20:vllm_ascend/spec_decode/llm_base_proposer.py#L240-L260"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1404-L1510"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/aclgraph_utils.py#L1-L120"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/spec_decode/llm_base_proposer.py#L230-L260"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/spec_decode/__init__.py#L1-L60"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1619-L1710"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/compilation/acl_graph.py#L230-L320"
+  - "vllm@62d4bc3c:vllm/config/vllm.py#L20-L55"
+  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1619-L1710"
+  - "vllm@c410543d:vllm/config/vllm.py#L20-L55"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

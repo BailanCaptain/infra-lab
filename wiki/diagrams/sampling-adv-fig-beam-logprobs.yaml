@@ -1,0 +1,10 @@
+mode: native-svg
+id: sampling-adv-fig-beam-logprobs
+caption: >-
+  Logprobs 四种抓取时机与 V1 外置 Beam Search 长度惩罚对比：左侧沿采样流水线标出惩罚/截断之前（raw_logprobs: 猫 p=0.634, ln=-0.456）与截断之后（processed_logprobs: 猫 p=0.731, ln=-0.313）两个精确取样点，以及 logprob_token_ids 定向 gather；右侧还原 V1 入口层 max_tokens=1 外置束循环，并以比例条证明分母含提示词 |x|=4 时候选 A (-0.333) 胜于 B (-0.375)，若错漏 |x| 会导致排序翻转。
+size: [900, 440]
+pins:
+  - source: vllm@ced6857a:vllm/v1/sample/sampler.py#L73-L115
+    symbols: [logprobs_mode, raw_logprobs, processed_logprobs, logprob_token_ids]
+  - source: vllm@ced6857a:vllm/entrypoints/generate/beam_search/offline.py#L55-L140
+    symbols: [BeamSearchOfflineMixin, beam_search, beam_width, length_penalty, create_sort_beams_key_function]

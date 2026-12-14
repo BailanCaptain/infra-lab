@@ -1,0 +1,52 @@
+pageId: speculative-decoding
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  1 + K 预算扣减、首个分歧即停、被拒 KV 原地覆写以及昇腾融合注意力 1 + K <= 16 上限在四版本保持稳定；
+  主要演进集中在 v0.32.0rc 默认切 MRV2，以及 v0.34.0 起物理移除 MRV1 投机分派、移除 enable_block_verify 与旧草稿滑窗入口，并收敛至 worker/v2/spec_decode 注册表统一架构。
+matrix:
+  - aspect: 投机分派与 Runner 架构
+    cells:
+      releases/v0.30.0: "MRV1 `spec_decode/__init__.py`（全量 10 类方法）与 MRV2 `worker/v2/spec_decode/__init__.py`（仅 `extract_hidden_states`/`dspark`/`dflash`/`mtp`/`eagle`）双轨并存，默认 MRV1 [C1]"
+      releases/v0.32.0rc: "默认切至 MRV2 `init_speculator`（新增 MRV2 `ngram` 支持 `NgramGPUSpeculator`），MRV1 退为黑名单回退路径 [C3]"
+      releases/v0.34.0: "物理移除 MRV1 `spec_decode/`，收敛至 MRV2 `_UPSTREAM_TO_ASCEND_SPECULATOR` 注册表（覆盖 `NgramGPU`/`DFlash`/`DFlash2`/`DSpark`/`LiLiCorr`/`Gemma4`/`MultiModuleMTP`/`MTP`/`EAGLE`/`StandaloneAR` 及 `custom_method`）[C4]"
+      main: "延续 MRV2 注册表与 `BaseSpeculator` 自定义扩展架构 [C6]"
+  - aspect: 拒绝采样器位置与 `enable_block_verify`
+    cells:
+      releases/v0.30.0: "上游在 `v1/sample/rejection_sampler.py`，昇腾 MRV1 支持 `enable_block_verify` 与 `enable_entropy_verify`（均默认关）[C2]"
+      releases/v0.32.0rc: "同 `v0.30.0`，MRV1 回退路径仍保留两者配置项"
+      releases/v0.34.0: "上游移至 `worker/gpu/spec_decode/rejection_sampler.py`；昇腾开启 `enable_block_verify` 直接抛 `ValueError` 提示仅支持 MRV1，改用 `enable_entropy_verify` [C5]"
+      main: "延续移除 `enable_block_verify` 并保留 `enable_entropy_verify`"
+  - aspect: 录图尺寸对齐与注意力 `1 + K <= 16` 上限
+    cells:
+      releases/v0.30.0: "`adjust_cudagraph_sizes_for_spec_decode` 按 `1 + K` 凑整；昇腾融合注意力 `assert decode_threshold <= 16`"
+      releases/v0.32.0rc: "延续 `1 + K` 录图对齐与 `decode_threshold <= 16` 断言"
+      releases/v0.34.0: "上游重构录图尺寸管理，昇腾融合注意力仍维持 `assert decode_threshold <= 16`"
+      main: "延续 `decode_threshold <= 16` 断言"
+  - aspect: 动态变长、异步 PP 与请求级指标
+    cells:
+      releases/v0.30.0: "支持 `--per-request-spec-decode-metrics`、`use_heterogeneous_vocab`（Ascend MRV1 未接）、MRV1 `draft_window_size`/`dynamic_spec_config` 与 MRV2 `enable_adaptive_verification`；异步调度下 MRV1 仅支持 `PP <= 1`，MRV2 支持 `PP + 1`"
+      releases/v0.32.0rc: "默认 MRV2 优先使用 `enable_adaptive_verification` 并解锁异步调度 `PP + 1`"
+      releases/v0.34.0: "随 MRV1 退场移除 `draft_window_size` 与 `dynamic_spec_config`，变长验证统一收敛至 MRV2 `enable_adaptive_verification`（见 [DSpark](dspark.md#ascend-的变长验证要先分清依据和执行器)）"
+      main: "延续 MRV2 `enable_adaptive_verification` 与请求级指标接口"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 时，若历史配置里显式开启了 `rejection_sampler_config.enable_block_verify` 或 `draft_window_size` / `dynamic_spec_config`，须同步清理或迁移至 MRV2 `enable_entropy_verify` / `enable_adaptive_verification`。
+  - `GLM-5.3-Flash` 双机 1+3 MTP 完整账本（45+3=48 层、KDA 多页选槽与历史强制 eager）归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/spec_decode/__init__.py#L41-L70"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L344-L355"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/spec_decode/__init__.py#L29-L90"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/__init__.py#L33-L117"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L320-L335"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/spec_decode/__init__.py#L33-L117"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

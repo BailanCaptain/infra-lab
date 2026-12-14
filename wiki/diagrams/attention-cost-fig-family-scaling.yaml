@@ -1,0 +1,22 @@
+mode: native-svg
+id: attention-cost-fig-family-scaling
+caption: >-
+  五类注意力机制随历史长度 n 的单步 Decode 逻辑读取增长曲线（左侧对比 MHA/GQA/MLA 线性增长、稀疏主读封顶而索引器线性反超、线性固定状态恒定 O(1)），以及右侧基于 v0.30.0 标尺模型的单请求 BF16 缓存容量增长对比（0→32K：MHA 对照 10.7K 即破 6 GiB、Qwen3-8B GQA 4.50 GiB、Qwen3-30B-A3B GQA 3.00 GiB、同 36 层 MLA 576 维示意 1.27 GiB、线性固定状态 O(1)）。
+size: [900, 456]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L539-L565'
+    symbols:
+      - FullAttentionSpec
+      - sliding_window
+  - source: 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L646-L685'
+    symbols:
+      - MLAAttentionSpec
+      - head_size_v
+  - source: 'vllm@ced6857a:vllm/v1/kv_cache_interface.py#L993-L1035'
+    symbols:
+      - MambaSpec
+      - page_size_padded
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L373-L396'
+    symbols:
+      - get_kv_cache_shape
+      - get_supported_kernel_block_sizes

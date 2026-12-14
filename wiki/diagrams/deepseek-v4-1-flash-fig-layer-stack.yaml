@@ -1,0 +1,17 @@
+mode: native-svg
+id: deepseek-v4-1-flash-fig-layer-stack
+caption: >-
+  DeepSeek-V4.1-Flash 异构层栈与三笔独立内存账全景：40 层前后半栈语言主干（0–19 层前半编码 + 20–39 层后半解码）仅由第 2/8/14/20 四个主 KV 来源层支撑分页全局历史（DeepInfer 原版 128 位置载荷 113,920 B ≈ 890 B/原始位置），与各层 128 窗近期滑窗、384+1 混合专家、3 层 DSpark 投机草稿及主机侧 8 位条件记忆表 Engram（24 头主机卸载并由同机数据并行共享 4E→E）分账管理。
+size: [900, 490]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/cache_config.py#L1-L55'
+    symbols:
+      - uses_a5_packed_cache
+      - make_swa_cache_spec
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L20-L55'
+    symbols:
+      - get_engram_dp_size
+      - EngramLayout
+  - source: 'vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/decoder_replay_layers.py#L1-L40'
+    symbols:
+      - AscendDecoderReplayLayers

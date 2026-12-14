@@ -1,0 +1,16 @@
+mode: native-svg
+id: prefill-flow
+caption: >-
+  表面宽度同为 4 的两步为何走向不同执行分支（4 词短提示词 + 通用 3 候选 MTP 示意）：调度器统一按进度差分配 token_budget，执行侧按是否已有历史与提示词是否算完贴上 PrefillNoCache / SpecDecoding / ChunkedPrefill，决定能否回放 decode 整图、logits_indices 切 1 行还是 4 行，以及分块中间段采样结果的丢弃与回拨。
+size: [900, 538]
+pins:
+  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L656-L706
+    symbols: [num_new_tokens, token_budget]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1706-L1733
+    symbols: [_build_attn_state, PrefillNoCache, SpecDecoding, ChunkedPrefill]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3339-L3390
+    symbols: [uniform_decode]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1692
+    symbols: [logits_indices]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1476-L1489
+    symbols: [discard_requests_mask]

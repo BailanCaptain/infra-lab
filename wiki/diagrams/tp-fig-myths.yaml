@@ -1,0 +1,16 @@
+mode: native-svg
+id: tp-fig-myths
+caption: >-
+  张量并行（TP）双卡行切部分和算例：对比两卡行切部分和 [2, -1] 与 [-1, 3] 先经 tensor_model_parallel_all_reduce 相加得 [1, 2] 再过 ReLU 得 [1, 2]（正确）与各卡先 ReLU 再加误得 [2, 3]（错误），说明先列后行一次归约法则。
+size: [900, 294]
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1045-L1060'
+    symbols: ['num_kv_head_replicas', 'total_num_kv_heads']
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/linear.py#L1770-L1780'
+    symbols: ['tensor_model_parallel_all_reduce']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L107-L125'
+    symbols: ['process_weights_after_loading', 'maybe_trans_nz']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L63-L63'
+    symbols: ['ACL_FORMAT_FRACTAL_NZ']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/mla_v1.py#L1010-L1030'
+    symbols: ['kv_lora_rank', 'decode_context_parallel_size']

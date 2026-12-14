@@ -1,0 +1,52 @@
+pageId: deepseek-serving-case
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  DeepSeek 生产 E/P/D 与三完成点排障方法在四版本间保持不变；昇腾 vllm-ascend 的 DeepSeek-V4.1-Flash 参考部署从 v0.30.0 的 A2/A3 Model Runner V1 + W8A8 与 950DT MRV2 + MXFP，于 v0.32.0rc 起全硬件统一收敛到 Model Runner V2 与 W4A8/SWA 有界回放，并于 v0.34.0/main 新增 trim_cut_layer 门控与跨实例 Shared Engram 能力。
+matrix:
+  - aspect: 三代昇腾硬件部署配方与运行器
+    cells:
+      releases/v0.30.0: "A3 用 W8A8 + INT8 Engram + MRV1（P: DP4/TP4，D: DP8/TP2）；A2 用 W8A8 四机 1P1D；950DT 用原生 MXFP + MRV2（DP8/TP1/EP8）[S1]"
+      releases/v0.32.0rc: "A2/A3/950DT 全线统一 MRV2；A2/A3 主推 W4A8（A2 两机 PD 为 P: DP2/TP1/PCP4 + D: DP8/TP1；A3 两机 PD 为 P: DP4/PCP4/TP1 + D: DP16/TP1，保留 W8A8 备选）[S3]"
+      releases/v0.34.0: "延续全线 MRV2 与 W4A8/MXFP；A3 1P1D 概览收口为双机每角色 DP16/TP1（P 侧启用 SWA 有界回放与 MegaMoE），A2 W4A8 延续 P: DP2/TP1/PCP4 + D: DP8/TP1 [S5]"
+      main: "延续 v0.34.0 的全线 MRV2、W4A8（A2/A3）与原生 MXFP（950DT）单多机及 PD 参考部署 [S6]"
+  - aspect: P→D 状态交接与外部 KV Pool 边界
+    cells:
+      releases/v0.30.0: "昇腾示例以 `MooncakeHybridConnector` 负责 P→D 交接、`AscendStoreConnector` 接入 Memcache 池（950DT 仅验证 Memcache 池，P/D 两端均须 `use_layerwise=false`）[S2]"
+      releases/v0.32.0rc: "延续 `MooncakeHybridConnector` 交接与 `use_layerwise=false` 约束；A3/950DT 可选 Memcache 池，A2 可选 Mooncake 池"
+      releases/v0.34.0: "延续按硬件指定的连接器交接与缓存池后端，非 DeepInfer 私有 3FS 在线编排"
+      main: "延续连接器交接与按硬件分列的缓存池后端，不内置 DeepInfer 私有 3FS 与四层 P 路由"
+  - aspect: 后半层 SWA 有界回放与边界收紧
+    cells:
+      releases/v0.30.0: "尚未引入 `decoder_replay_layers.py`；A3 走 MRV1 路径，950DT 走 MRV2 基础路径"
+      releases/v0.32.0rc: "新增 `AscendDecoderReplayLayers`，在 MRV2 Prefill 路径上执行后半层滑窗有界回放与聚散 [C4]"
+      releases/v0.34.0: "`make_decoder_replay` 引入 `trim_cut_layer` 门控：仅 `PCP == 1`、关闭序列并行（SP）且第 20 层非 Engram 时从 L20 收紧，否则从 L21 起"
+      main: "延续 `AscendDecoderReplayLayers` 与 `trim_cut_layer` 门控逻辑（含 DSpark 窗宽与图模式校验）[C7]"
+  - aspect: 关键路径与三完成点排障方法
+    cells:
+      releases/v0.30.0: "通用：区分前缀匹配、远端读到主机、主机换入计算卡三个完成点"
+      releases/v0.32.0rc: "通用"
+      releases/v0.34.0: "通用"
+      main: "通用"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，A2/A3 的 `DeepSeek-V4.1-Flash` 教程全面切换至 Model Runner V2 并推荐 W4A8 权重，不再沿用 `v0.30.0` 的 `VLLM_USE_V2_MODEL_RUNNER=0` 启动组合。
+  - 官方教程明确标注文中的 PD 分离命令仅为最小参考样板；昇腾生产级在线编排与流量路由推荐配合 MindIE Motor + vLLM Ascend 使用。
+sources:
+  - "vllm-ascend@c09d3e20:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L65"
+  - "vllm-ascend@c09d3e20:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1606-L1626"
+  - "vllm-ascend@8b228fa5:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L70"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/deepseek_v41/decoder_replay_layers.py#L1-L40"
+  - "vllm-ascend@7f89bbb5:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L70"
+  - "vllm-ascend@9228f19e:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L1-L70"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/decoder_replay_layers.py#L153-L195"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

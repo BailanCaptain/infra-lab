@@ -1,0 +1,6 @@
+mode: native-svg
+id: netloader-guide-tensors
+caption: >-
+  NetLoader 同分片双张量 P2P 内存直填示意（形状与数值为教学假设）：供方与接收方先经 TCP 完成模型路径、rank、TP、PP 四项身份核验，并在 v0.30.0 / main 下核对 INT8_CACHE 缓存模式及张量清单（比对张量名称与元素个数）；随后建 2 进程临时 HCCL 组按相同遍历顺序收发——① 先传 [2, 3] 的 INT8 权重分片（6 B）直填同形状空位；② 再传 [2] 的逐行 FP16 缩放参数（4 B），合计有效载荷 10 B。
+size: [900, 456]
+pins: []

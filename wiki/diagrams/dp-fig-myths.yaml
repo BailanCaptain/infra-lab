@@ -1,0 +1,16 @@
+mode: native-svg
+id: dp-fig-myths
+caption: >-
+  双 DP 组运行时间线对照（DP0 有请求、DP1 空闲：稠密模型空闲组全程休眠 vs MoE 模型经 DPEngineCoreProc 入场跑 dummy batch 陪跑，标明首步与每 dp_sync_interval=16 步的全局停机核对刻度及 max_tokens_across_dp 条件补齐）。
+size: [900, 280]
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/config.py#L1212-L1240'
+    symbols: ['use_ep', 'flatten_tp_across_dp_and_pcp', 'enable_expert_parallel']
+  - source: 'vllm@ced6857a:vllm/config/parallel.py#L128-L150'
+    symbols: ['data_parallel_size', 'data_parallel_size_local', 'dp_sync_interval']
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L2264-L2275'
+    symbols: ['_has_global_unfinished_reqs', 'dp_sync_interval', 'sync_dp_state']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L852-L883'
+    symbols: ['max_tokens_across_dp', 'select_moe_comm_method', 'needs_uniform_moe_input']
+  - source: 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/pipeline_parallel.md#L438-L440'
+    symbols: ['MoeDistributeDispatch', 'RoCE']

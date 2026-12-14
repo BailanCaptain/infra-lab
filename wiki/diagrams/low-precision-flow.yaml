@@ -1,0 +1,8 @@
+mode: native-svg
+id: low-precision-flow
+caption: >-
+  低精度问题的四层排查看板（箭头表示下一项检查，而非模型前向时序）：依次核对单字节位域切分（00111100 在 E4M3 读 1.5、E5M2 读 1.0）、正常离散格舍入（(0.3, 1.2, 2.8) → (0.25, 1, 3)）、逐层点积首次分歧（4.70 → 5.25），以及缓存换入后载荷与 scale 错配导致的数值突刺（误配 s=4 读成 (2, 8, 24)）。
+size: [880, 486]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/fp8_config.py#L26-L111
+    symbols: [AscendFp8Config]

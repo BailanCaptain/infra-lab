@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" width="900" height="620" role="img" aria-label="同一对齐 1 GiB 虚拟区映射到 262,144×4 KiB、512×2 MiB/1×1 GiB 静态大页与 THP 合并或回退分支" font-family="var(--font-sans)">
+<title>宿主机三种页映射：同一对齐 1 GiB 虚拟地址区间的物理页映射与 THP 合并/回退分支</title>
+<desc>上半展示同一对齐 1 GiB 虚拟区映射到 262,144×4 KiB（标明 262,144 为页数并另标首次触页假设）、512×2 MiB 或 1×1 GiB 静态大页，以及 THP 按策略合并 2 MiB 或条件不满足保留 4 KiB 小页的双分支；下半展示四道容器与主机内存门槛。</desc>
+<defs>
+  <marker id="hp-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#b54237"/>
+  </marker>
+  <marker id="hp-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="hp-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4c65b6"/>
+  </marker>
+  <marker id="hp-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+</defs>
+
+<!-- Top Shared 1 GiB Aligned Virtual Address Bar -->
+<text x="18" y="29" font-size="15.5" font-weight="700" fill="#17211f">1. 同一对齐 1 GiB 虚拟区（1,073,741,824 B）在三种页机制下的物理映射对照</text>
+<rect x="140" y="40" width="620" height="36" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+<text x="450" y="63" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#3a4f93">进程连续对齐虚拟地址区间 [VA_base, VA_base + 1 GiB)</text>
+<g fill="none" stroke-width="1.6">
+  <path d="M260 76v14H154v12" stroke="#b54237" marker-end="url(#hp-red)"/>
+  <line x1="450" y1="76" x2="450" y2="102" stroke="#087f73" marker-end="url(#hp-teal)"/>
+  <path d="M640 76v14h102v12" stroke="#4c65b6" marker-end="url(#hp-indigo)"/>
+</g>
+
+<!-- Column 1: 262,144 x 4 KiB Standard Pages -->
+<rect x="14" y="104" width="276" height="342" rx="10" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+<text x="152" y="128" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">标准小页：262,144 × 4 KiB</text>
+<rect x="26" y="140" width="252" height="94" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+<text x="152" y="161" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">页数 = 262,144 页（页表项）</text>
+<!-- Visual scattered 4 KiB frames -->
+<g fill="#fae1d8" stroke="#b54237" stroke-width="1">
+  <rect x="38" y="172" width="18" height="18" rx="2"/><rect x="62" y="176" width="18" height="18" rx="2"/>
+  <rect x="88" y="170" width="18" height="18" rx="2"/><rect x="114" y="177" width="18" height="18" rx="2"/>
+  <rect x="140" y="171" width="18" height="18" rx="2"/><rect x="192" y="175" width="18" height="18" rx="2"/>
+  <rect x="220" y="170" width="18" height="18" rx="2"/><rect x="246" y="176" width="18" height="18" rx="2"/>
+</g>
+<text x="174" y="185" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">…</text>
+<text x="152" y="218" text-anchor="middle" font-size="12" fill="#4d5652">物理页框零散分布 · 四级页表逐级查</text>
+
+<rect x="26" y="246" width="252" height="102" rx="7" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="152" y="268" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">首次触页与地址快表开销</text>
+<text x="152" y="290" text-anchor="middle" font-size="12" fill="#8f3229">假设按需分配匿名页且未合并大页：</text>
+<text x="152" y="311" text-anchor="middle" font-size="12" fill="#4d5652">逐 4 KiB 页首写最多触发 262,144 次</text>
+<text x="152" y="332" text-anchor="middle" font-size="12" fill="#4d5652">小页缺页；随机访存易击穿快表缓存</text>
+
+<rect x="26" y="360" width="252" height="74" rx="7" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="152" y="382" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">百 GiB 池化痛点</text>
+<text x="152" y="403" text-anchor="middle" font-size="12" fill="#4d5652">网卡逐页锁页慢 · 可被换入磁盘</text>
+<text x="152" y="423" text-anchor="middle" font-size="12" fill="#66716d">一旦触发磁盘换页即造成秒级卡顿</text>
+<!-- Column 2: Static HugePages / HugeTLB (512 x 2 MiB or 1 x 1 GiB) -->
+<rect x="308" y="104" width="284" height="342" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+<text x="450" y="128" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">静态大页 HugeTLB（预留专用池）</text>
+<rect x="320" y="140" width="260" height="106" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="450" y="160" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">512 × 2 MiB 页（页表项降 512 倍）</text>
+<g fill="#b8efe4" stroke="#087f73" stroke-width="1.1">
+  <rect x="334" y="168" width="48" height="20" rx="3"/>
+  <rect x="386" y="168" width="48" height="20" rx="3"/>
+  <rect x="438" y="168" width="48" height="20" rx="3"/>
+  <rect x="518" y="168" width="48" height="20" rx="3"/>
+</g>
+<text x="502" y="182" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">…</text>
+<text x="450" y="207" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">或 1 × 1 GiB 整页（仅 1 个页格）</text>
+<rect x="334" y="214" width="232" height="22" rx="4" fill="#087f73"/>
+<text x="450" y="229.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">连续 1 GiB 物理大页（0 碎片）</text>
+
+<rect x="320" y="256" width="260" height="92" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="450" y="278" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">启动前硬预留 · 永不换出磁盘</text>
+<text x="450" y="300" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#065f56">vm.nr_hugepages / NUMA sysfs</text>
+<text x="450" y="322" text-anchor="middle" font-size="12" fill="#4d5652">未用部分普通 malloc 不可借用</text>
+<text x="450" y="340" text-anchor="middle" font-size="12" fill="#66716d">核验查 /proc/meminfo 非 npu-smi</text>
+
+<rect x="320" y="360" width="260" height="74" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="450" y="381" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">昇腾外置池与跨机直传路径</text>
+<text x="450" y="402" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">MemCache · dscli --enable_huge_tlb</text>
+<text x="450" y="422" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#4d5652">global_te → register_memory</text>
+
+<!-- Column 3: THP Branching (Merge 2 MiB vs Fallback 4 KiB) -->
+<rect x="610" y="104" width="276" height="342" rx="10" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+<text x="748" y="128" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">透明大页 THP（策略合并与回退）</text>
+
+<rect x="622" y="140" width="252" height="46" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="748" y="160" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">_madvise_hugepage(MADV_HUGEPAGE)</text>
+<text x="748" y="179" text-anchor="middle" font-size="12" fill="#4d5652">按内核策略与连续空闲框分两路：</text>
+
+<g fill="none" stroke-width="1.5">
+  <line x1="686" y1="186" x2="686" y2="204" stroke="#087f73" marker-end="url(#hp-teal)"/>
+  <line x1="810" y1="186" x2="810" y2="204" stroke="#c78300" marker-end="url(#hp-amber)"/>
+</g>
+
+<!-- THP Branch A: Allocated / Merged 2 MiB -->
+<rect x="622" y="206" width="122" height="122" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="683" y="227" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">① 策略与连续页</text>
+<text x="683" y="247" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">条件满足</text>
+<rect x="634" y="258" width="98" height="22" rx="3" fill="#087f73"/>
+<text x="683" y="273.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2 MiB 大页</text>
+<text x="683" y="298" text-anchor="middle" font-size="12" fill="#065f56">直接分或后台</text>
+<text x="683" y="317" text-anchor="middle" font-size="12" fill="#065f56">khugepaged 合并</text>
+
+<!-- THP Branch B: Fallback to 4 KiB Pages -->
+<rect x="752" y="206" width="122" height="122" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+<text x="813" y="227" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">② 策略关或碎片</text>
+<text x="813" y="247" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">条件不满足</text>
+<g fill="#ffffff" stroke="#c78300" stroke-width="1">
+  <rect x="764" y="258" width="20" height="20" rx="2"/>
+  <rect x="788" y="258" width="20" height="20" rx="2"/>
+  <rect x="812" y="258" width="20" height="20" rx="2"/>
+  <rect x="836" y="258" width="20" height="20" rx="2"/>
+</g>
+<text x="813" y="298" text-anchor="middle" font-size="12" fill="#936300">保留 4 KiB 小页</text>
+<text x="813" y="317" text-anchor="middle" font-size="12" fill="#4d5652">平滑回退不报错</text>
+
+<rect x="622" y="340" width="252" height="94" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+<text x="748" y="361" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">Engram 共享表统一编址路径</text>
+<text x="748" y="382" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#17211f">aclrtHostRegisterV2 锁页</text>
+<text x="748" y="402" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">aclrtHostGetDevicePointer</text>
+<text x="748" y="423" text-anchor="middle" font-size="12" fill="#8f3229">注：全局 always 拼页整理易引抖动</text>
+
+<!-- Band 2: Four Orthogonal Host / Container Memory Gates -->
+<text x="18" y="474" font-size="15.5" font-weight="700" fill="#17211f">2. 四道独立的主机与容器内存门槛（排查时逐项分清，互不替代）</text>
+
+<rect x="14" y="488" width="208" height="118" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="118" y="511" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#065f56">vm.nr_hugepages</text>
+<text x="118" y="533" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">宿主机 HugeTLB 预留池</text>
+<text x="118" y="555" text-anchor="middle" font-size="12" fill="#4d5652">查 /proc/meminfo 读回</text>
+<text x="118" y="577" text-anchor="middle" font-size="12" fill="#8f3229">不用时误留会挤干普通内存</text>
+
+<rect x="234" y="488" width="208" height="118" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+<text x="338" y="511" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#3a4f93">--shm-size (/dev/shm)</text>
+<text x="338" y="533" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">容器进程共享内存区</text>
+<text x="338" y="555" text-anchor="middle" font-size="12" fill="#4d5652">默认 64 MiB 超限报总线错</text>
+<text x="338" y="577" text-anchor="middle" font-size="12" fill="#3a4f93">多卡 ≥16g；大池 64g~500g</text>
+
+<rect x="454" y="488" width="208" height="118" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="558" y="511" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#7a3a6a">--ulimit memlock</text>
+<text x="558" y="533" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">进程锁页内存上限</text>
+<text x="558" y="555" text-anchor="middle" font-size="12" fill="#4d5652">约束主机锁页与跨机注册</text>
+<text x="558" y="577" text-anchor="middle" font-size="12" fill="#8f3229">过小报 207001 锁页失败</text>
+
+<rect x="674" y="488" width="212" height="118" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<text x="780" y="511" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#936300">LD_PRELOAD 分配器</text>
+<text x="780" y="533" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">TCMalloc vs jemalloc</text>
+<text x="780" y="555" text-anchor="middle" font-size="12" fill="#4d5652">线程缓存降 ptmalloc 锁争用</text>
+<text x="780" y="577" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">A3 / 950DT Kimi-K3 禁 jemalloc</text>
+</svg>

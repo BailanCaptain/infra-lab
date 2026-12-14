@@ -1,0 +1,53 @@
+pageId: tensor-parallel
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  标准 TP 参数定义（默认 1、下界 ge=1）、Column/Row 成对切分与 GQA KV 头复制逻辑在四版本保持稳定；昇腾侧演进集中在 linear_op 分派路径（v0.32.0rc 移除旧 ShardedCPColumnParallelOp，v0.34.0 起新增 DCPGroupColumnParallelOp 与独立 SharedExpert 并行算子）以及序列并行（SP）与 quantized_all_reduce_config 的互斥降级保护。
+matrix:
+  - aspect: 标准 TP 参数与默认合并行为
+    cells:
+      releases/v0.30.0: "`ParallelConfig.tensor_parallel_size` 默认 `1`、`ge=1`；CLI 为 `--tensor-parallel-size` / `-tp`；列并行默认不拼接、行并行默认归约 [C1]"
+      releases/v0.32.0rc: "延续默认 `1`、`ge=1` 与列/行默认合并规则 [C3]"
+      releases/v0.34.0: "延续默认 `1`、`ge=1` 与列/行默认合并规则 [C5]"
+      main: "延续默认 `1`、`ge=1` 与列/行默认合并规则"
+  - aspect: Ascend `linear_op.get_parallel_op` 分派与共享专家解耦
+    cells:
+      releases/v0.30.0: "row 侧检查 DeepSeek-V4（DSV4）`wo_b`、非 MoE `down_proj`、`o_proj`；column 侧检查 `ShardedCPColumnParallelOp`、DSV4 `wo_a`、非 MoE `gate_up_proj`；共享专家与 SP 解耦，仅 `shared_expert_dp_enabled()` 复制 [C2]"
+      releases/v0.32.0rc: "移除旧 `ShardedCPColumnParallelOp`；延续细粒度 MLP/OProj 与共享专家解耦逻辑 [C4]"
+      releases/v0.34.0: "column 侧优先识别 `qrep_active -> DCPGroupColumnParallelOp`（解码上下文并行 DCP 分组列切）；共享专家新增 `shared_expert_tp_enable()` 独立并行算子，仍仅随 `shared_expert_dp_enabled()` 复制 [C6]"
+      main: "延续 `DCPGroupColumnParallelOp` 与独立共享专家并行算子分派 [C8]"
+  - aspect: Kimi 专用 `o_proj` 矩阵乘+ReduceScatter 融合
+    cells:
+      releases/v0.30.0: "在 `linear_op.py` 提供 `KimiOProjMMReduceScatterOp`（要求序列并行 SP、受支持 TP、非分形排布 NZ mode 2、BF16 无偏置，纯 prefill 融合）"
+      releases/v0.32.0rc: "延续 `KimiOProjMMReduceScatterOp`（门控条件不变）"
+      releases/v0.34.0: "延续 `KimiOProjMMReduceScatterOp`"
+      main: "延续 `KimiOProjMMReduceScatterOp`"
+  - aspect: SP 与 TP 协同及量化归约互斥保护
+    cells:
+      releases/v0.30.0: "昇腾 `platform.py` 强校验开启序列并行 SP 时 `tp_size > 1` 且 MoE 须开专家并行 EP；上游 `PassConfig.enable_sp` 配流水线并行 `PP > 1` 自动补 `+rms_norm`"
+      releases/v0.32.0rc: "上游移除 `PassConfig.enable_sp`；延续昇腾 `tp_size > 1` 强校验"
+      releases/v0.34.0: "同时开启 `FlashComm1`（命中 MoE 序列并行）与 `quantized_all_reduce_config` 时，告警并自动将 `quantized_all_reduce_config.enable` 置 `False` [C7]"
+      main: "延续 `tp_size > 1` 校验与 `quantized_all_reduce_config` 互斥关闭保护"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，开启 MoE 序列并行（FlashComm1）时 `quantized_all_reduce_config` 会自动关闭，因为序列并行已用 Reduce-Scatter / All-Gather 替代普通 TP All-Reduce。
+  - 历史双机 16 卡 `GLM-5.3-Flash`（`db701c1f + 0fc695fc`）的 TP8 134 次通信账、KDA/稀疏 MLA 切分细节、场景 M `4.20 GiB` 与 `TP4 / TP8 / TP16` 容量三档对比已归档至 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md#机内-tp8-与-dp2-协同kda-与稀疏-mla-切分差异场景-m-与空闲陪跑)。
+sources:
+  - "vllm@ced6857a:vllm/config/parallel.py#L120-L130"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/linear_op.py#L406-L469"
+  - "vllm@5df63a72:vllm/config/parallel.py#L139-L150"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/linear_op.py#L400-L450"
+  - "vllm@62d4bc3c:vllm/config/parallel.py#L148-L160"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/linear_op.py#L453-L497"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L845-L905"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/linear_op.py#L453-L497"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

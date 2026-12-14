@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="vLLM-Ascend RL 权重更新状态机与双后端控制数据面流程图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>v0.30.0 起权重更新控制流：暂停排空 → 开启守卫 → 双后端装载 → 同步收尾 → 恢复推理</title>
+  <desc>Three-tier state machine diagram: Control Plane (init_weight_transfer_engine -> POST /pause?mode=wait -> start_weight_update guard), Data Plane (update_weights via hccl/sparse_hccl vs npu_ipc -> finish_weight_update), and Resume (POST /resume back to vLLM inference mainline).</desc>
+  <defs>
+    <marker id="rlu-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="rlu-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="rlu-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="rlu-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- TIER 1: Control Plane -->
+  <rect x="16" y="16" width="868" height="168" rx="8" fill="#f5f1e8" stroke="#d5cfc0" stroke-width="1.3"/>
+  <text x="28" y="40" font-size="14.5" font-weight="700" fill="#17211f">控制面：训练框架先排空在途请求，再经状态机守卫开启换装</text>
+
+  <rect x="28" y="54" width="252" height="78" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="154" y="78" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">① 首次传输握手</text>
+  <text x="154" y="101" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">初始化权重传输通道与通信组</text>
+  <text x="154" y="122" text-anchor="middle" font-size="12.5" fill="#4d5652">建通信域或初始化发送端</text>
+
+  <path d="M 280 93 L 304 93" fill="none" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#rlu-arr-b)"/>
+
+  <rect x="308" y="54" width="236" height="78" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="426" y="78" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">② 排空在途请求</text>
+  <text x="426" y="101" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">发起排空暂停请求（等在途写完）</text>
+  <text x="426" y="122" text-anchor="middle" font-size="12.5" fill="#4d5652">停止派发新请求（或同卡休眠）</text>
+
+  <path d="M 544 93 L 568 93" fill="none" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#rlu-arr-b)"/>
+
+  <rect x="572" y="54" width="296" height="78" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <text x="720" y="78" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">③ 开启更新守卫</text>
+  <text x="720" y="101" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">进入权重更新状态并执行前置守卫</text>
+  <text x="720" y="122" text-anchor="middle" font-size="12.5" fill="#4d5652">校验后端已配、未重入且关分形排布</text>
+
+  <text x="28" y="162" font-size="12.5" fill="#4d5652">同卡二级休眠顺序：二级休眠 → 醒权重 → 换装 → 醒键值缓存</text>
+  <rect x="614" y="142" width="254" height="30" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="741" y="162" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">守卫不通过 → 抛错中止（禁放行）</text>
+
+  <!-- Arrow from Step 3 down to Tier 2 -->
+  <path d="M 594 132 L 594 198" fill="none" stroke="#9a4b86" stroke-width="2" marker-end="url(#rlu-arr-p)"/>
+
+  <!-- TIER 2: Data Plane -->
+  <rect x="16" y="202" width="868" height="202" rx="8" fill="#f5f1e8" stroke="#d5cfc0" stroke-width="1.3"/>
+  <text x="28" y="226" font-size="14.5" font-weight="700" fill="#17211f">数据面：各推理进程按物理卡是否共用二选一装载新权重</text>
+
+  <rect x="28" y="242" width="402" height="96" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="229" y="267" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">跨物理卡：卡间集合通信全量或稀疏广播</text>
+  <text x="229" y="291" text-anchor="middle" font-size="12.5" fill="#17211f">逐张量或连续打包缓冲广播，各卡逐层装载</text>
+  <text x="229" y="315" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.34.0 起新增稀疏更新（限未量化常规排布）</text>
+
+  <rect x="466" y="242" width="402" height="96" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="667" y="267" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">同物理卡：进程间共享昇腾设备内存句柄</text>
+  <text x="667" y="291" text-anchor="middle" font-size="12.5" fill="#17211f">发送端自动包办开启 → 传句柄装载 → 收尾</text>
+  <text x="667" y="315" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.30.0 起已补齐批量打包装载与重载收尾</text>
+
+  <path d="M 229 338 L 229 352 L 320 352" fill="none" stroke="#087f73" stroke-width="1.8"/>
+  <path d="M 667 338 L 667 352 L 580 352" fill="none" stroke="#9a4b86" stroke-width="1.8"/>
+
+  <rect x="148" y="352" width="604" height="40" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="450" y="377" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">④ 完成换装收尾：执行逐层权重后处理与设备流同步，退出更新态</text>
+
+  <path d="M 450 392 L 450 422" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#rlu-arr-t)"/>
+
+  <!-- TIER 3: Resume -->
+  <rect x="16" y="424" width="868" height="80" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="28" y="448" font-size="14" font-weight="700" fill="#065f56">⑤ 回到推理主线：全部推理卡装齐新权重后，恢复下一轮采样生成</text>
+  <rect x="28" y="458" width="840" height="34" rx="5" fill="#fbfaf6" stroke="#087f73" stroke-width="1.2"/>
+  <text x="448" y="480" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">发起恢复请求 → 调度恢复派发 → 用新权重前向计算 → 采样并返回训练样本</text>
+</svg>

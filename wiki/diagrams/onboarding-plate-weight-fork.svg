@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 646" width="900" height="646" role="img" aria-label="权重探测与硬件代际转换拆解剖面与开放式中文引线直标图" font-family="var(--font-sans)">
+  <title>权重探测与硬件代际转换拆解剖面：四级自动探测优先级、950DT 重排 MXFP8、A2/A3 静默反量化翻倍与 310P 限制</title>
+  <desc>开放画布呈现权重探测与硬件代际分流立体剖面：左侧扫描门对应 maybe_auto_detect_quantization（ASCEND_QUANTIZATION_METHOD、COMPRESSED_TENSORS_METHOD、FP8_METHOD）；右上支路对应 is_950 下 AscendW8A8MXFP8DynamicLinearMethod 在 process_weights_after_loading 调用 _mx_quantize（跳过 kv_b_proj）；右中路障对应 310P 属 QuantizationBackendFamily.COMPATIBILITY（仅注册 AscendModelSlimConfig310，不似 STANDARD 注册 AscendFp8Config）；右下对应 A2/A3 调用 resolve_block_scales 静默反量化回 BF16（显存翻倍 2×）。</desc>
+
+  <!-- Large 820px Tight-Cropped Transparent Cutaway Illustration -->
+  <image href="./wiki-illustrations/onboarding-weight-fork-cutaway.webp" x="40" y="120" width="820" height="411" preserveAspectRatio="xMidYMid meet"/>
+
+  <!-- Leader Lines & Ring Target Dots -->
+  <!-- 1: 4-Tier Isometric Scanner -->
+  <line x1="210" y1="100" x2="253" y2="284" stroke="#4c65b6" stroke-width="1.8"/>
+  <circle cx="253" cy="284" r="6" fill="#ffffff" stroke="#4c65b6" stroke-width="2"/>
+  <circle cx="253" cy="284" r="2.8" fill="#4c65b6"/>
+
+  <!-- 2: 950DT -> MXFP8 30GB Branch -->
+  <line x1="655" y1="100" x2="600" y2="212" stroke="#087f73" stroke-width="1.8"/>
+  <circle cx="600" cy="212" r="6" fill="#ffffff" stroke="#087f73" stroke-width="2"/>
+  <circle cx="600" cy="212" r="2.8" fill="#087f73"/>
+
+  <!-- 3: 310P Red Barrier Gate (routed cleanly right of BF16 block & above 310P label) -->
+  <polyline points="872,544 872,282 688,282 688,340" fill="none" stroke="#c78300" stroke-width="1.8"/>
+  <circle cx="688" cy="340" r="6" fill="#ffffff" stroke="#c78300" stroke-width="2"/>
+  <circle cx="688" cy="340" r="2.8" fill="#c78300"/>
+
+  <!-- 4: A2/A3 -> BF16 60GB (2X) Expansion Block (clean direct line through open margin) -->
+  <line x1="420" y1="544" x2="568" y2="396" stroke="#b54237" stroke-width="2"/>
+  <circle cx="568" cy="396" r="6.5" fill="#ffffff" stroke="#b54237" stroke-width="2"/>
+  <circle cx="568" cy="396" r="3" fill="#b54237"/>
+
+  <!-- Top Open Band: 2 Wide Borderless Callouts -->
+  <g>
+    <circle cx="29" cy="28" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
+    <circle cx="29" cy="28" r="3.2" fill="#4c65b6"/>
+    <text x="46" y="34" font-size="15" font-weight="700" fill="#17211f">四级自动探测：加载前识别权重格式</text>
+    <text x="14" y="62" font-size="14" fill="#4d5652">顺序：<tspan font-family="var(--font-mono)" font-weight="600">ascend → compressed-tensors → fp8</tspan> → 浮点</text>
+    <text x="14" y="88" font-size="13.5" font-weight="600" fill="#3a4f93">含 <tspan font-family="var(--font-mono)">quant_model_description.json</tspan> 自动命中 ascend</text>
+  </g>
+
+  <g>
+    <circle cx="481" cy="28" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
+    <circle cx="481" cy="28" r="3.2" fill="#087f73"/>
+    <text x="498" y="34" font-size="15" font-weight="700" fill="#17211f">950DT（A5）：在线重排为 MXFP8</text>
+    <text x="466" y="62" font-size="14" font-weight="700" fill="#065f56">在线转微缩放格式，保持 ~1 字节/参数（30B≈30GB）</text>
+    <text x="466" y="88" font-size="13.5" fill="#4d5652">仅吸收投影层与维度非 32 倍数层回退浮点</text>
+  </g>
+
+  <!-- Bottom Open Band: 2 Wide Borderless Callouts (clockwise 4 left, 3 right for zero-crossing leaders) -->
+  <g>
+    <circle cx="29" cy="562" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
+    <circle cx="29" cy="562" r="3.2" fill="#b54237"/>
+    <text x="46" y="568" font-size="15" font-weight="700" fill="#8f3229">A2 / A3 显存翻倍坑：静默反量化回 BF16 (2×)</text>
+    <text x="14" y="596" font-size="14" font-weight="700" fill="#b54237">加载期解缩放展开为 ~2 字节/参数（30B≈60GB）</text>
+    <text x="14" y="622" font-size="13.5" fill="#4d5652">真省一半显存请选昇腾 ModelSlim <tspan font-family="var(--font-mono)" font-weight="600">W8A8 / W4A8</tspan> 权重</text>
+  </g>
+
+  <g>
+    <circle cx="481" cy="562" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
+    <circle cx="481" cy="562" r="3.2" fill="#c78300"/>
+    <text x="498" y="568" font-size="15" font-weight="700" fill="#936300">310P（兼容模式）：不支持原生 FP8</text>
+    <text x="466" y="596" font-size="13.5" fill="#4d5652">仅启用 310P 专属量化路径，不注册原生 FP8 配置</text>
+    <text x="466" y="622" font-size="14" font-weight="600" fill="#c78300">浮点必传 <tspan font-family="var(--font-mono)">--dtype float16</tspan> 或选 <tspan font-family="var(--font-mono)">W8A8-310P</tspan></text>
+  </g>
+</svg>

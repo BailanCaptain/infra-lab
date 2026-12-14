@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 526" width="900" height="526" role="img" aria-label="Qwen3-30B-A3B 在 EP=4 四卡上的专家分工与单 token top-8 稀疏命中图：四张等宽卡各持 32 个完整专家，示例 token 仅命中 rank 0 本地 2 个与 rank 1、rank 3 远端各 3 个，rank 2 命中 0 个但仍作为 EP 成员参加同一轮集合通信" font-family="var(--font-sans)">
+  <title>Qwen3-30B-A3B 的 128 个路由专家均分在 EP=4 四张卡上（每卡 32 个完整专家、0 个共享专家）：以 rank 0 上一个 token 选出 {E5, E19, E37, E48, E60, E99, E112, E124} 为示意，本地直接算 rank 0 的 2 个，逻辑目的卡仅含 rank 1 与 rank 3 各 3 份；rank 2 对本 token 承担 0 份本地专家计算（点对点/MC2 派发下收到 0 载荷；A2 EP=4 走 AllGather 路径则先汇聚再本地过滤），但全 4 卡均须参加同轮 EP 集合通信。</title>
+  <desc>关联源码符号：Qwen3MoeSparseMoeBlock, FusedMoEFactory, renormalize, token_dispatch, token_combine</desc>
+  <defs>
+    <marker id="epq-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="epq-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
+    </marker>
+    <marker id="epq-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#66716d"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="16" y="26" font-size="15.5" font-weight="700" fill="#17211f">Qwen3-30B-A3B · 专家并行 EP=4 分布与单 token 前 8（top-8）稀疏命中（128 选 8 · 0 共享 · 示意）</text>
+  <line x1="14" y1="36" x2="886" y2="36" stroke="#b8bcb5" stroke-width="1.4"/>
+
+  <!-- Top Source & Router Strip -->
+  <rect x="16" y="48" width="210" height="64" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="121" y="74" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">源卡 rank 0 的 token x</text>
+  <text x="121" y="98" text-anchor="middle" font-size="13.5" fill="#17211f">输入 <tspan font-family="var(--font-mono)" font-weight="700">[1, 2048]</tspan> · 无共享分支</text>
+
+  <path d="M 226 80 L 252 80" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#epq-teal)"/>
+
+  <rect x="258" y="48" width="626" height="64" rx="8" fill="#ece9df" fill-opacity="0.65" stroke="#b8bcb5" stroke-width="1.4"/>
+  <text x="272" y="73" font-size="14" font-weight="700" fill="#17211f">路由器 Router 128 选 8（Softmax 重归一化，权重和 = 1.0）→ 按 <tspan font-family="var(--font-mono)" fill="#936300">e ÷ 32</tspan> 查目的卡：</text>
+  <!-- Highlighted top-8 pills -->
+  <rect x="272" y="82" width="128" height="24" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="336" y="99" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#065f56">E5, E19 (R0)</text>
+
+  <rect x="410" y="82" width="174" height="24" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="497" y="99" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#936300">E37, E48, E60 (R1)</text>
+
+  <rect x="594" y="82" width="94" height="24" rx="5" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="641" y="99" text-anchor="middle" font-size="13.5" fill="#66716d">R2: 0 命中</text>
+
+  <rect x="698" y="82" width="174" height="24" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="785" y="99" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#936300">E99, E112, E124 (R3)</text>
+
+  <!-- Dispatch arrows from top router bar down to the 4 equal cards -->
+  <!-- To Card 0: Local teal dashed -->
+  <path d="M 336 112 L 336 134 L 118 134 L 118 164" fill="none" stroke="#087f73" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#epq-teal)"/>
+  <text x="226" y="130" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">本地直算 2 个（不跨卡）</text>
+
+  <!-- To Card 1: Remote plum solid -->
+  <path d="M 497 112 L 497 142 L 340 142 L 340 164" fill="none" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#epq-plum)"/>
+  <text x="418" y="158" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">派发 dispatch 3 份</text>
+
+  <!-- To Card 2: Muted 0-hit sync -->
+  <path d="M 641 112 L 641 142 L 560 142 L 560 164" fill="none" stroke="#66716d" stroke-width="1.3" stroke-dasharray="3 4" marker-end="url(#epq-muted)"/>
+  <text x="606" y="158" text-anchor="middle" font-size="13.5" fill="#66716d">0 命中</text>
+
+  <!-- To Card 3: Remote plum solid -->
+  <path d="M 785 112 L 785 164" fill="none" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#epq-plum)"/>
+  <text x="836" y="140" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">派发 dispatch</text>
+  <text x="836" y="160" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">发 3 份</text>
+
+  <!-- 4 Equal EP Cards (w=204, h=202, x=16, 238, 460, 682) -->
+  <!-- Card 0: rank 0 (E0..E31), hits E5 (r0,c5), E19 (r2,c3) -->
+  <rect x="16" y="170" width="204" height="200" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1.6"/>
+  <rect x="16" y="170" width="204" height="34" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="118" y="192" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">rank 0 · E0–E31 (32 个)</text>
+  <!-- 4x8 slot matrix (cell 20x14, gap 3, origin x=28, y=214) -->
+  <g fill="#ece9df" stroke="#d8d8cf" stroke-width="0.9">
+    <!-- Row 0 -->
+    <rect x="28" y="214" width="20" height="14" rx="2"/><rect x="51" y="214" width="20" height="14" rx="2"/><rect x="74" y="214" width="20" height="14" rx="2"/><rect x="97" y="214" width="20" height="14" rx="2"/><rect x="120" y="214" width="20" height="14" rx="2"/><rect x="166" y="214" width="20" height="14" rx="2"/><rect x="189" y="214" width="20" height="14" rx="2"/>
+    <!-- Row 1 -->
+    <rect x="28" y="232" width="20" height="14" rx="2"/><rect x="51" y="232" width="20" height="14" rx="2"/><rect x="74" y="232" width="20" height="14" rx="2"/><rect x="97" y="232" width="20" height="14" rx="2"/><rect x="120" y="232" width="20" height="14" rx="2"/><rect x="143" y="232" width="20" height="14" rx="2"/><rect x="166" y="232" width="20" height="14" rx="2"/><rect x="189" y="232" width="20" height="14" rx="2"/>
+    <!-- Row 2 -->
+    <rect x="28" y="250" width="20" height="14" rx="2"/><rect x="51" y="250" width="20" height="14" rx="2"/><rect x="74" y="250" width="20" height="14" rx="2"/><rect x="120" y="250" width="20" height="14" rx="2"/><rect x="143" y="250" width="20" height="14" rx="2"/><rect x="166" y="250" width="20" height="14" rx="2"/><rect x="189" y="250" width="20" height="14" rx="2"/>
+    <!-- Row 3 -->
+    <rect x="28" y="268" width="20" height="14" rx="2"/><rect x="51" y="268" width="20" height="14" rx="2"/><rect x="74" y="268" width="20" height="14" rx="2"/><rect x="97" y="268" width="20" height="14" rx="2"/><rect x="120" y="268" width="20" height="14" rx="2"/><rect x="143" y="268" width="20" height="14" rx="2"/><rect x="166" y="268" width="20" height="14" rx="2"/><rect x="189" y="268" width="20" height="14" rx="2"/>
+  </g>
+  <!-- Lit cells on Card 0: E5 (r0,c5), E19 (r2,c3) -->
+  <g fill="#087f73" stroke="#065f56" stroke-width="1.2">
+    <rect x="143" y="214" width="20" height="14" rx="2"/>
+    <rect x="97" y="250" width="20" height="14" rx="2"/>
+  </g>
+  <text x="118" y="306" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">本地命中 2 个：E5, E19</text>
+  <text x="118" y="328" text-anchor="middle" font-size="13.5" fill="#4d5652">门控前馈 2048→768→2048</text>
+  <text x="118" y="352" text-anchor="middle" font-size="13.5" fill="#065f56">其余 30 个专家本步未触发</text>
+
+  <!-- Card 1: rank 1 (E32..E63), hits E37 (r0,c5), E48 (r2,c0), E60 (r3,c4) -->
+  <rect x="238" y="170" width="204" height="200" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1.6"/>
+  <rect x="238" y="170" width="204" height="34" rx="10" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="340" y="192" text-anchor="middle" font-size="14.5" font-weight="700" fill="#936300">rank 1 · E32–E63 (32 个)</text>
+  <g fill="#ece9df" stroke="#d8d8cf" stroke-width="0.9">
+    <!-- Row 0 -->
+    <rect x="250" y="214" width="20" height="14" rx="2"/><rect x="273" y="214" width="20" height="14" rx="2"/><rect x="296" y="214" width="20" height="14" rx="2"/><rect x="319" y="214" width="20" height="14" rx="2"/><rect x="342" y="214" width="20" height="14" rx="2"/><rect x="388" y="214" width="20" height="14" rx="2"/><rect x="411" y="214" width="20" height="14" rx="2"/>
+    <!-- Row 1 -->
+    <rect x="250" y="232" width="20" height="14" rx="2"/><rect x="273" y="232" width="20" height="14" rx="2"/><rect x="296" y="232" width="20" height="14" rx="2"/><rect x="319" y="232" width="20" height="14" rx="2"/><rect x="342" y="232" width="20" height="14" rx="2"/><rect x="365" y="232" width="20" height="14" rx="2"/><rect x="388" y="232" width="20" height="14" rx="2"/><rect x="411" y="232" width="20" height="14" rx="2"/>
+    <!-- Row 2 -->
+    <rect x="273" y="250" width="20" height="14" rx="2"/><rect x="296" y="250" width="20" height="14" rx="2"/><rect x="319" y="250" width="20" height="14" rx="2"/><rect x="342" y="250" width="20" height="14" rx="2"/><rect x="365" y="250" width="20" height="14" rx="2"/><rect x="388" y="250" width="20" height="14" rx="2"/><rect x="411" y="250" width="20" height="14" rx="2"/>
+    <!-- Row 3 -->
+    <rect x="250" y="268" width="20" height="14" rx="2"/><rect x="273" y="268" width="20" height="14" rx="2"/><rect x="296" y="268" width="20" height="14" rx="2"/><rect x="319" y="268" width="20" height="14" rx="2"/><rect x="365" y="268" width="20" height="14" rx="2"/><rect x="388" y="268" width="20" height="14" rx="2"/><rect x="411" y="268" width="20" height="14" rx="2"/>
+  </g>
+  <!-- Lit cells on Card 1: E37 (r0,c5), E48 (r2,c0), E60 (r3,c4) -->
+  <g fill="#c78300" stroke="#936300" stroke-width="1.2">
+    <rect x="365" y="214" width="20" height="14" rx="2"/>
+    <rect x="250" y="250" width="20" height="14" rx="2"/>
+    <rect x="342" y="268" width="20" height="14" rx="2"/>
+  </g>
+  <text x="340" y="306" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">远端命中 3 个：E37,48,60</text>
+  <text x="340" y="328" text-anchor="middle" font-size="13.5" fill="#4d5652">门控前馈 2048→768→2048</text>
+  <text x="340" y="352" text-anchor="middle" font-size="13.5" fill="#7a3a6a">算完 3 份经收回(combine)传回</text>
+
+  <!-- Card 2: rank 2 (E64..E95), 0 hits for this token! -->
+  <rect x="460" y="170" width="204" height="200" rx="10" fill="#ece9df" fill-opacity="0.35" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <rect x="460" y="170" width="204" height="34" rx="10" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="562" y="192" text-anchor="middle" font-size="14.5" font-weight="700" fill="#4d5652">rank 2 · E64–E95 (32 个)</text>
+  <g fill="#ece9df" stroke="#d8d8cf" stroke-width="0.9">
+    <rect x="472" y="214" width="20" height="14" rx="2"/><rect x="495" y="214" width="20" height="14" rx="2"/><rect x="518" y="214" width="20" height="14" rx="2"/><rect x="541" y="214" width="20" height="14" rx="2"/><rect x="564" y="214" width="20" height="14" rx="2"/><rect x="587" y="214" width="20" height="14" rx="2"/><rect x="610" y="214" width="20" height="14" rx="2"/><rect x="633" y="214" width="20" height="14" rx="2"/>
+    <rect x="472" y="232" width="20" height="14" rx="2"/><rect x="495" y="232" width="20" height="14" rx="2"/><rect x="518" y="232" width="20" height="14" rx="2"/><rect x="541" y="232" width="20" height="14" rx="2"/><rect x="564" y="232" width="20" height="14" rx="2"/><rect x="587" y="232" width="20" height="14" rx="2"/><rect x="610" y="232" width="20" height="14" rx="2"/><rect x="633" y="232" width="20" height="14" rx="2"/>
+    <rect x="472" y="250" width="20" height="14" rx="2"/><rect x="495" y="250" width="20" height="14" rx="2"/><rect x="518" y="250" width="20" height="14" rx="2"/><rect x="541" y="250" width="20" height="14" rx="2"/><rect x="564" y="250" width="20" height="14" rx="2"/><rect x="587" y="250" width="20" height="14" rx="2"/><rect x="610" y="250" width="20" height="14" rx="2"/><rect x="633" y="250" width="20" height="14" rx="2"/>
+    <rect x="472" y="268" width="20" height="14" rx="2"/><rect x="495" y="268" width="20" height="14" rx="2"/><rect x="518" y="268" width="20" height="14" rx="2"/><rect x="541" y="268" width="20" height="14" rx="2"/><rect x="564" y="268" width="20" height="14" rx="2"/><rect x="587" y="268" width="20" height="14" rx="2"/><rect x="610" y="268" width="20" height="14" rx="2"/><rect x="633" y="268" width="20" height="14" rx="2"/>
+  </g>
+  <text x="562" y="306" text-anchor="middle" font-size="13" font-weight="700" fill="#66716d">0 命中（0 本地专家算力）</text>
+  <text x="562" y="328" text-anchor="middle" font-size="12" fill="#3a4f93">点对点/通算融合 MC2 零载荷</text>
+  <text x="562" y="352" text-anchor="middle" font-size="12" fill="#66716d">A2 全收集路径同入再本地过滤</text>
+
+  <!-- Card 3: rank 3 (E96..E127), hits E99 (r0,c3), E112 (r2,c0), E124 (r3,c4) -->
+  <rect x="682" y="170" width="204" height="200" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1.6"/>
+  <rect x="682" y="170" width="204" height="34" rx="10" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="784" y="192" text-anchor="middle" font-size="14.5" font-weight="700" fill="#936300">rank 3 · E96–E127 (32 个)</text>
+  <g fill="#ece9df" stroke="#d8d8cf" stroke-width="0.9">
+    <!-- Row 0 -->
+    <rect x="694" y="214" width="20" height="14" rx="2"/><rect x="717" y="214" width="20" height="14" rx="2"/><rect x="740" y="214" width="20" height="14" rx="2"/><rect x="786" y="214" width="20" height="14" rx="2"/><rect x="809" y="214" width="20" height="14" rx="2"/><rect x="832" y="214" width="20" height="14" rx="2"/><rect x="855" y="214" width="20" height="14" rx="2"/>
+    <!-- Row 1 -->
+    <rect x="694" y="232" width="20" height="14" rx="2"/><rect x="717" y="232" width="20" height="14" rx="2"/><rect x="740" y="232" width="20" height="14" rx="2"/><rect x="763" y="232" width="20" height="14" rx="2"/><rect x="786" y="232" width="20" height="14" rx="2"/><rect x="809" y="232" width="20" height="14" rx="2"/><rect x="832" y="232" width="20" height="14" rx="2"/><rect x="855" y="232" width="20" height="14" rx="2"/>
+    <!-- Row 2 -->
+    <rect x="717" y="250" width="20" height="14" rx="2"/><rect x="740" y="250" width="20" height="14" rx="2"/><rect x="763" y="250" width="20" height="14" rx="2"/><rect x="786" y="250" width="20" height="14" rx="2"/><rect x="809" y="250" width="20" height="14" rx="2"/><rect x="832" y="250" width="20" height="14" rx="2"/><rect x="855" y="250" width="20" height="14" rx="2"/>
+    <!-- Row 3 -->
+    <rect x="694" y="268" width="20" height="14" rx="2"/><rect x="717" y="268" width="20" height="14" rx="2"/><rect x="740" y="268" width="20" height="14" rx="2"/><rect x="763" y="268" width="20" height="14" rx="2"/><rect x="809" y="268" width="20" height="14" rx="2"/><rect x="832" y="268" width="20" height="14" rx="2"/><rect x="855" y="268" width="20" height="14" rx="2"/>
+  </g>
+  <!-- Lit cells on Card 3: E99 (r0,c3), E112 (r2,c0), E124 (r3,c4) -->
+  <g fill="#c78300" stroke="#936300" stroke-width="1.2">
+    <rect x="763" y="214" width="20" height="14" rx="2"/>
+    <rect x="694" y="250" width="20" height="14" rx="2"/>
+    <rect x="786" y="268" width="20" height="14" rx="2"/>
+  </g>
+  <text x="784" y="306" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">远端命中 3 个：E99,112,124</text>
+  <text x="784" y="328" text-anchor="middle" font-size="13" fill="#4d5652">门控前馈 2048→768→2048</text>
+  <text x="784" y="352" text-anchor="middle" font-size="13" fill="#7a3a6a">算完 3 份经收回(combine)传回</text>
+
+  <!-- Return arrows (combine) converging to rank 0 output -->
+  <path d="M 118 370 L 118 416" fill="none" stroke="#087f73" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#epq-teal)"/>
+  <path d="M 340 370 L 340 416" fill="none" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#epq-plum)"/>
+  <path d="M 784 370 L 784 398 L 418 398 L 418 416" fill="none" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#epq-plum)"/>
+  <text x="64" y="399" font-size="13.5" font-weight="700" fill="#065f56">本地 2 份</text>
+  <text x="268" y="399" font-size="13" font-weight="700" fill="#7a3a6a">收回 combine 3 份</text>
+  <text x="610" y="392" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">收回 combine 跨卡传回 3 份（共 6 份远端 + 2 份本地 = 8 份）</text>
+
+  <!-- Bottom Result Box + Concept Distinction Box -->
+  <rect x="16" y="422" width="444" height="90" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="32" y="448" font-size="14.5" font-weight="700" fill="#065f56">rank 0 加权归并 → 本层 MoE 输出 [1, 2048]</text>
+  <text x="32" y="474" font-size="13" fill="#17211f">8 个选中专家输出乘 Softmax 权重（和为 1.0）相加，</text>
+  <text x="32" y="496" font-size="13" fill="#17211f">无共享专家</text>
+
+  <rect x="478" y="422" width="408" height="90" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="494" y="448" font-size="14.5" font-weight="700" fill="#3a4f93">关键区分：逻辑目的地 ≠ 集合通信参与者</text>
+  <text x="494" y="474" font-size="13" fill="#17211f">单 token 只命中 3 卡，但 EP=4 全部 4 卡</text>
+  <text x="494" y="496" font-size="13" fill="#17211f">须同轮进入 dispatch / combine</text>
+</svg>

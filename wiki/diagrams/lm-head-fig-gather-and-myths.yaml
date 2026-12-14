@@ -1,0 +1,11 @@
+mode: native-svg
+id: lm-head-fig-gather-and-myths
+caption: AscendLogitsProcessor._get_logits 在 v0.30.0 下的四条出口路由对照：skip_gather=True 提前返回未拼未裁本卡片，以及标准 TP 列切 All-Gather、PCP>1 两级收集与细粒度 lmhead_tp（lmhead_all_to_all）三条跨卡通信分支。
+size: [900, 396]
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/logits_processor.py#L180-L195'
+    symbols: ['_get_logits', '_apply_head', 'skip_gather', '_gather_logits']
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/vocab_parallel_embedding.py#L568-L629'
+    symbols: ['ParallelLMHead', 'tie_weights']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L459-L515'
+    symbols: ['AscendParallelLMHead', 'lmhead_all_to_all']

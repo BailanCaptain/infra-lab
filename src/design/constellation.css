@@ -1,0 +1,2135 @@
+/**
+ * Knowledge Constellation Celestial Observatory (Silicon Monograph × Deep-Cosmos Optical Astrolabe).
+ * Imported exclusively by WikiCausalGraphView.tsx.
+ * - Tab 1 (星系全景): Always-Deep-Cosmos Planetarium Dome + Dark-Velvet Frosted Glass Chrome.
+ * - Tab 2 (Core-26 主线脉络): Full-Width 4-Station Orbital Star-Track + 4 Architectural Chapter Grids.
+ * - Tab 3 (调参影响半径): Widescreen 2-Pane Master-Detail + Radial Ego-Centric Blast-Radius Astrolabe.
+ */
+
+/* ---------- 1. Full-Viewport Unbound Shell Override ---------- */
+@media (min-width: 1025px) {
+  .wiki-shell:has([data-constellation-immersive="true"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wiki-shell:has([data-constellation-immersive="true"]) > .reader-directory {
+    display: none;
+  }
+  .wiki-shell:not(.is-panel-closed):has([data-constellation-immersive="true"]) {
+    padding-right: var(--reader-assistant-size, 420px);
+  }
+}
+
+.wiki-main:has([data-constellation-immersive="true"]) {
+  padding: 0;
+  max-width: none;
+  width: 100%;
+}
+
+/* ---------- 2. Observatory Root & Dual-Theme Celestial Astrolabe Tokens ---------- */
+/* Default Light Mode (:root): Swiss Archival Porcelain Celestial Atlas (seamless warm vellum, ZERO black boxes!) */
+.constellation-observatory {
+  --cosmos-void: #f7f6f2;
+  --cosmos-core: #fdfcf9;
+  --cosmos-plate-center: #ffffff;
+  --cosmos-plate-edge: #f5f3ec;
+  --cosmos-glass: rgba(252, 251, 248, 0.9);
+  --cosmos-glass-elevated: rgba(254, 253, 250, 0.96);
+  --cosmos-sunken: rgba(24, 24, 27, 0.045);
+  --cosmos-hover: rgba(24, 24, 27, 0.08);
+  --cosmos-border: rgba(24, 24, 27, 0.11);
+  --cosmos-border-strong: rgba(24, 24, 27, 0.18);
+  --cosmos-grid: rgba(24, 24, 27, 0.085);
+  --cosmos-grid-major: rgba(24, 24, 27, 0.17);
+  --cosmos-skeleton: rgba(24, 24, 27, 0.24);
+  --cosmos-dust: rgba(24, 24, 27, 0.28);
+  --cosmos-ink: #18181b;
+  --cosmos-ink-2: #363840;
+  --cosmos-ink-muted: #666973;
+  --cosmos-halo: #faf9f5;
+  --cosmos-star-sep: #faf9f5;
+  --cosmos-star-pin: #ffffff;
+  --cosmos-active-star: #18181b;
+  --cosmos-star-core: #18181b;
+  --cosmos-trajectory: #b87314;
+  --cosmos-up: #1d5fc4;
+  --cosmos-down: #0c8a79;
+  --cosmos-conflict: #d14524;
+  --cosmos-s-model: #0d8c7d;
+  --cosmos-s-infer: #2560c2;
+  --cosmos-s-scale: #b87614;
+  --cosmos-s-prod: #d14926;
+  --cosmos-s-cases: #7d42bd;
+  --cosmos-s-ref: #4c6482;
+
+  position: relative;
+  width: 100%;
+  min-height: calc(100dvh - var(--header-height, 44px));
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Dark Mode (:root[data-theme="basalt"]): Unified Anodized Warm Basalt Night Sky (matches --color-canvas #0F1117) */
+:root[data-theme="basalt"] .constellation-observatory {
+  --cosmos-void: #0f1117;
+  --cosmos-core: #141821;
+  --cosmos-plate-center: #191e2a;
+  --cosmos-plate-edge: #131720;
+  --cosmos-glass: rgba(20, 24, 33, 0.86);
+  --cosmos-glass-elevated: rgba(24, 29, 40, 0.94);
+  --cosmos-sunken: rgba(255, 255, 255, 0.055);
+  --cosmos-hover: rgba(255, 255, 255, 0.1);
+  --cosmos-border: rgba(226, 224, 218, 0.12);
+  --cosmos-border-strong: rgba(226, 224, 218, 0.22);
+  --cosmos-grid: rgba(214, 222, 240, 0.085);
+  --cosmos-grid-major: rgba(214, 222, 240, 0.18);
+  --cosmos-skeleton: rgba(186, 206, 242, 0.36);
+  --cosmos-dust: #d6e4ff;
+  --cosmos-ink: #eceae4;
+  --cosmos-ink-2: #c9cdd8;
+  --cosmos-ink-muted: #939aa9;
+  --cosmos-halo: #0f1117;
+  --cosmos-star-sep: #0f1117;
+  --cosmos-star-pin: #fff9e8;
+  --cosmos-active-star: #fff9e8;
+  --cosmos-star-core: #fff9e8;
+  --cosmos-trajectory: #f0be63;
+  --cosmos-up: #56c2ff;
+  --cosmos-down: #3ee0c4;
+  --cosmos-conflict: #ff7052;
+  --cosmos-s-model: #38d6c4;
+  --cosmos-s-infer: #6ea2ff;
+  --cosmos-s-scale: #f2b84b;
+  --cosmos-s-prod: #ff6e4a;
+  --cosmos-s-cases: #c67dff;
+  --cosmos-s-ref: #93b4e0;
+}
+
+.constellation-observatory[data-active-mode="all"] {
+  height: calc(100dvh - var(--header-height, 44px));
+  min-height: 600px;
+  overflow: hidden;
+  background: var(--cosmos-void);
+  color: var(--cosmos-ink);
+}
+
+/* Light Mode: Warm Vellum / Porcelain Sky Dome + Delicate Mineral Watercolor Washes */
+.constellation-canvas-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background:
+    radial-gradient(54% 50% at 50% 48%, rgba(255, 255, 255, 0.72), transparent 72%),
+    radial-gradient(36% 34% at 24% 30%, rgba(13, 140, 125, 0.055), transparent 70%),
+    radial-gradient(36% 34% at 76% 30%, rgba(184, 118, 20, 0.055), transparent 70%),
+    radial-gradient(36% 34% at 75% 72%, rgba(209, 73, 38, 0.05), transparent 70%),
+    radial-gradient(36% 34% at 25% 72%, rgba(76, 100, 130, 0.05), transparent 70%),
+    radial-gradient(115% 100% at 50% 50%, var(--cosmos-core) 0%, #f5f3ec 68%, #ece8df 100%);
+}
+
+/* Dark Mode: Seamless Anodized Basalt Night Sky Dome */
+:root[data-theme="basalt"] .constellation-canvas-host {
+  background:
+    radial-gradient(56% 52% at 50% 48%, rgba(56, 82, 136, 0.24), transparent 72%),
+    radial-gradient(36% 34% at 24% 30%, rgba(56, 214, 196, 0.09), transparent 70%),
+    radial-gradient(38% 36% at 76% 30%, rgba(242, 184, 75, 0.075), transparent 72%),
+    radial-gradient(38% 36% at 75% 72%, rgba(255, 110, 74, 0.08), transparent 72%),
+    radial-gradient(36% 34% at 25% 72%, rgba(147, 180, 224, 0.08), transparent 72%),
+    radial-gradient(120% 100% at 50% 50%, var(--cosmos-core) 0%, var(--cosmos-void) 100%);
+}
+
+.constellation-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.constellation-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.constellation-stage.is-panning .constellation-svg,
+.constellation-stage.is-dragging-node .constellation-svg {
+  cursor: grabbing;
+}
+
+/* ---------- 3. SVG Celestial Astrolabe, Nebulae, Skeleton, Trajectory & Stars ---------- */
+.constellation-astrolabe-ring {
+  fill: none;
+  stroke: var(--cosmos-grid);
+  stroke-width: 1px;
+}
+
+.constellation-astrolabe-ring.is-outer {
+  stroke-dasharray: 3 5;
+}
+
+.constellation-astrolabe-ecliptic {
+  fill: none;
+  stroke: var(--cosmos-grid);
+  stroke-width: 1px;
+  stroke-dasharray: 6 7;
+}
+
+.constellation-astrolabe-tick {
+  stroke: var(--cosmos-grid);
+  stroke-width: 1px;
+}
+
+.constellation-astrolabe-tick.is-major {
+  stroke: var(--cosmos-grid-major);
+  stroke-width: 1.2px;
+}
+
+.constellation-field-dust {
+  fill: var(--cosmos-dust);
+}
+
+.constellation-nebula-cloud {
+  opacity: 0.075;
+  pointer-events: none;
+  transition: opacity 220ms ease;
+}
+
+:root[data-theme="basalt"] .constellation-nebula-cloud {
+  opacity: 0.14;
+}
+
+.constellation-nebula-group.is-selected .constellation-nebula-cloud {
+  opacity: 0.13;
+}
+
+:root[data-theme="basalt"] .constellation-nebula-group.is-selected .constellation-nebula-cloud {
+  opacity: 0.22;
+}
+
+.constellation-nebula-group.is-dimmed .constellation-nebula-cloud {
+  opacity: 0.025;
+}
+
+.constellation-nebula-watermark {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  fill: var(--cosmos-ink-muted);
+  opacity: 0.88;
+  pointer-events: none;
+  paint-order: stroke fill;
+  stroke: var(--cosmos-halo);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  transition:
+    fill 160ms ease,
+    opacity 160ms ease;
+}
+
+.constellation-nebula-group.is-selected .constellation-nebula-watermark {
+  fill: var(--cosmos-ink);
+  opacity: 1;
+}
+
+.constellation-nebula-group.is-dimmed .constellation-nebula-watermark {
+  opacity: 0.3;
+}
+
+.constellation-ambient-web {
+  opacity: 0.22;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.constellation-ambient-web.is-dimmed {
+  opacity: 0.055;
+}
+
+.constellation-core-trajectory {
+  opacity: 0.34;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.constellation-core-trajectory.is-dimmed {
+  opacity: 0.075;
+}
+
+.constellation-star-node {
+  cursor: pointer;
+  transition: opacity 160ms ease;
+  outline: none;
+}
+
+.constellation-star-node:focus-visible circle:nth-of-type(2) {
+  stroke: var(--cosmos-trajectory);
+  stroke-width: 2;
+}
+
+.constellation-star-label {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  fill: var(--cosmos-ink-2);
+  paint-order: stroke fill;
+  stroke: var(--cosmos-halo);
+  stroke-width: 3.8px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.constellation-star-label.is-neighbor {
+  font-weight: 600;
+  fill: var(--cosmos-ink);
+}
+
+.constellation-star-label.is-active {
+  font-weight: 700;
+  fill: var(--cosmos-active-star);
+  stroke-width: 4.5px;
+}
+
+/* ---------- 4. Unified 44px Observatory Command Bar ---------- */
+.constellation-topbar {
+  position: relative;
+  z-index: 16;
+  height: 44px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-glass, color-mix(in srgb, var(--color-surface) 88%, transparent));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: var(--inset-elevated, none);
+  flex-shrink: 0;
+}
+
+.constellation-observatory:not([data-active-mode="all"]) .constellation-topbar {
+  position: sticky;
+  top: var(--header-height, 44px);
+}
+
+/* Dual-theme floating frosted glass bar in Galaxy Mode (Warm Porcelain in Light, Anodized Basalt in Dark) */
+.constellation-observatory[data-active-mode="all"] .constellation-topbar {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  border: 1px solid var(--cosmos-border-strong);
+  border-radius: 10px;
+  background: var(--cosmos-glass);
+  color: var(--cosmos-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 10px 28px rgba(24, 24, 27, 0.07);
+}
+
+:root[data-theme="basalt"] .constellation-observatory[data-active-mode="all"] .constellation-topbar {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.constellation-topbar-left,
+.constellation-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.constellation-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  color: var(--color-ink-muted);
+  font: 500 12px / 1 var(--font-sans);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 140ms ease,
+    background 140ms ease,
+    border-color 140ms ease;
+}
+
+.constellation-back-link:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-sunken);
+  border-color: var(--color-line);
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-back-link {
+  color: var(--cosmos-ink-muted);
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-back-link:hover {
+  color: var(--cosmos-ink);
+  background: var(--cosmos-hover);
+  border-color: var(--cosmos-border);
+}
+
+.constellation-title-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--color-line-strong);
+  flex-shrink: 0;
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-title-sep {
+  background: var(--cosmos-border-strong);
+}
+
+.constellation-heading {
+  margin: 0;
+  font: 650 13.5px / 1 var(--font-sans);
+  color: var(--color-ink);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-heading {
+  color: var(--cosmos-ink);
+}
+
+.constellation-stats-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font: 500 11px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.constellation-stats-badge strong {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-stats-badge {
+  border-color: var(--cosmos-border);
+  background: var(--cosmos-sunken);
+  color: var(--cosmos-ink-muted);
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-stats-badge strong {
+  color: var(--cosmos-ink);
+}
+
+/* Segmented Mode Switch */
+.constellation-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  margin: 0;
+  border: 1px solid var(--color-line);
+  border-radius: 7px;
+  background: var(--color-surface-sunken);
+  flex-shrink: 0;
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-mode-switch {
+  border-color: var(--cosmos-border);
+  background: var(--cosmos-sunken);
+}
+
+.constellation-mode-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-ink-muted);
+  font: 500 12px / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.constellation-mode-btn:hover {
+  color: var(--color-ink);
+}
+
+.constellation-mode-btn.is-active {
+  background: var(--tab-active-bg, var(--color-ink));
+  color: var(--tab-active-ink, var(--color-ink-inverse));
+  border-color: var(--tab-active-border, transparent);
+  box-shadow: var(--tab-active-shadow, 0 1px 2px rgba(0, 0, 0, 0.12));
+  font-weight: 600;
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-mode-btn {
+  color: var(--cosmos-ink-muted);
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-mode-btn:hover {
+  color: var(--cosmos-ink);
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-mode-btn.is-active {
+  background: var(--tab-active-bg, var(--color-ink));
+  color: var(--tab-active-ink, var(--color-ink-inverse));
+  border-color: var(--tab-active-border, transparent);
+  box-shadow: var(--tab-active-shadow, 0 1px 2px rgba(24, 24, 27, 0.14));
+}
+
+:root[data-theme="basalt"]
+  .constellation-observatory[data-active-mode="all"]
+  .constellation-mode-btn.is-active {
+  background: rgba(236, 234, 228, 0.14);
+  color: var(--cosmos-star-core);
+  border-color: var(--cosmos-border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Search Capsule */
+.constellation-search-wrap {
+  position: relative;
+}
+
+.constellation-search-box {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
+  height: 28px;
+  width: 196px;
+  padding: 0 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  transition:
+    border-color 140ms ease,
+    width 180ms ease,
+    background 140ms ease;
+}
+
+.constellation-search-box:focus-within {
+  width: 238px;
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-elevated);
+  color: var(--color-ink);
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-search-box {
+  border-color: var(--cosmos-border);
+  background: var(--cosmos-sunken);
+  color: var(--cosmos-ink-muted);
+}
+
+.constellation-observatory[data-active-mode="all"] .constellation-search-box:focus-within {
+  border-color: var(--cosmos-border-strong);
+  background: var(--cosmos-glass-elevated);
+  color: var(--cosmos-ink);
+}
+
+.constellation-search-icon {
+  flex: 0 0 auto;
+  display: block;
+  color: inherit;
+  opacity: 0.72;
+}
+
+.constellation-search-box input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  font: 400 12px / 1 var(--font-sans);
+  outline: none;
+}
+
+.constellation-search-box input::placeholder {
+  color: inherit;
+  opacity: 0.58;
+}
+
+.constellation-search-clear {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.constellation-search-clear:hover {
+  background: var(--cosmos-hover);
+}
+
+.constellation-search-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 316px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--cosmos-border-strong);
+  border-radius: 10px;
+  background: var(--cosmos-glass-elevated);
+  color: var(--cosmos-ink);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 12px 32px rgba(24, 24, 27, 0.12);
+  z-index: 30;
+}
+
+:root[data-theme="basalt"] .constellation-search-dropdown {
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.52);
+}
+
+.constellation-search-hit {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cosmos-ink);
+  font: 500 12px / 1.3 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.constellation-search-hit:hover,
+.constellation-search-hit.is-active {
+  background: var(--cosmos-hover);
+  border-color: var(--cosmos-border);
+}
+
+.constellation-search-hit-meta {
+  font: 500 10.5px / 1 var(--font-mono);
+  color: var(--cosmos-ink-muted);
+  white-space: nowrap;
+}
+
+/* Zoom & Reset Controls (Tab 1 only) */
+.constellation-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  margin: 0;
+  border: 1px solid var(--cosmos-border);
+  border-radius: 6px;
+  background: var(--cosmos-sunken);
+}
+
+.constellation-icon-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--cosmos-ink-muted);
+  font: 500 11.5px / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.constellation-icon-btn:hover {
+  background: var(--cosmos-hover);
+  color: var(--cosmos-ink);
+}
+
+/* ---------- 5. Floating Bottom-Left 6-Nebula Dock (Dark-Velvet Optical Glass) ---------- */
+.constellation-nebula-bar {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 14;
+  max-width: calc(100% - 392px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 11px;
+  border: 1px solid var(--cosmos-border-strong);
+  border-radius: 10px;
+  background: var(--cosmos-glass);
+  color: var(--cosmos-ink);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.72),
+    0 10px 28px rgba(24, 24, 27, 0.07);
+}
+
+:root[data-theme="basalt"] .constellation-nebula-bar {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 30px rgba(0, 0, 0, 0.44);
+}
+
+.constellation-nebula-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.constellation-nebula-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--cosmos-ink-2);
+  font: 500 11.5px / 1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.constellation-nebula-chip:hover {
+  background: var(--cosmos-hover);
+  border-color: var(--cosmos-border);
+  color: var(--cosmos-ink);
+}
+
+.constellation-nebula-chip.is-active {
+  background: var(--tab-active-bg, var(--color-ink));
+  color: var(--tab-active-ink, var(--color-ink-inverse));
+  border-color: var(--tab-active-border, transparent);
+  font-weight: 600;
+}
+
+:root[data-theme="basalt"] .constellation-nebula-chip.is-active {
+  background: rgba(236, 234, 228, 0.14);
+  color: var(--cosmos-star-core);
+  border-color: var(--cosmos-border-strong);
+}
+
+.constellation-nebula-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.constellation-nebula-count {
+  font: 500 10.5px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.constellation-legend-sep {
+  width: 1px;
+  height: 14px;
+  background: var(--cosmos-border-strong);
+}
+
+.constellation-edge-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: 500 11px / 1 var(--font-sans);
+  color: var(--cosmos-ink-muted);
+  white-space: nowrap;
+}
+
+.constellation-edge-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.constellation-edge-legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.constellation-edge-legend-item.is-up .constellation-edge-legend-dot {
+  background: var(--cosmos-up);
+}
+
+.constellation-edge-legend-item.is-down .constellation-edge-legend-dot {
+  background: var(--cosmos-down);
+}
+
+.constellation-edge-legend-item.is-conflict .constellation-edge-legend-dot {
+  background: var(--cosmos-conflict);
+}
+
+/* ---------- 6. Floating Bottom-Right Specimen Card & Panoramic Guide ---------- */
+.constellation-specimen-card {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 15;
+  width: 348px;
+  max-height: calc(100% - 86px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--cosmos-border-strong);
+  border-radius: 12px;
+  background: var(--cosmos-glass-elevated);
+  color: var(--cosmos-ink);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.78),
+    0 14px 36px rgba(24, 24, 27, 0.09);
+  overflow: hidden;
+}
+
+:root[data-theme="basalt"] .constellation-specimen-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 18px 44px rgba(0, 0, 0, 0.52);
+}
+
+.constellation-specimen-card.is-guide {
+  width: 332px;
+}
+
+.constellation-specimen-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 8px;
+}
+
+.constellation-specimen-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.constellation-specimen-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.constellation-specimen-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--cosmos-border);
+  background: var(--cosmos-sunken);
+  color: var(--cosmos-ink-muted);
+  font: 500 10.5px / 1 var(--font-mono);
+}
+
+.constellation-specimen-badge.is-core {
+  border-color: color-mix(in srgb, var(--cosmos-trajectory) 40%, var(--cosmos-border));
+  color: var(--cosmos-trajectory);
+  background: color-mix(in srgb, var(--cosmos-trajectory) 10%, transparent);
+  font-weight: 600;
+}
+
+.constellation-specimen-body {
+  padding: 0 14px 13px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.constellation-specimen-title {
+  margin: 0;
+  font: 650 15px / 1.35 var(--font-sans);
+  color: var(--cosmos-star-core);
+  overflow-wrap: anywhere;
+}
+
+.constellation-specimen-summary,
+.constellation-guide-copy {
+  margin: 0;
+  font: 400 12.5px / 1.55 var(--font-sans);
+  color: var(--cosmos-ink-2);
+}
+
+.constellation-specimen-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.constellation-guide-hubs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.constellation-guide-label {
+  font: 600 10.5px / 1 var(--font-sans);
+  letter-spacing: 0.04em;
+  color: var(--cosmos-ink-muted);
+}
+
+.constellation-neighbor-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.constellation-neighbor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 11px / 1 var(--font-sans);
+  color: var(--cosmos-ink-muted);
+}
+
+.constellation-neighbor-heading.is-up {
+  color: var(--cosmos-up);
+}
+
+.constellation-neighbor-heading.is-down {
+  color: var(--cosmos-down);
+}
+
+.constellation-neighbor-heading.is-conflict {
+  color: var(--cosmos-conflict);
+}
+
+.constellation-neighbor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.constellation-neighbor-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--cosmos-border);
+  border-radius: 5px;
+  background: var(--cosmos-sunken);
+  color: var(--cosmos-ink-2);
+  font: 500 11.5px / 1.25 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.constellation-neighbor-chip:hover {
+  border-color: var(--cosmos-border-strong);
+  background: var(--cosmos-hover);
+  color: var(--cosmos-star-core);
+}
+
+.constellation-neighbor-chip.is-up {
+  border-left: 2px solid var(--cosmos-up);
+}
+
+.constellation-neighbor-chip.is-down {
+  border-left: 2px solid var(--cosmos-down);
+}
+
+.constellation-neighbor-chip.is-conflict {
+  border-left: 2px solid var(--cosmos-conflict);
+}
+
+.constellation-specimen-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--cosmos-border);
+  background: var(--cosmos-sunken);
+}
+
+.constellation-specimen-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--btn-primary-border, transparent);
+  background: var(--btn-primary-bg, var(--color-ink));
+  color: var(--btn-primary-ink, var(--color-ink-inverse));
+  box-shadow: var(--btn-primary-shadow, none);
+  font: 600 12px / 1 var(--font-sans);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    opacity 140ms ease,
+    background 140ms ease;
+}
+
+:root[data-theme="basalt"] .constellation-specimen-card .constellation-specimen-cta {
+  border-color: rgba(240, 190, 99, 0.42);
+  background: #e6dfd3;
+  color: #0f1117;
+}
+
+.constellation-specimen-cta:hover {
+  opacity: 0.92;
+}
+
+.constellation-status-banner {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px solid var(--cosmos-border-strong);
+  border-radius: 8px;
+  background: var(--cosmos-glass-elevated);
+  color: var(--cosmos-ink-2);
+  font: 500 12px / 1.4 var(--font-sans);
+  box-shadow: 0 10px 28px rgba(24, 24, 27, 0.12);
+}
+
+:root[data-theme="basalt"] .constellation-status-banner {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+}
+
+/* ---------- 7. Tab 2 — Spine-40 Full-Width 8-Act Dual-Horizon Orbital Instrument Plate ---------- */
+/* Light Mode: Warm Alabaster Instrument Plate (100% unified with Warm Porcelain cards below) */
+.constellation-orbital-stage {
+  width: 100%;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-line-strong);
+  box-shadow: inset 0 1px 0 #ffffff;
+  background:
+    radial-gradient(45% 88% at 15% 52%, rgba(13, 140, 125, 0.055), transparent 72%),
+    radial-gradient(45% 88% at 40% 52%, rgba(37, 96, 194, 0.05), transparent 72%),
+    radial-gradient(45% 88% at 65% 52%, rgba(184, 118, 20, 0.05), transparent 72%),
+    radial-gradient(45% 88% at 88% 52%, rgba(209, 73, 38, 0.05), transparent 72%),
+    radial-gradient(75% 95% at 50% 48%, var(--cosmos-plate-center) 0%, var(--cosmos-plate-edge) 100%);
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+:root[data-theme="basalt"] .constellation-orbital-stage {
+  border-bottom-color: var(--cosmos-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background:
+    radial-gradient(48% 90% at 15% 50%, rgba(56, 214, 196, 0.1), transparent 72%),
+    radial-gradient(48% 90% at 40% 50%, rgba(110, 162, 255, 0.09), transparent 72%),
+    radial-gradient(48% 90% at 65% 50%, rgba(242, 184, 75, 0.08), transparent 72%),
+    radial-gradient(48% 90% at 88% 50%, rgba(255, 110, 74, 0.09), transparent 72%),
+    radial-gradient(120% 100% at 50% 50%, var(--cosmos-plate-center) 0%, var(--cosmos-plate-edge) 100%);
+}
+
+.constellation-orbital-svg {
+  display: block;
+  width: 100%;
+  min-width: 1120px;
+  height: auto;
+  aspect-ratio: 1680 / 520;
+  max-width: 1840px;
+  margin: 0 auto;
+}
+
+.constellation-orbital-divider {
+  stroke: var(--cosmos-border-strong);
+  stroke-width: 1px;
+  stroke-dasharray: 3 4;
+}
+
+.constellation-orbital-leader {
+  stroke: var(--cosmos-border-strong);
+  stroke-width: 0.85px;
+  stroke-dasharray: 2 2;
+  pointer-events: none;
+}
+
+.constellation-orbital-station-title {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 650;
+  fill: var(--cosmos-ink);
+  letter-spacing: 0.02em;
+}
+
+.constellation-orbital-station-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--cosmos-ink-muted);
+}
+
+.constellation-orbital-track {
+  stroke: var(--cosmos-skeleton);
+  stroke-width: 1.7px;
+}
+
+.constellation-orbital-track.is-read {
+  stroke: var(--cosmos-down);
+  stroke-width: 2.3px;
+  opacity: 0.94;
+}
+
+.constellation-orbital-wrap {
+  stroke: var(--cosmos-skeleton);
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 3;
+}
+
+.constellation-orbital-wrap.is-read {
+  stroke: var(--cosmos-down);
+  stroke-width: 2px;
+}
+
+.constellation-orbital-wrap-label {
+  font-family: var(--font-mono);
+  font-size: 9.8px;
+  font-weight: 600;
+  fill: var(--cosmos-ink-muted);
+}
+
+.constellation-orbital-star {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 160ms ease;
+}
+
+.constellation-orbital-star.is-dimmed {
+  opacity: 0.22;
+}
+
+.constellation-orbital-star:hover .constellation-orbital-label,
+.constellation-orbital-star:focus-visible .constellation-orbital-label {
+  fill: var(--cosmos-active-star);
+  font-weight: 700;
+}
+
+.constellation-orbital-label {
+  font-family: var(--font-sans);
+  font-size: 11.2px;
+  font-weight: 550;
+  fill: var(--cosmos-ink-2);
+  paint-order: stroke fill;
+  stroke: var(--cosmos-halo);
+  stroke-width: 3.4px;
+  stroke-linejoin: round;
+}
+
+.constellation-orbital-num {
+  font-family: var(--font-mono);
+  font-size: 9.8px;
+  font-weight: 600;
+  fill: var(--cosmos-ink-muted);
+}
+
+.constellation-orbital-star.is-next .constellation-orbital-num {
+  fill: var(--cosmos-trajectory);
+}
+
+@keyframes cosmos-beacon-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.constellation-orbital-beacon {
+  animation: cosmos-beacon-pulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .constellation-orbital-beacon {
+    animation: none;
+  }
+}
+
+/* ---------- 8. Mode Decks & Tab 2 Eight-Act Spine-40 Chapter Grids ---------- */
+.constellation-mode-deck {
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px 28px 72px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.constellation-mode-deck.is-spine40 {
+  max-width: clamp(1280px, 84vw, 1820px);
+}
+
+.constellation-mode-deck.is-params {
+  max-width: clamp(1320px, 88vw, 1880px);
+}
+
+.wiki-roadmap-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.wiki-roadmap-intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.wiki-roadmap-intro-copy {
+  margin: 0;
+  font: 400 13.5px / 1.55 var(--font-sans);
+  color: var(--color-ink-2);
+}
+
+.wiki-roadmap-intro-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wiki-roadmap-count {
+  font: 500 12px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-muted);
+}
+
+.wiki-roadmap-chapters {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.wiki-roadmap-chapter {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wiki-roadmap-chapter-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.wiki-roadmap-chapter-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.wiki-roadmap-chapter-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+.wiki-roadmap-chapter-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wiki-roadmap-chapter-title {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-size: 17px;
+  line-height: 1.35;
+  font-weight: 600;
+  font-synthesis-weight: none;
+  color: var(--color-ink);
+}
+
+.wiki-roadmap-chapter-sub {
+  margin: 0;
+  font: 400 12.5px / 1.45 var(--font-sans);
+  color: var(--color-ink-muted);
+}
+
+.wiki-roadmap-chapter-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.wiki-roadmap-chapter-ratio {
+  font: 600 11.5px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-muted);
+}
+
+.wiki-roadmap-meter-track {
+  width: 84px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  border: 1px solid var(--color-line);
+  overflow: hidden;
+}
+
+.wiki-roadmap-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 240ms ease;
+}
+
+.wiki-roadmap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.wiki-roadmap-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 184px;
+  padding: 15px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 140ms ease;
+}
+
+.wiki-roadmap-card:hover {
+  border-color: var(--color-line-strong);
+  box-shadow: 0 6px 20px rgba(15, 17, 23, 0.06);
+}
+
+:root[data-theme="basalt"] .wiki-roadmap-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.wiki-roadmap-card.is-next {
+  border-color: color-mix(in srgb, var(--color-accent) 44%, var(--color-line));
+}
+
+.wiki-roadmap-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wiki-roadmap-card-index {
+  font: 600 12px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-faint);
+  letter-spacing: 0.04em;
+}
+
+/* Subtle hairline editorial status pills (kills loud green/black solid bricks) */
+.wiki-roadmap-status {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-ink-muted);
+  font: 500 11px / 1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    background 140ms ease;
+}
+
+.wiki-roadmap-status:hover {
+  border-color: var(--color-line-strong);
+  color: var(--color-ink);
+  background: var(--color-surface-sunken);
+}
+
+.wiki-roadmap-status.is-read {
+  border-color: color-mix(in srgb, var(--color-token) 45%, var(--color-line));
+  background: color-mix(in srgb, var(--color-token) 9%, transparent);
+  color: var(--color-token);
+}
+
+.wiki-roadmap-status.is-next {
+  border-color: color-mix(in srgb, var(--color-accent) 52%, var(--color-line));
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.wiki-roadmap-card-title {
+  margin: 0;
+  font: 650 15px / 1.35 var(--font-sans);
+  color: var(--color-ink);
+}
+
+.wiki-roadmap-card-summary {
+  margin: 0;
+  font: 400 12.5px / 1.55 var(--font-sans);
+  color: var(--color-ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.wiki-roadmap-card-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wiki-roadmap-ghost-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--color-line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-ink-2);
+  font: 500 11.5px / 1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease,
+    color 140ms ease;
+}
+
+.wiki-roadmap-ghost-btn:hover {
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+
+.wiki-roadmap-read-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 500 12px / 1 var(--font-sans);
+  color: var(--color-ink-muted);
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.wiki-roadmap-read-link:hover {
+  color: var(--color-ink);
+}
+
+/* ---------- 9. Tab 3 — Widescreen 2-Pane Master-Detail Parameter Observatory ---------- */
+.wiki-param-explorer {
+  display: grid;
+  grid-template-columns: clamp(328px, 25vw, 396px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.wiki-param-directory {
+  position: sticky;
+  top: calc(var(--header-height, 44px) + 56px);
+  max-height: calc(100dvh - 116px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.wiki-param-dir-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 14px 11px;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface-elevated, var(--color-surface));
+  flex-shrink: 0;
+}
+
+.wiki-param-dir-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wiki-param-dir-title {
+  margin: 0;
+  font: 650 13.5px / 1.2 var(--font-sans);
+  color: var(--color-ink);
+}
+
+.wiki-param-dir-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  min-width: 24px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font: 600 11px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.wiki-param-cat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.wiki-param-cat-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--color-line);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--color-ink-muted);
+  font: 500 11px / 1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.wiki-param-cat-pill:hover {
+  border-color: var(--color-line-strong);
+  color: var(--color-ink);
+  background: var(--color-surface-sunken);
+}
+
+.wiki-param-cat-pill.is-active {
+  background: var(--tab-active-bg, var(--color-ink));
+  color: var(--tab-active-ink, var(--color-ink-inverse));
+  border-color: var(--tab-active-border, transparent);
+  font-weight: 600;
+}
+
+.wiki-param-cat-num {
+  font: 500 10px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.wiki-param-dir-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+.wiki-param-dir-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.wiki-param-dir-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.wiki-param-dir-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-line-strong);
+  border-radius: 999px;
+}
+
+.wiki-param-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.wiki-param-group-label {
+  padding: 0 6px;
+  font: 600 11px / 1.2 var(--font-sans);
+  letter-spacing: 0.03em;
+  color: var(--color-ink-faint);
+}
+
+.wiki-param-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wiki-param-item-btn {
+  appearance: none;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 35px;
+  padding: 6px 9px 6px 10px;
+  border: 1px solid transparent;
+  border-left: 2.5px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink-2);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.wiki-param-item-btn:hover {
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+}
+
+.wiki-param-item-btn.is-active {
+  background: var(--color-surface-sunken);
+  border-color: var(--color-line);
+  border-left-color: var(--color-accent);
+  color: var(--color-ink);
+}
+
+.wiki-param-item-flag {
+  font: 500 11.5px / 1.3 var(--font-mono);
+  color: inherit;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wiki-param-item-tag {
+  flex-shrink: 0;
+  font: 500 10.5px / 1 var(--font-sans);
+  color: var(--color-ink-faint);
+  white-space: nowrap;
+}
+
+/* Right Parameter Dossier */
+.wiki-param-dossier {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: var(--color-surface);
+  min-width: 0;
+}
+
+.wiki-param-dossier-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.wiki-param-dossier-ident {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.wiki-param-dossier-flag {
+  font: 700 16px / 1.3 var(--font-mono);
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+
+.wiki-param-dossier-subtitle {
+  font: 400 12.5px / 1.4 var(--font-sans);
+  color: var(--color-ink-muted);
+}
+
+.wiki-param-dossier-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.wiki-param-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font: 500 11px / 1 var(--font-mono);
+}
+
+.wiki-param-badge.is-core {
+  border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-line));
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+/* Dedicated Radial Ego-Centric Parameter Blast-Radius Astrolabe Plate (Dual-Theme: Warm Alabaster / Basalt) */
+.constellation-param-astrolabe {
+  width: 100%;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 #ffffff;
+  background:
+    radial-gradient(46% 64% at 50% 46%, rgba(184, 115, 20, 0.06), transparent 72%),
+    radial-gradient(42% 64% at 18% 50%, rgba(29, 95, 196, 0.05), transparent 72%),
+    radial-gradient(42% 64% at 82% 50%, rgba(12, 138, 121, 0.05), transparent 72%),
+    radial-gradient(70% 85% at 50% 48%, var(--cosmos-plate-center) 0%, var(--cosmos-plate-edge) 100%);
+}
+
+:root[data-theme="basalt"] .constellation-param-astrolabe {
+  border-color: var(--cosmos-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  background:
+    radial-gradient(46% 62% at 50% 48%, rgba(240, 190, 99, 0.1), transparent 72%),
+    radial-gradient(44% 64% at 18% 50%, rgba(86, 194, 255, 0.09), transparent 72%),
+    radial-gradient(44% 64% at 82% 50%, rgba(62, 224, 196, 0.09), transparent 72%),
+    radial-gradient(120% 100% at 50% 50%, var(--cosmos-plate-center) 0%, var(--cosmos-plate-edge) 100%);
+}
+
+.constellation-param-astrolabe.is-empty {
+  padding: 36px 24px;
+  text-align: center;
+  color: var(--cosmos-ink-muted);
+}
+
+.constellation-param-svg {
+  display: block;
+  width: 100%;
+  height: clamp(296px, 34vh, 380px);
+}
+
+.constellation-param-quadrant {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  fill: var(--cosmos-ink-muted);
+}
+
+.constellation-param-quadrant.is-up {
+  fill: var(--cosmos-up);
+}
+
+.constellation-param-quadrant.is-down {
+  fill: var(--cosmos-down);
+}
+
+.constellation-param-quadrant.is-conflict {
+  fill: var(--cosmos-conflict);
+}
+
+.constellation-param-orbit-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.constellation-param-orbit-node:hover .constellation-param-node-label,
+.constellation-param-orbit-node:focus-visible .constellation-param-node-label {
+  fill: var(--cosmos-active-star);
+  font-weight: 700;
+}
+
+.constellation-param-node-label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 550;
+  fill: var(--cosmos-ink-2);
+  paint-order: stroke fill;
+  stroke: var(--cosmos-halo);
+  stroke-width: 3.8px;
+  stroke-linejoin: round;
+}
+
+.constellation-param-node-label.is-conflict {
+  font-size: 12.2px;
+  fill: var(--cosmos-conflict);
+}
+
+.constellation-param-center-tag {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 650;
+  fill: var(--cosmos-trajectory);
+  letter-spacing: 0.04em;
+}
+
+.constellation-param-center-flag {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--cosmos-ink);
+  paint-order: stroke fill;
+  stroke: var(--cosmos-halo);
+  stroke-width: 4.4px;
+  stroke-linejoin: round;
+}
+
+/* Unified 联动机制影响表 (1-row-per-mechanism) */
+.wiki-param-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wiki-param-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.wiki-param-section-head h3 {
+  margin: 0;
+  font: 650 13.5px / 1.2 var(--font-sans);
+  color: var(--color-ink);
+}
+
+.wiki-param-section-hint {
+  font: 400 11.5px / 1.2 var(--font-sans);
+  color: var(--color-ink-faint);
+}
+
+.wiki-param-impact-table {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.wiki-param-impact-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 190px) 74px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface);
+  transition: background 120ms ease;
+}
+
+.wiki-param-impact-row:last-child {
+  border-bottom: 0;
+}
+
+.wiki-param-impact-row:hover {
+  background: var(--color-surface-sunken);
+}
+
+.wiki-param-mech-link {
+  appearance: none;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid var(--color-line);
+  border-left: 2.5px solid var(--color-kv);
+  border-radius: 5px;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font: 600 12px / 1.25 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    background 120ms ease;
+}
+
+.wiki-param-mech-link.is-down {
+  border-left-color: var(--color-token);
+}
+
+.wiki-param-mech-link:hover {
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-elevated, var(--color-surface));
+}
+
+.wiki-param-dir-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid var(--color-line);
+  font: 600 10.5px / 1 var(--font-sans);
+  white-space: nowrap;
+}
+
+.wiki-param-dir-tag.is-up {
+  color: var(--color-kv);
+  border-color: color-mix(in srgb, var(--color-kv) 38%, var(--color-line));
+  background: color-mix(in srgb, var(--color-kv) 8%, transparent);
+}
+
+.wiki-param-dir-tag.is-down {
+  color: var(--color-token);
+  border-color: color-mix(in srgb, var(--color-token) 38%, var(--color-line));
+  background: color-mix(in srgb, var(--color-token) 8%, transparent);
+}
+
+.wiki-param-impact-note {
+  font: 400 12.5px / 1.5 var(--font-sans);
+  color: var(--color-ink-2);
+  min-width: 0;
+}
+
+/* Refined Pitfall & Conflict Banner */
+.wiki-param-trap-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 32%, var(--color-line));
+  border-left: 3px solid var(--color-accent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--color-accent) 6%, var(--color-surface));
+}
+
+.wiki-param-trap-text {
+  font: 500 12.5px / 1.55 var(--font-sans);
+  color: var(--color-ink);
+}
+
+.wiki-param-conflict-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wiki-param-conflict-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 38%, var(--color-line));
+  border-radius: 5px;
+  background: var(--color-surface);
+  color: var(--color-ink-2);
+  font: 400 12px / 1.4 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wiki-param-conflict-btn strong {
+  color: var(--color-accent);
+  font-weight: 650;
+  flex-shrink: 0;
+}
+
+.wiki-param-conflict-btn:hover {
+  border-color: var(--color-accent);
+  color: var(--color-ink);
+}
+
+.wiki-param-dossier-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+}
+
+.wiki-param-foot-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* ---------- 10. Ultra-Wide (2560px) & Responsive Breakpoints ---------- */
+@media (min-width: 1920px) {
+  .constellation-specimen-card {
+    width: 376px;
+  }
+  .constellation-specimen-card.is-guide {
+    width: 356px;
+  }
+  .wiki-roadmap-grid {
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 16px;
+  }
+  .constellation-param-svg {
+    height: clamp(320px, 34vh, 390px);
+  }
+}
+
+@media (max-width: 1120px) {
+  .constellation-stats-badge {
+    display: none;
+  }
+  .constellation-nebula-bar {
+    max-width: calc(100% - 28px);
+  }
+  .wiki-param-explorer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wiki-param-directory {
+    position: static;
+    max-height: 360px;
+  }
+}
+
+@media (max-width: 860px) {
+  .constellation-topbar,
+  .constellation-observatory[data-active-mode="all"] .constellation-topbar {
+    position: relative;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: auto;
+    padding: 8px 12px;
+    border-radius: 0;
+    border-inline: 0;
+    border-top: 0;
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .constellation-search-box,
+  .constellation-search-box:focus-within {
+    width: 160px;
+  }
+  .constellation-nebula-bar {
+    position: relative;
+    left: auto;
+    bottom: auto;
+    max-width: none;
+    margin: 0 12px 8px;
+  }
+  .constellation-specimen-card {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    width: auto;
+    max-height: none;
+    margin: 0 12px 12px;
+  }
+  .constellation-observatory[data-active-mode="all"] {
+    height: auto;
+    overflow: visible;
+  }
+  .constellation-observatory[data-active-mode="all"] .constellation-canvas-host {
+    height: 62vh;
+    min-height: 420px;
+  }
+  .wiki-param-impact-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}

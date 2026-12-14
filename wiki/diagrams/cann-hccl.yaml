@@ -1,0 +1,5 @@
+mode: native-svg
+id: cann-hccl
+caption: >-
+  两张卡（rank 0 与 rank 1）共同发起一次 All-Reduce(SUM) 的端到端分层路径（以单机 Qwen3-8B TP=2 BF16 的 [T, 4096] 部分和为例）：沿实线箭头向下，框架层交出本地部分和、通信组与求和约定，CANN 内的 HCCL 组织分片收发与归约并经 ACL 调度设备流，底层卡 0 与卡 1 通过物理链路（如机内 HCCS / Unified Bus）交换字节；沿虚线箭头向上，归约后的完整和交回两侧后续算子继续计算。
+size: [900, 500]

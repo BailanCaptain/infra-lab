@@ -1,0 +1,26 @@
+mode: native-svg
+id: expert-parallel-flow
+caption: >-
+  MoE 专家并行（EP）分发、本地计算、聚合与昇腾故障域架构蓝图（4 卡 8 路由专家示意 + v0.30.0 基线）：四张虚线 NPU 卡域内常驻全部 8 个路由专家（区分本次 top-2 选中、E3 热点 ×3 瓶颈与未选中灰框 E0/E6），经跨卡 token_dispatch（7 份跨卡 + 吃→E2 留卡 1 本卡直达）、各卡分组计算（工作量 N0=1, N1=4, N2=2, N3=1）与 token_combine 送回源卡累加得 7/8/15/14（共享专家与残差留本卡不入 EP）；底部横切基座归纳 routed experts 与共享专家分工、昇腾 MC2/AllGather 选路门槛、单机 8 卡单一故障域边界及跨机 EP 空闲组陪跑约束。
+size: [1160, 828]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/token_dispatcher.py#L227-L335'
+    symbols:
+      - token_dispatch
+      - token_combine
+      - npu_moe_distribute_dispatch_v2
+      - npu_moe_distribute_combine_v2
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L243-L424'
+    symbols:
+      - set_mc2_tokens_capacity
+      - _select_capacity_and_expert_density_moe_comm_method
+      - select_moe_comm_method
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/fused_moe/config.py#L1212-L1259'
+    symbols:
+      - FusedMoEParallelConfig
+      - use_ep
+      - ep_size
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L2209-L2228'
+    symbols:
+      - execute_dummy_batch
+      - _has_global_unfinished_reqs

@@ -1,0 +1,9 @@
+mode: native-svg
+id: engine-processes
+caption: 主图展示异步客户端与多进程执行器的布局：API server、EngineCore、Worker 各占独立进程（Worker 画了两个），各有各的内存，框之间发消息。请求消息每条请求只发一次；清单每一步发一次，所有 Worker 收到同一份；本图未开 prefill 上下文并行（PCP=1），也没配 KV connector 或开启流水线并行（PP）时，本步结果只由本组 TP 编号为 0 的 Worker 回传。两个 Worker 之间的虚线是卡与卡交换张量。多个 DP 组之间的对齐和 DP coordinator 的消息没有画，见正文。左下改用单进程执行器：Worker 不另起进程，成为执行器所在进程里的对象；API server 与 EngineCore 是否同进程仍由客户端模式决定
+size: [1160, 588]
+pins:
+  - source: vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L140-L200
+    symbols: [rpc_broadcast_mq, make_worker_process]
+  - source: vllm@ced6857a:vllm/v1/executor/uniproc_executor.py#L45-L65
+    symbols: [UniProcExecutor, WorkerWrapperBase]

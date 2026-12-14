@@ -1,0 +1,1437 @@
+/* ==========================================================================
+   Home Living Cover · 3D Inference City Maquette & Swiss Monograph Ledger
+   Route-split CSS imported exclusively by lazy HomePage.tsx.
+   Zero hospital-green pills · 0.00 canvas seam in 浅色 (porcelain) & 深色 (basalt).
+   ========================================================================== */
+
+.home-monograph {
+  position: relative;
+  min-height: calc(100dvh - var(--header-height, 44px));
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  overflow-x: clip;
+}
+
+/* Delicate archival tactile paper micro-grain (~1.4%) so canvas never reads as flat HTML paint */
+.home-monograph::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.015;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)' opacity='1'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 160px 160px;
+}
+
+:root[data-theme="basalt"] .home-monograph::before {
+  opacity: 0.022;
+}
+
+/* ── Full-Bleed Atmospheric 3D Inference City Cover ───────────────────────── */
+.city-cover-hero {
+  position: relative;
+  z-index: 1;
+  height: calc(100svh - var(--header-height, 44px));
+  min-height: 600px;
+  max-height: min(92svh, 1220px);
+  overflow: hidden;
+  background: var(--color-canvas);
+}
+
+.city-stage {
+  position: absolute;
+  inset: 0 -3vw 0 18vw;
+  z-index: 1;
+}
+
+.city-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  cursor: grab;
+}
+
+.city-stage canvas:active {
+  cursor: grabbing;
+}
+
+/* Multi-edge atmospheric paper-mist / velvet-night dissolve (0.00 box seam on all 4 sides) */
+.city-atmosphere {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      90deg,
+      var(--color-canvas) 0%,
+      var(--color-canvas) 19%,
+      color-mix(in oklab, var(--color-canvas) 92%, transparent) 30%,
+      color-mix(in oklab, var(--color-canvas) 48%, transparent) 41%,
+      transparent 54%,
+      transparent 91%,
+      color-mix(in oklab, var(--color-canvas) 82%, transparent) 97%,
+      var(--color-canvas) 100%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in oklab, var(--color-canvas) 62%, transparent) 0%,
+      transparent 14%,
+      transparent 75%,
+      color-mix(in oklab, var(--color-canvas) 74%, transparent) 90%,
+      var(--color-canvas) 100%
+    );
+}
+
+:root[data-theme="basalt"] .city-atmosphere {
+  background:
+    linear-gradient(
+      90deg,
+      #0f1117 0%,
+      #0f1117 19%,
+      rgba(15, 17, 23, 0.92) 30%,
+      rgba(15, 17, 23, 0.48) 41%,
+      rgba(15, 17, 23, 0) 54%,
+      rgba(15, 17, 23, 0) 90%,
+      rgba(15, 17, 23, 0.82) 96.5%,
+      #0f1117 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(15, 17, 23, 0.64) 0%,
+      rgba(15, 17, 23, 0) 14%,
+      rgba(15, 17, 23, 0) 75%,
+      rgba(15, 17, 23, 0.78) 90%,
+      #0f1117 100%
+    ),
+    radial-gradient(ellipse 72% 76% at 62% 50%, rgba(15, 17, 23, 0) 58%, rgba(15, 17, 23, 0.52) 100%);
+}
+
+/* ── Left Editorial Cover Plate ───────────────────────────────────────────── */
+.city-intro {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  height: 100%;
+  max-width: min(560px, 100%);
+  padding: clamp(28px, 4svh, 52px) clamp(24px, 4vw, 64px) clamp(112px, 13svh, 148px) clamp(32px, 5vw, 76px);
+  pointer-events: none;
+}
+
+.home-cover-kicker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 18px;
+}
+
+.home-cover-kicker::before {
+  content: "";
+  width: 18px;
+  height: 1px;
+  background: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.home-cover-title {
+  font-family: var(--font-editorial);
+  font-weight: 600;
+  font-size: clamp(42px, 4.3vw, 60px);
+  line-height: 1.12;
+  letter-spacing: 0.025em;
+  color: var(--color-ink);
+  margin: 0 0 16px;
+  font-synthesis-weight: none;
+}
+
+.home-cover-title-line {
+  display: block;
+}
+
+.home-cover-subtitle {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: clamp(15px, 1.35vw, 18px);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+  margin-top: 14px;
+  letter-spacing: 0.015em;
+}
+
+.home-cover-thesis {
+  font-size: 14.5px;
+  line-height: 1.74;
+  color: var(--color-ink-muted);
+  margin: 0 0 26px;
+  max-width: 468px;
+}
+
+.home-cover-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.home-cover-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.home-cover-actions-row.is-secondary {
+  gap: 4px;
+}
+
+.home-action-sep {
+  color: var(--color-ink-faint);
+  font-size: 12px;
+  user-select: none;
+  padding: 0 2px;
+}
+
+.home-btn-primary,
+.home-btn-hairline,
+.home-btn-ghost {
+  appearance: none;
+  border-radius: var(--radius-md, 8px);
+  min-height: 40px;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    opacity 140ms ease;
+}
+
+.home-btn-primary {
+  border: 1px solid var(--btn-primary-border);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  box-shadow: var(--btn-primary-shadow);
+  padding: 0 18px;
+  letter-spacing: 0.01em;
+}
+
+.home-btn-primary:hover {
+  background: var(--btn-primary-hover);
+}
+
+.home-btn-hairline {
+  border: 1px solid var(--hairline-strong);
+  background: color-mix(in srgb, var(--color-surface) 78%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: var(--color-ink);
+  box-shadow: var(--inset-elevated);
+  padding: 0 15px;
+}
+
+.home-btn-hairline:hover {
+  background: var(--color-surface-elevated);
+  border-color: var(--color-line-strong);
+}
+
+.home-btn-ghost {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-ink-muted);
+  padding: 0 10px;
+  font-size: 13px;
+  gap: 5px;
+}
+
+.home-btn-ghost:hover {
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+
+/* ── 2×2 Four-Act Architectural Index Grid ────────────────────────────────── */
+.home-cover-acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 504px;
+  margin-top: 22px;
+  pointer-events: auto;
+}
+
+.home-act-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--color-surface) 76%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: var(--inset-elevated);
+  text-decoration: none;
+  color: var(--color-ink);
+  min-width: 0;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    transform 140ms ease;
+}
+
+.home-act-card:hover {
+  border-color: var(--hairline-strong);
+  background: color-mix(in srgb, var(--color-surface-elevated) 92%, transparent);
+  transform: translateY(-1px);
+}
+
+.home-act-head {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+.home-act-num {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--color-accent);
+  flex-shrink: 0;
+}
+
+.home-act-title {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.home-act-arrow {
+  margin-left: auto;
+  color: var(--color-ink-faint);
+  flex-shrink: 0;
+  transition:
+    color 140ms ease,
+    transform 140ms ease;
+}
+
+.home-act-card:hover .home-act-arrow {
+  color: var(--color-ink);
+  transform: translateX(2px);
+}
+
+.home-act-scope {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--color-ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Swiss Hairline Landmark Specimen Popover ─────────────────────────────── */
+.city-placard-layer {
+  position: absolute;
+  inset: 0 -3vw 0 18vw;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.city-placard-anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.city-placard-dot {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-canvas) 84%, transparent);
+}
+
+.city-placard-plumb {
+  position: absolute;
+  left: 0;
+  bottom: 3px;
+  width: 1px;
+  height: 36px;
+  background: var(--hairline-strong);
+}
+
+.city-placard-card {
+  position: absolute;
+  left: -18px;
+  bottom: 39px;
+  width: 274px;
+  padding: 13px 15px 12px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md, 8px);
+  background: color-mix(in srgb, var(--color-surface-floating) 94%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--color-ink);
+  box-shadow: var(--inset-elevated), var(--shadow-floating);
+  pointer-events: auto;
+  animation: city-placard-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.city-placard-card.is-align-right {
+  left: auto;
+  right: -18px;
+}
+
+.city-placard-card.is-below {
+  bottom: auto;
+  top: 39px;
+}
+
+.city-placard-anchor.is-below .city-placard-plumb {
+  bottom: auto;
+  top: 3px;
+}
+
+@keyframes city-placard-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.city-placard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.city-placard-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+}
+
+.city-placard-close {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  color: var(--color-ink-faint);
+  cursor: pointer;
+}
+
+.city-placard-close:hover {
+  color: var(--color-ink);
+  background: var(--color-surface-sunken);
+}
+
+.city-placard-title {
+  margin: 0 0 5px;
+  font-family: var(--font-editorial);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.city-placard-desc {
+  margin: 0 0 11px;
+  font-size: 12.5px;
+  line-height: 1.58;
+  color: var(--color-ink-muted);
+}
+
+.city-placard-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--hairline);
+}
+
+.city-placard-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--btn-primary-border);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  box-shadow: var(--btn-primary-shadow);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 140ms ease;
+}
+
+.city-placard-link:hover {
+  background: var(--btn-primary-hover);
+  color: var(--btn-primary-ink);
+}
+
+.city-placard-act-btn {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-ink-faint);
+  cursor: pointer;
+}
+
+.city-placard-act-btn:hover {
+  color: var(--color-ink);
+}
+
+/* ── Bottom Hairline LANDMARKS Legend & Architectural Colophon ────────────── */
+.city-footer-bar {
+  position: absolute;
+  z-index: 3;
+  inset: auto clamp(32px, 5vw, 76px) 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.city-landmark-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 4px;
+  pointer-events: auto;
+}
+
+.city-legend-prefix {
+  margin-right: 10px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-faint);
+  user-select: none;
+}
+
+.city-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.city-legend-dot {
+  color: var(--color-ink-faint);
+  font-size: 11px;
+  user-select: none;
+  padding: 0 3px;
+}
+
+.city-legend-btn {
+  appearance: none;
+  padding: 3px 6px;
+  border: 0;
+  border-bottom: 1.5px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease;
+}
+
+.city-legend-btn:hover,
+.city-legend-btn:focus-visible {
+  color: var(--color-ink);
+  border-bottom-color: var(--hairline-strong);
+  outline: none;
+}
+
+.city-legend-btn[aria-pressed="true"] {
+  color: var(--color-ink);
+  font-weight: 600;
+  border-bottom-color: var(--color-accent);
+}
+
+.city-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 20px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  color: var(--color-ink-faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.home-cover-wrap {
+  position: relative;
+  z-index: 1;
+  max-width: 1360px;
+  margin: 0 auto;
+  padding: 0 32px 72px;
+}
+
+/* ── 2-Column Swiss Monograph Ledger ──────────────────────────────────────── */
+#home-directory-section,
+.home-ledger-section,
+.home-ledger-act {
+  scroll-margin-top: calc(var(--reader-header-height, var(--header-height, 44px)) + 16px);
+}
+
+.home-ledger-section {
+  padding-top: 32px;
+}
+
+.home-ledger-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--color-line-strong);
+  margin-bottom: 20px;
+}
+
+.home-ledger-nav-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.home-ledger-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-ledger-graph-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface);
+  box-shadow: var(--inset-elevated);
+  color: var(--color-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    border-color 140ms ease,
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.home-ledger-graph-link:hover {
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-elevated);
+  color: var(--color-ink);
+}
+
+.home-ledger-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 4px);
+  background: transparent;
+  padding: 4px 10px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.home-ledger-tab:hover {
+  color: var(--color-ink);
+  background: var(--color-surface);
+}
+
+.home-ledger-tab.is-active {
+  background: var(--tab-active-bg);
+  color: var(--tab-active-ink);
+  border-color: var(--tab-active-border);
+  box-shadow: var(--tab-active-shadow);
+  font-weight: 600;
+}
+
+.home-ledger-tab.is-active .home-ledger-count {
+  color: var(--tab-active-ink);
+  opacity: 0.72;
+}
+
+.home-ledger-count,
+.home-ledger-act-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-ledger-filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--hairline-strong);
+  background: var(--color-surface-sunken);
+  border-radius: var(--radius-md, 8px);
+  height: 30px;
+  padding: 0 10px;
+  width: 290px;
+  max-width: 100%;
+}
+
+.home-ledger-filter:focus-within {
+  border-color: var(--color-line-strong);
+  background: var(--color-surface);
+}
+
+.home-ledger-filter-icon {
+  color: var(--color-ink-faint);
+  flex-shrink: 0;
+}
+
+.home-ledger-filter input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 12.5px;
+}
+
+.home-ledger-filter input::placeholder {
+  color: var(--color-ink-faint);
+}
+
+.home-ledger-clear {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-faint);
+  padding: 2px;
+  display: inline-flex;
+  cursor: pointer;
+}
+
+.home-ledger-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 48px;
+  row-gap: 2px;
+}
+
+.home-ledger-row {
+  text-decoration: none;
+  padding: 9px 6px;
+  border-radius: var(--radius-sm, 4px);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.home-ledger-row:hover {
+  background: var(--color-surface);
+}
+
+.home-ledger-num {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--color-ink-faint);
+  min-width: 58px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-ledger-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-ledger-dots {
+  flex: 1;
+  border-bottom: 1px dotted var(--hairline-strong);
+  min-width: 14px;
+  transform: translateY(-3px);
+}
+
+.home-ledger-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.home-micro-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm, 4px);
+  border: 1px solid var(--hairline-strong);
+  color: var(--color-ink-muted);
+}
+
+.home-micro-tag.is-caliper {
+  color: var(--color-kv-ink);
+  background: var(--color-kv-soft);
+  border-color: transparent;
+}
+
+.home-micro-tag.is-3d {
+  color: var(--color-token-ink);
+  background: var(--color-token-soft);
+  border-color: transparent;
+}
+
+.home-micro-tag.is-interactive {
+  color: var(--color-comm-ink);
+  background: var(--color-comm-soft);
+  border-color: transparent;
+}
+
+.home-micro-tag.is-param {
+  color: var(--color-weight-ink);
+  background: var(--color-weight-soft);
+  border-color: transparent;
+}
+
+.home-ledger-meta,
+.home-ledger-empty {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--color-ink-muted);
+}
+
+.home-ledger-acts {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+
+.home-ledger-act-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px 20px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.home-ledger-act-title-wrap,
+.home-ledger-act-right {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.home-ledger-act-roman {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--color-ink-faint);
+}
+
+.home-ledger-act-title {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-size: 17px;
+  font-weight: 600;
+  font-synthesis-weight: none;
+  color: var(--color-ink);
+}
+
+.home-ledger-act-blurb {
+  font-size: 12.5px;
+  color: var(--color-ink-muted);
+}
+
+.home-ledger-act-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-ink);
+  text-decoration: none;
+  padding: 2px 8px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--color-surface);
+  box-shadow: var(--inset-elevated);
+  white-space: nowrap;
+}
+
+.home-ledger-act-link:hover {
+  background: var(--color-surface-elevated);
+  border-color: var(--color-line-strong);
+}
+
+.home-ledger-act-link.is-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  border-color: var(--btn-primary-border);
+  box-shadow: var(--btn-primary-shadow);
+  font-weight: 600;
+}
+
+.home-ledger-act-link.is-primary:hover {
+  background: var(--btn-primary-hover);
+  color: var(--btn-primary-ink);
+}
+
+.home-spine-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface);
+  box-shadow: var(--inset-elevated);
+}
+
+.home-spine-banner-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.home-spine-banner-kicker {
+  font-family: var(--font-mono);
+  font-size: var(--journey-text-micro, 12px);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-ink-muted);
+}
+
+.home-spine-banner-lead {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--journey-text-label, 14px);
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-ink);
+}
+
+.home-spine-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ── Widescreen 2K / 4K Scaling (>= 1720px, >= 1800px & >= 2200px) ────────── */
+@media (min-width: 1720px) {
+  .city-intro {
+    max-width: clamp(560px, 34vw, 760px);
+    padding: clamp(32px, 4.5svh, 64px) clamp(28px, 4vw, 64px) clamp(124px, 13svh, 168px)
+      clamp(44px, 5vw, 92px);
+  }
+
+  .home-cover-kicker {
+    font-size: 12.5px;
+    margin-bottom: 20px;
+  }
+
+  .home-cover-title {
+    font-size: clamp(42px, 3.6vw, 76px);
+    margin-bottom: 18px;
+  }
+
+  .home-cover-subtitle {
+    font-size: clamp(16.5px, 1.15vw, 22px);
+    margin-top: 16px;
+  }
+
+  .home-cover-thesis {
+    font-size: clamp(16px, 0.95vw, 18.5px);
+    line-height: 1.76;
+    max-width: 580px;
+    margin-bottom: 28px;
+  }
+
+  .home-btn-primary,
+  .home-btn-hairline {
+    min-height: 44px;
+    font-size: 15px;
+    padding: 0 20px;
+  }
+
+  .home-btn-ghost {
+    min-height: 40px;
+    font-size: 14.5px;
+    padding: 0 12px;
+  }
+
+  .home-cover-acts {
+    max-width: 600px;
+    gap: 12px;
+    margin-top: 28px;
+  }
+
+  .home-act-card {
+    padding: 13px 15px;
+    gap: 5px;
+  }
+
+  .home-act-num {
+    font-size: 11.5px;
+  }
+
+  .home-act-title {
+    font-size: 15px;
+  }
+
+  .home-act-scope {
+    font-size: 12.5px;
+  }
+
+  .city-footer-bar {
+    inset: auto clamp(44px, 5vw, 92px) 22px;
+    gap: 12px;
+  }
+
+  .city-legend-prefix {
+    font-size: 11.5px;
+  }
+
+  .city-legend-btn {
+    font-size: 14px;
+    padding: 4px 8px;
+  }
+
+  .city-footer {
+    font-size: 12.5px;
+    padding-top: 12px;
+  }
+
+  .home-cover-wrap {
+    max-width: clamp(1220px, 82vw, 1820px);
+    padding: 0 44px 88px;
+  }
+
+  .home-ledger-section {
+    padding-top: 40px;
+  }
+
+  .home-ledger-tab {
+    font-size: 15px;
+    padding: 6px 12px;
+  }
+
+  .home-ledger-graph-link {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+
+  .home-ledger-count,
+  .home-ledger-act-count {
+    font-size: 12.5px;
+  }
+
+  .home-ledger-filter {
+    height: 34px;
+    width: 340px;
+    padding: 0 12px;
+  }
+
+  .home-ledger-filter input {
+    font-size: 14px;
+  }
+
+  .home-ledger-grid {
+    column-gap: 60px;
+    row-gap: 4px;
+  }
+
+  .home-ledger-row {
+    padding: 10px 8px;
+    gap: 12px;
+  }
+
+  .home-ledger-num {
+    font-size: 13px;
+    min-width: 66px;
+  }
+
+  .home-ledger-title {
+    font-size: 16.5px;
+  }
+
+  .home-micro-tag {
+    font-size: 11.5px;
+    padding: 2px 6px;
+  }
+
+  .home-ledger-act-roman {
+    font-size: 12.5px;
+  }
+
+  .home-ledger-act-title {
+    font-size: 19.5px;
+  }
+
+  .home-ledger-act-blurb {
+    font-size: 14px;
+  }
+
+  .home-ledger-act-link {
+    font-size: 13.5px;
+    padding: 4px 10px;
+  }
+}
+
+@media (min-width: 1800px) {
+  .city-stage,
+  .city-placard-layer {
+    inset: 0 -2vw 0 15vw;
+  }
+
+  .city-atmosphere {
+    background:
+      linear-gradient(
+        90deg,
+        var(--color-canvas) 0%,
+        var(--color-canvas) 22%,
+        color-mix(in oklab, var(--color-canvas) 92%, transparent) 32%,
+        color-mix(in oklab, var(--color-canvas) 44%, transparent) 42%,
+        transparent 54%,
+        transparent 92%,
+        color-mix(in oklab, var(--color-canvas) 82%, transparent) 97.5%,
+        var(--color-canvas) 100%
+      ),
+      linear-gradient(
+        180deg,
+        color-mix(in oklab, var(--color-canvas) 60%, transparent) 0%,
+        transparent 13%,
+        transparent 76%,
+        color-mix(in oklab, var(--color-canvas) 74%, transparent) 90%,
+        var(--color-canvas) 100%
+      );
+  }
+
+  :root[data-theme="basalt"] .city-atmosphere {
+    background:
+      linear-gradient(
+        90deg,
+        #0f1117 0%,
+        #0f1117 22%,
+        rgba(15, 17, 23, 0.92) 32%,
+        rgba(15, 17, 23, 0.44) 42%,
+        rgba(15, 17, 23, 0) 54%,
+        rgba(15, 17, 23, 0) 91%,
+        rgba(15, 17, 23, 0.82) 97%,
+        #0f1117 100%
+      ),
+      linear-gradient(
+        180deg,
+        rgba(15, 17, 23, 0.62) 0%,
+        rgba(15, 17, 23, 0) 13%,
+        rgba(15, 17, 23, 0) 76%,
+        rgba(15, 17, 23, 0.78) 90%,
+        #0f1117 100%
+      ),
+      radial-gradient(ellipse 72% 76% at 62% 50%, rgba(15, 17, 23, 0) 58%, rgba(15, 17, 23, 0.52) 100%);
+  }
+}
+
+@media (min-width: 2200px) {
+  .home-cover-kicker {
+    font-size: 13.5px;
+  }
+
+  .home-btn-primary,
+  .home-btn-hairline {
+    min-height: 48px;
+    font-size: 16px;
+    padding: 0 22px;
+  }
+
+  .home-btn-ghost {
+    font-size: 15.5px;
+  }
+
+  .home-cover-acts {
+    max-width: 680px;
+    gap: 14px;
+    margin-top: 32px;
+  }
+
+  .home-act-card {
+    padding: 15px 17px;
+  }
+
+  .home-act-num {
+    font-size: 12.5px;
+  }
+
+  .home-act-title {
+    font-size: 16.5px;
+  }
+
+  .home-act-scope {
+    font-size: 13.5px;
+  }
+
+  .city-legend-btn {
+    font-size: 15px;
+  }
+
+  .city-footer {
+    font-size: 13.5px;
+  }
+
+  .home-ledger-tab {
+    font-size: 16px;
+    padding: 7px 14px;
+  }
+
+  .home-ledger-graph-link {
+    height: 36px;
+    padding: 0 14px;
+    font-size: 15px;
+  }
+
+  .home-ledger-filter {
+    height: 38px;
+    width: 380px;
+  }
+
+  .home-ledger-filter input {
+    font-size: 15px;
+  }
+
+  .home-ledger-num {
+    font-size: 14px;
+    min-width: 72px;
+  }
+
+  .home-ledger-title {
+    font-size: 18px;
+  }
+
+  .home-micro-tag {
+    font-size: 12.5px;
+  }
+
+  .home-ledger-act-title {
+    font-size: 21px;
+  }
+
+  .home-ledger-act-blurb {
+    font-size: 15px;
+  }
+}
+
+/* Keep cover uncluttered on short laptop heights */
+@media (max-height: 700px) {
+  .home-cover-acts {
+    display: none;
+  }
+}
+
+/* ── Home Responsive Breakpoints ──────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .city-cover-hero {
+    min-height: 560px;
+  }
+
+  .city-intro {
+    padding: 28px 36px 116px 36px;
+  }
+
+  .city-footer-bar {
+    inset: auto 36px 16px;
+  }
+}
+
+@media (max-width: 960px) {
+  .home-cover-wrap {
+    padding: 0 16px 56px;
+  }
+
+  .home-ledger-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .home-ledger-filter {
+    width: 100%;
+  }
+}
+
+@media (max-width: 760px) {
+  .city-cover-hero {
+    height: auto;
+    min-height: calc(100svh - var(--header-height, 44px));
+    max-height: none;
+  }
+
+  .city-intro {
+    justify-content: flex-start;
+    height: auto;
+    max-width: none;
+    padding: 18px 18px 250px;
+  }
+
+  .home-cover-kicker {
+    margin-bottom: 10px;
+    font-size: 10.5px;
+  }
+
+  .home-cover-title {
+    font-size: 34px;
+    margin-bottom: 10px;
+  }
+
+  .home-cover-subtitle {
+    margin-top: 8px;
+    font-size: 14px;
+  }
+
+  .home-cover-thesis {
+    font-size: 13.5px;
+    line-height: 1.62;
+    margin-bottom: 16px;
+  }
+
+  .home-cover-actions {
+    gap: 8px;
+  }
+
+  .home-btn-primary,
+  .home-btn-hairline,
+  .home-btn-ghost {
+    min-height: 48px;
+  }
+
+  .city-stage,
+  .city-placard-layer {
+    inset: 42% -18% 0 -10%;
+  }
+
+  .city-atmosphere {
+    background: linear-gradient(
+      180deg,
+      var(--color-canvas) 0%,
+      color-mix(in oklab, var(--color-canvas) 95%, transparent) 44%,
+      transparent 62%,
+      transparent 84%,
+      color-mix(in oklab, var(--color-canvas) 80%, transparent) 94%,
+      var(--color-canvas) 100%
+    );
+  }
+
+  :root[data-theme="basalt"] .city-atmosphere {
+    background: linear-gradient(
+      180deg,
+      #0f1117 0%,
+      rgba(15, 17, 23, 0.95) 44%,
+      rgba(15, 17, 23, 0) 62%,
+      rgba(15, 17, 23, 0) 84%,
+      rgba(15, 17, 23, 0.82) 94%,
+      #0f1117 100%
+    );
+  }
+
+  .city-footer-bar {
+    inset: auto 18px 12px;
+    gap: 6px;
+  }
+
+  .home-cover-acts,
+  .city-landmark-legend,
+  .city-interaction-hint,
+  .city-placard-layer {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .city-placard-card {
+    animation: none;
+  }
+}

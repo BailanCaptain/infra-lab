@@ -1,0 +1,14 @@
+mode: native-svg
+id: pp-fig-myths
+caption: >-
+  流水线并行（PP=2）两段双微批节拍泳道：展示 Stage 0 / Stage 1 处理微批 A 与 B 时同微批跨段串行 P2P 交接与气泡开销，以及异微批在拍 1–2 重叠填气泡提吞吐的选型判据。
+size: [900, 260]
+pins:
+  - source: vllm@ced6857a:vllm/distributed/utils.py#L127-L172
+    symbols: [get_pp_indices, VLLM_PP_LAYER_PARTITION]
+  - source: vllm@ced6857a:vllm/model_executor/models/llama.py#L377-L518
+    symbols: [embed_tokens, lm_head, PPMissingLayer]
+  - source: vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/pipeline_parallel.md#L341-L442
+    symbols: [MooncakeConnectorV1, MoeDistributeDispatch, VLLM_PP_LAYER_PARTITION, pp_layer_partition]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2238-L2243
+    symbols: [_decode_pp_size, pp_layer_partition]

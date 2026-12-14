@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 560" width="1160" height="560" role="img" aria-label="RecomputeScheduler 退回 P 节点的四角色协议时序与生成上限帧数扣减规则梯" font-family="var(--font-sans)">
+  <title>一次退回 P 怎样走完：recomputed 空结束帧、代理重拼与 max_tokens 帧数扣减（T2 协议时序）</title>
+  <desc>RecomputeScheduler, _finish_recomputed_request, recomputed_reqs, reassign_instances</desc>
+  <defs>
+    <marker id="rs2-arr-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L9 5L0 8.5z" fill="#c78300"/></marker>
+    <marker id="rs2-arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L9 5L0 8.5z" fill="#087f73"/></marker>
+    <marker id="rs2-arr-i" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L9 5L0 8.5z" fill="#4c65b6"/></marker>
+  </defs>
+
+  <!-- Title & Subtitle -->
+  <text x="16" y="28" font-size="16.5" font-weight="700" fill="#17211f">退回 P 完整协议回路（示意：原问题 p0–p3，已出 y0, y1，原上限 max_tokens = 10）</text>
+  <text x="1144" y="28" text-anchor="end" font-size="12.5" fill="#66716d">左栏：帧数扣减算例与边界速查 · 右栏：四角色流式续接时序</text>
+
+  <!-- ==================== LEFT PANEL: FORMULA & BOUNDARY LADDER (x=16..404) ==================== -->
+  <rect x="16" y="44" width="388" height="500" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="16" y="44" width="388" height="30" rx="9" fill="#ece9df"/>
+  <rect x="16" y="62" width="388" height="12" fill="#ece9df"/>
+  <line x1="16" y1="74" x2="404" y2="74" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="30" y="64" font-size="13.5" font-weight="700" fill="#17211f">(a) 帧数扣减核算与代理续接边界</text>
+
+  <!-- Card 1: Frame Counter Visual -->
+  <rect x="28" y="88" width="364" height="176" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="42" y="112" font-size="13.5" font-weight="700" fill="#3a4f93">生成上限为何加回 retry_count</text>
+  <text x="42" y="133" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#17211f">max_tokens' = 10 − 3 + 1 = 8</text>
+
+  <!-- 3 frame chips -->
+  <rect x="42" y="148" width="90" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="87" y="167" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">帧 1：y0</text>
+  <rect x="138" y="148" width="90" height="28" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="183" y="167" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">帧 2：y1</text>
+  <rect x="234" y="148" width="144" height="28" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="306" y="167" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">帧 3：空结束帧</text>
+
+  <text x="42" y="198" font-size="12.5" font-weight="700" fill="#3a4f93">共收 3 帧 → +retry_count 抵消 1 个空结束帧</text>
+  <text x="42" y="222" font-size="12.5" fill="#4d5652">• 陷阱 1：首帧仅含角色会多扣 1 词</text>
+  <text x="42" y="244" font-size="12.5" fill="#4d5652">• 陷阱 2：投机一帧多 token 会少扣</text>
+
+  <!-- Card 2: Three Common Pitfalls -->
+  <rect x="28" y="278" width="364" height="196" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="42" y="302" font-size="13.5" font-weight="700" fill="#8f3229">代理续接的三条常见边界</text>
+
+  <text x="42" y="328" font-size="12.5" font-weight="700" fill="#17211f">1. 直连 D 无代理</text>
+  <text x="42" y="348" font-size="12" fill="#4d5652">回答被截断却报 finish_reason=stop（误判完结）</text>
+
+  <text x="42" y="378" font-size="12.5" font-weight="700" fill="#17211f">2. 文本重拼须防多轮串位</text>
+  <text x="42" y="398" font-size="12" fill="#4d5652">示例代理按文本拼进 messages[0]，多轮或系统提示需定制</text>
+
+  <text x="42" y="428" font-size="12.5" font-weight="700" fill="#8f3229">3. 重试无次数封顶</text>
+  <text x="42" y="448" font-size="12" fill="#8f3229">外层 while retry 无上限；每次均从最初问题重拼</text>
+
+  <!-- Legend Strip inside Left Panel -->
+  <line x1="28" y1="490" x2="392" y2="490" stroke="#d8d8cf" stroke-width="1"/>
+  <line x1="30" y1="516" x2="56" y2="516" stroke="#087f73" stroke-width="2" marker-end="url(#rs2-arr-t)"/>
+  <text x="64" y="520" font-size="12" fill="#065f56">正常流式帧</text>
+  <line x1="148" y1="516" x2="174" y2="516" stroke="#c78300" stroke-width="2.2" marker-end="url(#rs2-arr-a)"/>
+  <text x="182" y="520" font-size="12" fill="#936300">recomputed 退回</text>
+  <line x1="292" y1="516" x2="318" y2="516" stroke="#4c65b6" stroke-width="2" marker-end="url(#rs2-arr-i)"/>
+  <text x="326" y="520" font-size="12" fill="#3a4f93">重拼重投</text>
+
+  <!-- ==================== RIGHT PANEL: 4-ACTOR T2 SEQUENCE (x=420..1144) ==================== -->
+  <rect x="420" y="44" width="724" height="500" rx="9" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+  <rect x="420" y="44" width="724" height="30" rx="9" fill="#ece9df"/>
+  <rect x="420" y="62" width="724" height="12" fill="#ece9df"/>
+  <line x1="420" y1="74" x2="1144" y2="74" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="434" y="64" font-size="13.5" font-weight="700" fill="#17211f">(b) 四角色退回 P 与流式续接协议时序（reassign_instances）</text>
+
+  <!-- 4 Actor Headers (y=86..132) -->
+  <rect x="432" y="86" width="114" height="46" rx="7" fill="#ece9df" stroke="#66716d" stroke-width="1.5"/>
+  <text x="489" y="106" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">客户端流</text>
+  <text x="489" y="124" text-anchor="middle" font-size="12" fill="#4d5652">同一条流式连接</text>
+
+  <rect x="572" y="86" width="152" height="46" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="648" y="106" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">负载均衡代理 Proxy</text>
+  <text x="648" y="124" text-anchor="middle" font-size="12" fill="#4d5652">拦截帧 · 重拼重投</text>
+
+  <rect x="836" y="86" width="144" height="46" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="908" y="106" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">原 D1（块池已满）</text>
+  <text x="908" y="124" text-anchor="middle" font-size="12" fill="#4d5652">recomputed_reqs</text>
+
+  <rect x="996" y="86" width="136" height="46" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="1064" y="106" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">新 P2 → 新 D2</text>
+  <text x="1064" y="124" text-anchor="middle" font-size="12" fill="#4d5652">重算并接续解码</text>
+
+  <!-- Lifelines -->
+  <g stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="5 5">
+    <line x1="489" y1="132" x2="489" y2="532"/>
+    <line x1="648" y1="132" x2="648" y2="532"/>
+    <line x1="908" y1="132" x2="908" y2="532"/>
+    <line x1="1064" y1="132" x2="1064" y2="532"/>
+  </g>
+
+  <!-- Phase 1 Band: Normal Stream y0, y1 (y=144..220) -->
+  <rect x="428" y="144" width="708" height="76" rx="6" fill="#ddf4ef" fill-opacity="0.42" stroke="#087f73" stroke-opacity="0.4" stroke-width="1"/>
+  <text x="438" y="164" font-size="12.5" font-weight="700" fill="#065f56">① 原 D1 正常流式解码并经代理转发 y0、y1（累计 2 帧）</text>
+
+  <rect x="902" y="176" width="12" height="32" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <rect x="642" y="176" width="12" height="32" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+
+  <line x1="902" y1="194" x2="658" y2="194" stroke="#087f73" stroke-width="2" marker-end="url(#rs2-arr-t)"/>
+  <text x="780" y="186" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">吐出 y0、y1（2 帧）</text>
+  <line x1="642" y1="194" x2="495" y2="194" stroke="#087f73" stroke-width="2" marker-end="url(#rs2-arr-t)"/>
+  <text x="568" y="186" text-anchor="middle" font-size="12.5" fill="#065f56">转发 y0, y1</text>
+
+  <!-- Phase 2 Band: D1 Exhaustion & Empty STOP recomputed Frame (y=230..324) -->
+  <rect x="428" y="230" width="708" height="94" rx="6" fill="#fff0e9" fill-opacity="0.52" stroke="#b54237" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="438" y="250" font-size="12.5" font-weight="700" fill="#8f3229">② 原 D1 块池耗尽：还块并下发空结束帧（不向客户端断流）</text>
+
+  <rect x="902" y="262" width="12" height="52" rx="2" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="642" y="268" width="12" height="46" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+
+  <line x1="902" y1="280" x2="658" y2="280" stroke="#c78300" stroke-width="2.4" marker-end="url(#rs2-arr-a)"/>
+  <text x="780" y="272" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">还块 + 发空结束帧（第 3 帧）</text>
+  <rect x="664" y="288" width="232" height="26" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+  <text x="780" y="305.5" text-anchor="middle" font-size="12" font-family="var(--font-mono)" font-weight="700" fill="#8f3229">STOP · stop_reason=&quot;recomputed&quot;</text>
+
+  <rect x="502" y="270" width="132" height="40" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
+  <text x="568" y="287" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">客户端流保持开启</text>
+  <text x="568" y="304" text-anchor="middle" font-size="12" fill="#66716d">代理吞下此空帧</text>
+
+  <!-- Phase 3 Band: Proxy Rebuilds & Re-dispatches (y=334..424) -->
+  <rect x="428" y="334" width="708" height="90" rx="6" fill="#e8edff" fill-opacity="0.52" stroke="#4c65b6" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="438" y="354" font-size="12.5" font-weight="700" fill="#3a4f93">③ 代理重拼上下文并扣减生成上限 → 重投新 P2 / 新 D2</text>
+
+  <rect x="642" y="366" width="12" height="44" rx="2" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="1058" y="376" width="12" height="36" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+
+  <line x1="654" y1="394" x2="1054" y2="394" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#rs2-arr-i)"/>
+  <rect x="694" y="366" width="320" height="22" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="854" y="381" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">重拼 [p0..p3 + y0, y1]，max_tokens' = 8 → P2 / D2</text>
+  <text x="854" y="413" text-anchor="middle" font-size="12" fill="#4d5652">P2 重算 Prefill（无前缀命中时全段）→ 传 KV 给新 D2</text>
+
+  <!-- Phase 4 Band: New D2 Resumes Stream (y=434..526) -->
+  <rect x="428" y="434" width="708" height="92" rx="6" fill="#ddf4ef" fill-opacity="0.52" stroke="#087f73" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="438" y="454" font-size="12.5" font-weight="700" fill="#065f56">④ 新 D2 接续输出 y2, y3…（同一条外部流短暂停顿后继续）</text>
+
+  <rect x="1058" y="466" width="12" height="44" rx="2" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="642" y="466" width="12" height="44" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+
+  <line x1="1058" y1="490" x2="658" y2="490" stroke="#087f73" stroke-width="2.2" marker-end="url(#rs2-arr-t)"/>
+  <text x="858" y="481" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">接续生成 y2, y3…（最多再吐 8 词）</text>
+  <line x1="642" y1="490" x2="495" y2="490" stroke="#087f73" stroke-width="2.2" marker-end="url(#rs2-arr-t)"/>
+  <text x="568" y="481" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">沿原流续推给用户</text>
+</svg>

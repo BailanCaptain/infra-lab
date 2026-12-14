@@ -1,0 +1,10 @@
+mode: native-svg
+id: cluster-infra-plate-datacenter
+caption: >-
+  现代大规模推理集群机房物理空间解剖：左侧 42U 算力机柜承载多台 AI 服务器与机顶 ToR 交换机，中央经物理隔离的 Rail Leaf / Spine RDMA 参数网与前端业务网向外互联，右侧对接并行条带存储（如 Lustre / 3FS）、单网关 NAS 与冷源对象存储。
+size: [900, 645]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/device_communicators/npu_communicator.py#L40-L54
+    symbols: [NPUCommunicator]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L99-L130
+    symbols: [AscendStoreConnector]

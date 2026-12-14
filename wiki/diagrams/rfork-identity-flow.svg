@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" width="900" height="430" role="img" aria-label="新实例 B 的每张卡按上游 main（9228f19e）顺序先建会话与算配置指纹，再搭空模型并按需完成布局转换，随后登记本卡空显存并绑定张量结构摘要合成身份配对键（seed_key），最后才带这把钥匙向协调器（Planner）申请防误删租约。建会话时若缺三项必填配置或严格参数非法，直接抛配置错误中止启动、不走回退；若是并行组未初始化、指纹冲突或登记显存失败，则先清理并退回硬盘默认加载（会话未建时回退后不当源实例）。向协调器查询有三种结果：借到租约就去拉清单直读；回 404 表示暂无可用源或名额已满；网络异常、状态码非法或响应头校验失败是没问成，后两种同样走回退读盘并在条件满足后登记成新源实例。">
+  <title>新实例 B 的每张卡按上游 main（9228f19e）顺序先建会话与算配置指纹，再搭空模型并按需完成布局转换，随后登记本卡空显存并绑定张量结构摘要合成身份配对键（seed_key），最后才带这把钥匙向协调器（Planner）申请防误删租约。建会话时若缺三项必填配置或严格参数非法，直接抛配置错误中止启动、不走回退；若是并行组未初始化、指纹冲突或登记显存失败，则先清理并退回硬盘默认加载（会话未建时回退后不当源实例）。向协调器查询有三种结果：借到租约就去拉清单直读；回 404 表示暂无可用源或名额已满；网络异常、状态码非法或响应头校验失败是没问成，后两种同样走回退读盘并在条件满足后登记成新源实例。</title>
+  <defs><marker id="rfork-identity-flow-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="rfork-identity-flow-ah-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-danger, #b54237)"/></marker><marker id="rfork-identity-flow-ah-weight" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-weight, #c78300)"/></marker></defs>
+  <path d="M216 65 L242 65" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#rfork-identity-flow-ah-control)"/>
+  <path d="M414 65 L440 65" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#rfork-identity-flow-ah-control)"/>
+  <path d="M642 65 L668 65" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#rfork-identity-flow-ah-control)"/>
+  <path d="M86 94 L86 186" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" marker-end="url(#rfork-identity-flow-ah-danger)"/>
+  <path d="M176 94 L176 126 L286 126 L286 186" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-identity-flow-ah-danger)"/>
+  <path d="M541 94 L541 126 L360 126 L360 186" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-identity-flow-ah-danger)"/>
+  <path d="M811 94 L811 186" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#rfork-identity-flow-ah-control)"/>
+  <path d="M760 94 L760 148 L656 148 L656 186" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#rfork-identity-flow-ah-control)"/>
+  <path d="M760 148 L500 148 L500 186" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-identity-flow-ah-danger)"/>
+  <path d="M118 246 L118 322" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" marker-end="url(#rfork-identity-flow-ah-danger)"/>
+  <path d="M323 246 L323 322" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-identity-flow-ah-danger)"/>
+  <path d="M500 246 L500 322" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" stroke-dasharray="7 5" marker-end="url(#rfork-identity-flow-ah-danger)"/>
+  <path d="M656 246 L656 322" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#rfork-identity-flow-ah-control)"/>
+  <path d="M811 246 L811 322" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#rfork-identity-flow-ah-weight)"/>
+  <rect x="20" y="36" width="196" height="58" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="118" y="61" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">建会话 · 算配置指纹</text>
+  <text x="118" y="80" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">验三项必填 · 分片 · 指纹</text>
+  <rect x="242" y="36" width="172" height="58" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="328" y="61" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">搭空模型与布局</text>
+  <text x="328" y="80" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">先开空位 · 按需后处理</text>
+  <rect x="440" y="36" width="202" height="58" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="541" y="61" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">登记显存 · 算配对键</text>
+  <text x="541" y="80" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">绑结构摘要 → 合成钥匙</text>
+  <rect x="668" y="36" width="212" height="58" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="774" y="61" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">向协调器申请租约</text>
+  <text x="774" y="80" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">只带这把 64 位配对键</text>
+  <rect x="20" y="186" width="196" height="60" rx="8" fill="var(--color-danger-soft, #fbe5e2)" stroke="var(--color-danger, #b54237)" stroke-width="1.4"/>
+  <text x="118" y="212" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">缺必填或非法配置</text>
+  <text x="118" y="231" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">直接抛配置错误中止</text>
+  <rect x="232" y="186" width="182" height="60" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="323" y="212" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">会话或登记报错</text>
+  <text x="323" y="231" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">并行组未建 · 登记失败</text>
+  <rect x="430" y="186" width="140" height="60" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="500" y="212" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">没问成</text>
+  <text x="500" y="231" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">网络 · 异常响应</text>
+  <rect x="586" y="186" width="140" height="60" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="656" y="212" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">协调器说没有</text>
+  <text x="656" y="231" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">404：无源或满额</text>
+  <rect x="742" y="186" width="138" height="60" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="811" y="212" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">借到：拿租约</text>
+  <text x="811" y="231" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">地址与租约齐全</text>
+  <rect x="20" y="322" width="196" height="58" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-danger, #b54237)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="118" y="347" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">直接中止启动</text>
+  <text x="118" y="366" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">不静默退回硬盘加载</text>
+  <rect x="232" y="322" width="494" height="58" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-control, #66716d)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="479" y="347" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">先清理，再改从硬盘加载（启动不停）</text>
+  <text x="479" y="366" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">会话未建不当源；登记失败或未借到回退后可当源</text>
+  <rect x="742" y="322" width="138" height="58" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="811" y="347" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">按地址直读权重</text>
+  <text x="811" y="366" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">先取并核五门清单</text>
+  <text x="128" y="288" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229">抛错中止</text>
+  <text x="332" y="288" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229">打传输失败告警</text>
+  <text x="578" y="288" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">同打「未借到源实例」</text>
+  <text x="450" y="410" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">缺必填配置直接中止；仅可恢复错误与未借到走清理后硬盘加载</text>
+</svg>

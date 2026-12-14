@@ -1,0 +1,54 @@
+pageId: moe-comm-dispatch
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四族昇腾硬件画像（HardwareProfile）与动态 mc2_tokens_capacity 选路骨架在四版本间保持稳定；主要演进集中在 v0.32.0rc 修复 A5 分支 ep_world_size 剔除 PP 维度并将第一代模型执行器（MRV1）迁至 worker/v1/ 兼容路径，以及 v0.34.0 起物理移除 MRV1 并新增 enable_fused_mc2=3（MegaMoe 融合共享专家）。
+matrix:
+  - aspect: 硬件画像路由与 A5 `ep_world_size` 计算
+    cells:
+      releases/v0.30.0: "`HardwareProfile` + 四套 `MoECommPolicy` 策略表；A5 选路器仍直接使用 `world_size_across_dp` [C1]"
+      releases/v0.32.0rc: "修复 A5 选路器，将 `world_size_across_dp` 除以 `pipeline_parallel_size` 得到真实 `ep_world_size` [C4]"
+      releases/v0.34.0: "延续 A5 `world_size_across_dp // pipeline_parallel_size` 修复与四族策略表"
+      main: "同 `v0.34.0`，延续四族硬件策略与 A5 `ep_world_size` 计算"
+  - aspect: "`enable_fused_mc2` 档位与 MegaMoe 共享专家融合"
+    cells:
+      releases/v0.30.0: "支持 `0`（关）、`1`（旧 `dispatch_ffn_combine`）、`2`（探测 `cann_ops_transformer` 启用 `CANN MegaMoe`，归一化为 `1`）[C2]"
+      releases/v0.32.0rc: "延续 `0 / 1 / 2` 三档语义与模型/量化门控"
+      releases/v0.34.0: "**新增 `enable_fused_mc2=3`**（MegaMoe 融合共享专家，派生 `megamoe_shared_expert_fusion=True`）；缺 `cann_ops_transformer`（非 `MiniMaxM3`）打印一次告警并退回关闭 MegaMoe 与共享专家融合，而不兼容硬件（非 A5 MXFP / 非 A3 INT8，如 A2）或潜维 MoE（如 Kimi K3）直接抛 `NotImplementedError` [C6]"
+      main: "延续 `0 / 1 / 2 / 3` 四档语义与共享专家融合硬校验 [C8]"
+  - aspect: 冷启动 `mc2_tokens_capacity` 显存摸底路径
+    cells:
+      releases/v0.30.0: "`model_runner_v1.py` 与 `worker/v2/model_runner.py` 并存，均在 `max_num_tokens > mc2_tokens_capacity` 且门槛走 `MC2/FUSED_MC2` 时补跑摸底 [C3]"
+      releases/v0.32.0rc: "默认切至 MRV2，但 MRV1 仍迁留于 `worker/v1/model_runner.py` 兼容路径并继续执行该额外摸底 [C5]"
+      releases/v0.34.0: "物理删除 `worker/v1/`，仅由 `worker/v2/model_runner.py` 统一执行额外 `mc2_tokens_capacity` 摸底 [C7]"
+      main: "同 `v0.34.0`，由 `worker/v2/model_runner.py` 统一执行"
+  - aspect: "`WeightSwitchMixin` 运行期权重重切分"
+    cells:
+      releases/v0.30.0: "新增 `weight_switch/{linear,o_proj}.py`，支持 `gather/repeat` 双规约、跨层共享 `pool` 与 `tensor.set_` 零拷贝切换"
+      releases/v0.32.0rc: "完整保留并延续 `OProjWeightSwitchMixin` 接入"
+      releases/v0.34.0: "完整保留，继续支持量化线性层与 PCP 权重二次切分"
+      main: "完整保留并继续支持量化线性层接入"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，若在昇腾 950（`A5`）上同时开启流水线并行（`PP > 1`），`select_moe_comm_method` 已按 `world_size_across_dp // pipeline_parallel_size` 计算真实 `ep_world_size`，避免 PP 维度干扰小集群 `ALLGATHER / ALLTOALL` 启发式分流。
+  - 从 `v0.30.0 / v0.32.0rc` 升级至 `v0.34.0+` 后，开启 `enable_fused_mc2=3`（MegaMoe 融合共享专家）在非 `A5 MXFP / A3 INT8` 硬件（如 Atlas A2）或带 `routed_expert_hidden_size` 的潜维 MoE 模型（如 Kimi K3）上会立即抛 `NotImplementedError` 失败退出；而普通模型若仅缺 `cann_ops_transformer`，则会通过 `logger.warning_once` 告警并退回关闭 MegaMoe 与共享专家融合。
+  - 历史双机 16 卡固定 128 门槛与场景 M 的 `MC2 → AllGather` 113 倍载荷跃升账本详见 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L350-L372"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L660-L672"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L730-L750"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_forward_context.py#L375-L400"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L4654-L4662"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L780-L1145"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L905-L925"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L780-L1145"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

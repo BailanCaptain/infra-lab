@@ -1,0 +1,33 @@
+mode: native-svg
+id: device-memory-specimen-host-vs-hbm
+caption: >-
+  主机内存（Host DRAM）与昇腾设备显存（NPU HBM）七层架构及 910B3 双标尺蓝图（v0.30.0 主基线）：上区展示 Host DRAM 与 NPU HBM 双账隔离、启动一次 H2D / 跨 PCIe UVA 通道与 NPUCachingAllocator（reserved vs allocated、expandable_segments:True）；中区以 1 GiB = 17 px 同比例对比两条 64 GiB 显存条——上条为单卡 64 GiB Qwen3-8B BF16（u=0.92）教学示意切分，下条为 Ascend 910B3 TP=4 Qwen3-8B（u=0.85）真机实测七层切分（3.04 GiB 底层预留、0.43~0.44 GiB non_torch、3.84 GiB 权重、0.18 GiB 激活、47.35 GiB KV 池与 9.15 GiB 预算外余量中的 3.10 GiB ACLGraph 图显存）；底部横切汇总 non_torch 跨卡跳变、VLLM_LOGGING_LEVEL=DEBUG 日志税、分配器与 UVA 门禁及四版本预算演进。
+size: [1160, 836]
+pins:
+  - source: 'vllm@ced6857a:vllm/config/cache.py#L103-L115'
+    symbols:
+      - gpu_memory_utilization
+  - source: 'vllm@ced6857a:vllm/utils/mem_utils.py#L288-L307'
+    symbols:
+      - non_torch_increase
+      - torch_peak_increase
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L558-L635'
+    symbols:
+      - determine_available_memory
+      - _apply_kvpp_memory_budget
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L762-L778'
+    symbols:
+      - log_memory_stats
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1445-L1464'
+    symbols:
+      - _set_pytorch_npu_alloc_env
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L375-L388'
+    symbols:
+      - _disable_expandable_segments
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/worker/patch_v2/patch_uva.py#L29-L55'
+    symbols:
+      - check_triton_ascend_version_valid
+      - is_uva_available
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L840-L860'
+    symbols:
+      - _scale_kv_cache_memory_for_multi_group

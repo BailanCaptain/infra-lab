@@ -1,0 +1,53 @@
+pageId: fine-grained-tp
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  v0.30.0 提供 4 个默认值为 0 的细粒度 TP 字段并新增 oproj/mlp 六道硬前提与图捕获尺寸守卫；v0.32.0rc 将 4 个字段默认值统一改为 1；v0.34.0 与 main 扩展至 7 个字段（新增 shared_expert、qkv_iproj、gproj）并收敛为统一的 requires_graph 守卫。
+matrix:
+  - aspect: "配置字段数与默认值"
+    cells:
+      releases/v0.30.0: "4 个字段（`oproj` / `lmhead` / `embedding` / `mlp`），默认值均为 `0`，显式拒绝负值 [C1]"
+      releases/v0.32.0rc: "延续 4 个字段，**默认值全部由 `0` 改为 `1`**（表示不跨 DP 切分） [C3]"
+      releases/v0.34.0: "扩展为 **7 个字段**（新增 `shared_expert_tensor_parallel_size`、`qkv_iproj_tensor_parallel_size`、`gproj_tensor_parallel_size`），默认值全为 `1` [C5]"
+      main: "同 `v0.34.0`，7 个字段默认均为 `1` [C7]"
+  - aspect: "图模式绑定与重算 / 卸载前提"
+    cells:
+      releases/v0.30.0: "`oproj/mlp > 1` 要求 `TP=1`、`PCP=1`、非 `NONE` 图模式、D 节点（`kv_consumer`）、`recompute_scheduler_enable=true` 与 `PreemptOffloadConnector`；`embedding` 不再绑重算 [C1][C2]"
+      releases/v0.32.0rc: "延续 `v0.30.0` 六道前提与 `PreemptOffloadConnector` 强校验 [C4]"
+      releases/v0.34.0: "收敛为 `requires_graph(vc)` 统一判定，同时覆盖 `oproj`、`mlp`、`shared_expert` 与 Kimi KDA（核增量注意力）投影；新增解码上下文并行 `DCP=1`、`PP=1` 与共享专家禁 LoRA 校验 [C5][C6]"
+      main: "同 `v0.34.0` 统一图前提与 `PreemptOffloadConnector` 校验"
+  - aspect: "图捕获尺寸不足的静默关闭守卫"
+    cells:
+      releases/v0.30.0: "当 `max_cudagraph_capture_size < max_step` 时告警并静默将 `oproj / mlp` 清零为 `0` 防死锁 [C1]"
+      releases/v0.32.0rc: "同一步宽判据，告警并静默重置为 `1` [C3]"
+      releases/v0.34.0: "同一步宽判据，告警并重置图依赖细粒度 TP 字段为 `1`"
+      main: "同 `v0.34.0`"
+  - aspect: "`lm_head` 送回原语"
+    cells:
+      releases/v0.30.0: "采用单次 `dist.all_to_all_single`（行数须整除组大小）；已移除旧版按段采样 `enable_reduce_sample`"
+      releases/v0.32.0rc: "延续 `all_to_all_single`"
+      releases/v0.34.0: "延续 `all_to_all_single`"
+      main: "延续 `all_to_all_single`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，字段默认值由 `0` 变为 `1`，脚本若用 `== 0` 判断“未开启细粒度 TP”需同步改为 `<= 1`。
+  - `v0.34.0+` 新增 `shared_expert_tensor_parallel_size`（仅限含共享专家的 MoE 模型且禁 LoRA 与 `enable_shared_expert_dp`）、`qkv_iproj_tensor_parallel_size`（限 GLM-5.3-Flash / Kimi-K3.1）与 `gproj_tensor_parallel_size`（限 Kimi K3.1 Pro）。
+  - 历史大 `TP8` 小 `DP2` 双机反例（硬开细粒度 TP 令 `lm_head` 每卡权重由 `151.25 MiB` 反涨至 `605 MiB` 且跨机通信）已归档至 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#高阶并行耦合边界sp细粒度-tppp-段间交接与-dcp-与-kvpp)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1322-L1432"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1148-L1160"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1320-L1430"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1298-L1312"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1455-L1575"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1486-L1500"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1455-L1575"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

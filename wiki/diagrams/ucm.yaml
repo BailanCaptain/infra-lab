@@ -1,0 +1,8 @@
+mode: native-svg
+id: ucm
+caption: >-
+  PD 分离时 UCM 的两种部署拓扑与 64 MiB 状态交接账：左支集中式 PD 中 P、D 两端共用同一份配置挂载 UCMConnector，共享存储充当交接点（写 64 MiB + 读 64 MiB 共 2 趟 128 MiB，代理先后转发不保证写完回执，未命中与保留尾部由 D 重算）；右支 P2P PD 中当次请求状态由 MooncakeConnectorV1 从 P 直传 D（1 趟 64 MiB，D 只挂 Mooncake），P 侧通过多连接器组合同时挂载 UCM 专门负责跨请求前缀复用。
+size: [900, 500]
+pins:
+  - source: vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/ucm_deployment.md#L202-L330
+    symbols: [MooncakeConnectorV1, UCMConnector]

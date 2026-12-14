@@ -1,0 +1,10 @@
+mode: native-svg
+id: roofline-plate-millstone-straw-hopper
+caption: >-
+  Roofline 带宽墙与算力墙机制图：合批不会把 HBM 显存带宽变宽，而是在同一条 1.6 TB/s 通道下把“搬一次完整权重”的开销摊给更多位置（M=1 → 16 → 256），把算术强度推过拐点 200 FLOP/B，从左坡访存受限推上右侧 320 TFLOP/s 算力屋顶。
+size: [900, 633]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/metrics/perf.py#L1740-L1835'
+    symbols: [PerfMetricsProm, avg_tflops_per_gpu, avg_gbps_per_gpu]
+  - source: 'vllm@ced6857a:vllm/v1/metrics/stats.py#L497-L563'
+    symbols: [inter_token_latencies_iter, mean_time_per_output_token]

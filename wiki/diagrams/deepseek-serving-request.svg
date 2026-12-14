@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 630" width="820" height="630" role="img" aria-label="同一条带图请求的接力示意。E 把图片变成数值，P 接收文字编号和图片特征，D 接收 P 准备的历史以及请求设置与进度，继续生成。编号、特征格与历史块只示意数据对象，不代表真实模型形状；跨轮保存的位置在正文存储一节说明。">
+  <title>同一条带图请求的接力示意。E 把图片变成数值，P 接收文字编号和图片特征，D 接收 P 准备的历史以及请求设置与进度，继续生成。编号、特征格与历史块只示意数据对象，不代表真实模型形状；跨轮保存的位置在正文存储一节说明。</title>
+  <defs><marker id="deepseek-serving-request-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker><marker id="deepseek-serving-request-ah-kv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-kv, #4c65b6)"/></marker><marker id="deepseek-serving-request-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker></defs>
+  <path d="M140 90 L230 90" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#deepseek-serving-request-ah-token)"/>
+  <path d="M430 90 L530 90" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#deepseek-serving-request-ah-token)"/>
+  <path d="M620 108 L620 195 L450 195 L450 235" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#deepseek-serving-request-ah-token)"/>
+  <path d="M215 193 L280 193 L280 265 L340 265" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#deepseek-serving-request-ah-token)"/>
+  <path d="M450 295 L450 340" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#deepseek-serving-request-ah-kv)"/>
+  <path d="M450 376 L450 435" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#deepseek-serving-request-ah-kv)"/>
+  <path d="M550 265 L740 265 L740 465 L550 465" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#deepseek-serving-request-ah-control)"/>
+  <path d="M425 495 L425 545" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#deepseek-serving-request-ah-token)"/>
+  <rect x="70" y="60" width="30" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <rect x="100" y="60" width="30" height="30" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <rect x="70" y="90" width="30" height="30" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <rect x="100" y="90" width="30" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <path d="M100 60v60M70 90h60" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="70" y="60" width="60" height="60" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="540" y="72" width="40" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="560" y="94.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">…</text>
+  <rect x="580" y="72" width="40" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="600" y="94.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">…</text>
+  <rect x="620" y="72" width="40" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="640" y="94.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">…</text>
+  <rect x="660" y="72" width="40" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="680" y="94.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">…</text>
+  <path d="M580 72v36M620 72v36M660 72v36" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="540" y="72" width="160" height="36" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="70" y="175" width="45" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="92.5" y="197.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">11</text>
+  <rect x="115" y="175" width="45" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="137.5" y="197.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">23</text>
+  <rect x="160" y="175" width="45" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="182.5" y="197.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">7</text>
+  <path d="M115 175v36M160 175v36" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="70" y="175" width="135" height="36" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="350" y="340" width="50" height="36" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="375" y="362.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">块</text>
+  <rect x="400" y="340" width="50" height="36" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="425" y="362.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">块</text>
+  <rect x="450" y="340" width="50" height="36" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="475" y="362.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">块</text>
+  <rect x="500" y="340" width="50" height="36" fill="var(--color-kv-soft, #e8edff)"/>
+  <text x="525" y="362.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">…</text>
+  <path d="M400 340v36M450 340v36M500 340v36" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="350" y="340" width="200" height="36" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="350" y="545" width="50" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="375" y="567.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">41</text>
+  <rect x="400" y="545" width="50" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="425" y="567.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">52</text>
+  <rect x="450" y="545" width="50" height="36" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="475" y="567.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">…</text>
+  <path d="M400 545v36M450 545v36" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="350" y="545" width="150" height="36" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="240" y="60" width="180" height="60" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="330" y="95" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E：图片编码</text>
+  <rect x="350" y="235" width="200" height="60" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="450" y="270" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">P：处理已有输入</text>
+  <rect x="350" y="435" width="200" height="60" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="450" y="470" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">D：继续生成</text>
+  <text x="100" y="40" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">说明书图片</text>
+  <text x="620" y="50" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">图片特征：一组数</text>
+  <text x="138" y="156" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">入口准备的文字编号</text>
+  <text x="325" y="310" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="end" font-style="italic">第 3–5 站</text>
+  <text x="435" y="325" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="#3a4f93" text-anchor="end">已算好的历史</text>
+  <text x="470" y="410" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="#3a4f93">交接给 D</text>
+  <text x="720" y="340" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">同时交接</text>
+  <text x="720" y="367" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">生成设置</text>
+  <text x="720" y="394" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">当前进度</text>
+  <text x="445" y="526" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="#065f56">逐步选出的编号</text>
+  <text x="425" y="611" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">第 6–7 站：编号还原成文字，返回给用户</text>
+</svg>

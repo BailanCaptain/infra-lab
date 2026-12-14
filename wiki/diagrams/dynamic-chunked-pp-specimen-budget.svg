@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 450" width="900" height="450" role="img" aria-label="校准曲线与两条请求的动态块长预测" font-family="var(--font-sans)">
+  <title>同一步内目标耗时相同，历史越长，理想块长越短</title>
+  <desc>关联源码符号：fit_chunk, nnls, quadratic_chunk_a, ProfilingChunkScheduler, ProfilingChunkAsyncScheduler</desc>
+  <defs>
+    <marker id="cppc-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <!-- SECTION 1: Calibration Lifecycle -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">一、开机试跑后，在线校准的两项工作都完成才停计时（v0.30.0 默认设置）</text>
+  <line x1="14" y1="36" x2="886" y2="36" stroke="#b8bcb5" stroke-width="1.4"/>
+
+  <g stroke-width="1.5">
+    <rect x="16" y="50" width="194" height="106" rx="8" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="236" y="50" width="194" height="106" rx="8" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="456" y="50" width="206" height="106" rx="8" fill="#f7e7f2" stroke="#9a4b86"/>
+    <rect x="688" y="50" width="196" height="106" rx="8" fill="#ddf4ef" stroke="#087f73"/>
+  </g>
+  <path d="M 210 103 L 230 103" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#cppc-teal)"/>
+  <path d="M437 103H449 M443 97V109" stroke="#66716d" stroke-width="2"/>
+  <path d="M 662 103 L 682 103" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#cppc-teal)"/>
+
+  <g font-size="14.5" font-weight="700" text-anchor="middle">
+    <text x="113" y="75" fill="#3a4f93">① 开机试跑（冷启动）</text>
+    <text x="333" y="75" fill="#936300">②a 确定目标耗时 τ</text>
+    <text x="559" y="75" fill="#7a3a6a">②b 拟合带历史的曲线</text>
+    <text x="786" y="75" fill="#065f56">③ 关闭同步计时</text>
+  </g>
+  <g font-size="13.5" fill="#4d5652" text-anchor="middle">
+    <text x="113" y="100">1 次热身 + 64 档块长</text>
+    <text x="113" y="122">各段独立空输入试算</text>
+    <text x="113" y="144" font-weight="700" fill="#8f3229">&lt;8 有效点 → 退固定块</text>
+
+    <text x="333" y="100">整批请求都从零开始</text>
+    <text x="333" y="122">用本批耗时更新 τ</text>
+    <text x="333" y="144" font-weight="700" fill="#936300">第 3 批确定 τ</text>
+
+    <text x="559" y="100">第 5 至 30 个有效样本</text>
+    <text x="559" y="122">每次用非负最小二乘拟合</text>
+    <text x="559" y="144" font-weight="700" fill="#7a3a6a">第 31 个标记拟合结束</text>
+
+    <text x="786" y="100">后续回调确认两项完成</text>
+    <text x="786" y="122">下次调度通知 Worker</text>
+    <text x="786" y="144" font-weight="700" fill="#065f56">省去每步两次同步</text>
+  </g>
+
+  <text x="16" y="191" font-size="16" font-weight="700" fill="#17211f">二、同一步的两条请求共用目标耗时 τ，分别预测块长</text>
+  <line x1="14" y1="202" x2="886" y2="202" stroke="#b8bcb5" stroke-width="1.4"/>
+  <g font-size="14" fill="#17211f">
+    <text x="16" y="230">简化示意 · 只用开机二次曲线，暂不考虑下限和对齐。两条请求均已完成一部分预填。</text>
+    <rect x="18" y="272" width="151" height="75" rx="8" fill="#ece9df" stroke="#b8bcb5"/>
+    <text x="93" y="300" text-anchor="middle" font-weight="700">目标 τ = 10,000</text>
+    <text x="93" y="324" text-anchor="middle">每次传入相同值</text>
+    <path d="M169 310 H191 V272 H224 M191 310 V348 H224" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#cppc-teal)"/>
+    <text x="234" y="277" font-weight="700">A</text>
+    <text x="234" y="353" font-weight="700">B</text>
+    <rect x="262" y="255" width="480" height="34" rx="3" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="742" y="255" width="26" height="34" rx="2" fill="#087f73"/>
+    <rect x="262" y="331" width="160" height="34" rx="3" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="422" y="331" width="66" height="34" rx="2" fill="#087f73"/>
+    <text x="276" y="277" fill="#3a4f93">已有 300 个位置</text>
+    <text x="276" y="353" fill="#3a4f93">已有 100 个位置</text>
+    <text x="779" y="277" fill="#065f56" font-weight="700">新算约 16 个</text>
+    <text x="499" y="353" fill="#065f56" font-weight="700">新算约 41 个</text>
+    <text x="262" y="310" fill="#66716d">√(300² + 10,000) − 300 ≈ 16.23</text>
+    <text x="262" y="386" fill="#66716d">√(100² + 10,000) − 100 ≈ 41.42</text>
+    <line x1="16" y1="402" x2="884" y2="402" stroke="#b8bcb5"/>
+    <text x="16" y="429" font-weight="700">实际调度</text>
+    <text x="105" y="429">预测值经平滑、下限和对齐处理后，仍受可调度位置数限制。排入 A 后，B 可用的 token 数会减少。</text>
+  </g>
+</svg>

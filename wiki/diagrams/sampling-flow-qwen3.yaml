@@ -1,0 +1,13 @@
+id: sampling-flow-qwen3
+mode: native-svg
+size: [900, 356]
+caption: 标准 Qwen3-8B（词表 151,936）在 vLLM V1 中的单步采样流水线：lm_head 产出 [B, 151936] 完整词表分数后，按需施加结构化语法掩码、重复惩罚与温度缩放，再走贪心 argmax 或 Top-k / Top-p 随机抽取，每条请求选出 1 个 next_token_id，由 output_rank 回传 EngineCore 执行 check_stop。
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2802-L2820
+    symbols: [apply_grammar_bitmask, _sample]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/sample/sampler.py#L18-L65
+    symbols: [random_sample, exponential_, argmax, AscendSampler, apply_penalties]
+  - source: vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L540-L555
+    symbols: [_get_output_rank]
+  - source: vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L117
+    symbols: [check_stop, FINISHED_STOPPED, FINISHED_LENGTH_CAPPED]

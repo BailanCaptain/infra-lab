@@ -1,0 +1,18 @@
+mode: native-svg
+id: cluster-fig-probe-and-drain-timeline
+caption: >-
+  昇腾在线容器生命周期探针与四步优雅摘流时序：展示冷启动加载权重、显存摸底与静态图捕获期（尚未开始响应 HTTP，多端口聚合监管器同样等全部子服务就绪后才监听）由启动探针 startupProbe 兜底；服务就绪后由 /health 持续巡检；滚动下线时先经 preStop 摘除流量并等待路由传播，再在 SIGTERM 到来时对比默认 --shutdown-timeout 0（立即掐断在途响应）与显式 --shutdown-timeout > 0（等在途流式自然吐完），并标出容器宽限期红线。
+size: [1160, 680]
+pins:
+  - source: 'vllm@ced6857a:vllm/entrypoints/launchers/api_server/entry.py#L180-L202'
+    symbols:
+      - build_async_engine_client
+      - build_and_serve
+  - source: 'vllm@ced6857a:vllm/entrypoints/launchers/launcher.py#L138-L163'
+    symbols:
+      - handle_shutdown
+      - shutdown_timeout
+  - source: 'vllm@ced6857a:vllm/entrypoints/serve/instrumentator/health.py#L22-L33'
+    symbols:
+      - check_health
+      - EngineDeadError

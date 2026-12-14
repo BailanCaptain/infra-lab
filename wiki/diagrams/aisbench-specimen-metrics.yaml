@@ -1,0 +1,11 @@
+mode: native-svg
+id: aisbench-specimen-metrics
+caption: "流式请求的五种停表方式。客户端可以先收到空角色帧，图中各项没有固定的快慢排序。"
+size: [900, 504]
+pins:
+  - source: vllm@ced6857a:vllm/benchmarks/serve.py#L568-L635
+    symbols: [calculate_metrics, ttfts, tpots, itls]
+  - source: vllm@ced6857a:vllm/v1/metrics/stats.py#L431-L580
+    symbols: [update_from_output, queued_time, prefill_time, decode_time, mean_time_per_output_token]
+  - source: vllm@ced6857a:vllm/v1/metrics/loggers.py#L811-L839
+    symbols: [histogram_time_to_first_token, histogram_inter_token_latency, histogram_request_time_per_output_token]

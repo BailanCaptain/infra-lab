@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 500" width="900" height="500" role="img" aria-label="N 张卡成对张量并行切分：第一个矩阵按列切、本地逐元素激活、第二个矩阵按行切、末尾一次 All-Reduce 求和" font-family="var(--font-sans)">
+<title>成对张量并行（TP）直觉：先列切、本地激活、再行切，末尾仅一次 All-Reduce</title>
+<desc>展示 N 张卡共用输入 X [T,H]，各取 W1 竖列片算出完整真值子列，经本地非线性激活 φ 后直乘 W2 对应横行片得部分和 Pr [T,H]，最后一次 All-Reduce 合并为完整输出 Y。</desc>
+<defs>
+  <marker id="tpi-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="tpi-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#c78300"/>
+  </marker>
+  <marker id="tpi-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#9a4b86"/>
+  </marker>
+</defs>
+
+<text x="16" y="28" font-size="15.5" font-weight="700" fill="#17211f">成对张量并行（N 卡）：先列切 → 本卡激活 → 再行切，一对矩阵仅末尾通信一次</text>
+
+<!-- Column Stage Headers -->
+<text x="232" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">① W1 列切 [H, D/N]</text>
+<text x="364" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">② 本卡激活 φ</text>
+<text x="474" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">③ W2 行切 [D/N, H]</text>
+<text x="576" y="52" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">部分和 Pr</text>
+
+<!-- Left Shared Input X -->
+<rect x="14" y="162" width="102" height="136" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+<text x="65" y="212" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">同一份 X</text>
+<text x="65" y="236" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#17211f">[T, H]</text>
+<text x="65" y="260" text-anchor="middle" font-size="12" fill="#4d5652">全卡同值</text>
+
+<!-- Zero-Communication Enclosure -->
+<rect x="136" y="62" width="490" height="334" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.3" stroke-dasharray="6 4"/>
+<text x="381" y="82" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">零中间通信区：列切真值通道恰好对齐行切输入通道</text>
+
+<!-- Fan from X to 3 Rank Lanes -->
+<g fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#tpi-teal)">
+  <path d="M116 230H126V134H146"/>
+  <path d="M116 230H146"/>
+  <path d="M116 230H126V340H146"/>
+</g>
+
+<!-- ==================== RANK 0 LANE ==================== -->
+<rect x="148" y="94" width="466" height="80" rx="7" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="164" y="130" font-size="12.5" font-weight="700" fill="#17211f">卡 0</text>
+<text x="164" y="149" font-family="var(--font-mono)" font-size="12" fill="#66716d">r = 0</text>
+<!-- W1 matrix icon: col 0 lit -->
+<rect x="214" y="108" width="12" height="48" fill="#fde598" stroke="#c78300" stroke-width="1.3"/>
+<rect x="226" y="108" width="12" height="48" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<rect x="238" y="108" width="12" height="48" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<line x1="252" y1="132" x2="270" y2="132" stroke="#c78300" stroke-width="1.5" marker-end="url(#tpi-amber)"/>
+<!-- Narrow true-value slice -->
+<rect x="274" y="112" width="16" height="40" rx="2" fill="#b8efe4" stroke="#087f73" stroke-width="1.3"/>
+<line x1="292" y1="132" x2="310" y2="132" stroke="#087f73" stroke-width="1.5" marker-end="url(#tpi-teal)"/>
+<!-- Local Activation Pill (w=104 >= 80) -->
+<rect x="312" y="114" width="104" height="36" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="364" y="136.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">本地激活 φ</text>
+<line x1="416" y1="132" x2="444" y2="132" stroke="#c78300" stroke-width="1.5" marker-end="url(#tpi-amber)"/>
+<!-- W2 matrix icon: row 0 lit -->
+<rect x="448" y="114" width="52" height="12" fill="#fde598" stroke="#c78300" stroke-width="1.3"/>
+<rect x="448" y="126" width="52" height="12" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<rect x="448" y="138" width="52" height="12" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<line x1="502" y1="132" x2="526" y2="132" stroke="#4c65b6" stroke-width="1.5"/>
+<!-- Partial sum P0 block (pure visual + text on 466px card) -->
+<rect x="530" y="108" width="72" height="24" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="4 2"/>
+<text x="566" y="152" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">P_0</text>
+
+<!-- ==================== RANK 1 LANE ==================== -->
+<rect x="148" y="190" width="466" height="80" rx="7" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="164" y="226" font-size="12.5" font-weight="700" fill="#17211f">卡 1</text>
+<text x="164" y="245" font-family="var(--font-mono)" font-size="12" fill="#66716d">r = 1</text>
+<!-- W1 matrix icon: col 1 lit -->
+<rect x="214" y="204" width="12" height="48" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<rect x="226" y="204" width="12" height="48" fill="#fde598" stroke="#c78300" stroke-width="1.3"/>
+<rect x="238" y="204" width="12" height="48" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<line x1="252" y1="228" x2="270" y2="228" stroke="#c78300" stroke-width="1.5" marker-end="url(#tpi-amber)"/>
+<rect x="274" y="208" width="16" height="40" rx="2" fill="#b8efe4" stroke="#087f73" stroke-width="1.3"/>
+<line x1="292" y1="228" x2="310" y2="228" stroke="#087f73" stroke-width="1.5" marker-end="url(#tpi-teal)"/>
+<rect x="312" y="210" width="104" height="36" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="364" y="232.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">本地激活 φ</text>
+<line x1="416" y1="228" x2="444" y2="228" stroke="#c78300" stroke-width="1.5" marker-end="url(#tpi-amber)"/>
+<!-- W2 matrix icon: row 1 lit -->
+<rect x="448" y="210" width="52" height="12" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<rect x="448" y="222" width="52" height="12" fill="#fde598" stroke="#c78300" stroke-width="1.3"/>
+<rect x="448" y="234" width="52" height="12" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<line x1="502" y1="228" x2="526" y2="228" stroke="#4c65b6" stroke-width="1.5"/>
+<rect x="530" y="204" width="72" height="24" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="4 2"/>
+<text x="566" y="248" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">P_1</text>
+
+<!-- Ellipsis between Rank 1 and Rank N-1 -->
+<text x="381" y="291" text-anchor="middle" font-size="14" font-weight="700" fill="#66716d">· · · （省略中间其余并行卡） · · ·</text>
+
+<!-- ==================== RANK N-1 LANE ==================== -->
+<rect x="148" y="302" width="466" height="80" rx="7" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="164" y="338" font-size="12.5" font-weight="700" fill="#17211f">卡 N−1</text>
+<text x="164" y="357" font-family="var(--font-mono)" font-size="12" fill="#66716d">r = N−1</text>
+<!-- W1 matrix icon: last col lit -->
+<rect x="214" y="316" width="12" height="48" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<rect x="226" y="316" width="12" height="48" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<rect x="238" y="316" width="12" height="48" fill="#fde598" stroke="#c78300" stroke-width="1.3"/>
+<line x1="252" y1="340" x2="270" y2="340" stroke="#c78300" stroke-width="1.5" marker-end="url(#tpi-amber)"/>
+<rect x="274" y="320" width="16" height="40" rx="2" fill="#b8efe4" stroke="#087f73" stroke-width="1.3"/>
+<line x1="292" y1="340" x2="310" y2="340" stroke="#087f73" stroke-width="1.5" marker-end="url(#tpi-teal)"/>
+<rect x="312" y="322" width="104" height="36" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+<text x="364" y="344.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">本地激活 φ</text>
+<line x1="416" y1="340" x2="444" y2="340" stroke="#c78300" stroke-width="1.5" marker-end="url(#tpi-amber)"/>
+<!-- W2 matrix icon: last row lit -->
+<rect x="448" y="322" width="52" height="12" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<rect x="448" y="334" width="52" height="12" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+<rect x="448" y="346" width="52" height="12" fill="#fde598" stroke="#c78300" stroke-width="1.3"/>
+<line x1="502" y1="340" x2="526" y2="340" stroke="#4c65b6" stroke-width="1.5"/>
+<rect x="530" y="316" width="72" height="24" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2" stroke-dasharray="4 2"/>
+<text x="566" y="360" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">P_N−1</text>
+
+<!-- Converge Partial Sums into All-Reduce -->
+<g fill="none" stroke="#9a4b86" stroke-width="1.6" marker-end="url(#tpi-plum)">
+  <path d="M614 134H630V206H642"/>
+  <path d="M614 230H642"/>
+  <path d="M614 340H630V254H642"/>
+</g>
+
+<!-- All-Reduce & Final Output Y -->
+<rect x="644" y="162" width="122" height="136" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+<text x="705" y="206" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">All-Reduce</text>
+<text x="705" y="232" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">∑ P_r 求和</text>
+<text x="705" y="256" text-anchor="middle" font-size="12" fill="#7a3a6a">仅末尾 1 次</text>
+<text x="705" y="278" text-anchor="middle" font-size="12" fill="#66716d">T×H×字节</text>
+
+<line x1="766" y1="230" x2="782" y2="230" stroke="#087f73" stroke-width="1.8" marker-end="url(#tpi-teal)"/>
+
+<rect x="784" y="162" width="102" height="136" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+<text x="835" y="212" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">完整 Y</text>
+<text x="835" y="236" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#17211f">[T, H]</text>
+<text x="835" y="260" text-anchor="middle" font-size="12" fill="#065f56">每卡持全量</text>
+
+<!-- Bottom Dual Contrast Cards -->
+<rect x="14" y="408" width="484" height="78" rx="8" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.2"/>
+<text x="30" y="430" font-size="12.5" font-weight="700" fill="#17211f">源码配对与载荷铁律：ColumnParallelLinear → RowParallelLinear</text>
+<text x="30" y="452" font-size="12" fill="#17211f">列切产出数值完整子列 → 本地算激活 φ 或逐头注意力 → 行切产出部分和</text>
+<text x="30" y="472" font-family="var(--font-mono)" font-size="12" fill="#4d5652">全归约 All-Reduce 载荷 T×H×字节，与中间宽度 D 无关</text>
+
+<rect x="510" y="408" width="376" height="78" rx="8" fill="#fff0e9" stroke="#e85b32" stroke-width="1.2"/>
+<text x="526" y="430" font-size="12.5" font-weight="700" fill="#b54237">反例警示：为什么不能反过来“先行切、再列切”？</text>
+<text x="526" y="452" font-size="12" fill="#17211f">非线性激活不满足加法分配律：φ(P0) + φ(P1) != φ(P0 + P1)</text>
+<text x="526" y="472" font-size="12" fill="#b54237">例 ReLU(2)+ReLU(−4)=2 != ReLU(−2)=0，先行切多通信 1 次</text>
+</svg>

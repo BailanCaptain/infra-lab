@@ -1,0 +1,30 @@
+mode: native-svg
+id: worker-life-fig-dependency-chain
+caption: >-
+  NPUWorker 六步刚性产物依赖链与三条冷启动墙钟耗时比例对照（示意）：左侧标出每步交付给下一步的刚性输入（对调即失败），右侧以比例甘特条对照默认串行、开启加载期早预热重叠（early_nz_warmup 与 early_kernel_warmup 并行掩盖 15–19 秒首次 NZ 初始化）及 RFork 热启动跳过读盘重排后的墙钟压缩效果。
+size: [900, 584]
+pins:
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L123-L166"
+    symbols:
+      - NPUWorker
+      - adapt_patch
+      - check_ascend_device_type
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L498-L638"
+    symbols:
+      - init_device
+      - determine_available_memory
+      - profile_run
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L854-L968"
+    symbols:
+      - load_model
+      - compile_or_warm_up_model
+      - kernel_warmup
+      - capture_model
+      - _warm_up_atb
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/model_executor/warmup/nz_warmup.py#L30-L56"
+    symbols:
+      - warm_nz_format_cast
+      - enable_early_nz_warmup
+  - source: "vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L2757-L2773"
+    symbols:
+      - min_num_blocks

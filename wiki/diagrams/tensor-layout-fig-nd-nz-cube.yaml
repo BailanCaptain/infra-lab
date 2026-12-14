@@ -1,0 +1,20 @@
+mode: native-svg
+id: tensor-layout-fig-nd-nz-cube
+caption: >-
+  ND 行优先与 FRACTAL_NZ 分形重排几何对照、17×17 补齐至 32×32 的真实面积占比图及 v0.30.0 _should_trans_nz 加载期转换闸门：左侧在 4×4 矩阵上直标块间大 N 与块内小 z 遍历（元素 5 从偏移 4 移至偏移 2、逻辑坐标不变）并对照 FP16 16×16 与 INT8 16×32 块形；右侧按真实面积画出 17×17 有效区（578 B，28.2%）与补齐浪费区（+1,470 B，71.8%）；下半部展示硬件 FORCE_NZ 优先于 weight_nz_mode 的判定闸门。
+size: [900, 536]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L352-L412'
+    symbols:
+      - _should_trans_nz
+      - maybe_trans_nz
+      - maybe_trans_nz_with_scale
+      - ACL_FORMAT_FRACTAL_NZ
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L615-L657'
+    symbols:
+      - weight_nz_mode
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L310-L320'
+    symbols:
+      - WeightLayoutPolicy
+      - FORCE_NZ
+      - AscendDeviceType

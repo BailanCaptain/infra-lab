@@ -1,0 +1,54 @@
+pageId: model-runner-v2
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  MRV2 在四版本窗口内完成三段切换：v0.30.0 仍默认 MRV1 须显式设 VLLM_USE_V2_MODEL_RUNNER=1 开启；v0.32.0rc 经 mrv2_utils.py 切为默认 MRV2（命中 7 类黑名单自动回退或设 =0 回退至 worker/v1/model_runner.py）；v0.34.0 与 main 物理删除 worker/v1/ 及开关变量，全面统一至 worker/v2/model_runner.py。
+matrix:
+  - aspect: 默认执行器与 `VLLM_USE_V2_MODEL_RUNNER` 行为
+    cells:
+      releases/v0.30.0: "默认 MRV1；`patch_use_v2_model_runner.py` 屏蔽上游自动开启，未设变量返 `False`，显式 `=1` 启 MRV2 [C1]"
+      releases/v0.32.0rc: "**默认 MRV2**；`mrv2_utils.py` 对 7 类黑名单（VL 编码图、`draft_window_size`、`suffix`/`ngram`/`draft_model`、`dflash2` 图、`p-eagle`）自动退 V1，设 `=0` 强制回退 `worker/v1/model_runner.py` [C2]"
+      releases/v0.34.0: "**物理删除 `worker/v1/` 与 `mrv2_utils.py`**；上游同步移除 `VLLM_USE_V2_MODEL_RUNNER` 变量，`NPUWorker._make_model_runner` 直接实例化 V2（纯编码器走 `MMEncoderModelRunner`）[C3]"
+      main: "同 `v0.34.0`，纯 MRV2 唯一路径（无任何 V1 文件与回退变量）[C6]"
+  - aspect: 常驻缓冲（`AscendInputBuffers`）与模块拆分
+    cells:
+      releases/v0.30.0: "`query_start_loc` 扩至 `max_num_reqs + 2`、共享 `seq_lens_cpu`/`seq_lens_np`；`worker/v2/` 含 `states`/`block_table`/`pcp_manager`/`eplb`"
+      releases/v0.32.0rc: "延续 `+2` 尾格与共享视图；新增 `encoder_only`、`hybrid_encoder` 模型状态及 `MMEncoderModelRunner` 分流"
+      releases/v0.34.0: "延续 `+2` 尾格与共享视图；`pcp_manager.py` 扩展 `for_attention_group` 与 `set_speculator`，新增 `diffusion_gemma` 状态 [C4]"
+      main: "同 `v0.34.0`，结构保持稳定"
+  - aspect: MRV2 强制特性与 EPLB 控面边界
+    cells:
+      releases/v0.30.0: "`PCP > 1`、DeepSeek V4.1 (A5)、`--enable-return-routed-experts`、`CPP + async`、新 EPLB 均要求 `=1`；`eplb_config` 白名单仅 `load_collection_phase` / `stair_config`"
+      releases/v0.32.0rc: "新控面 EPLB 仍拒旧 `DYNAMIC_EPLB` / `EXPERT_MAP_RECORD`；路由专家回传随上游迁向 `AuxOutput` connector"
+      releases/v0.34.0: "全部特性原生运行在 MRV2；`_V2_EPLB_CONFIG_FIELDS` 白名单扩至 `load_collection_phase`、`mode`、`expert_placement_path`、`stair_config` [C5]"
+      main: "同 `v0.34.0`，延续 4 字段 EPLB 白名单"
+  - aspect: 上游 `vllm` 配套执行器基座
+    cells:
+      releases/v0.30.0: "`vllm@ced6857a` 共存 `gpu_model_runner.py`（V1）与 `worker/gpu/`（V2），支持 `VLLM_USE_V2_MODEL_RUNNER`"
+      releases/v0.32.0rc: "`vllm@5df63a72` 延续双代共存与开关"
+      releases/v0.34.0: "`vllm@62d4bc3c` 同步删除 `gpu_model_runner.py` 与 `VLLM_USE_V2_MODEL_RUNNER`"
+      main: "`vllm@65ada0c4` 延续纯 V2 `worker/gpu/` 基座 [C7]"
+notes: |
+  ### 升级迁移实务
+  - **`v0.30.0 → v0.32.0rc`**：升级后无需设置环境变量即默认进入 MRV2；若业务依赖 `ngram`/`suffix`/`draft_model` 等 7 类特性会自动回退 `worker/v1/model_runner.py`，遇到回归也可临时导出 `VLLM_USE_V2_MODEL_RUNNER=0` 兜底。
+  - **`v0.32.0rc → v0.34.0 / main`**：移除 `VLLM_USE_V2_MODEL_RUNNER`。上游仍检查旧变量，值为 `1` 时警告设置多余，其他值（包括 `0`）触发 `ValueError` [C8][C9]。同时清理 `DYNAMIC_EPLB` / `EXPERT_MAP_RECORD` 等旧 V1 环境变量。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L49"
+  - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L69-L149"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L682-L698"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/pcp_manager.py#L76-L235"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L112-L120"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L706-L725"
+  - "vllm@65ada0c4:vllm/v1/worker/gpu/input_batch.py#L23-L55"
+  - "vllm@62d4bc3c:vllm/platforms/interface.py#L1476-L1498"
+  - "vllm@65ada0c4:vllm/platforms/interface.py#L1667-L1688"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,12 @@
+mode: native-svg
+id: ops-ir-selection
+caption: >-
+  类替换与 vLLM IR 优先级发生在不同阶段（以 RMSNorm 为例）：构造期先决定模块绑定 forward_oot 还是原生方法——正常启用的 AscendRMSNorm 走左路 forward_oot 直调 npu_rms_norm，根本不经过 IR；只有进入右路 vLLM IR 操作时，dispatch 才按优先级顺序逐个调用 supports_args 检查参数（如专用实现 A 仅支持 FP16 时，FP16 命中 A、BF16 顺延落入通用实现；编译期 lowering_pass 用 fake_args 静态选定，eager 用真实张量动态选定）。
+size: [900, 520]
+pins:
+  - source: 'vllm@ced6857a:vllm/ir/op.py#L327-L366'
+    symbols: [dispatch, supports_args]
+  - source: 'vllm@ced6857a:vllm/compilation/passes/ir/lowering_pass.py#L43-L69'
+    symbols: [fake_args, dispatch]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L102'
+    symbols: [forward_oot, npu_rms_norm]

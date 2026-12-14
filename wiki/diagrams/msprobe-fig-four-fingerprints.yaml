@@ -1,0 +1,10 @@
+mode: native-svg
+id: msprobe-fig-four-fingerprints
+caption: >-
+  msprobe 定位到的四类高频首分歧算子特征指纹：（一）旋转位置编码 RoPE 在第 0 层 Q/K 投影后即偏离，查位置索引与交错排布；（二）量化矩阵乘 QuantMatmul 输出整体缩放漂移，查缩放因子、分形排布与量化描述；（三）混合专家 MoE 路由器打分一致但选错专家或某行全零，可用 VLLM_BATCH_INVARIANT=1 关自定义核快筛；（四）融合注意力与分页缓存首步预填充对齐、第 1 步逐词生成读历史缓存后发散，查槽位映射、8 位量化缓存缩放与融合注意力填充。
+size: [900, 436]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L565
+    symbols: [enable_custom_op, VLLM_BATCH_INVARIANT]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L279-L312
+    symbols: [PrecisionDebugger, AclGraphDumper]

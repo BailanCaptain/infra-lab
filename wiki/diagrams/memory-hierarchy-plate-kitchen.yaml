@@ -1,0 +1,8 @@
+mode: native-svg
+id: memory-hierarchy-plate-kitchen
+caption: >-
+  五级存储层级直觉破冰图（后厨备料动线类比）：越靠近炒锅（Cube/Vector 计算核）的位置动作越快、台面越小，因此不可能把整座冷库（SSD）或大货架（DRAM）直接塞进灶台，而必须靠推车（PCIe DMA）、配菜台（HBM）、保温架（L2）和手边调料碗（L1/UB）逐级接力。
+size: [900, 665]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L567-L598
+    symbols: [determine_available_memory]

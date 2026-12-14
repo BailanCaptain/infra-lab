@@ -1,0 +1,10 @@
+mode: native-svg
+id: kv-cache-memory-profiling
+caption: >-
+  单卡 HBM 七级显存记账瀑布（NPUWorker.determine_available_memory）：建组前拍下 init_snapshot，先按 total_memory × u 定出实例预算并留出右侧 1−u 预算外余量；随后依次扣除常驻权重（weights_memory）、profile_run 试跑激活峰值（torch_peak_increase，录图前读取）与非 Torch 增量（non_torch_increase，因快照拍在建组前已含 HCCL/MC2 缓冲，严禁重扣）；预算余量按每块字节数切成物理 KV 块并在同组各卡取 min_num_blocks，而切完 KV 后才录制的 ACLGraph（npugraph_memory_bytes）由 1−u 余量支付。
+size: [900, 392]
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/worker/worker.py#L527-L597
+    symbols: [determine_available_memory, memory_profiling]
+  - source: vllm@0fc695fc:vllm/utils/mem_utils.py#L263-L268
+    symbols: [non_torch_increase, before_create]

@@ -1,0 +1,18 @@
+mode: native-svg
+id: troubleshooting-fig-first-fault
+caption: >-
+  分布式集合通信超时与变慢三分支对照图：区分（A）某 Rank 在前序算子或录图崩溃根本没到屏障，导致其余卡卡在 Notify wait 刷屏次生 EI0002（由 CANN 9.0 HCCL 官方错误码文档 https://www.hiascend.com/doc_center/source/en/CANNCommunityEdition/900/API/hcclug/hcclug_000025.html 定义为算子执行期 Notify 等待超时，区别于建链阶段 Socket 超时 EI0006；下方源码 pin 对应内核 notifyWaitTime / linkTimeOut 机制及各版 RPC 超时覆写）；（B）无报错但某 Rank 因 DP 偏斜、MoE 专家热点或 Host/GC 迟到，使早到卡的等待被计入通信耗时；（C）全员同时抵达屏障而集合交换本身慢，此时才进入 hccn_tool / hccl_test 链路排查。
+size: [900, 464]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L461-L473
+    symbols: [init_snapshot, requested_memory, gpu_memory_utilization]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L906-L952
+    symbols: [capture_model, non_kv_memory, available_kv_cache_memory_bytes]
+  - source: vllm-ascend@c09d3e20:csrc/mc2/dispatch_ffn_combine/op_kernel/utils/moe_distribute_base.h#L103-L107
+    symbols: [notifyWaitTime, linkTimeOut, HCCL_EXEC_TIMEOUT]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L942-L951
+    symbols: [VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS]
+  - source: vllm@ced6857a:vllm/envs.py#L1760-L1766
+    symbols: [VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS]
+  - source: vllm@ced6857a:vllm/v1/engine/utils.py#L262-L285
+    symbols: [exitcode, finished_procs]

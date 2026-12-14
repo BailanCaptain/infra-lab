@@ -1,0 +1,11 @@
+mode: native-svg
+id: recompute-specimen-swap
+caption: "两卡张量并行时，先完成 A 的换出再让 C 覆写对应设备块。恢复 A 需要两边的数据都就绪。"
+size: [900, 594]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/preempt_offload_connector.py#L41-L115
+    symbols: [PreemptOffloadConnectorV1, _resolve_offload_capacity, offload_host_memory_ratio, cpu_bytes_to_use_per_rank]
+  - source: vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L95-L140
+    symbols: [dcp_world_size, pcp_world_size, _get_group_is_sliding_window]
+  - source: vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/kv_offload/preempt_offload/manager.py#L315-L335
+    symbols: [resolve_dcp_kv_block_size]

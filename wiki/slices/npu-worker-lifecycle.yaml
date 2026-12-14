@@ -1,0 +1,53 @@
+pageId: npu-worker-lifecycle
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本维持 NPUWorker 六步冷启动先后链、两道跨卡栅栏与睡眠池外置清零元数据契约；核心演进在于 v0.32.0rc 将预热体系重构为声明式 JitWarmupRegistry（移除 early_kernel_warmup.py 并将 nz_warmup 迁入 MRV2），v0.34.0 / main 进一步改为继承 GPUWorker、彻底收敛至 MRV2、扩展 Ascend Triton + TileLang 双类 JIT 核预热、细化 Sleep 唤醒的 NZ 守卫（仅校验含权重唤醒），并将上游块数收口迁至 kv_cache_planning.py。
+matrix:
+  - aspect: worker.py 基类与六步方法行号
+    cells:
+      releases/v0.30.0: "`NPUWorker(WorkerBase)`：`__init__` L124 · `sleep` L247 · `wake_up` L279 · `init_device` L498 · `determine_available_memory` L567 · `load_model` L854 · `compile_or_warm_up_model` L879 · `initialize_from_config` L1185 [C1]"
+      releases/v0.32.0rc: "`NPUWorker(WorkerBase)`：`__init__` L162 · `sleep` L319 · `wake_up` L355 · `init_device` L582 · `determine_available_memory` L661 · `load_model` L954 · `compile_or_warm_up_model` L991 · `initialize_from_config` L1315 [C3]"
+      releases/v0.34.0: "改为 `NPUWorker(GPUWorker)`：`__init__` L187 · `sleep` L363 · `wake_up` L419 · `init_device` L647 · `determine_available_memory` L744 · `load_model` L1023 · `compile_or_warm_up_model` L1071 · `initialize_from_config` L1262 [C5]"
+      main: "`NPUWorker(GPUWorker)`：`__init__` L195 · `sleep` L373 · `wake_up` L429 · `init_device` L671 · `determine_available_memory` L768 · `load_model` L1043 · `compile_or_warm_up_model` L1094 · `initialize_from_config` L1319 [C7]"
+  - aspect: 预热体系（7 类模块 vs 声明式注册表）
+    cells:
+      releases/v0.30.0: "**7 类预热**：`kernel_warmup`（4 项 Triton）+ `early_kernel_warmup.py` / `nz_warmup.py`（挂 V1 runner 后台重叠线程）+ 尺寸假前向 + ATB 收尾 [C2]"
+      releases/v0.32.0rc: "**重构为声明式 `JitWarmupRegistry`**（`AscendTritonJitKernel`）；移除 `early_kernel_warmup.py`（`AscendWarmupConfig.enable_early_kernel_warmup` 保留为已弃用的无操作字段以兼容旧 JSON 配置）；保留 `nz_warmup.py` 并迁至 `worker/v2/model_runner.py` [C4]"
+      releases/v0.34.0: "延续 `JitWarmupRegistry`，扩展支持 **Ascend Triton 与 TileLang（`HAS_TILELANG`）**双类 JIT 核预热；`nz_warmup` 维持在 V2 runner [C6]"
+      main: "同 `v0.34.0`，声明式 Triton + TileLang JIT 预热与 V2 `nz_warmup` [C8]"
+  - aspect: 默认运行器、睡眠池与唤醒守卫
+    cells:
+      releases/v0.30.0: "MRV1 与 MRV2 并存（默认 MRV1）；`tag=\"kv_cache\"` 外置 `_init_kv_zero_meta`；`wake_up()` 只要 `weight_nz_mode != 0` 即抛 `ValueError`"
+      releases/v0.32.0rc: "默认切至 MRV2（`worker/v1` 保留显式回退）；延续睡眠池外置清零元数据与 `wake_up()` 非零 `weight_nz_mode` 拦截"
+      releases/v0.34.0: "物理移除 MRV1 全面收敛至 `worker/v2/model_runner.py`；`wake_up()` / `discard()` 细化为仅在含 `\"weights\"`（或 `tags=None`）时调用 `_check_nz_disabled()`，纯 KV 唤醒不再拒 NZ"
+      main: "全面原生 MRV2，延续纯 KV 唤醒免检 NZ 守卫，并新增 `wake_up` 时恢复 V2 C8/MXFP V-scale 缓存与 `worker/sentinel` 模块"
+  - aspect: 上游全局最小块数收口位置
+    cells:
+      releases/v0.30.0: "`vllm/v1/core/kv_cache_utils.py` 中 `get_kv_cache_configs` 取 `min_num_blocks` 并收缩富余卡"
+      releases/v0.32.0rc: "同 `v0.30.0`，位于 `vllm/v1/core/kv_cache_utils.py`"
+      releases/v0.34.0: "规划逻辑独立迁入 `vllm/v1/core/kv_cache_planning.py`（`get_kv_cache_configs` 延续 `min_num_blocks` 收缩）"
+      main: "同 `v0.34.0`，位于 `vllm/v1/core/kv_cache_planning.py`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 时，`early_kernel_warmup.py` 已被声明式 `JitWarmupRegistry` 替代（`enable_early_kernel_warmup` 字段保留为弃用 no-op，旧 JSON 配置不会报 `ValidationError`），`nz_warmup` 也从 `model_runner_v1.py` 迁移到了 `worker/v2/model_runner.py`。
+  - 升级至 `v0.34.0` / `main` 后，`NPUWorker` 改为继承 `GPUWorker` 并彻底移除 MRV1；`wake_up(tags=["kv_cache"])` 纯 KV 唤醒不再触发 `FRACTAL_NZ` 报错，但涉及权重的唤醒与丢弃仍要求 `weight_nz_mode=0`；上游块数对齐函数也从 `kv_cache_utils.py` 迁入 `kv_cache_planning.py`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L123-L1229"
+  - "vllm-ascend@c09d3e20:vllm_ascend/model_executor/warmup/kernel_warmup.py#L1-L53"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L161-L1359"
+  - "vllm-ascend@8b228fa5:vllm_ascend/model_executor/warmup/kernel_warmup.py#L1-L198"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L186-L1329"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_executor/warmup/kernel_warmup.py#L1-L248"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L194-L1386"
+  - "vllm-ascend@d9945916:vllm_ascend/model_executor/warmup/kernel_warmup.py#L1-L248"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,54 @@
+pageId: cluster-infrastructure-and-storage
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本在集群参数面通信器、模块化 Mooncake PD 连接器、AscendStoreConnector 外置 KV 池与 NetLoader/RFork 实例快载上保持架构连续；v0.34.0 起在 connector.py 中显式定义 MooncakeConnectorV2 并扩展 AscendStoreConnector 与 RForkModelLoader 会话实现，main 进一步扩展了 _NpuAll2AllManager 与 RFork 加载链路。
+matrix:
+  - aspect: 参数面集合通信器 NPUCommunicator
+    cells:
+      releases/v0.30.0: "经 HCCL 承接机内 HCCS/UB 与跨机 RoCE 参数面（`npu_communicator.py#L40-L54`）"
+      releases/v0.32.0rc: "延续 `NPUCommunicator` 入口与 `_NpuAll2AllManager` 结构 [C1]"
+      releases/v0.34.0: "延续 `NPUCommunicator`（`npu_communicator.py#L47-L70`）[C4]"
+      main: "扩展 `_NpuAll2AllManager` 实现，`NPUCommunicator` 后移并接入新管理器初始化 [C8]"
+  - aspect: PD 分离跨节点高速 KV 传输（Mooncake）
+    cells:
+      releases/v0.30.0: "模块化拆分为 `kv_p2p/mooncake/connector.py`（`MooncakeBaseConnector` / `Pull` / `Push`）"
+      releases/v0.32.0rc: "延续模块化 `MooncakeBaseConnector` 结构 [C2]"
+      releases/v0.34.0: "在 `connector.py` 中显式新增独立类 `MooncakeConnectorV2` [C5]"
+      main: "延续 `MooncakeBaseConnector` 与 `MooncakeConnectorV2`"
+  - aspect: 外置 KV 共享存储池（AscendStoreConnector）
+    cells:
+      releases/v0.30.0: "`ascend_store_connector.py#L99-L130` 承接内存/分布式存储外置 KV 池"
+      releases/v0.32.0rc: "延续 `AscendStoreConnector` 接入（`ascend_store_connector.py#L116-L148`）[C3]"
+      releases/v0.34.0: "延续并扩展 `AscendStoreConnector` 与多连接器嵌套配置支持（`#L158-L185`）[C6]"
+      main: "同 `v0.34.0`，延续 `AscendStoreConnector` 架构"
+  - aspect: 实例间权重快载（NetLoader / RFork）
+    cells:
+      releases/v0.30.0: "含 `netloader` 与 `RForkModelLoader`（Planner + Session 架构，`rfork_loader.py#L588-L620`）"
+      releases/v0.32.0rc: "延续 `netloader` 与 `RForkModelLoader` 入口"
+      releases/v0.34.0: "延续 `netloader`（`#L435-L465`），`RForkModelLoader` 演进扩充会话与传输逻辑（`#L642-L775`）[C7]"
+      main: "延续并扩充 `RForkModelLoader` 会话与加载逻辑（RFork 专题详细锚点以 `main` 为主线）[C9]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0 / main` 时，`MooncakeConnectorV2` 已在 `connector.py` 中作为独立类显式实现，而 RFork 权重快载专题以社区上游 `main` 为主基线，具体配置键以对应专页为准。
+  - 跨机部署 MoE 模型走 RoCE 时，须特别留意 `PP > 1` 与 `DP > 1` 互斥限制（`MoeDistributeDispatch` 通信路径不支持该组合）；在 `Atlas 950DT` 容器中别漏挂 `/usr/local/Ascend/driver/tools/hccn_tool`。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/device_communicators/npu_communicator.py#L40-L62"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/connector.py#L65-L95"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L116-L148"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/npu_communicator.py#L47-L70"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/connector.py#L345-L380"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L158-L185"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/rfork/rfork_loader.py#L642-L775"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/npu_communicator.py#L149-L176"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L664-L795"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

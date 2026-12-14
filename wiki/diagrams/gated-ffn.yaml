@@ -1,0 +1,5 @@
+mode: native-svg
+id: gated-ffn
+caption: >-
+  门控前馈（SwiGLU）的双分支流转与限幅原理：输入 n [T, H] 分出 gate 与 up 两路 [T, F]（工程实现常合并为一次 gate_up_proj 输出 [T, 2F] 再拆半）；标准 Qwen3-8B 直接算 SiLU(gate) ⊙ up（H=4096, F=12288），而开启 swiglu_limit=10 的 GLM 配方先做非对称截断——gate 仅限上界 ≤10（负半轴 SiLU 天然有界）、up 双侧限在 [−10, 10]，将相乘后的中间表示 z 压在约 ±100 内（如 13 与 −12 截断后得 −100 而非 −156），最后经 down_proj [F, H] 压回 [T, H]。
+size: [900, 496]

@@ -1,0 +1,16 @@
+mode: native-svg
+id: ascend-fa-operator-routing
+caption: >-
+  昇腾注意力算子族选路与片上分块执行蓝图（v0.30.0 主基线）：NPUPlatform.get_attn_backend_cls 先重置手工 --attention-backend 并校验 rl_config、C8 静态配方与 HardwareProfile，再正交扇出至三路后端——默认主力 AscendAttentionBackend（统一融合算子 FIA 承担全阶段主力，仅在 A2/A3 特定 Decode 条件分流 _npu_paged_attention）、RL 训推一致 AscendFABackend（FA3 beta，Host 侧算 tiling 必配 PIECEWISE 或 eager）、以及 310P / MLA·SFA / 视觉残留 PFA 家族；三路汇入昇腾 AI Core 片上 Cube×Vector 分块与 Online Softmax 融合流水，底层汇总图模式门禁、C8/NZ 交互、Ascend 910B3 非连续 KV 拷贝税实测与四版演进。
+size: [1160, 814]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L247-L289'
+    symbols: [get_attn_backend_cls, _validate_fa3_backend, AscendFABackend, AscendAttentionBackend]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1248-L1270'
+    symbols: [forward_impl, using_paged_attention, forward_paged_attention, forward_fused_infer_attention]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1390-L1445'
+    symbols: [_forward_c8_decode, _forward_c8_chunked_prefill, _forward_c8_fused_infer_attention]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L50-L60'
+    symbols: [AscendFAImpl, enforce_eager, FULL_DECODE_ONLY]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/utils.py#L284-L317'
+    symbols: [using_paged_attention, requires_contiguous_pa_kv_cache]

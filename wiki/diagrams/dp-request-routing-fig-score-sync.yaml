@@ -1,0 +1,9 @@
+mode: native-svg
+id: dp-request-routing-fig-score-sync
+caption: DP 请求路由四级优先级链、v0.30.0 主基线打分公式（在途请求兜底与键值缓存占比超过 50% 后的线性斜坡罚分，对照历史固定 4 倍等待权重），以及计数推送滞后与路由挑偏的四项代价。
+size: [900, 520]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/engine/core_client.py#L1546-L1597'
+    symbols: ['get_core_engine_for_request', 'engine_inflight', 'eng_start_index', 'lb_engines']
+  - source: 'vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1818-L1855'
+    symbols: ['get_core_engine_for_request', 'streaming_reqs', 'reqs_in_flight']

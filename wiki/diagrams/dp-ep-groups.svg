@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 628" width="1160" height="628" role="img" aria-label="稠密 DP 独立副本与 MoE DP2×TP2+EP4 四卡正交通信域蓝图：区分 DP 执行组、TP 组、同槽位 _DP 通信组与全局 _EP 专家组" font-family="var(--font-sans)">
+  <title>DP 与 EP 正交通信域蓝图：稠密独立副本 vs MoE 四卡 DP2×TP2+EP4</title>
+  <desc>上方展示稠密模型 DP=2 各组自持完整副本与独立 KV 池、零跨组陪跑；下方展示 4 卡 MoE DP=2×TP=2+EP=4，以进程框与着色通信域清晰拆开 DP 执行组 / TP 组 {0,1} 与 {2,3}、同 TP 槽 _DP 通信组 {0,2} 与 {1,3}（50 MiB HCCL 缓冲）以及全局 _EP 专家组 {0,1,2,3}。</desc>
+  <defs>
+    <marker id="deg-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#4c65b6"/></marker>
+    <marker id="deg-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
+    <marker id="deg-s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#2c7da0"/></marker>
+  </defs>
+
+  <!-- Title & Semantic Legend -->
+  <text x="16" y="28" font-size="16.5" font-weight="700" fill="#17211f">数据并行（DP）的逻辑分组与通信域蓝图：稠密独立副本 vs 混合专家 MoE 跨组共享专家并行 EP 池</text>
+  <text x="1144" y="28" text-anchor="end" font-size="12" fill="#66716d">三套逻辑分组：DP 执行组 ⊥ 同槽 _DP · 全域 _EP</text>
+
+  <rect x="16" y="39" width="1128" height="30" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
+  <rect x="28" y="47" width="16" height="14" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="50" y="58" font-size="12" fill="#065f56">DP 执行组（独立调度 · 张量并行 TP 组）</text>
+  <rect x="274" y="47" width="16" height="14" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="296" y="58" font-size="12" fill="#936300">NPU Rank（常驻 1/4 路由专家）</text>
+  <line x1="484" y1="54" x2="514" y2="54" stroke="#4c65b6" stroke-width="2" marker-end="url(#deg-i)"/>
+  <text x="522" y="58" font-size="12" fill="#3a4f93">同 TP 槽 0 → _DP {0, 2}</text>
+  <line x1="678" y1="54" x2="708" y2="54" stroke="#2c7da0" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#deg-s)"/>
+  <text x="716" y="58" font-size="12" fill="#2c7da0">同 TP 槽 1 → _DP {1, 3}</text>
+  <rect x="876" y="47" width="16" height="14" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="898" y="58" font-size="12" fill="#7a3a6a">全局 _EP 专家域（派发/收回）</text>
+
+  <!-- ==================== BAND 1: DENSE DP=2 (y=80..186) ==================== -->
+  <rect x="16" y="80" width="1128" height="106" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
+  <circle cx="38" cy="102" r="10.5" fill="#087f73"/>
+  <text x="38" y="106.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
+  <text x="58" y="107" font-size="14" font-weight="700" fill="#17211f">标准稠密 DP（如 Qwen3-8B DP=2）：各 DP 组自持完整权重与键值 KV 池，互不等待</text>
+
+  <rect x="32" y="120" width="474" height="54" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="269" y="142" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">DP 组 0 · 完整模型副本 + 独立键值 KV 池</text>
+  <text x="269" y="162" text-anchor="middle" font-size="12.5" fill="#17211f">内部重配 dp_size=1 · 独立连续批处理</text>
+
+  <rect x="520" y="124" width="120" height="46" rx="6" fill="#edf7f0" stroke="#3c7d51" stroke-width="1.3"/>
+  <text x="580" y="144" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3c7d51">无跨组域</text>
+  <text x="580" y="162" text-anchor="middle" font-size="12" fill="#3c7d51">0 陪跑 · 0 同步</text>
+
+  <rect x="654" y="120" width="474" height="54" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="891" y="142" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">DP 组 1 · 完整模型副本 + 独立键值 KV 池</text>
+  <text x="891" y="162" text-anchor="middle" font-size="12.5" fill="#17211f">空闲直接阻塞输入队列 · 无需宽度对齐</text>
+
+  <!-- ==================== BAND 2: MoE DP=2 x TP=2 + EP=4 (y=198..574) ==================== -->
+  <rect x="16" y="198" width="1128" height="376" rx="10" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.5"/>
+  <circle cx="38" cy="220" r="10.5" fill="#9a4b86"/>
+  <text x="38" y="224.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
+  <text x="58" y="225" font-size="14" font-weight="700" fill="#17211f">混合专家 MoE 开启跨组 EP（4 卡示意 DP=2 × TP=2 + EP=4，以 128 路由专家为例）</text>
+
+  <!-- DP Execution Group 0 -->
+  <rect x="32" y="238" width="532" height="176" rx="9" fill="#ffffff" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="46" y="260" font-size="13.5" font-weight="700" fill="#065f56">DP 执行组 0（DPEngineCore #0）· TP 组 {0, 1}</text>
+  <rect x="46" y="270" width="504" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="298" y="288" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">组 0 请求的注意力层（TP=2 合算）+ 路由门控</text>
+  <text x="298" y="305" text-anchor="middle" font-size="12" fill="#17211f">注意力层切分线性矩阵合作 · 路由门控复制投影为本组打分</text>
+
+  <rect x="46" y="322" width="224" height="80" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="158" y="344" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#936300">rank 0 (TP 槽 0)</text>
+  <text x="158" y="366" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">常驻 E0–E31</text>
+  <text x="158" y="388" text-anchor="middle" font-size="12" fill="#936300">1/4 路由专家（32 个）</text>
+
+  <line x1="274" y1="362" x2="322" y2="362" stroke="#087f73" stroke-width="1.8" marker-start="url(#deg-t)" marker-end="url(#deg-t)"/>
+  <text x="298" y="354" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">TP</text>
+
+  <rect x="326" y="322" width="224" height="80" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="438" y="344" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#936300">rank 1 (TP 槽 1)</text>
+  <text x="438" y="366" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">常驻 E32–E63</text>
+  <text x="438" y="388" text-anchor="middle" font-size="12" fill="#936300">1/4 路由专家（32 个）</text>
+
+  <!-- DP Execution Group 1 -->
+  <rect x="596" y="238" width="532" height="176" rx="9" fill="#ffffff" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="610" y="260" font-size="13.5" font-weight="700" fill="#065f56">DP 执行组 1（DPEngineCore #1）· TP 组 {2, 3}</text>
+  <rect x="610" y="270" width="504" height="42" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="862" y="288" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">组 1 请求的注意力层（TP=2 合算）+ 路由门控</text>
+  <text x="862" y="305" text-anchor="middle" font-size="12" fill="#17211f">注意力层切分线性矩阵合作 · 路由门控复制投影为本组打分</text>
+
+  <rect x="610" y="322" width="224" height="80" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="722" y="344" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#936300">rank 2 (TP 槽 0)</text>
+  <text x="722" y="366" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">常驻 E64–E95</text>
+  <text x="722" y="388" text-anchor="middle" font-size="12" fill="#936300">1/4 路由专家（32 个）</text>
+
+  <line x1="838" y1="362" x2="886" y2="362" stroke="#087f73" stroke-width="1.8" marker-start="url(#deg-t)" marker-end="url(#deg-t)"/>
+  <text x="862" y="354" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">TP</text>
+
+  <rect x="890" y="322" width="224" height="80" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="1002" y="344" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#936300">rank 3 (TP 槽 1)</text>
+  <text x="1002" y="366" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">常驻 E96–E127</text>
+  <text x="1002" y="388" text-anchor="middle" font-size="12" fill="#936300">1/4 路由专家（32 个）</text>
+
+  <!-- Clean Color-Separated Same-Slot Pairing Channels (y=402..446) -->
+  <!-- Slot 0 (solid indigo): rank 0 -> left box, rank 2 -> left box -->
+  <path d="M158 402 V444" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#deg-i)"/>
+  <path d="M722 402 V424 H440 V444" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#deg-i)"/>
+  <!-- Slot 1 (dashed ocean-blue): rank 1 -> right box, rank 3 -> right box -->
+  <path d="M438 402 V434 H720 V444" fill="none" stroke="#2c7da0" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#deg-s)"/>
+  <path d="M1002 402 V444" fill="none" stroke="#2c7da0" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#deg-s)"/>
+
+  <!-- _DP Communication Groups -->
+  <rect x="32" y="446" width="532" height="54" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="298" y="468" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">DP 通信组 _DP = {rank 0, rank 2}（同 TP 槽 0）</text>
+  <text x="298" y="489" text-anchor="middle" font-size="12.5" fill="#3a4f93">前向前对齐宽度与图模式 · 集合通信 HCCL dp 缓冲 50 MiB</text>
+
+  <rect x="596" y="446" width="532" height="54" rx="7" fill="#e6f4f9" stroke="#2c7da0" stroke-width="1.4"/>
+  <text x="862" y="468" text-anchor="middle" font-size="13" font-weight="700" fill="#1d5b75">DP 通信组 _DP = {rank 1, rank 3}（同 TP 槽 1）</text>
+  <text x="862" y="489" text-anchor="middle" font-size="12.5" fill="#1d5b75">前向前对齐宽度与图模式 · 集合通信 HCCL dp 缓冲 50 MiB</text>
+
+  <!-- _EP Global Expert Group -->
+  <rect x="32" y="510" width="1096" height="54" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="580" y="532" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">全局 EP 专家组 _EP = {rank 0, 1, 2, 3}（use_ep=True，ep_size = dp_size_ × tp_size_ = 4）</text>
+  <text x="580" y="553" text-anchor="middle" font-size="12.5" fill="#17211f">两个执行组的 token 共同跨卡派发(dispatch)到目标专家并收回(combine) · 单组并非完整模型副本</text>
+
+  <!-- Compact Bottom Invariant Strip -->
+  <rect x="16" y="586" width="1128" height="32" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.1"/>
+  <text x="580" y="607" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">关键区分：DP 执行组管排队调度（{0,1}/{2,3}），_DP 通信组管同槽对齐（{0,2}/{1,3}）；不开 EP 时专家按 DP×TP 切片仍横跨全组</text>
+</svg>

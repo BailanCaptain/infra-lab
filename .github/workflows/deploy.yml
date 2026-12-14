@@ -1,0 +1,66 @@
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install CJK font & Playwright Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install-deps chromium
+          fi
+      - name: Cache cloned source repos
+        uses: actions/cache@v4
+        with:
+          path: tools/repos
+          key: wiki-repos-v2-${{ runner.os }}-${{ github.repository }}-${{ hashFiles('wiki/seeds/**') }}
+          restore-keys: |
+            wiki-repos-v2-${{ runner.os }}-${{ github.repository }}-
+            wiki-repos-${{ runner.os }}-
+      - run: pnpm lab verify
+      - run: pnpm wiki:svg-geometry
+      - run: pnpm wiki:clone --seeds wiki/seeds/vllm-ascend-code.yaml
+      - run: pnpm wiki:audit
+      - run: pnpm wiki:gaps --check
+      - run: pnpm build
+      - run: npx playwright test tests/intro.spec.ts tests/site-shell.spec.ts tests/inference-studio.spec.ts tests/workbench-contracts.spec.ts tests/wiki-search.spec.ts tests/troubleshoot-3d.spec.ts tests/tools-and-3d-handoff.spec.ts tests/wiki-3d-scenes-audit.spec.ts
+        env:
+          PLAYWRIGHT_PREVIEW: "1"
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

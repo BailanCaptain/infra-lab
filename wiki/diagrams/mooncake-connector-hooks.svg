@@ -1,0 +1,237 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 804" width="1160" height="804" role="img" aria-label="Mooncake 连接器双角色跨进程架构与 TransferEngine 钩子蓝图：顶部双行图例；上层为调度器进程只记账钩子与常驻押块账本；中层为每卡 Worker 进程热路径钩子、后台收发线程、TransferEngine 与常驻显存地址簿；底层为生态分工、启动硬校验、D2RH 变体与四版演进基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>Mooncake 连接器双角色跨进程架构与 TransferEngine 钩子蓝图（v0.30.0 主基线）</title>
+  <desc>T1 跨进程架构蓝图：同一个 Mooncake 连接器类在 EngineCore 调度进程（KVConnectorRole.SCHEDULER，只记账不碰显存）与每张昇腾卡的 Worker 进程（KVConnectorRole.WORKER，持有已注册 KV 显存池与地址簿）各实例化一份。展示调度侧 ①–③ / ⑦–⑧ 五处钩子与常驻挂起/押块账本，经 SHM 桥接至 Worker 侧 ④ start_load_kv、⑤ save_kv_layer（V1 空操作 / Layerwise 逐层推）、⑥ wait_for_save / get_finished 与后台 KVCacheRecvingThread / KVCacheSendingThread 驱动 Mooncake TransferEngine 经 ADXL / RDMA / HIXL 单边批量读写，底部横切展示三层生态分工、v0.30.0 启动硬校验、D2RH/AscendStore 变体与 v0.34.0+ 演进。</desc>
+  <defs>
+    <marker id="mch-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="mch-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="mch-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
+    </marker>
+    <marker id="mch-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Title & Subtitle -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">Mooncake 连接器双角色跨进程架构与 TransferEngine 钩子蓝图（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">同一连接器类在调度与 Worker 进程各造一份 · 按 KVConnectorRole 激活半边</text>
+
+  <!-- Two-Row Semantic Legend Strip -->
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Row 1: Node Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">调度侧逻辑（不碰显存）</text>
+  <rect x="270" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="292" y="53" font-size="12" fill="#936300">Worker 热路径钩子</text>
+  <rect x="424" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="446" y="53" font-size="12" fill="#065f56">常驻 STATE（账本/已注册显存）</text>
+  <rect x="640" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="662" y="53" font-size="12" fill="#7a3a6a">后台收发线程与单边引擎</text>
+  <rect x="822" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="844" y="53" font-size="12" fill="#17211f">跨实例传输与校验基座</text>
+
+  <!-- Row 2: Edge Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
+  <line x1="96" y1="69" x2="124" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#mch-arr-i)"/>
+  <text x="132" y="73" font-size="12" fill="#3a4f93">SHM 清单下发 / 异步投递后台队列</text>
+  <line x1="348" y1="69" x2="376" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#mch-arr-t)"/>
+  <text x="384" y="73" font-size="12" fill="#065f56">步末完成回报 / 读写常驻 STATE</text>
+  <line x1="582" y1="69" x2="610" y2="69" stroke="#66716d" stroke-width="1.6" marker-end="url(#mch-arr-g)"/>
+  <text x="618" y="73" font-size="12" fill="#4d5652">同进程顺序钩子调用</text>
+  <line x1="752" y1="69" x2="786" y2="69" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#mch-arr-p)" marker-end="url(#mch-arr-p)"/>
+  <text x="794" y="73" font-size="12" fill="#7a3a6a">ADXL / RDMA / HIXL 单边批量读写</text>
+
+  <!-- ==================== ROW A: SCHEDULER PROCESS (KVConnectorRole.SCHEDULER) (y=94..284) ==================== -->
+  <rect x="16" y="94" width="1128" height="190" rx="10" fill="#fff4cf" fill-opacity="0.28" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#936300">调度器进程 EngineCore（KVConnectorRole.SCHEDULER · 每实例 1 个，只管块号账本、不碰显存）— 左：钩子逻辑 / 右：常驻账本 STATE</text>
+
+  <!-- Left Logic 2x2 Grid (x=28..736, col1=28..372, col2=392..736) -->
+  <rect x="28" y="124" width="344" height="64" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="144" font-size="13.5" font-weight="700" fill="#17211f">① 排队查远端 · ② 分块后登记</text>
+  <text x="40" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">get_num_new_matched_tokens</text>
+  <text x="40" y="180" font-size="12" fill="#4d5652">D 标异步加载并经 update_state_after_alloc 记块</text>
+
+  <rect x="28" y="208" width="344" height="64" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="228" font-size="13.5" font-weight="700" fill="#17211f">③ 打包本步连接器清单</text>
+  <text x="40" y="246" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">build_connector_meta</text>
+  <text x="40" y="264" font-size="12" fill="#4d5652">随调度清单下发；Layerwise 在 D 先把块号交 P</text>
+
+  <line x1="200" y1="188" x2="200" y2="206" stroke="#66716d" stroke-width="1.6" marker-end="url(#mch-arr-g)"/>
+
+  <rect x="392" y="124" width="344" height="64" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="404" y="144" font-size="13.5" font-weight="700" fill="#17211f">⑦ 请求结束：决定是否押块</text>
+  <text x="404" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">request_finished_all_groups</text>
+  <text x="404" y="180" font-size="12" fill="#4d5652">V1 P 延迟归还源块交回地址；Layerwise 立即还块</text>
+
+  <rect x="392" y="208" width="344" height="64" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="404" y="228" font-size="13.5" font-weight="700" fill="#17211f">⑧ 收到步末完成与失败名单</text>
+  <text x="404" y="246" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">update_connector_output</text>
+  <text x="404" y="264" font-size="12" fill="#4d5652">放 P 押块 / 唤醒 D 挂起请求（V2 拆 failed_recving）</text>
+
+  <line x1="564" y1="188" x2="564" y2="206" stroke="#66716d" stroke-width="1.6" marker-end="url(#mch-arr-g)"/>
+
+  <!-- Right Long-Lived STATE Zone inside Scheduler (x=778..1132, w=354) -->
+  <rect x="778" y="124" width="354" height="148" rx="9" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-width="1.5"/>
+
+  <rect x="788" y="132" width="334" height="62" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="138" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="150.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="798" y="151" font-size="13" font-weight="700" fill="#065f56">挂起队列与 P 押块账本</text>
+  <text x="798" y="169" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">WAITING_FOR_REMOTE_KVS</text>
+  <text x="798" y="186" font-size="12" fill="#4d5652">均不在运行队列，块池紧时调度器抢占不到</text>
+
+  <rect x="788" y="202" width="334" height="62" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="208" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="220.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="798" y="221" font-size="13" font-weight="700" fill="#065f56">超时兜底与 V2 租约表</text>
+  <text x="798" y="239" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">ABORT 480s · lease 120s</text>
+  <text x="798" y="256" font-size="12" fill="#4d5652">单次传输默 ~33s；v0.34+ V2 补心跳租约</text>
+
+  <!-- Zero-Copy Connectors: Scheduler Logic <-> Scheduler STATE (38px wide!) -->
+  <line x1="738" y1="156" x2="776" y2="156" stroke="#087f73" stroke-width="2" marker-start="url(#mch-arr-t)" marker-end="url(#mch-arr-t)"/>
+  <line x1="738" y1="240" x2="776" y2="240" stroke="#087f73" stroke-width="2" marker-start="url(#mch-arr-t)" marker-end="url(#mch-arr-t)"/>
+
+
+  <!-- ==================== BRIDGE BAND 1: SCHEDULER <-> WORKER SHM (y=284..340) ==================== -->
+  <!-- Scheduler -> Worker (down, 54px) -->
+  <line x1="200" y1="284" x2="200" y2="338" stroke="#4c65b6" stroke-width="2" marker-end="url(#mch-arr-i)"/>
+  <rect x="86" y="301" width="228" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="200" y="315" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">SHM 下发 ConnectorMetadata</text>
+
+  <!-- Worker -> Scheduler (up, 54px) -->
+  <line x1="564" y1="340" x2="564" y2="286" stroke="#087f73" stroke-width="2" marker-end="url(#mch-arr-t)"/>
+  <rect x="426" y="302" width="276" height="20" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
+  <text x="564" y="316" text-anchor="middle" font-size="12" font-weight="600" fill="#065f56">SHM 回报 finished / failed_recving</text>
+
+  <!-- ==================== ROW B: WORKER PROCESS (KVConnectorRole.WORKER) (y=340..646) ==================== -->
+  <rect x="16" y="340" width="1128" height="306" rx="10" fill="#eef1fb" fill-opacity="0.40" stroke="#4c65b6" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="360" font-size="13.5" font-weight="700" fill="#3a4f93">每卡 Worker 进程（KVConnectorRole.WORKER · 每张昇腾卡 1 个，持有已注册 KV 显存池）— 左：钩子与收发引擎 / 右：常驻显存地址簿</text>
+
+  <!-- Left Upper Hot-Path Hooks (y=374..454, x=28..822) -->
+  <rect x="28" y="374" width="238" height="80" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="40" y="394" font-size="13.5" font-weight="700" fill="#936300">④ 跑模型前：拉块/建连</text>
+  <text x="40" y="414" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">start_load_kv</text>
+  <text x="40" y="432" font-size="12" fill="#4d5652">V1 扔 Recv 队列异步读；</text>
+  <text x="40" y="447" font-size="12" fill="#4d5652">Layerwise 等各层推入完</text>
+
+  <line x1="266" y1="414" x2="292" y2="414" stroke="#66716d" stroke-width="1.6" marker-end="url(#mch-arr-g)"/>
+
+  <rect x="294" y="374" width="264" height="80" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="306" y="394" font-size="13.5" font-weight="700" fill="#936300">⑤ 逐层执行：空操作或推层</text>
+  <text x="306" y="414" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">save_kv_layer</text>
+  <text x="306" y="432" font-size="12" fill="#4d5652">V1 是空操作 pass（零开销）</text>
+  <text x="306" y="447" font-size="12" fill="#4d5652">Layerwise 绑 NPU Event 逐层推</text>
+
+  <line x1="558" y1="414" x2="584" y2="414" stroke="#66716d" stroke-width="1.6" marker-end="url(#mch-arr-g)"/>
+
+  <rect x="586" y="374" width="236" height="80" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="598" y="394" font-size="13.5" font-weight="700" fill="#936300">⑥ 步末收尾与报完工</text>
+  <text x="598" y="414" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">get_finished</text>
+  <text x="598" y="432" font-size="12" fill="#4d5652">wait_for_save 步末收尾同步</text>
+  <text x="598" y="447" font-size="12" fill="#4d5652">汇总收发完成/失败报调度器</text>
+
+  <!-- Internal Bridge: Hot-Path <-> Background Threads (y=454..504, 48px arrows) -->
+  <line x1="147" y1="454" x2="147" y2="502" stroke="#4c65b6" stroke-width="2" marker-end="url(#mch-arr-i)"/>
+  <rect x="83" y="466" width="128" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="147" y="480" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">投递 Recv 队列</text>
+
+  <line x1="426" y1="454" x2="426" y2="502" stroke="#4c65b6" stroke-width="2" marker-end="url(#mch-arr-i)"/>
+  <rect x="350" y="466" width="152" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="426" y="480" text-anchor="middle" font-size="12" font-weight="600" fill="#3a4f93">Layerwise 投递逐层推</text>
+
+  <line x1="704" y1="504" x2="704" y2="456" stroke="#087f73" stroke-width="2" marker-end="url(#mch-arr-t)"/>
+  <rect x="636" y="471" width="136" height="20" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
+  <text x="704" y="485" text-anchor="middle" font-size="12" font-weight="600" fill="#065f56">汇总完成/失败集合</text>
+
+  <!-- Left Lower Background Threads (y=504..578, x=28..822) -->
+  <rect x="28" y="504" width="254" height="74" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="40" y="524" font-size="13" font-weight="700" fill="#7a3a6a">拉取线程（D 侧消费）</text>
+  <text x="40" y="542" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">KVCacheRecvingThread</text>
+  <text x="40" y="561" font-size="12" fill="#4d5652">V1 同步拉 P 块；发 ZMQ 通知放块</text>
+
+  <rect x="296" y="504" width="258" height="74" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="308" y="524" font-size="13" font-weight="700" fill="#7a3a6a">发送 / 放块监听线程</text>
+  <text x="308" y="542" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">KVCacheSendingThread</text>
+  <text x="308" y="561" font-size="12" fill="#4d5652">V1 等释放通知；Layerwise 逐层推</text>
+
+  <rect x="568" y="504" width="254" height="74" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="580" y="524" font-size="13" font-weight="700" fill="#7a3a6a">多卡匹配与建链模块</text>
+  <text x="580" y="542" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">P/D TP · MLA · GQA 映射</text>
+  <text x="580" y="561" font-size="12" fill="#4d5652">ZMQ 握手交表；V2 补异步建链/心跳</text>
+
+  <!-- TransferEngine Bus (y=590..634, x=28..822) -->
+  <rect x="28" y="590" width="794" height="44" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="425" y="608" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">Mooncake TransferEngine 单边批量读写（batch_transfer_sync_read / write）</text>
+  <text x="425" y="626" text-anchor="middle" font-size="12" fill="#4d5652">输入三元组 (src_addr, dst_addr, length_list) · 不惊动对端 CPU，经 ADXL / RDMA / HIXL 走卡间直连</text>
+
+  <!-- Right Long-Lived STATE Zone inside Worker (x=864..1132, w=268, y=374..634) -->
+  <rect x="864" y="374" width="268" height="260" rx="9" fill="#ddf4ef" fill-opacity="0.48" stroke="#087f73" stroke-width="1.5"/>
+  <text x="876" y="394" font-size="12.5" font-weight="700" fill="#065f56">常驻显存与地址簿 STATE</text>
+
+  <rect x="874" y="404" width="248" height="68" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="410" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="422.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="884" y="423" font-size="13" font-weight="700" fill="#065f56">已注册 KV 显存池</text>
+  <text x="884" y="442" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">register_kv_caches()</text>
+  <text x="884" y="460" font-size="12" fill="#4d5652">启动一次向 TransferEngine 登记</text>
+
+  <rect x="874" y="480" width="248" height="68" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="486" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="498.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="884" y="499" font-size="13" font-weight="700" fill="#065f56">本地/远端地址簿</text>
+  <text x="884" y="518" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">base_ptr + block_id × stride</text>
+  <text x="884" y="536" font-size="12" fill="#4d5652">基址、步长与卡号查表算偏移</text>
+
+  <rect x="874" y="556" width="248" height="68" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1066" y="562" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1090" y="574.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="884" y="575" font-size="13" font-weight="700" fill="#065f56">协议与设备内存表</text>
+  <text x="884" y="594" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">ADXL · RDMA · HIXL</text>
+  <text x="884" y="612" font-size="12" fill="#4d5652">同域 HCCS / 跨机 RoCE 网卡句柄</text>
+
+  <!-- Zero-Copy Connectors: Worker Logic <-> Worker STATE (38px wide!) -->
+  <line x1="824" y1="414" x2="862" y2="414" stroke="#087f73" stroke-width="2" marker-start="url(#mch-arr-t)" marker-end="url(#mch-arr-t)"/>
+  <line x1="824" y1="542" x2="862" y2="542" stroke="#087f73" stroke-width="2" marker-start="url(#mch-arr-t)" marker-end="url(#mch-arr-t)"/>
+
+  <!-- ==================== BRIDGE BAND 2: ONE-SIDED RDMA / ADXL BUS (y=638..686, 48px) ==================== -->
+  <line x1="425" y1="638" x2="425" y2="686" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#mch-arr-p)" marker-end="url(#mch-arr-p)"/>
+  <rect x="440" y="658" width="364" height="20" rx="10" fill="#ffffff" stroke="#9a4b86" stroke-width="1"/>
+  <text x="622" y="672" text-anchor="middle" font-size="12" font-weight="600" fill="#7a3a6a">单边零拷贝直传对端显存（不经对端 CPU · 支持同机/跨机）</text>
+
+  <!-- ==================== ROW C: CROSS-CUTTING FOUNDATION LAYER (y=690..792) ==================== -->
+  <rect x="16" y="690" width="1128" height="102" rx="10" fill="#ece9df" fill-opacity="0.72" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="710" font-size="13.5" font-weight="700" fill="#17211f">横切基座层：三层生态分工、v0.30.0 启动硬校验、变体家族与四版演进</text>
+
+  <rect x="28" y="720" width="264" height="62" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="244" y="725" width="38" height="17" rx="4" fill="#087f73"/>
+  <text x="263" y="737.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">生态</text>
+  <text x="38" y="739" font-size="13" font-weight="700" fill="#065f56">三层生态分工</text>
+  <text x="38" y="757" font-size="12" fill="#4d5652">vllm-ascend 接钩子与地址簿</text>
+  <text x="38" y="773" font-size="12" fill="#4d5652">TransferEngine 传 · Store 池化</text>
+
+  <rect x="308" y="720" width="264" height="62" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <rect x="524" y="725" width="38" height="17" rx="4" fill="#c78300"/>
+  <text x="543" y="737.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">守卫</text>
+  <text x="318" y="739" font-size="13" font-weight="700" fill="#936300">v0.30.0 启动硬校验</text>
+  <text x="318" y="757" font-size="12" fill="#4d5652">非 MLA TP_P%TP_D=0 · D 端 PP=1</text>
+  <text x="318" y="773" font-size="12" fill="#4d5652">禁 GQA+C8 配 V1 · V2 须 LBHNC/HND</text>
+
+  <rect x="588" y="720" width="264" height="62" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="804" y="725" width="38" height="17" rx="4" fill="#9a4b86"/>
+  <text x="823" y="737.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">变体</text>
+  <text x="598" y="739" font-size="13" font-weight="700" fill="#7a3a6a">D2RH 两跳与外置池</text>
+  <text x="598" y="757" font-size="12" fill="#4d5652">D2RH：P HBM → D DRAM → D HBM</text>
+  <text x="598" y="773" font-size="12" fill="#4d5652">AscendStore：单集群按指纹复用</text>
+
+  <rect x="868" y="720" width="264" height="62" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="1084" y="725" width="38" height="17" rx="4" fill="#4c65b6"/>
+  <text x="1103" y="737.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="878" y="739" font-size="13" font-weight="700" fill="#3a4f93">v0.34.0+ 四版演进</text>
+  <text x="878" y="757" font-size="12" fill="#4d5652">V2 路由 SFA 兼容 + Push 正式注册</text>
+  <text x="878" y="773" font-size="12" fill="#4d5652">新增 120s 心跳租约，P/D 须一致</text>
+</svg>

@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="昇腾注意力后端选择决策树：线性层直报旁路与平台三级门控加三元组 4 项查表" font-family="var(--font-sans)">
+  <title>昇腾注意力后端选择决策树：线性层直报旁路 vs 平台后端选择器三级门控</title>
+  <desc>True branching decision tree separating layer-direct Linear (KDA/GDN -> AscendGDNAttentionBackend; v0.30.0 rejects PCP/DCP, v0.34.0+ allows PCP but still rejects DCP) from NPUPlatform.get_attn_backend_cls(use_mla, use_sparse, use_compress) sequential checks: Gate 1 FA3/FA (AscendFABackend requiring PIECEWISE/eager, rejecting FULL_DECODE/MLA/SFA/sliding_window, plus v0.32.0rc+ fa_v1 &amp; flash_attention_v3), Gate 2 310P COMPATIBILITY (AscendAttentionBackend310), Gate 3 MRV2 PCP (use_pcp == True mapping table), and final 3-boolean 4-entry table: (F,F,F) AscendAttention (Qwen3 FIA/PA), (T,F,F) AscendMLA, (T,T,F) AscendSFA, (T,F,T) AscendDSA; aligning semantics, state layout, dtype, head shape, parallelism and graph level.</desc>
+  <defs>
+    <marker id="ab-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
+    </marker>
+    <marker id="ab-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+    <marker id="ab-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">昇腾注意力后端选择决策树（v0.30.0 与 v0.32.0rc+）：按层挂载，无全模型单一路径</text>
+
+  <!-- LEFT LANE: Independent Layer-Direct Bypass (Linear / KDA) -->
+  <rect x="16" y="48" width="212" height="412" rx="8" fill="#f7e7f2" fill-opacity="0.45" stroke="#9a4b86" stroke-width="1.4" stroke-dasharray="6 3"/>
+  <rect x="28" y="60" width="188" height="34" rx="5" fill="#9a4b86"/>
+  <text x="122" y="82" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">旁路：模型层直报</text>
+
+  <rect x="28" y="114" width="188" height="72" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="122" y="140" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">线性注意力层</text>
+  <text x="122" y="164" text-anchor="middle" font-size="13.5" fill="#4d5652">不经过平台后端表</text>
+
+  <line x1="122" y1="188" x2="122" y2="220" stroke="#4d5652" stroke-width="1.6" marker-end="url(#ab-arr-ink)"/>
+
+  <rect x="28" y="224" width="188" height="72" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="122" y="250" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">昇腾门控线性后端</text>
+  <text x="122" y="272" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">（层直报专用）</text>
+
+  <rect x="28" y="314" width="188" height="62" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="122" y="340" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">v0.30 拒上下文并行</text>
+  <text x="122" y="362" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.34+ 开预填、拒解码并行</text>
+
+  <rect x="28" y="390" width="188" height="58" rx="6" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="122" y="414" text-anchor="middle" font-size="13.5" fill="#4d5652">线性状态层固定由层直报，</text>
+  <text x="122" y="434" text-anchor="middle" font-size="13.5" fill="#4d5652">不进入右侧通用查表</text>
+
+  <!-- RIGHT MAIN TREE: NPUPlatform.get_attn_backend_cls -->
+  <rect x="248" y="48" width="636" height="44" rx="6" fill="#087f73"/>
+  <text x="566" y="75" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">平台后端选择器（按潜向量、稀疏、压缩三布尔分派）</text>
+
+  <!-- Spine down left of main tree at x=362 -->
+  <line x1="362" y1="92" x2="362" y2="112" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
+
+  <!-- Check 1: FA3 / main FA -->
+  <rect x="248" y="116" width="228" height="66" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="362" y="142" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">关口 1 · 前置闪存注意力特判</text>
+  <text x="362" y="165" text-anchor="middle" font-size="13.5" fill="#4d5652">0.30+：关预填并行且训推一致</text>
+
+  <line x1="478" y1="149" x2="514" y2="149" stroke="#b54237" stroke-width="1.7" marker-end="url(#ab-arr-red)"/>
+  <text x="494" y="141" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">是</text>
+
+  <rect x="518" y="108" width="366" height="84" rx="6" fill="#fff0e9" stroke="#d88c82" stroke-width="1.3"/>
+  <text x="530" y="128" font-size="13" font-weight="700" fill="#8f3229">闪存注意力后端（须分段图或急切模式）</text>
+  <text x="530" y="147" font-size="12.5" fill="#4d5652">拒全图解码、潜向量、稀疏融合与滑窗注意力；</text>
+  <text x="530" y="166" font-size="12.5" fill="#3a4f93">v0.32.0rc+ 另增一代闪存（A5 草稿）与</text>
+  <text x="530" y="184" font-size="12.5" fill="#3a4f93">三代闪存注意力（A2/A3 兼容族）</text>
+
+  <!-- Spine Check 1 -> Check 2 -->
+  <line x1="362" y1="184" x2="362" y2="206" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
+  <text x="374" y="200" font-size="13.5" fill="#66716d">否</text>
+
+  <!-- Check 2: 310P Compatibility -->
+  <rect x="248" y="210" width="228" height="58" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="362" y="235" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">关口 2 · 硬件兼容族？</text>
+  <text x="362" y="256" text-anchor="middle" font-size="13.5" fill="#4d5652">310P 硬件兼容模式</text>
+
+  <line x1="478" y1="239" x2="514" y2="239" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
+  <text x="494" y="231" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">是</text>
+
+  <rect x="518" y="210" width="366" height="58" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="530" y="235" font-size="14" font-weight="700" fill="#936300">310P 专用注意力后端</text>
+  <text x="530" y="256" font-size="13.5" fill="#4d5652">走 310P 专用算子路径（不走融合注意力）</text>
+
+  <!-- Spine Check 2 -> Check 3 -->
+  <line x1="362" y1="270" x2="362" y2="292" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
+  <text x="374" y="286" font-size="13.5" fill="#66716d">否</text>
+
+  <!-- Check 3: MRV2 PCP -->
+  <rect x="248" y="296" width="228" height="58" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="362" y="321" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">关口 3 · 上下文并行？</text>
+  <text x="362" y="342" text-anchor="middle" font-size="13.5" fill="#4d5652">开启预填充上下文并行</text>
+
+  <line x1="478" y1="325" x2="514" y2="325" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
+  <text x="494" y="317" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">是</text>
+
+  <rect x="518" y="296" width="366" height="58" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="530" y="321" font-size="14" font-weight="700" fill="#3a4f93">独立二代运行器预填并行映射表</text>
+  <text x="530" y="342" font-size="13.5" fill="#4d5652">按表取上下文并行后端（缺项即报错）</text>
+
+  <!-- Spine Check 3 -> Leaf 4-Tuple Grid -->
+  <line x1="362" y1="356" x2="362" y2="376" stroke="#087f73" stroke-width="1.8" marker-end="url(#ab-arr-teal)"/>
+  <text x="374" y="370" font-size="13.5" fill="#065f56">否（默认主干）</text>
+
+  <!-- Leaf 4-Tuple Matrix -->
+  <rect x="248" y="380" width="152" height="80" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="324" y="403" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">三项全否</text>
+  <text x="324" y="426" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">标准昇腾注意力</text>
+  <text x="324" y="447" text-anchor="middle" font-size="13.5" fill="#4d5652">Qwen3：融合/分页</text>
+
+  <rect x="410" y="380" width="152" height="80" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="486" y="403" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">仅开潜向量</text>
+  <text x="486" y="426" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">昇腾潜注意力</text>
+  <text x="486" y="447" text-anchor="middle" font-size="13.5" fill="#4d5652">标准压缩潜向量</text>
+
+  <rect x="572" y="380" width="152" height="80" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="648" y="403" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">潜向量+稀疏</text>
+  <text x="648" y="426" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">稀疏融合后端</text>
+  <text x="648" y="447" text-anchor="middle" font-size="13.5" fill="#4d5652">稀疏融合注意力</text>
+
+  <rect x="734" y="380" width="150" height="80" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="809" y="403" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">潜向量+压缩</text>
+  <text x="809" y="426" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">稀疏压缩后端</text>
+  <text x="809" y="447" text-anchor="middle" font-size="13.5" fill="#4d5652">稀疏压缩变体</text>
+
+  <!-- Bottom 5-Alignment Rule Strip -->
+  <rect x="16" y="478" width="868" height="48" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="30" y="507" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#8f3229">后端不是速度插件：</tspan>须同时对齐「机制语义 / 状态布局 / 数据精度 / 注意力头形状 / 并行与图等级」五项，错一项即结果出错。</text>
+</svg>

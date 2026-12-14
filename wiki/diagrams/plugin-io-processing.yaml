@@ -1,0 +1,38 @@
+layout: figure
+id: plugin-io-processing
+caption: 输入输出（IO）插件可以把一份应用数据展开成多个模型子输入。在线服务按输入编号收齐结果后再交给插件拼回完整输出；图以方形影像切片示意，不表示四片必须同时计算，常规对话生成模型（如 Qwen3）也不走此入口。
+size: [860, 660]
+items:
+  - { at: [230, 20], size: [400, 60], text: 应用提交一张完整图, sub: 插件校验数据并切成四块（示意）, tone: token }
+  - { at: [50, 140], size: [160, 65], text: A · 左上, sub: 模型输入 0, tone: weight }
+  - { at: [250, 140], size: [160, 65], text: B · 右上, sub: 模型输入 1, tone: weight }
+  - { at: [450, 140], size: [160, 65], text: C · 左下, sub: 模型输入 2, tone: weight }
+  - { at: [650, 140], size: [160, 65], text: D · 右下, sub: 模型输入 3, tone: weight }
+  - { at: [170, 270], size: [520, 65], text: 引擎计算每个子输入, sub: 假设完成顺序是 C → A → D → B, tone: control }
+  - { at: [50, 415], size: [160, 65], text: 结果 A, sub: 放回编号 0, tone: token }
+  - { at: [250, 415], size: [160, 65], text: 结果 B, sub: 放回编号 1, tone: token }
+  - { at: [450, 415], size: [160, 65], text: 结果 C, sub: 放回编号 2, tone: token }
+  - { at: [650, 415], size: [160, 65], text: 结果 D, sub: 放回编号 3, tone: token }
+  - { at: [230, 570], size: [400, 65], text: 全部收齐，再由插件拼回完整图, sub: 应用收到一份自定义结果, tone: token }
+links:
+  - { from: [430, 80], via: [[430, 110], [130, 110]], to: [130, 140] }
+  - { from: [430, 110], via: [[330, 110]], to: [330, 140] }
+  - { from: [430, 110], via: [[530, 110]], to: [530, 140] }
+  - { from: [430, 110], via: [[730, 110]], to: [730, 140] }
+  - { from: [130, 205], via: [[130, 235], [430, 235]], to: [430, 270] }
+  - { from: [330, 205], to: [330, 235] }
+  - { from: [530, 205], to: [530, 235] }
+  - { from: [730, 205], via: [[730, 235]], to: [430, 235] }
+  - { from: [430, 335], via: [[430, 380], [130, 380]], to: [130, 415] }
+  - { from: [430, 380], via: [[330, 380]], to: [330, 415] }
+  - { from: [430, 380], via: [[530, 380]], to: [530, 415] }
+  - { from: [430, 380], via: [[730, 380]], to: [730, 415] }
+  - { from: [130, 480], via: [[130, 525], [430, 525]], to: [430, 570] }
+  - { from: [330, 480], to: [330, 525] }
+  - { from: [530, 480], to: [530, 525] }
+  - { from: [730, 480], via: [[730, 525]], to: [430, 525] }
+pins:
+  - source: vllm@ced6857a:vllm/entrypoints/pooling/pooling/io_processor.py#L48-L130
+    symbols: [PluginWithIOProcessorPlugins, get_request_factory_online, post_process_online]
+  - source: vllm@ced6857a:vllm/entrypoints/pooling/base/serving.py#L140-L210
+    symbols: [_prepare_generators, _collect_batch]

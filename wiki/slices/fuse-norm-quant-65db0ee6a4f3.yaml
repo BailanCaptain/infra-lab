@@ -1,0 +1,39 @@
+pageId: fuse-norm-quant-65db0ee6a4f3
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  fuse_norm_quant 在四版本中保持默认 True 与 GRAPH_NORM_QUANT_FUSION 硬件能力门控；自 v0.32.0rc 起，动态量化模式显式锁定 dst_type=torch.int8 并新增 AddRMSNormDynamicQuantPatternNoBias，补齐无偏置 RMSNorm 模型融合。
+matrix:
+  - aspect: 字段定义与默认
+    cells:
+      releases/v0.30.0: "`AscendCompilationConfig.fuse_norm_quant: bool = True`（`ascend_config.py#L125`）[C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L128`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L133`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L133`）"
+  - aspect: 动态量化模式匹配范围
+    cells:
+      releases/v0.30.0: "6 个核心模式，未在模式签名锁 `dst_type`，依赖 `_model_uses_w4a4_quant()` 排除 W4A4"
+      releases/v0.32.0rc: "显式锁定 `dst_type=torch.int8`，并新增 `AddRMSNormDynamicQuantPatternNoBias` [C3]"
+      releases/v0.34.0: "延续 `dst_type=torch.int8` 锁定与无偏置 RMSNorm 融合模式"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 部署无偏置 RMSNorm（`beta=None`）且使用 W8A8 动态量化的模型时，升级至 `v0.32.0rc+` 可自动获得无偏置分支的归一化量化融合。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L125"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L128"
+  - "vllm-ascend@8b228fa5:vllm_ascend/compilation/passes/norm_quant_fusion_pass.py#L153-L255"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L133"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/compilation/passes/norm_quant_fusion_pass.py#L153-L255"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L133"
+  - "vllm-ascend@9228f19e:vllm_ascend/compilation/passes/norm_quant_fusion_pass.py#L153-L255"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

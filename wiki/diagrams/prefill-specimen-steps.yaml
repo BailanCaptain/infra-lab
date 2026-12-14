@@ -1,0 +1,17 @@
+mode: native-svg
+id: prefill-specimen-steps
+caption: Prefill 并行建档 vs Decode 逐词续写两阶段物理分化与昇腾 V1 执行路由全景：上区对照第 1 步 Prefill（x₀..x₃ 并行进门、因果下三角掩码、logits_indices 切末行选首词 y₀、批量写入 KV STATE，算力受限决定 TTFT）与第 2 步起 Decode（逐词自回归通读权重与全量历史 KV、追加 1 格，带宽受限决定 TPOT/ITL）；中区串联 vLLM V1 统一进度差混批分块、AscendAttentionState 与 ACLGraph 分流（FULL/PIECEWISE/Eager）及 Ascend 910B3 真机 TTFT/TPOT 实测标尺；底部横切汇总 prompt_logprobs 隐形代价、MoE 路由稀释、启动防线与四版本演进。
+size: [1160, 824]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L656-L706'
+    symbols: ['num_new_tokens', 'token_budget']
+  - source: 'vllm@ced6857a:vllm/v1/cudagraph_dispatcher.py#L235-L325'
+    symbols: ['dispatch']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1476-L1489'
+    symbols: ['discard_requests_mask']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1692'
+    symbols: ['logits_indices']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1706-L1733'
+    symbols: ['_build_attn_state', 'PrefillNoCache', 'DecodeOnly', 'ChunkedPrefill']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3344-L3394'
+    symbols: ['uniform_decode']

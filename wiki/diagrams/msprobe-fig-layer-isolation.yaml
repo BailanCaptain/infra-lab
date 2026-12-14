@@ -1,0 +1,16 @@
+mode: native-svg
+id: msprobe-fig-layer-isolation
+caption: >-
+  msprobe 精度排障全链路蓝图（v0.30.0 主基线）：上区展示 AscendConfig._resolve_dump_config_path 互斥校验落盘，以及按 cudagraph_mode 分派逐算子 PrecisionDebugger 与图模式 AclGraphDumper 双后端；中区展示 Pass 1 全层 statistics 摘要断崖定位曲线（教学示意）与 Pass 2 单层单步 tensor 落盘、msprobe graph_visualize 双侧三尺联合比对；底区汇总 Runtime Guard（v0.32.0rc+）、batch_invariant、高频红线守卫与四版本演进基座。
+size: [1160, 832]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1163-L1190
+    symbols: [_materialize_dump_config_to_file, _resolve_dump_config_path]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L279-L312
+    symbols: [PrecisionDebugger, AclGraphDumper, load_model]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L379-L393
+    symbols: [_finalize_dump_data, pool]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L166-L189
+    symbols: [init_batch_invariance, override_envs_for_invariance, enable_batch_invariant_mode]
+  - source: vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L240-L286
+    symbols: [graph_visualize, tb_graph_ascend, construct]

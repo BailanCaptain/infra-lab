@@ -1,0 +1,166 @@
+# 参数页第一批：v0.23.0 有、main 已删的 8 个 additional_config 参数。
+#
+# 选它们当第一批的理由：这正是「我在 v0.23.0 上开发，它什么时候没的、被谁删的、
+# 删了有什么影响」这个场景——用户最早提的 layer_sharding 就在其中。
+# 官方参数表 v0.23.0 列了 60 个、main 列了 86 个，这 8 个是差集里被删的那边。
+#
+# 跑法：
+#   pnpm wiki:ingest --seeds wiki/seeds/params-removed.yaml --phase extract
+#   pnpm wiki:lineage:apply          # 版本谱系一节由脚本重算，agent 不写
+#   pnpm wiki:ingest --seeds wiki/seeds/params-removed.yaml --phase integrate
+repos:
+  vllm-ascend:
+    url: https://github.com/vllm-project/vllm-ascend
+    path: tools/repos/vllm-ascend
+    refs:
+      main: "d99459164dddfb6115d7ec6b07fe476a77706a92"
+      "releases/v0.30.0": "c09d3e20b9c45c80b34ae3781440d90904a44023"   # V2 全站默认主基线
+      "releases/v0.32.0rc": "8b228fa503bc96f08cad151c90ab0c4b5b2f1dcf" # V2 四版窗口
+      "releases/v0.34.0": "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6"   # V2 四版窗口（含 v0.34.0rc1 标签与后续修复）
+    pins:
+      main-baseline: "d99459164dddfb6115d7ec6b07fe476a77706a92"
+      main-20261201-archive: "9228f19e678b3a1a8e6a399641f87fd638901419"
+      main-v1-archive: "8d6180e28e0941fcfc85999bf2aafe194e98f8f6"
+      main-phase1-archive: "baa023ada41a5b889cac6249845a688aab130892"
+      v0-23-0-tip: "2c59ff1047573f40a471cf7535f01a8877344415"
+      v0-26-0rc-tip: "2ed6cbbaf481d84cfd3f2d01d47bcf79ee064c1f"
+      v0-30-0rc2-tip: "7d825229c77025cfb185a010c25819c1214b9450"
+      v0-30-0-tag: "c09d3e20b9c45c80b34ae3781440d90904a44023"
+      v0-32-0rc-tip: "8b228fa503bc96f08cad151c90ab0c4b5b2f1dcf"
+      v0-34-0-pre-rc1-archive: "7f89bbb5a2f434c7f2b04587386fde0062ae2bd2"
+      v0-34-0rc1-tag: "f76408ca5744871adfe43a15a31a458d973b45fd"
+      v0-34-0-tip: "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6"
+      glm-5-3-flash: "db701c1fd31de40ab028628ee2580ae68c7fd3c0"
+
+features:
+  - id: layer-sharding
+    title: layer_sharding
+    type: param
+    chapters: ["13"]
+    priority: 1
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry:
+      [
+        vllm_ascend/ops/layer_shard_linear.py,
+        vllm_ascend/ascend_config.py,
+        vllm_ascend/ops/linear_op.py,
+        vllm_ascend/distributed/parallel_state.py,
+      ]
+    docs:
+      [
+        docs/source/user_guide/configuration/additional_config.md,
+        docs/source/user_guide/feature_guide/layer_sharding.md,
+      ]
+    ask: |
+      官方参数表（v0.23.0）：`layer_sharding` | dict | `{}` | Configuration options for
+      Layer Sharding Linear. Layer Sharding can only be enabled in PD-disaggregated's P node.
+      它把什么切开、切到哪几张卡上；为什么只能在 PD 分离的 P 节点开；dict 里有哪些键、
+      各自默认值；开了之后哪些算子走 LayerShardLinear、对显存与通信各有什么代价；
+      与 TP / flashcomm2 / o_shard 的关系。**它在 main 上已经被整体删除**，正文要说清
+      在 v0.23.0 上怎么用、在新版上该改用什么。
+
+  - id: weight-prefetch-config
+    title: weight_prefetch_config
+    type: param
+    chapters: ["19"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ascend_config.py]
+    docs: [docs/source/user_guide/configuration/additional_config.md]
+    ask: |
+      官方参数表（v0.23.0）：`weight_prefetch_config` | dict | `{}` | Configuration options
+      for weight prefetch。它预取什么权重、预取到哪一级存储、什么时候触发；与
+      `prefetch_ratio` 的关系；开了对首 token 延迟与显存的影响。main 上已删，说明去向。
+
+  - id: prefetch-ratio
+    title: prefetch_ratio
+    type: param
+    chapters: ["19"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ascend_config.py]
+    docs: [docs/source/user_guide/configuration/additional_config.md]
+    ask: |
+      官方参数表（v0.23.0）默认值是嵌套 dict：
+      `{"attn": {"qkv": 1.0, "o": 1.0}, "moe": {"gate_up": 0.8}, "mlp": {"gate_up": 1.0, "down": 1.0}}`。
+      每个比例分别控制哪一类权重预取多少；为什么 moe 的 gate_up 是 0.8 而不是 1.0；
+      调大调小各有什么代价。main 上已删，说明去向。
+
+  - id: fuse-allreduce-rms
+    title: fuse_allreduce_rms
+    type: param
+    chapters: ["13"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ascend_config.py]
+    docs: [docs/source/user_guide/configuration/additional_config.md]
+    ask: |
+      官方参数表（v0.23.0）：`fuse_allreduce_rms` | bool | `False` | Whether to enable
+      fuse_allreduce_rms pass. It's set to False because of conflict with SP.
+      它把 allreduce 与 RMSNorm 融成什么；**为什么与 SP（序列并行）冲突**——这条要说清，
+      它是默认关闭的原因。main 上已删，说明去向。
+
+  - id: enable-matmul-allreduce
+    title: enable_matmul_allreduce
+    type: param
+    chapters: ["13"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ascend_config.py]
+    docs: [docs/source/user_guide/configuration/additional_config.md]
+    ask: |
+      官方参数表（v0.23.0）：`enable_matmul_allreduce` | bool | `False`，并提到迁移期
+      可以用环境变量 `VLLM_ASCEND_ENABLE_MATMUL_ALLREDUCE` 配置。
+      它把 matmul 与 allreduce 怎么重叠、省的是什么；环境变量与配置项谁优先；
+      什么规模下才划算。main 上已删，说明去向。
+
+  - id: multistream-overlap-gate
+    title: multistream_overlap_gate
+    type: param
+    chapters: ["14"]
+    priority: 2
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ascend_config.py]
+    docs: [docs/source/user_guide/configuration/additional_config.md]
+    ask: |
+      官方参数表（v0.23.0）：`multistream_overlap_gate` | bool | `False` | This option only
+      takes effect on MoE models with shared experts.
+      它让哪两段计算并到不同 stream 上；**为什么只对带共享专家的 MoE 生效**；
+      开了省多少、代价是什么。main 上已删，说明去向。
+
+  - id: enable-async-exponential
+    title: enable_async_exponential
+    type: param
+    chapters: ["19"]
+    priority: 3
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ascend_config.py]
+    docs: [docs/source/user_guide/configuration/additional_config.md]
+    ask: |
+      官方参数表（v0.23.0）：`enable_async_exponential` | bool | `False`。
+      这里的 exponential 指的是 softmax 里的哪一步、异步重叠的是什么；
+      开了对精度有没有影响。main 上已删，说明去向。
+
+  - id: enable-sleep-mode-extra-cleanup
+    title: enable_sleep_mode_extra_cleanup
+    type: param
+    chapters: ["19"]
+    priority: 3
+    repo: vllm-ascend
+    refs: ["releases/v0.30.0", "releases/v0.32.0rc", "releases/v0.34.0", "main"]
+    entry: [vllm_ascend/ascend_config.py]
+    docs: [docs/source/user_guide/configuration/additional_config.md]
+    ask: |
+      官方参数表（v0.23.0）：`enable_sleep_mode_extra_cleanup` | bool | `False` | Enables
+      extra sleep-mode cleanup for RL workloads, including HCCL process-group release and
+      ACL graph workspace cleanup. Disabled by default because wakeup may need to restore
+      HCCL and recapture ACL graphs.
+      sleep mode 是什么、RL 负载为什么需要额外清理；**默认关闭的理由**（唤醒要重建 HCCL、
+      重新捕获 ACL 图）要说清——这是「开了的代价」那一节的主体。main 上已删，说明去向。

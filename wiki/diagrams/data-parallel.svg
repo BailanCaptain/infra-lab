@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" width="900" height="560" role="img" aria-label="MoE 模型下两个 DP 组独立排队调度而空闲组通过 execute_dummy_batch 陪跑参与跨组专家通信" font-family="var(--font-sans)">
+<title>MoE 数据并行（DP2 + EP）：独立队列与空闲组 execute_dummy_batch 同波陪跑</title>
+<desc>展示两个 DPEngineCoreProc 在 run_busy_loop 中的协同：新请求派入 DP 组 0（活跃请求 A、C、E，持有专家 e0-e3）；空闲的 DP 组 1（持有专家 e4-e7）因全局仍有未完成请求而调用 execute_dummy_batch 陪跑，接收组 0 命中 e6 的 dispatch 向量算完 combine 送回，假输入自身输出丢弃。</desc>
+<defs>
+  <marker id="dp-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>
+  </marker>
+  <marker id="dp-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#9a4b86"/>
+  </marker>
+  <marker id="dp-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4d5652"/>
+  </marker>
+</defs>
+
+<text x="16" y="29" font-size="15.5" font-weight="700" fill="#17211f">混合专家 MoE 数据并行（DP2 + 专家并行 EP 示意）：各组独立队列，空闲组陪跑跨组专家通信</text>
+
+<!-- Top Frontend & Wave Coordinator Bar -->
+<rect x="190" y="42" width="520" height="58" rx="8" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.3"/>
+<text x="450" y="66" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">前端 API Server 按负载选组 · DPCoordinator 维护同波唤醒</text>
+<text x="450" y="88" text-anchor="middle" font-size="12" fill="#4d5652">新请求派入 DP 组 0（派定后不迁移）；两组 DPEngineCoreProc 均处于 run_busy_loop</text>
+
+<path d="M350 100v14H208v14" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#dp-teal)"/>
+<path d="M550 100v14h142v14" fill="none" stroke="#4d5652" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#dp-dark)"/>
+<rect x="218" y="103" width="122" height="22" rx="11" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+<text x="279" y="118.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">新请求派入组 0</text>
+<rect x="536" y="103" width="174" height="22" rx="11" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.1"/>
+<text x="623" y="118.5" text-anchor="middle" font-size="12" fill="#4d5652">START_DP_WAVE 同波在场</text>
+
+<!-- Left Frame: DP Group 0 (Active Requests) -->
+<rect x="14" y="130" width="388" height="278" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
+<rect x="26" y="142" width="364" height="32" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+<text x="208" y="163" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">DP 组 0 · 自有队列、调度器与键值 KV 缓存池</text>
+
+<!-- 3 Active Request Chips (width=112 >= 80) -->
+<g text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">
+  <rect x="26" y="186" width="112" height="38" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="82" y="210">请求 A</text>
+  <rect x="152" y="186" width="112" height="38" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="208" y="210">请求 C</text>
+  <rect x="278" y="186" width="112" height="38" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="334" y="210">请求 E</text>
+</g>
+
+<rect x="26" y="236" width="364" height="66" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+<text x="208" y="260" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">本步真实前向：计算 A、C、E</text>
+<text x="208" y="283" text-anchor="middle" font-size="12" fill="#4d5652">注意力层本组独立算；输出 token 交回各自请求</text>
+
+<rect x="26" y="314" width="364" height="80" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<text x="208" y="338" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">本组卡常驻前半路由专家：e0 – e3（示意）</text>
+<text x="208" y="360" text-anchor="middle" font-size="12" fill="#17211f">例：组 0 某 token 选中 top-2 = {e1, e6}</text>
+<text x="208" y="380" text-anchor="middle" font-size="12" fill="#936300">e1 在本组算；e6 须跨组发往 DP 组 1 计算</text>
+
+<!-- Right Frame: DP Group 1 (Idle Queue, Dummy Run) -->
+<rect x="498" y="130" width="388" height="278" rx="10" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.4"/>
+<rect x="510" y="142" width="364" height="32" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.1"/>
+<text x="692" y="163" text-anchor="middle" font-size="13" font-weight="700" fill="#4d5652">DP 组 1 · 此刻无本地活跃请求</text>
+
+<rect x="510" y="186" width="364" height="38" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="692" y="210" text-anchor="middle" font-size="12" fill="#66716d">等待队列 = 空 · 运行队列 = 空</text>
+
+<rect x="510" y="234" width="364" height="70" rx="7" fill="#ffffff" stroke="#4d5652" stroke-width="1.2"/>
+<text x="692" y="254" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#17211f">execute_dummy_batch (占位陪跑)</text>
+<text x="692" y="274" text-anchor="middle" font-size="12" fill="#17211f">活跃波次无本地活先陪跑（自身输出丢弃）</text>
+<text x="692" y="294" text-anchor="middle" font-size="12" fill="#66716d">步后周期查 _has_global_unfinished_reqs</text>
+
+<rect x="510" y="314" width="364" height="80" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<text x="692" y="338" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">本组卡常驻后半路由专家：e4 – e7（示意）</text>
+<text x="692" y="360" text-anchor="middle" font-size="12" fill="#17211f">照常接收组 0 发往 e6 的 token 向量并计算</text>
+<text x="692" y="380" text-anchor="middle" font-size="12" fill="#936300">算完经收回(combine)送回组 0 与 e1 结果加权相加</text>
+
+<!-- Cross-Group Expert Dispatch / Combine Arrows in Center Gap -->
+<text x="450" y="336" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">token → e6</text>
+<line x1="390" y1="346" x2="508" y2="346" stroke="#9a4b86" stroke-width="1.9" marker-end="url(#dp-plum)"/>
+<line x1="510" y1="368" x2="392" y2="368" stroke="#9a4b86" stroke-width="1.9" marker-end="url(#dp-plum)"/>
+<text x="450" y="388" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">e6 结果返回</text>
+
+<!-- Connectors down to Shared MoE Synchronization Band -->
+<line x1="208" y1="408" x2="208" y2="434" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#dp-plum)"/>
+<line x1="692" y1="408" x2="692" y2="434" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#dp-plum)"/>
+
+<!-- Bottom Shared Synchronization Band -->
+<rect x="14" y="436" width="872" height="72" rx="9" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="450" y="460" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">同一步跨组同步契约：按条件前置对齐 + 每层 MoE 派发(dispatch)/收回(combine)</text>
+<text x="450" y="483" text-anchor="middle" font-size="12" fill="#17211f">满足补齐条件时先全归约(All-Reduce)协商宽度与图模式；MoE 层按兼容次序参与通信（不要求物理同刻进出）</text>
+<text x="450" y="500" text-anchor="middle" font-size="12" fill="#4d5652">周期检查全局停机共识（v0.30.0 默认每 16 步且首步即查）；跨机网络 RoCE 部署 MoE 严禁流水线 PP&gt;1 与 DP&gt;1 同开</text>
+
+<!-- Bottom Invariant Strip -->
+<rect x="14" y="516" width="872" height="32" rx="6" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.1"/>
+<text x="450" y="537" text-anchor="middle" font-size="12" font-weight="700" fill="#17211f">核心区分：稠密模型 DP 组独立运行无需陪跑；触发占位批陪跑的是路由专家只存一份的 MoE 跨组集合通信</text>
+</svg>

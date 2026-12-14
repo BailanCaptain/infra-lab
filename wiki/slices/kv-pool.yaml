@@ -1,0 +1,48 @@
+pageId: kv-pool
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本窗口内 AscendStore 与上游 MooncakeStoreConnector 均经历重要模块化重构：v0.32.0rc 将 AscendStore 逐层逻辑独立拆入 ascend_store/layerwise/ 并在非逐层 wait_for_save 恢复同步队列排空以防 SWA 槽位覆写；v0.34.0 将逐层传输重构为可插拔数据面（layerwise/planes/）并新增 hisparse 池化，上游 MooncakeStore 新增 on_new_request 异步预查与 SelectiveLookupLease；main 上游进一步把 mooncake/store/ 迁至独立同级包 mooncake_store/。
+matrix:
+  - aspect: "AscendStoreConnector 模块拆分与写回栅栏"
+    cells:
+      releases/v0.30.0: "单目录 `ascend_store/` 承载整块与逐层路径，键格式去掉 `pcp` 为 `@dcp:<n>@…`。非逐层 `wait_for_save` 记录事件后提交后台写回，`handle_preemptions` 按 `released_req_ids` 等待 [C1]"
+      releases/v0.32.0rc: "逐层逻辑独立拆入 `ascend_store/layerwise/` 与 `lookup_key.py`；为防下一分块提前复用 SWA 槽位，非逐层 `wait_for_save` 恢复同步 `request_queue.join()`；新增查询稀疏注意力（QSA）池化、SWA 块号同步与延迟释放修复 [C2][C3]"
+      releases/v0.34.0: "逐层传输重构为 `layerwise/planes/` 数据面策略（`block_key.py` / `gva.py` / `cache_planner.py`），新增 `hisparse/` 稀疏池化，统一 Decode 写回与按角色查询并支持细粒度前缀匹配恢复 [C5][C6]"
+      main: "同 `v0.34.0`"
+  - aspect: "AscendStore 逐层并行支持边界"
+    cells:
+      releases/v0.30.0: "Mooncake 逐层支持 TP/PP（要求每阶段覆盖各组）与混合递推状态，拒绝 `PCP > 1`、`DCP > 1` 与 P/D 跨 TP 不一致"
+      releases/v0.32.0rc: "放开互斥的 `PCP` 或 `DCP`（禁止同开），支持 GLM 状态空间模型恢复（RecoverSSM）配 PCP 复用与 Mooncake 同步前缀恢复排在块清零之后 [C2]"
+      releases/v0.34.0: "支持 HiSparse 叠加 PCP、TP 与 PCP 联合切分 Mamba 状态，并扩展 GLM-5.3 / DeepSeek-V4 逐层卸载 [C5]"
+      main: "同 `v0.34.0`"
+  - aspect: 上游 `MooncakeStoreConnector` 架构与预查
+    cells:
+      releases/v0.30.0: "位于 `v1/mooncake/store/`；I/O 拆至 `start_load_kv` / `wait_for_save` 并前移 `load_async=True` 断言；`enable_offload` 沿用 `1,280 MiB` 分批暂存预算；块指纹 `sha256` 系列默认固定种子 `vllm-none-hash` [C4]"
+      releases/v0.32.0rc: "延续 `v1/mooncake/store/`，适配多卡设备名与睡眠唤醒模式"
+      releases/v0.34.0: "新增 `on_new_request` 到达即异步查池、`layout.py` 与 `SelectiveLookupLease` 选择性租约机制，并支持外部连接器显存注册声明 [C7]"
+      main: "将 `mooncake/store/` 整体拆迁为独立同级包 `v1/mooncake_store/`，并支持复用 PD `TransferEngine` [C8]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，非逐层 `wait_for_save` 在本步末尾调用 `request_queue.join()`，等待写回队列排空，防止下一分块提前复用 SWA 槽位。比较两个版本的耗时时应计入这段等待。
+  - 从 `v0.34.0` 升级至 `main` 时，若脚本直接导入上游 `vllm.distributed.kv_transfer.kv_connector.v1.mooncake.store`，须同步更新为 `mooncake_store`。
+  - 历史双机 16 卡 `GLM-5.3-Flash` 只开 KV Pool 段长落到 `133,120` 失效、同开前缀缓存落到 `640` 及 8 卡潜向量单份存档的完整推演，独立归档于 [GLM-5.3-Flash 分册五](glm-5-3-flash-pd-and-offload.md#跨实例共享缓存池kv-pool-分卡存档与-ucm-混合状态演进)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L3263-L3310"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_worker.py#L100-L145"
+  - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/pool_worker.py#L1163-L1195"
+  - "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/mooncake/store/connector.py#L125-L190"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/planes/base.py#L15-L38"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/hisparse/layout.py#L155-L195"
+  - "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/mooncake/store/selective_lease.py#L51-L95"
+  - "vllm@c410543d:vllm/distributed/kv_transfer/kv_connector/v1/mooncake_store/connector.py#L130-L185"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

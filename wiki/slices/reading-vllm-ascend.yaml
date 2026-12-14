@@ -1,0 +1,51 @@
+pageId: reading-vllm-ascend
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  四版本源码走读入口的核心变化集中在运行器收口、配置联动与算子门控：v0.30.0 默认一代运行器并引入 HardwareProfile；v0.32.0rc 由 mrv2_utils.py 切换默认二代运行器并将一代迁入 worker/v1/；v0.34.0 与 main 物理删除 worker/v1/ 与顶层 eplb/，同时在 AscendRMSNorm 含残差路径补齐 enable_custom_op() 回退门控。
+matrix:
+  - aspect: Model Runner 走读入口与语法掩码设备边界（路线一）
+    cells:
+      releases/v0.30.0: "默认 `worker/model_runner_v1.py`（结构化输出 `grammar_output` 需拷回 CPU 转 FP32 再拷回 NPU）；可由环境变量切至 `worker/v2/model_runner.py`"
+      releases/v0.32.0rc: "一代运行器迁入 `worker/v1/model_runner.py` 回退，由 `mrv2_utils.py` 默认启用 `worker/v2/model_runner.py`（设备侧原地施加掩码）[C1]"
+      releases/v0.34.0: "**物理删除 `worker/v1/` 与顶层 `eplb/`**，`worker/v2/model_runner.py` 成为唯一入口（`structured_outputs_worker.apply_grammar_bitmask` 设备侧原地处理），专家负载均衡状态收口于 `worker/v2/eplb.py`[C3]"
+      main: "延续 `v0.34.0` 纯 MRV2 架构，无 `worker/v1/` 与顶层 `eplb/`，结构化输出掩码与专家负载均衡全在 `worker/v2/`"
+  - aspect: FlashComm1 配置派生与校验（路线二）
+    cells:
+      releases/v0.30.0: "`ascend_config.py` 对 JSON 与环境变量取逻辑或，并叠加 `enable_dsa_cp` 自动开启与稠密 `Qwen3.5` 分支；未开时改写 `all2all_backend` 为 `flashinfer_all2allv`"
+      releases/v0.32.0rc: "延续 JSON 与环境变量取逻辑或及未开改写 `all2all_backend`；不含 `enable_dsa_cp` 自动联动与稠密 `Qwen3.5` 序列并行分支[C2]"
+      releases/v0.34.0: "恢复稠密 `Qwen3.5` 序列并行分支，并新增 MoE 序列并行激活时自动关闭互斥的 `quantized_all_reduce_config`[C5]"
+      main: "延续 `v0.34.0` 的 `enable_flashcomm1` 逻辑或、稠密 `Qwen3.5` 支持与 `quantized_all_reduce_config` 互斥检查"
+  - aspect: 硬件档案与标准算子拦截 / 残差门控（路线三）
+    cells:
+      releases/v0.30.0: "`device/hardware_profile.py` 统一芯片能力位，`utils.py` 注册 `REGISTERED_ASCEND_OPS`；`AscendRMSNorm.forward_oot` 未判断 `enable_custom_op()` 返回值即直调融合核"
+      releases/v0.32.0rc: "延续 `HardwareProfile` 与 `REGISTERED_ASCEND_OPS` 主表；`AscendRMSNorm.forward_oot` 仍未检查 `enable_custom_op()` 返回值"
+      releases/v0.34.0: "扩展 `HardwareProfile` 能力位；`AscendRMSNorm.forward_oot` 补齐 `if enable_custom_op():` 门控与关闭时回退 `torch_npu.npu_add_rms_norm`[C4]"
+      main: "延续 `v0.34.0` 的 `HardwareProfile`、`REGISTERED_ASCEND_OPS` 与 `AscendRMSNorm.forward_oot` 双路安全回退[C6]"
+  - aspect: 整图回放前流同步点（异常边界）
+    cells:
+      releases/v0.30.0: "`compilation/acl_graph.py` 在 `FULL` 整图、非合并 EAGLE 草稿且未开 `enable_enpu` 时调用 `current_stream().synchronize()`"
+      releases/v0.32.0rc: "延续相同三条件同步点判断"
+      releases/v0.34.0: "延续相同三条件同步点判断，行号随文件演进略后移"
+      main: "延续相同三条件同步点判断"
+notes: |
+  ### 升级走读提示
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 后，默认模型运行器已切往 `worker/v2/`；升级至 `v0.34.0` 与 `main` 后，`worker/v1/` 与顶层 `eplb/` 已被物理移除，查运行器与专家均衡实现一律从 `worker/v2/` 起步。
+  - 历史双机 16 卡异构模型 `GLM-5.3-Flash`（专用镜像 `db701c1f` 单文件 `models/glm5_next.py`）的跨仓实录已独立归档至 [GLM-5.3-Flash 昇腾平台接线与运行器实录](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L1-L119"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L780-L810"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L1318-L1340"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L85-L108"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L846-L886"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L85-L108"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

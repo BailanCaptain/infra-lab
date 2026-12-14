@@ -1,0 +1,29 @@
+mode: native-svg
+id: core-cli-graph-sched-matrix
+caption: >-
+  跨子系统三大护栏全景：（一）cudagraph_mode × 三级图融合（npugraph_ex / static_kernel / super_kernel）与 FA3 / 310P 二维兼容矩阵；（二）扩展调度器 scheduler_cls 的后写胜出覆盖链；（三）P/D 分离 MooncakeConnector 跨实例拓扑配比（TP_P % TP_D == 0、PP_D=1、PCP_D=1）与 GQA+C8 量化红线。
+size: [900, 584]
+pins:
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L131-L170"
+    symbols:
+      - enable_npugraph_ex
+      - enable_static_kernel
+      - enable_super_kernel
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1313-L1408"
+    symbols:
+      - CUDAGraphMode
+      - requires_piecewise_compilation
+      - ProfilingChunkScheduler
+      - BatchJobAwareScheduler
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L42-L59"
+    symbols:
+      - AscendFAImpl
+      - FULL_DECODE_ONLY
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1019-L1043"
+    symbols:
+      - _check_mooncake_c8_kv_cache_quant
+      - MooncakeLayerwiseConnector
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L2235-L2242"
+    symbols:
+      - decode_parallel_config
+      - _decode_pp_size

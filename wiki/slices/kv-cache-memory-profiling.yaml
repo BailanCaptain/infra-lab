@@ -1,0 +1,54 @@
+pageId: kv-cache-memory-profiling
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本常规部署默认显存比例均为 0.92 且维持「总显存×u 扣权重/激活峰值/非 Torch 净增量，预算外 1−u 承接 ACLGraph」核心模型；演进重点是 v0.32.0rc 起 MC2 双试跑随默认运行器迁入二代模型运行器（MRV2），v0.34.0 起显式 --kv-cache-memory-bytes 也统一纳入多组缩放、新增 hisparse_config 与 glm5_next 豁免且上游块数规划迁入 kv_cache_planning.py，main 进一步切换至 get_kv_cache_layer_configs 多组探测。
+matrix:
+  - aspect: 显存比例默认值与解析方式
+    cells:
+      releases/v0.30.0: "`CacheConfig.gpu_memory_utilization` 默认 **`0.92`**；`determine_available_memory` 录图前截取 `profile_torch_peak` [C1]"
+      releases/v0.32.0rc: "延续默认 **`0.92`** 与设备无关别名，主扣减公式不变 [C3]"
+      releases/v0.34.0: "字段改为 `float | None = None`，经 `_get_gpu_memory_utilization` 延迟解析 `resolved_gpu_memory_utilization`（常规仍 **`0.92`**，可扩展 KV 池为 `1.0`）[C5]"
+      main: "同 `v0.34.0`，常规仍 **`0.92`** 并经延迟解析读取 [C7]"
+  - aspect: MC2 双次试跑归属
+    cells:
+      releases/v0.30.0: "默认走一代运行器 `model_runner_v1.py#L4328-L4348`，满足 MC2 门槛先以 `disable_compilation` 加跑小档 [C2]"
+      releases/v0.32.0rc: "随默认切二代模型运行器（MRV2）迁入 `worker/v2/model_runner.py#L838-L875`，支持多 DP `randomize_inputs` [C4]"
+      releases/v0.34.0: "延续 `worker/v2/model_runner.py#L901-L945` 双次试跑与 `randomize_inputs`"
+      main: "同 `v0.34.0`，位于 `worker/v2/model_runner.py#L968-L1012`"
+  - aspect: 显式 `--kv-cache-memory-bytes` 与多组布局缩放
+    cells:
+      releases/v0.30.0: "显式字节跳过多组缩放（仍走 `profile_run`、稀疏卸载与 KVPP）；自动路径豁免 `deepseek_v4/v41` 与紧凑共享布局"
+      releases/v0.32.0rc: "延续自动路径多组缩放与稀疏卸载/KVPP 约束"
+      releases/v0.34.0: "**显式字节同样先过 `_scale_kv_cache_memory_for_multi_group`**（修补私有分配多组越界）；新增 `hisparse_config`（并保留其 `_hisparse_profiled_non_kv_memory` 权威账目）与 `glm5_next` 豁免"
+      main: "同 `v0.34.0`，多组规格查询进一步从 `get_kv_cache_spec()` 切换至 `get_kv_cache_layer_configs()`，延续显式字节多组缩放及 `hisparse`/`glm5_next` 豁免"
+  - aspect: 1 空块预扣、`min_num_blocks` 与 `150 MiB` 建议
+    cells:
+      releases/v0.30.0: "`kv_cache_utils.py` 先应用覆盖再扣 1 个永久 `null block`；录图后按 `requested_memory` 与 `free_memory` 各给扣 `150 MiB` 建议"
+      releases/v0.32.0rc: "延续 1 空块预扣、`min_num_blocks` 收缩（`kv_cache_utils.py#L2531-L2680`）与 `150 MiB` 建议"
+      releases/v0.34.0: "上游规划独立迁入 `kv_cache_planning.py#L1565-L1705`，延续 1 空块预扣与 `150 MiB` 裕度 [C6]"
+      main: "同 `v0.34.0`，位于 `kv_cache_planning.py#L1476-L1620` [C8]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0` / `main` 时，在多缓存组私有分配模型上传入 `--kv-cache-memory-bytes` 会额外经过 `_scale_kv_cache_memory_for_multi_group` 修正，避免手工字节预算越界导致建池显存溢出（OOM）。
+  - `v0.34.0` / `main` 将 `gpu_memory_utilization` 改为 `None` 延迟解析（常规仍回落 `0.92`），二次开发脚本若直接读取 `cache_config.gpu_memory_utilization` 须改为 `cache_config.resolved_gpu_memory_utilization` 或 `worker._get_gpu_memory_utilization()`。
+  - 历史双机 GLM-5.3-Flash 的 `128 + 8,192` 双试跑与 `30.00 GiB / 3,855` 块账本归档于 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L566-L754"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L4328-L4348"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L661-L820"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L838-L875"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L533-L920"
+  - "vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1565-L1705"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L548-L945"
+  - "vllm@65ada0c4:vllm/v1/core/kv_cache_planning.py#L1476-L1620"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

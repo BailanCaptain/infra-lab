@@ -1,0 +1,3915 @@
+[
+  {
+    "model": "deepseek-v4-flash-0731",
+    "label": "W8A8",
+    "repo": "Eco-Tech/DeepSeek-V4-Flash-0731-w8a8",
+    "revision": "ef626868ccb36e21f198d8f5f60680d592e1e87f",
+    "configSha256": "6c6cdc4a47e00e41137081429b95bd5c1cf91ba62e87309d1398431de7f4a8e1",
+    "descriptionSha256": "4838a071aa32923328521f2e28c384da36f5bfa4bbada5f54d093c99d9cc5909",
+    "baseRevision": "7872f01b1d1fe23eabc4c98b48bffcef5a386062",
+    "headerSha256": "b2b06744bf21f85c908aff23d7fa4505e9be526bb350e7424b17259bb46b61ca",
+    "indexSha256": "dfc9b9057319cc4b49c3f334b09437feb64b638b6097b6fef472c6faa37a3c96",
+    "files": 75,
+    "tensors": 107771,
+    "weights": 36165,
+    "tensorBytes": 313349893880,
+    "indexBytes": 313349893880,
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 33260,
+      "floatModuleCount": 296,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：33260 个量化条目 + 296 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {},
+      "sparseIndexer": {
+        "2": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "4": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "6": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "8": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "10": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "12": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "14": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "16": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "18": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "20": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "22": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "24": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "26": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "28": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "30": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "32": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "34": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "36": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "38": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "40": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "42": {
+          "projection": "W8A8_DYNAMIC"
+        }
+      },
+      "mappedLayerCount": 43,
+      "mappedModuleCount": 33556,
+      "floatModuleCount": 296,
+      "quantizedModuleCount": 33260,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 43 层 / 33556 个模块精度（量化 33260，保留浮点 296，涉及 43 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 773,
+        "floatCount": 4,
+        "floatFraction": 0.005148005148005148
+      },
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "indexer.compressor.wgate": "FLOAT",
+          "indexer.compressor.wkv": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 774,
+        "floatCount": 8,
+        "floatFraction": 0.010230179028132993
+      },
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 773,
+        "floatCount": 6,
+        "floatFraction": 0.007702182284980745
+      }
+    ],
+    "layerOrder": [
+      0, 0, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1,
+      2, 1, 2, 1, 2, 1, 2, 1
+    ]
+  },
+  {
+    "model": "deepseek-v4-pro-0813",
+    "label": "W4A8",
+    "repo": "Eco-Tech/DeepSeek-V4-Pro-0813-w4a8",
+    "revision": "07cf04e0344200b6a5084ff23694c7b4be6a532e",
+    "configSha256": "94108a7575c4b784f985db673c585c9818de8581ff39305b93dcfed3c6e05948",
+    "descriptionSha256": "73b1cce3d21e96531034d0f30c85f9314d4fce20063f6929d4a0c6e171c79dd7",
+    "baseRevision": "72e1d3230f6c080a530b0a1d46f8eb4602340597",
+    "headerSha256": "7e73fa5f23a745167d8c7096a34d380ca93a4f8e5eb5f26e1f8d954d016dc958",
+    "indexSha256": "7c07d648415e346799016ce1fe3e69f691dce16b8d7770c2a7177999ec4bcfda",
+    "files": 206,
+    "tensors": 297403,
+    "weights": 74904,
+    "tensorBytes": 871324948520,
+    "indexBytes": 871324948520,
+    "hint": {
+      "suggestedPrecision": "w4a8",
+      "quantizedModuleCount": 70607,
+      "floatModuleCount": 426,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC / W4A8_DYNAMIC）：70607 个量化条目 + 426 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {},
+      "sparseIndexer": {
+        "2": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "4": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "6": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "8": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "10": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "12": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "14": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "16": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "18": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "20": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "22": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "24": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "26": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "28": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "30": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "32": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "34": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "36": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "38": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "40": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "42": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "44": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "46": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "48": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "50": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "52": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "54": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "56": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "58": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "60": {
+          "projection": "W8A8_DYNAMIC"
+        }
+      },
+      "mappedLayerCount": 61,
+      "mappedModuleCount": 71033,
+      "floatModuleCount": 426,
+      "quantizedModuleCount": 70607,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC", "W4A8_DYNAMIC"],
+      "summary": "已解析 61 层 / 71033 个模块精度（量化 70607，保留浮点 426，涉及 61 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1157,
+        "floatCount": 6,
+        "floatFraction": 0.005159071367153913
+      },
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "indexer.compressor.wgate": "FLOAT",
+          "indexer.compressor.wkv": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1158,
+        "floatCount": 8,
+        "floatFraction": 0.00686106346483705
+      }
+    ],
+    "layerOrder": [
+      0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1,
+      0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1
+    ]
+  },
+  {
+    "model": "deepseek-v4-pro",
+    "label": "W4A8",
+    "repo": "Eco-Tech/DeepSeek-V4-Pro-w4a8-mtp",
+    "revision": "a928a35043f35552d9e1aedfd40738bcd1eb294c",
+    "configSha256": "58e4957878ce39ed269c797ffec1b3e95ba9ab2bcbfe02fe6c0f17e0d9a3ecc2",
+    "descriptionSha256": "e97be478cbee74b0a3016e387164c3f179d55e9c22e10e9a720d4adbc80c19ad",
+    "baseRevision": "b5968e9190ef611bbf34a7229255be88a0e937c1",
+    "headerSha256": "b78e36052d4d9752012756eaac2f4e1ff957c786482f143eed894914b4e0efeb",
+    "indexSha256": "d319f5695027a14ce7a8ef3705559f2acba3571d5c2f65af33a768c9e6cc5522",
+    "files": 205,
+    "tensors": 288242,
+    "weights": 72573,
+    "tensorBytes": 848292705902,
+    "indexBytes": 848292705902,
+    "hint": {
+      "suggestedPrecision": "w4a8",
+      "quantizedModuleCount": 70668,
+      "floatModuleCount": 365,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC / W4A8_DYNAMIC）：70668 个量化条目 + 365 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {},
+      "sparseIndexer": {
+        "2": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "4": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "6": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "8": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "10": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "12": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "14": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "16": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "18": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "20": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "22": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "24": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "26": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "28": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "30": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "32": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "34": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "36": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "38": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "40": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "42": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "44": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "46": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "48": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "50": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "52": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "54": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "56": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "58": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "60": {
+          "projection": "W8A8_DYNAMIC"
+        }
+      },
+      "mappedLayerCount": 61,
+      "mappedModuleCount": 71033,
+      "floatModuleCount": 365,
+      "quantizedModuleCount": 70668,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC", "W4A8_DYNAMIC"],
+      "summary": "已解析 61 层 / 71033 个模块精度（量化 70668，保留浮点 365，涉及 61 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1158,
+        "floatCount": 5,
+        "floatFraction": 0.004299226139294927
+      },
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "indexer.compressor.wgate": "FLOAT",
+          "indexer.compressor.wkv": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1159,
+        "floatCount": 7,
+        "floatFraction": 0.006003430531732418
+      }
+    ],
+    "layerOrder": [
+      0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1,
+      0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1
+    ]
+  },
+  {
+    "model": "deepseek-v4-1-flash-1017",
+    "label": "W4A8",
+    "repo": "Eco-Tech/DeepSeek-V4.1-Flash-1017-w4a8",
+    "revision": "2701ad74996ab465759ea37e2e7df132709716e9",
+    "configSha256": "43d3b2bc55626893d59275b32e04068c0fc916f5c382eb91de73bdbade9c88f7",
+    "descriptionSha256": "1bc65590c213a620738477020127e99a8df5394cfec284198005df33d526178c",
+    "baseRevision": "08c8657f02291e11b6f6b63e0e16014f8e748518",
+    "headerSha256": "b6556748be24f322c63dd8985fe02c13791e87d68ef69f11ea9d4ca0230726a1",
+    "indexSha256": "ea3ca31be802b5f03fe89aa5b2c49eb452589ad830c816aad09ad2b6047c88e6",
+    "files": 85,
+    "tensors": 187076,
+    "weights": 48037,
+    "tensorBytes": 528014601944,
+    "indexBytes": 325256569544,
+    "extra": {
+      "kind": "engram",
+      "bytes": 202758032400
+    },
+    "duplicateKeys": [
+      "layers.1.engram.k_weight",
+      "layers.1.engram.q_weight",
+      "layers.1.engram.wkv.weight",
+      "layers.14.engram.k_weight",
+      "layers.14.engram.q_weight",
+      "layers.14.engram.wkv.weight"
+    ],
+    "hint": {
+      "suggestedPrecision": "w4a8",
+      "quantizedModuleCount": 46250,
+      "floatModuleCount": 209,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC / W4A8_DYNAMIC）：46250 个量化条目 + 209 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {},
+      "sparseIndexer": {
+        "2": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "8": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "14": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "20": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "24": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "28": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "32": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "36": {
+          "projection": "W8A8_DYNAMIC"
+        }
+      },
+      "conditionalTables": {
+        "engram": {
+          "1": "int8",
+          "14": "int8"
+        }
+      },
+      "mappedLayerCount": 40,
+      "mappedModuleCount": 46459,
+      "floatModuleCount": 209,
+      "quantizedModuleCount": 46250,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC", "W4A8_DYNAMIC"],
+      "summary": "已解析 40 层 / 46459 个模块精度（量化 46250，保留浮点 209，涉及 40 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1156,
+        "floatCount": 5,
+        "floatFraction": 0.004306632213608958
+      },
+      {
+        "modules": {
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "engram.wkv": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1156,
+        "floatCount": 6,
+        "floatFraction": 0.0051635111876075735
+      },
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1157,
+        "floatCount": 7,
+        "floatFraction": 0.006013745704467354
+      },
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "engram.wkv": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1157,
+        "floatCount": 8,
+        "floatFraction": 0.0068669527896995704
+      },
+      {
+        "modules": {
+          "compressor.wkv": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1157,
+        "floatCount": 6,
+        "floatFraction": 0.005159071367153913
+      },
+      {
+        "modules": {
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1157,
+        "floatCount": 5,
+        "floatFraction": 0.004302925989672977
+      }
+    ],
+    "layerOrder": [
+      0, 1, 2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0, 5, 0, 0,
+      0, 5, 0, 0, 0
+    ]
+  },
+  {
+    "model": "deepseek-v4-1-flash-1017",
+    "label": "W8A8",
+    "repo": "Eco-Tech/DeepSeek-V4.1-Flash-1017-w8a8",
+    "revision": "12b85455a58c7df345c1abc43934624a76bac576",
+    "configSha256": "43d3b2bc55626893d59275b32e04068c0fc916f5c382eb91de73bdbade9c88f7",
+    "descriptionSha256": "2f4020a0a12daa621cfd2ff9d09a2c73e5674af7c624ef47df5c66796c3774bf",
+    "baseRevision": "08c8657f02291e11b6f6b63e0e16014f8e748518",
+    "headerSha256": "eccf9b5bc947f3217c52db0ebeaca815995233efb6caf4a4c2ce0cdfa66ebdfb",
+    "indexSha256": "24c58caae9f1dc2c335a956243f273b89cd0f97445fdf05e0c2561870aafc882",
+    "files": 142,
+    "tensors": 143324,
+    "weights": 48037,
+    "tensorBytes": 780698582744,
+    "indexBytes": 577940550344,
+    "extra": {
+      "kind": "engram",
+      "bytes": 202758032400
+    },
+    "duplicateKeys": [
+      "layers.1.engram.k_weight",
+      "layers.1.engram.q_weight",
+      "layers.1.engram.wkv.weight",
+      "layers.14.engram.k_weight",
+      "layers.14.engram.q_weight",
+      "layers.14.engram.wkv.weight"
+    ],
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 46250,
+      "floatModuleCount": 209,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：46250 个量化条目 + 209 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {},
+      "sparseIndexer": {
+        "2": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "8": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "14": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "20": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "24": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "28": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "32": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "36": {
+          "projection": "W8A8_DYNAMIC"
+        }
+      },
+      "conditionalTables": {
+        "engram": {
+          "1": "int8",
+          "14": "int8"
+        }
+      },
+      "mappedLayerCount": 40,
+      "mappedModuleCount": 46459,
+      "floatModuleCount": 209,
+      "quantizedModuleCount": 46250,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 40 层 / 46459 个模块精度（量化 46250，保留浮点 209，涉及 40 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1156,
+        "floatCount": 5,
+        "floatFraction": 0.004306632213608958
+      },
+      {
+        "modules": {
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "engram.wkv": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1156,
+        "floatCount": 6,
+        "floatFraction": 0.0051635111876075735
+      },
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1157,
+        "floatCount": 7,
+        "floatFraction": 0.006013745704467354
+      },
+      {
+        "modules": {
+          "compressor.wgate": "FLOAT",
+          "compressor.wkv": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "engram.wkv": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1157,
+        "floatCount": 8,
+        "floatFraction": 0.0068669527896995704
+      },
+      {
+        "modules": {
+          "compressor.wkv": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1157,
+        "floatCount": 6,
+        "floatFraction": 0.005159071367153913
+      },
+      {
+        "modules": {
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "o_a_proj": "FLOAT",
+          "o_b_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1157,
+        "floatCount": 5,
+        "floatFraction": 0.004302925989672977
+      }
+    ],
+    "layerOrder": [
+      0, 1, 2, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0, 5, 0, 0, 0, 5, 0, 0,
+      0, 5, 0, 0, 0
+    ]
+  },
+  {
+    "model": "glm-5.2",
+    "label": "W8A8",
+    "repo": "Eco-Tech/GLM-5.2-w8a8",
+    "revision": "e97ca3547016645d3d38d6d770f81c6e13d332d8",
+    "configSha256": "817f5fb39ca5d4c4b5648de89ca00deaea7537d8c2f130172a459252a05c1073",
+    "descriptionSha256": "3386f968cd7049fe95f896c1a1aeacaa5c1c0659ac2ed9a42cd783cc48ef29ba",
+    "baseRevision": "cf457fa734ab149ffef225f80893eb38c6ff5cdc",
+    "headerSha256": "98b62bdcb60165642d2810028f0ad7def6abcf718bdae4ff77a7f0be0b8aadca",
+    "indexSha256": "fd8b76073f4ef2ecbd72204e4367fcf6364f492933440731ab1c4f2749c00b77",
+    "files": 182,
+    "tensors": 176588,
+    "weights": 59490,
+    "tensorBytes": 773854402152,
+    "indexBytes": 773778904680,
+    "extra": {
+      "kind": "rot",
+      "bytes": 75497472
+    },
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 58167,
+      "floatModuleCount": 1001,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8 / W8A8_DYNAMIC）：58167 个量化条目 + 1001 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8",
+      "groupSize": 0,
+      "rotation": true,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "sparseIndexer": {
+        "0": {
+          "projection": "W8A8"
+        },
+        "1": {
+          "projection": "W8A8"
+        },
+        "2": {
+          "projection": "W8A8"
+        },
+        "6": {
+          "projection": "W8A8"
+        },
+        "10": {
+          "projection": "W8A8"
+        },
+        "14": {
+          "projection": "W8A8"
+        },
+        "18": {
+          "projection": "W8A8"
+        },
+        "22": {
+          "projection": "W8A8"
+        },
+        "26": {
+          "projection": "W8A8"
+        },
+        "30": {
+          "projection": "W8A8"
+        },
+        "34": {
+          "projection": "W8A8"
+        },
+        "38": {
+          "projection": "W8A8"
+        },
+        "42": {
+          "projection": "W8A8"
+        },
+        "46": {
+          "projection": "W8A8"
+        },
+        "50": {
+          "projection": "W8A8"
+        },
+        "54": {
+          "projection": "W8A8"
+        },
+        "58": {
+          "projection": "W8A8"
+        },
+        "62": {
+          "projection": "W8A8"
+        },
+        "66": {
+          "projection": "W8A8"
+        },
+        "70": {
+          "projection": "W8A8"
+        },
+        "74": {
+          "projection": "W8A8"
+        },
+        "78": {
+          "projection": "FLOAT"
+        }
+      },
+      "mappedLayerCount": 79,
+      "mappedModuleCount": 59168,
+      "floatModuleCount": 1001,
+      "quantizedModuleCount": 58167,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78
+      ],
+      "fullyFloatLayers": [78],
+      "quantTokens": ["W8A8", "W8A8_DYNAMIC"],
+      "summary": "已解析 79 层 / 59168 个模块精度（量化 58167，保留浮点 1001，涉及 79 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "q_a_proj": "W8A8",
+          "q_b_proj": "W8A8",
+          "kv_a_proj_with_mqa": "W8A8",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8",
+          "indexer": "FLOAT",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 8,
+        "floatCount": 4,
+        "floatFraction": 0.3333333333333333
+      },
+      {
+        "modules": {
+          "q_a_proj": "W8A8",
+          "q_b_proj": "W8A8",
+          "kv_a_proj_with_mqa": "W8A8",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 775,
+        "floatCount": 2,
+        "floatFraction": 0.002574002574002574
+      },
+      {
+        "modules": {
+          "q_a_proj": "W8A8",
+          "q_b_proj": "W8A8",
+          "kv_a_proj_with_mqa": "W8A8",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8",
+          "indexer": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 776,
+        "floatCount": 5,
+        "floatFraction": 0.006402048655569782
+      },
+      {
+        "modules": {
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "FLOAT",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "indexer": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_head.head": "FLOAT",
+          "eh_proj": "FLOAT",
+          "experts": "FLOAT",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "FLOAT": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 0,
+        "floatCount": 783,
+        "floatFraction": 1
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2,
+      1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1,
+      2, 1, 1, 1, 2, 1, 1, 1, 3
+    ]
+  },
+  {
+    "model": "glm-5.2",
+    "label": "W8A8C8",
+    "repo": "Eco-Tech/GLM-5.2-w8a8c8",
+    "revision": "f000f00da88cb5238ed6b305617ca86b74eb8e0a",
+    "configSha256": "8620620900a34e1f64fccdece46949a9ea6b292a03d8ee1d4733ee5f118559f7",
+    "descriptionSha256": "26d619538da7eb16a3399e09a6108aa62027997d9755e1121d1619c41461d5c1",
+    "baseRevision": "cf457fa734ab149ffef225f80893eb38c6ff5cdc",
+    "headerSha256": "fa8f36d2b07acd589e5981034c4604da6120badb66719223d03389fcc3e9b720",
+    "indexSha256": "27c321a87fee8dd701c234c796ca6efb72dd65afd2a664342a788a6a7859d7ba",
+    "files": 189,
+    "tensors": 178150,
+    "weights": 59490,
+    "tensorBytes": 764015536272,
+    "indexBytes": 763940038800,
+    "extra": {
+      "kind": "rot",
+      "bytes": 75497472
+    },
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 58943,
+      "floatModuleCount": 225,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8 / W8A8_DYNAMIC）：58943 个量化条目 + 225 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8",
+      "groupSize": 0,
+      "rotation": true,
+      "topLevel": {
+        "lm_head": "FLOAT",
+        "embed_tokens": "FLOAT"
+      },
+      "sparseIndexer": {
+        "0": {
+          "projection": "W8A8"
+        },
+        "1": {
+          "projection": "W8A8"
+        },
+        "2": {
+          "projection": "W8A8"
+        },
+        "6": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "10": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "14": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "18": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "22": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "26": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "30": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "34": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "38": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "42": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "46": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "50": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "54": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "58": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "62": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "66": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8"
+        },
+        "70": {
+          "projection": "W8A8"
+        },
+        "74": {
+          "projection": "W8A8"
+        },
+        "78": {
+          "projection": "W8A8"
+        }
+      },
+      "mappedLayerCount": 79,
+      "mappedModuleCount": 59168,
+      "floatModuleCount": 225,
+      "quantizedModuleCount": 58943,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8", "W8A8_DYNAMIC"],
+      "summary": "已解析 79 层 / 59168 个模块精度（量化 58943，保留浮点 225，涉及 79 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "indexer": "W8A8",
+          "kv_a_proj_with_mqa": "W8A8",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8",
+          "q_a_proj": "W8A8",
+          "q_b_proj": "W8A8"
+        },
+        "quantizedCount": 8,
+        "floatCount": 4,
+        "floatFraction": 0.3333333333333333
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "W8A8",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8",
+          "q_a_proj": "W8A8",
+          "q_b_proj": "W8A8",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 775,
+        "floatCount": 2,
+        "floatFraction": 0.002574002574002574
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "indexer": "W8A8",
+          "kv_a_proj_with_mqa": "W8A8",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8",
+          "q_a_proj": "W8A8",
+          "q_b_proj": "W8A8",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 776,
+        "floatCount": 5,
+        "floatFraction": 0.006402048655569782
+      },
+      {
+        "modules": {
+          "eh_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "indexer": "W8A8",
+          "kv_a_proj_with_mqa": "W8A8",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8",
+          "q_a_proj": "W8A8",
+          "q_b_proj": "W8A8",
+          "shared_head.head": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 776,
+        "floatCount": 7,
+        "floatFraction": 0.008939974457215836
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2,
+      1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1,
+      2, 1, 1, 1, 2, 1, 1, 1, 3
+    ]
+  },
+  {
+    "model": "glm-5-3-flash",
+    "label": "W8A8",
+    "repo": "Eco-Tech/GLM-5.3-Flash-w8a8",
+    "revision": "3121f187149ef2defa15f2b28adad10e272681d9",
+    "configSha256": "33e63ec7fe607658be712bd6dd3c16c6549960d8e7f0483d34b939881b55f943",
+    "descriptionSha256": "06da9cb1542eddc8748d1e7c3474ef2522a2d3f8946b71daddcee6ddcf11b137",
+    "baseRevision": "46a050bec13002ad29ee795c16e61cf4fa3c4a9c",
+    "headerSha256": "30166aa6da494a0716794b436204f33a666fd36def7973b7aafbba079408c11b",
+    "indexSha256": "a85504482ada41c6c5c9237dd4f6a4ea56f726814938f0bd3834fa7daf7f2f31",
+    "files": 85,
+    "tensors": 113449,
+    "weights": 38233,
+    "tensorBytes": 331637823356,
+    "indexBytes": 331604268924,
+    "extra": {
+      "kind": "rot",
+      "bytes": 33554432
+    },
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 37338,
+      "floatModuleCount": 437,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：37338 个量化条目 + 437 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "rotation": true,
+      "topLevel": {
+        "lm_head": "FLOAT",
+        "embed_tokens": "FLOAT"
+      },
+      "sparseIndexer": {
+        "3": {
+          "projection": "FLOAT"
+        },
+        "7": {
+          "projection": "FLOAT"
+        },
+        "11": {
+          "projection": "FLOAT"
+        },
+        "15": {
+          "projection": "FLOAT"
+        },
+        "19": {
+          "projection": "FLOAT"
+        },
+        "23": {
+          "projection": "FLOAT"
+        },
+        "27": {
+          "projection": "FLOAT"
+        },
+        "31": {
+          "projection": "FLOAT"
+        },
+        "35": {
+          "projection": "FLOAT"
+        },
+        "39": {
+          "projection": "FLOAT"
+        },
+        "43": {
+          "projection": "FLOAT"
+        },
+        "45": {
+          "projection": "FLOAT"
+        }
+      },
+      "mappedLayerCount": 46,
+      "mappedModuleCount": 37775,
+      "floatModuleCount": 437,
+      "quantizedModuleCount": 37338,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 46 层 / 37775 个模块精度（量化 37338，保留浮点 437，涉及 46 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "b_proj": "FLOAT",
+          "f_a_proj": "FLOAT",
+          "f_b_proj": "FLOAT",
+          "g_a_proj": "FLOAT",
+          "g_b_proj": "FLOAT",
+          "k_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "q_proj": "FLOAT",
+          "v_proj": "FLOAT"
+        },
+        "quantizedCount": 3,
+        "floatCount": 9,
+        "floatFraction": 0.75
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "indexer": "FLOAT",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 288,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 864
+        },
+        "expertTotalCount": 864,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 871,
+        "floatCount": 8,
+        "floatFraction": 0.009101251422070534
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "b_proj": "FLOAT",
+          "f_a_proj": "FLOAT",
+          "f_b_proj": "FLOAT",
+          "g_a_proj": "FLOAT",
+          "g_b_proj": "FLOAT",
+          "k_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "q_proj": "FLOAT",
+          "v_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 288,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 864
+        },
+        "expertTotalCount": 864,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 867,
+        "floatCount": 10,
+        "floatFraction": 0.011402508551881414
+      },
+      {
+        "modules": {
+          "eh_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "indexer": "FLOAT",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "shared_head.head": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 288,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 864
+        },
+        "expertTotalCount": 864,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 871,
+        "floatCount": 10,
+        "floatFraction": 0.011350737797956867
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2,
+      1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 3
+    ]
+  },
+  {
+    "model": "glm-5-3-flash",
+    "label": "W8A8",
+    "repo": "Eco-Tech/GLM-5.3-Flash-w8a8",
+    "revision": "9e55cbc8e2b19e20c63b08b916d2582f25a22504",
+    "configSha256": "33e63ec7fe607658be712bd6dd3c16c6549960d8e7f0483d34b939881b55f943",
+    "descriptionSha256": "9aae1f3c7657115b7e24294bf6d668f6ea062e2c8fe9eccad4a3862284fe665f",
+    "baseRevision": "46a050bec13002ad29ee795c16e61cf4fa3c4a9c",
+    "headerSha256": "dc0181ed0a8323e38b3456a9e690642cf41f8d77bb7dbd80d66c086078888808",
+    "indexSha256": "510163afdde412417501a18f0ca63604412c166a2fa42e2879e6ada337e1bf88",
+    "files": 83,
+    "tensors": 113353,
+    "weights": 38233,
+    "tensorBytes": 332843620220,
+    "indexBytes": 332810065788,
+    "extra": {
+      "kind": "rot",
+      "bytes": 33554432
+    },
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 37290,
+      "floatModuleCount": 485,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：37290 个量化条目 + 485 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "rotation": true,
+      "topLevel": {
+        "lm_head": "FLOAT",
+        "embed_tokens": "FLOAT"
+      },
+      "sparseIndexer": {
+        "3": {
+          "projection": "FLOAT"
+        },
+        "7": {
+          "projection": "FLOAT"
+        },
+        "11": {
+          "projection": "FLOAT"
+        },
+        "15": {
+          "projection": "FLOAT"
+        },
+        "19": {
+          "projection": "FLOAT"
+        },
+        "23": {
+          "projection": "FLOAT"
+        },
+        "27": {
+          "projection": "FLOAT"
+        },
+        "31": {
+          "projection": "FLOAT"
+        },
+        "35": {
+          "projection": "FLOAT"
+        },
+        "39": {
+          "projection": "FLOAT"
+        },
+        "43": {
+          "projection": "FLOAT"
+        },
+        "45": {
+          "projection": "FLOAT"
+        }
+      },
+      "mappedLayerCount": 46,
+      "mappedModuleCount": 37775,
+      "floatModuleCount": 485,
+      "quantizedModuleCount": 37290,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 46 层 / 37775 个模块精度（量化 37290，保留浮点 485，涉及 46 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "b_proj": "FLOAT",
+          "f_a_proj": "FLOAT",
+          "f_b_proj": "FLOAT",
+          "g_a_proj": "FLOAT",
+          "g_b_proj": "FLOAT",
+          "k_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "q_proj": "FLOAT",
+          "v_proj": "FLOAT"
+        },
+        "quantizedCount": 3,
+        "floatCount": 9,
+        "floatFraction": 0.75
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "indexer": "FLOAT",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 288,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 864
+        },
+        "expertTotalCount": 864,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 867,
+        "floatCount": 12,
+        "floatFraction": 0.013651877133105802
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "b_proj": "FLOAT",
+          "f_a_proj": "FLOAT",
+          "f_b_proj": "FLOAT",
+          "g_a_proj": "FLOAT",
+          "g_b_proj": "FLOAT",
+          "k_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "q_proj": "FLOAT",
+          "v_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 288,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 864
+        },
+        "expertTotalCount": 864,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 867,
+        "floatCount": 10,
+        "floatFraction": 0.011402508551881414
+      },
+      {
+        "modules": {
+          "eh_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "indexer": "FLOAT",
+          "kv_a_proj_with_mqa": "FLOAT",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "q_a_proj": "FLOAT",
+          "q_b_proj": "FLOAT",
+          "shared_head.head": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 288,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 864
+        },
+        "expertTotalCount": 864,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 867,
+        "floatCount": 14,
+        "floatFraction": 0.015891032917139614
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 2, 2,
+      1, 2, 2, 2, 1, 2, 2, 2, 1, 2, 3
+    ]
+  },
+  {
+    "model": "glm-5.3",
+    "label": "W8A8C8",
+    "repo": "Eco-Tech/GLM-5.3-w8a8c8",
+    "revision": "4449d7b6573cb5d4bfe70d26a9f59a66c8705d43",
+    "configSha256": "ca8f2f47b07919a514c0ca223dc2ea2bc7445afaa5ac76c013a3784e096426ca",
+    "descriptionSha256": "ddff020caf4158859060a932e90c52339f6cf3274694ba3bb9f7bfc153ae2378",
+    "baseRevision": "ba32f8c19c8738e2c57c71798c601d477a7bf844",
+    "headerSha256": "cf75b7bf5514076ffa94a5338b5f61bd09d268246ec04bc9836adcc2ef1ccbc8",
+    "indexSha256": "fc8037cb4c3cdc3cce520243b48be2a42aa8bc4264aeba0eff0c652b8aa46a6e",
+    "files": 186,
+    "tensors": 177474,
+    "weights": 59490,
+    "tensorBytes": 764015533568,
+    "indexBytes": 763940036096,
+    "extra": {
+      "kind": "rot",
+      "bytes": 75497472
+    },
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 58943,
+      "floatModuleCount": 225,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：58943 个量化条目 + 225 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "rotation": true,
+      "topLevel": {
+        "lm_head": "FLOAT",
+        "embed_tokens": "FLOAT"
+      },
+      "sparseIndexer": {
+        "0": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "1": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "2": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "6": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "10": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "14": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "18": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "22": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "26": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "30": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "34": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "38": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "42": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "46": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "50": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "54": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "58": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "62": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "66": {
+          "cache": "INT8_DYNAMIC",
+          "projection": "W8A8_DYNAMIC"
+        },
+        "70": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "74": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "78": {
+          "projection": "W8A8_DYNAMIC"
+        }
+      },
+      "mappedLayerCount": 79,
+      "mappedModuleCount": 59168,
+      "floatModuleCount": 225,
+      "quantizedModuleCount": 58943,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 79 层 / 59168 个模块精度（量化 58943，保留浮点 225，涉及 79 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 8,
+        "floatCount": 4,
+        "floatFraction": 0.3333333333333333
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 775,
+        "floatCount": 2,
+        "floatFraction": 0.002574002574002574
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 776,
+        "floatCount": 5,
+        "floatFraction": 0.006402048655569782
+      },
+      {
+        "modules": {
+          "eh_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8_DYNAMIC",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "shared_head.head": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 776,
+        "floatCount": 7,
+        "floatFraction": 0.008939974457215836
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2,
+      1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1,
+      2, 1, 1, 1, 2, 1, 1, 1, 3
+    ]
+  },
+  {
+    "model": "kimi-k2.6",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Kimi-K2.6-w4a8",
+    "revision": "2de1ec2be30b634b1d44254426f772834160bb2f",
+    "configSha256": "83d3abc77267a7690e736d57be3b238b0231d143b5b76a7c77d19c107d1c4509",
+    "descriptionSha256": "ffd6529fdf219f8499d199ea27c4b7fa676c32f5401b04f7975de8fa4a1c1078",
+    "baseRevision": "7eb5002f6aadc958aed6a9177b7ed26bb94011bb",
+    "headerSha256": "dbdccd862f2d4852291a2987f2554212d6f07667a0e63f2f7475c73587aa6453",
+    "indexSha256": "2ac3408e971ecb32e43cbb2320c3b5e42e6221aa423ea23089942cb45932dbd1",
+    "files": 126,
+    "tensors": 279120,
+    "weights": 70083,
+    "tensorBytes": 535807534048,
+    "indexBytes": 535807534048,
+    "hint": {
+      "suggestedPrecision": "w4a8",
+      "quantizedModuleCount": 69547,
+      "floatModuleCount": 123,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8 / W8A8_DYNAMIC / W4A8_DYNAMIC）：69547 个量化条目 + 123 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8",
+      "groupSize": 0,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "mappedLayerCount": 61,
+      "mappedModuleCount": 69670,
+      "floatModuleCount": 123,
+      "quantizedModuleCount": 69547,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8", "W8A8_DYNAMIC", "W4A8_DYNAMIC"],
+      "summary": "已解析 61 层 / 69670 个模块精度（量化 69547，保留浮点 123，涉及 61 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "q_a_proj": "W8A8",
+          "q_b_proj": "W8A8",
+          "kv_a_proj_with_mqa": "W8A8",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 7,
+        "floatCount": 1,
+        "floatFraction": 0.125
+      },
+      {
+        "modules": {
+          "q_a_proj": "W8A8",
+          "q_b_proj": "W8A8",
+          "kv_a_proj_with_mqa": "W8A8",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "W8A8",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 384,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1152
+        },
+        "expertTotalCount": 1152,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1159,
+        "floatCount": 2,
+        "floatFraction": 0.0017226528854435831
+      }
+    ],
+    "layerOrder": [
+      0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+    ]
+  },
+  {
+    "model": "kimi-k3",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Kimi-K3-w4a8",
+    "revision": "1cb9bd689fb9ff52c57eb3c6ad332386512417be",
+    "configSha256": "7430bb3fb1f9cf4eb17f76cb0641a9baf70da7b6052bc661b6b10ba8c111930d",
+    "descriptionSha256": "2527010d30a8696ed363b5d0f0bc5f780ffb119b520f4172a786a7ff5c6df4ce",
+    "baseRevision": "0352df43ab9ad7b90c37b473adbcdda2d4a7a66b",
+    "headerSha256": "228f3c26eca9b020b22634b34ace3330c0201c22bd6652cac6601b5030524388",
+    "indexSha256": "70952d748df260f863c5f0a12101391807ab08507a21d987dec3018b5595a005",
+    "files": 345,
+    "tensors": 993297,
+    "weights": 249695,
+    "tensorBytes": 1466368801536,
+    "indexBytes": 1466368801536,
+    "hint": {
+      "suggestedPrecision": "w4a8",
+      "quantizedModuleCount": 248038,
+      "floatModuleCount": 511,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC / W4A8_DYNAMIC）：248038 个量化条目 + 511 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "lm_head": "FLOAT",
+        "embed_tokens": "FLOAT"
+      },
+      "mappedLayerCount": 93,
+      "mappedModuleCount": 248549,
+      "floatModuleCount": 511,
+      "quantizedModuleCount": 248038,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77,
+        78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC", "W4A8_DYNAMIC"],
+      "summary": "已解析 93 层 / 248549 个模块精度（量化 248038，保留浮点 511，涉及 93 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "b_proj": "FLOAT",
+          "f_a_proj": "FLOAT",
+          "f_b_proj": "FLOAT",
+          "g_proj": "FLOAT",
+          "k_proj": "W8A8_DYNAMIC",
+          "o_proj": "FLOAT",
+          "q_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 6,
+        "floatCount": 5,
+        "floatFraction": 0.45454545454545453
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "routed_expert_down_proj": "W8A8_DYNAMIC",
+          "routed_expert_up_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "b_proj": "FLOAT",
+          "f_a_proj": "FLOAT",
+          "f_b_proj": "FLOAT",
+          "g_proj": "FLOAT",
+          "k_proj": "W8A8_DYNAMIC",
+          "o_proj": "FLOAT",
+          "q_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 896,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 2688
+        },
+        "expertTotalCount": 2688,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 2696,
+        "floatCount": 6,
+        "floatFraction": 0.0022205773501110288
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "routed_expert_down_proj": "W8A8_DYNAMIC",
+          "routed_expert_up_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "g_proj": "FLOAT",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 896,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 2688
+        },
+        "expertTotalCount": 2688,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 2696,
+        "floatCount": 4,
+        "floatFraction": 0.0014814814814814814
+      }
+    ],
+    "layerOrder": [
+      0, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1,
+      2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1,
+      1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 2
+    ]
+  },
+  {
+    "model": "kimi-k3.1-pro",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Kimi-K3.1-Pro-w4a8",
+    "revision": "bc632341a53fb72bcb65fe7c1aab24a3a5990ada",
+    "configSha256": "aef78b673bd3f14ac9f46c3c4ed6aa290b665c665600ab5ff92e666c5549a9a8",
+    "descriptionSha256": "ece7a6b4f173dd7d294385394e41c22a2b241b38ae96f4665e38cdef75f80be5",
+    "baseRevision": "80aff651e9b2d2f5b9f70f92a0a7a77054418e16",
+    "headerSha256": "15d50e57f3908f271e4e00e9e558da20cf6eba9ee1c82f8404a83b1c97f9c04f",
+    "indexSha256": "804dabac601821108e5d1a9e3fee2d2b0b79f07c3f5e32536dbe85ea9e35edaf",
+    "files": 346,
+    "tensors": 993464,
+    "weights": 249790,
+    "tensorBytes": 1466473049856,
+    "indexBytes": 1466473049856,
+    "hint": {
+      "suggestedPrecision": "w4a8",
+      "quantizedModuleCount": 248062,
+      "floatModuleCount": 583,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC / W4A8_DYNAMIC）：248062 个量化条目 + 583 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "lm_head": "FLOAT",
+        "embed_tokens": "FLOAT"
+      },
+      "sparseIndexer": {
+        "3": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "7": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "11": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "15": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "19": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "23": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "27": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "31": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "35": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "39": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "43": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "47": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "51": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "55": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "59": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "63": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "67": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "71": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "75": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "79": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "83": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "87": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "91": {
+          "projection": "W8A8_DYNAMIC"
+        },
+        "92": {
+          "projection": "W8A8_DYNAMIC"
+        }
+      },
+      "mappedLayerCount": 93,
+      "mappedModuleCount": 248645,
+      "floatModuleCount": 583,
+      "quantizedModuleCount": 248062,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77,
+        78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC", "W4A8_DYNAMIC"],
+      "summary": "已解析 93 层 / 248645 个模块精度（量化 248062，保留浮点 583，涉及 93 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "b_proj": "FLOAT",
+          "f_a_proj": "FLOAT",
+          "f_b_proj": "FLOAT",
+          "g_proj": "FLOAT",
+          "k_proj": "W8A8_DYNAMIC",
+          "o_proj": "FLOAT",
+          "q_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 6,
+        "floatCount": 5,
+        "floatFraction": 0.45454545454545453
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "routed_expert_down_proj": "W8A8_DYNAMIC",
+          "routed_expert_up_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "b_proj": "FLOAT",
+          "f_a_proj": "FLOAT",
+          "f_b_proj": "FLOAT",
+          "g_proj": "FLOAT",
+          "k_proj": "W8A8_DYNAMIC",
+          "o_proj": "FLOAT",
+          "q_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 896,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 2688
+        },
+        "expertTotalCount": 2688,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 2696,
+        "floatCount": 6,
+        "floatFraction": 0.0022205773501110288
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "routed_expert_down_proj": "W8A8_DYNAMIC",
+          "routed_expert_up_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "g_proj": "FLOAT",
+          "indexer": "W8A8_DYNAMIC",
+          "kv_a_proj_with_mqa": "W8A8_DYNAMIC",
+          "kv_b_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "q_a_proj": "W8A8_DYNAMIC",
+          "q_b_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 896,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 2688
+        },
+        "expertTotalCount": 2688,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 2697,
+        "floatCount": 7,
+        "floatFraction": 0.0025887573964497044
+      }
+    ],
+    "layerOrder": [
+      0, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1,
+      2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1,
+      1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 1, 1, 1, 2, 2
+    ]
+  },
+  {
+    "model": "minimax-m3.1-flash",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Minimax-M3.1-Flash-w8a8",
+    "revision": "894defc750699f8bb30f292a052fd8010a67e7bb",
+    "configSha256": "9e4be56ff47cb5620248c20507c90d707125a5ba5a6faedc17d291064b00f64a",
+    "descriptionSha256": "65d57db0ed6e2411a149696d12f8b0eaceef373f102c44f52aa6d43e3faf2a2f",
+    "baseRevision": "ce7f4df87d2e05262f5775f373dac4772f134041",
+    "headerSha256": "5b262f7830e22c26ac399bab6e16e235e023e757948dc8d49ad5e38bb7202639",
+    "indexSha256": "cc6464440f2068613bdef3b34cb34cefafdb67c83a3624a3e5aafd1609cc976a",
+    "files": 103,
+    "tensors": 67924,
+    "weights": 23110,
+    "tensorBytes": 435855488512,
+    "indexBytes": 435855488512,
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 22248,
+      "floatModuleCount": 239,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：22248 个量化条目 + 239 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "mappedLayerCount": 60,
+      "mappedModuleCount": 22487,
+      "floatModuleCount": 239,
+      "quantizedModuleCount": 22248,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 60 层 / 22487 个模块精度（量化 22248，保留浮点 239，涉及 60 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "indexer": "FLOAT",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "FLOAT"
+        },
+        "quantizedCount": 6,
+        "floatCount": 3,
+        "floatFraction": 0.3333333333333333
+      },
+      {
+        "modules": {
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "indexer": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 128,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 384
+        },
+        "expertTotalCount": 384,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 2,
+          "FLOAT": 1
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 390,
+        "floatCount": 4,
+        "floatFraction": 0.01015228426395939
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+      1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+    ]
+  },
+  {
+    "model": "qwen3-30b-a3b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3-30B-A3B-w8a8",
+    "revision": "19874a22b10b38aedc10d2c3d4b2b62adb24b7ac",
+    "configSha256": "39c0e8a6041b3647888f20449630c6269c4685194f4edfca89caeb8ea385c46d",
+    "descriptionSha256": "6e2fa90bf57fd6fe039c082625eb0e74d783b15225feea723cd289019a76dd5f",
+    "legacyIndex": true,
+    "baseRevision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+    "headerSha256": "5d59388270a18c9d36aeb2d1a010c1737c26279f7e164067964cb21ded382a65",
+    "indexSha256": "a748d95ee941d537e648c9558a5a4c63559e95e41ae8bf49a9435751fa34d541",
+    "files": 8,
+    "tensors": 57220,
+    "weights": 18867,
+    "tensorBytes": 31260791552,
+    "indexBytes": 31260791552,
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 18624,
+      "floatModuleCount": 50,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8 / W8A8_DYNAMIC）：18624 个量化条目 + 50 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8",
+      "groupSize": 0,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "mappedLayerCount": 48,
+      "mappedModuleCount": 18674,
+      "floatModuleCount": 50,
+      "quantizedModuleCount": 18624,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8", "W8A8_DYNAMIC"],
+      "summary": "已解析 48 层 / 18674 个模块精度（量化 18624，保留浮点 50，涉及 48 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "q_proj": "W8A8",
+          "k_proj": "W8A8",
+          "v_proj": "W8A8",
+          "o_proj": "W8A8",
+          "mlp.router": "FLOAT",
+          "experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 128,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 384
+        },
+        "expertTotalCount": 384,
+        "quantizedCount": 388,
+        "floatCount": 1,
+        "floatFraction": 0.002570694087403599
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    ]
+  },
+  {
+    "model": "qwen3.5-27b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.5-27B-w8a8-mtp",
+    "revision": "357103a3e72f590694fe9cc18404bb1f7d6b7c06",
+    "configSha256": "f8d190c5b89c1521220f935d2567a587d6e291ed69066a45a106560b05a2174c",
+    "descriptionSha256": "25692d6b6b2a68475c7c94f75f9966949648b0bc374470084476b7b5e159bf5d",
+    "baseRevision": "81a287ca484a5e71148f5beb7f367bb5286d70f9",
+    "headerSha256": "ffd187972565c1cdbadb418d3ec648ed3ffc81b9709fa8ecee50c6044bede23b",
+    "indexSha256": "b806079730a4d79f7c6764c40affca8f09a1460bfedd34e1957172b7a2561866",
+    "files": 9,
+    "tensors": 1725,
+    "weights": 937,
+    "tensorBytes": 36423542240,
+    "indexBytes": 36423542240,
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 263,
+      "floatModuleCount": 243,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：263 个量化条目 + 243 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "mappedLayerCount": 65,
+      "mappedModuleCount": 506,
+      "floatModuleCount": 243,
+      "quantizedModuleCount": 263,
+      "floatFallbackLayers": [
+        0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20, 21, 22, 24, 25, 26, 28, 29, 30, 32, 33, 34,
+        36, 37, 38, 40, 41, 42, 44, 45, 46, 48, 49, 50, 52, 53, 54, 56, 57, 58, 60, 61, 62, 64
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 65 层 / 506 个模块精度（量化 263，保留浮点 243，涉及 49 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "o_proj": "FLOAT",
+          "qkv_proj": "FLOAT",
+          "linear_z_proj": "FLOAT",
+          "linear_b_proj": "FLOAT",
+          "linear_a_proj": "FLOAT",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 3,
+        "floatCount": 5,
+        "floatFraction": 0.625
+      },
+      {
+        "modules": {
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 7,
+        "floatCount": 0,
+        "floatFraction": 0
+      },
+      {
+        "modules": {
+          "eh_proj": "FLOAT",
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 7,
+        "floatCount": 1,
+        "floatFraction": 0.125
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+      1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 2
+    ]
+  },
+  {
+    "model": "qwen3.5-397b-a17b",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Qwen3.5-397B-A17B-w4a8-mtp",
+    "revision": "e6bb77158938b056faf79f132f3ff66ab25ed3df",
+    "configSha256": "3ae7fa89c2f7d1354096418ddaf1331e9e0898a8ca11e804fb6dbaa087efb7da",
+    "descriptionSha256": "4863011e85c269ceb9fa3028ef5197ac71e793e17ea6a992e2ad6f695e9d6ca5",
+    "baseRevision": "8472618112abcbd45acbcdc58436aff4233c23f7",
+    "headerSha256": "bd9e3f1a3e308786071c16a53e9c560342530e43f973d9835dcc64f65017352b",
+    "indexSha256": "cc00cb445d5a580db0b031f1ae6fbf5c8d55bb0f88e50231c4e0075610aca6f9",
+    "files": 55,
+    "tensors": 371534,
+    "weights": 94708,
+    "tensorBytes": 235722485728,
+    "indexBytes": 235722485728,
+    "hint": {
+      "suggestedPrecision": "w4a8",
+      "quantizedModuleCount": 92205,
+      "floatModuleCount": 2027,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC / W4A8_DYNAMIC）：92205 个量化条目 + 2027 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "mappedLayerCount": 61,
+      "mappedModuleCount": 94232,
+      "floatModuleCount": 2027,
+      "quantizedModuleCount": 92205,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60
+      ],
+      "fullyFloatLayers": [60],
+      "quantTokens": ["W8A8_DYNAMIC", "W4A8_DYNAMIC"],
+      "summary": "已解析 61 层 / 94232 个模块精度（量化 92205，保留浮点 2027，涉及 61 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "o_proj": "FLOAT",
+          "qkv_proj": "FLOAT",
+          "linear_z_proj": "FLOAT",
+          "linear_b_proj": "FLOAT",
+          "linear_a_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1536,
+        "floatCount": 9,
+        "floatFraction": 0.005825242718446602
+      },
+      {
+        "modules": {
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1539,
+        "floatCount": 5,
+        "floatFraction": 0.003238341968911917
+      },
+      {
+        "modules": {
+          "eh_proj": "FLOAT",
+          "q_proj": "FLOAT",
+          "k_proj": "FLOAT",
+          "v_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "FLOAT",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "FLOAT": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 0,
+        "floatCount": 1545,
+        "floatFraction": 1
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+      1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 2
+    ]
+  },
+  {
+    "model": "qwen3.5-397b-a17b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.5-397B-A17B-w8a8-mtp",
+    "revision": "99f2a04549fc0de1f456a4092efaf70eaff803b3",
+    "configSha256": "3ae7fa89c2f7d1354096418ddaf1331e9e0898a8ca11e804fb6dbaa087efb7da",
+    "descriptionSha256": "060a959a44c1fe326e5025a151352d2d004fa6dc74a77b7e9eb18e06fe0df635",
+    "baseRevision": "8472618112abcbd45acbcdc58436aff4233c23f7",
+    "headerSha256": "0fd8922f2c902bbf55f435122db025325652db3f93d02814763b0843b96a8f07",
+    "indexSha256": "42e8a53fcbfc94a1a31c9d2ed6cacca7222e2ef51968d0141a1c37c3a1ed2bcd",
+    "files": 99,
+    "tensors": 279374,
+    "weights": 94708,
+    "tensorBytes": 420691292128,
+    "indexBytes": 420691292128,
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 92205,
+      "floatModuleCount": 2027,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：92205 个量化条目 + 2027 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "mappedLayerCount": 61,
+      "mappedModuleCount": 94232,
+      "floatModuleCount": 2027,
+      "quantizedModuleCount": 92205,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52,
+        53, 54, 55, 56, 57, 58, 59, 60
+      ],
+      "fullyFloatLayers": [60],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 61 层 / 94232 个模块精度（量化 92205，保留浮点 2027，涉及 61 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "o_proj": "FLOAT",
+          "qkv_proj": "FLOAT",
+          "linear_z_proj": "FLOAT",
+          "linear_b_proj": "FLOAT",
+          "linear_a_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1536,
+        "floatCount": 9,
+        "floatFraction": 0.005825242718446602
+      },
+      {
+        "modules": {
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1539,
+        "floatCount": 5,
+        "floatFraction": 0.003238341968911917
+      },
+      {
+        "modules": {
+          "eh_proj": "FLOAT",
+          "q_proj": "FLOAT",
+          "k_proj": "FLOAT",
+          "v_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "FLOAT",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "FLOAT": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 0,
+        "floatCount": 1545,
+        "floatFraction": 1
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+      1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 2
+    ]
+  },
+  {
+    "model": "qwen3.6-27b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.6-27B-w8a8",
+    "revision": "07abcfc8473691b3aa614006aa52a014b88565ef",
+    "configSha256": "69db4eb7196bc8190813231b3018ca05d8c2e3abc7b1af19d55c157af44a9d9c",
+    "descriptionSha256": "17d2e9c503d948eb4684338a591adfbf389f26168a1a2d93f62bfafcc5bd1b89",
+    "baseRevision": "1cda14dd71a3f47115850eb790f416f165da1cb5",
+    "headerSha256": "ec105ceb78f2e3e2352e8b579443d25d2c32ef48fbbbd922f64be00ed2cdf166",
+    "indexSha256": "2c6f0f89e44bf39e3ac032b3d887037f1c5fe3a60807ff52300c5906010d9396",
+    "files": 8,
+    "tensors": 2079,
+    "weights": 937,
+    "tensorBytes": 32128509248,
+    "indexBytes": 32128509248,
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 359,
+      "floatModuleCount": 147,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：359 个量化条目 + 147 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "mappedLayerCount": 65,
+      "mappedModuleCount": 506,
+      "floatModuleCount": 147,
+      "quantizedModuleCount": 359,
+      "floatFallbackLayers": [
+        0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 20, 21, 22, 24, 25, 26, 28, 29, 30, 32, 33, 34,
+        36, 37, 38, 40, 41, 42, 44, 45, 46, 48, 49, 50, 52, 53, 54, 56, 57, 58, 60, 61, 62, 64
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 65 层 / 506 个模块精度（量化 359，保留浮点 147，涉及 49 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "o_proj": "FLOAT",
+          "qkv_proj": "W8A8_DYNAMIC",
+          "linear_z_proj": "W8A8_DYNAMIC",
+          "linear_b_proj": "FLOAT",
+          "linear_a_proj": "FLOAT",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 5,
+        "floatCount": 3,
+        "floatFraction": 0.375
+      },
+      {
+        "modules": {
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 7,
+        "floatCount": 0,
+        "floatFraction": 0
+      },
+      {
+        "modules": {
+          "eh_proj": "FLOAT",
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 7,
+        "floatCount": 1,
+        "floatFraction": 0.125
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+      1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 2
+    ]
+  },
+  {
+    "model": "qwen3.6-35b-a3b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.6-35B-A3B-w8a8",
+    "revision": "1a118d717bcbd59480f4a110fe22181d21711b4d",
+    "configSha256": "93a4693fa9d8392fbfccd4b3c9873f4bfdcb14fdede978b123d07d19675efe99",
+    "descriptionSha256": "049331a167909d4223126199c7879ca5b58d78fa34439cf99977266081555dde",
+    "baseRevision": "345d467b117d1fd5eda9b879a5988de9ae5f47a7",
+    "headerSha256": "fff912fd4f7e8dc2c6550ee51bd8efb42081a5d5ec276a96fbba1a0d59ba6c14",
+    "indexSha256": "fdcde1bd86f1c812de35376b417e44d46c4fd65b6a6d7c439c4ab9f284e20220",
+    "files": 10,
+    "tensors": 93951,
+    "weights": 32225,
+    "tensorBytes": 39755042528,
+    "indexBytes": 39755042528,
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 30750,
+      "floatModuleCount": 1099,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：30750 个量化条目 + 1099 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "mappedLayerCount": 41,
+      "mappedModuleCount": 31849,
+      "floatModuleCount": 1099,
+      "quantizedModuleCount": 30750,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40
+      ],
+      "fullyFloatLayers": [40],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 41 层 / 31849 个模块精度（量化 30750，保留浮点 1099，涉及 41 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "o_proj": "FLOAT",
+          "qkv_proj": "FLOAT",
+          "linear_z_proj": "FLOAT",
+          "linear_b_proj": "FLOAT",
+          "linear_a_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 768,
+        "floatCount": 9,
+        "floatFraction": 0.011583011583011582
+      },
+      {
+        "modules": {
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 771,
+        "floatCount": 5,
+        "floatFraction": 0.006443298969072165
+      },
+      {
+        "modules": {
+          "eh_proj": "FLOAT",
+          "q_proj": "FLOAT",
+          "k_proj": "FLOAT",
+          "v_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "experts": "FLOAT",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 256,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "FLOAT": 768
+        },
+        "expertTotalCount": 768,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 0,
+        "floatCount": 777,
+        "floatFraction": 1
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+      1, 0, 0, 0, 1, 2
+    ]
+  },
+  {
+    "model": "qwen3.8-27b",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.8-27B-w8a8",
+    "revision": "0bbbd646baf2487b33d9bf1da294448de656218b",
+    "configSha256": "191e0af232104ed8b65258cf3fb2b842e288008baca7633c11b82a1ac7203aab",
+    "descriptionSha256": "ae7835acbab2264a4e9940e1b45507fdc80be75b527fec2dbc21f0701c7c178b",
+    "baseRevision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+    "headerSha256": "ae3a305113382afd31d519ab0c5c854b34f52cdb445c67e2b390cd94b5062529",
+    "indexSha256": "b244b62e99b35cfb495bdcbe69fec8cfb54bb93ec8f27f10535507da20a8f915",
+    "files": 10,
+    "tensors": 2427,
+    "weights": 937,
+    "tensorBytes": 30366292032,
+    "indexBytes": 30366292032,
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 504,
+      "floatModuleCount": 2,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：504 个量化条目 + 2 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "lm_head": "FLOAT",
+        "embed_tokens": "FLOAT"
+      },
+      "mappedLayerCount": 65,
+      "mappedModuleCount": 506,
+      "floatModuleCount": 2,
+      "quantizedModuleCount": 504,
+      "floatFallbackLayers": [],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 65 层 / 506 个模块精度（量化 504，保留浮点 2）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "linear_a_proj": "W8A8_DYNAMIC",
+          "linear_b_proj": "W8A8_DYNAMIC",
+          "qkv_proj": "W8A8_DYNAMIC",
+          "linear_z_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 8,
+        "floatCount": 0,
+        "floatFraction": 0
+      },
+      {
+        "modules": {
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "q_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 7,
+        "floatCount": 0,
+        "floatFraction": 0
+      },
+      {
+        "modules": {
+          "eh_proj": "W8A8_DYNAMIC",
+          "mlp.down_proj": "W8A8_DYNAMIC",
+          "mlp.gate_proj": "W8A8_DYNAMIC",
+          "mlp.up_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "q_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC"
+        },
+        "quantizedCount": 8,
+        "floatCount": 0,
+        "floatFraction": 0
+      }
+    ],
+    "layerOrder": [
+      0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+      1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 2
+    ]
+  },
+  {
+    "model": "qwen3.8-flash-next",
+    "label": "W4A8",
+    "repo": "Eco-Tech/Qwen3.8-Flash-Next-w4a8",
+    "revision": "7d8d9dcf129d196d771f1e3ce100dbf6df9b6fb3",
+    "configSha256": "889658f2508e8c61d409b02e70e0d78d8d4452ec65aaafbe129805d213d2e74b",
+    "descriptionSha256": "9e78dfb89a8def672043c859ecd4c37e42db5479d0facf3d0c5df6f5631a0341",
+    "baseRevision": "812d96e10a0dd82b69d749e68693698cf6c36daa",
+    "headerSha256": "37a5b9ee04060f2d3cd9bdecbac9fe9c2cf530f994a19bd2c756be4ee6864897",
+    "indexSha256": "05f1e92d62178e8e20d119535984c06ece3bd8b5b772b84c0ed1a91e7e374c08",
+    "files": 33,
+    "tensors": 303312,
+    "weights": 76583,
+    "tensorBytes": 132828865528,
+    "indexBytes": 132828865528,
+    "hint": {
+      "suggestedPrecision": "w4a8",
+      "quantizedModuleCount": 75676,
+      "floatModuleCount": 187,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC / W4A8_DYNAMIC）：75676 个量化条目 + 187 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "embed_tokens": "FLOAT",
+        "lm_head": "FLOAT"
+      },
+      "conditionalTables": {
+        "engram": {},
+        "ple": "int8"
+      },
+      "mappedLayerCount": 49,
+      "mappedModuleCount": 75863,
+      "floatModuleCount": 187,
+      "quantizedModuleCount": 75676,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48
+      ],
+      "fullyFloatLayers": [],
+      "quantTokens": ["W8A8_DYNAMIC", "W4A8_DYNAMIC"],
+      "summary": "已解析 49 层 / 75863 个模块精度（量化 75676，保留浮点 187，涉及 49 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "o_proj": "FLOAT",
+          "qkv_proj": "W8A8_DYNAMIC",
+          "linear_z_proj": "W8A8_DYNAMIC",
+          "linear_b_proj": "FLOAT",
+          "linear_a_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1541,
+        "floatCount": 4,
+        "floatFraction": 0.0025889967637540453
+      },
+      {
+        "modules": {
+          "o_proj": "FLOAT",
+          "qkv_proj": "W8A8_DYNAMIC",
+          "linear_z_proj": "W8A8_DYNAMIC",
+          "linear_b_proj": "FLOAT",
+          "linear_a_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "ple.key_proj": "FLOAT",
+          "ple.value_proj": "FLOAT",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1541,
+        "floatCount": 6,
+        "floatFraction": 0.003878474466709761
+      },
+      {
+        "modules": {
+          "q_proj": "W8A8_DYNAMIC",
+          "k_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "indexer": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.gate_proj": "W8A8_DYNAMIC",
+          "shared_experts.up_proj": "W8A8_DYNAMIC",
+          "shared_experts.down_proj": "W8A8_DYNAMIC",
+          "experts": "W4A8_DYNAMIC",
+          "shared_experts": "W8A8_DYNAMIC"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W4A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "W8A8_DYNAMIC": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1544,
+        "floatCount": 3,
+        "floatFraction": 0.0019392372333548805
+      }
+    ],
+    "layerOrder": [
+      0, 1, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0,
+      2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 2
+    ]
+  },
+  {
+    "model": "qwen3.8-flash-next",
+    "label": "W8A8",
+    "repo": "Eco-Tech/Qwen3.8-Flash-Next-w8a8-mtp",
+    "revision": "66f596e6e0b406b217c413c3b8ee20c944aad35d",
+    "configSha256": "889658f2508e8c61d409b02e70e0d78d8d4452ec65aaafbe129805d213d2e74b",
+    "descriptionSha256": "6f2aab880ad9ef1db24977eb49bb2baa6d72442c25222235708258b4f3aa23bc",
+    "baseRevision": "812d96e10a0dd82b69d749e68693698cf6c36daa",
+    "headerSha256": "1143f4cb4d77767aa1502800b7bb2939837fa539f0d55d9897a74ea41a209151",
+    "indexSha256": "9963e3586ddc3db180042d36bab0a78f97a2b859d9348b426632aa75d2bbfbd1",
+    "files": 66,
+    "tensors": 224400,
+    "weights": 76583,
+    "tensorBytes": 250596615416,
+    "indexBytes": 250596615416,
+    "hint": {
+      "suggestedPrecision": "w8a8_dynamic",
+      "quantizedModuleCount": 73788,
+      "floatModuleCount": 2075,
+      "mixedPrecisionNote": "检测到混合精度量化描述（W8A8_DYNAMIC）：73788 个量化条目 + 2075 个保留浮点条目（如 lm_head/router/首尾敏感层）；实际权重会略高于纯全量化估算。"
+    },
+    "summary": {
+      "modelQuantType": "W8A8_DYNAMIC",
+      "groupSize": 0,
+      "topLevel": {
+        "lm_head": "FLOAT",
+        "embed_tokens": "FLOAT"
+      },
+      "conditionalTables": {
+        "engram": {},
+        "ple": "bf16"
+      },
+      "mappedLayerCount": 49,
+      "mappedModuleCount": 75863,
+      "floatModuleCount": 2075,
+      "quantizedModuleCount": 73788,
+      "floatFallbackLayers": [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27,
+        28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48
+      ],
+      "fullyFloatLayers": [48],
+      "quantTokens": ["W8A8_DYNAMIC"],
+      "summary": "已解析 49 层 / 75863 个模块精度（量化 73788，保留浮点 2075，涉及 49 层）"
+    },
+    "patterns": [
+      {
+        "modules": {
+          "linear_a_proj": "FLOAT",
+          "linear_b_proj": "FLOAT",
+          "qkv_proj": "FLOAT",
+          "linear_z_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1536,
+        "floatCount": 9,
+        "floatFraction": 0.005825242718446602
+      },
+      {
+        "modules": {
+          "linear_a_proj": "FLOAT",
+          "linear_b_proj": "FLOAT",
+          "qkv_proj": "FLOAT",
+          "linear_z_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "ple.key_proj": "FLOAT",
+          "ple.value_proj": "FLOAT",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1536,
+        "floatCount": 11,
+        "floatFraction": 0.007110536522301228
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "indexer": "FLOAT",
+          "k_proj": "W8A8_DYNAMIC",
+          "o_proj": "W8A8_DYNAMIC",
+          "q_proj": "W8A8_DYNAMIC",
+          "v_proj": "W8A8_DYNAMIC",
+          "experts": "W8A8_DYNAMIC",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "W8A8_DYNAMIC": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 1541,
+        "floatCount": 6,
+        "floatFraction": 0.003878474466709761
+      },
+      {
+        "modules": {
+          "mlp.router": "FLOAT",
+          "shared_experts.down_proj": "FLOAT",
+          "shared_experts.gate_proj": "FLOAT",
+          "shared_experts.up_proj": "FLOAT",
+          "indexer": "FLOAT",
+          "k_proj": "FLOAT",
+          "o_proj": "FLOAT",
+          "q_proj": "FLOAT",
+          "v_proj": "FLOAT",
+          "experts": "FLOAT",
+          "shared_experts": "FLOAT"
+        },
+        "expertLayout": {
+          "span": 512,
+          "complete": true
+        },
+        "expertPrecisionCounts": {
+          "FLOAT": 1536
+        },
+        "expertTotalCount": 1536,
+        "sharedExpertPrecisionCounts": {
+          "FLOAT": 3
+        },
+        "sharedExpertTotalCount": 3,
+        "quantizedCount": 0,
+        "floatCount": 1547,
+        "floatFraction": 1
+      }
+    ],
+    "layerOrder": [
+      0, 1, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0,
+      2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 2, 3
+    ]
+  }
+]

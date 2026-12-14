@@ -1,0 +1,245 @@
+/* ==========================================================================
+   ConfigDoctorView — Station ②-A Geometry & Prescription CLI Diff
+   ========================================================================== */
+
+.wt-doc-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wt-doc-select {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 100%;
+}
+
+.wt-doc-preset-select {
+  max-width: 240px;
+  text-overflow: ellipsis;
+}
+
+.wt-doc-adv-popover {
+  position: relative;
+  display: inline-block;
+
+  &[open] > .wt-doc-adv-summary,
+  & > .wt-doc-adv-summary:hover {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-hover);
+  }
+}
+
+.wt-doc-adv-badge {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--tab-active-border);
+  background: var(--tab-active-bg);
+  color: var(--tab-active-ink);
+  box-shadow: var(--tab-active-shadow);
+  font: 700 10.5px var(--font-mono);
+}
+
+.wt-doc-adv-panel {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface-elevated);
+  box-shadow: var(--shadow-floating);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.wt-doc-split {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+@media (min-width: 1100px) {
+  .wt-root-full .wt-doc-adv-panel {
+    position: absolute;
+    left: 0;
+    top: 100%;
+    z-index: 30;
+    min-width: 340px;
+    max-width: min(520px, calc(100vw - 40px));
+  }
+  .wt-root-full .wt-doc-split {
+    display: grid;
+    grid-template-columns: minmax(0, 45%) minmax(0, 55%);
+    gap: 0;
+    align-items: stretch;
+    border-bottom: 1px solid var(--color-line);
+  }
+  .wt-root-full .wt-doc-findings-scroll {
+    max-height: 600px;
+    overflow-y: auto;
+    padding-right: 3px;
+  }
+}
+
+.wt-doc-textarea {
+  min-height: 310px;
+}
+
+.wt-doc-textarea-pd {
+  min-height: 175px;
+}
+
+.wt-doc-parse-strip,
+.wt-doc-actions-footer {
+  background: var(--color-surface-sunken);
+  font-size: 12px;
+}
+
+.wt-doc-rx-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-color: var(--color-line-strong);
+
+  & .wt-doc-rx-line {
+    display: block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border-left: 3px solid transparent;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    &.is-del.is-whole {
+      text-decoration: line-through;
+    }
+  }
+}
+
+:where(.wt-doc-rx-line, .wt-doc-rx-pill).is-del,
+.wt-doc-rx-tok-del {
+  border-left-color: var(--color-danger);
+  background: var(--color-danger-soft);
+  color: var(--color-danger-ink);
+}
+
+:where(.wt-doc-rx-line, .wt-doc-rx-pill).is-add,
+.wt-doc-rx-tok-add {
+  border-left-color: var(--color-token);
+  background: var(--color-token-soft);
+  color: var(--color-token-ink);
+  font-weight: 600;
+}
+
+.wt-doc-rx-tok-del,
+.wt-doc-rx-pill.is-del {
+  text-decoration: line-through;
+}
+
+.wt-doc-rx-tok-del,
+.wt-doc-rx-tok-add {
+  padding: 0 3px;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.wt-doc-rx-line.is-ctx,
+.wt-doc-rx-arrow {
+  color: var(--color-ink-muted);
+}
+
+.wt-doc-rx-pair {
+  padding: 6px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-sunken);
+  font: 12px / 1.45 var(--font-mono);
+}
+
+.wt-root-full > .wt-doc-collapsible {
+  margin: 0 16px 12px;
+
+  & .wt-doc-collapsible-body {
+    margin-top: 8px;
+  }
+}
+
+@media (max-width: 768px) {
+  .wt-doc-preset-select {
+    max-width: 100%;
+    flex: 1 1 200px;
+  }
+  .wt-doc-textarea {
+    min-height: 200px;
+  }
+  .wt-doc-textarea-pd {
+    min-height: 140px;
+  }
+}
+
+@media (min-width: 1720px) {
+  .wt-doc-select {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+
+  .wt-doc-preset-select {
+    max-width: 320px;
+  }
+
+  .wt-doc-adv-badge {
+    font-size: 12px;
+    padding: 2px 6px;
+  }
+
+  .wt-doc-parse-strip,
+  .wt-doc-actions-footer {
+    font-size: 13.5px;
+  }
+
+  .wt-doc-rx-pair {
+    padding: 8px 10px;
+    font-size: 13.5px;
+  }
+
+  .wt-doc-textarea {
+    min-height: 360px;
+  }
+
+  .wt-root-full .wt-doc-findings-scroll {
+    max-height: 760px;
+  }
+}
+
+@media (min-width: 2200px) {
+  .wt-doc-select {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 14.5px;
+  }
+
+  .wt-doc-preset-select {
+    max-width: 380px;
+  }
+
+  .wt-doc-parse-strip,
+  .wt-doc-actions-footer,
+  .wt-doc-rx-pair {
+    font-size: 14.5px;
+  }
+
+  .wt-doc-textarea {
+    min-height: 420px;
+  }
+
+  .wt-root-full .wt-doc-findings-scroll {
+    max-height: 880px;
+  }
+}

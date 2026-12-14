@@ -1,0 +1,56 @@
+pageId: vllm-v1-shape
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  vLLM V1 的三角色主循环与两道跨进程边界在四版本间保持稳定；核心演进集中在昇腾侧 Model Runner 代际切换：v0.30.0 默认 MRV1（V2 需显式开关），v0.32.0rc 默认切至 MRV2 并保留黑名单与环境变量回退，v0.34.0 与 main 物理删除 worker/v1/ 并全量运行 MRV2。
+matrix:
+  - aspect: 上游普通文本 `step()` 主循环
+    cells:
+      releases/v0.30.0: "排计划 → `execute_model` → 无直接结果时 `sample_tokens` → 清取消 → 更新 [C1]"
+      releases/v0.32.0rc: "保持同一循环顺序与两阶段调用 [C4]"
+      releases/v0.34.0: "保留同一顺序，抽离 `_wait_for_output` 统一等待回执 [C7]"
+      main: "延续 `_wait_for_output` 与同序主循环 [C10]"
+  - aspect: 平台选定的 Worker 类
+    cells:
+      releases/v0.30.0: "`HardwareProfile.default_worker_cls` 定 `NPUWorker`（310P / Xlite 按硬件画像分流）"
+      releases/v0.32.0rc: "延续 `HardwareProfile.default_worker_cls`（`platform.py#L1527`）"
+      releases/v0.34.0: "延续 `HardwareProfile.default_worker_cls`（`platform.py#L1768`）"
+      main: "延续 `HardwareProfile.default_worker_cls`（`platform.py#L1768`）"
+  - aspect: Worker 前向与采样入口
+    cells:
+      releases/v0.30.0: "`execute_model` + `sample_tokens`（非末尾 PP 仍区分 V1/V2 返回分支）[C2]"
+      releases/v0.32.0rc: "延续 `execute_model` + `sample_tokens` 两阶段入口 [C5]"
+      releases/v0.34.0: "延续两阶段入口，退役 MRV1 后非末尾 PP 统一走 V2 分支 [C8]"
+      main: "与 `v0.34.0` 一致 [C11]"
+  - aspect: 昇腾 Model Runner 代际切换
+    cells:
+      releases/v0.30.0: "默认 MRV1（`worker/model_runner_v1.py`）；显式 `VLLM_USE_V2_MODEL_RUNNER=1` 切 MRV2 [C3]"
+      releases/v0.32.0rc: "**默认切 MRV2**（`mrv2_utils.py`）；命中特性黑名单或设 `=0` 回退 `worker/v1/model_runner.py` [C6]"
+      releases/v0.34.0: "**物理删除 `worker/v1/` 与 `mrv2_utils.py`**，全量运行 MRV2（`worker/v2/model_runner.py`）[C9]"
+      main: "与 `v0.34.0` 一致，全量运行 MRV2"
+notes: |
+  ### 升级关注点
+  - V1 引擎循环与 Model Runner 代际是两回事：升级至 `v0.32.0rc` 后默认切换 MRV2（少量未就绪特性如 `VL encoder graph`、`suffix`/`ngram`/`draft_model`、`dflash2 graph`、`p-eagle` 自动回退 MRV1）；升至 `v0.34.0+` 后不再支持 `VLLM_USE_V2_MODEL_RUNNER=0`。
+  - 历史双机 16 卡异构 GLM-5.3-Flash 的 20 进程与两步步进全案见 [GLM 昇腾运行器分册](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm@ced6857a:vllm/v1/engine/core.py#L589-L628"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L774-L852"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L48"
+  - "vllm@5df63a72:vllm/v1/engine/core.py#L657-L697"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L874-L952"
+  - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L69-L149"
+  - "vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L756"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L962-L1030"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L170-L240"
+  - "vllm@c410543d:vllm/v1/engine/core.py#L726-L770"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/worker.py#L962-L1030"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

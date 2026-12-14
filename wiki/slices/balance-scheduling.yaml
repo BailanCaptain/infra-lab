@@ -1,0 +1,47 @@
+pageId: balance-scheduling
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  Balance Scheduling 的核心准入语义（步末 CPU Gloo All-Gather 互报 running 条数、max == max_num_running_reqs 时全组停收 waiting）在四版本间保持一致；主要演进集中在 v0.32.0rc 起 profiling_chunk_config 标记弃用，以及自 v0.33.0（反映在 v0.34.0 与 main 中）起 enable_balance_scheduling 本身正式标记弃用并计划在后续版本移除。
+matrix:
+  - aspect: 生命周期与配置入口
+    cells:
+      releases/v0.30.0: "有效；推荐写 `additional_config.scheduler_config.enable_balance_scheduling`（顶层键仍兼容并告警），旧环境变量 `VLLM_ASCEND_BALANCE_SCHEDULING` 已删除 [C2]"
+      releases/v0.32.0rc: "同 `v0.30.0`，无弃用告警 [C4]"
+      releases/v0.34.0: "**正式标记弃用**（自 `v0.33.0` 起开启即打印 `warning_once` 并指向 issue `#23229`，开启后仍生效）[C6]"
+      main: "延续弃用告警与原有效行为 [C8]"
+  - aspect: 引擎侧接线与准入闸门
+    cells:
+      releases/v0.30.0: "`patch_engine_core.py` 条件替换 `DPEngineCoreProc`（`DyntraLB` 优先）；步末 `_has_global_unfinished_reqs` 经 Gloo 互报，准入闸门判 `max == cap` [C1]"
+      releases/v0.32.0rc: "延续条件替换、Gloo 互报与 `max == cap` 闸门"
+      releases/v0.34.0: "延续条件替换、Gloo 互报与 `max == cap` 闸门"
+      main: "延续条件替换、Gloo 互报与 `max == cap` 闸门"
+  - aspect: 部署限制与互斥组合
+    cells:
+      releases/v0.30.0: "仅支持 PD 混部 + MoE + DP>1（稠密模型静默不生效）；与 `DyntraLB`、`profiling_chunk_config` 均互斥 [C3]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`profiling_chunk_config` 在该版已标弃用但互斥校验仍在）[C5]"
+      releases/v0.34.0: "仅支持 PD 混部 + MoE + DP>1；与 `DyntraLB` 互斥（`profiling_chunk_config` 已移除）[C7]"
+      main: "同 `v0.34.0`，仅 PD 混部且与 `DyntraLB` 互斥"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0 / v0.32.0rc` 升级至 `v0.34.0+` 后，继续配置 `scheduler_config.enable_balance_scheduling=true` 会触发弃用日志告警，建议评估回归默认调度器或按业务形态迁移至 PD 分离 + `DyntraLB` / 外部网关均衡。
+  - 历史双机 16 卡混合部署（`GLM-5.3-Flash` 上限 `32` 与场景 M `max(12, 7) < 32` 不落闸推演）统一归档于 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md#机内-tp8-与-dp2-协同kda-与稀疏-mla-切分差异场景-m-与空闲陪跑)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L392-L408"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1625-L1675"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1035-L1105"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L740-L775"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1198-L1268"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1848-L1864"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1385-L1442"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1848-L1864"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

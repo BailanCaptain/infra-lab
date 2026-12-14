@@ -1,0 +1,55 @@
+pageId: npu-model-runner
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  v0.30.0 默认走单体 MRV1（worker/model_runner_v1.py，6,771 行）并保留 MRV2 可选；v0.32.0rc 切为默认 MRV2，MRV1 迁至 worker/v1/model_runner.py 作为黑名单与 =0 兜底；v0.34.0 与 main 物理删除 worker/v1/ 与旧上游 GPUModelRunner，全面统一至模块化 worker/v2/model_runner.py（1,816 → 1,885 行）。
+matrix:
+  - aspect: 默认执行器与 V1 文件状态
+    cells:
+      releases/v0.30.0: "默认 MRV1 `worker/model_runner_v1.py`（6,771 行，L2227 `execute_model` / L2763 `sample_tokens`）；设 `=1` 可切 V2 [C1]"
+      releases/v0.32.0rc: "默认 MRV2 `worker/v2/model_runner.py`（L706 / L408）[C3]；V1 迁至 `worker/v1/model_runner.py`（7,103 行，L2351 / L2886）供黑名单或 `=0` 回退"
+      releases/v0.34.0: "**物理删除 `worker/v1/`**；`NPUWorker._make_model_runner` 直接实例化 `worker/v2/model_runner.py`（1,816 行，L787 / L411，纯编码器走 `MMEncoderModelRunner`）[C6]"
+      main: "同 `v0.34.0`，唯一 `worker/v2/model_runner.py`（1,885 行，L854 / L431）[C8]"
+  - aspect: "`VLLM_USE_V2_MODEL_RUNNER` 开关机制"
+    cells:
+      releases/v0.30.0: "`patch_use_v2_model_runner.py` 覆写为纯读环境变量，未设返 `False`（走 V1）[C2]"
+      releases/v0.32.0rc: "`mrv2_utils.py` 改默认返 `True`（命中 7 类黑名单自动退 V1，显式 `=0` 强制走 V1）[C5]"
+      releases/v0.34.0: "移除 V1 回退路径与 `mrv2_utils.py`。上游仍检查 `VLLM_USE_V2_MODEL_RUNNER`，设为 `1` 会警告设置多余，其他值（含 `0`）触发 `ValueError` [C9]"
+      main: "同 `v0.34.0`，不能用旧变量回退至 V1 [C10]"
+  - aspect: 单槽 `ExecuteModelState` 与 CPU 语法掩码
+    cells:
+      releases/v0.30.0: "MRV1 保留 12 项 `ExecuteModelState`（#L353）、`State error` 护栏与 CPU `apply_grammar_bitmask` 路径"
+      releases/v0.32.0rc: "MRV2 按常驻设备状态与 V2 采样栈组织；仅 `=0` 回退 `worker/v1/` 时走旧 12 项状态表"
+      releases/v0.34.0: "V1 12 项状态表随 `worker/v1/` 移除，全部走 `worker/v2/` 状态与采样栈"
+      main: "同 `v0.34.0`"
+  - aspect: 混合模型接受数判定与投机草拟顺序
+    cells:
+      releases/v0.30.0: "MRV1 读 `kv_cache_config.has_mamba_layers` 置 `need_accepted_tokens`；仅 `early_pp_padded_drafter` 在 `_bookkeeping_sync` 前草拟 [D]"
+      releases/v0.32.0rc: "MRV2 由独立 `worker/v2/model_states/mamba_hybrid.py` 承接；V1 兜底保留 `has_mamba_layers`"
+      releases/v0.34.0: "完全由 `worker/v2/model_states/` 与 `worker/v2/spec_decode/` 承接"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 时，默认会切换到 MRV2（仅 7 类黑名单特性自动退回 `worker/v1/`）；升至 `v0.34.0+` 后不再存在任何 V1 回退通道，须清理旧启动脚本里的 `VLLM_USE_V2_MODEL_RUNNER=0`。
+  - 深入学习 V2 常驻缓冲、PCP 与 EPLB 边界请看专页 [Model Runner V2](model-runner-v2.md)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2227-L2245"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L42"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L706-L745"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L2351-L2380"
+  - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L99-L149"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L682-L700"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L785-L820"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L850-L885"
+  - "vllm@62d4bc3c:vllm/platforms/interface.py#L1476-L1498"
+  - "vllm@65ada0c4:vllm/platforms/interface.py#L1667-L1688"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

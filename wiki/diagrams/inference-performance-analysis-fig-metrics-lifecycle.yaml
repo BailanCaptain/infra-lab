@@ -1,0 +1,18 @@
+mode: native-svg
+id: inference-performance-analysis-fig-metrics-lifecycle
+caption: >-
+  监控读数与 KV 缓存块抽样生命周期可视化：（一）对比瞬时水位（Gauge）、单调累计数（Counter，100 增至 140 须算差分速率）与嵌套累积直方图（Histogram，≤0.5 秒桶已含 ≤0.1 秒桶不可相加）；（二）按比例绘制被抽中 KV 缓存块从 0 秒分配、2 秒与 5 秒两次命中复用到 9 秒淘汰上报的完整时间轴，标出总保留时长 9 秒、访问间隔 3 秒、淘汰前空闲 4 秒。
+size: [900, 444]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/kv_cache_metrics.py#L16-L96'
+    symbols:
+      - BlockMetricsState
+      - get_lifetime_seconds
+      - get_idle_time_seconds
+      - get_reuse_gaps_seconds
+      - KVCacheMetricsCollector
+  - source: 'vllm@ced6857a:vllm/v1/metrics/loggers.py#L1017-L1179'
+    symbols:
+      - gauge_kv_cache_usage
+      - counter_prefix_cache_queries
+      - counter_prefix_cache_hits

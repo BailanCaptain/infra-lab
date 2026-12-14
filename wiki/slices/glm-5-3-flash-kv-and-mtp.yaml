@@ -1,0 +1,49 @@
+pageId: glm-5-3-flash-kv-and-mtp
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  GLM-5.3-Flash 异构双池（12 层稀疏 MLA + 34 层 KDA + 尾状态）与 MTP 验稿逻辑在 v0.30.0 迁入独立 models/glm5next/cache_config.py，支持 SFA C8 紧凑打包与环形尾状态排外；v0.32.0rc 引入 MRV2 与 RecoverSSM；v0.34.0 与 main 进一步在 _Glm5NextCacheLayout 拆出独立 draft_groups 并修复 AscendMambaManager 运行期虚报 +1 块问题。
+matrix:
+  - aspect: 异构缓存分组与逻辑块对齐（640 / SFA C8）
+    cells:
+      releases/v0.30.0: "`glm5next/cache_config.py` 分 `full`/`tail`/`mamba` 与大小两档物理页；`patch_mamba_config.py` 按 `lcm(128, index_kpool * 16)` 对齐至 `640`，开 `sfa_c8_packed` 封顶压回 `640` [C1][C2]"
+      releases/v0.32.0rc: "延续大小两档物理页与 `sfa_c8_packed` 对齐；尾状态组改环形块管理 `_claim_ring_block` [C3][C4]"
+      releases/v0.34.0: "`_Glm5NextCacheLayout` 独立拆出 `draft_groups` 并将 `cache_reuse.py` 纳入复用管线 [C5][C6]"
+      main: "同 `v0.34.0`，延续独立 `draft_groups` 与环形尾状态管理 [C8][C9]"
+  - aspect: KDA 准入块数统计（AscendMambaManager）
+    cells:
+      releases/v0.30.0: "延续 `db701c1f` 逻辑：运行中请求已算 > 0 时每个 KDA 组准入求和多报 +1（三组共 +3 块，实际分配 0 块）"
+      releases/v0.32.0rc: "延续运行中请求 KDA 准入 +3 块保守预估"
+      releases/v0.34.0: "延续或按上游 `kv_cache_planning` 接入本地进度统计 [C6]"
+      main: "`AscendMambaManager` 优先采用 `num_local_computed_tokens`，本地已算 > 0 且无外部 KV 时不再虚报 +1 [C9]"
+  - aspect: MTP 草稿图捕获与结构化停止集
+    cells:
+      releases/v0.30.0: "专用多组 MTP 提议器开始放开草稿图捕获能力（区别于 `db701c1f` 强制草稿 eager）；仍默认 MRV1"
+      releases/v0.32.0rc: "切换 MRV2 并引入 `recoverssm_config.py` 支持 KDA 投机状态恢复，减少草稿预留页"
+      releases/v0.34.0: "彻底移除 MRV1；`Glm5NextMTP` 融合 `glm5next_mtp_eh_norm` 并支持 `SupportsEagle3` [C7]"
+      main: "同 `v0.34.0`，延续 MRV2 统一执行与 RecoverSSM 路径 [C10]"
+notes: |
+  ### 升级迁移提醒
+  - 正文中 `15` 块首步借用、`16–17` 块收尾、`2,037` 块尾状态预填充尖峰与 `4.19 MiB` 五张块表均钉住例外 B 历史案例（`0fc695fc` + `db701c1f`）。
+  - 升级至 `v0.30.0+` 后，尾状态改为环形组并从前缀可缓存组排除，`CacheConfig.block_size` 不再回写为 `4`；升级至 `v0.34.0+` 后需按带 `draft_groups` 的新日志重新核对缓存组数。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/cache_config.py#L50-L160"
+  - "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kv_cache.py#L160-L240"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/cache_config.py#L50-L160"
+  - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kv_cache.py#L218-L290"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/cache_config.py#L40-L145"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/kv_cache.py#L218-L290"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/mtp.py#L41-L150"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/cache_config.py#L40-L145"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/kv_cache.py#L218-L290"
+  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/mtp.py#L41-L150"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

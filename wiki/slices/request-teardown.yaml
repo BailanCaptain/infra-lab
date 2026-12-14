@@ -1,0 +1,61 @@
+pageId: request-teardown
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  引擎判停与前端 abort 汇聚 _free_request 倒序还块、KV connector deferred_frees 延迟回收、共享准入计数与 reset_prefix_cache 逐池清理在四版本间保持稳定；昇腾执行侧自 v0.32.0rc 起默认切换 MRV2，v0.34.0 起彻底删除 MRV1，批次删行收敛至 worker/v2/model_runner.py。
+matrix:
+  - aspect: 判停 / `abort` 释放、共享准入计数与 `deferred_frees`
+    cells:
+      releases/v0.30.0: "`finish_requests` / `_free_request` 倒序还块并记录 `finished_req_ids`，含 `deferred_frees` 延迟还块保护；`OutputProcessor` 同步更新共享准入计数 [C1]"
+      releases/v0.32.0rc: "延续同一释放链、`deferred_frees` 与前端共享准入计数（`scheduler.py#L2649-L2790`）"
+      releases/v0.34.0: "延续同一释放链与 `deferred_frees`（`scheduler.py#L3100-L3250`）"
+      main: "同 `v0.34.0`（`scheduler.py#L3047-L3195`） [C13]"
+  - aspect: 离线 `reset_prefix_cache` 与 `reset_mm_cache`
+    cells:
+      releases/v0.30.0: "`reset_prefix_cache` 经 coordinator 逐池清理并通知 `reuse_watchers`，强制抢占走 `drop_stale_output`；`reset_mm_cache` 独立清前处理缓存 [C2]"
+      releases/v0.32.0rc: "延续逐池清理、`reuse_watchers` 通知与 `drop_stale_output`（`scheduler.py#L2840`）"
+      releases/v0.34.0: "延续逐池清理与强制抢占丢弃语义（`scheduler.py#L3324`）"
+      main: "同 `v0.34.0`（`scheduler.py#L3271` / `block_pool.py#L861`）"
+  - aspect: 停止参数校验与 `check_stop` 判停次序
+    cells:
+      releases/v0.30.0: "`check_stop` 先判 EOS / `stop_token_ids` / 长度上限再以 `min_tokens` 控制重复检测；含词表范围校验、`VLLM_MAX_STOP_STRINGS`（默认 `4`）与最早结束停止串 [C3]"
+      releases/v0.32.0rc: "延续相同 `check_stop` 次序与停止参数边界校验"
+      releases/v0.34.0: "延续相同 `check_stop` 次序（`sched/utils.py#L98`）与停止参数边界"
+      main: "同 `v0.34.0`"
+  - aspect: 昇腾 Worker 批次删行路径（MRV1 → MRV2）
+    cells:
+      releases/v0.30.0: "MRV1 `model_runner_v1.py#L959-L996`（`_update_states`）与 MRV2 `worker/v2/model_runner.py` 并存 [C4]"
+      releases/v0.32.0rc: "默认切至 MRV2 `worker/v2/model_runner.py`（继承上游 V2 请求移除逻辑），旧 MRV1 迁入 `worker/v1/` [C8]"
+      releases/v0.34.0: "**物理移除 MRV1**，批次删行全量收敛至 MRV2 `worker/v2/model_runner.py` [C12]"
+      main: "延续纯 MRV2 `worker/v2/model_runner.py`"
+notes: |
+  ### 升级关注点
+  - 四版本均在 `OutputProcessor` 维护全局共享准入计数，且带 KV connector 的 PD 分离场景依赖 `deferred_frees` 保护在途写入块——观测到 `FINISHED_ABORTED` 并不意味着物理块已在同一微秒立即可被复用。
+  - 双机 `GLM-5.3-Flash` 下 `R1` 长度到限（`197 → 200`）与 `16–17` 块按组倒序归还实录，独立归档于 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)。
+sources:
+  - "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2640"
+  - "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2688-L2750"
+  - "vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L959-L996"
+  - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L2649-L2790"
+  - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L2840-L2900"
+  - "vllm@5df63a72:vllm/v1/core/sched/utils.py#L94-L136"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L140-L185"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3100-L3250"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3324-L3380"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L140-L185"
+  - "vllm@c410543d:vllm/v1/core/sched/scheduler.py#L3047-L3195"
+  - "vllm@c410543d:vllm/v1/core/sched/scheduler.py#L3271-L3330"
+  - "vllm@c410543d:vllm/v1/core/sched/utils.py#L98-L140"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L140-L185"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

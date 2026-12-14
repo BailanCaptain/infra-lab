@@ -1,0 +1,5 @@
+mode: native-svg
+id: token-split
+caption: >-
+  GLM-5.3-Flash 自带 chat_template 处理默认单轮用户消息「推理引擎怎么工作」：前后共插入 6 个占独立词表编号的标记（[gMASK] 154822、<sop> 154824、<|system|> 154826、<|user|> 154827、<|assistant|> 154828、<think> 154841）及推理强度说明，正文 8 个汉字经字节级 BPE 合并为 4 个双字词 token（编号 9123、40517、2256、1180 为教学示意）；6 个标记中唯独 <think> 标为 special=false，其余 5 个标为 special=true。
+size: [900, 456]

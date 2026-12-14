@@ -1,0 +1,51 @@
+pageId: continuous-batching
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  V1 两队列统一迭代调度、LIFO 释放重算抢占（RECOMPUTE）与昇腾初始化前 2048 默认批预算在四版本间保持稳定；执行侧自 v0.32.0rc 起默认切换 MRV2，v0.34.0 起彻底删除 MRV1 并移除 profiling_chunk_config 扩展调度器。
+matrix:
+  - aspect: 两队列统一调度与 LIFO `RECOMPUTE` 抢占
+    cells:
+      releases/v0.30.0: "`scheduler.py` 先扫 `running` 再扫 `waiting`，缺块 `running.pop()` 调 `_preempt_request` 走 `RECOMPUTE` 并支持 `drop_stale_output`"
+      releases/v0.32.0rc: "延续统一两趟扫描与 LIFO 释放重算（`scheduler.py` `schedule` / `_preempt_request` 入口不变）"
+      releases/v0.34.0: "延续统一两趟扫描与 LIFO 释放重算（`_preempt_request` 位于 `vllm@62d4bc3c` `scheduler.py`）[C3]"
+      main: "同 `v0.34.0`，延续统一两趟扫描与 LIFO 释放重算"
+  - aspect: 一维无填充拼批与 `ACLGraph` 边界补齐
+    cells:
+      releases/v0.30.0: "MRV1 `model_runner_v1.py`（默认）与 MRV2 并存，拼一维紧致批次并按图档位补齐 `num_tokens_padded`"
+      releases/v0.32.0rc: "默认切至 MRV2 `worker/v2/model_runner.py`（`_prepare_inputs_impl`）统一管理一维拼批与图补齐 [C1]"
+      releases/v0.34.0: "**物理移除 MRV1**，全量由 MRV2 `worker/v2/model_runner.py` 承接一维拼批与图补齐 [C4]"
+      main: "延续纯 MRV2 `worker/v2/model_runner.py` 一维拼批与图补齐"
+  - aspect: 昇腾 `vllm serve` 默认 `2048` 批预算守卫
+    cells:
+      releases/v0.30.0: "`NPUPlatform.get_device_total_memory` 在 `torch_npu` 初始化前抛 `NotImplementedError`，参数解析期回落在线 `2048` / `256`"
+      releases/v0.32.0rc: "延续初始化前守卫，在线未显式传参仍回落 `2048` / `256`"
+      releases/v0.34.0: "延续初始化前守卫，高吞吐压测仍需显式调大 `--max-num-batched-tokens`"
+      main: "延续初始化前 `NotImplementedError` 守卫 [C6]"
+  - aspect: 昇腾 `scheduler_config` 可插拔扩展调度器
+    cells:
+      releases/v0.30.0: "支持 `recompute_scheduler_enable`、`short_request_first`、`batch_job_sched`、`dyntra_lb`（动态流量负载均衡）与 `profiling_chunk_config`（CPP）"
+      releases/v0.32.0rc: "延续全部 5 类调度扩展及互斥校验 [C2]"
+      releases/v0.34.0: "**移除 `profiling_chunk_config`（CPP）**，保留 `recompute` / `short_request_first` / `batch_job_sched` / `dyntra_lb` 四类扩展 [C5]"
+      main: "延续四类扩展，不含 `profiling_chunk_config`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0+` 时，若启动脚本里包含 `additional_config.scheduler_config.profiling_chunk_config`，必须提前清理，否则配置校验将报错。
+  - 大显存昇腾卡跑高吞吐在线服务时，四版本均不会在解析命令行阶段提前初始化 `torch_npu`，请按目标延迟显式传入 `--max-num-batched-tokens`。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L880-L920"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1215-L1270"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L1850-L1895"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L970-L1010"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1405-L1470"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L430-L450"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

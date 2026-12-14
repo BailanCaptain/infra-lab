@@ -1,0 +1,38 @@
+layout: figure
+id: engine-core-loop
+caption: EngineCore 每转一圈就是一步：① 收下前端送来的新请求和取消，② 调度出这一步的计划，③ 交给 Worker 在卡上算、等回每条请求的新 token，④ 按结果更新请求，新 token 编号送回前端，然后转下一圈。所有请求共用这一个循环；没有请求要算时，它停在 ① 等消息。
+size: [900, 400]
+frames:
+  - { at: [12, 60], size: [168, 300], label: 前端进程（API server） }
+  - { at: [248, 60], size: [420, 300], label: EngineCore 进程 }
+  - { at: [722, 60], size: [166, 300], label: Worker 进程 }
+items:
+  - { at: [24, 100], size: [144, 64], text: 接请求、分词, sub: 文字 → token 编号, style: plain }
+  - { at: [24, 256], size: [144, 64], text: 反分词、推给用户, sub: token 编号 → 文字, style: plain }
+  - { at: [264, 100], size: [184, 64], text: ① 收消息, sub: 新请求进等待队列, tone: control }
+  - { at: [468, 100], size: [184, 64], text: ② 调度, sub: 算谁、各几个位置、借块, tone: control }
+  - { at: [468, 256], size: [184, 64], text: ③ 交出执行、等结果, sub: 拿回每条请求的新 token, tone: token }
+  - { at: [264, 256], size: [184, 64], text: ④ 按结果更新, sub: 接 token、判停止、还块, tone: token }
+  - { at: [734, 240], size: [142, 100], text: 前向与采样, sub: 每张卡算自己那份, tone: weight }
+links:
+  - { from: [448, 132], to: [468, 132], tone: control }
+  - { from: [560, 164], to: [560, 256], tone: control }
+  - { from: [468, 288], to: [448, 288], tone: token }
+  - { from: [356, 256], to: [356, 164], tone: token }
+  - { from: [168, 132], to: [264, 132] }
+  - { from: [264, 300], to: [168, 300] }
+  - { from: [652, 272], to: [734, 272] }
+  - { from: [734, 306], to: [652, 306] }
+texts:
+  - { at: [458, 204], text: 一圈 = 一步, anchor: middle, strong: true, size: 15 }
+  - { at: [458, 226], text: 所有请求共用这一个循环, anchor: middle, size: 12.5 }
+  - { at: [216, 122], text: 请求消息, anchor: middle, size: 12 }
+  - { at: [216, 318], text: token 编号, anchor: middle, size: 12 }
+  - { at: [693, 264], text: 计划, anchor: middle, size: 12 }
+  - { at: [693, 324], text: 新 token, anchor: middle, size: 12 }
+  - { at: [264, 346], text: 没有请求要算时，停在 ① 等消息，不空转, size: 12.5, note: true }
+pins:
+  - source: vllm@ced6857a:vllm/v1/engine/core.py#L1403-L1435
+    symbols: [run_busy_loop, _process_input_queue, _process_engine_step]
+  - source: vllm@ced6857a:vllm/v1/engine/core.py#L584-L710
+    symbols: [schedule, execute_model, update_from_output]

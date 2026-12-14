@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 580" width="900" height="580" role="img" aria-label="官方双机配置下 16 张卡的分工：每台机器 8 张卡组成一个 TP 组，两台机器各是一个 DP 执行组，16 张卡合起来是一个 EP 组。图中数字是全局 rank，不规定板卡布局或网络布线。20.58 GiB 与 MTP 的 540.75 MiB 是正文所列语言模块的子账，未含视觉塔、旋转矩阵和量化辅助张量；逐层精度须匹配量化版本。">
+  <title>官方双机配置下 16 张卡的分工：每台机器 8 张卡组成一个 TP 组，两台机器各是一个 DP 执行组，16 张卡合起来是一个 EP 组。图中数字是全局 rank，不规定板卡布局或网络布线。20.58 GiB 与 MTP 的 540.75 MiB 是正文所列语言模块的子账，未含视觉塔、旋转矩阵和量化辅助张量；逐层精度须匹配量化版本。</title>
+  <defs><marker id="glm-two-node-topology-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker></defs>
+  <rect x="20" y="92" width="860" height="330" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="80" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">EP 组：16 张卡合起来放下 288 个路由专家</text>
+  <g data-hardware="server">
+  <rect x="44" y="128" width="376" height="268" rx="8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M48 140v244M416 140v244" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="232" y="118" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">机器 0</text>
+  </g>
+  <g data-hardware="server">
+  <rect x="480" y="128" width="376" height="268" rx="8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M484 140v244M852 140v244" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="668" y="118" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">机器 1（无前端模式）</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="76" y="198" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M84 190v8M84 242v8M68 205h8M124 205h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M100 190v8M100 242v8M68 220h8M124 220h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M116 190v8M116 242v8M68 235h8M124 235h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="100" y="224" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 0</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="160" y="198" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M168 190v8M168 242v8M152 205h8M208 205h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M184 190v8M184 242v8M152 220h8M208 220h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M200 190v8M200 242v8M152 235h8M208 235h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="184" y="224" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 1</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="244" y="198" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M252 190v8M252 242v8M236 205h8M292 205h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M268 190v8M268 242v8M236 220h8M292 220h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M284 190v8M284 242v8M236 235h8M292 235h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="268" y="224" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 2</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="328" y="198" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M336 190v8M336 242v8M320 205h8M376 205h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M352 190v8M352 242v8M320 220h8M376 220h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M368 190v8M368 242v8M320 235h8M376 235h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="352" y="224" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 3</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="76" y="298" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M84 290v8M84 342v8M68 305h8M124 305h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M100 290v8M100 342v8M68 320h8M124 320h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M116 290v8M116 342v8M68 335h8M124 335h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="100" y="324" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 4</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="160" y="298" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M168 290v8M168 342v8M152 305h8M208 305h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M184 290v8M184 342v8M152 320h8M208 320h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M200 290v8M200 342v8M152 335h8M208 335h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="184" y="324" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 5</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="244" y="298" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M252 290v8M252 342v8M236 305h8M292 305h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M268 290v8M268 342v8M236 320h8M292 320h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M284 290v8M284 342v8M236 335h8M292 335h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="268" y="324" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 6</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="328" y="298" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M336 290v8M336 342v8M320 305h8M376 305h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M352 290v8M352 342v8M320 320h8M376 320h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M368 290v8M368 342v8M320 335h8M376 335h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="352" y="324" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 7</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="512" y="198" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M520 190v8M520 242v8M504 205h8M560 205h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M536 190v8M536 242v8M504 220h8M560 220h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M552 190v8M552 242v8M504 235h8M560 235h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="536" y="224" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 8</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="596" y="198" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M604 190v8M604 242v8M588 205h8M644 205h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M620 190v8M620 242v8M588 220h8M644 220h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M636 190v8M636 242v8M588 235h8M644 235h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="620" y="224" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 9</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="680" y="198" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M688 190v8M688 242v8M672 205h8M728 205h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M704 190v8M704 242v8M672 220h8M728 220h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M720 190v8M720 242v8M672 235h8M728 235h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="704" y="224" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 10</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="764" y="198" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M772 190v8M772 242v8M756 205h8M812 205h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M788 190v8M788 242v8M756 220h8M812 220h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M804 190v8M804 242v8M756 235h8M812 235h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="788" y="224" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 11</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="512" y="298" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M520 290v8M520 342v8M504 305h8M560 305h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M536 290v8M536 342v8M504 320h8M560 320h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M552 290v8M552 342v8M504 335h8M560 335h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="536" y="324" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 12</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="596" y="298" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M604 290v8M604 342v8M588 305h8M644 305h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M620 290v8M620 342v8M588 320h8M644 320h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M636 290v8M636 342v8M588 335h8M644 335h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="620" y="324" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 13</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="680" y="298" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M688 290v8M688 342v8M672 305h8M728 305h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M704 290v8M704 342v8M672 320h8M728 320h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M720 290v8M720 342v8M672 335h8M728 335h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="704" y="324" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 14</text>
+  </g>
+  <g data-hardware="chip">
+  <rect x="764" y="298" width="48" height="44" rx="5" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M772 290v8M772 342v8M756 305h8M812 305h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M788 290v8M788 342v8M756 320h8M812 320h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M804 290v8M804 342v8M756 335h8M812 335h8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="788" y="324" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">卡 15</text>
+  </g>
+  <path d="M420 262 L480 262" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-start="url(#glm-two-node-topology-ah-comm)" marker-end="url(#glm-two-node-topology-ah-comm)"/>
+  <rect x="26" y="474" width="200" height="52" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="126" y="496" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">18 个路由专家</text>
+  <text x="126" y="515" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">288 ÷ 16</text>
+  <rect x="238" y="474" width="200" height="52" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="338" y="496" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">注意力的大投影</text>
+  <text x="338" y="515" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">机内按 TP 切 8 份，其余整份</text>
+  <rect x="450" y="474" width="200" height="52" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-weight, #c78300)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="550" y="496" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">1/8 份前馈层</text>
+  <text x="550" y="515" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">稠密层与共享专家</text>
+  <rect x="662" y="474" width="200" height="52" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="762" y="496" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">草稿层 MTP 第 45 层</text>
+  <text x="762" y="515" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">所列模块 540.75 MiB</text>
+  <text x="450" y="26" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">两台 Atlas 800 A2 · 16 张卡</text>
+  <text x="450" y="108" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">DP：一台机器一个执行组</text>
+  <text x="450" y="240" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">跨机链路</text>
+  <text x="232" y="375" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">TP 组：卡 0–7</text>
+  <text x="668" y="375" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="middle">TP 组：卡 8–15</text>
+  <text x="26" y="452" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">一张卡上放了什么</text>
+  <text x="450" y="558" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">所列语言权重子账 20.58 GiB / 卡</text>
+</svg>

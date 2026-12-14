@@ -1,0 +1,62 @@
+pageId: kv-cache-spec
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  四版本核心规格族（FullAttentionSpec / MLAAttentionSpec / MambaSpec）与昇腾默认 block_size=128 保持一致；关键演进在 v0.32.0rc 起默认切换 MRV2（worker/v2/attn_utils.py 组装规格，MRV1 退至 worker/v1/model_runner.py 兜底），以及 v0.34.0 起物理移除 worker/v1/、上游将分组规划从 kv_cache_utils.py 拆至 kv_cache_planning.py 并退役昇腾 _ascend_resolve_kv_cache_block_sizes 补丁。
+matrix:
+  - aspect: 上游规格类与页大小接口
+    cells:
+      releases/v0.30.0: "`vllm/v1/kv_cache_interface.py` 定义 `KVCacheSpec`、`FullAttentionSpec`、`MLAAttentionSpec` 与 `MambaSpec` [C1]"
+      releases/v0.32.0rc: "延续四类核心规格与 `page_size_padded` 补齐校验"
+      releases/v0.34.0: "延续核心规格类族，扩展细粒度前缀匹配与滑窗有界回放参数"
+      main: "同 `v0.34.0`"
+  - aspect: 缓存分组与页统一规划模块
+    cells:
+      releases/v0.30.0: "位于 `vllm/v1/core/kv_cache_utils.py`（`get_kv_cache_groups` / `unify_kv_cache_spec_page_size`） [C2]"
+      releases/v0.32.0rc: "仍在 `kv_cache_utils.py` 内实现通用页统一与分组"
+      releases/v0.34.0: "上游拆分独立模块 `vllm/v1/core/kv_cache_planning.py` 与 `kv_cache_config_builder.py` 承接分组规划 [C10]"
+      main: "延续 `kv_cache_planning.py` 规划入口"
+  - aspect: 昇腾逐层收集规格入口（MRV1 → MRV2）
+    cells:
+      releases/v0.30.0: "默认由 `worker/model_runner_v1.py` 收集规格（`worker/v2/attn_utils.py` 并存），`platform.py` 设默认块长 `128` [C3]"
+      releases/v0.32.0rc: "默认切换 MRV2 由 `worker/v2/attn_utils.py` 组装与校验按层规格；MRV1 迁入 `worker/v1/model_runner.py` 供 `VLLM_USE_V2_MODEL_RUNNER=0` 回退 [C7]"
+      releases/v0.34.0: "物理删除 `worker/v1/`，统一由 `worker/v2/attn_utils.py` 承接"
+      main: "延续 `worker/v2/attn_utils.py` 统一入口"
+  - aspect: 昇腾混合块长与调度粒度补丁
+    cells:
+      releases/v0.30.0: "`patch_kv_cache_utils.py` 携带 `_ascend_resolve_kv_cache_block_sizes` 剔除私有组；`patch_mamba_config.py` 按 `lcm(128, kpool*16)` 对齐并支持 `sfa_c8_packed` [C4]"
+      releases/v0.32.0rc: "保留 `_ascend_resolve_kv_cache_block_sizes` 与 `sfa_c8_packed` 封顶对齐"
+      releases/v0.34.0: "退役 `_ascend_resolve_kv_cache_block_sizes` 补丁，调度粒度收口至上游与模型独立配置；保留 `patch_mamba_config.py` 对齐 [C12]"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 后，默认切换 MRV2（`vllm_ascend/worker/v2/attn_utils.py` 承接按层规格组装与共享层跳过，MRV1 退入 `worker/v1/model_runner.py` 兜底）；自 `v0.34.0+` 起 `worker/v1/` 已物理删除。
+  - 从 `v0.32.0rc` 升级至 `v0.34.0+` 后，排查缓存分组与页统一逻辑应转向 `vllm/v1/core/kv_cache_planning.py`，且昇腾侧不再覆盖 `_ascend_resolve_kv_cache_block_sizes`。
+  - 异构混合模型 `GLM-5.3-Flash` 的 `640` 逻辑块、两档页、`24` 片共享显存与 `v0.34.0+` `draft_groups` 演进详见[分册三](glm-5-3-flash-kv-and-mtp.md)。
+sources:
+  - "vllm@ced6857a:vllm/v1/kv_cache_interface.py#L137-L215"
+  - "vllm@ced6857a:vllm/v1/core/kv_cache_utils.py#L1365-L1495"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L6314-L6406"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L84-L140"
+  - "vllm@5df63a72:vllm/v1/kv_cache_interface.py#L146-L225"
+  - "vllm@5df63a72:vllm/v1/core/kv_cache_utils.py#L1292-L1410"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/attn_utils.py#L200-L290"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L106-L155"
+  - "vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L172-L255"
+  - "vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1157-L1210"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/attn_utils.py#L180-L250"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_mamba_config.py#L90-L150"
+  - "vllm@c410543d:vllm/v1/kv_cache_interface.py#L176-L260"
+  - "vllm@c410543d:vllm/v1/core/kv_cache_planning.py#L1157-L1210"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/attn_utils.py#L180-L250"
+  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_mamba_config.py#L90-L150"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

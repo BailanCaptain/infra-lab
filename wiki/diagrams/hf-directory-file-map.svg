@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 430" width="900" height="430" role="img" aria-label="HuggingFace 模型目录五类文件在 vllm 与 vllm-ascend 启动期的读取职责及五处常见暗坑与门禁对照。" font-family="var(--font-sans)">
+  <title>HuggingFace 模型目录五类文件在 vllm 与 vllm-ascend 启动期的读取职责及五处常见暗坑与门禁对照。</title>
+  <desc>五类目录文件读取映射：1. get_config 与 ModelArchitectureConfig（ModelArchConfigConvertorBase.get_head_size）读取 config.json；2. resolve_chat_template 与 _get_and_verify_max_len 读取 tokenizer_config.json 及 model_max_length；3. DefaultModelLoader 与 filter_duplicate_safetensors_files 按 weight_map 加载权重分片；4. try_get_generation_config 读取 generation_config.json；5. maybe_auto_detect_quantization 与 detect_quantization_method 识别量化配置。</desc>
+  <defs>
+    <marker id="ahInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#4d5652"/>
+    </marker>
+    <marker id="ahDanger" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#b54237"/>
+    </marker>
+    <marker id="ahWeight" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#c78300"/>
+    </marker>
+    <marker id="ahComm" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <g id="column-headers">
+    <path d="M10,13 L18,13 L20,16 L28,16 L28,29 L10,29 Z" fill="#faeab8" stroke="#c78300" stroke-width="1.5" stroke-linejoin="round"/>
+    <text x="34" y="28" font-size="16" font-weight="700" fill="#17211f"><tspan font-family="var(--font-mono)">hf_model_dir/</tspan>（5 类文件）</text>
+    <text x="306" y="28" font-size="16" font-weight="700" fill="#17211f">启动读取进程与职责</text>
+    <text x="634" y="28" font-size="16" font-weight="700" fill="#b54237">高频暗坑与硬门禁</text>
+  </g>
+
+  <path d="M14,31 L14,382 M14,78 L24,78 M14,154 L24,154 M14,230 L24,230 M14,306 L24,306 M14,382 L24,382" fill="none" stroke="#8a928f" stroke-width="1.7" stroke-linecap="round"/>
+
+  <g id="row-1-config">
+    <rect x="24" y="46" width="258" height="64" rx="8" fill="#ffffff" stroke="#17211f" stroke-width="1.4"/>
+    <text x="36" y="71" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#17211f">config.json</text>
+    <text x="36" y="95" font-size="13.5" fill="#4d5652">架构 · 尺寸 · text_config</text>
+    <line x1="282" y1="78" x2="302" y2="78" stroke="#4d5652" stroke-width="1.5" marker-end="url(#ahInk)"/>
+    <rect x="306" y="46" width="304" height="64" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="318" y="71" font-size="14.5" font-weight="700" fill="#17211f">ModelConfig：解析架构与尺寸</text>
+    <text x="318" y="95" font-size="13.5" fill="#4c65b6">定层数、隐藏维、head_dim 与长度</text>
+    <line x1="610" y1="78" x2="630" y2="78" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ahDanger)"/>
+    <rect x="634" y="46" width="254" height="64" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+    <text x="646" y="71" font-size="14.5" font-weight="700" fill="#b54237">head_dim != H/n_q</text>
+    <text x="646" y="95" font-size="13.5" fill="#17211f">错套 64 会少算一半显存</text>
+  </g>
+
+  <g id="row-2-tokenizer">
+    <rect x="24" y="122" width="258" height="64" rx="8" fill="#ffffff" stroke="#17211f" stroke-width="1.4"/>
+    <text x="36" y="147" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#17211f">tokenizer_config.json</text>
+    <text x="36" y="171" font-size="13.5" fill="#4d5652">切词 · chat_template.jinja</text>
+    <line x1="282" y1="154" x2="302" y2="154" stroke="#4d5652" stroke-width="1.5" marker-end="url(#ahInk)"/>
+    <rect x="306" y="122" width="304" height="64" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+    <text x="318" y="147" font-size="14.5" font-weight="700" fill="#17211f">API Server + ModelConfig</text>
+    <text x="318" y="171" font-size="13.5" fill="#087f73">前端套模板，启动配置核对长度</text>
+    <line x1="610" y1="154" x2="630" y2="154" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ahDanger)"/>
+    <rect x="634" y="122" width="254" height="64" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+    <text x="646" y="147" font-size="14.5" font-weight="700" fill="#b54237">缺模板 / 长度静默截断</text>
+    <text x="646" y="171" font-size="13.5" fill="#17211f">model_max_length 取 min</text>
+  </g>
+
+  <g id="row-3-safetensors">
+    <rect x="24" y="198" width="258" height="64" rx="8" fill="#ffffff" stroke="#17211f" stroke-width="1.4"/>
+    <text x="36" y="223" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#17211f">*.safetensors + index</text>
+    <text x="36" y="247" font-size="13.5" fill="#4d5652">几十 GiB 分片与 weight_map</text>
+    <line x1="282" y1="230" x2="302" y2="230" stroke="#4d5652" stroke-width="1.5" marker-end="url(#ahInk)"/>
+    <rect x="306" y="198" width="304" height="64" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="318" y="223" font-size="14.5" font-weight="700" fill="#17211f">NPUWorker：装载与去重</text>
+    <text x="318" y="247" font-size="13.5" fill="#936300">按 weight_map 校缺片并去重</text>
+    <line x1="610" y1="230" x2="630" y2="230" stroke="#c78300" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ahWeight)"/>
+    <rect x="634" y="198" width="254" height="64" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="646" y="223" font-size="14.5" font-weight="700" fill="#936300">缺片立停 / 勿删索引</text>
+    <text x="646" y="247" font-size="13.5" fill="#17211f">少片即报错；混放靠它去重</text>
+  </g>
+
+  <g id="row-4-generation">
+    <rect x="24" y="274" width="258" height="64" rx="8" fill="#ffffff" stroke="#17211f" stroke-width="1.4"/>
+    <text x="36" y="299" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#17211f">generation_config.json</text>
+    <text x="36" y="323" font-size="13.5" fill="#4d5652">出厂 temperature / top_p</text>
+    <line x1="282" y1="306" x2="302" y2="306" stroke="#4d5652" stroke-width="1.5" marker-end="url(#ahInk)"/>
+    <rect x="306" y="274" width="304" height="64" rx="8" fill="#ece9df" stroke="#66716d" stroke-width="1.4"/>
+    <text x="318" y="299" font-size="14.5" font-weight="700" fill="#17211f">API Server / InputProcessor</text>
+    <text x="318" y="323" font-size="13.5" fill="#4d5652">读默认采样参数与额外停词</text>
+    <line x1="610" y1="306" x2="630" y2="306" stroke="#c78300" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ahWeight)"/>
+    <rect x="634" y="274" width="254" height="64" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="646" y="299" font-size="14.5" font-weight="700" fill="#936300">静默覆盖默认采样</text>
+    <text x="646" y="323" font-size="13.5" fill="#17211f">未传参沿用出厂值并加停词</text>
+  </g>
+
+  <g id="row-5-quant">
+    <rect x="24" y="350" width="258" height="64" rx="8" fill="#ffffff" stroke="#17211f" stroke-width="1.4"/>
+    <text x="36" y="375" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#17211f">quant_model_description</text>
+    <text x="36" y="399" font-size="13.5" fill="#4d5652">或内嵌 quantization_config</text>
+    <line x1="282" y1="382" x2="302" y2="382" stroke="#4d5652" stroke-width="1.5" marker-end="url(#ahInk)"/>
+    <rect x="306" y="350" width="304" height="64" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+    <text x="318" y="375" font-size="14.5" font-weight="700" fill="#17211f">NPUPlatform：识别与校验</text>
+    <text x="318" y="399" font-size="13.5" fill="#9a4b86">探测昇腾描述文件或通用配置</text>
+    <line x1="610" y1="382" x2="630" y2="382" stroke="#9a4b86" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#ahComm)"/>
+    <rect x="634" y="350" width="254" height="64" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+    <text x="646" y="375" font-size="14.5" font-weight="700" fill="#9a4b86">自动转 ascend / FP8 分流</text>
+    <text x="646" y="399" font-size="13.5" fill="#17211f">缺分块拒载；A2/A3 会反量化</text>
+  </g>
+</svg>

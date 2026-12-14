@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 650" width="900" height="650" role="img" aria-label="v0.30.0 主基线 check_and_update_config 内部六段执行顺序：先完成早退检查，再连跑七项前置组合拦截（任一不通过即当场报错），随后识别量化与缓存精度、建立昇腾配置对象并核对预填充/解码分离角色，最后敲定编译图模式、按芯片档案指派执行器并调整缓存块长。">
+  <title>v0.30.0 主基线 check_and_update_config 内部六段执行顺序：先完成早退检查，再连跑七项前置组合拦截（任一不通过即当场报错），随后识别量化与缓存精度、建立昇腾配置对象并核对预填充/解码分离角色，最后敲定编译图模式、按芯片档案指派执行器并调整缓存块长。</title>
+  <defs><marker id="platform-check-order-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="platform-check-order-ah-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-danger, #b54237)"/></marker><marker id="platform-check-order-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker><marker id="platform-check-order-ah-weight" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-weight, #c78300)"/></marker></defs>
+  <path d="M156 128 L156 152" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#platform-check-order-ah-control)"/>
+  <path d="M156 210 L156 240" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" marker-end="url(#platform-check-order-ah-danger)"/>
+  <path d="M156 298 L156 324" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#platform-check-order-ah-control)"/>
+  <path d="M156 382 L156 408" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#platform-check-order-ah-control)"/>
+  <path d="M156 466 L156 492" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#platform-check-order-ah-comm)"/>
+  <path d="M288 181 L336 181" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" marker-end="url(#platform-check-order-ah-danger)"/>
+  <path d="M288 521 L336 521" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#platform-check-order-ah-weight)"/>
+  <rect x="336" y="144" width="304" height="34" rx="8" fill="var(--color-danger-soft, #fbe5e2)" stroke="var(--color-danger, #b54237)" stroke-width="1.4"/>
+  <text x="354" y="166" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">一代运行器禁用预填充上下文并行</text>
+  <rect x="336" y="184" width="304" height="34" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="354" y="206" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">独立草稿上下文并行：核对头数整除</text>
+  <rect x="336" y="224" width="304" height="34" rx="8" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-danger, #b54237)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="354" y="246" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="#8f3229">索引器流水线、路由回放与条件记忆</text>
+  <rect x="336" y="476" width="304" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="354" y="498" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">常规 A2 / A3 / A5：指派 NPUWorker</text>
+  <rect x="336" y="516" width="304" height="34" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="354" y="538" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">推理卡 310P：切换 NPUWorker310</text>
+  <rect x="336" y="556" width="304" height="34" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="354" y="578" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)">开启 Xlite 轻图：选 XliteWorker</text>
+  <rect x="24" y="70" width="264" height="58" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="156" y="95" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">一、配置日志与两道早退</text>
+  <text x="156" y="114" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">非昇腾设备或缺模型配置直接跳过</text>
+  <rect x="24" y="152" width="264" height="58" rx="8" fill="var(--color-danger-soft, #fbe5e2)" stroke="var(--color-danger, #b54237)" stroke-width="1.4"/>
+  <text x="156" y="177" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">二、七项前置组合体检</text>
+  <text x="156" y="196" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#8f3229" text-anchor="middle">不合法的并行或运行器组合当场拦截</text>
+  <rect x="24" y="240" width="264" height="58" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="156" y="265" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">三、识别量化与校验缓存精度</text>
+  <text x="156" y="284" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">自动识别量化；8 位浮点须芯片支持</text>
+  <rect x="24" y="324" width="264" height="58" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="156" y="349" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">四、修正开关并建昇腾配置</text>
+  <text x="156" y="368" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">清理 GPU 专属项、建单例、核分离角色</text>
+  <rect x="24" y="408" width="264" height="58" rx="8" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="156" y="433" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">五、定编译后端与执行图档位</text>
+  <text x="156" y="452" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#7a3a6a" text-anchor="middle">关闭默认 Inductor，挂昇腾编译器</text>
+  <rect x="24" y="492" width="264" height="58" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="156" y="517" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">六、选执行器、定块长与分配器</text>
+  <text x="156" y="536" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">按硬件档案派发 Worker 并刷新块长</text>
+  <text x="24" y="36" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">v0.30.0 平台校验与改写的六段推进顺序（check_and_update_config）</text>
+  <text x="662" y="154" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">早发现早报错：任一组合不兼容立</text>
+  <text x="662" y="176.4" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">刻退出，避免浪费时间建通信组或</text>
+  <text x="662" y="198.8" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">加载权重</text>
+  <text x="662" y="338" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">预填充节点开启重算调度会被静默</text>
+  <text x="662" y="360.4" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">关掉；均衡调度禁止显式指定单边</text>
+  <text x="662" y="382.8" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">角色</text>
+  <text x="662" y="488" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">普通非混合模型把块长由 16 改为</text>
+  <text x="662" y="510.4" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">128；混合注意力模型豁免，保留</text>
+  <text x="662" y="532.8" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="400" fill="var(--color-ink, #17211f)">补丁算出的块长</text>
+  <text x="24" y="608" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" font-style="italic">注：校验与就地改写在同一函数内交替推进；若后段报错，进程直接中止，前段写回不再生效</text>
+</svg>

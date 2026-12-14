@@ -1,0 +1,19 @@
+mode: native-svg
+id: inference-capacity-fig-readiness-timeline
+caption: >-
+  扩容冷启动与 P/D 对端重启恢复边界：（一）120 秒冷启动就绪比例轴按真实启动顺序标出 30 s 分配机器、40 s 设备与多卡通信初始化、95 s 加载权重、110 s 试跑录图预热到 120 s 探针就绪并接单的五个里程碑；（二）预填充 P 端原地重启后地址相同但引擎标识与显存登记已换代，留守解码旧 D 须识别换代，先等在途旧状态读取、握手与回调结束或安全取消后再清旧态重连，并通过真实路由验收。
+size: [900, 420]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2498-L2535'
+    symbols:
+      - finish_requests
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/observability/provider.py#L1-L21'
+    symbols:
+      - MetricProvider
+  - source: 'vllm@ced6857a:vllm/entrypoints/serve/instrumentator/metrics.py#L56-L82'
+    symbols:
+      - attach_router
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1466-L1492'
+    symbols:
+      - _get_remote_metadata
+      - remote_metadata_lock

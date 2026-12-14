@@ -1,0 +1,254 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 808" width="1160" height="808" role="img" aria-label="昇腾四族硬件识别分派与 HardwareProfile 能力矩阵全景：顶部双行图例；上区为编译期 SOC_VERSION 与运行期 get_soc_version 双校验锁卡、查表绑定不可变档案及契约 STATE；中区四路正交扇出至 Atlas A2、Atlas A3、Atlas 300I DUO（310P）与昇腾 950PR/950DT（A5）四列等高能力矩阵；底层为 Ascend 910B3 真机指纹、官方规格口径边界、相邻专页分工与四版演进基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>昇腾四族硬件识别分派（AscendDeviceType）与 HardwareProfile 能力矩阵全景（v0.30.0 主基线）</title>
+  <desc>T1/T4 架构与硬件能力矩阵蓝图：展示 vllm-ascend 通过编译期 SOC_VERSION 与运行期 torch_npu.npu.get_soc_version() 双校验锁卡，按 AscendDeviceType（A2/A3/_310P/A5）绑定不可变 HardwareProfile 能力档案，正交分派至四族硬件的硅片到逻辑 Device 拓扑、精度与权重格式、显存与互联规格及 Qwen3 选卡边界，底部汇总 Ascend 910B3 真机指纹与四版演进。</desc>
+  <defs>
+    <marker id="hw-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="hw-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="hw-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="hw-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1160" height="808" fill="#fbfaf6"/>
+
+  <!-- Header -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾四族硬件识别分派（AscendDeviceType）与 HardwareProfile 能力矩阵（v0.30.0）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">双校验锁卡 · 不可变能力档案 · 消除业务芯片名硬编码</text>
+
+  <!-- Two-Row Semantic Legend -->
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.58" stroke="#d8d8cf" stroke-width="1"/>
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">家族色系：</text>
+  <rect x="96" y="42" width="15" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="117" y="53" font-size="12" fill="#065f56">Atlas A2（单芯直通）</text>
+  <rect x="258" y="42" width="15" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="279" y="53" font-size="12" fill="#936300">Atlas A3（双裸片合封）</text>
+  <rect x="434" y="42" width="15" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="455" y="53" font-size="12" fill="#8f3229">310P（兼容栈 · 禁 BF16）</text>
+  <rect x="626" y="42" width="15" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="647" y="53" font-size="12" fill="#3a4f93">昇腾 950（A5 · 原生低精度）</text>
+  <rect x="838" y="42" width="15" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
+  <text x="859" y="53" font-size="12" fill="#17211f">真机指纹与四版演进基座</text>
+
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
+  <line x1="96" y1="69" x2="124" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#hw-arr-i)"/>
+  <text x="132" y="73" font-size="12" fill="#3a4f93">编译/运行校验与 A5 分派</text>
+  <line x1="292" y1="69" x2="324" y2="69" stroke="#087f73" stroke-width="2" marker-start="url(#hw-arr-t)" marker-end="url(#hw-arr-t)"/>
+  <text x="332" y="73" font-size="12" fill="#065f56">查表绑定档案 STATE 与 A2 分派</text>
+  <line x1="534" y1="69" x2="564" y2="69" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#hw-arr-a)"/>
+  <text x="572" y="73" font-size="12" fill="#936300">按 SoC 码扇出至 A3 双芯档案</text>
+  <line x1="772" y1="69" x2="802" y2="69" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#hw-arr-r)"/>
+  <text x="810" y="73" font-size="12" fill="#8f3229">310P 兼容栈分派与跨卡失配拦截</text>
+
+  <!-- ROW A: DUAL-CHECK DETECTION GATE AND REGISTRY STATE (y=94..228) -->
+  <rect x="16" y="94" width="1128" height="134" rx="10" fill="#fff4cf" fill-opacity="0.24" stroke="#c78300" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#936300">阶段 1：编译期与运行期双校验锁卡，按 AscendDeviceType 绑定不可变 HardwareProfile 契约</text>
+
+  <!-- Step 1 -->
+  <rect x="28" y="124" width="236" height="92" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="40" y="144" font-size="13.5" font-weight="700" fill="#17211f">① 编译期家族写入</text>
+  <text x="40" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">SOC_VERSION → _build</text>
+  <text x="40" y="182" font-size="12" fill="#4d5652">默认 pip wheel 仅面向 A2</text>
+  <text x="40" y="200" font-size="12" fill="#4d5652">A3/310P/A5 须用对应镜像</text>
+
+  <line x1="264" y1="170" x2="294" y2="170" stroke="#4c65b6" stroke-width="2" marker-end="url(#hw-arr-i)"/>
+
+  <!-- Step 2 -->
+  <rect x="296" y="124" width="260" height="92" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="308" y="144" font-size="13.5" font-weight="700" fill="#17211f">② 运行期 SoC 码校验</text>
+  <text x="308" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">check_ascend_device_type</text>
+  <text x="308" y="182" font-size="12" fill="#4d5652">读 get_soc_version() 整数码</text>
+  <text x="308" y="200" font-size="12" font-weight="600" fill="#8f3229">与预编译包失配即抛 RuntimeError</text>
+
+  <line x1="556" y1="170" x2="586" y2="170" stroke="#087f73" stroke-width="2" marker-end="url(#hw-arr-t)"/>
+
+  <!-- Step 3 -->
+  <rect x="588" y="124" width="236" height="92" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <text x="600" y="144" font-size="13.5" font-weight="700" fill="#065f56">③ 绑定不可变档案</text>
+  <text x="600" y="162" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">get_current_hw_profile</text>
+  <text x="600" y="182" font-size="12" fill="#4d5652">收敛 *Family / *Mode / *Policy</text>
+  <text x="600" y="200" font-size="12" fill="#4d5652">驱动算子、绑核与通信路由</text>
+
+  <!-- Bidirectional connector (38px) -->
+  <line x1="826" y1="170" x2="862" y2="170" stroke="#087f73" stroke-width="2" marker-start="url(#hw-arr-t)" marker-end="url(#hw-arr-t)"/>
+
+  <!-- Right STATE Box -->
+  <rect x="864" y="124" width="268" height="92" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="1076" y="130" width="48" height="17" rx="4" fill="#087f73"/>
+  <text x="1100" y="142.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="876" y="144" font-size="13" font-weight="700" fill="#065f56">HardwareProfile 契约</text>
+  <text x="876" y="163" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">supports(Capability.X)</text>
+  <text x="876" y="183" font-size="12" fill="#4d5652">隔离业务层芯片名硬编码</text>
+  <text x="876" y="201" font-size="12" fill="#4d5652">v0.34+ 增 WeightFormat 枚举</text>
+
+  <!-- BRIDGE BAND 1: 4-WAY ZERO-CROSSING ORTHOGONAL FAN-OUT FROM STEP 3 (y=216..298) -->
+  <!-- Branch 1: A2 (x=630 -> 151) -->
+  <path d="M 630 216 V 246 H 151 V 296" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#hw-arr-t)"/>
+  <rect x="82" y="264" width="138" height="20" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
+  <text x="151" y="278" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">soc 220..225</text>
+
+  <!-- Branch 2: A3 (x=678 -> 437) -->
+  <path d="M 678 216 V 256 H 437 V 296" fill="none" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#hw-arr-a)"/>
+  <rect x="368" y="264" width="138" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
+  <text x="437" y="278" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">soc 250..256</text>
+
+  <!-- Branch 3: 310P (x=723 straight down) -->
+  <line x1="723" y1="216" x2="723" y2="296" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#hw-arr-r)"/>
+  <rect x="654" y="264" width="138" height="20" rx="10" fill="#ffffff" stroke="#b54237" stroke-width="1"/>
+  <text x="723" y="278" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#8f3229">soc 200..205</text>
+
+  <!-- Branch 4: A5 (x=776 -> 1009) -->
+  <path d="M 776 216 V 246 H 1009 V 296" fill="none" stroke="#4c65b6" stroke-width="2" marker-end="url(#hw-arr-i)"/>
+  <rect x="945" y="264" width="128" height="20" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1"/>
+  <text x="1009" y="278" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#3a4f93">soc == 260</text>
+
+  <!-- ROW B: 4-COLUMN HARDWARE FAMILY CAPABILITY MATRIX (y=298..672, 4 cols * 270px + 3 * 16px = 1128px) -->
+
+  <!-- Column 1: Atlas A2 (x=16..286, w=270) -->
+  <rect x="16" y="298" width="270" height="374" rx="9" fill="#ddf4ef" fill-opacity="0.34" stroke="#087f73" stroke-width="1.5"/>
+  <rect x="26" y="308" width="250" height="96" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="38" y="328" font-size="14" font-weight="700" fill="#065f56">1. Atlas A2（910B 系列）</text>
+  <rect x="38" y="338" width="76" height="30" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="76" y="357" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">1 Die</text>
+  <line x1="116" y1="353" x2="146" y2="353" stroke="#087f73" stroke-width="1.7" marker-end="url(#hw-arr-t)"/>
+  <rect x="150" y="338" width="114" height="30" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="207" y="357" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">1 davinci</text>
+  <text x="38" y="392" font-size="12" fill="#4d5652">DIRECT 直通 · 8 模组 = 8 Device</text>
+
+  <rect x="26" y="412" width="250" height="84" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="38" y="431" font-size="12.5" font-weight="700" fill="#065f56">精度与格式契约</text>
+  <text x="38" y="451" font-size="12" fill="#17211f">✓ BF16 / FP16 / INT8 (W8A8)</text>
+  <text x="38" y="469" font-size="12" fill="#8f3229">FP8 分块权重加载反量化为 BF16</text>
+  <text x="38" y="487" font-size="12" fill="#4d5652">排布 CONFIGURABLE · 标准 Worker</text>
+
+  <rect x="26" y="504" width="250" height="86" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="38" y="523" font-size="12.5" font-weight="700" fill="#065f56">显存规格与互联</text>
+  <text x="38" y="543" font-size="12" fill="#17211f">典型 64 GB/卡（官方标称）</text>
+  <text x="38" y="561" font-size="12" fill="#4d5652">800T A2 7 链 HCCS 392 GB/s*</text>
+  <text x="38" y="579" font-size="12" fill="#4d5652">跨机 200GE RoCE（25 GB/s）</text>
+
+  <rect x="26" y="598" width="250" height="64" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="38" y="617" font-size="12.5" font-weight="700" fill="#065f56">Qwen3 标尺选卡</text>
+  <text x="38" y="636" font-size="12" fill="#17211f">8B：单卡 TP1 (15.26 GiB)</text>
+  <text x="38" y="653" font-size="12" fill="#4d5652">30B：推 2~4 卡 TP 或 W8A8</text>
+
+  <!-- Column 2: Atlas A3 (x=302..572, w=270) -->
+  <rect x="302" y="298" width="270" height="374" rx="9" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-width="1.5"/>
+  <rect x="312" y="308" width="250" height="96" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
+  <text x="324" y="328" font-size="14" font-weight="700" fill="#936300">2. Atlas A3（双裸片）</text>
+  <rect x="324" y="338" width="66" height="30" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="357" y="357" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">2×Die</text>
+  <line x1="392" y1="353" x2="416" y2="353" stroke="#c78300" stroke-width="1.7" marker-end="url(#hw-arr-a)"/>
+  <rect x="420" y="338" width="132" height="30" rx="4" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="486" y="357" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">davinci 2k,2k+1</text>
+  <text x="324" y="392" font-size="12" fill="#4d5652">DUAL_CHIP_CARD · npu//2 寻卡</text>
+
+  <rect x="312" y="412" width="250" height="84" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="324" y="431" font-size="12.5" font-weight="700" fill="#936300">精度与格式契约</text>
+  <text x="324" y="451" font-size="12" fill="#17211f">✓ 继承 A2（BF16 / W8A8）</text>
+  <text x="324" y="469" font-size="12" fill="#4d5652">开启 CANN_MEGAMOE 大专家融合</text>
+  <text x="324" y="487" font-size="12" fill="#4d5652">镜像 :v0.30.0-a3 · 容器成对挂</text>
+
+  <rect x="312" y="504" width="250" height="86" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="324" y="523" font-size="12.5" font-weight="700" fill="#936300">显存规格与互联</text>
+  <text x="324" y="543" font-size="12" fill="#17211f">64 GB / 逻辑裸片（官方规格）</text>
+  <text x="324" y="561" font-size="12" fill="#4d5652">8 物理槽 = 16 逻辑 Device</text>
+  <text x="324" y="579" font-size="12" fill="#4d5652">SuperPoD 超节点 + MemFabric</text>
+
+  <rect x="312" y="598" width="250" height="64" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="324" y="617" font-size="12.5" font-weight="700" fill="#936300">Qwen3 标尺选卡</text>
+  <text x="324" y="636" font-size="12" fill="#17211f">8B：单逻辑核（成对挂 0,1）</text>
+  <text x="324" y="653" font-size="12" fill="#4d5652">30B：1 张双芯物理卡即 TP2</text>
+
+  <!-- Column 3: Atlas 300I DUO / 310P (x=588..858, w=270) -->
+  <rect x="588" y="298" width="270" height="374" rx="9" fill="#fff0e9" fill-opacity="0.44" stroke="#b54237" stroke-width="1.5"/>
+  <rect x="598" y="308" width="250" height="96" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+  <text x="610" y="328" font-size="14" font-weight="700" fill="#8f3229">3. Atlas 300I DUO（310P）</text>
+  <rect x="610" y="338" width="110" height="30" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="665" y="357" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#8f3229">FORCE_NZ</text>
+  <rect x="728" y="338" width="108" height="30" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="782" y="357" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">✗ BF16 / Triton</text>
+  <text x="610" y="392" font-size="12" fill="#8f3229">COMPATIBILITY · NPUWorker310</text>
+
+  <rect x="598" y="412" width="250" height="84" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="610" y="431" font-size="12.5" font-weight="700" fill="#8f3229">精度与格式契约</text>
+  <text x="610" y="451" font-size="12" font-weight="600" fill="#8f3229">✗ 不支持 BF16（必传 float16）</text>
+  <text x="610" y="469" font-size="12" fill="#4d5652">支持 FP16 / W8A8SC / QuaRot</text>
+  <text x="610" y="487" font-size="12" fill="#4d5652">无 NPUGRAPH_EX · 限解码图</text>
+
+  <rect x="598" y="504" width="250" height="86" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="610" y="523" font-size="12.5" font-weight="700" fill="#8f3229">形态与通信策略</text>
+  <text x="610" y="543" font-size="12" fill="#17211f">PCIe 双芯标卡（2U 推理机）</text>
+  <text x="610" y="561" font-size="12" fill="#4d5652">MoE 仅走 ALLGATHER 通信</text>
+  <text x="610" y="579" font-size="12" fill="#4d5652">镜像 :v0.30.0-310p（禁装 triton）</text>
+
+  <rect x="598" y="598" width="250" height="64" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="610" y="617" font-size="12.5" font-weight="700" fill="#8f3229">Qwen3 标尺选卡</text>
+  <text x="610" y="636" font-size="12" fill="#17211f">8B：W8A8SC + --dtype float16</text>
+  <text x="610" y="653" font-size="12" fill="#4d5652">30B：QuaRot-310 TP2（≤16k）</text>
+
+  <!-- Column 4: Ascend 950 / A5 (x=874..1144, w=270) -->
+  <rect x="874" y="298" width="270" height="374" rx="9" fill="#e8edff" fill-opacity="0.42" stroke="#4c65b6" stroke-width="1.5"/>
+  <rect x="884" y="308" width="250" height="96" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="896" y="328" font-size="14" font-weight="700" fill="#3a4f93">4. 昇腾 950PR / DT（A5）</text>
+  <rect x="896" y="338" width="110" height="30" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="951" y="357" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#3a4f93">2×AI Die</text>
+  <rect x="1014" y="338" width="108" height="30" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="1068" y="357" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">2×IO Die</text>
+  <text x="896" y="392" font-size="12" fill="#3a4f93">FP8_OPTIMIZED · L0C→UB 直通</text>
+
+  <rect x="884" y="412" width="250" height="84" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="896" y="431" font-size="12.5" font-weight="700" fill="#3a4f93">精度与格式契约</text>
+  <text x="896" y="451" font-size="12" fill="#17211f">✓ 原生 FP8 / MXFP8 / MXFP4</text>
+  <text x="896" y="469" font-size="12" fill="#4d5652">支持 HiF8 与 FP8 注意力算子</text>
+  <text x="896" y="487" font-size="12" fill="#3a4f93">v0.34+ 补齐 WeightFormat 枚举</text>
+
+  <rect x="884" y="504" width="250" height="86" rx="7" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="896" y="523" font-size="12.5" font-weight="700" fill="#3a4f93">显存规格与互联</text>
+  <text x="896" y="543" font-size="12" fill="#17211f">96 / 112 / 128 / 144 GB（官方）</text>
+  <text x="896" y="561" font-size="12" fill="#4d5652">灵衢 Unified Bus + UBoE 互联</text>
+  <text x="896" y="579" font-size="12" fill="#4d5652">950DT 大带宽单机 8 卡免跨跳</text>
+
+  <rect x="884" y="598" width="250" height="64" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="896" y="617" font-size="12.5" font-weight="700" fill="#3a4f93">Qwen3 标尺选卡</text>
+  <text x="896" y="636" font-size="12" fill="#17211f">8B：BF16 或原生 FP8</text>
+  <text x="896" y="653" font-size="12" fill="#4d5652">30B：大显存档单卡或 MXFP8</text>
+
+  <!-- ROW C: CROSS-CUTTING FOUNDATION LAYER (y=688..796) -->
+  <rect x="16" y="688" width="1128" height="108" rx="10" fill="#ece9df" fill-opacity="0.72" stroke="#17211f" stroke-width="1.8"/>
+  <text x="28" y="709" font-size="13.5" font-weight="700" fill="#17211f">横切基座层：Ascend 910B3 真机指纹、官方规格口径、相邻硬件专页分工与四版演进</text>
+
+  <rect x="28" y="720" width="264" height="64" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <rect x="234" y="725" width="48" height="17" rx="4" fill="#9a4b86"/>
+  <text x="258" y="737.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">910B3</text>
+  <text x="38" y="739" font-size="13" font-weight="700" fill="#7a3a6a">真机显存与主机指纹</text>
+  <text x="38" y="758" font-size="12" fill="#4d5652">npu-smi 65,536 MB / OS 60.96 GiB</text>
+  <text x="38" y="775" font-size="12" fill="#4d5652">8 卡机 192 vCPU 八 NUMA 2.4 GHz</text>
+
+  <rect x="308" y="720" width="264" height="64" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
+  <rect x="524" y="725" width="38" height="17" rx="4" fill="#b54237"/>
+  <text x="543" y="737.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">口径</text>
+  <text x="318" y="739" font-size="13" font-weight="700" fill="#8f3229">官方规格 ≠ 现场实测</text>
+  <text x="318" y="758" font-size="12" fill="#4d5652">*392 GB/s 为 800T A2 7 链聚合峰值</text>
+  <text x="318" y="775" font-size="12" fill="#4d5652">A3/310P/950 暂无本站实测吞吐</text>
+
+  <rect x="588" y="720" width="264" height="64" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="804" y="725" width="38" height="17" rx="4" fill="#087f73"/>
+  <text x="823" y="737.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">分工</text>
+  <text x="598" y="739" font-size="13" font-weight="700" fill="#065f56">硬件底座四页分工</text>
+  <text x="598" y="758" font-size="12" fill="#4d5652">核内微架构见 ai-core</text>
+  <text x="598" y="775" font-size="12" fill="#4d5652">显存账见 device-memory · 950 专页</text>
+
+  <rect x="868" y="720" width="264" height="64" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
+  <rect x="1084" y="725" width="38" height="17" rx="4" fill="#4c65b6"/>
+  <text x="1103" y="737.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
+  <text x="878" y="739" font-size="13" font-weight="700" fill="#3a4f93">v0.30.0 → main 演进</text>
+  <text x="878" y="758" font-size="12" fill="#4d5652">v0.32+ MRV2 与 A5 2D NZ 输入</text>
+  <text x="878" y="775" font-size="12" fill="#4d5652">v0.34+ WeightFormat · 删 MRV1</text>
+</svg>

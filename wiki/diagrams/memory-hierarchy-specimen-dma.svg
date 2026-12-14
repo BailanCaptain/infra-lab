@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 490" width="900" height="490" role="img" aria-label="PCIe DMA 搬运路径与片上 L2 和 Scratchpad 分工示意图" font-family="var(--font-sans)">
+  <title>PCIe DMA 搬运路径与片上 L2 / Scratchpad 分工</title>
+  <desc>is_pin_memory_available, is_uva_available, use_pin_memory, get_accelerator_view_from_cpu_tensor</desc>
+
+  <defs>
+    <marker id="arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#087f73"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#b54237"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#c78300"/>
+    </marker>
+    <marker id="arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Section 1 Header -->
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">一、跨 PCIe 总线：为什么开启锁页内存（Pinned Memory）能省一次 CPU 拷贝？</text>
+  <line x1="16" y1="38" x2="884" y2="38" stroke="#d8d8cf" stroke-width="1.2"/>
+
+  <!-- Path A: Pageable (slow) -->
+  <text x="16" y="64" font-size="13" font-weight="700" fill="#b54237">普通可换出内存（Pageable · 两次搬运）</text>
+  <rect x="16" y="76" width="188" height="58" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="110" y="101" font-size="14" font-weight="700" fill="#8f3229" text-anchor="middle">主机可换出内存</text>
+  <text x="110" y="121" font-size="12" fill="#66716d" text-anchor="middle">物理页可被系统换出</text>
+
+  <line x1="204" y1="105" x2="318" y2="105" stroke="#b54237" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arr-red)"/>
+  <text x="261" y="96" font-size="12" font-weight="600" fill="#8f3229" text-anchor="middle">① CPU 拷贝</text>
+  <text x="261" y="123" font-size="12" fill="#66716d" text-anchor="middle">占主机带宽</text>
+
+  <rect x="326" y="76" width="196" height="58" rx="8" fill="#ece9df" stroke="#66716d" stroke-width="1.4"/>
+  <text x="424" y="101" font-size="14" font-weight="700" fill="#17211f" text-anchor="middle">驱动临时锁页缓冲</text>
+  <text x="424" y="121" font-size="12" fill="#66716d" text-anchor="middle">中转暂存区 Staging</text>
+
+  <line x1="522" y1="105" x2="674" y2="105" stroke="#b54237" stroke-width="2" marker-end="url(#arr-red)"/>
+  <text x="598" y="96" font-size="12" font-weight="600" fill="#8f3229" text-anchor="middle">② PCIe DMA 搬运</text>
+  <text x="598" y="123" font-size="12" fill="#66716d" text-anchor="middle">常退化为同步阻塞</text>
+
+  <rect x="682" y="76" width="202" height="146" rx="10" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <text x="783" y="138" font-size="15" font-weight="700" fill="#936300" text-anchor="middle">NPU / GPU HBM</text>
+  <text x="783" y="160" font-size="12.5" fill="#66716d" text-anchor="middle">设备全局显存（GM）</text>
+  <text x="783" y="182" font-size="12" fill="#936300" text-anchor="middle">主机拷入显存 (H2D)</text>
+
+  <!-- Path B: Pinned (fast) -->
+  <text x="16" y="156" font-size="13" font-weight="700" fill="#065f56">锁页内存（Pinned Memory · 一次 DMA 异步直传）</text>
+  <rect x="16" y="168" width="234" height="54" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="133" y="191" font-size="14" font-weight="700" fill="#065f56" text-anchor="middle">主机锁页内存 (Pinned)</text>
+  <text x="133" y="211" font-size="12" fill="#065f56" text-anchor="middle" font-family="var(--font-mono)">pin_memory=True</text>
+
+  <line x1="250" y1="195" x2="674" y2="195" stroke="#087f73" stroke-width="2.6" marker-end="url(#arr-teal)"/>
+  <rect x="336" y="178" width="256" height="32" rx="16" fill="#fcfcfa" stroke="#087f73" stroke-width="1.2"/>
+  <text x="464" y="199" font-size="12.5" font-weight="700" fill="#065f56" text-anchor="middle">PCIe DMA 零中转直传 (non_blocking)</text>
+
+  <!-- Section 2 Header -->
+  <text x="16" y="268" font-size="16" font-weight="700" fill="#17211f">二、芯片内部：共享 L2 Cache（硬件自动）与核内 Scratchpad（软件显式双缓冲）</text>
+  <line x1="16" y1="278" x2="884" y2="278" stroke="#d8d8cf" stroke-width="1.2"/>
+
+  <!-- HBM block -->
+  <rect x="16" y="302" width="132" height="148" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="82" y="348" font-size="14.5" font-weight="700" fill="#936300" text-anchor="middle">HBM (GM)</text>
+  <text x="82" y="372" font-size="12.5" fill="#66716d" text-anchor="middle">完整权重</text>
+  <text x="82" y="392" font-size="12.5" fill="#66716d" text-anchor="middle">完整 KV 池</text>
+  <text x="82" y="424" font-size="12" fill="#936300" text-anchor="middle" font-family="var(--font-mono)">64–180 GB</text>
+
+  <!-- Arrow HBM <-> L2 -->
+  <line x1="148" y1="356" x2="210" y2="356" stroke="#9a4b86" stroke-width="2" marker-end="url(#arr-plum)"/>
+  <text x="179" y="345" font-size="12" font-weight="600" fill="#7a3a6a" text-anchor="middle">未命中拉取</text>
+
+  <!-- L2 Cache block -->
+  <rect x="218" y="302" width="186" height="148" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
+  <text x="311" y="330" font-size="14.5" font-weight="700" fill="#7a3a6a" text-anchor="middle">片上共享 L2 Cache</text>
+  <text x="311" y="352" font-size="12" font-weight="600" fill="#7a3a6a" text-anchor="middle">硬件自动管理 · 跨核共享</text>
+  <line x1="234" y1="364" x2="388" y2="364" stroke="#d8c0d2" stroke-width="1"/>
+  <text x="311" y="386" font-size="12.5" fill="#17211f" text-anchor="middle">命中：直接返回热数据</text>
+  <text x="311" y="408" font-size="12.5" fill="#66716d" text-anchor="middle">未命中：硬件自动从 HBM 拉取</text>
+  <text x="311" y="434" font-size="12" fill="#7a3a6a" text-anchor="middle">吸收多核重复读与合并写回</text>
+
+  <!-- Arrow L2 -> Scratchpad via MTE2 -->
+  <line x1="404" y1="356" x2="496" y2="356" stroke="#087f73" stroke-width="2.2" marker-end="url(#arr-teal)"/>
+  <text x="450" y="344" font-size="12.5" font-weight="700" fill="#065f56" text-anchor="middle">搬运引擎 MTE2</text>
+  <text x="450" y="376" font-size="12" fill="#66716d" text-anchor="middle">按分块搬运</text>
+
+  <!-- Scratchpad SRAM block -->
+  <rect x="504" y="302" width="212" height="148" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="610" y="328" font-size="14.5" font-weight="700" fill="#065f56" text-anchor="middle">核内 Scratchpad SRAM</text>
+  <text x="610" y="348" font-size="12" font-weight="600" fill="#065f56" text-anchor="middle">软件显式控址 · 无缓存缺失</text>
+  <!-- Ping-Pong Double Buffer visual inside -->
+  <rect x="520" y="362" width="84" height="44" rx="5" fill="#fcfcfa" stroke="#087f73" stroke-width="1.2"/>
+  <text x="562" y="381" font-size="12.5" font-weight="700" fill="#065f56" text-anchor="middle">槽 A（计算）</text>
+  <text x="562" y="399" font-size="12" fill="#66716d" text-anchor="middle">L1 / UB</text>
+  <rect x="616" y="362" width="84" height="44" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="658" y="381" font-size="12.5" font-weight="700" fill="#936300" text-anchor="middle">槽 B（预取）</text>
+  <text x="658" y="399" font-size="12" fill="#66716d" text-anchor="middle">下一分块</text>
+  <text x="610" y="434" font-size="12" fill="#065f56" text-anchor="middle">双缓冲掩盖访存延迟</text>
+
+  <!-- Arrow Scratchpad -> Compute -->
+  <line x1="716" y1="376" x2="758" y2="376" stroke="#c78300" stroke-width="2.2" marker-end="url(#arr-amber)"/>
+
+  <!-- Compute block -->
+  <rect x="766" y="302" width="118" height="148" rx="8" fill="#ece9df" stroke="#17211f" stroke-width="1.6"/>
+  <text x="825" y="346" font-size="14.5" font-weight="700" fill="#17211f" text-anchor="middle">计算单元</text>
+  <text x="825" y="372" font-size="12.5" font-weight="600" fill="#936300" text-anchor="middle">Cube 矩阵核</text>
+  <text x="825" y="394" font-size="12.5" font-weight="600" fill="#065f56" text-anchor="middle">Vector 向量核</text>
+  <text x="825" y="424" font-size="12" fill="#66716d" text-anchor="middle">经写回管道回写</text>
+
+  <!-- Bottom return line -->
+  <path d="M825,450 L825,474 L82,474 L82,456" fill="none" stroke="#c78300" stroke-width="1.6" stroke-dasharray="5,3" marker-end="url(#arr-amber)"/>
+  <rect x="308" y="462" width="298" height="22" rx="11" fill="#fcfcfa"/>
+  <text x="457" y="478" font-size="12" font-weight="600" fill="#936300" text-anchor="middle">矩阵结果经 L0C → FixPipe，向量结果经 UB → MTE3</text>
+</svg>

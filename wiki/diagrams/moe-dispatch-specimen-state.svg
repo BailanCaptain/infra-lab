@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 616" width="900" height="616" role="img" aria-label="vllm-ascend v0.30.0 四族昇腾硬件 MoE 通信调度状态机" font-family="var(--font-sans)">
+  <title>vllm-ascend v0.30.0 MoE 四族硬件通信调度状态机</title>
+  <desc>select_moe_comm_method 严格按顺序经过两道全局前置闸门（单卡或未开 EP 退回 ALLGATHER；多卡 EP 叠加 LoRA 强制 ALLTOALL），再按 Atlas A2、Atlas A3、昇腾 950(A5)、Atlas 310P 四套 HardwareProfile 策略与动态门槛 T_cap 在 ALLGATHER、MC2、FUSED_MC2（MegaMoe 与旧 dispatch_ffn_combine）和 ALLTOALL 间实时选路。</desc>
+  <defs>
+    <marker id="arr-ink" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#17211f"/>
+    </marker>
+    <marker id="arr-red" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#b54237"/>
+    </marker>
+    <marker id="arr-gray" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#66716d"/>
+    </marker>
+  </defs>
+
+  <!-- Header -->
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">select_moe_comm_method 四族硬件路由状态机（v0.30.0）</text>
+  <text x="884" y="28" text-anchor="end" font-size="12.5" fill="#66716d">每次前向按「两道串联全局闸门 → 硬件策略」实时裁决</text>
+  <line x1="16" y1="40" x2="884" y2="40" stroke="#d8d8cf" stroke-width="1.4"/>
+
+  <!-- Sequential Global Gate 1 -->
+  <rect x="16" y="54" width="548" height="44" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4"/>
+  <text x="30" y="81" font-size="13.5" font-weight="700" fill="#17211f">闸门 ①　未开专家并行 EP 或 <tspan font-family="var(--font-mono)">ep_world_size == 1</tspan>（先于低秩 LoRA）</text>
+  <path d="M 564 76 L 638 76" fill="none" stroke="#66716d" stroke-width="1.6" marker-end="url(#arr-gray)"/>
+  <text x="601" y="69" text-anchor="middle" font-size="12" font-weight="700" fill="#4d5652">命中</text>
+  <rect x="644" y="57" width="240" height="38" rx="19" fill="#ece9df" stroke="#66716d" stroke-width="1.5"/>
+  <text x="764" y="81" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">直返全收集 <tspan font-family="var(--font-mono)">ALLGATHER</tspan></text>
+
+  <!-- Vertical flow from Gate 1 to Gate 2 -->
+  <path d="M 290 98 L 290 124" fill="none" stroke="#17211f" stroke-width="1.6" marker-end="url(#arr-ink)"/>
+  <text x="302" y="116" font-size="12" font-weight="600" fill="#4d5652">否（已开专家并行 EP 且卡数 &gt; 1）</text>
+
+  <!-- Sequential Global Gate 2 -->
+  <rect x="16" y="128" width="548" height="44" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="30" y="155" font-size="13.5" font-weight="700" fill="#8f3229">闸门 ②　开启低秩适配 LoRA 且 <tspan font-family="var(--font-mono)">EP &gt; 1</tspan>（融合算子无法插桩）</text>
+  <path d="M 564 150 L 638 150" fill="none" stroke="#b54237" stroke-width="1.6" marker-end="url(#arr-red)"/>
+  <text x="601" y="143" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">命中</text>
+  <rect x="644" y="131" width="240" height="38" rx="19" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="764" y="155" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">强制点对点 <tspan font-family="var(--font-mono)">ALLTOALL</tspan></text>
+
+  <!-- Bus to 4 SoC Hardware Profiles -->
+  <path d="M 290 172 L 290 194" fill="none" stroke="#17211f" stroke-width="1.6"/>
+  <text x="302" y="188" font-size="12" font-weight="600" fill="#4d5652">否 → 按 HardwareProfile.moe_comm_policy 分四族硬件选路</text>
+  <line x1="114" y1="194" x2="806" y2="194" stroke="#17211f" stroke-width="1.6"/>
+  <path d="M 114 194 L 114 214" fill="none" stroke="#17211f" stroke-width="1.6" marker-end="url(#arr-ink)"/>
+  <path d="M 332 194 L 332 214" fill="none" stroke="#17211f" stroke-width="1.6" marker-end="url(#arr-ink)"/>
+  <path d="M 578 194 L 578 214" fill="none" stroke="#17211f" stroke-width="1.6" marker-end="url(#arr-ink)"/>
+  <path d="M 806 194 L 806 214" fill="none" stroke="#17211f" stroke-width="1.6" marker-end="url(#arr-ink)"/>
+
+  <!-- 4 SoC Policy Cards: A2 (16..212, cx=114), A3 (224..440, cx=332), A5 (452..704, cx=578), 310P (716..884, cx=800) -->
+  <!-- Card 1: Atlas A2 -->
+  <rect x="16" y="218" width="196" height="260" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="114" y="242" text-anchor="middle" font-size="15" font-weight="700" fill="#936300">Atlas A2（910B）</text>
+  <text x="114" y="261" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#936300">CAPACITY_AND_DENSITY</text>
+  <line x1="28" y1="272" x2="200" y2="272" stroke="#e4c37a" stroke-width="1"/>
+  <text x="28" y="294" font-size="13" font-weight="700" fill="#17211f">三条件同时满足：</text>
+  <text x="28" y="316" font-size="12.5" fill="#4d5652">• 每卡专家数 ≤ 24</text>
+  <text x="28" y="336" font-size="12.5" fill="#4d5652">• <tspan font-family="var(--font-mono)">ep_world_size ≥ 16</tspan></text>
+  <text x="28" y="356" font-size="12.5" fill="#4d5652">• <tspan font-family="var(--font-mono)">tokens ≤ T_cap</tspan></text>
+  <rect x="28" y="370" width="172" height="28" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="114" y="389" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">→ 通算融合 MC2</text>
+  <text x="28" y="422" font-size="12.5" fill="#4d5652">任一不满足：</text>
+  <rect x="28" y="432" width="172" height="28" rx="6" fill="#ffffff" stroke="#66716d" stroke-width="1.2"/>
+  <text x="114" y="451" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4d5652">→ 全收集 ALLGATHER</text>
+
+  <!-- Card 2: Atlas A3 -->
+  <rect x="224" y="218" width="216" height="260" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="332" y="242" text-anchor="middle" font-size="15" font-weight="700" fill="#065f56">Atlas A3（双 Die）</text>
+  <text x="332" y="261" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#065f56">FUSED_OR_CAPACITY</text>
+  <line x1="236" y1="272" x2="428" y2="272" stroke="#8dc2b8" stroke-width="1"/>
+  <text x="236" y="294" font-size="12.5" font-weight="700" fill="#065f56">① <tspan font-family="var(--font-mono)">use_cann_megamoe</tspan></text>
+  <text x="246" y="313" font-size="12" fill="#4d5652">=2 有包过门控且 1&lt;EP≤64</text>
+  <text x="236" y="334" font-size="12.5" font-weight="700" fill="#065f56">② 或旧融合 <tspan font-family="var(--font-mono)">=1 且 EP≤32</tspan></text>
+  <rect x="236" y="344" width="192" height="28" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="332" y="363" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">→ 深度融合 FUSED_MC2</text>
+  <text x="236" y="394" font-size="12.5" fill="#17211f">③ <tspan font-family="var(--font-mono)">tokens ≤ T_cap</tspan></text>
+  <rect x="236" y="402" width="192" height="24" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="332" y="419" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">→ 通算融合 MC2</text>
+  <rect x="236" y="434" width="192" height="26" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="332" y="452" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">④ 超限 → 点对点 ALLTOALL</text>
+
+  <!-- Card 3: Ascend 950 (A5) -->
+  <rect x="452" y="218" width="252" height="260" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="578" y="242" text-anchor="middle" font-size="15" font-weight="700" fill="#3a4f93">昇腾 950（A5）</text>
+  <text x="578" y="261" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#3a4f93">CAPACITY_AND_WORLD_SIZE</text>
+  <line x1="464" y1="272" x2="692" y2="272" stroke="#9fb0dc" stroke-width="1"/>
+  <text x="464" y="294" font-size="12.5" font-weight="700" fill="#065f56">① 传 2、有包且通过 A5 门控</text>
+  <text x="474" y="313" font-size="12" fill="#4d5652">（跳过不兼容量化草稿层）</text>
+  <rect x="464" y="322" width="228" height="44" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="578" y="340" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">→ 深度融合 FUSED_MC2</text>
+  <text x="578" y="358" text-anchor="middle" font-size="12" fill="#065f56">EP≤64 走 MegaMoe；&gt;64 落旧融合</text>
+  <text x="464" y="388" font-size="12.5" fill="#17211f">② <tspan font-family="var(--font-mono)">tokens ≤ T_cap</tspan> 且卡数 &gt; 1</text>
+  <rect x="464" y="396" width="228" height="24" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="578" y="413" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">→ 通算融合 MC2</text>
+  <text x="464" y="442" font-size="12" fill="#17211f">③ 超限：卡数≤top_k → <tspan font-weight="700" fill="#4d5652">全收集</tspan></text>
+  <text x="464" y="462" font-size="12" fill="#4d5652">　 否则（卡数&gt;top_k）→ <tspan font-weight="700" fill="#7a3a6a">点对点</tspan></text>
+
+  <!-- Card 4: Atlas 310P -->
+  <rect x="716" y="218" width="168" height="260" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="800" y="242" text-anchor="middle" font-size="15" font-weight="700" fill="#7a3a6a">Atlas 310P</text>
+  <text x="800" y="261" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#7a3a6a">ALLGATHER</text>
+  <line x1="728" y1="272" x2="872" y2="272" stroke="#cca1c0" stroke-width="1"/>
+  <text x="800" y="318" text-anchor="middle" font-size="13" fill="#4d5652">兼容硬件族</text>
+  <text x="800" y="344" text-anchor="middle" font-size="12.5" fill="#4d5652">不走通算融合 MC2</text>
+  <rect x="728" y="370" width="144" height="52" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="800" y="392" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">全收集 ALLGATHER</text>
+  <text x="800" y="411" text-anchor="middle" font-size="12" fill="#7a3a6a">310P 专用实现</text>
+
+  <!-- Footer: Dynamic Capacity Formula & Buffer Comparison -->
+  <rect x="16" y="494" width="868" height="108" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4"/>
+  <text x="30" y="518" font-size="14" font-weight="700" fill="#17211f">动态容量门槛：<tspan font-family="var(--font-mono)" fill="#3a4f93">T_cap = min(⌈T_max / TP⌉, L_rank) × TP</tspan></text>
+  <text x="870" y="518" text-anchor="end" font-size="12" fill="#66716d">T_max 默认取最大录图尺寸；开 prefill_mc2/MegaMoe 取批上限</text>
+  <rect x="30" y="532" width="414" height="56" rx="6" fill="#ffffff" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="44" y="553" font-size="13" font-weight="700" fill="#3a4f93">常规通算融合 MC2 / 旧 dispatch_ffn_combine</text>
+  <text x="44" y="575" font-size="12" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700" fill="#17211f">L_rank=512</tspan>（张量 TP=8 限 4,096）· 占 <tspan font-family="var(--font-mono)">HCCL_BUFFSIZE</tspan></text>
+  <rect x="456" y="532" width="414" height="56" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="470" y="553" font-size="13" font-weight="700" fill="#065f56">CANN MegaMoe（1 &lt; EP ≤ 64，须过型号与量化门控）</text>
+  <text x="470" y="575" font-size="12" fill="#4d5652"><tspan font-family="var(--font-mono)" font-weight="700" fill="#065f56">L_rank=16,384</tspan>（TP=8 限 131,072）· 对称 <tspan font-family="var(--font-mono)">symm buffer</tspan></text>
+</svg>

@@ -1,0 +1,41 @@
+mode: native-svg
+id: context-parallel-paths
+caption: >-
+  Ascend 上下文并行（PCP + DCP）双阶段切分、三条注意力通信路径与权重/门禁基座架构蓝图（v0.30.0 主基线）：上区展示 AscendPCPManager 的 DualChunkSwap 头尾配对、Decode 轮询与常驻交错 KV 块表（虚拟块按 block_size × dcp_world_size 计算且不重乘 PCP）；中区三条路径分别呈示 PCP 非分块 K/V All-Gather、MLA/稀疏 SFA 分块收上下文潜向量，以及 Decode/GQA 分块送 Q 读本地 KV 后经 all_to_all_single 与 npu_attention_update 按 LSE 重归一化合并；底部横切基座归纳 PCP o_proj 与词表权重切分、MRV2 硬门禁、KVPP/DSA-CP/SP 耦合与四版本演进。
+size: [1160, 822]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1650-L1710'
+    symbols:
+      - _validate_parallel_config
+      - _validate_model_pcp_dcp_config
+      - enable_sfa_dcp_replicated_indexer
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/pcp_manager.py#L165-L250'
+    symbols:
+      - validate_config
+      - CUDAGraphMode
+      - broadcast_replicated_hidden_states
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/common_cp.py#L241-L298'
+    symbols:
+      - _process_attn_out_lse
+      - _npu_attention_update
+      - all_to_all_single
+      - npu_attention_update
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L251-L275'
+    symbols:
+      - _compute_dcp_slot_mapping
+      - dcp_world_size
+      - cp_kv_cache_interleave_size
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L73-L100'
+    symbols:
+      - enable_kvpp
+      - decode_context_parallel_size
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L576-L586'
+    symbols:
+      - sfa_dcp_force_tmajor_restore
+      - enable_pcp_o_proj_weight_sharding
+      - enable_pcp_embedding_lmhead_weight_sharding
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L100-L125'
+    symbols:
+      - enable_pcp_embedding_lmhead_weight_sharding
+      - get_pcp_group
+      - get_tp_group

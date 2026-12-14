@@ -1,0 +1,9 @@
+mode: native-svg
+id: hf-fig-moe-gate-and-bars
+caption: Qwen3MoeDecoderLayer 三条件门禁与常驻权重显存、单步激活参数及每 token KV cache 比例对照。
+size: [900, 425]
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L199-L213'
+    symbols: ['num_experts_per_tok', 'moe_intermediate_size']
+  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L343-L396'
+    symbols: ['Qwen3MoeDecoderLayer', 'mlp_only_layers', 'num_experts', 'decoder_sparse_step', 'intermediate_size']

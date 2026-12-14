@@ -1,0 +1,46 @@
+pageId: dynamic-chunked-pp
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-12"
+summary: >-
+  v0.30.0 保留完整的动态分块流水线（CPP），采用非负最小二乘（nnls）拟合并支持 MRV2 异步调度；v0.32.0rc 发出 RFC #21304 日落弃用告警；v0.34.0 与 main 已整体移除 CPP 全部配置、预测器、调度器与引擎补丁。
+matrix:
+  - aspect: "功能生命周期与配置入口"
+    cells:
+      releases/v0.30.0: "完整可用；推荐配置于 `additional_config.scheduler_config.profiling_chunk_config`（顶层兼容解析） [C1]"
+      releases/v0.32.0rc: "**进入日落弃用期**：启用时打印 `deprecated as of v0.32.0 ... RFC #21304` 告警，运行逻辑暂保留 [C4]"
+      releases/v0.34.0: "**已整体移除**（PR #21310）：删除 `ProfilingChunkConfig`、预测器、调度器与 `patch_profiling_chunk.py`；`patch_engine_core.py` 无 `_apply_profiling_patches` 调用 [C6]"
+      main: "维持移除状态，不可再配置 `profiling_chunk_config` [C7]"
+  - aspect: "异步调度与拟合公式"
+    cells:
+      releases/v0.30.0: "支持 MRV2 异步调度（`ProfilingChunkAsyncScheduler`，拒 MRV1+async）；改用 `nnls` 非负最小二乘拟合 $a\\sum C(C+H)+b\\sum C+cN$，N 为请求数 [C2][C3]"
+      releases/v0.32.0rc: "延续 `ProfilingChunkAsyncScheduler` 与 `nnls` 拟合 [C5]"
+      releases/v0.34.0: "已随 CPP 整体移除"
+      main: "已移除"
+  - aspect: "调度器互斥与覆盖关系"
+    cells:
+      releases/v0.30.0: "要求 `PP > 1`；与 `enable_balance_scheduling`、`DyntraLB` 互斥报 `ValueError`；允许搭 `ShortRequestFirst`；`BatchJobAware` 在后覆盖 `scheduler_cls` [C2]"
+      releases/v0.32.0rc: "延续上述互斥与覆盖关系"
+      releases/v0.34.0: "已随 CPP 整体移除"
+      main: "已移除"
+notes: |
+  ### 升级关注点
+  - 若生产环境在 `v0.30.0` 上启用了 `profiling_chunk_config`，升级到 `v0.32.0rc` 会收到 RFC #21304 日落告警；升至 `v0.34.0` 或 `main` 前必须先从 `--additional-config` 移除该键，否则严格模式校验直接报错。
+  - 历史 GLM-5.3-Flash 双机 16 卡固定 `PP = 1` 限制及改切 `PP = 2` 时的 `4,480..8,144` 块长区间与混合层耗时分析见 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#高阶并行耦合边界sp细粒度-tppp-段间交接与-dcp-与-kvpp)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L711-L735"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1386-L1407"
+  - "vllm-ascend@c09d3e20:vllm_ascend/core/profiling_chunk_predictor.py#L166-L205"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L740-L774"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1540-L1552"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_engine_core.py#L18-L65"
+  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_engine_core.py#L18-L65"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

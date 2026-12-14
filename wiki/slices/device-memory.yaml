@@ -1,0 +1,54 @@
+pageId: device-memory
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  主机内存与设备显存双账隔离、PYTORCH_NPU_ALLOC_CONF 可扩展段注入与 RL 清理、以及守卫式总显存查询贯穿四版本；主要演进集中在 v0.32.0rc 新增 device_memory_utilization 别名并将 patch_uva.py 上移至 patch/worker/，以及 v0.34.0+ 将 gpu_memory_utilization 改为 float | None 并在显式 kv_cache_memory_bytes 分支叠加多组缩放修正。
+matrix:
+  - aspect: "`CacheConfig.gpu_memory_utilization`"
+    cells:
+      releases/v0.30.0: "默认 `0.92`（`cache.py#L103-L105`），启动按总容量算额并校验空闲量 [C1]"
+      releases/v0.32.0rc: "默认仍为 `0.92`，新增 `device_memory_utilization` 设备中性别名（`cache.py#L102-L120`） [C2]"
+      releases/v0.34.0: "改为 `float | None = None`（可扩展 KV 下解析为 `1.0`，否则 `0.92`），延续 `device_memory_utilization` 别名 [C6]"
+      main: "同 `v0.34.0`，延续可空解析与设备中性别名"
+  - aspect: "`PYTORCH_NPU_ALLOC_CONF` 注入与 RL 清理"
+    cells:
+      releases/v0.30.0: "`_set_pytorch_npu_alloc_env` 无冲突键时注入/追加 `expandable_segments:True`；`rl_config.enabled` 主动调 `_disable_expandable_segments()` 移除"
+      releases/v0.32.0rc: "延续条件注入与 RL 主动清理规则（`platform.py#L1665-L1685`） [C3]"
+      releases/v0.34.0: "延续条件注入与 RL 主动清理规则（`platform.py#L2017-L2040`）"
+      main: "延续条件注入与 RL 主动清理规则（`platform.py#L2091-L2115`）"
+  - aspect: 显式 `kv_cache_memory_bytes` 预算分支
+    cells:
+      releases/v0.30.0: "仍先跑 `profile_run()`，跳过自动公式后依次经 KV 卸载与预算修剪（`_apply_kvpp_memory_budget`）调整"
+      releases/v0.32.0rc: "延续试跑后经卸载与 KV 预算修剪调整（`worker.py#L675-L708`）"
+      releases/v0.34.0: "在显式字节分支额外先经 `_scale_kv_cache_memory_for_multi_group` 做多组缩放修正（`worker.py#L780-L860`） [C8]"
+      main: "同 `v0.34.0`，显式字节分支同步走多组缩放修正（`worker.py#L805-L880`）"
+  - aspect: UVA 主机锁页内存映射与 `DEBUG` 内存日志
+    cells:
+      releases/v0.30.0: "`patch/worker/patch_v2/patch_uva.py` 校验 `pinned_mem_register:True` 与 `triton-ascend` 版本；`log_memory_stats` 在 `DEBUG` 下每步读分配器计数"
+      releases/v0.32.0rc: "UVA 补丁上移至 `patch/worker/patch_uva.py` 统一服务二代运行器（MRV2）；`log_memory_stats` 规则不变 [C5]"
+      releases/v0.34.0: "延续 `patch/worker/patch_uva.py` 与 `log_memory_stats`（一代运行器 MRV1 已移除）"
+      main: "同 `v0.34.0`，延续统一 `patch_uva.py` 与二代运行器（MRV2）内存探测"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 时，多缓存组混合模型下手动配置 `kv_cache_memory_bytes` 会先经过 `_scale_kv_cache_memory_for_multi_group` 缩放，规划多组显存时须核对实际切出的块数。
+  - 历史双机 16 卡 `GLM-5.3-Flash`（`20.58 / 20.81 GiB` 语言权重子账、`3,855 / 3,908` 块与延迟创建的 `54 MiB/卡` 索引器副本）已独立归档至 [GLM-5.3-Flash 昇腾运行器与显存三扣减分册](glm-5-3-flash-ascend-runtime.md)。
+sources:
+  - "vllm@ced6857a:vllm/config/cache.py#L103-L105"
+  - "vllm@5df63a72:vllm/config/cache.py#L102-L120"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1665-L1685"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L675-L708"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/worker/patch_uva.py#L25-L58"
+  - "vllm@62d4bc3c:vllm/config/cache.py#L216-L242"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2017-L2040"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L780-L860"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L805-L880"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

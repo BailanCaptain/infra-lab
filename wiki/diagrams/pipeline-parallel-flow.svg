@@ -1,0 +1,314 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 882" width="1160" height="882" role="img" aria-label="流水线并行 PP=4 跨段移交拓扑与有限波首尾气泡时间轴：上半区用 T1 分段架构展示 8 层模型 4 段各自的层区间、常驻权重与键值缓存、IntermediateTensors 点对点接力与段内 TP 正交关系；下半区用 T3 等比例多轨硬件甘特对比单微批串行 75% 气泡与 5 个独立微批单波灌入、满载与收尾排空 37.5% 首尾气泡" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>流水线并行（PP=4）跨段移交拓扑与有限波首尾气泡时间轴</title>
+  <desc>上区（T1）展示 8 层模型切为 PP=4 四段的层归属（各持 2 层权重与本段 KV Cache，非本段层以 PPMissingLayer 零显存占位，首段另持 embed_tokens，末段另持 norm 与 lm_head）、4×8 隐藏状态矩阵按“好”行前两通道 [1,0]→[3,2]→[5,4]→[7,6]→[9,8] 经 pp_group 点对点 isend_tensor_dict/irecv_tensor_dict 传递 IntermediateTensors（与段内 tp_group 正交协作）；下区（T3）以 1 格=112px 等比例 8 格横轴对比单微批无交叠串行（M=1 每批气泡 75%，两批串行忙 8/32=25%）与有限 M=5 独立微批单波流水（总跨度 M+P-1=8 格，左端启动灌入首气泡 0+1+2+3=6 格，t=3..5 连续 2 格 4 卡 100% 满载，右端收尾排空尾气泡 3+2+1+0=6 格，忙 20/32=62.5%、首尾气泡 12/32=37.5%，精确吻合公式 (P-1)/(M+P-1)=3/8）。</desc>
+  <defs>
+    <marker id="pp-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
+    </marker>
+    <pattern id="pp-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#b54237" stroke-width="1.6" stroke-opacity="0.38"/>
+    </pattern>
+  </defs>
+
+  <!-- Title & Two-Row Semantic Legend Bar -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">流水线并行（PP=4）跨段移交拓扑与有限波首尾气泡时间轴</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">上：T1 四段层归属与状态接力（4×8 示意）· 下：T3 有限单波首尾气泡甘特</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Node / Bar Roles -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">色块语义：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="118" y="53" font-size="12" fill="#936300">本段前向计算 / 微批 μB3</text>
+  <rect x="276" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="298" y="53" font-size="12" fill="#065f56">常驻 STATE（权重+KV）/ μB2</text>
+  <rect x="492" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="514" y="53" font-size="12" fill="#3a4f93">微批 μB1 / μB5</text>
+  <rect x="624" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="646" y="53" font-size="12" fill="#7a3a6a">PP 阶段域 / 微批 μB4</text>
+  <rect x="794" y="42" width="16" height="12" rx="3" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.3"/>
+  <text x="816" y="53" font-size="12" fill="#8f3229">首尾空转气泡（Bubble）</text>
+
+  <!-- Legend Row 2: Edge & Zone Semantics -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线与域：</text>
+  <line x1="96" y1="69" x2="124" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#pp-arr-plum)"/>
+  <text x="132" y="73" font-size="12" fill="#7a3a6a">pp_group 点对点移交（IntermediateTensors · 常跨机 RoCE）</text>
+  <rect x="492" y="63" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="514" y="73" font-size="12" fill="#3a4f93">段内 tp_group 机内 HCCS 协作域</text>
+  <line x1="734" y1="69" x2="762" y2="69" stroke="#087f73" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="770" y="73" font-size="12" fill="#065f56">t=3..5 满载稳态窗界（4 卡 100% 忙碌）</text>
+
+  <!-- ==================== UPPER ZONE: T1 FOUR-STAGE HANDOFF TOPOLOGY (y=94..354) ==================== -->
+  <text x="16" y="112" font-size="13.5" font-weight="700" fill="#17211f">上区 · T1 四段层归属、状态接力与 TP 正交拓扑（8 层模型 PP=4 · 4×8 隐藏矩阵与下方 3D 场景同数）</text>
+
+  <!-- Stage 0 (x=16..244, w=228, y=122..300) -->
+  <rect x="16" y="122" width="228" height="178" rx="9" fill="#f7e7f2" fill-opacity="0.18" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="26" y="142" font-size="13" font-weight="700" fill="#7a3a6a">阶段 0（PP rank 0 · 卡 0）</text>
+
+  <rect x="26" y="152" width="208" height="74" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="36" y="171" font-size="12.5" font-weight="700" fill="#936300">入口 + 第 0–1 层前向</text>
+  <text x="36" y="191" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">embed_tokens → L0, L1</text>
+  <text x="36" y="212" font-size="12" fill="#4d5652">好行 [1, 0] → [3, 2]</text>
+
+  <rect x="26" y="234" width="208" height="56" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="176" y="240" width="50" height="17" rx="4" fill="#087f73"/>
+  <text x="201" y="252.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="36" y="254" font-size="12.5" font-weight="700" fill="#065f56">权重+KV (L0–1)</text>
+  <text x="36" y="278" font-size="12" fill="#4d5652">非本段 PPMissingLayer</text>
+
+  <!-- Inter-Stage P2P 0 -> 1 (gap x=244..316, center=280) -->
+  <rect x="248" y="154" width="64" height="22" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="280" y="169" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">4×8 激活</text>
+  <line x1="246" y1="189" x2="313" y2="189" stroke="#9a4b86" stroke-width="2" marker-end="url(#pp-arr-plum)"/>
+  <text x="280" y="210" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">0→1 P2P</text>
+
+  <!-- Stage 1 (x=316..544, w=228, y=122..300) -->
+  <rect x="316" y="122" width="228" height="178" rx="9" fill="#f7e7f2" fill-opacity="0.18" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="326" y="142" font-size="13" font-weight="700" fill="#7a3a6a">阶段 1（PP rank 1 · 卡 1）</text>
+
+  <rect x="326" y="152" width="208" height="74" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="336" y="171" font-size="12.5" font-weight="700" fill="#936300">第 2–3 层前向</text>
+  <text x="336" y="191" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">irecv → L2, L3 → isend</text>
+  <text x="336" y="212" font-size="12" fill="#4d5652">好行 [3, 2] → [5, 4]</text>
+
+  <rect x="326" y="234" width="208" height="56" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="476" y="240" width="50" height="17" rx="4" fill="#087f73"/>
+  <text x="501" y="252.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="336" y="254" font-size="12.5" font-weight="700" fill="#065f56">权重+KV (L2–3)</text>
+  <text x="336" y="278" font-size="12" fill="#4d5652">无 lm_head 激活尖峰</text>
+
+  <!-- Inter-Stage P2P 1 -> 2 (gap x=544..616, center=580) -->
+  <rect x="548" y="154" width="64" height="22" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="580" y="169" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">4×8 激活</text>
+  <line x1="546" y1="189" x2="613" y2="189" stroke="#9a4b86" stroke-width="2" marker-end="url(#pp-arr-plum)"/>
+  <text x="580" y="210" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">1→2 P2P</text>
+
+  <!-- Stage 2 (x=616..844, w=228, y=122..300) -->
+  <rect x="616" y="122" width="228" height="178" rx="9" fill="#f7e7f2" fill-opacity="0.18" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="626" y="142" font-size="13" font-weight="700" fill="#7a3a6a">阶段 2（PP rank 2 · 卡 2）</text>
+
+  <rect x="626" y="152" width="208" height="74" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="636" y="171" font-size="12.5" font-weight="700" fill="#936300">第 4–5 层前向</text>
+  <text x="636" y="191" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">irecv → L4, L5 → isend</text>
+  <text x="636" y="212" font-size="12" fill="#4d5652">好行 [5, 4] → [7, 6]</text>
+
+  <rect x="626" y="234" width="208" height="56" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="776" y="240" width="50" height="17" rx="4" fill="#087f73"/>
+  <text x="801" y="252.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="636" y="254" font-size="12.5" font-weight="700" fill="#065f56">权重+KV (L4–5)</text>
+  <text x="636" y="278" font-size="12" fill="#4d5652">无 lm_head 激活尖峰</text>
+
+  <!-- Inter-Stage P2P 2 -> 3 (gap x=844..916, center=880) -->
+  <rect x="848" y="154" width="64" height="22" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
+  <text x="880" y="169" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">4×8 激活</text>
+  <line x1="846" y1="189" x2="913" y2="189" stroke="#9a4b86" stroke-width="2" marker-end="url(#pp-arr-plum)"/>
+  <text x="880" y="210" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">2→3 P2P</text>
+
+  <!-- Stage 3 (x=916..1144, w=228, y=122..300) -->
+  <rect x="916" y="122" width="228" height="178" rx="9" fill="#f7e7f2" fill-opacity="0.18" stroke="#9a4b86" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="926" y="142" font-size="13" font-weight="700" fill="#7a3a6a">阶段 3（PP rank 3 · 卡 3）</text>
+
+  <rect x="926" y="152" width="208" height="74" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="936" y="171" font-size="12.5" font-weight="700" fill="#936300">第 6–7 层 + 出口采样</text>
+  <text x="936" y="191" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">L6, L7 → norm/lm_head</text>
+  <text x="936" y="212" font-size="12" fill="#4d5652">好行 [7, 6] → [9, 8] 出词</text>
+
+  <rect x="926" y="234" width="208" height="56" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <rect x="1076" y="240" width="50" height="17" rx="4" fill="#087f73"/>
+  <text x="1101" y="252.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">STATE</text>
+  <text x="936" y="254" font-size="12.5" font-weight="700" fill="#065f56">权重+KV (L6–7)</text>
+  <text x="936" y="278" font-size="12" fill="#4d5652">另持 norm / lm_head</text>
+
+  <!-- Orthogonal PP x TP Protocol Strip (y=310..354) -->
+  <rect x="16" y="310" width="1128" height="44" rx="7" fill="#e8edff" fill-opacity="0.52" stroke="#4c65b6" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <rect x="28" y="323" width="84" height="18" rx="4" fill="#4c65b6"/>
+  <text x="70" y="336" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">PP×TP 正交</text>
+  <text x="122" y="336" font-size="12" font-weight="700" fill="#3a4f93">跨段 pp_group 经 isend/irecv_tensor_dict 传 IntermediateTensors（跨机 RoCE）；段内叠加 tp_group 留机内 HCCS（非 SP 切片再 All-Gather）</text>
+
+  <!-- Section Divider -->
+  <line x1="16" y1="366" x2="1144" y2="366" stroke="#d8d8cf" stroke-width="1.4"/>
+
+  <!-- ==================== LOWER ZONE: T3 FINITE-WAVE HEAD & TAIL BUBBLE GANTT (y=374..870) ==================== -->
+  <text x="16" y="392" font-size="13.5" font-weight="700" fill="#17211f">下区 · T3 等比例多轨硬件甘特：单微批串行高气泡 vs 五微批单波灌入—满载—排空（PP=4 等时示意）</text>
+  <text x="1144" y="392" text-anchor="end" font-size="12" fill="#66716d">横轴 1 格 = 112 px（1 段单轮耗时）· 有限 M 批首尾气泡率 = (P−1)/(M+P−1)</text>
+
+  <!-- Shared Proportional Time Axis Ruler (x=180..1076 => 8 units * 112px = 896px) -->
+  <line x1="180" y1="420" x2="1076" y2="420" stroke="#8a928f" stroke-width="1.3"/>
+  <g font-size="12" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#66716d" text-anchor="middle">
+    <text x="180" y="415">t=0</text>
+    <text x="292" y="415">t=1</text>
+    <text x="404" y="415">t=2</text>
+    <text x="516" y="415">t=3</text>
+    <text x="628" y="415">t=4</text>
+    <text x="740" y="415">t=5</text>
+    <text x="852" y="415">t=6</text>
+    <text x="964" y="415">t=7</text>
+    <text x="1076" y="415">t=8</text>
+  </g>
+  <text x="1108" y="415" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">单卡忙</text>
+  <g stroke="#d8d8cf" stroke-width="1" stroke-dasharray="3 4">
+    <line x1="292" y1="420" x2="292" y2="830"/>
+    <line x1="404" y1="420" x2="404" y2="830"/>
+    <line x1="516" y1="420" x2="516" y2="830"/>
+    <line x1="628" y1="420" x2="628" y2="830"/>
+    <line x1="740" y1="420" x2="740" y2="830"/>
+    <line x1="852" y1="420" x2="852" y2="830"/>
+    <line x1="964" y1="420" x2="964" y2="830"/>
+    <line x1="1076" y1="420" x2="1076" y2="830"/>
+  </g>
+
+  <g transform="translate(0, 6)">
+  <!-- ==================== PANEL A: SERIAL NON-OVERLAPPED MICRO-BATCHES (M=1 EACH, y=424..624) ==================== -->
+  <rect x="16" y="424" width="1128" height="200" rx="8" fill="#fff0e9" fill-opacity="0.28" stroke="#d8d8cf" stroke-width="1.2"/>
+  <text x="28" y="445" font-size="13" font-weight="700" fill="#8f3229">A. 反例 · 单微批无交叠串行（每波 M = 1，μB1 完结后再进 μB2）— 任一时刻仅 1 段忙碌</text>
+  <text x="1132" y="445" text-anchor="end" font-size="12.5" font-weight="700" fill="#8f3229">忙 8 / 32 = 25% · 气泡 24 / 32 = 75%（3/4）</text>
+
+  <!-- Track Labels Panel A -->
+  <text x="28" y="476" font-size="12" font-weight="700" fill="#17211f">阶段 0 · 卡 0 (L0–1)</text>
+  <text x="28" y="516" font-size="12" font-weight="700" fill="#17211f">阶段 1 · 卡 1 (L2–3)</text>
+  <text x="28" y="556" font-size="12" font-weight="700" fill="#17211f">阶段 2 · 卡 2 (L4–5)</text>
+  <text x="28" y="596" font-size="12" font-weight="700" fill="#17211f">阶段 3 · 卡 3 (L6–7)</text>
+
+  <!-- Track 0 Panel A (y=458..484) -->
+  <rect x="181" y="458" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="236" y="476" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB1</text>
+  <rect x="293" y="458" width="334" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="460" y="476" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">空转气泡（等 μB1 走完末段）</text>
+  <rect x="629" y="458" width="110" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="684" y="476" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">μB2</text>
+  <rect x="741" y="458" width="334" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="908" y="476" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">空转气泡（等 μB2 走完末段）</text>
+  <text x="1108" y="476" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#8f3229">2/8</text>
+
+  <!-- Track 1 Panel A (y=498..524) -->
+  <rect x="181" y="498" width="110" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="236" y="516" text-anchor="middle" font-size="12" fill="#8f3229">首气泡</text>
+  <rect x="293" y="498" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="348" y="516" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB1</text>
+  <rect x="405" y="498" width="334" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="572" y="516" text-anchor="middle" font-size="12" fill="#8f3229">空转气泡（3 格）</text>
+  <rect x="741" y="498" width="110" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="796" y="516" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">μB2</text>
+  <rect x="853" y="498" width="222" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="964" y="516" text-anchor="middle" font-size="12" fill="#8f3229">尾气泡（2 格）</text>
+  <text x="1108" y="516" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#8f3229">2/8</text>
+
+  <!-- Track 2 Panel A (y=538..564) -->
+  <rect x="181" y="538" width="222" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="292" y="556" text-anchor="middle" font-size="12" fill="#8f3229">首气泡（2 格）</text>
+  <rect x="405" y="538" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="460" y="556" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB1</text>
+  <rect x="517" y="538" width="334" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="684" y="556" text-anchor="middle" font-size="12" fill="#8f3229">空转气泡（3 格）</text>
+  <rect x="853" y="538" width="110" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="908" y="556" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">μB2</text>
+  <rect x="965" y="538" width="110" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="1020" y="556" text-anchor="middle" font-size="12" fill="#8f3229">尾气泡</text>
+  <text x="1108" y="556" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#8f3229">2/8</text>
+
+  <!-- Track 3 Panel A (y=578..604) -->
+  <rect x="181" y="578" width="334" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="348" y="596" text-anchor="middle" font-size="12" fill="#8f3229">首气泡（3 格）</text>
+  <rect x="517" y="578" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="572" y="596" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB1 完结</text>
+  <rect x="629" y="578" width="334" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="796" y="596" text-anchor="middle" font-size="12" fill="#8f3229">空转气泡（3 格）</text>
+  <rect x="965" y="578" width="110" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="1020" y="596" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">μB2 完结</text>
+  <text x="1108" y="596" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#8f3229">2/8</text>
+
+  <!-- Panel A Cross-Track P2P Dependency Arrows (μB1 & μB2, strictly inside 14px track gaps) -->
+  <line x1="292" y1="484" x2="292" y2="497" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pp-arr-plum)"/>
+  <line x1="404" y1="524" x2="404" y2="537" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pp-arr-plum)"/>
+  <line x1="516" y1="564" x2="516" y2="577" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pp-arr-plum)"/>
+  <line x1="740" y1="484" x2="740" y2="497" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pp-arr-plum)"/>
+  <line x1="852" y1="524" x2="852" y2="537" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pp-arr-plum)"/>
+  <line x1="964" y1="564" x2="964" y2="577" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pp-arr-plum)"/>
+
+  <!-- ==================== PANEL B: FINITE SINGLE-WAVE M=5 PIPELINE (y=636..862) ==================== -->
+  <rect x="16" y="636" width="1128" height="226" rx="8" fill="#ddf4ef" fill-opacity="0.22" stroke="#087f73" stroke-width="1.3"/>
+  <text x="28" y="657" font-size="13" font-weight="700" fill="#065f56">B. 有限波流水（M = 5 独立微批 μB1..μB5，总跨度 M+P−1 = 8 格）— 灌入 → 满载 → 排空完整周期</text>
+  <text x="1132" y="657" text-anchor="end" font-size="12.5" font-weight="700" fill="#065f56">忙 20/32 = 62.5% · 首尾气泡 12/32 = 37.5%（3/8）</text>
+
+  <!-- Track Labels Panel B -->
+  <text x="28" y="688" font-size="12" font-weight="700" fill="#17211f">阶段 0 · 卡 0 (L0–1)</text>
+  <text x="28" y="728" font-size="12" font-weight="700" fill="#17211f">阶段 1 · 卡 1 (L2–3)</text>
+  <text x="28" y="768" font-size="12" font-weight="700" fill="#17211f">阶段 2 · 卡 2 (L4–5)</text>
+  <text x="28" y="808" font-size="12" font-weight="700" fill="#17211f">阶段 3 · 卡 3 (L6–7)</text>
+
+  <!-- Track 0 Panel B (y=670..696): μB1..μB5 (t=0..5) + Tail Bubble (3 slots, t=5..8) -->
+  <rect x="181" y="670" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="236" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB1</text>
+  <rect x="293" y="670" width="110" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="348" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">μB2</text>
+  <rect x="405" y="670" width="110" height="26" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="460" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">μB3</text>
+  <rect x="517" y="670" width="110" height="26" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="572" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">μB4</text>
+  <rect x="629" y="670" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="684" y="688" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB5</text>
+  <rect x="741" y="670" width="334" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="908" y="688" text-anchor="middle" font-size="12" fill="#8f3229">收尾排空尾气泡（3 格）</text>
+  <text x="1108" y="688" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">5/8</text>
+
+  <!-- Track 1 Panel B (y=710..736): Head Bubble (1) + μB1..μB5 (t=1..6) + Tail Bubble (2) -->
+  <rect x="181" y="710" width="110" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="236" y="728" text-anchor="middle" font-size="12" fill="#8f3229">首气泡</text>
+  <rect x="293" y="710" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="348" y="728" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB1</text>
+  <rect x="405" y="710" width="110" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="460" y="728" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">μB2</text>
+  <rect x="517" y="710" width="110" height="26" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="572" y="728" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">μB3</text>
+  <rect x="629" y="710" width="110" height="26" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="684" y="728" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">μB4</text>
+  <rect x="741" y="710" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="796" y="728" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB5</text>
+  <rect x="853" y="710" width="222" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="964" y="728" text-anchor="middle" font-size="12" fill="#8f3229">尾气泡（2 格）</text>
+  <text x="1108" y="728" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">5/8</text>
+
+  <!-- Track 2 Panel B (y=750..776): Head Bubble (2) + μB1..μB5 (t=2..7) + Tail Bubble (1) -->
+  <rect x="181" y="750" width="222" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="292" y="768" text-anchor="middle" font-size="12" fill="#8f3229">启动灌入首气泡（2 格）</text>
+  <rect x="405" y="750" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="460" y="768" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB1</text>
+  <rect x="517" y="750" width="110" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="572" y="768" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">μB2</text>
+  <rect x="629" y="750" width="110" height="26" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="684" y="768" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">μB3</text>
+  <rect x="741" y="750" width="110" height="26" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="796" y="768" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">μB4</text>
+  <rect x="853" y="750" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="908" y="768" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB5</text>
+  <rect x="965" y="750" width="110" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="1020" y="768" text-anchor="middle" font-size="12" fill="#8f3229">尾气泡</text>
+  <text x="1108" y="768" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">5/8</text>
+
+  <!-- Track 3 Panel B (y=790..816): Head Bubble (3) + μB1..μB5 (t=3..8) -->
+  <rect x="181" y="790" width="334" height="26" rx="4" fill="url(#pp-hatch)" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="348" y="808" text-anchor="middle" font-size="12" fill="#8f3229">启动灌入首气泡（3 格）</text>
+  <rect x="517" y="790" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="572" y="808" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB1 出词</text>
+  <rect x="629" y="790" width="110" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="684" y="808" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">μB2 出词</text>
+  <rect x="741" y="790" width="110" height="26" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="796" y="808" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">μB3 出词</text>
+  <rect x="853" y="790" width="110" height="26" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="908" y="808" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">μB4 出词</text>
+  <rect x="965" y="790" width="110" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="1020" y="808" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">μB5 出词</text>
+  <text x="1108" y="808" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">5/8</text>
+
+  <!-- Steady-State Window Boundary Lines (t=3 and t=5, strictly on 2px column seams, zero text crossing) -->
+  <line x1="516" y1="666" x2="516" y2="820" stroke="#087f73" stroke-width="2" stroke-dasharray="4 3"/>
+  <line x1="740" y1="666" x2="740" y2="820" stroke="#087f73" stroke-width="2" stroke-dasharray="4 3"/>
+
+  <!-- Panel B Cross-Track P2P Dependency Arrows for μB1 (strictly inside 14px track gaps) -->
+  <line x1="292" y1="696" x2="292" y2="709" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pp-arr-plum)"/>
+  <line x1="404" y1="736" x2="404" y2="749" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pp-arr-plum)"/>
+  <line x1="516" y1="776" x2="516" y2="789" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pp-arr-plum)"/>
+
+  <!-- Footnote inside Panel B -->
+  <text x="28" y="846" font-size="12" fill="#4d5652">注：左端灌入首气泡 0+1+2+3=6 格，右端排空尾气泡 3+2+1+0=6 格，t=3..5 连续 2 格满载；max_concurrent_batches 默认 pp_size（V2 异步为 pp_size+1）</text>
+  </g>
+</svg>

@@ -1,0 +1,49 @@
+layout: figure
+id: rfork-two-paths
+caption: 新实例 B 的权重有两条来路。① B 先建好空模型、开好放权重的显存空位，再向外部协调器（Planner）借一个身份相同、正在服务的源实例（这里是 A，即 Seed），拿到防误删租约（Lease）和 A 的位置；② B 按显存地址把 A 的权重字节直接读进自己的空位，绕过共享磁盘，协调器也不经手权重；读完后 B 在后台归还租约，确认收回后可尝试发布为新源实例；③ 没借到或中途出错时，先停本机元数据服务、注销已登记显存，双门均通过才从共享磁盘默认加载；任一清理失败则保活旧存储并报错，租约暂未归还本身不阻止回退。A 首次冷启动也是从磁盘加载。格子数为示意。
+size: [900, 420]
+frames:
+  - { label: 源实例 A · 已在服务（Seed）, at: [20, 80], size: [270, 240] }
+  - { label: 新实例 B · 正在扩容启动, at: [610, 80], size: [270, 240] }
+items:
+  - { at: [348, 96], size: [204, 56], text: 协调器（Planner）, sub: 身份配对 · 发防误删租约, tone: control }
+  - { at: [348, 350], size: [204, 52], text: 共享磁盘权重文件, sub: 默认读盘加载路径, style: plain }
+grids:
+  - at: [44, 170]
+    rows: 3
+    cols: 4
+    cell: [44, 34]
+    gap: 6
+    tone: weight
+    style: solid
+  - at: [634, 170]
+    rows: 3
+    cols: 4
+    cell: [44, 34]
+    gap: 6
+    tone: weight
+    style: empty
+    fill: 4
+links:
+  # A 登记成源实例；B 来申请租约
+  - { from: [292, 124], to: [346, 124], tone: control, dashed: true }
+  - { from: [608, 124], to: [554, 124], tone: control, dashed: true }
+  # 主路：按地址跨卡直接读权重字节
+  - { from: [244, 227], to: [628, 227], tone: weight }
+  # 回退：从共享磁盘读
+  - { from: [554, 376], to: [745, 322], via: [[745, 376]], tone: danger, dashed: true }
+  - { from: [346, 376], to: [155, 322], via: [[155, 376]], dashed: true }
+texts:
+  - { at: [44, 160], text: NPU 高带宽显存里已就绪的权重, note: true }
+  - { at: [634, 160], text: 先建空模型、开好显存空位, note: true }
+  - { at: [319, 113], text: 登记, anchor: middle, size: 13 }
+  - { at: [581, 113], text: ① 借, anchor: middle, size: 13, tone: control }
+  - { at: [436, 214], text: ② 跨卡按地址直读权重字节, anchor: middle, strong: true, tone: weight }
+  - { at: [745, 304], text: 读完还租约后 B 也可当新源, anchor: middle, note: true }
+  - { at: [600, 400], text: ③ 停服务且注销显存才回退, tone: danger }
+  - { at: [300, 400], text: A 首次冷启动也从磁盘读, anchor: end, note: true }
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L833-L957
+    symbols: [register_destination, acquire_seed, transfer_from_seed, prepare_for_fallback, can_schedule_seed]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/types.py#L68-L81
+    symbols: [RForkFallbackCleanupResult, service_stopped, memory_reset, can_schedule_seed]

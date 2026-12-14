@@ -1,0 +1,60 @@
+pageId: context-parallel
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  预填充上下文并行（PCP）强制要求第二代模型执行器（MRV2）、虚拟块按 physical_block_size × dcp_world_size 计算（不重复乘 PCP）以及稀疏快速注意力（SFA）复制索引路径与 PCP 默认权重切分在四版本间保持稳定；核心演进集中在分组/多查询注意力（GQA/MQA）解码并行（DCP）三段退场（v0.30.0 支持 → v0.32.0rc 弃用告警 → v0.34.0/main 启动硬拒绝）、KPool 索引器自 v0.32.0rc 开放 PCP、v0.34.0 扩充投机白名单至 dflash 并迁入 worker/dcp_utils.py，以及 main 为 kimi_linear / kimi_k31 新增分片索引器。
+matrix:
+  - aspect: GQA / MQA（分组/多查询注意力）模型的 DCP 支持与退场
+    cells:
+      releases/v0.30.0: "支持 GQA/MQA DCP（`PCP=1` 须 `(tp // kv_heads) >= dcp` 且整除；`PCP>1` 且 `DCP>1` 须 `PCP == DCP`）"
+      releases/v0.32.0rc: "进入弃用日落告警（RFC #21305，`platform.py` 打印 `deprecated as of v0.32.0`）[C1]"
+      releases/v0.34.0: "**启动硬拒绝**：GQA/MQA 开 `DCP > 1` 直接抛 `ValueError`，仅多头潜在注意力（MLA）与稀疏 SFA 模型支持 DCP [C3]"
+      main: "同 `v0.34.0`，GQA/MQA 开 `DCP > 1` 启动硬拒绝"
+  - aspect: PCP 执行器门槛与投机解码白名单
+    cells:
+      releases/v0.30.0: "`PCP > 1` 强制 MRV2（`ValueError`），`validate_config` 抛 `NotImplementedError` 拒编解码模型 / LoRA / `FULL` 全图；投机白名单限 `mtp / eagle3 / dspark`"
+      releases/v0.32.0rc: "延续 MRV2 门槛与 `mtp / eagle3 / dspark` 白名单"
+      releases/v0.34.0: "投机白名单扩至 `mtp / eagle3 / dspark / dflash` [C4]；另由 `platform.py` 拒绝 DeepSeek V4.1 自适应验证与 CP 同开"
+      main: "同 `v0.34.0`，投机白名单含 `dflash` 并延续 DeepSeek V4.1 自适应验证互斥"
+  - aspect: 交错缓存块表实现与虚拟块公式
+    cells:
+      releases/v0.30.0: "`worker/block_table.py` 按 `physical_block_size × dcp_world_size` 计算虚拟块（不再重复乘 PCP）"
+      releases/v0.32.0rc: "延续 `worker/block_table.py` 交错映射公式"
+      releases/v0.34.0: "移除旧 `worker/block_table.py`，DCP 长度切分与草稿元数据由 `worker/dcp_utils.py`（`DCPManager`）与 `worker/v2/pcp_manager.py` 接管 [C5]"
+      main: "延续 `worker/dcp_utils.py` 与 `worker/v2/pcp_manager.py` 统一管理"
+  - aspect: 稀疏 KPool 索引器与 CP 兼容边界
+    cells:
+      releases/v0.30.0: "`indexer_kpool.py` 明确抛 `NotImplementedError` 拒绝 `PCP > 1` 与 `DCP > 1`"
+      releases/v0.32.0rc: "**开放 KPool 的 PCP 支持**，`__init__` 仅在 `DCP > 1` 时抛 `NotImplementedError` [C2]"
+      releases/v0.34.0: "延续支持 PCP、仅拒绝 `DCP > 1`"
+      main: "延续支持 PCP、仅拒绝 `DCP > 1` [C6]"
+  - aspect: "`additional_config` PCP 权重切分与 SFA DCP 视图/索引器"
+    cells:
+      releases/v0.30.0: "默认开启 `enable_pcp_o_proj_weight_sharding=True` 与 `enable_pcp_embedding_lmhead_weight_sharding=True`（与 `finegrained_tp_config` 词表/输出头切分互斥）；`sfa_dcp_force_tmajor_restore=False` 默认保零拷贝步长视图"
+      releases/v0.32.0rc: "延续三项默认行为与 SFA 复制索引器（`DCP ∈ {PCP, TP×PCP}`）"
+      releases/v0.34.0: "延续三项默认行为与 SFA 复制索引器"
+      main: "延续三项开关，并新增 `enable_sfa_dcp_sharded_indexer`：对 `kimi_linear` / `kimi_k31` 改按 MLA token 归属分片索引器，避免每卡整份复制 [C7]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，非 MLA/SFA 的 GQA/MQA 模型开启 `--decode-context-parallel-size > 1` 不再仅打告警，而会在启动阶段直接抛出 `ValueError`；相关长上下文场景应改用 PCP 或升级至 MLA/SFA 模型。
+  - `v0.30.0` 周期设计文档 `Design_Documents/context_parallel.md` 中仍残留“PCP 不支持”旧句，但同提交代码在 MRV2 上已完整内置 `AscendPCPManager`，判断能力应以 `platform.py` 与 `pcp_manager.py` 源码为准。
+  - 若在 `PCP > 1` 场景同时配置了 `finegrained_tp_config.embedding_tensor_parallel_size` 或 `lmhead_tensor_parallel_size`，需显式将 `enable_pcp_embedding_lmhead_weight_sharding` 设为 `false`，否则会在构建词表并行计划时抛 `ValueError`。
+  - 异构混合模型（GLM-5.3-Flash 稀疏 MLA + KDA）的 `DCP = 8` 容量推演（`292.5 MiB/卡`）及三道拦截门槛已归档至 [GLM-5.3-Flash 分册四](glm-5-3-flash-parallel-comm.md#高阶并行耦合边界sp细粒度-tppp-段间交接与-dcp-与-kvpp)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L2160-L2195"
+  - "vllm-ascend@8b228fa5:vllm_ascend/attention/indexer_kpool.py#L530-L545"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L2466-L2536"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/pcp_manager.py#L362-L387"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/dcp_utils.py#L1-L65"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/indexer_kpool.py#L826-L844"
+  - "vllm-ascend@d9945916:vllm_ascend/utils.py#L287-L308"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

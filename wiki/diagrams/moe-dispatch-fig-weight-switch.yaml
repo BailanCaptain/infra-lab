@@ -1,0 +1,12 @@
+mode: native-svg
+id: moe-dispatch-fig-weight-switch
+caption: >-
+  WeightSwitchMixin 运行期权重动态重切分几何机理：各卡平时仅在 HBM 常驻 1/4 本地分片（W₀..W₃）；计算前异步 all_gather_async 把四片拼进跨层共享的单一 full_pools 缓冲；进入上下文通过 attr.set_() 零拷贝改指全量缓冲，退出 finally 立即切回本地分片。
+size: [900, 460]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/weight_switch/linear.py#L146-L285
+    symbols: [WeightSwitchMixin, weight_switch_gather_specs, weight_switch_repeat_specs, supports_weight_switch, split_tensor_for_parallel]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/weight_switch/linear.py#L522-L565
+    symbols: [all_gather_weight, wait_weight_all_gather, switch_weight, all_gather_async]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/weight_switch/o_proj.py#L13-L80
+    symbols: [OProjWeightSwitchMixin, _all_gather_o_proj_full_weight, _use_full_o_proj_weights]

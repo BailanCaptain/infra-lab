@@ -1,0 +1,5 @@
+mode: native-svg
+id: attention-causal
+caption: >-
+  Prefill 遮住右上角的未来位置。即使 k₂ 得分最高，q₁ 分给它的权重仍是 0。Decode 直接复用前三个位置的 KV cache。
+size: [900, 470]

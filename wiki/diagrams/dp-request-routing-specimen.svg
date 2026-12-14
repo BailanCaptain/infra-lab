@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 476" width="900" height="476" role="img" aria-label="数为示意（单前端、KV 缓存占用率 ≤ 50%）。上面一条路：请求 A 的请求头指定组号 0，前端跳过打分与本地排队补记，直接派给 DP0，但仍把本地在途计数 engine_inflight 加 1。下面一条路：请求 B 未写组号，前端综合在途数与快照队列打分，派给分数更小的 DP1，同时在本地记排队 +1、在途 +1。右边两组中，实心格表示正在算的请求（running），淡格表示入队后的等待请求（waiting）。">
+  <title>数为示意（单前端、KV 缓存占用率 ≤ 50%）。上面一条路：请求 A 的请求头指定组号 0，前端跳过打分与本地排队补记，直接派给 DP0，但仍把本地在途计数 engine_inflight 加 1。下面一条路：请求 B 未写组号，前端综合在途数与快照队列打分，派给分数更小的 DP1，同时在本地记排队 +1、在途 +1。右边两组中，实心格表示正在算的请求（running），淡格表示入队后的等待请求（waiting）。</title>
+  <defs><marker id="dp-request-routing-specimen-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker><marker id="dp-request-routing-specimen-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker></defs>
+  <rect x="650" y="56" width="232" height="176" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="666" y="80" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">DP0 · 数据并行组 0</text>
+  <rect x="650" y="262" width="232" height="176" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="666" y="286" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)">DP1 · 数据并行组 1</text>
+  <path d="M190 118 L648 118" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#dp-request-routing-specimen-ah-token)"/>
+  <path d="M190 300 L214 300" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#dp-request-routing-specimen-ah-token)"/>
+  <path d="M408 300 L420 300" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#dp-request-routing-specimen-ah-ink)"/>
+  <path d="M638 300 L648 300" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#dp-request-routing-specimen-ah-token)"/>
+  <rect x="666" y="100" width="22" height="26" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="691" y="100" width="22" height="26" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="716" y="100" width="22" height="26" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="741" y="100" width="22" height="26" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="766" y="100" width="22" height="26" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="791" y="100" width="22" height="26" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="816" y="100" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="841" y="100" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <text x="764.5" y="148" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">在算 running · 6 条</text>
+  <rect x="666" y="162" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-control, #66716d)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="677" y="179.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#4d5652" text-anchor="middle">A</text>
+  <rect x="691" y="162" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="716" y="162" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="741" y="162" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="766" y="162" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="791" y="162" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="816" y="162" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="841" y="162" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <text x="764.5" y="210" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">排队 waiting · A 刚派进</text>
+  <rect x="666" y="306" width="22" height="26" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="691" y="306" width="22" height="26" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="716" y="306" width="22" height="26" rx="4" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="741" y="306" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="766" y="306" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="791" y="306" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="816" y="306" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="841" y="306" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <text x="764.5" y="354" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">在算 running · 3 条</text>
+  <rect x="666" y="368" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-control, #66716d)" stroke-opacity="0.45" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="677" y="385.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#4d5652" text-anchor="middle">B</text>
+  <rect x="691" y="368" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="716" y="368" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="741" y="368" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="766" y="368" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="791" y="368" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="816" y="368" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <rect x="841" y="368" width="22" height="26" rx="4" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.2"/>
+  <text x="764.5" y="416" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">排队 waiting · B 刚派进</text>
+  <rect x="20" y="90" width="170" height="56" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="105" y="114" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">请求 A</text>
+  <text x="105" y="133" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">请求头写明组号 0</text>
+  <rect x="20" y="272" width="170" height="56" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="105" y="296" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">请求 B</text>
+  <text x="105" y="315" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">未指定组号</text>
+  <rect x="216" y="268" width="192" height="64" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="312" y="296" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">前端负载计数表</text>
+  <text x="312" y="315" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">DP0 在算6 · DP1 在算3</text>
+  <rect x="422" y="268" width="216" height="64" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="530" y="296" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">在途兜底 + 缓存压力打分</text>
+  <text x="530" y="315" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">DP0 得 7 分 · DP1 得 3 分</text>
+  <text x="450" y="26" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">新请求派给哪一组：写明组号直接去，没写按负载分数挑最小</text>
+  <text x="420" y="104" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">① 请求头显式指定：直接派往 DP0</text>
+  <text x="420" y="142" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">跳过打分与排队补记，但仍将本地在途数加 1</text>
+  <text x="420" y="250" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">② 没写组号：按在途兜底与缓存压力打分，取最小</text>
+  <text x="420" y="356" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">3 &lt; 7 → 派给 DP1，本地记排队 +1、在途 +1</text>
+  <text x="450" y="460" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">派定后终生不换组：键值缓存（KV cache）留在该组显存池</text>
+</svg>

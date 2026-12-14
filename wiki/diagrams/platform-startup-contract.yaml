@@ -1,0 +1,32 @@
+layout: figure
+id: platform-startup-contract
+caption: 服务启动阶段平台与执行器的交接顺序：先选定平台并完成补丁与选项登记，再校验并补齐汇总配置；组合不兼容则在初始化加速卡前当场报错退出，通过后由单卡执行器初始化设备、加载权重、微调缓存块并按模式预热或录制执行图。
+size: [880, 670]
+items:
+  - { at: [80, 50], size: [500, 62], text: 选定当前硬件平台, sub: 首次访问平台单例 → 仲裁出唯一实现并缓存, tone: control }
+  - { at: [80, 155], size: [500, 62], text: 启动前准备与选项登记, sub: 装全局补丁，把 ascend 等选项加进命令行列表, tone: control }
+  - { at: [80, 260], size: [500, 72], text: 汇总配置校验与补齐, sub: 核对并行与图模式，就地写回默认块长与单卡执行器, tone: control }
+  - { at: [645, 267], size: [210, 58], text: 组合不受支持, sub: 启动前直接报错退出, tone: danger }
+  - { at: [80, 385], size: [500, 72], text: 单卡执行器 NPUWorker 起卡, sub: 绑定加速卡、建立 HCCL 通信组 → 加载模型权重, tone: control }
+  - { at: [80, 510], size: [500, 62], text: 载完权重后微调缓存块, sub: 随后试跑量显存、建 KV 缓存池，并按模式预热或录图, tone: kv }
+links:
+  - { from: [330, 112], to: [330, 155], tone: control }
+  - { from: [330, 217], to: [330, 260], tone: control }
+  - { from: [580, 296], to: [645, 296], tone: danger }
+  - { from: [330, 332], to: [330, 385], tone: control }
+  - { from: [330, 457], to: [330, 510], tone: control }
+badges:
+  - { at: [49, 81], n: 1, tone: control }
+  - { at: [49, 186], n: 2, tone: control }
+  - { at: [49, 296], n: 3, tone: control }
+  - { at: [49, 421], n: 4, tone: control }
+  - { at: [49, 541], n: 5, tone: kv }
+texts:
+  - { at: [356, 359], text: 校验通过, note: true }
+  - { at: [30, 24], text: 服务冷启动的平台交接链路（每一步都在正式接客之前完成） }
+  - { at: [30, 621], text: 就绪接客 → 接收请求 → 调度分批 → 送入各层完成矩阵与注意力计算 }
+pins:
+  - { source: 'vllm@ced6857a:vllm/config/vllm.py#L1838-L1872', symbols: [check_and_update_config] }
+  - { source: 'vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L685-L705', symbols: [update_block_size_for_backend] }
+  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1355-L1375', symbols: [default_worker_cls, refresh_block_size] }
+  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L875-L895', symbols: [compile_or_warm_up_model] }

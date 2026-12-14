@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 772" width="1160" height="772" role="img" aria-label="昇腾四族硬件三段精度真相、动态范围标尺与源码拦截门禁全景：顶部展示 FP32/BF16/FP16/FP8/MXFP/INT8 动态范围对数标尺；中区展示磁盘文件、加载后 HBM 驻留与 Cube 矩阵乘三段分离及 Ascend 950、Atlas A2/A3、300I DUO 310P 四族路由；底部展示 v0.30.0 到 main 的源码门禁与实测口径边界" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>昇腾四族硬件三段精度真相、动态范围标尺与源码拦截门禁全景（v0.30.0 → main）</title>
+  <desc>上区用对数动态范围标尺对照 FP32/BF16、FP16/E5M2、FP8 E4M3、MXFP8/MXFP4（每 32 项共用 E8M0 共享指数）与 INT8/INT4 的范围与分辨率特征；中区按磁盘文件、加载后 HBM 驻留与 Cube 实际计算三段展开 Ascend 950（FP8_OPTIMIZED 重组 MXFP8 与 v0.34+ native）、Atlas A2/A3（加载原生 FP8 在 v0.30.0 静默展开 BF16 而 v0.34+ 启动阻断；主力为 BF16/INT8 W8A8）与 Atlas 300I DUO 310P（COMPATIBILITY 仅 FP16/INT8）四条路径；底区汇总源码校验门禁、950 双轨与排错实测边界。</desc>
+  <defs>
+    <marker id="lp-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
+    </marker>
+    <marker id="lp-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
+    </marker>
+    <marker id="lp-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
+    </marker>
+    <marker id="lp-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
+    </marker>
+  </defs>
+
+  <!-- Title and Two-Row Semantic Legend -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾四族硬件三段精度真相、动态范围标尺与源码拦截门禁全景（v0.30.0 → main）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">文件存储 ≠ HBM 驻留 ≠ Cube 计算 · 先核硬件族再判显存</text>
+
+  <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
+  <!-- Legend Row 1: Regions -->
+  <text x="28" y="53" font-size="12" font-weight="700" fill="#17211f">模块身份：</text>
+  <rect x="96" y="42" width="16" height="12" rx="3" fill="#ffffff" stroke="#8a928f" stroke-width="1.2"/>
+  <text x="118" y="53" font-size="12" fill="#4d5652">磁盘文件 / 元数据</text>
+  <rect x="242" y="42" width="16" height="12" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="264" y="53" font-size="12" fill="#065f56">原生低比特 / 950 MXFP8</text>
+  <rect x="424" y="42" width="16" height="12" rx="3" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="446" y="53" font-size="12" fill="#3a4f93">A2/A3 主力（BF16/INT8）</text>
+  <rect x="614" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="636" y="53" font-size="12" fill="#936300">兼容后端 / 浮点回退</text>
+  <rect x="780" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
+  <text x="802" y="53" font-size="12" fill="#8f3229">展开翻倍陷阱 / 源码阻断</text>
+
+  <!-- Legend Row 2: Arrows (1:1 with defs) -->
+  <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
+  <line x1="96" y1="69" x2="120" y2="69" stroke="#4c65b6" stroke-width="2" marker-end="url(#lp-arr-blue)"/>
+  <text x="128" y="73" font-size="12" fill="#3a4f93">后端识别与常规加载</text>
+  <line x1="264" y1="69" x2="288" y2="69" stroke="#087f73" stroke-width="2" marker-end="url(#lp-arr-teal)"/>
+  <text x="296" y="73" font-size="12" fill="#065f56">原生量化重组与 Cube 乘加</text>
+  <line x1="468" y1="69" x2="492" y2="69" stroke="#c78300" stroke-width="2" marker-end="url(#lp-arr-amber)"/>
+  <text x="500" y="73" font-size="12" fill="#936300">浮点或 310P 兼容执行</text>
+  <line x1="652" y1="69" x2="676" y2="69" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#lp-arr-red)"/>
+  <text x="684" y="73" font-size="12" fill="#8f3229">静默展开警示或启动拦截</text>
+
+  <!-- ROW A: LOGARITHMIC DYNAMIC RANGE SPECTRUM (y=94..258) -->
+  <rect x="16" y="94" width="1128" height="164" rx="10" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4" stroke-dasharray="6 4"/>
+  <text x="28" y="114" font-size="13.5" font-weight="700" fill="#3a4f93">1 · 数值格式动态范围对数标尺与宽累加规律（IEEE / OCP 标准静态推导）</text>
+  <text x="1132" y="114" text-anchor="end" font-size="12" fill="#66716d">指数定跨度 · 尾数定精度 · 归约累加均升 FP32/INT32</text>
+
+  <!-- Five Spectrum Bars -->
+  <text x="28" y="142" font-size="12" font-weight="700" fill="#3a4f93">FP32 / BF16（8 位指数）</text>
+  <rect x="210" y="126" width="590" height="22" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="505" y="141.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#3a4f93">max ≈ 3.4 × 10³⁸（BF16 与 FP32 同跨度）</text>
+  <text x="816" y="142" font-size="12" fill="#4d5652">BF16 局部间距 2⁻⁷ (0.0078)，抗溢出主力</text>
+
+  <text x="28" y="168" font-size="12" font-weight="700" fill="#936300">FP16 / E5M2（5 位指数）</text>
+  <rect x="210" y="152" width="360" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="390" y="167.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">FP16 max = 65,504 · E5M2 = 57,344</text>
+  <text x="816" y="168" font-size="12" fill="#4d5652">FP16 尾数比 BF16 细 8×，但窄范围易溢出</text>
+
+  <text x="28" y="194" font-size="12" font-weight="700" fill="#065f56">FP8 E4M3（4 位指数）</text>
+  <rect x="210" y="178" width="210" height="22" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="315" y="193.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#065f56">max = 448（1 B）</text>
+  <text x="816" y="194" font-size="12" fill="#4d5652">单元素偏窄，须配块级 FP32 或 E8M0 scale</text>
+
+  <text x="28" y="220" font-size="12" font-weight="700" fill="#7a3a6a">MXFP8 / MXFP4（微块）</text>
+  <rect x="210" y="204" width="590" height="22" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="4 2"/>
+  <text x="505" y="219.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#7a3a6a">每 32 项共用 8 位 E8M0 共享指数（1.03125 / 0.53125 B）</text>
+  <text x="816" y="220" font-size="12" fill="#4d5652">E8M0 跨块隔离离群值，保宽动态范围</text>
+
+  <text x="28" y="246" font-size="12" font-weight="700" fill="#4d5652">INT8 与 INT4（−8 到 7）</text>
+  <rect x="210" y="230" width="160" height="22" rx="4" fill="#ece9df" stroke="#66716d" stroke-width="1.2"/>
+  <text x="290" y="245.5" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#17211f">INT8: −128…127</text>
+  <text x="816" y="246" font-size="12" fill="#4d5652">无指数位，全靠外部通道或分组 scale 还原</text>
+
+  <!-- BRIDGE BAND (y=258..298) -->
+  <line x1="336" y1="258" x2="336" y2="296" stroke="#4c65b6" stroke-width="2" marker-end="url(#lp-arr-blue)"/>
+  <rect x="136" y="266" width="400" height="22" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="336" y="281" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">platform.py / hardware_profile.py 按芯片族分派后端</text>
+
+  <line x1="856" y1="258" x2="856" y2="296" stroke="#b54237" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#lp-arr-red)"/>
+  <rect x="656" y="266" width="400" height="22" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.1"/>
+  <text x="856" y="281" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">AscendFp8Config 校验分块尺寸与动态激活，不合规拦截</text>
+
+  <!-- ROW B: FOUR-FAMILY THREE-STAGE HARDWARE TRUTH MATRIX (y=298..620) -->
+  <rect x="16" y="298" width="1128" height="322" rx="10" fill="#f7f5ee" stroke="#17211f" stroke-width="1.6"/>
+  <text x="28" y="320" font-size="13.5" font-weight="700" fill="#17211f">2 · 昇腾四族三段精度路由矩阵：磁盘文件 ≠ HBM 驻留 ≠ Cube 实际计算</text>
+
+  <!-- Matrix Column Headers -->
+  <text x="28" y="344" font-size="12.5" font-weight="700" fill="#4d5652">硬件族与量化后端</text>
+  <text x="366" y="344" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">① 磁盘权重文件</text>
+  <text x="672" y="344" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">② 加载后 HBM 驻留（显存账）</text>
+  <text x="996" y="344" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">③ Cube 矩阵乘实际执行</text>
+
+  <!-- Row 1: Ascend 950 (A5) -->
+  <text x="28" y="376" font-size="13.5" font-weight="700" fill="#065f56">Ascend 950（A5）</text>
+  <text x="28" y="396" font-size="12" fill="#4d5652">FP8_OPTIMIZED 适配器</text>
+  <rect x="248" y="354" width="236" height="54" rx="7" fill="#ffffff" stroke="#8a928f" stroke-width="1.3"/>
+  <text x="366" y="376" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">原生分块 FP8（E4M3 1B）</text>
+  <text x="366" y="396" text-anchor="middle" font-size="12" fill="#4d5652">+ FP32 weight_scale_inv</text>
+  <line x1="484" y1="381" x2="516" y2="381" stroke="#087f73" stroke-width="2" marker-end="url(#lp-arr-teal)"/>
+  <rect x="520" y="354" width="304" height="54" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="672" y="376" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">默认重组 MXFP8（1.03125 B）</text>
+  <text x="672" y="396" text-anchor="middle" font-size="12" fill="#065f56">kv_b_proj 或 in%32≠0 回退 BF16</text>
+  <line x1="824" y1="381" x2="856" y2="381" stroke="#087f73" stroke-width="2" marker-end="url(#lp-arr-teal)"/>
+  <rect x="860" y="354" width="272" height="54" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="996" y="376" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">npu_quant_matmul 原生执行</text>
+  <text x="996" y="396" text-anchor="middle" font-size="12" fill="#065f56">v0.34+ 另支持 fp8_mode: native</text>
+
+  <!-- Row 2: Atlas A2/A3 Loading Native FP8 -->
+  <text x="28" y="440" font-size="13.5" font-weight="700" fill="#8f3229">Atlas A2/A3（读 FP8）</text>
+  <text x="28" y="460" font-size="12" fill="#4d5652">910B / 910C STANDARD</text>
+  <rect x="248" y="418" width="236" height="54" rx="7" fill="#ffffff" stroke="#8a928f" stroke-width="1.3"/>
+  <text x="366" y="440" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">同份原生分块 FP8 包</text>
+  <text x="366" y="460" text-anchor="middle" font-size="12" fill="#4d5652">quant_method: "fp8"</text>
+  <line x1="484" y1="445" x2="516" y2="445" stroke="#b54237" stroke-width="2" stroke-dasharray="4 2" marker-end="url(#lp-arr-red)"/>
+  <rect x="520" y="418" width="304" height="54" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <text x="672" y="440" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">v0.30.0 静默展开 BF16（2 B, 2×）</text>
+  <text x="672" y="460" text-anchor="middle" font-size="12" fill="#8f3229">v0.34.0+/main 启动抛错阻断</text>
+  <line x1="824" y1="445" x2="856" y2="445" stroke="#c78300" stroke-width="2" marker-end="url(#lp-arr-amber)"/>
+  <rect x="860" y="418" width="272" height="54" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="996" y="440" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">v0.30.0 走 unquantized_gemm</text>
+  <text x="996" y="460" text-anchor="middle" font-size="12" fill="#936300">普通 BF16 乘加（非 FP8，易 OOM）</text>
+
+  <!-- Row 3: Atlas A2/A3 Mainstay BF16 / INT8 W8A8 -->
+  <text x="28" y="504" font-size="13.5" font-weight="700" fill="#3a4f93">Atlas A2/A3（主力）</text>
+  <text x="28" y="524" font-size="12" fill="#4d5652">910B / 910C 常规推荐</text>
+  <rect x="248" y="482" width="236" height="54" rx="7" fill="#ffffff" stroke="#8a928f" stroke-width="1.3"/>
+  <text x="366" y="504" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">原版 BF16 / FP16 权重</text>
+  <text x="366" y="524" text-anchor="middle" font-size="12" fill="#4d5652">或 ModelSlim INT8 W8A8</text>
+  <line x1="484" y1="509" x2="516" y2="509" stroke="#4c65b6" stroke-width="2" marker-end="url(#lp-arr-blue)"/>
+  <rect x="520" y="482" width="304" height="54" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="672" y="504" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">BF16 / FP16（2 B/元素）</text>
+  <text x="672" y="524" text-anchor="middle" font-size="12" fill="#3a4f93">或 INT8（1 B）+ 逐通道尺度</text>
+  <line x1="824" y1="509" x2="856" y2="509" stroke="#087f73" stroke-width="2" marker-end="url(#lp-arr-teal)"/>
+  <rect x="860" y="482" width="272" height="54" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="996" y="504" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">原生 BF16 / FP16 / INT8 Cube</text>
+  <text x="996" y="524" text-anchor="middle" font-size="12" fill="#065f56">W8A8 默认 INT8，非 FP8</text>
+
+  <!-- Row 4: Atlas 300I DUO (310P) -->
+  <text x="28" y="568" font-size="13.5" font-weight="700" fill="#7a3a6a">Atlas 300I DUO</text>
+  <text x="28" y="588" font-size="12" fill="#4d5652">310P COMPATIBILITY</text>
+  <rect x="248" y="546" width="236" height="54" rx="7" fill="#ffffff" stroke="#8a928f" stroke-width="1.3"/>
+  <text x="366" y="568" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">FP16 或 ModelSlim INT8</text>
+  <text x="366" y="588" text-anchor="middle" font-size="12" fill="#8f3229">不注册 AscendFp8Config</text>
+  <line x1="484" y1="573" x2="516" y2="573" stroke="#c78300" stroke-width="2" marker-end="url(#lp-arr-amber)"/>
+  <rect x="520" y="546" width="304" height="54" rx="7" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="672" y="568" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">固定 FP16（--dtype float16）</text>
+  <text x="672" y="588" text-anchor="middle" font-size="12" fill="#7a3a6a">不支持 BF16，无原生 FP8 路径</text>
+  <line x1="824" y1="573" x2="856" y2="573" stroke="#c78300" stroke-width="2" marker-end="url(#lp-arr-amber)"/>
+  <rect x="860" y="546" width="272" height="54" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="996" y="568" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">FP16 / INT8 兼容算子执行</text>
+  <text x="996" y="588" text-anchor="middle" font-size="12" fill="#8f3229">仅注册 AscendModelSlimConfig310</text>
+
+  <!-- ROW C: THREE SOURCE GUARD & BOUNDARY CARDS (y=634..758) -->
+  <rect x="16" y="634" width="368" height="124" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <text x="30" y="658" font-size="13" font-weight="700" fill="#8f3229">门禁 ① · 原生 FP8 配置与硬件拦截</text>
+  <text x="30" y="684" font-size="12" fill="#17211f">• 缺 weight_block_size 或非 dynamic 激活即抛错</text>
+  <text x="30" y="710" font-size="12" fill="#4d5652">• v0.34.0+ 新增 _require_fp8_weight_matmul()</text>
+  <text x="30" y="736" font-size="12" fill="#8f3229">• A2/A3 不再静默展开，启动直抛 NotImplementedError</text>
+
+  <rect x="396" y="634" width="368" height="124" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="410" y="658" font-size="13" font-weight="700" fill="#065f56">门禁 ② · Ascend 950 双轨与 C8-MXFP</text>
+  <text x="410" y="684" font-size="12" fill="#17211f">• 默认重组 MXFP8（32×E4M3+E8M0 = 1.03125 B）</text>
+  <text x="410" y="710" font-size="12" fill="#4d5652">• v0.34+ fp8_mode: native 限 128×128 关 EPLB/MC2</text>
+  <text x="410" y="736" font-size="12" fill="#065f56">• C8-MXFP 缓存限 950 全注意力，与权重独立配置</text>
+
+  <rect x="776" y="634" width="368" height="124" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="790" y="658" font-size="13" font-weight="700" fill="#3a4f93">门禁 ③ · 排错红线与实测口径边界</text>
+  <text x="790" y="684" font-size="12" fill="#17211f">• 载荷与 scale 错配或错读位域常静默出乱码</text>
+  <text x="790" y="710" font-size="12" fill="#4d5652">• 910B3 微基准：BF16 320.19 µs vs W8A8 292.45 µs</text>
+  <text x="790" y="736" font-size="12" fill="#8f3229">• MXFP8/MXFP4 端到端吞吐暂无本站 910B3/950 实测</text>
+</svg>

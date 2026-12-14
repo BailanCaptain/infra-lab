@@ -1,0 +1,12 @@
+mode: native-svg
+id: paged-attention-specimen-cutaway
+caption: >-
+  PagedAttention 分页寻址与前缀共享机制图：左侧请求 A（3 个连续逻辑块）与请求 B（2 个连续逻辑块）各自按连续顺序看待历史，经中央整数块表（BLOCK TABLE）形成 5 条独立映射路径，按需散落到右侧显存池（HBM KV POOL）的等长物理块中，无需事先连续预留；两条请求相同的系统提示词前缀通过各自独立路径共指 0 号紫色物理块（ref_cnt = 2），实现零拷贝共享。
+size: [900, 656]
+pins:
+  - source: vllm@ced6857a:vllm/v1/core/block_pool.py#L143-L195
+    symbols: [BlockPool, free_block_queue, null_block]
+  - source: vllm@ced6857a:vllm/v1/core/block_pool.py#L664-L801
+    symbols: [get_new_blocks, touch, free_blocks, ref_cnt]
+  - source: vllm@ced6857a:vllm/v1/core/kv_cache_manager.py#L370-L465
+    symbols: [allocate_slots, block_size]

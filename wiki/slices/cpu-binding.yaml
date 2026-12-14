@@ -1,0 +1,55 @@
+pageId: cpu-binding
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  四版本窗口内 CPU 绑核核心算法保持高度稳定：ARM 昇腾服务器默认启用 additional_config.enable_cpu_binding（无 VLLM_ASCEND_ENABLE_CPU_BINDING 环境变量），由 HardwareProfile 分发 A2/310P（拓扑亲和，缺失自动回退 global-slice）、A3（全局均分）与 Ascend 950（整组 8/16 核簇），并在启用 Engram 主机内存卸载时传入 migrate_memory=False 保护锁页区；主要演进在 v0.34.0 起收紧 /proc/irq 不可写时的安全提示，移去对 --privileged=true 的宽权建议。
+matrix:
+  - aspect: 默认开关、环境变量边界与上游 `--numa-bind` 转换
+    cells:
+      releases/v0.30.0: "`additional_config.enable_cpu_binding` 默认 `True`（无独立环境变量开关）；平台层关闭上游 `--numa-bind` 并转开昇腾原生绑核，忽略 `--numa-bind-nodes/cpus` [C1]"
+      releases/v0.32.0rc: "延续默认 `True` 与平台层自动转换/忽略逻辑 [C2]"
+      releases/v0.34.0: "延续默认 `True` 与平台层自动转换/忽略逻辑 [C6][S9]"
+      main: "延续默认 `True` 与平台层自动转换/忽略逻辑"
+  - aspect: 机型绑定模式与能力表（`HardwareProfile`）
+    cells:
+      releases/v0.30.0: "A2/310P 走 `TOPO_AFFINITY`（支持 IRQ 预留，无拓扑退回 `global-slice`）；A3 走 `GLOBAL_SLICE`（支持 IRQ 预留）；A5（950）走 `CLUSTER_CPU_TOPOLOGY` 整组核簇且不绑 IRQ"
+      releases/v0.32.0rc: "同 `v0.30.0`，三类机型能力与模式保持不变"
+      releases/v0.34.0: "同 `v0.30.0`，`HardwareProfile` 维持相同分核模式与能力位 [C5]"
+      main: "同 `v0.34.0`"
+  - aspect: 入口签名与 Engram 迁页保护（`migrate_memory`）
+    cells:
+      releases/v0.30.0: "`bind_cpus(rank_id, npu_id, *, migrate_memory=True)`；Worker 在启用 `engram_config.cpu_offload` 时传 `False` 跳过全进程迁页"
+      releases/v0.32.0rc: "同 `v0.30.0`，Worker 调用处维持相同 `migrate_memory` 判定 [C3]"
+      releases/v0.34.0: "同 `v0.30.0`，继续保护 Engram 锁页主机内存区"
+      main: "同 `v0.30.0`，Worker 调用与 `bind_cpus` 签名一致 [C7][C8]"
+  - aspect: "`/proc/irq` 无写权限时的容器提示"
+    cells:
+      releases/v0.30.0: "告警提示 Docker 使用 `--privileged=true` 启动容器后跳过中断绑核"
+      releases/v0.32.0rc: "同 `v0.30.0`"
+      releases/v0.34.0: "收紧安全提示：移去 `--privileged=true` 建议，改为提示仅跳过中断绑核、按需配置宿主机 `/proc/irq/*/smp_affinity` 权限 [C4]"
+      main: "延续 `v0.34.0` 的最小权限安全告警文案"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0` / `main` 时，核心核池切分、角色分配、迁页策略与 A2/A3/950 分支均无破坏性变化；唯一的显式行为调整是容器无 `/proc/irq` 写权限时不再建议全权 `--privileged=true`，符合生产最小权限规范。
+  - 四版本均不存在 `VLLM_ASCEND_ENABLE_CPU_BINDING` 环境变量，开关统一收口于 `--additional-config '{"enable_cpu_binding": true/false}'`。
+  - 历史双机 16 卡 `GLM-5.3-Flash`（`vllm-ascend@db701c1f`）的专项绑核实录已集中归档至 [GLM-5.3-Flash 分册六：双机 CPU 绑核实录](glm-5-3-flash-ascend-runtime.md#双机-cpu-绑核性能剖析与-glm5-教程同文件分叉)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L563-L568"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L586-L590"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L1074-L1084"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/cpu_binding.py#L696-L705"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L428-L535"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1207-L1236"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L1181-L1190"
+  - "vllm-ascend@d9945916:vllm_ascend/cpu_binding.py#L785-L803"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/cpu_binding.md#L1-L110"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

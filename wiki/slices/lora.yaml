@@ -1,0 +1,53 @@
+pageId: lora
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-03"
+summary: >-
+  昇腾 LoRA 的多槽位预分配、PunicaWrapperNPU 三路选核（单槽 Triton/Matmul、AscendC SGMV/BGMV、大秩静默退 PyTorch）以及 LoRA+EP 强制 ALLTOALL 在四版间保持稳定；演进集中在 v0.32.0rc 新增分类头 FP32 完整线性入口与 max_lora_cls_labels，v0.34.0 起将 MoE LoRA 禁令由动态 EPLB 收紧至全部 EPLB、以弱引用字典防包装器泄漏并在配置期提前拦截非 SupportsLoRA 模型与 MegaMoE 后端。
+matrix:
+  - aspect: 硬件支持、大秩退路与分类头入口
+    cells:
+      releases/v0.30.0: "支持 Atlas 300I Duo（310P）/ A2 / A3；按 HardwareProfile 的 `LORA_CUSTOM_OPS` 或 `max_lora_rank >= 128` 静默退纯 PyTorch；310P 图捕获由 `_use_sgmv()` 切 BGMV"
+      releases/v0.32.0rc: "同 `v0.30.0`；`punica_npu.py` 新增 `apply_lora_full_linear`（FP32 `einsum` 适配分类头）[C1]；上游新增 `max_lora_cls_labels` [C2]"
+      releases/v0.34.0: "延续 `v0.32.0rc` 分类头入口；上游新增通用 `custom_layer.py`，并在配置校验期提前拒绝非 `SupportsLoRA` 模型与 MegaMoE 后端 [C6]"
+      main: "同 `v0.34.0`，延续全硬件分派与分类头 FP32 入口"
+  - aspect: 单适配器快路与包装器生命周期
+    cells:
+      releases/v0.30.0: "A2/A3 且 `max_loras=1`、未开 `fully_sharded_loras` 时走 `lora_linear`：BF16 打包且 `r∈{8,16,32,64}`、`T<=128`（大输出更严）优先 Triton 分块压/融合抬，否则退独立 `matmul` 或 SGMV/BGMV"
+      releases/v0.32.0rc: "延续 `v0.30.0` 单槽 Triton 与独立 `matmul` 快路"
+      releases/v0.34.0: "`_LORA_WRAPPERS` 改为 `WeakValueDictionary`，释放已回收 `PunicaWrapperNPU` 实例并在失效句柄上显式抛 `RuntimeError` [C5]"
+      main: "同 `v0.34.0`，弱引用注册表与单槽快路门槛不变"
+  - aspect: MoE 挂 LoRA 的量化、通信与 EPLB 边界
+    cells:
+      releases/v0.30.0: "支持非量化与 W8A8 动态量化 × AllGather / All-to-All；`LoRA + EP > 1` 强制 `ALLTOALL`；禁用 Fused MC2 与动态 EPLB"
+      releases/v0.32.0rc: "延续四格支持矩阵与 `ALLTOALL` 强制改道；3D 共享外层布局统一交 `FusedMoEWithLoRA`"
+      releases/v0.34.0: "文档与代码同步收紧为禁用全部 EPLB（静态重排与动态迁移均不重排逐专家 LoRA 权重）[S3][C4]；量化 MoE 空 token 秩补齐流同步事件"
+      main: "延续全部 EPLB / Fused MC2 禁令与 `LoRA + EP` 强制 `ALLTOALL` 路径 [C7]"
+  - aspect: ACL Graph 分桶与编译因子
+    cells:
+      releases/v0.30.0: "`GraphParams` 保持单表，按 `BatchDescriptor` 的 `has_lora` 与 `num_active_loras` 分桶；`LoRAConfig.compute_hash()` 参与编译缓存键"
+      releases/v0.32.0rc: "`compute_hash()` 新增 `max_lora_cls_labels` 因子 [C2]，单表 `GraphParams` 不变"
+      releases/v0.34.0: "上游改用 `compile_factors()` 显式排除 `max_cpu_loras`/`default_mm_loras`/`specialize_active_lora` 三项非构图字段 [C6]"
+      main: "延续 `compile_factors()` 与单表 `GraphParams`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` / `v0.32.0rc` 升级到 `v0.34.0+` 时，若 MoE 部署此前开启了静态 `--enable-eplb` 并同时启用 `--enable-lora`，启动期会触发 `AssertionError` 拦截 [C4]，须关闭 EPLB 后再启动。
+  - 若业务使用分类头 LoRA（`max_lora_cls_labels`）或自定义层 LoRA，需至少升级到 `v0.32.0rc` / `v0.34.0` 以获得 `apply_lora_full_linear` [C1] 与 `SupportsLoRA` 提前校验 [C6]。
+  - 历史双机异构算例 `GLM-5.3-Flash`（`EP16` + `W8A8`）的 LoRA 通信边界与未实测缺口已独立归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-ep16-与量化下的-lora-边界)。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/lora/punica_npu.py#L650-L672"
+  - "vllm@5df63a72:vllm/config/lora.py#L80-L92"
+  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/lora.md#L15-L25"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/lora/fused_moe.py#L171-L189"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/lora/lora_ops.py#L458-L485"
+  - "vllm@62d4bc3c:vllm/config/lora.py#L90-L152"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_forward_context.py#L433-L443"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

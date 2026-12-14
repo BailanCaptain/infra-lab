@@ -1,0 +1,10 @@
+mode: native-svg
+id: rfork-plate-seed-borrow
+caption: >-
+  RFork 跨实例显存直读立体拆解：已在服务的源实例 A（Seed）将高带宽显存（HBM）里已处理好的权重登记给传输引擎；新实例 B 先在本卡搭空模型、按需对齐布局并完成本地显存预登记与结构摘要绑定，再经顶部协调器（Planner）虚线控制面按配对键 seed_key 借取防误删租约（Lease），最后通过高速网络远程直读（Direct RDMA）按地址分批把权重字节读进自己的显存空位，绕过共享磁盘；借不到或读取失败时，须先通过「服务已停且显存已注销」双门清理，才允许退回默认磁盘加载。
+size: [900, 676]
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/rfork_loader.py#L747-L957
+    symbols: [register_destination, acquire_seed, transfer_from_seed, prepare_for_fallback, can_schedule_seed]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/transfer_backend.py#L839-L876
+    symbols: [batch_transfer_sync_read]

@@ -1,0 +1,10 @@
+mode: native-svg
+id: rfork-architecture
+caption: >-
+  RFork 模型加载的三条独立通道（服务器框仅作角色示意）：① 协调器（Planner）协调通道负责配对键 seed_key 登记/心跳与防误删租约借还（新实例 B 先预登记目标显存再借租约，读完后台异步归还）；② 源实例 HTTP 元数据通道（fetch_seed_transfer_info）拉取传输端点、权重五元组与昇腾 NPU 存储格式清单并过本地五门校验；③ 权重数据直读通道（transfer_from_seed → batch_transfer_sync_read 调元戎传输库 yr.datasystem）由 B 按每批 ≤1 GiB 且 ≤512 段同步直读源实例 A 的 NPU 权重字节到本地设备显存。
+size: [1160, 648]
+pins:
+  - source: 'vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/session.py#L232-L276'
+    symbols: [transfer_from_seed, fetch_seed_transfer_info]
+  - source: 'vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/transfer_backend.py#L839-L876'
+    symbols: [batch_transfer_sync_read]

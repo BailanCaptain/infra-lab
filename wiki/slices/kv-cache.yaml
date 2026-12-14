@@ -1,0 +1,58 @@
+pageId: kv-cache
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-12"
+summary: >-
+  标准注意力的 KV 形状、轴序切换（LBHNC/HND）与 npu_scatter_pa_kv_cache 写入路径在四版本间保持稳定；主要演进集中在 v0.32.0rc 起默认切换 MRV2（`v2/attn_utils.py` 接管默认规格组装，原 MRV1 迁至 `worker/v1/` 保留回退）、v0.34.0 物理移除 `worker/v1/` 并拆出 `request.get_max_cache_hit_length()` 与 `glm5next` 独立 `draft_groups`。
+matrix:
+  - aspect: 普通注意力缓存张量形状与轴序
+    cells:
+      releases/v0.30.0: "默认 `(2, num_blocks, block_size, num_kv_heads, head_size)`；`VLLM_KV_CACHE_LAYOUT` 取 `LBHNC`/`HND` 时头轴移至块内位置轴前 [C1]"
+      releases/v0.32.0rc: "延续默认与 `LBHNC`/`HND` 双轴序"
+      releases/v0.34.0: "延续默认与 `LBHNC`/`HND` 双轴序"
+      main: "延续默认与 `LBHNC`/`HND` 双轴序"
+  - aspect: 普通注意力前向写缓存算子
+    cells:
+      releases/v0.30.0: "A2/A3/A5 走 `npu_scatter_pa_kv_cache`，`310P` 走 `_npu_reshape_and_cache` [C2]"
+      releases/v0.32.0rc: "延续 `npu_scatter_pa_kv_cache` 与 `310P` 分流"
+      releases/v0.34.0: "延续 `npu_scatter_pa_kv_cache` 与 `310P` 分流"
+      main: "延续 `npu_scatter_pa_kv_cache` 与 `310P` 分流"
+  - aspect: 跨层 KV 共享规格跳过与写入拦截
+    cells:
+      releases/v0.30.0: "`model_runner_v1` 默认跳过消费层建规格（`v2/attn_utils.py` 并存），`reshape_and_cache` 写入前拦截"
+      releases/v0.32.0rc: "默认切换 MRV2，由 `worker/v2/attn_utils.py` 接管跨层跳过与规格组装（原 MRV1 迁至 `worker/v1/model_runner.py` 保留回退），写入拦截不变 [C3]"
+      releases/v0.34.0: "物理移除 `worker/v1/`，`worker/v2/attn_utils.py` 跳过消费层建规格，写入由 `attention/attention_v1.py` 拦截 [C4]"
+      main: "延续 运行器跳过建规格、注意力后端拦截写入的分工 [C7]"
+  - aspect: Prefix Caching 全命中上限判定
+    cells:
+      releases/v0.30.0: "`KVCacheManager.get_computed_blocks` 直接将上限设为 `request.num_tokens - 1`"
+      releases/v0.32.0rc: "同 `v0.30.0`，直接取 `request.num_tokens - 1`"
+      releases/v0.34.0: "收口为 `request.get_max_cache_hit_length(max_cache_hit_length)`，默认仍留末词产出 `logits` [C6]"
+      main: "同 `v0.34.0`，走 `request.get_max_cache_hit_length(...)`"
+  - aspect: 混合模型 glm5next 缓存分组演进
+    cells:
+      releases/v0.30.0: "`models/glm5next/cache_config.py` 划分 `full`/`tail`/`mamba` 组与大小两类物理页，支持 `SFA C8`"
+      releases/v0.32.0rc: "延续 `full`/`tail`/`mamba` 三类组与 `SFA C8` 规格"
+      releases/v0.34.0: "`_Glm5NextCacheLayout` 拆出独立 `draft_groups` [C5]"
+      main: "延续 `draft_groups` 拆分布局"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 后默认已切 MRV2（`worker/v1/model_runner.py` 仅作回退保留），至 `v0.34.0+` 物理移除 `worker/v1/`，KV 规格组装与 `C8_MXFP` 分配约束全部收口至 `vllm_ascend/worker/v2/attn_utils.py`。
+  - 异构混合模型 `GLM-5.3-Flash` 的 15 块历史绑定账与 `glm5next` 演进细则已独立归档至 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md)。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L108-L124"
+  - "vllm-ascend@c09d3e20:vllm_ascend/device/device_op.py#L143-L173"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/attn_utils.py#L235-L290"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L183-L212"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L40-L52"
+  - "vllm@62d4bc3c:vllm/v1/core/kv_cache_manager.py#L288-L335"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/attn_utils.py#L195-L245"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

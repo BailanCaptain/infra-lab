@@ -1,0 +1,71 @@
+layout: figure
+id: expert-parallel-wait
+caption: 在这个示意里，派发、计算、收回三个阶段不重叠，每份计算等时，两次交换各占 1 格。上面卡 1 要算 4 份，其余卡算完后等待；下面同样 8 份工作平均分到每卡 2 份。实际时序取决于算子、通信与重叠，不能只按份数推算延迟。
+size: [880, 516]
+timelines:
+  - at: [24, 48]
+    labelW: 96
+    scale: 110
+    start: 0
+    end: 6
+    ticks: 1
+    unit: 格时间
+    laneH: 34
+    gap: 10
+    lanes:
+      - label: 卡 0
+        spans:
+          - { from: 0, to: 1, text: 派发 dispatch, tone: comm, style: faded }
+          - { from: 1, to: 2, text: 算 1 份, tone: weight }
+          - { from: 2, to: 5, text: 等, tone: control, style: hatch }
+          - { from: 5, to: 6, text: 收回 combine, tone: comm, style: faded }
+      - label: 卡 1
+        spans:
+          - { from: 0, to: 1, text: 派发 dispatch, tone: comm, style: faded }
+          - { from: 1, to: 5, text: 算 4 份, tone: weight }
+          - { from: 5, to: 6, text: 收回 combine, tone: comm, style: faded }
+      - label: 卡 2
+        spans:
+          - { from: 0, to: 1, text: 派发 dispatch, tone: comm, style: faded }
+          - { from: 1, to: 3, text: 算 2 份, tone: weight }
+          - { from: 3, to: 5, text: 等, tone: control, style: hatch }
+          - { from: 5, to: 6, text: 收回 combine, tone: comm, style: faded }
+      - label: 卡 3
+        spans:
+          - { from: 0, to: 1, text: 派发 dispatch, tone: comm, style: faded }
+          - { from: 1, to: 2, text: 算 1 份, tone: weight }
+          - { from: 2, to: 5, text: 等, tone: control, style: hatch }
+          - { from: 5, to: 6, text: 收回 combine, tone: comm, style: faded }
+  - at: [24, 306]
+    labelW: 96
+    scale: 110
+    start: 0
+    end: 6
+    ticks: 1
+    unit: 格时间
+    laneH: 34
+    gap: 10
+    lanes:
+      - label: 卡 0
+        spans:
+          - { from: 0, to: 1, text: 派发 dispatch, tone: comm, style: faded }
+          - { from: 1, to: 3, text: 算 2 份, tone: weight }
+          - { from: 3, to: 4, text: 收回 combine, tone: comm, style: faded }
+      - label: 卡 1
+        spans:
+          - { from: 0, to: 1, text: 派发 dispatch, tone: comm, style: faded }
+          - { from: 1, to: 3, text: 算 2 份, tone: weight }
+          - { from: 3, to: 4, text: 收回 combine, tone: comm, style: faded }
+      - label: 卡 2
+        spans:
+          - { from: 0, to: 1, text: 派发 dispatch, tone: comm, style: faded }
+          - { from: 1, to: 3, text: 算 2 份, tone: weight }
+          - { from: 3, to: 4, text: 收回 combine, tone: comm, style: faded }
+      - label: 卡 3
+        spans:
+          - { from: 0, to: 1, text: 派发 dispatch, tone: comm, style: faded }
+          - { from: 1, to: 3, text: 算 2 份, tone: weight }
+          - { from: 3, to: 4, text: 收回 combine, tone: comm, style: faded }
+texts:
+  - { at: [24, 24], text: 热门专家 E3 在卡 1 · 这一层用 6 格, strong: true }
+  - { at: [24, 284], text: 同样 8 份平均分 · 这一层用 4 格, strong: true }

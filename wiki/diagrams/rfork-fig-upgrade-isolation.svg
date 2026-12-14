@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 390" width="900" height="390" role="img" aria-label="RFork 版本升级隔离策略与静态审计对真机验收边界图" font-family="var(--font-sans)">
+  <title>RFork 升级隔离策略与验收边界：左栏对比不换部署策略名导致新旧代码混用同一源实例池的风险，以及通过切换部署策略名自然分池并等待活跃读者排空；右栏区分本地静态门禁与必须在真实昇腾 NPU 现场验收的五件事。</title>
+  <desc>关联源码符号：build_compatibility_fingerprint, build_seed_key, mutable_weights_bypass_reason</desc>
+  <defs>
+    <marker id="mt-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+    <marker id="mt-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">升级 RFork 代码时为何必须换部署策略名，以及本地审计与真机验收的分界</text>
+
+  <!-- 左栏：升级隔离正误对照 -->
+  <rect x="16" y="46" width="444" height="148" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="32" y="72" font-size="14" font-weight="700" fill="#8f3229">✗ 误区：只升级代码，不换部署策略名</text>
+  <rect x="32" y="88" width="168" height="44" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="116" y="115" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">旧版源实例（同策略名）</text>
+  <line x1="200" y1="110" x2="254" y2="110" stroke="#b54237" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#mt-arr-red)"/>
+  <text x="227" y="102" text-anchor="middle" font-size="13" fill="#8f3229">同键!</text>
+  <rect x="256" y="88" width="188" height="44" rx="5" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="350" y="115" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">新版实例误命中旧池</text>
+  <text x="32" y="156" font-size="13" fill="#4d5652">原因：兼容性指纹与结构摘要都不含代码提交号；</text>
+  <text x="32" y="178" font-size="13" fill="#8f3229">若模型配置、协议版本与张量结构未变，新旧仍会混池！</text>
+
+  <rect x="16" y="208" width="444" height="164" rx="7" fill="#ddf4ef" fill-opacity="0.65" stroke="#087f73" stroke-width="1.5"/>
+  <text x="32" y="234" font-size="14" font-weight="700" fill="#065f56">✓ 做法：切换新部署策略名自然分池 + 排空后再退旧池</text>
+  <rect x="32" y="250" width="176" height="44" rx="5" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="120" y="277" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">旧池：策略名 v1</text>
+  <rect x="234" y="250" width="210" height="44" rx="5" fill="#087f73"/>
+  <text x="339" y="277" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">新池：策略名 v2（彻底隔离）</text>
+  <text x="32" y="318" font-size="13" fill="#17211f">• 部署策略名同时进入指纹与配对键，换名即自然分池</text>
+  <text x="32" y="341" font-size="13" fill="#4d5652">• 等正在直读旧源实例的借用方排空并清理确认后再下线</text>
+  <text x="32" y="362" font-size="13" font-weight="700" fill="#8f3229">• 绝不拿清空协调器账本代替等待在读实例排空！</text>
+
+  <!-- 右栏：静态审计 vs 真机必验 -->
+  <rect x="480" y="46" width="404" height="148" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="496" y="72" font-size="14" font-weight="700" fill="#3a4f93">本地静态门禁（开发机就能核清）</text>
+  <text x="496" y="100" font-size="13" fill="#17211f">• 源码审计（wiki:audit）：上游 9228f19e 行号与图钉点</text>
+  <text x="496" y="124" font-size="13" fill="#17211f">• 写作校验（wiki:lint）：锚点、跨页链接与结构规范</text>
+  <text x="496" y="148" font-size="13" fill="#17211f">• 图表几何检查（diagrams / svg-geometry）：防越界碰撞</text>
+  <text x="496" y="176" font-size="13" font-weight="700" fill="#3a4f93">局限：静态全绿 ≠ 真实昇腾 NPU 已经把权重传通</text>
+
+  <rect x="480" y="208" width="404" height="164" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="496" y="234" font-size="14" font-weight="700" fill="#936300">真机现场必验五件事（静态源码证不了）</text>
+  <text x="496" y="262" font-size="13" fill="#17211f">1. 显存扩展登记、注销与清理失败保活安全门</text>
+  <text x="496" y="286" font-size="13" fill="#17211f">2. 多词元预测 MTP / DSpark 草稿共享与归属恢复</text>
+  <text x="496" y="310" font-size="13" fill="#17211f">3. Engram 宿主侧条件记忆表加载与回退释放</text>
+  <text x="496" y="334" font-size="13" fill="#17211f">4. 与默认读盘加载的输出结果与概率分布一致性</text>
+  <text x="496" y="358" font-size="13" fill="#17211f">5. 并发扩容长尾耗时与被借源实例在线延迟影响</text>
+</svg>

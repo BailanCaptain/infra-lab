@@ -1,0 +1,185 @@
+/* Shared by the main site and its native exploration modules.
+ * Silicon Monograph × Optical Precision Instrument:
+ * Day (porcelain) = Archival Alabaster · Night (basalt) = 4-Stratum Anodized Basalt
+ * Pure #RRGGBB hex tokens only — zero hospital green, zero CSS Color 4 lab()/oklch() leaks. */
+:root {
+  /* Archival Alabaster (Day) */
+  --reader-paper: #fcfbf9;
+  --reader-sidebar: #f7f6f2;
+  --reader-accent: #111315;
+  --reader-accent-hover: #2c3137;
+  --reader-active: #efece6;
+  --reader-line: #e2e0da;
+
+  /* 2D Architecture Sheet: restrained optical graphite & 5 calibrated channels */
+  --arch-bg: #f7f6f2;
+  --arch-surface: #fcfbf9;
+  --arch-header-bg: #f7f6f2;
+  --arch-sunken: #efece6;
+  --arch-line: #e2e0da;
+  --arch-line-strong: #c9c6be;
+  --arch-ink: #111315;
+  --arch-ink-2: #2c3137;
+  --arch-muted: #4e555e;
+  --arch-arrow: #4e555e;
+  --arch-highlight: #111315;
+
+  /* Neutral structural tone */
+  --arch-neutral: #4e555e;
+  --arch-neutral-mid: #b2b6bc;
+  --arch-neutral-soft: #efece6;
+  --arch-neutral-wash: #f7f6f2;
+  --arch-neutral-ink: #111315;
+
+  /* Mineral-paper component tints synced 1:1 with experiences/glm-flow/flow-colors.js ACCENTS */
+  --arch-embed: #4d6778;
+  --arch-embed-mid: #9cb0bd;
+  --arch-embed-soft: #edf2f5;
+  --arch-embed-wash: #f5f8fa;
+  --arch-embed-ink: #253844;
+
+  --arch-resid: #6f5e76;
+  --arch-resid-rail: #8d7b94;
+  --arch-resid-mid: #b6a8bc;
+  --arch-resid-soft: #f2eef4;
+  --arch-resid-wash: #f8f6f9;
+  --arch-resid-ink: #3c3042;
+
+  --arch-norm: #787262;
+  --arch-norm-mid: #beb8a8;
+  --arch-norm-soft: #f3f1ec;
+  --arch-norm-wash: #f9f8f5;
+  --arch-norm-ink: #3e3a30;
+
+  --arch-kda: #356859;
+  --arch-kda-mid: #8eb3a7;
+  --arch-kda-soft: #e9f2ef;
+  --arch-kda-wash: #f4f9f7;
+  --arch-kda-ink: #1b3d33;
+
+  --arch-attn: #495d7d;
+  --arch-attn-mid: #9aaac2;
+  --arch-attn-soft: #ecf0f6;
+  --arch-attn-wash: #f5f7fa;
+  --arch-attn-ink: #24334a;
+
+  --arch-dense: #556e4e;
+  --arch-dense-mid: #a1b69b;
+  --arch-dense-soft: #edf2eb;
+  --arch-dense-wash: #f6f9f5;
+  --arch-dense-ink: #2b3c27;
+
+  --arch-router: #8c5650;
+  --arch-router-mid: #c49c97;
+  --arch-router-soft: #f6eceb;
+  --arch-router-wash: #fbf6f5;
+  --arch-router-ink: #4d2925;
+
+  --arch-expert: #7d6643;
+  --arch-expert-mid: #bfa989;
+  --arch-expert-soft: #f5f0e7;
+  --arch-expert-wash: #faf8f3;
+  --arch-expert-ink: #43341d;
+
+  --arch-mtp: #6e6259;
+  --arch-mtp-mid: #b5aaa1;
+  --arch-mtp-soft: #f2efec;
+  --arch-mtp-wash: #f8f6f5;
+  --arch-mtp-ink: #3b332d;
+
+  --arch-cache: #3658d8;
+  --arch-cache-mid: #8fa2e8;
+  --arch-cache-soft: #ebeef9;
+  --arch-cache-wash: #f4f6fc;
+  --arch-cache-ink: #243fa6;
+}
+
+:root[data-theme="basalt"] {
+  /* 4-Stratum Anodized Basalt (Night) */
+  --reader-paper: #161a23;
+  --reader-sidebar: #12151c;
+  --reader-accent: #e6e8ec;
+  --reader-accent-hover: #f5f3ee;
+  --reader-active: #1c212c;
+  --reader-line: #272e3b;
+
+  --arch-bg: #0f1117;
+  --arch-surface: #161a23;
+  --arch-header-bg: #12151c;
+  --arch-sunken: #0b0d11;
+  --arch-line: #272e3b;
+  --arch-line-strong: #394254;
+  --arch-ink: #e6e8ec;
+  --arch-ink-2: #c3c9d2;
+  --arch-muted: #939ba8;
+  --arch-arrow: #939ba8;
+  --arch-highlight: #e6e8ec;
+
+  --arch-neutral: #939ba8;
+  --arch-neutral-mid: #4d5768;
+  --arch-neutral-soft: #1c212c;
+  --arch-neutral-wash: #161a23;
+  --arch-neutral-ink: #e6e8ec;
+
+  /* Anodized Obsidian calibrated channel tints (WCAG AA contrast) */
+  --arch-embed: #7293ff;
+  --arch-embed-mid: #3a4f94;
+  --arch-embed-soft: #161e38;
+  --arch-embed-wash: #11172a;
+  --arch-embed-ink: #a3b8ff;
+
+  --arch-resid: #cc7aff;
+  --arch-resid-rail: #b062e0;
+  --arch-resid-mid: #633880;
+  --arch-resid-soft: #2a1836;
+  --arch-resid-wash: #201329;
+  --arch-resid-ink: #e1acff;
+
+  --arch-norm: #9aa3ae;
+  --arch-norm-mid: #4a5360;
+  --arch-norm-soft: #1a1f27;
+  --arch-norm-wash: #14181e;
+  --arch-norm-ink: #dce2ea;
+
+  --arch-kda: #38d6c4;
+  --arch-kda-mid: #23756c;
+  --arch-kda-soft: #102b29;
+  --arch-kda-wash: #0c211f;
+  --arch-kda-ink: #7ce8dc;
+
+  --arch-attn: #7293ff;
+  --arch-attn-mid: #3a4f94;
+  --arch-attn-soft: #161e38;
+  --arch-attn-wash: #11172a;
+  --arch-attn-ink: #a3b8ff;
+
+  --arch-dense: #f0b24a;
+  --arch-dense-mid: #7d5d26;
+  --arch-dense-soft: #2d2312;
+  --arch-dense-wash: #221a0e;
+  --arch-dense-ink: #f8ce82;
+
+  --arch-router: #ff5c5c;
+  --arch-router-mid: #873232;
+  --arch-router-soft: #331618;
+  --arch-router-wash: #261113;
+  --arch-router-ink: #ff9494;
+
+  --arch-expert: #f0b24a;
+  --arch-expert-mid: #7d5d26;
+  --arch-expert-soft: #2d2312;
+  --arch-expert-wash: #221a0e;
+  --arch-expert-ink: #f8ce82;
+
+  --arch-mtp: #9aa3ae;
+  --arch-mtp-mid: #4a5360;
+  --arch-mtp-soft: #1a1f27;
+  --arch-mtp-wash: #14181e;
+  --arch-mtp-ink: #dce2ea;
+
+  --arch-cache: #7293ff;
+  --arch-cache-mid: #3a4f94;
+  --arch-cache-soft: #161e38;
+  --arch-cache-wash: #11172a;
+  --arch-cache-ink: #a3b8ff;
+}

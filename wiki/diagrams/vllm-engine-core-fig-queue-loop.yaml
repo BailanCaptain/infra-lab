@@ -1,0 +1,23 @@
+mode: native-svg
+id: vllm-engine-core-fig-queue-loop
+caption: >-
+  EngineCoreProc 双队列解耦与同步/异步时间轴对比：顶部展示前端经 input_queue 与独立取消队列进入主循环
+  run_busy_loop() 的三态等待闸门；中部按同一时间轴并排绘制同步 step()（batch_queue_size=1，跨步出现
+  NPU 空档）与异步批次队列 step_with_batch_queue()（batch_queue_size=2，趁第 k 步 NPU 计算提前排第
+  k+1 步并记占位，消除跨步空档）；底部标出 DP+EP 空闲陪跑与 v0.30.0 到 main 的昇腾入口补丁收口。
+size: [1160, 704]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L584-L710'
+    symbols:
+      - step
+      - step_with_batch_queue
+      - batch_queue
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L1403-L1435'
+    symbols:
+      - run_busy_loop
+      - _process_input_queue
+      - output_queue
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L32-L74'
+    symbols:
+      - DyntraLBDPEngineCoreProc
+      - BalanceDPEngineCoreProc

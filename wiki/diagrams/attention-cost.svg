@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 290" width="900" height="290" role="img" aria-label="一个新位置做注意力时逻辑上访问多少历史。历史从 4 份增长到 12 份，图中的稀疏注意力按内容选择，主 attention 预算示意为 4 份；固定滑窗等其他稀疏模式见正文。实色格是这一步要访问的，虚线格仍留在缓存里但这一步不读；细条是 indexer 打分用的 key，每份比主 attention 的 K/V 小得多，但每一份都要扫到。固定状态不按位置保存历史，每一步只读写同一块状态。图中份数不等于实测 HBM 读取次数。">
+  <title>一个新位置做注意力时逻辑上访问多少历史。历史从 4 份增长到 12 份，图中的稀疏注意力按内容选择，主 attention 预算示意为 4 份；固定滑窗等其他稀疏模式见正文。实色格是这一步要访问的，虚线格仍留在缓存里但这一步不读；细条是 indexer 打分用的 key，每份比主 attention 的 K/V 小得多，但每一份都要扫到。固定状态不按位置保存历史，每一步只读写同一块状态。图中份数不等于实测 HBM 读取次数。</title>
+  <defs></defs>
+  <rect x="180" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="199" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="218" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="237" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="293" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="312" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="331" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="350" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="369" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="388" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="407" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="426" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="482" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="501" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="520" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="539" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="558" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="577" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="596" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="615" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="634" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="653" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="672" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="691" y="40" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="180" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="199" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="218" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="237" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="170" y="128.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">索引器打分</text>
+  <rect x="293" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="312" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="331" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="350" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="369" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="388" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="407" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="426" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="482" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="501" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="520" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="539" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="558" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="577" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="596" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="615" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="634" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="653" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="672" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="691" y="120" width="16" height="8" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="180" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="199" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="218" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="237" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="170" y="159.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">主注意力</text>
+  <rect x="293" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="312" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="331" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="350" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="369" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="388" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="407" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="426" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="482" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="501" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="520" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="539" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="558" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="577" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="596" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="615" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="634" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="653" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="672" y="142" width="16" height="26" rx="4" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.3" stroke-dasharray="3 3"/>
+  <rect x="691" y="142" width="16" height="26" rx="4" fill="var(--color-kv-soft, #e8edff)" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <rect x="192" y="206" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="208" y="206" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="224" y="206" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="192" y="222" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="208" y="222" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="224" y="222" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="192" y="238" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="208" y="238" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="224" y="238" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <path d="M208 206v48M224 206v48M192 222h48M192 238h48" stroke="var(--color-control, #66716d)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="192" y="206" width="48" height="48" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="216" y="276" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">历史 4 份</text>
+  <rect x="343" y="206" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="359" y="206" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="375" y="206" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="343" y="222" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="359" y="222" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="375" y="222" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="343" y="238" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="359" y="238" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="375" y="238" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <path d="M359 206v48M375 206v48M343 222h48M343 238h48" stroke="var(--color-control, #66716d)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="343" y="206" width="48" height="48" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="367" y="276" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">历史 8 份</text>
+  <rect x="570" y="206" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="586" y="206" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="602" y="206" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="570" y="222" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="586" y="222" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="602" y="222" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="570" y="238" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="586" y="238" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <rect x="602" y="238" width="16" height="16" fill="var(--color-control-soft, #f1efe8)"/>
+  <path d="M586 206v48M602 206v48M570 222h48M570 238h48" stroke="var(--color-control, #66716d)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="570" y="206" width="48" height="48" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="594" y="276" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#4d5652" text-anchor="middle">历史 12 份</text>
+  <text x="735" y="22" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">历史变长时</text>
+  <text x="20" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">密集注意力</text>
+  <text x="735" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">读的份数跟着增长</text>
+  <text x="20" y="106" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">内容选取稀疏</text>
+  <text x="735" y="129" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)">打分仍跟着增长</text>
+  <text x="735" y="160" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">读到预算就封顶</text>
+  <text x="20" y="232" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">固定状态（线性）</text>
+  <text x="735" y="232" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">始终是同一块</text>
+</svg>

@@ -1,0 +1,12 @@
+mode: native-svg
+id: rfork-lifecycle
+caption: >-
+  RFork 会话八状态可循环状态机与传完后的双线并行时序：左栏列出全部八个会话状态（已建立、已登记、已借租约、已传完、就绪、服务中、已收尾，以及正常过渡与清理中枢「待清理」），说明登记显存、读权重与停服都会正常经过「待清理」并在注销成功后回到「已建立」；右栏对照权重传完后的两条并行生命线——启动主线程绝不等网络归还，先登记「延期挂牌」并立刻交回模型，后台还租约线程按「已归还」「暂态可重试（3 次快试转 ≥60 秒慢试）」「永久拒绝」决定何时补办挂牌当源。
+size: [1160, 700]
+pins:
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/types.py#L14-L81
+    symbols: [RForkLifecycleState, INITIALIZED, REGISTERED, LEASED, TRANSFERRED, READY, CLEANUP_REQUIRED, SERVING, FINALIZED, LeaseReleaseResult, DEFERRED]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/session.py#L40-L46
+    symbols: [LEASE_RELEASE_DEGRADED_RETRY_INTERVAL_SEC]
+  - source: vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/session.py#L490-L559
+    symbols: [start_seed_service, DEFERRED]

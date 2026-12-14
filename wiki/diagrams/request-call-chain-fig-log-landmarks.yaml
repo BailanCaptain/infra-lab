@@ -1,0 +1,14 @@
+mode: native-svg
+id: request-call-chain-fig-log-landmarks
+caption: >-
+  跨进程日志地标、异常反向回传链与三层超时作用域：上半用四条进程泳道标出正向通道（ZMQ / 共享内存 / DP-EP）与红线反向异常冒泡（WorkerProc → EngineCore → EngineDeadError）；中段按阶段区分 HCCL_CONNECT_TIMEOUT、VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS 与 HCCL_EXEC_TIMEOUT 三层超时；底部标出 v0.30.0（默认 MRV1）与 v0.32.0rc+ / v0.34.0+（MRV2）在第 3–5 站的文件入口。
+size: [900, 540]
+pins:
+  - source: vllm@ced6857a:vllm/v1/engine/core.py#L589-L640
+    symbols: [step, step_with_batch_queue]
+  - source: vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L375-L448
+    symbols: [collective_rpc]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L498-L518
+    symbols: [init_device]
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L682-L710
+    symbols: [_make_model_runner, MMEncoderModelRunner]

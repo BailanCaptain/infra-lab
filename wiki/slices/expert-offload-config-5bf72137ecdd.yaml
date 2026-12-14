@@ -1,0 +1,38 @@
+pageId: expert-offload-config-5bf72137ecdd
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  v0.30.0 与 v0.32.0rc 尚未引入 `expert_offload_config`；v0.34.0 起新增只读配置类 `ExpertOffloadConfig`（含 `enabled`、`num_device_experts`、`protected_positions`、`suffix_experts` 四键）与全量单卡 950 组合校验，main 保持一致。
+matrix:
+  - aspect: 字段定义与四子键
+    cells:
+      releases/v0.30.0: "无此字段（标准环境拒收未知键）[C1]"
+      releases/v0.32.0rc: "无此字段（标准环境拒收未知键）[C2]"
+      releases/v0.34.0: "`AscendConfig.expert_offload_config: ExpertOffloadConfig` (`#L749`)，冻结配置类含 `enabled=False`、`num_device_experts`、`protected_positions`、`suffix_experts` 四键 [C3]"
+      main: "同 `v0.34.0`（行号随新字段移至 `#L767`）[C5]"
+  - aspect: 硬件、并行与图模式校验
+    cells:
+      releases/v0.30.0: "—"
+      releases/v0.32.0rc: "—"
+      releases/v0.34.0: "`validate_expert_offload_config` 强制 Ascend 950、全单卡并行（`TP=DP=PP=PCP=DCP=1`）、禁 EP/EPLB/DBO/LoRA/PD/休眠/RL，非 eager 限 `mode=NONE` + `FULL_DECODE_ONLY` [C4]"
+      main: "同 `v0.34.0`，保持完全一致的前置校验与 DSpark/GLM-MTP 白名单 [C6]"
+notes: |
+  ### 升级关注点
+  - `expert_offload_config` 自 `v0.34.0` 起可用，且仅限 Ascend 950（A5）单卡部署；在 `v0.30.0`、`v0.32.0rc` 或 Atlas A2/A3 上传入会在启动期直接报错。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L625"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L600-L645"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L493-L510"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L14-L142"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L508-L525"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L14-L142"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

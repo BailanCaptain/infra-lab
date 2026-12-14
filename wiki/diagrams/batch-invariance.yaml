@@ -1,0 +1,10 @@
+mode: native-svg
+id: batch-invariance
+caption: >-
+  批不变性（Batch Invariance）原理与受支持路径示意：同一条请求（输入、权重、temp=0 不变）单独运行与混批运行时，若底层实现随批形状切换 K 维归约分组（如分段小计合并 vs 顺序累加），浮点舍入差异可能翻转相近候选排序导致回答分叉；开启 VLLM_BATCH_INVARIANT=1 且 AscendC 批不变算子库或 Triton 可用时，通过环境覆写、独立自定义融合核门控与批不变算子注册抑制批形状干扰（选核与末位数值仅作示意，不等于所有混合模型均逐位一致）。
+size: [900, 500]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/batch_invariant.py#L68-L189'
+    symbols: [enable_batch_invariant_mode, override_envs_for_invariance, init_batch_invariance]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L544-L590'
+    symbols: [enable_custom_op, VLLM_BATCH_INVARIANT]

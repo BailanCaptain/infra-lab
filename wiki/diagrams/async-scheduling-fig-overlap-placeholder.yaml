@@ -1,0 +1,18 @@
+mode: native-svg
+id: async-scheduling-fig-overlap-placeholder
+caption: >-
+  Async scheduling 三轨硬件比例甘特与输出占位闭环：上方对照同步串行（3 步 13 格，跨步反复空等气泡），下方展开异步三轨重叠（Host CPU 调度、NPU 计算流、D2H 拷贝流，3 步压缩至 11 格）：CPU 在 NPU 算第 k 步时提前排第 k+1 步并记入 num_output_placeholders（候选槽填 -1），Worker 在卡内就地把上步采样真值抄进下步输入，结果经拷贝流异步回传后按「先扣被拒、再扣实收」销账。
+size: [1160, 412]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/core/sched/async_scheduler.py#L10-L70'
+    symbols:
+      - AsyncScheduler
+      - _update_after_schedule
+      - _update_request_with_output
+      - num_output_placeholders
+      - _spec_token_placeholders
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1386-L1407'
+    symbols:
+      - profiling_chunk_config
+      - ProfilingChunkAsyncScheduler
+      - batch_job_sched_config

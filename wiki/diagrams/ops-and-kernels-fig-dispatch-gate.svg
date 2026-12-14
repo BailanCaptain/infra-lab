@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="三道独立算子关卡流程图：OOT 换类、CustomOp 绑方法、运行期扩展门控与 A5 版本反转" font-family="var(--font-sans)">
+  <title>三道独立关卡（换类 / 绑方法 / 加载 C++ 扩展）与 A5 / 310P 硬件能力门控</title>
+  <desc>Three-stage decision flowchart separating OOT class replacement, CustomOp forward binding (bypassed by PluggableLayer), and runtime enable_custom_op gate, plus v0.30.0 vs main flip for Ascend 950(A5)</desc>
+  <defs>
+    <marker id="ok-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
+    </marker>
+    <marker id="ok-arr-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="ok-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#b54237"/>
+    </marker>
+    <marker id="ok-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">① 三道彼此独立的关卡：换 Python 类 ≠ 选前向方法 ≠ 加载 C++ 扩展</text>
+  <text x="884" y="28" text-anchor="end" font-size="13.5" fill="#66716d">启动注册一次，构造期定死前向属性</text>
+
+  <!-- Gate 1: __new__ OOT Replacement -->
+  <rect x="16" y="54" width="234" height="122" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <circle cx="38" cy="78" r="12" fill="#087f73"/>
+  <text x="38" y="83" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">1</text>
+  <text x="58" y="83" font-size="14.5" font-weight="700" fill="#065f56">OOT 换类（__new__）</text>
+  <text x="28" y="110" font-size="13.5" fill="#17211f">查 register_ascend_customop</text>
+  <text x="28" y="133" font-size="13.5" font-family="var(--font-mono)" fill="#065f56">RMSNorm → AscendRMSNorm</text>
+  <text x="28" y="158" font-size="13.5" fill="#7a3a6a">310P 能力位 → _310p 兼容子类</text>
+
+  <!-- Branch from Gate 1: PluggableLayer bypasses Gate 2! -->
+  <path d="M 133 178 L 133 218 L 620 218 L 620 178" fill="none" stroke="#9a4b86" stroke-width="1.6" stroke-dasharray="5 3" marker-end="url(#ok-arr-plum)"/>
+  <rect x="218" y="204" width="332" height="28" rx="14" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="384" y="223" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">PluggableLayer（MoERunner/Linear）绕过第 2 关</text>
+
+  <!-- Arrow Gate 1 -> Gate 2 -->
+  <line x1="252" y1="115" x2="294" y2="115" stroke="#087f73" stroke-width="1.8" marker-end="url(#ok-arr-teal)"/>
+
+  <!-- Gate 2: __init__ Method Binding -->
+  <rect x="298" y="54" width="244" height="122" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <circle cx="320" cy="78" r="12" fill="#4c65b6"/>
+  <text x="320" y="83" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">2</text>
+  <text x="340" y="83" font-size="14.5" font-weight="700" fill="#3a4f93">绑前向（__init__）</text>
+  <text x="310" y="110" font-size="13.5" fill="#17211f">CustomOp 查 custom_ops 列表</text>
+  <text x="310" y="133" font-size="13.5" fill="#065f56">启用（默认 AUTO→all）→ oot</text>
+  <text x="310" y="158" font-size="13.5" fill="#8f3229">禁用 → forward_native（入 IR）</text>
+
+  <!-- Arrow Gate 2 -> Gate 3 -->
+  <line x1="544" y1="115" x2="586" y2="115" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#ok-arr-indigo)"/>
+
+  <!-- Gate 3: Runtime enable_custom_op() -->
+  <rect x="590" y="54" width="294" height="122" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <circle cx="612" cy="78" r="12" fill="#c78300"/>
+  <text x="612" y="83" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">3</text>
+  <text x="632" y="83" font-size="14.5" font-weight="700" fill="#936300">C++ 扩展门控（惰性加载）</text>
+  <text x="602" y="110" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">enable_custom_op()?</text>
+  <text x="602" y="133" font-size="13.5" fill="#065f56">✓ 开 → 加载 vllm_ascend_C</text>
+  <text x="602" y="158" font-size="13.5" fill="#8f3229">✗ 关 → 批不变 / 缺 RUNTIME_OPS</text>
+
+  <!-- Downward Outcomes from Gate 3 -->
+  <path d="M 737 178 L 737 254" fill="none" stroke="#b54237" stroke-width="1.7" marker-end="url(#ok-arr-red)"/>
+  <rect x="556" y="258" width="328" height="80" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="720" y="282" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">扩展不可用时的两条后果（因层而异）</text>
+  <text x="720" y="305" text-anchor="middle" font-size="13.5" fill="#4d5652">部分算子退 torch_npu；</text>
+  <text x="720" y="326" text-anchor="middle" font-size="13.5" fill="#4d5652">线性注意力 prefill 等无回退直接抛错</text>
+
+  <!-- Note on left below PluggableLayer -->
+  <rect x="16" y="258" width="522" height="80" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="30" y="282" font-size="14" font-weight="700" fill="#17211f">排障提醒：名字区分大小写，且 OOT 登记可改写 name</text>
+  <text x="30" y="305" font-size="13.5" fill="#4d5652">如上游 rms_norm 经 Ascend 登记为 RMSNorm；</text>
+  <text x="30" y="326" font-size="13.5" fill="#4d5652">量化方法与模型硬编码不走 custom_ops</text>
+
+  <g transform="translate(0, 20)">
+  <!-- Divider -->
+  <line x1="16" y1="338" x2="884" y2="338" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- Section 2: Version Flip Matrix for A5 & AscendRMSNorm Residual -->
+  <text x="16" y="366" font-size="16" font-weight="700" fill="#17211f">② 版本反转焦点：Ascend 950（A5）扩展能力与 AscendRMSNorm 残差回退</text>
+
+  <!-- Comparison Table Cards -->
+  <rect x="16" y="384" width="424" height="120" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <rect x="28" y="396" width="184" height="28" rx="4" fill="#b54237"/>
+  <text x="120" y="415" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">v0.30.0 / v0.32.0rc</text>
+  <text x="224" y="415" font-size="13.5" font-weight="700" fill="#8f3229">A5 扩展关闭 · 无残差回退</text>
+  <text x="28" y="448" font-size="13.5" fill="#17211f"><tspan font-weight="700">A5 档案：</tspan>不含 RUNTIME_CUSTOM_OPS → 返回 False</text>
+  <text x="28" y="472" font-size="13.5" fill="#17211f"><tspan font-weight="700">残差 RMSNorm：</tspan>直调 npu_add_rms_norm_bias</text>
+  <text x="28" y="494" font-size="13.5" fill="#8f3229">（此两版未保留 torch_npu.npu_add_rms_norm 回退）</text>
+
+  <rect x="460" y="384" width="424" height="120" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="472" y="396" width="166" height="28" rx="4" fill="#087f73"/>
+  <text x="555" y="415" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">v0.34.0 / main</text>
+  <text x="650" y="415" font-size="13.5" font-weight="700" fill="#065f56">A5 恢复能力 · 回退恢复</text>
+  <text x="472" y="448" font-size="13.5" fill="#17211f"><tspan font-weight="700">A5 档案：</tspan>hardware_profile 补回 RUNTIME_CUSTOM_OPS</text>
+  <text x="472" y="472" font-size="13.5" fill="#17211f"><tspan font-weight="700">残差 RMSNorm：</tspan>恢复 if enable_custom_op() 分支</text>
+  <text x="472" y="494" font-size="13.5" fill="#065f56">（关扩展如批不变时，退回 npu_add_rms_norm + bias）</text>
+  </g>
+</svg>

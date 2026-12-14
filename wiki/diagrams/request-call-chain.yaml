@@ -1,0 +1,24 @@
+mode: native-svg
+id: request-call-chain
+caption: >-
+  一条请求的跨进程架构蓝图（v0.30.0 主基线）：API Server 进程负责第 1 站分词入队与第 7 站常驻输出队列反分词；EngineCore 进程负责第 2 站调度排步、第 6 站结果更新与常驻请求队列/块号账本；NPUWorker 进程（多卡每卡 1 进程，单卡 uni 同住 EngineCore 内直调）负责第 3–5 站并持有权重、物理 KV 块池、持久批次与 ExecuteModelState 单槽。实线为按序传递请求与结果的 ZMQ/共享内存通道，虚线为多 DP 叠 MoE EP 时的 gloo 步宽对齐与 HCCL 卡间张量交换，空闲 DP1 组每步通过 _dummy_run 陪跑；底部横切展示插件六大接入口、uni vs mp 对比、跨进程崩溃冒泡链与三层超时边界。
+size: [1160, 744]
+pins:
+  - source: 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/serving.py#L242-L340'
+    symbols: [create_chat_completion]
+  - source: 'vllm@ced6857a:vllm/v1/engine/core_client.py#L590-L650'
+    symbols: [ROUTER, PULL]
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L589-L640'
+    symbols: [step, step_with_batch_queue]
+  - source: 'vllm@ced6857a:vllm/v1/engine/core.py#L1996-L2220'
+    symbols: [DPEngineCoreProc, execute_dummy_batch]
+  - source: 'vllm@ced6857a:vllm/v1/executor/multiproc_executor.py#L1025-L1070'
+    symbols: [worker_busy_loop, rpc_broadcast_mq]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L774-L853'
+    symbols: [execute_model, sample_tokens]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L350-L370'
+    symbols: [ExecuteModelState]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L820-L845'
+    symbols: [_sync_metadata_across_dp]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3920-L3945'
+    symbols: [_dummy_run]

@@ -1,0 +1,14 @@
+mode: native-svg
+id: ascend-patch-system-fig-lifecycle
+caption: >-
+  vllm-ascend 四层补丁筛选漏斗与三层进程去重护栏：上半以渐收漏斗呈现「目录文件（v0.30.0 为 65 个，v0.34.0/main 瘦身至 53 个）→ 条件导入（硬件能力表/Triton/EPLB）→ 源模块与 from-import 副本双改写 → 实际调用」四级过滤，右侧标出导入后仍空转或被绕行的常见出口；下半画出三层进程内去重标记与平台钩子绕过第二层由 sys.modules 兜底的路径。
+size: [900, 560]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/__init__.py#L17-L62'
+    symbols: [patch_use_v2_model_runner, patch_engine_core, STANDARD_MAMBA_PATCH]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/patch/worker/__init__.py#L18-L85'
+    symbols: [HAS_TRITON, STANDARD_WORKER_PATCHES, patch_distributed, patch_rejection_sampler]
+  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L14-L50'
+    symbols: [patch_kv_cache_admission, STANDARD_MAMBA_PATCH]
+  - source: 'vllm-ascend@7f89bbb5:vllm_ascend/patch/worker/__init__.py#L16-L70'
+    symbols: [HAS_TRITON, patch_ascend_ops, patch_triton, STANDARD_WORKER_PATCHES]

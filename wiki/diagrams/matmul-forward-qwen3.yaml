@@ -1,0 +1,35 @@
+layout: figure
+id: matmul-forward-qwen3
+caption: 标准模型单层前馈投影路径（Qwen3-8B 稠密 MLP 与 Qwen3-30B-A3B 稀疏 MoE 对照）：稠密层先列切合并 gate/up、本地完成 SwiGLU，再行切 down 并做一次 All-Reduce 回到残差流（默认关闭序列并行）。
+size: [860, 680]
+items:
+  - { at: [200, 24], size: [460, 58], text: "单层入口 · 注意力输出与归一化", sub: "Q/K/V/O 投影后经 post_attention_layernorm 输出 [T, H]", tone: control, style: plain }
+  - { at: [44, 152], size: [410, 66], text: "稠密 MLP · 合并 gate_up_proj（按列切）", sub: "1 次矩阵乘输出 [T, 24576/TP]（含 gate 与 up）", tone: weight }
+  - { at: [44, 266], size: [410, 66], text: "非线性门控 · SiluAndMul（SwiGLU）", sub: "本地逐元素算 SiLU(gate) × up → [T, 12288/TP]", tone: token }
+  - { at: [44, 380], size: [410, 66], text: "down_proj（按行切）→ All-Reduce", sub: "本卡算出部分和 [T, 4096] → TP 组内逐格相加", tone: comm }
+  - { at: [496, 152], size: [324, 108], text: "稀疏 MoE 分支（Qwen3-30B-A3B）", sub: "每 token 选 8/128 专家计算并加权合并", tone: weight, style: plain }
+  - { at: [200, 504], size: [460, 60], text: "残差相加 → 交下一层或出口 lm_head", sub: "层间隐藏宽度保持 [T, H]，末层再投影到词表分数", tone: token }
+  - { at: [200, 600], size: [460, 48], text: "全部层完成 → 采样输出下一个 token", tone: control, style: plain }
+links:
+  - { from: [430, 82], via: [[430, 112], [249, 112]], to: [249, 152] }
+  - { from: [430, 82], via: [[430, 112], [658, 112]], to: [658, 152] }
+  - { from: [249, 218], to: [249, 266], tone: token }
+  - { from: [249, 332], to: [249, 380], tone: token }
+  - { from: [249, 446], via: [[249, 476], [430, 476]], to: [430, 504], tone: token }
+  - { from: [658, 260], via: [[658, 476], [430, 476]], to: [430, 504], tone: token }
+  - { from: [430, 564], to: [430, 600] }
+texts:
+  - { at: [235, 138], text: "稠密模型（Qwen3-8B）", note: true, anchor: end }
+  - { at: [644, 138], text: "稀疏 MoE（Qwen3-30B-A3B）", note: true, anchor: end }
+  - { at: [556, 340], text: "按模型架构二选一", strong: true, anchor: middle }
+pins:
+  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen2.py#L81-L116'
+    symbols: [Qwen2MLP, gate_up_proj, act_fn, down_proj]
+  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3.py#L173-L250'
+    symbols: [Qwen3DecoderLayer, post_attention_layernorm, mlp]
+  - source: 'vllm@ced6857a:vllm/model_executor/layers/activation.py#L116-L155'
+    symbols: [SiluAndMul, forward_native]
+  - source: 'vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L130-L220'
+    symbols: [Qwen3MoeSparseMoeBlock, FusedMoEFactory]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L305-L375'
+    symbols: [AscendRowParallelLinear, reduce_results]

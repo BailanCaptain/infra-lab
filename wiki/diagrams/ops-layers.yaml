@@ -1,0 +1,37 @@
+layout: figure
+id: ops-layers
+caption: 模型里的一次运算逐层下沉（以 Qwen3 的 RMSNorm / QKV / FlashAttention / PA / RoPE / SwiGLU 及可选 MoE 为例）：先在框架层替换为 AscendRMSNorm / SiluAndMul 等昇腾实现，再路由到 torch_npu（npu_rms_norm / npu_rotary_mul / FIA）或自定义 C++ / Triton 扩展算子，最终由 CANN（ACLNN / ATB）完成 Tiling 并在设备上启动 AI Core（Cube / Vector）核函数
+size: [900, 496]
+items:
+  - { at: [300, 18], size: [380, 56], text: 模型层里的一次运算, sub: 归一化 / 注意力投影 / 门控激活（含稀疏专家）, tone: weight, depth: 2 }
+  - { at: [110, 110], size: [240, 62], text: 框架自定义算子替换表, sub: 昇腾归一化 / 门控激活替换, tone: control }
+  - { at: [370, 110], size: [240, 62], text: 线性与专家量化方法, sub: 投影矩阵 / 门控激活 / 稀疏专家, tone: control }
+  - { at: [630, 110], size: [240, 62], text: 注意力后端与位置编码, sub: 闪存与分页注意力 / 旋转位置编码, tone: control }
+  - { at: [110, 206], size: [370, 62], text: 随框架发布的设备算子, sub: 昇腾归一化 / 旋转位置乘 / 融合注意力, tone: token }
+  - { at: [500, 206], size: [370, 62], text: 仓库编译扩展与融合算子, sub: 自定义扩展 / 编译核 / 专家通信融合, tone: kv }
+  - { at: [230, 302], size: [520, 56], text: 底层算子运行库（单算子库 / 加速库）, sub: 选切分策略、排流任务、下发硬件, tone: comm }
+  - { at: [350, 388], size: [280, 62], text: 昇腾设备上的核函数, sub: 计算核心（矩阵单元 / 向量单元）, tone: ink, depth: 2 }
+links:
+  - { from: [490, 74], to: [230, 110], via: [[490, 92], [230, 92]], tone: control }
+  - { from: [490, 74], to: [490, 110], tone: control }
+  - { from: [490, 74], to: [750, 110], via: [[490, 92], [750, 92]], tone: control }
+  - { from: [230, 172], to: [295, 206], via: [[230, 190], [295, 190]], tone: token }
+  - { from: [490, 172], to: [295, 206], via: [[490, 190], [295, 190]], tone: token }
+  - { from: [490, 172], to: [685, 206], via: [[490, 190], [685, 190]], tone: kv }
+  - { from: [750, 172], to: [295, 206], via: [[750, 190], [295, 190]], tone: token }
+  - { from: [750, 172], to: [685, 206], via: [[750, 190], [685, 190]], tone: kv }
+  - { from: [295, 268], to: [420, 302], via: [[295, 285], [420, 285]], tone: comm }
+  - { from: [685, 268], to: [560, 302], via: [[685, 285], [560, 285]], tone: comm }
+  - { from: [490, 358], to: [490, 374], tone: ink }
+texts:
+  - { at: [0, 50], text: 模型 }
+  - { at: [0, 146], text: 换实现 }
+  - { at: [0, 242], text: 算子 }
+  - { at: [0, 336], text: 运行库 }
+  - { at: [0, 424], text: 硬件 }
+  - { at: [110, 482], text: 上面三条分派路径统一汇入两类设备算子入口, note: true }
+  - { at: [580, 482], text: Python 算子调用数不等于底层硬件核函数个数, note: true }
+pins:
+  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L47-L95', symbols: [AscendRMSNorm] }
+  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/activation.py#L35-L55', symbols: [AscendSiluAndMul] }
+  - { source: 'vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L257-L290', symbols: [AscendRotaryEmbedding] }

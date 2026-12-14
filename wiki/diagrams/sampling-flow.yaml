@@ -1,0 +1,19 @@
+id: sampling-flow
+mode: native-svg
+size: [900, 426]
+caption: 一台机器在一步里怎样完成采样（另一台机器同样如此，各管各的请求）。分数先在 8 张卡之间拼完整；相同采样实现、随机流和取数顺序使各卡选择一致，只有 0 号卡交回引擎。停止判断在引擎进程的 CPU 上做。R1 的提示词为 4 个 token（示意）。
+pins:
+  - source: vllm@0fc695fc:vllm/v1/worker/gpu_model_runner.py#L2730-L2809
+    symbols: [logits_indices, bonus_logits_indices]
+  - source: vllm-ascend@db701c1f:vllm_ascend/worker/model_runner_v1.py#L2585-L2610
+    symbols: [_sample, sampler, rejection_sampler]
+  - source: vllm-ascend@db701c1f:vllm_ascend/worker/worker.py#L498-L499
+    symbols: [set_random_seed]
+  - source: vllm-ascend@db701c1f:vllm_ascend/sample/sampler.py#L20-L43
+    symbols: [exponential_, argmax]
+  - source: vllm@0fc695fc:vllm/v1/executor/multiproc_executor.py#L495-L509
+    symbols: [_get_output_rank, tensor_parallel_size]
+  - source: vllm-ascend@db701c1f:vllm_ascend/spec_decode/llm_base_proposer.py#L1290-L1299
+    symbols: [argmax]
+  - source: vllm@0fc695fc:vllm/v1/core/sched/utils.py#L94-L117
+    symbols: [check_stop, FINISHED_STOPPED, FINISHED_LENGTH_CAPPED]

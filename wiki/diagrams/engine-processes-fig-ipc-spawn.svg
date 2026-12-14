@@ -1,0 +1,205 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 712" width="1160" height="712" role="img" aria-label="vLLM V1 跨进程通信拓扑（进程间消息 / 共享内存 / 卡间集合通信）与复刻对比新建进程地址空间隔离时间轴" font-family="var(--font-sans)">
+  <title>跨进程通信拓扑（进程间消息 / 共享内存 / 集合通信）与复刻对比新建进程隔离时间轴</title>
+  <desc>上半绘制多 API 前端（--headless 不启动）经 64B 槽位对齐的 SharedAdmissionStats 与 ZMQ IPC/TCP 接入 EngineCore（SchedulerOutput, patch_engine_core, init_ascend_config），经 mp MultiprocExecutor 的 rpc_broadcast_mq (SHM) 广播至 1:1 绑定 Ascend NPU (davinci 0..k) 的 NPUWorker 并通过 HCCL Ring/Mesh 直连（对比 uni / UniProc 进程内直调）；下半以 t0→t3 时间轴对比 fork 的 Y 形 COW 分叉与 spawn（CLI 默认，受 CUDA/XPU/Ray Actor/--numa-bind/WSL 触发）的空屋逐进程补丁装配（NPUWorker.__init__, adapt_patch + init_ascend_config）；底部标注 MRV1 动态 EPLB（DYNAMIC_EPLB 需置 daemon=False）与 MRV2 的 AscendEPLBController。</desc>
+  <defs>
+    <marker id="ep-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#087f73"/></marker>
+    <marker id="ep-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#4c65b6"/></marker>
+    <marker id="ep-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#9a4b86"/></marker>
+    <marker id="ep-arr-p-bi" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0 1.5L8.5 5L0 8.5z" fill="#9a4b86"/></marker>
+    <marker id="ep-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#66716d"/></marker>
+    <marker id="ep-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 1.5L8.5 5L0 8.5z" fill="#b54237"/></marker>
+  </defs>
+
+  <!-- ZONE 1: Header + Semantic Legend -->
+  <text x="16" y="27" font-size="16.5" font-weight="700" fill="#17211f">① 跨进程通信与设备拓扑：进程间消息 · 共享内存广播 · 卡间直连</text>
+  <text x="1144" y="27" text-anchor="end" font-size="12.5" fill="#66716d">客户端模式切前端与引擎 · 执行器切引擎与工作进程</text>
+
+  <rect x="16" y="38" width="1128" height="28" rx="6" fill="#f7f5ee" stroke="#d8d8cf" stroke-width="1"/>
+  <line x1="28" y1="52" x2="58" y2="52" stroke="#087f73" stroke-width="2" marker-end="url(#ep-arr-t)"/>
+  <text x="66" y="56" font-size="12" fill="#065f56">跨进程请求/回流</text>
+  <line x1="176" y1="52" x2="206" y2="52" stroke="#4c65b6" stroke-width="2" marker-end="url(#ep-arr-i)"/>
+  <text x="214" y="56" font-size="12" fill="#3a4f93">共享内存广播（多进程）</text>
+  <line x1="354" y1="52" x2="386" y2="52" stroke="#9a4b86" stroke-width="2" marker-start="url(#ep-arr-p-bi)" marker-end="url(#ep-arr-p-bi)"/>
+  <text x="394" y="56" font-size="12" fill="#7a3a6a">集合通信卡间直连</text>
+  <line x1="502" y1="52" x2="532" y2="52" stroke="#66716d" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ep-arr-g)"/>
+  <text x="540" y="56" font-size="12" fill="#4d5652">单进程内直调</text>
+  <line x1="654" y1="52" x2="684" y2="52" stroke="#b54237" stroke-width="2.2" marker-end="url(#ep-arr-r)"/>
+  <text x="692" y="56" font-size="12" fill="#8f3229">复刻写时复制分叉</text>
+  <line x1="854" y1="52" x2="884" y2="52" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#ep-arr-p)"/>
+  <text x="892" y="56" font-size="12" fill="#7a3a6a">新建空进程逐站重装补丁</text>
+
+  <!-- Left Process Domain: Multi-API Frontend -->
+  <rect x="16" y="78" width="268" height="218" rx="9" fill="#ddf4ef" fill-opacity="0.28" stroke="#087f73" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="28" y="98" font-size="12.5" font-weight="700" fill="#065f56">多接口前端进程组</text>
+
+  <rect x="28" y="108" width="102" height="36" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="79" y="131" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">前端 #0</text>
+  <text x="150" y="131" text-anchor="middle" font-size="14" font-weight="700" fill="#66716d">…</text>
+  <rect x="170" y="108" width="102" height="36" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="221" y="131" text-anchor="middle" font-size="13.5" font-weight="700" fill="#4d5652">前端 #k</text>
+
+  <line x1="79" y1="144" x2="79" y2="174" stroke="#087f73" stroke-width="1.4"/>
+  <line x1="221" y1="144" x2="221" y2="174" stroke="#087f73" stroke-width="1.4" stroke-dasharray="3 2"/>
+
+  <rect x="28" y="176" width="244" height="34" rx="5" fill="#ece9df" stroke="#087f73" stroke-width="1.3"/>
+  <line x1="109" y1="176" x2="109" y2="210" stroke="#087f73" stroke-width="1.1" stroke-dasharray="3 2"/>
+  <line x1="191" y1="176" x2="191" y2="210" stroke="#087f73" stroke-width="1.1" stroke-dasharray="3 2"/>
+  <text x="68" y="198" text-anchor="middle" font-size="12" fill="#065f56">槽 0</text>
+  <text x="150" y="198" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#4d5652">64B</text>
+  <text x="232" y="198" text-anchor="middle" font-size="12" fill="#065f56">槽 k</text>
+
+  <text x="150" y="232" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">共享准入统计区</text>
+  <text x="150" y="252" text-anchor="middle" font-size="12.5" fill="#4d5652">64B 槽位对齐 · 汇总全局在途</text>
+  <text x="150" y="279" text-anchor="middle" font-size="12.5" fill="#66716d">无头节点不启动前端</text>
+
+  <!-- ZMQ Bidirectional IPC/TCP -->
+  <line x1="286" y1="120" x2="386" y2="120" stroke="#087f73" stroke-width="2" marker-end="url(#ep-arr-t)"/>
+  <line x1="390" y1="158" x2="290" y2="158" stroke="#087f73" stroke-width="2" marker-end="url(#ep-arr-t)"/>
+  <rect x="302" y="96" width="70" height="19" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="337" y="110" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">消息通道</text>
+  <rect x="298" y="166" width="78" height="19" rx="4" fill="#ffffff" stroke="#087f73" stroke-width="1.1"/>
+  <text x="337" y="180" text-anchor="middle" font-size="12" fill="#065f56">本机/跨机</text>
+
+  <!-- Center Process Domain: EngineCore -->
+  <rect x="394" y="78" width="276" height="202" rx="9" fill="#fffaf0" stroke="#c78300" stroke-width="1.6"/>
+  <path d="M394 87 A9 9 0 0 1 403 78 H661 A9 9 0 0 1 670 87 V110 H394 Z" fill="#fff4cf"/>
+  <line x1="394" y1="110" x2="670" y2="110" stroke="#c78300" stroke-width="1.2"/>
+  <text x="532" y="99" text-anchor="middle" font-size="14.5" font-weight="700" fill="#936300">引擎核心进程</text>
+
+  <text x="532" y="132" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">双后台收发线程 + 主忙循环</text>
+  <text x="532" y="151" text-anchor="middle" font-size="12.5" fill="#4d5652">编解码与模型前向并行重叠</text>
+  <line x1="410" y1="163" x2="654" y2="163" stroke="#e6d3a3" stroke-width="1"/>
+
+  <text x="532" y="184" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">调度账本 + 键值块号池</text>
+  <text x="532" y="203" text-anchor="middle" font-size="12.5" fill="#4d5652">每步下发差量调度清单</text>
+  <line x1="410" y1="215" x2="654" y2="215" stroke="#e6d3a3" stroke-width="1"/>
+
+  <text x="532" y="236" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">引擎核心入口补丁</text>
+  <text x="532" y="256" text-anchor="middle" font-size="12.5" fill="#4d5652">入口提前初始化昇腾配置</text>
+  <text x="532" y="298" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">内持执行器分流多进程 / 单进程</text>
+
+  <!-- Executor Branch: mp vs uni -->
+  <line x1="670" y1="98" x2="758" y2="98" stroke="#4c65b6" stroke-width="2.2" marker-end="url(#ep-arr-i)"/>
+  <text x="714" y="88" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">多进程</text>
+  <text x="714" y="116" text-anchor="middle" font-size="12" fill="#4d5652">&gt;1 卡</text>
+
+  <path d="M532 306 V327 H758" fill="none" stroke="#66716d" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#ep-arr-g)"/>
+  <text x="646" y="319" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4d5652">单进程（单卡默认）</text>
+
+  <!-- Right Side: Multiproc SHM + Workers + Ascend NPUs -->
+  <rect x="764" y="78" width="380" height="36" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="954" y="101" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">共享内存远程广播队列</text>
+
+  <line x1="824" y1="114" x2="824" y2="138" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#ep-arr-i)"/>
+  <line x1="954" y1="114" x2="954" y2="138" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#ep-arr-i)"/>
+  <line x1="1084" y1="114" x2="1084" y2="138" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#ep-arr-i)"/>
+
+  <rect x="768" y="142" width="112" height="34" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="824" y="164" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">工作进程 0</text>
+  <rect x="898" y="142" width="112" height="34" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="954" y="164" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">工作进程 1</text>
+  <rect x="1028" y="142" width="112" height="34" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="1084" y="164" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">工作进程 k</text>
+
+  <line x1="824" y1="176" x2="824" y2="204" stroke="#087f73" stroke-width="1.6"/>
+  <line x1="954" y1="176" x2="954" y2="204" stroke="#087f73" stroke-width="1.6"/>
+  <line x1="1084" y1="176" x2="1084" y2="204" stroke="#087f73" stroke-width="1.6"/>
+  <text x="842" y="195" font-size="12" fill="#065f56">1:1</text>
+  <text x="972" y="195" font-size="12" fill="#065f56">1:1</text>
+  <text x="1102" y="195" font-size="12" fill="#065f56">1:1</text>
+
+  <rect x="768" y="204" width="112" height="44" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="824" y="222" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">昇腾加速卡</text>
+  <text x="824" y="240" text-anchor="middle" font-size="12" fill="#17211f">0 号设备</text>
+
+  <rect x="898" y="204" width="112" height="44" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="954" y="222" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">昇腾加速卡</text>
+  <text x="954" y="240" text-anchor="middle" font-size="12" fill="#17211f">1 号设备</text>
+
+  <rect x="1028" y="204" width="112" height="44" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3" stroke-dasharray="4 2"/>
+  <text x="1084" y="222" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">昇腾加速卡</text>
+  <text x="1084" y="240" text-anchor="middle" font-size="12" fill="#17211f">k 号设备</text>
+
+  <!-- HCCL Ring / Mesh -->
+  <line x1="882" y1="226" x2="896" y2="226" stroke="#9a4b86" stroke-width="2.2"/>
+  <line x1="1012" y1="226" x2="1026" y2="226" stroke="#9a4b86" stroke-width="2.2"/>
+  <path d="M824 250 C824 276, 1084 276, 1084 250" fill="none" stroke="#9a4b86" stroke-width="2.2" marker-start="url(#ep-arr-p-bi)" marker-end="url(#ep-arr-p-bi)"/>
+  <text x="954" y="290" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">卡间集合通信环网 / 全互联（张量直连）</text>
+
+  <!-- Compact UniProc Fast Path -->
+  <rect x="764" y="308" width="380" height="36" rx="6" fill="#ece9df" stroke="#66716d" stroke-width="1.3" stroke-dasharray="4 3"/>
+  <text x="954" y="331" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">单进程执行器：工作单元住引擎内 · 函数直调无共享内存</text>
+
+  <!-- Divider -->
+  <line x1="16" y1="360" x2="1144" y2="360" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
+
+  <!-- ZONE 2: Horizontal Time Axis (t0 -> t3) fork Y-fork vs spawn Clean Track -->
+  <text x="16" y="388" font-size="16.5" font-weight="700" fill="#17211f">② 进程启动隔离时间轴（t0 → t3）：复刻写时复制分叉 vs 新建空屋装配</text>
+
+  <!-- Vertical time gridlines -->
+  <line x1="196" y1="420" x2="196" y2="660" stroke="#d8d8cf" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="434" y1="420" x2="434" y2="660" stroke="#d8d8cf" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="712" y1="420" x2="712" y2="660" stroke="#d8d8cf" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="992" y1="420" x2="992" y2="660" stroke="#d8d8cf" stroke-width="1" stroke-dasharray="3 3"/>
+
+  <!-- Horizontal Time Axis -->
+  <line x1="146" y1="420" x2="1136" y2="420" stroke="#66716d" stroke-width="1.6" marker-end="url(#ep-arr-g)"/>
+  <circle cx="196" cy="420" r="3.5" fill="#17211f"/>
+  <circle cx="434" cy="420" r="3.5" fill="#17211f"/>
+  <circle cx="712" cy="420" r="3.5" fill="#17211f"/>
+  <circle cx="992" cy="420" r="3.5" fill="#17211f"/>
+  <text x="196" y="409" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">t0 启动前</text>
+  <text x="434" y="409" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">t1 派生子进程</text>
+  <text x="712" y="409" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">t2 引擎核心入口</text>
+  <text x="992" y="409" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">t3 工作进程构造</text>
+
+  <!-- Track A: fork (Y-fork COW snapshot + divergence) -->
+  <text x="16" y="484" font-size="15" font-weight="700" fill="#8f3229">A. 复刻派生</text>
+  <text x="16" y="504" font-size="12.5" fill="#66716d">底层库默认</text>
+
+  <line x1="196" y1="486" x2="434" y2="486" stroke="#b54237" stroke-width="3"/>
+  <circle cx="196" cy="486" r="5.5" fill="#b54237"/>
+  <text x="315" y="473" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">全局补丁 ✓ · 配置 ✓</text>
+
+  <path d="M434 486 C486 456, 526 456, 1126 456" fill="none" stroke="#66716d" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#ep-arr-g)"/>
+  <path d="M434 486 C486 516, 526 516, 1126 516" fill="none" stroke="#b54237" stroke-width="2.6" marker-end="url(#ep-arr-r)"/>
+  <circle cx="434" cy="486" r="6" fill="#fff0e9" stroke="#b54237" stroke-width="2.2"/>
+  <text x="546" y="490" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">写时复制分叉</text>
+
+  <text x="830" y="447" text-anchor="middle" font-size="12.5" fill="#4d5652">父进程后续再改绑定 / 配置（子进程不可见）</text>
+
+  <circle cx="712" cy="516" r="5" fill="#b54237"/>
+  <text x="712" y="537" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">带齐快照 · 重复补丁跳过</text>
+
+  <circle cx="992" cy="516" r="5" fill="#b54237"/>
+  <text x="992" y="537" text-anchor="middle" font-size="12.5" fill="#4d5652">写时复制隔离 · 内存分家</text>
+
+  <!-- Forced spawn trigger strip -->
+  <rect x="146" y="550" width="998" height="28" rx="5" fill="#fff0e9" stroke="#d88c82" stroke-width="1.1"/>
+  <text x="160" y="569" font-size="12.5" fill="#8f3229"><tspan font-weight="700">上游强制切新建进程条件：</tspan>设备上下文已初始化 · 分布式角色 · 内存亲和绑定 · 子系统（昇腾靠命令行默认开启）</text>
+
+  <!-- Track B: spawn (fresh clean Python track) -->
+  <text x="16" y="630" font-size="15" font-weight="700" fill="#7a3a6a">B. 新建进程</text>
+  <text x="16" y="650" font-size="12.5" fill="#66716d">命令行默认</text>
+
+  <line x1="196" y1="632" x2="426" y2="632" stroke="#b8bcb5" stroke-width="1.8" stroke-dasharray="4 4"/>
+  <text x="315" y="620" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">✕ 不继承父内存</text>
+
+  <line x1="434" y1="632" x2="1126" y2="632" stroke="#9a4b86" stroke-width="2.8" marker-end="url(#ep-arr-p)"/>
+
+  <circle cx="434" cy="632" r="6" fill="#ffffff" stroke="#9a4b86" stroke-width="2.2"/>
+  <text x="434" y="613" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">全新空解释器</text>
+  <text x="434" y="655" text-anchor="middle" font-size="12.5" fill="#8f3229">补丁空 · 配置空</text>
+
+  <circle cx="712" cy="632" r="6" fill="#c78300" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="712" y="613" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">引擎核心通用插件 + 入口补丁</text>
+  <text x="712" y="655" text-anchor="middle" font-size="12.5" fill="#4d5652">重打全局补丁 · 建本进程配置</text>
+
+  <circle cx="992" cy="632" r="6" fill="#087f73" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="992" y="613" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">工作进程初始化</text>
+  <text x="992" y="655" text-anchor="middle" font-size="12" fill="#065f56">昇腾适配补丁 + 初始化昇腾配置</text>
+
+  <!-- Dynamic EPLB daemon=False strip -->
+  <rect x="146" y="672" width="998" height="28" rx="5" fill="#f7e7f2" stroke="#c998bd" stroke-width="1.1"/>
+  <text x="160" y="691" font-size="12.5" fill="#7a3a6a"><tspan font-weight="700">一代运行器动态专家负载均衡：</tspan>工作进程起子进程须关闭守护标记（动态负载均衡；二代运行器走内置均衡控制器）</text>
+</svg>

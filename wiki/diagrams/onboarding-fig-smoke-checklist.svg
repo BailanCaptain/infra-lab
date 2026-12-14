@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 476" width="900" height="476" role="img" aria-label="Qwen3-8B / Qwen3-30B-A3B 最小上线三步流水线" font-family="var(--font-sans)">
+  <title>Qwen3-8B / Qwen3-30B-A3B 最小上线三步流水线：宿主机与目录自检、三套启动模板对照与三接口冒烟闭环</title>
+  <desc>开放画布分三阶段展示最小上线验证：Step 1 查 npu-smi info 与目录 JSON（含 quant_model_description 走 ASCEND_QUANTIZATION_METHOD 及离线 VLLM_USE_MODELSCOPE）；Step 2 对照 A2/A3 单卡 8B（u=0.85 + FULL_DECODE_ONLY）、四卡 30B-A3B（TP4+EP+u=0.88+ascend）与 310P（float16 + cudagraph_capture_sizes + enable_npugraph_ex:false，内置 Qwen3 均无需 --trust-remote-code）；Step 3 用 /health、/v1/models 与 /v1/completions 完成冒烟闭环。</desc>
+  <defs>
+    <marker id="sc-arr-pipe" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#17211f"/>
+    </marker>
+  </defs>
+
+  <line x1="262" y1="14" x2="262" y2="462" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <line x1="667" y1="14" x2="667" y2="462" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="5 4"/>
+
+  <g role="group" aria-label="Step 1 宿主机与目录自检">
+    <circle cx="22" cy="26" r="12" fill="#4c65b6"/>
+    <text x="22" y="30.5" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">1</text>
+    <text x="42" y="32" font-family="var(--font-sans)" font-size="16" font-weight="700" fill="#17211f">宿主机与目录自检</text>
+
+    <rect x="10" y="52" width="242" height="178" rx="10" fill="#ffffff" stroke="#8a928f" stroke-width="1.4"/>
+    <text x="22" y="82" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">1. 认卡型与绑空闲卡</text>
+    <text x="22" y="112" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#4c65b6">$ npu-smi info</text>
+    <text x="22" y="140" font-family="var(--font-sans)" font-size="14" fill="#4d5652">确认 A2 / A3 / 310P / 950</text>
+    <text x="22" y="170" font-family="var(--font-mono)" font-size="13.5" font-weight="600" fill="#4d5652">ASCEND_RT_VISIBLE_DEVICES</text>
+    <text x="22" y="200" font-family="var(--font-sans)" font-size="13.5" fill="#66716d">单卡设 <tspan font-family="var(--font-mono)" font-weight="600">0</tspan> · 四卡设 <tspan font-family="var(--font-mono)" font-weight="600">0,1,2,3</tspan></text>
+
+    <rect x="10" y="244" width="242" height="216" rx="10" fill="#ffffff" stroke="#8a928f" stroke-width="1.4"/>
+    <text x="22" y="274" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">2. 读目录 JSON 配开关</text>
+    <text x="22" y="304" font-family="var(--font-sans)" font-size="14" fill="#4d5652">• 读 <tspan font-family="var(--font-mono)" font-weight="600">config.json</tspan> 确认架构</text>
+    <text x="22" y="334" font-family="var(--font-mono)" font-size="13.5" fill="#087f73">• quant_model_description</text>
+    <text x="22" y="362" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#087f73">  → --quantization ascend</text>
+    <text x="22" y="394" font-family="var(--font-sans)" font-size="14" fill="#b54237">• 310P 浮点必传 <tspan font-family="var(--font-mono)" font-weight="700">float16</tspan></text>
+    <text x="22" y="426" font-family="var(--font-mono)" font-size="13.5" fill="#4d5652">VLLM_USE_MODELSCOPE=True</text>
+  </g>
+
+  <path d="M 252 255 L 268 255" fill="none" stroke="#17211f" stroke-width="2" marker-end="url(#sc-arr-pipe)"/>
+
+  <g role="group" aria-label="Step 2 三套最小启动模板">
+    <circle cx="284" cy="26" r="12" fill="#4d5652"/>
+    <text x="284" y="30.5" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
+    <text x="304" y="32" font-family="var(--font-sans)" font-size="16" font-weight="700" fill="#17211f">三套启动模板 <tspan font-size="13.5" font-weight="600" fill="#087f73">(内置免 trust-remote-code)</tspan></text>
+
+    <rect x="272" y="52" width="384" height="126" rx="10" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+    <text x="286" y="80" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#3a4f93">模板 A · A2 / A3 单卡 Qwen3-8B</text>
+    <text x="286" y="109" font-family="var(--font-mono)" font-size="13.5" fill="#17211f">BF16 基线 · --gpu-memory-utilization 0.85</text>
+    <text x="286" y="136" font-family="var(--font-mono)" font-size="13.5" fill="#4d5652">expandable_segments:True · LOG=INFO</text>
+    <text x="286" y="162" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#4c65b6">cudagraph_mode: &quot;FULL_DECODE_ONLY&quot;</text>
+
+    <rect x="272" y="192" width="384" height="126" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+    <text x="286" y="220" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#065f56">模板 B · A2 / A3 四卡 Qwen3-30B-A3B</text>
+    <text x="286" y="249" font-family="var(--font-mono)" font-size="13.5" fill="#17211f">TP=4 + EP · --gpu-memory-utilization 0.88</text>
+    <text x="286" y="276" font-family="var(--font-mono)" font-size="13.5" fill="#17211f">--quantization ascend (ModelSlim W8A8)</text>
+    <text x="286" y="302" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#087f73">cudagraph_mode: &quot;FULL_DECODE_ONLY&quot;</text>
+
+    <rect x="272" y="332" width="384" height="128" rx="10" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+    <text x="286" y="360" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#8f3229">模板 C · 300I DUO (310P) 必改三项</text>
+    <text x="286" y="389" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#b54237">--dtype float16 + FULL_DECODE_ONLY</text>
+    <text x="286" y="416" font-family="var(--font-mono)" font-size="13.5" fill="#8f3229">cudagraph_capture_sizes: [1,2,4,8]</text>
+    <text x="286" y="443" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#8f3229">enable_npugraph_ex: false</text>
+  </g>
+
+  <path d="M 656 255 L 674 255" fill="none" stroke="#17211f" stroke-width="2" marker-end="url(#sc-arr-pipe)"/>
+
+  <g role="group" aria-label="Step 3 三接口冒烟闭环">
+    <circle cx="690" cy="26" r="12" fill="#087f73"/>
+    <text x="690" y="30.5" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">3</text>
+    <text x="710" y="32" font-family="var(--font-sans)" font-size="16" font-weight="700" fill="#17211f">三接口冒烟闭环</text>
+
+    <rect x="678" y="52" width="212" height="114" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+    <text x="690" y="82" font-family="var(--font-sans)" font-size="14.5" font-weight="700" fill="#065f56">等就绪日志再发请求：</text>
+    <text x="690" y="112" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#087f73">Application startup</text>
+    <text x="690" y="140" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#087f73">complete.</text>
+
+    <rect x="678" y="180" width="212" height="124" rx="10" fill="#ffffff" stroke="#8a928f" stroke-width="1.4"/>
+    <text x="690" y="210" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#17211f">探针 1 · 存活与模型名</text>
+    <text x="690" y="242" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#4c65b6">GET /health (200 OK)</text>
+    <text x="690" y="274" font-family="var(--font-mono)" font-size="13.5" font-weight="600" fill="#4d5652">GET /v1/models</text>
+
+    <rect x="678" y="318" width="212" height="142" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+    <text x="690" y="348" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#065f56">探针 2 · 核验真实吐字</text>
+    <text x="690" y="378" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#087f73">POST /v1/completions</text>
+    <text x="690" y="408" font-family="var(--font-mono)" font-size="13.5" fill="#4d5652">max_tokens:5, temp:0</text>
+    <text x="690" y="438" font-family="var(--font-sans)" font-size="14" font-weight="700" fill="#065f56">✓ 非空输出即四关全通</text>
+  </g>
+</svg>

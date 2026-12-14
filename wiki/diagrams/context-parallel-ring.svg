@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 650" width="880" height="650" role="img" aria-label="两卡 Ring Attention 示意。Q 始终留在原卡；A/B 是带有原始位置的 K/V 块，交换后继续更新同一查询的累计结果。Q₇ 在读完两块后才得到完整结果，其他查询各自使用因果掩码。">
+  <title>两卡 Ring Attention 示意。Q 始终留在原卡；A/B 是带有原始位置的 K/V 块，交换后继续更新同一查询的累计结果。Q₇ 在读完两块后才得到完整结果，其他查询各自使用因果掩码。</title>
+  <defs><marker id="context-parallel-ring-ah-kv" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-kv, #4c65b6)"/></marker><marker id="context-parallel-ring-ah-weight" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-weight, #c78300)"/></marker></defs>
+  <rect x="20" y="70" width="380" height="160" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">第 1 轮 · 卡 0 读取本地 A</text>
+  <rect x="480" y="70" width="380" height="160" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="496" y="58" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">第 1 轮 · 卡 1 读取本地 B</text>
+  <rect x="20" y="390" width="380" height="160" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="36" y="378" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">第 2 轮 · 卡 0 收到 B</text>
+  <rect x="480" y="390" width="380" height="160" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="496" y="378" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">第 2 轮 · 卡 1 收到 A</text>
+  <path d="M210 265 L670 265" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4" marker-end="url(#context-parallel-ring-ah-kv)"/>
+  <path d="M670 320 L210 320" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#context-parallel-ring-ah-weight)"/>
+  <rect x="100" y="177" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="126" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="152" y="177" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="178" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="204" y="177" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="230" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">6</text>
+  <rect x="256" y="177" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="282" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">7</text>
+  <path d="M152 177v28M204 177v28M256 177v28" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="100" y="177" width="208" height="28" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="204" y="227" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">K/V 块 A</text>
+  <rect x="560" y="177" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="586" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <rect x="612" y="177" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="638" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">3</text>
+  <rect x="664" y="177" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="690" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">4</text>
+  <rect x="716" y="177" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="742" y="195.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">5</text>
+  <path d="M612 177v28M664 177v28M716 177v28" stroke="var(--color-weight, #c78300)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="560" y="177" width="208" height="28" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="664" y="227" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">K/V 块 B</text>
+  <rect x="100" y="497" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="126" y="515.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <rect x="152" y="497" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="178" y="515.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">3</text>
+  <rect x="204" y="497" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="230" y="515.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">4</text>
+  <rect x="256" y="497" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="282" y="515.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">5</text>
+  <path d="M152 497v28M204 497v28M256 497v28" stroke="var(--color-weight, #c78300)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="100" y="497" width="208" height="28" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="204" y="547" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#936300" text-anchor="middle">收到同一块 B</text>
+  <rect x="560" y="497" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="586" y="515.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="612" y="497" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="638" y="515.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="664" y="497" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="690" y="515.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">6</text>
+  <rect x="716" y="497" width="52" height="28" fill="var(--color-surface, #fbfaf6)"/>
+  <text x="742" y="515.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">7</text>
+  <path d="M612 497v28M664 497v28M716 497v28" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="560" y="497" width="208" height="28" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="664" y="547" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#3a4f93" text-anchor="middle">收到同一块 A</text>
+  <rect x="60" y="90" width="300" height="44" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="210" y="117" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">Q：0、1、6、7</text>
+  <rect x="520" y="90" width="300" height="44" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="670" y="117" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">Q：2、3、4、5</text>
+  <rect x="60" y="410" width="300" height="44" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="210" y="437" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">Q：0、1、6、7 · 保持原位</text>
+  <rect x="520" y="410" width="300" height="44" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="670" y="437" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">Q：2、3、4、5 · 保持原位</text>
+  <text x="25" y="25" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">本地 Q 不换卡，远端 K/V 分块到达</text>
+  <text x="440" y="252" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="#3a4f93" text-anchor="middle">A：卡 0 → 卡 1</text>
+  <text x="440" y="307" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="#936300" text-anchor="middle">B：卡 1 → 卡 0</text>
+  <text x="440" y="353" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">发送副本、接收远端块；累计状态留在 Q 所在卡</text>
+  <text x="440" y="585" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">Q₇：先读 A 得到局部累计，再读 B 更新分母与分子</text>
+  <text x="440" y="620" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle" font-style="italic">不能把各块已经归一化的输出直接相加；下一节逐数计算</text>
+</svg>

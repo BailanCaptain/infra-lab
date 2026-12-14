@@ -1,0 +1,11 @@
+id: kv-cache-spec-intuition
+mode: native-svg
+size: [900, 356]
+caption: 规格先说明每层要保存什么（AttentionSpec / MLAAttentionSpec / MambaSpec），再换算页字节，并按实际模型布局决定是否页补齐（如 Qwen3-8B 单组无需补齐，混合模型共用显存槽位时按 page_size_padded 在档内对齐）及编成缓存组；同组共用块号清单，各层数据仍放在自己的页中。
+pins:
+  - source: vllm@ced6857a:vllm/v1/kv_cache_interface.py#L137-L215
+    symbols: [KVCacheSpec, page_size_bytes]
+  - source: vllm@ced6857a:vllm/v1/kv_cache_interface.py#L993-L1063
+    symbols: [MambaSpec]
+  - source: vllm@ced6857a:vllm/v1/kv_cache_interface.py#L1392-L1445
+    symbols: [KVCacheGroupSpec]

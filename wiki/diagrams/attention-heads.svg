@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="两个头各算一遍（位置 2，数为示意）：q、k、v 的 4 个数按列切成两半，头 0 用前两个数、头 1 用后两个数，各自打分（除以 √2）、softmax、汇合 v；头 0 的权重大部分给位置 0，头 1 在位置 0、1 之间平分；两个头的输出拼回 4 个数，再乘输出权重回到隐藏宽度">
+  <title>两个头各算一遍（位置 2，数为示意）：q、k、v 的 4 个数按列切成两半，头 0 用前两个数、头 1 用后两个数，各自打分（除以 √2）、softmax、汇合 v；头 0 的权重大部分给位置 0，头 1 在位置 0、1 之间平分；两个头的输出拼回 4 个数，再乘输出权重回到隐藏宽度</title>
+  <defs><marker id="attention-heads-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker></defs>
+  <rect x="30" y="140" width="410" height="250" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="46" y="128" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">头 0：前两个数</text>
+  <rect x="460" y="140" width="410" height="250" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="476" y="128" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">头 1：后两个数</text>
+  <path d="M170 175 L220 175 L220 196" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#attention-heads-ah-token)"/>
+  <path d="M600 175 L650 175 L650 196" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#attention-heads-ah-token)"/>
+  <path d="M392 312 L392 336" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#attention-heads-ah-token)"/>
+  <path d="M822 312 L822 336" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#attention-heads-ah-token)"/>
+  <path d="M392 372 L392 404 L404 404 L404 422" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#attention-heads-ah-token)"/>
+  <path d="M822 372 L822 404 L492 404 L492 422" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#attention-heads-ah-token)"/>
+  <rect x="360" y="22" width="44" height="32" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="382" y="42.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="404" y="22" width="44" height="32" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="426" y="42.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <rect x="448" y="22" width="44" height="32" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="470" y="42.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="492" y="22" width="44" height="32" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="514" y="42.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M404 22v32M448 22v32M492 22v32" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="360" y="22" width="176" height="32" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="350" y="42.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">q₂</text>
+  <rect x="90" y="160" width="40" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="110" y="179.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <rect x="130" y="160" width="40" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="150" y="179.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">2</text>
+  <path d="M130 160v30" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="90" y="160" width="80" height="30" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="80" y="179.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">q₂</text>
+  <rect x="90" y="220" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="110" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">2</text>
+  <rect x="130" y="220" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="150" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="90" y="250" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="110" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">0</text>
+  <rect x="130" y="250" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="150" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="90" y="280" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="110" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="130" y="280" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="150" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">0</text>
+  <path d="M130 220v90M90 250h80M90 280h80" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="90" y="220" width="80" height="90" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="80" y="239.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">k₀</text>
+  <text x="80" y="269.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">k₁</text>
+  <text x="80" y="299.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">k₂</text>
+  <rect x="194" y="220" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="220" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">2.83</text>
+  <rect x="194" y="250" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="220" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">1.41</text>
+  <rect x="194" y="280" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="220" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">0.71</text>
+  <path d="M194 250h52M194 280h52" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="194" y="220" width="52" height="90" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="220" y="210" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">分数</text>
+  <rect x="270" y="220" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="296" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.73</text>
+  <rect x="270" y="250" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="296" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.18</text>
+  <rect x="270" y="280" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="296" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.09</text>
+  <path d="M270 250h52M270 280h52" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="270" y="220" width="52" height="90" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="296" y="210" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">权重</text>
+  <rect x="352" y="220" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="372" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="392" y="220" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="412" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">0</text>
+  <rect x="352" y="250" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="372" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">0</text>
+  <rect x="392" y="250" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="412" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="352" y="280" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="372" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="392" y="280" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="412" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <path d="M392 220v90M352 250h80M352 280h80" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="352" y="220" width="80" height="90" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="342" y="239.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">v₀</text>
+  <text x="342" y="269.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">v₁</text>
+  <text x="342" y="299.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">v₂</text>
+  <rect x="352" y="340" width="40" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="372" y="359.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.82</text>
+  <rect x="392" y="340" width="40" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="412" y="359.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.27</text>
+  <path d="M392 340v30" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="352" y="340" width="80" height="30" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="520" y="160" width="40" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="540" y="179.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0</text>
+  <rect x="560" y="160" width="40" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="580" y="179.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1</text>
+  <path d="M560 160v30" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="520" y="160" width="80" height="30" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="510" y="179.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">q₂</text>
+  <rect x="520" y="220" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="540" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">0</text>
+  <rect x="560" y="220" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="580" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">0</text>
+  <rect x="520" y="250" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="540" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="560" y="250" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="580" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">0</text>
+  <rect x="520" y="280" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="540" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="560" y="280" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="580" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">−1</text>
+  <path d="M560 220v90M520 250h80M520 280h80" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="520" y="220" width="80" height="90" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="510" y="239.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">k₀</text>
+  <text x="510" y="269.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">k₁</text>
+  <text x="510" y="299.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">k₂</text>
+  <rect x="624" y="220" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="650" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">0</text>
+  <rect x="624" y="250" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="650" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">0</text>
+  <rect x="624" y="280" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)" fill-opacity="0.45"/>
+  <text x="650" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56" text-anchor="middle">−0.71</text>
+  <path d="M624 250h52M624 280h52" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="624" y="220" width="52" height="90" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="650" y="210" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">分数</text>
+  <rect x="700" y="220" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="726" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.40</text>
+  <rect x="700" y="250" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="726" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.40</text>
+  <rect x="700" y="280" width="52" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="726" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.20</text>
+  <path d="M700 250h52M700 280h52" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="700" y="220" width="52" height="90" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="726" y="210" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">权重</text>
+  <rect x="782" y="220" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="802" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">2</text>
+  <rect x="822" y="220" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="842" y="239.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">0</text>
+  <rect x="782" y="250" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="802" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="822" y="250" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="842" y="269.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">1</text>
+  <rect x="782" y="280" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="802" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">0</text>
+  <rect x="822" y="280" width="40" height="30" fill="var(--color-kv-soft, #e8edff)" fill-opacity="0.45"/>
+  <text x="842" y="299.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93" text-anchor="middle">2</text>
+  <path d="M822 220v90M782 250h80M782 280h80" stroke="var(--color-kv, #4c65b6)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="782" y="220" width="80" height="90" fill="none" stroke="var(--color-kv, #4c65b6)" stroke-width="1.4"/>
+  <text x="772" y="239.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">v₀</text>
+  <text x="772" y="269.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">v₁</text>
+  <text x="772" y="299.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">v₂</text>
+  <rect x="782" y="340" width="40" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="802" y="359.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1.20</text>
+  <rect x="822" y="340" width="40" height="30" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="842" y="359.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.80</text>
+  <path d="M822 340v30" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="782" y="340" width="80" height="30" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <rect x="360" y="426" width="44" height="32" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="382" y="446.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.82</text>
+  <rect x="404" y="426" width="44" height="32" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="426" y="446.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.27</text>
+  <rect x="448" y="426" width="44" height="32" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="470" y="446.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">1.20</text>
+  <rect x="492" y="426" width="44" height="32" fill="var(--color-token-soft, #ddf4ef)"/>
+  <text x="514" y="446.7" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">0.80</text>
+  <path d="M404 426v32M448 426v32M492 426v32" stroke="var(--color-token, #087f73)" stroke-opacity="0.3" stroke-width="1" fill="none"/>
+  <rect x="360" y="426" width="176" height="32" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="350" y="446.5" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">拼接</text>
+  <path d="M362 58 v8 h84 v-8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="404" y="88" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">头 0</text>
+  <path d="M450 58 v8 h84 v-8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="492" y="88" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">头 1</text>
+  <text x="560" y="44" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)">k、v 也按同样的列切开</text>
+  <text x="552" y="447" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)">再乘输出权重，回到 4 个数</text>
+</svg>

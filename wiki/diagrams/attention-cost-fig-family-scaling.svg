@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 456" width="900" height="456" role="img" aria-label="五类注意力 Decode 逻辑读取增长曲线与 Qwen3 单请求 BF16 缓存容量增长曲线图" font-family="var(--font-sans)">
+  <title>注意力增长曲线（MHA/GQA/MLA/稀疏/线性）与 Qwen3 单请求 BF16 容量对照（0 → 32K）</title>
+  <desc>关联 FullAttentionSpec、MLAAttentionSpec、MambaSpec、AscendSFABackend：左侧笛卡尔曲线对比五类注意力 Decode 单步读取随历史长度 n 的增长阶（含稀疏主读在 K_top 处封顶与索引器线性反超）；右侧按真实比例对比 0 到 32K 上下文下 MHA、Qwen3-8B（4.50 GiB）、Qwen3-30B-A3B（3.00 GiB）、同 36 层 MLA（1.27 GiB）与线性固定状态 O(1) 的单请求缓存容量。</desc>
+
+  <!-- Titles & Vertical Divider -->
+  <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">① Decode 单步逻辑读取量 vs 历史长度 n（趋势示意）</text>
+  <text x="468" y="28" font-size="16" font-weight="700" fill="#3a4f93">② 单请求 BF16 缓存容量增长（0 → 32K）</text>
+  <line x1="14" y1="38" x2="886" y2="38" stroke="#b8bcb5" stroke-width="1.4"/>
+  <line x1="450" y1="46" x2="450" y2="384" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="5 4"/>
+
+  <!-- LEFT PLOT: x=54..426, y=64..332 -->
+  <line x1="54" y1="64" x2="54" y2="332" stroke="#8a928f" stroke-width="1.5"/>
+  <line x1="54" y1="332" x2="428" y2="332" stroke="#8a928f" stroke-width="1.5"/>
+  <text x="18" y="60" font-size="13.5" font-weight="700" fill="#4d5652">单步读量</text>
+  <text x="242" y="366" text-anchor="middle" font-size="13.5" font-weight="700" fill="#4d5652">历史长度 n →</text>
+
+  <!-- Curves -->
+  <!-- MHA: steep red -->
+  <line x1="54" y1="332" x2="190" y2="76" stroke="#b54237" stroke-width="2.4"/>
+  <text x="198" y="80" font-size="13" font-weight="700" fill="#8f3229">标准多头 MHA O(n·n_q)</text>
+
+  <!-- GQA: amber -->
+  <line x1="54" y1="332" x2="250" y2="114" stroke="#c78300" stroke-width="2.4"/>
+  <text x="258" y="118" font-size="13" font-weight="700" fill="#936300">分组 GQA O(n·n_kv)</text>
+
+  <!-- MLA: indigo -->
+  <line x1="54" y1="332" x2="294" y2="154" stroke="#4c65b6" stroke-width="2.4"/>
+  <text x="302" y="158" font-size="13" font-weight="700" fill="#3a4f93">潜向量 MLA O(n·d_c)</text>
+
+  <!-- Sparse Indexer: dashed plum rising linearly past Sparse Main -->
+  <line x1="54" y1="332" x2="414" y2="200" stroke="#9a4b86" stroke-width="2.2" stroke-dasharray="6 4"/>
+  <text x="418" y="191" text-anchor="end" font-size="13" font-weight="700" fill="#7a3a6a">稀疏索引器 O(n) 反超！</text>
+
+  <!-- Sparse Main: solid plum up to knee x=138, then flat -->
+  <path d="M 54 332 L 138 272 L 414 272" fill="none" stroke="#9a4b86" stroke-width="2.6"/>
+  <circle cx="138" cy="272" r="4.5" fill="#9a4b86"/>
+  <line x1="138" y1="272" x2="138" y2="332" stroke="#9a4b86" stroke-width="1.2" stroke-dasharray="3 3"/>
+  <text x="138" y="349" text-anchor="middle" font-size="13" fill="#7a3a6a">选块上限</text>
+  <text x="418" y="263" text-anchor="end" font-size="13.5" font-weight="700" fill="#7a3a6a">稀疏主读 O(K) 封顶</text>
+
+  <!-- Linear State: flat teal at bottom -->
+  <line x1="54" y1="308" x2="414" y2="308" stroke="#087f73" stroke-width="2.6"/>
+  <text x="418" y="301" text-anchor="end" font-size="13.5" font-weight="700" fill="#065f56">线性固定状态 O(1)</text>
+
+  <!-- RIGHT PLOT: Qwen3 / MHA / MLA / Linear Capacity (x=520..872 -> 0..32K; y=332..72 -> 0..6.0 GiB) -->
+  <!-- y scale: 260 px / 6 GiB = 43.333 px/GiB -->
+  <!-- 6.0 GiB -> 72; 4.50 GiB -> 137; 3.00 GiB -> 202; 1.27 GiB -> 277; O(1) ~0.1 GiB -> 324 -->
+  <!-- Gridlines -->
+  <g stroke="#e2e2da" stroke-width="1" stroke-dasharray="4 3">
+    <line x1="520" y1="267" x2="872" y2="267"/>
+    <line x1="520" y1="202" x2="872" y2="202"/>
+    <line x1="520" y1="137" x2="872" y2="137"/>
+    <line x1="520" y1="72" x2="872" y2="72"/>
+  </g>
+
+  <line x1="520" y1="64" x2="520" y2="332" stroke="#8a928f" stroke-width="1.5"/>
+  <line x1="520" y1="332" x2="876" y2="332" stroke="#8a928f" stroke-width="1.5"/>
+  <text x="466" y="60" font-size="13.5" font-weight="700" fill="#4d5652">容量 GiB</text>
+
+  <!-- Y ticks -->
+  <g font-family="var(--font-mono)" font-size="13" fill="#4d5652" text-anchor="end">
+    <text x="512" y="336">0</text>
+    <text x="512" y="272">1.5</text>
+    <text x="512" y="207">3.0</text>
+    <text x="512" y="142">4.5</text>
+    <text x="512" y="77">6.0</text>
+  </g>
+
+  <!-- X ticks -->
+  <g font-family="var(--font-mono)" font-size="13" fill="#4d5652" text-anchor="middle">
+    <text x="520" y="350">0</text>
+    <text x="608" y="350">8K</text>
+    <text x="696" y="350">16K</text>
+    <text x="784" y="350">24K</text>
+    <text x="872" y="350">32K</text>
+  </g>
+  <text x="696" y="372" text-anchor="middle" font-size="13.5" font-weight="700" fill="#4d5652">单请求上下文长度 n（token）</text>
+
+  <!-- Right-plot curves drawn first so label pills shield adjacent ray crossings -->
+  <!-- MHA 36L 32H (576 KiB/tok -> 6 GiB at 10.67K -> x = 520 + 352*(10.67/32) = 637) -->
+  <line x1="520" y1="332" x2="637" y2="72" stroke="#b54237" stroke-width="2.4" stroke-dasharray="5 3"/>
+  <circle cx="637" cy="72" r="4" fill="#b54237"/>
+  <!-- Qwen3-8B GQA: 0 -> 4.50 GiB at 32K (y=137) -->
+  <line x1="520" y1="332" x2="872" y2="137" stroke="#c78300" stroke-width="2.8"/>
+  <circle cx="872" cy="137" r="4.5" fill="#c78300"/>
+  <!-- Qwen3-30B-A3B GQA: 0 -> 3.00 GiB at 32K (y=202) -->
+  <line x1="520" y1="332" x2="872" y2="202" stroke="#4c65b6" stroke-width="2.8"/>
+  <circle cx="872" cy="202" r="4.5" fill="#4c65b6"/>
+  <!-- 36L MLA 576d: 0 -> 1.27 GiB at 32K (y=277) -->
+  <line x1="520" y1="332" x2="872" y2="277" stroke="#9a4b86" stroke-width="2.4"/>
+  <circle cx="872" cy="277" r="4" fill="#9a4b86"/>
+  <!-- Linear Fixed State O(1) -->
+  <line x1="520" y1="322" x2="872" y2="322" stroke="#087f73" stroke-width="2.6"/>
+
+  <!-- Right-plot series labels with warm-paper halo pills -->
+  <rect x="646" y="54" width="224" height="44" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="758" y="73" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">MHA 对照 (36 层 32 头)</text>
+  <text x="758" y="91" text-anchor="middle" font-size="12" fill="#8f3229">10.7K 即破 6 GiB（32K 达 18 GiB）</text>
+
+  <rect x="698" y="113" width="174" height="20" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
+  <text x="866" y="128" text-anchor="end" font-size="13" font-weight="700" fill="#936300">Qwen3-8B GQA：4.50 GiB</text>
+
+  <rect x="650" y="178" width="222" height="20" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
+  <text x="866" y="193" text-anchor="end" font-size="13" font-weight="700" fill="#3a4f93">Qwen3-30B-A3B (整模)：3.00 GiB</text>
+
+  <rect x="636" y="254" width="236" height="20" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
+  <text x="866" y="269" text-anchor="end" font-size="12.5" font-weight="700" fill="#7a3a6a">同 36 层 MLA (576d 示意)：1.27 GiB</text>
+
+  <rect x="654" y="300" width="218" height="20" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
+  <text x="866" y="315" text-anchor="end" font-size="12.5" font-weight="700" fill="#065f56">线性固定状态 O(1)（不随 n 增长）</text>
+
+  <!-- Bottom takeaway strip -->
+  <rect x="16" y="394" width="868" height="50" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+  <text x="30" y="416" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#8f3229">两处边界提醒：</tspan>① 密集预填充的 O(n²) 仅限打分与汇合段，投影/前馈/专家层仍随 n 线性增长；</text>
+  <text x="30" y="436" font-size="13.5" fill="#4d5652">② Qwen3-8B / 30B-A3B 单请求解码算术强度锁在 4.0 / 8.0 FLOP/B，长文本吞吐受显存带宽主导。</text>
+</svg>

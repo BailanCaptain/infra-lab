@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 384" width="900" height="384" role="img" aria-label="MoE 单层分阶段执行中 dispatch 前与 combine 前两处跨 DP 组等待气泡及 DyntraLB 与 EPLB 分工" font-family="var(--font-sans)">
+<title>MoE 层两处跨组同步等待：DyntraLB 压平 dispatch 前注意力气泡，EPLB 压平 combine 前专家气泡</title>
+<desc>展示 DP0（注意力估计 131 块）与 DP1（注意力估计 4 块、持有热门专家）在一个 MoE 层 0 到 10 格示意时间内的分阶段时序：t=1..5 在 dispatch 同步点前形成气泡 1（DyntraLB 管辖），t=7..9 在 combine 同步点前形成气泡 2（EPLB 管辖）。</desc>
+<defs>
+  <pattern id="dlb-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <line x1="0" y1="0" x2="0" y2="8" stroke="#e85b32" stroke-width="1.6" stroke-opacity="0.35"/>
+  </pattern>
+</defs>
+
+<rect x="0" y="0" width="900" height="384" fill="#fbfaf6"/>
+<text x="18" y="30" font-size="16" font-weight="700" fill="#17211f">一个混合专家（MoE）层的两处同步等待：先各算本组注意力，再跨组过专家（每层重复）</text>
+
+<!-- Top Timeline Panel -->
+<rect x="14" y="44" width="872" height="244" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
+
+<!-- Time Axis (x = 150 + t * 70, t = 0..10) -->
+<line x1="150" y1="78" x2="850" y2="78" stroke="#b8bcb5" stroke-width="1.3"/>
+<g font-family="var(--font-mono)" font-size="12" fill="#66716d" text-anchor="middle">
+  <line x1="150" y1="72" x2="150" y2="83" stroke="#b8bcb5"/><text x="150" y="67">0</text>
+  <line x1="220" y1="72" x2="220" y2="83" stroke="#b8bcb5"/><text x="220" y="67">1</text>
+  <line x1="290" y1="72" x2="290" y2="83" stroke="#b8bcb5"/><text x="290" y="67">2</text>
+  <line x1="360" y1="72" x2="360" y2="83" stroke="#b8bcb5"/><text x="360" y="67">3</text>
+  <line x1="430" y1="72" x2="430" y2="83" stroke="#b8bcb5"/><text x="430" y="67">4</text>
+  <line x1="500" y1="72" x2="500" y2="234" stroke="#9a4b86" stroke-width="1.4" stroke-dasharray="4 3"/><text x="500" y="67" font-weight="700" fill="#7a3a6a">5</text>
+  <line x1="570" y1="72" x2="570" y2="83" stroke="#b8bcb5"/><text x="570" y="67">6</text>
+  <line x1="640" y1="72" x2="640" y2="83" stroke="#b8bcb5"/><text x="640" y="67">7</text>
+  <line x1="710" y1="72" x2="710" y2="83" stroke="#b8bcb5"/><text x="710" y="67">8</text>
+  <line x1="780" y1="72" x2="780" y2="234" stroke="#9a4b86" stroke-width="1.4" stroke-dasharray="4 3"/><text x="780" y="67" font-weight="700" fill="#7a3a6a">9</text>
+  <line x1="850" y1="72" x2="850" y2="83" stroke="#b8bcb5"/><text x="850" y="67">10</text>
+</g>
+<text x="30" y="68" font-size="12" font-weight="700" fill="#66716d">示意时间格 →</text>
+
+<!-- DP0 Swimlane -->
+<rect x="26" y="96" width="112" height="56" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+<text x="82" y="120" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#17211f">DP0</text>
+<text x="82" y="140" text-anchor="middle" font-size="12" fill="#66716d">4 条 · 重历史</text>
+
+<rect x="150" y="96" width="350" height="56" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+<text x="325" y="120" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">本组注意力 · 估计 131 块缓存</text>
+<text x="325" y="140" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">1×128 块长对话 + 3×1 块短问答</text>
+
+<rect x="500" y="96" width="70" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="535" y="120" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">专家派发</text>
+<text x="535" y="139" text-anchor="middle" font-size="12" fill="#7a3a6a">跨组同步</text>
+
+<rect x="570" y="96" width="70" height="56" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<text x="605" y="129" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">冷门专家</text>
+
+<rect x="640" y="96" width="140" height="56" rx="6" fill="#fff0e9" stroke="#e85b32" stroke-width="1.4" stroke-dasharray="5 3"/>
+<rect x="640" y="96" width="140" height="56" rx="6" fill="url(#dlb-hatch)"/>
+<text x="710" y="120" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b54237">气泡 ②：等 DP1</text>
+<text x="710" y="140" text-anchor="middle" font-size="12" fill="#b54237">空等 2 格到齐</text>
+
+<rect x="780" y="96" width="70" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="815" y="120" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">结果收回</text>
+<text x="815" y="139" text-anchor="middle" font-size="12" fill="#7a3a6a">跨组同步</text>
+
+<!-- DP1 Swimlane -->
+<rect x="26" y="166" width="112" height="56" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
+<text x="82" y="190" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#17211f">DP1</text>
+<text x="82" y="210" text-anchor="middle" font-size="12" fill="#66716d">4 条 · 轻历史</text>
+
+<rect x="150" y="166" width="70" height="56" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+<text x="185" y="190" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">注意力</text>
+<text x="185" y="209" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#3a4f93">4 块</text>
+
+<rect x="220" y="166" width="280" height="56" rx="6" fill="#fff0e9" stroke="#e85b32" stroke-width="1.4" stroke-dasharray="5 3"/>
+<rect x="220" y="166" width="280" height="56" rx="6" fill="url(#dlb-hatch)"/>
+<text x="360" y="190" text-anchor="middle" font-size="12.5" font-weight="700" fill="#b54237">气泡 ①：提前算完，等 DP0 进通信（4 格）</text>
+<text x="360" y="210" text-anchor="middle" font-family="var(--font-mono)" font-size="12" fill="#b54237">失衡估计 = 131 − 67.5 = 63.5 块</text>
+
+<rect x="500" y="166" width="70" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="535" y="190" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">专家派发</text>
+<text x="535" y="209" text-anchor="middle" font-size="12" fill="#7a3a6a">跨组同步</text>
+
+<rect x="570" y="166" width="210" height="56" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+<text x="675" y="190" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">专家计算 · 热门专家在这边</text>
+<text x="675" y="210" text-anchor="middle" font-size="12" fill="#936300">接更多词元 · 耗时 3 格</text>
+
+<rect x="780" y="166" width="70" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+<text x="815" y="190" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">结果收回</text>
+<text x="815" y="209" text-anchor="middle" font-size="12" fill="#7a3a6a">跨组同步</text>
+
+<!-- Scope Brackets inside Top Panel -->
+<path d="M152 236v10h346v-10" fill="none" stroke="#087f73" stroke-width="1.6"/>
+<text x="325" y="268" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">DyntraLB 管这段：派发前调「谁上场算注意力」</text>
+
+<path d="M572 236v10h206v-10" fill="none" stroke="#c78300" stroke-width="1.6"/>
+<text x="675" y="268" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">专家均衡 EPLB 管这段：调「专家放哪卡」</text>
+
+<!-- Compact Single-Row Aligned Action Pills -->
+<rect x="14" y="298" width="484" height="44" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+<text x="256" y="317" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">DyntraLB：DP1 停 1 块短问答 ↔ 换入 64 块请求（131:4 → 131:67）</text>
+<text x="256" y="335" text-anchor="middle" font-size="12" fill="#17211f">失衡 63.5 → 32 块（对照均衡调度只数 4 vs 4 条无法识别）</text>
+
+<rect x="508" y="298" width="378" height="44" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+<text x="697" y="317" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">专家均衡 EPLB：按各专家实收词元热度重排 / 加副本</text>
+<text x="697" y="335" text-anchor="middle" font-size="12" fill="#17211f">压平收回前最慢专家卡，与 DyntraLB 分管相邻两段</text>
+
+<!-- Subtle Caveat Line -->
+<text x="450" y="368" text-anchor="middle" font-size="12" fill="#66716d">注：块数是工作量估计而非设备实测耗时；各层/各步关键路径会随请求与专家命中变化，通信与计算也可能重叠</text>
+</svg>

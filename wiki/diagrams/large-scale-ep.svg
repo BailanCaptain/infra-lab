@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 566" width="900" height="566" role="img" aria-label="同一批 4 个 token、同样的路由（每个 token 选 2 个专家）。上：EP4 放在一台机器里，每卡 2 个专家，7 份派发都在机内。下：同样 8 个专家摊到两台机器的 8 张卡上，每卡 1 个；其中 3 份派发要跨机器（红线）；热门专家 E3 独占卡 3，最忙的卡从 4 份降到 3 份，平均却从 2 份降到 1 份。小方块是每个专家这一步收到的工作，combine 沿同样的路送回。">
+  <title>同一批 4 个 token、同样的路由（每个 token 选 2 个专家）。上：EP4 放在一台机器里，每卡 2 个专家，7 份派发都在机内。下：同样 8 个专家摊到两台机器的 8 张卡上，每卡 1 个；其中 3 份派发要跨机器（红线）；热门专家 E3 独占卡 3，最忙的卡从 4 份降到 3 份，平均却从 2 份降到 1 份。小方块是每个专家这一步收到的工作，combine 沿同样的路送回。</title>
+  <defs><marker id="large-scale-ep-ah-comm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-comm, #9a4b86)"/></marker><marker id="large-scale-ep-ah-danger" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-danger, #b54237)"/></marker></defs>
+  <rect x="28" y="84" width="200" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="44" y="72" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 0 · 1 份</text>
+  <rect x="236" y="84" width="200" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="252" y="72" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 1 · 4 份</text>
+  <rect x="466" y="84" width="200" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="482" y="72" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 2 · 2 份</text>
+  <rect x="674" y="84" width="200" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="690" y="72" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 3 · 1 份</text>
+  <rect x="28" y="354" width="96" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="44" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 0 · 0 份</text>
+  <rect x="132" y="354" width="96" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="148" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 1 · 1 份</text>
+  <rect x="236" y="354" width="96" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="252" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 2 · 1 份</text>
+  <rect x="340" y="354" width="96" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="356" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 3 · 3 份</text>
+  <rect x="466" y="354" width="96" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="482" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 4 · 1 份</text>
+  <rect x="570" y="354" width="96" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="586" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 5 · 1 份</text>
+  <rect x="674" y="354" width="96" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="690" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 6 · 0 份</text>
+  <rect x="778" y="354" width="96" height="156" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="794" y="342" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">卡 7 · 1 份</text>
+  <g data-hardware="server">
+  <rect x="16" y="52" width="868" height="196" rx="8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M20 64v172M880 64v172" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="450" y="42" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">机器 A</text>
+  </g>
+  <g data-hardware="server">
+  <rect x="16" y="322" width="430" height="196" rx="8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M20 334v172M442 334v172" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="231" y="312" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">机器 A</text>
+  </g>
+  <g data-hardware="server">
+  <rect x="454" y="322" width="430" height="196" rx="8" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <path d="M458 334v172M880 334v172" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="669" y="312" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">机器 B</text>
+  </g>
+  <path d="M336 192 L336 156 L178 156 L178 150" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M576 192 L576 156 L824 156 L824 150" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M118 192 L118 163 L372 163 L372 150" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M784 192 L784 163 L616 163 L616 150" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M138 192 L138 170 L516 170 L516 150" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M764 192 L764 177 L400 177 L400 150" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M556 192 L556 184 L386 184 L386 150" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M732 462 L732 427 L402 427 L402 420" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" marker-end="url(#large-scale-ep-ah-danger)"/>
+  <path d="M524 462 L524 434 L388 434 L388 420" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" marker-end="url(#large-scale-ep-ah-danger)"/>
+  <path d="M712 462 L712 434 L618 434 L618 420" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M66 462 L66 441 L374 441 L374 420" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M544 462 L544 441 L826 441 L826 420" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M284 462 L284 448 L180 448 L180 420" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M86 462 L86 455 L500 455 L500 420" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" marker-end="url(#large-scale-ep-ah-danger)"/>
+  <path d="M300 545 L340 545" fill="none" stroke="var(--color-comm, #9a4b86)" stroke-width="2.2" marker-end="url(#large-scale-ep-ah-comm)"/>
+  <path d="M520 545 L560 545" fill="none" stroke="var(--color-danger, #b54237)" stroke-width="1.4" marker-end="url(#large-scale-ep-ah-danger)"/>
+  <rect x="142" y="96" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="250" y="96" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="350" y="96" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="367" y="96" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="384" y="96" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="480" y="96" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="580" y="96" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="788" y="96" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="146" y="366" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="250" y="366" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="354" y="366" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="371" y="366" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="388" y="366" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="480" y="366" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="584" y="366" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="792" y="366" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="24" y="538" width="14" height="14" rx="4" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <rect x="36" y="116" width="84" height="34" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="78" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E0</text>
+  <rect x="136" y="116" width="84" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="178" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E1</text>
+  <rect x="244" y="116" width="84" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="286" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E2</text>
+  <rect x="344" y="116" width="84" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="386" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E3</text>
+  <rect x="474" y="116" width="84" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="516" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E4</text>
+  <rect x="574" y="116" width="84" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="616" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E5</text>
+  <rect x="682" y="116" width="84" height="34" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="724" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E6</text>
+  <rect x="782" y="116" width="84" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="824" y="138" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E7</text>
+  <rect x="68" y="192" width="120" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="128" y="208" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">我</text>
+  <text x="128" y="227" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">选 E3、E4</text>
+  <rect x="276" y="192" width="120" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="336" y="208" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">吃</text>
+  <text x="336" y="227" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">E2 在本卡、E1</text>
+  <rect x="506" y="192" width="120" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="566" y="208" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">了</text>
+  <text x="566" y="227" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">选 E3、E7</text>
+  <rect x="714" y="192" width="120" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="774" y="208" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">苹果</text>
+  <text x="774" y="227" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">选 E3、E5</text>
+  <rect x="36" y="386" width="80" height="34" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="76" y="408" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E0</text>
+  <rect x="140" y="386" width="80" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="180" y="408" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E1</text>
+  <rect x="244" y="386" width="80" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="284" y="408" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E2</text>
+  <rect x="348" y="386" width="80" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="388" y="408" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E3</text>
+  <rect x="474" y="386" width="80" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="514" y="408" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E4</text>
+  <rect x="578" y="386" width="80" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="618" y="408" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E5</text>
+  <rect x="682" y="386" width="80" height="34" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="722" y="408" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E6</text>
+  <rect x="786" y="386" width="80" height="34" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="826" y="408" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">E7</text>
+  <rect x="30" y="462" width="92" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="76" y="478" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">我</text>
+  <text x="76" y="497" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">E3、E4</text>
+  <rect x="238" y="462" width="92" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="284" y="478" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">吃</text>
+  <text x="284" y="497" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">E2 本卡、E1</text>
+  <rect x="468" y="462" width="92" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="514" y="478" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">了</text>
+  <text x="514" y="497" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">E3、E7</text>
+  <rect x="676" y="462" width="92" height="40" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="722" y="478" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">苹果</text>
+  <text x="722" y="497" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">E3、E5</text>
+  <text x="24" y="20" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">专家并行 EP4：一台机器，4 张卡，每卡 2 个专家</text>
+  <text x="876" y="20" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)" text-anchor="end">最忙的卡 4 份 · 平均 2 份 · 跨机 0 份</text>
+  <text x="24" y="290" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">专家并行 EP8：两台机器，8 张卡，每卡 1 个专家</text>
+  <text x="876" y="290" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="#8f3229" text-anchor="end">最忙的卡 3 份 · 平均 1 份 · 跨机 3 份</text>
+  <text x="44" y="550" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">一份工作：一个 token 交给一个专家</text>
+  <text x="348" y="550" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">派发 · 同一台机器内</text>
+  <text x="568" y="550" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="400" fill="var(--color-ink, #17211f)">派发 · 跨机器</text>
+</svg>

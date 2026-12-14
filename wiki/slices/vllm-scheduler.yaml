@@ -1,0 +1,48 @@
+pageId: vllm-scheduler
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-07"
+summary: >-
+  vLLM V1 统一调度器的双预算（调度位置预算 + 输入容量预算）与延迟释放抢占止损在 v0.30.0 已就位（早期 ascend_scheduler_config 已在 v0.30.0 前退市）；四版本演进集中在 v0.32.0rc 引入自适应长提示词阈值与 PAUSED_NEW、v0.34.0 增设 loads_only 纯异步远端 KV 拉取与临时本地节律（main 保留 loads_only 并移除 local_prefill_interval），以及昇腾侧在 v0.34.0 移除 profiling_chunk 调度器。
+matrix:
+  - aspect: 双预算、抢占止损与准入闸门（`scheduler.py`）
+    cells:
+      releases/v0.30.0: "拆分 `token_budget` 与 `input_budget`（扣 `draft_slots`）；加 `has_pending_block_frees` / `_request_blocks_can_be_freed` 抢占止损 [C1]"
+      releases/v0.32.0rc: "延续双预算与止损；细化 `PAUSED_NEW`（允许已持 KV 请求进场）与自适应阈值 `long_prefill_token_threshold_adaptive` [C3]"
+      releases/v0.34.0: "新增 `loads_only`（满额/无预算下仍可发起异步远端 KV 拉取）与单组本地 `local_prefill_interval` 节律 [C5]"
+      main: "保留双预算、止损、`PAUSED_NEW` 与 `loads_only`；**移除 `local_prefill_interval`** [C7]"
+  - aspect: 自动预算表与设备显存查询
+    cells:
+      releases/v0.30.0: "含 `≥160 GiB` 档（16384/1024）、`≥70 GiB` 非 A100（serve 8192/1024）、默认 `<70 GiB`（serve 2048/256）；昇腾未初始化时抛异常落入 `<70 GiB` [C2]"
+      releases/v0.32.0rc: "延续三档预算表与昇腾设备显存查询行为"
+      releases/v0.34.0: "延续三档预算表与昇腾设备显存查询行为"
+      main: "延续三档预算表与昇腾设备显存查询行为"
+  - aspect: 昇腾 `BalanceScheduler` 覆写与扩展调度器选类
+    cells:
+      releases/v0.30.0: "`patch_balance_schedule.py#L897` 覆写（关时透传）；早期 `ascend_scheduler_config` 已退市；平台接通 short-request / recompute / DyntraLB / `profiling_chunk` / batch-job"
+      releases/v0.32.0rc: "`patch_balance_schedule.py#L918` 延续透传；仍保留 `profiling_chunk` 校验（与 DyntraLB 互斥）[C4]"
+      releases/v0.34.0: "`patch_balance_schedule.py#L969` 延续透传；**移除 `profiling_chunk` 调度器**，保留其余四项并互斥 short-request 与 batch-job [C6]"
+      main: "与 `v0.34.0` 一致（`platform.py#L1470-L1548`）[C8]"
+notes: |
+  ### 升级关注点
+  - 早期 v0/旧版教程中的 `ascend_scheduler_config` 在 `v0.30.0` 起已彻底退市，写入 `--additional-config` 会触发 Pydantic 未知键拦截报错；昇腾常规部署直接透传上游 V1 统一 `Scheduler`。
+  - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0+` 时，若配置过 `profiling_chunk_config`，必须清理该项否则配置校验报错。
+  - 若使用短请求优先（`short-request-first`）或批作业感知调度器（`batch-job-aware-scheduler`），两者在平台选类阶段严格互斥，且短请求优先仅限 `fcfs` 与 Prefill / PD 混合节点。
+sources:
+  - "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L760"
+  - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L232-L244"
+  - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L135-L155"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1215-L1270"
+  - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L400-L430"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1400-L1465"
+  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L1068-L1098"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1470-L1548"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

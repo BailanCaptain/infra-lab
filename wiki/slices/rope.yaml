@@ -1,0 +1,61 @@
+pageId: rope
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  RoPE 旋转公式、NeoX/GPT-J 双配对与 YaRN 缩放数学在四版本间保持稳定；演进集中在 v0.32.0rc 起默认由 MRV2（worker/v2/model_runner.py）准备 positions 与刷新 cos/sin，v0.34.0 起彻底移除旧 MRV1 路径，昇腾持续维护 5 类 AscendRotaryEmbedding 子类与 FUSED_ROTARY_MUL_INTERLEAVE 能力分派。
+matrix:
+  - aspect: 上游 get_rope 与缩放类型分派
+    cells:
+      releases/v0.30.0: "默认 `rope_theta=10000`、`partial_rotary_factor` 校验 `(0,1]`；YaRN 透传 `mscale`/`attention_factor`/`truncate`，未知类型抛 `ValueError` [C1]"
+      releases/v0.32.0rc: "延续 `get_rope` 校验与 YaRN 参数透传"
+      releases/v0.34.0: "延续 `get_rope` 校验与 YaRN 参数透传"
+      main: "延续 `get_rope` 校验与 YaRN 参数透传（内部微调参数解析行号）[C13]"
+  - aspect: 昇腾旋转算子族与相邻配对硬件分派
+    cells:
+      releases/v0.30.0: "替换 5 类旋转模块（含 `AscendGemma4RotaryEmbedding` 与 `AscendMRotaryEmbedding`）；相邻配对按 `FUSED_ROTARY_MUL_INTERLEAVE` 能力分派 [C2]"
+      releases/v0.32.0rc: "延续 5 类 Ascend 旋转子类与 `FUSED_ROTARY_MUL_INTERLEAVE` 能力分派"
+      releases/v0.34.0: "延续 5 类 Ascend 旋转子类与 `FUSED_ROTARY_MUL_INTERLEAVE` 能力分派"
+      main: "延续 5 类 Ascend 旋转子类与 `FUSED_ROTARY_MUL_INTERLEAVE` 能力分派 [C14]"
+  - aspect: 位置编号 positions 构造与 cos/sin 刷新入口
+    cells:
+      releases/v0.30.0: "`worker/model_runner_v1.py` 按 `num_computed_tokens + query_pos` 算 `positions` [C3]"
+      releases/v0.32.0rc: "默认切换 MRV2，由 `worker/v2/model_runner.py` 准备 `input_buffers.positions` 并调 `update_cos_sin`（保留 `worker/v1` 回退）[C7]"
+      releases/v0.34.0: "`worker/v1/` 已删除，统一由 `worker/v2/model_runner.py` 准备 `positions` 并补齐清零、调 `update_cos_sin` [C11]"
+      main: "延续 `worker/v2/model_runner.py` 统一准备 `positions` 与刷新 `cos/sin`"
+  - aspect: MLA/SFA 派生 cos/sin 的非持久缓冲登记
+    cells:
+      releases/v0.30.0: "将派生 `_rope_derived_cos_cache`/`_sin_cache` 登记为 `persistent=False` buffer，兼顾 sleep level 2 备份与 ACLGraph 地址稳定 [C4]"
+      releases/v0.32.0rc: "延续 `persistent=False` 派生缓冲登记"
+      releases/v0.34.0: "延续 `persistent=False` 派生缓冲登记"
+      main: "延续 `persistent=False` 派生缓冲登记"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，排查 `positions` 构造与 `update_cos_sin` 调用链需改看 `vllm_ascend/worker/v2/model_runner.py`（`v0.34.0` 起旧 `worker/model_runner_v1.py` 已移除）。
+  - 异构混合模型 `GLM-5.3-Flash` 的彻底零维 NoPE（`qk_rope_head_dim = 0`、`mla_use_nope = true`）、kpool 池内槽位偏置与 KDA 顺序来源，已归档至 [GLM-5.3-Flash 分册一：稀疏 MLA 与零维 NoPE](glm-5-3-flash-attention-and-dsa.md#稀疏-mla-与零维-nope潜向量压缩矩阵吸收与非-gqa-路线)。
+sources:
+  - "vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L71"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L257-L426"
+  - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1324-L1335"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L155-L185"
+  - "vllm@5df63a72:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L72"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/rotary_embedding.py#L299-L470"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L1060-L1158"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/rotary_embedding.py#L195-L220"
+  - "vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L72"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/rotary_embedding.py#L303-L475"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L1157-L1258"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/rotary_embedding.py#L195-L220"
+  - "vllm@c410543d:vllm/model_executor/layers/rotary_embedding/__init__.py#L31-L62"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/rotary_embedding.py#L303-L475"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L1157-L1258"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/rotary_embedding.py#L195-L220"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

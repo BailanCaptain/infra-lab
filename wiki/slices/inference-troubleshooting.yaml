@@ -1,0 +1,52 @@
+pageId: inference-troubleshooting
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  启动显存四阶段探测、`extra="forbid"` 配置严格校验、`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS` 自动抬升至 3000s 与运行期 `/metrics` 指标链路在四个版本间保持主干一致；关键演进包括 v0.32.0rc 起默认切向 MRV2、v0.34.0 物理移除 `worker/v1/` 并在 A2/A3 上对原生分块 FP8 改为启动硬拒载及放行 KV-only Sleep 唤醒，以及 main 新增 `--enable-fault-tolerance` 与 `npu_op_timeout_seconds` 联动。
+matrix:
+  - aspect: 启动显存预检与模型运行器路径
+    cells:
+      releases/v0.30.0: "默认走 `model_runner_v1.py`（`v2/model_runner.py` 可选）；`init_snapshot` 预检、试跑摸峰与录图后建议 `--kv-cache-memory-bytes` 链路齐备"
+      releases/v0.32.0rc: "默认切至 MRV2（`worker/v2/model_runner.py`），旧版移入 `worker/v1/`；`worker.py` 行号后移但四阶段显存预检不变 [C1]"
+      releases/v0.34.0: "物理移除 `worker/v1/` 统一落入 `worker/v2/model_runner.py`；`init_snapshot` 改经 `_get_gpu_memory_utilization()` 计算目标显存 [C2]"
+      main: "延续 MRV2 唯一运行器与四阶段显存摸底"
+  - aspect: Sleep 唤醒 `FRACTAL_NZ` 守卫与 A2/A3 分块 FP8 报错
+    cells:
+      releases/v0.30.0: "`wake_up()` 遇到非零 `weight_nz_mode` 直接抛 `ValueError`；A2/A3 加载原生分块 `FP8` 会静默反量化回 `BF16` 导致显存翻倍甚至 OOM"
+      releases/v0.32.0rc: "延续非零 `weight_nz_mode` 拦截与 A2/A3 原生分块 `FP8` 静默反量化行为"
+      releases/v0.34.0: "区分 KV-only 休眠唤醒（权重驻留不触发重整）与权重唤醒（仍拦截 `FRACTAL_NZ`）[C3]；新增 `_require_fp8_weight_matmul()` 在 A2/A3 上直接抛 `NotImplementedError` 拒载原生分块 `FP8` [C6]"
+      main: "延续 KV-only 放行、权重唤醒 `FRACTAL_NZ` 拦截与 A2/A3 原生分块 `FP8` 硬拒载"
+  - aspect: 配置未知键校验与静默降级
+    cells:
+      releases/v0.30.0: "`AscendConfig` 采用 Pydantic `extra=\"forbid\"` 严拒未知键；环境检测到 `vllm_omni` 时剥离顶层未知键并告警；低档卡（如 `310P`）静默关闭融合图开关"
+      releases/v0.32.0rc: "延续 `extra=\"forbid\"`、`vllm_omni` 共存剥离与硬件档位静默降级"
+      releases/v0.34.0: "延续严格校验与硬件能力降级（`init_ascend_config` 扩充内部剥离列表）"
+      main: "同 `v0.34.0`"
+  - aspect: 多卡超时保护、容错覆盖与子进程退出回收
+    cells:
+      releases/v0.30.0: "`platform.py` 在 `VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS < 1836` 时自动抬升至 `3000s`；`utils.py` 经 `finished_procs()` 上报子进程 `exitcode`"
+      releases/v0.32.0rc: "延续 `< 1836s -> 3000s` 抬升与子进程退出码上报"
+      releases/v0.34.0: "延续 `3000s` 执行超时保护与 `finished_procs()` 回收"
+      main: "延续 `3000s` 保护与 `finished_procs()` 回收 [C4]；开启 `--enable-fault-tolerance` 时强制 `TASK_QUEUE_ENABLE=0`（`TP>1` 关异步报错），并以 `npu_op_timeout_seconds` 覆盖 `HCCL_EXEC_TIMEOUT` / `HCCL_EVENT_TIMEOUT` [C5]"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，若现场报错栈仍指向旧版 `model_runner_v1.py`，先核对实际加载的安装包路径与 `VLLM_USE_V2_MODEL_RUNNER` 是否混入了旧环境；至 `v0.34.0+` 该旧路径已物理移除。
+  - 在 `v0.34.0+` 上仅释放/唤醒 KV 缓存（KV-only sleep/wake）不再被 `FRACTAL_NZ` 守卫拦截，但全量权重唤醒仍需设 `weight_nz_mode=0` 或满足对应 RL 路径；同时 A2/A3 上加载原生分块 `FP8` 已从静默反量化 OOM 变为启动即抛 `NotImplementedError`。
+  - 在 `main` 上排查开启 `--enable-fault-tolerance` 后的多卡超时行为时，注意平台会强制关闭任务队列并用 [`npu_op_timeout_seconds`](../params/npu-op-timeout-seconds-b0b26172f243.md) 覆盖环境变量中的 HCCL 超时值。
+sources:
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L545-L565"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L610-L630"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L419-L465"
+  - "vllm@65ada0c4:vllm/v1/engine/utils.py#L393-L405"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L660"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L39"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

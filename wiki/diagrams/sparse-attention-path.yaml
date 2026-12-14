@@ -1,0 +1,21 @@
+id: sparse-attention-path
+mode: native-svg
+size: [900, 420]
+caption: 推理时一个稀疏 MLA 层怎样先挑位置、再读位置。indexer 按条件走 Triton 或 PyTorch 回退实现，两条路径使用同一套公式；只供单测调用的 PyTorch 参考实现不在推理路径上。
+pins:
+  - source: vllm-ascend@db701c1f:vllm_ascend/attention/sfa_v1.py#L1972-L2028
+    symbols: [indexer_select_post_process, _execute_sparse_flash_attention_process, _v_up_proj, o_proj]
+  - source: vllm-ascend@db701c1f:vllm_ascend/attention/indexer_kpool_mla_v1.py#L1106-L1134
+    symbols: [indexer_select_post_process]
+  - source: vllm-ascend@db701c1f:vllm_ascend/models/glm5_next.py#L1140-L1232
+    symbols: [forward_ascend, glm5_next_lightning_indexer]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/glm5_next_lightning_indexer.py#L419-L504
+    symbols: [glm5_next_lightning_indexer, _can_use_triton]
+  - source: vllm-ascend@db701c1f:vllm_ascend/ops/triton/glm5_next_lightning_indexer.py#L23-L237
+    symbols: [glm5_next_lightning_indexer_triton]
+  - source: vllm-ascend@db701c1f:vllm_ascend/attention/indexer_kpool_mla_v1.py#L1065-L1104
+    symbols: [_execute_sparse_flash_attention_process, execute_sparse_attention_indexer_kpool_mla]
+  - source: vllm-ascend@db701c1f:vllm_ascend/device/device_op.py#L719-L793
+    symbols: [execute_sparse_attention_indexer_kpool_mla, npu_sparse_flash_attention]
+  - source: vllm-ascend@db701c1f:vllm_ascend/device/device_op.py#L2317-L2326
+    symbols: [get_device_adaptor, BaseDeviceAdaptor]

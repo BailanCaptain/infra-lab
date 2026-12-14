@@ -1,0 +1,12 @@
+mode: native-svg
+id: speculative-fig-draft-families
+caption: >-
+  三类投机草稿来源与资源/串行结构对比：左侧为无草稿权重的文本查找（ngram 局部序列、Suffix 局部+全局双树）；中部区分独立小模型的自回归串行 K 步与并行草稿（PARD 占位一步出 K）；右侧展示复用主模型隐藏状态的 EAGLE / MTP，并拆解单层 MTP 连跑 3 遍（主干 L 层 + 3×1 预测层）的串行结构与额外通信代价。
+size: [900, 440]
+pins:
+  - source: 'vllm@ced6857a:vllm/v1/spec_decode/ngram_proposer.py#L1-L45'
+    symbols: ['NgramProposer']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/spec_decode/__init__.py#L41-L70'
+    symbols: ['get_spec_decode_method']
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/spec_decode/__init__.py#L25-L78'
+    symbols: ['init_speculator']

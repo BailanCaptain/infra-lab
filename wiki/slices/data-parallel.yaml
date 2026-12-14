@@ -1,0 +1,60 @@
+pageId: data-parallel
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-06"
+summary: >-
+  四版本窗口内，数据并行默认 16 步停机同步、50 MiB HCCL（昇腾集合通信库）dp 缓冲下限与跨机 RoCE（以太网远程直接内存访问）禁配 PP>1×DP>1 保持一致；演进集中在 v0.32.0rc 引入二代运行器 MRV2 与空闲步护卫、v0.34.0 / main 全面切至 MRV2 并新增流式会话亲和路由（streaming_reqs）与跳过 DP 同步门控中的细粒度张量并行 TP 拦截。
+matrix:
+  - aspect: 前端默认选组打分
+    cells:
+      releases/v0.30.0: "`max(client_count * inflight, waiting + running)` 加 `waiting * 6.0 * max(0, kv_usage - 0.5)` KV 压力罚分，并轮转 `eng_start_index` 消平分偏置 [C1]"
+      releases/v0.32.0rc: "延续 `v0.30.0` KV 压力打分与轮转扫描"
+      releases/v0.34.0: "延续 KV 压力打分，在入口最前新增 `streaming_reqs` 流式会话亲和路由 [C5]"
+      main: "同 `v0.34.0`，保留 `streaming_reqs` 亲和与 KV 压力打分 [C7]"
+  - aspect: 全局停机检查间隔（`dp_sync_interval`）
+    cells:
+      releases/v0.30.0: "可配字段 `dp_sync_interval` 默认 `16`（下界 `1`），且 `step_counter == 1` 首步必查（尾段最多空跑 `15` 步）"
+      releases/v0.32.0rc: "同 `v0.30.0`（默认 `16` + 首步必查） [C2]"
+      releases/v0.34.0: "同 `v0.30.0`（默认 `16` + 首步必查）"
+      main: "同 `v0.30.0`（默认 `16` + 首步必查）"
+  - aspect: 工作进程 Worker 空闲陪跑与运行器切换
+    cells:
+      releases/v0.30.0: "`worker.py` 按 `uniform_decode_query_len` 调一代运行器 `MRV1._dummy_run` 并传 `skip_gdn_state_update=True`"
+      releases/v0.32.0rc: "`worker.py` 新增 `@runtime_guard_idle_step` 空闲步护卫与 `set_current_vllm_config` 封装 [C3]；二代运行器 `MRV2` 与 `MRV1` 并存"
+      releases/v0.34.0: "全面切换 `MRV2`；`worker.py` 改读 `model_runner.decode_query_len` [C9]，同步协调并入 `requires_lmhead_dp_sync`"
+      main: "延续 `v0.34.0`：`worker.py` 保持 `@runtime_guard_idle_step` 空闲护卫与 `decode_query_len` 入口 [C8]"
+  - aspect: 跳过每步 DP 全归约门控（`should_skip_allreduce_across_dp_group`）
+    cells:
+      releases/v0.30.0: "稠密直跳；分层通信与超级专家算子 MegaMoE 禁跳；混合专家 MoE 仅限 PD（预填充与解码分离）接收端且满足通算融合 MC2 口径可跳"
+      releases/v0.32.0rc: "延续 `v0.30.0` 跳过判定 [C4]"
+      releases/v0.34.0: "新增两道禁跳拦截：`qkv_iproj_tensor_parallel_size > 1` 与非草拟模型的 `finegrained_tp_config.requires_graph(vllm_config)` [C6]"
+      main: "同 `v0.34.0`"
+  - aspect: DP 缓冲下限与跨机 RoCE `PP×DP` 禁配
+    cells:
+      releases/v0.30.0: "`calculate_dp_buffer_size()` 兜底 `50 MiB`；官方指南明确跨机 RoCE 跑 MoE 禁配 `PP>1 × DP>1`（无 Python 启动拦截）"
+      releases/v0.32.0rc: "延续 `50 MiB` 下限与跨机 RoCE `PP×DP` 禁配"
+      releases/v0.34.0: "延续 `50 MiB` 下限与跨机 RoCE `PP×DP` 禁配"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，若开启跨 DP 的细粒度 TP（如 `qkv_iproj` 或图依赖模块），`should_skip_allreduce_across_dp_group` 会自动禁跳以保证全组步宽一致。
+  - 历史 `GLM-5.3-Flash` 双机算例（固定 `32` 步停机检查、`waiting × 4 + running` 路由、场景 M `6,048` 行与变体 M′ 陪跑全账）已独立归档至 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#机内-tp8-与-dp2-协同kda-与稀疏-mla-切分差异场景-m-与空闲陪跑)。
+sources:
+  - "vllm@ced6857a:vllm/v1/engine/core_client.py#L1546-L1597"
+  - "vllm@5df63a72:vllm/v1/engine/core.py#L2410-L2420"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L1430-L1440"
+  - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L1344-L1405"
+  - "vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1796-L1980"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1056-L1520"
+  - "vllm@65ada0c4:vllm/v1/engine/core_client.py#L1799-L1985"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L1452-L1462"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L1397-L1404"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,8 @@
+mode: native-svg
+id: paged-attention-specimen-16slots-jam
+caption: >-
+  同一条 16 格连续显存上的四类典型困境：① 按最大 8 格提前预留，A（3 词）与 B（4 词）就锁满 16 格，9 格空置闲置；② 先给小段写满搬家，A 写第 4 词时被 B 挡住，只能另找空地整段复制旧历史；③ 按需分配用完归还，A、C 退场留下 3+3+2=8 格夹缝却放不进连续 5 词的请求 E；④ 相同 4 词系统提示词在连续独占存放下被迫重复存两份。
+size: [760, 432]
+pins:
+  - source: vllm@ced6857a:docs/design/paged_attention.md#L1-L80
+    symbols: [KV, block]

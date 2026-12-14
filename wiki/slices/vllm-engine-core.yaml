@@ -1,0 +1,47 @@
+pageId: vllm-engine-core
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  EngineCoreProc 的双后台线程解耦、同步 step() 与异步批次队列 step_with_batch_queue() 在四版本间保持稳定；演进主要体现在 v0.34.0 起上游抽离 _wait_for_output() 与昇腾 patch_engine_core.py 移除 profiling_chunk 及 pp_mtp 钩子。
+matrix:
+  - aspect: 上游主循环与步函数位置（`core.py`）
+    cells:
+      releases/v0.30.0: "`step()` L589、`step_with_batch_queue()` L630、`run_busy_loop()` L1403、DP 空批陪跑 L2217 [C1]"
+      releases/v0.32.0rc: "`step()` L657、`step_with_batch_queue()` L698、`run_busy_loop()` L1547、DP 空批陪跑 L2363 [C3]"
+      releases/v0.34.0: "`step()` L713、`step_with_batch_queue()` L758，抽离 `_wait_for_output()` 统一收口回执等待 [C5]"
+      main: "`step()` L726、`step_with_batch_queue()` L773、`run_busy_loop()` L1824，延续 `_wait_for_output()` [C7]"
+  - aspect: 异步调度自动判定与 MRV1/MRV2 并发批数
+    cells:
+      releases/v0.30.0: "默认 MRV1 下异步且 PP=1 时 `batch_queue=2`，MRV2 为 `pp_size + 1`；自动判定放行 `draft_model` 等投机方法"
+      releases/v0.32.0rc: "昇腾默认切至 MRV2，批次队列容量按 `pp_size + 1` 计算（回退 MRV1 时仍受 PP=1 限制）"
+      releases/v0.34.0: "昇腾全量 MRV2，异步队列容量统一为 `pp_size + 1`"
+      main: "与 `v0.34.0` 一致，全量 MRV2"
+  - aspect: 昇腾 `patch_engine_core.py` 入口包装
+    cells:
+      releases/v0.30.0: "先 `init_ascend_config`，按需挂 `profiling_chunk`、DyntraLB / BalanceDP 与 `pp_mtp` `post_step` [C2]"
+      releases/v0.32.0rc: "延续上述分派并新增 `patch_watchdog_for_engine_core` 守护入口 [C4]"
+      releases/v0.34.0: "移除 `profiling_chunk` 与 `pp_mtp` 钩子，仅保留 `init_ascend_config` 与 DyntraLB / BalanceDP [C6]"
+      main: "与 `v0.34.0` 一致 [C8]"
+notes: |
+  ### 升级关注点
+  - 四版本中只要未开启 DyntraLB、均衡调度或 `profiling_chunk`（`v0.34.0+` 已移除），昇腾均在初始化配置缓存后直接透传调用上游 `EngineCoreProc` 循环。
+  - 历史双机 16 卡 GLM-5.3-Flash 的双 EngineCore 与 MTP 异步占位细账见 [GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)。
+sources:
+  - "vllm@ced6857a:vllm/v1/engine/core.py#L589-L744"
+  - "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_engine_core.py#L31-L74"
+  - "vllm@5df63a72:vllm/v1/engine/core.py#L657-L760"
+  - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_engine_core.py#L33-L75"
+  - "vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L810"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_engine_core.py#L30-L65"
+  - "vllm@c410543d:vllm/v1/engine/core.py#L726-L820"
+  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_engine_core.py#L30-L65"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,27 @@
+name: 新词条 / 新规则 / 新功能建议 (Feature or Content Request)
+description: 建议新增机制讲解页、参数词条、排障日志规则、实战闯关案例或交互能力
+title: "[建议] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 建议类型
+      options:
+        - 新增概念 / 机制 / 参数页
+        - 新增工作台诊断规则 / 调优开关 / 故障闯关题
+        - 交互可视化 / 体验优化
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: 你遇到的真实场景或困惑
+      description: 简述这个问题在学习或线上部署排障中的痛点，方便精准设计内容或规则。
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: 相关源码链接 / PR / 文档或报错日志（可选）
+      placeholder: "例如 vllm-ascend PR 链接、官方文档页面或脱敏后的关键日志片段"

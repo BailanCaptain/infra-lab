@@ -1,0 +1,59 @@
+pageId: matmul-and-weights
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  ColumnParallelLinear/RowParallelLinear 切分规则、W8A8 动态量化矩阵乘（逐 token 动态量化 + npu_quant_matmul + 加载后转置与 maybe_trans_nz）以及多流重叠预量化接口 prepare_input_for_overlap 在四版本间保持稳定，仅行号随代码演进微调。
+matrix:
+  - aspect: 上游并行线性层（disable_tp / reduce_results）
+    cells:
+      releases/v0.30.0: "`LinearBase` 支持 `disable_tp` 关闭单层切分；`RowParallelLinear` 仅在 `reduce_results=True` 且 `tp_size>1` 时归约 [C1]"
+      releases/v0.32.0rc: "延续 `disable_tp` 与 `RowParallelLinear` 归约条件 [C4]"
+      releases/v0.34.0: "延续 `disable_tp` 与 `RowParallelLinear` 归约条件 [C8]"
+      main: "延续 `disable_tp` 与 `RowParallelLinear` 归约条件 [C12]"
+  - aspect: 昇腾动态 W8A8 Linear（转置与 FRACTAL_NZ）
+    cells:
+      releases/v0.30.0: "`w8a8/w8a8_dynamic.py` 先建 `[out, in]` INT8 权重，加载后转置连续化并经 `maybe_trans_nz` 转分块布局；前向按 `x.dtype` 还原输出 [C2]"
+      releases/v0.32.0rc: "延续同一动态 W8A8 路径、转置与 `maybe_trans_nz` [C5]"
+      releases/v0.34.0: "延续同一动态 W8A8 路径、转置与 `maybe_trans_nz` [C9]"
+      main: "延续同一动态 W8A8 路径、转置与 `maybe_trans_nz` [C13]"
+  - aspect: 共享专家多流重叠预量化（PreparedLinearInput）
+    cells:
+      releases/v0.30.0: "支持 `prepare_input_for_overlap` 提前量化二维输入供共享专家多流重叠复用（`shared_experts.py#L462`）[C3]"
+      releases/v0.32.0rc: "延续 `prepare_input_for_overlap` 预量化调用（`shared_experts.py#L462`）[C6]"
+      releases/v0.34.0: "延续 `prepare_input_for_overlap` 预量化调用（重构移至 `shared_experts.py#L1034`）[C10]"
+      main: "同 `v0.34.0`，位于 `shared_experts.py#L1034` [C14]"
+  - aspect: AscendRowParallelLinear 偏置防重加校验
+    cells:
+      releases/v0.30.0: "`ops/linear.py` 禁止同时设置 `reduce_results=False` 与 `bias` 未设 `skip_bias_add`（抛 `ValueError`）[C7]"
+      releases/v0.32.0rc: "延续同一偏置防重加校验"
+      releases/v0.34.0: "延续同一偏置防重加校验 [C11]"
+      main: "延续同一偏置防重加校验"
+notes: |
+  ### 升级关注点
+  - 四版本下动态 W8A8 均位于 `vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py`，且 `prepare_input_for_overlap` 仅调整量化发生时点以便多流重叠，并不免除动态量化开销。
+  - `GLM-5.3-Flash` 的按层混合精度清账、前三层稠密 TP8 `12/6 MiB` 分片与 42 层 MoE 算术强度对照已归档至 [GLM 按层 W8A8 混合精度分册](glm-5-3-flash-mhc-and-moe.md#按层-w8a8-混合精度量化与双口径显存权重账)。
+sources:
+  - "vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1785"
+  - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L455-L470"
+  - "vllm@5df63a72:vllm/model_executor/layers/linear.py#L253-L375"
+  - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/shared_experts.py#L455-L470"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L305-L375"
+  - "vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L259-L380"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/shared_experts.py#L1028-L1042"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/linear.py#L140-L175"
+  - "vllm@c410543d:vllm/model_executor/layers/linear.py#L259-L380"
+  - "vllm-ascend@9228f19e:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144"
+  - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/shared_experts.py#L1028-L1042"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

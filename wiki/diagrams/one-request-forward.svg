@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="R1 第一步在 node0 每张卡上的前向（T = 4），采用正文的 SP 关闭、共享专家 TP8 和完整词表路径。实线框是计算，标签是所列通信操作及次数，MLP 下的 ×3 + ×42 是 3 个稠密层加 42 个共享专家；派发与组合走 EP16，其余所列操作在 TP8 内。不含 MTP 和每步 DP 元数据通信">
+  <title>R1 第一步在 node0 每张卡上的前向（T = 4），采用正文的 SP 关闭、共享专家 TP8 和完整词表路径。实线框是计算，标签是所列通信操作及次数，MLP 下的 ×3 + ×42 是 3 个稠密层加 42 个共享专家；派发与组合走 EP16，其余所列操作在 TP8 内。不含 MTP 和每步 DP 元数据通信</title>
+  <defs><marker id="one-request-forward-ah-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-ink, #17211f)"/></marker></defs>
+  <rect x="406" y="64" width="472" height="230" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="422" y="52" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">每一层，共 45 层</text>
+  <path d="M174 128 L210 128" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#one-request-forward-ah-ink)"/>
+  <path d="M370 128 L418 128" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#one-request-forward-ah-ink)"/>
+  <path d="M642 128 L670 128" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#one-request-forward-ah-ink)"/>
+  <path d="M864 128 L888 128 L888 358 L864 358" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#one-request-forward-ah-ink)"/>
+  <path d="M670 358 L620 358" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#one-request-forward-ah-ink)"/>
+  <path d="M430 358 L370 358" fill="none" stroke="var(--color-ink, #17211f)" stroke-width="1.4" marker-end="url(#one-request-forward-ah-ink)"/>
+  <rect x="24" y="100" width="150" height="56" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="99" y="124" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">词嵌入</text>
+  <text x="99" y="143" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">[4] → [4, 4096]</text>
+  <rect x="210" y="100" width="160" height="56" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="290" y="124" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">展开四路残差</text>
+  <text x="290" y="143" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">[4, 4, 4096]</text>
+  <rect x="418" y="100" width="224" height="56" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="530" y="124" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">注意力</text>
+  <text x="530" y="143" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">线性 34 层 · 潜向量 11 层</text>
+  <rect x="670" y="100" width="194" height="56" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="767" y="124" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">前馈层</text>
+  <text x="767" y="143" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">稠密 3 层 · 混合专家 42 层</text>
+  <rect x="670" y="330" width="194" height="56" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="767" y="354" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">四路求均值与归一化</text>
+  <text x="767" y="373" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">[4, 4096]</text>
+  <rect x="430" y="330" width="190" height="56" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="525" y="354" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">词表投影</text>
+  <text x="525" y="373" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">最后 1 行 → [1, 154880]</text>
+  <rect x="210" y="330" width="160" height="56" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.4"/>
+  <text x="290" y="354" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">采样</text>
+  <text x="290" y="373" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink-muted, #66716d)" text-anchor="middle">选出 y₀</text>
+  <text x="24" y="470" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">主干所列通信操作共 218 次；逻辑载荷不等于链路流量</text>
+  <rect x="40" y="180" width="106.7" height="24" rx="12" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="93.3" y="197" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#7a3a6a" text-anchor="middle">全归约求和 ×1</text>
+  <rect x="446" y="180" width="114" height="24" rx="12" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="503" y="197" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#7a3a6a" text-anchor="middle">全归约求和 ×45</text>
+  <rect x="670" y="180" width="142" height="24" rx="12" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="741" y="197" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#7a3a6a" text-anchor="middle">全归约求和 ×3 + ×42</text>
+  <rect x="670" y="216" width="224.7" height="24" rx="12" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="782.4" y="233" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#7a3a6a" text-anchor="middle">通算融合派发与组合 ×84（16 卡）</text>
+  <rect x="670" y="252" width="114" height="24" rx="12" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="727" y="269" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#7a3a6a" text-anchor="middle">全收集拼回 ×42</text>
+  <rect x="446" y="410" width="106.7" height="24" rx="12" fill="var(--color-comm-soft, #f5e6f0)" stroke="var(--color-comm, #9a4b86)" stroke-width="1.4"/>
+  <text x="499.3" y="427" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="#7a3a6a" text-anchor="middle">全收集拼回 ×1</text>
+</svg>

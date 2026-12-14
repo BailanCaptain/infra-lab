@@ -1,0 +1,38 @@
+pageId: weight-nz-mode-b9cf06865b95
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  weight_nz_mode 在四版本中保持默认 1、枚举 (0, 1, 2) 校验与 rl_config 自动清零；v0.34.0 / main 细化了 Sleep Mode 校验——仅释放 KV Cache 且权重常驻时不再误报 FRACTAL_NZ 冲突，涉及权重卸载与唤醒仍强制要求 weight_nz_mode=0。
+matrix:
+  - aspect: 字段定义与校验
+    cells:
+      releases/v0.30.0: "`AscendConfig.weight_nz_mode: int = 1`，强校验 `(0, 1, 2)`，`rl_config` 自动置 `0` [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L643`）"
+      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L729`）"
+      main: "同 `v0.34.0`（`ascend_config.py#L729`）"
+  - aspect: Sleep Mode 唤醒检查
+    cells:
+      releases/v0.30.0: "`wake_up()` 与 `start_weight_update()` 无条件检查 `weight_nz_mode != 0` 抛错"
+      releases/v0.32.0rc: "同 `v0.30.0`（`worker.py#L359-L418`）"
+      releases/v0.34.0: "KV-only 休眠/唤醒保留权重常驻故跳过 `_check_nz_disabled()`，权重休眠/唤醒与更新仍强制 `0` [C4]"
+      main: "同 `v0.34.0`（`worker.py#L420-L467`）"
+notes: |
+  ### 升级关注点
+  - 四版本均已移除旧环境变量 `VLLM_ASCEND_ENABLE_NZ`；使用含权重释放的 Sleep Mode（如 level=1 释放权重）或 RL 权重更新时，四版本均需设 `weight_nz_mode: 0`。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L615"
+  - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L643"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L729"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L418-L468"
+  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L729"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/worker.py#L418-L468"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

@@ -1,0 +1,37 @@
+layout: figure
+id: sleep-mode-intuition
+caption: 同一张昇腾计算卡暂停推理后让出显存：一级休眠（Level 1）把权重暂存主机内存以便复用，二级休眠（Level 2）直接释放权重以便训练后重载；两档都会清空旧键值缓存（KV cache）。图只画可休眠的权重与缓存池，池外常驻显存见正文。
+size: [860, 626]
+frames:
+  - { label: 清醒：同一张昇腾卡正在推理, at: [220, 30], size: [420, 90] }
+  - { label: 一级休眠（Level 1）：以后继续用旧权重, at: [16, 206], size: [398, 392] }
+  - { label: 二级休眠（Level 2）：以后装入新权重, at: [446, 206], size: [398, 392] }
+items:
+  - { at: [246, 54], size: [154, 44], text: 模型权重, tone: weight }
+  - { at: [460, 54], size: [154, 44], text: 键值缓存, tone: kv }
+  - { at: [46, 240], size: [156, 54], text: 主机内存暂存权重, tone: weight }
+  - { at: [238, 240], size: [150, 54], text: 旧缓存清空, tone: kv, style: faded }
+  - { at: [476, 240], size: [150, 54], text: 旧权重丢弃, tone: weight, style: faded }
+  - { at: [668, 240], size: [150, 54], text: 旧缓存清空, tone: kv, style: faded }
+  - { at: [46, 344], size: [342, 50], text: 昇腾卡腾出的显存交给训练, tone: token, style: plain }
+  - { at: [476, 344], size: [342, 50], text: 昇腾卡腾出的显存交给训练, tone: token, style: plain }
+  - { at: [46, 504], size: [156, 54], text: 权重拷回昇腾卡, tone: weight }
+  - { at: [238, 504], size: [150, 54], text: 缓存池重映射, tone: kv }
+  - { at: [476, 504], size: [150, 54], text: 外部重载新权重, tone: weight }
+  - { at: [668, 504], size: [150, 54], text: 缓存池重映射, tone: kv }
+links:
+  - { from: [323, 100], to: [44, 267], via: [[323, 146], [28, 146], [28, 267]], tone: weight }
+  - { from: [323, 100], to: [474, 267], via: [[323, 168], [456, 168], [456, 267]], tone: weight }
+  - { from: [537, 100], to: [313, 238], via: [[537, 156], [313, 156]], tone: kv }
+  - { from: [537, 100], to: [743, 238], via: [[537, 134], [743, 134]], tone: kv }
+  - { from: [215, 296], to: [215, 342], tone: control }
+  - { from: [645, 296], to: [645, 342], tone: control }
+  - { from: [124, 396], to: [124, 502], tone: weight }
+  - { from: [313, 396], to: [313, 502], tone: kv }
+  - { from: [551, 396], to: [551, 502], tone: weight }
+  - { from: [743, 396], to: [743, 502], tone: kv }
+texts:
+  - { at: [218, 444], text: 唤醒：拷回主机备份, anchor: middle, size: 13 }
+  - { at: [218, 466], text: + 重建缓存空间, anchor: middle, size: 13 }
+  - { at: [647, 444], text: 唤醒：先重绑权重空间，, anchor: middle, size: 13 }
+  - { at: [647, 466], text: 再重载权重, anchor: middle, size: 13 }

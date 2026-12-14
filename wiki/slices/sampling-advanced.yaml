@@ -1,0 +1,48 @@
+pageId: sampling-advanced
+baseline: releases/v0.30.0
+versions:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main
+updated: "2026-12-02"
+summary: >-
+  v0.30.0 昇腾默认走 vllm_ascend/sample/sampler.py（Triton 惩罚 + 绕开 npu_top_k_top_p 的过滤前 Softmax 排序掩码 + 独立流 Gumbel-max）；v0.32.0rc 在 worker/v2/sample/ 引入 npu_top_k_top_p 并存；v0.34.0 与 main 彻底删除旧 sample/ 与上游 V1 Sampler，统一由 worker/v2/sample/ 承接，支持 NPU_TOP_K_TOP_P 的硬件走融合算子 aclnnApplyTopKTopP，310P 回退路径改直接复用上游重归一 apply_top_k_top_p_pytorch。
+matrix:
+  - aspect: 昇腾采样模块与 Top-k / Top-p 实现
+    cells:
+      releases/v0.30.0: "默认 `vllm_ascend/sample/sampler.py`；绕开 `npu_top_k_top_p`（大/混合 k 退化 5–28 ms），走过滤前 Softmax 的 `_apply_top_k_top_p_pytorch`（~1 ms），`VLLM_BATCH_INVARIANT=1` 回退上游重归一 [C1]"
+      releases/v0.32.0rc: "`sample/sampler.py` 保留给 MRV1 兜底；`worker/v2/sample/apply_top_k_top_p.py` 开始在支持硬件调用 `torch_npu.npu_top_k_top_p`，不支持时回退同文件 `_apply_top_k_top_p_pytorch` [C3]"
+      releases/v0.34.0: "旧 `vllm_ascend/sample/` 与上游 `vllm/v1/sample/sampler.py` 均移除，统一迁入 `worker/v2/sample/`；支持 `NPU_TOP_K_TOP_P` 硬件走融合算子 `aclnnApplyTopKTopP`，310P 等回退改直接调用上游重归一 `apply_top_k_top_p_pytorch` [C5]"
+      main: "同 `v0.34.0` [C8]"
+  - aspect: 随机抽取（Gumbel-max）与三类惩罚
+    cells:
+      releases/v0.30.0: "独立 `global_stream()` Gumbel-max + `apply_penalties_triton`（缺 Triton 退回 PyTorch） [C2]"
+      releases/v0.32.0rc: "MRV2 模块化拆分至 `worker/v2/sample/gumbel.py`、`penalties.py`、`min_p.py`、`bad_words.py`、`logprob.py` [C4]"
+      releases/v0.34.0: "全量走 `worker/v2/sample/` 模块化 Triton / NPU 算子栈"
+      main: "同 `v0.34.0`"
+  - aspect: 思考预算、Logprobs 与外置 Beam Search
+    cells:
+      releases/v0.30.0: "`thinking_token_budget` 在昇腾普通采样与 MTP 验证全通；`get_beam_search_score` 分母含提示词并带 `max(..., 1)` 保护；Completion 接 `-1` 但当前返回器候选映射为空"
+      releases/v0.32.0rc: "延续思考预算、四模式 Logprobs 与外置 Beam Search（含离线逐束文法）"
+      releases/v0.34.0: "上游采样状态迁至 `vllm/v1/worker/gpu/sample/`（含 `thinking_budget.py`、`bad_words.py`、`logprob.py`）；外置 Beam Search 延续含提示词长度惩罚"
+      main: "同 `v0.34.0`"
+notes: |
+  ### 升级关注点
+  - 从 `v0.30.0` 升级到 `v0.34.0` / `main` 后，昇腾采样全面切换到 `worker/v2/sample/`：支持 `NPU_TOP_K_TOP_P` 的卡型会改走 `aclnnApplyTopKTopP`，而 `310P` 等回退卡型也改为直接调用上游重归一的 `apply_top_k_top_p_pytorch`（不再出现 `v0.30.0` 里 `k=2, p=0.7` 沿用过滤前 Softmax 的数值分岔）。
+sources:
+  - "vllm-ascend@c09d3e20:vllm_ascend/sample/sampler.py#L18-L167"
+  - "vllm-ascend@c09d3e20:vllm_ascend/sample/penalties.py#L13-L45"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L12-L74"
+  - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/sample/gumbel.py#L1-L120"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38"
+  - "vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L1-L120"
+  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/sample/penalties.py#L1-L120"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38"
+  - "vllm@c410543d:vllm/v1/worker/gpu/sample/sampler.py#L1-L120"
+  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/sample/penalties.py#L1-L120"
+verified:
+  - releases/v0.30.0
+  - releases/v0.32.0rc
+  - releases/v0.34.0
+  - main

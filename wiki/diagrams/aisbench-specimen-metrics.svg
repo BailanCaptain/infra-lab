@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 504" width="900" height="504" role="img" aria-label="一条流式请求从发包到落屏的全程分段对照：五层首响边界、客户端压测与服务端监控口径对齐及开环突发度形态" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>压测客户端与推理引擎监控的 TTFT / TPOT / ITL 精确边界对齐</title>
+  <desc>Exact aligned timeline comparing Client TTFT/TPOT/ITL and 5-tier first-response metrics (TTFB, Engine TTFT, Client TTFT, TTFC/TTFVT, TTFA) against Server Prometheus /metrics, plus open-loop burstiness arrival ticks and warmup/prefix-cache isolation</desc>
+  <defs>
+    <marker id="ab-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
+    </marker>
+  </defs>
+
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">① 一条流式请求全生命周期：压测客户端 vs 推理引擎 /metrics 各自量哪一段</text>
+  <text x="884" y="26" text-anchor="end" font-size="13" fill="#66716d">同一水平阶段尺（虚线对齐交接点）</text>
+
+  <!-- Vertical alignment guides at key boundaries: x=120, 408, 484, 790 -->
+  <g stroke="#d8d8cf" stroke-width="1" stroke-dasharray="4 3">
+    <line x1="120" y1="52" x2="120" y2="240"/>
+    <line x1="408" y1="52" x2="408" y2="240"/>
+    <line x1="484" y1="52" x2="484" y2="240"/>
+    <line x1="790" y1="52" x2="790" y2="240"/>
+  </g>
+
+  <!-- Row 1: Physical stages (y = 56 .. 112) -->
+  <rect x="16" y="56" width="100" height="56" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="66" y="80" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">内网 / 反代</text>
+  <text x="66" y="101" text-anchor="middle" font-size="12.5" fill="#4d5652">发包 → API</text>
+
+  <rect x="120" y="56" width="102" height="56" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="171" y="80" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">API 接入排队</text>
+  <text x="171" y="101" text-anchor="middle" font-size="12.5" fill="#4d5652">分词与入队</text>
+
+  <rect x="226" y="56" width="108" height="56" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="280" y="80" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">预填充 Prefill</text>
+  <text x="280" y="101" text-anchor="middle" font-size="12.5" fill="#4d5652">算完输入出首词</text>
+
+  <rect x="338" y="56" width="68" height="56" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
+  <text x="372" y="80" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">前端收到批次</text>
+  <text x="372" y="101" text-anchor="middle" font-size="12.5" fill="#4d5652">停表点</text>
+
+  <rect x="410" y="56" width="72" height="56" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="446" y="80" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">反分词</text>
+  <text x="446" y="101" text-anchor="middle" font-size="12.5" fill="#7a3a6a">发首包</text>
+
+  <rect x="486" y="56" width="302" height="56" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="637" y="79" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">逐词解码 Decode（引擎首词 → 末词）</text>
+  <!-- Token ticks inside decode bar showing proxy coalescing -->
+  <g stroke="#087f73" stroke-width="1.8">
+    <line x1="518" y1="91" x2="518" y2="105"/>
+    <line x1="556" y1="91" x2="556" y2="105"/>
+    <line x1="594" y1="91" x2="594" y2="105"/>
+    <line x1="646" y1="91" x2="646" y2="105"/>
+    <line x1="656" y1="91" x2="656" y2="105"/>
+    <line x1="666" y1="91" x2="666" y2="105"/>
+    <line x1="736" y1="91" x2="736" y2="105"/>
+  </g>
+  <text x="674" y="103" font-size="12" fill="#8f3229">← 代理攒包假毛刺</text>
+
+  <rect x="792" y="56" width="92" height="56" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
+  <text x="838" y="80" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">末包送达</text>
+  <text x="838" y="101" text-anchor="middle" font-size="12.5" fill="#4d5652">压测客户端</text>
+
+  <!-- Row 2: Client Span (TTFT 16..484, TPOT 486..884) -->
+  <rect x="16" y="130" width="468" height="44" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
+  <text x="250" y="157" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">压测客户端 TTFT（含内网、排队、预填充、反分词与首包回传）</text>
+
+  <rect x="486" y="130" width="398" height="44" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
+  <text x="685" y="157" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">压测客户端 TPOT = (E2E − TTFT) ÷ (输出词数 − 1)</text>
+
+  <!-- Row 3: Server /metrics Span (TTFT 120..408, Decode/ITL 410..790) -->
+  <rect x="120" y="190" width="288" height="44" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
+  <text x="264" y="217" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">推理引擎 TTFT（到达→收到首词批次）</text>
+
+  <rect x="410" y="190" width="380" height="44" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="600" y="217" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">推理引擎解码段 / ITL（止于末次出词，不含 SSE）</text>
+
+  <!-- 5-tier callout explaining TTFB < Engine TTFT < Client TTFT < TTFC < TTFA -->
+  <text x="16" y="260" font-size="13" font-weight="700" fill="#3a4f93">▸ 分开记录 HTTP 首字节、服务端首词、客户端首包、屏幕首字和正文首字。角色帧可能先到。</text>
+  <text x="16" y="282" font-size="12.5" fill="#4d5652">▸ 压测端多出的差值 = 内网/反代 + 反分词 + 首包回传；若漏加 --stream 非流式发包，TTFT 会直接退化为整段 E2E</text>
+
+  <line x1="16" y1="302" x2="884" y2="302" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="6 4"/>
+
+  <!-- Bottom: Burstiness Arrival Pattern Ticks + Warmup/Prefix Guard -->
+  <text x="16" y="330" font-size="15.5" font-weight="700" fill="#17211f">② 开环到达率突发度（burstiness）脉冲形态 vs 预热与缓存防污染</text>
+
+  <!-- Left: 3 burstiness arrival tick tracks (x=16..446) -->
+  <text x="16" y="368" font-size="13" font-weight="700" fill="#8f3229">突发度 &lt; 1（扎堆尖刺）</text>
+  <line x1="202" y1="364" x2="444" y2="364" stroke="#b8bcb5" stroke-width="1.4"/>
+  <g stroke="#b54237" stroke-width="2.4">
+    <line x1="216" y1="352" x2="216" y2="374"/><line x1="226" y1="352" x2="226" y2="374"/><line x1="234" y1="352" x2="234" y2="374"/><line x1="243" y1="352" x2="243" y2="374"/>
+    <line x1="360" y1="352" x2="360" y2="374"/><line x1="369" y1="352" x2="369" y2="374"/><line x1="378" y1="352" x2="378" y2="374"/>
+  </g>
+
+  <text x="16" y="414" font-size="13" font-weight="700" fill="#065f56">突发度 = 1（泊松随机）</text>
+  <line x1="202" y1="410" x2="444" y2="410" stroke="#b8bcb5" stroke-width="1.4"/>
+  <g stroke="#087f73" stroke-width="2.4">
+    <line x1="212" y1="398" x2="212" y2="420"/><line x1="246" y1="398" x2="246" y2="420"/><line x1="266" y1="398" x2="266" y2="420"/><line x1="316" y1="398" x2="316" y2="420"/>
+    <line x1="352" y1="398" x2="352" y2="420"/><line x1="400" y1="398" x2="400" y2="420"/><line x1="424" y1="398" x2="424" y2="420"/>
+  </g>
+
+  <text x="16" y="460" font-size="13" font-weight="700" fill="#3a4f93">突发度 &gt; 1（趋近匀速）</text>
+  <line x1="202" y1="456" x2="444" y2="456" stroke="#b8bcb5" stroke-width="1.4"/>
+  <g stroke="#4c65b6" stroke-width="2.4">
+    <line x1="214" y1="444" x2="214" y2="466"/><line x1="250" y1="444" x2="250" y2="466"/><line x1="286" y1="444" x2="286" y2="466"/><line x1="322" y1="444" x2="322" y2="466"/>
+    <line x1="358" y1="444" x2="358" y2="466"/><line x1="394" y1="444" x2="394" y2="466"/><line x1="430" y1="444" x2="430" y2="466"/>
+  </g>
+
+  <!-- Right: Pollution Check Cards (x=466..884) -->
+  <rect x="466" y="348" width="418" height="62" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="480" y="372" font-size="14" font-weight="700" fill="#936300">预热剔除：先跑一轮小批量请求并丢弃首轮数据</text>
+  <text x="480" y="396" font-size="12.5" fill="#4d5652">消化首次昇腾加速库缓存写入、动态形状与长连接建连</text>
+
+  <rect x="466" y="422" width="418" height="62" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="480" y="446" font-size="14" font-weight="700" fill="#8f3229">缓存防污染：禁止拿重复提示词反复打稳态压测</text>
+  <text x="480" y="470" font-size="12.5" fill="#4d5652">文本加随机前缀防前缀缓存虚高；多模态须更换不同图片</text>
+</svg>

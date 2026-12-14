@@ -1,0 +1,10 @@
+mode: native-svg
+id: eplb-plate-clinic-clone-routing
+caption: >-
+  EPLB（专家并行负载均衡）热点副本分流机制图：静态 1:1 摆放时，8 个命中热门专家 E0 的 token 全压在卡 0 上形成长尾，其余三卡在 Combine 同步屏障前空等；开启 EPLB 后在卡 3 冗余槽位部署只读副本 E0' 并更新物理专家映射（逻辑选票不变），假设本步 E0 恰好按 4+4 分流，最大单卡负载由 8 降至 5（下降 37.5%），数学输出完全等价。
+size: [900, 609]
+pins:
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L282-L335'
+    symbols: [dynamic_eplb, load_collection_phase, stair_config]
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L37-L85'
+    symbols: [AscendEPLBController, resolve_ascend_eplb_communicator, AscendEplbState]

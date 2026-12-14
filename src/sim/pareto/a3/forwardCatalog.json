@@ -1,0 +1,22 @@
+[
+  {
+    "model": "DeepSeek-V3",
+    "phase": "decode"
+  },
+  {
+    "model": "DeepSeek-V3",
+    "phase": "prefill"
+  },
+  {
+    "model": "GLM-5.1",
+    "phase": "decode"
+  },
+  {
+    "model": "Qwen3-32B",
+    "phase": "decode"
+  },
+  {
+    "model": "Qwen3-32B",
+    "phase": "prefill"
+  }
+]

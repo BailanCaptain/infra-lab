@@ -1,0 +1,12 @@
+mode: native-svg
+id: mrv2-fig-pcp-eplb
+caption: >-
+  MRV2 内 PCP 与 EPLB 协同边界：左侧展示 AscendPCPManager 将全局批切分到各 PCP 秩并在采样前还原 global_batch（覆盖非末段 PP）；右侧展示 AscendEPLBController 的控制/数据/HIXL 搬迁三平面及新旧控面互斥红线。
+size: [900, 474]
+pins:
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/pcp_manager.py#L44-L70
+    symbols: [AscendPCPAttentionContext, AscendPCPManager]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/worker/v2/eplb.py#L20-L70
+    symbols: [AscendEPLBController, is_eplb_load_collection_phase_matched, AscendEplbState]
+  - source: vllm-ascend@c09d3e20:vllm_ascend/platform.py#L974-L999
+    symbols: [use_v2_model_runner, load_collection_phase, stair_config]

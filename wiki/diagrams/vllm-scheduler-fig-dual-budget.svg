@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="vLLM V1 统一调度器双预算分离条、running 与 waiting 非对称决策漏斗及 Qwen3 默认 2048 预算比例图">
+  <title>vLLM V1 统一调度器：双预算分离、running 与 waiting 非对称漏斗、2048 默认预算比例视图</title>
+  <desc>关联源码符号：schedule, max_num_scheduled_tokens, max_num_new_slots_for_drafting, _preempt_request, _update_after_schedule, BalanceScheduler</desc>
+  <defs>
+    <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#087f73"/>
+    </marker>
+    <marker id="arr-a" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#c78300"/>
+    </marker>
+    <marker id="arr-e" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M1,1.5 L8.5,5 L1,8.5 z" fill="#b54237"/>
+    </marker>
+    <pattern id="hatch-draft" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#9a4b86" stroke-width="1.6" stroke-opacity="0.45"/>
+    </pattern>
+  </defs>
+
+  <!-- ZONE 1: Dual Budget Bars (y=8..134) -->
+  <rect x="8" y="8" width="884" height="126" rx="10" fill="#f8f6f0" stroke="#d8d8cf" stroke-width="1.2"/>
+  <rect x="20" y="18" width="292" height="24" rx="12" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1"/>
+  <text x="166" y="34" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#7a3a6a">1. v0.30.0+ 双预算分离（示意总容量 10）</text>
+  <text x="326" y="34" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">排 4 新位置 + 需 2 草拟槽：两本账扣法不同，防挤爆 runner 缓冲</text>
+
+  <!-- Bar A: Scheduled Tokens (scale: 1 unit = 42px -> 10 units = 420px, x=232..652) -->
+  <text x="20" y="72" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#17211f">调度位置预算</text>
+  <text x="116" y="72" font-family="var(--font-mono)" font-size="13.5" fill="#4d5652">scheduled</text>
+  <rect x="218" y="52" width="168" height="30" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="302" y="72" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#065f56">扣 4 新位置</text>
+  <rect x="386" y="52" width="252" height="30" rx="4" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="512" y="72" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">余 6（不扣草拟槽）</text>
+
+  <!-- Bar B: Input Capacity (max_num_batched_tokens) -->
+  <text x="20" y="114" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#17211f">输入容量预算</text>
+  <text x="116" y="114" font-family="var(--font-mono)" font-size="13.5" fill="#4d5652">batched</text>
+  <rect x="218" y="94" width="168" height="30" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="302" y="114" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#065f56">扣 4 新位置</text>
+  <rect x="386" y="94" width="84" height="30" fill="url(#hatch-draft)" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="428" y="114" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#7a3a6a">+2 草拟</text>
+  <rect x="470" y="94" width="168" height="30" rx="4" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="554" y="114" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">余 4（共扣 6）</text>
+
+  <!-- Right Callout Note in Zone 1 -->
+  <rect x="654" y="52" width="226" height="72" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="668" y="75" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#7a3a6a">new_slots_for_drafting</text>
+  <text x="668" y="97" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">≠ KV 管理器的 lookahead</text>
+  <text x="668" y="118" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">分别核算，避免混账越界</text>
+
+  <!-- ZONE 2: Asymmetric running -> waiting Decision Funnel (y=146..390) -->
+  <rect x="8" y="146" width="884" height="244" rx="10" fill="#f8f6f0" stroke="#d8d8cf" stroke-width="1.2"/>
+  <rect x="16" y="156" width="352" height="24" rx="12" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
+  <text x="192" y="172" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#936300">2. 统一四关漏斗：先 running 后 waiting（不拆阶段）</text>
+  <text x="880" y="172" text-anchor="end" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">统一减法：差值 = 应算 − 已算</text>
+
+  <!-- Stage 1: running (x=20..326, y=188..378) -->
+  <rect x="20" y="188" width="306" height="190" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
+  <rect x="20" y="188" width="306" height="28" rx="8" fill="#fff4cf"/>
+  <text x="173" y="207" text-anchor="middle" font-family="var(--font-sans)" font-size="14" font-weight="700" fill="#936300">A. 先扫 running（续跑优先）</text>
+
+  <rect x="32" y="224" width="282" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+  <text x="173" y="246" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#17211f">差值（含候选+占位）→ 阈值/预算/长度截断</text>
+
+  <!-- KV check split inside Stage 1 -->
+  <rect x="32" y="266" width="128" height="44" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="96" y="285" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#065f56">够块 ✓</text>
+  <text x="96" y="303" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">借块并扣预算</text>
+
+  <rect x="168" y="266" width="146" height="44" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="241" y="285" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#8f3229">缺块 ✗ → 抢占</text>
+  <text x="241" y="303" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#8f3229">退 waiting 队首重试</text>
+
+  <rect x="32" y="318" width="282" height="50" rx="5" fill="#fff0e9" fill-opacity="0.55" stroke="#b54237" stroke-width="1" stroke-dasharray="4 3"/>
+  <text x="44" y="338" font-family="var(--font-sans)" font-size="13.5" fill="#8f3229">• fcfs 队尾 / priority 最大二元组</text>
+  <text x="44" y="360" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#8f3229">• v0.30.0+：延迟释放块触发抢占止损</text>
+
+  <!-- Connectors Stage 1 -> Gate -->
+  <line x1="326" y1="242" x2="346" y2="242" stroke="#c78300" stroke-width="1.6" marker-end="url(#arr-a)"/>
+  <path d="M 314 290 L 336 290 L 336 232 L 346 232" fill="none" stroke="#b54237" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arr-e)"/>
+
+  <!-- Middle Gate: waiting 3-condition Admission Gate (x=350..492, y=188..378) -->
+  <rect x="350" y="188" width="142" height="190" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
+  <rect x="350" y="188" width="142" height="28" rx="8" fill="#e8edff"/>
+  <text x="421" y="207" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#3a4f93">waiting 三门槛</text>
+
+  <rect x="360" y="224" width="122" height="32" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="421" y="245" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#8f3229">① 本步未抢占</text>
+
+  <rect x="360" y="264" width="122" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="421" y="285" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#065f56">② 引擎未暂停</text>
+
+  <rect x="360" y="304" width="122" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
+  <text x="421" y="325" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#065f56">③ 未满 max_seqs</text>
+
+  <text x="421" y="362" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#3a4f93">全过才放行 →</text>
+
+  <!-- Connector Gate -> Stage 2 -->
+  <line x1="492" y1="280" x2="512" y2="280" stroke="#087f73" stroke-width="1.8" marker-end="url(#arr-t)"/>
+
+  <!-- Stage 2: waiting + Bookkeeping (x=516..880, y=188..378) -->
+  <rect x="516" y="188" width="364" height="190" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <rect x="516" y="188" width="364" height="28" rx="8" fill="#ddf4ef"/>
+  <text x="698" y="207" text-anchor="middle" font-family="var(--font-sans)" font-size="14" font-weight="700" fill="#065f56">B. 余量扫 waiting（准入接新）→ 记账下发</text>
+
+  <rect x="528" y="224" width="340" height="34" rx="5" fill="#ece9df" stroke="#b8bcb5" stroke-width="1"/>
+  <text x="698" y="246" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#17211f">full_isl 整段容量预检（只检能否放下，不提前预借）</text>
+
+  <rect x="528" y="266" width="166" height="48" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="611" y="286" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#065f56">够块 ✓ → 进 running</text>
+  <text x="611" y="306" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">仅借本步 + 候选预留</text>
+
+  <rect x="702" y="266" width="166" height="48" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="785" y="286" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#936300">缺块 / 关分块超余量</text>
+  <text x="785" y="306" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#936300">直接 break，绝不抢占</text>
+
+  <rect x="528" y="322" width="340" height="46" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="698" y="342" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#3a4f93">_update_after_schedule() 立即前推已算位置</text>
+  <text x="698" y="361" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#4d5652">排完即发计划（不决定算子分路或 ACLGraph 回放）</text>
+
+  <!-- ZONE 3: Proportional Qwen3 Default 2048 Bar + Ascend Override Badges (y=402..532) -->
+  <rect x="8" y="402" width="884" height="130" rx="10" fill="#f8f6f0" stroke="#d8d8cf" stroke-width="1.2"/>
+  <rect x="20" y="412" width="326" height="24" rx="12" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
+  <text x="183" y="428" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#065f56">3. 真实比例：常规 2048 预算为何用不满</text>
+  <text x="360" y="428" font-family="var(--font-sans)" font-size="13.5" fill="#8f3229">破除误解：预算留白不是浪费，而是给新提示词分块的缓冲带</text>
+
+  <!-- Proportional bar (width=580px => 2048 tok; 256 tok = 72.5px -> 73px + 507px = 580px!) -->
+  <rect x="20" y="448" width="73" height="38" rx="3" fill="#9a4b86" stroke="#7a3a6a" stroke-width="1.3"/>
+  <text x="56" y="472" text-anchor="middle" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#ffffff">12.5%</text>
+  <rect x="93" y="448" width="507" height="38" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="346" y="472" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#065f56">余 1,792（87.5%）——但 256 条已满不再接 waiting；未满时留给新提示词</text>
+
+  <!-- Callout line pointing to the 12.5% bar -->
+  <line x1="56" y1="486" x2="56" y2="508" stroke="#9a4b86" stroke-width="1.6"/>
+  <line x1="56" y1="508" x2="72" y2="508" stroke="#9a4b86" stroke-width="1.6"/>
+  <text x="78" y="514" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#7a3a6a">满载 256 条纯 decode × 1 = 256（12.5%），先撞 256 条上限</text>
+
+  <!-- Right Ascend / DP badges (x=616..880, y=444..522) -->
+  <rect x="616" y="444" width="264" height="36" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="748" y="467" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#3a4f93">DP prefill 间隔：有 decode 才暂缓</text>
+
+  <rect x="616" y="486" width="264" height="36" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="748" y="509" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#17211f">BalanceScheduler 关时透传上游</text>
+</svg>

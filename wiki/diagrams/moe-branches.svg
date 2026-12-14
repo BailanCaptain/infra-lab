@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 488" width="880" height="488" role="img" aria-label="GLM 双机 W8A8、共享专家 TP8、多流关闭的教学基线下，两支都使用同一 token 的隐藏向量，连线不表示同时执行。左侧先打分选 8 个，跨卡派发与回收见专家并行页；右侧所有 token 都过，调用反量化、限幅 SwiGLU、再量化的融合算子。两支输出在出口相加，宽度不变；共享专家复制等条件改变时须另核分片与通信。">
+  <title>GLM 双机 W8A8、共享专家 TP8、多流关闭的教学基线下，两支都使用同一 token 的隐藏向量，连线不表示同时执行。左侧先打分选 8 个，跨卡派发与回收见专家并行页；右侧所有 token 都过，调用反量化、限幅 SwiGLU、再量化的融合算子。两支输出在出口相加，宽度不变；共享专家复制等条件改变时须另核分片与通信。</title>
+  <defs><marker id="moe-branches-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker><marker id="moe-branches-ah-control" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-control, #66716d)"/></marker><marker id="moe-branches-ah-weight" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-weight, #c78300)"/></marker></defs>
+  <rect x="40" y="128" width="364" height="252" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="56" y="116" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">路由专家分支 · 要打分</text>
+  <rect x="468" y="128" width="372" height="252" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
+  <text x="484" y="116" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">共享专家分支 · 不打分</text>
+  <path d="M330 69 L300 69 L300 148" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#moe-branches-ah-token)"/>
+  <path d="M550 69 L700 69 L700 148" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#moe-branches-ah-token)"/>
+  <path d="M222 190 L222 202" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#moe-branches-ah-control)"/>
+  <path d="M222 244 L222 256" fill="none" stroke="var(--color-control, #66716d)" stroke-width="1.4" marker-end="url(#moe-branches-ah-control)"/>
+  <path d="M222 298 L222 310" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#moe-branches-ah-weight)"/>
+  <path d="M654 190 L654 202" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#moe-branches-ah-weight)"/>
+  <path d="M654 244 L654 256" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#moe-branches-ah-weight)"/>
+  <path d="M654 298 L654 310" fill="none" stroke="var(--color-weight, #c78300)" stroke-width="1.4" marker-end="url(#moe-branches-ah-weight)"/>
+  <path d="M222 352 L222 412 L421 412" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#moe-branches-ah-token)"/>
+  <path d="M654 352 L654 412 L459 412" fill="none" stroke="var(--color-token, #087f73)" stroke-width="1.4" marker-end="url(#moe-branches-ah-token)"/>
+  <rect x="330" y="44" width="220" height="50" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="440" y="65" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">这一层的输入</text>
+  <text x="440" y="84" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="#065f56" text-anchor="middle">每个 token 一个隐藏向量</text>
+  <rect x="56" y="148" width="332" height="42" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="222" y="174" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">打分：宽度 4096 → 288 个分数</text>
+  <rect x="56" y="202" width="332" height="42" rx="8" fill="var(--color-control-soft, #f1efe8)" stroke="var(--color-control, #66716d)" stroke-width="1.4"/>
+  <text x="222" y="228" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">加偏置选 8 个，算出组合权重</text>
+  <rect x="56" y="256" width="332" height="42" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="222" y="282" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">8 个专家各做三个逻辑投影</text>
+  <rect x="56" y="310" width="332" height="42" rx="8" fill="var(--color-token-soft, #ddf4ef)" stroke="var(--color-token, #087f73)" stroke-width="1.4"/>
+  <text x="222" y="336" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">按组合权重加权求和</text>
+  <rect x="484" y="148" width="340" height="42" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="654" y="174" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">激活量化</text>
+  <rect x="484" y="202" width="340" height="42" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="654" y="228" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">gate 与 up 投影</text>
+  <rect x="484" y="256" width="340" height="42" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="654" y="282" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">反量化 + 限幅 SwiGLU + 再量化（融合）</text>
+  <rect x="484" y="310" width="340" height="42" rx="8" fill="var(--color-weight-soft, #fff4cf)" stroke="var(--color-weight, #c78300)" stroke-width="1.4"/>
+  <text x="654" y="336" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="14" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">down 投影</text>
+  <circle cx="440" cy="412" r="19" fill="var(--color-surface, #fbfaf6)" stroke="var(--color-ink, #17211f)" stroke-width="1.5"/>
+  <text x="440" y="418" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="20" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">+</text>
+  <text x="24" y="22" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="var(--color-ink, #17211f)">一层 MoE 的两条分支 · W8A8</text>
+  <text x="40" y="398" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)">这 8 个专家可能散在多张卡上</text>
+  <text x="674" y="398" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="400" fill="var(--color-ink, #17211f)">所有 token 都过这一支</text>
+  <text x="440" y="464" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="13" font-weight="700" fill="var(--color-ink, #17211f)" text-anchor="middle">这一层的输出，宽度不变</text>
+</svg>
