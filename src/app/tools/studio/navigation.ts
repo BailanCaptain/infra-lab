@@ -58,19 +58,26 @@ export function useStudioNavigation(modelOnly: boolean, hasBase: boolean) {
     scenario?: string,
     target: AnalysisSection = "load",
   ) {
-    const old = params.get("tab");
-    const legacy = old && ["knobs", "radar", "doctor", "troubleshoot", "wargame"].includes(old);
-    const next = legacy ? new URLSearchParams() : new URLSearchParams(params);
-    preserveWikiBackParams(next, params);
-    for (const key of ["tab", "panel", "task", "view", "case", "mode", "analysis"]) next.delete(key);
-    // Preserve published calculator links' implicit defaults across refresh.
-    if (old === "calculator") next.set("tab", "calculator");
-    if (i > 0) next.set("view", pages[i]!);
-    if (i === 2 && target !== "load") next.set("analysis", target);
-    if (panel) next.set("task", panels[panel]);
-    if (scenario) next.set("case", scenario);
-    if (next.toString() === params.toString()) return;
-    navigate(next, { replace, preventScrollReset: true, state: { studioSession: session } });
+    const buildNext = (source: URLSearchParams) => {
+      const old = source.get("tab");
+      const legacy = old && ["knobs", "radar", "doctor", "troubleshoot", "wargame"].includes(old);
+      const next = legacy ? new URLSearchParams() : new URLSearchParams(source);
+      preserveWikiBackParams(next, source);
+      for (const key of ["tab", "panel", "task", "view", "case", "mode", "analysis"]) next.delete(key);
+      // Preserve published calculator links' implicit defaults across refresh.
+      if (old === "calculator") next.set("tab", "calculator");
+      if (i > 0) next.set("view", pages[i]!);
+      if (i === 2 && target !== "load") next.set("analysis", target);
+      if (panel) next.set("task", panels[panel]);
+      if (scenario) next.set("case", scenario);
+      return next;
+    };
+    if (buildNext(params).toString() === params.toString()) return;
+    navigate((prev) => buildNext(prev), {
+      replace,
+      preventScrollReset: true,
+      state: { studioSession: session },
+    });
   }
   return {
     tab,

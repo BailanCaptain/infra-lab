@@ -426,6 +426,7 @@ test("模型目录筛选实测与可绑定产物，侧栏直达相关记录，�
   await box.getByRole("button", { name: "清除筛选" }).click();
   await search.fill("GLM-5.2");
   await rows.first().click();
+  await expect(box).toBeHidden();
   const proof = page.locator(".st-evidence-link");
   await expect(proof).toHaveText("A3 实测 · 40 条记录");
   await proof.click();
@@ -455,11 +456,13 @@ test("GLM 权重、插件版本和索引缓存开关共同决定独立索引层�
   await modal.getByRole("combobox", { name: "KV Cache 精度", exact: true }).selectOption("int8");
   await expect(state).toContainText("21 层。每个 token 共 2,730 B");
   await button(page, "应用参数").click();
+  await expect(modal).toBeHidden();
   await page.getByLabel("vLLM-Ascend 规则版本").selectOption("v0.30.0");
   await button(page, "高级参数").click();
   await expect(index).toHaveValue("int8");
   await expect(state).toContainText("16 层。每个 token 共 3,360 B");
   await button(page, "应用参数").click();
+  await expect(modal).toBeHidden();
   await button(page, "配置检查").click();
   await expect(page.locator(".st-middle")).toContainText("--attention-config.indexer_kv_dtype int8");
   await assertNoHorizontalOverflow(page);
