@@ -158,7 +158,12 @@ export function buildLabDagNodes(root: string): LabTaskNode<{ readonly root: str
       ["check:deps", "typecheck", "snapshot:warm"],
       ["exec", "vite", "build"],
     ),
-    pnpmStep("test:unit", "Run fast pure unit test tier", ["typecheck"], ["run", "test:unit"]),
+    pnpmStep(
+      "test:unit",
+      "Run fast pure unit test tier",
+      ["typecheck", "wiki:diagrams:check", "wiki:lint"],
+      ["run", "test:unit"],
+    ),
   ];
 }
 

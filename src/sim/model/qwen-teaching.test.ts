@@ -10,79 +10,83 @@ import {
 import { buildQwenMoeHandCalcExample, extractQwenMoeOptions, forwardQwenMoeBlock } from "./qwenMoeExample";
 
 describe("Qwen3-8B 与 Qwen3-30B-A3B 教学算子与形状契约", () => {
-  it("Qwen3-8B 单层前向产生完整 21 步且张量形状链与 GQA 4:1 KV Cache 字节核算严格对齐", () => {
-    const report = verifyQwen3ForwardContract("kv-cache");
+  it(
+    "Qwen3-8B 单层前向产生完整 21 步且张量形状链与 GQA 4:1 KV Cache 字节核算严格对齐",
+    () => {
+      const report = verifyQwen3ForwardContract("kv-cache");
 
-    // Qwen3-8B 架构规格真源核对
-    expect(report.spec8b.numLayers).toBe(36);
-    expect(report.spec8b.hidden).toBe(4096);
-    expect(report.spec8b.intermediate).toBe(12288);
-    expect(report.spec8b.numHeads).toBe(32);
-    expect(report.spec8b.numKvHeads).toBe(8);
-    expect(report.spec8b.headDim).toBe(128);
-    expect(report.spec8b.gqaRatio).toBe(4);
-    expect(report.spec8b.qkNorm).toBe(true);
-    expect(report.spec8b.ropeTheta).toBe(1_000_000);
-    expect(report.spec8b.vocab).toBe(151_936);
-    expect(report.spec8b.tieWordEmbeddings).toBe(false);
+      // Qwen3-8B 架构规格真源核对
+      expect(report.spec8b.numLayers).toBe(36);
+      expect(report.spec8b.hidden).toBe(4096);
+      expect(report.spec8b.intermediate).toBe(12288);
+      expect(report.spec8b.numHeads).toBe(32);
+      expect(report.spec8b.numKvHeads).toBe(8);
+      expect(report.spec8b.headDim).toBe(128);
+      expect(report.spec8b.gqaRatio).toBe(4);
+      expect(report.spec8b.qkNorm).toBe(true);
+      expect(report.spec8b.ropeTheta).toBe(1_000_000);
+      expect(report.spec8b.vocab).toBe(151_936);
+      expect(report.spec8b.tieWordEmbeddings).toBe(false);
 
-    // GQA 4:1 KV Cache 字节核算（BF16 = 2B）：2 * 8 * 128 * 2 = 4096 B/token/层，36 层 = 147456 B/token
-    expect(report.spec8b.kvBytesPerTokenLayer).toBe(4096);
-    expect(report.spec8b.kvBytesPerTokenTotal).toBe(147_456);
+      // GQA 4:1 KV Cache 字节核算（BF16 = 2B）：2 * 8 * 128 * 2 = 4096 B/token/层，36 层 = 147456 B/token
+      expect(report.spec8b.kvBytesPerTokenLayer).toBe(4096);
+      expect(report.spec8b.kvBytesPerTokenTotal).toBe(147_456);
 
-    // 真实尺寸 forwardLayer 21 步录制与完整形状链（默认 kv-cache 预设 S=6）
-    expect(report.stepCount8b).toBe(21);
-    expect(report.timeline8b.steps.map((s) => s.id)).toEqual([
-      "embed.gather",
-      "L0.ln1",
-      "L0.attn.q",
-      "L0.attn.k",
-      "L0.attn.v",
-      "L0.attn.qknorm",
-      "L0.attn.rope",
-      "L0.attn.scores",
-      "L0.attn.mask",
-      "L0.attn.softmax",
-      "L0.attn.pv",
-      "L0.attn.merge",
-      "L0.attn.o",
-      "L0.res1",
-      "L0.ln2",
-      "L0.mlp.gate",
-      "L0.mlp.up",
-      "L0.mlp.act",
-      "L0.mlp.down",
-      "L0.res2",
-      "L0.kv.write",
-    ]);
+      // 真实尺寸 forwardLayer 21 步录制与完整形状链（默认 kv-cache 预设 S=6）
+      expect(report.stepCount8b).toBe(21);
+      expect(report.timeline8b.steps.map((s) => s.id)).toEqual([
+        "embed.gather",
+        "L0.ln1",
+        "L0.attn.q",
+        "L0.attn.k",
+        "L0.attn.v",
+        "L0.attn.qknorm",
+        "L0.attn.rope",
+        "L0.attn.scores",
+        "L0.attn.mask",
+        "L0.attn.softmax",
+        "L0.attn.pv",
+        "L0.attn.merge",
+        "L0.attn.o",
+        "L0.res1",
+        "L0.ln2",
+        "L0.mlp.gate",
+        "L0.mlp.up",
+        "L0.mlp.act",
+        "L0.mlp.down",
+        "L0.res2",
+        "L0.kv.write",
+      ]);
 
-    expect(report.shapeChain8b["L0.x_in"]).toEqual([6, 4096]);
-    expect(report.shapeChain8b["L0.ln1.out"]).toEqual([6, 4096]);
-    expect(report.shapeChain8b["L0.attn.q"]).toEqual([6, 4096]);
-    expect(report.shapeChain8b["L0.attn.k"]).toEqual([6, 1024]);
-    expect(report.shapeChain8b["L0.attn.v"]).toEqual([6, 1024]);
-    expect(report.shapeChain8b["L0.attn.q_norm"]).toEqual([6, 32, 128]);
-    expect(report.shapeChain8b["L0.attn.k_norm"]).toEqual([6, 8, 128]);
-    expect(report.shapeChain8b["L0.attn.q_rope"]).toEqual([6, 32, 128]);
-    expect(report.shapeChain8b["L0.attn.k_rope"]).toEqual([6, 8, 128]);
-    expect(report.shapeChain8b["L0.attn.scores"]).toEqual([32, 6, 6]);
-    expect(report.shapeChain8b["L0.attn.probs"]).toEqual([32, 6, 6]);
-    expect(report.shapeChain8b["L0.attn.ctx"]).toEqual([6, 32, 128]);
-    expect(report.shapeChain8b["L0.attn.ctx_merged"]).toEqual([6, 4096]);
-    expect(report.shapeChain8b["L0.attn.out"]).toEqual([6, 4096]);
-    expect(report.shapeChain8b["L0.res1"]).toEqual([6, 4096]);
-    expect(report.shapeChain8b["L0.mlp.gate"]).toEqual([6, 12288]);
-    expect(report.shapeChain8b["L0.mlp.up"]).toEqual([6, 12288]);
-    expect(report.shapeChain8b["L0.mlp.act"]).toEqual([6, 12288]);
-    expect(report.shapeChain8b["L0.mlp.down"]).toEqual([6, 4096]);
-    expect(report.shapeChain8b["L0.res2"]).toEqual([6, 4096]);
-    expect(report.shapeChain8b["L0.kv.block"]).toEqual([6, 2, 8, 128]);
+      expect(report.shapeChain8b["L0.x_in"]).toEqual([6, 4096]);
+      expect(report.shapeChain8b["L0.ln1.out"]).toEqual([6, 4096]);
+      expect(report.shapeChain8b["L0.attn.q"]).toEqual([6, 4096]);
+      expect(report.shapeChain8b["L0.attn.k"]).toEqual([6, 1024]);
+      expect(report.shapeChain8b["L0.attn.v"]).toEqual([6, 1024]);
+      expect(report.shapeChain8b["L0.attn.q_norm"]).toEqual([6, 32, 128]);
+      expect(report.shapeChain8b["L0.attn.k_norm"]).toEqual([6, 8, 128]);
+      expect(report.shapeChain8b["L0.attn.q_rope"]).toEqual([6, 32, 128]);
+      expect(report.shapeChain8b["L0.attn.k_rope"]).toEqual([6, 8, 128]);
+      expect(report.shapeChain8b["L0.attn.scores"]).toEqual([32, 6, 6]);
+      expect(report.shapeChain8b["L0.attn.probs"]).toEqual([32, 6, 6]);
+      expect(report.shapeChain8b["L0.attn.ctx"]).toEqual([6, 32, 128]);
+      expect(report.shapeChain8b["L0.attn.ctx_merged"]).toEqual([6, 4096]);
+      expect(report.shapeChain8b["L0.attn.out"]).toEqual([6, 4096]);
+      expect(report.shapeChain8b["L0.res1"]).toEqual([6, 4096]);
+      expect(report.shapeChain8b["L0.mlp.gate"]).toEqual([6, 12288]);
+      expect(report.shapeChain8b["L0.mlp.up"]).toEqual([6, 12288]);
+      expect(report.shapeChain8b["L0.mlp.act"]).toEqual([6, 12288]);
+      expect(report.shapeChain8b["L0.mlp.down"]).toEqual([6, 4096]);
+      expect(report.shapeChain8b["L0.res2"]).toEqual([6, 4096]);
+      expect(report.shapeChain8b["L0.kv.block"]).toEqual([6, 2, 8, 128]);
 
-    // 30B-A3B 真实前向输出形状与重归一和校验
-    expect(report.moeRealOutShape).toEqual([1, 2048]);
-    expect(report.moeRealWeightSum).toBeCloseTo(1.0, 6);
-    expect(report.moeRealNumSharedExperts).toBe(0);
-  }, 15_000);
+      // 30B-A3B 真实前向输出形状与重归一和校验
+      expect(report.moeRealOutShape).toEqual([1, 2048]);
+      expect(report.moeRealWeightSum).toBeCloseTo(1.0, 6);
+      expect(report.moeRealNumSharedExperts).toBe(0);
+    },
+    process.env.CI ? 45_000 : 15_000,
+  );
 
   it("Qwen3-30B-A3B 128选8 Softmax 重归一权重和严格等于 1.0 且共享专家数为 0", () => {
     const spec30b = getPresetSpec("qwen3-30b-a3b");

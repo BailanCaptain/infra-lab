@@ -2156,130 +2156,135 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     }
   });
 
-  it("P2-7: every TROUBLESHOOT_FIXTURES entry keeps ruleIds + firstFaultRank parity across EI0006, RuntimeError, and benign INFO >64KB floods", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-    const MAX_TROUBLESHOOT_CHARS = 64 * 1024;
+  it(
+    "P2-7: every TROUBLESHOOT_FIXTURES entry keeps ruleIds + firstFaultRank parity across EI0006, RuntimeError, and benign INFO >64KB floods",
+    async () => {
+      const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
+      const MAX_TROUBLESHOOT_CHARS = 64 * 1024;
 
-    // Drift guard: every non-comment line matched by any rule in the fixtures must satisfy `isRuleEvidenceLine`.
-    for (const fx of TROUBLESHOOT_FIXTURES) {
-      const report = analyzeTroubleshootInput(fx.content);
-      for (const finding of report.findings) {
-        for (const matched of finding.matchedLines) {
-          if (matched.rawLine.trim().startsWith("#")) continue;
-          expect(
-            isRuleEvidenceLine(matched.rawLine),
-            `isRuleEvidenceLine missed ${fx.id}/${finding.ruleId}: ${matched.rawLine}`,
-          ).toBe(true);
+      // Drift guard: every non-comment line matched by any rule in the fixtures must satisfy `isRuleEvidenceLine`.
+      for (const fx of TROUBLESHOOT_FIXTURES) {
+        const report = analyzeTroubleshootInput(fx.content);
+        for (const finding of report.findings) {
+          for (const matched of finding.matchedLines) {
+            if (matched.rawLine.trim().startsWith("#")) continue;
+            expect(
+              isRuleEvidenceLine(matched.rawLine),
+              `isRuleEvidenceLine missed ${fx.id}/${finding.ruleId}: ${matched.rawLine}`,
+            ).toBe(true);
+          }
         }
       }
-    }
 
-    const floods: ReadonlyArray<readonly [string, (i: number) => string]> = [
-      [
-        "ei0006",
-        (i) =>
-          `[ERROR] HCCL(1234,python):2025-11-28-10:00:${String(i % 60).padStart(2, "0")}.000.000 [rank${i % 16}] EI0006: Getting socket times out. Reason: remote rank ${i % 16} no response cnt=${i}`,
-      ],
-      [
-        "runtimeStorm",
-        (i) => `[rank${i % 8}] RuntimeError: worker step ${i} failed with op_${i % 997} mismatch shape ${i}`,
-      ],
-      [
-        "info",
-        (i) =>
-          `INFO 11-28 10:00:${String(i % 60).padStart(2, "0")} [model_runner.py:${i % 900}] step ${i} running normally with batch ${i % 64}`,
-      ],
-    ];
+      const floods: ReadonlyArray<readonly [string, (i: number) => string]> = [
+        [
+          "ei0006",
+          (i) =>
+            `[ERROR] HCCL(1234,python):2025-11-28-10:00:${String(i % 60).padStart(2, "0")}.000.000 [rank${i % 16}] EI0006: Getting socket times out. Reason: remote rank ${i % 16} no response cnt=${i}`,
+        ],
+        [
+          "runtimeStorm",
+          (i) =>
+            `[rank${i % 8}] RuntimeError: worker step ${i} failed with op_${i % 997} mismatch shape ${i}`,
+        ],
+        [
+          "info",
+          (i) =>
+            `INFO 11-28 10:00:${String(i % 60).padStart(2, "0")} [model_runner.py:${i % 900}] step ${i} running normally with batch ${i % 64}`,
+        ],
+      ];
 
-    for (const [floodName, gen] of floods) {
-      const floodLines: string[] = [];
-      let totalLen = 0;
-      for (let i = 0; totalLen <= MAX_TROUBLESHOOT_CHARS + 4096; i += 1) {
-        const line = gen(i);
-        floodLines.push(line);
-        totalLen += line.length + 1;
+      for (const [floodName, gen] of floods) {
+        const floodLines: string[] = [];
+        let totalLen = 0;
+        for (let i = 0; totalLen <= MAX_TROUBLESHOOT_CHARS + 4096; i += 1) {
+          const line = gen(i);
+          floodLines.push(line);
+          totalLen += line.length + 1;
+        }
+        const mid = Math.floor(floodLines.length / 2);
+
+        for (const fx of TROUBLESHOOT_FIXTURES) {
+          const merged = [
+            ...floodLines.slice(0, mid),
+            ...fx.content.split("\n"),
+            ...floodLines.slice(mid),
+          ].join("\n");
+          expect(merged.length).toBeGreaterThan(MAX_TROUBLESHOOT_CHARS);
+          const fullDiag = analyzeTroubleshootInput(merged);
+          const truncated = truncateTroubleshootLog(merged, MAX_TROUBLESHOOT_CHARS);
+          expect(truncated.length).toBeLessThanOrEqual(MAX_TROUBLESHOOT_CHARS);
+          const truncDiag = analyzeTroubleshootInput(truncated);
+          expect(
+            truncDiag.findings.map((f) => f.ruleId).sort(),
+            `ruleIds parity failed for ${floodName} x ${fx.id}`,
+          ).toEqual(fullDiag.findings.map((f) => f.ruleId).sort());
+          expect(
+            truncDiag.firstFaultVerdict.rank,
+            `firstFaultRank parity failed for ${floodName} x ${fx.id}`,
+          ).toBe(fullDiag.firstFaultVerdict.rank);
+        }
       }
-      const mid = Math.floor(floodLines.length / 2);
 
-      for (const fx of TROUBLESHOOT_FIXTURES) {
-        const merged = [
-          ...floodLines.slice(0, mid),
-          ...fx.content.split("\n"),
-          ...floodLines.slice(mid),
-        ].join("\n");
-        expect(merged.length).toBeGreaterThan(MAX_TROUBLESHOOT_CHARS);
-        const fullDiag = analyzeTroubleshootInput(merged);
-        const truncated = truncateTroubleshootLog(merged, MAX_TROUBLESHOOT_CHARS);
-        expect(truncated.length).toBeLessThanOrEqual(MAX_TROUBLESHOOT_CHARS);
-        const truncDiag = analyzeTroubleshootInput(truncated);
+      // Dedicated audit probes amid >64KB EI0006 cascade flood: IFNAME invalid, detached ASCEND_RT_VISIBLE_DEVICES,
+      // GE compile failed, MC2 hierarchy, ModelSlim quant mismatch, device-count, glog ADXL, DEBUG hotpath.
+      const eiFlood = Array.from(
+        { length: 750 },
+        (_, i) => `[Rank ${i % 4}] EI0006 Notify wait execute timeout seq=${i} ${"w".repeat(60)}`,
+      );
+      const infoHead = Array.from({ length: 350 }, () => `INFO ${"x".repeat(100)}`);
+      const probes: ReadonlyArray<{ line: string; expectedRule: string; expectedRank?: number }> = [
+        {
+          line: "[Rank 3] HCCL_SOCKET_IFNAME invalid",
+          expectedRule: "hccl-link-or-ifname-fault",
+          expectedRank: 3,
+        },
+        {
+          line: "[Rank 2] ERROR GE compile failed",
+          expectedRule: "torchair-ge-graph-compile-fault",
+          expectedRank: 2,
+        },
+        {
+          line: "[Rank 1] ValueError: fused mc2 op cannot be used with hierarchy communication",
+          expectedRule: "moe-mc2-or-modelslim-quant-fault",
+          expectedRank: 1,
+        },
+        {
+          line: "[Rank 4] ValueError: Quantization method specified in the model config (ascend) does not match the quantization method specified (none)",
+          expectedRule: "moe-mc2-or-modelslim-quant-fault",
+          expectedRank: 4,
+        },
+        {
+          line: "[Rank 5] ValueError: local_world_size (8) must be less than or equal to the number of visible devices",
+          expectedRule: "cann-driver-or-device-env-fault",
+          expectedRank: 5,
+        },
+        {
+          line: "W1123 07:23:51.968192  7379 transfer_executor_base.cpp:64] Dest buffer device_id=1 >= endpoint count 1, falling back to 192.0.2.1:20165",
+          expectedRule: "mooncake-adxl-endpoint-fallback",
+        },
+        {
+          line: "(Worker_TP0 pid=35438) DEBUG 11-23 02:25:45 [worker.py:768] torch reserved memory: 54.21 GiB, torch allocated memory: 51.22 GiB",
+          expectedRule: "debug-logging-hotpath-overhead",
+        },
+      ];
+      for (const probe of probes) {
+        const log = [...infoHead, "ASCEND_RT_VISIBLE_DEVICES=7,4,2,6", probe.line, ...eiFlood].join("\n");
+        expect(log.length).toBeGreaterThan(MAX_TROUBLESHOOT_CHARS);
+        const tr = truncateTroubleshootLog(log, MAX_TROUBLESHOOT_CHARS);
+        const diag = analyzeTroubleshootInput(tr);
         expect(
-          truncDiag.findings.map((f) => f.ruleId).sort(),
-          `ruleIds parity failed for ${floodName} x ${fx.id}`,
-        ).toEqual(fullDiag.findings.map((f) => f.ruleId).sort());
-        expect(
-          truncDiag.firstFaultVerdict.rank,
-          `firstFaultRank parity failed for ${floodName} x ${fx.id}`,
-        ).toBe(fullDiag.firstFaultVerdict.rank);
+          diag.findings.map((f) => f.ruleId),
+          `probe ${probe.expectedRule}`,
+        ).toContain(probe.expectedRule);
+        expect(diag.visibleDevices).toEqual([7, 4, 2, 6]);
+        if (probe.expectedRank !== undefined) {
+          expect(diag.firstFaultVerdict.rank).toBe(probe.expectedRank);
+        }
       }
-    }
-
-    // Dedicated audit probes amid >64KB EI0006 cascade flood: IFNAME invalid, detached ASCEND_RT_VISIBLE_DEVICES,
-    // GE compile failed, MC2 hierarchy, ModelSlim quant mismatch, device-count, glog ADXL, DEBUG hotpath.
-    const eiFlood = Array.from(
-      { length: 750 },
-      (_, i) => `[Rank ${i % 4}] EI0006 Notify wait execute timeout seq=${i} ${"w".repeat(60)}`,
-    );
-    const infoHead = Array.from({ length: 350 }, () => `INFO ${"x".repeat(100)}`);
-    const probes: ReadonlyArray<{ line: string; expectedRule: string; expectedRank?: number }> = [
-      {
-        line: "[Rank 3] HCCL_SOCKET_IFNAME invalid",
-        expectedRule: "hccl-link-or-ifname-fault",
-        expectedRank: 3,
-      },
-      {
-        line: "[Rank 2] ERROR GE compile failed",
-        expectedRule: "torchair-ge-graph-compile-fault",
-        expectedRank: 2,
-      },
-      {
-        line: "[Rank 1] ValueError: fused mc2 op cannot be used with hierarchy communication",
-        expectedRule: "moe-mc2-or-modelslim-quant-fault",
-        expectedRank: 1,
-      },
-      {
-        line: "[Rank 4] ValueError: Quantization method specified in the model config (ascend) does not match the quantization method specified (none)",
-        expectedRule: "moe-mc2-or-modelslim-quant-fault",
-        expectedRank: 4,
-      },
-      {
-        line: "[Rank 5] ValueError: local_world_size (8) must be less than or equal to the number of visible devices",
-        expectedRule: "cann-driver-or-device-env-fault",
-        expectedRank: 5,
-      },
-      {
-        line: "W1123 07:23:51.968192  7379 transfer_executor_base.cpp:64] Dest buffer device_id=1 >= endpoint count 1, falling back to 192.0.2.1:20165",
-        expectedRule: "mooncake-adxl-endpoint-fallback",
-      },
-      {
-        line: "(Worker_TP0 pid=35438) DEBUG 11-23 02:25:45 [worker.py:768] torch reserved memory: 54.21 GiB, torch allocated memory: 51.22 GiB",
-        expectedRule: "debug-logging-hotpath-overhead",
-      },
-    ];
-    for (const probe of probes) {
-      const log = [...infoHead, "ASCEND_RT_VISIBLE_DEVICES=7,4,2,6", probe.line, ...eiFlood].join("\n");
-      expect(log.length).toBeGreaterThan(MAX_TROUBLESHOOT_CHARS);
-      const tr = truncateTroubleshootLog(log, MAX_TROUBLESHOOT_CHARS);
-      const diag = analyzeTroubleshootInput(tr);
-      expect(
-        diag.findings.map((f) => f.ruleId),
-        `probe ${probe.expectedRule}`,
-      ).toContain(probe.expectedRule);
-      expect(diag.visibleDevices).toEqual([7, 4, 2, 6]);
-      if (probe.expectedRank !== undefined) {
-        expect(diag.firstFaultVerdict.rank).toBe(probe.expectedRank);
-      }
-    }
-  }, 60_000);
+    },
+    process.env.CI ? 120_000 : 60_000,
+  );
 
   it("P2-8: compactOverlongLine stays <1s on 1MB ERROR / 300KB aclnnFoo lines and preserves decisive R13/R14 codes (507015 / 161002)", async () => {
     const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");

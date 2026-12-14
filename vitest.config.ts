@@ -10,16 +10,16 @@ export default defineConfig({
     // Windows forks can fail at spawn (EPERM) before a test runs. Keep isolated workers,
     // but avoid a fresh OS process for each file; CLI tests still spawn the actual CLI.
     pool: process.platform === "win32" ? "threads" : "forks",
-    // Serialize filesystem/CLI fixtures on Windows; cap GitHub Actions 2-vCPU Ubuntu runners at 2 workers to prevent fork CPU/RAM starvation.
-    maxWorkers: process.platform === "win32" ? 1 : process.env.CI ? 2 : 4,
+    // Serialize filesystem/CLI fixtures on Windows and 2-vCPU CI runners to avoid fork CPU/RAM contention.
+    maxWorkers: process.platform === "win32" || process.env.CI ? 1 : 4,
     projects: [
       {
         extends: true,
         test: {
           name: "unit",
           include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
-          // First import of virtual:wiki-reader-* under 4 parallel Linux forks compiles all 196 pages.
-          testTimeout: 20_000,
+          // First import of virtual:wiki-reader-* compiles all 206 pages; 2-vCPU CI runners need extra headroom.
+          testTimeout: process.env.CI ? 60_000 : 20_000,
         },
       },
       {
@@ -29,7 +29,7 @@ export default defineConfig({
           include: ["scripts/**/*.test.ts", "server/**/*.test.ts"],
           // Real CLI children have a 20s deadline; allow setup, fsync and cleanup around it.
           // Functional assertions and individual test deadlines remain unchanged.
-          testTimeout: 30_000,
+          testTimeout: process.env.CI ? 60_000 : 30_000,
         },
       },
     ],
