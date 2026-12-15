@@ -48,7 +48,7 @@ test.describe("日志证据与硬件定位", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     expect(errors).toEqual([]);
   });
-  test("renders Blender Cycles cutaway diagram in /#/wiki/hardware-devices and clears CASE-07 in /#/tools?tab=wargame", async ({
+  test("renders the shared GLB cutaway diagram in /#/wiki/hardware-devices and clears CASE-07 in /#/tools?tab=wargame", async ({
     page,
   }) => {
     mkdirSync(SHOT_DIR, { recursive: true });
@@ -57,15 +57,23 @@ test.describe("日志证据与硬件定位", () => {
 
     await page.setViewportSize({ width: 1360, height: 900 });
     await page.goto("/#/wiki/hardware-devices");
-    const fig = page
-      .locator(
-        'figure[data-diagram-id="hardware-plate-slot-die-cutaway"], svg[aria-label="三类昇腾服务器整机拆解与逻辑设备映射图"]',
-      )
-      .first();
-    await expect(fig).toBeVisible({ timeout: 15_000 });
-    await fig.scrollIntoViewIfNeeded();
-    await page.waitForTimeout(350);
-    await fig.screenshot({ path: join(SHOT_DIR, "06-wiki-hardware-slot-die-cutaway.png") });
+    for (const [id, label, file] of [
+      ["cutaway-specimen", "从昇腾模组到整机和机柜的设备映射图", "ascend-four-hardware-cutaway"],
+      ["slot-die-cutaway", "三类昇腾服务器整机拆解与逻辑设备映射图", "atlas-slot-die-cutaway"],
+    ] as const) {
+      const fig = page.locator(`figure[data-diagram="hardware-plate-${id}"]`);
+      await fig.scrollIntoViewIfNeeded();
+      const svg = fig.locator(`svg[aria-label="${label}"]`);
+      await expect(svg).toBeVisible({ timeout: 15_000 });
+      const image = svg.locator("image");
+      await expect(image).toHaveAttribute("href", new RegExp(`${file}\\.webp`));
+      await image.evaluate(async (el) => {
+        const bitmap = new Image();
+        bitmap.src = el.getAttribute("href")!;
+        await bitmap.decode();
+      });
+      await svg.screenshot({ path: join(SHOT_DIR, `06-wiki-hardware-${id}.png`) });
+    }
 
     await page.goto("/#/tools?tab=wargame&case=a3-dual-die-static-kernel-trap");
     const wgView = page.getByTestId("wargame-view");

@@ -109,7 +109,7 @@ export const CLAY_SPECS: Record<ClayPartKey, ClayPartSpec> = {
 };
 
 /** Classify an atlas-800t-a2.glb material + mesh name into the 8 architectural clay parts.
- * Note: Silicon / mirror die contains both the central SoC die (|x|<0.115) and 4 flanking HBM stacks (|x|>=0.115),
+ * Note: Silicon / mirror die contains both the central SoC die (|x|<0.115) and illustrative flanking HBM regions (|x|>=0.115),
  * which are geometrically separated by splitSiliconDieAndHbm() in scene-parallel-hardware.ts. */
 export function classifyGlbClayPart(materialName: string, nodeName = ""): ClayPartKey {
   const mat = materialName.toLowerCase();
@@ -147,7 +147,11 @@ varying vec3 vNormalLocal;
 void main() {
   vUv = uv;
   vNormalLocal = normal;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 local = vec4(position, 1.0);
+  #ifdef USE_INSTANCING
+    local = instanceMatrix * local;
+  #endif
+  gl_Position = projectionMatrix * modelViewMatrix * local;
 }
 `;
 

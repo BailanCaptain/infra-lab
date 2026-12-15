@@ -38,6 +38,7 @@ export interface GltfRoot {
     | ReadonlyArray<{
         readonly name?: string | undefined;
         readonly mesh?: number | undefined;
+        readonly rotation?: readonly [number, number, number, number] | undefined;
         readonly translation?: readonly [number, number, number] | undefined;
         readonly children?: readonly number[] | undefined;
         readonly extras?: Readonly<Record<string, unknown>> | undefined;

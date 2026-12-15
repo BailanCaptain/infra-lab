@@ -127,6 +127,11 @@ test("NVIDIA 四机型谱系按需加载并支持五层封装晶粒透视与平�
   await expect(hardware.locator("#loading")).toBeHidden();
   await expect(hwRoot).toHaveAttribute("data-model", "gb200-nvl72");
   await expect(hardware.locator("#title")).toHaveText("NVIDIA GB200 NVL72 计算托盘");
+  expect(models.filter((m) => m === "cabinet-48u.glb")).toHaveLength(1);
+  await hardware.locator('button[data-level="0"]').click();
+  await expect(hardware.locator("#facts")).toContainText("48U");
+  await expect(hardware.locator("#description")).toContainText("9 个 NVLink 交换托盘");
+  await expect(hardware.locator("#diagram")).not.toContainText("42U");
   await expect(hardware.locator('#wikilinks a[href="/#/wiki/expert-parallel"]')).toBeVisible();
   await hardware.locator('[data-level="2"]').click();
   await expect(hardware.locator("#facts")).toContainText("CPU/GPU 液冷 · 网卡/存储风冷");
@@ -138,6 +143,7 @@ test("NVIDIA 四机型谱系按需加载并支持五层封装晶粒透视与平�
   await expect(hardware.locator("#loading")).toBeHidden();
   await expect(hwRoot).toHaveAttribute("data-model", "h100-nvl-pcie");
   await expect(hardware.locator("#status")).toContainText("H100 NVL PCIe");
+  expect(models.filter((m) => m === "cabinet-42u.glb")).toHaveLength(1);
   await expect(hardware.locator("#facts")).toContainText("每对 2×94 GB");
   await expect(hardware.locator("#facts")).toContainText("16-pin 12V-2x6 / 12VHPWR");
   await expect(hardware.locator('#wikilinks a[href="/#/wiki/pipeline-parallel"]')).toBeVisible();
@@ -172,4 +178,130 @@ test("NVIDIA 四机型谱系按需加载并支持五层封装晶粒透视与平�
   await hardware.locator('#wikilinks a[href="/#/wiki/pipeline-parallel"]').click();
   await expect(page).toHaveURL(/#\/wiki\/pipeline-parallel$/);
   await expect(page.locator("article h1, main h1").first()).toContainText("流水线并行");
+});
+
+test("A2 部件特写支持从外侧翻到内侧，换部件和复位都回到外侧", async ({ page }) => {
+  await page.goto("/#/hardware?vendor=ascend&model=atlas-800t-a2&level=2");
+  const hw = page.locator(".experience-frame .hw-root");
+  const parts = hw.locator("#components");
+  const inside = hw.getByRole("button", { name: "部件内侧", exact: true });
+  await parts.getByText("PCIe Riser 与管理口", { exact: true }).click();
+  await expect(hw.locator("#modulelabel")).toHaveText("部件特写");
+  await expect(hw.locator("#description")).toContainText("Slot 1 和 Slot 2");
+  await expect(inside).toHaveAttribute("aria-pressed", "false");
+  await inside.click();
+  await expect(inside).toHaveAttribute("aria-pressed", "true");
+  await parts.getByText("前置风扇 ×8", { exact: true }).click();
+  await expect(inside).toHaveAttribute("aria-pressed", "false");
+  await inside.click();
+  await hw.locator("#reset").click();
+  await expect(inside).toHaveAttribute("aria-pressed", "false");
+  await hw.locator("#next").click();
+  await expect(hw).toHaveAttribute("data-level", "4");
+  await expect(hw.locator("#modulelabel")).toHaveText("NPU 模组");
+  await expect(hw.locator("#rearview")).toHaveText("隐藏标注");
+});
+
+test("A3 从抽屉进入封装和共用冷板时保持 ACU 归属", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await page.goto("/#/hardware?vendor=ascend&model=atlas-800i-a3&level=2");
+  const hw = page.locator(".experience-frame .hw-root");
+  await expect(hw).toHaveAttribute("data-level", "2");
+  await expect(hw.locator("#facts")).toContainText("单模组带宽");
+  await expect(hw.locator("#diagram")).toContainText("64 槽");
+  for (const [drawer, module] of [
+    ["A2", "ACU1"],
+    ["A1", "ACU3"],
+  ]) {
+    await hw.locator(`[data-diagram-id="drawer:${drawer}"]`).click();
+    await expect(hw.locator("#title")).toContainText(`${drawer} · NPU 抽屉`);
+    await hw.locator("#next").click();
+    await expect(hw).toHaveAttribute("data-level", "4");
+    await expect(hw.locator("#components .active")).toContainText(`${module}（`);
+    await hw.locator('[data-diagram-id="level:3"]').click();
+    await hw.locator('[data-diagram-id="kind:cooling"]').click();
+    await expect(hw.locator("#title")).toHaveText(`${drawer} 抽屉 · LAAC`);
+    await hw.locator('button[data-level="2"]').click();
+  }
+});
+
+test("Studio 的 A2 32 GB 方案在规格、图解、晶粒标注及 Decode 阶段保持一致", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await page.goto("/#/tools?tab=calculator&preset=qwen3-8b&card=a2-32g&tp=2&maxLen=8192");
+  await expect(page.getByTestId("hardware-workspace")).toHaveAttribute("data-mode", "ready", {
+    timeout: 40000,
+  });
+  await page.getByTestId("calc-open-3d-hardware").first().click();
+  const hw = page.locator(".experience-frame .hw-root");
+  await expect(hw).toHaveAttribute("data-level", "2");
+  const r0 = page.getByTestId("deploy-rank-pill-0");
+  const r1 = page.getByTestId("deploy-rank-pill-1");
+  if ((await r0.getAttribute("aria-pressed")) !== "true") await r0.click();
+  const rankTag = hw.getByRole("button", { name: "R1 · 卡 1", exact: true });
+  await expect(rankTag).toHaveAttribute("aria-pressed", "false");
+  await rankTag.press("Enter");
+  await expect(rankTag).toHaveAttribute("aria-pressed", "true");
+  await expect(r1).toHaveAttribute("aria-pressed", "true");
+  await hw.locator('button[data-level="3"]').click();
+  await expect(hw.locator("#title")).toHaveText("NPU 模组 2");
+  await hw.locator('button[data-level="2"]').click();
+  await r0.click();
+  await hw.locator('button[data-level="4"]').click();
+  await expect(hw.locator("#components .active")).toHaveText("NPU 模组 1");
+  await hw.locator('button[data-flow-mode="decode"]').click();
+  await hw.locator("#dieflowscrub").fill("0");
+  for (const id of ["facts", "description", "diagram", "callout-tags", "dieflowstage"]) {
+    await expect(hw.locator(`#${id}`)).toContainText("32 GB");
+    await expect(hw.locator(`#${id}`)).not.toContainText("64 GB");
+  }
+  await hw.locator('[data-model-key="atlas-800i-a3"]').click();
+  await expect(hw.locator("#callout-tags")).toContainText("128 GB");
+  await hw.locator('[data-model-key="atlas-800t-a2"]').click();
+  await expect(hw.locator("#callout-tags")).toContainText("32 GB");
+});
+
+test("A3 互联标注随窗口布局和旋转视角避开连接器", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/#/hardware?vendor=ascend&model=atlas-800i-a3&level=4&flow=interconnect");
+  const hw = page.locator(".experience-frame .hw-root");
+  await expect(hw).toHaveAttribute("data-level", "4");
+  await expect(hw.locator("#callout-lines circle")).toHaveCount(4);
+  await hw.locator("#dieflowscrub").fill("47");
+  for (const [width, height] of [
+    [1440, 940],
+    [851, 886],
+    [840, 914],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const button of ["#reset", "#top"]) {
+      await hw.locator(button).click();
+      await expect
+        .poll(() =>
+          hw.evaluate((el) => {
+            const stage = el.querySelector("#stage")!.getBoundingClientRect();
+            const labels = Array.from(el.querySelectorAll(".callout-tag,.hw-top-hud"), (t) =>
+              t.getBoundingClientRect(),
+            );
+            const dots = Array.from(el.querySelectorAll("#callout-lines circle"));
+            return dots.filter((dot) => {
+              const rect = dot.getBoundingClientRect();
+              return (
+                rect.left >= stage.left &&
+                rect.top >= stage.top &&
+                rect.right <= stage.right &&
+                rect.bottom <= stage.bottom &&
+                labels.every(
+                  (t) =>
+                    rect.right < t.left || rect.left > t.right || rect.bottom < t.top || rect.top > t.bottom,
+                )
+              );
+            }).length;
+          }),
+        )
+        .toBe(4);
+      await expect(hw.locator("#dieflowpct")).toHaveText("47%");
+    }
+  }
 });

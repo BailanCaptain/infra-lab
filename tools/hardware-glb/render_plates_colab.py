@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Colab GPU Headless Blender 4.2 Cycles (OPTIX/CUDA + OIDN) exploded PLATE renderer from official Ascend .glb masters."""
+"""Optional Colab / Blender 4.2 Cycles export of our procedural teaching models.
+
+Use the uncompressed GLBs from build_all.py. The two published Wiki plates
+are rendered together by render_plates.mjs from the compressed assets.
+"""
 
 from __future__ import annotations
 
@@ -1300,8 +1304,11 @@ def import_exploded_glb(
     bpy.context.view_layer.update()
 
     hidden_lid = 0
-    hidden_cooling = 0
+    cooling_count = 0
     hidden_exposed = 0
+    # The upward-facing modules of the upper A3 drawer are ACU2 and ACU6.
+    # Their cold plates belong to the drawer, not to individual NPUs.
+    exposed_re = re.compile(r'_npu[15]_ihs$', re.IGNORECASE) if a3_cutaway else CUTAWAY_EXPOSED_RE
     for obj in added:
         kind = obj.get('kind')
         if kind == 'lid':
@@ -1309,10 +1316,9 @@ def import_exploded_glb(
             hidden_lid += 1
             continue
         if kind == 'cooling':
-            hide_tree(obj)
-            hidden_cooling += 1
+            cooling_count += 1
             continue
-        if kind in ('ihs', 'cooler') and CUTAWAY_EXPOSED_RE.search(obj.name):
+        if kind in ('ihs', 'cooler') and exposed_re.search(obj.name):
             hide_tree(obj)
             hidden_exposed += 1
             continue
@@ -1323,51 +1329,38 @@ def import_exploded_glb(
         raise RuntimeError(
             f'Expected >= {expected_exposed_min} exposed ihs/cooler nodes to hide in {path}, matched {hidden_exposed}'
         )
-    if a3_cutaway and hidden_cooling < 1:
-        raise RuntimeError(f'Expected at least 1 cooling node to hide in {path}, matched {hidden_cooling}')
+    if a3_cutaway and cooling_count != 2:
+        raise RuntimeError(f'Expected two A3 LAAC assemblies in {path}, matched {cooling_count}')
 
-    # Apply explode translation cleanly in Blender world space (+Z up, -Y front, +Y rear)
-    part_nodes = [o for o in added if o.get('kind') and not o.hide_render]
+    # glTF is Y-up with +Z front. Blender imports it Z-up with -Y front.
+    # Only move local origins. A parent drawer already moves its contents.
     exploded_count = 0
-    board_lift_count = 0
-    for obj in part_nodes:
-        ez = float(obj.get('explodeZ', 0.0) or 0.0)
-        ey = float(obj.get('explodeY', 0.0) or 0.0)
-        is_a3_board = bool(a3_cutaway and obj.get('kind') == 'board')
-        extra_z = 0.28 if is_a3_board else 0.0
-        if is_a3_board:
-            board_lift_count += 1
-        if abs(ez) > 1e-4 or abs(ey) > 1e-4 or abs(extra_z) > 1e-4:
-            mw = obj.matrix_world.copy()
-            mw.translation += Vector((0.0, ey * explode_scale, ez * explode_scale + extra_z))
-            obj.matrix_world = mw
+    drawers = set()
+    for obj in added:
+        if obj.hide_render or not obj.get('kind'):
+            continue
+        tx, ty, tz = obj.get('travel', (0.0, 0.0, 0.0))
+        delta = Vector((tx, -tz, ty)) * explode_scale
+        if a3_cutaway:
+            tag = obj.get('drawer')
+            if tag:
+                drawers.add(tag)
+                tier = ('A1', 'K', 'A2').index(tag)
+                delta = Vector((0.0, tier * 0.25, tier * 1.92))
+            elif obj.get('kind') == 'psu':
+                delta = Vector((0.0, 0.9, 4.45))
+            elif obj.parent and obj.parent.name == 'A3_A2' and obj.get('kind') == 'cooling':
+                delta.z += 0.30
+            elif obj.get('kind') == 'npu' and obj.get('slot') in (1, 3):
+                delta.z += 0.60
+        if delta.length > 1e-4:
+            obj.location += delta
             exploded_count += 1
-            bpy.context.view_layer.update()
-
+    bpy.context.view_layer.update()
     if exploded_count < 1:
-        raise RuntimeError(f'Expected >= 1 exploded part in {path}, matched {exploded_count}')
-    if a3_cutaway and board_lift_count < 1:
-        raise RuntimeError(f'Expected A3 accelerator board node in {path}, matched {board_lift_count}')
-
-    step_cut_count = 0
-    z_cap_count = 0
-    if a3_cutaway:
-        for obj in added:
-            if obj.type != 'MESH' or obj.hide_render:
-                continue
-            pname = obj.parent.name if obj.parent else ''
-            if pname == 'Atlas_800I_A3':
-                if cut_mesh_stepped(obj, y_cut=0.55, z_cut=1.88):
-                    step_cut_count += 1
-            elif pname == 'Atlas_800I_A3_fans':
-                if cut_mesh_z_cap(obj, z_cut=1.88):
-                    z_cap_count += 1
-        bpy.context.view_layer.update()
-        if step_cut_count < 1 or z_cap_count < 1:
-            raise RuntimeError(
-                f'A3 cutaway modified insufficient objects in {path}: '
-                f'step_cut_count={step_cut_count}, z_cap_count={z_cap_count}'
-            )
+        raise RuntimeError(f'Expected exploded parts in {path}, matched {exploded_count}')
+    if a3_cutaway and drawers != {'A1', 'K', 'A2'}:
+        raise RuntimeError(f'Incomplete A3 drawer set in {path}: {sorted(drawers)}')
 
     visible_meshes = [
         o for o in added
@@ -1386,7 +1379,7 @@ def import_exploded_glb(
         canonical_mod = m_mod.group(1).lower()
         descendants = [obj] + list(obj.children_recursive)
         has_hidden_cap = any(
-            ch.hide_render and CUTAWAY_EXPOSED_RE.search(ch.name)
+            ch.hide_render and exposed_re.search(ch.name)
             for ch in obj.children_recursive
         )
         has_visible_die = any(
@@ -1427,12 +1420,10 @@ def import_exploded_glb(
     stats = {
         'visibleMeshes': len(visible_meshes),
         'hiddenLid': hidden_lid,
-        'hiddenCooling': hidden_cooling,
+        'coolingAssemblies': cooling_count,
         'hiddenExposed': hidden_exposed,
         'explodedParts': exploded_count,
-        'stepCutMeshes': step_cut_count,
-        'zCapCutMeshes': z_cap_count,
-        'boardLifts': board_lift_count,
+        'drawers': sorted(drawers),
         'exposedNodes': sorted(exposed_npu_names),
         'verifiedGroups': list(expected_groups),
     }
@@ -1451,25 +1442,26 @@ _, stats_a2 = import_exploded_glb(
     expected_groups=(
         'Atlas_800T_A2',
         'Atlas_800T_A2_accelerator_board',
-        'Atlas_800T_A2_fans',
+        'Atlas_800T_A2_intake_fans',
         'Atlas_800T_A2_host',
-        'Atlas_800T_A2_power',
+        'Atlas_800T_A2_psu',
     ),
 )
 _, stats_a3 = import_exploded_glb(
     os.path.join(GLB_DIR, 'atlas-800i-a3.glb'),
     0.0,
     0.30,
-    expected_exposed_min=8,
+    expected_exposed_min=2,
     a3_cutaway=True,
-    expected_modules=('npu0', 'npu1', 'npu2', 'npu3'),
+    expected_modules=('npu1', 'npu5'),
     expected_root_group='Atlas_800I_A3',
     expected_groups=(
         'Atlas_800I_A3',
-        'Atlas_800I_A3_accelerator_board',
-        'Atlas_800I_A3_fans',
-        'Atlas_800I_A3_host',
-        'Atlas_800I_A3_power',
+        'A3_A1_board', 'A3_A2_board',
+        'A3_A1_cooling', 'A3_A2_cooling',
+        'A3_A1_fans', 'A3_A2_fans', 'A3_K_fans',
+        'K_1_host', 'K_2_host',
+        'Atlas_800I_A3_psu', 'Atlas_800I_A3_network',
     ),
 )
 _, stats_3000 = import_exploded_glb(
@@ -1485,7 +1477,7 @@ _, stats_3000 = import_exploded_glb(
         'Atlas_800_3000_riser_board',
         'Atlas_800_3000_fans',
         'Atlas_800_3000_host',
-        'Atlas_800_3000_power',
+        'Atlas_800_3000_psu',
     ),
 )
 bpy.context.view_layer.update()

@@ -62,7 +62,7 @@ describe("Monograph 4D visual encoding & Architectural Clay mapping", () => {
     expect(classifyGlbClayPart("Recess / warm shadow")).toBe("recess");
   });
 
-  it("geometrically splits the real atlas-800t-a2.glb Silicon mesh into central SoC die and flanking HBM stacks", async () => {
+  it("geometrically splits the real atlas-800t-a2.glb Silicon mesh into central SoC die and flanking HBM regions", async () => {
     const glbPath = path.resolve(process.cwd(), "public/experiences/whole/assets/atlas-800t-a2.glb");
     const buf = fs.readFileSync(glbPath);
     const { json, bin } = parseGlbChunks(buf);

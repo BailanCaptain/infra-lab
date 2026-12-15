@@ -17,7 +17,6 @@ export const FROZEN_CORE_26_ALIGN_ALLOWLIST: ReadonlySet<string> = new Set([
   // CORE_26 PLATEs (frozen pending #4)
   "ascend-fa-plate-cutaway",
   "continuous-batching-plate-revolving-bar",
-  "hardware-plate-slot-die-cutaway",
   "hf-plate-folder-cutaway",
   "hf-plate-moe-cutaway",
   "mem-prof-plate-cutaway",

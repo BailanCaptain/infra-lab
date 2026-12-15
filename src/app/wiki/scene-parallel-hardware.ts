@@ -18,7 +18,7 @@ import { scenePalette, subscribeSceneTheme } from "./scene-palette";
 /** GLM EP16: 288 routed experts per MoE layer, 18 resident on each card. */
 export const EXPERTS_PER_CARD = 18;
 
-/** Threshold on 910B NPU local X separating central SoC die (|x|<0.115) from 4 flanking HBM stacks (|x|>=0.115). */
+/** Threshold on 910B NPU local X separating central SoC die (|x|<0.115) from illustrative flanking HBM regions (|x|>=0.115). */
 export const NPU_HBM_X_THRESHOLD = 0.115;
 
 interface CachedSiliconSplitBuffers {
@@ -66,7 +66,7 @@ function computeCachedSiliconSplit(geometry: T.BufferGeometry): CachedSiliconSpl
   return entry;
 }
 
-/** Geometrically separate central SoC die triangles from the 4 flanking HBM stack triangles in atlas-800t-a2.glb. */
+/** Geometrically separate central SoC die triangles from the flanking HBM region triangles in atlas-800t-a2.glb. */
 export function splitSiliconDieAndHbm(geometry: T.BufferGeometry): {
   die: T.BufferGeometry | null;
   hbm: T.BufferGeometry | null;
@@ -259,7 +259,7 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
         }
         const singleMat = Array.isArray(o.material) ? o.material[0] : o.material;
         const matName = (singleMat?.name ?? "").toLowerCase();
-        // Split merged Silicon / mirror die into central SoC die vs 4 flanking HBM stacks by vertex X coordinate.
+        // Split merged Silicon / mirror die into central SoC die vs illustrative flanking HBM regions by vertex X coordinate.
         if ((matName.includes("silicon") || matName.includes("die")) && o.parent) {
           const split = splitSiliconDieAndHbm(o.geometry);
           if (split.die && split.hbm) {

@@ -1336,13 +1336,17 @@ export function computeRankShardSummary(
   const physicalSlotIndex = Math.floor(mappedPhysUnit / mapping.diesPerPhysicalSlot);
   const dieIndexInSlot: 0 | 1 = mappedPhysUnit % mapping.diesPerPhysicalSlot === 1 ? 1 : 0;
 
+  // GLB names use zero-based slots. The inspector numbers parts from one,
+  // and A3 uses the iBMC ACU number even when visible devices are reordered.
   const slotCode = `${mapping.partPrefix}${physicalSlotIndex}`;
+  const nodeLabel = isMultiNode ? `节点 #${nodeIndex} · ` : "";
+  const budget = `设备预算 ${payload.cardGiB} GiB`;
   const hardwareSlotLabel =
     mapping.diesPerPhysicalSlot === 2
       ? mapping.partPrefix === "card"
-        ? `${isMultiNode ? `节点 #${nodeIndex} · ` : ""}PCIe 标卡 ${slotCode} · Chip ${dieIndexInSlot}（单卡双芯 48 GiB，本芯 24 GiB）`
-        : `${isMultiNode ? `节点 #${nodeIndex} · ` : ""}双芯模组 ${slotCode} · Die ${dieIndexInSlot}（共封装 128 GiB，本 Die 64 GiB）`
-      : `${isMultiNode ? `节点 #${nodeIndex} · ` : ""}物理模组 ${slotCode}（单卡 ${payload.cardGiB} GiB）`;
+        ? `${nodeLabel}PCIe 标卡 ${slotCode} · Chip ${dieIndexInSlot}（第 ${physicalSlotIndex + 1} 张 · ${budget}）`
+        : `${nodeLabel}双芯模组 ${slotCode} · Die ${dieIndexInSlot}（ACU${physicalSlotIndex + 1} · ${budget}）`
+      : `${nodeLabel}物理模组 ${slotCode}（第 ${physicalSlotIndex + 1} 个 · ${budget}）`;
 
   const multiNodeNote = isMultiNode
     ? isLocalNodeRank

@@ -200,7 +200,7 @@ sysctl -w kernel.sched_migration_cost_ns=50000
 
 ## 容器怎么连上物理卡，以及 `npu-smi info` 该盯哪四个数
 
-模型服务跑在 Docker 或 Kubernetes 容器里，用户态 CANN 动态库（`libascendcl.so`）本身不能直接驱动硬件，必须通过设备透传与驱动库只读挂载把宿主机内核驱动的四类通道递进容器（想先看双路主机 CPU、PCIe 与 8 颗物理 NPU 的空间连线，打开[双路主机与 8 卡硬件 3D 视图](#/hardware?level=2)；完整起服模板见[环境与起服务清单](ascend-env-and-serve.md)）：
+模型服务跑在 Docker 或 Kubernetes 容器里，用户态 CANN 动态库（`libascendcl.so`）本身不能直接驱动硬件，必须通过设备透传与驱动库只读挂载把宿主机内核驱动的四类通道递进容器（可打开[Atlas 800T A2 的 3D 拆解图](#/hardware?level=2)；完整起服模板见[环境与起服务清单](ascend-env-and-serve.md)）：
 
 | 容器透传项 | 角色分类 | 真实作用与漏挂后的常见症状 |
 |---|---|---|

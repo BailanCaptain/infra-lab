@@ -117,7 +117,7 @@ file: sleep-mode-intuition
 - 开启 `--enable-sleep-mode` 后，工作进程在加载权重和初始化键值缓存时，会把这两大块大户装进昇腾睡眠专用分配器 **CaMemAllocator** 接管的可插拔显存池（基于 NPUPluggableAllocator 与 MemPool；其余池外常驻元数据如回收块清零表 `_init_kv_zero_meta` 故意留在睡眠池外，详见 [NPU Worker 生命周期](npu-worker-lifecycle.md)）。它在底层调用**昇腾底层运行时接口（AscendCL）**把“门牌号”和“物理页”彻底拆开管理：
 
 1. **启动申请时先占门牌再配房间**：底层先通过 `aclrtReserveMemAddress` 保留一段固定虚拟地址（门牌号不变），再调用 `aclrtMallocPhysical` 申请物理 HBM 大页，最后用 `aclrtMapMem` 把两者挂接起来，并在池里按用途贴上标签（权重贴 `weights`，键值缓存贴 `kv_cache`，跨睡眠常驻元数据贴 `sleep_persistent`）。
-2. **休眠时“两池同卸、区别备份”**：进入 `sleep()` 后，先同步卡上所有未完成计算；**无论一级浅睡（`level=1`）还是二级深睡（`level=2`），分配器都会对 `weights` 与 `kv_cache` 两个池全量调用 `aclrtUnmapMem` + `aclrtFreePhysical` 解除映射并归还物理 HBM 页**（仅跳过 `sleep_persistent` 与池外常驻元数据）。两档的分水岭在于主机备份策略：`level=1` 传入 `offload_tags=("weights",)`，仅对权重池按分配器记录的实际对齐字节数申请**CPU 锁页内存（pinned memory，锁定在物理主机内存中、供计算卡通过高速总线直搬的区域）**并经 Device-to-Host 原样拷出，同时直接丢弃 `kv_cache`（可在[双路主机内存与显存 3D 视图](#/hardware?level=2)直观对照主机内存条 ↔ PCIe 总线 ↔ 8 卡 HBM 的物理路径，主机锁页容量与大页约束见[主机内存与大页](host-memory-and-hugepages.md)）；`level=2` 则传入空元组 `offload_tags=()`，两池一并丢弃且不做全量权重备份，仅由工作进程另行克隆 `model.named_buffers()` 到主机内存。整个过程里，Python 模型对象、张量指针和虚拟门牌号纹丝不动。
+2. **休眠时“两池同卸、区别备份”**：进入 `sleep()` 后，先同步卡上所有未完成计算；**无论一级浅睡（`level=1`）还是二级深睡（`level=2`），分配器都会对 `weights` 与 `kv_cache` 两个池全量调用 `aclrtUnmapMem` + `aclrtFreePhysical` 解除映射并归还物理 HBM 页**（仅跳过 `sleep_persistent` 与池外常驻元数据）。两档的分水岭在于主机备份策略：`level=1` 传入 `offload_tags=("weights",)`，仅对权重池按分配器记录的实际对齐字节数申请**CPU 锁页内存（pinned memory，锁定在物理主机内存中、供计算卡通过高速总线直搬的区域）**并经 Device-to-Host 原样拷出，同时直接丢弃 `kv_cache`（可在[A2 主机内存与显存 3D 视图](#/hardware?level=2)中对照主板上的内存条和加速模组上的 HBM，主机锁页容量与大页约束见[主机内存与大页](host-memory-and-hugepages.md)）；`level=2` 则传入空元组 `offload_tags=()`，两池一并丢弃且不做全量权重备份，仅由工作进程另行克隆 `model.named_buffers()` 到主机内存。整个过程里，Python 模型对象、张量指针和虚拟门牌号纹丝不动。
 3. **唤醒时“门牌不变、塞回新房”**：调用 `wake_up()` 时，分配器按原虚拟地址重新调用 `aclrtMallocPhysical` + `aclrtMapMem` 挂上新的物理 HBM 页。若是一级浅睡，立刻把主机锁页备份拷回设备（`v0.30.0`/`v0.32.0rc` 拷回后立即置 `None` 释放主机锁页内存，而 **`v0.34.0+` 改为醒后保留该主机备份以供后续休眠周期复用**，直到被丢弃或释放——共址强化学习部署须在活跃推理期预留这份宿主机内存）；若是二级深睡，权重池里拿到的只是“有空间、无有效内容”的空房间，等待训练端原地写入新权重，而键值缓存池拿到的同样是清空后的新空间（不保证每字节清零），旧缓存上下文不再保留。
 
 这下也能一眼看懂**为什么 `expandable_segments:True` 会和睡眠模式势不两立**：在普通在线推理里，`expandable_segments:True` 让 PyTorch 默认缓存分配器自己动态拼接可伸缩的虚拟地址段来减少碎片（详见[昇腾运行时与调优](ascend-runtime-and-tuning.md)）；但 CaMemAllocator 需要亲自掌握每一块显存的 `aclrtMapMem` / `aclrtUnmapMem` 虚实映射句柄，两套虚拟内存管理机制在底层互不相容，因此 CaMemAllocator 初始化时会直接抛出 `AssertionError` 拒绝含 `expandable_segments:True` 的环境。特别要留神一个常见坑：**单开 `--enable-sleep-mode` 时框架只会跳过自动注入，不会清理你自己在终端里手工导出的 `expandable_segments:True`**；只有开启 `rl_config.enabled: true` 时，框架才会在平台配置阶段调用 `_disable_expandable_segments()` 自动剥离该项、顺手把 `weight_nz_mode` 清零并打开开发模式环境变量 `VLLM_SERVER_DEV_MODE=1`。
@@ -245,7 +245,7 @@ curl -X POST 'http://127.0.0.1:8000/wake_up?tags=kv_cache'
 
 ## 分配器互斥、唤醒顺序与主机内存边界核对
 
-按「启动与唤醒期硬拦截 → 静默失效与主机内存预留 → 运行期约束与不适用场景」整理上线前须逐条核对的边界（可用[配置体检器](#/tools?tab=doctor)一键检查环境变量与 `rl_config` 冲突，并在[双路主机内存与显存 3D 视图](#/hardware?level=2)确认宿主机内存条容量足以承接一级浅睡权重备份）：
+按「启动与唤醒期硬拦截 → 静默失效与主机内存预留 → 运行期约束与不适用场景」整理上线前须逐条核对的边界（可用[配置体检器](#/tools?tab=doctor)一键检查环境变量与 `rl_config` 冲突，用[A2 主机内存与显存 3D 视图](#/hardware?level=2)区分两种存储位置，再检查宿主机可用内存是否足以容纳一级浅睡的权重备份）：
 
 | 触发场景与边界 | 真实代码行为、报错原文与底层边界 | 工程排查与处置 |
 | --- | --- | --- |

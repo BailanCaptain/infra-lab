@@ -1,26 +1,7 @@
 import * as THREE from 'three';
+import {mountPosition, ports, pruneShell} from './assembly-layout.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-
-const REAR_Z_BY_FILE = {
-  'atlas-800t-a2': -4.23,
-  'atlas-800i-a3': -4.50,
-  'atlas-800-3000': -4.05,
-  'ascend-950dt': -4.28,
-  'dgx-h100': -4.60,
-  'dgx-b200': -4.60,
-  'gb200-nvl72': -4.26,
-  'h100-nvl-pcie': -4.20,
-};
-
-function netYOffsetFor(modelSpec) {
-  if (!modelSpec) return 0.79;
-  if (modelSpec.file === 'atlas-800i-a3') return 1.52;
-  if (modelSpec.file === 'dgx-h100') return 1.32;
-  if (modelSpec.file === 'dgx-b200') return 1.42;
-  if (modelSpec.file === 'h100-nvl-pcie') return 0.29;
-  return modelSpec.u <= 2 ? 0.26 : 0.79;
-}
 
 export function evaluateStageOomState(pool, stageBar) {
   const C = pool.totalDeviceGiB ?? pool.cardGiB;
@@ -241,7 +222,6 @@ export function createDeployMacroController(ctx) {
     scene,
     camera,
     MODELS,
-    pruneShell,
     configure,
     disposeGroup,
     onDrillNode,
@@ -293,7 +273,6 @@ export function createDeployMacroController(ctx) {
     pedestalP: new THREE.MeshStandardMaterial({ color: '#e6ede9', roughness: 0.78, metalness: 0.1 }),
     pedestalD: new THREE.MeshStandardMaterial({ color: '#e6e8f0', roughness: 0.78, metalness: 0.1 }),
     torBody: new THREE.MeshStandardMaterial({ color: '#2b3934', roughness: 0.56, metalness: 0.2 }),
-    torBezel: new THREE.MeshStandardMaterial({ color: '#8d968c', roughness: 0.44, metalness: 0.36 }),
     ppArc: new THREE.MeshStandardMaterial({
       color: '#9a4b86',
       roughness: 0.35,
@@ -465,14 +444,6 @@ export function createDeployMacroController(ctx) {
     return g;
   }
 
-  function addRackTorSwitches(parent, rackX) {
-    for (let i = 0; i < 2; i += 1) {
-      const sy = 17.45 + i * 0.82;
-      addBox(parent, 4.62, 0.42, 6.1, MATS.torBody, rackX, sy, 1.22, true);
-      addBox(parent, 5.06, 0.40, 0.06, MATS.torBezel, rackX, sy, 4.34, false);
-    }
-  }
-
   function addArcTube(curve, radius, mat, dashed = false) {
     if (dashed) {
       const count = 16;
@@ -552,50 +523,52 @@ export function createDeployMacroController(ctx) {
         if (o.userData.kind === 'door') o.visible = false;
       });
       macroRoot.add(cab);
-      addRackTorSwitches(macroRoot, rx);
     }
 
-    const rearZ = REAR_Z_BY_FILE[modelSpec.file] || -4.3;
-    const netYOff = netYOffsetFor(modelSpec);
-    const nodeRearPorts = [];
+    const model = templates[pool.targetModel];
+    const {network, schematic} = ports(model);
+    const port = network[Math.floor(network.length/2)] ?? schematic;
+    const face = Math.sign(port.z);
+    const nodePorts = [];
     const rackTopHeights = rackXs.map(() => 2.5);
 
     for (let n = 0; n < maxRenderNodes; n += 1) {
       const rIdx = Math.min(racksToRender - 1, Math.floor(n / perRackCap));
       const slotInRack = n % perRackCap;
       const rx = rackXs[rIdx];
-      const trayY = 0.75 + slotInRack * modelSpec.u * 0.4445;
-      rackTopHeights[rIdx] = Math.max(rackTopHeights[rIdx], trayY + modelSpec.height);
+      const {y: trayY, z: trayZ} = mountPosition(templates.cabinet, model, slotInRack);
+      rackTopHeights[rIdx] = Math.max(rackTopHeights[rIdx], trayY + model.userData.height);
 
       const nodeGroup = new THREE.Group();
-      nodeGroup.position.set(rx, trayY, 0);
-      const shell = pruneShell(templates[pool.targetModel].clone(true), modelSpec.file === 'gb200-nvl72');
+      nodeGroup.position.set(rx, trayY, trayZ);
+      const shell = pruneShell(model.clone(true));
       configure(shell, true);
       nodeGroup.add(shell);
 
       const stats = computeNodeOverviewStats(pool, n, spec);
       // Crisp 3D HBM status bar mounted on chassis front-lower bezel strip
-      const barY = Math.min(modelSpec.height * 0.24, 0.42);
-      const barH = modelSpec.u >= 8 ? 0.34 : 0.26;
-      addNodeHbmBar(nodeGroup, stats, 0.12, barY, 4.46, 3.8, barH, 0.09);
+      const barY = Math.min(model.userData.height * 0.24, 0.42);
+      const barH = model.userData.rackUnits >= 8 ? 0.34 : 0.26;
+      addNodeHbmBar(nodeGroup, stats, 0.12, barY, model.userData.depth/2 + .173, 3.8, barH, 0.09);
 
       // Hover highlight bounding box around chassis
       const halo = addEdges(
         nodeGroup,
         5.22,
-        Math.max(0.75, modelSpec.height + 0.06),
-        8.9,
+        Math.max(0.75, model.userData.height + 0.06),
+        model.userData.depth+.26,
         MATS.hoverBox,
         0,
-        modelSpec.height * 0.5,
+        model.userData.height * 0.5,
         0,
         false,
       );
       halo.visible = false;
 
-      // Rear RoCE optical port dot
+      // Mark the model's actual network face (a logical zone on the 950DT carrier).
       const portDot = new THREE.Mesh(PORT_GEO, stats.isOom ? MATS.oomLed : MATS.epArc);
-      portDot.position.set(0, netYOff, rearZ - 0.08);
+      portDot.position.copy(port);
+      portDot.position.z += face * .033;
       portDot.userData.ownGeo = false;
       portDot.userData.ownMat = false;
       nodeGroup.add(portDot);
@@ -610,7 +583,7 @@ export function createDeployMacroController(ctx) {
         sideDir,
         group: nodeGroup,
         halo,
-        anchorWorld: new THREE.Vector3(rx + sideDir * 2.68, trayY + modelSpec.height * 0.52, 4.35),
+        anchorWorld: new THREE.Vector3(rx + sideDir * 2.68, trayY + model.userData.height * 0.52, 4.35),
         stats,
         hoverText: `Node #${n} (${stats.ppBadge} · ${stats.usedGiB.toFixed(1)}/${stats.C} GiB) · 点击钻入单机拆解`,
       };
@@ -641,34 +614,36 @@ export function createDeployMacroController(ctx) {
       }
 
       nodeEntries.push(entryRef);
-      nodeRearPorts.push({
+      nodePorts.push({
         nodeIdx: n,
         rackIdx: rIdx,
         rx,
-        y: trayY + netYOff,
-        z: rearZ - 0.10,
+        x: rx + port.x,
+        y: trayY + port.y,
+        z: trayZ + port.z + face * .033,
       });
     }
 
-    // Inter-node rear RoCE 3D tube arcs routed outward on the visible rear-right (+X) side
+    // Give the arcs clearance on the same side as the network interface.
     const links = computeInterNodeLinks(pool, maxRenderNodes, spec);
     let primaryArcApex = null;
     const uniqueLinkLabels = [];
     links.forEach((lk, idx) => {
-      const a = nodeRearPorts[lk.fromNode];
-      const b = nodeRearPorts[lk.toNode];
+      const a = nodePorts[lk.fromNode];
+      const b = nodePorts[lk.toNode];
       if (!a || !b) return;
       if (!uniqueLinkLabels.includes(lk.label)) uniqueLinkLabels.push(lk.label);
       const sameRack = a.rackIdx === b.rackIdx;
       const laneIdx = idx % 3;
-      const laneOffset = (laneIdx - 1) * 0.42;
-      const bowZ = rearZ - 1.75 - laneIdx * 0.54 - (sameRack ? 0 : 0.75);
+      const bowZ = face * (5.93 + laneIdx * .54 + (sameRack ? 0 : .75));
       const sideX = sameRack ? a.rx + 3.95 + laneIdx * 0.54 : (a.rx + b.rx) * 0.5;
-      const p0 = new THREE.Vector3(a.rx + laneOffset * 0.35, a.y, a.z);
-      const p3 = new THREE.Vector3(b.rx + laneOffset * 0.35, b.y, b.z);
+      const p0 = new THREE.Vector3(a.x, a.y, a.z);
+      const p3 = new THREE.Vector3(b.x, b.y, b.z);
       const p1 = new THREE.Vector3(sameRack ? sideX : a.rx, a.y, bowZ);
       const p2 = new THREE.Vector3(sameRack ? sideX : b.rx, b.y, bowZ);
-      const curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
+      const curve = new THREE.CatmullRomCurve3([
+        p0, new THREE.Vector3(a.x,a.y,face*5.5), p1, p2, new THREE.Vector3(b.x,b.y,face*5.5), p3,
+      ]);
       if (!primaryArcApex) primaryArcApex = curve.getPointAt(0.5);
       const mat = lk.kind === 'pp' ? MATS.ppArc : lk.kind === 'dp' ? MATS.dpArc : MATS.epArc;
       const radius = lk.kind === 'pp' ? 0.105 : 0.085;
@@ -682,7 +657,7 @@ export function createDeployMacroController(ctx) {
       const roceBadge = document.createElement('div');
       roceBadge.className = 'deploy-macro-badge';
       roceBadge.dataset.testid = 'cluster-roce-badge';
-      roceBadge.innerHTML = `<b>背面 RoCE 跨机互联</b><span>${uniqueLinkLabels.slice(0, 2).join(' · ')}</span>`;
+      roceBadge.innerHTML = `<b>${schematic ? '跨机通信示意' : face > 0 ? '前面板跨机互联' : '后面板跨机互联'}</b><span>${uniqueLinkLabels.slice(0, 2).join(' · ')}</span>`;
       labelsHost.append(roceBadge);
       staticBadges.push({
         anchorWorld: primaryArcApex.clone().add(new THREE.Vector3(0.45, 0.25, 0.1)),
@@ -698,7 +673,7 @@ export function createDeployMacroController(ctx) {
       const badge = document.createElement('div');
       badge.className = 'deploy-macro-badge';
       badge.dataset.testid = 'cluster-scale-badge';
-      badge.innerHTML = `<b>×${pool.nodeCount} 节点 (${totalRacksNeeded} 柜)</b><span>展示前 ${maxRenderNodes} 台实机 · 其余节点可用顶栏直跳</span>`;
+      badge.innerHTML = `<b>×${pool.nodeCount} 节点 (${totalRacksNeeded} 柜)</b><span>展示前 ${maxRenderNodes} 台节点 · 其余节点可用顶栏直跳</span>`;
       labelsHost.append(badge);
       staticBadges.push({
         anchorWorld: new THREE.Vector3(rackXs[rackXs.length - 1], 19.3, 1.5),
@@ -721,7 +696,7 @@ export function createDeployMacroController(ctx) {
         far: 185,
       };
     } else if (maxRenderNodes <= 4 && populatedTop <= 10.5) {
-      // 2-4 nodes: slight 3/4 oblique view framing populated slots + front HBM + rear RoCE with generous top headroom
+      // 2-4 nodes: slight 3/4 oblique view framing populated slots + front HBM + network indicators with generous top headroom
       cameraPose = {
         pos: new THREE.Vector3(21.5, 14.8, 33.5),
         target: new THREE.Vector3(0.9, 10.6, -0.3),
@@ -743,6 +718,10 @@ export function createDeployMacroController(ctx) {
         near: 0.6,
         far: 180,
       };
+    }
+    if (face > 0) {
+      cameraPose.rearPos.z = -cameraPose.rearPos.z;
+      cameraPose.rearTarget.z = -cameraPose.rearTarget.z;
     }
     return true;
   }
@@ -783,21 +762,22 @@ export function createDeployMacroController(ctx) {
       addBox(poolGroup, 5.9, 0.28, 9.6, pedMat, 0, 0.14, 0, true);
 
       const totalPoolNodes = Math.max(1, pool.nodeCount * Math.max(1, pool.instanceCount || 1));
-      const maxVisualStack = spec.u >= 8 ? 2 : 4;
+      const {height, rackUnits} = templates[pool.targetModel].userData;
+      const maxVisualStack = rackUnits >= 8 ? 2 : 4;
       const visualCount = Math.min(totalPoolNodes, maxVisualStack);
-      const stepY = spec.height + 0.26;
+      const stepY = height + 0.26;
       const stats = evaluateStageOomState(pool, getStageBarForPpStage(pool, 0));
 
       for (let i = 0; i < visualCount; i += 1) {
         const trayY = 0.32 + i * stepY;
-        const shell = pruneShell(templates[pool.targetModel].clone(true), spec.file === 'gb200-nvl72');
+        const shell = pruneShell(templates[pool.targetModel].clone(true));
         shell.position.set(0, trayY, 0);
         configure(shell, true);
         poolGroup.add(shell);
 
         // Front HBM status LED bar per chassis
-        const barY = trayY + Math.min(spec.height * 0.22, 0.36);
-        addNodeHbmBar(poolGroup, stats, 0.12, barY, 4.46, 3.6, 0.22, 0.08);
+        const barY = trayY + Math.min(height * 0.22, 0.36);
+        addNodeHbmBar(poolGroup, stats, 0.12, barY, shell.userData.depth/2 + .173, 3.6, 0.22, 0.08);
       }
 
       const stackTop = 0.32 + visualCount * stepY;
@@ -817,25 +797,32 @@ export function createDeployMacroController(ctx) {
       );
       halo.visible = false;
 
-      // Side optical RDMA manifold facing the center corridor
-      const innerSign = role === 'prefill' ? 1 : -1;
-      const portX = innerSign * 2.78;
-      const portY = Math.min(stackTop * 0.55, 2.8);
+      // Route the three logical streams around the chassis from actual
+      // network sockets, or from the explicitly schematic zone on 950DT.
+      // A stream is not a count of physical cables or required ports.
+      const {network, schematic} = ports(templates[pool.targetModel]);
+      const sign = role === 'prefill' ? 1 : -1;
       const portMat = pdPlan.pdCrossBlocked ? MATS.corridorBlocked : MATS.corridorOk;
-      addBox(poolGroup, 0.22, 1.1, 2.2, MATS.torBody, portX, portY, 0, false);
-      const laneYs = [portY - 0.32, portY, portY + 0.32];
-      const worldPorts = [];
+      const anchors = network.length ? network : [schematic];
       poolGroup.updateMatrixWorld(true);
-      for (const ly of laneYs) {
+      poolPortAnchors[role] = [-1, 0, 1].map((lane, i) => {
+        const index = Math.max(0, Math.floor((anchors.length - 3) / 2)) + i;
+        const pin = anchors[index % anchors.length].clone();
+        pin.y += .32 + (visualCount - 1) * stepY;
+        const face = Math.sign(pin.z);
         const dot = new THREE.Mesh(PORT_GEO, portMat);
-        dot.position.set(portX + innerSign * 0.14, ly, 0);
+        dot.position.copy(pin);
         dot.userData.ownGeo = false;
         dot.userData.ownMat = false;
         poolGroup.add(dot);
-        const wp = new THREE.Vector3(portX + innerSign * 0.16, ly, 0).applyMatrix4(poolGroup.matrixWorld);
-        worldPorts.push(wp);
-      }
-      poolPortAnchors[role] = worldPorts;
+        const z = face * (Math.abs(pin.z) + .73 + lane * .163);
+        const y = Math.min(stackTop * .55, 2.8) + lane * .32;
+        const x = sign * (3.08 + lane * .17);
+        return [
+          pin, new THREE.Vector3(pin.x, pin.y, z), new THREE.Vector3(x, pin.y, z),
+          new THREE.Vector3(x, y, face * 2.45), new THREE.Vector3(sign * 3.4, y, 0),
+        ].map(point => point.applyMatrix4(poolGroup.matrixWorld));
+      });
 
       macroRoot.add(poolGroup);
 
@@ -905,13 +892,13 @@ export function createDeployMacroController(ctx) {
     let corridorMidY = 2.4;
 
     for (let i = 0; i < 3; i += 1) {
-      const p0 = pPorts[i];
-      const p3 = dPorts[i];
+      const p0 = pPorts[i].at(-1);
+      const p3 = dPorts[i].at(-1);
       const midY = (p0.y + p3.y) * 0.5 + 0.45 + (i === 1 ? 0.16 : 0);
       if (i === 1) corridorMidY = midY;
       const p1 = new THREE.Vector3(p0.x + 1.8, midY, p0.z + (i - 1) * 0.25);
       const p2 = new THREE.Vector3(p3.x - 1.8, midY, p3.z + (i - 1) * 0.25);
-      const curve = new THREE.CatmullRomCurve3([p0, p1, p2, p3]);
+      const curve = new THREE.CatmullRomCurve3([...pPorts[i], p1, p2, ...dPorts[i].reverse()]);
       addArcTube(curve, i === 1 ? 0.082 : 0.056, laneMat, isBlocked);
       if (!isBlocked) {
         addPacket(curve, MATS.pktKv, (i * 0.33) % 1, 0.32, false);

@@ -161,7 +161,7 @@ file: mem-prof-fig-qwen3-waterfall
 
 第 5 级里的 **HCCL 通信域去重口径**值得单独看一眼（详见 [HCCL buffer](hccl-buffer.md)）：`v0.30.0` 普通通信组默认配 `200 MiB`，DP 组按 $\max(\lceil(\text{dp\_size}+1)\times 4 / 1\text{ MiB}\rceil, 50)$ 取保底 `50 MiB`。虽然 `_HCCL_PG_REGISTRY` 尝试按进程集合复用句柄，但 `create_hccl_pg_options` 会往嵌套字典 `Options.hccl_config` 写入各自的 `"group_name"`，导致 `TP=4, EP=4, DP=1` 下 `rank 0` 的 7 个逻辑组配置字段总和为 `1,250 MiB`（另有 `mc2` 组传 `pg_options=None` 由 `HCCL_BUFFSIZE` 控制）；只有去掉嵌套 `group_name` 差异时理论复用下界才降到 `450 MiB`。好在无论底层 CANN 实际落地多少兆字节，建组与试跑期仍在场的占用都已经包进 `non_torch_increase`，读启动日志绝不能重复再扣。
 
-想换自己的模型、卡型、并行度或显存水位亲自试算一遍？可以直接拖动下方随文算尺，也可以跳到完整工作台的 [部署容量测算台](#/tools?tab=calculator) 配出完整启动命令，并一键送入 [3D 装机显存水位分解（Qwen3-30B-A3B · Atlas 800T A2 四卡实景）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoxLCJlcCI6MSwiciI6NCwiY2ciOjY0LCJ1IjowLjkyLCJ3Ijo3LjQwMywia3YiOjQ5LjExMywicnQiOjQuNDY2LCJvb20iOiJmaXRzIiwibW4iOiJRd2VuL1F3ZW4zLTMwQi1BM0ItVzhBOCIsInByIjoidzhhOF9keW5hbWljIiwibWwiOjQwOTYwfQ) 在 8 卡三维主板上直观查看每张卡的权重、KV 池与 $1 - u$ 余量水位：
+想换自己的模型、卡型、并行度或显存水位亲自试算一遍？可以直接拖动下方随文算尺，也可以跳到完整工作台的 [部署容量测算台](#/tools?tab=calculator) 配出完整启动命令，并一键送入 [3D 装机显存水位分解（Qwen3-30B-A3B · Atlas 800T A2 四卡部署示例）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoxLCJlcCI6MSwiciI6NCwiY2ciOjY0LCJ1IjowLjkyLCJ3Ijo3LjQwMywia3YiOjQ5LjExMywicnQiOjQuNDY2LCJvb20iOiJmaXRzIiwibW4iOiJRd2VuL1F3ZW4zLTMwQi1BM0ItVzhBOCIsInByIjoidzhhOF9keW5hbWljIiwibWwiOjQwOTYwfQ) 在 8 卡三维主板上直观查看每张卡的权重、KV 池与 $1 - u$ 余量水位：
 
 ```wiki-tool
 tool: formula-ruler

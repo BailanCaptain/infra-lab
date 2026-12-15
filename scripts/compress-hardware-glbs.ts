@@ -84,7 +84,7 @@ async function main(): Promise<void> {
 
     await doc.transform(
       dedup(),
-      // Keep semantic empty parent/leaf nodes and custom extras (`kind`, `explodeY`, `explodeZ`).
+      // Keep semantic empty parent/leaf nodes and custom extras (`kind`, `travel`, `ports`).
       prune({ keepExtras: true, keepLeaves: true }),
       weld(),
       draco({

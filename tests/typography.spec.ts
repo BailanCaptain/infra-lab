@@ -95,7 +95,17 @@ test("GLM 嵌套画布和硬件正文加载同一套中西文字体", async ({ p
   const hardware = page.locator(".experience-frame");
   await expect(hardware.locator("#loading")).toBeHidden({ timeout: 60000 });
   await expect(hardware.locator(".hw-root")).toHaveCSS("font-family", /Inter Variable.*Noto Sans SC/);
-  await expect(hardware.locator("#diagram svg").first()).toHaveCSS("font-family", /Noto Sans SC/);
+  // Inspect the actual HTML diagram labels, including their Chinese fallback font.
+  const rows = hardware.locator("#diagram .arch-step-row");
+  await expect(rows).toHaveCount(5);
+  for (const label of [".arch-step-title", ".arch-step-sub"]) {
+    const text = rows.first().locator(label);
+    await expect(text).toBeVisible();
+    await expect(text).toHaveCSS("font-family", /Noto Sans SC/);
+    expect(
+      await text.evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+    ).toBeGreaterThanOrEqual(12);
+  }
   for (const selector of [".vendors button", ".dock button b", ".viewtools button"]) {
     expect(
       await hardware

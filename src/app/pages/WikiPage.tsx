@@ -1379,11 +1379,14 @@ export const Article = memo(function Article({
     let userInterrupted = false;
     let highlighted = false;
     let pendingRaf = 0;
+    const el = bodyRef.current;
+    let sceneObserver: MutationObserver | undefined;
 
     const align = () => {
       if (!live || userInterrupted) return;
       const hit = scrollToWikiFragment(hash, { highlight: !highlighted });
       if (hit) highlighted = true;
+      if (hit || !el?.querySelector(".reader-loading")) sceneObserver?.disconnect();
     };
 
     const scheduleAlign = () => {
@@ -1396,6 +1399,7 @@ export const Article = memo(function Article({
 
     const interrupt = () => {
       userInterrupted = true;
+      sceneObserver?.disconnect();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (
@@ -1407,15 +1411,24 @@ export const Article = memo(function Article({
         event.key === "End" ||
         event.key === " "
       ) {
-        userInterrupted = true;
+        interrupt();
       }
     };
 
+    // 慢网下 WikiScene 可能在布局稳定后才替换加载提示。此时锚点还不存在，
+    // 屏外场景也不会请求 GLB，需等目标挂载后再对齐一次。
+    if (
+      hash.startsWith("#scene-") &&
+      el?.querySelector(".reader-loading") &&
+      typeof MutationObserver !== "undefined"
+    ) {
+      sceneObserver = new MutationObserver(scheduleAlign);
+      sceneObserver.observe(el, { childList: true, subtree: true });
+    }
     scheduleAlign();
     // 直接打开或跨页跳转时，字体、异步 SVG/WebP 图、CalcBlock 与 3D 场景会在 50-400ms 内把正文撑开：
     // 1500ms 窗口内跟踪 bodyRef 高度变化与媒体 load 自动复对齐，一旦用户手动滚屏即刻停手。
     void document.fonts?.ready.then(scheduleAlign);
-    const el = bodyRef.current;
     let lastHeight = el?.scrollHeight ?? 0;
     const resizeObserver =
       el && typeof ResizeObserver !== "undefined"
@@ -1442,6 +1455,7 @@ export const Article = memo(function Article({
       live = false;
       clearTimeout(settleTimer);
       if (pendingRaf) cancelAnimationFrame(pendingRaf);
+      sceneObserver?.disconnect();
       resizeObserver?.disconnect();
       el?.removeEventListener("load", scheduleAlign, true);
       window.removeEventListener("wheel", interrupt);

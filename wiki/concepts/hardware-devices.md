@@ -50,6 +50,9 @@ sources:
   - >-
     https://e.huawei.com/cn/documents/products/computing/b0b253c4d5da4e05ba80a39e3dc65fd2
   - 'https://e.huawei.com/cn/products/computing/ascend/atlas-800t-a2'
+  - 'https://e.huawei.com/cn/products/computing/ascend/atlas-800i-a3'
+  - 'https://e.huawei.com/cn/products/computing/ascend/atlas-800-inference-3000'
+  - 'https://e.huawei.com/cn/products/computing/ascend/atlas-300i-duo'
   - 'vllm-ascend@c09d3e20:docs/source/getting_started/installation/supported_hardware.inc.md#L1-L6'
   - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/atlas-a3.inc.md#L26-L55'
   - 'vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L18'
@@ -74,7 +77,7 @@ relations:
     kind: builds-on
     note: 复用 Qwen3-8B 与 Qwen3-30B-A3B 的总参数、激活参数与精度口径，核算各族硬件的选卡边界
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-15'
 legacyAnchors:
   怎么开: 选卡启动与硬件门禁报错排查
   会报什么错: 选卡启动与硬件门禁报错排查
@@ -95,7 +98,9 @@ rawSources:
 
 ## 一张“卡”、一颗裸片与一台服务器有什么区别？
 
-在机房与容器现场，“卡”“芯片”“设备”“节点”四个词常被混着叫，但推理框架在代码里真正绑定和操作的对象既不是物理 PCIe 板卡，也不是整台服务器，而是驱动按计算裸片（Die）暴露出来的**逻辑设备（`Device`，即 `/dev/davinci*`）**。先通过立体拆解剖面认清从芯片裸片到整柜超节点的物理装配关系（同机五级存储见 [存储层级与数据搬运](memory-hierarchy-and-data-movement.md)，核内计算单元见 [AI Core](ai-core.md)，机房网络与共享存储见 [大规模推理集群基础设施](cluster-infrastructure-and-storage.md)；也可直接进入 3D 硬件孪生台下钻 [42U 整柜](#/hardware?level=0)、[8 卡主板](#/hardware?level=2)、[单张 NPU 模组](#/hardware?level=3) 与 [Atlas 800I A3 10U 背板](#/hardware?vendor=ascend&model=atlas-800i-a3&level=1&rear=1)）：
+排查部署问题时，先把物理模组、逻辑设备和 Rank 分开。机箱里的模组可以实际拆装，驱动向进程暴露**逻辑设备**（如 `/dev/davinci0`），并行策略再把 Rank 放到可见设备上。同一个模组可能对应多个设备。
+
+在硬件 3D 示意图中，可以从 [42U 示例机柜](#/hardware?level=0) 进入 [A2 机箱内部](#/hardware?level=2) 和 [单个 NPU 模组](#/hardware?level=3)，再与 [A3 后部的三个抽屉](#/hardware?vendor=ascend&model=atlas-800i-a3&level=1&rear=1) 对照。要继续了解数据如何搬运，可阅读[存储层级与数据搬运](memory-hierarchy-and-data-movement.md)、[AI Core](ai-core.md)和[大规模推理集群基础设施](cluster-infrastructure-and-storage.md)。
 
 ```wiki-diagram
 file: hardware-plate-cutaway-specimen
@@ -103,7 +108,7 @@ file: hardware-plate-cutaway-specimen
 
 把物理装配映射回软件寻址，现场排障最关键的三条分界线如下：
 
-1. **1 张物理板卡不一定只对应 1 个逻辑 `Device`，算力与 HBM 通道直接挂在裸片及合封显存上**：每颗计算裸片内部集成了成组 [AI Core](ai-core.md)（Cube/Vector 矩阵与向量计算单元，决定单设备算力），并与多颗高带宽显存堆栈（HBM，决定显存容量与片外带宽）合封在同一封装基板内直连供电与通道。在 **Atlas A2** 单芯板卡上，1 张物理卡封装 `1` 颗计算裸片与配套 HBM，对应 `1` 个 `/dev/davinciX`；而在 **Atlas A3** 双裸片（`DUAL_CHIP_CARD`）板卡上，1 张物理卡封装 **`2` 颗高速直连裸片**，按 `card_id = npu // 2`、`chip_id = npu % 2` 暴露成对的 `2` 个逻辑设备（如 `davinci0` 与 `davinci1`），单台 8 物理模组服务器在软件眼里是 **`16` 个逻辑 NPU（`davinci0..15`）**——容器挂载必须成对挂同卡裸片节点（如 `davinci4,5`），单挂奇数节点会直接破坏拓扑与绑核。例如按相邻编号配对时，`/dev/davinci5` 对应 `Card 2 / Die 1`，使用整卡就应核对 `4` 和 `5` 是否都挂进容器。
+1. **先查逻辑设备号，再定位模组。** Atlas A2 示例中，一个模组对应一个逻辑设备。Atlas 800I A3 有两个 NPU 抽屉，共 8 个模组、16 个逻辑设备。对使用 `DUAL_CHIP_CARD` 的设备档案，绑核代码按 `card_id = npu // 2`、`chip_id = npu % 2` 拆分编号。以宿主机默认顺序为例，`/dev/davinci5` 对应 `Card 2 / Chip 1`，和 `/dev/davinci4` 同属 ACU3，位于下方 A1 抽屉的 Slot 1。按 A3 容器部署文档挂载时，要核对同卡的两个设备节点。若容器或 `ASCEND_RT_VISIBLE_DEVICES` 重排了设备，先还原到宿主机编号。图中的计算区和 HBM 区域用于说明 [AI Core](ai-core.md) 如何访问显存，不能据此判断物理堆叠数。
 2. **进程按 `ASCEND_RT_VISIBLE_DEVICES` 重映射本地编号**：宿主机虽有 `8` 或 `16` 个 `/dev/davinci*`，设置 `ASCEND_RT_VISIBLE_DEVICES=2,3` 后，当前进程只会看见重编号为本地 `0, 1` 的两个逻辑 `Device`。
 3. **机内直连与跨机网络差出一个数量级**：机内 NPU 之间经 **HCCS**（昇腾片间高速互联）或 **Unified Bus（UB）**[^ub-term] 高速直连，主机 CPU 经 **PCIe** 向设备下发控制与输入数据；一旦跨出机箱进入普通集群交换层，就必须改走速率低一个数量级的 **RoCE**（以太网承载 RDMA）端口。
 
@@ -133,7 +138,7 @@ $$W_{\text{GiB}} = \frac{N_{\text{params}} \times b_{\text{elem}}}{2^{30}}, \qqu
 
 这里区分硬件能力和模型支持。主基线 Qwen3 教程给出 A2、A3、DUO 等设备的适用范围，Dense 在 310P 上另列 TP 为 1 或 2 的限制。不能据此认定两款模型在 A5 上的 FP8 方案已经验证。
 
-对照机房常见的三款整机形态，物理插槽数与暴露给驱动的逻辑 `davinci` 设备数对应关系如下：
+对照三款整机时，注意中图朝向背面。按《Atlas 800I A3 超节点用户指南》09 版图 2-16 和表 2-3，上方 A2 抽屉容纳 ACU1、2、5、6，下方 A1 抽屉容纳 ACU3、4、7、8。这里的 A2 是抽屉编号。两侧整机朝向正面，右图是 3000 机箱的一种选配示例。
 
 ```wiki-diagram
 file: hardware-plate-slot-die-cutaway

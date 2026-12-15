@@ -372,9 +372,7 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
             </div>
             <h1>{kind === "model" ? "模型探索" : "硬件探索"}</h1>
           </div>
-          {kind === "hardware" && (
-            <span className="studio-telemetry-chip">42U CABINET · 5-LEVEL DISASSEMBLY</span>
-          )}
+          {kind === "hardware" && <span className="studio-telemetry-chip">RACK · 5-LEVEL DISASSEMBLY</span>}
           {kind === "model" && (
             <div className="experience-toolbar-controls">
               <nav className="experience-model-switch" aria-label="模型架构切换">

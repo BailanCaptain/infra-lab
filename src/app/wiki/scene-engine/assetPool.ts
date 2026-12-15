@@ -376,7 +376,8 @@ export function acquireStudioEnvironment(renderer: T.WebGLRenderer, theme: Theme
 
   const pmrem = new T.PMREMGenerator(renderer);
   const rig = createStudioSoftboxScene(theme);
-  const rt = pmrem.fromScene(rig.scene, 0.045);
+  // 与硬件页相同。默认 256px 环境贴图下保持在 PMREM 的 20 个采样点以内。
+  const rt = pmrem.fromScene(rig.scene, 0.04);
   rig.dispose();
   pmrem.dispose();
   byTheme.set(theme, rt);

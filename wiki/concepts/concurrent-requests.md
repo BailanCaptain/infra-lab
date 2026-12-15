@@ -73,7 +73,7 @@ rawSources:
 
 **[continuous batching](continuous-batching.md)**（连续批处理）让引擎每一步重新挑选请求、分配计算量：新请求随时加入，结束的请求及时退出，空出的名额和显存随即复用（接纳等待请求还要求调度未暂停，分到执行组不等于立刻获准进入本轮计算）。代价是批次成员、token 数和输入形状每步都可能变化。
 
-在[敲下回车之后](request-journey.md)的通用在线并发旅程与[一条请求](one-request.md)的 4 token 演示请求 R1 之后，我们把视角放进真实多用户负载下的双机 16 卡 GLM-5.3-Flash 历史部署案例（可随时对照[硬件 3D 孪生 8 卡服务器视角](#/hardware?level=2)观察两机卡位分布）。同一时刻，有的请求刚到、要算提示词（prefill），有的在逐个生成输出（decode），有的即将结束。它们共用权重、16 张卡和引擎的同一步；提示词、输出、保存历史状态的 KV 块和停止条件仍各自独立。各子系统的深层明细与社区四版本演进同步收束在六个 GLM 专册中（[注意力与索引](glm-5-3-flash-attention-and-dsa.md)、[四流残差与专家](glm-5-3-flash-mhc-and-moe.md)、[双池状态与 MTP](glm-5-3-flash-kv-and-mtp.md)、[并行通信](glm-5-3-flash-parallel-comm.md)、[PD 与卸载](glm-5-3-flash-pd-and-offload.md)、[昇腾运行时](glm-5-3-flash-ascend-runtime.md)）。
+在[敲下回车之后](request-journey.md)的通用在线并发旅程与[一条请求](one-request.md)的 4 token 演示请求 R1 之后，我们把视角放进真实多用户负载下的双机 16 卡 GLM-5.3-Flash 历史部署案例（可随时对照[A2 八卡服务器 3D 示意图](#/hardware?level=2)观察单机模组分布）。同一时刻，有的请求刚到、要算提示词（prefill），有的在逐个生成输出（decode），有的即将结束。它们共用权重、16 张卡和引擎的同一步；提示词、输出、保存历史状态的 KV 块和停止条件仍各自独立。各子系统的深层明细与社区四版本演进同步收束在六个 GLM 专册中（[注意力与索引](glm-5-3-flash-attention-and-dsa.md)、[四流残差与专家](glm-5-3-flash-mhc-and-moe.md)、[双池状态与 MTP](glm-5-3-flash-kv-and-mtp.md)、[并行通信](glm-5-3-flash-parallel-comm.md)、[PD 与卸载](glm-5-3-flash-pd-and-offload.md)、[昇腾运行时](glm-5-3-flash-ascend-runtime.md)）。
 
 ```wiki-diagram
 file: concurrent-request-batching
@@ -409,7 +409,7 @@ file: concurrent-requests-fig-dummy-and-logits
 
 ## 双机混合并发常见现象与排查入口
 
-在双机 16 卡上承接混合并发流量时，线上最常撞上的六类边界与排查入口如下（测算不同并发与上下文长度下的显存与抢占红线请用[部署显存测算台](#/tools?tab=calculator)，核对双机 16 卡物理拓扑请看[硬件 3D 孪生 8 卡服务器视角](#/hardware?level=2)，排查通信超时或首错 Rank 请直入[报错与排障工作台](#/tools?tab=troubleshoot)）：
+在双机 16 卡上承接混合并发流量时，线上最常撞上的六类边界与排查入口如下（测算不同并发与上下文长度下的显存与抢占红线请用[部署显存测算台](#/tools?tab=calculator)，观察单机布局可看[A2 八卡服务器 3D 示意图](#/hardware?level=2)，排查通信超时或首错 Rank 请直入[报错与排障工作台](#/tools?tab=troubleshoot)）：
 
 | 线上并发痛点 / 异常现象 | 真实根因与边界条件 | 处置方向与深入专册 |
 | --- | --- | --- |

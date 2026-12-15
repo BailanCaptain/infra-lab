@@ -86,7 +86,7 @@ file: cluster-infra-plate-datacenter
 
 - **42U 标准机柜（1U = 44.45 mm）**：机柜总安装高度约 1.87 米，顶部通常留出 2U–4U 放两台互为冗余的 **ToR（Top-of-Rack，机顶交换机）**，背面两侧挂两根互为备份的竖装 **PDU（配电单元）**，分别接机房 A/B 两路市电或高压直流母线。
 - **为什么 42U 机柜常常“装不满”？** 传统风冷机房单机柜供电和冷通道散热上限常在 **15–30 kW** 附近。一台满载 8 卡风冷 AI 服务器（如 Atlas 800T A2 / DGX H100）整机功耗在 5–10+ kW 量级，因此一个风冷柜实际只能装 **2 到 4 台整机**，其余 U 位必须装盲板防止热风回流短路（注：本站 3D 机柜层默认填满是为了直观展示机柜物理尺度，不代表风冷机房满载配电上限）。
-- **走向液冷与超节点（SuperPoD）**：随着单卡功耗跨过千瓦级、且大模型 MoE / 长上下文要求更多卡留在同一个高速互联域，新一代架构把单柜功耗推向 **60–130+ kW** 液冷时代——例如 [华为 Atlas 800I A3 的 10U 液冷辅风整机背板（64×400GE 光口阵列）](#/hardware?vendor=ascend&model=atlas-800i-a3&level=1&rear=1) 通过灵衢统一总线（UB）交换柜扩展至超节点，而 [NVIDIA GB200 NVL72 机柜背面](#/hardware?vendor=nvidia&model=gb200-nvl72&level=0&rear=1) 直接在单柜内集成 18 台 1U 液冷计算托盘、9 台 NVLink Switch 托盘、竖装红蓝分液歧管与无源铜缆背板。
+- **走向液冷与超节点（SuperPoD）**：随着单卡功耗跨过千瓦级、且大模型 MoE / 长上下文要求更多卡留在同一个高速互联域，新一代架构把单柜功耗推向 **60–130+ kW** 液冷时代——例如 [华为 Atlas 800I A3 的 10U 机箱正面（56 个灵衢口和 8 个 RoCE 口）](#/hardware?vendor=ascend&model=atlas-800i-a3&level=1) 通过灵衢统一总线（UB）交换柜扩展至超节点，而 [NVIDIA DGX GB200 NVL72 的 48U 参考机柜背面](#/hardware?vendor=nvidia&model=gb200-nvl72&level=0&rear=1) 直接在单柜内集成 18 台 1U 液冷计算托盘、9 台 NVLink Switch 托盘、竖装供回液歧管与无源铜缆背板。
 
 ## 三大网络平面与 Rail-Optimized Clos 拓扑
 

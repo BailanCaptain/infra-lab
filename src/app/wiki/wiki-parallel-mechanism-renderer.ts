@@ -48,9 +48,15 @@ import {
   spNormalization,
   spProjection,
 } from "./scene-parallel-mechanisms";
-import { type DpExperiment, isStrategyKind, TP_KIND, type TpCellSelection } from "./scene-parallel-strategy";
+import {
+  type DpExperiment,
+  EP_KIND,
+  isStrategyKind,
+  TP_KIND,
+  type TpCellSelection,
+} from "./scene-parallel-strategy";
 import { setWidePolylinePoints } from "./scene-polyline";
-import { mountStrategyContent, type StrategyContent } from "./wiki-parallel-strategy-renderer";
+import { epHeaderPoint, mountStrategyContent, type StrategyContent } from "./wiki-parallel-strategy-renderer";
 
 const v = (x: number, y: number, z = 0) => new T.Vector3(x, y, z);
 // Calibrated Monograph structural colors (zero candy pastels).
@@ -369,6 +375,7 @@ export async function mountParallelMechanism(
   type Grid = {
     group: T.Group;
     cells: T.Mesh<T.BoxGeometry, MatrixCellMaterial>[];
+    slice?: T.InstancedMesh<T.BoxGeometry, MatrixCellMaterial> | undefined;
     numbers: HTMLElement[];
     title: HTMLElement;
     color: string;
@@ -469,6 +476,17 @@ export async function mountParallelMechanism(
     const group = new T.Group();
     group.position.copy(point);
     root.add(group);
+    // In TP, X and W are complete slices. They unfold and travel as a unit.
+    // Keep independently written or selectable cells (P and Y) as separate meshes.
+    const slice =
+      kind === TP_KIND && !o.onCellClick && (role === "input" || role === "weight")
+        ? new T.InstancedMesh(
+            epTileGeometry,
+            createMatrixCellMaterial(role, rawPalette.isBasalt, renderer.getPixelRatio()),
+            rows * cols,
+          )
+        : undefined;
+    if (slice) group.add(slice);
     const cells: Grid["cells"] = [],
       numbers: HTMLElement[] = [];
     for (let r = 0; r < rows; r++) {
@@ -479,16 +497,28 @@ export async function mountParallelMechanism(
         label(names[r]!, group, v(x, y, 0.3), "name small", () => group.scale.x > 0.85);
       }
       for (let c = 0; c < cols; c++) {
-        const cellMat = createMatrixCellMaterial(role, rawPalette.isBasalt, renderer.getPixelRatio());
-        const cell = new T.Mesh(epTileGeometry, cellMat);
-        cell.position.set((c - (cols - 1) / 2) * pitch, y, 0);
-        cell.scale.set(cellWidth, cellHeight, cellDepth);
-        group.add(cell);
-        cells.push(cell);
+        const x = (c - (cols - 1) / 2) * pitch;
+        const cell =
+          slice ??
+          new T.Mesh(
+            epTileGeometry,
+            createMatrixCellMaterial(role, rawPalette.isBasalt, renderer.getPixelRatio()),
+          );
+        const anchor = v(0, 0, 0.52);
+        if (slice) {
+          const transform = new T.Matrix4().makeScale(cellWidth, cellHeight, 0.16).setPosition(x, y, 0);
+          slice.setMatrixAt(r * cols + c, transform);
+          anchor.applyMatrix4(transform);
+        } else {
+          cell.position.set(x, y, 0);
+          cell.scale.set(cellWidth, cellHeight, cellDepth);
+          group.add(cell);
+          cells.push(cell);
+        }
         const numEl = label(
           "",
           cell,
-          v(0, 0, 0.52),
+          anchor,
           `value pp-number${r !== focus ? " pp-context-value" : ""}${o.onCellClick ? " is-interactive" : ""}`,
           () => group.scale.x > 0.82 && !o.hideNumbers,
         );
@@ -510,11 +540,26 @@ export async function mountParallelMechanism(
     const title = label(name, group, v(0, top + 0.3, 0.3), "name");
     const axis = o.axis === undefined ? "8 个隐藏通道 →" : o.axis;
     if (axis) label(axis, group, v(0, -top - 0.32, 0.3), "note", () => group.scale.x > 0.85);
-    return { group, cells, numbers, title, color, outlines, role, rows, cols, half, top, pitch, cellWidth };
+    return {
+      group,
+      cells,
+      slice,
+      numbers,
+      title,
+      color,
+      outlines,
+      role,
+      rows,
+      cols,
+      half,
+      top,
+      pitch,
+      cellWidth,
+    };
   };
   const fmt = (x: number | string) => (x === "" ? "" : formatMathNumber(x));
   const paintGrid = (
-    t: Pick<Grid, "outlines" | "cells" | "numbers" | "cols" | "pitch" | "cellWidth"> & {
+    t: Pick<Grid, "outlines" | "cells" | "slice" | "numbers" | "cols" | "pitch" | "cellWidth"> & {
       group?: T.Group;
       role?: MatrixRole;
     },
@@ -543,7 +588,9 @@ export async function mountParallelMechanism(
     const dpr = renderer.getPixelRatio();
     const themeBit = rawPalette.isBasalt ? 1 : 0;
     const dprQ = Math.round(dpr * 100);
-    t.cells.forEach((cell, i) => {
+    if (t.slice) t.slice.scale.x = unfoldScale;
+    t.numbers.forEach((numEl, i) => {
+      const cell = t.slice ?? t.cells[i]!;
       const r = Math.floor(i / t.cols),
         c = i % t.cols,
         value = values[r]?.[c] ?? "";
@@ -552,10 +599,12 @@ export async function mountParallelMechanism(
       const cellRole = asRole(cellSpec, baseRole);
       const isEmpty = value === "";
       const isFocused = Boolean(selectedCell && selectedCell.row === r && selectedCell.col === c);
-      cell.position.x = (c - (t.cols - 1) / 2) * t.pitch * unfoldScale;
-      cell.position.z = 0.14 * Math.sin(written * Math.PI);
-      cell.scale.x = t.cellWidth * unfoldScale;
-      cell.scale.z = 0.08 + 0.08 * written + (isFocused ? 0.04 : 0);
+      if (!t.slice) {
+        cell.position.x = (c - (t.cols - 1) / 2) * t.pitch * unfoldScale;
+        cell.position.z = 0.14 * Math.sin(written * Math.PI);
+        cell.scale.x = t.cellWidth * unfoldScale;
+        cell.scale.z = 0.08 + 0.08 * written + (isFocused ? 0.04 : 0);
+      }
 
       const shaderMat = cell.material;
       if (shaderMat.userData?.isMatrixCellShader) {
@@ -581,7 +630,6 @@ export async function mountParallelMechanism(
           });
         }
       }
-      const numEl = t.numbers[i]!;
       const nextText = !isEmpty && written === 1 && unfold > 0.65 ? fmt(value) : "";
       if (numEl.textContent !== nextText) numEl.textContent = nextText;
       const nextZero = value === 0 ? "true" : "false";
@@ -644,10 +692,13 @@ export async function mountParallelMechanism(
             ? [`PCP 卡${i}${slotTag}`, `位置 ${PCP_QUERIES[i]!.join("、")}`]
             : [`DCP 卡${i}${slotTag}`, i === 0 ? "KV 0、2、4、6" : "KV 1、3、5、7"];
     if (hardware.boards === 2) {
-      // Place top-row card numbers strictly outside top edge and bottom-row outside bottom edge (zero die overlap!).
       const isTopRow = i % 8 < 4;
-      const offset = isTopRow ? v(0, 0.32, -1.24) : v(0, -0.58, 1.38);
-      label(names[0]!, hardware.group, point.clone().add(offset), "card-chip");
+      if (isTopRow && kind === EP_KIND) {
+        label(names[0]!, root, epHeaderPoint(ports[i]!.x, "card"), "card-chip");
+      } else {
+        const offset = isTopRow ? v(0, 0.32, -1.24) : v(0, -0.58, 1.38);
+        label(names[0]!, hardware.group, point.clone().add(offset), "card-chip");
+      }
       return label("", hardware.group, point, "note");
     }
     label(names[0]!, hardware.group, point.clone().add(v(0, 0.56, -0.1)), "name");
@@ -908,9 +959,12 @@ export async function mountParallelMechanism(
       source.title.textContent =
         f.receive < 1 ? (f.stage === 0 ? "输入 X · 4×8" : `卡${f.stage - 1}的输出 · 4×8`) : "本段输入 · 4×8";
       sourceTitleCaption.point.x = (1 - f.receive) * 1.05;
-      [source.title, ...source.numbers].forEach((el) => {
+      // The transfer crosses the earlier cards' outputs before it reaches the reading plane.
+      // Keep the source identified in the heading and fade in its full caption below the tray.
+      source.title.style.opacity = String(f.stage === 0 ? 1 : span(f.receive, 0.75, 0.95));
+      for (const el of source.numbers) {
         el.style.opacity = String(f.stage === 0 ? 1 : span(f.receive, 0.25, 0.5));
-      });
+      }
       paint(middle, f.stage * 2 + 1, "partial", f.first);
       middle.title.textContent = `第${f.stage * 2}层输出 · 各通道 +1`;
       const isFinalComplete = f.stage === 3 && f.second === 1;
@@ -2260,7 +2314,8 @@ export async function mountParallelMechanism(
     };
     for (const caption of shown) {
       if (caption.el === header) {
-        applyTransform(caption, width * 0.5, 32);
+        // EP needs a separate row for the two server labels above the 16 card IDs.
+        applyTransform(caption, width * 0.5, kind === EP_KIND ? 18 : 32);
         continue;
       }
       projected.copy(caption.point);

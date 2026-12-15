@@ -252,6 +252,7 @@ class NodeBuilder:
     ) -> None:
         self.name = name
         self.translation = list(translation) if translation is not None else None
+        self.rotation: Optional[Sequence[float]] = None  # glTF quaternion (x, y, z, w)
         self.extras = extras
         self.buckets: Dict[str, MeshBucket] = {}
         self.children: List["NodeBuilder"] = []
@@ -605,7 +606,8 @@ class NodeBuilder:
         # Central motor hub + brushed cap
         hub_r = bore_r * 0.34
         self.add_cylinder(M_SAGE, cx, cy, cz + hd * 0.08, hub_r, hub_r * 0.94, depth * 0.62, axis="z", segs=14)
-        self.add_cylinder(M_SILVER, cx, cy, cz + hd * 0.42, hub_r * 0.48, hub_r * 0.48, 0.016, axis="z", segs=12)
+        cap_r = min(.044, hub_r * .48)
+        self.add_cylinder(M_SILVER, cx, cy, cz + hd * .70 + .008, cap_r, cap_r, .016, axis="z", segs=12)
         # Pitched impeller blades
         quads = []
         for b in range(blades):
@@ -742,6 +744,8 @@ def export_glb(root: NodeBuilder, out_path: pathlib.Path) -> Dict:
         node_obj: Dict = {"name": nb.name}
         if nb.translation is not None:
             node_obj["translation"] = [round(float(x), 5) for x in nb.translation]
+        if nb.rotation is not None:
+            node_obj["rotation"] = list(nb.rotation)
         if nb.extras is not None:
             node_obj["extras"] = nb.extras
         if child_indices:
@@ -772,7 +776,7 @@ def export_glb(root: NodeBuilder, out_path: pathlib.Path) -> Dict:
         bin_blob += b"\x00" * pad_bin
 
     gltf = {
-        "asset": {"version": "2.0", "generator": "infra-lab hardware-glb 2.0"},
+        "asset": {"version": "2.0", "generator": "infra-lab hardware-glb 3.0"},
         "scene": 0,
         "scenes": [{"name": "Scene", "nodes": [root_idx]}],
         "nodes": nodes_json,

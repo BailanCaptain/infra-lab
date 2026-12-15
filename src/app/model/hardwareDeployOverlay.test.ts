@@ -120,6 +120,12 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(r3.physicalSlotIndex).toBe(1);
     expect(r3.dieIndexInSlot).toBe(1);
     expect(r3.hardwareSlotLabel).toContain("双芯模组 npu1 · Die 1");
+    expect(r3.hardwareSlotLabel).toContain("ACU2 · 设备预算 64 GiB");
+    const reversedA3 = computeRankShardSummary(
+      { ...qwen235Payload, visibleDevices: Array.from({ length: 16 }, (_, i) => 15 - i) },
+      0,
+    );
+    expect(reversedA3.hardwareSlotLabel).toContain("npu7 · Die 1（ACU8 · 设备预算 64 GiB）");
     expect(r3.groupBadge).toBe("DP 副本 #0 · PP 段 #0 · TP 秩 #3");
     expect(r3.ppSummary).toContain("第 0–46 层（共 47/94 层 + 输入词表 embed_tokens）");
     expect(r3.tpSummary).toContain("QKV / GateUp 按列切 1/8");
@@ -183,6 +189,7 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
       2,
     );
     expect(duoMoeNoEp.hardwareSlotLabel).toContain("PCIe 标卡 card1 · Chip 0");
+    expect(duoMoeNoEp.hardwareSlotLabel).toContain("第 2 张 · 设备预算 24 GiB");
     expect(duoMoeNoEp.kvHeadReplicated).toBe(false);
     expect(duoMoeNoEp.kvSummary).toContain("持有 1/4 个 KV 头（KV2）");
     expect(duoMoeNoEp.moeSummary).toContain("EP 关闭：全部 128 个路由专家均驻留本卡");

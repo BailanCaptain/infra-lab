@@ -1,5 +1,7 @@
+import {MODELS,describeModel} from './model-catalog.js';
 import {hardwareDiagram} from './explain.js';
-import {boardPose} from './board-camera.js';
+import {boardPose,detailDistance} from './board-camera.js';
+import {panelSide,rackLeads,populateRack,rackKey,unfoldDrawers,unfoldRisers} from './assembly-layout.js';
 import {
  createDeployMacroController,
  describePdConnector,
@@ -14,292 +16,6 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {createConfiguredGLTFLoader} from '../../src/app/three/gltfLoader.ts';
 
 const NS='http://www.w3.org/2000/svg';
-
-const MODELS={
- 'atlas-800t-a2':{
-  vendor:'ascend',
-  file:'atlas-800t-a2',
-  short:'Atlas 800T A2',
-  tag:'4U · 8×OAM 模组',
-  badge:'4U 训练 / 大模型推理',
-  name:'华为 Atlas 800T A2',
-  chip:'NPU',
-  moduleNav:'NPU 模组',
-  u:4,height:1.75,slots:8,cpu:4,dimm:32,fan:8,psu:4,drive:10,
-  accelSummary:'每台 8 颗昇腾 NPU 模组',
-  accelNodeLabel:'昇腾 NPU 模组 ×8',
-  interconnectShort:'7 路 HCCS Full Mesh · 峰值 392 GB/s',
-  netShort:'RoCE 直出 ×8',
-  netSub:'8×200GE QSFP56',
-  psuSub:'4×2.6kW (2+2 冗余)',
-  dieShort:'SoC 计算晶粒 + 4×HBM (64 GB)',
-  hasCooling:false,
-  rackFacts:[['机柜规格','42U'],['展示整机','8 台 (4U)'],['每机 NPU','8 模组']],
-  serverFacts:[
-   ['加速模组','8 × NPU'],['单卡显存','64 GB HBM'],['机内互联','392 GB/s HCCS'],
-   ['主机处理器','4 × 鲲鹏 920'],['主机内存槽','32 × DDR4'],['参数面网络','8 × 200GE RoCE']
-  ],
-  dieTitle:'昇腾 910B 系列模组封装示意',
-  dieDesc:'掀开均热板热管散热器与金属顶盖（IHS），可见有机基板上的主计算晶粒（含达芬奇 AI Core 的 Cube 矩阵与 Vector 向量阵列、片上 L2）及两侧 4 颗 HBM 高带宽显存堆栈。',
-  dieCallouts:[
-   {title:'昇腾计算晶粒 (SoC)',sub:'AIC (Cube) + AIV (Vector) + 片上 L2',pos:[0,.13,-.02],side:[-1,-1]},
-   {title:'HBM 高带宽显存 ×4',sub:'整模组 64 GB · 存放权重与 KV 状态',pos:[.16,.12,-.10],side:[1,-1]},
-   {title:'多相 VRM 与去耦电容',sub:'两侧 12 相电感与基板高频滤波环',pos:[-.36,.10,.12],side:[-1,1]},
-   {title:'高速板间连接器',sub:'供电输入并引出 7 路 HCCS 互联信号',pos:[.20,.11,.62],side:[1,1]}
-  ],
-  boundary:'主要部件类别、数量与峰值规格依据 Atlas 800T A2 官方白皮书（v16）；板内走线、鳍片片数及封装内晶粒/HBM 排布为教学示意，非工程 CAD。',
-  wiki:[['hardware-devices','NPU、板卡与机柜'],['memory-hierarchy-and-data-movement','五级存储与数据搬运'],['cluster-infrastructure-and-storage','机柜、网络与共享存储'],['ai-core','AI Core 计算与搬运']],
-  url:'https://e.huawei.com/cn/documents/products/computing/b0b253c4d5da4e05ba80a39e3dc65fd2'
- },
- 'atlas-800i-a3':{
-  vendor:'ascend',
-  file:'atlas-800i-a3',
-  short:'Atlas 800I A3',
-  tag:'10U · 灵衢 + 液冷辅风',
-  badge:'10U 超节点推理服务器',
-  name:'华为 Atlas 800I A3',
-  chip:'NPU',
-  moduleNav:'NPU 模组',
-  u:10,height:4.42,slots:3,cpu:4,dimm:32,fan:10,psu:6,drive:8,
-  accelSummary:'8 颗双芯模组 · 1 TB 显存',
-  accelNodeLabel:'A3 双芯模组 ×8 (1 TB)',
-  interconnectShort:'灵衢 (UB) 互联 · 双向 784 GB/s',
-  netShort:'64×400GE 光口',
-  netSub:'56 灵衢 + 8 RoCE',
-  psuSub:'AC/HVDC 16.2 kW 级',
-  dieShort:'双计算晶粒 + 8×HBM (128 GB)',
-  hasCooling:true,
-  coolingLabel:'LAAC 液冷辅风',
-  rackFacts:[['机柜规格','42U'],['展示整机','3 台 (10U)'],['超节点扩展','最大 384 卡']],
-  serverFacts:[
-   ['加速模组','8 × 双芯 NPU'],['片上总显存','8 × 128 GB'],['显存总带宽','3.2 TB/s'],
-   ['灵衢互联','784 GB/s 双向'],['背部光口','64 × 400GE'],['散热架构','LAAC 液冷辅风']
-  ],
-  dieTitle:'Atlas A3 双晶粒 128 GB 封装示意',
-  dieDesc:'移开微通道铜质液冷冷板与均热盖，可见对称排布的 2 颗计算晶粒、晶粒间高密互联桥接区，以及两侧共 8 颗高带宽存储堆栈（单模组 128 GB、带宽 3.2 TB/s）。',
-  dieCallouts:[
-   {title:'双计算晶粒协同封装',sub:'2 颗计算 Die 经高密桥接协同运算',pos:[0,.13,-.12],side:[-1,-1]},
-   {title:'8 堆栈高带宽显存',sub:'单模组 128 GB · 3.2 TB/s 带宽',pos:[.17,.12,.08],side:[1,-1]},
-   {title:'高密供电与滤波阵列',sub:'支撑双晶粒高热流密度持续输出',pos:[-.37,.10,.14],side:[-1,1]},
-   {title:'灵衢 (UB) 高速通道侧',sub:'7 路灵衢 + 1 路 RoCE · 双向 784 GB/s',pos:[.20,.11,.62],side:[1,1]}
-  ],
-  boundary:'单机 10U 形态、8×128 GB 显存、双向 784 GB/s 灵衢互联、64×400GE QSFP-DD 接口与 LAAC 液冷辅助风冷依据华为 Atlas 800I/800T A3 公开规格；内部管路与晶粒排布为架构示意。',
-  wiki:[['hardware-devices','超节点与 MemFabric'],['memory-hierarchy-and-data-movement','五级存储与数据搬运'],['cluster-infrastructure-and-storage','机柜、网络与共享存储'],['ai-qos','A3 灵衢网络与 AI QoS']],
-  url:'https://e.huawei.com/cn/products/computing/ascend'
- },
- 'atlas-800-3000':{
-  vendor:'ascend',
-  file:'atlas-800-3000',
-  short:'Atlas 800 (3000)',
-  tag:'2U · 4×300I Duo 标卡',
-  badge:'2U 中心推理 · 双芯 PCIe 标卡',
-  name:'华为 Atlas 800 (型号 3000)',
-  chip:'NPU',
-  moduleNav:'PCIe 标卡',
-  u:2,height:.89,slots:12,cpu:2,dimm:32,fan:4,psu:2,drive:12,
-  accelSummary:'4 张双芯 PCIe 卡 (8 可见设备)',
-  accelNodeLabel:'Atlas 300I Duo 标卡 ×4',
-  interconnectShort:'PCIe 4.0 ×16 接入 · 共 8 颗推理芯片',
-  netShort:'OCP 网卡 + 管理',
-  netSub:'4×25GE + iBMC',
-  psuSub:'2×2000W (1+1 冗余)',
-  dieShort:'单卡双颗昇腾芯片 + LPDDR4X',
-  hasCooling:false,
-  rackFacts:[['机柜规格','42U'],['展示整机','12 台 (2U)'],['每机推理卡','4 张 (8 芯片)']],
-  serverFacts:[
-   ['物理加速卡','4 × 300I Duo'],['软件可见设备','8 × NPU Device'],['单卡内存','48 / 96 GB'],
-   ['总线形态','PCIe 4.0 ×16'],['主机处理器','2 × 鲲鹏 920'],['单卡最大功耗','150 W 直通风冷']
-  ],
-  dieTitle:'Atlas 300I Duo 单卡双芯结构示意',
-  dieDesc:'抬起单槽全高全长铝合金导流罩，可见同一张 PCIe 板卡上纵向排列的 2 颗昇腾推理芯片、8 颗 LPDDR4X 显存颗粒（总带宽 408 GB/s）与底部黄铜金手指。一张物理卡在运行时暴露为 2 个独立可见 Device。',
-  dieCallouts:[
-   {title:'PCIe 4.0 ×16 金手指',sub:'插入 2U Riser 转接槽 · 无需外接供电线',pos:[-.46,.04,.22],side:[-1,-1]},
-   {title:'昇腾推理芯片 0',sub:'含达芬奇 AI Core 与硬件编解码 DVPP',pos:[.06,.09,-.48],side:[1,-1]},
-   {title:'昇腾推理芯片 1',sub:'同卡第二颗芯片 · 对应独立 Device',pos:[.06,.09,.36],side:[-1,1]},
-   {title:'LPDDR4X 内存颗粒 ×8',sub:'整卡 48 / 96 GB · 带宽 408 GB/s',pos:[.30,.07,.45],side:[1,1]}
-  ],
-  boundary:'2U 机箱、2 路鲲鹏 920、32 槽 DDR4 及最多 4 张全高全长单槽 Atlas 300I Duo 双芯卡依据华为官方产品规格；板内 PCIe 桥片与颗粒排布为教学示意。',
-  wiki:[['hardware-devices','物理板卡 vs 可见 Device'],['memory-hierarchy-and-data-movement','五级存储与数据搬运'],['device-memory','主机内存与显存'],['ai-core','AI Core 与计算搬运']],
-  url:'https://e.huawei.com/cn/products/computing/ascend'
- },
- 'ascend-950dt':{
-  vendor:'ascend',
-  file:'ascend-950dt',
-  short:'昇腾 950DT',
-  tag:'4U · UMA 四晶粒架构',
-  badge:'下一代架构探索 · 白皮书规格',
-  name:'昇腾 950DT 架构节点',
-  chip:'NPU',
-  moduleNav:'950 模组',
-  u:4,height:1.75,slots:8,cpu:4,dimm:32,fan:8,psu:4,drive:8,
-  accelSummary:'8 颗 950DT (UMA 多晶粒封装)',
-  accelNodeLabel:'昇腾 950DT 模组 ×8',
-  interconnectShort:'72×112G Unified Bus · 双向 2016 GB/s',
-  netShort:'18 口 UB / UBoE',
-  netSub:'共用 UBoE / PCIe 5.0',
-  psuSub:'4 模块冗余供电示意',
-  dieShort:'2×AI Die + 2×IO Die + 4×HBM',
-  hasCooling:true,
-  coolingLabel:'混冷分液歧管',
-  rackFacts:[['展示机柜','42U'],['架构节点','8 台示意'],['每节点芯片','8 × 950DT']],
-  serverFacts:[
-   ['封装晶粒','2 AI + 2 IO Die'],['高速内存','144 / 96 GB (4栈)'],['内存带宽','4 TB/s (UMA)'],
-   ['Cube / Vector','最高 36C / 72V'],['片上 L2 缓存','128 MB'],['UB 互联峰值','2016 GB/s 双向']
-  ],
-  dieTitle:'昇腾 950DT 白皮书 UMA 封装示意',
-  dieDesc:'依据《昇腾 950 NPU 架构白皮书》构建：中央 2 颗计算晶粒（AI Die，含 Cube/Vector 直通融合、128 MB L2、五维 NDDMA 与 SIMD/SIMT），南北两侧 2 颗通信晶粒（IO Die，提供 18 口 Unified Bus / UBoE / PCIe 5.0），左右共 4 颗高速内存模块。',
-  dieCallouts:[
-   {title:'双计算晶粒 (2×AI Die)',sub:'Cube/Vector 直通 · 128MB L2 · NDDMA',pos:[0,.13,-.08],side:[-1,-1]},
-   {title:'双通信晶粒 (2×IO Die)',sub:'72×112G HiLink UB / UBoE / PCIe 5.0',pos:[0,.12,-.21],side:[1,-1]},
-   {title:'4×高速内存模块 (UMA)',sub:'144 / 96 GB 容量 · 4 TB/s 内存带宽',pos:[-.17,.12,.08],side:[-1,1]},
-   {title:'多相供电与基板互连',sub:'支撑 MXFP4 / HiF8 / FP8 低精度矩阵算力',pos:[.20,.11,.62],side:[1,1]}
-  ],
-  boundary:'芯片晶粒构成（2 AI Die + 2 IO Die + 4 内存模块）、Cube/Vector 档位、4 TB/s 带宽及 18 端口 Unified Bus 严格源自《昇腾 950 NPU 架构白皮书》；整机机箱与混冷管路为教学承载示意，非特定商用服务器外观。',
-  wiki:[['ascend-950-architecture','昇腾 950 计算与搬运'],['memory-hierarchy-and-data-movement','五级存储与数据搬运'],['ascend-950-execution-interconnect','STARS 2.0 与 UB 互联'],['low-precision-formats','MXFP4 与 HiF8 格式']],
-  url:'https://public-download.obs.cn-east-2.myhuaweicloud.com/ascend/%E6%98%87%E8%85%BE950%20NPU%E6%9E%B6%E6%9E%84%E7%99%BD%E7%9A%AE%E4%B9%A6.pdf'
- },
- 'dgx-h100':{
-  vendor:'nvidia',
-  file:'dgx-h100',
-  short:'DGX H100',
-  tag:'8U · 8×SXM5 + NVSwitch',
-  badge:'8U 训练 / 推理对照基准',
-  name:'NVIDIA DGX H100',
-  chip:'GPU',
-  moduleNav:'GPU 模组',
-  u:8,height:3.56,slots:4,cpu:2,dimm:32,fan:12,psu:6,drive:8,
-  accelSummary:'每台 8 颗 H100 SXM5 + 4 NVSwitch',
-  accelNodeLabel:'H100 SXM5 模组 ×8',
-  interconnectShort:'4 颗 NVSwitch 全互连 · 单卡 900 GB/s',
-  netShort:'Cedar-7 OSFP',
-  netSub:'8×400G InfiniBand',
-  psuSub:'6×3.3kW 钛金电源',
-  dieShort:'GH100 晶粒 + 6×HBM3 (80 GB)',
-  hasCooling:false,
-  rackFacts:[['机柜规格','42U'],['展示整机','4 台 (8U)'],['每机 GPU','8 模组']],
-  serverFacts:[
-   ['加速模组','8 × H100 SXM5'],['单卡显存','80 GB HBM3'],['机内交换','4 × NVSwitch'],
-   ['单卡互联','900 GB/s NVLink'],['主机处理器','2 × Intel Xeon'],['计算网络','8 × 400G OSFP']
-  ],
-  dieTitle:'NVIDIA H100 SXM5 (GH100) 封装示意',
-  dieDesc:'抬起带香槟金顶盖的铜热管均热板散热器与封装盖，可见 CoWoS 硅中介层中央的 GH100 计算晶粒，以及左右两侧共 6 个 HBM3 堆栈位（公开架构为 5 颗启用共 80 GB + 1 颗冗余位）。',
-  dieCallouts:[
-   {title:'GH100 计算晶粒',sub:'Hopper SM / Tensor Core 与 L2 缓存',pos:[0,.13,-.02],side:[-1,-1]},
-   {title:'6×HBM3 堆栈位 (CoWoS)',sub:'80 GB HBM3（5 启用 + 1 冗余堆栈位）',pos:[.17,.12,-.12],side:[1,-1]},
-   {title:'多相高流 VRM 供电阵',sub:'支撑 SXM5 模组最高 700 W 功耗预算',pos:[-.36,.10,.15],side:[-1,1]},
-   {title:'SXM5 板间高密连接器',sub:'直通基板 4 颗第三代 NVSwitch',pos:[.25,.11,.79],side:[1,1]}
-  ],
-  boundary:'8U 双仓布局、8×H100 SXM5、4×NVSwitch、54V 供电母排、Cedar-7 网络与 6 电源依据 NVIDIA DGX H100 官方用户指南；内部走线与封装晶粒为风格化教学示意。',
-  wiki:[['hardware-devices','设备层级与互联对照'],['memory-hierarchy-and-data-movement','五级存储与数据搬运'],['cluster-infrastructure-and-storage','机柜、网络与共享存储']],
-  url:'https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html'
- },
- 'dgx-b200':{
-  vendor:'nvidia',
-  file:'dgx-b200',
-  short:'DGX B200',
-  tag:'10U · 8×B200 双光罩',
-  badge:'10U 风冷 Blackwell 旗舰',
-  name:'NVIDIA DGX B200',
-  chip:'GPU',
-  moduleNav:'GPU 模组',
-  u:10,height:4.42,slots:3,cpu:2,dimm:32,fan:15,psu:6,drive:8,
-  accelSummary:'每台 8 颗 B200 SXM + 2 颗 NVLink 5 交换芯片（NVSwitch）',
-  accelNodeLabel:'B200 SXM 模组 ×8',
-  interconnectShort:'2 × NVSwitch (NVLink 5) · 聚合 14.4 TB/s',
-  netShort:'CX-7 + BF-3',
-  netSub:'8×400G OSFP + 双 DPU',
-  psuSub:'6×3.3kW 钛金电源',
-  dieShort:'双光罩晶粒 + NV-HBI + 8×HBM3e',
-  hasCooling:false,
-  rackFacts:[['机柜规格','42U'],['展示整机','3 台 (10U)'],['每机 GPU','8 × B200']],
-  serverFacts:[
-   ['加速模组','8 × B200 SXM'],['单卡显存','180 GB HBM3e'],['整机显存','1,440 GB HBM3e'],
-   ['机内互联','14.4 TB/s NVLink 5'],['交换芯片','2 × NVSwitch (NVLink 5)'],['主机处理器','2 × Xeon 8570']
-  ],
-  dieTitle:'NVIDIA Blackwell B200 双光罩 CoWoS-L 封装示意',
-  dieDesc:'掀开 1000W 级加高 6 热管散热塔与均热顶盖，可见 CoWoS-L 中介层上并排拼接的 2 颗光罩极限计算晶粒、中央 10 TB/s NV-HBI 高密桥接缝及左右两侧共 8 颗 HBM3e 堆栈（单卡 180 GB、8 TB/s）。',
-  dieCallouts:[
-   {title:'双光罩计算晶粒 (2×Die)',sub:'共享统一缓存一致性，软件呈单一 GPU',pos:[-.04,.13,-.12],side:[-1,-1]},
-   {title:'10 TB/s NV-HBI 片间桥接',sub:'高带宽超低开销跨晶粒直连缝',pos:[.04,.13,-.02],side:[1,-1]},
-   {title:'8×HBM3e 显存堆栈',sub:'单模组 180 GB 容量 · 8 TB/s 带宽',pos:[-.17,.12,.14],side:[-1,1]},
-   {title:'NVLink 5 板间高速引出',sub:'单卡 1.8 TB/s 直通 2 颗 NVLink 5 交换芯片（NVSwitch）',pos:[.25,.11,.79],side:[1,1]}
-  ],
-  boundary:'10U 机箱规格、8×B200（1,440 GB HBM3e）、2 颗 NVLink 5 交换芯片（NVSwitch）、8×OSFP 与 6×3.3kW 电源依据 NVIDIA DGX B200 用户指南；散热塔与晶粒网格为教学示意。',
-  wiki:[['hardware-devices','设备层级与互联对照'],['memory-hierarchy-and-data-movement','五级存储与数据搬运'],['cluster-infrastructure-and-storage','机柜、网络与共享存储'],['tensor-parallel','张量并行基础']],
-  url:'https://docs.nvidia.com/dgx/dgxb200-user-guide/introduction-to-dgxb200.html'
- },
- 'gb200-nvl72':{
-  vendor:'nvidia',
-  file:'gb200-nvl72',
-  short:'GB200 NVL72',
-  tag:'1U 冷板直冷+辅风 · 2×Grace+4×B200',
-  badge:'1U 冷板直冷 + 外围风冷计算托盘',
-  name:'NVIDIA GB200 NVL72 计算托盘',
-  chip:'GPU',
-  moduleNav:'液冷 B200',
-  u:1,height:0.52,slots:18,cpu:2,dimm:0,fan:4,psu:2,drive:8,
-  accelSummary:'Grace + B200 冷板直冷（外围网卡/存储辅以风冷）',
-  accelNodeLabel:'液冷 B200 模组 ×4',
-  interconnectShort:'NVLink-C2C + 机柜 72 卡 NVLink 5 域',
-  netShort:'前置 CX-7/BF-3',
-  netSub:'4×OSFP + E1.S ×8',
-  psuSub:'50V 母排盲插供电',
-  dieShort:'DLC 冷板 + 双光罩 B200 + 8×HBM3e',
-  hasCooling:true,
-  coolingLabel:'DLC 冷板 + 辅助风冷',
-  rackFacts:[['超节点编排','18 计算 + 9 交换'],['整柜 GPU','72 × B200'],['互联域带宽','130 TB/s NVLink']],
-  serverFacts:[
-   ['托盘规格','1U 冷板直冷 + 辅助风冷'],['计算配置','2×Grace + 4×B200'],['C2C 带宽','900 GB/s NVLink-C2C'],
-   ['单托盘盲插','7.2 TB/s NVLink 5'],['主机内存','焊装 LPDDR5X'],['散热分工','CPU/GPU 液冷 · 网卡/存储风冷']
-  ],
-  dieTitle:'GB200 液冷模组与双光罩 B200 封装示意',
-  dieDesc:'抬起 1U 超薄微通道紫铜液冷板与金属均热盖，可见内部双光罩 B200 计算晶粒、中央 10 TB/s NV-HBI 桥接缝与两侧 8 颗 HBM3e 堆栈；Grace + B200 冷板直冷（外围网卡/存储辅以风冷）。',
-  dieCallouts:[
-   {title:'双光罩 B200 计算晶粒',sub:'与前仓 Grace CPU 经 900 GB/s C2C 互联',pos:[-.04,.13,-.12],side:[-1,-1]},
-   {title:'NV-HBI 跨晶粒高速缝',sub:'10 TB/s 裸片间一致性互连',pos:[.04,.13,-.02],side:[1,-1]},
-   {title:'8×HBM3e 显存堆栈',sub:'由 1U 微通道铜冷板统一覆盖导热',pos:[-.17,.12,.14],side:[-1,1]},
-   {title:'盲插 NVLink 5 引出端',sub:'汇入机柜中置 9 台 NVLink Switch 托盘',pos:[.20,.10,-.58],side:[1,1]}
-  ],
-  boundary:'18 台 1U 计算托盘（每台 2×Grace + 4×B200 冷板直冷，外围网卡与 NVMe 存储辅以托盘风扇风冷）、中置 9 台 NVLink Switch 托盘、前置免滴漏快换头及背部盲插依据 NVIDIA DGX GB200 用户指南示意，非机房施工图。',
-  wiki:[['hardware-devices','超节点与单机边界对照'],['memory-hierarchy-and-data-movement','五级存储与数据搬运'],['cluster-infrastructure-and-storage','机柜、网络与共享存储'],['expert-parallel','大规模专家并行 EP']],
-  url:'https://www.nvidia.com/en-us/data-center/gb200-nvl72/'
- },
- 'h100-nvl-pcie':{
-  vendor:'nvidia',
-  file:'h100-nvl-pcie',
-  short:'H100 NVL PCIe',
-  tag:'4U · 双槽 PCIe + 三桥接',
-  badge:'4U 中心推理 · 双卡桥接标卡',
-  name:'NVIDIA H100 NVL PCIe 推理节点',
-  chip:'GPU',
-  moduleNav:'PCIe 推理卡',
-  u:4,height:1.75,slots:8,cpu:2,dimm:32,fan:8,psu:4,drive:10,
-  accelSummary:'4 张双槽 94GB 卡 · 每对 2×94 GB（共 188 GB，按单卡与并行策略预算）',
-  accelNodeLabel:'H100 NVL 双槽卡 ×4',
-  interconnectShort:'成对 3 槽 NVLink 4 桥接 · 600 GB/s/对',
-  netShort:'ConnectX-7 ×4',
-  netSub:'400G RoCE / IB',
-  psuSub:'4×2.4kW (2+2 冗余)',
-  dieShort:'GH100 + 全启用 6×HBM3 (94 GB)',
-  hasCooling:false,
-  rackFacts:[['机柜规格','42U'],['展示整机','8 台 (4U)'],['每机推理卡','4 张 (2 对桥接)']],
-  serverFacts:[
-   ['板卡形态','双槽全高全长 PCIe 5.0'],['单卡显存','94 GB HBM3 (6 栈全开)'],['单卡带宽','3.9 TB/s HBM3'],
-   ['成对显存','每对 2×94 GB (共 188 GB)'],['桥接带宽','600 GB/s (3×NVLink 桥)'],['单卡供电','16-pin 12V-2x6 / 12VHPWR']
-  ],
-  dieTitle:'NVIDIA H100 NVL PCIe (94 GB 全栈 HBM3) 板卡示意',
-  dieDesc:'拆下双槽被动导流铝合金散热罩与均热盖，可见 PCIe 5.0×16 金手指、尾部 16-pin 12V-2x6 / 12VHPWR 供电座、顶部 3 组 NVLink 4 桥接金手指，以及启用全部 6 颗 HBM3 堆栈（单卡 94 GB、3.9 TB/s；每对 2×94 GB 共 188 GB，按单卡与并行策略预算，非单一统一 GPU HBM 地址空间）的 GH100 CoWoS 封装。',
-  dieCallouts:[
-   {title:'GH100 计算晶粒 (8×GPC)',sub:'双槽 350–400W 推理调优频率与张量核',pos:[0,.12,-.10],side:[-1,-1]},
-   {title:'6×全启用 HBM3 堆栈',sub:'每对 2×94 GB（共 188 GB，按单卡与并行策略预算）',pos:[.16,.11,-.21],side:[1,-1]},
-   {title:'顶部 3 组 NVLink 4 金手指',sub:'跨接三槽桥接器提供 600 GB/s 双向带宽',pos:[.48,.05,-.10],side:[1,1]},
-   {title:'PCIe 5.0 ×16 + 16-pin 供电',sub:'16-pin 12V-2x6 / 12VHPWR 与企业风冷 Riser 仓',pos:[-.48,.05,.20],side:[-1,1]}
-  ],
-  boundary:'双槽 PCIe 5.0 形态、单卡 94 GB（6 栈 HBM3 全启用，每对 2×94 GB 共 188 GB，按单卡与并行策略预算）、16-pin 12V-2x6 / 12VHPWR 供电及每对 3 个 NVLink 桥接器（600 GB/s）依据 NVIDIA H100 NVL 官方规格；4U 整机为通用企业服务器承载示意。',
-  wiki:[['hardware-devices','PCIe 标卡与模组形态对照'],['memory-hierarchy-and-data-movement','五级存储与数据搬运'],['cluster-infrastructure-and-storage','机柜、网络与共享存储'],['pipeline-parallel','流水线并行与跨对通信']],
-  url:'https://www.nvidia.com/en-us/data-center/h100/'
- }
-};
 
 const ASCEND_KEYS=['atlas-800t-a2','atlas-800i-a3','atlas-800-3000','ascend-950dt'];
 const NVIDIA_KEYS=['dgx-h100','dgx-b200','gb200-nvl72','h100-nvl-pcie'];
@@ -460,9 +176,9 @@ function syncContactAo(){
  const isBasalt=currentTheme==='basalt';
  const baseOp=isBasalt?.34:.18;
  if(opts.embedded&&level===2&&isDeployOverlayActive()){
-  const board=parts.find(o=>o.userData.kind==='board');
+  const board=overlayBoard();
   if(board){
-   const box=new THREE.Box3().setFromObject(board);
+   const box=visibleBounds(board);
    const size=box.getSize(new THREE.Vector3());
    box.getCenter(ground.position);
    ground.position.y=box.min.y-.045;
@@ -511,11 +227,11 @@ dieFlowRoot.visible=false;
 scene.add(cabinetRoot,serverRoot,guideRoot,focusRoot,overlayRoot,dieFlowRoot);
 
 const DEPLOY_CARDS={
- 'a2-64g':{model:'atlas-800t-a2',slots:8,dies:1,ranks:8,gib:64,prefix:'npu',dieWord:'Rank',displaced:[]},
- 'a2-32g':{model:'atlas-800t-a2',slots:8,dies:1,ranks:8,gib:32,prefix:'npu',dieWord:'Rank',displaced:[]},
- 'a3-die64g':{model:'atlas-800i-a3',slots:8,dies:2,ranks:16,gib:64,prefix:'npu',dieWord:'Die',displaced:[]},
- '310p-24g':{model:'atlas-800-3000',slots:4,dies:2,ranks:8,gib:24,prefix:'card',dieWord:'Chip',displaced:[0,2]},
- '950dt-128g':{model:'ascend-950dt',slots:8,dies:1,ranks:8,gib:144,prefix:'npu',dieWord:'Rank',displaced:[]}
+ 'a2-64g':{model:'atlas-800t-a2',slots:8,dies:1,ranks:8,gib:64,prefix:'npu',dieWord:'Rank'},
+ 'a2-32g':{model:'atlas-800t-a2',slots:8,dies:1,ranks:8,gib:32,prefix:'npu',dieWord:'Rank'},
+ 'a3-die64g':{model:'atlas-800i-a3',slots:8,dies:2,ranks:16,gib:64,prefix:'npu',dieWord:'Die'},
+ '310p-24g':{model:'atlas-800-3000',slots:4,dies:2,ranks:8,gib:24,prefix:'card',dieWord:'Chip'},
+ '950dt-128g':{model:'ascend-950dt',slots:8,dies:1,ranks:8,gib:144,prefix:'npu',dieWord:'Rank'}
 };
 const DEPLOY_MODEL_NAMES={
  'qwen3-0.6b':'Qwen3-0.6B','qwen3-8b':'Qwen3-8B','qwen3-30b-a3b':'Qwen3-30B-A3B',
@@ -725,11 +441,13 @@ function computeDeployRankShard(plan,rankIdx,activeNodeIdx){
  const physUnit=(hasVd&&localR<plan.visibleDevices.length)?plan.visibleDevices[localR]:localR;
  const slotIdx=Math.floor(physUnit/plan.diesPerSlot),dieIdx=physUnit%plan.diesPerSlot;
  const slotCode=`${plan.partPrefix}${slotIdx}`;
+ const nodeLabel=isMultiNode?`节点 #${nodeIdx} · `:'';
+ const budget=`设备预算 ${plan.cardGiB} GiB`;
  const slotLabel=plan.diesPerSlot===2
   ?(plan.partPrefix==='card'
-   ?`${isMultiNode?`节点 #${nodeIdx} · `:''}PCIe 标卡 ${slotCode} · Chip ${dieIdx}（单卡双芯 48 GiB，本芯 24 GiB）`
-   :`${isMultiNode?`节点 #${nodeIdx} · `:''}双芯模组 ${slotCode} · Die ${dieIdx}（共封装 128 GiB，本 Die 64 GiB）`)
-  :`${isMultiNode?`节点 #${nodeIdx} · `:''}物理模组 ${slotCode}（单卡 ${plan.cardGiB} GiB）`;
+   ?`${nodeLabel}PCIe 标卡 ${slotCode} · Chip ${dieIdx}（第 ${slotIdx+1} 张 · ${budget}）`
+   :`${nodeLabel}双芯模组 ${slotCode} · Die ${dieIdx}（ACU${slotIdx+1} · ${budget}）`)
+  :`${nodeLabel}物理模组 ${slotCode}（第 ${slotIdx+1} 个 · ${budget}）`;
  const multiNodeNote=isMultiNode
   ?(activeNodeIdx!==undefined
    ?`跨 ${plan.nodeCount} 台整机共 ${plan.totalRanks} Ranks；3D 舞台当前渲染节点 #${nodeIdx}（R${nodeStart}–R${nodeStart+nodeLocalRanks-1}）`
@@ -1076,7 +794,7 @@ function parsePoolSlice(o,modelKey,modelName,role){
   role,
   modelKey,modelName,cardId,targetModel:card.model,
   physicalSlots:card.slots,diesPerSlot:card.dies,ranksPerNode:effRanksPerNode,
-  partPrefix:card.prefix,dieWord:card.dieWord,displaced:card.displaced,
+  partPrefix:card.prefix,dieWord:card.dieWord,
   tp,pp,dp,pcp,dcp,ep:Boolean(o.ep),
   enableSharedExpertDp:Boolean(o.sd),
   enableEplb:Boolean(o.eb),
@@ -1188,6 +906,9 @@ let currentModel=ASCEND_KEYS.includes(requestedModel)||NVIDIA_KEYS.includes(requ
  ?requestedModel
  :(requestedVendor==='nvidia'?lastNvidiaModel:lastAscendModel);
 let platform=MODELS[currentModel].vendor;
+function currentSpec(){
+ return describeModel(currentModel,server.userData,getActiveDeployPlan());
+}
 function resolveInitialLevel(){
  const rawLvl=entry.get('level')?.trim();
  if(rawLvl==='pd-overview'&&deploySession?.mode==='pd')return 'pd-overview';
@@ -1291,14 +1012,6 @@ doorButton.onclick=()=>{
  doorButton.setAttribute('aria-expanded',String(doorOpen));
 };
 
-const fit={
- 0:{pos:[24.5,21.5,35.5],target:[0,9.2,0]},
- 1:{pos:[12.2,10.8,17.2],target:[0,1.2,0]},
- 2:{pos:[12.4,15.8,17.8],target:[0,2.2,0]},
- 3:{pos:[2.65,2.75,3.85],target:[0,.38,0]},
- 4:{pos:[1.12,1.42,1.58],target:[0,.34,-.02]}
-};
-
 function updateShadowFrustum(target){
  const span=isMacroLevel()?(deployMacro?.cameraPose?.shadowSpan||22):([19,6.8,8.5,2.1,1.15][level]||8);
  if(opts.embedded){
@@ -1319,100 +1032,145 @@ function updateShadowFrustum(target){
  syncContactAo();
 }
 
-// Embedded board view isolates an existing subassembly in the loaded hardware
-// scene. Keep the GLB's coordinate system, slots and selection targets intact.
-const isolatedSiblings=new Map();
+function overlayBoard(){
+ if(level!==2||!isDeployOverlayActive())return null;
+ return currentModel==='atlas-800i-a3'?server:parts.find(o=>o.userData.kind==='board');
+}
+function visibleBounds(object){
+ object.updateWorldMatrix(true,true);
+ const box=new THREE.Box3(),sub=new THREE.Box3();
+ object.traverseVisible(o=>{
+  if(!o.isMesh)return;
+  if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();
+  box.union(sub.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld));
+ });
+ return box;
+}
 function isolateBoard(){
- for(const [obj,visible] of isolatedSiblings)obj.visible=visible;
- isolatedSiblings.clear();
- if(!opts.embedded||level!==2||!isDeployOverlayActive())return;
- let part=parts.find(o=>o.userData.kind==='board');
- while(part?.parent&&part!==server){
-  for(const sibling of part.parent.children){
-   if(sibling===part)continue;
-   isolatedSiblings.set(sibling,sibling.visible);
-   sibling.visible=false;
+ if(!opts.embedded||!isDeployOverlayActive())return;
+ const parents=new Set();
+ for(const board of parts.filter(o=>o.userData.kind==='board')){
+  for(let part=board.parent;part&&part!==server.parent;part=part.parent)parents.add(part);
+ }
+ for(const parent of parents){
+  for(const child of parent.children){
+   if(child.userData.kind!=='board'&&!parents.has(child))child.visible=false;
   }
-  part=part.parent;
  }
 }
 
-function frame(reset=true,keepDirection=false){
- invalidate(true);
- const p=MODELS[currentModel];
- const viewW=$('#stage')?.clientWidth||window.innerWidth;
- let target,pos,nearPlane=0.45,farPlane=120;
- if(isMacroLevel()&&deployMacro?.cameraPose){
-  const mp=deployMacro.cameraPose;
-  target=mp.target.clone();
-  pos=mp.pos.clone();
-  nearPlane=mp.near||0.6;
-  farPlane=mp.far||165;
-  if(!SITE&&viewW>900)target.x+=level==='pd-overview'?1.8:2.4;
- }else{
-  const f=fit[level]||fit[0];
-  target=new THREE.Vector3(...f.target);
-  pos=new THREE.Vector3(...f.pos);
-  if(level===1){
-   target.y=p.height*.5+.2;
-   if(p.u>=8)pos.multiplyScalar(1.16);
-   else if(p.u<=1)pos.multiplyScalar(.92);
-  }else if(level===2){
-   target.y=Math.max(1.5,p.height*.62+.9);
-   if(p.u>=8)pos.multiplyScalar(1.18);
-   else if(p.u<=1)pos.multiplyScalar(.94);
-   if(isDeployOverlayActive()){
-    pos.y+=1.4;
-    if(viewW>850){
-     const liftY=p.u>=8?1.15:0.5;
-     target.y+=liftY;
-     pos.y+=liftY;
-    }
-   }
-  }else if((level===3||level===4)&&focused){
-   const bounds=new THREE.Box3().setFromObject(focused),
-    size=bounds.getSize(new THREE.Vector3()),
-    extent=Math.max(size.x,size.y,size.z);
-   bounds.getCenter(target);
-   if(level===4){
-    const isPcie=p.file==='atlas-800-3000'||p.file==='h100-nvl-pcie';
-    const isSxm=p.file==='dgx-h100'||p.file==='dgx-b200';
-    target.set(0,.33,isPcie?-.08:isSxm?.04:-.02);
-    const dist=isPcie?2.58:isSxm?2.28:1.95;
-    pos.copy(target).add(new THREE.Vector3(.72,1.08,1.22).normalize().multiplyScalar(dist));
-   }else{
-    pos.copy(target).add(new THREE.Vector3(1,1.08,1.48).normalize().multiplyScalar(Math.max(2.6,extent*2.85)));
-   }
-   if(!SITE&&level===3)target.x+=extent*.24;
-  }else if(!SITE&&viewW>900){
-   target.x+=level===0?2.6:1.5;
-  }
-  [nearPlane,farPlane]=[[0.8,130],[0.45,75],[0.45,85],[0.12,28],[0.05,15]][level]||[0.3,120];
- }
- if(opts.embedded){
-  const ratio=viewW/Math.max(1,$('#stage').clientHeight);
-  const board=level===2&&isDeployOverlayActive()&&parts.find(o=>o.userData.kind==='board');
-  camera.fov=board?14:34;
-  if(board){
-   const pci=p.file==='atlas-800-3000';
-   const direction=keepDirection?camera.position.clone().sub(controls.target):new THREE.Vector3(.32,pci?.98:.82,1);
-   const pose=boardPose(board,deployColEntries,deploymentLayer,viewW,$('#stage').clientHeight,direction,camera.fov);
-   if(pose){target.copy(pose.target);pos.copy(pose.pos);}
-  }else pos.sub(target).multiplyScalar(Math.max(.94,1.47/ratio)).add(target);
- }else if(viewW<900)pos.sub(target).multiplyScalar(1.14).add(target);
- camera.near=nearPlane;
- camera.far=farPlane;
- camera.updateProjectionMatrix();
- updateShadowFrustum(target);
- if(reset){
-  isRearView=false;
-  if(isMacroLevel()||level<=2){
-   const rv=$('#rearview');
-   if(rv){rv.setAttribute('aria-pressed','false');rv.classList.remove('active');}
-  }
-  animation={from:camera.position.clone(),to:pos,fromT:controls.target.clone(),toT:target,start:performance.now()};
+function hudHeight(){
+ if(opts.embedded)return 0;
+ const hud=$('.hw-top-hud'),banner=$('#deploy-banner');
+ const bottom=Math.max(hud.offsetTop+hud.offsetHeight,banner.hidden?0:banner.offsetTop+banner.offsetHeight);
+ return Math.max(0,bottom-$('#stage').offsetTop);
+}
+
+// Sample the same transforms as the slider. Only endpoints are needed:
+// the translations inside each stage are linear and rotations stay fixed.
+function sampleRange(measure){
+ const pose=level===2?positionServer:positionFocus;
+ try{
+  pose(0);measure();
+  pose(1);measure();
+ }finally{
+  pose(spread);
+  (level===2?server:focused).updateWorldMatrix(true,true);
  }
 }
+
+function cameraPose(view,keepDirection){
+ const stage=$('#stage'),w=stage.clientWidth,h=stage.clientHeight;
+ const rear=view==='rear',top=view==='top';
+ if(isMacroLevel()){
+  const macro=deployMacro.cameraPose;
+  if(!macro)return null;
+  const target=rear?macro.rearTarget:macro.target;
+  const pos=top?target.clone().add(new THREE.Vector3(0,macro.topDist||36,.08)):rear?macro.rearPos:macro.pos;
+  const direction=pos.clone().sub(target);
+  const margin=opts.embedded?18:hudHeight()+18;
+  const fitted=boardPose(deployMacro.root,[],null,w,h,direction,34,{
+   top:Math.min(h*.38,margin),bottom:Math.min(h*.08,36),side:Math.min(w*.13,110)
+  });
+  return {...(fitted||{target,pos}),near:macro.near||.6,far:macro.far||165};
+ }
+ const board=overlayBoard();
+ const embeddedBoard=opts.embedded&&board;
+ const slim=server.userData.rackUnits<=2;
+ const panel=level===3?panelSide(selection)*(rear?-1:1):0;
+ const direction=keepDirection?camera.position.clone().sub(controls.target)
+  :top?new THREE.Vector3(0,1,.001)
+  :embeddedBoard?new THREE.Vector3(.32,currentModel==='atlas-800-3000'?.98:.82,1)
+  :board?new THREE.Vector3(...(rear?[-.36,.83,-1]:[.36,1.08,1]))
+  :level===0?new THREE.Vector3(...(rear?[-.45,.174,-1]:[.68,.32,1]))
+  :level===1?new THREE.Vector3(...(rear?[-.43,slim?.20:.27,-1]:[.55,slim?.26:.34,1]))
+  :level===2?new THREE.Vector3(...(rear?[-.60,.72,-1]:[.68,.81,1]))
+  :panel?new THREE.Vector3(.46*panel,.37,panel)
+  :level===3?new THREE.Vector3(.72,.79,1)
+  :new THREE.Vector3(.72,1.08,1.22);
+ if(level===4){
+  // In the silicon view concentrate on the package, not the card shroud.
+  const pci=currentModel==='atlas-800-3000'||currentModel==='h100-nvl-pcie';
+  const sxm=currentModel==='dgx-h100'||currentModel==='dgx-b200';
+  const target=new THREE.Vector3(0,.33,pci?-.08:sxm?.04:-.02);
+  const pins=currentSpec().dieCallouts.map(item=>item.pos);
+  // Include the interconnect even in the static view, so playback never
+  // needs to move the camera to follow data to the edge of the module.
+  for(const {from,to} of getDieFlowSpec(currentModel,'interconnect').tracks)pins.push(from,to);
+  const distance=Math.max(
+   (pci?2.58:sxm?2.28:1.95)*Math.max(1,1.08*h/Math.max(1,w)),
+   detailDistance(pins,direction,target.clone().sub(dieFlowRoot.position),w,h,hudHeight(),34)
+  );
+  return {target,pos:target.clone().add(direction.setLength(distance)),near:.05,far:18};
+ }
+ const subject=embeddedBoard||[cabinetRoot,server,server,focused][level];
+ if(!subject)return null;
+ const margin=Math.min(h*.113,level===1?87:level===3?75:62);
+ const options=embeddedBoard?{}:{
+  side:w*(level===1?.113:.075),
+  top:Math.min(h*.38,hudHeight()+margin*.43),
+  bottom:margin,
+  sample:level===2||level===3?sampleRange:null
+ };
+ const fov=embeddedBoard?14:34;
+ const pose=boardPose(subject,board?deployColEntries:[],deploymentLayer,w,h,direction,fov,options);
+ if(!pose)return null;
+ return {...pose,fov,near:level===0?.55:level===3?.065:.23,far:level===0?155:96};
+}
+
+let cameraView='front';
+function frame({view='front',keepDirection=false,immediate=false}={}){
+ if(!server)return;
+ const pose=cameraPose(view,keepDirection);
+ if(!pose)return;
+ cameraView=view;
+ isRearView=view==='rear';
+ if(isMacroLevel()||level<=2||(level===3&&panelSide(selection))){
+  const rv=$('#rearview');
+  rv.setAttribute('aria-pressed',String(isRearView));
+  rv.classList.toggle('active',isRearView);
+ }
+ const {pos,target,near,far,fov=34}=pose;
+ camera.near=near;
+ camera.far=far;
+ camera.fov=fov;
+ camera.updateProjectionMatrix();
+ updateShadowFrustum(target);
+ if(immediate||DIE_FLOW_REDUCE_MOTION){
+  animation=null;
+  camera.position.copy(pos);
+  controls.target.copy(target);
+  controls.update();
+ }else{
+  // Orbit to the opposite side without flying through the enclosure.
+  const from=new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
+  const to=new THREE.Spherical().setFromVector3(pos.clone().sub(target));
+  to.theta=from.theta+Math.atan2(Math.sin(to.theta-from.theta),Math.cos(to.theta-from.theta));
+  animation={from,to,fromT:controls.target.clone(),toT:target,start:performance.now()};
+ }
+ invalidate(true);
+}
+
 
 function configure(o,castMajorOnly=false){
  o.traverse(n=>{
@@ -1430,19 +1188,9 @@ function configure(o,castMajorOnly=false){
   }
   if(n.userData.kind){
    n.userData.home=n.position.clone();
-   n.userData.homeRotX=n.rotation.x;
+   n.userData.homeQuaternion=n.quaternion.toArray();
   }
  });
- return o;
-}
-
-const RACK_KEEP_KINDS=new Set(['lid','psu','network','drives']);
-function pruneShell(o,keepNvswitch=false){
- for(const child of [...o.children]){
-  const k=child.userData.kind;
-  if(k&&!RACK_KEEP_KINDS.has(k)&&!(keepNvswitch&&k==='nvswitch'))o.remove(child);
-  else pruneShell(child,keepNvswitch);
- }
  return o;
 }
 
@@ -1473,14 +1221,8 @@ function disposeGroup(g,forceAll=false){
 
 const RACK_MATS={
  dark:new THREE.MeshStandardMaterial({color:'#1c2622',roughness:.62,metalness:.16}),
- sage:new THREE.MeshStandardMaterial({color:'#43594c',roughness:.64,metalness:.16}),
- silver:new THREE.MeshStandardMaterial({color:'#8c9388',roughness:.45,metalness:.38}),
- portDark:new THREE.MeshStandardMaterial({color:'#0e1513',roughness:.72}),
  copper:new THREE.MeshStandardMaterial({color:'#9b573b',roughness:.42,metalness:.52}),
- slate:new THREE.MeshStandardMaterial({color:'#416876',roughness:.48,metalness:.25}),
- led:new THREE.MeshStandardMaterial({color:'#859d67',roughness:.5}),
- champagne:new THREE.MeshStandardMaterial({color:'#8b7b48',roughness:.44,metalness:.36}),
- vermilion:new THREE.MeshStandardMaterial({color:'#8a3023',roughness:.46,metalness:.22})
+ slate:new THREE.MeshStandardMaterial({color:'#416876',roughness:.48,metalness:.25})
 };
 const UNIT_BOX=new THREE.BoxGeometry(1,1,1);
 const GUIDE_DOT_GEO=new THREE.SphereGeometry(.038,8,8);
@@ -1504,8 +1246,6 @@ const DEPLOY_MATS={
  tpArc:new THREE.MeshStandardMaterial({color:'#087f73',roughness:.34,metalness:.18,emissive:'#043832'}),
  ppArc:new THREE.MeshStandardMaterial({color:'#9a4b86',roughness:.38,metalness:.16,emissive:'#2c1125'}),
  dpArc:new THREE.MeshStandardMaterial({color:'#5b75a6',roughness:.36,metalness:.16,emissive:'#16233b'}),
- leaderDash:new THREE.LineDashedMaterial({color:'#6b533b',dashSize:.065,gapSize:.045,transparent:true,opacity:.92}),
- leaderPort:new THREE.MeshBasicMaterial({color:'#a9553e'}),
  tpPort:new THREE.MeshBasicMaterial({color:'#087f73'})
 };
 const _tmpM4=new THREE.Matrix4(),_tmpPos=new THREE.Vector3(),_tmpQuat=new THREE.Quaternion(),_tmpScl=new THREE.Vector3();
@@ -1661,102 +1401,28 @@ function enhanceTemplateMaterials(rootObj){
  });
 }
 
-function buildRackAccessories(p){
+function buildRackAccessories(rack,model,positions){
  const acc=new THREE.Group();
- const bDark=[],bSage=[],bSilver=[],bPort=[],bCopper=[],bSlate=[],bLed=[],bChamp=[];
- const addCable=(pts,radius,mat)=>{
-  const curve=new THREE.CatmullRomCurve3(pts.map(([x,y,z])=>new THREE.Vector3(x,y,z)));
-  addDisposableMesh(acc,new THREE.TubeGeometry(curve,14,radius,7,false),mat);
- };
- const rearZByFile={
-  'atlas-800t-a2':-4.23,'atlas-800i-a3':-4.50,'atlas-800-3000':-4.05,'ascend-950dt':-4.28,
-  'dgx-h100':-4.60,'dgx-b200':-4.60,'gb200-nvl72':-4.26,'h100-nvl-pcie':-4.20
- };
- const rz=rearZByFile[p.file]||-4.30;
-
- if(p.file==='gb200-nvl72'){
-  for(let j=0;j<9;j++){
-   const sy=6.62+j*0.52;
-   (j%2?bDark:bSage).push([0,sy,0,4.78,.42,8.4]);
-   bChamp.push([0,sy,4.28,5.02,.40,.04]);
-   bPort.push([0,sy,4.315,3.60,.10,.02]);
-   bLed.push([2.18,sy,4.315,.10,.10,.02]);
-  }
-  bSilver.push([-0.62,8.42,-4.48,2.60,15.3,.36]);
-  addDisposableMesh(acc,new THREE.CylinderGeometry(.09,.09,16.2,12),RACK_MATS.vermilion,[-2.24,8.6,-4.52]);
-  addDisposableMesh(acc,new THREE.CylinderGeometry(.09,.09,16.2,12),RACK_MATS.slate,[-1.98,8.6,-4.52]);
-  // Blind-mate liquid cooling branches + rear DC busbar jumpers per 1U compute tray
-  for(let i=0;i<p.slots;i++){
-   const ty=i<10?0.75+i*0.56:11.45+(i-10)*0.56;
-   addCable([[-2.09,ty+0.22,rz],[-2.18,ty+0.22,rz-0.14],[-2.24,ty+0.22,-4.52]],0.024,RACK_MATS.vermilion);
-   addCable([[-1.97,ty+0.22,rz],[-1.98,ty+0.22,rz-0.14],[-1.98,ty+0.22,-4.52]],0.024,RACK_MATS.slate);
-   if(i%2===0){
-    addCable([[1.58,ty+0.22,rz],[2.24,ty+0.20,-4.58],[2.68,ty+0.22,-4.71]],0.026,RACK_MATS.dark);
-   }
-  }
- }else{
-  const stackTop=0.75+p.slots*p.u*0.4445;
-  for(let y=stackTop+0.44;y<16.85;y+=0.889){
-   bDark.push([0,y,4.34,5.02,.82,.04]);
-   bSilver.push([0,y,4.375,4.42,.05,.02]);
-  }
-  // Structured rear PSU -> dual vertical PDU power cords & Optical -> side fiber trunks
-  const netYOff=p.file==='atlas-800i-a3'?1.52:p.file==='dgx-h100'?1.32:p.file==='dgx-b200'?1.42:p.file==='h100-nvl-pcie'?0.29:(p.u<=2?0.26:0.79);
-  const psuYOff=p.u<=2?0.28:0.36;
-  for(let i=0;i<p.slots;i++){
-   const ty=0.75+i*p.u*0.4445;
-   const py=ty+psuYOff,ny=ty+netYOff;
-   // Dual redundant power jumper cords into left & right metered PDUs (x = ±2.72, z = -4.71)
-   const leftPsuX=p.file==='atlas-800-3000'?1.18:p.file==='h100-nvl-pcie'?0.52:-1.42;
-   const rightPsuX=p.file==='atlas-800-3000'?1.82:p.file==='h100-nvl-pcie'?1.62:1.42;
-   if(p.file!=='atlas-800-3000'){
-    addCable([[leftPsuX,py,rz-0.02],[leftPsuX-0.38,py-0.04,rz-0.34],[-2.34,py-0.06,-4.62],[-2.68,py,-4.71]],0.032,RACK_MATS.dark);
-   }
-   addCable([[rightPsuX,py,rz-0.02],[rightPsuX+0.34,py-0.04,rz-0.34],[2.34,py-0.06,-4.62],[2.68,py,-4.71]],0.032,RACK_MATS.dark);
-   // Optical / RoCE fiber patch bundles sweeping cleanly to left/right vertical fiber raceways (x = ±2.56, z = -4.46)
-   if(p.file==='h100-nvl-pcie'){
-    // ConnectX-7 4-port QSFP bank sits on left rear (x = -1.62..-0.54, y = +0.29); route both bundles into left raceway (-2.56) clear of right-hand PSUs
-    addCable([[-1.62,ny,rz-0.02],[-2.02,ny+0.04,rz-0.24],[-2.42,ny+0.18,-4.46],[-2.56,Math.min(17.1,ny+0.64),-4.46]],0.028,RACK_MATS.copper);
-    addCable([[-0.54,ny,rz-0.02],[-1.36,ny-0.05,rz-0.32],[-2.36,ny+0.08,-4.48],[-2.56,Math.min(17.1,ny+0.52),-4.46]],0.028,RACK_MATS.slate);
-   }else{
-    const fiberL=p.file==='atlas-800-3000'?-0.52:-1.24;
-    const fiberR=p.file==='atlas-800-3000'?-0.10:1.08;
-    addCable([[fiberL,ny,rz-0.04],[fiberL-0.45,ny+0.08,rz-0.30],[-2.42,ny+0.22,-4.48],[-2.56,Math.min(17.1,ny+0.68),-4.46]],0.028,RACK_MATS.copper);
-    if(p.u>=4){
-     addCable([[fiberR,ny,rz-0.04],[fiberR+0.45,ny+0.08,rz-0.30],[2.42,ny+0.22,-4.48],[2.56,Math.min(17.1,ny+0.68),-4.46]],0.028,RACK_MATS.slate);
-    }
-   }
+ const {slotBase,pitch,mountZ,computeUnits,trunkX}=rack.userData;
+ // The 48U asset includes the rear blind mates, manifolds and power shelves.
+ if(computeUnits)return acc;
+ const fillers=[];
+ for(let unit=positions.length*model.userData.rackUnits;unit<39;unit++){
+  fillers.push([0,slotBase+(unit+.5)*pitch,mountZ-.024,4.79,pitch-.032,.048]);
+ }
+ addInstancedBoxes(acc,RACK_MATS.dark,fillers,true);
+ const leads=rackLeads(rack,model,positions);
+ for(const {points,power,sign} of leads){
+  const curve=new THREE.CatmullRomCurve3(points);
+  const mat=power?RACK_MATS.dark:sign<0?RACK_MATS.copper:RACK_MATS.slate;
+  addDisposableMesh(acc,new THREE.TubeGeometry(curve,16,power?.027:.022,7,false),mat);
+ }
+ if(leads.some(lead=>!lead.power&&lead.points[0].z>0)){
+  for(const sign of [-1,1]){
+   addInstancedBoxes(acc,sign<0?RACK_MATS.copper:RACK_MATS.slate,
+    [[sign*trunkX,slotBase+20*pitch,mountZ+.28,.075,40*pitch,.075]]);
   }
  }
-
- for(let i=0;i<2;i++){
-  const sy=17.45+i*0.82;
-  (i===0?bSage:bDark).push([0,sy,1.22,4.62,.40,6.1]);
-  bSilver.push([0,sy,4.34,5.06,.40,.04]);
-  for(let j=0;j<16;j++){
-   const px=-2.05+j*0.273;
-   bSilver.push([px,sy,4.38,.20,.14,.04]);
-   bPort.push([px,sy,4.41,.15,.08,.02]);
-   (j%2?bCopper:bSlate).push([px+.08,sy,4.435,.025,.08,.03]);
-   if(j%3===0)bLed.push([px-.07,sy+.105,4.41,.03,.03,.016]);
-  }
-  for(const side of [-1,1]){
-   const curve=new THREE.CatmullRomCurve3([
-    new THREE.Vector3(side*1.45,sy,-1.95),
-    new THREE.Vector3(side*2.15,sy-.18,-3.35),
-    new THREE.Vector3(side*2.58,sy-.85,-4.42)
-   ]);
-   addDisposableMesh(acc,new THREE.TubeGeometry(curve,14,.038,8,false),side<0?RACK_MATS.copper:RACK_MATS.slate);
-  }
- }
- addInstancedBoxes(acc,RACK_MATS.dark,bDark,true);
- addInstancedBoxes(acc,RACK_MATS.sage,bSage,true);
- addInstancedBoxes(acc,RACK_MATS.silver,bSilver,false);
- addInstancedBoxes(acc,RACK_MATS.portDark,bPort,false);
- addInstancedBoxes(acc,RACK_MATS.copper,bCopper,false);
- addInstancedBoxes(acc,RACK_MATS.slate,bSlate,false);
- addInstancedBoxes(acc,RACK_MATS.led,bLed,false);
- addInstancedBoxes(acc,RACK_MATS.champagne,bChamp,false);
  return acc;
 }
 
@@ -1813,7 +1479,7 @@ function setHover(part,clientX,clientY){
  }
 }
 
-const GUIDE_KINDS=new Set(['host','board','cooling','nvswitch','fans','drives','network','psu','bus']);
+const GUIDE_KINDS=new Set(['drawer','intake','io','host','board','cooling','nvswitch','bridge','fans','drives','network','psu','bus']);
 let guideDotsMesh=null,guideLinesObj=null;
 function rebuildGuides(){
  if(level!==2||spread<.04||!server){
@@ -1840,7 +1506,7 @@ function rebuildGuides(){
  for(const part of parts){
   if(!GUIDE_KINDS.has(part.userData.kind)||count>=24)continue;
   const u=part.userData,h=u.home;
-  if(!h||(!(u.explodeZ||0)&&!(u.explodeY||0)))continue;
+  if(!h||!u.travel)continue;
   const parentWorld=part.parent.matrixWorld;
   const pHome=h.clone().applyMatrix4(parentWorld);
   const pCur=part.position.clone().applyMatrix4(parentWorld);
@@ -1881,7 +1547,6 @@ const deployMacro=createDeployMacroController({
  scene,
  camera,
  MODELS,
- pruneShell,
  configure,
  disposeGroup,
  onDrillNode:n=>enterDeployClusterNode(n),
@@ -2025,6 +1690,7 @@ function syncDeploySelectionVisuals(){
  for(const item of deployColEntries){
   if(!item.active)continue;
   const isSel=selectedDeployRank===item.rank;
+  if(isSel&&level===2)selection=item.part;
   if(item.selHalo)item.selHalo.visible=isSel;
   if(item.pedestalMesh)item.pedestalMesh.material=isSel?DEPLOY_MATS.pedestalSelected:DEPLOY_MATS.pedestal;
   if(item.tagEl){
@@ -2276,7 +1942,6 @@ function buildDeployOverlay(){
   const entryItem=npuParts[slot];
   if(!entryItem)continue;
   const part=entryItem.part,topY=computePartLocalTopY(part);
-  const displacedDir=plan.displaced.includes(slot)?(slot===0?-1:1):0;
   let slotHasActive=false;
   for(let d=0;d<plan.diesPerSlot;d++){
    const physUnit=slot*plan.diesPerSlot+d;
@@ -2301,7 +1966,7 @@ function buildDeployOverlay(){
    if(!active){
     addOverlayMesh(colGroup,new THREE.BoxGeometry(colW+.04,.024,colD+.04),DEPLOY_MATS.pedestalIdle,0,.012,0);
     addOverlayEdges(colGroup,colW,.20*fullH,colD,DEPLOY_MATS.outerFrame,.03+.10*fullH,false);
-    deployColEntries.push({rank,active:false,part,slot,isPcie,localAnchor:new THREE.Vector3(lx,topY+.045,lz),displacedDir,colGroup,portDot:null,leaderLine:null,cardPortDot:null,tagEl:null,capTopY:.25});
+    deployColEntries.push({rank,active:false,part,slot,isPcie,localAnchor:new THREE.Vector3(lx,topY+.045,lz),colGroup,portDot:null,tagEl:null,capTopY:.25});
     continue;
    }
    const ppStage=Math.floor((rank%repStride)/innerGroup);
@@ -2347,35 +2012,22 @@ function buildDeployOverlay(){
     const overH=Math.max(.022,((overHi-overLo)/C)*fullH);
     addOverlayMesh(colGroup,new THREE.BoxGeometry(colW+.016,overH,colD+.016),DEPLOY_MATS.oom,0,yBase+(overLo/C)*fullH+overH*.5,0);
    }
-   let leaderLine=null,cardPortDot=null;
-   if(displacedDir!==0){
-    const lg=new THREE.BufferGeometry();
-    lg.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(9),3));
-    lg.setAttribute('lineDistance',new THREE.Float32BufferAttribute(new Float32Array(3),1));
-    leaderLine=new THREE.Line(lg,DEPLOY_MATS.leaderDash);
-    leaderLine.frustumCulled=false;leaderLine.userData.ownGeo=true;leaderLine.userData.ownMat=false;
-    overlayRoot.add(leaderLine);
-    cardPortDot=new THREE.Mesh(DEPLOY_PORT_GEO,DEPLOY_MATS.leaderPort);
-    cardPortDot.userData.ownGeo=false;cardPortDot.userData.ownMat=false;
-    overlayRoot.add(cardPortDot);
-   }
    const tag=document.createElement('div');
-   tag.className='deploy-rank-tag'+(isOom?' is-oom':'')+(selectedDeployRank===rank?' is-selected':'');
+   tag.className='deploy-rank-tag'+(isOom?' is-oom':isWarn?' is-warn':'')+(selectedDeployRank===rank?' is-selected':'');
    tag.dataset.rank=String(rank);
    tag.dataset.testid=`deploy-stage-tag-${rank}`;
    tag.setAttribute('role','button');
-   if(opts.embedded)tag.setAttribute('aria-label',`R${rank} · 卡 ${slot}${plan.diesPerSlot>1?' / '+(isPcie?'Chip':'Die')+' '+d:''}`);
-   if(opts.embedded){
-    tag.title=`Rank ${rank} · 卡 ${slot} · ${C} GiB\n权重 ${st.wGiB.toFixed(2)} · 运行时 ${(st.rtGiB-st.postKvGiB).toFixed(2)} · KV ${st.kvGiB.toFixed(2)} · 预留 ${(C-budgetGiB).toFixed(2)} GiB`;
-    if(isOom)tag.title+='\n红色表示超额，柱高仅作示意';
-    tag.setAttribute('aria-description',tag.title);
-   }
+   tag.setAttribute('aria-label',`R${rank} · 卡 ${slot}${plan.diesPerSlot>1?' / '+(isPcie?'Chip':'Die')+' '+d:''}`);
+   tag.title=`Rank ${rank} · 卡 ${slot} · ${C} GiB\n权重 ${st.wGiB.toFixed(2)} · 运行时 ${(st.rtGiB-st.postKvGiB).toFixed(2)} · KV ${st.kvGiB.toFixed(2)} · 预留 ${(C-budgetGiB).toFixed(2)} GiB`;
+   if(isOom)tag.title+='\n超出预算，柱高仅作示意';
+   else if(isWarn)tag.title+='\n容量告警，检查显存预算与请求长度';
+   tag.setAttribute('aria-description',tag.title);
    tag.tabIndex=0;
    tag.setAttribute('aria-pressed',String(selectedDeployRank===rank));
    const dieTag=plan.diesPerSlot>1?(isPcie?`·C${d}`:`·D${d}`):'';
    const ppTag=plan.pp>1?`·P${ppStage}`:'';
-   const tagFull=`R${rank}${dieTag}${ppTag}${isOom?' !':(isWarn?' ?':'')}`;
-   const tagCompact=`R${rank}${isOom?'!':(isWarn?'?':'')}`;
+   const tagFull=`R${rank}${dieTag}${ppTag}${isOom?' !':''}`;
+   const tagCompact=`R${rank}${isOom?'!':''}`;
    tag.textContent=tagFull;
    tag.onclick=ev=>{ev.stopPropagation();selectDeployRank(selectedDeployRank===rank?null:rank);};
    tag.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();selectDeployRank(selectedDeployRank===rank?null:rank);}};
@@ -2389,7 +2041,7 @@ function buildDeployOverlay(){
     tickEl.setAttribute('stroke-dasharray','2.5 2');
     linesSvg.append(tickEl);
    }
-   deployColEntries.push({rank,active:true,part,slot,isPcie,localAnchor:new THREE.Vector3(lx,topY+.045,lz),displacedDir,colGroup,pedestalMesh,selHalo,portDot,leaderLine,cardPortDot,tagEl:tag,tickEl,tagFull,tagCompact,capTopY});
+   deployColEntries.push({rank,active:true,part,slot,deviceIndex:d,isPcie,localAnchor:new THREE.Vector3(lx,topY+.045,lz),colGroup,pedestalMesh,selHalo,portDot,tagEl:tag,tickEl,tagFull,tagCompact,capTopY});
   }
  }
  const dummyCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(0,.2,0),new THREE.Vector3(.2,0,0)]);
@@ -2407,7 +2059,7 @@ function buildDeployOverlay(){
   addArc(arc.fromRank,arc.toRank,arc.kind);
  }
  opts.onGroups?.([...new Set(deployArcEntries.map(arc=>arc.kind))]);
- // Clean rear RoCE cross-node / cross-pool exit indicators
+ // Cross-node indicators follow the optical cages as each assembly moves.
  const rearExits=opts.embedded?[]:computeRearCrossNodeExits(plan,safeNode,deploySession);
  if(rearExits.length){
   const netPart=parts.find(o=>o.userData.kind==='network')||server;
@@ -2441,8 +2093,13 @@ function buildDeployOverlay(){
      linesSvg.append(tickEl);
     }
    }
-   const xSpread=(idx-(nCount-1)*0.5)*1.15;
-   deployRearExits.push({ex,netPart,xSpread,exitGroup,tagEl,tickEl,anchorWorld:new THREE.Vector3()});
+   const pins=netPart.userData.ports;
+   const pin=pins?pins[Math.round((pins.length-1)*(idx+1)/(nCount+1))]:netPart.userData.schematicExit;
+   if(!pin)return;
+   const local=new THREE.Vector3(...pin);
+   if(pin[2]>0)exitGroup.rotation.y=Math.PI;
+   if(!pins)local.x+=(idx-(nCount-1)*.5)*.56;
+   deployRearExits.push({ex,netPart,local,exitGroup,tagEl,tickEl,anchorWorld:new THREE.Vector3()});
   });
  }
 }
@@ -2462,32 +2119,7 @@ function updateDeployOverlayPositions(){
  _rankPorts.clear();
  for(const item of deployColEntries){
   const portWorld=item.localAnchor.clone().applyMatrix4(item.part.matrixWorld);
-  if(item.displacedDir===0){
-   item.colGroup.position.copy(portWorld);
-  }else{
-   const dx=item.displacedDir<0?-1.10:.96;
-   const colY=Math.max(portWorld.y+.14,server.position.y+.96);
-   item.colGroup.position.set(portWorld.x+dx,colY,portWorld.z);
-   if(item.cardPortDot)item.cardPortDot.position.set(portWorld.x,portWorld.y-.02,portWorld.z);
-   if(item.leaderLine){
-    const arr=item.leaderLine.geometry.getAttribute('position').array;
-    const x0=portWorld.x,y0=portWorld.y-.02,z0=portWorld.z;
-    const x1=portWorld.x+dx*.75,y1=portWorld.y+.03,z1=portWorld.z;
-    const x2=item.colGroup.position.x,y2=item.colGroup.position.y+.016,z2=item.colGroup.position.z;
-    arr[0]=x0;arr[1]=y0;arr[2]=z0;
-    arr[3]=x1;arr[4]=y1;arr[5]=z1;
-    arr[6]=x2;arr[7]=y2;arr[8]=z2;
-    item.leaderLine.geometry.getAttribute('position').needsUpdate=true;
-    const distAttr=item.leaderLine.geometry.getAttribute('lineDistance');
-    if(distAttr){
-     const da=distAttr.array;
-     da[0]=0;
-     da[1]=Math.hypot(x1-x0,y1-y0,z1-z0);
-     da[2]=da[1]+Math.hypot(x2-x1,y2-y1,z2-z1);
-     distAttr.needsUpdate=true;
-    }
-   }
-  }
+  item.colGroup.position.copy(portWorld);
   if(item.active&&item.portDot){
    item.colGroup.updateMatrixWorld(true);
    const pPos=new THREE.Vector3().setFromMatrixPosition(item.portDot.matrixWorld);
@@ -2507,25 +2139,9 @@ function updateDeployOverlayPositions(){
   const curve=new THREE.CatmullRomCurve3([pA,cMid,pB]);
   updateTubeGeoInPlace(arc.mesh.geometry,curve,arc.radius);
  }
- if(deployRearExits.length){
-  const rearZByFile={
-   'atlas-800t-a2':-4.23,'atlas-800i-a3':-4.50,'atlas-800-3000':-4.05,'ascend-950dt':-4.28,
-   'dgx-h100':-4.60,'dgx-b200':-4.60,'gb200-nvl72':-4.26,'h100-nvl-pcie':-4.20
-  };
-  const baseRearZ=rearZByFile[MODELS[currentModel]?.file]||-4.25;
-  const netBox=new THREE.Box3();
-  for(const rx of deployRearExits){
-   let anchorZ=baseRearZ,anchorY=server.position.y+Math.min(1.4,(MODELS[currentModel]?.height||1.75)*.55);
-   if(rx.netPart&&rx.netPart!==server){
-    netBox.setFromObject(rx.netPart);
-    if(Number.isFinite(netBox.min.z)){
-     anchorZ=netBox.min.z-.04;
-     anchorY=(netBox.min.y+netBox.max.y)*.5;
-    }
-   }
-   rx.exitGroup.position.set(rx.xSpread,anchorY,anchorZ);
-   rx.anchorWorld.set(rx.xSpread,anchorY+.20,anchorZ-.92);
-  }
+ for(const rx of deployRearExits){
+  rx.exitGroup.position.copy(rx.local).applyMatrix4(rx.netPart.matrixWorld);
+  rx.anchorWorld.set(0,.20,-.92).applyQuaternion(rx.exitGroup.quaternion).add(rx.exitGroup.position);
  }
  projectDeployLabels();
 }
@@ -2545,7 +2161,7 @@ function pairBoardLabels(pins,width){
   const [left,right]=group.sort((a,b)=>a.ax-b.ax);
   const x=(left.ax+right.ax)/2;
   const y=(left.ay+right.ay)/2;
-  const compact=width<550;
+  const compact=width<550||!opts.embedded&&width<1100;
   const parts=group.map((pin,i)=>{
    const txt=compact&&i===1?pin.item.tagCompact.slice(1):pin.item.tagCompact;
    const w=Math.max(compact?22:29,Math.ceil(txt.length*(compact?6:7)+(compact?7:12)));
@@ -2557,9 +2173,10 @@ function pairBoardLabels(pins,width){
    return {pin,w};
   });
   const halfW=(parts[0].w+parts[1].w)/2;
-  const lift=deploymentLayer==='memory'?9:deploymentLayer==='communication'?36:21;
+  const columns=deploymentLayer==='memory'||deploymentLayer==='all';
+  const lift=columns?9:deploymentLayer==='communication'?36:21;
   pins.splice(pins.indexOf(right),1);
-  pins.splice(pins.indexOf(left),1,{item:left.item,ax:x,ay:y,tx:x,ty:(deploymentLayer==='memory'?Math.min(left.ay,right.ay):y)-lift,halfW,parts});
+  pins.splice(pins.indexOf(left),1,{item:left.item,ax:x,ay:y,tx:x,ty:(columns?Math.min(left.ay,right.ay):y)-lift,halfW,parts});
  }
 }
 
@@ -2582,7 +2199,7 @@ function projectDeployLabels(){
    continue;
   }
   const txt=compact?item.tagCompact:item.tagFull;
-  if(opts.embedded&&item.tagEl.dataset.side){delete item.tagEl.dataset.side;item.tagEl.style.width='';}
+  if(item.tagEl.dataset.side){delete item.tagEl.dataset.side;item.tagEl.style.width='';}
   if(item.tagEl.textContent!==txt)item.tagEl.textContent=txt;
   item.tagEl.style.display='';
   const ax=(ndc.x*.5+.5)*w,ay=(-ndc.y*.5+.5)*h;
@@ -2590,7 +2207,7 @@ function projectDeployLabels(){
   const lift=opts.embedded?(plain?(deploymentLayer==='communication'?38:24):8):(item.rank%2===0?14:3);
   vis.push({item,ax,ay,tx:ax,ty:ay-lift,halfW});
  }
- if(opts.embedded)pairBoardLabels(vis,w);
+ if(currentModel==='atlas-800i-a3')pairBoardLabels(vis,w);
  for(const rx of deployRearExits){
   if(!rx.tagEl)continue;
   if(opts.embedded){
@@ -2655,7 +2272,7 @@ function projectDeployLabels(){
     pin.item.tagEl.style.left=tx.toFixed(1)+'px';
     pin.item.tagEl.style.top=cy.toFixed(1)+'px';
     if(!pin.item.tickEl)continue;
-    const columns=deploymentLayer==='memory';
+    const columns=deploymentLayer==='memory'||deploymentLayer==='all';
     const anchor=columns?pin:v;
     const x=columns?tx:cx;
     if(columns||i===0)pin.item.tickEl.setAttribute('d',`M${anchor.ax.toFixed(1)},${anchor.ay.toFixed(1)} L${x.toFixed(1)},${(cy+1).toFixed(1)}`);
@@ -3202,27 +2819,13 @@ function rebuild(){
  deployColEntries=[];deployArcEntries=[];deployRearExits=[];activeDeployPartSet=new Set();deployPickables=[];
  if(guideDotsMesh)guideDotsMesh.visible=false;
  if(guideLinesObj)guideLinesObj.visible=false;
- const p=MODELS[currentModel];
- cabinet=configure(templates.cabinet.clone(true),true);
+ cabinet=configure(templates[rackKey(currentModel)].clone(true),true);
  cabinetRoot.add(cabinet);
  cabinetDoor=null;
  cabinet.traverse(o=>{if(o.userData.kind==='door')cabinetDoor=o;});
  doorOpen=false;doorAngle=0;doorMotion=null;
  doorButton.textContent='打开柜门';
  doorButton.setAttribute('aria-expanded','false');
-
- const servers=new THREE.Group();
- cabinetRoot.add(servers);
- for(let i=0;i<p.slots;i++){
-  const shell=pruneShell(templates[currentModel].clone(true),p.file==='gb200-nvl72');
-  const trayY=p.file==='gb200-nvl72'
-   ?(i<10?0.75+i*0.56:11.45+(i-10)*0.56)
-   :(0.75+i*p.u*.4445);
-  shell.position.set(0,trayY,0);
-  configure(shell,true);
-  servers.add(shell);
- }
- cabinetRoot.add(buildRackAccessories(p));
 
  server=configure(templates[currentModel].clone(true),true);
  server.position.y=.23;
@@ -3234,66 +2837,90 @@ function rebuild(){
 }
 
 function defaultModule(){
- const p=MODELS[currentModel];
- selection=parts.find(o=>o.userData.kind===p.chip.toLowerCase())||parts[0];
+ const kind=MODELS[currentModel].chip.toLowerCase();
+ const modules=parts.filter(o=>o.userData.kind===kind);
+ const ranked=deployColEntries.find(c=>c.active&&c.rank===selectedDeployRank)?.part;
+ // Drill through the chosen A3 drawer (including its cooling system)
+ // without silently jumping to the first module of the upper drawer.
+ let drawer=level===3?selection:null;
+ while(drawer&&!drawer.userData.drawer)drawer=drawer.parent;
+ const local=drawer?modules.filter(o=>o.parent.parent===drawer):[];
+ if(local.length)selection=local.includes(ranked)?ranked:local[0];
+ else selection=ranked||(modules.includes(selection)?selection:modules[0])||parts[0];
 }
 
+function restorePart(o){
+ const u=o.userData;
+ o.visible=true;
+ if(!u.home)return;
+ o.position.copy(u.home);
+ o.quaternion.fromArray(u.homeQuaternion);
+}
+function offsetPart(o,ratio){
+ const move=o.userData.travel;
+ if(!move)return;
+ o.position.x+=move[0]*ratio;
+ o.position.y+=move[1]*ratio;
+ o.position.z+=move[2]*ratio;
+}
+function positionServer(ratio){
+ const exploded=level===2&&!opts.embedded;
+ server.traverse(o=>{
+  restorePart(o);
+  if(exploded)offsetPart(o,ratio);
+  if(o.userData.kind==='lid')o.visible=level!==2;
+ });
+ isolateBoard();
+ if(!isDeployOverlayActive())return;
+ if(currentModel==='atlas-800i-a3'){
+  unfoldDrawers(server,opts.embedded,ratio);
+ }else{
+  // The A2 host physically sits on top of the NPUs. Display the carrier
+  // above the chassis so it cannot hide the rear row of deployment columns.
+  const board=overlayBoard();
+  if(currentModel==='atlas-800-3000')unfoldRisers(board);
+  if(!opts.embedded)board.position.y=server.userData.height+.24+ratio*(currentModel==='atlas-800-3000'?2.72:3.98);
+ }
+}
+
+function positionFocus(ratio){
+ const accel=['npu','gpu'].includes(focused.userData.kind);
+ const shared=focused.userData.variant==='a3_dual';
+ focused.traverse(o=>{
+  if(o===focused)return;
+  restorePart(o);
+  const kind=o.userData.kind;
+  if(!accel){
+   if(focused.userData.kind==='cpu'&&kind==='cooler')o.position.y+=ratio*.48;
+   else offsetPart(o,ratio);
+  }else if(kind==='cooler'||kind==='ihs'){
+   o.visible=level!==4;
+   if(level===3){
+    if(kind==='cooler')o.position.y+=Math.min(1,ratio/.55)*.92;
+    else o.position.y+=(shared?ratio:Math.max(0,(ratio-.55)/.45))*.42;
+   }
+  }
+ });
+}
 function applySpread(){
  invalidate(true);
  if(!server)return;
- server.traverse(o=>{
-  const u=o.userData;
-  if(!u.kind||!u.home)return;
-  o.position.copy(u.home);
-  o.rotation.x=u.homeRotX||0;
-  o.visible=true;
-  if(level===2&&!(opts.embedded&&MODELS[currentModel].file!=='atlas-800-3000')){
-   const isRearBay=(u.kind==='psu'||u.kind==='network'||(u.kind==='nvswitch'&&currentModel==='gb200-nvl72'))&&(u.explodeY||0)>0;
-   if(isRearBay){
-    const p1=0.40,z1=0.72;
-    const zFrac=spread<=p1?(spread/p1)*z1:z1+(1-z1)*((spread-p1)/(1-p1));
-    const yFrac=spread<=p1?0:(spread-p1)/(1-p1);
-    o.position.y+=(u.explodeZ||0)*yFrac;
-    o.position.z-=(u.explodeY||0)*zFrac;
-   }else{
-    o.position.y+=(u.explodeZ||0)*spread;
-    o.position.z-=(u.explodeY||0)*spread;
-   }
-   if(isDeployOverlayActive()&&MODELS[currentModel]?.u>=8&&(u.kind==='npu'||u.kind==='board')){
-    o.position.y+=1.35*spread;
-   }
-  }
-  if(u.kind==='lid')o.visible=level!==2;
- });
- isolateBoard();
+ positionServer(spread);
  rebuildGuides();
  updateDeployOverlayPositions();
-
- if(focused){
-  focused.traverse(o=>{
-   const u=o.userData;
-   if(!u.home)return;
-   if(u.kind==='cooler'){
-    o.visible=level!==4;
-    o.position.copy(u.home);
-    if(level===3)o.position.y+=Math.min(1,spread/.62)*.92;
-   }else if(u.kind==='ihs'){
-    o.visible=level!==4;
-    o.position.copy(u.home);
-    o.rotation.x=u.homeRotX||0;
-    if(level===3){
-     o.position.y+=Math.max(0,(spread-.48)/.52)*.42;
-    }
-   }
-  });
- }
+ if(focused&&(level===3||level===4))positionFocus(spread);
 }
 
 function setFocus(part){
  selection=part;
  disposeGroup(focusRoot);
- focused=configure(part.clone(true),true);
+ focused=part.clone(true);
+ // A selection may come from a rotated slot, an exploded parent or an
+ // unfolded deployment. Reassemble it locally before lifting its cover.
+ focused.traverse(restorePart);
  focused.position.set(0,.23,0);
+ focused.quaternion.identity();
+ configure(focused,true);
  focusRoot.add(focused);
  focused.traverse(o=>{
   if(o.isMesh){
@@ -3303,16 +2930,11 @@ function setFocus(part){
     if(o.userData.origEmissive!==undefined)o.material.emissive?.setHex(o.userData.origEmissive);
    }
   }
-  if(o.userData.kind==='cooler'||o.userData.kind==='ihs'){
-   o.userData.home=o.position.clone();
-   o.userData.homeRotX=o.rotation.x;
-  }
  });
  applySpread();
 }
 
 function buildDieCallouts(){
- const p=MODELS[currentModel];
  const tagsHost=$('#callout-tags');
  const linesSvg=$('#callout-lines');
  tagsHost.replaceChildren();
@@ -3323,7 +2945,7 @@ function buildDieCallouts(){
   return;
  }
  $('#callouts').hidden=false;
- for(const item of p.dieCallouts){
+ for(const item of currentSpec().dieCallouts){
   const tag=document.createElement('div');
   tag.className='callout-tag';
   tag.innerHTML=`<b>${item.title}</b><small>${item.sub}</small>`;
@@ -3349,20 +2971,35 @@ function projectCallouts(){
  const rect=$('#stage').getBoundingClientRect();
  const w=rect.width||1,h=rect.height||1;
  const linesSvg=$('#callout-lines');
+ const hud=hudHeight();
  linesSvg.setAttribute('viewBox',`0 0 ${w} ${h}`);
  focused.updateMatrixWorld(true);
- for(const entryItem of activeCallouts){
-  const {item,tag,path,dot}=entryItem;
-  const world=new THREE.Vector3(...item.pos).applyMatrix4(focused.matrixWorld);
-  const ndc=world.clone().project(camera);
-  const sx=(ndc.x*.5+.5)*w;
-  const sy=(-ndc.y*.5+.5)*h;
+ const positions=activeCallouts.map(({item,tag,path,dot})=>{
+  const ndc=new THREE.Vector3(...item.pos).applyMatrix4(focused.matrixWorld).project(camera);
+  return {item,tag,path,dot,sx:(ndc.x*.5+.5)*w,sy:(-ndc.y*.5+.5)*h,
+   halfW:tag.offsetWidth/2,halfH:tag.offsetHeight/2};
+ });
+ for(const {item,tag,path,dot,sx,sy,halfW,halfH} of positions){
   const [dx,dy]=item.side;
-  const tx=THREE.MathUtils.clamp(w*.5+dx*Math.min(w*.32,215),95,w-95);
-  const ty=THREE.MathUtils.clamp(h*.5+dy*Math.min(h*.27,138),54,h-42);
+  const tx=THREE.MathUtils.clamp(w*(.5+dx*.32),halfW+7,w-halfW-7);
+  // Each label owns its quadrant. Pick the nearest clear row so it never
+  // hides a pin when a connector rotates under the nominal label position.
+  const center=(h+hud)/2;
+  const low=(dy<0?hud:center)+halfH+6,high=(dy<0?center:h)-halfH-6;
+  const preferred=THREE.MathUtils.clamp(h*(.5+dy*.295),low,high);
+  const blockers=positions.filter(p=>Math.abs(tx-p.sx)<halfW+9);
+  const gap=halfH+10;
+  const clear=y=>blockers.every(p=>Math.abs(y-p.sy)>=gap-.01);
+  let ty=preferred;
+  if(!clear(ty)){
+   const alternate=blockers.flatMap(p=>[p.sy-gap,p.sy+gap])
+    .filter(y=>y>=low&&y<=high&&clear(y))
+    .sort((a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred));
+   ty=alternate[0]??preferred;
+  }
   tag.style.left=`${tx}px`;
   tag.style.top=`${ty}px`;
-  const elbowX=tx-dx*58;
+  const elbowX=tx-dx*(halfW+9);
   path.setAttribute('d',`M${sx.toFixed(1)},${sy.toFixed(1)} L${elbowX.toFixed(1)},${ty.toFixed(1)} L${tx.toFixed(1)},${ty.toFixed(1)}`);
   dot.setAttribute('cx',sx.toFixed(1));
   dot.setAttribute('cy',sy.toFixed(1));
@@ -3390,12 +3027,12 @@ function getDieFlowSpec(modelKey,mode){
     seg(hbms[2],dies[1],'weight',0,.020),seg(hbms[3],dies[1],'kv',0,.020),
     seg(dies[0],cores[0],'act',1,.016),seg(dies[0],cores[1],'act',1,.016),
     seg(dies[1],cores[2],'act',1,.016),seg(dies[1],cores[3],'act',1,.016),
-    seg(cores[1],dies[0],'act',2,.018,1),seg(cores[3],dies[1],'kv',2,.018,1)
+    seg(cores[1],dies[0],'act',2,.018,1),seg(cores[3],hbms[3],'kv',2,.018,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    '① 4 栈 UMA 高速内存（4 TB/s）经硅中介层向双 AI Die 128 MB 全芯片 L2 灌入权重与 KV',
-    '② 数据落稳后由 L2 分发至双 AI Die Cube/Vector 阵列并行计算',
-    '③ 计算结果落回 L2 并同步写回本步新增 KV 状态'
+    `① 四个高速内存模块（${currentSpec().memory}）向计算区提供权重和历史 KV`,
+    '② 两颗 AI Die 从片上缓存分块取数，执行矩阵与向量运算',
+    '③ 示例将本步的结果与新增 KV 写回内存'
    ]};
   }
   if(mode==='l2'){
@@ -3406,9 +3043,9 @@ function getDieFlowSpec(modelKey,mode){
     seg(dies[0],dies[1],'kv',2,.022,2),seg(hbms[0],dies[0],'weight',2,.016,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    '① 热门权重与前缀块直接命中 128 MB 全芯片共享 L2，显著减少外圈 HBM 访问',
-    '② 950 CV 融合子系统走核内 L0C→UB 片上直通，中间激活不再绕回 HBM',
-    '③ 双 AI Die 间维持片上共享 L2 一致性，仅对未命中冷块低频补齐 HBM'
+    '① 热点数据命中 128 MB L2，计算单元可直接复用',
+    '② 核内缓冲可让部分中间结果留在片上，减少访存',
+    '③ 未命中的数据块仍需从高速内存读取'
    ]};
   }
   const tracks=[
@@ -3418,9 +3055,9 @@ function getDieFlowSpec(modelKey,mode){
    seg(ios[0],[-.22,yR,-.62],'comm',2,.028,1),seg(ios[0],[.22,yR,-.62],'comm',2,.028,1)
   ];
   return {tracks,legend:legendOf(tracks),stages:[
-   '① 双 AI Die 计算分片经片间互联汇入南北 2 颗专用 IO Die',
-   '② IO Die 汇聚 72×112G HiLink（18 口 Unified Bus，双向 2016 GB/s）出卡',
-   '③ 跨卡集合通信与 UBoE / PCIe 5.0 流量经 IO Die 统一卸载转发'
+   '① 两颗 AI Die 将待发送的分片交给通信晶粒',
+   '② 芯片提供 18 个可复用 UB 端口，双向峰值为 2016 GB/s',
+   '③ 部分端口可复用为 UBoE 或 PCIe，外部接线取决于系统设计'
   ]};
  }
 
@@ -3437,9 +3074,9 @@ function getDieFlowSpec(modelKey,mode){
     seg(cores[3],hbms[3],'kv',2,.024,1),seg(cores[0],l2[0],'act',2,.018,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    '① 4 颗 HBM（64 GB · 1.6 TB/s）将本层权重与历史 KV 经硅中介层读入片上 L2',
-    '② 经 MTE2 搬入 AI Core 核内 L1/UB 后，Cube 与 Vector 完成当前步计算',
-    '③ 910B 分离核将中间结果落回 GM/L2 交接，并把本步新 KV 写回 HBM'
+    `① 从 HBM（${currentSpec().memory}）读取本层权重与历史 KV，图中省略部分片内搬运`,
+    '② 数据分块进入核内缓冲，Cube 与 Vector 分别执行矩阵和向量运算',
+    '③ 计算单元通过全局内存交换中间结果，并写入新增 KV'
    ]};
   }
   if(mode==='l2'){
@@ -3450,20 +3087,20 @@ function getDieFlowSpec(modelKey,mode){
     seg(l2[0],l2[1],'kv',2,.018,2),seg(hbms[0],l2[0],'weight',2,.016,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    '① 批内共享权重与公共前缀 KV 命中片上 L2，多核直接就近读取',
-    '② 核内计算与 L2 间短距高频往返，吸收重复访存请求',
-    '③ 仅对未命中冷块触发外圈 HBM 低频补齐，缓解 HBM 带宽压力'
+    '① 假设一部分权重和公共前缀 KV 命中片上 L2',
+    '② 多个计算核可复用已缓存的数据块，减少重复读取',
+    '③ 需要的数据未命中时，再从 HBM 读取'
    ]};
   }
   const tracks=[
-   seg(l2[1],[-.255,yE,.62],'comm',0,.036),seg(l2[1],[.255,yE,.62],'comm',0,.036),
-   seg(cores[2],l2[1],'act',1,.016),seg(cores[3],l2[1],'act',1,.016),
+   seg(l2[1],[-.255,yE,.62],'comm',1,.036),seg(l2[1],[.255,yE,.62],'comm',1,.036),
+   seg(cores[2],l2[1],'act',0,.016),seg(cores[3],l2[1],'act',0,.016),
    seg([.255,yE,.62],l2[1],'comm',2,.038,2)
   ];
   return {tracks,legend:legendOf(tracks),stages:[
-   '① SoC 本卡部分和经高速板间连接器发往载板 7 路 HCCS Full Mesh（392 GB/s）',
-   '② 机内 8 卡并列完成 TP All-Reduce / All-Gather 分片归约',
-   '③ 归约结果经板间连接器回落本卡片上 L2，供下一层残差直接读取'
+   '① 各计算核先准备本卡的部分结果',
+   '② 8 个模组通过 HCCS 交换分片，每个模组连接 7 个邻居',
+   '③ 本例演示归约结果回到本卡，供后续计算使用'
   ]};
  }
 
@@ -3473,8 +3110,8 @@ function getDieFlowSpec(modelKey,mode){
   const hx=isA3?.168:.172;
   const hzs=isA3?[-.173,-.071,.031,.133]:[-.176,-.072,.032,.136];
   const d0=[0,yS,isA3?pz-.105:pz-.108],d1=[0,yS,isA3?pz+.105:pz+.108],br=[0,yS+.002,pz];
-  const connL=isGb?[-.22,yR,-.62]:[-.255,yE,isA3?.62:.795];
-  const connR=isGb?[.22,yR,-.62]:[.255,yE,isA3?.62:.795];
+  const connL=isGb?[-.22,yR,-.62]:isA3?[-.48,.003,-.288]:[-.255,yE,.795];
+  const connR=isGb?[.22,yR,-.62]:isA3?[.48,.003,.288]:[.255,yE,.795];
   if(mode==='decode'){
    const tracks=[
     seg([-hx,yM,hzs[0]],d0,'weight',0,.020),seg([-hx,yM,hzs[1]],d0,'kv',0,.020),
@@ -3483,13 +3120,13 @@ function getDieFlowSpec(modelKey,mode){
     seg([hx,yM,hzs[2]],d1,'weight',0,.020),seg([hx,yM,hzs[3]],d1,'kv',0,.020),
     seg(d0,[-.068,yS,d0[2]],'act',1,.016),seg(d0,[.068,yS,d0[2]],'act',1,.016),
     seg(d1,[-.068,yS,d1[2]],'act',1,.016),seg(d1,[.068,yS,d1[2]],'act',1,.016),
-    seg(d0,d1,'comm',2,.022,1),
+    ...isA3?[]:[seg(d0,d1,'comm',2,.022,1)],
     seg(d0,[-hx,yM,hzs[1]],'kv',2,.020,1),seg(d1,[hx,yM,hzs[3]],'kv',2,.020,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    isA3?'① 两侧 8 栈高带宽显存（128 GB · 3.2 TB/s）并行向双计算晶粒灌入权重与 KV':'① 两侧 8 栈 HBM3e（180 GB · 8 TB/s）经 CoWoS-L 并行喂给双光罩计算晶粒',
-    '② 双晶粒内计算阵列同步完成当前 Decode 步的矩阵与注意力计算',
-    isA3?'③ 双晶粒按需经中央 D2D 桥做显式协同，并将本步 KV 写回各自本地 HBM':'③ 双光罩晶粒经 10 TB/s NV-HBI 桥维护统一缓存一致性，并将本步 KV 写回 HBM3e'
+    isA3?'① 单模组 128 GB，最高 3.2 TB/s。两个逻辑设备分别读取权重与 KV':isGb?'① 从 Blackwell GPU 的 HBM3e 读取权重和历史 KV':'① 从单 GPU 的 180 GB HBM3e 读取权重和历史 KV',
+    isA3?'② 两个逻辑设备分别处理分配给自己的分片':'② 两颗晶粒协同执行本步的矩阵与注意力计算',
+    isA3?'③ 将本步新增的 KV 写入对应设备的显存区':'③ 两颗晶粒可通过片间互联交换数据，并将新增 KV 写回显存'
    ]};
   }
   if(mode==='l2'){
@@ -3502,9 +3139,9 @@ function getDieFlowSpec(modelKey,mode){
      seg([-hx,yM,hzs[0]],d0,'weight',2,.016,1),seg([hx,yM,hzs[3]],d1,'weight',2,.016,1)
     ];
     return {tracks,legend:legendOf(tracks),stages:[
-     '① 双裸片热门权重与激活分别命中各自片上 L2，就近向本 Die AI Core 供数',
-     '② 双裸片在软件侧对应 2 个独立逻辑 NPU，各自在本 Die 片上 L2 域内闭环复用（不同于 B200 统一 L2）',
-     '③ 仅未命中冷块分别穿透至各自归属侧的 64 GB HBM 堆栈低频补齐'
+     '① 在两个逻辑设备上分别示意 L2 命中时的读取',
+     '② 重复使用同一数据块时，可减少本地显存访问',
+     '③ 未命中的数据需再从对应设备的显存读取'
     ]};
    }
    const tracks=[
@@ -3514,25 +3151,25 @@ function getDieFlowSpec(modelKey,mode){
     seg(d1,d0,'act',2,.024,1),seg([-hx,yM,hzs[0]],d0,'weight',2,.016,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    '① 热门权重与激活命中双光罩片上共享 L2，多 SM 阵列就近短距复用',
-    '② 双光罩统一视图经 10 TB/s NV-HBI 桥接缝零软件干预直通同步缓存',
-    '③ 绝大部分访存在封装内闭环吸收，仅极少冷未命中穿透至外侧 8 栈 HBM3e'
+    '① 计算单元可复用命中 L2 的权重与中间结果',
+    '② 两颗晶粒通过带宽达 10 TB/s 的片间互联交换数据',
+    '③ 如果数据未命中片上缓存，仍需读取 HBM3e'
    ]};
   }
   const tracks=[
-   seg(d0,br,'comm',0,.018,2),seg(d1,br,'comm',0,.018,2),
-   seg(isGb?d0:d1,connL,'comm',1,.036,2),seg(isGb?d0:d1,connR,'comm',1,.036,2),
+   seg(d0,isA3?[-.075,yS,d0[2]]:br,'comm',0,.018,2),seg(d1,isA3?[.075,yS,d1[2]]:br,'comm',0,.018,2),
+   seg(isGb||isA3?d0:d1,connL,'comm',1,.036,2),seg(isGb?d0:d1,connR,'comm',1,.036,2),
    ...(isGb?[seg(d1,[0,yE,.62],'kv',2,.032,2)]:[seg(connR,d1,'comm',2,.038,2)])
   ];
   return {tracks,legend:legendOf(tracks),stages:[
-   isA3?'① 双计算晶粒先经中央 D2D 桥汇聚片间张量':'① 双光罩晶粒经 10 TB/s NV-HBI 桥完成片内汇合',
-   isA3?'② 经高速模组连接器汇入 7 路灵衢 (UB) + 1 路 RoCE（双向 784 GB/s）':(isGb?'② 经背部盲插 NVLink 5 接口汇入机柜 9 台 NVLink Switch 72 卡域':'② 经 SXM NVLink 5 引出端直通基板 2 颗 NVSwitch（单卡 1.8 TB/s）'),
-   isGb?'③ 同时经前侧 900 GB/s NVLink-C2C 与同托盘 Grace CPU 交换主机内存数据（如 KV 卸载）':'③ 对端归约结果回流封装并落入片上缓存继续下一层前向'
+   isA3?'① 两个逻辑设备分别准备需要交换的分片':'① 两颗计算晶粒经封装内的片间互联交换数据',
+   isA3?'② 模组通过板间连接器接入前部总线板，每模组支持 7 路灵衢和 1 路 RoCE':isGb?'② 托盘背部接入 9 个 NVLink 交换托盘组成的 72 GPU 互联域':'② NVLink 5 通过 SXM 载板接入 2 颗 NVSwitch',
+   isGb?'③ 同组 GPU 还可经 NVLink-C2C 与 Grace CPU 交换数据':'③ 其他设备传回的结果供本地下一轮计算使用'
   ]};
  }
 
  if(modelKey==='atlas-800-3000'){
-  const d0=[.06,yS,-.48],d1=[.06,yS,.36],br=[-.22,.090,-.06],pcie=[-.46,.052,.22];
+  const d0=[.06,yS,-.48],d1=[.06,yS,.36],br=[-.22,.090,-.06],pcie=[-.547,.05,-.458];
   if(mode==='decode'){
    const tracks=[
     seg([-.18,yM,-.57],d0,'weight',0,.018),seg([.30,yM,-.39],d0,'kv',0,.018),
@@ -3541,9 +3178,9 @@ function getDieFlowSpec(modelKey,mode){
     seg(d0,[.30,yM,-.57],'kv',2,.018,1),seg(d1,[.30,yM,.27],'kv',2,.018,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    '① 8 颗 LPDDR4X（整卡 408 GB/s）分别向两颗独立昇腾推理芯片供给权重与 KV',
-    '② 芯片 0 与芯片 1 在运行时为 2 个独立可见 Device，各自片内并行推理',
-    '③ 计算完成写回各自本地 LPDDR4X 通道，双芯内存物理隔离不共享'
+    `① 从板载 LPDDR4X（整卡 ${currentSpec().memory}）读取权重与历史 KV`,
+    '② 两个可见设备分别执行分配到的推理任务',
+    '③ 本例将本步新增的 KV 写回对应的板载内存区'
    ]};
   }
   if(mode==='l2'){
@@ -3553,30 +3190,29 @@ function getDieFlowSpec(modelKey,mode){
     seg([-.18,yM,-.39],d0,'weight',2,.016,1),seg([-.18,yM,.45],d1,'weight',2,.016,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    '① 芯片 0 与芯片 1 各自命中片上缓存，消化本地热点复用',
-    '② 片内高复用计算闭环减少 LPDDR4X 往返（带宽低于 HBM 卡，局部性更敏感）',
-    '③ 未命中块再回落各自专属的 4 颗 LPDDR4X 颗粒补齐'
+    '① 两颗推理芯片分别从片上缓存读取热点数据',
+    '② 计算单元复用已读入的数据，减少对板载内存的重复访问',
+    '③ 缓存未命中时，再从 LPDDR4X 读取'
    ]};
   }
   const tracks=[
    seg(pcie,br,'comm',0,.024,2),
    seg(br,d0,'comm',1,.028,2),seg(br,d1,'comm',1,.028,2),
-   seg(d0,br,'comm',2,.024,1),seg(d1,br,'comm',2,.024,1)
+   seg(d0,br,'comm',2,.024,1),seg(d1,br,'comm',2,.024,1),seg(br,pcie,'comm',2,.024,1)
   ];
   return {tracks,legend:legendOf(tracks),stages:[
-   '① 宿主机权重与请求经 PCIe 4.0×16 金手指进入板载 PCIe 桥片',
-   '② 桥片按独立 Device 路由将 DMA 流量分发至芯片 0 与芯片 1',
-   '③ 双芯跨设备通信同样需经 PCIe 桥片或主机总线转发，无专用板内全互联'
+   '① 来自主机的数据通过 PCIe 4.0 ×16 进入板卡',
+   '② 按目标设备把数据送至芯片 0 或芯片 1，板内走线为示意',
+   '③ 处理结果可沿 PCIe 路径返回主机'
   ]};
  }
 
- // dgx-h100 (5 ACTIVE + 1 SPARE HBM3) & h100-nvl-pcie (ALL 6 ACTIVE HBM3)
+ // The animation uses memory regions, not a physical enable/disable map.
  const isNvl=modelKey==='h100-nvl-pcie';
  const hx=isNvl?.155:.165,hzStep=isNvl?.11:.115;
  const hbms=[
   [-hx,yM,pz-hzStep],[-hx,yM,pz],[-hx,yM,pz+hzStep],
-  [hx,yM,pz-hzStep],[hx,yM,pz],
-  ...(isNvl?[[hx,yM,pz+hzStep]]:[]) // H100 SXM5 skips spare 6th HBM site!
+  [hx,yM,pz-hzStep],[hx,yM,pz],[hx,yM,pz+hzStep]
  ];
  const l2=[[0,yS,pz-.06],[0,yS,pz+.06]];
  const gpcs=[[-.068,yS,pz-.08],[.068,yS,pz-.08],[-.068,yS,pz+.08],[.068,yS,pz+.08]];
@@ -3585,15 +3221,15 @@ function getDieFlowSpec(modelKey,mode){
    seg(hbms[0],l2[0],'weight',0,.020),seg(hbms[1],l2[0],'weight',0,.020),
    seg(hbms[2],l2[1],'kv',0,.020),seg(hbms[3],l2[0],'weight',0,.020),
    seg(hbms[4],l2[1],'weight',0,.020),
-   ...(isNvl?[seg(hbms[5],l2[1],'kv',0,.020)]:[]),
+   seg(hbms[5],l2[1],'kv',0,.020),
    seg(l2[0],gpcs[0],'act',1,.015),seg(l2[0],gpcs[1],'act',1,.015),
    seg(l2[1],gpcs[2],'act',1,.015),seg(l2[1],gpcs[3],'act',1,.015),
    seg(gpcs[2],hbms[2],'kv',2,.022,1)
   ];
   return {tracks,legend:legendOf(tracks),stages:[
-   isNvl?'① 6 栈全启用 HBM3（94 GB · 3.9 TB/s）经 CoWoS 向 GH100 50 MB L2 灌入权重与 KV':'① 5 颗启用 HBM3 堆栈（80 GB · 3.35 TB/s，跳过右下冗余位）向 50 MB 共享 L2 灌入权重与 KV',
-   '② L2 扇出至 8×GPC 的 SM / Tensor Core，核内 Shared Memory 承接分块乘加',
-   '③ Decode 新 token 激活输出并写回本步 KV 状态'
+   isNvl?'① 单卡 94 GB HBM3，权重和历史 KV 由显存读入片上缓存':'① 单卡 80 GB HBM3，权重和历史 KV 由显存读入片上缓存',
+   '② SM 分块读取数据，使用共享内存和 Tensor Core 进行计算',
+   '③ 将当前步的新增 KV 写回显存'
   ]};
  }
  if(mode==='l2'){
@@ -3604,34 +3240,34 @@ function getDieFlowSpec(modelKey,mode){
    seg(l2[0],l2[1],'kv',2,.018,2),seg(hbms[0],l2[0],'weight',2,.016,1)
   ];
   return {tracks,legend:legendOf(tracks),stages:[
-   '① 共享权重与热门 KV 块命中 GH100 50 MB 全片 L2，多 GPC 就近复用',
-   '② SM 核内 Shared Memory（每 SM 最高 228 KB）与 L2 构成片上高速工作区',
-   '③ 仅未命中块穿透至启用 HBM3 堆栈，大幅压低外部显存访存次数'
+   '① 多个计算单元复用已命中 L2 的权重和 KV 块',
+   '② SM 可在共享内存中复用分块，减少重复访存',
+   '③ 未命中的块再从 HBM3 读取'
   ]};
  }
  if(isNvl){
   const tracks=[
-   seg([-.46,.052,.20],l2[1],'weight',0,.032,2),
-   seg(l2[0],[.46,.052,-.42],'comm',1,.034,2),
-   seg(l2[0],[.46,.052,-.10],'comm',1,.032,2),
-   seg(l2[1],[.46,.052,.22],'comm',1,.034,2),
-   seg([.46,.052,-.10],l2[0],'comm',2,.036,2)
+   seg([-.542,.05,-.458],l2[1],'weight',0,.032,2),
+   seg(l2[0],[.54,.05,-.96],'comm',1,.034,2),
+   seg(l2[0],[.54,.05,-.40],'comm',1,.032,2),
+   seg(l2[1],[.54,.05,.16],'comm',1,.034,2),
+   seg([.54,.05,-.40],l2[0],'comm',2,.036,2)
   ];
   return {tracks,legend:legendOf(tracks),stages:[
-   '① Host 权重与输入经底部 PCIe 5.0×16 金手指 DMA 进入板卡显存与 L2',
-   '② 成对卡间同步改走顶部 3 组 NVLink 4 桥接金手指（600 GB/s 双向）',
-   '③ 邻卡归约结果经 NVLink 桥直接回落本卡，避免跨 PCIe 抢主机带宽'
+   '① 主机通过 PCIe 5.0 ×16 传入模型数据',
+   '② 两张相邻卡经 3 只桥通信，每只跨两个槽位，合计双向 600 GB/s',
+   '③ 对端的结果经 NVLink 桥回到本卡，显存仍按单卡分别预算'
   ]};
  }
  const tracks=[
-  seg(l2[1],[-.255,yE,.795],'comm',0,.038,2),seg(l2[1],[.255,yE,.795],'comm',0,.038,2),
-  seg(gpcs[2],l2[1],'act',1,.016),seg(gpcs[3],l2[1],'act',1,.016),
+  seg(l2[1],[-.255,yE,.795],'comm',1,.038,2),seg(l2[1],[.255,yE,.795],'comm',1,.038,2),
+  seg(gpcs[2],l2[1],'act',0,.016),seg(gpcs[3],l2[1],'act',0,.016),
   seg([.255,yE,.795],l2[1],'comm',2,.040,2)
  ];
  return {tracks,legend:legendOf(tracks),stages:[
-  '① GH100 分片张量经 SXM5 高密连接器发往基板 4 颗第三代 NVSwitch（单卡 900 GB/s）',
-  '② 机内 8 卡并列执行高带宽集合通信（All-Reduce / All-To-All）',
-  '③ 归约结果回流 SXM5 落入 GH100 共享 L2，衔接下一层前向计算'
+  '① 计算单元准备要发送的数据分片',
+  '② 经 SXM5 接入托盘上的 4 颗 NVSwitch，参与机内集合通信',
+  '③ 将归约结果传回本地 GPU，供下一层计算使用'
  ]};
 }
 
@@ -3810,32 +3446,40 @@ if(dieFlowScrubEl)dieFlowScrubEl.oninput=e=>{
  invalidate();
 };
 
+function canDisassemble(part){
+ if(!part)return false;
+ if(['gpu','npu'].includes(part.userData.kind))return true;
+ return part.children.some(o=>o.userData.kind==='cooler'||o.userData.travel?.some(Boolean));
+}
+function setSpread(val){
+ spread=val;
+ $('#spread').value=String(val);
+ $('#amount').textContent=Math.round(val*100)+'%';
+ applySpread();
+}
 function updatePresets(){
  const host=$('#presets');
  host.replaceChildren();
- if(level===2){
-  for(const [lbl,val] of [['收拢',0],['标准',.65],['全展开',1]]){
-   const b=document.createElement('button');
-   b.type='button';
-   b.textContent=lbl;
-   b.onclick=()=>{spread=val;$('#spread').value=String(val);$('#amount').textContent=Math.round(val*100)+'%';applySpread();};
-   host.append(b);
-  }
- }else if(level===3){
-  const isAccel=['npu','gpu'].includes(selection?.userData.kind);
-  const items=isAccel?[['合拢',0],['抬散热器',.52],['开盖看晶粒',1]]:[['复位',0],['抬起散热',1]];
-  for(const [lbl,val] of items){
-   const b=document.createElement('button');
-   b.type='button';
-   b.textContent=lbl;
-   b.onclick=()=>{spread=val;$('#spread').value=String(val);$('#amount').textContent=Math.round(val*100)+'%';applySpread();};
-   host.append(b);
-  }
+ if($('#transport').hidden)return;
+ const kind=selection?.userData.kind;
+ const shared=selection?.userData.variant==='a3_dual';
+ const items=level===2?[['收拢',0],['标准',.65],['全展开',1]]:
+  shared?[['合拢',0],['开盖看晶粒',1]]:
+  ['npu','gpu'].includes(kind)?[['合拢',0],['抬散热器',.55],['开盖看晶粒',1]]:
+  [['复位',0],[kind==='cpu'?'抬起散热器':'分离部件',1]];
+ for(const [lbl,val] of items){
+  const b=document.createElement('button');
+  b.type='button';
+  b.textContent=lbl;
+  b.onclick=()=>setSpread(val);
+  host.append(b);
  }
 }
 
 function applyLevel(){
  opts.onLevel?.(level);
+ $('.panel').scrollTop=0;
+ rootEl.scrollTop=0;
  clearHover();
  deployMacro.clearHover();
  if(level===4&&!['npu','gpu'].includes(selection?.userData.kind)){
@@ -3863,13 +3507,20 @@ function applyLevel(){
   }
   buildDieCallouts();
   rebuildDieFlow();
-  frame();
   updateUI();
+  frame();
   deployMacro.projectLabels();
   return;
  }
  deployMacro.clear();
  if(!SITE)plinth.visible=true;
+ // Studio starts on the board. Assemble the populated rack only when
+ // someone opens it, using the same models and cabling as the full page.
+ if(level===0&&cabinetRoot.children.length===1){
+  const model=templates[currentModel];
+  const {group,positions}=populateRack(cabinet,model,MODELS[currentModel].slots);
+  cabinetRoot.add(group,buildRackAccessories(cabinet,model,positions));
+ }
  cabinetRoot.visible=level===0;
  serverRoot.visible=level===1||level===2;
  guideRoot.visible=level===2&&!opts.embedded;
@@ -3882,8 +3533,8 @@ function applyLevel(){
  applySpread();
  buildDieCallouts();
  rebuildDieFlow();
- frame();
  updateUI();
+ frame();
 }
 
 function setLevel(n){
@@ -3896,7 +3547,7 @@ function setLevel(n){
 }
 
 function updateUI(){
- const p=MODELS[currentModel];
+ const p=currentSpec();
  const activePlan=getActiveDeployPlan();
  const macro=isMacroLevel();
  const numLvl=macro?0:level;
@@ -3919,17 +3570,23 @@ function updateUI(){
   b.setAttribute('aria-pressed',String(on));
  });
 
- $('#modulelabel').textContent=p.moduleNav;
+ const partDetail=level===3&&selection&&!['npu','gpu'].includes(selection.userData.kind);
+ $('#modulelabel').textContent=partDetail?'部件特写':p.moduleNav;
  $('#formfactor').textContent=level==='pd-overview'?'PD 分离双池全景':(level==='cluster'?'多机集群全景':p.badge);
- $('#source').href=p.url;
- $('#download').href=assetUrl(p.file);
+ const source=$('#source');
+ const boardSource=level>=3&&['npu','gpu'].includes(selection?.userData.kind)&&p.cardUrl;
+ const dieSource=level===4&&p.chipUrl;
+ const rackSource=level===0&&p.rackUrl;
+ source.href=rackSource||boardSource||dieSource||server.userData.source;
+ source.textContent=rackSource?'查看 48U 参考排位表 ↗':boardSource?'查看板卡规格 ↗':dieSource?'查看芯片架构 ↗':'查看厂商资料 ↗';
+ $('#download').href=assetUrl(currentModel);
  $('#previous').disabled=!macro&&level===0;
  $('#next').disabled=!macro&&level===4;
  $('#next').textContent=level==='pd-overview'
   ?'钻入 P 池单机 →'
   :(level==='cluster'
    ?'钻入 Node #0 →'
-   :['抽出服务器 →','打开机箱 →','查看'+p.chip+' →','透视封装晶粒 →','已至晶粒层'][numLvl]);
+   :[p.rackDesc?'抽出托盘 →':'抽出服务器 →','打开机箱 →','查看'+p.chip+' →',selection&& !['npu','gpu'].includes(selection.userData.kind)?'查看'+p.chip+' 封装 →':'透视封装晶粒 →','已至晶粒层'][numLvl]);
 
  $('#title').textContent=
   level==='pd-overview'?`${deploySession?.modelName||p.name} · PD 双池协同`:
@@ -3941,14 +3598,18 @@ function updateUI(){
   p.dieTitle;
 
  $('#description').textContent=level==='pd-overview'
-  ?`左侧为 Prefill 池（kv_producer，${MODELS[deploySession.prefill.targetModel]?.short||''}），右侧为 Decode 池（kv_consumer，${MODELS[deploySession.decode.targetModel]?.short||''}），中间经 ${deploySession.connector||'MooncakeConnectorV1'} RDMA 通道搬运 KV 块。点击任意一侧机箱即可钻入对应单机 8/16 卡内部拆解。`
+  ?`左侧为 Prefill 池（kv_producer，${MODELS[deploySession.prefill.targetModel]?.short||''}），右侧为 Decode 池（kv_consumer，${MODELS[deploySession.decode.targetModel]?.short||''}），中间经 ${deploySession.connector||'MooncakeConnectorV1'} RDMA 通道搬运 KV 块。点击任意一侧的机箱可查看节点内的模组与逻辑设备。`
   :(level==='cluster'
-   ?`在标准 42U 机柜中真实堆叠 ${activePlan?.nodeCount||2} 台 ${p.short} 整机，每台机前缘挂载 HBM 状态条，后部经 RoCE 光口拉出跨机 PP/EP/DP 管线。点击任意机箱即可钻入该节点查看其真实全局 Rank 与每卡显存分布。`
+   ?`按当前部署方案展示 ${activePlan?.nodeCount||2} 台 ${p.short}。每个机箱前方的色条表示设备内存占用。点击机箱可查看该节点的 Rank 分布和逐卡预算。`
    :[
-    `通用 42U 标准机柜示意（含打孔网门、EIA 立柱、竖装双路 PDU、ToR 交换机与光纤理线）。当前编排 ${p.slots} 台 ${p.u}U 整机，可抽出单台逐级拆解。`,
-    `保留 ${p.u}U 整机外形比例、前面板进风导流格栅与背部高速光口/冗余电源细节。点击“背板接口”可环绕查看机箱尾部端口阵列。`,
-    'CPU 主板、加速载板/Riser、散热系统、内存、风扇与电源分层展开，虚线标示部件原位归属。悬停或点击任意部件可独立观察。',
-    selection?.userData.description||'独立观察部件；拖动下方滑杆可分段抬起散热器与金属封装顶盖。',
+    p.rackDesc||`42U 通用教学机柜，按每 U 44.45 mm 的高度排放 ${p.slots} 台 ${p.u}U 节点。打开柜门可观察前面板，切到背面可查看供电和网络线束。`,
+    p.serverDesc,
+    isDeployOverlayActive()&&currentModel==='atlas-800i-a3'
+     ?'为看清 16 个逻辑设备，图中将 A2、A1 两个 NPU 抽屉的模组分组摊开。每个模组对应两个逻辑 ID。点击部件列表中的抽屉，可查看上下相对的安装方式。'
+     :isDeployOverlayActive()&&currentModel==='atlas-800-3000'
+      ?'为对照 Rank，图中把四张 300I Duo 平铺在机箱上方。每张卡对应两个设备。单独查看转接框时可见两组上下叠放的板卡。'
+      :isDeployOverlayActive()?'为看清 Rank 和显存柱，已将载板移到机箱上方。'+p.insideDesc:p.insideDesc,
+    selection?.userData.description||p.insideDesc,
     p.dieDesc
    ][numLvl]);
 
@@ -3965,55 +3626,55 @@ function updateUI(){
     ['逻辑 Ranks',`${activePlan.totalRanks} Ranks`],
     ['节点机型',`${p.short} (${p.u}U)`]
    ]
-   :(level===0?p.rackFacts:p.serverFacts))).map(([k,v])=>
-  activePlan&&activePlan.targetModel===currentModel&&activePlan.cardId==='a2-32g'&&k==='单卡显存'
-   ?[k,'32 GB HBM (910B4 档)']
-   :[k,v]
- );
+   :(level===0?p.rackFacts:p.serverFacts)));
  $('#facts').innerHTML=factRows.map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('');
 
  $('#boundary').textContent=macro
-  ?'集群与 PD 双池布局复用实机 3D 外壳（pruneShell）表达节点数量、异构机型、HBM 状态与逻辑通信通道，不代表实际机房布线图或交换机物理端口编号。'
-  :(level===0
-   ?'机柜装机台数、顶部交换机与线束为空间尺度示意，不代表厂商整柜交付、供电密度或认证液冷机房方案。'
-   :p.boundary);
+  ?'节点按方案分组展示，内存色条和跨机连线表示部署预算与逻辑通信。端口分配和线缆路径需以现场配置为准。'
+  :level===0
+   ?p.rackDesc?'本例按 NVIDIA Mission Control 表 4 排列。其他 NVL72 机柜的高度和排位可能不同，线束与歧管按教学比例简化。'
+    :'当前台数和理线方式用于比较设备尺度。可交付密度还取决于供电、散热与机房条件。'
+   :p.boundary;
 
  $('#stagecode').textContent=level==='pd-overview'?'00 / PD DUAL-POOL':(level==='cluster'?'00 / CLUSTER':['01 / CABINET','02 / SERVER','03 / SUBASSEMBLIES','04 / MODULE','05 / SILICON'][numLvl]);
  $('#stepnote').textContent=level==='pd-overview'
-  ?'点击左侧 P 池或右侧 D 池实机，钻入对应单机主板拆解。'
+  ?'点击左侧 P 池或右侧 D 池，查看对应的单机内部。'
   :(level==='cluster'
-   ?'点击机柜内任意实机钻入单机主板；点击“背面 RoCE”观察跨机互联管线。'
+   ?'点击节点可查看机内分布，切换到“跨机互联”可观察通信路径。'
    :[
     '从一座机柜，走进计算发生的地方。',
     '观察前后面板与端口细节，再打开机箱上盖。',
     '调节展开距离，悬停或点击部件进入独立拆解。',
-    '分段抬起散热器与顶盖，或继续进入封装晶粒透视。',
-    '微距观察封装基板上的计算晶粒、片上分区与高速显存堆栈。'
+    selection?.userData.variant==='a3_dual'?'拖动滑杆抬起顶盖，共用冷板可在抽屉中查看。':
+     ['gpu','npu'].includes(selection?.userData.kind)?'分段抬起散热器与顶盖，或继续进入封装晶粒透视。':'旋转观察部件，或从右侧列表切换到其他部件。',
+    '观察计算区与内存区的关系，或播放下方的数据流示意。'
    ][numLvl]);
 
  // Dynamic secondary view button (#rearview)
  const rv=$('#rearview');
  if(level==='cluster'){
-  rv.hidden=false;rv.textContent='背面 RoCE';rv.setAttribute('aria-pressed',String(isRearView));rv.classList.toggle('active',isRearView);
+  rv.hidden=false;rv.textContent='跨机互联';rv.setAttribute('aria-pressed',String(isRearView));rv.classList.toggle('active',isRearView);
  }else if(level==='pd-overview'){
   rv.hidden=false;rv.textContent='背面走廊';rv.setAttribute('aria-pressed',String(isRearView));rv.classList.toggle('active',isRearView);
  }else if(level===0){
   rv.hidden=false;rv.textContent='背面理线';rv.setAttribute('aria-pressed',String(isRearView));rv.classList.toggle('active',isRearView);
  }else if(level===1||level===2){
-  rv.hidden=false;rv.textContent='背板接口';rv.setAttribute('aria-pressed',String(isRearView));rv.classList.toggle('active',isRearView);
+  rv.hidden=false;rv.textContent='机箱背面';rv.setAttribute('aria-pressed',String(isRearView));rv.classList.toggle('active',isRearView);
+ }else if(level===3&&panelSide(selection)){
+  rv.hidden=false;rv.textContent='部件内侧';rv.setAttribute('aria-pressed',String(isRearView));rv.classList.toggle('active',isRearView);
  }else if(level===4){
   rv.hidden=false;rv.textContent=showCallouts?'隐藏标注':'显示标注';rv.setAttribute('aria-pressed',String(showCallouts));rv.classList.toggle('active',showCallouts);
  }else{
   rv.hidden=true;rv.setAttribute('aria-pressed','false');rv.classList.remove('active');
  }
 
- $('#transport').hidden=level!==2&&level!==3;
+ $('#transport').hidden=level!==2&&!(level===3&&canDisassemble(selection));
  $('#spreadlabel').textContent=level===3?'拆解深度':'展开距离';
  updatePresets();
 
  $('#components').replaceChildren();
  if(!macro&&level>=2){
-  const choices=parts.filter(o=>['board','gpu','npu','cooling','nvswitch','bus','host','cpu','fans','drives','network','psu'].includes(o.userData.kind));
+  const choices=parts.filter(o=>o.userData.label);
   for(const o of choices){
    const b=document.createElement('button');
    b.type='button';
@@ -4057,7 +3718,7 @@ function updateUI(){
  updateDeployPanelSummary();
  updateDeployShardCard();
  renderDieFlowUI();
- updateDiagram();
+ updateDiagram(p);
 }
 
 $('#next').onclick=()=>{
@@ -4078,7 +3739,7 @@ $('#previous').onclick=()=>{
 
 $$('[data-level]').forEach(b=>b.onclick=()=>{
  const targetLevel=+b.dataset.level;
- if((targetLevel===3||targetLevel===4)&&!['npu','gpu'].includes(selection?.userData.kind))defaultModule();
+ if((targetLevel===4||(targetLevel===3&&level!==3))&&!['npu','gpu'].includes(selection?.userData.kind))defaultModule();
  setLevel(targetLevel);
 });
 
@@ -4088,64 +3749,10 @@ $$('[data-vendor]').forEach(b=>b.onclick=()=>{
  loadModel(v==='nvidia'?lastNvidiaModel:lastAscendModel);
 });
 
-$('#spread').oninput=e=>{
- spread=+e.target.value;
- $('#amount').textContent=Math.round(spread*100)+'%';
- applySpread();
-};
-
-function getRearViewPose(){
- const p=MODELS[currentModel];
- let toT,to;
- if(isMacroLevel()&&deployMacro?.cameraPose){
-  return {to:deployMacro.cameraPose.rearPos.clone(),toT:deployMacro.cameraPose.rearTarget.clone()};
- }
- if(level===0){
-  toT=new THREE.Vector3(0,9.2,-1.0);
-  to=new THREE.Vector3(-15.5,15.8,-33.5);
- }else if(level===2){
-  const s=p.u>=8?1.18:1.05;
-  toT=new THREE.Vector3(0,Math.max(1.6,p.height*.52+.65),-1.5*spread);
-  to=new THREE.Vector3(-11.2*s,(12.6+spread*2.2)*s,(-19.6-spread*2.8)*s);
- }else{
-  const s=p.u>=8?1.16:1;
-  toT=new THREE.Vector3(0,p.height*.48+.25,-1.0);
-  to=new THREE.Vector3(-9.2*s,(6.4+p.height*.45)*s,-16.6*s);
- }
- return {to,toT};
-}
-
-function applyRearView(immediate=false){
- if(!isMacroLevel()&&level>2)return;
- const {to,toT}=getRearViewPose();
- isRearView=true;
- const rv=$('#rearview');
- if(rv){rv.setAttribute('aria-pressed','true');rv.classList.add('active');}
- updateShadowFrustum(toT);
- if(immediate){
-  animation=null;
-  camera.position.copy(to);
-  controls.target.copy(toT);
-  controls.update();
-  renderer.render(scene,camera);
- }else{
-  animation={from:camera.position.clone(),to,fromT:controls.target.clone(),toT,start:performance.now()};
- }
- invalidate();
-}
+$('#spread').oninput=e=>setSpread(+e.target.value);
 
 $('#reset').onclick=()=>frame();
-$('#top').onclick=()=>{
- invalidate();
- animation=null;
- isRearView=false;
- if(isMacroLevel()||level<=2){
-  const rv=$('#rearview');
-  if(rv){rv.setAttribute('aria-pressed','false');rv.classList.remove('active');}
- }
- const dist=isMacroLevel()?(deployMacro?.cameraPose?.topDist||36):(level===0?40:level===4?2.2:level===3?Math.max(4.5,new THREE.Box3().setFromObject(focused).getSize(new THREE.Vector3()).length()*2):(level===2?22+spread*3:19));
- camera.position.copy(controls.target).add(new THREE.Vector3(.01,dist,.08));
-};
+$('#top').onclick=()=>frame({view:'top',immediate:true});
 $('#rearview').onclick=()=>{
  if(level===4){
   showCallouts=!showCallouts;
@@ -4154,9 +3761,8 @@ $('#rearview').onclick=()=>{
   invalidate();
   return;
  }
- if(!isMacroLevel()&&level>2)return;
- if(isRearView)frame(true);
- else applyRearView(false);
+ if(level===3&&!panelSide(selection))return;
+ frame({view:isRearView?'front':'rear'});
 };
 $('#rotate').onclick=()=>{
  controls.autoRotate=!controls.autoRotate;
@@ -4167,6 +3773,10 @@ const onControlsStart=()=>animation=null;
 controls.addEventListener('start',onControlsStart);
 
 const ray=new THREE.Raycaster();
+function visibleMesh(o){
+ for(let n=o;n;n=n.parent)if(!n.visible)return false;
+ return true;
+}
 function raycastPart(e){
  const rect=renderer.domElement.getBoundingClientRect();
  ray.setFromCamera(
@@ -4177,6 +3787,7 @@ function raycastPart(e){
   camera
  );
  for(const hit of ray.intersectObjects(pickables,false)){
+  if(!visibleMesh(hit.object))continue;
   let o=hit.object;
   while(o&&!o.userData.kind)o=o.parent;
   while(o&&['cooler','ihs','memory'].includes(o.userData.kind))o=o.parent;
@@ -4201,22 +3812,22 @@ function raycastDeployRank(e){
    const r=colHits[0].object.userData.deployRank;
    if(Number.isInteger(r)){
     const col=deployColEntries.find(c=>c.active&&c.rank===r);
-    return {rank:r,part:col?.part||null};
+    return col??null;
    }
   }
  }
  for(const hit of ray.intersectObjects(pickables,false)){
+  if(!visibleMesh(hit.object))continue;
   let o=hit.object;
   while(o&&!o.userData.kind)o=o.parent;
   while(o&&['cooler','ihs','memory'].includes(o.userData.kind))o=o.parent;
   if(o&&activeDeployPartSet.has(o)){
    const cols=deployColEntries.filter(c=>c.active&&c.part===o);
    if(!cols.length)return null;
-   if(cols.length===1)return {rank:cols[0].rank,part:o};
+   if(cols.length===1)return cols[0];
    const lp=o.worldToLocal(hit.point.clone());
    const die=cols[0].isPcie?(lp.z<-.05?0:1):(lp.x<0?0:1);
-   const pickedCol=cols.find(c=>c.rank%2===die)||cols[0];
-   return {rank:pickedCol.rank,part:o};
+   return cols.find(c=>c.deviceIndex===die)||cols[0];
   }
  }
  return null;
@@ -4264,7 +3875,7 @@ const onPointerMove=e=>{
   setHover(dr.part,e.clientX,e.clientY);
   const pill=$('#hover-pill');
   if(pill&&activePlan){
-   const sub=activePlan.diesPerSlot>1?` · ${activePlan.dieWord} ${dr.rank%2}`:'';
+   const sub=activePlan.diesPerSlot>1?` · ${activePlan.dieWord} ${dr.deviceIndex}`:'';
    pill.textContent=`Rank ${dr.rank} (${dr.part?.userData.label||'NPU'}${sub}) · 点击查看单卡切分`;
    pill.hidden=false;
   }
@@ -4308,12 +3919,12 @@ function resize(){
  if(!stageEl)return;
  const box=stageEl.getBoundingClientRect();
  const w=Math.max(1,box.width),h=Math.max(1,box.height);
- const reframing=opts.embedded&&parts.length>0&&Math.abs(camera.aspect-w/h)>.002;
+ const reframing=parts.length>0&&Math.abs(camera.aspect-w/h)>.002;
  renderer.setPixelRatio(Math.min(Math.max(opts.embedded?1.35:1,window.devicePixelRatio||1),2));
  renderer.setSize(w,h,false);
  camera.aspect=w/h;
  camera.updateProjectionMatrix();
- if(reframing)frame();
+ if(reframing)frame({view:cameraView,keepDirection:!animation,immediate:true});
  projectCallouts();
  if(isMacroLevel())deployMacro.projectLabels();
  else projectDeployLabels();
@@ -4326,7 +3937,7 @@ resize();
 camera.position.set(24.5,21.5,35.5);
 controls.target.set(0,9.2,0);
 
-const MAX_VIEWER_TEMPLATES=(typeof navigator!=='undefined'&&typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<=4)?4:9;
+const MAX_VIEWER_TEMPLATES=(typeof navigator!=='undefined'&&typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<=4)?4:10;
 const gltfHandle=createConfiguredGLTFLoader({baseUrl}),pendingTemplates=new Map();
 let loadingDelayTimer=0;
 function touchTemplateLru(keyName){
@@ -4362,7 +3973,7 @@ function loadTemplate(keyName){
   return Promise.resolve(templates[keyName]);
  }
  if(!pendingTemplates.has(keyName)){
-  const file=keyName==='cabinet'?'cabinet-42u':MODELS[keyName].file;
+  const file=keyName==='cabinet'?'cabinet-42u':keyName;
   pendingTemplates.set(
    keyName,
    gltfHandle.loadAsync(assetUrl(file)).then(gltf=>{
@@ -4387,7 +3998,7 @@ function loadTemplate(keyName){
 
 async function loadModel(nextKey){
  if(viewerDisposed||!MODELS[nextKey])return;
- const needed=new Set(['cabinet',nextKey]);
+ const needed=new Set([rackKey(nextKey),nextKey]);
  if(deploySession?.mode==='pd'&&level==='pd-overview'){
   if(MODELS[deploySession.prefill.targetModel])needed.add(deploySession.prefill.targetModel);
   if(MODELS[deploySession.decode.targetModel])needed.add(deploySession.decode.targetModel);
@@ -4427,7 +4038,7 @@ async function loadModel(nextKey){
   const useRear=pendingRearView;
   pendingRearView=false;
   if(useRear&&(isMacroLevel()||level<=2)){
-   applyRearView(true);
+   frame({view:'rear',immediate:true});
   }
   ready=true;
   hasLoadedOnce=true;
@@ -4466,8 +4077,10 @@ function draw(now){
  if(cabinetDoor)cabinetDoor.rotation.y=doorAngle;
  if(animation){
   const t=Math.min((performance.now()-animation.start)/820,1),s=t*t*(3-2*t);
-  camera.position.lerpVectors(animation.from,animation.to,s);
-  controls.target.lerpVectors(animation.fromT,animation.toT,s);
+  const {from,to,fromT,toT}=animation;
+  const mix=key=>THREE.MathUtils.lerp(from[key],to[key],s);
+  controls.target.lerpVectors(fromT,toT,s);
+  camera.position.setFromSphericalCoords(mix('radius'),mix('phi'),mix('theta')).add(controls.target);
   if(t===1)animation=null;
  }
  const changed=controls.update();
@@ -4495,11 +4108,11 @@ function draw(now){
  if(animation||doorMotion||controls.autoRotate||changed||macroAnimating||(flowActive&&dieFlowPlaying&&!document.hidden))invalidate();
 }
 
-function updateDiagram(){
- const p=MODELS[currentModel];
+function updateDiagram(p){
  hardwareDiagram(
   $('#diagram'),
-  {platform,model:currentModel,level:isMacroLevel()?0:level,spec:p,selected:selection?.userData},
+  {model:currentModel,level:isMacroLevel()?0:level,spec:p,selected:selection?.userData,
+   plan:isMacroLevel()?getActiveDeployPlan():null},
   id=>{
    if(id.startsWith('level:')){
     const n=Number(id.split(':')[1]);
@@ -4507,17 +4120,28 @@ function updateDiagram(){
     setLevel(n);
     return;
    }
-   if(id==='cooler'){
-    spread=.52;$('#spread').value='.52';$('#amount').textContent='52%';applySpread();return;
+   if(id==='cooler'||id==='ihs'){
+    setSpread(id==='cooler'?.55:1);return;
    }
-   if(id==='ihs'){
-    spread=1;$('#spread').value='1';$('#amount').textContent='100%';applySpread();return;
-   }
-   if(id.startsWith('die:')){
+   const [type,value]=id.split(':');
+   if(type==='die'){
+    if(!showCallouts){
+     showCallouts=true;buildDieCallouts();updateUI();
+    }
+    activeCallouts.forEach(({tag,dot,path},i)=>{
+     const highlight=i===Number(value);
+     tag.classList.toggle('is-selected',highlight);
+     dot.setAttribute('r',highlight?'5.5':'3.2');
+     path.setAttribute('stroke-width',highlight?'2.4':'1.4');
+    });
     frame();return;
    }
-   const kind=id==='board'?'board':id.split(':')[1];
-   const part=parts.find(o=>o.userData.kind===kind);
+   const kind=id==='board'?'board':value;
+   const drawer=selection?.parent?.parent;
+   const part=type==='drawer'?parts.find(o=>o.userData.drawer===value)
+    :id==='board'&&selection?.parent?.userData.kind==='board'?selection.parent
+    :kind==='cooling'&&drawer?.userData.drawer?drawer.children.find(o=>o.userData.kind===kind)
+    :parts.find(o=>o.userData.kind===kind);
    if(part){selection=part;setLevel(3);}
   }
  );
@@ -4682,7 +4306,7 @@ function updateDeployment(params,rank){
    buildDeployOverlay();
    updateDeployOverlayPositions();
    updateUI();
-   if(opts.embedded&&deploymentLayer!=='placement')frame(true,true);
+   if(opts.embedded&&deploymentLayer!=='placement')frame({keepDirection:true});
   }else applyLevel();
  }
  syncDeploySelectionVisuals();
@@ -4712,7 +4336,7 @@ function setDeploymentLayer(next){
  if(!isDeployOverlayActive())return;
  for(const item of deployColEntries)item.colGroup.visible=next==='memory';
  updateDeployOverlayPositions();
- frame(true,true);
+ frame({keepDirection:true});
  invalidate();
 }
 if(!opts.embedded)window.__viewer=viewerApi;

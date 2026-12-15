@@ -113,7 +113,7 @@ rawSources:
 
 ## 部署前提
 
-「我们的部署」固定为 vllm-ascend 官方教程的双机配置：**2 台 Atlas 800 A2，每台 8 张卡，共 16 张卡（2×A2×8）**。并行切分为机内 8 卡张量并行（**TP8**，通过昇腾机内高速互联 **HCCS** 交换数据）、双机 2 组数据并行（**DP2**）与跨机 16 卡专家并行（**EP16**，经跨机高速以太网 **RoCE** 传输专家输入与输出），权重与激活采用 8 位整数量化（**W8A8**，另配缩放系数；保留其它精度的层见[每张卡上放了什么](#每张卡上放了什么)）。想先在三维机柜与主板上看清两台 8 卡机器的卡间连线与显存水位，可直接打开[双机 42U 机柜 3D 透视](#/hardware?level=0)、[8 卡服务器主板与 HCCS 互联](#/hardware?level=2)或用[交互式部署算账台](#/tools?tab=calculator)试算容量。本节是全案部署前提的统一入口，后续各页的每卡容量与通信量都以此为准；完整参数对照见页末[怎么开](#怎么开)。
+「我们的部署」固定为 vllm-ascend 官方教程的双机配置：**2 台 Atlas 800 A2，每台 8 张卡，共 16 张卡（2×A2×8）**。并行切分为机内 8 卡张量并行（**TP8**，通过昇腾机内高速互联 **HCCS** 交换数据）、双机 2 组数据并行（**DP2**）与跨机 16 卡专家并行（**EP16**，经跨机高速以太网 **RoCE** 传输专家输入与输出），权重与激活采用 8 位整数量化（**W8A8**，另配缩放系数；保留其它精度的层见[每张卡上放了什么](#每张卡上放了什么)）。要查看单机内部和上架位置，可打开[42U 示例机柜 3D 视图](#/hardware?level=0)、[A2 主板与八卡载板](#/hardware?level=2)或用[交互式部署算账台](#/tools?tab=calculator)试算容量。本节是全案部署前提的统一入口，后续各页的每卡容量与通信量都以此为准；完整参数对照见页末[怎么开](#怎么开)。
 
 ### 这套部署长什么样
 
@@ -421,9 +421,9 @@ file: glm-two-node-startup
 | [分册一：稀疏 MLA、KDA 与 Indexer](glm-5-3-flash-attention-and-dsa.md) | 34 层 KDA + 11+1 层稀疏 MLA、四合一压池与 133K 访存账 | — |
 | [分册二：mHC、SwiGLU、MoE 与 W8A8](glm-5-3-flash-mhc-and-moe.md) | 四路残差、288 选 8 专家路由与两版 W8A8 按层精度账本 | [交互式部署算账台](#/tools?tab=calculator) |
 | [分册三：双池 KV 状态与 MTP 验稿](glm-5-3-flash-kv-and-mtp.md) | 640 逻辑块对齐、15 块首步借用与 MTP 1+3 验稿回退 | [交互式部署算账台](#/tools?tab=calculator) |
-| [分册四：双机 TP8/DP2/EP16 与通信](glm-5-3-flash-parallel-comm.md) | 三大 HCCL 通信域、218 同步边界与 128 门槛 MC2 跃升 | [8 卡主板与 HCCS 互联](#/hardware?level=2) |
-| [分册五：PD 分离、卸载与外部缓存](glm-5-3-flash-pd-and-offload.md) | 硬拆 1P1D 退回 EP8、五组状态交接、分级卸载与 KV Pool | [双机 42U 机柜 3D 透视](#/hardware?level=0) |
-| [分册六：昇腾接线、运行器与图编译](glm-5-3-flash-ascend-runtime.md) | 19 进程 Patch、双试跑显存三扣减与 7 档 ACLGraph 录图 | [8 卡主板与 HCCS 互联](#/hardware?level=2) |
+| [分册四：双机 TP8/DP2/EP16 与通信](glm-5-3-flash-parallel-comm.md) | 三大 HCCL 通信域、218 同步边界与 128 门槛 MC2 跃升 | [A2 主板与八卡载板](#/hardware?level=2) |
+| [分册五：PD 分离、卸载与外部缓存](glm-5-3-flash-pd-and-offload.md) | 硬拆 1P1D 退回 EP8、五组状态交接、分级卸载与 KV Pool | [42U 示例机柜 3D 视图](#/hardware?level=0) |
+| [分册六：昇腾接线、运行器与图编译](glm-5-3-flash-ascend-runtime.md) | 19 进程 Patch、双试跑显存三扣减与 7 档 ACLGraph 录图 | [A2 主板与八卡载板](#/hardware?level=2) |
 
 ## 活跃食谱增量对照：v0.30.0 与 main 变了什么
 

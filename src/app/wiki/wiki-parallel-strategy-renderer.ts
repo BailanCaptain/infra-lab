@@ -111,6 +111,10 @@ export type StrategyContent = {
 };
 
 const v = (x: number, y: number, z = 0) => new T.Vector3(x, y, z);
+// Project the three rows above each EP tray in the same plane. A chip-local offset
+// would shift the card numbers into the server or expert row as the camera tilts.
+const epHeaderY = { server: 5.87, card: 5.33, expert: 4.78 };
+export const epHeaderPoint = (x: number, row: keyof typeof epHeaderY) => v(x, epHeaderY[row], 0.35);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const SUB = "₀₁₂₃";
@@ -294,7 +298,7 @@ function tensorParallel(kit: StrategyKit): StrategyContent {
       focusRow: -1,
     }),
   );
-  const xTitle = label("输入 X · 4 行 × 8 输入通道", kit.root, v(X0.x, X0.y + 1.48, 0.4), "name");
+  const xTitle = label("输入 X · 4 行 × 8 输入通道", kit.root, v(X0.x, X0.y + 1.8, 0.4), "name");
   const wTitle = label("权重 W · 8 输入通道 × 4 输出通道", kit.root, v(W0.x, W0.y + 2.75, 0.4), "name");
   const xAxis = label("8 个输入通道 →", kit.root, v(X0.x, X0.y - 1.48, 0.4), "note");
   const xCuts = [0, 1, 2].map(() => dashed(initMono.focus));
@@ -541,6 +545,10 @@ function tensorParallel(kit: StrategyKit): StrategyContent {
       });
       extract.visible = p1;
       if (p1) {
+        // The miniatures retain their IDs throughout the move. Place the full captions
+        // with the multiplication signs once the expanded copies reach the work area.
+        bigX.title.style.visibility = m.expand === 1 ? "" : "hidden";
+        bigW.title.style.visibility = bigX.title.style.visibility;
         kit.connect(extract, [
           ports[0]!,
           v(-6.35, ports[0]!.y, 0.9),
@@ -616,9 +624,9 @@ function dataParallel(kit: StrategyKit): StrategyContent {
     return base.clone().add(v(reqIdx === 0 ? -0.95 : 0.95, 0, 0));
   };
   const workHomeFor = (reqIdx: 0 | 1) => {
-    const g = assignOf(reqIdx).groupId;
-    if (!isSameGroup()) return v(g === 0 ? -3.65 : 3.65, -3.55, 0.5);
-    return v(reqIdx === 0 ? -3.65 : 3.65, -3.55, 0.5);
+    // Keep one row below the two matrices for the replies and their delivery paths.
+    const column = isSameGroup() ? reqIdx : assignOf(reqIdx).groupId;
+    return v(column === 0 ? -3.65 : 3.65, -2.05, 0.5);
   };
 
   const cubeColor = new T.Color();
@@ -699,7 +707,7 @@ function dataParallel(kit: StrategyKit): StrategyContent {
   );
   const replyFrom = (reqIdx: 0 | 1) => {
     const wh = workHomeFor(reqIdx);
-    return v(wh.x + (reqIdx ? -2.25 : 2.25), wh.y - 0.75, 0.6);
+    return v(wh.x, wh.y - 2.46, 0.6);
   };
   // Phase 0: one dense copy and one expert set below the boards → copy → cut → land.
   const { fly, sync: syncPayloadBounds } = payloadFlight(kit);
@@ -953,7 +961,8 @@ function expertParallel(kit: StrategyKit): StrategyContent {
   const label = flagged(kit);
   const { show, move, solid, dashed, operator, travel } = shared(kit);
   kit.boardCenters.forEach((x, b) => {
-    label(`服务器${b} · 卡${b * 8}–${b * 8 + 7}`, kit.root, v(x * 0.86, 5.95, 0.25), "name");
+    const centerX = kit.hardwareGroup.localToWorld(v(x, 0)).x;
+    label(`服务器${b} · 卡${b * 8}–${b * 8 + 7}`, kit.root, epHeaderPoint(centerX, "server"), "name");
   });
   const above = (card: number, dx = 0) => ports[card]!.clone().add(v(dx, 0.42, 0.2));
   const slotX = (expert: number) => (expert % 18 === 1 ? 0.3 : -0.3);
@@ -966,11 +975,13 @@ function expertParallel(kit: StrategyKit): StrategyContent {
   });
   const L0 = v(1.45, -2.75, 0.5);
   const routerProjOp = operator("→ router →", v(-1.6, -2.75, 0.5));
+  // Signed decimal scores need more space than the single-digit input cells.
+  const logitWidth = 2.4;
   const logitsGrid = grid("每卡先算 router logits · [4,288] FP32", L0, weightRole, {
     role: weightRole,
     rows: 4,
     cols: 3,
-    wide: 1.5,
+    wide: logitWidth,
     rowNames: [],
     axis: "288 位专家打分（示意前 3 项）→",
     focusRow: 0,
@@ -986,7 +997,7 @@ function expertParallel(kit: StrategyKit): StrategyContent {
       role: weightRole,
       rows: 1,
       cols: 3,
-      wide: 1.5,
+      wide: logitWidth,
       rowNames: [],
       axis: false,
       focusRow: 0,
@@ -1018,16 +1029,17 @@ function expertParallel(kit: StrategyKit): StrategyContent {
   const biasContrastNote = label(
     "偏置只改排序：如 E2(0.69−0.35=0.34) 落选，E252(0.40+0.18=0.58) 入选，权重仍按 0.40 算",
     kit.root,
-    v(3.6, -4.85, 0.5),
+    v(3.9, -4.55, 0.5),
     "note",
   );
+  biasContrastNote.style.maxWidth = "min(40%, 30em)";
   const marks = EP_EXPERTS.map((e, i) => {
     const firstOnCard = EP_EXPERTS.findIndex((other) => other.rank === e.rank) === i;
     const isLower = e.rank % 8 >= 4;
     const isRemote = e.rank >= 8;
     const point = above(e.rank, slotX(e.expert)).add(v(0, -0.62, 0));
     const mark = kit.socket(kit.root, point, 1, 0.32);
-    const tagPoint = isLower ? v(ports[e.rank]!.x, 1.56, 0.35) : v(ports[e.rank]!.x, 4.78, 0.35);
+    const tagPoint = isLower ? v(ports[e.rank]!.x, 1.56, 0.35) : epHeaderPoint(ports[e.rank]!.x, "expert");
     const tag = label(
       EP_EXPERTS.filter((other) => other.rank === e.rank)
         .map((other) => `E${other.expert}`)
@@ -1042,7 +1054,7 @@ function expertParallel(kit: StrategyKit): StrategyContent {
       const cardEdge = isLower
         ? v(ports[e.rank]!.x, 2.34, 0.25)
         : ports[e.rank]!.clone().add(v(0, 0.04, 0.2));
-      const pillEdge = isLower ? v(ports[e.rank]!.x, 1.82, 0.35) : v(ports[e.rank]!.x, 4.54, 0.35);
+      const pillEdge = tagPoint.clone().add(v(0, isLower ? 0.26 : -0.24));
       kit.connect(stem, [pillEdge, cardEdge]);
     }
     return { mark, tag, stem, firstOnCard, rank: e.rank };
@@ -1205,12 +1217,7 @@ function expertParallel(kit: StrategyKit): StrategyContent {
     axis: false,
     focusRow: -1,
   });
-  const padTailNote = label(
-    "尾部 4 行补位（卡4–7）· 裁剪丢弃",
-    kit.root,
-    v(gatheredX, padY - 1.32, 0.5),
-    "note",
-  );
+  const padTailNote = label("尾部 4 行补位（卡4–7）· 裁剪丢弃", gatheredPad.group, v(0, -1.36, 0), "note");
   const cropLine = dashed(lineWeight);
   const sharedOut = grid("共享专家 [4,4] · TP8 All-Reduce", v(sharedX, finalY, 0.5), sharedRole, {
     role: sharedRole,
@@ -1226,7 +1233,7 @@ function expertParallel(kit: StrategyKit): StrategyContent {
     role: sharedRole,
     rows: 1,
     cols: 4,
-    wide: 1.6,
+    wide: 2.2,
     rowNames: [],
     axis: false,
     focusRow: -1,
@@ -1234,13 +1241,13 @@ function expertParallel(kit: StrategyKit): StrategyContent {
   const sharedPartialRoute = solid(lineResult);
   const sharedPartialPath = epTransferPath(
     v((ports[0]!.x + ports[3]!.x) / 2, -0.18, 0.45),
-    v(sharedX, finalY, 0.5),
-    0.25,
+    v(sharedX, finalY + 0.72, 0.5),
+    sharedX,
   );
   const sharedReduceNote = label(
     "TP8 All-Reduce · 合齐 8 卡共享部分和",
     kit.root,
-    v(sharedX, -0.55, 0.5),
+    v(3.65, -0.55, 0.5),
     "note",
   );
   const output = grid("本层 MoE 输出 [4,4]", v(outputX, finalY, 0.5), resultRole, {
@@ -1296,6 +1303,7 @@ function expertParallel(kit: StrategyKit): StrategyContent {
   const returnRoutes = Array.from({ length: 8 }, () => solid(lineResult));
   const retained = label("DP0 · 卡0–7 每卡均保留完整 [4,4] 输出", kit.root, v(-3.5, 0.15, 0.5), "name");
   const blankRow = ["", "", "", ""];
+  const sharedWithEmptyFirstRow = [blankRow, ...EP_SHARED.slice(1)];
   const padRow = ["—", "—", "—", "—"];
   const { fly, sync: syncPayloadBounds } = payloadFlight(kit);
   const brickPitchX = 0.2,
@@ -1527,7 +1535,8 @@ function expertParallel(kit: StrategyKit): StrategyContent {
       logitsCuts.forEach((c, i) => {
         c.visible = m.phase === 1 && m.split > 0 && m.split < 0.4;
         const y = L0.y + (1 - i) * 0.5;
-        kit.connect(c, [v(L0.x - 1.2, y, 0.8), v(L0.x + 1.2, y, 0.8)]);
+        const extent = (logitsGrid.cols * logitsGrid.pitch) / 2 + 0.25;
+        kit.connect(c, [v(L0.x - extent, y, 0.8), v(L0.x + extent, y, 0.8)]);
       });
       rowsOut.forEach((t, r) => {
         show(t, (m.phase === 1 && m.split > 0) || (m.phase >= 2 && m.phase <= 5));
@@ -1792,9 +1801,10 @@ function expertParallel(kit: StrategyKit): StrategyContent {
       travel(sharedPartials, sharedPartialRoute, sharedPartialPath, m.shared, 0.55, 1);
       paintGrid(sharedPartials, [EP_SHARED[0]!], sharedRole, 1, 1, -1);
       show(sharedOut, sharedActive && m.shared > 0.35);
-      sharedOut.title.textContent =
-        m.shared < 1 ? "共享专家 · TP8 All-Reduce 合齐中…" : "共享专家 [4,4] · TP8 All-Reduce";
-      paintGrid(sharedOut, EP_SHARED, sharedRole, clamp01((m.shared - 0.35) / 0.65), 1, -1);
+      // Row 0 is carried from the hardware. Keep its destination empty until it lands.
+      sharedOut.title.textContent = m.shared === 1 ? "共享专家 [4,4] · TP8 All-Reduce" : "";
+      const sharedRows = m.shared === 1 ? EP_SHARED : sharedWithEmptyFirstRow;
+      paintGrid(sharedOut, sharedRows, sharedRole, clamp01((m.shared - 0.35) / 0.65), 1, -1);
       show(output, p5 && m.add > 0);
       paintGrid(output, EP_OUTPUT, resultRole, m.add, 1, 0);
       setOn(finalOps[0]!, !!(p5 && m.shared === 1));

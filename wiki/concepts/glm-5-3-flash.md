@@ -407,7 +407,7 @@ file: glm-5-3-flash-fig-param-budget
 
 ### GLM-5.3-Flash 六卷专题分册与交互入口
 
-本页和姊妹页[我们的部署](glm-5-3-flash-two-node.md)立住全案总图，其余六卷分册按机制深挖双机 16 卡全账本；想在 3D 硬件上直观对照双机布局或手算显存，可直接跳入[双机 42U 机柜 3D 透视](#/hardware?level=0)、[8 卡服务器主板与 HCCS 互联](#/hardware?level=2)与[交互式部署算账台](#/tools?tab=calculator)。
+本页和姊妹页[我们的部署](glm-5-3-flash-two-node.md)立住全案总图，其余六卷分册按机制深挖双机 16 卡全账本；对照单机布局、上架位置或测算显存，可打开[42U 示例机柜 3D 视图](#/hardware?level=0)、[A2 主板与八卡载板](#/hardware?level=2)与[交互式部署算账台](#/tools?tab=calculator)。
 
 | 专题分册 | 核心内容与承接账本 | 适用场景 |
 | --- | --- | --- |

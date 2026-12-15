@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Matrix4, Quaternion, Vector3 } from "three";
 import { expect, it } from "vitest";
 import {
   decodeGlbPrimitive,
@@ -9,6 +10,7 @@ import {
   type NodeDracoModule,
   parseGlbChunks,
 } from "./testing/glbNodeDecoder";
+import { islands } from "./testing/hardwareGeometry";
 
 it("已彻底清剿重复 Three.js、重复字体包与 manifest，全站唯一共享 three 且零 iframe 外壳", () => {
   const pubRoot = "public/experiences";
@@ -95,10 +97,11 @@ it("三维模型直接启用精修定稿，对齐 MTP 末列输入、MLA 低秩�
   expect(kvStep.merged).not.toContain("省 64 倍显存");
 });
 
-it("全部九套硬件三维 GLB 资产完整保留，具备合法二进制头与分层语义节点", () => {
+it("全部十套硬件三维 GLB 资产完整保留，具备合法二进制头与分层语义节点", () => {
   const root = "public/experiences";
   const expected: [string, string, number][] = [
     ["whole/assets/cabinet-42u.glb", "rack", 1],
+    ["whole/assets/cabinet-48u.glb", "rack", 1],
     ["whole/assets/atlas-800t-a2.glb", "npu", 8],
     ["whole/assets/atlas-800i-a3.glb", "npu", 8],
     ["whole/assets/atlas-800-3000.glb", "npu", 4],
@@ -136,118 +139,85 @@ it("全部九套硬件三维 GLB 资产完整保留，具备合法二进制头�
 it("所有整机风扇墙笼架采用镂空蜂巢框架，不以实心平板遮挡或共面闪烁扇叶孔径", async () => {
   const root = "public/experiences";
   const draco = await getNodeDracoModule();
-  const serverGlbs: [string, [number, number][]][] = [
-    [
-      "whole/assets/atlas-800t-a2.glb",
-      [
-        [-1.32, 0.34],
-        [0.44, 0.94],
-      ],
-    ],
-    [
-      "whole/assets/atlas-800i-a3.glb",
-      [
-        [-1.48, 2.85],
-        [0, 2.85],
-        [0, 1.05],
-      ],
-    ],
-    [
-      "whole/assets/atlas-800-3000.glb",
-      [
-        [-1.42, 0.33],
-        [0.47, 0.33],
-      ],
-    ],
-    [
-      "whole/assets/ascend-950dt.glb",
-      [
-        [-1.32, 0.34],
-        [0.44, 0.94],
-      ],
-    ],
-    [
-      "whole/assets/dgx-h100.glb",
-      [
-        [-1.34, 0.38],
-        [0.45, 1.9],
-      ],
-    ],
-    [
-      "whole/assets/dgx-b200.glb",
-      [
-        [-1.48, 0.98],
-        [0, 2.82],
-      ],
-    ],
-    [
-      "whole/assets/gb200-nvl72.glb",
-      [
-        [-1.05, 0.18],
-        [0.35, 0.18],
-      ],
-    ],
-    [
-      "whole/assets/h100-nvl-pcie.glb",
-      [
-        [-1.32, 0.34],
-        [0.44, 0.94],
-      ],
-    ],
-  ];
-
-  for (const [relPath, fanCenters] of serverGlbs) {
+  const serverGlbs = readdirSync(join(root, "whole/assets")).filter(
+    (name) => name.endsWith(".glb") && !name.startsWith("cabinet-"),
+  );
+  expect(serverGlbs).toHaveLength(8);
+  for (const name of serverGlbs) {
+    const relPath = join("whole/assets", name);
     const buf = readFileSync(join(root, relPath));
     const { json: gltf, bin } = parseGlbChunks(buf);
-    const fansNode = gltf.nodes?.find((n) => n.extras?.kind === "fans");
-    expect(fansNode, `${relPath} fans node`).toBeDefined();
-
-    // Inspect Silver / warm satin cage frame mesh inside fans node
-    for (const childIdx of fansNode!.children ?? []) {
-      const child = gltf.nodes?.[childIdx];
-      if (!child || child.mesh === undefined) continue;
-      for (const prim of gltf.meshes?.[child.mesh]?.primitives ?? []) {
-        if (prim.material === undefined || gltf.materials?.[prim.material]?.name !== "Silver / warm satin") {
-          continue;
-        }
-        const { positions, indices } = decodeGlbPrimitive(draco, gltf, bin, prim);
-
-        // Check if any large silver slab spans > 0.25 width across a fan bore center (fx, fy)
-        for (const [fx, fy] of fanCenters) {
-          let slabHits = 0;
-          for (let t = 0; t < indices.length; t += 3) {
-            const ia = indices[t]! * 3;
-            const ib = indices[t + 1]! * 3;
-            const ic = indices[t + 2]! * 3;
-            const ax = positions[ia]!;
-            const ay = positions[ia + 1]!;
-            const bx = positions[ib]!;
-            const by = positions[ib + 1]!;
-            const cx = positions[ic]!;
-            const cy = positions[ic + 1]!;
-            const spanX = Math.max(ax, bx, cx) - Math.min(ax, bx, cx);
-            const spanY = Math.max(ay, by, cy) - Math.min(ay, by, cy);
-            // Ignore thin 0.012mm finger-guard wires; detect solid wall slabs covering the bore!
-            if (spanX < 0.05 || spanY < 0.05) continue;
-            const d1 = (fx - bx) * (ay - by) - (ax - bx) * (fy - by);
-            const d2 = (fx - cx) * (by - cy) - (bx - cx) * (fy - cy);
-            const d3 = (fx - ax) * (cy - ay) - (cx - ax) * (fy - ay);
-            const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
-            const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
-            if (!(hasNeg && hasPos)) slabHits++;
+    const walls = gltf.nodes!.filter((n) => n.extras?.kind === "fans");
+    expect(walls.length, relPath).toBeGreaterThan(0);
+    for (const fansNode of walls) {
+      // Decode every fan hub in local coordinates, including the three separate
+      // drawer banks in A3. Fixed probe locations may no longer hit a fan.
+      const rotors = (fansNode.children ?? []).flatMap((i) => {
+        const mesh = gltf.nodes![i]!.mesh;
+        return mesh === undefined
+          ? []
+          : gltf.meshes![mesh]!.primitives.flatMap((p) => {
+              if (gltf.materials![p.material!]!.name !== "Lid / sage grey") return [];
+              const { positions, indices } = decodeGlbPrimitive(draco, gltf, bin, p);
+              return islands(positions, indices, new Matrix4());
+            });
+      });
+      const maxDepth = Math.max(...rotors.map((p) => p.size.z));
+      const fanCenters = rotors
+        .filter((p) => maxDepth - p.size.z < 0.001)
+        .map((p) => [p.center.x, p.center.y]);
+      expect(fanCenters.length, relPath).toBeGreaterThan(0);
+      // Inspect Silver / warm satin cage frame mesh inside fans node
+      for (const childIdx of fansNode!.children ?? []) {
+        const child = gltf.nodes?.[childIdx];
+        if (!child || child.mesh === undefined) continue;
+        for (const prim of gltf.meshes?.[child.mesh]?.primitives ?? []) {
+          if (
+            prim.material === undefined ||
+            gltf.materials?.[prim.material]?.name !== "Silver / warm satin"
+          ) {
+            continue;
           }
-          expect(slabHits, `${relPath} fan bore (${fx}, ${fy}) occluded by solid silver slab`).toBe(0);
+          const { positions, indices } = decodeGlbPrimitive(draco, gltf, bin, prim);
+
+          // Check if any large silver slab spans > 0.25 width across a fan bore center (fx, fy)
+          for (const [fx, fy] of fanCenters) {
+            let slabHits = 0;
+            for (let t = 0; t < indices.length; t += 3) {
+              const ia = indices[t]! * 3;
+              const ib = indices[t + 1]! * 3;
+              const ic = indices[t + 2]! * 3;
+              const ax = positions[ia]!;
+              const ay = positions[ia + 1]!;
+              const bx = positions[ib]!;
+              const by = positions[ib + 1]!;
+              const cx = positions[ic]!;
+              const cy = positions[ic + 1]!;
+              const spanX = Math.max(ax, bx, cx) - Math.min(ax, bx, cx);
+              const spanY = Math.max(ay, by, cy) - Math.min(ay, by, cy);
+              // Ignore thin 0.012-unit finger-guard wires; detect solid wall slabs covering the bore!
+              if (spanX < 0.05 || spanY < 0.05) continue;
+              const d1 = (fx - bx) * (ay - by) - (ax - bx) * (fy - by);
+              const d2 = (fx - cx) * (by - cy) - (bx - cx) * (fy - cy);
+              const d3 = (fx - ax) * (cy - ay) - (cx - ax) * (fy - ay);
+              const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+              const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+              if (!(hasNeg && hasPos)) slabHits++;
+            }
+            expect(slabHits, `${relPath} fan bore (${fx}, ${fy}) occluded by solid silver slab`).toBe(0);
+          }
         }
       }
     }
   }
 });
 
-it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、机箱壁卡死或异材质共面闪烁", async () => {
+it("十套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、机箱壁卡死或异材质共面闪烁", async () => {
   const root = "public/experiences/whole/assets";
   const draco = await getNodeDracoModule();
   const files = [
     "cabinet-42u.glb",
+    "cabinet-48u.glb",
     "atlas-800t-a2.glb",
     "atlas-800i-a3.glb",
     "atlas-800-3000.glb",
@@ -275,30 +245,34 @@ it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
   ): MeshWorldItem[] {
     const items: MeshWorldItem[] = [];
 
-    function visit(nodeIdx: number, ox: number, oy: number, oz: number, prefix: string) {
+    function visit(nodeIdx: number, parent: Matrix4, prefix: string) {
       const n = gltf.nodes?.[nodeIdx];
       if (!n) return;
-      const ex = (n.extras ?? {}) as { kind?: string; explodeZ?: number; explodeY?: number };
-      if (mode === "exploded" && ex.kind === "lid") return;
-      const tx = ox + (n.translation?.[0] ?? 0);
-      let ty = oy + (n.translation?.[1] ?? 0);
-      let tz = oz + (n.translation?.[2] ?? 0);
-      if (mode === "exploded" && ex.kind) {
-        ty += (ex.explodeZ ?? 0) * spread;
-        tz -= (ex.explodeY ?? 0) * spread;
-      }
+      if (mode === "exploded" && n.extras?.kind === "lid") return;
+      const travel = n.extras?.travel as number[] | undefined;
+      const offset = new Vector3(...(n.translation ?? [0, 0, 0]));
+      if (mode === "exploded" && travel) offset.addScaledVector(new Vector3(...travel), spread);
+      const world = parent
+        .clone()
+        .multiply(
+          new Matrix4().compose(
+            offset,
+            new Quaternion(...(n.rotation ?? [0, 0, 0, 1])),
+            new Vector3(1, 1, 1),
+          ),
+        );
       const curPath =
         n.mesh !== undefined ? prefix : prefix ? `${prefix}/${n.name ?? nodeIdx}` : `${n.name ?? nodeIdx}`;
       if (n.mesh !== undefined) {
         for (const prim of gltf.meshes?.[n.mesh]?.primitives ?? []) {
           const decoded = decodeGlbPrimitive(dracoMod, gltf, bin, prim);
           const pos = new Float32Array(decoded.positions.length);
+          const nrm = new Float32Array(decoded.positions.length);
+          const p = new Vector3();
           for (let v = 0; v < decoded.positions.length; v += 3) {
-            pos[v] = decoded.positions[v]! + tx;
-            pos[v + 1] = decoded.positions[v + 1]! + ty;
-            pos[v + 2] = decoded.positions[v + 2]! + tz;
+            p.fromArray(decoded.positions, v).applyMatrix4(world).toArray(pos, v);
+            if (decoded.normals) p.fromArray(decoded.normals, v).transformDirection(world).toArray(nrm, v);
           }
-          const nrm = decoded.normals ?? new Float32Array(decoded.positions.length);
           items.push({
             nodePath: curPath,
             mat:
@@ -311,10 +285,10 @@ it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
           });
         }
       }
-      for (const ch of n.children ?? []) visit(ch, tx, ty, tz, curPath);
+      for (const ch of n.children ?? []) visit(ch, world, curPath);
     }
 
-    for (const r of gltf.scenes?.[0]?.nodes ?? []) visit(r, 0, 0, 0, "");
+    for (const r of gltf.scenes?.[0]?.nodes ?? []) visit(r, new Matrix4(), "");
     return items;
   }
 
@@ -447,7 +421,7 @@ it("九套硬件 GLB 在闭合与展开态（65% / 100%）无子部件穿模、�
     const closedZf = findCoplanarZFighting(loadWorldItems(draco, bin, gltf, "closed"));
     for (const h of closedZf) allFailures.push(`${file} [closed] ${h}`);
 
-    if (file !== "cabinet-42u.glb") {
+    if (!file.startsWith("cabinet-")) {
       const items100 = loadWorldItems(draco, bin, gltf, "exploded", 1.0);
       for (const h of findCoplanarZFighting(items100)) {
         if (!closedZf.includes(h)) allFailures.push(`${file} [exploded-100%] ${h}`);
@@ -516,19 +490,22 @@ it("三维矿物色盘与二维架构令牌 1:1 对齐，激活/权重保持严�
   expect(playJs).toContain("wName: p0.X.t.name, xName: p0.W.t.name");
 });
 
-it("全套八款硬件演示的延伸阅读 Wiki 路由均真实存在，杜绝 404 断链", () => {
-  const viewerJs = readFileSync("experiences/hardware/viewer.js", "utf8");
+it("全套八款硬件演示的延伸阅读 Wiki 路由均真实存在，杜绝 404 断链", async () => {
+  const { MODELS } = await import(pathToFileURL(resolve("experiences/hardware/model-catalog.js")).href);
   const wikiFiles = readdirSync("wiki", { recursive: true })
     .map((p) => String(p).replace(/\\/g, "/"))
     .filter((p) => p.endsWith(".md") && !p.startsWith("_drafts/") && !p.startsWith("raw/"));
   const validSlugs = new Set(wikiFiles.map((p) => p.split("/").pop()!.replace(/\.md$/, "")));
 
-  const wikiBlocks = [...viewerJs.matchAll(/wiki:\s*\[([^\n]+)\]/g)];
-  expect(wikiBlocks.length).toBe(8);
+  const models = Object.keys(MODELS);
+  expect(models).toHaveLength(8);
   const missing: string[] = [];
-  for (const [, inner] of wikiBlocks) {
-    for (const [, slug] of inner!.matchAll(/\[\s*'([^']+)'\s*,/g)) {
-      if (!validSlugs.has(slug!)) missing.push(slug!);
+  for (const model of models) {
+    const links = MODELS[model].wiki;
+    expect(links.length).toBeGreaterThan(0);
+    for (const [slug, title] of links) {
+      expect(title?.trim().length).toBeGreaterThan(0);
+      if (!validSlugs.has(slug)) missing.push(`${model}/${slug}`);
     }
   }
   expect(missing).toEqual([]);

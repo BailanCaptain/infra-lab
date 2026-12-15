@@ -10582,6 +10582,9 @@
         "https://www.hiascend.com/developer/techArticles/20251203-5",
         "https://e.huawei.com/cn/documents/products/computing/b0b253c4d5da4e05ba80a39e3dc65fd2",
         "https://e.huawei.com/cn/products/computing/ascend/atlas-800t-a2",
+        "https://e.huawei.com/cn/products/computing/ascend/atlas-800i-a3",
+        "https://e.huawei.com/cn/products/computing/ascend/atlas-800-inference-3000",
+        "https://e.huawei.com/cn/products/computing/ascend/atlas-300i-duo",
         "vllm-ascend@c09d3e20:docs/source/getting_started/installation/supported_hardware.inc.md#L1-L6",
         "vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/ascend_image/atlas-a3.inc.md#L26-L55",
         "vllm-ascend@c09d3e20:docs/source/getting_started/quick_start/online/qwen3-0.6b-310p.inc.md#L1-L18",
@@ -10629,7 +10632,7 @@
       ],
       "related": [],
       "contradicts": [],
-      "updated": "2026-12-12",
+      "updated": "2026-12-15",
       "file": "concepts/hardware-devices.md",
       "backlinks": [
         {
