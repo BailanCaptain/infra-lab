@@ -5,8 +5,6 @@
  * - 严格对齐 docs/DESIGN.md Porcelain / Basalt 双主题语义色
  */
 export function registerCampusProps(PJ) {
-var FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
-
   function isoPt(cx, cy, u, v, z) {
     return {
       x: cx + (u - v),
@@ -36,7 +34,7 @@ var FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
 
   // 标准 2:1 等距长方体：u 沿东南(+1,+0.5)，v 沿西南(-1,+0.5)，z 垂直向上
   function drawPrism(ctx, cx, cy, u0, u1, v0, v1, z0, z1, cTop, cLeft, cRight, cStroke, lw) {
-    var lineW = lw || 1.05;
+    var lineW = Math.max(1.6, lw || 0);
     var pLeft = [
       isoPt(cx, cy, u0, v1, z1),
       isoPt(cx, cy, u1, v1, z1),
@@ -59,6 +57,19 @@ var FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
     fillStrokePoly(ctx, pLeft, cLeft, cStroke, lineW);
     fillStrokePoly(ctx, pRight, cRight, cStroke, lineW);
     fillStrokePoly(ctx, pTop, cTop, cStroke, lineW);
+    // Side vents and a narrow lit rim on the taller cabinets.
+    if (z1 - z0 > 26 && v1 - v0 >= 10) {
+      ctx.strokeStyle = cTop;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (var h = z0 + 5; h < z1 - 4; h += 6) {
+        var a = isoPt(cx, cy, u1, v0 + 2, h);
+        var b = isoPt(cx, cy, u1, v1 - 3, h);
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke();
+    }
   }
 
   // 接地柔影（2:1 等距菱形投影）
@@ -70,9 +81,38 @@ var FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
       isoPt(cx, cy, u0 - 4, v1 + 6, 0)
     ];
     ctx.save();
-    poly(ctx, pts);
     ctx.fillStyle = "rgba(10, 14, 22, " + (alpha || 0.16) + ")";
+    poly(ctx, pts);
     ctx.fill();
+    ctx.translate(10, 4);
+    ctx.globalAlpha = 0.65;
+    poly(ctx, pts);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Rear monitors sit behind the moving hardware on the mezzanine.
+  function drawMonitor(ctx, x, y, P, t, act, lit) {
+    drawPrism(ctx, x, y, -52, 44, -38, -22, 0, 38, P.woodTop, P.woodEdge, P.woodUnder, P.outline);
+    drawPrism(ctx, x, y, -54, 46, -40, -20, 36, 42, P.woodTop, P.woodAlt, P.woodEdge, P.outline);
+    drawPrism(ctx, x, y, -44, 22, -36, -24, 42, 88, P.tealLight, P.tealFrame, P.tealDark, P.rackR);
+    ctx.save();
+    ctx.transform(1, .5, 0, 1, x + 24, y - 12);
+    ctx.fillStyle = P.rackR;
+    ctx.fillRect(-40, -84, 58, 38);
+    ctx.fillStyle = lit ? "#86ffdf" : [P.semGlow.token, P.semGlow.hccl, P.semGlow.kv][act - 1];
+    for (let i = 0; i < 7; i++) {
+      const h = 5 + Math.floor(20 * (1 + Math.sin(i * 1.2 + t * 3)) / 2);
+      if (act === 1) ctx.fillRect(-35, -81 + i * 5, 14 + h, 2);
+      else ctx.fillRect(-35 + i * 7, -51 - h, 5, act === 2 ? 5 : h);
+    }
+    if (lit) {
+      const glow = ctx.createRadialGradient(-10, -65, 0, -10, -65, 64);
+      glow.addColorStop(0, "#75ffd18c");
+      glow.addColorStop(1, "#75ffd100");
+      ctx.fillStyle = glow;
+      ctx.fillRect(-74, -129, 128, 128);
+    }
     ctx.restore();
   }
 
@@ -507,46 +547,6 @@ var FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
     drawPrism(ctx, x, y, -11, 11, -11, 11, 44, kvTop, P.semGlow.kv, P.sem.kv, "#233B96", P.outline);
     drawPrism(ctx, x, y, -13, 13, -13, 13, 64, 68, P.sem.alert, "#B83214", "#8A220A", P.outline);
 
-    var topPt = isoPt(x, y, 0, 0, 91);
-    var capPt = isoPt(x, y, 0, 0, 72);
-    var labelText = "60.96 GiB";
-    ctx.font = "700 11px " + FONT_MONO;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    var badgeW = Math.ceil(ctx.measureText(labelText).width + 18);
-    var badgeH = 18;
-    var bx = topPt.x - badgeW * 0.5;
-    var by = topPt.y - badgeH * 0.5;
-
-    ctx.strokeStyle = P.sem.alert;
-    ctx.globalAlpha = 0.72;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.moveTo(topPt.x, by + badgeH);
-    ctx.lineTo(capPt.x, capPt.y);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-
-    ctx.shadowColor = P.pillShadow;
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetY = 1;
-    ctx.fillStyle = P.pillBg;
-    ctx.strokeStyle = P.sem.alert;
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(bx, by, badgeW, badgeH, 6);
-    else ctx.rect(bx, by, badgeW, badgeH);
-    ctx.fill();
-    ctx.shadowBlur = 0;
-    ctx.stroke();
-
-    ctx.fillStyle = P.sem.alert;
-    ctx.beginPath();
-    ctx.arc(bx + 7, topPt.y, 2.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.fillStyle = P.ink;
-    ctx.fillText(labelText, topPt.x + 3.5, topPt.y + 0.5);
     ctx.restore();
   }
 
@@ -600,7 +600,7 @@ var FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
   // --------------------------------------------------------------------------
   // 室内中庭绿植花坛（纯原生 2:1 等距立体结构，严禁出现纸质书本！）
   // --------------------------------------------------------------------------
-  function drawAtriumTreePlanter(ctx, x, y, P) {
+  function drawAtriumTreePlanter(ctx, x, y, P, tree) {
     ctx.save();
     // 接地投影
     ctx.fillStyle = "rgba(10, 14, 22, " + (P.shadowAlpha || 0.16) + ")";
@@ -634,48 +634,14 @@ var FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
     ctx.ellipse(x, y - 7, 21, 10.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 树干
-    ctx.fillStyle = P.trunk;
-    ctx.strokeStyle = P.outline;
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.moveTo(x - 6, y - 8);
-    ctx.lineTo(x - 4, y - 48);
-    ctx.lineTo(x + 4, y - 48);
-    ctx.lineTo(x + 6, y - 8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // 层次分明的绿植树冠球簇
-    var puffs = [
-      { dx: -18, dy: -58, r: 19, col: P.leafDark },
-      { dx: 18,  dy: -56, r: 18, col: P.leafDark },
-      { dx: 0,   dy: -48, r: 20, col: P.leafMid },
-      { dx: -14, dy: -70, r: 18, col: P.leafMid },
-      { dx: 14,  dy: -68, r: 17, col: P.leafMid },
-      { dx: 0,   dy: -78, r: 21, col: P.leafLight },
-      { dx: -8,  dy: -84, r: 14, col: P.leafHi }
-    ];
-    for (var i = 0; i < puffs.length; i++) {
-      var pf = puffs[i];
-      ctx.fillStyle = pf.col;
-      ctx.beginPath();
-      ctx.arc(x + pf.dx, y + pf.dy, pf.r, 0, Math.PI * 2);
-      ctx.fill();
-      if (i < 6) {
-        ctx.strokeStyle = P.leafStroke;
-        ctx.lineWidth = 1.0;
-        ctx.stroke();
-      }
-    }
+    ctx.drawImage(tree, x - 72, y - 156, 144, 180);
     ctx.restore();
   }
 
   // --------------------------------------------------------------------------
   // 室外重型算力设施（800kW CDU 液冷机组 / HVDC 48V 供电舱 / 庭院灌木）
   // --------------------------------------------------------------------------
-  function drawExteriorCduChiller(ctx, x, y, P) {
+  function drawExteriorCduChiller(ctx, x, y, P, t) {
     ctx.save();
     drawIsoShadow(ctx, x, y, -34, 34, -20, 20, P.shadowAlpha);
     drawPrism(ctx, x, y, -32, 32, -18, 18, 0, 34, P.metalTop, P.metalL, P.metalR, P.outline);
@@ -702,14 +668,19 @@ var FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
       ctx.strokeStyle = P.tealLight;
       ctx.lineWidth = 1.2;
       ctx.stroke();
+      ctx.save();
+      ctx.translate(fc.x, fc.y);
+      ctx.scale(1, 0.5);
+      ctx.rotate(t * 3);
       ctx.strokeStyle = P.metalTop;
-      ctx.lineWidth = 1.1;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(fc.x - 8, fc.y);
-      ctx.lineTo(fc.x + 8, fc.y);
-      ctx.moveTo(fc.x, fc.y - 4);
-      ctx.lineTo(fc.x, fc.y + 4);
+      ctx.moveTo(-9, 0);
+      ctx.lineTo(9, 0);
+      ctx.moveTo(0, -9);
+      ctx.lineTo(0, 9);
       ctx.stroke();
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -759,6 +730,7 @@ var FONT_MONO = '"JetBrains Mono", "Consolas", monospace';
     fillStrokePoly: fillStrokePoly,
     drawPrism: drawPrism,
     drawIsoShadow: drawIsoShadow,
+    drawMonitor,
     drawAct1TokenizerFoundry: drawAct1TokenizerFoundry,
     drawAct2MoeExpertBlades: drawAct2MoeExpertBlades,
     drawAct2AttentionCore: drawAct2AttentionCore,

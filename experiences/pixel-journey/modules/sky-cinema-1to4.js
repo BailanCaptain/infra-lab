@@ -13,11 +13,11 @@ var W = 860;
   var FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
 
   function fontCn(size, weight) {
-    return (weight || 600) + " " + size + "px " + FONT_SANS;
+    return (weight || 600) + " " + Math.max(8.6, size) + "px " + FONT_SANS;
   }
 
   function fontMono(size, weight) {
-    return (weight || 600) + " " + size + "px " + FONT_MONO;
+    return (weight || 600) + " " + Math.max(8.6, size) + "px " + FONT_MONO;
   }
 
   /* ------------------------------------------------------------------------
@@ -598,14 +598,20 @@ var W = 860;
   var ACT1_PHASES = [
     {
       title: "BPE 分词与 Token ID 映射",
+      label: "分词",
+      caption: "按合并规则把「喜」和「欢」合成一个词元，再查出它的编号。",
       subtitle: "输入文本拆分为 UTF-8 字节序列并按高频 BPE 规则合并为离散 Token ID；Token ID 仅为离散词表索引，无线性序关系 (#1516 × 2 ≠ #3032)",
     },
     {
       title: "Embedding 词表查表 [V × d]",
+      label: "查表",
+      caption: "按词元编号取出向量，再按原句顺序逐行排成输入矩阵。",
       subtitle: "按 Token ID 行索引从嵌入矩阵 W_embed [151936 × 4096] 取出稠密行向量拼成输入激活 X [S × d]；Decode 阶段每步仅查 1 行 [1 × d]",
     },
     {
       title: "线性层批量矩阵乘 (GEMM)",
+      label: "矩阵乘法",
+      caption: "输入矩阵的一行与权重矩阵的一列做点积，得到输出中的一个数。",
       subtitle: "输入激活 X [S × d_in] 的行向量对齐权重矩阵 W [d_in × d_out] 的列执行点积累加，批量映射为输出激活 Y [S × d_out]",
     },
   ];
@@ -1525,14 +1531,20 @@ var W = 860;
   var ACT2_PHASES = [
     {
       title: "RoPE 旋转位置编码与 Q·Kᵀ 打分",
+      label: "位置编码",
+      caption: "旋转查询和键向量，让注意力打分也能反映词元之间的距离。",
       subtitle: "按位置 m, n 旋转 Q/K 的二维子空间分量，使 Q·Kᵀ 点积仅依赖相对位置距离 m - n，精准锁定高相关前文",
     },
     {
       title: "GQA 分组共享与 V Cache 加权汇聚",
+      label: "分组共享",
+      caption: "多组查询头共用较少的键和值，让缓存占用更少的显存。",
       subtitle: "GQA (如 32 Q 头共享 8 KV 头) 将 KV 显存压缩 4×；改变 Q 仅改变注意力权重，历史 V Cache 只读不变",
     },
     {
       title: "MoE Top-k 稀疏门控路由与残差流",
+      label: "专家路由",
+      caption: "路由器为每个词元挑选专家，再合并它们的计算结果。",
       subtitle: "Router Top-k Gating 仅激活 Expert 2 / Expert 5 参与计算（未选中专家零浮点开销），经 Residual Add (+) 合并；多卡 EP 下需经 All-to-All 派发与合并",
     },
   ];
@@ -2213,14 +2225,20 @@ var W = 860;
   var ACT3_PHASES = [
     {
       title: "末位隐藏态切片与 lm_head 词表投影",
+      label: "取末行",
+      caption: "预测下一个词元时，只取最后一行隐藏状态来计算词表分数。",
       subtitle: "仅从隐藏态 H [S × 4096] 切片取出末行 hidden_states[-1] [1 × 4096] 乘 W_lm_head [4096 × 151936] 产出全词表 Logits，省去前 S-1 行的冗余大词表投影计算",
     },
     {
       title: "Temperature 温度缩放与 Softmax 归一化",
+      label: "温度",
+      caption: "调低温度，概率更集中。调高温度，更多候选词有机会被选中。",
       subtitle: "按 P_i = Softmax(z_i / T) 实时重塑词表概率分布：低温 T=0.2 分布尖锐、确定性高，高温 T=1.3 分布平坦、多样性高",
     },
     {
       title: "Top-p (Nucleus) 核截断与重归一化采样",
+      label: "采样",
+      caption: "从高到低保留累计概率达到阈值的候选词，重新分配概率后再抽样。",
       subtitle: "按累积概率阈值 Top-p = 0.90 截断长尾低概率候选置零，仅保留核心候选集重归一化后执行多项式采样输出下一 Token",
     },
   ];
@@ -3029,14 +3047,20 @@ var W = 860;
   var ACT4_PHASES = [
     {
       title: "Prefill 并行预填充与首字延迟 TTFT",
+      label: "预填充",
+      caption: "模型并行处理提示词，直到采样出第一个词元。",
       subtitle: "整段 Prompt [S × d] 合并为大矩阵执行 Compute-Bound GEMM，算力利用率达 96%，完成首轮采样停表记录首字延迟 TTFT",
     },
     {
       title: "各层 KV Cache 写入与 HBM 驻留账本",
+      label: "写入缓存",
+      caption: "把每一层的键和值存入缓存，下一步就能直接复用。",
       subtitle: "Prefill 产出的各层 K, V 写入 HBM 缓存池供后续轮次复用；以 Qwen3-8B BF16 为例：36层 × 8 KV头 × 128维 × 2(K/V) × 2B = 144 KiB / token",
     },
     {
       title: "Decode 访存带宽受限、TPOT 与增量反分词 SSE",
+      label: "流式输出",
+      caption: "解码每步读入权重和已有缓存，再把新生成的内容发给用户。",
       subtitle: "Decode 单步仅输入 [1 × d] 向量，却须每步从 HBM 读取全量模型权重 (15.3 GiB) + 全部历史 KV Cache，AI ≈ 1~2 FLOP/B 导致带宽受限 (HBM 94% vs 算力 14%)；经 Incremental Detokenizer → SSE 流式输出",
     },
   ];

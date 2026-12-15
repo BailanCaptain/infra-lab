@@ -1,12 +1,7 @@
-/**
- * 《大模型推理之旅》· 2.5D 原生等距像素硅基算力工坊与昇腾超算中心地图引擎 (v6)
- * 挂载入口：PJ.CampusMap
- * - 彻底摒弃静态平面贴图，100% 原生 2:1 等距双层建筑剖面 + 实时三层深度 Y-Sort 遮挡
- * - 按主题一次性离屏烘焙静态建筑底座与室外液冷/供电园区，单帧世界绘制 < 0.6ms
- * - 上层木质挑台、西侧 12 级发光阶梯、下层中庭与玻璃洁净机房共用同一套数学等距坐标，零穿模零浮空
- */
-export function registerCampusMap(PJ) {
-var WORLD_W = 1800;
+import { paintWorkshop, PIXEL } from "./workshop-art.js";
+
+export function registerCampusMap(PJ, host) {
+  var WORLD_W = 1800;
   var WORLD_H = 1120;
   var HERO_RADIUS = 10;
 
@@ -14,12 +9,12 @@ var WORLD_W = 1800;
   var DIORAMA_BOUNDS = {
     minX: 235,
     maxX: 1655,
-    minY: 14,
-    maxY: 984,
+    minY: -63,
+    maxY: 1010,
     width: 1420,
-    height: 970,
+    height: 1073,
     centerX: 945,
-    centerY: 499
+    centerY: 473.5
   };
 
   var ORIGIN_X = 920;
@@ -56,8 +51,8 @@ var WORLD_W = 1800;
     porcelain: {
       name: "porcelain",
       fallbackBg: "#F3F1EB",
-      studioCenter: "#FAF9F5",
-      studioEdge: "#EDEAE2",
+      studioCenter: "#fffcf5",
+      studioEdge: "#f7efe3",
       studioDot: "rgba(17, 19, 21, 0.055)",
       studioGuide: "rgba(17, 19, 21, 0.08)",
       dropShadowOuter: "rgba(17, 19, 21, 0.055)",
@@ -255,22 +250,22 @@ var WORLD_W = 1800;
   var ZONES = [
     makeZone(1, "tokenizer-embedding", "第一幕", "分词与嵌入工坊", "分词与嵌入",
       "二层东翼 · UTF-8 / BPE 激光切分传送带与 [151,936×d] 词表矩阵库",
-      4, "token", "upper", upperPt(0.80, 0.16), upperPt(0.78, 0.31), 92, 0),
+      4, "token", "upper", upperPt(0.80, 0.16), upperPt(0.78, 0.31), 143, 0),
     makeZone(2, "attention-moe", "第二幕", "注意力与 MoE 路由阵列", "注意力与 MoE",
       "二层中翼 · RoPE 相位盘、32Q:4KV 光学核与 8 专家刀片服务器弧",
-      6, "hccl", "upper", upperPt(0.49, 0.17), upperPt(0.49, 0.32), 98, 0),
+      6, "hccl", "upper", upperPt(0.49, 0.17), upperPt(0.49, 0.32), 146, 0),
     makeZone(3, "lm-head-sampling", "第三幕", "词表投影与采样观测台", "投影与采样",
       "二层西翼 · lm_head Logits 频谱柱与 Top-k / Top-p 核采样穹顶",
-      2, "token", "upper", upperPt(0.18, 0.17), upperPt(0.19, 0.32), 90, 0),
+      2, "token", "upper", upperPt(0.18, 0.17), upperPt(0.19, 0.32), 140, 0),
     makeZone(4, "prefill-sse-station", "第四幕", "双阶段对话与流式网关驿站", "首词与流式",
       "一层西楼梯底 · Prefill 并行矩阵轨 / Decode 单流轨与 TTFT·TPOT 监测",
-      4, "token", "lower", lowerPt(0.14, 0.87), lowerPt(0.22, 0.77), 82, -22),
+      4, "token", "lower", lowerPt(0.14, 0.87), lowerPt(0.22, 0.77), 103, -22),
     makeZone(5, "paged-attention-plaza", "第五幕", "PagedAttention HBM 物理块池", "分页 KV 块池",
       "一层中庭 · 6 座 HBM3E 128-Token 晶匣阵列与 Block Table 交叉开关",
-      6, "kv", "lower", lowerPt(0.46, 0.67), lowerPt(0.47, 0.51), 99, 0),
+      6, "kv", "lower", lowerPt(0.46, 0.67), lowerPt(0.47, 0.51), 143, 0),
     makeZone(6, "ascend-davinci-core", "第六幕", "昇腾达芬奇 AI Core 芯片熔炉", "达芬奇 AI Core",
       "一层东翼 · 开盖硅晶圆 16×16×16 Cube 黄金矩阵核与 Vector / UB 流水线",
-      7, "weight", "lower", lowerPt(0.87, 0.54), lowerPt(0.75, 0.58), 97, 30),
+      7, "weight", "lower", lowerPt(0.87, 0.54), lowerPt(0.75, 0.58), 110, 30),
     makeZone(7, "hccl-ring-roundabout", "第七幕", "PD 分离与三级 Prefix Cache 超算机房", "PD 分离超算",
       "一层东南洁净机房 · Global Proxy · 液冷 P/D 机柜 · UCM 缓存与 RDMA 光纤桥",
       6, "hccl", "lower", lowerPt(0.90, 0.80), lowerPt(0.76, 0.81), -108, 16),
@@ -281,6 +276,7 @@ var WORLD_W = 1800;
 
   // 各类静态/动态硬件点位（集中定义，同时用于绘制与碰撞盒生成，杜绝错位）
   var PROPS_LAYOUT = {
+    chiller: lowerPt(-0.095, 0.85),
     atriumTree: lowerPt(0.18, 0.56),
     hbmBanks: [
       { pt: lowerPt(0.34, 0.58), idx: 0 },
@@ -678,189 +674,23 @@ var WORLD_W = 1800;
     if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
   }
 
-  function drawIsoWallPanel(ctx, a, b, h, fillCol, strokeCol, hasWindow, P) {
-    var pts = [
-      { x: a.x, y: a.y - h },
-      { x: b.x, y: b.y - h },
-      { x: b.x, y: b.y },
-      { x: a.x, y: a.y }
-    ];
-    fillPoly(ctx, pts, fillCol, strokeCol, 1.1);
-    if (hasWindow) {
-      // 建筑玻璃幕墙窗扇、竖梃与中横梁
-      var wInset = 0.06;
-      var wa = { x: a.x + (b.x - a.x) * wInset, y: a.y + (b.y - a.y) * wInset };
-      var wb = { x: b.x - (b.x - a.x) * wInset, y: b.y - (b.y - a.y) * wInset };
-      var wPts = [
-        { x: wa.x, y: wa.y - h * 0.88 },
-        { x: wb.x, y: wb.y - h * 0.88 },
-        { x: wb.x, y: wb.y - h * 0.14 },
-        { x: wa.x, y: wa.y - h * 0.14 }
-      ];
-      fillPoly(ctx, wPts, P.glassWallFill, P.glassStroke, 1.1);
-      var mullions = 6;
-      ctx.strokeStyle = P.glassStroke;
-      ctx.lineWidth = 1.05;
-      for (var m = 1; m < mullions; m++) {
-        var r = m / mullions;
-        var mx = wa.x + (wb.x - wa.x) * r;
-        var my = wa.y + (wb.y - wa.y) * r;
-        ctx.beginPath();
-        ctx.moveTo(mx, my - h * 0.88);
-        ctx.lineTo(mx, my - h * 0.14);
-        ctx.stroke();
-      }
-      // 水平中横梁（与二层挑台标高呼应）
-      ctx.beginPath();
-      ctx.moveTo(wa.x, wa.y - UPPER_Z);
-      ctx.lineTo(wb.x, wb.y - UPPER_Z);
-      ctx.stroke();
-      // 玻璃斜向高光
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.moveTo(wa.x + (wb.x - wa.x) * 0.10, wa.y + (wb.y - wa.y) * 0.10 - h * 0.78);
-      ctx.lineTo(wa.x + (wb.x - wa.x) * 0.34, wa.y + (wb.y - wa.y) * 0.34 - h * 0.22);
-      ctx.moveTo(wa.x + (wb.x - wa.x) * 0.56, wa.y + (wb.y - wa.y) * 0.56 - h * 0.78);
-      ctx.lineTo(wa.x + (wb.x - wa.x) * 0.78, wa.y + (wb.y - wa.y) * 0.78 - h * 0.22);
-      ctx.stroke();
-    }
-  }
-
+  // The roof extends above world y=0. Keep a margin in the scenery cache.
+  const roofMargin = PIXEL * 20;
   function buildStaticGroundCache(theme) {
     var key = (theme === "basalt" || theme === "dark") ? "basalt" : "porcelain";
     if (STATIC_GROUND_CACHE[key]) return STATIC_GROUND_CACHE[key];
     if (typeof document === "undefined") return null;
 
     var off = document.createElement("canvas");
-    off.width = WORLD_W;
-    off.height = WORLD_H;
+    off.width = Math.ceil(WORLD_W / PIXEL);
+    off.height = Math.ceil((WORLD_H + roofMargin) / PIXEL);
     var ctx = off.getContext("2d");
     var P = getPalette(key);
     var Props = PJ && PJ.CampusProps;
 
-    // 1. 透明底离屏烘焙：独立建筑剖面微缩展台（彻底移除不可行走的满屏水泥道路，边界即物理可走空间）
-    ctx.clearRect(0, 0, WORLD_W, WORLD_H);
-
-    // 1A. 多层柔和展台落地阴影（让双层建筑剖面模型拥有实体博物馆沙盘雕塑感）
-    var padN = lowerPt(-0.04, -0.04);
-    var padE = lowerPt(1.04, -0.04);
-    var padS = lowerPt(1.04, 1.04);
-    var padW = lowerPt(-0.04, 1.04);
-    var plinthH = 20;
-    var skirtDrop = 10;
-
-    function offsetPoly(pts, dx, dy) {
-      return pts.map(function (p) { return { x: p.x + dx, y: p.y + dy }; });
-    }
-    var baseDiamond = [padN, padE, padS, padW];
-    fillPoly(ctx, offsetPoly(baseDiamond, 10, plinthH + skirtDrop + 18), P.dropShadowOuter, null);
-    fillPoly(ctx, offsetPoly(baseDiamond, 4, plinthH + skirtDrop + 9), P.dropShadowInner, null);
-
-    // 1B. 西侧外挂液冷 CDU 悬挑设备台（与建筑底座物理相连，非悬空孤立）
-    var cduPadN = lowerPt(-0.15, 0.74);
-    var cduPadE = lowerPt(-0.04, 0.74);
-    var cduPadS = lowerPt(-0.04, 0.96);
-    var cduPadW = lowerPt(-0.15, 0.96);
-    fillPoly(ctx, offsetPoly([cduPadN, cduPadE, cduPadS, cduPadW], 4, plinthH + 10), P.dropShadowInner, null);
-    fillPoly(ctx, [cduPadW, cduPadS, { x: cduPadS.x, y: cduPadS.y + plinthH }, { x: cduPadW.x, y: cduPadW.y + plinthH }], P.wallL, P.outline, 1.1);
-    fillPoly(ctx, [cduPadN, cduPadE, cduPadS, cduPadW], P.wallTop, P.outline, 1.1);
-
-    // 1C. 建筑基底双层收口剖面台座（内缩暗影裙边 + 20px 主台缘）
-    var skW = lowerPt(-0.025, 1.025);
-    var skS = lowerPt(1.025, 1.025);
-    var skE = lowerPt(1.025, -0.025);
-    fillPoly(ctx, [
-      { x: skW.x, y: skW.y + plinthH - 2 },
-      { x: skS.x, y: skS.y + plinthH - 2 },
-      { x: skS.x, y: skS.y + plinthH + skirtDrop },
-      { x: skW.x, y: skW.y + plinthH + skirtDrop }
-    ], P.plinthSkirtL, P.outline, 1.0);
-    fillPoly(ctx, [
-      { x: skE.x, y: skE.y + plinthH - 2 },
-      { x: skS.x, y: skS.y + plinthH - 2 },
-      { x: skS.x, y: skS.y + plinthH + skirtDrop },
-      { x: skE.x, y: skE.y + plinthH + skirtDrop }
-    ], P.plinthSkirtR, P.outline, 1.0);
-
-    fillPoly(ctx, [padW, padS, { x: padS.x, y: padS.y + plinthH }, { x: padW.x, y: padW.y + plinthH }], P.wallL, P.outline, 1.2);
-    fillPoly(ctx, [padE, padS, { x: padS.x, y: padS.y + plinthH }, { x: padE.x, y: padE.y + plinthH }], P.wallR, P.outline, 1.2);
-    fillPoly(ctx, baseDiamond, P.wallTop, P.outline, 1.2);
-
-    // 1D. 东侧外挂 HVDC 供电悬挑设备台（紧贴 SE 洁净机房外墙，为 PD 超算供能）
-    var hvPadN = lowerPt(1.04, 0.66);
-    var hvPadE = lowerPt(1.15, 0.66);
-    var hvPadS = lowerPt(1.15, 0.86);
-    var hvPadW = lowerPt(1.04, 0.86);
-    fillPoly(ctx, offsetPoly([hvPadN, hvPadE, hvPadS, hvPadW], 4, plinthH + 10), P.dropShadowInner, null);
-    fillPoly(ctx, [hvPadW, hvPadS, { x: hvPadS.x, y: hvPadS.y + plinthH }, { x: hvPadW.x, y: hvPadW.y + plinthH }], P.wallL, P.outline, 1.1);
-    fillPoly(ctx, [hvPadE, hvPadS, { x: hvPadS.x, y: hvPadS.y + plinthH }, { x: hvPadE.x, y: hvPadE.y + plinthH }], P.wallR, P.outline, 1.1);
-    fillPoly(ctx, [hvPadN, hvPadE, hvPadS, hvPadW], P.wallTop, P.outline, 1.1);
-
-    // 1E. 建筑底座台缘内侧精细收边线（强化实体建筑模型工艺质感，无遮挡散落文字）
-    var innerPad = [lowerPt(-0.02, -0.02), lowerPt(1.02, -0.02), lowerPt(1.02, 1.02), lowerPt(-0.02, 1.02)];
-    fillPoly(ctx, innerPad, null, P.studioGuide, 1.0);
-
-    // 2. 一层防静电地坪（含网格线与东南 PD 超算洁净机房深色地坪）
-    var fN = lowerPt(0, 0), fE = lowerPt(1, 0), fS = lowerPt(1, 1), fW = lowerPt(0, 1);
-    fillPoly(ctx, [fN, fE, fS, fW], P.floorLower, P.outline, 1.3);
-
-    // 一层网格线
-    ctx.strokeStyle = P.floorLowerGrid;
-    ctx.lineWidth = 1;
-    var gSteps = 14;
-    for (var gi = 1; gi < gSteps; gi++) {
-      var fr = gi / gSteps;
-      var a1 = lowerPt(fr, 0), b1 = lowerPt(fr, 1);
-      ctx.beginPath(); ctx.moveTo(a1.x, a1.y); ctx.lineTo(b1.x, b1.y); ctx.stroke();
-      var a2 = lowerPt(0, fr), b2 = lowerPt(1, fr);
-      ctx.beginPath(); ctx.moveTo(a2.x, a2.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
-    }
-
-    // 东南 Act 7 液冷 PD 分离超算洁净机房深色高架防静电地板 (u: 0.70..1.0, v: 0.68..1.0)
-    var crPts = [lowerPt(0.70, 0.68), lowerPt(1.0, 0.68), lowerPt(1.0, 1.0), lowerPt(0.70, 1.0)];
-    fillPoly(ctx, crPts, P.floorCleanroom, P.glassStroke, 1.5);
-    ctx.strokeStyle = P.floorCleanroomGrid;
-    ctx.lineWidth = 1;
-    for (var ci = 1; ci < 5; ci++) {
-      var cu = 0.70 + (0.30 * ci) / 5;
-      var cv = 0.68 + (0.32 * ci) / 5;
-      var ca = lowerPt(cu, 0.68), cb = lowerPt(cu, 1.0);
-      ctx.beginPath(); ctx.moveTo(ca.x, ca.y); ctx.lineTo(cb.x, cb.y); ctx.stroke();
-      var cc = lowerPt(0.70, cv), cd = lowerPt(1.0, cv);
-      ctx.beginPath(); ctx.moveTo(cc.x, cc.y); ctx.lineTo(cd.x, cd.y); ctx.stroke();
-    }
-
-    // 3. 建筑北西 & 北东双层高玻璃幕墙背墙（通高至二层顶）
-    var totalWallH = UPPER_Z + 104;
-    drawIsoWallPanel(ctx, fN, fW, totalWallH, P.wallInnerL, P.outline, true, P);
-    drawIsoWallPanel(ctx, fN, fE, totalWallH, P.wallInnerR, P.outline, true, P);
-
-    // 背墙顶厚压顶沿
-    var wt = 12;
-    fillPoly(ctx, [
-      { x: fN.x, y: fN.y - totalWallH },
-      { x: fW.x, y: fW.y - totalWallH },
-      { x: fW.x - wt, y: fW.y - totalWallH - wt * 0.5 },
-      { x: fN.x, y: fN.y - totalWallH - wt }
-    ], P.wallTop, P.outline, 1.1);
-    fillPoly(ctx, [
-      { x: fN.x, y: fN.y - totalWallH },
-      { x: fE.x, y: fE.y - totalWallH },
-      { x: fE.x + wt, y: fE.y - totalWallH - wt * 0.5 },
-      { x: fN.x, y: fN.y - totalWallH - wt }
-    ], P.wallTop, P.outline, 1.1);
-
-    // 4. 一层挑台下方支撑立柱与柔和投射阴影
-    fillPoly(ctx, [lowerPt(0.02, 0.02), lowerPt(0.98, 0.02), lowerPt(0.98, 0.44), lowerPt(0.02, 0.44)],
-      key === "basalt" ? "rgba(6, 8, 12, 0.44)" : "rgba(42, 36, 28, 0.11)", null);
-    if (Props) {
-      var colUs = [0.16, 0.42, 0.68, 0.94];
-      for (var ci2 = 0; ci2 < colUs.length; ci2++) {
-        var cp = lowerPt(colUs[ci2], 0.41);
-        Props.drawPrism(ctx, cp.x, cp.y, -9, 9, -9, 9, 0, UPPER_Z - 14, P.wallTop, P.wallL, P.wallR, P.outline, 1.0);
-      }
-    }
+    ctx.translate(0, roofMargin / PIXEL);
+    var tree = paintWorkshop(ctx, host, P, lowerPt(0, 0), U_SPAN, V_SPAN, UPPER_Z);
+    ctx.scale(1 / PIXEL, 1 / PIXEL);
 
     // 5. 一层暗埋地板发光数据总线槽（连接 Act 4 -> 5 -> 6 -> 7 -> 8）
     function drawFloorBus(nodeIds, col) {
@@ -898,98 +728,8 @@ var WORLD_W = 1800;
     }
     ctx.restore();
 
-    // 6. 二层暖木挑台楼板（u: 0.02..0.98, v: 0.02..0.42, z = UPPER_Z）
-    var uN = upperPt(0.02, 0.02), uE = upperPt(0.98, 0.02), uSE = upperPt(0.98, 0.42), uSW = upperPt(0.02, 0.42);
-    var slabT = 16;
-    // 挑台正面垂板厚度（沿 v = 0.42）
-    fillPoly(ctx, [
-      uSW, uSE,
-      { x: uSE.x, y: uSE.y + slabT },
-      { x: uSW.x, y: uSW.y + slabT }
-    ], P.woodEdge, P.outline, 1.2);
-    // 挑台右侧断面厚度（沿 u = 0.98）
-    fillPoly(ctx, [
-      uE, uSE,
-      { x: uSE.x, y: uSE.y + slabT },
-      { x: uE.x, y: uE.y + slabT }
-    ], P.woodUnder, P.outline, 1.2);
-
-    // 二层暖木地板铺装（带真实 2:1 木板接缝条纹）
-    fillPoly(ctx, [uN, uE, uSE, uSW], P.woodTop, P.outline, 1.2);
-    var plankBands = 10;
-    for (var pl = 0; pl < plankBands; pl++) {
-      var vA = 0.02 + (0.40 * pl) / plankBands;
-      var vB = 0.02 + (0.40 * (pl + 1)) / plankBands;
-      if (pl % 2 === 1) {
-        fillPoly(ctx, [upperPt(0.02, vA), upperPt(0.98, vA), upperPt(0.98, vB), upperPt(0.02, vB)], P.woodAlt, null);
-      }
-      var lA = upperPt(0.02, vA), lB = upperPt(0.98, vA);
-      ctx.strokeStyle = P.woodLine;
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(lA.x, lA.y); ctx.lineTo(lB.x, lB.y); ctx.stroke();
-    }
-
-    // 7. 西侧 12 级发光等距主楼梯 + 后侧扶手（阶梯与后扶手先绘，前玻璃扶手在动态层遮挡主角）
-    var numSteps = 12;
-    for (var st = 0; st < numSteps; st++) {
-      var s0 = st / numSteps;
-      var s1 = (st + 1) / numSteps;
-      var v0 = 0.42 + s0 * 0.42;
-      var v1 = 0.42 + s1 * 0.42;
-      var zTop = UPPER_Z * (1 - s0);
-      var zNext = UPPER_Z * (1 - s1);
-      var stepH = Math.max(8, zTop - zNext + 2);
-
-      var t0 = lowerPt(0.02, v0, zTop);
-      var t1 = lowerPt(0.11, v0, zTop);
-      var t2 = lowerPt(0.11, v1, zTop);
-      var t3 = lowerPt(0.02, v1, zTop);
-
-      // 踢面（朝 SW）与外侧板（朝 SE）
-      fillPoly(ctx, [t3, t2, { x: t2.x, y: t2.y + stepH }, { x: t3.x, y: t3.y + stepH }], P.stairRiser, P.outline, 0.9);
-      fillPoly(ctx, [t1, t2, { x: t2.x, y: t2.y + stepH + 8 }, { x: t1.x, y: t1.y + stepH + 8 }], P.woodEdge, P.outline, 0.9);
-      // 踏面
-      fillPoly(ctx, [t0, t1, t2, t3], P.stairTop, P.outline, 0.9);
-      // 阶梯前缘柔和发光导引条
-      ctx.strokeStyle = P.stairGlow;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(t3.x + 2, t3.y);
-      ctx.lineTo(t2.x - 2, t2.y);
-      ctx.stroke();
-    }
-
-    // 楼梯靠墙一侧扶手 (u = 0.02，带立柱支撑，严禁悬空悬浮)
-    var sbTopBase = lowerPt(0.02, 0.42, UPPER_Z);
-    var sbBotBase = lowerPt(0.02, 0.84, 0);
-    var sbH = 26;
-    ctx.strokeStyle = P.railPost;
-    ctx.lineWidth = 2.0;
-    for (var sp = 0; sp <= 4; sp++) {
-      var sr = sp / 4;
-      var spx = sbTopBase.x + (sbBotBase.x - sbTopBase.x) * sr;
-      var spy = sbTopBase.y + (sbBotBase.y - sbTopBase.y) * sr;
-      ctx.beginPath();
-      ctx.moveTo(spx, spy);
-      ctx.lineTo(spx, spy - sbH);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = P.outline;
-    ctx.lineWidth = 4.6;
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    ctx.moveTo(sbTopBase.x, sbTopBase.y - sbH);
-    ctx.lineTo(sbBotBase.x, sbBotBase.y - sbH);
-    ctx.stroke();
-    ctx.strokeStyle = P.railTop;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.moveTo(sbTopBase.x, sbTopBase.y - sbH);
-    ctx.lineTo(sbBotBase.x, sbBotBase.y - sbH);
-    ctx.stroke();
-
     // 紧贴建筑底座悬挑翼的液冷 CDU 与 HVDC 供电模块（取代散乱的不可走外部道路与灌木）
-    var cduPos = lowerPt(-0.095, 0.85);
+    var cduPos = PROPS_LAYOUT.chiller;
     var hvdcPos = lowerPt(1.095, 0.76);
     ctx.strokeStyle = P.tealFrame;
     ctx.lineWidth = 3.5;
@@ -1005,12 +745,11 @@ var WORLD_W = 1800;
     ctx.stroke();
 
     if (Props) {
-      Props.drawExteriorCduChiller(ctx, cduPos.x, cduPos.y, P);
       Props.drawExteriorHvdcSkid(ctx, hvdcPos.x, hvdcPos.y, P);
     }
 
-    STATIC_GROUND_CACHE[key] = off;
-    return off;
+    STATIC_GROUND_CACHE[key] = { ground: off, tree };
+    return STATIC_GROUND_CACHE[key];
   }
 
   // --------------------------------------------------------------------------
@@ -1034,7 +773,7 @@ var WORLD_W = 1800;
     // 立柱
     var posts = 8;
     ctx.strokeStyle = P.railPost;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 5;
     for (var i = 0; i <= posts; i++) {
       var r = i / posts;
       var px = pA.x + (pB.x - pA.x) * r;
@@ -1043,11 +782,15 @@ var WORLD_W = 1800;
       ctx.moveTo(px, py);
       ctx.lineTo(px, py - railH - 2);
       ctx.stroke();
+      ctx.fillStyle = P.woodTop;
+      ctx.fillRect(px - 2, py - railH, 2, railH);
+      ctx.fillStyle = P.tealDark;
+      ctx.fillRect(px - 4, py - 5, 9, 7);
     }
 
     // 顶部暖木/黄铜扶手横梁
     ctx.strokeStyle = P.outline;
-    ctx.lineWidth = 5.4;
+    ctx.lineWidth = 8;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(pA.x, pA.y - railH);
@@ -1055,7 +798,7 @@ var WORLD_W = 1800;
     ctx.stroke();
 
     ctx.strokeStyle = P.railTop;
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(pA.x, pA.y - railH);
     ctx.lineTo(pB.x, pB.y - railH);
@@ -1078,7 +821,7 @@ var WORLD_W = 1800;
     ], P.glassFill, P.glassStroke, 1.1);
 
     ctx.strokeStyle = P.railPost;
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 5;
     for (var i = 0; i <= 4; i++) {
       var r = i / 4;
       var px = topB.x + (botB.x - topB.x) * r;
@@ -1167,7 +910,7 @@ var WORLD_W = 1800;
   // --------------------------------------------------------------------------
   // 单帧世界地面渲染（通透专著绘图纸展台底面 + 透明离屏剖面模型 + 语义光流 + 嵌地感应垫）
   // --------------------------------------------------------------------------
-  function drawWorldGround(ctx, cam, theme, t, clearedSet, hoverAct, activeAct, cinemaOpen) {
+  function drawWorldGround(ctx, cam, theme, t, clearedSet, hoverAct, targetAct) {
     var P = getPalette(theme);
     var cached = buildStaticGroundCache(theme);
     var scale = cam.scale || 1;
@@ -1196,7 +939,8 @@ var WORLD_W = 1800;
     ctx.scale(scale, scale);
 
     if (cached) {
-      ctx.drawImage(cached, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(cached.ground, 0, -roofMargin, cached.ground.width * PIXEL, cached.ground.height * PIXEL);
     }
 
     // 1. 细腻的语义光流脉冲（沿真实建筑地槽流动）
@@ -1235,7 +979,7 @@ var WORLD_W = 1800;
         ctx, z, P, t,
         isActCleared(clearedSet, z.act),
         hoverAct === z.act,
-        activeAct === z.act && cinemaOpen
+        targetAct === z.act
       );
     }
 
@@ -1245,24 +989,36 @@ var WORLD_W = 1800;
   // --------------------------------------------------------------------------
   // 真实三层深度 Y-Sort 渲染（二层工坊 -> 二层玻璃栏杆 -> 楼梯前扶手 -> 一层动态 Y-Sort）
   // --------------------------------------------------------------------------
-  function drawWorldPropsAndBuildings(ctx, cam, theme, t, stateInfo, drawHeroFn) {
+  // Small LEDs need a finer grid than the architecture. Rasterize the
+  // depth-sorted objects together, keeping text at native screen resolution.
+  var objectCtx;
+  function drawWorldPropsAndBuildings(screen, cam, theme, t, stateInfo, drawHeroFn) {
+    if (!objectCtx) {
+      var objects = document.createElement("canvas");
+      objects.width = WORLD_W;
+      objects.height = WORLD_H;
+      objectCtx = objects.getContext("2d");
+      objectCtx.imageSmoothingEnabled = false;
+    }
     var P = getPalette(theme);
     var Props = PJ && PJ.CampusProps;
     var scale = cam.scale || 1;
     var clearedSet = stateInfo && stateInfo.clearedActsSet;
-    var activeAct = stateInfo && stateInfo.activeAct;
     var hoverAct = stateInfo && stateInfo.hoverAct;
-    var cinemaOpen = !!(stateInfo && stateInfo.cinemaOpen);
-    var nearbyPromptAct = stateInfo && stateInfo.nearbyPromptAct;
+    var targetAct = stateInfo.targetAct;
     var heroPos = stateInfo && stateInfo.heroPos;
     var heroFloor = heroPos ? getFloorAtPoint(heroPos.x, heroPos.y) : "upper";
 
-    ctx.save();
-    ctx.translate(Math.round(cam.offsetX || 0), Math.round(cam.offsetY || 0));
-    ctx.scale(scale, scale);
+    var ctx = objectCtx;
+    ctx.clearRect(0, 0, WORLD_W, WORLD_H);
 
     // === PASS 1: 二层木质挑台工位设备 (Act 1, Act 2, Act 3) ===
     if (Props) {
+      Props.drawExteriorCduChiller(ctx, PROPS_LAYOUT.chiller.x, PROPS_LAYOUT.chiller.y, P, t);
+      for (const zone of ZONES) {
+        if (zone.floor !== "upper") continue;
+        Props.drawMonitor(ctx, zone.x, zone.y, P, t, zone.act, zone.act === targetAct || zone.act === hoverAct);
+      }
       Props.drawAct3LogitsObservatory(ctx, ZONES[2].x, ZONES[2].y, P, t);
       Props.drawAct2MoeExpertBlades(ctx, ZONES[1].x, ZONES[1].y, P, t);
       Props.drawAct2AttentionCore(ctx, ZONES[1].x, ZONES[1].y, P, t);
@@ -1290,7 +1046,7 @@ var WORLD_W = 1800;
     if (Props) {
       lowerItems.push({
         sortY: PROPS_LAYOUT.atriumTree.y,
-        draw: function () { Props.drawAtriumTreePlanter(ctx, PROPS_LAYOUT.atriumTree.x, PROPS_LAYOUT.atriumTree.y, P); }
+        draw: function () { Props.drawAtriumTreePlanter(ctx, PROPS_LAYOUT.atriumTree.x, PROPS_LAYOUT.atriumTree.y, P, STATIC_GROUND_CACHE[theme].tree); }
       });
       lowerItems.push({
         sortY: ZONES[3].y,
@@ -1377,88 +1133,81 @@ var WORLD_W = 1800;
       Props.drawRdmaOverheadTray(ctx, PROPS_LAYOUT.prefillRack, PROPS_LAYOUT.ucmTower, PROPS_LAYOUT.decodeRack, P, t);
     }
 
+    // Dust catches the window light above the balcony and the pendant lights below.
+    ctx.save();
+    ctx.fillStyle = P.name === "basalt" ? P.semGlow.weight : P.pillBg;
+    for (let i = 0; i < 38; i++) {
+      const age = (t * 0.18 + i * 0.618) % 1;
+      const p = upperPt(0.06 + ((i * 0.37) % 0.9), i % 3 ? 0.21 : 0.46);
+      const x = Math.round((p.x + Math.sin(3 * age + i) * 12) / 2) * 2;
+      const y = Math.round((p.y + (i % 3 ? -10 : 124) - age * 80) / 2) * 2;
+      ctx.globalAlpha = 0.75 * Math.sin(age * Math.PI);
+      ctx.fillRect(x, y, 3, 3);
+    }
     ctx.restore();
 
-    // === PASS 4: 屏幕空间锐利硅基工位铭牌（任意缩放下始终保持恒定高清 11.5px 专著排印） ===
-    var ox = Math.round(cam.offsetX || 0);
-    var oy = Math.round(cam.offsetY || 0);
+    screen.save();
+    screen.imageSmoothingEnabled = false;
+    screen.drawImage(objectCtx.canvas, Math.round(cam.offsetX), Math.round(cam.offsetY), WORLD_W * scale, WORLD_H * scale);
+    screen.restore();
+
+    if (!cam.monitorOpen) drawMapLabels(screen, cam, P, clearedSet, hoverAct, targetAct);
+  }
+
+  function drawMapLabels(ctx, cam, P, clearedSet, hoverAct, targetAct) {
+    var unit = cam.labelScale;
+    var width = cam.w / unit, height = cam.h / unit;
+    var scale = cam.scale / unit;
+    var ox = cam.offsetX / unit, oy = cam.offsetY / unit;
+    // Keep navigation legible independently of camera scale.
     ctx.save();
-    ctx.font = "700 11.5px " + FONT_SANS;
+    ctx.scale(unit, unit);
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-
-    for (var i = 0; i < ZONES.length; i++) {
-      var z = ZONES[i];
-      var isVisited = isActCleared(clearedSet, z.act);
-      var isHover = hoverAct === z.act;
-      var isActive = activeAct === z.act && cinemaOpen;
-      var semCol = P.sem[z.semantic] || P.sem.token;
-
-      var text = z.act + " · " + z.shortName;
-      var tw = ctx.measureText(text).width;
-      var pillW = Math.ceil(tw + 22);
-      var pillH = 22;
-      var px = Math.round(ox + z.labelX * scale);
-      var py = Math.round(oy + z.labelY * scale + (isHover ? -2 : 0));
-
-      // 细引线连接至设备（屏幕空间精准定位，绝不发虚或压盖主角）
-      var anchorX = Math.round(ox + z.x * scale);
-      var anchorY = Math.round(oy + (z.labelBelow ? (z.y + 18) : (z.y - 26)) * scale);
-      var leadFromY = z.labelBelow ? (py - pillH * 0.5) : (py + pillH * 0.5);
-      ctx.save();
-      ctx.strokeStyle = isActive ? P.sem.alert : semCol;
-      ctx.globalAlpha = isActive || isHover ? 0.72 : 0.36;
-      ctx.lineWidth = 1.1;
+    var labelInk = P.name === "basalt" ? P.ink : P.pillBg;
+    for (var z of ZONES) {
+      var highlight = hoverAct === z.act || targetAct === z.act;
+      var number = String(z.act).padStart(2, "0");
+      var name = highlight ? number + "  " + z.shortName : number;
+      ctx.font = "700 " + (highlight ? "14px " + FONT_SANS : "15px " + FONT_MONO);
+      var r = highlight ? Math.ceil(ctx.measureText(name).width / 2) + 10 : 18;
+      var x = Math.round(ox + z.labelX * scale);
+      var y = Math.round(oy + z.labelY * scale);
+      if (x < 0 || x > width || y < 0 || y > height) continue;
+      x = Math.max(r + 2, Math.min(width - r - 2, x));
+      y = Math.max(14, Math.min(height - 15, y));
+      const active = highlight || isActCleared(clearedSet, z.act);
+      const tip = z.labelBelow ? -1 : 1;
+      ctx.fillStyle = labelInk;
       ctx.beginPath();
-      ctx.moveTo(px, leadFromY);
-      ctx.lineTo(anchorX, anchorY);
-      ctx.stroke();
-
-      ctx.fillStyle = isActive ? P.sem.alert : semCol;
-      ctx.beginPath();
-      ctx.arc(anchorX, anchorY, 2.5, 0, Math.PI * 2);
+      ctx.roundRect(x - r, y - 14, r * 2, 28, 6);
       ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      ctx.shadowColor = P.pillShadow;
-      ctx.shadowBlur = isHover || isActive ? 8 : 4;
-      ctx.shadowOffsetY = 1.5;
-      ctx.fillStyle = isActive ? P.sem.alert : P.pillBg;
-      ctx.strokeStyle = isActive ? P.sem.alert : (isHover ? semCol : P.pillBorder);
-      ctx.lineWidth = isHover || isActive ? 1.4 : 1;
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(px - pillW * 0.5, py - pillH * 0.5, pillW, pillH, 6);
-      else ctx.rect(px - pillW * 0.5, py - pillH * 0.5, pillW, pillH);
+      ctx.moveTo(x - 8, y + tip * 13);
+      ctx.lineTo(x + 8, y + tip * 13);
+      ctx.lineTo(x, y + tip * 22);
       ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.stroke();
-
-      ctx.fillStyle = isActive ? "#FFFFFF" : (isVisited ? P.sem.token : semCol);
+      ctx.fillStyle = active ? P.tealDark : P.rackR;
       ctx.beginPath();
-      ctx.arc(px - pillW * 0.5 + 9.5, py, 3.0, 0, Math.PI * 2);
+      ctx.roundRect(x - r + 2, y - 12, r * 2 - 4, 24, 4);
       ctx.fill();
-
-      ctx.fillStyle = isActive ? "#FFFFFF" : P.ink;
-      ctx.fillText(text, px + 4.5, py + 0.5);
-
-      if (nearbyPromptAct === z.act && !cinemaOpen) {
-        var hintText = "按 E 或点击重播推演";
-        ctx.font = "700 10.5px " + FONT_SANS;
-        var hw = Math.ceil(ctx.measureText(hintText).width + 14);
-        var hy = z.labelBelow ? (py + 21) : (py - 21);
-        ctx.fillStyle = P.sem.alert;
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(px - hw * 0.5, hy - 9, hw, 18, 5);
-        else ctx.rect(px - hw * 0.5, hy - 9, hw, 18);
-        ctx.fill();
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillText(hintText, px, hy + 0.5);
-        ctx.font = "700 11.5px " + FONT_SANS;
-      }
-      ctx.restore();
+      ctx.beginPath();
+      ctx.moveTo(x - 6, y + tip * 11);
+      ctx.lineTo(x + 6, y + tip * 11);
+      ctx.lineTo(x, y + tip * 18);
+      ctx.fill();
+      ctx.fillStyle = labelInk;
+      ctx.fillText(name, x, y + 1);
     }
-
+    if (hoverAct === 8) {
+      ctx.font = "700 13px " + FONT_MONO;
+      const x = Math.round(ox + PROPS_LAYOUT.vramTower.x * scale);
+      const y = Math.round(oy + (PROPS_LAYOUT.vramTower.y - 96) * scale);
+      ctx.fillStyle = P.rackR;
+      ctx.fillRect(x - 42, y - 11, 84, 22);
+      ctx.fillStyle = labelInk;
+      ctx.fillText("60.96 GiB", x, y);
+    }
     ctx.restore();
   }
 

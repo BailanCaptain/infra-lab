@@ -52,8 +52,9 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
       findPath: (sx: number, sy: number, ex: number, ey: number) => Array<{ x: number; y: number }>;
       isWalkablePoint: (x: number, y: number) => boolean;
     };
-    const sky14 = pj.SkyCinema1To4 as Record<number, { phases: unknown[] }>;
-    const sky58 = pj.SkyCinema5To8 as Record<number, { phases: unknown[] }>;
+    type Lessons = Record<number, { phases: { label: string; caption: string; subtitle: string }[] }>;
+    const sky14 = pj.SkyCinema1To4 as Lessons;
+    const sky58 = pj.SkyCinema5To8 as Lessons;
 
     expect(spine.ACTS_DATA).toHaveLength(8);
     const totalStops = spine.ACTS_DATA.reduce((sum, a) => sum + a.stops.length, 0);
@@ -71,11 +72,14 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
       expect(path.length).toBeGreaterThan(0);
     }
 
-    for (let act = 1; act <= 4; act++) {
-      expect(sky14[act]?.phases.length).toBe(3);
-    }
-    for (let act = 5; act <= 8; act++) {
-      expect(sky58[act]?.phases.length).toBe(3);
+    for (let act = 1; act <= 8; act++) {
+      const lesson = act <= 4 ? sky14[act] : sky58[act];
+      expect(lesson?.phases).toHaveLength(3);
+      for (const phase of lesson!.phases) {
+        expect(phase.label).toBeTruthy();
+        expect(phase.caption).toBeTruthy();
+        expect(phase.subtitle).toBeTruthy();
+      }
     }
   });
 

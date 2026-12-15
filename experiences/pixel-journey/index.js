@@ -14,7 +14,6 @@ export function mountPixelJourney(host, options) {
   var opts = options || {};
   var base = normalizeBaseUrl(opts.baseUrl);
   var assetBase = base + "experiences/pixel-journey/";
-  var portraitUrl = assetBase + "jensen_portrait_48.png";
   var initialTheme = opts.theme === "basalt" || opts.theme === "dark" ? "basalt" : "porcelain";
 
   var shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
@@ -24,187 +23,92 @@ export function mountPixelJourney(host, options) {
     "</style>" +
     `<div class="journey-shell is-embedded" id="journeyShell">
 
-    <!-- 顶部克制消色差通栏（对齐 infra-lab 48px 专著页眉，无浮盖、零印章） -->
-    <header class="studio-header">
-      <div class="topbar-brand">
-        <div class="silicon-emblem" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-            <rect x="6" y="6" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="2" />
-            <rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="currentColor" />
-            <path d="M9 2.5V6M15 2.5V6M9 18V21.5M15 18V21.5M2.5 9H6M2.5 15H6M18 9H21.5M18 15H21.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-          </svg>
+    <section class="stage-card" aria-label="硅基算力工坊">
+      <div class="stage-viewport" id="stageViewport">
+        <canvas id="worldCanvas" aria-label="可漫步的双层工坊"></canvas>
+        <header class="rail-header">
+          <h1>硅基算力工坊</h1>
+          <span id="progressPill"></span>
+        </header>
+        <div class="view-modes" role="group" aria-label="工坊视角">
+          <button type="button" id="overviewBtn" aria-pressed="true">全览</button>
+          <button type="button" id="viewModeBtn" aria-pressed="false">近景跟随</button>
+          <details class="mini-map">
+            <summary>小地图</summary>
+            <canvas id="minimapCanvas" aria-label="点击小地图寻路"></canvas>
+          </details>
         </div>
-        <div class="brand-text">
-          <h1>大模型推理之旅</h1>
-          <span class="brand-divider" aria-hidden="true">/</span>
-          <span class="brand-sub">硅基算力工坊</span>
-        </div>
-        <span class="specimen-tag">2.5D 建筑剖面</span>
+        <footer class="stage-footer">
+          <div id="strollPromptText"></div>
+          <div class="step-controls">
+            <button type="button" id="prevActBtn" title="前往上一幕"></button>
+            <button type="button" id="nextActBtn"></button>
+          </div>
+        </footer>
       </div>
 
-      <div class="topbar-actions">
-        <span class="status-badge" id="progressPill" title="已巡礼工位与涵盖主线章节">0 / 8 幕 · 0 / 40 篇</span>
-        <span class="status-badge hero-badge" title="操控皮衣黄巡礼 8 大推理算力工位">
-          <img src="${portraitUrl}" alt="皮衣黄头像" class="hero-avatar-icon" />
-          <span>皮衣黄</span>
-          <span class="hero-floor-chip" id="headerFloorChip">2F 挑台</span>
-        </span>
-        <button type="button" class="hud-btn" id="viewModeBtn" title="切换微缩全览或近景跟随视角">◎ 全览</button>
-        <button type="button" class="hud-btn" id="themeToggleBtn" title="切换宣纸暖阳 / 玄武岩夜双主题">☀ 宣纸暖阳</button>
-      </div>
-    </header>
-
-    <!-- 高透气居中留白工作区（告别满屏窒息感，左侧路线导览 + 右侧装裱式剖面展台） -->
-    <main class="studio-workspace">
-
-      <!-- 左栏：八幕顺行架构导览脊柱 + 建筑平面蓝图 -->
-      <aside class="journey-rail" aria-label="八幕巡礼路线与平面导览">
-        <div class="rail-header">
-          <div class="rail-title-row">
-            <span class="rail-title">巡礼路线 · 1→8 幕</span>
-            <span class="rail-ratio" id="railRatioText">0/8</span>
-          </div>
-          <div class="rail-progress-track" aria-hidden="true">
-            <div class="rail-progress-fill" id="railProgressFill"></div>
-          </div>
-        </div>
-
-        <!-- 按建筑楼层分组（2F 暖木挑台 1~3 → 西侧阶梯 → 1F 超算中庭与洁净机房 4~8） -->
-        <nav class="act-nav-rail" id="actNavRail" aria-label="八幕推理算力工位导航"></nav>
-
-        <!-- 停靠式建筑平面蓝图小地图（不再浮在画面角落遮挡场景） -->
-        <div class="rail-minimap-card">
-          <div class="minimap-card-hdr">
-            <span class="minimap-card-title">剖面平面 · 点击寻路</span>
-            <span class="minimap-floor-tag" id="minimapFloorTag">2F</span>
-          </div>
-          <div class="minimap-canvas-wrap">
-            <canvas id="minimapCanvas" aria-label="硅基算力工坊平面导览图"></canvas>
-          </div>
-        </div>
-      </aside>
-
-      <!-- 右栏：专著装裱式 2.5D 建筑剖面展台（独立可走实体模型，周围留足呼吸感） -->
-      <section class="stage-card" aria-label="2.5D 硅基算力工坊建筑剖面展台">
-        <div class="stage-viewport" id="stageViewport">
-          <canvas id="worldCanvas" aria-label="大模型推理之旅 2.5D 硅基算力工坊"></canvas>
-
-          <!-- 克制专著图版微标（剧场收起时静默展示，展开时平滑淡出） -->
-          <div class="stage-plate-meta" aria-hidden="true">
-            <span class="plate-code">PLATE 01</span>
-            <span class="plate-sep">·</span>
-            <span>双层硅基工坊剖面 · ISO 2:1</span>
-          </div>
-          <div class="stage-floor-meta" id="stageFloorMeta" aria-hidden="true">
-            <span class="floor-live-dot"></span>
-            <span id="stageFloorText">2F 暖木挑台 · 东翼</span>
-          </div>
-
-          <!-- ======================================================================
-               顶部按需触发式全息机制推演剧场（置于展台上方，皮衣黄与当前工位清晰显露于下方）
-               ====================================================================== -->
-          <section
-            class="station-theater-dock"
-            id="stationTheaterDock"
-            aria-label="工位全息机制推演剧场"
-            aria-hidden="true"
-          >
-            <div class="theater-shell">
-              <!-- 左栏：1:1 零拉伸 860×236 全中文机制动态推演天幕 -->
-              <div class="cinema-pane">
-                <div class="cinema-topbar">
-                  <div class="cinema-topbar-row1">
-                    <div class="cinema-title-wrap">
-                      <span class="cinema-tag" id="cinemaTag">全息推演 · 第 1 幕</span>
-                      <span class="cinema-act-name" id="cinemaActName">第一幕 · 一句话怎样变成一张矩阵</span>
-                    </div>
-                    <div class="cinema-controls">
-                      <button type="button" class="cinema-exp-btn hidden" id="cinemaExpBtn">⚡ 交互对比</button>
-                      <span class="cinema-time-readout" id="cinemaTimeReadout">00.0s / 15.6s</span>
-                      <button type="button" class="cinema-ctrl-btn" id="cinemaPauseBtn">⏸ 暂停</button>
-                      <button type="button" class="cinema-close-btn" id="cinemaCloseBtn" title="收起剧场继续漫步 (Esc)">✕ 继续漫步</button>
-                    </div>
-                  </div>
-                  <div class="cinema-phase-row" id="cinemaPhaseGroup"></div>
-                </div>
-
-                <div class="cinema-canvas-wrap">
-                  <canvas id="skyCinemaCanvas" width="860" height="236"></canvas>
-                </div>
-
-                <div class="cinema-scrubber" id="cinemaScrubber" title="点击或拖动任意位置回放推演帧">
-                  <div class="scrubber-track">
-                    <div class="scrubber-fill" id="cinemaProgressBar"></div>
-                    <span class="scrubber-tick" style="left: 33.33%"></span>
-                    <span class="scrubber-tick" style="left: 66.66%"></span>
-                    <span class="scrubber-head" id="cinemaScrubberHead"></span>
-                  </div>
-                </div>
-
-                <div class="cinema-subtitle-bar">
-                  <span class="sub-phase-badge" id="subPhaseBadge">【分镜 1/3】</span>
-                  <span id="subText">正在加载机制推演…</span>
+      <section class="workbench" aria-hidden="true" inert aria-label="工位近景">
+        <div class="monitor">
+          <div class="bezel" aria-hidden="true"></div>
+          <section class="station-theater-dock" id="stationTheaterDock" aria-label="工位推演屏" aria-hidden="true">
+            <div class="cinema-topbar">
+              <div>
+                <select id="cinemaAct" aria-label="切换工位"></select>
+                <h2 id="cinemaActName"></h2>
+              </div>
+              <div id="cinemaPhaseGroup" role="group" aria-label="推演步骤"></div>
+            </div>
+            <div class="cinema-canvas-wrap" tabindex="0" aria-label="推演画面，放大后可拖动查看">
+              <canvas id="skyCinemaCanvas" width="860" height="236"></canvas>
+            </div>
+            <div class="cinema-subtitle-bar"><span id="subText"></span></div>
+            <div class="cinema-controls">
+              <button type="button" id="cinemaPauseBtn" aria-label="暂停"></button>
+              <div id="cinemaScrubber" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100">
+                <div class="scrubber-track">
+                  <div id="cinemaProgressBar"></div>
+                  <span id="cinemaScrubberHead"></span>
                 </div>
               </div>
-
-              <!-- 右栏：本幕主线章节精读导览（贯通全书 40 篇 PRIMARY_READING_PATH，无答题干扰） -->
-              <aside class="chapter-pane">
-                <div class="chapter-hdr">
-                  <h2 id="buildingStopsTitle">分词与嵌入工坊 · 主线章节（共 4 篇）</h2>
-                  <span class="act-order-badge" id="actOrderBadge">1 / 8 幕</span>
-                </div>
-
-                <div class="stops-chip-list" id="stopsChipList"></div>
-
-                <div class="stop-detail-box">
-                  <div class="stop-detail-top">
-                    <span class="stop-detail-title" id="stopDetailTitle">第 01 篇</span>
-                    <a class="wiki-jump-link" id="wikiJumpLink" href="#/wiki/request-overview" target="_blank" rel="noopener">阅读源码正文 ↗</a>
-                  </div>
-                  <div class="stop-insight" id="stopInsight"></div>
-                  <div class="stop-question-hint" id="stopQuestionHint"></div>
-                </div>
-
-                <div class="chapter-footer-nav">
-                  <button type="button" class="dock-nav-btn" id="dockPrevBtn">← 上一幕工位</button>
-                  <button type="button" class="dock-nav-btn primary" id="dockNextBtn">漫步前往下一幕 →</button>
-                </div>
-              </aside>
+              <span id="cinemaTimeReadout"></span>
+              <button type="button" id="cinemaExpBtn" aria-pressed="false">对比</button>
+              <button type="button" id="cinemaZoomBtn" aria-pressed="false" aria-label="放大">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4H10 M14 4H20V10 M20 14V20H14 M10 20H4V14"/></svg>
+              </button>
+              <button type="button" id="chaptersBtn" aria-expanded="false" aria-controls="chapters"></button>
             </div>
           </section>
         </div>
-
-        <!-- 展台底部一体式操控与提示底栏（停靠于画布之外，不遮挡一寸建筑剖面） -->
-        <footer class="stage-footer">
-          <div class="stroll-status">
-            <span class="prompt-dot" id="promptDot"></span>
-            <span class="stroll-text" id="strollPromptText">当前位于二层东翼入口 · 走向任意工位感应圈（或点击左侧 1~8 幕）触发全息机制推演</span>
+        <button type="button" id="cinemaCloseBtn">继续漫步 <kbd>Esc</kbd> ›</button>
+        <aside class="chapter-pane" id="chapters" aria-label="章节与推演详解" hidden>
+          <div class="chapter-hdr">
+            <h2 id="buildingStopsTitle"></h2>
+            <button id="closeChapters" type="button" aria-label="关闭章节">×</button>
           </div>
-
-          <div class="stage-footer-right">
-            <div class="walk-hint-inline">
-              <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 漫步</span>
-              <span class="dot">·</span>
-              <span>点击地面寻路</span>
-              <span class="dot">·</span>
-              <span><kbd>1</kbd>~<kbd>8</kbd> 切幕</span>
-            </div>
-            <div class="step-controls-row">
-              <button type="button" class="step-nav-btn" id="prevActBtn" title="漫步前往上一幕工位">← 上一幕</button>
-              <button type="button" class="step-nav-btn primary" id="nextActBtn" title="按 1→8 顺序漫步前往下一幕">前往第一幕：分词与嵌入 →</button>
-            </div>
+          <h3 id="phaseTitle"></h3>
+          <p id="phaseDetail"></p>
+          <div id="stopsChipList"></div>
+          <h3 id="stopDetailTitle"></h3>
+          <p id="stopInsight"></p>
+          <p id="stopQuestionHint"></p>
+          <a id="wikiJumpLink" href="#/wiki/request-overview" target="_blank" rel="noopener">阅读正文 ↗</a>
+          <div class="chapter-footer-nav">
+            <button type="button" id="dockPrevBtn"></button>
+            <button type="button" id="dockNextBtn"></button>
           </div>
-        </footer>
+        </aside>
       </section>
-
-    </main>
-
+      <nav aria-label="八幕工位导航" class="route">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M6 15V9a3 3 0 0 1 3-3h6"/></svg>
+        路线 <div id="actNavRail"></div>
+      </nav>
+    </section>
   </div>`;
 
   var PJ = {};
   registerSpine40(PJ);
   registerCampusProps(PJ);
-  registerCampusMap(PJ);
+  registerCampusMap(PJ, host);
   registerSkyCinema1To4(PJ);
   registerSkyCinema5To8(PJ);
 
@@ -285,13 +189,31 @@ export function mountPixelJourney(host, options) {
     }
   };
 
+  // Read the shared screen colors once per theme change, never in the render loop.
+  var screenPalette;
+  function getScreenPalette(theme) {
+    var style = getComputedStyle(host);
+    var baseColors = PALETTES[theme];
+    var background = style.getPropertyValue("--workshop-screen").trim() || baseColors.elevated;
+    return {
+      ...baseColors,
+      canvas: background,
+      elevated: background,
+      ink: style.getPropertyValue("--workshop-ink").trim() || baseColors.ink,
+      token: style.getPropertyValue("--workshop-active").trim() || baseColors.token,
+      ...(theme === "basalt"
+        ? { surface: "#0e1e2e", sunken: "#08111c", muted: "#bdcbdb", lineStrong: "#53687f" }
+        : { surface: "#fffefa", sunken: "#f3eee4", lineStrong: "#aaa697" })
+    };
+  }
+
   var HERO_SKIN = {
     id: "jensen",
     label: "皮衣黄",
     src: assetBase + "jensen_iso8_sheet.png",
     cell: 96,
-    drawSize: 78,
-    footY: 70,
+    drawSize: 96,
+    footY: 86,
     cols: 4
   };
 
@@ -316,6 +238,7 @@ export function mountPixelJourney(host, options) {
     cam: {
       w: 1440,
       h: 900,
+      labelScale: 1,
       scale: 1,
       targetScale: 1,
       offsetX: 0,
@@ -372,13 +295,14 @@ export function mountPixelJourney(host, options) {
 
   var actNavRailEl = shadow.getElementById("actNavRail");
   var progressPillEl = shadow.getElementById("progressPill");
-  var railRatioTextEl = shadow.getElementById("railRatioText");
-  var railProgressFillEl = shadow.getElementById("railProgressFill");
-  var headerFloorChipEl = shadow.getElementById("headerFloorChip");
-  var minimapFloorTagEl = shadow.getElementById("minimapFloorTag");
-  var stageFloorTextEl = shadow.getElementById("stageFloorText");
+  var workbench = shadow.querySelector(".workbench");
+  var chapters = shadow.getElementById("chapters");
+  var chaptersBtn = shadow.getElementById("chaptersBtn");
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var revealAt = 0;
+  var pullBackAt = 0;
   var viewModeBtn = shadow.getElementById("viewModeBtn");
-  var themeToggleBtn = shadow.getElementById("themeToggleBtn");
+  var overviewBtn = shadow.getElementById("overviewBtn");
 
   var prevActBtn = shadow.getElementById("prevActBtn");
   var nextActBtn = shadow.getElementById("nextActBtn");
@@ -388,7 +312,7 @@ export function mountPixelJourney(host, options) {
   var strollPromptTextEl = shadow.getElementById("strollPromptText");
   var stationTheaterDockEl = shadow.getElementById("stationTheaterDock");
 
-  var cinemaTagEl = shadow.getElementById("cinemaTag");
+  var actSelect = shadow.getElementById("cinemaAct");
   var cinemaActNameEl = shadow.getElementById("cinemaActName");
   var cinemaPhaseGroupEl = shadow.getElementById("cinemaPhaseGroup");
   var cinemaExpBtn = shadow.getElementById("cinemaExpBtn");
@@ -399,65 +323,52 @@ export function mountPixelJourney(host, options) {
   var cinemaScrubberEl = shadow.getElementById("cinemaScrubber");
   var cinemaProgressBarEl = shadow.getElementById("cinemaProgressBar");
   var cinemaScrubberHeadEl = shadow.getElementById("cinemaScrubberHead");
-  var subPhaseBadgeEl = shadow.getElementById("subPhaseBadge");
   var subTextEl = shadow.getElementById("subText");
 
   var buildingStopsTitleEl = shadow.getElementById("buildingStopsTitle");
-  var actOrderBadgeEl = shadow.getElementById("actOrderBadge");
   var stopsChipListEl = shadow.getElementById("stopsChipList");
   var stopDetailTitleEl = shadow.getElementById("stopDetailTitle");
   var wikiJumpLinkEl = shadow.getElementById("wikiJumpLink");
   var stopInsightEl = shadow.getElementById("stopInsight");
   var stopQuestionHintEl = shadow.getElementById("stopQuestionHint");
 
-  var SHORT_ACT_LABELS = {
-    1: "1 分词嵌入",
-    2: "2 注意力MoE",
-    3: "3 投影采样",
-    4: "4 首词流式",
-    5: "5 分页KV",
-    6: "6 达芬奇核",
-    7: "7 PD超算",
-    8: "8 显存排障"
-  };
-
   var navBtnElements = [];
   var cachedScrubberW = 740;
-  var cachedDockBottom = 320;
+  var returnFocus = null;
+  var zoomBtn = shadow.getElementById("cinemaZoomBtn");
+  var track = cinemaScrubberEl.querySelector(".scrubber-track");
   var minimapCssW = 220;
   var minimapCssH = 128;
   var lastPhaseDomKey = "";
   var lastTimeTick10 = -1;
   var lastPromptText = "";
-  var lastFloorKey = "";
   var rafId = 0;
 
-  // ==========================================================================
-  // 装裱式建筑剖面展台镜头计算（微缩模型居中留白呼吸感 + 顶部剧场展开时无遮挡让位）
   // ==========================================================================
   function computeIdealCamera() {
     var vw = state.cam.w;
     var vh = state.cam.h;
-    var b = CampusMap.DIORAMA_BOUNDS || {
-      minX: 235, maxX: 1655, minY: 14, maxY: 984,
-      width: 1420, height: 970, centerX: 945, centerY: 499
-    };
+    var b = CampusMap.DIORAMA_BOUNDS;
 
-    // 全览模式：完整容纳双层建筑剖面模型，并在四周留出 5%~6% 专著画廊呼吸留白
-    var fitScale = Math.min((vw * 0.90) / b.width, (vh * 0.89) / b.height);
-    var scale = state.viewMode === "follow" ? fitScale * 1.48 : fitScale;
+    // 全览时留出底座阴影。
+    var fitScale = Math.min((vw * 0.98) / b.width, (vh * 0.96) / b.height);
+    var scale = state.viewMode === "follow" ? Math.max(1, fitScale * 1.85) : fitScale;
 
     var ox, oy;
-    if (state.viewMode === "follow") {
+    if (state.cinemaOpen) {
+      // Frame the full machine and the operator below the open monitor.
+      var zone = CampusMap.getZoneByAct(state.activeAct);
+      var top = Math.min(zone.y - (zone.floor === "upper" ? 116 : 88), state.hero.y - HERO_SKIN.footY);
+      var bottom = Math.max(zone.y + 42, state.hero.y + 12);
+      scale = Math.min(vh / 380, vh * 0.305 / (bottom - top));
+      var focus = (state.hero.x + zone.x) * 0.5;
+      // Bias edge stations towards their own side, keeping the surrounding floor visible.
+      var frameX = Math.max(0.35, Math.min(0.65, 0.5 + (focus - b.centerX) / b.width * 0.62));
+      ox = vw * frameX - focus * scale;
+      oy = vh * 0.812 - (top + bottom) * scale * 0.5;
+    } else if (state.viewMode === "follow") {
       var focusX = state.hero.x;
       var focusY = state.hero.y;
-      if (state.cinemaOpen) {
-        var activeZ = CampusMap.getZoneByAct(state.activeAct);
-        if (activeZ) {
-          focusX = (state.hero.x + activeZ.x) * 0.5;
-          focusY = (state.hero.y + activeZ.y) * 0.5;
-        }
-      }
       ox = vw * 0.5 - focusX * scale;
       oy = vh * 0.52 - focusY * scale;
 
@@ -471,50 +382,6 @@ export function mountPixelJourney(host, options) {
     } else {
       ox = vw * 0.5 - b.centerX * scale;
       oy = vh * 0.5 - b.centerY * scale;
-    }
-
-    // 当顶部全息剧场展开时，确保皮衣黄全身与当前激活工位（设备+铭牌）完整清晰地位于剧场下沿之下
-    if (state.cinemaOpen) {
-      var safeTop = cachedDockBottom + 20;
-      var safeBottom = vh - 18;
-      var invScale = 1 / Math.max(0.45, scale);
-      var heroTopWorld = state.hero.y - (HERO_SKIN.footY + 10);
-      var heroBottomWorld = state.hero.y + 30;
-      var focusTopWorld = heroTopWorld;
-      var focusBottomWorld = heroBottomWorld;
-
-      var activeZone = CampusMap.getZoneByAct(state.activeAct);
-      if (activeZone) {
-        var labelPadWorld = 18 * invScale;
-        var zoneTopWorld = activeZone.labelBelow
-          ? (activeZone.y - 72)
-          : Math.min(activeZone.labelY - labelPadWorld, activeZone.y - 72);
-        var zoneBottomWorld = activeZone.labelBelow
-          ? (activeZone.labelY + labelPadWorld)
-          : (activeZone.y + 24);
-        focusTopWorld = Math.min(heroTopWorld, zoneTopWorld);
-        focusBottomWorld = Math.max(heroBottomWorld, zoneBottomWorld);
-      }
-
-      var focusTopScreen = oy + focusTopWorld * scale;
-      var focusBottomScreen = oy + focusBottomWorld * scale;
-      var availH = Math.max(120, safeBottom - safeTop);
-      var focusH = (focusBottomWorld - focusTopWorld) * scale;
-
-      if (focusTopScreen < safeTop) {
-        var desiredTop = safeTop + Math.min(28, Math.max(0, (availH - focusH) * 0.26));
-        oy += desiredTop - focusTopScreen;
-        focusBottomScreen = oy + focusBottomWorld * scale;
-        if (focusBottomScreen > safeBottom) {
-          oy -= (focusBottomScreen - safeBottom);
-        }
-      } else if (focusBottomScreen > safeBottom) {
-        oy -= (focusBottomScreen - safeBottom);
-        focusTopScreen = oy + focusTopWorld * scale;
-        if (focusTopScreen < safeTop) {
-          oy += (safeTop - focusTopScreen);
-        }
-      }
     }
 
     state.cam.targetScale = scale;
@@ -536,11 +403,6 @@ export function mountPixelJourney(host, options) {
     };
   }
 
-  function measureDockBottom() {
-    var dockH = stationTheaterDockEl.offsetHeight;
-    if (dockH > 100) cachedDockBottom = stationTheaterDockEl.offsetTop + dockH;
-  }
-
   function resizeCanvases() {
     // 严格遵循 docs/DESIGN.md 性能规范：主画布 DPR <= 1.25，兼顾清晰度与极致流畅度
     var rawDpr = window.devicePixelRatio || 1;
@@ -553,7 +415,7 @@ export function mountPixelJourney(host, options) {
       worldCanvas.height = Math.round(rect.height * worldDpr);
       state.cam.w = rect.width;
       state.cam.h = rect.height;
-      measureDockBottom();
+      state.cam.labelScale = Math.min(1.5, Math.max(1, rect.width / 1440));
       snapCameraImmediate();
     }
 
@@ -567,85 +429,46 @@ export function mountPixelJourney(host, options) {
       }
     }
 
-    var sRect = skyCanvas.getBoundingClientRect();
-    var sw = sRect.width > 10 ? sRect.width : SKY_LOGICAL_W;
-    var sh = sRect.height > 10 ? sRect.height : SKY_LOGICAL_H;
-    skyCanvas.width = Math.round(sw * skyDpr);
-    skyCanvas.height = Math.round(sh * skyDpr);
-
-    var scrRect = cinemaScrubberEl.getBoundingClientRect();
-    if (scrRect.width > 10) cachedScrubberW = scrRect.width;
-
-    measureDockBottom();
+    resizeCinema();
   }
 
-  window.addEventListener("resize", resizeCanvases);
-  if (typeof ResizeObserver === "function") {
-    new ResizeObserver(resizeCanvases).observe(stageViewportEl || journeyShellEl);
-    new ResizeObserver(measureDockBottom).observe(stationTheaterDockEl);
+  function resizeCinema() {
+    if (!state.cinemaOpen) return;
+    var rect = skyCanvas.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var width = Math.round(rect.width * dpr);
+    var height = Math.round(rect.height * dpr);
+    if (skyCanvas.width !== width) skyCanvas.width = width;
+    if (skyCanvas.height !== height) skyCanvas.height = height;
+    cachedScrubberW = track.getBoundingClientRect().width;
   }
+
+  addWinListener("resize", resizeCanvases);
+  var resizeObserver = new ResizeObserver(resizeCanvases);
+  resizeObserver.observe(stageViewportEl);
+  resizeObserver.observe(minimapCanvas);
+  var cinemaObserver = new ResizeObserver(resizeCinema);
+  cinemaObserver.observe(skyCanvas);
+  cinemaObserver.observe(track);
 
   // ==========================================================================
   // 导航栏与剧场面板状态同步（只在状态切换时更新 DOM，绝不每帧抖动）
   // ==========================================================================
-  var SEMANTIC_VAR_MAP = {
-    token: "var(--c-token)",
-    weight: "var(--c-weight)",
-    kv: "var(--c-kv)",
-    hccl: "var(--c-comm)",
-    alert: "var(--accent)"
-  };
-
   function initNavButtonsOnce() {
-    actNavRailEl.innerHTML = "";
-    navBtnElements = [];
-
-    function appendGroup(labelLeft, labelRight, actsFilter) {
-      var group = document.createElement("div");
-      group.className = "rail-floor-group";
-
-      var hdr = document.createElement("div");
-      hdr.className = "rail-floor-label";
-      hdr.innerHTML = "<span>" + labelLeft + "</span><span>" + labelRight + "</span>";
-      group.appendChild(hdr);
-
-      Spine40.ACTS_DATA.forEach(function (actObj) {
-        if (!actsFilter(actObj.act)) return;
-        var zone = CampusMap.getZoneByAct(actObj.act);
-        var btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "act-pill-btn";
-        btn.title = actObj.act + " · " + (zone ? zone.name : actObj.buildingName);
-        if (zone && SEMANTIC_VAR_MAP[zone.semantic]) {
-          btn.style.setProperty("--sem-dot", SEMANTIC_VAR_MAP[zone.semantic]);
-        }
-        var numStr = actObj.act < 10 ? "0" + actObj.act : String(actObj.act);
-        var label = zone ? zone.shortName : (SHORT_ACT_LABELS[actObj.act] || actObj.buildingName);
-        btn.innerHTML =
-          '<span class="act-btn-left">' +
-            '<span class="status-dot"></span>' +
-            '<span class="act-num-mono">' + numStr + "</span>" +
-            '<span class="act-name-txt">' + label + "</span>" +
-          "</span>" +
-          '<span class="act-doc-count">' + actObj.stops.length + "篇</span>";
-        btn.addEventListener("click", function () {
-          navigateToAct(actObj.act);
-        });
-        group.appendChild(btn);
-        navBtnElements.push({ act: actObj.act, el: btn });
-      });
-
-      actNavRailEl.appendChild(group);
-    }
-
-    appendGroup("2F · 暖木挑台", "1–3 幕", function (a) { return a <= 3; });
-
-    var stairCue = document.createElement("div");
-    stairCue.className = "rail-stair-cue";
-    stairCue.textContent = "西侧阶梯下行";
-    actNavRailEl.appendChild(stairCue);
-
-    appendGroup("1F · 超算中庭与洁净机房", "4–8 幕", function (a) { return a >= 4; });
+    Spine40.ACTS_DATA.forEach(function (actObj) {
+      var zone = CampusMap.getZoneByAct(actObj.act);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = String(actObj.act).padStart(2, "0");
+      btn.dataset.label = zone.shortName;
+      btn.setAttribute("aria-label", btn.textContent + " " + zone.shortName);
+      actSelect.add(new Option(btn.textContent + "  " + zone.shortName, String(actObj.act)));
+      btn.addEventListener("click", function () { navigateToAct(actObj.act); });
+      btn.addEventListener("mouseenter", function () { state.hoverAct = actObj.act; });
+      btn.addEventListener("mouseleave", function () { state.hoverAct = null; });
+      actNavRailEl.appendChild(btn);
+      navBtnElements.push({ act: actObj.act, el: btn });
+    });
   }
 
   function syncHeaderAndNav() {
@@ -655,12 +478,10 @@ export function mountPixelJourney(host, options) {
       if (state.visitedActs.has(a.act)) visitedStops += a.stops.length;
     });
     progressPillEl.textContent = visitedCount + " / 8 幕 · " + visitedStops + " / 40 篇";
-    if (railRatioTextEl) railRatioTextEl.textContent = visitedCount + "/8";
-    if (railProgressFillEl) railProgressFillEl.style.width = ((visitedCount / 8) * 100).toFixed(1) + "%";
 
     for (var i = 0; i < navBtnElements.length; i++) {
       var item = navBtnElements[i];
-      item.el.classList.toggle("active", item.act === state.activeAct && state.cinemaOpen);
+      item.el.classList.toggle("active", item.act === state.activeAct && state.visitedActs.has(item.act));
       item.el.classList.toggle("visited", state.visitedActs.has(item.act));
     }
 
@@ -671,7 +492,7 @@ export function mountPixelJourney(host, options) {
     prevActBtn.textContent = "← 第 " + prevAct + " 幕";
     nextActBtn.textContent =
       state.visitedActs.size === 0
-        ? "前往第一幕：分词与嵌入 →"
+        ? "第一幕 · 分词与嵌入 →"
         : (state.activeAct < 8
             ? "下一幕：" + (nextZone ? nextZone.shortName : "第 " + nextAct + " 幕") + " →"
             : "↻ 回到第一幕起点");
@@ -690,26 +511,19 @@ export function mountPixelJourney(host, options) {
 
     lastPhaseDomKey = "";
     lastTimeTick10 = -1;
-    cinemaTagEl.textContent = "全息推演 · 第 " + state.activeAct + " 幕";
-    cinemaActNameEl.textContent = actData.actTitle;
+    actSelect.value = String(state.activeAct);
+    cinemaActNameEl.textContent = actData.actTitle.split(" · ").at(-1);
 
-    if (cinemaExpBtn) {
-      var expText = skyMod.toggleLabel || skyMod.expLabel;
-      if (expText) {
-        cinemaExpBtn.textContent = "⚡ " + expText;
-        cinemaExpBtn.classList.remove("hidden");
-        cinemaExpBtn.classList.toggle("active", state.experimentAlt);
-      } else {
-        cinemaExpBtn.classList.add("hidden");
-      }
-    }
+    cinemaExpBtn.title = skyMod.toggleLabel;
+    cinemaExpBtn.setAttribute("aria-pressed", String(state.experimentAlt));
 
     cinemaPhaseGroupEl.innerHTML = "";
     skyMod.phases.forEach(function (ph, idx) {
       var pBtn = document.createElement("button");
       pBtn.type = "button";
       pBtn.className = "phase-pill" + (idx === 0 ? " active" : "");
-      pBtn.textContent = (idx + 1) + ". " + ph.title;
+      pBtn.textContent = "0" + (idx + 1) + "  " + ph.label;
+      pBtn.title = ph.title;
       pBtn.addEventListener("click", function () {
         state.cinemaTime = idx * state.PHASE_DURATION + 0.05;
       });
@@ -723,8 +537,8 @@ export function mountPixelJourney(host, options) {
 
     var zone = CampusMap.getZoneByAct(state.activeAct);
     buildingStopsTitleEl.textContent =
-      (zone ? zone.name : actData.buildingName) + " · 主线章节（" + actData.stops.length + " 篇）";
-    actOrderBadgeEl.textContent = state.activeAct + " / 8 幕";
+      (zone ? zone.shortName : actData.buildingName) + " · 主线章节（" + actData.stops.length + " 篇）";
+    chaptersBtn.textContent = "章节 " + actData.stops.length;
 
     var validStop = actData.stops.find(function (s) { return s.id === state.selectedStopId; });
     if (!validStop) {
@@ -772,21 +586,47 @@ export function mountPixelJourney(host, options) {
     var phaseBtns = cinemaPhaseGroupEl.children;
     for (var bi = 0; bi < phaseBtns.length; bi++) {
       phaseBtns[bi].classList.toggle("active", bi === phaseIdx);
+      phaseBtns[bi].setAttribute("aria-pressed", String(bi === phaseIdx));
     }
     var curPh = skyMod.phases[phaseIdx];
-    subPhaseBadgeEl.textContent =
-      "【分镜 " + (phaseIdx + 1) + "/" + skyMod.phases.length + " · " + curPh.title + "】";
-    subTextEl.textContent = curPh.subtitle;
-    measureDockBottom();
+    subTextEl.textContent = curPh.caption;
+    shadow.getElementById("phaseTitle").textContent = curPh.title;
+    shadow.getElementById("phaseDetail").textContent = curPh.subtitle;
+  }
+
+  function setChapters(open) {
+    chapters.hidden = !open;
+    chaptersBtn.setAttribute("aria-expanded", String(open));
+    if (open) {
+      chapters.scrollTop = 0;
+      shadow.getElementById("closeChapters").focus({ preventScroll: true });
+    } else if (chapters.contains(shadow.activeElement)) {
+      chaptersBtn.focus({ preventScroll: true });
+    }
+  }
+
+  function setPaused(paused) {
+    state.cinemaPaused = paused;
+    cinemaPauseBtn.title = paused ? "播放" : "暂停";
+    cinemaPauseBtn.setAttribute("aria-label", cinemaPauseBtn.title);
+    workbench.classList.toggle("paused", paused);
   }
 
   function openStationTheater(actNum) {
     var actChanged = state.activeAct !== actNum;
     state.activeAct = actNum;
+    if (!state.cinemaOpen) {
+      returnFocus = shadow.activeElement;
+      revealAt = performance.now() + (reduceMotion.matches ? 0 : 800);
+    }
     state.cinemaOpen = true;
     state.dismissedAct = null;
-    state.cinemaPaused = false;
-    cinemaPauseBtn.textContent = "⏸ 暂停";
+    setPaused(false);
+    computeIdealCamera();
+    var zone = CampusMap.getZoneByAct(actNum);
+    updateDirectionFromDelta(zone.x - state.hero.x, zone.y - state.hero.y);
+    var deviceX = state.cam.targetOffsetX + zone.x * state.cam.targetScale;
+    workbench.style.setProperty("--origin", ((deviceX / state.cam.w - 0.09) / 0.82 * 100) + "%");
 
     if (!state.visitedActs.has(actNum)) {
       state.visitedActs.add(actNum);
@@ -794,24 +634,29 @@ export function mountPixelJourney(host, options) {
     }
 
     var actData = Spine40.getActByNumber(actNum);
+    if (actChanged) {
+      stationTheaterDockEl.classList.remove("zoomed");
+      zoomBtn.setAttribute("aria-pressed", "false");
+      zoomBtn.setAttribute("aria-label", "放大");
+    }
     if (actData && actData.stops.length > 0 && (actChanged || !state.selectedStopId)) {
       state.selectedStopId = actData.stops[0].id;
       state.cinemaTime = 0;
       state.experimentAlt = false;
     }
 
-    var activeZone = CampusMap.getZoneByAct(actNum);
-    if (activeZone) {
-      updateStrollPrompt("正在推演：" + activeZone.actLabel + " · " + activeZone.name + "（按 Esc 或点击空白地面继续漫步）");
-    }
-
+    for (const item of stageViewportEl.children) item.inert = item !== worldCanvas;
+    workbench.inert = false;
+    workbench.setAttribute("aria-hidden", "false");
     journeyShellEl.classList.add("theater-open");
     stationTheaterDockEl.setAttribute("aria-hidden", "false");
     syncHeaderAndNav();
     syncCinemaHeader();
     syncWorkbench();
 
-    // 在测量剧场下沿前立即同步当前分镜字幕（避免 1 行/2 行字幕切换导致高度少算 ~17px）
+    centerFilm();
+    cinemaPauseBtn.focus({ preventScroll: true });
+    zoomBtn.title = zoomBtn.getAttribute("aria-label");
     var skyMod = getSkyModule(actNum);
     if (skyMod && skyMod.phases && skyMod.phases.length > 0) {
       var totalDur = skyMod.phases.length * state.PHASE_DURATION;
@@ -820,21 +665,25 @@ export function mountPixelJourney(host, options) {
       syncCinemaPhaseDom(actNum, phaseIdx, skyMod);
     }
 
-    // 浮层展开后立即更新 scrubber 宽度与剧场下沿高度，并预计算目标镜头
-    var scrRect = cinemaScrubberEl.getBoundingClientRect();
-    if (scrRect.width > 10) cachedScrubberW = scrRect.width;
-    measureDockBottom();
-    computeIdealCamera();
+    resizeCinema();
   }
 
   function closeStationTheater(rememberDismiss) {
     if (!state.cinemaOpen) return;
     state.cinemaOpen = false;
+    pullBackAt = performance.now() + (reduceMotion.matches ? 0 : 180);
+    state.scrubbing = false;
     if (rememberDismiss) {
       state.dismissedAct = state.activeAct;
     }
+    setChapters(false);
+    for (const item of stageViewportEl.children) item.inert = false;
+    returnFocus?.focus({ preventScroll: true });
+    workbench.inert = true;
+    workbench.setAttribute("aria-hidden", "true");
     journeyShellEl.classList.remove("theater-open");
     stationTheaterDockEl.setAttribute("aria-hidden", "true");
+    state.hoverAct = null;
     syncHeaderAndNav();
   }
 
@@ -850,26 +699,13 @@ export function mountPixelJourney(host, options) {
       return;
     }
 
-    // 漫步途中先平滑收起旧剧场，让玩家完整欣赏皮衣黄沿真实走廊与楼梯走到目标工位
+    // 展示沿走廊与楼梯前往目标工位的过程。
     closeStationTheater(false);
     state.dismissedAct = null;
     state.pendingActArrival = actNum;
     var path = CampusMap.findPath(state.hero.x, state.hero.y, zone.watchX, zone.watchY);
     state.waypoints = path && path.length > 0 ? path : [{ x: zone.watchX, y: zone.watchY }];
-    updateStrollPrompt("皮衣黄正在前往" + zone.actLabel + " · " + zone.name + "…");
-  }
-
-  function teleportToAct(actNum) {
-    var zone = CampusMap.getZoneByAct(actNum);
-    if (!zone) return;
-    state.waypoints = [];
-    state.pendingActArrival = null;
-    state.hero.x = zone.watchX;
-    state.hero.y = zone.watchY;
-    state.hero.moving = false;
-    state.hero.dirRow = 1;
-    openStationTheater(actNum);
-    snapCameraImmediate();
+    updateStrollPrompt("前往" + zone.actLabel + " · " + zone.shortName + "…");
   }
 
   function updateStrollPrompt(msg) {
@@ -896,19 +732,60 @@ export function mountPixelJourney(host, options) {
   dockPrevBtn.addEventListener("click", goPrevAct);
   dockNextBtn.addEventListener("click", goNextAct);
 
+  var filmViewport = skyCanvas.parentElement;
+  function centerFilm() {
+    filmViewport.scrollLeft = (filmViewport.scrollWidth - filmViewport.clientWidth) / 2;
+    filmViewport.scrollTop = (filmViewport.scrollHeight - filmViewport.clientHeight) / 2;
+  }
+
+  var pan = null;
+  filmViewport.addEventListener("pointerdown", function (event) {
+    if (event.button !== 0 || !stationTheaterDockEl.classList.contains("zoomed")) return;
+    filmViewport.setPointerCapture(event.pointerId);
+    pan = { x: filmViewport.scrollLeft + event.clientX, y: filmViewport.scrollTop + event.clientY };
+  });
+  filmViewport.addEventListener("pointermove", function (event) {
+    if (!pan) return;
+    filmViewport.scrollLeft = pan.x - event.clientX;
+    filmViewport.scrollTop = pan.y - event.clientY;
+  });
+  filmViewport.addEventListener("lostpointercapture", function () { pan = null; });
+
+  zoomBtn.addEventListener("click", function () {
+    var zoomed = stationTheaterDockEl.classList.toggle("zoomed");
+    zoomBtn.setAttribute("aria-pressed", String(zoomed));
+    zoomBtn.title = zoomed ? "还原" : "放大";
+    zoomBtn.setAttribute("aria-label", zoomBtn.title);
+    centerFilm();
+    resizeCinema();
+  });
+
   cinemaCloseBtn.addEventListener("click", function () {
     closeStationTheater(true);
   });
 
   cinemaPauseBtn.addEventListener("click", function () {
-    state.cinemaPaused = !state.cinemaPaused;
-    cinemaPauseBtn.textContent = state.cinemaPaused ? "▶ 播放" : "⏸ 暂停";
+    setPaused(!state.cinemaPaused);
+  });
+
+  chaptersBtn.addEventListener("click", function () { setChapters(chapters.hidden); });
+  shadow.getElementById("closeChapters").addEventListener("click", function () { setChapters(false); });
+  stationTheaterDockEl.addEventListener("pointerdown", function (e) {
+    if (!chaptersBtn.contains(e.target) && !chapters.hidden) setChapters(false);
+  });
+
+  cinemaScrubberEl.addEventListener("keydown", function (e) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    e.stopPropagation();
+    var duration = getSkyModule(state.activeAct).phases.length * state.PHASE_DURATION;
+    state.cinemaTime = Math.max(0, Math.min(duration - 0.02, state.cinemaTime + (e.key === "ArrowRight" ? 1 : -1)));
   });
 
   function seekFromPointerEvent(e) {
     var skyMod = getSkyModule(state.activeAct);
     if (!skyMod) return;
-    var rect = cinemaScrubberEl.getBoundingClientRect();
+    var rect = track.getBoundingClientRect();
     if (rect.width <= 0) return;
     var ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     var totalDur = skyMod.phases.length * state.PHASE_DURATION;
@@ -927,38 +804,34 @@ export function mountPixelJourney(host, options) {
   cinemaScrubberEl.addEventListener("pointerup", function () { state.scrubbing = false; });
   cinemaScrubberEl.addEventListener("pointercancel", function () { state.scrubbing = false; });
 
-  if (cinemaExpBtn) {
-    cinemaExpBtn.addEventListener("click", function () {
-      state.experimentAlt = !state.experimentAlt;
-      cinemaExpBtn.classList.toggle("active", state.experimentAlt);
-    });
-  }
-
-  viewModeBtn.addEventListener("click", function () {
-    state.viewMode = state.viewMode === "overview" ? "follow" : "overview";
-    viewModeBtn.textContent = state.viewMode === "overview" ? "◎ 全览" : "⌖ 近景跟随";
-  });
-
-  themeToggleBtn.addEventListener("click", function () {
-    state.theme = state.theme === "porcelain" ? "basalt" : "porcelain";
-    if (state.theme === "basalt") {
-      journeyShellEl.setAttribute("data-theme", "basalt");
-      themeToggleBtn.textContent = "☾ 玄武岩夜";
-    } else {
-      journeyShellEl.removeAttribute("data-theme");
-      themeToggleBtn.textContent = "☀ 宣纸暖阳";
+  cinemaExpBtn.addEventListener("click", function () {
+    state.experimentAlt = !state.experimentAlt;
+    cinemaExpBtn.setAttribute("aria-pressed", String(state.experimentAlt));
+    if (state.activeAct === 1 && state.experimentAlt) {
+      state.cinemaTime = state.PHASE_DURATION * 1.8;
     }
   });
 
+  function setView(mode) {
+    state.viewMode = mode;
+    overviewBtn.setAttribute("aria-pressed", String(mode === "overview"));
+    viewModeBtn.setAttribute("aria-pressed", String(mode === "follow"));
+  }
+
+  viewModeBtn.addEventListener("click", function () { setView("follow"); });
+  overviewBtn.addEventListener("click", function () { setView("overview"); });
+  actSelect.addEventListener("change", function () { navigateToAct(Number(actSelect.value)); });
+
   function findHitZone(wx, wy) {
-    var invScale = 1 / Math.max(0.55, state.cam.scale || 1);
-    var labelRx = 64 * invScale;
-    var labelRy = 16 * invScale;
+    var invScale = 1 / state.cam.scale;
+    var labelRx = 19 * state.cam.labelScale * invScale;
+    var labelRy = 16 * state.cam.labelScale * invScale;
     for (var i = 0; i < CampusMap.ZONES.length; i++) {
       var z = CampusMap.ZONES[i];
       if (Math.abs(wx - z.labelX) < labelRx && Math.abs(wy - z.labelY) < labelRy) return z;
       if (Math.hypot(wx - z.watchX, wy - z.watchY) < 52) return z;
       if (Math.hypot(wx - z.x, wy - z.y) < 62) return z;
+      if (z.floor === "upper" && Math.abs(wx - z.x - 12) < 46 && wy > z.y - 118 && wy < z.y) return z;
     }
     return null;
   }
@@ -966,8 +839,9 @@ export function mountPixelJourney(host, options) {
   worldCanvas.addEventListener("mousemove", function (e) {
     var rect = worldCanvas.getBoundingClientRect();
     var wpt = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
-    var hit = findHitZone(wpt.x, wpt.y);
+    var hit = state.cinemaOpen ? null : findHitZone(wpt.x, wpt.y);
     state.hoverAct = hit ? hit.act : null;
+    worldCanvas.style.cursor = hit ? "pointer" : "default";
   });
 
   worldCanvas.addEventListener("mouseleave", function () {
@@ -980,6 +854,10 @@ export function mountPixelJourney(host, options) {
     var sy = e.clientY - rect.top;
 
     var wpt = screenToWorld(sx, sy);
+    if (state.cinemaOpen) {
+      closeStationTheater(true);
+      return;
+    }
     var hitZone = findHitZone(wpt.x, wpt.y);
     if (hitZone) {
       navigateToAct(hitZone.act);
@@ -987,7 +865,7 @@ export function mountPixelJourney(host, options) {
     }
 
     // 点击普通走廊地面：关闭当前剧场并漫步过去
-    closeStationTheater(false);
+    closeStationTheater(true);
     state.pendingActArrival = null;
     var path = CampusMap.findPath(state.hero.x, state.hero.y, wpt.x, wpt.y);
     if (path && path.length > 0) {
@@ -995,7 +873,7 @@ export function mountPixelJourney(host, options) {
     }
   });
 
-  // 左侧停靠式建筑蓝图小地图点击寻路
+  // 小地图点击寻路
   if (minimapCanvas) {
     minimapCanvas.addEventListener("click", function (e) {
       var rect = minimapCanvas.getBoundingClientRect();
@@ -1007,7 +885,7 @@ export function mountPixelJourney(host, options) {
       if (nearMmZone && Math.hypot(nearMmZone.watchX - wpt.x, nearMmZone.watchY - wpt.y) < 120) {
         navigateToAct(nearMmZone.act);
       } else {
-        closeStationTheater(false);
+        closeStationTheater(true);
         state.pendingActArrival = null;
         state.waypoints = CampusMap.findPath(state.hero.x, state.hero.y, wpt.x, wpt.y);
       }
@@ -1020,6 +898,12 @@ export function mountPixelJourney(host, options) {
     if (activeEl && activeEl !== host && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT" || activeEl.isContentEditable)) return;
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     var k = e.key;
+    if (shadow.activeElement === actSelect && k !== "Escape") return;
+    if (k === " " && state.cinemaOpen && shadow.activeElement?.tagName === "BUTTON") return;
+    if (state.cinemaOpen && (k.startsWith("Arrow") || /^[wasd]$/i.test(k))) {
+      if (k.startsWith("Arrow") && (shadow.activeElement === filmViewport || !chapters.hidden)) return;
+      closeStationTheater(true);
+    }
     if (k === "w" || k === "W" || k === "ArrowUp") {
       state.keys.up = true; state.waypoints = []; state.pendingActArrival = null; e.preventDefault();
     } else if (k === "s" || k === "S" || k === "ArrowDown") {
@@ -1031,14 +915,14 @@ export function mountPixelJourney(host, options) {
     } else if (k >= "1" && k <= "8") {
       navigateToAct(Number(k));
     } else if (k === "Escape") {
-      closeStationTheater(true);
+      if (!chapters.hidden) setChapters(false);
+      else closeStationTheater(true);
     } else if (k === "e" || k === "E") {
-      if (state.nearbyPromptAct && !state.cinemaOpen) {
+      if (state.nearbyPromptAct && !state.cinemaOpen && state.waypoints.length === 0) {
         openStationTheater(state.nearbyPromptAct);
       }
     } else if (k === " " && state.cinemaOpen) {
-      state.cinemaPaused = !state.cinemaPaused;
-      cinemaPauseBtn.textContent = state.cinemaPaused ? "▶ 播放" : "⏸ 暂停";
+      setPaused(!state.cinemaPaused);
       e.preventDefault();
     }
   });
@@ -1097,13 +981,10 @@ export function mountPixelJourney(host, options) {
       ? walkOrder[Math.floor(state.hero.walkAnim * 6.5) % walkOrder.length]
       : 0;
 
-    var dirRow = !state.hero.moving
-      ? ((state.hero.dirRow >= 5) ? 7 : 1)
-      : (state.hero.dirRow % 8);
+    var dirRow = state.hero.dirRow % 8;
 
     if (heroImg && heroImg.complete && heroImg.naturalWidth > 0) {
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = "high";
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(
         heroImg,
         frameCol * cell,
@@ -1117,28 +998,12 @@ export function mountPixelJourney(host, options) {
       );
     }
 
-    // 紧贴脚下的克制微铭牌：皮衣黄（在全览缩放下依然清晰锐利）
-    ctx.font = '700 12px "Noto Sans SC", sans-serif';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = state.theme === "basalt" ? "rgba(18, 22, 32, 0.90)" : "rgba(252, 251, 249, 0.94)";
-    ctx.strokeStyle = state.theme === "basalt" ? "rgba(255, 255, 255, 0.20)" : "rgba(17, 19, 21, 0.18)";
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    if (ctx.roundRect) ctx.roundRect(hx - 23, hy + 6, 46, 17, 4);
-    else ctx.rect(hx - 23, hy + 6, 46, 17);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = PALETTES[state.theme].ink;
-    ctx.fillText("皮衣黄", hx, hy + 14.5);
     ctx.restore();
   }
 
   var reusableStateInfo = {
-    activeAct: 1,
     hoverAct: null,
-    cinemaOpen: false,
-    nearbyPromptAct: null,
+    targetAct: null,
     clearedActsSet: state.visitedActs,
     heroPos: state.hero
   };
@@ -1161,10 +1026,15 @@ export function mountPixelJourney(host, options) {
     var dt = smoothedDt;
     var t = now / 1000;
 
-    var manualSpeed = 132;
-    var basePathSpeed = 178;
-    var moving = false;
+    updateWorkshop(t, dt);
+    if (state.cinemaOpen) drawCinema(now < revealAt ? 0 : dt);
+    rafId = requestAnimationFrame(tick);
+  }
 
+  function updateWorkshop(t, dt) {
+    var manualSpeed = 132;
+    var basePathSpeed = 245;
+    var moving = false;
     if (state.waypoints.length > 0) {
       var totalRemDist = 0;
       var px = state.hero.x;
@@ -1208,7 +1078,7 @@ export function mountPixelJourney(host, options) {
       }
       moving = state.waypoints.length > 0;
 
-      // 寻路抵达指定工位：立即展开该幕全息机制推演剧场
+      // 寻路抵达后推进镜头。
       if (!moving && state.pendingActArrival) {
         var arrivedAct = state.pendingActArrival;
         state.pendingActArrival = null;
@@ -1247,17 +1117,12 @@ export function mountPixelJourney(host, options) {
     }
 
     if (state.cinemaOpen) {
-      var openZone = CampusMap.getZoneByAct(state.activeAct);
-      var distFromOpen = openZone ? Math.hypot(state.hero.x - openZone.watchX, state.hero.y - openZone.watchY) : Infinity;
-      if (distFromOpen > 105) {
-        closeStationTheater(false);
-      }
       state.nearbyPromptAct = null;
       state.dwellTimer = 0;
     } else if (state.waypoints.length === 0 && nearest && distToNearest < 52) {
       state.nearbyPromptAct = nearest.act;
       if (state.dismissedAct === nearest.act) {
-        updateStrollPrompt("已停留在" + nearest.actLabel + " · " + nearest.shortName + "（按 E 或点击重播推演）");
+        updateStrollPrompt(nearest.actLabel + " · " + nearest.shortName + "　按 E 继续播放");
         state.dwellTimer = 0;
       } else if (!moving) {
         if (state.dwellAct !== nearest.act) {
@@ -1271,7 +1136,7 @@ export function mountPixelJourney(host, options) {
         }
       } else {
         state.dwellTimer = 0;
-        updateStrollPrompt("进入感应区：" + nearest.actLabel + " · " + nearest.name + "（停步即播放机制推演）");
+        updateStrollPrompt(nearest.actLabel + " · " + nearest.shortName + "　停步后自动播放");
       }
     } else {
       state.nearbyPromptAct = null;
@@ -1279,26 +1144,22 @@ export function mountPixelJourney(host, options) {
       state.dwellTimer = 0;
       if (state.waypoints.length === 0) {
         if (nearest && distToNearest < 140) {
-          updateStrollPrompt("前方：" + nearest.actLabel + " · " + nearest.name + "（走近感应圈自动触发机制推演）");
+          updateStrollPrompt("点击工位或用 WASD 漫步，走近后自动播放");
         } else {
-          updateStrollPrompt("自由漫步硅基算力工坊 · 走向任意工位感应圈（或点击上方 1~8 幕）播放全息推演");
+          updateStrollPrompt("点击工位或按数字键 1–8，走近后自动播放");
         }
       }
     }
 
-    // 与顶部剧场展开节奏同步的平滑镜头插值（剧场下放让位使用高响应阻尼，与 CSS 0.24s ease-out 同步，杜绝瞬时裁头）
+    const pullingBack = !state.cinemaOpen && t * 1000 < pullBackAt;
+    const approach = state.cinemaOpen ? 1 - Math.max(0, revealAt - t * 1000) / 800 : 1;
+    const speed = Math.min(1, Math.max(0.05, approach * 5)) * 9;
+    var camLerp = reduceMotion.matches ? 1 : pullingBack ? 0 : 1 - Math.exp(-dt * speed);
+    state.cam.monitorOpen = state.cinemaOpen || pullingBack;
     computeIdealCamera();
-    var camDt = Math.max(dt, rawDt);
-    var camLerp = 1 - Math.exp(-camDt * 7.5);
-    var offsetYLerp = camLerp;
-    if (state.cinemaOpen && state.cam.targetOffsetY > state.cam.offsetY + 0.5) {
-      offsetYLerp = 1 - Math.exp(-camDt * 26);
-    } else if (!state.cinemaOpen && state.cam.offsetY > state.cam.targetOffsetY + 0.5) {
-      offsetYLerp = 1 - Math.exp(-camDt * 12);
-    }
     state.cam.scale += (state.cam.targetScale - state.cam.scale) * camLerp;
     state.cam.offsetX += (state.cam.targetOffsetX - state.cam.offsetX) * camLerp;
-    state.cam.offsetY += (state.cam.targetOffsetY - state.cam.offsetY) * offsetYLerp;
+    state.cam.offsetY += (state.cam.targetOffsetY - state.cam.offsetY) * camLerp;
 
     // 绘制 2.5D 高精像素世界画布
     var dpr = worldCanvas.width / Math.max(1, state.cam.w);
@@ -1312,8 +1173,7 @@ export function mountPixelJourney(host, options) {
       t,
       state.visitedActs,
       state.hoverAct,
-      state.activeAct,
-      state.cinemaOpen
+      state.pendingActArrival
     );
 
     // 寻路虚线导引
@@ -1334,10 +1194,8 @@ export function mountPixelJourney(host, options) {
       worldCtx.restore();
     }
 
-    reusableStateInfo.activeAct = state.activeAct;
     reusableStateInfo.hoverAct = state.hoverAct;
-    reusableStateInfo.cinemaOpen = state.cinemaOpen;
-    reusableStateInfo.nearbyPromptAct = state.nearbyPromptAct;
+    reusableStateInfo.targetAct = state.cinemaOpen ? state.activeAct : state.pendingActArrival;
     reusableStateInfo.heroPos = state.hero;
     CampusMap.drawWorldPropsAndBuildings(
       worldCtx,
@@ -1348,27 +1206,9 @@ export function mountPixelJourney(host, options) {
       drawHeroSprite
     );
 
-    // 同步页眉/展台/小地图的实时楼层指示（仅楼层变更时更新 DOM，零每帧开销）
-    var curFloor = CampusMap.getFloorAtPoint(state.hero.x, state.hero.y);
-    var floorKey = curFloor + ":" + (nearest ? nearest.act : 0);
-    if (floorKey !== lastFloorKey) {
-      lastFloorKey = floorKey;
-      var chipLabel = curFloor === "upper" ? "2F 挑台" : (curFloor === "stairs" ? "西侧阶梯" : "1F 中庭");
-      var mmTag = curFloor === "upper" ? "2F" : (curFloor === "stairs" ? "STAIR" : "1F");
-      var stageLabel = curFloor === "upper"
-        ? "2F 暖木挑台 · " + (nearest && nearest.floor === "upper" ? nearest.shortName : "巡礼廊道")
-        : (curFloor === "stairs"
-          ? "西侧 12 级阶梯 · 2F ↔ 1F"
-          : "1F 超算中庭 · " + (nearest && nearest.floor === "lower" ? nearest.shortName : "洁净机房"));
-      if (headerFloorChipEl) headerFloorChipEl.textContent = chipLabel;
-      if (minimapFloorTagEl) minimapFloorTagEl.textContent = mmTag;
-      if (stageFloorTextEl) stageFloorTextEl.textContent = stageLabel;
-    }
-
     worldCtx.restore();
 
-    // 绘制左侧停靠式建筑平面蓝图小地图（不再遮挡 2.5D 主展台画布）
-    if (minimapCtx && minimapCanvas && minimapCssW > 10 && minimapCssH > 10) {
+    if (!state.cinemaOpen && minimapCtx && minimapCanvas.parentElement.open && minimapCssW > 10 && minimapCssH > 10) {
       var mmDpr = minimapCanvas.width / minimapCssW;
       minimapCtx.save();
       minimapCtx.scale(mmDpr, mmDpr);
@@ -1388,54 +1228,53 @@ export function mountPixelJourney(host, options) {
       minimapCtx.restore();
     }
 
-    // 性能优化核心：仅当剧场展开时逐帧绘制全息机制天幕（收起时 0% 渲染开销）
-    if (state.cinemaOpen) {
-      var skyMod = getSkyModule(state.activeAct);
-      if (skyMod && skyMod.phases && skyMod.phases.length > 0) {
-        var totalDur = skyMod.phases.length * state.PHASE_DURATION;
-        if (!state.cinemaPaused && !state.scrubbing) {
-          state.cinemaTime = (state.cinemaTime + dt) % totalDur;
-        }
-        var localT = Math.max(0, Math.min(totalDur - 0.001, state.cinemaTime));
-        var phaseIdx = Math.min(skyMod.phases.length - 1, Math.floor(localT / state.PHASE_DURATION));
-        var phaseProgress = (localT - phaseIdx * state.PHASE_DURATION) / state.PHASE_DURATION;
+  }
 
-        var skyScaleX = skyCanvas.width / SKY_LOGICAL_W;
-        var skyScaleY = skyCanvas.height / SKY_LOGICAL_H;
-        skyCtx.save();
-        skyCtx.scale(skyScaleX, skyScaleY);
-        skyCtx.clearRect(0, 0, SKY_LOGICAL_W, SKY_LOGICAL_H);
-        skyCtx.fillStyle = PALETTES[state.theme].elevated;
-        skyCtx.fillRect(0, 0, SKY_LOGICAL_W, SKY_LOGICAL_H);
-        skyMod.render(
-          skyCtx,
-          reusableSkyStageBox,
-          phaseIdx,
-          phaseProgress,
-          t,
-          state.theme,
-          PALETTES[state.theme],
-          state.experimentAlt
-        );
-        skyCtx.restore();
-
-        var ratio = localT / totalDur;
-        cinemaProgressBarEl.style.transform = "scaleX(" + ratio.toFixed(4) + ")";
-        cinemaScrubberHeadEl.style.transform =
-          "translate3d(" + (ratio * cachedScrubberW).toFixed(1) + "px, 0, 0)";
-
-        var tick10 = Math.floor(localT * 10);
-        if (tick10 !== lastTimeTick10) {
-          lastTimeTick10 = tick10;
-          cinemaTimeReadoutEl.textContent =
-            (localT < 10 ? "0" : "") + localT.toFixed(1) + "s / " + totalDur.toFixed(1) + "s";
-        }
-
-        syncCinemaPhaseDom(state.activeAct, phaseIdx, skyMod);
+  function drawCinema(dt) {
+    var skyMod = getSkyModule(state.activeAct);
+    if (skyMod && skyMod.phases && skyMod.phases.length > 0) {
+      var totalDur = skyMod.phases.length * state.PHASE_DURATION;
+      if (!state.cinemaPaused && !state.scrubbing) {
+        state.cinemaTime = (state.cinemaTime + dt) % totalDur;
       }
-    }
+      var localT = Math.max(0, Math.min(totalDur - 0.001, state.cinemaTime));
+      var phaseIdx = Math.min(skyMod.phases.length - 1, Math.floor(localT / state.PHASE_DURATION));
+      var phaseProgress = (localT - phaseIdx * state.PHASE_DURATION) / state.PHASE_DURATION;
 
-    rafId = requestAnimationFrame(tick);
+      var skyScaleX = skyCanvas.width / SKY_LOGICAL_W;
+      var skyScaleY = skyCanvas.height / SKY_LOGICAL_H;
+      skyCtx.save();
+      skyCtx.scale(skyScaleX, skyScaleY);
+      skyCtx.clearRect(0, 0, SKY_LOGICAL_W, SKY_LOGICAL_H);
+      skyCtx.fillStyle = screenPalette.elevated;
+      skyCtx.fillRect(0, 0, SKY_LOGICAL_W, SKY_LOGICAL_H);
+      skyMod.render(
+        skyCtx,
+        reusableSkyStageBox,
+        phaseIdx,
+        phaseProgress,
+        localT,
+        state.theme,
+        screenPalette,
+        state.experimentAlt
+      );
+      skyCtx.restore();
+
+      var ratio = localT / totalDur;
+      cinemaProgressBarEl.style.transform = "scaleX(" + ratio.toFixed(4) + ")";
+      cinemaScrubberHeadEl.style.transform =
+        "translate3d(" + (ratio * cachedScrubberW).toFixed(1) + "px, 0, 0)";
+
+      var tick10 = Math.floor(localT * 10);
+      if (tick10 !== lastTimeTick10) {
+        lastTimeTick10 = tick10;
+        cinemaScrubberEl.setAttribute("aria-valuenow", String(Math.round(ratio * 100)));
+        cinemaTimeReadoutEl.textContent =
+          localT.toFixed(1).padStart(4, "0") + "s / " + totalDur.toFixed(1) + "s";
+      }
+
+      syncCinemaPhaseDom(state.activeAct, phaseIdx, skyMod);
+    }
   }
 
   // ==========================================================================
@@ -1458,12 +1297,11 @@ export function mountPixelJourney(host, options) {
   function applyTheme(nextTheme) {
     var normalized = nextTheme === "basalt" || nextTheme === "dark" ? "basalt" : "porcelain";
     state.theme = normalized;
+    screenPalette = getScreenPalette(normalized);
     if (normalized === "basalt") {
       journeyShellEl.setAttribute("data-theme", "basalt");
-      if (themeToggleBtn) themeToggleBtn.textContent = "☾ 玄武岩夜";
     } else {
       journeyShellEl.removeAttribute("data-theme");
-      if (themeToggleBtn) themeToggleBtn.textContent = "☀ 宣纸暖阳";
     }
   }
 
@@ -1483,10 +1321,8 @@ export function mountPixelJourney(host, options) {
         cancelAnimationFrame(rafId);
         rafId = 0;
       }
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-        resizeObserver = null;
-      }
+      cinemaObserver.disconnect();
+      resizeObserver.disconnect();
       for (var i = 0; i < winCleanups.length; i++) winCleanups[i]();
       for (var j = 0; j < docCleanups.length; j++) docCleanups[j]();
       winCleanups.length = 0;

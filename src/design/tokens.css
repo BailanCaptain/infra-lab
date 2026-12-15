@@ -167,6 +167,16 @@
 
 :root {
   color-scheme: light;
+  /* 工坊像素材质色阶，按暗面、受光面、高光排列 */
+  --workshop-frame: #282638 #45415b #75677a #bf9684 #ffe2ae;
+  --workshop-timber: #643b49 #a15443 #d27a4e #eea361 #ffce83;
+  --workshop-tile: #565066 #967f80 #c89c84 #e6bd97 #ffdfae;
+  --workshop-glass: #456778 #639ea0 #89c6ba #cbebcf #fff6cb;
+  --workshop-leaf: #193d42 #226452 #469455 #8ac65c #d1e873;
+  --workshop-light: #f07a43 #ffba57 #fff7b9;
+  --workshop-screen: #fffcf5;
+  --workshop-ink: #1d2524;
+  --workshop-active: #00745f;
   --header-height: 44px;
   --reader-header-height: 44px;
   --inspector-width: 420px;
@@ -260,6 +270,15 @@
 :root[data-theme="basalt"],
 [data-theme="basalt"] {
   color-scheme: dark;
+  --workshop-frame: #100f22 #22213c #414067 #666393 #a6a1c4;
+  --workshop-timber: #392336 #69384a #935049 #ba6847 #ee9a57;
+  --workshop-tile: #22213b #383755 #49486a #5b5872 #8c7d8c;
+  --workshop-glass: #17213e #253b68 #34568a #518caa #92d5ce;
+  --workshop-leaf: #112435 #17404a #23645a #50935b #a2bc68;
+  --workshop-light: #fc7240 #ffb64c #fff4a0;
+  --workshop-screen: #091522;
+  --workshop-ink: #f5f8ff;
+  --workshop-active: #75ffd1;
 
   --hairline: rgba(255, 255, 255, 0.085);
   --hairline-strong: rgba(255, 255, 255, 0.16);

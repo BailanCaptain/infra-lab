@@ -124,11 +124,11 @@ var W = 860;
   }
 
   function fontZh(size, weight) {
-    return (weight || 600) + " " + (size || 11) + "px " + FONT_ZH;
+    return (weight || 600) + " " + Math.max(8.6, size || 11) + "px " + FONT_ZH;
   }
 
   function fontMono(size, weight) {
-    return (weight || 600) + " " + (size || 10.5) + "px " + FONT_MONO;
+    return (weight || 600) + " " + Math.max(8.6, size || 10.5) + "px " + FONT_MONO;
   }
 
   // ==========================================================================
@@ -412,14 +412,20 @@ var W = 860;
   var ACT5_PHASES = [
     {
       title: "连续显存分配碎片与假性 OOM",
+      label: "显存碎片",
+      caption: "即使空闲总量足够，请求也可能找不到一段足够大的连续空间。",
       subtitle: "按 max_model_len 连续预留产生内部预留浪费与外部地址空隙：空闲总量达 14 槽但无连续 7 槽区间，新请求分配失败触发假性 OOM",
     },
     {
       title: "PagedAttention 块表与本地 Prefix Caching 零拷贝共享",
+      label: "分页共享",
+      caption: "块表把逻辑位置映射到物理块，相同前缀可以复用已经算好的块。",
       subtitle: "昇腾默认 block_size = 128 tokens；Req B 经链式 block_hash 命中 Req A 已写满前缀物理块，ref_count 1→2 零拷贝共享 HBM，仅后缀新分配",
     },
     {
       title: "Continuous Batching 迭代级调度与混部干扰",
+      label: "连续批处理",
+      caption: "每步都能补入新请求。长提示词的计算也可能让解码变慢。",
       subtitle: "Scheduler.schedule() 每步回收 EOS 块并接纳新请求；单池混部下长提示词 Chunked Prefill 混入仍会拉长同批 Decode 单步耗时、产生 ITL 毛刺",
     },
   ];
@@ -1221,14 +1227,20 @@ var W = 860;
   var ACT6_PHASES = [
     {
       title: "低比特量化 (W8A8 / W4A8) 与 Roofline 算存比迁移",
+      label: "权重量化",
+      caption: "用更少的位数表示权重，减少从显存搬到芯片的数据量。",
       subtitle: "权重由 BF16 量化为 W8A8 / W4A8 (INT4 + Scale)，HBM 访存字节数缩减至 1/2~1/4；Roofline 图中 Decode 点沿带宽斜坡向右推高有效吞吐",
     },
     {
       title: "昇腾达芬奇 AI Core 存储层级与串行停顿 (Stall)",
+      label: "片上计算",
+      caption: "从显存搬入数据，再送入矩阵核计算。串行执行时，计算核会等数据。",
       subtitle: "片外 HBM → MTE2 搬运单元 → L1 / L0A·L0B 片上缓存 → Cube 16×16 矩阵核 → Vector 向量核 → MTE3 写回；串行未掩盖导致严重流水线气泡",
     },
     {
       title: "Ping-Pong 双缓冲流水掩盖与阿姆达尔瓶颈",
+      label: "双缓冲",
+      caption: "一边计算当前批次，一边搬入下一批数据，减少等待时间。",
       subtitle: "L0A/L0B 双缓冲交替读写使 MTE2(N+1)、Cube(N)、Vector(N-1) 三轨并行；当 T_MTE2 > T_Cube 时总耗时由访存锁定，且未加速 Vector 稀释端到端提速",
     },
   ];
@@ -1889,14 +1901,20 @@ var W = 860;
   var ACT7_PHASES = [
     {
       title: "全局路由网关与三级 Prefix Cache 存储体系 (HBM / DRAM / UCM)",
+      label: "前缀路由",
+      caption: "把请求送到已有相同前缀的节点，可以少算一段提示词。",
       subtitle: "Global Proxy 前缀亲和调度至 P 集群；P1 前缀写入 L3 UCM(3FS/NFS)，P2 拉回 HBM 跳过 80% Prefill，保底留末位 1 token 前向产出首词状态",
     },
     {
       title: "P/D 异构实例工作流与 MooncakeConnectorV1 六步 Pull 交接",
+      label: "缓存交接",
+      caption: "预填充节点保留缓存块，等解码节点拉取并确认后再释放。",
       subtitle: "P(kv_producer) 算完押块并返回 kv_transfer_params；D(kv_consumer) 置 WAITING_FOR_REMOTE_KVS 排 0 token 不阻塞在跑请求，后台 RDMA Pull 拉取后发 ACK 释块",
     },
     {
       title: "D 池 ACLGraph 稳态解码、HCCL 环网协同与拆池收益边界",
+      label: "分离解码",
+      caption: "分池能减轻预填充对解码的干扰，跨节点传输也会增加开销。",
       subtitle: "D 池以 ACLGraph FULL_DECODE_ONLY + HCCL Ring All-Reduce 保持平稳 ITL；同时严守工程收益边界：短输入、误配 eager、小规模硬拆均会反蚀收益",
     },
   ];
@@ -2561,14 +2579,20 @@ var W = 860;
   var ACT8_PHASES = [
     {
       title: "NPUWorker 冷启动显存画像 (可见 60.96 GiB)",
+      label: "显存预算",
+      caption: "从可用预算里扣除权重和运行时等开销，剩余空间才能分给缓存。",
       subtitle: "标称 64 GiB NPU 进程可见 60.96 GiB：依次计入 CANN/HCCL 运行时、模型权重、Profile Run 预热激活峰值，再按 (60.96×u - 非KV峰值) 切分物理 KV 块池",
     },
     {
       title: "ACLGraph 图捕获首错 EZ9999 与全组 EI0002 级联超时",
+      label: "定位首错",
+      caption: "先看最早出错的卡。其他卡的通信超时可能是它引起的连锁反应。",
       subtitle: "ACLGraph 静态图捕获额外申请显存：Rank 3 余量不足触发首错 CANN EZ9999 中止，集合通信环断联致 Rank 0~2 在 All-Reduce 同步点刷屏次生超时 EI0002",
     },
     {
       title: "按最后正常点定位首错 Rank 与安全水位调优",
+      label: "恢复服务",
+      caption: "在这个案例中，调低显存利用率上限，为图捕获留出额外空间。",
       subtitle: "按最早报错时间戳锁定 Rank 3 录图阶段首错，回调 --gpu-memory-utilization 0.92→0.85（或收敛捕获档位）为 ACLGraph 留足预算，四卡恢复稳态服务",
     },
   ];
