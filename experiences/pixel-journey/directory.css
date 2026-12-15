@@ -147,13 +147,13 @@
 .chapter-row[aria-current] small { color: inherit; }
 .chapter-row[aria-current]::before { background: var(--mint); box-shadow: 0 0 0 4px var(--workshop-selected); }
 .chapter-row .icon { margin-left: auto; display: none; }
-.journey-shell:not(.theater-open) .chapter-row[aria-current] .enter {
+:is(.journey-shell:not(.theater-open), .journey-shell.learning) .chapter-row[aria-current] .enter {
   display: block;
   width: .82em;
   height: .82em;
   fill: currentColor;
 }
-.theater-open .chapter-row[aria-current] .play { display: block; }
+.theater-open:not(.learning) .chapter-row[aria-current] .play { display: block; }
 #chapterList button:focus-visible { outline-offset: -2px; }
 .chapter-foot {
   margin-inline: 6px;

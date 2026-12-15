@@ -1,6 +1,9 @@
 import { RotateCw } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { preload } from "react-dom";
 import { useNavigate } from "react-router";
+import basalt from "../../../experiences/pixel-journey/art/basalt.webp?url";
+import porcelain from "../../../experiences/pixel-journey/art/porcelain.webp?url";
 import type { MountedPixelJourney } from "../../../experiences/pixel-journey/index.js";
 import "../../design/studio.css";
 import { getTheme, subscribeTheme } from "../../design/theme";
@@ -69,6 +72,9 @@ function JourneyViewport({ onRetry }: { onRetry: () => void }) {
     }, READY_TIMEOUT_MS);
 
     const initialTheme = getTheme();
+    // Start both first-frame images with the lazy player, before it creates the sprite.
+    preload(initialTheme === "basalt" ? basalt : porcelain, { as: "image", fetchPriority: "high" });
+    preload(`${import.meta.env.BASE_URL}experiences/pixel-journey/jensen_iso8_sheet.png`, { as: "image" });
 
     import("../../../experiences/pixel-journey/index.js")
       .then((mod) => {

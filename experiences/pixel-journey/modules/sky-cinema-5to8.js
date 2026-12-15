@@ -575,7 +575,7 @@ var W = 860;
     var barH = 36;
     var leftTryX = startX + 2.5 * step;
     var rightTryX = startX + 13.5 * step;
-    var baseY = 172;
+    var baseY = 161;
     var hitY = 92;
 
     var bx = leftTryX;
@@ -1308,7 +1308,7 @@ var W = 860;
       drawText(ctx, ln.name, 26, ly + 11, { mono: true, size: 11, weight: 800, color: ln.col });
       drawText(ctx, ln.meta, 26, ly + 28, { mono: true, size: 8, color: pal.muted });
 
-      var busX = 148, busW = 192, busH = 38;
+      var busX = 166, busW = 174, busH = 38;
       drawBox(ctx, busX, ly, busW, busH, {
         fill: rgba(pal.sunken, dark ? 0.6 : 0.55),
         stroke: rgba(ln.col, 0.55),
@@ -1485,10 +1485,10 @@ var W = 860;
     ctx.stroke();
     ctx.restore();
 
-    drawText(ctx, "Decode BF16", pBF16[0] + 10, pBF16[1] + 10, { mono: true, size: 8.5, weight: 700, color: pal.kv });
+    drawText(ctx, "Decode BF16", pBF16[0] + 14, pBF16[1] - 1, { mono: true, size: 8.5, weight: 700, color: pal.kv });
     drawText(ctx, "W8A8", pW8[0] - 26, pW8[1] - 9, { mono: true, size: 8.5, weight: 800, color: pal.weight });
     if (shiftP > 0.55) {
-      drawPill(ctx, "W4A8 · 有效吞吐 ↑", pW4[0] - 8, pW4[1] - 18, {
+      drawPill(ctx, "W4A8 · 有效吞吐 ↑", pW4[0] - 39, pW4[1] - 18, {
         size: 8.5,
         h: 16,
         px: 6,

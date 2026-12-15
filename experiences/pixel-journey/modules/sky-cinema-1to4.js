@@ -166,7 +166,9 @@ var W = 860;
     var r = Math.round(lerp(a[0], b[0], k));
     var g = Math.round(lerp(a[1], b[1], k));
     var bl = Math.round(lerp(a[2], b[2], k));
-    return "rgb(" + r + "," + g + "," + bl + ")";
+    // rgba() expects hex. An rgb() string would make the tinted badge as
+    // opaque as its text and erase the temperature label.
+    return "#" + ((r << 16) | (g << 8) | bl).toString(16).padStart(6, "0");
   }
 
   /* ------------------------------------------------------------------------
@@ -960,11 +962,11 @@ var W = 860;
     });
 
     var keys = [
-      { word: "「我」", id: "#1516", y: 66, rowSlot: 0, targetRow: 0 },
-      { word: "「喜欢」", id: "#9942", y: 124, rowSlot: 2, targetRow: 1 },
+      { word: "「我」", id: "#1516", y: 74, rowSlot: 0, targetRow: 0 },
+      { word: "「喜欢」", id: "#9942", y: 128, rowSlot: 2, targetRow: 1 },
       { word: "「猫」", id: "#4081", y: 182, rowSlot: 1, targetRow: 2 },
     ];
-    var rowSlotYs = [66, 124, 182];
+    var rowSlotYs = keys.map(function (k) { return k.y; });
     var rowSlotIds = ["#1516", "#4081", "#9942"];
     var rowDataMap = [0, 2, 1]; // slot -> ACT1_X row
     var cellPalette = [P.token, P.kv, P.weight, P.comm, P.accent, P.ice];
@@ -1036,7 +1038,7 @@ var W = 860;
       radius: 6,
     });
 
-    var faintRows = [48, 95, 153, 208];
+    var faintRows = [52, 101, 155, 208];
     ctx.font = fontMono(8.5, 600);
     ctx.fillStyle = P.faint;
     ctx.textAlign = "center";
@@ -2742,6 +2744,7 @@ var W = 860;
     ctx.fillText("50%", 42, y50);
     ctx.restore();
 
+    var barTint = mixHex(P.ice, P.weight, hotU);
     var curvePts = [];
     for (var bi = 0; bi < 8; bi++) {
       var bx = 66 + bi * 96;
@@ -2763,7 +2766,7 @@ var W = 860;
       ctx.clip();
 
       var barGrad = ctx.createLinearGradient(0, colY, 0, baseY);
-      var barCol = bi === 0 ? curColor : mixHex(P.ice, P.weight, hotU);
+      var barCol = bi === 0 ? curColor : barTint;
       barGrad.addColorStop(0, rgba(barCol, 0.95));
       barGrad.addColorStop(1, rgba(barCol, 0.42));
       ctx.fillStyle = barGrad;
@@ -2811,7 +2814,7 @@ var W = 860;
       padX: 9,
       fill: rgba(curColor, 0.16),
       stroke: curColor,
-      color: curColor,
+      color: P.ink,
     });
   }
 
@@ -3708,6 +3711,8 @@ var W = 860;
      Mount to PJ.SkyCinema1To4 (Classic IIFE)
      ------------------------------------------------------------------------ */
   
+  // The optional workshop lessons share the exact stage and type system of Act I.
+  PJ.CinemaDrawing = { beginStage, drawGlassCard, drawPill, roundRectPath, fontCn, fontMono, rgba };
   PJ.SkyCinema1To4 = {
     1: { phases: ACT1_PHASES, toggleLabel: "交互对比：高亮 Decode 单行查表 [1×d]", render: renderAct1 },
     2: { phases: ACT2_PHASES, toggleLabel: "交互对比：高亮 GQA 4× 压缩与 EP 通信", render: renderAct2 },

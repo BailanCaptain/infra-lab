@@ -1,4 +1,8 @@
 const paths = {
+  benchmark: '<path d="M3 3v18h18M7 16v-4m5 4V8m5 8V6M6 8l5-5 3 2 6-3"/>',
+  request: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="m7 8 2.5 2.5L7 13m5-1h4m-4 5v3m-4 0h8"/>',
+  network: '<rect x="8" y="3" width="8" height="5" rx="1"/><path d="M12 8v4m-7 4v-4h14v4"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/>',
+  hardware: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>',
   enter: '<path d="M6 4l13 8-13 8z"/>',
   text: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   fold: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M16 9l-3 3 3 3"/>',
@@ -22,7 +26,7 @@ export function icon(name) {
 
 const padded = n => String(n).padStart(2, "0");
 
-export function mountDirectory(shell, spine, campusMap, onSelect, onHover) {
+export function mountDirectory(shell, spine, props, onSelect, onHover) {
   const acts = spine.ACTS_DATA;
   const total = spine.TOTAL_STOPS;
   shell.insertAdjacentHTML("afterbegin", `
@@ -194,8 +198,8 @@ export function mountDirectory(shell, spine, campusMap, onSelect, onHover) {
       input.focus();
       input.select();
     },
-    drawIcons(theme) {
-      for (const {canvas, act} of groups) campusMap.drawStationIcon(canvas, act, theme);
+    drawIcons(atlas) {
+      for (const {canvas, act} of groups) props.drawStationIcon(canvas, act, atlas);
     }
   };
 }

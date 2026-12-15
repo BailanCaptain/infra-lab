@@ -168,12 +168,25 @@
 :root {
   color-scheme: light;
   /* 工坊像素材质色阶，按暗面、受光面、高光排列 */
-  --workshop-frame: #282638 #45415b #75677a #bf9684 #ffe2ae;
-  --workshop-timber: #643b49 #a15443 #d27a4e #eea361 #ffce83;
-  --workshop-tile: #565066 #967f80 #c89c84 #e6bd97 #ffdfae;
-  --workshop-glass: #456778 #639ea0 #89c6ba #cbebcf #fff6cb;
-  --workshop-leaf: #193d42 #226452 #469455 #8ac65c #d1e873;
-  --workshop-light: #f07a43 #ffba57 #fff7b9;
+  --workshop-backdrop: #fff5e8;
+  --workshop-pin: #252432;
+  --workshop-pin-line: #ffefd3;
+  --workshop-pin-ink: #fffdf8;
+  --workshop-pin-current: #004f48;
+  --workshop-pin-current-ink: #f2ffe9;
+  --workshop-bezel: #5e3a2b;
+  --workshop-bezel-top: #ffe8af;
+  --workshop-bezel-body: #d39558;
+  --workshop-bezel-edge: #865735;
+  --workshop-bezel-base: #67361e;
+  --workshop-lamp: #ffefbb;
+  --workshop-pulse: #94ffe5;
+  --workshop-machine: #192035 #242438 #747887;
+  --workshop-light: #90492a #e48a25 #fff5cb;
+  --workshop-display: #16544f #4fbca2 #7be7fa;
+  --workshop-signal: #5783db #c892fc #f5ffff;
+  --workshop-contact: #38161ec7;
+  --workshop-cast: #4731413b;
   --workshop-screen: #fffcf5;
   --workshop-ink: #1d2524;
   --workshop-active: #00745f;
@@ -278,12 +291,25 @@
 :root[data-theme="basalt"],
 [data-theme="basalt"] {
   color-scheme: dark;
-  --workshop-frame: #100f22 #22213c #414067 #666393 #a6a1c4;
-  --workshop-timber: #392336 #69384a #935049 #ba6847 #ee9a57;
-  --workshop-tile: #22213b #383755 #49486a #5b5872 #8c7d8c;
-  --workshop-glass: #17213e #253b68 #34568a #518caa #92d5ce;
-  --workshop-leaf: #112435 #17404a #23645a #50935b #a2bc68;
-  --workshop-light: #fc7240 #ffb64c #fff4a0;
+  --workshop-backdrop: #0d111d;
+  --workshop-pin: #132035;
+  --workshop-pin-line: #91a4bb;
+  --workshop-pin-ink: #f5f8ff;
+  --workshop-pin-current: #97f3cf;
+  --workshop-pin-current-ink: #0b3b30;
+  --workshop-bezel: #101624;
+  --workshop-bezel-top: #b1ccbc;
+  --workshop-bezel-body: #384e5a;
+  --workshop-bezel-edge: #142427;
+  --workshop-bezel-base: #101f2c;
+  --workshop-lamp: #ffc36e;
+  --workshop-pulse: #a5ffe3;
+  --workshop-machine: #0a1629 #19273b #7393a6;
+  --workshop-light: #9e5927 #ffb741 #fff1a8;
+  --workshop-display: #083637 #32caa8 #83ffed;
+  --workshop-signal: #5598ff #e7a1ff #f5ffff;
+  --workshop-contact: #120c1dd9;
+  --workshop-cast: #0e0d2252;
   --workshop-screen: #091522;
   --workshop-ink: #f5f8ff;
   --workshop-active: #75ffd1;
