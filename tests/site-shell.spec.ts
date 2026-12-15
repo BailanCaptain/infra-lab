@@ -66,5 +66,5 @@ test("窄屏硬件的说明与控件不遮挡画布", async ({ page }) => {
   expect(canvas!.y + canvas!.height).toBeLessThanOrEqual(panel!.y);
   expect(canvas!.width).toBeLessThanOrEqual(390);
   await hardware.getByRole("button", { name: "NVIDIA", exact: true }).click();
-  await expect(hardware.locator("#title")).toHaveText("H100 GPU 模组 1");
+  await expect(hardware.locator("#title")).toHaveText("H100 SXM 模组 1");
 });
