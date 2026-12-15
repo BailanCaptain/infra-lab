@@ -217,9 +217,6 @@
 .learning #cinemaPhaseGroup {
   gap: clamp(6px, 1.12cqw, 26px);
 }
-.learning #cinemaAct {
-  width: 5.9em;
-}
 .learning .phase-pill {
   white-space: nowrap;
 }

@@ -308,6 +308,19 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
   await expect(name).toContainText("显存能装多少");
   await expect(host.locator(".phase-pill")).toHaveCount(4);
   await pause.click();
+  // The selected option can be clipped inside a native select even when the title bar fits.
+  const label = await select.evaluate(async (el: HTMLSelectElement) => {
+    await document.fonts.ready;
+    const style = getComputedStyle(el);
+    const ctx = document.createElement("canvas").getContext("2d")!;
+    ctx.font = style.font;
+    ctx.letterSpacing = style.letterSpacing;
+    const text = el.selectedOptions[0].text;
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    return { text, width: el.clientWidth, required: Math.round(ctx.measureText(text).width + padding) };
+  });
+  expect(label.text).toBe("显存与带宽");
+  expect(label.width).toBeGreaterThanOrEqual(label.required);
   await host.locator(".phase-pill").nth(2).click();
   await expect(phase).toHaveText("HBM 带宽");
   await expect(host.locator("#subText")).toContainText("20 毫秒");

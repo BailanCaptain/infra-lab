@@ -236,6 +236,8 @@ kbd {
 .cinema-topbar { justify-content: space-between; border-bottom: var(--divider); }
 .cinema-topbar > div:first-child { display: flex; align-items: center; }
 #cinemaAct {
+  field-sizing: content;
+  flex: none;
   font-size: clamp(14px, .67vw, 17px);
   line-height: 1.45;
   color: var(--mint);
