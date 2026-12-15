@@ -510,7 +510,8 @@ export function Studio({ modelOnly = false }: { modelOnly?: boolean }) {
               />
             )}
             <div className="st-middle" ref={scroller}>
-              <Suspense fallback={<p className="st-content">正在加载…</p>}>
+              {/* 切换主视图时立即卸载旧画布，避免在等待新模块时继续提交 WebGL 帧。 */}
+              <Suspense key={tab} fallback={<p className="st-content">正在加载…</p>}>
                 {tab === 0 && (
                   <Topology
                     m={m}

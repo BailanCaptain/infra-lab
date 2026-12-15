@@ -445,6 +445,30 @@ test("模型目录筛选实测与可绑定产物，侧栏直达相关记录，�
   expect(errors).toEqual([]);
 });
 
+test("切换到性能分析时，等待模块下载期间就释放旧的硬件画布", async ({ page }) => {
+  await page.goto("/#/tools");
+  await expect(page.getByTestId("hardware-workspace")).toBeAttached();
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chunk = /\/PerformanceView(?:-[\w-]+\.js|\.tsx)(?:\?.*)?$/;
+  await page.route(chunk, async (route) => {
+    await pending;
+    await route.continue();
+  });
+  const request = page.waitForRequest(chunk);
+  try {
+    await button(page, "性能分析").click();
+    await request;
+    await expect(page.getByTestId("hardware-workspace")).toHaveCount(0);
+    await expect(button(page, "性能分析")).toHaveAttribute("aria-pressed", "true");
+  } finally {
+    release();
+  }
+  await expect(button(page, "负载分析")).toHaveAttribute("aria-pressed", "true");
+});
+
 test("GLM 权重、插件版本和索引缓存开关共同决定独立索引层的字节数", async ({ page }) => {
   const errors = attachErrorCollector(page);
   await page.goto("/#/tools?preset=glm-5.3&rev=ba32f8c19c8738e2c57c71798c601d477a7bf844");
