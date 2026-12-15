@@ -48,7 +48,8 @@ test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字�
   };
   await host.locator("#cinemaPauseBtn").click();
   await host.locator(".phase-pill").last().click();
-  await expect(phase).toHaveText(/^03/);
+  await expect(phase).toHaveText("矩阵乘法");
+  await expect(host.locator(".chapter-row[aria-current]")).toContainText("第 04 章");
   const elapsed = await host.locator("#cinemaTimeReadout").textContent();
   const pausedFrame = await film.evaluate(async (canvas: HTMLCanvasElement) => {
     // 先等矩阵使用的字体加载并完成一次重绘，再比较还原后的逐像素结果。
@@ -83,7 +84,8 @@ test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字�
       const subtitleSize = await host
         .locator("#subText")
         .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
-      expect(subtitleSize).toBeGreaterThan(46);
+      expect(subtitleSize).toBe(24);
+      await expect(host.locator("#cinemaActName")).toHaveCSS("font-size", "30px");
       await host.locator("#chaptersBtn").click();
       await expect(host.locator(".stop-chip")).toHaveCount(4);
       await host.locator(".stop-chip").last().click();
@@ -115,7 +117,8 @@ test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字�
     }
   }
   await host.locator(".scrubber-track").click();
-  await expect(phase).toHaveText(/^02/);
+  await expect(phase).toHaveText("查表");
+  await expect(host.locator("#readChapter")).toHaveAttribute("href", "#/wiki/embedding");
   await host.locator("#actNavRail button").nth(1).click();
   await expect(host.locator("#cinemaActName")).toContainText("读懂前文");
   await expect(host.locator("#cinemaAct")).toHaveValue("2");
@@ -132,4 +135,57 @@ test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字�
   await expect(film).toBeHidden();
   await expect(host.locator("#viewModeBtn")).toHaveAttribute("aria-pressed", "true");
   expect(errors).toEqual([]);
+});
+
+test("目录可检索 40 章，选章、寻路、播放步骤和正文双向联动", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.goto("/#/journey");
+  const host = page.getByTestId("pixel-journey-host");
+  const rows = host.locator(".chapter-row");
+  const current = host.locator(".chapter-row[aria-current]");
+  const search = host.getByRole("searchbox");
+  const read = host.locator("#readChapter");
+  const phase = host.locator(".phase-pill.active");
+  await expect(host.locator("#directory")).toHaveCSS("width", "400px");
+  await expect(host.locator(".act-heading")).toHaveCount(8);
+  await expect(rows).toHaveCount(40);
+  await expect(current).toContainText("第 01 章");
+  await rows.nth(2).click();
+  await expect(phase).toHaveText("查表");
+  await host.locator("#cinemaPauseBtn").click();
+  await expect(read).toHaveAttribute("href", "#/wiki/embedding");
+  await host.locator(".phase-pill").first().click();
+  await expect(current).toContainText("第 02 章");
+  await rows.first().click();
+  await expect(read).toHaveAttribute("href", "#/wiki/request-overview");
+  await page.keyboard.press("/");
+  await expect(search).toBeFocused();
+  await page.keyboard.type("wasd1");
+  await expect(search).toHaveValue("wasd1");
+  await expect(host.getByText("没有匹配的章节")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(phase).toHaveText("分词");
+  await expect(current).toContainText("第 01 章");
+  await search.fill("AI Core");
+  await expect(host.locator(".chapter-row:visible")).toHaveCount(1);
+  await search.press("Enter");
+  await expect(phase).toHaveText("双缓冲", { timeout: 35000 });
+  await host.locator("#cinemaPauseBtn").click();
+  await expect(current).toContainText("第 28 章");
+  await expect(read).toHaveAttribute("href", "#/wiki/ai-core");
+  await expect(host.locator(".chapter-row:visible")).toHaveCount(7);
+  await expect(host.locator(".act-heading").last()).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(current).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  const time = await host.locator("#cinemaTimeReadout").textContent();
+  await host.getByRole("button", { name: "收起目录" }).click();
+  await expect(host.locator("#worldCanvas")).toHaveCSS("width", "2560px");
+  await host.getByRole("button", { name: "展开目录" }).click();
+  await expect(host.locator("#cinemaTimeReadout")).toHaveText(time!);
+  await host.locator("#chaptersBtn").click();
+  await expect(host.locator("#stopDetailTitle")).toContainText("AI Core");
+  await page.keyboard.press("Escape");
+  await read.click();
+  await expect(page).toHaveURL(/#\/wiki\/ai-core$/);
 });

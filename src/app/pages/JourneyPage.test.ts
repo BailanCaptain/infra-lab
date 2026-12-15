@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { PRIMARY_READING_PATH } from "../../content/wiki/reading-paths";
 
 type ModuleRegistry = Record<string, unknown>;
 type RegisterFn = (pj: ModuleRegistry) => void;
@@ -46,7 +47,9 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
     registerSkyCinema1To4(pj);
     registerSkyCinema5To8(pj);
 
-    const spine = pj.Spine40 as { ACTS_DATA: Array<{ act: number; stops: Array<{ id: string }> }> };
+    const spine = pj.Spine40 as {
+      ACTS_DATA: Array<{ act: number; phaseChapters: number[][]; stops: Array<{ id: string; num: number }> }>;
+    };
     const map = pj.CampusMap as {
       ZONES: Array<{ act: number; watchX: number; watchY: number }>;
       findPath: (sx: number, sy: number, ex: number, ey: number) => Array<{ x: number; y: number }>;
@@ -75,6 +78,11 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
     for (let act = 1; act <= 8; act++) {
       const lesson = act <= 4 ? sky14[act] : sky58[act];
       expect(lesson?.phases).toHaveLength(3);
+      const { phaseChapters, stops } = spine.ACTS_DATA[act - 1]!;
+      expect(stops.map((s) => s.id)).toEqual(PRIMARY_READING_PATH.acts[act - 1]!.stops.map((s) => s.id));
+      expect(phaseChapters).toHaveLength(lesson!.phases.length);
+      for (const chapters of phaseChapters) expect(chapters.length).toBeGreaterThan(0);
+      expect(new Set(phaseChapters.flat())).toEqual(new Set(stops.map((stop) => stop.num)));
       for (const phase of lesson!.phases) {
         expect(phase.label).toBeTruthy();
         expect(phase.caption).toBeTruthy();

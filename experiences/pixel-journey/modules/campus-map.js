@@ -1326,7 +1326,43 @@ export function registerCampusMap(PJ, host) {
   }
 
   
+  // 复用场景设备的局部坐标和材质。各工位的中心偏移及取景宽度包含投影留白。
+  function drawStationIcon(canvas, act, theme) {
+    const props = PJ.CampusProps;
+    const p = getPalette(theme);
+    const ctx = canvas.getContext("2d");
+    const [x, y, span] = [
+      [4, -26, 156], [0, -36, 188], [2, -24, 112], [-4, -21, 150],
+      [1, -24, 98], [2, -24, 164], [2, -28, 142], [2, -15, 120]
+    ][act - 1];
+    const scale = canvas.width / span;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.scale(scale, scale);
+    ctx.translate(-x, -y);
+    const t = 0.7;
+    switch (act) {
+      case 1: props.drawAct1TokenizerFoundry(ctx, 0, 0, p, t); break;
+      case 2:
+        props.drawAct2MoeExpertBlades(ctx, 0, 0, p, t);
+        props.drawAct2AttentionCore(ctx, 0, 0, p, t);
+        break;
+      case 3: props.drawAct3LogitsObservatory(ctx, 0, 0, p, t); break;
+      case 4: props.drawAct4StreamingGateway(ctx, 0, 0, p, t); break;
+      case 5: props.drawHbmKvBankStatic(ctx, 0, 0, 2, p, t); break;
+      case 6: props.drawAct6DaVinciCoreLab(ctx, 0, 0, p, t); break;
+      case 7:
+        props.drawPdLiquidRack(ctx, -28, -14, "prefill", p, t);
+        props.drawPdLiquidRack(ctx, 28, 14, "decode", p, t);
+        break;
+      case 8: props.drawAct8NocConsole(ctx, 0, 0, p, t); break;
+    }
+    ctx.restore();
+  }
+
   PJ.CampusMap = {
+    drawStationIcon,
     WORLD_W: WORLD_W,
     WORLD_H: WORLD_H,
     DIORAMA_BOUNDS: DIORAMA_BOUNDS,

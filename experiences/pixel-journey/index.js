@@ -1,4 +1,6 @@
 import stylesCss from "./styles.css?raw";
+import directoryCss from "./directory.css?raw";
+import { icon, mountDirectory } from "./modules/directory.js";
 import { registerSpine40 } from "./modules/spine40-data.js";
 import { registerCampusProps } from "./modules/campus-props.js";
 import { registerCampusMap } from "./modules/campus-map.js";
@@ -19,31 +21,25 @@ export function mountPixelJourney(host, options) {
   var shadow = host.shadowRoot || host.attachShadow({ mode: "open" });
   shadow.innerHTML =
     "<style>" +
-    stylesCss +
+    stylesCss + directoryCss +
     "</style>" +
     `<div class="journey-shell is-embedded" id="journeyShell">
 
     <section class="stage-card" aria-label="硅基算力工坊">
       <div class="stage-viewport" id="stageViewport">
         <canvas id="worldCanvas" aria-label="可漫步的双层工坊"></canvas>
-        <header class="rail-header">
-          <h1>硅基算力工坊</h1>
-          <span id="progressPill"></span>
-        </header>
+        <div class="floor">${icon("pin")}<span id="floorName"></span></div>
         <div class="view-modes" role="group" aria-label="工坊视角">
-          <button type="button" id="overviewBtn" aria-pressed="true">全览</button>
-          <button type="button" id="viewModeBtn" aria-pressed="false">近景跟随</button>
+          <button type="button" id="overviewBtn" aria-pressed="true">${icon("layers")}全览</button>
+          <button type="button" id="viewModeBtn" aria-pressed="false">${icon("focus")}跟随</button>
           <details class="mini-map">
-            <summary>小地图</summary>
+            <summary>${icon("map")}小地图</summary>
             <canvas id="minimapCanvas" aria-label="点击小地图寻路"></canvas>
           </details>
         </div>
         <footer class="stage-footer">
-          <div id="strollPromptText"></div>
-          <div class="step-controls">
-            <button type="button" id="prevActBtn" title="前往上一幕"></button>
-            <button type="button" id="nextActBtn"></button>
-          </div>
+          ${icon("mouse")}<span id="strollPromptText"></span>
+          <span class="walk-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 漫步</span>
         </footer>
       </div>
 
@@ -71,15 +67,15 @@ export function mountPixelJourney(host, options) {
                 </div>
               </div>
               <span id="cinemaTimeReadout"></span>
-              <button type="button" id="cinemaExpBtn" aria-pressed="false">对比</button>
+              <button type="button" id="cinemaExpBtn" aria-pressed="false">${icon("compare")}对比</button>
               <button type="button" id="cinemaZoomBtn" aria-pressed="false" aria-label="放大">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4H10 M14 4H20V10 M20 14V20H14 M10 20H4V14"/></svg>
               </button>
-              <button type="button" id="chaptersBtn" aria-expanded="false" aria-controls="chapters"></button>
+              <button type="button" id="chaptersBtn" aria-expanded="false" aria-controls="chapters">${icon("text")}详解</button>
             </div>
           </section>
         </div>
-        <button type="button" id="cinemaCloseBtn">继续漫步 <kbd>Esc</kbd> ›</button>
+        <button type="button" id="cinemaCloseBtn">${icon("back")}继续漫步 <kbd>Esc</kbd></button>
         <aside class="chapter-pane" id="chapters" aria-label="章节与推演详解" hidden>
           <div class="chapter-hdr">
             <h2 id="buildingStopsTitle"></h2>
@@ -100,7 +96,7 @@ export function mountPixelJourney(host, options) {
       </section>
       <nav aria-label="八幕工位导航" class="route">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M6 15V9a3 3 0 0 1 3-3h6"/></svg>
-        路线 <div id="actNavRail"></div>
+        <span id="progressPill">路线</span><div id="actNavRail"></div>
       </nav>
     </section>
   </div>`;
@@ -234,6 +230,7 @@ export function mountPixelJourney(host, options) {
     },
     waypoints: [],
     pendingActArrival: null, // 点击指定幕寻路时记录目标幕，抵达后立即展开剧场
+    pendingStop: null,
     keys: { up: false, down: false, left: false, right: false },
     cam: {
       w: 1440,
@@ -253,7 +250,7 @@ export function mountPixelJourney(host, options) {
     dwellAct: null,
     dwellTimer: 0,
     nearbyPromptAct: null,
-    selectedStopId: "request-overview",
+    selectedStopId: null,
     experimentAlt: false,
     cinemaPaused: false,
     scrubbing: false,
@@ -304,8 +301,7 @@ export function mountPixelJourney(host, options) {
   var viewModeBtn = shadow.getElementById("viewModeBtn");
   var overviewBtn = shadow.getElementById("overviewBtn");
 
-  var prevActBtn = shadow.getElementById("prevActBtn");
-  var nextActBtn = shadow.getElementById("nextActBtn");
+  var floorName = shadow.getElementById("floorName");
   var dockPrevBtn = shadow.getElementById("dockPrevBtn");
   var dockNextBtn = shadow.getElementById("dockNextBtn");
 
@@ -343,6 +339,9 @@ export function mountPixelJourney(host, options) {
   var lastTimeTick10 = -1;
   var lastPromptText = "";
   var rafId = 0;
+  const directory = mountDirectory(journeyShellEl, Spine40, CampusMap, selectChapter, act => {
+    state.hoverAct = act;
+  });
 
   // ==========================================================================
   function computeIdealCamera() {
@@ -404,6 +403,7 @@ export function mountPixelJourney(host, options) {
   }
 
   function resizeCanvases() {
+    directory.revealCurrent();
     // 严格遵循 docs/DESIGN.md 性能规范：主画布 DPR <= 1.25，兼顾清晰度与极致流畅度
     var rawDpr = window.devicePixelRatio || 1;
     var worldDpr = Math.min(1.25, rawDpr);
@@ -462,7 +462,7 @@ export function mountPixelJourney(host, options) {
       btn.textContent = String(actObj.act).padStart(2, "0");
       btn.dataset.label = zone.shortName;
       btn.setAttribute("aria-label", btn.textContent + " " + zone.shortName);
-      actSelect.add(new Option(btn.textContent + "  " + zone.shortName, String(actObj.act)));
+      actSelect.add(new Option(zone.actLabel, String(actObj.act)));
       btn.addEventListener("click", function () { navigateToAct(actObj.act); });
       btn.addEventListener("mouseenter", function () { state.hoverAct = actObj.act; });
       btn.addEventListener("mouseleave", function () { state.hoverAct = null; });
@@ -473,29 +473,18 @@ export function mountPixelJourney(host, options) {
 
   function syncHeaderAndNav() {
     var visitedCount = state.visitedActs.size;
-    var visitedStops = 0;
-    Spine40.ACTS_DATA.forEach(function (a) {
-      if (state.visitedActs.has(a.act)) visitedStops += a.stops.length;
-    });
-    progressPillEl.textContent = visitedCount + " / 8 幕 · " + visitedStops + " / 40 篇";
+    progressPillEl.textContent = visitedCount ? visitedCount + " / 8 幕" : "路线";
+    progressPillEl.title = "已到访 " + visitedCount + " 个工位";
 
     for (var i = 0; i < navBtnElements.length; i++) {
       var item = navBtnElements[i];
-      item.el.classList.toggle("active", item.act === state.activeAct && state.visitedActs.has(item.act));
+      item.el.classList.toggle("active", item.act === (state.pendingActArrival || state.activeAct));
       item.el.classList.toggle("visited", state.visitedActs.has(item.act));
     }
 
     var prevAct = state.activeAct > 1 ? state.activeAct - 1 : 8;
     var nextAct = state.visitedActs.size === 0 ? 1 : (state.activeAct < 8 ? state.activeAct + 1 : 1);
     var nextZone = CampusMap.getZoneByAct(nextAct);
-
-    prevActBtn.textContent = "← 第 " + prevAct + " 幕";
-    nextActBtn.textContent =
-      state.visitedActs.size === 0
-        ? "第一幕 · 分词与嵌入 →"
-        : (state.activeAct < 8
-            ? "下一幕：" + (nextZone ? nextZone.shortName : "第 " + nextAct + " 幕") + " →"
-            : "↻ 回到第一幕起点");
 
     dockPrevBtn.textContent = "← 上一幕 (第 " + prevAct + " 幕)";
     dockNextBtn.textContent =
@@ -522,7 +511,7 @@ export function mountPixelJourney(host, options) {
       var pBtn = document.createElement("button");
       pBtn.type = "button";
       pBtn.className = "phase-pill" + (idx === 0 ? " active" : "");
-      pBtn.textContent = "0" + (idx + 1) + "  " + ph.label;
+      pBtn.textContent = ph.label;
       pBtn.title = ph.title;
       pBtn.addEventListener("click", function () {
         state.cinemaTime = idx * state.PHASE_DURATION + 0.05;
@@ -538,7 +527,6 @@ export function mountPixelJourney(host, options) {
     var zone = CampusMap.getZoneByAct(state.activeAct);
     buildingStopsTitleEl.textContent =
       (zone ? zone.shortName : actData.buildingName) + " · 主线章节（" + actData.stops.length + " 篇）";
-    chaptersBtn.textContent = "章节 " + actData.stops.length;
 
     var validStop = actData.stops.find(function (s) { return s.id === state.selectedStopId; });
     if (!validStop) {
@@ -550,30 +538,29 @@ export function mountPixelJourney(host, options) {
     actData.stops.forEach(function (st) {
       var chip = document.createElement("button");
       chip.type = "button";
-      chip.className = "stop-chip" + (st.id === state.selectedStopId ? " active" : "");
+      chip.className = "stop-chip";
+      chip.dataset.id = st.id;
       var idxVal = st.num || st.index || 1;
       var numStr = idxVal < 10 ? "0" + idxVal : String(idxVal);
       var shortLabel = st.shortTitle || String(st.title || "").split("：")[0];
       chip.innerHTML = '<span class="idx-pill">' + numStr + "</span><span>" + shortLabel + "</span>";
-      chip.addEventListener("click", function () {
-        state.selectedStopId = st.id;
-        syncStopDetailCard(st);
-        Array.from(stopsChipListEl.children).forEach(function (c, idx) {
-          c.classList.toggle("active", actData.stops[idx].id === st.id);
-        });
-      });
+      chip.addEventListener("click", () => selectChapter(actData.act, st));
       stopsChipListEl.appendChild(chip);
     });
 
-    syncStopDetailCard(validStop);
+    syncStopDetailCard(validStop, true);
   }
 
-  function syncStopDetailCard(st) {
+  function syncStopDetailCard(st, reveal = false) {
+    state.selectedStopId = st.id;
+    directory.select(state.activeAct, st, reveal);
+    for (const chip of stopsChipListEl.children) {
+      chip.classList.toggle("active", chip.dataset.id === st.id);
+    }
     var idxVal = st.num || st.index || 1;
     var numStr = idxVal < 10 ? "0" + idxVal : String(idxVal);
     stopDetailTitleEl.textContent = "第 " + numStr + " 篇 · " + st.title;
     wikiJumpLinkEl.href = "#/wiki/" + st.id;
-    wikiJumpLinkEl.dataset.wikiId = st.id;
     stopInsightEl.textContent = "【核心机制】" + (st.oneLineInsight || st.insight || "");
     stopQuestionHintEl.textContent = "【工程追问】" + (st.coreQuestion || st.focalQuestion || "");
   }
@@ -587,6 +574,12 @@ export function mountPixelJourney(host, options) {
     for (var bi = 0; bi < phaseBtns.length; bi++) {
       phaseBtns[bi].classList.toggle("active", bi === phaseIdx);
       phaseBtns[bi].setAttribute("aria-pressed", String(bi === phaseIdx));
+    }
+    const act = Spine40.getActByNumber(actNum);
+    const linked = act.phaseChapters[phaseIdx];
+    const current = act.stops.find(stop => stop.id === state.selectedStopId);
+    if (!linked.includes(current?.num)) {
+      syncStopDetailCard(act.stops.find(stop => stop.num === linked[0]));
     }
     var curPh = skyMod.phases[phaseIdx];
     subTextEl.textContent = curPh.caption;
@@ -612,7 +605,23 @@ export function mountPixelJourney(host, options) {
     workbench.classList.toggle("paused", paused);
   }
 
-  function openStationTheater(actNum) {
+  function chapterTime(act, stop) {
+    const index = act.phaseChapters.findIndex(group => group.includes(stop.num));
+    return index * state.PHASE_DURATION;
+  }
+
+  function selectChapter(actNum, stop) {
+    if (!state.cinemaOpen || actNum !== state.activeAct) {
+      navigateToAct(actNum, stop);
+      return;
+    }
+    if (stop.id !== state.selectedStopId) {
+      state.cinemaTime = chapterTime(Spine40.getActByNumber(actNum), stop);
+    }
+    syncStopDetailCard(stop, true);
+  }
+
+  function openStationTheater(actNum, stop = null) {
     var actChanged = state.activeAct !== actNum;
     state.activeAct = actNum;
     if (!state.cinemaOpen) {
@@ -626,7 +635,8 @@ export function mountPixelJourney(host, options) {
     var zone = CampusMap.getZoneByAct(actNum);
     updateDirectionFromDelta(zone.x - state.hero.x, zone.y - state.hero.y);
     var deviceX = state.cam.targetOffsetX + zone.x * state.cam.targetScale;
-    workbench.style.setProperty("--origin", ((deviceX / state.cam.w - 0.09) / 0.82 * 100) + "%");
+    const monitor = workbench.querySelector(".monitor");
+    workbench.style.setProperty("--origin", (deviceX - monitor.offsetLeft) / monitor.offsetWidth * 100 + "%");
 
     if (!state.visitedActs.has(actNum)) {
       state.visitedActs.add(actNum);
@@ -639,9 +649,9 @@ export function mountPixelJourney(host, options) {
       zoomBtn.setAttribute("aria-pressed", "false");
       zoomBtn.setAttribute("aria-label", "放大");
     }
-    if (actData && actData.stops.length > 0 && (actChanged || !state.selectedStopId)) {
-      state.selectedStopId = actData.stops[0].id;
-      state.cinemaTime = 0;
+    if (stop || actChanged || !state.selectedStopId) {
+      state.selectedStopId = stop?.id || actData.stops.find(s => s.num === actData.phaseChapters[0][0]).id;
+      state.cinemaTime = stop ? chapterTime(actData, stop) : 0;
       state.experimentAlt = false;
     }
 
@@ -687,7 +697,17 @@ export function mountPixelJourney(host, options) {
     syncHeaderAndNav();
   }
 
-  function navigateToAct(actNum) {
+  function cancelArrival() {
+    if (state.pendingActArrival) {
+      state.pendingActArrival = null;
+      state.pendingStop = null;
+      syncHeaderAndNav();
+      const act = Spine40.getActByNumber(state.activeAct);
+      directory.select(act.act, act.stops.find(stop => stop.id === state.selectedStopId) || act.stops[0], true);
+    }
+  }
+
+  function navigateToAct(actNum, stop = null) {
     var zone = CampusMap.getZoneByAct(actNum);
     if (!zone) return;
 
@@ -695,7 +715,8 @@ export function mountPixelJourney(host, options) {
     if (dist < 22) {
       state.waypoints = [];
       state.pendingActArrival = null;
-      openStationTheater(actNum);
+      state.pendingStop = null;
+      openStationTheater(actNum, stop);
       return;
     }
 
@@ -703,6 +724,9 @@ export function mountPixelJourney(host, options) {
     closeStationTheater(false);
     state.dismissedAct = null;
     state.pendingActArrival = actNum;
+    state.pendingStop = stop;
+    syncHeaderAndNav();
+    directory.select(actNum, stop || Spine40.getActByNumber(actNum).stops[0], true);
     var path = CampusMap.findPath(state.hero.x, state.hero.y, zone.watchX, zone.watchY);
     state.waypoints = path && path.length > 0 ? path : [{ x: zone.watchX, y: zone.watchY }];
     updateStrollPrompt("前往" + zone.actLabel + " · " + zone.shortName + "…");
@@ -727,8 +751,6 @@ export function mountPixelJourney(host, options) {
     navigateToAct(next);
   }
 
-  prevActBtn.addEventListener("click", goPrevAct);
-  nextActBtn.addEventListener("click", goNextAct);
   dockPrevBtn.addEventListener("click", goPrevAct);
   dockNextBtn.addEventListener("click", goNextAct);
 
@@ -866,7 +888,7 @@ export function mountPixelJourney(host, options) {
 
     // 点击普通走廊地面：关闭当前剧场并漫步过去
     closeStationTheater(true);
-    state.pendingActArrival = null;
+    cancelArrival();
     var path = CampusMap.findPath(state.hero.x, state.hero.y, wpt.x, wpt.y);
     if (path && path.length > 0) {
       state.waypoints = path;
@@ -886,32 +908,38 @@ export function mountPixelJourney(host, options) {
         navigateToAct(nearMmZone.act);
       } else {
         closeStationTheater(true);
-        state.pendingActArrival = null;
+        cancelArrival();
         state.waypoints = CampusMap.findPath(state.hero.x, state.hero.y, wpt.x, wpt.y);
       }
     });
   }
 
   addWinListener("keydown", function (e) {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return;
+    if (shadow.activeElement?.tagName === "INPUT") return;
     var activeEl = document.activeElement;
     if (activeEl && activeEl !== host && (activeEl.tagName === "INPUT" || activeEl.tagName === "TEXTAREA" || activeEl.tagName === "SELECT" || activeEl.isContentEditable)) return;
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     var k = e.key;
     if (shadow.activeElement === actSelect && k !== "Escape") return;
-    if (k === " " && state.cinemaOpen && shadow.activeElement?.tagName === "BUTTON") return;
+    if (k === "/") {
+      e.preventDefault();
+      directory.focusSearch();
+      return;
+    }
+    if (k === " " && shadow.activeElement?.tagName === "BUTTON") return;
     if (state.cinemaOpen && (k.startsWith("Arrow") || /^[wasd]$/i.test(k))) {
       if (k.startsWith("Arrow") && (shadow.activeElement === filmViewport || !chapters.hidden)) return;
       closeStationTheater(true);
     }
     if (k === "w" || k === "W" || k === "ArrowUp") {
-      state.keys.up = true; state.waypoints = []; state.pendingActArrival = null; e.preventDefault();
+      state.keys.up = true; state.waypoints = []; cancelArrival(); e.preventDefault();
     } else if (k === "s" || k === "S" || k === "ArrowDown") {
-      state.keys.down = true; state.waypoints = []; state.pendingActArrival = null; e.preventDefault();
+      state.keys.down = true; state.waypoints = []; cancelArrival(); e.preventDefault();
     } else if (k === "a" || k === "A" || k === "ArrowLeft") {
-      state.keys.left = true; state.waypoints = []; state.pendingActArrival = null; e.preventDefault();
+      state.keys.left = true; state.waypoints = []; cancelArrival(); e.preventDefault();
     } else if (k === "d" || k === "D" || k === "ArrowRight") {
-      state.keys.right = true; state.waypoints = []; state.pendingActArrival = null; e.preventDefault();
+      state.keys.right = true; state.waypoints = []; cancelArrival(); e.preventDefault();
     } else if (k >= "1" && k <= "8") {
       navigateToAct(Number(k));
     } else if (k === "Escape") {
@@ -1080,9 +1108,11 @@ export function mountPixelJourney(host, options) {
 
       // 寻路抵达后推进镜头。
       if (!moving && state.pendingActArrival) {
+        const stop = state.pendingStop;
         var arrivedAct = state.pendingActArrival;
         state.pendingActArrival = null;
-        openStationTheater(arrivedAct);
+        state.pendingStop = null;
+        openStationTheater(arrivedAct, stop);
       }
     } else {
       var kx = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
@@ -1106,6 +1136,10 @@ export function mountPixelJourney(host, options) {
     // 工位感应区滞回检测（核心防闪烁：进入半径 52px + 停稳 0.22s 打开；离开 > 105px 收起）
     // ------------------------------------------------------------------------
     var nearest = CampusMap.getNearestZone(state.hero.x, state.hero.y);
+    if (nearest && floorName.dataset.zone !== String(nearest.act)) {
+      floorName.dataset.zone = nearest.act;
+      floorName.textContent = nearest.subtitle.split(" · ")[0];
+    }
     var distToNearest = nearest ? Math.hypot(state.hero.x - nearest.watchX, state.hero.y - nearest.watchY) : Infinity;
 
     // 若已远离之前手动关闭的工位，清除屏蔽标记
@@ -1144,9 +1178,9 @@ export function mountPixelJourney(host, options) {
       state.dwellTimer = 0;
       if (state.waypoints.length === 0) {
         if (nearest && distToNearest < 140) {
-          updateStrollPrompt("点击工位或用 WASD 漫步，走近后自动播放");
+          updateStrollPrompt("点击工位，走近后自动播放");
         } else {
-          updateStrollPrompt("点击工位或按数字键 1–8，走近后自动播放");
+          updateStrollPrompt("点击工位或按数字键 1–8");
         }
       }
     }
@@ -1194,7 +1228,7 @@ export function mountPixelJourney(host, options) {
       worldCtx.restore();
     }
 
-    reusableStateInfo.hoverAct = state.hoverAct;
+    reusableStateInfo.hoverAct = state.hoverAct ?? (moving ? null : state.activeAct);
     reusableStateInfo.targetAct = state.cinemaOpen ? state.activeAct : state.pendingActArrival;
     reusableStateInfo.heroPos = state.hero;
     CampusMap.drawWorldPropsAndBuildings(
@@ -1283,13 +1317,13 @@ export function mountPixelJourney(host, options) {
   initNavButtonsOnce();
   resizeCanvases();
   syncHeaderAndNav();
-  if (wikiJumpLinkEl) {
-    wikiJumpLinkEl.addEventListener("click", function (e) {
+  directory.select(1, Spine40.ACTS_DATA[0].stops[0], true);
+  for (const link of [wikiJumpLinkEl, shadow.getElementById("readChapter")]) {
+    link.addEventListener("click", function (e) {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
-      var targetId = wikiJumpLinkEl.dataset.wikiId;
-      if (targetId && typeof opts.onNavigate === "function") {
+      if (typeof opts.onNavigate === "function") {
         e.preventDefault();
-        opts.onNavigate("/wiki/" + targetId);
+        opts.onNavigate(link.hash.slice(1));
       }
     });
   }
@@ -1298,6 +1332,7 @@ export function mountPixelJourney(host, options) {
     var normalized = nextTheme === "basalt" || nextTheme === "dark" ? "basalt" : "porcelain";
     state.theme = normalized;
     screenPalette = getScreenPalette(normalized);
+    directory.drawIcons(normalized);
     if (normalized === "basalt") {
       journeyShellEl.setAttribute("data-theme", "basalt");
     } else {

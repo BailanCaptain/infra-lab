@@ -177,6 +177,14 @@
   --workshop-screen: #fffcf5;
   --workshop-ink: #1d2524;
   --workshop-active: #00745f;
+  --workshop-paper: #fcfbf8;
+  --workshop-label: #505956;
+  --workshop-muted: #68726c;
+  --workshop-line: #e3e1db;
+  --workshop-field: #efede7;
+  --workshop-selected: #e1f0e9;
+  --workshop-node: #bac7c0;
+  --workshop-shade: linear-gradient(180deg, #68462135, #371d0028 48%, #60370f0a 85%);
   --header-height: 44px;
   --reader-header-height: 44px;
   --inspector-width: 420px;
@@ -279,6 +287,14 @@
   --workshop-screen: #091522;
   --workshop-ink: #f5f8ff;
   --workshop-active: #75ffd1;
+  --workshop-paper: #12161f;
+  --workshop-label: #b7c1d0;
+  --workshop-muted: #929fb1;
+  --workshop-line: #29303d;
+  --workshop-field: #1b222d;
+  --workshop-selected: #193933;
+  --workshop-node: #415465;
+  --workshop-shade: radial-gradient(ellipse 48% 34% at 50% 83%, transparent 24%, #10182538 78%, #10182566);
 
   --hairline: rgba(255, 255, 255, 0.085);
   --hairline-strong: rgba(255, 255, 255, 0.16);

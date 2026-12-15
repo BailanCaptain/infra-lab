@@ -5,9 +5,12 @@
  * 严禁使用 ES Module 的 import / export，统一挂载至 PJ.Spine40。
  */
 export function registerSpine40(PJ) {
-var ACTS_DATA = [
+  // 每个步骤的首项是自动播放时关联的章号，其余章节可从目录进入同一段推演。
+  var ACTS_DATA = [
     {
       act: 1,
+      shortName: "分词与嵌入",
+      phaseChapters: [[2, 1], [3], [4]],
       id: "act-1-text-to-matrix",
       buildingName: "分词与嵌入工坊",
       guardianName: "字节棱镜守卫",
@@ -18,6 +21,7 @@ var ACTS_DATA = [
       stops: [
         {
           num: 1,
+          prompt: "模型收到一句话后，怎样一步步生成回答？",
           id: "request-overview",
           title: "穿过模型全景：两轮前向与三块硬件地盘",
           coreQuestion: "为什么生成四个位置的完整文本，只写了三个位置的 KV？",
@@ -34,6 +38,8 @@ var ACTS_DATA = [
         },
         {
           num: 3,
+          shortTitle: "Embedding 查表",
+          prompt: "为什么不能用 Token 编号\n直接去乘权重矩阵？",
           id: "embedding",
           title: "Embedding：按编号查表取出向量",
           coreQuestion: "为什么不能直接拿 token 编号去乘权重？第 2 轮为何只查一行嵌入？",
@@ -42,6 +48,7 @@ var ACTS_DATA = [
         },
         {
           num: 4,
+          prompt: "一张权重矩阵怎样同时变换多行输入向量？",
           id: "matmul-and-weights",
           title: "矩阵乘与权重：输入向量的批量线性变换",
           coreQuestion: "一张权重矩阵怎样同时变换多行输入向量？",
@@ -79,6 +86,8 @@ var ACTS_DATA = [
     },
     {
       act: 2,
+      shortName: "注意力与 MoE",
+      phaseChapters: [[6, 5], [7], [10, 8, 9]],
       id: "act-2-context-in-layer",
       buildingName: "注意力与层叠高塔",
       guardianName: "旋位重影巨像",
@@ -89,6 +98,7 @@ var ACTS_DATA = [
       stops: [
         {
           num: 5,
+          shortTitle: "Attention 与 QKV",
           id: "attention-qkv",
           title: "Attention 与 Q / K / V：按内容从历史取值",
           coreQuestion: "改变查询向量后，哪些权重随之改变，V 本身变了吗？",
@@ -113,6 +123,7 @@ var ACTS_DATA = [
         },
         {
           num: 8,
+          shortTitle: "MLP 与残差归一化",
           id: "mlp-residual-norm",
           title: "MLP、残差与 RMSNorm：子层怎样更新 hidden",
           coreQuestion: "逐位置非线性变换、残差相加与归一化在层内怎样配合？",
@@ -129,6 +140,7 @@ var ACTS_DATA = [
         },
         {
           num: 10,
+          prompt: "路由器怎么为每条激活选择专家？",
           id: "moe",
           title: "MoE：稀疏路由与按权合并激活专家",
           coreQuestion: "一条激活怎样经路由器选择部分专家参与计算，routed experts 与本次选中子集有何区别？",
@@ -166,6 +178,8 @@ var ACTS_DATA = [
     },
     {
       act: 3,
+      shortName: "投影与采样",
+      phaseChapters: [[11], [12], [12]],
       id: "act-3-next-token",
       buildingName: "词表投影与采样神殿",
       guardianName: "概率天平司命",
@@ -176,6 +190,7 @@ var ACTS_DATA = [
       stops: [
         {
           num: 11,
+          prompt: "为什么只用最后一行就能算出整张词表的分数？",
           id: "lm-head",
           title: "lm_head：末行隐藏向量投影全词表分数",
           coreQuestion: "为什么只取最后一行隐藏向量乘 lm_head 就能给出整张词表的分数？",
@@ -184,6 +199,7 @@ var ACTS_DATA = [
         },
         {
           num: 12,
+          prompt: "温度和采样范围怎样影响下一个词？",
           id: "sampling",
           title: "Sampling：温度、Top-k 与 Top-p 拍板选词",
           coreQuestion: "温度、top-k 和 top-p 怎样把同一组 logits 变成确定或随机的新编号？",
@@ -221,6 +237,8 @@ var ACTS_DATA = [
     },
     {
       act: 4,
+      shortName: "首词与流式输出",
+      phaseChapters: [[13, 15], [14], [16]],
       id: "act-4-forward-to-dialogue",
       buildingName: "双阶段对话与流式驿站",
       guardianName: "首词节拍巡官",
@@ -247,6 +265,7 @@ var ACTS_DATA = [
         },
         {
           num: 15,
+          prompt: "从发出请求到看到首字，时间花在哪里？",
           id: "request-journey",
           title: "敲下回车之后：在线请求旅程与首响口径",
           coreQuestion: "一条请求依次经过哪些服务职责，TTFB、TTFT 与 TTFC 分别在哪里停表？",
@@ -255,6 +274,7 @@ var ACTS_DATA = [
         },
         {
           num: 16,
+          prompt: "整数编号怎样逐步变成屏幕上的文字？",
           id: "streaming-output",
           title: "流式输出：增量反分词与 SSE 帧推送",
           coreQuestion: "模型每步吐出的整数编号怎样经增量反分词与 SSE 变成用户看见的文字？",
@@ -292,6 +312,8 @@ var ACTS_DATA = [
     },
     {
       act: 5,
+      shortName: "分页与调度",
+      phaseChapters: [[18], [19, 21], [17, 20, 22]],
       id: "act-5-shared-machine",
       buildingName: "分页显存与并发调度大厅",
       guardianName: "碎片幽灵与块表典狱长",
@@ -302,6 +324,7 @@ var ACTS_DATA = [
       stops: [
         {
           num: 17,
+          shortTitle: "连续批处理",
           id: "continuous-batching",
           title: "Continuous Batching：步级退旧补新与一维紧拼",
           coreQuestion: "更换批次成员发生在哪一步？明明还有 token 预算，为什么仍接不进新请求？",
@@ -326,6 +349,7 @@ var ACTS_DATA = [
         },
         {
           num: 20,
+          prompt: "长提示词怎样切块，才能减少解码等待？",
           id: "chunked-prefill",
           title: "Chunked Prefill：超长提示词分步切块混排",
           coreQuestion: "超长提示词怎样按单步预算分摊到多个调度步，减少对并发解码的阻塞？",
@@ -342,6 +366,7 @@ var ACTS_DATA = [
         },
         {
           num: 22,
+          prompt: "调度器如何分配预算，处理复用和抢占？",
           id: "vllm-scheduler",
           title: "Scheduler：预算、队列、复用与抢占的总枢纽",
           coreQuestion: "预算、队列、前缀复用与抢占怎样汇入单步 Scheduler.schedule() 决策？",
@@ -379,6 +404,8 @@ var ACTS_DATA = [
     },
     {
       act: 6,
+      shortName: "昇腾与 AI Core",
+      phaseChapters: [[24, 23], [27, 25, 26], [28, 29]],
       id: "act-6-memory-and-chip",
       buildingName: "昇腾芯片与存储流水熔炉",
       guardianName: "带宽屋顶与双缓冲铸造师",
@@ -389,6 +416,8 @@ var ACTS_DATA = [
       stops: [
         {
           num: 23,
+          shortTitle: "模型目录与配置",
+          prompt: "下载权重前，怎样从配置估算显存需求？",
           id: "hf-model-anatomy",
           title: "读懂模型目录与 config.json：未下权重先算账",
           coreQuestion: "下载权重前，怎样仅靠 config.json 推算出模型总参数、权重显存与每词 KV 字节？",
@@ -397,6 +426,7 @@ var ACTS_DATA = [
         },
         {
           num: 24,
+          prompt: "位宽和离群值怎样影响量化精度？",
           id: "quantization",
           title: "W8A8 与昇腾量化：位宽压缩、缩放与算子选路",
           coreQuestion: "低比特位宽、缩放因子与离群值怎样同时影响显存体积、计算路径与精度边界？",
@@ -405,6 +435,7 @@ var ACTS_DATA = [
         },
         {
           num: 25,
+          shortTitle: "Roofline 模型",
           id: "roofline-and-metrics",
           title: "Roofline 模型与性能三角：算力墙 vs 带宽墙",
           coreQuestion: "算术强度与硬件脊点怎样区分带宽受限与算力受限？何时证据不足以归因？",
@@ -413,6 +444,8 @@ var ACTS_DATA = [
         },
         {
           num: 26,
+          shortTitle: "昇腾四族硬件",
+          prompt: "一颗 NPU 的算力和带宽分别来自哪里？",
           id: "hardware-devices",
           title: "昇腾四族硬件体系：裸片、板卡与整机互联",
           coreQuestion: "一颗 NPU 裸片、板卡与整机服务器的算力、显存带宽与互联通道各自来自哪里？",
@@ -421,6 +454,7 @@ var ACTS_DATA = [
         },
         {
           num: 27,
+          prompt: "数据怎样分块搬运才能减少核外访存？",
           id: "memory-hierarchy-and-data-movement",
           title: "存储层级与数据搬运：从 SSD 到片上 SRAM",
           coreQuestion: "数据在 HBM、共享 L2 与片上 SRAM 之间怎样分块搬运以压低核外访存？",
@@ -429,6 +463,7 @@ var ACTS_DATA = [
         },
         {
           num: 28,
+          prompt: "双缓冲怎样让 AI Core\n同时搬数据和做计算？",
           id: "ai-core",
           title: "AI Core：Cube / Vector 分工与 MTE 双缓冲",
           coreQuestion: "Cube、Vector 与 MTE 双缓冲怎样交接？为什么矩阵乘快了 1.312 倍，整段只快了 1.095 倍？",
@@ -437,6 +472,8 @@ var ACTS_DATA = [
         },
         {
           num: 29,
+          shortTitle: "FlashAttention",
+          prompt: "FlashAttention 怎样避免写回完整的注意力矩阵？",
           id: "ascend-flash-attention",
           title: "FlashAttention 与昇腾算子族：片上 Tiling 与在线 Softmax",
           coreQuestion: "FlashAttention 怎样靠分块与在线 Softmax 避免把完整注意力分数矩阵写回 HBM？",
@@ -474,6 +511,8 @@ var ACTS_DATA = [
     },
     {
       act: 7,
+      shortName: "多卡互联与分工",
+      phaseChapters: [[33, 34], [35, 30], [35, 31, 32]],
       id: "act-7-multi-device-division",
       buildingName: "多卡互联与集群分工枢纽",
       guardianName: "群组通信与路由仲裁者",
@@ -484,6 +523,7 @@ var ACTS_DATA = [
       stops: [
         {
           num: 30,
+          prompt: "四种集合通信怎样改变每张卡上的数据？",
           id: "collective-communication",
           title: "通信基础：四大集合原语与跨机带宽悬崖",
           coreQuestion: "All-Reduce、All-Gather、Reduce-Scatter 与 All-to-All 发前发后各卡数据怎样变化？",
@@ -500,6 +540,7 @@ var ACTS_DATA = [
         },
         {
           num: 32,
+          prompt: "微批数和流水线阶段数怎样影响气泡？",
           id: "pipeline-parallel",
           title: "流水线并行（PP）：层分段、状态交接与气泡",
           coreQuestion: "按层分段怎样传递激活，流水线气泡为何随微批数与阶段数变化？",
@@ -516,6 +557,7 @@ var ACTS_DATA = [
         },
         {
           num: 34,
+          prompt: "EP 怎样分发词元并合并专家的输出？",
           id: "expert-parallel",
           title: "Expert Parallel：分发、回收与长尾负载均衡",
           coreQuestion: "EP 怎样在 dispatch 与 combine 间路由 token？为什么单专家负载与跨机通信会拖慢尾延迟？",
@@ -524,6 +566,7 @@ var ACTS_DATA = [
         },
         {
           num: 35,
+          prompt: "预填充和解码分离后，两个节点怎样交接缓存？",
           id: "pd-disaggregation",
           title: "PD 分离：跨实例 KV 交接与得不偿失边界",
           coreQuestion: "拆分 Prefill 与 Decode 节点怎样交接 KV，什么条件下 PD 分离反而得不偿失？",
@@ -561,6 +604,8 @@ var ACTS_DATA = [
     },
     {
       act: 8,
+      shortName: "启动与排障",
+      phaseChapters: [[37, 36], [40, 39], [38]],
       id: "act-8-production-and-evidence",
       buildingName: "冷启动与线上取证指挥台",
       guardianName: "录图爆仓与末正常点猎手",
@@ -571,6 +616,7 @@ var ACTS_DATA = [
       stops: [
         {
           num: 36,
+          shortTitle: "NPUWorker 冷启动",
           id: "npu-worker-lifecycle",
           title: "NPUWorker 冷启动：六步流水线与录图 OOM",
           coreQuestion: "NPUWorker 冷启动的六个阶段怎样衔接？为什么物理 KV 池已经切好，录图时仍可能耗尽显存？",
@@ -579,6 +625,7 @@ var ACTS_DATA = [
         },
         {
           num: 37,
+          prompt: "怎样从显存总量算出可用的 KV 块数？",
           id: "kv-cache-memory-profiling",
           title: "KV 显存预算核算：试跑摸峰与逐项扣减",
           coreQuestion: "扣除权重、激活峰值与框架开销后，实际可用 KV 块池怎样一步步核算出来？",
@@ -587,6 +634,7 @@ var ACTS_DATA = [
         },
         {
           num: 38,
+          prompt: "起服时如何避免环境变量和命令行参数冲突？",
           id: "ascend-env-and-serve",
           title: "昇腾起服清单：容器挂载、环境变量与参数排雷",
           coreQuestion: "起服时怎样组合环境变量与核心 CLI 参数，避开静默覆盖与启动冲突？",
@@ -595,6 +643,7 @@ var ACTS_DATA = [
         },
         {
           num: 39,
+          prompt: "怎样保证不同压测结果可以直接比较？",
           id: "inference-benchmarking",
           title: "推理性能压测：口径对齐与防失真对照",
           coreQuestion: "压测时怎样控制输入输出分布与并发度，才不会拿失真数字误判吞吐与延迟？",
@@ -603,6 +652,7 @@ var ACTS_DATA = [
         },
         {
           num: 40,
+          prompt: "遇到故障时，如何从最后正常点找出首错？",
           id: "inference-troubleshooting",
           title: "推理排障入口：定界「最后正常点」与首错取证",
           coreQuestion:
