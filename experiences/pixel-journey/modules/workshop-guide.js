@@ -52,9 +52,7 @@ export function mountMarkers(shell, map, { visit, explore, leave, hover }) {
     return btn;
   }
   const stops = map.ZONES.map((z) => {
-    const btn = pin("走到" + z.actLabel + "，" + z.shortName, z.labelBelow ? "below" : "", () =>
-      visit(z.act),
-    );
+    const btn = pin("走到" + z.actLabel + "，" + z.shortName, "", () => visit(z.act));
     btn.innerHTML = "<b>" + String(z.act).padStart(2, "0") + "</b><span>" + z.shortName + "</span>";
     btn.addEventListener("mouseenter", () => hover(z.act));
     btn.addEventListener("mouseleave", () => hover(null));
@@ -107,13 +105,12 @@ export function mountMarkers(shell, map, { visit, explore, leave, hover }) {
         if (state.viewMode === "overview" && nearToolbar && py > controlsBottom - markerSize * 2) {
           py = controlsBottom;
         }
-        const below = btn.classList.contains("below");
         const shown =
           on &&
           px > 25 &&
           px < cam.w - 25 &&
-          py > (below ? 0 : 52) &&
-          py < cam.h - (below ? 54 : 0) &&
+          py > 52 &&
+          py < cam.h &&
           !(py > cam.h - 82 && (px < 470 || px > cam.w - 494)) &&
           !(py < controlsBottom && (px > controlsLeft || px < 195));
         // Panning moves pins in and out of view. Keeping their layout boxes
@@ -137,7 +134,7 @@ export function mountMarkers(shell, map, { visit, explore, leave, hover }) {
     if (lastFeet !== feet) {
       for (const { btn, z } of stops) {
         const dx = (z.labelX - hero.x) * cam.scale;
-        const dy = (z.labelY - hero.y + 33) * cam.scale + (z.labelBelow ? 32 : -32);
+        const dy = (z.labelY - hero.y + 33) * cam.scale - 32;
         const halfWidth = z.act && z.act !== act ? 24 : 89;
         const overlap =
           hero.moving && Math.abs(dx) < halfWidth + 16 * cam.scale && Math.abs(dy) < 21 + 34 * cam.scale;

@@ -30,7 +30,7 @@ export function mountPixelJourney(host, options) {
     directoryCss +
     workshopCss +
     "</style>" +
-    `<div class="journey-shell is-embedded" id="journeyShell">
+    `<div class="journey-shell" id="journeyShell">
 
     <section class="stage-card" aria-label="硅基算力工坊">
       <div class="stage-viewport" id="stageViewport">
@@ -120,7 +120,7 @@ export function mountPixelJourney(host, options) {
   var PJ = {};
   registerSpine40(PJ);
   registerCampusProps(PJ);
-  registerCampusMap(PJ, host);
+  registerCampusMap(PJ);
   registerSkyCinema1To4(PJ);
   registerSkyCinema5To8(PJ);
 
@@ -142,8 +142,7 @@ export function mountPixelJourney(host, options) {
 
   var CampusMap = PJ.CampusMap;
   var Spine40 = PJ.Spine40;
-  var Sky1To4 = PJ.SkyCinema1To4 || {};
-  var Sky5To8 = PJ.SkyCinema5To8 || {};
+  const mainFilms = { ...PJ.SkyCinema1To4, ...PJ.SkyCinema5To8 };
 
   var SKY_LOGICAL_W = 860;
   var SKY_LOGICAL_H = 236;
@@ -154,9 +153,7 @@ export function mountPixelJourney(host, options) {
   let mainResume;
   let resumeAfterDetails = false;
   function currentFilm() {
-    return state.discovery
-      ? lessons[state.discovery.id]
-      : Sky1To4[state.activeAct] || Sky5To8[state.activeAct];
+    return state.discovery ? lessons[state.discovery.id] : mainFilms[state.activeAct];
   }
 
   function loadLessons() {
@@ -214,7 +211,6 @@ export function mountPixelJourney(host, options) {
     cam: {
       w: 1440,
       h: 900,
-      labelScale: 1,
       scale: 1,
       targetScale: 1,
       offsetX: 0,
@@ -410,7 +406,6 @@ export function mountPixelJourney(host, options) {
       guide.resize(rect);
       state.cam.w = rect.width;
       state.cam.h = rect.height;
-      state.cam.labelScale = Math.min(1.5, Math.max(1, rect.width / 1440));
       snapCameraImmediate();
     }
 
@@ -573,7 +568,7 @@ export function mountPixelJourney(host, options) {
 
     var zone = CampusMap.getZoneByAct(state.activeAct);
     buildingStopsTitleEl.textContent =
-      (zone ? zone.shortName : actData.buildingName) + " · 主线章节（" + actData.stops.length + " 篇）";
+      (zone?.shortName ?? actData.shortName) + " · 主线章节（" + actData.stops.length + " 篇）";
 
     var validStop = actData.stops.find(function (s) {
       return s.id === state.selectedStopId;
@@ -589,9 +584,8 @@ export function mountPixelJourney(host, options) {
       chip.type = "button";
       chip.className = "stop-chip";
       chip.dataset.id = st.id;
-      const idxVal = st.num || st.index || 1;
-      const numStr = idxVal < 10 ? "0" + idxVal : String(idxVal);
-      const shortLabel = st.shortTitle || String(st.title || "").split("：")[0];
+      const numStr = String(st.num).padStart(2, "0");
+      const shortLabel = st.shortTitle || st.title.split("：")[0];
       chip.innerHTML = '<span class="idx-pill">' + numStr + "</span><span>" + shortLabel + "</span>";
       chip.addEventListener("click", () => selectChapter(actData.act, st));
       stopsChipListEl.appendChild(chip);
@@ -606,12 +600,11 @@ export function mountPixelJourney(host, options) {
     for (const chip of stopsChipListEl.children) {
       chip.classList.toggle("active", chip.dataset.id === st.id);
     }
-    var idxVal = st.num || st.index || 1;
-    var numStr = idxVal < 10 ? "0" + idxVal : String(idxVal);
+    const numStr = String(st.num).padStart(2, "0");
     stopDetailTitleEl.textContent = "第 " + numStr + " 篇 · " + st.title;
     wikiJumpLinkEl.href = "#/wiki/" + st.id;
-    stopInsightEl.textContent = "【核心机制】" + (st.oneLineInsight || st.insight || "");
-    stopQuestionHintEl.textContent = "【工程追问】" + (st.coreQuestion || st.focalQuestion || "");
+    stopInsightEl.textContent = "【核心机制】" + st.oneLineInsight;
+    stopQuestionHintEl.textContent = "【工程追问】" + st.coreQuestion;
   }
 
   function syncCinemaPhaseDom(actNum, phaseIdx, skyMod) {

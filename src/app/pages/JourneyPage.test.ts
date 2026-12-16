@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -326,8 +326,10 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
       const asset = resolve(repoRoot, "experiences/pixel-journey/art", `${name}.webp`);
       expect(statSync(asset).size).toBeLessThan(300 * 1024);
     }
-    const sprite = resolve(repoRoot, "public/experiences/pixel-journey/technician.png");
-    expect(existsSync(sprite)).toBe(true);
+    // Vite copies every file under public, including unreferenced character sheets.
+    const publicArt = resolve(repoRoot, "public/experiences/pixel-journey");
+    expect(readdirSync(publicArt)).toEqual(["technician.png"]);
+    const sprite = resolve(publicArt, "technician.png");
     expect(statSync(sprite).size).toBeLessThan(80 * 1024);
     const file = readFileSync(sprite);
     expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([20 * 42, 2 * 8 * 60]);

@@ -42,32 +42,14 @@ function foliage(plane, before) {
 function palette(shell, theme) {
   const css = getComputedStyle(shell);
   const read = (key) => css.getPropertyValue("--workshop-" + key).trim();
-  const range = (key) => read(key).split(/\s+/);
-  const [deep, belt, bolt] = range("machine");
-  const [copper, amber, light] = range("light");
-  const [glass, teal, cyan] = range("display");
-  const [blue, violet, white] = range("signal");
   return {
     night: theme === "basalt",
-    deep,
-    belt,
-    bolt,
-    light,
-    amber,
-    copper,
-    glass,
-    teal,
-    cyan,
-    blue,
-    violet,
-    white,
+    deep: read("map-outline"),
     backdrop: read("backdrop"),
     ink: read("ink"),
     paper: read("paper"),
     pin: read("active"),
     hero: read("pulse"),
-    contact: read("contact"),
-    cast: read("cast"),
   };
 }
 

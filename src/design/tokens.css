@@ -184,12 +184,7 @@
   --workshop-bezel-base: #67361e;
   --workshop-lamp: #ffefbb;
   --workshop-pulse: #94ffe5;
-  --workshop-machine: #192035 #242438 #747887;
-  --workshop-light: #90492a #e48a25 #fff5cb;
-  --workshop-display: #16544f #4fbca2 #7be7fa;
-  --workshop-signal: #5783db #c892fc #f5ffff;
-  --workshop-contact: #38161ec7;
-  --workshop-cast: #4731413b;
+  --workshop-map-outline: #192035;
   --workshop-screen: #faf8ec;
   --workshop-ink: #173531;
   --workshop-active: #006a5b;
@@ -320,12 +315,7 @@
   --workshop-bezel-base: #101f2c;
   --workshop-lamp: #ffc36e;
   --workshop-pulse: #a5ffe3;
-  --workshop-machine: #0a1629 #19273b #7393a6;
-  --workshop-light: #9e5927 #ffb741 #fff1a8;
-  --workshop-display: #083637 #32caa8 #83ffed;
-  --workshop-signal: #5598ff #e7a1ff #f5ffff;
-  --workshop-contact: #120c1dd9;
-  --workshop-cast: #0e0d2252;
+  --workshop-map-outline: #0a1629;
   --workshop-screen: #101b29;
   --workshop-ink: #f0f3ed;
   --workshop-active: #7eeecb;

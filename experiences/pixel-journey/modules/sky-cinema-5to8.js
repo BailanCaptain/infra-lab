@@ -3,14 +3,6 @@ import { operatorTiming, retry, startup } from "./cinema-examples.js";
 
 export function registerSkyCinema5To8(PJ) {
 
-  function resolveExpAlt(opts, stageBox, palIn) {
-    if (typeof opts === "boolean") return opts;
-    if (opts && typeof opts === "object" && opts.experimentAlt) return true;
-    if (stageBox && typeof stageBox === "object" && stageBox.experimentAlt) return true;
-    if (palIn && typeof palIn === "object" && palIn.experimentAlt) return true;
-    return false;
-  }
-
   function rgba(color, a) {
     var alpha = a < 0 ? 0 : a > 1 ? 1 : a;
     if (!color || typeof color !== "string") return "rgba(128,128,128," + alpha.toFixed(3) + ")";
@@ -299,12 +291,11 @@ export function registerSkyCinema5To8(PJ) {
     },
   ];
 
-  function renderAct5(ctx, stageBox, phaseIdx, p, t, theme, palIn, opts) {
+  function renderAct5(ctx, stageBox, phaseIdx, p, t, theme, palIn, expAlt) {
     var pal = beginStage(ctx, stageBox, theme, palIn);
     var phase = Math.max(0, Math.min(2, phaseIdx || 0));
     var prog = clamp01(p || 0);
     var time = t || 0;
-    var expAlt = resolveExpAlt(opts, stageBox, palIn);
     if (phase === 0) drawAct5Phase0(ctx, pal, prog, time);
     else if (phase === 1) drawAct5Phase1(ctx, pal, prog, time);
     else drawAct5Phase2(ctx, pal, prog, time, expAlt);
@@ -1077,18 +1068,17 @@ export function registerSkyCinema5To8(PJ) {
     },
   ];
 
-  function renderAct6(ctx, stageBox, phaseIdx, p, t, theme, palIn, opts) {
+  function renderAct6(ctx, stageBox, phaseIdx, p, t, theme, palIn, expAlt) {
     var pal = beginStage(ctx, stageBox, theme, palIn);
     var phase = Math.max(0, Math.min(2, phaseIdx || 0));
     var prog = clamp01(p || 0);
     var time = t || 0;
-    var expAlt = resolveExpAlt(opts, stageBox, palIn);
     if (phase === 0) drawAct6Phase0(ctx, pal, prog, time);
     else if (phase === 1) {
-      if (expAlt) drawAct6Phase2(ctx, pal, prog, time, false, true);
+      if (expAlt) drawAct6Phase2(ctx, pal, time, false, true);
       else drawAct6Phase1(ctx, pal, prog, time);
     } else {
-      drawAct6Phase2(ctx, pal, prog, time, expAlt, false);
+      drawAct6Phase2(ctx, pal, time, expAlt, false);
     }
     ctx.restore();
   }
@@ -1531,7 +1521,7 @@ export function registerSkyCinema5To8(PJ) {
     drawText(ctx, "示例中四个阶段依次进行", 734, 210, { size: 8.5, color: pal.muted, align: "center" });
   }
 
-  function drawAct6Phase2(ctx, pal, p, t, showSerialCompare, fromPhase1Toggle) {
+  function drawAct6Phase2(ctx, pal, t, showSerialCompare, fromPhase1Toggle) {
     var dark = pal.isDark;
     var beatCycle = (t * 0.88) % 2;
     var isPing = beatCycle < 1;
@@ -1742,12 +1732,11 @@ export function registerSkyCinema5To8(PJ) {
     },
   ];
 
-  function renderAct7(ctx, stageBox, phaseIdx, p, t, theme, palIn, opts) {
+  function renderAct7(ctx, stageBox, phaseIdx, p, t, theme, palIn, expAlt) {
     var pal = beginStage(ctx, stageBox, theme, palIn);
     var phase = Math.max(0, Math.min(2, phaseIdx || 0));
     var prog = clamp01(p || 0);
     var time = t || 0;
-    var expAlt = resolveExpAlt(opts, stageBox, palIn);
     if (phase === 0) drawAct7Phase0(ctx, pal, prog, time);
     else if (phase === 1) drawAct7Phase1(ctx, pal, prog, time);
     else drawAct7Phase2(ctx, pal, prog, time, expAlt);
@@ -2427,19 +2416,18 @@ export function registerSkyCinema5To8(PJ) {
     },
   ];
 
-  function renderAct8(ctx, stageBox, phaseIdx, p, t, theme, palIn, opts) {
+  function renderAct8(ctx, stageBox, phaseIdx, p, t, theme, palIn, expAlt) {
     var pal = beginStage(ctx, stageBox, theme, palIn);
     var phase = Math.max(0, Math.min(2, phaseIdx || 0));
     var prog = clamp01(p || 0);
     var time = t || 0;
-    var expAlt = resolveExpAlt(opts, stageBox, palIn);
-    if (phase === 0) drawAct8Phase0(ctx, pal, prog, time, expAlt);
+    if (phase === 0) drawAct8Phase0(ctx, pal, prog, expAlt);
     else if (phase === 1) drawAct8Phase1(ctx, pal, prog, time, expAlt);
     else drawAct8Phase2(ctx, pal, prog, time, expAlt);
     ctx.restore();
   }
 
-  function drawAct8Phase0(ctx, pal, p, t, expAlt) {
+  function drawAct8Phase0(ctx, pal, p, expAlt) {
     var dark = pal.isDark;
     const ledger = expAlt ? retry : startup;
     const util = ledger.utilization;
@@ -3030,10 +3018,6 @@ export function registerSkyCinema5To8(PJ) {
     });
   }
 
-  // ==========================================================================
-  // 挂载至全局命名空间 PJ.SkyCinema5To8
-  // ==========================================================================
-  
   PJ.SkyCinema5To8 = {
     5: {
       phases: ACT5_PHASES,

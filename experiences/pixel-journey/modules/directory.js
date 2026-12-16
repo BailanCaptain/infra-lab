@@ -10,7 +10,6 @@ const paths = {
   search: '<circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l4.5 4.5"/>',
   right: '<path d="m9 6 6 6-6 6"/>',
   wiki: '<path d="M12 6.5C9.5 4 5 3.8 2.5 5v14c2.5-1.1 7-1 9.5 1 2.5-2 7-2.1 9.5-1V5C19 3.8 14.5 4 12 6.5V20"/>',
-  exit: '<path d="M6 18 18 6M7 6h11v11"/>',
   pin: '<path d="M19.5 10c0 5.5-7.5 11.5-7.5 11.5S4.5 15.5 4.5 10a7.5 7.5 0 1 1 15 0Z"/><circle cx="12" cy="10" r="2.5"/>',
   layers: '<path d="m12 3 10 5-10 5L2 8l10-5ZM2 12.5l10 5 10-5M2 17l10 5 10-5"/>',
   focus: '<circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2"/><path d="M2 12h3m14 0h3M12 2v3m0 14v3"/>',

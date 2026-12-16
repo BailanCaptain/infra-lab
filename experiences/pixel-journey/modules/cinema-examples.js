@@ -51,7 +51,7 @@ export const operatorTiming = {
 // Illustrative cold-start budget, in GiB. Only the visible capacity is drawn
 // from a 910B3 trace. The workload and per-rank graph demands are examples.
 // The chart reserves the profiled peak, even after the trial buffers go away.
-export function coldStart(utilization) {
+function coldStart(utilization) {
   const visible = 60.96;
   const runtime = 5.2;
   const weights = 28;

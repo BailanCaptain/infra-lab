@@ -437,7 +437,7 @@ export function registerSkyCinema1To4(PJ) {
     var alt = !!experimentAlt;
     if (phaseIdx === 0) drawAct1Phase0(ctx, P, p, t, alt);
     else if (phaseIdx === 1) drawAct1Phase1(ctx, P, p, t, alt);
-    else drawAct1Phase2(ctx, P, p, t, alt);
+    else drawAct1Phase2(ctx, P, p, alt);
     ctx.restore();
   }
 
@@ -1022,7 +1022,7 @@ export function registerSkyCinema1To4(PJ) {
   }
 
   // Act 1 · Phase 2: 线性层批量矩阵乘 (GEMM)
-  function drawAct1Phase2(ctx, P, p, t, alt) {
+  function drawAct1Phase2(ctx, P, p, alt) {
     var schedule = [
       [0, 0], [0, 1], [0, 3],
       [1, 0], [1, 2], [2, 3],
@@ -2113,14 +2113,14 @@ export function registerSkyCinema1To4(PJ) {
     t = Number.isFinite(t) ? t : 0;
     phaseIdx = clamp(phaseIdx | 0, 0, 2);
     var alt = !!experimentAlt;
-    if (phaseIdx === 0) drawAct3Phase0(ctx, P, p, t, alt);
-    else if (phaseIdx === 1) drawAct3Phase1(ctx, P, p, t, alt);
-    else drawAct3Phase2(ctx, P, p, t, alt);
+    if (phaseIdx === 0) drawAct3Phase0(ctx, P, p, t);
+    else if (phaseIdx === 1) drawAct3Phase1(ctx, P, p, alt);
+    else drawAct3Phase2(ctx, P, p, t);
     ctx.restore();
   }
 
   // Act 3 · Phase 0: 末位隐藏态切片与 lm_head 词表投影
-  function drawAct3Phase0(ctx, P, p, t, alt) {
+  function drawAct3Phase0(ctx, P, p, t) {
     var sliceU = easeInOutCubic(subP(p, 0.05, 0.40));
     var pushU = easeOutCubic(subP(p, 0.34, 0.66));
     var projU = easeOutCubic(subP(p, 0.50, 0.88));
@@ -2425,7 +2425,7 @@ export function registerSkyCinema1To4(PJ) {
   }
 
   // Act 3 · Phase 1: Temperature 温度缩放与 Softmax 归一化
-  function drawAct3Phase1(ctx, P, p, t, alt) {
+  function drawAct3Phase1(ctx, P, p, alt) {
     // Experiment Alt Mode: Lock side-by-side comparison of T=0.2 vs T=1.3!
     if (alt) {
       instrument(ctx, 12, 10, 836, 36, P, {
@@ -2626,7 +2626,7 @@ export function registerSkyCinema1To4(PJ) {
   }
 
   // Act 3 · Phase 2: Top-p (Nucleus) 核截断与重归一化采样
-  function drawAct3Phase2(ctx, P, p, t, alt) {
+  function drawAct3Phase2(ctx, P, p, t) {
     var dropU = easeOutCubic(subP(p, 0.04, 0.36));
     var fallU = subP(p, 0.30, 0.68);
     var spinU = easeOutQuart(subP(p, 0.38, 0.88));
@@ -3518,10 +3518,6 @@ export function registerSkyCinema1To4(PJ) {
     });
   }
 
-  /* ------------------------------------------------------------------------
-     Mount to PJ.SkyCinema1To4 (Classic IIFE)
-     ------------------------------------------------------------------------ */
-  
   // The optional workshop lessons share the exact stage and type system of Act I.
   PJ.CinemaDrawing = { beginStage, fontCn, fontMono };
   PJ.SkyCinema1To4 = {

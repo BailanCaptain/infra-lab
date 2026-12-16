@@ -67,7 +67,7 @@ export const FOOT = ground(296, 322);
 const stairLength = 264;
 // A flight, a level 40-unit landing with a rounded right turn, and a
 // shorter flight. Drawing, route planning and key input use the same curve.
-export function stairPoint(s) {
+function stairPoint(s) {
   if (s <= 0) return LANDING;
   if (s >= stairLength) return FOOT;
   let uvz;
@@ -483,7 +483,6 @@ export function registerCampusMap(PJ) {
     move,
     belowDeck,
     atFoot,
-    stairPoint,
     stairPosition,
     getZoneByAct: (act) => ZONES[act - 1],
     getNearestZone,

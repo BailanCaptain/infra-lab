@@ -82,15 +82,6 @@
   box-shadow: 0 0 0 1px var(--workshop-pin);
   background: var(--workshop-lamp);
 }
-.station-pin.below {
-  transform: translate(-50%, 0.75em);
-}
-.station-pin.below::before {
-  top: calc(-0.75em - 1px);
-}
-.station-pin.below::after {
-  top: calc(-0.94em - 1px);
-}
 .station-pin b {
   font: 600 1em / 1 var(--journey-font-mono);
   letter-spacing: .035em;
@@ -192,9 +183,6 @@
 }
 .lesson-links a:hover {
   text-decoration: underline;
-}
-.lesson-links .exit {
-  margin-left: auto;
 }
 .lesson-table {
   width: 100%;
