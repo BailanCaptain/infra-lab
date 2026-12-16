@@ -1,5 +1,118 @@
 import { expect, test } from "@playwright/test";
 
+test("2K 桌面退出推演时镜头连续拉远，工坊保持同一张像素画布", async ({ page }) => {
+  // A 2560 × 1440 desktop with the browser's tabs, bookmarks and taskbar visible.
+  await page.setViewportSize({ width: 2560, height: 1271 });
+  await page.goto("/#/journey");
+  const host = page.getByTestId("pixel-journey-host");
+  const plane = host.locator(".workshop-plane");
+  const room = host.locator("#workshopRoom");
+  await expect(host).toHaveAttribute("data-ready", "true");
+  const surface = () => room.evaluate((c: HTMLCanvasElement) => [c.width, c.height]);
+  const scale = () => plane.evaluate((p) => new DOMMatrix(p.style.transform).a);
+  const overview = await surface();
+  const wide = await scale();
+  await expect(room).toHaveCSS("image-rendering", "pixelated");
+  expect(await room.evaluate((c: HTMLCanvasElement) => c.getContext("2d")!.getTransform().a)).toBe(2);
+  await host.locator(".chapter-row").nth(2).click();
+  await expect(host.locator("#stationTheaterDock")).toHaveAttribute("aria-hidden", "false");
+  // Chapter 03 starts at one third. The playhead advances after the approach finishes.
+  const progress = host.locator("#cinemaScrubber");
+  await expect.poll(async () => Number(await progress.getAttribute("aria-valuenow"))).toBeGreaterThan(35);
+  await expect.poll(scale).toBeGreaterThan(wide + 0.1);
+  const pause = host.locator("#cinemaPauseBtn");
+  await pause.click();
+  // A cropped screenshot or a canvas readback misses compositor seams. Hiding
+  // the paused film must leave the exposed room beside its bezel unchanged.
+  const stage = (await host.locator("#worldCanvas").boundingBox())!;
+  const monitor = (await host.locator(".monitor").boundingBox())!;
+  const film = (await page.screenshot({ scale: "css" })).toString("base64");
+  const paper = (
+    await page.screenshot({ scale: "css", style: "#skyCinemaCanvas { visibility: hidden !important; }" })
+  ).toString("base64");
+  const seam = await page.evaluate(
+    async ({ stage, monitor, film, paper }) => {
+      const strip = async (png: string) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${png}`;
+        await img.decode();
+        const width = Math.floor((monitor.x - stage.x) / 2);
+        const height = Math.floor(monitor.height);
+        const ctx = new OffscreenCanvas(width, height).getContext("2d")!;
+        ctx.drawImage(img, -Math.ceil(stage.x), -Math.ceil(monitor.y));
+        return ctx.getImageData(0, 0, width, height).data;
+      };
+      const before = await strip(film);
+      const after = await strip(paper);
+      return before.some((value, i) => Math.abs(value - after[i]!) > 4);
+    },
+    { stage, monitor, film, paper },
+  );
+  expect(seam).toBe(false);
+  const track = (await host.locator(".scrubber-track").boundingBox())!;
+  await page.mouse.click(track.x + track.width - 2, track.y + track.height / 2);
+  await expect(progress).toHaveAttribute("aria-valuenow", "100");
+  const closeUp = await scale();
+  await pause.click();
+  await expect(progress).toHaveAttribute("aria-valuenow", /^[0-9]$/);
+  await pause.click();
+  expect(await scale()).toBeCloseTo(closeUp, 4);
+  expect(await surface()).toEqual(overview);
+  // The playhead links the directory to the first phase on wraparound.
+  // Return to the same device and chapter as the original exit case.
+  await expect(host.locator(".chapter-row[aria-current]")).toContainText("第 02 章");
+  await host.locator(".chapter-row").nth(2).click();
+  await expect(host.locator(".chapter-row[aria-current]")).toContainText("第 03 章");
+
+  const exit = room.evaluate(async (canvas: HTMLCanvasElement, target) => {
+    const plane = canvas.parentElement!;
+    const sizes = new Set<string>();
+    const poses: number[] = [];
+    const deadline = performance.now() + 3500;
+    do {
+      const k = new DOMMatrix(plane.style.transform).a;
+      if (poses.at(-1) !== k) poses.push(k);
+      sizes.add([canvas.width, canvas.height].join("x"));
+      if (Math.abs(k - target) < 0.00001) break;
+      await new Promise(requestAnimationFrame);
+    } while (performance.now() < deadline);
+    return { sizes: [...sizes], poses };
+  }, wide);
+  await page.keyboard.press("Escape");
+  const { sizes, poses } = await exit;
+  expect(sizes).toEqual([overview.join("x")]);
+  expect(poses.length).toBeGreaterThan(2);
+  expect(poses).toEqual([...poses].sort((a, b) => b - a));
+  expect(poses.at(-1)).toBeCloseTo(wide, 4);
+  await expect(host.locator(".chapter-row[aria-current]")).toContainText("第 03 章");
+});
+
+test("播放中拖动进度条后松手继续播放，暂停时拖动保留暂停", async ({ page }) => {
+  await page.goto("/#/journey");
+  const host = page.getByTestId("pixel-journey-host");
+  await host.locator(".chapter-row").nth(2).click();
+  const progress = host.locator("#cinemaScrubber");
+  await expect.poll(async () => Number(await progress.getAttribute("aria-valuenow"))).toBeGreaterThan(35);
+  const track = (await host.locator(".scrubber-track").boundingBox())!;
+  const drag = async (percent: number) => {
+    const y = track.y + track.height / 2;
+    await page.mouse.move(track.x + track.width / 2, y);
+    await page.mouse.down();
+    await page.mouse.move(track.x + (percent / 100) * track.width, y);
+    // Hold until the requested frame is painted and the animation loop goes idle.
+    await expect(progress).toHaveAttribute("aria-valuenow", String(percent));
+    await page.mouse.up();
+  };
+  await drag(84);
+  await expect(progress).not.toHaveAttribute("aria-valuenow", "84", { timeout: 3000 });
+  await host.locator("#cinemaPauseBtn").click();
+  await drag(20);
+  const time = host.locator("#cinemaTimeReadout");
+  const pausedAt = await time.textContent();
+  await page.waitForTimeout(250);
+  await expect(time).toHaveText(pausedAt!);
+});
+
 test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字幕和暂停位置", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -63,14 +176,14 @@ test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字�
   const screen = host.locator("#stationTheaterDock");
   const filmBackground = () =>
     film.evaluate((c: HTMLCanvasElement) => Array.from(c.getContext("2d")!.getImageData(1, 1, 1, 1).data));
-  await expect(screen).toHaveCSS("background-color", "rgb(255, 252, 245)");
-  await expect.poll(filmBackground).toEqual([255, 252, 245, 255]);
+  await expect(screen).toHaveCSS("background-color", "rgb(250, 248, 236)");
+  await expect.poll(filmBackground).toEqual([250, 248, 236, 255]);
   await themeToggle.click();
-  await expect(screen).toHaveCSS("background-color", "rgb(9, 21, 34)");
-  await expect.poll(filmBackground).toEqual([9, 21, 34, 255]);
+  await expect(screen).toHaveCSS("background-color", "rgb(16, 27, 41)");
+  await expect.poll(filmBackground).toEqual([16, 27, 41, 255]);
   await expect(host.locator("#cinemaTimeReadout")).toHaveText(elapsed!);
   await themeToggle.click();
-  await expect.poll(filmBackground).toEqual([255, 252, 245, 255]);
+  await expect.poll(filmBackground).toEqual([250, 248, 236, 255]);
 
   for (const width of [2560, 2048, 1920, 1366, 1280]) {
     await page.setViewportSize({ width, height: Math.round(width * 0.5625) });
@@ -146,9 +259,12 @@ test("目录可检索 40 章，选章、寻路、播放步骤和正文双向联�
   const search = host.getByRole("searchbox");
   const read = host.locator("#readChapter");
   const phase = host.locator(".phase-pill.active");
-  await expect(host.locator("#directory")).toHaveCSS("width", "400px");
+  await expect(host.locator("#directory")).toHaveCSS("width", "344px");
+  await expect(host.locator(".act-heading").first()).toHaveCSS("font-size", "17px");
+  await expect(current).toHaveCSS("font-size", "15px");
   await expect(host.locator(".act-heading")).toHaveCount(8);
   await expect(rows).toHaveCount(40);
+  await expect(host.locator("#chapterList canvas, #chapterList img, #chapterList svg")).toHaveCount(0);
   await expect(current).toContainText("第 01 章");
   await rows.nth(2).click();
   await expect(phase).toHaveText("查表");
@@ -190,6 +306,43 @@ test("目录可检索 40 章，选章、寻路、播放步骤和正文双向联�
   await expect(page).toHaveURL(/#\/wiki\/ai-core$/);
 });
 
+test("首屏直达楼下专题，寻路途中改道也保留原来选择的主线章节", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1271 });
+  await page.goto("/#/journey");
+  const host = page.getByTestId("pixel-journey-host");
+  const topics = host.getByRole("navigation", { name: "楼下专题" });
+  const selected = host.locator(".chapter-row[aria-current]");
+  const currentTopic = topics.locator("[aria-current]");
+  await expect(host.getByRole("button", { name: "从楼梯口进入楼下探索" })).toBeInViewport();
+  await expect(topics).toBeInViewport({ ratio: 1 });
+  await expect(topics.getByRole("button")).toHaveText(["推理基础", "网络通信", "显存与带宽", "性能压测"]);
+  await host.locator(".act-heading").nth(5).click();
+  await expect(host.locator(".act-heading").last()).toBeInViewport({ ratio: 1 });
+  await host.locator(".chapter-row").nth(27).click();
+  await expect(selected).toContainText("第 28 章");
+  await topics.getByText("性能压测").click();
+  await expect(currentTopic).toHaveText("性能压测");
+  await expect(selected).toHaveCount(0);
+  await expect(host.locator(".act-heading[aria-expanded=true]")).toContainText("昇腾与 AI Core");
+  await expect(host.locator("#chapterQuestion")).toBeHidden();
+  await expect(host.locator("#actNavRail .active")).toHaveCount(0);
+  await expect(host.locator("#cinemaActName")).toContainText("流式推理");
+  await host.locator("#cinemaPauseBtn").click();
+  await host.locator(".phase-pill").nth(2).click();
+  await expect(host.locator("#lessonPosition")).toHaveText("03 / 06");
+  await expect(host.locator("#lessonStep")).toContainText("首词 TTFT");
+  await expect(host.locator("#lessonQuestion")).toContainText("首词时延");
+  await topics.getByText("网络通信").click();
+  await expect(host.locator("#lessonPosition")).toHaveText("01 / 03");
+  await expect(currentTopic).toHaveText("网络通信");
+  await host.locator("#resumeChapter").click();
+  await expect(currentTopic).toHaveCount(0);
+  await expect(selected).toContainText("第 28 章");
+  await expect(host.locator("#chapterPosition")).toBeVisible();
+  await expect(host.locator("#chapterPosition")).toHaveText("28 / 40");
+  await expect(host.locator(".phase-pill.active")).toHaveText("双缓冲", { timeout: 15000 });
+});
+
 test("四台楼下设备在原屏播放并按需加载，往返保留主线章节和播放位置", async ({ page }) => {
   const errors: string[] = [];
   const art: string[] = [];
@@ -197,7 +350,7 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
   const lessons: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (req) => {
-    if (req.url().endsWith("/jensen_iso8_sheet.png")) sprites.push(req.url());
+    if (req.url().endsWith("/technician.png")) sprites.push(req.url());
     if (req.resourceType() === "script" && /workshop-lessons[^/]*\.js/.test(req.url()))
       lessons.push(req.url());
     if (req.resourceType() === "image" && /(?:porcelain|basalt)[^/]*\.webp/.test(req.url())) {
@@ -271,6 +424,8 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
   await expect(screen).toHaveAttribute("aria-hidden", "false");
   await expect(actor).toHaveAttribute("data-floor", "lower");
   await expect(select).toHaveValue("request");
+  await expect(host.locator(".topic-list [aria-current]")).toHaveText("推理基础");
+  await expect(host.locator("#chapterQuestion")).toBeHidden();
   await expect(phase).toHaveText("排队");
   await expect(player).toBeInViewport({ ratio: 0.99 });
   await expect(host.locator(".monitor")).toHaveCSS("opacity", "1");
@@ -323,6 +478,7 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
   expect(label.width).toBeGreaterThanOrEqual(label.required);
   await host.locator(".phase-pill").nth(2).click();
   await expect(phase).toHaveText("HBM 带宽");
+  await expect(host.locator("#lessonPosition")).toHaveText("03 / 04");
   await expect(host.locator("#subText")).toContainText("20 毫秒");
   await host.locator("#cinemaExpBtn").click();
   await expect(host.locator("#subText")).toContainText("10 毫秒");
@@ -351,13 +507,65 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
   expect(errors).toEqual([]);
 });
 
+test("连续下楼拐角没有穿模，能用键盘从梯脚走到终端，按 E 才播放", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/#/journey");
+  const host = page.getByTestId("pixel-journey-host");
+  const actor = host.locator("#workshopActor");
+  const sound = host.locator("#workshopSound");
+  const prompt = host.locator("#strollPromptText");
+  const screen = host.locator("#stationTheaterDock");
+  await expect(host).toHaveAttribute("data-ready", "true");
+  await expect(host.locator(".station-pin:not(.nook):visible")).toHaveCount(8);
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await sound.click();
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.down("s");
+  await expect(actor).toHaveAttribute("data-floor", "stairs");
+  // Read the actor's own tiny canvas. At the bend a misplaced foreground
+  // railing used to cut through the head and jacket instead of the boots.
+  const silhouette = actor.evaluate(async (el: HTMLCanvasElement) => {
+    const context = el.getContext("2d")!;
+    let minimum = Infinity;
+    while (el.dataset.floor === "stairs") {
+      const foot = new DOMMatrixReadOnly(el.style.transform).m42 + 106;
+      if (foot >= 476 && foot <= 620) {
+        const pixels = context.getImageData(28, 0, 72, 72).data;
+        let solid = 0;
+        for (let i = 3; i < pixels.length; i += 4) if (pixels[i]! > 200) solid++;
+        minimum = Math.min(minimum, solid);
+      }
+      await new Promise(requestAnimationFrame);
+    }
+    return Number.isFinite(minimum) ? minimum : 0;
+  });
+  await expect(actor).toHaveAttribute("data-floor", "lower");
+  await page.keyboard.up("s");
+  expect(await silhouette).toBeGreaterThan(2000);
+  await expect(prompt).toContainText("W 穿过楼梯下方");
+  await sound.click();
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.down("w");
+  await expect(prompt).toContainText("推理基础");
+  await page.keyboard.up("w");
+  await expect(prompt).toContainText("按 E 播放");
+  await expect(screen).toHaveAttribute("aria-hidden", "true");
+  await page.keyboard.press("e");
+  await expect(host.locator("#cinemaAct")).toHaveValue("request");
+  await expect(screen).toHaveAttribute("aria-hidden", "false");
+  await page.keyboard.press("Escape");
+  await host.getByRole("button", { name: "沿楼梯返回二层" }).click();
+  await expect(actor).toHaveAttribute("data-floor", "upper");
+  await expect(screen).toHaveAttribute("aria-hidden", "true");
+});
+
 test("首屏等待角色，图像下载失败时在原场景重试", async ({ page }) => {
   let fail!: () => void;
   const pending = new Promise<void>((resolve) => {
     fail = resolve;
   });
   let attempts = 0;
-  await page.route(/jensen_iso8_sheet\.png$/, async (route) => {
+  await page.route(/technician\.png$/, async (route) => {
     if (++attempts === 1) {
       await pending;
       await route.abort("failed");
@@ -406,7 +614,10 @@ test("楼下课程比场景先到时，角色在入口等待，楼板移开后�
   const screen = host.locator("#stationTheaterDock");
   await host.locator(".explore summary").click();
   const lesson = page.waitForResponse(/workshop-lessons[^/]*\.js/);
-  await host.getByRole("button", { name: /显存与带宽/ }).click();
+  await host
+    .locator(".explore")
+    .getByRole("button", { name: /显存与带宽/ })
+    .click();
   try {
     expect((await lesson).ok()).toBe(true);
     await expect(host.locator("#workshopActor")).toHaveAttribute("data-floor", "lower");
@@ -427,7 +638,10 @@ test("压测推演把实际并发、首词、逐词、完成 QPS 和达标吞吐
   await page.goto("/#/journey");
   const host = page.getByTestId("pixel-journey-host");
   await host.locator(".explore summary").click();
-  await host.getByRole("button", { name: /性能压测/ }).click();
+  await host
+    .locator(".explore")
+    .getByRole("button", { name: /性能压测/ })
+    .click();
   await expect(host.locator("#cinemaActName")).toContainText("流式推理");
   await host.locator("#cinemaPauseBtn").click();
   const phases = host.locator(".phase-pill");

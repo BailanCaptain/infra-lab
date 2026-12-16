@@ -1,378 +1,347 @@
-// Each animated surface has its own small window in world space. No per-frame
-// image reads, whole-scene lighting pass or layout queries.
-const TAU = Math.PI * 2;
-const lamp = (time, seed) => 0.5 + 0.5 * Math.sin(time * 2.1 + seed);
+import { roomSprites, aisleSprites } from "./workshop-sprites.js";
+import { equipment, project, scopeTrace } from "./workshop-layout.js";
 
-function glow(c, x, y, r, color, strength) {
-  c.save();
-  c.globalAlpha = strength;
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(1, color + "00");
-  c.fillStyle = g;
-  c.fillRect(x - r, y - r, 2 * r, 2 * r);
-  c.restore();
+const round = Math.round;
+const clamp = (t) => Math.max(0, Math.min(1, t));
+function ease(a, b, t) {
+  const f = clamp((t - a) / (b - a));
+  return f * f * (3 - 2 * f);
+}
+function randomList(length, seed) {
+  const roll = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return Array.from({ length }, () => [roll(), roll(), roll(), roll()]);
+}
+const glints = randomList(180, 198),
+  dust = randomList(96, 17),
+  rain = randomList(240, 91);
+const amber = "#ffac49",
+  mint = "#68ffbf";
+function canvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  return c;
 }
 
-function pixel(c, x, y, color, size = 2) {
-  c.fillStyle = color;
-  c.fillRect(Math.round(x), Math.round(y), size, size);
-}
-
-function polygon(c, color, ...coords) {
-  c.beginPath();
-  for (let i = 0; i < coords.length; i += 2) c.lineTo(coords[i], coords[i + 1]);
-  c.closePath();
-  c.fillStyle = color;
-  c.fill();
-}
-
-function parcel(c, x, y, top, side, rim) {
-  x = Math.round(x);
-  y = Math.round(y);
-  polygon(c, side, x - 5, y - 2, x + 5, y - 2, x + 5, y + 2, x, y + 5, x - 5, y + 2);
-  polygon(c, top, x - 5, y - 2, x, y - 5, x + 5, y - 2, x, y + 1);
-  polygon(c, rim, x, y + 1, x + 5, y - 2, x + 5, y + 2, x, y + 5);
-}
-
-// The raised edge casts a shadow across the end of the belt. Parcels
-// appear from behind the housing instead of jumping to the other side.
-function conveyor(c, x, y, width, depth, time, p, blue = false) {
-  c.save();
-  c.translate(x, y);
-  c.beginPath();
-  c.moveTo(0, 0);
-  c.lineTo(depth, -depth * 0.47);
-  c.lineTo(width + depth, width * 0.42 - depth * 0.47);
-  c.lineTo(width, width * 0.42);
-  c.closePath();
-  c.clip();
-  c.fillStyle = p.belt;
-  c.fillRect(0, -depth, width + depth, depth + width);
-  const roll = (x + time * 16) % 7;
-  c.strokeStyle = p.deep;
-  c.lineWidth = 2;
-  c.beginPath();
-  for (let i = roll; i < width; i += 7) {
-    c.moveTo(i, i * 0.42);
-    c.lineTo(i + depth, i * 0.42 - depth * 0.47);
-    pixel(c, i + 2, i * 0.42 - 2, p.bolt, 1);
+// The full-size art is sampled at its original pixel resolution. Only
+// transient effects, moving parts and the stair opening are composited here.
+export function createSignals() {
+  const glows = new Map();
+  const loft = canvas(972, 556),
+    loftCtx = loft.getContext("2d");
+  const aperture = canvas(180, 180),
+    mask = aperture.getContext("2d");
+  const radial = mask.createRadialGradient(90, 90, 39, 90, 90, 89);
+  radial.addColorStop(0, "#000");
+  radial.addColorStop(0.6, "#000b");
+  radial.addColorStop(1, "#0000");
+  mask.fillStyle = radial;
+  mask.fillRect(0, 0, 180, 180);
+  function glow(color) {
+    if (glows.has(color)) return glows.get(color);
+    const tile = canvas(64, 64),
+      c = tile.getContext("2d");
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, color + "d9");
+    g.addColorStop(0.25, color + "65");
+    g.addColorStop(0.55, color + "27");
+    g.addColorStop(1, color + "00");
+    c.fillStyle = g;
+    c.fillRect(0, 0, 64, 64);
+    glows.set(color, tile);
+    return tile;
   }
-  c.stroke();
-  const count = blue ? 3 : 2;
-  for (let i = 0; i < count; i++) {
-    const u = (time * 16 + (i * width) / count) % width;
-    const cx = u + depth * 0.5,
-      cy = u * 0.42 - depth * 0.235;
-    glow(c, cx, cy, 10, blue ? p.cyan : p.light, p.night ? 0.5 : 0.18);
-    parcel(c, cx, cy, blue ? p.cyan : p.light, blue ? p.blue : p.amber, blue ? p.teal : p.copper);
-  }
-  c.restore();
-}
-
-function tokenizer(c, p, t, phase) {
-  conveyor(c, 1097, 466, 43, 25, t, p);
-  conveyor(c, 1168, 494, 35, 20, t, p);
-  c.save();
-  c.transform(1, 0.435, 0, 1, 1151, 384);
-  c.fillStyle = p.glass;
-  c.fillRect(0, 0, 58, 30);
-  for (let i = 0; i < 5; i++) {
-    const lit = i === Math.floor(t * 2) % 5;
-    c.fillStyle = lit ? p.cyan : p.teal;
-    c.fillRect(3, 3 + 5 * i, lit ? 2 : 1, 2);
-    const len = 10 + ((i * 17 + phase * 7) % 33);
-    c.fillRect(8, 3 + i * 5, len, 1.5);
-    if (lit) c.fillRect(len + 10, i * 5 + 2, 2, 4);
-  }
-  c.restore();
-  glow(c, 1174, 411, 42, p.cyan, p.night ? 0.13 : 0.05);
-  const pulse = lamp(t * 2, 0);
-  c.fillStyle = p.light;
-  c.fillRect(1149, 463 + Math.round(pulse * 13), 5, 2);
-  if (phase === 1) {
-    for (let j = 0; j < 4; j++) pixel(c, 1188, 454 + j * 6, j === Math.floor(t * 2) % 4 ? p.cyan : p.teal, 3);
-  }
-  glow(c, 1164, 444, 16, p.light, 0.12 + 0.34 * pulse);
-}
-
-function experts(c, p, t, phase) {
-  const gates = [
-    [879, 344],
-    [905, 328],
-    [933, 321],
-    [967, 318],
-    [992, 328],
-    [1020, 339],
-    [1047, 349],
-  ];
-  for (let i = 0; i < gates.length; i++) {
-    const [x, y] = gates[i];
-    const chosen = (i + Math.floor(t * 1.5)) % 7;
-    const active =
-      phase === 1
-        ? chosen < 3
-        : phase === 2
-          ? chosen === 0 || chosen === 4
-          : (i * 3 + Math.floor(t * 2)) % 7 < 2;
-    if (!active) continue;
-    glow(c, x, y, 12, p.violet, 0.43);
-    c.fillStyle = p.violet;
-    c.fillRect(x - 4, y, 9, 2);
-    const f = (t * 1.5) % 1;
-    pixel(
-      c,
-      x + (963 - x) * f,
-      y + (375 - y) * f - 15 * Math.sin(f * Math.PI),
-      phase === 2 ? p.light : p.violet,
-    );
-  }
-}
-
-function globe(c, p, t, phase) {
-  c.save();
-  c.transform(1, 0.435, 0, 1, 766, 195);
-  c.fillStyle = p.deep;
-  c.fillRect(0, 0, 55, 30);
-  for (let i = 0; i < 7; i++) {
-    const picked = phase === 2 ? 2 : 3;
-    const level = phase === 1 ? Math.pow(0.87 - i * 0.1, 1.5 + Math.cos(t * 1.4)) : lamp(t, i * 1.35);
-    const h = phase === 2 && i === picked ? 26 : Math.round(4 + 20 * level);
-    c.fillStyle = i === picked ? (phase === 2 ? p.light : p.cyan) : p.blue;
-    c.fillRect(2 + i * 7, 29 - h, 5, h);
-  }
-  c.restore();
-  const x = 774 + Math.sin(t * 2) * 29,
-    y = 267 + Math.cos(t * 2) * 10;
-  glow(c, x, y, 8, p.cyan, 0.7);
-  pixel(c, x - 1, y - 1, p.white, 3);
-}
-
-function memory(c, p, t, phase) {
-  for (const [x, y] of [
-    [538, 605],
-    [693, 672],
-  ]) {
-    const i = Math.floor(t * 3 + (phase === 1 ? 0 : x % 3)) % 12;
-    const dx = (i % 6) * 8,
-      dy = (i % 6) * 3.45 + Math.floor(i / 6) * 10;
-    glow(c, x + dx, y + dy, 10, p.blue, 0.44);
-    pixel(c, x + dx - 1, y + dy - 2, p.cyan, 4);
-  }
-  for (let i = 0; i < 3; i++) {
-    const d = (t * 2 + i) % 3;
-    pixel(c, 678 + d * 9, 629 + d * 4, i === 0 ? p.white : p.blue, 3);
-  }
-}
-
-function core(c, p, t, phase) {
-  const scan = Math.floor(t * 6) % 8;
-  for (let k = 0; k < 8; k++) {
-    pixel(c, 976 + (k - scan) * 4, 706 + (scan + k) * 1.93, p.light, 3);
-  }
-  glow(c, 978, 721, 29, p.amber, 0.14 + 0.25 * lamp(t * 1.6, 0));
-  const bank = phase === 2 && Math.floor(t * 2) % 2;
-  const x = bank ? 1006 : 1023,
-    y = bank ? 746 : 735;
-  if (phase === 2) glow(c, x, y, 18, p.cyan, 0.38);
-  pixel(c, x, y, p.cyan, 3);
-}
-
-function fiber(c, p, t, phase) {
-  const points = [
-    [776, 781],
-    [819, 799],
-    [868, 799],
-    [892, 774],
-    [868, 799],
-    [819, 799],
-    [776, 781],
-  ];
-  for (let j = 0; j < (phase === 1 ? 6 : 3); j++) {
-    const s = (t * 1.55 + j * (phase === 1 ? 1 : 2)) % 6;
-    const [x, y] = points[Math.floor(s)],
-      [tx, ty] = points[Math.floor(s) + 1];
-    const f = s % 1,
-      px = x + (tx - x) * f,
-      py = y + (ty - y) * f;
-    glow(c, px, py, 10, p.amber, 0.56);
-    pixel(c, px - 1, py - 1, p.light, 3);
-  }
-}
-
-function noc(c, p, t, phase) {
-  for (let i = 0; i < 3; i++) {
-    const x = 562 + i * 22,
-      y = 727 + i * 9;
-    for (let j = 0; j < 3; j++)
-      pixel(
-        c,
-        x + j * 3,
-        y + Math.round(j * 1.25 - lamp(t, i + j) * 4),
-        phase === 1 && i === 2 ? p.amber : p.cyan,
-        2,
-      );
-  }
-  glow(c, 654, 786, 12, phase === 1 ? p.amber : p.cyan, 0.3 * lamp(t, 0));
-}
-
-function fans(c, p, t) {
-  for (const [x, y] of [
-    [221, 506],
-    [249, 517],
-  ]) {
-    c.save();
-    c.translate(x, y);
-    c.scale(1, 0.48);
-    c.fillStyle = p.deep;
-    c.beginPath();
-    c.arc(0, 0, 9, 0, TAU);
-    c.fill();
-    c.rotate(t * 3);
-    for (let i = 0; i < 5; i++) {
-      c.rotate(TAU / 5);
-      polygon(c, p.bolt, 0, 0, 7, -3, 8, 1, 5, 2);
+  return function paint(c, base, visit, night, under, hero, t, film, elapsed, phase, cut, minimap = false) {
+    const px = hero.x * 0.5,
+      py = hero.y * 0.5 - 16;
+    function stamp(key, ox = 0, oy = 0, alpha = 1, detail = false, ctx = c) {
+      if (alpha <= 0.001 || (detail && !visit)) return;
+      const [sx, sy, w, h, x, y, density = 1] = (detail ? aisleSprites : roomSprites)[key];
+      if (alpha !== 1) ctx.globalAlpha = alpha;
+      ctx.drawImage(detail ? visit : base, sx, sy, w * density, h * density, x + ox, y + oy, w, h);
+      if (alpha !== 1) ctx.globalAlpha = 1;
     }
-    pixel(c, -1, -1, p.light);
-    c.restore();
-  }
-}
-
-function loadRack(c, p, t, phase) {
-  const speed = phase < 0 ? 2 : 4;
-  for (let slot = 0; slot < 6; slot++) {
-    const listen = Math.floor(t * speed + slot) % 6 < 3;
-    const y = 582 + slot * 10;
-    for (let k = 0; k < 2; k++) {
-      const x = 1167 + k * 48;
-      pixel(c, x, y + k * 21, listen ? p.cyan : p.amber, 3);
-      if (listen) glow(c, x, y + k * 21, 8, p.light, 0.27);
+    function lamp(x, y, r, color, a, sy = 1) {
+      c.globalAlpha = a;
+      c.drawImage(glow(color), round(x - r), round(y - r * sy), 2 * r, round(2 * r * sy));
+      c.globalAlpha = 1;
     }
-  }
-}
-
-function terminal(c, p, t) {
-  for (let i = 0; i < 5; i++) {
-    const h = Math.round(lamp(t, i) * 8 + 3);
-    c.fillStyle = p.teal;
-    c.fillRect(539 + i * 4, 353 - i * 1.5 - h, 2, h);
-  }
-}
-
-function patchPanel(c, p, t) {
-  for (let i = 0; i < 6; i++) {
-    const x = 789 + (i % 2) * 74 + (Math.floor(t * 8 + i * 1.7) % 9) * 5;
-    const y = 268 + Math.floor(i / 2) * 34 + (x - 789) * 0.4;
-    pixel(c, x, y, i % 3 ? p.cyan : p.light, 2);
-  }
-}
-
-function repair(c, p, t) {
-  glow(c, 1123, 434, 31, p.light, 0.18 + lamp(t * 0.7, 0) * 0.22);
-  pixel(c, 1107 + (Math.floor(t * 4) % 5) * 5, 433, p.cyan);
-}
-
-// A distant train behind the mullions of the west windows. Keep each
-// carriage in the same isometric projection as the skyline.
-function skyline(c, p, t) {
-  const lead = (Math.floor(t * 35) % 620) - 65;
-  const left = 304,
-    right = 531;
-  if (lead < 0 || lead > right - left + 72) return;
-  c.save();
-  c.globalAlpha = p.night ? 0.82 : 0.51;
-  for (let car = 0; car < 3; car++) {
-    const start = left + lead - 23 * car;
-    for (let i = 0; i < 21; i++) {
-      const x = start - i;
-      if (x <= left || x >= right || (x >= 425 && x <= 438)) continue;
-      if ([330, 358, 389, 463, 499].some((post) => Math.abs(x - post) < 2)) continue;
-      const y = Math.round(405 - (x - left) * 0.444);
-      c.fillStyle = p.night ? p.glass : p.blue;
-      c.fillRect(x, y, 1, 5);
-      pixel(c, x, y, p.night ? p.bolt : p.white, 1);
-      if (i % 4 < 2 && i > 1) pixel(c, x, y + 2, p.night ? p.light : p.deep, 1);
-      if (i === 0 && car === 0) pixel(c, x, y + 3, p.white, 2);
-      if (i === 20 && car === 2) pixel(c, x, y + 3, p.amber, 1);
+    const rect = (x, y, w, h, color) => {
+      c.fillStyle = color;
+      c.fillRect(round(x), round(y), w, h);
+    };
+    function gull(x, y, angle, size) {
+      const wing = round(Math.sin(angle) * 1.65);
+      for (let sign of [-1, 1])
+        for (let j = 0; j <= size; j++) {
+          const h = (j / size) ** 1.5 * wing - 1.7 * Math.sin((j / size) * 2.6);
+          rect(x + j * sign, y + h, 1, 1, sign < 0 ? "#594751" : "#fff6d6");
+          if (j === 1) rect(x + j * sign, y + h + 1, 1, 1, "#594751");
+        }
+      rect(x - 1, y, 3, 1, "#fff6d6");
     }
-  }
-  c.restore();
-}
-
-function dust(c, p, t) {
-  if (p.night) return;
-  for (let i = 0; i < 11; i++) {
-    const f = (i * 0.611 + t * 0.13) % 1;
-    c.globalAlpha = Math.sin(f * Math.PI) * 0.8;
-    pixel(
-      c,
-      572 + ((i * 23) % 169) + Math.sin(t + i) * 9,
-      275 + ((i * 49) % 112) - 63 * f,
-      p.white,
-      i % 3 === 0 ? 2 : 1,
-    );
-  }
-  c.globalAlpha = 1;
-}
-
-// x, y, width, height, equipment, paint. Positive ids are the eight lessons,
-// negative ids the four extra workbenches. Ambient lights use a separate slot.
-const WINDOWS = [
-  [1083, 358, 186, 174, 1, tokenizer],
-  [858, 295, 212, 116, 2, experts],
-  [733, 177, 124, 124, 3, globe],
-  [312, 584, 119, 84, 4, (c, p, t) => conveyor(c, 320, 615, 81, 20, t, p, true)],
-  [519, 581, 243, 146, 5, memory],
-  [941, 687, 103, 76, 6, core],
-  [730, 742, 195, 83, 7, fiber],
-  [543, 693, 136, 126, 8, noc],
-  [203, 487, 69, 47, 0, fans],
-  [301, 296, 239, 119, 0, skyline],
-  [551, 198, 216, 189, 0, dust],
-  [506, 310, 72, 59, -1, terminal],
-  [767, 234, 178, 176, -2, patchPanel],
-  [1074, 385, 113, 90, -3, repair],
-  [1150, 570, 100, 101, -4, loadRack],
-];
-
-export function createSignals(plane) {
-  const windows = WINDOWS.map(([x, y, w, h, id, paint]) => {
-    const tile = document.createElement("canvas");
-    tile.width = w;
-    tile.height = h;
-    tile.style.left = x + "px";
-    tile.style.top = y + "px";
-    tile.hidden = true;
-    const ctx = tile.getContext("2d");
-    ctx.translate(-x, -y);
-    plane.append(tile);
-    return { tile, ctx, x, y, w, h, id, paint };
-  });
-  return function renderSignals(p, under, film, time, phase, active, motion) {
-    for (const slot of windows) {
-      const { tile, ctx, x, y, w, h, id, paint } = slot;
-      const show = film
-        ? id === film
-        : id < 0
-          ? under
-          : id > 3 || !under || paint === fans || paint === skyline;
-      if (!show || (paint === dust && (!motion || p.night)) || (paint === skyline && !motion)) {
-        if (!tile.hidden) tile.hidden = true;
-        continue;
+    function exterior() {
+      stamp("sea");
+      for (const [a, b, f, d] of glints) {
+        const q = (d + t * (0.2 + f * 0.4)) % 1;
+        if (q < 0.56) continue;
+        const y = 86 + a * 52,
+          x = (night ? 93 : 54) + (b - 0.5) * (40 + a * 84) - a * 11 + q * 4;
+        if (x > 135) continue;
+        const hot = q > 0.78 && q < 0.88;
+        rect(x, y, hot ? 4 : 2, 1, hot ? (night ? "#ceffe6" : "#fffed0") : night ? "#65bbc4" : "#ffdf8eb8");
+        if (hot && f > 0.88) rect(x + 1, y - 1, 1, 3, night ? "#bbfff8" : "#fffccc");
       }
-      if (tile.hidden) tile.hidden = false;
-      ctx.clearRect(x, y, w, h);
-      paint(ctx, p, time, film ? phase : -1);
-      if (active === id && id > 0) {
-        glow(
-          ctx,
-          x + w * 0.5,
-          y + h * 0.55,
-          Math.min(w, h) * 0.44,
-          p.cyan,
-          (p.night ? 0.12 : 0.06) * lamp(time, 1),
+      if (!night)
+        for (let j = 0; j < 5; j++) {
+          let x = 347 - ((t * 21.4 + j * 17 + 134) % 493),
+            y = 42 + Math.sin(t * 0.56 + j * 0.53) * 5 + Math.abs(j - 2) * 5;
+          gull(x, y, t * 6 + j * 3, j % 2 ? 3 : 4);
+        }
+      const trainX = round(-282 + ((t + 2.2) % 18.7) * 96);
+      if (trainX < 343) {
+        const y = 151 - round(trainX * 0.173) - 28,
+          nose = trainX + 191;
+        if (night) {
+          lamp(nose + 7, 143 - nose * 0.173, 29, amber, 0.8, 0.33);
+          lamp(nose + 1, 143 - nose * 0.173, 11, "#ffed92", 0.72);
+        }
+        stamp("train", trainX, y);
+        if (night)
+          for (let i = 0; i < 3; i++)
+            lamp(trainX + 32 + 64 * i, y + 14 - (32 + i * 64) * 0.173, 24, amber, 0.15, 0.43);
+      }
+      stamp("rails");
+      if (night) {
+        for (const [a, b, f, d] of rain) {
+          const u = (t * (0.7 + 0.56 * f) + b) % 1,
+            x = a * 436 - 68 - u * 28,
+            y = 246 * u - 36;
+          if (y > 225 - 0.5 * x || x > 339) continue;
+          const h = 2 + Math.floor(7 * f);
+          rect(x, y, 1, h, d < 0.15 ? "#b6ebdc6c" : "#69cdf448");
+          if (h > 6) rect(x + 1, y - 3, 1, 3, "#7bbfd839");
+        }
+        for (const [a, b, f, d] of glints) {
+          const y = b * 156 + ((t * 7 + f * 20) % 18) - 13,
+            x = a * 329;
+          if (y >= 208 - x * 0.5 || d > 0.37) continue;
+          rect(x, y, 1, 2, "#08244096");
+          rect(x, y + 2, 1, 1, "#80efff9a");
+        }
+      }
+      return trainX;
+    }
+
+    // Window mullions and passing carriages briefly break the light on the tiles.
+    function reflections(train) {
+      if (train >= 319) return;
+      c.save();
+      c.beginPath();
+      c.moveTo(-30, 290);
+      c.lineTo(270, 154);
+      c.lineTo(391, 259);
+      c.lineTo(389, 373);
+      c.lineTo(-30, 373);
+      c.closePath();
+      c.clip();
+      c.transform(1, -0.23, 0.65, 1, 0, 0);
+      for (let i = 0; i < 3; i++) {
+        const left = (train + 177) * 0.85 - 227 + i * 55;
+        rect(left, 278, 53, 19, night ? "#48737e30" : "#362d492e");
+        for (let j = 0; j < 6; j++) rect(left + 5 + j * 7, 282, 5, 7, night ? "#ffc06663" : "#ffeeac38");
+      }
+      c.restore();
+    }
+    function glowAt(key, x, y, z, color, pulse = 1) {
+      const [u, v] = equipment[key],
+        [a, b] = project(u + x, v + y, z);
+      rect(a, b, 2, 1, color);
+      if (pulse > 0.6) lamp(a, b, 9, color, night ? 0.54 : 0.24, 0.72);
+    }
+    function bank(u, v, x, active) {
+      const seq = Math.floor(t * (active ? 8 : 2));
+      for (let j = 0; j < 5; j++) {
+        const [a, b] = project(u + x, v + 24, 96 + 12 + j * 9);
+        const lit = (j + seq + u + 250) % 7;
+        if (lit > 2) continue;
+        rect(a - 1, b, 2, 1, lit ? mint : "#fff692");
+        if (active && lit === 0) lamp(a, b, 14, amber, 0.61);
+      }
+    }
+    function rear() {
+      for (let j = 0; j < 5; j++)
+        for (let k = 0; k < 6; k++) {
+          const x = 444 + 32 * j,
+            y = 153 + j * 16 + 9 * k;
+          const b = (Math.floor(3.5 * t + j + k * 7) + j * 2 + k * 3) % 13;
+          if (b < 6) rect(x + 4, y, 2, 1, b < 2 ? "#f9a141" : "#66cd88");
+        }
+      const request = film === -1,
+        near = under && Math.hypot(px - 315, py - 202) < 27;
+      stamp("joist", 0, 0, cut, true);
+      stamp("underGlow");
+      stamp("crt");
+      stamp("crt", 0, 0, under, true);
+      if (under) {
+        const text = request ? 1 + (Math.floor(elapsed * 3) % 4) : near ? 1 : 0;
+        stamp("out" + text, 0, 0, under, true);
+        if (near || request) lamp(303, 155, 19, mint, request ? 0.42 : 0.17);
+      }
+      stamp("deskLight");
+      if (request) lamp(311, 134, 36, amber, 0.27 + 0.28 * (1 - ease(0, 0.5, elapsed)));
+      for (let j = 0; j < 12; j++) {
+        const x = 323 + j * 8,
+          y = 222 + j * 5;
+        const lit = request && Math.abs(((elapsed * 14) % 22) - j) < 1.7;
+        rect(x - 1, y, 3, 2, night ? "#132538" : "#584439");
+        rect(x - 1, y, 3, 1, lit ? "#fff5a3" : night ? "#7f6e5d" : "#c0a05c");
+        if (lit) lamp(x, y, 11, amber, 0.8, 0.66);
+      }
+      for (const id of ["network", "hardware"]) {
+        stamp(id);
+        stamp(id, 0, 0, under, true);
+      }
+      for (let j = 0; j < 4; j++) {
+        const i = (Math.floor(film === -2 ? elapsed * 8 : t * 2) + j * 3) % 8;
+        glowAt("network", 7 + 5 * i, 27, 17 + 10 * j, j % 3 ? mint : "#ffdf87", film === -2 ? 1 : 0);
+      }
+      const glow = film === -3 ? 0.65 : 0.17;
+      lamp(571, 250, 19, amber, glow);
+      glowAt("hardware", 37 + 4 * (Math.floor(film === -3 ? elapsed * 4 : t) % 4), 14, 39, mint, glow);
+      stamp("post");
+    }
+
+    function gallery() {
+      // Only lift the part of the mezzanine above the occupied aisle.
+      const open = under * ease(332, 374, px) * ease(390, 300, py);
+      if (open > 0.01) {
+        loftCtx.setTransform(2, 0, 0, 2, -606, -54);
+        loftCtx.clearRect(303, 27, 486, 278);
+        stamp("deck", 0, 0, 1, false, loftCtx);
+        stamp("railing", 0, 0, 1, false, loftCtx);
+        loftCtx.globalCompositeOperation = "destination-out";
+        loftCtx.globalAlpha = open;
+        loftCtx.drawImage(aperture, round(px - 87), round(py - 137), 198, 180);
+        loftCtx.globalAlpha = 1;
+        loftCtx.globalCompositeOperation = "source-over";
+        c.drawImage(loft, 303, 27, 486, 278);
+      } else {
+        stamp("deck");
+        stamp("railing");
+      }
+      if (open < 0.55) {
+        bank(-51, -222, 21, film === 3);
+        bank(116, -221, 26, film === 1);
+        bank(149, -221, 22, film === 1);
+        bank(178, -221, 22, film === 1);
+        const s = film === 2 ? elapsed * 8 : t * 4;
+        const i = 1 + (Math.floor(s) % 12);
+        const [x, y] = project(23 + i, -200, 125 + 11 * scopeTrace(i / 13));
+        rect(x, y, 1, 1, "#c0ffdc");
+        if (film === 2) lamp(493, 96, 22, mint, 0.28);
+        if (film === 3) lamp(451, 81, 21, amber, 0.42);
+      }
+      // Only the middle span above the terminal becomes translucent.
+      const gate = 1 - 0.89 * cut;
+      stamp("flight");
+      stamp("gate", 0, 0, gate);
+      stamp("foot");
+      stamp("risers", 0, 0, 1 - cut);
+      stamp("stairGlow", 0, 0, 1 - 0.94 * cut);
+      stamp("guard");
+      stamp("gateRail", 0, 0, gate);
+      stamp("footRail");
+      if (night && hero.floor === "stairs") {
+        for (const [x, y] of [
+          [183, 252],
+          [203, 254],
+          [220, 274],
+          [237, 290],
+          [251, 306],
+          [279, 319],
+        ]) {
+          const contact = clamp(1 - Math.hypot(x - px, y - py) / 28);
+          if (contact > 0.01) lamp(x, y, 16, amber, 0.45 * contact, 0.5);
+        }
+      }
+    }
+    function floor() {
+      const active = film === -4;
+      stamp("spool");
+      stamp("spool", 0, 0, under, true);
+      stamp("forms");
+      const spin = Math.floor(t * 3 + (active ? elapsed * 7 : 0)) % 12;
+      stamp("turn" + spin);
+      stamp("meterGlow");
+      if (active)
+        for (let i = 0; i < 3; i++) {
+          lamp(432 + i * 21, 257 + i * 10, 16, amber, (phase + i) % 3 === 0 ? 0.55 : 0.2, 0.72);
+        }
+      stamp(4);
+      const carriage = Math.floor((film === 4 ? elapsed * 9 : t * 1.75) % 16);
+      glowAt(4, 8 + carriage, 19, 36, "#ffdd84", film === 4 ? 1 : 0);
+      if (film === 4) {
+        for (let i = 0; i < carriage; i++) {
+          const [x, y] = project(-95 + i, 65, 52);
+          if (i % 4 !== 3) rect(x, y, 1, 1, "#824333");
+        }
+      }
+      stamp(5);
+      for (let j = 0; j < 3; j++) {
+        const index = (Math.floor(film === 5 ? elapsed * 4 : t) + 2 * j) % 5;
+        const z = 15 + index * 8,
+          x = 6 + j * 11;
+        glowAt(
+          5,
+          x,
+          38 + (index === 3 && j === 1 ? 6 : index === 1 && j === 0 ? 3 : 0),
+          z,
+          index % 3 ? mint : "#ffd267",
+          film === 5 ? 1 : 0,
         );
       }
+      stamp(6);
+      const chip = Math.floor(film === 6 ? elapsed * 7 : t * 2) % 9;
+      glowAt(6, 25 + (chip % 3) * 4, 16 + Math.floor(chip / 3) * 4, 31, "#b9ffe4", film === 6 ? 1 : 0);
+      if (film === 6) lamp(354, 388, 22, mint, 0.42, 0.6);
+      stamp(7);
+      const f = (film === 7 ? elapsed * 1.7 : t * 0.42) % 1;
+      const [a, b] = project(224 + 29 * f, -29 + 3 * f, 62 + 56 * f * (1 - f));
+      rect(a, b, 2, 2, night ? "#ffeea1" : "#fff0b6");
+      if (film === 7) lamp(a, b, 12, amber, 0.68);
+      stamp(8);
+      if (Math.floor(t * 2) % 3) for (let x of [7, 43]) glowAt(8, x, 11, 92, "#ff603e", 1);
+      const i = 1 + (Math.floor(film === 8 ? elapsed * 13 : t * 5) % 36);
+      glowAt(8, 5 + i, 25, 49 + 21 * scopeTrace(i / 37), mint, film === 8 ? 1 : 0);
     }
+    const train = exterior();
+    stamp("room");
+    stamp("fan" + (Math.floor(t * 5) % 8));
+    reflections(train);
+    rear();
+    gallery();
+    floor();
+    stamp("amb");
+    for (const [a, b, d, f] of dust) {
+      const y = 42 + ((b * 312 + t * (2 + f * 3)) % 312),
+        x = a * 575 - 12 + Math.sin(f * 20 + t * 0.64) * 7;
+      const q = y - 0.35 * x;
+      if (
+        q > 300 ||
+        q < 32 ||
+        (x > 332 && Math.abs(x - 451) > 25) ||
+        (night && (d > 0.27 || Math.abs(x - 311) > 75))
+      )
+        continue;
+      c.globalAlpha = 0.23 + 0.23 * Math.cos(d * 38 + t * 2);
+      rect(x, y, d > 0.86 ? 2 : 1, 1, night ? "#ffe08c" : "#ffffcb");
+    }
+    c.globalAlpha = 1;
+    stamp("pot");
+    if (minimap) for (let i = 0; i < 4; i++) stamp("leaf" + i);
   };
 }

@@ -1,113 +1,17 @@
-/* ==========================================================================
-   《大模型推理之旅》第 1～4 幕 · 全息原理剧场精密矢量渲染器
-   Design System: Silicon Monograph × Optical Precision Instrument (Glass HUD)
-   Loading Mode: Classic IIFE (file:// compatible, zero ES Module import/export)
-   Exported to: PJ.SkyCinema1To4
-   Logical Canvas Stage: 860 × 236 (1:1 zero-stretch, translucent glass fusion)
-   ========================================================================== */
+import { beginStage, instrument, fontCn, fontMono } from "./cinema-art.js";
+import {
+  attentionScores,
+  attentionWeights,
+  candidates as ACT3_CANDS,
+  keptMass,
+  logits as ACT3_TEMP_LOGITS,
+  nucleus,
+  softmax as computeTempSoftmax,
+  topP,
+} from "./cinema-examples.js";
+
 export function registerSkyCinema1To4(PJ) {
-var W = 860;
-  var H = 236;
 
-  var FONT_SANS = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif';
-  var FONT_MONO = '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace';
-
-  function fontCn(size, weight) {
-    return (weight || 600) + " " + Math.max(8.6, size) + "px " + FONT_SANS;
-  }
-
-  function fontMono(size, weight) {
-    return (weight || 600) + " " + Math.max(8.6, size) + "px " + FONT_MONO;
-  }
-
-  /* ------------------------------------------------------------------------
-     Palette Resolution (Porcelain Light & Basalt Dark)
-     ------------------------------------------------------------------------ */
-  var DEFAULT_PAL = {
-    porcelain: {
-      canvas: "#F7F6F2",
-      surface: "#FCFBF9",
-      elevated: "#FFFFFF",
-      sunken: "#EFECE6",
-      ink: "#111315",
-      ink2: "#2C3137",
-      muted: "#4E555E",
-      faint: "#848C96",
-      line: "#D6D3C9",
-      lineStrong: "#B8B4A8",
-      token: "#0B877D",
-      tokenInk: "#07635B",
-      tokenSoft: "#E6F5F3",
-      weight: "#C07A10",
-      weightInk: "#8E5808",
-      weightSoft: "#FDF4E3",
-      kv: "#3658D8",
-      kvInk: "#243FA6",
-      kvSoft: "#EBEEF9",
-      comm: "#8F3AB8",
-      commInk: "#6A278C",
-      commSoft: "#F5ECFA",
-      accent: "#E04F26",
-      accentSoft: "#FCECE7",
-      ice: "#0891B2",
-      iceSoft: "#E0F7FA",
-      gridDot: "rgba(17, 19, 21, 0.08)",
-      innerHighlight: "rgba(255, 255, 255, 0.85)",
-      shadow: "rgba(17, 19, 21, 0.06)",
-    },
-    basalt: {
-      canvas: "#0F1117",
-      surface: "#161A23",
-      elevated: "#1E2432",
-      sunken: "#0B0E14",
-      ink: "#E8ECF2",
-      ink2: "#C3C9D2",
-      muted: "#939BA8",
-      faint: "#666F7D",
-      line: "#2E3748",
-      lineStrong: "#435068",
-      token: "#38D6C4",
-      tokenInk: "#7CE8DC",
-      tokenSoft: "#102B29",
-      weight: "#F0B24A",
-      weightInk: "#F8CE82",
-      weightSoft: "#2D2312",
-      kv: "#7293FF",
-      kvInk: "#A3B8FF",
-      kvSoft: "#161E38",
-      comm: "#CC7AFF",
-      commInk: "#E1ACFF",
-      commSoft: "#2A1836",
-      accent: "#FF6842",
-      accentSoft: "#311A14",
-      ice: "#38BDF8",
-      iceSoft: "#0E293B",
-      gridDot: "rgba(230, 232, 236, 0.08)",
-      innerHighlight: "rgba(255, 255, 255, 0.08)",
-      shadow: "rgba(0, 0, 0, 0.34)",
-    },
-  };
-
-  function resolvePalette(theme, pal) {
-    var isDark = theme === "basalt";
-    var base = isDark ? DEFAULT_PAL.basalt : DEFAULT_PAL.porcelain;
-    var out = {};
-    var k;
-    for (k in base) {
-      if (Object.prototype.hasOwnProperty.call(base, k)) out[k] = base[k];
-    }
-    if (pal && typeof pal === "object") {
-      for (k in pal) {
-        if (Object.prototype.hasOwnProperty.call(pal, k) && pal[k]) out[k] = pal[k];
-      }
-    }
-    out.isDark = isDark;
-    return out;
-  }
-
-  /* ------------------------------------------------------------------------
-     Math & Color Utilities
-     ------------------------------------------------------------------------ */
   function clamp(v, lo, hi) {
     return v < lo ? lo : v > hi ? hi : v;
   }
@@ -171,50 +75,8 @@ var W = 860;
     return "#" + ((r << 16) | (g << 8) | bl).toString(16).padStart(6, "0");
   }
 
-  /* ------------------------------------------------------------------------
-     Optical Glass HUD Primitives (Zero Opaque Full-Stage Backdrop!)
-     ------------------------------------------------------------------------ */
-  function beginStage(ctx, stageBox, theme, pal) {
-    var P = resolvePalette(theme, pal);
-    var bx = stageBox && typeof stageBox.x === "number" ? stageBox.x : 0;
-    var by = stageBox && typeof stageBox.y === "number" ? stageBox.y : 0;
-    var bw = stageBox && typeof stageBox.w === "number" && stageBox.w > 0 ? stageBox.w : W;
-    var bh = stageBox && typeof stageBox.h === "number" && stageBox.h > 0 ? stageBox.h : H;
-
-    ctx.save();
-    ctx.translate(bx, by);
-    ctx.scale(bw / W, bh / H);
-    ctx.beginPath();
-    ctx.rect(0, 0, W, H);
-    ctx.clip();
-
-    drawOpticalGrid(ctx, P);
-    return P;
-  }
-
-  function drawOpticalGrid(ctx, P) {
-    // Ultra-faint optical coordinate dot matrix (keeps sky glass fully translucent)
-    ctx.fillStyle = P.gridDot;
-    for (var gx = 20; gx < W; gx += 20) {
-      for (var gy = 18; gy < H; gy += 20) {
-        ctx.fillRect(gx - 0.5, gy - 0.5, 1, 1);
-      }
-    }
-    // Delicate corner fiducial ticks
-    ctx.strokeStyle = rgba(P.lineStrong, 0.5);
-    ctx.lineWidth = 1;
-    var m = 5;
-    var L = 7;
-    ctx.beginPath();
-    ctx.moveTo(m, m + L); ctx.lineTo(m, m); ctx.lineTo(m + L, m);
-    ctx.moveTo(W - m - L, m); ctx.lineTo(W - m, m); ctx.lineTo(W - m, m + L);
-    ctx.moveTo(m, H - m - L); ctx.lineTo(m, H - m); ctx.lineTo(m + L, H - m);
-    ctx.moveTo(W - m - L, H - m); ctx.lineTo(W - m, H - m); ctx.lineTo(W - m, H - m - L);
-    ctx.stroke();
-  }
-
   function roundRectPath(ctx, x, y, w, h, r) {
-    var rad = Math.max(0, Math.min(r || 0, Math.min(w, h) * 0.5));
+    var rad = Math.max(0, Math.min(r || 0, 2.5, Math.min(w, h) * 0.5));
     ctx.beginPath();
     ctx.moveTo(x + rad, y);
     ctx.lineTo(x + w - rad, y);
@@ -226,85 +88,6 @@ var W = 860;
     ctx.lineTo(x, y + rad);
     if (rad > 0) ctx.quadraticCurveTo(x, y, x + rad, y);
     ctx.closePath();
-  }
-
-  function drawGlassCard(ctx, x, y, w, h, P, opts) {
-    opts = opts || {};
-    var r = opts.radius !== undefined ? opts.radius : 9;
-    var fillAlpha = opts.fillAlpha !== undefined ? opts.fillAlpha : 0.86;
-    var fill = opts.fill ? opts.fill : rgba(P.surface, fillAlpha);
-    var stroke = opts.stroke || rgba(P.lineStrong, P.isDark ? 0.8 : 0.72);
-    var lw = opts.lineWidth || 1;
-
-    ctx.save();
-    if (opts.alpha !== undefined && opts.alpha < 1) ctx.globalAlpha = opts.alpha;
-
-    // Subtle floating optical shadow
-    if (opts.shadow !== false) {
-      roundRectPath(ctx, x, y + 2, w, h, r);
-      ctx.fillStyle = P.shadow;
-      ctx.fill();
-    }
-
-    // Translucent glass plate
-    roundRectPath(ctx, x, y, w, h, r);
-    ctx.fillStyle = fill;
-    ctx.fill();
-
-    // Top specular glass highlight
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(x + r, y + 0.75);
-    ctx.lineTo(x + w - r, y + 0.75);
-    ctx.strokeStyle = P.innerHighlight;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
-
-    // Optional compact header strip
-    if (opts.header) {
-      var hh = opts.headerHeight || 23;
-      ctx.save();
-      roundRectPath(ctx, x, y, w, h, r);
-      ctx.clip();
-      ctx.fillStyle = opts.headerFill || rgba(P.sunken, P.isDark ? 0.65 : 0.62);
-      ctx.fillRect(x, y, w, hh);
-      ctx.strokeStyle = rgba(stroke, 0.65);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x, y + hh + 0.5);
-      ctx.lineTo(x + w, y + hh + 0.5);
-      ctx.stroke();
-
-      var tx = x + 9;
-      if (opts.accent) {
-        ctx.fillStyle = opts.accent;
-        ctx.beginPath();
-        ctx.arc(x + 11, y + hh * 0.5, 3, 0, Math.PI * 2);
-        ctx.fill();
-        tx = x + 19;
-      }
-      ctx.font = fontCn(opts.headerSize || 11, 700);
-      ctx.fillStyle = opts.headerColor || P.ink;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText(opts.header, tx, y + hh * 0.5 + 0.5);
-
-      if (opts.headerRight) {
-        ctx.font = opts.headerRightMono ? fontMono(10, 600) : fontCn(10, 600);
-        ctx.fillStyle = opts.headerRightColor || P.muted;
-        ctx.textAlign = "right";
-        ctx.fillText(opts.headerRight, x + w - 9, y + hh * 0.5 + 0.5);
-      }
-      ctx.restore();
-    }
-
-    // Crisp 1px optical rim
-    roundRectPath(ctx, x + 0.5, y + 0.5, w - 1, h - 1, r);
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = lw;
-    ctx.stroke();
-    ctx.restore();
   }
 
   function drawPill(ctx, cx, cy, text, P, opts) {
@@ -322,7 +105,7 @@ var W = 860;
     var x = align === "left" ? cx : align === "right" ? cx - w : cx - w * 0.5;
     var y = cy - h * 0.5;
 
-    roundRectPath(ctx, x, y, w, h, opts.radius !== undefined ? opts.radius : h * 0.5);
+    roundRectPath(ctx, x, y, w, h, opts.radius !== undefined ? opts.radius : 2.2);
     ctx.fillStyle = opts.fill || rgba(P.sunken, 0.9);
     ctx.fill();
 
@@ -601,14 +384,15 @@ var W = 860;
     {
       title: "BPE 分词与 Token ID 映射",
       label: "分词",
-      caption: "按合并规则把「喜」和「欢」合成一个词元，再查出它的编号。",
-      subtitle: "输入文本拆分为 UTF-8 字节序列并按高频 BPE 规则合并为离散 Token ID；Token ID 仅为离散词表索引，无线性序关系 (#1516 × 2 ≠ #3032)",
+      caption: "示例词表把「喜」和「欢」合成一个词元，再查出对应编号。",
+      subtitle: "这里演示字节级 BPE。把 UTF-8 字节按训练好的合并规则逐步合并。切分和编号均为教学示例，实际结果取决于分词器。编号的大小或倍数不表示语义关系。",
     },
     {
       title: "Embedding 词表查表 [V × d]",
       label: "查表",
       caption: "按词元编号取出向量，再按原句顺序逐行排成输入矩阵。",
-      subtitle: "按 Token ID 行索引从嵌入矩阵 W_embed [151936 × 4096] 取出稠密行向量拼成输入激活 X [S × d]；Decode 阶段每步仅查 1 行 [1 × d]",
+      alternate: "常规解码时，一条请求每步只用新词元查一行，前面的位置已有 KV 缓存。",
+      subtitle: "以 Qwen3-8B 的嵌入表尺寸 151936 × 4096 为例。画面用 6 维示意向量展示 3 个位置怎样按行取值。对比模式中，单条请求普通解码每步只输入 1 个新词元。",
     },
     {
       title: "线性层批量矩阵乘 (GEMM)",
@@ -662,11 +446,10 @@ var W = 860;
     // Timeline: UTF-8 split (0..0.28), BPE merge (0.28..0.64), discrete Token IDs & index constraint (0.58..1.0)
     var splitU = easeOutCubic(subP(p, 0.04, 0.28));
     var mergeU = easeInOutCubic(subP(p, 0.26, 0.62));
-    var tokenU = easeOutBack(subP(p, 0.56, 0.82));
     var slashU = alt ? 1 : easeOutCubic(subP(p, 0.58, 0.80));
 
     // 1. Left Card: 4 Input Characters "我 喜 欢 猫"
-    drawGlassCard(ctx, 12, 12, 134, 212, P, {
+    instrument(ctx, 12, 12, 134, 212, P, {
       header: "输入文本",
       accent: P.ink,
     });
@@ -699,8 +482,8 @@ var W = 860;
     }
 
     // 2. Center Chamber: UTF-8 Byte Sequence -> BPE Merge Rules -> Discrete Token IDs
-    drawGlassCard(ctx, 160, 12, 464, 212, P, {
-      header: "UTF-8 字节序列 → BPE 高频合并",
+    instrument(ctx, 160, 12, 464, 212, P, {
+      header: "UTF-8 字节 → BPE 按规则合并",
       headerRight: "Token ID",
       headerRightMono: true,
       accent: P.token,
@@ -733,6 +516,45 @@ var W = 860;
 
     for (var li = 0; li < lanes.length; li++) {
       var lane = lanes[li];
+      // Empty readers and perforated feed strips stay in place while the
+      // bytes enter. The two parts of 喜欢 share a single token socket.
+      ctx.save();
+      const centerY = lane.y;
+      roundRectPath(ctx, 417, centerY - 19, 196, 39, 2);
+      ctx.fillStyle = P.sunken;
+      ctx.fill();
+      ctx.strokeStyle = P.line;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = P.lineStrong;
+      ctx.fillRect(423, centerY - 10, 3, 20);
+      ctx.fillStyle = P.line;
+      for (var hole = 0; hole < 5; hole++) ctx.fillRect(566 + hole * 8, centerY - 4, 4, 8);
+      for (const group of lane.groups) {
+        const feedY = lerp(group.startY, centerY, mergeU);
+        ctx.strokeStyle = P.tapeEdge;
+        ctx.lineWidth = 1.25;
+        ctx.setLineDash([3, 5]);
+        ctx.lineDashOffset = -Math.round(splitU * 48 + mergeU * 24);
+        ctx.beginPath();
+        ctx.moveTo(172, feedY - 14);
+        ctx.lineTo(374, feedY - 14);
+        ctx.moveTo(172, feedY + 14);
+        ctx.lineTo(374, feedY + 14);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = P.line;
+        ctx.beginPath();
+        ctx.moveTo(172, feedY);
+        ctx.lineTo(374, feedY);
+        ctx.lineTo(397, centerY);
+        ctx.lineTo(416, centerY);
+        ctx.stroke();
+      }
+      ctx.fillStyle = mergeU > 0.65 ? P.token : P.copper;
+      ctx.fillRect(395, centerY - 3, 5, 6);
+      ctx.restore();
       var flatBytes = [];
       for (var gi = 0; gi < lane.groups.length; gi++) {
         var grp = lane.groups[gi];
@@ -778,7 +600,7 @@ var W = 860;
         var spreadStartX = n === 6
           ? (fb.groupIdx === 0 ? 176 + fb.localIdx * 38 : 268 + fb.localIdx * 38)
           : 186 + fb.localIdx * 54;
-        var originX = lerp(150, spreadStartX, splitU);
+        var originX = lerp(168 + fb.localIdx * (chipW + 2), spreadStartX, splitU);
         var targetX = mergedStartX + fi * (chipW + mergedGap);
         var curX = lerp(originX, targetX, mergeU);
         var curY = lerp(fb.startY, lane.y, mergeU);
@@ -829,9 +651,9 @@ var W = 860;
       }
 
       // Token Block on right half of center card
-      var enter = clamp(tokenU - li * 0.08, 0, 1.06);
+      var enter = easeOutBack(subP(p, 0.56 + li * 0.025, 0.82 + li * 0.025));
       if (enter > 0.01) {
-        var bx = 418 + lerp(28, 0, clamp(enter, 0, 1));
+        var bx = 418 + lerp(9, 0, clamp(enter, 0, 1));
         var by = lane.y - 18;
         var bw = 194;
         var bh = 36;
@@ -873,9 +695,9 @@ var W = 860;
       }
     }
 
-    // 3. Right Card: Discrete Vocabulary Index Property ("#1516 × 2 ≠ #3032")
-    drawGlassCard(ctx, 638, 12, 210, 212, P, {
-      header: "离散词表索引约束",
+    // Doubling an index does not double its meaning.
+    instrument(ctx, 638, 12, 210, 212, P, {
+      header: "教学词表 · 编号示例",
       accent: P.accent,
       stroke: alt ? P.accent : rgba(P.accent, 0.55),
       lineWidth: alt ? 2 : 1,
@@ -906,11 +728,11 @@ var W = 860;
     ctx.fillStyle = P.ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("#1516 × 2", 743, 102);
+    ctx.fillText("ID × 2", 743, 102);
 
     ctx.font = fontMono(16.5, 800);
     ctx.fillStyle = P.accent;
-    ctx.fillText("≠  #3032", 743, 128);
+    ctx.fillText("语义也 × 2 ?", 743, 128);
 
     // Diagonal invalidation slash across arithmetic assumption
     if (slashU > 0.02) {
@@ -943,20 +765,20 @@ var W = 860;
     ctx.textBaseline = "middle";
     ctx.fillText("Token ID 为离散词表索引", 743, 169);
 
-    drawPill(ctx, 743, 196, "无线性序关系 · 不可做算术", P, {
+    drawPill(ctx, 743, 196, "编号大小不代表语义强弱", P, {
       size: 10.5,
       h: 25,
       padX: 10,
       fill: P.accent,
       stroke: false,
-      color: "#FFFFFF",
+      color: P.onSignal,
     });
   }
 
   // Act 1 · Phase 1: Embedding 词表查表 [V × d]
   function drawAct1Phase1(ctx, P, p, t, alt) {
     // 1. Left Column: Discrete Token IDs
-    drawGlassCard(ctx, 12, 12, 136, 212, P, {
+    instrument(ctx, 12, 12, 136, 212, P, {
       header: "Token ID 序列",
       accent: P.token,
     });
@@ -1029,7 +851,7 @@ var W = 860;
     ctx.stroke();
     ctx.restore();
 
-    drawGlassCard(ctx, cabX, cabY, cabW, cabH, P, {
+    instrument(ctx, cabX, cabY, cabW, cabH, P, {
       header: "W_embed",
       headerRight: "[151936 × 4096]",
       headerRightMono: true,
@@ -1067,7 +889,7 @@ var W = 860;
     }
 
     // 3. Right Stage: Input Activation Matrix X [S × d]
-    drawGlassCard(ctx, 560, 12, 288, 212, P, {
+    instrument(ctx, 560, 12, 288, 212, P, {
       header: "输入激活 X",
       headerRight: alt ? "Decode [1 × d]" : "[S × d] (示例 3×6)",
       headerRightMono: true,
@@ -1075,7 +897,9 @@ var W = 860;
       stroke: alt ? P.accent : rgba(P.lineStrong, 0.75),
     });
 
-    var matLeft = 612;
+    // Vectors enter from the left. Reserve the far side for the row labels
+    // so they remain legible even when playback pauses during a transfer.
+    var matLeft = 578;
     var matTop = 58;
     var cellW = 34;
     var cellH = 38;
@@ -1093,7 +917,7 @@ var W = 860;
       var isAltTarget = alt && seqIdx === 2;
       var dimRow = alt && seqIdx !== 2;
       var pullU = alt ? (isAltTarget ? 1 : 0) : easeOutBack(subP(p, seqIdx * 0.16 + 0.12, seqIdx * 0.16 + 0.44));
-      var flyU = alt ? (isAltTarget ? 1 : 0) : easeInOutCubic(subP(p, seqIdx * 0.16 + 0.40, seqIdx * 0.16 + 0.72));
+      var flyU = alt ? (isAltTarget ? 1 : 0) : easeInOutCubic(subP(p, seqIdx * 0.15 + 0.36, seqIdx * 0.15 + 0.66));
       var slideDx = clamp(pullU, 0, 1.04) * 55;
       var dy = rowSlotYs[dr] - 15;
       var dx = cabX + 10 + slideDx;
@@ -1139,9 +963,9 @@ var W = 860;
       // Row label in Matrix X
       ctx.font = fontCn(11.5, 800);
       ctx.fillStyle = flyU > 0.5 ? P.ink : P.faint;
-      ctx.textAlign = "right";
+      ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(rowNames[seqIdx], matLeft - 12, destRowY + 0.5);
+      ctx.fillText(rowNames[seqIdx], matLeft + matW + 25, destRowY + 0.5);
 
       for (var c = 0; c < 6; c++) {
         var srcX = dx + 48 + c * 21;
@@ -1156,8 +980,9 @@ var W = 860;
         ctx.lineWidth = 0.8;
         ctx.stroke();
 
-        var stagger = clamp((flyU - c * 0.03) / 0.82, 0, 1);
-        var arcLift = Math.sin(stagger * Math.PI) * -22;
+        // The rightmost cell leads. Trailing values keep their order as the row widens.
+        var stagger = clamp((flyU - (5 - c) * 0.026) / 0.87, 0, 1);
+        var arcLift = Math.sin(stagger * Math.PI) * (seqIdx === 2 ? 12 : -12);
         var curX = lerp(srcX, dstX, stagger);
         var curY = lerp(srcY, dstY, stagger) + arcLift;
         var curW = lerp(18, cellW, stagger);
@@ -1173,8 +998,8 @@ var W = 860;
         ctx.lineWidth = stagger > 0.7 ? 1.3 : 1.1;
         ctx.stroke();
 
-        if (stagger > 0.65) {
-          ctx.globalAlpha = clamp((stagger - 0.65) / 0.35, 0, 1) * (dimRow ? 0.28 : 1);
+        if (stagger > 0.91) {
+          ctx.globalAlpha = clamp((stagger - 0.91) / 0.09, 0, 1) * (dimRow ? 0.28 : 1);
           ctx.font = fontMono(9.5, 700);
           ctx.fillStyle = P.ink;
           ctx.textAlign = "center";
@@ -1186,13 +1011,13 @@ var W = 860;
       ctx.restore();
     }
 
-    drawPill(ctx, 704, 204, "Decode 阶段每步仅查 1 行 [1 × d]", P, {
+    drawPill(ctx, 704, 204, "单请求常规解码每步查 1 行 [1 × d]", P, {
       size: 10,
       h: 21,
       padX: 10,
       fill: alt ? P.accent : P.kvSoft,
       stroke: alt ? false : rgba(P.kv, 0.55),
-      color: alt ? "#FFFFFF" : P.kvInk,
+      color: alt ? P.onSignal : P.kvInk,
     });
   }
 
@@ -1219,7 +1044,7 @@ var W = 860;
     var funnelU = easeInOutCubic(subP(u, 0.64, 0.96));
 
     // 1. Left Card: Input Activation X [S × d_in]
-    drawGlassCard(ctx, 12, 12, 210, 190, P, {
+    instrument(ctx, 12, 12, 210, 190, P, {
       header: "输入激活 X",
       headerRight: "[S × d_in]",
       headerRightMono: true,
@@ -1279,7 +1104,7 @@ var W = 860;
     });
 
     // 2. Center Card: Weight Matrix W [d_in × d_out]
-    drawGlassCard(ctx, 304, 12, 174, 190, P, {
+    instrument(ctx, 304, 12, 174, 190, P, {
       header: "权重矩阵 W",
       headerRight: "[d_in × d_out]",
       headerRightMono: true,
@@ -1327,13 +1152,42 @@ var W = 860;
     // 3. Flying + 90° Clockwise Rotating Row Vector from X -> Flush Left of W Active Column
     var startCenterX = xLeft + xW * 0.5;
     var startCenterY = xTop + activeR * (xCell + xGap) + xCell * 0.5;
-    var snapCenterX = activeColX - wCellW * 0.5 - 5;
+    // Rotate X in the empty slot between the two instruments. The four
+    // weight columns remain legible throughout all six dot products.
+    var snapCenterX = 264;
     var snapCenterY = wTop + wH * 0.5;
     var flyCenterX = lerp(startCenterX, snapCenterX, rotU);
-    var flyCenterY = lerp(startCenterY, snapCenterY, rotU) - Math.sin(rotU * Math.PI) * 26;
+    var flyCenterY = lerp(startCenterY, snapCenterY, Math.min(rotU * 2, 1));
     var angle = rotU * (Math.PI * 0.5);
     var cellPitch = lerp(xCell + xGap, wCellH + wGap, rotU);
-    var flyAlpha = 1 - subP(u, 0.88, 1.0);
+    var flyAlpha = subP(u, 0, 0.08) * (1 - subP(u, 0.88, 1.0));
+    ctx.save();
+    ctx.strokeStyle = P.lineStrong;
+    ctx.lineWidth = 1;
+    roundRectPath(ctx, snapCenterX - 17, wTop - 6, 34, wH + 12, 2);
+    ctx.fillStyle = P.sunken;
+    ctx.fill();
+    ctx.stroke();
+    for (var contact = 0; contact < 6; contact++) {
+      var pinY = wTop + contact * (wCellH + wGap) + wCellH * 0.5;
+      ctx.fillStyle = P.lineStrong;
+      ctx.fillRect(snapCenterX - 14, pinY - 1, 28, 2);
+      ctx.strokeStyle = P.lineStrong;
+      ctx.beginPath();
+      ctx.moveTo(snapCenterX + 17, pinY);
+      ctx.lineTo(303, pinY);
+      ctx.stroke();
+      if (hitU > 0 && hitU < 1) {
+        ctx.fillStyle = P.kv;
+        ctx.fillRect(snapCenterX + 17 + 18 * hitU, pinY - 1.5, 4, 3);
+      }
+    }
+    ctx.font = fontMono(11, 800);
+    ctx.fillStyle = P.kvInk;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "center";
+    ctx.fillText("×", 292, 115);
+    ctx.restore();
 
     ctx.save();
     ctx.globalAlpha = clamp(flyAlpha, 0, 1);
@@ -1342,7 +1196,7 @@ var W = 860;
 
     var stripLen = 5 * cellPitch + 24;
     roundRectPath(ctx, -stripLen * 0.5 - 3, -14, stripLen + 6, 28, 6);
-    ctx.fillStyle = rgba(P.kv, 0.22);
+    ctx.fillStyle = P.kvSoft;
     ctx.fill();
     ctx.strokeStyle = P.kv;
     ctx.lineWidth = 1.6;
@@ -1357,8 +1211,9 @@ var W = 860;
       ctx.save();
       ctx.translate(lx, 0);
       ctx.rotate(-angle);
+      ctx.globalAlpha *= subP(rotU, 0.7, 0.98);
       ctx.font = fontMono(8, 700);
-      ctx.fillStyle = "#FFFFFF";
+      ctx.fillStyle = P.onSignal;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(fv.toFixed(1), 0, 0.5);
@@ -1386,7 +1241,7 @@ var W = 860;
     }
 
     // 5. Right Card: Output Activation Y [S × d_out]
-    drawGlassCard(ctx, 598, 12, 250, 190, P, {
+    instrument(ctx, 598, 12, 250, 190, P, {
       header: "输出激活 Y",
       headerRight: "[S × d_out]",
       headerRightMono: true,
@@ -1436,6 +1291,8 @@ var W = 860;
           ctx.lineWidth = 1.4;
           ctx.beginPath();
           ctx.moveTo(activeColX + wCellW, ry0);
+          ctx.lineTo(activeColX + wCellW + 3, ry0 + 10);
+          ctx.lineTo(wLeft + wW + 8, ry0 + 10);
           ctx.lineTo(funnelX + 22, funnelY);
           ctx.stroke();
           ctx.restore();
@@ -1485,7 +1342,7 @@ var W = 860;
           ctx.fillStyle = isCurr ? P.accent : P.ink;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText((yv >= 0 ? "+" : "") + yv.toFixed(1), ycx + yCellW * 0.5, yry + yCellH * 0.5 + 0.5);
+          ctx.fillText((yv >= 0 ? "+" : "") + yv.toFixed(2), ycx + yCellW * 0.5, yry + yCellH * 0.5 + 0.5);
         }
       }
     }
@@ -1523,7 +1380,7 @@ var W = 860;
       padX: 16,
       fill: alt ? P.weight : rgba(P.surface, 0.92),
       stroke: alt ? false : rgba(P.weight, 0.72),
-      color: alt ? "#FFFFFF" : P.ink,
+      color: alt ? P.onSignal : P.ink,
     });
   }
 
@@ -1535,19 +1392,19 @@ var W = 860;
       title: "RoPE 旋转位置编码与 Q·Kᵀ 打分",
       label: "位置编码",
       caption: "旋转查询和键向量，让注意力打分也能反映词元之间的距离。",
-      subtitle: "按位置 m, n 旋转 Q/K 的二维子空间分量，使 Q·Kᵀ 点积仅依赖相对位置距离 m - n，精准锁定高相关前文",
+      subtitle: "按位置旋转查询和键。固定两者的内容向量时，位置对点积的影响只取决于位置差。图中用一个头的示例分数，已除以头维度的平方根，再做 Softmax。",
     },
     {
       title: "GQA 分组共享与 V Cache 加权汇聚",
       label: "分组共享",
       caption: "多组查询头共用较少的键和值，让缓存占用更少的显存。",
-      subtitle: "GQA (如 32 Q 头共享 8 KV 头) 将 KV 显存压缩 4×；改变 Q 仅改变注意力权重，历史 V Cache 只读不变",
+      subtitle: "示例用 32 个查询头分为 8 组，每组 4 个头共用一份 K、V。与 32 个 KV 头、头维和精度相同的多头注意力相比，未复制时的 KV 数据量是 1/4。每个查询头独立算权重，图中展示其中一个头。",
     },
     {
       title: "MoE Top-k 稀疏门控路由与残差流",
       label: "专家路由",
       caption: "路由器为每个词元挑选专家，再合并它们的计算结果。",
-      subtitle: "Router Top-k Gating 仅激活 Expert 2 / Expert 5 参与计算（未选中专家零浮点开销），经 Residual Add (+) 合并；多卡 EP 下需经 All-to-All 派发与合并",
+      subtitle: "这是独立的 MoE 玩具模型。路由器给 6 个候选专家打分，本词元只交给专家 2 和 5。将两者输出按 0.61、0.39 加权求和，再与残差相加。跨卡专家并行可用 All-to-All 等方式分发和回收。",
     },
   ];
 
@@ -1563,14 +1420,17 @@ var W = 860;
     ctx.restore();
   }
 
+  // Use a shared scale for the illustrated Q/K dot products.
+  const scoreAngles = attentionScores.map(score => Math.acos(score / 3.6));
+
   // Act 2 · Phase 0: RoPE 旋转位置编码与 Q·Kᵀ 打分
   function drawAct2Phase0(ctx, P, p, t, alt) {
     var qAng = -Math.PI * 0.35 + Math.sin(t * 1.1) * 0.08;
     var keys = [
-      { id: "K₁", pos: "n=1", word: "「我」", x: 96, y: 58, ang: qAng + 1.55, score: 1.8, match: 0.35 },
-      { id: "K₂", pos: "n=2", word: "「喜欢」", x: 248, y: 52, ang: qAng + 0.06, score: 3.5, match: 1.0, peak: true },
-      { id: "K₃", pos: "n=3", word: "「小」", x: 400, y: 52, ang: qAng - 1.72, score: 1.6, match: 0.30 },
-      { id: "K₄", pos: "n=4", word: "「猫」", x: 552, y: 58, ang: qAng + 0.92, score: 2.0, match: 0.50 },
+      { id: "K₁", pos: "n=1", word: "「我」", x: 96, y: 58, ang: qAng + scoreAngles[0], score: attentionScores[0] },
+      { id: "K₂", pos: "n=2", word: "「喜欢」", x: 248, y: 52, ang: qAng + scoreAngles[1], score: attentionScores[1], peak: true },
+      { id: "K₃", pos: "n=3", word: "「小」", x: 400, y: 52, ang: qAng - scoreAngles[2], score: attentionScores[2] },
+      { id: "K₄", pos: "n=4", word: "「猫」", x: 552, y: 58, ang: qAng + scoreAngles[3], score: attentionScores[3] },
     ];
 
     var emitterX = 324;
@@ -1587,16 +1447,16 @@ var W = 860;
 
     // 1. Upward Q·Kᵀ Scan Fan Cone from Q4
     ctx.save();
-    var grad = ctx.createRadialGradient(emitterX, emitterY, 10, emitterX, emitterY, 270);
-    grad.addColorStop(0, rgba(P.accent, 0.42));
-    grad.addColorStop(0.55, rgba(P.accent, 0.16));
-    grad.addColorStop(1, rgba(P.accent, 0.02));
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(emitterX, emitterY);
-    ctx.arc(emitterX, emitterY, 270, beamCenterAng - beamHalfSpread, beamCenterAng + beamHalfSpread);
-    ctx.closePath();
-    ctx.fill();
+    // Layer flat tints for the scan. The first use of a canvas gradient
+    // stalls GPU rendering on some Chrome drivers, even on short pulses.
+    ctx.fillStyle = rgba(P.accent, 0.08);
+    for (let radius = 270; radius > 0; radius -= 54) {
+      ctx.beginPath();
+      ctx.moveTo(emitterX, emitterY);
+      ctx.arc(emitterX, emitterY, radius, beamCenterAng - beamHalfSpread, beamCenterAng + beamHalfSpread);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     ctx.strokeStyle = rgba(P.accent, 0.75);
     ctx.lineWidth = 1.6;
@@ -1618,7 +1478,7 @@ var W = 860;
       var glow = Math.max(hitIntensity, lockedPeak ? 0.95 : 0);
 
       if (glow > 0.15) {
-        var maxRing = (k.peak ? 62 : 34) * k.match + 14;
+        var maxRing = (k.peak ? 62 : 34) * (k.score / attentionScores[1]) + 14;
         var rings = k.peak ? 3 : 2;
         for (var rg = 0; rg < rings; rg++) {
           var phaseR = ((t * 1.4 + rg / rings) % 1);
@@ -1635,7 +1495,7 @@ var W = 860;
 
       var cardW = 136;
       var cardH = 74;
-      drawGlassCard(ctx, k.x - cardW * 0.5, k.y - cardH * 0.5, cardW, cardH, P, {
+      instrument(ctx, k.x - cardW * 0.5, k.y - cardH * 0.5, cardW, cardH, P, {
         radius: 8,
         fillAlpha: 0.9,
         stroke: glow > 0.35 ? (k.peak ? P.token : P.accent) : P.lineStrong,
@@ -1660,20 +1520,20 @@ var W = 860;
       ctx.fillText(k.word, k.x - 10, k.y + 8);
 
       if (glow > 0.25 || p > 0.2 + i * 0.16) {
-        drawPill(ctx, k.x, k.y + 44, (k.peak ? "★ Q·Kᵀ " : "Q·Kᵀ ") + k.score.toFixed(1), P, {
+        drawPill(ctx, k.x, k.y + 44, (k.peak ? "★ 得分 " : "得分 ") + k.score.toFixed(1), P, {
           mono: true,
           size: 9.5,
           h: 18,
           padX: 7,
           fill: k.peak ? P.token : rgba(P.elevated, 0.92),
           stroke: k.peak ? false : P.lineStrong,
-          color: k.peak ? "#FFFFFF" : P.muted,
+          color: k.peak ? P.onSignal : P.muted,
         });
       }
     }
 
     // 3. Bottom Q4 Query Node ("猫" m=4 + 2D RoPE Phase Dial)
-    drawGlassCard(ctx, emitterX - 134, emitterY - 30, 268, 62, P, {
+    instrument(ctx, emitterX - 134, emitterY - 30, 268, 62, P, {
       radius: 12,
       fillAlpha: 0.92,
       stroke: P.accent,
@@ -1692,8 +1552,8 @@ var W = 860;
     ctx.fillText("R(mθ)·q · R(nθ)·k = f(q, k, m-n)", emitterX - 66, emitterY + 11);
 
     // 4. Right Side: Q·Kᵀ Dot-Product Score & RoPE Invariance Card
-    drawGlassCard(ctx, 648, 12, 200, 212, P, {
-      header: "Q·Kᵀ 点积打分",
+    instrument(ctx, 648, 12, 200, 212, P, {
+      header: "Q·Kᵀ / √dₕ",
       headerRight: "RoPE",
       headerRightMono: true,
       accent: P.token,
@@ -1705,7 +1565,7 @@ var W = 860;
       var rk = keys[ri];
       var ry = 52 + ri * 29;
       var shown = p > 0.12 + ri * 0.15;
-      var barW = shown ? Math.round(108 * rk.match) : 8;
+      var barW = shown ? Math.round(108 * rk.score / attentionScores[1]) : 8;
 
       ctx.font = fontCn(10.5, rk.peak ? 800 : 600);
       ctx.fillStyle = rk.peak ? P.tokenInk : P.ink2;
@@ -1739,25 +1599,25 @@ var W = 860;
     ctx.fillStyle = P.tokenInk;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("按位置 m, n 旋转 Q/K 二维子空间", 748, 179);
+    ctx.fillText("固定内容，按位置旋转 Q 和 K", 748, 179);
     ctx.font = fontCn(9.3, 800);
     ctx.fillStyle = P.ink;
-    ctx.fillText("内积仅依赖相对距离 m - n", 748, 199);
+    ctx.fillText("点积的位置项取决于 m − n", 748, 199);
   }
 
   // Act 2 · Phase 1: GQA 分组共享与 V Cache 加权汇聚
   function drawAct2Phase1(ctx, P, p, t, alt) {
     var items = [
-      { word: "「我」", pct: 12, frac: 0.12, vId: "V₁", col: P.kv },
-      { word: "「喜欢」", pct: 63, frac: 0.63, vId: "V₂", col: P.token, peak: true },
-      { word: "「小」", pct: 10, frac: 0.10, vId: "V₃", col: P.weight },
-      { word: "「猫」", pct: 15, frac: 0.15, vId: "V₄", col: P.comm },
+      { word: "「我」", frac: attentionWeights[0], vId: "V₁", col: P.kv },
+      { word: "「喜欢」", frac: attentionWeights[1], vId: "V₂", col: P.token, peak: true },
+      { word: "「小」", frac: attentionWeights[2], vId: "V₃", col: P.weight },
+      { word: "「猫」", frac: attentionWeights[3], vId: "V₄", col: P.comm },
     ];
     var riseU = easeOutCubic(subP(p, 0.02, 0.36));
     var flowU = easeOutCubic(subP(p, 0.22, 0.72));
 
-    // 1. Left Card: Softmax Attention Weights (12% / 63% / 10% / 15%)
-    drawGlassCard(ctx, 12, 10, 232, 180, P, {
+    // 1. Left Card: Softmax attention weights from the preceding frame
+    instrument(ctx, 12, 10, 232, 180, P, {
       header: "Softmax 注意力权重",
       headerRight: "Σαᵢ=1",
       headerRightMono: true,
@@ -1791,7 +1651,7 @@ var W = 860;
       ctx.fillStyle = it.peak ? P.tokenInk : P.muted;
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillText(it.pct + "%", bx + bw * 0.5, by - 3);
+      ctx.fillText(Math.round(it.frac * 100) + "%", bx + bw * 0.5, by - 3);
 
       ctx.font = fontCn(9.8, it.peak ? 800 : 600);
       ctx.fillStyle = it.peak ? P.ink : P.muted;
@@ -1800,7 +1660,7 @@ var W = 860;
     }
 
     // 2. Center Card: Read-Only Historical V Cache (GQA Shared KV Heads)
-    drawGlassCard(ctx, 272, 10, 248, 180, P, {
+    instrument(ctx, 272, 10, 248, 180, P, {
       header: "历史 V Cache (只读不变)",
       accent: P.kv,
       stroke: alt ? P.kv : rgba(P.kv, 0.75),
@@ -1863,14 +1723,14 @@ var W = 860;
         drawQuadBezierFlow(ctx, 520, ry, ctrlX, ctrlY, fuseX, fuseY, pipeColor, pipeW, t + vi * 0.19, vit.peak ? 1.15 : 0.65);
 
         if (vit.peak && flowU > 0.45) {
-          drawPill(ctx, 600, ry - 15, "α₂ = 63%", P, {
+          drawPill(ctx, 600, ry - 15, "α₂ ≈ " + Math.round(attentionWeights[1] * 100) + "%", P, {
             mono: true,
             size: 9.5,
             h: 18,
             padX: 7,
             fill: P.token,
             stroke: false,
-            color: "#FFFFFF",
+            color: P.onSignal,
           });
         }
       }
@@ -1884,11 +1744,11 @@ var W = 860;
       padX: 7,
       fill: alt ? P.kv : rgba(P.kvSoft, 0.94),
       stroke: alt ? false : rgba(P.kv, 0.65),
-      color: alt ? "#FFFFFF" : P.kvInk,
+      color: alt ? P.onSignal : P.kvInk,
     });
 
     // 3. Right Card: Weighted Aggregation Output O = Σ α_i V_i
-    drawGlassCard(ctx, 682, 10, 166, 180, P, {
+    instrument(ctx, 682, 10, 166, 180, P, {
       header: "加权汇聚输出",
       headerRight: "ΣαᵢVᵢ",
       headerRightMono: true,
@@ -1898,13 +1758,13 @@ var W = 860;
 
     var pulseR = 24 + Math.sin(t * 4) * 3;
     ctx.save();
-    var fg = ctx.createRadialGradient(765, 104, 4, 765, 104, pulseR * 1.4);
-    fg.addColorStop(0, rgba(P.token, 0.55 * flowU));
-    fg.addColorStop(0.55, rgba(P.kv, 0.32 * flowU));
-    fg.addColorStop(1, rgba(P.token, 0));
-    ctx.fillStyle = fg;
+    ctx.fillStyle = rgba(P.kv, 0.13 * flowU);
     ctx.beginPath();
     ctx.arc(765, 104, pulseR * 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rgba(P.token, 0.22 * flowU);
+    ctx.beginPath();
+    ctx.arc(765, 104, pulseR * 0.96, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -1921,7 +1781,7 @@ var W = 860;
       ctx.stroke();
     }
 
-    drawPill(ctx, 765, 156, "O = Σ αᵢ · Vᵢ [1×d]", P, {
+    drawPill(ctx, 765, 156, "单头输出 Σ αᵢVᵢ", P, {
       mono: true,
       size: 10,
       h: 22,
@@ -1931,7 +1791,7 @@ var W = 860;
     });
 
     // 4. Bottom Full-Width GQA Core Mechanism Banner
-    drawGlassCard(ctx, 12, 196, 836, 30, P, {
+    instrument(ctx, 12, 196, 836, 30, P, {
       radius: 7,
       fill: alt ? rgba(P.kvSoft, 0.96) : rgba(P.surface, 0.9),
       stroke: alt ? P.kv : rgba(P.kv, 0.55),
@@ -1943,7 +1803,7 @@ var W = 860;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(
-      "GQA (如 32 Q 头共享 8 KV 头) 将 KV 显存压缩 4×   |   改变 Q 仅改变注意力权重，历史 V Cache 只读不变",
+      "32 个 Q 头分为 8 组，同组共用 K、V。头维与精度相同时，KV 数据量为 32 个 KV 头的 1/4。",
       430,
       211.5
     );
@@ -1989,7 +1849,7 @@ var W = 860;
     });
 
     // 2. Left Attention Output Input Card
-    drawGlassCard(ctx, 12, 72, 128, 86, P, {
+    instrument(ctx, 12, 72, 128, 86, P, {
       radius: 9,
       stroke: P.token,
       lineWidth: 1.5,
@@ -1998,7 +1858,7 @@ var W = 860;
     ctx.fillStyle = P.ink;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("注意力输出 h", 76, 100);
+    ctx.fillText("残差流 h", 76, 100);
     for (var b = 0; b < 5; b++) {
       roundRectPath(ctx, 26 + b * 20, 120, 16, 22, 3);
       ctx.fillStyle = rgba(b % 2 === 0 ? P.token : P.kv, 0.72);
@@ -2008,7 +1868,7 @@ var W = 860;
     drawLaserBeam(ctx, 140, 115, 188, 115, P.comm, 2.6, t * 0.9);
 
     // 3. Router Top-k Gating Unit
-    drawGlassCard(ctx, 188, 62, 134, 108, P, {
+    instrument(ctx, 188, 62, 134, 108, P, {
       header: "Router Top-k Gating",
       headerSize: 9.8,
       accent: P.comm,
@@ -2051,7 +1911,7 @@ var W = 860;
     });
 
     // Bottom-left Mechanism Notice (Sparse zero-FLOP + Multi-GPU EP All-to-All)
-    drawGlassCard(ctx, 12, 182, 376, 44, P, {
+    instrument(ctx, 12, 182, 376, 44, P, {
       radius: 7,
       fill: alt ? rgba(P.commSoft, 0.94) : rgba(P.surface, 0.9),
       stroke: alt ? P.comm : rgba(P.comm, 0.55),
@@ -2062,10 +1922,10 @@ var W = 860;
     ctx.fillStyle = P.ink;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("• 未选中专家零浮点开销 (Sparse FFN Activation)", 22, 196);
+    ctx.fillText("路由器给全部候选打分，选两位专家计算", 22, 196);
     ctx.fillStyle = alt ? P.commInk : P.muted;
     ctx.font = fontCn(9.5, alt ? 800 : 700);
-    ctx.fillText("• 多卡 EP 下需经 All-to-All 派发与合并", 22, 214);
+    ctx.fillText("跨卡时可用 All-to-All 分发与回收", 22, 214);
 
     // 4. 6 Vertical Expert Slots (Expert 1 ~ Expert 6) with Interlocking Gears
     var experts = [
@@ -2132,13 +1992,13 @@ var W = 860;
           padX: 7,
           fill: P.weight,
           stroke: false,
-          color: "#FFFFFF",
+          color: P.onSignal,
         });
       } else {
         ctx.font = fontCn(9, 600);
         ctx.fillStyle = P.faint;
         ctx.textAlign = "right";
-        ctx.fillText("未选中·零浮点开销", expX + expW - 8, midY + 0.5);
+        ctx.fillText("本词元未选中", expX + expW - 8, midY + 0.5);
       }
       ctx.restore();
     }
@@ -2151,7 +2011,7 @@ var W = 860;
         padX: 5,
         fill: P.comm,
         stroke: false,
-        color: "#FFFFFF",
+        color: P.onSignal,
       });
     }
 
@@ -2204,7 +2064,7 @@ var W = 860;
     ctx.restore();
 
     // Final Layer Output Card
-    drawGlassCard(ctx, 792, 86, 58, 86, P, {
+    instrument(ctx, 792, 86, 58, 86, P, {
       radius: 8,
       stroke: P.token,
       lineWidth: 1.6,
@@ -2229,48 +2089,23 @@ var W = 860;
       title: "末位隐藏态切片与 lm_head 词表投影",
       label: "取末行",
       caption: "预测下一个词元时，只取最后一行隐藏状态来计算词表分数。",
-      subtitle: "仅从隐藏态 H [S × 4096] 切片取出末行 hidden_states[-1] [1 × 4096] 乘 W_lm_head [4096 × 151936] 产出全词表 Logits，省去前 S-1 行的冗余大词表投影计算",
+      subtitle: "单条请求只预测下一个词元时，可用末行归一化后的隐藏状态投影到词表。矩阵尺寸参考 Qwen3-8B。右侧与后两步改用 8 个词元的教学词表，分数和编号均为示例。",
     },
     {
       title: "Temperature 温度缩放与 Softmax 归一化",
       label: "温度",
-      caption: "调低温度，概率更集中。调高温度，更多候选词有机会被选中。",
-      subtitle: "按 P_i = Softmax(z_i / T) 实时重塑词表概率分布：低温 T=0.2 分布尖锐、确定性高，高温 T=1.3 分布平坦、多样性高",
+      caption: "调低温度，概率更集中。调高温度，低分词元被选中的概率会增大。",
+      alternate: "用同一组分数对比两种温度。低温更偏向句号，高温时其他候选词的概率更高。",
+      subtitle: "沿用上一幅的 8 个分数。T 大于 0 时，将每个分数除以 T 再做 Softmax。低温更偏向高分词元，高温使分布趋于均匀。画面中的百分比经过四舍五入。",
     },
     {
       title: "Top-p (Nucleus) 核截断与重归一化采样",
       label: "采样",
       caption: "从高到低保留累计概率达到阈值的候选词，重新分配概率后再抽样。",
-      subtitle: "按累积概率阈值 Top-p = 0.90 截断长尾低概率候选置零，仅保留核心候选集重归一化后执行多项式采样输出下一 Token",
+      subtitle: "温度回到 1。按概率从高到低，取累计值首次达到 0.90 的最短前缀。本例前三项合计约 90.45%，除以这个实际总和得到新概率。转盘演示一次抽中句号的结果，实际也可能抽到其他保留项。",
     },
   ];
 
-  var ACT3_CANDS = [
-    { word: "。", logit: 4.60, pctBase: 46, keep: true },
-    { word: "呀", logit: 4.02, pctBase: 26, keep: true },
-    { word: "粮", logit: 3.74, pctBase: 18, keep: true },
-    { word: "咪", logit: 3.45, pctBase: 4.0, keep: false },
-    { word: "草", logit: 3.22, pctBase: 2.5, keep: false },
-    { word: "的", logit: 3.00, pctBase: 1.5, keep: false },
-    { word: "跑", logit: 2.74, pctBase: 1.2, keep: false },
-    { word: "书", logit: 2.48, pctBase: 0.8, keep: false },
-  ];
-
-  var ACT3_TEMP_LOGITS = [4.62, 4.02, 3.84, 3.68, 3.52, 3.35, 3.16, 2.96];
-
-  function computeTempSoftmax(logits, temp) {
-    var exps = [];
-    var sumExp = 0;
-    var maxL = logits[0];
-    for (var i = 0; i < logits.length; i++) {
-      var e = Math.exp((logits[i] - maxL) / temp);
-      exps.push(e);
-      sumExp += e;
-    }
-    var probs = [];
-    for (var j = 0; j < logits.length; j++) probs.push(exps[j] / sumExp);
-    return probs;
-  }
 
   function renderAct3(ctx, stageBox, phaseIdx, p, t, theme, pal, experimentAlt) {
     var P = beginStage(ctx, stageBox, theme, pal);
@@ -2291,7 +2126,7 @@ var W = 860;
     var projU = easeOutCubic(subP(p, 0.50, 0.88));
 
     // 1. Left Card: Hidden States Matrix H [S × 4096]
-    drawGlassCard(ctx, 12, 12, 232, 212, P, {
+    instrument(ctx, 12, 12, 232, 212, P, {
       header: "隐藏状态 H",
       headerRight: "[S × 4096]",
       headerRightMono: true,
@@ -2387,7 +2222,7 @@ var W = 860;
       padX: 5,
       fill: P.accent,
       stroke: false,
-      color: "#FFFFFF",
+      color: P.onSignal,
     });
 
     drawPill(ctx, 128, 206, "省去前 S-1 行的冗余大词表投影计算", P, {
@@ -2417,11 +2252,7 @@ var W = 860;
     ctx.lineTo(projRight, projCy + 72);
     ctx.lineTo(projLeft, projCy + 28);
     ctx.closePath();
-    var pGrad = ctx.createLinearGradient(projLeft, projCy, projRight, projCy);
-    pGrad.addColorStop(0, rgba(P.weight, P.isDark ? 0.34 : 0.24));
-    pGrad.addColorStop(0.55, rgba(P.elevated, 0.90));
-    pGrad.addColorStop(1, rgba(P.weight, P.isDark ? 0.42 : 0.30));
-    ctx.fillStyle = pGrad;
+    ctx.fillStyle = rgba(P.weight, P.isDark ? 0.24 : 0.14);
     ctx.fill();
     ctx.strokeStyle = P.weight;
     ctx.lineWidth = 1.8;
@@ -2455,9 +2286,9 @@ var W = 860;
     ctx.restore();
 
     // 3. Right Card: Full Vocabulary Logits (Top-8 Preview)
-    drawGlassCard(ctx, 468, 12, 380, 212, P, {
-      header: "全词表 Logits 输出",
-      headerRight: "[1 × 151936] (Top-8)",
+    instrument(ctx, 468, 12, 380, 212, P, {
+      header: "示例 Logits",
+      headerRight: "教学词表 · 8 项",
       headerRightMono: true,
       accent: P.token,
     });
@@ -2477,7 +2308,7 @@ var W = 860;
       var cand = ACT3_CANDS[ci];
       var colX = 492 + ci * 43;
       var colW = 30;
-      var normH = clamp((cand.logit - 1.8) / 3.0, 0.12, 1);
+      var normH = clamp(cand.logit / ACT3_TEMP_LOGITS[0], 0, 1);
       var hNow = normH * maxBarH * projU;
       var barY = baseY - hNow;
 
@@ -2516,10 +2347,12 @@ var W = 860;
     }
   }
 
-  // Helper for Act 3 Phase 1 side-by-side distribution panel (used when experimentAlt === true)
-  function drawTempComparePanel(ctx, x, y, w, h, temp, title, subtitle, color, P) {
-    var probs = computeTempSoftmax(ACT3_TEMP_LOGITS, temp);
-    drawGlassCard(ctx, x, y, w, h, P, {
+  const temperatureTracks = new WeakMap();
+  const coldDistribution = computeTempSoftmax(ACT3_TEMP_LOGITS, 0.2);
+  const hotDistribution = computeTempSoftmax(ACT3_TEMP_LOGITS, 1.3);
+
+  function drawTempComparePanel(ctx, x, y, w, h, probs, title, subtitle, color, P) {
+    instrument(ctx, x, y, w, h, P, {
       header: title,
       headerRight: subtitle,
       headerRightColor: color,
@@ -2564,13 +2397,11 @@ var W = 860;
     ctx.stroke();
     ctx.restore();
 
-    var pts = [];
     for (var i = 0; i < 8; i++) {
       var pr = probs[i];
-      var bh = Math.max(4, pr * maxH);
+      var bh = pr * maxH;
       var bx = leftPad + i * step + (step - barW) * 0.5;
       var by = baseY - bh;
-      pts.push({ x: bx + barW * 0.5, y: by });
 
       roundRectPath(ctx, bx, by, barW, bh, 4);
       ctx.fillStyle = i === 0 ? rgba(color, 0.85) : rgba(color, 0.36);
@@ -2579,7 +2410,7 @@ var W = 860;
       ctx.lineWidth = i === 0 ? 1.5 : 0.9;
       ctx.stroke();
 
-      var pctNum = Math.round(pr * 100);
+      var pctNum = pr < 0.005 ? "<1" : Math.round(pr * 100);
       ctx.font = fontMono(i === 0 ? 9.5 : 8.5, 800);
       ctx.fillStyle = i === 0 ? color : P.ink2;
       ctx.textAlign = "center";
@@ -2591,25 +2422,13 @@ var W = 860;
       ctx.textBaseline = "top";
       ctx.fillText(ACT3_CANDS[i].word, bx + barW * 0.5, baseY + 5);
     }
-
-    // Envelope curve highlighting sharpness vs flatness
-    ctx.save();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (var k = 0; k < pts.length; k++) {
-      if (k === 0) ctx.moveTo(pts[k].x, pts[k].y);
-      else ctx.lineTo(pts[k].x, pts[k].y);
-    }
-    ctx.stroke();
-    ctx.restore();
   }
 
   // Act 3 · Phase 1: Temperature 温度缩放与 Softmax 归一化
   function drawAct3Phase1(ctx, P, p, t, alt) {
     // Experiment Alt Mode: Lock side-by-side comparison of T=0.2 vs T=1.3!
     if (alt) {
-      drawGlassCard(ctx, 12, 10, 836, 36, P, {
+      instrument(ctx, 12, 10, 836, 36, P, {
         radius: 8,
         fillAlpha: 0.9,
         stroke: rgba(P.kv, 0.65),
@@ -2628,17 +2447,17 @@ var W = 860;
         padX: 10,
         fill: P.kv,
         stroke: false,
-        color: "#FFFFFF",
+        color: P.onSignal,
       });
 
       drawTempComparePanel(
-        ctx, 12, 54, 410, 172, 0.2,
+        ctx, 12, 54, 410, 172, coldDistribution,
         "低温 T = 0.2",
         "分布尖锐 · 确定性高",
         P.ice, P
       );
       drawTempComparePanel(
-        ctx, 438, 54, 410, 172, 1.3,
+        ctx, 438, 54, 410, 172, hotDistribution,
         "高温 T = 1.3",
         "分布平坦 · 多样性高",
         P.accent, P
@@ -2648,12 +2467,12 @@ var W = 860;
 
     // Default Mode: Smooth automated sweep between T=0.20 and T=1.30
     var hotU = 0.5 - 0.5 * Math.cos(p * Math.PI * 2);
-    var temp = lerp(0.20, 1.30, hotU);
+    var temp = Math.round(lerp(20, 130, hotU)) / 100;
     var probs = computeTempSoftmax(ACT3_TEMP_LOGITS, temp);
     var curColor = mixHex(P.ice, P.accent, hotU);
 
     // 1. Top Temperature Parameter Control Bar
-    drawGlassCard(ctx, 12, 10, 836, 48, P, {
+    instrument(ctx, 12, 10, 836, 48, P, {
       radius: 10,
       fillAlpha: 0.88,
       stroke: rgba(curColor, 0.7),
@@ -2681,13 +2500,17 @@ var W = 860;
     var trackX = 232;
     var trackW = 394;
     var trackY = 34;
-    var grad = ctx.createLinearGradient(trackX, 0, trackX + trackW, 0);
-    grad.addColorStop(0, P.ice);
-    grad.addColorStop(0.5, P.weight);
-    grad.addColorStop(1, P.accent);
-    roundRectPath(ctx, trackX, trackY - 5, trackW, 10, 5);
-    ctx.fillStyle = grad;
-    ctx.fill();
+    let ticks = temperatureTracks.get(P);
+    if (!ticks) {
+      ticks = Array.from({ length: 33 }, (_, i) => i < 16
+        ? mixHex(P.ice, P.weight, i / 16)
+        : mixHex(P.weight, P.accent, (i - 16) / 16));
+      temperatureTracks.set(P, ticks);
+    }
+    for (let i = 0; i < ticks.length; i++) {
+      ctx.fillStyle = ticks[i];
+      ctx.fillRect(trackX + i * 12, trackY - 5, 10, 10);
+    }
 
     var knobX = lerp(trackX + 8, trackX + trackW - 8, hotU);
     ctx.save();
@@ -2711,11 +2534,11 @@ var W = 860;
       padX: 7,
       fill: curColor,
       stroke: false,
-      color: "#FFFFFF",
+      color: P.onSignal,
     });
 
     // 2. Main Probability Distribution Panel: P_i = Softmax(z_i / T)
-    drawGlassCard(ctx, 12, 66, 836, 158, P, {
+    instrument(ctx, 12, 66, 836, 158, P, {
       radius: 10,
       fillAlpha: 0.86,
       stroke: rgba(curColor, 0.48),
@@ -2724,13 +2547,15 @@ var W = 860;
     var baseY = 194;
     var tubeTop = 84;
     var tubeH = baseY - tubeTop;
+    // Reserve label space above 100%. Bars and ticks share one linear scale.
+    const plotHeight = tubeH - 12;
 
     ctx.save();
     ctx.strokeStyle = rgba(P.lineStrong, 0.45);
     ctx.setLineDash([3, 4]);
     ctx.lineWidth = 1;
-    var y90 = baseY - tubeH * 0.9;
-    var y50 = baseY - tubeH * 0.5;
+    var y90 = baseY - 1 - plotHeight * 0.9;
+    var y50 = baseY - 1 - plotHeight * 0.5;
     ctx.beginPath();
     ctx.moveTo(46, y90); ctx.lineTo(824, y90);
     ctx.moveTo(46, y50); ctx.lineTo(824, y50);
@@ -2745,14 +2570,12 @@ var W = 860;
     ctx.restore();
 
     var barTint = mixHex(P.ice, P.weight, hotU);
-    var curvePts = [];
     for (var bi = 0; bi < 8; bi++) {
       var bx = 66 + bi * 96;
       var bw = 58;
       var pr = probs[bi];
-      var colH = Math.max(5, pr * tubeH);
-      var colY = baseY - colH;
-      curvePts.push({ x: bx + bw * 0.5, y: colY });
+      var colH = pr * plotHeight;
+      var colY = baseY - 1 - colH;
 
       roundRectPath(ctx, bx, tubeTop, bw, tubeH, 6);
       ctx.fillStyle = rgba(P.sunken, 0.55);
@@ -2761,42 +2584,26 @@ var W = 860;
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      ctx.save();
-      roundRectPath(ctx, bx + 1, tubeTop + 1, bw - 2, tubeH - 2, 5);
-      ctx.clip();
-
-      var barGrad = ctx.createLinearGradient(0, colY, 0, baseY);
+      // The inset bar and its bright cap share the actual probability
+      // height, even for the very small tails at low temperatures.
       var barCol = bi === 0 ? curColor : barTint;
-      barGrad.addColorStop(0, rgba(barCol, 0.95));
-      barGrad.addColorStop(1, rgba(barCol, 0.42));
-      ctx.fillStyle = barGrad;
+      ctx.fillStyle = rgba(barCol, 0.56);
       ctx.fillRect(bx + 1, colY, bw - 2, colH);
-      ctx.restore();
+      ctx.fillStyle = barCol;
+      ctx.fillRect(bx + 1, colY, bw - 2, Math.min(3, colH));
 
-      var pctNum = Math.round(pr * 100);
+      var pctNum = pr < 0.005 ? "<1" : Math.round(pr * 100);
       ctx.font = fontMono(bi === 0 ? 11.5 : 10, 800);
       ctx.fillStyle = bi === 0 ? curColor : P.ink2;
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillText(pctNum + "%", bx + bw * 0.5, Math.max(tubeTop + 12, colY - 3));
+      ctx.fillText(pctNum + "%", bx + bw * 0.5, colY - 3);
 
       ctx.font = fontCn(12, bi === 0 ? 800 : 700);
       ctx.fillStyle = bi === 0 ? P.ink : P.muted;
       ctx.textBaseline = "top";
       ctx.fillText("「" + ACT3_CANDS[bi].word + "」", bx + bw * 0.5, baseY + 6);
     }
-
-    // Smooth probability envelope curve across bar tops
-    ctx.save();
-    ctx.strokeStyle = rgba(curColor, 0.8);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (var ci = 0; ci < curvePts.length; ci++) {
-      if (ci === 0) ctx.moveTo(curvePts[ci].x, curvePts[ci].y);
-      else ctx.lineTo(curvePts[ci].x, curvePts[ci].y);
-    }
-    ctx.stroke();
-    ctx.restore();
 
     drawPill(ctx, 430, 80, "P_i = Softmax(z_i / T)", P, {
       mono: true,
@@ -2826,9 +2633,9 @@ var W = 860;
     var lockU = easeOutBack(subP(p, 0.84, 1.0));
 
     // 1. Left Card: 8 Sorted Candidate Bars + Cumulative Threshold Top-p = 0.90
-    drawGlassCard(ctx, 12, 12, 560, 212, P, {
+    instrument(ctx, 12, 12, 560, 212, P, {
       header: "Top-p (Nucleus) 核截断",
-      headerRight: "核心候选集 ΣP=0.90 · 长尾置零",
+      headerRight: "T = 1 · 保留概率和 " + (100 * keptMass).toFixed(2) + "%",
       accent: P.accent,
     });
 
@@ -2843,7 +2650,7 @@ var W = 860;
 
     // Nucleus retained region highlight behind top-3 bars
     if (dropU > 0.2) {
-      roundRectPath(ctx, 32, 56, 206, 132, 7);
+      roundRectPath(ctx, 32, 56, 14 + 64 * nucleus.length, 132, 7);
       ctx.fillStyle = rgba(P.token, (P.isDark ? 0.14 : 0.10) * dropU);
       ctx.fill();
       ctx.strokeStyle = rgba(P.token, 0.45 * dropU);
@@ -2851,14 +2658,14 @@ var W = 860;
       ctx.stroke();
     }
 
-    var cutLineY = lerp(42, baseY - 22, dropU);
-    var divX = 244;
+    var cutLineY = lerp(68, baseY - 22, dropU);
+    var divX = 52 + 64 * nucleus.length;
 
     for (var i = 0; i < 8; i++) {
       var c = ACT3_CANDS[i];
       var bx = 42 + i * 64;
       var bw = 46;
-      var bh = Math.max(10, (c.pctBase / 50) * maxH);
+      var bh = c.probability * 2 * maxH;
       var by = baseY - bh;
 
       if (c.keep) {
@@ -2881,7 +2688,7 @@ var W = 860;
         ctx.fillText("「" + c.word + "」", bx + bw * 0.5, baseY + 6);
       } else {
         // 5 Long-Tail Candidates truncated & zeroed out
-        var staggerFall = clamp((fallU - (i - 3) * 0.06) / 0.72, 0, 1);
+        var staggerFall = clamp((fallU - (i - nucleus.length) * 0.06) / 0.72, 0, 1);
         var dropDist = staggerFall * staggerFall * 72;
         var tilt = staggerFall * (i % 2 === 0 ? 0.38 : -0.32);
         var fade = clamp(1 - staggerFall * 1.15, 0, 1);
@@ -2941,13 +2748,13 @@ var W = 860;
     ctx.fill();
     ctx.restore();
 
-    drawPill(ctx, 402, cutLineY - 16, "累积概率阈值 Top-p = 0.90", P, {
+    drawPill(ctx, 402, cutLineY - 16, "累积概率阈值 Top-p = " + topP.toFixed(2), P, {
       size: 9.8,
       h: 19,
       padX: 8,
       fill: P.accent,
       stroke: false,
-      color: "#FFFFFF",
+      color: P.onSignal,
     });
 
     if (fallU > 0.35) {
@@ -2963,8 +2770,8 @@ var W = 860;
     }
 
     // 2. Right Card: Renormalized Multinomial Sampling over Nucleus Set
-    drawGlassCard(ctx, 590, 12, 258, 212, P, {
-      header: "重归一化多项式采样",
+    instrument(ctx, 590, 12, 258, 212, P, {
+      header: "重新归一化并抽样",
       headerRight: "ΣP'=1.0",
       headerRightMono: true,
       accent: P.token,
@@ -2974,17 +2781,13 @@ var W = 860;
     var wx = 719;
     var wy = 114;
     var wr = 56;
-    var sectors = [
-      { label: "「。」51%", short: "。51%", frac: 46 / 90, col: P.token },
-      { label: "「呀」29%", short: "呀29%", frac: 26 / 90, col: P.kv },
-      { label: "「粮」20%", short: "粮20%", frac: 18 / 90, col: P.weight },
-    ];
+    var sectorColors = [P.token, P.kv, P.weight];
 
     drawLaserBeam(ctx, 572, 114, 594, 114, P.token, 2.2, t * 1.2);
 
     var startA = -Math.PI * 0.5;
-    for (var si = 0; si < 3; si++) {
-      var sc = sectors[si];
+    for (var si = 0; si < nucleus.length; si++) {
+      var sc = nucleus[si];
       var sweep = sc.frac * Math.PI * 2;
       var endA = startA + sweep;
       var winner = si === 0 && lockU > 0.1;
@@ -2993,9 +2796,9 @@ var W = 860;
       ctx.moveTo(wx, wy);
       ctx.arc(wx, wy, wr + (winner ? 3 * clamp(lockU, 0, 1) : 0), startA, endA);
       ctx.closePath();
-      ctx.fillStyle = rgba(sc.col, winner ? 0.58 : 0.28);
+      ctx.fillStyle = rgba(sectorColors[si], winner ? 0.58 : 0.28);
       ctx.fill();
-      ctx.strokeStyle = winner ? sc.col : rgba(sc.col, 0.8);
+      ctx.strokeStyle = winner ? sectorColors[si] : rgba(sectorColors[si], 0.8);
       ctx.lineWidth = winner ? 2.2 : 1.2;
       ctx.stroke();
 
@@ -3030,14 +2833,14 @@ var W = 860;
     ctx.fill();
     ctx.stroke();
 
-    drawPill(ctx, wx, 198, lockU > 0.15 ? "采样输出：「。」(#1773)" : "重归一化多项式采样中…", P, {
+    drawPill(ctx, wx, 198, lockU > 0.15 ? "示例输出「。」(#1773)" : "按新概率抽样中…", P, {
       mono: false,
       size: 10.5,
       h: 24,
       padX: 11,
       fill: lockU > 0.15 ? P.token : rgba(P.sunken, 0.9),
       stroke: lockU > 0.15 ? false : P.lineStrong,
-      color: lockU > 0.15 ? "#FFFFFF" : P.muted,
+      color: lockU > 0.15 ? P.onSignal : P.muted,
     });
   }
 
@@ -3047,24 +2850,42 @@ var W = 860;
        Left Bay:  x=12,  y=10, w=400, h=216  Prefill 阶段 · Compute-Bound
        Right Bay: x=432, y=10, w=416, h=216  Decode 阶段 · Memory-Bandwidth Bound
      ======================================================================== */
+  const promptTokens = ["我", "喜欢", "可爱的", "小"];
+  const promptKV = promptTokens.map((token, i) => ({
+    k: "K" + (i + 1) + " V" + (i + 1),
+    w: "「" + token + "」",
+  }));
+  const outputs = ["猫", "咪", "。"];
+  const tokenIds = ["#4081", "#2019", "#1773"];
+  const stream = outputs.map((word, index) => {
+    const previous = outputs.slice(0, index);
+    const cached = promptTokens.concat(previous);
+    return {
+      word,
+      id: tokenIds[index],
+      from: index ? "「" + previous.at(-1) + "」" : "预填充",
+      kv: cached.map((token, i) => "KV " + (i + 1) + " · " + token),
+      text: cached.join(""),
+    };
+  });
   var ACT4_PHASES = [
     {
-      title: "Prefill 并行预填充与首字延迟 TTFT",
+      title: "预填充、首词生成与客户端 TTFT",
       label: "预填充",
       caption: "模型并行处理提示词，直到采样出第一个词元。",
-      subtitle: "整段 Prompt [S × d] 合并为大矩阵执行 Compute-Bound GEMM，算力利用率达 96%，完成首轮采样停表记录首字延迟 TTFT",
+      subtitle: "预填充可并行处理多个输入位置，最后一个位置用于预测首词。这里按客户端从实际发出到收到首个有效输出片段计 TTFT，包含排队、计算和传输。仪表仅示意长提示词与小批量解码的典型差异。",
     },
     {
       title: "各层 KV Cache 写入与 HBM 驻留账本",
       label: "写入缓存",
-      caption: "把每一层的键和值存入缓存，下一步就能直接复用。",
-      subtitle: "Prefill 产出的各层 K, V 写入 HBM 缓存池供后续轮次复用；以 Qwen3-8B BF16 为例：36层 × 8 KV头 × 128维 × 2(K/V) × 2B = 144 KiB / token",
+      caption: "回看预填充。模型逐层保存键和值，后续解码就能直接复用。",
+      subtitle: "以 Qwen3-8B 的 BF16 KV 为例，36 层 × 8 个 KV 头 × 128 维 × 2 份 × 2 字节 = 144 KiB / 词元。4096 个位置共 576 MiB，按整模型计算，不含分块余量和多卡复制。",
     },
     {
-      title: "Decode 访存带宽受限、TPOT 与增量反分词 SSE",
+      title: "小批量解码、增量反分词与流式输出",
       label: "流式输出",
-      caption: "解码每步读入权重和已有缓存，再把新生成的内容发给用户。",
-      subtitle: "Decode 单步仅输入 [1 × d] 向量，却须每步从 HBM 读取全量模型权重 (15.3 GiB) + 全部历史 KV Cache，AI ≈ 1~2 FLOP/B 导致带宽受限 (HBM 94% vs 算力 14%)；经 Incremental Detokenizer → SSE 流式输出",
+      caption: "首词来自预填充。之后每送回一个新词元，模型就补一份 KV，再预测下一个。",
+      subtitle: "这里按单请求、常规解码、每个词元单独成帧演示。小批量时权重复用少，读权重和历史 KV 可能占主要耗时。实际 SSE 帧可能合并多个词元，也可能要等字节凑齐才显示。",
     },
   ];
 
@@ -3082,17 +2903,17 @@ var W = 860;
 
   function drawDualBays(ctx, P, leftActive, rightActive) {
     // Left Bay: 400px wide
-    drawGlassCard(ctx, 12, 10, 400, 216, P, {
-      header: "Prefill 阶段 · Compute-Bound",
-      headerRight: "算力受限",
+    instrument(ctx, 12, 10, 400, 216, P, {
+      header: "Prefill · 多位置并行",
+      headerRight: "长输入常受算力限制",
       accent: P.weight,
       stroke: leftActive ? P.weight : rgba(P.lineStrong, 0.75),
       lineWidth: leftActive ? 1.6 : 1,
     });
     // Right Bay: 416px wide
-    drawGlassCard(ctx, 432, 10, 416, 216, P, {
-      header: "Decode 阶段 · Memory-Bandwidth Bound",
-      headerRight: "带宽受限",
+    instrument(ctx, 432, 10, 416, 216, P, {
+      header: "Decode · 逐词生成",
+      headerRight: "小批量常受带宽限制",
       accent: P.kv,
       stroke: rightActive ? P.kv : rgba(P.lineStrong, 0.75),
       lineWidth: rightActive ? 1.6 : 1,
@@ -3139,7 +2960,7 @@ var W = 860;
     var gaugeFrac = lerp(0.18, 0.96, easeOutCubic(subP(p, 0.08, 0.55)));
 
     // --- LEFT BAY: Prompt [S × d] Batched GEMM ---
-    var lanes = ["我", "喜欢", "可爱", "小"];
+    var lanes = promptTokens;
     var laneTop = 50;
     var lanePitch = 30;
 
@@ -3157,7 +2978,7 @@ var W = 860;
       ctx.fillStyle = P.weight;
       ctx.fill();
       ctx.font = fontCn(10, 800);
-      ctx.fillStyle = "#FFFFFF";
+      ctx.fillStyle = P.onSignal;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("「" + lanes[i] + "」", blkX + 27, ly + 11.5);
@@ -3173,14 +2994,14 @@ var W = 860;
     }
 
     drawComputeArray(ctx, 198, 46, 94, 122, gaugeFrac, t, P);
-    drawGauge(ctx, 352, 86, 30, gaugeFrac, P.weight, "算力利用率", Math.round(gaugeFrac * 100) + "%", P);
+    drawGauge(ctx, 352, 86, 30, gaugeFrac, P.weight, "算力负载示意", p < 0.4 ? "上升" : "较高", P);
 
     // Stopwatch + TTFT Badge outputting first token 「猫」
     var popScale = clamp(stopU, 0, 1.08);
     if (popScale > 0.02) {
       ctx.save();
       ctx.globalAlpha = clamp(popScale, 0, 1);
-      var swX = 324;
+      var swX = 312;
       var swY = 166;
       ctx.beginPath();
       ctx.arc(swX, swY, 13, 0, Math.PI * 2);
@@ -3196,26 +3017,26 @@ var W = 860;
       ctx.fillStyle = P.accent;
       ctx.fillRect(swX - 4, swY - 17, 8, 3);
 
-      drawPill(ctx, 372, swY, "首 Token「猫」", P, {
+      drawPill(ctx, 364, swY, "首 Token「猫」", P, {
         size: 9.8,
         h: 24,
         padX: 7,
         fill: P.token,
         stroke: false,
-        color: "#FFFFFF",
+        color: P.onSignal,
       });
 
-      drawPill(ctx, 212, 202, "首轮采样完成停表记录 TTFT · Compute-Bound GEMM", P, {
+      drawPill(ctx, 212, 202, "客户端收到首个有效输出片段时，记录 TTFT", P, {
         size: 9.5,
         h: 22,
         padX: 10,
         fill: alt ? P.accent : P.accentSoft,
         stroke: alt ? false : P.accent,
-        color: alt ? "#FFFFFF" : P.accent,
+        color: alt ? P.onSignal : P.accent,
       });
       ctx.restore();
     } else {
-      drawPill(ctx, 212, 202, "Prompt [S × d] 合并大矩阵执行 Compute-Bound GEMM…", P, {
+      drawPill(ctx, 212, 202, "同时处理多个提示词位置，共用一套权重", P, {
         size: 9.5,
         h: 22,
         padX: 10,
@@ -3255,7 +3076,7 @@ var W = 860;
     ctx.fillText("HBM KV Cache 缓冲池", 616, 102);
     ctx.font = fontCn(9.2, 500);
     ctx.fillStyle = P.muted;
-    ctx.fillText("待写入 Prefill 各层 K, V", 616, 122);
+    ctx.fillText("预填充时逐层写入 K、V", 616, 122);
 
     drawGauge(ctx, 738, 86, 24, 0.04, P.accent, "HBM 带宽", "待机", P);
     drawGauge(ctx, 804, 86, 24, 0.04, P.weight, "算力", "待机", P);
@@ -3334,21 +3155,16 @@ var W = 860;
       padX: 10,
       fill: P.kv,
       stroke: false,
-      color: "#FFFFFF",
+      color: P.onSignal,
     });
 
     ctx.font = fontMono(9.2, 700);
     ctx.fillStyle = P.muted;
     ctx.textAlign = "right";
-    ctx.fillText("4K 上下文 ≈ 576 MiB / req", 390, 195);
+    ctx.fillText("4096 个位置 = 576 MiB", 390, 195);
 
     // --- RIGHT BAY: HBM KV Cache Pool receiving K1V1 ~ K4V4 ---
-    var kvEntries = [
-      { k: "K₁ V₁", w: "「我」" },
-      { k: "K₂ V₂", w: "「喜欢」" },
-      { k: "K₃ V₃", w: "「可爱」" },
-      { k: "K₄ V₄", w: "「小」" },
-    ];
+    var kvEntries = promptKV;
     var poolX = 504;
     var poolW = 204;
     var rowH = 26;
@@ -3364,11 +3180,11 @@ var W = 860;
     for (var bi = 0; bi < 4; bi++) {
       var bU = easeInOutCubic(subP(p, bi * 0.14, bi * 0.14 + 0.34));
       var targetY = poolBottom - (bi + 1) * (rowH + 3);
-      var srcX = 148 + bi * 24;
-      var srcY = 86 + bi * 5;
+      var srcX = 340 - bi * 65;
+      var srcY = 84;
       var curX = lerp(srcX, poolX, bU);
-      var curY = lerp(srcY, targetY, bU) - Math.sin(bU * Math.PI) * 24;
-      var curW = lerp(74, poolW, bU);
+      var curY = lerp(srcY, targetY, bU) - Math.sin(bU * Math.PI) * 12;
+      var curW = lerp(54, poolW, bU);
 
       ctx.save();
       roundRectPath(ctx, curX, curY + 2, curW, rowH, 4);
@@ -3383,7 +3199,7 @@ var W = 860;
       ctx.stroke();
 
       ctx.font = fontMono(10, 800);
-      ctx.fillStyle = "#FFFFFF";
+      ctx.fillStyle = P.onSignal;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillText(kvEntries[bi].k, curX + 10, curY + rowH * 0.5 + 0.5);
@@ -3438,13 +3254,15 @@ var W = 860;
       padX: 11,
       fill: P.kv,
       stroke: false,
-      color: "#FFFFFF",
+      color: P.onSignal,
     });
   }
 
   // Act 4 · Phase 2: Decode 访存带宽受限、TPOT 与增量反分词 SSE
   function drawAct4Phase2(ctx, P, p, t, alt) {
     drawDualBays(ctx, P, false, true);
+    const streamStep = Math.min(stream.length - 1, Math.floor(p * stream.length));
+    const event = stream[streamStep];
 
     // --- LEFT BAY UPPER: Live Compact Prefill Reference ---
     var loopU = (t * 0.55) % 1;
@@ -3459,7 +3277,7 @@ var W = 860;
       ctx.fill();
     }
     drawComputeArray(ctx, 160, 42, 86, 82, 0.94, t, P);
-    drawGauge(ctx, 326, 76, 26, 0.96, P.weight, "Prefill 算力", "96%", P);
+    drawGauge(ctx, 326, 76, 26, 0.96, P.weight, "算力负载示意", "较高", P);
 
     // --- LEFT BAY LOWER: Arithmetic Intensity (Roofline) Bottleneck Ledger ---
     roundRectPath(ctx, 22, 134, 380, 82, 7);
@@ -3483,7 +3301,7 @@ var W = 860;
     ctx.font = fontMono(9, 700);
     ctx.fillStyle = P.weightInk;
     ctx.textAlign = "right";
-    ctx.fillText("Compute-Bound", 392, 151);
+    ctx.fillText("复用权重", 392, 151);
 
     // Row 2: Decode Memory-Bandwidth Bound
     ctx.font = fontMono(9.2, 800);
@@ -3502,29 +3320,28 @@ var W = 860;
     ctx.font = fontCn(8.6, 700);
     ctx.fillStyle = P.kvInk;
     ctx.textAlign = "center";
-    ctx.fillText("每步读全量权重 15.3 GiB + 全部历史 KV", 272, 175.5);
+    ctx.fillText("读本步所需权重和历史 KV", 272, 175.5);
 
-    // Row 3: Arithmetic Intensity quantitative anchor
-    ctx.font = fontMono(9.2, 800);
+    ctx.font = fontCn(9.2, 800);
     ctx.fillStyle = P.accent;
     ctx.textAlign = "center";
-    ctx.fillText("算术强度 AI ≈ 1~2 FLOP/B ≪ 芯片脊点 → Memory-Bandwidth Bound", 212, 200);
+    ctx.fillText("单请求 BF16 矩阵向量乘只计权重读取，约 1 FLOP / 字节", 212, 200);
 
-    // --- RIGHT BAY UPPER: [1 × d] Vector Sweeping Full Weights (15.3 GiB) + All Historical KV ---
+    // Each output sees the KV of its inputs, not of the token just sampled.
     var vecX = 442;
     var vecY = 82;
     roundRectPath(ctx, vecX, vecY - 16, 52, 32, 5);
     ctx.fillStyle = P.token;
     ctx.fill();
     ctx.font = fontMono(8.5, 800);
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = P.onSignal;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("[1 × d]", vecX + 26, vecY - 5);
+    ctx.fillText(streamStep ? "[1 × d]" : "首词来自", vecX + 26, vecY - 5);
     ctx.font = fontCn(9.5, 800);
-    ctx.fillText("「猫」", vecX + 26, vecY + 7);
+    ctx.fillText(event.from, vecX + 26, vecY + 7);
 
-    // HBM Read Target Block: Full Weights (15.3 GiB) + Full Historical KV Cache
+    // HBM reads for this step.
     var hbmX = 526;
     var hbmY = 38;
     var hbmW = 158;
@@ -3533,11 +3350,7 @@ var W = 860;
     var beamY = lerp(hbmY + 8, hbmY + hbmH - 6, sweepFrac);
 
     ctx.save();
-    var rg = ctx.createLinearGradient(vecX + 52, vecY, hbmX + hbmW, vecY);
-    rg.addColorStop(0, rgba(P.kv, 0.55));
-    rg.addColorStop(0.6, rgba(P.kv, 0.24));
-    rg.addColorStop(1, rgba(P.kv, 0.08));
-    ctx.fillStyle = rg;
+    ctx.fillStyle = rgba(P.kv, 0.49);
     ctx.beginPath();
     ctx.moveTo(vecX + 52, vecY);
     ctx.lineTo(hbmX, hbmY);
@@ -3560,38 +3373,37 @@ var W = 860;
     ctx.lineWidth = alt ? 1.8 : 1.5;
     ctx.stroke();
 
-    // Top row inside HBM block: Full Model Weights (15.3 GiB)
+    // Weight reads.
     var hitW = beamY < hbmY + 24;
     roundRectPath(ctx, hbmX + 5, hbmY + 4, hbmW - 10, 18, 3);
-    ctx.fillStyle = hitW ? P.weight : rgba(P.weight, 0.58);
+    ctx.fillStyle = hitW ? P.weight : P.weightSoft;
     ctx.fill();
     ctx.font = fontCn(8.6, 800);
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = hitW ? P.onSignal : P.weightInk;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("全量模型权重 (15.3 GiB)", hbmX + hbmW * 0.5, hbmY + 13.5);
+    ctx.fillText("本步所需权重", hbmX + hbmW * 0.5, hbmY + 13.5);
 
-    // Lower 4 rows inside HBM block: All Historical KV Cache
-    var kvLabels = ["K₁V₁ 我", "K₂V₂ 喜欢", "K₃V₃ 可爱", "K₄V₄ 小"];
-    for (var ki = 0; ki < 4; ki++) {
-      var ky = hbmY + 26 + ki * 15.5;
-      var hit = Math.abs(ky + 7 - beamY) < 12;
-      roundRectPath(ctx, hbmX + 5, ky, hbmW - 10, 13.5, 2.5);
-      ctx.fillStyle = hit ? P.kv : rgba(P.kv, 0.44);
+    const pitch = 65 / event.kv.length;
+    for (var ki = 0; ki < event.kv.length; ki++) {
+      var ky = hbmY + 25 + ki * pitch;
+      var hit = Math.abs(ky + pitch / 2 - beamY) < pitch / 2;
+      roundRectPath(ctx, hbmX + 5, ky, hbmW - 10, pitch - 1.5, 2.5);
+      ctx.fillStyle = hit ? P.kv : P.kvSoft;
       ctx.fill();
       ctx.font = fontMono(8.2, 700);
-      ctx.fillStyle = "#FFFFFF";
+      ctx.fillStyle = hit ? P.onSignal : P.kvInk;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(kvLabels[ki], hbmX + hbmW * 0.5, ky + 7.2);
+      ctx.fillText(event.kv[ki], hbmX + hbmW * 0.5, ky + (pitch - 1) / 2);
     }
     drawPadlock(ctx, hbmX + hbmW - 10, hbmY + 34, 8.5, P.kvInk, true);
 
-    // Side-by-Side Gauges: HBM Bandwidth 94% vs Compute 14% (+ TPOT badge)
-    drawGauge(ctx, 730, 72, 24, 0.94, P.accent, "HBM 带宽", "94%", P);
-    drawGauge(ctx, 802, 72, 24, 0.14, P.weight, "算力", "14%", P);
+    // Qualitative comparison for a small decode batch, not a hardware trace.
+    drawGauge(ctx, 730, 72, 24, 0.94, P.accent, "带宽负载示意", "较高", P);
+    drawGauge(ctx, 802, 72, 24, 0.14, P.weight, "算力负载示意", "较低", P);
 
-    drawPill(ctx, 766, 121, "TPOT 受 HBM 带宽制约", P, {
+    drawPill(ctx, 766, 121, "带宽可能限制解码速度", P, {
       size: 8.6,
       h: 16,
       padX: 6,
@@ -3601,11 +3413,9 @@ var W = 860;
     });
 
     // --- RIGHT BAY LOWER: Token ID -> Incremental Detokenizer -> SSE -> Stream Output ---
-    var streamStep = clamp(Math.floor(p * 3.4), 0, 3);
     var pipeY = 163;
 
-    var idCycle = ["#4081", "#2019", "#1773"][Math.min(2, streamStep)];
-    drawPill(ctx, 468, pipeY, idCycle, P, {
+    drawPill(ctx, 468, pipeY, event.id, P, {
       mono: true,
       size: 9.5,
       h: 22,
@@ -3641,7 +3451,7 @@ var W = 860;
     ctx.setLineDash([]);
     ctx.restore();
 
-    var hopU = (t * 1.15) % 1;
+    var hopU = clamp((p * stream.length - streamStep) * 1.4, 0, 1);
     var hopX = lerp(586, 640, hopU);
     var hopY = pipeY - Math.sin(hopU * Math.PI) * 16;
     ctx.save();
@@ -3650,10 +3460,10 @@ var W = 860;
     ctx.fillStyle = P.token;
     ctx.fill();
     ctx.font = fontCn(9.8, 800);
-    ctx.fillStyle = "#FFFFFF";
+    ctx.fillStyle = P.onSignal;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(streamStep >= 2 ? "。" : streamStep === 1 ? "咪" : "猫", hopX, hopY + 0.5);
+    ctx.fillText(event.word, hopX, hopY + 0.5);
     ctx.restore();
 
     ctx.font = fontMono(8.5, 800);
@@ -3673,15 +3483,16 @@ var W = 860;
     ctx.fillStyle = P.muted;
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillText("SSE 流式上屏输出", 656, 150);
+    ctx.fillText("客户端 · 提示词和流式回复", 656, 150);
 
     ctx.font = fontCn(13, 800);
     ctx.fillStyle = P.ink;
-    ctx.fillText("我喜欢小猫咪", 656, 170);
+    ctx.fillText(event.text, 656, 170);
+    const nextX = 660 + event.text.length * 13;
 
     var blinkOn = Math.floor(t * 3.5) % 2 === 0;
     ctx.save();
-    roundRectPath(ctx, 740, 158, 22, 22, 4);
+    roundRectPath(ctx, nextX, 158, 22, 22, 4);
     ctx.fillStyle = blinkOn ? P.accentSoft : P.tokenSoft;
     ctx.fill();
     ctx.strokeStyle = blinkOn ? P.accent : P.token;
@@ -3693,11 +3504,11 @@ var W = 860;
     ctx.fillStyle = blinkOn ? P.accent : P.tokenInk;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("。", 751, 170);
+    if (hopU >= 1) ctx.fillText(event.word, nextX + 11, 170);
     ctx.restore();
 
     // Crucial strict engineering note spanning Right Bay bottom
-    drawPill(ctx, 640, 206, "刚生成的末位 Token 尚未回灌下一轮前向，故显存中尚无其 KV", P, {
+    drawPill(ctx, 640, 206, "当前缓存有 " + event.kv.length + " 个位置。刚生成的「" + event.word + "」尚未作为输入，没有自己的 KV。", P, {
       size: 9.0,
       h: 20,
       padX: 9,
@@ -3712,7 +3523,7 @@ var W = 860;
      ------------------------------------------------------------------------ */
   
   // The optional workshop lessons share the exact stage and type system of Act I.
-  PJ.CinemaDrawing = { beginStage, drawGlassCard, drawPill, roundRectPath, fontCn, fontMono, rgba };
+  PJ.CinemaDrawing = { beginStage, fontCn, fontMono };
   PJ.SkyCinema1To4 = {
     1: { phases: ACT1_PHASES, toggleLabel: "交互对比：高亮 Decode 单行查表 [1×d]", render: renderAct1 },
     2: { phases: ACT2_PHASES, toggleLabel: "交互对比：高亮 GQA 4× 压缩与 EP 通信", render: renderAct2 },

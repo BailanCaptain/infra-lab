@@ -1,3 +1,5 @@
+import { actorFrame } from "./campus-props.js";
+import { roomSprites } from "./workshop-sprites.js";
 import day from "../art/porcelain.webp?url";
 import night from "../art/basalt.webp?url";
 import lowerDay from "../art/under-porcelain.webp?url";
@@ -6,9 +8,36 @@ import { createSignals } from "./workshop-signals.js";
 
 const artwork = { porcelain: [day, lowerDay], basalt: [night, lowerNight] };
 
-// The ground-floor lighting extends to the interior edge of the plinth.
-// Cutting across a floor tile leaves a hard seam at the foot of the stairs.
-const cutaway = new Path2D("M158 344L769 51 1391 344 1391 638 830 946 158 615Z");
+// Near leaves pan independently of the room's twelve illustrated frames per
+// second. Cache only the four small cutouts, never a viewport-sized layer.
+function foliage(plane, before) {
+  const leaves = Array.from({ length: 4 }, (_, i) => {
+    const [sx, sy, w, h, x, y] = roomSprites["leaf" + i];
+    const leaf = document.createElement("canvas");
+    leaf.className = "workshop-leaf";
+    leaf.width = w;
+    leaf.height = h;
+    leaf.style.left = x * 2 + "px";
+    leaf.style.top = (y + 16) * 2 + "px";
+    leaf.style.width = w * 2 + "px";
+    leaf.style.height = h * 2 + "px";
+    plane.insertBefore(leaf, before);
+    const ctx = leaf.getContext("2d");
+    ctx.globalCompositeOperation = "copy";
+    return { leaf, draw: (image) => ctx.drawImage(image, sx, sy, w, h, 0, 0, w, h) };
+  });
+  return {
+    draw(image) {
+      for (const entry of leaves) entry.draw(image);
+    },
+    move(cam) {
+      const dx = ((cam.w / 2 - cam.offsetX) / cam.scale - 754) * 0.1;
+      const dy = ((cam.h / 2 - cam.offsetY) / cam.scale - 506) * 0.11;
+      const shift = "translate(" + dx + "px," + dy + "px)";
+      for (const { leaf } of leaves) leaf.style.transform = shift;
+    },
+  };
+}
 
 function palette(shell, theme) {
   const css = getComputedStyle(shell);
@@ -42,58 +71,34 @@ function palette(shell, theme) {
   };
 }
 
-function paintRoom(ctx, cam, base, inside, amount, p) {
-  const w = ctx.canvas.width,
-    h = ctx.canvas.height;
-  const k = (cam.scale * w) / cam.w;
-  const x = Math.round((cam.offsetX * w) / cam.w),
-    y = Math.round((cam.offsetY * h) / cam.h);
-  ctx.fillStyle = p.backdrop;
-  ctx.fillRect(0, 0, w, h);
-  ctx.save();
-  ctx.setTransform(k, 0, 0, k, x, y);
-  ctx.imageSmoothingEnabled = k < 1.55;
-  ctx.drawImage(base, 0, 0);
-  if (inside && amount > 0) {
-    ctx.save();
-    ctx.clip(cutaway);
-    ctx.globalAlpha = amount;
-    ctx.drawImage(inside, 0, 0);
-    ctx.restore();
-  }
-  // The clear area around the plinth extends into any letterboxing.
-  const width = base.naturalWidth,
-    height = base.naturalHeight;
-  for (const [a, b, dx, dy] of [
-    [0, 0, 60, 0],
-    [width, 0, -60, 0],
-    [0, 0, 0, 16],
-    [0, height, 0, -18],
-  ]) {
-    const edge = ctx.createLinearGradient(a, b, a + dx, b + dy);
-    edge.addColorStop(0, p.backdrop);
-    edge.addColorStop(1, p.backdrop + "00");
-    ctx.fillStyle = edge;
-    ctx.fillRect(a, b, dx || width, dy || height);
-  }
-  ctx.restore();
-}
-
-export function createWorkshop({ shell, canvas, props, directory, heroImage, paintActor, wake, ready }) {
+export function createWorkshop({ shell, viewport, props, heroImage, wake, ready }) {
+  // Keep every painted pixel on the same world grid as the actor and path.
+  // The camera moves the plane, never the drawing surface or its hit area.
+  const [, , width, height, left, top] = roomSprites.room;
+  const canvas = document.createElement("canvas");
+  canvas.id = "workshopRoom";
+  canvas.width = width * 2;
+  canvas.height = height * 2;
+  canvas.style.left = left * 2 + "px";
+  canvas.style.top = (top + 16) * 2 + "px";
   const ctx = canvas.getContext("2d", { alpha: false });
+  ctx.imageSmoothingEnabled = false;
+  ctx.setTransform(2, 0, 0, 2, -left * 2, -top * 2);
   const plane = document.createElement("div");
   plane.className = "workshop-plane";
   plane.setAttribute("aria-hidden", "true");
   plane.innerHTML = '<svg viewBox="0 0 1536 1024" class="walk-path"><path/></svg>';
+  plane.prepend(canvas);
+  const leaves = foliage(plane, plane.lastChild);
   const route = plane.querySelector("path");
-  const signals = createSignals(plane);
+  const paint = createSignals();
   const sprite = document.createElement("canvas");
   sprite.width = 128;
-  sprite.height = 112;
+  sprite.height = 120;
   sprite.id = "workshopActor";
   const actor = sprite.getContext("2d");
   plane.append(sprite);
-  canvas.after(plane);
+  viewport.append(plane);
 
   const retry = document.createElement("button");
   retry.type = "button";
@@ -102,6 +107,11 @@ export function createWorkshop({ shell, canvas, props, directory, heroImage, pai
   retry.hidden = true;
   shell.querySelector(".stage-card").append(retry);
 
+  let mini,
+    miniInside,
+    lastClock,
+    clock = 0,
+    reach = 1;
   let theme,
     colors,
     requestedPalette,
@@ -114,7 +124,9 @@ export function createWorkshop({ shell, canvas, props, directory, heroImage, pai
     needsLower = false,
     pose = "",
     lastSprite = "",
-    lastFrame = -1,
+    lastFrame = null,
+    lastScene = "",
+    lastElapsed = 0,
     previousPath,
     previousLength;
   const images = new Map();
@@ -129,7 +141,7 @@ export function createWorkshop({ shell, canvas, props, directory, heroImage, pai
     if (!images.has(room) || (needsLower && !images.has(aisle))) return;
     if (base !== images.get(room)) {
       base = images.get(room);
-      directory.drawIcons(base);
+      leaves.draw(base);
     }
     colors = requestedPalette;
     inside = images.get(aisle);
@@ -178,9 +190,10 @@ export function createWorkshop({ shell, canvas, props, directory, heroImage, pai
     showFailure();
   }
   function invalidate() {
+    mini = null;
     pose = "";
     lastSprite = "";
-    lastFrame = -1;
+    lastFrame = null;
     wake();
   }
   function prepareLower() {
@@ -216,16 +229,46 @@ export function createWorkshop({ shell, canvas, props, directory, heroImage, pai
     }
     if (!base) return false;
     const goal = state.inside && inside ? 1 : 0;
-    const old = under;
     under = reduced ? goal : under + Math.sign(goal - under) * Math.min(Math.abs(goal - under), dt * 3.5);
-    const key = [canvas.width, canvas.height, cam.scale, cam.offsetX, cam.offsetY].join("/");
-    if (pose !== key || old !== under) {
-      paintRoom(ctx, cam, base, inside, under * under * (3 - 2 * under), colors);
-      plane.style.transform =
-        "translate(" + cam.offsetX + "px," + cam.offsetY + "px) scale(" + cam.scale + ")";
-      pose = key;
-    }
 
+    const pos = "translate(" + cam.offsetX + "px," + cam.offsetY + "px) scale(" + cam.scale + ")";
+    if (pose !== pos) {
+      plane.style.transform = pos;
+      leaves.move(cam);
+      pose = pos;
+    }
+    const frameTime = Math.min(0.2, Math.max(0, t - (lastClock ?? t)));
+    lastClock = t;
+    if (!reduced && (!cinemaOpen || (!state.cinemaPaused && !state.scrubbing))) clock += frameTime;
+    const elapsed = reduced ? 0 : Math.floor(clock * 12) / 12;
+    const film = cinemaOpen ? (state.discovery?.signal ?? activeAct) : 0;
+    const phase = cinemaOpen ? Math.floor(cinemaTime / state.PHASE_DURATION) : 0;
+    const time = reduced ? 0 : Math.floor(cinemaTime * 12) / 12;
+    // Sample the room once per illustrated frame. While a lesson plays the
+    // playhead drives that cadence, so offset clocks cannot double its work.
+    const scene = [cinemaOpen ? time : elapsed, film, phase].join("/");
+    const key = under ? [scene, under, Math.round(hero.x / 2), Math.round(hero.y / 2)].join("/") : scene;
+    if (key !== lastFrame) {
+      const x = hero.x / 2,
+        y = hero.y / 2 - 16;
+      const gate = under * Math.max(0, Math.min(1, (284 - y) / 67, (107 - Math.abs(x - 290)) / 54));
+      const cut = gate * gate * (3 - 2 * gate);
+      // A new atlas needs a full paint. Otherwise the far sky, roof and
+      // foreground tiles are static. Between ambient ticks only the opening
+      // above the technician and the lower workstations can change.
+      if (lastFrame !== null) {
+        ctx.save();
+        ctx.beginPath();
+        if (scene === lastScene && lastElapsed === elapsed) ctx.rect(130, 20, 665, 360);
+        else ctx.rect(left, -40, 760 - left, 492);
+        ctx.clip();
+      }
+      paint(ctx, base, inside, colors.night, under, hero, elapsed, film, time, phase, cut);
+      if (lastFrame !== null) ctx.restore();
+      lastScene = scene;
+      lastElapsed = elapsed;
+      lastFrame = key;
+    }
     if (previousPath !== waypoints || previousLength !== waypoints.length) {
       const d = waypoints.map((pt) => "L" + pt.x + " " + pt.y).join("");
       route.setAttribute("d", d ? "M" + hero.x + " " + hero.y + d : "");
@@ -233,36 +276,16 @@ export function createWorkshop({ shell, canvas, props, directory, heroImage, pai
       previousLength = waypoints.length;
     }
 
-    const film = cinemaOpen ? (state.discovery?.signal ?? activeAct) : 0;
-    const active = film || (state.hoverAct ?? state.pendingActArrival ?? activeAct);
-    const time = reduced ? 0 : cinemaOpen ? cinemaTime : t;
-    const phase = cinemaOpen ? Math.floor(cinemaTime / state.PHASE_DURATION) : 0;
-    const frame = [Math.floor(time * 12), phase, cinemaOpen, active, under > 0.5, reduced].join(":");
-    if (frame !== lastFrame) {
-      signals(colors, under > 0.5, film, time, phase, active, !reduced);
-      lastFrame = frame;
-    }
-    const x = Math.round(hero.x),
-      y = Math.round(hero.y);
-    const spriteKey = [
-      x,
-      y,
-      hero.floor,
-      hero.dirRow,
-      hero.moving,
-      Math.floor(hero.walkAnim),
-      under > 0.5,
-    ].join(":");
+    const x = Math.round(hero.x / 2) * 2,
+      y = Math.round(hero.y / 2) * 2;
+    if (reduced || !cinemaOpen) reach = 1;
+    else if (!state.cinemaPaused) reach = Math.min(1, reach + dt);
+    const frame = actorFrame(hero, elapsed, reach);
+    const spriteKey = [x, y, hero.floor, hero.dirRow, frame].join("/");
     if (lastSprite !== spriteKey) {
       actor.clearRect(0, 0, sprite.width, sprite.height);
-      if (actorReady) {
-        actor.save();
-        actor.translate(64 - x, 86 - y);
-        paintActor(actor, colors);
-        props.cutout(actor, hero, under > 0.5);
-        actor.restore();
-      }
-      sprite.style.transform = "translate(" + (x - 64) + "px," + (y - 86) + "px)";
+      if (actorReady) props.paintActor(actor, base, heroImage, hero, colors, frame);
+      sprite.style.transform = "translate(" + (x - 64) + "px," + (y - 106) + "px)";
       if (sprite.dataset.floor !== hero.floor) sprite.dataset.floor = hero.floor;
       lastSprite = spriteKey;
     }
@@ -271,6 +294,9 @@ export function createWorkshop({ shell, canvas, props, directory, heroImage, pai
   }
   return {
     render,
+    interact() {
+      reach = 0;
+    },
     setTheme,
     prepareLower,
     invalidate,
@@ -286,7 +312,30 @@ export function createWorkshop({ shell, canvas, props, directory, heroImage, pai
       return under > 0.5;
     },
     get mapImage() {
-      return this.lowerVisible ? inside : base;
+      if (!base) return null;
+      if (!mini || miniInside !== this.lowerVisible) {
+        miniInside = this.lowerVisible;
+        mini = document.createElement("canvas");
+        mini.width = 384;
+        mini.height = 256;
+        const context = mini.getContext("2d", { alpha: false });
+        context.setTransform(0.5, 0, 0, 0.5, 0, 8);
+        paint(
+          context,
+          base,
+          inside,
+          colors.night,
+          miniInside ? 1 : 0,
+          { x: 630, y: 436 },
+          0,
+          0,
+          0,
+          0,
+          miniInside ? 1 : 0,
+          true,
+        );
+      }
+      return mini;
     },
     dispose() {
       dead = true;

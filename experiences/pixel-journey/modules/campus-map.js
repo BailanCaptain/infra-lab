@@ -1,274 +1,389 @@
-// Geometry is in the workshop's 1536 × 1024 art coordinates. A foot position
-// has a floor as well as (x, y). The stairs cross the aisle to the CRT in projection.
+import { equipment, floorUV, posts, project } from "./workshop-layout.js";
+import { roomSprites } from "./workshop-sprites.js";
+
+// The scene uses a native pixel grid. Only the public map, pins and route
+// overlay use the outer 1536 × 1024 coordinates. Height is never inferred
+// from a screen position once the technician has started moving.
 const upper = "upper";
 const lower = "lower";
 const stairs = "stairs";
-const point = (x, y, floor) => ({ x, y, floor });
+const point = (x, y, floor) => ({ x: x * 2, y: (y + 16) * 2, floor });
+const local = ({ x, y }) => ({ x: x / 2, y: y / 2 - 16 });
+const deck = (u, v) => point(...project(u, v, 96), upper);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 
-function station(act, shortName, place, rect, pin, stop) {
-  const [left, top, right, bottom] = rect;
+// The three gallery instruments share one upper-deck painting.
+const upperBounds = { 1: [115, 111, 577, 110], 2: [107, 94, 472, 74], 3: [73, 92, 411, 28] };
+function station(id, name, place, stop, pin, signal) {
+  const act = typeof id === "number" ? id : null;
+  const sprite = id === "request" ? "crt" : id === "benchmark" ? "spool" : id;
+  const [width, height, left, top] = upperBounds[id] ?? roomSprites[sprite].slice(2);
+  const corner = point(left, top);
+  const marker = point(...pin);
   return {
-    act,
-    shortName,
+    ...(act
+      ? { act, shortName: name, actLabel: "第" + "一二三四五六七八"[act - 1] + "幕" }
+      : { id, name, signal }),
     place,
-    rect,
-    floor: act <= 3 ? upper : lower,
-    actLabel: "第" + "一二三四五六七八"[act - 1] + "幕",
-    x: (left + right) / 2,
-    y: (top + bottom) / 2,
-    labelX: pin[0],
-    labelY: pin[1],
-    labelBelow: act === 4 || act === 7 || act === 8,
-    watchX: stop[0],
-    watchY: stop[1],
+    floor: stop.floor,
+    watchX: stop.x,
+    watchY: stop.y,
+    rect: [corner.x, corner.y, corner.x + width * 2, corner.y + height * 2],
+    x: corner.x + width,
+    y: corner.y + height,
+    labelX: marker.x,
+    labelY: marker.y,
   };
 }
 
+const ground = (x, y) => point(x, y, lower);
 export const ZONES = [
-  station(1, "分词与嵌入", "二层东翼", [1091, 361, 1257, 530], [1222, 364], [1055, 479]),
-  station(2, "注意力与 MoE", "二层中翼", [868, 296, 1067, 430], [967, 289], [876, 413]),
-  station(3, "投影与采样", "二层西翼", [721, 179, 868, 337], [796, 172], [653, 326]),
-  station(4, "首词与流式", "一层西梯", [277, 553, 434, 668], [322, 648], [449, 588]),
-  station(5, "分页 KV 块池", "一层中庭", [529, 537, 848, 739], [618, 532], [710, 571]),
-  station(6, "达芬奇 AI Core", "一层东翼", [906, 667, 1065, 802], [975, 663], [875, 659]),
-  station(7, "PD 分离超算", "一层机房", [735, 731, 943, 899], [847, 902], [713, 770]),
-  station(8, "显存塔与 NOC", "一层主控席", [480, 650, 682, 825], [591, 832], [593, 692]),
+  {
+    ...station(1, "分词与嵌入", "二层东翼", deck(195, -165), [621, 121]),
+    // The controls are on the right-hand rack, clear of the hanging vine.
+    controls: point(...project(193, -197, 121)),
+  },
+  station(2, "注意力与 MoE", "二层中翼", deck(46, -166), [518, 90]),
+  station(3, "投影与采样", "二层西翼", deck(-16, -167), [444, 37]),
+  station(4, "首词与流式", "一层西梯", ground(139, 335), [96, 234]),
+  station(5, "分页 KV 块池", "一层中庭", ground(237, 410), [181, 322]),
+  station(6, "达芬奇 AI Core", "一层东翼", ground(289, 424), [350, 361]),
+  station(7, "PD 分离超算", "一层机房", ground(464, 420), [537, 343]),
+  station(8, "显存塔与 NOC", "一层主控席", ground(591, 397), [664, 290]),
 ];
-
-// Optional visits have no chapter or act number. Only the links leave the workshop.
-// Keep the player and teaching data out of the map. A negative signal id
-// selects the small animated surface on the corresponding downstairs device.
-function discovery(id, name, place, signal, stop, rect, pin) {
-  const [left, top, right, bottom] = rect;
-  return {
-    id,
-    name,
-    place,
-    signal,
-    floor: lower,
-    rect,
-    x: (left + right) / 2,
-    y: (top + bottom) / 2,
-    watchX: stop[0],
-    watchY: stop[1],
-    labelX: pin[0],
-    labelY: pin[1],
-  };
-}
 
 export const DISCOVERIES = [
-  discovery("request", "推理基础", "楼梯下 · 请求终端", -1, [418, 464], [445, 311, 633, 456], [538, 296]),
-  discovery("network", "网络通信", "一层北侧 · 配线架", -2, [749, 427], [716, 212, 954, 436], [836, 205]),
-  discovery(
-    "hardware",
-    "显存与带宽",
-    "一层东侧 · 硬件检修台",
-    -3,
-    [984, 505],
-    [1013, 358, 1236, 548],
-    [1127, 348],
-  ),
-  discovery(
-    "benchmark",
-    "性能压测",
-    "一层东侧 · 性能机柜",
-    -4,
-    [1112, 576],
-    [1144, 549, 1293, 698],
-    [1241, 540],
-  ),
+  station("request", "推理基础", "楼梯下 · 请求终端", ground(315, 202), [294, 134], -1),
+  station("network", "网络通信", "一层北侧 · 配线架", ground(376, 247), [397, 144], -2),
+  station("hardware", "显存与带宽", "一层东侧 · 硬件检修台", ground(555, 335), [562, 234], -3),
+  station("benchmark", "性能压测", "一层东侧 · 性能机柜", ground(411, 323), [453, 221], -4),
 ];
 
-const stopOf = (z) => point(z.watchX, z.watchY, z.floor);
-const [a1, a2, a3, a4, a5, a6, a7, a8] = ZONES.map(stopOf);
-const [crt, network, bench, benchmark] = DISCOVERIES.map(stopOf);
-export const SPAWN_POINT = point(1174, 548, upper);
-export const LANDING = point(534, 301, upper);
-export const FOOT = point(336, 573, lower);
-
-const lanes = [];
-const links = new Map();
-function connect(a, b, cost) {
-  if (!links.has(a)) links.set(a, []);
-  links.get(a).push({ to: b, cost });
+export const SPAWN_POINT = deck(68, -168);
+const approach = deck(-84, -168);
+export const LANDING = deck(-84, -148);
+export const FOOT = ground(296, 322);
+const stairLength = 264;
+// A flight, a level 40-unit landing with a rounded right turn, and a
+// shorter flight. Drawing, route planning and key input use the same curve.
+export function stairPoint(s) {
+  if (s <= 0) return LANDING;
+  if (s >= stairLength) return FOOT;
+  let uvz;
+  if (s < 128) uvz = [-84, -148 + s, 96 - s * 0.5];
+  else if (s < 136) uvz = [-84, s - 148, 32];
+  else if (s < 160) {
+    const t = (s - 136) / 24;
+    uvz = [-84 + 12 * t * t, -12 * (1 - t) * (1 - t), 32];
+  } else if (s < 168) uvz = [s - 232, 0, 32];
+  else if (s < 232) uvz = [s - 232, 0, (232 - s) * 0.5];
+  else uvz = [(s - 232) * 0.8125, -(s - 232) * 0.1875, 0];
+  return point(...project(...uvz), stairs);
 }
 
-// A lane covers a whole open patch, not just its centreline. Cut-outs between
-// lanes leave the posts, equipment feet, tree planter and glass unwalkable.
-function lane(radius, ...points) {
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1],
-      b = points[i];
-    const length = distance(a, b);
-    const floor = a.floor === b.floor ? a.floor : stairs;
-    lanes.push({ a, b, radius, floor, length });
-    connect(a, b, length);
-    connect(b, a, length);
+// The projected y coordinate is strictly increasing even through the bend.
+export function stairPosition(hero) {
+  const y = hero.y / 2 - 16;
+  if (y < 228) return Math.max(0, y - 100);
+  if (y < 248) return 128 + 2 * (y - 228);
+  if (y < 312) return 168 + y - 248;
+  return Math.min(stairLength, 232 + 3.2 * (y - 312));
+}
+
+const bends = [0, 128, 136, 140, 144, 148, 152, 156, 160, 168, 232, stairLength];
+function stairRoute(from, to) {
+  const stops = bends.filter((s) => s > Math.min(from, to) && s < Math.max(from, to));
+  if (to < from) stops.reverse();
+  return [...stops, to].map(stairPoint);
+}
+function nearestStair(x, y) {
+  let best,
+    min = Infinity,
+    a = LANDING;
+  for (let i = 1; i < bends.length; i++) {
+    const b = stairPoint(bends[i]),
+      dx = b.x - a.x,
+      dy = b.y - a.y;
+    const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy), 0, 1);
+    const d = (x - a.x - dx * t) ** 2 + (y - a.y - dy * t) ** 2;
+    if (d < min) {
+      min = d;
+      best = bends[i - 1] + t * (bends[i] - bends[i - 1]);
+    }
+    a = b;
   }
-}
-const up = (x, y) => point(x, y, upper);
-const down = (x, y) => point(x, y, lower);
-// Pass in front of the two stools and the pot on the mezzanine.
-lane(10, SPAWN_POINT, up(1132, 543), up(1090, 528), a1, up(1020, 467), a2);
-lane(11, a2, up(731, 356), up(691, 347), a3, up(628, 320), up(581, 300), LANDING);
-lane(17, LANDING, point(511, 331, stairs), point(415, 454, stairs), point(355, 539, stairs), FOOT);
-
-const west = down(381, 578),
-  tree = down(480, 529),
-  atrium = down(553, 575);
-const westDoor = down(463, 481),
-  rear = down(677, 431),
-  aisle = down(707, 495);
-const east = down(877, 578),
-  junction = down(894, 484),
-  eastDoor = down(1023, 605);
-const front = down(682, 735),
-  corner = down(857, 703);
-lane(12, FOOT, west, a4, down(487, 624), down(545, 676), a8, front, a7);
-lane(24, a4, tree, westDoor, crt, down(369, 502), west);
-lane(12, a4, down(508, 589), atrium, down(608, 548), down(646, 538), a5);
-lane(13, a5, down(751, 592), down(795, 613), down(855, 635), a6, corner, down(771, 746), a7);
-lane(23, tree, down(509, 555), atrium);
-
-// The gallery below the stairs has independent depth. A second aisle between
-// each pair of columns leaves room to approach from either side.
-lane(24, westDoor, down(545, 476), down(594, 445), rear, network, junction, bench);
-lane(33, rear, aisle, a5);
-lane(34, network, aisle, down(817, 520), east, junction);
-lane(31, east, down(963, 563), bench, down(1087, 556), eastDoor);
-lane(20, a6, down(906, 621), east);
-lane(17, eastDoor, benchmark, down(1192, 561), down(1294, 605));
-lane(14, a6, down(903, 675), down(912, 704), down(892, 736), corner);
-
-function projection(x, y, r) {
-  const dx = r.b.x - r.a.x,
-    dy = r.b.y - r.a.y;
-  const t = Math.max(0, Math.min(1, ((x - r.a.x) * dx + (y - r.a.y) * dy) / (r.length * r.length)));
-  const px = r.a.x + t * dx,
-    py = r.a.y + t * dy;
-  return { x: px, y: py, t, d2: (x - px) ** 2 + (y - py) ** 2, lane: r };
+  return { s: best, d2: min };
 }
 
-function closest(x, y, floor) {
-  let best;
-  for (const r of lanes) {
-    if (floor && floor !== r.floor) continue;
-    const p = projection(x, y, r);
-    if (!best || p.d2 < best.d2) best = p;
-  }
-  return best;
+// Keep clearance around *feet*, not around the large projected silhouettes
+// of cabinets. The free space under the upper flight is a real walkable aisle.
+const obstacles = [
+  ...Object.values(equipment).map(([u, v, w, d]) => [u - 6, v - 6, u + w + 6, v + d + 6]),
+  ...posts.map(([u, v]) => [u - 10, v - 10, u + 10, v + 10]),
+  [-111, -24, 5, 25],
+  // The stair stringer meets the column at v = -60. Overlap by a pixel
+  // to avoid offering an unreachable slit as a destination.
+  [-110, -61, -61, -17],
+];
+function onDeck(x, y) {
+  const [u, v] = floorUV(x, y, 96);
+  return u >= -94 && u <= 260 && v >= -186 && (v <= -153 || (u >= -94 && u <= -74 && v <= -148));
 }
 
-export function isWalkablePoint(x, y, floor) {
-  for (const r of lanes) {
-    if ((!floor || r.floor === floor) && projection(x, y, r).d2 <= r.radius * r.radius) return true;
-  }
-  return false;
+function inGallery(x, y, open = false) {
+  return x >= 200 && y < Math.min(355, 275 + Math.max(0, x - 273) * 0.4) + (open ? 8 : 0);
 }
-
-function walkTo(x, y, floor) {
-  const p = closest(x, y, floor);
-  if (p.d2 <= p.lane.radius ** 2) return point(x, y, p.lane.floor);
-  return point(Math.round(p.x), Math.round(p.y), p.lane.floor);
+export function belowDeck(hero, open = false) {
+  return hero.floor === lower && inGallery(hero.x / 2, hero.y / 2 - 16, open);
 }
-
-function clearSegment(a, b) {
-  if (a.floor !== b.floor) return false;
-  // Only smooth through the interior of lanes. The two-pixel margin covers
-  // the half-interval between tests, even at an acute corner of a machine.
-  const steps = Math.ceil(distance(a, b) / 4);
-  for (let i = 0; i < steps; i++) {
-    const t = (i + 0.5) / steps,
-      x = a.x + (b.x - a.x) * t,
-      y = a.y + (b.y - a.y) * t;
-    if (!lanes.some((r) => r.floor === a.floor && projection(x, y, r).d2 <= (r.radius - 2) ** 2))
+function openFloor(x, y, main = false) {
+  if (x < 27 || y < 154 || x > 735 || y > 450 || (main && inGallery(x, y))) return false;
+  const [u, v] = floorUV(x, y);
+  if (u < -164 || v < -188) return false;
+  if ((x - 24) ** 2 + ((y - 332) * 1.8) ** 2 < 22 ** 2) return false;
+  for (const bounds of obstacles) {
+    // A tangent leg stays on the padded boundary despite interpolation noise.
+    if (u > bounds[0] + 1e-7 && v > bounds[1] + 1e-7 && u < bounds[2] - 1e-7 && v < bounds[3] - 1e-7)
       return false;
   }
   return true;
 }
+export function isWalkablePoint(x, y, floor) {
+  if (floor === stairs) return nearestStair(x, y).d2 < 28 ** 2;
+  const px = x / 2,
+    py = y / 2 - 16;
+  return (
+    (floor !== lower && onDeck(px, py)) ||
+    (floor !== upper && openFloor(px, py)) ||
+    (!floor && nearestStair(x, y).d2 < 28 ** 2)
+  );
+}
+function floorDestination(x, y) {
+  if (openFloor(x, y)) return ground(x, y);
+  for (let r = 2; r <= 80; r += 2) {
+    for (let i = 0; i < 24; i++) {
+      const a = x + r * Math.cos((i * Math.PI) / 12),
+        b = y + r * Math.sin((i * Math.PI) / 12);
+      if (openFloor(a, b)) return ground(a, b);
+    }
+  }
+}
+// Intersect the whole segment with each footprint in floor coordinates.
+// Sampling only at the grid vertices can clip even a one-pixel corner.
+function clearLine(a, b, main) {
+  if (!openFloor(b.x, b.y, main)) return false;
+  const [u, v] = floorUV(a.x, a.y),
+    dx = b.x - a.x,
+    dy = b.y - a.y;
+  const du = dy + 0.5 * dx,
+    dv = dy - 0.5 * dx;
+  for (const [left, back, right, front] of obstacles) {
+    if (
+      Math.max(u, u + du) <= left ||
+      Math.min(u, u + du) >= right ||
+      Math.max(v, v + dv) <= back ||
+      Math.min(v, v + dv) >= front
+    )
+      continue;
+    const enterU = du ? ((du > 0 ? left : right) - u) / du : 0;
+    const exitU = du ? ((du > 0 ? right : left) - u) / du : 1;
+    const enterV = dv ? ((dv > 0 ? back : front) - v) / dv : 0;
+    const exitV = dv ? ((dv > 0 ? front : back) - v) / dv : 1;
+    if (Math.max(0, enterU, enterV) < Math.min(1, exitU, exitV)) return false;
+  }
+  if (Math.min(a.x, b.x) < 46) {
+    const lengthSq = dx * dx + dy * dy * 3.24;
+    const t = lengthSq ? clamp(((24 - a.x) * dx + (332 - a.y) * dy * 3.24) / lengthSq, 0, 1) : 0;
+    if ((a.x + t * dx - 24) ** 2 + ((a.y + t * dy - 332) * 1.8) ** 2 < 22 ** 2) return false;
+  }
+  if (main && dx)
+    for (const x of [200, 273, 473]) {
+      const t = (x - a.x) / dx;
+      if (t > 0 && t < 1 && inGallery(x, a.y + dy * t)) return false;
+    }
+  return true;
+}
 
-// Attach either end of a trip to the lane it occupies, then remove only
-// visible same-floor bends. Crossing the stair always keeps both landings.
+// A* is evaluated only for blocked click routes. Line-of-sight smoothing
+// removes grid jitter. Main-line trips never open or fetch the rear gallery.
+function floorRoute(start, end, main = !belowDeck(start) && !belowDeck(end)) {
+  const a = local(start),
+    b = local(end);
+  if (clearLine(a, b, main)) return [end];
+  const spacing = 6,
+    heap = [],
+    cost = new Map(),
+    settled = new Set();
+  function add(x, y, prev, length) {
+    const key = x + 1024 * y;
+    if ((cost.get(key) ?? Infinity) <= length) return;
+    const next = { x, y, key, prev, length, rank: length + Math.hypot(b.x - x, b.y - y) };
+    if (!clearLine(prev || a, next, main)) return;
+    cost.set(key, length);
+    let i = heap.length;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heap[parent].rank <= next.rank) break;
+      heap[i] = heap[parent];
+      i = parent;
+    }
+    heap[i] = next;
+  }
+  function pop() {
+    const best = heap[0],
+      last = heap.pop();
+    if (heap.length) {
+      let i = 0;
+      while (2 * i + 1 < heap.length) {
+        let j = 2 * i + 1;
+        if (j + 1 < heap.length && heap[j + 1].rank < heap[j].rank) j++;
+        if (last.rank <= heap[j].rank) break;
+        heap[i] = heap[j];
+        i = j;
+      }
+      heap[i] = last;
+    }
+    return best;
+  }
+  const sx = Math.round(a.x / spacing) * spacing,
+    sy = Math.round(a.y / spacing) * spacing;
+  for (let x = sx - spacing; x <= sx + spacing; x += spacing)
+    for (let y = sy - spacing; y <= sy + spacing; y += spacing) {
+      add(x, y, null, Math.hypot(a.x - x, a.y - y));
+    }
+  while (heap.length) {
+    const p = pop();
+    if (settled.has(p.key)) continue;
+    settled.add(p.key);
+    if (distance(p, b) < 2 * spacing && clearLine(p, b, main)) {
+      const chain = [b];
+      for (let node = p; node; node = node.prev) chain.push(node);
+      chain.push(a);
+      chain.reverse();
+      const path = [];
+      for (let i = 0; i < chain.length - 1; ) {
+        let k = chain.length - 1;
+        while (k > i + 1 && !clearLine(chain[i], chain[k], main)) k--;
+        path.push(ground(chain[k].x, chain[k].y));
+        i = k;
+      }
+      return path;
+    }
+    for (let dx = -spacing; dx <= spacing; dx += spacing)
+      for (let dy = -spacing; dy <= spacing; dy += spacing) {
+        const x = p.x + dx,
+          y = p.y + dy;
+        if (settled.has(x + 1024 * y) || !openFloor(x, y, main)) continue;
+        add(x, y, p, p.length + Math.hypot(dx, dy));
+      }
+  }
+  // The aisle boundary is a loading preference, never a physical wall.
+  // A free walk behind the last cabinet can only leave via that aisle.
+  return main ? floorRoute(start, end, false) : [];
+}
+
+function deckRoute(a, b) {
+  const left = a.x / 2,
+    right = b.x / 2;
+  const [u, v] = floorUV(left, a.y / 2 - 16, 96),
+    [u2, v2] = floorUV(right, b.y / 2 - 16, 96);
+  if ((v > -153 && u2 > -74) || (v2 > -153 && u > -74)) return [approach, b];
+  return [b];
+}
+
 export function findPath(sx, sy, ex, ey, fromFloor, toFloor) {
-  const start = walkTo(sx, sy, fromFloor);
-  const end = walkTo(ex, ey, toFloor);
-  if (clearSegment(start, end)) return [end];
-  const first = closest(sx, sy, start.floor).lane;
-  const last = closest(end.x, end.y, end.floor).lane;
-  const remaining = new Set(links.keys());
-  const cost = new Map([
-    [first.a, distance(start, first.a)],
-    [first.b, distance(start, first.b)],
-  ]);
-  const previous = new Map();
-  while (remaining.size) {
-    let best,
-      min = Infinity;
-    for (const n of remaining) {
-      const d = cost.get(n);
-      if (d < min) {
-        min = d;
-        best = n;
-      }
-    }
-    if (!best) return [];
-    remaining.delete(best);
-    for (const edge of links.get(best)) {
-      const next = min + edge.cost;
-      if (next < (cost.get(edge.to) ?? Infinity)) {
-        cost.set(edge.to, next);
-        previous.set(edge.to, best);
-      }
-    }
+  fromFloor ??= isWalkablePoint(sx, sy, upper) ? upper : lower;
+  toFloor ??= isWalkablePoint(ex, ey, upper) ? upper : lower;
+  const a = { x: sx, y: sy, floor: fromFloor },
+    b = { x: ex, y: ey, floor: toFloor };
+  if (fromFloor === toFloor) {
+    if (fromFloor === lower) return floorRoute(a, b);
+    if (fromFloor === upper) return deckRoute(a, b);
+    return stairRoute(stairPosition(a), stairPosition(b));
   }
-  const total = (n) => cost.get(n) + distance(n, end);
-  const path = [end];
-  for (let node = total(last.a) < total(last.b) ? last.a : last.b; node; node = previous.get(node)) {
-    if (distance(node, path[0]) > 0.01 || node.floor !== path[0].floor) path.unshift(node);
+  const path = [];
+  if (fromFloor === upper) path.push(...deckRoute(a, LANDING));
+  if (fromFloor === lower) {
+    const toFoot = floorRoute(a, FOOT);
+    if (!toFoot.length) return [];
+    path.push(...toFoot);
   }
-  path.unshift(start);
-  for (let i = 1; i < path.length - 1; ) {
-    if (clearSegment(path[i - 1], path[i + 1])) path.splice(i, 1);
-    else i++;
+  const pos = (p) => (p.floor === upper ? 0 : p.floor === lower ? stairLength : stairPosition(p));
+  path.push(...stairRoute(pos(a), pos(b)));
+  if (toFloor === upper) path.push(...deckRoute(LANDING, b));
+  if (toFloor === lower) {
+    const away = floorRoute(FOOT, b);
+    if (!away.length) return [];
+    path.push(...away);
   }
-  path.shift();
-  if (path.length > 1 && distance(path[0], start) < 0.01) path.shift();
   return path;
 }
-
-// Stair transitions are possible only at the actual ends. The floor is never
-// recomputed from a projected position while crossing under a stair tread.
+function towards(a, b, amount) {
+  const d = distance(a, b);
+  if (d <= amount) return b;
+  return { x: a.x + ((b.x - a.x) * amount) / d, y: a.y + ((b.y - a.y) * amount) / d, floor: a.floor };
+}
+export function atFoot(p) {
+  return p.floor === lower && Math.abs(p.x - FOOT.x) < 44 && Math.abs(p.y - FOOT.y) < 28;
+}
+// Hold down to descend both flights. Walking north at their foot always goes
+// underneath. Only a deliberate left turn at the landing starts a climb.
 export function move(hero, dx, dy) {
-  const { x, y, floor } = hero;
-  const next = point(x + dx, y + dy, floor);
-  const landing = floor === lower ? FOOT : LANDING;
-  const climbing = floor === lower ? dy < 0 && dx >= 0 : dy > 0 && dx <= 0;
-  if (floor !== stairs && distance(hero, landing) < 12 && climbing) {
-    const offset = floor === lower ? 1 : -1;
-    return point(landing.x + offset, landing.y - offset, stairs);
+  const { x, y } = local(hero),
+    amount = Math.hypot(dx, dy);
+  if (!amount) return hero;
+  if (hero.floor === stairs) {
+    const s = stairPosition(hero);
+    const stride = s < 128 || (s >= 168 && s < 232) ? 0.36 : 0.52;
+    return stairPoint(s + Math.sign(dy || dx) * stride * amount);
   }
-  if (floor === stairs) {
-    const ux = FOOT.x - LANDING.x,
-      uy = FOOT.y - LANDING.y;
-    const t = ((next.x - LANDING.x) * ux + (next.y - LANDING.y) * uy) / (ux * ux + uy * uy);
-    if (t <= 0) return LANDING;
-    if (t >= 1) return FOOT;
-    return point(LANDING.x + t * ux, LANDING.y + t * uy, stairs);
+  if (hero.floor === upper) {
+    const [u, v] = floorUV(x, y, 96);
+    if (dy > 0 && dx <= 0 && u <= -78) {
+      const q = towards(hero, LANDING, amount);
+      return q === LANDING ? stairPoint(0.01) : q;
+    }
+    if (v > -153) {
+      return towards(hero, approach, amount);
+    }
+    if (dy < 0 && !dx && u <= -78) return deck(u, Math.max(-186, v - amount * 0.45));
+    return deck(
+      clamp(u + Math.sign(dx || -dy) * amount * 0.45, -84, 260),
+      v + clamp(-168 - v, -amount * 0.32, amount * 0.32),
+    );
   }
-  if (isWalkablePoint(next.x, next.y, floor)) return next;
-  // Slide parallel to the boundary rather than getting caught on a corner.
-  const p = closest(next.x, next.y, floor);
-  const f = Math.min(1, p.lane.radius / Math.sqrt(p.d2));
-  return point(p.x + (next.x - p.x) * f, p.y + (next.y - p.y) * f, floor);
+  if (atFoot(hero) && dx < 0 && !dy) {
+    const q = towards(hero, FOOT, amount);
+    return q === FOOT ? stairPoint(stairLength - 0.01) : q;
+  }
+  if (dy < 0 && !dx && y <= 217 && y >= 201 && x >= 291 && x <= 322) {
+    const desk = DISCOVERIES[0],
+      goal = ground(desk.watchX * 0.5, desk.watchY * 0.5 - 16);
+    if (clearLine({ x, y }, local(goal))) return towards(hero, goal, amount);
+  }
+  const vx = dx * 0.5,
+    vy = dy * 0.5;
+  if (openFloor(x + vx, y + vy)) return ground(x + vx, y + vy);
+  // Slide along the isometric edge when a straight key meets a corner.
+  const slides =
+    dx && dy
+      ? [
+          [vx, 0],
+          [0, vy],
+        ]
+      : dx
+        ? [
+            [vx * 0.7, Math.abs(vx) * 0.45],
+            [vx * 0.7, -Math.abs(vx) * 0.45],
+          ]
+        : [
+            [Math.abs(vy) * 0.9, vy * 0.4],
+            [-Math.abs(vy) * 0.9, vy * 0.4],
+          ];
+  for (const [mx, my] of slides) if (openFloor(x + mx, y + my)) return ground(x + mx, y + my);
+  return hero;
 }
-
-export function belowDeck(hero, open) {
-  if (hero.floor !== lower) return false;
-  const edge = Math.max(530 - (hero.x - 455) * 0.32, hero.x * 0.415 + 193);
-  return hero.y < edge + (open ? 15 : 0);
-}
-
 function getNearestZone(x, y, floor) {
   let zone,
     d = Infinity;
@@ -283,33 +398,44 @@ function getNearestZone(x, y, floor) {
   return zone;
 }
 
+const allDevices = [...ZONES, ...DISCOVERIES];
+const downstairs = [...DISCOVERIES, ...ZONES.slice(3)];
 function targetAt(x, y, inside) {
-  const candidates = inside ? [...DISCOVERIES, ...ZONES.slice(3)] : ZONES;
-  const atFeet = candidates.find((z) => Math.hypot(x - z.watchX, y - z.watchY) < 23);
-  if (atFeet) return atFeet;
+  const candidates = inside ? downstairs : allDevices;
   for (const z of candidates) {
     const [l, t, r, b] = z.rect;
     if (x < l || x > r || y < t || y > b) continue;
-    if (z.act === 5 && (y > x * 0.36 + 455 || y < x * 0.38 + 275)) continue;
-    if (z.act === 6 && x < 951 && y > 757) continue;
-    if (z.act === 8 && x > 536 && y < 701) continue;
+    if (z.floor === lower) {
+      // The front of a downstairs machine is clickable in the full view.
+      // Leave the overhanging deck, steps and their railings to navigation.
+      if (!inside && z.id) {
+        const px = x * 0.5,
+          py = y * 0.5 - 16;
+        if (px > 305 && py <= px * 0.5 - 49) continue;
+        if (z.id === "request" && px + py < 469) continue;
+      }
+      const [u, v, w, d] = equipment[z.act ?? z.id];
+      const [a, c] = floorUV(x / 2, y / 2 - 16);
+      if (a > u + w + 1 || c > v + d + 1 || y < t + Math.abs(x - z.x) * 0.32) continue;
+    }
+    if (z.act === 3 && x < 850 && y > 240) continue;
     return z;
   }
 }
-
-// Use the visible layer when clicking a floor. The back aisle is hidden by
-// the mezzanine in overview; walking in from the west reveals it naturally.
-function destination(x, y, inside) {
-  if (inside) return walkTo(x, y, lower);
-  const stair = closest(x, y, stairs);
-  if (stair.d2 < 28 ** 2) return walkTo(x, y, stairs);
-  const deck = closest(x, y, upper);
-  if (deck.d2 < 75 ** 2) return walkTo(x, y, upper);
-  return walkTo(x, y, lower);
+// An explicit click on the steps finishes the trip to the other landing.
+// In the cutaway the opening leads to the floor beneath the same projection.
+function destination(x, y, inside, hero) {
+  const near = nearestStair(x, y);
+  if (near.d2 < 34 ** 2 && (!inside || near.s > 128)) {
+    return hero.floor === lower || (hero.floor === stairs && near.s < stairPosition(hero)) ? approach : FOOT;
+  }
+  const a = x / 2,
+    b = y / 2 - 16;
+  if (!inside && onDeck(a, b)) return point(a, b, upper);
+  return floorDestination(a, b);
 }
-
 function miniScale(w, h) {
-  const s = Math.min((w - 12) / 1270, (h - 10) / 998);
+  const s = Math.min((w - 12) / 1536, (h - 10) / 1024);
   return { s, x: w / 2 - 768 * s, y: h / 2 - 512 * s };
 }
 
@@ -322,7 +448,7 @@ function drawMinimap(ctx, w, h, hero, active, inside, style, room) {
   ctx.scale(tr.s, tr.s);
   ctx.fillStyle = style.backdrop;
   ctx.fillRect(-tr.x / tr.s, -tr.y / tr.s, w / tr.s, h / tr.s);
-  ctx.drawImage(room, 0, 0);
+  ctx.drawImage(room, 0, 0, 1536, 1024);
   function dot(x, y, r, color, stroke) {
     ctx.beginPath();
     ctx.arc(x, y, r / tr.s, 0, Math.PI * 2);
@@ -356,6 +482,9 @@ export function registerCampusMap(PJ) {
     isWalkablePoint,
     move,
     belowDeck,
+    atFoot,
+    stairPoint,
+    stairPosition,
     getZoneByAct: (act) => ZONES[act - 1],
     getNearestZone,
     targetAt,

@@ -74,7 +74,7 @@ function JourneyViewport({ onRetry }: { onRetry: () => void }) {
     const initialTheme = getTheme();
     // Start both first-frame images with the lazy player, before it creates the sprite.
     preload(initialTheme === "basalt" ? basalt : porcelain, { as: "image", fetchPriority: "high" });
-    preload(`${import.meta.env.BASE_URL}experiences/pixel-journey/jensen_iso8_sheet.png`, { as: "image" });
+    preload(`${import.meta.env.BASE_URL}experiences/pixel-journey/technician.png`, { as: "image" });
 
     import("../../../experiences/pixel-journey/index.js")
       .then((mod) => {

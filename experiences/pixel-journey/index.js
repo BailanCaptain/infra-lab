@@ -1,3 +1,5 @@
+import { day, night } from "./modules/cinema-art.js";
+import { workshopAudio } from "./modules/workshop-audio.js";
 import workshopCss from "./workshop.css?raw";
 import { createWorkshop } from "./modules/workshop-art.js";
 import { mountMarkers } from "./modules/workshop-guide.js";
@@ -32,7 +34,7 @@ export function mountPixelJourney(host, options) {
 
     <section class="stage-card" aria-label="硅基算力工坊">
       <div class="stage-viewport" id="stageViewport">
-        <canvas id="worldCanvas" aria-label="可漫步的双层工坊"></canvas>
+        <div id="worldCanvas" role="img" aria-label="可漫步的双层工坊"></div>
         <div class="floor">${icon("pin")}<span id="floorName"></span></div>
         <div class="view-modes" role="group" aria-label="工坊视角">
           <button type="button" id="overviewBtn" aria-pressed="true">${icon("layers")}全览</button>
@@ -45,6 +47,7 @@ export function mountPixelJourney(host, options) {
             <summary>${icon("map")}小地图</summary>
             <canvas id="minimapCanvas" aria-label="点击小地图寻路"></canvas>
           </details>
+          <button type="button" id="workshopSound"></button>
         </div>
         <footer class="stage-footer">
           ${icon("mouse")}<span id="strollPromptText"></span>
@@ -54,12 +57,15 @@ export function mountPixelJourney(host, options) {
 
       <section class="workbench" aria-hidden="true" inert aria-label="工位近景">
         <div class="monitor">
-          <div class="bezel" aria-hidden="true"></div>
+          <div class="bezel" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+          </div>
           <section class="station-theater-dock" id="stationTheaterDock" aria-label="工位推演屏" aria-hidden="true">
             <div class="cinema-topbar">
               <div>
                 <select id="cinemaAct" aria-label="切换工位"></select>
                 <h2 id="cinemaActName"></h2>
+                <span id="sampleBadge" hidden>教学样本</span>
               </div>
               <div id="cinemaPhaseGroup" role="group" aria-label="推演步骤"></div>
             </div>
@@ -167,98 +173,33 @@ export function mountPixelJourney(host, options) {
         loadingLessons = false;
         state.pendingDiscovery = null;
         state.lessonError = true;
+        syncHeaderAndNav();
         wake();
       });
   }
 
-  var PALETTES = {
-    porcelain: {
-      canvas: "#f7f6f2",
-      surface: "rgba(252, 251, 249, 0.94)",
-      elevated: "#ffffff",
-      sunken: "#efece6",
-      ink: "#111315",
-      ink2: "#2c3137",
-      muted: "#4e555e",
-      faint: "#848c96",
-      line: "#e2e0da",
-      lineStrong: "#cbc6bc",
-      token: "#0b877d",
-      tokenSoft: "#e6f5f3",
-      weight: "#c07a10",
-      weightSoft: "#fdf4e3",
-      kv: "#3658d8",
-      kvSoft: "#ebeef9",
-      comm: "#8f3ab8",
-      commSoft: "#f5ecfa",
-      accent: "#e04f26",
-      accentSoft: "#fcece7",
-    },
-    basalt: {
-      canvas: "#0f1117",
-      surface: "rgba(22, 26, 35, 0.94)",
-      elevated: "#1c212c",
-      sunken: "#0b0d11",
-      ink: "#e6e8ec",
-      ink2: "#c5ccd6",
-      muted: "#939ca9",
-      faint: "#646e7c",
-      line: "#273040",
-      lineStrong: "#374357",
-      token: "#38d6c4",
-      tokenSoft: "#102b29",
-      weight: "#f0b24a",
-      weightSoft: "#2d2312",
-      kv: "#7293ff",
-      kvSoft: "#161e38",
-      comm: "#cc7aff",
-      commSoft: "#2a1836",
-      accent: "#ff6842",
-      accentSoft: "#311a14",
-    },
-  };
-
-  // Read the shared screen colors once per theme change, never in the render loop.
-  var screenPalette;
+  let screenPalette;
   function getScreenPalette(theme) {
-    var style = getComputedStyle(host);
-    var baseColors = PALETTES[theme];
-    var background = style.getPropertyValue("--workshop-screen").trim() || baseColors.elevated;
-    return {
-      ...baseColors,
-      canvas: background,
-      elevated: background,
-      ink: style.getPropertyValue("--workshop-ink").trim() || baseColors.ink,
-      token: style.getPropertyValue("--workshop-active").trim() || baseColors.token,
-      ...(theme === "basalt"
-        ? { surface: "#0e1e2e", sunken: "#08111c", muted: "#bdcbdb", lineStrong: "#53687f" }
-        : { surface: "#fffefa", sunken: "#f3eee4", lineStrong: "#aaa697" }),
-    };
+    const p = theme === "basalt" ? night : day;
+    const style = getComputedStyle(host);
+    const read = (name, fallback) => style.getPropertyValue("--workshop-" + name).trim() || fallback;
+    const paper = read("screen", p.elevated);
+    return { ...p, canvas: paper, elevated: paper, ink: read("ink", p.ink), token: read("active", p.token) };
   }
 
-  var HERO_SKIN = {
-    id: "jensen",
-    label: "皮衣黄",
-    src: assetBase + "jensen_iso8_sheet.png",
-    cell: 96,
-    drawSize: 90,
-    footY: 80,
-    cols: 4,
-  };
-
-  var heroImg = new Image();
-  heroImg.src = HERO_SKIN.src;
+  const heroImg = new Image();
+  heroImg.src = assetBase + "technician.png";
 
   var spawn = CampusMap.SPAWN_POINT;
 
   var state = {
     theme: initialTheme,
-    viewMode: "overview", // "overview" 全景全览（铺满全屏零裁切感） | "follow" 近景跟随（1.28x 放大平滑跟踪皮衣黄）
+    viewMode: "overview",
     hero: {
       x: spawn.x,
       y: spawn.y,
       floor: spawn.floor,
-      dirRow: 7, // SW 面向二层东翼工位方向
+      dirRow: 3,
       moving: false,
       walkAnim: 0,
     },
@@ -285,8 +226,7 @@ export function mountPixelJourney(host, options) {
     activeAct: 1,
     cinemaOpen: false,
     dismissedAct: null, // 玩家在某工位手动关闭剧场后防原地重复弹出
-    dwellAct: null,
-    dwellTimer: 0,
+    landed: "",
     nearbyPromptAct: null,
     selectedStopId: null,
     experimentAlt: false,
@@ -325,6 +265,8 @@ export function mountPixelJourney(host, options) {
   var minimapCtx = minimapCanvas ? minimapCanvas.getContext("2d") : null;
 
   var skyCanvas = shadow.getElementById("skyCinemaCanvas");
+  // Paint the film's opaque paper in drawCinema. Marking this whole layer
+  // opaque can leave one-pixel seams across the room at fractional bounds.
   var skyCtx = skyCanvas.getContext("2d");
 
   var actNavRailEl = shadow.getElementById("actNavRail");
@@ -334,7 +276,7 @@ export function mountPixelJourney(host, options) {
   var chaptersBtn = shadow.getElementById("chaptersBtn");
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   var revealAt = 0;
-  var pullBackAt = 0;
+  let cameraMove = null;
   var viewModeBtn = shadow.getElementById("viewModeBtn");
   var overviewBtn = shadow.getElementById("overviewBtn");
 
@@ -388,20 +330,24 @@ export function mountPixelJourney(host, options) {
     state.hoverAct = act;
     wake();
   }
-  const directory = mountDirectory(journeyShellEl, Spine40, PJ.CampusProps, selectChapter, hover);
+  const directory = mountDirectory(journeyShellEl, Spine40, {
+    onSelect: selectChapter,
+    onHover: hover,
+    topics: CampusMap.DISCOVERIES,
+    onExplore: visitDiscovery,
+  });
   const guide = mountMarkers(journeyShellEl, CampusMap, {
     visit: navigateToAct,
     explore: visitDiscovery,
     leave: goUpstairs,
     hover,
   });
+  const sound = workshopAudio(shadow.getElementById("workshopSound"), icon);
   const workshop = createWorkshop({
     shell: journeyShellEl,
-    canvas: worldCanvas,
+    viewport: worldCanvas,
     props: PJ.CampusProps,
-    directory,
     heroImage: heroImg,
-    paintActor: drawHeroSprite,
     wake,
     ready: opts.onReady,
   });
@@ -409,33 +355,41 @@ export function mountPixelJourney(host, options) {
   function computeIdealCamera() {
     const { cam, hero } = state;
     const { w, h } = cam;
-    const fit = Math.min((w * 0.94) / 1270, (h * 0.95) / 998);
-    let scale = fit;
-    let ox = w * 0.5 - 768 * scale,
-      oy = h * 0.5 - 512 * scale;
+    const fit = Math.min(w / 1490, h / 952);
+    let scale = fit,
+      cx = 754,
+      cy = 490,
+      anchorX = 0.5,
+      anchorY = 0.5;
     if (state.cinemaOpen) {
-      // Keep the player AND machine in the strip below the original lesson.
       const z = state.discovery || CampusMap.getZoneByAct(state.activeAct);
       const [left, top, right, bottom] = z.rect;
-      const y0 = Math.min(top, hero.y - 71);
-      const y1 = Math.max(bottom, hero.y + 6);
+      const y0 = Math.min(top, hero.y - 106),
+        y1 = Math.max(bottom, hero.y + 10);
       const width = Math.max(right, hero.x + 28) - Math.min(left, hero.x - 28);
-      scale = Math.min((h * 0.34) / (y1 - y0), (w * 0.52) / width, h / 553);
-      const centreX = (hero.x + z.x) * 0.5;
-      const focus = 0.5 + Math.max(-0.15, Math.min(0.15, (centreX - 768) * 0.00024));
-      ox = w * focus - centreX * scale;
-      oy = h * 0.8 - (y0 + y1) * 0.5 * scale;
+      scale = Math.min((h * 0.33) / (y1 - y0), (w * 0.52) / width, h / 534);
+      cx = (hero.x + z.x) * 0.5;
+      cy = (y0 + y1) * 0.5;
+      anchorX = 0.5 + Math.max(-0.14, Math.min(0.14, (cx - 768) * 0.00021));
+      anchorY = 0.805;
     } else if (state.viewMode === "follow") {
-      scale = fit * 1.76;
-      ox = Math.min(w * 0.14 - 140 * scale, Math.max(w * 0.86 - 1406 * scale, w * 0.5 - hero.x * scale));
-      oy = Math.min(h * 0.16, Math.max(h * 0.84 - 1007 * scale, h * 0.57 - hero.y * scale));
+      scale = fit * 1.58;
+      cx = hero.x;
+      cy = hero.y;
+      anchorY = 0.57;
     }
+    // Keep the coastline and foreground in frame at either sidebar width.
+    scale = Math.max(scale, w / 1948, h / 1804);
+    const ox = Math.min(190 * scale, Math.max(w - 1758 * scale, w * anchorX - cx * scale));
+    const oy = Math.min(638 * scale, Math.max(h - 1166 * scale, h * anchorY - cy * scale));
     cam.targetScale = scale;
     cam.targetOffsetX = ox;
     cam.targetOffsetY = oy;
   }
 
   function snapCameraImmediate() {
+    cameraMove = null;
+    journeyShellEl.classList.remove("returning");
     computeIdealCamera();
     state.cam.scale = state.cam.targetScale;
     state.cam.offsetX = state.cam.targetOffsetX;
@@ -451,16 +405,9 @@ export function mountPixelJourney(host, options) {
 
   function resizeCanvases() {
     directory.revealCurrent();
-    // 严格遵循 docs/DESIGN.md 性能规范：主画布 DPR <= 1.25，兼顾清晰度与极致流畅度
-    var rawDpr = window.devicePixelRatio || 1;
-    var worldDpr = Math.min(1.25, rawDpr);
-
-    var rect = (stageViewportEl || journeyShellEl).getBoundingClientRect();
+    const rect = stageViewportEl.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      const width = Math.round(rect.width * worldDpr);
-      const height = Math.round(rect.height * worldDpr);
-      if (worldCanvas.width !== width) worldCanvas.width = width;
-      if (worldCanvas.height !== height) worldCanvas.height = height;
+      guide.resize(rect);
       state.cam.w = rect.width;
       state.cam.h = rect.height;
       state.cam.labelScale = Math.min(1.5, Math.max(1, rect.width / 1440));
@@ -543,13 +490,16 @@ export function mountPixelJourney(host, options) {
   }
 
   function syncHeaderAndNav() {
+    const topic = state.discovery || state.pendingDiscovery;
+    directory.setTopic(topic);
+    const highlighted = state.cinemaOpen ? state.activeAct : state.pendingActArrival || directory.currentAct;
     var visitedCount = state.visitedActs.size;
     progressPillEl.textContent = visitedCount ? visitedCount + " / 8 幕" : "路线";
     progressPillEl.title = "已到访 " + visitedCount + " 个工位";
 
     for (let i = 0; i < navBtnElements.length; i++) {
       const item = navBtnElements[i];
-      item.el.classList.toggle("active", item.act === (state.pendingActArrival || state.activeAct));
+      item.el.classList.toggle("active", !topic && item.act === highlighted);
       item.el.classList.toggle("visited", state.visitedActs.has(item.act));
     }
 
@@ -572,6 +522,7 @@ export function mountPixelJourney(host, options) {
     lastPhaseDomKey = "";
     lastTimeTick10 = -1;
     actSelect.value = state.discovery?.id || String(state.activeAct);
+    shadow.getElementById("sampleBadge").hidden = state.discovery?.id !== "benchmark";
     cinemaActNameEl.textContent = state.discovery ? skyMod.title : actData.actTitle.split(" · ").at(-1);
     skyCanvas.setAttribute("aria-label", cinemaActNameEl.textContent);
     cinemaExpBtn.querySelector("span").textContent = state.discovery ? skyMod.compare : "对比";
@@ -674,11 +625,12 @@ export function mountPixelJourney(host, options) {
       phaseBtns[bi].setAttribute("aria-pressed", String(bi === phaseIdx));
     }
     const curPh = skyMod.phases[phaseIdx];
-    const alt = state.experimentAlt && state.discovery;
-    subTextEl.textContent = (alt && curPh.alternate) || curPh.caption;
+    subTextEl.textContent = (state.experimentAlt && curPh.alternate) || curPh.caption;
     shadow.getElementById("phaseTitle").textContent = curPh.title;
-    shadow.getElementById("phaseDetail").textContent = curPh.subtitle;
+    shadow.getElementById("phaseDetail").textContent =
+      (state.experimentAlt && curPh.alternateDetail) || curPh.subtitle;
     if (state.discovery) {
+      directory.showStep(skyMod.phases, phaseIdx);
       if (!chapters.hidden) skyMod.detail(lessonDetails, phaseIdx, state.experimentAlt);
       skyCanvas.setAttribute("aria-label", curPh.title + " " + subTextEl.textContent);
       return;
@@ -722,6 +674,7 @@ export function mountPixelJourney(host, options) {
   function setPaused(paused) {
     invalidateFilm();
     state.cinemaPaused = paused;
+    sound.pause(state.tabHidden || (paused && state.cinemaOpen));
     cinemaPauseBtn.title = paused ? "播放" : "暂停";
     cinemaPauseBtn.setAttribute("aria-label", cinemaPauseBtn.title);
     workbench.classList.toggle("paused", paused);
@@ -777,14 +730,16 @@ export function mountPixelJourney(host, options) {
     state.pendingDiscovery = null;
     miniDirty = true;
     if (!state.cinemaOpen) {
+      workshop.interact();
       returnFocus = shadow.activeElement;
-      revealAt = performance.now() + (reduceMotion.matches ? 0 : 800);
+      revealAt = moveCamera(0, 650);
     }
     state.cinemaOpen = true;
     state.dismissedAct = null;
     setPaused(false);
     computeIdealCamera();
-    updateDirectionFromDelta(zone.x - state.hero.x, zone.y - state.hero.y);
+    const controls = zone.controls ?? zone;
+    updateDirectionFromDelta(controls.x - state.hero.x, controls.y - state.hero.y);
     const deviceX = state.cam.targetOffsetX + zone.x * state.cam.targetScale;
     const monitor = workbench.querySelector(".monitor");
     workbench.style.setProperty(
@@ -823,8 +778,11 @@ export function mountPixelJourney(host, options) {
   function closeStationTheater(rememberDismiss) {
     if (!state.cinemaOpen) return;
     state.cinemaOpen = false;
+    sound.pause(state.tabHidden);
     wake();
-    pullBackAt = performance.now() + (reduceMotion.matches ? 0 : 180);
+    // Match the workbench's visibility delay. Finish the shutter before
+    // moving the full room, so the two large layers never animate together.
+    moveCamera(190, 530);
     state.scrubbing = false;
     state.dismissedAct = rememberDismiss ? state.discovery?.id || state.activeAct : null;
     if (state.discovery) {
@@ -846,19 +804,22 @@ export function mountPixelJourney(host, options) {
   }
 
   function cancelArrival() {
-    state.pendingDiscovery = null;
+    if (state.pendingDiscovery) {
+      state.pendingDiscovery = null;
+      syncHeaderAndNav();
+    }
     state.lessonError = false;
     wake();
     if (state.pendingActArrival) {
       state.pendingActArrival = null;
       state.pendingStop = null;
-      syncHeaderAndNav();
       const act = Spine40.getActByNumber(state.activeAct);
       directory.select(
         act.act,
         act.stops.find((stop) => stop.id === state.selectedStopId) || act.stops[0],
         true,
       );
+      syncHeaderAndNav();
     }
   }
 
@@ -896,6 +857,7 @@ export function mountPixelJourney(host, options) {
     clearKeys();
     const hero = state.hero;
     state.waypoints = CampusMap.findPath(hero.x, hero.y, x, y, hero.floor, floor);
+    if (!state.waypoints.length) cancelArrival();
     wake();
   }
 
@@ -907,11 +869,16 @@ export function mountPixelJourney(host, options) {
   }
 
   function visitDiscovery(item) {
+    if (state.discovery === item || state.pendingDiscovery === item) return;
     closeStationTheater(true);
-    cancelArrival();
+    // Keep the chosen chapter even if the visitor turns off before reaching it.
+    state.pendingActArrival = null;
+    state.pendingStop = null;
+    state.lessonError = false;
     guide.menu.open = false;
     workshop.prepareLower();
     state.pendingDiscovery = item;
+    syncHeaderAndNav();
     loadLessons();
     walkTo(item.watchX, item.watchY, item.floor);
     updateStrollPrompt("前往" + item.place + "…");
@@ -1021,12 +988,15 @@ export function mountPixelJourney(host, options) {
     if (!state.scrubbing) return;
     seekFromPointerEvent(e);
   });
-  cinemaScrubberEl.addEventListener("pointerup", function () {
+  function finishScrub() {
+    if (!state.scrubbing) return;
     state.scrubbing = false;
-  });
-  cinemaScrubberEl.addEventListener("pointercancel", function () {
-    state.scrubbing = false;
-  });
+    // Holding still lets tick go idle after it paints the requested frame.
+    if (state.cinemaOpen && !state.cinemaPaused) wake();
+  }
+  cinemaScrubberEl.addEventListener("pointerup", finishScrub);
+  cinemaScrubberEl.addEventListener("pointercancel", finishScrub);
+  cinemaScrubberEl.addEventListener("lostpointercapture", finishScrub);
 
   cinemaExpBtn.addEventListener("click", function () {
     state.experimentAlt = !state.experimentAlt;
@@ -1038,6 +1008,7 @@ export function mountPixelJourney(host, options) {
   });
 
   function setView(mode) {
+    if (state.viewMode !== mode) moveCamera(0, 480);
     state.viewMode = mode;
     journeyShellEl.dataset.view = mode;
     wake();
@@ -1090,7 +1061,8 @@ export function mountPixelJourney(host, options) {
     if (spot?.act) return navigateToAct(spot.act);
     if (spot) return visitDiscovery(spot);
     cancelArrival();
-    const target = CampusMap.destination(pt.x, pt.y, inside);
+    const target = CampusMap.destination(pt.x, pt.y, inside, state.hero);
+    if (!target) return;
     walkTo(target.x, target.y, target.floor);
     updateStrollPrompt("漫步中…");
   }
@@ -1177,6 +1149,7 @@ export function mountPixelJourney(host, options) {
   });
 
   addWinListener("keyup", function (e) {
+    if (/^(Arrow(Up|Right|Down|Left)|[wasd])$/i.test(e.key)) state.landed = "";
     var k = e.key;
     if (k === "w" || k === "W" || k === "ArrowUp") state.keys.up = false;
     else if (k === "s" || k === "S" || k === "ArrowDown") state.keys.down = false;
@@ -1185,11 +1158,13 @@ export function mountPixelJourney(host, options) {
   });
 
   function clearKeys() {
+    state.landed = "";
     state.keys.up = state.keys.down = state.keys.left = state.keys.right = false;
   }
   addWinListener("blur", clearKeys);
   addDocListener("visibilitychange", () => {
     state.tabHidden = document.hidden;
+    sound.pause(state.tabHidden || (state.cinemaOpen && state.cinemaPaused));
     if (state.tabHidden) {
       clearKeys();
       stopFrames();
@@ -1200,89 +1175,8 @@ export function mountPixelJourney(host, options) {
   });
 
   function updateDirectionFromDelta(dx, dy) {
-    if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
-    var ang = Math.atan2(dx, dy);
-    var step = Math.PI / 4;
-    var curCenter = state.hero.dirRow * step;
-    if (curCenter > Math.PI) curCenter -= Math.PI * 2;
-    var diff = ang - curCenter;
-    while (diff > Math.PI) diff -= Math.PI * 2;
-    while (diff < -Math.PI) diff += Math.PI * 2;
-    if (Math.abs(diff) < step * 0.62) return;
-    var oct = Math.round(ang / step);
-    state.hero.dirRow = ((oct % 8) + 8) % 8;
-  }
-
-  function drawHeroSprite(ctx, colors) {
-    var hx = Math.round(state.hero.x);
-    var hy = Math.round(state.hero.y);
-    var cell = HERO_SKIN.cell;
-    var drawSize = HERO_SKIN.drawSize || cell;
-    var footY = HERO_SKIN.footY;
-
-    // Keep the existing walk cycle. Cast a contact shadow in world space
-    // and let each lamp light the sprite as it passes underneath.
-    const night = colors.night;
-    const lamps = state.hero.floor === "upper" ? [431, 676, 889, 1141] : [488, 685, 840, 998];
-    let lightX = lamps[0];
-    for (const x of lamps) if (Math.abs(hx - x) < Math.abs(hx - lightX)) lightX = x;
-    const distance = hx - lightX;
-    const warmth = Math.max(0, 1 - Math.abs(distance) / 125);
-    const direction = night ? Math.max(-1, Math.min(1, distance / 62)) : 1;
-    ctx.save();
-    ctx.translate(hx, hy);
-    ctx.save();
-    ctx.scale(1.27, 0.5);
-    const shade = ctx.createRadialGradient(0, 0, 3, 0, 0, 18);
-    shade.addColorStop(0, colors.contact);
-    shade.addColorStop(1, "transparent");
-    ctx.fillStyle = shade;
-    ctx.fillRect(-20, -20, 40, 40);
-    ctx.restore();
-    ctx.save();
-    ctx.scale(direction, 1);
-    ctx.fillStyle = colors.cast;
-    ctx.beginPath();
-    ctx.moveTo(-11, 0);
-    ctx.lineTo(18, 10);
-    ctx.lineTo(26, 9);
-    ctx.lineTo(32, 10);
-    ctx.lineTo(36, 8);
-    ctx.lineTo(29, 5);
-    ctx.lineTo(24, 5);
-    ctx.lineTo(13, 0);
-    ctx.fill();
-    ctx.restore();
-    ctx.translate(-hx, -hy);
-
-    // 4 帧步态（0=站立待机, 1/2/3=流畅步伐循环）
-    var walkOrder = [1, 2, 3, 2];
-    var frameCol = state.hero.moving ? walkOrder[Math.floor(state.hero.walkAnim) % walkOrder.length] : 0;
-
-    var dirRow = state.hero.dirRow % 8;
-
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(
-      heroImg,
-      frameCol * cell,
-      dirRow * cell,
-      cell,
-      cell,
-      hx - (drawSize >> 1),
-      hy - footY,
-      drawSize,
-      drawSize,
-    );
-    ctx.globalCompositeOperation = "source-atop";
-    const light = ctx.createLinearGradient(hx - direction * 16, hy - 66, hx + direction * 16, hy - 37);
-    light.addColorStop(0, colors.light);
-    light.addColorStop(0.58, colors.light + "00");
-    light.addColorStop(1, night ? colors.blue : colors.copper);
-    ctx.globalAlpha = (night ? 0.14 : 0.05) + warmth * 0.15;
-    ctx.fillStyle = light;
-    ctx.fillRect(hx - 32, hy - 78, 64, 76);
-
-    ctx.restore();
+    if (Math.hypot(dx, dy) > 0.001)
+      state.hero.dirRow = (Math.round((Math.atan2(dy, dx) * 4) / Math.PI) + 8) % 8;
   }
 
   function stopFrames() {
@@ -1308,16 +1202,18 @@ export function mountPixelJourney(host, options) {
     const dt = Math.max(0, (now - lastTime) / 1000);
     lastTime = now;
     movePlayer(dt);
-    updateProximity(dt);
+    updateProximity();
     const panning = updateCamera(now, dt);
     const playing = state.cinemaOpen && !state.cinemaPaused && !state.scrubbing;
-    if (state.cinemaOpen && (cinemaDirty || playing)) {
+    // The camera moves for 650 ms before playback starts. Reuse the first
+    // frame during that move unless a resize, seek or theme change invalidates it.
+    if (state.cinemaOpen && (cinemaDirty || (playing && now > revealAt))) {
       const elapsed = playing ? Math.max(0, Math.min(dt, (now - revealAt) / 1000)) : 0;
       drawCinema(elapsed);
       cinemaDirty = false;
     }
     const changing = workshop.render(state, now / 1000, dt, reduceMotion.matches);
-    guide.sync(state, workshop.lowerVisible);
+    if (!cameraMove?.returning) guide.sync(state, workshop.lowerVisible);
     drawMinimap();
     rafId = 0;
     const hasInput = state.keys.up || state.keys.down || state.keys.left || state.keys.right;
@@ -1328,8 +1224,7 @@ export function mountPixelJourney(host, options) {
       hasInput ||
       state.hero.moving ||
       (state.waypoints.length && !waitingForRoom()) ||
-      (state.pendingDiscovery && workshop.lowerVisible && lessons) ||
-      state.dwellAct
+      (state.pendingDiscovery && workshop.lowerVisible && lessons)
     ) {
       rafId = requestAnimationFrame(tick);
     } else if (!state.cinemaOpen && !reduceMotion.matches) {
@@ -1354,47 +1249,63 @@ export function mountPixelJourney(host, options) {
     const ax = hero.x,
       ay = hero.y;
     if (waypoints.length) {
-      let remaining = dt * 245;
+      let seconds = dt;
       while (waypoints.length) {
         const step = waypoints[0];
         const dx = step.x - hero.x,
           dy = step.y - hero.y;
         const distance = Math.hypot(dx, dy);
+        const onStairs = step.floor === "stairs" || hero.floor === "stairs";
+        const speed = onStairs ? 190 : 306;
+        const remaining = seconds * speed;
         if (distance > remaining && distance > 0.001) {
           hero.x += (remaining * dx) / distance;
           hero.y += (remaining * dy) / distance;
-          if (step.floor === "stairs") hero.floor = "stairs";
+          if (onStairs) hero.floor = "stairs";
           break;
         }
         hero.x = step.x;
         hero.y = step.y;
         hero.floor = step.floor;
-        remaining -= distance;
+        seconds -= distance / speed;
         waypoints.shift();
       }
     } else {
       const dx = Number(keys.right) - Number(keys.left),
         dy = Number(keys.down) - Number(keys.up);
-      if (dx || dy) {
-        // Bound the distance of a single collision check, even after a slow frame.
-        const length = Math.min(dt, 0.15) * 132;
-        const steps = Math.max(1, Math.ceil(length / 5));
-        const amount = length / (steps * Math.hypot(dx, dy));
-        for (let i = 0; i < steps; i++) {
+      const key = dx + "," + dy;
+      if ((dx || dy) && state.landed !== key) {
+        const length = Math.min(dt, 0.15) * 186;
+        const count = Math.max(1, Math.ceil(length / 3));
+        const amount = length / (count * Math.hypot(dx, dy));
+        for (let i = 0; i < count; i++) {
           const pt = CampusMap.move(hero, dx * amount, dy * amount);
+          const landed = hero.floor === "stairs" && pt.floor !== "stairs";
           hero.x = pt.x;
           hero.y = pt.y;
           hero.floor = pt.floor;
+          if (landed) {
+            state.landed = key;
+            break;
+          }
         }
       }
     }
-
     const dx = hero.x - ax,
       dy = hero.y - ay;
-    hero.moving = Math.hypot(dx, dy) > 0.01;
+    const distance = Math.hypot(dx, dy);
+    hero.moving = distance > 0.01;
     if (hero.moving) {
       updateDirectionFromDelta(dx, dy);
-      hero.walkAnim = (hero.walkAnim + Math.hypot(dx, dy) / 18) % 4;
+      const s = hero.floor === "stairs" ? CampusMap.stairPosition(hero) : -1;
+      if (s >= 0) {
+        const forward = s < 144 ? 3 : s < 152 ? 2 : s < 232 ? 1 : 0;
+        hero.dirRow = (forward + (dy < 0 ? 4 : 0)) % 8;
+      }
+      const stride = s >= 0 ? 45.25 : waypoints.length ? 84 : 61;
+      const next = hero.walkAnim + distance / stride;
+      if (Math.floor(next * 2) !== Math.floor(hero.walkAnim * 2)) sound.step(hero.floor);
+      hero.walkAnim = next % 1;
     }
     if (!waypoints.length && state.pendingActArrival) {
       const act = state.pendingActArrival,
@@ -1410,7 +1321,7 @@ export function mountPixelJourney(host, options) {
     }
   }
 
-  function updateProximity(dt) {
+  function updateProximity() {
     const { hero } = state;
     const inside =
       hero.floor === "lower" &&
@@ -1427,52 +1338,64 @@ export function mountPixelJourney(host, options) {
     if (floorName.textContent !== place) floorName.textContent = place;
     state.nearbyNote = nook;
     state.nearbyPromptAct = null;
-    if (state.cinemaOpen || state.waypoints.length || state.pendingDiscovery) {
-      state.dwellTimer = 0;
-      state.dwellAct = null;
-      return;
-    }
-    const target = nook || (!inside && near && range(near) < 40 && near);
+    if (state.cinemaOpen || state.waypoints.length || state.pendingDiscovery) return;
+    const target = nook || (!inside && near && range(near) < 45 && near);
     const key = target && (target.id || target.act);
     if (state.dismissedAct !== key) state.dismissedAct = null;
     if (target) {
       state.nearbyPromptAct = target.act || null;
       const name = target.name || target.actLabel + " · " + target.shortName;
-      if (state.lessonError && nook) {
-        updateStrollPrompt("推演载入失败，按 E 重试");
-      } else if (state.dismissedAct === key) {
-        updateStrollPrompt(name + (nook ? "　按 E 重播" : "　按 E 继续播放"));
-      } else if (!hero.moving) {
-        if (state.dwellAct !== key) {
-          state.dwellAct = key;
-          state.dwellTimer = 0;
-        }
-        state.dwellTimer += dt;
-        if (state.dwellTimer < 0.22) return;
-        if (nook) visitDiscovery(nook);
-        else openStationTheater(target.act);
-      } else updateStrollPrompt(name + "　停步后自动播放");
-    } else updateStrollPrompt("点击工位，走近后自动播放");
-    state.dwellTimer = 0;
-    state.dwellAct = null;
+      if (state.lessonError && nook) updateStrollPrompt("推演载入失败，按 E 重试");
+      else updateStrollPrompt(name + (state.dismissedAct === key ? "　按 E 继续播放" : "　按 E 播放"));
+    } else if (CampusMap.atFoot(hero)) updateStrollPrompt("W 穿过楼梯下方　A 上楼");
+    else if (hero.floor === "stairs") updateStrollPrompt("S 下楼　W 上楼");
+    else if (hero.floor === "upper") updateStrollPrompt("点击工位播放　按住 S 下楼");
+    else updateStrollPrompt("点击工位播放，或走近后按 E");
+  }
+
+  function moveCamera(delay, duration) {
+    const { scale, offsetX, offsetY } = state.cam;
+    const start = performance.now();
+    const returning = delay > 0 && !reduceMotion.matches;
+    journeyShellEl.classList.toggle("returning", returning);
+    if (reduceMotion.matches) {
+      cameraMove = null;
+      return start;
+    }
+    // Reversing partway through an approach starts at the actual displayed pose.
+    cameraMove = { scale, offsetX, offsetY, start: start + delay, duration, returning };
+    return start + delay + duration;
   }
 
   function updateCamera(now, dt) {
     const { cam } = state;
-    if (!state.cinemaOpen && now < pullBackAt && !reduceMotion.matches) return true;
     computeIdealCamera();
-    const approach = state.cinemaOpen ? 1 - Math.max(0, revealAt - now) / 800 : 1;
-    const speed = Math.min(1, Math.max(0.05, approach * 5)) * 9;
-    const k = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * speed);
-    cam.scale += (cam.targetScale - cam.scale) * k;
+    if (cameraMove) {
+      const from = cameraMove;
+      const t = reduceMotion.matches ? 1 : Math.max(0, (now - from.start) / from.duration);
+      if (t < 1) {
+        const ease = t * t * (3 - 2 * t);
+        cam.scale = from.scale + (cam.targetScale - from.scale) * ease;
+        cam.offsetX = from.offsetX + (cam.targetOffsetX - from.offsetX) * ease;
+        cam.offsetY = from.offsetY + (cam.targetOffsetY - from.offsetY) * ease;
+        return true;
+      }
+      cameraMove = null;
+      journeyShellEl.classList.remove("returning");
+      cam.scale = cam.targetScale;
+      cam.offsetX = cam.targetOffsetX;
+      cam.offsetY = cam.targetOffsetY;
+      return false;
+    }
+    // Continuous tracking only has to follow the technician's position.
+    const k = reduceMotion.matches ? 1 : 1 - Math.exp(-dt * 9);
+    cam.scale = cam.targetScale;
     cam.offsetX += (cam.targetOffsetX - cam.offsetX) * k;
     cam.offsetY += (cam.targetOffsetY - cam.offsetY) * k;
     if (
-      Math.abs(cam.targetScale - cam.scale) < 0.00015 &&
       Math.abs(cam.targetOffsetX - cam.offsetX) < 0.25 &&
       Math.abs(cam.targetOffsetY - cam.offsetY) < 0.25
     ) {
-      cam.scale = cam.targetScale;
       cam.offsetX = cam.targetOffsetX;
       cam.offsetY = cam.targetOffsetY;
       return false;
@@ -1524,7 +1447,7 @@ export function mountPixelJourney(host, options) {
       const skyScaleY = skyCanvas.height / SKY_LOGICAL_H;
       skyCtx.save();
       skyCtx.scale(skyScaleX, skyScaleY);
-      skyCtx.clearRect(0, 0, SKY_LOGICAL_W, SKY_LOGICAL_H);
+      // An opaque background replaces the entire previous frame in one pass.
       skyCtx.fillStyle = screenPalette.elevated;
       skyCtx.fillRect(0, 0, SKY_LOGICAL_W, SKY_LOGICAL_H);
       skyMod.render(
@@ -1586,6 +1509,7 @@ export function mountPixelJourney(host, options) {
     }
     screenPalette = getScreenPalette(normalized);
     workshop.setTheme(normalized);
+    sound.setTheme(normalized === "basalt");
     miniDirty = true;
     invalidateFilm();
   }
@@ -1605,6 +1529,7 @@ export function mountPixelJourney(host, options) {
       disposed = true;
       stopFrames();
       workshop.dispose();
+      sound.dispose();
       document.fonts.removeEventListener("loadingdone", fontsReady);
       reduceMotion.removeEventListener("change", wake);
       cinemaObserver.disconnect();

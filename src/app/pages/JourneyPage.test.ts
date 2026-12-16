@@ -108,12 +108,31 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
       LANDING: Point;
       move: (pt: Point, dx: number, dy: number) => Point;
       belowDeck: (pt: Point, open: boolean) => boolean;
+      destination: (x: number, y: number, inside: boolean, hero: Point) => Point;
+      targetAt: (x: number, y: number, inside: boolean) => { id?: string; act?: number } | undefined;
       findPath: (x: number, y: number, x1: number, y1: number, from: string, to: string) => Point[];
       isWalkablePoint: (x: number, y: number, floor: string) => boolean;
     };
     expect(map.DISCOVERIES.map(({ id }) => id)).toEqual(["request", "network", "hardware", "benchmark"]);
     expect(map.isWalkablePoint(414, 454, "stairs")).toBe(true);
     expect(map.isWalkablePoint(414, 454, "lower")).toBe(true);
+    // The same aim point hits a stair in overview and the terminal in the cutaway.
+    expect(map.targetAt(584, 304, false)).toBeUndefined();
+    expect(map.targetAt(584, 304, true)?.id).toBe("request");
+    expect(map.targetAt(628, 380, false)?.id).toBe("request");
+    expect(map.targetAt(790, 413, false)?.id).toBe("network");
+    expect(map.targetAt(1146, 591, false)?.id).toBe("hardware");
+    expect(map.targetAt(950, 608, false)?.id).toBe("benchmark");
+    // A click at the seam must resolve to an accessible point. The back of
+    // the eighth cabinet can be reached via the service aisle from either side.
+    expect(map.isWalkablePoint(446, 496, "lower")).toBe(false);
+    const seam = map.destination(446, 496, true, map.FOOT);
+    const cabinet = { x: 1332, y: 742, floor: "lower" };
+    for (const target of [seam, cabinet]) {
+      const { x, y, floor } = map.FOOT;
+      expect(map.findPath(x, y, target.x, target.y, floor, target.floor).at(-1)).toEqual(target);
+      expect(map.findPath(target.x, target.y, x, y, target.floor, floor).at(-1)).toEqual(map.FOOT);
+    }
     const descent = map.findPath(414, 454, 414, 454, "stairs", "lower");
     expect(descent.some((pt) => pt.y > 540)).toBe(true);
     for (const nook of map.DISCOVERIES) {
@@ -127,7 +146,11 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
 
     // Inspect the feet between bends as well as at the waypoints. Taking
     // a shortcut through the back aisle would trigger the optional download.
-    const stops = [map.SPAWN_POINT, ...map.ZONES.map(({ watchX: x, watchY: y, floor }) => ({ x, y, floor }))];
+    const stops = [
+      map.SPAWN_POINT,
+      map.FOOT,
+      ...map.ZONES.map(({ watchX: x, watchY: y, floor }) => ({ x, y, floor })),
+    ];
     const all = [...stops, ...map.DISCOVERIES.map(({ watchX: x, watchY: y, floor }) => ({ x, y, floor }))];
     for (const start of all) {
       for (const end of all) {
@@ -153,10 +176,17 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
         }
       }
     }
-    let hero = map.FOOT;
-    for (let i = 0; i < 160 && hero.floor !== "upper"; i++) hero = map.move(hero, 3, -3);
+    let hero = map.SPAWN_POINT;
+    for (let i = 0; i < 500 && hero.floor !== "lower"; i++) hero = map.move(hero, 0, 3);
+    expect(hero).toEqual(map.FOOT);
+    // North is the gallery, even immediately after finishing the descent.
+    for (let i = 0; i < 110; i++) hero = map.move(hero, 0, -3);
+    const request = map.DISCOVERIES[0]!;
+    expect(hero).toEqual({ x: request.watchX, y: request.watchY, floor: "lower" });
+    hero = map.FOOT;
+    for (let i = 0; i < 265 && hero.floor !== "upper"; i++) hero = map.move(hero, -3, 0);
     expect(hero).toEqual(map.LANDING);
-    for (let i = 0; i < 160 && hero.floor !== "lower"; i++) hero = map.move(hero, -3, 3);
+    for (let i = 0; i < 265 && hero.floor !== "lower"; i++) hero = map.move(hero, 0, 3);
     expect(hero).toEqual(map.FOOT);
     expect(map.move({ x: 414, y: 454, floor: "lower" }, 3, -3).floor).toBe("lower");
   });
@@ -189,9 +219,62 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
     expect(reading.size).toBe(17);
   });
 
+  it("注意力与采样使用各自的分数，Top-p 在累计达到阈值后截断并重新归一化", async () => {
+    const url = pathToFileURL(resolve("experiences/pixel-journey/modules/cinema-examples.js")).href;
+    const { attentionScores, attentionWeights, candidates, keptMass, nucleus, topP, softmax } = await import(
+      url
+    );
+    expect(attentionScores).toEqual([1.8, 3.5, 1.6, 2.0]);
+    expect(attentionWeights.map((p: number) => Math.round(100 * p))).toEqual([12, 64, 10, 14]);
+    expect(softmax([1000, 1000])).toEqual([0.5, 0.5]);
+    expect(softmax([1, 0], 0.5)[0]).toBeCloseTo(1 / (1 + Math.exp(-2)), 8);
+    expect(topP).toBe(0.9);
+    expect(candidates[0].probability + candidates[1].probability).toBeLessThan(topP);
+    expect(keptMass).toBeCloseTo(0.90446396, 7);
+    expect(nucleus.map((item: { short: string }) => item.short)).toEqual(["。51%", "呀28%", "粮21%"]);
+    expect(nucleus.reduce((sum: number, item: { frac: number }) => sum + item.frac, 0)).toBeCloseTo(1, 9);
+  });
+
+  it("区分矩阵乘与算子片段加速，逐卡校验冷启动示例的 KV 池和图内存余量", async () => {
+    const url = pathToFileURL(resolve("experiences/pixel-journey/modules/cinema-examples.js")).href;
+    const { operatorTiming, startup, retry } = await import(url);
+    expect(operatorTiming.baseUs).toBeCloseTo(320.19, 2);
+    expect(operatorTiming.quantUs).toBeCloseTo(292.44, 2);
+    expect(operatorTiming.matmulSpeedup).toBeCloseTo(1.312, 3);
+    expect(operatorTiming.segmentSpeedup).toBeCloseTo(1.095, 3);
+    for (const trial of [startup, retry]) {
+      expect(trial.kv + trial.nonKV + trial.margin).toBeCloseTo(60.96, 2);
+    }
+    expect(startup.kv).toBeCloseTo(9.48, 2);
+    expect(startup.margin).toBeCloseTo(4.88, 2);
+    expect(startup.fits).toEqual([true, true, true, false]);
+    expect(retry.kv).toBeCloseTo(5.22, 2);
+    expect(retry.margin).toBeCloseTo(9.14, 2);
+    expect(retry.fits).toEqual([true, true, true, true]);
+  });
+
   it("测量示例区分并发上限、实际在途、窗内完成和延迟达标，首词与逐词时钟一致", async () => {
     const url = pathToFileURL(resolve("experiences/pixel-journey/modules/workshop-sample.js")).href;
-    const { TIMED, CLOSED, CACHED, concurrencyAt, MEMORY } = await import(url);
+    const { TIMED, CLOSED, CACHED, concurrencyAt, MEMORY, WINDOW_MS, CLIENT_LIMIT } = await import(url);
+    // Independently integrate the trace instead of reusing the sample's event-based accounting.
+    for (const sample of [TIMED, CLOSED]) {
+      const inflight = new Uint8Array(WINDOW_MS);
+      const running = new Uint8Array(WINDOW_MS);
+      for (const row of sample.rows) {
+        const last = row.tokens.at(-1);
+        expect(row.ttft).toBe(row.tokens[0] - row.sent);
+        expect(row.tpot).toBe((last - row.tokens[0]) / (row.tokens.length - 1));
+        expect(row.e2e).toBe(last - row.sent);
+        for (let ms = row.sent; ms < Math.min(last, WINDOW_MS); ms++) {
+          inflight[ms] = inflight[ms]! + 1;
+          if (ms >= row.start) running[ms] = running[ms]! + 1;
+        }
+      }
+      expect(Math.max(...running)).toBe(2);
+      expect(Math.max(...inflight)).toBe(sample.peak);
+      expect(sample.peak).toBeLessThanOrEqual(CLIENT_LIMIT);
+      expect(inflight.reduce((sum, n) => sum + n, 0) / WINDOW_MS).toBe(sample.average);
+    }
     expect(concurrencyAt(TIMED.rows, 500)).toEqual({ running: 2, waiting: 1, inflight: 3 });
     expect(concurrencyAt(CLOSED.rows, 500)).toEqual({ running: 2, waiting: 2, inflight: 4 });
     // A and B completed at the very instant E and F were admitted.
@@ -243,12 +326,16 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
       const asset = resolve(repoRoot, "experiences/pixel-journey/art", `${name}.webp`);
       expect(statSync(asset).size).toBeLessThan(300 * 1024);
     }
-    expect(existsSync(resolve(repoRoot, "public/experiences/pixel-journey/jensen_iso8_sheet.png"))).toBe(
-      true,
-    );
-    expect(existsSync(resolve(repoRoot, "public/experiences/pixel-journey/jensen_portrait_48.png"))).toBe(
-      true,
-    );
+    const sprite = resolve(repoRoot, "public/experiences/pixel-journey/technician.png");
+    expect(existsSync(sprite)).toBe(true);
+    expect(statSync(sprite).size).toBeLessThan(80 * 1024);
+    const file = readFileSync(sprite);
+    expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([20 * 42, 2 * 8 * 60]);
+    for (const name of ["under-porcelain", "under-basalt"]) {
+      expect(statSync(resolve(repoRoot, "experiences/pixel-journey/art", `${name}.webp`)).size).toBeLessThan(
+        16 * 1024,
+      );
+    }
 
     const entrySrc = readFileSync(resolve(repoRoot, "experiences/pixel-journey/index.js"), "utf8");
     expect(entrySrc).not.toMatch(/C:[\\/]+Users[\\/]/i);

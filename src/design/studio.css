@@ -1,6 +1,6 @@
 /* ==========================================================================
  * Spatial Simulation Studio Shell (Silicon Monograph x Optical Precision Instrument)
- * Imported exclusively by ExperiencePage.tsx for /hardware & /model.
+ * Shared by ExperiencePage.tsx and JourneyPage.tsx.
  * Rules:
  * - Zero 999px pills (4px micro, 8px panel, 12px floating stage; 50% only on 6px status dots).
  * - Zero #286151 / #58b99d hospital-green chrome.
@@ -42,6 +42,18 @@
   --st-ink-faint: #666f7d;
   --st-ink-inverse: #0f1117;
   --st-signal: #ff6842;
+}
+
+/* Keep the workshop's reflected light local to the mounted journey. */
+.knowledge-reader:has(> .reader-experience > .experience-journey) > .reader-header.is-optical {
+  background:
+    radial-gradient(ellipse 21vw 185% at 19vw 118%, var(--workshop-header-window), transparent),
+    radial-gradient(ellipse 20vw 152% at 41% 122%, var(--workshop-header-glass), transparent),
+    radial-gradient(ellipse 32vw 140% at 88% 109%, var(--workshop-header-wall), transparent),
+    var(--workshop-paper);
+  border-bottom-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .reader-experience .experience-page {

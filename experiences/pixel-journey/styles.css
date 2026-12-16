@@ -42,8 +42,37 @@ button:hover, summary:hover { background: color-mix(in srgb, currentColor 11%, t
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 1px; }
 svg { display: block; width: 1.35em; height: 1.35em; fill: none; stroke: currentColor; stroke-width: 2; }
 h1, h2, h3 { margin: 0; line-height: 1.3; }
-.stage-viewport { background: var(--workshop-backdrop); position: relative; }
 .stage-card { position: relative; isolation: isolate; container-type: size; }
+.journey-shell:not(.directory-closed) .stage-card { border-start-start-radius: var(--radius-lg); }
+.stage-viewport {
+  background: var(--workshop-backdrop);
+  position: relative;
+  border-radius: inherit;
+}
+/* Reflections touch only the two edges adjoining the page. Leave the
+   moving scene free of a viewport-sized transparent compositing layer. */
+.stage-viewport::before, .stage-viewport::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: inherit;
+}
+.stage-viewport::before {
+  inset: 0 auto 0 0;
+  width: 4%;
+  z-index: 1;
+  background:
+    linear-gradient(90deg, var(--workshop-edge-shadow), transparent 16px),
+    linear-gradient(90deg, var(--workshop-edge-light), transparent);
+}
+.stage-viewport::after {
+  inset: 0 0 auto 0;
+  height: 6%;
+  background:
+    linear-gradient(180deg, var(--workshop-edge-shadow), transparent 14px),
+    linear-gradient(180deg, var(--workshop-edge-light), transparent);
+}
+.directory-closed .stage-viewport::before { content: none; }
 .icon {
   width: 1.13em;
   height: 1.13em;
@@ -58,22 +87,23 @@ h1, h2, h3 { margin: 0; line-height: 1.3; }
   align-items: center;
 }
 .floor {
-  top: calc(var(--edge) + .67em);
+  top: var(--edge);
   left: var(--edge);
   font-weight: 620;
   gap: .6em;
   pointer-events: none;
-  text-shadow: 0 1px 4px var(--panel);
 }
 .floor .pin { color: var(--mint); }
-.view-modes, .route, #cinemaCloseBtn, #minimapCanvas {
-  background: var(--workshop-paper);
-  border: 1px solid color-mix(in srgb, var(--rule) 60%, transparent);
+.view-modes, .route, #cinemaCloseBtn, #minimapCanvas, .floor, .stage-footer {
+  background: var(--workshop-glass);
+  border: 1px solid var(--workshop-trim);
   padding: .3em;
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  border-radius: var(--radius-md);
+  box-shadow: 0 2px 3px #16131d14, 0 6px 18px #16131d19;
   font-size: clamp(14px, .67vw, 17px);
 }
+.floor, .stage-footer { padding: .53em .8em; }
+.view-modes, .route { border-radius: var(--radius-lg); }
 .view-modes { right: var(--edge); top: var(--edge); gap: 2px; }
 .view-modes button, .view-modes summary {
   display: flex;
@@ -89,7 +119,7 @@ summary { list-style: none; }
 #minimapCanvas { position: absolute; right: 0; top: calc(100% + .85em); width: 15em; height: 9em; cursor: crosshair; }
 .stage-footer, .route, #cinemaCloseBtn { bottom: clamp(16px, 2.23vh, 32px); }
 .stage-footer, .route { font-size: clamp(13px, .65vw, 16px); color: var(--workshop-label); gap: .5em; }
-.stage-footer { height: 3em; right: var(--edge); font-weight: 450; text-shadow: 0 0 4px var(--panel); }
+.stage-footer { height: 3em; right: var(--edge); font-weight: 450; }
 .walk-keys { display: flex; gap: .5em; align-items: center; border-left: 1px solid var(--rule); margin-left: .55em; padding-left: 1em; }
 .route { left: var(--edge); padding-left: 1.12em; gap: .6em; }
 .route > svg { width: 1.18em; height: 1.18em; }
@@ -107,7 +137,7 @@ summary { list-style: none; }
 #actNavRail .visited:not(.active) { color: var(--mint); }
 @container (max-width: 1210px) {
   .walk-keys { display: none; }
-  .stage-footer { background: var(--panel); padding: .5em .7em; border-radius: var(--radius-md); }
+  .stage-footer { padding: .5em .7em; }
 }
 #actNavRail button:not(.active):is(:hover,:focus-visible)::after {
   content: attr(data-label);
@@ -121,8 +151,8 @@ summary { list-style: none; }
   border-radius: 0.4em;
   color: var(--ink);
 }
-.stage-viewport > :not(canvas, .workshop-plane) { transition: opacity 180ms 240ms; }
-.theater-open .stage-viewport > :not(canvas, .workshop-plane) { transition-delay: 0s; opacity: 0; }
+.stage-viewport > :not(#worldCanvas, .station-markers) { transition: opacity 160ms 210ms; }
+.theater-open .stage-viewport > :not(#worldCanvas, .station-markers) { transition-delay: 0s; opacity: 0; }
 
 /* The same canvas stays in view from walk-up through playback. Only the
    instrument unfolds. It leaves the bottom of the world open for walking. */
@@ -131,58 +161,69 @@ summary { list-style: none; }
   inset: 0;
   pointer-events: none;
   visibility: hidden;
-  transition: visibility 0s 280ms;
+  transition: visibility 0s 190ms;
 }
 .theater-open .workbench {
   visibility: visible;
   transition: none;
 }
-.workbench::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--workshop-shade);
-  opacity: 0;
-  transition: opacity 280ms;
-}
-.theater-open .workbench::before { opacity: 1; }
 .monitor {
   position: absolute;
-  left: 5%;
-  width: 90%;
+  inset-inline: clamp(3.5%, 8% - 48px, 5%);
   top: 3.6%;
   height: min(60cqh, 30vw);
-  --rim: clamp(8px, .547vw, 14px);
+  --rim: clamp(7px, .46vw, 12px);
   box-shadow: 0 10px 24px -8px var(--screen-shadow);
 }
 .theater-open :is(.monitor, #cinemaCloseBtn, .chapter-pane) { pointer-events: auto; }
 .bezel, .station-theater-dock {
   position: absolute;
   inset: 0;
-  --cut: calc(var(--rim) * 1.57);
-  clip-path: polygon(0 var(--cut), var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut),
-    100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+  border-radius: calc(var(--rim) * .33);
 }
 .bezel {
-  border: 2px solid var(--workshop-bezel);
+  inset: 0 6px;
   background: var(--workshop-bezel-edge);
+  border: 2px solid var(--workshop-bezel);
   box-shadow:
-    inset 0 2px var(--workshop-bezel-top),
-    inset 0 -3px var(--workshop-bezel-base),
-    inset 0 0 0 calc(var(--rim) * .54) var(--workshop-bezel-body),
-    inset 0 0 0 calc(var(--rim) * .73) var(--workshop-bezel-edge);
+    inset 0 0 0 calc(var(--rim) * .26) var(--workshop-bezel-body),
+    inset 0 0 0 calc(var(--rim) * .42) var(--workshop-bezel-base);
 }
 .bezel::before, .bezel::after {
   content: "";
   position: absolute;
-  bottom: 2px;
-  width: 4.4em;
-  height: calc(var(--rim) * .4);
-  background: repeating-linear-gradient(90deg,var(--ink) 0 3px,transparent 3px 6px);
-  opacity: .52;
+  left: -9px;
+  right: -9px;
+  height: calc(var(--rim) * 1.13);
+  background:
+    repeating-linear-gradient(0deg,transparent 0 3px,#251e1d12 3px 4px),
+    var(--workshop-bezel-body);
+  border: 2px solid var(--workshop-bezel);
+  border-radius: 3px;
+  box-shadow:
+    inset 0 2px var(--workshop-bezel-top),
+    inset 0 -3px var(--workshop-bezel-edge),
+    0 1px var(--workshop-bezel-base);
 }
-.bezel::before { left: 8%; }
-.bezel::after { right: 8%; }
+.bezel::before { top: -3px; }
+.bezel::after { bottom: -3px; }
+.bezel i {
+  position: absolute;
+  z-index: 1;
+  width: calc(var(--rim) * 2.36);
+  height: calc(var(--rim) * 1.13 + 6px);
+  border: 1px solid var(--workshop-bezel-base);
+  border-radius: 2px;
+  background:
+    radial-gradient(circle at center, #fff3 0 1px, #775236 1.2px 2.8px, #4b322b 3px 3.4px, transparent 3.5px),
+    linear-gradient(#f9db92 0 14%, #dca760 15% 75%, #a26836 76%);
+}
+[data-theme="basalt"] .bezel i { filter: brightness(.75) saturate(.72); }
+.bezel i:nth-child(-n+2) { top: -4px; }
+.bezel i:nth-child(n+3) { bottom: -4px; }
+.bezel i:nth-child(odd) { left: .58%; }
+.bezel i:nth-child(even) { right: .58%; }
+
 .monitor::after {
   content: "";
   position: absolute;
@@ -195,8 +236,8 @@ summary { list-style: none; }
   border-radius: 1px;
 }
 .station-theater-dock {
-  inset: var(--rim);
-  --cut: calc(var(--rim) * .93);
+  inset: calc(var(--rim) * 1.13 + 4px) calc(var(--rim) + 4px);
+  border-radius: 0;
   color: var(--ink);
   background: var(--workshop-screen);
   container-type: size;
@@ -204,18 +245,18 @@ summary { list-style: none; }
   grid-template-rows: 11.35% 69.86% 9.19% 9.6%;
   grid-template-columns: 100%;
 }
+/* Uncover the instrument like a shutter. Keep the film and scenery opaque
+   and at their real resolution throughout, including the last frame. */
 .monitor {
-  opacity: 0;
-  transform: translateY(7vh);
-  clip-path: inset(99% calc(97% - var(--origin, 50%)) 0 calc(var(--origin, 50%) - 3%));
-  transition: clip-path 250ms ease-in, transform 250ms, opacity 140ms 100ms;
+  clip-path: inset(50% -48px) !important;
+  transition: clip-path 180ms cubic-bezier(.42,0,.68,.39);
 }
 .theater-open .monitor {
-  opacity: 1;
-  transform: none;
-  clip-path: inset(-5%);
-  transition: clip-path 450ms 340ms cubic-bezier(.25,.75,.35,1), transform 450ms 340ms ease-out, opacity 100ms 340ms;
+  clip-path: inset(-48px) !important;
+  transition: clip-path 280ms 320ms cubic-bezier(.2,.65,.25,1);
 }
+#cinemaCloseBtn { opacity: 0; transition: opacity 90ms; }
+.theater-open #cinemaCloseBtn { opacity: 1; transition-delay: 320ms; }
 #cinemaCloseBtn { right: var(--edge); padding: .75em .85em .75em 1.17em; gap: .75em; }
 kbd {
   font: 500 14px/1.55 var(--journey-font-mono);
@@ -240,17 +281,27 @@ kbd {
   flex: none;
   font-size: clamp(14px, .67vw, 17px);
   line-height: 1.45;
-  color: var(--mint);
-  font-weight: 620;
-  letter-spacing: .04em;
-  margin-right: 1.05cqw;
-  padding: 0 1.05cqw 0 0;
-  border-radius: 0;
-  border-right: 1px solid var(--rule);
+  font-weight: 630;
+  letter-spacing: .035em;
+  background: var(--ink);
+  color: var(--workshop-screen);
+  padding: .32em .85em;
+  border-radius: .25em;
+  margin-right: 1.35cqw;
   appearance: none;
 }
-#cinemaAct option { background: var(--workshop-screen); }
-#cinemaAct:hover { text-decoration: underline; }
+[data-theme="basalt"] #cinemaAct { background: var(--workshop-selected); color: var(--mint); }
+#cinemaAct option { background: var(--workshop-screen); color: var(--ink); }
+#cinemaAct:hover { background: var(--mint); color: var(--workshop-screen); }
+#sampleBadge {
+  margin-left: 1.1cqw;
+  font-size: clamp(12px, .66vw, 16px);
+  font-weight: 540;
+  padding-left: 1.1cqw;
+  border-left: var(--divider);
+  color: var(--workshop-label);
+  white-space: nowrap;
+}
 #cinemaActName { font-size: clamp(17px, 1.172vw, 30px); font-weight: 670; letter-spacing: .015em; }
 #cinemaPhaseGroup { display: flex; height: 100%; gap: 1.88cqw; }
 .phase-pill {
@@ -356,6 +407,20 @@ kbd {
 .idx-pill { margin-right: 0.45em; }
 .chapter-footer-nav { justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 0.8em; margin-top: 1em; }
 @media (prefers-reduced-motion: reduce) {
-  .workbench, .theater-open .workbench, .workbench::before,
+  .workbench, .theater-open .workbench, #cinemaCloseBtn,
+  .stage-viewport > :not(#worldCanvas),
   .monitor, .theater-open .monitor { transition: none; }
+}
+
+@container (max-width: 1510px) {
+  .learning #cinemaActName { font-size: clamp(16px, 1.6cqw, 23px); }
+  .learning #cinemaPhaseGroup { gap: .72cqw; }
+  .learning .phase-pill { font-size: clamp(12px, 1.2cqw, 18px); }
+  #sampleBadge { margin-left: .85cqw; padding-left: .85cqw; }
+}
+@container (max-width: 1060px) {
+  .learning #cinemaActName { font-size: 15px; }
+  .learning #cinemaAct { font-size: 13px; padding: .24em .54em; }
+  .learning .phase-pill { font-size: 12px; padding-inline: .18em; }
+  #sampleBadge { font-size: 11px; }
 }

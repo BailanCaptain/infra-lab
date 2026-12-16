@@ -1,368 +1,438 @@
+import { dispatch } from "./workshop-benchmark.js";
 import { ease, mix, ramp } from "./workshop-drawing.js";
-import { TIMED, CACHED, INPUT, OUTPUT, MEMORY } from "./workshop-sample.js";
+import { CACHED, INPUT, MEMORY, OUTPUT, TIMED } from "./workshop-sample.js";
 
-function prompt(d, count, cached = 0) {
-  for (let i = 0; i < INPUT.length; i++) {
-    const x = 46 + 43 * (i % 4),
-      y = 82 + 45 * Math.floor(i / 4);
-    d.chip(INPUT[i], x, y, 34, 32, i < cached ? "kv" : "token", i < count);
-  }
-  d.badge(cached ? "前 4 个词元命中缓存" : "8 个输入词元", 110, 183, cached ? "kv" : "token");
-}
-
-function queue(d, p, alt) {
-  const P = d.P,
-    row = alt ? CACHED : TIMED.rows[2];
-  const elapsed = ramp(p, 0.05, 0.8) * row.ttft;
-  const wait = Math.min(row.wait, elapsed);
-  const started = elapsed >= row.wait;
-  const got = elapsed >= row.ttft;
-  d.frame(10, 200, "客户端 · 请求 C", P.token, "示例");
-  prompt(d, Math.floor(8 * ramp(p, 0, 0.19)), alt ? 4 : 0);
-  d.frame(245, 293, "调度队列", P.comm, "两个运行位");
-  d.frame(572, 278, "首词时钟", P.weight, "客户端");
-  d.wire(210, 104, 245, 104, P.token, ramp(p, 0.09, 0.22));
-  d.wire(538, 104, 572, 104, P.token, ramp(p, 0.7, 0.82));
-  d.text("等待", 296, 60, 11, P.muted);
-  d.text("运行", 470, 60, 11, P.muted);
-  d.box(262, 81, 68, 67, P.sunken, P.lineStrong, 6);
-  d.wire(330, 97, 427, 93, P.comm, wait / row.wait);
-  d.chip(started ? "" : "A", 471, 93, 80, 34, "weight", !started);
-  const next = TIMED.rows[3];
-  const now = row.sent + elapsed;
-  const replaced = now >= next.start;
-  d.chip(replaced ? "" : "B", 471, 138, 80, 34, "weight", !replaced);
-  if (now >= next.sent) {
-    const v = ease(now, next.start, next.start + 36);
-    d.chip(next.id, mix(296, 471, v), mix(128, 138, v), 45, 27, "weight");
-  }
-  const u = ease(elapsed, row.wait, row.wait + 75);
-  d.chip("C", mix(296, 471, u), 97 - 4 * u, 45, 27, "token");
-  d.badge(started ? "A 完成，C 接替 A" : "两个位置都在忙", 392, 190, started ? "token" : "comm");
-  for (const [i, label, time, col] of [
-    [0, "发送", row.sent, "token"],
-    [1, "开算", row.start, "comm"],
-    [2, "首词", row.first, "weight"],
-  ]) {
-    const x = 608 + i * 103,
-      seen = row.sent + elapsed >= time;
-    d.text(label, x, 63, 11, seen ? P.ink : P.muted);
-    d.num(time, x, 112, 12, seen ? P[col + "Ink"] : P.muted);
-    if (i < 2) d.line(x, 88, x + 103, 88, P.lineStrong, 1.5);
-    d.dot(x, 88, 4.5, seen ? P[col] : P.lineStrong);
-  }
-  const head = started ? 711 + 103 * ((elapsed - row.wait) / row.prefill) : 608 + 103 * (wait / row.wait);
-  d.line(608, 88, Math.min(711, head), 88, P.comm, 2.3);
-  if (started) d.line(711, 88, head, 88, P.weight, 2.3);
-  d.dot(head, 88, 6, d.tint(P.token, 0.25));
-  d.dot(head, 88, 3, P.token);
-  d.text("排队 " + row.wait + " ms  +  预填充 " + row.prefill + " ms", 711, 156, 11, P.ink2);
-  d.badge("TTFT  " + Math.round(elapsed) + " ms", 711, 192, got ? "token" : "weight", 12);
-}
-
+const request = (alt) => (alt ? CACHED : TIMED.rows[2]);
 function prefill(d, p, alt) {
   const P = d.P,
-    row = alt ? CACHED : TIMED.rows[2],
-    cached = alt ? 4 : 0;
-  d.frame(10, 200, "输入序列", P.token, "请求 C");
-  prompt(d, 8, cached);
-  d.frame(253, 292, "并行预填充", P.weight, "Prefill");
-  d.frame(590, 260, "留给下一轮", P.kv, "KV 缓存");
-  for (const [i, label] of ["位置", "Q", "K", "V"].entries()) d.text(label, 281 + i * 79, 52, 10, P.muted);
-  const u = ramp(p, 0.1, 0.76);
-  for (let i = 0; i < 8; i++) {
-    const y = 70 + i * 19;
-    const progress = ramp(u, 0.025 * i, 0.75 + 0.025 * i);
-    const reused = i < cached;
-    const cx = 281;
-    d.text(INPUT[i], cx, y, 11, reused ? P.kvInk : P.ink);
-    for (let k = 0; k < 3; k++) {
-      const x = 334 + k * 79,
-        color = k === 0 ? P.token : P.kv;
-      if (reused && k === 0) {
-        d.text("跳过", x + 23, y, 10, P.kvInk);
-        continue;
-      }
-      for (let j = 0; j < 5; j++) {
-        const a = reused ? 1 : ramp(progress, 0.08 * j, 0.08 * j + 0.35);
-        const strength = 0.38 + 0.095 * ((i * 5 + k * 2 + j * 3) % 6);
-        d.box(x + j * 10, y - 6, 8, 12, d.tint(color, 0.06 + a * strength), d.tint(color, 0.28), 1.4);
+    row = request(alt),
+    skip = alt ? 4 : 0;
+  const n = INPUT.length,
+    pass = ramp(p, 0.055, alt ? 0.4 : 0.745),
+    ms = Math.floor(row.prefill * pass);
+  d.head(12, 183, "提示词", n + " 个词元");
+  d.body(12, 49, 183, 125);
+  for (let i = 0; i < n; i++) {
+    const x = 38 + (i % 4) * 43,
+      y = 85 + Math.floor(i / 4) * 53;
+    d.token(INPUT[i], x, y, 35, 35, i < skip ? "kv" : "token");
+  }
+  d.label(alt ? "前 4 个词元命中缓存" : "全部参与计算", 103, 191, alt ? P.kvInk : P.muted);
+  d.arrow(206, 111, 246, 111, P.token);
+  d.head(252, 346, "并行预填充", ms + " / " + row.prefill + " ms", P.weightInk);
+  d.body(252, 49, 346, 125);
+  // Process one column per input position. Aligned K and V contacts settle
+  // together. A hit restores both contacts before the new computation begins.
+  for (let j = 0; j < 2; j++) d.num(j ? "V" : "K", 270, 111 + 39 * j, 13, P.kvInk);
+  for (let i = 0; i < n; i++) {
+    const x = 298 + i * 40,
+      cached = i < skip,
+      a = cached ? 1 : ease(pass, 0.1, 0.84);
+    d.text(INPUT[i], x, 68, 12.4, cached ? P.kvInk : P.ink);
+    d.line(x, 80, x, 90, P.lineStrong);
+    d.dot(x, 80 + a * 10, 2, cached ? P.kv : P.token);
+    for (let j = 0; j < 2; j++) {
+      const y = 111 + j * 39;
+      d.box(x - 15, y - 14, 30, 28, P.surface, P.lineStrong);
+      if (a > 0) {
+        d.box(x - 13, y + 12 - a * 24, 26, a * 24, cached ? P.kvSoft : P.tokenSoft, cached ? P.kv : P.token);
+        for (let k = 0; k < 3; k++) {
+          const w = 7 + ((i * 11 + j * 5 + k * 4) % 13);
+          if (a >= (k + 1) * 0.28) d.box(x - 10, y + 5 - k * 6, w, 2.6, cached ? P.kvInk : P.token, null, 0);
+        }
       }
     }
-    if (!reused) d.wire(210, y, 253, y, P.token, ramp(p, 0.01 + i * 0.012, 0.23 + i * 0.012));
-    d.wire(545, y, 590, y, P.kv, reused ? 1 : ramp(progress, 0.58, 0.94));
-    d.box(609, y - 6, 70, 12, P.sunken, P.line, 2);
-    d.box(
-      609,
-      y - 6,
-      70 * (reused ? 1 : ramp(progress, 0.6, 1)),
-      12,
-      d.tint(P.kv, reused ? 0.45 : 0.86),
-      null,
-      2,
-    );
   }
-  d.text("下一词", 768, 69, 11, P.muted);
-  d.wire(689, 118, 728, 118, P.weight, ramp(p, 0.66, 0.82));
-  d.chip(p >= 0.76 ? OUTPUT[0] : "…", 774, 118, 66, 55, "token", p >= 0.76);
-  d.badge(row.prefill + " ms", 774, 185, "weight");
+  d.label(alt ? "复用前四列 KV　·　计算后四列" : "每个位置保存一组键和值", 423);
+  const fire = ease(pass, 0.72, 1);
+  d.arrow(610, 111, 666, 111, fire ? P.token : P.joint);
+  d.text("末位", 638, 94, 10.3, P.muted);
+  d.dot(mix(610, 666, fire), 111, 3.2, fire ? P.tokenInk : P.joint);
+  d.head(671, 168, "首词", row.first + " ms");
+  d.body(671, 49, 168, 125);
+  d.tape(683, 66, 144, 90, fire * 58);
+  d.token(OUTPUT[0], 755, 111, 59, 45, "token", pass === 1);
+  d.label(pass === 1 ? "已选出首词" : "等待末位分布", 755);
+  d.strip(
+    12,
+    205,
+    827,
+    "排队 " + row.wait + " ms　　 ＋ 　　预填充 " + row.prefill + " ms　　 ＝ 　　TTFT " + row.ttft + " ms",
+  );
 }
-
 function decode(d, p, alt) {
   const P = d.P,
-    row = alt ? CACHED : TIMED.rows[2];
-  const elapsed = (row.end - row.first) * ramp(p, 0.06, 0.86);
-  const now = row.first + elapsed;
-  const made = row.tokens.filter((x) => x <= now).length;
+    row = request(alt);
+  const now = Math.floor(mix(row.first, row.end, ramp(p, 0.055, 0.875)));
+  const made = row.tokens.filter((t) => t <= now).length;
   const step = Math.min(2, made - 1),
     u = ramp(now, row.tokens[step], row.tokens[step + 1]);
-  d.frame(10, 249, "可复用的历史", P.kv, "KV 缓存");
-  d.frame(305, 213, "单步解码", P.weight, "Decode");
-  d.frame(566, 284, "逐词返回", P.token, "请求 C");
-  for (let i = 0; i < 11; i++) {
-    const x = 37 + (i % 4) * 53,
-      y = 69 + Math.floor(i / 4) * 43;
-    const added = i < 8 + step || (i === 8 + step && u > 0.48);
-    d.chip(INPUT[i] || OUTPUT[i - 8], x + 14, y, 43, 32, "kv", added);
+  const saved = INPUT.length + step + (u >= 0.52 ? 1 : 0);
+  d.head(12, 241, "历史 KV", saved + " 个位置", P.kvInk);
+  d.body(12, 48, 241, 128);
+  const history = [...INPUT, ...OUTPUT];
+  for (let i = 0; i < 12; i++) {
+    const a = i < saved,
+      key = i < INPUT.length ? "kv" : "token";
+    const x = 22 + (i % 4) * 56,
+      y = 57 + Math.floor(i / 4) * 38;
+    d.box(x, y, 52, 33, a ? P[key + "Soft"] : P.surface, a ? P[key] : P.line);
+    if (!a) {
+      d.dot(x + 26, y + 16, 1.4, P.line);
+      continue;
+    }
+    d.text(history[i], x + 12, y + 17, 12.5, P[key + "Ink"]);
+    for (let j = 0; j < 2; j++) {
+      d.num(j ? "V" : "K", x + 26, y + 10 + j * 13, 8.6, P[key + "Ink"]);
+      d.meter(x + 33, y + 7 + j * 13, 16, 6, 0.8, key, 3);
+    }
   }
-  d.text("本轮只送入一个新词元", 135, 199, 11, P.muted);
-  d.wire(259, 116, 305, 116, P.kv, u);
-  d.chip(OUTPUT[step], 410, 68, 41, 30, "token");
-  d.wire(410, 86, 410, 101, P.weight, ramp(u, 0, 0.35));
-  d.bank(361, 112, 7, 3, 15, Math.round(21 * ramp(u, 0.18, 0.75)), "weight");
-  d.badge("第 " + (step + 1) + " 轮", 410, 191, "weight");
-  d.wire(518, 116, 566, 116, P.token, ramp(u, 0.4, 0.97));
-  for (let i = 0; i < 4; i++) {
-    const x = 614 + i * 63,
-      ready = i < made;
-    d.chip(ready ? OUTPUT[i] : "", x, 102, 48, 46, "token", ready);
-    d.num(row.tokens[i], x, 149, 11, ready ? P.tokenInk : P.muted);
-  }
-  d.text("客户端收到时刻 · ms", 708, 59, 10, P.muted);
-  d.badge(made === 4 ? "末词已到" : "已收到 " + made + " / 4", 708, 190);
+  d.label("只给本轮输入补上 KV", 132);
+  d.arrow(265, 110, 309, 110, P.kv);
+  d.head(315, 192, "单步解码", "第 " + (step + 1) + " 轮", P.weightInk);
+  d.body(315, 48, 192, 128);
+  d.tape(326, 72, 169, 74, u * 60);
+  d.token(OUTPUT[step], 356, 109, 36, 32);
+  d.arrow(383, 109, 440, 109, P.weight);
+  d.dot(mix(383, 440, ease(u, 0.2, 0.96)), 109, 4, P.weightInk);
+  d.token(OUTPUT[step + 1], 465, 109, 36, 32, "token", u >= 1);
+  d.label("送回", 356, 60);
+  d.label("预测", 465, 60);
+  d.meter(337, 156, 149, 6, u, "weight", 17);
+  d.label("本轮输入「" + OUTPUT[step] + "」", 411);
+  d.arrow(519, 111, 565, 111, u > 0.72 ? P.token : P.joint);
+  d.head(571, 269, "逐词返回", now + " ms");
+  d.receipt(571, 49, 269, 125, OUTPUT, made, (now - row.first) / 330, "请求 C 的回执");
+  for (let i = 0; i < 4; i++)
+    d.num(
+      i < made ? row.tokens[i] : "–",
+      592 + (i + 0.5) * 56.75,
+      191,
+      10.2,
+      i < made ? P.tokenInk : P.muted,
+    );
+  const x = 592 + (step + 0.5) * 56.75,
+    q = ease(u, 0, 0.47);
+  if (made < 4) {
+    d.path(
+      [
+        [x, 199],
+        [x, 216],
+        [356, 216],
+        [356, 200],
+      ],
+      P.joint,
+      0.95,
+    );
+    d.path(
+      [
+        [352, 205],
+        [356, 200],
+        [360, 205],
+      ],
+      P.joint,
+    );
+    d.dot(mix(x, 356, q), 216, 3.1, P.token);
+    d.text("最新词元回到输入端", 134, 215, 10.9, P.tokenInk);
+  } else d.strip(12, 205, 828, "收到四个词元　　　　末词「画」尚未送回模型，缓存中还没有它的 KV");
 }
-export const requestScenes = [queue, prefill, decode];
 
-// Two chunks, one representative element in each. Every rank owns one
-// reduction in round one and shares that result in round two.
+export const requestScenes = [(d, p, a) => dispatch(d, p, a, "request"), prefill, decode];
+
+function device(d, x, side, phase, done, u) {
+  const P = d.P,
+    letter = side ? "B" : "A",
+    key = side ? "kv" : "token";
+  d.head(x, 198, "设备 " + letter, "Rank " + side, P[key + "Ink"]);
+  d.body(x, 48, 198, 129);
+  for (let i = 0; i < 2; i++) {
+    const home = i === side,
+      sum = i ? 6 : 8;
+    const val = side ? [5, 4][i] : [3, 2][i];
+    const ready = (phase === 2 && (home || done)) || (phase === 1 && home && done);
+    const sent = !home && ((phase === 2 && !done) || (phase === 1 && u > 0.06));
+    const col = ready ? "weight" : key;
+    const cx = x + 99 + (i ? 1 : -1) * (phase === 0 ? mix(39, 46, u) : 46);
+    d.label("分片 " + (i + 1), cx, 65);
+    d.box(cx - 37, 82, 74, 78, P.surface, P.joint, 2);
+    d.token(String(ready ? sum : val), cx, 106, 61, 33, col, !sent);
+    if (!sent) {
+      for (let j = 0; j < 2; j++) d.meter(cx - 30, 133 + j * 9, 62, 6, phase === 0 ? u : 1, col, 6);
+    }
+  }
+  const explanation =
+    phase === 0
+      ? "局部结果"
+      : phase === 1
+        ? done
+          ? side
+            ? "2 + 4 = 6"
+            : "3 + 5 = 8"
+          : "交换对应分片"
+        : done
+          ? "完整结果　[8, 6]"
+          : "保留已求和的分片";
+  d.text(explanation, x + 99, 193, 11, done ? P.weightInk : P.ink2);
+}
 function collective(phase) {
   return (d, p, alt) => {
     const P = d.P,
       rate = alt ? 100 : 200,
       ms = (25 * 8) / rate;
-    const advance = ramp(p, 0.09, alt ? 0.81 : 0.45);
-    const sending = phase > 0,
-      done = advance >= 1;
-    const f = ease(p, 0.15, 0.75);
-    const left = phase === 1 ? 2 : 8,
-      right = phase === 1 ? 5 : 6;
-    d.frame(10, 224, "设备 A", P.token, "Rank 0");
-    d.frame(257, 346, sending ? "双向链路" : "分成两个等长片段", P.comm, rate + " Gbit/s");
-    d.frame(626, 224, "设备 B", P.kv, "Rank 1");
-    for (const side of [0, 1]) {
-      const center = 122 + 616 * side;
-      const key = side ? "kv" : "token";
-      for (let part = 0; part < 2; part++) {
-        const x = center + (part ? 45 : -45);
-        const owned = side === part;
-        const value = side ? [5, 4][part] : [3, 2][part];
-        const sum = part ? 6 : 8;
-        const ready = phase === 2 ? owned || done : phase === 1 && owned && done;
-        const leaving = (phase === 2 && !owned && !done) || (phase === 1 && !owned && advance > 0.4);
-        d.text("分片 " + (part + 1), x, 59, 11, P.muted);
-        d.chip(
-          leaving ? "" : ready ? String(sum) : String(value),
-          x,
-          94,
-          73,
-          41,
-          ready ? "weight" : key,
-          !leaving,
-        );
-        d.bank(x - 28, 131, 5, 2, 12, leaving ? 0 : Math.round(10 * (phase ? 1 : f)), ready ? "weight" : key);
-      }
-      const math = side ? "2 + 4 = 6" : "3 + 5 = 8";
-      const label =
-        phase === 0
-          ? "局部结果"
-          : phase === 1
-            ? done
-              ? math
-              : "等待对端分片"
-            : done
-              ? "总和  [ 8, 6 ]"
-              : "交换已求和的分片";
-      d.badge(label, center, 191, phase && done ? "weight" : key);
-    }
-    if (!sending) {
+    const u = phase ? ramp(p, 0.095, alt ? 0.805 : 0.45) : ease(p, 0.085, 0.71),
+      done = u === 1;
+    device(d, 12, 0, phase, done, u);
+    device(d, 642, 1, phase, done, u);
+    if (phase === 0) {
+      d.head(255, 346, "等长分片", "50 MB / 卡", P.commInk);
+      d.tape(255, 61, 346, 105, 32 * u);
       for (let i = 0; i < 2; i++) {
-        const y = 81 + i * 66,
-          part = i + 1;
-        d.text("分片 " + part, 285, y, 10, P.muted);
-        d.chip(i ? "2" : "3", 344, y, 42, 35, "token");
-        d.text("+", 381, y, 15, P.muted);
-        d.chip(i ? "4" : "5", 420, y, 42, 35, "kv");
-        d.wire(449, y, 490, y, P.comm, f);
-        d.chip(f >= 0.85 ? (i ? "6" : "8") : "?", 525, y, 44, 35, "weight", f >= 0.85);
+        const x = 428 + (i ? 1 : -1) * (74 + 8 * u);
+        d.box(x - 72, 81, 144, 63, P.surface, P.joint);
+        d.num("25 MB", x, 103, 15, i ? P.kvInk : P.tokenInk);
+        d.meter(x - 56, 121, 114, 10, 1, i ? "kv" : "token", 10);
       }
-      d.text("每格展示该分片中的一个元素", 430, 197, 10, P.muted);
-      return;
-    }
-    for (let i = 0; i < 2; i++) {
-      const y = i ? 149 : 83,
-        x0 = i ? 628 : 232,
-        x1 = i ? 232 : 628,
-        key = i ? "kv" : "token";
-      const color = P[key];
-      const x = mix(x0, x1, advance);
-      d.text(i ? "B → A" : "A → B", 319, y - 20, 11, P[key + "Ink"]);
-      d.line(363, y - 20, 558, y - 20, P.lineStrong);
-      d.line(363, y - 20, 363 + 195 * advance, y - 20, color, 1.7);
-      d.wire(x0, y, x1, y, color, advance);
-      for (let k = 0; k < 7; k++) {
-        const u = ramp(advance * 1.3 - k * 0.05);
-        d.box(mix(x0, x1, u) - 3, y + 9, 6, 5, d.tint(color, 0.8), null, 1);
+      d.line(428, 54, 428, 54 + 118 * u, P.accent, 1.3);
+      d.box(424, 52 + 118 * u, 8, 6, P.accent);
+      d.label("每片只展示一个代表元素", 428);
+    } else {
+      d.head(251, 350, phase === 1 ? "交换求和" : "交换已求和的分片", rate + " Gbit/s", P.commInk);
+      const left = phase === 1 ? 2 : 8,
+        right = phase === 1 ? 5 : 6;
+      for (let j = 0; j < 2; j++) {
+        const y = 79 + 68 * j,
+          a = j ? 596 : 258,
+          b = j ? 258 : 596,
+          key = j ? "kv" : "token";
+        d.tape(248, y - 26, 360, 52, (j ? -1 : 1) * u * 95 + 120);
+        d.arrow(a, y, b, y, P[key]);
+        if (done) {
+          d.box(364, y - 13, 127, 26, P.surface, P[key]);
+          d.text(j ? "B 的分片到达 A" : "A 的分片到达 B", 428, y + 0.5, 10.8, P[key + "Ink"]);
+        } else {
+          const pos = mix(a, b, u);
+          d.ticket(String(j ? right : left), pos, y, phase === 2 ? "weight" : key, 43, 26);
+        }
+        d.num(j ? "B" : "A", 233, y, 11.5, P[key + "Ink"]);
+        d.num(j ? "A" : "B", 625, y, 11.5, P[key + "Ink"]);
       }
-      if (!done) d.chip(String(i ? right : left), x, y, 29, 24, phase === 2 ? "weight" : key);
-      else d.badge(i ? "B 的分片已到 A" : "A 的分片已到 B", 430, y, key, 10);
+      d.label("单向 25 MB　·　每轮至少 " + ms + " ms", 428, 193);
     }
-    d.badge("单向 25 MB  ·  每轮至少 " + ms + " ms", 430, 195, "comm");
+    const footer =
+      phase === 0
+        ? "目标　[3, 2] ＋ [5, 4] ＝ [8, 6]　　　　单向有效带宽 " + rate + " Gbit/s"
+        : phase === 1
+          ? "Reduce-Scatter　　　200 Mbit ÷ " + rate + " Gbit/s　＝　" + ms + " ms"
+          : "All-Gather　　　两轮理想传输下界　" + ms + " ms × 2　＝　" + 2 * ms + " ms";
+    d.strip(12, 206, 828, footer, "comm");
   };
 }
 export const networkScenes = [0, 1, 2].map(collective);
 
+function memoryCell(d, x, y, w, h, key, fill = 1, text = "") {
+  const P = d.P;
+  d.box(x, y, w, h, P.surface, P.joint, 1.2);
+  if (fill <= 0) return;
+  d.box(x + 1, y + h - 1 - (h - 2) * fill, w - 2, (h - 2) * fill, P[key + "Soft"], P[key], 1.2);
+  if (fill < 0.95) return;
+  if (text) d.num(text, x + w * 0.5, y + h * 0.5, 10.4, P[key + "Ink"]);
+  else {
+    d.box(x + 5, y + 5, w - 10, h - 13, P[key], null, 0.9);
+    for (let i = 0; i < 4; i++)
+      d.box(x + 5 + (i * (w - 11)) / 4, y + h - 6, (w - 16) / 4, 3, P.copper, null, 0);
+  }
+}
+
 function budget(d, p, alt) {
   const P = d.P,
-    mem = MEMORY[+alt];
-  const used = mem.weights + mem.other;
-  d.frame(10, 226, "显存预算", P.weight, "示例");
-  d.frame(274, 319, "卡上高带宽内存", P.kv, "HBM");
-  d.frame(631, 219, "留给 KV 的空间", P.token);
-  const items = [
-    ["可用预算", mem.budget, "kv"],
-    ["模型权重", mem.weights, "weight"],
-    ["其他占用", mem.other, "comm"],
+    m = MEMORY[Number(alt)],
+    used = m.weights + m.other;
+  d.head(12, 190, "显存预算", m.budget + " GiB");
+  d.body(12, 49, 190, 125);
+  const rows = [
+    ["权重", m.weights, "weight"],
+    ["其他开销", m.other, "comm"],
+    ["KV 缓存", m.kv, "kv"],
   ];
-  for (const [i, [label, amount, key]] of items.entries()) {
-    const y = 72 + i * 55;
-    d.text(label, 27, y, 11, P.ink, "left");
-    d.num((i ? "− " : "") + amount + " GiB", 216, y, 12, P[key + "Ink"], "right");
-    if (i < 2) d.line(26, y + 27, 217, y + 27, P.line);
-    d.wire(236, y, 274, y, P[key], ramp(p, 0.01 + i * 0.22, 0.23 + i * 0.22));
+  rows.forEach(([name, amount, key], i) => {
+    const y = 60 + 35 * i;
+    d.box(23, y, 168, 32, P.surface, P.line);
+    d.box(30, y + 8, 4, 16, P[key]);
+    d.text(name, 42, y + 16, 10.7, P.ink2, "left");
+    d.num(amount + " GiB", 181, y + 16, 12, P[key + "Ink"], "right");
+  });
+  d.label("单卡示例", 107);
+  d.arrow(214, 112, 254, 112);
+  d.head(260, 331, "卡上高带宽内存", "HBM", P.kvInk);
+  d.body(260, 49, 331, 125);
+  const amount = ramp(p, 0.065, 0.806) * m.budget;
+  for (let i = 0; i < m.budget; i++) {
+    const key = i < m.weights ? "weight" : i < used ? "comm" : "kv";
+    const x = 274 + (i % 8) * 38.7,
+      y = 59 + Math.floor(i / 8) * 36;
+    memoryCell(d, x, y, 33, 32, key, ramp(amount, i, i + 1));
   }
-  const filled = ramp(p, 0.09, 0.79) * mem.budget;
-  for (let i = 0; i < mem.budget; i++) {
-    const key = i < mem.weights ? "weight" : i < used ? "comm" : "token";
-    const x = 295 + (i % 8) * 35,
-      y = 56 + Math.floor(i / 8) * 40;
-    const u = ramp(filled, i, i + 1);
-    d.box(x, y, 30, 32, P.sunken, P.lineStrong, 4);
-    d.box(x, y + 32 * (1 - u), 30, 32 * u, d.tint(P[key], 0.73), null, 4);
-    if (u > 0.7) d.line(x + 5, y + 5, x + 25, y + 5, P[key + "Soft"], 1.5);
-  }
-  d.text("每格 1 GiB", 432, 197, 11, P.muted);
-  d.wire(593, 118, 631, 118, P.token, ramp(p, 0.66, 0.82));
-  d.text("可分配的 KV 缓存", 740, 66, 11, P.muted);
-  // The cells animate allocation. The budget is already known on the first frame.
-  d.num(mem.kv + " GiB", 740, 113, 25, P.tokenInk);
-  d.line(652, 151, 830, 151, P.line);
-  d.num("24 − " + mem.weights + " − 4 = " + mem.kv, 740, 185, 12);
+  d.label("每格 1 GiB", 425);
+  d.arrow(604, 112, 644, 112, P.kv);
+  d.head(650, 190, "留给 KV 的空间");
+  d.body(650, 49, 190, 125);
+  d.box(663, 64, 164, 66, P.deep, P.joint);
+  d.box(668, 69, 154, 56, P.kvSoft);
+  d.num(amount >= used ? m.kv + " GiB" : "…", 745, 98, 20, P.kvInk);
+  d.meter(669, 144, 153, 13, m.kv / m.budget, "kv", 24);
+  d.label("可分配容量", 745);
+  d.strip(
+    12,
+    205,
+    828,
+    m.budget + " GiB　−　权重 " + m.weights + " GiB　−　其他开销 " + m.other + " GiB　＝　" + m.kv + " GiB",
+    "kv",
+  );
 }
 
-function kvSpace(d, p, alt) {
+function capacity(d, p, alt) {
   const P = d.P,
-    m = MEMORY[+alt];
-  d.frame(10, 204, "长请求", P.token, "各占 " + m.perRequest + " GiB");
-  d.frame(270, 324, "KV 缓存池", P.kv, m.kv + " GiB");
-  d.frame(650, 200, "最多同时容纳", P.weight, "示例");
+    m = MEMORY[Number(alt)];
+  d.head(12, 164, "长请求", m.perRequest + " GiB / 条");
+  d.body(12, 46, 164, 142);
+  d.head(254, 342, "KV 缓存池", m.kv + " GiB", P.kvInk);
+  d.body(254, 46, 342, 142);
   let count = 0;
   for (let i = 0; i < 4; i++) {
-    const y = 64 + i * 43,
-      id = "ABCD"[i],
-      fits = i < m.capacity;
-    const u = ramp(p, 0.04 + i * 0.18, 0.2 + i * 0.18);
-    if (u === 1 && fits) count++;
-    d.chip(id, 52, y, 40, 29, "token", u > 0);
-    for (let j = 0; j < 4; j++)
-      d.box(93 + j * 24, y - 10, 20, 20, u ? P.kvSoft : P.sunken, u ? P.kv : P.lineStrong, 3);
-    d.wire(214, y, 270, y, fits ? P.kv : P.accent, u);
-    const free = Math.max(0, Math.min(m.perRequest, m.kv - i * m.perRequest));
-    for (let k = 0; k < 4; k++) {
-      const x = 292 + k * 49;
-      if (k < free) {
-        d.box(x, y - 14, 44, 28, P.sunken, P.lineStrong, 4);
-        if (fits) {
-          d.box(x, y - 14, 44 * ramp(u * 4, k, k + 1), 28, P.kvSoft, P.kv, 4);
-          if (u === 1) d.num(id + (k + 1), x + 22, y, 11, P.kvInk);
-        }
-      } else d.line(x, y, x + 42, y, P.lineStrong);
+    const id = "ABCD"[i],
+      y = 68 + 33 * i;
+    const t = ease(p, 0.04 + i * 0.19, 0.2 + i * 0.19);
+    const room = Math.max(0, Math.min(m.perRequest, m.kv - i * m.perRequest));
+    const fits = room === m.perRequest,
+      settled = t === 1;
+    if (settled && fits) count++;
+    d.box(21, y - 14, 146, 28, P.surface, P.line);
+    d.dot(34, y, 3, settled ? (fits ? P.token : P.accent) : P.line);
+    d.text(
+      id + " · " + (settled ? (fits ? "已分配" : "需等待") : "申请中"),
+      43,
+      y + 0.3,
+      10.3,
+      settled ? (fits ? P.tokenInk : P.accent) : P.muted,
+      "left",
+    );
+    d.arrow(188, y, 246, y, fits ? P.kv : P.joint);
+    for (let j = 0; j < 4; j++) {
+      const x = 345 + j * 59;
+      if (j < room) memoryCell(d, x, y - 12, 51, 24, "kv", fits ? ramp(t, 0.6, 0.95) : 0, id + (j + 1));
+      else {
+        d.box(x, y - 12, 51, 24, P.off, P.line);
+        for (let k = 0; k < 5; k++) d.line(x + 5 + k * 8, y + 7, x + 14 + k * 8, y - 7, P.lineStrong, 0.8);
+      }
     }
-    d.text(u < 1 ? "" : fits ? "已分配" : "需等待", 542, y, 11, fits ? P.tokenInk : P.accent);
+    d.ticket(id, mix(137, fits ? 302 : 215, t), y, fits ? "token" : settled ? "weight" : "off", 43, 24);
   }
-  d.num(count + " / 4", 750, 86, 23, P.tokenInk);
-  d.text("只按 KV 容量估算", 750, 123, 11, P.muted);
-  d.badge("剩余 " + (m.kv - count * m.perRequest) + " GiB", 750, 177, "kv");
+  d.head(650, 190, "同时容纳", count + " / 4");
+  d.body(650, 46, 190, 142);
+  for (let i = 0; i < 4; i++) d.token("ABCD"[i], 687 + i * 39, 87, 32, 42, "token", i < count);
+  d.line(662, 121, 828, 121);
+  d.label("剩余空间", 689, 151);
+  d.num(m.kv - count * m.perRequest + " GiB", 819, 151, 13.3, P.kvInk, "right");
+  d.strip(
+    12,
+    205,
+    828,
+    "只按 KV 容量估算　　　　每条需要 " + m.perRequest + " GiB　　　　最多容纳 " + m.capacity + " 条长请求",
+    "kv",
+  );
 }
-
 function bandwidth(d, p, alt) {
   const P = d.P,
-    m = MEMORY[+alt];
-  d.frame(10, 210, "数据源 · HBM", P.kv, m.weights + " GiB");
-  d.frame(240, 380, "有效读带宽", P.comm, m.bandwidth + " GiB/s");
-  d.frame(640, 210, "计算单元", P.weight, "只读一次");
-  const ms = 20 * ramp(p, 0.06, 0.88),
-    u = Math.min(1, ms / m.transferMs);
-  const units = u * m.weights;
-  const received = Math.floor(units);
-  d.bank(52, 73, 4, 3, 32, m.weights, "kv");
-  d.badge("已读 " + received + " / " + m.weights + " GiB", 115, 194, "kv");
+    m = MEMORY[Number(alt)];
+  const ms = Math.min(m.transferMs, 20 * ramp(p, 0.05, 0.87)),
+    fraction = ms / m.transferMs;
+  const units = m.weights * fraction,
+    read = Math.floor(units);
+  d.head(12, 176, "来源 · HBM", m.weights + " GiB", P.kvInk);
+  d.body(12, 49, 176, 125);
+  d.head(665, 176, "累计读取", read + " GiB", P.weightInk);
+  d.body(665, 49, 176, 125);
+  for (let i = 0; i < 12; i++) {
+    const x = 26 + (i % 4) * 38.6,
+      y = 59 + Math.floor(i / 4) * 36;
+    memoryCell(d, x, y, 33, 32, "kv", i < m.weights ? 1 : 0);
+    memoryCell(d, x + 653, y, 33, 32, "weight", i < read ? 1 : 0);
+  }
+  d.label("每格 1 GiB", 100);
+  d.label("已读 " + read + " / " + m.weights + " GiB", 753, 191, P.weightInk);
+  d.head(232, 385, "有效读带宽", m.bandwidth + " GiB/s", P.commInk);
+  d.tape(232, 48, 385, 108, ms * 9.6);
   for (let i = 0; i < 3; i++) {
-    const y = 73 + i * 37;
-    d.wire(220, y, 640, y, P.comm, u);
+    const y = 76 + 30 * i;
+    d.arrow(209, y, 656, y, P.joint);
   }
   for (let i = 0; i < m.weights; i++) {
-    const x = ramp(units, Math.max(0, i - 1.6), i + 1);
-    if (x > 0 && x < 1) d.chip(String(i + 1), mix(225, 634, x), 73 + (i % 3) * 37, 28, 23, "kv");
+    const flight = ramp(units, Math.max(0, i - 1.85), i + 1);
+    if (flight === 0 || flight === 1) continue;
+    const x = mix(216, 646, flight),
+      y = 76 + (i % 3) * 30;
+    d.box(x - 19, y - 11, 38, 22, P.kvSoft, P.kv, 1.1, 1.2);
+    d.num("1 GiB", x, y, 9.5, P.kvInk);
   }
-  d.line(263, 182, 597, 182, P.lineStrong, 2);
-  d.line(263, 182, 263 + 334 * (Math.min(ms, m.transferMs) / 20), 182, P.comm, 3);
+  d.line(232, 178, 617, 178, P.line, 3);
+  d.line(232, 178, 232 + (385 * ms) / 20, 178, P.comm, 3);
   for (let i = 0; i <= 4; i++) {
-    d.line(263 + i * 83.5, 178, 263 + i * 83.5, 186, P.muted);
-    d.num(i * 5 + " ms", 263 + i * 83.5, 201, 10, P.muted);
+    const x = 232 + i * 96.25;
+    d.line(x, 174, x, 182, P.joint);
+    d.num(5 * i + " ms", x, 192, 9.3, P.muted);
   }
-  d.bank(682, 61, 4, 3, 32, received, "weight");
-  d.text("搬运至少需要", 745, 181, 10, P.muted);
-  d.num(m.transferMs + " ms", 745, 201, 15, P.weightInk);
+  d.dot(232 + (385 * ms) / 20, 178, 3.6, P.surface, P.comm, 1.5);
+  d.strip(
+    12,
+    208,
+    829,
+    "完整读取一次权重　　　" + m.weights + " GiB　÷　" + m.bandwidth + " GiB/s　＝　" + m.transferMs + " ms",
+    "comm",
+  );
 }
-
 function bottleneck(d, p, alt) {
   const P = d.P,
-    m = MEMORY[+alt],
-    slow = m.transferMs > m.computeMs;
-  const now = 21 * ramp(p, 0.06, 0.81);
-  d.frame(10, 585, "单步耗时下界", P.kv, "理想重叠 · ms");
-  d.frame(616, 234, "限制因素", P.token, "示例");
-  const left = 113,
-    scale = 21;
-  for (const [i, [label, duration, key]] of [
-    ["搬运", m.transferMs, "kv"],
-    ["计算", m.computeMs, "weight"],
-  ].entries()) {
-    const y = 82 + i * 62;
-    d.text(label, 60, y, 12, P[key + "Ink"]);
-    d.box(left, y - 16, 20 * scale, 32, P.sunken, P.line, 4);
-    d.box(left, y - 16, Math.min(now, duration) * scale, 32, d.tint(P[key], 0.62), P[key], 4);
-    d.num(duration + " ms", 574, y, 11, P[key + "Ink"], "right");
+    m = MEMORY[Number(alt)],
+    now = 20 * ramp(p, 0.06, 0.86),
+    t = Math.min(now, m.lowerBoundMs);
+  const memory = m.transferMs > m.computeMs,
+    key = memory ? "kv" : "weight";
+  d.head(12, 554, "搬运与计算完全重叠", t.toFixed(1) + " ms", P[key + "Ink"]);
+  d.body(12, 46, 554, 136);
+  const tx = (ms) => 101 + ms * 18.35;
+  for (let j = 0; j <= 5; j++) {
+    let x = tx(j * 4);
+    d.line(x, 56, x, 172, P.line, 0.9);
+    d.num(j * 4 + " ms", x, 193, 9.7, P.muted);
   }
-  for (let i = 0; i <= 5; i++) {
-    d.line(left + i * 4 * scale, 175, left + i * 4 * scale, 181, P.lineStrong);
-    d.num(i * 4, left + i * 4 * scale, 199, 10, P.muted);
+  for (let i = 0; i < 2; i++) {
+    const duration = i ? m.computeMs : m.transferMs,
+      y = i ? 141 : 86,
+      k = i ? "weight" : "kv";
+    d.text(i ? "计算" : "搬运", 53, y, 12, P[k + "Ink"]);
+    d.box(tx(0), y - 16, tx(duration) - tx(0), 32, P.surface, P.joint);
+    for (let j = 0; j < duration; j++) {
+      const amt = ramp(now, j, j + 1);
+      d.box(tx(j) + 2, y - 13, 14.5, 26, P[k + "Soft"], P.line);
+      if (amt > 0) d.box(tx(j) + 2, y - 13, 14.5 * amt, 26, P[k]);
+    }
+    d.num(duration + " ms", 549, y, 12, P[k + "Ink"], "right");
   }
-  const cursor = left + Math.min(now, m.lowerBoundMs) * scale;
-  d.line(cursor, 53, cursor, 173, P.token, 1.8);
-  d.dot(cursor, 52, 3, P.token);
-  d.badge(slow ? "受带宽限制" : "受算力限制", 733, 71, slow ? "kv" : "weight", 12);
-  d.num("max(" + m.transferMs + ", " + m.computeMs + ")", 733, 123, 14);
-  d.text("至少 " + m.lowerBoundMs + " ms", 733, 176, 16, P.tokenInk);
+  d.line(tx(t), 55, tx(t), 173, P.accent, 1.7);
+  d.box(tx(t) - 3, 51, 6, 5, P.accent);
+  d.arrow(580, 111, 617, 111);
+  d.head(624, 217, "单步耗时下界");
+  d.body(624, 46, 217, 136);
+  d.label("取两者的较大值", 733, 72);
+  d.box(639, 89, 187, 49, P[key + "Soft"], P[key]);
+  d.num(m.lowerBoundMs + " ms", 733, 114, 20, P[key + "Ink"]);
+  d.text(memory ? "受带宽限制" : "受计算限制", 733, 159, 11.6, P[key + "Ink"]);
+  d.strip(
+    12,
+    207,
+    829,
+    "搬运 " + m.transferMs + " ms　　　计算 " + m.computeMs + " ms　　　　理想下界 " + m.lowerBoundMs + " ms",
+    key,
+  );
 }
-export const hardwareScenes = [budget, kvSpace, bandwidth, bottleneck];
+export const hardwareScenes = [budget, capacity, bandwidth, bottleneck];

@@ -1,14 +1,14 @@
 const paths = {
+  volume: '<path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 010 8m3-11a10 10 0 010 14"/>',
+  silent: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6l-6 6"/>',
   benchmark: '<path d="M3 3v18h18M7 16v-4m5 4V8m5 8V6M6 8l5-5 3 2 6-3"/>',
   request: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="m7 8 2.5 2.5L7 13m5-1h4m-4 5v3m-4 0h8"/>',
   network: '<rect x="8" y="3" width="8" height="5" rx="1"/><path d="M12 8v4m-7 4v-4h14v4"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/>',
   hardware: '<rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3"/>',
-  enter: '<path d="M6 4l13 8-13 8z"/>',
   text: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
   fold: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16M16 9l-3 3 3 3"/>',
   search: '<circle cx="10.5" cy="10.5" r="7"/><path d="M16 16l4.5 4.5"/>',
   right: '<path d="m9 6 6 6-6 6"/>',
-  play: '<path d="M5 10v5m4-10v14m5-12v10m4-8v6"/>',
   wiki: '<path d="M12 6.5C9.5 4 5 3.8 2.5 5v14c2.5-1.1 7-1 9.5 1 2.5-2 7-2.1 9.5-1V5C19 3.8 14.5 4 12 6.5V20"/>',
   exit: '<path d="M6 18 18 6M7 6h11v11"/>',
   pin: '<path d="M19.5 10c0 5.5-7.5 11.5-7.5 11.5S4.5 15.5 4.5 10a7.5 7.5 0 1 1 15 0Z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -26,7 +26,7 @@ export function icon(name) {
 
 const padded = n => String(n).padStart(2, "0");
 
-export function mountDirectory(shell, spine, props, onSelect, onHover) {
+export function mountDirectory(shell, spine, { onSelect, onHover, topics, onExplore }) {
   const acts = spine.ACTS_DATA;
   const total = spine.TOTAL_STOPS;
   shell.insertAdjacentHTML("afterbegin", `
@@ -47,10 +47,19 @@ export function mountDirectory(shell, spine, props, onSelect, onHover) {
       <nav id="chapterList" aria-label="八幕四十章">
         <p id="emptySearch" hidden>没有匹配的章节</p>
       </nav>
-      <footer class="chapter-foot">
+      <nav class="topic-nav" aria-label="楼下专题">
+        <div class="directory-meta"><strong>楼下探索</strong><span>${topics.length} 个专题</span></div>
+        <div class="topic-list"></div>
+      </nav>
+      <footer class="chapter-foot" id="mainFoot">
         <div>本章思考 <span id="chapterPosition"></span></div>
         <p id="chapterQuestion"></p>
-        <a id="readChapter">${icon("wiki")}阅读本章${icon("exit")}</a>
+        <a id="readChapter">阅读本章</a>
+      </footer>
+      <footer class="chapter-foot" id="topicFoot" hidden>
+        <div><span id="lessonStep"></span><span id="lessonPosition"></span></div>
+        <p id="lessonQuestion"></p>
+        <button type="button" id="resumeChapter"></button>
       </footer>
     </aside>
     <button type="button" id="openDirectory" aria-label="展开目录" title="展开目录" hidden>${icon("fold")}</button>
@@ -64,6 +73,23 @@ export function mountDirectory(shell, spine, props, onSelect, onHover) {
   const link = panel.querySelector("#readChapter");
   const count = panel.querySelector("#directoryCount");
   const empty = panel.querySelector("#emptySearch");
+  const mainFoot = panel.querySelector("#mainFoot");
+  const topicFoot = panel.querySelector("#topicFoot");
+  const step = panel.querySelector("#lessonStep");
+  const position = panel.querySelector("#lessonPosition");
+  const question = panel.querySelector("#lessonQuestion");
+  const resume = panel.querySelector("#resumeChapter");
+  const topicList = panel.querySelector(".topic-list");
+  const topicButtons = topics.map(item => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = item.name;
+    button.title = "前往" + item.place + "播放";
+    button.addEventListener("click", () => onExplore(item));
+    topicList.append(button);
+    return button;
+  });
+  let topic = null;
   let currentAct = 1;
   let expanded = 1;
   let selectedRow;
@@ -71,22 +97,19 @@ export function mountDirectory(shell, spine, props, onSelect, onHover) {
     const group = document.createElement("section");
     group.innerHTML = `
       <button type="button" class="act-heading" aria-controls="chapterGroup${act}">
-        <canvas width="96" height="96" aria-hidden="true"></canvas>
         <span class="act-number">${padded(act)}</span>
         <span class="act-name">${shortName}</span>
         <span class="act-size">${stops.length} 章</span>
-        ${icon("right")}
       </button>
       <div class="chapter-group" id="chapterGroup${act}"></div>`;
     const heading = group.querySelector(".act-heading");
     const body = group.querySelector(".chapter-group");
-    const canvas = heading.querySelector("canvas");
     const rows = stops.map(stop => {
       const row = document.createElement("button");
       row.type = "button";
       row.className = "chapter-row";
       row.title = stop.title;
-      row.innerHTML = `<small>第 ${padded(stop.num)} 章</small><span></span>${icon("enter")}${icon("play")}`;
+      row.innerHTML = `<small>第 ${padded(stop.num)} 章</small><span></span>`;
       const name = stop.shortTitle || stop.title.split("：")[0];
       row.querySelector("span").textContent = name;
       row.addEventListener("click", () => {
@@ -107,7 +130,7 @@ export function mountDirectory(shell, spine, props, onSelect, onHover) {
       heading.scrollIntoView({block:"nearest"});
     });
     list.append(group);
-    return {act, shortName, group, heading, body, rows, canvas};
+    return {act, shortName, group, heading, body, rows};
   });
 
   function refresh() {
@@ -135,9 +158,41 @@ export function mountDirectory(shell, spine, props, onSelect, onHover) {
   }
 
   function revealCurrent() {
-    if (!panel.hidden && !input.value && currentAct === expanded) {
+    if (!topic && !panel.hidden && !input.value && currentAct === expanded) {
       selectedRow?.scrollIntoView({block: "nearest"});
     }
+  }
+
+  function markSelection() {
+    if (topic) selectedRow.removeAttribute("aria-current");
+    else selectedRow.setAttribute("aria-current", "step");
+    for (const g of groups) g.heading.classList.toggle("current", !topic && g.act === currentAct);
+  }
+
+  // A detour leaves the main accordion, search and scroll position untouched.
+  function setTopic(item) {
+    if (item === topic) return;
+    topic = item;
+    markSelection();
+    topicButtons.forEach((button, i) => {
+      if (topics[i] === item) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    });
+    mainFoot.hidden = Boolean(item);
+    topicFoot.hidden = !item;
+    if (!item) return;
+    topicFoot.style.setProperty("--position", "0");
+    step.textContent = item.name;
+    position.textContent = "前往中";
+    question.textContent = item.place;
+  }
+
+  function showStep(phases, index) {
+    const phase = phases[index];
+    step.textContent = topic.name + " · " + phase.label;
+    position.textContent = padded(index + 1) + " / " + padded(phases.length);
+    question.textContent = phase.title;
+    topicFoot.style.setProperty("--position", String((index + 1) / phases.length));
   }
 
   function select(act, stop, reveal) {
@@ -151,10 +206,11 @@ export function mountDirectory(shell, spine, props, onSelect, onHover) {
     const {row} = group.rows.find(r => r.stop.id === stop.id);
     selectedRow?.removeAttribute("aria-current");
     selectedRow = row;
-    row.setAttribute("aria-current", "step");
-    for (const g of groups) g.heading.classList.toggle("current", g === group);
+    markSelection();
+    resume.textContent = "回到主线 · 第 " + padded(stop.num) + " 章";
     panel.querySelector("#chapterPosition").textContent = `${padded(stop.num)} / ${total}`;
     panel.querySelector("#chapterQuestion").textContent = stop.prompt || stop.coreQuestion.split("？")[0] + "？";
+    panel.style.setProperty("--position",String(stop.num/total));
     link.href = "#/wiki/" + stop.id;
     link.title = stop.title;
     revealCurrent();
@@ -169,6 +225,7 @@ export function mountDirectory(shell, spine, props, onSelect, onHover) {
   }
 
   fold.addEventListener("click", () => toggle(false));
+  resume.addEventListener("click", () => selectedRow.click());
   open.addEventListener("click", () => toggle(true));
   input.addEventListener("input", () => {
     refresh();
@@ -192,14 +249,15 @@ export function mountDirectory(shell, spine, props, onSelect, onHover) {
   refresh();
   return {
     select,
+    setTopic,
+    showStep,
+    get currentAct() { return currentAct; },
     revealCurrent,
     focusSearch() {
       if (panel.hidden) toggle(true);
       input.focus();
       input.select();
     },
-    drawIcons(atlas) {
-      for (const {canvas, act} of groups) props.drawStationIcon(canvas, act, atlas);
-    }
+
   };
 }

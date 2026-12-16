@@ -66,25 +66,56 @@ export function mountMarkers(shell, map, { visit, explore, leave, hover }) {
     stops.push({ btn, z: item });
   }
   const portal = pin("从楼梯口进入楼下探索", "nook portal", () => explore(map.DISCOVERIES[0]));
-  portal.innerHTML = icon("wiki") + "楼梯下";
+  portal.innerHTML = "↓ 楼下探索";
   const stairs = pin("沿楼梯返回二层", "nook portal", leave);
   stairs.innerHTML = icon("layers") + "上楼";
   let lastPose = "";
   let lastActive = "";
   let lastFeet = "";
+  const controls = viewport.querySelector(".view-modes");
+  let controlsLeft = 0,
+    controlsBottom = 0,
+    markerSize = 0;
+  function resize(rect) {
+    // Read layout only on viewport changes. Leave room for the full label
+    // on hover, even when the third instrument is tucked under the toolbar.
+    const bounds = controls.getBoundingClientRect();
+    markerSize = parseFloat(getComputedStyle(markers).fontSize);
+    controlsLeft = bounds.left - rect.left - markerSize * 6;
+    controlsBottom = Math.ceil(bounds.bottom - rect.top + markerSize * 3.1);
+    lastPose = "";
+  }
   function sync(state, inside) {
     if (state.cinemaOpen) return;
     const { cam, hero, pendingActArrival, visitedActs } = state;
-    const pose = [cam.scale, cam.offsetX, cam.offsetY, cam.w, cam.h, inside, hero.floor, hero.moving].join(
-      ":",
-    );
+    const pose = [
+      cam.scale,
+      cam.offsetX,
+      cam.offsetY,
+      cam.w,
+      cam.h,
+      state.viewMode,
+      inside,
+      hero.floor,
+      hero.moving,
+    ].join(":");
     if (lastPose !== pose) {
       const place = (btn, x, y, on) => {
         const px = Math.round(cam.offsetX + x * cam.scale);
-        const py = Math.round(cam.offsetY + y * cam.scale);
+        let py = Math.round(cam.offsetY + y * cam.scale);
+        const nearToolbar = px > controlsLeft && py < controlsBottom;
+        if (state.viewMode === "overview" && nearToolbar && py > controlsBottom - markerSize * 2) {
+          py = controlsBottom;
+        }
         const below = btn.classList.contains("below");
         const shown =
-          on && px > 18 && px < cam.w - 18 && py > (below ? 0 : 52) && py < cam.h - (below ? 54 : 0);
+          on &&
+          px > 25 &&
+          px < cam.w - 25 &&
+          py > (below ? 0 : 52) &&
+          py < cam.h - (below ? 54 : 0) &&
+          !(py > cam.h - 82 && (px < 470 || px > cam.w - 494)) &&
+          !(py < controlsBottom && (px > controlsLeft || px < 195));
         // Panning moves pins in and out of view. Keeping their layout boxes
         // avoids laying out the stage for every crossing of the viewport edge.
         const visibility = shown ? "" : "hidden";
@@ -93,8 +124,8 @@ export function mountMarkers(shell, map, { visit, explore, leave, hover }) {
         btn.style.translate = px + "px " + py + "px";
       };
       for (const { btn, z } of stops) place(btn, z.labelX, z.labelY, z.act ? z.act > 3 || !inside : inside);
-      place(portal, 412, 474, hero.floor === "lower" && !inside && !hero.moving);
-      place(stairs, 409, 555, inside && !hero.moving);
+      place(portal, 593, 441, !inside && !hero.moving && hero.floor !== "stairs");
+      place(stairs, 387, 557, inside && !hero.moving);
       up.hidden = hero.floor === "upper";
       lastPose = pose;
     }
@@ -122,5 +153,5 @@ export function mountMarkers(shell, map, { visit, explore, leave, hover }) {
     menu.classList.toggle("downstairs", inside);
     lastActive = active;
   }
-  return { sync, menu };
+  return { sync, menu, resize };
 }

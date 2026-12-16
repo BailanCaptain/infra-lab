@@ -1,19 +1,50 @@
-
 .journey-shell {
   display: grid;
-  grid-template: 100% / clamp(282px, 10vw + 144px, 400px) minmax(0, 1fr);
+  grid-template: 100% / var(--workshop-directory-width) minmax(0, 1fr);
   position: relative;
+  background: var(--workshop-paper);
 }
 .journey-shell.directory-closed { grid-template-columns: 100%; }
 #directory {
-  --gutter: clamp(12px, 0.86vw, 22px);
+  --gutter: clamp(16px, .94vw, 24px);
+  --number: clamp(30px, 1.42vw, 36px);
+  --chapter-text: clamp(14px, .62vw, 15px);
+  --caption: clamp(12px, .52vw, 13px);
+  --row-height: clamp(36px, 3.15vh, 44px);
+  --heading-height: clamp(46px, 4.75vh, 68px);
+  font-size: 16px;
   display: flex;
   flex-direction: column;
-  padding-inline: var(--gutter);
-  background: var(--workshop-paper);
-  border-right: 1px solid var(--workshop-line);
-  color: var(--ink);
   min-height: 0;
+  position: relative;
+  isolation: isolate;
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse 95% 21% at 104% 10%, color-mix(in srgb, var(--workshop-window) 64%, transparent), transparent 96%),
+    radial-gradient(ellipse 65% 17% at 100% 28%, color-mix(in srgb, var(--workshop-sky) 60%, transparent), transparent),
+    radial-gradient(ellipse 64% 35% at 100% 53%, color-mix(in srgb, var(--workshop-timber) 45%, transparent), transparent 98%),
+    radial-gradient(ellipse 79% 48% at 102% 98%, color-mix(in srgb, var(--workshop-metal) 58%, transparent), transparent 98%),
+    var(--workshop-paper);
+}
+/* Follow the 2:1 window rails. Fade the light before it reaches the chapter numbers. */
+#directory::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    153.435deg,
+    transparent 15%,
+    var(--workshop-window-shadow) 15% 15.35%,
+    var(--workshop-window-beam) 15.35% 19%,
+    var(--workshop-window-shadow) 19% 19.35%,
+    var(--workshop-window-beam) 19.35% 21%,
+    transparent 21% 23%,
+    var(--workshop-edge-light) 23% 24%,
+    transparent 24%
+  );
+  mask-image: linear-gradient(to left, currentColor, transparent 87%);
 }
 .directory-head, .directory-meta, .chapter-search, .act-heading, .chapter-row,
 .chapter-foot div, #readChapter {
@@ -22,13 +53,17 @@
 }
 .directory-head, .directory-meta, .chapter-foot div { justify-content: space-between; }
 .directory-head {
-  margin-inline: 9px 2px;
-  height: clamp(62px, 7.1vh, 102px);
+  margin-inline: var(--gutter) calc(var(--gutter) - 8px);
+  height: clamp(64px, 6.8vh, 96px);
   flex-shrink: 0;
 }
-.directory-head h1 { font-size: clamp(20px, 1.06vw, 27px); font-weight: 710; letter-spacing: .02em; }
-#foldDirectory { color: var(--workshop-muted); padding: 7px; }
-#foldDirectory svg { width: 1.28em; height: 1.28em; }
+.directory-head h1 {
+  font-size: clamp(20px, .9vw, 22px);
+  font-weight: 650;
+  letter-spacing: .04em;
+}
+#foldDirectory { color: var(--workshop-muted); padding: 8px; }
+#foldDirectory svg { width: 1.22em; height: 1.22em; }
 #openDirectory {
   position: absolute;
   z-index: 1;
@@ -43,14 +78,14 @@
 .directory-closed .floor { margin-left: 4em; }
 .directory-closed.theater-open #openDirectory { top: 50%; left: 1vw; }
 .chapter-search {
-  height: clamp(38px, 3.34vh, 48px);
+  height: clamp(36px, 3.15vh, 42px);
   flex-shrink: 0;
-  font-size: clamp(14px, .68vw, 16px);
-  padding-inline: .94em .75em;
-  margin-inline: 5px;
-  gap: .7em;
+  font-size: var(--chapter-text);
+  padding-inline: .91em .75em;
+  margin-inline: var(--gutter);
+  gap: .68em;
   color: var(--workshop-muted);
-  background: var(--workshop-field);
+  background: color-mix(in srgb, var(--workshop-field) 68%, transparent);
   border: 1px solid var(--workshop-line);
   border-radius: var(--radius-md);
 }
@@ -66,120 +101,185 @@
   outline: none;
 }
 .chapter-search input::placeholder { color: var(--workshop-muted); }
+.chapter-search kbd { font-size: var(--caption); min-width: 22px; }
 .chapter-search:focus-within kbd { display: none; }
 .directory-meta {
-  margin: clamp(14px, 2.65vh, 38px) 10px clamp(6px, .65vh, 9px);
+  margin: clamp(20px, 2.36vh, 34px) var(--gutter) clamp(4px, .7vh, 10px);
   color: var(--workshop-muted);
-  font-size: clamp(13px, .6vw, 15px);
+  font-size: clamp(13px, .56vw, 14px);
+  gap: 1em;
 }
-.directory-meta strong { color: var(--workshop-label); font-size: 1.06em; font-weight: 600; letter-spacing: .06em; }
+.directory-meta::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: var(--workshop-line);
+}
+.directory-meta strong { font-weight: 560; letter-spacing: .1em; }
+.directory-meta span { order: 1; font-variant-numeric: tabular-nums; }
 #chapterList {
   min-height: 0;
   flex: 1;
+  padding-inline: calc(var(--gutter) - 10px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--workshop-node) transparent;
 }
 #emptySearch { color: var(--workshop-muted); text-align: center; margin-block: 2em; }
-#chapterList section + section { border-top: 1px solid color-mix(in srgb, var(--workshop-line) 66%, transparent); }
-.act-heading {
-  height: clamp(52px, 5.35vh, 77px);
-  width: 100%;
-  gap: clamp(6px, .47vw, 12px);
-  padding: 0 10px 0 3px;
-  font-size: clamp(15px, .75vw, 19px);
-  font-weight: 560;
-  text-align: left;
-}
-.compact .act-heading { height: clamp(48px, 4.72vh, 68px); }
-.act-heading canvas { width: clamp(32px, 1.88vw, 48px); aspect-ratio: 1; margin-right: 2px; }
-[data-theme="basalt"] .act-heading canvas { filter: brightness(1.28) saturate(1.08); }
-.act-number { font: 550 .86em var(--journey-font-mono); color: var(--workshop-muted); margin-right: -2px; }
-.act-size { margin-left: auto; font-size: .8em; font-weight: 450; color: var(--workshop-muted); }
-.act-heading .icon { width: .9em; height: .9em; color: var(--workshop-muted); }
-.act-heading[aria-expanded=true] .right { transform: rotate(90deg); }
-.act-heading.current, .act-heading.current :is(.act-number, .icon) { color: var(--mint); font-weight: 640; }
-.chapter-group {
-  --indent: clamp(28px, 1.88vw, 48px);
-  position: relative;
-  padding-left: var(--indent);
-  margin-bottom: clamp(8px, 1vh, 14px);
-  display: grid;
-  gap: 4px;
-}
-.chapter-group::before {
+#chapterList section { position: relative; }
+#chapterList section + section::before {
   content: "";
   position: absolute;
-  top: 0;
-  bottom: 1.35em;
-  left: calc(var(--indent) / 2 + 2px);
-  width: 1px;
-  background: var(--workshop-line);
+  left: 10px;
+  right: 10px;
+  height: 1px;
+  background: color-mix(in srgb, var(--workshop-line) 68%, transparent);
+}
+.act-heading {
+  height: var(--heading-height);
+  padding-inline: 10px;
+  width: 100%;
+  font-size: clamp(16px, .71vw, 17px);
+  font-weight: 550;
+  text-align: left;
+  letter-spacing: .015em;
+}
+.act-number {
+  width: var(--number);
+  flex: none;
+  font: 500 .86em var(--journey-font-mono);
+  letter-spacing: .025em;
+  color: var(--workshop-muted);
+}
+.act-name { min-width: 0; }
+.act-size { margin-left: auto; font-size: var(--caption); font-weight: 460; color: var(--workshop-muted); }
+.act-heading::after {
+  content: "";
+  width: .39em;
+  height: .39em;
+  margin-left: .9em;
+  margin-right: .11em;
+  border: solid var(--workshop-muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+.act-heading[aria-expanded=true]::after { transform: translateY(-.1em) rotate(45deg); }
+.act-heading.current,
+.act-heading.current .act-number { color: var(--mint); font-weight: 640; }
+.act-heading.current::after { border-color: var(--mint); }
+.chapter-group {
+  margin-left: calc(var(--number) - 2px);
+  margin-right: 6px;
+  padding-bottom: clamp(12px, 1.25vh, 18px);
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 3px;
 }
 .chapter-row {
   position: relative;
-  scroll-margin-block: 12px;
-  height: clamp(38px, 3.41vh, 49px);
-  font-size: clamp(14px, .67vw, 17px);
-  gap: clamp(6px, .51vw, 13px);
-  padding-inline: clamp(6px, .59vw, 15px);
-  border-radius: var(--radius-md);
+  scroll-margin-block: 8px;
+  height: var(--row-height);
+  font-size: var(--chapter-text);
+  min-width: 0;
+  gap: clamp(8px, .47vw, 12px);
+  padding: 0 8px 0 12px;
   color: var(--workshop-label);
-  font-weight: 475;
+  font-weight: 460;
   text-align: left;
+  border-radius: var(--radius-md);
 }
-.compact .chapter-group { gap: 2px; }
-.compact .chapter-row { height: clamp(36px, 3.2vh, 46px); }
-.chapter-row::before {
-  content: "";
-  position: absolute;
-  left: calc(var(--indent) / -2 - 1px);
-  width: 7px;
-  height: 7px;
-  background: var(--workshop-node);
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px var(--workshop-paper);
+.chapter-row small {
+  flex: none;
+  font-size: var(--caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--workshop-muted);
 }
 .chapter-row span { overflow: hidden; text-overflow: ellipsis; }
-.chapter-row small { font-size: .83em; font-variant-numeric: tabular-nums; color: var(--workshop-muted); }
-.chapter-row[aria-current] { background: var(--workshop-selected); color: var(--mint); font-weight: 620; }
-.chapter-row[aria-current] small { color: inherit; }
-.chapter-row[aria-current]::before { background: var(--mint); box-shadow: 0 0 0 4px var(--workshop-selected); }
-.chapter-row .icon { margin-left: auto; display: none; }
-:is(.journey-shell:not(.theater-open), .journey-shell.learning) .chapter-row[aria-current] .enter {
-  display: block;
-  width: .82em;
-  height: .82em;
-  fill: currentColor;
+.chapter-row[aria-current] {
+  background: var(--workshop-selected);
+  color: var(--mint);
+  font-weight: 630;
 }
-.theater-open:not(.learning) .chapter-row[aria-current] .play { display: block; }
+.chapter-row[aria-current] small { color: inherit; font-weight: 550; }
+.chapter-row[aria-current]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 1.25em;
+  width: 2px;
+  border-radius: 1.5px;
+  background: var(--mint);
+}
 #chapterList button:focus-visible { outline-offset: -2px; }
-.chapter-foot {
-  margin-inline: 6px;
-  border-top: 1px solid var(--workshop-line);
-  padding: clamp(12px, 1.74vh, 25px) 2px clamp(14px, 2.1vh, 30px);
-  font-size: clamp(15px, .75vw, 19px);
+#chapterList.compact {
+  --heading-height: clamp(42px, 4.2vh, 64px);
+  --row-height: clamp(34px, 2.9vh, 42px);
 }
-.chapter-foot div { color: var(--workshop-muted); font-size: .8em; font-weight: 520; letter-spacing: .03em; }
-#chapterPosition { font: 500 .95em var(--journey-font-mono); }
+.topic-nav { flex: none; padding-block: clamp(10px, 1vh, 16px) clamp(12px, 1.4vh, 20px); }
+.topic-nav .directory-meta { margin-top: 0; }
+.topic-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 12px;
+  margin-inline: calc(var(--gutter) - 8px);
+  font-size: var(--chapter-text);
+}
+.topic-list button {
+  display: flex;
+  align-items: center;
+  gap: .78em;
+  height: clamp(32px, 2.9vh, 42px);
+  padding-inline: 8px;
+  color: var(--workshop-label);
+}
+.topic-list button::before {
+  content: "";
+  border-block: .3em solid transparent;
+  border-left: .46em solid var(--mint);
+}
+.topic-list button[aria-current] {
+  background: var(--workshop-selected);
+  color: var(--mint);
+  font-weight: 630;
+}
+.chapter-foot {
+  position: relative;
+  margin-inline: var(--gutter);
+  font-size: clamp(15px, .67vw, 16px);
+  border-top: 1px solid var(--workshop-line);
+  padding-block: clamp(14px, 1.75vh, 26px) clamp(16px, 2.3vh, 33px);
+}
+.chapter-foot::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -1px;
+  height: 2px;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--position,0));
+  background: var(--mint);
+}
+.chapter-foot div { color: var(--workshop-muted); font-size: var(--caption); font-weight: 530; letter-spacing: .05em; }
+#chapterPosition, #lessonPosition { font: 500 1em var(--journey-font-mono); color: var(--mint); }
 .chapter-foot p {
   white-space: pre-line;
-  font-weight: 520;
-  letter-spacing: .01em;
+  font-weight: 540;
+  letter-spacing: .015em;
   line-height: 1.65;
   min-height: 3.3em;
-  margin: .63em 0 1.1em;
+  margin: .64em 0 1.06em;
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
-#readChapter { color: var(--mint); text-decoration: none; font-size: .9em; gap: .53em; font-weight: 600; }
-#readChapter:hover { text-decoration: underline; text-underline-offset: .2em; }
-#readChapter .exit { width: 1em; height: 1em; }
-@media (max-width: 1600px) {
-  .chapter-row { padding-inline: 7px; gap: 7px; }
-  .act-heading { gap: 7px; padding-right: 4px; }
-}
-@media (max-height: 950px) {
-  .chapter-foot p { margin: .35em 0 .6em; min-height: 0; }
+#readChapter, #resumeChapter { width: fit-content; color: var(--mint); text-decoration: none; font-size: var(--chapter-text); gap: .54em; font-weight: 600; }
+#resumeChapter { display: block; padding: 0; background: transparent; }
+#readChapter:hover, #resumeChapter:hover { text-decoration: underline; text-underline-offset: .2em; }
+#readChapter::after { content: "↗"; font: 500 .93em var(--journey-font-sans); }
+@media (max-height: 1120px) {
+  .chapter-foot p { margin: .35em 0 .6em; }
+  .chapter-foot { padding-block: 10px 14px; }
+  .topic-nav { padding-block: 8px; }
+  .directory-meta { margin-top: 12px; }
 }
