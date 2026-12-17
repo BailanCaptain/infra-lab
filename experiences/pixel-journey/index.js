@@ -1,3 +1,4 @@
+import { comparisonFor, drawComparison } from "./modules/workshop-comparison.js";
 import { day, night } from "./modules/cinema-art.js";
 import { workshopAudio } from "./modules/workshop-audio.js";
 import workshopCss from "./workshop.css?raw";
@@ -69,11 +70,13 @@ export function mountPixelJourney(host, options) {
               </div>
               <div id="cinemaPhaseGroup" role="group" aria-label="推演步骤"></div>
             </div>
-            <div class="cinema-canvas-wrap" tabindex="0" aria-label="推演画面，放大后可拖动查看">
+            <div id="labControls" role="group" aria-label="实验参数" hidden></div>
+            <div class="cinema-canvas-wrap">
               <canvas id="skyCinemaCanvas" width="860" height="236"></canvas>
             </div>
             <div class="cinema-subtitle-bar"><span id="subText"></span></div>
             <div class="cinema-controls">
+              <span class="compare-note" hidden></span>
               <button type="button" id="cinemaPauseBtn" aria-label="暂停"></button>
               <div id="cinemaScrubber" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100">
                 <div class="scrubber-track">
@@ -83,9 +86,6 @@ export function mountPixelJourney(host, options) {
               </div>
               <span id="cinemaTimeReadout"></span>
               <button type="button" id="cinemaExpBtn" aria-pressed="false">${icon("compare")}<span>对比</span></button>
-              <button type="button" id="cinemaZoomBtn" aria-pressed="false" aria-label="放大">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4H10 M14 4H20V10 M20 14V20H14 M10 20H4V14"/></svg>
-              </button>
               <button type="button" id="chaptersBtn" aria-expanded="false" aria-controls="chapters">${icon("text")}详解</button>
             </div>
           </section>
@@ -162,7 +162,7 @@ export function mountPixelJourney(host, options) {
     import("./modules/workshop-lessons.js")
       .then(({ createLessons }) => {
         if (disposed) return;
-        lessons = createLessons(PJ.CinemaDrawing);
+        lessons = createLessons();
         wake();
       })
       .catch(() => {
@@ -223,7 +223,7 @@ export function mountPixelJourney(host, options) {
     cinemaOpen: false,
     landed: "",
     selectedStopId: null,
-    experimentAlt: false,
+    comparing: false,
     cinemaPaused: false,
     scrubbing: false,
     cinemaTime: 0,
@@ -305,7 +305,9 @@ export function mountPixelJourney(host, options) {
   var navBtnElements = [];
   var cachedScrubberW = 740;
   var returnFocus = null;
-  var zoomBtn = shadow.getElementById("cinemaZoomBtn");
+  const labControls = shadow.getElementById("labControls");
+  let compareLab = null;
+  const compareNote = shadow.querySelector(".compare-note");
   var track = cinemaScrubberEl.querySelector(".scrubber-track");
   var minimapCssW = 220;
   var minimapCssH = 128;
@@ -475,7 +477,7 @@ export function mountPixelJourney(host, options) {
       navBtnElements.push({ act: actObj.act, el: btn });
     });
     const group = document.createElement("optgroup");
-    group.label = "楼下探索";
+    group.label = "楼下实验室";
     for (const item of CampusMap.DISCOVERIES) group.append(new Option(item.name, item.id));
     actSelect.append(group);
   }
@@ -505,6 +507,21 @@ export function mountPixelJourney(host, options) {
         : "↻ 回到第一幕";
   }
 
+  function updateExperimentButton(label, active) {
+    cinemaExpBtn.querySelector("span").textContent = label;
+    cinemaExpBtn.title = label;
+    cinemaExpBtn.setAttribute("aria-pressed", String(active));
+  }
+
+  function setComparison(active) {
+    if (state.discovery || state.comparing === active) return;
+    state.comparing = active;
+    stationTheaterDockEl.classList.toggle("comparing", active);
+    compareNote.hidden = !active;
+    sound.pause(state.tabHidden || state.cinemaPaused || active);
+    invalidateFilm();
+  }
+
   function syncCinemaHeader() {
     var actData = Spine40.getActByNumber(state.activeAct);
     var skyMod = currentFilm();
@@ -513,13 +530,17 @@ export function mountPixelJourney(host, options) {
     lastPhaseDomKey = "";
     lastTimeTick10 = -1;
     actSelect.value = state.discovery?.id || String(state.activeAct);
-    shadow.getElementById("sampleBadge").hidden = state.discovery?.id !== "benchmark";
+    shadow.getElementById("sampleBadge").hidden = !state.discovery;
     cinemaActNameEl.textContent = state.discovery ? skyMod.title : actData.actTitle.split(" · ").at(-1);
     skyCanvas.setAttribute("aria-label", cinemaActNameEl.textContent);
-    cinemaExpBtn.querySelector("span").textContent = state.discovery ? skyMod.compare : "对比";
-
-    cinemaExpBtn.title = skyMod.toggleLabel;
-    cinemaExpBtn.setAttribute("aria-pressed", String(state.experimentAlt));
+    labControls.hidden = !state.discovery;
+    if (state.discovery) {
+      compareLab = skyMod.mount(labControls, (label, active) => {
+        updateExperimentButton(label, active);
+        lastPhaseDomKey = "";
+        invalidateFilm();
+      });
+    }
 
     cinemaPhaseGroupEl.innerHTML = "";
     skyMod.phases.forEach(function (ph, idx) {
@@ -529,6 +550,7 @@ export function mountPixelJourney(host, options) {
       pBtn.textContent = ph.label;
       pBtn.title = ph.title;
       pBtn.addEventListener("click", function () {
+        setComparison(false);
         state.cinemaTime = idx * state.PHASE_DURATION + 0.05;
         invalidateFilm();
       });
@@ -605,7 +627,7 @@ export function mountPixelJourney(host, options) {
 
   function syncCinemaPhaseDom(actNum, phaseIdx, skyMod) {
     if (!skyMod || !skyMod.phases || !skyMod.phases[phaseIdx]) return;
-    const phaseKey = (state.discovery?.id || actNum) + ":" + phaseIdx + ":" + state.experimentAlt;
+    const phaseKey = (state.discovery?.id || actNum) + ":" + phaseIdx + ":" + state.comparing;
     if (phaseKey === lastPhaseDomKey) return;
     lastPhaseDomKey = phaseKey;
     var phaseBtns = cinemaPhaseGroupEl.children;
@@ -613,17 +635,22 @@ export function mountPixelJourney(host, options) {
       phaseBtns[bi].classList.toggle("active", bi === phaseIdx);
       phaseBtns[bi].setAttribute("aria-pressed", String(bi === phaseIdx));
     }
-    const curPh = skyMod.phases[phaseIdx];
-    subTextEl.textContent = (state.experimentAlt && curPh.alternate) || curPh.caption;
+    const comparison = state.discovery ? null : comparisonFor(actNum, phaseIdx);
+    if (comparison) {
+      compareNote.textContent = comparison.title;
+      updateExperimentButton(state.comparing ? "返回推演" : "对比 · " + comparison.name, state.comparing);
+    }
+    const curPh = state.comparing ? comparison : skyMod.phases[phaseIdx];
+    subTextEl.textContent = state.discovery ? skyMod.caption(phaseIdx) : curPh.caption;
     shadow.getElementById("phaseTitle").textContent = curPh.title;
-    shadow.getElementById("phaseDetail").textContent =
-      (state.experimentAlt && curPh.alternateDetail) || curPh.subtitle;
+    shadow.getElementById("phaseDetail").textContent = curPh.subtitle;
+    skyCanvas.setAttribute("aria-label", curPh.title + " " + subTextEl.textContent);
     if (state.discovery) {
       directory.showStep(skyMod.phases, phaseIdx);
-      if (!chapters.hidden) skyMod.detail(lessonDetails, phaseIdx, state.experimentAlt);
-      skyCanvas.setAttribute("aria-label", curPh.title + " " + subTextEl.textContent);
+      if (!chapters.hidden) skyMod.detail(lessonDetails, phaseIdx);
       return;
     }
+    if (state.comparing) return;
     const act = Spine40.getActByNumber(actNum);
     const linked = act.phaseChapters[phaseIdx];
     const current = act.stops.find((stop) => stop.id === state.selectedStopId);
@@ -638,7 +665,7 @@ export function mountPixelJourney(host, options) {
     if (state.discovery && open) {
       const film = currentFilm();
       const index = Math.min(film.phases.length - 1, Math.floor(state.cinemaTime / state.PHASE_DURATION));
-      film.detail(lessonDetails, index, state.experimentAlt);
+      film.detail(lessonDetails, index);
       resumeAfterDetails = !state.cinemaPaused;
       if (resumeAfterDetails) setPaused(true);
     } else if (!open) {
@@ -679,6 +706,7 @@ export function mountPixelJourney(host, options) {
       navigateToAct(actNum, stop);
       return;
     }
+    setComparison(false);
     if (stop.id !== state.selectedStopId) {
       state.cinemaTime = chapterTime(Spine40.getActByNumber(actNum), stop);
       invalidateFilm();
@@ -698,20 +726,19 @@ export function mountPixelJourney(host, options) {
     if (actChanged || !state.selectedStopId || (stop && stop.id !== state.selectedStopId)) {
       state.selectedStopId = stop?.id || actData.stops.find((s) => s.num === actData.phaseChapters[0][0]).id;
       state.cinemaTime = stop ? chapterTime(actData, stop) : 0;
-      state.experimentAlt = false;
     }
-    enterFilm(CampusMap.getZoneByAct(actNum), actChanged);
+    setComparison(false);
+    enterFilm(CampusMap.getZoneByAct(actNum));
   }
 
   function openDiscovery(item) {
-    mainResume = { time: state.cinemaTime, alternate: state.experimentAlt };
+    mainResume = state.cinemaTime;
     state.cinemaTime = 0;
-    state.experimentAlt = false;
     state.discovery = item;
-    enterFilm(item, true);
+    enterFilm(item);
   }
 
-  function enterFilm(zone, resetZoom) {
+  function enterFilm(zone) {
     clearKeys();
     guide.menu.open = false;
     minimapCanvas.parentElement.open = false;
@@ -734,11 +761,6 @@ export function mountPixelJourney(host, options) {
       "--origin",
       ((deviceX - monitor.offsetLeft) / monitor.offsetWidth) * 100 + "%",
     );
-    if (resetZoom) {
-      stationTheaterDockEl.classList.remove("zoomed");
-      zoomBtn.setAttribute("aria-pressed", "false");
-      zoomBtn.setAttribute("aria-label", "放大");
-    }
     journeyShellEl.classList.toggle("learning", Boolean(state.discovery));
     for (const item of stageViewportEl.children) item.inert = item !== worldCanvas;
     workbench.inert = false;
@@ -749,9 +771,7 @@ export function mountPixelJourney(host, options) {
     syncCinemaHeader();
     syncWorkbench();
 
-    centerFilm();
     cinemaPauseBtn.focus({ preventScroll: true });
-    zoomBtn.title = zoomBtn.getAttribute("aria-label");
     var skyMod = currentFilm();
     if (skyMod && skyMod.phases && skyMod.phases.length > 0) {
       const totalDur = skyMod.phases.length * state.PHASE_DURATION;
@@ -765,6 +785,7 @@ export function mountPixelJourney(host, options) {
 
   function closeStationTheater() {
     if (!state.cinemaOpen) return;
+    setComparison(false);
     state.cinemaOpen = false;
     sound.pause(state.tabHidden);
     wake();
@@ -773,8 +794,9 @@ export function mountPixelJourney(host, options) {
     moveCamera(190, 530);
     state.scrubbing = false;
     if (state.discovery) {
-      state.cinemaTime = mainResume.time;
-      state.experimentAlt = mainResume.alternate;
+      state.cinemaTime = mainResume;
+      compareLab = null;
+      labControls.replaceChildren();
       state.discovery = null;
       mainResume = null;
     }
@@ -894,36 +916,6 @@ export function mountPixelJourney(host, options) {
   onPlayClick(dockPrevBtn, goPrevAct);
   onPlayClick(dockNextBtn, goNextAct);
 
-  var filmViewport = skyCanvas.parentElement;
-  function centerFilm() {
-    filmViewport.scrollLeft = (filmViewport.scrollWidth - filmViewport.clientWidth) / 2;
-    filmViewport.scrollTop = (filmViewport.scrollHeight - filmViewport.clientHeight) / 2;
-  }
-
-  var pan = null;
-  filmViewport.addEventListener("pointerdown", function (event) {
-    if (event.button !== 0 || !stationTheaterDockEl.classList.contains("zoomed")) return;
-    filmViewport.setPointerCapture(event.pointerId);
-    pan = { x: filmViewport.scrollLeft + event.clientX, y: filmViewport.scrollTop + event.clientY };
-  });
-  filmViewport.addEventListener("pointermove", function (event) {
-    if (!pan) return;
-    filmViewport.scrollLeft = pan.x - event.clientX;
-    filmViewport.scrollTop = pan.y - event.clientY;
-  });
-  filmViewport.addEventListener("lostpointercapture", function () {
-    pan = null;
-  });
-
-  zoomBtn.addEventListener("click", function () {
-    var zoomed = stationTheaterDockEl.classList.toggle("zoomed");
-    zoomBtn.setAttribute("aria-pressed", String(zoomed));
-    zoomBtn.title = zoomed ? "还原" : "放大";
-    zoomBtn.setAttribute("aria-label", zoomBtn.title);
-    centerFilm();
-    resizeCinema();
-  });
-
   cinemaCloseBtn.addEventListener("click", closeStationTheater);
   onPlayClick(cinemaPauseBtn, () => setPaused(!state.cinemaPaused));
 
@@ -979,13 +971,9 @@ export function mountPixelJourney(host, options) {
   cinemaScrubberEl.addEventListener("pointercancel", finishScrub);
   cinemaScrubberEl.addEventListener("lostpointercapture", finishScrub);
 
-  cinemaExpBtn.addEventListener("click", function () {
-    state.experimentAlt = !state.experimentAlt;
-    invalidateFilm();
-    cinemaExpBtn.setAttribute("aria-pressed", String(state.experimentAlt));
-    if (!state.discovery && state.activeAct === 1 && state.experimentAlt) {
-      state.cinemaTime = state.PHASE_DURATION * 1.8;
-    }
+  onPlayClick(cinemaExpBtn, () => {
+    if (compareLab) compareLab();
+    else setComparison(!state.comparing);
   });
 
   function setView(mode) {
@@ -1061,7 +1049,9 @@ export function mountPixelJourney(host, options) {
 
   addWinListener("keydown", function (e) {
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.defaultPrevented) return;
-    if (shadow.activeElement?.tagName === "INPUT") return;
+    if (shadow.activeElement?.type === "range") {
+      if (e.key !== "Escape") return;
+    } else if (shadow.activeElement?.tagName === "INPUT") return;
     var activeEl = document.activeElement;
     if (
       activeEl &&
@@ -1085,7 +1075,7 @@ export function mountPixelJourney(host, options) {
       return;
     }
     if (state.cinemaOpen && (k.startsWith("Arrow") || /^[wasd]$/i.test(k))) {
-      if (k.startsWith("Arrow") && (shadow.activeElement === filmViewport || !chapters.hidden)) return;
+      if (k.startsWith("Arrow") && !chapters.hidden) return;
       closeStationTheater();
     }
     if (k === "w" || k === "W" || k === "ArrowUp") {
@@ -1112,6 +1102,7 @@ export function mountPixelJourney(host, options) {
       if (!chapters.hidden) setChapters(false);
       else if (guide.menu.open) guide.menu.open = false;
       else if (minimapCanvas.parentElement.open) minimapCanvas.parentElement.open = false;
+      else if (state.comparing) setComparison(false);
       else if (state.cinemaOpen) closeStationTheater();
       else if (state.waypoints.length || state.pendingDiscovery) {
         state.waypoints = [];
@@ -1136,7 +1127,7 @@ export function mountPixelJourney(host, options) {
   addWinListener("blur", clearKeys);
   addDocListener("visibilitychange", () => {
     state.tabHidden = document.hidden;
-    sound.pause(state.tabHidden || (state.cinemaOpen && state.cinemaPaused));
+    sound.pause(state.tabHidden || (state.cinemaOpen && (state.cinemaPaused || state.comparing)));
     if (state.tabHidden) {
       clearKeys();
       stopFrames();
@@ -1176,7 +1167,7 @@ export function mountPixelJourney(host, options) {
     movePlayer(dt);
     updateProximity();
     const panning = updateCamera(now, dt);
-    const playing = state.cinemaOpen && !state.cinemaPaused && !state.scrubbing;
+    const playing = state.cinemaOpen && !state.cinemaPaused && !state.scrubbing && !state.comparing;
     // The camera moves for 650 ms before playback starts. Reuse the first
     // frame during that move unless a resize, seek or theme change invalidates it.
     if (state.cinemaOpen && (cinemaDirty || (playing && now > revealAt))) {
@@ -1309,7 +1300,7 @@ export function mountPixelJourney(host, options) {
       : CampusMap.getNearestZone(hero.x, hero.y, hero.floor)?.place ?? "西侧楼梯";
     if (floorName.textContent !== place) floorName.textContent = place;
     if (state.cinemaOpen || state.waypoints.length || state.pendingDiscovery) return;
-    if (state.lessonError) updateStrollPrompt("推演载入失败，点击专题重试");
+    if (state.lessonError) updateStrollPrompt("实验载入失败，点击设备重试");
     else if (CampusMap.atFoot(hero)) updateStrollPrompt("W 穿过楼梯下方　A 上楼");
     else if (hero.floor === "stairs") updateStrollPrompt("S 下楼　W 上楼");
     else if (hero.floor === "upper") updateStrollPrompt("点击工位播放　按住 S 下楼");
@@ -1399,7 +1390,7 @@ export function mountPixelJourney(host, options) {
     var skyMod = currentFilm();
     if (skyMod && skyMod.phases && skyMod.phases.length > 0) {
       const totalDur = skyMod.phases.length * state.PHASE_DURATION;
-      if (!state.cinemaPaused && !state.scrubbing) {
+      if (dt > 0) {
         state.cinemaTime = (state.cinemaTime + dt) % totalDur;
       }
       const localT = Math.max(0, Math.min(totalDur - 0.001, state.cinemaTime));
@@ -1413,16 +1404,11 @@ export function mountPixelJourney(host, options) {
       // An opaque background replaces the entire previous frame in one pass.
       skyCtx.fillStyle = screenPalette.elevated;
       skyCtx.fillRect(0, 0, SKY_LOGICAL_W, SKY_LOGICAL_H);
-      skyMod.render(
-        skyCtx,
-        reusableSkyStageBox,
-        phaseIdx,
-        phaseProgress,
-        localT,
-        state.theme,
-        screenPalette,
-        state.experimentAlt,
-      );
+      if (state.comparing) {
+        drawComparison(skyCtx, reusableSkyStageBox, state.theme, screenPalette, state.activeAct, phaseIdx);
+      } else {
+        skyMod.render(skyCtx, reusableSkyStageBox, phaseIdx, phaseProgress, localT, state.theme, screenPalette);
+      }
       skyCtx.restore();
 
       const ratio = localT / totalDur;

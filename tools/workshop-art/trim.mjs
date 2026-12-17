@@ -1,7 +1,7 @@
 import { art, seedRand, P, pal, shade } from "./raster.mjs";
 import { style } from "./stage.mjs";
 export function finish(n, out) {
-  const { voidc: o, ink, D, G, J, H, W, A, S, F, U, E, I, T, X } = style(n),
+  const { voidc: o, ink, D, G, J, H, W, F, U, E, I, T, X } = style(n),
     r = seedRand(5138);
   const [paper, bright, bronze, crease, , vine, leaf, sprout, deep, soil, brace] = pal(
     n
@@ -10,10 +10,7 @@ export function finish(n, out) {
   );
   // Upper crossbar, a suspended trailing vine, catwalk clips, copper pipeline, and enamel tags.
   const over = out.hanging;
-  // Recessed strip of sunset on the back wall, pinholes and a wall-mounted clock.
   const wall = out.wall;
-  const timeX = 546,
-    timeY = 49;
   function wire(g, u, v, w) {
     const [x, y] = P(u, v, w);
     g.rect(x - 2, y - 4, 4, 5, brace);
@@ -43,32 +40,6 @@ export function finish(n, out) {
       wall.set(a + 2, h, ink);
     }
   }
-  // A small clock mounted over the workbench.
-  const x = timeX,
-    y = timeY;
-  wall.oval(x + 3, y + 1, 15, 17, brace);
-  wall.oval(x + 1, y, 15, 17, ink);
-  wall.oval(x, y - 1, 14, 17, bronze);
-  wall.oval(x, y - 1, 13, 16, brace);
-  wall.oval(x, y - 1, 12, 15, n ? J : crease);
-  wall.oval(x, y - 1, 11, 14, ink);
-  wall.oval(x, y - 1, 10, 13, n ? H : paper);
-  wall.oval(x + 1, y + 1, 9, 11, n ? X : bright);
-  for (let i = 0; i < 60; i++) {
-    const a = (Math.PI * i) / 30;
-    const tip = (t, v) => [x + Math.sin(a) * t, y - 1 - Math.cos(a) * v];
-    wall.set(...tip(13, 16), i < 15 || i > 39 ? (n ? J : paper) : crease);
-    if (i % 5 === 0) {
-      const d = i % 15 === 0 ? 2 : 1;
-      wall.line(...tip(9, 11), ...tip(9 - d, 11 - d), ink);
-    }
-  }
-  wall.line(x, y - 1, x + 5, y - 6, ink);
-  wall.line(x, y - 1, x - 2, y + 8, ink);
-  wall.line(x + 2, y, x - 7, y - 4, S);
-  wall.rect(x - 1, y - 2, 3, 3, brace);
-  wall.set(x, y - 1, A);
-  wall.line(x - 7, y - 6, x - 4, y - 10, n ? H : bright);
   // Tin signs and painted fasteners.
   for (const [x, y] of [
     [31, 204],
@@ -161,7 +132,6 @@ export function finish(n, out) {
     }
   };
   plant(wall, 472, 28);
-  plant(over, 588, 213);
   // This basket is fixed to the east wall, outside the foreground parallax.
   wall.rect(786, 81, 4, 16, brace);
   wall.line(769, 90, 787, 81, ink);

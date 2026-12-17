@@ -1,6 +1,45 @@
 import { art, P, mix, shade, seedRand, clamp, pal } from "./raster.mjs";
 import { style } from "./stage.mjs";
 
+// Both circular fixtures sit on the same pitched wall. Sample the rim in
+// wall coordinates so the dial, hands, fan blades and grille share its tilt.
+function wallFace(cx, cy) {
+  const point = (x, y) => [cx + x, cy + x / 2 + y * 1.12];
+  function ring(g, r, color) {
+    for (let x = -r; x <= r; x++) {
+      const h = Math.sqrt((r + 0.3) ** 2 - x * x);
+      g.line(...point(x, -h), ...point(x, h), color);
+    }
+  }
+  return { point, ring };
+}
+
+function clock(g, night) {
+  const { point, ring } = wallFace(546, 48);
+  const [shadow, rim, brass, gleam, face, hands, red] = pal(
+    night
+      ? "10182d 263040 876445 dac18b 204764 c2e2d7 f08545"
+      : "362031 6a3b37 be7842 ffde88 fff3c7 352638 ca4226",
+  );
+  wallFace(549, 49).ring(g, 15, shadow);
+  ring(g, 15, rim);
+  ring(g, 14, brass);
+  ring(g, 13, shadow);
+  ring(g, 12, face);
+  for (let i = 0; i < 60; i++) {
+    const angle = (i * Math.PI) / 30;
+    const at = (r) => point(Math.sin(angle) * r, -Math.cos(angle) * r);
+    if (i < 8 || i >= 43) g.set(...at(14), gleam);
+    if (i % 5 === 0) g.line(...at(11), ...at(i % 15 ? 10.5 : 9), hands);
+  }
+  g.line(...point(-5, -3), ...point(0, 0), hands);
+  g.line(...point(-5, -2), ...point(0, 1), hands);
+  g.line(...point(0, 0), ...point(7, -5), hands);
+  g.line(...point(1, -2), ...point(-2, 8), red);
+  g.rect(545, 47, 3, 3, shadow);
+  g.set(...point(0, 0), gleam);
+}
+
 // Details at the east end and the edge of the proscenium.
 export function gallery(n, out) {
   const { ink, cold, D, G, J, L, H, W, A, C, S, U, E, I, T, X, stem, leaf, blade, fresh } = style(n);
@@ -11,6 +50,7 @@ export function gallery(n, out) {
   );
   const g = out.wall,
     r = seedRand(915);
+  clock(g, n);
   const cx = 683,
     cy = 102;
   // A cast-iron extractor fan sunk into the end window.
@@ -44,13 +84,7 @@ export function gallery(n, out) {
     g.rect(x - 1, y - 1, 2, 2, L);
     g.set(x, y, H);
   }
-  const point = (a, b) => [cx + a, cy + b + a * 0.45];
-  function ring(g, r, c) {
-    const pts = [];
-    for (let j = 0; j < 50; j++)
-      pts.push(point(r * Math.sin((j * Math.PI) / 25), r * Math.cos((j * Math.PI) / 25) * 1.12));
-    g.poly(pts, c);
-  }
+  const { point, ring } = wallFace(cx, cy);
   for (const [a, c] of [
     [30, ink],
     [29, n ? I : T],
@@ -77,16 +111,16 @@ export function gallery(n, out) {
       ]) {
         const u = i * Math.cos(angle) - k * Math.sin(angle),
           v = i * Math.sin(angle) + k * Math.cos(angle);
-        blade.push(point(u, v * 1.12));
+        blade.push(point(u, v));
       }
-      a.poly(blade, n ? G : "90745e", cold);
-      a.wire(blade.slice(0, 4), n ? J : H);
+      a.poly(blade, n ? J : "ac885f", cold);
+      a.wire(blade.slice(0, 4), n ? L : "e4b978");
       a.wire(blade.slice(5, 8), n ? D : T);
     }
-    for (const k of [-0.86, 0.86]) a.line(...point(-19, -19 * k), ...point(19, 19 * k), iron);
-    for (let k = -21; k <= 21; k += 5) {
+    for (const k of [-1, 1]) a.line(...point(-17, -17 * k), ...point(17, 17 * k), iron);
+    for (let k = -21; k <= 21; k += 6) {
       const height = Math.round(Math.sqrt(24 ** 2 - k ** 2));
-      a.line(...point(-height, k), ...point(height, k), shade(ink, 0.69));
+      a.line(...point(-height, k), ...point(height, k), shade(ink, 0.53));
     }
     ring(a, 6, ink);
     ring(a, 5, n ? G : T);

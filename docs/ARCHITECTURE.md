@@ -8,7 +8,7 @@
 |---|---|---|
 | `/` · `/#/home` | `src/app/pages/IntroPage.tsx` | 3D 算力城市开场页，直达知识库、推理工作台与 3D 探索（`/#/archive/home` 保留历史兼容） |
 | `/#/wiki` · `/#/wiki/:id` | `src/app/pages/WikiPage.tsx` | 12 主题目录 `206` 篇正式知识页、`Spine-40` 八幕 40 篇零逆序顺读主干、1,031 条因果关系图谱、页内 2D/3D 交互场景、页边注与 `WikiPanel` 证据/问答侧栏 |
-| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `experiences/pixel-journey/` | 双层等距像素工坊。操控技师沿楼梯漫步，鼠标点击工位、章节或专题后在原场景播放。主线八幕联动 40 篇顺读文章，楼下四台设备提供独立选学推演 |
+| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `experiences/pixel-journey/` | 双层等距像素工坊。操控技师沿楼梯漫步，鼠标点击工位、章节或专题后在原场景播放。主线八幕联动 40 篇顺读文章，原屏提供并排对比。楼下四台设备按需加载调参实验，独立保留主线进度 |
 | `/#/tools` | `src/app/pages/ToolsPage.tsx` → `StandaloneDiagnosticShell.tsx` / `Studio.tsx` | **F006 推理工作台（Inference Studio）**：以选定模型、权重、软硬件与负载为中心，聚合「部署拓扑 · 模型结构 · 性能分析 · 配置检查」四视图（独立诊断深链 `?tab=doctor\|troubleshoot\|knobs\|wargame` 先行挂载轻量 `StandaloneDiagnosticShell`，按需原地升级完整工作台） |
 | `/#/model` | `src/app/pages/ExperiencePage.tsx` / `Studio(modelOnly)` | 3D 模型内部计算舞台（`Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash`）与结构目录入口 |
 | `/#/hardware` | `src/app/pages/ExperiencePage.tsx` | 5 级物理硬件钻取探索（数据中心 → 机柜 → 服务器 → 模组/主板 → 昇腾 NPU / AI Core） |

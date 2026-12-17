@@ -1,5 +1,9 @@
 import { art, clamp, mix, P, pal } from "./raster.mjs";
-import { equipment, scopeTrace } from "../../experiences/pixel-journey/modules/workshop-layout.js";
+import {
+  equipment,
+  referenceWave,
+  scopeTrace,
+} from "../../experiences/pixel-journey/modules/workshop-layout.js";
 
 // Only the instruments, woodwork, and fine rails need half-pixel details.
 // Each still occupies the same logical footprint and costs one drawImage.
@@ -10,6 +14,9 @@ export const detailed = new Set([
   "7",
   "8",
   "spool",
+  "network",
+  "hardware",
+  "crt",
   "pot",
   "deck",
   "railing",
@@ -106,7 +113,7 @@ export function engrave(id, sprite, n) {
     rule([x + l, y, z], [x + l, y, z + h], ink);
   }
   // Glass phosphor, edge falloff, ruled graticule and white-hot trace.
-  function scope(x, y, z, l, h) {
+  function scope(x, y, z, l, h, phosphor = aqua, trace = scopeTrace) {
     bezel(x - 0.5, y, z - 0.5, l + 1, h + 1);
     const line = [];
     for (let i = 0; i <= l * 2; i++) {
@@ -125,14 +132,14 @@ export function engrave(id, sprite, n) {
         mark(x + i / 2, y, z + j / 2, c);
       }
       const t = i / (2 * l);
-      if (i >= 2 && i < 2 * l - 1) line.push(p(x + i / 2, y, z + h * scopeTrace(t)));
+      if (i >= 2 && i < 2 * l - 1) line.push(p(x + i / 2, y, z + h * trace(t)));
     }
     for (const [a, b] of line) {
       for (let j = -3; j <= 3; j++) {
-        g.set(a, b + j, mix(g.get(a, b + j), aqua, (4 - Math.abs(j)) * 0.135));
+        g.set(a, b + j, mix(g.get(a, b + j), phosphor, (4 - Math.abs(j)) * 0.135));
       }
     }
-    g.wire(line, aqua);
+    g.wire(line, phosphor);
     rule([x + 2, y, z + h - 0.5], [x + l * 0.4, y, z + h - 0.5], teal);
   }
   function keys(x, y, z, cols, rows) {
@@ -255,7 +262,18 @@ export function engrave(id, sprite, n) {
       }
   }
   if (id === "6") {
-    scope(5, 10, 28, 15, 10);
+    // The chip bench has a small bank of level indicators. Keep an empty
+    // half-pixel between segments so each column survives the wide view.
+    bezel(4.5, 10, 27.5, 16, 11);
+    for (const [i, height] of [2, 3, 2, 4, 3, 1, 2].entries()) {
+      const x = 6 + 2 * i;
+      for (let j = 0; j < 4; j++) {
+        const z = 29 + 2 * j;
+        rule([x, 10, z], [x + 1, 10, z], j < height ? teal : bevel);
+        rule([x, 10, z + 0.5], [x + 1, 10, z + 0.5], j < height ? (j === 3 ? cream : aqua) : bevel);
+      }
+    }
+    rule([6, 10, 37], [12, 10, 37], edge);
     plate(w, 6, 6, 31, 11);
     louvres(w, 10, 15, 22, 3);
     for (let i = 0; i < 5; i++) rule([44 + i * 2, 9, 35], [44 + i * 2, 23, 35], shine);
@@ -302,6 +320,113 @@ export function engrave(id, sprite, n) {
     for (const x of [3, 44]) for (const z of [31, 73]) screw(x, 25, z);
     for (const x of [4, 38]) rule([x, 1, 77], [x + 5, 1, 77], shine);
     rule([1, 25, 76], [46, 25, 76], edge);
+  }
+  if (id === "crt") {
+    // Side-facing glass. Leave the inner rectangle clear for the live cursor.
+    plate(-103, -150, 28, 16, 13);
+    rule([-103, -149, 40], [-103, -141, 40], teal);
+    rule([-103, -135, 29], [-103, -135, 40], shine);
+    rule([-120, -130, 42], [-104, -130, 42], cream);
+    rule([-117, -130, 29], [-109, -130, 29], brass);
+    for (let k = 0; k < 5; k++) {
+      const x = -118 + 2 * k;
+      rule([x, -130, 33], [x, -130, 39], brass);
+      rule([x + 0.5, -130, 33], [x + 0.5, -130, 39], bevel);
+      mark(x, -130, 32.5, glow);
+    }
+    for (let j = 0; j < 3; j++) {
+      for (let k = 0; k < 9; k++) {
+        const x = -101 + 2 * j,
+          y = -152 + 2 * k;
+        rule([x, y, 24.5], [x, y + 1, 24.5], j === 2 && k === 8 ? red : cream);
+        rule([x + 1, y, 24], [x + 1, y + 1, 24], bevel);
+      }
+    }
+  }
+  if (id === "network") {
+    // Four rows of eight sockets. The top of each socket coincides with
+    // the moving link light in the scene. Keep most sockets visible.
+    for (let row = 0; row < 4; row++) {
+      const z = 11 + 10 * row;
+      rule([3, d, z + 8], [48, d, z + 8], row % 2 ? shine : edge);
+      for (let port = 0; port < 8; port++) {
+        const x = 7 + port * 5;
+        const [a, b] = p(x, d, z + 4);
+        g.rect(a - 3, b - 4, 7, 9, ink);
+        g.rect(a - 3, b - 4, 7, 1, steel);
+        g.rect(a - 2, b, 5, 3, bevel);
+        g.rect(a - 1, b + 2, 3, 1, brass);
+        g.rect(a - 1, b - 4, 3, 1, (port + row) % 3 === 0 ? cream : edge);
+      }
+      screw(46, d, z + 4, row === 3 ? cream : shine);
+    }
+    // A U-shaped cable sags below both jacks, even when the two rows are
+    // at different heights in the projected view.
+    for (const [from, top, to, bottom, slack, color, stripe] of [
+      [7, 45, 17, 25, 7, red, cream],
+      [22, 35, 32, 45, 10, teal, aqua],
+      [27, 15, 42, 35, 6, brass, glow],
+    ]) {
+      const [x0, y0] = p(from, d, top),
+        [x1, y1] = p(to, d, bottom);
+      const low = Math.max(y0, y1) + 2 * slack;
+      const curve = [];
+      for (let i = 0; i <= 64; i++) {
+        const t = i / 64,
+          s = 1 - t;
+        curve.push([x0 + (x1 - x0) * t * t * (1 + 2 * s), s ** 3 * y0 + t ** 3 * y1 + 3 * t * s * low]);
+      }
+      for (const [a, b] of curve) g.rect(a - 2, b - 2, 5, 5, ink);
+      for (const [a, b] of curve) g.rect(a - 1, b - 1, 3, 3, color);
+      g.wire(
+        curve.slice(11, 53).map(([x, y]) => [x - 1, y - 1]),
+        stripe,
+      );
+      for (const [x, y] of [curve[0], curve[64]]) {
+        g.rect(x - 3, y - 2, 7, 7, ink);
+        g.rect(x - 2, y - 1, 5, 6, color);
+        g.rect(x - 2, y, 5, 2, stripe);
+        g.rect(x - 2, y + 4, 5, 1, steel);
+      }
+    }
+    plate(w, 3, 10, d - 6, 38);
+    louvres(w, 6, 44, 14, 5);
+    for (let k = 0; k < 3; k++)
+      rule([w, 7, 23 - k * 3], [w, 17 - k * 2, 23 - k * 3], k === 0 ? brass : steel);
+    rule([1, d, 52], [w - 1, d, 52], shine);
+  }
+  if (id === "hardware") {
+    // A logic probe reads two bursts on an amber display.
+    scope(5, 11, 31, 24, 14, cream, (t) => ((t > 0.16 && t < 0.36) || (t > 0.58 && t < 0.84) ? 0.74 : 0.27));
+    rule([2, 11, 48], [32, 11, 48], shine);
+    for (let i = 0; i < 5; i++) rule([7, 3 + i * 1.4, 49], [21, 3 + i * 1.4, 49], steel);
+    for (const x of [4, 30]) for (const z of [30, 46]) screw(x, 11, z);
+    for (let k = 0; k < 3; k++) {
+      const x = 18 + k * 5;
+      rule([x, 18, 28], [x + 4, 18, 28], edge);
+      for (let j = 0; j < 4; j++) rule([x + j, 24, 26], [x + j, 24, 27], brass);
+      mark(x + 1, 20, 28, cream);
+    }
+    // A gold contact strip and three packages on the outward-facing DIMM.
+    for (let i = 0; i < 4; i++) {
+      const x = 36 + i * 4;
+      rule([x, 7, 39], [x, 19, 39], i === 1 ? red : teal);
+      rule([x + 1, 7, 39], [x + 1, 19, 39], i === 1 ? glow : shine);
+    }
+    for (let y = 8; y < 20; y++) {
+      rule([50, y, 30], [50, y, 38], teal);
+      rule([50, y + 0.5, 30], [50, y + 0.5, 38], teal);
+      mark(50, y, 30, cream);
+      if (y % 4 !== 3) {
+        rule([50, y, 33], [50, y, 37], ink);
+        rule([50, y + 0.5, 33], [50, y + 0.5, 37], bevel);
+        mark(50, y, 37, edge);
+      }
+    }
+    rule([0, d + 2, 25], [w + 1, d + 2, 25], cream);
+    rule([0, d + 2, 23], [w + 1, d + 2, 23], brass);
+    plate(w, 4, 7, 19, 11);
+    louvres(w, 8, 15, 10, 2);
   }
   if (id.startsWith("turn")) {
     // Three rounded slots expose the dark tape. The metal rotates through
@@ -361,8 +486,6 @@ export function engrave(id, sprite, n) {
     for (const [x, y, l, h] of [
       [-51, -222, 26, 53],
       [-24, -222, 23, 49],
-      [116, -221, 31, 61],
-      [149, -221, 27, 57],
       [178, -221, 27, 54],
     ]) {
       const z = 96 + h - 1;
@@ -384,7 +507,34 @@ export function engrave(id, sprite, n) {
           rule([x + l, y + 5, 111 + i * 2], [x + l, y + 11 + i, 111 + i * 2], steel);
       }
     }
-    scope(23, -200, 125, 13, 11);
+    // Porcelain sockets, hot filaments and narrow reflections on three valves.
+    for (const x of [-18, -13, -8]) {
+      for (const z of [118, 135]) {
+        rule([x, -198, z], [x + 3, -198, z], ink);
+        rule([x, -198, z + 0.5], [x + 3, -198, z + 0.5], brass);
+        mark(x + 0.5, -198, z + 0.5, cream);
+      }
+      rule([x + 0.5, -198, 127], [x + 0.5, -198, 133], cream);
+      rule([x + 1.5, -198, 122], [x + 1.5, -198, 131], glow);
+      mark(x + 2, -198, 121, red);
+    }
+    // A recessed brass slot at the reader and a lit aperture above each tray.
+    rule([117, -197, 139.5], [174, -197, 139.5], cream);
+    rule([117, -197, 138.5], [174, -197, 138.5], brass);
+    rule([119, -197, 104], [172, -197, 104], ink);
+    for (const x of [119, 171]) {
+      for (const z of [102, 135]) screw(x, -197, z);
+      for (let i = 0; i < 3; i++) rule([x - 1, -197, 108 + 9 * i], [x + 1, -197, 108 + 9 * i], ink);
+    }
+    for (let x = 123; x < 165; x += 12) {
+      bezel(x, -197, 123, 9, 7);
+      rule([x + 1, -197, 128], [x + 3, -197, 128], glow);
+      rule([x + 1, -197, 116], [x + 8, -197, 116], cream);
+      rule([x + 1, -197, 112], [x + 8, -197, 112], ink);
+    }
+    rule([137, -205, 144], [168, -205, 144], brass);
+    rule([139, -205, 145], [167, -205, 145], cream);
+    scope(23, -200, 125, 13, 11, aqua, referenceWave);
     rule([14, -195, 121], [92, -195, 121], cream);
     rule([17, -195, 119], [83, -195, 119], brass);
     for (const x of [221, 241])

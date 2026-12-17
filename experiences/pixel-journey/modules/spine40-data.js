@@ -134,8 +134,8 @@ export function registerSpine40(PJ) {
     {
       act: 4,
       shortName: "首词与流式输出",
-      phaseChapters: [[13, 15], [14], [16]],
-      actTitle: "第四幕 · 从一次前向走到一次真实对话",
+      phaseChapters: [[13], [14], [15], [16]],
+      actTitle: "第四幕 · 选出第一个词后，模型怎样接着写",
       stops: [
         {
           num: 13,
@@ -176,8 +176,8 @@ export function registerSpine40(PJ) {
     {
       act: 5,
       shortName: "分页与调度",
-      phaseChapters: [[18], [19, 21], [17, 20, 22]],
-      actTitle: "第五幕 · 许多请求怎样共享同一台机器",
+      phaseChapters: [[18], [19, 21], [17, 22], [20]],
+      actTitle: "第五幕 · 新请求来了，正在生成的回答会变慢吗",
       stops: [
         {
           num: 17,
@@ -235,8 +235,8 @@ export function registerSpine40(PJ) {
     {
       act: 6,
       shortName: "昇腾与 AI Core",
-      phaseChapters: [[24, 23], [27, 25, 26], [28, 29]],
-      actTitle: "第六幕 · 模型要搬多少数据，芯片为什么会等",
+      phaseChapters: [[25], [24, 23], [27, 26], [28, 29]],
+      actTitle: "第六幕 · 一步算得慢，时间花在搬运还是计算",
       stops: [
         {
           num: 23,
@@ -309,8 +309,8 @@ export function registerSpine40(PJ) {
     {
       act: 7,
       shortName: "多卡互联与分工",
-      phaseChapters: [[33, 34], [35, 30], [35, 31, 32]],
-      actTitle: "第七幕 · 一张卡放不下或算不快时怎样分工",
+      phaseChapters: [[30], [31], [32], [33], [34], [35]],
+      actTitle: "第七幕 · 多张卡一起用，究竟在分什么",
       stops: [
         {
           num: 30,
@@ -369,8 +369,8 @@ export function registerSpine40(PJ) {
     {
       act: 8,
       shortName: "启动与排障",
-      phaseChapters: [[37, 36], [40, 39], [38]],
-      actTitle: "第八幕 · 让模型跑起来，并用证据解释性能",
+      phaseChapters: [[37, 36], [40], [38], [39]],
+      actTitle: "第八幕 · 服务启动之后，怎样确认它真的可用",
       stops: [
         {
           num: 36,

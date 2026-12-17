@@ -1,5 +1,5 @@
 import { roomSprites, aisleSprites } from "./workshop-sprites.js";
-import { equipment, project, scopeTrace } from "./workshop-layout.js";
+import { equipment, probeLamp, project, referenceWave, scopeTrace } from "./workshop-layout.js";
 
 const round = Math.round;
 const clamp = (t) => Math.max(0, Math.min(1, t));
@@ -75,7 +75,7 @@ export function createSignals() {
     };
     function gull(x, y, angle, size) {
       const wing = round(Math.sin(angle) * 1.65);
-      for (let sign of [-1, 1])
+      for (const sign of [-1, 1])
         for (let j = 0; j <= size; j++) {
           const h = (j / size) ** 1.5 * wing - 1.7 * Math.sin((j / size) * 2.6);
           rect(x + j * sign, y + h, 1, 1, sign < 0 ? "#594751" : "#fff6d6");
@@ -97,7 +97,7 @@ export function createSignals() {
       }
       if (!night)
         for (let j = 0; j < 5; j++) {
-          let x = 347 - ((t * 21.4 + j * 17 + 134) % 493),
+          const x = 347 - ((t * 21.4 + j * 17 + 134) % 493),
             y = 42 + Math.sin(t * 0.56 + j * 0.53) * 5 + Math.abs(j - 2) * 5;
           gull(x, y, t * 6 + j * 3, j % 2 ? 3 : 4);
         }
@@ -162,10 +162,10 @@ export function createSignals() {
       rect(a, b, 2, 1, color);
       if (pulse > 0.6) lamp(a, b, 9, color, night ? 0.54 : 0.24, 0.72);
     }
-    function bank(u, v, x, active) {
+    function bank(u, v, active, rows = 5) {
       const seq = Math.floor(t * (active ? 8 : 2));
-      for (let j = 0; j < 5; j++) {
-        const [a, b] = project(u + x, v + 24, 96 + 12 + j * 9);
+      for (let j = 0; j < rows; j++) {
+        const [a, b] = project(u, v, 108 + j * 9);
         const lit = (j + seq + u + 250) % 7;
         if (lit > 2) continue;
         rect(a - 1, b, 2, 1, lit ? mint : "#fff692");
@@ -185,13 +185,12 @@ export function createSignals() {
       stamp("joist", 0, 0, cut, true);
       stamp("underGlow");
       stamp("crt");
-      stamp("crt", 0, 0, under, true);
       if (under) {
         const text = request ? 1 + (Math.floor(elapsed * 3) % 4) : near ? 1 : 0;
         stamp("out" + text, 0, 0, under, true);
         if (near || request) lamp(303, 155, 19, mint, request ? 0.42 : 0.17);
       }
-      stamp("deskLight");
+      stamp("deskLight", 0, 0, 0.72 + 0.28 * under);
       if (request) lamp(311, 134, 36, amber, 0.27 + 0.28 * (1 - ease(0, 0.5, elapsed)));
       for (let j = 0; j < 12; j++) {
         const x = 323 + j * 8,
@@ -201,16 +200,14 @@ export function createSignals() {
         rect(x - 1, y, 3, 1, lit ? "#fff5a3" : night ? "#7f6e5d" : "#c0a05c");
         if (lit) lamp(x, y, 11, amber, 0.8, 0.66);
       }
-      for (const id of ["network", "hardware"]) {
-        stamp(id);
-        stamp(id, 0, 0, under, true);
-      }
+      stamp("network");
+      stamp("hardware");
       for (let j = 0; j < 4; j++) {
         const i = (Math.floor(film === -2 ? elapsed * 8 : t * 2) + j * 3) % 8;
         glowAt("network", 7 + 5 * i, 27, 17 + 10 * j, j % 3 ? mint : "#ffdf87", film === -2 ? 1 : 0);
       }
-      const glow = film === -3 ? 0.65 : 0.17;
-      lamp(571, 250, 19, amber, glow);
+      const glow = film === -3 ? 0.65 : 0.16 + 0.21 * under;
+      lamp(probeLamp[0], probeLamp[1], 16, amber, glow);
       glowAt("hardware", 37 + 4 * (Math.floor(film === -3 ? elapsed * 4 : t) % 4), 14, 39, mint, glow);
       stamp("post");
     }
@@ -234,13 +231,13 @@ export function createSignals() {
         stamp("railing");
       }
       if (open < 0.55) {
-        bank(-51, -222, 21, film === 3);
-        bank(116, -221, 26, film === 1);
-        bank(149, -221, 22, film === 1);
-        bank(178, -221, 22, film === 1);
+        bank(-30, -198, film === 3);
+        bank(119, -197, film === 1, 3);
+        bank(171, -197, film === 1, 3);
+        bank(200, -197, film === 1);
         const s = film === 2 ? elapsed * 8 : t * 4;
         const i = 1 + (Math.floor(s) % 12);
-        const [x, y] = project(23 + i, -200, 125 + 11 * scopeTrace(i / 13));
+        const [x, y] = project(23 + i, -200, 125 + 11 * referenceWave(i / 13));
         rect(x, y, 1, 1, "#c0ffdc");
         if (film === 2) lamp(493, 96, 22, mint, 0.28);
         if (film === 3) lamp(451, 81, 21, amber, 0.42);
@@ -272,11 +269,9 @@ export function createSignals() {
     function floor() {
       const active = film === -4;
       stamp("spool");
-      stamp("spool", 0, 0, under, true);
-      stamp("forms");
       const spin = Math.floor(t * 3 + (active ? elapsed * 7 : 0)) % 12;
       stamp("turn" + spin);
-      stamp("meterGlow");
+      stamp("meterGlow", 0, 0, 0.72 + 0.28 * under);
       if (active)
         for (let i = 0; i < 3; i++) {
           lamp(432 + i * 21, 257 + i * 10, 16, amber, (phase + i) % 3 === 0 ? 0.55 : 0.2, 0.72);
@@ -314,7 +309,7 @@ export function createSignals() {
       rect(a, b, 2, 2, night ? "#ffeea1" : "#fff0b6");
       if (film === 7) lamp(a, b, 12, amber, 0.68);
       stamp(8);
-      if (Math.floor(t * 2) % 3) for (let x of [7, 43]) glowAt(8, x, 11, 92, "#ff603e", 1);
+      if (Math.floor(t * 2) % 3) for (const x of [7, 43]) glowAt(8, x, 11, 92, "#ff603e", 1);
       const i = 1 + (Math.floor(film === 8 ? elapsed * 13 : t * 5) % 36);
       glowAt(8, 5 + i, 25, 49 + 21 * scopeTrace(i / 37), mint, film === 8 ? 1 : 0);
     }

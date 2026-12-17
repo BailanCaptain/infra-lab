@@ -1,4 +1,4 @@
-import { housing } from "./cinema-art.js";
+import { beginStage, fontCn, fontMono, housing } from "./cinema-art.js";
 export const ramp = (p, from = 0, to = 1) => Math.min(1, Math.max(0, (p - from) / (to - from)));
 export const mix = (a, b, u) => a + (b - a) * u;
 export function ease(p, a, b) {
@@ -9,21 +9,21 @@ export function ease(p, a, b) {
 // All mechanisms use the film playhead. Seeking, pausing and toggling the
 // experiment re-create the same ticket positions and readings exactly.
 export class Drawing {
-  constructor(kit) {
-    this.kit = kit;
-  }
-  render(ctx, box, theme, palette, draw, p, alt) {
+  render(ctx, box, theme, palette, draw, p, data) {
+    this.P = beginStage(ctx, box, theme, palette);
     this.c = ctx;
-    this.P = this.kit.beginStage(ctx, box, theme, palette);
     try {
-      draw(this, p, alt);
+      draw(this, p, data);
     } finally {
+      // Films outlive the route. Release the canvas and its shadow tree after each draw.
+      this.c = null;
+      this.P = null;
       ctx.restore();
     }
   }
   text(value, x, y, size = 11, color = this.P.ink, align = "center", weight = 600, mono = false) {
     const c = this.c;
-    c.font = mono ? this.kit.fontMono(size, weight) : this.kit.fontCn(size, weight);
+    c.font = mono ? fontMono(size, weight) : fontCn(size, weight);
     c.fillStyle = color;
     c.textAlign = align;
     c.textBaseline = "middle";
@@ -137,8 +137,8 @@ export class Drawing {
   ticket(id, cx, cy, kind = "token", w = 55, h = 32, angle = 0) {
     const c = this.c,
       P = this.P;
-    const col = P[kind + "Ink"] || P.muted,
-      bg = P[kind + "Soft"] || P.off;
+    const col = P[`${kind}Ink`] || P.muted,
+      bg = P[`${kind}Soft`] || P.off;
     c.save();
     c.translate(cx, cy);
     c.rotate(angle);
@@ -190,20 +190,20 @@ export class Drawing {
     this.dot(x, y, r, P.surface, P.joint);
     this.dot(x, y, r * 0.74, P.panel, P.line);
     for (let i = 0; i < 3; i++) {
-      let a = 2 * Math.PI * (t + i / 3);
+      const a = 2 * Math.PI * (t + i / 3);
       this.dot(x + Math.cos(a) * r * 0.52, y + Math.sin(a) * r * 0.52, r * 0.175, P.deep);
     }
     this.dot(x, y, r * 0.14, P.copper);
   }
   token(value, x, y, w, h, key = "token", filled = true) {
     const P = this.P;
-    const tone = P[key + "Ink"] || P[key];
+    const tone = P[`${key}Ink`] || P[key];
     this.box(
       x - w / 2,
       y - h / 2,
       w,
       h,
-      filled ? P[key + "Soft"] : P.surface,
+      filled ? P[`${key}Soft`] : P.surface,
       filled ? tone : P.line,
       1.6,
       filled ? 1.1 : 0.82,
@@ -218,7 +218,7 @@ export class Drawing {
     for (let i = 0; i < ticks; i++)
       this.box(x + i * step, y, step - 1.7, h, i < cells ? P[key] : P.line, null, 0);
   }
-  // The receipt has only four slots. A new glyph locks in on the arrival
+  // A new glyph locks in on the arrival
   // of the corresponding output token; the head stays at the latest one.
   receipt(x, y, w, h, letters, count, progress, label) {
     const P = this.P;
@@ -230,7 +230,7 @@ export class Drawing {
     this.line(x + 8, y + 35, x + w - 8, y + 35);
     this.box(x + 10, y + 43, w - 20, h - 59, P.deep, P.joint);
     this.box(x + 14, y + 47, w - 28, h - 67, P.lid);
-    for (let v of [y + 51, y + h - 24])
+    for (const v of [y + 51, y + h - 24])
       for (let a = x + 18; a < x + w - 16; a += 7) this.dot(a, v, 1.06, P.side);
     const slot = (w - 42) / letters.length;
     for (let j = 0; j < letters.length; j++) {
@@ -249,18 +249,17 @@ export class Drawing {
   }
   strip(x, y, w, value, key = "token", size = 11.2) {
     const P = this.P;
-    this.box(x, y, w, 23, P[key + "Soft"], P[key], 2);
-    this.text(value, x + w / 2, y + 11.8, size, P[key + "Ink"] || P[key], "center", 670);
+    this.box(x, y, w, 23, P[`${key}Soft`], P[key], 2);
+    this.text(value, x + w / 2, y + 11.8, size, P[`${key}Ink`] || P[key], "center", 670);
   }
-  // A narrow ruler below the instruments pairs the motion with a measurement.
-  ruler(x, y, w, elapsed, total, cut = total) {
-    const P = this.P;
-    const a = x + w * ramp(elapsed / total),
-      b = x + w * ramp(cut / total);
-    this.line(x, y, x + w, y, P.line, 4.8);
-    this.line(x, y, Math.min(a, b), y, P.weight, 4.8);
-    if (a > b) this.line(b, y, a, y, P.token, 4.8);
-    this.dot(x, y, 3.25, P.weightInk);
-    this.dot(a, y, 3.3, P.surface, a > b ? P.token : P.weight, 1.9);
-  }
+}
+
+export function makeFilm(phases) {
+  const drawing = new Drawing();
+  return {
+    phases,
+    render(ctx, box, index, p, time, theme, palette) {
+      drawing.render(ctx, box, theme, palette, phases[index].draw, p, time);
+    },
+  };
 }

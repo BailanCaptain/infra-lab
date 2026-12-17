@@ -1,5 +1,58 @@
 import { art, seedRand, P, pal, shade, clamp } from "./raster.mjs";
 import { style } from "./stage.mjs";
+// An indigo work jacket folded over the sloping rail. Keep a continuous hem
+// between the cuffs, a turned collar and a single brass patch on the lit side.
+const jacket = [
+  ".............##########..............",
+  "............#hhllllllls#.............",
+  "...........#hllddddddsml#............",
+  ".........##hlld##gg##dsll##..........",
+  "......###hhlld########dhhll###.......",
+  "....##chllllds########dslllllll##....",
+  "...#hllmlmmmsld######dlssmmmllllm#...",
+  "...#lllmlsssllld####dlllssmmmsmmms#..",
+  "..#hllmmssmmssmld##dlmssmmmmmssmms#..",
+  "..#llmmsmmmmmmsslddlssmmmmmmmssmmss#.",
+  "..#llmmsmmmmmmmmsllsmmmmmmmmmssmmss#.",
+  "..#hlmmslmmmlllmmdsmlmmmmmmmmssmmls#.",
+  "..#llmmsmmmhgwwgmdsmlhlllllmmssmlms#.",
+  "..#hlmmdmmmggrrgmdgmlmmggmmsmsdsmls#.",
+  ".#llmmsdmmmmmmmmmdsmlssmmsmssdssmms#.",
+  ".#lmlmsdmmmmmmmmmdsmlsmmmmmssdsmsmss#",
+  ".#mllmsdmlmmmmmmmdsmlmsmmsmssdsmsmss#",
+  ".#lmmsddmlmmmmmmmdgmmslllllssdsmmsss#",
+  ".#mmmsddmlmmmmmmmdsmmsssssmmmddssmss#",
+  ".#sssmdsllmmmmsmmdsmmmmmsmmmsddsmmss#",
+  "#hlmmmdslmmmmsmmmdsmmmmmmsmmsddmsmms#",
+  "#lllmmdsmmmslmmmmdgmmmmmmsmmsddsmsss#",
+  "#lmssddmmmslmmmmmdsmmmmmmslmsd#dsmsd#",
+  "#sddd#dmmsslmmmsmdsmmmmsmslmsd##ddd#.",
+  "#hllll#msllmmmsmmdsmmmsmsmmmsd#lmms#.",
+  "#lmmms#mslmmmsmmmdgmmmmsmmmssd#msss#.",
+  ".#sgsd#msmmmmmmmmdsmmmsmmmmmssd#sgd#.",
+  ".#####dlmmlllmmmmdsmmllmmmsmmsd####..",
+  "......dmmmmmlllmmgslmmmmmlmmsd.......",
+  "......#sssssssssddsssssssssssd.......",
+  ".......#dddddddd##dddddddddd#........",
+  "........########..##########.........",
+];
+function hangJacket(g, night) {
+  const colors = pal(
+    night
+      ? "0c1726 112338 182f4b 254969 366690 558ea0 8ac8cf c58639 ffc876 974830"
+      : "181d2e 1b3148 254863 376889 518a9f 8fbab2 cce0bf f5b34d fff0ad c05e30",
+  );
+  const [x, y] = P(40, -148, 115);
+  for (const [j, row] of jacket.entries()) {
+    for (let i = 0; i < row.length; i++) {
+      if (row[i] === ".") continue;
+      const dx = i - 18;
+      const k = "#dsmlhcgwr".indexOf(row[i]);
+      g.set(x + dx, y + j - 5 + Math.round(dx * 0.43), colors[k]);
+    }
+  }
+}
+
 export function props(n, out) {
   const s = style(n),
     { voidc: o, ink, cold, D, G, J, L, H, W, A, B, C, S, F, U, E, I, T, leaf } = s,
@@ -260,7 +313,7 @@ export function props(n, out) {
   lightPool(sun, 302, 162, 24, 22, n ? "75ffad" : "a0fac0", n ? 0.16 : 0.07);
   out.deskLight = sun;
   // Baked screen & print poses, positioned on the original projection.
-  for (let k = 0; k <= 5; k++) {
+  for (let k = 0; k < 5; k++) {
     const g = art(),
       { set: d, stroke: q, side: b, roof: t } = g;
     const lines = k === 0 ? 0 : k === 1 ? 1 : k < 4 ? 2 : 3;
@@ -272,17 +325,16 @@ export function props(n, out) {
         ],
         j === 2 ? peach : signal,
       );
-    if (k !== 5)
-      q(
-        [
-          [-103, -147, 31],
-          [-103, -145, 31],
-        ],
-        signal,
-      );
+    q(
+      [
+        [-103, -147, 31],
+        [-103, -145, 31],
+      ],
+      signal,
+    );
     spark(g, ...P(-103, -131, 28), k > 0, true);
     t(-95, -170, 27, 5, 10, n ? "ffca7a" : W);
-    const h = k < 3 ? 6 : k === 3 ? 9 : k === 4 ? 13 : 12;
+    const h = k < 3 ? 6 : k === 3 ? 9 : 13;
     b(-90, -170, 27 - h, 10, h, k === 3 ? lamp : bisque, E);
     for (let j = 0; j < h / 3; j++) {
       for (let i = 0; i < 4; i++)
@@ -377,7 +429,7 @@ export function props(n, out) {
   const upper = art();
   {
     const g = upper,
-      { solid: c, front: f, roof: t, stroke: q, wire: w, oval: e } = g;
+      { solid: c, front: f, roof: t, stroke: q, oval: e } = g;
     t(-58, -223, 96, 189, 34, shade(ink, 0.4));
     bank(g, -51, -222, 96, 26, 53, 1);
     bank(g, -24, -222, 96, 23, 49, 2);
@@ -391,18 +443,6 @@ export function props(n, out) {
     f(21, -200, 123, 23, 15, patina, D);
     f(22, -200, 124, 15, 13, cold, ink);
     f(23, -200, 125, 13, 11, glass);
-    q(
-      [
-        [24, -200, 130],
-        [26, -200, 130],
-        [28, -200, 134],
-        [30, -200, 127],
-        [32, -200, 132],
-        [34, -200, 130],
-        [36, -200, 130],
-      ],
-      signal,
-    );
     for (let j = 0; j < 2; j++) for (let k = 0; k < 2; k++) trimBolt(g, 39 + j * 3, -200, 126 + k * 7);
     for (let j = 0; j < 4; j++)
       q(
@@ -412,44 +452,122 @@ export function props(n, out) {
         ],
         J,
       );
-    for (let j = 0; j < 3; j++) {
-      c(77 + j * 3, -218, 121, 3, 7, 10 + j * 2, j === 0 ? W : E, [S, green, T][j], I, ink);
-      f(77 + j * 3, -211, 124, 3, 1, bisque);
+    // Hardback manuals with cloth spines, an open notebook and an enamel cup.
+    for (let i = 0; i < 3; i++) {
+      const a = 81 + i * 4,
+        h = [12, 15, 11][i],
+        cloth = [S, patina, T][i];
+      c(a, -219, 121, 3, 8, h, ivory, cloth, i === 2 ? I : olive, ink);
+      t(a, -219, h + 121, 3, 8, bisque, cloth);
+      f(a, -211, 123, 2, 1, gold);
+      f(a, -211, h + 117, 2, 1, ivory);
     }
-    t(56, -208, 121, 15, 11, ivory, I);
-    for (let k = 0; k < 3; k++)
+    t(49, -210, 121, 18, 12, T, ink);
+    for (const u of [50, 58]) {
+      t(u, -210, 122, 7, 11, u === 50 ? ivory : bisque);
       q(
         [
-          [58, -206 + k * 2, 121],
-          [66, -206 + k * 2, 121],
+          [u, -210, 122],
+          [u + 6, -210, 122],
         ],
-        T,
+        W,
       );
-    c(55, -218, 121, 6, 6, 7, L, green, olive, ink);
+      for (let j = 0; j < 3; j++)
+        q(
+          [
+            [u + 1, -207 + j * 2, 122],
+            [u + 5 - (j % 2), -207 + j * 2, 122],
+          ],
+          j === 0 ? clay : I,
+        );
+    }
+    q(
+      [
+        [57, -210, 122],
+        [57, -198, 122],
+      ],
+      T,
+    );
+    q(
+      [
+        [62, -198, 122],
+        [62, -195, 122],
+      ],
+      S,
+    );
+    const [mx, my] = P(60, -216, 121);
+    e(mx + 1, my + 1, 6, 2, T);
+    g.rect(mx + 3, my - 6, 5, 5, ink);
+    g.rect(mx + 4, my - 5, 3, 3, H);
+    g.rect(mx - 4, my - 7, 9, 8, ink);
+    g.rect(mx - 3, my - 6, 7, 7, patina);
+    g.rect(mx - 3, my - 6, 3, 6, light);
+    g.rect(mx - 3, my - 5, 1, 4, ivory);
+    e(mx, my - 7, 4, 2, ivory);
+    e(mx, my - 7, 3, 1, U);
+
+    // The pivot and the shade use the same anchor as the baked pool of light.
     const [x, y] = P(77, -203, 121);
-    e(x, y, 8, 3, U);
-    e(x, y - 1, 7, 2, green);
-    w(
-      [
-        [x, y - 1],
-        [x + 7, y - 20],
-        [x - 9, y - 34],
-        [x - 15, y - 30],
-      ],
-      ink,
-    );
-    w(
-      [
-        [x - 1, y - 1],
-        [x + 6, y - 19],
-        [x - 10, y - 33],
-        [x - 16, y - 29],
-      ],
-      gold,
-    );
+    e(x, y, 8, 3, ink);
+    e(x, y - 1, 7, 2, patina);
+    e(x - 1, y - 2, 5, 1, light);
+    const arm = [
+      [x, y - 2],
+      [x + 7, y - 24],
+      [x - 10, y - 36],
+      [x - 16, y - 33],
+    ];
+    for (const [dx, dy, color] of [
+      [-1, -1, ink],
+      [1, 0, ink],
+      [0, 1, ink],
+      [0, 0, brass],
+      [-1, 0, gold],
+    ]) {
+      g.wire(
+        arm.map(([u, v]) => [u + dx, v + dy]),
+        color,
+      );
+    }
+    for (const [u, v] of arm.slice(0, 3)) {
+      e(u, v, 2, 2, ink);
+      e(u, v, 1, 1, brass);
+      g.set(u - 1, v - 1, ivory);
+    }
     shadeLamp(g, x - 16, y - 30);
-    bank(g, 116, -221, 96, 31, 61, 0);
-    bank(g, 149, -221, 96, 27, 57, 1);
+    // 01. Wide card reader and a narrow output cabinet. The punch card is
+    // part of the silhouette, keeping the input station legible at room scale.
+    t(114, -222, 96, 94, 31, shade(ink, 0.38));
+    c(117, -220, 96, 57, 23, 5, G, cold, ink, o);
+    c(116, -221, 100, 59, 24, 40, mint, patina, olive, ink);
+    f(117, -197, 105, 57, 32, green, ink);
+    f(121, -197, 121, 48, 12, cold, ink);
+    f(121, -197, 109, 48, 9, olive, ink);
+    for (let i = 0; i < 4; i++) {
+      const u = 123 + i * 12;
+      f(u, -197, 123, 9, 7, [clay, light, S, T][i], ink);
+      f(u + 1, -197, 126, 7, 3, [peach, signal, ruby, bisque][i]);
+      f(u + 2, -197, 124, 5, 1, brass);
+      f(u, -197, 111, 9, 5, T, ink);
+      f(u + 1, -197, 113, 7, 1, gold);
+    }
+    c(135, -216, 140, 35, 15, 4, bisque, I, brass, ink);
+    t(137, -211, 144, 31, 6, smoke, ink);
+    f(145, -208, 144, 20, 17, ivory, T);
+    f(146, -208, 157, 18, 2, clay);
+    f(145, -208, 144, 20, 2, I);
+    for (const a of [147, 163]) for (let j = 0; j < 4; j++) g.set(...P(a, -208, 147 + j * 3), T);
+    for (const [i, bits] of [3, 6, 1, 4, 7, 2].entries()) {
+      for (let j = 0; j < 3; j++) if (bits & (1 << j)) f(150 + 2 * i, -208, 148 + 3 * j, 1, 1, smoke);
+    }
+    for (let j = 0; j < 4; j++)
+      q(
+        [
+          [120, -216 + j * 3, 140],
+          [130, -216 + j * 3, 140],
+        ],
+        olive,
+      );
     bank(g, 178, -221, 96, 27, 54, 0);
     // Bent safety line on the walking deck.
     for (let i = 0; i < 6; i++)
@@ -811,136 +929,130 @@ export function props(n, out) {
   }
   const canopy = art();
   plant(upper, 393, 82, 31, 2);
-  plant(upper, 603, 191, 40, 1);
-  vine(canopy, 593, 194, 47);
-  // A worker's spare indigo coat over one railing.
-  const [cx, cy] = P(31, -148, 114);
-  const denim = n ? pal("182437 1a314a 244864 427790") : pal("1c3342 2a526c 386c83 6b9c9f");
-  canopy.poly(
-    [
-      [cx - 7, cy - 4],
-      [cx + 4, cy + 1],
-      [cx + 16, cy + 8],
-      [cx + 19, cy + 16],
-      [cx + 13, cy + 32],
-      [cx + 6, cy + 29],
-      [cx + 4, cy + 24],
-      [cx + 1, cy + 31],
-      [cx - 6, cy + 28],
-      [cx - 9, cy + 20],
-    ],
-    denim[2],
-    denim[0],
-  );
-  canopy.poly(
-    [
-      [cx + 14, cy + 8],
-      [cx + 19, cy + 11],
-      [cx + 22, cy + 27],
-      [cx + 18, cy + 29],
-      [cx + 13, cy + 16],
-    ],
-    denim[1],
-    denim[0],
-  );
-  canopy.poly(
-    [
-      [cx - 6, cy - 4],
-      [cx - 2, cy],
-      [cx + 3, cy + 6],
-      [cx + 7, cy + 3],
-      [cx + 1, cy - 1],
-    ],
-    denim[3],
-  );
-  canopy.wire(
-    [
-      [cx + 4, cy + 6],
-      [cx + 3, cy + 22],
-      [cx + 6, cy + 27],
-    ],
-    denim[0],
-  );
-  for (let i = 0; i < 3; i++) canopy.set(cx + 4, cy + 10 + i * 5, H);
-  canopy.rect(cx - 6, cy + 6, 6, 6, denim[1]);
-  canopy.rect(cx - 6, cy + 5, 6, 1, denim[3]);
-  // Sleeves, cuffs and double-stitched hem. The jacket drapes over the
-  // foreground rail and shares its depth mask when the engineer walks past.
-  const fold = (pts, c) =>
+  // A terracotta box clipped to the outside of the rail. Its two shoots end
+  // above the scope below. The whole silhouette shares the rail's depth mask.
+  const [bx, by] = P(153, -148, 115);
+  const potPoint = (x, y) => [bx + x, by + y + x / 2];
+  const boxFace = (points, c, edge) =>
     canopy.poly(
-      pts.map(([x, y]) => [cx + x, cy + y]),
-      denim[c],
+      points.map(([x, y]) => potPoint(x, y)),
+      c,
+      edge,
     );
-  fold(
+  boxFace(
     [
-      [-6, 1],
-      [-3, 3],
-      [-5, 17],
-      [-3, 25],
-      [-7, 23],
+      [-14, 0],
+      [14, 0],
+      [12, 11],
+      [-12, 11],
     ],
-    1,
+    terracotta[2],
+    terracotta[0],
   );
-  fold(
+  boxFace(
     [
-      [7, 6],
-      [13, 10],
-      [9, 12],
-      [12, 28],
-      [7, 26],
+      [-13, 1],
+      [3, 1],
+      [0, 10],
+      [-11, 10],
     ],
-    1,
+    terracotta[4],
   );
-  fold(
+  boxFace(
     [
-      [17, 13],
-      [21, 19],
-      [21, 26],
-      [17, 24],
+      [-14, 0],
+      [14, 0],
+      [14, 3],
+      [-14, 3],
     ],
-    0,
+    terracotta[3],
+    terracotta[1],
   );
-  fold(
+  canopy.line(...potPoint(-14, 0), ...potPoint(12, 0), terracotta[6]);
+  for (const x of [-9, 10]) {
+    canopy.line(...potPoint(x, 1), ...potPoint(x, 11), ink);
+    canopy.line(...potPoint(x + 1, 2), ...potPoint(x + 1, 10), T);
+    canopy.set(...potPoint(x, 2), W);
+  }
+  canopy.line(...potPoint(-8, 9), ...potPoint(0, 9), terracotta[5]);
+  canopy.line(...potPoint(1, 10), ...potPoint(8, 10), terracotta[1]);
+  for (const [x, side, t, dy] of [
+    [-6, -1, 1, -2],
+    [5, 1, 2, -4],
+    [-3, 1, 3, -7],
+    [2, -1, 2, -8],
+    [-5, -1, 3, 3],
+    [4, 1, 1, 3],
+    [-4, 1, 3, 3],
+    [2, -1, 4, 1],
+  ]) {
+    leafCluster(canopy, ...potPoint(x, 0), 11, side, t, dy);
+  }
+  for (const [dx0, steps] of [
     [
-      [-6, 22],
-      [1, 26],
-      [0, 29],
-      [-6, 26],
+      -7,
+      [
+        [-5, 4, -1],
+        [-1, 6, 1],
+        [-4, 6, -1],
+        [1, 6, 1],
+      ],
     ],
-    1,
-  );
-  fold(
     [
-      [-3, 12],
-      [0, 16],
-      [-2, 20],
+      6,
+      [
+        [5, 3, 1],
+        [1, 6, -1],
+        [-1, 6, 1],
+      ],
     ],
-    3,
-  );
-  fold(
-    [
-      [6, 16],
-      [8, 13],
-      [10, 19],
-      [8, 18],
-    ],
-    3,
-  );
-  fold(
-    [
-      [7, 8],
-      [11, 10],
-      [10, 14],
-      [7, 13],
-    ],
-    1,
-  );
-  canopy.line(cx + 7, cy + 8, cx + 11, cy + 10, denim[3]);
-  canopy.line(cx - 6, cy + 1, cx - 6, cy + 20, denim[3]);
-  canopy.line(cx + 17, cy + 23, cx + 21, cy + 25, denim[3]);
-  canopy.line(cx + 4, cy + 27, cx + 11, cy + 30, denim[3]);
-  canopy.rect(cx - 4, cy + 7, 3, 2, gold);
-  canopy.set(cx - 4, cy + 7, ivory);
+  ]) {
+    let [u, v] = potPoint(dx0, -1);
+    for (const [dx, dy, side] of steps) {
+      canopy.line(u, v, u + dx, v + dy, greens[0]);
+      canopy.line(u - 1, v, u + dx - 1, v + dy, greens[3]);
+      u += dx;
+      v += dy;
+      const t = v > 212 ? 1 : v > 202 ? 2 : 3;
+      const leaf = (points, color) =>
+        canopy.poly(
+          points.map(([a, b]) => [u + side * a, v + b]),
+          color,
+        );
+      leaf(
+        [
+          [0, 1],
+          [3, -1],
+          [6, 0],
+          [7, 7],
+          [2, 5],
+          [1, 4],
+        ],
+        greens[0],
+      );
+      leaf(
+        [
+          [0, 1],
+          [3, -1],
+          [6, 0],
+          [7, 6],
+          [1, 4],
+        ],
+        greens[t],
+      );
+      leaf(
+        [
+          [1, 1],
+          [3, 0],
+          [6, 0],
+          [6, 4],
+        ],
+        greens[t + 1],
+      );
+      canopy.line(u + side, v + 1, u + 5 * side, v + 3, greens[t + 2]);
+    }
+  }
+  hangJacket(canopy, n);
   out.bay = window;
   out.hanging = canopy;
   const near = art();

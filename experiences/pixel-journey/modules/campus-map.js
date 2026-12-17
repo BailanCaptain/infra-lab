@@ -47,14 +47,14 @@ export const ZONES = [
   station(2, "注意力与 MoE", "二层中翼", deck(46, -166), [518, 90]),
   station(3, "投影与采样", "二层西翼", deck(-16, -167), [444, 37]),
   station(4, "首词与流式", "一层西梯", ground(139, 335), [96, 234]),
-  station(5, "分页 KV 块池", "一层中庭", ground(237, 410), [181, 322]),
+  station(5, "分页与调度", "一层中庭", ground(237, 410), [181, 322]),
   station(6, "达芬奇 AI Core", "一层东翼", ground(289, 424), [350, 361]),
-  station(7, "PD 分离超算", "一层机房", ground(464, 420), [537, 343]),
-  station(8, "显存塔与 NOC", "一层主控席", ground(591, 397), [664, 290]),
+  station(7, "多卡互联与分工", "一层机房", ground(464, 420), [537, 343]),
+  station(8, "启动与排障", "一层主控席", ground(591, 397), [664, 290]),
 ];
 
 export const DISCOVERIES = [
-  station("request", "推理基础", "楼梯下 · 请求终端", ground(315, 202), [294, 134], -1),
+  station("request", "请求时延", "楼梯下 · 请求终端", ground(315, 202), [294, 134], -1),
   station("network", "网络通信", "一层北侧 · 配线架", ground(376, 247), [397, 144], -2),
   station("hardware", "显存与带宽", "一层东侧 · 硬件检修台", ground(555, 335), [562, 234], -3),
   station("benchmark", "性能压测", "一层东侧 · 性能机柜", ground(411, 323), [453, 221], -4),

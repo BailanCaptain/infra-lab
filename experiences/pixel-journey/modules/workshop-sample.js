@@ -1,49 +1,112 @@
-// A deterministic teaching trace. Both the diagrams and the measurement table
-// use the same client clock (ms). There is no wall-clock timer or inference API.
+// One deterministic classroom clock in milliseconds. Recompute on input,
+// never during a canvas frame. A slot models a full request without batching.
 export const WINDOW_MS = 2000;
 export const SLO_MS = 500;
-export const CLIENT_LIMIT = 4;
-export const INPUT = [..."窗外的春天像什么"];
-export const OUTPUT = [..."像一幅画"];
 const arrivals = [0, 200, 400, 600, 900, 1450];
 const gaps = [80, 160, 120];
+const tokenMs = 30;
 
-function request(i, sent, start, prefill = 240) {
-  const first = start + prefill;
-  const tokens = [first];
-  for (const gap of gaps) tokens.push(tokens.at(-1) + gap);
-  const end = tokens.at(-1);
-  const ttft = first - sent;
+export const defaults = {
+  request: { wait: 200, input: 8, hit: 50 },
+  network: { ranks: 2, payload: 50, rate: 200 },
+  hardware: { size: 12, bits: 16, context: 16384, bandwidth: 600 },
+  benchmark: { limit: 4, rate: 3, input: 8, output: 4, closed: false },
+};
+
+export function latency({ wait, input, hit }) {
+  const cached = (input * hit) / 100;
+  const cold = input * tokenMs;
+  const prefill = (input - cached) * tokenMs;
+  const ttft = wait + prefill;
+  const baseline = wait + cold;
   return {
-    id: "ABCDEF"[i],
-    sent,
-    start,
-    first,
-    tokens,
-    gaps,
-    end,
-    ttft,
+    wait,
+    input,
+    hit,
+    cached,
+    cold,
     prefill,
-    wait: start - sent,
-    e2e: end - sent,
-    tpot: (end - first) / (tokens.length - 1),
+    ttft,
+    baseline,
+    saved: cold - prefill,
+    reduction: (100 * (cold - prefill)) / baseline,
   };
 }
 
-// Identical work on two execution slots. Timed arrivals leave some client
-// slots idle. Closed-loop clients refill their slots on completion.
-function simulate(closed) {
-  const clients = Array(CLIENT_LIMIT).fill(0);
-  const servers = [0, 0];
-  return arrivals.map((arrival, i) => {
-    const sent = Math.max(closed ? 0 : arrival, clients[0]);
-    const item = request(i, sent, Math.max(sent, servers[0]));
-    for (const next of [clients, servers]) {
-      next[0] = item.end;
-      next.sort((a, b) => a - b);
+// One representative integer per equal shard. In ring step k, rank r pulls
+// the previous rank's partial shard. Read a snapshot before committing a round.
+export function ring({ ranks, payload, rate }) {
+  const chunk = payload / ranks;
+  const roundMs = (chunk * 8) / rate;
+  const n = ranks - 1;
+  const rounds = 2 * n;
+  const volume = rounds * chunk;
+  const grid = Array.from({ length: ranks }, (_, r) =>
+    Array.from({ length: ranks }, (_, j) => 3 + r * 2 - (j % 2) + 2 * Math.floor(j / 2)),
+  );
+  const frames = [grid];
+  const sends = [];
+  for (let step = 0; step < rounds; step++) {
+    const prev = frames.at(-1);
+    const next = prev.map((row) => row.slice());
+    // Start one shard behind the rank. At step n the complete local
+    // shard is next to send. Keep the dividend positive when wrapping.
+    const shards = Array.from({ length: ranks }, (_, r) => (r + n + ranks - step) % ranks);
+    sends.push(shards);
+    for (let r = 0; r < ranks; r++) {
+      const dest = (r + 1) % ranks;
+      const j = shards[r];
+      if (step < n) {
+        next[dest][j] += prev[r][j];
+        next[r][j] = null;
+      } else {
+        next[dest][j] = prev[r][j];
+      }
     }
-    return item;
-  });
+    frames.push(next);
+  }
+  return {
+    ranks,
+    payload,
+    rate,
+    chunk,
+    roundMs,
+    frames,
+    sends,
+    rounds,
+    totalMs: (volume * 8) / rate,
+    volume,
+  };
+}
+
+// A hypothetical dense model. Keep the KV layout independent of weight
+// quantization. All capacities here are binary GiB, not decimal GB.
+export function memoryBudget({ size, bits, context, bandwidth }) {
+  const budget = 24,
+    other = 4,
+    computeMs = 12;
+  const weights = (size * bits) / 16;
+  const used = weights + other;
+  const deficit = Math.max(used - budget, 0);
+  const kv = Math.max(budget - used, 0);
+  const perRequest = context / 4096; // 32 layers × 16 heads × 128 × K,V × 2 bytes
+  const transferMs = (weights * 1000) / bandwidth;
+  return {
+    size,
+    bits,
+    context,
+    bandwidth,
+    budget,
+    weights,
+    other,
+    kv,
+    deficit,
+    perRequest,
+    capacity: Math.floor(kv / perRequest),
+    transferMs,
+    computeMs,
+    lowerBoundMs: Math.max(transferMs, computeMs),
+  };
 }
 
 export function concurrencyAt(rows, time) {
@@ -57,58 +120,74 @@ export function concurrencyAt(rows, time) {
   return { running, waiting, inflight: running + waiting };
 }
 
-function measure(closed) {
-  const rows = simulate(closed);
-  const done = rows.filter((r) => r.end <= WINDOW_MS);
-  const met = done.filter((r) => r.ttft <= SLO_MS);
-  const latencies = done.map((r) => r.ttft).sort((a, b) => a - b);
-  const rank = (p) => latencies[Math.ceil(p * latencies.length) - 1];
+export function measure({ limit, rate, input, output, closed }) {
   const seconds = WINDOW_MS / 1000;
-  const sum = rows.reduce((n, r) => n + Math.min(WINDOW_MS, r.end) - r.sent, 0);
-  const peak = Math.max(...rows.map((r) => concurrencyAt(rows, r.sent).inflight));
+  const clients = Array(limit).fill(0);
+  const servers = [0, 0];
+  const rows = [];
+  const intervals = Array.from({ length: output - 1 }, (_, j) => gaps[j % gaps.length]);
+  const prefill = input * tokenMs;
+  const planned = rate * seconds;
+  // Both modes submit the same finite batch. Replay the burst pattern at
+  // the requested rate. A full client window delays actual transmission.
+  for (let i = 0; i < planned; i++) {
+    const target = Math.floor(i / arrivals.length) * WINDOW_MS + arrivals[i % arrivals.length];
+    const arrival = closed ? 0 : Math.round((target * arrivals.length) / planned);
+    const sent = Math.max(arrival, clients[0]);
+    const slot = servers[0] <= servers[1] ? 0 : 1;
+    const start = Math.max(sent, servers[slot]);
+    const first = start + prefill;
+    const tokens = [first];
+    for (const gap of intervals) tokens.push(tokens.at(-1) + gap);
+    const end = tokens.at(-1);
+    clients[0] = servers[slot] = end;
+    clients.sort((a, b) => a - b);
+    rows.push({
+      id: String.fromCharCode(65 + i),
+      slot,
+      sent,
+      start,
+      first,
+      end,
+      tokens,
+      wait: start - sent,
+      prefill,
+      gaps: intervals,
+      ttft: first - sent,
+      tpot: (end - first) / (output - 1),
+      e2e: end - sent,
+    });
+  }
+  const sent = rows.filter((r) => r.sent < WINDOW_MS);
+  const done = sent.filter((r) => r.end <= WINDOW_MS);
+  const sorted = [...done].sort((a, b) => a.ttft - b.ttft);
+  const met = sorted.filter((r) => r.ttft <= SLO_MS);
+  const rank = (p) => sorted[Math.ceil(p * sorted.length) - 1]?.ttft ?? null;
+  const area = sent.reduce((sum, r) => sum + Math.min(WINDOW_MS, r.end) - r.sent, 0);
+  const peak = Math.max(...sent.map((r) => concurrencyAt(sent, r.sent).inflight));
+  const at500 = concurrencyAt(sent, 500);
+  const qps = done.length / seconds;
   return {
     closed,
+    limit,
+    rate,
+    input,
+    output,
     rows,
+    sent,
     done,
+    sorted,
     met,
     peak,
-    average: sum / WINDOW_MS,
+    at500,
+    average: area / WINDOW_MS,
     p50: rank(0.5),
     p95: rank(0.95),
     seconds,
-    issued: rows.length / seconds,
-    qps: done.length / seconds,
-    outputRate: (done.length * OUTPUT.length) / seconds,
-    totalRate: (done.length * (INPUT.length + OUTPUT.length)) / seconds,
+    issued: sent.length / seconds,
+    qps,
+    outputRate: qps * output,
+    totalRate: qps * (input + output),
     goodput: met.length / seconds,
   };
 }
-
-export const TIMED = measure(false);
-export const CLOSED = measure(true);
-// Isolate a prefix-cache hit for C, leaving A and B unchanged. Halving the
-// prefill time here is a chosen example, not a prediction for real hardware.
-export const CACHED = request(2, TIMED.rows[2].sent, TIMED.rows[2].start, 120);
-
-function memoryBudget(weights) {
-  const budget = 24,
-    other = 4,
-    perRequest = 4,
-    bandwidth = 600,
-    computeMs = 12;
-  const kv = budget - other - weights;
-  const transferMs = (weights / bandwidth) * 1000;
-  return {
-    budget,
-    weights,
-    other,
-    kv,
-    perRequest,
-    capacity: Math.floor(kv / perRequest),
-    bandwidth,
-    transferMs,
-    computeMs,
-    lowerBoundMs: Math.max(transferMs, computeMs),
-  };
-}
-export const MEMORY = [memoryBudget(12), memoryBudget(6)];

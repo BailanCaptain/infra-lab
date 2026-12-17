@@ -1,5 +1,47 @@
 import { expect, test } from "@playwright/test";
 
+test("技师的昼夜八向动作保持脸型，眨眼只改变可见眼睛", async ({ page }) => {
+  await page.goto("/experiences/pixel-journey/technician.png");
+  const changes = await page.locator("img").evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const ctx = new OffscreenCanvas(img.naturalWidth, img.naturalHeight).getContext("2d", {
+      willReadFrequently: true,
+    })!;
+    ctx.drawImage(img, 0, 0);
+    const frame = (row: number, col: number) =>
+      new Uint32Array(ctx.getImageData(col * 42, row * 60, 42, 60).data.buffer);
+    return Array.from({ length: 16 }, (_, row) => {
+      const idle = frame(row, 12);
+      // Align to the first hair pixel. Compare the solid part of the face
+      // through the mouth, leaving the moving collar and reaching hand free.
+      const anchor = idle.findIndex(Boolean);
+      const end = (Math.floor(anchor / 42) + 18) * 42;
+      for (let col = 0; col < 20; col++) {
+        if (col === 14) continue;
+        const pose = frame(row, col);
+        const top = pose.findIndex(Boolean);
+        if (top < 0) throw new Error(`第 ${row + 1} 行第 ${col + 1} 帧为空`);
+        for (let i = anchor; i < end; i++) {
+          if (idle[i] && pose[top + i - anchor] !== idle[i]) {
+            throw new Error(`第 ${row + 1} 行第 ${col + 1} 帧五官错位`);
+          }
+        }
+      }
+      const blink = frame(row, 14);
+      const changed = [];
+      for (let i = 0; i < idle.length; i++) {
+        if (idle[i] === blink[i]) continue;
+        if (i >= 20 * 42 || !idle[i] || !blink[i]) throw new Error(`第 ${row + 1} 行眨眼时轮廓错位`);
+        changed.push(i);
+      }
+      return changed;
+    });
+  });
+  // One 2 × 3 patch per visible eye. Rear views have no eyes to animate.
+  expect(changes.slice(0, 8).map((pixels) => pixels.length)).toEqual([6, 12, 12, 12, 6, 0, 0, 0]);
+  expect(changes.slice(8)).toEqual(changes.slice(0, 8));
+});
+
 test("工位只通过点击开播和继续，键盘不能重新触发上一次选择", async ({ page }) => {
   await page.setViewportSize({ width: 2560, height: 1271 });
   await page.goto("/#/journey");
@@ -140,7 +182,7 @@ test("播放中拖动进度条后松手继续播放，暂停时拖动保留暂�
   await expect(time).toHaveText(pausedAt!);
 });
 
-test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字幕和暂停位置", async ({ page }) => {
+test("漫步到工位后在固定屏幕推演，调整窗口保留字幕和暂停位置", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.setViewportSize({ width: 2560, height: 1440 });
@@ -148,7 +190,7 @@ test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字�
   const host = page.getByTestId("pixel-journey-host");
   const world = host.locator("#worldCanvas");
   const film = host.locator("#skyCinemaCanvas");
-  const zoom = host.locator("#cinemaZoomBtn");
+  await expect(host.locator("#cinemaZoomBtn")).toHaveCount(0);
   const phase = host.locator(".phase-pill.active");
   await expect(world).toBeVisible();
   expect((await world.boundingBox())!.width).toBeGreaterThan(2000);
@@ -234,19 +276,9 @@ test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字�
       await page.keyboard.press("Escape");
       await expect(host.locator("#chapters")).toBeHidden();
     }
-    await zoom.click();
-    await expect(zoom).toHaveAttribute("aria-pressed", "true");
-    await checkWorkshop();
-    expect((await film.boundingBox())!.width).toBeGreaterThan(box!.width * 1.25);
     const viewport = host.locator(".cinema-canvas-wrap");
-    const scrollLeft = () => viewport.evaluate((element) => element.scrollLeft);
-    const start = await scrollLeft();
-    await page.mouse.move(width / 2, box!.y + 60);
-    await page.mouse.down();
-    await page.mouse.move(width / 2 - 100, box!.y + 60, { steps: 4 });
-    await page.mouse.up();
-    expect(await scrollLeft()).toBeGreaterThan(start);
-    await zoom.click();
+    expect(await viewport.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await viewport.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await expect(host.locator("#cinemaTimeReadout")).toHaveText(elapsed!);
     if (width === 2560) {
       await expect
@@ -342,12 +374,12 @@ test("首屏直达楼下专题，寻路途中改道也保留原来选择的主�
   await page.setViewportSize({ width: 2560, height: 1271 });
   await page.goto("/#/journey");
   const host = page.getByTestId("pixel-journey-host");
-  const topics = host.getByRole("navigation", { name: "楼下专题" });
+  const topics = host.getByRole("navigation", { name: "楼下实验室" });
   const selected = host.locator(".chapter-row[aria-current]");
   const currentTopic = topics.locator("[aria-current]");
   await expect(host.getByRole("button", { name: "从楼梯口进入楼下探索" })).toBeInViewport();
   await expect(topics).toBeInViewport({ ratio: 1 });
-  await expect(topics.getByRole("button")).toHaveText(["推理基础", "网络通信", "显存与带宽", "性能压测"]);
+  await expect(topics.getByRole("button")).toHaveText(["请求时延", "网络通信", "显存与带宽", "性能压测"]);
   await host.locator(".act-heading").nth(5).click();
   await expect(host.locator(".act-heading").last()).toBeInViewport({ ratio: 1 });
   await host.locator(".chapter-row").nth(27).click();
@@ -440,7 +472,7 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
     await route.continue();
   });
   await guide.locator("summary").click();
-  await guide.getByRole("button", { name: /推理基础/ }).click();
+  await guide.getByRole("button", { name: /请求时延/ }).click();
   try {
     await expect(actor).toHaveAttribute("data-floor", "stairs");
     await expect(host.locator("#strollPromptText")).toHaveText("正在载入推演…");
@@ -452,13 +484,13 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
     showRoom();
     startLesson();
   }
-  await expect(name).toHaveText("一条请求怎样生成回答");
+  await expect(name).toHaveText("复用前缀，首词能快多少");
   await expect(screen).toHaveAttribute("aria-hidden", "false");
   await expect(actor).toHaveAttribute("data-floor", "lower");
   await expect(select).toHaveValue("request");
-  await expect(host.locator(".topic-list [aria-current]")).toHaveText("推理基础");
+  await expect(host.locator(".topic-list [aria-current]")).toHaveText("请求时延");
   await expect(host.locator("#chapterQuestion")).toBeHidden();
-  await expect(phase).toHaveText("排队");
+  await expect(phase).toHaveText("等待拆分");
   await expect(player).toBeInViewport({ ratio: 0.99 });
   await expect(host.locator(".monitor")).toHaveCSS("opacity", "1");
   const first = await player.evaluate((c: HTMLCanvasElement) => c.toDataURL());
@@ -485,7 +517,7 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
   await expect(select).toHaveValue("request");
   await page.keyboard.press("Escape");
   await host.getByRole("button", { name: /走到.*配线架/ }).click();
-  await expect(name).toHaveText("两张卡怎样合并计算结果");
+  await expect(name).toHaveText("多卡求和，传输要多久");
   await info.click();
   await expect(links).toHaveCount(3);
   await expect(links.first()).toHaveAttribute("href", "#/wiki/collective-communication");
@@ -718,6 +750,130 @@ test("压测推演把实际并发、首词、逐词、完成 QPS 和达标吞吐
   await expect(host.locator("#chapterPosition")).toHaveText("01 / 40");
 });
 
+test("八幕对比在原屏展示两种结果，收起后返回同一帧和章节", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.goto("/#/journey");
+  const host = page.getByTestId("pixel-journey-host");
+  const dock = host.locator("#stationTheaterDock");
+  const toggle = host.locator("#cinemaExpBtn");
+  const pause = host.locator("#cinemaPauseBtn");
+  const scrubber = host.locator("#cinemaScrubber");
+  const time = host.locator("#cinemaTimeReadout");
+  const caption = host.locator("#subText");
+  const chapter = host.locator("#chapterPosition");
+  const canvas = host.locator("#skyCinemaCanvas");
+  const frame = () =>
+    canvas.evaluate((el: HTMLCanvasElement) => {
+      const thumbnail = document.createElement("canvas");
+      thumbnail.width = 172;
+      thumbnail.height = 47;
+      thumbnail.getContext("2d")!.drawImage(el, 0, 0, 172, 47);
+      return thumbnail.toDataURL();
+    });
+  const names = ["查表行数", "KV 头数", "采样温度", "缓存复用", "长短输入", "双缓冲", "结果分片", "启动预算"];
+  for (const [i, name] of names.entries()) {
+    if (i === 0) await host.locator("#actNavRail button").first().click();
+    else await host.locator("#cinemaAct").selectOption(String(i + 1));
+    await expect(dock).toHaveAttribute("aria-hidden", "false");
+    await expect(toggle).toContainText(name);
+    await pause.click();
+    await expect(pause).toHaveAttribute("aria-label", "播放");
+    const before = await frame();
+    const line = await caption.textContent(),
+      position = await time.textContent(),
+      selected = await chapter.textContent();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await expect(toggle).toHaveText("返回推演");
+    await expect(scrubber).toBeHidden();
+    await expect(caption).not.toHaveText(line!);
+    await expect.poll(frame).not.toBe(before);
+    await expect(chapter).toHaveText(selected!);
+    if (i === 2) await page.keyboard.press("Escape");
+    else await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(scrubber).toBeVisible();
+    await expect(pause).toHaveAttribute("aria-label", "播放");
+    await expect(time).toHaveText(position!);
+    await expect(caption).toHaveText(line!);
+    await expect.poll(frame).toBe(before);
+  }
+  await pause.click();
+  await toggle.click();
+  const frozen = await time.textContent();
+  await page.getByTestId("theme-toggle").click();
+  await expect(toggle).toHaveText("返回推演");
+  await expect(time).toHaveText(frozen!);
+  await toggle.click();
+  await expect(time).not.toHaveText(frozen!);
+});
+
+test("第七幕六章分别播放，选择其他章节会收起当前对比", async ({ page }) => {
+  await page.goto("/#/journey");
+  const host = page.getByTestId("pixel-journey-host");
+  const toggle = host.locator("#cinemaExpBtn");
+  await host.locator(".act-heading").nth(6).click();
+  const phases = ["集合通信", "TP", "PP", "DP", "EP", "PD 分离"];
+  const comparisons = ["结果分片", "TP 和 PP", "TP 和 PP", "DP 和 EP", "DP 和 EP", "部署方式"];
+  for (const [index, phase] of phases.entries()) {
+    await host
+      .locator(".chapter-row")
+      .nth(29 + index)
+      .click();
+    await expect(host.locator(".phase-pill.active")).toHaveText(phase);
+    if (index === 0) await host.locator("#cinemaPauseBtn").click();
+    await expect(toggle).toContainText(comparisons[index]!);
+    await expect(host.locator("#chapterPosition")).toHaveText(`${30 + index} / 40`);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  }
+  await expect(host.locator("#subText")).toContainText("KV 交接");
+});
+
+test("四个实验暂停时调参、对比和复位即时更新，保留主线选章", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/#/journey");
+  const host = page.getByTestId("pixel-journey-host");
+  const pause = host.locator("#cinemaPauseBtn");
+  const select = host.locator("#cinemaAct");
+  const controls = host.locator("#labControls");
+  const result = controls.locator(".lab-result output");
+  const compare = host.locator("#cinemaExpBtn");
+  const time = host.locator("#cinemaTimeReadout");
+  const reset = controls.getByRole("button", { name: "复位" });
+  const cases = [
+    ["request", "320 ms", "320 → 440 ms", "wait", "920 ms"],
+    ["network", "2 ms", "2 → 4 ms", "ranks", "3.5 ms"],
+    ["hardware", "2 条", "2 → 3 条", "size", "12 GiB"],
+    ["benchmark", "2 req/s", "2 → 1 req/s", "input", "0 req/s"],
+  ] as const;
+  for (const [id, initial, comparison, key, changed] of cases) {
+    if (id === "request") await host.locator(".topic-list button").first().click();
+    else await select.selectOption(id);
+    await expect(select).toHaveValue(id);
+    await expect(result).toHaveText(initial);
+    await pause.click();
+    const t = await time.textContent();
+    await compare.click();
+    await expect(result).toHaveText(comparison);
+    await compare.click();
+    await expect(result).toHaveText(initial);
+    const input = controls.locator(`input[name="${key}"]`);
+    const box = (await input.boundingBox())!;
+    await page.mouse.click(box.x + box.width - 2, box.y + box.height / 2);
+    await expect(result).toHaveText(changed);
+    if (id === "network") {
+      await host.locator(".phase-pill").last().click();
+      await expect(host.locator("#subText")).toContainText("14 轮");
+    } else await expect(time).toHaveText(t!);
+    await reset.click();
+    await expect(result).toHaveText(initial);
+    await expect(pause).toHaveAttribute("aria-label", "播放");
+    await expect(host.locator("#chapterPosition")).toHaveText("01 / 40");
+  }
+});
+
 test("减少动态效果时全览和暂停画面停止重绘，切换步骤只按需刷新", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/#/journey");
@@ -767,5 +923,9 @@ test("减少动态效果时全览和暂停画面停止重绘，切换步骤只�
   await expect
     .poll(() => film.evaluate((canvas: HTMLCanvasElement, frame) => canvas.toDataURL() !== frame, before))
     .toBe(true);
+  expect(await redraws()).toEqual([]);
+  await host.locator("#cinemaPauseBtn").click();
+  await host.locator("#cinemaExpBtn").click();
+  await expect(host.locator("#cinemaExpBtn")).toHaveAttribute("aria-pressed", "true");
   expect(await redraws()).toEqual([]);
 });

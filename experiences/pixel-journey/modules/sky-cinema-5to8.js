@@ -1,5 +1,8 @@
-import { beginStage, instrument, fontCn as fontZh, fontMono } from "./cinema-art.js";
+import { instrument, fontCn as fontZh, fontMono } from "./cinema-art.js";
 import { operatorTiming, retry, startup } from "./cinema-examples.js";
+import { makeFilm } from "./workshop-drawing.js";
+import { batch, bottleneckIntro, verification } from "./workshop-story.js";
+import { parallel } from "./workshop-parallel.js";
 
 export function registerSkyCinema5To8(PJ) {
 
@@ -269,38 +272,36 @@ export function registerSkyCinema5To8(PJ) {
   // ==========================================================================
   // 第五幕：分页显存、本地 Prefix Caching 与连续批处理调度
   // ==========================================================================
-  var ACT5_PHASES = [
+  const scheduler = makeFilm([
     {
       title: "连续分配碰上外部碎片",
       label: "显存碎片",
       caption: "即使空闲总量足够，请求也可能找不到一段足够大的连续空间。",
       subtitle: "对照用的连续分配器有 20 个槽位。A、B、D 占 6 个，把剩余空间隔成 5、5、4 三段。虽然总计有 14 个空槽，但没有一段能连续放下 7 个。分页方案可用块表连接不相邻的物理块。",
+      draw: (d, p, t) => drawAct5Phase0(d.c, d.P, p, t),
     },
     {
       title: "PagedAttention 块表与本地 Prefix Caching 零拷贝共享",
       label: "分页共享",
       caption: "块表把逻辑位置映射到物理块，相同前缀可以复用已经算好的块。",
       subtitle: "示例块长为 128 个词元。两条请求在同一缓存池、相同模型和缓存条件下共享已算好的 256 个前缀词元。两块的引用计数各从 1 变为 2，后缀另分配。实际块长取决于平台与配置。",
+      draw: (d, p, t) => drawAct5Phase1(d.c, d.P, p, t),
     },
     {
-      title: "Continuous Batching 迭代级调度与混部干扰",
+      title: "请求 B 刚结束，D 就能进来吗？",
       label: "连续批处理",
-      caption: "请求 B 结束后释放独占块，调度器有预算就能接入 D，无需等整批结束。",
-      alternate: "换成长提示词。本步混入 256 个输入词元，同批解码的输出间隔可能变长。",
-      subtitle: "这是独立的一批请求。B 结束后，两个独占块可重新分配。对比时把待接入的短请求换成 8K 长提示词，本步只算 256 个词元。分块可减少长输入造成的阻塞，仍可能影响同批解码。下方是逐词输出间隔示意。",
+      caption: "调度器在每步之间重新看预算。B 退出后，D 补进空位，C 继续输出。",
+      subtitle: "看另一批请求。B 结束，归还独占块。这里词元预算、并发上限和空闲 KV 块都允许接纳 D。实际只要有一项不足，新请求仍可能等待。右侧跟踪请求 C 连续两个输出词元之间的间隔。",
+      draw: (d, p) => batch(d, p, false),
     },
-  ];
-
-  function renderAct5(ctx, stageBox, phaseIdx, p, t, theme, palIn, expAlt) {
-    var pal = beginStage(ctx, stageBox, theme, palIn);
-    var phase = Math.max(0, Math.min(2, phaseIdx || 0));
-    var prog = clamp01(p || 0);
-    var time = t || 0;
-    if (phase === 0) drawAct5Phase0(ctx, pal, prog, time);
-    else if (phase === 1) drawAct5Phase1(ctx, pal, prog, time);
-    else drawAct5Phase2(ctx, pal, prog, time, expAlt);
-    ctx.restore();
-  }
+    {
+      title: "新来的是 8K 长输入，谁会多等？",
+      label: "长输入干扰",
+      caption: "换成长请求 L。即使这一步只算 256 个输入位置，同批的 C 仍可能多等一会。",
+      subtitle: "从同一调度场景再看一次。L 的输入分成多步，最后一段才预测首词。这里用教学轨迹演示，同批解码的一个间隔从 19 毫秒延长到 80 毫秒。减小分块可能缓解干扰，也可能推迟 L 的首词。下一幕看每一步的时间花在了哪里。",
+      draw: (d, p) => batch(d, p, true),
+    },
+  ]);
 
   function drawAct5Phase0(ctx, pal, p, t) {
     var dark = pal.isDark;
@@ -764,324 +765,39 @@ export function registerSkyCinema5To8(PJ) {
     }
   }
 
-  function drawAct5Phase2(ctx, pal, p, t, expAlt) {
-    var dark = pal.isDark;
-    var eosP = seg(p, 0.04, 0.22);
-    var releaseP = easeInOutCubic(seg(p, 0.18, 0.44));
-    var admitP = easeOutCubic(seg(p, 0.36, 0.64));
-    const replaced = admitP >= 0.55;
-    const recycledInPool = releaseP > 0.6 && !replaced;
-    const spikePhase = expAlt && replaced;
-    var pulse = 0.5 + 0.5 * Math.sin(t * 7);
-
-    // 上半区：Scheduler.schedule() 迭代级调度 (y: 12..126)
-    // 1) Waiting Queue (x: 14..186)
-    instrument(ctx, 14, 12, 172, 114, pal, {
-      r: 8,
-      stroke: spikePhase ? pal.accent : pal.line,
-      lw: spikePhase ? 1.5 : 1.1,
-    });
-    drawText(ctx, "Waiting Queue", 24, 26, { mono: true, size: 10, weight: 800, color: pal.ink });
-
-    // 待接纳请求：长提示词 Req L (8K Prefill) 或 Req D
-    var longY = 40;
-    drawBox(ctx, 24, longY, 152, 36, {
-      fill: rgba(spikePhase ? pal.accent : pal.weight, dark ? 0.22 : 0.12),
-      stroke: spikePhase ? pal.accent : pal.weight,
-      lw: 1.35,
-      r: 5,
-    });
-    drawText(ctx, replaced ? "Req E · 等待接纳" : expAlt ? "Req L · 8K 长提示词" : "Req D · 短请求", 100, longY + 12, {
-      size: 9.5,
-      weight: 800,
-      color: spikePhase ? pal.accent : pal.weight,
-      align: "center",
-    });
-    drawText(ctx, replaced ? "等待下一个空位" : expAlt ? "本步计划算 256t" : "等待接纳", 100, longY + 26, {
-      mono: true,
-      size: 8.5,
-      color: pal.ink,
-      align: "center",
-    });
-
-    drawBox(ctx, 24, 84, 152, 32, {
-      fill: rgba(pal.surface, dark ? 0.45 : 0.7),
-      stroke: pal.lineStrong,
-      r: 5,
-    });
-    drawText(ctx, replaced ? "队尾空闲" : "Req E · 排队待命", 100, 100, { size: 9.5, weight: 600, color: pal.muted, align: "center" });
-
-    // 2) 中区：Scheduler.schedule() Running Batch (4 Slots) (x: 200..666)
-    instrument(ctx, 200, 12, 466, 114, pal, {
-      r: 8,
-      stroke: spikePhase ? pal.accent : pal.token,
-      lw: 1.4,
-    });
-    drawText(ctx, "Scheduler.schedule() · Running Batch (单池混部)", 212, 26, { mono: true, size: 10, weight: 800, color: pal.ink });
-    drawPill(ctx, spikePhase ? "Chunked Prefill 混入中!" : "Iteration-Level 迭代级调度", 656, 26, {
-      align: "right",
-      size: 9,
-      h: 16,
-      px: 7,
-      fill: rgba(spikePhase ? pal.accent : pal.token, dark ? 0.24 : 0.13),
-      stroke: spikePhase ? pal.accent : pal.token,
-      color: spikePhase ? pal.accent : pal.token,
-    });
-
-    var slotW = 104;
-    var slotGap = 9;
-    var sStartX = 212;
-    var sY = 40;
-    var sH = 76;
-
-    var slots = [
-      { name: "Req A", role: "Decode", blocks: "P#0·P#3", col: pal.token },
-      { name: "Req B", role: "EOS", blocks: "P#2·P#5", col: pal.accent },
-      { name: "Req C", role: "Decode", blocks: "P#1·P#4", col: pal.kv },
-      { name: "Req F", role: "Decode", blocks: "P#6·P#7", col: pal.comm },
-    ];
-
-    for (var s = 0; s < 4; s++) {
-      var sx = sStartX + s * (slotW + slotGap);
-      var sl = slots[s];
-      var isSlot1 = s === 1;
-
-      if (!isSlot1) {
-        drawBox(ctx, sx, sY, slotW, sH, {
-          fill: rgba(sl.col, dark ? 0.18 : 0.1),
-          stroke: spikePhase ? rgba(pal.accent, 0.75) : sl.col,
-          lw: 1.3,
-          r: 6,
-        });
-        drawText(ctx, sl.name, sx + slotW / 2, sY + 14, { mono: true, size: 10.5, weight: 800, color: sl.col, align: "center" });
-        drawText(ctx, sl.blocks, sx + slotW / 2, sY + 28, { mono: true, size: 8.5, color: pal.muted, align: "center" });
-
-        // Decode token 生成进度条（混入 Chunked Prefill 时速度明显变慢并标红）
-        var tokSpeed = spikePhase ? 0.35 : 1.35;
-        var progBar = (t * tokSpeed + s * 0.27) % 1;
-        drawBox(ctx, sx + 10, sY + 42, slotW - 20, 10, { fill: rgba(pal.sunken, 0.7), stroke: pal.line, r: 3 });
-        drawBox(ctx, sx + 10, sY + 42, Math.max(6, (slotW - 20) * progBar), 10, {
-          fill: spikePhase ? pal.accent : sl.col,
-          r: 3,
-        });
-        drawText(ctx, spikePhase ? "ITL 被拉长!" : "Decode 正常", sx + slotW / 2, sY + 64, {
-          size: 8.5,
-          weight: 700,
-          color: spikePhase ? pal.accent : sl.col,
-          align: "center",
-        });
-      } else {
-        // Slot 1: EOS 回收 -> 接纳新请求 / Chunked Prefill 混入
-        var s1Col = replaced ? (spikePhase ? pal.accent : pal.weight) : pal.accent;
-        drawBox(ctx, sx, sY, slotW, sH, {
-          fill: rgba(s1Col, dark ? 0.24 : 0.13),
-          stroke: s1Col,
-          lw: 1.5,
-          r: 6,
-        });
-        if (!replaced) {
-          drawText(ctx, recycledInPool ? "空位" : "Req B", sx + slotW / 2, sY + 14, { mono: true, size: 10.5, weight: 800, color: pal.accent, align: "center" });
-          drawPill(ctx, recycledInPool ? "等待接纳" : eosP > 0.2 ? "EOS 回收" : "末 Token", sx + slotW / 2, sY + 38, {
-            mono: true,
-            size: 8.5,
-            h: 17,
-            px: 6,
-            fill: pal.accent,
-            color: pal.onSignal,
-          });
-          drawText(ctx, recycledInPool ? "已释放" : "P#2·P#5", sx + slotW / 2, sY + 63, { mono: true, size: 8.5, color: pal.kv, align: "center" });
-        } else {
-          drawText(ctx, spikePhase ? "Req L (Prefill)" : "Req D", sx + slotW / 2, sY + 14, {
-            mono: true,
-            size: 9.5,
-            weight: 800,
-            color: s1Col,
-            align: "center",
-          });
-          drawPill(ctx, spikePhase ? "Chunk 256t" : "接纳短请求", sx + slotW / 2, sY + 38, {
-            mono: true,
-            size: 8.5,
-            h: 17,
-            px: 6,
-            fill: rgba(s1Col, dark ? 0.35 : 0.2),
-            stroke: s1Col,
-            color: s1Col,
-          });
-          drawText(ctx, "复用 P#2·P#5", sx + slotW / 2, sY + 63, {
-            size: 8.5,
-            weight: 700,
-            color: s1Col,
-            align: "center",
-          });
-        }
-      }
-    }
-
-    // 3) 右区：HBM Free Block Pool (x: 680..846)
-    instrument(ctx, 680, 12, 166, 114, pal, { r: 8, stroke: rgba(pal.kv, 0.65) });
-    drawText(ctx, "Free Block Pool", 763, 26, { mono: true, size: 10, weight: 800, color: pal.kv, align: "center" });
-    drawBox(ctx, 696, 40, 134, 24, {
-      fill: recycledInPool ? rgba(pal.kv, dark ? 0.3 : 0.16) : rgba(pal.surface, 0.35),
-      stroke: recycledInPool ? pal.kv : rgba(pal.muted, 0.45),
-      dash: recycledInPool ? null : [3, 2],
-      r: 4,
-    });
-    drawText(ctx, recycledInPool ? "已回收 P#2, P#5" : replaced ? "两块已重新分配" : "等待 B 结束", 763, 52, {
-      mono: recycledInPool,
-      size: 9,
-      weight: 700,
-      color: recycledInPool ? pal.kv : pal.muted,
-      align: "center",
-    });
-    drawBox(ctx, 696, 72, 134, 42, {
-      fill: rgba(pal.token, dark ? 0.14 : 0.08),
-      stroke: rgba(pal.token, 0.5),
-      r: 5,
-    });
-    drawText(ctx, "迭代级回收", 763, 86, { size: 9.5, weight: 800, color: pal.token, align: "center" });
-    drawText(ctx, "无需等待全批结束", 763, 102, { size: 8.5, color: pal.muted, align: "center" });
-
-    // 释放/借块飞线
-    if (releaseP > 0.05 && releaseP < 0.95) {
-      var rp = cubicPoint([376, 118], [499, 119], [625, 119], [697, 116], releaseP);
-      drawPill(ctx, "P#2·5", rp[0], rp[1], { mono: true, size: 8.5, h: 13, px: 5, fill: pal.kv, color: pal.onSignal });
-    }
-
-    // 下半区：单池混部 ITL 实时波形示波器 (x: 14..846, y: 134..226)
-    instrument(ctx, 14, 134, 832, 92, pal, {
-      r: 8,
-      stroke: expAlt ? pal.accent : pal.lineStrong,
-      lw: expAlt ? 1.7 : 1.1,
-    });
-    drawText(ctx, "同批请求的输出词元间隔示意 (ITL · ms)", 26, 148, { size: 10, weight: 800, color: pal.ink });
-    if (expAlt) {
-      drawPill(ctx, "对比 · 长提示词分块参与同批计算", 836, 148, {
-        align: "right",
-        size: 9,
-        h: 16,
-        px: 8,
-        fill: pal.accent,
-        color: pal.onSignal,
-      });
-    } else {
-      drawPill(ctx, "基线 · 补入短请求", 836, 148, {
-        align: "right",
-        size: 9,
-        h: 16,
-        px: 8,
-        fill: rgba(pal.accent, dark ? 0.2 : 0.12),
-        stroke: pal.accent,
-        color: pal.accent,
-      });
-    }
-
-    // 坐标轴与 SLA 线
-    var gx = 54, gy = 160, gw = 772, gh = 54;
-    var slaY = gy + gh * (1 - 25 / 86);
-    ctx.save();
-    ctx.strokeStyle = rgba(pal.lineStrong, 0.65);
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(gx, gy); ctx.lineTo(gx, gy + gh); ctx.lineTo(gx + gw, gy + gh);
-    ctx.stroke();
-
-    ctx.strokeStyle = rgba(pal.token, 0.55);
-    ctx.setLineDash([4, 3]);
-    ctx.beginPath();
-    ctx.moveTo(gx, slaY); ctx.lineTo(gx + gw, slaY);
-    ctx.stroke();
-    ctx.restore();
-
-    drawText(ctx, "80ms", gx - 6, gy + 5, { mono: true, size: 8, color: pal.accent, align: "right" });
-    drawText(ctx, "25ms", gx - 6, slaY, { mono: true, size: 8, color: pal.token, align: "right" });
-    drawText(ctx, "0", gx - 6, gy + gh, { mono: true, size: 8, color: pal.muted, align: "right" });
-
-    // 生成连续滚动波形（正常 Decode ~16ms，长提示词 Chunked Prefill 混入处产生 68~82ms 毛刺）
-    var scrollSteps = t * 18;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(gx + 1, gy - 2, gw - 2, gh + 4);
-    ctx.clip();
-
-    // 高亮尖刺区域底纹
-    var numPts = 96;
-    var dx = gw / (numPts - 1);
-    var spikeCenters = [26, 56, 82];
-
-    for (var sc = 0; sc < spikeCenters.length; sc++) {
-      var sPos = ((spikeCenters[sc] - (scrollSteps % numPts)) + numPts) % numPts;
-      var sx0 = gx + sPos * dx;
-      var activeSpike = expAlt;
-      if (activeSpike) {
-        drawBox(ctx, sx0 - 16, gy, 32, gh, {
-          fill: rgba(pal.accent, expAlt ? (0.18 + 0.08 * pulse) : 0.11),
-          r: 2,
-        });
-      }
-    }
-
-    ctx.beginPath();
-    for (var ni = 0; ni < numPts; ni++) {
-      var px = gx + ni * dx;
-      var worldX = ni + scrollSteps;
-      var valMs = 16 + Math.sin(worldX * 0.7) * 2.1;
-      for (var k2 = 0; k2 < spikeCenters.length; k2++) {
-        var modDist = Math.abs((((worldX - spikeCenters[k2]) % numPts) + numPts + numPts * 0.5) % numPts - numPts * 0.5);
-        if (modDist < 3.4) {
-          var peakFactor = Math.cos((modDist / 3.4) * Math.PI * 0.5);
-          valMs += peakFactor * peakFactor * (expAlt ? 64 : 4);
-        }
-      }
-      var py = gy + gh - (valMs / 86) * gh;
-      if (ni === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.strokeStyle = spikePhase ? pal.accent : pal.token;
-    ctx.lineWidth = expAlt ? 2.4 : 1.9;
-    ctx.stroke();
-    ctx.restore();
-  }
-
   // ==========================================================================
   // 第六幕：低比特量化、Roofline 算存比与昇腾 AI Core 双缓冲流水
   // ==========================================================================
-  var ACT6_PHASES = [
+  const chip = makeFilm([
+    {
+      title: "同样搬 1 GB，什么时候等数据，什么时候等计算？",
+      label: "算力与带宽",
+      caption: "同时算更多位置，可以复用同一批权重。数据量不变时，计算量越大，算力越容易成为瓶颈。",
+      subtitle: "用理想化的两组负载隔离算术强度。每组访存 1 GB，按 500 GB/s 至少需要 2 毫秒。以 100 TFLOP/s 计算，100 和 400 GFLOP 分别至少要 1 和 4 毫秒。图中长条各自表示下界，真实访存量和重叠程度要测量。",
+      draw: bottleneckIntro,
+    },
     {
       title: "低比特量化 (W8A8 / W4A8) 与 Roofline 算存比迁移",
       label: "权重量化",
       caption: "用更少的位数表示权重，减少从显存搬到芯片的数据量。",
       subtitle: "W8A8、W4A8 分别使用 8 位或 4 位权重和 8 位激活。图中每个参数只算权重本体，不含缩放因子和对齐开销。Roofline 用总运算量除以所考察层级的实际流量，曲线给出上界。量化可能改变算子与计算峰值。",
+      draw: (d, p, t) => drawAct6Phase0(d.c, d.P, p, t),
     },
     {
       title: "昇腾达芬奇 AI Core 存储层级与串行停顿 (Stall)",
       label: "片上计算",
       caption: "从显存搬入数据，再送入矩阵核计算。串行执行时，计算核会等数据。",
-      alternate: "对照双缓冲。搬运和计算分别使用两块缓冲区，可以同时处理不同的数据块。",
       subtitle: "按 910B 分离核的一条路径简化展示。MTE2 把数据从全局内存搬入 L1，MTE1 从 L1 装入 L0A 和 L0B。Cube 累加到 L0C，FixPipe 写回全局内存。向量侧再读到独立的 UB，处理后用 MTE3 写回。下面按四个阶段归并计时。",
+      draw: (d, p, t) => drawAct6Phase1(d.c, d.P, p, t),
     },
     {
       title: "Ping-Pong 双缓冲流水掩盖与阿姆达尔瓶颈",
       label: "双缓冲",
       caption: "一边计算当前数据块，一边预取下一块，减少等待时间。",
-      alternate: "下方切回串行时序，同一个数据块必须先搬入，再计算，最后处理结果。",
       subtitle: "图中两块 L1 缓冲交替读写，同一数据块仍按依赖顺序处理。理想稳态下，最慢的阶段限制流水线吞吐。右下是另一组 910B3 算子实测，M=2048、K=N=4096，加入动态量化和归一化后，整段加速小于矩阵乘加速。",
+      draw: (d, _p, t) => drawAct6Phase2(d.c, d.P, t),
     },
-  ];
-
-  function renderAct6(ctx, stageBox, phaseIdx, p, t, theme, palIn, expAlt) {
-    var pal = beginStage(ctx, stageBox, theme, palIn);
-    var phase = Math.max(0, Math.min(2, phaseIdx || 0));
-    var prog = clamp01(p || 0);
-    var time = t || 0;
-    if (phase === 0) drawAct6Phase0(ctx, pal, prog, time);
-    else if (phase === 1) {
-      if (expAlt) drawAct6Phase2(ctx, pal, time, false, true);
-      else drawAct6Phase1(ctx, pal, prog, time);
-    } else {
-      drawAct6Phase2(ctx, pal, time, expAlt, false);
-    }
-    ctx.restore();
-  }
+  ]);
 
   function drawAct6Phase0(ctx, pal, p, t) {
     var dark = pal.isDark;
@@ -1521,7 +1237,7 @@ export function registerSkyCinema5To8(PJ) {
     drawText(ctx, "示例中四个阶段依次进行", 734, 210, { size: 8.5, color: pal.muted, align: "center" });
   }
 
-  function drawAct6Phase2(ctx, pal, t, showSerialCompare, fromPhase1Toggle) {
+  function drawAct6Phase2(ctx, pal, t) {
     var dark = pal.isDark;
     var beatCycle = (t * 0.88) % 2;
     var isPing = beatCycle < 1;
@@ -1621,13 +1337,13 @@ export function registerSkyCinema5To8(PJ) {
     // 下半区左：三轨甘特泳道 (x: 14..528, y: 124..226)
     instrument(ctx, 14, 124, 514, 102, pal, {
       r: 8,
-      stroke: showSerialCompare ? pal.accent : pal.line,
-      lw: showSerialCompare ? 1.5 : 1.1,
+      stroke: pal.line,
+      lw: 1.1,
     });
-    drawText(ctx, showSerialCompare ? "对照 · 三个阶段串行" : fromPhase1Toggle ? "对照 · 交替预取和计算" : "双缓冲 · 不同块之间重叠", 26, 138, {
+    drawText(ctx, "双缓冲 · 不同块之间重叠", 26, 138, {
       size: 9.5,
       weight: 800,
-      color: showSerialCompare ? pal.accent : pal.ink,
+      color: pal.ink,
     });
 
     var tlX = 96, tlW = 420;
@@ -1636,7 +1352,7 @@ export function registerSkyCinema5To8(PJ) {
       { name: "Cube 计算", col: pal.weight, w: 68 },
       { name: "向量及写回", col: pal.token, w: 50 },
     ];
-    var pitch = showSerialCompare ? 236 : 118;
+    var pitch = 118;
     var scrollX = (t * 44) % pitch;
     const tileNumber = Math.floor(t * 44 / pitch);
 
@@ -1672,7 +1388,7 @@ export function registerSkyCinema5To8(PJ) {
       ctx.restore();
     }
 
-    drawText(ctx, showSerialCompare ? "串行耗时为搬入、计算和后处理之和" : "本例搬入耗时最长，限制稳态吞吐", 271, 215, {
+    drawText(ctx, "本例搬入耗时最长，限制稳态吞吐", 271, 215, {
       size: 9,
       weight: 800,
       color: pal.accent,
@@ -1709,727 +1425,42 @@ export function registerSkyCinema5To8(PJ) {
   }
 
   // ==========================================================================
-  // 第七幕：前缀复用与 P/D 分离
-  // ==========================================================================
-  var ACT7_PHASES = [
-    {
-      title: "请求路由与可选的多级前缀缓存",
-      label: "前缀路由",
-      caption: "P2 复用 P1 存下的 512 个词元，只需计算另外 128 个词元。",
-      subtitle: "示例选择已配置共享缓存的两个预填充实例，块长 128。P2 命中 4 个完整块，复用 512 / 640 个输入位置。剩下 128 个还要计算。复用 80% 的位置不代表耗时降低 80%，还要计入查找、传输和后缀计算。",
-    },
-    {
-      title: "P/D 异构实例工作流与 MooncakeConnectorV1 六步 Pull 交接",
-      label: "缓存交接",
-      caption: "预填充节点保留缓存块，等解码节点拉取并确认后再释放。",
-      subtitle: "以 vLLM-Ascend v0.30.0 的 MooncakeConnectorV1 拉取路径为例。代理为 P 请求设置 min_tokens 与 max_tokens 均为 1，转交完整输入和元数据。D 预分配本地块，等待时该请求本步调度 0 个词元，其他请求可继续。成功拉取后通知 P 释放源块，D 重新排队。",
-    },
-    {
-      title: "D 池 ACLGraph 稳态解码、HCCL 环网协同与拆池收益边界",
-      label: "分离解码",
-      caption: "分池能减轻预填充对解码的干扰，跨节点传输也会增加开销。",
-      subtitle: "两条曲线是输出词元间隔 ITL 的示意。分离能减少长提示词对解码的干扰，也引入 KV 传输和独立排队。图回放与集合通信是配置示例。比较方案时要固定总卡数、负载和时延目标，实测达标吞吐。",
-    },
-  ];
-
-  function renderAct7(ctx, stageBox, phaseIdx, p, t, theme, palIn, expAlt) {
-    var pal = beginStage(ctx, stageBox, theme, palIn);
-    var phase = Math.max(0, Math.min(2, phaseIdx || 0));
-    var prog = clamp01(p || 0);
-    var time = t || 0;
-    if (phase === 0) drawAct7Phase0(ctx, pal, prog, time);
-    else if (phase === 1) drawAct7Phase1(ctx, pal, prog, time);
-    else drawAct7Phase2(ctx, pal, prog, time, expAlt);
-    ctx.restore();
-  }
-
-  function drawAct7Phase0(ctx, pal, p, t) {
-    var dark = pal.isDark;
-    var writeUcmP = easeInOutCubic(seg(p, 0.04, 0.36));
-    var routeP = easeInOutCubic(seg(p, 0.28, 0.56));
-    var pullUcmP = easeInOutCubic(seg(p, 0.44, 0.78));
-    var tailTokP = easeOutCubic(seg(p, 0.78, 0.96));
-    var loopP = (t * 0.6) % 1;
-
-    // 1. 左侧：客户端请求流 -> Global Proxy (x: 14..186, y: 12..224)
-    instrument(ctx, 14, 12, 172, 212, pal, { r: 9 });
-    drawText(ctx, "接入与全局路由层", 100, 26, { size: 10.5, weight: 800, color: pal.ink, align: "center" });
-
-    // 客户端请求流
-    drawBox(ctx, 24, 38, 152, 48, {
-      fill: rgba(pal.kv, dark ? 0.16 : 0.09),
-      stroke: pal.kv,
-      lw: 1.2,
-      r: 6,
-    });
-    drawText(ctx, "客户端请求流", 100, 52, { size: 10, weight: 800, color: pal.kv, align: "center" });
-    drawText(ctx, "共享前缀 512t + 后缀 128t", 100, 70, { mono: true, size: 8.5, color: pal.ink, align: "center" });
-
-    drawLineArrow(ctx, 100, 86, 100, 104, pal.comm, { lw: 1.8, packetT: (t * 1.1) % 1 });
-
-    // Global Proxy
-    drawBox(ctx, 24, 106, 152, 68, {
-      fill: rgba(pal.comm, dark ? 0.2 : 0.11),
-      stroke: pal.comm,
-      lw: 1.5,
-      r: 7,
-    });
-    drawText(ctx, "Global Proxy", 100, 122, { mono: true, size: 11, weight: 800, color: pal.comm, align: "center" });
-    drawText(ctx, "参考缓存和负载", 100, 141, { size: 9, weight: 700, color: pal.ink, align: "center" });
-    drawText(ctx, "负载均衡派发 P 集群", 100, 158, { size: 8.5, color: pal.muted, align: "center" });
-
-    // 保底规则徽章
-    drawBox(ctx, 24, 184, 152, 30, {
-      fill: rgba(pal.weight, dark ? 0.18 : 0.11),
-      stroke: pal.weight,
-      lw: 1.2,
-      r: 5,
-    });
-    drawText(ctx, "640 个输入词元 · 每块 128", 100, 199.5, { size: 9, weight: 800, color: pal.weight, align: "center" });
-
-    // 2. 中间：P 集群 (Prefill 实例组 P1 & P2) (x: 204..440, y: 12..224)
-    instrument(ctx, 204, 12, 236, 212, pal, { r: 9, stroke: rgba(pal.weight, 0.65) });
-    drawText(ctx, "P 集群 (Prefill 实例组)", 322, 26, { size: 10.5, weight: 800, color: pal.weight, align: "center" });
-
-    // P1 实例 (已算过长前缀，写回 L3 UCM)
-    drawBox(ctx, 216, 40, 212, 74, {
-      fill: rgba(pal.token, dark ? 0.12 : 0.07),
-      stroke: pal.token,
-      lw: 1.25,
-      r: 6,
-    });
-    drawText(ctx, "P1 实例 · 已算过同一前缀", 226, 54, { size: 9.5, weight: 800, color: pal.token });
-    for (var b1 = 0; b1 < 4; b1++) {
-      drawBox(ctx, 226 + b1 * 48, 66, 42, 20, {
-        fill: rgba(pal.token, dark ? 0.45 : 0.25),
-        stroke: pal.token,
-        r: 3,
-      });
-      drawText(ctx, "H" + b1, 247 + b1 * 48, 76, { mono: true, size: 8.5, weight: 800, color: pal.ink, align: "center" });
-    }
-    drawText(ctx, "四个完整块写入共享缓存 →", 322, 100, { size: 8.5, weight: 700, color: pal.comm, align: "center" });
-
-    // P2 实例 (新请求落点，取回 4 个块，计算新的第 5 块)
-    var p2Active = routeP > 0.45;
-    drawBox(ctx, 216, 124, 212, 90, {
-      fill: rgba(p2Active ? pal.kv : pal.surface, dark ? 0.18 : 0.1),
-      stroke: tailTokP > 0.3 ? pal.weight : (p2Active ? pal.kv : pal.lineStrong),
-      lw: p2Active ? 1.5 : 1.1,
-      r: 6,
-    });
-    drawText(ctx, "P2 实例 · 接到新请求", 226, 138, { size: 9.5, weight: 800, color: pal.ink });
-
-    // The two regions represent four cached blocks and one new block.
-    var barX = 226, barY = 152, barW = 192;
-    var reuseFill = barW * 0.78 * pullUcmP;
-    drawBox(ctx, barX, barY, barW * 0.78, 26, {
-      fill: rgba(pal.sunken, 0.7),
-      stroke: pal.token,
-      dash: pullUcmP > 0.8 ? null : [3, 2],
-      r: 4,
-    });
-    if (reuseFill > 4) {
-      drawBox(ctx, barX + 1, barY + 1, reuseFill - 2, 24, {
-        fill: rgba(pal.token, dark ? 0.45 : 0.26),
-        r: 3,
-      });
-    }
-    drawText(ctx, pullUcmP > 0.5 ? "已复用 512t · 80%" : "等待四块 KV…", barX + barW * 0.39, barY + 13.5, {
-      size: 8.5,
-      weight: 800,
-      color: pal.ink,
-      align: "center",
-    });
-
-    // New suffix.
-    drawBox(ctx, barX + barW * 0.80, barY, barW * 0.20, 26, {
-      fill: rgba(pal.weight, tailTokP > 0.2 ? (dark ? 0.65 : 0.42) : 0.14),
-      stroke: pal.weight,
-      lw: tailTokP > 0.2 ? 1.7 : 1.1,
-      r: 4,
-    });
-    drawText(ctx, "128t", barX + barW * 0.90, barY + 13.5, { mono: true, size: 8.5, weight: 800, color: pal.ink, align: "center" });
-
-    drawText(ctx, tailTokP > 0.35 ? "计算 128 个新位置，再预测首词" : "先从共享缓存取回已有前缀", 322, 198, {
-      size: 8.5,
-      weight: 700,
-      color: tailTokP > 0.35 ? pal.weight : pal.muted,
-      align: "center",
-    });
-
-    // Proxy -> P2 路由导轨
-    drawBezierGuide(ctx, [176, 140], [192, 140], [198, 162], [214, 162], pal.comm, {
-      lw: 1.8,
-      packetT: routeP < 0.98 ? routeP : loopP,
-    });
-
-    // 3. 右侧：三级 Prefix Cache 存储金字塔 (x: 468..846, y: 12..224)
-    instrument(ctx, 468, 12, 378, 212, pal, { r: 9 });
-    drawText(ctx, "可选的多级 KV 存储 · 配置示例", 657, 26, { size: 10.5, weight: 800, color: pal.ink, align: "center" });
-
-    var tiers = [
-      {
-        y: 40,
-        h: 50,
-        tag: "L1 · 本地 HBM 块池",
-        lat: "直接引用",
-        desc: "同一实例可直接引用已计算的完整块",
-        col: pal.token,
-        active: true,
-      },
-      {
-        y: 98,
-        h: 50,
-        tag: "L2 · 主机内存池 (DRAM)",
-        lat: "主机换入",
-        desc: "启用卸载后，可把暂时不用的块保存在主机内存",
-        col: pal.kv,
-        active: true,
-      },
-      {
-        y: 156,
-        h: 58,
-        tag: "L3 · 共享存储 (UCM 示例)",
-        lat: "跨实例",
-        desc: "同一缓存域的其他实例可取回匹配的前缀块",
-        col: pal.comm,
-        active: writeUcmP > 0.25 || pullUcmP > 0.1,
-      },
-    ];
-
-    for (var ti = 0; ti < 3; ti++) {
-      var tr = tiers[ti];
-      drawBox(ctx, 480, tr.y, 354, tr.h, {
-        fill: rgba(tr.col, dark ? (tr.active ? 0.18 : 0.1) : (tr.active ? 0.1 : 0.06)),
-        stroke: tr.col,
-        lw: ti === 2 && tr.active ? 1.8 : 1.2,
-        r: 6,
-      });
-      drawText(ctx, tr.tag, 490, tr.y + 15, { size: 9.5, weight: 800, color: tr.col });
-      drawPill(ctx, tr.lat, 826, tr.y + 15, {
-        align: "right",
-        mono: true,
-        size: 8.5,
-        h: 15,
-        px: 6,
-        fill: rgba(tr.col, dark ? 0.26 : 0.14),
-        stroke: tr.col,
-        color: tr.col,
-      });
-      drawText(ctx, tr.desc, 490, tr.y + 36, { size: 8.5, weight: 600, color: pal.ink2 });
-    }
-
-    // 双向数据回填弧线：P1 -> L3 UCM (写入)，L3 UCM -> P2 (复用 80% 输入位置)
-    drawBezierGuide(ctx, [428, 76], [462, 76], [446, 176], [478, 176], pal.comm, {
-      lw: 2,
-      packetT: writeUcmP < 0.98 ? writeUcmP : loopP,
-      packetColor: pal.comm,
-      packetR: 4,
-    });
-    if (pullUcmP > 0.04) {
-      drawBezierGuide(ctx, [478, 194], [452, 194], [454, 166], [430, 166], pal.token, {
-        lw: 2.1,
-        packetT: pullUcmP < 0.98 ? pullUcmP : (loopP + 0.5) % 1,
-        packetColor: pal.token,
-        packetR: 4.2,
-      });
-    }
-  }
-
-  function drawAct7Phase1(ctx, pal, p, t) {
-    var dark = pal.isDark;
-    // 六步严格时序:
-    // ① 0.00..0.20 P 接收 max_tokens=1 算完并押块 P#7, P#12 (Leased)
-    // ② 0.18..0.38 P 返回 kv_transfer_params -> Proxy -> D
-    // ③ 0.34..0.52 D 预借本地块 D#3, D#5，置 WAITING_FOR_REMOTE_KVS (排 0 token)
-    // ④ 0.46..0.76 D 后台线程主动发起 RDMA Batch Pull 直读 P 显存
-    // ⑤ 0.72..0.88 D 发完成 ACK -> P 释放押块 P#7, P#12
-    // ⑥ 0.82..1.00 D 补算末位(纯 Attn 退 1 格 / 混合状态续算)汇入稳态解码批
-    var s1 = seg(p, 0.0, 0.20);
-    var s2 = easeInOutCubic(seg(p, 0.20, 0.35));
-    var s3 = seg(p, 0.35, 0.46);
-    var s4 = easeInOutCubic(seg(p, 0.46, 0.72));
-    var s5 = easeInOutCubic(seg(p, 0.72, 0.84));
-    var s6 = seg(p, 0.84, 1.0);
-    var ackDone = s5 > 0.82;
-
-    // 1. 左侧：P 实例集群 (kv_producer) (x: 14..260, y: 12..224)
-    instrument(ctx, 14, 12, 246, 212, pal, { r: 9, stroke: pal.weight, lw: 1.5 });
-    drawText(ctx, "P 实例 (kv_producer)", 24, 27, { size: 10.5, weight: 800, color: pal.weight });
-    drawPill(ctx, "预填充", 250, 27, {
-      align: "right",
-      size: 8.5,
-      h: 16,
-      px: 6,
-      fill: rgba(pal.weight, dark ? 0.2 : 0.12),
-      stroke: pal.weight,
-      color: pal.weight,
-    });
-
-    // Step ① Prefill 计算框
-    drawBox(ctx, 24, 42, 226, 48, {
-      fill: rgba(pal.weight, dark ? 0.15 : 0.08),
-      stroke: s1 > 0.1 ? pal.weight : pal.line,
-      lw: 1.25,
-      r: 6,
-    });
-    drawText(ctx, "① min_tokens = max_tokens = 1", 32, 55, { mono: true, size: 9, weight: 800, color: pal.ink });
-    drawText(ctx, "计算提示词，写入源 KV 块", 32, 74, { size: 8.5, color: pal.muted });
-
-    // P 端源物理块池 (押块延迟归还 -> ACK 后释放)
-    var leaseCol = ackDone ? pal.token : pal.weight;
-    drawBox(ctx, 24, 98, 226, 68, {
-      fill: rgba(leaseCol, dark ? 0.14 : 0.08),
-      stroke: leaseCol,
-      lw: 1.4,
-      r: 6,
-    });
-    drawText(ctx, "P 本地物理块池 (独立编号)", 32, 111, { size: 9, weight: 700, color: pal.ink });
-    drawBox(ctx, 32, 122, 66, 20, { fill: rgba(leaseCol, dark ? 0.45 : 0.25), stroke: leaseCol, r: 4 });
-    drawText(ctx, "P#7", 65, 132.5, { mono: true, size: 9.5, weight: 800, color: pal.ink, align: "center" });
-    drawBox(ctx, 106, 122, 66, 20, { fill: rgba(leaseCol, dark ? 0.45 : 0.25), stroke: leaseCol, r: 4 });
-    drawText(ctx, "P#12", 139, 132.5, { mono: true, size: 9.5, weight: 800, color: pal.ink, align: "center" });
-    drawPill(ctx, ackDone ? "已释放 ✓" : "押块 Leased", 242, 132, {
-      align: "right",
-      mono: true,
-      size: 8.5,
-      h: 17,
-      px: 6,
-      fill: ackDone ? rgba(pal.token, 0.25) : pal.weight,
-      stroke: leaseCol,
-      color: ackDone ? pal.token : "#111315",
-    });
-    drawText(ctx, ackDone ? "收到 D 端 ACK，物理块归还空闲池" : "延迟归还，确保 RDMA Pull 期间有效", 32, 155, {
-      size: 8.5,
-      color: ackDone ? pal.token : pal.muted,
-    });
-
-    // Step ② 返回 kv_transfer_params
-    drawBox(ctx, 24, 174, 226, 40, {
-      fill: rgba(pal.comm, dark ? 0.14 : 0.08),
-      stroke: s2 > 0.05 ? pal.comm : pal.line,
-      r: 5,
-    });
-    drawText(ctx, "② 返回 kv_transfer_params", 32, 188, { mono: true, size: 9, weight: 800, color: pal.comm });
-    drawText(ctx, "源块号 [P#7, P#12] 与握手信息", 32, 203, { mono: true, size: 8, color: pal.muted });
-
-    // 2. 中央：Global Proxy + 数据面 · RDMA 传输示例 (x: 274..544, y: 12..224)
-    instrument(ctx, 274, 12, 270, 212, pal, { r: 9 });
-
-    // 控制面：Global Proxy
-    drawBox(ctx, 286, 24, 246, 56, {
-      fill: rgba(pal.comm, dark ? 0.16 : 0.09),
-      stroke: pal.comm,
-      lw: 1.4,
-      r: 6,
-    });
-    drawText(ctx, "Global Proxy · 控制面交接", 409, 39, { size: 9.5, weight: 800, color: pal.comm, align: "center" });
-    drawText(ctx, "转发完整输入 + kv_transfer_params → D", 409, 57, { mono: true, size: 8.2, color: pal.ink, align: "center" });
-    drawText(ctx, "不搬运 KV 载荷，仅透传元数据", 409, 70, { size: 8, color: pal.muted, align: "center" });
-
-    // 控制面箭头 P -> Proxy -> D
-    drawLineArrow(ctx, 260, 52, 286, 52, pal.comm, { lw: 1.7, packetT: s2 > 0 && s2 < 0.5 ? s2 * 2 : null });
-    drawLineArrow(ctx, 532, 52, 558, 52, pal.comm, { lw: 1.7, packetT: s2 >= 0.5 ? (s2 - 0.5) * 2 : null });
-
-    // 数据面：数据面 · RDMA 传输示例
-    drawBox(ctx, 286, 92, 246, 84, {
-      fill: rgba(pal.kv, dark ? 0.16 : 0.09),
-      stroke: s4 > 0.05 ? pal.kv : pal.lineStrong,
-      lw: s4 > 0.05 ? 1.8 : 1.2,
-      r: 7,
-    });
-    drawText(ctx, "数据面 · RDMA 传输示例", 409, 106, { mono: true, size: 9.5, weight: 800, color: pal.kv, align: "center" });
-    drawPill(ctx, "Mooncake V1: D 主动 Batch Pull", 409, 124, {
-      mono: true,
-      size: 8.5,
-      h: 16,
-      px: 7,
-      fill: rgba(pal.kv, dark ? 0.3 : 0.18),
-      stroke: pal.kv,
-      color: pal.kv,
-    });
-
-    // D 发起 Pull 读请求 (右→左虚线) + RDMA KV 载荷直读入 D (左→右实线)
-    drawLineArrow(ctx, 556, 142, 262, 142, pal.comm, {
-      lw: 1.3,
-      dash: [4, 3],
-      dashOffset: t * 40,
-      arrowSize: 4.5,
-    });
-    drawLineArrow(ctx, 262, 156, 556, 156, pal.kv, {
-      lw: 2.2,
-      packetT: s4 > 0.02 && s4 < 0.98 ? s4 : null,
-      packetColor: pal.kv,
-      packetR: 4.5,
-    });
-    if (s4 > 0.05 && s4 < 0.96) {
-      var kx = lerp(272, 520, s4);
-      drawBox(ctx, kx, 148, 34, 15, { fill: pal.kv, stroke: "#fff", lw: 1, r: 3 });
-      drawText(ctx, "KV", kx + 17, 155.8, { mono: true, size: 8, weight: 800, color: pal.onSignal, align: "center" });
-    }
-    drawText(ctx, "两侧物理块号各自独立：P#7,12 ↦ D#3,5", 409, 169, { mono: true, size: 8, weight: 700, color: pal.ink2, align: "center" });
-
-    // Step ⑤ ACK 释放归还通路
-    drawBox(ctx, 286, 184, 246, 30, {
-      fill: rgba(pal.token, dark ? 0.14 : 0.08),
-      stroke: s5 > 0.05 ? pal.token : pal.line,
-      lw: s5 > 0.05 ? 1.5 : 1,
-      r: 5,
-    });
-    drawLineArrow(ctx, 556, 199, 262, 199, pal.token, {
-      lw: 1.8,
-      packetT: s5 > 0.02 && s5 < 0.98 ? s5 : null,
-      packetColor: pal.token,
-      packetR: 4,
-    });
-    drawPill(ctx, "⑤ 拉取完成 ACK → 释放 P 端押块", 409, 199, {
-      size: 8.5,
-      h: 16,
-      px: 7,
-      fill: rgba(pal.surface, dark ? 0.9 : 0.95),
-      stroke: pal.token,
-      color: pal.token,
-    });
-
-    // 3. 右侧：D 实例集群 (kv_consumer) (x: 558..846, y: 12..224)
-    instrument(ctx, 558, 12, 288, 212, pal, { r: 9, stroke: pal.token, lw: 1.5 });
-    drawText(ctx, "D 实例 (kv_consumer)", 568, 27, { size: 10.5, weight: 800, color: pal.token });
-    drawPill(ctx, "解码", 836, 27, {
-      align: "right",
-      size: 8.5,
-      h: 16,
-      px: 6,
-      fill: rgba(pal.token, dark ? 0.2 : 0.12),
-      stroke: pal.token,
-      color: pal.token,
-    });
-
-    // D 端正在稳态 Decode 的其他并发请求（异步拉取）
-    drawBox(ctx, 568, 42, 268, 48, {
-      fill: rgba(pal.token, dark ? 0.16 : 0.09),
-      stroke: pal.token,
-      lw: 1.25,
-      r: 6,
-    });
-    drawText(ctx, "在线并发解码批 (Req 1, Req 2)", 576, 55, { size: 9, weight: 800, color: pal.token });
-    drawPill(ctx, "可继续解码", 828, 55, {
-      align: "right",
-      size: 8,
-      h: 15,
-      px: 5,
-      fill: rgba(pal.token, dark ? 0.3 : 0.16),
-      stroke: pal.token,
-      color: pal.token,
-    });
-    // 匀速 Decode 脉冲块
-    ctx.save();
-    roundRectPath(ctx, 576, 66, 252, 18, 3);
-    ctx.clip();
-    var dOff = (t * 58) % 42;
-    for (var dt = -1; dt < 7; dt++) {
-      var dtx = 576 + dt * 42 + dOff;
-      drawBox(ctx, dtx, 68, 30, 14, { fill: rgba(pal.token, dark ? 0.5 : 0.3), stroke: pal.token, r: 3 });
-      const center = dtx + 15;
-      if (center > 586 && center < 818) {
-        drawText(ctx, "tok", center, 75.5, { mono: true, size: 7.5, weight: 800, color: pal.ink, align: "center" });
-      }
-    }
-    ctx.restore();
-
-    // Step ③ & ④ D 端独立预借目的块 + WAITING_FOR_REMOTE_KVS (排 0 token)
-    var dReady = s4 >= 1;
-    drawBox(ctx, 568, 98, 268, 68, {
-      fill: rgba(dReady ? pal.token : pal.kv, dark ? 0.15 : 0.08),
-      stroke: s3 > 0.1 ? (dReady ? pal.token : pal.kv) : pal.line,
-      lw: 1.4,
-      r: 6,
-    });
-    drawText(ctx, "③ 预借目的块 D#3, D#5", 576, 111, { mono: true, size: 9, weight: 800, color: pal.ink });
-    drawPill(ctx, s6 > 0.2 ? "RUNNING" : s3 === 0 ? "等待交接" : "WAITING_FOR_REMOTE_KVS", 828, 111, {
-      align: "right",
-      mono: true,
-      size: 7.6,
-      h: 15,
-      px: 5,
-      fill: rgba(s6 > 0.2 ? pal.token : pal.weight, dark ? 0.28 : 0.16),
-      stroke: s6 > 0.2 ? pal.token : pal.weight,
-      color: s6 > 0.2 ? pal.token : pal.weight,
-    });
-
-    // D#3, D#5 填充进度
-    var dFill = clamp01(s4);
-    drawBox(ctx, 576, 124, 72, 18, { fill: rgba(pal.sunken, 0.7), stroke: pal.kv, r: 3.5 });
-    if (dFill > 0.02) drawBox(ctx, 577, 125, 70 * dFill, 16, { fill: rgba(pal.kv, dark ? 0.55 : 0.34), r: 3 });
-    drawText(ctx, "D#3", 612, 133.5, { mono: true, size: 8.5, weight: 800, color: pal.ink, align: "center" });
-
-    drawBox(ctx, 656, 124, 72, 18, { fill: rgba(pal.sunken, 0.7), stroke: pal.kv, r: 3.5 });
-    if (dFill > 0.02) drawBox(ctx, 657, 125, 70 * dFill, 16, { fill: rgba(pal.kv, dark ? 0.55 : 0.34), r: 3 });
-    drawText(ctx, "D#5", 692, 133.5, { mono: true, size: 8.5, weight: 800, color: pal.ink, align: "center" });
-
-    drawText(ctx, s6 > 0.2 ? "已调度" : s3 > 0 ? "本步排 0 token" : "未到达", 782, 133.5, { mono: true, size: 8.5, weight: 800, color: pal.weight, align: "center" });
-    drawText(ctx, "④ 后台线程异步 RDMA Batch Pull 直写 D#3, D#5", 576, 155, { size: 8.5, color: pal.kv, weight: 700 });
-
-    // Step ⑥ 末位补算并汇入解码批
-    drawBox(ctx, 568, 174, 268, 40, {
-      fill: rgba(pal.token, s6 > 0.2 ? (dark ? 0.24 : 0.14) : 0.06),
-      stroke: s6 > 0.2 ? pal.token : pal.line,
-      lw: s6 > 0.2 ? 1.5 : 1,
-      r: 5,
-    });
-    drawText(ctx, "⑥ 状态就绪后重新调度", 576, 188, { size: 9, weight: 800, color: s6 > 0.2 ? pal.token : pal.muted });
-    drawText(ctx, "本例为全注意力，补算末位后开始解码", 576, 203, { size: 8.2, color: pal.ink2 });
-  }
-
-  function drawMiniRing4(ctx, cx, cy, rx, ry, t, pal) {
-    var dark = pal.isDark;
-    var pts = [
-      [cx - rx, cy - ry],
-      [cx + rx, cy - ry],
-      [cx + rx, cy + ry],
-      [cx - rx, cy + ry],
-    ];
-    ctx.save();
-    ctx.strokeStyle = rgba(pal.comm, 0.55);
-    ctx.lineWidth = 2;
-    ctx.setLineDash([5, 4]);
-    ctx.lineDashOffset = -t * 36;
-    roundRectPath(ctx, cx - rx, cy - ry, rx * 2, ry * 2, 10);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    // 环上 2 颗通信分组粒子
-    var hop = (t * 1.4) % 4;
-    for (var k = 0; k < 2; k++) {
-      var u = (hop + k * 2) % 4;
-      var si = Math.floor(u);
-      var f = u - si;
-      var a = pts[si];
-      var b = pts[(si + 1) % 4];
-      var px = lerp(a[0], b[0], f);
-      var py = lerp(a[1], b[1], f);
-      ctx.save();
-      ctx.fillStyle = k === 0 ? pal.comm : pal.weight;
-      ctx.beginPath();
-      ctx.arc(px, py, 3.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    for (var i = 0; i < 4; i++) {
-      drawBox(ctx, pts[i][0] - 18, pts[i][1] - 8, 36, 16, {
-        fill: rgba(pal.surface, dark ? 0.92 : 0.96),
-        stroke: pal.comm,
-        lw: 1.1,
-        r: 4,
-      });
-      drawText(ctx, "N" + i, pts[i][0], pts[i][1] + 0.5, { mono: true, size: 8, weight: 800, color: pal.ink, align: "center" });
-    }
-  }
-
-  function drawAct7Phase2(ctx, pal, p, t, expAlt) {
-    var dark = pal.isDark;
-    var pulse = 0.5 + 0.5 * Math.sin(t * 6);
-
-    // 左半屏：混部 ITL 尖刺 vs PD 分离 D 池稳态波形 + ACLGraph & HCCL Ring (x: 14..482, y: 12..224)
-    instrument(ctx, 14, 12, 468, 212, pal, {
-      r: 9,
-      stroke: expAlt ? pal.accent : pal.token,
-      lw: 1.45,
-    });
-    drawText(ctx, "混部与分离 · ITL 示意", 26, 27, { size: 10.5, weight: 800, color: pal.ink });
-    drawPill(ctx, expAlt ? "聚焦：单池混部尖刺" : "聚焦：PD 分离稳态", 472, 27, {
-      align: "right",
-      size: 8.5,
-      h: 16,
-      px: 7,
-      fill: rgba(expAlt ? pal.accent : pal.token, dark ? 0.24 : 0.14),
-      stroke: expAlt ? pal.accent : pal.token,
-      color: expAlt ? pal.accent : pal.token,
-    });
-
-    // 波形示波器区 (x: 48..468, y: 42..140)
-    var gx = 52, gy = 44, gw = 416, gh = 92;
-    drawBox(ctx, gx, gy, gw, gh, { fill: rgba(pal.sunken, dark ? 0.55 : 0.45), stroke: pal.line, r: 5 });
-    drawText(ctx, "80ms", gx - 5, gy + 8, { mono: true, size: 8, color: pal.accent, align: "right" });
-    drawText(ctx, "15ms", gx - 5, gy + gh - 16, { mono: true, size: 8, color: pal.token, align: "right" });
-
-    ctx.save();
-    roundRectPath(ctx, gx + 1, gy + 1, gw - 2, gh - 2, 4);
-    ctx.clip();
-
-    var numPts = 80;
-    var dx = gw / (numPts - 1);
-    var scroll = t * 14;
-    var spikes = [18, 46, 70];
-
-    // 曲线 1：传统混部 (红)
-    ctx.beginPath();
-    for (var i = 0; i < numPts; i++) {
-      var x1 = gx + i * dx;
-      var wx = i + scroll;
-      var ms = 19 + Math.sin(wx * 0.6) * 2.2;
-      for (var s = 0; s < spikes.length; s++) {
-        var d = Math.abs((((wx - spikes[s]) % numPts) + numPts + numPts * 0.5) % numPts - numPts * 0.5);
-        if (d < 3.6) {
-          var f = Math.cos((d / 3.6) * Math.PI * 0.5);
-          ms += f * f * 62;
-        }
-      }
-      var y1 = gy + gh - (ms / 90) * gh;
-      if (i === 0) ctx.moveTo(x1, y1);
-      else ctx.lineTo(x1, y1);
-    }
-    ctx.strokeStyle = expAlt ? pal.accent : rgba(pal.accent, 0.55);
-    ctx.lineWidth = expAlt ? 2.4 : 1.3;
-    if (!expAlt) ctx.setLineDash([4, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 曲线 2：PD 分离后 D 池 (青稳态直线)
-    ctx.beginPath();
-    for (var j = 0; j < numPts; j++) {
-      var x2 = gx + j * dx;
-      var ms2 = 14.8 + Math.sin((j + scroll) * 0.5) * 0.9;
-      var y2 = gy + gh - (ms2 / 90) * gh;
-      if (j === 0) ctx.moveTo(x2, y2);
-      else ctx.lineTo(x2, y2);
-    }
-    ctx.strokeStyle = expAlt ? rgba(pal.token, 0.5) : pal.token;
-    ctx.lineWidth = expAlt ? 1.5 : 2.5;
-    ctx.stroke();
-    ctx.restore();
-
-    // 图例条
-    drawBox(ctx, 60, 50, 10, 3, { fill: pal.accent, r: 1 });
-    drawText(ctx, "混部 · 长输入可能拉长间隔", 75, 51.5, { size: 8.5, weight: 700, color: pal.accent });
-    drawBox(ctx, 272, 50, 10, 3, { fill: pal.token, r: 1 });
-    drawText(ctx, "分离 · 此例约 15 ms", 287, 51.5, { size: 8.5, weight: 700, color: pal.token });
-
-    // 底部 D 池稳态引擎：ACLGraph + HCCL Ring All-Reduce
-    drawBox(ctx, 26, 146, 206, 68, {
-      fill: rgba(pal.token, dark ? 0.14 : 0.08),
-      stroke: pal.token,
-      lw: 1.25,
-      r: 6,
-    });
-    drawText(ctx, "ACLGraph 静态图回放", 36, 161, { size: 9.5, weight: 800, color: pal.token });
-    drawPill(ctx, "FULL_DECODE_ONLY", 36, 181, {
-      align: "left",
-      mono: true,
-      size: 8.5,
-      h: 16,
-      px: 6,
-      fill: rgba(pal.token, dark ? 0.25 : 0.15),
-      stroke: pal.token,
-      color: pal.token,
-    });
-    drawText(ctx, "匹配图时可减少宿主下发开销", 36, 202, { size: 8.2, color: pal.muted });
-
-    drawBox(ctx, 244, 146, 224, 68, {
-      fill: rgba(pal.comm, dark ? 0.13 : 0.07),
-      stroke: pal.comm,
-      lw: 1.25,
-      r: 6,
-    });
-    drawText(ctx, "Ring All-Reduce", 254, 161, { mono: true, size: 9, weight: 800, color: pal.comm });
-    drawText(ctx, "Reduce-Scatter", 254, 181, { mono: true, size: 8.2, color: pal.ink });
-    drawText(ctx, "+ All-Gather", 254, 198, { mono: true, size: 8.2, color: pal.weight });
-    drawMiniRing4(ctx, 412, 180, 34, 17, t, pal);
-
-    // 右半屏：真实昇腾 PD 分离工程收益边界判据卡 (x: 494..846, y: 12..224)
-    instrument(ctx, 494, 12, 352, 212, pal, { r: 9 });
-    drawText(ctx, "昇腾 PD 分离 · 工程收益边界判据", 508, 27, { size: 10.5, weight: 800, color: pal.ink });
-    drawPill(ctx, "避免盲目拆池", 836, 27, {
-      align: "right",
-      size: 8.5,
-      h: 16,
-      px: 6,
-      fill: rgba(pal.weight, dark ? 0.22 : 0.12),
-      stroke: pal.weight,
-      color: pal.weight,
-    });
-
-    var activeCard = p < 0.34 ? 0 : p < 0.67 ? 1 : 2;
-    var cards = [
-      {
-        title: "① 输入短、混部干扰轻",
-        line1: "P 池可能利用不足",
-        line2: "还要计入保留块和传输的开销",
-        col: pal.weight,
-      },
-      {
-        title: "② D 端启用 --enforce-eager",
-        line1: "关闭 ACLGraph 静态图捕获回放",
-        line2: "需重新测量单步下发与执行耗时",
-        col: pal.accent,
-      },
-      {
-        title: "③ 固定卡数拆成 1P1D",
-        line1: "每个池可用的并行规模可能缩小",
-        line2: "核对通信路径和实际达标吞吐",
-        col: pal.comm,
-      },
-    ];
-
-    for (var ci = 0; ci < 3; ci++) {
-      var cd = cards[ci];
-      var cy = 44 + ci * 58;
-      var hi = ci === activeCard;
-      drawBox(ctx, 506, cy, 328, 50, {
-        fill: rgba(cd.col, dark ? (hi ? 0.2 + 0.04 * pulse : 0.1) : (hi ? 0.12 + 0.03 * pulse : 0.06)),
-        stroke: hi ? cd.col : rgba(cd.col, 0.5),
-        lw: hi ? 1.7 : 1.05,
-        r: 6,
-      });
-      drawText(ctx, cd.title, 518, cy + 14, { size: 9.5, weight: 800, color: cd.col });
-      drawText(ctx, cd.line1, 518, cy + 29, { size: 8.5, weight: 600, color: pal.ink });
-      drawText(ctx, cd.line2, 518, cy + 42, { size: 8.2, color: pal.muted });
-    }
-  }
-
-  // ==========================================================================
   // 第八幕：NPUWorker 冷启动显存账本、录图首错 OOM 与级联排障
   // ==========================================================================
-  var ACT8_PHASES = [
+  const diagnosis = makeFilm([
     {
       title: "NPUWorker 冷启动预算 · 单卡教学案例",
       label: "显存预算",
       caption: "从可用预算里扣除权重和运行时等开销，剩余空间才能分给缓存。",
-      alternate: "降低利用率上限，预算外余量增加，能分给 KV 的空间也会减少。",
       subtitle: "以 910B3 的 60.96 GiB 可见容量为基数，其余数字为教学假设。运行时、权重和激活峰值分别占 5.2、28、13.4 GiB。图示按峰值预留，未计块对齐。假设未另扣图内存，图捕获要从预算外取得额外空间。",
+      draw: (d, p) => drawAct8Phase0(d.c, d.P, p),
     },
     {
       title: "从图捕获分配失败查到其他卡的通信超时",
       label: "定位首错",
       caption: "先看最早出错的卡。其他卡的通信超时可能是它引起的连锁反应。",
-      alternate: "本例把预算占比降到 0.85 后，四张卡都有足够空间完成图捕获。",
       subtitle: "假设各卡的预算已占满，Rank 3 录图还要 6 GiB，其他卡各需 4 GiB。占比 0.92 时，每卡余量约 4.88 GiB。Rank 3 先出现显存分配失败日志，其余卡随后报 EI0002 通信超时。时间为示例，单看错误码无法确定根因。",
-      alternateDetail: "保持图捕获需求不变。占比 0.85 时，预算外约有 9.14 GiB，可以容纳本例最大的 6 GiB 申请。真实服务还需检查其他进程、显存碎片、捕获档位和并发需求。",
+      draw: (d, p, t) => drawAct8Phase1(d.c, d.P, p, t),
     },
     {
       title: "调整启动预算，重启验证图捕获和 KV 容量",
       label: "恢复服务",
       caption: "在这个案例中，调低显存利用率上限，为图捕获留出额外空间。",
-      alternate: "对照重启后的结果。图捕获通过了，还需要验证减少的 KV 能否承载目标并发。",
       subtitle: "对齐各卡时钟，结合最后正常点和分配失败日志确认首错。在本例中调低 --gpu-memory-utilization 后重启，KV 预算约从 9.48 GiB 降至 5.22 GiB。也可以减少图捕获档位。实际取值要用启动日志和目标负载验证。",
+      draw: (d, p, t) => drawAct8Phase2(d.c, d.P, p, t),
     },
-  ];
+    {
+      title: "四张卡都起来了，用户就能按时收到首词吗？",
+      label: "负载复测",
+      caption: "固定两秒窗口，完成五条，首词在 500 毫秒内的只有四条。达标吞吐为每秒两条。",
+      subtitle: "启动检查之后，再独立回放楼下压测台的默认教学样本。A 到 F 都在窗内发出，E 的首词用时 540 毫秒，F 在窗外完成。计窗内完成的请求，吞吐 2.5 请求/秒，达标吞吐 2 请求/秒。样本用于说明统计口径，实际验收还需固定负载，预热并延长观测。",
+      draw: verification,
+    },
+  ]);
 
-  function renderAct8(ctx, stageBox, phaseIdx, p, t, theme, palIn, expAlt) {
-    var pal = beginStage(ctx, stageBox, theme, palIn);
-    var phase = Math.max(0, Math.min(2, phaseIdx || 0));
-    var prog = clamp01(p || 0);
-    var time = t || 0;
-    if (phase === 0) drawAct8Phase0(ctx, pal, prog, expAlt);
-    else if (phase === 1) drawAct8Phase1(ctx, pal, prog, time, expAlt);
-    else drawAct8Phase2(ctx, pal, prog, time, expAlt);
-    ctx.restore();
-  }
-
-  function drawAct8Phase0(ctx, pal, p, expAlt) {
+  function drawAct8Phase0(ctx, pal, p) {
     var dark = pal.isDark;
-    const ledger = expAlt ? retry : startup;
+    const ledger = startup;
     const util = ledger.utilization;
     var barX = 158, barY = 26, barW = 248, barH = 190;
     // Budget against the process-visible total, without inferring board capacity.
@@ -2542,7 +1573,7 @@ export function registerSkyCinema5To8(PJ) {
           mono: true,
           size: 8.5,
           weight: 800,
-          color: expAlt ? pal.token : pal.accent,
+          color: pal.accent,
           align: "center",
         });
       }
@@ -2554,8 +1585,8 @@ export function registerSkyCinema5To8(PJ) {
 
     var warnHigh = !ledger.fits[3] && f4 >= 1;
     drawBox(ctx, 470, 42, 362, 52, {
-      fill: rgba(warnHigh ? pal.accent : (expAlt ? pal.token : pal.kv), dark ? 0.16 : 0.09),
-      stroke: warnHigh ? pal.accent : (expAlt ? pal.token : pal.kv),
+      fill: rgba(warnHigh ? pal.accent : pal.kv, dark ? 0.16 : 0.09),
+      stroke: warnHigh ? pal.accent : pal.kv,
       lw: 1.45,
       r: 7,
     });
@@ -2563,13 +1594,13 @@ export function registerSkyCinema5To8(PJ) {
       mono: true,
       size: 16,
       weight: 800,
-      color: warnHigh ? pal.accent : (expAlt ? pal.token : pal.ink),
+      color: warnHigh ? pal.accent : pal.ink,
       align: "center",
     });
     drawText(ctx, f4 < 1 ? "按试跑峰值预留，再分配 KV 预算" : warnHigh ? "余量不足 6 GiB，本例 Rank 3 捕获会失败" : "余量超过 6 GiB，可满足本例的捕获需求", 651, 82, {
       size: 9,
       weight: 700,
-      color: warnHigh ? pal.accent : (expAlt ? pal.token : pal.muted),
+      color: warnHigh ? pal.accent : pal.muted,
       align: "center",
     });
 
@@ -2607,7 +1638,7 @@ export function registerSkyCinema5To8(PJ) {
     }
   }
 
-  function drawAct8Phase1(ctx, pal, p, t, expAlt) {
+  function drawAct8Phase1(ctx, pal, p, t) {
     var dark = pal.isDark;
     var dropP = easeInOutCubic(seg(p, 0.02, 0.30));
     var oomP = seg(p, 0.28, 0.60);
@@ -2616,17 +1647,16 @@ export function registerSkyCinema5To8(PJ) {
     var pulse = 0.5 + 0.5 * Math.sin(t * 8);
 
     var cardW = 190, cardGap = 16, startX = 24, cardY = 56, cardH = 166, busY = 28;
-    const ledger = expAlt ? retry : startup;
-    const safeMode = ledger.fits.every(Boolean);
+    const ledger = startup;
 
     // 顶部 HCCL 集合通信环总线
     ctx.save();
-    ctx.strokeStyle = safeMode ? pal.token : (timeoutP > 0.2 ? pal.weight : pal.comm);
+    ctx.strokeStyle = timeoutP > 0.2 ? pal.weight : pal.comm;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
     ctx.moveTo(startX + cardW / 2, cardY);
     ctx.lineTo(startX + cardW / 2, busY);
-    if (safeMode || breakP <= 0.1) {
+    if (breakP <= 0.1) {
       ctx.lineTo(startX + 3 * (cardW + cardGap) + cardW / 2, busY);
       ctx.lineTo(startX + 3 * (cardW + cardGap) + cardW / 2, cardY);
     } else {
@@ -2638,7 +1668,7 @@ export function registerSkyCinema5To8(PJ) {
     ctx.lineTo(startX + 2 * (cardW + cardGap) + cardW / 2, busY);
     ctx.stroke();
 
-    if (!safeMode && breakP > 0.1) {
+    if (breakP > 0.1) {
       var snapX = startX + 3 * (cardW + cardGap) - 8;
       ctx.strokeStyle = pal.accent;
       ctx.beginPath();
@@ -2661,27 +1691,24 @@ export function registerSkyCinema5To8(PJ) {
     drawText(ctx, "四卡教学案例 · 放大显存顶部 16 GiB · 每卡预算外余量 " + ledger.margin.toFixed(2) + " GiB", 430, 15, {
         size: 10,
         weight: 800,
-        color: safeMode ? pal.token : pal.comm,
+        color: pal.comm,
         align: "center",
       });
 
     // 4 卡 Rank 0 ~ Rank 3
     for (var r = 0; r < 4; r++) {
       var rx = startX + r * (cardW + cardGap);
-      var isR3 = r === 3;
       var oom = !ledger.fits[r] && dropP >= 1;
-      var stalled = !safeMode && !isR3 && timeoutP > 0.15;
+      var stalled = ledger.fits[r] && timeoutP > 0.15;
 
-      var borderCol = safeMode ? pal.token : (oom ? pal.accent : stalled ? pal.weight : pal.lineStrong);
+      var borderCol = oom ? pal.accent : stalled ? pal.weight : pal.lineStrong;
       instrument(ctx, rx, cardY, cardW, cardH, pal, {
         r: 9,
         fill: oom
           ? rgba(pal.accent, dark ? 0.18 + 0.06 * pulse : 0.1 + 0.04 * pulse)
           : stalled
             ? rgba(pal.weight, dark ? 0.13 : 0.07)
-            : safeMode
-              ? rgba(pal.token, dark ? 0.12 : 0.06)
-              : rgba(pal.surface, dark ? 0.62 : 0.68),
+            : rgba(pal.surface, dark ? 0.62 : 0.68),
         stroke: borderCol,
         lw: oom ? 2 : 1.35,
       });
@@ -2691,7 +1718,7 @@ export function registerSkyCinema5To8(PJ) {
         mono: true,
         size: 9,
         weight: 700,
-        color: safeMode ? pal.token : pal.muted,
+        color: pal.muted,
         align: "right",
       });
 
@@ -2719,7 +1746,7 @@ export function registerSkyCinema5To8(PJ) {
       const graphH = ledger.graph[r] * perGiB * dropP;
       const gy = usedTop - graphH;
       if (graphH > 0.5) {
-        const color = oom ? pal.accent : (safeMode ? pal.token : pal.comm);
+        const color = oom ? pal.accent : pal.comm;
         drawBox(ctx, mx + 4, gy, mw - 8, graphH, { fill: color, stroke: color, lw: 1.25, r: 3 });
       }
       if (graphH >= 12) {
@@ -2738,8 +1765,8 @@ export function registerSkyCinema5To8(PJ) {
       ctx.restore();
 
       // 底部诊断状态
-      if (safeMode || dropP < 1) {
-        drawPill(ctx, dropP >= 1 ? "录图完成 · 同步通过" : "申请录图显存", rx + cardW / 2, cardY + 138, {
+      if (dropP < 1) {
+        drawPill(ctx, "申请录图显存", rx + cardW / 2, cardY + 138, {
           size: 9,
           h: 22,
           px: 8,
@@ -2801,11 +1828,11 @@ export function registerSkyCinema5To8(PJ) {
     }
   }
 
-  function drawAct8Phase2(ctx, pal, p, t, expAlt) {
+  function drawAct8Phase2(ctx, pal, p, t) {
     var dark = pal.isDark;
     var lockP = easeInOutCubic(seg(p, 0.0, 0.34));
-    var dialP = expAlt ? 1 : easeInOutCubic(seg(p, 0.30, 0.78));
-    var readyP = expAlt ? 1 : seg(p, 0.76, 1.0);
+    var dialP = easeInOutCubic(seg(p, 0.30, 0.78));
+    var readyP = seg(p, 0.76, 1.0);
     var pulse = 0.5 + 0.5 * Math.sin(t * 5.5);
 
     // 左侧：日志时间戳溯源 + 四卡安全水位收敛 (x: 14..574, y: 12..224)
@@ -2913,7 +1940,7 @@ export function registerSkyCinema5To8(PJ) {
     }
 
     // 定位首错 Rank 3 的光学准星 (p < 0.5)
-    if (!expAlt && p < 0.52) {
+    if (p < 0.52) {
       var retX = lerp(cStartX + cW / 2, cStartX + 3 * (cW + cGap) + cW / 2, lockP);
       var retY = lerp(cY + 10, cY + 38, lockP);
       ctx.save();
@@ -3018,26 +2045,5 @@ export function registerSkyCinema5To8(PJ) {
     });
   }
 
-  PJ.SkyCinema5To8 = {
-    5: {
-      phases: ACT5_PHASES,
-      toggleLabel: "对比短请求和长提示词分块对同批解码的影响",
-      render: renderAct5,
-    },
-    6: {
-      phases: ACT6_PHASES,
-      toggleLabel: "切换：串行气泡 vs 双缓冲重叠",
-      render: renderAct6,
-    },
-    7: {
-      phases: ACT7_PHASES,
-      toggleLabel: "对比：单池混部尖刺 vs PD分离稳态",
-      render: renderAct7,
-    },
-    8: {
-      phases: ACT8_PHASES,
-      toggleLabel: "对比同一教学负载下 0.92 和 0.85 两种启动预算",
-      render: renderAct8,
-    },
-  };
+  PJ.SkyCinema5To8 = { 5: scheduler, 6: chip, 7: parallel, 8: diagnosis };
 }

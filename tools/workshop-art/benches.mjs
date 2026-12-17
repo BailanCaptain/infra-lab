@@ -1,12 +1,12 @@
 import { contacts, tiles } from "./glaze.mjs";
 import { art, P, pal, seedRand } from "./raster.mjs";
 import { style } from "./stage.mjs";
-import { equipment } from "../../experiences/pixel-journey/modules/workshop-layout.js";
+import { equipment, probeLamp } from "../../experiences/pixel-journey/modules/workshop-layout.js";
 
 // The five floor instruments and the service bay. Coordinates on each bench are
 // local to its back corner; the same footprint is used in the walking map.
 export function benches(n, out) {
-  const { voidc: rim, ink, cold, D, G, J, L, H, A, B, C, F, U, E, I, T, X } = style(n);
+  const { voidc: rim, ink, cold, D, G, J, L, H, A, B, F, U, E, I, T, X } = style(n);
   const [, shale, sea, foam, brass, copper, umber, paper, red, bulb, glass, crt, signal, gem, light, silver] =
     pal(
       n
@@ -219,31 +219,10 @@ export function benches(n, out) {
         );
       }
     };
-    function osc(x, y, z, l, h, bright = signal) {
-      face(x, y, z, l, h, slate, ink);
+    // Engrave the graticule and trace just once, on the denser glass.
+    function osc(x, y, z, l, h) {
+      face(x, y, z, l, h, n ? J : sea, ink);
       face(x + 2, y, z + 2, l - 4, h - 4, glass, ink);
-      for (let i = 3; i < l - 2; i += 4)
-        seam(
-          [
-            [x + i, y, z + 3],
-            [x + i, y, z + h - 3],
-          ],
-          crt,
-        );
-      for (let j = 3; j < h - 2; j += 4)
-        seam(
-          [
-            [x + 3, y, z + j],
-            [x + l - 3, y, z + j],
-          ],
-          crt,
-        );
-      const wave = [];
-      for (let i = 3; i < l - 2; i++) {
-        const level = Math.sin(i * 0.4) * 0.41 + Math.sin(i * 0.91) * 0.31 + (i % 13 === 0 ? 0.31 : 0);
-        wave.push([x + i, y, z + h / 2 + level * (h - 6) * 0.58]);
-      }
-      seam(wave, bright);
       seam(
         [
           [x + 2, y, z + h - 1],
@@ -252,11 +231,9 @@ export function benches(n, out) {
         foam,
       );
     }
-    const slate = n ? J : sea;
     draw({
       w,
       d,
-      img,
       base,
       block,
       face,
@@ -272,9 +249,7 @@ export function benches(n, out) {
       sheet,
       osc,
       rect,
-      set,
       oval,
-      path,
       line,
     });
     out[id] = img;
@@ -502,33 +477,11 @@ export function benches(n, out) {
     sheet(19, 39, 31, 13, 10);
   });
   // The patch bay has real sockets and leads that sag by different amounts.
-  unit("network", ({ w, d, base, block, face, side, spot, seam, cord, vents, fasten, sheet }) => {
+  unit("network", ({ w, d, base, block, face, side, seam, sheet }) => {
     base(53, iron);
     side(w, 3, 10, d - 6, 38, sea, ink);
-    vents(w, 6, 44, 14, 5);
     for (let j = 0; j < 4; j++) {
-      const z = 11 + j * 10;
-      face(3, d, z, w - 6, 8, j === 3 ? sea : D, ink);
-      for (let i = 0; i < 8; i++) {
-        const x = 6 + i * 5;
-        face(x, d, z + 2, 3, 4, glass, ink);
-        spot(x + 1, d, z + 6, i % 3 ? gem : A);
-      }
-      fasten(46, d, z + 4);
-    }
-    for (let j = 0; j < 6; j++) {
-      const x = 7 + j * 5,
-        t = 43 - j * 5,
-        z = 44 - (j % 3) * 10;
-      cord(
-        [x, d, z],
-        [t, d, 14 + (j % 2) * 10],
-        7 + j * 2,
-        [sea, B, X, C, foam, L][j],
-        ink,
-        [gem, A, light, B, light, H][j],
-      );
-      spot(x, d, z, bulb);
+      face(3, d, 11 + j * 10, w - 6, 8, j % 2 ? sea : G, ink);
     }
     block(7, 5, 53, 39, 15, 3, box);
     sheet(9, 5, 56, 17, 11);
@@ -544,14 +497,14 @@ export function benches(n, out) {
   // Repair bench: a card held upright in a jig, short DIMMs and a probe.
   unit(
     "hardware",
-    ({ w, d, base, block, face, p, seam, cord, switchbank, vents, sheet, osc, oval, line }) => {
+    ({ w, d, base, block, face, p, seam, cord, switchbank, vents, sheet, oval, rect, line }) => {
       base(22, iron);
       face(3, d, 7, w - 6, 12, D, ink);
       switchbank(5, d, 11, 5);
       vents(33, d, 16, 17, 3, 0);
       block(-2, -1, 22, w + 4, d + 3, 4, beige);
       block(2, 2, 26, 31, 9, 23, box);
-      osc(3, 11, 29, 28, 18, A);
+      face(3, 11, 29, 28, 18, cold, ink);
       block(35, 5, 26, 17, 17, 3, box);
       for (let i = 0; i < 4; i++) {
         block(36 + i * 4, 7, 29, 2, 13, 10, i === 1 ? rust : iron);
@@ -568,12 +521,22 @@ export function benches(n, out) {
       cord([31, 11, 37], [39, 16, 39], 6, red, umber, A);
       cord([30, 11, 32], [49, 18, 33], 8, T, ink, brass);
       const [x, y] = p(51, 5, 27);
-      line(x, y, x + 4, y - 29, ink);
-      line(x - 1, y, x + 3, y - 29, brass);
-      line(x + 4, y - 29, x - 12, y - 31, ink);
-      line(x + 4, y - 30, x - 12, y - 32, brass);
-      oval(x - 12, y - 30, 6, 3, umber);
-      oval(x - 12, y - 29, 5, 2, bulb);
+      const [a, b] = probeLamp;
+      oval(x, y, 3, 1, ink);
+      line(x, y, x + 4, b - 2, ink);
+      line(x - 1, y - 1, x + 3, b - 3, brass);
+      line(x + 4, b - 2, a, b - 6, ink);
+      line(x + 4, b - 3, a, b - 7, brass);
+      oval(x + 4, b - 2, 2, 2, ink);
+      oval(x + 4, b - 2, 1, 1, paper);
+      rect(a - 2, b - 7, 5, 3, ink);
+      rect(a - 1, b - 7, 2, 3, brass);
+      oval(a, b - 2, 5, 3, ink);
+      oval(a, b - 2, 4, 2, sea);
+      line(a - 3, b - 3, a - 1, b - 4, light);
+      oval(a, b, 7, 2, umber);
+      oval(a, b, 6, 1, brass);
+      oval(a, b + 1, 4, 1, bulb);
     },
   );
   tiles(n, floor);

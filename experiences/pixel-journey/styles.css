@@ -315,12 +315,10 @@ kbd {
 .phase-pill.active { font-weight: 650; color: var(--mint); border-color: currentColor; }
 .cinema-canvas-wrap {
   min-height: 0;
-  overflow: auto;
-  scrollbar-width: none;
+  overflow: clip;
   display: grid;
   grid-template-columns: 100%;
-  align-items: safe center;
-  overscroll-behavior: contain;
+  align-items: center;
 }
 #skyCinemaCanvas {
   display: block;
@@ -329,9 +327,6 @@ kbd {
   aspect-ratio: 860 / 236;
   margin-inline: auto;
 }
-.zoomed .cinema-canvas-wrap { cursor: grab; user-select: none; }
-.zoomed .cinema-canvas-wrap:active { cursor: grabbing; }
-.zoomed #skyCinemaCanvas { width: 148cqw; }
 .cinema-subtitle-bar {
   font-size: clamp(16px, .938vw, 24px);
   line-height: 1.4;
@@ -364,7 +359,6 @@ kbd {
 }
 #cinemaTimeReadout { font: 470 clamp(13px, .63vw, 16px) var(--journey-font-mono); color: var(--workshop-label); }
 #cinemaExpBtn { border-left: 1px solid var(--rule); padding-left: 1.15cqw; border-radius: 0; }
-#cinemaZoomBtn svg { width: 1.24em; height: 1.24em; stroke-width: 1.8; }
 #cinemaScrubber { flex: 1; padding-block: .72em; cursor: pointer; touch-action: none; }
 .scrubber-track { position: relative; background: var(--track); height: 0.29em; border-radius: 1em; }
 #cinemaProgressBar { height: 100%; transform-origin: left; border-radius: inherit; background: var(--mint); }
@@ -379,7 +373,93 @@ kbd {
   border-radius: 50%;
 }
 .cinema-controls [aria-pressed=true], #chaptersBtn[aria-expanded=true] { color: var(--mint); }
-#cinemaZoomBtn[aria-pressed=true] svg { transform: scale(.8); }
+#cinemaExpBtn[aria-pressed=true] {
+  border-color: transparent;
+  border-radius: .32em;
+  background: var(--workshop-selected);
+  padding: .35em .75em;
+}
+.comparing #cinemaPauseBtn, .comparing #cinemaScrubber { display: none; }
+.compare-note { flex: 1; color: var(--mint); font-weight: 630; }
+.comparing .phase-pill.active { border-bottom-color: transparent; color: var(--workshop-label); }
+.learning .station-theater-dock { grid-template-rows: 10.4% 12.6% 59.6% 8.8% 8.6%; }
+.learning #skyCinemaCanvas { width: min(95.4cqw, 215cqh); }
+#labControls {
+  margin-inline: 2.3%;
+  display: flex;
+  align-items: center;
+  gap: 2.05cqw;
+  padding: 0 1.05cqw;
+  background: color-mix(in srgb, var(--mint) 4%, var(--workshop-screen));
+  border-bottom: 1px solid var(--rule);
+  font-size: clamp(12px, min(1.03cqw, 3.45cqh), 17px);
+  line-height: 1.2;
+  color: var(--secondary);
+}
+#labControls label {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  row-gap: .48cqh;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#labControls output { font-weight: 650; font-variant-numeric: tabular-nums; color: var(--ink); }
+#labControls label output { justify-self: end; }
+#labControls input {
+  grid-column: 1 / -1;
+  appearance: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  height: clamp(15px, 3.15cqh, 26px);
+  width: 100%;
+  cursor: pointer;
+  accent-color: var(--mint);
+}
+#labControls input::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--mint) var(--fill), var(--track) var(--fill));
+  border-radius: 3px;
+}
+#labControls input::-webkit-slider-thumb {
+  appearance: none;
+  height: clamp(12px, 2.3cqh, 18px);
+  aspect-ratio: 1;
+  transform: translateY(calc(2px - 50%));
+  border-radius: 50%;
+  background: var(--workshop-screen);
+  border: max(3px, .55cqh) solid var(--mint);
+  box-shadow: 0 1px 2px var(--rule);
+}
+#labControls input::-moz-range-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--mint) var(--fill), var(--track) var(--fill));
+  border-radius: 3px;
+}
+#labControls input::-moz-range-thumb {
+  border-radius: 50%;
+  background: var(--workshop-screen);
+  border: 3px solid var(--mint);
+}
+#labControls input:hover::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--workshop-selected); }
+#labControls .lab-result {
+  display: grid;
+  gap: .42cqh;
+  padding-left: 1.5cqw;
+  border-left: 1px solid var(--rule);
+  min-width: 12.5cqw;
+}
+#labControls .lab-result output { color: var(--mint); font-size: 1.12em; white-space: nowrap; }
+#labControls .warning output { color: var(--playhead); }
+#labControls button { color: var(--mint); border: 1px solid var(--workshop-line); padding: .35em .7em; }
+@container (max-width: 1250px) {
+  #labControls { gap: 1.35cqw; font-size: 12px; }
+  #labControls .lab-result { padding-left: 1.15cqw; }
+  #cinemaPhaseGroup { gap: 1cqw; }
+}
 .chapter-pane {
   position: absolute;
   z-index: 1;

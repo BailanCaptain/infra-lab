@@ -1,47 +1,52 @@
-import { Drawing } from "./workshop-drawing.js";
-import { requestScenes, networkScenes, hardwareScenes } from "./workshop-devices.js";
 import { benchmarkScenes } from "./workshop-benchmark.js";
-import { CLOSED, TIMED, WINDOW_MS } from "./workshop-sample.js";
+import { hardwareScenes, networkScenes, requestScenes } from "./workshop-devices.js";
+import { Drawing } from "./workshop-drawing.js";
+import { defaults, latency, measure, memoryBudget, ring, WINDOW_MS } from "./workshop-sample.js";
 
-// Only the short captions appear on the player. Worked examples and the
-// corresponding knowledge-base pages live in its existing details drawer.
+const fmt = (n) => Number(n.toFixed(2));
+const range = (key, label, unit, min, max, step = 1) => ({ key, label, unit, min, max, step });
+const choice = (key, label, unit, values) => ({ ...range(key, label, unit, 0, values.length - 1), values });
+const inputSize = range("input", "输入长度", "词元", 4, 64, 4);
+const phase = (label, title, caption, subtitle, practice) => ({ label, title, caption, subtitle, practice });
+
+// Each control, instrument, caption and trace table reads the same snapshot.
 export const LESSONS = {
   request: {
-    title: "一条请求怎样生成回答",
-    compare: "复用前缀",
-    toggleLabel: "对比前四个词元的 KV 已经缓存时的首词时延",
+    title: "复用前缀，首词能快多少",
+    calculate: latency,
+    controls: [
+      range("wait", "排队时间", "ms", 0, 800, 20),
+      inputSize,
+      range("hit", "前缀命中", "%", 0, 75, 25),
+    ],
+    preset: { key: "hit", target: 0, other: 50, label: "关闭复用", opposite: "复用一半" },
+    metric: (s) => ["首词 TTFT", s.ttft, "ms"],
     scenes: requestScenes,
     phases: [
-      {
-        label: "排队",
-        title: "发出去后为什么还要等？",
-        caption: "示例中两个执行位都在忙。请求 C 等到 A 完成才开始计算。",
-        alternate: "命中前缀省下了部分预填充时间，前面的 200 毫秒排队仍在。",
-        subtitle:
-          "跟踪性能机柜里同一条请求 C。它在第 400 毫秒发出，等 A 结束，到第 600 毫秒才开始计算。示例忽略网络与分词开销，每个位置一次处理一条请求。",
-        practice:
-          "对照服务端运行数和等待数，再看客户端的首词时延。两者要取同一段时间，才能判断首词慢是否和排队有关。",
-      },
-      {
-        label: "预填充",
-        title: "提示词算完时，模型得到了什么？",
-        caption: "模型读入提示词并保存键和值，最后用末位的输出分布选出首个词元。",
-        alternate: "前四个位置复用缓存的键和值，后四个位置计算时仍会读取这些键和值。",
-        subtitle:
-          "为了看清每一步，本例把每个汉字当成一个词元，切分仅作示意。预填充阶段并行处理输入，生成后续需要的 KV，最后一个输入位置的结果用于预测第一个输出词元。",
-        practice:
-          "对比时假设前 4 个词元恰好占满一个教学用小块，预填充从 240 毫秒缩短到 120 毫秒。实际复用受块长、命中位置和模型结构影响，不能按命中字数直接推算提速。",
-      },
-      {
-        label: "逐词生成",
-        title: "下一个词元从哪里来？",
-        caption: "每轮把刚生成的词元送回模型，复用历史 KV，继续预测下一个。",
-        alternate: "缓存让首词更早到达。这里保持后续三次生成的间隔不变。",
-        subtitle:
-          "示例使用普通单词元解码。首词“像”由预填充产生，随后三次解码依次得到“一”“幅”“画”。每次前向只给新送入的词元补上 KV。",
-        practice:
-          "接收流式回复时记下每个有效片段到达的时刻。一个片段可能携带多个词元，只有逐词事件可得时才能直接量逐词间隔。",
-      },
+      phase(
+        "等待拆分",
+        "等到首词的时间都花在计算上吗？",
+        (s) => `排队 ${s.wait} 毫秒，预填充 ${s.prefill} 毫秒，首词共等了 ${s.ttft} 毫秒。`,
+        "从客户端实际发出请求起算，到收到第一个有效输出片段为止。本例只保留排队和预填充两项，省略网络、分词与封装时间。上排始终使用相同长度、无复用的输入。",
+        "拖动排队时间。两条时间线会同步变长，缓存省下的绝对时间保持不变。实机要同步记录请求时间和服务端等待队列。",
+      ),
+      phase(
+        "复用前缀",
+        "缓存命中了哪些输入位置？",
+        (s) =>
+          s.hit
+            ? `前 ${s.cached} 个位置直接复用 KV，后 ${s.input - s.cached} 个位置仍需计算。`
+            : "没有命中前缀。提高命中率，观察还要计算多少位置。",
+        "蓝色是可以复用的连续前缀，橙色是仍需处理的位置。这里用每个新位置 30 毫秒的线性算例，假设命中部分已按块对齐，忽略查找和传输。真实预填充可并行，复用比例不能直接换算为加速比。",
+        "保持排队时间不变，改变输入长度。对照命中前后的首词时延。真实后缀还要读取已有 KV。",
+      ),
+      phase(
+        "实际收益",
+        "预填充时间减半，首词会早一半吗？",
+        (s) => `省下 ${s.saved} 毫秒。预填充缩短 ${s.hit}%，首词时延缩短 ${fmt(s.reduction)}%。`,
+        "用省下的预填充时间除以未命中时的首词总时延。橙色是排队，绿色是剩余预填充，蓝色是省下的时间。比较三行时只有排队时长变化。",
+        "先把命中率设为 50%，再把排队时间从 0 拉到 800 毫秒。若长队列占据了大部分时间，需要排查调度与负载。",
+      ),
     ],
     links: [
       ["request-overview", "从输入到首词"],
@@ -51,41 +56,45 @@ export const LESSONS = {
     ],
   },
   network: {
-    title: "两张卡怎样合并计算结果",
-    compare: "带宽减半",
-    toggleLabel: "对比单向带宽从 200 降至 100 Gbit/s 的传输时间",
+    title: "多卡求和，传输要多久",
+    calculate: ring,
+    controls: [
+      choice("ranks", "参与卡数", "张", [2, 4, 8]),
+      range("payload", "每卡消息", "MB", 10, 200, 10),
+      choice("rate", "单向带宽", "Gbit/s", [25, 50, 100, 200, 400, 800]),
+    ],
+    preset: {
+      key: "rate",
+      target: (v) => Math.max(25, v / 2),
+      other: 200,
+      label: "带宽减半",
+      opposite: "切到 200 Gbit/s",
+    },
+    metric: (s) => ["传输下界", s.totalMs, "ms"],
     scenes: networkScenes,
     phases: [
-      {
-        label: "局部结果",
-        title: "两张卡各算一部分，最后谁要拿到结果？",
-        caption: "两张卡都要完整总和。先把各自的局部结果分成两个等长片段。",
-        alternate: "换到较慢的链路后，数据量和求和目标都保持不变。",
-        subtitle:
-          "这里演示两张卡上的求和 All-Reduce。每片只展示一个代表元素。设备 A 持有 [3, 2]，设备 B 持有 [5, 4]。目标是让两张卡都得到 [8, 6]。",
-        practice:
-          "先确认参与通信的设备、数据类型和每卡消息字节数。对比时把通信组和拓扑固定，才能单独观察带宽的影响。",
-      },
-      {
-        label: "交换求和",
-        title: "第一轮怎样分摊求和？",
-        caption: "A 收到 5 后算出 8，B 收到 2 后算出 6。每张卡先持有一半总和。",
-        alternate: "单向带宽减半，每个方向发送 25 MB 的理想耗时从 1 增至 2 毫秒。",
-        subtitle:
-          "第一轮是 Reduce-Scatter。A 把第二片交给 B，B 把第一片交给 A。两边同时在本地对应位置做逐元素加法。",
-        practice:
-          "这里用十进制 MB。每片 25 MB 等于 200 Mbit。按单方向有效带宽 200 Gbit/s 计算，纯传输至少需要 1 毫秒。假定双向同时传输，忽略启动、拥塞和计算开销。",
-      },
-      {
-        label: "同步结果",
-        title: "为什么还要再传一次？",
-        caption: "交换已经求好的两片结果，A 和 B 都按原顺序拿到完整总和。",
-        alternate: "两轮纯传输的理想下界从 2 增至 4 毫秒，最终的答案不变。",
-        subtitle:
-          "第二轮是 All-Gather。A 发出第一片的和，B 发出第二片的和，收到后按分片编号拼回完整向量。这一轮无需再相加。",
-        practice:
-          "同一组设备上做多轮通信微基准，固定每卡字节数后看完成时间分布。跨机要核对网卡、交换网络和实际路径，区分链路带宽与集合通信报告给出的算法带宽。",
-      },
+      phase(
+        "等分消息",
+        "环形求和时，每轮要发多大的分片？",
+        (s) =>
+          `${s.ranks} 张卡把各自的 ${s.payload} MB 等分，每片 ${fmt(s.chunk)} MB，传一片需 ${s.roundMs} 毫秒。`,
+        "用环形 All-Reduce 做逐元素求和。R 是参与者编号，S 是分片编号。每格只展示该分片的一个代表值，同一列才能相加。MB 和 Gbit 均采用十进制。",
+        "先固定消息大小和单向有效带宽，只改变卡数。观察分片变小后，通信轮数怎样变化。",
+      ),
+      phase(
+        "分片归约",
+        "为什么每张卡只保留一片总和？",
+        (s) => `相邻卡同时传输，经过 ${s.ranks - 1} 轮，每张卡各得一片总和。每轮耗时 ${s.roundMs} 毫秒。`,
+        "每轮从上一张卡收到部分和，加上本卡的对应分片，再传给下一张卡。图中仅显示继续参与归约的值。单轮理想耗时等于每片 MB 数乘 8 再除以单向 Gbit/s，单位为毫秒。",
+        "两卡默认样本中，R0 算 3 + 5，R1 算 2 + 4。四卡和八卡也沿同一逻辑环接力，不代表真实链路拓扑。",
+      ),
+      phase(
+        "收齐分片",
+        "每卡为什么还需要再传一轮或多轮？",
+        (s) => `${s.rounds} 轮合计，每卡发送 ${fmt(s.volume)} MB，理想传输时间约 ${s.totalMs} 毫秒。`,
+        "各卡传递已求和的片段，收到后保留并继续转发，不再相加。共需 2 × (卡数 − 1) 轮。这里只计数据传输，假设各链路并行，不含启动延迟、排队、同步和计算。",
+        "改变带宽，再核对每卡的最终一行。时间变化，求和结果保持不变。实机要固定消息大小、数据类型、通信组和拓扑。",
+      ),
     ],
     links: [
       ["collective-communication", "看懂集合通信"],
@@ -95,50 +104,52 @@ export const LESSONS = {
   },
   hardware: {
     title: "显存能装多少，带宽能搬多快",
-    compare: "权重减半",
-    toggleLabel: "只把示例权重从 12 GiB 减到 6 GiB，其余开销不变",
+    calculate: memoryBudget,
+    controls: [
+      range("size", "16 位权重", "GiB", 4, 32, 4),
+      choice("bits", "存储精度", "位", [4, 8, 16]),
+      choice("context", "每条上下文", "词元", [4096, 8192, 16384, 32768, 65536]),
+      range("bandwidth", "读带宽", "GiB/s", 200, 1600, 100),
+    ],
+    preset: { key: "bits", target: 8, other: 16, label: "切到 8 位", opposite: "切到 16 位" },
+    metric: (s) => (s.deficit ? ["超出预算", s.deficit, "GiB"] : ["KV 容量", s.capacity, "条"]),
     scenes: hardwareScenes,
     phases: [
-      {
-        label: "显存分配",
-        title: "显存还剩多少留给 KV？",
-        caption: "从 24 GiB 预算中扣掉权重和其他开销，剩下 8 GiB 留给 KV。",
-        alternate: "权重从 12 减到 6 GiB，其他开销不变，可分给 KV 的空间增至 14 GiB。",
-        subtitle:
-          "这个例子使用带高带宽内存（HBM）的加速卡。示例把模型权重、运行时和临时工作区等开销分别记账。这里的 24 GiB 已经是预算，主机内存另算。",
-        practice:
-          "先记录单卡可用预算，再从启动日志核对权重、试跑峰值、运行时与图捕获等分项，最后对照 KV 池容量。采样时写下进程、卡号和时间点。",
-      },
-      {
-        label: "KV 容量",
-        title: "空余显存能多接几条长请求？",
-        caption: "本例每条请求独占 4 GiB 的 KV，8 GiB 可以同时容纳两条。",
-        alternate: "14 GiB 可以放下三条，剩余 2 GiB 仍放不下第四条。",
-        subtitle:
-          "这里假设请求等长、没有共享前缀，按给定上下文长度估算每条需要的 KV 空间。实际按块分配，序列增长时还会继续占用新块。",
-        practice:
-          "固定输入和输出长度，记录最忙时段的 KV 使用率、等待请求与抢占。再把上下文加长，检查是否先碰到显存容量上限。实际并发还受调度预算和流量影响。",
-      },
-      {
-        label: "HBM 带宽",
-        title: "电路每秒能从显存读多少数据？",
-        caption: "按 600 GiB/s 的有效带宽读 12 GiB 数据，光搬运就需要 20 毫秒。",
-        alternate: "在相同带宽下只读 6 GiB，理想搬运时间缩至 10 毫秒。",
-        subtitle:
-          "容量按字节计，带宽按每秒能搬的字节计。示例假设一步完整读一次权重，忽略缓存命中和其他流量。右侧格子表示累计读取量。实际会分块处理，无需片上同时装下全部权重。",
-        practice:
-          "用超过缓存容量的工作集做预热和多轮重复读，等设备完成后取有效字节数除以设备耗时。区分 GB/s 与 GiB/s，并用性能分析器核对实际 HBM 流量。",
-      },
-      {
-        label: "瓶颈",
-        title: "少搬一半数据，为什么没有快一倍？",
-        caption: "假设计算和搬运能完全重叠，较慢的搬运决定了 20 毫秒的下界。",
-        alternate: "搬运只需 10 毫秒时，计算仍需 12 毫秒，继续加带宽的收益有限。",
-        subtitle:
-          "这一步比较理想耗时下界，取搬运与计算时间中的较大值。部分重叠、同步等待、通信和调度都可能增加实际耗时。",
-        practice:
-          "对比时只改一个条件。这里把计算固定在 12 毫秒以隔离搬运影响。真实量化还可能改变算子路径和反量化开销，最终要在相同负载下重新测量。",
-      },
+      phase(
+        "显存分配",
+        "压缩权重后，多少空间能用作 KV？",
+        (s) =>
+          s.deficit
+            ? `权重和其他开销已超过预算 ${s.deficit} GiB。试试降低存储精度。`
+            : `权重占 ${s.weights} GiB，其他开销占 4 GiB，剩余 ${s.kv} GiB 留给 KV。`,
+        "第一项用半精度权重体积表示模型大小。单卡预算 24 GiB，权重按位数等比例缩放，忽略量化元数据、对齐和临时解包。其他开销固定 4 GiB。超出预算时不再分配 KV。",
+        "试试将 16 位权重拉到 24 GiB，再切成 8 位。实机请以启动日志中的权重、试跑峰值、图内存和 KV 块数为准。",
+      ),
+      phase(
+        "KV 容量",
+        "上下文加长后还能同时放下几条？",
+        (s) => `每条独占 ${s.perRequest} GiB 的 KV，单看容量最多容纳 ${s.capacity} 条完整上下文。`,
+        "固定 KV 布局，每个位置用 32 层 × 16 个 KV 头 × 128 维 × K、V 两份 × 2 字节，即 256 KiB。每条按输入与已生成位置之和计，不共享前缀，忽略块尾空位。改变权重位宽不改变 KV 精度。",
+        "上下文长度翻倍后观察剩余空间。这个上限只按容量估计，实际在途和运行请求数还受调度、共享、抢占和负载影响。",
+      ),
+      phase(
+        "HBM 带宽",
+        "带宽翻倍，读同一份权重需要多久？",
+        (s) =>
+          `${s.deficit ? "单算传输，按 " : "按 "}${s.bandwidth} GiB/s 完整读一次 ${s.weights} GiB 权重，理想耗时约 ${fmt(s.transferMs)} 毫秒。`,
+        "本页单独估算搬运，即使模型超出单卡预算，也可计算传输这批数据的时间。假设完整读一次权重，忽略缓存命中和其他流量。累计读取量不等于同时驻留的片上容量。",
+        "保持权重大小不变，调节带宽。实机用超过缓存容量的工作集预热，等待设备完成，再用有效字节除以耗时，区分 GB/s 与 GiB/s。",
+      ),
+      phase(
+        "瓶颈",
+        "搬得更快，单步还能快多少？",
+        (s) =>
+          s.capacity === 0
+            ? "当前配置放不下一条完整请求。这里仅估算等量数据的搬运和计算时间。"
+            : `计算固定 12 毫秒，搬运约 ${fmt(s.transferMs)} 毫秒。完全重叠时下界约 ${fmt(s.lowerBoundMs)} 毫秒。`,
+        "这里单独隔离带宽的作用，将计算时间固定为 12 毫秒，理想重叠下取搬运与计算的较大值。实际量化会改变计算路径，通信、同步、反量化和部分重叠都会影响耗时。",
+        "用默认 12 GiB 权重，把带宽从 600 提到 1200 GiB/s。搬运时间减半后，瓶颈移到计算上。",
+      ),
     ],
     links: [
       ["hardware-devices", "芯片、板卡与整机"],
@@ -150,70 +161,67 @@ export const LESSONS = {
   },
   benchmark: {
     title: "怎样测一次流式推理",
-    compare: "闭环并发",
-    toggleLabel: "在定时发压和上限为 4 的闭环补发之间切换",
+    calculate: measure,
+    controls: [
+      range("limit", "并发上限", "条", 1, 8),
+      range("rate", "计划速率", "请求/秒", 2, 6),
+      inputSize,
+      range("output", "输出长度", "词元", 2, 16),
+    ],
+    preset: { key: "closed", target: true, label: "闭环补发" },
+    metric: (s) => ["达标吞吐", s.goodput, "req/s"],
     scenes: benchmarkScenes,
     phases: [
-      {
-        label: "发压方式",
-        title: "先定好要测的负载",
-        caption: "预热后再计时。定时发出六条请求，前一条还没结束也能继续发。",
-        alternate: "闭环先发四条，谁先完成就补一个空位，发完六条后停止补发。",
-        subtitle:
-          "教学样本固定为 8 个输入词元、4 个输出词元、2 个执行位和 2 秒统计窗。定时模式按给定时刻发出，客户端上限 4 在这组到达间隔下没有拦住发送。闭环模式则让未完成的请求占住客户端位置。",
-        practice:
-          "固定模型、版本、输入输出长度、采样与缓存条件。用 vllm bench serve 先预热，再分两组测试。闭环示例把 --request-rate 设为 inf，保证请求充足，再用 --max-concurrency 逐档提高在途上限。开环用 --request-rate 调整到达速率，避免过低的并发上限挡住发包。保留计划发送与实际发送两份时间。",
-      },
-      {
-        label: "实际并发",
-        title: "设了并发 4，实际上有几条在跑？",
-        caption: "第 500 毫秒有 3 条在途，2 条运行，1 条排队。设定上限是 4。",
-        alternate: "第 500 毫秒在途达到 4 条，其中 2 条在运行，另 2 条还在排队。",
-        subtitle:
-          "把观察时刻放在实际发送与请求完成之间，就能数出当时的客户端在途请求。图里忽略网络且所有请求都被接收，才可以把它拆成运行和排队。在真实服务里，两侧统计边界可能不同。",
-        practice:
-          "把每条请求落在窗口内的在途时长相加，再除以窗口时长，得到时间平均并发。对照服务端 /metrics 的 vllm:num_requests_running 和 vllm:num_requests_waiting。稳态且计量边界一致时，可用平均到达率乘平均停留时间交叉核对。",
-      },
-      {
-        label: "首词 TTFT",
-        title: "客户端的首词时延从哪里起算？",
-        caption: "C 在 400 毫秒发出，840 毫秒收到首词，TTFT 为 440 毫秒。",
-        alternate: "C 提前到 0 毫秒发出，但仍要等到 840 毫秒才收到首词。",
-        subtitle:
-          "本例的客户端 TTFT 从实际发出请求算到首个有效输出片段到达。这个示例假设每个有效片段含一个词元，首词出现在第一帧有效内容里。服务端时钟、HTTP 首字节和首个可见字符各有不同的停表点。",
-        practice:
-          "打开流式输出，记录单调时钟。统一客户端版本及空首包处理，排除代理攒包。对照服务端首词时延时，先确认双方的计时边界，别直接把差值都归到计算上。",
-      },
-      {
-        label: "逐词间隔",
-        title: "看平均速度还是看某次停顿？",
-        caption: "三次词间间隔为 80、160 和 120 毫秒，TPOT 为 120 毫秒。",
-        alternate: "闭环下 C 的排队更久，端到端时延变长，首词后的生成节奏没变。",
-        subtitle:
-          "本例一个输出事件对应一个词元，ITL 是相邻两次到达的间隔。请求级 TPOT 等于（末词时刻 − 首词时刻）÷（输出词元数 − 1）。E2E 从实际发出开始，本例把最后一个输出词元到达当作完成。",
-        practice:
-          "保存每个有效流式片段的到达时刻和最终输出词元数。一个包合并了多个词元时，只能直接量包间隔。只有一个输出词元时，普通 TPOT 没有可用间隔。",
-      },
-      {
-        label: "吞吐 QPS",
-        title: "每秒来了几条，完成几条，生成多少词元？",
-        caption: "2 秒发出 6 条，完成 5 条。完成 QPS 为 2.5，输出吞吐为每秒 10 个词元。",
-        alternate: "同样发出 6 条，闭环这次全部完成。完成 QPS 为 3，输出吞吐为每秒 12 个词元。",
-        subtitle:
-          "分别用窗口内发送数、成功完成数除以秒数，得到发送速率与完成 QPS。本例的输出吞吐只统计窗内成功完成请求的输出，统计总词元吞吐时再加上这些请求的输入。跨窗请求仍保留在明细里。",
-        practice:
-          "报告写清统计窗、是否排空尾部、成功与失败数、未完成数和词元统计范围。线上到达速率、压测计划速率、实际发送速率和完成 QPS 分开记录。",
-      },
-      {
-        label: "达标吞吐",
-        title: "完成得多，交付得就一定好吗？",
-        caption: "首词目标为 500 毫秒。5 条完成，4 条达标，有效吞吐为每秒 2 条。",
-        alternate: "闭环有 6 条完成，只有 2 条首词达标，有效吞吐降到每秒 1 条。",
-        subtitle:
-          "Goodput 只数成功且满足全部约定目标的请求。这里仅设首词时延不超过 500 毫秒。本例只计窗内完成的成功请求，按从小到大排列，取 ceil(p × 样本数) 对应的名次。实际工具可能使用插值。小样本用来演算，不能代表生产长尾。",
-        practice:
-          "每个负载档位重复采样，报告 P50、P95、P99、超时和失败数。固定延迟与成功率目标后再比较 Goodput。正式压测和性能剖析分开跑。下方知识库附 v0.30.0 测量口径与完整命令。",
-      },
+      phase(
+        "发压方式",
+        "计划发出的请求都能按时发出吗？",
+        (s) =>
+          `${s.closed ? "闭环补发" : "定时发送"}，在途上限 ${s.limit} 条。两秒内实际发出 ${s.sent.length} 条，发出速率 ${s.issued} 条/秒。`,
+        "预热后跟踪有限的一批请求。定时模式按给定平均速率缩放一组有突发的到达时刻，在途已满就推迟发送。闭环模式保持请求总数不变，有空位立即补发。两种模式都用两个执行位，按先到先服务，不做连续批处理。",
+        "实际压测固定模型、输入和输出长度、缓存条件及流式选项。分别记录计划到达、实际发出、执行和完成时刻，再比较同一时间窗。",
+      ),
+      phase(
+        "实际并发",
+        "在途上限和实际运行数相差多少？",
+        (s) =>
+          `第 500 毫秒，在途 ${s.at500.inflight} 条，其中运行 ${s.at500.running} 条、排队 ${s.at500.waiting} 条。`,
+        "在途从实际发出开始，到完成为止。执行前等待的请求也在途。峰值取统计窗内的最大值，平均值按各请求在窗内占用的时长求和再除以窗长。仍在客户端等待发送的请求不计入在途。",
+        "将并发上限从 1 拉到 8，观察两个执行位与队列。生产服务的等待和运行数要按相同采样时钟对齐。",
+      ),
+      phase(
+        "首词 TTFT",
+        "客户端的首词时延从哪里起算？",
+        (s) =>
+          `C 在 ${s.rows[2].sent} 毫秒发出，${s.rows[2].first} 毫秒收到首词，TTFT 为 ${s.rows[2].ttft} 毫秒。`,
+        "跟踪同一批的第三条请求 C，单条跟踪覆盖它的完整时间线。客户端 TTFT 从实际发出算到首个有效输出片段。教学负载把每个输入位置的预填充耗时设为 30 毫秒，忽略网络和分词。",
+        "打开流式返回，记录客户端单调时钟，排除空首包和代理攒包。服务端 TTFT、首字节和第一个可见字符的停表点各有不同。",
+      ),
+      phase(
+        "逐词间隔",
+        "平均速度能反映最慢的那次停顿吗？",
+        (s) =>
+          `请求 C 的 TPOT 为 ${fmt(s.rows[2].tpot)} 毫秒，最长一次间隔为 ${Math.max(...s.rows[2].gaps)} 毫秒。`,
+        "示例假设每个有效片段恰好携带一个词元，逐词间隔依次循环 80、160、120 毫秒。请求级 TPOT 等于末词与首词时刻之差除以输出词元数减一，本例以末词到达作为完成。",
+        "输出长度设为 4，对比平均值和最长一次的间隔。若一个片段包含多个词元，片段间隔不能直接当成每个词元的间隔。",
+      ),
+      phase(
+        "吞吐 QPS",
+        "发出速率和完成速率相同吗？",
+        (s) =>
+          `两秒内完成 ${s.done.length} 条，完成 QPS 为 ${s.qps}，对应输出吞吐为 ${s.outputRate} 词元/秒。`,
+        "本例所有请求最终成功。实际发出时刻小于 2000 毫秒的计入发送数，末词不晚于 2000 毫秒的计入完成数。只汇总窗内完成请求对应的输入和输出词元。换用按到达事件计数的工具时，需要统一口径。",
+        "把输出长度调大，观察跨窗请求。压测时事先约定失败、取消、重试和跨窗规则，单独报告错误率。",
+      ),
+      phase(
+        "达标吞吐",
+        "完成得多，达标的也一定更多吗？",
+        (s) =>
+          s.done.length === 0
+            ? "两秒内没有请求完成。缩短输入或输出，再观察完成数和达标吞吐。"
+            : `首词目标 500 毫秒。${s.done.length} 条完成，${s.met.length} 条达标，有效吞吐为每秒 ${s.goodput} 条。`,
+        "Goodput 只数完成且满足全部目标的请求。本例仅要求首词时延不超过 500 毫秒。对窗内完成样本升序排列，分位数取向上取整的名次，空样本不报分位数。小样本仅用于演算。",
+        "复位后切换闭环，比较完成与达标两项。实测还要考虑逐词时延等服务目标，并在稳定负载下采集足够多的样本。",
+      ),
     ],
     links: [
       ["inference-benchmarking", "推理测量与指标口径"],
@@ -235,7 +243,7 @@ function append(parent, tag, text) {
 function traceTable(parent, sample) {
   const table = append(parent, "table");
   table.className = "lesson-table";
-  append(table, "caption", "教学样本 · " + (sample.closed ? "闭环补发" : "定时发送") + " · 单位 ms");
+  append(table, "caption", `教学样本 · ${sample.closed ? "闭环补发" : "定时发送"} · 单位 ms`);
   const header = append(append(table, "thead"), "tr");
   for (const cell of ["请求", "发出", "开算", "首词", "末词", "TTFT"]) append(header, "th", cell);
   const body = append(table, "tbody");
@@ -243,39 +251,122 @@ function traceTable(parent, sample) {
     const tr = append(body, "tr");
     if (row.id === "C") tr.dataset.focus = "";
     append(tr, "th", row.id);
-    for (const value of [row.sent, row.start, row.first, row.end, row.ttft]) append(tr, "td", String(value));
+    for (const value of [row.sent, row.start, row.first, row.end, row.ttft]) append(tr, "td", value);
   }
   const tail = sample.rows.filter((r) => r.end > WINDOW_MS).map((r) => r.id);
   append(
     parent,
     "p",
-    "窗口为 0 至 " +
-      WINDOW_MS +
-      " 毫秒。" +
-      (tail.length ? tail.join("、") + " 的末词在窗口结束后到达。" : "六条请求都在窗口内完成。"),
+    `窗口为 0 至 ${WINDOW_MS} 毫秒。${tail.length ? `${tail.join("、")} 的末词在窗口结束后到达。` : "全部请求都在窗口内完成。"}`,
   );
 }
 
-export function createLessons(kit) {
-  const drawing = new Drawing(kit);
-  const films = {};
+function slider(parent, field, change) {
+  const label = append(parent, "label");
+  const name = append(label, "span", field.label);
+  const value = append(label, "output");
+  const input = append(label, "input");
+  input.type = "range";
+  input.name = field.key;
+  input.min = field.min;
+  input.max = field.max;
+  input.step = field.step;
+  input.addEventListener("input", () =>
+    change(field.key, field.values?.[input.valueAsNumber] ?? input.valueAsNumber),
+  );
+  return (settings) => {
+    const n = settings[field.key];
+    const batch = settings.closed && field.key === "rate";
+    name.textContent = batch ? "样本总量" : field.label;
+    value.textContent = batch
+      ? `${(n * WINDOW_MS) / 1000} 条`
+      : n + (field.unit === "%" ? "" : " ") + field.unit;
+    input.setAttribute("aria-label", name.textContent);
+    input.setAttribute("aria-valuetext", value.textContent);
+    const position = field.values ? field.values.indexOf(n) : n;
+    input.value = position;
+    input.style.setProperty("--fill", `${(100 * (position - field.min)) / (field.max - field.min)}%`);
+  };
+}
+
+export function createLessons() {
+  const drawing = new Drawing(),
+    films = {};
   for (const [id, lesson] of Object.entries(LESSONS)) {
+    let settings = { ...defaults[id] },
+      sample,
+      previous;
+    const { preset } = lesson;
+    const target = () =>
+      typeof preset.target === "function" ? preset.target(settings[preset.key]) : preset.target;
     films[id] = {
       ...lesson,
-      render(ctx, box, index, p, _time, theme, palette, alt) {
-        drawing.render(ctx, box, theme, palette, lesson.scenes[index], p, alt);
+      mount(parent, onChange) {
+        parent.replaceChildren();
+        function change(key, value) {
+          if (key === preset.key) previous = undefined;
+          settings[key] = value;
+          refresh();
+        }
+        const update = lesson.controls.map((field) => slider(parent, field, change));
+        const readout = append(parent, "div");
+        readout.className = "lab-result";
+        const label = append(readout, "span");
+        const output = append(readout, "output");
+        const reset = append(parent, "button", "复位");
+        reset.type = "button";
+        reset.title = "恢复这台设备的默认参数";
+        reset.addEventListener("click", () => {
+          previous = undefined;
+          settings = { ...defaults[id] };
+          refresh();
+        });
+        function refresh() {
+          sample = lesson.calculate(settings);
+          for (const apply of update) apply(settings);
+          const [metric, value, unit] = lesson.metric(sample);
+          const active = previous !== undefined;
+          const baseline = active
+            ? lesson.metric(lesson.calculate({ ...settings, [preset.key]: previous }))
+            : null;
+          label.textContent = metric;
+          const before = baseline?.[0] === metric ? `${baseline[1]} → ` : "";
+          output.textContent = `${before + value} ${unit}`;
+          readout.classList.toggle("warning", Boolean(sample.deficit));
+          const action = target() === settings[preset.key] ? preset.opposite : preset.label;
+          onChange(active ? "还原对比" : `对比 · ${action}`, active);
+        }
+        refresh();
+        return function compare() {
+          const key = preset.key,
+            before = settings[key];
+          if (previous !== undefined) {
+            settings[key] = previous;
+            previous = undefined;
+          } else {
+            previous = before;
+            settings[key] = target() === before ? preset.other : target();
+          }
+          refresh();
+        };
       },
-      detail(parent, index, alt) {
+      caption(index) {
+        return lesson.phases[index].caption(sample);
+      },
+      render(ctx, box, index, p, _time, theme, palette) {
+        drawing.render(ctx, box, theme, palette, lesson.scenes[index], p, sample);
+      },
+      detail(parent, index) {
         parent.replaceChildren();
         append(parent, "h3", id === "benchmark" ? "实机怎么测" : "动手验证");
         append(parent, "p", lesson.phases[index].practice);
-        if (id === "benchmark") traceTable(parent, alt ? CLOSED : TIMED);
+        if (id === "benchmark") traceTable(parent, sample);
         const nav = append(parent, "nav");
         nav.className = "lesson-links";
         nav.setAttribute("aria-label", "延伸阅读");
         for (const [page, title] of lesson.links) {
-          const link = append(nav, "a", title + " ↗");
-          link.href = "#/wiki/" + page;
+          const link = append(nav, "a", `${title} ↗`);
+          link.href = `#/wiki/${page}`;
           link.target = "_blank";
           link.rel = "noopener";
         }

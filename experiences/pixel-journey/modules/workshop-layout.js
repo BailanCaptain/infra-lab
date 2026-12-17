@@ -27,7 +27,15 @@ export const actorCell = { width: 42, height: 60, footX: 21, footY: 53 };
 export const project = (u, v, z = 0) => [264 + u - v, 312 + (u + v) * 0.5 - z];
 export const floorUV = (x, y, z = 0) => [y - 312 + (x - 264) * 0.5 + z, y - 312 - (x - 264) * 0.5 + z];
 
-// Normalized height of the CRT trace, shared by the etched glass and the live beam.
+// The bench light and its halo share the same point above the memory slots.
+export const probeLamp = project(equipment.hardware[0] + 45, equipment.hardware[1] + 11, 56);
+
+// The bench runs a calibration tone. The diagnostic monitor shows an
+// irregular trace. The artwork and the live beams use the same samples.
+export function referenceWave(t) {
+  return 0.5 + 0.31 * Math.sin(4 * Math.PI * t);
+}
+
 export function scopeTrace(t) {
   return 0.5 + Math.sin(t * 15.2) * 0.23 + Math.sin(t * 32) * 0.105 + Math.sin(t * 54) * 0.045;
 }

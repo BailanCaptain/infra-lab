@@ -18,7 +18,7 @@ async function loadRegister(relPath: string, exportName: string): Promise<Regist
 }
 
 describe("pixel-journey 硅基算力工坊体验契约", () => {
-  it("完整注册 8 幕 40 篇主线数据、8 大等距工位与 24 段机制推演", async () => {
+  it("完整注册 8 幕 40 篇主线数据、8 大等距工位与 31 段机制推演", async () => {
     const pj: ModuleRegistry = {};
     const registerSpine40 = await loadRegister(
       "experiences/pixel-journey/modules/spine40-data.js",
@@ -77,7 +77,7 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
 
     for (let act = 1; act <= 8; act++) {
       const lesson = act <= 4 ? sky14[act] : sky58[act];
-      expect(lesson?.phases).toHaveLength(3);
+      expect(lesson?.phases).toHaveLength([3, 3, 3, 4, 4, 4, 6, 4][act - 1]!);
       const { phaseChapters, stops } = spine.ACTS_DATA[act - 1]!;
       expect(stops.map((s) => s.id)).toEqual(PRIMARY_READING_PATH.acts[act - 1]!.stops.map((s) => s.id));
       expect(phaseChapters).toHaveLength(lesson!.phases.length);
@@ -192,23 +192,30 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
   });
 
   it("楼下四台设备的 16 段推演都有动画、对照实验和可读的知识库正文", async () => {
-    type Lesson = {
-      phases: { label: string; caption: string; alternate: string; subtitle: string; practice: string }[];
-      scenes: unknown[];
-      links: [string, string][];
-      compare: string;
-    };
     const url = pathToFileURL(resolve("experiences/pixel-journey/modules/workshop-lessons.js")).href;
-    const { LESSONS } = (await import(url)) as { LESSONS: Record<string, Lesson> };
+    const { LESSONS } = await import(url);
+    const { defaults } = await import(new URL("workshop-sample.js", url).href);
     const reading = new Set<string>();
     for (const [id, count] of Object.entries({ request: 3, network: 3, hardware: 4, benchmark: 6 })) {
       const lesson = LESSONS[id]!;
-      expect(lesson.compare).toBeTruthy();
+      const settings = defaults[id];
+      const sample = lesson.calculate(settings);
+      const { key, target } = lesson.preset;
+      const variant = typeof target === "function" ? target(settings[key]) : target;
+      const compared = lesson.calculate({ ...settings, [key]: variant });
+      expect(lesson.metric(compared)).not.toEqual(lesson.metric(sample));
+      for (const field of lesson.controls) expect(settings[field.key]).toBeDefined();
       expect(lesson.phases).toHaveLength(count);
       expect(lesson.scenes).toHaveLength(count);
       for (const [i, phase] of lesson.phases.entries()) {
         expect(typeof lesson.scenes[i]).toBe("function");
-        for (const copy of [phase.label, phase.caption, phase.alternate, phase.subtitle, phase.practice])
+        for (const copy of [
+          phase.label,
+          phase.caption(sample),
+          phase.caption(compared),
+          phase.subtitle,
+          phase.practice,
+        ])
           expect(copy).toBeTruthy();
       }
       for (const [slug] of lesson.links) {
@@ -235,6 +242,28 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
     expect(nucleus.reduce((sum: number, item: { frac: number }) => sum + item.frac, 0)).toBeCloseTo(1, 9);
   });
 
+  it("采样、回送和流式显示共用一组词元，混排对照仅更换目标间隔", async () => {
+    const url = pathToFileURL(resolve("experiences/pixel-journey/modules/cinema-examples.js")).href;
+    const {
+      candidates,
+      promptTokens,
+      generatedTokens,
+      generatedIds,
+      processedTokens,
+      shortIntervals,
+      mixedIntervals,
+    } = await import(url);
+    expect(generatedTokens[0]).toBe(candidates[0].word);
+    expect(generatedIds).toHaveLength(generatedTokens.length);
+    expect(processedTokens).toEqual([...promptTokens, ...generatedTokens.slice(0, -1)]);
+    expect(processedTokens).toHaveLength(7);
+    expect(
+      generatedTokens.reduce((count: number, _word: string, i: number) => count + promptTokens.length + i, 0),
+    ).toBe(22);
+    expect(mixedIntervals[5] - shortIntervals[5]).toBe(61);
+    expect(mixedIntervals.filter((ms: number, i: number) => ms !== shortIntervals[i])).toHaveLength(1);
+  });
+
   it("区分矩阵乘与算子片段加速，逐卡校验冷启动示例的 KV 池和图内存余量", async () => {
     const url = pathToFileURL(resolve("experiences/pixel-journey/modules/cinema-examples.js")).href;
     const { operatorTiming, startup, retry } = await import(url);
@@ -255,7 +284,12 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
 
   it("测量示例区分并发上限、实际在途、窗内完成和延迟达标，首词与逐词时钟一致", async () => {
     const url = pathToFileURL(resolve("experiences/pixel-journey/modules/workshop-sample.js")).href;
-    const { TIMED, CLOSED, CACHED, concurrencyAt, MEMORY, WINDOW_MS, CLIENT_LIMIT } = await import(url);
+    const { defaults, latency, measure, memoryBudget, concurrencyAt, WINDOW_MS } = await import(url);
+    const TIMED = measure(defaults.benchmark);
+    const CLOSED = measure({ ...defaults.benchmark, closed: true });
+    const CACHED = latency({ ...defaults.request, hit: 50 });
+    const MEMORY = [16, 8].map((bits) => memoryBudget({ ...defaults.hardware, bits }));
+    const CLIENT_LIMIT = defaults.benchmark.limit;
     // Independently integrate the trace instead of reusing the sample's event-based accounting.
     for (const sample of [TIMED, CLOSED]) {
       const inflight = new Uint8Array(WINDOW_MS);
@@ -320,12 +354,113 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
     ]);
   });
 
+  it("每轮从上一轮的快照传值，归约后每卡仅有一个完整分片，收集后所有卡结果一致", async () => {
+    const url = pathToFileURL(resolve("experiences/pixel-journey/modules/workshop-sample.js")).href;
+    const { ring, defaults } = await import(url);
+    expect(ring({ ranks: 4, payload: 10, rate: 25 }).totalMs).toBe(4.8);
+    expect(ring({ ranks: 8, payload: 10, rate: 800 }).totalMs).toBe(0.175);
+    for (const ranks of [2, 4, 8]) {
+      const { frames, rounds, chunk, volume, totalMs } = ring({ ...defaults.network, ranks });
+      expect(rounds).toBe(2 * (ranks - 1));
+      expect(frames).toHaveLength(rounds + 1);
+      expect(chunk * ranks).toBe(50);
+      expect(volume).toBe((100 * (ranks - 1)) / ranks);
+      expect(totalMs).toBe((volume * 8) / 200);
+      const expected = Array.from({ length: ranks }, (_, j) =>
+        frames[0].reduce((sum: number, row: number[]) => sum + row[j]!, 0),
+      );
+      for (const [step, grid] of frames.entries()) {
+        for (const [rank, row] of grid.entries()) {
+          expect(row.filter((v: number | null) => v !== null)).toHaveLength(1 + Math.abs(step - ranks + 1));
+          if (step === ranks - 1) expect(row[rank]).toBe(expected[rank]);
+        }
+      }
+      for (const row of frames.at(-1)) expect(row).toEqual(expected);
+      expect(ring({ ...defaults.network, ranks, rate: 100 }).totalMs).toBe(totalMs * 2);
+    }
+  });
+
+  it("超预算、零排队、客户端限流与窗内没有完成请求时，读数仍按实际边界计算", async () => {
+    const url = pathToFileURL(resolve("experiences/pixel-journey/modules/workshop-sample.js")).href;
+    const { defaults, latency, measure, memoryBudget, WINDOW_MS } = await import(url);
+    expect(latency({ wait: 0, input: 4, hit: 75 })).toMatchObject({
+      cached: 3,
+      ttft: 30,
+      saved: 90,
+      reduction: 75,
+    });
+    expect(latency({ ...defaults.request, wait: 800, hit: 50 })).toMatchObject({ ttft: 920, saved: 120 });
+    expect(memoryBudget({ ...defaults.hardware, size: 32 })).toMatchObject({
+      deficit: 12,
+      kv: 0,
+      capacity: 0,
+    });
+    expect(memoryBudget({ ...defaults.hardware, context: 65536 })).toMatchObject({
+      deficit: 0,
+      kv: 8,
+      capacity: 0,
+    });
+    for (const closed of [true, false]) {
+      const blocked = measure({ limit: 1, rate: 6, input: 64, output: 16, closed });
+      expect(blocked).toMatchObject({
+        peak: 1,
+        average: 1,
+        issued: 0.5,
+        qps: 0,
+        goodput: 0,
+        totalRate: 0,
+        p50: null,
+        p95: null,
+      });
+      expect(blocked.sent).toHaveLength(1);
+      expect(blocked.rows[1].sent).toBeGreaterThan(WINDOW_MS);
+      // At the exact right edge count a completion, but not the new admission.
+      const edge = measure({ limit: 1, rate: 6, input: 64, output: 2, closed });
+      expect(edge.rows[0].end).toBe(WINDOW_MS);
+      expect(edge.rows[1].sent).toBe(WINDOW_MS);
+      expect(edge.done).toHaveLength(1);
+      expect(edge.sent).toHaveLength(1);
+      const full = measure({ ...defaults.benchmark, limit: 1, closed });
+      expect(full.done).toHaveLength(3);
+      expect(full.sent).toHaveLength(4);
+      expect(full.rows[1].sent).toBe(full.rows[0].end);
+    }
+  });
+
+  it("昼夜两套图集能容纳所有精灵，双倍密度的设备在楼下只存一份", async () => {
+    type Table = Record<string, [number, number, number, number, number, number, number?]>;
+    const folder = resolve("experiences/pixel-journey");
+    const { roomSprites, aisleSprites } = (await import(
+      pathToFileURL(resolve(folder, "modules/workshop-sprites.js")).href
+    )) as { roomSprites: Table; aisleSprites: Table };
+    for (const name of ["crt", "network", "hardware", "spool"]) {
+      expect(roomSprites[name]?.[6], name).toBe(2);
+      expect(aisleSprites).not.toHaveProperty(name);
+    }
+
+    for (const [prefix, sprites, limit] of [
+      ["", roomSprites, 300],
+      ["under-", aisleSprites, 16],
+    ] as const) {
+      for (const theme of ["porcelain", "basalt"]) {
+        const file = readFileSync(resolve(folder, "art", `${prefix}${theme}.webp`));
+        expect(file.length).toBeLessThan(limit * 1024);
+        // Lossless WebP packs the two 14-bit dimensions after the VP8L signature.
+        expect(file.toString("ascii", 12, 16)).toBe("VP8L");
+        const packed = file.readUInt32LE(21);
+        const width = 1 + (packed & 0x3fff);
+        const height = 1 + ((packed >>> 14) & 0x3fff);
+        expect(Math.max(width, height)).toBeLessThanOrEqual(2048);
+        for (const [id, [sx, sy, w, h, , , density = 1]] of Object.entries(sprites)) {
+          expect(sx + w * density, id).toBeLessThan(width);
+          expect(sy + h * density, id).toBeLessThan(height);
+        }
+      }
+    }
+  });
+
   it("仅分发必要的轻量化精灵图资产且零绝对路径/旧印章残留", () => {
     const repoRoot = resolve(process.cwd());
-    for (const name of ["porcelain", "basalt", "under-porcelain", "under-basalt"]) {
-      const asset = resolve(repoRoot, "experiences/pixel-journey/art", `${name}.webp`);
-      expect(statSync(asset).size).toBeLessThan(300 * 1024);
-    }
     // Vite copies every file under public, including unreferenced character sheets.
     const publicArt = resolve(repoRoot, "public/experiences/pixel-journey");
     expect(readdirSync(publicArt)).toEqual(["technician.png"]);
@@ -333,11 +468,6 @@ describe("pixel-journey 硅基算力工坊体验契约", () => {
     expect(statSync(sprite).size).toBeLessThan(80 * 1024);
     const file = readFileSync(sprite);
     expect([file.readUInt32BE(16), file.readUInt32BE(20)]).toEqual([20 * 42, 2 * 8 * 60]);
-    for (const name of ["under-porcelain", "under-basalt"]) {
-      expect(statSync(resolve(repoRoot, "experiences/pixel-journey/art", `${name}.webp`)).size).toBeLessThan(
-        16 * 1024,
-      );
-    }
 
     const entrySrc = readFileSync(resolve(repoRoot, "experiences/pixel-journey/index.js"), "utf8");
     expect(entrySrc).not.toMatch(/C:[\\/]+Users[\\/]/i);

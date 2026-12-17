@@ -34,6 +34,18 @@ export const nucleus = candidates.filter(item => item.keep).map(item => {
   return { frac, short: item.word + Math.round(100 * frac) + "%" };
 });
 
+// Keep the third act's chosen token, the fourth act's cache and its comparison
+// in sync. The final token hasn't gone through another forward pass yet.
+export const promptTokens = ["我", "喜欢", "小", "猫"];
+export const generatedTokens = [candidates[0].word, "你", "呢", "？"];
+// Toy vocabulary IDs, shared by the sample wheel and the SSE replay.
+export const generatedIds = [1773, 21, 39, 72];
+export const processedTokens = [...promptTokens, ...generatedTokens.slice(0, -1)];
+
+// Same decoding request, with only the arrival in the sixth interval changed.
+export const shortIntervals = [16, 17, 14, 16, 17, 19, 16, 14, 18, 15, 16];
+export const mixedIntervals = shortIntervals.map((ms, i) => i === 5 ? 80 : ms);
+
 // Ascend 910B3 operator sample, in μs (wiki/concepts/quantization.md).
 // These are two measured sequences, not end-to-end request latencies.
 const baseOps = [63.58, 256.61];

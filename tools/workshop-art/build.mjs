@@ -12,7 +12,7 @@ import { finish } from "./trim.mjs";
 import { actors } from "./engineer.mjs";
 import { light } from "./lighting.mjs";
 import { props } from "./details.mjs";
-import { art, mix } from "./raster.mjs";
+import { art } from "./raster.mjs";
 import { landscape, wires, trainImage } from "./coast.mjs";
 import { ground, shell } from "./stage.mjs";
 import { staircase } from "./stairs.mjs";
@@ -66,6 +66,11 @@ function layers(n) {
     pot: out.pot,
     underGlow: out.underGlow,
     deskLight: out.deskLight,
+    crt: out.crt,
+    network: out.network,
+    hardware: out.hardware,
+    spool: stamp(out, ["spool", "forms"]),
+    meterGlow: out.meterGlow,
   };
   for (let j = 4; j <= 8; j++) base[j] = out[j];
   // Four small plants are many times cheaper than a transparent sheet spanning the viewport.
@@ -74,21 +79,12 @@ function layers(n) {
     plant.over(out.plants);
     base["leaf" + j] = plant;
   }
+  // Approaching a bench changes its lamps and printout. Keep a single copy
+  // of each chassis for both lighting states and the actor's occlusion mask.
   const visits = { joist: out.joist };
-  for (const k of ["crt", "hardware", "network", "spool"]) {
-    visits[k] = out[k];
-    const off = stamp(out, k === "spool" ? ["spool", "forms"] : k === "crt" ? ["crt", "out0"] : [k]);
-    const buf = off.snap.buf;
-    for (let i = 0; i < buf.length; i++) {
-      if (buf[i] >>> 24 !== 255) continue;
-      buf[i] = mix(buf[i], n ? "0b192f" : "21263b", n ? 0.22 : 0.12);
-    }
-    base[k] = off;
-  }
-  for (const k of ["meterGlow", "forms"]) base[k] = out[k];
   for (let i = 0; i < 12; i++) base["turn" + i] = out["turn" + i];
   for (let i = 0; i < 8; i++) base["fan" + i] = out["fan" + i];
-  for (let i = 0; i < 6; i++) visits["out" + i] = out["out" + i];
+  for (let i = 0; i < 5; i++) visits["out" + i] = out["out" + i];
   return [base, visits].map((items) =>
     Object.fromEntries(Object.entries(items).map(([id, item]) => [id, item.crop()])),
   );
@@ -107,8 +103,9 @@ function pack(a, b, width, lower) {
       const scale = detailed.has(id) ? 2 : 1;
       return { id, w: w * scale, h: h * scale, left, top, scale };
     })
-    // Place long spans first, then fit the small moving parts in the gaps.
-    .sort((a, b) => b.h + b.w - (a.h + a.w) || b.h - a.h);
+    // Give long horizontal spans a small lead so the animated frames can
+    // occupy the gaps between them without growing the decoded texture.
+    .sort((a, b) => b.h - a.h + (b.w - a.w) * 1.15 || b.h - a.h);
   const heights = new Uint16Array(width).fill(1);
   const places = {};
   let height = 1;
@@ -180,7 +177,7 @@ function pack(a, b, width, lower) {
 const [baseA, insideA] = layers(0),
   [baseB, insideB] = layers(1);
 const room = pack(baseA, baseB, 1988, false);
-const aisle = pack(insideA, insideB, 404, true);
+const aisle = pack(insideA, insideB, 118, true);
 const lightActor = actors(0);
 const actor = art(lightActor.snap.w, lightActor.snap.h * 2, 0, 0);
 actor.over(lightActor);

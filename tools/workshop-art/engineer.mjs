@@ -7,18 +7,187 @@ const sin = Math.sin,
   round = Math.round;
 const { width: CW, height: CH, footX, footY } = actorCell;
 const N = 20;
+// These small profiles are drawn on the native grid. The eye sockets and the
+// jawline stay fixed relative to the hair as the body bobs or leans.
+const tones = {
+  "#": "1c192b",
+  d: "392337",
+  b: "5d3031",
+  r: "a65033",
+  s: "df8241",
+  g: "35505c",
+  v: "307379",
+  t: "7ac8ac",
+  w: "fff2be",
+  X: "bc5b3a",
+  x: "ae5637",
+  a: "e69160",
+  u: "ffbf81",
+  c: "ffd493",
+  p: "ed8657",
+  Y: "a14d3c",
+  y: "d37547",
+  i: "ac7a5b",
+  l: "ffb85e",
+};
+const portraits = [
+  {
+    // Front
+    eyes: [5, 12],
+    rows: [
+      ".......###.........",
+      "....###rsb###..##..",
+      "..##lsrrbbrrb##b#..",
+      ".#brrrbbbdrbbbbd#..",
+      "..#bbbdddbbdddbbb#.",
+      ".#rbb####dd####bb#.",
+      ".#bd#wtvv##wtvv#db#",
+      "#dd#ttvg#ss#tvgg#d#",
+      "#brd####dbbd####br#",
+      ".#bbbbrbrrbrdbbbd#.",
+      ".#bddbbrbddbaabbd#.",
+      "..#ddabbbaabbbba#..",
+      "..#daaaauuuaaaaa#..",
+      ".#aaui#uuuuui#uua#.",
+      ".#pau##uuuuu##uup#.",
+      "..#XubguucuubguX#..",
+      "...#upuuuuuuupu#...",
+      "....#auuyYyuuu#....",
+      ".....#aauuuua#.....",
+      "......#######......",
+    ],
+  },
+  {
+    // Front three-quarter
+    eyes: [9, 15],
+    rows: [
+      "........###........",
+      "....####rsb###..##.",
+      "..##lsrrbbbrrb##b#.",
+      ".#brrrbbdddrbbbb#..",
+      "..#bbbddddbbddbbb#.",
+      ".#rbbbd####dbb###d#",
+      ".#bbdd#wtvv##b#wtv#",
+      "#ddrr#ttvg#ss#tvgg#",
+      "#brbbd####dbbd#####",
+      ".#bbbbrbbrrbbdbbbd#",
+      ".#bddbdbbrbbbabdaa#",
+      "..#dbdddabbbbaaabb#",
+      "..##dddaaaauuuaaaa#",
+      ".#aauddaui#uuuui#u#",
+      ".#pXaadau##uuuu##u#",
+      "..#axXauubguucubgu#",
+      "...##Xauupuuuuupu#.",
+      ".....#aauuuuYYyua#.",
+      "......##auuuuuua#..",
+      "........########...",
+    ],
+  },
+  {
+    // Side
+    eyes: [13],
+    rows: [
+      "........###........",
+      "....####rsb###..##.",
+      "..##lsrrbbbrrb##b#.",
+      ".#brrrbbdddrbbbb#..",
+      "..#bbbddddbbddbbb#.",
+      ".#rbbbbddddbbb###d#",
+      ".#bbdddddddd##wtvv#",
+      "#ddbbrrsrrbr#ttvgg#",
+      "#brbbdddddbrb####d#",
+      ".#bbbbrddbrbbbdbb#.",
+      ".#bddbdddbbddbbaa#.",
+      "..#dbddddbddabbbb#.",
+      "..##ddd##ddaaaaaa#.",
+      "..#dddaau#auui#uu#.",
+      "..#dddXpuaauu##uuc#",
+      "...#ddXXaaauubguua#",
+      "....##ddXauuppuuu#.",
+      "......###aauuuYy#..",
+      "........#Xaauuua#..",
+      ".........#######...",
+    ],
+  },
+  {
+    // Back three-quarter
+    eyes: [],
+    rows: [
+      "........###........",
+      "....####rsb###..##.",
+      "..##lsrrbbbrrb##b#.",
+      ".#brrrbbdddrbbbb#..",
+      "..#bbbddddbbddbbb#.",
+      ".#bsbbbddddbbbbdb#.",
+      ".#bbddbbbdddbdddd#.",
+      "#ddddd##########db#",
+      "#b####rrb#rrbrrrb##",
+      ".##rrr####bbbddddd#",
+      ".#d###bbb###dbbdb#.",
+      ".#dbbbrrbbdddbbdd#.",
+      "..#dbbbddbbbddddd#.",
+      "..#ddbbbddddd#aaa#.",
+      "..#dbdddddddd#Xpua#",
+      "...#ddbdddddddXaa#.",
+      "....#ddddddddd###..",
+      ".....##dd###d#.....",
+      ".......##XX##......",
+      ".........XX........",
+    ],
+  },
+  {
+    // Back
+    eyes: [],
+    rows: [
+      ".......###.........",
+      "....###rsb###..##..",
+      "..##lsrrbbrrb##b#..",
+      ".#brrrbbbdrbbbbd#..",
+      "..#bbbdddbbdddbbb#.",
+      ".#bbbbbddbbbdddbbd#",
+      ".#rbbdddddddddddbd#",
+      "#dd#############dd#",
+      "###rrrr#rs##rrrr###",
+      ".#d#####brr#####d#.",
+      ".#dbbbbb###bbbbb#..",
+      ".#ddbbbrbbbbbbddd#.",
+      "..#dbbbdbbbddbbd#..",
+      ".#addddbbdddbddda#.",
+      ".#p#ddbdddddbdd#p#.",
+      "..#ddddddddddddd#..",
+      "...#dddddbddddd#...",
+      "....##dd###dd##....",
+      "......##XXX##......",
+      "........XXX........",
+    ],
+  },
+];
+const facings = [2, 1, 0, 1, 2, 3, 4, 3];
+
+function drawHead(g, dir, blink, mirrored, night, x, y) {
+  const { eyes, rows } = portraits[facings[dir]];
+  const top = Math.max(-footY, y - 12);
+  for (const [j, row] of rows.entries()) {
+    for (let i = 0; i < row.length; i++) {
+      const tone = row[i];
+      if (tone === ".") continue;
+      const shut = blink && j >= 13 && j <= 15 && eyes.some((left) => i === left || i === left + 1);
+      const skin = shut ? (j === 14 ? tones.d : tones.u) : tones[tone];
+      const adjacent = row[i + (mirrored ? 1 : -1)];
+      const rim = j < 8 && (!adjacent || adjacent === ".");
+      const color = rim ? mix(skin, night ? "61d0de" : "ffd079", j < 5 ? 0.46 : 0.22) : skin;
+      g.set(x + i - 9, top + j, color);
+    }
+  }
+}
+
 export function technician(n, dir, frame) {
   const [
     edge,
     soft,
-    hair,
-    tuft,
-    chestnut,
-    shine,
     face,
     cheek,
     light,
-    rose,
     ochre,
     fold,
     gold,
@@ -31,17 +200,13 @@ export function technician(n, dir, frame) {
     leather,
     belt,
     tab,
-    ,
-    ,
-    ,
     sky,
-    lens,
     heel,
   ] = pal(
-    "171728 292235 301f2d 472532 754039 ad6042 ffae69 c86a46 ffdb87 f48158 9a3f21 d3681e fca91d ffdb52 683127 fff4af 183344 225359 458178 572a2a 8e452c c67a40 fb5027 c42c29 722632 6dc6aa 377985 e49542",
+    "171728 292235 ffae69 c86a46 ffdb87 9a3f21 d3681e fca91d ffdb52 683127 fff4af 183344 225359 458178 572a2a 8e452c c67a40 6dc6aa e49542",
   );
   const g = art(CW, CH, footX, footY),
-    { rect: R, set: d, line: l, wire: w, poly: p, oval: e } = g;
+    { rect: R, set: d, line: l, poly: p, oval: e } = g;
   const to = (dir * Math.PI) / 4,
     f = Math.round(Math.abs(cos(to)) * 100) * 0.01,
     z = Math.round(sin(to) * 100) * 0.01;
@@ -238,209 +403,16 @@ export function technician(n, dir, frame) {
   R(a - 3, b - 3, 6, 3, cheek);
   a += round(f * (lean * 0.7 + 0.7));
   b -= 8 + (frame === 19 ? 1 : 0);
-  // Short, tousled hair with a tapered neck.
-  // Hair has a straight undercut, stray locks and a narrow reflected rim.
-  e(a, b - 1, 8, 8, edge);
-  R(a - 8, b - 3, 17, 6, edge);
-  e(a, b - 2, 7, 7, tuft);
-  e(a, b - 3, 7, 5, tuft);
-  e(a, b - 1, 7, 6, hair);
-  R(a - 5, b - 8, 10, 4, chestnut);
-  R(a - 3, b - 9, 6, 2, tuft);
-  R(a - 4, b - 8, 4, 1, shine);
-  w(
-    [
-      [a - 7, b - 4],
-      [a - 4, b - 7],
-      [a + 1, b - 7],
-    ],
-    chestnut,
-  );
-  R(a - 6, b - 6, 3, 1, shine);
-  d(a - 6, b - 7, tab);
-  d(a - 7, b - 5, tab);
-  // Short swept forelock with sun on the tips.
-  p(
-    [
-      [a - 7, b - 4],
-      [a - 9, b - 7],
-      [a - 5, b - 7],
-      [a - 6, b - 10],
-      [a - 2, b - 9],
-      [a + 1, b - 11],
-      [a + 2, b - 9],
-      [a + 6, b - 10],
-      [a + 4, b - 8],
-      [a + 7, b - 6],
-      [a + 1, b - 4],
-    ],
-    hair,
-    edge,
-  );
-  w(
-    [
-      [a - 6, b - 6],
-      [a - 2, b - 7],
-      [a - 3, b - 8],
-      [a, b - 7],
-      [a + 4, b - 8],
-    ],
-    chestnut,
-  );
-  R(a - 5, b - 8, 2, 1, shine);
-  d(a - 2, b - 8, tab);
-  if (back) {
-    R(a - 6, b + 2, 12, 3, tuft);
-    R(a - 4, b + 5, 8, 1, edge);
-    R(a - 3, b + 6, 6, 1, cheek);
-    R(a - 3, b + 3, 5, 1, hair);
-  }
-  const right = a + (flat ? 7 : 8);
-  if (!back) {
-    const left = a - 6 + round(f * 6);
-    p(
-      [
-        [left, b - 2],
-        [right - 3, b - 4],
-        [right, b - 2],
-        [right, b + 2],
-        [right - 2, b + 5],
-        [a + 2, b + 7],
-        [left + 2, b + 5],
-        [left, b + 2],
-      ],
-      cheek,
-      edge,
-    );
-    p(
-      [
-        [left + 1, b - 1],
-        [right - 3, b - 3],
-        [right - 1, b - 2],
-        [right - 1, b + 3],
-        [right - 3, b + 5],
-        [left + 3, b + 5],
-        [left + 1, b + 3],
-      ],
-      face,
-    );
-    R(right - 4, b + 4, 2, 1, light);
-    if (profile) {
-      R(right, b + 1, 2, 2, edge);
-      d(right, b + 1, face);
-    } else R(left + 1, b + 1, 2, 1, rose);
-    if (!flat) {
-      e(left - 1, b + 2, 2, 2, tuft);
-      R(left - 2, b + 1, 3, 3, cheek);
-      R(left - 2, b + 1, 2, 2, face);
-    }
-    const eyes = profile ? [right - 3] : flat ? [a - 4, a + 3] : [right - 8, right - 2];
-    for (const x of eyes) {
-      R(x - 1, b - 2, 4, 1, hair);
-      if (!blink) {
-        R(x, b, 2, 3, edge);
-        d(x, b, chalk);
-        d(x + 1, b + 2, tuft);
-      } else R(x, b + 1, 2, 1, edge);
-      d(x - 1, b + 3, rose);
-    }
-    d(right - (flat ? 6 : 4), b + 4, belt);
-    p(
-      [
-        [a - 7, b - 4],
-        [a - 3, b - 6],
-        [right - 2, b - 5],
-        [right, b - 3],
-        [right - 4, b - 3],
-        [right - 2, b - 1],
-        [right - 6, b - 3],
-        [left + 1, b],
-        [left + 1, b + 3],
-        [left - 1, b],
-        [left - 2, b - 3],
-      ],
-      tuft,
-    );
-    w(
-      [
-        [a - 6, b - 4],
-        [a, b - 5],
-        [a + 2, b - 4],
-        [a + 5, b - 4],
-      ],
-      chestnut,
-    );
-    R(a - 7, b - 3, 2, 5, hair);
-    d(a - 7, b - 4, shine);
-    if (!blink)
-      for (const x of eyes) {
-        R(x - 1, b - 2, 4, 1, hair);
-        R(x, b, 2, 3, edge);
-        d(x, b, chalk);
-        d(x + 1, b + 2, tuft);
-      }
-  } else {
-    if (!flat) {
-      R(a + 5, b, 3, 4, cheek);
-      R(a + 6, b, 2, 3, face);
-      R(a + 4, b + 1, 1, 4, hair);
-    }
-    w(
-      [
-        [a - 6, b + 1],
-        [a - 4, b + 3],
-        [a + 1, b + 4],
-        [a + 3, b + 3],
-      ],
-      tuft,
-    );
-    l(a - 5, b - 2, a - 3, b + 1, chestnut);
-    l(a - 1, b - 3, a + 1, b, chestnut);
-    d(a + 3, b - 3, shine);
-  }
-  // Round work goggles rest on the crown, clear of the eyes.
-  w(
-    [
-      [a - 8, b - 2],
-      [a - 6, b - 4],
-      [a + 3, b - 5],
-      [a + 7, b - 4],
-    ],
-    edge,
-  );
-  w(
-    [
-      [a - 8, b - 3],
-      [a - 6, b - 5],
-      [a + 3, b - 6],
-      [a + 7, b - 5],
-    ],
-    belt,
-  );
-  if (!back) {
-    for (const x of profile ? [a + 3] : flat ? [a - 4, a + 3] : [a, a + 6]) {
-      R(x - 2, b - 8, 5, 5, edge);
-      R(x - 1, b - 8, 3, 4, lens);
-      R(x - 1, b - 8, 3, 2, sky);
-      d(x - 1, b - 8, chalk);
-      d(x + 1, b - 5, teal);
-      R(x - 2, b - 4, 4, 1, belt);
-    }
-  } else {
-    R(a - 5, b - 4, 10, 2, leather);
-    R(a - 4, b - 4, 8, 1, belt);
-    R(a - 2, b - 5, 4, 3, edge);
-    R(a - 1, b - 4, 2, 1, tab);
-  }
+  drawHead(g, dir, blink, mir, n, a, b);
   const dst = art(CW, CH, footX, footY);
-  for (let j = -52; j < 6; j++)
-    for (let i = -26; i <= 26; i++) {
+  for (let j = -footY; j < CH - footY; j++)
+    for (let i = -footX; i < CW - footX; i++) {
       let c = g.get(i, j);
       if (!c) continue;
       const x = mir ? -i : i;
-      const rim = !g.get(i - (mir ? -1 : 1), j) && !g.get(i, j - 1) && j < -15;
+      const rim = j >= -32 && j < -15 && !g.get(i - (mir ? -1 : 1), j) && !g.get(i, j - 1);
       if (n) c = mix(c, "102345", j < -18 ? 0.13 : 0.24);
-      if (rim) c = mix(c, n ? "73d9dd" : "ffd065", j < -36 ? 0.62 : 0.39);
+      if (rim) c = mix(c, n ? "73d9dd" : "ffd065", 0.39);
       dst.set(x, j, c);
     }
   return dst;

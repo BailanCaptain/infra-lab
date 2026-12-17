@@ -57,8 +57,8 @@ export function mountDirectory(shell, spine, { onSelect, onHover, topics, onExpl
       <nav id="chapterList" aria-label="八幕四十章">
         <p id="emptySearch" hidden>没有匹配的章节</p>
       </nav>
-      <nav class="topic-nav" aria-label="楼下专题">
-        <div class="directory-meta"><strong>楼下探索</strong><span>${topics.length} 个专题</span></div>
+      <nav class="topic-nav" aria-label="楼下实验室">
+        <div class="directory-meta"><strong>楼下实验室</strong><span>${topics.length} 台设备</span></div>
         <div class="topic-list"></div>
       </nav>
       <footer class="chapter-foot" id="mainFoot">
@@ -94,7 +94,7 @@ export function mountDirectory(shell, spine, { onSelect, onHover, topics, onExpl
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = item.name;
-    button.title = "前往" + item.place + "播放";
+    button.title = "前往" + item.place + "做实验";
     onPlayClick(button, () => onExplore(item));
     topicList.append(button);
     return button;

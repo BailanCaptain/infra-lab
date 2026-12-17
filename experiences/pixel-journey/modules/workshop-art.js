@@ -2,8 +2,9 @@ import { actorFrame } from "./campus-props.js";
 import { roomSprites } from "./workshop-sprites.js";
 import day from "../art/porcelain.webp?url";
 import night from "../art/basalt.webp?url";
-import lowerDay from "../art/under-porcelain.webp?url";
-import lowerNight from "../art/under-basalt.webp?url";
+// Even the small terminal frames should wait for the first trip downstairs.
+import lowerDay from "../art/under-porcelain.webp?url&no-inline";
+import lowerNight from "../art/under-basalt.webp?url&no-inline";
 import { createSignals } from "./workshop-signals.js";
 
 const artwork = { porcelain: [day, lowerDay], basalt: [night, lowerNight] };
