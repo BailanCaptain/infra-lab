@@ -5,7 +5,7 @@ import { createWorkshop } from "./modules/workshop-art.js";
 import { mountMarkers } from "./modules/workshop-guide.js";
 import stylesCss from "./styles.css?raw";
 import directoryCss from "./directory.css?raw";
-import { icon, mountDirectory } from "./modules/directory.js";
+import { icon, mountDirectory, onPlayClick } from "./modules/directory.js";
 import { registerSpine40 } from "./modules/spine40-data.js";
 import { registerCampusProps } from "./modules/campus-props.js";
 import { registerCampusMap } from "./modules/campus-map.js";
@@ -221,9 +221,7 @@ export function mountPixelJourney(host, options) {
     hoverAct: null,
     activeAct: 1,
     cinemaOpen: false,
-    dismissedAct: null, // 玩家在某工位手动关闭剧场后防原地重复弹出
     landed: "",
-    nearbyPromptAct: null,
     selectedStopId: null,
     experimentAlt: false,
     cinemaPaused: false,
@@ -466,9 +464,7 @@ export function mountPixelJourney(host, options) {
       btn.dataset.label = zone.shortName;
       btn.setAttribute("aria-label", btn.textContent + " " + zone.shortName);
       actSelect.add(new Option(zone.actLabel, String(actObj.act)));
-      btn.addEventListener("click", function () {
-        navigateToAct(actObj.act);
-      });
+      onPlayClick(btn, () => navigateToAct(actObj.act));
       btn.addEventListener("mouseenter", function () {
         hover(actObj.act);
       });
@@ -587,7 +583,7 @@ export function mountPixelJourney(host, options) {
       const numStr = String(st.num).padStart(2, "0");
       const shortLabel = st.shortTitle || st.title.split("：")[0];
       chip.innerHTML = '<span class="idx-pill">' + numStr + "</span><span>" + shortLabel + "</span>";
-      chip.addEventListener("click", () => selectChapter(actData.act, st));
+      onPlayClick(chip, () => selectChapter(actData.act, st));
       stopsChipListEl.appendChild(chip);
     });
 
@@ -698,7 +694,7 @@ export function mountPixelJourney(host, options) {
       saveVisitedActs();
     }
     const actData = Spine40.getActByNumber(actNum);
-    // Walking back to the same chapter resumes the original timestamp.
+    // Clicking the same chapter resumes the original timestamp.
     if (actChanged || !state.selectedStopId || (stop && stop.id !== state.selectedStopId)) {
       state.selectedStopId = stop?.id || actData.stops.find((s) => s.num === actData.phaseChapters[0][0]).id;
       state.cinemaTime = stop ? chapterTime(actData, stop) : 0;
@@ -728,7 +724,6 @@ export function mountPixelJourney(host, options) {
       revealAt = moveCamera(0, 650);
     }
     state.cinemaOpen = true;
-    state.dismissedAct = null;
     setPaused(false);
     computeIdealCamera();
     const controls = zone.controls ?? zone;
@@ -768,7 +763,7 @@ export function mountPixelJourney(host, options) {
     resizeCinema();
   }
 
-  function closeStationTheater(rememberDismiss) {
+  function closeStationTheater() {
     if (!state.cinemaOpen) return;
     state.cinemaOpen = false;
     sound.pause(state.tabHidden);
@@ -777,7 +772,6 @@ export function mountPixelJourney(host, options) {
     // moving the full room, so the two large layers never animate together.
     moveCamera(190, 530);
     state.scrubbing = false;
-    state.dismissedAct = rememberDismiss ? state.discovery?.id || state.activeAct : null;
     if (state.discovery) {
       state.cinemaTime = mainResume.time;
       state.experimentAlt = mainResume.alternate;
@@ -822,7 +816,7 @@ export function mountPixelJourney(host, options) {
     guide.menu.open = false;
     state.pendingDiscovery = null;
     state.lessonError = false;
-    if (state.discovery) closeStationTheater(false);
+    if (state.discovery) closeStationTheater();
     wake();
 
     var dist = Math.hypot(zone.watchX - state.hero.x, zone.watchY - state.hero.y);
@@ -835,8 +829,7 @@ export function mountPixelJourney(host, options) {
     }
 
     // 展示沿走廊与楼梯前往目标工位的过程。
-    closeStationTheater(false);
-    state.dismissedAct = null;
+    closeStationTheater();
     state.pendingActArrival = actNum;
     state.pendingStop = stop;
     syncHeaderAndNav();
@@ -863,7 +856,7 @@ export function mountPixelJourney(host, options) {
 
   function visitDiscovery(item) {
     if (state.discovery === item || state.pendingDiscovery === item) return;
-    closeStationTheater(true);
+    closeStationTheater();
     // Keep the chosen chapter even if the visitor turns off before reaching it.
     state.pendingActArrival = null;
     state.pendingStop = null;
@@ -898,8 +891,8 @@ export function mountPixelJourney(host, options) {
     navigateToAct(next);
   }
 
-  dockPrevBtn.addEventListener("click", goPrevAct);
-  dockNextBtn.addEventListener("click", goNextAct);
+  onPlayClick(dockPrevBtn, goPrevAct);
+  onPlayClick(dockNextBtn, goNextAct);
 
   var filmViewport = skyCanvas.parentElement;
   function centerFilm() {
@@ -931,13 +924,8 @@ export function mountPixelJourney(host, options) {
     resizeCinema();
   });
 
-  cinemaCloseBtn.addEventListener("click", function () {
-    closeStationTheater(true);
-  });
-
-  cinemaPauseBtn.addEventListener("click", function () {
-    setPaused(!state.cinemaPaused);
-  });
+  cinemaCloseBtn.addEventListener("click", closeStationTheater);
+  onPlayClick(cinemaPauseBtn, () => setPaused(!state.cinemaPaused));
 
   chaptersBtn.addEventListener("click", function () {
     setChapters(chapters.hidden);
@@ -1035,7 +1023,7 @@ export function mountPixelJourney(host, options) {
 
   function visitPoint(pt, mini = false) {
     if (state.cinemaOpen) {
-      closeStationTheater(true);
+      closeStationTheater();
       return;
     }
     const inside = workshop.lowerVisible;
@@ -1086,16 +1074,19 @@ export function mountPixelJourney(host, options) {
       return;
     if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA")) return;
     var k = e.key;
-    if (shadow.activeElement === actSelect && k !== "Escape") return;
+    if (shadow.activeElement === actSelect && k !== "Escape") {
+      // A native select otherwise changes the playing film on arrows or type-ahead.
+      if (k !== "Tab") e.preventDefault();
+      return;
+    }
     if (k === "/") {
       e.preventDefault();
       directory.focusSearch();
       return;
     }
-    if (k === " " && shadow.activeElement?.tagName === "BUTTON") return;
     if (state.cinemaOpen && (k.startsWith("Arrow") || /^[wasd]$/i.test(k))) {
       if (k.startsWith("Arrow") && (shadow.activeElement === filmViewport || !chapters.hidden)) return;
-      closeStationTheater(true);
+      closeStationTheater();
     }
     if (k === "w" || k === "W" || k === "ArrowUp") {
       state.keys.up = true;
@@ -1117,27 +1108,15 @@ export function mountPixelJourney(host, options) {
       state.waypoints = [];
       cancelArrival();
       e.preventDefault();
-    } else if (k >= "1" && k <= "8") {
-      navigateToAct(Number(k));
     } else if (k === "Escape") {
       if (!chapters.hidden) setChapters(false);
       else if (guide.menu.open) guide.menu.open = false;
       else if (minimapCanvas.parentElement.open) minimapCanvas.parentElement.open = false;
-      else if (state.cinemaOpen) closeStationTheater(true);
+      else if (state.cinemaOpen) closeStationTheater();
       else if (state.waypoints.length || state.pendingDiscovery) {
-        state.dismissedAct = state.pendingDiscovery?.id ?? null;
         state.waypoints = [];
         cancelArrival();
       }
-    } else if (k === "e" || k === "E") {
-      if (state.nearbyNote && !state.cinemaOpen && !state.waypoints.length) {
-        visitDiscovery(state.nearbyNote);
-      } else if (state.nearbyPromptAct && !state.cinemaOpen && state.waypoints.length === 0) {
-        openStationTheater(state.nearbyPromptAct);
-      }
-    } else if (k === " " && state.cinemaOpen) {
-      setPaused(!state.cinemaPaused);
-      e.preventDefault();
     }
   });
 
@@ -1324,26 +1303,17 @@ export function mountPixelJourney(host, options) {
       state.inside = inside;
       miniDirty = true;
     }
-    const near = CampusMap.getNearestZone(hero.x, hero.y, hero.floor);
-    const range = (item) => Math.hypot(hero.x - item.watchX, hero.y - item.watchY);
-    const nook = inside && CampusMap.DISCOVERIES.find((spot) => range(spot) < 46);
-    const place = nook ? nook.place : inside ? "一层 · 楼下探索" : near ? near.place : "西侧楼梯";
+    const place = inside
+      ? CampusMap.DISCOVERIES.find((spot) => Math.hypot(hero.x - spot.watchX, hero.y - spot.watchY) < 46)
+          ?.place ?? "一层 · 楼下探索"
+      : CampusMap.getNearestZone(hero.x, hero.y, hero.floor)?.place ?? "西侧楼梯";
     if (floorName.textContent !== place) floorName.textContent = place;
-    state.nearbyNote = nook;
-    state.nearbyPromptAct = null;
     if (state.cinemaOpen || state.waypoints.length || state.pendingDiscovery) return;
-    const target = nook || (!inside && near && range(near) < 45 && near);
-    const key = target && (target.id || target.act);
-    if (state.dismissedAct !== key) state.dismissedAct = null;
-    if (target) {
-      state.nearbyPromptAct = target.act || null;
-      const name = target.name || target.actLabel + " · " + target.shortName;
-      if (state.lessonError && nook) updateStrollPrompt("推演载入失败，按 E 重试");
-      else updateStrollPrompt(name + (state.dismissedAct === key ? "　按 E 继续播放" : "　按 E 播放"));
-    } else if (CampusMap.atFoot(hero)) updateStrollPrompt("W 穿过楼梯下方　A 上楼");
+    if (state.lessonError) updateStrollPrompt("推演载入失败，点击专题重试");
+    else if (CampusMap.atFoot(hero)) updateStrollPrompt("W 穿过楼梯下方　A 上楼");
     else if (hero.floor === "stairs") updateStrollPrompt("S 下楼　W 上楼");
     else if (hero.floor === "upper") updateStrollPrompt("点击工位播放　按住 S 下楼");
-    else updateStrollPrompt("点击工位播放，或走近后按 E");
+    else updateStrollPrompt(inside ? "点击设备播放" : "点击工位播放");
   }
 
   function moveCamera(delay, duration) {
@@ -1473,7 +1443,7 @@ export function mountPixelJourney(host, options) {
   }
 
   // ==========================================================================
-  // 启动初始化（首屏 100% 干净全屏展示工坊，等玩家走近工位或点击再展开推演）
+  // 首屏只展示工坊，点击选择工位或内容后再展开推演。
   // ==========================================================================
   initNavButtonsOnce();
   syncHeaderAndNav();

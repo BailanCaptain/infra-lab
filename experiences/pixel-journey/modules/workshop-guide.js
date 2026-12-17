@@ -1,7 +1,7 @@
-import { icon } from "./directory.js";
+import { icon, onPlayClick } from "./directory.js";
 
-// Screen-space labels stay legible at either zoom. Markers, keyboard navigation
-// and physical proximity all refer to the same station in the floor plan.
+// Screen-space labels stay legible at either zoom and share click targets
+// with the equipment on the floor plan.
 export function mountMarkers(shell, map, { visit, explore, leave, hover }) {
   const viewport = shell.querySelector("#stageViewport");
   const menu = shell.querySelector(".explore");
@@ -21,7 +21,7 @@ export function mountMarkers(shell, map, { visit, explore, leave, hover }) {
       item.place.split(" · ")[1] +
       "</span>" +
       icon("right");
-    btn.addEventListener("click", () => explore(item));
+    onPlayClick(btn, () => explore(item));
     list.append(btn);
   }
   const up = document.createElement("button");
@@ -42,30 +42,33 @@ export function mountMarkers(shell, map, { visit, explore, leave, hover }) {
     if (!menu.contains(event.target)) menu.open = false;
   });
 
-  function pin(label, className, click) {
+  function pin(label, className = "") {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "station-pin " + className;
     btn.setAttribute("aria-label", label);
-    btn.addEventListener("click", click);
     markers.append(btn);
     return btn;
   }
   const stops = map.ZONES.map((z) => {
-    const btn = pin("走到" + z.actLabel + "，" + z.shortName, "", () => visit(z.act));
+    const btn = pin("走到" + z.actLabel + "，" + z.shortName);
+    onPlayClick(btn, () => visit(z.act));
     btn.innerHTML = "<b>" + String(z.act).padStart(2, "0") + "</b><span>" + z.shortName + "</span>";
     btn.addEventListener("mouseenter", () => hover(z.act));
     btn.addEventListener("mouseleave", () => hover(null));
     return { btn, z };
   });
   for (const item of map.DISCOVERIES) {
-    const btn = pin("走到" + item.place, "nook", () => explore(item));
+    const btn = pin("走到" + item.place, "nook");
+    onPlayClick(btn, () => explore(item));
     btn.innerHTML = icon(item.id) + item.name;
     stops.push({ btn, z: item });
   }
-  const portal = pin("从楼梯口进入楼下探索", "nook portal", () => explore(map.DISCOVERIES[0]));
+  const portal = pin("从楼梯口进入楼下探索", "nook portal");
+  onPlayClick(portal, () => explore(map.DISCOVERIES[0]));
   portal.innerHTML = "↓ 楼下探索";
-  const stairs = pin("沿楼梯返回二层", "nook portal", leave);
+  const stairs = pin("沿楼梯返回二层", "nook portal");
+  stairs.addEventListener("click", leave);
   stairs.innerHTML = icon("layers") + "上楼";
   let lastPose = "";
   let lastActive = "";

@@ -23,6 +23,17 @@ export function icon(name) {
   return `<svg class="icon ${name}" viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
 }
 
+// Focus returns to the last station after closing the player. Do not let a
+// native button turn Enter or Space into another playback request.
+function preventKeyClick(event) {
+  if (event.key === "Enter" || event.key === " ") event.preventDefault();
+}
+
+export function onPlayClick(button, play) {
+  button.addEventListener("keydown", preventKeyClick);
+  button.addEventListener("click", play);
+}
+
 const padded = n => String(n).padStart(2, "0");
 
 export function mountDirectory(shell, spine, { onSelect, onHover, topics, onExplore }) {
@@ -84,7 +95,7 @@ export function mountDirectory(shell, spine, { onSelect, onHover, topics, onExpl
     button.type = "button";
     button.textContent = item.name;
     button.title = "前往" + item.place + "播放";
-    button.addEventListener("click", () => onExplore(item));
+    onPlayClick(button, () => onExplore(item));
     topicList.append(button);
     return button;
   });
@@ -111,10 +122,7 @@ export function mountDirectory(shell, spine, { onSelect, onHover, topics, onExpl
       row.innerHTML = `<small>第 ${padded(stop.num)} 章</small><span></span>`;
       const name = stop.shortTitle || stop.title.split("：")[0];
       row.querySelector("span").textContent = name;
-      row.addEventListener("click", () => {
-        if (input.getRootNode().activeElement === input) row.focus({preventScroll: true});
-        onSelect(act, stop);
-      });
+      onPlayClick(row, () => onSelect(act, stop));
       body.append(row);
       const keywords = [name, stop.title, stop.id].join(" ").toLowerCase();
       return {stop, row, keywords};
@@ -224,7 +232,7 @@ export function mountDirectory(shell, spine, { onSelect, onHover, topics, onExpl
   }
 
   fold.addEventListener("click", () => toggle(false));
-  resume.addEventListener("click", () => selectedRow.click());
+  onPlayClick(resume, () => selectedRow.click());
   open.addEventListener("click", () => toggle(true));
   input.addEventListener("input", () => {
     refresh();
@@ -240,9 +248,6 @@ export function mountDirectory(shell, spine, { onSelect, onHover, topics, onExpl
       refresh();
       input.blur();
       revealCurrent();
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      list.querySelector(".chapter-group:not([hidden]) .chapter-row:not([hidden])")?.click();
     }
   });
   refresh();

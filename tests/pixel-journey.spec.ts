@@ -1,5 +1,32 @@
 import { expect, test } from "@playwright/test";
 
+test("工位只通过点击开播和继续，键盘不能重新触发上一次选择", async ({ page }) => {
+  await page.setViewportSize({ width: 2560, height: 1271 });
+  await page.goto("/#/journey");
+  const host = page.getByTestId("pixel-journey-host");
+  const screen = host.locator("#stationTheaterDock");
+  const pause = host.locator("#cinemaPauseBtn");
+  const station = host.getByRole("button", { name: /走到第一幕/ });
+  await station.click();
+  await expect(screen).toHaveAttribute("aria-hidden", "false");
+  await page.keyboard.press("Escape");
+  await expect(station).toBeVisible();
+  for (const key of ["e", "Shift+E", "1", "Enter", "Space"]) {
+    await station.press(key);
+    expect(await screen.getAttribute("aria-hidden"), key).toBe("true");
+  }
+  await expect(host.locator("#strollPromptText")).toContainText("点击工位播放");
+  await station.click();
+  await expect(screen).toHaveAttribute("aria-hidden", "false");
+  await pause.click();
+  for (const key of ["e", "Space", "Enter"]) {
+    await pause.press(key);
+    expect(await pause.getAttribute("aria-label"), key).toBe("播放");
+  }
+  await pause.click();
+  await expect(pause).toHaveAttribute("aria-label", "暂停");
+});
+
 test("2K 桌面退出推演时镜头连续拉远，工坊保持同一张像素画布", async ({ page }) => {
   // A 2560 × 1440 desktop with the browser's tabs, bookmarks and taskbar visible.
   await page.setViewportSize({ width: 2560, height: 1271 });
@@ -243,6 +270,8 @@ test("漫步到工位后在设备屏幕推演，缩放和调整窗口保留字�
   await expect(host.locator("#progressPill")).toContainText("2 / 8");
   await host.locator("#viewModeBtn").click();
   await page.keyboard.press("2");
+  await expect(host.locator("#stationTheaterDock")).toHaveAttribute("aria-hidden", "true");
+  await host.locator("#actNavRail button").nth(1).click();
   await expect(monitor).toHaveCSS("opacity", "1");
   await page.keyboard.press("a");
   await expect(film).toBeHidden();
@@ -285,6 +314,9 @@ test("目录可检索 40 章，选章、寻路、播放步骤和正文双向联�
   await search.fill("AI Core");
   await expect(host.locator(".chapter-row:visible")).toHaveCount(1);
   await search.press("Enter");
+  await expect(search).toHaveValue("AI Core");
+  await expect(current).toContainText("第 01 章");
+  await host.locator(".chapter-row:visible").click();
   await expect(phase).toHaveText("双缓冲", { timeout: 35000 });
   await host.locator("#cinemaPauseBtn").click();
   await expect(current).toContainText("第 28 章");
@@ -446,6 +478,9 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
   await expect(screen).toHaveAttribute("aria-hidden", "true");
   await expect(host.getByRole("button", { name: /走到第一幕/ })).toBeHidden();
   await page.keyboard.press("e");
+  await expect(host.locator(".topic-list [aria-current]")).toHaveCount(0);
+  await expect(screen).toHaveAttribute("aria-hidden", "true");
+  await host.getByRole("button", { name: /走到.*请求终端/ }).click();
   await expect(screen).toHaveAttribute("aria-hidden", "false");
   await expect(select).toHaveValue("request");
   await page.keyboard.press("Escape");
@@ -499,7 +534,7 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
   await expect(host.locator("#progressPill")).toContainText("1 / 8");
   await host.locator(".chapter-row").nth(2).click();
   await expect(host.locator("#stationTheaterDock")).toHaveAttribute("aria-hidden", "false");
-  await host.locator("#cinemaPauseBtn").press("Space");
+  await host.locator("#cinemaPauseBtn").click();
   await expect(phase).toHaveText("查表");
   await expect(chapter).toHaveText("03 / 40");
   await expect(time).toHaveText(pos!);
@@ -507,7 +542,7 @@ test("四台楼下设备在原屏播放并按需加载，往返保留主线章�
   expect(errors).toEqual([]);
 });
 
-test("连续下楼拐角没有穿模，能用键盘从梯脚走到终端，按 E 才播放", async ({ page }) => {
+test("连续下楼拐角没有穿模，键盘走到终端后仅点击设备才播放", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/#/journey");
   const host = page.getByTestId("pixel-journey-host");
@@ -546,11 +581,15 @@ test("连续下楼拐角没有穿模，能用键盘从梯脚走到终端，按 E
   await sound.click();
   await expect(sound).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.down("w");
-  await expect(prompt).toContainText("推理基础");
+  await expect(host.locator("#floorName")).toContainText("请求终端");
   await page.keyboard.up("w");
-  await expect(prompt).toContainText("按 E 播放");
+  await expect(prompt).toContainText("点击设备播放");
   await expect(screen).toHaveAttribute("aria-hidden", "true");
   await page.keyboard.press("e");
+  await page.keyboard.press("Shift+E");
+  await expect(host.locator(".topic-list [aria-current]")).toHaveCount(0);
+  await expect(screen).toHaveAttribute("aria-hidden", "true");
+  await host.getByRole("button", { name: /走到.*请求终端/ }).click();
   await expect(host.locator("#cinemaAct")).toHaveValue("request");
   await expect(screen).toHaveAttribute("aria-hidden", "false");
   await page.keyboard.press("Escape");
