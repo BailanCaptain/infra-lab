@@ -1,12 +1,13 @@
 import { actAt, chapterAt, chapterStep, mainStudy } from "../../content/town/course";
 import { lessonNames, lessons } from "../../content/town/lessons";
 import { shotSeconds } from "../../sim/town/demonstration";
-import type { GameId } from "../../sim/town/replay";
+import { INITIAL_PROGRESSION, sanitizeProgression, unlockUpToChapter } from "../../sim/town/progression";
 import { defaults } from "../../sim/town/samples";
 import { initial, type Tour, type TourState } from "./tour";
 
-export const progressKey = "infra-lab:water-town:v1";
+export const progressKey = "infra-lab:water-town:v2";
 const legacyKey = "infra-lab:visited-acts:v5";
+
 function read(key: string) {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "null");
@@ -14,37 +15,25 @@ function read(key: string) {
     return null;
   }
 }
+
 function ids(list: unknown, max: number): number[] {
   return Array.isArray(list)
     ? [...new Set(list.filter((n) => Number.isInteger(n) && n > 0 && n <= max))]
     : [];
 }
+
 function time(value: unknown, count: number) {
   return typeof value === "number" && Number.isFinite(value)
     ? Math.max(0, Math.min(value, shotSeconds * count))
     : 0;
 }
+
 export function restore(): TourState {
   const state = initial();
   const old = ids(read(legacyKey), 8);
   const saved = read(progressKey);
   state.seen = ids([...old, ...ids(saved?.seen, 8)], 8);
-  if (!saved) {
-    // The old Set stored the order of first visits, with no intra-act time.
-    const last = old.at(-1);
-    if (last) state.chapter = actAt(last).steps[0]!.chapters[0]!;
-    return state;
-  }
-  state.completed = ids(saved.completed, 5) as GameId[];
-  if (saved.gameStars && typeof saved.gameStars === "object") {
-    for (const id of [1, 2, 3, 4, 5] as const) {
-      const v = (saved.gameStars as Record<string, unknown>)[String(id)];
-      if (v === 1 || v === 2 || v === 3) {
-        state.gameStars[id] = v;
-        if (!state.completed.includes(id)) state.completed.push(id);
-      }
-    }
-  }
+  if (!saved) return state;
   if (Number.isInteger(saved.chapter) && saved.chapter > 0 && saved.chapter <= 40) {
     state.chapter = saved.chapter;
     const act = actAt(chapterAt(state.chapter).act);
@@ -52,6 +41,10 @@ export function restore(): TourState {
     state.main.time =
       mainStudy(state.chapter, t).chapter === state.chapter ? t : chapterStep(state.chapter) * shotSeconds;
   }
+  state.progression = saved.progression
+    ? sanitizeProgression(saved.progression)
+    : unlockUpToChapter(INITIAL_PROGRESSION, state.chapter);
+
   const inputs = structuredClone(defaults);
   for (const key of lessonNames) {
     const topic = lessons[key];
@@ -69,14 +62,14 @@ export function restore(): TourState {
   state.inputs = inputs;
   return state;
 }
+
 export function remember(tour: Tour) {
-  // Never persist the playback flag, cursor, worker payload or transient panels.
+  // Never persist the playback flag, cursor, or transient panels.
   const save = () => {
-    const { seen, completed, gameStars, main, chapter, courses, inputs } = tour.get();
+    const { seen, progression, main, chapter, courses, inputs } = tour.get();
     const data = {
       seen,
-      completed,
-      gameStars,
+      progression,
       main: main.time,
       chapter,
       inputs,
@@ -93,8 +86,7 @@ export function remember(tour: Tour) {
     const s = tour.get();
     if (
       s.seen !== last.seen ||
-      s.completed !== last.completed ||
-      s.gameStars !== last.gameStars ||
+      s.progression !== last.progression ||
       s.inputs !== last.inputs ||
       s.chapter !== last.chapter ||
       s.paused !== last.paused ||

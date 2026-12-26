@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { atTime } from "../../content/town/course";
 import { experiment, lessons } from "../../content/town/lessons";
 import { concurrencyAt, defaults, WINDOW_MS } from "../../sim/town/samples";
-import type { Guided } from "./Projection";
+import type { Guided } from "./tour";
 
 type Sample = ReturnType<typeof experiment>;
 function value(n: number) {

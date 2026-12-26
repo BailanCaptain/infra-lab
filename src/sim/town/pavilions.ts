@@ -32,17 +32,6 @@ export interface GuildPavilionNode {
   bounds: Bounds;
 }
 
-export interface ArcadeSluiceNode {
-  id: string;
-  levelId: 1 | 2 | 3 | 4 | 5;
-  act: ActId;
-  chapter: number;
-  x: number;
-  z: number;
-  landing: Point;
-  bounds: Bounds;
-}
-
 export interface VillageCorridor {
   id: string;
   act: ActId;
@@ -154,39 +143,6 @@ export function nearestPavilion(x: number, z: number, maxRadiusMetres = 2.9): Gu
   }
   return best;
 }
-
-function makeArcadeSluice(
-  id: string,
-  levelId: 1 | 2 | 3 | 4 | 5,
-  act: ActId,
-  chapter: number,
-  x: number,
-  z: number,
-  lx: number,
-  lz: number,
-): ArcadeSluiceNode {
-  return {
-    id,
-    levelId,
-    act,
-    chapter,
-    x,
-    z,
-    landing: point(lx, lz),
-    bounds: footprint(x, z, 1.38, 0.92),
-  };
-}
-
-/**
- * 5 diegetic arcade sluice lever consoles anchored beside the 5 real-time challenge stages.
- */
-export const ARCADE_SLUICES: readonly ArcadeSluiceNode[] = [
-  makeArcadeSluice("AS1", 2, 5, 20, 4.0, -5.0, 4.0, -3.55),
-  makeArcadeSluice("AS2", 1, 5, 18, 13.0, -3.0, 13.0, -3.95),
-  makeArcadeSluice("AS3", 3, 5, 21, 0.0, 9.5, -1.2, 9.5),
-  makeArcadeSluice("AS4", 4, 7, 35, 28.0, 16.5, 28.0, 17.9),
-  makeArcadeSluice("AS5", 5, 8, 38, 3.0, 31.0, 3.0, 29.6),
-];
 
 /**
  * Grass-jointed bluestone walkways, cedar boardwalks, copper paver lanes, and harbor cobbles

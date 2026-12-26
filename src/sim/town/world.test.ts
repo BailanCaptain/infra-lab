@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, community, patrol, posts } from "./community";
+import { advance, community, patrol, posts, preparePatrol } from "./community";
 import { clearSegment, move, prepareRoutes, route, slide, walker } from "./navigation";
 import { beds } from "./trails";
 import {
@@ -443,6 +443,7 @@ describe("西岸步道", () => {
       before = structuredClone(state);
     advance(w, state, 0.1, 0, 0, true);
     expect(state).toEqual(before);
+    preparePatrol(w);
     const ids = new Set<number>();
     let reachedPool = false;
     const directions = new Set<string>();

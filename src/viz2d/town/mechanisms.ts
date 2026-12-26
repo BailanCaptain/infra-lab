@@ -144,26 +144,11 @@ export const outlet = -0.68;
 export const inlet = -4.98;
 const mooring = 0.19;
 const upstream = -5.91;
-// Count input and fed-back tokens. Both vessels pause at their moorings
-// once done, so the end of the clip is inspectable after either completes.
-function release(p: number) {
-  return upstream + (mooring - upstream) * p;
-}
 export function boat(lane: number, slot: number, t: number, s?: Study) {
   const cargo = 1 + ((slot + lane * 2) % 3);
   const berth = (z: number, id: string) => ({ z, cargo, phase: 1, id, present: true });
   const empty = { z: upstream, cargo, phase: 0, id: "", present: false };
-  const game = s?.game;
-  const step = game?.tick.iteration;
-  if (game && step) {
-    if (slot !== 0) return empty;
-    const job = step.jobs[lane]!;
-    if (job.phase === "pending") return empty;
-    const p = fraction((game.now - step.start) / (game.tick.end - step.start));
-    const z = release((job.computed + p * job.rows) / job.work);
-    return berth(z, lane ? "B" : "A");
-  }
-  if (s?.act === 5 && s.phase === 2 && !game) {
+  if (s?.act === 5 && s.phase === 2) {
     const p = s.progress;
     if (lane === 0) {
       if (slot === 0) {
@@ -186,7 +171,7 @@ export function boat(lane: number, slot: number, t: number, s?: Study) {
 export function lockClock(t: number, s?: Study) {
   const step = s && iterationTime(s);
   if (step !== undefined) return { tick: Math.floor(step), swing: 0.34 * Math.cos(Math.PI * step) };
-  if (s?.act === 5 && s.phase === 2 && !s.game)
+  if (s?.act === 5 && s.phase === 2)
     return {
       tick: 2 + Number(s.progress >= turnover.exit) + Number(s.progress >= turnover.admit),
       swing: 0.34 * Math.cos((Math.PI * (s.progress - turnover.exit)) / (turnover.admit - turnover.exit)),
@@ -207,7 +192,7 @@ export function pins(study?: Study) {
   const m = intervalMeter(study);
   if (!m) return;
   const pitch = comb.width / m.levels.length;
-  const perMs = study?.game ? 0.0148 : 0.0103;
+  const perMs = 0.0103;
   return m.levels.map(
     (ms, i) =>
       ({
@@ -249,15 +234,8 @@ export const outlets = [
   ...sockets.map((v, i) => ({ ...v, id: blockAt[i]!, tip: v.y + 0.215 })),
   ...sideSockets.map((v, i) => ({ ...v, id: 16 + i, gold: i === 1, tip: 0.687 + 0.1535 })),
 ];
-const outletIndex = outlets.map((_, id) => outlets.findIndex((p) => p.id === id));
-export function connectedSocket(row: number, live: Uint8Array, study?: Study) {
-  const tick = study?.game?.tick;
-  let slot = addresses[row]!;
-  if (study?.game?.id === 2) {
-    const id = tick?.tables?.find((t) => t.owner === (row < 2 ? "A" : "B"))?.pages[8 - (row % 2)];
-    if (id === undefined) return;
-    slot = outletIndex[id]!;
-  }
+export function connectedSocket(row: number, live: Uint8Array, _study?: Study) {
+  const slot = addresses[row]!;
   if (slot < sockets.length && !live[slot]) return;
   return outlets[slot];
 }
@@ -265,18 +243,6 @@ export const gateX = [15.37, 16.86, 18.35] as const;
 export const signals = [0x68ffed, 0xffcc69, 0xff9469] as const;
 export const gateZ = 12.54;
 export function gateLift(i: number, t: number, study?: Study) {
-  if (study?.game) {
-    const { running, waiting, evicted, rows } = study.game.tick;
-    return i === 0
-      ? Math.min(0.96, 0.11 + 0.31 * (running ?? 0) + 0.25 * ((rows ?? 0) / 512))
-      : i === 1
-        ? waiting
-          ? 0.87
-          : 0.06
-        : evicted
-          ? 0.93
-          : 0.05;
-  }
   if (study?.act === 5 && study.phase === 2) {
     const u = Math.max(0, Math.min(1, (study.progress - turnover.exit) / (turnover.admit - turnover.exit)));
     // B's release frees the berth. Admit D only when all budgets permit it.

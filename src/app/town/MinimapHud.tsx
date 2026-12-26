@@ -3,12 +3,10 @@ import { useEffect, useMemo, useRef } from "react";
 import {
   COURTYARD_PINS,
   districtMeta,
-  GAME_ARENA_PINS,
   GUILD_PAVILION_PINS,
   WAYPOINT_PINS,
 } from "../../content/town/atlasMap";
 import { districtAt, type HeroTelemetry, type WaypointTarget } from "../../sim/town/districts";
-import type { GameId } from "../../sim/town/replay";
 import { east, type Point, south, type World } from "../../sim/town/world";
 import type { View } from "../../viz2d/town/camera";
 import { createMinimapRadar, type MinimapPoi, radarPixelToWorld } from "../../viz2d/town/minimap";
@@ -21,7 +19,6 @@ export interface MinimapHudProps {
   activeChapter?: number;
   heroPath?: readonly Point[];
   visitedActs: readonly number[];
-  completedGames: readonly GameId[];
   waypoint: WaypointTarget | null;
   onOpenWorldMap: (focusSearch?: boolean) => void;
   onSetWaypoint: (target: WaypointTarget | null) => void;
@@ -62,14 +59,6 @@ export function MinimapHud({
     }
     for (const p of WAYPOINT_PINS) {
       items.push({ id: p.id, kind: "pier", x: p.node.x, z: p.node.z });
-    }
-    for (const g of GAME_ARENA_PINS) {
-      items.push({
-        id: `game-${g.gameId}`,
-        kind: "game",
-        x: east(g.worldPoint),
-        z: south(g.worldPoint),
-      });
     }
     for (const guild of GUILD_PAVILION_PINS) {
       items.push({

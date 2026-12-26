@@ -168,12 +168,7 @@ export function launch(d: Device, id: Vessel) {
   const tail = k.pivot(stern[0], 0.016, stern[1], root);
   tail.rotation.y = -stern[2];
   k.add(k.plane, sternFoam(k), 0xffffff, -0.5, 0, 0, 1, stern[4], 1, -Math.PI / 2, 0, 0, tail);
-  d.animate((p, s, f) => {
-    if (id === "ferry" && f.arcadeState?.levelId === 4) {
-      root.scale.setScalar(0.0001);
-      tail.scale.x = 0.0001;
-      return;
-    }
+  d.animate((p, s) => {
     const ship = passage(id, s, p);
     root.position.set(plot.x + ship.x, plot.y, plot.z + ship.z);
     root.scale.setScalar(ship.visible ? 1 : 0.0001);

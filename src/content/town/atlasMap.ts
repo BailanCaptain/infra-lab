@@ -1,23 +1,19 @@
 import { type ActId, districtAt, type WaypointTarget } from "../../sim/town/districts";
 import { pavilionForAct } from "../../sim/town/pavilions";
-import type { GameId } from "../../sim/town/replay";
 import { type CompassDir, SIGNPOSTS, signpostById } from "../../sim/town/signposts";
 import { WAYPOINTS, type WaypointId, type WaypointNode } from "../../sim/town/waypoints";
 import { destinations, east, type Point, parkLandings, point, south } from "../../sim/town/world";
 import type { RegistryEntry } from "../wiki/schema";
-import { ARCADE_LEVELS } from "./arcadeLevels";
 import { catalogue, matches, type Site, sites } from "./catalogue";
 import { actAt, chapterAt } from "./course";
 import { actNames, courtName } from "./courts";
+import worldMapUrl from "./world-map-v2.webp";
 
 export const WORLD_MAP_WIDTH = 1344;
 export const WORLD_MAP_HEIGHT = 756;
 
 export function worldMapAssetUrl(): string {
-  const meta = import.meta as ImportMeta & { env?: { BASE_URL?: string } };
-  const base = meta.env?.BASE_URL ?? "/";
-  const normalized = base.endsWith("/") ? base : `${base}/`;
-  return `${normalized}assets/town/world-map-v2.webp`;
+  return worldMapUrl;
 }
 
 export interface DistrictAtlasEntry {
@@ -279,18 +275,12 @@ export interface CourtyardPin {
   worldPoint: Point;
   x: number;
   z: number;
-  gameId?: GameId;
 }
-
-const GAME_BY_CHAPTER = new Map<number, GameId>(
-  ARCADE_LEVELS.map((lvl) => [lvl.primaryCourt, lvl.id as GameId]),
-);
 
 export const COURTYARD_PINS: readonly CourtyardPin[] = Array.from({ length: 40 }, (_, i) => {
   const n = i + 1;
   const ch = chapterAt(n);
   const wp = parkLandings[n]!;
-  const gameId = GAME_BY_CHAPTER.get(n);
   return {
     chapter: n,
     act: ch.act as ActId,
@@ -302,7 +292,6 @@ export const COURTYARD_PINS: readonly CourtyardPin[] = Array.from({ length: 40 }
     worldPoint: wp,
     x: east(wp),
     z: south(wp),
-    ...(gameId !== undefined ? { gameId } : {}),
   };
 });
 
@@ -346,28 +335,6 @@ export const FERRY_SVG_PATHS: readonly { id: string; d: string }[] = [
   { id: "W7-W8", d: "M 812 691 Q 942 680 1045 576" },
   { id: "W8-W8b", d: "M 1045 576 Q 1040 620 1024 646" },
 ];
-
-export interface GameArenaPin {
-  gameId: GameId;
-  title: string;
-  tag: string;
-  goal: string;
-  chapter: number;
-  act: ActId;
-  uv: readonly [number, number];
-  worldPoint: Point;
-}
-
-export const GAME_ARENA_PINS: readonly GameArenaPin[] = ARCADE_LEVELS.map((lvl) => ({
-  gameId: lvl.id as GameId,
-  title: lvl.title,
-  tag: lvl.code,
-  goal: lvl.subtitle,
-  chapter: lvl.primaryCourt,
-  act: chapterAt(lvl.primaryCourt).act as ActId,
-  uv: COURT_UVS[lvl.primaryCourt]!,
-  worldPoint: parkLandings[lvl.primaryCourt]!,
-}));
 
 export interface GuildPavilionPin {
   id: string;
@@ -509,7 +476,7 @@ export function signpostArmsWithLabels(signpostId: string): LocalizedSignpostArm
   });
 }
 
-export type AtlasFilter = "all" | "courts" | "piers" | "games" | "guilds";
+export type AtlasFilter = "all" | "courts" | "piers" | "guilds";
 
 export interface AtlasSearchHit {
   id: string;
@@ -520,7 +487,6 @@ export interface AtlasSearchHit {
   uv: readonly [number, number];
   target: WaypointTarget;
   chapter?: number;
-  gameId?: GameId;
   siteId?: string;
 }
 
@@ -576,32 +542,6 @@ export function searchAtlasNodes(
             act: w.act,
             label: w.name,
             point: w.node.landing,
-          },
-        });
-      }
-    }
-  }
-
-  if (filter === "all" || filter === "games") {
-    for (const g of GAME_ARENA_PINS) {
-      const tokens = `game ${g.gameId} ${g.title} ${g.tag} ${g.goal} 闯关 挑战`.toLowerCase();
-      if (!q || matches(q, tokens)) {
-        hits.push({
-          id: `game-${g.gameId}`,
-          kind: "game",
-          act: g.act,
-          title: `关卡 ${g.gameId} · ${g.title}`,
-          subtitle: g.goal,
-          uv: g.uv,
-          chapter: g.chapter,
-          gameId: g.gameId,
-          target: {
-            kind: "game",
-            id: `game-${g.gameId}`,
-            act: g.act,
-            chapter: g.chapter,
-            label: g.title,
-            point: g.worldPoint,
           },
         });
       }

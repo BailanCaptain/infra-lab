@@ -1,5 +1,5 @@
 import * as T from "three";
-import { ARCADE_SLUICES, GUILD_PAVILIONS } from "../../sim/town/pavilions";
+import { GUILD_PAVILIONS } from "../../sim/town/pavilions";
 import { STORYBOOK_LANDMARKS } from "../../sim/town/storybookWorld";
 import { onTrail } from "../../sim/town/trails";
 import { grove, meadowHeight, seeded } from "../../sim/town/world";
@@ -15,7 +15,6 @@ const BUILDING_CLEARANCES = [
     }),
   ),
   ...GUILD_PAVILIONS.map((p) => ({ x: p.x, z: p.z, w: 3.6, d: 2.9 })),
-  ...ARCADE_SLUICES.map((s) => ({ x: s.x, z: s.z, w: 1.6, d: 1.2 })),
 ];
 
 export function blocksBuildingFront(x: number, z: number): boolean {

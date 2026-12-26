@@ -97,18 +97,18 @@ export function workshopArt(k: Kit, sheet: HTMLImageElement) {
       const mark = k.pivot(x, y, z);
       place(icon, 0, 0, 0, 1, mark, "icon");
       const roleH = workshops.frames[role].height;
-      k.motion.push(({ state, focus, study, reduced, hostChapter }) => {
+      k.motion.push(({ state, study, reduced, hostChapter }) => {
         // Integer-pixel-stepped ~2.5 Hz 16-bit breathing idle micro-motion.
         const breath = reduced ? 0 : Math.round(0.5 + 0.5 * Math.sin(state.time * 2.5 * Math.PI + n * 1.3));
         body.scale.set(1, 1 + (breath * 1.1) / (roleH * CHAR_TEXELS_PER_METRE), 1);
 
-        if (study && !study.game) {
+        if (study) {
           mark.scale.setScalar(0.0001);
           return;
         }
         const hero = state.residents[0]!;
         const dist = Math.hypot(east(hero) - x, south(hero) - z);
-        const showBubble = dist < 2.8 || hostChapter === n || (focus && study?.chapter === n);
+        const showBubble = dist < 2.8 || hostChapter === n;
         if (!showBubble) {
           mark.scale.setScalar(0.0001);
           return;
@@ -117,10 +117,7 @@ export function workshopArt(k: Kit, sheet: HTMLImageElement) {
         mark.position.set(x, y + cos * d, z - sin * d);
         const badge = workshops.frames[icon];
         const space = bubbleSpace(state.residents, x, z * sin - y * cos - d, badge.width, badge.height);
-        const prox =
-          hostChapter === n || (focus && study?.chapter === n)
-            ? 1
-            : T.MathUtils.smoothstep(2.8 - dist, 0, 0.75);
+        const prox = hostChapter === n ? 1 : T.MathUtils.smoothstep(2.8 - dist, 0, 0.75);
         const scale = hostChapter === n ? 1.16 : 1.06;
         mark.scale.setScalar(Math.max(0.0001, space * scale * prox));
       });

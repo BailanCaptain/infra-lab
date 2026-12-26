@@ -17,6 +17,24 @@ export function surface(width: number, height = width) {
   return c.getContext("2d")!;
 }
 const patches = { ...surfaces.frames, ...ground.frames, ...tech.frames, ...foliage.frames };
+// Precomputed 14-step tone-curve LUTs for 1x1 and 2x2 pixelized tiles
+// (eliminates millions of per-pixel floating-point powers on first load).
+const QUANT_LUT = new Uint8Array(256);
+const QUANT_SUM4_LUT = new Uint8Array(1021);
+{
+  const clamp = new Uint8ClampedArray(1);
+  const evalQuant = (v: number) => {
+    const n = v / 255;
+    const curved = Math.max(
+      0,
+      Math.min(1, n < 0.5 ? 0.5 * (n * 2) ** 1.22 : 1 - 0.5 * ((1 - n) * 2) ** 1.08),
+    );
+    clamp[0] = Math.round(curved * 13) * (255 / 13);
+    return clamp[0]!;
+  };
+  for (let i = 0; i < 256; i++) QUANT_LUT[i] = evalQuant(i);
+  for (let s = 0; s <= 1020; s++) QUANT_SUM4_LUT[s] = evalQuant(s * 0.25);
+}
 // Quantize 3D tiled material surfaces onto a crisp 16-bit 2x2 coarse pixel grid
 // (~19 texels/m) with deepened mortar/grain contrast so rocks, stone steps and
 // cedar planks read as tactile Octopath-style pixel art rather than soft photos.
@@ -25,44 +43,66 @@ function pixelizeTile(g: CanvasRenderingContext2D) {
   const img = g.getImageData(0, 0, w, h);
   const d = img.data;
   const block = w >= 128 && h >= 128 ? 2 : 1;
-  const quant = (v: number) => {
-    // Deepen crevices slightly while keeping sunlit highlights crisp (14-step palette).
-    const n = v / 255;
-    const curved = Math.max(
-      0,
-      Math.min(1, n < 0.5 ? 0.5 * (n * 2) ** 1.22 : 1 - 0.5 * ((1 - n) * 2) ** 1.08),
-    );
-    return Math.round(curved * 13) * (255 / 13);
-  };
-  for (let by = 0; by < h; by += block) {
-    for (let bx = 0; bx < w; bx += block) {
-      let r = 0,
-        gr = 0,
-        b = 0,
-        a = 0,
-        cnt = 0;
-      for (let dy = 0; dy < block && by + dy < h; dy++) {
-        for (let dx = 0; dx < block && bx + dx < w; dx++) {
-          const i = 4 * (bx + dx + (by + dy) * w);
-          r += d[i]!;
-          gr += d[i + 1]!;
-          b += d[i + 2]!;
-          a += d[i + 3]!;
-          cnt++;
-        }
-      }
-      const qr = quant(r / cnt);
-      const qg = quant(gr / cnt);
-      const qb = quant(b / cnt);
-      const qa = Math.round(a / cnt);
-      for (let dy = 0; dy < block && by + dy < h; dy++) {
-        for (let dx = 0; dx < block && bx + dx < w; dx++) {
-          const i = 4 * (bx + dx + (by + dy) * w);
-          d[i] = qr;
-          d[i + 1] = qg;
-          d[i + 2] = qb;
-          d[i + 3] = qa;
-        }
+  if (block === 1) {
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = QUANT_LUT[d[i]!]!;
+      d[i + 1] = QUANT_LUT[d[i + 1]!]!;
+      d[i + 2] = QUANT_LUT[d[i + 2]!]!;
+    }
+    g.putImageData(img, 0, 0);
+    return;
+  }
+  const rowStride = w * 4;
+  const evenW = w & ~1;
+  const evenH = h & ~1;
+  for (let by = 0; by < evenH; by += 2) {
+    const row0 = by * rowStride;
+    const row1 = row0 + rowStride;
+    for (let bx = 0; bx < evenW; bx += 2) {
+      const i0 = row0 + bx * 4;
+      const i1 = i0 + 4;
+      const i2 = row1 + bx * 4;
+      const i3 = i2 + 4;
+      const qr = QUANT_SUM4_LUT[d[i0]! + d[i1]! + d[i2]! + d[i3]!]!;
+      const qg = QUANT_SUM4_LUT[d[i0 + 1]! + d[i1 + 1]! + d[i2 + 1]! + d[i3 + 1]!]!;
+      const qb = QUANT_SUM4_LUT[d[i0 + 2]! + d[i1 + 2]! + d[i2 + 2]! + d[i3 + 2]!]!;
+      const qa = (d[i0 + 3]! + d[i1 + 3]! + d[i2 + 3]! + d[i3 + 3]! + 2) >> 2;
+      d[i0] = d[i1] = d[i2] = d[i3] = qr;
+      d[i0 + 1] = d[i1 + 1] = d[i2 + 1] = d[i3 + 1] = qg;
+      d[i0 + 2] = d[i1 + 2] = d[i2 + 2] = d[i3 + 2] = qb;
+      d[i0 + 3] = d[i1 + 3] = d[i2 + 3] = d[i3 + 3] = qa;
+    }
+    if (evenW < w) {
+      const i0 = row0 + evenW * 4;
+      const i2 = row1 + evenW * 4;
+      const qr = QUANT_LUT[(d[i0]! + d[i2]! + 1) >> 1]!;
+      const qg = QUANT_LUT[(d[i0 + 1]! + d[i2 + 1]! + 1) >> 1]!;
+      const qb = QUANT_LUT[(d[i0 + 2]! + d[i2 + 2]! + 1) >> 1]!;
+      const qa = (d[i0 + 3]! + d[i2 + 3]! + 1) >> 1;
+      d[i0] = d[i2] = qr;
+      d[i0 + 1] = d[i2 + 1] = qg;
+      d[i0 + 2] = d[i2 + 2] = qb;
+      d[i0 + 3] = d[i2 + 3] = qa;
+    }
+  }
+  if (evenH < h) {
+    const row0 = evenH * rowStride;
+    for (let bx = 0; bx < w; bx += 2) {
+      const i0 = row0 + bx * 4;
+      if (bx + 1 < w) {
+        const i1 = i0 + 4;
+        const qr = QUANT_LUT[(d[i0]! + d[i1]! + 1) >> 1]!;
+        const qg = QUANT_LUT[(d[i0 + 1]! + d[i1 + 1]! + 1) >> 1]!;
+        const qb = QUANT_LUT[(d[i0 + 2]! + d[i1 + 2]! + 1) >> 1]!;
+        const qa = (d[i0 + 3]! + d[i1 + 3]! + 1) >> 1;
+        d[i0] = d[i1] = qr;
+        d[i0 + 1] = d[i1 + 1] = qg;
+        d[i0 + 2] = d[i1 + 2] = qb;
+        d[i0 + 3] = d[i1 + 3] = qa;
+      } else {
+        d[i0] = QUANT_LUT[d[i0]!]!;
+        d[i0 + 1] = QUANT_LUT[d[i0 + 1]!]!;
+        d[i0 + 2] = QUANT_LUT[d[i0 + 2]!]!;
       }
     }
   }

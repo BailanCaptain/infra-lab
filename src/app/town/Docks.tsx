@@ -3,7 +3,7 @@ import {
   BookOpen,
   Check,
   ChevronRight,
-  Gamepad2,
+  Lock,
   Microscope,
   Pin,
   Play,
@@ -12,24 +12,20 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
-import { ARCADE_LEVELS } from "../../content/town/arcadeLevels";
 import { signs, siteOf } from "../../content/town/catalogue";
 import { actAt, acts, atTime, chapterAt, contrast } from "../../content/town/course";
 import { actNames, courtName } from "../../content/town/courts";
 import { experiment, lessonNames, lessons } from "../../content/town/lessons";
 import { inspectReading } from "../../content/town/probes";
-import { GameList, GamePanel } from "./GamePanel";
+import {
+  isActUnlocked,
+  isChapterCompleted,
+  isChapterUnlocked,
+  TOTAL_CHAPTERS,
+} from "../../sim/town/progression";
 import { LessonPanel } from "./LessonPanel";
 import { Article, Citations, IndexButton, Library, sourceFor, Transfer } from "./Library";
-import type { Guided } from "./Projection";
-import { studies, type TourState } from "./tour";
-
-function arcadeForChapter(chapter: number) {
-  return (
-    ARCADE_LEVELS.find((lvl) => lvl.primaryCourt === chapter) ??
-    ARCADE_LEVELS.find((lvl) => lvl.linkedCourts.includes(chapter))
-  );
-}
+import { type Guided, studies, type TourState } from "./tour";
 
 export function WikiLink({ id, label }: { id: string; label: string }) {
   return (
@@ -41,12 +37,18 @@ export function WikiLink({ id, label }: { id: string; label: string }) {
 }
 function Contents({ tour, s }: Guided) {
   const [expanded, setExpanded] = useState(chapterAt(s.chapter).act);
+  const { progression } = s;
+  const unlockedCh = progression.unlockedChapter;
   return (
     <>
-      <p className="town-scope">已访 {s.seen.length} / 8 幕　·　40 章　·　31 步推演</p>
+      <p className="town-scope">
+        已点亮 {progression.completedChapters.length} / {TOTAL_CHAPTERS} 院　·　已访 {s.seen.length} / 8 幕
+      </p>
       <IndexButton tour={tour} />
-      <button type="button" className="town-link" onClick={() => tour.visit(1, true)}>
-        从第 1 章开始
+      <button type="button" className="town-link" onClick={() => tour.visit(unlockedCh, true)}>
+        {progression.freeRoam
+          ? "从第 1 章源流开始"
+          : `前往主线 #${String(unlockedCh).padStart(2, "0")} ${courtName(unlockedCh)}`}
         <ChevronRight size={14} />
       </button>
       {s.seen.length > 0 && s.mode !== "main" && (
@@ -56,41 +58,67 @@ function Contents({ tour, s }: Guided) {
         </button>
       )}
       <div className="town-list">
-        {acts.map((a) => (
-          <div key={a.act}>
-            <button
-              type="button"
-              className="town-act"
-              aria-expanded={expanded === a.act}
-              onClick={() => setExpanded(expanded === a.act ? 0 : a.act)}
-            >
-              <span>0{a.act}</span>
-              {actNames[a.act - 1]}
-              <small>{a.shortName}</small>
-              {s.seen.includes(a.act) && <Check size={14} />}
-              <ChevronRight size={16} />
-            </button>
-            {expanded === a.act && (
-              <div className="town-chapters">
-                {a.stops.map((stop) => (
-                  <button
-                    type="button"
-                    key={stop.id}
-                    data-stop={stop.num}
-                    aria-current={s.mode === "main" && s.chapter === stop.num ? "step" : undefined}
-                    title={stop.title}
-                    onClick={() => tour.visit(stop.num)}
-                  >
-                    <span>{String(stop.num).padStart(2, "0")}</span>
-                    {courtName(stop.num)} <small>{stop.shortTitle ?? stop.title.split("：")[0]}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        ))}
+        {acts.map((a) => {
+          const actLocked = !isActUnlocked(progression, a.act);
+          return (
+            <div key={a.act}>
+              <button
+                type="button"
+                className="town-act"
+                data-locked={actLocked || undefined}
+                aria-expanded={expanded === a.act}
+                onClick={() => setExpanded(expanded === a.act ? 0 : a.act)}
+              >
+                <span>0{a.act}</span>
+                {actNames[a.act - 1]}
+                <small>{actLocked ? "☁️🔒 待解锁" : a.shortName}</small>
+                {actLocked ? <Lock size={13} /> : s.seen.includes(a.act) && <Check size={14} />}
+                <ChevronRight size={16} />
+              </button>
+              {expanded === a.act && (
+                <div className="town-chapters">
+                  {a.stops.map((stop) => {
+                    const locked = !isChapterUnlocked(progression, stop.num);
+                    const completed = isChapterCompleted(progression, stop.num);
+                    const isMain = !progression.freeRoam && unlockedCh === stop.num;
+                    return (
+                      <button
+                        type="button"
+                        key={stop.id}
+                        data-stop={stop.num}
+                        data-locked={locked || undefined}
+                        data-completed={completed || undefined}
+                        data-main-target={isMain || undefined}
+                        aria-current={s.mode === "main" && s.chapter === stop.num ? "step" : undefined}
+                        title={locked ? `${stop.title}（待解锁，可开启右上角自由探索）` : stop.title}
+                        onClick={() => {
+                          if (locked) {
+                            tour.onLockedBoundary?.(a.act);
+                            return;
+                          }
+                          tour.visit(stop.num);
+                        }}
+                      >
+                        <span>{String(stop.num).padStart(2, "0")}</span>
+                        {courtName(stop.num)}{" "}
+                        <small>
+                          {completed
+                            ? "✅ 已点亮"
+                            : isMain
+                              ? "🎯 当前主线"
+                              : locked
+                                ? "☁️🔒 待解锁"
+                                : (stop.shortTitle ?? stop.title.split("：")[0])}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
-      <GameList s={s} tour={tour} />
       <h3>
         <Microscope size={16} />
         专题实验课
@@ -109,7 +137,6 @@ function Contents({ tour, s }: Guided) {
 function Evidence({ s, tour }: Guided) {
   const site = s.pin!;
   const chapter = chapterAt(site.chapter);
-  const matchedArcade = arcadeForChapter(site.chapter);
   const linkedPage = sourceFor(site);
   const wikiId = linkedPage?.id ?? siteOf(site).id;
 
@@ -132,16 +159,6 @@ function Evidence({ s, tour }: Guided) {
             <Play size={14} />
             原地看动画
           </button>
-          {matchedArcade && (
-            <button
-              type="button"
-              className="town-action town-action-secondary"
-              onClick={() => tour.openGame(matchedArcade.id)}
-            >
-              <Gamepad2 size={14} />
-              本院街机挑战
-            </button>
-          )}
           <Link className="town-action town-action-ghost" to={`/wiki/${wikiId}`}>
             <BookOpen size={14} />
             完整词条
@@ -201,7 +218,7 @@ function Evidence({ s, tour }: Guided) {
         </div>
       </section>
 
-      {/* ④ 一体式三联动作钮 */}
+      {/* ④ 一体式双联动作钮 */}
       <div className="town-evidence-actions">
         <button
           type="button"
@@ -211,17 +228,6 @@ function Evidence({ s, tour }: Guided) {
           <Play size={14} />
           原地看动画
         </button>
-        {matchedArcade && (
-          <button
-            type="button"
-            className="town-action town-action-secondary"
-            title={matchedArcade.title}
-            onClick={() => tour.openGame(matchedArcade.id)}
-          >
-            <Gamepad2 size={14} />
-            本院街机挑战
-          </button>
-        )}
         <Link className="town-action town-action-ghost" to={`/wiki/${wikiId}`}>
           <BookOpen size={14} />
           完整词条
@@ -285,8 +291,6 @@ const titles = {
   details: "推演手账详解",
   probe: "溪谷工坊手账",
   experiment: "专题实验课",
-  challenge: "跨院挑战",
-  games: "战术街机挑战",
 };
 export function Docks({ tour, s }: Guided) {
   if (!s.panel) return null;
@@ -299,18 +303,13 @@ export function Docks({ tour, s }: Guided) {
           <X size={17} />
         </button>
       </header>
-      <div
-        className="town-dock-body"
-        key={s.pin?.kind === "anchor" ? s.pin.index : (s.pin?.chapter ?? s.game?.settings.id)}
-      >
+      <div className="town-dock-body" key={s.pin?.kind === "anchor" ? s.pin.index : s.pin?.chapter}>
         {s.panel === "index" && <Library tour={tour} />}
-        {s.panel === "games" && <GameList tour={tour} s={s} details />}
         {s.panel === "contents" && <Contents s={s} tour={tour} />}
         {s.panel === "probe" && s.pin && <Evidence s={s} tour={tour} />}
         {s.panel === "details" && (s.mode === "lesson" ? <LessonDetails s={s} /> : <MainDetails s={s} />)}
-        {s.panel === "challenge" && s.game && <GamePanel tour={tour} s={s} />}
         {s.panel === "experiment" && <LessonPanel tour={tour} s={s} />}
-        {s.panel !== "contents" && s.panel !== "index" && s.panel !== "games" && <Transfer s={s} />}
+        {s.panel !== "contents" && s.panel !== "index" && <Transfer s={s} />}
       </div>
     </aside>
   );

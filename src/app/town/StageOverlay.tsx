@@ -205,7 +205,7 @@ export function StageOverlay({ tour, s, expanded }: StageOverlayProps) {
     pin && page
       ? { label: signs[siteOf(pin).kind], value: pageDisplayTitle(page), formula: page.summary }
       : pin
-        ? inspectReading(pin, tour.projection?.time ?? 0, study, s.game?.result?.logs)
+        ? inspectReading(pin, tour.projection?.time ?? 0, study)
         : null;
   const sealChapter = pin ? `#${String(pin.chapter).padStart(2, "0")} ${courtName(pin.chapter)}` : "";
 

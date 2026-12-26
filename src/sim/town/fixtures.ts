@@ -128,7 +128,7 @@ export const fixtures: Bounds[] = [
   footprint(11.931, -4.922, 0.96, 1.14),
 ];
 
-// Collision footprints for the 8 Guild Pavilions (G1..G8) and 5 Arcade Sluice consoles (AS1..AS5),
+// Collision footprints for the 8 Guild Pavilions (G1..G8),
 // aligned 1:1 with pavilions.ts true 3D HD-2D architecture footprints (sized to keep all 206 roadside landings clear).
 export const pavilionFootprints: readonly Bounds[] = [
   footprint(-37.0, -23.5, 3.4, 2.7), // G1
@@ -139,14 +139,6 @@ export const pavilionFootprints: readonly Bounds[] = [
   footprint(45.5, -15.0, 1.8, 0.75), // G6
   footprint(45.0, 17.0, 2.0, 1.5), // G7
   footprint(6.5, 32.0, 1.4, 1.1), // G8
-];
-
-export const arcadeSluiceFootprints: readonly Bounds[] = [
-  footprint(4.0, -5.0, 1.4, 0.85), // AS1
-  footprint(13.0, -3.0, 1.4, 0.85), // AS2
-  footprint(0.0, 9.5, 1.4, 0.85), // AS3
-  footprint(28.0, 16.5, 1.4, 0.85), // AS4
-  footprint(3.0, 31.0, 1.4, 0.85), // AS5
 ];
 
 // Physical wall/plinth collision footprints for all 25 curated open-meadow 3D HD-2D buildings & wonders

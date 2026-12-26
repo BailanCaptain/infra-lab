@@ -15,7 +15,7 @@ export interface HeroTelemetry {
   nearSignpostId: string | null;
 }
 
-export type WaypointTargetKind = "court" | "pier" | "game" | "guild" | "point";
+export type WaypointTargetKind = "court" | "pier" | "guild" | "point";
 
 export interface WaypointTarget {
   kind: WaypointTargetKind;

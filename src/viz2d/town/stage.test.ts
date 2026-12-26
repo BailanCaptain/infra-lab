@@ -23,6 +23,7 @@ import { frameClock } from "./clock";
 import { controls, operatorFrame, operatorHeight } from "./controls";
 import { bubbleSpace, emoteAt, emoteState, type Station, stationAt, stations } from "./poses";
 import { hosts, inspect, instrument, landmarks, towers } from "./probe";
+import { isActBlocked } from "./stage";
 import {
   CHAR_TEXELS_PER_METRE,
   companions,
@@ -346,4 +347,19 @@ it.each([
   expect(next).toBeUndefined();
   expect(hz).toHaveBeenLastCalledWith(0);
   clock.dispose();
+});
+
+it("方案 A 跨幕物理软门禁仅拦截迈入未解锁幕，不阻断同幕/回返与自由探索模式", () => {
+  expect(isActBlocked(1, 1, 1, false)).toBe(false);
+  expect(isActBlocked(1, 2, 1, false)).toBe(true);
+  expect(isActBlocked(1, 5, 1, false)).toBe(true);
+  expect(isActBlocked(2, 2, 2, false)).toBe(false);
+  expect(isActBlocked(2, 1, 2, false)).toBe(false);
+  expect(isActBlocked(2, 3, 2, false)).toBe(true);
+  // If already standing in a higher Act, walking within it or returning downward is allowed
+  expect(isActBlocked(4, 4, 2, false)).toBe(false);
+  expect(isActBlocked(4, 3, 2, false)).toBe(false);
+  expect(isActBlocked(4, 5, 2, false)).toBe(true);
+  // Free roam unlocks every Act boundary immediately
+  expect(isActBlocked(1, 8, 1, true)).toBe(false);
 });

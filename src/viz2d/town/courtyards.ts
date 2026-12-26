@@ -109,11 +109,7 @@ function locks(k: Kit, crystal: Crystal) {
       k.box("brass", brass, 0, 0.087, 0, 1.31, 0.054, 0.132, 0, 0, 0, gate);
       for (const s of pair)
         k.box("brass", patina, 0.46 * s, -0.159, 0.063, 0.059, 0.478, 0.031, 0, 0, 0, gate);
-      k.motion.push(({ state, study, arcadeState }) => {
-        if (arcadeState?.levelId === 1) {
-          gate.position.y = -0.27;
-          return;
-        }
+      k.motion.push(({ state, study }) => {
         let d = Infinity;
         for (let slot = 0; slot < 3; slot++) {
           const hull = boat(i, slot, state.time, study);
@@ -171,11 +167,7 @@ function locks(k: Kit, crystal: Crystal) {
         crate.rotation.y = 0.488;
         crate.scale.y = 0.232;
       }
-      k.motion.push(({ state, study, arcadeState }) => {
-        if (arcadeState?.levelId === 1) {
-          hull.scale.setScalar(0.0001);
-          return;
-        }
+      k.motion.push(({ state, study }) => {
         const { z, phase, present } = boat(i, j, state.time, study);
         hull.scale.setScalar(present ? 1 : 0.0001);
         if (!present) return;
@@ -345,11 +337,7 @@ function stamp(k: Kit, crystal: Crystal) {
   });
   for (const side of pair) {
     const tracer = crystal(x, 0, z, side < 0 ? "amber" : "jade", 0.189);
-    k.motion.push(({ state, arcadeState }) => {
-      if (arcadeState?.levelId === 3) {
-        tracer.scale.setScalar(0.0001);
-        return;
-      }
+    k.motion.push(({ state }) => {
       const p = prefixPath(side, stampPhase(state.time));
       const emerge =
         T.MathUtils.smoothstep(Math.hypot(p.x - x, p.z - z), 0.72, 1.08) *

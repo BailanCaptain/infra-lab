@@ -81,7 +81,7 @@ function bubble(k: Kit, map: T.Texture, head: T.Object3D, role: Station) {
   let since = 0;
   // Registered after the character pose. No second clock or DOM overlay.
   k.motion.push(({ state, hovered, focus, reduced, view, study }) => {
-    if (study && !study.game) {
+    if (study) {
       mat.opacity = 0;
       mark.scale.setScalar(0.0001);
       return;
@@ -91,10 +91,9 @@ function bubble(k: Kit, map: T.Texture, head: T.Object3D, role: Station) {
       Math.hypot(east(hero) - head.position.x, south(hero) - head.position.z),
       role === "gramophone" ? Math.hypot(east(hero) - objects.cat.x, south(hero) - objects.cat.z) : Infinity,
     );
-    const studyFocus = Boolean(study) && focus;
     const cafeFocus = role === "gramophone" && focus && distance < 3.4;
-    const active = hovered === role || distance < 2.8 || (studyFocus && role !== "gramophone") || cafeFocus;
-    const mode = emoteState(distance, hovered === role, studyFocus || cafeFocus);
+    const active = hovered === role || distance < 2.8 || cafeFocus;
+    const mode = emoteState(distance, hovered === role, cafeFocus);
     if (!active && mode === "idle") {
       mat.opacity = 0;
       mark.scale.setScalar(0.0001);

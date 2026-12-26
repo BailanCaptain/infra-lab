@@ -1,6 +1,5 @@
 import { intervalTrace } from "./chain";
 import { mixedIntervals, shortIntervals } from "./examples";
-import type { Replay, Settings } from "./replay";
 import type { LessonTrace } from "./samples";
 
 // Independent of the render clock. Re-evaluating a frame after seeking must
@@ -42,9 +41,6 @@ export interface Study {
   phase: number;
   progress: number;
   branch?: Branch;
-  game?: Replay & { settings: Settings };
-  night?: boolean;
-  downstream?: number;
   lesson?: LessonTrace;
 }
 export const fraction = (t: number) => Math.min(1, Math.max(0, t));
@@ -123,16 +119,10 @@ export function align(test: Trial, sync: Sync, progress: number): [Branch, Branc
 }
 
 export function referenceCount(s: Study) {
-  if (s.game?.tick.refs !== undefined) return Math.min(2, s.game.tick.refs);
   return s.branch?.test === "prefix" && s.branch.side === 0 ? 1 : s.progress >= 0.5 ? 2 : 1;
 }
 export function pageRefs(s: Study | undefined, id: number) {
   if (!s || s.act !== 5) return 1;
-  const tick = s.game?.tick;
-  if (tick?.pages) {
-    const pos = tick.pages.indexOf(id);
-    return pos < 0 ? 0 : (tick.pageRefs?.[pos] ?? 1);
-  }
   if (!poolState(s)[id]) return 0;
   return s.phase === 1 && (id === 1 || id === 4) ? referenceCount(s) : 1;
 }
@@ -142,22 +132,11 @@ export const turnover = { exit: 0.37, admit: 0.61 };
 export function turnoverAt(p: number) {
   return p < turnover.exit ? "B" : p < turnover.admit ? "free" : "D";
 }
-export function iterationTime(s: Study) {
-  const game = s.game;
-  const step = game?.tick.iteration;
-  if (!game || !step) return;
-  return step.index + fraction((game.now - step.start) / (game.tick.end - step.start));
+export function iterationTime(_s: Study): number | undefined {
+  return undefined;
 }
 export function poolState(s: Study) {
   const cells = new Uint8Array(16);
-  if (s.game?.id === 4) {
-    cells.fill(1, 0, s.game.tick.sourceHeld ?? 0);
-    return cells;
-  }
-  if (s.game?.tick.pages) {
-    for (const i of s.game.tick.pages) if (i < cells.length) cells[i] = 1;
-    return cells;
-  }
   const p = s.progress;
   switch (s.phase) {
     case 0: {

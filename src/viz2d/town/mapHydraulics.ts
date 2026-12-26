@@ -138,17 +138,10 @@ export function mapHydraulics(g: CanvasRenderingContext2D, j: Joinery, art: ArtS
     );
   }
   function pool({ study, state }: Frame) {
-    for (const [i, { x, z }] of sideSockets.entries()) {
+    for (const { x, z } of sideSockets) {
       const row = z - 0.568 * rise;
       plate(x, row, 0.495, 0.486, brass, 0.104);
-      face(
-        x,
-        row,
-        0.405,
-        0.402,
-        study?.game?.id === 2 && study.game.settings.extra > i ? "#4aba9a" : "#364646",
-      );
-      if (study?.game?.tick.pages?.includes(16 + i)) jewel(x, row, 0.338, shine[i]!);
+      face(x, row, 0.405, 0.402, "#364646");
     }
     for (const [i, v] of sockets.entries()) {
       const row = v.z - v.y * rise;

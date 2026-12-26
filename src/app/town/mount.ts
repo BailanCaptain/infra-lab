@@ -5,6 +5,7 @@ import materials from "../../content/town/surfaces.webp";
 import techURL from "../../content/town/tech.webp";
 import workshopsURL from "../../content/town/workshops.webp";
 import { getTheme, subscribeTheme } from "../../design/theme";
+import type { Point } from "../../sim/town/world";
 import type { ArtSource } from "../../viz2d/town/atlas";
 import { mountStage, type TownGuide, type TownStage, type TownStatus } from "../../viz2d/town/stage";
 import {
@@ -14,6 +15,13 @@ import {
 } from "../wiki/scene-engine/canvasSlotPool";
 import { createFrameFuse, probeGpuTier, recommendedDpr } from "../wiki/scene-engine/gpuFuse";
 
+export interface OpenTownOptions {
+  visitedActs?: readonly number[];
+  initialSpawn?: Point;
+  initialUnlockedAct?: number;
+  initialFreeRoam?: boolean;
+}
+
 let sequence = 0;
 async function decode(url: string) {
   const image = new Image();
@@ -21,6 +29,7 @@ async function decode(url: string) {
   await image.decode();
   return image;
 }
+
 export async function loadTownArt(): Promise<ArtSource> {
   const [surfaces, foliage, ground, companions, tech, workshops] = await Promise.all([
     decode(materials),
@@ -32,12 +41,13 @@ export async function loadTownArt(): Promise<ArtSource> {
   ]);
   return { surfaces, foliage, ground, companions, tech, workshops };
 }
+
 export function openTown(
   host: HTMLElement,
   art: ArtSource,
   onStatus: (value: TownStatus) => void,
   guide?: TownGuide,
-  visitedActs?: readonly number[],
+  opts?: OpenTownOptions,
 ) {
   const id = `west-bank-${++sequence}`;
   let stage: TownStage | undefined;
@@ -55,7 +65,10 @@ export function openTown(
     stage = mountStage(host, art, {
       tier,
       ...(guide ? { guide } : {}),
-      ...(visitedActs ? { visitedActs } : {}),
+      ...(opts?.visitedActs ? { visitedActs: opts.visitedActs } : {}),
+      ...(opts?.initialSpawn ? { initialSpawn: opts.initialSpawn } : {}),
+      ...(opts?.initialUnlockedAct !== undefined ? { initialUnlockedAct: opts.initialUnlockedAct } : {}),
+      ...(opts?.initialFreeRoam !== undefined ? { initialFreeRoam: opts.initialFreeRoam } : {}),
       recommendedDpr,
       night: getTheme() === "basalt",
       onFrame: fuse.recordFrame,

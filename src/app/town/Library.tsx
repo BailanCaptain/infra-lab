@@ -11,7 +11,6 @@ import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react"
 import { Link, useNavigate } from "react-router";
 import { catalogue, mainSite, matches, type Sign, signs, siteOf, sites } from "../../content/town/catalogue";
 import { courtName } from "../../content/town/courts";
-import { challenge } from "../../content/town/games";
 import { workshopLink } from "../../content/town/handoff";
 import { lessonSites } from "../../content/town/lessons";
 import { sourceHref, sourceLabel, sourcesFor } from "../../content/town/sources";
@@ -19,8 +18,7 @@ import { ensurePageEvidence, getPageEvidence, getReaderState, subscribeReader } 
 import type { EvidenceEntry } from "../../content/wiki/evidence-schema";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
 import type { Probe } from "../../viz2d/town/probe";
-import type { Guided } from "./Projection";
-import type { TourState } from "./tour";
+import type { Guided, TourState } from "./tour";
 
 const kinds = Object.keys(signs) as Sign[];
 const destination = (id: string) => `?node=${encodeURIComponent(id)}`;
@@ -214,12 +212,9 @@ export function Article({ s, tour, compact = false }: Guided & { compact?: boole
 }
 
 export function Transfer({ s }: { s: TourState }) {
-  const game = s.game?.settings;
   const lesson = s.mode === "lesson" && !s.pin ? { key: s.lesson, inputs: s.inputs } : undefined;
-  const site = s.pin
-    ? siteOf(s.pin)
-    : mainSite(game ? challenge(game.id).chapter : lesson ? lessonSites[lesson.key] : s.chapter);
-  const url = workshopLink(site, game, lesson);
+  const site = s.pin ? siteOf(s.pin) : mainSite(lesson ? lessonSites[lesson.key] : s.chapter);
+  const url = workshopLink(site, lesson);
   const p = new URLSearchParams(url.split("?")[1]);
   return (
     <section className="town-transfer">
@@ -234,19 +229,6 @@ export function Transfer({ s }: { s: TourState }) {
           ? `1P ${p.get("dCount")}D`
           : `TP ${p.get("tp")} / PP ${p.get("pp")} / DP ${p.get("dp")}`}
       </small>
-      {game && game.id <= 3 && (
-        <p className="town-scope">
-          {game.id === 1
-            ? "按长请求和步预算预装。工作台的逐词目标与此处的最大间隔分开评估。"
-            : "按块长和请求规模预装。"}
-          教学池容量、命中与逐步事件保留在工坊。
-        </p>
-      )}
-      {game?.id === 4 && (
-        <p className="town-scope">
-          保留 P、D 数量和三路负载。教学块长 2 词，工作台按最小可用块长 16 词估算。
-        </p>
-      )}
       {lesson && (
         <p className="town-scope">
           沿用可部署的模型预设。

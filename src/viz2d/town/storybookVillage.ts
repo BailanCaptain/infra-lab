@@ -11,10 +11,21 @@ import { tuft } from "./forest";
 import { type Kit, pair, pi } from "./scene";
 import { lantern } from "./terrain";
 
-function createWarmWindowMaterial(kit: Kit): T.MeshBasicMaterial {
-  const mat = new T.MeshBasicMaterial({ color: 0xffffff });
-  mat.customProgramCacheKey = () => "hd2d-cottage-window";
-  mat.onBeforeCompile = (s) => {
+const VILLAGE_MATERIALS = new WeakMap<
+  Kit,
+  {
+    windowMat: T.MeshBasicMaterial;
+    smokeMat: T.MeshBasicMaterial;
+    butterflyMat: T.MeshBasicMaterial;
+  }
+>();
+
+function getVillageMaterials(kit: Kit) {
+  const cached = VILLAGE_MATERIALS.get(kit);
+  if (cached) return cached;
+  const windowMat = new T.MeshBasicMaterial({ color: 0xffffff });
+  windowMat.customProgramCacheKey = () => "hd2d-cottage-window";
+  windowMat.onBeforeCompile = (s) => {
     s.uniforms.dusk = kit.env.dusk;
     s.uniforms.t = kit.env.t;
     s.fragmentShader = `uniform float dusk,t;\n${s.fragmentShader.replace(
@@ -28,8 +39,27 @@ function createWarmWindowMaterial(kit: Kit): T.MeshBasicMaterial {
       #include <opaque_fragment>`,
     )}`;
   };
-  kit.effects.add(mat);
-  return mat;
+  kit.effects.add(windowMat);
+
+  const smokeMat = new T.MeshBasicMaterial({
+    color: 0xfff4e2,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  kit.effects.add(smokeMat);
+
+  const butterflyMat = new T.MeshBasicMaterial({
+    side: T.DoubleSide,
+    transparent: true,
+    opacity: 0.92,
+    depthWrite: false,
+  });
+  kit.effects.add(butterflyMat);
+
+  const entry = { windowMat, smokeMat, butterflyMat };
+  VILLAGE_MATERIALS.set(kit, entry);
+  return entry;
 }
 
 interface CottageShellOptions {
@@ -826,24 +856,8 @@ export interface MountStorybookVillageOptions {
 }
 
 export function mountStorybookVillage(kit: Kit, options: MountStorybookVillageOptions = {}) {
-  const windowMat = createWarmWindowMaterial(kit);
+  const { windowMat, smokeMat, butterflyMat } = getVillageMaterials(kit);
   const clump = tuft();
-
-  const smokeMat = new T.MeshBasicMaterial({
-    color: 0xfff4e2,
-    transparent: true,
-    opacity: 0.42,
-    depthWrite: false,
-  });
-  kit.effects.add(smokeMat);
-
-  const butterflyMat = new T.MeshBasicMaterial({
-    side: T.DoubleSide,
-    transparent: true,
-    opacity: 0.92,
-    depthWrite: false,
-  });
-  kit.effects.add(butterflyMat);
 
   let smokeChimneys = 0;
   for (const lm of STORYBOOK_LANDMARKS) {

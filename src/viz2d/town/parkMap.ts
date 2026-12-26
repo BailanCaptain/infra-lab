@@ -301,7 +301,7 @@ export function parkMap(
       g.fillStyle = "#39242566";
       g.fill();
       card(id, x, floor(x, z));
-      if (!(study && !study.game)) {
+      if (!study) {
         const top = floor(x, z) - (workshops.frames[id].height + 0.063) / sin;
         const badge = workshops.frames[icon];
         const space = bubbleSpace(state.residents, x, top * sin, badge.width, badge.height);

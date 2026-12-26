@@ -2,10 +2,11 @@ import {
   Anchor,
   BookOpen,
   Compass,
-  Gamepad2,
+  Lock,
   Navigation,
   Play,
   Search,
+  Unlock,
   X,
   Zap,
   ZoomIn,
@@ -17,7 +18,6 @@ import {
   COURTYARD_PINS,
   DISTRICT_ATLAS,
   FERRY_SVG_PATHS,
-  GAME_ARENA_PINS,
   GUILD_PAVILION_PINS,
   searchAtlasNodes,
   WAYPOINT_PINS,
@@ -29,7 +29,14 @@ import {
 import { signs } from "../../content/town/catalogue";
 import { getReaderState, subscribeReader } from "../../content/wiki";
 import type { ActId, HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
-import type { GameId } from "../../sim/town/replay";
+import {
+  INITIAL_PROGRESSION,
+  isActUnlocked,
+  isChapterCompleted,
+  isChapterUnlocked,
+  type ProgressionState,
+  TOTAL_CHAPTERS,
+} from "../../sim/town/progression";
 import { walkDistanceMetres } from "../../sim/town/signposts";
 import type { World } from "../../sim/town/world";
 
@@ -40,15 +47,16 @@ export interface WorldMapModalProps {
   telemetry: HeroTelemetry;
   activeChapter: number;
   visitedActs: readonly number[];
-  gameStars?: Partial<Record<GameId, 0 | 1 | 2 | 3>>;
-  completedGames: readonly GameId[];
+  progression?: ProgressionState;
   waypoint: WaypointTarget | null;
   initialFocusSearch?: boolean;
   onClose: () => void;
   onFastTravel: (target: WaypointTarget) => void;
   onToggleWaypoint: (target: WaypointTarget | null) => void;
+  onToggleFreeRoam?: () => void;
+  onResetProgress?: () => void;
+  onLockedTarget?: (act: number) => void;
   onStartStage?: (chapter: number) => void;
-  onStartGame?: (gameId: GameId) => void;
   onOpenWikiSite?: (siteId: string) => void;
 }
 
@@ -61,18 +69,12 @@ interface SelectedPin {
   uv: readonly [number, number];
   target: WaypointTarget;
   chapter?: number;
-  gameId?: GameId;
   siteId?: string;
   guildAct?: ActId;
 }
 
-function formatStars(stars: number): string {
-  const clamped = Math.max(0, Math.min(3, stars));
-  return "★".repeat(clamped) + "☆".repeat(3 - clamped);
-}
-
 function defaultSelectionForChapter(chapter: number): SelectedPin {
-  const court = COURTYARD_PINS[(chapter >= 1 && chapter <= 40 ? chapter : 18) - 1]!;
+  const court = COURTYARD_PINS[(chapter >= 1 && chapter <= 40 ? chapter : 1) - 1]!;
   return {
     id: `court-${court.chapter}`,
     act: court.act,
@@ -82,7 +84,6 @@ function defaultSelectionForChapter(chapter: number): SelectedPin {
     uv: court.uv,
     chapter: court.chapter,
     siteId: court.pageId,
-    ...(court.gameId !== undefined ? { gameId: court.gameId } : {}),
     target: {
       kind: "court",
       id: `court-${court.chapter}`,
@@ -98,7 +99,6 @@ const FILTERS: readonly { key: AtlasFilter; label: string }[] = [
   { key: "all", label: "全部" },
   { key: "courts", label: "八幕主院 40" },
   { key: "piers", label: "渡口驿站 9" },
-  { key: "games", label: "游乐场 5" },
   { key: "guilds", label: "行会藏书 206" },
 ];
 
@@ -109,15 +109,16 @@ export function WorldMapModal({
   telemetry,
   activeChapter,
   visitedActs,
-  gameStars,
-  completedGames,
+  progression = INITIAL_PROGRESSION,
   waypoint,
   initialFocusSearch = false,
   onClose,
   onFastTravel,
   onToggleWaypoint,
+  onToggleFreeRoam,
+  onResetProgress,
+  onLockedTarget,
   onStartStage,
-  onStartGame,
   onOpenWikiSite,
 }: WorldMapModalProps) {
   const { pages } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
@@ -137,13 +138,6 @@ export function WorldMapModal({
     }
   }, [activeChapter, initialFocusSearch, open]);
 
-  const starsOf = (id: GameId): number => {
-    const explicit = gameStars?.[id];
-    if (explicit !== undefined) return explicit;
-    return completedGames.includes(id) ? 3 : 0;
-  };
-
-  const totalStars = GAME_ARENA_PINS.reduce((sum, g) => sum + starsOf(g.gameId), 0);
   const searchHits = useMemo(
     () => (open ? searchAtlasNodes(query, filter, pages) : []),
     [filter, open, pages, query],
@@ -201,10 +195,21 @@ export function WorldMapModal({
   const panX = zoomed ? (0.5 - focusUv[0]) * 42 : 0;
   const panY = zoomed ? (0.5 - focusUv[1]) * 42 : 0;
 
+  const isPinLocked = (pin: SelectedPin) =>
+    pin.chapter !== undefined
+      ? !isChapterUnlocked(progression, pin.chapter)
+      : !isActUnlocked(progression, pin.act);
+
+  const selectedLocked = isPinLocked(selected);
+
   function choosePin(pin: SelectedPin, instantTravel = false) {
     setSelected(pin);
     setFocusUv(pin.uv);
     if (instantTravel) {
+      if (isPinLocked(pin)) {
+        onLockedTarget?.(pin.act);
+        return;
+      }
       onFastTravel(pin.target);
       onClose();
     }
@@ -230,16 +235,53 @@ export function WorldMapModal({
           <div className="town-worldmap-title">
             <h2>溪谷科技园 · 八幕全景手绘图</h2>
             <span>
-              已踏足 {visitedActs.length}/8 幕 · 闯关 {totalStars}/15★
+              已点亮 {progression.completedChapters.length}/{TOTAL_CHAPTERS} 院 · 已踏足 {visitedActs.length}
+              /8 幕
             </span>
           </div>
+          {onToggleFreeRoam && (
+            <button
+              type="button"
+              className="town-roam-toggle"
+              data-free-roam={progression.freeRoam || undefined}
+              data-testid="worldmap-free-roam-toggle"
+              aria-pressed={progression.freeRoam}
+              onClick={onToggleFreeRoam}
+              title={
+                progression.freeRoam
+                  ? "已开启自由探索（全 8 幕畅行），点击切回循序主线模式"
+                  : "当前为循序主线模式，点击立即解锁全 8 幕自由探索"
+              }
+            >
+              {progression.freeRoam ? <Unlock size={13} /> : <Compass size={13} />}
+              <span>
+                {progression.freeRoam
+                  ? "自由探索"
+                  : `循序主线 (${progression.completedChapters.length}/${TOTAL_CHAPTERS})`}
+              </span>
+            </button>
+          )}
+          {onResetProgress &&
+            (progression.unlockedChapter > 1 ||
+              progression.completedChapters.length > 0 ||
+              progression.freeRoam) && (
+              <button
+                type="button"
+                className="town-roam-toggle"
+                data-testid="world-map-reset-progress"
+                title="重置循序进度并回到 #01 源流递信台重新出发"
+                onClick={onResetProgress}
+              >
+                ↺ 重回 #01
+              </button>
+            )}
           <label className="town-worldmap-search">
             <Search size={14} />
             <input
               ref={searchRef}
               type="search"
               value={query}
-              placeholder="搜章号 #18、院名、参数或 206 篇藏书…"
+              placeholder="搜章号 #01、院名、参数或 206 篇藏书…"
               aria-label="搜索大地图地标与知识节点"
               onChange={(e) => setQuery(e.currentTarget.value)}
               onKeyDown={(e) => {
@@ -254,7 +296,6 @@ export function WorldMapModal({
                     uv: top.uv,
                     target: top.target,
                     ...(top.chapter !== undefined ? { chapter: top.chapter } : {}),
-                    ...(top.gameId !== undefined ? { gameId: top.gameId } : {}),
                     ...(top.siteId !== undefined ? { siteId: top.siteId } : {}),
                   });
                 }
@@ -338,31 +379,38 @@ export function WorldMapModal({
                 ))}
               </svg>
 
-              {DISTRICT_ATLAS.map((d) => (
-                <button
-                  key={`label-${d.act}`}
-                  type="button"
-                  className="town-worldmap-district-tag"
-                  style={{
-                    left: `${(d.labelUv[0] * 100).toFixed(2)}%`,
-                    top: `${(d.labelUv[1] * 100).toFixed(2)}%`,
-                  }}
-                  onMouseEnter={() => setHoveredAct(d.act)}
-                  onMouseLeave={() => setHoveredAct(null)}
-                  onClick={() => {
-                    setFocusUv(d.labelUv);
-                    choosePin(defaultSelectionForChapter(d.chapters[0]!));
-                  }}
-                >
-                  0{d.act} · {d.shortName}
-                </button>
-              ))}
+              {DISTRICT_ATLAS.map((d) => {
+                const actLocked = !isActUnlocked(progression, d.act);
+                return (
+                  <button
+                    key={`label-${d.act}`}
+                    type="button"
+                    className="town-worldmap-district-tag"
+                    data-locked={actLocked || undefined}
+                    style={{
+                      left: `${(d.labelUv[0] * 100).toFixed(2)}%`,
+                      top: `${(d.labelUv[1] * 100).toFixed(2)}%`,
+                    }}
+                    onMouseEnter={() => setHoveredAct(d.act)}
+                    onMouseLeave={() => setHoveredAct(null)}
+                    onClick={() => {
+                      setFocusUv(d.labelUv);
+                      choosePin(defaultSelectionForChapter(d.chapters[0]!));
+                    }}
+                  >
+                    {actLocked ? "☁️🔒 " : ""}0{d.act} · {d.shortName}
+                  </button>
+                );
+              })}
 
               {(filter === "all" || filter === "courts") &&
                 COURTYARD_PINS.map((c) => {
                   const pinId = `court-${c.chapter}`;
                   const isSelected = selected.id === pinId;
                   const isMatch = matchedIds?.has(pinId) ?? false;
+                  const locked = !isChapterUnlocked(progression, c.chapter);
+                  const completed = isChapterCompleted(progression, c.chapter);
+                  const isMainTarget = !progression.freeRoam && progression.unlockedChapter === c.chapter;
                   return (
                     <button
                       key={pinId}
@@ -370,9 +418,16 @@ export function WorldMapModal({
                       className="town-map-pin"
                       data-kind="court"
                       data-visited={visitedActs.includes(c.act) || undefined}
+                      data-completed={completed || undefined}
+                      data-main-target={isMainTarget || undefined}
+                      data-locked={locked || undefined}
                       data-selected={isSelected || undefined}
                       data-matched={isMatch || undefined}
-                      title={`#${c.chapter} ${c.courtTitle}（双击驿站快传）`}
+                      title={
+                        locked
+                          ? `#${c.chapter} ${c.courtTitle}（☁️🔒 待解锁）`
+                          : `#${c.chapter} ${c.courtTitle}（双击驿站快传）`
+                      }
                       style={{
                         left: `${(c.uv[0] * 100).toFixed(2)}%`,
                         top: `${(c.uv[1] * 100).toFixed(2)}%`,
@@ -380,8 +435,9 @@ export function WorldMapModal({
                       onClick={() => choosePin(defaultSelectionForChapter(c.chapter))}
                       onDoubleClick={() => choosePin(defaultSelectionForChapter(c.chapter), true)}
                     >
-                      #{String(c.chapter).padStart(2, "0")}
-                      {(zoomed || isSelected || isMatch) && <span>{c.courtTitle}</span>}
+                      {locked ? "🔒" : completed ? "✅" : isMainTarget ? "🎯" : ""}#
+                      {String(c.chapter).padStart(2, "0")}
+                      {(zoomed || isSelected || isMatch || isMainTarget) && <span>{c.courtTitle}</span>}
                     </button>
                   );
                 })}
@@ -390,6 +446,7 @@ export function WorldMapModal({
                 WAYPOINT_PINS.map((w) => {
                   const isSelected = selected.id === w.id;
                   const isMatch = matchedIds?.has(w.id) ?? false;
+                  const locked = !isActUnlocked(progression, w.act);
                   const pin: SelectedPin = {
                     id: w.id,
                     act: w.act,
@@ -411,9 +468,10 @@ export function WorldMapModal({
                       type="button"
                       className="town-map-pin"
                       data-kind="pier"
+                      data-locked={locked || undefined}
                       data-selected={isSelected || undefined}
                       data-matched={isMatch || undefined}
-                      title={`${w.name}（双击驿站快传）`}
+                      title={locked ? `${w.name}（☁️🔒 待解锁）` : `${w.name}（双击驿站快传）`}
                       style={{
                         left: `${(w.uv[0] * 100).toFixed(2)}%`,
                         top: `${(w.uv[1] * 100).toFixed(2)}%`,
@@ -421,52 +479,8 @@ export function WorldMapModal({
                       onClick={() => choosePin(pin)}
                       onDoubleClick={() => choosePin(pin, true)}
                     >
-                      <Anchor size={11} />
+                      {locked ? <Lock size={11} /> : <Anchor size={11} />}
                       <span>{zoomed || isSelected ? w.name : w.id}</span>
-                    </button>
-                  );
-                })}
-
-              {(filter === "all" || filter === "games") &&
-                GAME_ARENA_PINS.map((g) => {
-                  const pinId = `game-${g.gameId}`;
-                  const stars = starsOf(g.gameId);
-                  const isSelected = selected.id === pinId;
-                  const pin: SelectedPin = {
-                    id: pinId,
-                    act: g.act,
-                    kicker: `游乐场关卡 ${g.gameId}/5 · ${g.tag}`,
-                    title: g.title,
-                    description: g.goal,
-                    uv: g.uv,
-                    chapter: g.chapter,
-                    gameId: g.gameId,
-                    target: {
-                      kind: "game",
-                      id: pinId,
-                      act: g.act,
-                      chapter: g.chapter,
-                      label: g.title,
-                      point: g.worldPoint,
-                    },
-                  };
-                  return (
-                    <button
-                      key={pinId}
-                      type="button"
-                      className="town-map-pin"
-                      data-kind="game"
-                      data-selected={isSelected || undefined}
-                      title={`${g.title} · ${formatStars(stars)}`}
-                      style={{
-                        left: `${(g.uv[0] * 100).toFixed(2)}%`,
-                        top: `${(Math.max(0.05, g.uv[1] - 0.038) * 100).toFixed(2)}%`,
-                      }}
-                      onClick={() => choosePin(pin)}
-                      onDoubleClick={() => choosePin(pin, true)}
-                    >
-                      <Gamepad2 size={11} />
-                      <span>{formatStars(stars)}</span>
                     </button>
                   );
                 })}
@@ -474,6 +488,7 @@ export function WorldMapModal({
               {(filter === "all" || filter === "guilds") &&
                 GUILD_PAVILION_PINS.map((guild) => {
                   const isSelected = selected.id === guild.id;
+                  const locked = !isActUnlocked(progression, guild.act);
                   const pin: SelectedPin = {
                     id: guild.id,
                     act: guild.act,
@@ -496,8 +511,9 @@ export function WorldMapModal({
                       type="button"
                       className="town-map-pin"
                       data-kind="guild"
+                      data-locked={locked || undefined}
                       data-selected={isSelected || undefined}
-                      title={guild.name}
+                      title={locked ? `${guild.name}（☁️🔒 待解锁）` : guild.name}
                       style={{
                         left: `${(guild.uv[0] * 100).toFixed(2)}%`,
                         top: `${(guild.uv[1] * 100).toFixed(2)}%`,
@@ -505,7 +521,7 @@ export function WorldMapModal({
                       onClick={() => choosePin(pin)}
                       onDoubleClick={() => choosePin(pin, true)}
                     >
-                      <BookOpen size={11} />
+                      {locked ? <Lock size={11} /> : <BookOpen size={11} />}
                       <span>{guild.counts.total}</span>
                     </button>
                   );
@@ -539,7 +555,6 @@ export function WorldMapModal({
                         uv: hit.uv,
                         target: hit.target,
                         ...(hit.chapter !== undefined ? { chapter: hit.chapter } : {}),
-                        ...(hit.gameId !== undefined ? { gameId: hit.gameId } : {}),
                         ...(hit.siteId !== undefined ? { siteId: hit.siteId } : {}),
                       })
                     }
@@ -559,6 +574,11 @@ export function WorldMapModal({
               <span>距此 {distToSelected}m</span>
             </div>
             <h3>{selected.title}</h3>
+            {selectedLocked && (
+              <p className="town-worldmap-locked-note" data-testid="world-map-locked-note">
+                ☁️🔒 待解锁：循序模式下请先点亮前序主院，或点右上「自由探索」即刻畅行全园。
+              </p>
+            )}
             <p>{selected.description}</p>
 
             {activeGuild && (
@@ -579,18 +599,37 @@ export function WorldMapModal({
             )}
 
             <div className="town-worldmap-actions">
-              <button
-                type="button"
-                data-primary="true"
-                data-testid="world-map-fast-travel"
-                onClick={() => {
-                  onFastTravel(selected.target);
-                  onClose();
-                }}
-              >
-                <Zap size={13} />
-                驿站快传
-              </button>
+              {selectedLocked ? (
+                onToggleFreeRoam ? (
+                  <button
+                    type="button"
+                    data-primary="true"
+                    data-testid="world-map-unlock-free-roam"
+                    onClick={onToggleFreeRoam}
+                  >
+                    <Unlock size={13} />
+                    开启自由探索解锁
+                  </button>
+                ) : (
+                  <button type="button" disabled data-testid="world-map-fast-travel">
+                    <Lock size={13} />
+                    ☁️🔒 待解锁
+                  </button>
+                )
+              ) : (
+                <button
+                  type="button"
+                  data-primary="true"
+                  data-testid="world-map-fast-travel"
+                  onClick={() => {
+                    onFastTravel(selected.target);
+                    onClose();
+                  }}
+                >
+                  <Zap size={13} />
+                  驿站快传
+                </button>
+              )}
               <button
                 type="button"
                 aria-pressed={isPinned}
@@ -602,19 +641,7 @@ export function WorldMapModal({
                 <Navigation size={13} />
                 {isPinned ? "取消路标" : "设为路标"}
               </button>
-              {selected.gameId !== undefined && onStartGame && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onStartGame(selected.gameId!);
-                    onClose();
-                  }}
-                >
-                  <Gamepad2 size={13} />
-                  立即闯关
-                </button>
-              )}
-              {selected.chapter !== undefined && onStartStage && (
+              {!selectedLocked && selected.chapter !== undefined && onStartStage && (
                 <button
                   type="button"
                   onClick={() => {

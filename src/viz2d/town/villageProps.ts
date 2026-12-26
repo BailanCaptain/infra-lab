@@ -1,12 +1,6 @@
 import * as T from "three";
 import { land, nearBridge, nearPlot, pathDistance, waterLine } from "../../sim/town/park";
-import {
-  ARCADE_SLUICES,
-  type ArcadeSluiceNode,
-  GUILD_PAVILIONS,
-  type GuildPavilionNode,
-  VILLAGE_FENCE_RUNS,
-} from "../../sim/town/pavilions";
+import { GUILD_PAVILIONS, type GuildPavilionNode, VILLAGE_FENCE_RUNS } from "../../sim/town/pavilions";
 import { SIGNPOSTS, type SignpostNode } from "../../sim/town/signposts";
 import { onTrail } from "../../sim/town/trails";
 import { WAYPOINTS, type WaypointNode } from "../../sim/town/waypoints";
@@ -32,7 +26,6 @@ export interface MountVillagePropsOptions {
   pavilions?: readonly GuildPavilionNode[];
   waypoints?: readonly WaypointNode[];
   signposts?: readonly SignpostNode[];
-  arcadeSluices?: readonly ArcadeSluiceNode[];
   includeSettlement?: boolean;
 }
 
@@ -392,63 +385,6 @@ function buildFerryPier3D(kit: Kit, wp: WaypointNode, idx: number): void {
   }
 }
 
-function buildArcadeKiosk3D(kit: Kit, sluice: ArcadeSluiceNode): void {
-  const { x, z } = sluice;
-  const y = meadowHeight(x, z);
-  const W = 1.56;
-  const D = 1.18;
-  kit.shadowTop = Math.max(kit.shadowTop, y + 2.85);
-
-  // Sunken stone base pad (-0.45m)
-  kit.box("slate", 0xcbc4b2, x, y - 0.12, z, W + 0.24, 0.68, D + 0.22);
-  const baseY = y + 0.22;
-
-  // Walnut & cedar arcade cabinet body with brass corner rivets
-  kit.box("trim", 0x6f482c, x, baseY + 0.72, z - 0.06, W - 0.16, 1.44, D - 0.28);
-  kit.box("cedar", 0xe6c394, x, baseY + 0.34, z + 0.14, W - 0.28, 0.62, 0.56);
-  // Slanted arcade control desk + brass joystick & 3 bright chunky red/yellow/cyan buttons
-  kit.box("trim", 0x885c3a, x, baseY + 0.74, z + 0.38, W - 0.16, 0.14, 0.48, 0.22);
-  kit.cyl("brass", 0x523926, x - 0.36, baseY + 0.9, z + 0.42, 0.06, 0.18, 0.06);
-  kit.orb("brass", 0xf2563c, x - 0.36, baseY + 1.02, z + 0.42, 0.17, 0.17, 0.17);
-  for (const [dx, col] of [
-    [0.02, 0xf25842],
-    [0.24, 0xffd648],
-    [0.46, 0x4ae8dc],
-  ] as const) {
-    kit.cyl(kit.glow, col, x + dx, baseY + 0.86, z + 0.44, 0.15, 0.09, 0.15);
-  }
-
-  // Recessed glowing turquoise pixel CRT screen inside bright brass bezel
-  kit.box("brass", 0xcfa052, x, baseY + 1.28, z + 0.24, 1.12, 0.76, 0.12);
-  kit.box(kit.glow, 0x8afcf0, x, baseY + 1.28, z + 0.31, 0.94, 0.58, 0.05);
-  kit.box(kit.glass, 0xd8fff9, x, baseY + 1.28, z + 0.34, 0.96, 0.6, 0.04);
-
-  // Two front canopy posts + overhanging pitched terracotta shingle roof
-  for (const sx of pair) {
-    kit.box("trim", 0x734b2e, x + sx * (W * 0.44), baseY + 1.12, z + 0.42, 0.13, 2.2, 0.13);
-    kit.box("trim", 0x734b2e, x + sx * (W * 0.44), baseY + 1.12, z - 0.4, 0.13, 2.2, 0.13);
-  }
-  const eaveY = baseY + 2.16;
-  for (let i = 0; i < 4; i++) {
-    const t = i / 3;
-    const tw = W + 0.68 - t * 0.52;
-    const td = D + 0.68 - t * 0.52;
-    kit.box("copperTile", i % 2 === 0 ? 0xe0744d : 0xc85c38, x, eaveY + i * 0.15, z + 0.02, tw, 0.16, td);
-  }
-  kit.box("brass", 0xe6b95c, x, eaveY + 0.56, z + 0.02, 0.68, 0.09, 0.14);
-  // Gleaming 3D golden pixel star/gamepad marquee crest on front roof eaves
-  const crestZ = z + D * 0.5 + 0.34;
-  kit.box("brass", 0xe2b14e, x, eaveY + 0.18, crestZ, 0.72, 0.34, 0.1);
-  kit.box(kit.glow, 0xffe478, x, eaveY + 0.18, crestZ + 0.06, 0.24, 0.24, 0.06, 0, 0, Math.PI / 4);
-  kit.orb(kit.glow, 0xffef9e, x - 0.22, eaveY + 0.18, crestZ + 0.06, 0.11, 0.11, 0.08);
-  kit.orb(kit.glow, 0x7ef7ec, x + 0.22, eaveY + 0.18, crestZ + 0.06, 0.11, 0.11, 0.08);
-
-  // Subtle cyan screen light + warm canopy light at night
-  const screenLight = new T.PointLight(0x7ef3e6, 0, 3.6, 1.4);
-  screenLight.position.set(x, baseY + 1.28, z + 0.52);
-  kit.lamps.push(screenLight);
-}
-
 export function mountVillageProps(kit: Kit, options: MountVillagePropsOptions = {}) {
   const pavilions = options.pavilions ?? GUILD_PAVILIONS;
   for (const pav of pavilions) {
@@ -466,11 +402,6 @@ export function mountVillageProps(kit: Kit, options: MountVillagePropsOptions = 
     buildWoodSignpost3D(kit, post.x, height(post.x, post.z), post.z, i);
   }
 
-  const sluices = options.arcadeSluices ?? ARCADE_SLUICES;
-  for (const sluice of sluices) {
-    buildArcadeKiosk3D(kit, sluice);
-  }
-
   if (options.includeSettlement !== false) {
     buildVillageSettlement(kit);
   }
@@ -481,11 +412,9 @@ export function mountVillageProps(kit: Kit, options: MountVillagePropsOptions = 
 
   return {
     pavilions,
-    sluices,
     pavilionCount: pavilions.length,
     pierCount: waypoints.length,
     signpostCount: signposts.length,
-    arcadeCount: sluices.length,
   };
 }
 
@@ -519,25 +448,6 @@ export function pickGuildPavilionAt(
     const center = pavilionProjectedCenter(pav);
     if (Math.abs(cx - east(center)) <= halfW && Math.abs(cy - south(center)) <= halfH) {
       return pav;
-    }
-  }
-  return null;
-}
-
-export function pickArcadeSluiceAt(
-  projectedCursor: Point,
-  sluices: readonly ArcadeSluiceNode[] = ARCADE_SLUICES,
-): ArcadeSluiceNode | null {
-  const cx = east(projectedCursor);
-  const cy = south(projectedCursor);
-  const halfW = 1.25;
-  const halfH = 1.45;
-
-  for (const s of sluices) {
-    const y = meadowHeight(s.x, s.z);
-    const midY = s.z * sin - (y + 1.35) * cos;
-    if (Math.abs(cx - s.x) <= halfW && Math.abs(cy - midY) <= halfH) {
-      return s;
     }
   }
   return null;
@@ -585,12 +495,5 @@ export function drawVillageProps2D(
     g.fillRect(pav.x - 1.5, footRow - 2.3, 3.0, 1.2);
     g.fillStyle = "#8a613c";
     g.fillRect(pav.x - 1.35, footRow - 1.1, 2.7, 1.1);
-  }
-  for (const s of ARCADE_SLUICES) {
-    const footRow = s.z - meadowHeight(s.x, s.z) * tilt;
-    g.fillStyle = "#c25937";
-    g.fillRect(s.x - 0.75, footRow - 1.7, 1.5, 0.5);
-    g.fillStyle = "#6f482c";
-    g.fillRect(s.x - 0.65, footRow - 1.2, 1.3, 1.2);
   }
 }

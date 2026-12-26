@@ -15,8 +15,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { actAt, acts, atTime, chapterAt, contrast, trialsAt } from "../../content/town/course";
 import { experiment, lessons } from "../../content/town/lessons";
 import { shotSeconds } from "../../sim/town/demonstration";
-import type { Guided } from "./Projection";
-import { clockOf, duration, isPlaying } from "./tour";
+import { clockOf, duration, type Guided, isPlaying } from "./tour";
 
 function FilmPlayhead({ tour, s, label }: Guided & { label: string }) {
   const resume = useRef(false);

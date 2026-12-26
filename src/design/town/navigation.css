@@ -329,18 +329,61 @@
   z-index: 2;
 }
 
-.town-map-pin[data-kind="court"][data-visited="true"] {
+.town-map-pin[data-kind="court"][data-visited="true"],
+.town-map-pin[data-kind="court"][data-completed="true"] {
   background: #0b877d;
   color: #ffffff;
 }
 
-.town-map-pin[data-kind="pier"] {
-  background: #3658d8;
+.town-map-pin[data-kind="court"][data-main-target="true"] {
+  background: #c07a10;
   color: #ffffff;
+  border-color: #fff6d1;
+  box-shadow:
+    0 0 0 4px rgba(224, 160, 42, 0.36),
+    0 3px 10px rgba(11, 13, 17, 0.36);
+  animation: town-main-pin-pulse 1.8s ease-in-out infinite;
+  z-index: 4;
 }
 
-.town-map-pin[data-kind="game"] {
-  background: #c07a10;
+@keyframes town-main-pin-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px rgba(224, 160, 42, 0.34),
+      0 3px 10px rgba(11, 13, 17, 0.34);
+  }
+  50% {
+    box-shadow:
+      0 0 0 7px rgba(224, 160, 42, 0.16),
+      0 4px 12px rgba(11, 13, 17, 0.4);
+  }
+}
+
+.town-map-pin[data-locked="true"],
+.town-worldmap-district-tag[data-locked="true"] {
+  opacity: 0.62;
+  filter: saturate(0.35);
+  border-style: dashed;
+}
+
+.town-worldmap-locked-note {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--color-line);
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+  font: 550 12px / 1.45 var(--font-sans);
+}
+
+.town-ferry-routes button[data-locked="true"] {
+  opacity: 0.66;
+  border-style: dashed;
+}
+
+.town-map-pin[data-kind="pier"] {
+  background: #3658d8;
   color: #ffffff;
 }
 

@@ -1,8 +1,6 @@
 import { expect, it } from "vitest";
 import { align, type Study } from "../../sim/town/demonstration";
 import { bank, plots, waterLine } from "../../sim/town/park";
-import { replay, starting } from "../../sim/town/replay";
-import { simulateGame } from "../../sim/town/scenarios";
 import { cos, sin } from "../../sim/town/world";
 import { cargoAt, davitOffset, ferryLights, passage, pier, type Vessel, vessels } from "./voyage";
 
@@ -83,44 +81,4 @@ it("靠上码头吊臂才探出，离开后缩回，货灯到达对岸才交接"
       expect(cargoAt(side, undefined, p)).toBe(side === 1 ? p >= 0.85 : p < 0.85);
     }
   }
-});
-it("渡船尾流只在实际搬运中出现，D 预留阻塞、任务结束及回拨不残留", async () => {
-  let holds = 0,
-    transits = 0;
-  for (const docks of [1, 2] as const) {
-    const settings = { ...starting(4), docks };
-    const report = await simulateGame(settings);
-    const at = (progress: number) => {
-      const game = { ...replay(report, progress), settings };
-      const study = { act: 7, chapter: 35, phase: 5, progress, game };
-      const ship = passage("ferry", study, progress);
-      expect(cargoAt(-1, study, progress)).toBe(!!game.tick.sourceHeld);
-      expect(cargoAt(1, study, progress)).toBe(!!game.tick.running);
-      if (!ship.visible)
-        for (const side of [-1, 1]) {
-          expect(davitOffset(side, study, progress)).toEqual(davitOffset(side, undefined, 0.5));
-        }
-      return { ship, game };
-    };
-    const initial = at(0.4).ship;
-    for (let i = 0; i <= 256; i++) {
-      const {
-        ship,
-        game: { tick, now },
-      } = at(i / 256);
-      if (tick.shipment && now > tick.shipment[0] && now < tick.shipment[1]) {
-        expect(ship.wake).toBeGreaterThan(0);
-        transits++;
-      } else {
-        expect(ship.wake).toBe(0);
-        if (!tick.shipment && tick.waiting) {
-          expect(ship).toMatchObject({ t: 0, visible: true });
-          holds++;
-        }
-      }
-    }
-    expect(at(0.4).ship).toEqual(initial);
-  }
-  expect(holds).toBeGreaterThan(0);
-  expect(transits).toBeGreaterThan(0);
 });

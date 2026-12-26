@@ -217,7 +217,7 @@ export function mountStageActors(
   });
 
   k.motion.push((frame: Frame) => {
-    const study = frame.arcadeState ? undefined : frame.study;
+    const { study } = frame;
     const script = study ? resolveScript(study) : undefined;
     if (!study || !script) {
       if (currentFrame !== undefined) {

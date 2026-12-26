@@ -22,9 +22,7 @@ import {
   reservoir,
   stageUnits,
 } from "./equipment";
-import { replay, starting } from "./replay";
 import { defaults, latency, measure, ring, SLO_MS, WINDOW_MS } from "./samples";
-import { simulateGame } from "./scenarios";
 
 function scene(chapter: number, progress: number, phase = 0): Study {
   return { chapter, act: actOf(chapter), phase, progress };
@@ -63,7 +61,7 @@ describe("投影、追踪窗与实景共用时钟", () => {
     );
     for (let i = 1; i <= 8; i++) expect(districtPhase(i, 5.39)).toBeCloseTo(districtPhase(i, 0.19));
   });
-  it("水轮下的计时柱只累计已经过去的真实毫秒，回拨和对齐不预报后续词", async () => {
+  it("水轮下的计时柱只累计已经过去的真实毫秒，回拨和对齐不预报后续词", () => {
     const panes = (sync: "ms" | "token", p: number) =>
       align("long", sync, p).map((branch) => intervalMeter({ ...scene(20, branch.fraction, 3), branch })!);
     const [left, right] = panes("ms", 121.89 / 239);
@@ -78,16 +76,6 @@ describe("投影、追踪窗与实景共用时钟", () => {
     ]);
     expect(panes("ms", 0).every((m) => m.levels.every((h) => h === 0))).toBe(true);
     expect(intervalMeter(undefined)).toBeUndefined();
-    for (const budget of [64, 256, 352, 1536]) {
-      const settings = { ...starting(1), budget },
-        r = await simulateGame(settings);
-      const at = (p: number) => intervalMeter({ ...scene(20, p, 2), game: { ...replay(r, p), settings } })!;
-      expect(at(0).done).toBe(0);
-      const final = at(1);
-      expect(final.done).toBe(15);
-      expect(Math.max(...final.levels)).toBe(r.readings[0]!.value);
-      expect(final.levels.reduce((a, b) => a + b, 0) / 15).toBeCloseTo(r.readings[2]!.value, 8);
-    }
   });
   it("写头下压时只落在当前待写的位置，回拨不留下上一帧的动作", () => {
     for (const branch of [undefined, 0, 1] as const) {
@@ -183,41 +171,16 @@ describe("投影、追踪窗与实景共用时钟", () => {
     expect(pressureAt(undefined, 1, 4)).toMatchObject({ ttft: 540, state: "late" });
     expect(pressureAt(undefined, 1, 5)).toMatchObject({ state: "outside" });
   });
-  it("前缀页和私有后缀页逐页记账，归还可回放", async () => {
-    const settings = { ...starting(3), tokens: 257 as const };
-    const result = await simulateGame(settings);
-    const counts = (t: number) =>
-      [4, 1, 3, 5, 0].map((id) =>
-        pageRefs({ ...scene(18, t, 1), game: { ...replay(result, t), settings } }, id),
-      );
-    expect(counts(0.6)).toEqual([2, 2, 1, 1, 0]);
-    expect(counts(0.8)).toEqual([1, 1, 0, 1, 0]);
-    expect(counts(0.39)).toEqual([1, 1, 1, 0, 0]);
-    expect(replay(result, 0.6).tick.tables).toEqual([
-      { owner: "A", pages: [4, 1, 3] },
-      { owner: "B", pages: [4, 1, 5] },
-    ]);
+  it("前缀共享阶段与 P/D 渡船对齐遵循统一时钟", () => {
+    expect(pageRefs(scene(18, 0.6, 1), 1)).toBe(2);
+    expect(pageRefs(scene(18, 0.2, 1), 1)).toBe(1);
+    expect(ferryPresent(ab(35, "pd", 0.5, 0))).toBe(false);
+    expect(ferryPresent(ab(35, "pd", 0.5, 1))).toBe(true);
+    expect(berthAt(ab(35, "pd", 0.5, 0), 0.5)).toBe(0);
   });
-  it("单码头阻塞时不提前渡船，确认后不再凭空出现第四船", async () => {
-    const settings = starting(4);
-    const result = await simulateGame(settings);
-    for (const step of result.trace) {
-      if (!step.shipment) continue;
-      const [a, b] = step.shipment;
-      const p = ((a + b) * 0.5) / 32;
-      const s: Study = { ...scene(35, p), game: { ...replay(result, p), settings } };
-      expect(ferryPresent(s)).toBe(true);
-      expect(berthAt(s, p)).toBeCloseTo(0.5);
-    }
-    expect(ferryPresent({ ...scene(35, 1), game: { ...replay(result, 1), settings } })).toBe(false);
-  });
-  it("外部首错回放与课堂冷启动的显存账相互独立", async () => {
-    const settings = { ...starting(5), source: 3, cause: "B" as const, utilization: 88 };
-    const result = await simulateGame(settings);
-    const at = (p: number): Study => ({ ...scene(40, p, 1), game: { ...replay(result, p), settings } });
-    expect([0, 1, 2, 3].filter((i) => darkTower(at(0.42), i))).toEqual([3]);
-    expect(darkTower(at(1), 3)).toBe(false);
-    expect(reservoir(at(1)).utilization).toBe(0.88);
+  it("课堂冷启动的显存账在第八幕两阶段独立计算", () => {
+    expect([0, 1, 2, 3].filter((i) => darkTower(scene(40, 0.5, 1), i))).toEqual([3]);
+    expect([0, 1, 2, 3].filter((i) => darkTower(scene(38, 0.5, 2), i))).toEqual([]);
     expect(reservoir(scene(40, 0.5, 1)).utilization).toBe(0.92);
     expect(reservoir(scene(38, 0.5, 2)).utilization).toBe(0.85);
   });

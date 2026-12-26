@@ -73,7 +73,6 @@ export function davitOffset(side: number, s: Study | undefined, p: number) {
 }
 
 export function cargoAt(side: number, s: Study | undefined, p: number) {
-  if (s?.game?.id === 4) return !!(side === 1 ? s.game.tick.running : s.game.tick.sourceHeld);
   return side === 1 ? berthAt(s, p) >= 1 : berthAt(s, p) < 1;
 }
 

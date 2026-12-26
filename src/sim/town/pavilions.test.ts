@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { districtAt } from "./districts";
 import { attendants, bank, nearBridge, nearPlot } from "./park";
 import {
-  ARCADE_SLUICES,
   COURTYARD_APRONS,
   GUILD_PAVILIONS,
   nearestPavilion,
@@ -15,7 +14,7 @@ import {
 import { SIGNPOSTS } from "./signposts";
 import { auditEnvelopeClearance } from "./storybookWorld";
 import { WAYPOINTS } from "./waypoints";
-import { east, makeWorld, south, TILE, walkable, wet } from "./world";
+import { makeWorld, TILE, walkable, wet } from "./world";
 
 describe("八幕行会藏书亭与村落聚落空间规划 (pavilions)", () => {
   const world = makeWorld();
@@ -74,25 +73,7 @@ describe("八幕行会藏书亭与村落聚落空间规划 (pavilions)", () => {
     expect(nearestPavilion(0, -45, 2.5)).toBeNull();
   });
 
-  it("5 座街机水闸操控台全部通过全包络净空硬门禁且落地可行走", () => {
-    expect(ARCADE_SLUICES).toHaveLength(5);
-    for (const s of ARCADE_SLUICES) {
-      expect(wet(s.x, s.z), `${s.id} dry`).toBe(false);
-      const env = auditEnvelopeClearance({
-        id: s.id,
-        x: s.x,
-        z: s.z,
-        w: 1.6,
-        d: 1.0,
-        projectedH: 1.8,
-      });
-      expect(env.violations, `${s.id} full-envelope`).toEqual([]);
-      const lx = Math.floor(s.landing.x / TILE);
-      const ly = Math.floor(s.landing.y / TILE);
-      expect(walkable(world, lx, ly), `${s.id} landing walkable`).toBe(true);
-      expect(Math.hypot(east(s.landing) - s.x, south(s.landing) - s.z)).toBeLessThan(3.0);
-    }
-
+  it("村落步道、暖灯木栏与 30 座院落前坪配置完整", () => {
     expect(VILLAGE_CORRIDORS.length).toBeGreaterThanOrEqual(10);
     expect(VILLAGE_FENCE_RUNS.length).toBeGreaterThanOrEqual(10);
     expect(COURTYARD_APRONS.length).toBe(30);

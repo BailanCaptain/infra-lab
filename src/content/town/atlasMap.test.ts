@@ -3,7 +3,6 @@ import { getReaderState } from "../wiki/index";
 import {
   COURTYARD_PINS,
   DISTRICT_ATLAS,
-  GAME_ARENA_PINS,
   GUILD_PAVILION_PINS,
   mapUvToWorld,
   searchAtlasNodes,
@@ -14,20 +13,20 @@ import {
 } from "./atlasMap";
 import { sites } from "./catalogue";
 
-describe("atlasMap (手绘大地图 UV 锚点、206 篇藏书亭聚合与检索)", () => {
-  it("covers 8 districts, 40 courtyards, 9 piers, 5 arcade games, and 206/206 wiki sites across 8 guild pavilions", () => {
-    expect(worldMapAssetUrl()).toContain("assets/town/world-map-v2.webp");
+describe("atlasMap (手绘大地图静态打包导入、UV 锚点与 206 篇藏书亭检索)", () => {
+  it("bundles world-map-v2.webp statically and covers 8 districts, 40 courtyards, 9 piers, and 206/206 wiki sites", () => {
+    const mapUrl = worldMapAssetUrl();
+    expect(mapUrl).toBeTruthy();
+    expect(mapUrl.includes("world-map-v2") || mapUrl.startsWith("data:image/webp")).toBe(true);
     expect(DISTRICT_ATLAS).toHaveLength(8);
     expect(COURTYARD_PINS).toHaveLength(40);
     expect(WAYPOINT_PINS).toHaveLength(9);
-    expect(GAME_ARENA_PINS).toHaveLength(5);
     expect(GUILD_PAVILION_PINS).toHaveLength(8);
 
     const totalGuildSites = GUILD_PAVILION_PINS.reduce((acc, g) => acc + g.counts.total, 0);
     expect(totalGuildSites).toBe(sites.length);
     expect(totalGuildSites).toBeGreaterThanOrEqual(206);
 
-    // Act 4 maps to upper-center twin stone arch bridges & sluice waterfalls; Act 5 maps to left-center cherry-blossom & cafe terrace village.
     const act4 = DISTRICT_ATLAS[3]!;
     const act5 = DISTRICT_ATLAS[4]!;
     expect(act4.labelUv[0]).toBeGreaterThan(0.42);
@@ -48,7 +47,7 @@ describe("atlasMap (手绘大地图 UV 锚点、206 篇藏书亭聚合与检索)
     }
   });
 
-  it("provides localized signpost arm labels and searches courts, piers, games, and 206 wiki nodes", () => {
+  it("provides localized signpost arm labels and searches courts, piers, and 206 wiki nodes", () => {
     const s1Arms = signpostArmsWithLabels("S1");
     expect(s1Arms).toHaveLength(3);
     expect(s1Arms[0]?.arrow).toBe("↑");

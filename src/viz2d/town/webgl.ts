@@ -5,7 +5,6 @@ import { type ArtSource, palette } from "./atlas";
 import type { Backend, Frame } from "./canvas2d";
 import { mountFerrySkiff } from "./ferry";
 import { forest } from "./forest";
-import { downstream, insetRight, insetTop } from "./inset";
 import { copses, watershed } from "./landscape";
 import { faceNormal, labColor, uniforms } from "./lighting";
 import { machines } from "./machines";
@@ -263,8 +262,7 @@ export function webgl(
     main: target(hdr, true),
     soft: target(hdr, false),
   });
-  const primary = surfaces(),
-    small = surfaces();
+  const primary = surfaces();
   const { background, main, soft } = primary;
   const dims = new T.Vector2(),
     lens = new T.Vector4();
@@ -314,13 +312,8 @@ export function webgl(
     const divisor = width * height > 2_500_000 ? 3 : 2;
     soft.setSize(Math.ceil(width / divisor), Math.ceil(height / divisor));
   }
-  // Each pass samples a target of its own dimensions. Swapping the
-  // textures, rather than resizing a full-screen render target twice per
-  // frame, keeps both the small downstream lens and main image resident.
   function panel(frame: Frame, origin: number, width: number, top = 0, height = canvas.height) {
-    const targets = top ? small : primary;
-    const { background, main, soft } = targets;
-    fitTargets(targets, width, height);
+    fitTargets(primary, width, height);
     if (cold) {
       // Issue all shader links together before the first draw waits for
       // uniforms. A trip upriver must not discover a new material mid-pan.
@@ -333,9 +326,6 @@ export function webgl(
         screen.material = effect;
         renderer.compile(full, identity);
       }
-      // Reflection queries block on outstanding GPU work. Do them before
-      // drawing anything rather than between two draws on first visibility.
-      for (const program of renderer.info.programs ?? []) program.getUniforms();
       cold = false;
     }
     water.bind(background);
@@ -407,27 +397,12 @@ export function webgl(
       // An odd canvas leaves the right lens one pixel narrower. Clip its
       // last column instead of reallocating all targets twice per frame.
       if (twin) panel(twin, width, width);
-      else {
-        const sub = downstream(frame);
-        if (sub) {
-          const dx = canvas.width / frame.view.w,
-            dy = canvas.height / frame.view.h;
-          panel(
-            sub,
-            Math.round(canvas.width - (sub.view.w + insetRight) * dx),
-            Math.round(sub.view.w * dx),
-            Math.round(canvas.height - (insetTop + sub.view.h) * dy),
-            Math.round(sub.view.h * dy),
-          );
-        }
-      }
     },
     dispose(lose = true) {
       water.dispose();
       kit.dispose();
       sun.shadow.dispose();
-      for (const res of [blit, atmosphere, output, quad, ...Object.values(primary), ...Object.values(small)])
-        res.dispose();
+      for (const res of [blit, atmosphere, output, quad, ...Object.values(primary)]) res.dispose();
       renderer.dispose();
       if (lose) renderer.forceContextLoss();
       if (lose) canvas.width = canvas.height = 1;

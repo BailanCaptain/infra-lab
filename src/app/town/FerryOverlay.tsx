@@ -1,7 +1,8 @@
-import { Anchor, Bell, Map as MapIcon, Ship, SkipForward, X } from "lucide-react";
+import { Anchor, Bell, Lock, Map as MapIcon, Ship, SkipForward, X } from "lucide-react";
 import { WAYPOINT_PINS } from "../../content/town/atlasMap";
 import { actNames } from "../../content/town/courts";
 import type { HeroTelemetry } from "../../sim/town/districts";
+import { INITIAL_PROGRESSION, isActUnlocked, type ProgressionState } from "../../sim/town/progression";
 import { connectedFerryRoutes, type WaypointId, type WaypointNode } from "../../sim/town/waypoints";
 
 export interface ActiveFerryCruise {
@@ -15,6 +16,8 @@ export interface FerryOverlayProps {
   telemetry: HeroTelemetry;
   openPierId: WaypointId | null;
   ridingRoute: ActiveFerryCruise | null;
+  progression?: ProgressionState;
+  onLockedTarget?: (act: number) => void;
   onOpenPier: (pierId: WaypointId | null) => void;
   onDepart: (fromId: WaypointId, toId: WaypointId) => void;
   onSkipRide: () => void;
@@ -27,6 +30,8 @@ export function FerryOverlay({
   telemetry,
   openPierId,
   ridingRoute,
+  progression = INITIAL_PROGRESSION,
+  onLockedTarget,
   onOpenPier,
   onDepart,
   onSkipRide,
@@ -82,28 +87,62 @@ export function FerryOverlay({
           </button>
         </header>
         <div className="town-ferry-routes">
-          {riverTargets.map((target) => (
-            <button key={target.id} type="button" onClick={() => onDepart(openPierId, target.id)}>
-              <span>
-                <Ship size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }} />
-                乘船直航 · {target.name}
-              </span>
-              <small>
-                0{target.act} {actNames[target.act - 1]}
-              </small>
-            </button>
-          ))}
-          {bellTargets.slice(0, 4).map((target) => (
-            <button key={target.id} type="button" onClick={() => onDepart(openPierId, target.id)}>
-              <span>
-                <Bell size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }} />
-                驿钟快传 · {target.name}
-              </span>
-              <small>
-                0{target.act} {actNames[target.act - 1]}
-              </small>
-            </button>
-          ))}
+          {riverTargets.map((target) => {
+            const locked = !isActUnlocked(progression, target.act);
+            return (
+              <button
+                key={target.id}
+                type="button"
+                data-locked={locked || undefined}
+                aria-disabled={locked || undefined}
+                onClick={() => {
+                  if (locked) {
+                    onLockedTarget?.(target.act);
+                    return;
+                  }
+                  onDepart(openPierId, target.id);
+                }}
+              >
+                <span>
+                  {locked ? (
+                    <Lock size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }} />
+                  ) : (
+                    <Ship size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }} />
+                  )}
+                  {locked ? `待解锁 · ${target.name}` : `乘船直航 · ${target.name}`}
+                </span>
+                <small>{locked ? "☁️🔒 待解锁" : `0${target.act} ${actNames[target.act - 1]}`}</small>
+              </button>
+            );
+          })}
+          {bellTargets.slice(0, 4).map((target) => {
+            const locked = !isActUnlocked(progression, target.act);
+            return (
+              <button
+                key={target.id}
+                type="button"
+                data-locked={locked || undefined}
+                aria-disabled={locked || undefined}
+                onClick={() => {
+                  if (locked) {
+                    onLockedTarget?.(target.act);
+                    return;
+                  }
+                  onDepart(openPierId, target.id);
+                }}
+              >
+                <span>
+                  {locked ? (
+                    <Lock size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }} />
+                  ) : (
+                    <Bell size={13} style={{ display: "inline", verticalAlign: "-2px", marginRight: 5 }} />
+                  )}
+                  {locked ? `待解锁 · ${target.name}` : `驿钟快传 · ${target.name}`}
+                </span>
+                <small>{locked ? "☁️🔒 待解锁" : `0${target.act} ${actNames[target.act - 1]}`}</small>
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={() => {

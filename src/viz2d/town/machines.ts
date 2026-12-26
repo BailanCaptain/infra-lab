@@ -245,11 +245,7 @@ function crystals(k: Kit, crystal: Crystal) {
     const c = crystal(v.x, v.y, v.z, v.gold ? "gold" : "blue", 0.43);
     const order = (arrivals as readonly number[]).indexOf(blockAt[i]!);
     const mapped = (addresses as readonly number[]).indexOf(blockAt[i]!);
-    k.motion.push(({ state, study, arcadeState }) => {
-      if (arcadeState?.levelId === 2 && arcadeState.phase !== "ready") {
-        c.scale.setScalar(0.0001);
-        return;
-      }
+    k.motion.push(({ state, study }) => {
       let fall = 0;
       let size = state.crystals[i] ? 1 : 0;
       if (study?.branch?.test === "paging" && study.branch.side && order >= 0) {
@@ -260,7 +256,7 @@ function crystals(k: Kit, crystal: Crystal) {
           fall = 1 - u * u;
           size = Math.min(1, u * 5);
         }
-      } else if (study?.act === 5 && !study.game && state.crystals[i]) {
+      } else if (study?.act === 5 && state.crystals[i]) {
         const start =
           study.phase === 0 && order >= 0 ? (order + 1) / 8 : study.phase === 1 && mapped === 3 ? 0.69 : -1;
         if (start >= 0) fall = Math.max(0, 1 - (study.progress - start) * 9) ** 2;
@@ -272,8 +268,7 @@ function crystals(k: Kit, crystal: Crystal) {
   for (const [i, { x, z, scale }] of sideSockets.entries()) {
     socket(x, 0.443, z, scale);
     const external = crystal(x, 0.687, z, i ? "gold" : "blue", 0.307);
-    // Current on the rail means available. Only an actual allocation places
-    // the raised crystal, including during rewind and after a preemption.
+    // Reserve sockets beside the main pond remain dark in teaching demonstrations.
     const rail = k.pivot(x, 0.566, z);
     const half = scale * 0.316,
       strip = 0.034;
@@ -281,25 +276,13 @@ function crystals(k: Kit, crystal: Crystal) {
       k.box(k.glow, 0x71f3cd, half * s, 0, 0, strip, 0.023, half * 2 + strip, 0, 0, 0, rail);
       k.box(k.glow, 0x71f3cd, 0, 0, half * s, half * 2 - strip, 0.023, strip, 0, 0, 0, rail);
     }
-    k.motion.push(({ study, arcadeState }) => {
-      if (arcadeState?.levelId === 2 && arcadeState.phase !== "ready") {
-        rail.scale.setScalar(arcadeState.extPoolOpen ? 1 : 0.0001);
-        external.scale.setScalar(0.0001);
-        return;
-      }
-      const live = study?.game?.tick.pages?.includes(16 + i);
-      rail.scale.setScalar(study?.game?.id === 2 && study.game.settings.extra > i ? 1 : 0.0001);
-      external.scale.setScalar(live ? 0.307 : 0.0001);
-    });
+    rail.scale.setScalar(0.0001);
+    external.scale.setScalar(0.0001);
   }
   for (let i = 0; i < 17; i++)
     k.zone(i < 10 ? "canal" : i < 16 ? "brook" : 20, () => {
       const c = crystal(0, 0, 0, i % 3 === 1 ? "gold" : "blue", 0.298);
-      k.motion.push(({ state, arcadeState }) => {
-        if (i < 10 && arcadeState?.levelId === 2) {
-          c.scale.setScalar(0.0001);
-          return;
-        }
+      k.motion.push(({ state }) => {
         c.scale.setScalar(0.298);
         const t = state.time,
           h = -0.23 + Math.sin(t * 2.3 + i) * 0.026;

@@ -5,7 +5,7 @@ import { dirname } from "node:path";
 import { chromium } from "@playwright/test";
 
 const SOURCE_PATH = "scripts/town-art/world-map-v2.jpg";
-const OUTPUT_PATH = "public/assets/town/world-map-v2.webp";
+const OUTPUT_PATH = "src/content/town/world-map-v2.webp";
 const TARGET_MIN_BYTES = 145_000;
 const TARGET_MAX_BYTES = 238_000;
 

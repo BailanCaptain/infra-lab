@@ -388,7 +388,7 @@ function beacons(d: Device) {
     k.lamps.push(lamp);
     d.animate((p, s) => {
       // Free roam previews the #40 first-fault tableau (3 lit amber towers + 1 dark smoking lead tower);
-      // active study / arcade runs remain 100% driven by darkTower(s, rank).
+      // active study runs remain 100% driven by darkTower(s, rank).
       const down = s ? darkTower(s, rank) : rank === 3;
       lamp.visible = !down;
       lit.scale.setScalar(down ? 0.0001 : 1);

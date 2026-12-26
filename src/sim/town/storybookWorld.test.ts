@@ -3,7 +3,7 @@ import { preparePatrol } from "./community";
 import { districtAt } from "./districts";
 import { storybookLandmarkFootprints } from "./fixtures";
 import { route } from "./navigation";
-import { ARCADE_SLUICES, GUILD_PAVILIONS } from "./pavilions";
+import { GUILD_PAVILIONS } from "./pavilions";
 import { SIGNPOSTS } from "./signposts";
 import {
   auditEnvelopeClearance,
@@ -54,11 +54,10 @@ describe("真 3D HD-2D 八幕建筑群与全包络几何净空硬门禁 (storybo
     });
   });
 
-  it("全园 60 处建筑/藏书亭/街机台/路牌/渡口两两互不重叠，且不阻断巡逻环与全部 40 院寻路", () => {
+  it("全园建筑/藏书亭/路牌/渡口两两互不重叠，且不阻断巡逻环与全部 40 院寻路", () => {
     const all = [
       ...STORYBOOK_LANDMARKS.map((l) => ({ id: l.id, x: l.x, z: l.z, w: l.footprintW, d: l.footprintD })),
       ...GUILD_PAVILIONS.map((p) => ({ id: p.id, x: p.x, z: p.z, w: p.width, d: p.depth })),
-      ...ARCADE_SLUICES.map((s) => ({ id: s.id, x: s.x, z: s.z, w: 1.6, d: 1.0 })),
       ...SIGNPOSTS.map((s) => ({ id: s.id, x: s.x, z: s.z, w: 0.6, d: 0.6 })),
       ...WAYPOINTS.map((w) => ({ id: w.id, x: w.x, z: w.z, w: 1.0, d: 1.0 })),
     ];

@@ -341,31 +341,10 @@ function ferry(d: Device) {
       const local = s?.branch?.test === "pd" && !s.branch.side;
       const present = cargoAt(a, s, p);
       box.scale.setScalar(present ? 1 : 0.0001);
-      stop.scale.setScalar(a === 1 && local ? 0.001 : present || s?.game?.tick.shipment ? 1 : 0.204);
+      stop.scale.setScalar(a === 1 && local ? 0.001 : present ? 1 : 0.204);
     });
   }
-  // The posts stay put while the gangway is shut. They identify the vacant
-  // berth even when all the request boxes are back on the P bank.
-  const piles = d.joint(2.802, 0, 1.759);
-  for (const side of pair) {
-    k.cyl("trim", wood, 0.344 * side, -0.12, 0.491, 0.167, 0.937, 0.179, 0, 0, 0, piles);
-    k.cyl("brass", bronze, 0.344 * side, 0.341, 0.491, 0.182, 0.087, 0.182, 0, 0, 0, piles);
-    k.cyl(k.glow, amber, 0.344 * side, 0.394, 0.491, 0.118, 0.042, 0.118, 0, 0, 0, piles);
-  }
-  const second = d.joint(2.802, 0, 1.759);
-  k.box("cedar", wood, 0, 0.114, 0, 0.879, 0.227, 1.135, 0, 0, 0, second);
-  for (const side of pair) {
-    k.cyl("trim", wood, side * 0.344, 0.061, 0.491, 0.167, 1.081, 0.179, 0, 0, 0, second);
-    k.cyl("brass", gold, side * 0.344, 0.619, 0.491, 0.179, 0.08, 0.174, 0, 0, 0, second);
-  }
-  const received = d.cargo(2.802, 0.24, 1.679, jade, 0.382);
   launch(d, "ferry");
-  d.animate((_p, s) => {
-    const extra = s?.game?.settings.docks === 2;
-    piles.scale.setScalar(!extra && s?.game?.id === 4 ? 1 : 0.0001);
-    second.scale.setScalar(extra ? 1 : 0.0001);
-    received.scale.setScalar(extra && (s.game?.tick.running ?? 0) > 1 ? 1 : 0.0001);
-  });
 }
 export function strait(d: Device) {
   const n = d.plot.n;

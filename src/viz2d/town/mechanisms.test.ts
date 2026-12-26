@@ -1,7 +1,5 @@
 import { expect, it } from "vitest";
-import { blockAt, iterationTime, mechanismTime, poolState, type Study } from "../../sim/town/demonstration";
-import { replay, starting } from "../../sim/town/replay";
-import { simulateGame } from "../../sim/town/scenarios";
+import { blockAt, poolState, type Study } from "../../sim/town/demonstration";
 import { islands, lotus, lotusStream, wet } from "../../sim/town/world";
 import {
   boat,
@@ -72,61 +70,14 @@ it("B 退闸、块表归还、D 准入共用边界，右侧 C 仍在解码", () 
     }
   }
 });
-it("按模拟器的每步行数推筏，长输入影响 A 的推进速度，回拨复原船位和节拍钟", async () => {
-  const distances: number[] = [];
-  for (const budget of [256, 1536]) {
-    const settings = { ...starting(1), budget };
-    const result = await simulateGame(settings);
-    const sample = (ms: number): Study => {
-      const progress = ms / result.trace.at(-1)!.end;
-      return { chapter: 17, act: 5, phase: 2, progress, game: { ...replay(result, progress), settings } };
-    };
-    const at = (ms: number) => boat(0, 0, 0, sample(ms)).z;
-    const before = sample(4 - 1e-5);
-    expect(before.game!.tick.iteration!.jobs[1]).toMatchObject({ phase: "pending", computed: 0, rows: 0 });
-    expect(boat(1, 0, 0, before).present).toBe(false);
-    const arrived = boat(1, 0, 0, sample(4));
-    expect(arrived).toMatchObject({ id: "B", present: true });
-    expect(arrived.z).toBeLessThan(inlet);
-    expect(boat(1, 0, 0, sample(result.trace.at(-1)!.end)).z).toBeGreaterThan(outlet);
-    const start = at(4);
-    for (const [i, t] of result.trace.entries()) {
-      const { jobs, start } = t.iteration!;
-      expect(jobs.reduce((n, j) => n + j.rows, 0)).toEqual(t.rows);
-      expect(t.end - start).toEqual(2 + t.rows! / 32);
-      const s = sample((t.end + start) / 2);
-      expect(iterationTime(s)).toBeCloseTo(i + 0.5);
-      expect(lockClock(mechanismTime(s), s).tick).toBe(i);
-      for (const lane of [0, 1]) expect(boat(lane, 1, 0, s).present).toBe(false);
-    }
-    expect(at(4)).toBe(start);
-    distances.push(at(30) - start);
-    expect(at(4 - 1e-5)).toBeCloseTo(start, 4);
+it("主池分页引线只连接已分配的晶格物理块，未分配块断开", () => {
+  const empty = new Uint8Array(16);
+  for (let row = 0; row < 4; row++) {
+    expect(connectedSocket(row, empty)).toBeUndefined();
   }
-  expect(distances[0]).toBeGreaterThan(distances[1]!);
-});
-
-it("两路引线跟随第八和第九逻辑页，重算和回拨都不能把外接页挪回主池", async () => {
-  for (const extra of [0, 1, 2] as const) {
-    const settings = { ...starting(2), extra };
-    const report = await simulateGame(settings);
-    const wires = (ms: number) => {
-      const progress = ms / report.trace.at(-1)!.end;
-      const study: Study = {
-        act: 5,
-        chapter: 19,
-        progress,
-        phase: 0,
-        game: { ...replay(report, progress), settings },
-      };
-      const pool = poolState(study);
-      const live = Uint8Array.from(blockAt, (i) => pool[i]!);
-      return [0, 1, 2, 3].map((row) => connectedSocket(row, live, study)?.id);
-    };
-    expect(wires(56)).toEqual([undefined, 7, undefined, 15]);
-    const during = extra === 2 ? [16, 7, 17, 15] : [extra === 1 ? 16 : 8, 7, undefined, undefined];
-    expect(wires(67)).toEqual(during);
-    if (extra < 2) expect(wires(74).slice(0, 2)).toEqual([undefined, undefined]);
-    expect(wires(67)).toEqual(during);
-  }
+  const full = new Uint8Array(16).fill(1);
+  const ids = [0, 1, 2, 3].map((row) => connectedSocket(row, full)?.id);
+  expect(ids).toEqual([4, 1, 3, 5]);
+  const live = Uint8Array.from(blockAt, (id) => (id === 4 || id === 5 ? 1 : 0));
+  expect([0, 1, 2, 3].map((row) => connectedSocket(row, live)?.id)).toEqual([4, undefined, undefined, 5]);
 });

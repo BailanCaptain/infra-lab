@@ -41,6 +41,11 @@ export const patrol = [
 // The patrol and its obstacles do not move. Join the safe, pulled legs
 // once so a pass through an intermediate stop cannot flash the idle cel.
 const circuits = new WeakMap<World, Point[]>();
+
+export function isPatrolWarm(world: World): boolean {
+  return circuits.has(world);
+}
+
 export function preparePatrol(world: World) {
   const cached = circuits.get(world);
   if (cached) return cached;
@@ -56,6 +61,35 @@ export function preparePatrol(world: World) {
   circuits.set(world, loop);
   return loop;
 }
+
+/**
+ * Defer the 41-landmark Dijkstra + patrol-circuit warmup until after the first
+ * frame renders so entering the town is instant while route() remains available on demand.
+ */
+export function warmPatrolIdle(world: World): () => void {
+  if (circuits.has(world)) return () => {};
+  let cancelled = false;
+  const run = () => {
+    if (!cancelled && !circuits.has(world)) preparePatrol(world);
+  };
+  const g = globalThis as typeof globalThis & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    cancelIdleCallback?: (handle: number) => void;
+  };
+  if (typeof g.requestIdleCallback === "function") {
+    const handle = g.requestIdleCallback(run, { timeout: 600 });
+    return () => {
+      cancelled = true;
+      g.cancelIdleCallback?.(handle);
+    };
+  }
+  const timer = setTimeout(run, 120);
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
+}
+
 export function community() {
   const residents: Walker[] = posts.map(({ home, face }) => ({ ...walker(home), face }));
   return { residents, time: 0, crystals: new Uint8Array(16).fill(1), hover: null as Point | null };
@@ -66,7 +100,9 @@ export function advance(world: World, state: Community, dt: number, x: number, y
   move(world, state.residents[0]!, dt, x, y);
   if (reduced) return;
   state.time += dt;
+  const circuit = circuits.get(world);
+  if (!circuit) return;
   const scholar = state.residents[1]!;
-  if (scholar.path.length < 2) scholar.path.push(...preparePatrol(world));
+  if (scholar.path.length < 2) scholar.path.push(...circuit);
   move(world, scholar, dt, 0, 0, 57);
 }

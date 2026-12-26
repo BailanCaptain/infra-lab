@@ -1,5 +1,4 @@
-import type { ArcadeLevelId, ArcadeState } from "../../sim/town/arcade";
-import { advance, community, preparePatrol } from "../../sim/town/community";
+import { advance, community, warmPatrolIdle } from "../../sim/town/community";
 import { blockAt, mechanismTime, poolState, type Study } from "../../sim/town/demonstration";
 import {
   type DistrictBannerSignal,
@@ -35,7 +34,7 @@ import { FerryRideController, type FerryRidePose } from "./ferry";
 import { emoteAt } from "./poses";
 import { hostAt, inspect, type Probe } from "./probe";
 import { pickSignpostAt } from "./signposts";
-import { pickArcadeSluiceAt, pickFerryPierAt, pickGuildPavilionAt } from "./villageProps";
+import { pickFerryPierAt, pickGuildPavilionAt } from "./villageProps";
 import { webgl } from "./webgl";
 
 type Tier = "L0" | "L1" | "L2" | "L3";
@@ -53,22 +52,24 @@ export interface TownGuide {
   roam: () => void;
   toggle: () => void;
   resolveStageScript?: StageScriptResolver | undefined;
-  isArcadeActive?: (() => boolean) | undefined;
   isPinned?: (() => boolean) | undefined;
   toggleWorldMap?: (() => void) | undefined;
   interactPier?: (() => void) | undefined;
   onPickPavilion?: ((id: GuildPavilionId) => void) | undefined;
-  onPickArcadeSluice?: ((levelId: ArcadeLevelId) => void) | undefined;
   onPickPier?: ((id: WaypointId) => void) | undefined;
   onPickSignpost?: ((id: string) => void) | undefined;
   onHoverSignpost?: ((id: string | null) => void) | undefined;
   onTelemetry?: ((telemetry: HeroTelemetry, path: readonly Point[]) => void) | undefined;
   onDistrictBanner?: ((signal: DistrictBannerSignal) => void) | undefined;
   onFerryPose?: ((pose: FerryRidePose | null) => void) | undefined;
+  onLockedBoundary?: ((blockedAct: number) => void) | undefined;
 }
 export interface StageOptions {
   guide?: TownGuide;
   visitedActs?: readonly number[];
+  initialSpawn?: Point;
+  initialUnlockedAct?: number;
+  initialFreeRoam?: boolean;
   tier: Tier;
   night: boolean;
   recommendedDpr: (tier: Tier) => number;
@@ -76,25 +77,47 @@ export interface StageOptions {
   onLoss: () => Tier;
   onStatus: (status: TownStatus) => void;
 }
+export function isActBlocked(
+  currentAct: number,
+  targetAct: number,
+  maxUnlockedAct: number,
+  freeRoam: boolean,
+): boolean {
+  return !freeRoam && targetAct > maxUnlockedAct && targetAct > currentAct;
+}
 const movement = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 
 export function mountStage(host: HTMLElement, source: ArtSource, options: StageOptions) {
   const world = makeWorld(),
     state = community(),
     camera = new Camera();
-  preparePatrol(world);
 
   const guide = options.guide;
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const hero = state.residents[0]!,
     keys = new Set<string>();
+  if (options.initialSpawn) {
+    const safeSpawn = snapToWalkable(world, options.initialSpawn);
+    hero.x = safeSpawn.x;
+    hero.y = safeSpawn.y;
+  }
   const ferry = new FerryRideController();
   const districtTracker = new DistrictTracker(districtAtPoint(hero), options.visitedActs ?? []);
   let cursor: Point | undefined;
   let hostChapter: number | undefined;
   let hovered: ReturnType<typeof emoteAt> = null;
   let hoveredSignpostId: string | null = null;
-  let arcadeState: ArcadeState | null = null;
+  let maxUnlockedAct = options.initialUnlockedAct ?? 8;
+  let freeRoam = options.initialFreeRoam ?? true;
+  let lastLockNotifyMs = -Infinity;
+  function notifyLockedBoundary(blockedAct: number) {
+    const now = performance.now();
+    if (now - lastLockNotifyMs < 1500) return;
+    lastLockNotifyMs = now;
+    guide?.onLockedBoundary?.(blockedAct);
+  }
+  let patrolWarmed = false;
+  let cancelPatrolWarm: (() => void) | undefined;
   let lastPathLen = -1;
   let lastTelemetry: HeroTelemetry = {
     x: east(hero),
@@ -151,7 +174,6 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     activeSignpostId: hoveredSignpostId ?? lastTelemetry.nearSignpostId,
     ferryRide: ferry.pose(),
     ferryRipples: ferry.activeRipples,
-    arcadeState,
   });
   const lifetime = new AbortController(),
     glLifetime = new AbortController();
@@ -178,7 +200,6 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     const station = hit ? emoteAt(hit, state.residents) : null;
     const attendant = hit ? hostAt(hit, state.residents)?.chapter : undefined;
     const pav = hit ? pickGuildPavilionAt(hit) : null;
-    const sluice = hit ? pickArcadeSluiceAt(hit) : null;
     const pier = hit ? pickFerryPierAt(hit) : null;
     const post = hit ? pickSignpostAt(hit) : null;
     const nextSign = post?.id ?? null;
@@ -186,7 +207,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       hoveredSignpostId = nextSign;
       guide?.onHoverSignpost?.(nextSign);
     }
-    const interactiveProp = !!(pav || sluice || pier || post);
+    const interactiveProp = !!(pav || pier || post);
     const probeHit =
       hit && !split && !interactiveProp && !station && !attendant
         ? inspect(hit, sceneTime, currentStudy, state.residents)
@@ -239,17 +260,16 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
           target = parkViews[study.chapter]!;
         panel = { ...view, x: view.x + target.x - origin.x, y: view.y + target.y - origin.y };
       }
-      const frame = compose(panel, study?.night ?? night, tier === "L2" || backend === cpu);
+      const frame = compose(panel, night, tier === "L2" || backend === cpu);
       if (!study) return frame;
-      const allocated =
-        !arcadeState && (study.act === 5 || study.game?.id === 4) && !study.lesson ? poolState(study) : null;
+      const allocated = study.act === 5 && !study.lesson ? poolState(study) : null;
       const crystals = allocated
         ? state.crystals.map((enabled, i) => enabled * allocated[blockAt[i]!]!)
         : state.crystals;
       return {
         ...frame,
         study,
-        state: { ...state, time: arcadeState ? state.time : mechanismTime(study), crystals },
+        state: { ...state, time: mechanismTime(study), crystals },
       };
     };
     const first = scene(a);
@@ -259,7 +279,13 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     guide?.project(view, sceneTime, a);
   }
   function draw() {
-    if (!document.hidden && !disposed) render(active);
+    if (!document.hidden && !disposed) {
+      render(active);
+      if (!patrolWarmed) {
+        patrolWarmed = true;
+        cancelPatrolWarm = warmPatrolIdle(world);
+      }
+    }
   }
   let candidate: Probe | null = null;
   let dwell: Point | undefined;
@@ -312,7 +338,20 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       }
       advance(world, state, dt, 0, 0, motion.matches);
     } else {
+      const prevX = hero.x;
+      const prevY = hero.y;
+      const prevAct = districtAtPoint(hero);
       advance(world, state, dt, x, y, motion.matches);
+      if (!freeRoam) {
+        const nextAct = districtAtPoint(hero);
+        if (isActBlocked(prevAct, nextAct, maxUnlockedAct, freeRoam)) {
+          hero.x = prevX;
+          hero.y = prevY;
+          hero.path = [];
+          hero.walking = false;
+          notifyLockedBoundary(nextAct);
+        }
+      }
       if (hero.walking && tracking && !drag) camera.follow(projected(hero));
       const banner = districtTracker.update(east(hero), south(hero), dt, performance.now() / 1000);
       if (banner) guide?.onDistrictBanner?.(banner);
@@ -341,17 +380,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         report();
       }
     }
-    if (
-      playing ||
-      arcadeState !== null ||
-      wasRiding ||
-      ferry.active ||
-      hero.walking ||
-      hero.path.length ||
-      x ||
-      y
-    )
-      return true;
+    if (playing || wasRiding || ferry.active || hero.walking || hero.path.length || x || y) return true;
     return moving ? ("settling" as const) : false;
   }
   const clock = frameClock(
@@ -486,7 +515,6 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     ferry.skip();
   }
   function keydown(e: KeyboardEvent) {
-    if (guide?.isArcadeActive?.()) return;
     if (
       e.ctrlKey ||
       e.metaKey ||
@@ -559,6 +587,14 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   function walkTo(target: Point) {
+    if (!freeRoam) {
+      const targetAct = districtAtPoint(target);
+      const currentAct = districtAtPoint(hero);
+      if (isActBlocked(currentAct, targetAct, maxUnlockedAct, freeRoam)) {
+        notifyLockedBoundary(targetAct);
+        return false;
+      }
+    }
     const path = route(world, hero, target, spare);
     if (!path.length) return false;
     spare = hero.path;
@@ -571,19 +607,13 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     e.preventDefault();
     const p = local(e);
     host.focus({ preventScroll: true });
-    if (split || ferry.active || guide?.isArcadeActive?.()) return;
+    if (split || ferry.active) return;
     if (e.button === 0 && !keys.has("Space") && guide) {
       const proj = camera.project(p);
       const pav = pickGuildPavilionAt(proj);
       if (pav && guide.onPickPavilion) {
         explore();
         guide.onPickPavilion(pav.id);
-        return;
-      }
-      const sluice = pickArcadeSluiceAt(proj);
-      if (sluice && guide.onPickArcadeSluice) {
-        explore();
-        guide.onPickArcadeSluice(sluice.levelId);
         return;
       }
       const pier = pickFerryPierAt(proj);
@@ -629,7 +659,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   }
   function pointer(e: PointerEvent) {
     const p = local(e);
-    if (split || guide?.isArcadeActive?.()) return;
+    if (split) return;
     if (!drag && !keys.size) explore(p);
     if (drag) {
       camera.pan(p.x - drag.point.x, p.y - drag.point.y);
@@ -643,7 +673,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   function wheel(e: WheelEvent) {
     e.preventDefault();
     const p = local(e);
-    if (split || guide?.isArcadeActive?.()) return;
+    if (split) return;
     explore();
     tracking = false;
     camera.wheel(p, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? camera.h : 1));
@@ -656,6 +686,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     if (disposed) return;
     disposed = true;
     window.clearTimeout(timer);
+    cancelPatrolWarm?.();
+    cancelPatrolWarm = undefined;
     lifetime.abort();
     glLifetime.abort();
     observer.disconnect();
@@ -668,6 +700,10 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   const observer = new ResizeObserver(resize);
   try {
     camera.resize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight));
+    if (options.initialSpawn) {
+      camera.select("stroll", projected(hero));
+      camera.finish();
+    }
     if (tier !== "L3") {
       const canvas = document.createElement("canvas");
       let context: WebGL2RenderingContext | null = null;
@@ -778,10 +814,9 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       invalidate();
     },
     locate: () => select("stroll", hero),
-    setArcadeState(next: ArcadeState | null) {
-      if (next === arcadeState) return;
-      arcadeState = next;
-      invalidate();
+    setProgression(nextMaxUnlockedAct: number, nextFreeRoam: boolean) {
+      maxUnlockedAct = nextMaxUnlockedAct;
+      freeRoam = nextFreeRoam;
     },
     setNight(value: boolean) {
       if (value === night) return;

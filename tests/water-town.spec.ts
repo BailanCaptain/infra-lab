@@ -410,7 +410,7 @@ test("无输入 8 秒内停绘，同格移动保持休眠，隐藏和暂停同�
   await page.mouse.move(501, 601);
   await expect.poll(() => pending(page)).toBe(1);
   await expect.poll(() => pending(page), { timeout: 8800, intervals: [200, 500] }).toBe(0);
-  await expect(page.locator(".town output")).toHaveText("0.0 Hz");
+  await expect(page.locator(".town-time output")).toHaveText("0.0 Hz");
   await page.mouse.move(502, 602);
   expect(await pending(page)).toBe(0);
   await page.mouse.move(548, 609);
@@ -419,7 +419,7 @@ test("无输入 8 秒内停绘，同格移动保持休眠，隐藏和暂停同�
   expect(await hidden(page, false)).toMatchObject({ frames: 1, timers: 0 });
   await page.keyboard.press("p");
   expect(await pending(page)).toBe(0);
-  await expect(page.locator(".town output")).toHaveText("0.0 Hz");
+  await expect(page.locator(".town-time output")).toHaveText("0.0 Hz");
 });
 
 test("跟随镜头停稳后，静止指针下的格子同步更新，微移仍保持休眠", async ({ page }) => {
@@ -512,7 +512,7 @@ test("L3 三维坐标俯视图昼夜往返像素不变", async ({ page }) => {
   await page.goto(town);
   const canvas = page.locator(cpuCanvas);
   await expect(canvas).toBeVisible();
-  await expect(page.locator(".town output")).toHaveText("0.0 Hz");
+  await expect(page.locator(".town-time output")).toHaveText("0.0 Hz");
   const toggle = page.locator(".town-time button").last();
   // Locator screenshots include the HUD above the canvas. Compare the same
   // pointer position, otherwise the theme button's hover state changes pixels.

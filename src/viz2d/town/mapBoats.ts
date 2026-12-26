@@ -127,13 +127,6 @@ export function mapBoats(
   }
   function crossing(p: number, s?: Study) {
     for (const side of sides) dock(side, p, s);
-    const voyage = s?.game?.id === 4 ? s.game : null;
-    if (voyage?.settings.docks === 2) {
-      plate(2.802, 1.562, 0.873, 1.127);
-      if ((voyage.tick.running ?? 0) > 1) jewel(2.802, 1.562, 0.372, "#79ffe9");
-    } else if (voyage) {
-      for (const side of sides) drum(2.802 + side * 0.344, 2.25, 0.091, 0.28);
-    }
     launch("ferry", s, p);
   }
   function locks(p: number, s?: Study) {

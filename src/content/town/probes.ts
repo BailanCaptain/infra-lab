@@ -18,18 +18,12 @@ import { readings } from "./readings";
 
 const lights = { outside: "窗外", waiting: "排队", running: "执行中", met: "已达标", late: "超时完成" };
 const workers = ["刻工", "天文学者", "水位琴实验员", "司钟员", "锻工", "摆渡船夫", "水位工程师", "守望员"];
-export function firstError(logs: readonly string[] | undefined, rank: number) {
-  return logs?.filter((line) => line.includes(`[Rank ${rank}]`) && line.includes(" ERROR ")).sort()[0];
-}
 
-export function errorStamp(line: string) {
-  return `${line.slice(11, 23)} · ${line.includes("EI0006") ? "EI0006" : "NPU OOM"}`;
-}
-export function inspectReading(hit: Probe, time: number, scene?: Study, logs?: readonly string[]) {
+export function inspectReading(hit: Probe, time: number, scene?: Study) {
   const { chapter: n, index: i } = hit;
   const chapter = chapterAt(n);
   const active = scene?.act === chapter.act ? scene : undefined;
-  const phase = active?.chapter === n && !active.lesson && !active.game ? active.phase : chapterStep(n);
+  const phase = active?.chapter === n && !active.lesson ? active.phase : chapterStep(n);
   const s: Study = {
     act: chapter.act,
     chapter: n,
@@ -47,8 +41,6 @@ export function inspectReading(hit: Probe, time: number, scene?: Study, logs?: r
       .values.join(" · ")
       .replace(/-(?=\d)/g, "−"),
   };
-  const game = scene?.game;
-  const tick = game?.tick;
   if (hit.kind === "attendant")
     return { ...basic, label: `${workers[i]} · ${basic.label}`, value: chapter.shortTitle ?? chapter.title };
   if (hit.kind === "expert") {
@@ -87,25 +79,13 @@ export function inspectReading(hit: Probe, time: number, scene?: Study, logs?: r
     };
   }
   if (hit.kind === "tower") {
-    const status = darkTower(active, i) ? "熄灭" : "亮灯";
-    const label = `Rank ${i} · ${status}`;
-    if (game?.id === 5) {
-      const line = firstError(logs, i);
-      return {
-        ...basic,
-        label,
-        value: line ? errorStamp(line) : tick!.label,
-        fact: "核对每张卡在原始启动中的第一条异常，以设备时间戳为准。",
-        formula: line ?? step.subtitle,
-      };
-    }
+    const status = (active ? darkTower(active, i) : i === 3) ? "熄灭" : "亮灯";
     const r = reservoir(active);
     return {
       ...basic,
-      label,
+      label: `Rank ${i} · ${status}`,
       value: `录图需要 ${r.graph[i]} GiB · 余 ${r.margin.toFixed(2)} GiB`,
-      formula:
-        "录图能否完成取决于所需空间是否超出 60.96 × (1 − u)。本幕用 EI0002 说明执行超时，排障关卡另用 EI0006 建链超时日志。",
+      formula: "录图能否完成取决于所需空间是否超出 60.96 × (1 − u)。本幕用 EI0002 说明执行超时。",
     };
   }
   if (hit.kind === "buoy") {
@@ -125,30 +105,21 @@ export function inspectReading(hit: Probe, time: number, scene?: Study, logs?: r
   }
   if (hit.kind === "side") {
     const id = 16 + i;
-    const owner = tick?.tables?.find((t) => t.pages.includes(id))?.owner;
     return {
       ...basic,
       label: `外接池 ${i + 1} · P#${id}`,
-      value:
-        game?.id !== 2 || game.settings.extra <= i ? "未接通" : owner ? `请求 ${owner} · 已分配` : "空闲",
-      formula: "两路各自占满 8 个块。两路下一次都要写入第 1025 个位置，每路都需要一个新块。",
+      value: "待接通 · 扩展显存槽",
+      formula: "当基础 16 格晶格池满载时，可通过扩容物理块槽位缓解抢占压力。",
     };
   }
   if (hit.kind === "crystal") {
     const id = blockAt[i]!;
     const refs = pageRefs(active, id);
-    const owners = tick?.tables
-      ?.filter((t) => t.pages.includes(id))
-      .map((t) => t.owner)
-      .join("、");
     return {
       ...basic,
       label: `沉降晶格 · P#${id}`,
-      value: `${owners || (refs ? "已分配" : "空闲")} · ref = ${refs}`,
-      fact:
-        game?.id === 4
-          ? "P 端的物理块必须等到 D 端拉取确认后才归还。本关每块 2 词。"
-          : "块地址由块表提供。每块容纳 128 个词元的 KV，最后一块可以没有写满。",
+      value: `${refs ? "已分配" : "空闲"} · ref = ${refs}`,
+      fact: "块地址由块表提供。每块容纳 128 个词元的 KV，最后一块可以没有写满。",
       formula:
         "logical = ⌊position / block_size⌋　offset = position mod block_size　physical = block_table[logical]。计数归零后才可回收此块。",
     };
@@ -157,28 +128,6 @@ export function inspectReading(hit: Probe, time: number, scene?: Study, logs?: r
     const lane = Math.floor(i / 3);
     const { cargo, id } = boat(lane, i % 3, time, scene);
     const label = `${lane ? "东闸" : "西闸"} · 请求 ${id || `筏 ${(i % 3) + 1}`}`;
-    const job = tick?.iteration?.jobs[lane];
-    if (job && game) {
-      const step = tick!.iteration!;
-      const phase =
-        game.now >= tick!.end
-          ? "完成"
-          : {
-              prefill: "填入",
-              decode: "生成",
-              rebuild: "抢占后重算",
-              waiting: "排队",
-              pending: "待到达",
-              complete: "完成",
-            }[job.phase];
-      return {
-        ...basic,
-        label,
-        value: `${phase} · 本步 ${job.rows} 词`,
-        fact: "两闸各跟踪一条请求。按已计算的位置推进，末词不再送回模型。",
-        formula: `第 ${step.index + 1} 步，共 ${tick!.rows} 词。用时 2 + ${tick!.rows} ÷ 32 = ${(tick!.end - step.start).toFixed(2)} ms。`,
-      };
-    }
     const owner = turnoverAt(s.progress);
     const stage = !id
       ? "独立进闸"
@@ -203,7 +152,7 @@ export function inspectReading(hit: Probe, time: number, scene?: Study, logs?: r
     return {
       ...basic,
       label: ["主闸 · Running", "候闸 · Waiting", "回流 · Preempt"][i]!,
-      value: `闸门开度 ${Math.round(100 * gateLift(i, time, active))}%${tick ? ` · ${[tick.running, tick.waiting, tick.evicted][i] ?? 0} 路` : ""}`,
+      value: `闸门开度 ${Math.round(100 * gateLift(i, time, active))}%`,
       fact: [
         "已接纳的请求参与当前迭代。",
         "预算或容量不足时，请求在这里等待。",
@@ -213,27 +162,6 @@ export function inspectReading(hit: Probe, time: number, scene?: Study, logs?: r
         "scheduled_tokens ≤ token_budget，running ≤ max_num_seqs。闸门开度表示放行节奏，抢占数以调度事件为准。",
     };
   if (n === 19) {
-    if (game?.id === 2 && tick?.tables)
-      return {
-        ...basic,
-        value: tick.tables
-          .map(
-            (t) =>
-              `${t.owner} · ${t.pages
-                .slice(7)
-                .map((id) => `P${id}`)
-                .join(" → ")}`,
-          )
-          .join("　"),
-        formula:
-          "每路上端接第 9 个逻辑块，下端接第 8 个逻辑块。P16、P17 在外接池。抢占时归还被抢请求的整张表，另一张表地址不变。",
-      };
-    if (tick?.tables)
-      return {
-        ...basic,
-        value: tick.tables.map((t) => `${t.owner} → [${t.pages.join(", ")}]`).join(" · "),
-        formula: "同一物理地址在多张表中出现时，计入实际池容量一次。",
-      };
     return {
       ...basic,
       value: "L#0 → P#4 · L#1 → P#1",
@@ -241,10 +169,9 @@ export function inspectReading(hit: Probe, time: number, scene?: Study, logs?: r
     };
   }
   if (n === 21) {
-    const count = game?.id === 3 ? Math.floor((game.settings.tokens - 1) / 128) * 128 : 256;
     return {
       ...basic,
-      value: `${game?.id === 3 && !game.settings.share ? 0 : count} tokens · ref = ${active?.phase === 1 ? referenceCount(active) : 2}`,
+      value: `256 tokens · ref = ${active?.phase === 1 ? referenceCount(active) : 2}`,
     };
   }
   if (n === 20) {
@@ -257,20 +184,11 @@ export function inspectReading(hit: Probe, time: number, scene?: Study, logs?: r
         label: `水轮台 · 第 ${i + 1} 间隔`,
         value: `${state} · ${Number(ms.toFixed(2))} ms`,
         fact: "从左向右，每根铜针记录前后两个词的发出时间差，第一根在发出首词时开始计时。",
-        formula: `ITL = t${i + 2} − t${i + 1}。超过${game ? "关卡上限" : "短请求基线峰值"} ${m.limit} ms 后柱头转为橙色。`,
+        formula: `ITL = t${i + 2} − t${i + 1}。超过短请求基线峰值 ${m.limit} ms 后柱头转为橙色。`,
       };
     }
-    return {
-      ...basic,
-      value: game?.id === 1 ? `${tick?.rows} / ${game.settings.budget} 词` : "256 / 步 · ITL 19 → 80 ms",
-    };
+    return { ...basic, value: "256 / 步 · ITL 19 → 80 ms" };
   }
-  if (n === 35 && game?.id === 4)
-    return {
-      ...basic,
-      value: `${tick!.label} · P 保留 ${tick!.sourceHeld} 块`,
-      formula: "每条请求在 P 端暂占 4 ÷ 2 = 2 块。D 端预留成功才开始拉取，确认后 P 端释放。",
-    };
   if (n === 37) {
     const r = reservoir(active);
     return {

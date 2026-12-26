@@ -1,6 +1,6 @@
 import { intervalTrace, pipeline } from "./chain";
 import { fraction, type Study, shotSeconds } from "./demonstration";
-import { coldStart, retry, shortIntervals, startup } from "./examples";
+import { retry, shortIntervals, startup } from "./examples";
 import { defaults, measure, SLO_MS, WINDOW_MS } from "./samples";
 
 export function actOf(n: number) {
@@ -34,20 +34,11 @@ export function bottleneckAt(p: number) {
 // One plunger per inter-token interval. The open interval grows as the
 // sample runs. Its full height and final colour must not appear ahead of time.
 export function intervalMeter(s?: Study) {
-  if (!s || s.act !== 5) return;
-  let elapsed: number, limit: number, intervals: number[];
-  if (s.game) {
-    const stream = s.game.itl;
-    if (!stream) return;
-    elapsed = s.game.now - stream.start;
-    ({ intervals, limit } = stream);
-  } else {
-    if (s.phase !== 3) return;
-    const t = intervalTrace(s);
-    elapsed = t.cursor;
-    intervals = t.intervals;
-    limit = Math.max(...shortIntervals);
-  }
+  if (!s || s.act !== 5 || s.phase !== 3) return;
+  const t = intervalTrace(s);
+  let elapsed = t.cursor;
+  const intervals = t.intervals;
+  const limit = Math.max(...shortIntervals);
   let done = 0;
   const levels = intervals.map((ms) => {
     const settled = elapsed + 1e-8 >= ms;
@@ -156,16 +147,10 @@ export function microbatchAt(s: Study | undefined, p: number, i: number) {
   return Math.min(3, Math.floor(4 * p)) - i;
 }
 export function berthAt(s: Study | undefined, p: number) {
-  if (s?.game?.id === 4) {
-    const { tick, now } = s.game;
-    if (tick.shipment) return fraction((now - tick.shipment[0]) / (tick.shipment[1] - tick.shipment[0]));
-    return tick.sourceHeld ? 0 : 1;
-  }
   if (s?.branch?.test === "pd") return s.branch.side ? fraction(s.branch.ms - 2) : 0;
   return fraction((p - 0.14) / 0.71);
 }
 export function ferryPresent(s: Study | undefined) {
-  if (s?.game?.id === 4) return !!(s.game.tick.shipment || s.game.tick.waiting);
   return s?.branch?.test !== "pd" || !!s.branch.side;
 }
 export function buoyX(index: number, count: number) {
@@ -197,12 +182,10 @@ export function pressureAt(s: Study | undefined, p: number, i: number) {
   return { row, count: sample.rows.length, ttft, state, completed } as const;
 }
 export function reservoir(s: Study | undefined) {
-  if (s?.game?.id === 5) return coldStart(s.game.settings.utilization / 100);
   if (s?.branch?.test === "startup") return s.branch.side === 1 ? retry : startup;
   return s && s.phase < 2 ? startup : retry;
 }
 export function darkTower(s: Study | undefined, rank: number) {
-  if (s?.game?.id === 5) return s.game.tick.outage === rank;
   return (
     s?.act === 8 &&
     !!(s.branch?.test === "startup" || s.phase === 1) &&

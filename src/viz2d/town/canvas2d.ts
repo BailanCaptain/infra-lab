@@ -1,4 +1,3 @@
-import type { ArcadeState } from "../../sim/town/arcade";
 import { type Community, posts } from "../../sim/town/community";
 import type { Study } from "../../sim/town/demonstration";
 import { sandRadius, trails } from "../../sim/town/trails";
@@ -25,7 +24,6 @@ import {
 import { type ArtSource, sample, surface } from "./atlas";
 import type { View } from "./camera";
 import { drawFerryPiers2D, type FerryRideController, type FerryRidePose } from "./ferry";
-import { downstream, insetRight, insetTop } from "./inset";
 import { mapDeck } from "./mapDeck";
 import { mapHydraulics } from "./mapHydraulics";
 import { joinery, rise } from "./mapJoinery";
@@ -48,7 +46,6 @@ import { companions, TEXELS_PER_METRE } from "./texels";
 import { drawVillageProps2D } from "./villageProps";
 export type Frame = {
   study?: Study;
-  arcadeState?: ArcadeState | null;
   view: View;
   state: Community;
   night: boolean;
@@ -271,7 +268,7 @@ export function canvas2d(art: ArtSource): Backend {
       j.foot(p.x, floor - 0.061, id === "cat" ? 0.416 : 0.331, 0.132);
       sprite(id, p.x, floor);
     }
-    if (!(study && !study.game)) {
+    if (!study) {
       const player = state.residents[0]!;
       for (const role of Object.keys(stations) as Station[]) {
         const { x, y, z } = stationAt(role),
@@ -297,20 +294,6 @@ export function canvas2d(art: ArtSource): Backend {
       const w = twin ? Math.ceil(canvas.width / 2) : canvas.width;
       panel(frame, 0, w);
       if (twin) panel(twin, w, canvas.width - w);
-      else {
-        const sub = downstream(frame);
-        if (sub) {
-          const dx = canvas.width / frame.view.w,
-            dy = canvas.height / frame.view.h;
-          panel(
-            sub,
-            canvas.width - (sub.view.w + insetRight) * dx,
-            sub.view.w * dx,
-            insetTop * dy,
-            sub.view.h * dy,
-          );
-        }
-      }
     },
     dispose() {
       canvas.width = canvas.height = oak.width = small.width = flowers.width = 1;

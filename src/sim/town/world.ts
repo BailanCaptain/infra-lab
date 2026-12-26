@@ -1,5 +1,4 @@
 import {
-  arcadeSluiceFootprints,
   type Bounds,
   creekStones,
   fixtures,
@@ -481,7 +480,6 @@ function barriers(): Bounds[] {
   const bounds: Bounds[] = [
     ...fixtures,
     ...pavilionFootprints,
-    ...arcadeSluiceFootprints,
     ...storybookLandmarkFootprints,
     ...grove.bounds,
     ...markers.map((m) => m.bounds),

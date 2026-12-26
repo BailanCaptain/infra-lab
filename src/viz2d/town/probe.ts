@@ -321,8 +321,6 @@ export function inspect(p: Point, time: number, study?: Study, walkers?: readonl
         return { kind: "buoy", chapter: 39, index: i, position };
     }
   }
-  if (study?.game?.id === 4 && close(mooring, 0.485, 0.527))
-    return { kind: "court", chapter: 35, index: 1, position: mooring };
   for (const c of plots) {
     const dx = x - c.x,
       dz = (y + c.y * cos) / sin - c.z;
@@ -330,11 +328,7 @@ export function inspect(p: Point, time: number, study?: Study, walkers?: readonl
       (c.n === 5 && dx * dx + dz * dz < 1.85 ** 2) ||
       (c.n === 13 && Math.abs(dx) < 1.1 && Math.abs(dz) < 1.85) ||
       (c.n === 30 && dx * dx + dz * dz < 2.15 ** 2) ||
-      (c.n === 35 && Math.abs(dx) < 2.45 && Math.abs(dz) < 0.92) ||
-      (c.n === 35 &&
-        study?.game?.settings.docks === 2 &&
-        Math.abs(dx - 2.8) < 0.444 &&
-        Math.abs(dz - 1.76) < 0.606)
+      (c.n === 35 && Math.abs(dx) < 2.45 && Math.abs(dz) < 0.92)
     ) {
       return { kind: "court", chapter: c.n, index: 0, position: p };
     }

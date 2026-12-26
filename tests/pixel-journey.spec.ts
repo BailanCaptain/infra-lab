@@ -190,11 +190,12 @@ test("首屏图集加载失败可以原址重试，不挂半成品画布", async
 
 test("40 章顺读导览逐项对应 31 步画卷，含第 3 幕重访采样与第 7 幕独立时钟", async ({ page }) => {
   test.setTimeout(90000);
-  await open(page, "", true);
+  await open(page, "?free=1", true);
   let count = 0;
   for (const act of acts) {
     for (const stop of act.stops) {
       await button(page, "导览").click();
+      await expect(page.locator(".town-act").first()).toBeVisible();
       const visit = page.locator(`[data-stop="${stop.num}"]`);
       if (!(await visit.count())) {
         await page
@@ -286,7 +287,7 @@ test("原版 2D 机制动画按需载入，支持播放暂停、拖动回拨、�
     requests.filter((url) => /\/(?:sky-cinema|cinema)(?:-[\w.-]+)?\.(?:[jt]s)$/.test(new URL(url).pathname));
   expect(filmScripts()).toEqual([]);
 
-  await page.locator(".town-start button").first().click();
+  await page.getByTestId("play-nearby-film-btn").click();
   const screen = page.locator(".town-film canvas[data-ready]");
   await expect(screen).toBeVisible();
   expect(filmScripts().length).toBeGreaterThan(0);
@@ -578,7 +579,7 @@ test("零 Resize 悬浮胡桃木羊皮手账：100ms 悬停铜章浮签、Shift 
   await expect(journal.locator(".town-analogy-card")).toContainText("大模型推理机制");
   await expect(journal.locator(".town-probe-meter")).toContainText("实时探针读数");
   await expect(journal.getByRole("button", { name: /原地看动画/ })).toBeVisible();
-  await expect(journal.getByRole("button", { name: /本院街机挑战/ })).toBeVisible();
+  await expect(journal.getByRole("button", { name: /本院街机挑战/ })).toHaveCount(0);
   await expect(journal.getByRole("link", { name: /完整词条/ })).toHaveAttribute(
     "href",
     "#/wiki/paged-attention",
@@ -626,98 +627,102 @@ for (const l3 of [false, true]) {
   });
 }
 
-test("五款战术街机（G1~G5）真实机制交互、G5 错误处方扣心不过关与退出精准复原原片", async ({ page }) => {
-  test.setTimeout(120000);
-  // Enter from Act 2 Film at 9.01s via URL & verify exiting restores exact Film time & frame
-  await open(page, "?act=2", true);
-  await setRange(slider(page), 9.01);
-  const savedStill = await filmFrame(page);
-  await page.evaluate(() => {
-    location.hash = "/journey?game=1";
+test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软拦截、M 手绘全图零 404 与自由探索切换", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const failedMapRequests: string[] = [];
+  page.on("response", (res) => {
+    if (res.url().includes("world-map-v2") && res.status() >= 400) {
+      failedMapRequests.push(`${res.status()} ${res.url()}`);
+    }
   });
-  await expect(page.locator(".town-arcade-cabinet")).toBeVisible();
-  await button(page, "关闭工作台").click();
+
+  await open(page, "", true);
+
+  // 1. Fresh visitor spawns at #01 Headwaters in sequential mode with zero game UI
+  await expect(page.getByTestId("town-minimap")).toContainText("01 北林字坊");
+  const hudRoam = page.getByTestId("hud-free-roam-toggle");
+  await expect(hudRoam).toHaveAttribute("aria-pressed", "false");
+  await expect(hudRoam).toContainText("循序主线 (0/40)");
+  const guideBtn = page.getByTestId("mainline-guide-btn");
+  await expect(guideBtn).toContainText("#01 源流递信台");
+  await expect(page.getByRole("button", { name: /闯关|街机/ })).toHaveCount(0);
   await expect(page.locator(".town-arcade-cabinet")).toHaveCount(0);
-  await expect(slider(page)).toHaveValue("9.01");
-  await expect.poll(async () => await filmFrame(page)).toEqual(savedStill);
 
-  // Enter G1 directly from #18 floating journal card's 本院街机挑战 button
-  await open(page, "?node=paged-attention", true);
-  await page.getByRole("button", { name: /本院街机挑战/ }).click();
-  const cabinet = page.locator(".town-arcade-cabinet");
-  await expect(cabinet).toBeVisible();
-  // Verify canvas never overlaps right tactical sidebar
-  const layout = await page.evaluate(() => {
-    const cv = document.querySelector(".town-arcade-canvas")!.getBoundingClientRect();
-    const sb = document.querySelector(".town-arcade-sidebar")!.getBoundingClientRect();
-    return { gap: sb.left - cv.right, canvasW: cv.width };
-  });
-  expect(layout.canvasW).toBeGreaterThan(400);
-  expect(layout.gap).toBeGreaterThanOrEqual(4);
+  // 2. Activating mainline #01 lights it up, unlocks #02, and shows warm gold-plaque toast
+  await guideBtn.click();
+  await expect(page.getByTestId("workshop-theater")).toBeVisible();
+  const unlockToast = page.getByTestId("chapter-unlock-toast");
+  await expect(unlockToast).toBeVisible();
+  await expect(unlockToast).toContainText("已点亮 #01 源流递信台");
+  await expect(unlockToast).toContainText("下一站解锁：#02");
+  await expect(hudRoam).toContainText("循序主线 (1/40)");
+  await button(page, "收起动画").click();
+  await expect(guideBtn).toContainText("#02");
 
-  // G1 (#18 PagedAttention): start, admit paged request, swap-out CPU, swap-in, recompute
-  await page.getByRole("button", { name: /立即开始实战/ }).click();
-  await expect(cabinet).toContainText("HBM 空页");
-  await expect(cabinet).toContainText("CPU 换出");
-  await page.getByRole("button", { name: /接单分页入池/ }).click();
-  await page.getByRole("button", { name: /换出CPU/ }).click();
-  await page.getByRole("button", { name: /换回HBM/ }).click();
+  // 3. Clicking a locked Act 2 chapter in Docks triggers soft boundary prompt with auto-guide CTA
+  await button(page, "导览").click();
+  await page.locator(".town-act").nth(1).click();
+  const lockedStop = page.locator('[data-stop="5"]');
+  await expect(lockedStop).toHaveAttribute("data-locked", "true");
+  await lockedStop.click();
+  const boundaryToast = page.getByTestId("locked-boundary-toast");
+  await expect(boundaryToast).toBeVisible();
+  await expect(boundaryToast).toContainText("前方为第 2 幕");
+  await expect(page.getByTestId("locked-auto-guide")).toBeVisible();
+  await page.keyboard.press("Escape");
 
-  // G2 (#20 Chunked Prefill): switch all 4 token budget gears & trigger emergency gate
-  await button(page, "G2").click();
-  await page.getByRole("button", { name: /立即开始实战/ }).click();
-  await expect(cabinet).toContainText(/步长: \d+ms \/ 50ms/);
-  for (const gear of ["1:256", "2:512", "3:1024", "4:2048"]) {
-    const btn = page.locator(".town-arcade-actions button", { hasText: gear });
-    await btn.click();
-    await expect(btn).toHaveAttribute("aria-pressed", "true");
-  }
-  await page.getByRole("button", { name: /紧急准入闸/ }).click();
+  // 4. WorldMapModal loads bundled world-map-v2 image (naturalWidth > 0), shows cloud-lock, toggles Free-Roam
+  await page.locator(".town-lens button", { hasText: /地图/ }).click();
+  const mapModal = page.getByTestId("world-map-modal");
+  await expect(mapModal).toBeVisible();
+  await expect(mapModal).not.toContainText("游乐场");
+  await expect(mapModal).not.toContainText("/12★");
+  const imgMeta = await mapModal
+    .locator("img.town-worldmap-illust")
+    .evaluate(async (img: HTMLImageElement) => {
+      if (!img.complete) {
+        await new Promise<void>((resolve) => {
+          img.addEventListener("load", () => resolve(), { once: true });
+          img.addEventListener("error", () => resolve(), { once: true });
+        });
+      }
+      return { complete: img.complete, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight };
+    });
+  expect(failedMapRequests).toEqual([]);
+  expect(imgMeta.complete).toBe(true);
+  expect(imgMeta.naturalWidth).toBeGreaterThan(800);
+  expect(imgMeta.naturalHeight).toBeGreaterThan(400);
 
-  // G3 (#21 RadixAttention): verify forecast/cache telemetry, admit/bypass/pin/fast-hit controls
-  await button(page, "G3").click();
-  await page.getByRole("button", { name: /立即开始实战/ }).click();
-  await expect(cabinet).toContainText("命中率");
-  await expect(cabinet).toContainText("研磨炉");
-  await page.getByRole("button", { name: /入槽缓存/ }).click();
-  await page.locator(".town-arcade-actions button", { hasText: /Pin1|🔒1/ }).click();
-  await page.getByRole("button", { name: /旁路闲聊/ }).click();
+  // Select locked Act 8 -> see cloud-lock note -> click Free-Roam unlock -> fast-travel freely
+  await mapModal
+    .locator("button", { hasText: /南湾灯塔|08/ })
+    .first()
+    .click();
+  await expect(mapModal.getByTestId("world-map-locked-note")).toBeVisible();
+  await mapModal.getByTestId("world-map-unlock-free-roam").click();
+  await expect(mapModal.getByTestId("world-map-locked-note")).toHaveCount(0);
+  await mapModal.getByTestId("world-map-fast-travel").click();
+  await expect(mapModal).toHaveCount(0);
+  await expect(hudRoam).toHaveAttribute("aria-pressed", "true");
+  await expect(hudRoam).toContainText("自由探索");
+  await expect(page.getByTestId("town-minimap")).toContainText("08 南湾灯塔");
 
-  // G4 (#35 P/D Cluster): flip xPyD node role (draining) & trigger RDMA QoS flush
-  await button(page, "G4").click();
-  await page.getByRole("button", { name: /立即开始实战/ }).click();
-  await expect(cabinet).toContainText(/配比: \dP : \dD/);
-  await page.locator(".town-arcade-actions button", { hasText: /^1:/ }).click();
-  await page.getByRole("button", { name: /RDMA QoS 极速清道/ }).click();
-
-  // G5 (#40 8-Rank HCCL Detective): local basalt night, probe ranks decrement, wrong Rx loses heart
-  await button(page, "G5").click();
-  await expect(page.locator(".town")).toHaveAttribute("data-theme", "basalt");
-  await page.getByRole("button", { name: /立即开始实战/ }).click();
-  await expect(cabinet).toContainText("案卷 1/3 · 🔍 探针 4/4");
-  await expect(page.locator(".town-arcade-hearts")).toHaveAttribute("aria-label", "剩余生命 3");
-  await page.keyboard.press("1");
-  await expect(cabinet).toContainText("🔍 探针 3/4");
-  // Click the known decoy prescription ("盲目调大 HCCL_EXEC_TIMEOUT") -> loses a heart & does NOT win
-  const decoy = page.locator(".town-arcade-rx", { hasText: /TIMEOUT|调大|无视|重启全部/ }).first();
-  if (await decoy.count()) {
-    await decoy.click();
-  } else {
-    // Fallback: pick option D/A if label wording varies; verify hearts drop or case doesn't auto-win
-    await page.locator(".town-arcade-rx").last().click();
-  }
-  await expect(page.locator(".town-arcade-hearts")).toHaveAttribute("aria-label", "剩余生命 2");
-  await expect(cabinet).not.toContainText("通关成功");
-  // Quick restart restores 3 hearts
-  await button(page, "秒重开 (R)").click();
-  await expect(page.locator(".town-arcade-hearts")).toHaveAttribute("aria-label", "剩余生命 3");
-  await button(page, "关闭工作台").click();
-  await expect(page.locator(".town")).toHaveAttribute("data-theme", "porcelain");
+  // 5. Court #40 deep link enters Act 8 normally and opens formal wiki page inference-troubleshooting
+  await open(page, "?node=inference-troubleshooting", true);
+  const probeDock = page.locator(".town-dock");
+  await expect(probeDock).toBeVisible();
+  await expect(probeDock).toContainText("第 8 幕");
+  await expect(probeDock).toContainText("#40");
+  await probeDock.getByRole("link", { name: /完整词条/ }).click();
+  await expect(page).toHaveURL(/#\/wiki\/inference-troubleshooting/);
+  await expect(page.locator("main")).toContainText(/推理排障|最后正常点/);
 });
 
 test("五层导航与 206 篇藏书亭：1 鸟瞰/滚轮不弹图、M 大地图快传、藏书亭与工作台深链往返", async ({ page }) => {
   test.setTimeout(90000);
-  await open(page);
+  await open(page, "?free=1");
   // 5-control .town-lens bar: 1 鸟瞰 -> 2 漫游 -> 3 驻足 -> 回到创客
   await page.locator(".town-lens button", { hasText: /鸟瞰/ }).click();
   await expect(page.locator(".town-lens button", { hasText: /鸟瞰/ })).toHaveAttribute(
@@ -854,7 +859,7 @@ test("旧访幕持久化、localStorage 异常容错、L3 降级与右上播放�
 
   // Top-right play button syncs with clock & P inside details dock resumes immediately
   await open(page, "?chapter=18", true);
-  const control = page.locator(".town-time button").first();
+  const control = page.locator('.town-time button[title*="暂停"]');
   await expect(control).toHaveAccessibleName("播放当前演示");
   await control.click();
   await expect(control).toHaveAccessibleName("暂停当前演示");
@@ -868,7 +873,7 @@ test("旧访幕持久化、localStorage 异常容错、L3 降级与右上播放�
   await expect.poll(async () => Number(await slider(page).inputValue())).toBeGreaterThan(pausedAt);
 });
 
-test("存储不可用时仍可寻址，L3 Canvas2D 与战术街机稳定降级", async ({ page }) => {
+test("存储不可用时仍可寻址，L3 Canvas2D 稳定降级", async ({ page }) => {
   await page.addInitScript(() => {
     const read = Storage.prototype.getItem,
       write = Storage.prototype.setItem;
@@ -882,11 +887,9 @@ test("存储不可用时仍可寻址，L3 Canvas2D 与战术街机稳定降级",
       return write.call(this, k, v);
     };
   });
-  await open(page, "?game=2", true);
-  await expect(page.locator(".town-arcade-cabinet")).toBeVisible();
-  await page.getByRole("button", { name: /立即开始实战/ }).click();
-  await page.locator(".town-arcade-actions button", { hasText: "3:1024" }).click();
-  await button(page, "关闭工作台").click();
+  await open(page, "?chapter=18", true);
+  await expect(page.getByTestId("workshop-theater")).toBeVisible();
+  await button(page, "收起动画").click();
   await page.keyboard.press("1");
   await page.keyboard.press("p");
   await expect(status(page)).toHaveText("0.0 Hz");

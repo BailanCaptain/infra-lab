@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
+import { INITIAL_PROGRESSION, type ProgressionState } from "../../sim/town/progression";
 import { parkLandings, spawn } from "../../sim/town/world";
 import { DistrictBanner } from "./DistrictBanner";
 import { FerryOverlay } from "./FerryOverlay";
@@ -30,14 +31,19 @@ const sampleWaypoint: WaypointTarget = {
   point: parkLandings[28]!,
 };
 
-describe("Pillar 4 五层大世界导航 React 组件集", () => {
+const freeProgression: ProgressionState = {
+  unlockedChapter: 40,
+  completedChapters: [1, 2, 3],
+  freeRoam: true,
+};
+
+describe("五层大世界导航与方案 A 循序进度 React 组件集", () => {
   it("renders MinimapHud with physical district label and World Map triggers", () => {
     const html = renderToStaticMarkup(
       createElement(MinimapHud, {
         telemetry: sampleTelemetry,
         night: false,
         visitedActs: [5],
-        completedGames: [1],
         waypoint: sampleWaypoint,
         onOpenWorldMap: vi.fn(),
         onSetWaypoint: vi.fn(),
@@ -48,33 +54,52 @@ describe("Pillar 4 五层大世界导航 React 组件集", () => {
     expect(html).toContain("展开手绘园区大地图");
   });
 
-  it("renders WorldMapModal with 8 districts, 40 courtyards, 9 piers, 5 game star badges, and fast travel", () => {
-    const html = renderToStaticMarkup(
+  it("renders WorldMapModal with bundled world-map-v2, Plan A cloud-lock, Free-Roam toggle, and zero games", () => {
+    const lockedHtml = renderToStaticMarkup(
       createElement(WorldMapModal, {
         open: true,
         night: true,
         telemetry: sampleTelemetry,
         activeChapter: 18,
-        visitedActs: [1, 5, 6],
-        gameStars: { 1: 3, 2: 2 },
-        completedGames: [1, 2],
+        visitedActs: [1],
+        progression: INITIAL_PROGRESSION,
         waypoint: sampleWaypoint,
         onClose: vi.fn(),
         onFastTravel: vi.fn(),
         onToggleWaypoint: vi.fn(),
+        onToggleFreeRoam: vi.fn(),
       }),
     );
-    expect(html).toContain('data-testid="world-map-modal"');
-    expect(html).toContain("world-map-v2.webp");
-    expect(html).toContain("06 · 东岭铜坊");
-    expect(html).toContain("#18");
-    expect(html).toContain("★★★");
-    expect(html).toContain("★★☆");
-    expect(html).toContain("驿站快传");
-    expect(html).toContain("创客");
+    expect(lockedHtml).toContain('data-testid="world-map-modal"');
+    expect(lockedHtml).toContain("world-map-v2");
+    expect(lockedHtml).toContain("06 · 东岭铜坊");
+    expect(lockedHtml).toContain("循序主线 (0/40)");
+    expect(lockedHtml).toContain("待解锁");
+    expect(lockedHtml).toContain("开启自由探索解锁");
+    expect(lockedHtml).not.toContain("游乐场");
+    expect(lockedHtml).not.toContain("/12★");
+
+    const freeHtml = renderToStaticMarkup(
+      createElement(WorldMapModal, {
+        open: true,
+        night: false,
+        telemetry: sampleTelemetry,
+        activeChapter: 18,
+        visitedActs: [1, 5, 6],
+        progression: freeProgression,
+        waypoint: sampleWaypoint,
+        onClose: vi.fn(),
+        onFastTravel: vi.fn(),
+        onToggleWaypoint: vi.fn(),
+        onToggleFreeRoam: vi.fn(),
+      }),
+    );
+    expect(freeHtml).toContain("自由探索");
+    expect(freeHtml).toContain("驿站快传");
+    expect(freeHtml).toContain("创客");
   });
 
-  it("renders FerryOverlay proximity prompt and route selector menu", () => {
+  it("renders FerryOverlay proximity prompt, cloud-locked routes in sequential mode, and open routes in free-roam", () => {
     const promptHtml = renderToStaticMarkup(
       createElement(FerryOverlay, {
         telemetry: sampleTelemetry,
@@ -88,19 +113,34 @@ describe("Pillar 4 五层大世界导航 React 组件集", () => {
     );
     expect(promptHtml).toContain("西岸青石总渡");
 
-    const menuHtml = renderToStaticMarkup(
+    const lockedMenuHtml = renderToStaticMarkup(
       createElement(FerryOverlay, {
         telemetry: sampleTelemetry,
         openPierId: "W5",
         ridingRoute: null,
+        progression: INITIAL_PROGRESSION,
         onOpenPier: vi.fn(),
         onDepart: vi.fn(),
         onSkipRide: vi.fn(),
         onOpenWorldMap: vi.fn(),
       }),
     );
-    expect(menuHtml).toContain("乘船直航");
-    expect(menuHtml).toContain("南湾潮汐码头");
+    expect(lockedMenuHtml).toContain("待解锁");
+
+    const freeMenuHtml = renderToStaticMarkup(
+      createElement(FerryOverlay, {
+        telemetry: sampleTelemetry,
+        openPierId: "W5",
+        ridingRoute: null,
+        progression: freeProgression,
+        onOpenPier: vi.fn(),
+        onDepart: vi.fn(),
+        onSkipRide: vi.fn(),
+        onOpenWorldMap: vi.fn(),
+      }),
+    );
+    expect(freeMenuHtml).toContain("乘船直航");
+    expect(freeMenuHtml).toContain("南湾潮汐码头");
   });
 
   it("renders SignpostBubble, off-screen WaypointIndicator, and RPG DistrictBanner", () => {
