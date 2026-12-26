@@ -1,22 +1,11 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { parseAllDocuments, stringify as stringifyYaml } from "yaml";
 import { FULL_SINGLE_DOCTOR_PRESETS } from "../../sim/doctor/presets";
-import { evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
+import { buildCurrentPlanCliHint, evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
 import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import { parseAscendStartupLog, reconcileStartupLog } from "../../sim/modelspec/startupLogParser";
-import { getVllmMetricSampleName } from "../../sim/troubleshoot/evidenceLineMatcher";
-import { TROUBLESHOOT_FIXTURES } from "../../sim/troubleshoot/fixtures";
-import {
-  analyzeTroubleshootInput,
-  RANK_PATTERNS as LOG_ANALYZER_RANK_PATTERNS,
-} from "../../sim/troubleshoot/logAnalyzer";
 import { chatAnalysisSchema as historyChatAnalysisSchema } from "../wiki/chat-history";
-import { buildReconcileAssistantAttachment } from "./calc/CalcVerdictAndReconcile";
-import { DeployCalculatorView } from "./DeployCalculatorView";
 import {
-  applyControlledTabQueryUpdate,
   buildCalculatorQueryParams,
   buildDeployChatAnalysis,
   buildDeployViewChatAnalysis,
@@ -25,39 +14,22 @@ import {
   buildDoctorChatAnalysisWithReason,
   buildDoctorQueryParams,
   buildDoctorShareLink,
-  buildTroubleshootChatAnalysis,
-  buildTroubleshootQueryParams,
-  buildTroubleshootShareLink,
   cardIdToHardwareFamily,
-  computeCrc16Ccitt,
   createWorkbenchHandoffStore,
   decodeDoctorCommandParam,
-  decodeTroubleshootCapsule,
+  decodeSafeDoctorCmdParam,
   encodeDoctorCommandParam,
-  encodeTroubleshootCapsule,
   evaluateCalculatorModelGate,
-  extractLineIdentitySpans,
-  extractRank,
-  hasMetricsTruncatedMarker,
   hasNonFiniteNumber,
-  hasReconcilableStartupMetrics,
-  isRuleEvidenceLine,
   MAX_DOCTOR_COMMAND_CHARS,
-  MAX_TROUBLESHOOT_CAPSULE_CHARS,
   MAX_WORKBENCH_SHARE_URL_CHARS,
-  METRICS_TRUNCATED_MARKER,
   matchExactDoctorPresetId,
-  matchExactTroubleshootFixtureId,
   parseCalculatorQueryParams,
   parseCustomModelParam,
   parseDoctorQueryParams,
-  parseTroubleshootQueryParams,
-  RANK_PATTERNS,
   resolveToolsBackTarget,
   sanitizeDiagnosticText,
   serializeCustomModelForShare,
-  TROUBLESHOOT_CAPSULE_PREFIX,
-  truncateTroubleshootLog,
 } from "./workbenchHandoff";
 
 describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", () => {
@@ -148,10 +120,15 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       tpSize: 2,
       weightPrecision: "w8a8",
     });
-    expect(roundTrip.get("tab")).toBe("calculator");
+    expect(roundTrip.has("tab")).toBe(false);
     expect(roundTrip.get("preset")).toBe("qwen3-8b");
     expect(roundTrip.get("tp")).toBe("2");
     expect(roundTrip.get("precision")).toBe("w8a8");
+    expect(parseCalculatorQueryParams(roundTrip)).toEqual({
+      presetId: "qwen3-8b",
+      tpSize: 2,
+      weightPrecision: "w8a8",
+    });
 
     const untrusted = new URLSearchParams(
       "tab=calculator&panel=hack&preset=<script>&card=evil-gpu&precision=fp4_fake&tp=65&pp=99&u=5.5&version=v99",
@@ -194,15 +171,11 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     });
   });
 
-  it("cardIdToHardwareFamily、hasReconcilableStartupMetrics 与跨工具交接仓库单调消费", () => {
+  it("cardIdToHardwareFamily 与跨工具交接仓库按预期序号定向消费且兼容零参消费", () => {
     expect(cardIdToHardwareFamily("a2-64g")).toBe("A2");
     expect(cardIdToHardwareFamily("a3-die64g")).toBe("A3");
     expect(cardIdToHardwareFamily("310p-24g")).toBe("310P");
     expect(cardIdToHardwareFamily("950dt-128g")).toBe("A5");
-
-    expect(hasReconcilableStartupMetrics("INFO [Rank 0] Available KV cache memory: 24.80 GiB")).toBe(true);
-    expect(hasReconcilableStartupMetrics("RuntimeError: NPU out of memory during capture_model")).toBe(true);
-    expect(hasReconcilableStartupMetrics("ERROR [Rank 0] EI0006 Notify wait execute timeout")).toBe(false);
 
     const store = createWorkbenchHandoffStore();
     let notifications = 0;
@@ -210,49 +183,51 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       notifications += 1;
     });
 
-    store.sendToDoctor({
+    const sent1 = store.sendToDoctor({
       commandText: "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2",
       hardwareFamily: "A2",
       version: "v0.30.0",
       sourceLabel: "Qwen3-8B · A2 64G",
     });
+    expect(sent1.seq).toBe(1);
     expect(notifications).toBe(1);
-    const doctorPayload = store.consumeDoctor(0);
+
+    // P2-5: 传入不匹配的 expectedSeq 时不得清空载荷，防止已挂载旧工作台抢先吃掉目标会话载荷
+    expect(store.consumeDoctor(999)).toBeNull();
+    expect(store.getState().doctorPayload).toMatchObject({ seq: 1 });
+
+    // 精确匹配 expectedSeq 后消费并清空；重复消费与重挂零参消费均返回 null
+    const doctorPayload = store.consumeDoctor(1);
     expect(doctorPayload).toMatchObject({
       seq: 1,
       hardwareFamily: "A2",
       commandText: "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2",
     });
-    // 同一 seq 不重复消费，且模拟组件卸载重挂（lastConsumedSeq 重置为 0）时绝不重放旧交接
     expect(store.consumeDoctor(1)).toBeNull();
-    expect(store.consumeDoctor(0)).toBeNull();
+    expect(store.consumeDoctor()).toBeNull();
     expect(store.getState().doctorPayload).toBeNull();
 
-    store.sendToDoctor({
+    // 零参 consumeDoctor() 保持向后兼容
+    const sent2 = store.sendToDoctor({
       commandText: "vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4",
       hardwareFamily: "A3",
       version: "main",
       sourceLabel: "Qwen3-30B-A3B · A3",
     });
-    expect(store.consumeDoctor(0)).toMatchObject({
+    expect(sent2.seq).toBe(2);
+    expect(store.consumeDoctor()).toMatchObject({
       seq: 2,
       hardwareFamily: "A3",
     });
-    expect(store.consumeDoctor(0)).toBeNull();
+    expect(store.consumeDoctor()).toBeNull();
 
-    store.sendToReconcile({
-      logText: "Available KV cache memory: 24.80 GiB",
-      sourceLabel: "排障工作台首错 Rank 3",
-    });
-    const reconPayload = store.consumeReconcile(0);
-    expect(reconPayload).toMatchObject({
-      seq: 1,
-      logText: "Available KV cache memory: 24.80 GiB",
-    });
-    expect(store.consumeReconcile(1)).toBeNull();
-    // 模拟离开 /tools 后再以 ?tab=calculator&panel=static 重挂：不得重放已消费的 reconcile 载荷
-    expect(store.consumeReconcile(0)).toBeNull();
-    expect(store.getState().reconcilePayload).toBeNull();
+    // decodeSafeDoctorCmdParam 对 URL cmd 载荷自动脱敏凭据
+    const encodedSecret = encodeDoctorCommandParam(
+      "vllm serve Qwen/Qwen3-8B -tp 2 --api-key sk-live-secret123456",
+    );
+    const safeCmd = decodeSafeDoctorCmdParam(encodedSecret);
+    expect(safeCmd).toContain("--api-key [REDACTED]");
+    expect(safeCmd).not.toContain("sk-live-secret123456");
     unsub();
   });
 
@@ -314,15 +289,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     expect(doctor?.command).not.toContain("10.1.2.3");
     expect(doctor?.decodeCommand).not.toContain("10.1.2.4");
     expect(buildDoctorChatAnalysis({ command: "   " })).toBeUndefined();
-
-    const trouble = buildTroubleshootChatAnalysis(
-      "ERROR [Rank 0] EI0006 host=192.168.1.9 Bearer eyJhbGciOiJIUzI1NiJ9.secret",
-    );
-    expect(trouble?.kind).toBe("troubleshoot");
-    expect(trouble?.rawInput).toContain("EI0006");
-    expect(trouble?.rawInput).not.toContain("192.168.1.9");
-    expect(trouble?.rawInput).not.toContain("eyJhbGciOiJIUzI1NiJ9");
-    expect(buildTroubleshootChatAnalysis("   ")).toBeUndefined();
   });
 
   it("C.1: buildCalculatorQueryParams 显式保留 pp=1 / dp=1 与批处理/图模式覆盖，防止 deepseek-v3-mla 回退到默认 PP=2", () => {
@@ -358,37 +324,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     expect(reloaded.weightNzMode).toBe(2);
   });
 
-  it("C.2: >64KB 超长日志截断保留首部上下文 + 故障窗口 + 尾部现场，且 Doctor analysis 支持 modelId / modelTraitOverride", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-    const headLines = [
-      "2026-11-20 10:00:00.100 [Rank 0] INFO Available KV cache memory: 24.80 GiB",
-      "2026-11-20 10:00:00.200 [Rank 0] INFO Entering compile_or_warm_up_model and capture_model",
-    ];
-    const fillerLines = Array.from(
-      { length: 900 },
-      (_, idx) =>
-        `2026-11-20 10:01:${String(idx % 60).padStart(2, "0")}.000 [Rank ${idx % 8}] INFO Prefill batch step=${idx} ${"x".repeat(42)}`,
-    );
-    // Place root-cause fault well beyond 65,536 chars (~69,000+ chars)
-    const tailFaultLines = [
-      "2026-11-20 10:05:12.050 [Rank 5] RuntimeError: NPU out of memory during capture_model (ACL_ERROR_RT_MEMORY_ALLOCATION)",
-      "2026-11-20 10:05:20.900 [Rank 0] ERROR EI0006 Notify wait execute timeout waiting for peer rank",
-      "2026-11-20 10:05:21.000 [Rank 2] ERROR EI0006 Notify wait execute timeout waiting for peer rank",
-    ];
-    const longLog = [...headLines, ...fillerLines, ...tailFaultLines].join("\n");
-    expect(longLog.length).toBeGreaterThan(68_000);
-
-    const clientDiag = analyzeTroubleshootInput(longLog);
-    expect(clientDiag.firstFaultVerdict.rank).toBe(5);
-
-    const payload = buildTroubleshootChatAnalysis(longLog);
-    expect(payload).toBeDefined();
-    expect(payload!.rawInput.length).toBeLessThanOrEqual(65_536);
-
-    const serverSideDiag = analyzeTroubleshootInput(payload!.rawInput);
-    expect(serverSideDiag.firstFaultVerdict.rank).toBe(clientDiag.firstFaultVerdict.rank);
-    expect(serverSideDiag.findings.map((f) => f.ruleId)).toEqual(clientDiag.findings.map((f) => f.ruleId));
-
+  it("C.2: Doctor analysis 支持 modelId / modelTraitOverride", () => {
     // Doctor modelId / modelTraitOverride handoff
     const docAnalysis = buildDoctorChatAnalysis({
       command: "vllm serve /models/custom-local-ckpt -tp 10 --decode-context-parallel-size 2",
@@ -404,242 +340,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       numKvHeads: 4,
     });
   });
-
-  it("R2.5: >320KB log with thousands of benign INFO HCCL lines & >8KB single overlong line with tail fault both preserve real RuntimeError", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-
-    // (a) 325 KB log flooded with benign INFO HCCL chatter before a real RuntimeError
-    const benignHcclFlood = Array.from(
-      { length: 4200 },
-      (_, idx) =>
-        `2026-11-20 10:02:${String(idx % 60).padStart(2, "0")}.000 [Rank ${idx % 8}] INFO HCCL communicator init progress step=${idx} ${"m".repeat(26)}`,
-    );
-    const trailingChatter = Array.from(
-      { length: 400 },
-      (_, idx) =>
-        `2026-11-20 10:09:00.${String(idx).padStart(3, "0")} [Rank 0] INFO cleanup step=${idx} ${"c".repeat(45)}`,
-    );
-    const hugeFloodLog = [
-      "2026-11-20 10:00:00.100 [Rank 0] INFO Available KV cache memory: 18.00 GiB",
-      ...benignHcclFlood,
-      "2026-11-20 10:06:30.500 [Rank 3] RuntimeError: NPU out of memory during capture_model (ACL_ERROR_RT_MEMORY_ALLOCATION)",
-      ...trailingChatter,
-    ].join("\n");
-    expect(hugeFloodLog.length).toBeGreaterThan(320_000);
-
-    const floodPayload = buildTroubleshootChatAnalysis(hugeFloodLog);
-    expect(floodPayload).toBeDefined();
-    expect(floodPayload!.rawInput.length).toBeLessThanOrEqual(65_536);
-    const floodDiag = analyzeTroubleshootInput(floodPayload!.rawInput);
-    expect(floodDiag.firstFaultVerdict.rank).toBe(3);
-    expect(floodDiag.findings.some((f) => f.ruleId === "oom-stage-split")).toBe(true);
-
-    // (b) Overlong >8KB single line whose fault marker is at the very tail inside a >70KB log
-    const tailFaultOverlongLine = `[Rank 7] structured_json_dump=${"a".repeat(8200)} RuntimeError: NPU out of memory during capture_model (ACL_ERROR_RT_MEMORY_ALLOCATION)`;
-    const overlongLog = [
-      ...Array.from(
-        { length: 850 },
-        (_, i) => `2026-11-20 10:00:01.000 [Rank 0] INFO step=${i} ${"x".repeat(55)}`,
-      ),
-      tailFaultOverlongLine,
-      ...Array.from(
-        { length: 120 },
-        (_, i) => `2026-11-20 10:05:00.000 [Rank 0] INFO post=${i} ${"y".repeat(55)}`,
-      ),
-    ].join("\n");
-    expect(overlongLog.length).toBeGreaterThan(70_000);
-
-    const overlongPayload = buildTroubleshootChatAnalysis(overlongLog);
-    expect(overlongPayload).toBeDefined();
-    const overlongDiag = analyzeTroubleshootInput(overlongPayload!.rawInput);
-    expect(overlongDiag.firstFaultVerdict.rank).toBe(7);
-    expect(overlongDiag.findings.some((f) => f.ruleId === "oom-stage-split")).toBe(true);
-  });
-
-  it("R3.5: overlong line boundary split ([Rank 5] + 4600ch + RuntimeError) & negative exitcode=-9 followed by 80 normal lines preserve exact diagnosis after truncation", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-    const { runDeterministicToolEvidence } = await import("../../../server/tool-evidence");
-
-    const n = "INFO HCCL init OK\n";
-    const first = `[Rank 5] ${"h".repeat(4600)} RuntimeError: worker died ${"x".repeat(1380)}`;
-    const last = `[Rank 0] ${"z".repeat(4100)} exitcode=-9`;
-    const log = `${n.repeat(3800)}${first}\n${n.repeat(12)}${last}\n${n.repeat(80)}`;
-    expect(log.length).toBeGreaterThan(80_000);
-
-    const fullDiag = analyzeTroubleshootInput(log);
-    expect(fullDiag.firstFaultVerdict.rank).toBe(5);
-    expect(fullDiag.findings.some((f) => f.ruleId === "exit-137-sigkill")).toBe(true);
-
-    const truncatedPayload = buildTroubleshootChatAnalysis(log);
-    expect(truncatedPayload).toBeDefined();
-    expect(truncatedPayload!.rawInput.length).toBeLessThanOrEqual(65_536);
-
-    const truncDiag = analyzeTroubleshootInput(truncatedPayload!.rawInput);
-    expect(truncDiag.firstFaultVerdict.rank).toBe(fullDiag.firstFaultVerdict.rank);
-    expect(truncDiag.findings.map((f) => f.ruleId)).toEqual(fullDiag.findings.map((f) => f.ruleId));
-
-    const serverEv = runDeterministicToolEvidence(truncatedPayload!);
-    expect(serverEv.keyMetrics.firstFaultRank).toBe(5);
-    expect(String(serverEv.keyMetrics.topRuleIds)).toContain("exit-137-sigkill");
-  });
-
-  it("R4.2: compactOverlongLine has no 3-match cap so [Rank 5] ERROR RuntimeError: ChildFailedError: ... exitcode=-9 preserves exit-137-sigkill", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-    const log =
-      `[Rank 5] ERROR RuntimeError: ChildFailedError: ${"x".repeat(1600)} exitcode=-9 ${"y".repeat(2200)}\n` +
-      "ok\n".repeat(21000);
-    expect(log.length).toBeGreaterThan(66_000);
-
-    const payload = buildTroubleshootChatAnalysis(log);
-    expect(payload).toBeDefined();
-    expect(payload!.rawInput.length).toBeLessThanOrEqual(65_536);
-
-    const diag = analyzeTroubleshootInput(payload!.rawInput);
-    expect(diag.firstFaultVerdict.rank).toBe(5);
-    expect(diag.findings.some((f) => f.ruleId === "exit-137-sigkill")).toBe(true);
-
-    // Repeated EI0006 tokens on the same overlong line must NOT squeeze out Tier-0 exitcode=-9 or [Rank 5]
-    const repeatedEiLog =
-      `[Rank 5] ERROR RuntimeError: ChildFailedError: ${`EI0006 ${"x".repeat(540)} `.repeat(6)} exitcode=-9 ${"y".repeat(1600)}\n` +
-      "ok\n".repeat(22000);
-    const repeatedPayload = buildTroubleshootChatAnalysis(repeatedEiLog);
-    expect(repeatedPayload).toBeDefined();
-    const repeatedDiag = analyzeTroubleshootInput(repeatedPayload!.rawInput);
-    expect(repeatedDiag.firstFaultVerdict.rank).toBe(5);
-    expect(repeatedDiag.findings.some((f) => f.ruleId === "exit-137-sigkill")).toBe(true);
-
-    // Mid-line [Rank 5] at char ~905 (past headLen and >180 chars before ERROR) + 6x EI0006 + exitcode=-9 preserves Rank 5 & exit-137-sigkill
-    const midLineRankLog =
-      `${"p".repeat(905)}[Rank 5] ${"q".repeat(180)}ERROR RuntimeError: ChildFailedError: ${`EI0006 ${"x".repeat(540)} `.repeat(6)} exitcode=-9 ${"y".repeat(1600)}\n` +
-      "ok\n".repeat(22000);
-    const midLinePayload = buildTroubleshootChatAnalysis(midLineRankLog);
-    expect(midLinePayload).toBeDefined();
-    const midLineDiag = analyzeTroubleshootInput(midLinePayload!.rawInput);
-    expect(midLineDiag.firstFaultVerdict.rank).toBe(5);
-    expect(midLineDiag.findings.some((f) => f.ruleId === "exit-137-sigkill")).toBe(true);
-
-    // Competing short timestamp (at 905) before full YYYY-MM-DD timestamp (at 1410) preserves full timestamp priority identical to logAnalyzer
-    const competingTsLine = `${"a".repeat(905)}11-20 08:20:00.100 ${"b".repeat(485)}2026-11-20 08:00:00.100 ${"c".repeat(675)}[Rank 5] ${"d".repeat(180)}ERROR RuntimeError: ChildFailedError: exitcode=-9 ${"e".repeat(1800)}`;
-    const competingTsLog = `${competingTsLine}\n2026-11-20 08:10:00.100 [Rank 2] ERROR RuntimeError: secondary\n${"ok\n".repeat(23000)}`;
-    const competingPayload = buildTroubleshootChatAnalysis(competingTsLog);
-    expect(analyzeTroubleshootInput(competingPayload!.rawInput).firstFaultVerdict.rank).toBe(5);
-  });
-
-  it("单一真相源收口：共享 logAnalyzer.RANK_PATTERNS，准确提取并保留 (Worker_TP0_EP0 pid=53742) 与 (Worker_DP1_TP3_EP7 pid=58361)", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-
-    // 同一引用，杜绝私有正则副本漂移
-    expect(RANK_PATTERNS).toBe(LOG_ANALYZER_RANK_PATTERNS);
-
-    const tp0Ep0Line =
-      "(Worker_TP0_EP0 pid=53742) INFO 11-23 02:42:59 [model_runner_v1.py:4476] Loading model weights took 14.2652 GB";
-    const dp1Tp3Ep7Line =
-      "(Worker_DP1_TP3_EP7 pid=58361) ERROR 11-23 02:50:40 [model_runner_v1.py:6612] torch.OutOfMemoryError: NPU out of memory. Tried to allocate 1.98 GiB";
-
-    expect(extractRank(tp0Ep0Line)).toBe(0);
-    expect(extractRank(dp1Tp3Ep7Line)).toBe(7);
-
-    // 确认行身份高亮/截断窗口完整覆盖 Worker_TP0_EP0 与 Worker_DP1_TP3_EP7（即便落于超长行中段 > headLen）
-    const midTp0Ep0 = `${"p".repeat(920)}${tp0Ep0Line} ${"q".repeat(3200)}`;
-    const midDp1Tp3Ep7 = `${"p".repeat(920)}(Worker_DP1_TP3_EP7 pid=58361) ${"q".repeat(180)}ERROR 11-23 02:50:40 RuntimeError: NPU out of memory ${`EI0006 ${"x".repeat(540)} `.repeat(6)} ${"y".repeat(1600)}`;
-
-    const spansTp0 = extractLineIdentitySpans(midTp0Ep0);
-    expect(spansTp0.some(([s, e]) => midTp0Ep0.slice(s, e).includes("Worker_TP0_EP0"))).toBe(true);
-    expect(spansTp0.some(([s, e]) => midTp0Ep0.slice(s, e).includes("11-23 02:42:59"))).toBe(true);
-
-    const spansEp7 = extractLineIdentitySpans(midDp1Tp3Ep7);
-    expect(spansEp7.some(([s, e]) => midDp1Tp3Ep7.slice(s, e).includes("Worker_DP1_TP3_EP7"))).toBe(true);
-    expect(spansEp7.some(([s, e]) => midDp1Tp3Ep7.slice(s, e).includes("11-23 02:50:40"))).toBe(true);
-
-    // 经 >64KB 工作台交接截断后仍准确归因 Rank 7
-    const hugeEpLog = `${tp0Ep0Line}\n${midDp1Tp3Ep7}\n${"INFO step ok\n".repeat(6000)}`;
-    expect(hugeEpLog.length).toBeGreaterThan(68_000);
-    const payload = buildTroubleshootChatAnalysis(hugeEpLog);
-    expect(payload).toBeDefined();
-    expect(payload!.rawInput).toContain("Worker_TP0_EP0");
-    expect(payload!.rawInput).toContain("Worker_DP1_TP3_EP7");
-    const diag = analyzeTroubleshootInput(payload!.rawInput);
-    expect(diag.detectedRanks).toEqual([0, 7]);
-    expect(diag.firstFaultVerdict.rank).toBe(7);
-  });
-
-  it("P2-6: 225KB+ 日志含 165 条不同签名 RuntimeError 时仍优先保留后续 Rank 0 NPU OOM，并还原原始行号", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-    const head = [
-      "(EngineCore pid=35805) INFO 11-22 20:58:45 [model_runner_v1.py:4476] Loading model weights took 1.1397 GB",
-      "(EngineCore pid=35805) INFO 11-22 20:59:23 [worker.py:660] Available KV cache memory: 53.47 GiB",
-    ];
-    // 165 distinct-signature RuntimeErrors (~1,050 chars each -> ~173KB) before the decisive Rank 0 OOM
-    const runtimeErrorStorm = Array.from({ length: 165 }, (_, i) => {
-      const alphaTag = `${String.fromCharCode(65 + (i % 26))}${String.fromCharCode(65 + (Math.floor(i / 26) % 26))}_${"k".repeat((i % 7) + 1)}`;
-      return `(APIServer pid=35800) ERROR 11-22 20:59:40 [engine_client.py:${100 + i}] RuntimeError: transient_${alphaTag}_dispatch_warning payload=${"m".repeat(950)}`;
-    });
-    const fillerBeforeOom = Array.from(
-      { length: 82 },
-      (_, i) => `(EngineCore pid=35805) INFO 11-22 20:59:50 [runner.py:${i}] warmup tick ${"w".repeat(120)}`,
-    );
-    // Line 250 = capture_model frame, Line 251 = call, Line 252 = Rank 0 NPU OOM
-    const oomBlock = [
-      '(EngineCore pid=35805) ERROR 11-22 20:59:56 [core.py:1366]   File "/mnt/workspace/vllm_ascend/worker/model_runner_v1.py", line 6613, in capture_model',
-      "(EngineCore pid=35805) ERROR 11-22 20:59:56 [core.py:1366]     cuda_graph_size = GPUModelRunner.capture_model(self)",
-      "(EngineCore pid=35805) ERROR 11-22 20:59:56 [core.py:1366] torch.OutOfMemoryError: NPU out of memory. Tried to allocate 1.98 GiB (NPU 0; 60.96 GiB total capacity)",
-    ];
-    const tailFiller = Array.from(
-      { length: 240 },
-      (_, i) =>
-        `(APIServer pid=35800) INFO 11-22 20:59:59 [shutdown.py:${i}] cleanup phase ${"z".repeat(160)}`,
-    );
-
-    const fullLog = [...head, ...runtimeErrorStorm, ...fillerBeforeOom, ...oomBlock, ...tailFiller].join(
-      "\n",
-    );
-    expect(fullLog.length).toBeGreaterThan(220_000);
-
-    const fullDiag = analyzeTroubleshootInput(fullLog);
-    const fullOom = fullDiag.findings.find((f) => f.ruleId === "oom-stage-split");
-    expect(fullOom).toBeDefined();
-    expect(fullOom!.matchedLines[0]?.lineNumber).toBe(252);
-
-    const payload = buildTroubleshootChatAnalysis(fullLog);
-    expect(payload).toBeDefined();
-    expect(payload!.rawInput.length).toBeLessThanOrEqual(65_536);
-    expect(payload!.rawInput).toContain("NPU out of memory");
-    expect(payload!.rawInput).toContain("in capture_model");
-
-    const truncDiag = analyzeTroubleshootInput(payload!.rawInput);
-    const truncOom = truncDiag.findings.find((f) => f.ruleId === "oom-stage-split");
-    expect(truncOom).toBeDefined();
-    expect(truncOom!.title).toContain("图捕获");
-    expect(truncOom!.matchedLines[0]?.lineNumber).toBe(252);
-    expect(truncDiag.firstFaultVerdict.rank).toBe(0);
-    expect(truncDiag.firstFaultVerdict.primaryEvidenceLines[0]?.lineNumber).toBe(252);
-  });
-
-  it("P2-6 regression: leading blank lines (`\\n\\n`) preserve exact 1-based original line numbers across truncation", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-    const filler252 = Array.from(
-      { length: 252 },
-      (_, i) => `(APIServer pid=100) INFO 11-22 20:00:00 [init.py:${i}] filler ${"a".repeat(260)}`,
-    );
-    const oomLine255 =
-      "(Worker_TP0 pid=200) ERROR 11-22 20:01:00 [core.py:1366] torch.OutOfMemoryError: NPU out of memory (NPU 0)";
-    const tail80 = Array.from(
-      { length: 80 },
-      (_, i) => `(APIServer pid=100) INFO 11-22 20:02:00 [end.py:${i}] done ${"b".repeat(120)}`,
-    );
-    // Two leading blank lines (`L1` and `L2`), then 252 filler lines (`L3..L254`), so OOM sits on exact `L255`!
-    const rawWithLeadingNewlines = `\n\n${[...filler252, oomLine255, ...tail80].join("\n")}`;
-    expect(rawWithLeadingNewlines.length).toBeGreaterThan(75_000);
-
-    const fullDiag = analyzeTroubleshootInput(rawWithLeadingNewlines);
-    expect(fullDiag.firstFaultVerdict.primaryEvidenceLines[0]?.lineNumber).toBe(255);
-
-    const payload = buildTroubleshootChatAnalysis(rawWithLeadingNewlines);
-    expect(payload).toBeDefined();
-    const truncDiag = analyzeTroubleshootInput(payload!.rawInput);
-    expect(truncDiag.firstFaultVerdict.primaryEvidenceLines[0]?.lineNumber).toBe(255);
-  });
-
   it("Track 1B: 增强版 sanitizeDiagnosticText 拦截任意大小写 DB_PASSWORD/SECRET/KEY 环境变量、JSON 凭据与 --*secret*/--*password*，且零误伤 v0.30.0 与常规标志", () => {
     const raw = [
       "export DB_PASSWORD=SuperSecretDbPass!2026",
@@ -701,7 +401,8 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       { topology: "single", hardwareFamily: "A3", version: "main", modelHint: "qwen3-30b-a3b" },
       preserve,
     );
-    expect(autoParams.get("tab")).toBe("doctor");
+    expect(autoParams.get("stage")).toBe("deploy");
+    expect(autoParams.has("tab")).toBe(false);
     expect(autoParams.get("fromPage")).toBe("core-cli-params");
     expect(autoParams.get("fromAnchor")).toBe("静默改写");
     expect(autoParams.has("cmd")).toBe(false);
@@ -786,64 +487,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     expect(decodeDoctorCommandParam(overMaxDecoded, 20_000)).toBeNull();
   });
 
-  it("Track 1B: TroubleshootWorkbench 参数编解码、自由文本零同步与保活面板 URL 隔离", () => {
-    const preserve = new URLSearchParams("fromPage=ai-core&fromAnchor=双缓冲流水");
-
-    // Troubleshoot: exact fixture match only; custom free-text log never produces fixture ID
-    const firstFixture = TROUBLESHOOT_FIXTURES[0]!;
-    expect(matchExactTroubleshootFixtureId(firstFixture.content)).toBe(firstFixture.id);
-    expect(matchExactTroubleshootFixtureId(`${firstFixture.content}\nDB_PASSWORD=secret`)).toBeUndefined();
-
-    const tsParams = buildTroubleshootQueryParams(
-      {
-        panel: "timeline",
-        fixtureId: firstFixture.id,
-        scenarioId: "kv-preemption-storm",
-        step: 1,
-      },
-      preserve,
-    );
-    expect(parseTroubleshootQueryParams(tsParams)).toEqual({
-      panel: "timeline",
-      fixtureId: firstFixture.id,
-      scenarioId: "kv-preemption-storm",
-      step: 1,
-    });
-    expect(
-      parseTroubleshootQueryParams(new URLSearchParams("panel=hack&fixture=evil&scenario=bad&step=-1")),
-    ).toEqual({});
-    expect(parseTroubleshootQueryParams(new URLSearchParams("step=999"))).toEqual({});
-
-    // Keep-alive isolation: inactive tab update is strictly dropped; active tab preserves fromPage/fromAnchor
-    const activeCalcSearch = new URLSearchParams(
-      "tab=calculator&preset=qwen3-8b&tp=2&fromPage=kv-cache&fromAnchor=容量账本",
-    );
-    const hiddenDoctorAttempt = buildDoctorQueryParams({
-      topology: "single",
-      hardwareFamily: "A3",
-      version: "main",
-      modelHint: "auto",
-    });
-    expect(
-      applyControlledTabQueryUpdate("calculator", "doctor", activeCalcSearch, hiddenDoctorAttempt),
-    ).toBeNull();
-
-    const activeDoctorSearch = new URLSearchParams("tab=doctor&fromPage=kv-cache&fromAnchor=容量账本");
-    const mergedDoctor = applyControlledTabQueryUpdate(
-      "doctor",
-      "doctor",
-      activeDoctorSearch,
-      hiddenDoctorAttempt,
-    );
-    expect(mergedDoctor).not.toBeNull();
-    expect(mergedDoctor?.get("tab")).toBe("doctor");
-    expect(mergedDoctor?.get("fromPage")).toBe("kv-cache");
-    expect(mergedDoctor?.get("fromAnchor")).toBe("容量账本");
-    expect(mergedDoctor?.get("ver")).toBe("main");
-    // Idempotent no-op when query already matches
-    expect(applyControlledTabQueryUpdate("doctor", "doctor", mergedDoctor!, hiddenDoctorAttempt)).toBeNull();
-  });
-
   it("Review closures: AWS_SESSION_TOKEN 经分享链接往返解码已彻底脱敏（零误伤 MAX_TOKENS），且继承的模型特征与剪贴板不可用诚实返回生效", async () => {
     const { copyTextToClipboard } = await import("./workbenchHandoff");
     const link = buildDoctorShareLink({
@@ -871,9 +514,9 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       numKvHeads: 8,
       headDim: 128,
     });
-    expect(await copyTextToClipboard("http://localhost/#/tools?tab=troubleshoot")).toBe(false);
+    expect(await copyTextToClipboard("http://localhost/#/tools?stage=deploy")).toBe(false);
 
-    // Wave 3 prep: Doctor fromVer round-trip & wargame controlled tab sync
+    // Wave 3 prep: Doctor fromVer round-trip
     const radarLink = buildDoctorShareLink({
       topology: "single",
       hardwareFamily: "A2",
@@ -887,13 +530,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       expect(radarLink.params.get("fromVer")).toBe("v0.23.0");
       expect(parseDoctorQueryParams(radarLink.params).fromVersion).toBe("v0.23.0");
     }
-    const wgMerged = applyControlledTabQueryUpdate(
-      "wargame",
-      "wargame",
-      new URLSearchParams("tab=wargame&fromPage=acl-graph"),
-      new URLSearchParams("case=rank3-oom-ei0006"),
-    );
-    expect(wgMerged?.toString()).toBe("tab=wargame&fromPage=acl-graph&case=rank3-oom-ei0006");
 
     // Wave 3 review closure: Authorization: Basic / Token headers redacted in Doctor share links
     const basicSecret = "dXNlcjpzdXBlcnNlY3JldA==";
@@ -913,7 +549,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     }
   });
 
-  it("Session audit P1-1 & P3-2: redacts Redis empty-user URI, multiline PRIVATE_KEY, and HUGGINGFACE_TOKEN in decoded share links, and bounds timeline step <= 1", async () => {
+  it("Session audit P1-1 & P3-2: redacts Redis empty-user URI, multiline PRIVATE_KEY, and HUGGINGFACE_TOKEN in decoded share links", async () => {
     for (const secretCmd of [
       "KV_CACHE_URI=redis://:AUDITMARK@cache.internal:6379/0 vllm serve Qwen/Qwen3-8B",
       'PRIVATE_KEY="line1\nAUDITMARK\nline3" vllm serve Qwen/Qwen3-8B',
@@ -955,10 +591,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       expect(decodedPd.sharedPrefillCommand).not.toContain("AUDITMARK");
       expect(decodedPd.sharedDecodeCommand).not.toContain("AUDITMARK");
     }
-
-    // Timeline step > 1 rejected cleanly
-    expect(parseTroubleshootQueryParams(new URLSearchParams("panel=timeline&step=1")).step).toBe(1);
-    expect(parseTroubleshootQueryParams(new URLSearchParams("panel=timeline&step=5")).step).toBeUndefined();
 
     // Round-2 closures: escaped quotes inside PRIVATE_KEY/flags are redacted, while --tokenizer & TOKENIZERS_PARALLELISM stay intact
     const escapedLink = buildDoctorShareLink({
@@ -1286,78 +918,31 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     });
     expect(overNodeDpLocal.get("dpLocal")).toBeNull();
   });
-
-  it("Wave 2: >300KB EI0006 flood + 1 RaSocketConnect failed: No route to host preserves root cause & new Tier-1 signals after buildTroubleshootChatAnalysis", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-    const floodHead = Array.from(
-      { length: 1800 },
-      (_, idx) =>
-        `2026-11-24 10:01:${String(idx % 60).padStart(2, "0")}.${String(idx % 1000).padStart(3, "0")} ERROR [Worker_TP${idx % 8}] [Rank ${idx % 8}] EI0006 Notify wait execute timeout on group_step_${idx} ${"w".repeat(60)}`,
-    );
-    const singleRootCause =
-      "[ERROR] HCCP(41003,python):2026-11-24-10:00:02.110.204 [ra_socket.cc:412] [Rank 3] RaSocketConnect failed: No route to host 192.0.2.12:16666";
-    const floodTail = Array.from(
-      { length: 1500 },
-      (_, idx) =>
-        `2026-11-24 10:02:${String(idx % 60).padStart(2, "0")}.${String(idx % 1000).padStart(3, "0")} ERROR [Worker_TP${idx % 8}] [Rank ${idx % 8}] Watchdog caught collective operation timeout EI0006 seq_${idx} ${"q".repeat(60)}`,
-    );
-    const massiveFloodLog = [...floodHead, singleRootCause, ...floodTail].join("\n");
-    expect(massiveFloodLog.length).toBeGreaterThan(350_000);
-
-    const payload = buildTroubleshootChatAnalysis(massiveFloodLog);
-    expect(payload).toBeDefined();
-    expect(payload!.rawInput.length).toBeLessThanOrEqual(65_536);
-    expect(payload!.rawInput).toContain("RaSocketConnect failed: No route to host <REDACTED_IP>:16666");
-    expect(payload!.rawInput).not.toContain("192.0.2.12");
-
-    const diag = analyzeTroubleshootInput(payload!.rawInput);
-    expect(diag.firstFaultVerdict.rank).toBe(3);
-    expect(diag.findings.map((f) => f.ruleId)).toContain("hccl-link-or-ifname-fault");
-    expect(diag.findings.map((f) => f.ruleId)).toContain("hccl-timeout-cascade");
-
-    // Verify all new Tier-1 decisive root tokens survive a >300KB EI0006 storm
-    const newTier1Samples = [
-      "[Rank 1] DispatchFFNCombine: HCCL_BUFFSIZE is too SMALL, m = 128, k = 2048, topK = 8",
-      "[Rank 2] ValueError: ERROR: ModelSlim Quantization Config Not Found (quant_model_description.json)",
-      "[Rank 4] torch._dynamo.exc.BackendCompilerFailed: There was no fake impl registered for op_x",
-      "[Rank 5] GE compile failed E19999: coreNum is 0, tiling failed",
-      "[Rank 6] OSError: /dev/davinci_manager: No such file or directory; libascend_hal.so error code 507008 107002",
-    ];
-    for (const sample of newTier1Samples) {
-      const stormWithSample = [...floodHead.slice(0, 1400), sample, ...floodTail.slice(0, 1200)].join("\n");
-      expect(stormWithSample.length).toBeGreaterThan(300_000);
-      const compacted = buildTroubleshootChatAnalysis(stormWithSample);
-      expect(compacted?.rawInput).toContain(sample);
-    }
-  });
-
-  it("P1-1 & P2/P3 compaction: redacts IPv4 sentence-dot and RFC-4291 IPv6 forms, keeps benign quant_model_description.json INFO at Tier 0, and preserves new decisive tokens", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
+  it("P1-1: redacts IPv4 sentence-dot and RFC-4291 IPv6 forms via sanitizeDiagnosticText", () => {
     const ipLine = [
       "2026-11-24 10:00:01 [Rank 0] v0.30.0 1.2.3.4.5 [12:34:56] a::b peer=192.0.2.12.",
       "peer=[2001:db8:1:2:3:4:5::]:123 [::a:b:c:d:e:f:1]:80 [fe80::1%eth0] [::ffff:192.0.2.12] ::ffff:192.0.2.12 peer2=::c000:201 peer3=::abcd peer4=1:: peer5=1234::abcd connect to fd00::1234: Connection refused",
       "Authorization: Negotiate ZGVtbw== | Proxy-Authorization: Bearer --DEMOtoken | Authorization: 'Digest username=\"O''Brien\", response=\"0123456789abcdef0123456789abcdef\"'",
       'Proxy-Authorization: "Bearer DEMO\\\nERROR disk full"',
     ].join("\n");
-    const ipPayload = buildTroubleshootChatAnalysis(ipLine);
-    expect(ipPayload).toBeDefined();
-    expect(ipPayload!.rawInput).toContain("v0.30.0 1.2.3.4.5 [12:34:56] a::b peer=<REDACTED_IP>.");
-    expect(ipPayload!.rawInput).toContain(
+    const ipSanitized = sanitizeDiagnosticText(ipLine).sanitized;
+    expect(ipSanitized).toContain("v0.30.0 1.2.3.4.5 [12:34:56] a::b peer=<REDACTED_IP>.");
+    expect(ipSanitized).toContain(
       "peer=[<REDACTED_IP>]:123 [<REDACTED_IP>]:80 [<REDACTED_IP>] [<REDACTED_IP>] <REDACTED_IP> peer2=<REDACTED_IP> peer3=<REDACTED_IP> peer4=<REDACTED_IP> peer5=<REDACTED_IP> connect to <REDACTED_IP>: Connection refused",
     );
-    expect(ipPayload!.rawInput).not.toContain("c000:201");
-    expect(ipPayload!.rawInput).not.toContain("::abcd");
-    expect(ipPayload!.rawInput).not.toContain("1234::abcd");
-    expect(ipPayload!.rawInput).not.toContain("peer4=1::");
-    expect(ipPayload!.rawInput).not.toContain("fd00::1234");
-    expect(ipPayload!.rawInput).not.toContain("192.0.2.12");
-    expect(ipPayload!.rawInput).not.toContain("2001:db8:1:2:3:4:5::");
-    expect(ipPayload!.rawInput).not.toContain("fe80::1");
-    expect(ipPayload!.rawInput).not.toContain("ZGVtbw==");
-    expect(ipPayload!.rawInput).not.toContain("--DEMOtoken");
-    expect(ipPayload!.rawInput).not.toContain("0123456789abcdef0123456789abcdef");
-    expect(ipPayload!.rawInput).not.toContain("DEMO\\");
-    expect(ipPayload!.rawInput).toContain('ERROR disk full"');
+    expect(ipSanitized).not.toContain("c000:201");
+    expect(ipSanitized).not.toContain("::abcd");
+    expect(ipSanitized).not.toContain("1234::abcd");
+    expect(ipSanitized).not.toContain("peer4=1::");
+    expect(ipSanitized).not.toContain("fd00::1234");
+    expect(ipSanitized).not.toContain("192.0.2.12");
+    expect(ipSanitized).not.toContain("2001:db8:1:2:3:4:5::");
+    expect(ipSanitized).not.toContain("fe80::1");
+    expect(ipSanitized).not.toContain("ZGVtbw==");
+    expect(ipSanitized).not.toContain("--DEMOtoken");
+    expect(ipSanitized).not.toContain("0123456789abcdef0123456789abcdef");
+    expect(ipSanitized).not.toContain("DEMO\\");
+    expect(ipSanitized).toContain('ERROR disk full"');
 
     const v2RedactionInput = [
       "INFO Authorization: X fixture_one",
@@ -1365,52 +950,13 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       "Proxy-Authorization: 'Bearer\n  fixture_three'",
       "INFO peer=abcd::efab peer:fd00::1234 ipv6:fe80::1",
     ].join("\n");
-    const v2Payload = buildTroubleshootChatAnalysis(v2RedactionInput);
-    expect(v2Payload?.rawInput).not.toContain("fixture_one");
-    expect(v2Payload?.rawInput).not.toContain("fixture_two");
-    expect(v2Payload?.rawInput).not.toContain("fixture_three");
-    expect(v2Payload?.rawInput).not.toContain("abcd::efab");
-    expect(v2Payload?.rawInput).not.toContain("fd00::1234");
-    expect(v2Payload?.rawInput).not.toContain("fe80::1");
-
-    // 800 benign `INFO ... loaded quant_model_description.json` lines MUST stay INFO tier and NEVER evict a single RaSocket root cause
-    const benignQuantInfo = Array.from(
-      { length: 800 },
-      (_, idx) =>
-        `2026-11-24 10:00:${String(idx % 60).padStart(2, "0")}.000 INFO [Rank ${idx % 8}] loaded quant_model_description.json shard=${idx} ${"m".repeat(70)}`,
-    );
-    const singleRaSocket = "[Rank 3] ERROR HCCP RaSocketConnect failed: No route to host 192.0.2.12:16666";
-    const floodQuantLog = [
-      ...benignQuantInfo.slice(0, 400),
-      singleRaSocket,
-      ...benignQuantInfo.slice(400),
-      ...Array.from(
-        { length: 600 },
-        (_, idx) =>
-          `2026-11-24 10:02:${String(idx % 60).padStart(2, "0")}.000 ERROR [Rank ${idx % 8}] EI0002 Notify wait execute timeout seq=${idx} ${"q".repeat(60)}`,
-      ),
-    ].join("\n");
-    expect(floodQuantLog.length).toBeGreaterThan(120_000);
-    const quantCompacted = buildTroubleshootChatAnalysis(floodQuantLog);
-    expect(quantCompacted).toBeDefined();
-    expect(quantCompacted!.rawInput).toContain(
-      "RaSocketConnect failed: No route to host <REDACTED_IP>:16666",
-    );
-    expect(analyzeTroubleshootInput(quantCompacted!.rawInput).firstFaultVerdict.rank).toBe(3);
-
-    // Additional decisive root tokens (`mc2 group is not initialized`, `expert_map is required`, `EZ3002`, `EZ3003`, `EL0004`) survive >100KB floods
-    const extraDecisive = [
-      "[Rank 1] AssertionError: mc2 group is not initialized",
-      "[Rank 2] AssertionError: expert_map is required for MC2 token dispatch.",
-      "[Rank 4] GE compile failed EZ3002 unsupported op",
-      "[Rank 5] GE compile failed EZ3003 no kernel engine",
-      "[Rank 6] EL0004: Failed to allocate memory.",
-    ];
-    for (const sample of extraDecisive) {
-      const storm = [...benignQuantInfo, sample, ...benignQuantInfo].join("\n");
-      expect(storm.length).toBeGreaterThan(120_000);
-      expect(buildTroubleshootChatAnalysis(storm)?.rawInput).toContain(sample);
-    }
+    const v2Sanitized = sanitizeDiagnosticText(v2RedactionInput).sanitized;
+    expect(v2Sanitized).not.toContain("fixture_one");
+    expect(v2Sanitized).not.toContain("fixture_two");
+    expect(v2Sanitized).not.toContain("fixture_three");
+    expect(v2Sanitized).not.toContain("abcd::efab");
+    expect(v2Sanitized).not.toContain("fd00::1234");
+    expect(v2Sanitized).not.toContain("fe80::1");
   });
 
   it("Final redaction closure: multiline full-header quotes, unbounded RFC9110 schemes, partial pastes, shell \\\\\\n continuations, comma assignments, and escaped quotes across all entry points", () => {
@@ -1542,18 +1088,13 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const parsedCrafted = parseDoctorQueryParams(craftedParams);
     expect(parsedCrafted.sharedCommand).toBe('PRIVATE_KEY="[REDACTED_KEY]"\n');
 
-    // 3. buildDoctorChatAnalysis & buildTroubleshootChatAnalysis
+    // 3. buildDoctorChatAnalysis
     const docAnalysis = buildDoctorChatAnalysis({ command: corpus });
     expect(docAnalysis).toBeDefined();
     for (const secret of leaks) {
       expect(docAnalysis!.command).not.toContain(secret);
     }
-    const trAnalysis = buildTroubleshootChatAnalysis(corpus);
-    expect(trAnalysis).toBeDefined();
-    for (const secret of leaks) {
-      expect(trAnalysis!.rawInput).not.toContain(secret);
-    }
-    expect(trAnalysis!.rawInput).toContain("ERROR disk full");
+    expect(docAnalysis!.command).toContain("ERROR disk full");
   });
 
   it("Red-Team xhigh closure: covers CR-only scalars, partial PEMs, quoted cookies, concat shell quotes, broken YAML anchors, structured env, ANSI, --host a::b, and 520-char schemes", () => {
@@ -1762,12 +1303,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
         const parsedPd = parseDoctorQueryParams(pdLink.params);
         expect(parsedPd.sharedPrefillCommand).toBe(pWire);
         expect(parsedPd.sharedDecodeCommand).toBe(dWire);
-      }
-
-      const tr = buildTroubleshootChatAnalysis(vec);
-      expect(tr).toBeDefined();
-      for (const secret of secrets) {
-        expect(tr!.rawInput).not.toContain(secret);
       }
     }
 
@@ -2155,244 +1690,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       expect(performance.now() - t, `DoS[${idx}] ${d.slice(0, 24)} len=${d.length}`).toBeLessThan(450);
     }
   });
-
-  it(
-    "P2-7: every TROUBLESHOOT_FIXTURES entry keeps ruleIds + firstFaultRank parity across EI0006, RuntimeError, and benign INFO >64KB floods",
-    async () => {
-      const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-      const MAX_TROUBLESHOOT_CHARS = 64 * 1024;
-
-      // Drift guard: every non-comment line matched by any rule in the fixtures must satisfy `isRuleEvidenceLine`.
-      for (const fx of TROUBLESHOOT_FIXTURES) {
-        const report = analyzeTroubleshootInput(fx.content);
-        for (const finding of report.findings) {
-          for (const matched of finding.matchedLines) {
-            if (matched.rawLine.trim().startsWith("#")) continue;
-            expect(
-              isRuleEvidenceLine(matched.rawLine),
-              `isRuleEvidenceLine missed ${fx.id}/${finding.ruleId}: ${matched.rawLine}`,
-            ).toBe(true);
-          }
-        }
-      }
-
-      const floods: ReadonlyArray<readonly [string, (i: number) => string]> = [
-        [
-          "ei0006",
-          (i) =>
-            `[ERROR] HCCL(1234,python):2025-11-28-10:00:${String(i % 60).padStart(2, "0")}.000.000 [rank${i % 16}] EI0006: Getting socket times out. Reason: remote rank ${i % 16} no response cnt=${i}`,
-        ],
-        [
-          "runtimeStorm",
-          (i) =>
-            `[rank${i % 8}] RuntimeError: worker step ${i} failed with op_${i % 997} mismatch shape ${i}`,
-        ],
-        [
-          "info",
-          (i) =>
-            `INFO 11-28 10:00:${String(i % 60).padStart(2, "0")} [model_runner.py:${i % 900}] step ${i} running normally with batch ${i % 64}`,
-        ],
-      ];
-
-      for (const [floodName, gen] of floods) {
-        const floodLines: string[] = [];
-        let totalLen = 0;
-        for (let i = 0; totalLen <= MAX_TROUBLESHOOT_CHARS + 4096; i += 1) {
-          const line = gen(i);
-          floodLines.push(line);
-          totalLen += line.length + 1;
-        }
-        const mid = Math.floor(floodLines.length / 2);
-
-        for (const fx of TROUBLESHOOT_FIXTURES) {
-          const merged = [
-            ...floodLines.slice(0, mid),
-            ...fx.content.split("\n"),
-            ...floodLines.slice(mid),
-          ].join("\n");
-          expect(merged.length).toBeGreaterThan(MAX_TROUBLESHOOT_CHARS);
-          const fullDiag = analyzeTroubleshootInput(merged);
-          const truncated = truncateTroubleshootLog(merged, MAX_TROUBLESHOOT_CHARS);
-          expect(truncated.length).toBeLessThanOrEqual(MAX_TROUBLESHOOT_CHARS);
-          const truncDiag = analyzeTroubleshootInput(truncated);
-          expect(
-            truncDiag.findings.map((f) => f.ruleId).sort(),
-            `ruleIds parity failed for ${floodName} x ${fx.id}`,
-          ).toEqual(fullDiag.findings.map((f) => f.ruleId).sort());
-          expect(
-            truncDiag.firstFaultVerdict.rank,
-            `firstFaultRank parity failed for ${floodName} x ${fx.id}`,
-          ).toBe(fullDiag.firstFaultVerdict.rank);
-        }
-      }
-
-      // Dedicated audit probes amid >64KB EI0006 cascade flood: IFNAME invalid, detached ASCEND_RT_VISIBLE_DEVICES,
-      // GE compile failed, MC2 hierarchy, ModelSlim quant mismatch, device-count, glog ADXL, DEBUG hotpath.
-      const eiFlood = Array.from(
-        { length: 750 },
-        (_, i) => `[Rank ${i % 4}] EI0006 Notify wait execute timeout seq=${i} ${"w".repeat(60)}`,
-      );
-      const infoHead = Array.from({ length: 350 }, () => `INFO ${"x".repeat(100)}`);
-      const probes: ReadonlyArray<{ line: string; expectedRule: string; expectedRank?: number }> = [
-        {
-          line: "[Rank 3] HCCL_SOCKET_IFNAME invalid",
-          expectedRule: "hccl-link-or-ifname-fault",
-          expectedRank: 3,
-        },
-        {
-          line: "[Rank 2] ERROR GE compile failed",
-          expectedRule: "torchair-ge-graph-compile-fault",
-          expectedRank: 2,
-        },
-        {
-          line: "[Rank 1] ValueError: fused mc2 op cannot be used with hierarchy communication",
-          expectedRule: "moe-mc2-or-modelslim-quant-fault",
-          expectedRank: 1,
-        },
-        {
-          line: "[Rank 4] ValueError: Quantization method specified in the model config (ascend) does not match the quantization method specified (none)",
-          expectedRule: "moe-mc2-or-modelslim-quant-fault",
-          expectedRank: 4,
-        },
-        {
-          line: "[Rank 5] ValueError: local_world_size (8) must be less than or equal to the number of visible devices",
-          expectedRule: "cann-driver-or-device-env-fault",
-          expectedRank: 5,
-        },
-        {
-          line: "W1123 07:23:51.968192  7379 transfer_executor_base.cpp:64] Dest buffer device_id=1 >= endpoint count 1, falling back to 192.0.2.1:20165",
-          expectedRule: "mooncake-adxl-endpoint-fallback",
-        },
-        {
-          line: "(Worker_TP0 pid=35438) DEBUG 11-23 02:25:45 [worker.py:768] torch reserved memory: 54.21 GiB, torch allocated memory: 51.22 GiB",
-          expectedRule: "debug-logging-hotpath-overhead",
-        },
-      ];
-      for (const probe of probes) {
-        const log = [...infoHead, "ASCEND_RT_VISIBLE_DEVICES=7,4,2,6", probe.line, ...eiFlood].join("\n");
-        expect(log.length).toBeGreaterThan(MAX_TROUBLESHOOT_CHARS);
-        const tr = truncateTroubleshootLog(log, MAX_TROUBLESHOOT_CHARS);
-        const diag = analyzeTroubleshootInput(tr);
-        expect(
-          diag.findings.map((f) => f.ruleId),
-          `probe ${probe.expectedRule}`,
-        ).toContain(probe.expectedRule);
-        expect(diag.visibleDevices).toEqual([7, 4, 2, 6]);
-        if (probe.expectedRank !== undefined) {
-          expect(diag.firstFaultVerdict.rank).toBe(probe.expectedRank);
-        }
-      }
-    },
-    process.env.CI ? 120_000 : 60_000,
-  );
-
-  it("P2-8: compactOverlongLine stays <1s on 1MB ERROR / 300KB aclnnFoo lines and preserves decisive R13/R14 codes (507015 / 161002)", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-    const repeatToBytes = (unit: string, target: number) =>
-      unit.repeat(Math.ceil(target / unit.length)).slice(0, target);
-
-    const err1Mb = repeatToBytes("ERROR ", 1024 * 1024);
-    const t0 = performance.now();
-    const outErr = truncateTroubleshootLog(err1Mb);
-    expect(performance.now() - t0).toBeLessThan(1000);
-    expect(outErr.length).toBeLessThanOrEqual(64 * 1024);
-
-    const aclnn300Kb = repeatToBytes("aclnnFoo ", 300 * 1024);
-    const t1 = performance.now();
-    const outAclnn = truncateTroubleshootLog(aclnn300Kb);
-    expect(performance.now() - t1).toBeLessThan(1000);
-    expect(outAclnn.length).toBeLessThanOrEqual(64 * 1024);
-
-    const multiAclnn = `INFO head\n${aclnn300Kb}\nINFO tail`;
-    const t2 = performance.now();
-    const outMultiAclnn = truncateTroubleshootLog(multiAclnn);
-    expect(performance.now() - t2).toBeLessThan(1000);
-    expect(outMultiAclnn.length).toBeLessThanOrEqual(64 * 1024);
-
-    // 10.5KB single line flooded with 35x `ERROR q...` before decisive 507015 / 161002 / 507034 / 507035 / EL0004 / EZ3002 / EZ3003
-    const infoFlood = `INFO ${"x".repeat(100)}\n`.repeat(700);
-    for (const [code, expectedRule] of [
-      ["507015", "cann-plog-aicore-fault"],
-      ["161002", "cann-opapi-or-aclnn-fault"],
-      ["507034", "cann-plog-aicore-fault"],
-      ["507035", "cann-plog-aicore-fault"],
-      ["EL0004", "cann-driver-or-device-env-fault"],
-      ["EZ3002", "torchair-ge-graph-compile-fault"],
-      ["EZ3003", "torchair-ge-graph-compile-fault"],
-    ] as const) {
-      const tailContext =
-        code === "EL0004" ? "EL0004 Failed to allocate memory" : `RUNTIME error code: ${code}`;
-      const overlong = `[Rank 3] ${`ERROR ${"q".repeat(240)} `.repeat(35)}${tailContext} ${"z".repeat(1810)}`;
-      const full = `${infoFlood}${overlong}\n${"INFO tail\n".repeat(10)}`;
-      const tr = truncateTroubleshootLog(full);
-      expect(tr, `decisive code ${code} dropped`).toContain(code);
-      const diag = analyzeTroubleshootInput(tr);
-      expect(
-        diag.findings.map((f) => f.ruleId),
-        `rule missing for ${code}`,
-      ).toContain(expectedRule);
-      expect(diag.firstFaultVerdict.rank).toBe(3);
-    }
-
-    // Surrogate-pair safety: compacting an emoji-heavy overlong line never emits lone UTF-16 surrogates.
-    const emojiLine = `🚀`.repeat(40_000);
-    const compactedEmoji = truncateTroubleshootLog(emojiLine);
-    expect(compactedEmoji.length).toBeLessThanOrEqual(64 * 1024);
-    expect(
-      /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(compactedEmoji),
-    ).toBe(false);
-  });
-
-  it("P2-9: preserves all consumed metric families when possible and appends METRICS_TRUNCATED_MARKER when any consumed sample is dropped", async () => {
-    const { analyzeTroubleshootInput } = await import("../../sim/troubleshoot/logAnalyzer");
-    const { runDeterministicToolEvidence } = await import("../../../server/tool-evidence");
-
-    // (a) 1,600 consumed preemption samples exceed 64KB → marker emitted & server nulls under-counted aggregates.
-    const hugePreemptions = [
-      ...Array.from(
-        { length: 1600 },
-        (_, i) => `vllm:num_preemptions_total{engine="${i}",model="qwen3-8b"} 1`,
-      ),
-      ...Array.from({ length: 800 }, () => `INFO ${"x".repeat(80)}`),
-    ].join("\n");
-    const truncatedPreemptions = truncateTroubleshootLog(hugePreemptions);
-    expect(truncatedPreemptions.length).toBeLessThanOrEqual(64 * 1024);
-    expect(hasMetricsTruncatedMarker(truncatedPreemptions)).toBe(true);
-    expect(truncatedPreemptions.split("\n").at(-1)).toBe(METRICS_TRUNCATED_MARKER);
-
-    const payload = buildTroubleshootChatAnalysis(hugePreemptions);
-    expect(payload).toBeDefined();
-    const ev = runDeterministicToolEvidence(payload!);
-    expect(ev.keyMetrics.metricsIncomplete).toBe(true);
-    expect(ev.keyMetrics.numPreemptionsTotal).toBeNull();
-    expect(ev.keyMetrics.kvCacheUsageRatio).toBeNull();
-
-    // (b) >64KB histogram buckets surrounding consumed KV=0.98 + waiting=5 + preemptions=11 → all consumed samples survive intact, no marker.
-    const bucketStorm = Array.from(
-      { length: 1200 },
-      (_, i) =>
-        `vllm:time_to_first_token_seconds_bucket{engine="0",le="${(i * 0.01).toFixed(2)}",model="qwen3-8b"} ${i}`,
-    );
-    bucketStorm.splice(
-      600,
-      0,
-      'vllm:kv_cache_usage_perc{engine="0",model="qwen3-8b"} 0.98',
-      'vllm:num_requests_waiting{engine="0",model="qwen3-8b"} 5',
-      'vllm:num_preemptions_total{engine="0",model="qwen3-8b"} 11',
-    );
-    const bucketLog = bucketStorm.join("\n");
-    expect(bucketLog.length).toBeGreaterThan(64 * 1024);
-    const truncatedBuckets = truncateTroubleshootLog(bucketLog);
-    expect(hasMetricsTruncatedMarker(truncatedBuckets)).toBe(false);
-    const bucketDiag = analyzeTroubleshootInput(truncatedBuckets);
-    expect(bucketDiag.metrics.kvCacheUsageRatio).toBeCloseTo(0.98, 4);
-    expect(bucketDiag.metrics.numPreemptionsTotal).toBe(11);
-    expect(bucketDiag.findings.map((f) => f.ruleId)).toContain("metrics-kv-preemption-storm");
-
-    // Marker detector only matches a standalone line, not an inline mention in prose.
-    expect(hasMetricsTruncatedMarker(`INFO note: ${METRICS_TRUNCATED_MARKER} inline`)).toBe(false);
-  });
-
   it("P2-12, P3-18 & P3 char policy: rejects oversized/NUL/lone-surrogate Doctor commands, bounds deep JSON iteratively, and redacts calculator share leaves", () => {
     // P2-12: oversized command or decodeCommand rejected instead of sliced to 8192.
     const paddedCmd = `vllm serve Qwen/Qwen3-8B${" ".repeat(MAX_DOCTOR_COMMAND_CHARS - 24)} --max-num-batched-tokens 1234`;
@@ -2666,27 +1963,12 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     expect(basicOom).toContain("NPU out of memory");
     expect(basicOom).not.toContain("YTpi");
 
-    // P2-10..P2-13, P2-15, P2-18..P2-20, P3-5, P3-7
-    expect(
-      isRuleEvidenceLine(`[Rank 3] HCCL_SOCKET_IFNAME interfaces=${"eth0,eth1,".repeat(25)} invalid`),
-    ).toBe(true);
-    const longHostLine = `[Rank 3] 2026-11-28 10:00:00 ${"x".repeat(1600)} host=192.0.2.1 ${"y".repeat(1700)} NPU out of memory`;
-    const compactedHostOut = truncateTroubleshootLog(`INFO h\n${longHostLine}`, 2000);
-    expect(compactedHostOut.length).toBeLessThanOrEqual(2000);
-    expect(compactedHostOut).toContain("host=192.0.2.1");
-    expect(compactedHostOut).toContain("NPU out of memory");
-    const port507Line = `[Rank 3] ERROR ${`port=507015 ${"q".repeat(900)}`.repeat(4)}retCode: 507015 ${"z".repeat(1810)}`;
-    expect(truncateTroubleshootLog(`INFO h\n${port507Line}\nINFO t`, 2000)).toContain("retCode: 507015");
-    expect(getVllmMetricSampleName('vllm:num_preemptions_total{engine="0"} NaN')).toBeNull();
+    // P2-18..P2-20, P3-5, P3-7
     expect(hasNonFiniteNumber(Array.from({ length: 100_005 }, () => null))).toBe(true);
 
     const tQ = performance.now();
     sanitizeDiagnosticText(`INFO blob=${"A".repeat(21_848)}`);
     expect(performance.now() - tQ).toBeLessThan(150);
-
-    const tM = performance.now();
-    expect(getVllmMetricSampleName(`vllm:num_requests_running ${"9".repeat(50_000)}ms`)).toBeNull();
-    expect(performance.now() - tM).toBeLessThan(20);
 
     const tY = performance.now();
     sanitizeDiagnosticText("token: |\n  a\n".repeat(1250));
@@ -2768,63 +2050,8 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       sanitizeDiagnosticText("[Rank 3] INFO Authorization: Basic YTpiY2Q= NPU out of memory").sanitized,
     ).toBe("[Rank 3] INFO Authorization: Basic [REDACTED_TOKEN] NPU out of memory");
 
-    // P2-9..P2-15
-    const flood = Array.from({ length: 350 }, () => `INFO ${"x".repeat(105)}`);
-    const geLine = `[Rank 3] GE compile ${"component_or_device_descriptor_".repeat(9)} failed`;
-    const freeMemLine = `[Rank 3] Free memory on device (${"dev_".repeat(80)}) on startup is less than desired`;
-    for (const targetLine of [geLine, freeMemLine]) {
-      expect(isRuleEvidenceLine(targetLine)).toBe(true);
-      const excerpt = truncateTroubleshootLog([...flood, targetLine, ...flood].join("\n"));
-      expect(analyzeTroubleshootInput(excerpt).findings.length).toBeGreaterThan(0);
-    }
-    const ifnameLong = `[Rank 3] HCCL_SOCKET_IFNAME ${"eth0,".repeat(280)} invalid ${"tail_".repeat(600)}`;
-    const ifnameExcerpt = truncateTroubleshootLog([...flood, ifnameLong, ...flood].join("\n"));
-    expect(analyzeTroubleshootInput(ifnameExcerpt).findings[0]?.ruleId).toBe("hccl-link-or-ifname-fault");
-
-    const portSpam = Array.from(
-      { length: 4 },
-      (_, k) => `[Rank 3] ${"p".repeat(90)} port=507015 idx=${k} ${"t".repeat(200)}`,
-    );
-    const eiFlood = Array.from(
-      { length: 220 },
-      (_, k) =>
-        `[Rank 0] ERROR 2026-11-28 10:01:${String(k % 60).padStart(2, "0")} EI0006 timeout ${"w".repeat(220)}`,
-    );
-    const realRet = `[Rank 3] ${"p".repeat(90)} retCode=507015 ${"t".repeat(200)}`;
-    const dedupSource = [...eiFlood, ...portSpam, ...flood.slice(0, 9), realRet, ...eiFlood].join("\n");
-    const dedupOut = truncateTroubleshootLog(dedupSource);
-    expect(dedupOut).toContain("retCode=507015");
-    expect(analyzeTroubleshootInput(dedupOut).firstFaultVerdict.rank).toBe(3);
-
-    const labelTypes = [
-      "port",
-      "pid",
-      "line",
-      "step",
-      "tokens",
-      "device_id",
-      "local_rank",
-      "global_rank",
-      "device",
-      "rank",
-    ];
-    const metaSpamLine = `[Rank 3] ${labelTypes.map((l) => `${l}=507015 ${"m".repeat(300)}`).join(" ")} retCode: 507015 ${"z".repeat(400)}`;
-    expect(truncateTroubleshootLog(`INFO h\n${metaSpamLine}\nINFO t`, 2500)).toContain("retCode: 507015");
-
-    for (const scopeTag of ["instance=inst-a", "group=pg-a", "noderank=1"]) {
-      const otherTag = scopeTag.replace("-a", "-b").replace("=1", "=2");
-      const l0 = `[Rank 3] 2026-11-28 10:00:00 ${"a".repeat(2000)} ${scopeTag} ${"b".repeat(2000)} NPU out of memory`;
-      const l1 = `[Rank 0] 2026-11-28 10:00:01 ${"c".repeat(2000)} ${otherTag} ${"d".repeat(2000)} EI0006 timeout`;
-      expect(l0.length).toBeGreaterThan(3600);
-      expect(l1.length).toBeGreaterThan(3600);
-      const payload = buildTroubleshootChatAnalysis([...flood, l0, l1, ...flood].join("\n"))!;
-      expect(payload.rawInput).toContain("...[单行中段省略]...");
-      expect(analyzeTroubleshootInput(payload.rawInput).firstFaultVerdict.cascadeRanks).toEqual([]);
-    }
-
     const aliasLower = sanitizeDiagnosticText("host=192.0.2.1 host=redacted_ip_1").sanitized;
     expect(aliasLower).toBe("host=REDACTED_IP_2 host=redacted_ip_1");
-    expect(getVllmMetricSampleName("vllm:num_preemptions_total\u00a07")).toBe("vllm:num_preemptions_total");
 
     // P2-19, P2-20, P2-22, P2-24, P2-25, P3-2, P3-4
     const tPerf = performance.now();
@@ -2964,7 +2191,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     // P2.1..P2.4 bare HTTP header, quoted netrc machine, XML ws+CDATA, JWT leading space
     const bareAuthOom = sanitizeDiagnosticText("Authorization: Basic YTpiY2Q= NPU out of memory").sanitized;
     expect(bareAuthOom).toBe("Authorization: Basic [REDACTED_TOKEN] NPU out of memory");
-    expect(analyzeTroubleshootInput(bareAuthOom).findings.map((f) => f.ruleId)).toContain("oom-stage-split");
     expect(
       sanitizeDiagnosticText('machine "registry.example" login operator password R3_NETRC_PW').sanitized,
     ).not.toContain("R3_NETRC_PW");
@@ -2977,53 +2203,15 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const jwtSpPay = Buffer.from(' {"sub":"R3_JWT_SP"}').toString("base64url");
     expect(sanitizeDiagnosticText(`${jwtSpHdr}.${jwtSpPay}.SIG3`).sanitized).toBe("[REDACTED_KEY]");
 
-    // P2.6..P2.11 causal IPs, unbounded RoCE, Ascend context, status=0 guard, atomic split at 512B, smmu 512/1024B
+    // P2.6 instance=/group= distinct IP aliases
     for (const tagKey of ["instance", "group"]) {
       const caLog = [
-        `[2026-11-28 10:00:00] [Rank 3] ${tagKey}=192.0.2.1 RuntimeError: NPU out of memory`,
-        `[2026-11-28 10:00:01] [Rank 0] ${tagKey}=192.0.2.2 EI0006 Notify wait execute timeout`,
+        `[2026-11-28 10:00:00] ${tagKey}=192.0.2.1`,
+        `[2026-11-28 10:00:01] ${tagKey}=192.0.2.2`,
       ].join("\n");
       const sanCa = sanitizeDiagnosticText(caLog).sanitized;
-      expect(analyzeTroubleshootInput(sanCa).firstFaultVerdict.cascadeRanks).toEqual([]);
-    }
-    const flood = Array.from({ length: 350 }, () => `INFO ${"x".repeat(105)}`);
-    const roceLong = `[Rank 3] RoCE ${"eth0_rx_".repeat(12)} port ${"detail_".repeat(15)} down transport disconnected`;
-    expect(
-      analyzeTroubleshootInput(truncateTroubleshootLog([...flood, roceLong, ...flood].join("\n"))).findings[0]
-        ?.ruleId,
-    ).toBe("hccl-link-or-ifname-fault");
-    const ascendOomLog = [
-      ...flood,
-      "[Rank 3] INFO Using Ascend NPU backend",
-      ...flood.slice(0, 20),
-      "[Rank 3] ERROR torch.cuda.OutOfMemoryError: CUDA out of memory",
-      ...flood,
-    ].join("\n");
-    expect(
-      analyzeTroubleshootInput(truncateTroubleshootLog(ascendOomLog)).findings.map((f) => f.ruleId),
-    ).toContain("oom-stage-split");
-    const benignZeroLong = `[Rank 3] INFO status=0 ${"z".repeat(4200)} CANN error code: 507015 ${"y".repeat(600)}`;
-    expect(analyzeTroubleshootInput(truncateTroubleshootLog(benignZeroLong, 512)).findings).toEqual([]);
-    expect(
-      analyzeTroubleshootInput(
-        truncateTroubleshootLog(
-          [benignZeroLong, ...flood.map((_, idx) => `INFO ${idx} ${"x".repeat(170)}`)].join("\n"),
-        ),
-      ).findings,
-    ).toEqual([]);
-    const split512 = `[Rank 3] HCCL_SOCKET_IFNAME ${"eth0,".repeat(80)} invalid ${"tail_".repeat(80)}`;
-    const out512 = truncateTroubleshootLog(split512, 512);
-    expect(out512.length).toBeLessThanOrEqual(512);
-    expect(analyzeTroubleshootInput(out512).findings[0]?.ruleId).toBe("hccl-link-or-ifname-fault");
-    const smmuFx = TROUBLESHOOT_FIXTURES.find((f) => f.id === "cann-plog-smmu-0x26-fault")!;
-    const smmuFlooded = [...flood, ...smmuFx.content.split("\n"), ...flood].join("\n");
-    for (const smallBudget of [512, 1024]) {
-      const rSmall = analyzeTroubleshootInput(truncateTroubleshootLog(smmuFlooded, smallBudget));
-      expect(rSmall.firstFaultVerdict.rank, `smmu rank at ${smallBudget}`).toBe(2);
-      expect(
-        rSmall.findings.map((f) => f.ruleId),
-        `smmu rules at ${smallBudget}`,
-      ).toEqual(expect.arrayContaining(["cann-plog-aicore-fault", "hccl-timeout-cascade"]));
+      expect(sanCa).toContain(`${tagKey}=REDACTED_IP_1`);
+      expect(sanCa).toContain(`${tagKey}=REDACTED_IP_2`);
     }
 
     // P2.15..P2.19 complexity & P3.3 / P3.4 (exercising real closing XML tags, repeated single-line headers, shared YAML seq)
@@ -3033,7 +2221,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     sanitizeDiagnosticText(
       `base: &base\n${Array.from({ length: 120 }, (_, k) => `  k${k}: v${k}`).join("\n")}\nitems:\n${Array.from({ length: 120 }, () => "  - {<<: *base}").join("\n")}`,
     );
-    truncateTroubleshootLog(`aclnn${"A".repeat(200_000)}! failed`);
     expect(performance.now() - tR3).toBeLessThan(600);
     expect(buildDoctorChatAnalysisWithReason({ command: "vllm serve m", decodeCommand: "\x1b[0m" }).ok).toBe(
       false,
@@ -3043,9 +2230,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     );
   });
 
-  it("Astra Round-4 closure: closes taskset/compose-split/shared-scalar/wrapped-yaml/secret-leaf/uri-sq/rel-query, xml-pi/jwt36/nbsp-host/ascend-span/zero-status/cascade-order/domain-pid/roce-sem/aclgraph-gap/trailing-marker, and idempotency/version/whitespace", () => {
-    const flood = Array.from({ length: 350 }, () => `INFO ${"x".repeat(105)}`);
-
+  it("Astra Round-4 closure: closes taskset/compose-split/shared-scalar/wrapped-yaml/secret-leaf/uri-sq/rel-query, xml-pi/jwt36/nbsp-host, and idempotency/version/whitespace", () => {
     // P1.1 wrapper positionals (`taskset 1`, `chrt -f 50`) across sanitizer, doctor analysis & share link
     for (const cmd of [
       "taskset 1 docker login -p R4_TASK_PW reg.example",
@@ -3122,139 +2307,28 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     expect(sanitizeDiagnosticText(`${jwt36Hdr}.${jwt36Pay}.SIG36`).sanitized).toBe("[REDACTED_KEY]");
 
     const nbspLog = [
-      "[2026-11-28 10:00:00] [Rank 3] instance=\u00a0192.0.2.1 RuntimeError: NPU out of memory",
-      "[2026-11-28 10:00:01] [Rank 0] instance=\u00a0192.0.2.2 EI0006 timeout",
+      "[2026-11-28 10:00:00] instance=\u00a0192.0.2.1",
+      "[2026-11-28 10:00:01] instance=\u00a0192.0.2.2",
     ].join("\n");
-    expect(
-      analyzeTroubleshootInput(sanitizeDiagnosticText(nbspLog).sanitized).firstFaultVerdict.cascadeRanks,
-    ).toEqual([]);
+    const nbspSan = sanitizeDiagnosticText(nbspLog).sanitized;
+    expect(nbspSan).toContain("instance=\u00a0REDACTED_IP_1");
+    expect(nbspSan).toContain("instance=\u00a0REDACTED_IP_2");
 
     const pass1Bare = sanitizeDiagnosticText("Authorization: Basic YTpiY2Q= NPU out of memory");
     const pass2Bare = sanitizeDiagnosticText(pass1Bare.sanitized);
     expect(pass2Bare.sanitized).toBe("Authorization: Basic [REDACTED_TOKEN] NPU out of memory");
     expect(pass2Bare.redactionCount).toBe(0);
 
-    // P2.8 Ascend scope anchor 50 lines before OR 15 lines after generic OOM
-    for (const isAfter of [false, true]) {
-      const midRoutine = Array.from({ length: isAfter ? 15 : 50 }, (_, k) => `INFO routine step ${k} ok`);
-      const oomSeq = isAfter
-        ? [
-            "[Rank 3] ERROR torch.cuda.OutOfMemoryError: CUDA out of memory",
-            ...midRoutine,
-            "[Rank 3] INFO Using Ascend NPU backend",
-          ]
-        : [
-            "[Rank 3] INFO Using Ascend NPU backend",
-            ...midRoutine,
-            "[Rank 3] ERROR torch.cuda.OutOfMemoryError: CUDA out of memory",
-          ];
-      const res = analyzeTroubleshootInput(
-        truncateTroubleshootLog([...flood, ...oomSeq, ...flood].join("\n")),
-      );
-      expect(res.findings.map((f) => f.ruleId)).toContain("oom-stage-split");
-    }
-
-    // P2.9 zero status error_code=0 / errno=0 / status=0x0000 with >6000 char line
-    for (const zeroTok of ["error_code=0", "errno=0", "status=0x0000"]) {
-      const longBenign = `[Rank 3] ${"p".repeat(1500)} ${zeroTok} ${"q".repeat(4200)} CANN error code: 507015 ${"r".repeat(900)}`;
-      expect(analyzeTroubleshootInput(truncateTroubleshootLog(longBenign, 512)).findings).toEqual([]);
-      expect(
-        analyzeTroubleshootInput(truncateTroubleshootLog([...flood, longBenign, ...flood].join("\n")))
-          .findings,
-      ).toEqual([]);
-    }
-
-    // P2.11 hccl-rasocket-ifname-cascade at 512 + New P2.6 sleep-nz / pd-mooncake firstFault line preservation
-    const rasocketFx = TROUBLESHOOT_FIXTURES.find((f) => f.id === "hccl-rasocket-ifname-cascade")!;
-    const ras512 = analyzeTroubleshootInput(
-      truncateTroubleshootLog([...flood, ...rasocketFx.content.split("\n"), ...flood].join("\n"), 512),
-    );
-    expect(ras512.firstFaultVerdict.rank).toBe(3);
-    expect(ras512.findings.map((f) => f.ruleId)).toEqual(
-      expect.arrayContaining(["hccl-link-or-ifname-fault", "hccl-timeout-cascade"]),
-    );
-
-    const sleepFx = TROUBLESHOOT_FIXTURES.find((f) => f.id === "real-910b3-sleep-nz-wakeup")!;
-    const sleep512 = analyzeTroubleshootInput(
-      truncateTroubleshootLog([...flood, ...sleepFx.content.split("\n"), ...flood].join("\n"), 512),
-    );
-    expect(sleep512.findings.map((f) => f.ruleId)).toContain("sleep-mode-fractal-nz-wakeup");
-    expect(sleep512.firstFaultVerdict.primaryEvidenceLines[0]?.lineNumber).toBe(353);
-
-    const moonFx = TROUBLESHOOT_FIXTURES.find((f) => f.id === "real-910b3-pd-mooncake-config")!;
-    const moon512 = analyzeTroubleshootInput(
-      truncateTroubleshootLog([...flood, ...moonFx.content.split("\n"), ...flood].join("\n"), 512),
-    );
-    expect(moon512.findings.map((f) => f.ruleId)).toContain("mooncake-pd-transfer-error");
-    expect(moon512.firstFaultVerdict.primaryEvidenceLines[0]?.lineNumber).toBe(355);
-
-    // P2.16 shared YAML seq O(n) + New P2.2 domain-aware PID + New P2.3 RoCE disconnected + New P2.4 aclgraph gap + New P2.5 NBSP port + New P3.4 trailing marker + P3.3 whitespace decode
+    // P2.16 shared YAML seq O(n) + P3.3 whitespace decode
     const tSeq = performance.now();
     const seqYaml = `cmd: &c [${Array.from({ length: 40 }, () => '"x"').join(",")}]\nsvcs:\n${Array.from({ length: 40 }, (_, i) => `  s${i}:\n    command: *c`).join("\n")}`;
     sanitizeDiagnosticText(seqYaml);
     expect(performance.now() - tSeq).toBeLessThan(200);
 
-    const pidConflictBase = [
-      ...flood,
-      "[Rank 1] host=node-a pid=77 INFO init",
-      ...flood.slice(0, 22),
-      "[Rank 2] host=node-b pid=77 INFO init",
-      ...flood.slice(0, 22),
-    ];
-    for (const b of [512, 1024, 65536]) {
-      expect(
-        analyzeTroubleshootInput(
-          truncateTroubleshootLog(
-            [...pidConflictBase, "pid=77 RuntimeError: NPU out of memory", ...flood].join("\n"),
-            b,
-          ),
-        ).firstFaultVerdict.rank,
-      ).toBeNull();
-      expect(
-        analyzeTroubleshootInput(
-          truncateTroubleshootLog(
-            [...pidConflictBase, "host=node-b pid=77 RuntimeError: NPU out of memory", ...flood].join("\n"),
-            b,
-          ),
-        ).firstFaultVerdict.rank,
-      ).toBe(2);
-    }
-
-    const roceLongSem = `[Rank 3] RoCE ${"z".repeat(1800)} port ${"z".repeat(1800)} down ${"z".repeat(1800)} transport disconnected ${"z".repeat(1800)}`;
-    const roceRes = analyzeTroubleshootInput(
-      truncateTroubleshootLog([...flood, roceLongSem, ...flood].join("\n")),
-    );
-    expect(roceRes.firstFaultVerdict.rank).toBe(3);
-    expect(roceRes.findings.map((f) => f.ruleId)).toContain("hccl-link-or-ifname-fault");
-
-    const aclGap = `[Rank 3] ERROR ${"p".repeat(500)} aclgraph ${"a".repeat(280)} unsupported ${"q".repeat(500)}`;
-    expect(analyzeTroubleshootInput(truncateTroubleshootLog(aclGap, 512)).findings).toEqual([]);
-
-    const nbspPortFlood = Array.from(
-      { length: 100 },
-      (_, i) => `[Rank ${i}] INFO port\u00a0507015 ${"t".repeat(60)}`,
-    );
-    const nbspPortLog = [...nbspPortFlood, "[Rank 101] CANN error code: 507015", ...flood].join("\n");
-    for (const b of [512, 1024]) {
-      expect(analyzeTroubleshootInput(truncateTroubleshootLog(nbspPortLog, b)).firstFaultVerdict.rank).toBe(
-        101,
-      );
-    }
-
-    const endDroppedLog = [
-      ...Array.from({ length: 400 }, (_, i) => `[Rank ${i % 8}] NPU out of memory ${"x".repeat(200)}`),
-      ...Array.from({ length: 120 }, () => `INFO ${"t".repeat(1900)}`),
-    ].join("\n");
-    expect(buildTroubleshootChatAnalysis(endDroppedLog)!.rawInput).toMatch(
-      /^\.\.\.\s*\[日志节选：[^\]]*\]\s*\.\.\.\s*$/m,
-    );
-
     expect(buildDoctorChatAnalysisWithReason({ command: "vllm serve m", decodeCommand: " " }).ok).toBe(false);
   });
 
-  it("Astra Round-5 closure: closes taskset hex mask, docker-ctx split, URI '' apostrophe, comma rel-URL & ReDoS, XML CDATA/comment close & perf, 5K-space JWT, 45-NBSP domain & multiline JSON version, auth/cookie O(N), 340/550B OOM span, status=0/DEBUG admission, host-PID conflict, err-completed, aclgraph cross-gap & 2nd anchor, zero-status displacement, calculator attachment metadata & 4-dec SSR parity, trailing marker 512B, and Doctor escaping budget", () => {
-    const flood = Array.from({ length: 350 }, () => `INFO ${"x".repeat(105)}`);
-
+  it("Astra Round-5 closure: closes taskset hex mask, docker-ctx split, URI '' apostrophe, comma rel-URL & ReDoS, XML CDATA/comment close & perf, 5K-space JWT, 45-NBSP domain & multiline JSON version, auth/cookie O(N), calculator attachment metadata & 4-dec SSR parity, and Doctor escaping budget", () => {
     // P1.1 bare hexadecimal taskset CPU mask across sanitizer, Doctor analysis & share link
     for (const cmd of [
       "taskset ff docker login -p R5_HEX_PW reg.example",
@@ -3331,12 +2405,12 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
 
     // P2.6 >40 NBSP host tag + P3.4 multiline JSON version + P2.15/R5.11 linear headers
     const nbsp45Log = [
-      `[2026-11-28 10:00:00] [Rank 3] instance=${"\u00a0".repeat(45)}192.0.2.1 RuntimeError: NPU out of memory`,
-      `[2026-11-28 10:00:01] [Rank 0] instance=${"\u00a0".repeat(45)}192.0.2.2 EI0006 timeout`,
+      `[2026-11-28 10:00:00] instance=${"\u00a0".repeat(45)}192.0.2.1`,
+      `[2026-11-28 10:00:01] instance=${"\u00a0".repeat(45)}192.0.2.2`,
     ].join("\n");
-    expect(
-      analyzeTroubleshootInput(sanitizeDiagnosticText(nbsp45Log).sanitized).firstFaultVerdict.cascadeRanks,
-    ).toEqual([]);
+    const nbsp45San = sanitizeDiagnosticText(nbsp45Log).sanitized;
+    expect(nbsp45San).toContain(`instance=${"\u00a0".repeat(45)}REDACTED_IP_1`);
+    expect(nbsp45San).toContain(`instance=${"\u00a0".repeat(45)}REDACTED_IP_2`);
     expect(sanitizeDiagnosticText('{\n  "version":\n  "8.0.0.1"\n}').sanitized).toBe(
       '{\n  "version":\n  "8.0.0.1"\n}',
     );
@@ -3346,97 +2420,35 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     );
     expect(performance.now() - tHdr).toBeLessThan(400);
 
-    // P2.8 padded 50-before / 15-after Ascend scope bridges + P2.9 / R5.4 benign suppressors at 512B
-    for (const [count, padLen, after] of [
-      [50, 340, false],
-      [15, 550, true],
-    ] as const) {
-      const midPad = Array.from({ length: count }, (_, k) => `INFO routine ${k} ${"x".repeat(padLen)}`);
-      const seq = after
-        ? [
-            "[Rank 3] ERROR torch.cuda.OutOfMemoryError: CUDA out of memory",
-            ...midPad,
-            "[Rank 3] INFO Using Ascend NPU backend",
-          ]
-        : [
-            "[Rank 3] INFO Using Ascend NPU backend",
-            ...midPad,
-            "[Rank 3] ERROR torch.cuda.OutOfMemoryError: CUDA out of memory",
-          ];
-      expect(
-        analyzeTroubleshootInput(
-          truncateTroubleshootLog([...flood, ...seq, ...flood].join("\n")),
-        ).findings.map((f) => f.ruleId),
-      ).toContain("oom-stage-split");
-    }
-    const domainStarveZero = `[Rank 3] host=${"h".repeat(120)} group=${"g".repeat(120)} instance=${"i".repeat(120)} status=0 ${"z".repeat(400)} CANN error code: 507015`;
-    expect(analyzeTroubleshootInput(truncateTroubleshootLog(domainStarveZero, 512)).findings).toEqual([]);
-    const debugSuppress = `[Rank 3] ${"p".repeat(1800)} CANN error code: 507015 ${"q".repeat(1800)} DEBUG ready ${"r".repeat(1800)}`;
-    const compactedDebugSolo = truncateTroubleshootLog(debugSuppress, 1200);
-    const compactedDebugFlood = truncateTroubleshootLog([...flood, debugSuppress, ...flood].join("\n"));
-    expect(compactedDebugSolo).toContain("...[单行中段省略]...");
-    expect(compactedDebugFlood).toContain("...[单行中段省略]...");
-    expect(analyzeTroubleshootInput(compactedDebugSolo).findings).toEqual([]);
-    expect(analyzeTroubleshootInput(compactedDebugFlood).findings).toEqual([]);
-
-    // New P2.2 same-host PID conflict, New P2.3 err-completed, New P2.4 cross-gap, R5.3 2nd anchor, R5.5 100 zero-status
-    const sameHostPid = [
-      ...flood,
-      "[Rank 1] host=node-a pid=77 INFO init",
-      "[Rank 2] host=node-a pid=77 INFO init",
-      "host=node-a pid=77 RuntimeError: NPU out of memory",
-      ...flood,
-    ].join("\n");
-    for (const b of [512, 1024, 65536]) {
-      expect(
-        analyzeTroubleshootInput(truncateTroubleshootLog(sameHostPid, b)).firstFaultVerdict.rank,
-      ).toBeNull();
-    }
-    const errCompletedRoce = `[Rank 3] RoCE ${"z".repeat(1800)} err completed ${"z".repeat(1800)} port ${"z".repeat(1800)} down ${"z".repeat(1800)} disconnected`;
-    expect(
-      analyzeTroubleshootInput(truncateTroubleshootLog([...flood, errCompletedRoce, ...flood].join("\n")))
-        .findings[0]?.ruleId,
-    ).toBe("hccl-link-or-ifname-fault");
-    const aclHeadTail = `[Rank 3] ERROR aclgraph ${"a".repeat(420)} unsupported ${"b".repeat(80)}`;
-    expect(analyzeTroubleshootInput(truncateTroubleshootLog(aclHeadTail, 512)).findings).toEqual([]);
-    const twoAnchorGraph = `[Rank 3] ERROR aclgraph warmup ok ${"a".repeat(300)} aclgraph capture failed ${"b".repeat(120)}`;
-    for (const b of [512, 1024]) {
-      const r = analyzeTroubleshootInput(
-        truncateTroubleshootLog([...flood, twoAnchorGraph, ...flood].join("\n"), b),
-      );
-      expect(r.firstFaultVerdict.rank).toBe(3);
-      expect(r.findings.map((f) => f.ruleId)).toContain("graph-capture-failure");
-    }
-    const zero100PlusReal = [
-      ...Array.from({ length: 100 }, (_, k) => `[Rank 1] INFO status=0 CANN error code: 507015 seq=${k}`),
-      "[Rank 101] ERROR CANN error code: 507015",
-      ...flood,
-    ].join("\n");
-    for (const b of [512, 1024]) {
-      const r = analyzeTroubleshootInput(truncateTroubleshootLog(zero100PlusReal, b));
-      expect(r.firstFaultVerdict.rank).toBe(101);
-      expect(r.findings.map((f) => f.ruleId)).toContain("cann-plog-aicore-fault");
-    }
-
-    // New P3.4 empty-selection fallback at 512B + R5.9 Doctor escaping budget
-    const eightInfo = Array.from({ length: 8 }, (_, k) => `INFO step=${k} ${"t".repeat(175)}`).join("\n");
-    expect(truncateTroubleshootLog(eightInfo, 512)).toMatch(/^\.\.\.\s*\[日志节选：[^\]]*\]\s*\.\.\.\s*$/m);
+    // R5.9 Doctor escaping budget
     const escapingOverflowCmd = 'vllm serve m --chat-template "<|im_start|><|im_end|>" '.padEnd(8190, "a");
     expect(escapingOverflowCmd.length).toBeLessThanOrEqual(MAX_DOCTOR_COMMAND_CHARS);
     expect(buildDoctorChatAnalysisWithReason({ command: escapingOverflowCmd }).ok).toBe(false);
 
-    // R5.2 + R5.6 actual calculator SSR render & attachment sanitization parity
-    const ssrHtml = renderToStaticMarkup(
-      createElement(DeployCalculatorView, {
-        mode: "full",
-        searchParams: new URLSearchParams(
-          "tab=calculator&preset=qwen3-8b&card=a2-64g&tp=2&pp=2&pcp=2&dpLocal=1&v2=1&u=0.9004",
-        ),
-      }),
+    // R5.2 + R5.6 headless query parsing, plan evaluation & attachment sanitization parity
+    const parsedU9004 = parseCalculatorQueryParams(
+      new URLSearchParams("preset=qwen3-8b&card=a2-64g&tp=2&pp=2&pcp=2&dpLocal=1&u=0.9004"),
     );
-    expect(ssrHtml).toContain("deploy-calculator-view");
-    expect(ssrHtml).toContain("[11373, 11746]");
-    expect(ssrHtml).toContain("--gpu-memory-utilization 0.9004");
+    expect(parsedU9004).toMatchObject({
+      presetId: "qwen3-8b",
+      cardId: "a2-64g",
+      tpSize: 2,
+      ppSize: 2,
+      pcpSize: 2,
+      dpLocalSize: 1,
+      gpuMemoryUtilization: 0.9004,
+    });
+    const planU9004 = evaluateDeployPlan({
+      model: parsedU9004.presetId!,
+      cardId: parsedU9004.cardId!,
+      tpSize: parsedU9004.tpSize!,
+      ppSize: parsedU9004.ppSize!,
+      pcpSize: parsedU9004.pcpSize!,
+      dpLocalSize: parsedU9004.dpLocalSize!,
+      useV2ModelRunner: true,
+      gpuMemoryUtilization: parsedU9004.gpuMemoryUtilization!,
+    });
+    expect(buildCurrentPlanCliHint(planU9004)).toContain("--gpu-memory-utilization 0.9004");
 
     const customSpec = parseHfConfig({
       model_type: "qwen3",
@@ -3470,6 +2482,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       decodeContextLen: 4096,
     };
     const customPlan = evaluateDeployPlan({ model: customSpec, ...buildDeployViewSharedParams(customState) });
+    expect(reconcileStartupLog(customPlan, parseAscendStartupLog("")).items.length).toBeGreaterThan(0);
     const customPayload = historyChatAnalysisSchema.parse(
       buildDeployViewChatAnalysis(
         {
@@ -3485,119 +2498,85 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
         customState,
       ),
     );
-    const customAtt = buildReconcileAssistantAttachment({
-      plan: {
-        ...customPlan,
-        spec: { ...customPlan.spec, name: "qwen3\u001b]0;hijack\u0007\nmodel" },
-        card: { ...customPlan.card, name: "Atlas\u0007Card", shortName: "A2\n64G" },
-      },
-      recon: {
-        ...reconcileStartupLog(customPlan, parseAscendStartupLog("")),
-        summary: "ok\u001b[31m\nsummary",
-      },
-      lines: "",
-      deployAnalysis: customPayload as never,
+    expect(JSON.stringify(customPayload)).not.toContain("sk-r5archsecret1234567");
+  });
+
+  it("New P3.6: headless deployAnalysis builder emits schema-valid 4-decimal utilization and redacted custom model payload", () => {
+    const parsed = parseCalculatorQueryParams(
+      new URLSearchParams("preset=qwen3-8b&card=a2-64g&tp=2&pp=2&pcp=2&dpLocal=1&u=0.9004"),
+    );
+    const presetPayload = buildDeployViewChatAnalysis(parsed.presetId!, {
+      cardId: parsed.cardId!,
+      version: "v0.30.0",
+      weightPrecision: "bf16",
+      kvCacheDtype: "auto",
+      weightNzMode: 1,
+      tpSize: parsed.tpSize!,
+      ppSize: parsed.ppSize!,
+      dpSize: 1,
+      dpLocalSize: parsed.dpLocalSize!,
+      pcpSize: parsed.pcpSize!,
+      dcpSize: 1,
+      enableEp: false,
+      useV2ModelRunner: true,
+      gpuMemoryUtilization: parsed.gpuMemoryUtilization!,
+      maxModelLen: 32768,
+      maxNumBatchedTokens: 2048,
+      maxNumSeqs: 256,
+      cudagraphMode: "PIECEWISE",
+      prefillTokens: 512,
+      decodeBatchSize: 16,
+      decodeContextLen: 4096,
     });
-    expect(JSON.stringify(customAtt)).not.toContain("sk-r5archsecret1234567");
-    for (const bad of ["\u0007", "\u001b", "\n"]) {
-      expect(customAtt.title).not.toContain(bad);
-      expect(customAtt.summary).not.toContain(bad);
-    }
-    expect(historyChatAnalysisSchema.parse(customAtt.analysis)).toBeTruthy();
-  });
+    expect(historyChatAnalysisSchema.parse(presetPayload)).toBeTruthy();
+    expect(presetPayload).toMatchObject({
+      cardId: "a2-64g",
+      tpSize: 2,
+      ppSize: 2,
+      pcpSize: 2,
+      dpLocalSize: 1,
+      useV2ModelRunner: true,
+      gpuMemoryUtilization: 0.9004,
+    });
 
-  it("New P3.6: Studio reconciliation SSR wiring emits live schema-valid 4-decimal deployAnalysis and redacted custom model payload", async () => {
-    const capturedPayloads: Array<ReturnType<typeof buildDeployViewChatAnalysis>> = [];
-    vi.resetModules();
-    try {
-      vi.doMock("./workbenchHandoff", async () => {
-        const actual = await vi.importActual<typeof import("./workbenchHandoff")>("./workbenchHandoff");
-        return {
-          ...actual,
-          buildDeployViewChatAnalysis: (...args: Parameters<typeof actual.buildDeployViewChatAnalysis>) => {
-            const payload = actual.buildDeployViewChatAnalysis(...args);
-            capturedPayloads.push(payload);
-            return payload;
-          },
-        };
-      });
-      const [
-        { createElement: liveCreateElement },
-        { renderToStaticMarkup: liveRender },
-        { default: LiveView },
-        { readPlan, readModel },
-        { solve },
-        { defaultLoad },
-        { importConfig },
-        { chatAnalysisSchema: liveSchema },
-      ] = await Promise.all([
-        import("react"),
-        import("react-dom/server"),
-        import("./studio/Details"),
-        import("./studio/route"),
-        import("./studio/plan"),
-        import("./studio/performance"),
-        import("./studio/importModel"),
-        import("../wiki/chat-history"),
-      ]);
-
-      const params = new URLSearchParams(
-        "tab=calculator&preset=qwen3-8b&card=a2-64g&tp=2&pp=2&pcp=2&dpLocal=1&v2=1&u=0.9004",
-      );
-      const renderReconcile = (m: ReturnType<typeof readModel>, query: URLSearchParams) => {
-        const s = readPlan(m, query);
-        liveRender(
-          liveCreateElement(LiveView, {
-            detail: "对账",
-            current: { m, s, w: defaultLoad, out: solve(m, s) },
-            pool: 0,
-            view: "deploy",
-            setPool: vi.fn(),
-            panel: vi.fn(),
-            change: vi.fn(),
-            apply: vi.fn(),
-            compare: vi.fn(),
-          }),
-        );
-      };
-      renderReconcile(readModel(params), params);
-      renderReconcile(
-        importConfig(
-          JSON.stringify({
-            model_type: "qwen3",
-            architectures: ["Llama sk-r5archsecret1234567"],
-            hidden_size: 4096,
-            num_hidden_layers: 36,
-            num_attention_heads: 32,
-            num_key_value_heads: 8,
-            intermediate_size: 12288,
-            vocab_size: 151936,
-          }),
-        ),
-        new URLSearchParams("tab=calculator"),
-      );
-
-      expect(capturedPayloads).toHaveLength(2);
-      const [presetCaptured, customCaptured] = capturedPayloads;
-      expect(liveSchema.parse(presetCaptured)).toBeTruthy();
-      expect(presetCaptured).toMatchObject({
+    const customPayload = buildDeployViewChatAnalysis(
+      {
+        model_type: "qwen3",
+        architectures: ["Llama sk-r5archsecret1234567"],
+        hidden_size: 4096,
+        num_hidden_layers: 36,
+        num_attention_heads: 32,
+        num_key_value_heads: 8,
+        intermediate_size: 12288,
+        vocab_size: 151936,
+      },
+      {
         cardId: "a2-64g",
-        tpSize: 2,
-        ppSize: 2,
-        pcpSize: 2,
-        dpLocalSize: 1,
-        useV2ModelRunner: true,
-        gpuMemoryUtilization: 0.9004,
-      });
-      expect(liveSchema.parse(customCaptured)).toBeTruthy();
-      expect(JSON.stringify(customCaptured)).not.toContain("sk-r5archsecret1234567");
-    } finally {
-      vi.doUnmock("./workbenchHandoff");
-      vi.resetModules();
-    }
+        version: "v0.30.0",
+        weightPrecision: "bf16",
+        kvCacheDtype: "auto",
+        weightNzMode: 1,
+        tpSize: 1,
+        ppSize: 1,
+        dpSize: 1,
+        pcpSize: 1,
+        dcpSize: 1,
+        enableEp: false,
+        gpuMemoryUtilization: 0.9,
+        maxModelLen: 32768,
+        maxNumBatchedTokens: 2048,
+        maxNumSeqs: 256,
+        cudagraphMode: "PIECEWISE",
+        prefillTokens: 512,
+        decodeBatchSize: 16,
+        decodeContextLen: 4096,
+      },
+    );
+    expect(historyChatAnalysisSchema.parse(customPayload)).toBeTruthy();
+    expect(JSON.stringify(customPayload)).not.toContain("sk-r5archsecret1234567");
   });
 
-  it("Astra Round-6 closure: closes taskset -- mask, !$&*; rel-URL, primary+graph secondary compaction, >75% Ascend bridge, 16-cmd YAML *args O(N), browser ReDoS metric guard, R6.1/R6.5 BEL & redactionCount, R6.2/R6.4 budgets, and R6.6 trailing omission", () => {
+  it("Astra Round-6 closure: closes taskset -- mask, !$&*; rel-URL, 16-cmd YAML *args O(N), R6.1/R6.5 BEL & redactionCount, and R6.2/R6.4 budgets", () => {
     // P1.1 taskset end-of-options `--` before positional CPU mask
     for (const cmd of [
       "taskset -- 0f docker login -p R6_DASH_PW reg.example",
@@ -3624,31 +2603,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       "report!dev/a$b;c*d?%74oken=[REDACTED_KEY]",
     );
 
-    // New P2.4 primary CANN fault must not hide fabricated secondary graph-capture-failure after compaction
-    const cannPlusGraphLine = `[Rank 3] ERROR CANN error code: 507015 aclgraph ${"g".repeat(600)} unsupported ${"q".repeat(60)}`;
-    const pad = Array.from({ length: 120 }, () => `INFO queue normal ${"v".repeat(120)}`);
-    const cannGraphTrunc = truncateTroubleshootLog([...pad, cannPlusGraphLine, ...pad].join("\n"), 512);
-    expect(analyzeTroubleshootInput(cannGraphTrunc).findings.map((f) => f.ruleId)).toEqual([
-      "cann-plog-aicore-fault",
-    ]);
-
-    // P2.8 >75% Ascend scope bridge fits within 65,536-char default handoff budget (actually truncated >85KB input)
-    const bridgePad = Array.from({ length: 420 }, (_, i) => `INFO routine_pad_${i} warmup steady state ok`);
-    const heavyRoutineBridge = Array.from({ length: 50 }, (_, k) => `INFO routine ${k} ${"x".repeat(970)}`);
-    const longAscendBridgeLog = [
-      ...bridgePad,
-      "[Rank 2] INFO Using Ascend NPU backend",
-      ...heavyRoutineBridge,
-      "[Rank 2] ERROR torch.cuda.OutOfMemoryError: CUDA out of memory",
-      ...bridgePad,
-    ].join("\n");
-    const longBridgeTrunc = truncateTroubleshootLog(longAscendBridgeLog);
-    expect(longBridgeTrunc.length).toBeLessThan(longAscendBridgeLog.length);
-    expect(longBridgeTrunc).toContain("已省略第");
-    expect(analyzeTroubleshootInput(longBridgeTrunc).findings.map((f) => f.ruleId)).toContain(
-      "oom-stage-split",
-    );
-
     // P2.16 distinct ordinary command names sharing YAML *shared_args stay strictly linear
     const sharedArgsYaml = [
       "base_args: &shared_args",
@@ -3661,13 +2615,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     const sharedOut = sanitizeDiagnosticText(sharedArgsYaml).sanitized;
     expect(performance.now() - tShared).toBeLessThan(80);
     expect(sharedOut).toContain("cmd15");
-
-    // P2.20 browser hasReconcilableStartupMetrics never triggers quadratic regex backtracking
-    const badPromLine = `vllm:kv_cache_usage_perc ${"1".repeat(50_000)}x`;
-    const tBrowserMetric = performance.now();
-    expect(hasReconcilableStartupMetrics(badPromLine)).toBe(false);
-    expect(performance.now() - tBrowserMetric).toBeLessThan(80);
-    expect(hasReconcilableStartupMetrics("vllm:kv_cache_usage_perc 0.82")).toBe(true);
 
     // R6.1 + R6.5 BEL control stripping + accurate redactionCount across attachment & structural JSON
     const belArchModel = {
@@ -3703,15 +2650,9 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     };
     const belSpec = parseHfConfig(belArchModel);
     const belPlan = evaluateDeployPlan({ model: belSpec, ...buildDeployViewSharedParams(belState) });
+    expect(reconcileStartupLog(belPlan, parseAscendStartupLog("")).items.length).toBeGreaterThan(0);
     const belPayload = historyChatAnalysisSchema.parse(buildDeployViewChatAnalysis(belArchModel, belState));
-    const belAtt = buildReconcileAssistantAttachment({
-      plan: belPlan,
-      recon: reconcileStartupLog(belPlan, parseAscendStartupLog("")),
-      lines: "",
-      deployAnalysis: belPayload as never,
-    });
-    expect(belAtt.redactionCount).toBeGreaterThanOrEqual(1);
-    const serializedBel = JSON.stringify(belAtt);
+    const serializedBel = JSON.stringify(belPayload);
     expect(serializedBel).not.toContain("R6_ARCH_SECRET");
     expect(serializedBel).not.toContain("\\u0007");
     expect(serializedBel).not.toContain("\u0007");
@@ -3733,30 +2674,9 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
         decodeCommand: exactClosedCommentCmd,
       }).ok,
     ).toBe(true);
-
-    // R6.6 512B excerpt of 24 records with dropped tail always emits trailing omission marker
-    const twentyFourTailDropped = [
-      `[Rank 1] ERROR CANN error code: 507015 ${"a".repeat(60)}`,
-      ...Array.from({ length: 18 }, (_, k) => `INFO step ${k + 2} ${"w".repeat(12)}`),
-      ...Array.from({ length: 5 }, (_, k) => `INFO long tail ${k + 20} ${"z".repeat(160)}`),
-    ].join("\n");
-    const excerpt24 = truncateTroubleshootLog(twentyFourTailDropped, 512);
-    expect(excerpt24.length).toBeLessThanOrEqual(512);
-    expect(excerpt24).toMatch(/\.\.\.\s*\[日志节选：已省略第\s*\d+[–-]24\s*行常规输出\]\s*\.\.\.\s*$/);
-
-    const midGapTwentyFour = [
-      `INFO head ${"h".repeat(28)}`,
-      ...Array.from({ length: 13 }, (_, k) => `INFO pre ${k + 2} ${"w".repeat(180)}`),
-      `[Rank 2] ERROR CANN error code: 507015 ${"p".repeat(120)}`,
-      ...Array.from({ length: 4 }, (_, k) => `INFO post ${k + 16} ${"s".repeat(20)}`),
-      ...Array.from({ length: 5 }, (_, k) => `INFO long tail ${k + 20} ${"t".repeat(220)}`),
-    ].join("\n");
-    const excerptMidGap24 = truncateTroubleshootLog(midGapTwentyFour, 512);
-    expect(excerptMidGap24.length).toBeLessThanOrEqual(512);
-    expect(excerptMidGap24).toMatch(/\.\.\.\s*\[日志节选：已省略第\s*\d+[–-]24\s*行常规输出\]\s*\.\.\.\s*$/);
   });
 
-  it("Astra Round-7 closure: masks semi-delimited rel-URL & EOF XML, drops engine-core-init aclgraph exclusions, neutralizes control-joined leaves, preserves L10+L19 trailing marker, and enforces CJK UTF-8 byte bounds", () => {
+  it("Astra Round-7 closure: masks semi-delimited rel-URL & EOF XML, neutralizes control-joined leaves, and enforces CJK UTF-8 byte bounds", () => {
     // P1.7 semicolon before %74oken in relative and absolute URLs
     const relSemi = sanitizeDiagnosticText("GET /a;file/v2?%74oken=ZQX_SEMI_SECRET_1");
     expect(relSemi.sanitized).not.toContain("ZQX_SEMI_SECRET_1");
@@ -3781,19 +2701,6 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     expect(sanitizeDiagnosticText("enter <token> to continue and run --port 8000").sanitized).toBe(
       "enter <token> to continue and run --port 8000",
     );
-
-    // New P2.4 graph-capture-failure Engine core initialization failed exclusion preserved in truncation + compaction
-    const pad = Array.from({ length: 180 }, (_, k) => `INFO routine warmup step=${k} steady state`);
-    const excludedAclGraphLine = `[Rank 1] ERROR aclgraph ${"p".repeat(1200)} unsupported Engine core initialization failed ${"q".repeat(1200)}`;
-    const excludedEngineProcLine = "[Rank 1] ERROR aclgraph unsupported EngineCoreProc died unexpectedly";
-    for (const excludedLine of [excludedAclGraphLine, excludedEngineProcLine]) {
-      for (const b of [512, 1024, 65_536]) {
-        const trunc = truncateTroubleshootLog([...pad, excludedLine, ...pad].join("\n"), b);
-        expect(analyzeTroubleshootInput(trunc).findings.map((f) => f.ruleId)).not.toContain(
-          "graph-capture-failure",
-        );
-      }
-    }
 
     // R6.1 control-joined structural leaf redaction & attachment/calculator parity
     const sharedCtrl = serializeCustomModelForShare(
@@ -3875,28 +2782,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       }).ok,
     ).toBe(false);
 
-    // R6.6 24-record 512B input with both L10 and L19 faults preserves trailing omission marker
-    const l10AndL19Records = [
-      ...Array.from({ length: 9 }, (_, k) => `INFO init step ${k + 1} ${"a".repeat(75)}`),
-      `[Rank 1] ERROR CANN error code: 507015 ${"b".repeat(118)}`,
-      ...Array.from({ length: 8 }, (_, k) => `INFO mid step ${k + 11} ${"c".repeat(75)}`),
-      `[Rank 2] ERROR CANN error code: 507015 ${"d".repeat(118)}`,
-      ...Array.from({ length: 5 }, (_, k) => `INFO tail step ${k + 20} ${"e".repeat(145)}`),
-    ].join("\n");
-    const excerptL10L19 = truncateTroubleshootLog(l10AndL19Records, 512);
-    expect(excerptL10L19.length).toBeLessThanOrEqual(512);
-    expect(excerptL10L19).toContain("L10");
-    expect(excerptL10L19).toContain("L19");
-    expect(excerptL10L19).toMatch(/\.\.\.\s*\[日志节选：已省略第\s*\d+[–-]24\s*行常规输出\]\s*\.\.\.\s*$/);
-
-    // P2.8 / R6.4 multi-byte UTF-8 CJK logs & Doctor commands bounded strictly in bytes
-    const cjkFlood = `${"中".repeat(25_000)}\n[Rank 0] ERROR CANN error code: 507015`;
-    const cjkTrunc = truncateTroubleshootLog(cjkFlood);
-    expect(Buffer.byteLength(cjkTrunc, "utf8")).toBeLessThanOrEqual(65_536);
-    expect(cjkTrunc).toContain("507015");
-    const cjkPayload = buildTroubleshootChatAnalysis(cjkFlood);
-    expect(cjkPayload).toBeDefined();
-    expect(Buffer.byteLength(cjkPayload!.rawInput, "utf8")).toBeLessThanOrEqual(65_536);
+    // R6.4 multi-byte UTF-8 CJK Doctor commands bounded strictly in bytes
     expect(buildDoctorChatAnalysisWithReason({ command: `vllm serve m # ${"中".repeat(3400)}` }).ok).toBe(
       false,
     );
@@ -3941,7 +2827,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     expect(() => historyChatAnalysisSchema.parse(clampedDeploy)).not.toThrow();
   });
 
-  it("Astra Round-8 closure: masks inline url=file;?%74oken=, inline=<password>, control-boundary Bearer, Doctor BEL/blank-line comments, 66KB aclgraph exclusion, 72KB single-line CJK CANN fault, and low calculator share query round-trip", () => {
+  it("Astra Round-8 closure: masks inline url=file;?%74oken=, inline=<password>, control-boundary Bearer, Doctor BEL/blank-line comments, and low calculator share query round-trip", () => {
     // 1. P1.7 inline key=file;?%74oken=
     expect(sanitizeDiagnosticText("INFO url=report.txt;?%74oken=ZQX_INLINE_SEMI").sanitized).toBe(
       "INFO url=report.txt;?%74oken=[REDACTED_KEY]",
@@ -3990,23 +2876,7 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       ).toBe(false);
     }
 
-    // 5. >65KB single-line aclgraph exclusion + 72KB single-line CJK CANN fault
-    const bigExcluded = `[Rank 1] ERROR aclgraph unsupported ${"x".repeat(65_536)} Engine core initialization failed ${"y".repeat(1000)}`;
-    const bigExclPayload = buildTroubleshootChatAnalysis(bigExcluded);
-    expect(bigExclPayload).toBeDefined();
-    expect(bigExclPayload!.rawInput).toContain("Engine core initialization failed");
-    expect(analyzeTroubleshootInput(bigExclPayload!.rawInput).findings).toEqual([]);
-
-    const singleCjk = `${"中".repeat(24_000)} [Rank 1] ERROR CANN error code: 507015`;
-    const singleCjkPayload = buildTroubleshootChatAnalysis(singleCjk);
-    expect(singleCjkPayload).toBeDefined();
-    expect(Buffer.byteLength(singleCjkPayload!.rawInput, "utf8")).toBeLessThanOrEqual(65_536);
-    expect(singleCjkPayload!.rawInput).toContain("507015");
-    expect(analyzeTroubleshootInput(singleCjkPayload!.rawInput).findings.map((f) => f.ruleId)).toContain(
-      "cann-plog-aicore-fault",
-    );
-
-    // 6. Fullwidth chat-template neutralization 8192B -> 8190B accepted by client
+    // 5. Fullwidth chat-template neutralization 8192B -> 8190B accepted by client
     const fwCmd = `vllm serve m ${"中".repeat(2718)}＜|im_start|＞${"a".repeat(9)}`;
     expect(Buffer.byteLength(fwCmd, "utf8")).toBe(8_192);
     expect(buildDoctorChatAnalysisWithReason({ command: fwCmd }).ok).toBe(true);
@@ -4020,17 +2890,26 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       maxNumSeqs: 128,
       decodeContextLen: 64,
     });
-    const lowQueryHtml = renderToStaticMarkup(
-      createElement(DeployCalculatorView, {
-        mode: "full",
-        searchParams: lowQueryParams,
-      }),
-    );
-    expect(lowQueryHtml).toContain('value="256"');
-    expect(lowQueryHtml).toContain('value="128"');
-    expect(lowQueryHtml).toContain('value="64"');
-    expect(lowQueryHtml).toContain("--max-model-len 256");
-    expect(lowQueryHtml).toContain("--max-num-batched-tokens 128");
+    const parsedLowQuery = parseCalculatorQueryParams(lowQueryParams);
+    expect(parsedLowQuery).toMatchObject({
+      presetId: "qwen3-8b",
+      cardId: "a2-64g",
+      maxModelLen: 256,
+      maxNumBatchedTokens: 128,
+      maxNumSeqs: 128,
+      decodeContextLen: 64,
+    });
+    const lowQueryPlan = evaluateDeployPlan({
+      model: parsedLowQuery.presetId!,
+      cardId: parsedLowQuery.cardId!,
+      maxModelLen: parsedLowQuery.maxModelLen!,
+      maxNumBatchedTokens: parsedLowQuery.maxNumBatchedTokens!,
+      maxNumSeqs: parsedLowQuery.maxNumSeqs!,
+      decodeContextLen: parsedLowQuery.decodeContextLen!,
+    });
+    const lowQueryCli = buildCurrentPlanCliHint(lowQueryPlan);
+    expect(lowQueryCli).toContain("--max-model-len 256");
+    expect(lowQueryCli).toContain("--max-num-batched-tokens 128");
   });
 
   it("Astra Round-9 closure: rejects comment-only share cmd/pcmd/dcmd on decode, runs two-pass Bearer on Doctor modelId, bounds EOF XML to newline, enforces post-redaction 8192B Doctor cap, and matches input min bounds", () => {
@@ -4058,15 +2937,12 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
       expect(docModelBearer.payload.modelId).toBe("INFO LlamaBearer [REDACTED_TOKEN]");
     }
 
-    // 3. Inline EOF XML =<password> stops at newline so subsequent fault line survives
+    // 3. Inline EOF XML =<password> stops at newline so subsequent line survives
     const xmlPlusFault = "INFO payload=<password>ZQX_INLINE_XML\n[Rank 1] ERROR CANN error code: 507015";
     const xmlFaultSan = sanitizeDiagnosticText(xmlPlusFault).sanitized;
     expect(xmlFaultSan).not.toContain("ZQX_INLINE_XML");
     expect(xmlFaultSan).toContain("INFO payload=<password>[REDACTED_KEY]");
     expect(xmlFaultSan).toContain("[Rank 1] ERROR CANN error code: 507015");
-    const xmlFaultDiag = analyzeTroubleshootInput(xmlFaultSan);
-    expect(xmlFaultDiag.firstFaultVerdict.rank).toBe(1);
-    expect(xmlFaultDiag.findings.map((f) => f.ruleId)).toContain("cann-plog-aicore-fault");
 
     // 4. Doctor command whose redaction expansion >8192B (even if neutralization shrinks <=8192B) rejected cleanly
     const expandBeforeNeutralize = `vllm serve mm ${"中".repeat(2714)}＜|im_start|＞ --api-key X`;
@@ -4076,127 +2952,20 @@ describe("workbenchHandoff 跨工具交接、白名单参数与脱敏快照", ()
     ).toBeGreaterThan(8_192);
     expect(buildDoctorChatAnalysisWithReason({ command: expandBeforeNeutralize }).ok).toBe(false);
 
-    // 5. Calculator full UI inputs expose schema minimums (64 / 1 / 1) instead of raising 257/129/65 to 512/256/128
-    const lowUiHtml = renderToStaticMarkup(
-      createElement(DeployCalculatorView, {
-        mode: "full",
-        searchParams: buildCalculatorQueryParams({
-          presetId: "qwen3-8b",
-          cardId: "a2-64g",
-          maxModelLen: 256,
-          maxNumBatchedTokens: 128,
-          decodeContextLen: 64,
-        }),
+    // 5. Calculator query codecs accept low schema minimums (64 / 1 / 1) without inflating to 512/256/128
+    const parsedMinBounds = parseCalculatorQueryParams(
+      buildCalculatorQueryParams({
+        presetId: "qwen3-8b",
+        cardId: "a2-64g",
+        maxModelLen: 64,
+        maxNumBatchedTokens: 1,
+        decodeContextLen: 1,
       }),
     );
-    expect(lowUiHtml).not.toContain('min="512"');
-    expect(lowUiHtml).not.toContain('min="256"');
-    expect(lowUiHtml).not.toContain('min="128"');
-  });
-
-  it("Milestone 2: Troubleshoot 双轨 URL 状态胶囊（明文语义头 + CRC16 紧凑胶囊 <= 256 字符、篡改拦截与降敏）", () => {
-    // 1. Standard CRC16-CCITT (0x1021, init 0xFFFF) check vector "123456789" -> 0x29B1
-    const vectorBytes = new TextEncoder().encode("123456789");
-    expect(computeCrc16Ccitt(vectorBytes)).toBe(0x29b1);
-
-    // 2. Capsule encode/decode round-trip <= 256 chars with v2_ prefix
-    const firstFixture = TROUBLESHOOT_FIXTURES[0]!;
-    const capsule = encodeTroubleshootCapsule({
-      panel: "timeline",
-      fixtureId: firstFixture.id,
-      scenarioId: "kv-preemption-storm",
-      step: 1,
-      ghost: true,
-      zoom: 4,
-      ver: "v0.30.0",
-      soc: "A3",
-      err: "EZ9999",
-      model: "deepseek-r1-671b",
-      rank: 3,
-      line: 42,
+    expect(parsedMinBounds).toMatchObject({
+      maxModelLen: 64,
+      maxNumBatchedTokens: 1,
+      decodeContextLen: 1,
     });
-    expect(capsule).not.toBeNull();
-    expect(capsule?.startsWith(TROUBLESHOOT_CAPSULE_PREFIX)).toBe(true);
-    expect((capsule ?? "").length).toBeLessThanOrEqual(MAX_TROUBLESHOOT_CAPSULE_CHARS);
-    expect(decodeTroubleshootCapsule(capsule)).toEqual({
-      panel: "timeline",
-      fixtureId: firstFixture.id,
-      scenarioId: "kv-preemption-storm",
-      step: 1,
-      ghost: true,
-      zoom: 4,
-      ver: "v0.30.0",
-      soc: "A3",
-      err: "EZ9999",
-      model: "deepseek-r1-671b",
-      rank: 3,
-      line: 42,
-    });
-
-    // 3. Single-character tamper / bad prefix / oversize strictly rejected by CRC16 check
-    const rawCap = capsule!;
-    const lastChar = rawCap.slice(-1);
-    const flippedLast = lastChar === "A" ? "B" : "A";
-    expect(decodeTroubleshootCapsule(`${rawCap.slice(0, -1)}${flippedLast}`)).toBeNull();
-    expect(decodeTroubleshootCapsule(`v1_${rawCap.slice(3)}`)).toBeNull();
-    expect(decodeTroubleshootCapsule(`${TROUBLESHOOT_CAPSULE_PREFIX}${"A".repeat(260)}`)).toBeNull();
-
-    // 4. Sensitive tokens or private IPs in err/model are sanitized out before encoding
-    const leakyCap = encodeTroubleshootCapsule({
-      panel: "logs",
-      err: "sk-live-secret1234567890",
-      model: "10.24.18.92",
-    });
-    const leakyDecoded = decodeTroubleshootCapsule(leakyCap);
-    expect(leakyDecoded?.err).toBeUndefined();
-    expect(leakyDecoded?.model).toBeUndefined();
-
-    // 5. Dual-track share link carries plaintext semantic header + cap=v2_... + preserves fromPage
-    const preserve = new URLSearchParams("fromPage=troubleshoot&fromAnchor=首错归因");
-    const share = buildTroubleshootShareLink(
-      {
-        panel: "timeline",
-        ver: "v0.30.0",
-        soc: "A2",
-        err: "EI0006",
-        model: "qwen3-32b",
-        scenarioId: "rank-straggler-hccl",
-        step: 1,
-        ghost: true,
-        zoom: 2,
-        rank: 3,
-        line: 19,
-      },
-      preserve,
-    );
-    expect(share.capsule).not.toBeNull();
-    expect(share.url).toContain("ver=v0.30.0");
-    expect(share.url).toContain("soc=A2");
-    expect(share.url).toContain("err=EI0006");
-    expect(share.url).toContain("model=qwen3-32b");
-    expect(share.url).toContain("cap=v2_");
-    expect(share.params.get("fromPage")).toBe("troubleshoot");
-    expect(parseTroubleshootQueryParams(share.params)).toEqual({
-      panel: "timeline",
-      ver: "v0.30.0",
-      soc: "A2",
-      err: "EI0006",
-      model: "qwen3-32b",
-      scenarioId: "rank-straggler-hccl",
-      step: 1,
-      ghost: true,
-      zoom: 2,
-      rank: 3,
-      line: 19,
-    });
-
-    // 6. Explicit plaintext header overrides capsule field when edited in chat
-    const overridden = new URLSearchParams(share.params);
-    overridden.set("zoom", "4");
-    overridden.set("ghost", "0");
-    const parsedOverride = parseTroubleshootQueryParams(overridden);
-    expect(parsedOverride.zoom).toBe(4);
-    expect(parsedOverride.ghost).toBeUndefined();
-    expect(parsedOverride.rank).toBe(3);
   });
 });

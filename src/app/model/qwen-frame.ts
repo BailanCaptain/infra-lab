@@ -125,7 +125,7 @@ export interface ExperienceBackTarget {
 /**
  * 解析顶栏「原路返回」目标：
  * 1. 若处于课程章节上下文 → 返回对应章节
- * 2. 若携带合法 `deploy` 部署透视参数 → 返回部署算账台还原微调参数（若同时带合法 `fromPage`，提供旁侧入口并透传回算账台）
+ * 2. 若携带合法 `deploy` 部署透视参数 → 返回推理工作台还原微调参数（若同时带合法 `fromPage`，提供旁侧入口并透传回工作台）
  * 3. 若携带经知识库索引验证的 `fromPage`（及可选 `fromAnchor`）→ 返回该 Wiki 页面对应位置
  * 4. 否则兜底回 `/wiki` 主章节
  */
@@ -156,7 +156,16 @@ export function resolveExperienceBackTarget(
   if (deployOverlay) {
     const primaryOverlay = extractPrimaryOverlayPayload(deployOverlay);
     const exactModelRestored = canRestoreDeployModelOnReturn(primaryOverlay, params);
-    const calcReturnTo = buildCalculatorReturnToFromDeployAny(deployOverlay, params);
+    const calcReturnBase = buildCalculatorReturnToFromDeployAny(deployOverlay, params);
+    const rank = params.get("rank");
+    const validRank = rank && /^\d{1,4}$/.test(rank) ? rank : null;
+    const calcReturnTo = (() => {
+      if (!validRank) return calcReturnBase;
+      const idx = calcReturnBase.indexOf("?");
+      const next = new URLSearchParams(idx >= 0 ? calcReturnBase.slice(idx + 1) : "");
+      if (!next.has("rank")) next.set("rank", validRank);
+      return `/tools?${next.toString()}`;
+    })();
     const studio = params.get("studio");
     if (studio && studio.length <= 4096) {
       const q = new URLSearchParams(studio);
@@ -174,36 +183,24 @@ export function resolveExperienceBackTarget(
         "modelName",
       ])
         q.delete(k);
-      if (!q.has("preset")) {
-        const custom = sanitizeCompactCustomModelParam(params.get("customModel"));
-        if (custom) q.set("customModel", custom);
-        else q.set("local", "1");
+      // Ignore legacy `studio=local=1` markers so they never clobber lossless `deploy` return URLs.
+      const hasMeaningfulStudioParams = [...q.keys()].some((k) => k !== "local");
+      if (hasMeaningfulStudioParams) {
+        if (!q.has("preset")) {
+          const custom = sanitizeCompactCustomModelParam(params.get("customModel"));
+          if (custom) q.set("customModel", custom);
+        }
+        if (validRank) q.set("rank", validRank);
+        return {
+          to: `/tools?${q.toString()}`,
+          label: "返回推理工作台",
+          ...(wikiTarget ? { secondary: wikiTarget } : {}),
+        };
       }
-      const rank = params.get("rank");
-      if (rank && /^\d{1,4}$/.test(rank)) q.set("rank", rank);
-      return { to: "/tools?" + q, label: "返回推理工作台", ...(wikiTarget ? { secondary: wikiTarget } : {}) };
-    }
-    if (params.get("fromTools") === "doctor") {
-      const doctorQuery = new URLSearchParams();
-      doctorQuery.set("tab", "doctor");
-      doctorQuery.set("resume", "hardware");
-      if (fromPageRaw && /^[a-z0-9][a-z0-9-_]{0,127}$/i.test(fromPageRaw)) {
-        doctorQuery.set("fromPage", fromPageRaw);
-        const anchor = sanitizeAnchor(params.get("fromAnchor"));
-        if (anchor) doctorQuery.set("fromAnchor", anchor);
-      }
-      return {
-        to: `/tools?${doctorQuery.toString()}`,
-        label: "返回配置体检台",
-        secondary: wikiTarget ?? {
-          to: calcReturnTo,
-          label: "去部署算账台微调",
-        },
-      };
     }
     return {
       to: calcReturnTo,
-      label: exactModelRestored ? "返回部署算账台微调" : "返回部署算账台（超长自定义模型需重新粘贴）",
+      label: exactModelRestored ? "返回推理工作台" : "返回推理工作台（超长自定义模型需重新粘贴）",
       ...(wikiTarget ? { secondary: wikiTarget } : {}),
     };
   }

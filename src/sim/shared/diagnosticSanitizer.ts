@@ -13,28 +13,6 @@ export function measureMaxCharOrUtf8Bytes(s: string): number {
   return /[^\x00-\x7f]/.test(s) ? Math.max(s.length, getUtf8ByteLength(s)) : s.length;
 }
 
-/** Binary-search surrogate-safe UTF-8 byte prefix slice. */
-export function sliceUtf8BytesSafe(text: string, maxBytes: number): string {
-  if (maxBytes <= 0) return "";
-  if (getUtf8ByteLength(text) <= maxBytes) return text;
-  let lo = 0;
-  let hi = text.length;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    let sliceEnd = mid;
-    const prev = text.charCodeAt(sliceEnd - 1);
-    if (prev >= 0xd800 && prev <= 0xdbff && sliceEnd < text.length) {
-      const next = text.charCodeAt(sliceEnd);
-      if (next >= 0xdc00 && next <= 0xdfff) sliceEnd -= 1;
-    }
-    if (sliceEnd <= lo) break;
-    if (getUtf8ByteLength(text.slice(0, sliceEnd)) <= maxBytes) lo = sliceEnd;
-    else hi = sliceEnd - 1;
-  }
-  const last = lo > 0 ? text.charCodeAt(lo - 1) : 0;
-  return last >= 0xd800 && last <= 0xdbff ? text.slice(0, lo - 1) : text.slice(0, lo);
-}
-
 export const DIAGNOSTIC_INVISIBLE_FORMAT_RE =
   /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strip C0/C1 controls except \t and \n

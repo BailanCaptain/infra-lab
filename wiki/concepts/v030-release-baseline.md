@@ -75,7 +75,7 @@ updated: '2026-12-06'
 file: v030-mig-fig-checklist
 ```
 
-想把现网的 `vllm serve` 启动命令直接做一次跨版本体检，提前看清升到 `v0.32.0rc`、`v0.34.0` 或 `main` 时哪些参数会静默失效或当场拒载，直接打开 [配置体检器与升级冲击波雷达](#/tools?tab=doctor)。
+想把现网的 `vllm serve` 启动命令直接做一次跨版本体检，提前看清升到 `v0.32.0rc`、`v0.34.0` 或 `main` 时哪些参数会静默失效或当场拒载，直接打开 [推理工作台](#/tools)。
 
 ## v0.30.0 生产主基线：把旧脚本搬上来先避开哪四颗暗雷？
 
@@ -154,7 +154,7 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \
     --additional-config '{"weight_nz_mode":1,"enable_mlapo":true,"enable_fused_mc2":0,"msmonitor_use_daemon":false,"enable_flashcomm1":false}'
 ```
 
-- **为什么这样配**：把四项已退役环境变量和 `enable_flashcomm1` 统一收进 `--additional-config`（同时确保宿主机与容器环境里已删净 `VLLM_ASCEND_ENABLE_FLASHCOMM1`）；四卡 `Qwen3-30B-A3B` 显式传 `--gpu-memory-utilization 0.88`（对齐 `910B3` 真机实测，为切完 KV 后的录图留出约 `7.3 GiB` 预算外空间）；若开启 Sleep Mode 或 RL 权重回写，务必把 `weight_nz_mode` 改为 `0`。发版前也可直接把完整命令粘进 [配置体检器与升级冲击波雷达](#/tools?tab=doctor) 做跨版本自动扫描。
+- **为什么这样配**：把四项已退役环境变量和 `enable_flashcomm1` 统一收进 `--additional-config`（同时确保宿主机与容器环境里已删净 `VLLM_ASCEND_ENABLE_FLASHCOMM1`）；四卡 `Qwen3-30B-A3B` 显式传 `--gpu-memory-utilization 0.88`（对齐 `910B3` 真机实测，为切完 KV 后的录图留出约 `7.3 GiB` 预算外空间）；若开启 Sleep Mode 或 RL 权重回写，务必把 `weight_nz_mode` 改为 `0`。发版前也可直接把完整命令粘进 [推理工作台](#/tools) 做跨版本自动扫描。
 
 ## 升级后怎样确认配置真正生效
 
@@ -174,7 +174,7 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \
 | **升 `v0.32.0rc` 后相同命令性能/显存曲线突然变化** | 未设环境变量时默认已从 MRV1 翻转为 MRV2（仅 7 项黑名单特性自动回退 V1） | 核对启动日志中的 runner 类型；排查期可短时设 `VLLM_USE_V2_MODEL_RUNNER=0` 对比，并尽早完成 MRV2 适配 |
 | **升 `v0.34.0` / `main` 启动立刻报 `VLLM_USE_V2_MODEL_RUNNER=0 is no longer supported`** | MRV1 已彻底删除，上游禁止非 `"1"` 值 | 删除 `VLLM_USE_V2_MODEL_RUNNER=0`（保留 `=1` 亦冗余，可一并清理） |
 | **升 `v0.34.0` / `main` 在 A2/A3 加载 FP8 报 `NotImplementedError`** | `_require_fp8_weight_matmul()` 硬拦截缺 FP8 矩阵乘的芯片，不再静默反量化 | 改用 `BF16` 原版权重或 ModelSlim / LLM-Compressor 重定量权重（`--quantization ascend`） |
-| **升 `v0.34.0` / `main` 启动报 `Extra inputs are not permitted` 或 EPLB 字段被忽略** | `profiling_chunk_config`、`dynamic_spec_config` 已移除；EPLB 统一收口至上游 `--enable-eplb` 与 V2 白名单 | 移除已退市 JSON 键；EPLB 改用 `--enable-eplb` 并清理 V1 私有字段，上线前先过 [配置体检器](#/tools?tab=doctor) |
+| **升 `v0.34.0` / `main` 启动报 `Extra inputs are not permitted` 或 EPLB 字段被忽略** | `profiling_chunk_config`、`dynamic_spec_config` 已移除；EPLB 统一收口至上游 `--enable-eplb` 与 V2 白名单 | 移除已退市 JSON 键；EPLB 改用 `--enable-eplb` 并清理 V1 私有字段，上线前先过 [推理工作台](#/tools) |
 
 ## 对照源码
 

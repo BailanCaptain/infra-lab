@@ -66,7 +66,7 @@ rawSources:
 - **Atlas A2 / A3 / A5 全图 `FULL_DECODE_ONLY` 或 `FULL` 模式**：保持默认 `enable_npugraph_ex: true`。
 - **使用 `PIECEWISE` / `FULL_AND_PIECEWISE`、310P 设备，或排查图编译层异常**：设为 `false`（或保持默认自动降级），仅走本地 `fusion_pass_compile` 即可。
 
-想看 `enable_npugraph_ex` 在不同图模式与设备下何时被静默置为 `false`，以及与 `enable_static_kernel` 的联动，可以[在调优旋钮雷达中试配本参数与互斥组合 →](#/tools?tab=knobs&fromPage=enable-npugraph-ex-ffc890dd7afe&q=ascend_compilation_config.enable_npugraph_ex&sel=%7B%22cfg_enable_npugraph_ex%22%3Atrue%7D)。链接预装 `enable_npugraph_ex: true`。
+想看 `enable_npugraph_ex` 在不同图模式与设备下何时被静默置为 `false`，以及与 `enable_static_kernel` 的联动，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-npugraph-ex-ffc890dd7afe)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)核对图模式依赖。
 
 ## 对照源码
 

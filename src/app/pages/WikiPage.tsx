@@ -261,39 +261,13 @@ function knobMatchesPageNames(
 const isRetiredKnob = (spec: AscendKnobSpec, resolveLifecycle: typeof resolveKnobLifecycle) =>
   resolveLifecycle(spec, "v0.30.0") === "retired-trap" && resolveLifecycle(spec, "main") === "retired-trap";
 
-function isJsonObjectText(text: string): boolean {
-  if (!text.trim().startsWith("{")) return false;
-  try {
-    const parsed = JSON.parse(text) as unknown;
-    return Boolean(parsed) && typeof parsed === "object" && !Array.isArray(parsed);
-  } catch {
-    return false;
-  }
-}
-
 /**
- * 预装进配方篮的取值：布尔开关预装 `true`（打开后才会参与互斥与静默失效判定）；
- * JSON 旋钮只接受合法对象字符串（雷达的 `sel` 解析器会丢弃数组或坏 JSON），否则用 `"{}"`；
- * 其余类型取目录里排在首位的推荐值。
- */
-function knobRadarSeedValue(spec: AscendKnobSpec): string | number | boolean {
-  if (spec.valueType === "bool") return true;
-  if (spec.valueType === "json") {
-    const objectValue = spec.recommendedValues.find(
-      (rv) => typeof rv.value === "string" && isJsonObjectText(rv.value),
-    );
-    return typeof objectValue?.value === "string" ? objectValue.value : "{}";
-  }
-  return spec.recommendedValues[0]?.value ?? true;
-}
-
-/**
- * 正式参数页 → 调优旋钮雷达的反向深链。
+ * 正式参数页 → 推理工作台的反向深链。
  * - 只对 `type: "param"` 的参数页生效：`cann-hccl`、`ascend-config-system` 等概念大页挂着多个旋钮，不能绑到页头；
  * - 优先取 `wikiPageId` 指向本页的旋钮；多个时按「名字对上页标题 > 对上别名 > 未退役」排序，
  *   同一参数的旧环境变量常被列为别名，标题才是本页参数本身；
  *   没有 `wikiPageId` 命中时，再按参数名精确匹配标题或别名；
- * - 路由预装该旋钮到配方篮；页面只核对过 `main`、或旋钮只在 `main` 存在时附带 `ver=main`。
+ * - 页面只核对过 `main`、或旋钮只在 `main` 存在时附带 `ver=main`。
  */
 export function resolvePageKnobRadarTarget(page: KnobRadarPage): PageKnobRadarTarget | null {
   if (page.type !== "param") return null;
@@ -313,10 +287,7 @@ export function resolvePageKnobRadarTarget(page: KnobRadarPage): PageKnobRadarTa
       : catalog.find((candidate) => knobMatchesPageNames(candidate, names, leafCounts));
   if (!spec) return null;
   const params = new URLSearchParams();
-  params.set("tab", "knobs");
   params.set("fromPage", page.id);
-  params.set("q", spec.name);
-  params.set("sel", JSON.stringify({ [spec.id]: knobRadarSeedValue(spec) }));
   const mainOnlyPage = isPostV030ParamPage(page);
   if (mainOnlyPage || resolveLifecycle(spec, "v0.30.0") === "main-only") params.set("ver", "main");
   return { to: `/tools?${params.toString()}`, knobId: spec.id, knobName: spec.name };
@@ -640,7 +611,7 @@ function WikiPageInner({
     () => orderedPages.findIndex((p) => p.id === displayPageId),
     [orderedPages, displayPageId],
   );
-  // 八幕 40 篇顺读主干（入口 B）与上方 206 篇图鉴翻页正交：只在主干站点上叠加上下文条与唯一出口路标。
+  // 八幕 40 篇顺读主干（入口 B）与上方 202 篇图鉴翻页正交：只在主干站点上叠加上下文条与唯一出口路标。
   const readingContext = useMemo(
     () => (displayPageId ? getReadingStopContext(displayPageId) : undefined),
     [displayPageId],
@@ -1935,11 +1906,11 @@ export const Article = memo(function Article({
               {knobTarget && (
                 <Link
                   className="wiki-colophon-link is-knob-link"
-                  data-testid="article-open-knob-radar"
+                  data-testid="article-open-workbench"
                   to={knobTarget.to}
-                  title={`在调优旋钮雷达中预装 ${knobTarget.knobName}，检查互斥组合与静默失效`}
+                  title={`前往推理工作台核验 ${knobTarget.knobName} 的启动参数组合与版本边界`}
                 >
-                  去旋钮雷达试配互斥 →
+                  去推理工作台验证 →
                 </Link>
               )}
             </div>

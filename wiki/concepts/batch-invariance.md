@@ -146,7 +146,7 @@ $$N_K = \frac{512}{64} = 8\text{ 段}, \qquad B_{M=1} = \lceil 1 / 128 \rceil = 
 4. **关闭权重分形加速排布与昇腾专用采样**：初始化分支强制将 `weight_nz_mode` 设为 `0`（关闭昇腾专属的 **Fractal_NZ** 分形块权重排布）；Top-k / Top-p 采样（`AscendTopKTopPSampler`）退回上游 PyTorch 通用路径以消除排序截断差异。
 5. **三项高吞吐调度特性必须退出**：**分块预填充（chunked prefill）**、**自动前缀缓存（prefix caching）**与**显存不足引发的请求抢占（preemption）**都会破坏批不变性——尤其抢占最容易被忽视：一旦键值缓存（KV）显存打满，被驱逐的请求重新排回来时，会把之前已经逐词生成出来的 token 一并塞进 **prefill（P）** 路径重算，而 P 路径与原来 **decode（D）** 路径的注意力归约无法对齐，结果立刻分叉。
 
-最关键的是：**引擎不会自动帮你关掉分块预填充和前缀缓存**，也不会因为你没关就报错拦住你。必须手工加上 `--no-enable-chunked-prefill`、`--no-enable-prefix-caching` 并配套显式指定 `--block-size 128`，再通过收紧 `--max-num-seqs`、合理设置 `--max-model-len` / `max_tokens` 与调高 `--gpu-memory-utilization` 留足 KV 缓存余量，盯紧运行日志里的 KV 缓存使用率防止逼近 `100%` 触发抢占。修改启动参数前，建议把完整命令丢进 [配置体检器](#/tools?tab=doctor) 先做一次冲突与版本门槛体检。
+最关键的是：**引擎不会自动帮你关掉分块预填充和前缀缓存**，也不会因为你没关就报错拦住你。必须手工加上 `--no-enable-chunked-prefill`、`--no-enable-prefix-caching` 并配套显式指定 `--block-size 128`，再通过收紧 `--max-num-seqs`、合理设置 `--max-model-len` / `max_tokens` 与调高 `--gpu-memory-utilization` 留足 KV 缓存余量，盯紧运行日志里的 KV 缓存使用率防止逼近 `100%` 触发抢占。修改启动参数前，建议把完整命令带入 [推理工作台](#/tools) 先做一次冲突与版本门槛校验。
 
 ```wiki-diagram
 file: batch-invariance-fig-dispatch-gaps
@@ -158,7 +158,7 @@ file: batch-invariance-fig-dispatch-gaps
 
 1. **只比生成文本（最粗）**：不同 token ID 序列经分词器解码后可能拼出相同字符串，文本一致不能反推内部数值逐位一致。
 2. **比 token ID 与每步返回的对数概率（logprob）**：例如仓内 4 卡张量并行（TP4）回归测试会把多条提示词分别按 `BS = 1` 单独跑和按 `BS = N` 混批跑，逐词核对 token ID 与已选词的对数概率；这比文本精细得多，但仍未核对完整词表打分或中间层张量。
-3. **比完整词表打分（logits）或指定中间张量**：只有在相同权重、输入、采样与软件版本下固定其余变量、只换同批伙伴并比对完整 logits 或中间张量，才能确认是否真正达到逐位一致（排查首次分歧的方法见[推理正确性排障](inference-correctness-troubleshooting.md#为什么只找第一次分歧)，也可以直接打开 [报错与排障工作台](#/tools?tab=troubleshoot) 按报错特征定位根因）。
+3. **比完整词表打分（logits）或指定中间张量**：只有在相同权重、输入、采样与软件版本下固定其余变量、只换同批伙伴并比对完整 logits 或中间张量，才能确认是否真正达到逐位一致（排查首次分歧的方法见[推理正确性排障](inference-correctness-troubleshooting.md#为什么只找第一次分歧)，伴随多卡报错时可对照[推理排障总纲](inference-troubleshooting.md)按报错特征定位根因）。
 
 即使开关已经生效，也要把**官方验证范围**和**自定义异构模型边界**分清楚：在 `v0.30.0` 指南（整体标注为 beta）中，已完成验证的模型涵盖 `Qwen/Qwen3-1.7B`、`Qwen/Qwen3-8B`、`Qwen/Qwen3-30B-A3B`、`Qwen/Qwen3-235B-A22B`（Atlas A2 / A3 / 950PR & 950DT 均验证通过）以及混合注意力模型 `Qwen/Qwen3.5-35B-A3B`（A2 / A3 通过，950 暂不支持）。一旦换到搭载专有线性注意力核、独立稀疏后端，或模型代码绕过 `enable_custom_op()` 直接调用自编译扩展的异构模型，只开 `VLLM_BATCH_INVARIANT=1` 仍会留下未覆盖层（例如双机 `GLM-5.3-Flash` 的 `34` 层 KDA 线性注意力、`11` 层稀疏 MLA 与 `mHC` 绕过门禁的完整边界分析已独立归档至 [GLM-5.3-Flash 分册六：双机批不变性边界](glm-5-3-flash-ascend-runtime.md#双机批不变性边界与-34-层-kda--mhc-覆盖缺口)）。
 
@@ -169,9 +169,9 @@ file: batch-invariance-fig-dispatch-gaps
 | 设了 `temperature = 0` 与固定 `seed`，以为必然 100% 复现 | `seed` 只固定采样随机数起点，管不住前向矩阵乘因批大小切换改变浮点加法顺序导致的 logits 漂移 | 做确定性回归或排障时开启 `VLLM_BATCH_INVARIANT=1` 并配套调度限制；非贪心采样还须固定每条请求独立种子与消费顺序 |
 | 设了 `VLLM_BATCH_INVARIANT=1` 但批不变没生效 | 预编译 wheel 未必自带 AscendC 批不变算子包；若 AscendC 与 Triton 两套库都缺失，`init_batch_invariance()` 只打告警就跳过，连通信确定性环境覆写也不执行 | 启动日志确认实际加载了 `batch_invariant_ops` 或 Triton 回退；按需用匹配版本源码执行 `csrc/build_batch_invariant_ops.sh`（传 `ascend910b` / `ascend910_93` / `ascend950`）补装 |
 | 开批不变后仍随并发度偶发分叉 | 分块预填充与前缀缓存不会自动关闭；或 KV 显存打满触发抢占，旧词回流到 prefill 路径重算打破 P/D 对齐 | 显式加 `--no-enable-chunked-prefill --no-enable-prefix-caching --block-size 128`，调低 `--max-num-seqs` 避免 KV 使用率触及 `100%` |
-| 开了批不变还想顺带开整图捕获或多模态录图 | 指南默认演示分段捕获；全图捕获 FIA 需要匹配批不变工作区查询入口，`v0.34.0+` 若检测到旧扩展包缺该入口会主动抛 `RuntimeError` 防底层工作区异常（`EZ1010`） | 优先使用分段捕获或升级匹配版本 `batch_invariant_ops`；多模态模型必要时额外关闭 `cudagraph_mm_encoder`，并用 [配置体检器](#/tools?tab=doctor) 核对 |
+| 开了批不变还想顺带开整图捕获或多模态录图 | 指南默认演示分段捕获；全图捕获 FIA 需要匹配批不变工作区查询入口，`v0.34.0+` 若检测到旧扩展包缺该入口会主动抛 `RuntimeError` 防底层工作区异常（`EZ1010`） | 优先使用分段捕获或升级匹配版本 `batch_invariant_ops`；多模态模型必要时额外关闭 `cudagraph_mm_encoder`，并用 [推理工作台](#/tools) 核对 |
 | 误以为批不变是 Flash Attention 3（FA3）的子功能 | 关系刚好相反：批不变不依赖 FA3，它是直接替换融合注意力入口；反而是 FA3 / FlashAttn 选路器会读取 `use_batch_invariant` 并主动避让 | 不要指望开关 FA3 来代替批不变；需按 [强化学习适配](vllm-ascend-for-rl.md) 或本页独立配置 |
-| 输出分叉直接归咎于「批形状浮点误差」 | 浮点分组变化确实能造成分叉，但输入模板漂移、权重错位或算子 Bug 同样会造成分叉 | 先用 [报错与排障工作台](#/tools?tab=troubleshoot) 与单条/混批对比定位首次分歧，确认输入与模板一致后再判断是否源自批形状 |
+| 输出分叉直接归咎于「批形状浮点误差」 | 浮点分组变化确实能造成分叉，但输入模板漂移、权重错位或算子 Bug 同样会造成分叉 | 先按[推理正确性排障](inference-correctness-troubleshooting.md)做单条/混批对比定位首次分歧，确认输入与模板一致后再判断是否源自批形状 |
 
 ## 对照源码
 

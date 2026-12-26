@@ -592,7 +592,7 @@ R1 是一条短请求，服务上也只有它一条，所以下面几件事在�
 
 ## 双机 16 卡线上运行边界核对
 
-把 R1 的单请求推演落到双机 16 卡线上服务时，最容易踩中的六类工程边界如下（测算不同并发与长度下的显存水位可直接使用[部署显存核算台](#/tools?tab=calculator)，查看单机布局可打开[A2 八卡服务器 3D 示意图](#/hardware?level=2)，线上遇报错优先用[报错与排障工作台](#/tools?tab=troubleshoot)定位首错卡）：
+把 R1 的单请求推演落到双机 16 卡线上服务时，最容易踩中的六类工程边界如下（测算不同并发与长度下的显存水位可直接使用[推理工作台](#/tools)，查看单机布局可打开[A2 八卡服务器 3D 示意图](#/hardware?level=2)，线上遇报错优先对照[推理排障总纲](inference-troubleshooting.md)定位首错卡）：
 
 | 高频踩坑现象 | 真实根因与边界条件 | 处置方向与深入专册 |
 | --- | --- | --- |
@@ -601,7 +601,7 @@ R1 是一条短请求，服务上也只有它一条，所以下面几件事在�
 | **监控里服务端 `TTFT` 很快，用户仍抱怨出字慢或久不出答案** | 服务端 `TTFT` 在前端记录即停表，不含多字节反分词、SSE 网络传输与渲染（`TTFC`）；未拆 `<think>` 时思考过程全在正文前，拉长正式答案 `TTFA` | 按 `TTFB` → `TTFT` → `TTFC` → `TTFA` 分段核查，口径对齐[敲下回车之后](request-journey.md) |
 | **调用返回 `404` 或输出只吐 16 个 token 就截断** | `--served-model-name glm` 要求请求体模型名写 `"glm"`（写目录名报 `404`）；老式 `/v1/completions` 会忽略 `max_completion_tokens` 退回默认 `16` | 统一使用 `/v1/chat/completions` 并传 `max_tokens` 或匹配服务注册名 |
 | **开了 `FULL_DECODE_ONLY` 图模式，首步与草稿仍走逐算子执行** | Prefill、混合步与历史镜像下的 GLM MTP 草拟均强制退回 eager mode；只有纯 decode 对齐档位才回放捕获图 | 检查批次是否混入 prefill；新版草稿图与 MRV2 演进见[分册六：昇腾运行时](glm-5-3-flash-ascend-runtime.md) |
-| **跨机单请求报错只看 API 日志找不到根因** | 第 1、7 站在 `node0` 前端，第 4、5 站在 16 张卡的 worker；跨机 MoE 异常常由远端卡先报错并经通信域传播 | 先按[请求调用链](request-call-chain.md)或[报错与排障工作台](#/tools?tab=troubleshoot)查首错 Rank，再按分册排查（[分册一](glm-5-3-flash-attention-and-dsa.md) / [分册二](glm-5-3-flash-mhc-and-moe.md) / [分册五](glm-5-3-flash-pd-and-offload.md)） |
+| **跨机单请求报错只看 API 日志找不到根因** | 第 1、7 站在 `node0` 前端，第 4、5 站在 16 张卡的 worker；跨机 MoE 异常常由远端卡先报错并经通信域传播 | 先按[请求调用链](request-call-chain.md)与[推理排障总纲](inference-troubleshooting.md)查首错 Rank，再按分册排查（[分册一](glm-5-3-flash-attention-and-dsa.md) / [分册二](glm-5-3-flash-mhc-and-moe.md) / [分册五](glm-5-3-flash-pd-and-offload.md)） |
 
 ## 对照源码
 
@@ -611,7 +611,7 @@ R1 是一条短请求，服务上也只有它一条，所以下面几件事在�
 
 ### 会报什么错
 
-遇到 traceback 时，先按[请求调用链](request-call-chain.md)的进程与最内层文件定位七站，或通过[报错与排障工作台](#/tools?tab=troubleshoot)定位首错卡，再查下方[源码位置](#源码位置)中的对应实现；不要仅凭 HTTP 接口所在的第 1 站判断故障位置。本页跟踪正常请求，没有单独收录报错字符串。
+遇到 traceback 时，先按[请求调用链](request-call-chain.md)的进程与最内层文件定位七站，并结合[推理排障总纲](inference-troubleshooting.md)定位首错卡，再查下方[源码位置](#源码位置)中的对应实现；不要仅凭 HTTP 接口所在的第 1 站判断故障位置。本页跟踪正常请求，没有单独收录报错字符串。
 
 ### 开销和什么时候别开
 

@@ -225,16 +225,34 @@ test("A3 从抽屉进入封装和共用冷板时保持 ACU 归属", async ({ pag
   }
 });
 
-test("Studio 的 A2 32 GB 方案在规格、图解、晶粒标注及 Decode 阶段保持一致", async ({ page }) => {
+test("A2 32 GB 部署叠加方案在规格、图解、晶粒标注及 Decode 阶段保持一致", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 940 });
-  await page.goto("/#/tools?tab=calculator&preset=qwen3-8b&card=a2-32g&tp=2&maxLen=8192");
-  await expect(page.getByTestId("hardware-workspace")).toHaveAttribute("data-mode", "ready", {
-    timeout: 40000,
-  });
-  await page.getByTestId("calc-open-3d-hardware").first().click();
+  const encoded = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      m: "qwen3-8b",
+      c: "a2-32g",
+      tp: 2,
+      pp: 1,
+      dp: 1,
+      ep: 0,
+      r: 2,
+      cg: 32,
+      u: 0.92,
+      w: 7.629,
+      kv: 19.762,
+      rt: 3.588,
+      oom: "fits",
+      mn: "Qwen/Qwen3-8B",
+      pr: "bf16",
+      ml: 8192,
+    }),
+    "utf8",
+  ).toString("base64url");
+  await page.goto(`/#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=${encoded}`);
   const hw = page.locator(".experience-frame .hw-root");
-  await expect(hw).toHaveAttribute("data-level", "2");
+  await expect(hw).toHaveAttribute("data-level", "2", { timeout: 40000 });
   const r0 = page.getByTestId("deploy-rank-pill-0");
   const r1 = page.getByTestId("deploy-rank-pill-1");
   if ((await r0.getAttribute("aria-pressed")) !== "true") await r0.click();

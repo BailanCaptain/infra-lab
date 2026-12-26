@@ -18,7 +18,6 @@ import { sanitizeDiagnosticText } from "../../sim/shared/diagnosticSanitizer";
 import { matchDeployPresetModelKey } from "../model/presetModelMatcher";
 import { getQuickPresetHardwareHref, getQuickTpHardwareHref } from "../model/quickSearchDeployHrefs";
 import { buildQuickDoctorSingleShareRoute } from "../tools/quickDoctorLink";
-import { workbenchHandoffStore } from "../tools/workbenchHandoffStore";
 import type { BackendAvailability } from "./api";
 import { useOptionalWikiAssistant } from "./assistant-context";
 import {
@@ -72,12 +71,11 @@ export type QuickSearchCommandAction =
 
 export interface OmniboxIntentCard {
   readonly id: string;
-  readonly kind: "doctor" | "troubleshoot";
+  readonly kind: "doctor" | "fault";
   readonly badge: string;
   readonly title: string;
   readonly summary: string;
   readonly route: string;
-  readonly handoffLogText?: string | undefined;
 }
 
 export interface QuickSearchItem {
@@ -225,16 +223,17 @@ export function handleModalDialogKeyDown(event: ModalDialogKeyInput): boolean {
 
 function makeActionItem(
   id: string,
-  kind: "tool" | "3d",
+  kind: "tool" | "3d" | "concept" | "feature",
   title: string,
   summary: string,
   route: string,
 ): QuickSearchItem {
+  const typeLabel = kind === "3d" ? "3D" : kind === "tool" ? "工具" : (TYPE_LABEL[kind] ?? "篇章");
   return {
     id,
     title,
     type: kind,
-    typeLabel: kind === "3d" ? "3D" : "工具",
+    typeLabel,
     summary,
     evidence: "",
     how: "exact",
@@ -280,52 +279,29 @@ const OMNIBOX_COMMANDS: readonly OmniboxCommandSpec[] = [
   },
   {
     id: "cmd:tools",
-    keywords: ["tools", "workbench", "工作台", "工具", "模型部署", "昇腾", "导入模型", "ModelSlim"],
+    keywords: [
+      "tools",
+      "workbench",
+      "工作台",
+      "工具",
+      "模型部署",
+      "昇腾",
+      "导入模型",
+      "ModelSlim",
+      "performance",
+      "性能",
+      "doctor",
+      "体检",
+      "calc",
+      "显存",
+      "容量规划",
+      "QPS",
+      "TTFT",
+      "TPOT",
+    ],
     title: "> tools — 推理工作台",
-    summary: "选择或导入模型，对比量化精度、并行方式与部署拓扑",
+    summary: "统一进入物理部署算账、vllm serve 启动参数校验与运行性能仿真",
     route: "/tools",
-  },
-  {
-    id: "cmd:performance",
-    keywords: ["performance", "容量规划", "性能", "QPS", "TTFT", "TPOT", "吞吐", "副本", "负载"],
-    title: "> performance — 性能分析",
-    summary: "设置服务目标，对照 A3 公开实测，估算吞吐需求与副本数",
-    route: "/tools?view=performance",
-  },
-  {
-    id: "cmd:doctor",
-    keywords: ["doctor", "config", "体检", "配置体检"],
-    title: "> doctor — 启动配置检查",
-    summary: "静态校验 vllm serve 命令参数冲突、静默改写与 P/D 联检",
-    route: "/tools?tab=doctor",
-  },
-  {
-    id: "cmd:calc",
-    keywords: ["calc", "calculator", "算账", "算容量", "显存"],
-    title: "> calc — 显存与容量明细",
-    summary: "7 级冷启动显存账目、并发容量与 Roofline 算力瓶颈推演",
-    route: "/tools?task=memory",
-  },
-  {
-    id: "cmd:radar",
-    keywords: ["radar", "knobs", "开关", "雷达", "调优"],
-    title: "> radar — 昇腾参数与验证",
-    summary: "按吞吐 / 延迟 / 显存目标筛选 vLLM-Ascend 核心开关与联动风险",
-    route: "/tools?tab=knobs",
-  },
-  {
-    id: "cmd:troubleshoot",
-    keywords: ["troubleshoot", "logs", "timeline", "排障", "示波器", "故障"],
-    title: "> troubleshoot — 日志排障",
-    summary: "从多卡日志核对最早的异常、对应 Rank 和后续超时",
-    route: "/tools?tab=troubleshoot",
-  },
-  {
-    id: "cmd:wargame",
-    keywords: ["wargame", "incident", "闯关", "实战"],
-    title: "> wargame — 故障案例练习",
-    summary: "根据示例日志修正启动命令，回查源码依据",
-    route: "/tools?tab=wargame",
   },
 ];
 
@@ -377,7 +353,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
   if (!q || isOmniboxCommandQuery(q)) return null;
 
   const hasHardErrorSignal =
-    /\b(?:ei0002|ei0006|ei0004|ei0009|ej0001|507015)\b|traceback\s*\(most recent call last\)|\btraceback\b|runtimeerror|outofmemoryerror|notify\s+wait\s+execute\s+timeout/i.test(
+    /\b(?:ei0002|ei0006|ei0004|ei0009|ej0001|507015|507034|507035|161002|107030)\b|traceback\s*\(most recent call last\)|\btraceback\b|runtimeerror|outofmemoryerror|notify\s+wait\s+execute\s+timeout|getting\s+socket\s+times\s+out|capture_mode_not_support/i.test(
       q,
     );
   const hasHcclSignal = /(?:^|[^a-z0-9])hccl(?:$|[^a-z0-9_]|_)/i.test(q);
@@ -387,33 +363,23 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
     );
 
   if (hasHardErrorSignal || (!hasCliSignal && hasHcclSignal)) {
-    const { sanitized } = sanitizeDiagnosticText(q);
-    const isPastedSnippet =
-      sanitized.includes("\n") ||
-      /traceback|runtimeerror|error|exception|rank\s*\d/i.test(sanitized) ||
-      sanitized.length >= 24;
-    const fixtureRoute = /\b(?:ei0002|ei0006|507015)\b/i.test(q)
-      ? "/tools?tab=troubleshoot&fixture=multi-rank-hccl-rank3-fault"
-      : hasHcclSignal
-        ? "/tools?tab=troubleshoot&fixture=pure-hccl-timeout-no-primary"
-        : "/tools?tab=troubleshoot";
+    const isHcclOnly = !hasHardErrorSignal && hasHcclSignal;
     return {
-      id: "intent:troubleshoot",
-      kind: "troubleshoot",
+      id: "intent:fault-guide",
+      kind: "fault",
       badge: "报错特征识别",
-      title: "送入排障示波器 →",
-      summary: isPastedSnippet
-        ? "自动脱敏并载入报错上下文，剥离连坐超时、定位真实首错 Rank"
-        : "命中昇腾报错 / 集合通信特征，打开排障示波器对照首错根因",
-      route: isPastedSnippet ? "/tools?tab=troubleshoot" : fixtureRoute,
-      handoffLogText: isPastedSnippet ? sanitized : undefined,
+      title: "打开推理排障总纲 →",
+      summary: isHcclOnly
+        ? "命中昇腾集合通信特征，对照排障总纲与首错 Rank 分诊判据定位根因"
+        : "命中昇腾报错特征，进入推理排障总纲剥离连坐超时并定位首错 Rank",
+      route: "/wiki/inference-troubleshooting",
     };
   }
 
   if (hasCliSignal) {
     const isBareKeyword = /^vllm\s+serve$/i.test(q);
     const { sanitized } = sanitizeDiagnosticText(q);
-    let doctorRoute = "/tools?tab=doctor";
+    let doctorRoute = "/tools?stage=deploy";
     if (!isBareKeyword) {
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
         ? sanitized
@@ -432,8 +398,8 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
       id: "intent:doctor",
       kind: "doctor",
       badge: "启动参数识别",
-      title: "送入配置体检 Config Doctor →",
-      summary: "自动脱敏密钥与 IP，静态检查 TP/PP/EP 冲突、静默失效参数与推荐处方 Diff",
+      title: "带入推理工作台体检 →",
+      summary: "自动脱敏密钥与 IP，在推理工作台静态检查 TP/PP/EP 冲突、静默失效参数与推荐处方",
       route: doctorRoute,
     };
   }
@@ -491,9 +457,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
         makeActionItem(
           "action:doctor-vllm-serve",
           "tool",
-          "打开配置体检台：检查 vllm serve 启动参数与耦合陷阱",
+          "打开推理工作台：检查 vllm serve 启动参数与耦合陷阱",
           "粘贴完整启动命令即可校验 TP/PP/EP 整除、量化精度与版本兼容",
-          "/tools?tab=doctor",
+          "/tools?stage=deploy",
         ),
       );
     } else {
@@ -504,12 +470,12 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
         modelHint: "auto",
         commandText: sanitized,
       });
-      const doctorRoute = shareRes.ok ? `/tools?${shareRes.params.toString()}` : "/tools?tab=doctor";
+      const doctorRoute = shareRes.ok ? `/tools?${shareRes.params.toString()}` : "/tools?stage=deploy";
       actions.push(
         makeActionItem(
           "action:doctor-check-cmd",
           "tool",
-          "送去配置体检台：体检这条 vllm serve 命令",
+          "带入推理工作台：体检这条 vllm serve 命令",
           "自动脱敏并带入当前命令，静态检查参数冲突、静默反量化与通信域隐患",
           doctorRoute,
         ),
@@ -522,60 +488,79 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
     return actions.slice(0, 2);
   }
 
-  // 2. 明确报错特征码（507015 / EI0006 / HCCL / OOM / ACLGraph）
+  const pushUniqueAction = (item: QuickSearchItem) => {
+    if (actions.length >= 2) return;
+    if (item.route && actions.some((existing) => existing.route === item.route)) return;
+    actions.push(item);
+  };
+
+  // 2. 明确报错特征码优先于泛关键词（口径严格对齐正式知识库，同目标 URL 自动去重，跳往正式知识页使用知识页类型）
   if (/\b507015\b/i.test(q)) {
-    actions.push(
+    pushUniqueAction(
       makeActionItem(
-        "action:troubleshoot-507015",
-        "tool",
-        "故障排查工作台：定位 507015 / Runtime 算子异常首错卡",
-        "按多卡时间戳还原真实首错 Rank，剥离次生连坐超时",
-        "/tools?tab=troubleshoot&fixture=multi-rank-hccl-rank3-fault",
+        "action:fault-507015",
+        "concept",
+        "推理排障总纲：定位 507015 AI Core 执行异常首错卡",
+        "507015 为 AI Core 执行异常（区别于 207003）；剥离次生超时后查同 PID plog 的 CheckSmmuFault 与 fault kernel_name",
+        "/wiki/inference-troubleshooting",
       ),
     );
   }
-  if (/\bei0006\b|notify\s+wait\s+execute\s+timeout/i.test(q)) {
-    actions.push(
+  if (/\bei0002\b|notify\s+wait\s+execute\s+timeout|hccl_e_wait_timeout/i.test(q)) {
+    pushUniqueAction(
       makeActionItem(
-        "action:troubleshoot-ei0006",
-        "tool",
-        "故障排查工作台：甄别多卡 EI0006 超时假象与真凶 Rank",
-        "自动比对各卡报错时间线，防止误把等待超时的从属卡当成根因",
-        "/tools?tab=troubleshoot&fixture=multi-rank-hccl-rank3-fault",
+        "action:fault-ei0002",
+        "concept",
+        "推理排障总纲：甄别 EI0002 执行期 Notify 等待超时与首错 Rank",
+        "EI0002 为算子执行期等待对端通知超时，常由同组早退卡引发次生连坐；按统一时间戳合并多卡日志定位首错 Rank",
+        "/wiki/inference-troubleshooting",
       ),
     );
   }
-  if (/\bei0002\b/i.test(q) && actions.length < 2) {
-    actions.push(
+  if (/\bei0006\b|getting\s+socket\s+times\s+out|\[wait\]\[linkestablish\]/i.test(q)) {
+    pushUniqueAction(
       makeActionItem(
-        "action:troubleshoot-ei0002",
-        "tool",
-        "排障示波器：诊断 EI0002 集合通信建链 / P2P 超时",
-        "定位多卡建链超时、IP/端口不通或 Ranktable 初始化阻断",
-        "/tools?tab=troubleshoot&fixture=multi-rank-hccl-rank3-fault",
+        "action:fault-ei0006",
+        "concept",
+        "CANN HCCL 集合通信：排查 EI0006 建链期 Socket 等待超时",
+        "EI0006 为建链握手阶段 Socket 超时（区别于执行期 EI0002）；先合并全组日志排除对端早退首错 Rank，再排查网卡、路由与端口",
+        "/wiki/cann-hccl",
       ),
     );
   }
-  if (/\btraceback\b/i.test(q) && actions.length < 2) {
-    actions.push(
+  if (/\b107030\b|capture_mode_not_support/i.test(q)) {
+    pushUniqueAction(
       makeActionItem(
-        "action:troubleshoot-traceback",
-        "tool",
-        "排障示波器：解析 Python Traceback 与昇腾算子栈帧",
-        "自动脱敏凭据并提取首错 Rank、底层错误码与最小收敛处方",
-        "/tools?tab=troubleshoot",
+        "action:fault-107030",
+        "feature",
+        "ACLGraph 图模式：排查 107030 CAPTURE_MODE_NOT_SUPPORT",
+        "107030 表示当前图捕获模式不支持该操作（非 HBM OOM）；先核实服务是否真中断，录图失败时用 --enforce-eager 对照排查",
+        "/wiki/acl-graph",
       ),
     );
   }
-  if (/(?:^|[^a-z0-9])hccl(?:$|[^a-z0-9_]|_)/i.test(q) && actions.length < 2) {
-    actions.push(
+  if (/\btraceback\b/i.test(q)) {
+    pushUniqueAction(
       makeActionItem(
-        "action:troubleshoot-hccl",
-        "tool",
-        "故障排查工作台：诊断 HCCL 集合通信超时与通信域显存",
-        "排查 EI0006 等待超时、跨机 RoCE 与通信域缓冲开销",
-        "/tools?tab=troubleshoot&fixture=pure-hccl-timeout-no-primary",
+        "action:fault-traceback",
+        "concept",
+        "推理排障总纲：定位 Python Traceback 与昇腾算子栈帧",
+        "按启动与前向阶段定界最后正常点，核对原始报错栈与最小取证命令",
+        "/wiki/inference-troubleshooting",
       ),
+    );
+  }
+  if (/(?:^|[^a-z0-9])hccl(?:$|[^a-z0-9_]|_)/i.test(q)) {
+    pushUniqueAction(
+      makeActionItem(
+        "action:fault-hccl",
+        "concept",
+        "推理排障总纲：区分 HCCL 执行期 EI0002 / 建链期 EI0006 超时与慢卡掉队",
+        "按时间戳排除早退首错 Rank，再区分负载掉队与真实链路/通信域缓冲瓶颈",
+        "/wiki/inference-troubleshooting",
+      ),
+    );
+    pushUniqueAction(
       makeActionItem(
         "action:hw3d-hccl",
         "3d",
@@ -585,32 +570,34 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       ),
     );
   }
-  if (/(?:^|[^a-z0-9])oom(?:$|[^a-z0-9])|out\s+of\s+memory|outofmemoryerror/i.test(q) && actions.length < 2) {
-    actions.push(
+  if (/(?:^|[^a-z0-9])oom(?:$|[^a-z0-9])|out\s+of\s+memory|outofmemoryerror/i.test(q)) {
+    pushUniqueAction(
       makeActionItem(
-        "action:troubleshoot-oom",
-        "tool",
-        "故障排查工作台：拆解权重期 / KV 期 / 录图期 NPU OOM",
-        "区分冷启动权重溢出与 1−u 图捕获余量耗尽，给出直接收敛参数",
-        "/tools?tab=troubleshoot&fixture=real-910b3-u090-aclgraph-oom",
+        "action:fault-oom",
+        "concept",
+        "推理排障总纲：拆解权重期 / KV 期 / 录图期 NPU OOM",
+        "区分冷启动权重溢出与 1−u 图捕获余量耗尽，对照最小收敛参数",
+        "/wiki/inference-troubleshooting",
       ),
+    );
+    pushUniqueAction(
       makeActionItem(
         "action:calc-oom",
         "tool",
-        "部署算账台：核算权重、KV 池与 1−u 余量防 OOM",
+        "推理工作台：核算权重、KV 池与 1−u 余量防 OOM",
         "调整 TP 档位、量化精度与 gpu_memory_utilization 观察显存水位",
-        "/tools?tab=calculator",
+        "/tools",
       ),
     );
   }
-  if (/\b(?:aclgraph|npugraph(?:_ex)?|capture_model)\b/i.test(q) && actions.length < 2) {
-    actions.push(
+  if (/\b(?:aclgraph|npugraph(?:_ex)?|capture_model)\b/i.test(q)) {
+    pushUniqueAction(
       makeActionItem(
-        "action:troubleshoot-aclgraph",
-        "tool",
-        "故障排查工作台：诊断 ACLGraph 图捕获冲突与余量溢出",
+        "action:fault-aclgraph",
+        "feature",
+        "ACLGraph 图模式：排查图捕获冲突与余量溢出",
         "定位 capture_model 阶段显存穿透或 FA3 + FULL_DECODE_ONLY 互斥报错",
-        "/tools?tab=troubleshoot&fixture=post-kv-aclgraph-oom",
+        "/wiki/acl-graph",
       ),
     );
   }
@@ -622,9 +609,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       makeActionItem(
         "action:calc-gmu",
         "tool",
-        "部署算账台：试算 gpu_memory_utilization (u) 与 1−u 余量",
+        "推理工作台：试算 gpu_memory_utilization (u) 与 1−u 余量",
         "直观查看调高 u 扩增 KV 池与挤占 ACLGraph 图捕获余量的跷跷板边界",
-        "/tools?tab=calculator",
+        "/tools",
       ),
     ];
   }
@@ -663,13 +650,13 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
         modelHint: "auto",
         commandText: cmdForDoctor,
       });
-      const doctorRoute = shareRes.ok ? `/tools?${shareRes.params.toString()}` : "/tools?tab=doctor";
+      const doctorRoute = shareRes.ok ? `/tools?${shareRes.params.toString()}` : "/tools?stage=deploy";
       return [
         makeActionItem(
           "action:doctor-check-cmd",
           "tool",
-          "送去配置体检台：诊断 TP 张量并行度参数越界或格式异常",
-          "显式指定的 TP 参数超出 1..64 合法整数范围，不在算账台或 3D 视图中静默改写为默认档位",
+          "带入推理工作台：诊断 TP 张量并行度参数越界或格式异常",
+          "显式指定的 TP 参数超出 1..64 合法整数范围，不在工作台或 3D 视图中静默改写为默认档位",
           doctorRoute,
         ),
       ];
@@ -680,9 +667,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       makeActionItem(
         "action:calc-tp",
         "tool",
-        `部署算账台：对比 TP=${tpSize} 张量并行档位显存与吞吐`,
+        `推理工作台：对比 TP=${tpSize} 张量并行档位显存与吞吐`,
         "核算 QKV/MLP 列切行切、KV 头复制阈值与 HCCL All-Reduce 域开销",
-        `/tools?tab=calculator&tp=${tpSize}`,
+        `/tools?tp=${tpSize}`,
       ),
       makeActionItem(
         "action:hw3d-tp",
@@ -698,9 +685,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       makeActionItem(
         "action:calc-batched-tokens",
         "tool",
-        "部署算账台：调节 max_num_batched_tokens 试算激活峰值",
+        "推理工作台：调节 max_num_batched_tokens 试算激活峰值",
         "评估单步批 token 上限对 profile_run 激活峰值与 Prefill 算力利用率的影响",
-        "/tools?tab=calculator",
+        "/tools",
       ),
     ];
   }
@@ -713,9 +700,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       makeActionItem(
         "action:calc-qwen3-235b",
         "tool",
-        "部署算账台：加载 Qwen3-235B-A22B 核算 TP/PP/EP 显存",
+        "推理工作台：加载 Qwen3-235B-A22B 核算 TP/PP/EP 显存",
         "94 层 128 专家 Top-8 MoE 旗舰在 Atlas A2/A3 上的切分与容量推演",
-        "/tools?tab=calculator&preset=qwen3-235b-a22b&card=a3-die64g&precision=w8a8_dynamic&tp=8&pp=2&ep=1",
+        "/tools?preset=qwen3-235b-a22b&card=a3-die64g&precision=w8a8_dynamic&tp=8&pp=2&ep=1",
       ),
       makeActionItem(
         "action:hw3d-qwen3-235b",
@@ -731,9 +718,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       makeActionItem(
         "action:calc-qwen3-30b-a3b",
         "tool",
-        "部署算账台：加载 Qwen3-30B-A3B (MoE) 算显存与并发",
+        "推理工作台：加载 Qwen3-30B-A3B (MoE) 算显存与并发",
         "48 层 128 专家 Top-8 稀疏激活模型显存、EP 通信与推荐命令",
-        "/tools?tab=calculator&preset=qwen3-30b-a3b&tp=2&ep=1",
+        "/tools?preset=qwen3-30b-a3b&tp=2&ep=1",
       ),
       makeActionItem(
         "action:model3d-qwen3-30b-a3b",
@@ -750,9 +737,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       makeActionItem(
         "action:calc-qwen3-32b",
         "tool",
-        "部署算账台：加载 Qwen3-32B 核算双卡/四卡 TP 方案",
+        "推理工作台：加载 Qwen3-32B 核算双卡/四卡 TP 方案",
         "64 层稠密主力模型在 Atlas A2/310P 上的显存预算与并发容量",
-        "/tools?tab=calculator&preset=qwen3-32b&tp=2",
+        "/tools?preset=qwen3-32b&tp=2",
       ),
       makeActionItem(
         "action:hw3d-qwen3-32b",
@@ -768,9 +755,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       makeActionItem(
         "action:calc-qwen3-8b",
         "tool",
-        "部署算账台：加载 Qwen3-8B 试算单卡显存与最大并发",
+        "推理工作台：加载 Qwen3-8B 试算单卡显存与最大并发",
         "36 层标准 GQA 主线模型显存瀑布、KV 块数与启动命令生成",
-        "/tools?tab=calculator&preset=qwen3-8b",
+        "/tools?preset=qwen3-8b",
       ),
       makeActionItem(
         "action:model3d-qwen3-8b",
@@ -786,9 +773,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       makeActionItem(
         "action:calc-qwen3-0.6b",
         "tool",
-        "部署算账台：加载 Qwen3-0.6B 试算轻量单卡显存与吞吐",
+        "推理工作台：加载 Qwen3-0.6B 试算轻量单卡显存与吞吐",
         "28 层共享词表轻量模型在 Atlas A2 / 310P 上的并发容量推演",
-        "/tools?tab=calculator&preset=qwen3-0.6b",
+        "/tools?preset=qwen3-0.6b",
       ),
       makeActionItem(
         "action:model3d-qwen3-0.6b",
@@ -805,9 +792,9 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       makeActionItem(
         "action:calc-deepseek-v3",
         "tool",
-        "部署算账台：加载 DeepSeek-V3 MLA 样例核算低秩缓存与 EP",
+        "推理工作台：加载 DeepSeek-V3 MLA 样例核算低秩缓存与 EP",
         "对比 61 层 MLA 潜向量全卡驻留、256 路由专家 + 共享专家显存账本",
-        "/tools?tab=calculator&preset=deepseek-v3-mla&card=a3-die64g&precision=w8a8_dynamic&tp=8&pp=2&ep=1",
+        "/tools?preset=deepseek-v3-mla&card=a3-die64g&precision=w8a8_dynamic&tp=8&pp=2&ep=1",
       ),
       makeActionItem(
         "action:hw3d-deepseek-v3",
@@ -835,10 +822,21 @@ export const FAULT_SIGNATURE_CATALOG: readonly FaultSignatureSpec[] = [
   {
     code: "EI0002",
     role: "CASCADE",
-    title: "HCCL Notify wait execute timeout（群卡假死级联）",
-    summary: "次生症状：Ranks 0/1/2 等待已崩溃的 Rank 3 AllReduce 同步超时，勿盲调超时阈值",
-    keywords: ["ei0002", "hccl", "notify wait", "timeout", "allreduce", "cascade", "连坐"],
-    route: "/tools?tab=troubleshoot&fixture=multi-rank-hccl-rank3-fault",
+    title: "HCCL 执行期 Notify 等待超时（Notify wait execute timeout）",
+    summary:
+      "常为次生等待症状：同组某张卡在前序算子或录图期提前异常退出时，其余卡在集合屏障等到超时；先合并多卡日志按时间戳定位首错 Rank，勿盲调超时阈值",
+    keywords: [
+      "ei0002",
+      "hccl",
+      "notify wait",
+      "notify wait execute timeout",
+      "hccl_e_wait_timeout",
+      "timeout",
+      "allreduce",
+      "cascade",
+      "连坐",
+    ],
+    route: "/wiki/inference-troubleshooting",
   },
   {
     code: "EZ9999",
@@ -846,15 +844,16 @@ export const FAULT_SIGNATURE_CATALOG: readonly FaultSignatureSpec[] = [
     title: "Inner Error / NPU OOM during capture_model() ACLGraph",
     summary: "首错真凶：录图池击穿 1−u 余量或底层算子失败，优先回溯最早时间戳 Rank",
     keywords: ["ez9999", "oom", "aclgraph", "capture_model", "root cause", "首错", "录图"],
-    route: "/tools?tab=troubleshoot&fixture=real-910b3-u090-aclgraph-oom",
+    route: "/wiki/inference-troubleshooting",
   },
   {
     code: "507015",
     role: "ROOT CAUSE",
-    title: "AICore Execution / Runtime Stream Sync Error",
-    summary: "昇腾核执行异常或显存越界首错码，先剥离同批连坐 EI0002 再定位原始栈帧",
-    keywords: ["507015", "aicore", "runtime", "stream sync", "root cause"],
-    route: "/tools?tab=troubleshoot&fixture=multi-rank-hccl-rank3-fault",
+    title: "AI Core 执行异常（AICore Exception / CheckSmmuFault）",
+    summary:
+      "昇腾 AI Core 执行异常首错码（区别于算术溢出 207003），剥离次生 EI0002 后查同 PID plog 的 CheckSmmuFault 与 fault kernel_name",
+    keywords: ["507015", "aicore", "checksmmufault", "runtime", "stream sync", "root cause"],
+    route: "/wiki/inference-troubleshooting",
   },
   {
     code: "507018",
@@ -862,7 +861,7 @@ export const FAULT_SIGNATURE_CATALOG: readonly FaultSignatureSpec[] = [
     title: "ACLGraph Capture / Device Task Allocation Failed",
     summary: "静态图捕获期驱动显存不足，降低 gpu_memory_utilization 或切换 PIECEWISE 图模式",
     keywords: ["507018", "aclgraph", "capture", "memory", "piecewise"],
-    route: "/tools?tab=troubleshoot&fixture=post-kv-aclgraph-oom",
+    route: "/wiki/acl-graph",
   },
   {
     code: "EL0004",
@@ -870,31 +869,42 @@ export const FAULT_SIGNATURE_CATALOG: readonly FaultSignatureSpec[] = [
     title: "ACL Runtime Device Memory Allocation Failed",
     summary: "单卡 HBM 分配失败，核查权重加载期、profile_run 激活峰值与 KV 块池水位",
     keywords: ["el0004", "acl", "runtime", "malloc", "hbm", "oom"],
-    route: "/tools?tab=troubleshoot&fixture=real-910b3-u090-aclgraph-oom",
+    route: "/wiki/inference-troubleshooting",
   },
   {
     code: "EI0006",
-    role: "CASCADE",
-    title: "HCCL Collective Wait / Socket Transport Timeout",
-    summary: "集合通信等待或跨机 RoCE 建链超时，排查慢卡掉队与同组首错 Rank",
-    keywords: ["ei0006", "hccl", "roce", "socket", "timeout", "cascade"],
-    route: "/tools?tab=troubleshoot&fixture=pure-hccl-timeout-no-primary",
+    role: "HCCL",
+    title: "HCCL 建链期 Socket 等待超时（Getting socket times out）",
+    summary:
+      "建链握手阶段等待对端 Socket 超时（区别于执行期 EI0002）；对端早退也会连带触发，先合并全组日志排除首错 Rank，再排查网卡、路由与端口",
+    keywords: [
+      "ei0006",
+      "hccl",
+      "roce",
+      "socket",
+      "getting socket times out",
+      "linkestablish",
+      "timeout",
+      "建链",
+    ],
+    route: "/wiki/cann-hccl",
   },
   {
     code: "107030",
-    role: "OOM",
-    title: "NPU HBM Out of Memory Capacity",
-    summary: "单卡 HBM 空间不足，检查 TP/PP 切分档位、W8A8 量化与 max_model_len 上限",
-    keywords: ["107030", "oom", "hbm", "memory", "显存"],
-    route: "/tools?tab=troubleshoot&fixture=real-910b3-u090-aclgraph-oom",
+    role: "ACLGRAPH",
+    title: "CAPTURE_MODE_NOT_SUPPORT（当前图捕获模式不支持该操作）",
+    summary:
+      "录图流内混入受限同步或内存拷贝（非 HBM OOM）；先核实服务是否真中断，录图失败时用 --enforce-eager 对照排查",
+    keywords: ["107030", "capture_mode_not_support", "aclgraph", "capture", "图捕获"],
+    route: "/wiki/acl-graph",
   },
   {
     code: "161002",
     role: "ACLNN",
     title: "ACLNN Operator Shape / Dtype Compatibility Fault",
-    summary: "底层算子输入精度或形状不合法（如 310P BF16 / 非法 NZ 组合），先走 Config Doctor 核验",
+    summary: "底层算子输入精度或形状不合法（如 310P BF16 / 非法 NZ 组合），先带入推理工作台核验",
     keywords: ["161002", "aclnn", "dtype", "bf16", "310p", "shape"],
-    route: "/tools?tab=doctor",
+    route: "/tools?stage=deploy",
   },
   {
     code: "EH9999",
@@ -902,7 +912,7 @@ export const FAULT_SIGNATURE_CATALOG: readonly FaultSignatureSpec[] = [
     title: "HCCL Transport / RaSocketConnect Route Unreachable",
     summary: "跨机通信域网卡路由或 HCCL_IF_IP 配置错误导致建链中断",
     keywords: ["eh9999", "hccl", "rasocketconnect", "network", "roce"],
-    route: "/tools?tab=troubleshoot&fixture=pure-hccl-timeout-no-primary",
+    route: "/wiki/cann-hccl",
   },
   {
     code: "KV-PREEMPT",
@@ -910,7 +920,7 @@ export const FAULT_SIGNATURE_CATALOG: readonly FaultSignatureSpec[] = [
     title: "KV Cache Preemption Storm（/metrics 抢占雪崩）",
     summary: "num_preemptions_total 持续攀升触发重算风暴，收紧并发或调大 KV 块余量",
     keywords: ["kv-preempt", "preemption", "metrics", "抢占", "kv cache"],
-    route: "/tools?tab=troubleshoot&fixture=metrics-kv-preemption",
+    route: "/wiki/inference-performance-troubleshooting",
   },
 ];
 
@@ -942,9 +952,7 @@ function formatCatalogKnobMeta(entry: QuickSearchKnobEntry): string {
 
 function catalogEntryToQuickSearchItem(entry: QuickSearchKnobEntry): QuickSearchItem {
   const displayTitle = entry.cliFlag ?? entry.envVar ?? entry.name;
-  const route = entry.knobId
-    ? `/tools?tab=knobs&q=${encodeURIComponent(entry.name)}`
-    : `/wiki/${entry.wikiParamPageId ?? entry.wikiPageId}`;
+  const route = `/wiki/${entry.wikiParamPageId ?? entry.wikiPageId}`;
   return {
     id: `knob:${entry.canonicalName}`,
     title: displayTitle,
@@ -1280,38 +1288,61 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       return articleItems;
     }
 
+    const EXACT_ERROR_ACTION_IDS = new Set([
+      "action:fault-507015",
+      "action:fault-ei0002",
+      "action:fault-ei0006",
+      "action:fault-107030",
+    ]);
     const actionItems = matchQuickSearchActionItems(trimmed);
     const isLiteralServeCmd = /^vllm\s+serve\s+\S/i.test(trimmed);
-    const isBareErrorCodeWithoutTitleHit =
-      /^(?:507015|ei0006)$/i.test(trimmed) && wikiItems[0]?.how !== "exact";
+    const hasExactErrorAction = actionItems.some((a) => EXACT_ERROR_ACTION_IDS.has(a.id));
+    const extraFaults = hasExactErrorAction ? [] : matchFaultSignatures(trimmed, 2, { strictCodeOnly: true });
+    const hasPriorityFaultItems = hasExactErrorAction || extraFaults.length > 0;
+
     let items: QuickSearchItem[];
-    if (actionItems.length === 0) {
+    if (hasPriorityFaultItems) {
+      const orderedFaultCandidates = hasExactErrorAction
+        ? [...actionItems, ...extraFaults]
+        : [...extraFaults, ...actionItems];
+      const seenRoutes = new Set<string>();
+      const priorityFaultItems: QuickSearchItem[] = [];
+      for (const candidate of orderedFaultCandidates) {
+        if (candidate.route) {
+          if (seenRoutes.has(candidate.route)) continue;
+          seenRoutes.add(candidate.route);
+        }
+        priorityFaultItems.push(candidate);
+      }
+      items = [...priorityFaultItems, ...wikiItems.filter((w) => !seenRoutes.has(`/wiki/${w.id}`))];
+    } else if (actionItems.length === 0) {
       items = wikiItems;
-    } else if (wikiItems.length === 0 || isLiteralServeCmd || isBareErrorCodeWithoutTitleHit) {
-      items = [...actionItems, ...wikiItems];
+    } else if (wikiItems.length === 0 || isLiteralServeCmd) {
+      const actionRoutes = new Set(actionItems.map((a) => a.route).filter(Boolean));
+      items = [...actionItems, ...wikiItems.filter((w) => !actionRoutes.has(`/wiki/${w.id}`))];
     } else {
-      items = [...wikiItems, ...actionItems];
+      const wikiRoutes = new Set(wikiItems.map((w) => `/wiki/${w.id}`));
+      const dedupedActionItems = actionItems.filter(
+        (a) => a.type === "tool" || a.type === "3d" || !a.route || !wikiRoutes.has(a.route),
+      );
+      items = [...wikiItems, ...dedupedActionItems];
     }
 
-    // Surface first-class structured Ascend knobs & CANN fault signatures in "all" scope
-    // without duplicating already-present param pages or troubleshoot action cards.
+    // Surface first-class structured Ascend knobs in "all" scope
+    // without duplicating already-present param pages.
     const existingParamNames = new Set(
       wikiItems
         .filter((w) => w.type === "param")
         .flatMap((w) => [w.id.toLowerCase(), w.title.toLowerCase().replace(/^--/, "").replace(/-/g, "_")]),
     );
-    const hasTroubleshootAction = actionItems.some((a) => a.id.startsWith("action:troubleshoot-"));
-    const extraFaults = hasTroubleshootAction
-      ? []
-      : matchFaultSignatures(trimmed, 2, { strictCodeOnly: true });
     const extraKnobs = isLiteralServeCmd
       ? []
       : matchUnifiedCatalogKnobs(trimmed, 3, { strictIdentifierOnly: true }).filter((k) => {
           const norm = k.title.toLowerCase().replace(/^--/, "").replace(/-/g, "_");
           return !existingParamNames.has(norm) && !existingParamNames.has(norm.replace(/_/g, "-"));
         });
-    if (extraFaults.length > 0 || extraKnobs.length > 0) {
-      items = [...items, ...extraFaults, ...extraKnobs];
+    if (extraKnobs.length > 0) {
+      items = [...items, ...extraKnobs];
     }
 
     if (deps.onAskAssistant && trimmed.length >= 2) {
@@ -1788,7 +1819,7 @@ export function QuickSearchDialog({
           {intentCard && (
             <button
               type="button"
-              className={`qs-intent-card${intentCard.kind === "troubleshoot" ? " is-fault" : ""}`}
+              className={`qs-intent-card${intentCard.kind === "fault" ? " is-fault" : ""}`}
               data-testid="wiki-quick-search-intent-card"
               data-intent-kind={intentCard.kind}
               data-intent-route={intentCard.route}
@@ -1810,8 +1841,7 @@ export function QuickSearchDialog({
                 <code className="wiki-quick-search-code">AllReduce</code>、
                 <code className="wiki-quick-search-code">--enforce-eager</code>），输入{" "}
                 <code className="wiki-quick-search-code">&gt; theme</code> /{" "}
-                <code className="wiki-quick-search-code">&gt; doctor</code> /{" "}
-                <code className="wiki-quick-search-code">&gt; calc</code> 执行全站指令，或直接粘贴启动命令 /
+                <code className="wiki-quick-search-code">&gt; tools</code> 执行全站指令，或直接粘贴启动命令 /
                 报错堆栈。
               </p>
               <div className="qs-idle-presets">
@@ -1819,7 +1849,7 @@ export function QuickSearchDialog({
                   { label: "KV Cache", q: "kv-cache" },
                   { label: "HCCL Buffer", q: "hccl" },
                   { label: "--gpu-memory-utilization", q: "--gpu-memory-utilization" },
-                  { label: "> doctor", q: "> doctor" },
+                  { label: "> tools", q: "> tools" },
                   { label: "> theme", q: "> theme" },
                 ].map((preset) => (
                   <button
@@ -1839,9 +1869,16 @@ export function QuickSearchDialog({
                     {
                       badge: "星图",
                       kind: "3d",
-                      title: "打开知识导览星图 · 206 篇因果星象全景与上下游依赖",
+                      title: "打开知识导览星图 · 202 篇因果星象全景与上下游依赖",
                       meta: "导览星图",
                       route: "/wiki?view=graph",
+                    },
+                    {
+                      badge: "工作台",
+                      kind: "tool",
+                      title: "推理工作台 · 物理部署显存算账、参数校验与性能仿真",
+                      meta: "WORKBENCH",
+                      route: "/tools",
                     },
                     {
                       badge: "篇章",
@@ -1858,18 +1895,11 @@ export function QuickSearchDialog({
                       route: "/wiki/one-request",
                     },
                     {
-                      badge: "KNOB",
-                      kind: "knob",
-                      title: "--gpu-memory-utilization · 圈定 u·M_total 预算线与 1−u 录图余量",
-                      meta: "default 0.9",
-                      route: "/tools?tab=knobs&q=gpu_memory_utilization",
-                    },
-                    {
                       badge: "EI0002",
                       kind: "fault",
                       title: "EI0002 · HCCL Notify wait execute timeout（群卡假死级联）",
                       meta: "CASCADE",
-                      route: "/tools?tab=troubleshoot&fixture=multi-rank-hccl-rank3-fault",
+                      route: "/wiki/inference-troubleshooting",
                     },
                   ].map((entry) => (
                     <button
@@ -1911,7 +1941,7 @@ export function QuickSearchDialog({
           {state.status === "ready" && state.items.length === 0 && (
             <p className="wiki-quick-search-hint" role="status">
               {isCmdMode
-                ? "未匹配到指令，可尝试 > theme、> basalt、> porcelain、> doctor、> calc、> radar、> troubleshoot。"
+                ? "未匹配到指令，可尝试 > theme、> basalt、> porcelain、> tools。"
                 : `未找到与「${sanitizeDiagnosticText(state.query.trim()).sanitized}」匹配的页面，可尝试缩写、参数名或相近术语。`}
             </p>
           )}
@@ -2269,12 +2299,6 @@ export function WikiQuickSearch({
               controller.pickItem(idx);
             }}
             onPickIntent={(card) => {
-              if (card.handoffLogText) {
-                workbenchHandoffStore.sendToTroubleshoot({
-                  logText: card.handoffLogText,
-                  sourceLabel: "⌘K Omnibox",
-                });
-              }
               controller.closeSearch({ restoreFocus: false });
               afterNavRef.current?.();
               navigate(card.route);

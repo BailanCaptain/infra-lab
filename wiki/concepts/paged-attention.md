@@ -221,7 +221,7 @@ file: paged-attention-specimen-qwen3-blocks
 
 ## 上机部署与排错核对
 
-PagedAttention 在 vLLM V1 中常驻开启，不需要额外开关。在昇腾上最稳妥的做法是**不手传 `--block-size`**，让平台按模型和缓存精度自动对齐到 `128`（或在 A5 `mxfp8` 下自动抬升为 `512`）。上线前可先用[配置体检器](#/tools?tab=doctor)做冲突预检，并用[旋钮雷达](#/tools?tab=radar)核对显存与并行参数。
+PagedAttention 在 vLLM V1 中常驻开启，不需要额外开关。在昇腾上最稳妥的做法是**不手传 `--block-size`**，让平台按模型和缓存精度自动对齐到 `128`（或在 A5 `mxfp8` 下自动抬升为 `512`）。上线前可先用[推理工作台](#/tools)做冲突预检并核对显存与并行参数，完整开关对照见[核心启动参数](core-cli-params.md)。
 
 ### 单卡标准 BF16 部署（省略 `--block-size`，平台自动对齐 `128`）
 

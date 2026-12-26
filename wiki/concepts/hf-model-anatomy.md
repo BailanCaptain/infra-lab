@@ -262,15 +262,7 @@ $$\text{KV}_{\text{token}} = 2 \times L \times n_{\text{kv}} \times d_h \times \
 | **单卡装不下稠密模型**（如 `910B3` 跑 `72B` 稠密权重） | 优先先上量化（ModelSlim `W8A8`），再选机内最小够装的 **`TP=2` / `TP=4`** | 按卡数均摊权重与 `KV` 头（注意 `TP > n_kv` 时 `KV` 头会在卡间复制，不再继续省 `KV`） |
 | **稀疏混合专家模型**（如 `Qwen3-30B-A3B` BF16 `56.87 GiB`） | 多卡开启 **`--enable-expert-parallel`**（如 `TP=4+EP=4` 或 `DP=2+TP=4+EP=8`） | 路由专家按 `EP` 分散到各卡均摊大头权重，注意力层按 `DP × TP` 分组独立承接并发 |
 
-不用自己按计算器，直接在下方快速初筛台试填字段，或打开完整版 [部署容量测算台](#/tools?tab=calculator) 输入目标模型的 `config.json` 与并发长度，算清每张卡的权重与 KV 预算后，还能一键送入 3D 硬件装机视图（`#/hardware?deploy=...`）查看整机显存水位：
-
-```wiki-tool
-tool: deploy-calculator
-mode: quick-screen
-title: 部署容量测算台 · 快速初筛视图
-summary: 对照 config.json 的层数、隐藏维度、KV 头数与 dtype，快速初筛单卡/多卡权重与每 token KV 显存门槛。
-model: Qwen3-8B
-```
+不用自己按计算器，直接打开 [推理工作台](#/tools?stage=deploy&preset=qwen3-8b) 输入目标模型的 `config.json` 与并发长度，算清每张卡的权重与 KV 预算后，还能一键进入 3D 硬件装机视图查看整机显存水位。
 
 ## 按危害分级排雷：目录级暗坑与上线前 5 秒自检
 
@@ -340,7 +332,7 @@ if os.path.exists("model.safetensors.index.json"):
 
 | 上线前检查项 | 常见踩坑症状 | 根因与成立边界 | 首选修复动作 |
 | --- | --- | --- | --- |
-| `head_dim` 显式字段 | `Qwen3-30B-A3B` 预算看似充裕，上机却莫名 OOM | `H = 2048`、`n_q = 32` 但显式 `head_dim = 128`，按 `H / n_q = 64` 估算会把注意力权重与 KV cache 算少一半 | 先读显式 `head_dim > 0`，再带入 [部署容量测算台](#/tools?tab=calculator) 对照 `910B3` 可见 `60.96 GiB` 复核 |
+| `head_dim` 显式字段 | `Qwen3-30B-A3B` 预算看似充裕，上机却莫名 OOM | `H = 2048`、`n_q = 32` 但显式 `head_dim = 128`，按 `H / n_q = 64` 估算会把注意力权重与 KV cache 算少一半 | 先读显式 `head_dim > 0`，再带入 [推理工作台](#/tools?stage=deploy&preset=qwen3-30b-a3b&tp=4&ep=1) 对照 `910B3` 可见 `60.96 GiB` 复核 |
 | 原生 `FP8` 量化目录 | 启动抛 `NotImplementedError`，或在 A2/A3 上权重显存翻倍 | 缺 `weight_block_size` 或非 `dynamic` 激活直接拒载；合法分块 FP8 在 `v0.30.0` 下仅 `950` 转 `MXFP8`，A2/A3 会静默反量化回 `BF16`（`v0.34.0+` 改为直接拒载） | A2/A3 改用 BF16 原版，或用 ModelSlim（`--quantization ascend`）/ `llm-compressor` 重新量化 |
 | `tokenizer_config.json` | 40K 模型聊到 4K/8K 就截断，手传大 `--max-model-len` 仍报错 | 推导长度与分词器 `model_max_length` 取小值；普通 `config.json` 无独立 `model_max_length` 键时超限抛 `ValueError` | 核对并修正 `tokenizer_config.json` 的 `model_max_length`，或确认安全后配 `VLLM_ALLOW_LONG_MAX_MODEL_LEN=1` |
 | `generation_config.json` | 不传采样参数时回复发散，或加了 `--generation-config vllm` 仍提前停 | 默认沿用出厂采样参数（`--generation-config vllm` 仅重置采样默认）；额外 `eos_token_id` 仍会与请求 `stop_token_ids` 取并集 | 统一默认采样加 `--generation-config vllm`；跳过额外停词须在请求传 `ignore_eos=True` |

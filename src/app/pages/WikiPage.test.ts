@@ -22,7 +22,7 @@ import {
   QuickSearchDialog,
   requestOpenQuickSearch,
 } from "../wiki/QuickSearch";
-import { isPlainPrimaryLinkClick, WikiContentLink } from "../wiki/WikiLink";
+import { appendFromPageToExperienceRoute, isPlainPrimaryLinkClick, WikiContentLink } from "../wiki/WikiLink";
 import { WikiPanel } from "../wiki/WikiPanel";
 import {
   Article,
@@ -240,6 +240,17 @@ describe("a route whose page is not in the reader snapshot", () => {
     );
     expect(linkHtml).toContain('href="/wiki/size-40a1c2ca47b8"');
     expect(linkHtml).toContain('title="KVPPConfig.size"');
+
+    // P3-5: appendFromPageToExperienceRoute enriches /tools and #/tools with fromPage & optional fromAnchor
+    expect(appendFromPageToExperienceRoute("/tools?preset=qwen3-8b", "hf-model-anatomy")).toBe(
+      "/tools?preset=qwen3-8b&fromPage=hf-model-anatomy",
+    );
+    expect(appendFromPageToExperienceRoute("#/tools?stage=deploy", "core-cli-params", "批预算")).toBe(
+      "#/tools?stage=deploy&fromPage=core-cli-params&fromAnchor=%E6%89%B9%E9%A2%84%E7%AE%97",
+    );
+    expect(appendFromPageToExperienceRoute("/tools?fromPage=keep-me", "core-cli-params")).toBe(
+      "/tools?fromPage=keep-me",
+    );
   });
 
   it("computeTocScrollTopAfterActivate 在条目已处于可视区时保持零位移，仅对上方/下方越界条目平移目录 scrollTop", () => {
@@ -295,7 +306,7 @@ describe("a route whose page is not in the reader snapshot", () => {
     ).toBe(0);
   });
 
-  it("QuickSearch 支持带初始查询词一键打开（搜全文联动），且工具/3D 徽章使用语义类而非裸 hex", async () => {
+  it("QuickSearch 支持带初始查询词一键打开（搜全文联动），EI0006 命中正式知识页，工具/3D 徽章使用语义类而非裸 hex", async () => {
     const controller = createQuickSearchController({
       search: (q, opts) => retrieve(q, opts),
       getPages: () => getReaderState().pages,
@@ -306,6 +317,12 @@ describe("a route whose page is not in the reader snapshot", () => {
     expect(controller.getState().query).toBe("EI0006");
     await vi.waitFor(() => expect(controller.getState().status).toBe("ready"));
     expect(controller.getState().items.length).toBeGreaterThan(0);
+    expect(controller.getState().items[0]).toMatchObject({
+      id: "action:fault-ei0006",
+      type: "concept",
+      typeLabel: "概念",
+      route: "/wiki/cann-hccl",
+    });
 
     const dialogHtml = renderToStaticMarkup(
       createElement(QuickSearchDialog, {
@@ -318,9 +335,46 @@ describe("a route whose page is not in the reader snapshot", () => {
         onInputKeyDown: () => {},
       }),
     );
-    expect(dialogHtml).toContain("wiki-quick-search-type is-tool");
+    expect(dialogHtml).toContain('<span class="wiki-quick-search-type">概念</span>');
+    expect(dialogHtml).not.toContain("wiki-quick-search-type is-tool");
     expect(dialogHtml).not.toContain("#ddf4ef");
     expect(dialogHtml).not.toContain("#e85b32");
+
+    // 真实在役工具查询（部署算账台 + 3D 硬件分片、配置体检台）保留 is-tool / is-3d 语义类覆盖
+    await controller.setQuery("Qwen3-32B");
+    await vi.waitFor(() => expect(controller.getState().status).toBe("ready"));
+    const toolDialogHtml = renderToStaticMarkup(
+      createElement(QuickSearchDialog, {
+        state: controller.getState(),
+        onQueryChange: () => {},
+        onSelectIndex: () => {},
+        onPickItem: () => {},
+        onRetry: () => {},
+        onClose: () => {},
+        onInputKeyDown: () => {},
+      }),
+    );
+    expect(toolDialogHtml).toContain("wiki-quick-search-type is-tool");
+    expect(toolDialogHtml).toContain("wiki-quick-search-type is-3d");
+    expect(toolDialogHtml).not.toContain("#ddf4ef");
+    expect(toolDialogHtml).not.toContain("#e85b32");
+
+    await controller.setQuery("vllm serve");
+    await vi.waitFor(() => expect(controller.getState().status).toBe("ready"));
+    const doctorDialogHtml = renderToStaticMarkup(
+      createElement(QuickSearchDialog, {
+        state: controller.getState(),
+        onQueryChange: () => {},
+        onSelectIndex: () => {},
+        onPickItem: () => {},
+        onRetry: () => {},
+        onClose: () => {},
+        onInputKeyDown: () => {},
+      }),
+    );
+    expect(doctorDialogHtml).toContain("wiki-quick-search-type is-tool");
+    expect(doctorDialogHtml).not.toContain("#ddf4ef");
+    expect(doctorDialogHtml).not.toContain("#e85b32");
 
     if (typeof window !== "undefined") {
       let receivedQuery = "";
@@ -490,29 +544,21 @@ const registryPage = (id: string) => {
   if (!page) throw new Error(`registry 缺少页面 ${id}`);
   return page;
 };
-const decodedSel = (to: string) => JSON.parse(new URLSearchParams(to.split("?")[1]).get("sel") ?? "null");
 
-describe("resolvePageKnobRadarTarget：正式参数页 → 调优旋钮雷达反向深链", () => {
+describe("resolvePageKnobRadarTarget：正式参数页 → 推理工作台反向深链", () => {
   const NEW_PARAM_ROUTES: Record<string, string> = {
-    "weight-nz-mode-b9cf06865b95":
-      "/tools?tab=knobs&fromPage=weight-nz-mode-b9cf06865b95&q=weight_nz_mode&sel=%7B%22cfg_weight_nz_mode%22%3A0%7D",
-    "enable-cpu-binding-f0fbd89fe35b":
-      "/tools?tab=knobs&fromPage=enable-cpu-binding-f0fbd89fe35b&q=enable_cpu_binding&sel=%7B%22cfg_enable_cpu_binding%22%3Atrue%7D",
-    "enable-mlapo-e6204d2b22cd":
-      "/tools?tab=knobs&fromPage=enable-mlapo-e6204d2b22cd&q=enable_mlapo&sel=%7B%22cfg_enable_mlapo%22%3Atrue%7D",
-    "enable-fused-mc2-782bf6f2bf48":
-      "/tools?tab=knobs&fromPage=enable-fused-mc2-782bf6f2bf48&q=enable_fused_mc2&sel=%7B%22cfg_enable_fused_mc2%22%3A0%7D",
-    "enable-npugraph-ex-ffc890dd7afe":
-      "/tools?tab=knobs&fromPage=enable-npugraph-ex-ffc890dd7afe&q=ascend_compilation_config.enable_npugraph_ex&sel=%7B%22cfg_enable_npugraph_ex%22%3Atrue%7D",
-    "enable-static-kernel-0a7b93dc8b97":
-      "/tools?tab=knobs&fromPage=enable-static-kernel-0a7b93dc8b97&q=ascend_compilation_config.enable_static_kernel&sel=%7B%22cfg_enable_static_kernel%22%3Atrue%7D",
-    "fuse-norm-quant-65db0ee6a4f3":
-      "/tools?tab=knobs&fromPage=fuse-norm-quant-65db0ee6a4f3&q=ascend_compilation_config.fuse_norm_quant&sel=%7B%22cfg_fuse_norm_quant%22%3Atrue%7D",
+    "weight-nz-mode-b9cf06865b95": "/tools?fromPage=weight-nz-mode-b9cf06865b95",
+    "enable-cpu-binding-f0fbd89fe35b": "/tools?fromPage=enable-cpu-binding-f0fbd89fe35b",
+    "enable-mlapo-e6204d2b22cd": "/tools?fromPage=enable-mlapo-e6204d2b22cd",
+    "enable-fused-mc2-782bf6f2bf48": "/tools?fromPage=enable-fused-mc2-782bf6f2bf48",
+    "enable-npugraph-ex-ffc890dd7afe": "/tools?fromPage=enable-npugraph-ex-ffc890dd7afe",
+    "enable-static-kernel-0a7b93dc8b97": "/tools?fromPage=enable-static-kernel-0a7b93dc8b97",
+    "fuse-norm-quant-65db0ee6a4f3": "/tools?fromPage=fuse-norm-quant-65db0ee6a4f3",
     "multistream-overlap-shared-expert-8d7558953faf":
-      "/tools?tab=knobs&fromPage=multistream-overlap-shared-expert-8d7558953faf&q=multistream_overlap_shared_expert&sel=%7B%22cfg_multistream_overlap_shared_expert%22%3Atrue%7D",
+      "/tools?fromPage=multistream-overlap-shared-expert-8d7558953faf",
   };
 
-  it("本轮 8 篇参数页返回精确路由，且正文「何时改用其他组合」的深链与页头同源", () => {
+  it("本轮 8 篇参数页返回精确工作台路由，且正文「何时改用其他组合」的深链与页头同源", () => {
     for (const [id, expected] of Object.entries(NEW_PARAM_ROUTES)) {
       const page = registryPage(id);
       expect(page.type).toBe("param");
@@ -525,14 +571,14 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 调优旋钮雷达反
         text.indexOf("## 何时改用其他组合"),
         text.indexOf("\n## ", text.indexOf("## 何时改用其他组合") + 1),
       );
-      expect(section, id).toContain(`[在调优旋钮雷达中试配本参数与互斥组合 →](#${expected})`);
+      expect(section, id).toContain(`[在推理工作台中试配与校验本参数 →](#${expected})`);
       // 深链只落在正文小节，不进入受保护的自动生成区与核验区
       expect(text.indexOf(`(#${expected})`)).toBeLessThan(text.indexOf("## 对照源码"));
       expect(text.split(`(#${expected})`)).toHaveLength(2);
     }
   });
 
-  it("存量参数页：同页多旋钮时优先取与标题对上且未退役的旋钮", () => {
+  it("存量参数页：同页多旋钮时优先取与标题对上且未退役的旋钮，且绝不产出 tab=knobs", () => {
     expect(resolvePageKnobRadarTarget(registryPage("kv-pool-range-debug-83e8b165addd"))?.knobId).toBe(
       "cfg_kv_pool_range_debug",
     );
@@ -540,27 +586,11 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 调优旋钮雷达反
       "cfg_shared_engram",
     );
     expect(resolvePageKnobRadarTarget(registryPage("enable-force-eplb-b7ec3661121f"))?.to).toBe(
-      "/tools?tab=knobs&fromPage=enable-force-eplb-b7ec3661121f&q=enable_force_eplb&sel=%7B%22cfg_enable_force_eplb%22%3Atrue%7D",
+      "/tools?fromPage=enable-force-eplb-b7ec3661121f",
     );
-    // JSON 旋钮：对象字符串原样预装；推荐值是数组时退回 "{}"，避免雷达的 sel 解析器整条丢弃
-    expect(
-      decodedSel(resolvePageKnobRadarTarget(registryPage("quantized-all-reduce-config-3cc69e492011"))!.to),
-    ).toEqual({
-      cfg_quantized_all_reduce_config: '{"enable":true,"min_numel":16777216}',
-    });
-    expect(
-      decodedSel(
-        resolvePageKnobRadarTarget({
-          id: "synthetic-layer-sharding",
-          type: "param",
-          title: "layer_sharding",
-          aliases: [],
-          verified: ["releases/v0.30.0"],
-        })!.to,
-      ),
-    ).toEqual({
-      cfg_retired_layer_sharding: "{}",
-    });
+    const qarc = resolvePageKnobRadarTarget(registryPage("quantized-all-reduce-config-3cc69e492011"));
+    expect(qarc?.knobId).toBe("cfg_quantized_all_reduce_config");
+    expect(qarc?.to).toBe("/tools?fromPage=quantized-all-reduce-config-3cc69e492011&ver=main");
   });
 
   it("概念/特性页一律返回 null，即使 wikiPageId 指向它们的旋钮有多个", () => {
@@ -614,7 +644,7 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 调优旋钮雷达反
     expect(new URLSearchParams(syntheticPostV030!.to.split("?")[1]).get("ver")).toBe("main");
   });
 
-  it("全库命中都是参数页，且旋钮要么 wikiPageId 指向本页、要么名字与标题/别名精确对上", () => {
+  it("全库命中都是参数页，且旋钮要么 wikiPageId 指向本页、要么名字与标题/别名精确对上，路由统一指向 /tools?fromPage=", () => {
     let hits = 0;
     for (const page of registryPages) {
       const target = resolvePageKnobRadarTarget(page);
@@ -625,12 +655,13 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 调优旋钮雷达反
       const names = new Set([page.title, ...page.aliases]);
       const leaf = (spec.jsonPath ?? spec.name).split(".").at(-1)!;
       expect(spec.wikiPageId === page.id || names.has(spec.name) || names.has(leaf), page.id).toBe(true);
-      expect(target.to.startsWith("/tools?tab=knobs&fromPage=")).toBe(true);
+      expect(target.to.startsWith("/tools?fromPage=")).toBe(true);
+      expect(target.to).not.toContain("tab=knobs");
     }
     expect(hits).toBeGreaterThanOrEqual(Object.keys(NEW_PARAM_ROUTES).length);
   });
 
-  it("Article SSR：参数页页头渲染旋钮雷达深链芯片，概念页不渲染", async () => {
+  it("Article SSR：参数页页头渲染推理工作台验证芯片，概念页不渲染", async () => {
     await ensurePage("enable-npugraph-ex-ffc890dd7afe");
     const param = getPage("enable-npugraph-ex-ffc890dd7afe")!;
     const html = renderToStaticMarkup(
@@ -645,13 +676,13 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 调优旋钮雷达反
         }),
       ),
     );
-    expect(html).toContain('data-testid="article-open-knob-radar"');
-    expect(html).toContain("去旋钮雷达试配互斥 →");
+    expect(html).toContain('data-testid="article-open-workbench"');
+    expect(html).toContain("去推理工作台验证 →");
     expect(html).toContain(
       `href="${NEW_PARAM_ROUTES["enable-npugraph-ex-ffc890dd7afe"]!.replaceAll("&", "&amp;")}"`,
     );
     expect(html.indexOf('data-testid="article-open-graph"')).toBeLessThan(
-      html.indexOf('data-testid="article-open-knob-radar"'),
+      html.indexOf('data-testid="article-open-workbench"'),
     );
 
     await ensurePage("cann-hccl");
@@ -669,7 +700,7 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 调优旋钮雷达反
       ),
     );
     expect(conceptHtml).toContain('data-testid="article-open-graph"');
-    expect(conceptHtml).not.toContain('data-testid="article-open-knob-radar"');
+    expect(conceptHtml).not.toContain('data-testid="article-open-workbench"');
   });
 });
 

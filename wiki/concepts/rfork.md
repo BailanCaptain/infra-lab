@@ -192,7 +192,7 @@ file: rfork-architecture
 
 ## 排错先问三件事：哪个版本、哪个阶段、哪个 rank
 
-线上拉群排错时，别只截最后一行 `transfer failed`，先对齐这三个坐标（也可配合[报错与排障工作台](#/tools?tab=troubleshoot)和[配置体检器](#/tools?tab=doctor)交叉核对）：
+线上拉群排错时，别只截最后一行 `transfer failed`，先对齐这三个坐标（也可配合[RFork 排障](rfork-troubleshooting.md)和[推理工作台](#/tools)交叉核对）：
 
 1. **哪个版本**：本专题遵循全站三级基线契约的显式例外 A，以社区上游 `vllm-ascend` `main`（`9228f19e`）为主基线，完整覆盖 `v0.30.0` / `v0.32.0rc` / `v0.34.0` / `main` 四版本窗口（逐项差异见文末[版本差异](#版本差异)）。注意 `v0.30.0+` 与 `v0.30.0` 之前的早期旧版（旧 6 文件架构）互不兼容，切勿混池；`v0.34.0` 与 `main` 在 RFork 模块上完全一致，且已将张量 BFS 枚举抽入与 NetLoader、BigTensorLoader 共用的 `weight_state.py`。
 2. **哪个阶段**：同一句「传输失败」可能死在显存登记、拉取 HTTP 元数据、五门校验，也可能真死在字节直读。务必保留**第一次 RFork 告警之前的完整日志上下文**，附带提交号、主/草稿角色、两端配置与协调器返回码。
@@ -214,7 +214,7 @@ file: rfork-architecture
 | 8. [报错排查](rfork-troubleshooting.md) | 按原始日志反推阶段，分清确凿证据、候选根因与下一步动作 |
 | 9. [版本维护](rfork-maintenance.md) | 历史补丁怎样演进并合入社区上游，升级时怎样隔离旧源实例 |
 
-另可对照[官网全文与原图核读](../sources/rfork-official-guide.md)，逐图拆解上游官方指南的架构图与模型表边界。
+另可对照文末[对照源码](#对照源码)锚定的社区上游 RFork 官方指南（`docs/source/user_guide/feature_guide/rfork.md`），核对官方架构图、控制面协议与已测模型边界。
 
 ## 上线与排错边界核对
 

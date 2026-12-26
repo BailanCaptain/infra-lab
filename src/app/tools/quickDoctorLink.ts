@@ -202,7 +202,7 @@ export function buildQuickDoctorSingleShareRoute(
   if (!validated.ok) return validated;
 
   const params = new URLSearchParams();
-  params.set("tab", "doctor");
+  params.set("stage", "deploy");
   preserveWikiBackParams(params, preserve);
   params.set("topology", "single");
   params.set("hw", input.hardwareFamily);

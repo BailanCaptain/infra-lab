@@ -834,15 +834,23 @@ describe("legacy-anchor & invalid-wiki-tool：阻塞级门禁", () => {
     expect(sceneCollideErrors.some((p) => p.rule === "legacy-anchor")).toBe(true);
   });
 
-  it("wiki-tool 围栏校验：未知工具、非法 mode 与空围栏作为阻塞级 invalid-wiki-tool 报错，合法围栏放行", () => {
-    const good = mk("a", {}, "## 工具\n\n```wiki-tool\ntool: deploy-calculator\nmode: quick-screen\n```\n");
+  it("wiki-tool 围栏校验：未知工具、退役工具、非法 mode 与空围栏作为阻塞级 invalid-wiki-tool 报错，合法围栏放行", () => {
+    const good = mk("a", {}, "## 工具\n\n```wiki-tool\ntool: formula-ruler\nmode: gqa-ratio\n```\n");
     expect(lintPages([good], opts)).toEqual([]);
 
     const badTool = mk("a", {}, "## 工具\n\n```wiki-tool\ntool: nonexistent-tool\n```\n");
     const badToolRes = splitProblems(lintPages([badTool], opts));
     expect(badToolRes.errors.some((p) => p.rule === "invalid-wiki-tool")).toBe(true);
 
-    const badMode = mk("a", {}, "## 工具\n\n```wiki-tool\ntool: config-doctor\nmode: quick-screen\n```\n");
+    const retiredTool = mk(
+      "a",
+      {},
+      "## 工具\n\n```wiki-tool\ntool: deploy-calculator\nmode: quick-screen\n```\n",
+    );
+    const retiredRes = splitProblems(lintPages([retiredTool], opts));
+    expect(retiredRes.errors.some((p) => p.rule === "invalid-wiki-tool")).toBe(true);
+
+    const badMode = mk("a", {}, "## 工具\n\n```wiki-tool\ntool: formula-ruler\nmode: invalid-mode\n```\n");
     const badModeRes = splitProblems(lintPages([badMode], opts));
     expect(badModeRes.errors.some((p) => p.rule === "invalid-wiki-tool")).toBe(true);
   });

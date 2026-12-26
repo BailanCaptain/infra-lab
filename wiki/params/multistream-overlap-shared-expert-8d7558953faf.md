@@ -75,7 +75,7 @@ rawSources:
 - **Decode 节点（大 EP、`enable_fused_mc2=0`、追求更低 TPOT）**：开启 `multistream_overlap_shared_expert: true`，有显存余量时搭配 `enable_shared_expert_dp: true` 省去 SP 归约。
 - **Prefill 节点大批量吞吐，或已开 `enable_fused_mc2` / `mix_placement`**：保持 `multistream_overlap_shared_expert: false`。
 
-想直接看到 `multistream_overlap_shared_expert` 与 `enable_fused_mc2` 同开时的互斥提示和修复建议，可以[在调优旋钮雷达中试配本参数与互斥组合 →](#/tools?tab=knobs&fromPage=multistream-overlap-shared-expert-8d7558953faf&q=multistream_overlap_shared_expert&sel=%7B%22cfg_multistream_overlap_shared_expert%22%3Atrue%7D)。链接预装 `multistream_overlap_shared_expert: true`。
+想直接看到 `multistream_overlap_shared_expert` 与 `enable_fused_mc2` 同开时的互斥提示和修复建议，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=multistream-overlap-shared-expert-8d7558953faf)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)核对组合约束。
 
 ## 对照源码
 

@@ -196,7 +196,7 @@ file: aicore-specimen-compare
 
 ## 算子选路契约与相邻页分工
 
-AI Core 属于芯片物理资源，无独立 CLI 开关（量化与图模式兼容预检可用[配置体检器](#/tools?tab=doctor)与[旋钮雷达](#/tools?tab=radar)）。阅读昇腾算子选路源码时把握两项加载期与运行期边界：
+AI Core 属于芯片物理资源，无独立 CLI 开关（量化与图模式兼容预检可用[推理工作台](#/tools)并对照[昇腾附加配置体系](ascend-config-system.md)）。阅读昇腾算子选路源码时把握两项加载期与运行期边界：
 
 - **权重和激活在不同阶段转换**。加载动态 W8A8 权重时，普通线性层转置后仅在激活量化类型为 `int8` 时由 `maybe_trans_nz` 决定是否转换为 NZ 格式。专家层直接调用 `npu_format_cast` 转 NZ 并展平尺度。前向时，已有 `PreparedLinearInput` 就复用量化结果，否则先做 `torch_npu.npu_dynamic_quant`。随后 `torch_npu.npu_quant_matmul` 使用 INT32 累加，按尺度转换到 `output_dtype`，本例输出 BF16。
 - **自定义算子库 `vllm_ascend_C` 能力门控**：`enable_custom_op()` 通过 `HardwareProfile.supports(RUNTIME_CUSTOM_OPS)` 按硬件家族按需加载自定义 C++ 算子库。

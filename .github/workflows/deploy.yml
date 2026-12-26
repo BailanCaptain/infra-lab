@@ -47,7 +47,7 @@ jobs:
       - run: pnpm wiki:audit
       - run: pnpm wiki:gaps --check
       - run: pnpm build
-      - run: npx playwright test tests/intro.spec.ts tests/site-shell.spec.ts tests/inference-studio.spec.ts tests/workbench-contracts.spec.ts tests/wiki-search.spec.ts tests/troubleshoot-3d.spec.ts tests/tools-and-3d-handoff.spec.ts tests/wiki-3d-scenes-audit.spec.ts
+      - run: npx playwright test tests/intro.spec.ts tests/site-shell.spec.ts tests/workbench-contracts.spec.ts tests/wiki-search.spec.ts tests/tools-and-3d-handoff.spec.ts tests/wiki-3d-scenes-audit.spec.ts
         env:
           PLAYWRIGHT_PREVIEW: "1"
       - uses: actions/upload-pages-artifact@v3

@@ -70,7 +70,7 @@ rawSources:
 - **标准昇腾 ARM 单机或多机推理**：保持默认 `enable_cpu_binding: true`，无需再传上游 `--numa-bind`。
 - **Kubernetes 外部独占 CPU 绑核，或定位宿主调度抖动**：显式设为 `{"enable_cpu_binding": false}` 做基准对照。
 
-想确认 `enable_cpu_binding` 与 `OMP_NUM_THREADS` 等线程类环境变量叠加后有没有冲突，可以[在调优旋钮雷达中试配本参数与互斥组合 →](#/tools?tab=knobs&fromPage=enable-cpu-binding-f0fbd89fe35b&q=enable_cpu_binding&sel=%7B%22cfg_enable_cpu_binding%22%3Atrue%7D)。链接预装 `enable_cpu_binding: true`。
+想确认 `enable_cpu_binding` 与 `OMP_NUM_THREADS` 等线程类环境变量叠加后有没有冲突，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-cpu-binding-f0fbd89fe35b)，并结合[昇腾附加配置体系](../concepts/ascend-config-system.md)核对生效规则。
 
 ## 对照源码
 

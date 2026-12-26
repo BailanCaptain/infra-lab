@@ -191,11 +191,6 @@ export default defineConfig({
               test: /[\\/]src[\\/]sim[\\/]doctor[\\/]/,
               priority: 20,
             },
-            {
-              name: "sim-troubleshoot",
-              test: /[\\/]src[\\/]sim[\\/]troubleshoot[\\/]/,
-              priority: 20,
-            },
           ],
         },
       },

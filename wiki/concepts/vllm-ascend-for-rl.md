@@ -179,7 +179,7 @@ RL 训着训着最怕遇到**训推对数概率漂移（rollout-training logprob
 
 ## 换权重后如何检查训练和推理是否一致
 
-上线 RL 训推协同前，推荐先在[配置体检器](#/tools?tab=doctor)核对 `rl_config`、`weight_nz_mode`、`--enable-sleep-mode` 与 MRV2 版本冲突；若运行期遭遇 `FRACTAL_NZ` 拒检、HCCL 握手卡死或状态机报错，可直达[报错与排障工作台](#/tools?tab=troubleshoot)定位首错节点。下表汇总高频误解与生产红线：
+上线 RL 训推协同前，推荐先在[推理工作台](#/tools)核对 `rl_config`、`weight_nz_mode`、`--enable-sleep-mode` 与 MRV2 版本冲突；若运行期遭遇 `FRACTAL_NZ` 拒检、HCCL 握手卡死或状态机报错，可对照[推理排障总纲](inference-troubleshooting.md)定位首错节点。下表汇总高频误解与生产红线：
 
 | 常见误解 / 生产踩坑 | 真实机制与硬边界 | 正确做法 |
 | --- | --- | --- |
@@ -218,7 +218,7 @@ file: vllm-ascend-for-rl-update
 
 ### 会报什么错
 
-以下均为 `vllm-ascend@c09d3e20` 源码中的原文报错字符串（对应异常定位可结合[报错与排障工作台](#/tools?tab=troubleshoot)）：
+以下均为 `vllm-ascend@c09d3e20` 源码中的原文报错字符串（对应异常定位可结合[推理排障总纲](inference-troubleshooting.md)）：
 
 | 触发条件 | 源码报错原文 | 位置（`c09d3e20`） |
 | --- | --- | --- |

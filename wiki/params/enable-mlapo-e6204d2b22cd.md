@@ -73,7 +73,7 @@ MLAPO 把这段前序链路合并到单个融合核内执行，减少中间读�
 - **PD 分离 D 节点且存在抢占重算或本地回退 Prefill**：保持 `enable_mlapo: true` 并搭配 `mlapo_keep_prefill_weights: true`。
 - **排查精度对齐、投机解码或稀疏 / CP 边界异常**：临时设 `{"enable_mlapo": false}` 对比分段计算路径的输出。
 
-想同时检查 `enable_mlapo`、`mlapo_keep_prefill_weights` 与已退役的 `VLLM_ASCEND_ENABLE_MLAPO` 混用时会怎样，可以[在调优旋钮雷达中试配本参数与互斥组合 →](#/tools?tab=knobs&fromPage=enable-mlapo-e6204d2b22cd&q=enable_mlapo&sel=%7B%22cfg_enable_mlapo%22%3Atrue%7D)。链接预装 `enable_mlapo: true`。
+想同时检查 `enable_mlapo`、`mlapo_keep_prefill_weights` 与已退役的 `VLLM_ASCEND_ENABLE_MLAPO` 混用时会怎样，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-mlapo-e6204d2b22cd)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)确认退役变量边界。
 
 ## 对照源码
 

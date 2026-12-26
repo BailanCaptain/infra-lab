@@ -95,7 +95,7 @@ file: rfork-config-ports
 3. **源实例元数据端口**：A 本机起的一个轻型 HTTP 服务。B 拿到租约后先连这里拉一张张量清单：A 的高速传输地址在哪、每个权重张量在显存什么地址、什么形状和格式。
 4. **传输引擎数据通道**：真正跨卡搬几十 GiB 权重字节的高速通道，两端各有一套独立端口，和上面的 HTTP 端口完全分家。
 
-本页严格对齐社区上游 `vllm-ascend` `main`（`9228f19e`）实现；各项行为均已对照源码核实，但仓库本身不含真实多机 NPU 实测日志，示例中的 IP、端口与模型路径在落地前务必替换成现场值（也可先在[配置体检器](#/tools?tab=doctor)核对配置冲突，或在[报错与排障工作台](#/tools?tab=troubleshoot)定位启动异常）。
+本页严格对齐社区上游 `vllm-ascend` `main`（`9228f19e`）实现；各项行为均已对照源码核实，但仓库本身不含真实多机 NPU 实测日志，示例中的 IP、端口与模型路径在落地前务必替换成现场值（也可先在[推理工作台](#/tools)核对配置冲突，或按[RFork 排障](rfork-troubleshooting.md)定位启动异常）。
 
 ## 漏配三项必填与写错参数，各自会酿成什么事故
 
@@ -205,7 +205,7 @@ $$\text{快速阶段示意耗时} = 3 \times 10\text{ 秒（三次调用）} + 2
 
 把 13 项配置写得一字不差，如果底层环境踩中以下四条红线，RFork 依然会报错或自动绕过：
 
-- **元戎传输库接口契约**：底层传输引擎导入自 `yr.datasystem`；原生引擎初始化必须具备 `get_rpc_port`，当待登记显存区间非空时还必须具备 `MemoryRegistration` 与 `batch_register_memory_ex`（不同时期文档里的包名差异见[官方文档核读](../sources/rfork-official-guide.md)；切勿盲目升级同名包，务必在实际运行 Worker 的 Python 环境跑下文「怎么开」的只读检查脚本再上机实测）。
+- **元戎传输库接口契约**：底层传输引擎导入自 `yr.datasystem`；原生引擎初始化必须具备 `get_rpc_port`，当待登记显存区间非空时还必须具备 `MemoryRegistration` 与 `batch_register_memory_ex`（早期旧文档曾写作 `openyuanrong-transfer-engine`，实际运行始终以 `yr.datasystem` 导出接口为准，分层职责见 [RFork 总览](rfork.md)；切勿盲目升级同名包，务必在实际运行 Worker 的 Python 环境跑下文「怎么开」的只读检查脚本再上机实测）。
 - **权重必须全落在 NPU 上**：除经 `local_weights.py` 完成本地加载的 Engram 宿主侧表外，所有已物化参数和缓冲区必须在 NPU 上；未豁免的混合 CPU/NPU 状态会被拒绝并回退默认加载。
 - **可变权重特性触发直接绕过**：建会话前会检查 `mutable_weights_bypass_reason`——只要开启了[睡眠模式](sleep-mode.md)（`enable_sleep_mode`）、在线权重热更新（`weight_transfer_config`）或动态专家负载均衡（[EPLB](eplb.md)，`parallel_config.enable_eplb`），加载器直接打印警告改走默认加载且不当源实例（早期按 `AscendConfig` 附加字段 `dynamic_eplb` 单独绕过的旧分支已移除）。
 - **磁盘加载路径永远不能撤**：第一个冷启动实例以及任何可恢复异常的回退，都必须回落到磁盘读取。
@@ -241,7 +241,7 @@ $$\text{单机 RFork 会话} = 8\text{ 个 Worker} \times 2\text{（主模型、
 
 ## 配置、端口与超时核对清单
 
-上线前或排查配不通、连不上与误判成功时，先按此表逐项核对（也可在[配置体检器](#/tools?tab=doctor)与[报错与排障工作台](#/tools?tab=troubleshoot)辅助交叉排查）：
+上线前或排查配不通、连不上与误判成功时，先按此表逐项核对（也可结合[推理工作台](#/tools)与[RFork 排障](rfork-troubleshooting.md)辅助交叉排查）：
 
 | 常见现象或误解 | 底层真实机制与风险 | 推荐处理策略 |
 | --- | --- | --- |

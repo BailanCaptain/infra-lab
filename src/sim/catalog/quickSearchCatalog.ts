@@ -6,7 +6,7 @@ import type { UnifiedAscendParamEntry, UnifiedParamDefaultValue, UnifiedParamVer
 
 /**
  * Lightweight projection of the Ascend parameter catalog used by QuickSearch (`⌘K`).
- * Keeps QuickSearch decoupled from `sim/modelspec`, `sim/doctor`, `sim/troubleshoot`,
+ * Keeps QuickSearch decoupled from `sim/modelspec`, `sim/doctor`,
  * and full catalog coupling evaluators.
  */
 export interface QuickSearchKnobEntry {

@@ -336,6 +336,7 @@ interface State {
   arrival: number;
   start: number | null;
   first: number | null;
+  lastEmitMs: number | null;
   emitted: number;
   computed: number;
   allocated: number;
@@ -353,6 +354,203 @@ function positive(n: number) {
   return Number.isSafeInteger(n) && n > 0;
 }
 
+export interface ShortRequestFirstPolicy {
+  readonly enabled: boolean;
+  /** Requests with prompt tokens <= thresholdTokens enter the short queue (default 256). */
+  readonly thresholdTokens?: number;
+  /** Maximum wait in ms before a long request is promoted ahead of fresh short requests (0 disables aging). */
+  readonly maxLongWaitMs?: number;
+}
+
+export type MixedAdmissionBlockReason = "" | "tokens" | "seq" | "kv" | "evicted" | "boundary";
+
+export interface MixedActiveSeqSnapshot {
+  readonly id: number;
+  readonly tokens: number;
+  readonly prefix: number;
+  readonly emitted: number;
+  readonly outputOrdinal: number;
+  readonly phase: "prefill" | "decode" | "rebuild";
+  readonly existing: boolean;
+  readonly blocks: number;
+  readonly freedBlocks: number;
+}
+
+export interface MixedPreemptionEvent {
+  readonly triggerReqId: number;
+  readonly evictedReqId: number;
+  readonly evictedBlocks: number;
+  readonly triggerPriorBlocks: number;
+  readonly laneUsedBefore: number;
+  readonly neededBlocks: number;
+  readonly requestedTokens: number;
+}
+
+export interface MixedLaneStepSnapshot<T extends StepTime = StepTime> {
+  readonly laneIndex: number;
+  readonly active: readonly MixedActiveSeqSnapshot[];
+  readonly evicted: readonly number[];
+  readonly preemptions: readonly MixedPreemptionEvent[];
+  readonly waiting: readonly number[];
+  readonly allWaitingIds?: readonly number[];
+  readonly pinnedHeadId?: number;
+  readonly scheduledTokens: number;
+  readonly tokenBudget: number;
+  readonly maxSeqs: number;
+  readonly usedBlocks: number;
+  readonly totalBlocks: number;
+  readonly headNeededBlocks: number;
+  readonly headNeededTokens: number;
+  readonly blockReason: MixedAdmissionBlockReason;
+  readonly ms: number;
+  readonly cost: T | null;
+}
+
+export interface MixedEnqueueEvent {
+  readonly reqId: number;
+  readonly laneIndex: number;
+  readonly arrivalMs: number;
+  readonly enqueueMs: number;
+}
+
+export type SrfQueuePriorityKind =
+  | "pinned-head"
+  | "resume"
+  | "aged-long"
+  | "short"
+  | "normal"
+  | "after-cutoff";
+
+export interface SrfOrderableDescriptor {
+  readonly arrivalMs: number;
+  readonly inputTokens: number;
+  readonly preemptions: number;
+  readonly computedPositions: number;
+  readonly emittedTokens: number;
+}
+
+export function classifyWaitingQueuePriority(
+  item: SrfOrderableDescriptor,
+  nowMs: number,
+  cutoffMs: number,
+  policy: ShortRequestFirstPolicy | undefined,
+  isPinnedHead: boolean,
+): SrfQueuePriorityKind {
+  if (isPinnedHead) return "pinned-head";
+  if (item.arrivalMs > cutoffMs) return "after-cutoff";
+  const isResume = item.preemptions > 0 || item.computedPositions > 0 || item.emittedTokens > 0;
+  if (!policy?.enabled) return isResume ? "resume" : "normal";
+  if (isResume) return "resume";
+  const limit = policy.thresholdTokens ?? 256;
+  const wait = policy.maxLongWaitMs ?? 0;
+  if (item.inputTokens <= limit) return "short";
+  if (wait > 0 && nowMs - item.arrivalMs >= wait) return "aged-long";
+  return "normal";
+}
+
+export function projectWaitingQueueOrder<T>(
+  items: readonly T[],
+  describeItem: (item: T) => SrfOrderableDescriptor,
+  isPinnedItem: (item: T, index: number) => boolean,
+  nowMs: number,
+  cutoffMs: number,
+  policy: ShortRequestFirstPolicy | undefined,
+): T[] {
+  if (!policy?.enabled || items.length < 2) return [...items];
+  const limit = policy.thresholdTokens ?? 256;
+  const wait = policy.maxLongWaitMs ?? 0;
+  let pinnedHead: T | undefined;
+  const bins: [T[], T[], T[], T[], T[]] = [[], [], [], [], []];
+  for (let idx = 0; idx < items.length; idx++) {
+    const item = items[idx]!;
+    if (idx === 0 && isPinnedItem(item, idx)) {
+      pinnedHead = item;
+      continue;
+    }
+    const d = describeItem(item);
+    const resume = d.preemptions > 0 || d.computedPositions > 0 || d.emittedTokens > 0;
+    const binIdx =
+      d.arrivalMs > cutoffMs
+        ? 4
+        : resume
+          ? 0
+          : d.inputTokens <= limit
+            ? 2
+            : wait > 0 && nowMs - d.arrivalMs >= wait
+              ? 1
+              : 3;
+    bins[binIdx].push(item);
+  }
+  const out: T[] = [];
+  if (pinnedHead !== undefined) out.push(pinnedHead);
+  for (const bin of bins) {
+    for (const item of bin) out.push(item);
+  }
+  return out;
+}
+
+export interface MixedStepTraceFrame<T extends StepTime = StepTime> {
+  readonly stepIndex: number;
+  readonly startMs: number;
+  readonly endMs: number;
+  readonly cutoffMs: number;
+  readonly criticalLaneIndex: number;
+  readonly criticalCost: T;
+  readonly lanes: readonly MixedLaneStepSnapshot<T>[];
+}
+
+interface SrfQueueController {
+  orderWaiting(waiting: State[], now: number, cutoff: number): void;
+  pinHead(waiting: State[]): void;
+  getPinnedHead(waiting: State[]): State | undefined;
+}
+
+function createSrfController(policy: ShortRequestFirstPolicy | undefined): SrfQueueController | undefined {
+  if (!policy?.enabled) return undefined;
+  const limit = policy.thresholdTokens ?? 256;
+  const wait = policy.maxLongWaitMs ?? 0;
+  if (!Number.isSafeInteger(limit) || limit < 0 || !Number.isFinite(wait) || wait < 0 || wait > 86_400_000) {
+    throw new Error("Invalid short-request-first queue policy");
+  }
+  const held = new WeakMap<State[], { head: State; size: number }>();
+  const getPinnedHead = (q: State[]): State | undefined => {
+    const p = held.get(q);
+    if (!p) return undefined;
+    if (q.length === p.size && q[0] === p.head) return p.head;
+    held.delete(q);
+    return undefined;
+  };
+  const pinHead = (q: State[]) => {
+    if (q.length > 0) held.set(q, { head: q[0]!, size: q.length });
+  };
+  const orderWaiting = (waiting: State[], now: number, cutoff: number) => {
+    const head = getPinnedHead(waiting);
+    if (waiting.length < 2) return;
+    const ordered = projectWaitingQueueOrder(
+      waiting,
+      (q) => ({
+        arrivalMs: q.arrival,
+        inputTokens: q.job.input,
+        preemptions: q.preemptions,
+        computedPositions: q.computed,
+        emittedTokens: q.emitted,
+      }),
+      (q) => q === head,
+      now,
+      cutoff,
+      policy,
+    );
+    for (let i = 0; i < ordered.length; i++) waiting[i] = ordered[i]!;
+  };
+  return { orderWaiting, pinHead, getPinnedHead };
+}
+
+interface LaneSelectionTrace {
+  active: MixedActiveSeqSnapshot[];
+  evicted: number[];
+  preemptions: MixedPreemptionEvent[];
+}
+
 // One scheduler tick per DP lane. A preempted sequence retains its output history
 // but must rebuild KV for all computed tokens before it can sample again.
 function select(
@@ -362,8 +560,11 @@ function select(
   cutoff: number,
   reserveFullInput: boolean,
   fits: (need: number) => boolean,
+  srf?: SrfQueueController,
+  trace?: LaneSelectionTrace,
 ) {
   const { running, waiting } = lane;
+  srf?.orderWaiting(waiting, now, cutoff);
   const batch: Batch = { chunks: [], contexts: [], logits: 0 };
   const emit: State[] = [];
   let budget = limits.budget;
@@ -378,14 +579,30 @@ function select(
     const known = r.job.input + r.emitted;
     if (!active && reserveFullInput && !fits(lane.used + blocksAtLength(limits, known))) {
       r.deferred = true;
+      srf?.pinHead(waiting);
       break;
     }
     const deficit = known - r.computed;
     const n = Math.min(budget, deficit);
     const needed = blocksAtLength(limits, r.computed + n);
     while (!fits(lane.used + needed - r.allocated)) {
-      if (!active) return { batch, emit };
+      if (!active) {
+        srf?.pinHead(waiting);
+        return { batch, emit };
+      }
       const last = running.pop()!;
+      if (trace) {
+        trace.evicted.push(last.id);
+        trace.preemptions.push({
+          triggerReqId: r.id,
+          evictedReqId: last.id,
+          evictedBlocks: last.allocated,
+          triggerPriorBlocks: r.allocated,
+          laneUsedBefore: lane.used,
+          neededBlocks: needed,
+          requestedTokens: n,
+        });
+      }
       lane.used -= last.allocated;
       last.allocated = 0;
       last.computed = 0;
@@ -400,9 +617,24 @@ function select(
     }
     lane.used += needed - r.allocated;
     r.allocated = needed;
+    const prevComputed = r.computed;
     if (r.emitted > 0 && deficit === 1) batch.contexts.push(r.computed + 1);
     else batch.chunks.push({ tokens: n, prefix: r.computed });
     budget -= n;
+    if (trace) {
+      const outputOrdinal = n === deficit ? r.emitted + 1 : 0;
+      trace.active.push({
+        id: r.id,
+        tokens: n,
+        prefix: prevComputed,
+        emitted: r.emitted,
+        outputOrdinal,
+        phase: r.emitted === 0 ? "prefill" : deficit === 1 ? "decode" : "rebuild",
+        existing: active,
+        blocks: r.allocated,
+        freedBlocks: outputOrdinal === r.job.output ? r.allocated : 0,
+      });
+    }
     r.computed += n;
     if (n === deficit) {
       emit.push(r);
@@ -423,24 +655,74 @@ export interface StepRecord {
   measured: boolean;
 }
 
-export function simulate<T extends StepTime>(
+export interface MixedSimulateOptions<T extends StepTime = StepTime> {
+  clientConcurrency?: number;
+  /** Reuse a client slot this many ms after the earlier response
+   * completes. This wait precedes submission, not service TTFT. */
+  clientTurnaroundMs?: number;
+  /** Test an execution queue one non-empty batch ahead of client feedback.
+   * This is an admission boundary, not a fixed latency penalty. */
+  prequeue?: boolean;
+  /** Default on in vLLM v0.24, v0.30 and v0.34. */
+  reserveFullInput?: boolean;
+  onStep?: (e: StepRecord) => void;
+  onCriticalCost?: (cost: T, batch: Batch) => void;
+  onStepTrace?: (frame: MixedStepTraceFrame<T>) => void;
+  onRequestEnqueued?: (event: MixedEnqueueEvent) => void;
+  /** Lightweight token write callback for exact ITL collection without full step frames. */
+  onTokenEmit?: (reqId: number, emitMs: number, prevEmitMs: number | null) => void;
+  shortRequestFirst?: ShortRequestFirstPolicy;
+}
+
+export type MixedRequestResult = ReturnType<typeof jobShape> & {
+  id: number;
+  clientWaitMs: number;
+  arrivalMs: number;
+  startMs: number;
+  firstMs: number;
+  endMs: number;
+  queueMs: number;
+  ttftMs: number;
+  tpotMs: number | null;
+  deferred: boolean;
+  preemptions: number;
+};
+
+export interface MixedSimulationResult {
+  elapsedMs: number;
+  outputPerSecond: number;
+  outputPerCard: number;
+  stableBlocks: { low: number; high: number | null };
+  steps: number;
+  peakQueue: number;
+  peakBlocks: number;
+  peakLaneBlocks: number;
+  deferredRequests: number;
+  preemptions: number;
+  busyFraction: number;
+  measuredTimeFraction: number;
+  queueMs: NonNullable<ReturnType<typeof describe>>;
+  ttftMs: NonNullable<ReturnType<typeof describe>>;
+  tpotMs: ReturnType<typeof describe>;
+  requests: MixedRequestResult[];
+}
+
+export interface MixedInstanceStepper {
+  readonly totalJobs: number;
+  isDone(): boolean;
+  stepCount(): number;
+  nowMs(): number;
+  stepOnce(): boolean;
+  finish(): MixedSimulationResult;
+}
+
+export function createMixedInstanceStepper<T extends StepTime>(
   limits: Limits,
   jobs: readonly Job[],
   clock: Clock<T>,
-  options: {
-    clientConcurrency?: number;
-    /** Reuse a client slot this many ms after the earlier response
-     * completes. This wait precedes submission, not service TTFT. */
-    clientTurnaroundMs?: number;
-    /** Test an execution queue one non-empty batch ahead of client feedback.
-     * This is an admission boundary, not a fixed latency penalty. */
-    prequeue?: boolean;
-    /** Default on in vLLM v0.24, v0.30 and v0.34. */
-    reserveFullInput?: boolean;
-    onStep?: (e: StepRecord) => void;
-    onCriticalCost?: (cost: T, batch: Batch) => void;
-  } = {},
-) {
+  options: MixedSimulateOptions<T> = {},
+): MixedInstanceStepper {
+  const srf = createSrfController(options.shortRequestFirst);
   const { dp, cards, budget, maxSeqs, maxLength, blockSize, blocks, extraBlocks = 0 } = limits;
   const offsets = limits.blockOffsets;
   if (
@@ -500,19 +782,7 @@ export function simulate<T extends StepTime>(
     waiting: [],
     used: 0,
   }));
-  const results: (ReturnType<typeof jobShape> & {
-    id: number;
-    clientWaitMs: number;
-    arrivalMs: number;
-    startMs: number;
-    firstMs: number;
-    endMs: number;
-    queueMs: number;
-    ttftMs: number;
-    tpotMs: number | null;
-    deferred: boolean;
-    preemptions: number;
-  })[] = [];
+  const results: MixedRequestResult[] = [];
   let index = 0,
     now = future[0]!.job.arrivalMs,
     busy = 0,
@@ -540,24 +810,39 @@ export function simulate<T extends StepTime>(
       // At a tie, release finished lanes first, then route arrivals.
       if (at > until || (at === until && until > now)) break;
       const { job, id } = future[index++]!;
-      const lane = lanes.reduce((a, b) =>
-        a.running.length + a.waiting.length <= b.running.length + b.waiting.length ? a : b,
-      );
+      let chosenIdx = 0;
+      for (let li = 1; li < lanes.length; li++) {
+        const cur = lanes[li]!;
+        const best = lanes[chosenIdx]!;
+        if (cur.running.length + cur.waiting.length < best.running.length + best.waiting.length) {
+          chosenIdx = li;
+        }
+      }
+      const lane = lanes[chosenIdx]!;
+      const enqueueMs = Math.max(at, now);
       lane.waiting.push({
         id,
         job,
-        arrival: Math.max(at, now),
+        arrival: enqueueMs,
         emitted: 0,
         computed: job.cachedTokens ?? 0,
         allocated: 0,
         first: null,
+        lastEmitMs: null,
         start: null,
         deferred: false,
         preemptions: 0,
       });
+      options.onRequestEnqueued?.({
+        reqId: id,
+        laneIndex: chosenIdx,
+        arrivalMs: job.arrivalMs,
+        enqueueMs,
+      });
     }
   }
-  while (results.length < jobs.length) {
+  function stepOnce(): boolean {
+    if (results.length >= jobs.length) return false;
     if (index === results.length) now = Math.max(now, readyAt(index));
     arrive(now);
     // If outstanding work was submitted during the previous step, new
@@ -570,6 +855,9 @@ export function simulate<T extends StepTime>(
     submittedAt = now;
     // Translate each comparison to a bound on the common minimum, so
     // the stable interval still certifies all scheduling decisions.
+    const laneTraces: LaneSelectionTrace[] | undefined = options.onStepTrace
+      ? lanes.map(() => ({ active: [], evicted: [], preemptions: [] }))
+      : undefined;
     const batches = lanes
       .map((l, i) => {
         const extra = offsets?.[i] ?? 0;
@@ -580,6 +868,8 @@ export function simulate<T extends StepTime>(
           cutoff,
           options.reserveFullInput !== false,
           extra ? (need) => fits(need - extra) : fits,
+          srf,
+          laneTraces?.[i],
         );
       })
       .filter(({ batch: b }) => b.chunks.length + b.contexts.length > 0);
@@ -601,6 +891,64 @@ export function simulate<T extends StepTime>(
     options.onCriticalCost?.(costs[critical]!, batches[critical]!.batch);
     const end = now + ms;
     if (!Number.isFinite(end) || end <= now) throw new Error("Invalid simulation time");
+    if (options.onStepTrace && laneTraces) {
+      let costCursor = 0;
+      let criticalLaneIndex = 0;
+      const snapshots: MixedLaneStepSnapshot<T>[] = lanes.map((lane, laneIndex) => {
+        const tr = laneTraces[laneIndex]!;
+        const scheduledTokens = tr.active.reduce((sum, item) => sum + item.tokens, 0);
+        const eligibleWaiting = lane.waiting.filter((r) => r.arrival <= cutoff);
+        const head = eligibleWaiting[0];
+        const headNeededBlocks = head ? blocksAtLength(limits, head.job.input + head.emitted) : 0;
+        const headNeededTokens = head ? head.job.input + head.emitted - head.computed : 0;
+        const totalBlocks = blocks + (offsets?.[laneIndex] ?? 0);
+        const blockReason: MixedAdmissionBlockReason = !eligibleWaiting.length
+          ? lane.waiting.length > 0
+            ? "boundary"
+            : ""
+          : scheduledTokens >= budget
+            ? "tokens"
+            : tr.active.length >= maxSeqs
+              ? "seq"
+              : tr.evicted.length > 0
+                ? "evicted"
+                : headNeededBlocks + lane.used > totalBlocks
+                  ? "kv"
+                  : "boundary";
+        const costIdx = tr.active.length > 0 ? costCursor++ : -1;
+        if (costIdx === critical) criticalLaneIndex = laneIndex;
+        const cost = costIdx >= 0 ? costs[costIdx]! : null;
+        const pinned = srf?.getPinnedHead(lane.waiting);
+        return {
+          laneIndex,
+          active: tr.active,
+          evicted: tr.evicted,
+          preemptions: tr.preemptions,
+          waiting: eligibleWaiting.map((r) => r.id),
+          allWaitingIds: lane.waiting.map((r) => r.id),
+          ...(pinned && head === pinned ? { pinnedHeadId: pinned.id } : {}),
+          scheduledTokens,
+          tokenBudget: budget,
+          maxSeqs,
+          usedBlocks: lane.used,
+          totalBlocks,
+          headNeededBlocks,
+          headNeededTokens,
+          blockReason,
+          ms: cost ? cost.ms : 0,
+          cost,
+        };
+      });
+      options.onStepTrace({
+        stepIndex: steps,
+        startMs: now,
+        endMs: end,
+        cutoffMs: cutoff,
+        criticalLaneIndex,
+        criticalCost: costs[critical]!,
+        lanes: snapshots,
+      });
+    }
     const allMeasured = costs.every((c) => c.measured);
     if (allMeasured) measured += ms;
     busy += ms;
@@ -626,7 +974,10 @@ export function simulate<T extends StepTime>(
     });
     for (const { emit } of batches)
       for (const r of emit) {
+        const prevEmitMs = r.lastEmitMs;
         r.first ??= end;
+        r.lastEmitMs = end;
+        options.onTokenEmit?.(r.id, end, prevEmitMs);
         if (++r.emitted === r.job.output) {
           results.push({
             id: r.id,
@@ -651,25 +1002,317 @@ export function simulate<T extends StepTime>(
         return false;
       });
     now = end;
+    return results.length < jobs.length;
   }
-  const elapsedMs = now - origin;
-  const outputPerSecond = (jobs.reduce((sum, j) => sum + j.output, 0) * 1000) / elapsedMs;
+  function finish(): MixedSimulationResult {
+    const elapsedMs = now - origin;
+    const outputPerSecond = (jobs.reduce((sum, j) => sum + j.output, 0) * 1000) / elapsedMs;
+    return {
+      elapsedMs,
+      outputPerSecond,
+      outputPerCard: outputPerSecond / cards,
+      stableBlocks: { low, high: Number.isFinite(high) ? high : null },
+      steps,
+      peakQueue,
+      peakBlocks,
+      peakLaneBlocks,
+      deferredRequests: results.filter((r) => r.deferred).length,
+      preemptions: results.reduce((sum, r) => sum + r.preemptions, 0),
+      busyFraction: busy / elapsedMs,
+      measuredTimeFraction: measured / busy,
+      queueMs: describe(results.map((r) => r.queueMs))!,
+      ttftMs: describe(results.map((r) => r.ttftMs))!,
+      tpotMs: describe(results.flatMap((r) => (r.tpotMs === null ? [] : [r.tpotMs]))),
+      requests: results.sort((a, b) => a.id - b.id),
+    };
+  }
   return {
-    elapsedMs,
-    outputPerSecond,
-    outputPerCard: outputPerSecond / cards,
-    stableBlocks: { low, high: Number.isFinite(high) ? high : null },
-    steps,
-    peakQueue,
-    peakBlocks,
-    peakLaneBlocks,
-    deferredRequests: results.filter((r) => r.deferred).length,
-    preemptions: results.reduce((sum, r) => sum + r.preemptions, 0),
-    busyFraction: busy / elapsedMs,
-    measuredTimeFraction: measured / busy,
-    queueMs: describe(results.map((r) => r.queueMs))!,
-    ttftMs: describe(results.map((r) => r.ttftMs))!,
-    tpotMs: describe(results.flatMap((r) => (r.tpotMs === null ? [] : [r.tpotMs]))),
-    requests: results.sort((a, b) => a.id - b.id),
+    totalJobs: jobs.length,
+    isDone: () => results.length >= jobs.length,
+    stepCount: () => steps,
+    nowMs: () => now,
+    stepOnce,
+    finish,
+  };
+}
+
+export function simulate<T extends StepTime>(
+  limits: Limits,
+  jobs: readonly Job[],
+  clock: Clock<T>,
+  options: MixedSimulateOptions<T> = {},
+): MixedSimulationResult {
+  const stepper = createMixedInstanceStepper(limits, jobs, clock, options);
+  while (!stepper.isDone()) stepper.stepOnce();
+  return stepper.finish();
+}
+
+export interface MixedInstanceCoreOptions<T extends StepTime = StepTime> {
+  readonly prequeue?: boolean;
+  readonly reserveFullInput?: boolean;
+  readonly shortRequestFirst?: ShortRequestFirstPolicy;
+  readonly onStepTrace?: (frame: MixedStepTraceFrame<T>) => void;
+  readonly onRequestEnqueued?: (event: MixedEnqueueEvent) => void;
+  readonly onTokenEmit?: (reqId: number, emitMs: number, prevEmitMs: number | null) => void;
+  readonly onCriticalCost?: (cost: T, batch: Batch) => void;
+}
+
+export interface MixedInstanceCore {
+  readonly laneCount: number;
+  enqueue(job: Job, id: number, enqueueMs: number): void;
+  hasWork(): boolean;
+  isBusy(): boolean;
+  nextStepEndMs(): number;
+  usedBlocks(): number;
+  waitingCount(): number;
+  peakBlocks(): number;
+  peakLaneBlocks(): number;
+  busyMs(): number;
+  measuredMs(): number;
+  stepCount(): number;
+  startStep(now: number, fits: (required: number) => boolean): boolean;
+  completeStep(now: number, onRequestCompleted: (res: MixedRequestResult) => void): number;
+}
+
+/**
+ * Resumable per-instance mixed scheduler core sharing exact `select`, SRF, prequeue,
+ * `reserveFullInput`, and DP synchronization semantics with `events.simulate`.
+ * Consumed by `mixedFleetStepper.ts` to advance multiple mixed replicas on a single clock.
+ */
+export function createMixedInstanceCore<T extends StepTime>(
+  limits: Limits,
+  clock: Clock<T>,
+  laneCount: number,
+  options: MixedInstanceCoreOptions<T> = {},
+): MixedInstanceCore {
+  const srf = createSrfController(options.shortRequestFirst);
+  const { budget, maxSeqs, blocks } = limits;
+  const offsets = limits.blockOffsets;
+  const lanes: Lane[] = Array.from({ length: Math.max(1, laneCount) }, () => ({
+    running: [],
+    waiting: [],
+    used: 0,
+  }));
+
+  let submittedAt = -Infinity;
+  let busyMsTotal = 0;
+  let measuredMsTotal = 0;
+  let steps = 0;
+  let peakBlocksTotal = 0;
+  let peakLaneBlocksMax = 0;
+  let inFlight: {
+    readonly endMs: number;
+    readonly batches: { readonly batch: Batch; readonly emit: State[] }[];
+  } | null = null;
+
+  function enqueue(job: Job, id: number, enqueueMs: number): void {
+    let chosenIdx = 0;
+    for (let li = 1; li < lanes.length; li++) {
+      const cur = lanes[li]!;
+      const best = lanes[chosenIdx]!;
+      if (cur.running.length + cur.waiting.length < best.running.length + best.waiting.length) {
+        chosenIdx = li;
+      }
+    }
+    const lane = lanes[chosenIdx]!;
+    lane.waiting.push({
+      id,
+      job,
+      arrival: enqueueMs,
+      emitted: 0,
+      computed: job.cachedTokens ?? 0,
+      allocated: 0,
+      first: null,
+      lastEmitMs: null,
+      start: null,
+      deferred: false,
+      preemptions: 0,
+    });
+    options.onRequestEnqueued?.({
+      reqId: id,
+      laneIndex: chosenIdx,
+      arrivalMs: job.arrivalMs,
+      enqueueMs,
+    });
+  }
+
+  function hasWork(): boolean {
+    for (const l of lanes) {
+      if (l.running.length > 0 || l.waiting.length > 0) return true;
+    }
+    return false;
+  }
+
+  function startStep(now: number, fits: (required: number) => boolean): boolean {
+    if (inFlight !== null || !hasWork()) return false;
+    const ahead =
+      options.prequeue &&
+      submittedAt !== -Infinity &&
+      lanes.some((l) => l.running.length || (l.waiting[0]?.arrival ?? Infinity) <= submittedAt);
+    const cutoff = ahead ? submittedAt : now;
+    submittedAt = now;
+
+    const laneTraces: LaneSelectionTrace[] | undefined = options.onStepTrace
+      ? lanes.map(() => ({ active: [], evicted: [], preemptions: [] }))
+      : undefined;
+    const batches = lanes
+      .map((l, i) => {
+        const extra = offsets?.[i] ?? 0;
+        return select(
+          l,
+          limits,
+          now,
+          cutoff,
+          options.reserveFullInput !== false,
+          extra ? (need) => fits(need - extra) : fits,
+          srf,
+          laneTraces?.[i],
+        );
+      })
+      .filter(({ batch: b }) => b.chunks.length + b.contexts.length > 0);
+    if (!batches.length) return false;
+
+    const laneRows = Object.freeze(batches.map((x) => batchRows(x.batch)));
+    const groupRows = laneRows.reduce((n, x) => n + x, 0);
+    const peak = laneRows.reduce((n, x) => Math.max(n, x), 0);
+    const uniform =
+      batches.length < limits.dp ? undefined : batches.every(({ batch }) => isDecodeBatch(batch));
+    const costs = batches.map(({ batch }) =>
+      clock(batch, batches.length, groupRows, peak, uniform, limits.dp, laneRows),
+    );
+    if (costs.some((c) => !Number.isFinite(c.ms) || c.ms <= 0)) throw new Error("Invalid step time");
+
+    let critical = 0;
+    for (let i = 1; i < costs.length; i++) if (costs[i]!.ms > costs[critical]!.ms) critical = i;
+    const ms = costs[critical]!.ms;
+    options.onCriticalCost?.(costs[critical]!, batches[critical]!.batch);
+    const end = now + ms;
+    if (!Number.isFinite(end) || end <= now) throw new Error("Invalid simulation time");
+
+    if (options.onStepTrace && laneTraces) {
+      let costCursor = 0;
+      let criticalLaneIndex = 0;
+      const snapshots: MixedLaneStepSnapshot<T>[] = lanes.map((lane, laneIndex) => {
+        const tr = laneTraces[laneIndex]!;
+        const scheduledTokens = tr.active.reduce((sum, item) => sum + item.tokens, 0);
+        const eligibleWaiting = lane.waiting.filter((r) => r.arrival <= cutoff);
+        const head = eligibleWaiting[0];
+        const headNeededBlocks = head ? blocksAtLength(limits, head.job.input + head.emitted) : 0;
+        const headNeededTokens = head ? head.job.input + head.emitted - head.computed : 0;
+        const totalBlocks = blocks + (offsets?.[laneIndex] ?? 0);
+        const blockReason: MixedAdmissionBlockReason = !eligibleWaiting.length
+          ? lane.waiting.length > 0
+            ? "boundary"
+            : ""
+          : scheduledTokens >= budget
+            ? "tokens"
+            : tr.active.length >= maxSeqs
+              ? "seq"
+              : tr.evicted.length > 0
+                ? "evicted"
+                : headNeededBlocks + lane.used > totalBlocks
+                  ? "kv"
+                  : "boundary";
+        const costIdx = tr.active.length > 0 ? costCursor++ : -1;
+        if (costIdx === critical) criticalLaneIndex = laneIndex;
+        const cost = costIdx >= 0 ? costs[costIdx]! : null;
+        const pinned = srf?.getPinnedHead(lane.waiting);
+        return {
+          laneIndex,
+          active: tr.active,
+          evicted: tr.evicted,
+          preemptions: tr.preemptions,
+          waiting: eligibleWaiting.map((r) => r.id),
+          allWaitingIds: lane.waiting.map((r) => r.id),
+          ...(pinned && head === pinned ? { pinnedHeadId: pinned.id } : {}),
+          scheduledTokens,
+          tokenBudget: budget,
+          maxSeqs,
+          usedBlocks: lane.used,
+          totalBlocks,
+          headNeededBlocks,
+          headNeededTokens,
+          blockReason,
+          ms: cost ? cost.ms : 0,
+          cost,
+        };
+      });
+      options.onStepTrace({
+        stepIndex: steps,
+        startMs: now,
+        endMs: end,
+        cutoffMs: cutoff,
+        criticalLaneIndex,
+        criticalCost: costs[critical]!,
+        lanes: snapshots,
+      });
+    }
+
+    const allMeasured = costs.every((c) => c.measured);
+    if (allMeasured) measuredMsTotal += ms;
+    busyMsTotal += ms;
+    steps++;
+    const used = lanes.reduce((n, l) => n + l.used, 0);
+    peakBlocksTotal = Math.max(peakBlocksTotal, used);
+    for (const l of lanes) peakLaneBlocksMax = Math.max(peakLaneBlocksMax, l.used);
+    inFlight = { endMs: end, batches };
+    return true;
+  }
+
+  function completeStep(now: number, onRequestCompleted: (res: MixedRequestResult) => void): number {
+    if (!inFlight || inFlight.endMs !== now) return 0;
+    const { batches } = inFlight;
+    inFlight = null;
+    let completed = 0;
+    for (const { emit } of batches) {
+      for (const r of emit) {
+        const prevEmitMs = r.lastEmitMs;
+        r.first ??= now;
+        r.lastEmitMs = now;
+        options.onTokenEmit?.(r.id, now, prevEmitMs);
+        if (++r.emitted === r.job.output) {
+          completed++;
+          onRequestCompleted({
+            id: r.id,
+            ...jobShape(r.job),
+            clientWaitMs: r.arrival - r.job.arrivalMs,
+            arrivalMs: r.arrival,
+            startMs: r.start!,
+            firstMs: r.first,
+            endMs: now,
+            queueMs: r.start! - r.arrival,
+            ttftMs: r.first - r.arrival,
+            tpotMs: r.emitted === 1 ? null : (now - r.first) / (r.emitted - 1),
+            deferred: r.deferred,
+            preemptions: r.preemptions,
+          });
+        }
+      }
+    }
+    for (const lane of lanes) {
+      lane.running = lane.running.filter((r) => {
+        if (r.emitted < r.job.output) return true;
+        lane.used -= r.allocated;
+        return false;
+      });
+    }
+    return completed;
+  }
+
+  return {
+    laneCount: lanes.length,
+    enqueue,
+    hasWork,
+    isBusy: () => inFlight !== null,
+    nextStepEndMs: () => inFlight?.endMs ?? Infinity,
+    usedBlocks: () => lanes.reduce((n, l) => n + l.used, 0),
+    waitingCount: () => lanes.reduce((n, l) => n + l.waiting.length, 0),
+    peakBlocks: () => peakBlocksTotal,
+    peakLaneBlocks: () => peakLaneBlocksMax,
+    busyMs: () => busyMsTotal,
+    measuredMs: () => measuredMsTotal,
+    stepCount: () => steps,
+    startStep,
+    completeStep,
   };
 }

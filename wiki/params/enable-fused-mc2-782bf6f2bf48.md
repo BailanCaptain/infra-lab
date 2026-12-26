@@ -73,7 +73,7 @@ rawSources:
 - **Atlas A3 / A5 大 EP 低延迟 Decode（无 LoRA、无 `hierarchy`）**：评估 `1`（A3 W8A8 且 `ep <= 32`）或 `2`（A3 / A5 `MegaMoe`）；A5 带共享专家模型在 `v0.34.0+` 可评估 `3`。
 - **开启 MoE LoRA、使用 `mc2_comm_alg: "hierarchy"`，或依赖多流共享专家重叠**：保持 `enable_fused_mc2: 0`。
 
-想逐档对比 `enable_fused_mc2` 与 `multistream_overlap_shared_expert`、`HCCL_BUFFSIZE`、`weight_nz_mode` 的互斥与依赖，可以[在调优旋钮雷达中试配本参数与互斥组合 →](#/tools?tab=knobs&fromPage=enable-fused-mc2-782bf6f2bf48&q=enable_fused_mc2&sel=%7B%22cfg_enable_fused_mc2%22%3A0%7D)。链接从 `0` 档起步；在卡片上切到 `1`、`2` 或 `3` 即可逐项检查互斥与依赖。
+想逐档对比 `enable_fused_mc2` 与 `multistream_overlap_shared_expert`、`HCCL_BUFFSIZE`、`weight_nz_mode` 的互斥与依赖，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-fused-mc2-782bf6f2bf48)，并结合[昇腾附加配置体系](../concepts/ascend-config-system.md)核对各档位约束。
 
 ## 对照源码
 

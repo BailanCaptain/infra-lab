@@ -289,7 +289,7 @@ python3 examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py \
 | **D 端抢占与 P 端押块超时** | V1 抢占不自动重拉旧 P 块；D 失联时 P 源块押至 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT`（默认 `480 s`）且不可被 P 抢占 | 长解码高并发需配 [RecomputeScheduler](recompute-scheduler.md) 或评估 D2RH / `v0.34.0+` V2 心跳租约 |
 | **NIXL 跨轮复用与 Mooncake 混用** | NIXL 动态租约（`30s/5s/20s`）与双向设备复用为上游 CUDA 路径，且路由层须保证下轮前缀一致 | 勿将 NIXL 参数或 480 s D 留块 TTL 直接套用到昇腾 Mooncake V1 |
 
-想无卡实战演练 P/D 分离的跨实例参数纠错，可前往 [故障实战闯关 · CASE-06（Mooncake P/D TP/角色与 C8 失配）](#/tools?tab=wargame&case=pd-mooncake-kv-mismatch&fromPage=pd-disaggregation) 或 [CASE-08（双机 Atlas A3 MC2 窗口与通信错绑）](#/tools?tab=wargame&case=a3-pd-mc2-buffsize-ifname-trap&fromPage=pd-disaggregation)。
+上线 P/D 分离前，可用 [推理工作台](#/tools?stage=deploy&topology=pd) 试算 Prefill 与 Decode 两端池配比、TP/DP/EP 并行切分与显存预算，并核对启动命令中的角色与 C8 约束；若运行期遭遇传输链路报错或超时，继续对照 [推理排障总纲](inference-troubleshooting.md) 排查。
 
 ## 对照源码
 

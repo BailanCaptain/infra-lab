@@ -403,10 +403,10 @@ describe("chat-controller P2 稳定性加固与静态离线优雅降级", () => 
     });
 
     const attachment = {
-      title: "排障快照",
+      title: "体检快照",
       summary: "命中 1 条规则",
-      sanitizedBlock: "ERROR EI0006",
-      analysis: { kind: "troubleshoot" as const, rawInput: "ERROR EI0006" },
+      sanitizedBlock: "vllm serve Qwen/Qwen3-8B",
+      analysis: { kind: "doctor" as const, command: "vllm serve Qwen/Qwen3-8B" },
     };
     controller.setInput("我尚未发出的重要草稿");
     controller.setPendingAttachment(attachment);
@@ -812,10 +812,10 @@ describe("chat-controller P2 稳定性加固与静态离线优雅降级", () => 
     setBackendAvailability("online");
 
     const attachmentD1 = {
-      title: "排障快照 D1",
-      summary: "EI0006 诊断",
-      sanitizedBlock: "HCCL timeout",
-      analysis: { kind: "troubleshoot" as const, rawInput: "HCCL timeout" },
+      title: "体检快照 D1",
+      summary: "启动参数诊断",
+      sanitizedBlock: "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2",
+      analysis: { kind: "doctor" as const, command: "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2" },
     };
 
     // 1. P2-9: 200 text/event-stream returns empty EOF (0 SSE frames) -> draft & structured attachment restored!
@@ -945,10 +945,10 @@ describe("chat-controller P2 稳定性加固与静态离线优雅降级", () => 
       analysis: { kind: "deploy" as const, model: "qwen3-8b", cardId: "a2-64g" as const, tpSize: 2 },
     };
     const d2 = {
-      title: "排障快照 D2",
-      summary: "EI0006",
-      sanitizedBlock: "ERROR EI0006",
-      analysis: { kind: "troubleshoot" as const, rawInput: "ERROR EI0006" },
+      title: "体检快照 D2",
+      summary: "参数校验",
+      sanitizedBlock: "vllm serve Qwen/Qwen3-8B",
+      analysis: { kind: "doctor" as const, command: "vllm serve Qwen/Qwen3-8B" },
     };
 
     let mode: "upstream-abort" | "indent-merge" | "d2-collision" | "live-ok" = "upstream-abort";
@@ -1094,10 +1094,10 @@ describe("chat-controller P2 稳定性加固与静态离线优雅降级", () => 
       },
     };
     const d2 = {
-      title: "D2 排障摘要",
-      summary: "HCCL timeout",
-      sanitizedBlock: "ERROR EI0006",
-      analysis: { kind: "troubleshoot" as const, rawInput: "ERROR EI0006" },
+      title: "D2 体检摘要",
+      summary: "启动参数体检",
+      sanitizedBlock: "vllm serve Qwen/Qwen3-8B",
+      analysis: { kind: "doctor" as const, command: "vllm serve Qwen/Qwen3-8B" },
     };
 
     // 1. P2-5: Fail A + D1 while D2 occupies pendingAttachment, flush to storage, reload a brand-new controller from storage, verify retryFailedMessage still sends full D1.analysis!
@@ -1246,14 +1246,29 @@ describe("chat-controller P2 稳定性加固与静态离线优雅降级", () => 
             status: "failed",
             retryAttachment: { broken: 123 },
           },
+          {
+            key: "m3-a",
+            role: "agent",
+            text: "旧版排障历史会话安全降级保留正文",
+            status: "failed",
+            retryAttachment: {
+              title: "旧版排障快照",
+              summary: "EI0006",
+              sanitizedBlock: "ERROR EI0006",
+              analysis: { kind: "troubleshoot", rawInput: "ERROR EI0006" },
+            },
+          },
         ],
       }),
     );
     const parsedHistory = readChatHistory(storage);
-    expect(parsedHistory.msgs).toHaveLength(3);
+    expect(parsedHistory.msgs).toHaveLength(4);
     expect(parsedHistory.msgs[1]?.retryAttachment?.title).toBe("算账超范围参数");
     expect(parsedHistory.msgs[2]?.text).toBe("损坏附件消息仍保留正文");
     expect(parsedHistory.msgs[2]?.retryAttachment).toBeUndefined();
+    expect(parsedHistory.msgs[3]?.text).toBe("旧版排障历史会话安全降级保留正文");
+    expect(parsedHistory.msgs[3]?.retryAttachment?.title).toBe("旧版排障快照");
+    expect(parsedHistory.msgs[3]?.retryAttachment?.analysis).toBeUndefined();
 
     // 2. R6-5b: Reload controller -> click `retryFailedMessage` while STILL offline (throws TypeError) -> reload AGAIN -> retryAttachment + analysis MUST survive in storage!
     const retryStore = createMemoryStorage();
@@ -1589,5 +1604,28 @@ describe("chat-controller P2 稳定性加固与静态离线优雅降级", () => 
     });
     await ctlPersisted.send("测试 persisted 后空 finalText");
     expect(ctlPersisted.getState().msgs[1]).toMatchObject({ status: "complete", text: "answer" });
+  });
+
+  it("P2-03: awaiting-assessment 缺口提示显示按需补齐文案，不再提及补写队列、夜间任务或复测计划", async () => {
+    const gapFetch: typeof fetch = async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(sseChunk("text", { text: "当前知识库未收录该配置项。" }));
+            c.enqueue(sseChunk("gap", { state: "awaiting-assessment", count: 3, threshold: 3 }));
+            c.enqueue(sseChunk("done", { sessionId: "sid-gap-on-demand" }));
+            c.close();
+          },
+        }),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    const ctl = createChatController({ storage: createMemoryStorage(), fetchImpl: gapFetch });
+    await ctl.send("测试缺口达阈值提示");
+    const notice = ctl.getState().msgs[1]?.gapNotice ?? "";
+    expect(notice).toContain("缺口信号已记录（3 次），已达待核对阈值");
+    expect(notice).toContain("资料投喂（Drop）");
+    expect(notice).not.toContain("补写队列");
+    expect(notice).not.toContain("夜间任务");
+    expect(notice).not.toContain("复测计划");
   });
 });

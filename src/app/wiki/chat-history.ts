@@ -108,21 +108,7 @@ const doctorAnalysisSchema = z
   })
   .strict();
 
-const troubleshootAnalysisSchema = z
-  .object({
-    kind: z.literal("troubleshoot"),
-    rawInput: z
-      .string()
-      .max(64 * 1024)
-      .refine((s) => s.trim().length > 0 && utf8ByteLength(s) <= 64 * 1024),
-  })
-  .strict();
-
-export const chatAnalysisSchema = z.discriminatedUnion("kind", [
-  deployAnalysisSchema,
-  doctorAnalysisSchema,
-  troubleshootAnalysisSchema,
-]);
+export const chatAnalysisSchema = z.discriminatedUnion("kind", [deployAnalysisSchema, doctorAnalysisSchema]);
 
 function tolerantOptional<S extends z.ZodTypeAny>(schema: S) {
   return z

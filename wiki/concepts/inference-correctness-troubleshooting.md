@@ -73,7 +73,7 @@ contradicts: []
 updated: '2026-12-07'
 ---
 
-输出异常排查的核心，不是一看到乱码、复读或答非所问就怀疑「量化坏了」或「卡算错了」，而是沿着「文字变成词元编号 → 前向计算打出候选分 → 采样选出编号 → 编号拼回文字」的链路，一层一层把问题拦在最早出错的边界。若手头已经有报错堆栈、跨卡挂起日志或可疑启动参数，可以先到 [报错与排障工作台](#/tools?tab=troubleshoot) 查首错节点，或先用 [配置体检器](#/tools?tab=doctor) 排除跨版本参数冲突，再按本页流程做受控对照。
+输出异常排查的核心，不是一看到乱码、复读或答非所问就怀疑「量化坏了」或「卡算错了」，而是沿着「文字变成词元编号 → 前向计算打出候选分 → 采样选出编号 → 编号拼回文字」的链路，一层一层把问题拦在最早出错的边界。若手头已经有报错堆栈、跨卡挂起日志或可疑启动参数，可以先按 [推理排障总纲](inference-troubleshooting.md) 查首错节点，或先用 [推理工作台](#/tools) 排除跨版本参数冲突，再按本页流程做受控对照。
 
 ## 同一句话，模型收到的东西一样吗
 
@@ -168,7 +168,7 @@ file: inference-correctness-first-difference
 | 历史缓存复用异常 | 同输入与共同前缀，记录缓存键、命中长度和块映射；在隔离环境对比「冷启动」与「命中前缀缓存」 | 仅在命中复用路径出错 → 锁到缓存或块映射；转查 [prefix caching](prefix-caching.md) 与 [block table](block-table.md)，切勿因「显示命中」就默认内容正确 |
 | 批形状改了浮点顺序 | 锁死目标请求、前缀、采样和版本，只增减同批里的其他请求；记下真实批形状与首次分歧分数 | 差异随混批形状稳定复现 → 查 [batch invariance](batch-invariance.md) 的适用范围与覆盖缺口（它有性能开销，也不承诺覆盖所有模型算子） |
 | 静态图捕获或回放异常 | 固定触发输入，记下当前图模式、补齐档位与算子；对比该版本支持的 eager 路径 | 只在静态图回放复现、切回 eager 立刻正常 → 查 [图模式](graph-mode-layer.md) 的输入缓冲刷新、布局与同步时序，但别把「关图正常」直接当成最终根因 |
-| 多卡并行切分与归约（如 TP1 对照 TP4） | 保持同一份权重精度与单条输入，仅对比 `TP1` 单卡与 `TP4`（或不同 `EP` 专家并行切分）下的首次分歧 logits | 仅跨卡放大分歧或出现明显跳变 → 核对权重切分方向、跨卡集合通信（All-Reduce / All-Gather）与各卡同步，再结合 [报错与排障工作台](#/tools?tab=troubleshoot) 排查首错卡 |
+| 多卡并行切分与归约（如 TP1 对照 TP4） | 保持同一份权重精度与单条输入，仅对比 `TP1` 单卡与 `TP4`（或不同 `EP` 专家并行切分）下的首次分歧 logits | 仅跨卡放大分歧或出现明显跳变 → 核对权重切分方向、跨卡集合通信（All-Reduce / All-Gather）与各卡同步，再按 [推理排障总纲](inference-troubleshooting.md) 排查首错卡 |
 | 低精度量化或权重转换 | 核对量化描述文件、缩放参数、加载路径与数据布局；固定输入、前缀和并行数后与高精度参考（如 BF16）对比 | 固定样本数值与任务指标同步下滑 → 锁到量化层、分组缩放或布局转换；转查 [量化](quantization.md) 与 [量化评测](quantization-evaluation.md)，同时记下换核或换权重的差异 |
 
 所有单变量开关都会改变执行时序或内存排布，只用来缩小嫌疑圈；真正修完之后，**必须切回原目标生产配置**复测正确性、任务质量与吞吐时延。
@@ -238,7 +238,7 @@ VLLM_USE_V2_MODEL_RUNNER=1 vllm serve /models/Qwen3-8B \
 
 > 启动时会用默认值加 `runtime_config` overlay 覆写目标 JSON（默认当前工作目录 `runtime/config/runtime_config.json`，可用 `runtime_config_path` 修改；`runtime_config_hot_reload` 为启动项而非 live JSON 字段），因此务必先启动再改 live 文件。需自动转储时在对应检测器配 `on_trigger: ["report", "dump_kv"]` 并设正数 `dump.auto_max_times`（默认 `0` 关闭，冷却 `auto_cooldown_seconds` 默认 `300` 秒）；手动抓取把 live 文件里 `dump.manual_dump` 依次由 `1` 升至 `2`、`3`；敏感词元保存由 `report.save_sensitive_info` 控制（默认关闭）。完整四版演进见**上方版本切片**。
 
-需要把报错日志映射到具体组件和首错卡位置时，打开 [报错与排障工作台](#/tools?tab=troubleshoot)；不确定某条启动项在当前版本是否受支持时，先跑 [配置体检器](#/tools?tab=doctor)。
+需要把报错日志映射到具体组件和首错卡位置时，对照 [推理排障总纲](inference-troubleshooting.md) 与 [请求调用链](request-call-chain.md)；不确定某条启动项在当前版本是否受支持时，先用 [推理工作台](#/tools) 核验。
 
 ## 隔离对照、取证开关与跨版本兼容边界
 
@@ -254,7 +254,7 @@ VLLM_USE_V2_MODEL_RUNNER=1 vllm serve /models/Qwen3-8B \
 | **`v0.30.0` 设 `VLLM_BATCH_INVARIANT=1` 却静默跳过未生效** | `v0.30.0` 仅在 Triton 或自编译 AscendC 扩展可用时注册，预编译 wheel 不含 `csrc`，缺依赖仅打告警跳过 | 核对启动日志确认扩展已注册，或从匹配源码安装 AscendC 算子包（`v0.34.0+` 改走确定性等级 `3`） |
 | **默认异步 `logits_finite` 命中后直接判定是模型前向溢出** | 默认异步模式在采样后回收结果，此时 logits 可能已被语法约束掩码写入 `-inf` | 需严格区分采样前 `NaN/Inf` 与后续掩码时显式设 `item_sync: true`，且禁止拿取证模式跑性能验收 |
 | **手动转储把 `manual_dump` 一次写成 `100`，或迷信 `dump_attempted`** | `manual_dump` 是递增水位而非剩余次数，写 `100` 会连续追赶写盘；`dump_attempted` 不保证异步落盘成功 | 每次只加 `1`（`1 → 2 → 3`），核对磁盘实际产物、波次号与 `request_finished_at_dump` 标记，公开提单先脱敏 |
-| **把 `v0.32.0rc+` 的 `runtime_config` 配置直接拷给 `v0.30.0`** | `v0.30.0` 尚无 Runtime Guard 相关配置键，严格配置解析会直接启动硬拦截拒收 | 启动前用 [配置体检器](#/tools?tab=doctor) 核对版本键名；`v0.30.0` 离线对齐优先走 MSProbe |
+| **把 `v0.32.0rc+` 的 `runtime_config` 配置直接拷给 `v0.30.0`** | `v0.30.0` 尚无 Runtime Guard 相关配置键，严格配置解析会直接启动硬拦截拒收 | 启动前用 [推理工作台](#/tools) 核对版本键名；`v0.30.0` 离线对齐优先走 MSProbe |
 
 ## 对照源码
 

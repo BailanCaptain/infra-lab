@@ -80,7 +80,7 @@ export function resolveExpertExecution(
       hasGmmKernelFamilyTable: nz,
     });
   }
-  throw Error("不支持的专家权重精度字节数 " + expertBytes);
+  throw Error(`不支持的专家权重精度字节数 ${expertBytes}`);
 }
 
 function resolveKernelBasis(
@@ -158,6 +158,7 @@ type Priced = Projection & LinearPrice;
 interface Prices {
   layer: LayerSpec;
   count: number;
+  layerIndices: number[];
   projections: Priced[];
   up: LinearPrice;
   down: LinearPrice;
@@ -206,7 +207,7 @@ export function priceLayers({ spec, inputSummary: x, quantPrecisionMap: map }: S
       entry &&
       (!entry.expertLayout || !fullExpertCoverage(entry.expertLayout, f.numExperts))
     )
-      throw Error("第 " + layer.index + " 层的专家投影描述不完整");
+      throw Error(`第 ${layer.index} 层的专家投影描述不完整`);
     if (entry?.sharedExpertPrecisionCounts && Object.keys(entry.sharedExpertPrecisionCounts).length > 1)
       throw Error("尚未覆盖同层共享专家使用多种精度的执行成本");
     if (
@@ -221,6 +222,7 @@ export function priceLayers({ spec, inputSummary: x, quantPrecisionMap: map }: S
     const found = groups.get(key);
     if (found) {
       found.count++;
+      found.layerIndices.push(layer.index);
       continue;
     }
     function price(roles: readonly QuantModuleRole[], fallback: number) {
@@ -285,7 +287,16 @@ export function priceLayers({ spec, inputSummary: x, quantPrecisionMap: map }: S
         projections.push(item);
       }
     }
-    groups.set(key, { layer, count: 1, projections, expertBytes, ...(expert ? { expert } : {}), up, down });
+    groups.set(key, {
+      layer,
+      count: 1,
+      layerIndices: [layer.index],
+      projections,
+      expertBytes,
+      ...(expert ? { expert } : {}),
+      up,
+      down,
+    });
   }
   return [...groups.values()];
 }

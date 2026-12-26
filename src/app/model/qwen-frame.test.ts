@@ -1,8 +1,6 @@
 import { readFileSync } from "node:fs";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DeployCalculatorView } from "../tools/DeployCalculatorView";
+import { evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
 import { parseCalculatorQueryParams } from "../tools/workbenchHandoff";
 import {
   buildHardwareDeployHref,
@@ -481,14 +479,17 @@ describe("qwen-frame 路由与状态解析", () => {
     expect(multiNode.localActiveRanks).toBe(8);
   });
 
-  it("Track 3C (#9): 算账台 calc-open-3d-hardware 跳转、whole iframe 透传默认 level=2 与返回部署算账台往返", () => {
-    for (const mode of ["full", "quick-screen", "minimal"] as const) {
-      const html = renderToStaticMarkup(
-        createElement(DeployCalculatorView, { mode, embedded: mode !== "full" }),
-      );
-      expect(html).toContain('data-testid="calc-open-3d-hardware"');
-      expect(html).toContain("在 3D 整机中透视此方案 (TP=1) →");
-    }
+  it("Track 3C (#9): evaluateDeployPlan -> 3D 硬件透传默认 level=2 与返回推理工作台往返", () => {
+    const baselinePlan = evaluateDeployPlan({
+      model: "qwen3-8b",
+      cardId: "a2-64g",
+      tpSize: 1,
+      ppSize: 1,
+      dpSize: 1,
+      enableEp: false,
+    });
+    expect(baselinePlan.fourQuestions.q2Capacity.currentTotalCards).toBe(1);
+    expect(baselinePlan.fourQuestions.q2Capacity.oomStatus).toBe("fits");
 
     const href = buildHardwareDeployHref(
       {
@@ -590,8 +591,10 @@ describe("qwen-frame 路由与状态解析", () => {
       label: "返回第 05 章",
     });
     const back = resolveExperienceBackTarget(hwParams, null);
-    expect(back.label).toBe("返回部署算账台微调");
+    expect(back.label).toBe("返回推理工作台");
     expect(back.to.startsWith("/tools?")).toBe(true);
+    expect(back.to).not.toContain("tab=calculator");
+    expect(back.to).not.toContain("tab=doctor");
     expect(back.secondary?.to).toBe("/wiki/mla#kv-compress");
 
     const calcRoundTrip = parseCalculatorQueryParams(new URLSearchParams(back.to.slice("/tools?".length)));
@@ -667,7 +670,7 @@ describe("qwen-frame 路由与状态解析", () => {
       num_hidden_layers: 24,
     });
     const customBack = resolveExperienceBackTarget(customHwParams, null);
-    expect(customBack.label).toBe("返回部署算账台微调");
+    expect(customBack.label).toBe("返回推理工作台");
     expect(new URLSearchParams(customBack.to.slice("/tools?".length)).get("customModel")).toBe(customJson);
 
     // Missing customModel on custom-* key honestly indicates custom model cannot be auto-restored
@@ -1092,5 +1095,96 @@ describe("qwen-frame 路由与状态解析", () => {
     expect(expPageSrc).not.toMatch(/`qwen:\$\{view\.id\}:\$\{qwenStep/);
     expect(expPageSrc).toContain("experience:step-change");
     expect(expPageSrc).toContain("instance.setStep?.(qwenStep)");
+  });
+
+  it("P2-7: 携带遗留 studio=local=1 标记与有效异构 PD deploy 时不覆盖无损返回链接，保留双池参数、rank 与 fromPage", () => {
+    const asymmetricPd: HardwareDeployOverlayPayloadV2 = {
+      v: 2,
+      mode: "pd",
+      modelKey: "qwen3-30b-a3b",
+      connector: "MooncakeConnectorV1",
+      prefill: {
+        cardId: "a3-die64g",
+        tp: 4,
+        pp: 1,
+        dp: 1,
+        pcp: 1,
+        dcp: 1,
+        ep: true,
+        totalRanks: 4,
+        instanceCount: 1,
+        cardGiB: 64,
+        u: 0.9,
+        weightGiB: 15,
+        kvGiB: 36,
+        runtimeGiB: 4,
+        oomStatus: "fits",
+        maxModelLen: 8192,
+        maxNumBatchedTokens: 4096,
+        maxNumSeqs: 32,
+      },
+      decode: {
+        cardId: "a3-die64g",
+        tp: 8,
+        pp: 1,
+        dp: 1,
+        pcp: 1,
+        dcp: 1,
+        ep: true,
+        totalRanks: 8,
+        instanceCount: 2,
+        cardGiB: 64,
+        u: 0.92,
+        weightGiB: 8,
+        kvGiB: 45,
+        runtimeGiB: 4,
+        oomStatus: "fits",
+        maxModelLen: 8192,
+        maxNumBatchedTokens: 2048,
+        maxNumSeqs: 128,
+      },
+      calc: {
+        weightPrecision: "w8a8_dynamic",
+        maxModelLen: 8192,
+      },
+    };
+    const encoded = encodeHardwareDeployOverlayV2(asymmetricPd);
+    const params = new URLSearchParams({
+      deploy: encoded,
+      studio: "local=1",
+      rank: "7",
+      fromPage: "pd-disaggregation",
+      fromAnchor: "pool-sizing",
+    });
+
+    const back = resolveExperienceBackTarget(params, null);
+    expect(back.label).toBe("返回推理工作台");
+    expect(back.to).not.toBe("/tools?local=1");
+    expect(back.secondary?.to).toBe("/wiki/pd-disaggregation#pool-sizing");
+
+    const returned = new URLSearchParams(back.to.slice("/tools?".length));
+    expect(returned.get("topology")).toBe("pd");
+    expect(returned.get("preset")).toBe("qwen3-30b-a3b");
+    expect(returned.get("pCount")).toBe("1");
+    expect(returned.get("dCount")).toBe("2");
+    expect(returned.get("tp")).toBe("4");
+    expect(returned.get("d.tp")).toBe("8");
+    expect(returned.get("d.maxSeqs")).toBe("128");
+    expect(returned.get("rank")).toBe("7");
+    expect(returned.get("fromPage")).toBe("pd-disaggregation");
+    expect(returned.get("fromAnchor")).toBe("pool-sizing");
+
+    // Real non-local studio params still take precedence when present
+    const richStudioParams = new URLSearchParams({
+      deploy: encoded,
+      studio: "wb.v=25&preset=qwen3-30b-a3b&wb.side=B",
+      rank: "5",
+    });
+    const richBack = resolveExperienceBackTarget(richStudioParams, null);
+    const richQuery = new URLSearchParams(richBack.to.slice("/tools?".length));
+    expect(richQuery.get("wb.v")).toBe("25");
+    expect(richQuery.get("preset")).toBe("qwen3-30b-a3b");
+    expect(richQuery.get("wb.side")).toBe("B");
+    expect(richQuery.get("rank")).toBe("5");
   });
 });

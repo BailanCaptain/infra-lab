@@ -200,7 +200,7 @@ file: async-scheduling-fig-dbo-split
 
 ## 常用部署配方（复制即跑）
 
-异步调度由 `SchedulerConfig.async_scheduling`（默认 `None` 自动判定，命令行对应 `--async-scheduling` / `--no-async-scheduling`）控制：对非 pooling 生成模型，只要投机方法受支持（`Eagle`、`MTP`、`NgramGPU`、`draft_model`、`dspark`）、未禁用草稿批次补齐且执行器支持异步，不传参数就会自动启用；若显式传 `--async-scheduling` 却撞上不兼容选项则会直接启动报错。下面两条独立命令可直接复制运行（实际部署请替换为真实模型路径），上线前可用[配置体检器](#/tools?tab=doctor)与[旋钮雷达](#/tools?tab=radar)一键体检跨版本互斥边界。
+异步调度由 `SchedulerConfig.async_scheduling`（默认 `None` 自动判定，命令行对应 `--async-scheduling` / `--no-async-scheduling`）控制：对非 pooling 生成模型，只要投机方法受支持（`Eagle`、`MTP`、`NgramGPU`、`draft_model`、`dspark`）、未禁用草稿批次补齐且执行器支持异步，不传参数就会自动启用；若显式传 `--async-scheduling` 却撞上不兼容选项则会直接启动报错。下面两条独立命令可直接复制运行（实际部署请替换为真实模型路径），上线前可用[推理工作台](#/tools)一键校验跨版本互斥边界，或对照[昇腾附加配置体系](ascend-config-system.md)查阅完整开关约束。
 
 **配方 A：单卡 `Qwen3-8B` 默认自动异步调度（生产推荐基线）**
 
@@ -232,7 +232,7 @@ vllm serve /path/to/Qwen3-8B \
 
 ## 联动覆写与启动冲突核对
 
-上线前可用[配置体检器](#/tools?tab=doctor)与[旋钮雷达](#/tools?tab=radar)核查冲突，并对照下表确认隐式覆写与互斥项：
+上线前可用[推理工作台](#/tools)核查冲突，并对照下表与[昇腾附加配置体系](ascend-config-system.md)确认隐式覆写与互斥项：
 
 | 场景与现象分类 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |

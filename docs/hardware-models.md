@@ -54,4 +54,4 @@ node tools/hardware-glb/render_plates.mjs --preview
 - 局部验证可用 `python tools/hardware-glb/build_all.py --out-dir .tmp/hw-models atlas-800i-a3` 和 `pnpm glb:compress --dir=.tmp/hw-models`。生成器先检查所选模型，再替换目录内的同名文件。
 - `experiences/hardware/assembly-layout.js` 读取 GLB 层级、局部旋转、机柜安装位置与接口坐标。`model-catalog.js` 合并当前机型和部署容量，为侧栏、晶粒标注和数据流提供同一口径。更换设备或卡型后需检查返回时是否残留上一方案的标注。
 - 更新 Wiki 的两张剖视图时，先看 `.tmp/hardware-plates/` 预览，再运行 `node tools/hardware-glb/render_plates.mjs`，一起校对配套 SVG 的引线落点和 YAML 说明。执行 `pnpm wiki:svg-geometry hardware-plate-cutaway-specimen hardware-plate-slot-die-cutaway`。在浏览器打开 `/#/wiki/hardware-devices` 和 `/#/wiki/tensor-parallel#scene-parallel-mechanism-5`，确认图版、链接、拆出的 A2 模组和播放。
-- 在硬件页检查两种机柜、正反面、收拢与展开、分层选择和三段数据流。在工作台检查 A2 32 GB、A3 16 个设备、Duo 双芯、950DT 容量口径、多节点及 P/D 分池。回归命令为 `pnpm exec playwright test tests/hardware-loading.spec.ts tests/tools-and-3d-handoff.spec.ts tests/troubleshoot-3d.spec.ts`。
+- 在硬件页检查两种机柜、正反面、收拢与展开、分层选择和三段数据流。在工作台检查 A2 32 GB、A3 16 个设备、Duo 双芯、950DT 容量口径、多节点及 P/D 分池。回归命令为 `pnpm exec playwright test tests/hardware-loading.spec.ts tests/tools-and-3d-handoff.spec.ts`。

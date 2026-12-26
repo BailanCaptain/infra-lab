@@ -796,6 +796,12 @@ export function resolveModelFromHfConfigJson(
       error: `config.json 不是合法 JSON：${err instanceof Error ? err.message : String(err)}`,
     };
   }
+  if (!parsedObj || typeof parsedObj !== "object" || Array.isArray(parsedObj)) {
+    return {
+      ok: false,
+      error: "config.json 顶层必须为 JSON 对象（非字符串、数组或原始标量）",
+    };
+  }
   const gate = evaluateWave3ModelGate(parsedObj as Record<string, unknown>);
   if (!gate.ok) return { ok: false, error: gate.error };
   if (!gate.supportedInWave3) return { ok: false, error: gate.reason };

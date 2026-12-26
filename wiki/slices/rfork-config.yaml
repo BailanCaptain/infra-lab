@@ -36,7 +36,7 @@ matrix:
 notes: |
   ### 早期旧版边界
   - `v0.30.0` 之前的早期旧版停留在旧 6 文件架构（简化参数无 `RForkConfig` 严格校验、仅随机源端口、通过 `get_open_port()` 预选引擎端口、无租约续期且同步归还 1 次），与 `v0.30.0+` / `main` 互不兼容，切勿混池。
-  - 完整四版本总览见[总览](rfork.md#版本差异)，官方指南逐图核读见[官方文档核读](../sources/rfork-official-guide.md)。
+  - 完整四版本总览见[总览](rfork.md#版本差异)，升级分池隔离与上游官方指南边界见[版本维护](rfork-maintenance.md)。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/config.py#L11-L136"
   - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/planner_client.py#L117-L245"

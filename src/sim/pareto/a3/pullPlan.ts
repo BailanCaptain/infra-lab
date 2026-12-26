@@ -1,8 +1,8 @@
 import { type PdDeployPlanReport, pdClusterTotals } from "../../modelspec/pdDeployCalculator";
 import { pullBoundary } from "../../modelspec/pdPayload";
-import { type Job, limitsFromPlan } from "./events";
+import { type Clock, type Job, limitsFromPlan, type ShortRequestFirstPolicy } from "./events";
 import { operatorClock, pricingAssumptions } from "./operatorClock";
-import { simulatePull } from "./pdEvents";
+import { type PdGatewayConfig, type PdPoolStepCost, type PdTraceObserver, simulatePull } from "./pdEvents";
 import { latencyWindow } from "./serviceWindow";
 import { checkTransferSettings, priceTransfers, type TransferSettings } from "./transferProfile";
 
@@ -12,6 +12,19 @@ export interface PullScenario extends TransferSettings {
   clientConcurrency: number;
   nodeBudget?: number;
   sweep?: boolean;
+  /** Optional explicit clock override (e.g. step-time memoization cache) for P pool. */
+  prefillClock?: Clock<PdPoolStepCost>;
+  /** Optional explicit clock override (e.g. step-time memoization cache) for D pool. */
+  decodeClock?: Clock<PdPoolStepCost>;
+  /** Optional conditional evidence pass-through for tight-budget simulation. */
+  evidence?: readonly number[] | "conditional";
+}
+
+export interface PullRunTraceOptions {
+  readonly observer?: PdTraceObserver;
+  readonly shortRequestFirst?: ShortRequestFirstPolicy;
+  /** Opt-in V23 pluggable gateway; omitted keeps the legacy greedy regression baseline. */
+  readonly pdGateway?: PdGatewayConfig;
 }
 
 /** Share validated handoffs and operator clocks across all layouts. */
@@ -40,8 +53,14 @@ export function preparePullPlan(pd: PdDeployPlanReport, jobs: readonly Job[], s:
   const { prefillPlan: p, decodePlan: d, clusterTotals: t } = pd;
   if (t.totalNodes !== t.prefillInstances * p.placement.nodes + t.decodeInstances * d.placement.nodes)
     throw Error("回放假设实例独占主机");
-  const prefill = { limits: limitsFromPlan(p), clock: operatorClock(p) };
-  const decode = { limits: limitsFromPlan(d), clock: operatorClock(d) };
+  const prefill = {
+    limits: limitsFromPlan(p, s.evidence),
+    clock: s.prefillClock ?? operatorClock(p),
+  };
+  const decode = {
+    limits: limitsFromPlan(d, s.evidence),
+    clock: s.decodeClock ?? operatorClock(d),
+  };
   let logical = false;
   const boundaries = new Map<number, ReturnType<typeof pullBoundary>>();
   const workload = jobs.map((job) => {
@@ -66,13 +85,21 @@ export function preparePullPlan(pd: PdDeployPlanReport, jobs: readonly Job[], s:
     payloadGiBps: base,
     curve: price?.summary ?? null,
   };
-  function run(P: number, D: number, payloadGiBps = assumptions.payloadGiBps) {
+  function run(
+    P: number,
+    D: number,
+    payloadGiBps = assumptions.payloadGiBps,
+    traceOptions?: PullRunTraceOptions,
+  ) {
     const layout = pdClusterTotals(p, d, P, D);
     const result = simulatePull(workload, {
       clientConcurrency,
       ...(price
         ? { handoffMs: (bytes: number) => price.latencies.get(bytes)! * (price.payloadGiBps / payloadGiBps) }
         : { payloadGiBps, overheadMs }),
+      ...(traceOptions?.observer ? { observer: traceOptions.observer } : {}),
+      ...(traceOptions?.shortRequestFirst ? { shortRequestFirst: traceOptions.shortRequestFirst } : {}),
+      ...(traceOptions?.pdGateway ? { pdGateway: traceOptions.pdGateway } : {}),
       prefill: { ...prefill, instances: P },
       decode: { ...decode, instances: D },
     });

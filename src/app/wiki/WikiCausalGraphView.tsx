@@ -55,6 +55,7 @@ import {
   isReferenceArchiveEntry,
 } from "./causalConstellationLayout";
 import { computeSpine40Progress, togglePageRead, useReadingProgress } from "./readingProgressStore";
+import { appendFromPageToExperienceRoute } from "./WikiLink";
 
 export type GraphFilterMode = "all" | "spine-40" | "params";
 
@@ -145,57 +146,57 @@ const PARAM_HUB_META: Readonly<Record<string, ParamQuickMeta>> = {
     flag: "--gpu-memory-utilization",
     tag: "显存总闸门",
     trap: "910B3 上盲调至 0.95+ 极易在 ACLGraph 录图期挤爆 1−u 余量触发 OOM；预留不足时也会直接卡死单条 max-model-len 准入。",
-    toolLabel: "带入部署算账台试算 →",
-    toolHref: "#/tools?tab=calculator",
+    toolLabel: "带入推理工作台试算 →",
+    toolHref: "#/tools",
   },
   "core-cli-params": {
     flag: "--max-num-batched-tokens / --max-model-len",
     tag: "批预算与并发",
     trap: "昇腾 v0.30.0 未显式传 --max-num-batched-tokens 时按 6 分支规则自动回落（并非固定 2048），照搬 GPU 脚本易致 TTFT/ITL 失衡。",
-    toolLabel: "去配置体检台排雷 →",
-    toolHref: "#/tools?tab=doctor",
+    toolLabel: "带入推理工作台校验 →",
+    toolHref: "#/tools?stage=deploy",
   },
   "acl-graph": {
     flag: "ACLGraph / cudagraph_mode",
     tag: "Host 下发加速",
     trap: "若残留旧版 --enforce-eager 会彻底关闭静态图重放导致 Decode 吞吐腰斩；动态算子会触发 PIECEWISE 断图。",
-    toolLabel: "去配置体检台排雷 →",
-    toolHref: "#/tools?tab=doctor",
+    toolLabel: "带入推理工作台校验 →",
+    toolHref: "#/tools?stage=deploy",
   },
   "hccl-buffer": {
     flag: "HCCL_BUFFSIZE / hccl_buffer",
     tag: "通信区显存",
     trap: "多卡日志刷屏 EI0006 通信超时往往是次生假象——真正首错常是某张 Rank 先因通信区或录图余量超支 OOM 退出。",
-    toolLabel: "去在线排障台定位首错 →",
-    toolHref: "#/tools?tab=troubleshoot",
+    toolLabel: "查看推理排障总纲 →",
+    toolHref: "#/wiki/inference-troubleshooting",
   },
   "ascend-config-system": {
     flag: "--additional-config",
     tag: "三层覆盖规则",
     trap: "命令行参数、--additional-config JSON 与环境变量存在覆盖优先级差异；升级 v0.30.0 时残留已删旧键会直接启动硬报错。",
-    toolLabel: "用版本升级雷达扫描 →",
-    toolHref: "#/tools?tab=doctor&fromVer=v0.23.0&ver=v0.30.0",
+    toolLabel: "带入推理工作台核验 →",
+    toolHref: "#/tools?stage=deploy",
   },
   "npugraph-ex": {
     flag: "npugraph_ex / 编译图融合",
     tag: "图内算子融合",
     trap: "融合规则受 dtype 与形状约束；在 310P 等不支持 npugraph_ex 的卡型上强开会直接触发启动拦截。",
-    toolLabel: "去配置体检台排雷 →",
-    toolHref: "#/tools?tab=doctor",
+    toolLabel: "带入推理工作台校验 →",
+    toolHref: "#/tools?stage=deploy",
   },
   "cpu-binding": {
     flag: "CPU 绑核 / NUMA 亲和",
     tag: "Host 派发延迟",
     trap: "跨 NUMA 远端访存会拖慢 Worker 张量准备与算子下发，在小批 Decode 下直接放大卡间等待空泡。",
-    toolLabel: "去配置体检台排雷 →",
-    toolHref: "#/tools?tab=doctor",
+    toolLabel: "带入推理工作台校验 →",
+    toolHref: "#/tools?stage=deploy",
   },
   "ascend-env-and-serve": {
     flag: "ASCEND_RT_VISIBLE_DEVICES / --shm-size",
     tag: "容器起服基线",
     trap: "Atlas A3 双 Die 卡须成对映射裸片并调大 --shm-size；容器内存不足触发的 Exit 137 (-9) 常被误判为 NPU OOM。",
-    toolLabel: "去故障演练场实操 →",
-    toolHref: "#/tools?tab=wargame",
+    toolLabel: "带入推理工作台校验 →",
+    toolHref: "#/tools?stage=deploy",
   },
 };
 
@@ -224,14 +225,14 @@ function deriveParamQuickMeta(entry: RegistryEntry): ParamQuickMeta {
           ? "KV 与长序列"
           : "细粒度开关";
   const trap = isLegacy
-    ? `版本迁移风险：${entry.summary}（升级 v0.30.0 请先用迁移雷达核验）。`
+    ? `版本迁移风险：${entry.summary}（升级 v0.30.0 请先对照版本升级基线并在推理工作台核验）。`
     : `调参边界：${entry.summary}`;
   return {
     flag: cleanShortName(entry),
     tag,
     trap,
-    toolLabel: isLegacy ? "用版本升级雷达扫描 →" : "去配置体检台校验 →",
-    toolHref: isLegacy ? "#/tools?tab=doctor&fromVer=v0.23.0&ver=v0.30.0" : "#/tools?tab=doctor",
+    toolLabel: isLegacy ? "查看版本升级基线 →" : "带入推理工作台校验 →",
+    toolHref: isLegacy ? "#/wiki/v030-release-baseline" : "#/tools?stage=deploy",
   };
 }
 
@@ -1286,7 +1287,10 @@ function ParamBlastRadiusView({
                 <ArrowRight size={13} aria-hidden="true" />
               </Link>
             </div>
-            <a className="constellation-specimen-cta" href={activeMeta.toolHref}>
+            <a
+              className="constellation-specimen-cta"
+              href={appendFromPageToExperienceRoute(activeMeta.toolHref, focusPage.id)}
+            >
               <Wrench size={13} aria-hidden="true" />
               <span>{activeMeta.toolLabel}</span>
             </a>

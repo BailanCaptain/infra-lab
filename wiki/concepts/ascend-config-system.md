@@ -169,15 +169,7 @@ Pydantic 构造完成后，工厂顺序执行 `derive_and_validate` 以及前置
 
 启动命令省略 `--additional-config` 仅表示未从 CLI JSON 显式传参，仍须逐级核对默认派生、环境兜底、平台角色改写与下游消费者条件（例如共享专家数据并行会刷新序列并行 `enable_sp` 判定，PD 角色会改写重算调度）。历史 GLM 双机教程未传 JSON 时的默认派生分支与通用 CLI 参数对照见[双机关键参数各管哪一步](glm-5-3-flash-two-node.md#关键参数各管哪一步)。
 
-不确定某个开关该写进环境变量还是 `--additional-config`、或担心组合后被静默重置时，可在下方调优旋钮雷达中按目标反查并实时模拟冲突：
-
-```wiki-tool
-tool: knob-radar
-mode: minimal
-preset: preset-legacy-docs-minefield
-title: 昇腾三路配置入口与静默重置排雷雷达
-summary: 按调优目标检索环境变量与 additional_config 键，实时模拟 extra="forbid" 拒收、退役环境变量与平台静默覆写
-```
+不确定某个开关该写进环境变量还是 `--additional-config`、或担心组合后被静默重置时，可将完整启动命令带入 [推理工作台](#/tools?preset=qwen3-30b-a3b&tp=4&ep=1) 实时校验 `extra="forbid"` 拒收、退役环境变量与平台静默覆写，也可结合 [核心启动参数](core-cli-params.md) 核对优先级与排雷清单。
 
 ## 常用部署配方与排障入口
 
@@ -205,7 +197,7 @@ unset VLLM_ASCEND_ENABLE_FLASHCOMM1 && vllm serve /models/Qwen3-30B-A3B \
 
 > 上述两条配方针对 `Qwen3-30B-A3B`（仅含路由专家、无共享专家）取 `--gpu-memory-utilization 0.85` 与 `--enable-expert-parallel` 以避开默认图捕获期 `0.90` OOM 风险；若部署含共享专家的 MoE 模型（如 DeepSeek-V2/V3 系列），再按需叠加 `"multistream_overlap_shared_expert":true`。
 
-上线前可用 [配置体检器](#/tools?tab=doctor) 一键扫描 `--additional-config` 嵌套层级与版本退市键冲突；遇到「开关写了却没效果」或升级回归时，按进程保留最终配置、安装路径与实际执行路径核对（配置已开启、功能实际触发、指标改善是三次独立核对，详见[版本与配置回归](inference-troubleshooting.md#版本与配置回归同一命令不等于同一路径)）。
+上线前可用 [推理工作台](#/tools) 一键扫描 `--additional-config` 嵌套层级与版本退市键冲突；遇到「开关写了却没效果」或升级回归时，按进程保留最终配置、安装路径与实际执行路径核对（配置已开启、功能实际触发、指标改善是三次独立核对，详见[版本与配置回归](inference-troubleshooting.md#版本与配置回归同一命令不等于同一路径)）。
 
 ## 配置覆写与启动校验报错核对
 

@@ -6,8 +6,8 @@ import {
   redactSensitiveText,
   runDeployToolEvidenceWithPlan,
   runDeterministicToolEvidence,
+  sanitizeDiagnosticText,
   TOOL_EVIDENCE_LIMITS,
-  troubleshootAnalysisInputSchema,
 } from "../../server/tool-evidence";
 import { deriveParamDisplayTitle, pageDisplayTitle } from "../../src/content/wiki/param-display";
 import { buildIndex, retrieve } from "../../src/content/wiki/retrieve";
@@ -22,7 +22,7 @@ import {
 } from "../../src/sim/modelspec/deployCalculator";
 import { MODEL_PRESETS } from "../../src/sim/modelspec/presets";
 import { parseAscendStartupLog, reconcileStartupLog } from "../../src/sim/modelspec/startupLogParser";
-import { analyzeTroubleshootInput } from "../../src/sim/troubleshoot/logAnalyzer";
+import { stripTerminalControlSequences } from "../../src/sim/shared/yamlRedactor";
 import { buildRegistry } from "./build";
 import {
   composeRawMarkdownWithSlice,
@@ -249,6 +249,33 @@ const ALLOWED_PRESET_IDS = new Set<string>([
 ]);
 const ADVERTISED_PRESET_LIST = [...ALLOWED_PRESET_IDS].join("、");
 
+export const MAX_STARTUP_LOG_BYTES = 64 * 1024;
+
+export function normalizeStartupLogText(raw: string): string {
+  const stripped = stripTerminalControlSequences(raw).replace(/\r\n?/g, "\n").trim();
+  if (!stripped) {
+    throw new Error("启动日志不能为空");
+  }
+  if (
+    stripped.length > MAX_STARTUP_LOG_BYTES ||
+    Buffer.byteLength(stripped, "utf8") > MAX_STARTUP_LOG_BYTES
+  ) {
+    throw new Error(`启动日志超出 UTF-8 字节上限（最多 ${MAX_STARTUP_LOG_BYTES} 字节）`);
+  }
+  const clean = sanitizeDiagnosticText(stripped);
+  if ("blockedReasons" in clean) {
+    throw new Error(`启动日志清洗未通过（${clean.blockedReasons.join("、")}）`);
+  }
+  const finalOut = redactSensitiveText(clean.text.trim());
+  if (
+    finalOut.length > MAX_STARTUP_LOG_BYTES ||
+    Buffer.byteLength(finalOut, "utf8") > MAX_STARTUP_LOG_BYTES
+  ) {
+    throw new Error(`启动日志超出 UTF-8 字节上限（最多 ${MAX_STARTUP_LOG_BYTES} 字节）`);
+  }
+  return finalOut;
+}
+
 function resolveDeployPlan(rawArgs: Record<string, unknown>) {
   return runDeployToolEvidenceWithPlan(rawArgs);
 }
@@ -401,23 +428,6 @@ const TOOLS = [
     },
   },
   {
-    name: "ascend_diagnose_log",
-    description:
-      "确定性昇腾 / CANN / HCCL / vLLM 报错日志与 /metrics 诊断器。自动定位多卡交错日志中的首错 Rank（First-Fault Rank）、时间戳依据、故障分类与现场取证命令。",
-    inputSchema: {
-      type: "object",
-      properties: {
-        rawInput: {
-          type: "string",
-          minLength: 1,
-          maxLength: TOOL_EVIDENCE_LIMITS.maxTroubleshootChars,
-          description: "粘贴的报错日志文本或 Prometheus /metrics 输出",
-        },
-      },
-      required: ["rawInput"],
-    },
-  },
-  {
     name: "ascend_reconcile_startup_log",
     description:
       "将理论部署参数与实机 vllm-ascend 启动日志逐项对账（权重显存、非 KV 开销、可用 KV 显存、KV token 数、ACLGraph 录图显存与 1-u 余量），支持指定 targetRank。",
@@ -428,8 +438,8 @@ const TOOLS = [
         logText: {
           type: "string",
           minLength: 1,
-          maxLength: TOOL_EVIDENCE_LIMITS.maxTroubleshootChars,
-          description: "实机启动日志文本",
+          maxLength: MAX_STARTUP_LOG_BYTES,
+          description: "实机启动日志文本（UTF-8 上限 65536 字节）",
         },
         targetRank: {
           type: "string",
@@ -525,55 +535,22 @@ function runSimTool(name: string, args: Record<string, unknown>): unknown {
       unknownFlags: report.parsed.unknownFlags,
     };
   }
-  if (name === "ascend_diagnose_log") {
-    const redactedArgs =
-      typeof args.rawInput === "string" ? { ...args, rawInput: redactSensitiveText(args.rawInput) } : args;
-    const checked = troubleshootAnalysisInputSchema.parse({ kind: "troubleshoot", ...redactedArgs });
-    const evidence = runDeterministicToolEvidence(checked);
-    const sanitizedRawInput = redactSensitiveText(String(evidence.sanitizedInput.rawInput ?? ""));
-    const report = analyzeTroubleshootInput(sanitizedRawInput);
-    const safeKeyMetrics = Object.fromEntries(
-      Object.entries(evidence.keyMetrics).map(([k, v]) => [
-        k,
-        typeof v === "string" ? redactSensitiveText(v) : v,
-      ]),
-    );
-    return {
-      summary: redactSensitiveText(evidence.summary),
-      keyMetrics: safeKeyMetrics,
-      firstFaultVerdict: {
-        ...report.firstFaultVerdict,
-        rationale: redactSensitiveText(report.firstFaultVerdict.rationale),
-        primaryEvidenceLines: report.firstFaultVerdict.primaryEvidenceLines.map((line) => ({
-          ...line,
-          rawLine: redactSensitiveText(line.rawLine),
-        })),
-      },
-      findings: report.findings.map((finding) => ({
-        ...finding,
-        title: redactSensitiveText(finding.title),
-        summary: redactSensitiveText(finding.summary),
-        mechanism: redactSensitiveText(finding.mechanism),
-        experimentStep: redactSensitiveText(finding.experimentStep),
-        matchedLines: finding.matchedLines.map((line) => ({
-          ...line,
-          rawLine: redactSensitiveText(line.rawLine),
-        })),
-      })),
-      metrics: report.metrics,
-    };
-  }
   const reconcileSchema = z.object({
-    logText: z.string().trim().min(1).max(TOOL_EVIDENCE_LIMITS.maxTroubleshootChars),
+    logText: z
+      .string()
+      .refine(
+        (rawLogText) => Buffer.byteLength(rawLogText, "utf8") <= MAX_STARTUP_LOG_BYTES,
+        `启动日志超出 UTF-8 字节上限（最多 ${MAX_STARTUP_LOG_BYTES} 字节）`,
+      )
+      .transform((rawLogText) => rawLogText.trim())
+      .refine((trimmed) => trimmed.length >= 1, "启动日志不能为空"),
     targetRank: z.string().trim().min(1).max(80).optional(),
   });
   const { logText, targetRank } = reconcileSchema.parse(args);
   const { logText: _lt, targetRank: _tr, ...deployArgs } = args;
   const { plan } = resolveDeployPlan(deployArgs);
-  const safeLogInput = redactSensitiveText(logText);
+  const sanitizedLogText = normalizeStartupLogText(logText);
   const safeTargetRank = targetRank ? redactSensitiveText(targetRank) : undefined;
-  const logEvidence = runDeterministicToolEvidence({ kind: "troubleshoot", rawInput: safeLogInput });
-  const sanitizedLogText = redactSensitiveText(String(logEvidence.sanitizedInput.rawInput ?? ""));
   const parsedLog = parseAscendStartupLog(
     sanitizedLogText,
     safeTargetRank ? { targetRank: safeTargetRank } : {},
@@ -643,7 +620,7 @@ export function handleRpc(msg: RpcMessage, wikiSource: AgentWikiSource): RpcRepl
       capabilities: { tools: {} },
       serverInfo: { name: "llm-wiki", version: "2" },
       instructions:
-        "只读的 vLLM / vLLM-Ascend 双擎知识与确定性仿真服务。涉及显存算账、启动命令体检、报错首错 Rank 定位或启动日志对账时，先调 ascend_* 确定性工具拿精确数值与规则判定，再用 wiki_search / wiki_get_page / wiki_neighbors 核对源码行号与版本边界。",
+        "只读的 vLLM / vLLM-Ascend 双擎知识与确定性仿真服务（共 6 个工具：3 个知识检索 + 3 个昇腾仿真）。涉及显存算账、启动命令体检或启动日志对账时，先调 ascend_plan_deploy / ascend_lint_serve_cmd / ascend_reconcile_startup_log 拿精确数值与规则判定；涉及报错与多卡排障调查时，用 wiki_search / wiki_get_page / wiki_neighbors 检索正式知识页并核对原始日志证据、源码行号与版本边界。",
     });
   if (msg.method === "ping") return reply({});
   if (msg.method === "tools/list") return reply({ tools: TOOLS });
@@ -677,7 +654,6 @@ export function handleRpc(msg: RpcMessage, wikiSource: AgentWikiSource): RpcRepl
       if (
         name === "ascend_plan_deploy" ||
         name === "ascend_lint_serve_cmd" ||
-        name === "ascend_diagnose_log" ||
         name === "ascend_reconcile_startup_log"
       ) {
         return text(runSimTool(name, args));

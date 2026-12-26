@@ -19,10 +19,10 @@ describe("WikiSelectionToolbar & Quote-Chip Composer", () => {
     expect(isQuoteAttachment(attachment)).toBe(true);
 
     const diagnosticAttachment: PendingChatAttachment = {
-      title: "排障上下文",
-      summary: "EI0002 超时",
-      sanitizedBlock: "rank 3 OOM",
-      analysis: { kind: "troubleshoot", rawInput: "EZ9999" },
+      title: "配置体检上下文",
+      summary: "启动参数核验",
+      sanitizedBlock: "vllm serve Qwen/Qwen3-8B",
+      analysis: { kind: "doctor", command: "vllm serve Qwen/Qwen3-8B" },
     };
     expect(isQuoteAttachment(diagnosticAttachment)).toBe(false);
 

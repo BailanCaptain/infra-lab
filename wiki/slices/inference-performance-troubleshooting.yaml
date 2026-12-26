@@ -35,7 +35,7 @@ matrix:
       main: "结合 MRV2、静态核编译状态与在线服务剖析指南统一留档"
 notes: |
   ### 升级关注点
-  - 从 `v0.30.0` 升级至 `v0.32.0rc` 或 `v0.34.0+` 后，若主机空隙、图捕获行为或吞吐曲线发生变化，**先核实是否已从 MRV1 切到了 MRV2**，再用 [配置体检器](#/tools?tab=doctor) 排查退市键与运行器冲突；如使用 MS Service Profiler 自定义符号，请将 `worker.model_runner_v1` 同步更新为 `worker.v2.model_runner`。
+  - 从 `v0.30.0` 升级至 `v0.32.0rc` 或 `v0.34.0+` 后，若主机空隙、图捕获行为或吞吐曲线发生变化，**先核实是否已从 MRV1 切到了 MRV2**，再用 [推理工作台](#/tools) 排查退市键与运行器冲突；如使用 MS Service Profiler 自定义符号，请将 `worker.model_runner_v1` 同步更新为 `worker.v2.model_runner`。
   - 在 `v0.34.0+` 上沿用旧版显式 `--kv-cache-memory-bytes` 时，混合多组缓存模型会额外执行 `_scale_kv_cache_memory_for_multi_group`，单看可用字节数不能直接等同于旧版的请求并发容量。
   - 双机 16 卡（`TP8/DP2/EP16`）`GLM-5.3-Flash` 的 3,855 块预算、7 档图与场景 M 跨组拖宽实录已独立归档于 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md)。
 sources:

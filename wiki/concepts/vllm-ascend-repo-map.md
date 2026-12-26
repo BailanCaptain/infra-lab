@@ -137,7 +137,7 @@ file: vllm-ascend-repo-map-fig-v030-subsystems
 | **看到 `EngineCore.step()` 非阻塞提交，误以为整步推理异步不等待** | 只有发出 `execute_model` 调用时非阻塞（顺手算语法掩码），紧接着仍会阻塞等待本步结果 | 区分普通同步 `step()` 与异步重叠的 `step_with_batch_queue()` |
 | **对着 `platform.py` 读了半天改写逻辑，却发现启动时没生效** | `check_and_update_config` 顶部有非 NPU 设备与 `model_config is None` 两道早退守卫 | 先确认调用时机已传入有效 `model_config` 且平台已激活为 NPU |
 
-需要核对不同版本目录变迁对启动参数或配置文件的升级冲击时，可直接打开 [配置体检与升级冲击波雷达](#/tools?tab=doctor) 快速检查。
+需要核对不同版本目录变迁对启动参数或配置文件的升级冲击时，可直接打开 [推理工作台](#/tools) 快速检查。
 
 ## 对照源码
 

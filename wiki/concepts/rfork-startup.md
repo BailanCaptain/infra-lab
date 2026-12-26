@@ -158,7 +158,7 @@ file: rfork-startup-fallback
 
 ## 「没有可用 seed」有三类来源，要靠旁边的日志分开
 
-第 7 步没拿到租约时，加载器都会统一转入回退，并打印一条未命中提示（`RFork main/draft seed acquisition was unsuccessful; loading locally.`——注意这句只表示转走本地默认加载，并不承诺之后一定能成功当上源实例）。线上千万别一看到这句就断定「协调器里没源」，因为背后其实藏着**三类完全不同的真实原因**，必须结合紧邻日志区分（也可直接对照[报错与排障工作台](#/tools?tab=troubleshoot)与[配置体检器](#/tools?tab=doctor)）：
+第 7 步没拿到租约时，加载器都会统一转入回退，并打印一条未命中提示（`RFork main/draft seed acquisition was unsuccessful; loading locally.`——注意这句只表示转走本地默认加载，并不承诺之后一定能成功当上源实例）。线上千万别一看到这句就断定「协调器里没源」，因为背后其实藏着**三类完全不同的真实原因**，必须结合紧邻日志区分（也可对照[RFork 排障](rfork-troubleshooting.md)与[推理工作台](#/tools)）：
 
 | 真实来源 | 现场到底发生了什么 | 旁边日志能看到什么线索 |
 | --- | --- | --- |

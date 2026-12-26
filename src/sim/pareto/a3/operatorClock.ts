@@ -12,8 +12,11 @@ import {
   type Basis,
   type BasisTimes,
   bases,
+  type CommDomain,
+  type CommPrimitive,
   assertBillConservation as checkBillConservation,
   emptyTimes,
+  type OpPhase,
   type SemanticOp,
   type Stage,
   stages,
@@ -134,6 +137,12 @@ export interface Charge {
   version?: string;
   proxyReason?: string;
   axis?: readonly [number, number];
+  layers?: readonly number[];
+  payloadBytes?: number;
+  commDomain?: CommDomain;
+  participantRanks?: number;
+  commPrimitive?: CommPrimitive;
+  opPhase?: OpPhase;
 }
 export interface StepBill {
   graph?: GraphDispatch;
@@ -295,6 +304,8 @@ export function operatorClock(
   const shapes = new Map<string, StepBill>();
   let cacheBudget = 3_000_000;
   function ledger(base?: StepBill) {
+    let currentLayers: readonly number[] | undefined;
+    let currentPhase: OpPhase | undefined;
     const bill = base
       ? {
           ...base,
@@ -303,6 +314,19 @@ export function operatorClock(
           charges: base.charges.slice(),
         }
       : empty(assumptions);
+    function setLayers(indices: readonly number[] | undefined) {
+      currentLayers = indices && indices.length > 0 ? Object.freeze([...indices]) : undefined;
+    }
+    function setPhase(phase: OpPhase | undefined) {
+      currentPhase = phase;
+    }
+    interface CommChargeMeta {
+      readonly payloadBytes: number;
+      readonly commDomain: CommDomain;
+      readonly participantRanks: number;
+      readonly commPrimitive: CommPrimitive;
+      readonly opPhase?: OpPhase;
+    }
     function add(
       stage: Stage,
       semanticOp: SemanticOp,
@@ -315,12 +339,13 @@ export function operatorClock(
       proxy?: () => ProxyHit | undefined,
       note?: string,
       weightBytes?: number,
+      commMeta?: CommChargeMeta,
     ) {
       const direct = kernel ? lookupKernel(kernel, dims, rows) : undefined;
       const derived = !direct && useProxies ? proxy?.() : undefined;
       const hit = direct ?? derived;
       const us = count * (hit?.us ?? fallback);
-      if (!Number.isFinite(us) || us <= 0) throw Error("无效算子耗时 " + operator);
+      if (!Number.isFinite(us) || us <= 0) throw Error(`无效算子耗时 ${operator}`);
       const basis = derived
         ? "proxy"
         : hit
@@ -332,6 +357,7 @@ export function operatorClock(
       bill.basisUs[basis] += us;
       bill.ms += us / 1000;
       const source = hit ? kernelSources[hit.source]! : undefined;
+      const effectivePhase = commMeta?.opPhase ?? currentPhase;
       bill.charges.push(
         Object.freeze({
           stage,
@@ -351,10 +377,20 @@ export function operatorClock(
           ...(hit && source
             ? { version: source.version, axis: Object.freeze([hit.lower, hit.upper] as const) }
             : {}),
+          ...(currentLayers !== undefined ? { layers: currentLayers } : {}),
+          ...(commMeta !== undefined
+            ? {
+                payloadBytes: commMeta.payloadBytes,
+                commDomain: commMeta.commDomain,
+                participantRanks: commMeta.participantRanks,
+                commPrimitive: commMeta.commPrimitive,
+              }
+            : {}),
+          ...(effectivePhase !== undefined ? { opPhase: effectivePhase } : {}),
         }),
       );
     }
-    return { bill, add };
+    return { bill, add, setLayers, setPhase };
   }
 
   function fixed(
@@ -371,7 +407,7 @@ export function operatorClock(
     );
     const saved = cache.get(key);
     if (saved) return saved;
-    const { bill, add } = ledger();
+    const { bill, add, setLayers, setPhase } = ledger();
     function linear(
       stage: Stage,
       semanticOp: SemanticOp,
@@ -433,17 +469,45 @@ export function operatorClock(
     function transport(kind: Collective, ranks: number, size: number) {
       const endpoint = Math.min(2 ** 29, Math.max(128, size));
       const t = lookupKernel(kind, [ranks], endpoint);
-      if (!t) throw Error("缺少 HCCL 档位 " + kind + " " + ranks);
+      if (!t) throw Error(`缺少 HCCL 档位 ${kind} ${ranks}`);
       return t.us * Math.max(1, size / endpoint);
     }
-    function collective(kind: Collective, ranks: number, size: number, count: number, payload?: string) {
+    function collective(
+      kind: Collective,
+      ranks: number,
+      size: number,
+      count: number,
+      domain: CommDomain,
+      commPhase: OpPhase,
+      payload?: string,
+    ) {
       if (ranks <= 1) return;
       // msmodeling's comm_bench measures one input shard for AllGather,
       // one output shard for ReduceScatter and per-rank total for AllToAllV.
       const label = `hcom_${kind}_`;
       const semantic = collectiveOp[kind];
+      const commMeta = {
+        payloadBytes: size,
+        commDomain: domain,
+        participantRanks: ranks,
+        commPrimitive: kind,
+        opPhase: commPhase,
+      } as const;
       if (!payload) {
-        add("communication", semantic, label, size, [ranks], count, transport(kind, ranks, size), kind);
+        add(
+          "communication",
+          semantic,
+          label,
+          size,
+          [ranks],
+          count,
+          transport(kind, ranks, size),
+          kind,
+          undefined,
+          undefined,
+          undefined,
+          commMeta,
+        );
         return;
       }
       // HCCL microbench rows are BF16. At equal bytes a different wire
@@ -467,6 +531,8 @@ export function operatorClock(
           return hit && { ...hit, reason: `${payload}，采用等字节 BF16 通信表。` };
         },
         `${payload}，按 BF16 通信两端点估计启动与传输耗时。`,
+        undefined,
+        commMeta,
       );
     }
     // In the Qwen3.5 SP path the same sharded hidden state survives
@@ -477,9 +543,9 @@ export function operatorClock(
     const executedShardBytes = 2 * executedShards * h;
     const scheduledShards = Math.ceil(scheduledRows / tp);
     const scheduledLaneRows = flashComm1 ? scheduledShards : scheduledRows;
-    function tpOut(count: number) {
-      if (flashComm1) collective("reduceScatter", tp, executedShardBytes, count);
-      else collective("allReduce", tp, 2 * executedRows * h, count);
+    function tpOut(count: number, commPhase: OpPhase) {
+      if (flashComm1) collective("reduceScatter", tp, executedShardBytes, count, "tp", commPhase);
+      else collective("allReduce", tp, 2 * executedRows * h, count, "tp", commPhase);
     }
     function route(
       r: number,
@@ -522,12 +588,14 @@ export function operatorClock(
       if (!x.enableEp || ep <= 1) {
         // No sequence parallelism. Experts sharded across TP*DP still
         // process the concatenated DP tokens. Only DP gathers the inputs.
-        collective("allGather", dp, 2 * scheduledPeak * r, count);
+        collective("allGather", dp, 2 * scheduledPeak * r, count, "dp", "moe_dispatch");
         collective(
           "allGather",
           dp,
           (fp32Router ? 4 : 2) * scheduledPeak * e,
           count,
+          "dp",
+          "moe_dispatch",
           fp32Router ? "FP32 路由得分" : undefined,
         );
         // TokenDispatcherWithAllGather keeps every destination on each TP
@@ -543,8 +611,8 @@ export function operatorClock(
           memory(2 * topRows * r + routed * ((quant ? 1 : 2) * r + 8 + (quant ? 4 : 0)) + 4 * slots),
         );
         combine(topRows);
-        collective("reduceScatter", dp, 2 * scheduledPeak * r, count);
-        collective("allReduce", tp, 2 * scheduledRows * r, count);
+        collective("reduceScatter", dp, 2 * scheduledPeak * r, count, "dp", "moe_combine");
+        collective("allReduce", tp, 2 * scheduledRows * r, count, "tp", "ffn_out");
         return;
       }
       if (mc2) {
@@ -554,12 +622,14 @@ export function operatorClock(
         for (const dir of ["dispatch", "combine"] as const) {
           const bytes = dir === "dispatch" ? send : receive;
           const message = transport("alltoallv", ep, bytes);
+          const primitive = dir === "dispatch" ? "mc2_dispatch" : "mc2_combine";
+          const phase: OpPhase = dir === "dispatch" ? "moe_dispatch" : "moe_combine";
           // The surrogate includes the transport. Never double-bill it
           // as a second HCCL collective.
           dispatch(
             "communication",
-            dir === "dispatch" ? "mc2_dispatch" : "mc2_combine",
-            "MC2 " + dir,
+            primitive,
+            `MC2 ${dir}`,
             mc2Local,
             [ep, r, k],
             count,
@@ -574,12 +644,21 @@ export function operatorClock(
                     transport("alltoallv", ep, 8 * 6144 * (dir === "dispatch" ? 1 : 2)),
                   )
               : undefined,
+            undefined,
+            undefined,
+            {
+              payloadBytes: bytes,
+              commDomain: "ep",
+              participantRanks: ep,
+              commPrimitive: primitive,
+              opPhase: phase,
+            },
           );
         }
       } else {
         const xfer = allToAllTransferVolume(localShard, routed, r, k, quant);
         const { localFanout } = xfer;
-        collective("allGather", ep, 4 * slots * ep, count, "专家计数");
+        collective("allGather", ep, 4 * slots * ep, count, "ep", "moe_dispatch", "专家计数");
         add(
           "experts",
           "route_duplicate",
@@ -607,6 +686,8 @@ export function operatorClock(
             ep,
             s.effectiveBytes,
             count,
+            "ep",
+            "moe_dispatch",
             s.sendBytes === s.receiveBytes
               ? "量化缩放因子"
               : `量化缩放因子（发 ${s.sendBytes} B / 收 ${s.receiveBytes} B，按单 rank 收发瓶颈查表）`,
@@ -618,6 +699,8 @@ export function operatorClock(
           ep,
           d.effectiveBytes,
           count,
+          "ep",
+          "moe_dispatch",
           quant
             ? d.sendBytes === d.receiveBytes
               ? "INT8 路由向量"
@@ -657,10 +740,11 @@ export function operatorClock(
             "unpermute",
           );
         }
-        collective("alltoallv", ep, xfer.combine.effectiveBytes, count);
+        collective("alltoallv", ep, xfer.combine.effectiveBytes, count, "ep", "moe_combine");
         combine(localShard);
       }
-      if (!flashComm1) collective("allGather", tp, 2 * (mc2 ? mc2Local : localShard) * r, count);
+      if (!flashComm1)
+        collective("allGather", tp, 2 * (mc2 ? mc2Local : localShard) * r, count, "tp", "ffn_out");
     }
     function dense(width: number, count: number, up: LinearPrice, down: LinearPrice) {
       linear("ffn", "ffn_up", h, 2 * width, count, up.bytes, executedRows, up.staticQuant);
@@ -679,12 +763,14 @@ export function operatorClock(
     for (const {
       layer: { mlp: f, attention: a, residualStreams },
       count,
+      layerIndices,
       projections,
       expertBytes,
       expert,
       up,
       down,
     } of layers) {
+      setLayers(layerIndices);
       if (residualStreams && residualStreams > 1) {
         // Two mHC pairs per GLM5Next block. Post may execute in the
         // following block but the final deferred post always materializes.
@@ -724,9 +810,12 @@ export function operatorClock(
         roof(ops.RmsNorm, 4 * executedLaneRows * h),
         "RmsNorm",
       );
-      if (flashComm1) collective("allGather", tp, executedShardBytes, count);
+      if (flashComm1) collective("allGather", tp, executedShardBytes, count, "tp", "attn_in");
       for (const p of projections) {
-        const isIdx = p.roles[0] === "indexer";
+        const firstRole = p.roles[0];
+        const isIdx = firstRole === "indexer";
+        const isOutProj = firstRole === "o_proj" || firstRole === "o_a_proj" || firstRole === "o_b_proj";
+        if (isOutProj) setPhase("attn_out_proj");
         linear(
           isIdx ? "index" : "projection",
           isIdx ? "index_linear" : "attention_linear",
@@ -737,28 +826,31 @@ export function operatorClock(
           executedRows,
           p.staticQuant,
         );
+        if (isOutProj) setPhase(undefined);
       }
       if (a.kind === "dsa" && a.reusedIndexFrom === undefined) {
         const dim = a.indexHeadDim ?? 128;
         linear("index", "index_linear", h, dim + (a.indexNumHeads ?? 64), count, 2);
         if (a.indexKpool) linear("index", "index_linear", h, dim, count, 2);
       }
-      tpOut(count);
+      tpOut(count, "attn_out");
       if (f.kind === "dense") {
         dense(f.intermediate / tp, count, up, down);
-        collective("allReduce", tp, 2 * executedRows * h, count);
+        collective("allReduce", tp, 2 * executedRows * h, count, "tp", "ffn_out");
         continue;
       }
       linear("experts", "router_linear", h, f.numExperts, count, f.routerFp32 ? 4 : 2, scheduledLaneRows);
       if (f.sharedIntermediate > 0) {
-        if (flashComm1) collective("allGather", tp, executedShardBytes, count);
+        if (flashComm1) collective("allGather", tp, executedShardBytes, count, "tp", "shared_in");
+        setPhase("shared_ffn");
         dense(
           (f.numSharedExperts * f.sharedIntermediate) / (x.enableSharedExpertDp ? 1 : tp),
           count,
           up,
           down,
         );
-        if (x.enableEp && !x.enableSharedExpertDp) tpOut(count);
+        setPhase(undefined);
+        if (x.enableEp && !x.enableSharedExpertDp) tpOut(count, "shared_out");
       }
       const e = f.numExperts,
         k = f.topK,
@@ -910,7 +1002,9 @@ export function operatorClock(
         );
       }
     }
-    if (flashComm1) collective("allGather", tp, executedShardBytes, 1);
+    setLayers(undefined);
+    setPhase(undefined);
+    if (flashComm1) collective("allGather", tp, executedShardBytes, 1, "tp", "endpoint");
     const streams = spec.layers[0]?.residualStreams;
     if (streams && streams > 1) {
       // Expand once before block zero and average once after the last block.
@@ -1036,18 +1130,20 @@ export function operatorClock(
           expertRows,
           batch.logits,
           batch.contexts.join(","),
-          batch.chunks.map((c) => c.tokens + "/" + c.prefix).join(","),
+          batch.chunks.map((c) => `${c.tokens}/${c.prefix}`).join(","),
         ].join(":")
       : "";
     const cached = cacheable && shapes.get(key);
     if (cached) return ledger(cached).bill;
     const common = fixed(scheduledRows, executedRows, total, batch.logits, scheduledPeak, mc2, expertRows);
-    const { bill, add } = ledger(common);
+    const { bill, add, setLayers } = ledger(common);
     if (graph) bill.graph = graph;
     for (const {
       layer: { attention: a },
       count,
+      layerIndices,
     } of layers) {
+      setLayers(layerIndices);
       const heads = a.numHeads / tp;
       if (a.kind === "linear_kda") {
         const kh = (a.linearNumKeyHeads ?? a.numHeads) / tp;
@@ -1098,7 +1194,7 @@ export function operatorClock(
               add(
                 "state",
                 "linear_state",
-                "GDN · " + op,
+                `GDN · ${op}`,
                 n,
                 dims,
                 count,

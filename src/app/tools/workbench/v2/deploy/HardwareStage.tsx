@@ -1,0 +1,322 @@
+import { RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { capacityVolumes, GIB } from "@/sim/modelspec/workbenchCapacity";
+import {
+  type DeploymentDie,
+  type DeploymentHost,
+  type DeploymentPlanSnapshot,
+  defaultDie,
+} from "@/sim/pareto/a3/workbenchSnapshots";
+import { leaderPath, type Point } from "@/viz2d/workbench/v2/leaderLayout";
+import type { DeploymentScene } from "../scene/mountDeploymentScene";
+
+interface Props {
+  plan: DeploymentPlanSnapshot;
+  selected: DeploymentDie;
+  night: boolean;
+  onPick: (die: DeploymentDie) => void;
+}
+
+function drawLeader(canvas: HTMLCanvasElement, end: Point) {
+  const root = canvas.closest<HTMLElement>(".wb2-deploy");
+  const marker = root?.querySelector("[data-selected-shard]");
+  if (!root || !marker) return;
+  const box = root.getBoundingClientRect(),
+    shard = marker.getBoundingClientRect();
+  const start = { x: shard.right - box.left, y: shard.top + shard.height / 2 - box.top };
+  const tip = root.querySelector("[data-leader-end]");
+  const gutter =
+    (root.querySelector(".wb2-tree")?.getBoundingClientRect().right ?? shard.right) - box.left + 10;
+  const legend = root.querySelector(".wb2-die-legend")?.getBoundingClientRect();
+  let path = leaderPath(start, end, gutter);
+  if (legend) {
+    const top = legend.top - box.top;
+    const port = Math.max(legend.left - box.left + 14, Math.min(legend.right - box.left - 14, end.x));
+    // Two separate connectors terminate on the left and top borders, never in the copy.
+    const left = legend.left - box.left;
+    const entry = { x: left, y: top + Math.min(legend.height / 2, 25) };
+    const drawer = root.querySelector(".wb2-drawer")?.getBoundingClientRect();
+    const startPath = drawer
+      ? `${leaderPath(start, { x: left - 12, y: drawer.bottom - box.top + 5 }, gutter)} V${entry.y} H${left}`
+      : leaderPath(start, entry, gutter);
+    path = `${startPath} M${port} ${top} V${top - 12} H${end.x} V${end.y}`;
+  }
+  root.querySelector("[data-leader-line]")?.setAttribute("d", path);
+  tip?.setAttribute("cx", String(end.x));
+  tip?.setAttribute("cy", String(end.y));
+}
+
+function Elevation({
+  host,
+  selected,
+  onPick,
+}: Pick<Props, "selected" | "onPick"> & { host: DeploymentHost }) {
+  return (
+    <div className="wb2-elevation">
+      {host.dies.map((die) => (
+        <button
+          type="button"
+          key={die.key}
+          onClick={() => onPick(die)}
+          aria-label={`${host.label} Card ${die.cardIndex} Die ${die.dieIndex}`}
+          aria-pressed={die.key === selected.key}
+        >
+          {capacityVolumes(die.capacity).map((v) => (
+            <i
+              key={v.kind}
+              className={`wb2-${v.kind}`}
+              style={{ bottom: `${v.bottom * 100}%`, height: `${v.height * 100}%` }}
+            />
+          ))}
+          {die.capacity.physicalOverflow > 0 && (
+            <i
+              className="wb2-ghost"
+              style={{ height: `${(die.capacity.physicalOverflow / die.capacity.hbm) * 100}%` }}
+            />
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function HardwareStage({ plan, selected, onPick, night }: Props) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<DeploymentScene | null>(null);
+  const [mode, setMode] = useState<"loading" | "webgl" | "fallback">("loading");
+  const latest = useRef({ plan, night, onPick, selected });
+  useEffect(() => {
+    latest.current = { plan, night, onPick, selected };
+    scene.current?.update(plan, night);
+    scene.current?.select(selected.key);
+  }, [plan, night, onPick, selected]);
+  useEffect(() => {
+    const node = canvas.current!;
+    let stopped = false;
+    async function start() {
+      if (!window.WebGL2RenderingContext || !node.getContext("webgl2", { alpha: true, antialias: true })) {
+        setMode("fallback");
+        return;
+      }
+      const { mountDeploymentScene } = await import("../scene/mountDeploymentScene");
+      if (stopped) return;
+      const current = mountDeploymentScene(node, {
+        onPick: (die) => latest.current.onPick(die),
+        onFrame: (p) => drawLeader(node, p),
+        onContext: (ok) => setMode(ok ? "webgl" : "fallback"),
+      });
+      scene.current = current;
+      current.update(latest.current.plan, latest.current.night);
+      current.select(latest.current.selected.key);
+    }
+    void start().catch((error) => {
+      if (stopped) return;
+      console.warn("部署舞台已切换至正视图", error);
+      scene.current?.dispose();
+      scene.current = null;
+      setMode("fallback");
+    });
+    return () => {
+      stopped = true;
+      scene.current?.dispose();
+      scene.current = null;
+    };
+  }, []);
+  const pd = plan.config.topology === "pd";
+  const single = plan.hosts.length === 1;
+  const host = plan.hosts.find((h) => h.id === selected.physicalHostId)!;
+  const links = plan.links.some((l) => l.from === host.id || l.to === host.id);
+  return (
+    <div
+      className="wb2-hardware"
+      data-testid="wb2-hardware"
+      data-mode={mode}
+      data-single={single}
+      data-links={plan.links.length}
+    >
+      {plan.report.roles.map((role) => {
+        const hosts = plan.hosts.filter((h) => h.role === role);
+        const cross = plan.links.some((l) => hosts.some((h) => h.id === l.from));
+        const ep = role.enableEp ? `EP${role.plan.inputSummary.epWorldSize}` : "无 EP";
+        const cardCount = hosts.reduce((s, h) => s + new Set(h.dies.map((d) => d.cardIndex)).size, 0);
+        const title =
+          role.role === "prefill" ? "Prefill 池" : role.role === "decode" ? "Decode 池" : "混部实例";
+        const repHost = hosts[0];
+        const repDie = repHost ? defaultDie(repHost) : undefined;
+        const otherHost = plan.hosts.find((h) => h.role !== role);
+        const otherDie = otherHost ? defaultDie(otherHost) : undefined;
+        const weightPct = repDie ? Math.round((repDie.capacity.weight / repDie.capacity.hbm) * 100) : 0;
+        const kvRatio =
+          repDie && otherDie && otherDie.capacity.kv > 0 ? repDie.capacity.kv / otherDie.capacity.kv : 1;
+        const firstMoeLayer = plan.report.model.spec.layers.find((l) => l.mlp.kind === "moe");
+        const numExperts = firstMoeLayer?.mlp.kind === "moe" ? firstMoeLayer.mlp.numExperts : 0;
+        const epWorld = role.enableEp ? role.plan.inputSummary.epWorldSize : 0;
+        const expPerDie = numExperts > 0 && epWorld > 0 ? Math.round(numExperts / epWorld) : 0;
+        const instanceDies = role.nodesPerInstance * (repHost?.dies.length ?? 0);
+        const repKvGiB = repDie ? (repDie.capacity.kv / GIB).toFixed(1) : "0.0";
+        return (
+          <section key={role.role} className={`wb2-host-group is-${role.role}`} data-linked={cross}>
+            <h3>
+              {title} （{role.instanceCount} 实例 · {hosts.length} 台 {cardCount} 卡
+              {single ? ` · ${host.dies.length} Ranks` : cross ? ` · RoCE ${ep}` : ""}）
+            </h3>
+            <div
+              className="wb2-slots"
+              data-size={hosts.length}
+              style={{
+                gridTemplateColumns:
+                  "repeat(" +
+                  (hosts.length < 3 ? 1 : Math.ceil(Math.sqrt(hosts.length))) +
+                  ", minmax(0,1fr))",
+              }}
+            >
+              {hosts.map((h) => (
+                <div key={h.id} className="wb2-slot">
+                  {!single && (
+                    <button
+                      type="button"
+                      className="wb2-host-title"
+                      aria-pressed={host.id === h.id}
+                      onClick={() => onPick(defaultDie(h))}
+                    >
+                      {role.role === "prefill" ? "Prefill" : role.role === "decode" ? "Decode" : "混部"}{" "}
+                      {h.label}
+                      {role.nodesPerInstance > 1
+                        ? ` · Node ${h.nodeIndex}`
+                        : `（${new Set(h.dies.map((d) => d.cardIndex)).size}×NPU · ${h.dies.length} Die）`}
+                    </button>
+                  )}
+                  <div data-host={h.id}>
+                    {mode !== "webgl" && <Elevation host={h} selected={selected} onPick={onPick} />}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {!single && (
+              <>
+                <div className="wb2-interconnect">
+                  {cross
+                    ? `机内 HCCS + 跨机 RoCE ${ep}`
+                    : "机内 HCCS · " +
+                      (role.instanceCount > 1 ? `单机 ${instanceDies} 芯独立切分 ` : "") +
+                      "(TP" +
+                      role.tpSize +
+                      " / " +
+                      ep +
+                      ")"}
+                </div>
+                {pd && repDie && (
+                  <div className={`wb2-pool-insight is-${role.role}`}>
+                    {role.role === "prefill" ? (
+                      expPerDie > 0 ? (
+                        <>
+                          <strong>
+                            每芯装 {expPerDie} 专家 → 权重占 {weightPct}%（
+                            {weightPct >= 55 ? "黄高蓝薄" : "权重均衡"}）
+                          </strong>
+                          ，专职并行预填、算完即移交 KV
+                        </>
+                      ) : (
+                        <>
+                          <strong>
+                            权重占 {weightPct}%（可用 KV {repKvGiB} GiB）
+                          </strong>
+                          ，专职并行预填、算完即移交 KV
+                        </>
+                      )
+                    ) : cross && expPerDie > 0 && kvRatio > 1.2 ? (
+                      <>
+                        <strong>
+                          跨 {role.nodesPerInstance} 机 {instanceDies} 芯平摊 {numExperts} 专家 → 权重降至{" "}
+                          {weightPct}%（黄矮蓝高）
+                        </strong>
+                        ，腾出 <strong>{kvRatio.toFixed(1)}× KV</strong> 扛并发吐词
+                      </>
+                    ) : expPerDie > 0 ? (
+                      <>
+                        <strong>
+                          每芯装 {expPerDie} 专家 → 权重占 {weightPct}%（{role.instanceCount} 实例并行）
+                        </strong>
+                        ，可用 KV {repKvGiB} GiB 专职流式吐词
+                      </>
+                    ) : (
+                      <>
+                        <strong>
+                          权重占 {weightPct}%（{role.instanceCount} 实例并行）
+                        </strong>
+                        ，可用 KV {repKvGiB} GiB 专职流式吐词
+                      </>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        );
+      })}
+      <canvas
+        ref={canvas}
+        aria-label="物理部署三维剖面，拖动旋转，滚轮缩放，左栏按分片选择"
+        data-testid="wb2-canvas"
+      />
+      {plan.hosts.map((h) => (
+        <div className="wb2-labels" key={h.id} data-card-labels={h.id} hidden={h.id !== host.id}>
+          {[...new Set(h.dies.map((d) => d.cardIndex))].map((card) => {
+            const active = host.id === h.id && selected.cardIndex === card;
+            return (
+              <span data-card={card} key={card} data-active={active}>
+                {single || active ? `Card ${card}` : `C${card}`}
+              </span>
+            );
+          })}
+          {single &&
+            h.dies.map((d) => (
+              <span key={d.key} data-die-key={d.key}>
+                Die
+                <br />
+                {d.dieIndex}
+              </span>
+            ))}
+        </div>
+      ))}
+      {single && (
+        <div className="wb2-die-legend">
+          <strong>
+            物理卡 Card {selected.cardIndex} ·{" "}
+            {host.role.plan.card.diesPerPhysicalCard === 2 ? "双 Die" : "单 Die"} 展开
+          </strong>
+          <div>
+            {host.dies
+              .filter((d) => d.cardIndex === selected.cardIndex)
+              .map((d) => (
+                <button
+                  key={d.key}
+                  type="button"
+                  onClick={() => onPick(d)}
+                  aria-pressed={d.key === selected.key}
+                >
+                  Die {d.dieIndex} → Rank {d.rank}（TP{d.memory.tp}
+                  {d.epGroupId ? ` · EP${d.memory.ep}` : ""} · {d.memory.hbmGiB.toFixed(1)} GiB）
+                </button>
+              ))}
+          </div>
+        </div>
+      )}
+      <div className="wb2-controls">
+        {mode === "webgl" ? (
+          <button type="button" onClick={() => scene.current?.reset()}>
+            <RotateCcw size={13} /> 复位视角
+          </button>
+        ) : mode === "fallback" ? (
+          "正视图 · WebGL 不可用"
+        ) : (
+          "载入三维剖面…"
+        )}
+      </div>
+      <span className="wb2-sr" aria-live="polite">
+        {pd ? host.label : "混部"} · Rank {selected.rank}
+        {links ? " · 跨机互联" : ""}
+      </span>
+    </div>
+  );
+}

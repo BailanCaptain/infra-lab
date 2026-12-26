@@ -82,7 +82,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     });
   });
 
-  it("tools/list 给出七个只读工具，且惰性 wiki getter 在列表与仿真调用期间不被触发", () => {
+  it("tools/list 给出六个只读工具，且惰性 wiki getter 在列表与仿真调用期间不被触发", () => {
     let loaded = 0;
     const lazyWiki = () => {
       loaded += 1;
@@ -101,7 +101,6 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
       "wiki_neighbors",
       "ascend_plan_deploy",
       "ascend_lint_serve_cmd",
-      "ascend_diagnose_log",
       "ascend_reconcile_startup_log",
     ]);
     const deployProps = (tools.find((t) => t.name === "ascend_plan_deploy")?.inputSchema?.properties ??
@@ -210,28 +209,6 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     );
     expect(lintJson.keyMetrics.scope).toBe("single");
 
-    const logRes = handleRpc(
-      {
-        jsonrpc: "2.0",
-        id: 32,
-        method: "tools/call",
-        params: {
-          name: "ascend_diagnose_log",
-          arguments: {
-            rawInput: [
-              "2026-04-12 10:12:35.402 ERROR [Worker_TP0] [Rank 0] EI0006 Notify wait execute timeout",
-              "2026-04-12 10:11:05.214 ERROR [Worker_TP3] [Rank 3] RuntimeError: NPU out of memory during capture_model()",
-            ].join("\n"),
-          },
-        },
-      },
-      wiki,
-    );
-    const logJson = JSON.parse(
-      (logRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
-    );
-    expect(logJson.firstFaultVerdict.rank).toBe(3);
-
     const reconRes = handleRpc(
       {
         jsonrpc: "2.0",
@@ -268,27 +245,6 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     );
     expect(badArg?.error).toBeUndefined();
     expect(badArg?.result).toMatchObject({ isError: true });
-
-    // HTML comment / ANSI single-source sanitization consistency
-    const htmlCommentLog = handleRpc(
-      {
-        jsonrpc: "2.0",
-        id: 35,
-        method: "tools/call",
-        params: {
-          name: "ascend_diagnose_log",
-          arguments: {
-            rawInput: "INFO worker ready\n<!-- ERROR [Rank 3] RuntimeError: NPU out of memory -->",
-          },
-        },
-      },
-      wiki,
-    );
-    const htmlCommentJson = JSON.parse(
-      (htmlCommentLog?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
-    );
-    expect(htmlCommentJson.keyMetrics.firstFaultRank).toBe(htmlCommentJson.firstFaultVerdict.rank);
-    expect(htmlCommentJson.keyMetrics.findingCount).toBe(htmlCommentJson.findings.length);
 
     // Explicit targetRank absent from startup log returns isError instead of silent fallback to TP0
     const missingRankRes = handleRpc(
@@ -426,7 +382,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     });
   });
 
-  it("P1-3: ascend_diagnose_log 与 ascend_reconcile_startup_log 彻底脱敏多类凭据、PEM 与 IPv4 并保留版本号与 token 计数", async () => {
+  it("P1-3: ascend_reconcile_startup_log 彻底脱敏多类凭据、PEM 与 IPv4 并保留版本号与 token 计数", async () => {
     const { redactSensitiveText } = await import("../../server/tool-evidence");
     const pemBlock = [
       "-----BEGIN PRIVATE KEY-----",
@@ -441,38 +397,6 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(directRedacted).not.toContain("10.20.30.40");
     expect(directRedacted).toContain("v0.30.0");
     expect(directRedacted).toContain("[REDACTED]");
-
-    const logWithSecrets = [
-      "2026-11-20 10:00:01.000 [Rank 0] INFO v0.30.0 max_num_batched_tokens=2048 eos_token_id=151645",
-      '2026-11-20 10:00:02.000 [Rank 1] ERROR RuntimeError: NPU out of memory AWS_SECRET_ACCESS_KEY=AUDITMARK_AWS PRIVATE_KEY=AUDITMARK_PK HUGGINGFACE_TOKEN=AUDITMARK_HF redis://:AUDITMARK_REDIS@10.20.30.40:6379/0 {"access_token": "AUDITMARK_JSON"}',
-      "2026-11-20 10:00:03.000 [Rank 2] ERROR HCCL Error: EI0006 timeout connecting 192.168.1.99",
-    ].join("\n");
-
-    const diagRes = handleRpc(
-      {
-        jsonrpc: "2.0",
-        id: 41,
-        method: "tools/call",
-        params: { name: "ascend_diagnose_log", arguments: { rawInput: logWithSecrets } },
-      },
-      wiki,
-    );
-    const diagText =
-      (diagRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "";
-    for (const marker of [
-      "AUDITMARK_AWS",
-      "AUDITMARK_PK",
-      "AUDITMARK_HF",
-      "AUDITMARK_REDIS",
-      "AUDITMARK_JSON",
-      "10.20.30.40",
-      "192.168.1.99",
-    ]) {
-      expect(diagText).not.toContain(marker);
-    }
-    const diagJson = JSON.parse(diagText);
-    expect(diagJson.firstFaultVerdict.primaryEvidenceLines[0].rawLine).toContain("[REDACTED]");
-    expect(diagJson.findings[0].matchedLines[0].rawLine).toContain("[REDACTED]");
 
     const reconRes = handleRpc(
       {
@@ -525,26 +449,12 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(reconErrText).not.toContain("AUDITMARK_RANK");
     expect(reconErrText).toContain("[REDACTED]");
     // Verify non-secret version string v0.30.0 and token-count identifiers remain unredacted
-    const diagRawRes = handleRpc(
-      {
-        jsonrpc: "2.0",
-        id: 43,
-        method: "tools/call",
-        params: {
-          name: "ascend_diagnose_log",
-          arguments: {
-            rawInput:
-              "2026-11-20 10:00:01 [Rank 0] ERROR v0.30.0 max_num_batched_tokens=2048 eos_token_id=151645 RuntimeError: NPU out of memory",
-          },
-        },
-      },
-      wiki,
+    const keptText = redactSensitiveText(
+      "2026-11-20 10:00:01 [Rank 0] ERROR v0.30.0 max_num_batched_tokens=2048 eos_token_id=151645 RuntimeError: NPU out of memory",
     );
-    const diagRawText =
-      (diagRawRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "";
-    expect(diagRawText).toContain("v0.30.0");
-    expect(diagRawText).toContain("max_num_batched_tokens=2048");
-    expect(diagRawText).toContain("eos_token_id=151645");
+    expect(keptText).toContain("v0.30.0");
+    expect(keptText).toContain("max_num_batched_tokens=2048");
+    expect(keptText).toContain("eos_token_id=151645");
   });
 
   it("P2-7: 拒绝非整数 tpSize/limit 与越界 gpuMemoryUtilization（避免静默截断）", () => {
@@ -643,16 +553,28 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
   });
 
   it("Round-2 P1-3: 非敏感冒号前缀（memory: / env: / max_tokens:）不会吞掉后续凭据赋值", async () => {
+    const rawLine =
+      "ERROR [Rank 0] RuntimeError: NPU out of memory: AWS_SECRET_ACCESS_KEY=测试标记_MEM env: PRIVATE_KEY=测试标记_ENV max_tokens: api_key: org:测试标记_COLON=1 TOKENIZER_API_KEY=测试标记_TOKKEY --bearer 测试标记_BEARER --tokenizer /models/Qwen";
+    const redactedLine = redactSensitiveText(rawLine);
+    expect(redactedLine).not.toContain("测试标记_MEM");
+    expect(redactedLine).not.toContain("测试标记_ENV");
+    expect(redactedLine).not.toContain("测试标记_COLON");
+    expect(redactedLine).not.toContain("测试标记_TOKKEY");
+    expect(redactedLine).not.toContain("测试标记_BEARER");
+    expect(redactedLine).toContain("--tokenizer /models/Qwen");
+
     const res = handleRpc(
       {
         jsonrpc: "2.0",
         id: 71,
         method: "tools/call",
         params: {
-          name: "ascend_diagnose_log",
+          name: "ascend_reconcile_startup_log",
           arguments: {
-            rawInput:
-              "ERROR [Rank 0] RuntimeError: NPU out of memory: AWS_SECRET_ACCESS_KEY=测试标记_MEM env: PRIVATE_KEY=测试标记_ENV max_tokens: api_key: org:测试标记_COLON=1 TOKENIZER_API_KEY=测试标记_TOKKEY --bearer 测试标记_BEARER --tokenizer /models/Qwen",
+            model: "qwen3-8b",
+            cardId: "a2-64g",
+            tpSize: 1,
+            logText: ["INFO [Rank 0] Model loading took 15.29 GiB and 10.1 seconds", rawLine].join("\n"),
           },
         },
       },
@@ -664,7 +586,6 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(outText).not.toContain("测试标记_COLON");
     expect(outText).not.toContain("测试标记_TOKKEY");
     expect(outText).not.toContain("测试标记_BEARER");
-    expect(outText).toContain("--tokenizer /models/Qwen");
 
     const yamlSample = [
       '"api_key": >-',
@@ -819,7 +740,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(bareBearerMasked).toContain("MAX_MODEL_LEN=8192");
   });
 
-  it("WS6 真实 193 页仓库契约：createCachedAgentWikiLoader 惰性复用并覆盖全部 7 个工具、新晋升参数与 qwen3-32b / qwen3-235b-a22b", () => {
+  it("WS6 真实 202 页仓库契约：createCachedAgentWikiLoader 惰性复用并覆盖全部 6 个工具、新晋升参数与 qwen3-32b / qwen3-235b-a22b", () => {
     const realLoader = createCachedAgentWikiLoader(process.cwd());
     expect(realLoader()).toBe(realLoader());
 
@@ -918,18 +839,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
       ),
     ).toBe(true);
 
-    // 6. ascend_diagnose_log: multi-rank root cause vs EI0006 cascade
-    const diag = JSON.parse(
-      callTool(808, "ascend_diagnose_log", {
-        rawInput: [
-          "2026-11-25 10:01:02.100 ERROR [Rank 5] RuntimeError: NPU out of memory during capture_model()",
-          "2026-11-25 10:02:30.400 ERROR [Rank 0] EI0006 Notify wait execute timeout",
-        ].join("\n"),
-      }),
-    );
-    expect(diag.firstFaultVerdict.rank).toBe(5);
-
-    // 7. ascend_reconcile_startup_log on qwen3-32b and qwen3-235b-a22b
+    // 6. ascend_reconcile_startup_log on qwen3-32b and qwen3-235b-a22b
     const recon32 = JSON.parse(
       callTool(809, "ascend_reconcile_startup_log", {
         model: "qwen3-32b",
@@ -1096,5 +1006,186 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(hcclPlanJson.hcclTotalMaterializedMiB).toBeNull();
     expect(hcclPlanJson.hcclConfiguredTotalMiB).toBe(1250);
     expect(hcclPlanJson.hcclConditionalReuseLowerBoundMiB).toBe(450);
+  });
+
+  it("P2-01: ascend_reconcile_startup_log 清洗闭合 HTML 注释与控制字符、执行 UTF-8 字节上限并保留真实 OOM 识别", () => {
+    const parsePayload = (res: ReturnType<typeof handleRpc>) => {
+      const result = res?.result as { isError?: boolean; content?: { text: string }[] } | undefined;
+      return {
+        isError: result?.isError ?? false,
+        text: result?.content?.[0]?.text ?? "",
+      };
+    };
+
+    const baseWeightLog = "INFO [Rank 0] Model loading took 15.29 GiB and 10.1 seconds";
+
+    // ① 闭合 HTML/XML 注释中的伪造 OOM 不应产生假 oom-risk
+    const commentedRes = parsePayload(
+      handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: 1001,
+          method: "tools/call",
+          params: {
+            name: "ascend_reconcile_startup_log",
+            arguments: {
+              model: "qwen3-8b",
+              cardId: "a2-64g",
+              tpSize: 1,
+              logText: `${baseWeightLog}\n<!-- mock: NPU out of memory -->`,
+            },
+          },
+        },
+        wiki,
+      ),
+    );
+    expect(commentedRes.isError).toBe(false);
+    const commentedJson = JSON.parse(commentedRes.text) as { overallStatus: string; logErrors: string[] };
+    expect(commentedJson.overallStatus).toBe("partial");
+    expect(commentedJson.logErrors).toEqual([]);
+
+    // ② ANSI 转义、C0 控制字符与不可见 Unicode 格式字符清洗后保留 Rank 与换行，正常对账
+    const controlRes = parsePayload(
+      handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: 1002,
+          method: "tools/call",
+          params: {
+            name: "ascend_reconcile_startup_log",
+            arguments: {
+              model: "qwen3-8b",
+              cardId: "a2-64g",
+              tpSize: 1,
+              logText:
+                "\x1b[32mINFO [Rank 0] Model\u200b loading took 15.29 GiB and 10.1 seconds\x07\x1b[0m\r\nINFO [Rank 0] Available KV cache memory: 36.20 GiB\x00",
+            },
+          },
+        },
+        wiki,
+      ),
+    );
+    expect(controlRes.isError).toBe(false);
+    const controlJson = JSON.parse(controlRes.text) as {
+      overallStatus: string;
+      selectedRankLabel: string | null;
+      logErrors: string[];
+    };
+    expect(controlJson.overallStatus).not.toBe("oom-risk");
+    expect(controlJson.selectedRankLabel).toBe("Rank 0");
+    expect(controlJson.logErrors).toEqual([]);
+
+    // ③ 多字节 CJK 字符数低于 65536 但 UTF-8 字节数超过 65536 必须拒绝
+    const oversizedCjkLog = `${baseWeightLog}\n${"汉".repeat(23_000)}`;
+    expect(oversizedCjkLog.length).toBeLessThan(65_536);
+    expect(Buffer.byteLength(oversizedCjkLog, "utf8")).toBeGreaterThan(65_536);
+    const overByteRes = parsePayload(
+      handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: 1003,
+          method: "tools/call",
+          params: {
+            name: "ascend_reconcile_startup_log",
+            arguments: {
+              model: "qwen3-8b",
+              cardId: "a2-64g",
+              tpSize: 1,
+              logText: oversizedCjkLog,
+            },
+          },
+        },
+        wiki,
+      ),
+    );
+    expect(overByteRes.isError).toBe(true);
+    expect(overByteRes.text).toMatch(/UTF-8|字节|上限/);
+
+    // ③b 含尾部空白/换行的原始输入超过 65536 字节（如 65,539 字节）必须在 trim() 前拒绝
+    const prefixWithNewline = `${baseWeightLog}\n`;
+    const exactLimitPad = "a".repeat(65_536 - Buffer.byteLength(prefixWithNewline, "utf8"));
+    const oversizedWithTrailingWhitespace = `${prefixWithNewline}${exactLimitPad}\n\n\n`;
+    expect(Buffer.byteLength(oversizedWithTrailingWhitespace, "utf8")).toBe(65_539);
+    expect(Buffer.byteLength(oversizedWithTrailingWhitespace.trim(), "utf8")).toBeLessThanOrEqual(65_536);
+    const overTrailingWhitespaceRes = parsePayload(
+      handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: 10031,
+          method: "tools/call",
+          params: {
+            name: "ascend_reconcile_startup_log",
+            arguments: {
+              model: "qwen3-8b",
+              cardId: "a2-64g",
+              tpSize: 1,
+              logText: oversizedWithTrailingWhitespace,
+            },
+          },
+        },
+        wiki,
+      ),
+    );
+    expect(overTrailingWhitespaceRes.isError).toBe(true);
+    expect(overTrailingWhitespaceRes.text).toMatch(/UTF-8|字节|上限/);
+
+    // ④ 真实 OOM 日志正常识别为 oom-risk
+    const realOomRes = parsePayload(
+      handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: 1004,
+          method: "tools/call",
+          params: {
+            name: "ascend_reconcile_startup_log",
+            arguments: {
+              model: "qwen3-8b",
+              cardId: "a2-64g",
+              tpSize: 1,
+              logText: `${baseWeightLog}\nRuntimeError: NPU out of memory. Tried to allocate 1.98 GiB`,
+            },
+          },
+        },
+        wiki,
+      ),
+    );
+    expect(realOomRes.isError).toBe(false);
+    const realOomJson = JSON.parse(realOomRes.text) as { overallStatus: string; logErrors: string[] };
+    expect(realOomJson.overallStatus).toBe("oom-risk");
+    expect(realOomJson.logErrors.length).toBeGreaterThan(0);
+  });
+
+  it("P2-07: MCP tools/list 清单与 initialize.instructions 保持 6 工具一致（不含已退役 ascend_diagnose_log）", () => {
+    const listRes = handleRpc({ jsonrpc: "2.0", id: 1010, method: "tools/list" }, wiki());
+    const toolNames = ((listRes?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map(
+      (t) => t.name,
+    );
+    expect(toolNames).toHaveLength(6);
+    expect(toolNames).not.toContain("ascend_diagnose_log");
+
+    const initRes = handleRpc(
+      { jsonrpc: "2.0", id: 1011, method: "initialize", params: { protocolVersion: "2025-06-18" } },
+      wiki(),
+    );
+    const instructions = String(
+      (initRes?.result as { instructions?: string } | undefined)?.instructions ?? "",
+    );
+    for (const name of toolNames) {
+      expect(instructions).toContain(name);
+    }
+    expect(instructions).toContain("6 个工具");
+    expect(instructions).not.toContain("ascend_diagnose_log");
+    expect(instructions).not.toContain("报错首错 Rank 定位");
+
+    const retiredCall = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 1012,
+        method: "tools/call",
+        params: { name: "ascend_diagnose_log", arguments: { rawInput: "EI0002" } },
+      },
+      wiki(),
+    );
+    expect(retiredCall?.result).toMatchObject({ isError: true });
   });
 });

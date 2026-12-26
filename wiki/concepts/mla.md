@@ -254,7 +254,7 @@ vllm serve /models/DeepSeek-V3-W8A8 \
   --additional-config '{"enable_kv_nz":true,"enable_mlapo":true,"mlapo_keep_prefill_weights":true}'
 ```
 
-上线前可用 [配置体检器](#/tools?tab=doctor) 核对 `--additional-config` 与 PD/量化组合冲突，或用 [旋钮雷达](#/tools?tab=radar) 查阅 MLA 与图捕获、KV 量化的联动关系。
+上线前可用 [推理工作台](#/tools) 核对 `--additional-config` 与 PD/量化组合冲突，或对照 [昇腾附加配置体系](ascend-config-system.md) 查阅 MLA 与图捕获、KV 量化的联动关系。
 
 ## 融合算子回退与配置约束核对
 

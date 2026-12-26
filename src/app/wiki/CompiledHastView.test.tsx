@@ -92,8 +92,9 @@ describe("CompiledHastView direct HAST renderer", () => {
       "```",
       "",
       "```wiki-tool",
-      "tool: deploy-calculator",
-      "mode: minimal",
+      "tool: formula-ruler",
+      "mode: kv-token-bytes",
+      "model: qwen3-8b",
       "```",
       "",
       "```python",
@@ -162,7 +163,7 @@ describe("CompiledHastView direct HAST renderer", () => {
     expect(directHtml).toContain('class="wiki-mark-link"');
     expect(directHtml).toContain('class="wiki-mark-btn"');
     expect(directHtml).toContain('class="wiki-table-scroll"');
-    expect(directHtml).toContain('data-testid="wiki-tool-deploy-calculator"');
+    expect(directHtml).toContain('data-testid="wiki-tool-formula-ruler"');
     expect(directHtml).toContain('data-testid="wiki-source-check"');
     expect(directHtml).toContain('id="old-section-anchor"');
     expect(directHtml).toContain('id="user-content-fnref-1"');
@@ -247,7 +248,7 @@ describe("CompiledHastView direct HAST renderer", () => {
     });
   });
 
-  it("活代码块单命令门禁：普通围栏渲染复制按钮；仅唯一合法 vllm serve 围栏暴露「送去体检」，严格拒绝多命令与 <model> 占位符", async () => {
+  it("活代码块单命令门禁：普通围栏渲染复制按钮；仅唯一合法 vllm serve 围栏暴露「带入工作台」，严格拒绝多命令与 <model> 占位符", async () => {
     const singleServeCmd = [
       "# 单机四卡启动 Qwen3-30B-A3B",
       "export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3",
@@ -344,6 +345,7 @@ describe("CompiledHastView direct HAST renderer", () => {
     );
     expect(preWhitespaceHtml).toContain('data-testid="wiki-code-copy-btn"');
     expect(preWhitespaceHtml).toContain('data-testid="wiki-code-doctor-btn"');
+    expect(preWhitespaceHtml).toContain("带入工作台 →");
     expect(preWhitespaceHtml).toContain('data-testid="wiki-code-3d-btn"');
 
     // Render full markdown mixing implicit-quant single-serve, unambiguous single-serve, multi-serve, placeholder, and calc fences
@@ -493,5 +495,63 @@ describe("CompiledHastView direct HAST renderer", () => {
     expect(leadPos).toBeGreaterThan(-1);
     expect(h2SlotPos).toBeGreaterThan(leadPos);
     expect(nextH2Pos).toBeGreaterThan(h2SlotPos);
+  });
+
+  it("P2-5 & P3-5: 代码围栏带入工作台附带 handoffSeq 与脱敏 cmd，且行内 #/tools 链接自动补挂 fromPage", async () => {
+    const { sendFenceCommandToDoctor } = await import("./CompiledHastView");
+    const { decodeDoctorCommandParam, workbenchHandoffStore } = await import("../tools/workbenchHandoff");
+
+    // Clean any pre-existing payload
+    workbenchHandoffStore.consumeDoctor();
+
+    const query = await sendFenceCommandToDoctor(
+      "vllm serve Qwen/Qwen3-8B -tp 2 --api-key sk-secret-fence-123456",
+      "core-cli-params",
+    );
+    const params = new URLSearchParams(query);
+    expect(params.get("stage")).toBe("deploy");
+    expect(params.get("fromPage")).toBe("core-cli-params");
+    const seq = Number(params.get("handoffSeq"));
+    expect(Number.isSafeInteger(seq) && seq >= 1).toBe(true);
+    expect(params.get("cmd")).toBeTruthy();
+    const decodedCmd = decodeDoctorCommandParam(params.get("cmd")!);
+    expect(decodedCmd).toContain("vllm serve Qwen/Qwen3-8B -tp 2");
+    expect(decodedCmd).toContain("--api-key [REDACTED]");
+    expect(decodedCmd).not.toContain("sk-secret-fence-123456");
+
+    // Wrong seq does not consume; matching seq consumes cleanly
+    expect(workbenchHandoffStore.consumeDoctor(seq + 99)).toBeNull();
+    const consumed = workbenchHandoffStore.consumeDoctor(seq);
+    expect(consumed?.seq).toBe(seq);
+    expect(workbenchHandoffStore.consumeDoctor(seq)).toBeNull();
+
+    // Oversized command (>3800 URL chars) omits cmd but still carries handoffSeq
+    const longQuery = await sendFenceCommandToDoctor(
+      `vllm serve Qwen/Qwen3-8B ${"--env-note x ".repeat(260)}`,
+      "core-cli-params",
+    );
+    const longParams = new URLSearchParams(longQuery);
+    const longSeq = Number(longParams.get("handoffSeq"));
+    expect(longParams.get("fromPage")).toBe("core-cli-params");
+    expect(longParams.has("cmd")).toBe(false);
+    expect(workbenchHandoffStore.consumeDoctor(longSeq)?.seq).toBe(longSeq);
+
+    // P3-5: Inline Wiki markdown link to #/tools gets automatic fromPage without clobbering explicit fromPage
+    const toolsLinkMd = [
+      "打开 [默认工作台](#/tools?stage=deploy&preset=qwen3-8b) 或 [显式来源](#/tools?preset=qwen3-8b&fromPage=custom-origin)。",
+    ].join("\n");
+    const compiled = deepFreeze(compileMarkdown(toolsLinkMd) as CompiledNode);
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(CompiledHastView, {
+          root: compiled,
+          page: { ...samplePage, id: "hf-model-anatomy" },
+        }),
+      ),
+    );
+    expect(html).toContain('href="/tools?stage=deploy&amp;preset=qwen3-8b&amp;fromPage=hf-model-anatomy"');
+    expect(html).toContain('href="/tools?preset=qwen3-8b&amp;fromPage=custom-origin"');
   });
 });

@@ -4,11 +4,13 @@ title: 推理排障入口：先找到问题发生在哪一步
 type: concept
 origin: direct
 legacyAnchors:
-  现场实操双模交互式排障工作台: 现场实操：交互式排障工作台
+  现场实操双模交互式排障工作台: 多卡报错时，怎样区分首错与次生超时
+  现场实操交互式排障工作台: 多卡报错时，怎样区分首错与次生超时
+  现场首取信号先剥离次生超时再锁定首错-rank: 多卡报错时，怎样区分首错与次生超时
   放到-glm-双机哪些前提先不要改: 多机与缩卡复现：哪些前提先不要改
   生产边界与防坑速查表: 首错反查与高频误判核对
 summary: >-
-  面向昇腾推理服务的启动失败、崩溃强杀、显存溢出、多卡通信超时、输出异常与配置不生效等故障，先定界「最后正常点」并揪出首错 Rank，再借交互式排障工作台与最小取证命令分诊止损（纯性能慢单链性能排障专页）。
+  面向昇腾推理服务的启动失败、崩溃强杀、显存溢出、多卡通信超时、输出异常与配置不生效等故障，先定界「最后正常点」并按分诊路径与最小取证命令止损（仅出现性能下降时，转到性能排障专页）。
 aliases:
   - 推理故障排查
   - 推理排障
@@ -131,18 +133,13 @@ file: inference-troubleshooting-experiment
 
 真实机房里，通常靠三个主键把分散在不同进程里的记录串成一条线：用 **request ID（请求编号）** 认出同一条请求，用 **step ID（执行步号）** 认出同车计算的那一批，用 **rank（分布式卡号/进程编号）** 分清哪张计算卡在干活。默认日志未必三者齐全，缺哪项就在复现环境补哪项；进程与函数对应关系见 [请求调用链](request-call-chain.md)，现场采集动作表见 [性能贯穿样例](inference-performance-walkthrough.md#现场怎样拿到这些记录)。
 
-## 现场实操：交互式排障工作台
+## 多卡报错时，怎样区分首错与次生超时
 
-手里拿到第一份现场文本后——无论是多卡刷屏的 **`EI0002`**（昇腾多卡通信 HCCL 在算子执行期等对端通知超时）、**`EI0006`**（HCCL 建链阶段 Socket 超时，对端提前崩溃退出也会连带触发）、进程突退留下的**退出码 `137`**（常见 shell 按 `128 + 9` 折算的 `SIGKILL` 强杀信号），还是 `curl /metrics` 快照——都可以直接贴进下方速查面板，立刻剥离次生超时假象、锁定最早异常卡并拿到下一条取证命令。
+手里拿到第一份现场文本后，切忌把不同性质的报警硬套进同一条“找首错 Rank”路径，先按信号类型拆成三条独立分诊线：
 
-若要分析多机交错日志，打开完整版 **[报错与排障工作台](#/tools?tab=troubleshoot&fromPage=inference-troubleshooting)**：把交错日志送进工作台后，可结合 6 类典型阻塞教学时序对照，先按时间线找出首错 Rank 并点回对应日志行；只有在实例归属与设备映射能够确认时，再顺着证据卡跳往当前部署核对它所在的卡位。
-
-```wiki-tool
-tool: troubleshoot-workbench
-mode: logs
-title: 报错日志与 /metrics 速查面板
-summary: 粘贴报错日志、HCCL 错误码或 /metrics 快照，即时定位最早异常卡与下一条取证命令。
-```
+- **多卡集合通信超时（`EI0002` / `EI0006`）**：**`EI0002`**（昇腾多卡通信 HCCL 在算子执行期等对端通知超时）和 **`EI0006`**（HCCL 建链阶段 Socket 超时，对端提前崩溃退出也会连带触发）极易是同组其他卡早退引发的次生超时假象。先确认各节点时钟同步（或核清节点间时钟偏移），再合并同期全组日志与底层 `plog`，定位最早异常的**首错 Rank**并核对它的原始报错行；**只有在实例归属与设备映射能够确认时，才能把该 Rank 落到当前部署的物理卡位**，避免误将其他实例的 Rank 对应到本机物理卡。
+- **进程突然退出（退出码 `137` / `SIGKILL`）**：退出码 `137`（常见 shell 按 `128 + 9` 折算的 `SIGKILL` 强杀信号）往往没有多卡首错 Rank，先核查宿主机 `dmesg`、容器 `cgroup` 内存限额（`OOMKilled` / `memory.events`）以及编排层健康检查与驱逐记录，排除主机和编排侧强杀后再查卡显存。
+- **仅有性能下降或抢占（无报错退出）**：服务仍在正常吐字、没有异常退出时通常不存在“首错 Rank”，先抓取 `curl /metrics` 快照，区分队列积压（`vllm:num_requests_waiting`）、KV 缓存压力与抢占（`vllm:kv_cache_usage_perc` / `vllm:num_preemptions`）及执行耗时（`TTFT` / `ITL`），随后转入[性能排障专页](inference-performance-troubleshooting.md)做单变量对照。
 
 ## 按已经确认的阶段继续查
 
@@ -276,14 +273,20 @@ file: troubleshooting-fig-first-fault
 
 ## 四条现场最小取证命令（复制即查）
 
-排障没有“一开全亮”的万能开关——一次把所有调试开关全打开，反而会改变时序与显存水位把原问题藏起来。按已确认阶段直接复制下面四条最小取证命令（复杂多机日志可直接贴进 [报错与排障工作台](#/tools?tab=troubleshoot&fromPage=inference-troubleshooting) 自动去噪并标红首错卡）：
+排障没有“一开全亮”的万能开关——一次把所有调试开关全打开，反而会改变时序与显存水位把原问题藏起来。按已确认阶段直接复制下面四条最小取证命令（第 1 条核启动显存四阶段，第 2 条用于多卡报错按时间戳溯源，第 3 条先查退出码 `137` 主机/容器强杀，第 4 条用于无报错性能下降或抢占分流）：
 
 ```bash
 # 1. 启动与显存四阶段里程碑速查（区分摸底预检 / 加载权重 / KV 池 / 录图）
 grep -nE "Free memory on device|Loading model weights took|Model loading took|Available KV cache memory|capture_model|NPU out of memory|Error in memory profiling" serve.log
 
-# 2. 多机汇总日志按时间戳筛出最早主错（剔除纯次生 EI0002 / Notify 等待超时噪声）
-grep -rnE "ERROR|CRITICAL|FATAL|OutOfMemoryError|NPU out of memory|507015|507034|507035|161002|EI0006" ./all_node_logs/ | grep -vE "EI0002|Notify.*timeout" | sort | head -n 40
+# 2. 多机汇总日志按统一时间戳字段排序（前提：各节点时钟已同步且日志含统一时间格式；
+#    不可对 grep -rn 结果直接 sort，否则会按文件名而非时间排序；保留“文件:行号:原文（含 Rank）”，
+#    过滤后的第一行仅作最早候选，切勿机械等同为主错，仍须回看原文件上下文并核对实例与设备映射）
+grep -rnE "ERROR|CRITICAL|FATAL|OutOfMemoryError|NPU out of memory|507015|507034|507035|161002|EI0006" ./all_node_logs/ \
+  | grep -vE "EI0002|Notify.*timeout" \
+  | awk '{ ts = "9999-99-99 99:99:99"; if (match($0, /[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?/)) ts = substr($0, RSTART, RLENGTH); else if (match($0, /[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?/)) ts = substr($0, RSTART, RLENGTH); print ts "\t" $0 }' \
+  | LC_ALL=C sort -t "$(printf '\t')" -k1,1 \
+  | head -n 40
 
 # 3. 退出码 137 先查宿主机/容器内存 OOM，切勿直接砍 NPU KV
 dmesg -T | grep -iE "killed process|oom-killer" | tail -n 20
@@ -305,13 +308,11 @@ file: troubleshooting-fig-myths
 | 常见误判 / 线上陷阱 | 真实根因与边界条件 | 正确处置与下一步入口 |
 | --- | --- | --- |
 | **启动命令写了优化参数且没报错，以为功能肯定在跑** | 低档硬件（如 `310P`）或默认 `FULL_AND_PIECEWISE` 会静默关闭融合图开关；环境装有 `vllm_omni` 时未知顶层配置键会被警告剥离而非拒跑 | 核对启动日志里每进程最终生效的 `AscendConfig` 与安装包实际路径 |
-| **多卡刷屏 `EI0002` 或 `EI0006`，就默认怪 Rank 0 或先换交换机** | `EI0002`（执行期等待超时）和 `EI0006`（建链期超时）都极易被单张早退崩溃卡连带触发，刷屏的往往是无辜受害卡 | 合并全组日志与 `plog` 按时间戳反查最早主错，或贴进 [报错与排障工作台](#/tools?tab=troubleshoot&fromPage=inference-troubleshooting) 按时间线反查首错 Rank 与原始日志行 |
+| **多卡刷屏 `EI0002` 或 `EI0006`，就默认怪 Rank 0 或先换交换机** | `EI0002`（执行期等待超时）和 `EI0006`（建链期超时）都极易被单张早退崩溃卡连带触发，刷屏的往往是无辜受害卡 | 合并全组日志与 `plog` 按时间戳反查最早主错，先锁定首错 Rank 与原始报错日志行，再对照 [HCCL 通信](cann-hccl.md) 排查链路 |
 | **看到 `exitcode = -9` 或退出码 `137`，直接大砍 NPU KV 显存** | `137` 是操作系统 `SIGKILL` 强杀信号，常见诱因是宿主机/容器内存（DRAM）OOM 或探针驱逐；真正的昇腾显存不足会抛明确 Python 异常或启动预检拦截 | 先查 `dmesg`、cgroup `memory.events` 与 `OOMKilled`，确认非主机限制再查卡显存 |
 | **加上 `--enforce-eager` 跑通了，就宣布故障已经修好** | 关图跑通只是完成二分隔离，证明问题落在录图/回放路径差异，绝非生产结案（关图会导致严重吐字退化） | 逐项加回对照修复根因，并回到原生产配置复测延迟与正确性 |
 | **输出乱码直接甩锅量化，或日志里没看到就断定没执行** | 模板展开差异、反分词切包、采样参数都能引发乱码；日志缺失更可能只是日志级别或采集点未覆盖 | 先比对输入/输出 token 编号与采集覆盖面，再转 [输出正确性排障](inference-correctness-troubleshooting.md) |
-| **把教学示意图里的毫秒数或压测工具报错直接当硬件实测** | 示意图与工作台 6 类阻塞时序仅用来建立阶段定位直觉，不含具体机型实测耗时 | 现场定量验收必须回到实机日志、`/metrics` 与短窗口 profiling |
-
-想在无卡环境下实战演练首错卡反查与高并发抢占雪崩定位，可直接进入 [故障实战闯关 · CASE-01（多卡超时假象与首错 Rank 3）](#/tools?tab=wargame&case=rank3-oom-ei0006&fromPage=inference-troubleshooting) 或 [CASE-03（高并发 `/metrics` 抢占雪崩）](#/tools?tab=wargame&case=metrics-preemption-avalanche&fromPage=inference-troubleshooting)。
+| **把教学示意图里的毫秒数或压测工具报错直接当硬件实测** | 文中的教学示意图仅用来建立阶段定位直觉，不含具体机型实测耗时 | 现场定量验收必须回到实机日志、`/metrics` 与短窗口 profiling |
 
 ## 对照源码
 

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { parseAscendStartupLog } from "../../sim/modelspec/startupLogParser";
 import {
   BASELINE_KNOB_CONTEXT,
   classifyUniversalWorkbenchInput,
-  createSharedWorkbenchEnvStore,
   deriveKnobContextFromCommand,
 } from "./workbenchContext";
 
-describe("workbenchContext: universal paste classifier, command derivation & shared env", () => {
+describe("workbenchContext: universal paste classifier & command derivation", () => {
   it("classifies HF config.json, vllm serve command, Ascend error logs, and knob queries accurately", () => {
     const cfg = classifyUniversalWorkbenchInput(
       JSON.stringify({ model_type: "qwen3", hidden_size: 4096, num_hidden_layers: 36 }),
@@ -31,6 +31,67 @@ describe("workbenchContext: universal paste classifier, command derivation & sha
       "2026-04-12 10:00:01 INFO vllm serve /models/Qwen3-8B -tp 2 --gpu-memory-utilization 0.90",
     );
     expect(infoServe?.kind).toBe("serve-command");
+  });
+
+  it("P2-04: routes short startup memory lines to reconcile and short error lines to logs-or-metrics without misclassifying into tuning", () => {
+    const cases: ReadonlyArray<{
+      input: string;
+      expectedKind: "logs-or-metrics" | "serve-command" | "knob-query";
+      expectStartupMatch?: boolean;
+    }> = [
+      {
+        input: "Loading model weights took 15.25 GiB",
+        expectedKind: "logs-or-metrics",
+        expectStartupMatch: true,
+      },
+      { input: "Model loading took 15.25 GiB", expectedKind: "logs-or-metrics", expectStartupMatch: true },
+      {
+        input: "Available KV cache memory: 40.88 GiB",
+        expectedKind: "logs-or-metrics",
+        expectStartupMatch: true,
+      },
+      {
+        input: "ERROR [Rank 3] NPU out of memory",
+        expectedKind: "logs-or-metrics",
+        expectStartupMatch: false,
+      },
+      {
+        input: "RuntimeError: NPU out of memory",
+        expectedKind: "logs-or-metrics",
+        expectStartupMatch: false,
+      },
+      {
+        input: "Traceback (most recent call last):",
+        expectedKind: "logs-or-metrics",
+        expectStartupMatch: false,
+      },
+      { input: "ACL_ERROR_RT_MEMORY_ALLOCATION", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "EZ9999", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "EI0006", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      {
+        input: "107030 CAPTURE_MODE_NOT_SUPPORT",
+        expectedKind: "logs-or-metrics",
+        expectStartupMatch: false,
+      },
+      { input: "161002", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "507011", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "EE1001", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "EH9999", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "EL0004", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "[ERROR] worker died", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "[CRITICAL]", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "[FATAL]", expectedKind: "logs-or-metrics", expectStartupMatch: false },
+      { input: "vllm serve Qwen/Qwen3-8B", expectedKind: "serve-command" },
+      { input: "HCCL_BUFFSIZE=256", expectedKind: "knob-query" },
+    ];
+
+    for (const c of cases) {
+      const classified = classifyUniversalWorkbenchInput(c.input);
+      expect(classified?.kind, c.input).toBe(c.expectedKind);
+      if (c.expectStartupMatch !== undefined) {
+        expect(parseAscendStartupLog(c.input).matchedLines.length > 0, c.input).toBe(c.expectStartupMatch);
+      }
+    }
   });
 
   it("derives KnobSandboxContext from vllm serve command, resets stale booleans, and reports unmapped values honestly", () => {
@@ -76,32 +137,5 @@ describe("workbenchContext: universal paste classifier, command derivation & sha
     expect(arbitrary.derivedLabels).toContain("TP=6");
     expect(arbitrary.derivedLabels).toContain("PP=8");
     expect(arbitrary.derivedLabels).toContain("DP=3");
-  });
-
-  it("backs shared workbench env with Zustand and preserves arbitrary positive TP/PP/DP/EP across tabs", () => {
-    const store = createSharedWorkbenchEnvStore();
-    store.update({ cardId: "a3-die64g", version: "main", modelPresetId: "qwen3-30b-a3b", tpSize: 4 });
-    expect(store.getState().hardwareFamily).toBe("A3");
-    expect(store.store.getState().env.tpSize).toBe(4);
-
-    store.update({ tpSize: 6, ppSize: 8, dpSize: 3, epSize: 18 });
-    expect(store.getState()).toMatchObject({ tpSize: 6, ppSize: 8, dpSize: 3, epSize: 18 });
-
-    // Invalid non-positive numbers are safely rejected without corrupting existing state
-    store.update({ tpSize: 0, ppSize: -2 });
-    expect(store.getState().tpSize).toBe(6);
-    expect(store.getState().ppSize).toBe(8);
-
-    // Mirror updates do not bump userEditSeq; explicit applyUserEnvChange tracks seq and touchedKeys
-    expect(store.getLastUserPatch().seq).toBe(0);
-    store.applyUserEnvChange({ cardId: "950dt-128g" });
-    expect(store.getLastUserPatch().seq).toBe(1);
-    expect(store.getState().hardwareFamily).toBe("A5");
-    expect(store.getLastUserPatch().touchedKeys.has("cardId")).toBe(true);
-    expect(store.getLastUserPatch().touchedKeys.has("hardwareFamily")).toBe(true);
-    store.applyUserEnvChange({ version: "v0.30.0" });
-    expect(store.getLastUserPatch().seq).toBe(2);
-    expect(store.getLastUserPatch().touchedKeys.has("version")).toBe(true);
-    expect(store.getLastUserPatch().touchedKeys.has("cardId")).toBe(true);
   });
 });

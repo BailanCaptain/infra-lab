@@ -132,7 +132,7 @@ file: rfork-patch-history
 | 会话、租约与协调器协议 | [启动路径](rfork-startup.md)、[租约与生命周期](rfork-lifecycle.md)、[配置与部署](rfork-config.md)、[报错排查](rfork-troubleshooting.md)中 400/404 一节 |
 | 回退安全门与全局模型状态 | [启动路径](rfork-startup.md)、[传输与内存](rfork-transfer.md)、[报错排查](rfork-troubleshooting.md)中显存溢出（OOM）一节 |
 
-把代码升到新的上游提交时，按顺序完成四件事：更新仓库钉点、核对四版本行为差异、跑通本地图表与正文检查，并同步复核整个 RFork 专题（9 篇概念页、1 篇[官网全文核读页](../sources/rfork-official-guide.md)及全部 RFork 2D 图的源码符号钉点）。
+把代码升到新的上游提交时，按顺序完成四件事：更新仓库钉点、核对四版本行为差异、跑通本地图表与正文检查，并同步复核整个 RFork 专题（[总览](rfork.md)等全部 9 篇专题页、配套版本切片及全部 RFork 2D 图的源码符号钉点）。
 
 ```wiki-diagram
 file: rfork-fig-upgrade-isolation

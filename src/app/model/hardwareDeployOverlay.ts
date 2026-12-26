@@ -548,6 +548,9 @@ interface CorePoolFields {
   readonly enableSharedExpertDp?: boolean | undefined;
   readonly enableEplb?: boolean | undefined;
   readonly numRedundantExperts?: number | undefined;
+  readonly maxModelLen?: number | undefined;
+  readonly maxNumBatchedTokens?: number | undefined;
+  readonly maxNumSeqs?: number | undefined;
   readonly totalRanks: number;
   readonly cardGiB: number;
   readonly u: number;
@@ -1069,7 +1072,6 @@ export function buildCalculatorReturnToFromDeploy(
   preserveParams?: URLSearchParams,
 ): string {
   const next = new URLSearchParams();
-  next.set("tab", "calculator");
   copySafeWikiContext(next, preserveParams);
   const c = payload.calc;
   if (c?.subMode === "reconcile") next.set("panel", "reconcile");
@@ -2078,6 +2080,9 @@ export interface PoolOverlaySliceV2 {
   readonly enableSharedExpertDp?: boolean | undefined;
   readonly enableEplb?: boolean | undefined;
   readonly numRedundantExperts?: number | undefined;
+  readonly maxModelLen?: number | undefined;
+  readonly maxNumBatchedTokens?: number | undefined;
+  readonly maxNumSeqs?: number | undefined;
   readonly totalRanks: number;
   readonly instanceCount: number;
   /** Keep the nominal SKU intact. The observed logical device total can be lower. */
@@ -2174,6 +2179,9 @@ function encodePoolSliceV2Wire(
   if (pool.numRedundantExperts !== undefined && pool.numRedundantExperts > 0) {
     wire.re = Math.trunc(pool.numRedundantExperts);
   }
+  if (pool.maxModelLen !== undefined) wire.ml = Math.trunc(pool.maxModelLen);
+  if (pool.maxNumBatchedTokens !== undefined) wire.bt = Math.trunc(pool.maxNumBatchedTokens);
+  if (pool.maxNumSeqs !== undefined) wire.ms = Math.trunc(pool.maxNumSeqs);
   if (pool.ppStageBars && pool.ppStageBars.length > 0) {
     wire.sb = pool.ppStageBars.map((bar, idx) => {
       const entry: Record<string, unknown> = {
@@ -2274,6 +2282,12 @@ function parsePoolSliceV2Wire(raw: unknown): PoolOverlaySliceV2 | null {
     return null;
   const postKvGiB = obj.pk === undefined ? undefined : parseBoundedGib(obj.pk);
   if (postKvGiB === null || (postKvGiB !== undefined && postKvGiB > core.runtimeGiB)) return null;
+  const maxModelLen = obj.ml === undefined ? undefined : parseBoundedInt(obj.ml, 32, 1_048_576);
+  if (maxModelLen === null) return null;
+  const maxNumBatchedTokens = obj.bt === undefined ? undefined : parseBoundedInt(obj.bt, 1, 1_048_576);
+  if (maxNumBatchedTokens === null) return null;
+  const maxNumSeqs = obj.ms === undefined ? undefined : parseBoundedInt(obj.ms, 1, 65_536);
+  if (maxNumSeqs === null) return null;
   let ppStageBars: PpStageBarV2[] | undefined;
   if (obj.sb !== undefined) {
     if (!Array.isArray(obj.sb) || obj.sb.length === 0 || obj.sb.length > 64) return null;
@@ -2324,6 +2338,9 @@ function parsePoolSliceV2Wire(raw: unknown): PoolOverlaySliceV2 | null {
     ...(core.enableSharedExpertDp ? { enableSharedExpertDp: true } : {}),
     ...(core.enableEplb ? { enableEplb: true } : {}),
     ...(core.numRedundantExperts !== undefined ? { numRedundantExperts: core.numRedundantExperts } : {}),
+    ...(maxModelLen !== undefined ? { maxModelLen } : {}),
+    ...(maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens } : {}),
+    ...(maxNumSeqs !== undefined ? { maxNumSeqs } : {}),
     totalRanks: core.totalRanks,
     instanceCount,
     cardGiB: core.cardGiB,
@@ -2478,6 +2495,9 @@ export function poolSliceV2ToLegacyPayload(
     ...(slice.numRedundantExperts !== undefined && slice.numRedundantExperts > 0
       ? { numRedundantExperts: slice.numRedundantExperts }
       : {}),
+    ...(slice.maxModelLen !== undefined ? { maxModelLen: slice.maxModelLen } : {}),
+    ...(slice.maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens: slice.maxNumBatchedTokens } : {}),
+    ...(slice.maxNumSeqs !== undefined ? { maxNumSeqs: slice.maxNumSeqs } : {}),
   };
   return buildLegacyOverlayFromPool(v2.modelKey, slice, mergedCalc as Record<string, unknown>);
 }
@@ -2536,6 +2556,9 @@ export function buildPoolOverlaySliceFromPlan(
     ...(s.numRedundantExperts !== undefined && s.numRedundantExperts > 0
       ? { numRedundantExperts: s.numRedundantExperts }
       : {}),
+    ...(s.maxModelLen !== undefined ? { maxModelLen: s.maxModelLen } : {}),
+    ...(s.maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens: s.maxNumBatchedTokens } : {}),
+    ...(s.maxNumSeqs !== undefined ? { maxNumSeqs: s.maxNumSeqs } : {}),
     totalRanks: s.tpSize * s.ppSize * s.dpSize * s.pcpSize,
     instanceCount: Math.max(1, Math.trunc(options?.instanceCount ?? 1)),
     cardGiB: plan.card.hbmGiB,
@@ -2561,6 +2584,7 @@ export function buildOverlayV2FromSinglePlan(
   options: {
     readonly modelKey: DeployOverlayModelKey;
     readonly modelDisplayName?: string | undefined;
+    readonly instanceCount?: number | undefined;
     readonly visibleDevices?: readonly number[] | undefined;
     readonly calc?: HardwareDeployCalculatorRoundTrip | undefined;
   },
@@ -2570,7 +2594,10 @@ export function buildOverlayV2FromSinglePlan(
     mode: "single",
     modelKey: options.modelKey,
     ...(options.modelDisplayName ? { modelDisplayName: options.modelDisplayName } : {}),
-    pool: buildPoolOverlaySliceFromPlan(plan, { visibleDevices: options.visibleDevices }),
+    pool: buildPoolOverlaySliceFromPlan(plan, {
+      ...(options.instanceCount !== undefined ? { instanceCount: options.instanceCount } : {}),
+      visibleDevices: options.visibleDevices,
+    }),
     ...(options.calc ? { calc: options.calc } : {}),
   };
 }
@@ -2637,9 +2664,36 @@ export function buildCalculatorReturnToFromDeployAny(
   preserveParams?: URLSearchParams,
 ): string {
   const baseHref = buildCalculatorReturnToFromDeploy(extractPrimaryOverlayPayload(payload), preserveParams);
-  if (!isHardwareDeployOverlayV2(payload) || payload.mode !== "pd") return baseHref;
+  if (!isHardwareDeployOverlayV2(payload)) return baseHref;
   const idx = baseHref.indexOf("?");
   const params = new URLSearchParams(idx >= 0 ? baseHref.slice(idx + 1) : "");
+  if (payload.mode !== "pd") {
+    if (payload.pool && payload.pool.instanceCount > 1) {
+      params.set("replicas", String(payload.pool.instanceCount));
+    }
+    return `/tools?${params.toString()}`;
+  }
   params.set("topology", "pd");
+  if (payload.prefill) {
+    params.set("pCount", String(payload.prefill.instanceCount));
+  }
+  if (payload.decode) {
+    const d = payload.decode;
+    params.set("dCount", String(d.instanceCount));
+    params.set("d.tp", String(d.tp));
+    params.set("d.pp", String(d.pp));
+    params.set("d.dp", String(d.dp));
+    if (d.dpLocal !== undefined) params.set("d.dpLocal", String(d.dpLocal));
+    if (d.pcp > 1 || (payload.prefill && d.pcp !== payload.prefill.pcp)) params.set("d.pcp", String(d.pcp));
+    if (d.dcp > 1 || (payload.prefill && d.dcp !== payload.prefill.dcp)) params.set("d.dcp", String(d.dcp));
+    params.set("d.ep", d.ep ? "1" : "0");
+    if (d.maxNumSeqs !== undefined) params.set("d.maxSeqs", String(d.maxNumSeqs));
+    if (d.maxNumBatchedTokens !== undefined) params.set("d.batchTokens", String(d.maxNumBatchedTokens));
+    params.set("d.u", formatUtilizationParam(d.u));
+    if (d.maxModelLen !== undefined) params.set("d.maxLen", String(d.maxModelLen));
+  }
+  if (payload.connector) {
+    params.set("connector", payload.connector);
+  }
   return `/tools?${params.toString()}`;
 }

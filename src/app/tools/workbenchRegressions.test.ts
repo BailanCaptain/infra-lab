@@ -1,6 +1,4 @@
 import { readFileSync } from "node:fs";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { parseVllmServeCommand } from "../../sim/doctor/cliParser";
 import { runPdConfigDoctor, runSingleConfigDoctor } from "../../sim/doctor/configDoctor";
@@ -8,6 +6,7 @@ import { analyzeSingleUpgradeRadar } from "../../sim/doctor/upgradeRadar";
 import { analyzeKvPerToken } from "../../sim/modelspec/analyze";
 import {
   buildCurrentPlanCliHint,
+  type DoctorModelTraitOverride,
   evaluateDeployPlan,
   extractDoctorModelTraitsFromSpec,
   resolveDoctorModelTraits,
@@ -16,10 +15,8 @@ import {
 import { extractStructuralHfConfig, parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import { parseAscendStartupLog, reconcileStartupLog } from "../../sim/modelspec/startupLogParser";
 import { admissionFixture } from "../../sim/modelspec/testFixtures/swa";
+import type { CouplingCheckInput } from "../../sim/rules";
 import { estimateHcclDomainMemory } from "../../sim/rules/hcclAccounting";
-import { analyzeTroubleshootInput } from "../../sim/troubleshoot/logAnalyzer";
-import { judgeWarGameSubmission } from "../../sim/wargame/judge";
-import { getWarGameScenario } from "../../sim/wargame/scenarios";
 import { lazyWeight, weightAt } from "../../sim/weights";
 import {
   buildCalculatorReturnToFromDeploy,
@@ -29,18 +26,36 @@ import {
   matchDeployPresetModelKey,
   parseHardwareDeployOverlayAny,
 } from "../model/hardwareDeployOverlay";
-import { toCouplingTraitOverride } from "./ConfigDoctorView";
-import { DeployCalculatorView } from "./DeployCalculatorView";
 import {
   buildCalculatorQueryParams,
   buildDeployChatAnalysis,
   buildDoctorShareLink,
-  buildTroubleshootChatAnalysis,
   parseCalculatorQueryParams,
   parseCustomModelParam,
   parseDoctorQueryParams,
   serializeCustomModelForShare,
 } from "./workbenchHandoff";
+
+function toCouplingTraitOverride(
+  traits: DoctorModelTraitOverride | undefined,
+): Partial<CouplingCheckInput> | undefined {
+  if (!traits) return undefined;
+  const out: Partial<CouplingCheckInput> = {};
+  if (traits.isMoe !== undefined) out.isMoe = traits.isMoe;
+  if (traits.useMla !== undefined) out.useMla = traits.useMla;
+  if (traits.sfaDcpReplicatedIndexer !== undefined) {
+    out.sfaDcpReplicatedIndexer = traits.sfaDcpReplicatedIndexer;
+  }
+  if (traits.numExperts !== undefined) out.numExperts = traits.numExperts;
+  if (traits.numExpertsPerTok !== undefined) out.numExpertsPerTok = traits.numExpertsPerTok;
+  if (traits.numAttentionHeads !== undefined) out.numAttentionHeads = traits.numAttentionHeads;
+  if (traits.numKvHeads !== undefined) out.numKvHeads = traits.numKvHeads;
+  if (traits.headDim !== undefined) out.headDim = traits.headDim;
+  if (traits.modelType !== undefined) out.modelType = traits.modelType;
+  if (traits.hasKda !== undefined) out.hasKda = traits.hasKda;
+  if (traits.linearNumHeads !== undefined) out.linearNumHeads = traits.linearNumHeads;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 function extractDeployPayload(href: string | null) {
   expect(href).not.toBeNull();
@@ -109,16 +124,6 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         vocab_size: 151936,
       }),
     ).toThrow(/head_dim/);
-
-    const sc2 = getWarGameScenario("910b3-u090-aclgraph-oom");
-    const badCase2 = `${sc2.initialCommand.replace("0.95", "0.88")} --max-num-batched-tokens 128 --max-num-seqs 512`;
-    expect(
-      judgeWarGameSubmission({
-        scenarioId: "910b3-u090-aclgraph-oom",
-        selectedOptionId: "C",
-        commandText: badCase2,
-      }).passed,
-    ).toBe(false);
   });
 
   it("P1-2 & P1-3: preserves exact cardId (a2-32g) and weightPrecision (w8a8 / w4a8 / fp8_block) across CLI -> 3D handoff", () => {
@@ -221,7 +226,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     expect(dsFreq2.layers.map((l) => l.mlp.kind)).toEqual(["dense", "dense", "moe", "dense"]);
   });
 
-  it("P2 fixes: HCCL_BUFFSIZE, throughput parity, auto maxModelLen, visibleDevices slot 3, UTC offsets, global_rank, 64-bit lazyWeight, and CASE-05 bounds", () => {
+  it("P2 fixes: HCCL_BUFFSIZE, throughput parity, auto maxModelLen, visibleDevices slot 3, and 64-bit lazyWeight", () => {
     const lowBuff = extractDeployPayload(
       buildHardwareDeployHrefFromCommand(
         "HCCL_BUFFSIZE=200 vllm serve Qwen/Qwen3-30B-A3B -tp 4 --enable-expert-parallel --quantization ascend",
@@ -288,32 +293,8 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     );
     expect(ckptOnly.byKey.weights.status).toBe("missing");
 
-    const utcDiag = analyzeTroubleshootInput(
-      [
-        "2026-05-01T10:00:00+08:00 (Worker_TP0 pid=510) global_rank=5 RuntimeError: NPU out of memory",
-        "2026-05-01T03:00:00+00:00 [Rank 1] EI0006 Notify wait execute timeout",
-      ].join("\n"),
-    );
-    expect(utcDiag.firstFaultVerdict.rank).toBe(5);
-    expect(utcDiag.firstFaultVerdict.timelineEvents?.find((e) => e.rank === 1)?.kind).toBe(
-      "confirmed-cascade",
-    );
-
     const bigW = lazyWeight("embedding", [262144, 32768], ["vocab", "hidden"], 0.02);
     expect(weightAt(bigW, 0, 0)).not.toBe(weightAt(bigW, 131072, 0));
-
-    const sc5 = getWarGameScenario("exit-137-cgroup-sigkill");
-    const badDevs5 = sc5.initialCommand
-      .replace("CUDA_VISIBLE_DEVICES=0,1,2,3", "ASCEND_RT_VISIBLE_DEVICES=16,17,18,19")
-      .replace("--shm-size=64m", "--shm-size=16g")
-      .replace("--memory=32g", "--memory=128g");
-    expect(
-      judgeWarGameSubmission({
-        scenarioId: "exit-137-cgroup-sigkill",
-        selectedOptionId: "B",
-        commandText: badDevs5,
-      }).passed,
-    ).toBe(false);
 
     const singleEagerOverride = runSingleConfigDoctor(
       `vllm serve Qwen/Qwen3-8B --enforce-eager --compilation-config '{"cudagraph_mode":"FULL_AND_PIECEWISE"}'`,
@@ -343,18 +324,22 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
 
       const returnTo = buildCalculatorReturnToFromDeploy(payload);
       const calcParams = new URLSearchParams(returnTo.slice("/tools?".length));
-      expect(parseCalculatorQueryParams(calcParams).presetId).toBe(expectedKey);
+      const parsedBack = parseCalculatorQueryParams(calcParams);
+      expect(parsedBack.presetId).toBe(expectedKey);
 
-      const html = renderToStaticMarkup(
-        createElement(DeployCalculatorView, { mode: "full", searchParams: calcParams }),
-      );
-      const hrefMatch =
-        /data-testid="calc-open-3d-hardware"[^>]*href="([^"]+)"|href="([^"]+)"[^>]*data-testid="calc-open-3d-hardware"/.exec(
-          html,
-        );
-      expect(hrefMatch).not.toBeNull();
-      const rawHref = (hrefMatch![1] ?? hrefMatch![2] ?? "").replace(/&amp;/g, "&");
-      const roundTripPayload = extractDeployPayload(rawHref);
+      const roundTripPlan = evaluateDeployPlan({
+        model: parsedBack.presetId!,
+        cardId: parsedBack.cardId ?? "a3-die64g",
+        weightPrecision: parsedBack.weightPrecision ?? "w8a8_dynamic",
+        tpSize: parsedBack.tpSize ?? 1,
+        dpSize: parsedBack.dpSize ?? 1,
+        enableEp: parsedBack.enableEp ?? false,
+      });
+      const roundTripHref = buildHardwareDeployHrefFromCommand(buildCurrentPlanCliHint(roundTripPlan), {
+        hardwareFamily: "A3",
+        allowBlocked: true,
+      });
+      const roundTripPayload = extractDeployPayload(roundTripHref);
       expect(roundTripPayload.modelKey).toBe(expectedKey);
     }
 
@@ -403,20 +388,35 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     expect(share8192.get("dp")).toBe("64");
     expect(share8192.get("pcp")).toBe("2");
     expect(share8192.get("dcp")).toBe("2");
-    expect(parseCalculatorQueryParams(share8192)).toMatchObject({
+    const parsed8192 = parseCalculatorQueryParams(share8192);
+    expect(parsed8192).toMatchObject({
       tpSize: 16,
       ppSize: 4,
       dpSize: 64,
       pcpSize: 2,
       dcpSize: 2,
     });
-    const html8192 = renderToStaticMarkup(
-      createElement(DeployCalculatorView, { mode: "full", searchParams: share8192 }),
-    );
-    expect(html8192).toContain('data-testid="calc-open-3d-hardware-cap-notice"');
-    expect(html8192).toContain("4,096");
-    expect(html8192).toContain("8,192");
-    expect(html8192).not.toContain('data-testid="calc-open-3d-hardware"');
+    const plan8192 = evaluateDeployPlan({
+      model: parsed8192.presetId!,
+      cardId: parsed8192.cardId!,
+      tpSize: parsed8192.tpSize!,
+      ppSize: parsed8192.ppSize!,
+      dpSize: parsed8192.dpSize!,
+      pcpSize: parsed8192.pcpSize!,
+      dcpSize: parsed8192.dcpSize!,
+    });
+    expect(
+      plan8192.inputSummary.tpSize *
+        plan8192.inputSummary.ppSize *
+        plan8192.inputSummary.dpSize *
+        plan8192.inputSummary.pcpSize,
+    ).toBe(8192);
+    expect(
+      buildHardwareDeployHrefFromCommand(buildCurrentPlanCliHint(plan8192), {
+        cardId: "a3-die64g",
+        allowBlocked: true,
+      }),
+    ).toBeNull();
   });
 
   it("Red-Team Round-2 B1 (2a, 2b, 2c): DeepSeek-V4.1-Flash 40-MoE OOM + 4-source CED shared KV, GLM-5.3-Flash preset vs official-config.json 1:1 parity, and strict numeric string/negative rejection", () => {
@@ -1358,13 +1358,24 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     expect(calcReturnParams.get("maxLen")).toBe("256");
     expect(calcReturnParams.get("batchTokens")).toBe("128");
     expect(calcReturnParams.get("modelName")).toBe("/srv/models/Qwen3-8B");
-    const renderedCalcHtml = renderToStaticMarkup(
-      createElement(DeployCalculatorView, { mode: "full", searchParams: calcReturnParams }),
+    const parsedPathReturn = parseCalculatorQueryParams(calcReturnParams);
+    const pathReturnCli = buildCurrentPlanCliHint(
+      evaluateDeployPlan({
+        model: parsedPathReturn.presetId!,
+        ...(parsedPathReturn.cliModelName !== undefined
+          ? { cliModelName: parsedPathReturn.cliModelName }
+          : {}),
+        cardId: parsedPathReturn.cardId!,
+        tpSize: parsedPathReturn.tpSize!,
+        maxModelLen: parsedPathReturn.maxModelLen!,
+        maxNumBatchedTokens: parsedPathReturn.maxNumBatchedTokens!,
+        maxNumSeqs: parsedPathReturn.maxNumSeqs!,
+      }),
     );
-    expect(renderedCalcHtml).toContain("vllm serve /srv/models/Qwen3-8B -tp 8");
-    expect(renderedCalcHtml).toContain("--max-model-len 256");
-    expect(renderedCalcHtml).toContain("--max-num-batched-tokens 128");
-    expect(renderedCalcHtml).toContain("--max-num-seqs 16");
+    expect(pathReturnCli).toContain("vllm serve /srv/models/Qwen3-8B -tp 8");
+    expect(pathReturnCli).toContain("--max-model-len 256");
+    expect(pathReturnCli).toContain("--max-num-batched-tokens 128");
+    expect(pathReturnCli).toContain("--max-num-seqs 16");
   });
 
   it("Round-12 P1-4, S1, S2, S3, S4-calc: Doctor KDA share round-trip, SpeculativeConfig Pydantic validation, MRV2 spec support, [ngram] inference, and derivedMaxPosition bound", () => {
@@ -1558,11 +1569,20 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       buildCalculatorReturnToFromDeploy(longPayload).slice("/tools?".length),
     );
     expect(longReturnQs.get("allowLongLen")).toBe("1");
-    expect(parseCalculatorQueryParams(longReturnQs).allowLongMaxModelLen).toBe(true);
-    const longHtml = renderToStaticMarkup(
-      createElement(DeployCalculatorView, { mode: "full", searchParams: longReturnQs }),
+    const parsedLongReturn = parseCalculatorQueryParams(longReturnQs);
+    expect(parsedLongReturn.allowLongMaxModelLen).toBe(true);
+    const longRoundTripCli = buildCurrentPlanCliHint(
+      evaluateDeployPlan({
+        model: parsedLongReturn.presetId!,
+        cardId: parsedLongReturn.cardId!,
+        tpSize: parsedLongReturn.tpSize!,
+        maxModelLen: parsedLongReturn.maxModelLen!,
+        ...(parsedLongReturn.allowLongMaxModelLen !== undefined
+          ? { allowLongMaxModelLen: parsedLongReturn.allowLongMaxModelLen }
+          : {}),
+      }),
     );
-    expect(longHtml).toContain("VLLM_ALLOW_LONG_MAX_MODEL_LEN=1");
+    expect(longRoundTripCli).toContain("VLLM_ALLOW_LONG_MAX_MODEL_LEN=1");
 
     // S6: buildDeployChatAnalysis preserves blockSize, userSpecifiedBlockSize, activationDtype, pcpSize, dpLocalSize, hcclBuffsizeMiB
     const chatAnalysis = buildDeployChatAnalysis({
@@ -1638,11 +1658,22 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     );
     expect(autoHcclReturnQs.get("maxLen")).toBe("auto");
     expect(autoHcclReturnQs.get("hcclBuff")).toBe("500");
-    const autoHcclHtml = renderToStaticMarkup(
-      createElement(DeployCalculatorView, { mode: "full", searchParams: autoHcclReturnQs }),
+    const parsedAutoHccl = parseCalculatorQueryParams(autoHcclReturnQs);
+    const autoHcclCli = buildCurrentPlanCliHint(
+      evaluateDeployPlan({
+        model: parsedAutoHccl.presetId!,
+        cardId: parsedAutoHccl.cardId!,
+        tpSize: parsedAutoHccl.tpSize!,
+        ...(parsedAutoHccl.autoMaxModelLen !== undefined
+          ? { autoMaxModelLen: parsedAutoHccl.autoMaxModelLen }
+          : {}),
+        ...(parsedAutoHccl.hcclBuffsizeMiB !== undefined
+          ? { hcclBuffsizeMiB: parsedAutoHccl.hcclBuffsizeMiB }
+          : {}),
+      }),
     );
-    expect(autoHcclHtml).toContain("HCCL_BUFFSIZE=500");
-    expect(autoHcclHtml).toContain("--max-model-len auto");
+    expect(autoHcclCli).toContain("HCCL_BUFFSIZE=500");
+    expect(autoHcclCli).toContain("--max-model-len auto");
 
     const moeHccl200Href = buildHardwareDeployHrefFromCommand(
       "HCCL_BUFFSIZE=200 vllm serve Qwen/Qwen3-30B-A3B -tp 4 --enable-expert-parallel --quantization ascend",
@@ -1660,19 +1691,37 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const moeRet200 = buildCalculatorReturnToFromDeploy(moeP200);
     const moeRet1024 = buildCalculatorReturnToFromDeploy(moeP1024);
     expect(moeRet200).not.toBe(moeRet1024);
+    const parsedMoe200 = parseCalculatorQueryParams(new URLSearchParams(moeRet200.slice("/tools?".length)));
+    const parsedMoe1024 = parseCalculatorQueryParams(new URLSearchParams(moeRet1024.slice("/tools?".length)));
     expect(
-      renderToStaticMarkup(
-        createElement(DeployCalculatorView, {
-          mode: "full",
-          searchParams: new URLSearchParams(moeRet200.slice("/tools?".length)),
+      buildCurrentPlanCliHint(
+        evaluateDeployPlan({
+          model: parsedMoe200.presetId!,
+          cardId: parsedMoe200.cardId!,
+          tpSize: parsedMoe200.tpSize!,
+          ...(parsedMoe200.enableEp !== undefined ? { enableEp: parsedMoe200.enableEp } : {}),
+          ...(parsedMoe200.weightPrecision !== undefined
+            ? { weightPrecision: parsedMoe200.weightPrecision }
+            : {}),
+          ...(parsedMoe200.hcclBuffsizeMiB !== undefined
+            ? { hcclBuffsizeMiB: parsedMoe200.hcclBuffsizeMiB }
+            : {}),
         }),
       ),
     ).toContain("HCCL_BUFFSIZE=200");
     expect(
-      renderToStaticMarkup(
-        createElement(DeployCalculatorView, {
-          mode: "full",
-          searchParams: new URLSearchParams(moeRet1024.slice("/tools?".length)),
+      buildCurrentPlanCliHint(
+        evaluateDeployPlan({
+          model: parsedMoe1024.presetId!,
+          cardId: parsedMoe1024.cardId!,
+          tpSize: parsedMoe1024.tpSize!,
+          ...(parsedMoe1024.enableEp !== undefined ? { enableEp: parsedMoe1024.enableEp } : {}),
+          ...(parsedMoe1024.weightPrecision !== undefined
+            ? { weightPrecision: parsedMoe1024.weightPrecision }
+            : {}),
+          ...(parsedMoe1024.hcclBuffsizeMiB !== undefined
+            ? { hcclBuffsizeMiB: parsedMoe1024.hcclBuffsizeMiB }
+            : {}),
         }),
       ),
     ).toContain("HCCL_BUFFSIZE=1024");
@@ -1715,13 +1764,18 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const eplbPayload = extractDeployPayload(eplbHref);
     const eplbReturnUrl = buildCalculatorReturnToFromDeploy(eplbPayload);
     expect(eplbReturnUrl).toContain("eplb=1");
-    const eplbCalcHtml = renderToStaticMarkup(
-      createElement(DeployCalculatorView, {
-        mode: "full",
-        searchParams: new URLSearchParams(eplbReturnUrl.slice("/tools?".length)),
+    const parsedEplb = parseCalculatorQueryParams(new URLSearchParams(eplbReturnUrl.slice("/tools?".length)));
+    const eplbCli = buildCurrentPlanCliHint(
+      evaluateDeployPlan({
+        model: parsedEplb.presetId!,
+        cardId: parsedEplb.cardId!,
+        tpSize: parsedEplb.tpSize!,
+        ...(parsedEplb.enableEp !== undefined ? { enableEp: parsedEplb.enableEp } : {}),
+        ...(parsedEplb.weightPrecision !== undefined ? { weightPrecision: parsedEplb.weightPrecision } : {}),
+        ...(parsedEplb.enableEplb !== undefined ? { enableEplb: parsedEplb.enableEplb } : {}),
       }),
     );
-    expect(eplbCalcHtml).toContain("--enable-eplb");
+    expect(eplbCli).toContain("--enable-eplb");
     expect(
       buildHardwareDeployHrefFromCommand("vllm serve Qwen/Qwen3-8B -tp 8 --served-model-name qwen-prod", {
         cardId: "a2-64g",
@@ -1742,11 +1796,11 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     expect(autoThen8192Return).toContain("maxLen=8192");
     expect(autoThen8192Return).not.toContain("maxLen=auto");
 
-    // P1 #5 & P2 #2: --max-model-len 64 stays 64 in launch command, and maxLen=auto/-1 displays in rendered input
+    // P1 #5 & P2 #2: --max-model-len 64 stays 64 in launch command, and maxLen=auto/-1 round-trips cleanly
     const len64Plan = evaluateDeployPlan({ model: "qwen3-8b", cardId: "a2-64g", tpSize: 8, maxModelLen: 64 });
     expect(len64Plan.inputSummary.maxModelLen).toBe(64);
     expect(buildCurrentPlanCliHint(len64Plan)).toContain("--max-model-len 64");
-    expect(autoHcclHtml).toContain('value="auto"');
+    expect(parsedAutoHccl.autoMaxModelLen).toBe("auto");
 
     // P1 #6: n_positions: 16384 alongside max_position_embeddings: 40960 takes minimum 16,384 (blocks 32,768)
     const qwenCheckedIn = JSON.parse(
@@ -2177,7 +2231,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     expect(mainStrHref).not.toBeNull();
     expect(mainPreParsedHref).toBe(mainStrHref);
 
-    // R16-P1-1: Rendered Calculator URL reopen preserves maxLen=8 and maxLen=63 into CLI (no silent 32768 fallback)
+    // R16-P1-1: Calculator URL reopen preserves maxLen=8 and maxLen=63 into CLI (no silent 32768 fallback)
     for (const shortLen of [8, 63, 64]) {
       const qs = buildCalculatorQueryParams({
         presetId: "qwen3-8b",
@@ -2185,10 +2239,16 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
         tpSize: 2,
         maxModelLen: shortLen,
       });
-      const renderedHtml = renderToStaticMarkup(
-        createElement(DeployCalculatorView, { mode: "full", searchParams: qs }),
+      const parsedShort = parseCalculatorQueryParams(qs);
+      const shortCli = buildCurrentPlanCliHint(
+        evaluateDeployPlan({
+          model: parsedShort.presetId!,
+          cardId: parsedShort.cardId!,
+          tpSize: parsedShort.tpSize!,
+          maxModelLen: parsedShort.maxModelLen!,
+        }),
       );
-      expect(renderedHtml).toContain(`--max-model-len ${shortLen}`);
+      expect(shortCli).toContain(`--max-model-len ${shortLen}`);
     }
 
     // R16-P1-2: Omitted num_speculative_tokens with specTokens merge matches CLI behavior in both directions
@@ -2260,7 +2320,7 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     ).not.toBeNull();
   });
 
-  it("Round-17 regressions: 42-row eagle3 hint preservation, XPress leaf checkpoint vs vocab bound, and session_id Ask handoff isolation", async () => {
+  it("Round-17 regressions: 42-row eagle3 hint preservation and XPress leaf checkpoint vs vocab bound", () => {
     // R17-P1-1: 42-row schedule + model (<=512B raw -> >512B after merging specTokens) keeps eagle3 without falling back to ngram
     const sched42 = Array.from({ length: 42 }, (_, idx) => [idx + 1, idx + 1, 2]);
     const spec42Cfg = {
@@ -2390,40 +2450,12 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       runSingleConfigDoctor(topcOverQwen3Cmd, { mode: "full", hardwareFamily: "A2", version: "main" }).errors
         .length,
     ).toBeGreaterThan(0);
-
-    // R17-P1-6: Troubleshoot -> Ask redacts session_id secrets cleanly without leaking raw values
-    const diffSessPayload = buildTroubleshootChatAnalysis(
-      [
-        "2026-04-12 10:00:00 session_id=s1-alpha-secret [Rank 0] RuntimeError: NPU out of memory",
-        "2026-04-12 10:00:01 session_id=s2-beta-secret [Rank 1] HCCL Error: EI0006 Notify wait execute timeout",
-      ].join("\n"),
-    );
-    expect(diffSessPayload).toBeDefined();
-    expect(diffSessPayload!.rawInput).not.toContain("s1-alpha-secret");
-    expect(diffSessPayload!.rawInput).not.toContain("s2-beta-secret");
-    expect(diffSessPayload!.rawInput).toContain("[REDACTED");
-    const { runDeterministicToolEvidence, verifyToolEvidence } = await import(
-      "../../../server/tool-evidence"
-    );
-    const diffSessEv = runDeterministicToolEvidence(diffSessPayload!);
-    expect(verifyToolEvidence(diffSessEv).ok).toBe(true);
-
-    const sameSessPayload = buildTroubleshootChatAnalysis(
-      [
-        "2026-04-12 10:00:00 session_id=s1-alpha-secret [Rank 0] RuntimeError: NPU out of memory",
-        "2026-04-12 10:00:01 session_id=s1-alpha-secret [Rank 1] HCCL Error: EI0006 Notify wait execute timeout",
-      ].join("\n"),
-    );
-    const sameSessEv = runDeterministicToolEvidence(sameSessPayload!);
-    expect(sameSessEv.sanitizedInput.rawInput).not.toContain("s1-alpha-secret");
-    expect(verifyToolEvidence(sameSessEv).ok).toBe(true);
   });
 
-  it("Round-18 regressions: 42-row Ask array preservation, 64-row Calc+3D round-trip, HF hub cache XPress blocking, 3D cross-run frame isolation, and session delimiters", async () => {
+  it("Round-18 regressions: 42-row Ask array preservation, 64-row Calc+3D round-trip, and HF hub cache XPress blocking", async () => {
     const { runDeterministicToolEvidence, verifyToolEvidence } = await import(
       "../../../server/tool-evidence"
     );
-    const { deriveHardwareFaultFrame } = await import("./troubleshootHardwareModel");
 
     // R18-P1-1: 42-row eagle3 config via buildDeployChatAnalysis + MCP tool-evidence preserves numeric schedule array
     const sched42 = Array.from({ length: 42 }, (_, idx) => [idx + 1, idx + 1, 2]);
@@ -2475,14 +2507,20 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       numSpecTokens: 2,
       speculativeConfig: plan64.inputSummary.speculativeConfig,
     });
-    expect(parseCalculatorQueryParams(qs64).speculativeConfig?.method).toBe("eagle3");
-    const rendered64 = renderToStaticMarkup(
-      createElement(DeployCalculatorView, { mode: "full", searchParams: qs64 }),
-    )
-      .replace(/&quot;/g, '"')
-      .replace(/&#x27;/g, "'");
-    expect(rendered64).toContain('"method":"eagle3"');
-    expect(rendered64).not.toContain('"method":"ngram"');
+    const parsed64 = parseCalculatorQueryParams(qs64);
+    expect(parsed64.speculativeConfig?.method).toBe("eagle3");
+    const roundTripPlan64 = evaluateDeployPlan({
+      model: parsed64.presetId!,
+      cardId: parsed64.cardId!,
+      version: "v0.30.0",
+      tpSize: parsed64.tpSize!,
+      useV2ModelRunner: false,
+      ...(parsed64.numSpecTokens !== undefined ? { numSpecTokens: parsed64.numSpecTokens } : {}),
+      ...(parsed64.speculativeConfig !== undefined ? { speculativeConfig: parsed64.speculativeConfig } : {}),
+    });
+    const roundTripCli64 = buildCurrentPlanCliHint(roundTripPlan64);
+    expect(roundTripCli64).toContain('"method":"eagle3"');
+    expect(roundTripCli64).not.toContain('"method":"ngram"');
     const cli64 = buildCurrentPlanCliHint(plan64);
     const strict3d64 = buildHardwareDeployHrefFromCommand(cli64, { cardId: "a2-64g", version: "v0.30.0" });
     expect(strict3d64).not.toBeNull();
@@ -2514,29 +2552,6 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
       }).fourQuestions.q1Fit.verdict,
     ).toBe("blocked");
 
-    // R18-P2-3: 3D fault frame stays neutral or isolated when conflicting instances share ASCEND_RT_VISIBLE_DEVICES
-    const crossRunFrameReport = analyzeTroubleshootInput(
-      [
-        "2026-04-12 10:00:00 instance=inst-a ASCEND_RT_VISIBLE_DEVICES=2,3 [Rank 0] RuntimeError: NPU out of memory",
-        "2026-04-12 10:00:01 instance=inst-b ASCEND_RT_VISIBLE_DEVICES=2,3 [Rank 1] RuntimeError: NPU out of memory",
-      ].join("\n"),
-    );
-    const hwFrame = deriveHardwareFaultFrame(crossRunFrameReport, "a2-64g", 99);
-    expect(hwFrame.rankUnits.find((u) => u.rank === 3)?.state).not.toBe("root-cause");
-
-    // R19-P1-2 & R19-P1-3: CI_JOB_TOKENS_PROD, DB_PASSWORD=abc]def & session_id redacted completely in Ask + MCP
-    const askLeakCheck = buildTroubleshootChatAnalysis(
-      [
-        "2026-04-12 10:00:00 CI_JOB_TOKENS_PROD=ci-leak-999 DB_PASSWORD=abc]def_pw (session_id=s1-sec) [Rank 0] RuntimeError: NPU out of memory",
-        "2026-04-12 10:00:01 session_id=s1-sec [Rank 1] HCCL Error: EI0006 Notify wait execute timeout",
-      ].join("\n"),
-    );
-    expect(askLeakCheck).toBeDefined();
-    for (const secret of ["ci-leak-999", "abc]def_pw", "def_pw", "s1-sec"]) {
-      expect(askLeakCheck!.rawInput).not.toContain(secret);
-    }
-    expect(verifyToolEvidence(runDeterministicToolEvidence(askLeakCheck!)).ok).toBe(true);
-
     // R19-P1-4: Merged >2048B speculativeConfig (2025B raw -> 2052B merged) is blocked upfront instead of returning pass with dropped CLI/URL
     const overLimitCfg = {
       method: "eagle3",
@@ -2562,45 +2577,6 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     });
     expect(overLimitPlan.fourQuestions.q1Fit.verdict).toBe("blocked");
     expect(buildCurrentPlanCliHint(overLimitPlan)).toContain('"method":"eagle3"');
-
-    // R19-P1-7: 82KB log keeps middle INFO engine starting boundary in Ask excerpt so cascadeRankCount stays 0
-    const noisePad = Array.from(
-      { length: 900 },
-      (_, idx) => `2026-04-12 10:00:00 INFO step=${idx} normal healthy worker heartbeat ${"x".repeat(36)}`,
-    ).join("\n");
-    const longRestartAsk = buildTroubleshootChatAnalysis(
-      [
-        "2026-04-12 09:59:59 pid=100 run_id=run-a [Rank 0] INFO warmup start",
-        noisePad,
-        "2026-04-12 10:00:01 pid=100 run_id=run-a [Rank 0] RuntimeError: NPU out of memory",
-        noisePad.slice(0, 10000),
-        "2026-04-12 10:00:02 pid=100 run_id=run-a INFO engine starting",
-        noisePad,
-        "2026-04-12 10:00:03 pid=100 run_id=run-a [Rank 1] HCCL Error: EI0006 Notify wait execute timeout",
-      ].join("\n"),
-    );
-    expect(longRestartAsk).toBeDefined();
-    expect(longRestartAsk!.rawInput).toContain("INFO engine starting");
-    expect(runDeterministicToolEvidence(longRestartAsk!).keyMetrics.cascadeRankCount).toBe(0);
-
-    // R19-P2-4: Multi-instance mix stays logical-only neutral; single-instance ASCEND_RT_VISIBLE_DEVICES=2,3 paints slot 3 root-cause
-    const multiInstReport = analyzeTroubleshootInput(
-      [
-        "2026-04-12 10:00:00 instance=inst-a ASCEND_RT_VISIBLE_DEVICES=2,3 [Rank 0] RuntimeError: NPU out of memory",
-        "2026-04-12 10:00:01 instance=inst-b ASCEND_RT_VISIBLE_DEVICES=2,3 [Rank 1] RuntimeError: NPU out of memory",
-        "2026-04-12 10:00:02 instance=inst-a ASCEND_RT_VISIBLE_DEVICES=2,3 [Rank 1] RuntimeError: NPU out of memory",
-      ].join("\n"),
-    );
-    expect(deriveHardwareFaultFrame(multiInstReport, "a2-64g", 99).mappingMode).toBe("logical-only");
-    const singleInstSlot3Report = analyzeTroubleshootInput(
-      [
-        "export ASCEND_RT_VISIBLE_DEVICES=2,3",
-        "2026-04-12 10:00:00 [Rank 0] RuntimeError: NPU out of memory",
-        "2026-04-12 10:00:02 [Rank 1] RuntimeError: NPU out of memory",
-      ].join("\n"),
-    );
-    const slot3Frame = deriveHardwareFaultFrame(singleInstSlot3Report, "a2-64g", 99);
-    expect(slot3Frame.rankUnits.find((u) => u.rank === 3)?.state).toBe("root-cause");
 
     // R19-P1-1: Shipped viewer.js parseDeployParam decodes >1024-char strict3d64 param instead of returning null
     const viewerSrc = readFileSync("experiences/hardware/viewer.js", "utf8");

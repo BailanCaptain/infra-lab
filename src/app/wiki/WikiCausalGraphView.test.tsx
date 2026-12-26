@@ -406,7 +406,8 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     );
     expect(paramExplorerHtml).toContain('data-testid="wiki-param-explorer"');
     expect(paramExplorerHtml).toContain('data-testid="focus-node-core-cli-params"');
-    expect(paramExplorerHtml).toContain("#/tools?tab=doctor");
+    expect(paramExplorerHtml).toContain("#/tools?stage=deploy&amp;fromPage=core-cli-params");
+    expect(paramExplorerHtml).not.toContain("迁移雷达");
   });
 
   it("enforces params-mode focus filtering, URL mode restoration on Back, and strict secondary folding", async () => {
@@ -511,7 +512,7 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
       expect(modeHtml).toContain('data-testid="wiki-constellation-stage"');
     }
 
-    // Obsidian-grade 6-sector constellation layout across real 206-page snapshot
+    // Obsidian-grade 6-sector constellation layout across real 202-page snapshot
     const realState = getReaderState();
     const realToc = buildToc(realState.pages);
     const realGraph = await ensureWikiGraph();
@@ -672,13 +673,13 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     ).toBeNull();
   });
 
-  it("verifies SVG arrow orientation (upstream -> active -> downstream), non-directional conflict dashes, default 51 reference hiding + auto-reveal, visible notes, 4-item legend, and 0 directed cycles", async () => {
+  it("verifies SVG arrow orientation (upstream -> active -> downstream), non-directional conflict dashes, default 47 reference hiding + auto-reveal, visible notes, 4-item legend, and 0 directed cycles", async () => {
     const realState = getReaderState();
     const realToc = buildToc(realState.pages);
     const realGraph = await ensureWikiGraph();
     const layout = buildConstellationLayout(realState.pages, realToc, realGraph.edges, PARAM_HUB_IDS);
 
-    // 1) Tarjan SCC across all 206 real pages on builds-on + variant-of must find 0 cycles (size >= 2)
+    // 1) Tarjan SCC across all 202 real pages on builds-on + variant-of must find 0 cycles (size >= 2)
     const adj = new Map<string, string[]>();
     for (const p of realState.pages) adj.set(p.id, []);
     for (const e of realGraph.edges) {
@@ -741,7 +742,7 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     const moeDispatchCausal = buildCausalNeighborhood("moe-comm-dispatch", realGraph.edges);
     expect(moeDispatchCausal.foundations.some((f) => f.id === "moe")).toBe(true);
 
-    // 2) Default Tab 1 hides the 51 param & archive/source dots, displays toggle button (51) and 4-item legend
+    // 2) Default Tab 1 hides the 47 param & archive/source dots, displays toggle button (47) and 4-item legend
     const defaultTab1Html = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -765,12 +766,12 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     );
     expect(defaultTab1Html).toContain('data-reference-nodes-visible="false"');
     expect(defaultTab1Html).toContain('data-testid="toggle-reference-nodes"');
-    expect(defaultTab1Html).toContain("参数与来源档案 (51)");
-    expect(defaultTab1Html).toContain("155/206 篇");
+    expect(defaultTab1Html).toContain("参数与来源档案 (47)");
+    expect(defaultTab1Html).toContain("155/202 篇");
     expect(defaultTab1Html).not.toContain(
       'data-testid="constellation-node-enable-super-kernel-ce990e186bfa"',
     );
-    expect(defaultTab1Html).not.toContain('data-testid="constellation-node-pr-20097-remove-model-runner-v1"');
+    expect(defaultTab1Html).not.toContain('data-testid="constellation-node-ascend-910b3-measured-baseline"');
 
     // Legend explicitly distinguishes prerequisite, downstream, conflict/alternative, and Spine-40 trajectory
     expect(defaultTab1Html).toContain('data-testid="constellation-edge-legend"');
@@ -862,7 +863,7 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     expect(conflictEdgeMatch![0]).toContain('stroke-dasharray="4 3"');
     expect(checkedConflict + 1).toBeGreaterThan(0);
 
-    // 4) Toggling showReferenceNodes={true} reveals all 51 param & archive/source dots (total 206 stars)
+    // 4) Toggling showReferenceNodes={true} reveals all 47 param & archive/source dots (total 202 stars)
     const expandedStageHtml = renderToStaticMarkup(
       createElement(CausalConstellationStage, {
         pages: realState.pages,
@@ -880,9 +881,9 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     );
     expect(expandedStageHtml).toContain('data-reference-nodes-visible="true"');
     expect(expandedStageHtml).toContain('data-testid="constellation-node-enable-super-kernel-ce990e186bfa"');
-    expect(expandedStageHtml).toContain('data-testid="constellation-node-pr-20097-remove-model-runner-v1"');
+    expect(expandedStageHtml).toContain('data-testid="constellation-node-ascend-910b3-measured-baseline"');
 
-    // 5) Navigating directly to a param or source/PR focusId automatically reveals reference nodes & full PR note!
+    // 5) Navigating directly to a param or source focusId automatically reveals reference nodes & full source note!
     const focusedSourceHtml = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -892,7 +893,7 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
           toc: realToc,
           graphReady: true,
           edges: realGraph.edges,
-          requestedFocusId: "pr-20097-remove-model-runner-v1",
+          requestedFocusId: "ascend-910b3-measured-baseline",
           filter: "all",
           nodeQuery: "",
           roamTrail: [],
@@ -905,7 +906,7 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
       ),
     );
     expect(focusedSourceHtml).toContain('data-reference-nodes-visible="true"');
-    expect(focusedSourceHtml).toContain('data-testid="constellation-node-pr-20097-remove-model-runner-v1"');
-    expect(focusedSourceHtml).toContain("PR #20097 物理删除 V1 后");
+    expect(focusedSourceHtml).toContain('data-testid="constellation-node-ascend-910b3-measured-baseline"');
+    expect(focusedSourceHtml).toContain("提供 Qwen3-8B 单卡至八卡 TP 扩展与 HCCS AllReduce 微基准实测数据");
   });
 });

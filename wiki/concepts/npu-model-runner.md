@@ -223,7 +223,7 @@ VLLM_USE_V2_MODEL_RUNNER=1 vllm serve /models/Qwen3-8B \
   --gpu-memory-utilization 0.85
 ```
 
-> 核心开销边界有三处：前向前的主机端状态同步与拼表可由[异步调度](async-scheduling.md)隐藏；只让选中行过 `lm_head` 省去非末行大词表投影（但省不掉前向本身），多卡默认经 `LogitsProcessor` 的 All-Gather 汇总；结构化输出在昇腾 MRV1 上须把整张 logits 往返 CPU 做 FP32 掩码。需要核对跨版本开关迁移或组合约束时，可用 [配置体检器](#/tools?tab=doctor) 与 [旋钮雷达](#/tools?tab=radar)。
+> 核心开销边界有三处：前向前的主机端状态同步与拼表可由[异步调度](async-scheduling.md)隐藏；只让选中行过 `lm_head` 省去非末行大词表投影（但省不掉前向本身），多卡默认经 `LogitsProcessor` 的 All-Gather 汇总；结构化输出在昇腾 MRV1 上须把整张 logits 往返 CPU 做 FP32 掩码。需要核对跨版本开关迁移或组合约束时，可用 [推理工作台](#/tools) 并对照 [昇腾附加配置体系](ascend-config-system.md)。
 
 ## 采样阈值、步内同步与双调用状态边界
 

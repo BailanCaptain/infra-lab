@@ -21,6 +21,13 @@ import {
 import { parseHfConfig, UnsupportedModelError } from "../src/sim/modelspec/parseHfConfig";
 import { MODEL_PRESETS } from "../src/sim/modelspec/presets";
 import {
+  DIAGNOSTIC_C0_C1_CONTROL_RE,
+  DIAGNOSTIC_INVISIBLE_FORMAT_RE,
+  neutralizeDiagnosticPromptTokens,
+  stripBoundedHtmlComments,
+  stripDiagnosticControlAndInvisibleChars,
+} from "../src/sim/shared/diagnosticSanitizer";
+import {
   type ArgvFlagAction,
   type ArgvSecretState,
   classifyArgvSecretToken,
@@ -35,35 +42,15 @@ import {
   splitArgvTokensForSeed,
   stripTerminalControlSequences,
 } from "../src/sim/shared/yamlRedactor";
-import {
-  DECISIVE_ERROR_CODE_RE,
-  DIAGNOSTIC_C0_C1_CONTROL_RE,
-  DIAGNOSTIC_INVISIBLE_FORMAT_RE,
-  guardMalformedMetricLinesForAnalyzer,
-  hasMetricsTruncatedMarker,
-  inspectVllmMetricAggregateOverflow,
-  isAnyValidPromReSyntaxLine,
-  METADATA_NUMERIC_ID_LABEL_RE,
-  neutralizeDiagnosticPromptTokens,
-  stripBoundedHtmlComments,
-  stripDiagnosticControlAndInvisibleChars,
-} from "../src/sim/troubleshoot/evidenceLineMatcher";
-import {
-  analyzeTroubleshootInput,
-  type LogAnalysisReport,
-  type LogDiagnosisFinding,
-} from "../src/sim/troubleshoot/logAnalyzer";
 
 export const TOOL_EVIDENCE_VERSIONS = {
   deploy: "deploy-calculator@1",
   doctor: "config-doctor@1",
-  troubleshoot: "troubleshoot-log-analyzer@1",
 } as const;
 
 export const TOOL_EVIDENCE_LIMITS = {
   maxRawConfigBytes: 64 * 1024,
   maxCommandChars: 8 * 1024,
-  maxTroubleshootChars: 64 * 1024,
   maxSummaryChars: 4_000,
   maxPromptBytes: 16_000,
   maxConfigKeys: 2_048,
@@ -227,31 +214,13 @@ const doctorAnalysisInputObject = z
   })
   .strict();
 
-const troubleshootAnalysisInputObject = z
-  .object({
-    kind: z.literal("troubleshoot"),
-    rawInput: z
-      .string()
-      .max(TOOL_EVIDENCE_LIMITS.maxTroubleshootChars)
-      .refine(
-        (s) =>
-          s.trim().length > 0 && Buffer.byteLength(s, "utf8") <= TOOL_EVIDENCE_LIMITS.maxTroubleshootChars,
-        {
-          message: "排错日志或指标不能为空或超出长度上限",
-        },
-      ),
-  })
-  .strict();
-
 const chatAnalysisInputUnion = z.discriminatedUnion("kind", [
   deployAnalysisInputObject,
   doctorAnalysisInputObject,
-  troubleshootAnalysisInputObject,
 ]);
 
 type DeployAnalysisInput = z.infer<typeof deployAnalysisInputObject>;
 type DoctorAnalysisInput = z.infer<typeof doctorAnalysisInputObject>;
-type TroubleshootAnalysisInput = z.infer<typeof troubleshootAnalysisInputObject>;
 export type ChatAnalysisInput = z.infer<typeof chatAnalysisInputUnion>;
 
 /**
@@ -261,7 +230,6 @@ export type ChatAnalysisInput = z.infer<typeof chatAnalysisInputUnion>;
 const KNOWN_ANALYSIS_PATH_KEYS = new Set<string>([
   ...Object.keys(deployAnalysisInputObject.shape),
   ...Object.keys(doctorAnalysisInputObject.shape),
-  ...Object.keys(troubleshootAnalysisInputObject.shape),
   ...Object.keys(doctorModelTraitOverrideSchema.shape),
 ]);
 
@@ -324,7 +292,6 @@ function withValueFreeIssues<T extends z.ZodTypeAny>(schema: T) {
 
 export const deployAnalysisInputSchema = withValueFreeIssues(deployAnalysisInputObject);
 export const doctorAnalysisInputSchema = withValueFreeIssues(doctorAnalysisInputObject);
-export const troubleshootAnalysisInputSchema = withValueFreeIssues(troubleshootAnalysisInputObject);
 export const chatAnalysisInputSchema = withValueFreeIssues(chatAnalysisInputUnion);
 
 export const toolEvidenceMetricValueSchema = z.union([
@@ -337,6 +304,9 @@ export type ToolEvidenceMetricValue = z.infer<typeof toolEvidenceMetricValueSche
 
 export const toolEvidenceV1Schema = z
   .object({
+    // P2-02: 新请求输入 chatAnalysisInputSchema 仅接受 deploy | doctor；
+    // 历史已落盘的 schemaVersion: 2 回执与编译原料可能携带退役前的 kind: "troubleshoot"，
+    // 此处保留只读反序列化与 SHA-256 完整性校验兼容。
     kind: z.enum(["deploy", "doctor", "troubleshoot"]),
     toolVersion: z.string().min(1).max(64),
     sanitizedInput: ownPreservingRecordSchema,
@@ -427,23 +397,21 @@ export function redactSensitiveText(raw: string): string {
 }
 
 /*
- * Diagnostic input sanitizer (troubleshoot logs and doctor commands).
+ * Diagnostic input sanitizer (doctor commands).
  *
- * Unlike wiki compiler input (scripts/wiki/sanitize.ts), real vLLM / Qwen diagnostics
- * legitimately contain chat-template tokens (`<|im_start|>` in request logs and
- * `--chat-template`), lines starting with `system:` / `assistant:`, BEL and other C0
- * bytes, active-looking HTML/URLs in HTTP debug logs, and stray unclosed `<!--`.
- * Do NOT route diagnostics through wiki `sanitizeRawInput` blocking; instead neutralize
- * role/control/HTML triggers deterministically in place:
+ * Unlike wiki compiler input (scripts/wiki/sanitize.ts), real vLLM / Qwen commands
+ * legitimately contain chat-template tokens (`<|im_start|>` in `--chat-template`),
+ * lines starting with `system:` / `assistant:`, BEL and other C0 bytes, active-looking
+ * HTML/URLs, and stray unclosed `<!--`. Do NOT route diagnostics through wiki
+ * `sanitizeRawInput` blocking; instead neutralize role/control/HTML triggers
+ * deterministically in place:
  *  - Strip terminal escape sequences, normalize CR/CRLF -> `\n`, strip C0/C1 control
  *    bytes except `\t` and `\n`, and strip invisible Unicode format characters.
- *  - Remove only CLOSED `<!-- ... -->` comments, keeping their newlines so line numbers
- *    stay exact; an unclosed `<!--` is preserved as escaped text (`<\!--`) and never
- *    blanks the rest of the log.
+ *  - Remove only CLOSED `<!-- ... -->` comments, keeping their newlines; an unclosed
+ *    `<!--` is preserved as escaped text (`<\!--`) and never blanks the rest.
  *  - Redact sensitive credentials and IPs (preserving multi-line newline counts).
  *  - Escape chat-template tokens, role-label prefixes, and active HTML/URI triggers in
- *    place without adding or dropping any line so analyzer `firstFaultLineNumber` matches
- *    the submitted text.
+ *    place without adding or dropping any line.
  *  - Reject only empty-after-sanitization input and explicit natural-language prompt
  *    injection instructions (plain or base64-encoded), with value-free reason codes.
  */
@@ -500,25 +468,9 @@ export function sanitizeDiagnosticText(raw: string): { text: string } | { blocke
   return { text };
 }
 
-function trimTrailingHorizontalWsAndNewlines(text: string): string {
-  let end = text.length;
-  while (end > 0) {
-    const c = text.charCodeAt(end - 1);
-    if (c === 32 || c === 9 || c === 10) end -= 1;
-    else break;
-  }
-  return end === text.length ? text : text.slice(0, end);
-}
-
-function sanitizeTextPayload(
-  label: string,
-  raw: string,
-  maxChars: number,
-  preserveLeadingLines = false,
-): string {
-  const normalized = stripTerminalControlSequences(raw).replace(/\r\n?/g, "\n");
-  const stripped = preserveLeadingLines ? trimTrailingHorizontalWsAndNewlines(normalized) : normalized.trim();
-  if (!stripped.trim()) throw new Error(`${label}不能为空`);
+function sanitizeTextPayload(label: string, raw: string, maxChars: number): string {
+  const stripped = stripTerminalControlSequences(raw).replace(/\r\n?/g, "\n").trim();
+  if (!stripped) throw new Error(`${label}不能为空`);
   const enforceBytes = maxChars >= 4096;
   if (stripped.length > maxChars || (enforceBytes && Buffer.byteLength(stripped, "utf8") > maxChars)) {
     throw new Error(`${label}超出长度上限（最多 ${maxChars} 字符）`);
@@ -527,7 +479,7 @@ function sanitizeTextPayload(
   if ("blockedReasons" in clean) {
     throw new Error(`${label}清洗未通过（${clean.blockedReasons.join("、")}）`);
   }
-  const finalOut = preserveLeadingLines ? clean.text : clean.text.trim();
+  const finalOut = clean.text.trim();
   if (finalOut.length > maxChars || (enforceBytes && Buffer.byteLength(finalOut, "utf8") > maxChars)) {
     throw new Error(`${label}超出长度上限（最多 ${maxChars} 字符）`);
   }
@@ -770,8 +722,10 @@ function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
+type ActiveToolEvidenceKind = keyof typeof TOOL_EVIDENCE_VERSIONS;
+
 function buildEvidence(
-  kind: ToolEvidenceV1["kind"],
+  kind: ActiveToolEvidenceKind,
   sanitizedInput: Record<string, unknown>,
   summary: string,
   keyMetrics: Record<string, ToolEvidenceMetricValue>,
@@ -1071,295 +1025,6 @@ function runDoctorEvidence(input: DoctorAnalysisInput): ToolEvidenceV1 {
   );
 }
 
-const PRIMARY_EVIDENCE_MAX_LINES = 4;
-const PRIMARY_EVIDENCE_LINE_HEAD_CHARS = 160;
-const PRIMARY_EVIDENCE_LINE_TAIL_CHARS = 120;
-const PRIMARY_EVIDENCE_MID_WINDOW_MAX_CHARS = 128;
-const PRIMARY_EVIDENCE_LINE_MAX_CHARS =
-  PRIMARY_EVIDENCE_LINE_HEAD_CHARS + PRIMARY_EVIDENCE_LINE_TAIL_CHARS + 32;
-const PRIMARY_EVIDENCE_MID_DECISIVE_RE = new RegExp(
-  `${DECISIVE_ERROR_CODE_RE.source}|\\b(?:ACL_ERROR_(?!(?:[A-Z0-9_]*_)?(?:OK|SUCCESS(?:FUL)?|SUCCEEDED|PASS(?:ED)?|NONE|NULL|NIL|NORMAL|READY|DONE|COMPLETED|NO_?ERR(?:OR)?)\\b)[A-Z0-9_]+|EI\\d{4}|EJ\\d{4}|EZ\\d{4}|EL\\d{4}|EH\\d{4}|CheckSmmuFault|OutOfMemoryError|BackendCompilerFailed|ZMQError)\\b|\\bretCode\\s*[:=]\\s*(?:-?[1-9]\\d*|0x0*[1-9a-f][0-9a-f]*|(?!(?:[A-Za-z0-9_]*_)?(?:ok|success(?:ful)?|succeeded|pass(?:ed)?|none|null|nil|false|true|normal|ready|done|completed|no_?err(?:or)?)(?:_|\\b))[A-Za-z_]{2,})[^\\s]{0,24}|\\baclnn[A-Za-z0-9_]+|NPU\\s+out of memory`,
-  "gi",
-);
-const PRIMARY_EVIDENCE_MID_EXCEPTION_RE = /\b(?:RuntimeError|ValueError|AssertionError)\b/gi;
-const EXPLICIT_FAULT_MID_PREFIX_RE =
-  /(?:error(?:\s+code)?(?:\s+is)?|acl\s+error|err(?:_?code)?|ret(?:_?code)?|status|failed)\s*[:=#(]?\s*$/i;
-
-function countCodePointsRange(text: string, fromUtf16: number, toUtf16: number): number {
-  let count = 0;
-  for (let i = fromUtf16; i < toUtf16; i += 1) {
-    const code = text.charCodeAt(i);
-    if (code >= 0xd800 && code <= 0xdbff && i + 1 < toUtf16) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
-    }
-    count += 1;
-  }
-  return count;
-}
-
-function findBestMidWindowHit(
-  collapsed: string,
-  totalChars: number,
-  headKeep: number,
-  tailKeep: number,
-): { start: number; len: number } | null {
-  const middleLimit = totalChars - tailKeep;
-  let fallbackBareNumHit: { start: number; len: number } | null = null;
-  for (const re of [PRIMARY_EVIDENCE_MID_DECISIVE_RE, PRIMARY_EVIDENCE_MID_EXCEPTION_RE]) {
-    re.lastIndex = 0;
-    let lastUtf16 = 0;
-    let cpCursor = 0;
-    let m = re.exec(collapsed);
-    while (m !== null) {
-      const tok = m[0];
-      const isNumeric = /^\d+$/.test(tok);
-      const prefix = isNumeric ? collapsed.slice(Math.max(0, m.index - 28), m.index) : "";
-      if (isNumeric && METADATA_NUMERIC_ID_LABEL_RE.test(prefix)) {
-        if (tok.length === 0) re.lastIndex += 1;
-        m = re.exec(collapsed);
-        continue;
-      }
-      if (m.index > lastUtf16) {
-        cpCursor += countCodePointsRange(collapsed, lastUtf16, m.index);
-        lastUtf16 = m.index;
-      }
-      const cpStart = cpCursor;
-      const cpLen = Math.min(PRIMARY_EVIDENCE_MID_WINDOW_MAX_CHARS, countCodePointsRange(tok, 0, tok.length));
-      if (cpStart + cpLen > headKeep && cpStart < middleLimit) {
-        const isExplicit = !isNumeric || EXPLICIT_FAULT_MID_PREFIX_RE.test(prefix);
-        if (isExplicit) {
-          return { start: cpStart, len: cpLen };
-        }
-        if (fallbackBareNumHit === null) {
-          fallbackBareNumHit = { start: cpStart, len: cpLen };
-        }
-      }
-      if (tok.length === 0) re.lastIndex += 1;
-      m = re.exec(collapsed);
-    }
-    if (fallbackBareNumHit !== null) return fallbackBareNumHit;
-  }
-  return null;
-}
-
-/**
- * Collapses whitespace and preserves head, middle decisive error window (capped in width so one
- * huge diagnostic token can never blow prompt budget), and tail code points.
- */
-function boundEvidenceLine(line: string): string {
-  const collapsed = line.replace(/\s+/g, " ").trim();
-  const chars = Array.from(collapsed);
-  if (chars.length <= PRIMARY_EVIDENCE_LINE_HEAD_CHARS + PRIMARY_EVIDENCE_LINE_TAIL_CHARS) {
-    return collapsed;
-  }
-  const headKeep = 86;
-  const tailKeep = 82;
-  const hit = findBestMidWindowHit(collapsed, chars.length, headKeep, tailKeep);
-  if (hit) {
-    const winStart = Math.max(headKeep, hit.start - 24);
-    const maxWinEnd = Math.min(chars.length - tailKeep, winStart + PRIMARY_EVIDENCE_MID_WINDOW_MAX_CHARS);
-    const desiredEnd = Math.max(winStart + Math.min(84, hit.len + 40), hit.start + hit.len + 32);
-    const winEnd = Math.min(maxWinEnd, Math.max(winStart + 1, desiredEnd));
-    const parts = [chars.slice(0, headKeep).join("")];
-    if (winStart > headKeep) parts.push("…");
-    parts.push(chars.slice(winStart, winEnd).join(""));
-    if (winEnd < chars.length - tailKeep) parts.push("…");
-    parts.push(chars.slice(-tailKeep).join(""));
-    const joined = parts.join(" ");
-    const joinedChars = Array.from(joined);
-    return joinedChars.length <= PRIMARY_EVIDENCE_LINE_MAX_CHARS
-      ? joined
-      : `${joinedChars.slice(0, PRIMARY_EVIDENCE_LINE_MAX_CHARS - 2).join("")} …`;
-  }
-  return `${chars.slice(0, PRIMARY_EVIDENCE_LINE_HEAD_CHARS).join("")} … ${chars.slice(-PRIMARY_EVIDENCE_LINE_TAIL_CHARS).join("")}`;
-}
-
-const ANALYZER_OMISSION_MARKER_RE =
-  /^\s*\.\.\.\s*\[日志节选：[^\]]*(?:下行起原行号\s*L(\d+)|已省略第\s*\d+\s*[–-]\s*(\d+)\s*行)[^\]]*\]\s*\.\.\.\s*$/;
-
-function buildSubmittedLineByAnalyzerNumber(submittedRawInput: string): Map<number, string> {
-  const byLineNumber = new Map<number, string>();
-  const lines = submittedRawInput.split("\n");
-  let currentLineNumber = 1;
-  for (const rawLine of lines) {
-    const om = ANALYZER_OMISSION_MARKER_RE.exec(rawLine);
-    if (om) {
-      const nextLine = om[1] ? Number.parseInt(om[1], 10) : om[2] ? Number.parseInt(om[2], 10) + 1 : NaN;
-      if (Number.isFinite(nextLine) && nextLine > currentLineNumber) {
-        currentLineNumber = nextLine;
-      }
-      continue;
-    }
-    byLineNumber.set(currentLineNumber, rawLine);
-    currentLineNumber += 1;
-  }
-  return byLineNumber;
-}
-
-/**
- * Bounded, already-sanitized primary-evidence excerpt kept in keyMetrics so it survives the
- * compact prompt form (which drops sanitizedInput). Draws from firstFaultVerdict primary lines
- * first (which derive solely from log signals, never metrics) and tops up from non-metric active
- * findings if needed; lines are defensively re-redacted.
- */
-function buildPrimaryEvidenceExcerpt(
-  report: LogAnalysisReport,
-  activeFindings: readonly LogDiagnosisFinding[],
-  submittedRawInput?: string,
-): string | null {
-  const candidates = [
-    ...report.firstFaultVerdict.primaryEvidenceLines,
-    ...(activeFindings[0]?.matchedLines ?? []),
-  ];
-  const submittedByLine =
-    submittedRawInput !== undefined ? buildSubmittedLineByAnalyzerNumber(submittedRawInput) : null;
-  const seenLines = new Set<number>();
-  const lines: string[] = [];
-  for (const item of candidates) {
-    if (seenLines.has(item.lineNumber)) continue;
-    seenLines.add(item.lineNumber);
-    const rawSource = submittedByLine?.get(item.lineNumber) ?? item.rawLine;
-    const bounded = boundEvidenceLine(redactSensitiveText(rawSource));
-    if (!bounded) continue;
-    lines.push(`L${item.lineNumber}: ${bounded}`);
-    if (lines.length >= PRIMARY_EVIDENCE_MAX_LINES) break;
-  }
-  return lines.length ? lines.join(" ⏎ ") : null;
-}
-
-function runTroubleshootEvidence(input: TroubleshootAnalysisInput): ToolEvidenceV1 {
-  const rawInput = sanitizeTextPayload(
-    "排错日志或指标",
-    input.rawInput,
-    TOOL_EVIDENCE_LIMITS.maxTroubleshootChars,
-    true,
-  );
-  const report: LogAnalysisReport = analyzeTroubleshootInput(guardMalformedMetricLinesForAnalyzer(rawInput));
-  // The client handoff appends this marker when metric samples were dropped during truncation;
-  // aggregates and metric-threshold findings derived from the partial subset are untrusted.
-  // Log-derived `firstFaultVerdict` and non-metric findings remain valid and must stay intact.
-  const metricsIncomplete = hasMetricsTruncatedMarker(rawInput);
-  const hasOmissionMarker = /^\s*\.\.\.\s*\[日志节选：[^\]]*\]\s*\.\.\.\s*$/m.test(rawInput);
-  const hasSingleLineCompaction = rawInput.includes("...[单行中段省略]...");
-  const excerptTruncated = metricsIncomplete || hasOmissionMarker || hasSingleLineCompaction;
-
-  const rawKvRatio = report.metrics.kvCacheUsageRatio;
-  const roundedKvRatio = rawKvRatio !== undefined ? round2(rawKvRatio) : undefined;
-  const rawPreemptions = report.metrics.numPreemptionsTotal;
-  const familyOverflow = inspectVllmMetricAggregateOverflow(rawInput);
-  const kvOverflow =
-    familyOverflow.kvOverflow ||
-    (rawKvRatio !== undefined && (!Number.isFinite(rawKvRatio) || !Number.isFinite(roundedKvRatio!)));
-  const runningOverflow =
-    familyOverflow.runningOverflow ||
-    (report.metrics.numRequestsRunning !== undefined && !Number.isFinite(report.metrics.numRequestsRunning));
-  const waitingOverflow =
-    familyOverflow.waitingOverflow ||
-    (report.metrics.numRequestsWaiting !== undefined && !Number.isFinite(report.metrics.numRequestsWaiting));
-  const preemptOverflow =
-    familyOverflow.preemptOverflow || (rawPreemptions !== undefined && !Number.isFinite(rawPreemptions));
-  const ttftOverflow =
-    familyOverflow.ttftOverflow ||
-    (report.metrics.ttftAvgSec !== undefined && !Number.isFinite(report.metrics.ttftAvgSec));
-  const itlOverflow =
-    familyOverflow.itlOverflow ||
-    (report.metrics.itlAvgSec !== undefined && !Number.isFinite(report.metrics.itlAvgSec));
-  const hitRateOverflow =
-    familyOverflow.hitRateOverflow ||
-    (report.metrics.prefixCacheHitRate !== undefined && !Number.isFinite(report.metrics.prefixCacheHitRate));
-  const metricsOverflow =
-    !metricsIncomplete &&
-    (kvOverflow ||
-      runningOverflow ||
-      waitingOverflow ||
-      preemptOverflow ||
-      ttftOverflow ||
-      itlOverflow ||
-      hitRateOverflow);
-
-  const activeFindings = report.findings.filter((f) => {
-    if (metricsIncomplete && f.category === "metrics") return false;
-    if (f.ruleId === "metrics-kv-preemption-storm") {
-      return !(kvOverflow || waitingOverflow || preemptOverflow);
-    }
-    if (f.ruleId === "metrics-low-kv-high-latency") {
-      return !(kvOverflow || waitingOverflow || ttftOverflow || itlOverflow);
-    }
-    return true;
-  });
-  const errorCount = activeFindings.filter((f) => f.severity === "error").length;
-  const warnCount = activeFindings.filter((f) => f.severity === "warn").length;
-  const topRules = activeFindings
-    .slice(0, 6)
-    .map((f) => `${f.ruleId}(${f.severity})`)
-    .join(", ");
-
-  // When a pure `/metrics` snapshot is truncated by handoff omission/metrics markers, prevent the
-  // handoff metadata lines alone from mislabeling `inputKind` as `"mixed"`.
-  const onlyHandoffMarkersOutsideMetrics =
-    report.inputKind === "mixed" &&
-    report.metrics.hasMetrics &&
-    rawInput.split("\n").every((ln) => {
-      const t = ln.trim();
-      return (
-        t === "" ||
-        t.startsWith("#") ||
-        isAnyValidPromReSyntaxLine(t) ||
-        t === "[infra-view] metrics truncated" ||
-        /^\.\.\.\s*\[日志节选：[^\]]*\]\s*\.\.\.$/.test(t)
-      );
-    });
-  const effectiveInputKind = onlyHandoffMarkersOutsideMetrics ? "metrics" : report.inputKind;
-
-  const effectiveRank = report.firstFaultVerdict.rank;
-  const effectiveLineNumber = report.firstFaultVerdict.primaryEvidenceLines[0]?.lineNumber ?? null;
-  const effectiveConfidence = report.firstFaultVerdict.confidence;
-  const effectiveCascadeCount = report.firstFaultVerdict.cascadeRanks.length;
-  const effectiveRationale = report.firstFaultVerdict.rationale;
-
-  const keyMetrics: Record<string, ToolEvidenceMetricValue> = {
-    inputKind: effectiveInputKind,
-    totalLines: report.totalLines,
-    excerptTruncated,
-    detectedRankCount: report.detectedRanks.length,
-    firstFaultRank: effectiveRank,
-    firstFaultLineNumber: effectiveLineNumber,
-    firstFaultConfidence: effectiveConfidence,
-    primaryEvidence: buildPrimaryEvidenceExcerpt(report, activeFindings, rawInput),
-    cascadeRankCount: effectiveCascadeCount,
-    findingCount: activeFindings.length,
-    errorFindingCount: errorCount,
-    warnFindingCount: warnCount,
-    unmatchedErrorLineCount: report.unmatchedErrorLines.length,
-    hasMetrics: report.metrics.hasMetrics,
-    metricsIncomplete,
-    metricsOverflow,
-    kvCacheUsageRatio:
-      !metricsIncomplete && !kvOverflow && roundedKvRatio !== undefined ? roundedKvRatio : null,
-    numPreemptionsTotal:
-      !metricsIncomplete && !preemptOverflow && rawPreemptions !== undefined ? rawPreemptions : null,
-    topRuleIds: topRules || "none",
-  };
-
-  const lineScopeNote = excerptTruncated
-    ? `已截断摘录保留非空 ${report.totalLines} 行（原输入更长，具体出处见 L 行号）`
-    : `共 ${report.totalLines} 行`;
-  const summary = [
-    `[日志与指标排错确定性核算] 输入类型=${effectiveInputKind}（${lineScopeNote}，识别 Rank ${report.detectedRanks.length} 个）：`,
-    `首发故障判定 Rank=${effectiveRank ?? "未知"}（置信度=${effectiveConfidence}，级联 Rank 数=${effectiveCascadeCount}）；`,
-    `命中规则 ${activeFindings.length} 条（错误 ${errorCount} / 告警 ${warnCount}）：${topRules || "无"}；`,
-    metricsIncomplete
-      ? "指标样本在交接截断时被部分丢弃，KV 使用率、抢占总数与依赖指标聚合的告警均已置空/抑制（metricsIncomplete=true），不得据此推断总量；"
-      : metricsOverflow
-        ? "部分指标样本求和超出 IEEE-754 有限数值范围（metricsOverflow=true），对应聚合指标及依赖该聚合的阈值告警均已置空/抑制；"
-        : "",
-    `判定依据：${effectiveRationale}。`,
-  ].join("");
-
-  return buildEvidence("troubleshoot", { rawInput }, summary, keyMetrics);
-}
-
 export function runDeterministicToolEvidence(analysis: ChatAnalysisInput): ToolEvidenceV1 {
   const checked = chatAnalysisInputSchema.parse(analysis);
   switch (checked.kind) {
@@ -1367,8 +1032,6 @@ export function runDeterministicToolEvidence(analysis: ChatAnalysisInput): ToolE
       return runDeployEvidence(checked);
     case "doctor":
       return runDoctorEvidence(checked);
-    case "troubleshoot":
-      return runTroubleshootEvidence(checked);
   }
 }
 
@@ -1402,10 +1065,10 @@ export function formatToolEvidenceForPrompt(evidence: ToolEvidenceV1 | readonly 
   const maxBytes = TOOL_EVIDENCE_LIMITS.maxPromptBytes;
   const header = [
     "【服务端确定性工具核算证据（ToolEvidenceV1 · 权威数值约束）】",
-    "以下 JSON 由服务端纯函数确定性工具直接核算生成（零 shell / 零写盘），所有显存占用、KV 池容量、Roofline 带宽/算力强度、配置体检判定与日志首发故障结论必须严格以本工具输出为准：",
+    "以下 JSON 由服务端纯函数确定性工具直接核算生成（零 shell / 零写盘），所有显存占用、KV 池容量、Roofline 带宽/算力强度与配置体检判定结论必须严格以本工具输出为准：",
     "1. 严禁心算改写、四舍五入篡改或编造工具已核算的数值、单位、阻塞项与静默改写结论；",
     "2. 解释底层原理、公式出处与参数交互机制时，仍须引用对应的知识库 Wiki 页面链接；",
-    "3. 若工具输出仅覆盖静态模型估算或局部日志片段，须如实保留适用边界，不得将其夸大为目标硬件实测结果。",
+    "3. 若工具输出仅覆盖静态模型估算或局部启动命令，须如实保留适用边界，不得将其夸大为目标硬件实测结果。",
   ].join("\n");
   const render = (body: readonly unknown[], omitted: number): string => {
     const lines = [header];

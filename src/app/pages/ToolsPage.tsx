@@ -1,37 +1,23 @@
 import "../../design/tools.css";
 import { Component, type ComponentType, lazy, type ReactNode, Suspense, useState } from "react";
-import { useLocation, useSearchParams } from "react-router";
-import type { StandaloneDiagnosticShellProps } from "../tools/StandaloneDiagnosticShell";
-import { resolveStandaloneDiagnosticTask, STANDALONE_TASK_TITLES } from "../tools/studio/navigation-meta";
-import { readSession, studioSessionKey } from "../tools/studio/session";
+import { useLocation, useNavigate } from "react-router";
+import { workbenchSessionKey } from "../tools/workbench/sessionKey";
 
-let cachedStudio: ComponentType<{ modelOnly?: boolean }> | null = null;
-let cachedStandaloneShell: ComponentType<StandaloneDiagnosticShellProps> | null = null;
+let cachedWorkbench: ComponentType | null = null;
 
-const loadStudio = async () => {
-  const mod = await import("../tools/studio/Studio");
-  cachedStudio = mod.Studio;
-  return { default: mod.Studio };
+const loadWorkbench = async () => {
+  const mod = await import("../tools/workbench/InferenceWorkbench");
+  cachedWorkbench = mod.InferenceWorkbench;
+  return { default: mod.InferenceWorkbench };
 };
 
-const loadStandaloneShell = async () => {
-  const mod = await import("../tools/StandaloneDiagnosticShell");
-  cachedStandaloneShell = mod.StandaloneDiagnosticShell;
-  return { default: mod.StandaloneDiagnosticShell };
-};
-
-const createLazyStudio = () => lazy(loadStudio);
-const createLazyStandaloneShell = () => lazy(loadStandaloneShell);
-let LazyStudio = createLazyStudio();
-let LazyStandaloneDiagnosticShell = createLazyStandaloneShell();
+const createLazyWorkbench = () => lazy(loadWorkbench);
+let LazyWorkbench = createLazyWorkbench();
 
 export async function preloadToolsRouteModules(
-  scope: "all" | "standalone" | "studio" = "all",
+  _scope: "all" | "standalone" | "studio" | "workbench" = "all",
 ): Promise<void> {
-  const tasks: Array<Promise<unknown>> = [];
-  if (scope === "all" || scope === "studio") tasks.push(loadStudio());
-  if (scope === "all" || scope === "standalone") tasks.push(loadStandaloneShell());
-  await Promise.all(tasks);
+  await loadWorkbench();
 }
 
 type ActiveToolTab = string;
@@ -41,6 +27,7 @@ export interface ToolTabErrorBoundaryProps {
   tabLabel: string;
   retryCount: number;
   onRetry: () => void;
+  onResetToDefault?: () => void;
   children: ReactNode;
 }
 
@@ -74,6 +61,11 @@ export class ToolTabErrorBoundary extends Component<ToolTabErrorBoundaryProps, T
     }
   };
 
+  private handleResetToDefault = () => {
+    this.setState({ hasError: false, errorMessage: "" });
+    this.props.onResetToDefault?.();
+  };
+
   override render(): ReactNode {
     if (this.state.hasError) {
       const repeatedFailure = this.props.retryCount > 0;
@@ -98,11 +90,21 @@ export class ToolTabErrorBoundary extends Component<ToolTabErrorBoundaryProps, T
             </strong>
             <span style={{ color: "var(--color-ink-muted)", fontSize: 13.5 }}>
               {repeatedFailure
-                ? `${this.state.errorMessage}（模块初始化重试仍失败，浏览器模块缓存可能已锁定错误，建议完整刷新页面恢复；不影响切换到其他工具标签页）`
-                : `${this.state.errorMessage}（不影响切换到其他工具标签页）`}
+                ? `${this.state.errorMessage}（模块初始化重试仍失败，建议恢复默认工作台或完整刷新页面）`
+                : this.state.errorMessage}
             </span>
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            {this.props.onResetToDefault && (
+              <button
+                type="button"
+                className="wt-assistant-btn"
+                data-testid="tools-tab-reset-workbench"
+                onClick={this.handleResetToDefault}
+              >
+                恢复默认工作台
+              </button>
+            )}
             <button
               type="button"
               className={repeatedFailure ? "wt-preset-btn" : "wt-assistant-btn"}
@@ -129,53 +131,30 @@ export class ToolTabErrorBoundary extends Component<ToolTabErrorBoundaryProps, T
 
 export function ToolsPage() {
   const location = useLocation();
-  const [params] = useSearchParams();
+  const navigate = useNavigate();
   const [retry, attempt] = useState(0);
-  const [upgradedSession, setUpgradedSession] = useState<string | null>(null);
-  const session = studioSessionKey(location);
-  const hasSavedSession = Boolean(readSession(session));
-  const standaloneTask = resolveStandaloneDiagnosticTask(params, hasSavedSession);
-  const useStandalone = standaloneTask !== null && upgradedSession !== session;
+  // Keep the component type stable when the first lazy import fills the cache.
+  const [WorkbenchComp, setWorkbenchComp] = useState(() => cachedWorkbench ?? LazyWorkbench);
+  const session = workbenchSessionKey(location);
 
-  if (useStandalone) {
-    const ShellComp = cachedStandaloneShell ?? LazyStandaloneDiagnosticShell;
-    return (
-      <ToolTabErrorBoundary
-        tabId={`diagnostic-${standaloneTask}`}
-        tabLabel={STANDALONE_TASK_TITLES[standaloneTask]}
-        activeTab={`${session}:${standaloneTask}`}
-        retryCount={retry}
-        onRetry={() => {
-          LazyStandaloneDiagnosticShell = createLazyStandaloneShell();
-          attempt((n) => n + 1);
-        }}
-      >
-        <Suspense fallback={<p role="status">正在加载{STANDALONE_TASK_TITLES[standaloneTask]}…</p>}>
-          <ShellComp
-            key={`${session}-${retry}`}
-            task={standaloneTask}
-            onUpgradeToStudio={() => setUpgradedSession(session)}
-            onPreloadStudio={() => void loadStudio()}
-          />
-        </Suspense>
-      </ToolTabErrorBoundary>
-    );
-  }
-
-  const StudioComp = cachedStudio ?? LazyStudio;
   return (
     <ToolTabErrorBoundary
-      tabId="studio"
+      tabId="workbench"
       tabLabel="推理工作台"
       activeTab={session}
       retryCount={retry}
       onRetry={() => {
-        LazyStudio = createLazyStudio();
+        LazyWorkbench = createLazyWorkbench();
+        setWorkbenchComp(() => LazyWorkbench);
         attempt((n) => n + 1);
+      }}
+      onResetToDefault={() => {
+        attempt((n) => n + 1);
+        void navigate("/tools", { replace: true });
       }}
     >
       <Suspense fallback={<p role="status">正在加载推理工作台…</p>}>
-        <StudioComp key={session + "-" + retry} />
+        <WorkbenchComp key={`${session}-${retry}`} />
       </Suspense>
     </ToolTabErrorBoundary>
   );

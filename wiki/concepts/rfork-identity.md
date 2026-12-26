@@ -204,7 +204,7 @@ file: rfork-identity-flow
 - **协调器明确说没有（`404`）**：钥匙下暂无可用源（包括首次冷启动尚无登记、源名额占满，或超过 `60` 秒无心跳转入排空态 `draining`）。
 - **借到了（`200` 且全检通过）**：会话切入 `LEASED`，正式去拉清单并直读权重。
 
-除第一类直接中止外，其余未命中分支都会在最后汇总打出一条 `RFork %s seed acquisition was unsuccessful; loading locally.`（仅 `tp_rank == 0` 打 `INFO`，客户端自己的 `404` 只打 `DEBUG`），随后退回本地读盘并在条件满足时尝试发布成新源。排错按以下五步从前到后筛（也可结合[配置体检器](#/tools?tab=doctor)与[报错与排障工作台](#/tools?tab=troubleshoot)定位）：
+除第一类直接中止外，其余未命中分支都会在最后汇总打出一条 `RFork %s seed acquisition was unsuccessful; loading locally.`（仅 `tp_rank == 0` 打 `INFO`，客户端自己的 `404` 只打 `DEBUG`），随后退回本地读盘并在条件满足时尝试发布成新源。排错按以下五步从前到后筛（也可结合[推理工作台](#/tools)与[RFork 排障](rfork-troubleshooting.md)定位）：
 
 1. 先看进程是否抛 `RForkConfigurationError` 中止：若是，补齐三项必填或修正非法严格参数。
 2. 未中止时先搜 `RFork transfer failed` 警告：若原文指向并行组未就绪、指纹冲突或 `destination registration failed.`，说明死在问协调器之前。

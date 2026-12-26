@@ -1,10 +1,8 @@
-import { useSyncExternalStore } from "react";
-import { createStore, type StoreApi } from "zustand/vanilla";
 import { parseVllmServeCommand } from "../../sim/doctor/cliParser";
 import { ASCEND_KNOB_CATALOG, type KnobSandboxContext } from "../../sim/knobs";
 import type { AscendCalcCardId } from "../../sim/modelspec/deployCalculator";
-import type { AscendFamily, AscendTargetVersion } from "../../sim/rules";
-import { cardIdToHardwareFamily } from "./workbenchHandoff";
+import { parseAscendStartupLog } from "../../sim/modelspec/startupLogParser";
+import type { AscendFamily } from "../../sim/rules";
 
 /** 任意有效正整数并行度上限（解除旧 1/2/4/8 离散枚举截断，保留安全界限） */
 export const MAX_WORKBENCH_TOPOLOGY_INT = 512;
@@ -37,32 +35,6 @@ export const BASELINE_KNOB_CONTEXT: KnobSandboxContext = {
   rforkEnabled: false,
   loraEnabled: false,
   pdRole: "none",
-};
-
-export interface SharedWorkbenchEnv {
-  cardId: AscendCalcCardId;
-  hardwareFamily: AscendFamily;
-  version: AscendTargetVersion;
-  modelPresetId: string;
-  tpSize: number;
-  ppSize: number;
-  dpSize: number;
-  epSize: number | null;
-  lastCommandText: string;
-  lastCommandSource: string;
-}
-
-const DEFAULT_SHARED_ENV: SharedWorkbenchEnv = {
-  cardId: "a2-64g",
-  hardwareFamily: "A2",
-  version: "v0.30.0",
-  modelPresetId: "qwen3-8b",
-  tpSize: 1,
-  ppSize: 1,
-  dpSize: 1,
-  epSize: null,
-  lastCommandText: "",
-  lastCommandSource: "",
 };
 
 const FAMILY_TO_DEFAULT_CARD: Readonly<Record<AscendFamily, AscendCalcCardId>> = {
@@ -306,11 +278,25 @@ export function classifyUniversalWorkbenchInput(rawText: string): UniversalInput
     }
   }
 
-  // 2. Hard Error Logs / Traceback / Ascend error codes / Prometheus /metrics
+  // 2a. Ascend / vLLM startup memory measurement lines (even short single lines like "Loading model weights took 15.25 GiB")
+  if (parseAscendStartupLog(text).matchedLines.length > 0) {
+    return {
+      kind: "logs-or-metrics",
+
+      badge: "启动显存日志",
+    };
+  }
+
+  // 2b. Hard Error Logs / Traceback / Ascend error codes / Prometheus /metrics
   const hasExplicitErrorOrMetrics =
-    /\b(Traceback|RuntimeError|ValueError|AssertionError|ACL_ERROR|EI000\d|EZ\d{4}|EE\d{4}|5070\d{2}|HCCL_E_|SIGKILL|exitcode:\s*-?\d+|EngineCoreProc|Available KV cache memory|vllm:kv_cache_usage_perc|vllm:num_requests_waiting|vllm:num_preemptions)\b/i.test(
+    /\b(Traceback|RuntimeError|ValueError|AssertionError|OutOfMemoryError|MemoryError|TimeoutError|OSError|ACL_ERROR\w*|ACLNN_ERR_\w*|CAPTURE_MODE_NOT_SUPPORT|CheckSmmuFault|EI\d{4}|EZ\d{4}|EE\d{4}|EH\d{4}|EL\d{4}|1070\d{2}|1610\d{2}|2070\d{2}|5070\d{2}|HCCL_E_\w*|SIGKILL|exitcode:\s*-?\d+|EngineCoreProc|Available KV cache memory|NPU out of memory|CUDA out of memory|No available memory for the cache blocks|Error in memory profiling|vllm:kv_cache_usage_perc|vllm:num_requests_waiting|vllm:num_preemptions)\b/i.test(
       text,
-    ) || /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}.*\b(ERROR|CRITICAL)\b/m.test(text);
+    ) ||
+    /^\s*(?:\([^)]+\)\s*)?(?:\[[^\]]+\]\s*)*(?:ERROR|CRITICAL|FATAL|PANIC)(?:\s*[:[\-(]|\s+\S|$)/m.test(
+      text,
+    ) ||
+    /(?:^|\s)\[(?:ERROR|CRITICAL|FATAL|PANIC)\](?:\s*[:[\-(]|\s+\S|$)/m.test(text) ||
+    /^(?:\d{4}-)?\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}.*\b(ERROR|CRITICAL|FATAL|PANIC)\b/m.test(text);
 
   if (hasExplicitErrorOrMetrics) {
     return {
@@ -379,174 +365,4 @@ export function classifyUniversalWorkbenchInput(rawText: string): UniversalInput
 
     badge: "现场文本 / 日志",
   };
-}
-
-export type SharedEnvChangeSource = "topbar" | "calculator" | "doctor" | "knobs" | "troubleshoot";
-
-export interface SharedWorkbenchUserPatch {
-  readonly seq: number;
-  readonly source: SharedEnvChangeSource;
-  readonly patch: Readonly<Partial<SharedWorkbenchEnv>>;
-  readonly touchedKeys: ReadonlySet<keyof SharedWorkbenchEnv>;
-}
-
-interface WorkbenchEnvZustandState {
-  env: SharedWorkbenchEnv;
-  touchedKeys: ReadonlySet<keyof SharedWorkbenchEnv>;
-  lastUserPatch: SharedWorkbenchUserPatch;
-}
-
-export interface SharedWorkbenchEnvStoreApi {
-  readonly store: StoreApi<WorkbenchEnvZustandState>;
-  getState: () => SharedWorkbenchEnv;
-  getLastUserPatch: () => SharedWorkbenchUserPatch;
-  subscribe: (listener: () => void) => () => void;
-  update: (patch: Partial<SharedWorkbenchEnv>) => SharedWorkbenchEnv;
-  applyUserEnvChange: (
-    patch: Partial<SharedWorkbenchEnv>,
-    source?: SharedEnvChangeSource,
-  ) => SharedWorkbenchEnv;
-  reset: () => void;
-}
-
-function sanitizeEnvPatch(
-  prev: SharedWorkbenchEnv,
-  patch: Partial<SharedWorkbenchEnv>,
-): { next: SharedWorkbenchEnv; normalizedPatch: Partial<SharedWorkbenchEnv> } {
-  let nextCardId = patch.cardId ?? prev.cardId;
-  let nextFamily = patch.hardwareFamily ?? prev.hardwareFamily;
-  if (patch.cardId && !patch.hardwareFamily) {
-    nextFamily = cardIdToHardwareFamily(patch.cardId);
-  } else if (patch.hardwareFamily && !patch.cardId && patch.hardwareFamily !== prev.hardwareFamily) {
-    nextCardId = familyToDefaultCardId(patch.hardwareFamily);
-  }
-
-  const nextTp =
-    patch.tpSize !== undefined ? (parsePositiveTopologyInt(patch.tpSize) ?? prev.tpSize) : prev.tpSize;
-  const nextPp =
-    patch.ppSize !== undefined ? (parsePositiveTopologyInt(patch.ppSize) ?? prev.ppSize) : prev.ppSize;
-  const nextDp =
-    patch.dpSize !== undefined ? (parsePositiveTopologyInt(patch.dpSize) ?? prev.dpSize) : prev.dpSize;
-  const nextEp =
-    patch.epSize === null
-      ? null
-      : patch.epSize !== undefined
-        ? (parsePositiveTopologyInt(patch.epSize) ?? prev.epSize)
-        : prev.epSize;
-
-  const normalizedPatch: Partial<SharedWorkbenchEnv> = {
-    ...patch,
-    ...(patch.cardId || patch.hardwareFamily ? { cardId: nextCardId, hardwareFamily: nextFamily } : {}),
-    ...(patch.tpSize !== undefined ? { tpSize: nextTp } : {}),
-    ...(patch.ppSize !== undefined ? { ppSize: nextPp } : {}),
-    ...(patch.dpSize !== undefined ? { dpSize: nextDp } : {}),
-    ...(patch.epSize !== undefined ? { epSize: nextEp } : {}),
-  };
-
-  const next: SharedWorkbenchEnv = {
-    ...prev,
-    ...normalizedPatch,
-    cardId: nextCardId,
-    hardwareFamily: nextFamily,
-    tpSize: nextTp,
-    ppSize: nextPp,
-    dpSize: nextDp,
-    epSize: nextEp,
-  };
-  return { next, normalizedPatch };
-}
-
-export function createSharedWorkbenchEnvStore(): SharedWorkbenchEnvStoreApi {
-  const initialState = (): WorkbenchEnvZustandState => ({
-    env: { ...DEFAULT_SHARED_ENV },
-    touchedKeys: new Set<keyof SharedWorkbenchEnv>(),
-    lastUserPatch: {
-      seq: 0,
-      source: "topbar",
-      patch: {},
-      touchedKeys: new Set<keyof SharedWorkbenchEnv>(),
-    },
-  });
-
-  const store = createStore<WorkbenchEnvZustandState>(initialState);
-
-  const applyPatchInternal = (
-    patch: Partial<SharedWorkbenchEnv>,
-    isUserEdit: boolean,
-    source: SharedEnvChangeSource = "topbar",
-  ): SharedWorkbenchEnv => {
-    const current = store.getState();
-    const prev = current.env;
-    const { next, normalizedPatch } = sanitizeEnvPatch(prev, patch);
-    const envFieldsChanged =
-      next.cardId !== prev.cardId ||
-      next.hardwareFamily !== prev.hardwareFamily ||
-      next.version !== prev.version ||
-      next.modelPresetId !== prev.modelPresetId;
-    const topologyChanged =
-      next.tpSize !== prev.tpSize ||
-      next.ppSize !== prev.ppSize ||
-      next.dpSize !== prev.dpSize ||
-      next.epSize !== prev.epSize;
-    const changed =
-      envFieldsChanged ||
-      topologyChanged ||
-      next.lastCommandText !== prev.lastCommandText ||
-      next.lastCommandSource !== prev.lastCommandSource;
-
-    if (!changed && !(isUserEdit && source === "topbar")) {
-      return prev;
-    }
-
-    if (isUserEdit && (source === "topbar" || envFieldsChanged || topologyChanged)) {
-      const nextTouched = new Set(current.touchedKeys);
-      for (const key of Object.keys(normalizedPatch) as Array<keyof SharedWorkbenchEnv>) {
-        if (normalizedPatch[key] !== undefined) nextTouched.add(key);
-      }
-      store.setState({
-        env: next,
-        touchedKeys: nextTouched,
-        lastUserPatch: {
-          seq: current.lastUserPatch.seq + 1,
-          source,
-          patch: normalizedPatch,
-          touchedKeys: new Set(nextTouched),
-        },
-      });
-    } else {
-      store.setState({ env: next });
-    }
-    return store.getState().env;
-  };
-
-  return {
-    store,
-    getState: (): SharedWorkbenchEnv => store.getState().env,
-    getLastUserPatch: (): SharedWorkbenchUserPatch => store.getState().lastUserPatch,
-    subscribe: (listener: () => void) => store.subscribe(() => listener()),
-    /** Passive URL/metadata mirror into the shared env bar without triggering cross-view overwrite */
-    update(patch: Partial<SharedWorkbenchEnv>): SharedWorkbenchEnv {
-      return applyPatchInternal(patch, false, "topbar");
-    },
-    /** Explicit user edit from topbar or inside a station — propagates non-destructively across stations */
-    applyUserEnvChange(
-      patch: Partial<SharedWorkbenchEnv>,
-      source: SharedEnvChangeSource = "topbar",
-    ): SharedWorkbenchEnv {
-      return applyPatchInternal(patch, true, source);
-    },
-    reset(): void {
-      store.setState(initialState(), true);
-    },
-  };
-}
-
-export const sharedWorkbenchEnvStore = createSharedWorkbenchEnvStore();
-
-export function useSharedWorkbenchEnv(): SharedWorkbenchEnv {
-  return useSyncExternalStore(
-    sharedWorkbenchEnvStore.subscribe,
-    sharedWorkbenchEnvStore.getState,
-    sharedWorkbenchEnvStore.getState,
-  );
 }

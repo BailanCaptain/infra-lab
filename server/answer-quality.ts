@@ -179,7 +179,7 @@ export function reviewEvidencePages(
 }
 
 const TOOL_EVIDENCE_RULES = `当输入包含 toolEvidence 时，它是服务端纯函数确定性工具（ToolEvidenceV1：summary 与 keyMetrics）向作答轮次注入的权威核算结果。
-回答中源自 toolEvidence（summary 或 keyMetrics）的显存、KV 池容量、Roofline 强度、阻塞/改写计数与首发故障判定均属有据可查，不得因正文中仅有通用公式而误判为无根据的 answer-error；反之，若回答篡改或违背 toolEvidence 数值，或将静态模型估算夸大为目标硬件实测，须判 answer-error。
+回答中源自 toolEvidence（summary 或 keyMetrics）的显存、KV 池容量、Roofline 强度与阻塞/改写计数均属有据可查，不得因正文中仅有通用公式而误判为无根据的 answer-error；反之，若回答篡改或违背 toolEvidence 数值，或将静态模型估算夸大为目标硬件实测，须判 answer-error。
 evidence 数组仍只能从 pages[].passages[].text 逐字摘录对应的知识库原理/规则正文（pageId 必须是 pages 中的页面 id，不得填 toolEvidence）。`;
 
 /** A fresh tool-free call using the answering turn's model and immutable knowledge revision. */

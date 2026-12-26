@@ -167,12 +167,7 @@ file: roofline-specimen-dilution
 - **稀疏 MoE 的单专家有效行数被路由打散**：`Qwen3-30B-A3B` 总参 `30.53B`（BF16 常驻 `56.87 GiB`）、单词 `128` 选 `8`（激活 `3.35B`），绝不能把它当成稠密 `3B` 模型估并发。在路由近似均匀打散的典型解码批下，$B = 32$ 产生 `256` 次指派，独立均匀近似会点亮 $128 \times (1 - (120/128)^{32}) \approx \mathbf{112}$ 个专家（迫使搬运绝大部分 `56.87 GiB` 权重），被激活专家平均仅分到 $256 / 112 \approx \mathbf{2.3}$ 行（全专家均摊 `2` 行，局部强度仅约 **`2 FLOP/B`**）——这正是大 MoE 线上采用 [PD 分离](pd-disaggregation.md)并在 Decode 侧靠大 **DP + EP** 汇聚数百并发推高单专家行数的根本原因。
 - **何时证据不足以用 Roofline 归因**：在同一时间窗内，用估算算力（`TFLOP/s`）除以估算读写速率（`GB/s`），再乘 `1000`，得到工作点的横坐标 `FLOP/B`。假如计算量和传输字节数都没变，只因主机下发慢而多等了一段时间，两项速率就会同比下降，算术强度却保持不变。要判断慢在哪里，还得对照设备时间线、算子持续时间和实际 HBM 带宽。
 
-```wiki-tool
-tool: deploy-calculator
-mode: minimal
-title: 算术强度与立项容量初筛台
-summary: 选择 Qwen3 预设与昇腾卡型，直观查看 Prefill / Decode 在 Roofline 上的落点与显存边界
-```
+想直接对比不同模型与昇腾卡型在 Prefill / Decode 阶段的 Roofline 落点与显存边界，可打开 [推理工作台](#/tools?preset=qwen3-8b) 切换 `Qwen3-8B` / `Qwen3-30B-A3B` 等预设实时推演。
 
 ## 指标采集与压测核验闭环
 

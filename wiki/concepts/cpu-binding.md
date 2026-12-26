@@ -240,7 +240,7 @@ vllm serve Qwen/Qwen3-8B \
   --additional-config '{"enable_cpu_binding": false}'
 ```
 
-启动前后可在容器内运行下面三条只读巡检命令，核对 NUMA 核表、卡到 CPU 亲和拓扑与进程允许核上限（也可配合 [配置体检器](#/tools?tab=doctor) 与 [旋钮雷达](#/tools?tab=radar) 校验配置组合）：
+启动前后可在容器内运行下面三条只读巡检命令，核对 NUMA 核表、卡到 CPU 亲和拓扑与进程允许核上限（也可配合 [推理工作台](#/tools) 与 [昇腾附加配置体系](ascend-config-system.md) 校验配置组合）：
 
 ```bash
 lscpu -e=CPU,NODE
@@ -277,7 +277,7 @@ grep Cpus_allowed_list /proc/self/status
 | 在 x86 主机上开启 `enable_cpu_binding` | 入口检测到非 ARM 架构后打一条跳过日志直接返回，不做任何绑核 | 无需折腾该参数，x86 侧按宿主机 `numactl` / `taskset` 外部编排 |
 | 开启 Engram 主机内存卸载（`cpu_offload=true`） | Worker 自动传 `migrate_memory=False`，保留线程与适用 IRQ 绑核但跳过全进程迁页以保护 `HOST_UVA` 锁页区 | 属于预期保护行为，勿手动强行对 Worker 进程执行全量 `migratepages` |
 | Ascend 950 容器未加 `--pid=host` 或核簇不完整 | 找不到宿主机 `uvb_poll_window_thread` 而跳过轮询线程绑核；无拓扑或无完整 8/16 核簇时跳过 Worker 绑核（不退回 `global_slice`） | 重建容器加入 `--pid=host` 并按 8/16 核整簇校验亲和节点内的 `cpuset` |
-| 启动命令照搬 GPU 经验传 `--numa-bind` / `--numa-bind-nodes` / `--numa-bind-cpus` | 平台层关闭上游 `--numa-bind` 并在未显式配置时自动补开 `enable_cpu_binding=true`（已显式配 `false` 则保留），同时忽略后两个节点/核列表参数 | 改用 `--additional-config '{"enable_cpu_binding": true/false}'`，并在 [配置体检器](#/tools?tab=doctor) 核验最终配置 |
+| 启动命令照搬 GPU 经验传 `--numa-bind` / `--numa-bind-nodes` / `--numa-bind-cpus` | 平台层关闭上游 `--numa-bind` 并在未显式配置时自动补开 `enable_cpu_binding=true`（已显式配 `false` 则保留），同时忽略后两个节点/核列表参数 | 改用 `--additional-config '{"enable_cpu_binding": true/false}'`，并在 [推理工作台](#/tools) 核验最终配置 |
 
 ## 对照源码
 

@@ -19,7 +19,7 @@ body:
     id: page_url
     attributes:
       label: 页面链接或文件路径
-      placeholder: "例如 /#/wiki/acl-graph 或 /#/tools?view=check&task=doctor"
+      placeholder: "例如 /#/wiki/acl-graph 或 /#/tools?stage=deploy&preset=qwen3-8b"
   - type: textarea
     id: description
     attributes:

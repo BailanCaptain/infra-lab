@@ -224,7 +224,7 @@ PYTORCH_NPU_ALLOC_CONF=expandable_segments:True vllm serve /models/Qwen3-8B \
   --kv-cache-memory-bytes 34359738368
 ```
 
-若启用睡眠模式，须按 [sleep mode 分配器约束](sleep-mode.md#怎么开)配置，不可沿用 `expandable_segments:True`（上线前可用 [配置体检器](#/tools?tab=doctor) 预检，或按[内存与容量排障](inference-troubleshooting.md#内存与容量先分清在哪个时点装不下)分五个时点核查）。
+若启用睡眠模式，须按 [sleep mode 分配器约束](sleep-mode.md#怎么开)配置，不可沿用 `expandable_segments:True`（上线前可用 [推理工作台](#/tools) 预检，或按[内存与容量排障](inference-troubleshooting.md#内存与容量先分清在哪个时点装不下)分五个时点核查）。
 
 ## 分配器报错与 cgroup v2 现场排查
 

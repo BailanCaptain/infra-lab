@@ -148,18 +148,21 @@ describe("WikiAssistantProvider & WikiToolBlock", () => {
   it("renders WikiToolBlock placeholder and invalid error state cleanly including ReactMarkdown round-trip", () => {
     const okHtml = renderToStaticMarkup(
       createElement(WikiToolBlock, {
-        source: "tool: config-doctor\nmode: minimal\ntitle: 最小起服务体检\nsummary: 核对单机配置",
+        source:
+          "tool: formula-ruler\nmode: kv-token-bytes\nmodel: qwen3-8b\ntitle: KV 标尺\nsummary: 核对单词 KV 占用",
       }),
     );
-    expect(okHtml).toContain('data-testid="wiki-tool-config-doctor"');
-    expect(okHtml).toContain("最小起服务体检");
-    expect(okHtml).toContain("最小起服务");
-    expect(okHtml).toContain('data-mode="minimal"');
-    expect(okHtml).toContain("核对单机配置");
+    expect(okHtml).toContain('data-testid="wiki-tool-formula-ruler"');
+    expect(okHtml).toContain('data-mode="kv-token-bytes"');
 
     const badHtml = renderToStaticMarkup(createElement(WikiToolBlock, { source: "tool: nonexistent" }));
     expect(badHtml).toContain('data-testid="wiki-tool-invalid"');
     expect(badHtml).toContain("wiki-tool 语法错误");
+
+    const retiredHtml = renderToStaticMarkup(
+      createElement(WikiToolBlock, { source: "tool: config-doctor\nmode: minimal" }),
+    );
+    expect(retiredHtml).toContain('data-testid="wiki-tool-invalid"');
 
     const roundTrip = renderToStaticMarkup(
       createElement(
@@ -185,10 +188,10 @@ describe("WikiAssistantProvider & WikiToolBlock", () => {
             },
           },
         },
-        "```wiki-tool\ntool: deploy-calculator\nmode: minimal\n```",
+        "```wiki-tool\ntool: paged-micro-pool\nmode: minimal\n```",
       ),
     );
-    expect(roundTrip).toContain('data-testid="wiki-tool-deploy-calculator"');
+    expect(roundTrip).toContain('data-testid="wiki-tool-paged-micro-pool"');
   });
 
   it("does not replay stale open state across WikiPanel unmount/remount and resets panel when inactive", () => {
@@ -568,11 +571,6 @@ describe("WikiAssistantProvider & WikiToolBlock", () => {
       "src/app/SiteNav.tsx",
       "src/app/wiki/assistant-context.tsx",
       "src/app/pages/ToolsPage.tsx",
-      "src/app/tools/StandaloneDiagnosticShell.tsx",
-      "src/app/tools/ConfigDoctorView.tsx",
-      "src/app/tools/TroubleshootWorkbenchView.tsx",
-      "src/app/tools/IncidentWarGameView.tsx",
-      "src/app/tools/calc/CalcVisualCharts.tsx",
     ];
     for (const rel of decoupledFiles) {
       const src = readFileSync(resolve(rel), "utf8");

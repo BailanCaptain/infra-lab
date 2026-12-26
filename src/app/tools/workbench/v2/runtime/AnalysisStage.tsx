@@ -1,0 +1,506 @@
+import { Box, ChevronLeft } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { GLM52_BASELINE_SCRIPT, GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
+import {
+  budgetExample,
+  comparisonSnapshot,
+  type Pair,
+  topologyExample,
+} from "@/sim/pareto/a3/workbenchComparison";
+import { loadValue, runtimeAxis } from "@/sim/pareto/a3/workbenchRuntime";
+import {
+  DEPLOYMENT_DEFAULTS,
+  DUAL_DECODE,
+  defaultRuntimeLoad,
+  type RuntimeLoad,
+} from "@/sim/pareto/a3/workbenchSnapshots";
+import {
+  evaluateWorkbenchDeployment,
+  type WorkbenchConfigOverrides,
+  type WorkbenchDeploymentReport,
+} from "@/sim/pareto/a3/workbenchTrace";
+import { resolveCapability } from "@/sim/pareto/a3/workloadSweepEngine";
+import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
+import { AnalysisCharts } from "./AnalysisCharts";
+import { AnalysisReport, MeasurementReport } from "./AnalysisReport";
+import { ClusterComparison, PairedTrace } from "./ClusterComparison";
+import { num } from "./RuntimeDetails";
+import { type RuntimeInput, useRuntimeSweep } from "./useRuntimeSweep";
+
+export type Sweep = ReturnType<typeof useRuntimeSweep>;
+type Case = "current" | "ratio" | "budget";
+type Mode = "report" | "ab";
+const variables = {
+  budget: "批预算 · max_num_batched_tokens",
+  ratio: "P/D 配比",
+  slots: "D 池最大序列数",
+  gateway: "网关策略",
+  parallel: "并行度 · TP / DP",
+  memory: "显存比例",
+};
+type Variable = keyof typeof variables;
+type Config = WorkbenchDeploymentReport["effectiveConfig"];
+const ratio = (p: number, d: number) => `${p}P + ${d}D`;
+function choices(c: Config, v: Variable) {
+  const n = c.prefillInstances + c.decodeInstances;
+  switch (v) {
+    case "budget":
+      return [2048, 4096, 8192, 16384].map((x) => ({
+        name: `${num(x)} tok`,
+        patch: { maxNumBatchedTokens: x },
+      }));
+    case "ratio":
+      return Array.from({ length: n - 1 }, (_, i) => ({
+        name: ratio(i + 1, n - i - 1),
+        patch: { prefillInstances: i + 1, decodeInstances: n - i - 1 },
+      }));
+    case "slots":
+      return [4, 8, 10, 16, 24, 32, 64].map((x) => ({ name: `${x} 槽`, patch: { decodeMaxNumSeqs: x } }));
+    case "gateway":
+      return (["motor-kv-aware", "round-robin-proxy"] as const).map((x) => ({
+        name: x === "motor-kv-aware" ? "MindIE Motor" : "轮询 Proxy",
+        patch: { pdGatewayPolicy: x },
+      }));
+    case "parallel":
+      return [1, 2, 4, 8]
+        .filter((dp) => Number.isInteger((c.tpSize * c.dpSize) / dp))
+        .map((dp) => ({
+          name: `TP${(c.tpSize * c.dpSize) / dp} · DP${dp}`,
+          patch: { tpSize: (c.tpSize * c.dpSize) / dp, dpSize: dp, dpLocalSize: dp },
+        }));
+    case "memory":
+      return [0.85, 0.9, 0.92, 0.95, 0.98].map((x) => ({
+        name: x.toFixed(2),
+        patch: { gpuMemoryUtilization: x },
+      }));
+  }
+}
+function describe(c: Config, v: Variable) {
+  switch (v) {
+    case "budget":
+      return `${num(c.maxNumBatchedTokens)} tok`;
+    case "ratio":
+      return ratio(c.prefillInstances, c.decodeInstances);
+    case "slots":
+      return `${c.decodeMaxNumSeqs ?? c.maxNumSeqs} 槽`;
+    case "gateway":
+      return c.pdGatewayPolicy === "motor-kv-aware"
+        ? "MindIE Motor"
+        : c.pdGatewayPolicy === "round-robin-proxy"
+          ? "轮询 Proxy"
+          : "兼容贪心";
+    case "parallel":
+      return `TP${c.tpSize} · DP${c.dpSize}`;
+    case "memory":
+      return c.gpuMemoryUtilization.toFixed(2);
+  }
+}
+interface Props {
+  input: RuntimeInput;
+  experiment: ExperimentActions;
+  initial: Mode;
+  initialVariable?: "budget" | "ratio";
+  current: Sweep;
+  clock: number;
+  close: () => void;
+  deploy: () => void;
+}
+
+function preset(kind: Case, input: RuntimeInput) {
+  if (kind === "current") return input;
+  const burst = kind === "budget" ? budgetExample() : null;
+  const load = defaultRuntimeLoad("pd");
+  const deployment = {
+    model: { presetId: GLM52_CHALLENGE_ID },
+    scriptText: GLM52_BASELINE_SCRIPT,
+    overrides: {
+      ...DEPLOYMENT_DEFAULTS,
+      ...DUAL_DECODE,
+      ...(burst ? { maxNumBatchedTokens: 8192 } : { decodeInstances: 1, decodeMaxNumSeqs: 16 }),
+    },
+  };
+  const c = evaluateWorkbenchDeployment(deployment).effectiveConfig;
+  const workload = burst?.jobs ?? topologyExample();
+  return {
+    ...input,
+    deployment,
+    config: { ...c, load: burst ? { ...load, kind: "open" as const, qps: burst.qps } : load },
+    jobs: workload,
+    workload,
+    consent: false,
+  };
+}
+
+export function AnalysisStage(props: Props) {
+  const { experiment, input, initial, close } = props;
+  const [mode, change] = useState(initial);
+  const [scenario, pick] = useState<Case>("current");
+  const [variable, select] = useState<Variable>(props.initialVariable ?? "budget");
+  const [choice, setChoice] = useState<string | null>(null);
+  const [load, setLoad] = useState(input.config.load);
+  const [pair, track] = useState<Pair | null>(null);
+  const [showMeasured, measure] = useState(true);
+  const [consentKey, accept] = useState("");
+  const measured = experiment.measurement;
+  const ab = mode === "ab";
+  const plan = useMemo(() => preset(scenario, input), [scenario, input]);
+  const c = plan.config;
+  const nameA = describe(c, variable);
+  const options = choices(c, variable).filter((o) => o.name !== nameA);
+  const primary =
+    variable === "budget"
+      ? c.maxNumBatchedTokens === 4096
+        ? "8,192 tok"
+        : "4,096 tok"
+      : variable === "ratio"
+        ? ratio(c.prefillInstances - 1, c.decodeInstances + 1)
+        : variable === "slots"
+          ? "16 槽"
+          : variable === "memory"
+            ? "0.95"
+            : null;
+  const option = options.find((o) => o.name === (choice ?? primary)) ?? options[0];
+  const patch: WorkbenchConfigOverrides = option?.patch ?? {};
+  const base = { ...plan, config: { ...c, load }, side: "A" as const };
+  const selectionKey = JSON.stringify([scenario, variable, choice]);
+  const candidate = {
+    ...base,
+    consent: plan.consent || consentKey === selectionKey,
+    side: "B" as const,
+    deployment: { ...base.deployment, overrides: { ...base.deployment.overrides, ...patch } },
+  };
+  function chooseCase(next: Case) {
+    const cfg = preset(next, input);
+    setLoad(cfg.config.load);
+    select(next === "ratio" ? "ratio" : "budget");
+    setChoice(null);
+    pick(next);
+    track(null);
+    change("ab");
+  }
+  useEffect(() => {
+    function handleAnalysisEscape(e: KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      if (pair) track(null);
+      else close();
+    }
+    document.addEventListener("keydown", handleAnalysisEscape);
+    return () => document.removeEventListener("keydown", handleAnalysisEscape);
+  }, [pair, close]);
+  const pd = c.topology === "pd";
+  const topology = pd ? ratio(c.prefillInstances, c.decodeInstances) : "单机混部";
+  const label = ab
+    ? scenario === "current"
+      ? "当前基线"
+      : scenario === "budget"
+        ? "长短混合"
+        : "固定总资源: 4 台 A3 (32 卡) · 短问答"
+    : "当前实验";
+  const key = [scenario, variable, option?.name, load.kind, ab, candidate.consent].join(":");
+  const current = loadValue(load);
+  const choose = (x: number) => setLoad({ ...load, [load.kind === "closed" ? "concurrency" : "qps"]: x });
+  const canReuse =
+    scenario === "current" && load.kind === input.config.load.kind && current === props.current.x;
+  const summary = (
+    <div className="wb5-config">
+      <div>
+        <strong>
+          {label}
+          {ab && scenario === "ratio"
+            ? " "
+            : ` · ${topology} · ${c.weightPrecision.toUpperCase().replace("_DYNAMIC", "")} · `}
+          {load.kind === "closed" ? "C=" : "QPS="}
+          {+current.toFixed(3)}
+        </strong>
+        {ab && (
+          <>
+            <span>基准 A　{nameA}</span>→
+            <label>
+              实验 B
+              <select aria-label="候选 B" value={option?.name} onChange={(e) => setChoice(e.target.value)}>
+                {options.map((o) => (
+                  <option key={o.name}>{o.name}</option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+      </div>
+      {ab && !measured ? (
+        <div>
+          <button type="button" aria-pressed={scenario === "ratio"} onClick={() => chooseCase("ratio")}>
+            4 台配比
+          </button>
+          <button type="button" aria-pressed={scenario === "budget"} onClick={() => chooseCase("budget")}>
+            2.84s 算例
+          </button>
+          {scenario !== "current" && (
+            <button type="button" onClick={() => chooseCase("current")}>
+              还原基线
+            </button>
+          )}
+          <select
+            aria-label="对比变量"
+            value={variable}
+            onChange={(e) => {
+              select(e.target.value as Variable);
+              setChoice(null);
+            }}
+          >
+            {Object.entries(variables).map(([k, title]) => (
+              <option
+                key={k}
+                value={k}
+                disabled={
+                  (!pd && ["ratio", "slots", "gateway"].includes(k)) ||
+                  (k === "ratio" && c.prefillInstances + c.decodeInstances <= 2) ||
+                  (k === "parallel" && c.tpSize * c.dpSize < 2)
+                }
+              >
+                变量 · {title}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : measured ? (
+        <button type="button" onClick={() => measure(!showMeasured)}>
+          {showMeasured ? "查看推演估算" : "查看真机对账"}
+        </button>
+      ) : (
+        <b>全程 · 客户端请求　/　流式输出间隔</b>
+      )}
+    </div>
+  );
+  return (
+    <dialog
+      open
+      className="wb5"
+      aria-label={ab ? "调参 A/B 对比" : "完整压测表"}
+      data-testid="wb5-analysis"
+      data-mode={ab ? "ab" : "report"}
+      data-case={scenario}
+      data-variable={variable}
+      data-x={current}
+    >
+      <PairedSweeps
+        key={key}
+        {...{
+          base,
+          candidate,
+          ab,
+          canReuse,
+          pair,
+          track,
+          scenario,
+          load,
+          choose,
+          variable,
+          summary,
+          showMeasured,
+          props,
+          setLoad,
+        }}
+        accept={() => accept(selectionKey)}
+        nameA={nameA}
+        nameB={option?.name ?? "—"}
+        change={() => {
+          chooseCase("current");
+          change(ab ? "report" : "ab");
+        }}
+      />
+    </dialog>
+  );
+}
+
+interface Session {
+  accept: () => void;
+  props: Props;
+  setLoad: (load: RuntimeLoad) => void;
+  base: RuntimeInput;
+  candidate: RuntimeInput;
+  ab: boolean;
+  canReuse: boolean;
+  pair: Pair | null;
+  track: (p: Pair | null) => void;
+  scenario: Case;
+  load: RuntimeLoad;
+  choose: (v: number) => void;
+  nameA: string;
+  nameB: string;
+  variable: Variable;
+  summary: React.ReactNode;
+  change: () => void;
+  showMeasured: boolean;
+}
+
+function PairedSweeps({
+  accept,
+  props,
+  setLoad,
+  base,
+  candidate,
+  ab,
+  canReuse,
+  pair,
+  track,
+  scenario,
+  load,
+  choose,
+  nameA,
+  nameB,
+  variable,
+  summary,
+  change,
+  showMeasured,
+}: Session) {
+  const fresh = useRuntimeSweep(base, !canReuse);
+  const left = canReuse ? props.current : fresh;
+  const capability = useMemo(
+    () =>
+      ab
+        ? resolveCapability(
+            { ...candidate.deployment, jobs: candidate.jobs },
+            runtimeAxis(load.kind, loadValue(load)),
+            { acceptTightBudgetRisk: candidate.consent },
+          )
+        : null,
+    [ab, candidate.deployment, candidate.jobs, candidate.consent, load],
+  );
+  const right = useRuntimeSweep(candidate, ab && capability?.kind === "sim");
+  const a = left.replay,
+    b = ab ? right.replay : null;
+  const snap = useMemo(() => (a && b ? comparisonSnapshot(a, b) : null), [a, b]);
+  const [frame, seek] = useState<number | null>(null);
+  const [expanded, expand] = useState(true);
+  const { experiment, close, deploy } = props;
+  const measured = experiment.measurement;
+  const error =
+    left.failure ||
+    (capability && capability.kind !== "sim" ? capability.reasons.join(" · ") : ab ? right.failure : "");
+  const active = b ?? a;
+  const actions = active
+    ? {
+        ...experiment,
+        load,
+        model: base.deployment.model ?? {},
+        report: active.src.deployment,
+        jobs: base.jobs?.map(({ input, output, arrivalMs, cachedTokens }) => ({
+          input,
+          output,
+          arrivalMs,
+          ...(cachedTokens !== undefined ? { cachedTokens } : {}),
+        })),
+      }
+    : experiment;
+  function select(x: number) {
+    seek(null);
+    choose(x);
+  }
+  return (
+    <>
+      <header className="wb2-bar">
+        <div className="wb2-brand">
+          <Box size={22} strokeWidth={1.5} />
+          infra-lab · 推理工作台
+          <ExperimentMenu
+            actions={actions}
+            live
+            label={ab && b ? `B · ${nameB}` : experiment.report.model.displayName}
+          />
+          <small>
+            {measured && showMeasured
+              ? "真机实测"
+              : capability?.conditional || base.consent
+                ? "条件仿真"
+                : "推演估算"}
+          </small>
+        </div>
+        <nav aria-label="工作台视图">
+          <button type="button" onClick={deploy}>
+            01 物理部署
+          </button>
+          <button type="button" aria-current="page" onClick={close}>
+            02 运行与性能
+          </button>
+        </nav>
+        <div className="wb5-toolbar">
+          {!pair && !measured && (
+            <button type="button" aria-pressed={ab} onClick={change}>
+              {ab ? "● 调参 A/B 对比已开启" : "调参 A/B 对比"}
+            </button>
+          )}
+          <b>{pair ? "请求双轨对照" : "● 完整 AISBench 压测视图"}</b>
+          <button
+            type="button"
+            aria-label={pair ? "返回 A/B 对比" : "关闭"}
+            onClick={() => (pair ? track(null) : close())}
+          >
+            {pair ? (
+              <>
+                <ChevronLeft size={15} /> 返回 A/B 对比
+              </>
+            ) : (
+              "收回至半屏"
+            )}
+          </button>
+        </div>
+      </header>
+      {pair && a && b && !measured && (
+        <PairedTrace key={pair.sourceKey} {...{ a, b, pair }} back={() => track(null)} />
+      )}
+      <div className="wb5-analysis-content" hidden={!!pair && !!a && !!b && !measured}>
+        {summary}
+        {error ? (
+          <div className="wb2-pending" role="alert">
+            <div className="wb5-risk">
+              <h3>{capability?.kind === "requiresConsent" ? "候选 B · 显存预算偏紧" : "无法完成对比"}</h3>
+              <p>{error}</p>
+              {capability?.kind === "requiresConsent" ? (
+                <button type="button" className="wb2-plain" onClick={accept}>
+                  确认风险，按点估推演 B
+                </button>
+              ) : (
+                <p>请更换参数或返回部署检查。</p>
+              )}
+            </div>
+          </div>
+        ) : !a || (ab && !b) ? (
+          <div className="wb2-pending" role="status">
+            推演中 · 同一请求序列　{ab ? "基准 A 与实验 B" : "当前实验"}　
+            {Object.keys(left.points).length + (ab ? Object.keys(right.points).length : 0)} /{" "}
+            {left.slots.length * (ab ? 2 : 1)} 个负载点
+          </div>
+        ) : (
+          <div className="wb5-workspace" data-ab={ab} data-testid="wb5-ready">
+            {b && snap && (
+              <ClusterComparison
+                {...{ a, b, snap, nameA, nameB, variable, frame, seek }}
+                clock={scenario === "current" ? props.clock : null}
+              />
+            )}
+            <div className="wb5-bottom">
+              {measured && showMeasured ? (
+                <MeasurementReport run={b ?? a} measured={measured} load={load} />
+              ) : (
+                <AnalysisReport
+                  {...{ a, b, snap, load, track, expanded, expand }}
+                  switchKind={(kind) => {
+                    seek(null);
+                    setLoad({ ...load, kind });
+                  }}
+                />
+              )}
+              <AnalysisCharts
+                left={left}
+                right={b ? right : null}
+                {...{ load, a, b, nameA, nameB }}
+                choose={select}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

@@ -225,7 +225,7 @@ source /usr/local/Ascend/nnal/atb/set_env.sh
 1. **别武断判成拼写错误，诚实标为底层待核（`unknown`）**：开源框架代码没读，不代表闭源 `libhccl.so` 或 CANN 运行时在 C 层不会直接 `getenv` 消费它们。在查到目标版本 CANN 官方手册佐证之前，标成 `unknown` 提示核对，而不是随手删掉。
 2. **单机首次拉起服务，绝不盲抄跨机全家桶**：单机多卡走机内高速互联，用不到跨机网卡选路或超大规模通信参数。先拿一份干净的最小基线跑通，只有目标模型的官方部署指南明确点名某项变量时，再逐项补上。
 
-拿不准手里脚本里的 `HCCL_*`、`VLLM_ASCEND_*` 或 `--additional-config` 在新版本里是否还生效时，可以打开[旋钮雷达](#/tools?tab=radar)按调优目标反查，或把完整启动命令贴进[配置体检器](#/tools?tab=doctor)一次扫清退役变量与参数冲突。
+拿不准手里脚本里的 `HCCL_*`、`VLLM_ASCEND_*` 或 `--additional-config` 在新版本里是否还生效时，可以对照[昇腾附加配置体系](ascend-config-system.md)按目标反查，或把完整启动命令贴进[推理工作台](#/tools)一次扫清退役变量与参数冲突。
 
 ## 第三道关：单机 `vllm serve` 最小起服务与三步冒烟闭环
 
@@ -288,14 +288,7 @@ vllm serve /root/.cache/Qwen3-0.6B \
     --port 8000
 ```
 
-敲回车前，可把单机命令贴进下方速检器核查卡型精度、卡数与环境变量冲突；跨版本体检或按目标查旋钮可前往[配置体检器](#/tools?tab=doctor)与[旋钮雷达](#/tools?tab=radar)：
-
-```wiki-tool
-tool: config-doctor
-mode: minimal
-title: 单机 vllm serve 最小配置体检器
-summary: 粘贴你的单机启动命令与卡型，即时检查精度、卡数与基础环境变量冲突
-```
+敲回车前，可把单机或 P/D 启动命令带入[推理工作台](#/tools?preset=qwen3-8b)核查卡型精度、卡数与环境变量冲突，或对照[昇腾附加配置体系](ascend-config-system.md)逐项确认开关生效边界。
 
 ### 2. 第四道关：三步递进冒烟探针与优雅停服
 
@@ -340,13 +333,13 @@ curl --fail http://localhost:8000/v1/chat/completions \
 | **多卡启动中途抛 `Bus error` 或共享内存耗尽** | Docker 默认 `/dev/shm` 仅 `64 MiB`，无法承载多进程 Worker 队列与共享张量 | 重建容器显式传 `--shm-size=16g`（单卡最低 `1g`） |
 | **裸机或自定义镜像报 `libatb.so: cannot open shared object file`** | 只跑了 `ascend-toolkit/set_env.sh`，漏跑 `nnal/atb/set_env.sh` | 按顺序 `source` 两份脚本，或直接换用官方预构建镜像 |
 | **K8s 启动抛 `ValueError: VLLM_PORT ... appears to be a URI`** | 集群同名 Service 自动向容器注入 `VLLM_PORT=tcp://...`，而上游只接受纯整数端口 | 改名 Service、关闭自动服务链接注入，或显式覆写整数 `VLLM_PORT` |
-| **导出 `VLLM_ASCEND_ENABLE_NZ=0` 等 `6` 项旧变量无报错但零效果** | 六项旧开关在开源两仓运行期读取均为 `0`，已收口至 `--additional-config` | 改传 `--additional-config '{"weight_nz_mode": 0}'` 等对应键，并用[配置体检器](#/tools?tab=doctor)扫清旧脚本 |
+| **导出 `VLLM_ASCEND_ENABLE_NZ=0` 等 `6` 项旧变量无报错但零效果** | 六项旧开关在开源两仓运行期读取均为 `0`，已收口至 `--additional-config` | 改传 `--additional-config '{"weight_nz_mode": 0}'` 等对应键，并用[推理工作台](#/tools)扫清旧脚本 |
 | **`v0.30.0` 默认起服捕获期 OOM 或 `npugraph_ex` 静默失效** | 默认 `u=0.92` 留给录图余量仅 `4.88 GiB`；默认 `FULL_AND_PIECEWISE` 静默关闭 `npugraph_ex` | 显式传 `--gpu-memory-utilization 0.85`（MoE `0.88`）与 `--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'` |
 | **`310P` 起服报错或录图失败** | `310P` 不支持 `BF16` 也不支持 `npugraph_ex` | 显式传 `--dtype float16`、收窄 `cudagraph_capture_sizes`（或切 `PIECEWISE`）并设 `enable_npugraph_ex: false` |
 | **`curl /v1/chat/completions` 返回 `404` 或 `503`** | 省略 `--served-model-name` 致注册名为完整路径（`404`），或引擎未就绪/崩溃（`503`） | 显式传 `--served-model-name`，依次用 `/health` 与 `/v1/models` 核对状态与模型 ID |
 | **直接 `kill -9` 杀服务后显存仍被占满** | 强杀跳过 `SIGINT` 优雅退出，残留僵尸子进程未释放 `/dev/davinci*` | 用 `npu-smi info` 查残留 PID 清理；日常停服始终用 `Ctrl+C` 或 `kill -2 <PID>` |
 
-想在无卡环境下亲手演练旧开关静默失效与容器切卡/强杀故障，可以直接体验 [故障实战闯关 · CASE-04（升级 v0.30.0 静默退化）](#/tools?tab=wargame&case=legacy-v030-silent-degrade&fromPage=ascend-env-and-serve) 或 [CASE-05（exit 137 强杀与错写 CUDA 切卡变量）](#/tools?tab=wargame&case=exit-137-cgroup-sigkill&fromPage=ascend-env-and-serve)。
+上线前可用 [推理工作台](#/tools) 扫清 `v0.30.0` 已退役环境变量与卡型冲突；若遇到容器切卡失效或 `exit 137` 强杀，可继续对照 [推理排障总纲](inference-troubleshooting.md) 与 [设备内存](device-memory.md#进程突然退出先查哪三件事) 排查。
 
 ## 对照源码
 

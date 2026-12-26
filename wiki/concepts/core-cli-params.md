@@ -143,7 +143,7 @@ file: core-cli-myths-vs-truth
 
 余量增大也不能保证录图成功。实测 `Qwen3-0.6B` 在 `u = 0.90` 下录 `FULL` 图仍然 OOM，降到 `0.82` 后通过，录图实占 `3.90 GiB`。可以从 `0.85 ~ 0.90` 试起，结合日志调整，必要时收窄 `--compilation-config` 中的 `cudagraph_capture_sizes`（见 [ACL Graph](acl-graph.md)）。
 
-想按自己的卡型、模型、量化和并行方案直接算一遍每卡显存，并送进 3D 机架看水位，直接打开 [部署容量测算台](#/tools?tab=calculator)。
+想按自己的卡型、模型、量化和并行方案直接算一遍每卡显存，并送进 3D 机架看水位，直接打开 [推理工作台](#/tools?stage=deploy&preset=qwen3-8b)。
 
 ## 一步前向怎样分蛋糕？单步批预算与默认 2048 破案
 
@@ -241,14 +241,7 @@ file: core-cli-graph-sched-matrix
 | **GQA 配 C8 与混合量化** | `MooncakeConnector` / `V1` / `V2` 在 GQA 模型开 `enable_c8_quant: true` 抛 `ValueError`（P 端裸存 `BF16`、D 端按 `INT8` 读会字节错位） | 改用 `MooncakeLayerwiseConnector` 或关 C8；另注意 P 动 D 静注册名为 `W8A8_MIX`（非 `W8A8_PDMIX`），`cache_dtype="mxfp8"` 要求 `block_size` 为 `512` 倍数 |
 | **上下文并行与 MRV2** | 开 `PCP > 1` 必须显式导出 `VLLM_USE_V2_MODEL_RUNNER=1`（不会自动代开）；SFA 复制索引器 DCP 路径只允许 `dcp_size ∈ {PCP, TP×PCP}`；GQA/MQA 同开 `PCP > 1` 与 `DCP > 1` 强制 `PCP == DCP`（草稿模型另须 `DCP <= draft_TP // total_num_kv_heads`） | 开上下文并行前先导出二代执行器变量并核对 PCP/DCP 整除关系 |
 
-动手上线前，直接把启动命令粘进下方速检器即可先查单实例冲突；要做完整 **P/D 双实例联检与跨版本升级扫描**，打开 [配置体检器](#/tools?tab=doctor)；想按“降首字 / 提吞吐 / 省显存”反查全部环境变量与 JSON 开关，打开 [旋钮雷达](#/tools?tab=radar)：
-
-```wiki-tool
-tool: config-doctor
-mode: minimal
-title: vllm serve 启动参数速检器
-summary: 对照 v0.30.0 源码规则快速核验单实例启动参数、静默改写与互斥冲突（完整 P/D 联检与版本升级核查见配置体检器）
-```
+动手上线前，可直接打开 [推理工作台](#/tools?stage=deploy&preset=qwen3-30b-a3b&tp=4&ep=1) 导入启动命令、试算单实例或 P/D 分离的并行拓扑与显存水位；想按目标查阅环境变量与 JSON 开关体系，可对照 [昇腾附加配置体系](ascend-config-system.md)。
 
 ## 三套可直接照抄的场景配置配方
 
@@ -308,7 +301,7 @@ grep -E "Defaulting max_num_batched_tokens|Actual usage:|Available KV cache memo
 | **切完 KV 之后录图阶段直接 OOM** | 源码默认 `gpu_memory_utilization=0.92`（在 `910B3` 可见 `60.96 GiB` 下仅留 `4.88 GiB` 预算外余量），图捕获在切完 KV 后占用预算外空间 | 下调 `--gpu-memory-utilization` 至 `0.85~0.90`（`FULL` 图大档位可低至 `0.82`），或收窄 `cudagraph_capture_sizes` |
 | **MoE 模型四卡显存吃紧，单调 `u` 救不回来** | 权重和专家路由占了大头，调高 `u` 只会挤爆录图区 | 优先上 ModelSlim `W8A8` 量化，或扩 `DP + EP` 均摊路由专家权重（如 `30B-A3B` 单卡权重 `14.27 → 7.52 GiB`） |
 | **单卡装得下却拉高 `TP`，低并发吐字反而变慢** | 每层前向多出 2 次跨卡 All-Reduce，叠加候选因素——`v0.30.0` 非连续 KV 视图整池复制（Eager 实测坐实，线上 `FULL` 图重放属待测候选）随每卡池变大加重（`910B3` `Qwen3-8B` `TP=1→8` `TPOT` `78.54→94.42 ms`） | 单卡够放时保持 `TP=1`，改用多副本独立实例或 DP 扩整机吞吐 |
-| **开了 `enable_super_kernel` 或默认 `npugraph_ex` 毫无加速** | 未传 `--compilation-config` 默认走 `FULL_AND_PIECEWISE`，或手配了 `PIECEWISE`/`NONE`，或硬件是 `310P`，平台静默清空三级融合 | 显式加 `--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'`（若用 `FA3` 则避开该模式），并用 [配置体检器](#/tools?tab=doctor) 复核 |
+| **开了 `enable_super_kernel` 或默认 `npugraph_ex` 毫无加速** | 未传 `--compilation-config` 默认走 `FULL_AND_PIECEWISE`，或手配了 `PIECEWISE`/`NONE`，或硬件是 `310P`，平台静默清空三级融合 | 显式加 `--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'`（若用 `FA3` 则避开该模式），并用 [推理工作台](#/tools) 复核 |
 | **调大 `--max-num-batched-tokens` 后并发上限骤降** | 启动试跑 `profile_run()` 按批预算构造假输入，激活与工作区峰值上涨后从固定预算池等量挖走 KV 池 | 先按业务截短 `--max-model-len` 或压低单条 KV 占用，并用启动日志 `Actual usage` 核对实际扣减 |
 | **压测开 `VLLM_LOGGING_LEVEL=DEBUG` 导致 TTFT 暴涨** | `DEBUG` 在热路径触发高频显存查询与图指针校验（`910B3` TP8 实测 TTFT 恶化 `+39.48%`） | 压测与生产严格保持 `INFO`，仅单次核对默认求值树时短时切 `DEBUG` |
 | **脚本含 `HCCL_BUFFSIZE_EP` 等在 `vllm_ascend/envs.py` 搜不到的变量** | Python 侧 `envs.py` 仅登记框架直接读取的少量变量，其余 `HCCL_*` 与 `ASCEND_*` 可能由底层 `libhccl.so` 或 CANN 运行时直接消费 | 核对目标版本 CANN 官方手册与模型部署指南确认，勿仅凭 Python 仓未命中随手误删 |

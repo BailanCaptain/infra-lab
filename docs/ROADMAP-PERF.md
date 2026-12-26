@@ -2,14 +2,14 @@
 
 This document records the v0.2 performance architecture delivered atop the v0.1 open-source baseline, covering bundle deduplication, two-tier Web Worker search, React/WebGL rendering isolation, 3D Draco asset compression, and local `server/` async incremental caching.
 
-## 1. Studio Web Worker Deduplication, Lazy Dataset Hydration & Route Splitting
+## 1. Historical v0.2 Studio Worker Deduplication & Active Lazy Dataset Hydration
 
-- **Delivered Architecture**:
-  - **Pure Module Decoupling**: Extracted pure SHA-256 (`src/sim/shared/sha256.ts`), public model identity (`src/sim/modelspec/publicIdentity.ts`), workload predicates (`src/app/tools/studio/workload.ts`), portable deploy packing (`deployPack.ts`), and `./plan`-free measurement reconciliation (`measurementCore.ts`), eliminating ~1.79 MB of transitive side-effect imports from measurement parsing.
-  - **Single Worker Entry + Dynamic Sub-Chunks**: Consolidated `search.worker.ts`, `experiment.worker.ts`, `measurement.worker.ts`, and `traffic.worker.ts` into `src/app/tools/studio/studio.worker.ts` (`~1.2 KB`), dynamically loading `studioImportTasks.ts` (`~0.4 KB` for measurement/traffic parsing) or `studioComputeTasks.ts` (`~1.45 MB` shared once across search and replay), backed by controller-scoped warm leases (`studioWorkerClient.ts`) with idle auto-eviction.
-  - **On-Demand Single-Copy JSON Hydration**: Moved `kernels.json`, `public.json`, `modelslim.json`, and `forwardWindows.json` out of JS bundles into content-hashed `dist/assets/*.json` loaded on demand via `src/sim/shared/simJsonLoader.ts` (Singleflight + `CacheStorage` persistence + Node `file:` sync/async fallback for CLI and Vitest).
-  - **Standalone Diagnostic Shell**: Deep-links to `?tab=doctor|troubleshoot|knobs|wargame` mount `src/app/tools/StandaloneDiagnosticShell.tsx` (`~10.1 KB`), deferring the ~1.67 MB `Studio` bundle until the user upgrades into full Studio views.
-- **Measured Impact**: Studio worker JS dropped from **6.34 MB raw (1.72 MB gz)** to **1.48 MB raw (405 KB gz)** (**`-77%`**), with zero duplicated large JSON tables.
+- **Delivered Architecture (v0.2 record)**:
+  - **Pure Module Decoupling**: Extracted pure SHA-256 (`src/sim/shared/sha256.ts`), public model identity (`src/sim/modelspec/publicIdentity.ts`), and lightweight pure simulation helpers, eliminating ~1.79 MB of transitive side-effect imports.
+  - **Single Worker Entry + Dynamic Sub-Chunks *(retired after workbench unification)***: In v0.2, `search.worker.ts`, `experiment.worker.ts`, `measurement.worker.ts`, and `traffic.worker.ts` were consolidated into a single `studio.worker.ts` (~1.2 KB) with dynamic sub-chunks and warm worker leases. That legacy four-view Studio shell has since been retired in favor of the unified Two-Act Inference Workbench (`src/app/tools/workbench/`).
+  - **On-Demand Single-Copy JSON Hydration *(active)***: Moved `kernels.json`, `public.json`, `modelslim.json`, and `forwardWindows.json` out of JS bundles into content-hashed `dist/assets/*.json` loaded on demand via `src/sim/shared/simJsonLoader.ts` (Singleflight + `CacheStorage` persistence + Node `file:` sync/async fallback for CLI and Vitest).
+  - **Standalone Diagnostic Shell *(retired)***: v0.2 previously mounted a separate lightweight diagnostic shell for `?tab=doctor|knobs` deep links; those legacy tabs and the standalone shell were retired when `#/tools` unified onto `InferenceWorkbench.tsx`.
+- **Measured v0.2 Impact**: Legacy Studio worker JS dropped from **6.34 MB raw (1.72 MB gz)** to **1.48 MB raw (405 KB gz)** (**`-77%`**), with zero duplicated large JSON tables.
 
 ## 2. Two-Tier Sharded Wiki Search & Web Worker Offloading
 
@@ -38,5 +38,5 @@ This document records the v0.2 performance architecture delivered atop the v0.1 
 
 ## 6. Future Optional Polish (v0.3 Candidates)
 
-- Move `ConfigDoctorView` inline Wiki title lookup metadata onto `virtual:wiki-reader-routes` so standalone `#/tools?tab=doctor` avoids fetching `wiki-snapshot` (`~307 KB` raw).
 - Evaluate gzip-streamed / quantized binary delivery for `public/experiences/glm-flow/` activation `.bin` assets.
+- *(Retired v0.2 note: standalone diagnostic view metadata extraction was superseded when `#/tools` converged onto the unified `InferenceWorkbench`.)*

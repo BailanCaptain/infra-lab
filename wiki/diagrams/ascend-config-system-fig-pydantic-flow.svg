@@ -208,6 +208,6 @@
   <text x="1101" y="706.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">导览</text>
   <text x="880" y="709" font-size="13" font-weight="700" fill="#17211f">参数百科与排雷工具</text>
   <text x="880" y="732" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">45 篇现役 wiki/params</text>
-  <text x="880" y="756" font-size="12" fill="#4d5652">联动配置体检器与旋钮雷达</text>
+  <text x="880" y="756" font-size="12" fill="#4d5652">联动推理工作台与参数核验</text>
   <text x="880" y="780" font-size="12" fill="#66716d">生效核验：CLI + 派生 + 平台</text>
 </svg>

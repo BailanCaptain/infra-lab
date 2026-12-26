@@ -188,7 +188,7 @@ file: inference-performance-analysis-fig-four-quadrants
 | 多卡通信区间很长，且有一张卡明显晚于其他卡进入通信 | 保持通信消息规模不变，单变量控制迟到卡的前置负载或专家分布 | 迟到与早到卡的等待同步消失，坐实慢卡拖累而非网络慢；切忌仅凭算子名称里带通信就换网线 |
 | 设备步早已结束，但客户端屏幕或压测端依然迟迟未收到字 | 分段比对设备完成时刻、前端收到结果的时刻与客户端首字节/首字时刻 | 大头落在设备之后时，转查反分词、SSE 代理缓冲与网络回传，不必再折腾算子 |
 
-如果现场已经出现了报错日志、某张卡率先挂起或跨卡超时，可以直接把日志拖进[报错与排障工作台](#/tools?tab=troubleshoot)先做首错 Rank 溯源与 3D 拓扑标红定位；确认无异常后，再结合[贯穿样例的字段关联步骤](inference-performance-walkthrough.md#现场怎样拿到这些记录)补齐 `request / step / rank` 映射，顺着[性能排障](inference-performance-troubleshooting.md)挑选优化杠杆，或延伸阅读[DeepSeek 生产实践](deepseek-serving-case.md)看跨实例 PD 分离如何改写关键路径。
+如果现场已经出现了报错日志、某张卡率先挂起或跨卡超时，请先按[推理排障总纲](inference-troubleshooting.md)做首错 Rank 溯源定位；确认无异常后，再结合[贯穿样例的字段关联步骤](inference-performance-walkthrough.md#现场怎样拿到这些记录)补齐 `request / step / rank` 映射，顺着[性能排障](inference-performance-troubleshooting.md)挑选优化杠杆，或延伸阅读[DeepSeek 生产实践](deepseek-serving-case.md)看跨实例 PD 分离如何改写关键路径。
 
 ## 先读监控面板，再选择一条慢请求
 

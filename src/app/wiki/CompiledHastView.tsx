@@ -610,11 +610,29 @@ function inferFenceHardwareFamily(commandText: string): AscendFamily {
   return "A2";
 }
 
-function buildDoctorTargetQuery(pageId: string): string {
+const MAX_FENCE_HANDOFF_ROUTE_CHARS = 3800;
+
+function buildDoctorTargetQuery(
+  pageId: string,
+  extra?: {
+    readonly handoffSeq?: number;
+    readonly hardwareFamily?: AscendFamily;
+    readonly version?: Extract<RuleVersion, "v0.30.0" | "main">;
+  },
+): string {
   const params = new URLSearchParams();
-  params.set("tab", "doctor");
+  params.set("stage", "deploy");
   if (pageId && /^[a-z0-9][a-z0-9-_]{0,127}$/i.test(pageId)) {
     params.set("fromPage", pageId);
+  }
+  if (extra?.handoffSeq !== undefined) {
+    params.set("handoffSeq", String(extra.handoffSeq));
+  }
+  if (extra?.hardwareFamily) {
+    params.set("hw", extra.hardwareFamily);
+  }
+  if (extra?.version) {
+    params.set("ver", extra.version);
   }
   return params.toString();
 }
@@ -642,54 +660,83 @@ export function inferFenceRuleVersion(
   return "v0.30.0";
 }
 
-async function sendFenceCommandToDoctor(commandText: string, pageId: string): Promise<void> {
-  const [{ workbenchHandoffStore }] = await Promise.all([
-    import("../tools/workbenchHandoff"),
+export async function sendFenceCommandToDoctor(commandText: string, pageId: string): Promise<string> {
+  const [{ workbenchHandoffStore }, { buildQuickDoctorSingleShareRoute }] = await Promise.all([
+    import("../tools/workbenchHandoffStore"),
+    import("../tools/quickDoctorLink"),
     loadServeFenceTools(),
   ]);
-  workbenchHandoffStore.sendToDoctor({
+  const hardwareFamily = inferFenceHardwareFamily(commandText);
+  const version = inferFenceRuleVersion(commandText, pageId);
+  const payload = workbenchHandoffStore.sendToDoctor({
     commandText,
-    hardwareFamily: inferFenceHardwareFamily(commandText),
-    version: inferFenceRuleVersion(commandText, pageId),
+    hardwareFamily,
+    version,
     sourceLabel: pageId ? `知识页 · ${pageId}` : "知识页代码块",
+  });
+  const preserveParams =
+    pageId && /^[a-z0-9][a-z0-9-_]{0,127}$/i.test(pageId)
+      ? new URLSearchParams({ fromPage: pageId })
+      : undefined;
+  const share = buildQuickDoctorSingleShareRoute(
+    {
+      hardwareFamily,
+      version,
+      modelHint: "auto",
+      commandText,
+    },
+    preserveParams,
+  );
+  if (share.ok) {
+    const shareParams = new URLSearchParams(share.params);
+    shareParams.set("handoffSeq", String(payload.seq));
+    const shareQuery = shareParams.toString();
+    if (`/tools?${shareQuery}`.length <= MAX_FENCE_HANDOFF_ROUTE_CHARS) {
+      return shareQuery;
+    }
+  }
+  return buildDoctorTargetQuery(pageId, {
+    handoffSeq: payload.seq,
+    hardwareFamily,
+    version,
   });
 }
 
 function WikiFenceDoctorRouterButton({ commandText, pageId }: { commandText: string; pageId: string }) {
   const navigate = useNavigate();
-  const query = buildDoctorTargetQuery(pageId);
   return (
     <button
       type="button"
       className="wt-code-fence-btn is-doctor"
       data-testid="wiki-code-doctor-btn"
+      title="将此 vllm serve 启动命令带入推理工作台核验显存与参数"
       onClick={() => {
-        void sendFenceCommandToDoctor(commandText, pageId).then(() => {
+        void sendFenceCommandToDoctor(commandText, pageId).then((query) => {
           navigate(`/tools?${query}`);
         });
       }}
     >
-      送去体检 →
+      带入工作台 →
     </button>
   );
 }
 
 function WikiFenceDoctorFallbackButton({ commandText, pageId }: { commandText: string; pageId: string }) {
-  const query = buildDoctorTargetQuery(pageId);
   return (
     <button
       type="button"
       className="wt-code-fence-btn is-doctor"
       data-testid="wiki-code-doctor-btn"
+      title="将此 vllm serve 启动命令带入推理工作台核验显存与参数"
       onClick={() => {
-        void sendFenceCommandToDoctor(commandText, pageId).then(() => {
+        void sendFenceCommandToDoctor(commandText, pageId).then((query) => {
           if (typeof window !== "undefined") {
             window.location.hash = `#/tools?${query}`;
           }
         });
       }}
     >
-      送去体检 →
+      带入工作台 →
     </button>
   );
 }
@@ -996,9 +1043,10 @@ function WikiPassthroughLink({
     );
   }
   const external = /^https?:/i.test(to) || to.startsWith("./wiki-raw/");
+  const fallbackHref = to.startsWith("#/") ? appendFromPageToExperienceRoute(to, currentId) : to;
   return (
     <a
-      href={to}
+      href={fallbackHref}
       title={effectiveTitle}
       {...extra}
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}

@@ -409,16 +409,16 @@ file: concurrent-requests-fig-dummy-and-logits
 
 ## 双机混合并发常见现象与排查入口
 
-在双机 16 卡上承接混合并发流量时，线上最常撞上的六类边界与排查入口如下（测算不同并发与上下文长度下的显存与抢占红线请用[部署显存测算台](#/tools?tab=calculator)，观察单机布局可看[A2 八卡服务器 3D 示意图](#/hardware?level=2)，排查通信超时或首错 Rank 请直入[报错与排障工作台](#/tools?tab=troubleshoot)）：
+在双机 16 卡上承接混合并发流量时，线上最常撞上的六类边界与排查入口如下（测算不同并发与上下文长度下的显存与抢占红线请用[推理工作台](#/tools)，观察单机布局可看[A2 八卡服务器 3D 示意图](#/hardware?level=2)，排查通信超时或首错 Rank 请参阅[推理排障总纲](inference-troubleshooting.md)）：
 
 | 线上并发痛点 / 异常现象 | 真实根因与边界条件 | 处置方向与深入专册 |
 | --- | --- | --- |
 | **一条长提示词进来，两台机器所有在跑对话同时卡顿** | 只要任一 DP 组混入超过 `128` token 的 prefill，两组会通过跨 DP 同步一起退回 eager mode、宽度拉齐至最大组（如 `6,048` 行），且 42 层 MoE 全部切到 AllGather 路径 | 调低 `--max-num-batched-tokens` 压平单步抖动，或对延迟敏感业务拆分 [PD 分离](pd-disaggregation.md)（详见[分册五](glm-5-3-flash-pd-and-offload.md)与[分册四](glm-5-3-flash-parallel-comm.md)） |
-| **池子明明还剩几百块，被抢占的长请求却迟迟回不来** | 满载约 `67,000` 位置抢占 1 条只还回 `120–121` 块，但该请求退回 waiting 重入时须通过含尾状态预填充尖峰的 `2,167` 块准入检查，且关闭前缀缓存后 KDA 状态丢失须分 9 步从头重算 | 监控 `vllm:request_num_preemptions` 与尾状态脉冲，用[部署显存测算台](#/tools?tab=calculator)留足安全并发余量，详见[分册三：双池状态与 MTP](glm-5-3-flash-kv-and-mtp.md) |
+| **池子明明还剩几百块，被抢占的长请求却迟迟回不来** | 满载约 `67,000` 位置抢占 1 条只还回 `120–121` 块，但该请求退回 waiting 重入时须通过含尾状态预填充尖峰的 `2,167` 块准入检查，且关闭前缀缓存后 KDA 状态丢失须分 9 步从头重算 | 监控 `vllm:request_num_preemptions` 与尾状态脉冲，用[推理工作台](#/tools)留足安全并发余量，详见[分册三：双池状态与 MTP](glm-5-3-flash-kv-and-mtp.md) |
 | **前端打分明明看负载，两台机器请求数仍长期一边多一边少** | DP 协调器至少间隔 100 ms 才推一次计数，并发突发时前端本地预测容易失真；且请求一旦派定不再跨组迁移，空闲或轻载组仍被迫陪跑对齐 | 压测与监控须按 DP0/DP1 拆开记录长度与排队数；社区新版选组算法与均衡调度见[分册四](glm-5-3-flash-parallel-comm.md) |
 | **压测看到 `TTFT` 很低但用户觉得卡，或步数与吐字数对不上** | 服务端 `TTFT` 在前端记入首个确认 token 时停表，不含反分词/网络/渲染（`TTFC`）与思考段（`TTFA`）；开启 MTP-3 后单步产 `1–4` 词，须把设备步数、送验候选数、最终词数与 SSE 帧数拆开统计 | 统一对齐[敲下回车之后](request-journey.md#第一程敲下回车到首字上屏ttfb--ttft--ttfc--ttfa-各量哪一段)与[压测方法与指标](inference-benchmarking.md) |
 | **两组对齐后突发 `assert batch_descriptor.num_tokens == num_tokens_padded`** | 两台机器对捕获图档位或补齐后宽度的理解不一致，常见于双机参数、图捕获尺寸清单或版本未严格对齐 | 核对两机启动命令与环境变量完全一致；升级 MRV2 后的对齐变化见[分册六：昇腾运行时](glm-5-3-flash-ascend-runtime.md) |
-| **请求头定向分组直接 400 / `ValueError`，或一机挂掉另一机卡死** | `X-data-parallel-rank` 越界（如 `>= 2`）直接抛 `ValueError`；EP16 下单机进程异常退出会使对端停在跨机 MoE 集合通信等待 | 定向组号严格限制在 `[0, dp_size)`；遇跨机卡死用[报错与排障工作台](#/tools?tab=troubleshoot)查首错 Rank（另见[分册一](glm-5-3-flash-attention-and-dsa.md) / [分册二](glm-5-3-flash-mhc-and-moe.md)） |
+| **请求头定向分组直接 400 / `ValueError`，或一机挂掉另一机卡死** | `X-data-parallel-rank` 越界（如 `>= 2`）直接抛 `ValueError`；EP16 下单机进程异常退出会使对端停在跨机 MoE 集合通信等待 | 定向组号严格限制在 `[0, dp_size)`；遇跨机卡死按[推理排障总纲](inference-troubleshooting.md)查首错 Rank（另见[分册一](glm-5-3-flash-attention-and-dsa.md) / [分册二](glm-5-3-flash-mhc-and-moe.md)） |
 
 ## 对照源码
 
@@ -435,7 +435,7 @@ file: concurrent-requests-fig-dummy-and-logits
 - 请求头指定的组号越界时，入口直接报 `ValueError`，信息是 `data_parallel_rank 2 is out of range [0, 2).` [C3]。请求头的值不是整数时不报错，按没指定处理。
 - 抢占不报错：被抢占的请求 `num_preemptions` 加 1，开了统计时记一次 `PREEMPTED` 事件，然后回到 waiting 队列最前面；抢占频繁时日志无报错，须看此计数。
 - 两组对齐后按新宽度重挑图尺寸，并用 `assert batch_descriptor.num_tokens == num_tokens_padded` 校验商定宽度可用 [C10]；断言失败说明两组对宽度的理解不一致。
-- 跨机故障排查入口：一组的进程异常退出或卡住时，另一组停在 MoE 通信里的实际超时表现与日志仍需现场采集，排障可结合[报错与排障工作台](#/tools?tab=troubleshoot)定位首错卡 [I]。
+- 跨机故障排查入口：一组的进程异常退出或卡住时，另一组停在 MoE 通信里的实际超时表现与日志仍需现场采集，排障可结合[推理排障总纲](inference-troubleshooting.md)定位首错卡 [I]。
 
 ### 开销和什么时候别开
 

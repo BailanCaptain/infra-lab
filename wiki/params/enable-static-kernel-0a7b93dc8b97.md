@@ -71,7 +71,7 @@ rawSources:
 - **追求极低 Decode 尾延迟的长期常驻生产实例**：配置 `cudagraph_mode: "FULL_DECODE_ONLY"` + `enable_npugraph_ex: true` + `enable_static_kernel: true`；追求稳健时可显式加 `"enable_super_kernel": false`。
 - **快速开发迭代、频繁调参、短时测试，或使用 `PIECEWISE` / 310P**：保持默认 `enable_static_kernel: false`。
 
-想确认打开 `enable_static_kernel` 后 `enable_super_kernel` 是否随之开启、与图模式和 `enable_npugraph_ex` 是否冲突，可以[在调优旋钮雷达中试配本参数与互斥组合 →](#/tools?tab=knobs&fromPage=enable-static-kernel-0a7b93dc8b97&q=ascend_compilation_config.enable_static_kernel&sel=%7B%22cfg_enable_static_kernel%22%3Atrue%7D)。链接预装 `enable_static_kernel: true`。
+想确认打开 `enable_static_kernel` 后 `enable_super_kernel` 是否随之开启、与图模式和 `enable_npugraph_ex` 是否冲突，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-static-kernel-0a7b93dc8b97)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)核对三级融合依赖。
 
 ## 对照源码
 

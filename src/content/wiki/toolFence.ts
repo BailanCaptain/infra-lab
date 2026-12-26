@@ -4,24 +4,9 @@
  */
 
 export const KNOWN_WIKI_TOOLS = {
-  "deploy-calculator": {
-    title: "部署算账台",
-    defaultTab: "calculator",
-    allowedModes: ["minimal", "full", "quick-screen"] as const,
-  },
-  "config-doctor": {
-    title: "vllm serve 配置体检器",
-    defaultTab: "doctor",
-    allowedModes: ["minimal", "full"] as const,
-  },
-  "troubleshoot-workbench": {
-    title: "交互式排障工作台",
-    defaultTab: "troubleshoot",
-    allowedModes: ["logs", "timeline", "full"] as const,
-  },
   "formula-ruler": {
     title: "随文活体算例标尺",
-    defaultTab: "calculator",
+    defaultTab: "deploy",
     allowedModes: [
       "kv-token-bytes",
       "gqa-ratio",
@@ -31,14 +16,9 @@ export const KNOWN_WIKI_TOOLS = {
       "cold-start-budget",
     ] as const,
   },
-  "knob-radar": {
-    title: "昇腾调优旋钮雷达",
-    defaultTab: "knobs",
-    allowedModes: ["minimal", "full"] as const,
-  },
   "paged-micro-pool": {
     title: "16 格微缩显存分页推演",
-    defaultTab: "calculator",
+    defaultTab: "deploy",
     allowedModes: ["minimal"] as const,
   },
 } as const;

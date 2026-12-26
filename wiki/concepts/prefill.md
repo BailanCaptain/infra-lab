@@ -214,7 +214,7 @@ file: prefill-flow
 
 ## 部署参数与请求边界核对
 
-`EngineArgs` 分别依据模型对分块和前缀缓存的支持情况设置 `--enable-chunked-prefill` 与 `--enable-prefix-caching` 的默认值。上线前可将命令贴入[配置体检器](#/tools?tab=doctor)与[旋钮雷达](#/tools?tab=radar)核对预算与图模式组合：
+`EngineArgs` 分别依据模型对分块和前缀缓存的支持情况设置 `--enable-chunked-prefill` 与 `--enable-prefix-caching` 的默认值。上线前可将命令带入[推理工作台](#/tools)核对预算与图模式组合，完整参数说明见[核心启动参数](core-cli-params.md)：
 
 1. **单卡低 ITL 混部（限制单条长提示词每步配额）**：
 

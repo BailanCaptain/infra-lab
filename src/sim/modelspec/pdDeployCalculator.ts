@@ -60,6 +60,7 @@ export interface PoolDeployInput extends CaptureSettings {
   numRedundantExperts?: number | undefined;
   gpuMemoryUtilization: number;
   maxModelLen: number;
+  allowLongMaxModelLen?: boolean | undefined;
   maxNumBatchedTokens: number;
   maxNumSeqs: number;
   cudagraphMode: CudaGraphMode;
@@ -362,6 +363,7 @@ export function evaluatePdDeployPlan(input: PdDeployPlanInput): PdDeployPlanRepo
       totalDeviceGiB: pool.totalDeviceGiB,
       gpuMemoryUtilization: pool.gpuMemoryUtilization,
       maxModelLen: pool.maxModelLen,
+      ...(pool.allowLongMaxModelLen !== undefined ? { allowLongMaxModelLen: pool.allowLongMaxModelLen } : {}),
       maxNumBatchedTokens: pool.maxNumBatchedTokens,
       maxNumSeqs: pool.maxNumSeqs,
       ...captureSettings(pool),
@@ -824,6 +826,9 @@ function searchPoolCandidatesByTp(params: {
       totalDeviceGiB: clean.totalDeviceGiB,
       gpuMemoryUtilization: clean.gpuMemoryUtilization,
       maxModelLen: clean.maxModelLen,
+      ...(clean.allowLongMaxModelLen !== undefined
+        ? { allowLongMaxModelLen: clean.allowLongMaxModelLen }
+        : {}),
       maxNumBatchedTokens: clean.maxNumBatchedTokens,
       maxNumSeqs: clean.maxNumSeqs,
       ...captureSettings(clean),

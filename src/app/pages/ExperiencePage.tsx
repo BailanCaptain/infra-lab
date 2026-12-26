@@ -30,13 +30,15 @@ const MODEL_VIEWS = [
 
 const READY_TIMEOUT_MS = 6000;
 
-const CatalogExplorer = lazy(async () => ({ default: (await import("../tools/studio/Studio")).Studio }));
+const ModelCatalogExplorer = lazy(async () => ({
+  default: (await import("../model/ModelCatalogExplorer")).ModelCatalogExplorer,
+}));
 export function ExperiencePage({ kind }: { kind: "model" | "hardware" }) {
   const [params] = useSearchParams();
   if (kind === "model" && params.get("catalog") === "1") {
     return (
       <Suspense fallback={<p>加载模型结构…</p>}>
-        <CatalogExplorer key={params.toString()} modelOnly />
+        <ModelCatalogExplorer />
       </Suspense>
     );
   }
@@ -342,9 +344,7 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
               )}
               <Link
                 to={backTarget.to}
-                state={
-                  params.has("studio") || params.get("fromTools") === "doctor" ? location.state : undefined
-                }
+                state={params.has("studio") ? location.state : undefined}
                 data-testid="experience-back-link"
               >
                 <ArrowLeft size={14} />

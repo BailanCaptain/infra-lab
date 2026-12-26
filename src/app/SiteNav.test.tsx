@@ -45,6 +45,8 @@ describe("SiteNav 全站导航与推理工作台入口", () => {
     expect(toolsHtml).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/tools"/);
     expect(toolsHtml).not.toMatch(/<a[^>]*aria-current="page"[^>]*href="\/wiki\//);
     expect(toolsHtml).toContain('href="/wiki/kv-cache"');
+    expect(toolsHtml).toContain('href="/model"');
+    expect(toolsHtml).not.toContain("catalog=1");
 
     const wikiHtml = renderNavAt("/wiki/kv-cache");
     expect(wikiHtml).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/wiki\/kv-cache"/);

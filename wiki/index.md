@@ -49,7 +49,7 @@
 - [性能分析：设备到底在算，还是在等](concepts/inference-performance-analysis.md) — 从关键路径与屋顶线（Roofline）算术强度出发，用 msprof、torch_npu.profiler 与 MindStudio Insight 时间轴解剖主机下发、算力、显存带宽与跨卡通信四类气泡，对齐 TTFT/TTFB/TTFC 边界与 Prometheus/OTLP 监控口径。 `08`
 - [性能排障：找到等待以后，怎样选优化办法](concepts/inference-performance-troubleshooting.md) — 从排队、长执行步、主机空隙、缓存抢占风暴、多卡掉队与返回等待六条证据路径定位推理变慢的真实根因，对齐首响与词间尺子，并给出昇腾现场取证命令与单变量对照优化法。 `08`
 - [推理性能分析：为什么回答到一半会停顿](concepts/inference-performance-walkthrough.md) — 跟着正在流式回答的请求 D 抓出一次 240 ms 中途停顿：理清 TTFT/ITL/TPOT 业界口径，对齐客户端、调度器与芯片时间轴，做完长提示词分块 A/B 对照实验并算清首字与吐字之间的硬取舍。 `08`
-- [推理排障入口：先找到问题发生在哪一步](concepts/inference-troubleshooting.md) — 面向昇腾推理服务的启动失败、崩溃强杀、显存溢出、多卡通信超时、输出异常与配置不生效等故障，先定界「最后正常点」并揪出首错 Rank，再借交互式排障工作台与最小取证命令分诊止损（纯性能慢单链性能排障专页）。 `08`
+- [推理排障入口：先找到问题发生在哪一步](concepts/inference-troubleshooting.md) — 面向昇腾推理服务的启动失败、崩溃强杀、显存溢出、多卡通信超时、输出异常与配置不生效等故障，先定界「最后正常点」并按分诊路径与最小取证命令止损（仅出现性能下降时，转到性能排障专页）。 `08`
 - [KV cache：新 token 留下历史，下一步接着读](concepts/kv-cache.md) — 每生成一个新 token，都要把前面的位置重新算一遍吗？模型把各层算过的键和值（K、V）保存在显存里，下一步直接读取，只为新位置计算这一份。下面的例子里，需要投影的位置从累计 18 个减到 6 个。 `02`
 - [KV cache 显存预算：启动时怎样一项项扣出来](concepts/kv-cache-memory-profiling.md) — NPUWorker 用一次试跑估计计算峰值，扣除权重和运行时开销，再决定能给 KV cache 留多少显存。 `07`
 - [KV cache 规格：每层的状态怎样换算成页、编进缓存组](concepts/kv-cache-spec.md) — KV cache 规格（KVCacheSpec）是每个要存状态的层在启动时交给缓存管理器的说明：一块覆盖多少个位置、每个位置或每份状态占多少字节。管理器据此算出一页多大，再把管理方式兼容的层编成缓存组；标准 Qwen3-8B 全 36 层归为单一缓存组并 1:1 映射，异构混合模型则需跨档页对齐与多组拆分。 `02`

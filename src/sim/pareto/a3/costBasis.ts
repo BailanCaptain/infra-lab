@@ -69,6 +69,33 @@ export type Basis = (typeof bases)[number];
 export type BasisTimes = Record<Basis, number>;
 export const emptyTimes = (): BasisTimes => ({ sample: 0, interpolation: 0, proxy: 0, estimate: 0 });
 
+export const commDomains = objectFreeze(["tp", "ep", "dp", "pp"] as const);
+export type CommDomain = (typeof commDomains)[number];
+
+export const commPrimitives = objectFreeze([
+  "allReduce",
+  "alltoallv",
+  "allGather",
+  "reduceScatter",
+  "mc2_dispatch",
+  "mc2_combine",
+] as const);
+export type CommPrimitive = (typeof commPrimitives)[number];
+
+export const opPhases = objectFreeze([
+  "attn_in",
+  "attn_out_proj",
+  "attn_out",
+  "shared_in",
+  "shared_ffn",
+  "shared_out",
+  "moe_dispatch",
+  "moe_combine",
+  "ffn_out",
+  "endpoint",
+] as const);
+export type OpPhase = (typeof opPhases)[number];
+
 export function addStepUs(totalMs: BasisTimes, stepUs: BasisTimes) {
   for (const k of bases) totalMs[k] += stepUs[k] / 1000;
 }
@@ -81,12 +108,18 @@ export interface OperatorTime {
   basis: Basis;
   version?: string;
   us: number;
+  layers?: readonly number[];
+  payloadBytes?: number;
+  commDomain?: CommDomain;
+  participantRanks?: number;
+  commPrimitive?: CommPrimitive;
+  opPhase?: OpPhase;
 }
 export function sumOperators() {
   const entries = new Map<string, OperatorTime>();
   function add(charges: readonly OperatorTime[]) {
     for (const { stage, operator, basis, version, us } of charges) {
-      const key = stage + "\0" + operator + "\0" + basis + "\0" + (version ?? "");
+      const key = `${stage}\0${operator}\0${basis}\0${version ?? ""}`;
       const previous = entries.get(key);
       if (previous) previous.us += us;
       else entries.set(key, { stage, operator, basis, us, ...(version ? { version } : {}) });
@@ -117,6 +150,9 @@ export function sumSemanticOps() {
 const stageSet = new Set<string>(stages);
 const basisSet = new Set<string>(bases);
 const semanticSet = new Set<string>(semanticOps);
+const commDomainSet = new Set<string>(commDomains);
+const commPrimitiveSet = new Set<string>(commPrimitives);
+const opPhaseSet = new Set<string>(opPhases);
 const frozenSnapshots = new WeakSet<object>();
 const graphKinds = new Set<string>(["decode", "mixed", "eager", "unknown"]);
 const CONSERVATION_ERR = "算子账单耗时不守恒";
@@ -320,6 +356,12 @@ const poolChargeOptionalKeys = objectFreeze([
   "weightBytes",
   "proxyReason",
   "axis",
+  "layers",
+  "payloadBytes",
+  "commDomain",
+  "participantRanks",
+  "commPrimitive",
+  "opPhase",
 ] as const);
 const customChargeRequiredKeys = objectFreeze([
   "stage",
@@ -331,7 +373,18 @@ const customChargeRequiredKeys = objectFreeze([
   "us",
   "basis",
 ] as const);
-const customChargeOptionalKeys = objectFreeze(["version", "weightBytes", "proxyReason", "axis"] as const);
+const customChargeOptionalKeys = objectFreeze([
+  "version",
+  "weightBytes",
+  "proxyReason",
+  "axis",
+  "layers",
+  "payloadBytes",
+  "commDomain",
+  "participantRanks",
+  "commPrimitive",
+  "opPhase",
+] as const);
 
 function evalKeyedNumbers<K extends string>(
   rawVal: unknown,
@@ -406,10 +459,23 @@ function evalAxis(
   return arr as unknown as readonly [number, number];
 }
 
+function evalLayerIndices(
+  rawVal: unknown,
+  scanned: ScannedArray | undefined,
+  verifiers: Verifier[],
+): readonly number[] | undefined {
+  if (rawVal === undefined) return undefined;
+  return evalArray(scanned ?? preScanArray(rawVal, verifiers), (d) => {
+    if (typeof d !== "number" || !Number.isSafeInteger(d) || d < 0) throw Error(CONSERVATION_ERR);
+    return d;
+  });
+}
+
 interface ScannedCharge {
   rec: ScannedRecord;
   dims?: ScannedArray;
   axis?: ScannedArray;
+  layers?: ScannedArray;
 }
 
 function preScanChargeNode(item: unknown, requireFullMeta: boolean, verifiers: Verifier[]): ScannedCharge {
@@ -427,7 +493,15 @@ function preScanChargeNode(item: unknown, requireFullMeta: boolean, verifiers: V
   const axisData = findDataProp(rec, "axis");
   const axis =
     axisData.hit && axisData.value !== undefined ? preScanArray(axisData.value, verifiers) : undefined;
-  return { rec, ...(dims ? { dims } : {}), ...(axis ? { axis } : {}) };
+  const layersData = findDataProp(rec, "layers");
+  const layers =
+    layersData.hit && layersData.value !== undefined ? preScanArray(layersData.value, verifiers) : undefined;
+  return {
+    rec,
+    ...(dims ? { dims } : {}),
+    ...(axis ? { axis } : {}),
+    ...(layers ? { layers } : {}),
+  };
 }
 
 function evalChargeNode(
@@ -443,9 +517,27 @@ function evalChargeNode(
       node.dims = preScanArray(val, verifiers);
     } else if (key === "axis" && val !== undefined) {
       node.axis = preScanArray(val, verifiers);
+    } else if (key === "layers" && val !== undefined) {
+      node.layers = preScanArray(val, verifiers);
     }
   });
-  const { stage, operator, basis, us, semanticOp, version, count, rows, weightBytes, proxyReason } = rec;
+  const {
+    stage,
+    operator,
+    basis,
+    us,
+    semanticOp,
+    version,
+    count,
+    rows,
+    weightBytes,
+    proxyReason,
+    payloadBytes,
+    commDomain,
+    participantRanks,
+    commPrimitive,
+    opPhase,
+  } = rec;
   if (
     typeof us !== "number" ||
     !numIsFinite(us) ||
@@ -466,13 +558,24 @@ function evalChargeNode(
       (typeof rows !== "number" || !numIsFinite(rows) || rows < 0)) ||
     (weightBytes !== undefined &&
       (typeof weightBytes !== "number" || !numIsFinite(weightBytes) || weightBytes < 0)) ||
-    (proxyReason !== undefined && typeof proxyReason !== "string")
+    (proxyReason !== undefined && typeof proxyReason !== "string") ||
+    (payloadBytes !== undefined &&
+      (typeof payloadBytes !== "number" || !numIsFinite(payloadBytes) || payloadBytes < 0)) ||
+    (commDomain !== undefined && (typeof commDomain !== "string" || !commDomainSet.has(commDomain))) ||
+    (participantRanks !== undefined &&
+      (typeof participantRanks !== "number" ||
+        !Number.isSafeInteger(participantRanks) ||
+        participantRanks < 1)) ||
+    (commPrimitive !== undefined &&
+      (typeof commPrimitive !== "string" || !commPrimitiveSet.has(commPrimitive))) ||
+    (opPhase !== undefined && (typeof opPhase !== "string" || !opPhaseSet.has(opPhase)))
   ) {
     throw Error(CONSERVATION_ERR);
   }
   const dims =
     requireFullMeta || rec.dims !== undefined ? evalNumberArray(rec.dims, node.dims, verifiers) : undefined;
   const axis = evalAxis(rec.axis, node.axis, verifiers);
+  const layers = evalLayerIndices(rec.layers, node.layers, verifiers);
   return objectFreeze({
     stage: stage as Stage,
     ...(semanticOp !== undefined ? { semanticOp: semanticOp as SemanticOp } : {}),
@@ -486,6 +589,12 @@ function evalChargeNode(
     ...(weightBytes !== undefined ? { weightBytes: weightBytes as number } : {}),
     ...(proxyReason !== undefined ? { proxyReason } : {}),
     ...(axis !== undefined ? { axis } : {}),
+    ...(layers !== undefined ? { layers } : {}),
+    ...(payloadBytes !== undefined ? { payloadBytes: payloadBytes as number } : {}),
+    ...(commDomain !== undefined ? { commDomain: commDomain as CommDomain } : {}),
+    ...(participantRanks !== undefined ? { participantRanks: participantRanks as number } : {}),
+    ...(commPrimitive !== undefined ? { commPrimitive: commPrimitive as CommPrimitive } : {}),
+    ...(opPhase !== undefined ? { opPhase: opPhase as OpPhase } : {}),
   });
 }
 
@@ -769,6 +878,7 @@ export function snapshotCustomStepBill<
       weightBytes?: number;
       proxyReason?: string;
       axis?: readonly [number, number];
+      layers?: readonly number[];
     })[];
   },
 >(raw: T): T {

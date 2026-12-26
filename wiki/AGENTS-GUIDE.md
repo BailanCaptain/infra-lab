@@ -27,11 +27,11 @@ pnpm -s wiki:find --neighbors block-table # 这页和哪些页有关，每条边
 **③ MCP server**（给 MCP 客户端用，只读：不写文件、不调模型、不联网）
 
 ```bash
-pnpm wiki:mcp     # stdio 上的 JSON-RPC，共 7 个工具（3 个知识库 + 4 个确定性昇腾仿真）
+pnpm wiki:mcp     # stdio 上的 JSON-RPC，共 6 个工具（3 个知识库 + 3 个确定性昇腾仿真）
 ```
 
 - 知识库工具：`wiki_search` / `wiki_get_page` / `wiki_neighbors`（覆盖全站 206 篇正式页面与 45 篇正式参数页）
-- 确定性仿真工具（零幻觉纯函数，与前端 `/#/tools` 推理工作台同源）：`ascend_plan_deploy`（显存与卡数算账，内置 `qwen3-0.6b`、`qwen3-8b`、`qwen3-30b-a3b`、`qwen3-32b`、`qwen3-235b-a22b` 及异构架构预设，或直接传 HuggingFace `config.json`）/ `ascend_lint_serve_cmd`（单机或 P/D 启动命令体检、静默改写与点分 `--additional-config.<key>` 检测，P/D 模式并附带逐端 `prefill` / `decode` 环境分类与生效改写明细）/ `ascend_diagnose_log`（多卡交错报错首错 Rank 定位、910B3 真机故障与热路径告警诊断）/ `ascend_reconcile_startup_log`（理论预算 vs 实机启动日志逐项对账，同样支持 `qwen3-32b` / `qwen3-235b-a22b` 等全部预设）
+- 确定性仿真工具（零幻觉纯函数，与前端 `/#/tools` 推理工作台同源）：`ascend_plan_deploy`（显存与卡数算账，内置 `qwen3-0.6b`、`qwen3-8b`、`qwen3-30b-a3b`、`qwen3-32b`、`qwen3-235b-a22b` 及异构架构预设，或直接传 HuggingFace `config.json`）/ `ascend_lint_serve_cmd`（单机或 P/D 启动命令体检、静默改写与点分 `--additional-config.<key>` 检测，P/D 模式并附带逐端 `prefill` / `decode` 环境分类与生效改写明细）/ `ascend_reconcile_startup_log`（理论预算 vs 实机启动日志逐项对账，同样支持 `qwen3-32b` / `qwen3-235b-a22b` 等全部预设）。涉及报错与多卡排障调查时，请用 `wiki_search` / `wiki_get_page` 检索正式知识页（如 `inference-troubleshooting`、`cann-hccl`）并核对原始日志证据。
 
 各客户端即拷即用接入方式（将 `<本仓库绝对路径>` 替换为实际克隆目录）：
 

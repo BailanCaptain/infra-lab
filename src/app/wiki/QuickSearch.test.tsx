@@ -410,7 +410,9 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
 
     for (const q of [
       "507015",
+      "EI0002",
       "EI0006",
+      "107030",
       "HCCL",
       "OOM",
       "ACLGraph",
@@ -428,8 +430,13 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
       expect(actions.length, q).toBeGreaterThanOrEqual(1);
       expect(actions.length, q).toBeLessThanOrEqual(2);
       for (const item of actions) {
-        expect(["工具", "3D"]).toContain(item.typeLabel);
-        expect(item.route).toMatch(/^\/(?:tools|hardware|model)/);
+        expect(item.route, q).toMatch(/^\/(?:tools|hardware|model|wiki\/)/);
+        if (item.route?.startsWith("/wiki/")) {
+          expect(["concept", "feature"], q).toContain(item.type);
+          expect(["概念", "特性"], q).toContain(item.typeLabel);
+        } else {
+          expect(["工具", "3D"], q).toContain(item.typeLabel);
+        }
       }
     }
 
@@ -452,14 +459,28 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     });
 
     ctl.openSearch();
-    // 1. 输入 EI0006：仅展示候选列表，绝不自动跳转
+    // 1. 输入 EI0006：仅展示候选列表，绝不自动跳转，且跳往正式知识页 cann-hccl 并标记为「概念」而非「工具」
     await ctl.setQuery("EI0006");
     expect(navigated).toEqual([]);
     expect(ctl.getState().open).toBe(true);
-    expect(ctl.getState().items[0]?.typeLabel).toBe("工具");
-    expect(ctl.getState().items[0]?.route).toContain("/tools?tab=troubleshoot");
+    expect(ctl.getState().items[0]?.type).toBe("concept");
+    expect(ctl.getState().items[0]?.typeLabel).toBe("概念");
+    expect(ctl.getState().items[0]?.route).toBe("/wiki/cann-hccl");
 
-    const html = renderToStaticMarkup(
+    // 用户显式按 Enter 后才跳转至目标知识页路由
+    const prevent = vi.fn();
+    expect(ctl.handleKeyDown({ key: "Enter", preventDefault: prevent })).toBe(true);
+    expect(navigated).toEqual(["/wiki/cann-hccl"]);
+    expect(ctl.getState().open).toBe(false);
+
+    // 2. 精确命中参数页（--gpu-memory-utilization）时：参数页保持第 0 项，工具动作项紧随第 1 项并渲染工具动作徽章
+    ctl.openSearch();
+    await ctl.setQuery("--gpu-memory-utilization");
+    expect(ctl.getState().items.map((x) => `${x.typeLabel}:${x.route ?? x.id}`)).toEqual([
+      "参数:gpu-memory-utilization",
+      "工具:/tools",
+    ]);
+    const toolHtml = renderToStaticMarkup(
       createElement(QuickSearchDialog, {
         state: ctl.getState(),
         onQueryChange: () => {},
@@ -470,21 +491,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
         onInputKeyDown: () => {},
       }),
     );
-    expect(html).toContain('data-testid="wiki-quick-search-action-badge"');
-
-    // 用户显式按 Enter 后才跳转至目标工具路由
-    const prevent = vi.fn();
-    expect(ctl.handleKeyDown({ key: "Enter", preventDefault: prevent })).toBe(true);
-    expect(navigated).toEqual(["/tools?tab=troubleshoot&fixture=multi-rank-hccl-rank3-fault"]);
-    expect(ctl.getState().open).toBe(false);
-
-    // 2. 精确命中参数页（--gpu-memory-utilization）时：参数页保持第 0 项，工具动作项紧随第 1 项
-    ctl.openSearch();
-    await ctl.setQuery("--gpu-memory-utilization");
-    expect(ctl.getState().items.map((x) => `${x.typeLabel}:${x.route ?? x.id}`)).toEqual([
-      "参数:gpu-memory-utilization",
-      "工具:/tools?tab=calculator",
-    ]);
+    expect(toolHtml).toContain('data-testid="wiki-quick-search-action-badge"');
 
     // 3. 预设模型 Qwen3-235B-A22B 提供算账台（工具）与 3D 硬件分片（3D）双入口
     await ctl.setQuery("Qwen3-235B-A22B");
@@ -594,7 +601,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     expect(ctl.getState().items.map((x) => x.id)).toEqual([
       "cann-hccl",
       "hccl-buffer",
-      "action:troubleshoot-hccl",
+      "action:fault-hccl",
       "action:hw3d-hccl",
     ]);
     expect(ctl.handleKeyDown({ key: "Enter", preventDefault: () => {} })).toBe(true);
@@ -622,11 +629,11 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
         items.map((x) => x.id),
         query,
       ).toEqual(["action:calc-tp", "action:hw3d-tp"]);
-      expect(items[0]?.route, query).toBe(`/tools?tab=calculator&tp=${expectedTp}`);
+      expect(items[0]?.route, query).toBe(`/tools?tp=${expectedTp}`);
       expect(decodeOverlay(items[1]?.route ?? "").tp, query).toBe(expectedTp);
     }
 
-    // Round-2 & Round-3 P2-7: 显式越界或非整数 TP（如 128、0、abc、中文数字「八」）绝不静默改写为 TP=4，仅保留配置体检台入口
+    // Round-2 & Round-3 P2-7: 显式越界或非整数 TP（如 128、0、abc、中文数字「八」）绝不静默改写为 TP=4，仅保留推理工作台体检入口
     for (const invalidTpQuery of [
       "--tensor-parallel-size 128",
       "-tp 0",
@@ -645,7 +652,8 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
         items.map((x) => x.id),
         invalidTpQuery,
       ).toEqual(["action:doctor-check-cmd"]);
-      expect(items[0]?.route, invalidTpQuery).toContain("tab=doctor");
+      expect(items[0]?.route, invalidTpQuery).toContain("stage=deploy");
+      expect(items[0]?.route, invalidTpQuery).not.toContain("tab=doctor");
       expect(items[0]?.route, invalidTpQuery).not.toContain("tp=4");
     }
   });
@@ -657,8 +665,8 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     const themeCalls: string[] = [];
     let focusRestored = 0;
 
-    // 1. 纯 > 列出全部常用指令
-    expect(matchQuickSearchCommands(">").length).toBeGreaterThanOrEqual(8);
+    // 1. 纯 > 列出主题切换与单一推理工作台入口
+    expect(matchQuickSearchCommands(">").length).toBe(4);
 
     const ctl = createQuickSearchController({
       search: searchSpy,
@@ -690,14 +698,10 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     expect(navigated).toEqual([]);
     expect(focusRestored).toBe(3);
 
-    // 3. > tools / > doctor / > calc / > radar / > troubleshoot 直达对应工作台路由
+    // 3. > tools / > workbench 直达统一推理工作台路由 /tools
     for (const [cmd, expectedRoute] of [
       ["> tools", "/tools"],
-      ["> doctor", "/tools?tab=doctor"],
-      ["> calc", "/tools?task=memory"],
-      ["> performance", "/tools?view=performance"],
-      ["> radar", "/tools?tab=knobs"],
-      ["> troubleshoot", "/tools?tab=troubleshoot"],
+      ["> workbench", "/tools"],
     ] as const) {
       ctl.openSearch();
       await ctl.setQuery(cmd);
@@ -708,7 +712,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
 
     // 4. SSR 渲染指令徽章与未命中指令提示
     ctl.openSearch();
-    await ctl.setQuery("> doctor");
+    await ctl.setQuery("> tools");
     const cmdHtml = renderToStaticMarkup(
       createElement(QuickSearchDialog, {
         state: ctl.getState(),
@@ -728,34 +732,32 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
   it("Omnibox 智能意图识别：命中 vllm serve/--tensor-parallel-size 或 EI0002/HCCL/Traceback 时顶部浮现脱敏一键直达卡", () => {
     const { detectOmniboxIntent, QuickSearchDialog } = QuickSearchModule;
 
-    // 1. CLI 参数与 vllm serve 命令 -> Config Doctor 动作卡（含密钥与 IP 脱敏）
+    // 1. CLI 参数与 vllm serve 命令 -> 推理工作台动作卡（含密钥与 IP 脱敏）
     const cmdCard = detectOmniboxIntent(
       "HF_TOKEN=hf_Secret999 vllm serve Qwen/Qwen3-32B --tensor-parallel-size 4 --api-key TOPSECRET --host 10.1.2.3",
     );
     expect(cmdCard?.kind).toBe("doctor");
-    expect(cmdCard?.title).toBe("送入配置体检 Config Doctor →");
-    expect(cmdCard?.route).toContain("tab=doctor");
+    expect(cmdCard?.title).toBe("带入推理工作台体检 →");
+    expect(cmdCard?.route).toContain("stage=deploy");
+    expect(cmdCard?.route).not.toContain("tab=doctor");
     expect(cmdCard?.route).not.toContain("TOPSECRET");
     expect(cmdCard?.route).not.toContain("hf_Secret999");
     expect(cmdCard?.route).not.toContain("10.1.2.3");
 
     const tpCard = detectOmniboxIntent("--tensor-parallel-size 8");
     expect(tpCard?.kind).toBe("doctor");
-    expect(tpCard?.title).toBe("送入配置体检 Config Doctor →");
+    expect(tpCard?.title).toBe("带入推理工作台体检 →");
 
-    // 2. EI0002 / HCCL / Traceback -> 排障示波器动作卡
+    // 2. EI0002 / HCCL / Traceback -> 推理排障总纲动作卡
     for (const errInput of [
       "EI0002",
       "HCCL timeout",
       "Traceback (most recent call last):\n  RuntimeError: EI0002 notify wait timeout host 10.2.3.4",
     ]) {
       const errCard = detectOmniboxIntent(errInput);
-      expect(errCard?.kind, errInput).toBe("troubleshoot");
-      expect(errCard?.title, errInput).toBe("送入排障示波器 →");
-      expect(errCard?.route, errInput).toContain("tab=troubleshoot");
-      if (errCard?.handoffLogText) {
-        expect(errCard.handoffLogText).not.toContain("10.2.3.4");
-      }
+      expect(errCard?.kind, errInput).toBe("fault");
+      expect(errCard?.title, errInput).toBe("打开推理排障总纲 →");
+      expect(errCard?.route, errInput).toBe("/wiki/inference-troubleshooting");
     }
 
     // 3. 普通词条不误浮现意图卡
@@ -781,8 +783,8 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
       }),
     );
     expect(intentHtml).toContain('data-testid="wiki-quick-search-intent-card"');
-    expect(intentHtml).toContain('data-intent-kind="troubleshoot"');
-    expect(intentHtml).toContain("送入排障示波器 →");
+    expect(intentHtml).toContain('data-intent-kind="fault"');
+    expect(intentHtml).toContain("打开推理排障总纲 →");
   });
 
   it("ux-13 五类范围标签（全部/知识篇章/昇腾参数/故障签名/工作台动作）与结构化 KNOB / CANN 故障签名索引", async () => {
@@ -798,7 +800,8 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
       typeLabel: "KNOB",
       title: "HCCL_BUFFSIZE",
     });
-    expect(hcclKnobs[0]?.route).toContain("/tools?tab=knobs");
+    expect(hcclKnobs[0]?.route).toMatch(/^\/wiki\//);
+    expect(hcclKnobs[0]?.route).not.toContain("tab=knobs");
 
     // 2. Structured CANN / HCCL fault signature matching
     const faultHits = matchFaultSignatures("EZ9999", 5);
@@ -842,7 +845,7 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     await ctl.setQuery("EI0002");
     expect(ctl.getState().items[0]).toMatchObject({ type: "fault", typeLabel: "EI0002", meta: "CASCADE" });
     ctl.pickItem(0);
-    expect(navigated[0]).toContain("/tools?tab=troubleshoot");
+    expect(navigated[0]).toBe("/wiki/inference-troubleshooting");
 
     // 4. SSR renders all 5 scope tabs + KNOB / FAULT badges
     ctl.openSearch("EZ9999", "faults");
@@ -1356,7 +1359,8 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     ctl.setScope("actions");
     await ctl.setQuery("vllm serve Qwen/Qwen3-8B -tp 2 --api-key SECRET");
     const secretDoctor = ctl.getState().items.find((i) => i.id === "action:doctor-check-cmd");
-    expect(secretDoctor?.route).toContain("tab=doctor");
+    expect(secretDoctor?.route).toContain("stage=deploy");
+    expect(secretDoctor?.route).not.toContain("tab=doctor");
     expect(secretDoctor?.route).not.toContain("SECRET");
     ctl.closeSearch();
   });
@@ -1613,5 +1617,170 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("P2-03: QuickSearch 错误码解释严格对齐正式知识库（EI0002 / EI0006 / 107030）、无固定 Rank 3 演练假设且同目标 URL 去重", () => {
+    const { matchQuickSearchActionItems, matchFaultSignatures, FAULT_SIGNATURE_CATALOG } = QuickSearchModule;
+
+    // 1. EI0002 Notify wait execute timeout -> 命中 EI0002 执行期 Notify 等待超时，绝不误命中 EI0006 或解释为建链超时
+    const ei0002Actions = matchQuickSearchActionItems("EI0002 Notify wait execute timeout");
+    expect(ei0002Actions).toHaveLength(1);
+    expect(ei0002Actions[0]).toMatchObject({
+      id: "action:fault-ei0002",
+      type: "concept",
+      typeLabel: "概念",
+      route: "/wiki/inference-troubleshooting",
+    });
+    expect(ei0002Actions[0]?.title).toContain("EI0002");
+    expect(ei0002Actions[0]?.title).toContain("执行期 Notify 等待超时");
+    expect(ei0002Actions[0]?.summary).not.toContain("建链");
+
+    // 2. EI0006 -> 建链期 Socket 等待超时，跳往 /wiki/cann-hccl
+    const ei0006Actions = matchQuickSearchActionItems("EI0006");
+    expect(ei0006Actions).toHaveLength(1);
+    expect(ei0006Actions[0]).toMatchObject({
+      id: "action:fault-ei0006",
+      type: "concept",
+      typeLabel: "概念",
+      route: "/wiki/cann-hccl",
+    });
+    expect(ei0006Actions[0]?.title).toContain("EI0006");
+    expect(ei0006Actions[0]?.title).toContain("建链期 Socket 等待超时");
+
+    // 3. HCCL EI0002 -> 精确错误码优先于泛关键词，且相同目标 URL 自动去重（不重复返回两条 /wiki/inference-troubleshooting）
+    const hcclEi0002Actions = matchQuickSearchActionItems("HCCL EI0002");
+    expect(hcclEi0002Actions[0]?.id).toBe("action:fault-ei0002");
+    const routes = hcclEi0002Actions.map((item) => item.route);
+    expect(new Set(routes).size).toBe(routes.length);
+
+    // 4. 107030 -> CAPTURE_MODE_NOT_SUPPORT（绝不误标为 HBM OOM），跳往 /wiki/acl-graph
+    const actions107030 = matchQuickSearchActionItems("107030");
+    expect(actions107030).toHaveLength(1);
+    expect(actions107030[0]).toMatchObject({
+      id: "action:fault-107030",
+      type: "feature",
+      typeLabel: "特性",
+      route: "/wiki/acl-graph",
+    });
+    expect(actions107030[0]?.title).toContain("CAPTURE_MODE_NOT_SUPPORT");
+    expect(actions107030[0]?.title).not.toMatch(/HBM Out of Memory/i);
+
+    const fault107030 = matchFaultSignatures("107030")[0];
+    expect(fault107030).toMatchObject({
+      id: "fault:107030",
+      type: "fault",
+      typeLabel: "107030",
+      meta: "ACLGRAPH",
+      route: "/wiki/acl-graph",
+    });
+    expect(fault107030?.title).toContain("CAPTURE_MODE_NOT_SUPPORT");
+    expect(fault107030?.title).not.toMatch(/HBM Out of Memory/i);
+
+    // 5. 故障签名目录中 EI0002 / EI0006 对齐权威定义，且不含写死“Ranks 0/1/2 等待已崩溃的 Rank 3”演练假设
+    const specEi0002 = FAULT_SIGNATURE_CATALOG.find((s) => s.code === "EI0002");
+    expect(specEi0002?.title).toContain("执行期 Notify 等待超时");
+    expect(specEi0002?.summary).not.toMatch(/Ranks?\s*0\/1\/2|Rank\s*3/);
+    expect(specEi0002?.route).toBe("/wiki/inference-troubleshooting");
+
+    const specEi0006 = FAULT_SIGNATURE_CATALOG.find((s) => s.code === "EI0006");
+    expect(specEi0006?.title).toContain("建链期 Socket 等待超时");
+    expect(specEi0006?.route).toBe("/wiki/cann-hccl");
+  });
+
+  it("P2-03 回归：接入真实 202 页索引及合并去重时，精确错误码动作优先于普通 Wiki 命中并保留精确解释", async () => {
+    const { createQuickSearchController } = QuickSearchModule;
+    const { getReaderState, retrieve } = await import("../../content/wiki/index");
+
+    // 1. 真实 202 页分片索引下搜 EI0006：首条必须是专用 action:fault-ei0006（/wiki/cann-hccl），不重复出现普通 cann-hccl，按 Enter 进入 /wiki/cann-hccl
+    const navigatedReal: string[] = [];
+    const realCtl = createQuickSearchController({
+      search: (q, opts) => retrieve(q, opts),
+      getPages: () => getReaderState().pages,
+      onNavigate: (target) => navigatedReal.push(target),
+    });
+    realCtl.openSearch();
+    await realCtl.setQuery("EI0006");
+    const realItems = realCtl.getState().items;
+    expect(realItems[0]).toMatchObject({
+      id: "action:fault-ei0006",
+      type: "concept",
+      typeLabel: "概念",
+      route: "/wiki/cann-hccl",
+    });
+    expect(realItems[0]?.title).toContain("EI0006");
+    expect(realItems[0]?.title).toContain("建链期 Socket 等待超时");
+    // 同目标 /wiki/cann-hccl 去重后只保留精确错误码动作，不再额外重复一条普通 cann-hccl 命中
+    expect(
+      realItems.filter((item) => item.id === "cann-hccl" || item.route === "/wiki/cann-hccl"),
+    ).toHaveLength(1);
+    expect(realCtl.handleKeyDown({ key: "Enter", preventDefault: () => {} })).toBe(true);
+    expect(navigatedReal).toEqual(["/wiki/cann-hccl"]);
+
+    // 2. 合并列表场景：当普通 Wiki 命中含 exact 排障总纲 + cann-hccl 时，精确错误码动作仍排首并去重同目标路由
+    const navigatedMerged: string[] = [];
+    const mergedCtl = createQuickSearchController({
+      search: async (q) => {
+        if (q === "EI0006") {
+          return [
+            {
+              id: "inference-troubleshooting",
+              title: "推理排障总纲",
+              summary: "包含多种报错索引。",
+              evidence: "C",
+              score: 20,
+              how: "exact",
+            },
+            {
+              id: "cann-hccl",
+              title: "CANN HCCL 集合通信",
+              summary: "集合通信机制。",
+              evidence: "C",
+              score: 12,
+              how: "keyword",
+            },
+          ];
+        }
+        if (q === "161002") {
+          return [
+            {
+              id: "inference-troubleshooting",
+              title: "推理排障总纲",
+              summary: "包含 161002 报错速查。",
+              evidence: "C",
+              score: 15,
+              how: "exact",
+            },
+          ];
+        }
+        return [];
+      },
+      getPages: () => [
+        { id: "inference-troubleshooting", type: "concept" },
+        { id: "cann-hccl", type: "concept" },
+      ],
+      onNavigate: (target) => navigatedMerged.push(target),
+    });
+
+    mergedCtl.openSearch();
+    await mergedCtl.setQuery("EI0006");
+    expect(mergedCtl.getState().items.map((x) => x.id)).toEqual([
+      "action:fault-ei0006",
+      "inference-troubleshooting",
+    ]);
+    expect(mergedCtl.handleKeyDown({ key: "Enter", preventDefault: () => {} })).toBe(true);
+    expect(navigatedMerged).toEqual(["/wiki/cann-hccl"]);
+
+    // 3. 故障签名目录精确码（如 161002）同样优先于普通 Wiki 命中
+    mergedCtl.openSearch();
+    await mergedCtl.setQuery("161002");
+    expect(mergedCtl.getState().items[0]).toMatchObject({
+      id: "fault:161002",
+      type: "fault",
+      route: "/tools?stage=deploy",
+    });
+    expect(mergedCtl.getState().items.map((x) => x.id)).toEqual([
+      "fault:161002",
+      "inference-troubleshooting",
+    ]);
   });
 });

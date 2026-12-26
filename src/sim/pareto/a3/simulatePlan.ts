@@ -1,7 +1,17 @@
 import type { DeployPlanReport } from "../../modelspec/deployCalculator";
 import { type Execution, sameExecution, snapshotExecution, unsupportedExecution } from "./clockSupport";
 import { addStepUs, emptyTimes, snapshotCustomStepBill, sumOperators, sumSemanticOps } from "./costBasis";
-import { type Clock, type Job, type Limits, limitsFromPlan, type StepRecord, simulate } from "./events";
+import {
+  type Clock,
+  type Job,
+  type Limits,
+  limitsFromPlan,
+  type MixedEnqueueEvent,
+  type MixedStepTraceFrame,
+  type ShortRequestFirstPolicy,
+  type StepRecord,
+  simulate,
+} from "./events";
 import { kernelRevision } from "./kernels";
 import {
   clockExecution,
@@ -76,15 +86,22 @@ function timeline() {
   return { append, bins };
 }
 
+export interface OperatorTraceOptions {
+  readonly onStepTrace?: (frame: MixedStepTraceFrame<StepBill>) => void;
+  readonly onRequestEnqueued?: (event: MixedEnqueueEvent) => void;
+  readonly shortRequestFirst?: ShortRequestFirstPolicy;
+}
+
 export function simulatePlan(
   plan: DeployPlanReport,
   jobs: readonly Job[],
   clientConcurrency: number,
   mode: Execution = {},
+  traceOptions?: OperatorTraceOptions,
 ) {
   const exec = snapshotExecution(mode);
   const limits = limitsFromPlan(plan);
-  return replayOperators(plan, limits, jobs, clientConcurrency, exec);
+  return replayOperators(plan, limits, jobs, clientConcurrency, exec, undefined, traceOptions);
 }
 
 /** The historical benchmark also runs with a dedicated high KV budget
@@ -97,6 +114,7 @@ export function replayOperators(
   clientConcurrency: number,
   mode: Execution = {},
   customClock?: Clock<StepBill>,
+  traceOptions?: OperatorTraceOptions,
 ) {
   const exec = snapshotExecution(mode);
   const execReason = unsupportedExecution(plan, exec);
@@ -135,6 +153,9 @@ export function replayOperators(
     clientConcurrency,
     prequeue: !!exec.prequeue,
     reserveFullInput: exec.reserveFullInput !== false,
+    ...(traceOptions?.onStepTrace ? { onStepTrace: traceOptions.onStepTrace } : {}),
+    ...(traceOptions?.onRequestEnqueued ? { onRequestEnqueued: traceOptions.onRequestEnqueued } : {}),
+    ...(traceOptions?.shortRequestFirst ? { shortRequestFirst: traceOptions.shortRequestFirst } : {}),
     onStep: line.append,
     onCriticalCost: (cost, batch) => {
       if (graph) {

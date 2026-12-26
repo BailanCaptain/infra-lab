@@ -40,58 +40,9 @@ function createLazyTool(
   });
 }
 
-const LazyDeployCalculator = createLazyTool(async () => {
-  const { DeployCalculatorView } = await import("../tools/DeployCalculatorView");
-  return {
-    default: function EmbeddedDeployCalculator({ spec }: WikiToolRenderProps) {
-      const mode =
-        spec.mode === "quick-screen" || spec.mode === "minimal" || spec.mode === "full"
-          ? spec.mode
-          : undefined;
-      return (
-        <DeployCalculatorView
-          mode={mode}
-          title={spec.title}
-          summary={spec.summary}
-          initialModel={spec.model}
-          embedded
-        />
-      );
-    },
-  };
-});
-
-const LazyConfigDoctor = createLazyTool(async () => {
-  const { ConfigDoctorView } = await import("../tools/ConfigDoctorView");
-  return {
-    default: function EmbeddedConfigDoctor({ spec }: WikiToolRenderProps) {
-      const mode = spec.mode === "minimal" || spec.mode === "full" ? spec.mode : undefined;
-      return (
-        <ConfigDoctorView
-          mode={mode}
-          title={spec.title}
-          summary={spec.summary}
-          initialPresetId={spec.preset}
-          embedded
-        />
-      );
-    },
-  };
-});
-
-const LazyTroubleshootWorkbench = createLazyTool(async () => {
-  const { WikiTroubleshootWorkbenchBlock } = await import("../tools/TroubleshootWorkbenchView");
-  return { default: WikiTroubleshootWorkbenchBlock };
-});
-
 const LazyFormulaRuler = createLazyTool(async () => {
   const { WikiFormulaRulerBlock } = await import("../tools/FormulaRulerView");
   return { default: WikiFormulaRulerBlock };
-});
-
-const LazyKnobRadar = createLazyTool(async () => {
-  const { WikiKnobRadarBlock } = await import("../tools/AscendKnobRadarView");
-  return { default: WikiKnobRadarBlock };
 });
 
 const LazyPagedMicroPool = createLazyTool(async () => {
@@ -104,20 +55,12 @@ if (import.meta.env.MODE === "test") {
 }
 
 const TOOL_REGISTRY = new Map<WikiToolId, LazyExoticComponent<ComponentType<WikiToolRenderProps>>>([
-  ["deploy-calculator", LazyDeployCalculator],
-  ["config-doctor", LazyConfigDoctor],
-  ["troubleshoot-workbench", LazyTroubleshootWorkbench],
   ["formula-ruler", LazyFormulaRuler],
-  ["knob-radar", LazyKnobRadar],
   ["paged-micro-pool", LazyPagedMicroPool],
 ]);
 
 const TOOL_MODE_LABELS: Readonly<Record<string, string>> = {
-  full: "完整模式",
-  "quick-screen": "快速摸底",
   minimal: "精简模式",
-  logs: "日志定位",
-  timeline: "时序沙箱",
   "kv-token-bytes": "单词与分块 KV",
   "gqa-ratio": "GQA 压缩与复制",
   "mla-compression": "MLA 潜向量压缩",

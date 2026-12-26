@@ -1,0 +1,221 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_MODEL_ID } from "../../sim/modelspec/catalog";
+import { CatalogModelPicker } from "./CatalogModelPicker";
+import {
+  buildCatalogHardwareHref,
+  buildCatalogWorkbenchHandoff,
+  importCustomCatalogModel,
+  MAX_CATALOG_WORKBENCH_URL_CHARS,
+  resolveCatalogDeployPlan,
+  resolveCatalogModelFromParams,
+} from "./catalogPlan";
+import { parseHardwareDeployOverlay } from "./hardwareDeployOverlay";
+import { ModelCatalogExplorer } from "./ModelCatalogExplorer";
+
+describe("ModelCatalogExplorer 与 catalogPlan", () => {
+  it("resolveCatalogModelFromParams 正确解析默认模型、id/preset、别名、自定义 config.json 与非法兜底", () => {
+    const def = resolveCatalogModelFromParams(new URLSearchParams("catalog=1"));
+    expect(def.model.id).toBe(DEFAULT_MODEL_ID);
+    expect(def.error).toBe("");
+
+    const ds = resolveCatalogModelFromParams(new URLSearchParams("catalog=1&id=deepseek-v4-1-flash"));
+    expect(ds.model.id).toBe("deepseek-v4-1-flash");
+    expect(ds.error).toBe("");
+
+    const qwen8b = resolveCatalogModelFromParams(new URLSearchParams("catalog=1&preset=qwen3-8b"));
+    expect(qwen8b.model.id).toBe("qwen3-8b");
+
+    const glmAlias = resolveCatalogModelFromParams(new URLSearchParams("catalog=1&id=glm"));
+    expect(glmAlias.model.id).toBe("glm-5-3-flash");
+
+    const unknown = resolveCatalogModelFromParams(new URLSearchParams("catalog=1&id=not-a-model"));
+    expect(unknown.model.id).toBe(DEFAULT_MODEL_ID);
+    expect(unknown.error).toContain("not-a-model");
+
+    const customJson = JSON.stringify({
+      model_type: "qwen3",
+      hidden_size: 2048,
+      intermediate_size: 6144,
+      num_hidden_layers: 12,
+      num_attention_heads: 16,
+      num_key_value_heads: 4,
+      vocab_size: 151936,
+    });
+    const custom = resolveCatalogModelFromParams(
+      new URLSearchParams(`catalog=1&customModel=${encodeURIComponent(customJson)}&name=MyCustomQwen`),
+    );
+    expect(custom.error).toBe("");
+    expect(custom.model.name).toBe("MyCustomQwen");
+    expect(custom.model.spec.numLayers).toBe(12);
+  });
+
+  it("resolveCatalogDeployPlan 为默认旗舰模型给出 TP4×DP2+EP 并支持 URL 参数覆盖", () => {
+    const { model: defModel } = resolveCatalogModelFromParams(new URLSearchParams("catalog=1"));
+    const defPlan = resolveCatalogDeployPlan(defModel, new URLSearchParams("catalog=1"));
+    expect(defPlan.inputSummary.tpSize).toBe(4);
+    expect(defPlan.inputSummary.dpSize).toBe(2);
+    expect(defPlan.inputSummary.enableEp).toBe(true);
+    expect(defPlan.fourQuestions.q2Capacity.currentTotalCards).toBe(8);
+
+    const { model: qwen8b } = resolveCatalogModelFromParams(new URLSearchParams("catalog=1&id=qwen3-8b"));
+    const overridePlan = resolveCatalogDeployPlan(
+      qwen8b,
+      new URLSearchParams("catalog=1&id=qwen3-8b&card=a2-64g&tp=2&ep=0"),
+    );
+    expect(overridePlan.card.id).toBe("a2-64g");
+    expect(overridePlan.inputSummary.tpSize).toBe(2);
+    expect(overridePlan.inputSummary.enableEp).toBe(false);
+  });
+
+  it("importCustomCatalogModel 拒绝非法 JSON 并接受标准 HF config.json", () => {
+    expect(() => importCustomCatalogModel("{not json")).toThrow();
+    const imported = importCustomCatalogModel(
+      JSON.stringify({
+        model_type: "qwen3",
+        hidden_size: 1024,
+        intermediate_size: 3072,
+        num_hidden_layers: 8,
+        num_attention_heads: 8,
+        num_key_value_heads: 2,
+        vocab_size: 32000,
+      }),
+      "TinyTestModel",
+    );
+    expect(imported.name).toBe("TinyTestModel");
+    expect(imported.spec.numLayers).toBe(8);
+  });
+
+  it("P2-15: 24-rank 目录部署与自定义 12 层模型生成无损带入工作台链接与带部署透视的 3D 硬件链接", () => {
+    const rawParams = new URLSearchParams(
+      "catalog=1&id=qwen3-30b-a3b&card=a3-die64g&tp=4&dp=3&pp=2&ep=1&rank=23&fromPage=moe&fromAnchor=ep-layout",
+    );
+    const { model } = resolveCatalogModelFromParams(rawParams);
+    const plan = resolveCatalogDeployPlan(model, rawParams);
+    expect(plan.fourQuestions.q2Capacity.currentTotalCards).toBe(24);
+
+    const handoff = buildCatalogWorkbenchHandoff(model, plan, rawParams, 23);
+    expect(handoff.customModelOversized).toBe(false);
+    const wbParams = new URLSearchParams(handoff.href.slice("/tools?".length));
+    expect(wbParams.get("preset")).toBe("qwen3-30b-a3b");
+    expect(wbParams.get("card")).toBe("a3-die64g");
+    expect(wbParams.get("precision")).toBe(plan.inputSummary.weightPrecision);
+    expect(wbParams.get("tp")).toBe("4");
+    expect(wbParams.get("pp")).toBe("2");
+    expect(wbParams.get("dp")).toBe("3");
+    expect(wbParams.get("ep")).toBe("1");
+    expect(wbParams.get("maxLen")).toBe(String(plan.inputSummary.maxModelLen));
+    expect(wbParams.get("rank")).toBe("23");
+    expect(wbParams.get("fromPage")).toBe("moe");
+    expect(wbParams.get("fromAnchor")).toBe("ep-layout");
+
+    // Rank locator -> 3D hardware stage link preserves full deployment overlay, level=2, rank=23, and node=1
+    const hwHref = buildCatalogHardwareHref(model, plan, 23, rawParams);
+    expect(hwHref.startsWith("/hardware?")).toBe(true);
+    const hwParams = new URLSearchParams(hwHref.slice("/hardware?".length));
+    expect(hwParams.get("level")).toBe("2");
+    expect(hwParams.get("rank")).toBe("23");
+    expect(hwParams.get("node")).toBe("1");
+    expect(hwParams.get("fromPage")).toBe("moe");
+    const parsedOverlay = parseHardwareDeployOverlay(hwParams.get("deploy"));
+    expect(parsedOverlay).toMatchObject({
+      modelKey: "qwen3-30b-a3b",
+      cardId: "a3-die64g",
+      tp: 4,
+      pp: 2,
+      dp: 3,
+      ep: true,
+      totalRanks: 24,
+    });
+
+    // Custom 12-layer model preserves customModel + deployment overrides within 3,600-char budget
+    const custom12 = importCustomCatalogModel(
+      JSON.stringify({
+        model_type: "qwen3",
+        hidden_size: 2048,
+        intermediate_size: 6144,
+        num_hidden_layers: 12,
+        num_attention_heads: 16,
+        num_key_value_heads: 4,
+        vocab_size: 151936,
+      }),
+      "Custom12L",
+    );
+    const customPlan = resolveCatalogDeployPlan(custom12, new URLSearchParams("card=a2-64g&tp=2"));
+    const customHandoff = buildCatalogWorkbenchHandoff(custom12, customPlan);
+    expect(customHandoff.customModelOversized).toBe(false);
+    expect(customHandoff.href.length).toBeLessThanOrEqual(MAX_CATALOG_WORKBENCH_URL_CHARS);
+    const customWbParams = new URLSearchParams(customHandoff.href.slice("/tools?".length));
+    expect(customWbParams.get("preset")).toBeNull();
+    expect(customWbParams.get("card")).toBe("a2-64g");
+    expect(customWbParams.get("tp")).toBe("2");
+    const decodedCustom = JSON.parse(customWbParams.get("customModel")!) as Record<string, unknown>;
+    expect(decodedCustom.num_hidden_layers).toBe(12);
+    expect(decodedCustom.model_type).toBe("qwen3");
+
+    // Oversized custom model (> 3,600 URL chars) honestly falls back to /tools with explicit notice
+    const oversizedModel = {
+      ...custom12,
+      source: {
+        ...custom12.source,
+        compactConfigJson: JSON.stringify({
+          model_type: "qwen3",
+          hidden_size: 2048,
+          intermediate_size: 6144,
+          num_hidden_layers: 12,
+          num_attention_heads: 16,
+          num_key_value_heads: 4,
+          vocab_size: 151936,
+          layer_types: Array.from({ length: 300 }, () => "full_attention"),
+        }),
+      },
+    };
+    const oversizedHandoff = buildCatalogWorkbenchHandoff(oversizedModel, customPlan);
+    expect(oversizedHandoff.customModelOversized).toBe(true);
+    expect(oversizedHandoff.href).toBe("/tools");
+    expect(oversizedHandoff.notice).toContain("重新粘贴");
+  });
+
+  it("SSR 渲染保留 catalog-explorer、教学模型链接、无损带入工作台链接与无障碍按钮组语义", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/model?catalog=1&id=qwen3-30b-a3b&card=a3-die64g&tp=4&dp=3&pp=2&ep=1&rank=23"] },
+        createElement(ModelCatalogExplorer),
+      ),
+    );
+    expect(html).toContain('data-testid="catalog-explorer"');
+    expect(html).toContain('href="/model"');
+    expect(html).toContain("教学模型");
+    expect(html).toContain("preset=qwen3-30b-a3b");
+    expect(html).toContain("card=a3-die64g");
+    expect(html).toContain("tp=4");
+    expect(html).toContain("pp=2");
+    expect(html).toContain("dp=3");
+    expect(html).toContain("ep=1");
+    expect(html).toContain("rank=23");
+    expect(html).toContain("带入工作台");
+    expect(html).not.toContain("tab=calculator");
+
+    // Picker uses accessible button groups (no incomplete tablist/listbox roles)
+    const { model } = resolveCatalogModelFromParams(new URLSearchParams("catalog=1&id=qwen3-8b"));
+    const pickerHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        {},
+        createElement(CatalogModelPicker, {
+          current: model,
+          imported: [],
+          onSelect: () => {},
+          onClose: () => {},
+        }),
+      ),
+    );
+    expect(pickerHtml).not.toContain('role="tablist"');
+    expect(pickerHtml).not.toContain('role="listbox"');
+    expect(pickerHtml).toContain('aria-label="模型来源"');
+    expect(pickerHtml).toContain('aria-pressed="true"');
+  });
+});

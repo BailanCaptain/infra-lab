@@ -677,6 +677,7 @@ describe("FormulaRulerView & targetMachineStore", () => {
     const hrefMatch = /href="#\/tools\?([^"]+)"/.exec(p310Html);
     expect(hrefMatch).not.toBeNull();
     const rawQuery = hrefMatch![1]!.replace(/&amp;/g, "&");
+    expect(rawQuery).not.toContain("tab=calculator");
     expect(rawQuery).toContain("cudagraph=NONE");
     expect(rawQuery).toContain("eager=1");
 

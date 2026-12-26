@@ -1,0 +1,561 @@
+import { type DeployPlanReport, GIB } from "../../modelspec/deployCalculator";
+import { blocksAtLength } from "../../modelspec/kvAdmission";
+import type { PdDeployPlanReport } from "../../modelspec/pdDeployCalculator";
+import { pullBoundary } from "../../modelspec/pdPayload";
+import { rankLocation } from "../../modelspec/placement";
+import { rankMemoryBudget } from "../../modelspec/rankMemory";
+import { unsupportedClock } from "./clockSupport";
+import type { Job } from "./events";
+import { kernelRevision } from "./kernels";
+import type {
+  InstanceId,
+  PdBoundaryCheck,
+  PoolRole,
+  RankBinding,
+  RoleDeployment,
+  RunIdentity,
+} from "./workbenchContracts";
+import type {
+  ParsedWorkbenchScript,
+  ResolvedWorkbenchModel,
+  WorkbenchDeploymentReport,
+  WorkbenchMemoryCell,
+  WorkbenchRankMemory,
+} from "./workbenchTrace";
+
+const FNV64_OFFSET = 0xcbf29ce484222325n;
+const FNV64_PRIME = 0x100000001b3n;
+const FNV64_MASK = 0xffffffffffffffffn;
+
+export function fnv1a64Hex(input: string): string {
+  let hash = FNV64_OFFSET;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= BigInt(input.charCodeAt(i));
+    hash = (hash * FNV64_PRIME) & FNV64_MASK;
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
+export function computeModelIdentityKey(model: ResolvedWorkbenchModel): string {
+  const quantSig = model.quantPrecisionMap
+    ? `${model.quantPrecisionMap.modelQuantType}:${model.quantPrecisionMap.mappedModuleCount}:${model.quantPrecisionMap.floatModuleCount}`
+    : "no-quant-map";
+  const specSig = `${model.id}|${model.spec.numLayers}|${model.spec.hidden}|${model.spec.vocab}|${model.spec.maxPosition}|${quantSig}`;
+  return `${model.id}:${fnv1a64Hex(specSig)}`;
+}
+
+export function computeWorkloadIdentityKey(jobs: readonly Job[]): string {
+  const parts = new Array<string>(jobs.length);
+  for (let i = 0; i < jobs.length; i++) {
+    const j = jobs[i]!;
+    parts[i] = `${j.arrivalMs},${j.input},${j.output},${j.cachedTokens ?? 0}`;
+  }
+  return `jobs${jobs.length}:${fnv1a64Hex(parts.join(";"))}`;
+}
+
+export function computeScriptIdentityKey(scriptAudit: ParsedWorkbenchScript | null): string {
+  if (!scriptAudit) return "no-script";
+  const normalized = scriptAudit.rawText.replace(/\r\n?/g, "\n").trim();
+  return normalized ? `script:${fnv1a64Hex(normalized)}` : "no-script";
+}
+
+/**
+ * Canonical experiment identity from resolved effective parameters, model, workload,
+ * rule version, and kernel calibration version (Round 2 §1.4 Rule 10).
+ * Explicit overrides that match effective defaults yield the exact same key.
+ */
+export function computeEffectiveInputKey(
+  deployment: Pick<WorkbenchDeploymentReport, "model" | "effectiveConfig" | "jobs" | "kvCapacity">,
+): string {
+  const cfg = deployment.effectiveConfig;
+  const srf = cfg.shortRequestFirst?.enabled
+    ? {
+        enabled: true,
+        thresholdTokens: cfg.shortRequestFirst.thresholdTokens ?? 256,
+        maxLongWaitMs: cfg.shortRequestFirst.maxLongWaitMs ?? 0,
+      }
+    : null;
+
+  const common = {
+    modelKey: computeModelIdentityKey(deployment.model),
+    workloadKey: computeWorkloadIdentityKey(deployment.jobs),
+    ruleVersion: cfg.version,
+    kernelVersion: kernelRevision,
+    topology: cfg.topology,
+    cardId: cfg.cardId,
+    weightPrecision: cfg.weightPrecision,
+    activationDtype: cfg.activationDtype ?? "auto",
+    kvCacheDtype: cfg.kvCacheDtype,
+    blockSizeTokens: deployment.kvCapacity.blockSizeTokens,
+    tpSize: cfg.tpSize,
+    dpSize: cfg.dpSize,
+    dpLocalSize: cfg.dpLocalSize ?? null,
+    ppSize: cfg.ppSize,
+    pcpSize: cfg.pcpSize,
+    dcpSize: cfg.dcpSize,
+    enableEp: cfg.enableEp,
+    enableSharedExpertDp: Boolean(cfg.enableEp && cfg.enableSharedExpertDp),
+    enableEplb: Boolean(cfg.enableEp && cfg.enableEplb),
+    numRedundantExperts: cfg.enableEp && cfg.enableEplb ? (cfg.numRedundantExperts ?? 0) : 0,
+    gpuMemoryUtilization: Number(cfg.gpuMemoryUtilization.toFixed(6)),
+    maxModelLen: cfg.maxModelLen,
+    maxNumBatchedTokens: cfg.maxNumBatchedTokens,
+    maxNumSeqs: cfg.maxNumSeqs,
+    cudagraphMode: cfg.cudagraphMode,
+    maxCudagraphCaptureSize: cfg.cudagraphMode === "NONE" ? null : (cfg.maxCudagraphCaptureSize ?? null),
+    weightNzMode: cfg.weightNzMode,
+    enableMlapo: Boolean(cfg.enableMlapo),
+    useV2ModelRunner: cfg.useV2ModelRunner ?? null,
+    hcclBuffsizeMiB: cfg.hcclBuffsizeMiB ?? null,
+    visibleDevices: cfg.visibleDevices ? cfg.visibleDevices.join(",") : null,
+    shortRequestFirst: srf,
+  };
+
+  const canonical =
+    cfg.topology === "pd"
+      ? {
+          ...common,
+          prefillInstances: cfg.prefillInstances,
+          decodeInstances: cfg.decodeInstances,
+          payloadGiBps: Number(cfg.payloadGiBps.toFixed(6)),
+          ...(cfg.decodeTpSize !== undefined ||
+          cfg.decodeDpSize !== undefined ||
+          cfg.decodeDpLocalSize !== undefined ||
+          cfg.decodePpSize !== undefined ||
+          cfg.decodePcpSize !== undefined ||
+          cfg.decodeDcpSize !== undefined ||
+          cfg.decodeEnableEp !== undefined ||
+          cfg.decodeVisibleDevices
+            ? { decodeParallel: decodeParallelSignature(cfg) }
+            : {}),
+          decodeMaxModelLen: cfg.decodeMaxModelLen ?? cfg.maxModelLen,
+          decodeMaxNumBatchedTokens: cfg.decodeMaxNumBatchedTokens ?? cfg.maxNumBatchedTokens,
+          decodeMaxNumSeqs: cfg.decodeMaxNumSeqs ?? cfg.maxNumSeqs,
+          decodeGpuMemoryUtilization: Number(
+            (cfg.decodeGpuMemoryUtilization ?? cfg.gpuMemoryUtilization).toFixed(6),
+          ),
+          // Only present when a V23 gateway is selected, so legacy greedy keys stay byte-identical.
+          ...(cfg.pdGatewayPolicy
+            ? {
+                pdGateway: {
+                  policy: cfg.pdGatewayPolicy,
+                  apiReplicas: Math.max(1, Math.floor(cfg.pdGatewayApiReplicas ?? 1)),
+                },
+              }
+            : {}),
+        }
+      : {
+          ...common,
+          instanceCount: cfg.instanceCount,
+        };
+
+  return `eff:${fnv1a64Hex(JSON.stringify(canonical))}`;
+}
+
+function decodeParallelSignature(cfg: WorkbenchDeploymentReport["effectiveConfig"]) {
+  return [
+    cfg.decodeTpSize ?? cfg.tpSize,
+    cfg.decodeDpSize ?? cfg.dpSize,
+    cfg.decodeDpLocalSize ?? cfg.dpLocalSize ?? null,
+    cfg.decodePpSize ?? cfg.ppSize,
+    cfg.decodePcpSize ?? cfg.pcpSize,
+    cfg.decodeDcpSize ?? cfg.dcpSize,
+    cfg.decodeEnableEp ?? cfg.enableEp,
+    cfg.decodeVisibleDevices ?? cfg.visibleDevices ?? null,
+  ];
+}
+
+/** Human-readable topology signature (`2P1D`, `4P4D`, or `1×混部`) used to bind A/B pair identity. */
+export function computeTopologySignature(
+  cfg: Pick<
+    WorkbenchDeploymentReport["effectiveConfig"],
+    "topology" | "prefillInstances" | "decodeInstances" | "instanceCount"
+  >,
+): string {
+  return cfg.topology === "pd"
+    ? `${cfg.prefillInstances}P${cfg.decodeInstances}D`
+    : `${cfg.instanceCount}×混部`;
+}
+
+/**
+ * Policy-agnostic configuration identity (P1-01): covers model, workload, hardware, topology,
+ * instance counts, and scheduler parameters while excluding `pdGatewayPolicy`, so A = Proxy and
+ * B = Motor of the same configuration share one exact `configKey`.
+ */
+export function computeGatewayConfigKey(
+  deployment: Pick<WorkbenchDeploymentReport, "model" | "effectiveConfig" | "jobs" | "kvCapacity">,
+): string {
+  const { pdGatewayPolicy: _omitPolicy, ...restCfg } = deployment.effectiveConfig;
+  return computeEffectiveInputKey({
+    model: deployment.model,
+    jobs: deployment.jobs,
+    kvCapacity: deployment.kvCapacity,
+    effectiveConfig: restCfg as WorkbenchDeploymentReport["effectiveConfig"],
+  });
+}
+
+export function buildRunIdentity(
+  deployment: WorkbenchDeploymentReport,
+  options?: {
+    readonly sessionId?: string;
+    readonly runId?: string;
+    readonly revision?: number;
+  },
+): RunIdentity {
+  const effectiveInputKey = computeEffectiveInputKey(deployment);
+  const sessionId = options?.sessionId ?? "local-session";
+  const revision = options?.revision ?? 0;
+  const runId = options?.runId ?? `run:${sessionId}:r${revision}:${effectiveInputKey.slice(4, 16)}`;
+  return Object.freeze({
+    schemaVersion: 2,
+    sessionId,
+    runId,
+    revision,
+    effectiveInputKey,
+    modelKey: computeModelIdentityKey(deployment.model),
+    workloadKey: computeWorkloadIdentityKey(deployment.jobs),
+    scriptKey: computeScriptIdentityKey(deployment.scriptAudit),
+    ruleVersion: deployment.effectiveConfig.version,
+    kernelVersion: kernelRevision,
+  });
+}
+
+export function buildPlanRankMemories(
+  plan: DeployPlanReport,
+  buildCells: (
+    hbmGiB: number,
+    budgetGiB: number,
+    weightGiB: number,
+    runtimeGiB: number,
+    kvGiB: number,
+    overflowGiB: number,
+  ) => readonly WorkbenchMemoryCell[],
+): readonly WorkbenchRankMemory[] {
+  const q2 = plan.fourQuestions.q2Capacity;
+  const perNode = plan.placement.perNode;
+  const diesPerCard = plan.card.diesPerPhysicalCard;
+  const ranksPerInstance = q2.currentTotalCards;
+  const ranks: WorkbenchRankMemory[] = [];
+  for (let rank = 0; rank < ranksPerInstance; rank++) {
+    const loc = rankLocation(plan, rank);
+    const bytes = rankMemoryBudget(plan, loc.stage);
+    const hbmGiB = plan.totalHbmBytes / GIB;
+    const budgetGiB = plan.requestedBytes / GIB;
+    const weightGiB = bytes.weight / GIB;
+    const runtimeGiB = bytes.runtime / GIB;
+    const kvGiB = bytes.kv / GIB;
+    const overflowGiB = bytes.over / GIB;
+    const unbudgetedReserveGiB = Math.max(0, hbmGiB - budgetGiB);
+    const device = plan.placement.order?.[rank % perNode] ?? rank % perNode;
+    ranks.push(
+      Object.freeze({
+        rank,
+        device,
+        node: Math.floor(rank / perNode),
+        card: Math.floor(device / diesPerCard),
+        die: device % diesPerCard,
+        tp: loc.tp,
+        dp: loc.dp,
+        pp: loc.pp,
+        ep: loc.ep,
+        hbmGiB,
+        budgetGiB,
+        weightGiB,
+        runtimeGiB,
+        kvGiB,
+        unbudgetedReserveGiB,
+        overflowGiB,
+        isBottleneckStage: Boolean(loc.stage?.isBottleneck),
+        cells64: buildCells(hbmGiB, budgetGiB, weightGiB, runtimeGiB, kvGiB, overflowGiB),
+      }),
+    );
+  }
+  return Object.freeze(ranks);
+}
+
+function formatReqTag(id: number): string {
+  return `#${String(id + 1).padStart(2, "0")}`;
+}
+
+export function buildPdBoundaryChecks(
+  pdPlan: PdDeployPlanReport,
+  jobs: readonly Job[],
+): readonly PdBoundaryCheck[] {
+  const pPlan = pdPlan.prefillPlan;
+  const dPlan = pdPlan.decodePlan;
+  const pQ2 = pPlan.fourQuestions.q2Capacity;
+  const dQ2 = dPlan.fourQuestions.q2Capacity;
+  const pSlice = pQ2.ppStageSlices?.[0];
+  const dSlice = dQ2.ppStageSlices?.[0];
+  const pMaxLen = pPlan.inputSummary.maxModelLen;
+  const dMaxLen = dPlan.inputSummary.maxModelLen;
+
+  const pBlocksFor = (tokens: number): number =>
+    pSlice ? blocksAtLength(pSlice.layout, tokens) : Math.ceil(tokens / Math.max(1, pQ2.effectiveBlockSize));
+  const dBlocksFor = (tokens: number): number =>
+    dSlice ? blocksAtLength(dSlice.layout, tokens) : Math.ceil(tokens / Math.max(1, dQ2.effectiveBlockSize));
+
+  const boundaryCache = new Map<number, ReturnType<typeof pullBoundary>>();
+  const checks: PdBoundaryCheck[] = new Array(jobs.length);
+
+  for (let reqId = 0; reqId < jobs.length; reqId++) {
+    const job = jobs[reqId]!;
+    let boundary = boundaryCache.get(job.input);
+    if (!boundary) {
+      boundary = pullBoundary(pdPlan, job.input);
+      boundaryCache.set(job.input, boundary);
+    }
+    const prefillTokens = boundary.prefillTokens;
+    const transferredPrefixTokens = boundary.decodePrefix;
+    const decodeContextTokens = job.input + job.output;
+    const requiredSourceBlocks = pBlocksFor(prefillTokens);
+    const requiredTargetBlocks = dBlocksFor(Math.max(1, decodeContextTokens - 1));
+
+    let reason: string | null = null;
+    if ((job.cachedTokens ?? 0) !== 0) {
+      reason = `${formatReqTag(reqId)} 包含预热前缀缓存（${job.cachedTokens} Token），冷启动跨池拉取未建模`;
+    } else if (job.input + 1 > pMaxLen) {
+      reason = `P 池上下文不足：${formatReqTag(reqId)} 准入需 ${job.input + 1} Token（input + 1），超过 P 池 max-model-len (${pMaxLen})`;
+    } else if (decodeContextTokens > dMaxLen) {
+      reason = `D 池上下文不足：${formatReqTag(reqId)} 完整生成需 ${decodeContextTokens} Token（input + output），超过 D 池 max-model-len (${dMaxLen})`;
+    } else if (requiredSourceBlocks > pQ2.usableBlocksPoint) {
+      reason = `P 池 KV 块不足：${formatReqTag(reqId)} 预填需 ${requiredSourceBlocks} 块，超过 P 池单通道可用 ${pQ2.usableBlocksPoint} 块`;
+    } else if (requiredTargetBlocks > dQ2.usableBlocksPoint) {
+      reason = `D 池 KV 块不足：${formatReqTag(reqId)} 生成驻留需 ${requiredTargetBlocks} 块，超过 D 池单通道可用 ${dQ2.usableBlocksPoint} 块`;
+    }
+
+    checks[reqId] = Object.freeze({
+      reqId,
+      inputTokens: job.input,
+      outputTokens: job.output,
+      prefillTokens,
+      transferredPrefixTokens,
+      decodeContextTokens,
+      requiredSourceBlocks,
+      requiredTargetBlocks,
+      valid: reason === null,
+      reason,
+    });
+  }
+
+  return Object.freeze(checks);
+}
+
+function deriveRoleBlocker(
+  plan: DeployPlanReport,
+  maxModelLen: number,
+  longestJobTokensForRole: number,
+  requiredBlocksForLongestJob: number,
+  visibleDevicesCount: number | undefined,
+  crossPoolBlocked: boolean,
+  srfInvalid: boolean,
+): {
+  readonly canBoot: boolean;
+  readonly canReplayUnconditionally: boolean;
+  readonly blockerKind: WorkbenchDeploymentReport["blockerKind"];
+} {
+  const q2 = plan.fourQuestions.q2Capacity;
+  const s = plan.inputSummary;
+  const perNode = plan.placement.perNode;
+  const neededVisible = Math.min(perNode, s.tpSize * s.dpSize * s.ppSize * s.pcpSize);
+  if (plan.placement.invalid || (visibleDevicesCount !== undefined && visibleDevicesCount < neededVisible)) {
+    return { canBoot: false, canReplayUnconditionally: false, blockerKind: "boot-config" };
+  }
+  if (
+    q2.oomStatus === "weights_exceed_budget" ||
+    q2.oomStatus === "weights_plus_activation_exceed_budget" ||
+    q2.oomStatus === "non_kv_exceeds_budget"
+  ) {
+    return { canBoot: false, canReplayUnconditionally: false, blockerKind: "boot-oom" };
+  }
+  if (q2.oomStatus === "insufficient_for_single_max_len_seq") {
+    return { canBoot: false, canReplayUnconditionally: false, blockerKind: "boot-single-seq-kv" };
+  }
+  if (plan.fourQuestions.q1Fit.verdict === "blocked" || crossPoolBlocked) {
+    return { canBoot: false, canReplayUnconditionally: false, blockerKind: "boot-config" };
+  }
+  if (longestJobTokensForRole > maxModelLen || requiredBlocksForLongestJob > q2.usableBlocksPoint) {
+    return { canBoot: true, canReplayUnconditionally: false, blockerKind: "traffic-exceeds-context" };
+  }
+  if (q2.oomStatus === "tight_budget_oom_risk") {
+    return { canBoot: true, canReplayUnconditionally: false, blockerKind: "tight-budget-risk" };
+  }
+  if (srfInvalid) {
+    return { canBoot: true, canReplayUnconditionally: false, blockerKind: "boot-config" };
+  }
+  if (unsupportedClock(plan)) {
+    return { canBoot: true, canReplayUnconditionally: false, blockerKind: "unsupported-clock" };
+  }
+  return { canBoot: true, canReplayUnconditionally: true, blockerKind: null };
+}
+
+export function buildRoleDeployments(params: {
+  readonly topology: "mixed" | "pd";
+  readonly primaryPlan: DeployPlanReport;
+  readonly primaryRanks: readonly WorkbenchRankMemory[];
+  readonly decodePlan: DeployPlanReport | null;
+  readonly decodeRanks: readonly WorkbenchRankMemory[] | null;
+  readonly pdPlan: PdDeployPlanReport | null;
+  readonly pdBoundaryChecks: readonly PdBoundaryCheck[];
+  readonly effectiveConfig: WorkbenchDeploymentReport["effectiveConfig"];
+  readonly longestMixedTokens: number;
+  readonly longestMixedBlocks: number;
+  readonly srfInvalid: boolean;
+}): readonly RoleDeployment[] {
+  const {
+    topology,
+    primaryPlan,
+    primaryRanks,
+    decodePlan,
+    decodeRanks,
+    pdPlan,
+    pdBoundaryChecks,
+    effectiveConfig,
+    longestMixedTokens,
+    longestMixedBlocks,
+    srfInvalid,
+  } = params;
+  const visibleCount = effectiveConfig.visibleDevices?.length;
+  const crossBlocked = pdPlan?.crossPoolChecks.verdict === "blocked";
+
+  const makeRole = (
+    role: PoolRole,
+    prefix: "A" | "P" | "D",
+    instanceCount: number,
+    plan: DeployPlanReport,
+    ranks: readonly WorkbenchRankMemory[],
+    maxModelLen: number,
+    maxNumBatchedTokens: number,
+    maxNumSeqs: number,
+    gpuMemoryUtilization: number,
+    longestJobTokensForRole: number,
+    requiredBlocksForLongestJob: number,
+  ): RoleDeployment => {
+    const q2 = plan.fourQuestions.q2Capacity;
+    const instanceIds: InstanceId[] = Array.from(
+      { length: instanceCount },
+      (_, idx) => `${prefix}${String(idx + 1).padStart(2, "0")}`,
+    );
+    const status = deriveRoleBlocker(
+      plan,
+      maxModelLen,
+      longestJobTokensForRole,
+      requiredBlocksForLongestJob,
+      role === "decode" ? (effectiveConfig.decodeVisibleDevices?.length ?? visibleCount) : visibleCount,
+      Boolean(crossBlocked),
+      srfInvalid,
+    );
+    return Object.freeze({
+      role,
+      instanceIds: Object.freeze(instanceIds),
+      instanceCount,
+      nodesPerInstance: plan.placement.nodes,
+      cardsPerInstance: q2.currentPhysicalCards,
+      tpSize: plan.inputSummary.tpSize,
+      dpSize: plan.inputSummary.dpSize,
+      ppSize: plan.inputSummary.ppSize,
+      enableEp: plan.inputSummary.enableEp,
+      maxModelLen,
+      maxNumBatchedTokens,
+      maxNumSeqs,
+      gpuMemoryUtilization,
+      blockSizeTokens: q2.effectiveBlockSize,
+      kvBytesPerBlock: q2.kvBytesPerBlock,
+      usableBlocksPerLane: q2.usableBlocksPoint,
+      usableBlocksRange: q2.usableBlocksRange,
+      requiredBlocksForMaxLen: q2.blocksPerMaxSeq,
+      requiredBlocksForLongestJob,
+      ranks,
+      plan,
+      canBoot: status.canBoot,
+      canReplayUnconditionally: status.canReplayUnconditionally,
+      blockerKind: status.blockerKind,
+    });
+  };
+
+  if (topology === "pd" && decodePlan && decodeRanks) {
+    const maxPrefillTokens = pdBoundaryChecks.reduce((mx, c) => Math.max(mx, c.inputTokens + 1), 0);
+    const maxSourceBlocks = pdBoundaryChecks.reduce((mx, c) => Math.max(mx, c.requiredSourceBlocks), 0);
+    const maxDecodeTokens = pdBoundaryChecks.reduce((mx, c) => Math.max(mx, c.decodeContextTokens), 0);
+    const maxTargetBlocks = pdBoundaryChecks.reduce((mx, c) => Math.max(mx, c.requiredTargetBlocks), 0);
+
+    const prefillRole = makeRole(
+      "prefill",
+      "P",
+      effectiveConfig.prefillInstances,
+      primaryPlan,
+      primaryRanks,
+      effectiveConfig.maxModelLen,
+      effectiveConfig.maxNumBatchedTokens,
+      effectiveConfig.maxNumSeqs,
+      effectiveConfig.gpuMemoryUtilization,
+      maxPrefillTokens,
+      maxSourceBlocks,
+    );
+    const decodeRole = makeRole(
+      "decode",
+      "D",
+      effectiveConfig.decodeInstances,
+      decodePlan,
+      decodeRanks,
+      effectiveConfig.decodeMaxModelLen ?? effectiveConfig.maxModelLen,
+      effectiveConfig.decodeMaxNumBatchedTokens ?? effectiveConfig.maxNumBatchedTokens,
+      effectiveConfig.decodeMaxNumSeqs ?? effectiveConfig.maxNumSeqs,
+      effectiveConfig.decodeGpuMemoryUtilization ?? effectiveConfig.gpuMemoryUtilization,
+      maxDecodeTokens,
+      maxTargetBlocks,
+    );
+    return Object.freeze([prefillRole, decodeRole]);
+  }
+
+  return Object.freeze([
+    makeRole(
+      "mixed",
+      "A",
+      effectiveConfig.instanceCount,
+      primaryPlan,
+      primaryRanks,
+      effectiveConfig.maxModelLen,
+      effectiveConfig.maxNumBatchedTokens,
+      effectiveConfig.maxNumSeqs,
+      effectiveConfig.gpuMemoryUtilization,
+      longestMixedTokens,
+      longestMixedBlocks,
+    ),
+  ]);
+}
+
+export function buildRankBindings(roles: readonly RoleDeployment[]): readonly RankBinding[] {
+  const bindings: RankBinding[] = [];
+  let globalHostCounter = 0;
+  for (const roleDep of roles) {
+    for (const instanceId of roleDep.instanceIds) {
+      const hostBase = globalHostCounter;
+      globalHostCounter += Math.max(1, roleDep.nodesPerInstance);
+      for (const mem of roleDep.ranks) {
+        const physicalHostId = `host-${String(hostBase + mem.node + 1).padStart(2, "0")}`;
+        const pcp = roleDep.plan.inputSummary.pcpSize;
+        const group = pcp > 1 ? `:pcp${Math.floor(mem.rank / roleDep.tpSize) % pcp}` : "";
+        bindings.push(
+          Object.freeze({
+            instanceId,
+            physicalHostId,
+            role: roleDep.role,
+            nodeIndex: mem.node,
+            deviceIndex: mem.device,
+            cardIndex: mem.card,
+            dieIndex: mem.die,
+            rank: mem.rank,
+            dpLaneIndex: mem.dp,
+            tpGroupId: `${instanceId}:pp${mem.pp}:dp${mem.dp}${group}:tp`,
+            dpGroupId: `${instanceId}:pp${mem.pp}:tp${mem.tp}${group}:dp`,
+            ppStageIndex: mem.pp,
+            epGroupId: roleDep.enableEp ? `${instanceId}:pp${mem.pp}:ep` : null,
+            memory: mem,
+          }),
+        );
+      }
+    }
+  }
+  return Object.freeze(bindings);
+}

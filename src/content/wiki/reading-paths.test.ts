@@ -273,7 +273,7 @@ describe("reading-paths · 八幕 40 篇零逆序顺读主干", () => {
     expect(actualExplicitExits).toEqual(FROZEN_EXPLICIT_EXITS);
     expect(brokenExits).toEqual([]);
     expect(sceneCount).toBe(9);
-    expect(toolCount).toBe(10);
+    expect(toolCount).toBe(6);
   });
 
   it("getReadingStopContext 正确派生首站、中段、末站与线外页面上下文", () => {

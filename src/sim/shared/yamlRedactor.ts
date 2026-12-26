@@ -106,7 +106,7 @@ const EXPLICIT_ADDR_CONTEXT_RE =
   /(?:^|[\s"'({[,;])(?:--?(?:host(?:name)?|ip|addr|address|bind(?:-address)?|listen(?:-address)?|advertise(?:-address)?|peer|endpoint|target|pod|master-addr|node(?:-ip|-name)?)(?:[ \t]*=[ \t]*["']?|[ \t]+["']?)|(?:(["'])(?:host(?:name)?|node(?:_name|_ip)?|ip|host_ip|if_ip|peer_ip|bind_ip|master_addr|node_ip|listen_addr|advertise_addr|client_ip|remote_addr|local_addr|endpoint|target|http_target|pod|pod_name|exported_instance|instance(?:_id)?|group(?:_name|_id)?|comm_group|pg_name|peer|[A-Za-z0-9_]*_(?:ip|addr|host))\1|(?:host(?:name)?|node(?:_name|_ip)?|ip|host_ip|if_ip|peer_ip|bind_ip|master_addr|node_ip|listen_addr|advertise_addr|client_ip|remote_addr|local_addr|endpoint|target|http_target|pod|pod_name|exported_instance|instance(?:_id)?|group(?:_name|_id)?|comm_group|pg_name|peer|[A-Za-z0-9_]*_(?:ip|addr|host)))[ \t]*[:=][ \t]*["']?(?:https?:\/\/)?)$/i;
 
 /**
- * Causal-domain tag positions understood by the troubleshoot analyzer (`host=`, `hostname=`, `node=`,
+ * Causal-domain tag positions (`host=`, `hostname=`, `node=`,
  * `node_name=`, `[host: …]`, `instance=`, `instance_id=`, `group=`, `comm_group=`, etc.).
  * Addresses here are rendered as bare, parseable aliases (`REDACTED_IP_<n>`) so distinct
  * causal domains stay distinct during cross-host / multi-instance cascade scoping.
@@ -624,7 +624,7 @@ function countLineBreaks(s: string): number {
  * Keep the physical line count of a masked span: append one line break per line break the mask
  * removed. Unquoted shell `\`-continued spans keep ` \`-continuation padding so the command
  * stays one logical line; all other spans emit neutral `\n` breaks so downstream line numbers
- * (`firstFaultLineNumber`, truncation markers) never shift.
+ * never shift.
  */
 export function padRemovedLineBreaks(original: string, replacement: string): string {
   const missing = countLineBreaks(original) - countLineBreaks(replacement);

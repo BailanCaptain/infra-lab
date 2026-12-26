@@ -13,25 +13,36 @@ import { pageDisplayTitle } from "../../content/wiki/param-display";
 export { isPlainPrimaryLinkClick, type LinkClickLike };
 
 /**
- * 为指向 3D 模型/硬件体验页的站内链接补挂 `fromPage` 溯源参数（与 `qwen-frame.ts` 保持语义完全一致，
- * 避免 `AppShell`/`WikiLink`/`CompiledHastView` 静态引入 `qwen-frame` → `hardwareDeployOverlay` → `sim-*` 799 KB 依赖链）。
+ * 为指向 3D 模型/硬件体验页或推理工作台（`/model`、`/hardware`、`/tools`）的站内链接补挂 `fromPage`
+ * （及可选 `fromAnchor`）溯源参数，与 `qwen-frame.ts` / `workbenchHandoffStore.ts` 保持语义一致，
+ * 避免 `AppShell`/`WikiLink`/`CompiledHastView` 静态引入 `qwen-frame` → `hardwareDeployOverlay` → `sim-*` 依赖链。
  */
-export function appendFromPageToExperienceRoute(route: string, currentId?: string): string {
+export function appendFromPageToExperienceRoute(
+  route: string,
+  currentId?: string,
+  fromAnchor?: string,
+): string {
   if (!currentId) return route;
-  const hashIdx = route.indexOf("#");
-  const withoutHash = hashIdx >= 0 ? route.slice(0, hashIdx) : route;
-  const hashPart = hashIdx >= 0 ? route.slice(hashIdx) : "";
+  const hasHashPrefix = route.startsWith("#/");
+  const inner = hasHashPrefix ? route.slice(1) : route;
+  const hashIdx = inner.indexOf("#");
+  const withoutHash = hashIdx >= 0 ? inner.slice(0, hashIdx) : inner;
+  const hashPart = hashIdx >= 0 ? inner.slice(hashIdx) : "";
   const queryIdx = withoutHash.indexOf("?");
   const pathname = queryIdx >= 0 ? withoutHash.slice(0, queryIdx) : withoutHash;
   const queryPart = queryIdx >= 0 ? withoutHash.slice(queryIdx + 1) : "";
 
-  if (pathname !== "/model" && pathname !== "/hardware") return route;
+  if (pathname !== "/model" && pathname !== "/hardware" && pathname !== "/tools") return route;
   const sp = new URLSearchParams(queryPart);
   if (sp.has("fromPage")) return route;
 
-  const suffix = `fromPage=${encodeURIComponent(currentId)}`;
-  const nextQuery = queryPart ? `${queryPart}&${suffix}` : suffix;
-  return `${pathname}?${nextQuery}${hashPart}`;
+  const extraParts = [`fromPage=${encodeURIComponent(currentId)}`];
+  const cleanAnchor = fromAnchor?.trim().replace(/^#+/, "");
+  if (cleanAnchor && !sp.has("fromAnchor")) {
+    extraParts.push(`fromAnchor=${encodeURIComponent(cleanAnchor)}`);
+  }
+  const nextQuery = queryPart ? `${queryPart}&${extraParts.join("&")}` : extraParts.join("&");
+  return `${hasHashPrefix ? "#" : ""}${pathname}?${nextQuery}${hashPart}`;
 }
 
 export function expandAncestorDetails(target: Element): void {
@@ -156,8 +167,13 @@ export function WikiContentLink({
     );
   }
   const external = /^https?:/i.test(to) || to.startsWith("./wiki-raw/");
+  const fallbackHref = to.startsWith("#/") ? appendFromPageToExperienceRoute(to, currentId) : to;
   return (
-    <a href={to} title={effectiveTitle} {...(external ? { target: "_blank", rel: "noreferrer" } : {})}>
+    <a
+      href={fallbackHref}
+      title={effectiveTitle}
+      {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+    >
       {children}
     </a>
   );

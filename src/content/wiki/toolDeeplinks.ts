@@ -12,7 +12,7 @@ import { type RegistryEntry, resolveCanonicalPageId } from "./schema";
 export const LEGACY_BASELINE_BADGE_TEXT = "历史基线页（待更新）" as const;
 export const V030_VERIFIED_TAG = "releases/v0.30.0" as const;
 
-export type ToolDeepLinkOwner = "deploy-calculator" | "config-doctor" | "troubleshoot-workbench" | "shared";
+export type ToolDeepLinkOwner = "deploy-calculator" | "config-doctor" | "shared";
 
 export interface ToolDeepLinkManifestEntry {
   pageId: string;
@@ -106,8 +106,8 @@ export const TOOL_DEEPLINK_MANIFEST: readonly ToolDeepLinkManifestEntry[] = [
   { pageId: "epd-disaggregation", tool: "config-doctor" },
   { pageId: "model-runner-v2", tool: "config-doctor" },
   { pageId: "v030-release-baseline", tool: "config-doctor" },
-  { pageId: "aisbench-and-evalscope", tool: "troubleshoot-workbench" },
-  { pageId: "msprobe-accuracy-debug", tool: "troubleshoot-workbench" },
+  { pageId: "aisbench-and-evalscope", tool: "shared" },
+  { pageId: "msprobe-accuracy-debug", tool: "config-doctor" },
   { pageId: "cluster-serving", tool: "config-doctor" },
 
   // ---- Wave-4C-1 upgraded v0.30.0 & Exception-B verified pages ----
@@ -141,13 +141,13 @@ export const TOOL_DEEPLINK_MANIFEST: readonly ToolDeepLinkManifestEntry[] = [
   { pageId: "kvpp", tool: "config-doctor" },
 
   // ---- Wave-4 Troubleshooting & RFork deep-links ----
-  { pageId: "inference-troubleshooting", tool: "troubleshoot-workbench" },
-  { pageId: "inference-performance-troubleshooting", tool: "troubleshoot-workbench" },
-  { pageId: "inference-correctness-troubleshooting", tool: "troubleshoot-workbench" },
-  { pageId: "inference-benchmarking", tool: "troubleshoot-workbench" },
-  { pageId: "request-call-chain", tool: "troubleshoot-workbench" },
-  { pageId: "sleep-mode", tool: "troubleshoot-workbench" },
-  { pageId: "ascend-910b3-measured-baseline", tool: "troubleshoot-workbench" },
+  { pageId: "inference-troubleshooting", tool: "shared" },
+  { pageId: "inference-performance-troubleshooting", tool: "shared" },
+  { pageId: "inference-correctness-troubleshooting", tool: "shared" },
+  { pageId: "inference-benchmarking", tool: "deploy-calculator" },
+  { pageId: "request-call-chain", tool: "shared" },
+  { pageId: "sleep-mode", tool: "config-doctor" },
+  { pageId: "ascend-910b3-measured-baseline", tool: "shared" },
   { pageId: "rfork", tool: "shared" },
 ];
 

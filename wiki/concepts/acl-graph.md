@@ -284,7 +284,7 @@ grep -E "Actual usage:|Available KV cache memory|kv-cache-memory|cudagraph" serv
 | **启动期硬拦截 · `FA3` 配 `FULL_DECODE_ONLY` 或 `PCP` 配 `FULL`** | 非 eager 下 `FA3` 与 `FULL_DECODE_ONLY` 互斥抛 `ValueError`；`PCP > 1` 暂不支持 `FULL`；非正视觉预算或项数大于最小预算抛配置异常 | 用 `FA3` 改默认 FIA、`PIECEWISE` 或 `--enforce-eager`；开 `PCP` 避开 `FULL` |
 | **启动期硬拦截 · 混合状态块不足或投机+SP 对齐 `ValueError`** | 混合状态模型并发上限超状态缓存块数报错；投机解码叠加 `sequence_parallel` 且 `TP > 1` 时 `max(q, TP)` 须同时被 `q` 与 `TP` 整除 | 调小 `--max-num-seqs`；调整草稿数使 `1 + k` 与 `TP` 整除兼容，或关 `sequence_parallel` |
 
-想亲手演练一道 ACL Graph 录图期 OOM 故障定位与参数修复题，可前往 [故障实战闯关 · CASE-02（910B3 KV 划完后 FULL_AND_PIECEWISE 录图期 OOM）](#/tools?tab=wargame&case=910b3-u090-aclgraph-oom&fromPage=acl-graph)。
+若启动期遭遇 ACL Graph 录图期 OOM 或参数互斥拦截，可先用 [推理工作台](#/tools) 核对启动参数，并对照 [推理排障总纲](inference-troubleshooting.md) 与 [KV 显存预算](kv-cache-memory-profiling.md) 按四阶段显存里程碑逐步排查。
 
 ## 对照源码
 

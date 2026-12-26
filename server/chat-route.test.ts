@@ -1195,23 +1195,25 @@ it("runs deterministic analysis on /api/wiki/chat, streams toolEvidence, injects
   expect(savedV2.toolEvidence).toHaveLength(1);
   expect(savedV2.toolEvidence[0].outputSha256).toBe(ev.outputSha256);
 
-  // Also verify Codex provider receives ToolEvidenceV1 in stdin and troubleshoot analysis works end-to-end
+  // Also verify Codex provider receives ToolEvidenceV1 in stdin and doctor analysis works end-to-end
   f.write("wiki/sync.config.local.json", JSON.stringify({ chatProvider: "codex" }));
-  const troubleRes = await f.request({
-    message: "这两行多卡日志谁先出错？",
+  const doctorRes = await f.request({
+    message: "这条 310P 启动命令有哪些阻塞项？",
     analysis: {
-      kind: "troubleshoot",
-      rawInput:
-        "2026-11-20 10:00:01.100 [Rank 2] RuntimeError: NPU out of memory (ACL_ERROR_RT_MEMORY_ALLOCATION)\n2026-11-20 10:00:05.500 [Rank 0] HCCL Error: EI0006 timeout",
+      kind: "doctor",
+      command:
+        "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 --dtype bfloat16 --gpu-memory-utilization 0.96",
+      hardwareFamily: "310P",
+      version: "v0.30.0",
     },
   });
-  expect(troubleRes.status).toBe(200);
-  const troubleBody = await troubleRes.text();
-  const troubleEv = frame(troubleBody, "toolEvidence");
-  expect(troubleEv.kind).toBe("troubleshoot");
-  expect(troubleEv.keyMetrics.firstFaultRank).toBe(2);
+  expect(doctorRes.status).toBe(200);
+  const doctorBody = await doctorRes.text();
+  const doctorEv = frame(doctorBody, "toolEvidence");
+  expect(doctorEv.kind).toBe("doctor");
+  expect(doctorEv.keyMetrics.hasBlockers).toBe(true);
   expect(seenRequests[1]!.stdin).toContain("ToolEvidenceV1");
-  expect(seenRequests[1]!.stdin).toContain(troubleEv.outputSha256);
+  expect(seenRequests[1]!.stdin).toContain(doctorEv.outputSha256);
 });
 
 it("rejects invalid or injected analysis payloads with HTTP 400 before calling any model", async () => {

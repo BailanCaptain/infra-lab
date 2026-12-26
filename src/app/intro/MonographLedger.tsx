@@ -21,7 +21,7 @@ const ACT_META: Readonly<Record<string, { readonly kicker: string; readonly seri
 const ACT_COMPANIONS: Readonly<Record<string, { label: string; to: string }>> = {
   "act-1-model": { label: "3D 模型探索", to: "/model" },
   "act-3-scale": { label: "3D 硬件探索", to: "/hardware" },
-  "act-4-production": { label: "部署与排障工作台", to: "/tools" },
+  "act-4-production": { label: "推理工作台", to: "/tools" },
 };
 
 /**

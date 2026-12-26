@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { assertNoHorizontalOverflow, attachErrorCollector } from "./helpers/e2e-assertions";
 
 const button = (p: Page, name: string) => p.getByRole("button", { name, exact: true });
-const ds = "/#/tools?view=model&id=deepseek-v4-1-flash&layer=14";
+const ds = "/#/model?catalog=1&id=deepseek-v4-1-flash&layer=14";
 
 async function inspectLabels(page: Page) {
   await expect
@@ -122,7 +122,7 @@ test("同一播放位置驱动输入、执行和写出，回退时撤销后续�
     )
       errors.push(msg.text());
   });
-  await page.goto("/#/tools?view=model");
+  await page.goto("/#/model?catalog=1");
   await button(page, "计算演示").click();
   await expect(page.locator(".mx-rank-lane")).toHaveCount(4);
   const time = page.getByLabel("计算步骤");
@@ -172,7 +172,7 @@ test("无 WebGL 时仍能定位层、查看算子并切到同一张二维图", a
       },
     });
   });
-  await page.goto("/#/tools?view=model&id=qwen3-8b");
+  await page.goto("/#/model?catalog=1&id=qwen3-8b");
   const flat = page.locator(".mx-flat");
   await flat.getByRole("button", { name: "L3", exact: true }).click();
   await button(page, "单层结构").click();
@@ -185,7 +185,7 @@ test("无 WebGL 时仍能定位层、查看算子并切到同一张二维图", a
 
 test("从混合层的真实子图进入同一算子，再定位专家所在的昇腾卡", async ({ page }) => {
   const errors = attachErrorCollector(page);
-  await page.goto("/#/tools?view=model");
+  await page.goto("/#/model?catalog=1");
   const banks = page.locator('.mx-caption[data-key="bank"] b');
   await expect(banks).toHaveText(["QKV", "门控", "卷积", "递推", "输出"]);
   await button(page, "展开 Q · K · V").click();
@@ -780,7 +780,7 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
 test("320px 窄屏二维架构完整保留工程数量且滚到底部末节点无裁切", async ({ page }) => {
   const errors = attachErrorCollector(page);
   await page.setViewportSize({ width: 320, height: 856 });
-  await page.goto("/#/tools?view=model&layer=1");
+  await page.goto("/#/model?catalog=1&layer=1");
   await button(page, "二维架构").click();
   const sharedOp = page.locator('.mx-op[aria-label*="共享专家"]');
   await sharedOp.waitFor();
@@ -812,5 +812,125 @@ test("320px 窄屏二维架构完整保留工程数量且滚到底部末节点�
   });
   expect(lastOpVisible.label).toBe("层输出");
   expect(lastOpVisible.inView).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("目录 URL 同步、24-rank 无损交接、导入模型跨导航保留、键盘焦点恢复与超大文件清空守卫", async ({
+  page,
+}) => {
+  const errors = attachErrorCollector(page);
+  await page.goto(
+    "/#/model?catalog=1&id=qwen3-30b-a3b&card=a3-die64g&tp=4&dp=3&pp=2&ep=1&rank=23&fromPage=moe",
+  );
+
+  // P2-15: 24-rank 带入工作台链接完整保留部署参数与 rank/fromPage
+  const wbLink = page.getByRole("link", { name: "带入工作台", exact: true });
+  const wbHref = (await wbLink.getAttribute("href")) ?? "";
+  const wbQuery = new URLSearchParams(wbHref.split("?")[1] ?? "");
+  expect(wbQuery.get("preset")).toBe("qwen3-30b-a3b");
+  expect(wbQuery.get("card")).toBe("a3-die64g");
+  expect(wbQuery.get("tp")).toBe("4");
+  expect(wbQuery.get("pp")).toBe("2");
+  expect(wbQuery.get("dp")).toBe("3");
+  expect(wbQuery.get("ep")).toBe("1");
+  expect(wbQuery.get("rank")).toBe("23");
+  expect(wbQuery.get("fromPage")).toBe("moe");
+
+  // P2-15 & P3-2: Rank 定位弹窗携带 deploy+level=2+rank=23，Escape 关闭后焦点回到触发按钮
+  const locateBtn = page.getByRole("button", { name: /定位到硬件|查看当前 Rank/ });
+  await locateBtn.focus();
+  await locateBtn.click();
+  const rankDialog = page.locator("dialog.st-rank-dialog");
+  await expect(rankDialog).toBeVisible();
+  const hwHref =
+    (await rankDialog.getByRole("link", { name: /打开 3D 硬件舞台/ }).getAttribute("href")) ?? "";
+  const hwQuery = new URLSearchParams(hwHref.split("?")[1] ?? "");
+  expect(hwQuery.get("level")).toBe("2");
+  expect(hwQuery.get("rank")).toBe("23");
+  expect(hwQuery.get("node")).toBe("1");
+  expect(hwQuery.get("deploy")).toBeTruthy();
+  await page.keyboard.press("Escape");
+  await expect(rankDialog).toHaveCount(0);
+  await expect(locateBtn).toBeFocused();
+
+  // P3-2 & P3-3: 选择模型弹窗无残缺 tablist/listbox，选合法文件 A 再选超限文件 B 立即清空草稿并禁用提交
+  const switchBtn = page.locator(".st-model-switch");
+  await switchBtn.focus();
+  await switchBtn.click();
+  const pickerDialog = page.locator("dialog.st-directory");
+  await expect(pickerDialog).toBeVisible();
+  await expect(pickerDialog.locator('[role="tablist"], [role="listbox"]')).toHaveCount(0);
+
+  await pickerDialog.getByRole("button", { name: "导入 config.json" }).click();
+  const fileTrigger = pickerDialog.getByRole("button", { name: "选择本地 JSON 文件" });
+  await expect(fileTrigger).toBeVisible();
+  const fileInput = pickerDialog.locator('input[type="file"]');
+  const validJson = JSON.stringify({
+    model_type: "qwen3",
+    hidden_size: 2048,
+    intermediate_size: 6144,
+    num_hidden_layers: 12,
+    num_attention_heads: 16,
+    num_key_value_heads: 4,
+    vocab_size: 151936,
+  });
+  await fileInput.setInputFiles({
+    name: "custom-12l.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(validJson, "utf8"),
+  });
+  const submitBtn = pickerDialog.getByRole("button", { name: "解析并查看结构" });
+  await expect(submitBtn).toBeEnabled();
+  await expect(pickerDialog.locator("textarea")).toHaveValue(validJson);
+
+  // Oversized file B (> 1 MiB) immediately clears file A's jsonText and disables submit
+  await fileInput.setInputFiles({
+    name: "huge.json",
+    mimeType: "application/json",
+    buffer: Buffer.alloc(1024 * 1024 + 64, 97),
+  });
+  await expect(pickerDialog.locator('p[role="alert"]')).toContainText("1 MiB");
+  await expect(pickerDialog.locator("textarea")).toHaveValue("");
+  await expect(submitBtn).toBeDisabled();
+
+  // Re-select valid custom 12-layer file and import
+  await fileInput.setInputFiles({
+    name: "custom-12l.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(validJson, "utf8"),
+  });
+  await expect(submitBtn).toBeEnabled();
+  await submitBtn.click();
+  await expect(pickerDialog).toHaveCount(0);
+  await expect(switchBtn).toContainText("custom-12l");
+  await expect(switchBtn).toBeFocused();
+
+  // Custom 12-layer model generates customModel=... workbench handoff
+  const customWbHref = (await wbLink.getAttribute("href")) ?? "";
+  const customWbQuery = new URLSearchParams(customWbHref.split("?")[1] ?? "");
+  expect(customWbQuery.get("customModel")).toContain('"num_hidden_layers":12');
+
+  // P2-16: Switch to catalog model -> URL updates ?id=qwen3-8b, imported model stays in picker across query changes
+  await switchBtn.click();
+  await expect(pickerDialog).toBeVisible();
+  await pickerDialog.getByRole("button", { name: /Qwen3-8B/ }).click();
+  await expect(page).toHaveURL(/id=qwen3-8b/);
+  await expect(switchBtn).toContainText("Qwen3-8B");
+
+  // Layer adjustment updates ?layer= via replace without losing imported models
+  await button(page, "下一层").click();
+  await expect(page).toHaveURL(/layer=1/);
+
+  await switchBtn.click();
+  await expect(pickerDialog.getByRole("button", { name: /custom-12l/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pickerDialog).toHaveCount(0);
+  await expect(switchBtn).toBeFocused();
+
+  // Browser Back restores previous catalog entry cleanly
+  await page.goBack();
+  await page.goBack();
+  await expect(page).toHaveURL(/id=qwen3-30b-a3b/);
+  await expect(switchBtn).toContainText("Qwen3-30B-A3B");
   expect(errors).toEqual([]);
 });

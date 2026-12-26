@@ -19,8 +19,6 @@ function sanitizeWikiBackAnchor(rawAnchor: string | null | undefined): string | 
   return clean;
 }
 
-export type WorkbenchTabId = "calculator" | "doctor" | "troubleshoot" | "wargame";
-
 export function preserveWikiBackParams(target: URLSearchParams, preserve?: URLSearchParams): void {
   if (!preserve) return;
   const fromPage = preserve.get("fromPage")?.trim();
@@ -31,23 +29,6 @@ export function preserveWikiBackParams(target: URLSearchParams, preserve?: URLSe
       target.set("fromAnchor", safeAnchor);
     }
   }
-}
-
-export function applyControlledTabQueryUpdate(
-  activeTab: WorkbenchTabId,
-  ownerTab: WorkbenchTabId,
-  currentParams: URLSearchParams,
-  nextTabParams: URLSearchParams,
-): URLSearchParams | null {
-  if (activeTab !== ownerTab) return null;
-  const merged = new URLSearchParams();
-  merged.set("tab", ownerTab);
-  preserveWikiBackParams(merged, currentParams);
-  for (const [k, v] of nextTabParams.entries()) {
-    if (k === "tab" || k === "fromPage" || k === "fromAnchor") continue;
-    merged.set(k, v);
-  }
-  return merged.toString() === currentParams.toString() ? null : merged;
 }
 
 export interface ToolsBackTarget {
@@ -84,53 +65,6 @@ export interface DoctorHandoffPayload {
   readonly modelTraitOverride?: DoctorModelTraitOverride | undefined;
 }
 
-export interface ReconcileHandoffPayload {
-  readonly seq: number;
-  readonly logText: string;
-  readonly sourceLabel: string;
-  readonly cardId?: AscendCalcCardId | undefined;
-  readonly tpSize?: number | undefined;
-  readonly hasStartupLines?: boolean | undefined;
-}
-
-export interface TroubleshootHandoffPayload {
-  readonly seq: number;
-  readonly logText: string;
-  readonly attachedCommand?: string | undefined;
-  readonly sourceLabel: string;
-}
-
-export interface KnobsHandoffPayload {
-  readonly seq: number;
-  readonly commandText?: string | undefined;
-  readonly baseCommandText?: string | undefined;
-  readonly initialSelections?: Readonly<Record<string, string | number | boolean>> | undefined;
-  readonly focusKnobIds?: readonly string[] | undefined;
-  readonly searchQuery?: string | undefined;
-  readonly hardwareFamily?: AscendFamily | undefined;
-  readonly version?: AscendTargetVersion | undefined;
-  readonly sourceLabel: string;
-}
-
-export interface CalculatorConfigHandoffPayload {
-  readonly seq: number;
-  readonly configJsonText: string;
-  readonly sourceLabel: string;
-}
-
-export interface CalculatorScriptHandoffPayload {
-  readonly seq: number;
-  readonly topology: "colocated" | "pd";
-  readonly scriptText?: string | undefined;
-  readonly prefillScriptText?: string | undefined;
-  readonly decodeScriptText?: string | undefined;
-  readonly cardId?: AscendCalcCardId | undefined;
-  readonly decodeCardId?: AscendCalcCardId | undefined;
-  readonly version?: AscendTargetVersion | undefined;
-  readonly configJsonText?: string | undefined;
-  readonly sourceLabel: string;
-}
-
 function createHandoffChannel<T extends { readonly seq: number }>(notify: () => void) {
   let seq = 0;
   let payload: T | null = null;
@@ -142,8 +76,9 @@ function createHandoffChannel<T extends { readonly seq: number }>(notify: () => 
       notify();
       return payload;
     },
-    consume(lastConsumedSeq = 0): T | null {
-      if (!payload || payload.seq <= lastConsumedSeq) return null;
+    consume(expectedSeq?: number): T | null {
+      if (!payload) return null;
+      if (expectedSeq !== undefined && payload.seq !== expectedSeq) return null;
       const next = payload;
       payload = null;
       return next;
@@ -157,20 +92,10 @@ export function createWorkbenchHandoffStore() {
     for (const listener of listeners) listener();
   };
   const doctor = createHandoffChannel<DoctorHandoffPayload>(notify);
-  const reconcile = createHandoffChannel<ReconcileHandoffPayload>(notify);
-  const troubleshoot = createHandoffChannel<TroubleshootHandoffPayload>(notify);
-  const knobs = createHandoffChannel<KnobsHandoffPayload>(notify);
-  const calculatorConfig = createHandoffChannel<CalculatorConfigHandoffPayload>(notify);
-  const calculatorScript = createHandoffChannel<CalculatorScriptHandoffPayload>(notify);
 
   return {
     getState: () => ({
       doctorPayload: doctor.get(),
-      reconcilePayload: reconcile.get(),
-      troubleshootPayload: troubleshoot.get(),
-      knobsPayload: knobs.get(),
-      calculatorConfigPayload: calculatorConfig.get(),
-      calculatorScriptPayload: calculatorScript.get(),
     }),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
@@ -180,16 +105,6 @@ export function createWorkbenchHandoffStore() {
     },
     sendToDoctor: doctor.send,
     consumeDoctor: doctor.consume,
-    sendToReconcile: reconcile.send,
-    consumeReconcile: reconcile.consume,
-    sendToTroubleshoot: troubleshoot.send,
-    consumeTroubleshoot: troubleshoot.consume,
-    sendToKnobs: knobs.send,
-    consumeKnobs: knobs.consume,
-    sendToCalculatorConfig: calculatorConfig.send,
-    consumeCalculatorConfig: calculatorConfig.consume,
-    sendToCalculatorScript: calculatorScript.send,
-    consumeCalculatorScript: calculatorScript.consume,
   };
 }
 

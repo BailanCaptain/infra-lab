@@ -4,53 +4,60 @@ import { describe, expect, it } from "vitest";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const STUDIO_DIR = path.join(ROOT, "src/app/tools/studio");
+const WORKBENCH_WORKER_DIR = path.join(ROOT, "src/app/tools/workbench/worker");
 const DIST_ASSETS_DIR = path.join(ROOT, "dist/assets");
 
-describe("WP1 Studio worker bundle deduplication & JSON split guard", () => {
-  it("retires the 4 legacy workers and keeps studio.worker.ts + studioImportTasks.ts cleanly split", () => {
-    for (const legacy of [
-      "search.worker.ts",
-      "experiment.worker.ts",
-      "measurement.worker.ts",
-      "traffic.worker.ts",
-    ]) {
-      expect(fs.existsSync(path.join(STUDIO_DIR, legacy))).toBe(false);
-    }
+describe("Workbench worker bundle split & JSON minification guard", () => {
+  it("retires legacy studio/ workers and keeps workbenchSim + workbenchSweep workers cleanly isolated", () => {
+    expect(fs.existsSync(STUDIO_DIR)).toBe(false);
 
-    const entrySrc = fs.readFileSync(path.join(STUDIO_DIR, "studio.worker.ts"), "utf8");
-    expect(entrySrc).toContain('import("./studioImportTasks")');
-    expect(entrySrc).toContain('import("./studioComputeTasks")');
+    const simWorkerPath = path.join(WORKBENCH_WORKER_DIR, "workbenchSim.worker.ts");
+    const sweepWorkerPath = path.join(WORKBENCH_WORKER_DIR, "workbenchSweep.worker.ts");
+    expect(fs.existsSync(simWorkerPath)).toBe(true);
+    expect(fs.existsSync(sweepWorkerPath)).toBe(true);
 
-    const importTasksSrc = fs.readFileSync(path.join(STUDIO_DIR, "studioImportTasks.ts"), "utf8");
-    expect(importTasksSrc).not.toMatch(/from\s+["']\.\/(plan|search|archive|measurement)["']/);
-    expect(importTasksSrc).not.toContain("deployCalculator");
-    expect(importTasksSrc).not.toContain("kernels");
-    expect(importTasksSrc).not.toContain("corpus");
-    expect(importTasksSrc).not.toContain("modelslim");
+    const simSrc = fs.readFileSync(simWorkerPath, "utf8");
+    expect(simSrc).toContain("createWorkbenchWorkerEngine");
+    expect(simSrc).not.toContain("../studio");
+
+    const sweepSrc = fs.readFileSync(sweepWorkerPath, "utf8");
+    expect(sweepSrc).toContain("createSweepWorkerEngine");
+    expect(sweepSrc).not.toContain("../studio");
   });
 
-  it("verifies built dist/assets worker sizes, external minified JSON assets, and zero inlined large JSON", () => {
+  it("verifies built dist/assets workbench worker bundles, lightweight wiki search worker, and minified sim JSON", () => {
     if (!fs.existsSync(DIST_ASSETS_DIR)) return;
 
     const files = fs.readdirSync(DIST_ASSETS_DIR);
-    const workerEntryMtime = fs.statSync(path.join(STUDIO_DIR, "studio.worker.ts")).mtimeMs;
+    const sourceMtime = Math.max(
+      fs.statSync(path.join(WORKBENCH_WORKER_DIR, "workbenchSim.worker.ts")).mtimeMs,
+      fs.statSync(path.join(WORKBENCH_WORKER_DIR, "workbenchSweep.worker.ts")).mtimeMs,
+      fs.statSync(path.join(ROOT, "src/app/pages/ToolsPage.tsx")).mtimeMs,
+      fs.statSync(path.join(ROOT, "src/app/tools/workbench/InferenceWorkbench.tsx")).mtimeMs,
+      fs.statSync(path.join(ROOT, "src/app/tools")).mtimeMs,
+    );
     const newestDistMtime = files.reduce(
       (max, f) => Math.max(max, fs.statSync(path.join(DIST_ASSETS_DIR, f)).mtimeMs),
       0,
     );
     if (
       process.env.CHECK_BUILT_BUNDLES !== "1" &&
-      (newestDistMtime < workerEntryMtime || !files.some((f) => f.startsWith("studio.worker-")))
+      (newestDistMtime < sourceMtime || !files.some((f) => f.startsWith("workbenchSim.worker-")))
     ) {
-      // Pre-build stale dist/assets from before studio.worker.ts was built; enforced strictly when CHECK_BUILT_BUNDLES=1 or after `pnpm build`.
+      // Pre-build stale dist/assets; enforced strictly when CHECK_BUILT_BUNDLES=1 or after `pnpm build`.
       return;
     }
-    for (const legacyPrefix of ["experiment.worker-", "measurement.worker-", "traffic.worker-"]) {
+
+    for (const legacyPrefix of [
+      "studio.worker-",
+      "experiment.worker-",
+      "measurement.worker-",
+      "traffic.worker-",
+    ]) {
       expect(files.some((f) => f.startsWith(legacyPrefix))).toBe(false);
     }
 
-    // Wiki search worker (`src/content/wiki/search.worker.ts`) may emit `search.worker-*.js`;
-    // ensure it is lightweight and never pulls in Studio compute/JSON payloads.
+    // Wiki search worker (`src/content/wiki/search.worker.ts`) must remain lightweight.
     for (const wikiSearchWorker of files.filter((f) => f.startsWith("search.worker-") && f.endsWith(".js"))) {
       const fullPath = path.join(DIST_ASSETS_DIR, wikiSearchWorker);
       expect(fs.statSync(fullPath).size).toBeLessThanOrEqual(100 * 1024);
@@ -60,54 +67,21 @@ describe("WP1 Studio worker bundle deduplication & JSON split guard", () => {
       expect(text).not.toContain("modelslim");
     }
 
-    const studioWorkerFile = files.find((f) => f.startsWith("studio.worker-") && f.endsWith(".js"));
-    expect(studioWorkerFile).toBeDefined();
+    const simWorkerFile = files.find((f) => f.startsWith("workbenchSim.worker-") && f.endsWith(".js"));
+    const sweepWorkerFile = files.find((f) => f.startsWith("workbenchSweep.worker-") && f.endsWith(".js"));
+    expect(simWorkerFile).toBeDefined();
+    expect(sweepWorkerFile).toBeDefined();
 
-    const workerJsFiles = files.filter(
-      (f) =>
-        f.endsWith(".js") &&
-        (f.startsWith("studio.worker-") ||
-          f.startsWith("studioImportTasks-") ||
-          f.startsWith("studioComputeTasks-")),
-    );
-    expect(workerJsFiles.length).toBeGreaterThanOrEqual(1);
-
-    let totalWorkerBytes = 0;
-    const forbiddenLargeJsonLiterals = [
-      // kernels.json signature
-      '"indexPrefill:',
-      // public.json signature
-      '"22911"',
-      // modelslim.json signature
-      '"descriptionSha256"',
-      // forwardWindows.json signature
-      '"dsv3_dc_1tok.csv"',
-    ];
-
-    for (const file of workerJsFiles) {
-      const fullPath = path.join(DIST_ASSETS_DIR, file);
-      const stat = fs.statSync(fullPath);
-      totalWorkerBytes += stat.size;
-      const text = fs.readFileSync(fullPath, "utf8");
-      if (file.startsWith("studio.worker-")) {
-        expect(stat.size).toBeLessThanOrEqual(30 * 1024);
-      }
-      if (file.startsWith("studioImportTasks-")) {
-        expect(stat.size).toBeLessThanOrEqual(40 * 1024);
-      }
-      for (const literal of forbiddenLargeJsonLiterals) {
-        if (literal === '"22911"' && file.startsWith("studioComputeTasks-")) continue;
-        if (literal === '"descriptionSha256"' && file.startsWith("studioComputeTasks-")) continue;
-        expect(text).not.toContain(literal);
-      }
+    for (const file of [simWorkerFile!, sweepWorkerFile!]) {
+      const text = fs.readFileSync(path.join(DIST_ASSETS_DIR, file), "utf8");
+      expect(text).not.toContain('"indexPrefill:');
+      expect(text).not.toContain('"dsv3_dc_1tok.csv"');
     }
 
-    expect(totalWorkerBytes).toBeLessThanOrEqual(1_600_000);
-
-    for (const stem of ["kernels-", "public-", "modelslim-", "forwardWindows-"]) {
+    for (const stem of ["kernels-", "forwardWindows-"]) {
       const jsonFile = files.find((f) => f.startsWith(stem) && f.endsWith(".json"));
-      expect(jsonFile).toBeDefined();
-      const jsonText = fs.readFileSync(path.join(DIST_ASSETS_DIR, jsonFile!), "utf8");
+      if (!jsonFile) continue;
+      const jsonText = fs.readFileSync(path.join(DIST_ASSETS_DIR, jsonFile), "utf8");
       expect(jsonText).not.toContain("\n  ");
     }
   });

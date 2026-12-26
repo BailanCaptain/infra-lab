@@ -277,7 +277,7 @@ file: attention-qkv-specimen-qwen3
 
 ## 昇腾算子执行契约与建层断言边界
 
-attention 随模型前向自动执行、无独立 CLI 开关（并行度与图模式预检可用[配置体检器](#/tools?tab=doctor)与[旋钮雷达](#/tools?tab=radar)）。在新模型接入或阅读昇腾注意力源码时，重点核对以下四项建层契约，并按下方分工表进入后续专页：
+attention 随模型前向自动执行、无独立 CLI 开关（并行度与图模式预检可用[推理工作台](#/tools)并对照[核心启动参数](core-cli-params.md)）。在新模型接入或阅读昇腾注意力源码时，重点核对以下四项建层契约，并按下方分工表进入后续专页：
 
 - **缩放系数 `scale` 须显式传入**：上游通用 `Attention(num_heads, head_size, scale, ...)`（默认 `AttentionType.DECODER`）不会自动替模型计算 $1/\sqrt{d}$；`Qwen3Attention` 显式传 `self.head_dim ** -0.5`。漏传必填的 `scale` 会在构造时触发 `TypeError`。传入数值但大小不合适，可能没有运行时报错，却改变权重分布。
 - **头数与 `TP` 整除断言**：建层强制校验 `total_num_heads % tp_size == 0`，且 `total_num_kv_heads` 和 `tp_size` 中较大者必须是较小者的整数倍（`>=` 时切分，`<` 时跨卡复制），违例在 `Qwen3Attention.__init__` 直接触发 `AssertionError`（`Qwen3-8B` `32Q:8KV` 常见配置有 `TP = 1 / 2 / 4 / 8`）。

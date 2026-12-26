@@ -57,7 +57,7 @@ function matchSingleDeployPresetSegment(
 }
 
 /**
- * 严格匹配受支持的预设模型标识（与 `QuickSearch.tsx` 及 `ConfigDoctorView.tsx` 共享同一套边界规则）：
+ * 严格匹配受支持的预设模型标识（与 `QuickSearch.tsx` 及统一工作台共享同一套边界规则）：
  * 明确拒绝蒸馏版（如 `DeepSeek-R1-Distill-Qwen-32B`、`0528-Qwen3`）、多模态 VL/Audio/Omni、Lite/V2、占位符 `<model>`、未展开变量 `$VAR`，
  * 以及不同路径段出现不同预设身份（如 `/srv/Qwen3-32B/Qwen3-8B`）的歧义路径。
  */

@@ -1,11 +1,15 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { buildCurrentPlanCliHint, evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
+import { resolveModelFromPreset } from "../../sim/modelspec/modelResolution";
+import { evaluatePdDeployPlan } from "../../sim/modelspec/pdDeployCalculator";
 import { parseCalculatorQueryParams } from "../tools/workbenchHandoff";
 import {
   buildCalculatorReturnToFromDeploy,
+  buildCalculatorReturnToFromDeployAny,
   buildHardwareDeployHref,
   buildHardwareDeployHrefFromCommand,
+  buildOverlayV2FromPdReport,
   canRestoreDeployModelOnReturn,
   computeEpExpertRange,
   computeHardwareNodeSlotLayout,
@@ -13,10 +17,12 @@ import {
   computeRankShardSummary,
   DEPLOY_MODEL_DISPLAY_NAMES,
   encodeHardwareDeployOverlay,
+  encodeHardwareDeployOverlayV2,
   type HardwareDeployOverlayPayload,
   MAX_DEPLOY_OVERLAY_PARAM_CHARS,
   matchDeployPresetModelKey,
   parseHardwareDeployOverlay,
+  parseHardwareDeployOverlayV2,
   resolveDeployModelStructuralSpec,
 } from "./hardwareDeployOverlay";
 import { resolveExperienceBackTarget, resolveExperienceWikiContextLink } from "./qwen-frame";
@@ -542,7 +548,7 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(viewerSrc).toContain("deploy-node-selector");
     expect(viewerSrc).toContain("selectDeployNode");
 
-    // 5. 从配置体检台跳转（fromTools=doctor）时，顶栏主返回指向配置体检台，旁侧保留算账台或原知识页入口
+    // 5. 即使遗留链接仍携带 fromTools=doctor，顶栏返回也统一指向干净的 /tools?...（无 tab=doctor / tab=calculator）
     const doctorHref = buildHardwareDeployHrefFromCommand("vllm serve Qwen/Qwen3-8B -tp 2", {
       hardwareFamily: "A2",
       version: "v0.30.0",
@@ -550,9 +556,11 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(doctorHref).not.toBeNull();
     const doctorParams = new URLSearchParams(`${doctorHref!.slice("#/hardware?".length)}&fromTools=doctor`);
     const doctorBack = resolveExperienceBackTarget(doctorParams, null);
-    expect(doctorBack.to).toBe("/tools?tab=doctor&resume=hardware");
-    expect(doctorBack.label).toBe("返回配置体检台");
-    expect(doctorBack.secondary?.to).toContain("/tools?tab=calculator");
+    expect(doctorBack.to.startsWith("/tools?")).toBe(true);
+    expect(doctorBack.to).not.toContain("tab=doctor");
+    expect(doctorBack.to).not.toContain("tab=calculator");
+    expect(doctorBack.to).toContain("preset=qwen3-8b");
+    expect(doctorBack.label).toBe("返回推理工作台");
 
     // 6. 拒绝 --kv-cache-memory-bytes 覆盖与 DeepSeek-V3.2 误映射；保留 --data-parallel-size-local 多机布局
     expect(
@@ -1238,5 +1246,99 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
       expect(parsedJs, `viewer.js must accept vr=${ver}`).not.toBeNull();
       expect(parsedJs?.tp).toBe(4);
     }
+  });
+
+  it("P2-7: buildCalculatorReturnToFromDeployAny 无损往返异构 PD（1P×TP4 + 2D×TP8）全部双池参数", () => {
+    const model = resolveModelFromPreset("qwen3-30b-a3b");
+    const pdReport = evaluatePdDeployPlan({
+      model,
+      connector: "MooncakeLayerwiseConnector",
+      prefill: {
+        cardId: "a3-die64g",
+        instanceCount: 1,
+        weightPrecision: "w8a8_dynamic",
+        kvCacheDtype: "int8",
+        tpSize: 4,
+        ppSize: 1,
+        dpSize: 1,
+        pcpSize: 1,
+        dcpSize: 1,
+        enableEp: true,
+        gpuMemoryUtilization: 0.88,
+        maxModelLen: 16384,
+        maxNumBatchedTokens: 4096,
+        maxNumSeqs: 32,
+        cudagraphMode: "PIECEWISE",
+      },
+      decode: {
+        cardId: "a3-die64g",
+        instanceCount: 2,
+        weightPrecision: "w8a8_dynamic",
+        kvCacheDtype: "int8",
+        tpSize: 8,
+        ppSize: 1,
+        dpSize: 1,
+        pcpSize: 1,
+        dcpSize: 2,
+        enableEp: true,
+        gpuMemoryUtilization: 0.92,
+        maxModelLen: 16384,
+        maxNumBatchedTokens: 2048,
+        maxNumSeqs: 128,
+        cudagraphMode: "PIECEWISE",
+      },
+    });
+    const v2 = buildOverlayV2FromPdReport(pdReport, {
+      modelKey: "qwen3-30b-a3b",
+      calc: {
+        weightPrecision: "w8a8_dynamic",
+        activationDtype: "bfloat16",
+        kvCacheDtype: "int8",
+        maxModelLen: 16384,
+        maxNumBatchedTokens: 4096,
+        maxNumSeqs: 32,
+      },
+    });
+    const encoded = encodeHardwareDeployOverlayV2(v2);
+    expect(encoded.length).toBeLessThanOrEqual(MAX_DEPLOY_OVERLAY_PARAM_CHARS);
+    const decoded = parseHardwareDeployOverlayV2(encoded);
+    expect(decoded).not.toBeNull();
+
+    const returnHref = buildCalculatorReturnToFromDeployAny(
+      decoded!,
+      new URLSearchParams("fromPage=pd-disaggregation&fromAnchor=kv-handoff"),
+    );
+    expect(returnHref.startsWith("/tools?")).toBe(true);
+    const q = new URLSearchParams(returnHref.slice("/tools?".length));
+    expect(q.get("topology")).toBe("pd");
+    expect(q.get("preset")).toBe("qwen3-30b-a3b");
+    expect(q.get("card")).toBe("a3-die64g");
+    expect(q.get("precision")).toBe("w8a8_dynamic");
+    expect(q.get("actDtype")).toBe("bf16");
+    expect(q.get("kv")).toBe("int8");
+    expect(q.get("pCount")).toBe("1");
+    expect(q.get("dCount")).toBe("2");
+    expect(q.get("tp")).toBe("4");
+    expect(q.get("pp")).toBe("1");
+    expect(q.get("dp")).toBe("1");
+    expect(q.get("ep")).toBe("1");
+    expect(q.get("u")).toBe("0.88");
+    expect(q.get("maxLen")).toBe("16384");
+    expect(q.get("batchTokens")).toBe("4096");
+    expect(q.get("maxSeqs")).toBe("32");
+
+    // Asymmetric decode pool settings preserved losslessly via d.* contract
+    expect(q.get("d.tp")).toBe("8");
+    expect(q.get("d.pp")).toBe("1");
+    expect(q.get("d.dp")).toBe("1");
+    expect(q.get("d.dcp")).toBe("2");
+    expect(q.get("d.ep")).toBe("1");
+    expect(q.get("d.u")).toBe("0.92");
+    expect(q.get("d.maxLen")).toBe("16384");
+    expect(q.get("d.batchTokens")).toBe("2048");
+    expect(q.get("d.maxSeqs")).toBe("128");
+    expect(q.get("connector")).toBe("MooncakeLayerwiseConnector");
+    expect(q.get("fromPage")).toBe("pd-disaggregation");
+    expect(q.get("fromAnchor")).toBe("kv-handoff");
   });
 });

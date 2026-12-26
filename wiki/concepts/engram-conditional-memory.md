@@ -147,7 +147,7 @@ file: engram-specimen-sharing
 
 这套设计顺带解开了两个常见困惑：第一，为什么单台昇腾超节点机型 Atlas A3 上跑 `DP4 × TP4`（16 个逻辑设备）配 24 个哈希头时，不开共享会直接抛 `ValueError`？因为跨副本拆表要求头数被 `TP × EDP = 16` 整除，$24 \div 16 = 1.5$ 除不尽；开启机内共享后，每副本只按自己的 `TP = 4` 切头（$24 \div 4 = 6$），立刻畅通无阻。第二，为什么在二代模型运行器（**MRV2**，见 [Model Runner V2](model-runner-v2.md)）且 `DP > 1` 或预填充上下文并行（**PCP**）`> 1` 时引擎会自动把 `dp_shared_memory` 改为开启？因为空闲 DP 陪跑副本没有真实词元哈希可算，若走 `EDP` 集合通信容易卡死，干脆让各副本直读共享主机表。需留意：`v0.30.0` 基线在此处漏检了 `cpu_offload` 守卫，若在 MRV2 下显式设 `cpu_offload=false` 会触发派生校验冲突（该守卫在 `v0.34.0` 补齐）。
 
-顺带一提查表时延隐藏开关 **`multistream_engram_overlap`**（多流重叠）：打开后，昇腾会把 Engram 的哈希计算、查表与跨卡交换放到一条辅助计算流上提前推进，与主干算子重叠执行，完整图模式（FULL graph）消费端只需等待外部事件同步。在 `v0.30.0` 中该开关**仅在 A5 上默认开启**，Atlas A2/A3 默认关闭；不同硬件下该开关与其他多流/图模式旋钮的组合约束，可直接在[旋钮雷达](#/tools?tab=radar)里联动核对。
+顺带一提查表时延隐藏开关 **`multistream_engram_overlap`**（多流重叠）：打开后，昇腾会把 Engram 的哈希计算、查表与跨卡交换放到一条辅助计算流上提前推进，与主干算子重叠执行，完整图模式（FULL graph）消费端只需等待外部事件同步。在 `v0.30.0` 中该开关**仅在 A5 上默认开启**，Atlas A2/A3 默认关闭；不同硬件下该开关与其他多流/图模式配置的组合约束，可对照[昇腾附加配置体系](ascend-config-system.md)并在[推理工作台](#/tools)中核对。
 
 ### 3. 跨实例共享池（`v0.34.0+`：`shared_engram`）与 RFork 快载协同
 
@@ -176,7 +176,7 @@ file: engram-specimen-sharing
 | **哈希头数整除与节点拓扑红线** | 非共享 `EDP` 要求层内哈希头数被 `TP × EDP` 整除（如 24 头配 16 卡整除失败）；且单副本 `TP` 与共享组须留在同一物理节点 | 调整 `TP` 组合或开启 `dp_shared_memory`（使查表仅按本副本 `TP` 切头），并确认容器共享同一 IPC 视图 |
 | **A3 `shared_engram` 互斥与组件版本** | `v0.34.0+` A3 跨实例共享强制 MRV2 与 `cpu_offload`，禁用 `dummy` 加载与 [Sleep Mode](sleep-mode.md)；须配含 `cafd1251` 修复的 MemFabric 安装包（`.whl`） | 旧版安装包退出时可能重复加载原生库中止；控制面 TCP 无鉴权加密，仅限可信内网使用 |
 | **A2/A5 HIXL 退出超时与行数上限** | `v0.34.0+` HIXL 查表在解码图回放前执行（单 rank 直接图缓冲路径保持逐层读，不新增解码图禁令），强制 `--shutdown-timeout > 0`（默认 0）。另一个计时器 `VLLM_WORKER_SHUTDOWN_TIMEOUT_SECONDS` 控制 Worker 退出，共享后端在该变量未设时才设为 120 秒。单次连接协商缓冲上限 `262,144` 行；停服须先停流量与全部消费者再停 Owner | 未设超时直接拒启，无超时强杀消费者会让 Owner 滞留租约；运行期批次命中超 `capacity` 抛 `EngramCapacityError`，按 `max(65536, capacity, max_tokens × local_heads)` 预留 |
-| **辅助流重叠实测边界** | `multistream_engram_overlap` 在 `v0.30.0` 仅 A5 默认开启、A2/A3 默认关闭 | 跨代开启前先经[旋钮雷达](#/tools?tab=radar)核对图模式约束，并在目标长度负载下实测收益 |
+| **辅助流重叠实测边界** | `multistream_engram_overlap` 在 `v0.30.0` 仅 A5 默认开启、A2/A3 默认关闭 | 跨代开启前先对照[昇腾附加配置体系](ascend-config-system.md)与[推理工作台](#/tools)核对图模式约束，并在目标长度负载下实测收益 |
 
 ## 对照源码
 

@@ -2,7 +2,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { Link, useLocation } from "react-router";
 import { isPlainPrimaryLinkClick } from "../content/wiki/links";
 import { getBootstrapReaderMeta, subscribeBootstrapReaderMeta } from "../content/wiki/reader-bootstrap";
-import { studioSessionKey } from "./tools/studio/session";
+import { workbenchSessionKey } from "./tools/workbench/sessionKey";
 import { FIRST_PAGE_ID, useLastReadPageId } from "./wiki/readingProgressStore";
 
 const ENTRANCES = [
@@ -60,16 +60,14 @@ export function resolveSiteNavCurrent(pathname: string): string {
   return pathname;
 }
 
-function currentStudio(pathname: string, search: string) {
-  return (
-    pathname === "/tools" || (pathname === "/model" && new URLSearchParams(search).get("catalog") === "1")
-  );
+function isCatalogReturnToStudio(pathname: string, search: string) {
+  return pathname === "/model" && new URLSearchParams(search).get("catalog") === "1";
 }
 
 export function SiteNav() {
   const location = useLocation();
   const { pathname, search } = location;
-  const studio = currentStudio(pathname, search);
+  const preserveStudioSession = isCatalogReturnToStudio(pathname, search);
   const current = resolveSiteNavCurrent(pathname);
   const { canonicalByRouteId } = useSyncExternalStore(
     subscribeBootstrapReaderMeta,
@@ -90,7 +88,7 @@ export function SiteNav() {
       {ENTRANCES.map((item) => {
         const { to, label, display, detail, kind } = item;
         const active = current === to;
-        const targetTo = kind === "wiki" ? wikiTargetTo : studio && to === "/model" ? "/model?catalog=1" : to;
+        const targetTo = kind === "wiki" ? wikiTargetTo : to;
         const cls = [
           "site-optical-tab",
           active ? "active" : "",
@@ -105,8 +103,8 @@ export function SiteNav() {
             key={to}
             to={targetTo}
             state={
-              studio && (to === "/model" || to === "/tools")
-                ? { studioSession: studioSessionKey(location) }
+              preserveStudioSession && to === "/tools"
+                ? { studioSession: workbenchSessionKey(location) }
                 : undefined
             }
             aria-label={label}

@@ -819,7 +819,7 @@ function ChatTranscriptArea({
                 <span className="eyebrow">{isOffline ? "OFFLINE READ MODE" : "LOCAL ENGINE STANDBY"}</span>
                 <p className="w-note">
                   {isOffline
-                    ? "当前为纯静态离线构建，206 篇图解词条、交互卡尺、源码证据与参数工作台均已完整就绪。"
+                    ? "当前为纯静态离线构建，202 篇图解词条、交互卡尺、源码证据与参数工作台均已完整就绪。"
                     : "在本地终端运行 pnpm dev:all 即可启用流式源码问答、报错溯源与知识入库；离线期间所有源码证据与检索照常可用。"}
                 </p>
                 <div className="w-col wiki-chat-guide-actions">
@@ -842,7 +842,7 @@ function ChatTranscriptArea({
                     onClick={(event) => requestOpenQuickSearch({ origin: event.currentTarget })}
                   >
                     <Search size={13} aria-hidden="true" />
-                    <span className="wiki-chat-starter-q">按 Ctrl+K 全站检索 206 篇知识库与参数</span>
+                    <span className="wiki-chat-starter-q">按 Ctrl+K 全站检索 202 篇知识库与参数</span>
                     <ArrowRight size={13} aria-hidden="true" className="wiki-chat-starter-arrow" />
                   </button>
                 </div>

@@ -135,7 +135,7 @@ file: aisbench-fig-accuracy-pitfalls
 3. **小样本集没锁采样参数，随机起伏伪装成“版本掉点”**：对比两次基线时若保留高温随机采样且 `seed=None`，小样本数据集本身就会剧烈抖动。例如 `AIME 2024` 总共只有 `30` 道题，多对或少对 `1` 题就会带来约 `3.33` 个百分点的涨跌。做量化、调参或升级回归时，务必先锁 `temperature=0`（贪婪解码）或固定多组随机种子取均值；只有在对齐公开榜单分数时，才切回模型推荐采样参数（如 `temperature=0.6, top_p=0.95`）。
 4. **镜像环境变量各管各的路，混用照样卡在数据集拉取**：`VLLM_USE_MODELSCOPE=True` 只控制 vLLM 加载模型权重与分词器，**不会**把 HuggingFace 数据集下载切到 ModelScope；通过 `huggingface_hub` 或 `datasets` 拉数据集须配 `HF_ENDPOINT`；而脚本里直接写死的 `wget` 或 `git clone` 链接更不受 `HF_ENDPOINT` 改写，必须手动替换源地址。此外，按指南拉取多模态 `TextVQA` 数据集后，若服务端报 HTTP 400（提示 `image_url` 不是合法字典而拿到相对路径 `data/textvqa/train_images/...`），需把 `textvqa_val.json` 中的相对图片路径替换为容器内实际绝对路径。
 
-四类配置陷阱全排清后如果依然显著掉点，先用[配置体检器](#/tools?tab=doctor)核对启动参数有无版本冲突，再挑出单条稳定复现的错题送入 [msprobe 逐层精度对齐](msprobe-accuracy-debug.md) 定位首处分歧算子；若伴随多卡异常报错，可直接进[排障工作台](#/tools?tab=troubleshoot)定位首错卡。
+四类配置陷阱全排清后如果依然显著掉点，先用[推理工作台](#/tools)核对启动参数有无版本冲突，再挑出单条稳定复现的错题送入 [msprobe 逐层精度对齐](msprobe-accuracy-debug.md) 定位首处分歧算子；若伴随多卡异常报错，先按[推理排障总纲](inference-troubleshooting.md)定位首错卡。
 
 ## 昇腾实战配方：开箱即用的评测与压测命令
 

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "author": "BailanCaptain",
-  "description": "《大模型推理之旅》：面向 vLLM 与 vLLM-Ascend 的源码级交互知识库、2D/3D 可视化实验室与昇腾多卡部署排障工作台。",
+  "description": "《大模型推理之旅》：面向 vLLM 与 vLLM-Ascend 的源码级交互知识库、2D/3D 可视化实验室与昇腾多卡推理工作台。",
   "homepage": "https://bailancaptain.github.io/infra-lab/",
   "keywords": [
     "llm-inference",
@@ -42,7 +42,6 @@
     "gen:ascend-support": "tsx scripts/sync-ascend-support.ts",
     "glb:compress": "tsx scripts/compress-hardware-glbs.ts",
     "perf:check": "node --use-env-proxy --import tsx scripts/a3/checkBenchmarks.ts",
-    "perf:replay": "node --import tsx --import ./scripts/a3/supportCsv.mjs scripts/a3/replayPlan.ts",
     "perf:operators": "node --import tsx scripts/a3/operatorBacktest.ts",
     "perf:steps": "node --use-env-proxy --import tsx scripts/a3/checkSteps.ts",
     "perf:progress": "node --use-env-proxy --import tsx scripts/a3/checkCompletion.ts",

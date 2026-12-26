@@ -79,7 +79,7 @@ updated: '2026-12-12'
 2. **用轮询把显存里热乎乎的历史缓存全打散**：多轮对话刚在 1 号实例算完上千字历史并缓存好，下一轮却被轮询扔进空白的 2 号实例从头重算，服务端首字时延（`TTFT`，指请求到达推理引擎到吐出第 1 个词元的耗时）瞬间飙升；
 3. **启动时被探针反复误杀，发版时把正在吐字的回答拦腰斩断**：NPU 加载权重加录制静态图动辄需要几分钟，传统存活探针等不及就直接杀容器；发版时又忘了配置摘流等待和排空超时，导致线上频繁爆出流式中断与 `HTTP 502`。
 
-动手扩集群前，建议先在[部署容量测算台](#/tools?tab=calculator)把单副本的卡数、权重与 KV 缓存显存水位算稳；想先摸清物理机房 42U 机柜供电、三平面网络与共享存储惊群瓶颈，可读[大规模推理集群基础设施](cluster-infrastructure-and-storage.md)或直接[查看 3D 42U 机柜背面理线与光口汇聚](#/hardware?vendor=ascend&model=atlas-800t-a2&level=0&rear=1)。如果线上已经发生多卡掉线、通信卡死或发版 502/503，可直接打开[报错与排障工作台](#/tools?tab=troubleshoot)定位首错分片并查看 3D 多机拓扑标红回放。
+动手扩集群前，建议先在[推理工作台](#/tools)把单副本的卡数、权重与 KV 缓存显存水位算稳；想先摸清物理机房 42U 机柜供电、三平面网络与共享存储惊群瓶颈，可读[大规模推理集群基础设施](cluster-infrastructure-and-storage.md)或直接[查看 3D 42U 机柜背面理线与光口汇聚](#/hardware?vendor=ascend&model=atlas-800t-a2&level=0&rear=1)。如果线上已经发生多卡掉线、通信卡死或发版 502/503，可对照[推理排障总纲](inference-troubleshooting.md)按时间线定位首错分片与退出码。
 
 ```wiki-diagram
 file: cluster-specimen-routing
@@ -172,12 +172,12 @@ $$\text{terminationGracePeriodSeconds} > t_{\text{preStop}} + T_{\text{shutdown\
 
 | 常见误区 / 生产陷阱 | 真实根因与成立边界 | 首选排查与防御动作 |
 |---|---|---|
-| **“Dense 模型 8 卡机器开 `--data-parallel-size 8` 比 8 个独立实例更好”** | 不需要跨卡共享 MoE 专家时，把副本绑进同一 DP 通信组只会放大单分片故障的爆炸半径，丧失按单副本独立扩缩的能力 | Dense 模型或单机可装满专家的 MoE 优先走模式 B 独立 `vllm serve` + 智能网关，先用[部署容量测算台](#/tools?tab=calculator)定单副本卡数 |
+| **“Dense 模型 8 卡机器开 `--data-parallel-size 8` 比 8 个独立实例更好”** | 不需要跨卡共享 MoE 专家时，把副本绑进同一 DP 通信组只会放大单分片故障的爆炸半径，丧失按单副本独立扩缩的能力 | Dense 模型或单机可装满专家的 MoE 优先走模式 B 独立 `vllm serve` + 智能网关，先用[推理工作台](#/tools)定单副本卡数 |
 | **“挂一个轮询或最少连接数负载均衡，多副本性能就能线性翻倍”** | 盲目轮询会把每会话独立多轮历史与多模态特征缓存打散到冷副本（仅全副本常驻公共系统提示词可幸免），引发重复 Prefill 与 `TTFT` 飙升 | 启用前缀感知路由并消费引擎 `/load` 与块事件；对长短混合流量再拆短/长序列实例组隔离阻塞 |
 | **“网关读了 `GET /load`，为什么每个实例返回值永远是 `0`？”** | `--enable-server-load-tracking` 默认为 `False`，未显式开启时接口始终返回 `0` | 启动参数显式加上 `--enable-server-load-tracking`，并确认业务流量走挂载了计数包装器的标准推理接口 |
 | **网关索引过期或同机端口冲突** | 默认未开放重放。发布端达到高水位后慢订阅者可能漏收，多个实例也可能争用 `tcp://*:5557` | 分配独立端口并配置 `replay_endpoint`。重放窗口默认保留最近 `10,000` 批，超出窗口要重建索引 |
 | **“K8s 只配一条 `livenessProbe` 加大 `initialDelaySeconds` 就够了”** | 固定延迟设短了会在长录图或共享存储抢盘时陷入 `CrashLoopBackOff` 雪崩，设长了又拖慢正常启动后的故障发现 | 用 `startupProbe` 承接可变冷启动窗口，通过后再交棒 `readinessProbe` 与留足宽限的 `livenessProbe` |
-| **“发版给 `vllm serve` 发 `SIGTERM`，它会自动等请求说完再退”** | `--shutdown-timeout` 默认值为 `0`，收到 `SIGTERM` 直接走 `abort` 立即掐断全部在途流式响应；漏配 `preStop` 还会撞上路由同步滞后爆 `HTTP 502` | 显式设置 `--shutdown-timeout > 0`、`preStop` 静默等待，并严守 `terminationGracePeriodSeconds > preStop + T + 余量`；发版异常可用[报错与排障工作台](#/tools?tab=troubleshoot)追查 |
+| **“发版给 `vllm serve` 发 `SIGTERM`，它会自动等请求说完再退”** | `--shutdown-timeout` 默认值为 `0`，收到 `SIGTERM` 直接走 `abort` 立即掐断全部在途流式响应；漏配 `preStop` 还会撞上路由同步滞后爆 `HTTP 502` | 显式设置 `--shutdown-timeout > 0`、`preStop` 静默等待，并严守 `terminationGracePeriodSeconds > preStop + T + 余量`；发版异常可对照[推理排障总纲](inference-troubleshooting.md)追查 |
 | **“线上任何实例都能直接调 `POST /pause` 原地停流换权重”** | 须在已挂载开发/控制面路由（如 RLHF 在线权重同步路由）时才可用；`abort`/`wait` 与 `keep` 对新请求的拒绝与排队行为不同 | 按场景选 `mode=wait`（排空后暂停）或 `mode=keep`（冻结排队），并在升级至新版本时核对路由模块路径变化 |
 
 ## 对照源码

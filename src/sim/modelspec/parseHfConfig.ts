@@ -9,6 +9,7 @@
  *   https://huggingface.co/docs/transformers/model_doc/qwen3_moe
  */
 
+import { sanitizeDiagnosticText } from "../shared/diagnosticSanitizer";
 import { attachKimiK3, kimiIndexKeys, kimiKeys, markKimiMetadata } from "./kimiK3";
 
 import { attachM3, m3SparseKeys, m3TextConfig } from "./miniMaxM3";
@@ -2871,13 +2872,22 @@ function cleanRopeSubdict(obj: Json): Json {
   return cleanRope;
 }
 
+const SAFE_HF_ARCHITECTURE_NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const SECRET_LIKE_ARCH_RE =
+  /^(?:sk|pk|ghp|gho|ghu|ghs|ghr|hf|xox[baprs]|akia|asia)_|(?:api[_-]?key|secret|token|password|passwd|bearer|credential)/i;
+
+function isSafeHfArchitectureName(x: unknown): x is string {
+  if (typeof x !== "string" || !SAFE_HF_ARCHITECTURE_NAME_RE.test(x)) return false;
+  if (SECRET_LIKE_ARCH_RE.test(x)) return false;
+  if (sanitizeDiagnosticText(x).redactionCount > 0) return false;
+  return true;
+}
+
 function pickStructuralScope(scope: Json): Json {
   const out: Json = {};
   for (const [key, val] of Object.entries(scope)) {
     if (key === "architectures" && Array.isArray(val)) {
-      const archs = val
-        .filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80)
-        .slice(0, 8);
+      const archs = val.filter(isSafeHfArchitectureName).slice(0, 8);
       if (archs.length > 0) out.architectures = archs;
     } else if (key === "moe_layer_freq" && Array.isArray(val) && val.every((v) => v === 0 || v === 1)) {
       out[key] = val.slice(0, 512);
@@ -3081,9 +3091,7 @@ export function extractStructuralHfConfig(raw: unknown): Record<string, unknown>
           top.model_type = root.model_type;
         }
         if (Array.isArray(root.architectures)) {
-          const archs = root.architectures
-            .filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80)
-            .slice(0, 8);
+          const archs = root.architectures.filter(isSafeHfArchitectureName).slice(0, 8);
           if (archs.length > 0) top.architectures = archs;
         }
         if (typeof root.tie_word_embeddings === "boolean" || root.tie_word_embeddings === null) {
