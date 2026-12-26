@@ -17,7 +17,6 @@ import {
 // The measured frames, pivots and palm positions belong to these exact masters.
 const masterHashes: Record<string, string> = {
   "artisans-acts": "5736a12909c816598405b995ffe457067874a81826dc9d22c93598ad60ee3b43",
-  "companions-stage1": "3713658912000d67cab2e132e530e8e3197cdaa17ea9bdb2a85a8251146cfb01",
   companions: "4fc471a95899fd9669b88ee614b8ae765dd51ad883c2fb12dabb62fd4d120a5d",
   "contraptions-east-south": "c578e9e6667088809e0307c1e69dcffcbf6b680ead8742d289f6d2b2bf90263f",
   "contraptions-north": "2c293aa2786bb67ee0c615227dec78281fbcd1dc17cbb81e94989d8384ef9432",
@@ -583,7 +582,7 @@ try {
         if (!src) {
           for (const [master, ctx] of sources) {
             const frames = Object.fromEntries(entries.filter(([, v]) => v.master === master));
-            verifyCrops(ctx, frames, master === "companions" || master === "companions-stage1");
+            verifyCrops(ctx, frames, master === "companions");
           }
         } else if (keyed) verifyCrops(src, layout.frames);
         const out = canvas(layout.width, layout.height);
