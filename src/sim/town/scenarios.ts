@@ -1,6 +1,7 @@
-import { batchRows, type Job, type MixedLaneStepSnapshot, simulate } from "../pareto/a3/events";
+import { batchRows, type Job } from "../pareto/a3/events";
 import { simulatePull } from "../pareto/a3/pdEvents";
 import { addresses } from "./demonstration";
+import { type MixedLaneStepSnapshot, simulateMixedTrace } from "./mixedTrace";
 import type { Reading, Report, Settings, Tick, Voyage } from "./replay";
 import { TeachingBlockPool } from "./teachingBlockPool";
 
@@ -49,43 +50,48 @@ function assignPages(pool: TeachingBlockPool, lane: MixedLaneStepSnapshot) {
 function mixed(budget: number, blocks: number, jobs: Job[], trace: Tick[]) {
   const pool = new TeachingBlockPool(blocks, limits.blockSize);
   const itl = { start: 0, limit: maxItl, intervals: [] as number[] };
-  const result = simulate({ ...limits, blocks, budget }, jobs, (b) => ({ ms: 2 + batchRows(b) / 32 }), {
-    onTokenEmit: (id, time, prev) => {
-      if (id !== 0) return;
-      if (prev === null) itl.start = time;
-      else itl.intervals.push(time - prev);
+  const result = simulateMixedTrace(
+    { ...limits, blocks, budget },
+    jobs,
+    (b) => ({ ms: 2 + batchRows(b) / 32 }),
+    {
+      onTokenEmit: (id, time, prev) => {
+        if (id !== 0) return;
+        if (prev === null) itl.start = time;
+        else itl.intervals.push(time - prev);
+      },
+      onStepTrace: ({ startMs, endMs, lanes }) => {
+        const lane = lanes[0]!;
+        const evicted = lane.evicted.length;
+        const label = lane.active
+          .map(
+            (a) =>
+              `${a.id ? "B" : "A"} ${a.phase === "rebuild" ? "重算" : a.phase === "decode" ? "生成" : "填入"} ${a.tokens}`,
+          )
+          .join(" · ");
+        const queued = lane.allWaitingIds ?? lane.waiting;
+        const vessels = jobs.map((job, id): Voyage => {
+          const work = job.input + job.output - 1;
+          const item = lane.active.find((a) => a.id === id);
+          if (item) return { work, phase: item.phase, computed: item.prefix, rows: item.tokens };
+          // Future arrivals are absent from both lane lists. They have no
+          // vessel or allocated pages at this admission boundary.
+          const phase = startMs < job.arrivalMs ? "pending" : queued.includes(id) ? "waiting" : "complete";
+          return { work, phase, computed: phase === "complete" ? work : 0, rows: 0 };
+        });
+        trace.push({
+          end: endMs,
+          rows: lane.scheduledTokens,
+          iteration: { start: startMs, index: trace.length, jobs: vessels },
+          label: evicted ? `抢占 ${lane.evicted.map((n) => (n ? "B" : "A")).join("、")} · ${label}` : label,
+          ...assignPages(pool, lane),
+          running: lane.active.length,
+          waiting: lane.waiting.length,
+          evicted,
+        });
+      },
     },
-    onStepTrace: ({ startMs, endMs, lanes }) => {
-      const lane = lanes[0]!;
-      const evicted = lane.evicted.length;
-      const label = lane.active
-        .map(
-          (a) =>
-            `${a.id ? "B" : "A"} ${a.phase === "rebuild" ? "重算" : a.phase === "decode" ? "生成" : "填入"} ${a.tokens}`,
-        )
-        .join(" · ");
-      const queued = lane.allWaitingIds ?? lane.waiting;
-      const vessels = jobs.map((job, id): Voyage => {
-        const work = job.input + job.output - 1;
-        const item = lane.active.find((a) => a.id === id);
-        if (item) return { work, phase: item.phase, computed: item.prefix, rows: item.tokens };
-        // Future arrivals are absent from both lane lists. They have no
-        // vessel or allocated pages at this admission boundary.
-        const phase = startMs < job.arrivalMs ? "pending" : queued.includes(id) ? "waiting" : "complete";
-        return { work, phase, computed: phase === "complete" ? work : 0, rows: 0 };
-      });
-      trace.push({
-        end: endMs,
-        rows: lane.scheduledTokens,
-        iteration: { start: startMs, index: trace.length, jobs: vessels },
-        label: evicted ? `抢占 ${lane.evicted.map((n) => (n ? "B" : "A")).join("、")} · ${label}` : label,
-        ...assignPages(pool, lane),
-        running: lane.active.length,
-        waiting: lane.waiting.length,
-        evicted,
-      });
-    },
-  });
+  );
   return {
     result,
     itl,
