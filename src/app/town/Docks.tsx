@@ -1,0 +1,317 @@
+import {
+  ArrowUpRight,
+  BookOpen,
+  Check,
+  ChevronRight,
+  Gamepad2,
+  Microscope,
+  Pin,
+  Play,
+  Sparkles,
+  X,
+} from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router";
+import { ARCADE_LEVELS } from "../../content/town/arcadeLevels";
+import { signs, siteOf } from "../../content/town/catalogue";
+import { actAt, acts, atTime, chapterAt, contrast } from "../../content/town/course";
+import { actNames, courtName } from "../../content/town/courts";
+import { experiment, lessonNames, lessons } from "../../content/town/lessons";
+import { inspectReading } from "../../content/town/probes";
+import { GameList, GamePanel } from "./GamePanel";
+import { LessonPanel } from "./LessonPanel";
+import { Article, Citations, IndexButton, Library, sourceFor, Transfer } from "./Library";
+import type { Guided } from "./Projection";
+import { studies, type TourState } from "./tour";
+
+function arcadeForChapter(chapter: number) {
+  return (
+    ARCADE_LEVELS.find((lvl) => lvl.primaryCourt === chapter) ??
+    ARCADE_LEVELS.find((lvl) => lvl.linkedCourts.includes(chapter))
+  );
+}
+
+export function WikiLink({ id, label }: { id: string; label: string }) {
+  return (
+    <a href={`#/wiki/${id}`} className="town-link">
+      {label}
+      <ArrowUpRight size={14} />
+    </a>
+  );
+}
+function Contents({ tour, s }: Guided) {
+  const [expanded, setExpanded] = useState(chapterAt(s.chapter).act);
+  return (
+    <>
+      <p className="town-scope">已访 {s.seen.length} / 8 幕　·　40 章　·　31 步推演</p>
+      <IndexButton tour={tour} />
+      <button type="button" className="town-link" onClick={() => tour.visit(1, true)}>
+        从第 1 章开始
+        <ChevronRight size={14} />
+      </button>
+      {s.seen.length > 0 && s.mode !== "main" && (
+        <button type="button" className="town-link" onClick={tour.resume}>
+          继续第 {s.chapter} 章　{courtName(s.chapter)}
+          <ChevronRight size={14} />
+        </button>
+      )}
+      <div className="town-list">
+        {acts.map((a) => (
+          <div key={a.act}>
+            <button
+              type="button"
+              className="town-act"
+              aria-expanded={expanded === a.act}
+              onClick={() => setExpanded(expanded === a.act ? 0 : a.act)}
+            >
+              <span>0{a.act}</span>
+              {actNames[a.act - 1]}
+              <small>{a.shortName}</small>
+              {s.seen.includes(a.act) && <Check size={14} />}
+              <ChevronRight size={16} />
+            </button>
+            {expanded === a.act && (
+              <div className="town-chapters">
+                {a.stops.map((stop) => (
+                  <button
+                    type="button"
+                    key={stop.id}
+                    data-stop={stop.num}
+                    aria-current={s.mode === "main" && s.chapter === stop.num ? "step" : undefined}
+                    title={stop.title}
+                    onClick={() => tour.visit(stop.num)}
+                  >
+                    <span>{String(stop.num).padStart(2, "0")}</span>
+                    {courtName(stop.num)} <small>{stop.shortTitle ?? stop.title.split("：")[0]}</small>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <GameList s={s} tour={tour} />
+      <h3>
+        <Microscope size={16} />
+        专题实验课
+      </h3>
+      <div className="town-list">
+        {lessonNames.map((key) => (
+          <button type="button" key={key} data-lesson={key} onClick={() => tour.openLesson(key)}>
+            {lessons[key].title}
+            <ChevronRight size={15} />
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+function Evidence({ s, tour }: Guided) {
+  const site = s.pin!;
+  const chapter = chapterAt(site.chapter);
+  const matchedArcade = arcadeForChapter(site.chapter);
+  const linkedPage = sourceFor(site);
+  const wikiId = linkedPage?.id ?? siteOf(site).id;
+
+  if (site.kind === "anchor") {
+    return (
+      <div className="town-journal-stack">
+        <div className="town-plaque-header">
+          <span className="town-plaque-medal">
+            第 {chapter.act} 幕 · #{String(site.chapter).padStart(2, "0")}
+          </span>
+          <span className="town-plaque-court">{signs[siteOf(site).kind]}</span>
+        </div>
+        <Article tour={tour} s={s} compact />
+        <div className="town-evidence-actions">
+          <button
+            type="button"
+            className="town-action town-action-primary"
+            onClick={() => tour.visit(site.chapter, true)}
+          >
+            <Play size={14} />
+            原地看动画
+          </button>
+          {matchedArcade && (
+            <button
+              type="button"
+              className="town-action town-action-secondary"
+              onClick={() => tour.openGame(matchedArcade.id)}
+            >
+              <Gamepad2 size={14} />
+              本院街机挑战
+            </button>
+          )}
+          <Link className="town-action town-action-ghost" to={`/wiki/${wikiId}`}>
+            <BookOpen size={14} />
+            完整词条
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const reading = inspectReading(site, tour.projection?.time ?? 0, studies(s)[0]);
+  const court = courtName(site.chapter);
+  const mechanismTitle = chapter.shortTitle ?? chapter.title.split("：")[0] ?? chapter.title;
+
+  return (
+    <div className="town-journal-stack">
+      {/* ① 幕章铜铭牌头 */}
+      <div className="town-plaque-header">
+        <span className="town-plaque-medal">
+          第 {chapter.act} 幕 · #{String(site.chapter).padStart(2, "0")} {court}
+        </span>
+        <span className="town-plaque-court">{actNames[chapter.act - 1]}</span>
+      </div>
+      <h2 className="town-journal-title">{reading.label}</h2>
+
+      {/* ② 眼前溪谷机关 ↔ 大模型推理机制直觉对照卡 */}
+      <section className="town-analogy-card" aria-label="眼前溪谷机关与大模型推理机制对照">
+        <div className="town-analogy-grid">
+          <div className="town-analogy-col">
+            <span className="town-analogy-kicker">眼前溪谷机关</span>
+            <strong>{court}</strong>
+          </div>
+          <span className="town-analogy-bridge" aria-hidden="true">
+            ↔
+          </span>
+          <div className="town-analogy-col">
+            <span className="town-analogy-kicker">大模型推理机制</span>
+            <strong>{mechanismTitle}</strong>
+          </div>
+        </div>
+        <p className="town-analogy-fact">{reading.fact}</p>
+      </section>
+
+      {/* ③ 实时探针读数与紧凑公式/源码溯源 */}
+      <section className="town-probe-meter" aria-label="实时探针读数与源码溯源">
+        <div className="town-meter-head">
+          <span className="town-meter-dot" aria-hidden="true" />
+          <span>实时探针读数</span>
+        </div>
+        <code className="town-meter-value">{reading.value}</code>
+        <div className="town-meter-formula">
+          <span className="town-meter-formula-label">
+            <Sparkles size={13} />
+            推演公式与源码依据
+          </span>
+          <p>{reading.formula}</p>
+          <Citations id={reading.source} mini />
+        </div>
+      </section>
+
+      {/* ④ 一体式三联动作钮 */}
+      <div className="town-evidence-actions">
+        <button
+          type="button"
+          className="town-action town-action-primary"
+          onClick={() => tour.visit(site.chapter, true)}
+        >
+          <Play size={14} />
+          原地看动画
+        </button>
+        {matchedArcade && (
+          <button
+            type="button"
+            className="town-action town-action-secondary"
+            title={matchedArcade.title}
+            onClick={() => tour.openGame(matchedArcade.id)}
+          >
+            <Gamepad2 size={14} />
+            本院街机挑战
+          </button>
+        )}
+        <Link className="town-action town-action-ghost" to={`/wiki/${wikiId}`}>
+          <BookOpen size={14} />
+          完整词条
+        </Link>
+      </div>
+
+      <Article s={s} tour={tour} compact />
+    </div>
+  );
+}
+function MainDetails({ s }: { s: TourState }) {
+  const stop = chapterAt(s.trial?.origin.chapter ?? s.chapter),
+    a = actAt(stop.act);
+  const phase = s.trial?.origin.phase ?? atTime(s.main.time, a.steps.length).phase;
+  const step = a.steps[phase]!;
+  const test = s.trial ? contrast(s.trial.test) : null;
+  return (
+    <>
+      <p className="town-scope">
+        第 {stop.act} 幕　·　第 {stop.num} 章　·　第 {phase + 1}/{a.steps.length} 步
+      </p>
+      <h2>{test?.title ?? step.title}</h2>
+      <p>{test?.subtitle ?? step.subtitle}</p>
+      {test && (
+        <p>
+          对照窗按照同一教学样本回放。带有实测间隔的曲线沿用原始毫秒数，其他算例按每个工作单位 1 ms
+          演示。非生成步骤按事件序号对齐。
+        </p>
+      )}
+      <h3>{stop.title}</h3>
+      <p>{stop.oneLineInsight}</p>
+      <details>
+        <summary>想一想</summary>
+        <p>{stop.coreQuestion}</p>
+      </details>
+      {step.chapters.map((n) => (
+        <WikiLink key={n} id={chapterAt(n).id} label={`第 ${n} 章　${chapterAt(n).title}`} />
+      ))}
+    </>
+  );
+}
+function LessonDetails({ s }: { s: TourState }) {
+  const data = experiment(s.lesson, s.inputs);
+  const { phase } = atTime(s.courses[s.lesson].time, data.phases.length);
+  const current = data.phases[phase]!;
+  return (
+    <>
+      <h2>{current.title}</h2>
+      <p>{current.subtitle}</p>
+      <h3>动手验证</h3>
+      <p>{current.practice}</p>
+      {lessons[s.lesson].links.map(([id, label]) => (
+        <WikiLink key={id} id={id!} label={label!} />
+      ))}
+    </>
+  );
+}
+const titles = {
+  index: "园区索引手账",
+  contents: "溪谷八幕导览",
+  details: "推演手账详解",
+  probe: "溪谷工坊手账",
+  experiment: "专题实验课",
+  challenge: "跨院挑战",
+  games: "战术街机挑战",
+};
+export function Docks({ tour, s }: Guided) {
+  if (!s.panel) return null;
+  return (
+    <aside className="town-dock" key={s.panel} aria-label={titles[s.panel]}>
+      <header>
+        {s.panel === "probe" && <Pin size={16} />}
+        <b>{titles[s.panel]}</b>
+        <button type="button" aria-label="收起侧栏" onClick={tour.close}>
+          <X size={17} />
+        </button>
+      </header>
+      <div
+        className="town-dock-body"
+        key={s.pin?.kind === "anchor" ? s.pin.index : (s.pin?.chapter ?? s.game?.settings.id)}
+      >
+        {s.panel === "index" && <Library tour={tour} />}
+        {s.panel === "games" && <GameList tour={tour} s={s} details />}
+        {s.panel === "contents" && <Contents s={s} tour={tour} />}
+        {s.panel === "probe" && s.pin && <Evidence s={s} tour={tour} />}
+        {s.panel === "details" && (s.mode === "lesson" ? <LessonDetails s={s} /> : <MainDetails s={s} />)}
+        {s.panel === "challenge" && s.game && <GamePanel tour={tour} s={s} />}
+        {s.panel === "experiment" && <LessonPanel tour={tour} s={s} />}
+        {s.panel !== "contents" && s.panel !== "index" && s.panel !== "games" && <Transfer s={s} />}
+      </div>
+    </aside>
+  );
+}

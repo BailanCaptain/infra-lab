@@ -1,0 +1,82 @@
+import companionsURL from "../../content/town/companions.webp";
+import flora from "../../content/town/foliage.webp";
+import groundURL from "../../content/town/ground.webp";
+import materials from "../../content/town/surfaces.webp";
+import techURL from "../../content/town/tech.webp";
+import workshopsURL from "../../content/town/workshops.webp";
+import { getTheme, subscribeTheme } from "../../design/theme";
+import type { ArtSource } from "../../viz2d/town/atlas";
+import { mountStage, type TownGuide, type TownStage, type TownStatus } from "../../viz2d/town/stage";
+import {
+  acquireCanvasSlot,
+  clearFrozenSnapshot,
+  releaseCanvasSlot,
+} from "../wiki/scene-engine/canvasSlotPool";
+import { createFrameFuse, probeGpuTier, recommendedDpr } from "../wiki/scene-engine/gpuFuse";
+
+let sequence = 0;
+async function decode(url: string) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  return image;
+}
+export async function loadTownArt(): Promise<ArtSource> {
+  const [surfaces, foliage, ground, companions, tech, workshops] = await Promise.all([
+    decode(materials),
+    decode(flora),
+    decode(groundURL),
+    decode(companionsURL),
+    decode(techURL),
+    decode(workshopsURL),
+  ]);
+  return { surfaces, foliage, ground, companions, tech, workshops };
+}
+export function openTown(
+  host: HTMLElement,
+  art: ArtSource,
+  onStatus: (value: TownStatus) => void,
+  guide?: TownGuide,
+  visitedActs?: readonly number[],
+) {
+  const id = `west-bank-${++sequence}`;
+  let stage: TownStage | undefined;
+  acquireCanvasSlot({
+    id,
+    host,
+    evict() {
+      clearFrozenSnapshot(host);
+      stage?.evict();
+    },
+  });
+  try {
+    const tier = probeGpuTier(),
+      fuse = createFrameFuse(tier);
+    stage = mountStage(host, art, {
+      tier,
+      ...(guide ? { guide } : {}),
+      ...(visitedActs ? { visitedActs } : {}),
+      recommendedDpr,
+      night: getTheme() === "basalt",
+      onFrame: fuse.recordFrame,
+      onLoss: fuse.recordContextLoss,
+      onStatus,
+    });
+    const unsubscribe = subscribeTheme(() => stage?.setNight(getTheme() === "basalt"));
+    return {
+      ...stage,
+      dispose() {
+        if (!stage) return;
+        unsubscribe();
+        stage.dispose();
+        stage = undefined;
+        releaseCanvasSlot(id);
+        clearFrozenSnapshot(host);
+      },
+    };
+  } catch (error) {
+    stage?.dispose();
+    releaseCanvasSlot(id);
+    throw error;
+  }
+}

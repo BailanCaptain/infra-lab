@@ -1924,6 +1924,14 @@ export const Article = memo(function Article({
                 <Network size={11} aria-hidden="true" />
                 <span>导览星图</span>
               </Link>
+              <Link
+                className="wiki-colophon-link"
+                data-testid="article-open-journey"
+                to={`/journey?node=${encodeURIComponent(page.id)}`}
+                title="前往溪谷工坊中的对应位置"
+              >
+                工坊定位
+              </Link>
               {knobTarget && (
                 <Link
                   className="wiki-colophon-link is-knob-link"

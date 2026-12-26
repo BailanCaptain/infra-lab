@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { route } from "./navigation";
+import { nearestSignpost, SIGNPOSTS, signpostById, walkDistanceMetres } from "./signposts";
+import { auditEnvelopeClearance } from "./storybookWorld";
+import { snapToWalkable } from "./waypoints";
+import { east, makeWorld, parkLandings, south, spawn, TILE, walkable, wet } from "./world";
+
+const sharedWorld = makeWorld();
+
+describe("signposts (12 座岔路口实体像素木路牌与精确步距测算)", () => {
+  it("keeps all 12 signpost stone plinths strictly on dry ground clear of wet() water and canal rims", () => {
+    for (const post of SIGNPOSTS) {
+      expect(wet(post.x, post.z), `${post.id} center dry`).toBe(false);
+      // Sample full 0.78m radius halo around plinth so 53-deg orthographic projection never overlaps water.
+      for (let k = 0; k < 16; k++) {
+        const angle = (k * Math.PI) / 8;
+        const sx = post.x + Math.cos(angle) * 0.78;
+        const sz = post.z + Math.sin(angle) * 0.78;
+        expect(wet(sx, sz), `${post.id} halo dir ${k} (${sx.toFixed(2)}, ${sz.toFixed(2)}) dry`).toBe(false);
+      }
+      const env = auditEnvelopeClearance({
+        id: post.id,
+        x: post.x,
+        z: post.z,
+        w: 0.6,
+        d: 0.6,
+        projectedH: 1.4,
+      });
+      expect(env.violations, `${post.id} full-envelope`).toEqual([]);
+    }
+  });
+
+  it("places all 12 signposts beside walkable trail tiles with reachable directional targets", () => {
+    expect(SIGNPOSTS).toHaveLength(12);
+    for (const post of SIGNPOSTS) {
+      expect(signpostById(post.id)).toBe(post);
+      expect(post.arms.length).toBeGreaterThanOrEqual(2);
+      const stand = snapToWalkable(sharedWorld, post.standPoint);
+      const sx = Math.floor(stand.x / TILE);
+      const sy = Math.floor(stand.y / TILE);
+      expect(walkable(sharedWorld, sx, sy), `${post.id} standPoint walkable`).toBe(true);
+      expect(
+        Math.hypot(east(stand) - east(post.standPoint), south(stand) - south(post.standPoint)),
+        `${post.id} standPoint alignment`,
+      ).toBeLessThan(0.75);
+
+      // Post pole itself is offset from the walker stand point so it does not block the center of the road.
+      expect(Math.hypot(post.x - east(stand), post.z - south(stand))).toBeGreaterThan(0.28);
+
+      for (const arm of post.arms) {
+        const dest = snapToWalkable(sharedWorld, arm.targetPoint);
+        const leg = route(sharedWorld, stand, dest);
+        expect(leg.length, `${post.id} -> ${arm.dir} (${arm.targetAct})`).toBeGreaterThan(0);
+        const metres = walkDistanceMetres(sharedWorld, stand, dest);
+        expect(metres).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("computes realistic walking path distances >= Euclidean distance", () => {
+    const target = parkLandings[28]!;
+    const distWithWorld = walkDistanceMetres(sharedWorld, spawn, target);
+    const distFallback = walkDistanceMetres(null, spawn, target);
+    const direct = Math.hypot(east(target) - east(spawn), south(target) - south(spawn));
+    expect(distWithWorld).toBeGreaterThanOrEqual(Math.floor(direct));
+    expect(distFallback).toBeGreaterThanOrEqual(Math.floor(direct));
+  });
+
+  it("triggers proximity detection within 3.2m of a crossroads signpost", () => {
+    const s1 = SIGNPOSTS[0]!;
+    const hit = nearestSignpost(s1.x + 0.1, s1.z + 0.2);
+    expect(hit?.id).toBe("S1");
+    expect(nearestSignpost(-48, 35)).toBeNull();
+  });
+});

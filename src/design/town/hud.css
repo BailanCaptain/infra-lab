@@ -1,0 +1,201 @@
+.town {
+  --town-shadow: #1b130a;
+  /* Valley Workshop Walnut & Parchment Journal Palette (Porcelain Sunset) */
+  --journal-paper: #faf4e6;
+  --journal-paper-deep: #f1e7d0;
+  --journal-paper-card: #fffaf0;
+  --journal-ink: #241a12;
+  --journal-ink-muted: #5d4a36;
+  --journal-walnut: #3a2718;
+  --journal-walnut-hover: #513722;
+  --journal-walnut-ink: #faf3e3;
+  --journal-brass: #b88a52;
+  --journal-brass-soft: #8c622938;
+  --journal-brass-strong: #8c62296e;
+  --journal-highlight: rgba(255, 250, 232, 0.72);
+  --journal-shadow: 0 18px 42px rgba(34, 24, 12, 0.24), 0 4px 12px rgba(34, 24, 12, 0.14);
+  position: relative;
+  width: 100%;
+  height: calc(100dvh - var(--reader-header-height, 44px));
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--journal-paper-deep);
+  color: var(--journal-ink);
+  font: 500 13px / 1 var(--font-sans);
+  user-select: none;
+}
+.town[data-theme="basalt"] {
+  --town-shadow: #05080d;
+  --journal-paper: #161a22;
+  --journal-paper-deep: #1f2531;
+  --journal-paper-card: #1b2230;
+  --journal-ink: #ece6d8;
+  --journal-ink-muted: #b0a998;
+  --journal-walnut: #dca958;
+  --journal-walnut-hover: #ebbc71;
+  --journal-walnut-ink: #161a22;
+  --journal-brass: #a17c46;
+  --journal-brass-soft: rgba(216, 169, 93, 0.22);
+  --journal-brass-strong: rgba(216, 169, 93, 0.44);
+  --journal-highlight: rgba(255, 224, 152, 0.12);
+  --journal-shadow: 0 22px 48px rgba(0, 0, 0, 0.56), 0 4px 14px rgba(0, 0, 0, 0.34);
+}
+.town-world,
+.town-world canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  outline: none;
+}
+.town-world {
+  cursor: crosshair;
+}
+.town-hud {
+  position: absolute;
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  padding: 4px 5px;
+  border: 1.5px solid var(--journal-brass-strong);
+  background: color-mix(in srgb, var(--journal-paper) 93%, transparent);
+  color: var(--journal-ink);
+  box-shadow:
+    0 6px 20px color-mix(in srgb, var(--town-shadow) 24%, transparent),
+    inset 0 1px 0 var(--journal-highlight);
+  border-radius: 10px;
+  backdrop-filter: blur(10px);
+}
+.town-courts {
+  top: 18px;
+  left: 20px;
+  max-width: calc(100% - 228px);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
+}
+.town-courts button {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.town-courts button[data-chapter="vllm-scheduler"] {
+  margin-right: 6px;
+}
+@media (max-width: 700px) {
+  .town-courts {
+    top: 62px;
+    left: 12px;
+    max-width: calc(100% - 24px);
+  }
+}
+.town-time {
+  top: 18px;
+  right: 20px;
+  z-index: 26;
+}
+.town-lens {
+  bottom: 18px;
+  right: 20px;
+  z-index: 26;
+}
+.town-lens > svg {
+  margin: 0 6px;
+  color: var(--journal-brass);
+}
+.town-hud button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  background: none;
+  color: var(--journal-ink-muted);
+  font: inherit;
+  transition:
+    background 130ms ease,
+    color 130ms ease,
+    border-color 130ms ease;
+}
+.town-hud button:hover,
+.town-hud button:focus-visible {
+  background: var(--journal-brass-soft);
+  color: var(--journal-ink);
+}
+.town-hud button[aria-pressed="true"]:not(.town-time button:last-child) {
+  background: var(--journal-walnut);
+  color: var(--journal-walnut-ink);
+}
+.town-hud .town-name {
+  font-weight: 650;
+  color: var(--journal-ink);
+  margin-right: 4px;
+}
+.town-courts button[data-label],
+.town-hud kbd,
+.town-time output {
+  font: 600 12px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.town-courts button[data-label]:is(:hover, :focus-visible)::after {
+  content: attr(data-label);
+  position: absolute;
+  top: 38px;
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid var(--journal-brass-strong);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--town-shadow) 26%, transparent);
+  white-space: nowrap;
+  padding: 8px 10px;
+  background: var(--journal-paper);
+  border-radius: 6px;
+  color: var(--journal-ink);
+}
+.town-hud kbd {
+  opacity: 0.78;
+}
+.town-time output {
+  min-width: 76px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--journal-ink-muted);
+}
+.town-time output span {
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+}
+.town-time [data-awake="true"] {
+  background: var(--journal-brass);
+  border-color: var(--journal-brass);
+}
+.town > p {
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  text-align: center;
+}
+.town-load {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--journal-paper-deep);
+  color: var(--journal-ink);
+  font-size: 14px;
+  z-index: 4;
+}
+.town-load button {
+  padding: 8px;
+  cursor: pointer;
+  text-decoration: underline;
+}

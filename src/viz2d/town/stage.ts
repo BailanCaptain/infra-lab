@@ -1,0 +1,794 @@
+import type { ArcadeLevelId, ArcadeState } from "../../sim/town/arcade";
+import { advance, community, preparePatrol } from "../../sim/town/community";
+import { blockAt, mechanismTime, poolState, type Study } from "../../sim/town/demonstration";
+import {
+  type DistrictBannerSignal,
+  DistrictTracker,
+  districtAt,
+  districtAtPoint,
+  type HeroTelemetry,
+} from "../../sim/town/districts";
+import { route } from "../../sim/town/navigation";
+import type { GuildPavilionId } from "../../sim/town/pavilions";
+import { nearestSignpost } from "../../sim/town/signposts";
+import { nearestWaypoint, snapToWalkable, type WaypointId } from "../../sim/town/waypoints";
+import {
+  east,
+  index,
+  makeWorld,
+  type Point,
+  parkLandings,
+  parkViews,
+  pickFloor,
+  point,
+  projected,
+  south,
+  TILE,
+  walkable,
+} from "../../sim/town/world";
+import type { StageScriptResolver } from "./actors/stageActors";
+import type { ArtSource } from "./atlas";
+import { Camera, type Distance, type SafeInsets } from "./camera";
+import { type Backend, canvas2d } from "./canvas2d";
+import { frameClock } from "./clock";
+import { FerryRideController, type FerryRidePose } from "./ferry";
+import { emoteAt } from "./poses";
+import { hostAt, inspect, type Probe } from "./probe";
+import { pickSignpostAt } from "./signposts";
+import { pickArcadeSluiceAt, pickFerryPierAt, pickGuildPavilionAt } from "./villageProps";
+import { webgl } from "./webgl";
+
+type Tier = "L0" | "L1" | "L2" | "L3";
+export interface TownStatus {
+  mode: Distance;
+  paused: boolean;
+  hz: number;
+  tier: Tier;
+}
+export interface TownGuide {
+  advance: (dt: number) => boolean;
+  read: () => readonly Study[];
+  project: (view: Camera["view"], time: number, study?: Study) => void;
+  probe: (target: Probe | null, pin: boolean) => void;
+  roam: () => void;
+  toggle: () => void;
+  resolveStageScript?: StageScriptResolver | undefined;
+  isArcadeActive?: (() => boolean) | undefined;
+  isPinned?: (() => boolean) | undefined;
+  toggleWorldMap?: (() => void) | undefined;
+  interactPier?: (() => void) | undefined;
+  onPickPavilion?: ((id: GuildPavilionId) => void) | undefined;
+  onPickArcadeSluice?: ((levelId: ArcadeLevelId) => void) | undefined;
+  onPickPier?: ((id: WaypointId) => void) | undefined;
+  onPickSignpost?: ((id: string) => void) | undefined;
+  onHoverSignpost?: ((id: string | null) => void) | undefined;
+  onTelemetry?: ((telemetry: HeroTelemetry, path: readonly Point[]) => void) | undefined;
+  onDistrictBanner?: ((signal: DistrictBannerSignal) => void) | undefined;
+  onFerryPose?: ((pose: FerryRidePose | null) => void) | undefined;
+}
+export interface StageOptions {
+  guide?: TownGuide;
+  visitedActs?: readonly number[];
+  tier: Tier;
+  night: boolean;
+  recommendedDpr: (tier: Tier) => number;
+  onFrame: (ms: number) => Tier;
+  onLoss: () => Tier;
+  onStatus: (status: TownStatus) => void;
+}
+const movement = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
+
+export function mountStage(host: HTMLElement, source: ArtSource, options: StageOptions) {
+  const world = makeWorld(),
+    state = community(),
+    camera = new Camera();
+  preparePatrol(world);
+
+  const guide = options.guide;
+  const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const hero = state.residents[0]!,
+    keys = new Set<string>();
+  const ferry = new FerryRideController();
+  const districtTracker = new DistrictTracker(districtAtPoint(hero), options.visitedActs ?? []);
+  let cursor: Point | undefined;
+  let hostChapter: number | undefined;
+  let hovered: ReturnType<typeof emoteAt> = null;
+  let hoveredSignpostId: string | null = null;
+  let arcadeState: ArcadeState | null = null;
+  let lastPathLen = -1;
+  let lastTelemetry: HeroTelemetry = {
+    x: east(hero),
+    z: south(hero),
+    worldPoint: { x: hero.x, y: hero.y },
+    face: hero.face,
+    walking: hero.walking,
+    act: districtTracker.act,
+    nearPierId: nearestWaypoint(east(hero), south(hero))?.id ?? null,
+    nearSignpostId: nearestSignpost(east(hero), south(hero))?.id ?? null,
+  };
+  function syncTelemetry(force = false) {
+    const hx = east(hero),
+      hz = south(hero);
+    const act = districtAt(hx, hz);
+    const nearPierId = nearestWaypoint(hx, hz)?.id ?? null;
+    const nearSignpostId = nearestSignpost(hx, hz)?.id ?? null;
+    const moved = Math.hypot(hx - lastTelemetry.x, hz - lastTelemetry.z) >= 0.06;
+    if (
+      !force &&
+      !moved &&
+      hero.walking === lastTelemetry.walking &&
+      hero.face === lastTelemetry.face &&
+      act === lastTelemetry.act &&
+      nearPierId === lastTelemetry.nearPierId &&
+      nearSignpostId === lastTelemetry.nearSignpostId &&
+      hero.path.length === lastPathLen
+    ) {
+      return;
+    }
+    lastPathLen = hero.path.length;
+    lastTelemetry = {
+      x: hx,
+      z: hz,
+      worldPoint: { x: hero.x, y: hero.y },
+      face: hero.face,
+      walking: hero.walking,
+      act,
+      nearPierId,
+      nearSignpostId,
+    };
+    guide?.onTelemetry?.(lastTelemetry, hero.path);
+  }
+  const compose = (view: Camera["view"], night: boolean, lightweight: boolean) => ({
+    state,
+    view,
+    night,
+    lightweight,
+    focus: camera.mode === "focus",
+    hovered,
+    ...(hostChapter === undefined ? {} : { hostChapter }),
+    reduced: motion.matches,
+    nearPierId: lastTelemetry.nearPierId,
+    activeSignpostId: hoveredSignpostId ?? lastTelemetry.nearSignpostId,
+    ferryRide: ferry.pose(),
+    ferryRipples: ferry.activeRipples,
+    arcadeState,
+  });
+  const lifetime = new AbortController(),
+    glLifetime = new AbortController();
+  const { signal } = lifetime;
+  let { tier, night } = options;
+  let paused = false,
+    hz = 0,
+    disposed = false,
+    gl: Backend | undefined,
+    cpu: Backend | undefined;
+  let active: Backend;
+  function resizeBackend() {
+    active.resize(camera.w, camera.h, options.recommendedDpr(active === cpu ? "L3" : tier));
+  }
+  let drag: { id: number; point: Point } | undefined;
+  let hover = -1;
+  let spare: Point[] = [];
+  let warming = true;
+  let tracking = true;
+
+  function setCursor(p?: Point) {
+    cursor = p;
+    const hit = p && camera.project(p);
+    const station = hit ? emoteAt(hit, state.residents) : null;
+    const attendant = hit ? hostAt(hit, state.residents)?.chapter : undefined;
+    const pav = hit ? pickGuildPavilionAt(hit) : null;
+    const sluice = hit ? pickArcadeSluiceAt(hit) : null;
+    const pier = hit ? pickFerryPierAt(hit) : null;
+    const post = hit ? pickSignpostAt(hit) : null;
+    const nextSign = post?.id ?? null;
+    if (nextSign !== hoveredSignpostId) {
+      hoveredSignpostId = nextSign;
+      guide?.onHoverSignpost?.(nextSign);
+    }
+    const interactiveProp = !!(pav || sluice || pier || post);
+    const probeHit =
+      hit && !split && !interactiveProp && !station && !attendant
+        ? inspect(hit, sceneTime, currentStudy, state.residents)
+        : null;
+    host.style.cursor = interactiveProp || station || attendant || probeHit ? "pointer" : "";
+    const target =
+      hit && !station && !attendant && !interactiveProp && !probeHit ? pickFloor(world, hit) : null;
+    let cell = -1;
+    if (target) {
+      const x = Math.floor(target.x / TILE),
+        y = Math.floor(target.y / TILE);
+      if (walkable(world, x, y)) cell = index(x, y);
+    }
+    if (cell === hover && station === hovered && hostChapter === attendant) return false;
+    hostChapter = attendant;
+    hovered = station;
+    hover = cell;
+    state.hover = cell < 0 ? null : target;
+    return true;
+  }
+  function report() {
+    if (!disposed) options.onStatus({ paused, mode: camera.mode, hz, tier });
+  }
+  function present(backend: Backend) {
+    active = backend;
+    resizeBackend();
+    host.replaceChildren(active.canvas);
+    host.dataset.tier = tier;
+  }
+  let currentStudy: Study | undefined;
+  let sceneTime = 0;
+  let split = false;
+  function render(backend: Backend) {
+    const view = camera.view;
+    const [a, b] = guide?.read() ?? [];
+    split = !!b;
+    if (split) {
+      // The two crops have a common optical centre and independent time samples.
+      const cx = view.x + view.w / (2 * view.z),
+        cy = view.y + view.h / (2 * view.z);
+      view.w /= 2;
+      view.z *= 0.71;
+      view.x = cx - view.w / (2 * view.z);
+      view.y = cy - view.h / (2 * view.z);
+    }
+    const scene = (study?: Study) => {
+      let panel = view;
+      if (a && study && study.chapter !== a.chapter) {
+        const origin = parkViews[a.chapter]!,
+          target = parkViews[study.chapter]!;
+        panel = { ...view, x: view.x + target.x - origin.x, y: view.y + target.y - origin.y };
+      }
+      const frame = compose(panel, study?.night ?? night, tier === "L2" || backend === cpu);
+      if (!study) return frame;
+      const allocated =
+        !arcadeState && (study.act === 5 || study.game?.id === 4) && !study.lesson ? poolState(study) : null;
+      const crystals = allocated
+        ? state.crystals.map((enabled, i) => enabled * allocated[blockAt[i]!]!)
+        : state.crystals;
+      return {
+        ...frame,
+        study,
+        state: { ...state, time: arcadeState ? state.time : mechanismTime(study), crystals },
+      };
+    };
+    const first = scene(a);
+    currentStudy = a;
+    sceneTime = first.state.time;
+    backend.draw(first, b ? scene(b) : undefined);
+    guide?.project(view, sceneTime, a);
+  }
+  function draw() {
+    if (!document.hidden && !disposed) render(active);
+  }
+  let candidate: Probe | null = null;
+  let dwell: Point | undefined;
+  let timer: number | undefined;
+  function explore(p?: Point) {
+    if (!guide) return;
+    const next = p && !split ? inspect(camera.project(p), sceneTime, currentStudy, state.residents) : null;
+    const same =
+      next?.kind === candidate?.kind &&
+      next?.chapter === candidate?.chapter &&
+      next?.index === candidate?.index;
+    // Only dwell reveals a reading. Sweeping across a long deck should
+    // not flash a succession of cards. After opening, track the whole rig.
+    if (same && (!p || !dwell || Math.hypot(p.x - dwell.x, p.y - dwell.y) <= 6)) return;
+    window.clearTimeout(timer);
+    candidate = next;
+    dwell = next ? p : undefined;
+    if (!same) guide.probe(null, false);
+    if (next && p)
+      timer = window.setTimeout(() => {
+        dwell = undefined;
+        if (disposed || document.hidden || split) return;
+        const hit = inspect(camera.project(p), sceneTime, currentStudy, state.residents);
+        if (hit?.kind === next.kind && hit.chapter === next.chapter && hit.index === next.index)
+          guide.probe(hit, false);
+        else explore(p);
+      }, 100);
+  }
+  const held = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
+  function tick(dt: number) {
+    const x = ferry.active ? 0 : held("KeyD", "ArrowRight") - held("KeyA", "ArrowLeft"),
+      y = ferry.active ? 0 : held("KeyS", "ArrowDown") - held("KeyW", "ArrowUp");
+    const playing = guide?.advance(dt);
+    const wasRiding = ferry.active;
+    if (wasRiding) {
+      const pose = ferry.tick(dt);
+      guide?.onFerryPose?.(pose);
+      if (pose) {
+        if (pose.mode === "boat") {
+          const deckPt = point(pose.x, pose.z);
+          hero.x = deckPt.x;
+          hero.y = deckPt.y;
+          hero.walking = false;
+          const cx = Math.cos(pose.yaw),
+            cz = Math.sin(pose.yaw);
+          hero.face = Math.abs(cx) >= Math.abs(cz) ? (cx >= 0 ? "right" : "left") : cz >= 0 ? "down" : "up";
+        }
+        camera.select(camera.mode, pose.cameraTarget);
+        camera.finish();
+      }
+      advance(world, state, dt, 0, 0, motion.matches);
+    } else {
+      advance(world, state, dt, x, y, motion.matches);
+      if (hero.walking && tracking && !drag) camera.follow(projected(hero));
+      const banner = districtTracker.update(east(hero), south(hero), dt, performance.now() / 1000);
+      if (banner) guide?.onDistrictBanner?.(banner);
+    }
+    syncTelemetry();
+    const { x: cx, y: cy, z: zoom } = camera;
+    if (motion.matches) camera.finish();
+    const moving = camera.tick(dt);
+    // A stationary pointer can cross many world cells during a follow pan.
+    // Reproject it on the final settling frame too, without waking the clock.
+    if (cursor) {
+      const changed = camera.x !== cx || camera.y !== cy || camera.z !== zoom;
+      if (changed) setCursor(cursor);
+      if (candidate && (changed || candidate.kind === "boat" || candidate.kind === "buoy")) explore(cursor);
+    }
+    const start = performance.now();
+    draw();
+    if (active === gl && (tier === "L0" || tier === "L1")) {
+      // Shader compilation and the first atlas upload are not recurring frame costs.
+      const next = warming ? tier : options.onFrame(performance.now() - start);
+      warming = false;
+      if (next !== tier) {
+        tier = next;
+        resizeBackend();
+        host.dataset.tier = next;
+        report();
+      }
+    }
+    if (
+      playing ||
+      arcadeState !== null ||
+      wasRiding ||
+      ferry.active ||
+      hero.walking ||
+      hero.path.length ||
+      x ||
+      y
+    )
+      return true;
+    return moving ? ("settling" as const) : false;
+  }
+  const clock = frameClock(
+    tick,
+    (value) => {
+      hz = value;
+      report();
+    },
+    (busy) => (tier === "L2" || active === cpu ? 1000 / (busy ? 30 : 12) : 0),
+  );
+  function invalidate() {
+    if (paused) draw();
+    else clock.wake();
+  }
+  function fallback(permanent: boolean) {
+    if (disposed) return;
+    if (permanent) {
+      tier = "L3";
+      glLifetime.abort();
+      gl?.dispose();
+      gl = undefined;
+    }
+    cpu ??= canvas2d(source);
+    present(cpu);
+    report();
+    invalidate();
+  }
+  function contextLost(e: Event) {
+    e.preventDefault();
+    // The old renderer owns objects from the lost context. Dispose them
+    // now, before the restored context can receive stale delete calls.
+    gl?.dispose(false);
+    gl = undefined;
+    fallback(options.onLoss() === "L3");
+  }
+  function restored(e: Event) {
+    if (gl || disposed || tier === "L3") return;
+    const canvas = e.currentTarget as HTMLCanvasElement;
+    const context = canvas.getContext("webgl2");
+    if (!context) {
+      fallback(true);
+      return;
+    }
+    try {
+      gl = webgl(source, canvas, context, {
+        ...(guide?.resolveStageScript ? { resolveStageScript: guide.resolveStageScript } : {}),
+        onAtlasReady: invalidate,
+      });
+      warming = true;
+      gl.resize(camera.w, camera.h, options.recommendedDpr(tier));
+      render(gl);
+      present(gl);
+      cpu?.dispose();
+      cpu = undefined;
+      invalidate();
+    } catch {
+      fallback(true);
+    }
+  }
+  function resize() {
+    camera.resize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight));
+    if (cursor) setCursor(cursor);
+    resizeBackend();
+    invalidate();
+  }
+  function select(mode: Distance, point?: Point) {
+    explore();
+    setCursor();
+    tracking = point === hero;
+    camera.select(
+      mode,
+      point === hero ? projected(hero) : (point ?? (mode === "focus" ? projected(hero) : undefined)),
+    );
+    if (paused || motion.matches) camera.finish();
+    report();
+    invalidate();
+  }
+  function resetKeys() {
+    explore();
+    setCursor();
+    keys.clear();
+    drag = undefined;
+  }
+  function pause(value: boolean) {
+    paused = value;
+    resetKeys();
+    if (value) camera.finish();
+    clock.pause(value);
+    report();
+  }
+  function teleportHero(target: Point, opts?: { cameraMode?: Distance; suppressBanner?: boolean }) {
+    const safe = snapToWalkable(world, target);
+    hero.x = safe.x;
+    hero.y = safe.y;
+    hero.path = [];
+    hero.walking = false;
+    tracking = true;
+    camera.select(opts?.cameraMode ?? "stroll", projected(hero));
+    camera.finish();
+    const banner = districtTracker.teleport(
+      east(hero),
+      south(hero),
+      performance.now() / 1000,
+      opts?.suppressBanner ?? false,
+    );
+    syncTelemetry(true);
+    if (banner && (banner.previousAct !== null || banner.firstVisit)) {
+      guide?.onDistrictBanner?.(banner);
+    }
+    report();
+    invalidate();
+  }
+  function startFerry(fromId: WaypointId | null, toId: WaypointId) {
+    hero.path = [];
+    hero.walking = false;
+    const pose = ferry.start(fromId, toId, {
+      reducedMotion: motion.matches,
+      onArrive(dest) {
+        guide?.onFerryPose?.(null);
+        teleportHero(dest.landing, { cameraMode: "stroll" });
+      },
+    });
+    guide?.onFerryPose?.(pose);
+    if (pose) {
+      camera.select("stroll", pose.cameraTarget);
+      camera.finish();
+      clock.wake();
+    }
+  }
+  function skipFerry() {
+    if (!ferry.active) return;
+    ferry.skip();
+  }
+  function keydown(e: KeyboardEvent) {
+    if (guide?.isArcadeActive?.()) return;
+    if (
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey ||
+      e.isComposing ||
+      e.defaultPrevented ||
+      document.querySelector('[aria-modal="true"][role="dialog"]')
+    )
+      return;
+    if (
+      e.target instanceof HTMLElement &&
+      e.target.closest('input,textarea,select,[contenteditable="true"]') &&
+      !(e.code === "KeyP" && e.target.matches("input[type=range],input[type=checkbox],select"))
+    )
+      return;
+    if (ferry.active && e.code === "Space") {
+      e.preventDefault();
+      skipFerry();
+      return;
+    }
+    if (e.code === "KeyP") {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (guide) guide.toggle();
+        else pause(!paused);
+      }
+      return;
+    }
+    if (e.key === "1") {
+      e.preventDefault();
+      guide?.roam();
+      select("overview");
+      return;
+    }
+    if (e.code === "KeyM" && !e.repeat) {
+      e.preventDefault();
+      guide?.toggleWorldMap?.();
+      return;
+    }
+    if (e.key === "2") {
+      e.preventDefault();
+      guide?.roam();
+      select("stroll");
+      return;
+    }
+    if (e.key === "3") {
+      e.preventDefault();
+      guide?.roam();
+      select("focus", hero);
+      return;
+    }
+    if (e.code === "KeyE" && !e.repeat && lastTelemetry.nearPierId) {
+      e.preventDefault();
+      guide?.interactPier?.();
+      return;
+    }
+    if (movement.has(e.code) || (e.code === "Space" && !(e.target instanceof HTMLButtonElement))) {
+      e.preventDefault();
+      if (ferry.active) return;
+      if (movement.has(e.code)) guide?.roam();
+      if (paused) return;
+      if (movement.has(e.code)) tracking = true;
+      keys.add(e.code);
+      setCursor();
+      clock.wake();
+    }
+  }
+  const local = (e: MouseEvent): Point => {
+    const r = host.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  };
+  function walkTo(target: Point) {
+    const path = route(world, hero, target, spare);
+    if (!path.length) return false;
+    spare = hero.path;
+    hero.path = path;
+    tracking = true;
+    clock.wake();
+    return true;
+  }
+  function down(e: PointerEvent) {
+    e.preventDefault();
+    const p = local(e);
+    host.focus({ preventScroll: true });
+    if (split || ferry.active || guide?.isArcadeActive?.()) return;
+    if (e.button === 0 && !keys.has("Space") && guide) {
+      const proj = camera.project(p);
+      const pav = pickGuildPavilionAt(proj);
+      if (pav && guide.onPickPavilion) {
+        explore();
+        guide.onPickPavilion(pav.id);
+        return;
+      }
+      const sluice = pickArcadeSluiceAt(proj);
+      if (sluice && guide.onPickArcadeSluice) {
+        explore();
+        guide.onPickArcadeSluice(sluice.levelId);
+        return;
+      }
+      const pier = pickFerryPierAt(proj);
+      if (pier && guide.onPickPier) {
+        explore();
+        guide.onPickPier(pier.id);
+        return;
+      }
+      const post = pickSignpostAt(proj);
+      if (post && guide.onPickSignpost) {
+        explore();
+        guide.onPickSignpost(post.id);
+        return;
+      }
+      const target = inspect(proj, sceneTime, currentStudy, state.residents);
+      explore();
+      guide.probe(target, true);
+      if (target) {
+        const landing = parkLandings[target.chapter];
+        if (landing && !paused && !currentStudy) {
+          const distM = Math.hypot(east(hero) - east(landing), south(hero) - south(landing));
+          if (distM > 0.8 && distM < 28) {
+            walkTo(landing);
+            tracking = false;
+          }
+        }
+        return;
+      }
+    }
+    if (e.button === 1 || e.button === 2 || keys.has("Space")) {
+      explore();
+      setCursor();
+      drag = { point: p, id: e.pointerId };
+      tracking = false;
+      host.setPointerCapture(e.pointerId);
+    } else if (e.button === 0) {
+      guide?.roam();
+      if (paused) return;
+      setCursor(e.pointerType === "mouse" ? p : undefined);
+      walkTo(state.hover ?? pickFloor(world, camera.project(p)));
+    }
+    clock.wake();
+  }
+  function pointer(e: PointerEvent) {
+    const p = local(e);
+    if (split || guide?.isArcadeActive?.()) return;
+    if (!drag && !keys.size) explore(p);
+    if (drag) {
+      camera.pan(p.x - drag.point.x, p.y - drag.point.y);
+      drag.point = p;
+    } else if (paused || keys.size || !setCursor(p)) return;
+    invalidate();
+  }
+  function release(e: PointerEvent) {
+    if (drag?.id === e.pointerId) drag = undefined;
+  }
+  function wheel(e: WheelEvent) {
+    e.preventDefault();
+    const p = local(e);
+    if (split || guide?.isArcadeActive?.()) return;
+    explore();
+    tracking = false;
+    camera.wheel(p, e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? camera.h : 1));
+    if (paused || motion.matches) camera.finish();
+    setCursor(p);
+    report();
+    invalidate();
+  }
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    window.clearTimeout(timer);
+    lifetime.abort();
+    glLifetime.abort();
+    observer.disconnect();
+    clock.dispose();
+    gl?.dispose();
+    cpu?.dispose();
+    host.replaceChildren();
+    delete host.dataset.tier;
+  }
+  const observer = new ResizeObserver(resize);
+  try {
+    camera.resize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight));
+    if (tier !== "L3") {
+      const canvas = document.createElement("canvas");
+      let context: WebGL2RenderingContext | null = null;
+      try {
+        context = canvas.getContext("webgl2", { antialias: false, alpha: false });
+      } catch {
+        // WebGL-disabled browsers can throw instead of returning a null context.
+      }
+      if (context) {
+        gl = webgl(source, canvas, context, {
+          ...(guide?.resolveStageScript ? { resolveStageScript: guide.resolveStageScript } : {}),
+          onAtlasReady: invalidate,
+        });
+        canvas.addEventListener("webglcontextlost", contextLost, { signal: glLifetime.signal });
+        canvas.addEventListener("webglcontextrestored", restored, { signal: glLifetime.signal });
+      }
+    }
+    if (gl) present(gl);
+    else fallback(true);
+    window.addEventListener("keydown", keydown, { signal });
+    window.addEventListener(
+      "keyup",
+      (e) => {
+        if (keys.delete(e.code)) clock.wake();
+      },
+      { signal },
+    );
+    window.addEventListener("blur", resetKeys, { signal });
+    window.addEventListener("resize", resize, { signal });
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) resetKeys();
+        clock.hide(document.hidden);
+        if (!document.hidden && paused) draw();
+      },
+      { signal },
+    );
+    host.addEventListener("pointerdown", down, { signal });
+    host.addEventListener("pointermove", pointer, { signal });
+    host.addEventListener("pointerup", release, { signal });
+    host.addEventListener("lostpointercapture", release, { signal });
+    host.addEventListener(
+      "pointerleave",
+      () => {
+        explore();
+        if (setCursor()) clock.wake();
+      },
+      { signal },
+    );
+    host.addEventListener("contextmenu", (e) => e.preventDefault(), { signal });
+    host.addEventListener("wheel", wheel, { passive: false, signal });
+    observer.observe(host);
+    motion.addEventListener(
+      "change",
+      () => {
+        if (motion.matches) camera.finish();
+        clock.reduce(motion.matches);
+      },
+      { signal },
+    );
+    clock.hide(document.hidden);
+    clock.reduce(motion.matches);
+    syncTelemetry(true);
+    report();
+  } catch (error) {
+    dispose();
+    throw error;
+  }
+  return {
+    signal,
+    world,
+    getTelemetry: () => lastTelemetry,
+    getView: () => camera.view,
+    bookmark() {
+      const { mode, target } = camera;
+      const { x, y } = camera.logicalTarget();
+      const { z } = target;
+      const previousWidth = camera.w,
+        follow = tracking;
+      return () => {
+        explore();
+        setCursor();
+        tracking = follow;
+        camera.aimTo({ x, y, z: (z * camera.w) / previousWidth });
+        camera.mode = mode;
+        if (paused || motion.matches) camera.finish();
+        report();
+        invalidate();
+      };
+    },
+    setSafeInsets(insets: SafeInsets) {
+      if (!camera.setSafeInsets(insets)) return;
+      if (paused || motion.matches) camera.finish();
+      invalidate();
+    },
+    select,
+    walkTo,
+    teleportHero,
+    startFerry,
+    skipFerry,
+    invalidate,
+    pause,
+    dispose,
+    setCrystalActive(index: number, value: boolean) {
+      if (!Number.isInteger(index) || index < 0 || index >= 16) throw RangeError("晶格编号超出范围");
+      state.crystals[index] = Number(value);
+      invalidate();
+    },
+    locate: () => select("stroll", hero),
+    setArcadeState(next: ArcadeState | null) {
+      if (next === arcadeState) return;
+      arcadeState = next;
+      invalidate();
+    },
+    setNight(value: boolean) {
+      if (value === night) return;
+      night = value;
+      invalidate();
+    },
+    evict: () => fallback(true),
+  };
+}
+export type TownStage = ReturnType<typeof mountStage>;

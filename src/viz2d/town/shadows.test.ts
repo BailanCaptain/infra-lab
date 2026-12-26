@@ -1,0 +1,361 @@
+import * as T from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { expect, it, vi } from "vitest";
+import { community } from "../../sim/town/community";
+import { cos, point, sin } from "../../sim/town/world";
+import type { palette } from "./atlas";
+import { Camera } from "./camera";
+import { lanternGrid } from "./lanterns";
+import { uniforms } from "./lighting";
+import { machines } from "./machines";
+import { Kit, shadowFloor, sunOffset } from "./scene";
+import { terrain } from "./terrain";
+import { TEXELS_PER_METRE } from "./texels";
+import { sunWindow } from "./webgl";
+
+it("木块只提交唯一顶点，索引展开后仍逐位保留原有棱边、法线与贴图", () => {
+  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  const original = new RoundedBoxGeometry(1, 1, 1, 1, 0.047);
+  try {
+    expect(kit.blocks.getAttribute("position").count).toBeLessThan(100);
+    const expanded = kit.blocks.toNonIndexed();
+    for (const attr of ["position", "normal", "uv"])
+      expect(expanded.getAttribute(attr).array).toEqual(original.getAttribute(attr).array);
+    expanded.dispose();
+  } finally {
+    original.dispose();
+    kit.dispose();
+  }
+});
+
+it("跨院同材质零件只画一批，视口往返后颜色、关节和阴影仍对应各自院落", () => {
+  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  const wood = new T.MeshLambertMaterial();
+  // The 16.65 m focus window here must clear the middle district's ±14 m edges.
+  const anchors = [-24, 0, 24];
+  const tones = [0xd05c3a, 0x70a77e, 0x5b79b0];
+  let lift = 0;
+  for (const [i, id] of (["west", "middle", "east"] as const).entries())
+    kit.zone(id, () => {
+      const root = kit.pivot(anchors[i]!, 0, 0);
+      kit.motion.push(() => {
+        root.position.y = lift + i;
+      });
+      kit.box(wood, tones[i]!, 0, 0, 0, 1, 1, 1, 0, 0, 0, root);
+      kit.box(wood, tones[i]!, anchors[i]!, 0, 2, 1, 1, 1);
+    });
+  kit.finish();
+  const camera = new Camera();
+  camera.resize(2560, 1384);
+  const state = community();
+  const draws = kit.solid.children.filter((o): o is T.InstancedMesh => o instanceof T.InstancedMesh);
+  const released = vi.fn();
+  for (const mesh of draws) mesh.addEventListener("dispose", released);
+  try {
+    expect(draws).toHaveLength(1);
+    const mesh = draws[0]!;
+    expect(mesh.castShadow && mesh.receiveShadow).toBe(true);
+    const matrix = new T.Matrix4(),
+      color = new T.Color();
+    function show(i?: number) {
+      camera.select(
+        i === undefined ? "neighborhood" : "focus",
+        i === undefined ? point(0, 0) : point(anchors[i]!, 0),
+      );
+      camera.finish();
+      kit.update({
+        state,
+        view: camera.view,
+        night: false,
+        lightweight: false,
+        focus: i !== undefined,
+        reduced: false,
+        hovered: null,
+      });
+      const shown = i === undefined ? [0, 1, 2] : [i];
+      expect(mesh.visible).toBe(true);
+      expect(mesh.count).toBe(shown.length * 2);
+      expect(mesh.userData.ranges).toEqual(
+        ["west", "middle", "east"].map((zone, k) => ({
+          zone,
+          first: shown.includes(k) ? 2 * shown.indexOf(k) : -1,
+          count: 2,
+        })),
+      );
+      for (const [j, k] of shown.entries())
+        for (const offset of [0, 1]) {
+          mesh.getMatrixAt(j * 2 + offset, matrix);
+          mesh.getColorAt(j * 2 + offset, color);
+          expect(color.getHex()).toBe(tones[k]);
+          expect(matrix.elements.slice(12, 15)).toEqual([anchors[k], offset ? 0 : k + lift, offset ? 2 : 0]);
+        }
+    }
+    show();
+    show(2);
+    show(0);
+    show(1);
+    const version = mesh.instanceColor!.version;
+    lift = 0.25;
+    show(1);
+    expect(mesh.instanceColor!.version).toBe(version);
+    camera.select("focus", point(52, 0));
+    camera.finish();
+    kit.update({
+      state,
+      view: camera.view,
+      night: false,
+      lightweight: false,
+      focus: true,
+      reduced: false,
+      hovered: null,
+    });
+    expect(mesh.visible).toBe(false);
+    expect(mesh.count).toEqual(0);
+    show();
+  } finally {
+    kit.dispose();
+  }
+  expect(released).toHaveBeenCalledTimes(1);
+});
+
+it("三档镜头平移时，溪床与树梢八个边角留在滤波范围内，光照坐标只移动整数纹素", () => {
+  const sun = new T.DirectionalLight();
+  sun.position.copy(sunOffset);
+  sun.updateMatrixWorld();
+  sun.shadow.mapSize.setScalar(2048);
+  sun.shadow.camera.far = 78;
+  const top = 9.5;
+  const fitShadow = sunWindow(sun, top);
+  const p = new T.Vector3();
+  for (const w of [16.65, 25.8, 50]) {
+    const h = (w * 1384) / (2560 * sin);
+    let previous: T.Vector3 | undefined;
+    for (let i = 0; i < 64; i++) {
+      const x = -2 + i * 0.054,
+        z = -1.6 + i * 0.037;
+      fitShadow(x, z, w, h);
+      sun.shadow.updateMatrices(sun);
+      const c = sun.shadow.camera;
+      const texel = Math.max(c.right - c.left, c.top - c.bottom) / 2048;
+      // Include the PCF kernel's extra bilinear sample at the edge. The
+      // footprint should stay near two painted cells even as the map widens.
+      const footprint = (sun.shadow.radius + 1) * texel * TEXELS_PER_METRE;
+      expect(footprint).toBeGreaterThan(1.5);
+      expect(footprint).toBeLessThan(2.25);
+      for (const a of [-w / 2, w / 2])
+        for (const b of [-h / 2, h / 2])
+          for (const y of [shadowFloor, top]) {
+            p.set(x + a, y, z + b + (y * cos) / sin).applyMatrix4(sun.shadow.matrix);
+            if (Math.min(p.x, p.y, p.z, 1 - p.x, 1 - p.y, 1 - p.z) * 2048 < 4)
+              throw Error(`Shadow clipped at ${w}m, ${x}, ${y}, ${z}`);
+          }
+      p.set(0.1, 1.7, -0.23).applyMatrix4(sun.shadow.matrix).multiplyScalar(2048);
+      if (previous)
+        for (const d of [p.x - previous.x, p.y - previous.y]) expect(d).toBeCloseTo(Math.round(d), 9);
+      previous = p.clone();
+    }
+  }
+});
+
+it("全园宽屏的南湾溪床和北林树梢在同一张阴影图内，四角不截断", () => {
+  const sun = new T.DirectionalLight();
+  sun.position.copy(sunOffset).multiplyScalar(2.7);
+  sun.updateMatrixWorld();
+  sun.shadow.mapSize.setScalar(2048);
+  sun.shadow.camera.far = 217;
+  const fitWindow = sunWindow(sun, 10);
+  const p = new T.Vector3();
+  for (const w of [190, 134, 122, 62, 25.8, 16.65]) {
+    const h = Math.min((w * 1384) / 2560, 76) / sin;
+    for (const i of [-1, 1])
+      for (const j of [-1, 1]) {
+        const x = i * Math.max(0, 62 - w / 2);
+        const z = j * Math.max(0, 48 - h / 2);
+        fitWindow(x, z, w, h);
+        sun.shadow.updateMatrices(sun);
+        for (const a of [-0.5, 0.5])
+          for (const b of [-0.5, 0.5])
+            for (const y of [shadowFloor, 10]) {
+              p.set(x + a * w, y, z + b * h + (y * cos) / sin).applyMatrix4(sun.shadow.matrix);
+              expect(Math.min(p.x, p.y, p.z, 1 - p.x, 1 - p.y, 1 - p.z) * 2048).toBeGreaterThan(4);
+            }
+      }
+  }
+});
+
+it("离屏树冠仍能投影进相邻院落，分区动画保持冻结，滤波采样不依赖屏幕位置", () => {
+  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  const mat = new T.MeshLambertMaterial();
+  const motion = vi.fn();
+  kit.zone("west", () => {
+    kit.add(kit.plane, mat, 0xffffff, -13.1, 8, 0, 1, 2, 1);
+    kit.motion.push(motion);
+  });
+  kit.finish();
+  try {
+    const camera = new Camera();
+    camera.resize(2560, 1384);
+    camera.select("focus");
+    camera.finish();
+    const frame = {
+      view: camera.view,
+      state: community(),
+      night: false,
+      lightweight: false,
+      focus: true,
+      reduced: false,
+      hovered: null,
+    };
+    kit.update(frame);
+    expect(kit.shadowTop).toBe(9);
+    const crown = kit.solid.children.find((o) => o instanceof T.InstancedMesh && o.geometry === kit.plane);
+    expect(crown?.visible).toBe(true);
+    camera.pan(-1400, 0);
+    kit.update({ ...frame, view: camera.view });
+    expect(crown?.visible).toBe(false);
+    expect(motion).not.toHaveBeenCalled();
+    const shader = {
+      vertexShader: "#include <project_vertex>",
+      fragmentShader: "#include <shadowmap_pars_fragment>",
+      uniforms: {},
+    };
+    mat.onBeforeCompile(shader as T.WebGLProgramParametersWithUniforms, {} as T.WebGLRenderer);
+    expect(shader.fragmentShader).toContain("getShadow");
+    expect(shader.fragmentShader).not.toContain("gl_FragCoord");
+    expect(shader.fragmentShader).toContain("texelFetch");
+    expect(shader.vertexShader).toContain("townOrigin");
+  } finally {
+    kit.dispose();
+  }
+});
+
+it("先绘制遮挡物再绘制草坪和河床，同深度的地表仍让位于前景", () => {
+  const art = { get: vi.fn(), dispose: vi.fn() } as unknown as ReturnType<typeof palette>;
+  const kit = new Kit(art, uniforms());
+  const ground = kit.material("meadow");
+  const river = kit.material("pebble");
+  const deck = kit.material("cedar");
+  for (const mat of [ground, river, deck]) kit.box(mat, 0xffffff, 0, 0, 0, 1, 1, 1);
+  kit.finish();
+  try {
+    const order = (mat: T.Material) =>
+      kit.solid.children.find((obj) => obj instanceof T.Mesh && obj.material === mat)!.renderOrder;
+    expect(order(deck)).toBeLessThan(order(ground));
+    expect(order(ground)).toBeLessThan(order(river));
+    expect(ground.depthFunc).toBe(T.LessDepth);
+    expect(deck.depthFunc).toBe(T.LessEqualDepth);
+  } finally {
+    kit.dispose();
+  }
+});
+
+it("岸墙转角与晶格插座的水平青石顶面不争抢相同深度", () => {
+  const art = { get: vi.fn(), dispose: vi.fn() } as unknown as ReturnType<typeof palette>;
+  const kit = new Kit(art, uniforms());
+  const box = vi.spyOn(kit, "box");
+  terrain(kit);
+  machines(kit);
+  kit.finish();
+  try {
+    const courses = box.mock.calls.flatMap(([paint, , x, y, z, w, h, d, rx, ry, rz, parent]) =>
+      paint === "slate" && !rx && !ry && !rz && !parent ? [{ x, z, w, d, top: y + h / 2 }] : [],
+    );
+    expect(courses.length).toBeGreaterThan(100);
+    for (const [i, a] of courses.entries()) {
+      for (let j = 0; j < i; j++) {
+        const b = courses[j]!;
+        if (Math.abs(a.top - b.top) > 1e-5) continue;
+        const dx = (a.w + b.w) / 2 - Math.abs(a.x - b.x);
+        const dz = (a.d + b.d) / 2 - Math.abs(a.z - b.z);
+        if (Math.min(dx, dz) > 1e-5) throw Error(`重叠青石 (${a.x},${a.z}) / (${b.x},${b.z})`);
+      }
+    }
+  } finally {
+    box.mockRestore();
+    kit.dispose();
+  }
+});
+
+it("广域静态花丛共用深度材质，鸟瞰不切碎批次，驻足仍裁剪远处实例", () => {
+  const kit = new Kit({ dispose: vi.fn() } as unknown as ReturnType<typeof palette>, uniforms());
+  const map = new T.Texture();
+  const mat = new T.MeshLambertMaterial({ map, alphaTest: 0.27 });
+  const camera = new Camera();
+  camera.resize(2560, 1384);
+  const state = community();
+  for (let x = -56; x <= 56; x += 2)
+    for (let z = -42; z <= 42; z += 2) kit.add(kit.plane, mat, 0xffffff, x, 0.29, z, 0.5, 0.54, 1);
+  kit.finish();
+  const batches = kit.solid.children.filter((o): o is T.InstancedMesh => o instanceof T.InstancedMesh);
+  const visible = () => batches.reduce((sum, m) => sum + (m.visible ? m.count : 0), 0);
+  const depth = batches[0]!.customDepthMaterial!;
+  const dispose = vi.spyOn(depth, "dispose");
+  try {
+    expect(new Set(batches.map((m) => m.customDepthMaterial)).size).toBe(1);
+    expect(batches.length).toBeLessThan(90);
+    let neighborhoodVisible = 0;
+    for (const mode of ["neighborhood", "focus"] as const) {
+      camera.select(mode);
+      camera.finish();
+      kit.update({
+        state,
+        view: camera.view,
+        night: false,
+        lightweight: false,
+        focus: mode === "focus",
+        reduced: false,
+        hovered: null,
+      });
+      if (mode === "neighborhood") {
+        neighborhoodVisible = visible();
+        expect(neighborhoodVisible).toBeGreaterThan(0);
+        expect(neighborhoodVisible).toBeLessThan(57 * 43);
+      } else {
+        expect(visible()).toBeGreaterThan(0);
+        expect(visible()).toBeLessThan(neighborhoodVisible);
+      }
+    }
+  } finally {
+    kit.dispose();
+    map.dispose();
+  }
+  expect(dispose).toHaveBeenCalledTimes(1);
+});
+
+it("九处以上远距灯火同时着色，熄灭一塔只撤掉它在各地块的受光", () => {
+  const lamps = Array.from({ length: 12 }, (_, i) => {
+    const l = new T.PointLight(0xff9441, 0, 2.9, 1.33);
+    l.position.set(i * 10 - 55, 2, i % 2 ? -32 : 32);
+    return l;
+  });
+  const last = lamps[11]!;
+  last.userData.switched = true;
+  const grid = lanternGrid(lamps);
+  const pixels = grid.map.image.data as Float32Array;
+  const coverage = () => {
+    const lit = new Map<number, number>();
+    for (let i = 0; i < pixels.length; i += 8) {
+      if (!pixels[i + 7]) continue;
+      const x = pixels[i]!;
+      lit.set(x, (lit.get(x) ?? 0) + 1);
+    }
+    return lit;
+  };
+  try {
+    const all = coverage();
+    expect(all.size).toBe(lamps.length);
+    expect(Math.min(...all.values())).toBeGreaterThan(4);
+    const version = grid.map.version;
+    last.visible = false;
+    grid.update();
+    expect(coverage()).toEqual(new Map([...all].filter(([x]) => x !== last.position.x)));
+    grid.update();
+    expect(grid.map.version).toBe(version + 1);
+    last.visible = true;
+    grid.update();
+    expect(coverage()).toEqual(all);
+    expect(grid.map.version).toBe(version + 2);
+  } finally {
+    grid.map.dispose();
+  }
+});

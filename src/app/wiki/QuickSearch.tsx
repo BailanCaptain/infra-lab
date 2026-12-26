@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { preloadSearchTier0, retrieve, retrieveProgressive } from "../../content/wiki/index";
 import type { Hit, RetrieveOptions } from "../../content/wiki/retrieve";
 import type { RegistryEntry } from "../../content/wiki/schema";
@@ -2023,6 +2023,9 @@ export function QuickSearchDialog({
             <kbd>↵</kbd> 发起问答 / 直达
           </span>
           <span>
+            <kbd>Shift ↵</kbd> 在工坊定位篇章
+          </span>
+          <span>
             <kbd>&gt;</kbd> 指令模式
           </span>
           <span>
@@ -2054,6 +2057,10 @@ export function WikiQuickSearch({
   initialOpenRequest?: QuickSearchOpenRequest | null | undefined;
 }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const pathRef = useRef(pathname);
+  pathRef.current = pathname;
+  const inWorkshop = useRef(false);
   const assistant = useOptionalWikiAssistant();
   const assistantRef = useRef(assistant);
   assistantRef.current = assistant;
@@ -2080,6 +2087,18 @@ export function WikiQuickSearch({
       getPages: () => pagesRef.current,
       onNavigate: (target) => {
         afterNavRef.current?.();
+        const here = pathRef.current;
+        const local = here === "/journey" || (import.meta.env.DEV && here === "/dev/water-town");
+        const locate = local || inWorkshop.current;
+        inWorkshop.current = false;
+        if (locate) {
+          const id = target.replace(/^\/wiki\//, "").split(/[?#]/, 1)[0];
+          const page = id && pagesRef.current.find((p) => p.id === id || p.legacyIds?.includes(id));
+          if (page) {
+            navigate({ pathname: local ? here : "/journey", search: `?node=${encodeURIComponent(page.id)}` });
+            return;
+          }
+        }
         navigate(target.startsWith("/") ? target : `/wiki/${target}`);
       },
       onAskAssistant: (prompt) => {
@@ -2245,7 +2264,10 @@ export function WikiQuickSearch({
             onQueryChange={(q) => void controller.setQuery(q)}
             onScopeChange={(scope) => controller.setScope(scope)}
             onSelectIndex={(idx) => controller.selectIndex(idx)}
-            onPickItem={(idx) => controller.pickItem(idx)}
+            onPickItem={(idx) => {
+              inWorkshop.current = false;
+              controller.pickItem(idx);
+            }}
             onPickIntent={(card) => {
               if (card.handoffLogText) {
                 workbenchHandoffStore.sendToTroubleshoot({
@@ -2269,6 +2291,7 @@ export function WikiQuickSearch({
             onClose={() => controller.closeSearch({ restoreFocus: true })}
             onInputKeyDown={(event) => {
               const native = event.nativeEvent;
+              inWorkshop.current = event.key === "Enter" && event.shiftKey && !native.isComposing;
               controller.handleKeyDown({
                 key: event.key,
                 isComposing: native.isComposing,

@@ -1,0 +1,291 @@
+import { ArrowUpRight, BookOpen, Compass, Footprints, Search, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Link } from "react-router";
+import {
+  buildGuildCatalogues,
+  filterGuildItems,
+  GUILD_SHELF_LABELS,
+  type GuildCatalogueItem,
+  type GuildShelfKind,
+  guildSlotForPage,
+} from "../../content/town/guildPavilions";
+import { getReaderState, subscribeReader } from "../../content/wiki";
+import type { GuildPavilionId } from "../../sim/town/pavilions";
+import { Citations } from "./Library";
+
+function GuildPavilionCrestSvg() {
+  return (
+    <svg viewBox="0 0 24 24" width="42" height="42" shapeRendering="crispEdges" aria-hidden="true">
+      {/* Golden brass finial */}
+      <rect x="11" y="1" width="2" height="2" fill="#e8be62" />
+      <rect x="10" y="3" width="4" height="1" fill="#c89544" />
+      {/* Cerulean-slate tiered hip roof with warm cedar ridge & eaves */}
+      <rect x="7" y="4" width="10" height="2" fill="#88acc6" />
+      <rect x="4" y="6" width="16" height="2" fill="#6e91ad" />
+      <rect x="2" y="8" width="20" height="2" fill="#577792" />
+      <rect x="2" y="10" width="20" height="1" fill="#d4b68c" />
+      {/* Timber columns & warm interior backdrop */}
+      <rect x="4" y="11" width="16" height="9" fill="#4a311e" />
+      <rect x="4" y="11" width="2" height="9" fill="#8b5e39" />
+      <rect x="18" y="11" width="2" height="9" fill="#8b5e39" />
+      {/* Colorful pixel book spines on library shelves */}
+      <rect x="7" y="12" width="2" height="3" fill="#d96a48" />
+      <rect x="9" y="12" width="2" height="3" fill="#5aa8a4" />
+      <rect x="11" y="12" width="2" height="3" fill="#e8be62" />
+      <rect x="13" y="12" width="2" height="3" fill="#7c96c2" />
+      <rect x="15" y="12" width="2" height="3" fill="#d88c66" />
+      <rect x="6" y="15" width="12" height="1" fill="#c8a274" />
+      {/* Open luminous parchment scroll & warm desk lamp on counter */}
+      <rect x="7" y="17" width="6" height="2" fill="#fff2d2" />
+      <rect x="14" y="16" width="2" height="2" fill="#ffdf86" />
+      <rect x="14" y="18" width="2" height="1" fill="#c89544" />
+      {/* Dressed bluestone plinth */}
+      <rect x="3" y="20" width="18" height="2" fill="#b8b09c" />
+      <rect x="2" y="22" width="20" height="1" fill="#8f8775" />
+    </svg>
+  );
+}
+
+export interface GuildPavilionDrawerProps {
+  open: boolean;
+  pavilionId: GuildPavilionId;
+  initialPageId?: string | null;
+  onSelectPavilion?: (id: GuildPavilionId) => void;
+  onLocateCourt?: (chapter: number, item: GuildCatalogueItem) => void;
+  onWalkToPavilion?: (pavilionId: GuildPavilionId, item?: GuildCatalogueItem) => void;
+  onClose: () => void;
+}
+
+export function GuildPavilionDrawer({
+  open,
+  pavilionId,
+  initialPageId,
+  onSelectPavilion,
+  onLocateCourt,
+  onWalkToPavilion,
+  onClose,
+}: GuildPavilionDrawerProps) {
+  const { pages } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
+  const catalogues = useMemo(() => buildGuildCatalogues(pages), [pages]);
+
+  const [activeId, setActiveId] = useState<GuildPavilionId>(pavilionId);
+  const [shelf, setShelf] = useState<GuildShelfKind | "all">("all");
+  const [query, setQuery] = useState("");
+  const [selectedPageId, setSelectedPageId] = useState<string | null>(initialPageId ?? null);
+
+  useEffect(() => {
+    setActiveId(pavilionId);
+  }, [pavilionId]);
+
+  useEffect(() => {
+    if (!initialPageId) return;
+    const slot = guildSlotForPage(initialPageId);
+    if (slot) {
+      setActiveId(slot.pavilionId);
+      setShelf(slot.shelf);
+      setSelectedPageId(slot.pageId);
+    }
+  }, [initialPageId]);
+
+  const current = useMemo(
+    () => catalogues.find((c) => c.pavilion.id === activeId) ?? catalogues[0],
+    [catalogues, activeId],
+  );
+
+  const visibleItems = useMemo(
+    () => (current ? filterGuildItems(current, shelf, query) : []),
+    [current, shelf, query],
+  );
+
+  const selectedItem = useMemo(() => {
+    if (!current) return null;
+    if (selectedPageId) {
+      const match = visibleItems.find((i) => i.pageId === selectedPageId);
+      if (match) return match;
+    }
+    return visibleItems[0] ?? null;
+  }, [current, visibleItems, selectedPageId]);
+
+  if (!open || !current) return null;
+
+  const totalAcrossPark = catalogues.reduce((sum, c) => sum + c.allItems.length, 0);
+  const switchDistrict = (nextId: GuildPavilionId) => {
+    setActiveId(nextId);
+    setSelectedPageId(null);
+    onSelectPavilion?.(nextId);
+  };
+
+  return (
+    <aside
+      className="town-pavilion-drawer"
+      aria-label={`${current.lore.title} · 分区行会藏书亭`}
+      data-pavilion={current.pavilion.id}
+    >
+      <header className="town-pavilion-header">
+        <div className="town-pavilion-crest" aria-hidden="true">
+          <GuildPavilionCrestSvg />
+        </div>
+        <div className="town-pavilion-heading">
+          <div className="town-pavilion-kicker">
+            <span>
+              第 {current.pavilion.act} 幕 · {current.lore.keeperTitle}
+            </span>
+            <span>· 全园 {totalAcrossPark} 篇</span>
+          </div>
+          <h2 className="town-pavilion-title">{current.lore.title}</h2>
+          <p className="town-pavilion-motto">{current.lore.motto}</p>
+        </div>
+        <button type="button" className="town-pavilion-close" onClick={onClose} aria-label="关闭藏书亭">
+          <X size={16} />
+        </button>
+      </header>
+
+      <div className="town-pavilion-districts" role="tablist" aria-label="八幕行会藏书亭切换">
+        {catalogues.map((cat) => (
+          <button
+            key={cat.pavilion.id}
+            type="button"
+            role="tab"
+            className="town-pavilion-pill"
+            aria-selected={cat.pavilion.id === current.pavilion.id}
+            onClick={() => switchDistrict(cat.pavilion.id)}
+          >
+            {cat.pavilion.act}.{cat.lore.districtName} ({cat.allItems.length})
+          </button>
+        ))}
+      </div>
+
+      <div className="town-pavilion-controls">
+        <label className="town-pavilion-search">
+          <Search size={15} />
+          <input
+            type="search"
+            placeholder={`在${current.lore.title}搜索篇名、章号或参数…`}
+            aria-label="搜索藏书亭词条"
+            value={query}
+            onChange={(e) => setQuery(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                if (query) setQuery("");
+                else onClose();
+              }
+            }}
+          />
+        </label>
+
+        <div className="town-pavilion-shelves">
+          <button
+            type="button"
+            className="town-pavilion-shelf-tab"
+            aria-pressed={shelf === "all"}
+            onClick={() => setShelf("all")}
+          >
+            全部 <b>{current.allItems.length}</b>
+          </button>
+          <button
+            type="button"
+            className="town-pavilion-shelf-tab"
+            aria-pressed={shelf === "main"}
+            onClick={() => setShelf("main")}
+          >
+            主线 <b>{current.mainCourts.length}</b>
+          </button>
+          <button
+            type="button"
+            className="town-pavilion-shelf-tab"
+            aria-pressed={shelf === "topic"}
+            onClick={() => setShelf("topic")}
+          >
+            书架 <b>{current.topicShelf.length}</b>
+          </button>
+          <button
+            type="button"
+            className="town-pavilion-shelf-tab"
+            aria-pressed={shelf === "valve"}
+            onClick={() => setShelf("valve")}
+          >
+            参数阀 <b>{current.valveBench.length}</b>
+          </button>
+        </div>
+      </div>
+
+      <div className="town-pavilion-body">
+        <div className="town-pavilion-list" role="listbox" aria-label="藏书目录">
+          {visibleItems.length === 0 ? (
+            <p className="town-pavilion-empty">本架未匹配到「{query}」，可切换上方其余七幕分亭检索。</p>
+          ) : (
+            visibleItems.map((item) => {
+              const active = selectedItem?.pageId === item.pageId;
+              return (
+                <button
+                  key={item.pageId}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  data-shelf={item.shelf}
+                  className="town-pavilion-item"
+                  onClick={() => setSelectedPageId(item.pageId)}
+                >
+                  <span className="town-pavilion-badge" data-shelf={item.shelf}>
+                    {item.shelf === "main" ? (
+                      <Compass size={12} />
+                    ) : item.shelf === "valve" ? (
+                      <SlidersHorizontal size={12} />
+                    ) : (
+                      <BookOpen size={12} />
+                    )}
+                    #{item.chapter} {item.isBenchmarkDossier ? "实测档案" : GUILD_SHELF_LABELS[item.shelf]}
+                  </span>
+                  <strong className="town-pavilion-item-title">{item.title}</strong>
+                </button>
+              );
+            })
+          )}
+        </div>
+
+        {selectedItem && (
+          <section className="town-pavilion-detail" data-page={selectedItem.pageId}>
+            <div className="town-pavilion-detail-meta">
+              <span>
+                #{selectedItem.chapter} {selectedItem.chapterName}
+              </span>
+              <span>· {GUILD_SHELF_LABELS[selectedItem.shelf]}</span>
+            </div>
+            <h3>{selectedItem.title}</h3>
+            <p className="town-pavilion-summary">{selectedItem.page.summary}</p>
+            <div className="town-pavilion-actions">
+              <Link className="town-pavilion-cta" to={`/wiki/${selectedItem.pageId}`}>
+                阅读正文
+                <ArrowUpRight size={14} />
+              </Link>
+              {onLocateCourt && (
+                <button
+                  type="button"
+                  className="town-pavilion-btn"
+                  onClick={() => onLocateCourt(selectedItem.chapter, selectedItem)}
+                >
+                  <Compass size={14} />
+                  定位 #{selectedItem.chapter} 院
+                </button>
+              )}
+              {onWalkToPavilion && (
+                <button
+                  type="button"
+                  className="town-pavilion-btn"
+                  onClick={() => onWalkToPavilion(current.pavilion.id, selectedItem)}
+                >
+                  <Footprints size={14} />
+                  步行至本亭
+                </button>
+              )}
+            </div>
+            <div className="town-pavilion-citations">
+              <Citations key={selectedItem.pageId} id={selectedItem.pageId} mini />
+            </div>
+          </section>
+        )}
+      </div>
+    </aside>
+  );
+}

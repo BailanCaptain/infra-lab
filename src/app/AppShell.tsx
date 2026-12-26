@@ -467,6 +467,7 @@ export function AppShell() {
   const isHome = isHomePathname(pathname);
   const reader =
     isHome ||
+    (import.meta.env.DEV && pathname === "/dev/water-town") ||
     pathname.startsWith("/wiki") ||
     pathname.startsWith("/journey") ||
     pathname.startsWith("/tools") ||

@@ -8,12 +8,23 @@
 |---|---|---|
 | `/` · `/#/home` | `src/app/pages/IntroPage.tsx` | 3D 算力城市开场页，直达知识库、推理工作台与 3D 探索（`/#/archive/home` 保留历史兼容） |
 | `/#/wiki` · `/#/wiki/:id` | `src/app/pages/WikiPage.tsx` | 12 主题目录 `206` 篇正式知识页、`Spine-40` 八幕 40 篇零逆序顺读主干、1,031 条因果关系图谱、页内 2D/3D 交互场景、页边注与 `WikiPanel` 证据/问答侧栏 |
-| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `experiences/pixel-journey/` | 双层等距像素工坊。操控技师沿楼梯漫步，鼠标点击工位、章节或专题后在原场景播放。主线八幕联动 40 篇顺读文章，原屏提供并排对比。楼下四台设备按需加载调参实验，独立保留主线进度 |
+| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `src/app/town/WaterTown.tsx` | 溪谷推理工坊。八幕 40 章对应 31 步露天推演，含并排实验、四门专题和五个跨院挑战。全部 206 篇知识页均有实体位置 |
 | `/#/tools` | `src/app/pages/ToolsPage.tsx` → `StandaloneDiagnosticShell.tsx` / `Studio.tsx` | **F006 推理工作台（Inference Studio）**：以选定模型、权重、软硬件与负载为中心，聚合「部署拓扑 · 模型结构 · 性能分析 · 配置检查」四视图（独立诊断深链 `?tab=doctor\|troubleshoot\|knobs\|wargame` 先行挂载轻量 `StandaloneDiagnosticShell`，按需原地升级完整工作台） |
 | `/#/model` | `src/app/pages/ExperiencePage.tsx` / `Studio(modelOnly)` | 3D 模型内部计算舞台（`Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash`）与结构目录入口 |
 | `/#/hardware` | `src/app/pages/ExperiencePage.tsx` | 5 级物理硬件钻取探索（数据中心 → 机柜 → 服务器 → 模组/主板 → 昇腾 NPU / AI Core） |
 
 顶部导航（`src/app/SiteNav.tsx`）统一提供「首页 · 知识库 · 工坊 · 模型 · 硬件 · 工作台」六入口，支持日间瓷白（Porcelain）与夜间玄武岩（Basalt）双主题切换。
+
+### 1.1 溪谷推理工坊
+
+正式入口 `/#/journey` 和仅开发可见的 `/#/dev/water-town` 挂载同一组件。用 `?chapter=18` 或 `?chapter=paged-attention` 定位主线，用 `?node=paged-attention` 打开实物读数和正文入口。另有 `?index`、`?act=5`、`?lesson=network`、`?game=4`。工坊内的站内搜索直接定位，其他页面可用 Shift + Enter 跳到同一位置。正文提供返回对应节点的链接。
+
+- `src/sim/town/` 定义地形、通行网格、教学样本和仿真回放。应用层 `simulation.worker.ts` 调用调度、PD 拉取和故障判定引擎。消息携带协议版本和单调递增的请求号，只接收对应当前参数的结果。共享前缀按物理页计费。
+- `src/viz2d/town/` 从同一份状态构建正交三维场景和 L3 俯视图。主视图、并排实验、下游追踪窗共用渲染租约、镜头规则和时钟。主题切换只改变光照、调色和界面。
+- `src/content/town/` 把 40 个主院、115 台铭牌、45 根参数阀和 6 座档案屏映射到知识页。主线按 `reading-paths.ts` 顺序，节点按正式 ID 寻址。移交参数由 `wiki/toolDeeplinks.ts` 的工作台解析器校验。
+- `src/app/town/` 管理导览、探针、回放和存档。原工坊只保存到访幕号。首次进入时读取 `infra-lab:visited-acts:v5`，与新档去重合并。新档 `infra-lab:water-town:v1` 分开保存主线章号及幕内时间、四门专题的参数与时间、已通关记录。无法访问本地存储时，当前会话仍可游览。
+- `/#/journey?act=1&film=1&play=1` 从第一幕播放原版动画。打开动画时 `Film.tsx` 才加载 `viz2d/town/cinema.ts`，从原工坊复用两组 `sky-cinema` 矢量绘制器、专题绘制器与对照图解。它们与三维装置共用幕内时钟和实验样本。切换主题和关闭画面时释放绘制回调及尺寸监听。生产构建不导入旧工坊入口，也不复制旧工坊的公共素材。
+- 原课程和对照模块继续供一致性测试直接读取。场内控件与侧栏共用仿真回执，事件跳转使用回执中的时刻。选取故障对象或核查原因时保留故障现场，调整显存水位才重跑物理过程。美术编译与验收见 [水镇实施记录](water-town-plan.md)。
 
 ## 2. 技术栈与严格单向依赖边界
 
@@ -33,7 +44,7 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 | `app` | `src/app/` | 页面路由、阅读器、交互场景引擎（`wiki/scene-engine/`、`wiki/scenes-2d/`）、推理工作台（`tools/studio/`）与模型结构视图（`model/`） |
 
 此外，仓库根目录下还有两个活跃运行时资产/体验目录：
-- `experiences/`：独立的 Three.js / WebGL 与 2.5D Canvas 交互体验模块（`pixel-journey/`、`hardware/`、`qwen-flow/`、`glm-flow/` 等），由 `JourneyPage.tsx`、`ExperiencePage.tsx` 与 `Studio` 的 `Board.tsx` 按需动态导入。
+- `experiences/` 包含独立的 Three.js 和 Canvas 体验，如 `hardware/`、`qwen-flow/` 和 `glm-flow/`。`ExperiencePage.tsx` 与 `Studio` 的 `Board.tsx` 负责按需加载。溪谷推理工坊（`/#/journey`）已完全收编在 `src/{sim,viz2d,content,app,design}/town/`（含内聚的 `src/viz2d/town/films/` 2D 矢量机制动画模块），不再依赖旧 `pixel-journey/` 目录。
 - `public/`：静态分发资产，包含 `.glb` 3D 模型、Draco 解码器、`.webp` 透明去底教学插画（`public/wiki-illustrations/`）与字体/体验静态资源。
 
 ## 3. F006 推理工作台（Inference Studio）架构

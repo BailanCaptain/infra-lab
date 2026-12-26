@@ -1,0 +1,1374 @@
+import { expect, type Page, test } from "@playwright/test";
+import {
+  HalfFloatType,
+  type InstancedMesh,
+  type Object3D,
+  type OrthographicCamera,
+  type WebGLRenderer,
+  type WebGLRenderTarget,
+} from "three";
+import { courts } from "../src/content/town/westBank";
+import { clearSegment, slide } from "../src/sim/town/navigation";
+import { plots } from "../src/sim/town/park";
+import { GUILD_PAVILIONS } from "../src/sim/town/pavilions";
+import { STORYBOOK_LANDMARKS } from "../src/sim/town/storybookWorld";
+import {
+  center,
+  cos,
+  crossings,
+  destinations,
+  east,
+  makeWorld,
+  meadowHeight,
+  parkViews,
+  point,
+  sin,
+  south,
+  supportHeight,
+  UNIT,
+  viewpoints,
+} from "../src/sim/town/world";
+import { aaTexel } from "../src/viz2d/town/atlas";
+import { Camera, type View } from "../src/viz2d/town/camera";
+import type { Frame } from "../src/viz2d/town/canvas2d";
+import { beatDistance, bootOffset, plantBeats, stationAt } from "../src/viz2d/town/poses";
+import { attachment, hammer, hangers, ramStroke } from "../src/viz2d/town/relief";
+import type { Kit } from "../src/viz2d/town/scene";
+import type { InstanceRange } from "../src/viz2d/town/sharedDraw";
+import { companions, TEXELS_PER_METRE } from "../src/viz2d/town/texels";
+
+test.skip(
+  process.env.PLAYWRIGHT_PREVIEW === "1",
+  "深度及帧缓冲探针使用开发服务器的源模块，正式路由由 pixel-journey 覆盖",
+);
+test.use({
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: 2,
+  channel: "chromium",
+  launchOptions: { args: ["--enable-gpu", "--enable-unsafe-swiftshader"] },
+});
+const town = "/#/dev/water-town";
+const glCanvas = '.town canvas[data-backend="webgl2"]';
+const cpuCanvas = '.town canvas[data-backend="canvas2d"]';
+// Three logs shader failures to the console even when the other passes
+// successfully draw a non-blank frame.
+const shaderErrors = new WeakMap<Page, string[]>();
+test.beforeEach(({ page }) => {
+  const errors: string[] = [];
+  shaderErrors.set(page, errors);
+  page.on("console", (message) => {
+    if (
+      /THREE\.WebGLProgram: Shader Error|VALIDATE_STATUS false|WebGL: INVALID_|shader is not compiled/i.test(
+        message.text(),
+      )
+    )
+      errors.push(message.text());
+  });
+});
+test.afterEach(({ page }) => {
+  expect(shaderErrors.get(page)).toEqual([]);
+});
+declare global {
+  interface Window {
+    townProbe: { kit: Kit; frame: Frame };
+    readDepth: (view: View & { focus: boolean }, night: boolean) => [Uint32Array, Uint32Array];
+    townDepth: {
+      kit: Kit;
+      frame: Frame;
+      renderer: WebGLRenderer;
+      cam: OrthographicCamera;
+      background: WebGLRenderTarget;
+      draw: (frame: Frame) => void;
+      scanning?: boolean;
+    };
+    townSlots: () => number;
+    townPending: () => { frames: number; timers: number; observers: number; signals: number };
+    townGL: WebGL2RenderingContext;
+    townLoss: WEBGL_lose_context;
+    townSamples: { mean: number; variance: number }[];
+    townFbos: number;
+    townStage: {
+      setCrystalActive: (i: number, on: boolean) => void;
+      select: (mode: "overview" | "stroll" | "focus", focus?: { x: number; y: number }) => void;
+    };
+  }
+}
+async function tier(page: Page, value: "L2" | "L3") {
+  await page.addInitScript((t) => sessionStorage.setItem("infra-lab-gpu-tier", t), value);
+}
+test("AA-Texel 放大与连续变焦时，只有接缝所在的一个物理像素混色", async ({ page }) => {
+  const rows = await page.evaluate(
+    ({ filter, density }) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 32;
+      canvas.height = 2;
+      const gl = canvas.getContext("webgl2", { antialias: false })!;
+      const program = gl.createProgram()!;
+      function attach(type: number, src: string) {
+        const shader = gl.createShader(type)!;
+        gl.shaderSource(shader, `#version 300 es\nprecision highp float;\n${src}`);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader)!);
+        gl.attachShader(program, shader);
+      }
+      attach(
+        gl.VERTEX_SHADER,
+        `void main(){
+      gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
+    }`,
+      );
+      // Put the edge exactly through pixel 16's centre. A half-texel error
+      // moves it by several pixels as the projected size changes.
+      attach(
+        gl.FRAGMENT_SHADER,
+        `#define texture2D texture
+      ${filter}
+      uniform sampler2D testMap;
+      uniform float scale;
+      out vec4 color;
+      void main(){color=tileAt(testMap,vec2(1.+(gl_FragCoord.x-16.5)/scale,.5));}`,
+      );
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program)!);
+      gl.useProgram(program);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        2,
+        1,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        new Uint8Array([0, 0, 0, 255, 255, 255, 255, 255]),
+      );
+      return [50, 31.6, 28.4, 25.8, 21.2, 16.65].map((metres) => {
+        gl.uniform1f(gl.getUniformLocation(program, "scale"), 2560 / metres / density);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const pixels = new Uint8Array(5 * 4);
+        gl.readPixels(14, 0, 5, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        return [...pixels.filter((_, i) => i % 4 === 0)];
+      });
+    },
+    { filter: aaTexel, density: TEXELS_PER_METRE },
+  );
+  for (const [a, b, edge, c, d] of rows) {
+    expect([a, b, c, d]).toEqual([0, 0, 255, 255]);
+    expect(Math.abs(edge! - 127.5)).toBeLessThan(1);
+  }
+});
+// Observe the actual DEV module, without shipping test hooks or replacing the pool.
+async function monitor(page: Page) {
+  await page.route("**/canvasSlotPool.ts*", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({
+      response: res,
+      body: `${await res.text()}\nwindow.townSlots=()=>activeSlots.size;\n`,
+    });
+  });
+  await page.addInitScript(() => {
+    const fromTown = () => new Error().stack?.includes("/town/");
+    const raf = new Set<number>(),
+      timers = new Set<number>(),
+      signals = new Set<AbortSignal>();
+    const w: Window = window;
+    const request = w.requestAnimationFrame.bind(w),
+      cancel = w.cancelAnimationFrame.bind(w);
+    const defer = w.setTimeout.bind(w),
+      clear = w.clearTimeout.bind(w),
+      repeat = w.setInterval.bind(w),
+      stop = w.clearInterval.bind(w);
+    w.requestAnimationFrame = (f) => {
+      if (!fromTown()) return request(f);
+      const id = request((t) => {
+        raf.delete(id);
+        f(t);
+      });
+      raf.add(id);
+      return id;
+    };
+    w.cancelAnimationFrame = (id) => {
+      raf.delete(id);
+      cancel(id);
+    };
+    w.setTimeout = (fn, ms, ...args) => {
+      if (!fromTown() || typeof fn !== "function") return defer(fn, ms, ...args);
+      const id = defer(() => {
+        timers.delete(id);
+        fn(...args);
+      }, ms);
+      timers.add(id);
+      return id;
+    };
+    w.clearTimeout = (id) => {
+      if (id !== undefined) timers.delete(id);
+      clear(id);
+    };
+    w.setInterval = (fn, ms, ...args) => {
+      const id = repeat(fn, ms, ...args);
+      if (fromTown()) timers.add(id);
+      return id;
+    };
+    w.clearInterval = (id) => {
+      if (id !== undefined) timers.delete(id);
+      stop(id);
+    };
+    const active = new Set<ResizeObserver>();
+    window.ResizeObserver = class extends ResizeObserver {
+      override observe(element: Element, options?: ResizeObserverOptions) {
+        if (element.matches(".town-world")) active.add(this);
+        super.observe(element, options);
+      }
+      override disconnect() {
+        active.delete(this);
+        super.disconnect();
+      }
+    };
+    const native = EventTarget.prototype.addEventListener;
+    EventTarget.prototype.addEventListener = function (type, listener, options) {
+      if (typeof options === "object" && options?.signal && fromTown()) {
+        const signal = options.signal;
+        if (!signals.has(signal)) {
+          signals.add(signal);
+          native.call(signal, "abort", () => signals.delete(signal), { once: true });
+        }
+      }
+      native.call(this, type, listener, options);
+    };
+    window.townPending = () => ({
+      frames: raf.size,
+      timers: timers.size,
+      observers: active.size,
+      signals: signals.size,
+    });
+  });
+}
+async function pending(page: Page) {
+  return page.evaluate(() => {
+    const { frames, timers } = window.townPending();
+    return frames + timers;
+  });
+}
+async function hidden(page: Page, value: boolean) {
+  return page.evaluate((v) => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: v });
+    document.dispatchEvent(new Event("visibilitychange"));
+    return window.townPending();
+  }, value);
+}
+
+// The CI browser has SwiftShader. Select only the capability tier for the two high-DPI
+// cases. The real recommendedDpr, fuse, renderer, render targets and compositor still run.
+for (const [level, dpr] of [
+  ["L0", 2],
+  ["L1", 1.5],
+] as const) {
+  test(`${level} 按物理像素合成，镜头按 CSS 像素定宽`, async ({ page }) => {
+    await page.route("**/gpuFuse.ts*", async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, body: `${await res.text()}\nprobeGpuTier=()=>"${level}";\n` });
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(town);
+    const canvas = page.locator(glCanvas);
+    await expect(canvas).toHaveAttribute("width", String(1440 * dpr), { timeout: 30_000 });
+    await expect(canvas).toHaveAttribute("height", String(856 * dpr));
+    await expect(page.locator(".town-world")).toHaveAttribute("data-tier", level);
+    expect(await canvas.boundingBox()).toEqual({ x: 0, y: 44, width: 1440, height: 856 });
+    await page.keyboard.press("1");
+    await page.keyboard.press("3");
+    await page.keyboard.press("2");
+    await expect(canvas).toHaveAttribute("width", String(1440 * dpr));
+    await expect(canvas).toHaveAttribute("height", String(856 * dpr));
+  });
+}
+
+test("保留全站导航、搜索和双向主题，舞台恰好铺满顶栏以下空间", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(town);
+  await expect(page.locator(".town-world canvas")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "全站导航" })).toBeVisible();
+  // Exercise the lazy search and theme at the entry size before queuing
+  // three native framebuffer resizes on the software renderer.
+  await page.keyboard.press("Control+k");
+  await expect(page.getByTestId("wiki-quick-search-input")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("wiki-quick-search-dialog")).toBeHidden();
+  await page.getByTestId("theme-toggle").click();
+  await expect(page.getByRole("button", { name: "切换晴昼" })).toBeVisible();
+  await page.getByRole("button", { name: "切换晴昼" }).click();
+  await expect(page.getByTestId("theme-toggle")).toHaveAttribute("aria-pressed", "false");
+  for (const [width, height] of [
+    [1440, 900],
+    [1920, 1080],
+    [2560, 1440],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    // The responsive reader header interpolates between heights. Sample both
+    // boxes in one layout pass, then check their final edges to the CSS pixel.
+    await expect(async () => {
+      const [header, bounds] = await page.evaluate(() =>
+        [".reader-header", ".town"].map((selector) => {
+          const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+          return { x, y, width, height };
+        }),
+      );
+      expect(header!.height).toBeGreaterThan(0);
+      expect(bounds).toEqual({ x: 0, y: header!.height, width, height: height - header!.height });
+    }).toPass({ timeout: 15000 });
+  }
+  await page.goto("/#/dev/wiki-specimen");
+  await expect(page.locator(".town")).toHaveCount(0);
+  await expect(page.locator(".reader-header")).toHaveCount(0);
+});
+
+test("实际绘制像素在上下文恢复后重现，二次丢失切到独立 L3", async ({ page }) => {
+  await tier(page, "L2");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    window.townSamples = [];
+    window.townFbos = 0;
+    const proto = WebGL2RenderingContext.prototype,
+      draw = proto.drawElements,
+      create = proto.createFramebuffer;
+    proto.createFramebuffer = function () {
+      if ((this.canvas as HTMLCanvasElement).dataset.backend === "webgl2") window.townFbos++;
+      return create.call(this);
+    };
+    // Read the real default framebuffer inside its draw task, before the compositor discards it.
+    proto.drawElements = function (...args) {
+      draw.apply(this, args);
+      if (
+        (this.canvas as HTMLCanvasElement).dataset.backend !== "webgl2" ||
+        this.getParameter(this.DRAW_FRAMEBUFFER_BINDING)
+      )
+        return;
+      const rgba = new Uint8Array(320 * 192 * 4);
+      this.readPixels(
+        (this.drawingBufferWidth - 320) >> 1,
+        (this.drawingBufferHeight - 192) >> 1,
+        320,
+        192,
+        this.RGBA,
+        this.UNSIGNED_BYTE,
+        rgba,
+      );
+      let sum = 0,
+        square = 0;
+      for (let i = 0; i < rgba.length; i += 4) {
+        const lum = (rgba[i]! + 2 * rgba[i + 1]! + rgba[i + 2]!) / 4;
+        sum += lum;
+        square += lum * lum;
+      }
+      const mean = sum / (320 * 192);
+      window.townSamples.push({ mean, variance: square / (320 * 192) - mean * mean });
+    };
+  });
+  await page.goto(town);
+  await page.waitForFunction(() => window.townSamples.length > 0);
+  const before = await page.evaluate(() => {
+    const gl = document.querySelector<HTMLCanvasElement>(".town canvas")!.getContext("webgl2")!;
+    window.townGL = gl;
+    window.townLoss = gl.getExtension("WEBGL_lose_context")!;
+    const first = window.townSamples.at(-1)!;
+    window.townSamples.length = 0;
+    window.townLoss.loseContext();
+    return first;
+  });
+  expect(before.mean).toBeGreaterThan(55);
+  await expect(page.locator(cpuCanvas)).toBeVisible();
+  await page.evaluate(() => window.townLoss.restoreContext());
+  await expect(page.locator(glCanvas)).toBeVisible();
+  await page.waitForFunction(() => window.townSamples.length > 0);
+  const restored = await page.evaluate(() => window.townSamples.at(-1)!);
+  expect(restored.mean).toBeGreaterThan(55);
+  expect(restored.variance).toBeGreaterThan(250);
+  expect(Math.abs(restored.mean - before.mean)).toBeLessThan(2);
+  const allocated = await page.evaluate(() => window.townFbos);
+  expect(allocated).toBeGreaterThanOrEqual(2);
+  await page.mouse.move(680, 460);
+  for (const dy of [-180, -120, -120, 320, 300, 110, -300]) {
+    const count = await page.evaluate(() => window.townSamples.length);
+    await page.mouse.wheel(0, dy);
+    await page.waitForFunction((n) => window.townSamples.length > n, count);
+  }
+  expect(await page.evaluate(() => window.townFbos)).toBe(allocated);
+  await page.evaluate(() => window.townGL.getExtension("WEBGL_lose_context")!.loseContext());
+  await expect(page.locator(cpuCanvas)).toBeVisible();
+  await expect(page.locator(".town-world")).toHaveAttribute("data-tier", "L3");
+});
+
+test("无输入 8 秒内停绘，同格移动保持休眠，隐藏和暂停同步停帧", async ({ page }) => {
+  await monitor(page);
+  await tier(page, "L2");
+  await page.goto(town);
+  await expect(page.locator(glCanvas)).toBeVisible();
+  await page.mouse.move(501, 601);
+  await expect.poll(() => pending(page)).toBe(1);
+  await expect.poll(() => pending(page), { timeout: 8800, intervals: [200, 500] }).toBe(0);
+  await expect(page.locator(".town output")).toHaveText("0.0 Hz");
+  await page.mouse.move(502, 602);
+  expect(await pending(page)).toBe(0);
+  await page.mouse.move(548, 609);
+  expect(await pending(page)).toBe(1);
+  expect(await hidden(page, true)).toMatchObject({ frames: 0, timers: 0 });
+  expect(await hidden(page, false)).toMatchObject({ frames: 1, timers: 0 });
+  await page.keyboard.press("p");
+  expect(await pending(page)).toBe(0);
+  await expect(page.locator(".town output")).toHaveText("0.0 Hz");
+});
+
+test("跟随镜头停稳后，静止指针下的格子同步更新，微移仍保持休眠", async ({ page }) => {
+  await monitor(page);
+  await tier(page, "L3");
+  await page.goto(town);
+  await expect(page.locator(cpuCanvas)).toBeVisible();
+  await page.keyboard.press("3");
+  await page.mouse.move(720, 478);
+  await expect.poll(() => pending(page)).toBe(1);
+  await expect.poll(() => pending(page), { timeout: 8800, intervals: [200, 500] }).toBe(0);
+  await page.mouse.move(721, 479);
+  expect(await pending(page)).toBe(0);
+  await page.mouse.move(760, 478);
+  expect(await pending(page)).toBe(1);
+});
+
+test("L3 真画布可点击跨桥，减少动态效果时一次换镜即休眠", async ({ page }) => {
+  await monitor(page);
+  await tier(page, "L3");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(town);
+  await expect(page.locator(cpuCanvas)).toHaveAttribute("width", "1440");
+  await expect.poll(() => pending(page)).toBe(0);
+  const sample = () =>
+    page.locator(cpuCanvas).evaluate((node: HTMLCanvasElement) => {
+      const ctx = node.getContext("2d")!;
+      const { data } = ctx.getImageData(0, 0, node.width, node.height);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 64) sum += data[i]! + data[i + 1]! + data[i + 2]!;
+      // The overhead locator has a deep blue rim and a gold inner outline.
+      function player(x: number, y: number) {
+        const crop = ctx.getImageData(x - 25, y - 25, 50, 50).data;
+        let blue = 0,
+          gold = 0;
+        for (let i = 0; i < crop.length; i += 4) {
+          if (crop[i] === 54 && crop[i + 1] === 97 && crop[i + 2] === 144) blue++;
+          if (crop[i] === 255 && crop[i + 1] === 222 && crop[i + 2] === 136) gold++;
+        }
+        return blue > 105 && gold > 210;
+      }
+      const deck = ctx.getImageData(502, 470, 12, 12).data;
+      let luminous = 0;
+      for (let i = 0; i < deck.length; i += 4)
+        if (deck[i + 1]! > 209 && (deck[i + 2]! > 218 || deck[i]! > 236)) luminous++;
+      return {
+        mean: sum / ((data.length / 64) * 3),
+        from: player(531, 580),
+        to: player(530, 395),
+        luminous,
+      };
+    });
+  const before = await sample();
+  expect(before.mean).toBeGreaterThan(60);
+  expect(before.from).toBe(true);
+  expect(before.to).toBe(false);
+  expect(before.luminous).toBe(0);
+  await page.locator(cpuCanvas).click({ position: { x: 530, y: 395 } });
+  await expect.poll(async () => (await sample()).to).toBe(true);
+  await expect.poll(() => pending(page)).toBe(0);
+  expect((await sample()).to).toBe(true);
+  // Sample in the input task itself. Reduced motion would retire a spurious
+  // wake-up on the next frame, before a separate Playwright poll could see it.
+  const afterClick = await page.locator(cpuCanvas).evaluate((canvas) => {
+    const box = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        pointerType: "mouse",
+        clientX: box.left + 530.1,
+        clientY: box.top + 395.1,
+      }),
+    );
+    return window.townPending();
+  });
+  expect(afterClick).toMatchObject({ frames: 0, timers: 0 });
+  expect((await sample()).from).toBe(false);
+  await page.keyboard.press("1");
+  await expect(page.getByRole("button", { name: /1.*鸟瞰/ })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => pending(page), { timeout: 600, intervals: [25] }).toBe(0);
+  await page.locator(".town-time button").last().click();
+  await expect.poll(async () => (await sample()).mean).toBeLessThan(before.mean * 0.8);
+  expect((await sample()).mean).toBeGreaterThan(10);
+  await expect.poll(() => pending(page)).toBe(0);
+});
+
+test("L3 三维坐标俯视图昼夜往返像素不变", async ({ page }) => {
+  await tier(page, "L3");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(town);
+  const canvas = page.locator(cpuCanvas);
+  await expect(canvas).toBeVisible();
+  await expect(page.locator(".town output")).toHaveText("0.0 Hz");
+  const toggle = page.locator(".town-time button").last();
+  // Locator screenshots include the HUD above the canvas. Compare the same
+  // pointer position, otherwise the theme button's hover state changes pixels.
+  const capture = async () => {
+    await page.mouse.move(4, 4);
+    return canvas.screenshot({ animations: "disabled" });
+  };
+  await page.evaluate(() => document.fonts.ready);
+  const initial = await capture();
+  await toggle.click();
+  expect((await capture()).equals(initial)).toBe(false);
+  await toggle.click();
+  expect((await capture()).equals(initial)).toBe(true);
+});
+
+test("20 次真实路由卸载释放上下文、监听、帧、计时器、观察器和槽位", async ({ page }) => {
+  test.setTimeout(270000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const errors: string[] = [];
+  page.on("pageerror", (err) => errors.push(err.message));
+  await monitor(page);
+  await tier(page, "L2");
+  await page.goto(town);
+  for (let i = 0; i < 20; i++) {
+    if (i)
+      await page.evaluate(() => {
+        location.hash = "/dev/water-town";
+      });
+    await expect(page.locator(glCanvas)).toBeVisible();
+    const counts = await page.evaluate(() => {
+      window.townGL = document.querySelector<HTMLCanvasElement>(".town canvas")!.getContext("webgl2")!;
+      return { slots: window.townSlots(), ...window.townPending() };
+    });
+    expect(counts).toMatchObject({ slots: 1, observers: 1, signals: 2 });
+    await page.evaluate(() => {
+      location.hash = "/dev/town-unmounted";
+    });
+    await expect(page.locator(".town")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => ({
+        slots: window.townSlots(),
+        lost: window.townGL.isContextLost(),
+        canvases: document.querySelectorAll("canvas").length,
+        ...window.townPending(),
+      })),
+    ).toEqual({ slots: 0, lost: true, canvases: 0, frames: 0, timers: 0, signals: 0, observers: 0 });
+  }
+  expect(errors).toEqual([]);
+});
+
+async function openDepthProbe(page: Page) {
+  await tier(page, "L2");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/town/webgl.ts*", async (route) => {
+    const res = await route.fetch();
+    const draw = "renderer.render(scene, cam);";
+    const body = (await res.text()).replace(
+      draw,
+      draw +
+        `
+      if(window.townDepth?.scanning) return;
+      window.townDepth={renderer,background,cam,frame,kit,draw:f=>panel(f,0,f.view.w,0,f.view.h)};`,
+    );
+    await route.fulfill({ response: res, body });
+  });
+  await page.goto(town);
+  await page.waitForFunction(() => !!window.townDepth);
+}
+async function inspectArt(page: Page, chapter: 15 | 28) {
+  await openDepthProbe(page);
+  const plot = plots.find((p) => p.n === chapter)!;
+  const bellPivots = (["firstBell", "secondBell"] as const).map((name) => {
+    const [col, row] = hangers[name];
+    const p = attachment("bells", col, row);
+    return { x: plot.x - 0.506 + p.x, z: plot.z + 0.624 + p.z };
+  });
+  return page.evaluate(
+    ({ focus, unit, chapter, pressAnchor, bellPivots }) => {
+      const probe = window.townDepth;
+      const { kit, frame, renderer } = probe;
+      const bells = chapter === 15;
+      const legacyCutouts = (bells ? ["bells", "firstBell", "secondBell"] : ["press", "ram"]).filter((name) =>
+        kit.solid.children.some((o) => "geometry" in o && (o as InstancedMesh).geometry.name === name),
+      );
+      type ZoneRecord = {
+        rig: Object3D;
+        batches: { mesh: InstancedMesh; changes: { index: number; piece: { parent?: Object3D } }[] }[];
+      };
+      const zones = (kit as unknown as { zones: Map<number | string, ZoneRecord> }).zones;
+      const zone = zones.get(chapter)!;
+      const staticBatches = zone.batches.filter((b) => b.changes.length === 0);
+      const staticMesh = staticBatches[0]!.mesh;
+      const hasAncestor = (node: Object3D | undefined, target: Object3D) => {
+        let cur = node;
+        while (cur) {
+          if (cur === target) return true;
+          cur = cur.parent ?? undefined;
+        }
+        return false;
+      };
+      const findBone = (tx: number, tz: number) =>
+        zone.rig.children.find(
+          (b) =>
+            b.children.length > 0 && Math.abs(b.position.x - tx) < 0.02 && Math.abs(b.position.z - tz) < 0.02,
+        )!;
+      const findPiece = (bone: Object3D) => {
+        for (const batch of zone.batches) {
+          const hit = batch.changes.find((c) => hasAncestor(c.piece.parent, bone));
+          if (hit) return { mesh: batch.mesh, index: hit.index };
+        }
+        return null;
+      };
+
+      probe.scanning = true;
+      renderer.shadowMap.autoUpdate = false;
+      const { w: width, h: height } = frame.view,
+        z = width / (16.65 * unit);
+      frame.view = { w: width, h: height, z, x: focus.x - width / (2 * z), y: focus.y - height / (2 * z) };
+      const targets = bells
+        ? bellPivots.map((p) => {
+            const bone = findBone(p.x, p.z);
+            return { bone, piece: findPiece(bone) };
+          })
+        : (() => {
+            const bone = findBone(pressAnchor.x, pressAnchor.z);
+            return [{ bone, piece: findPiece(bone) }];
+          })();
+      const frames = (bells ? [0, 0.028, 0.213, 0] : [0, 1 / 3, 0.43, 0]).map((progress) => {
+        probe.draw({
+          ...frame,
+          focus: true,
+          study: { chapter, act: bells ? 4 : 6, phase: bells ? 2 : 3, progress },
+        });
+        const baseY = staticMesh.visible ? staticMesh.instanceMatrix.array[13]! : null;
+        if (bells) {
+          return [
+            baseY,
+            ...targets.map((t) => {
+              if (!t.piece?.mesh.visible) return null;
+              const arr = t.piece.mesh.instanceMatrix.array;
+              const o = t.piece.index * 16;
+              const sx = Math.hypot(arr[o]!, arr[o + 1]!, arr[o + 2]!);
+              return sx > 0 ? arr[o + 1]! / sx : 0;
+            }),
+          ];
+        }
+        const ram = targets[0]!.piece;
+        return [baseY, ram?.mesh.visible ? ram.mesh.instanceMatrix.array[ram.index * 16 + 13]! : null];
+      });
+      return {
+        legacyCutouts,
+        staticCount: staticBatches.length,
+        boundPieces: targets.filter((t) => t.piece !== null).length,
+        frames,
+      };
+    },
+    {
+      focus: parkViews[chapter]!,
+      unit: UNIT,
+      chapter,
+      pressAnchor: { x: plot.x + hammer.x, z: plot.z + hammer.z },
+      bellPivots,
+    },
+  );
+}
+
+test("锻台锤头下压到砧面，立柱不移位，回升与回拨后没有碎片", async ({ page }) => {
+  const { legacyCutouts, staticCount, boundPieces, frames } = await inspectArt(page, 28);
+  expect(legacyCutouts).toEqual([]);
+  expect(staticCount).toBeGreaterThan(0);
+  expect(boundPieces).toBe(1);
+  expect(frames[0]![0]).not.toBeNull();
+  expect(frames[1]![0]).toBe(frames[0]![0]);
+  expect(frames[0]![1]! - frames[1]![1]!).toBeCloseTo(ramStroke(1), 3);
+  expect(frames[2]).toEqual(frames[0]);
+  expect(frames[3]).toEqual(frames[0]);
+});
+
+test("首响钟沿不留碎片，两个钟体各自响应推演，回拖后支架与双钟严丝合缝", async ({ page }) => {
+  const { legacyCutouts, staticCount, boundPieces, frames } = await inspectArt(page, 15);
+  expect(legacyCutouts).toEqual([]);
+  expect(staticCount).toBeGreaterThan(0);
+  expect(boundPieces).toBe(2);
+  expect(frames[0]![0]).not.toBeNull();
+  expect(frames[1]![0]).toBe(frames[0]![0]);
+  expect(frames[0]!.slice(1)).toEqual([0, 0]);
+  expect(frames[1]![1]).toBeLessThan(-0.08);
+  expect(frames[1]![2]).toBe(0);
+  expect(frames[2]![2]).toBeGreaterThan(0.08);
+  expect(frames[3]).toEqual(frames[0]);
+});
+test("十七桥双侧及桥头实机深度无纵向切身，玻璃栏前后木梁只遮住后方的靴子", async ({ page }) => {
+  await openDepthProbe(page);
+  const world = makeWorld();
+  const samples = [];
+  // Move into both limits with the same collision solver used by the keys.
+  for (const b of crossings) {
+    for (const side of [-1, 1]) {
+      const end = b.span / 2;
+      for (const k of [-end - 0.19, -end + 0.07, -end + 0.55, 0, end - 0.55, end - 0.07, end + 0.19]) {
+        const p = point(b.x + (b.across ? k : 0), b.z + (b.across ? 0 : k));
+        expect(clearSegment(world, p, p)).toBe(true);
+        slide(world, p, b.across ? 0 : side * UNIT, b.across ? side * UNIT : 0);
+        expect(clearSegment(world, p, p)).toBe(true);
+        const x = east(p),
+          z = south(p);
+        const sample = { p, z, ground: supportHeight(x, z), side, rail: 0, heel: 0 };
+        samples.push(sample);
+        // Check the outer boot while walking along each parapet too.
+        // At mid-stance its centre is one heel offset outside the torso.
+        if (!b.across && k === 0) samples.push({ ...sample, heel: side * bootOffset });
+      }
+    }
+  }
+  // In addition to the two legal limits, deliberately place a pair of
+  // boots just behind the lower rail to catch any clip-space depth bias.
+  // Use x=8.2 on the matching [5.68, 8.47] south rail for the open foreground
+  // sample (x=2.7, z=6.51 now sits directly under Guild Pavilion G5's 3D roof).
+  for (const [x, z, rail] of [
+    [2.7, 5.51, 1.23],
+    [2.7, 5.94, 0.503],
+    [8.2, 6.51, 0],
+  ] as const) {
+    const p = point(x, z);
+    expect(clearSegment(world, p, p)).toBe(rail !== 0.503);
+    samples.push({ p, z, ground: supportHeight(x, z), side: 0, rail, heel: 0 });
+  }
+  const results = await page.evaluate(
+    ({ samples, scale, origin, sin, cos, units, beat, plantBeats, halfFloat }) => {
+      const probe = window.townDepth;
+      const { renderer, background, cam, frame, kit } = probe;
+      const w = 192,
+        h = 256,
+        baseline = 24;
+      // Crop in world coordinates at the original 2560px focus pitch.
+      // The opaque pass (including its actual vertex and fragment shaders)
+      // runs unchanged. No screenshot thresholds or colour assumptions.
+      probe.scanning = true;
+      renderer.shadowMap.autoUpdate = false;
+      background.setSize(w, h);
+      const read = (card: InstancedMesh, reset: boolean) => {
+        renderer.setRenderTarget(background);
+        renderer.setClearColor(0, 0);
+        renderer.clear(true, reset, false);
+        renderer.render(card, cam);
+        const pixels =
+          background.texture.type === halfFloat ? new Uint16Array(w * h * 4) : new Uint8Array(w * h * 4);
+        renderer.readRenderTargetPixels(background, 0, 0, w, h, pixels);
+        return pixels;
+      };
+      return samples.map(({ p, z, ground, side, rail, heel }) => {
+        const role = side ? "maker" : "scholar";
+        const card = kit.solid.children.find(
+          (m) => "geometry" in m && (m as InstancedMesh).geometry.name === role,
+        ) as InstancedMesh;
+        Object.assign(frame.state.residents[side ? 1 : 0]!, { x: 0, y: 0 });
+        const actor = frame.state.residents[side ? 0 : 1]!;
+        Object.assign(actor, p, {
+          face: side && !heel ? (side < 0 ? "left" : "right") : "down",
+          walking: false,
+          stride: 0,
+        });
+        kit.update(frame);
+        actor.walking = !!side;
+        actor.stride = beat * (heel ? (side > 0 ? 2 : 0) + plantBeats / 2 : 2.1);
+        frame.view = {
+          w,
+          h,
+          z: scale / units,
+          x: p.x - (w * 0.5 * units) / scale,
+          y: origin + (z * sin - ground * cos - (h - baseline) / scale) * units,
+        };
+        probe.draw(frame);
+        // Compare the alpha mask accepted by the scene's Z buffer with the
+        // same card drawn against clear depth. Solid wood must win every tap.
+        const visible = read(card, false),
+          full = read(card, true);
+        const lower = (rail - 0.0455 - ground) * cos - (6.01 + 0.0485 - z) * sin;
+        const upper = (rail + 0.0455 - ground) * cos - (6.01 - 0.0485 - z) * sin;
+        let area = 0,
+          split = 0,
+          behind = 0,
+          leaked = 0;
+        for (let i = 3; i < full.length; i += 4) {
+          if (!full[i]) continue;
+          area++;
+          const rise = (Math.floor(i / 4 / w) + 0.5 - baseline) / scale;
+          if (!rail && rise > 0.4 && !visible[i]) split++;
+          if (rail && rise > lower + 0.01 && rise < upper - 0.01) {
+            behind++;
+            if (visible[i]) leaked++;
+          }
+        }
+        if (heel) {
+          const col = Math.floor(w / 2 + heel * scale);
+          const contact = 4 * (baseline * w + col) + 3;
+          if (!full[contact] || !visible[contact]) throw Error(`No support on parapet side at ${p.x}`);
+        }
+        return { area, split, behind, leaked };
+      });
+    },
+    {
+      samples,
+      halfFloat: HalfFloatType,
+      scale: 2560 / 16.65,
+      origin: point(0, 0).y,
+      sin,
+      cos,
+      units: UNIT,
+      beat: beatDistance("maker"),
+      plantBeats,
+    },
+  );
+  for (const [i, r] of results.entries()) {
+    const name = JSON.stringify(samples[i]);
+    expect(r.area, name).toBeGreaterThan(9000);
+    expect(r.split, name).toBe(0);
+    if (samples[i]!.rail) expect(r.behind, name).toBeGreaterThan(120);
+    expect(r.leaked, name).toBe(0);
+  }
+});
+
+test("两人四向交替承重，直行和斜切到转身临界角时鞋底像素都留在同一块木板上", async ({ page }) => {
+  await openDepthProbe(page);
+  const x = -14.8,
+    z = -1.86;
+  const results = await page.evaluate(
+    ({ target, feet, units, scale, beats, bootOffset, plantBeats, halfFloat }) => {
+      const probe = window.townDepth;
+      const { renderer, background, cam, frame, kit } = probe;
+      probe.scanning = true;
+      renderer.shadowMap.autoUpdate = false;
+      // Hold the camera and a spot on a flat cedar deck still. Draw only
+      // the real actor instance, excluding both contact shade and dust.
+      const w = 128,
+        h = 112,
+        baseline = 40;
+      background.setSize(w, h);
+      frame.view = {
+        w,
+        h,
+        z: scale / units,
+        x: target.x - (w * 0.5 * units) / scale,
+        y: feet - ((h - baseline) * units) / scale,
+      };
+      probe.draw(frame);
+      const samples = [];
+      const pixels =
+        background.texture.type === halfFloat ? new Uint16Array(7 * 5 * 4) : new Uint8Array(7 * 5 * 4);
+      for (const [index, role] of ["maker", "scholar"].entries()) {
+        const card = kit.solid.children.find((m) => (m as InstancedMesh).geometry?.name === role)!;
+        const actor = frame.state.residents[index]!;
+        const beat = beats[index]!;
+        for (const [face, dx, dz] of [
+          ["left", -1, 0],
+          ["right", 1, 0],
+          ["down", 0, 1],
+          ["up", 0, -1],
+          ["right", 0.8, 0.6],
+          ["left", -0.8, -0.6],
+          ["down", -0.6, 0.8],
+          ["up", 0.6, -0.8],
+          // Just inside the 1.25 heading hysteresis on either axis.
+          ["right", 0.64, -Math.sqrt(1 - 0.64 ** 2)],
+          ["left", -0.64, Math.sqrt(1 - 0.64 ** 2)],
+          ["up", -0.77, -Math.sqrt(1 - 0.77 ** 2)],
+          ["down", 0.77, Math.sqrt(1 - 0.77 ** 2)],
+        ] as const) {
+          for (const step of [0, 1]) {
+            const side = face === "left" || face === "right";
+            const offset = side ? 0 : (step ? 1 : -1) * bootOffset * units;
+            const duration = side ? 2 : plantBeats;
+            const centre = duration / 2;
+            const place = (phase: number) =>
+              Object.assign(actor, {
+                face,
+                walking: phase >= 0,
+                stride: (step * 2 + phase) * beat,
+                x: target.x - offset + (phase - centre) * dx * beat,
+                y: target.y + (phase - centre) * dz * beat,
+              });
+            place(-0.04);
+            kit.update(frame);
+            for (let j = 0; j < 12; j++) {
+              place((duration * j) / 12);
+              kit.update(frame);
+              renderer.setRenderTarget(background);
+              renderer.setClearColor(0, 0);
+              renderer.clear();
+              renderer.render(card, cam);
+              renderer.readRenderTargetPixels(background, w / 2 - 3, baseline - 2, 7, 5, pixels);
+              let low = 5;
+              for (let i = 3; i < pixels.length; i += 4)
+                if (pixels[i]) {
+                  low = Math.floor(i / 28);
+                  break;
+                }
+              // The plant is on the pixel boundary in the centre of the crop.
+              // At least one immediately adjacent pixel must be the sole.
+              const centred = [2, 3].some((u) => pixels[4 * (2 * 7 + u) + 3]);
+              samples.push({ role, face, dx, dz, step, j, low, centred });
+            }
+          }
+        }
+      }
+      return samples;
+    },
+    {
+      target: point(x, z),
+      feet: point(0, z * sin - supportHeight(x, z) * cos).y,
+      beats: [beatDistance("maker"), beatDistance("scholar")],
+      bootOffset,
+      plantBeats,
+      units: UNIT,
+      halfFloat: HalfFloatType,
+      scale: 2560 / 16.65,
+    },
+  );
+  expect(results).toHaveLength(576);
+  // Row 2 is the first projected pixel above the planted point.
+  expect(results.filter(({ low, centred }) => low !== 2 || !centred)).toEqual([]);
+});
+
+test("六院定位命中对应章节，离屏分区冻结，两个行走角色只更新 UV", async ({ page }) => {
+  await tier(page, "L2");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/town/stage.ts*", async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({
+      response: res,
+      body:
+        (await res.text()) +
+        "\nconst mount=mountStage;mountStage=(...args)=>window.townStage=mount(...args);\n",
+    });
+  });
+  await page.route("**/town/webgl.ts*", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.text()).replace(
+      "kit.update(frame);",
+      "kit.update(frame); window.townProbe={kit,frame};",
+    );
+    await route.fulfill({ response: res, body });
+  });
+  await page.goto(town);
+  await page.waitForFunction(() => !!window.townProbe && !!window.townStage);
+  const checks = await page.evaluate(
+    (beat) => {
+      const { kit, frame } = window.townProbe;
+      const cards = kit.solid.children.filter((m) => "isInstancedMesh" in m) as InstancedMesh[];
+      return ["maker", "scholar"].map((role, i) => {
+        const geometry = cards.find((m) => m.geometry.name === role)!.geometry;
+        const positions = geometry.getAttribute("position").array;
+        const original = positions.slice();
+        const actor = frame.state.residents[i]!,
+          before = { ...actor };
+        const result = [];
+        for (const face of ["up", "down", "left", "right"] as const) {
+          const seen = new Set<string>();
+          for (let n = -1; n < 4; n++) {
+            Object.assign(actor, { face, walking: n >= 0, stride: (n + 0.12) * beat[i]! });
+            kit.update(frame);
+            if (!positions.every((v, j) => v === original[j])) throw Error("顶点发生形变");
+            const uv = geometry.getAttribute("uv");
+            if (uv.getX(0) > uv.getX(1) !== (face === "left")) throw Error("只允许向左时镜像");
+            seen.add([uv.getX(0), uv.getY(0), uv.getX(1)].join());
+          }
+          result.push(seen.size);
+        }
+        Object.assign(actor, before);
+        kit.update(frame);
+        return result;
+      });
+    },
+    [beatDistance("maker"), beatDistance("scholar")],
+  );
+  expect(checks).toEqual([
+    [5, 5, 5, 5],
+    [5, 5, 5, 5],
+  ]);
+  for (const { id } of courts) {
+    await page.evaluate((target) => window.townStage.select("focus", target), viewpoints[id]!);
+    await page.waitForFunction((target) => {
+      const { view: v } = window.townProbe.frame;
+      return Math.hypot(v.x + v.w / (2 * v.z) - target.x, v.y + v.h / (2 * v.z) - target.y) < 0.1;
+    }, viewpoints[id]);
+    const stats = await page.evaluate((id) => {
+      const { kit, frame } = window.townProbe;
+      // A GPU draw can now contain several courts. Count each draw once
+      // and check that its active spans really partition the submitted instances.
+      const districts = new Set<number | string>();
+      let shared = 0;
+      const visible = kit.solid.children.filter((o) => {
+        if (!o.visible) return false;
+        const ranges: InstanceRange[] | undefined = o.userData.ranges;
+        if (!ranges) return o.userData.zone === id;
+        let total = 0;
+        let present = false;
+        for (const { first, count, zone } of ranges) {
+          if (first === -1) continue;
+          if (first !== total || count <= 0) throw Error("实例范围重叠或有空洞");
+          total += count;
+          if (zone !== undefined) districts.add(zone);
+          if (zone === id) present = true;
+        }
+        if (!total || total !== (o as InstancedMesh).count) throw Error("可见数与提交数不符");
+        if (present) shared++;
+        return present;
+      }).length;
+      const lock = kit.solid.children.find(
+        (o) => "geometry" in o && (o as InstancedMesh).geometry.name === "lockkeeper",
+      ) as InstancedMesh;
+      const before = lock.instanceMatrix.version;
+      kit.update(frame);
+      return {
+        visible,
+        shared,
+        districts: [...districts],
+        lock: lock.visible,
+        updates: lock.instanceMatrix.version - before,
+      };
+    }, id);
+    expect(stats.visible).toBeGreaterThan(2);
+    expect(stats.shared).toBeGreaterThan(0);
+    if (id === 17 || id === 22) {
+      expect(stats.districts).not.toContain(id === 17 ? 22 : 17);
+      expect(stats.lock).toBe(id === 17);
+      expect(stats.updates).toBe(Number(id === 17));
+    }
+  }
+  await page.evaluate((target) => window.townStage.select("focus", target), destinations.cafe);
+  await page.waitForFunction(() =>
+    window.townProbe.kit.solid.children.some((o) => o.visible && o.userData.zone === "cafe"),
+  );
+  const all = await page.evaluate(() => {
+    const { solid, air } = window.townProbe.kit;
+    return [...solid.children, ...air.children]
+      .filter((o) => o.visible && "geometry" in o)
+      .map((o) => (o as InstancedMesh).geometry.name);
+  });
+  expect(all).toEqual(expect.arrayContaining(["gramophone", "cat", "gramophone:music"]));
+  expect(all).not.toContain("reader");
+});
+test.describe("原生 2560×1440 实机", () => {
+  test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  test.beforeEach(async ({ page }) => {
+    await tier(page, "L2");
+    await page.route("**/town/stage.ts*", async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({
+        response: res,
+        body:
+          (await res.text()) +
+          "\nconst mount=mountStage;mountStage=(...args)=>window.townStage=mount(...args);\n",
+      });
+    });
+    await page.addInitScript(() => {
+      window.townSamples = [];
+      const proto = WebGL2RenderingContext.prototype,
+        draw = proto.drawElements;
+      proto.drawElements = function (...args) {
+        draw.apply(this, args);
+        if (
+          (this.canvas as HTMLCanvasElement).dataset.backend !== "webgl2" ||
+          this.getParameter(this.DRAW_FRAMEBUFFER_BINDING)
+        )
+          return;
+        const w = this.drawingBufferWidth,
+          h = this.drawingBufferHeight;
+        function sample(gl: WebGL2RenderingContext, x: number, y: number, width: number, height: number) {
+          const pixels = new Uint8Array(width * height * 4);
+          gl.readPixels(x, h - y - height, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          let sum = 0,
+            square = 0,
+            detail = 0,
+            prev = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            const l = pixels[i]! * 0.213 + pixels[i + 1]! * 0.715 + pixels[i + 2]! * 0.072;
+            sum += l;
+            square += l * l;
+            if (i % (4 * width)) detail += Math.abs(l - prev);
+            prev = l;
+          }
+          const n = width * height,
+            mean = sum / n;
+          return { mean, variance: square / n - mean * mean, detail: detail / n };
+        }
+        // North coping and bed outside the projected silhouette of cell (0,0).
+        // At focus, 1 m = w/16.65 pixels. y points down in the canvas.
+        const X = Math.round(w / 2 + ((3.075 - 4.37) * w) / 16.65);
+        const Y = (p: number) => Math.round(h / 2 + ((p - 1.3) * w) / 16.65);
+        const points = [
+          sample(this, X - 14, Y(-0.376), 28, 13),
+          sample(this, X - 63, Y(0.308), 18, 25),
+          sample(this, 1883, 612, 29, 25),
+        ];
+        for (const x of [0, w - 165]) for (const y of [0, h - 165]) points.push(sample(this, x, y, 165, 165));
+        window.townSamples.push(...points);
+      };
+    });
+    await page.goto(town);
+    await expect(page.locator(glCanvas)).toHaveAttribute("width", "2560");
+    await page.waitForFunction(() => window.townSamples.length >= 7);
+  });
+  async function measure(page: Page) {
+    await page.waitForFunction(() => window.townSamples.length >= 7);
+    return page.evaluate(
+      () => window.townSamples.slice(-7) as { mean: number; variance: number; detail: number }[],
+    );
+  }
+  test("三个像素气泡在悬停时高亮，移开后还原", async ({ page }) => {
+    const box = await page.locator(glCanvas).boundingBox();
+    const scale = box!.width / (25.8 * UNIT);
+    for (const role of ["operator", "researcher", "gramophone"] as const) {
+      const anchor = stationAt(role);
+      const feet = point(anchor.x, anchor.z * sin - anchor.y * cos);
+      const x = box!.x + box!.width / 2 + (feet.x - center.x) * scale;
+      const head =
+        box!.y + box!.height / 2 + (feet.y - center.y - companions.frames[role].height * UNIT) * scale;
+      const clip = { x: Math.round(x - 38), y: Math.round(head - 76), width: 76, height: 74 };
+      const capture = () => page.screenshot({ clip });
+      const whitePixels = (png: Buffer) =>
+        page.evaluate(
+          async (url) => {
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            const ctx = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+            ctx.drawImage(image, 0, 0);
+            const { data } = ctx.getImageData(0, 0, image.width, image.height);
+            let count = 0;
+            for (let i = 0; i < data.length; i += 4)
+              if (Math.min(data[i]!, data[i + 1]!, data[i + 2]!) > 210) count++;
+            return count;
+          },
+          `data:image/png;base64,${png.toString("base64")}`,
+        );
+      const move = async (x: number, y: number) => {
+        await page.evaluate(() => {
+          window.townSamples.length = 0;
+        });
+        await page.mouse.move(x, y);
+        await measure(page);
+      };
+      const idle = await capture();
+      const visible = await whitePixels(idle);
+      await move(x, head + 25);
+      const active = await capture();
+      expect(active.equals(idle)).toBe(false);
+      expect(await whitePixels(active), role).toBeGreaterThan(Math.max(450, visible * 1.2));
+      await move(1, 1);
+      expect((await capture()).equals(idle)).toBe(true);
+      if (role === "gramophone") {
+        const cat = stationAt("cat");
+        await move(
+          box!.width / 2 + cat.x * UNIT * scale,
+          box!.y + box!.height / 2 + (cat.z * sin - cat.y * cos - 0.21) * UNIT * scale,
+        );
+        expect(await whitePixels(await capture())).toBeGreaterThan(Math.max(450, visible * 1.2));
+      }
+    }
+  });
+  test("熄灭边缘晶块降低独立池壁及河床取样亮度，复亮后恢复", async ({ page }) => {
+    await page.locator(".town-time button").last().click();
+    await page.waitForFunction(() => window.townSamples.length >= 14);
+    await page.evaluate((target) => {
+      window.townSamples.length = 0;
+      window.townStage.select("focus", target);
+    }, viewpoints[18]!);
+    const on = await measure(page);
+    const set = async (active: boolean) => {
+      await page.evaluate((v) => {
+        window.townSamples.length = 0;
+        window.townStage.setCrystalActive(0, v);
+      }, active);
+      return measure(page);
+    };
+    const off = await set(false),
+      relit = await set(true);
+    console.log(
+      "wall / riverbed / control",
+      [on, off, relit].map((v) => v.slice(0, 3).map((p) => p.mean.toFixed(2))),
+    );
+    for (const i of [0, 1]) {
+      expect(on[i]!.mean - off[i]!.mean).toBeGreaterThan(6);
+      expect(relit[i]!.mean).toBeCloseTo(on[i]!.mean, 1);
+    }
+    expect(on[2]!.mean).toBeCloseTo(off[2]!.mean, 1);
+  });
+  test("三档实景四角有明度、空间方差和高频细节", async ({ page }) => {
+    for (const key of ["1", "2", "3"]) {
+      await page.evaluate(() => {
+        window.townSamples.length = 0;
+      });
+      await page.keyboard.press(key);
+      const corners = (await measure(page)).slice(3);
+      console.log(
+        "lens",
+        key,
+        corners.map((q) => [q.mean, q.variance, q.detail].map((n) => +n.toFixed(2))),
+      );
+      const minDetail = key === "3" ? 0.65 : 1.1;
+      for (const p of corners) {
+        expect(p.mean).toBeGreaterThan(18);
+        expect(p.variance).toBeGreaterThan(65);
+        expect(p.detail).toBeGreaterThan(minDetail);
+      }
+    }
+  });
+});
+
+test("2K 驻足逐座核验 8 座行会亭与 25 座故事地标纯 3D 实景，无旧 2D 纸片锚点与退役图集请求", async ({
+  page,
+}) => {
+  const retiredAssets: string[] = [];
+  page.on("request", (req) => {
+    if (/storybook-(buildings|wonders)-v3\.webp|wayfinding-pavilion-v2\.webp/i.test(req.url()))
+      retiredAssets.push(req.url());
+  });
+  await openDepthProbe(page);
+  const structures = [
+    ...GUILD_PAVILIONS.map((p) => ({
+      id: p.id,
+      x: p.x,
+      z: p.z,
+      w: p.width,
+      d: p.depth,
+      p: point(p.x, p.z),
+      ground: meadowHeight(p.x, p.z),
+    })),
+    ...STORYBOOK_LANDMARKS.map((l) => ({
+      id: l.id,
+      x: l.x,
+      z: l.z,
+      w: l.footprintW,
+      d: l.footprintD,
+      p: point(l.x, l.z),
+      ground: meadowHeight(l.x, l.z),
+    })),
+  ];
+  const report = await page.evaluate(
+    ({ structures, scale, origin, sin, cos, units }) => {
+      const probe = window.townDepth;
+      const { renderer, background, frame, kit } = probe;
+      const retiredCutouts = ["wiki_lectern", "param_valve", "archive_board"].filter((name) =>
+        kit.solid.children.some((m) => "geometry" in m && (m as InstancedMesh).geometry.name === name),
+      );
+      const solidMeshes = kit.solid.children.filter((m) => "isInstancedMesh" in m) as InstancedMesh[];
+      const w = 192,
+        h = 192;
+      probe.scanning = true;
+      renderer.shadowMap.autoUpdate = false;
+      background.setSize(w, h);
+      const checked = structures.map((s) => {
+        frame.view = {
+          w,
+          h,
+          z: scale / units,
+          x: s.p.x - (w * 0.5 * units) / scale,
+          y: origin + (s.z * sin - s.ground * cos - (h * 0.55) / scale) * units,
+        };
+        probe.draw(frame);
+        let instances = 0;
+        const rx = s.w * 0.5 + 0.9;
+        const rz = s.d * 0.5 + 0.9;
+        for (const mesh of solidMeshes) {
+          if (!mesh.visible) continue;
+          const arr = mesh.instanceMatrix.array;
+          for (let i = 0; i < mesh.count; i++) {
+            const o = i * 16;
+            const mx = arr[o + 12]!;
+            const my = arr[o + 13]!;
+            const mz = arr[o + 14]!;
+            if (Math.abs(mx - s.x) <= rx && Math.abs(mz - s.z) <= rz && my > s.ground + 0.15) instances++;
+          }
+        }
+        return { id: s.id, instances };
+      });
+      return { retiredCutouts, checked };
+    },
+    { structures, scale: 2560 / 16.65, origin: point(0, 0).y, sin, cos, units: UNIT },
+  );
+  expect(retiredAssets).toEqual([]);
+  expect(report.retiredCutouts).toEqual([]);
+  expect(report.checked).toHaveLength(33);
+  expect(report.checked.filter((r) => r.instances < 6)).toEqual([]);
+});
+
+test.describe("单源几何", () => {
+  test.use({ viewport: { width: 2560, height: 1440 }, deviceScaleFactor: 1, reducedMotion: "reduce" });
+  test("2K 鸟瞰、漫游和八幕驻足在昼夜切换时逐像素深度相同", async ({ page }) => {
+    await page.route("**/town/webgl.ts*", async (route) => {
+      const res = await route.fetch();
+      const hook = "renderer.setScissorTest(false);";
+      // WebGL cannot read a depth attachment directly. Pack the unmodified
+      // float bits into an RGBA8 target and compare both passes before grading.
+      const pack = `
+      uniform sampler2D depthMap;
+      void main(){
+        uint d = floatBitsToUint(texelFetch(depthMap, ivec2(gl_FragCoord.xy), 0).r);
+        gl_FragColor = vec4(uvec4(d,d>>8u,d>>16u,d>>24u)&uvec4(255u)) / 255.;
+      }`;
+      const body = (await res.text()).replace(
+        hook,
+        hook +
+          `
+      window.readDepth=(view,night)=>{
+        panel({...frame,view,night,focus:view.focus},0,view.w,0,view.h);
+        const raw=target(false,false);
+        raw.setSize(view.w,view.h);
+        const shader=post(${JSON.stringify(pack)},background);
+        function read(input){
+          shader.uniforms.depthMap.value=input.depthTexture;
+          pass(raw,shader);
+          const data=new Uint8Array(view.w*view.h*4);
+          renderer.readRenderTargetPixels(raw,0,0,view.w,view.h,data);
+          renderer.setRenderTarget(null);
+          return new Uint32Array(data.buffer);
+        }
+        const images=[read(background),read(main)];
+        raw.dispose();
+        shader.dispose();
+        return images;
+      };`,
+      );
+      await route.fulfill({ response: res, body });
+    });
+    await page.goto(town);
+    await page.waitForFunction(() => Boolean(window.readDepth));
+    const cameras = ["overview", "stroll", 3, 5, 11, 13, 18, 28, 30, 40] as const;
+    for (const key of cameras) {
+      const camera = new Camera();
+      camera.resize(2560, 1384);
+      if (typeof key === "number") camera.select("focus", parkViews[key]);
+      else camera.select(key);
+      camera.finish();
+      const samples = await page.evaluate(
+        (view) => {
+          const day = window.readDepth(view, false);
+          const night = window.readDepth(view, true);
+          return day.map((pixels, k) => {
+            let changed = 0,
+              covered = 0;
+            const values = new Float32Array(pixels.buffer);
+            for (let i = 0; i < values.length; i++) {
+              if (values[i]! > 0 && values[i]! < 1) covered++;
+              if (pixels[i] !== night[k]![i]) changed++;
+            }
+            return { changed, covered };
+          });
+        },
+        { ...camera.view, focus: camera.mode === "focus" },
+      );
+      for (const s of samples) {
+        expect(s.covered, String(key)).toBeGreaterThan(1_000_000);
+        expect(s.changed, String(key)).toBe(0);
+      }
+    }
+  });
+});

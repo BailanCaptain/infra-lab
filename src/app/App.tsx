@@ -105,6 +105,11 @@ const router = createHashRouter([
       ...(import.meta.env.DEV
         ? [
             {
+              path: "dev/water-town",
+              HydrateFallback: () => null,
+              lazy: async () => ({ Component: (await import("./town/WaterTown")).default }),
+            },
+            {
               path: "dev/wiki-specimen",
               HydrateFallback: () => null,
               lazy: async () => ({

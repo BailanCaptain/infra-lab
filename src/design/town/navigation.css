@@ -1,0 +1,742 @@
+/* Pillar 4: Five-Layer Open-World Navigation, Illustrated Park Map & Diegetic Wayfinding */
+
+.town-minimap-shell {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: 172px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 18%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--town-shadow, #12151c) 26%, transparent);
+  backdrop-filter: blur(10px);
+  overflow: hidden;
+}
+
+.town-minimap-radar {
+  position: relative;
+  width: 170px;
+  height: 120px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface-sunken);
+  cursor: pointer;
+  display: block;
+}
+
+.town-minimap-radar canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.town-minimap-compass {
+  position: absolute;
+  top: 5px;
+  left: 6px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-canvas) 84%, transparent);
+  color: var(--color-ink);
+  font: 700 12px / 1.2 var(--font-mono);
+  pointer-events: none;
+}
+
+.town-minimap-key {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-canvas) 86%, transparent);
+  color: var(--color-ink-muted);
+  font: 600 12px / 1.2 var(--font-mono);
+  pointer-events: none;
+}
+
+.town-minimap-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 4px 6px;
+  min-height: 30px;
+}
+
+.town-minimap-district {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-ink);
+  font: 650 12px / 1.25 var(--font-sans);
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town-minimap-district:hover,
+.town-minimap-icon-btn:hover {
+  background: var(--color-line);
+}
+
+.town-minimap-icon-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+}
+
+/* Layer 2: Illustrated Park World Map Modal */
+.town-worldmap-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, #0b0d11 66%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.town-worldmap-backdrop[data-theme="basalt"] {
+  --color-canvas: #0f1117;
+  --color-surface-sunken: #0b0d11;
+  --color-surface: #161a23;
+  --color-surface-elevated: #1c212c;
+  --color-line: #283040;
+  --color-ink: #e6e8ec;
+  --color-ink-muted: #9ba3b0;
+}
+
+.town-worldmap-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(1440px, 96vw);
+  max-height: min(880px, 92dvh);
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: 0 20px 60px rgba(11, 13, 17, 0.45);
+  overflow: hidden;
+}
+
+.town-worldmap-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface-elevated, var(--color-surface));
+}
+
+.town-worldmap-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-right: 4px;
+}
+
+.town-worldmap-title h2 {
+  margin: 0;
+  font: 800 16px / 1.3 var(--font-sans);
+}
+
+.town-worldmap-title span {
+  color: var(--color-ink-muted);
+  font: 500 12px / 1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.town-worldmap-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 210px;
+  max-width: 320px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-sunken);
+}
+
+.town-worldmap-search input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-ink);
+  font: 500 13px / 1.3 var(--font-sans);
+}
+
+.town-worldmap-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.town-worldmap-filters button,
+.town-worldmap-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  background: var(--color-canvas);
+  color: var(--color-ink-muted);
+  font: 500 12px / 1 var(--font-sans);
+  cursor: pointer;
+}
+
+.town-worldmap-filters button[aria-pressed="true"] {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-canvas);
+}
+
+.town-worldmap-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.town-worldmap-stage-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 420px;
+  background: var(--color-surface-sunken);
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  align-items: stretch;
+}
+
+.town-worldmap-viewport {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--color-surface-sunken);
+}
+
+.town-worldmap-canvas {
+  position: relative;
+  width: 100%;
+  max-width: 1080px;
+  aspect-ratio: 16 / 9;
+  transform-origin: center center;
+  transition: transform 180ms ease-out;
+  user-select: none;
+}
+
+.town-worldmap-illust {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+[data-theme="basalt"] .town-worldmap-illust,
+.town-worldmap-backdrop[data-theme="basalt"] .town-worldmap-illust {
+  filter: brightness(0.72) saturate(0.86) contrast(1.08) hue-rotate(12deg);
+}
+
+.town-worldmap-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.town-worldmap-region {
+  fill: transparent;
+  stroke: transparent;
+  stroke-width: 2;
+  pointer-events: none;
+  transition:
+    fill 140ms ease,
+    stroke 140ms ease;
+}
+
+.town-worldmap-region[data-active="true"] {
+  fill: rgba(255, 236, 179, 0.14);
+  stroke: rgba(224, 79, 38, 0.65);
+}
+
+.town-worldmap-district-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 22%, transparent);
+  background: color-mix(in srgb, var(--color-canvas) 88%, transparent);
+  color: var(--color-ink);
+  font: 750 12px / 1.25 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  z-index: 3;
+  box-shadow: 0 2px 6px rgba(11, 13, 17, 0.18);
+}
+
+.town-map-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-surface);
+  background: var(--color-ink);
+  color: var(--color-canvas);
+  font: 600 12px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(11, 13, 17, 0.34);
+  z-index: 2;
+}
+
+.town-map-pin[data-kind="court"][data-visited="true"] {
+  background: #0b877d;
+  color: #ffffff;
+}
+
+.town-map-pin[data-kind="pier"] {
+  background: #3658d8;
+  color: #ffffff;
+}
+
+.town-map-pin[data-kind="game"] {
+  background: #c07a10;
+  color: #ffffff;
+}
+
+.town-map-pin[data-kind="guild"] {
+  background: #8f3ab8;
+  color: #ffffff;
+}
+
+.town-map-pin[data-selected="true"],
+.town-map-pin[data-matched="true"] {
+  background: #e04f26;
+  color: #ffffff;
+  z-index: 5;
+  outline: 2px solid #ffffff;
+}
+
+.town-map-hero {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 2px solid #ffffff;
+  background: #e04f26;
+  color: #ffffff;
+  font: 700 12px / 1 var(--font-sans);
+  pointer-events: none;
+  box-shadow: 0 0 0 4px rgba(224, 79, 38, 0.28);
+}
+
+/* Destination Action Side Rail inside World Map (never covers Act 8 pins) */
+.town-worldmap-card {
+  position: relative;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow-y: auto;
+  padding: 16px 18px;
+  border-left: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+@media (max-width: 960px) {
+  .town-worldmap-stage-wrap {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .town-worldmap-card {
+    border-left: 0;
+    border-top: 1px solid var(--color-line);
+    height: auto;
+  }
+}
+
+.town-worldmap-card-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--color-ink-muted);
+  font: 600 12px / 1.3 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.town-worldmap-card h3 {
+  margin: 0 0 6px;
+  font: 750 15px / 1.35 var(--font-sans);
+  color: var(--color-ink);
+}
+
+.town-worldmap-card p {
+  margin: 0 0 12px;
+  font: 400 13px / 1.55 var(--font-sans);
+  color: var(--color-ink-muted);
+}
+
+.town-worldmap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.town-worldmap-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font: 600 12px / 1 var(--font-sans);
+  cursor: pointer;
+}
+
+.town-worldmap-actions button[data-primary="true"] {
+  background: #e04f26;
+  border-color: #e04f26;
+  color: #ffffff;
+}
+
+.town-worldmap-results {
+  max-height: 150px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface-sunken);
+}
+
+.town-worldmap-results button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-ink);
+  font: 500 12px / 1.35 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.town-worldmap-results button:hover {
+  background: var(--color-line);
+}
+
+/* Layer 3: In-World Diegetic Ferry Pier Prompt, Route Menu & Cruise Bar */
+.town-ferry-prompt {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-surface) 93%, transparent);
+  color: var(--color-ink);
+  box-shadow: 0 4px 16px rgba(11, 13, 17, 0.26);
+  font: 600 13px / 1.2 var(--font-sans);
+  cursor: pointer;
+}
+
+.town-ferry-menu {
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  transform: translateX(-50%);
+  z-index: 6;
+  width: min(360px, calc(100% - 32px));
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  box-shadow: 0 12px 32px rgba(11, 13, 17, 0.34);
+  backdrop-filter: blur(10px);
+}
+
+.town-ferry-menu header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font: 750 14px / 1.3 var(--font-sans);
+}
+
+.town-ferry-routes {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.town-ferry-routes button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font: 550 12px / 1.3 var(--font-sans);
+  cursor: pointer;
+}
+
+.town-ferry-routes button:hover {
+  border-color: #3658d8;
+  background: var(--color-surface-sunken);
+}
+
+/* Layer 4A: Crossroads Wooden Signpost Directional Popover */
+.town-signpost-bubble {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 10px));
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 20%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 93%, transparent);
+  box-shadow: 0 4px 14px rgba(11, 13, 17, 0.25);
+  backdrop-filter: blur(8px);
+}
+
+.town-signpost-arm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-ink);
+  font: 600 12px / 1.25 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.town-signpost-arm:hover,
+.town-signpost-arm[data-pinned="true"] {
+  background: var(--color-line);
+}
+
+.town-signpost-dist {
+  color: var(--color-ink-muted);
+  font: 600 12px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Layer 4B: Off-Screen Waypoint Indicator */
+.town-waypoint-indicator {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px 0 10px;
+  border-radius: 999px;
+  border: 1.5px solid #e04f26;
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  color: var(--color-ink);
+  box-shadow: 0 4px 14px rgba(11, 13, 17, 0.28);
+  font: 650 12px / 1 var(--font-sans);
+  white-space: nowrap;
+}
+
+.town-waypoint-indicator output {
+  color: #e04f26;
+  font: 700 12px / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.town-waypoint-indicator button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink);
+  font: 600 12px / 1 var(--font-sans);
+  cursor: pointer;
+}
+
+.town-waypoint-indicator button:hover {
+  background: var(--color-line);
+}
+
+/* Layer 5: RPG District Entry Title Banner (Octopath Traveler II homage) */
+.town-district-banner {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 32px;
+  border-radius: 12px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--color-canvas) 88%, transparent) 18%,
+    color-mix(in srgb, var(--color-canvas) 94%, transparent) 50%,
+    color-mix(in srgb, var(--color-canvas) 88%, transparent) 82%,
+    transparent 100%
+  );
+  pointer-events: none;
+  text-align: center;
+  animation: town-banner-reveal 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.town-district-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-ink-muted);
+  font: 700 12px / 1.2 var(--font-mono);
+  letter-spacing: 0.08em;
+}
+
+.town-district-new {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #c07a10;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+}
+
+.town-district-rule {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.town-district-rule::before,
+.town-district-rule::after {
+  content: "";
+  width: 48px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #c07a10, transparent);
+}
+
+.town-district-banner h2 {
+  margin: 0;
+  font: 800 22px / 1.3 var(--font-sans);
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+}
+
+.town-district-sub {
+  margin: 0;
+  color: var(--color-ink-muted);
+  font: 500 13px / 1.35 var(--font-sans);
+}
+
+@keyframes town-banner-reveal {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .town-worldmap-canvas {
+    transition: none;
+  }
+  .town-district-banner {
+    animation: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .town-minimap-shell {
+    top: 58px;
+    left: 12px;
+    width: auto;
+  }
+  .town-minimap-radar {
+    display: none;
+  }
+}
