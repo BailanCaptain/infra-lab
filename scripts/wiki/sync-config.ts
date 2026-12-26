@@ -25,10 +25,8 @@ export const syncConfigSchema = z
   .object({
     mode: z.enum(["test", "production"]).default("test"),
     seeds: z.string().default("wiki/seeds/vllm-ascend.yaml"),
-    fetch: z.boolean().default(false),
-    parameters: z.boolean().default(true),
     python: z.string().min(1).optional(),
-    /** 本机 Codex 客户端路径，避免计划任务和桌面会话从 PATH 选到不同版本。 */
+    /** 本机 Codex 客户端路径。 */
     codexCli: z.string().min(1).optional(),
     /** 允许 Codex 读取本机用户配置（~/.codex），以支持自定义 Codex harness / 第三方提供商。 */
     codexAllowUserConfig: z.boolean().optional(),
@@ -50,16 +48,7 @@ export const syncConfigSchema = z
     anthropicVersion: z.string().regex(ANTHROPIC_VERSION_RE).optional(),
     /** 自定义命令行 Harness（shell: false，stdin 传入 prompt，stdout 输出回复）。 */
     harnessCommand: harnessCommandSchema.optional(),
-    maxNewParamPages: z.number().int().min(0).max(100).nullable().optional(),
-    github: z.boolean().default(false),
-    githubRepo: z.string().default("vllm-project/vllm-ascend"),
-    patrolAgeDays: z.number().int().nonnegative().default(30),
-    /** 巡检时把站外链接真的请求一遍（不调模型）；404 / 410 进巡检问题清单 */
-    checkUrls: z.boolean().default(false),
     paid: workflowPolicySchema.optional(),
-    maxTasks: z.number().int().min(0).max(100).nullable().optional(),
-    reconcileBatches: z.number().int().min(0).max(100).nullable().optional(),
-    driftSample: z.number().int().min(0).max(100).nullable().optional(),
     /** 全 Wiki 共用的模型；保留 chatModel 字段以兼容原配置 */
     chatModel: z.string().regex(MODEL_ID).optional(),
     chatProvider: z.enum(CHAT_PROVIDERS).default("claude"),
@@ -72,25 +61,47 @@ export const syncConfigSchema = z
     config.mode === "production"
       ? {
           ...config,
-          maxNewParamPages: config.maxNewParamPages === undefined ? null : config.maxNewParamPages,
-          maxTasks: config.maxTasks === undefined ? null : config.maxTasks,
-          reconcileBatches: config.reconcileBatches === undefined ? null : config.reconcileBatches,
-          driftSample: config.driftSample === undefined ? null : config.driftSample,
           paid: { accountingOnly: true as const },
         }
-      : {
-          ...config,
-          maxNewParamPages: config.maxNewParamPages === undefined ? 10 : config.maxNewParamPages,
-          maxTasks: config.maxTasks === undefined ? 0 : config.maxTasks,
-          reconcileBatches: config.reconcileBatches === undefined ? 0 : config.reconcileBatches,
-          driftSample: config.driftSample === undefined ? 0 : config.driftSample,
-        },
+      : config,
   );
+
+/**
+ * Legacy nightly sync keys that may still sit in an existing developer's untracked
+ * `wiki/sync.config.local.json`. Stripped ONLY from `.local.json` (never from shared
+ * `wiki/sync.config.json`), while unknown typos in `.local.json` still fail strict parsing.
+ */
+export const RETIRED_LOCAL_SYNC_CONFIG_KEYS = [
+  "fetch",
+  "parameters",
+  "maxNewParamPages",
+  "github",
+  "githubRepo",
+  "patrolAgeDays",
+  "checkUrls",
+  "maxTasks",
+  "reconcileBatches",
+  "driftSample",
+] as const;
+
+export function stripRetiredLocalSyncConfigKeys(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
+  const copy = { ...(raw as Record<string, unknown>) };
+  for (const key of RETIRED_LOCAL_SYNC_CONFIG_KEYS) delete copy[key];
+  return copy;
+}
 
 /** Shared defaults plus local overrides for model selection and machine-specific settings. */
 export function readSyncConfig(path: string): z.output<typeof syncConfigSchema> {
   const read = (file: string) => (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {});
-  return syncConfigSchema.parse({ ...read(path), ...read(path.replace(/\.json$/, ".local.json")) });
+  const shared = read(path);
+  syncConfigSchema.parse(shared);
+  const local = stripRetiredLocalSyncConfigKeys(read(path.replace(/\.json$/, ".local.json")));
+  syncConfigSchema.parse(local);
+  return syncConfigSchema.parse({
+    ...(shared as Record<string, unknown>),
+    ...(local as Record<string, unknown>),
+  });
 }
 
 export const isProduction = (root: string) =>

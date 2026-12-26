@@ -1,7 +1,7 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { z } from "zod";
-import { enqueueInLock, listTasks, setClosureCountInLock } from "./queue";
-import { localFile } from "./review-files";
+import { type QueueTask, readTask, setClosureCountInLock } from "./queue";
+import { localFile, readByStamp } from "./review-files";
 import { atomicText, digest, WorkflowStore } from "./workflow";
 import { gapPolicySchema } from "./workflow-policy";
 
@@ -118,7 +118,32 @@ function readLedger(root: string): Ledger | undefined {
   return ledger;
 }
 
-function view(entry: Entry, threshold: number, tasks: ReturnType<typeof listTasks>) {
+function safeListClosedGapTasks(root: string): QueueTask[] {
+  let dir: string;
+  try {
+    dir = localFile(root, "wiki/_jobs/queue");
+  } catch {
+    return [];
+  }
+  if (!existsSync(dir)) return [];
+  let names: string[];
+  try {
+    names = readdirSync(dir).filter((n) => /^[a-f0-9]{64}\.json$/.test(n));
+  } catch {
+    return [];
+  }
+  if (!names.length) return [];
+  return readByStamp("gap-closed-tasks", dir, names, (n) => {
+    try {
+      const task = readTask(root, n.slice(0, -5));
+      return task.input.kind === "gap" && task.state === "closed" ? task : null;
+    } catch {
+      return null;
+    }
+  }).filter((task): task is QueueTask => task !== null);
+}
+
+function view(entry: Entry, threshold: number, tasks: readonly QueueTask[]) {
   const closedCount = tasks.reduce((seen, task) => {
     const count = task.result?.closureObservationCount;
     return task.input.kind === "gap" &&
@@ -152,26 +177,12 @@ function view(entry: Entry, threshold: number, tasks: ReturnType<typeof listTask
   };
 }
 
-function queueOccurrence(root: string, entry: Entry, threshold: number) {
-  const prior = listTasks(root).filter((t) => t.input.kind === "gap" && t.input.key === entry.key);
-  if (prior.some((t) => t.state !== "closed")) return;
-  const last = prior.sort(
-    (a, b) => Number(b.result?.closureObservationCount ?? 0) - Number(a.result?.closureObservationCount ?? 0),
-  )[0];
-  const seen = Number(last?.result?.closureObservationCount ?? 0);
-  if (entry.occurrences.length - seen < threshold) return;
-  enqueueInLock(root, {
-    kind: "gap",
-    key: entry.key,
-    ...(last ? { cycle: (last.input.kind === "gap" ? (last.input.cycle ?? 0) : 0) + 1 } : {}),
-  });
-}
-
-/** Atomic reads; inspection must not create a lock, ledger, task or model call. */
+/** Atomic reads; inspection must not create a lock, ledger, task or model call, nor scan queue when _gaps.json is absent. */
 export function listGaps(root: string) {
   const ledger = readLedger(root);
-  const tasks = listTasks(root);
-  return ledger?.entries.map((entry) => view(entry, ledger.policy.threshold, tasks)) ?? [];
+  if (!ledger) return [];
+  const tasks = safeListClosedGapTasks(root);
+  return ledger.entries.map((entry) => view(entry, ledger.policy.threshold, tasks));
 }
 
 const writeLedger = (root: string, ledger: Ledger) =>
@@ -202,8 +213,7 @@ export function recordGapObservation(
       if (!prior) continue;
       if (JSON.stringify(gapObservationSchema.strip().parse(prior)) !== JSON.stringify(input))
         throw new Error("同一缺口事件不能替换问题或证据");
-      queueOccurrence(root, entry, ledger.policy.threshold);
-      return view(entry, ledger.policy.threshold, listTasks(root));
+      return view(entry, ledger.policy.threshold, safeListClosedGapTasks(root));
     }
     const key = gapKey(input.question, input.contextQuestions);
     let entry = ledger.entries.find((entry) => owns(entry, key));
@@ -218,14 +228,13 @@ export function recordGapObservation(
     }
     entry.occurrences.push({ ...input, recordedAt: new Date().toISOString() });
     writeLedger(root, ledger);
-    queueOccurrence(root, entry, ledger.policy.threshold);
-    return view(entry, ledger.policy.threshold, listTasks(root));
+    return view(entry, ledger.policy.threshold, safeListClosedGapTasks(root));
   });
 }
 
 /**
  * 判错了由人拆开：别名那几次提问拆回自己的缺口。已关闭任务记下的关闭计数只算关闭时已有的前几次，
- * 其中被拆走的要减掉，否则原缺口要多攒几次才会重开。拆出来的缺口够阈值就照常排队。
+ * 其中被拆走的要减掉，否则原缺口要多攒几次才会重开。
  */
 export function splitGapAlias(root: string, aliasKey: string) {
   return new WorkflowStore(root).locked(() => {
@@ -233,7 +242,8 @@ export function splitGapAlias(root: string, aliasKey: string) {
     const entry = ledger?.entries.find((e) => e.aliases?.some((a) => a.key === aliasKey));
     if (!ledger || !entry) throw new Error("没有这个别名：只有判为同一题的问法才能拆开");
     const moved = entry.occurrences.filter((o) => gapKey(o.question, o.contextQuestions) === aliasKey);
-    for (const task of listTasks(root)) {
+    const closedTasks = safeListClosedGapTasks(root);
+    for (const task of closedTasks) {
       const seen = Number(task.result?.closureObservationCount ?? Number.NaN);
       if (task.input.kind !== "gap" || task.input.key !== entry.key || !Number.isInteger(seen)) continue;
       const counted = moved.filter((o) => entry.occurrences.indexOf(o) < seen).length;
@@ -245,7 +255,6 @@ export function splitGapAlias(root: string, aliasKey: string) {
     const split: Entry = { key: aliasKey, occurrences: moved };
     ledger.entries.push(split);
     writeLedger(root, ledger);
-    queueOccurrence(root, split, ledger.policy.threshold);
-    return view(split, ledger.policy.threshold, listTasks(root));
+    return view(split, ledger.policy.threshold, safeListClosedGapTasks(root));
   });
 }

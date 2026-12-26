@@ -17,7 +17,7 @@ import {
 import { PARAM_HUB_IDS } from "./WikiCausalGraphView";
 
 describe("Force-Directed Knowledge Galaxy Layout Engine (causalConstellationLayout)", () => {
-  it("solves the real 206-page / 1,034-edge galaxy deterministically in < 50ms with zero NaN and minDist >= 14px", async () => {
+  it("solves the real 202-page / 1,012-edge galaxy deterministically in < 50ms with zero NaN and minDist >= 14px", async () => {
     const state = getReaderState();
     const toc = buildToc(state.pages);
     const graph = await ensureWikiGraph();
@@ -107,7 +107,7 @@ describe("Force-Directed Knowledge Galaxy Layout Engine (causalConstellationLayo
       Math.max(1, xs.length);
     expect(avgDistToCenter(superHubs)).toBeLessThan(avgDistToCenter(satellites));
 
-    // 5b. Sparse constellation skeleton (kills the 1,034-edge cobweb) + Core-26 main-sequence trajectory
+    // 5b. Sparse constellation skeleton (kills the 1,012-edge cobweb) + Core-26 main-sequence trajectory
     expect(layoutA.skeletonEdgeIndices.length).toBeGreaterThan(40);
     expect(layoutA.skeletonEdgeIndices.length).toBeLessThanOrEqual(115);
     expect(layoutA.coreTrajectoryPath.length).toBeGreaterThan(40);
@@ -224,18 +224,18 @@ describe("Force-Directed Knowledge Galaxy Layout Engine (causalConstellationLayo
     expect(conflict.trimEnd).toBeCloseTo(sibling.r + 3.2);
   });
 
-  it("identifies the 51 parameter & archive/source reference entries and boosts 1-hop neighbor label visibility without overlap", async () => {
+  it("identifies the 47 parameter & archive/source reference entries and boosts 1-hop neighbor label visibility without overlap", async () => {
     const state = getReaderState();
     const toc = buildToc(state.pages);
     const graph = await ensureWikiGraph();
     const layout = buildConstellationLayout(state.pages, toc, graph.edges, PARAM_HUB_IDS);
 
     const refEntries = state.pages.filter((p) => isReferenceArchiveEntry(p));
-    expect(refEntries).toHaveLength(51);
+    expect(refEntries).toHaveLength(47);
     expect(refEntries.every((p) => p.type === "param" || p.type === "source" || p.type === "pr")).toBe(true);
 
     const primaryVisibleIds = new Set(layout.nodes.filter((n) => !n.isReferenceArchive).map((n) => n.id));
-    expect(primaryVisibleIds.size).toBe(state.pages.length - 51);
+    expect(primaryVisibleIds.size).toBe(state.pages.length - 47);
 
     const spot = classifyConstellationSpotlight("kv-cache", layout.edges)!;
     const matchedIds = new Set(layout.nodes.map((n) => n.id));

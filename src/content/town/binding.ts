@@ -163,8 +163,4 @@ export const binding: Record<Lot, string> = {
   V45: "runtime-config-hot-reload-9c9ab794933a",
   A1: "ascend-910b3-measured-baseline",
   A2: "glm-5-3-flash-baseline",
-  A3: "glm-mlp-version-source",
-  A4: "rfork-official-guide",
-  A5: "answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad",
-  A6: "pr-20097-remove-model-runner-v1",
 };

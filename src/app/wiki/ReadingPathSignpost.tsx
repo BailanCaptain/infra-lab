@@ -141,7 +141,7 @@ export function ReadingPathExitCard({
           to="/?section=toc&mode=all"
           data-testid="reading-path-exit-next"
         >
-          回到全书目录，按 206 篇图鉴继续深读 <ArrowRight size={14} aria-hidden="true" />
+          回到全书目录，按 202 篇图鉴继续深读 <ArrowRight size={14} aria-hidden="true" />
         </Link>
       )}
       <p className="reading-path-exit-note">

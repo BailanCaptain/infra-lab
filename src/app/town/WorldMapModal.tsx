@@ -99,7 +99,7 @@ const FILTERS: readonly { key: AtlasFilter; label: string }[] = [
   { key: "all", label: "全部" },
   { key: "courts", label: "八幕主院 40" },
   { key: "piers", label: "渡口驿站 9" },
-  { key: "guilds", label: "行会藏书 206" },
+  { key: "guilds", label: "行会藏书 202" },
 ];
 
 export function WorldMapModal({
@@ -281,7 +281,7 @@ export function WorldMapModal({
               ref={searchRef}
               type="search"
               value={query}
-              placeholder="搜章号 #01、院名、参数或 206 篇藏书…"
+              placeholder="搜章号 #01、院名、参数或 202 篇藏书…"
               aria-label="搜索大地图地标与知识节点"
               onChange={(e) => setQuery(e.currentTarget.value)}
               onKeyDown={(e) => {

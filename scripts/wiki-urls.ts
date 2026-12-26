@@ -3,7 +3,6 @@
  *
  * 把全库页面里的站外链接（sources 里的 URL + 正文里的站外链接）真的请求一遍。
  * 404 / 410 判成死链、退出码 1；403 / 5xx / 超时只列为「这次没验证到」，不算失败。
- * 同一件事每晚的 `wiki:sync` 也会做（共享配置里 `checkUrls: true`），结果写进巡检报告。
  */
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

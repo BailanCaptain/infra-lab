@@ -222,7 +222,7 @@ export interface ConstellationLayout {
   readonly nodes: readonly ConstellationNode[];
   readonly nodesById: ReadonlyMap<string, ConstellationNode>;
   readonly edges: readonly ConstellationEdge[];
-  /** Sparse primary causal constellation skeleton (~85–110 edges) — zero 1,034-edge hairball. */
+  /** Sparse primary causal constellation skeleton (~85–110 edges) — zero 1,012-edge hairball. */
   readonly ambientPath: string;
   readonly skeletonEdgeIndices: readonly number[];
   /** Luminous Core-26 Main-Sequence Orbital Trajectory (#01 -> ... -> #26). */
@@ -269,7 +269,7 @@ export const FIELD_DUST_STARS: readonly FieldDustStar[] = Array.from({ length: 9
 
 /**
  * Identifies fine-grained parameter dictionary leaves and archive/source/PR reference entries
- * (`pavilion-reference`, 51 entries in the 206-page corpus) that are hidden by default in Tab 1
+ * (`pavilion-reference`, 47 entries in the 202-page corpus) that are hidden by default in Tab 1
  * to keep the primary mechanism constellation legible, while remaining one-click toggleable.
  */
 export function isReferenceArchiveEntry(entry: Pick<RegistryEntry, "id" | "type">): boolean {
@@ -707,7 +707,7 @@ export function buildConstellationLayout(
     }
   }
 
-  // Exact deterministic minimum-separation polish (guarantees minDist >= 16px across all N=206 stars)
+  // Exact deterministic minimum-separation polish (guarantees minDist >= 16px across all N=202 stars)
   for (let pass = 0; pass < 24; pass++) {
     let anyOverlap = false;
     for (let i = 0; i < n; i++) {
@@ -786,7 +786,7 @@ export function buildConstellationLayout(
     };
   }
 
-  // Sparse Primary Constellation Skeleton (~82 intra-sector + ~24 cross-sector bridges = ~106 edges — zero 1,034-edge cobweb)
+  // Sparse Primary Constellation Skeleton (~82 intra-sector + ~24 cross-sector bridges = ~106 edges — zero 1,012-edge cobweb)
   // 1) Pick at most 1 strongest intra-constellation causal link per Mag-1 / Mag-2 star
   const skeletonPicked = new Set<number>();
   const bestIntraByNode = new Int32Array(n).fill(-1);
@@ -1126,6 +1126,7 @@ export function solveVisibleConstellationLabels(params: {
   }> = [];
 
   let activeDisc: { x0: number; y0: number; x1: number; y1: number } | null = null;
+  const activeSpineIdx = activeId ? PRIMARY_READING_STOP_IDS.indexOf(activeId) : -1;
 
   for (const node of nodes) {
     if (!visibleNodeIds.has(node.id)) continue;
@@ -1156,10 +1157,16 @@ export function solveVisibleConstellationLabels(params: {
         isHero: true,
       });
     } else if (isNeighbor) {
+      const spineStepDist =
+        activeSpineIdx >= 0 && node.isCore
+          ? Math.abs(PRIMARY_READING_STOP_IDS.indexOf(node.id) - activeSpineIdx)
+          : 999;
+      const adjacentSpineBoost = spineStepDist < 8 ? 32 - spineStepDist * 4 : 0;
       candidates.push({
         node,
         pos,
-        priority: 860 + (node.isCore ? 90 : !node.isReferenceArchive ? 40 : 0) + node.degree,
+        priority:
+          860 + (node.isCore ? 90 : !node.isReferenceArchive ? 40 : 0) + adjacentSpineBoost + node.degree,
         isHero: true,
       });
     } else if (queryNorm.length > 0 && isMatched) {
@@ -1248,11 +1255,12 @@ export function solveVisibleConstellationLabels(params: {
     if (isHero) {
       const topBelow = pos.y + node.r + 4.5 * labelScale;
       const belowLabelY = topBelow + fontSize * 0.88;
+      const belowY1 = belowLabelY + 1.5;
       const belowBox = {
         x0: pos.x - halfW,
         x1: pos.x + halfW,
-        y0: topBelow - 1,
-        y1: topBelow - 1 + boxH,
+        y0: belowY1 - boxH,
+        y1: belowY1,
       };
       const belowCollides =
         (activeDisc ? overlaps(belowBox, activeDisc) : false) || placed.some((p) => overlaps(belowBox, p));

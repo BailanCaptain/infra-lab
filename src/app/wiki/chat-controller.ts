@@ -805,7 +805,7 @@ export function createChatController(deps: ChatControllerDeps = {}) {
                   : v.state === "closed"
                     ? "这条缺口已验收关闭，本次重复通知不新增记录。"
                     : v.state === "awaiting-assessment"
-                      ? `缺口信号已记录（${v.count} 次），已排进补写队列。夜间任务要在自动补写打开后才处理，还要先写好复测计划才会生成待审草稿。`
+                      ? `缺口信号已记录（${v.count} 次），已达待核对阈值；可通过资料投喂（Drop）或手动补齐来源更新知识库。`
                       : `缺口信号已记录（${v.count}/${v.threshold}）；尚未确认知识缺失，也未启动补写。`,
             }));
           },

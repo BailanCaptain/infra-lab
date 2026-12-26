@@ -339,9 +339,6 @@ it("records supplied scope and keeps unverified reasoning out of the review hand
     },
   });
   expect(JSON.stringify(review)).not.toMatch(/speculative_config|即使补齐|需要新增页面/);
-  const cli = f.cli("wiki-work", ["prepare", "--job", result.jobId]);
-  expect(cli.status, cli.stderr).toBe(0);
-  expect(JSON.parse(cli.stdout)).toEqual(review);
   expect(readFileSync(join(f.root, `wiki/_jobs/coverage/${result.jobId}.json`), "utf8")).toBe(before);
   expect(new WorkflowStore(f.root).list()).toHaveLength(1);
   expect(existsSync(join(f.root, "wiki/_drafts"))).toBe(false);
@@ -488,9 +485,6 @@ it("prepares selected raw lines and complete existing pages without promoting th
     { line: 4, text: "约束需要按版本核对。" },
   ]);
   expect(JSON.stringify(packet)).not.toMatch(/隐藏的解释|未选内容|凭记忆/);
-  const cli = f.cli("wiki-work", ["prepare", "--job", result.jobId, "--source", source, "--page", "b"]);
-  expect(cli.status, cli.stderr).toBe(0);
-  expect(JSON.parse(cli.stdout)).toEqual(packet);
   expect(await prepareCoverageReview(f.root, result.jobId, options)).toEqual(packet);
   expect(new WorkflowStore(f.root).list()).toHaveLength(1);
   expect(existsSync(join(f.root, "wiki/_drafts"))).toBe(false);

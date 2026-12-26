@@ -129,7 +129,7 @@ export const fixtures: Bounds[] = [
 ];
 
 // Collision footprints for the 8 Guild Pavilions (G1..G8),
-// aligned 1:1 with pavilions.ts true 3D HD-2D architecture footprints (sized to keep all 206 roadside landings clear).
+// aligned 1:1 with pavilions.ts true 3D HD-2D architecture footprints (sized to keep all 202 roadside landings clear).
 export const pavilionFootprints: readonly Bounds[] = [
   footprint(-37.0, -23.5, 3.4, 2.7), // G1
   footprint(-18.0, -28.5, 3.0, 2.4), // G2

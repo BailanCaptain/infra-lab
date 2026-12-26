@@ -111,7 +111,7 @@ describe("ReadingPathSignpost · 八幕 40 篇顺读路标", () => {
     expect(html).toContain('href="/wiki/hardware-devices"');
   });
 
-  it("首末站分别标出起点与终点，且末站出口链接指向 206 篇全景图鉴 mode=all", () => {
+  it("首末站分别标出起点与终点，且末站出口链接指向 202 篇全景图鉴 mode=all", () => {
     const first = render(
       createElement(ReadingPathRibbon, { context: getReadingStopContext("request-overview")! }),
     );
@@ -129,7 +129,7 @@ describe("ReadingPathSignpost · 八幕 40 篇顺读路标", () => {
     expect(midCard).toContain('href="/wiki/hardware-devices"');
     const finalCard = render(createElement(ReadingPathExitCard, { context: lastCtx }));
     expect(finalCard).toContain('href="/?section=toc&amp;mode=all"');
-    expect(finalCard).toContain("按 206 篇图鉴继续深读");
+    expect(finalCard).toContain("按 202 篇图鉴继续深读");
   });
 
   it("出口锚点取 extensionStart，末站缺省时落在「对照源码」", () => {

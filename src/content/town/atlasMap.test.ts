@@ -13,8 +13,8 @@ import {
 } from "./atlasMap";
 import { sites } from "./catalogue";
 
-describe("atlasMap (手绘大地图静态打包导入、UV 锚点与 206 篇藏书亭检索)", () => {
-  it("bundles world-map-v2.webp statically and covers 8 districts, 40 courtyards, 9 piers, and 206/206 wiki sites", () => {
+describe("atlasMap (手绘大地图静态打包导入、UV 锚点与 202 篇藏书亭检索)", () => {
+  it("bundles world-map-v2.webp statically and covers 8 districts, 40 courtyards, 9 piers, and 202/202 wiki sites", () => {
     const mapUrl = worldMapAssetUrl();
     expect(mapUrl).toBeTruthy();
     expect(mapUrl.includes("world-map-v2") || mapUrl.startsWith("data:image/webp")).toBe(true);
@@ -25,7 +25,7 @@ describe("atlasMap (手绘大地图静态打包导入、UV 锚点与 206 篇藏�
 
     const totalGuildSites = GUILD_PAVILION_PINS.reduce((acc, g) => acc + g.counts.total, 0);
     expect(totalGuildSites).toBe(sites.length);
-    expect(totalGuildSites).toBeGreaterThanOrEqual(206);
+    expect(totalGuildSites).toBeGreaterThanOrEqual(202);
 
     const act4 = DISTRICT_ATLAS[3]!;
     const act5 = DISTRICT_ATLAS[4]!;
@@ -47,7 +47,7 @@ describe("atlasMap (手绘大地图静态打包导入、UV 锚点与 206 篇藏�
     }
   });
 
-  it("provides localized signpost arm labels and searches courts, piers, and 206 wiki nodes", () => {
+  it("provides localized signpost arm labels and searches courts, piers, and 202 wiki nodes", () => {
     const s1Arms = signpostArmsWithLabels("S1");
     expect(s1Arms).toHaveLength(3);
     expect(s1Arms[0]?.arrow).toBe("↑");

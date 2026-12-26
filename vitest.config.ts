@@ -23,7 +23,7 @@ export default defineConfig({
           include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
           // 4 workers delivers ~3.6x speedup while keeping wall-clock micro-benchmarks (<50ms) flake-free.
           maxWorkers: envWorkers ?? (process.env.CI ? 1 : 4),
-          // First import of virtual:wiki-reader-* compiles all 206 pages; 2-vCPU CI runners need extra headroom.
+          // First import of virtual:wiki-reader-* compiles all 202 pages; 2-vCPU CI runners need extra headroom.
           testTimeout: process.env.CI ? 60_000 : 20_000,
         },
       },

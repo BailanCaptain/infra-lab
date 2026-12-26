@@ -38,11 +38,14 @@ function arg(name: string, def?: string): string | undefined {
 }
 const flag = (name: string) => process.argv.includes(name);
 
-if (flag("--params") || flag("--pr")) {
+if (process.argv.some((a) => a === "--pr" || a.startsWith("--pr="))) {
+  console.error("Error: --pr 已随夜间同步与 PR 队列移除；请改用资料投喂（pnpm wiki:drop）按需导入外部材料。");
+  process.exit(1);
+}
+
+if (flag("--params")) {
   try {
-    if (flag("--params") && flag("--pr")) throw new Error("--params 与 --pr 不能同时使用");
-    if (flag("--params")) await (await import("./wiki-params-ingest")).paramIngestCli(process.argv.slice(2));
-    else await (await import("./wiki-pr-ingest")).prIngestCli(process.argv.slice(2));
+    await (await import("./wiki-params-ingest")).paramIngestCli(process.argv.slice(2));
   } catch (error) {
     console.error(String(error));
     process.exitCode = 1;

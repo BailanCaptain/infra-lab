@@ -8,16 +8,16 @@ import { ALL_GUILD_SLOTS, buildGuildCatalogues, filterGuildItems, guildSlotForPa
 
 const { pages } = registrySchema.parse(registryJson);
 
-describe("八幕行会藏书亭 206/206 Wiki 零遗漏归档 (guildPavilions)", () => {
-  it("206 篇知识库词条 100% 无重复、零遗漏收编进 8 座分区行会藏书亭", () => {
+describe("八幕行会藏书亭 202/202 Wiki 零遗漏归档 (guildPavilions)", () => {
+  it("202 篇知识库词条 100% 无重复、零遗漏收编进 8 座分区行会藏书亭", () => {
     const tocIds = buildToc(pages).flatMap((part) =>
       part.sections.flatMap((sec) => sec.pages.map((p) => p.id)),
     );
-    expect(tocIds).toHaveLength(206);
-    expect(ALL_GUILD_SLOTS).toHaveLength(206);
+    expect(tocIds).toHaveLength(202);
+    expect(ALL_GUILD_SLOTS).toHaveLength(202);
 
     const slotIds = ALL_GUILD_SLOTS.map((s) => s.pageId);
-    expect(new Set(slotIds).size).toBe(206);
+    expect(new Set(slotIds).size).toBe(202);
     expect(slotIds.slice().sort()).toEqual(tocIds.slice().sort());
     expect(slotIds.slice().sort()).toEqual(
       sites
@@ -34,9 +34,9 @@ describe("八幕行会藏书亭 206/206 Wiki 零遗漏归档 (guildPavilions)", 
     const totalValve = catalogues.reduce((sum, c) => sum + c.valveBench.length, 0);
 
     expect(totalMain).toBe(40);
-    expect(totalTopic).toBe(121); // 115 wiki_lectern + 6 archive_board
+    expect(totalTopic).toBe(117); // 115 wiki_lectern + 2 archive_board
     expect(totalValve).toBe(45); // 45 param_valve
-    expect(totalMain + totalTopic + totalValve).toBe(206);
+    expect(totalMain + totalTopic + totalValve).toBe(202);
 
     const mainIds = ALL_GUILD_SLOTS.filter((s) => s.shelf === "main").map((s) => s.pageId);
     expect(mainIds).toEqual(PRIMARY_READING_STOP_IDS);
@@ -44,12 +44,12 @@ describe("八幕行会藏书亭 206/206 Wiki 零遗漏归档 (guildPavilions)", 
 
   it("每幕藏书亭均支持按主线院落/延伸书架/铜轮参数台分区检索与 pageId 逆向定位", () => {
     const catalogues = buildGuildCatalogues(pages);
-    // Act 5 West Bank Vertical Slice (G5): 6 main courts + 20 topic scrolls + 2 tuning valves = 28
+    // Act 5 West Bank Vertical Slice (G5): 6 main courts + 19 topic scrolls + 2 tuning valves = 27
     const g5 = catalogues.find((c) => c.pavilion.id === "G5")!;
     expect(g5.mainCourts).toHaveLength(6);
-    expect(g5.topicShelf).toHaveLength(20);
+    expect(g5.topicShelf).toHaveLength(19);
     expect(g5.valveBench).toHaveLength(2);
-    expect(g5.allItems).toHaveLength(28);
+    expect(g5.allItems).toHaveLength(27);
 
     // Act 7 Strait (G7) absorbs all 26 scattered island/wharf valves cleanly into its valve bench
     const g7 = catalogues.find((c) => c.pavilion.id === "G7")!;

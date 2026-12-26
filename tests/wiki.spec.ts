@@ -23,7 +23,7 @@ test.describe("知识库阅读页", () => {
     const items = nav.locator("a"); // 主题可折叠，完整目录仍在同一份导航里。
     expect(await items.count()).toBeGreaterThanOrEqual(11);
 
-    // 锚定开头：目录里现在还有闭环长出来的「问答记录：Block Table…」，子串匹配会命中两条
+    // 锚定开头匹配页面标题前缀，避免被包含同一关键词的其他标题子串干扰
     await nav.getByRole("searchbox").fill("block table");
     await nav.getByRole("link", { name: /^Block Table/ }).click();
     await expect(page).toHaveURL(/#\/wiki\/block-table$/);
@@ -94,7 +94,7 @@ test.describe("知识库阅读页", () => {
       "旗舰异构模型端到端全案解剖",
       "RFork 跨实例零拷贝权重快载专题",
       "additional_config 现役参数字典",
-      "实测基线、PR 演进与问答沉淀档案",
+      "真机实测与全案来源基线",
     ]);
     await expect(toc).not.toContainText("未归章");
     await page.getByTestId("toc-models").locator("summary").click();
@@ -1124,15 +1124,6 @@ test.describe("状态页签", () => {
       paused: !!over.paused,
       ...(over.paused ? { pauseReason: "2026-09-16 费用未知，共享预算暂停" } : {}),
     },
-    nightly: {
-      lastRun: { status: "succeeded", finishedAt: "2026-09-19T17:23:49Z" },
-      maxNewParamPages: 10,
-      heldBack: 4,
-      fetch: true,
-      github: true,
-      spendsMoney: false,
-      paidWork: { tasks: 0, reconcile: 0, drift: 0 },
-    },
     models: {
       workModel: "claude-opus-5-5[1m]",
       recorded: 9,
@@ -1153,11 +1144,10 @@ test.describe("状态页签", () => {
       totalTerms: 30,
       gaps: 2,
       mergedGaps: 1,
-      queuedTasks: 0,
     },
   });
 
-  test("把预算、夜间维护和会不会自己花钱摆到明面上，打开状态不自动写入", async ({ page }, info) => {
+  test("把预算、按需运行方式和模型用量摆到明面上，打开状态不自动写入", async ({ page }, info) => {
     const writes: string[] = [];
     page.on("request", (r) => {
       if (r.url().includes("/api/wiki/") && r.method() !== "GET") writes.push(r.url());
@@ -1168,14 +1158,15 @@ test.describe("状态页签", () => {
     await page.getByRole("tab", { name: "状态" }).click();
     const pane = page.getByTestId("status-pane");
     await expect(page.getByTestId("status-spend")).toContainText("不会");
+    await expect(page.getByTestId("status-spend")).toContainText("按需调用");
     await expect(pane).toContainText("$17.31 / $100");
     await expect(pane).toContainText("48 / 2000");
-    await expect(pane).toContainText("留到下一晚的");
+    await expect(pane).not.toContainText("夜间维护");
+    await expect(pane).not.toContainText("排队中的任务");
     await expect(pane).toContainText("2 / 30");
     await expect(pane).toContainText("其中 1 条合并了不同说法");
-    // 2026-09-23：拒答换模型要在这里看得到，夜间无人值守的调用只能从这里查
     await expect(pane).toContainText("CLI 默认（没有固定）");
-    await expect(pane).toContainText("问答、编译、导入整合、后台模型任务");
+    await expect(pane).toContainText("问答、编译、资料投喂整合");
     await expect(pane).not.toContainText("仍使用 Claude");
     await expect(pane).toContainText("8 / 9 次");
     await expect(pane).toContainText("claude-opus-5-5[1m] → claude-opus-5（frontier_llm）");

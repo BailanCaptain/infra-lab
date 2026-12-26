@@ -75,6 +75,24 @@ describe("ingest selection boundary", () => {
     expect(standalone.status).toBe(1);
     expect(standalone.stderr).toContain("显式");
   });
+  it("explicitly rejects deprecated --pr before reading seeds or starting extraction", () => {
+    const f = wikiFixture();
+    fixtures.push(f);
+    f.write(
+      "seeds.yaml",
+      "repos:\n  r:\n    url: https://example.test/r\n    path: missing-repo\n    refs: {main: 28bf3a2e}\nfeatures:\n  - id: a\n    title: A\n    type: concept\n    chapters: ['11']\n    repo: r\n    entry: [a.py]\n    ask: Explain\n",
+    );
+    for (const args of [
+      ["--pr", "20097"],
+      ["--pr=20097"],
+      ["--seeds", "seeds.yaml", "--pr", "20097", "--dry-run"],
+    ]) {
+      const run = f.cli("wiki-ingest", args);
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain("--pr");
+      expect(existsSync(join(f.root, "wiki"))).toBe(false);
+    }
+  });
   it("skip-existing includes params, and unknown --only ids fail", () => {
     const f = wikiFixture();
     fixtures.push(f);

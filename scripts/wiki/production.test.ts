@@ -2,31 +2,19 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { initBudget, readBudget, withBudget } from "./budget";
-import { detectDrift } from "./drift";
-import { reconcileBatches, reconcileCycle } from "./reconcile";
 import { configuredWorkflowPolicy, readSyncConfig } from "./sync-config";
 import { wikiFixture } from "./test-fixture";
 import { WorkflowStore } from "./workflow";
 
-it("production removes nightly quotas and uses accounting without a test budget", () => {
+it("production uses accounting-only workflow policy without a test budget cap", () => {
   const f = wikiFixture();
   try {
     f.write("wiki/sync.config.json", JSON.stringify({ mode: "production" }));
     expect(readSyncConfig(join(f.root, "wiki/sync.config.json"))).toMatchObject({
       mode: "production",
-      maxTasks: null,
-      reconcileBatches: null,
-      driftSample: null,
-      maxNewParamPages: null,
       paid: { accountingOnly: true },
     });
     expect(configuredWorkflowPolicy(f.root, { maxCostUsd: Number.NaN })).toEqual({ accountingOnly: true });
-    const plan = f.cli("wiki-sync", ["--config", "wiki/sync.config.json", "--plan"]);
-    expect(plan.status, plan.stderr).toBe(0);
-    expect(JSON.parse(plan.stdout).config).toMatchObject({
-      mode: "production",
-      paid: { accountingOnly: true },
-    });
   } finally {
     f.cleanup();
   }
@@ -41,7 +29,7 @@ it("production preserves an exhausted test ledger while recording unrestricted c
     const before = readBudget(f.root);
     expect(before.paused).toBe(true);
     f.write("wiki/sync.config.json", JSON.stringify({ mode: "production" }));
-    for (const purpose of ["chat", "reconcile", "drift"])
+    for (const purpose of ["chat", "compile", "drop"])
       expect(
         await withBudget(
           f.root,
@@ -94,43 +82,6 @@ it("production can explicitly retry old exhausted jobs without resetting history
     expect(JSON.parse(readFileSync(join(f.root, `wiki/_jobs/${job.id}.json`), "utf8")).attempts).toHaveLength(
       2,
     );
-  } finally {
-    f.cleanup();
-  }
-});
-
-it("uncapped maintenance visits more than ten pages and stops after one complete relation cycle", async () => {
-  const f = wikiFixture();
-  try {
-    for (let index = 0; index < 12; index++)
-      f.write(
-        `wiki/sources/page-${index}.md`,
-        `---\nid: page-${index}\ntitle: Page ${index}\ntype: source\nsummary: page\nsources: [https://example.test/]\nevidence: I\nupdated: '2026-10-20'\n---\n${String(index).padStart(2, "0")}${"a".repeat(19000)}`,
-      );
-    const policy = { accountingOnly: true as const };
-    const batches = reconcileBatches(f.root);
-    expect(batches.length).toBeGreaterThan(10);
-    let calls = 0;
-    const result = await reconcileCycle(f.root, null, policy, {
-      runAgent: async (request) => {
-        calls++;
-        expect(request.args).not.toContain("--max-budget-usd");
-        return {
-          id: request.id,
-          ok: true,
-          exitCode: 0,
-          stderrTail: "",
-          costUsd: 0,
-          output: '{"relations":[],"contradictions":[],"duplicates":[]}',
-        };
-      },
-    });
-    expect(result.processed).toBe(batches.length);
-    expect(calls).toBe(batches.length);
-    expect(result.next).toBe(0);
-    const drift = await detectDrift(f.root, { sample: null, policy });
-    expect(drift).toHaveLength(12);
-    expect(drift.every((result) => "status" in result && result.status === "needs-source")).toBe(true);
   } finally {
     f.cleanup();
   }

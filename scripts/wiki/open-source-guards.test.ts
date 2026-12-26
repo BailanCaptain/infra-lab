@@ -600,50 +600,51 @@ describe("Deliverable 5: Windows .cmd shim, claude/codex harness options, and st
   });
 });
 
-describe("Deliverable 6: bounded safe nightly sync.config.json", () => {
-  it("defaults omitted production quotas to null while honoring explicit bounded quotas and real wiki/sync.config.json", () => {
+describe("Deliverable 6: on-demand sync.config.json without nightly sync fields", () => {
+  it("parses on-demand production sync.config.json cleanly and rejects removed nightly sync fields", () => {
     const dir = mkdtempSync(join(tmpdir(), "wiki-prod-sync-"));
     tempDirs.push(dir);
     writeFileSync(join(dir, "sync.config.json"), JSON.stringify({ mode: "production" }));
     expect(readSyncConfig(join(dir, "sync.config.json"))).toMatchObject({
       mode: "production",
-      maxNewParamPages: null,
-      maxTasks: null,
-      reconcileBatches: null,
-      driftSample: null,
+      seeds: "wiki/seeds/vllm-ascend.yaml",
+      paid: { accountingOnly: true },
     });
 
+    for (const removedField of [
+      { fetch: true },
+      { parameters: true },
+      { maxNewParamPages: 5 },
+      { github: true },
+      { githubRepo: "vllm-project/vllm-ascend" },
+      { patrolAgeDays: 30 },
+      { checkUrls: true },
+      { maxTasks: 3 },
+      { reconcileBatches: 2 },
+      { driftSample: 5 },
+    ]) {
+      writeFileSync(join(dir, "sync.config.json"), JSON.stringify({ mode: "production", ...removedField }));
+      expect(() => readSyncConfig(join(dir, "sync.config.json"))).toThrow();
+    }
+
+    // Legacy nightly keys in untracked sync.config.local.json are stripped without breaking status/config reads
+    writeFileSync(join(dir, "sync.config.json"), JSON.stringify({ mode: "production" }));
     writeFileSync(
-      join(dir, "sync.config.json"),
-      JSON.stringify({
-        mode: "production",
-        maxNewParamPages: 5,
-        maxTasks: 3,
-        reconcileBatches: 2,
-        driftSample: 5,
-      }),
+      join(dir, "sync.config.local.json"),
+      JSON.stringify({ chatProvider: "codex", chatModel: "gpt-6-astra", maxTasks: 0, fetch: true }),
     );
     expect(readSyncConfig(join(dir, "sync.config.json"))).toMatchObject({
       mode: "production",
-      maxNewParamPages: 5,
-      maxTasks: 3,
-      reconcileBatches: 2,
-      driftSample: 5,
+      chatProvider: "codex",
+      chatModel: "gpt-6-astra",
     });
 
-    // Real committed wiki/sync.config.json must parse cleanly with safe bounded nightly quotas
-    // (0/0/0 while V2 migration freezes paid nightly rewrites; bounded <=5/5/5 when unfrozen).
     const realConfig = readSyncConfig(join(process.cwd(), "wiki/sync.config.json"));
     expect(realConfig).toMatchObject({
       mode: "production",
-      maxNewParamPages: 5,
+      seeds: "wiki/seeds/vllm-ascend.yaml",
+      paid: { accountingOnly: true },
     });
-    expect(realConfig.maxTasks).toBeGreaterThanOrEqual(0);
-    expect(realConfig.maxTasks).toBeLessThanOrEqual(5);
-    expect(realConfig.reconcileBatches).toBeGreaterThanOrEqual(0);
-    expect(realConfig.reconcileBatches).toBeLessThanOrEqual(5);
-    expect(realConfig.driftSample).toBeGreaterThanOrEqual(0);
-    expect(realConfig.driftSample).toBeLessThanOrEqual(5);
   });
 });
 

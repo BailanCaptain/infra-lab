@@ -2,14 +2,18 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { readSyncConfig } from "./sync";
+import { readSyncConfig } from "./sync-config";
 
 const dir = () => mkdtempSync(join(tmpdir(), "wiki-sync-config-"));
 
-it("只有共享配置时照原样解析", () => {
+it("只有共享配置时照原样解析默认字段", () => {
   const d = dir();
-  writeFileSync(join(d, "sync.config.json"), JSON.stringify({ maxNewParamPages: 10 }));
-  expect(readSyncConfig(join(d, "sync.config.json"))).toMatchObject({ maxNewParamPages: 10, maxTasks: 0 });
+  writeFileSync(join(d, "sync.config.json"), JSON.stringify({ contextWindowTokens: 64_000 }));
+  expect(readSyncConfig(join(d, "sync.config.json"))).toMatchObject({
+    mode: "test",
+    seeds: "wiki/seeds/vllm-ascend.yaml",
+    contextWindowTokens: 64_000,
+  });
   expect(readSyncConfig(join(d, "sync.config.json")).python).toBeUndefined();
 });
 
@@ -24,18 +28,64 @@ it("carries the machine-specific Codex executable into the shared model selectio
 
 it("旁边的 sync.config.local.json 盖在共享配置上——本机的解释器路径放那里，不进仓库", () => {
   const d = dir();
-  writeFileSync(join(d, "sync.config.json"), JSON.stringify({ maxNewParamPages: 10 }));
+  writeFileSync(join(d, "sync.config.json"), JSON.stringify({ mode: "production" }));
   writeFileSync(join(d, "sync.config.local.json"), JSON.stringify({ python: "C:/envs/wiki/python.exe" }));
   expect(readSyncConfig(join(d, "sync.config.json"))).toMatchObject({
-    maxNewParamPages: 10,
+    mode: "production",
     python: "C:/envs/wiki/python.exe",
+    paid: { accountingOnly: true },
   });
 });
 
-it("本机覆盖文件同样过 schema：写了不认识的键就报错，不会悄悄带进去", () => {
+it("共享 sync.config.json 严格拒绝已退役夜间字段；本机 sync.config.local.json 兼容剥离旧夜间键但仍拦截未知拼写错误", () => {
   const d = dir();
-  writeFileSync(join(d, "sync.config.json"), "{}");
-  writeFileSync(join(d, "sync.config.local.json"), JSON.stringify({ pyhton: "typo" }));
+  for (const legacyField of [
+    { fetch: true },
+    { parameters: true },
+    { maxNewParamPages: 5 },
+    { github: true },
+    { githubRepo: "vllm-project/vllm-ascend" },
+    { patrolAgeDays: 30 },
+    { checkUrls: true },
+    { maxTasks: 3 },
+    { reconcileBatches: 2 },
+    { driftSample: 5 },
+  ]) {
+    writeFileSync(join(d, "sync.config.json"), JSON.stringify(legacyField));
+    writeFileSync(join(d, "sync.config.local.json"), "{}");
+    expect(() => readSyncConfig(join(d, "sync.config.json"))).toThrow();
+  }
+
+  // Existing developer machine with legacy nightly keys in untracked sync.config.local.json keeps working
+  writeFileSync(join(d, "sync.config.json"), JSON.stringify({ mode: "production" }));
+  writeFileSync(
+    join(d, "sync.config.local.json"),
+    JSON.stringify({
+      chatProvider: "codex",
+      chatModel: "gpt-6-astra",
+      fetch: true,
+      parameters: true,
+      maxNewParamPages: 5,
+      github: true,
+      githubRepo: "vllm-project/vllm-ascend",
+      patrolAgeDays: 30,
+      checkUrls: true,
+      maxTasks: 0,
+      reconcileBatches: 0,
+      driftSample: 0,
+    }),
+  );
+  const parsed = readSyncConfig(join(d, "sync.config.json"));
+  expect(parsed).toMatchObject({
+    mode: "production",
+    chatProvider: "codex",
+    chatModel: "gpt-6-astra",
+  });
+  expect("maxTasks" in parsed).toBe(false);
+  expect("fetch" in parsed).toBe(false);
+
+  // Unknown typos in sync.config.local.json must still fail strict validation
+  writeFileSync(join(d, "sync.config.local.json"), JSON.stringify({ pyhton: "typo", maxTasks: 0 }));
   expect(() => readSyncConfig(join(d, "sync.config.json"))).toThrow();
 });
 

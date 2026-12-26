@@ -690,7 +690,7 @@ function findActiveRevertOnPin(
 
 /**
  * 用本地克隆回答「这个 PR 的修复进了哪些版本」。钉点只认 `wiki/seeds/vllm-ascend-code.yaml`——
- * 夜间任务与行号审计用的也是它。先在远端 main（没有就用 main 钉点）上按 `(#N)` / `Merge pull request #N`
+ * 巡检与行号审计用的也是它。先在远端 main（没有就用 main 钉点）上按 `(#N)` / `Merge pull request #N`
  * 找合并提交，再逐个钉点做祖先判断、cherry-pick 回移识别（如 `(from #15835) (#16103)`）、同号提交检查与
  * 后续 revert 撤销检测（`git patch-id --stable` + 显式 revert 引用）。
  */

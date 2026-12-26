@@ -140,7 +140,7 @@ function resolveLiveRevision(root: string, registryRaw: string): string {
   return createHash("sha256").update(`${gitHead}\n${registryRaw}`, "utf8").digest("hex");
 }
 
-describe("engineering-eval-suite（204+ 页真实知识库工程检索、反退化与负例基准）", () => {
+describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退化与负例基准）", () => {
   const root = process.cwd();
   const registryRaw = readFileSync(join(root, "src/content/wiki/registry.json"), "utf8");
   const registry = registrySchema.parse(JSON.parse(registryRaw));
@@ -355,7 +355,7 @@ describe("engineering-eval-suite（204+ 页真实知识库工程检索、反退�
     expect(fullBodyHits).toBe(bodyDependentIds.length);
     expect(
       emptyBodyHits,
-      `Blanking all 204 page bodies must collapse body-grounded recall (got ${emptyBodyHits}/${bodyDependentIds.length})`,
+      `Blanking all 202 page bodies must collapse body-grounded recall (got ${emptyBodyHits}/${bodyDependentIds.length})`,
     ).toBeLessThanOrEqual(2);
     // Per-page body ablation: blanking ONLY ai-core or host-memory-and-hugepages body must drop its body-grounded case
     for (const [pageId, caseId] of [
@@ -535,8 +535,8 @@ describe("engineering-eval-suite（204+ 页真实知识库工程检索、反退�
     expect(sizeTop4).toEqual([
       "size-40a1c2ca47b8",
       "finegrained-tp-config-05b83fcdcf7d",
-      "paged-attention",
       "kv-cache-spec",
+      "kvpp-config-0445bd352140",
     ]);
     expect(
       agentWiki

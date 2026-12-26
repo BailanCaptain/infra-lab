@@ -2,7 +2,7 @@
 # 和 vllm-ascend.yaml 用同一组 ref 与同一份本地工作树，不另钉版本——读者在同一个
 # 分支上开发，两批页说的必须是同一份源码。
 # 这批页是 2026-09-19 直接读本地钉住的源码手写的，没有走付费 ingest。seeds 留在这里
-# 是为了让 wiki:audit / wiki:sync 能继续巡检和刷新它们，不是声称它们由 agent 编译产出。
+# 是为了让 wiki:audit / wiki:patrol 能继续审计和巡检它们，不是声称它们由 agent 编译产出。
 # 跑法：pnpm wiki:clone --seeds wiki/seeds/vllm-ascend-code.yaml && pnpm wiki:audit --seeds wiki/seeds/vllm-ascend-code.yaml
 repos:
   # 上游 vLLM。讲「两边各管什么」必须能引它的源码，否则 vLLM 那一侧全是无来源断言。

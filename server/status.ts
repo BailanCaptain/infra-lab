@@ -1,7 +1,6 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { readdir as readdirAsync, readFile as readFileAsync, stat as statAsync } from "node:fs/promises";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { z } from "zod";
 import { readBudget } from "../scripts/wiki/budget";
 import { listGaps } from "../scripts/wiki/gap-ledger";
@@ -14,7 +13,6 @@ import {
 import { collectStepTerms } from "../scripts/wiki/lint";
 import { answeredBy, MODEL_ID, modelSwitched, WORK_MODEL } from "../scripts/wiki/model-use";
 import { loadPages } from "../scripts/wiki/pages";
-import { listTasks, type QueueTask, readTask } from "../scripts/wiki/queue";
 import { listReviewSummaries } from "../scripts/wiki/review";
 import {
   ANTHROPIC_VERSION_RE,
@@ -22,6 +20,7 @@ import {
   ENV_VAR_NAME_RE,
   harnessCommandSchema,
   readSyncConfig,
+  stripRetiredLocalSyncConfigKeys,
   syncConfigSchema,
 } from "../scripts/wiki/sync-config";
 import { atomicText, WorkflowStore } from "../scripts/wiki/workflow";
@@ -29,14 +28,12 @@ import { CHAT_PROVIDERS, defaultModelForProvider } from "../src/content/wiki/cha
 import { findPageByName } from "../src/content/wiki/page-names";
 import { checkLocalReader, checkWriter, HttpError, parseWikiUrl, readJson, send } from "./http";
 import {
-  type FileStamp,
-  fileStampAsync,
+  getWorkspaceState,
   listReviewSummariesAsync,
   markWorkspaceDirty,
-  pLimit,
   readWorkspacePageSummaryForStatusAsync,
   tryFileStampAsync,
-  verifySafeDirAsync,
+  type WorkspaceRuntimeState,
 } from "./workspace-cache";
 
 const json = (path: string): unknown =>
@@ -140,37 +137,6 @@ export function readStatus(root: string, syncConfigPath = join(root, "wiki/sync.
       : {}),
     ...(last && hop ? { last: { at: last.startedAt, purpose: last.purpose, ...hop } } : {}),
   };
-  let lastRun = json(join(root, "wiki/_jobs/sync/last-run.json")) as
-    | { startedAt?: string; finishedAt?: string; status?: string }
-    | undefined;
-  if (lastRun?.status === "running") {
-    const lease = z
-      .object({ active: z.boolean(), pid: z.number().int().positive() })
-      .safeParse(json(join(root, "wiki/_jobs/sync/daily-lease.json")));
-    if (lease.success) {
-      let interrupted = !lease.data.active;
-      if (!interrupted)
-        try {
-          process.kill(lease.data.pid, 0);
-        } catch (error) {
-          interrupted = (error as NodeJS.ErrnoException).code === "ESRCH";
-        }
-      if (interrupted) lastRun = { ...lastRun, status: "interrupted" };
-    }
-  }
-  const warnings = join(root, "wiki/warnings");
-  const latestParams = existsSync(warnings)
-    ? readdirSync(warnings)
-        .filter((name) => /^params-[a-f0-9]+-[a-f0-9]+\.json$/.test(name))
-        .map((name) => join(warnings, name))
-        .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]
-    : undefined;
-  const heldBack = latestParams
-    ? ((json(latestParams) as { published?: { heldBack?: number } }).published?.heldBack ?? 0)
-    : 0;
-  const paidWork =
-    config && [config.maxTasks, config.reconcileBatches, config.driftSample].some((quota) => quota !== 0);
-
   const names = loadPages(join(root, "wiki"), { includeSlices: false }).pages.map((p) => p.fm);
   const gaps = listGaps(root);
   const terms = collectStepTerms();
@@ -183,16 +149,6 @@ export function readStatus(root: string, syncConfigPath = join(root, "wiki/sync.
     mode: config?.mode ?? "test",
     budget,
     models,
-    nightly: config && {
-      lastRun,
-      maxNewParamPages: config.maxNewParamPages,
-      heldBack,
-      fetch: config.fetch,
-      github: config.github,
-      /** 夜间任务会不会自己调模型：要同时有 paid 授权块和大于 0 的配额 */
-      spendsMoney: !!config.paid && !!paidWork,
-      paidWork: { tasks: config.maxTasks, reconcile: config.reconcileBatches, drift: config.driftSample },
-    },
     pages: {
       concepts: pageIds(root, "concepts").length,
       params: pageIds(root, "params").length,
@@ -213,9 +169,8 @@ export function readStatus(root: string, syncConfigPath = join(root, "wiki/sync.
         pendingCount: g.pendingCount,
         threshold: g.threshold,
       })),
-      /** 其中合并了不同说法的缺口（判为同一题的问法记成别名，可用 wiki:work split-gap 拆开） */
+      /** 其中合并了不同说法的缺口（判为同一题的问法记成别名） */
       mergedGaps: gaps.filter((g) => g.state !== "closed" && g.aliases?.length).length,
-      queuedTasks: listTasks(root).filter((t) => t.state === "queued").length,
     },
   };
 }
@@ -230,121 +185,24 @@ interface StatusRootCache {
     missingTerms: string[];
     totalTerms: number;
   };
-  queueByFile: Map<string, { stamp: FileStamp; task: QueueTask }>;
-  gaps?: { stamp: string; value: ReturnType<typeof listGaps> };
-  lastRun?: {
-    stamp: string;
-    value: { startedAt?: string; finishedAt?: string; status?: string } | undefined;
-  };
-  lease?: { stamp: string; value: unknown };
-  heldBack?: { stamp: string; value: number };
 }
 
-const statusCaches = new Map<string, StatusRootCache>();
+const statusCaches = new WeakMap<WorkspaceRuntimeState, StatusRootCache>();
 
 function getStatusCache(root: string): StatusRootCache {
-  const key = resolve(root);
-  let cache = statusCaches.get(key);
+  const ws = getWorkspaceState(root);
+  let cache = statusCaches.get(ws);
   if (!cache) {
-    cache = { queueByFile: new Map() };
-    statusCaches.set(key, cache);
+    cache = {};
+    statusCaches.set(ws, cache);
   }
   return cache;
-}
-
-async function readJsonCachedAsync(
-  path: string,
-  prev: { stamp: string; value: unknown } | undefined,
-): Promise<{ stamp: string; value: unknown }> {
-  const stamp = (await tryFileStampAsync(path)) ?? "missing";
-  if (prev && prev.stamp === stamp) return prev;
-  if (stamp === "missing") return { stamp, value: undefined };
-  const raw = await readFileAsync(path, "utf8");
-  return { stamp, value: JSON.parse(raw) as unknown };
-}
-
-async function listTasksCachedAsync(
-  root: string,
-  cache: StatusRootCache,
-): Promise<{ tasks: QueueTask[]; stamp: string }> {
-  const dir = await verifySafeDirAsync(root, "wiki/_jobs/queue");
-  if (!dir) {
-    cache.queueByFile.clear();
-    return { tasks: [], stamp: "empty" };
-  }
-  const dirents = await readdirAsync(dir, { withFileTypes: true });
-  const names = dirents
-    .filter((d) => !d.isSymbolicLink() && /^[a-f0-9]{64}\.json$/.test(d.name))
-    .map((d) => d.name)
-    .sort();
-  const limit = pLimit(16);
-  const next = new Map<string, { stamp: FileStamp; task: QueueTask }>();
-  const stampParts: string[] = [];
-  const tasks = await Promise.all(
-    names.map((name) =>
-      limit(async () => {
-        const stamp = await fileStampAsync(join(dir, name));
-        const cached = cache.queueByFile.get(name);
-        if (cached && cached.stamp === stamp) {
-          next.set(name, cached);
-          return cached.task;
-        }
-        const task = readTask(root, name.slice(0, -5));
-        const entry = { stamp, task };
-        next.set(name, entry);
-        return task;
-      }),
-    ),
-  );
-  cache.queueByFile.clear();
-  for (const [k, v] of next) {
-    cache.queueByFile.set(k, v);
-    stampParts.push(`${k}:${v.stamp}`);
-  }
-  tasks.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  return { tasks, stamp: stampParts.join("|") };
-}
-
-async function readHeldBackCachedAsync(root: string, cache: StatusRootCache): Promise<number> {
-  const warningsDir = await verifySafeDirAsync(root, "wiki/warnings");
-  if (!warningsDir) {
-    cache.heldBack = { stamp: "missing", value: 0 };
-    return 0;
-  }
-  const names = (await readdirAsync(warningsDir)).filter((name) =>
-    /^params-[a-f0-9]+-[a-f0-9]+\.json$/.test(name),
-  );
-  if (names.length === 0) {
-    cache.heldBack = { stamp: "empty", value: 0 };
-    return 0;
-  }
-  const limit = pLimit(16);
-  const stats = await Promise.all(
-    names.map((name) =>
-      limit(async () => {
-        const full = join(warningsDir, name);
-        const st = await statAsync(full);
-        return { full, mtimeMs: st.mtimeMs };
-      }),
-    ),
-  );
-  stats.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  const latest = stats[0]!;
-  const stamp = (await tryFileStampAsync(latest.full)) ?? "missing";
-  const key = `${latest.full}:${stamp}`;
-  if (cache.heldBack && cache.heldBack.stamp === key) return cache.heldBack.value;
-  const parsed = JSON.parse(await readFileAsync(latest.full, "utf8")) as {
-    published?: { heldBack?: number };
-  };
-  const value = parsed.published?.heldBack ?? 0;
-  cache.heldBack = { stamp: key, value };
-  return value;
 }
 
 /**
  * Async status reader for `GET /api/wiki/status`:
  * reuses `WorkspaceCache` frontmatter summary (zero `.md` re-reads / zero `structuredClone` after snapshot)
- * and stamp-caches config/budget/gaps/queue/reviews while keeping env API key & PID liveness live.
+ * and stamp-caches config/budget/reviews while keeping env API key checks live.
  */
 export async function readStatusAsync(
   root: string,
@@ -354,29 +212,14 @@ export async function readStatusAsync(
   const localConfigPath = syncConfigPath.replace(/\.json$/, ".local.json");
   const budgetPath = join(root, "wiki/_jobs/budget/account.json");
   const gapsPath = join(root, "wiki/_gaps.json");
-  const lastRunPath = join(root, "wiki/_jobs/sync/last-run.json");
-  const leasePath = join(root, "wiki/_jobs/sync/daily-lease.json");
 
-  const [
-    baseCfgStamp,
-    localCfgStamp,
-    budgetStamp,
-    gapsStamp,
-    pageSummary,
-    reviews,
-    queueState,
-    heldBack,
-    lastRunRec,
-  ] = await Promise.all([
+  const [baseCfgStamp, localCfgStamp, budgetStamp, gapsStamp, pageSummary, reviews] = await Promise.all([
     tryFileStampAsync(syncConfigPath),
     tryFileStampAsync(localConfigPath),
     tryFileStampAsync(budgetPath),
     tryFileStampAsync(gapsPath),
     readWorkspacePageSummaryForStatusAsync(root),
     listReviewSummariesAsync(root),
-    listTasksCachedAsync(root, cache),
-    readHeldBackCachedAsync(root, cache),
-    readJsonCachedAsync(lastRunPath, cache.lastRun),
   ]);
 
   const cfgStampKey = `${syncConfigPath}:${baseCfgStamp ?? "missing"}|${localCfgStamp ?? "missing"}`;
@@ -471,31 +314,6 @@ export async function readStatusAsync(
     ...(last && hop ? { last: { at: last.startedAt, purpose: last.purpose, ...hop } } : {}),
   };
 
-  cache.lastRun = lastRunRec as StatusRootCache["lastRun"];
-  let lastRun = cache.lastRun?.value;
-  if (lastRun?.status === "running") {
-    const leaseRec = await readJsonCachedAsync(leasePath, cache.lease);
-    cache.lease = leaseRec;
-    const lease = z
-      .object({ active: z.boolean(), pid: z.number().int().positive() })
-      .safeParse(leaseRec.value);
-    if (lease.success) {
-      let interrupted = !lease.data.active;
-      if (!interrupted) {
-        // Live check: NEVER cache PID liveness.
-        try {
-          process.kill(lease.data.pid, 0);
-        } catch (error) {
-          interrupted = (error as NodeJS.ErrnoException).code === "ESRCH";
-        }
-      }
-      if (interrupted) lastRun = { ...lastRun, status: "interrupted" };
-    }
-  }
-
-  const paidWork =
-    config && [config.maxTasks, config.reconcileBatches, config.driftSample].some((quota) => quota !== 0);
-
   let termMatch = cache.termMatch;
   if (!termMatch || termMatch.namesGen !== pageSummary.namesGen) {
     const terms = collectStepTerms();
@@ -512,28 +330,12 @@ export async function readStatusAsync(
     cache.termMatch = termMatch;
   }
 
-  const gapsKey = `${gapsStamp ?? "missing"}|${queueState.stamp}`;
-  let gaps: ReturnType<typeof listGaps>;
-  if (cache.gaps && cache.gaps.stamp === gapsKey) {
-    gaps = cache.gaps.value;
-  } else {
-    gaps = gapsStamp ? listGaps(root) : [];
-    cache.gaps = { stamp: gapsKey, value: gaps };
-  }
+  const gaps = gapsStamp ? listGaps(root) : [];
 
   return {
     mode: config?.mode ?? "test",
     budget,
     models,
-    nightly: config && {
-      lastRun,
-      maxNewParamPages: config.maxNewParamPages,
-      heldBack,
-      fetch: config.fetch,
-      github: config.github,
-      spendsMoney: !!config.paid && !!paidWork,
-      paidWork: { tasks: config.maxTasks, reconcile: config.reconcileBatches, drift: config.driftSample },
-    },
     pages: { ...pageSummary.pageCounts },
     todo: {
       pendingReviews: reviews.filter((r) => r.state === "pending" || r.state === "publishing").length,
@@ -551,7 +353,6 @@ export async function readStatusAsync(
         threshold: g.threshold,
       })),
       mergedGaps: gaps.filter((g) => g.state !== "closed" && g.aliases?.length).length,
-      queuedTasks: queueState.tasks.filter((t) => t.state === "queued").length,
     },
   };
 }
@@ -603,7 +404,12 @@ export async function saveChatModel(root: string, input: unknown) {
   const selection = modelSelectionSchema.parse(input);
   return new WorkflowStore(root).locked(() => {
     const path = join(root, "wiki/sync.config.local.json");
-    const current = (json(path) ?? {}) as Record<string, unknown>;
+    const rawCurrent = json(path) ?? {};
+    const strippedCurrent = stripRetiredLocalSyncConfigKeys(rawCurrent);
+    if (!strippedCurrent || typeof strippedCurrent !== "object" || Array.isArray(strippedCurrent)) {
+      throw new Error("sync.config.local.json 必须是 JSON 对象");
+    }
+    const current = strippedCurrent as Record<string, unknown>;
     const next: Record<string, unknown> = {
       ...current,
       chatProvider: selection.chatProvider,

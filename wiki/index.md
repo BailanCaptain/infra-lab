@@ -1,6 +1,6 @@
 # Wiki 索引
 
-派生文件，由 `pnpm wiki:build` 生成，勿手改。共 206 页。
+派生文件，由 `pnpm wiki:build` 生成，勿手改。共 202 页。
 
 ## 概念（concept）
 - [AI Core：计算单元与数据搬运](concepts/ai-core.md) — 昇腾 AI Core 怎样算完一层？先把输入和权重搬到芯片上的缓冲区，矩阵单元做乘加，向量单元逐项处理结果。两者怎样交接，决定了多少搬运时间能被计算覆盖。 `04`
@@ -209,14 +209,8 @@
 - [weight_nz_mode](params/weight-nz-mode-b9cf06865b95.md) — 控制线性层与 MoE 权重是否转换为昇腾专用 FRACTAL_NZ 分形排布（0 禁用、1 仅量化权重、2 含浮点权重）；默认 1 在 Sleep Mode 唤醒或 RL 权重热更新时会触发报错，须显式设为 0。
 
 ## 来源（source）
-- [问答记录：Block Table 里的块什么时候分配、什么时候回收](sources/answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad.md) — 一次问答的归档：块表里既不分配也不回收，分配与回收在上游 EngineCore 进程的 KVCacheManager / BlockPool 里，块表只事后记账。算例是当时的 Qwen3-0.6B 单卡旧例，不是 GLM 双机实测；机制说法已按钉住源码补核。 `11`
 - [Ascend 910B3 真机实测与六大劣化来源基线（v0.30.0）](sources/ascend-910b3-measured-baseline.md) — 归档单卡与八卡 Ascend 910B3（昇腾软件栈 CANN 9.1.0、vllm-ascend 0.30.0 正式版 c09d3e20）实测快照、算子与通信剖析、显存对账及六类劣化证据；历史 main 快照（8d6180e2）仅作局部源码对照。 `10 15`
 - [GLM-5.3-Flash：模型配置与官方双机来源基线](sources/glm-5-3-flash-baseline.md) — 固定 GLM 主线的模型配置、双机教程、控制流与执行侧提交，区分配置、源码推导、量化假设和镜像证据；最终安装产物与权重配套仍待核实，尚未实机部署。
-- [GLM 稠密 MLP 固定版本源码摘录](sources/glm-mlp-version-source.md) — 归档历史快照（baa023ad 与 7d825229）中 Glm5NextMLP 的固定源码摘录，记录激活限制与序列并行边界，并与显式例外 B 的 GLM 双机基线（db701c1f / 0fc695fc）明确区分；现行 v0.30.0（c09d3e20）起尚未补核，故 verified 留空。 `10`
-- [RFork 官网核读：原图、核心章节与上游演进差异](sources/rfork-official-guide.md) — 对照社区上游 main（8d6180e2）官方指南、v0.30.0（c09d3e20）与历史旧指南快照（baa023ad），说明身份、端口、租约、绕过条件与布局协议的演进差异，避免把移动的 latest 或过时模型表当成现行验收证明。
-
-## PR（pr）
-- [PR #20097 与 #22244：彻底移除 Model Runner V1 及遗留 EPLB 实现](sources/pr-20097-remove-model-runner-v1.md) — 归档 vllm-ascend 退役一代模型运行器的两笔收官提交：PR #20097 物理删除 4.46 万行 V1 运行器与开关代码，PR #22244 清空 6,007 行遗留 V1 EPLB；梳理从 v0.30.0 默认 V1、v0.32.0rc 切默认留兜底到 v0.34.0 及 main 物理删除与启动硬报错的迁移边界。 `03 08`
 
 ## 按章节
 
@@ -224,12 +218,10 @@
 - [API server 入口：一个 HTTP 请求怎样变成引擎里的请求](concepts/api-server-entry.md)
 - [Ascend 910B3 真机实测与六大劣化来源基线（v0.30.0）](sources/ascend-910b3-measured-baseline.md)
 - [引擎有哪几个进程：API server、EngineCore 与 Worker](concepts/engine-processes.md)
-- [GLM 稠密 MLP 固定版本源码摘录](sources/glm-mlp-version-source.md)
 - [EngineCore：vLLM 里一圈一圈推着请求往前走的循环](concepts/vllm-engine-core.md)
 - [vLLM V1 的形状：请求、调度计划和执行结果怎样在组件之间循环](concepts/vllm-v1-shape.md)
 
 ### 11 KV cache 内存系统
-- [问答记录：Block Table 里的块什么时候分配、什么时候回收](sources/answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad.md)
 - [主机内存与大页：为什么同样的缓存会有不同的访问开销](concepts/host-memory-and-hugepages.md)
 - [KV cache CPU offload：缓存在主机内存多存一份，用到时搬回显存](concepts/kv-cache-cpu-offload.md)
 - [Layerwise KV offload：KV cache 一层一层搬，边算边搬](concepts/kv-cache-layerwise-offload.md)
@@ -339,7 +331,6 @@
 - [注意力后端：模型机制、状态布局与设备实现的连接](concepts/attention-backend-family.md)
 - [Model Runner V2：常驻设备缓冲、异步调度与从可选到统一的执行引擎演进](concepts/model-runner-v2.md)
 - [NPUModelRunner：每张卡上把一步计划跑成 token 的执行者](concepts/npu-model-runner.md)
-- [PR #20097 与 #22244：彻底移除 Model Runner V1 及遗留 EPLB 实现](sources/pr-20097-remove-model-runner-v1.md)
 - [准备输入：把一步的请求计划拼成模型能吃的几张表](concepts/prepare-inputs-flow.md)
 - [一条请求的代码路径：七站各在哪个进程、经过哪些函数](concepts/request-call-chain.md)
 
@@ -408,7 +399,6 @@
 - [LoRA：低秩更新与多适配器推理](concepts/lora.md)
 - [msprobe 逐层精度对齐与输出异常定位：从张量转储到算子分歧隔离](concepts/msprobe-accuracy-debug.md)
 - [Netloader Guide：新实例怎样从已有 NPU 接过权重](concepts/netloader-guide.md)
-- [PR #20097 与 #22244：彻底移除 Model Runner V1 及遗留 EPLB 实现](sources/pr-20097-remove-model-runner-v1.md)
 - [Sleep Mode：暂停推理时怎样把显存让给训练](concepts/sleep-mode.md)
 - [v0.30.0 生产基线与四版本升级冲击波：从 v0.30.0 到 v0.32.0rc / v0.34.0 / main 避坑指南](concepts/v030-release-baseline.md)
 - [vLLM-Ascend for RL：生成样本后，怎样安全换上新权重](concepts/vllm-ascend-for-rl.md)

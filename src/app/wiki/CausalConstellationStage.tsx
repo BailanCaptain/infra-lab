@@ -414,7 +414,7 @@ export function CausalConstellationStage({
     [graphReady, activeId, layout.edges],
   );
 
-  // Live sparse constellation skeleton path (recomputes only ~100 backbone edges on drag — kills 1,034-edge cobweb)
+  // Live sparse constellation skeleton path (recomputes only ~100 backbone edges on drag — kills 1,012-edge cobweb)
   const ambientPath = useMemo(() => {
     if (!livePosMap && visibleNodeIds.size === layout.nodes.length) return layout.ambientPath;
     const segs: string[] = [];

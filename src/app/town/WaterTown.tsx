@@ -698,7 +698,7 @@ function TownScene({ retry }: { retry: () => void }) {
             <button
               type="button"
               aria-label="行会藏书亭"
-              title="打开当前幕行会藏书亭（206 篇词条与参数阀）"
+              title="打开当前幕行会藏书亭（202 篇词条与参数阀）"
               onClick={() => {
                 tour.close();
                 setPavilionDrawer({
@@ -749,7 +749,7 @@ function TownScene({ retry }: { retry: () => void }) {
               <div className="town-load-bar" aria-hidden="true">
                 <span />
               </div>
-              <small>40 座机制庭院 · 206 篇知识藏书 · 晴昼 / 月夜双境</small>
+              <small>40 座机制庭院 · 202 篇知识藏书 · 晴昼 / 月夜双境</small>
             </div>
           )}
         </div>

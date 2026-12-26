@@ -701,12 +701,7 @@ const SHORT_DOMAIN_ABBREV_RULES: Readonly<Record<string, ShortDomainAbbrevRule>>
     postingKeys: ["qwen", "qwen3"],
   },
   gl: {
-    preferredIds: [
-      "glm-5-3-flash",
-      "glm-5-3-flash-baseline",
-      "glm-5-3-flash-two-node",
-      "glm-mlp-version-source",
-    ],
+    preferredIds: ["glm-5-3-flash", "glm-5-3-flash-baseline", "glm-5-3-flash-two-node"],
     namePrefixes: ["glm"],
     postingKeys: ["glm", "glm5"],
   },

@@ -26,7 +26,7 @@ function collectMarkdownFiles(dir: string): string[] {
 }
 
 describe("HomePage 3D Inference City Cover & 2-Column Swiss Monograph Ledger", () => {
-  it("renders 3D Inference City cover hero, 6 landmarks, 导览星图 entrances, and real 206-page ledger", () => {
+  it("renders 3D Inference City cover hero, 6 landmarks, 导览星图 entrances, and real 202-page ledger", () => {
     const { pages } = getReaderState();
     const html = renderToStaticMarkup(
       createElement(MemoryRouter, { initialEntries: ["/"] }, createElement(HomePage)),

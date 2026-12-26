@@ -173,7 +173,7 @@ describe("buildToc · 四幕 13 章零倒挂知识主题目录", () => {
       page("rfork", "feature", [], 10),
       page("rfork-new-topic", "concept", [], 80),
       page("rfork-startup", "concept", [], 20),
-      page("rfork-official-guide", "source", [], 5),
+      page("rfork-source-note", "source", [], 5),
       page("rfork-pr-record", "pr", [], 6),
       page("rfork-param-knob", "param", [], 7),
       { ...page("rfork-chat-note", "concept", [], 8), origin: "chat" },
@@ -202,21 +202,21 @@ describe("buildToc · 四幕 13 章零倒挂知识主题目录", () => {
       "rfork-param-knob",
     ]);
     const refRows = locations([
-      page("rfork-official-guide", "source", [], 5),
+      page("rfork-source-note", "source", [], 5),
       page("rfork-pr-record", "pr", [], 6),
       { ...page("rfork-chat-note", "concept", [], 8), origin: "chat" },
       { ...page("rfork-pr-origin", "concept", [], 9), origin: "pr" },
     ]);
     expect(refRows).toEqual([
-      {
-        id: "rfork-official-guide",
-        part: "references",
-        section: "真机实测与官方核读基线",
-        track: "advanced",
-      },
       { id: "rfork-chat-note", part: "references", section: "问答记录", track: "advanced" },
       { id: "rfork-pr-record", part: "references", section: "PR 记录", track: "advanced" },
       { id: "rfork-pr-origin", part: "references", section: "PR 记录", track: "advanced" },
+      {
+        id: "rfork-source-note",
+        part: "references",
+        section: "来源与版本依据",
+        track: "advanced",
+      },
     ]);
   });
 
@@ -306,7 +306,7 @@ describe("buildToc · 四幕 13 章零倒挂知识主题目录", () => {
     }
     expect(pageTrack("cluster-infrastructure-and-storage")).toBe("mainline");
     expect(pageTrack("mla")).toBe("advanced");
-    expect(CURATED_PAGE_IDS.size).toBe(196); // 206 formal pages - 9 dynamic rfork topic pages - 1 dynamic PR record
+    expect(CURATED_PAGE_IDS.size).toBe(193); // 202 formal pages - 9 dynamic rfork topic pages
 
     const toc = buildToc(registry.pages);
     expect(toc).toHaveLength(12);

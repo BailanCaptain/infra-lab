@@ -253,7 +253,7 @@ interface BodyTermRecord {
 
 /**
  * Rebuild exact anchored (`tf0`, `tf1`) postings directly from Tier-0 compact page metadata
- * (~135 KB across 206 pages, <3 ms off-thread) so `tier0-<rev>.json` stays ~155 KB raw / ~53 KB gzip.
+ * (~135 KB across 202 pages, <3 ms off-thread) so `tier0-<rev>.json` stays ~155 KB raw / ~53 KB gzip.
  */
 function buildAnchoredPostingsFromPages(pages: readonly PageIndex[]): Map<string, Map<string, FieldTf>> {
   const postings = new Map<string, Map<string, FieldTf>>();

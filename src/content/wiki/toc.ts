@@ -73,7 +73,7 @@ export const ACTS: readonly TocAct[] = [
     kind: "pavilion",
     label: "速查字典馆",
     title: "现役参数字典与实测工程档案",
-    blurb: "additional_config 参数字典、真机实测基线、上游 PR 与问答沉淀",
+    blurb: "additional_config 参数字典、昇腾真机实测与全案来源基线",
     partIds: ["params", "references"],
   },
 ] as const;
@@ -179,8 +179,8 @@ const PARTS: Pick<TocPart<never>, "id" | "title" | "blurb">[] = [
   },
   {
     id: "references",
-    title: "实测基线、PR 演进与问答沉淀档案",
-    blurb: "真机实测与官方核读基线、上游 PR 档案、问答记录与尚待编排的新教学页",
+    title: "真机实测与全案来源基线",
+    blurb: "昇腾 910B3 真机实测数据、劣化对账与旗舰全案来源基线",
   },
 ];
 
@@ -536,19 +536,9 @@ const CURATED: Partial<Record<TocPartId, CuratedSection[]>> = {
   ],
   references: [
     {
-      title: "真机实测与官方核读基线",
+      title: "真机实测与全案来源基线",
       track: "advanced",
-      pages: [
-        "ascend-910b3-measured-baseline",
-        "glm-5-3-flash-baseline",
-        "glm-mlp-version-source",
-        "rfork-official-guide",
-      ],
-    },
-    {
-      title: "问答记录",
-      track: "advanced",
-      pages: ["answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad"],
+      pages: ["ascend-910b3-measured-baseline", "glm-5-3-flash-baseline"],
     },
   ],
 };

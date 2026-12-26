@@ -1,6 +1,6 @@
 {
   "id": "ws6-engineering-retrieval-v4",
-  "description": "189 real Ascend / vLLM engineering cases (170 positive + 19 negative, including 40 exact Top-1 targets) covering dual-ecosystem 339-item xhigh corpus backfeed (HCCL link vs wait cascade, TorchAir/npugraph_ex/GE compile & capture 107024/107025/ERR03005, MoE MC2 & ModelSlim, aclnn 161001/561002/EZ1001, AICore/AICPU 507014/507018/retCode=0x31, CANN HAL/driver/device env), body-grounded internal symbol/metric queries, formal param pages, 910B3 measured error-trace, zero-jargon beginner colloquial, and adjacent-error-code negative-control cases evaluated against the live 204-page (49-param) registry.json",
+  "description": "205 real Ascend / vLLM engineering cases (186 positive + 19 negative, including 49 exact Top-1 targets) covering dual-ecosystem 339-item xhigh corpus backfeed (HCCL link vs wait cascade, TorchAir/npugraph_ex/GE compile & capture 107024/107025/ERR03005, MoE MC2 & ModelSlim, aclnn 161001/561002/EZ1001, AICore/AICPU 507014/507018/retCode=0x31, CANN HAL/driver/device env), body-grounded internal symbol/metric queries, formal param pages, 910B3 measured error-trace, zero-jargon beginner colloquial, and adjacent-error-code negative-control cases evaluated against the live 202-page (45-param) registry.json",
   "cases": [
     {
       "id": "err-507015-bare",
@@ -255,7 +255,7 @@
       "id": "arch-qwen3-235b-a22b",
       "category": "arch-deploy",
       "query": "Qwen3-235B-A22B 量化与专家并行部署",
-      "expectedAnyTop3": ["rfork-official-guide", "quantization", "expert-parallel"]
+      "expectedAnyTop3": ["quantization", "expert-parallel"]
     },
     {
       "id": "arch-mla-ckv-kr",

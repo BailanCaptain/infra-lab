@@ -648,104 +648,6 @@
       ]
     },
     {
-      "id": "answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad",
-      "title": "问答记录：Block Table 里的块什么时候分配、什么时候回收",
-      "type": "source",
-      "origin": "chat",
-      "summary": "一次问答的归档：块表里既不分配也不回收，分配与回收在上游 EngineCore 进程的 KVCacheManager / BlockPool 里，块表只事后记账。算例是当时的 Qwen3-0.6B 单卡旧例，不是 GLM 双机实测；机制说法已按钉住源码补核。",
-      "aliases": [
-        "块什么时候分配",
-        "块什么时候回收",
-        "allocate_slots 什么时候要块",
-        "free 之后块去哪"
-      ],
-      "chapters": [
-        "11"
-      ],
-      "order": 500,
-      "prerequisites": [],
-      "sources": [
-        "raw:sha256-890a88e5535400f063780edc6b38e5f18137470165e9c05f2f0b59254a1921a4.md#L1-L19",
-        "vllm@0fc695fc:vllm/v1/core/single_type_kv_cache_manager.py#L276-L282",
-        "vllm-ascend@2c59ff10:vllm_ascend/utils.py#L1369-L1406",
-        "vllm@0fc695fc:vllm/v1/core/block_pool.py#L333-L354",
-        "vllm@0fc695fc:vllm/v1/core/single_type_kv_cache_manager.py#L363-L378",
-        "vllm@0fc695fc:vllm/v1/core/block_pool.py#L419-L441",
-        "vllm@0fc695fc:vllm/v1/core/single_type_kv_cache_manager.py#L482-L501",
-        "vllm@0fc695fc:vllm/v1/core/single_type_kv_cache_manager.py#L298-L341",
-        "vllm@568afb3a:vllm/v1/core/block_pool.py#L719-L740",
-        "vllm@568afb3a:vllm/v1/core/block_pool.py#L445-L544",
-        "vllm@84030bbe:vllm/v1/core/block_pool.py#L734-L758",
-        "vllm@84030bbe:vllm/v1/core/block_pool.py#L446-L555",
-        "vllm@0fc695fc:vllm/v1/worker/block_table.py#L102-L128",
-        "vllm@0fc695fc:vllm/v1/core/single_type_kv_cache_manager.py#L751-L765",
-        "vllm@0fc695fc:vllm/config/cache.py#L232-L244",
-        "vllm@0fc695fc:vllm/config/vllm.py#L1335-L1335",
-        "vllm@0fc695fc:vllm/engine/arg_utils.py#L2370-L2405",
-        "vllm-ascend@2c59ff10:vllm_ascend/platform.py#L671-L671",
-        "raw:sha256-e5c15fb7af96df869f750d91b6aa3da57fc9f13462dd6664b456576b88794b34.md#L1-L391",
-        "vllm@0fc695fc:vllm/config/cache.py#L42-L48",
-        "vllm@0fc695fc:vllm/config/model.py#L1768-L1869",
-        "vllm@0fc695fc:vllm/v1/worker/block_table.py#L68-L76",
-        "vllm@0fc695fc:vllm/v1/engine/core.py#L145-L157",
-        "vllm@0fc695fc:vllm/v1/core/sched/scheduler.py#L228-L244",
-        "vllm@ced6857a:vllm/v1/core/block_pool.py#L770-L800",
-        "vllm@ced6857a:vllm/v1/core/block_pool.py#L452-L561",
-        "vllm@0fc695fc:vllm/v1/core/kv_cache_manager.py#L420-L434",
-        "vllm@0fc695fc:vllm/v1/worker/gpu_input_batch.py#L377-L378",
-        "vllm@0fc695fc:vllm/v1/worker/gpu_input_batch.py#L520-L528",
-        "vllm@0fc695fc:vllm/v1/worker/gpu_model_runner.py#L1400-L1401"
-      ],
-      "verified": [],
-      "evidence": "I",
-      "rawSources": [
-        "raw/sha256-890a88e5535400f063780edc6b38e5f18137470165e9c05f2f0b59254a1921a4.md",
-        "raw/sha256-e5c15fb7af96df869f750d91b6aa3da57fc9f13462dd6664b456576b88794b34.md"
-      ],
-      "relations": [
-        {
-          "to": "block-table",
-          "kind": "builds-on",
-          "note": "这次问答的落点是「块表只记账、不分配」，块表侧那三次写格子的动作由那一页定义"
-        },
-        {
-          "to": "vllm-kv-block-allocation",
-          "kind": "builds-on",
-          "note": "分配与回收的实际发生地是那一页讲的 KVCacheManager / BlockPool"
-        },
-        {
-          "to": "one-request",
-          "kind": "builds-on",
-          "note": "旧 Qwen3-0.6B 例在本档，目标页提供 GLM 对照"
-        },
-        {
-          "to": "kv-cache",
-          "kind": "builds-on",
-          "note": "问答记录区分序列长度与实际写入 KV 的位置数，依赖 KV cache 页说明的机制：输出 token 要到下一步作为输入时才留下缓存，因此最后一个输出没有自己的 KV。"
-        },
-        {
-          "to": "kv-cache-spec",
-          "kind": "builds-on",
-          "note": "问答记录中 GLM 双机的分组借块节奏，依赖规格页定义的缓存组划分及各组块大小：full 组按 640 个位置分块，尾状态组按 4 个位置分块。"
-        },
-        {
-          "to": "prefix-caching",
-          "kind": "builds-on",
-          "note": "问答记录对 GLM 双机缓存块不登记、不能被前缀复用的说明，依赖前缀缓存页对本部署默认关闭 APC 的判定。"
-        },
-        {
-          "to": "chunked-prefill",
-          "kind": "builds-on",
-          "note": "问答记录解释旧算例为何采用 128 token 块大小，依赖 chunked prefill 页说明的昇腾平台块大小刷新规则：普通非混合模型开启分块预填充或前缀缓存时，块大小会被改成 128。"
-        }
-      ],
-      "related": [],
-      "contradicts": [],
-      "updated": "2026-10-25",
-      "file": "sources/answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad.md",
-      "backlinks": []
-    },
-    {
       "id": "api-server-entry",
       "legacyAnchors": {
         "一张图片进来怎样和文字一起交给模型": "多模态输入、Pooling 与语音入口延伸导览",
@@ -3373,11 +3275,6 @@
       "file": "concepts/block-table.md",
       "backlinks": [
         {
-          "from": "answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad",
-          "kind": "enables",
-          "note": "这次问答的落点是「块表只记账、不分配」，块表侧那三次写格子的动作由那一页定义"
-        },
-        {
           "from": "attention-cost",
           "kind": "enables",
           "note": "分页注意力与稀疏读取均依赖块表把逻辑位置映射到物理缓存块"
@@ -3778,11 +3675,6 @@
           "from": "pd-disaggregation",
           "kind": "alternative-to",
           "note": "不拆实例，把长提示词切块混进 decode 步，是限制 prefill 干扰的另一条路"
-        },
-        {
-          "from": "answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad",
-          "kind": "enables",
-          "note": "问答记录解释旧算例为何采用 128 token 块大小，依赖 chunked prefill 页说明的昇腾平台块大小刷新规则：普通非混合模型开启分块预填充或前缀缓存时，块大小会被改成 128。"
         },
         {
           "from": "batch-job-aware-scheduler",
@@ -7950,11 +7842,6 @@
           "note": "带约束 LPT 摆放为 EPLB 生成新的专家物理卡位方案，专家搬运与槽位规则见该页"
         },
         {
-          "from": "pr-20097-remove-model-runner-v1",
-          "kind": "enables",
-          "note": "PR #22244 清理一代独立 EPLB 调度与策略代码后，MoE 专家负载均衡统一由 V2 接入上游控面与异步迁移实现"
-        },
-        {
           "from": "rank-transfer-limit-99529b37d91d",
           "kind": "enables",
           "note": "「搬一个专家」在 EPLB 里意味着什么、要付什么代价，在 EPLB 页"
@@ -8887,11 +8774,6 @@
           "from": "glm-5-3-flash-two-node",
           "kind": "enables",
           "note": "先认识这台机器上要跑的模型：45 层主干、两类 attention 和 MoE"
-        },
-        {
-          "from": "glm-mlp-version-source",
-          "kind": "enables",
-          "note": "该源码摘录对应 GLM-5.3-Flash 的前 3 层稠密 MLP 模块，整模型 45 层结构分布见模型页"
         },
         {
           "from": "one-request",
@@ -10147,80 +10029,6 @@
           "note": "沿用官方双机 16 卡（TP8/DP2/EP16）部署前提、权重分项与 3,855/3,908 块池预算"
         }
       ]
-    },
-    {
-      "id": "glm-mlp-version-source",
-      "legacyAnchors": {
-        "四个版本的材料覆盖范围是什么": "归档快照的覆盖范围与现行基线边界",
-        "main-的激活与投影能确认到哪一步": "历史快照的激活与投影能确认到哪一步"
-      },
-      "title": "GLM 稠密 MLP 固定版本源码摘录",
-      "type": "source",
-      "origin": "seed",
-      "summary": "归档历史快照（baa023ad 与 7d825229）中 Glm5NextMLP 的固定源码摘录，记录激活限制与序列并行边界，并与显式例外 B 的 GLM 双机基线（db701c1f / 0fc695fc）明确区分；现行 v0.30.0（c09d3e20）起尚未补核，故 verified 留空。",
-      "aliases": [
-        "Glm5NextMLP",
-        "GLM MLP",
-        "SiluAndMul",
-        "SiluAndMulWithClamp",
-        "disable_tp",
-        "reduce_results"
-      ],
-      "chapters": [
-        "10"
-      ],
-      "order": 10,
-      "prerequisites": [],
-      "sources": [
-        "vllm-ascend@baa023ad:vllm_ascend/models/glm5next/model.py#L90-L138",
-        "vllm-ascend@baa023ad:vllm_ascend/models/glm5next/model.py#L324-L350",
-        "vllm-ascend@baa023ad:vllm_ascend/models/glm5next/model.py#L448-L478",
-        "raw:sha256-fb671972d077410f2572579449239242a0ef395f3523de18d57abac7d5a7115e.md#L1-L115",
-        "vllm-ascend@baa023ada41a5b889cac6249845a688aab130892:vllm_ascend/models/glm5next/model.py#L108-L123",
-        "raw:sha256-f67ddc529e2a3037101bc7e788502201ab0ec9444040816807c9f645d4a28208.md#L1-L134",
-        "https://huggingface.co/zai-org/GLM-5.3-Flash/blob/690b705278a3a58e538fcb37c2ca8b5f9511213c/config.json",
-        "vllm-ascend@db701c1f:vllm_ascend/models/glm5_next.py#L1403-L1442",
-        "vllm-ascend@db701c1f:vllm_ascend/models/glm5_next.py#L2105-L2131",
-        "vllm@0fc695fc:vllm/model_executor/layers/activation.py#L154-L184",
-        "vllm-ascend@db701c1f:vllm_ascend/ops/activation.py#L46-L56",
-        "vllm-ascend@7d825229:vllm_ascend/models/glm5next/model.py#L90-L138",
-        "vllm-ascend@7d825229:vllm_ascend/models/glm5next/model.py#L324-L350",
-        "vllm-ascend@7d825229:vllm_ascend/models/glm5next/model.py#L448-L478"
-      ],
-      "verified": [],
-      "evidence": "C",
-      "rawSources": [
-        "raw/sha256-5a90f64fa82c9472ef5de2ac2b63ff137b4b161bcbc09c14514c090c5a9c09bc.md",
-        "raw/sha256-f67ddc529e2a3037101bc7e788502201ab0ec9444040816807c9f645d4a28208.md",
-        "raw/sha256-fb671972d077410f2572579449239242a0ef395f3523de18d57abac7d5a7115e.md"
-      ],
-      "relations": [
-        {
-          "to": "mlp-residual-norm",
-          "kind": "builds-on",
-          "note": "激活检查和投影参数的摘录以该页的前馈计算解释为基础"
-        },
-        {
-          "to": "sequence-parallel",
-          "kind": "builds-on",
-          "note": "区分位置分片与权重分片，才能理解稠密模块的局部通信边界"
-        },
-        {
-          "to": "glm-5-3-flash",
-          "kind": "builds-on",
-          "note": "该源码摘录对应 GLM-5.3-Flash 的前 3 层稠密 MLP 模块，整模型 45 层结构分布见模型页"
-        },
-        {
-          "to": "layers-and-hidden",
-          "kind": "builds-on",
-          "note": "外层 mHC 多路残差混合与 SP 的 all-gather / reduce-scatter 衔接边界依赖该页说明的残差流结构"
-        }
-      ],
-      "related": [],
-      "contradicts": [],
-      "updated": "2026-11-01",
-      "file": "sources/glm-mlp-version-source.md",
-      "backlinks": []
     },
     {
       "id": "gqa",
@@ -12076,11 +11884,6 @@
       "file": "concepts/kv-cache.md",
       "backlinks": [
         {
-          "from": "answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad",
-          "kind": "enables",
-          "note": "问答记录区分序列长度与实际写入 KV 的位置数，依赖 KV cache 页说明的机制：输出 token 要到下一步作为输入时才留下缓存，因此最后一个输出没有自己的 KV。"
-        },
-        {
           "from": "block-table",
           "kind": "enables",
           "note": "块表与槽位映射决定新 token 的历史 K、V 实际写入和读取哪一格缓存"
@@ -13043,11 +12846,6 @@
       "file": "concepts/kv-cache-spec.md",
       "backlinks": [
         {
-          "from": "answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad",
-          "kind": "enables",
-          "note": "问答记录中 GLM 双机的分组借块节奏，依赖规格页定义的缓存组划分及各组块大小：full 组按 640 个位置分块，尾状态组按 4 个位置分块。"
-        },
-        {
           "from": "attention-backend-family",
           "kind": "enables",
           "note": "Runner 归拢注意力组所用的分组键正来自该页讲的缓存规格（spec）"
@@ -13810,11 +13608,6 @@
       "updated": "2026-12-02",
       "file": "concepts/layers-and-hidden.md",
       "backlinks": [
-        {
-          "from": "glm-mlp-version-source",
-          "kind": "enables",
-          "note": "外层 mHC 多路残差混合与 SP 的 all-gather / reduce-scatter 衔接边界依赖该页说明的残差流结构"
-        },
         {
           "from": "lm-head",
           "kind": "enables",
@@ -15353,11 +15146,6 @@
           "note": "融合残差相加、RMSNorm 与后续激活量化，消除独立 DynamicQuant 开销"
         },
         {
-          "from": "glm-mlp-version-source",
-          "kind": "enables",
-          "note": "激活检查和投影参数的摘录以该页的前馈计算解释为基础"
-        },
-        {
           "from": "layers-and-hidden",
           "kind": "enables",
           "note": "每层借 Pre-RMSNorm、单条残差连接与 SwiGLU 前馈子层逐层更新隐藏表示"
@@ -15576,11 +15364,6 @@
           "from": "msprobe-accuracy-debug",
           "kind": "enables",
           "note": "一代与二代执行器在模型加载与采样出口均内建了等价的 msprobe 启停钩子"
-        },
-        {
-          "from": "pr-20097-remove-model-runner-v1",
-          "kind": "enables",
-          "note": "PR #20097 物理删除 V1 后，昇腾 NPU 唯一保留的常驻设备缓冲执行架构见 Model Runner V2 机制页"
         },
         {
           "from": "shared-engram-31bf0d820403",
@@ -16782,11 +16565,6 @@
           "note": "Runner 决定本轮张量、模式与描述符"
         },
         {
-          "from": "pr-20097-remove-model-runner-v1",
-          "kind": "enables",
-          "note": "理解 v0.30.0 正式版默认一代 NPUModelRunner（MRV1）的两段执行与宿主重排边界，才能看懂为何最终要整体退役"
-        },
-        {
           "from": "structured-output",
           "kind": "enables",
           "note": "前向与采样拆成两次调用，bitmask 在采样入口作用到 logits"
@@ -17501,11 +17279,6 @@
       "updated": "2026-12-03",
       "file": "concepts/one-request.md",
       "backlinks": [
-        {
-          "from": "answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad",
-          "kind": "enables",
-          "note": "旧 Qwen3-0.6B 例在本档，目标页提供 GLM 对照"
-        },
         {
           "from": "concurrent-requests",
           "kind": "enables",
@@ -18698,79 +18471,6 @@
       ]
     },
     {
-      "id": "pr-20097-remove-model-runner-v1",
-      "title": "PR #20097 与 #22244：彻底移除 Model Runner V1 及遗留 EPLB 实现",
-      "type": "pr",
-      "origin": "direct",
-      "summary": "归档 vllm-ascend 退役一代模型运行器的两笔收官提交：PR #20097 物理删除 4.46 万行 V1 运行器与开关代码，PR #22244 清空 6,007 行遗留 V1 EPLB；梳理从 v0.30.0 默认 V1、v0.32.0rc 切默认留兜底到 v0.34.0 及 main 物理删除与启动硬报错的迁移边界。",
-      "aliases": [
-        "PR",
-        "PR",
-        "Remove Model Runner V1",
-        "Model Runner V1 移除",
-        "Model Runner V1 退役",
-        "VLLM_USE_V2_MODEL_RUNNER=0 报错",
-        "draft_window_size 移除",
-        "enable_block_verify 移除"
-      ],
-      "chapters": [
-        "03",
-        "08"
-      ],
-      "order": 10,
-      "prerequisites": [],
-      "sources": [
-        "https://github.com/vllm-project/vllm-ascend/pull/20097",
-        "https://github.com/vllm-project/vllm-ascend/pull/22244",
-        "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L42",
-        "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L509-L517",
-        "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L64-L135",
-        "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L148-L158",
-        "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L595-L611",
-        "vllm-ascend@7f89bbb5:release_notes/fragments/20097.yaml#L1-L21",
-        "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L682-L697",
-        "vllm-ascend@7f89bbb5:vllm_ascend/_310p/worker_310p.py#L51-L65",
-        "vllm-ascend@7f89bbb5:vllm_ascend/xlite/xlite_worker.py#L25-L31",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L291-L333",
-        "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1269-L1341",
-        "vllm@62d4bc3c:vllm/platforms/interface.py#L1475-L1493",
-        "vllm-ascend@9228f19e:vllm_ascend/worker/worker.py#L682-L697",
-        "vllm@c410543d:vllm/platforms/interface.py#L1523-L1541"
-      ],
-      "verified": [
-        "releases/v0.34.0",
-        "main"
-      ],
-      "evidence": "C",
-      "relations": [
-        {
-          "to": "model-runner-v2",
-          "kind": "builds-on",
-          "note": "PR #20097 物理删除 V1 后，昇腾 NPU 唯一保留的常驻设备缓冲执行架构见 Model Runner V2 机制页"
-        },
-        {
-          "to": "npu-model-runner",
-          "kind": "builds-on",
-          "note": "理解 v0.30.0 正式版默认一代 NPUModelRunner（MRV1）的两段执行与宿主重排边界，才能看懂为何最终要整体退役"
-        },
-        {
-          "to": "v030-release-baseline",
-          "kind": "builds-on",
-          "note": "从 v0.30.0 正式版升级至 v0.32.0rc、v0.34.0 与 main 时的全局破坏性变更与迁移核对清单见基线升级页"
-        },
-        {
-          "to": "eplb",
-          "kind": "builds-on",
-          "note": "PR #22244 清理一代独立 EPLB 调度与策略代码后，MoE 专家负载均衡统一由 V2 接入上游控面与异步迁移实现"
-        }
-      ],
-      "related": [],
-      "contradicts": [],
-      "updated": "2026-12-03",
-      "file": "sources/pr-20097-remove-model-runner-v1.md",
-      "backlinks": []
-    },
-    {
       "id": "prefill",
       "legacyAnchors": {
         "异构混合层与双机-mtp-对照kda--稀疏-mla--glm-全案": "同样-4-行输入为什么只取-1-行或取-4-行-logits",
@@ -19057,11 +18757,6 @@
           "from": "aisbench-and-evalscope",
           "kind": "enables",
           "note": "压测重复提示词时自动前缀缓存会虚高吞吐，理解块级前缀复用机制可避免测试污染"
-        },
-        {
-          "from": "answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad",
-          "kind": "enables",
-          "note": "问答记录对 GLM 双机缓存块不登记、不能被前缀复用的说明，依赖前缀缓存页对本部署默认关闭 APC 的判定。"
         },
         {
           "from": "cluster-serving",
@@ -21330,11 +21025,6 @@
           "note": "本章全部机制已对齐社区上游 main（9228f19e），升级维护时须保持整章与代码同步演进"
         },
         {
-          "from": "rfork-official-guide",
-          "kind": "enables",
-          "note": "官方指南是概览；RFork 专题各页结合上游 main 源码展开实现细节与边界"
-        },
-        {
           "from": "rfork-startup",
           "kind": "enables",
           "note": "总览先分清协调器、元数据 HTTP 与字节直读三条通道，本页按单卡真实启动顺序串起十步流程"
@@ -21465,11 +21155,6 @@
           "from": "rfork-maintenance",
           "kind": "enables",
           "note": "升级核对涉及 13 项配置键、双槽端口与协调器协议开关变动时，须同步回归配置页"
-        },
-        {
-          "from": "rfork-official-guide",
-          "kind": "enables",
-          "note": "官网最小命令没有覆盖全部参数和依赖契约"
         },
         {
           "from": "rfork-troubleshooting",
@@ -21700,11 +21385,6 @@
           "from": "rfork-maintenance",
           "kind": "enables",
           "note": "维护涉及权重采集、布局或量化方法的改动时，须回看布局页核对张量枚举与运行期缓冲区排除规则"
-        },
-        {
-          "from": "rfork-official-guide",
-          "kind": "enables",
-          "note": "官网核读页对量化派生权重和最终张量状态的说明，依赖布局页展开的布局准备与张量采集机制。"
         },
         {
           "from": "rfork-transfer",
@@ -21943,94 +21623,6 @@
       "contradicts": [],
       "updated": "2026-12-03",
       "file": "concepts/rfork-maintenance.md",
-      "backlinks": [
-        {
-          "from": "rfork-official-guide",
-          "kind": "enables",
-          "note": "官网 latest 会随上游演进变化，排查须先固定对应的 commit 与版本"
-        }
-      ]
-    },
-    {
-      "id": "rfork-official-guide",
-      "legacyAnchors": {
-        "新官方指南补充了什么rc2-要怎样部署": "新官方指南补充了什么与-v0300-有何边界差异",
-        "旧官网与工作版有哪些排错差异": "旧官网与上游主线有哪些排错差异",
-        "官方已测模型不等于本工作版已验收": "官方已测模型不等于当前主线已验收"
-      },
-      "title": "RFork 官网核读：原图、核心章节与上游演进差异",
-      "type": "source",
-      "origin": "seed",
-      "summary": "对照社区上游 main（8d6180e2）官方指南、v0.30.0（c09d3e20）与历史旧指南快照（baa023ad），说明身份、端口、租约、绕过条件与布局协议的演进差异，避免把移动的 latest 或过时模型表当成现行验收证明。",
-      "aliases": [
-        "RFork 官网",
-        "RFork 官方文档",
-        "RFork 官方图",
-        "RFork 官方已测模型",
-        "RFork 官方指南",
-        "rfork_flowchart"
-      ],
-      "chapters": [],
-      "order": 120,
-      "prerequisites": [],
-      "sources": [
-        "https://docs.vllm.ai/projects/ascend/en/latest/user_guide/feature_guide/rfork.html",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/rfork_loader.py#L641-L957",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/identity.py#L229-L349",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/config.py#L11-L192",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/transfer_backend.py#L227-L273",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/transfer_backend.py#L491-L551",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/transfer_backend.py#L641-L694",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/seed_server.py#L128-L198",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/session.py#L490-L659",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/safety.py#L9-L21",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/rfork_loader.py#L729-L774",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/transfer_backend.py#L807-L876",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/transfer_backend.py#L368-L375",
-        "vllm-ascend@8d6180e2:vllm_ascend/attention/sfa_v1.py#L990-L1015",
-        "vllm-ascend@8d6180e2:docs/source/user_guide/feature_guide/rfork.md#L1-L561",
-        "vllm-ascend@baa023ad:docs/source/user_guide/feature_guide/rfork.md#L1-L155",
-        "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L239",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/planner_client.py#L137-L287",
-        "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L600-L710",
-        "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/planner_client.py#L117-L245",
-        "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/session.py#L261-L364",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/planner_client.py#L288-L391",
-        "vllm-ascend@8d6180e2:vllm_ascend/model_loader/rfork/session.py#L660-L685"
-      ],
-      "verified": [
-        "main"
-      ],
-      "evidence": "C",
-      "rawSources": [
-        "raw/sha256-5a3d1509370c0488f838bfde17afe07b9813ab965e64c2d95ea3297c6ce033b6.md"
-      ],
-      "relations": [
-        {
-          "to": "rfork",
-          "kind": "builds-on",
-          "note": "官方指南是概览；RFork 专题各页结合上游 main 源码展开实现细节与边界"
-        },
-        {
-          "to": "rfork-config",
-          "kind": "builds-on",
-          "note": "官网最小命令没有覆盖全部参数和依赖契约"
-        },
-        {
-          "to": "rfork-maintenance",
-          "kind": "builds-on",
-          "note": "官网 latest 会随上游演进变化，排查须先固定对应的 commit 与版本"
-        },
-        {
-          "to": "rfork-layout",
-          "kind": "builds-on",
-          "note": "官网核读页对量化派生权重和最终张量状态的说明，依赖布局页展开的布局准备与张量采集机制。"
-        }
-      ],
-      "related": [],
-      "contradicts": [],
-      "updated": "2026-11-19",
-      "file": "sources/rfork-official-guide.md",
       "backlinks": []
     },
     {
@@ -23160,11 +22752,6 @@
           "from": "fine-grained-tp",
           "kind": "alternative-to",
           "note": "SP 在同一 TP 组内拆开 All-Reduce 以省归一化与残差重复激活；细粒度 TP 则沿 DP 方向跨不同请求借卡合存特定模块权重"
-        },
-        {
-          "from": "glm-mlp-version-source",
-          "kind": "enables",
-          "note": "区分位置分片与权重分片，才能理解稠密模块的局部通信边界"
         },
         {
           "from": "quantized-all-reduce-config-3cc69e492011",
@@ -25600,11 +25187,6 @@
           "from": "enable-mlapo-e6204d2b22cd",
           "kind": "enables",
           "note": "v0.30.0 退役 VLLM_ASCEND_ENABLE_MLAPO 后统一收归该 JSON 字段"
-        },
-        {
-          "from": "pr-20097-remove-model-runner-v1",
-          "kind": "enables",
-          "note": "从 v0.30.0 正式版升级至 v0.32.0rc、v0.34.0 与 main 时的全局破坏性变更与迁移核对清单见基线升级页"
         }
       ]
     },
@@ -26204,11 +25786,6 @@
       "updated": "2026-12-12",
       "file": "concepts/vllm-kv-block-allocation.md",
       "backlinks": [
-        {
-          "from": "answer-fbdf834736fd6584fd523555c449c21fa1c755b9e992cf949c98cd86e147a1ad",
-          "kind": "enables",
-          "note": "分配与回收的实际发生地是那一页讲的 KVCacheManager / BlockPool"
-        },
         {
           "from": "glm-5-3-flash-kv-and-mtp",
           "kind": "has-variant",

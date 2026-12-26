@@ -154,7 +154,7 @@ export function MinimapHud({
           type="button"
           className="town-minimap-icon-btn"
           aria-label="在园区大地图中搜索节点"
-          title="搜索 40 院与 206 篇知识节点"
+          title="搜索 40 院与 202 篇知识节点"
           onClick={() => onOpenWorldMap(true)}
         >
           <Search size={13} />

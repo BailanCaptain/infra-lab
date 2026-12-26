@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it } from "vitest";
 import { initBudget, withBudget } from "../scripts/wiki/budget";
+import { recordGapObservation } from "../scripts/wiki/gap-ledger";
 import { WORK_MODEL } from "../scripts/wiki/model-use";
-import { enqueueTask } from "../scripts/wiki/queue";
 import { createReview, rejectReview } from "../scripts/wiki/review";
 import { wikiContents } from "../scripts/wiki/review-files";
 import { wikiFixture } from "../scripts/wiki/test-fixture";
@@ -50,7 +50,7 @@ it("model selection endpoint requires the local writer guard and validates the b
 it("saves the selected provider/model without changing other local settings or calling a model", async () => {
   const f = wikiFixture();
   fixtures.push(f);
-  f.write("wiki/sync.config.json", JSON.stringify({ maxTasks: 0 }));
+  f.write("wiki/sync.config.json", JSON.stringify({ mode: "production" }));
   f.write(
     "wiki/sync.config.local.json",
     JSON.stringify({ python: "C:/Python/python.exe", chatProvider: "claude", chatModel: "claude-opus-5-5" }),
@@ -80,32 +80,6 @@ afterEach(() => {
   }
 });
 
-it.each(["live", "dead", "inactive"] as const)(
-  "reports the nightly process as %s without rewriting the saved receipt",
-  (state) => {
-    const f = wikiFixture();
-    fixtures.push(f);
-    f.write("wiki/sync.config.json", JSON.stringify({ mode: "production" }));
-    const receipt = JSON.stringify({ status: "running", phase: "worker" });
-    f.write("wiki/_jobs/sync/last-run.json", receipt);
-    f.write(
-      "wiki/_jobs/sync/daily-lease.json",
-      JSON.stringify({ pid: 123456, active: state !== "inactive" }),
-    );
-    const probe = vi.spyOn(process, "kill").mockImplementation(() => {
-      if (state === "dead") throw Object.assign(new Error("not running"), { code: "ESRCH" });
-      return true;
-    });
-    try {
-      expect(readStatus(f.root).nightly?.lastRun?.status).toBe(state === "live" ? "running" : "interrupted");
-      expect(readFileSync(join(f.root, "wiki/_jobs/sync/last-run.json"), "utf8")).toBe(receipt);
-      if (state !== "inactive") expect(probe).toHaveBeenCalledWith(123456, 0);
-    } finally {
-      probe.mockRestore();
-    }
-  },
-);
-
 it("reports production without the historical test caps while preserving recorded usage", async () => {
   const f = wikiFixture();
   fixtures.push(f);
@@ -119,6 +93,7 @@ it("reports production without the historical test caps while preserving recorde
   );
   const status = readStatus(f.root);
   expect(status.mode).toBe("production");
+  expect("nightly" in status).toBe(false);
   expect(status.budget).toMatchObject({
     limitUsd: null,
     maxCalls: null,
@@ -126,14 +101,9 @@ it("reports production without the historical test caps while preserving recorde
     calls: 1,
     paused: false,
   });
-  expect(status.nightly).toMatchObject({
-    spendsMoney: true,
-    maxNewParamPages: null,
-    paidWork: { tasks: null, reconcile: null, drift: null },
-  });
 });
 
-it("reports what used to need file spelunking: budget, nightly guard rails, and content gaps", async () => {
+it("reports what used to need file spelunking: budget and content gaps", async () => {
   const f = wikiFixture();
   fixtures.push(f);
   f.write(
@@ -141,25 +111,11 @@ it("reports what used to need file spelunking: budget, nightly guard rails, and 
     "---\nid: cache-guide\ntitle: Cache guide\ntype: concept\nsummary: cache\naliases: [kv-cache]\nsources: [https://docs.vllm.ai/en/latest/]\nevidence: I\nupdated: '2026-10-06'\n---\nCache explanation",
   );
   f.write("wiki/concepts/rope.md", "invalid frontmatter");
-  f.write("wiki/sync.config.json", JSON.stringify({ maxNewParamPages: 10 }));
-  f.write(
-    "wiki/_jobs/sync/last-run.json",
-    JSON.stringify({ status: "succeeded", finishedAt: "2026-09-19T17:23:49Z" }),
-  );
-  f.write(
-    "wiki/warnings/params-daa69ce0471f-b255ab59662d.json",
-    JSON.stringify({ published: { heldBack: 4 } }),
-  );
+  f.write("wiki/sync.config.json", "{}");
   await initBudget(f.root, { limitUsd: 100, priorChargedUsd: 8, reserveUsd: 2, maxCalls: 2000 });
 
   const s = readStatus(f.root);
   expect(s.budget).toMatchObject({ limitUsd: 100, chargedUsd: 8, calls: 0, maxCalls: 2000, paused: false });
-  expect(s.nightly).toMatchObject({
-    maxNewParamPages: 10,
-    heldBack: 4,
-    spendsMoney: false,
-    lastRun: { status: "succeeded" },
-  });
   expect(s.pages).toEqual({ concepts: 2, params: 0, sources: 0 });
   expect(s.todo.termEntries).toContainEqual({ term: "kv-cache", id: "cache-guide", title: "Cache guide" });
   expect(s.todo.missingTerms).not.toContain("kv-cache");
@@ -168,12 +124,12 @@ it("reports what used to need file spelunking: budget, nightly guard rails, and 
   expect(s.todo.mergedGaps).toBe(0);
 });
 
-it("still answers when there is no ledger and no nightly config", () => {
+it("still answers when there is no ledger and no sync config", () => {
   const f = wikiFixture();
   fixtures.push(f);
   const s = readStatus(f.root);
   expect(s.budget).toBeUndefined();
-  expect(s.nightly).toBeUndefined();
+  expect(s.mode).toBe("test");
 });
 
 it("作答模型：配置固定的问答模型，和账本里记到的换模型次数与最近一次", async () => {
@@ -224,14 +180,14 @@ it("作答模型：配置固定的问答模型，和账本里记到的换模型�
   });
 });
 
-it("状态读缓存：结构不变；热调用后再改审阅、队列和页面，下一次照样看得到", async () => {
+it("状态读缓存：结构不变；热调用后再改审阅和页面，下一次照样看得到", async () => {
   const f = wikiFixture();
   fixtures.push(f);
   const page = (id: string, title: string, body: string) =>
     `---\nid: ${id}\ntitle: ${title}\ntype: concept\nsummary: ${id}\nsources: [https://docs.vllm.ai/en/latest/]\nevidence: I\nupdated: '2026-10-06'\n---\n${body}`;
   f.write("wiki/concepts/cache-guide.md", page("cache-guide", "Cache guide", "Cache explanation"));
   const first = readStatus(f.root);
-  expect(Object.keys(first).sort()).toEqual(["budget", "mode", "models", "nightly", "pages", "todo"]);
+  expect(Object.keys(first).sort()).toEqual(["budget", "mode", "models", "pages", "todo"]);
   expect(Object.keys(first.todo).sort()).toEqual([
     "closedGaps",
     "gapEntries",
@@ -239,7 +195,6 @@ it("状态读缓存：结构不变；热调用后再改审阅、队列和页面�
     "mergedGaps",
     "missingTerms",
     "pendingReviews",
-    "queuedTasks",
     "termEntries",
     "totalTerms",
   ]);
@@ -254,11 +209,9 @@ it("状态读缓存：结构不变；热调用后再改审阅、队列和页面�
     rejected: [],
     contradictions: [],
   });
-  await enqueueTask(f.root, { kind: "gap", key: "a".repeat(64) });
   f.write("wiki/concepts/rope.md", page("rope", "RoPE", "Rotary position embedding"));
   const changed = readStatus(f.root);
   expect(changed.todo.pendingReviews).toBe(first.todo.pendingReviews + 1);
-  expect(changed.todo.queuedTasks).toBe(first.todo.queuedTasks + 1);
   expect(changed.pages.concepts).toBe(first.pages.concepts + 1);
   expect(first.todo.missingTerms).toContain("rope");
   expect(changed.todo.termEntries).toContainEqual({ term: "rope", id: "rope", title: "RoPE" });
@@ -451,26 +404,13 @@ it("readStatusAsync matches readStatus parity, shares WorkspaceCache frontmatter
     "---\nid: cache-guide\ntitle: Cache guide\ntype: concept\nsummary: cache\naliases: [kv-cache]\nsources: [https://docs.vllm.ai/en/latest/]\nevidence: I\nupdated: '2026-10-06'\n---\nCache explanation",
   );
   f.write("wiki/concepts/rope.md", "invalid frontmatter");
-  f.write("wiki/sync.config.json", JSON.stringify({ maxNewParamPages: 10 }));
-  f.write(
-    "wiki/_jobs/sync/last-run.json",
-    JSON.stringify({ status: "running", startedAt: "2026-10-06T00:00:00Z" }),
-  );
-  f.write("wiki/_jobs/sync/daily-lease.json", JSON.stringify({ pid: 987654, active: true }));
+  f.write("wiki/sync.config.json", JSON.stringify({ mode: "production" }));
 
-  const killSpy = vi.spyOn(process, "kill").mockImplementation(() => {
-    throw Object.assign(new Error("dead"), { code: "ESRCH" });
-  });
-  try {
-    const syncRes = readStatus(f.root);
-    const asyncRes = await readStatusAsync(f.root);
-    expect(asyncRes).toEqual(syncRes);
-    expect(asyncRes.pages).toEqual({ concepts: 2, params: 0, sources: 0 });
-    expect(asyncRes.nightly?.lastRun?.status).toBe("interrupted");
-    expect(killSpy).toHaveBeenCalledWith(987654, 0);
-  } finally {
-    killSpy.mockRestore();
-  }
+  const syncRes = readStatus(f.root);
+  const asyncRes = await readStatusAsync(f.root);
+  expect(asyncRes).toEqual(syncRes);
+  expect(asyncRes.pages).toEqual({ concepts: 2, params: 0, sources: 0 });
+  expect("nightly" in asyncRes).toBe(false);
 
   // With watcher attached and snapshot warm, readStatusAsync reuses cached frontmatter with zero extra syncs
   f.write(
@@ -492,4 +432,62 @@ it("readStatusAsync matches readStatus parity, shares WorkspaceCache frontmatter
   } finally {
     detach();
   }
+});
+
+it("tolerates legacy nightly keys in sync.config.local.json and corrupt legacy queue files without 503, and resets status cache on clearWorkspaceCache", async () => {
+  const f = wikiFixture();
+  fixtures.push(f);
+  f.write("wiki/sync.config.json", JSON.stringify({ mode: "production" }));
+  f.write(
+    "wiki/sync.config.local.json",
+    JSON.stringify({
+      python: "C:/Python/python.exe",
+      chatProvider: "claude",
+      chatModel: "claude-opus-5-5",
+      fetch: true,
+      parameters: true,
+      maxNewParamPages: 5,
+      github: true,
+      githubRepo: "vllm-project/vllm-ascend",
+      patrolAgeDays: 30,
+      checkUrls: true,
+      maxTasks: 0,
+      reconcileBatches: 0,
+      driftSample: 0,
+    }),
+  );
+  // Corrupt queue JSON both before and after _gaps.json creation must never throw 503
+  f.write(`wiki/_jobs/queue/${"a".repeat(64)}.json`, "{corrupt-queue-entry");
+
+  const initialSync = readStatus(f.root);
+  const initialAsync = await readStatusAsync(f.root);
+  expect(initialAsync).toEqual(initialSync);
+  expect(initialAsync.models.chatModel).toBe("claude-opus-5-5");
+
+  await recordGapObservation(f.root, {
+    eventId: "00000000-0000-4000-8000-000000000001",
+    question: "未收录参数如何配置？",
+    contextQuestions: [],
+    revision: "b".repeat(64),
+    candidates: [],
+    signals: [{ kind: "agent-uncovered", reason: "测试缺口" }],
+  });
+  const withGapSync = readStatus(f.root);
+  const withGapAsync = await readStatusAsync(f.root);
+  expect(withGapAsync).toEqual(withGapSync);
+  expect(withGapAsync.todo.gaps).toBe(1);
+
+  await saveChatModel(f.root, { chatProvider: "codex", chatModel: "gpt-6-astra" });
+  const cleanedLocal = JSON.parse(readFileSync(join(f.root, "wiki/sync.config.local.json"), "utf8"));
+  expect(cleanedLocal).toEqual({
+    python: "C:/Python/python.exe",
+    chatProvider: "codex",
+    chatModel: "gpt-6-astra",
+  });
+
+  // Clearing WorkspaceCache also drops the WeakMap-bound StatusRootCache cleanly
+  clearWorkspaceCache(f.root);
+  const afterClear = await readStatusAsync(f.root);
+  expect(afterClear.models.chatModel).toBe("gpt-6-astra");
+  expect(afterClear).toEqual(readStatus(f.root));
 });
