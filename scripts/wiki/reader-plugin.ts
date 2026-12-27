@@ -10,7 +10,7 @@ import {
   readReaderSnapshotWithEvidenceLock,
   type SnapshotReadOptions,
 } from "../../server/snapshot";
-import type { buildHardwareDeployHrefFromCommand as BuildHardwareDeployHrefFn } from "../../src/app/model/hardwareDeployOverlay";
+import { buildHardwareDeployHrefFromCommand } from "../../src/app/model/hardwareDeployOverlay";
 import {
   buildConstellationLayout,
   CONSTELLATION_SOLVER_VERSION,
@@ -42,8 +42,13 @@ import {
 } from "../../src/content/wiki/tiered-index";
 import { buildToc } from "../../src/content/wiki/toc";
 import { TRUSTED_SVG_SCOPE_PLACEHOLDER } from "../../src/content/wiki/trusted-svg";
-import type { UnifiedAscendParamEntry } from "../../src/sim/catalog/unifiedAscendCatalog";
-import type { parseVllmServeCommand as ParseVllmServeCommandFn } from "../../src/sim/doctor/cliParser";
+import {
+  getUnifiedParamByAdditionalConfigPath,
+  getUnifiedParamByWikiParamId,
+  UNIFIED_ASCEND_CATALOG,
+  type UnifiedAscendParamEntry,
+} from "../../src/sim/catalog/unifiedAscendCatalog";
+import { parseVllmServeCommand } from "../../src/sim/doctor/cliParser";
 import type { RuleVersion } from "../../src/sim/rules/types";
 import { DIAGRAM_DIR, diagramRefs } from "./diagrams";
 import { buildAllLockedEvidence, getPageEvidenceCached, publishedRawPathsAsync } from "./evidence";
@@ -106,45 +111,39 @@ function isCatalogEntryPostV030(entry: UnifiedAscendParamEntry): boolean {
 }
 
 interface BuildServeFenceStamperTools {
-  readonly parseVllmServeCommand: typeof ParseVllmServeCommandFn;
-  readonly buildHardwareDeployHrefFromCommand: typeof BuildHardwareDeployHrefFn;
+  readonly parseVllmServeCommand: typeof parseVllmServeCommand;
+  readonly buildHardwareDeployHrefFromCommand: typeof buildHardwareDeployHrefFromCommand;
   readonly getUnifiedParamByWikiParamId: (id: string) => UnifiedAscendParamEntry | null;
   readonly getUnifiedParamByAdditionalConfigPath: (path: string) => UnifiedAscendParamEntry | null;
   readonly postV030AdditionalSubkeys: ReadonlySet<string>;
 }
 
-let cachedServeStamperToolsPromise: Promise<BuildServeFenceStamperTools> | undefined;
+let cachedServeStamperTools: BuildServeFenceStamperTools | undefined;
 
-function loadBuildServeFenceStamperTools(): Promise<BuildServeFenceStamperTools> {
-  if (!cachedServeStamperToolsPromise) {
-    cachedServeStamperToolsPromise = Promise.all([
-      import("../../src/sim/doctor/cliParser"),
-      import("../../src/app/model/hardwareDeployOverlay"),
-      import("../../src/sim/catalog/unifiedAscendCatalog"),
-    ]).then(([cliMod, hwMod, catalogMod]) => {
-      const supportedV030 = new Set<string>();
-      const postV030 = new Set<string>();
-      for (const entry of catalogMod.UNIFIED_ASCEND_CATALOG) {
-        if (entry.origin !== "additional_config" || !entry.additionalConfigPath) continue;
-        const leaf = entry.additionalConfigPath.split(".").at(-1);
-        if (!leaf) continue;
-        if (entry.statusByVersion["v0.30.0"] === "supported") supportedV030.add(leaf);
-        else if (isCatalogEntryPostV030(entry)) postV030.add(leaf);
-      }
-      const postV030AdditionalSubkeys = new Set<string>();
-      for (const leaf of postV030) {
-        if (!supportedV030.has(leaf)) postV030AdditionalSubkeys.add(leaf);
-      }
-      return {
-        parseVllmServeCommand: cliMod.parseVllmServeCommand,
-        buildHardwareDeployHrefFromCommand: hwMod.buildHardwareDeployHrefFromCommand,
-        getUnifiedParamByWikiParamId: catalogMod.getUnifiedParamByWikiParamId,
-        getUnifiedParamByAdditionalConfigPath: catalogMod.getUnifiedParamByAdditionalConfigPath,
-        postV030AdditionalSubkeys,
-      };
-    });
+function getBuildServeFenceStamperTools(): BuildServeFenceStamperTools {
+  if (!cachedServeStamperTools) {
+    const supportedV030 = new Set<string>();
+    const postV030 = new Set<string>();
+    for (const entry of UNIFIED_ASCEND_CATALOG) {
+      if (entry.origin !== "additional_config" || !entry.additionalConfigPath) continue;
+      const leaf = entry.additionalConfigPath.split(".").at(-1);
+      if (!leaf) continue;
+      if (entry.statusByVersion["v0.30.0"] === "supported") supportedV030.add(leaf);
+      else if (isCatalogEntryPostV030(entry)) postV030.add(leaf);
+    }
+    const postV030AdditionalSubkeys = new Set<string>();
+    for (const leaf of postV030) {
+      if (!supportedV030.has(leaf)) postV030AdditionalSubkeys.add(leaf);
+    }
+    cachedServeStamperTools = {
+      parseVllmServeCommand,
+      buildHardwareDeployHrefFromCommand,
+      getUnifiedParamByWikiParamId,
+      getUnifiedParamByAdditionalConfigPath,
+      postV030AdditionalSubkeys,
+    };
   }
-  return cachedServeStamperToolsPromise;
+  return cachedServeStamperTools;
 }
 
 function hasBuildPostV030Subkey(commandText: string, tools: BuildServeFenceStamperTools): boolean {
@@ -174,7 +173,7 @@ function isBuildPostV030Page(page: RegistryEntry, tools: BuildServeFenceStamperT
 function inferBuildFenceRuleVersion(
   commandText: string,
   page: RegistryEntry,
-  parsed: ReturnType<typeof ParseVllmServeCommandFn>,
+  parsed: ReturnType<typeof parseVllmServeCommand>,
   tools: BuildServeFenceStamperTools,
 ): Extract<RuleVersion, "v0.30.0" | "main"> {
   if (isBuildPostV030Page(page, tools) || hasBuildPostV030Subkey(commandText, tools)) {
@@ -625,10 +624,8 @@ export async function buildReaderVirtualArtifacts(
   opts: { readonly isBuild: boolean; readonly snapshotOpts?: SnapshotReadOptions },
 ): Promise<BuiltReaderVirtualArtifacts> {
   const { isBuild, snapshotOpts } = opts;
-  const [{ reader: snapshot, locked }, serveStamperTools] = await Promise.all([
-    readReaderSnapshotWithEvidenceLock(root, snapshotOpts),
-    loadBuildServeFenceStamperTools(),
-  ]);
+  const { reader: snapshot, locked } = await readReaderSnapshotWithEvidenceLock(root, snapshotOpts);
+  const serveStamperTools = getBuildServeFenceStamperTools();
   // 同一份无锁一致性快照共享 pageTexts；分片异步计算并预热证据白名单缓存。
   const publishedRawPaths = await publishedRawPathsAsync(root, locked);
   const trustedSvgImportSpec = (
@@ -850,11 +847,7 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
   let cachedRoutesSource: { revision: string; code: string } | undefined;
   let cachedHomeMetaSource: { revision: string; code: string } | undefined;
   let cachedConstellationSource: { revision: string; code: string } | undefined;
-  type ExtendedPrewarmedPayload = PrewarmedReaderPayload & {
-    readonly homeDirectoryMetaCode?: string;
-    readonly constellationLayoutCode?: string;
-  };
-  let inflightVitestHydration: Promise<ExtendedPrewarmedPayload> | undefined;
+  let inflightVitestHydration: Promise<PrewarmedReaderPayload> | undefined;
   const revisions = new Map<
     string,
     {
@@ -886,19 +879,13 @@ export function wikiReaderPlugin(options: WikiReaderPluginOptions = {}): Plugin 
     process.env.INFRA_LAB_VITEST_WATCH !== "1" &&
     isSameRoot(root);
 
-  const hydrateFromVitestCache = (): Promise<ExtendedPrewarmedPayload> => {
+  const hydrateFromVitestCache = (): Promise<PrewarmedReaderPayload> => {
     if (!inflightVitestHydration) {
       inflightVitestHydration = (async () => {
         const cacheKey =
           process.env.INFRA_LAB_VITEST_READER_CACHE_KEY || (await computeReaderVirtualCacheKey(root));
-        let payload = (await readPrewarmedReaderCache(root, cacheKey)) as
-          | ExtendedPrewarmedPayload
-          | undefined;
-        if (
-          !payload ||
-          typeof payload.homeDirectoryMetaCode !== "string" ||
-          typeof payload.constellationLayoutCode !== "string"
-        ) {
+        let payload = await readPrewarmedReaderCache(root, cacheKey);
+        if (!payload) {
           const built = await buildReaderVirtualArtifacts(root, {
             isBuild: false,
             snapshotOpts: { persistCache: false, bypassDiskCache: true },

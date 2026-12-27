@@ -41,25 +41,25 @@ const ORACLE_ROWS = [
   {
     id: "size-40a1c2ca47b8",
     file: "params/size-40a1c2ca47b8.md",
-    sha256: "ea59e8dd7d6c6b59d5f0bb8d11b3986a182c16bbc42fd66a48d377426d6f01d6",
+    sha256: "214409a1a5f733d55e460b402ea6fa37d5b07658f2579f519e732131f79461aa",
     expectedDisplay: "KVPPConfig.size",
   },
   {
     id: "enable-super-kernel-ce990e186bfa",
     file: "params/enable-super-kernel-ce990e186bfa.md",
-    sha256: "83d2239fb53469e5404c617cf644ed43553e954008ad64fcaedfaeda166ecb4d",
+    sha256: "2a1b774b128f3d03ea2b7453db585058230e1c26fdbb4a55bb0e4608e29b87fd",
     expectedDisplay: "ascend_compilation_config.enable_super_kernel",
   },
   {
     id: "absolute-balance-threshold-71578a0c428d",
     file: "params/absolute-balance-threshold-71578a0c428d.md",
-    sha256: "ac303c861313a1e2905ece7aeffd0f8d0ad3b9bfb24ed27d976f5fd974e1a3ad",
+    sha256: "2656e34eefb946b3e7baa8a57a3b90ad1aa532bf51ede066235a14ebb10f129e",
     expectedDisplay: "stair_config.absolute_balance_threshold",
   },
   {
     id: "profiling-chunk-config",
     file: "params/profiling-chunk-config.md",
-    sha256: "b88fe25928562815d05ff2e0824f9d08b7f44790df8d342cc43b705f291ac687",
+    sha256: "d7edfcae30bb13e9e3a2cbd2a7d42e6740388a1df15edad81829779764622e83",
     expectedDisplay: "动态切块配置（profiling_chunk_config）[v0.34+ 已移除]",
   },
 ] as const;

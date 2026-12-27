@@ -36,6 +36,8 @@ export async function setup(project?: VitestGlobalSetupProject): Promise<void> {
       revision: built.revision,
       snapshotModuleCode: built.snapshotModuleCode,
       routesModuleCode: built.routesModuleCode,
+      homeDirectoryMetaCode: built.homeDirectoryMetaCode,
+      constellationLayoutCode: built.constellationLayoutCode,
       pages: built.pages,
       diagrams: built.diagrams,
       searchIndex: built.searchIndex,

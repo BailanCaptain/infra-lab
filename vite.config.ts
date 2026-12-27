@@ -210,6 +210,11 @@ export default defineConfig({
               priority: 30,
             },
             {
+              name: "sim-trait-contract",
+              test: /[\\/]src[\\/]sim[\\/]shared[\\/]doctorTraitContract\.ts$/,
+              priority: 32,
+            },
+            {
               name: "sim-shared",
               test: /[\\/]src[\\/]sim[\\/]shared[\\/](?:diagnosticSanitizer|yamlRedactor)\.ts/,
               priority: 30,

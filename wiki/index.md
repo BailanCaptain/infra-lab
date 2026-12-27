@@ -73,10 +73,10 @@
 - [生成、池化与语音转写分别走哪条计算路径](concepts/pooling-and-non-ar.md) — 同样是处理一段输入，有的任务要接着写，有的只要一个向量或分数。看输出怎样产生，就能判断模型是否需要一轮轮解码。 `05`
 - [Prefill 与 Decode：提示词怎样处理，回答怎样接着往下写](concepts/prefill.md) — 模型读完提示词时，就能选出回答的第一个词。要选第二个词，才需要把第一个词送回模型。理解这次交接，就能算出生成一段回答需要多少步。 `02`
 - [准备输入：把一步的请求计划拼成模型能吃的几张表](concepts/prepare-inputs-flow.md) — 调度器每步只给「哪些请求、各算几个 token、新借了哪些块」；Worker 里的 model runner 把这些 token 首尾紧排成一维序列，逐个配上词表编号、请求内位置与 KV 写入槽位，再按请求记下边界、长度与选行并组装注意力元数据。批次行号、位置、槽位是三套不同的编号。 `03`
-- [量化验收：怎样判断省了内存、保住质量、真正提速](concepts/quantization-evaluation.md) — 把量化验收拆成产物一致性、中间数值、任务质量、四项显存指标与达标吞吐；基于 v0.30.0 Qwen3 标尺与 910B3 微基准解释为什么文件变小不等于显存同比例下降、也不等于推理翻倍提速，并给出可复核的五步对照验收流程。 `04`
+- [量化验收：怎样判断省了内存、保住质量、真正提速](concepts/quantization-evaluation.md) — 把量化验收拆成产物一致性、中间数值、任务质量、五项显存指标与达标吞吐；基于 v0.30.0 Qwen3 标尺与 910B3 微基准解释为什么文件变小不等于显存同比例下降、也不等于推理翻倍提速，并给出可复核的五步对照验收流程。 `04`
 - [量化方法与校准：PTQ、QAT、AWQ、GPTQ 怎样选择](concepts/quantization-methods.md) — 从权重、激活、键值缓存分别量化出发，解释 W4A16、W8A8、分组粒度和校准，再比较 PTQ、QAT、RTN、AWQ、GPTQ、SmoothQuant 的目标与代价；用等价缩放手算例串联算法、ModelSlim 离线制包与 v0.30.0 昇腾加载契约，并厘清加载时量化、工具导出格式与 GGUF/bitsandbytes 插件边界。 `04`
 - [怎样读 vllm-ascend 源码：先抓请求主线，再带着问题追到实现](concepts/reading-vllm-ascend.md) — vllm-ascend 是挂在 vLLM 上的昇腾硬件插件，一条推理请求跑的是两个仓库拼装起来的代码。本页用白话讲清为什么不能按目录硬啃、怎样先抓稳七站请求主线，再沿数据流、配置流、实现流三条路线追查源码，并给出异步报错定界与跨版本行为比对的实操方法。 `07`
-- [一条请求的代码路径：七站各在哪个进程、经过哪些函数](concepts/request-call-chain.md) — 把单条生成请求的七站落回代码：前端注册输出队列与反分词器后经 ZMQ 提交给 EngineCore，EngineCore 排步并驱动 Worker 准备输入、跑前向、在前向返回空值时采样并回传 token；结合日志前缀、traceback 与三层超时定位故障站点。 `03`
+- [一条请求的代码路径：七站各在哪个进程、经过哪些函数](concepts/request-call-chain.md) — 把单条生成请求的七站落回代码：前端注册输出队列与反分词器后经 ZMQ 提交给 EngineCore，EngineCore 排步并驱动 Worker 准备输入、跑前向并按同步/异步双 RPC 路径触发采样回传 token；结合日志前缀、traceback 与三层超时定位故障站点。 `03`
 - [敲下回车之后：一条真实聊天请求怎样穿过 API Server、并发排班与显存池流式回到屏幕](concepts/request-journey.md) — 把单条请求放进真实在线并发推理服务：追踪一次 POST /v1/chat/completions 如何依次穿过 vLLM API Server、排班队列、分页 KV 显存池、同车逐词解码与 SSE 流式回传，理清 TTFB、TTFT、TTFC/TTFVT 与 TTFA 口径及四大并发痛点。 `02`
 - [穿过模型全景：一句文字怎样在模型内部算完两轮、选出下一个词](concepts/request-overview.md) — 不引入多机并行与混合模型术语，用一个 6 词教学小词表从头到尾跟完一条请求「我喜欢 → 猫。」的两轮（Prefill 与 Decode）、四件事，以及「Host CPU — HBM 显存 — AI Core」三块硬件地盘的配合。 `01`
 - [请求收尾：一条请求结束或被中止后，它占的东西怎样一件件还回去](concepts/request-teardown.md) — 请求收尾是一条请求停下后，前端、引擎与 worker 各自删掉记录并归还 KV 块引用的过程：理清正常判停、停止串命中与客户端断连 abort 的释放次序，分清还块（引用计数减 1）、抢占与清空前缀缓存，以及异步调度、多 DP 路由与 PD 分离延迟还块边界。 `02`
@@ -105,7 +105,7 @@
 - [Async scheduling：趁卡在算，先把下一步排好](concepts/async-scheduling.md) — 异步调度让 CPU 在 NPU 算这一步时提前排好下一步：调度器用输出占位记录尚未回传的 token，Worker 在设备侧原地补齐真值，结果回传后再核销占位。讲清重叠收益、跨进程占位回填协议、投机解码乐观计数、抢占过期输出、自定义调度器异步版要求及 DBO 昇腾边界。 `12`
 - [Balance Scheduling：一组顶满，各组一起停收新请求](concepts/balance-scheduling.md) — Balance Scheduling 是 vllm-ascend 给多 DP 组 MoE 混部部署加的一道全局准入闸门：每步末尾各组经 CPU Gloo All-Gather 互报在算条数，只要任一组顶到上限，下一步全体暂停接纳排队请求。本文基于 v0.30.0 主基线拆解防滚雪球原理、主循环挂载防死锁原因、只数条数的步宽盲区，以及自 v0.33.0/v0.34.0 起的弃用演进。 `12`
 - [批不变性：相同输入为何会随同批请求改变结果](concepts/batch-invariance.md) — 温度设为 0、输入完全一样，把线上请求单独拿出来重跑却在中途分叉——因为换了同批伙伴后，矩阵乘底层改变了浮点加法的分组次序，末位舍入误差翻转了相近候选词的排序。本页讲清浮点非结合律怎样触发分叉、VLLM_BATCH_INVARIANT=1 怎样以吞吐换取固定归约顺序，以及标准模型与异构模型的验证和覆盖边界。 `08`
-- [Batch-Job-Aware Scheduler：先给正在生成的请求留块，再按作业接新请求](concepts/batch-job-aware-scheduler.md) — vllm-ascend 面向离线批处理的调度器：接新请求前先估算 running 下一步的新增 KV 块需求并从空闲块扣留，只拿余额接新请求；waiting 按请求 ID 中的作业标签分桶，用已自然结束请求的 EWMA 输出长度估计动态切换长/短作业优先（LPT / 短优先），桶内按 Best-Fit 选请求。 `12`
+- [Batch-Job-Aware Scheduler：先给正在生成的请求留块，再按作业接新请求](concepts/batch-job-aware-scheduler.md) — vllm-ascend 面向离线批处理的调度器：接新请求前先估算 running 下一步的新增 KV 块需求并从空闲块扣留，用余额指导选单；waiting 按请求 ID 中的作业标签分桶，用已自然结束请求的 EWMA 输出长度估计动态切换长/短作业优先（LPT / 短优先），桶内按 Best-Fit 选请求。 `12`
 - [Chunked prefill：长提示词分几步算完，正在生成的请求不被卡住](concepts/chunked-prefill.md) — Chunked prefill 让调度器在长提示词装不下本步剩余预算时按预算分段计算、跨段延续 KV 历史或递推状态，仅最后一段产出首个输出 token；它在不拆实例的前提下压低同批 decode 停顿，代价是长请求首字更晚、前缀历史跨段重读与试跑激活峰值耦合。 `02`
 - [上下文并行（CP）：怎样分位置，又怎样算完整 attention](concepts/context-parallel.md) — 长序列怎样分给多张卡，为什么会头尾配对；用同一组位置追踪 All-Gather、Ring Attention 和 Ulysses，演算局部结果怎样按 LSE 恢复完整 attention，再对照 v0.30.0 至 main 的 Ascend PCP/DCP 三条路径、权重切分与耦合边界。 `15`
 - [CPU 绑核：线程亲和性与 NUMA 局部性](concepts/cpu-binding.md) — 从物理拓扑与主机喂活瓶颈讲起，拆解 Worker 启动收尾阶段的 CPU 绑核、硬件中断分核与 NUMA 内存页迁移机制：从就近亲和交集建池、单节点跨界补池与同池平分，到 Atlas A2/310P、A3 与 Ascend 950 差异化路径、910B3 回退标本及 migrate_memory 边界。 `08`
@@ -143,12 +143,12 @@
 - [W8A8 与 Ascend 量化：怎样压到 8 位、按层与硬件怎么选路](concepts/quantization.md) — W8A8 把矩阵乘的权重和激活压到 8 位。实际显存和速度还取决于哪些层参与量化、芯片支持哪些算子，以及运行时是否要还原成浮点数。 `04`
 - [Recompute CPU Offload：D 节点被抢占的请求，KV 先存主机、排回来再搬回](concepts/recompute-cpu-offload.md) — Recompute CPU Offload（v0.30.0 起连接器名为 PreemptOffloadConnector）与 RecomputeScheduler 配合工作在 PD 分离 D 节点：续块失败抢占请求前，把该请求全部 KV 块同步拷往宿主机锁页 DRAM 暂存，排回来时同步搬回显存免重算恢复；主机装不下时按普通路径退回 P 重算（细粒度 TP>1 例外中止）。 `11 12`
 - [RecomputeScheduler：解码端显存不足时，请求会怎样继续](concepts/recompute-scheduler.md) — 正在续写的请求有时必须让出显存。能暂存历史，就可以稍后接着算。存不下来时，能否退回预填充端重算还取决于并行配置。 `12`
-- [RFork：权重远端复用机制与排错总览](concepts/rfork.md) — 弹性扩容新起 NPU 实例时，与其让每张卡再花几分钟从共享硬盘重读几百 GiB 权重，不如经高速网络直接从邻居实例的高带宽显存里按地址把现成字节抄过来（RFork）。本页用大白话讲清源实例（Seed）、防误删租约窗口（Lease）、五门校验与四种「成功」假象，是社区上游 main（9228f19e）RFork 专题入口。
-- [RFork 配置：四类端口、各项超时与可复制的启动示例](concepts/rfork-config.md) — 线上扩容新起实例想从邻居显存里直读权重，启动命令里到底要多写什么、漏写或写错又会酿成什么事故？本页讲清社区上游 main（9228f19e）的十三项配置、四类独立端口与双槽分号公式、四条互不替代的时钟边界，以及可复制的启动与实测验收方法。
-- [RFork 身份匹配：同模型、同布局，还要同一份分片](concepts/rfork-identity.md) — 跨卡直接把邻居显存里的裸字节抄过来，一旦借错切分、精度、排布或专家分片，轻则显存越界报错、重则静默吐出满屏乱码。本页用白话讲清社区上游 main（9228f19e）的 64 位身份配对键（seed_key）怎样由配置指纹、张量结构摘要与本卡分片角色三层合成，以及五种「没借到」的精确分诊顺序。
+- [RFork：权重远端复用机制与排错总览](concepts/rfork.md) — 弹性扩容新起 NPU 实例时，与其让每张卡再花几分钟从共享硬盘重读几百 GiB 权重，不如经高速网络直接从邻居实例的高带宽显存里按地址把现成字节抄过来（RFork）。本页用大白话讲清源实例（Seed）、防误删租约窗口（Lease）、五门校验与四种「成功」假象，是社区上游 main（d9945916，逐行核验归档快照 9228f19e）RFork 专题入口。
+- [RFork 配置：四类端口、各项超时与可复制的启动示例](concepts/rfork-config.md) — 线上扩容新起实例想从邻居显存里直读权重，启动命令里到底要多写什么、漏写或写错又会酿成什么事故？本页讲清社区上游 main（d9945916，逐行核验归档快照 9228f19e）的十三项配置、四类独立端口与双槽分号公式、四条互不替代的时钟边界，以及可复制的启动与实测验收方法。
+- [RFork 身份匹配：同模型、同布局，还要同一份分片](concepts/rfork-identity.md) — 跨卡直接把邻居显存里的裸字节抄过来，一旦借错切分、精度、排布或专家分片，轻则显存越界报错、重则静默吐出满屏乱码。本页用白话讲清社区上游 main（d9945916，逐行核验归档快照 9228f19e）的 64 位身份配对键（seed_key）怎样由配置指纹、张量结构摘要与本卡分片角色三层合成，以及五种「没借到」的精确分诊顺序。
 - [RFork 张量布局：先对齐算子要的形状，再决定搬什么](concepts/rfork-layout.md) — 跨卡按裸地址抄权重前，必须先弄清源卡高带宽显存里的权重此刻长什么样：开启量化或昇腾分形排布（FRACTAL_NZ）时，源卡早已完成转置、重排并派生新张量，新实例必须先对空骨架跑完后处理并等流同步再直读；否则先直读再补做适用后处理。本页用白话讲清两条布局路线、共享采集内核 weight_state.py 的两阶段广度优先扫描与三项运行期工作区排除规则。
 - [RFork 生命周期：传完权重、交出模型、挂牌当源、接请求各是一步](concepts/rfork-lifecycle.md) — 跨卡直读时源实例绝不能半路释放高带宽显存，因此需要防误删租约窗口（Lease）护航。权重抄完后，新实例「传完权重、交出模型、挂牌当源、正式接请求」是四个错开的时刻。本页用白话讲清会话八状态、双线解耦与延期挂牌（DEFERRED）、先快后慢还租约、五个时钟与排空防死锁，以及失败回退和关停清理红线。
-- [RFork 版本维护：四版本演进脉络、历史补丁归档与升级隔离](concepts/rfork-maintenance.md) — RFork 已完成从早期外部补丁链到社区上游 vllm-ascend main（9228f19e）的完整演进。本页用白话讲清 rfork/ 模块如何从 v0.30.0 一路演化到 v0.32.0rc、v0.34.0 与 main，早期七份补丁为何曾经分叉并退役归档，为什么升级代码不会自动改变 seed_key、必须靠更换部署策略名隔开新旧源池，以及本地静态门禁与真机现场验收的硬边界。
+- [RFork 版本维护：四版本演进脉络、历史补丁归档与升级隔离](concepts/rfork-maintenance.md) — RFork 已完成从早期外部补丁链到社区上游 vllm-ascend main（d9945916，归档快照 9228f19e）的完整演进。本页梳理 rfork/ 从 v0.30.0 到 main 的演化、早期七份补丁的分叉与退役归档、升级为何须更换部署策略名隔离新旧源池，以及静态核验与真机验收边界。
 - [RFork 启动：准备模型以后才借源，失败后先清理再重建](concepts/rfork-startup.md) — 新实例用 RFork 启动时，每张卡的 Worker 不会一上来就向协调器抢租约，而是先把空模型搭好、该转的布局转完并向传输引擎预登记显存，最后才去借源实例与防误删租约；借不到或读失败时，必须先把旧登记和五项进程全局状态彻底拆干净，才允许回退从磁盘重新加载，防止两份权重同时撑爆高带宽显存。
 - [RFork 传输：登记空位、核对清单、分批读字节](concepts/rfork-transfer.md) — 新实例先向传输引擎登记本地显存空位，再向协调器申请借用源实例。拿到租约后，还要核对两端张量清单，才能按批读取权重。
 - [RFork 排错：从第一条异常还原版本、阶段与资源状态](concepts/rfork-troubleshooting.md) — 线上看到 RFork 告警或「传输失败、回退默认加载」时，最后一行汇总几乎永远不是根因。本页用白话拆解六类截然不同的失败与假成功出口——配置硬中止、借前登记失败、借源扑空、借后三步共用传输失败、回退双门拦停与还租约受阻——手把手教你按卡号、角色与时间倒查首错并快速定界。
@@ -200,14 +200,14 @@
 - [replica_search_radius](params/replica-search-radius-cd3118b5aae5.md) — STAIR 分阶段副本数搜索中每段的预算试探半径：以贪心分配给该组的额外副本位个数为中心，向少与多两侧各试至多本值个取值并按可行区间裁剪；默认 8，合法范围 0–32，设为 0 只试贪心中心预算（不关闭 EPLB）。
 - [runtime_config](params/runtime-config-abb228bbf148.md) — v0.32.0rc 起新增的 Runtime Guard 在线控制面启动覆盖字典（additional_config.runtime_config），在进程启动时叠加到默认配置并覆写 runtime_config.json，统一管理异常检测器、水位线 dump、动态日志级别、指标粒度与事故报告；配套路径键 runtime_config_path 一并折入本页。
 - [runtime_config_hot_reload](params/runtime-config-hot-reload-9c9ab794933a.md) — v0.32.0rc 起新增的 Runtime Guard 仅启动期热重载开关（默认 false）：设为 true（或 1）后以固定 3.0 秒周期监听 runtime_config.json 变更，并在末级 PP 的 TP 组内通过步进总线同步，无需重启即可动态切换日志、指标、检测器与手动 dump。
-- [sfa_dcp_force_tmajor_restore](params/sfa-dcp-force-tmajor-restore-6d9c266d3ece.md) — SFA-DCP 解码路径上 query gather 后的布局对照与回退开关：默认 false 保留跨步视图（strided view），设 true 在恢复视图尚不连续时强制调用 .contiguous() 还原 t-major 连续存储；含 prefill 批次或开启 DSA-CP 时不生效。 `15`
+- [sfa_dcp_force_tmajor_restore](params/sfa-dcp-force-tmajor-restore-6d9c266d3ece.md) — SFA-DCP 解码路径上 query gather 后的布局对照与回退开关：默认 false 保留跨步视图（strided view），设 true 在恢复视图尚不连续时强制调用 .contiguous() 还原 t-major 连续存储；含 prefill 批次或 v0.30.0 有效 DSA-CP 路径不生效。 `15`
 - [shared_engram](params/shared-engram-31bf0d820403.md) — v0.34.0 起新增的跨实例共享主机 Engram 词表池配置（SharedEngramConfig），支持 Atlas A3（MemFabric BM 共享主机内存）与 Atlas A2 / A5（HIXL RDMA / UB 按需拉取选中行）两类后端，折入 backend、endpoint、capacity 等六个子键。
 - [size](params/size-40a1c2ca47b8.md) — KVPPConfig 唯一字段：KVPP 将单个 PP stage 上的层缓存划分给多少张卡（int，默认 1 表示关闭）；开启 enable_kvpp 后按 TP × PCP 自动派生且对象只读冻结，用户不能直接手写，层归属按 pcp_rank × TP + tp_rank 切分。 `11`
 - [stair_config](params/stair-config-cca9e594a052.md) — additional_config.eplb_config 下给 Model Runner V2 动态 EPLB 算法 STAIR（StairEplbPolicy）调参的嵌套字典，十个数值键分管负载窗口压缩、双门滞回重排、风险分位数、副本数搜索、搬运限流与有界回溯。默认参数适用于常规负载，未显式指定通信器而回退 torch_gloo 时会自动收紧未填写的搬运上限。
 - [store_port_base](params/store-port-base-3f61bb2f7c15.md) — v0.34.0 起在 additional_config.sparse_kv_offload_config 下新增的 MemFabric 共享稀疏卸载存储基准 TCP 端口（int，默认 8500，范围 1–65535）；第 i 个数据并行组绑定 tcp://127.0.0.1:(store_port_base + i)，用于避免同主机网络命名空间下多实例端口争用。
 - [use_fused_overlap](params/use-fused-overlap-75a180fff6ab.md) — Sparse KV Offload 的融合重叠 decode 开关，位于 additional_config.sparse_kv_offload_config，默认 false；开启后把未命中 KV 的主机到设备搬运与 SFA 注意力计算放进同一流水线，并自动切离默认的 Copy-SFA 路径。 `11`
 - [use_layerwise](params/use-layerwise-b475778cd352.md) — AscendStoreConnector 的逐层 KV 存取开关，位于 --kv-transfer-config 的 kv_connector_extra_config，默认 false；开启后按层搬运 KV，并在含整图配置下改用 PIECEWISE。 `11`
-- [weight_nz_mode](params/weight-nz-mode-b9cf06865b95.md) — 控制线性层与 MoE 权重是否转换为昇腾专用 FRACTAL_NZ 分形排布（0 禁用、1 仅量化权重、2 含浮点权重）；默认 1 在 Sleep Mode 唤醒或 RL 权重热更新时会触发报错，须显式设为 0。
+- [weight_nz_mode](params/weight-nz-mode-b9cf06865b95.md) — 控制线性层与 MoE 权重是否转换为昇腾专用 FRACTAL_NZ 分形排布（0 禁用、1 仅量化权重、2 含浮点权重）；默认 1 在涉及权重卸载的 Sleep Mode 唤醒或 RL 权重热更新时会触发报错，须显式设为 0（rl_config 会自动清零，v0.34.0+ 仅释放 KV Cache 的 KV-only 休眠已放行）。
 
 ## 来源（source）
 - [Ascend 910B3 真机实测与六大劣化来源基线（v0.30.0）](sources/ascend-910b3-measured-baseline.md) — 归档单卡与八卡 Ascend 910B3（昇腾软件栈 CANN 9.1.0、vllm-ascend 0.30.0 正式版 c09d3e20）实测快照、算子与通信剖析、显存对账及六类劣化证据；历史 main 快照（8d6180e2）仅作局部源码对照。 `10 15`
