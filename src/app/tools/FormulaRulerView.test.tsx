@@ -12,6 +12,7 @@ import * as deployCalculator from "../../sim/modelspec/deployCalculator";
 import { evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
 import { DiagramPageContext } from "../wiki/page-context";
 import { WikiToolBlock } from "../wiki/WikiToolBlock";
+import { FormulaEquationStrip } from "./FormulaRulerStage";
 import { createFormulaRulerFileLoader, FormulaRulerView, nextCustomDrawerOpen } from "./FormulaRulerView";
 import {
   CUSTOM_INFERENCE_BADGE_TEXT,
@@ -990,5 +991,64 @@ describe("FormulaRulerView & targetMachineStore", () => {
       fastSpy.mockRestore();
       fullSpy.mockRestore();
     }
+  });
+
+  it("P1-1: renders byte-level MLA compression ratio and replicated latent status (never 128÷1=56.9× or 均分) in gqa-ratio mode", () => {
+    const store = createTargetMachineStore(null);
+    store.setPreset("deepseek-v3-mla");
+    store.setTpSize(1);
+    const tp1Html = renderToStaticMarkup(createElement(FormulaRulerView, { mode: "gqa-ratio", store }));
+    expect(tp1Html).toContain("65,536 B");
+    expect(tp1Html).toContain("1,152 B");
+    expect(tp1Html).toContain("56.9×");
+    expect(tp1Html).toContain("潜向量整份复制");
+    expect(tp1Html).not.toContain("128 Q头");
+    expect(tp1Html).not.toContain("1 头（均分）");
+    expect(tp1Html).not.toContain("都能均分到各卡");
+
+    store.setTpSize(4);
+    const tp4Html = renderToStaticMarkup(createElement(FormulaRulerView, { mode: "gqa-ratio", store }));
+    expect(tp4Html).toContain("潜向量整份复制（跨 4 卡）");
+    expect(tp4Html).toContain("32Q : 1潜向量");
+    expect(tp4Html).not.toContain("1 头（均分）");
+  });
+
+  it("P1-2: multiplies hybrid KDA/GQA paged KV by full-attention layer count (8) rather than all 32 layers and separates linear state", () => {
+    const store = createTargetMachineStore(null);
+    store.setPreset("hybrid-kda-gqa");
+    store.setTpSize(1);
+    const html = renderToStaticMarkup(createElement(FormulaRulerView, { mode: "kv-token-bytes", store }));
+    expect(html).toContain("4,096 B");
+    expect(html).toContain("× 8全注意层 = ");
+    expect(html).toContain("32.00 KiB/tok");
+    expect(html).toContain("24线性层固定状态");
+    expect(html).toContain("8 层全注意分页");
+    expect(html).toContain("另 24 线性层固定状态");
+    expect(html).not.toContain("× 32层 =");
+    expect(html).not.toContain("32 层合计");
+  });
+
+  it("P3-14: formats int8 MLA mixed-width (d_c×1B + d_R×2B) accurately in FormulaEquationStrip", () => {
+    const int8MlaPlan = evaluateDeployPlan({
+      model: "deepseek-v3-mla",
+      cardId: "a2-64g",
+      tpSize: 1,
+      kvCacheDtype: "int8",
+      skipRecommendation: true,
+    });
+    expect(int8MlaPlan.wave4Arch.mla?.latentBytesPerTokenPerLayer).toBe(640);
+    const kvStripHtml = renderToStaticMarkup(
+      createElement(FormulaEquationStrip, { mode: "kv-token-bytes", plan: int8MlaPlan }),
+    );
+    expect(kvStripHtml).toContain("d_c=512×1B + d_R=64×2B");
+    expect(kvStripHtml).toContain("640 B");
+    expect(kvStripHtml).not.toContain("(512+64)×1B");
+
+    const mlaStripHtml = renderToStaticMarkup(
+      createElement(FormulaEquationStrip, { mode: "mla-compression", plan: int8MlaPlan }),
+    );
+    expect(mlaStripHtml).toContain("d_c=512×1B + d_R=64×2B");
+    expect(mlaStripHtml).toContain("640 B");
+    expect(mlaStripHtml).not.toContain("(d_c=512 + d_R=64) × 2B");
   });
 });

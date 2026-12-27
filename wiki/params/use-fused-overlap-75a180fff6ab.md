@@ -21,7 +21,7 @@ origin: seed
 verified:
   - releases/v0.30.0
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-27'
 relations:
   - to: kv-cache-sparse-offload
     kind: builds-on
@@ -111,7 +111,7 @@ rawSources:
 
 它与默认路径 **Copy-SFA** 通过只读派生属性二选一切换：
 - **`use_fused_overlap: false`（默认 Copy-SFA）**：首次填充在同一算子内先拷齐请求级未命中清单再做注意力；稳态路径在算子内融合读取源索引 `topk_src_ids`、分段搬运每路查询的未命中 KV 并完成注意力计算。
-- **`use_fused_overlap: true`（arch22 融合重叠）**：切入 `arch22` 多流与双缓冲融合重叠算子，把 H2D 缺页搬运、两阶段矩阵乘与选择热缓存更新交错排布。
+- **`use_fused_overlap: true`（arch22 融合重叠）**：切入 `arch22`（昇腾 910B / Atlas A2 与 A3 的 CANN 自定义算子架构代号）多流与双缓冲融合重叠算子，把 H2D 缺页搬运、两阶段矩阵乘与选择热缓存更新交错排布。
 
 **配置位置与 Atlas A3 / PD 分离 Decode 侧前提**：
 - **默认要求 PD 分离 Decode 消费者与 Atlas A3**：`keep_device_kv_cache` 默认为 `false`，解析期因此强制要求 `--kv-transfer-config` 配置为 KV consumer（Prefill/Decode 分离部署中的 Decode 节点）。同时管理器初始化仅放行 **Atlas A3**（SFA 稀疏模型、BF16 主 KV、无流水线并行 PP 与上下文并行 CP）。切换两条 Decode 路径对比时延时，须带上 Decode 侧 consumer 配置（以下展示配置形式，本工作区无 NPU 实机执行验证）：
@@ -175,17 +175,6 @@ file: param-use-fused-overlap-pipeline
 - **Decode 分叉、常驻资源与报错文案**：`sfa_kv_offload.py#L510-L550, #L1600-L1620` 负责读取配置与 Decode 融合重叠分发 [C3][C4]；`sparse_kv_offload_manager.py#L500-L565` 建立双流、计划张量与 rank 0 预热 [C5]，`#L658-L726` 包含两处仍写 `kv_offload_decode_config` 的报错字符串 [C6]，`#L1477-L1492` 限制设备类型为 `AscendDeviceType.A3` [C7]；官方文档与引入记录见 [S8] 与 PR #14957 [S9]。
 - **待核**：缺固定部署下开启与关闭 `use_fused_overlap` 的 decode 时延、实际 H2D 搬运字节与显存峰值实机对照 [D][!]。
 
-## 版本谱系
-
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `SparseKVOffloadConfig.use_fused_overlap` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
-
 ## 参数定义（自动生成）
 
 > 此节由参数扫描结果生成；静态定义不保证运行时最终值。
@@ -204,3 +193,14 @@ file: param-use-fused-overlap-pipeline
 源码未提供字段注释。
 
 约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `SparseKVOffloadConfig.use_fused_overlap` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.30.0 | 有 | `c09d3e20` |
+| releases/v0.32.0rc | 有 | `8b228fa5` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

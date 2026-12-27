@@ -10,9 +10,15 @@ export interface RidgeLabel extends Point {
 
 /** One monotone baseline per host. Never push a crowded label onto a different row.
  * Move the entire baseline down for mandatory labels, then cull the optional ones. */
-export function ridgeLabels(items: RidgeLabel[], obstacles: Bounds[], bounds: Bounds, single: boolean) {
+export function ridgeLabels(
+  items: RidgeLabel[],
+  obstacles: readonly Bounds[],
+  bounds: Bounds,
+  single: boolean,
+) {
   const placed = new Map<number, Point>();
   if (!items.length) return placed;
+  const placedObstacles: Bounds[] = [...obstacles];
   const first = items[0]!,
     last = items[items.length - 1]!;
   const pitch = (last.x - first.x) / Math.max(1, last.card - first.card);
@@ -24,7 +30,7 @@ export function ridgeLabels(items: RidgeLabel[], obstacles: Bounds[], bounds: Bo
     .map((i) => ({ ...i, x: i.x + (i.card - mid) * spread }))
     .sort((a, b) => b.priority - a.priority);
   const hits = (i: RidgeLabel, x: number, y: number) =>
-    obstacles.some(
+    placedObstacles.some(
       (b) =>
         x + i.width / 2 + 2 > b.left &&
         x - i.width / 2 - 2 < b.right &&
@@ -34,7 +40,7 @@ export function ridgeLabels(items: RidgeLabel[], obstacles: Bounds[], bounds: Bo
   let dy = 0;
   for (const i of ordered) {
     if (i.priority === 0) break;
-    for (const b of obstacles) {
+    for (const b of placedObstacles) {
       if (
         i.x + i.width / 2 + 2 > b.left &&
         i.x - i.width / 2 - 2 < b.right &&
@@ -59,7 +65,7 @@ export function ridgeLabels(items: RidgeLabel[], obstacles: Bounds[], bounds: Bo
     )
       continue;
     placed.set(i.card, { x, y });
-    obstacles.push({ left: x - i.width / 2, right: x + i.width / 2, top: y - i.height, bottom: y });
+    placedObstacles.push({ left: x - i.width / 2, right: x + i.width / 2, top: y - i.height, bottom: y });
   }
   return placed;
 }

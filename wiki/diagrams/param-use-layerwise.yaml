@@ -10,7 +10,7 @@ pins:
       - use_layerwise
       - layerwise_data_plane
       - validate_layerwise_topology
-  - source: 'vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L64-L185'
+  - source: 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L64-L185'
     symbols:
       - requires_piecewise_for_cudagraph
       - use_layerwise

@@ -20,7 +20,7 @@ relations:
     note: 对应 SparseKVOffloadConfig.store_port_base 字段，受 Pydantic 端口区间校验与运行时偏移上界双重保护
 verified:
   - releases/v0.30.0
-updated: '2026-12-06'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 端口偏移规则与多实例隔离
@@ -45,10 +45,12 @@ rawSources:
 在 `v0.30.0` 与 `v0.32.0rc` 中，稀疏卸载存储端点没有暴露可配端口基准，当同一台宿主机（或同一网络命名空间）并行拉起多个开启稀疏 KV 卸载的 `vllm serve` 实例（例如同机多卡拆成两个独立服务、或同机共置 P 与 D 实例）时，不同服务会争抢同一个默认本机端点导致启动冲突或串库。自 `v0.34.0` 起新增 `store_port_base` 后，只需给每个独立服务分配互不重叠的起始端口段即可彻底隔离：
 
 ```bash
-# 同机第 2 个独立稀疏 KV 卸载服务（假设每个服务 DP=4，第 1 个占 8500-8503，第 2 个改从 8600 起）
+# 同机第 2 个独立稀疏 KV 卸载服务（PD 解码节点，DP=4；第 1 个占 8500-8503，第 2 个改从 8600 起）
+# 注：非 PD 解码节点做单机联调时，须在 sparse_kv_offload_config 中显式开启 "keep_device_kv_cache":true
 vllm serve /models/DeepSeek-V4.1-Flash \
   --tensor-parallel-size 2 \
   --data-parallel-size 4 \
+  --kv-transfer-config '{"kv_connector":"SfaRemoteD2HConnector","kv_role":"kv_consumer","kv_port":20050}' \
   --additional-config '{"sparse_kv_offload_config":{"enabled":true,"store_port_base":8600}}'
 ```
 

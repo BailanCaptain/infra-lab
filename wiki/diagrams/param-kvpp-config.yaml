@@ -18,6 +18,6 @@ pins:
     symbols:
       - _NON_USER_INPUT_KEYS
       - KVPPConfig
-  - source: 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L43-L43'
+  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L42-L42'
     symbols:
       - _KVPP_SUPPORTED_CONNECTORS

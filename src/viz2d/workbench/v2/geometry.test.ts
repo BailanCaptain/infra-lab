@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { capacityLedger } from "../../../sim/modelspec/workbenchCapacity";
 import { leaderPath, projectToOverlay } from "./leaderLayout";
+import { ridgeLabels } from "./ridgeLabels";
 import { HBM_RULER_HEIGHT, placeRulerLabels, rulerSegments } from "./rulerGeometry";
 
 it("matches the canvas CSS rect independent of DPR and scrolling", () => {
@@ -42,4 +43,19 @@ it.each([120, 320, 830])("packs adjacent thin labels on non-intersecting rails a
       expect(Math.abs(b.x - a.x)).toBeGreaterThanOrEqual((a.width + b.width) / 2 + 8);
     }
   }
+});
+
+it("ridgeLabels does not mutate caller obstacles across repeated frames", () => {
+  const obstacles = [{ left: 90, right: 150, top: 80, bottom: 100 }];
+  const snapshot = obstacles.map((o) => ({ ...o }));
+  const items = [
+    { card: 0, x: 100, y: 120, width: 40, height: 14, priority: 1 },
+    { card: 1, x: 145, y: 120, width: 40, height: 14, priority: 0 },
+  ];
+  const bounds = { left: 0, right: 300, top: 0, bottom: 200 };
+  const first = ridgeLabels(items, obstacles, bounds, false);
+  const second = ridgeLabels(items, obstacles, bounds, false);
+  expect(obstacles).toEqual(snapshot);
+  expect(second).toEqual(first);
+  expect(first.size).toBe(2);
 });

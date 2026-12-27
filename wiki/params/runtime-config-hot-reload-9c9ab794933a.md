@@ -23,25 +23,25 @@ relations:
     note: 仅允许在启动时通过 additional_config 传入 bool 或 0/1，运行期无法从 JSON 内部反向开启
 verified:
   - releases/v0.30.0
-updated: '2026-12-02'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 同步拓扑与防撕裂机制
   开了的代价: 代价与互斥边界
 sources:
   - >-
-    vllm-ascend@9228f19e678b3a1a8e6a399641f87fd638901419:vllm_ascend/ascend_config.py#L709
-  - 'vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/__init__.py#L46-L77'
-  - 'vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/_defaults.py#L25-L35'
-  - 'vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/config.py#L514-L530'
-  - 'vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/config.py#L1180-L1220'
-  - 'vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/config.py#L1275-L1370'
-  - 'vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/dist.py#L120-L150'
+    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L723
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/__init__.py#L46-L77'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/_defaults.py#L25-L35'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L514-L530'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L1180-L1220'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L1275-L1370'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/dist.py#L120-L150'
   - >-
-    vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/runtime_guard.md#L30-L125
+    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/runtime_guard.md#L30-L125
 rawSources:
   - >-
-    raw/sha256-a32318f528e820e35d2696b603125b541a63a9489e72352ceb5367f8b56b2f06.md
+    raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
 ---
 ## 用途与配置入口
 
@@ -83,7 +83,7 @@ vllm serve /models/Qwen3-30B-A3B \
 
 ## 对照源码
 
-- **顶层字段、输入解析与周期常量**：`main` 字段定义见 `ascend_config.py#L709` [C1]，严格解析 `None`/`bool`/`0`/`1` 的 `_parse_hot_reload` 见 `observability/runtime_config/__init__.py#L46-L77` [C2]，`HOT_RELOAD_INTERVAL_SECONDS = 3.0` 见 `_defaults.py#L25-L35` [C3]。
+- **顶层字段、输入解析与周期常量**：`main` 字段定义见 `ascend_config.py#L723` [C1]，严格解析 `None`/`bool`/`0`/`1` 的 `_parse_hot_reload` 见 `observability/runtime_config/__init__.py#L46-L77` [C2]，`HOT_RELOAD_INTERVAL_SECONDS = 3.0` 见 `_defaults.py#L25-L35` [C3]。
 - **摘要校验、单调版本与多卡总线**：`config.py#L514-L530, #L1180-L1220, #L1275-L1370` 实现 `sync_runtime_config`、SHA-256 `_digest_bytes` 摘要比对与单调递增 `config_version` [C4][C5][C6]；末级 PP 的 TP 组总线广播与其余角色本地轮询见 `dist.py#L120-L150` [C7]；官方运维说明见 `runtime_guard.md#L30-L125` [S8]；跨机多 DP 需同步各节点文件由 `dist.py` 无跨 DP 广播组分支直接得出 [D]。
 - **待核**：尚缺大规模 TP8/PP2 下总线广播被前向掩盖比例与限流告警触发频率的实机统计 [!]。
 
@@ -97,8 +97,8 @@ vllm serve /models/Qwen3-30B-A3B \
 | 所属类 | `AscendConfig` |
 | 类型 | `bool` |
 | 默认表达式 | `False` |
-| 定义 | `vllm_ascend/ascend_config.py:709` [C1] |
-| 版本 | main · 9228f19e678b3a1a8e6a399641f87fd638901419 |
+| 定义 | `vllm_ascend/ascend_config.py:723` [C1] |
+| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
 
 字段注释：
 
@@ -114,5 +114,5 @@ vllm serve /models/Qwen3-30B-A3B \
 | --- | --- | --- |
 | releases/v0.30.0 | 无 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

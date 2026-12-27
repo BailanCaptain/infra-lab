@@ -41,6 +41,7 @@ export function AttentionQkvScene2D({
   const f = inferenceFrame(0, progress);
   const activeRow = Math.min(7, Math.floor(f.local * 8));
   const rowLocal = f.local * 8 - activeRow;
+  const scoredRows = f.phase > 1 ? 8 : f.phase === 1 ? activeRow + Number(rowLocal >= 0.45) : 0;
   const rowSettled = rowLocal >= 0.78;
   const settledRows = f.phase > 3 ? 8 : f.phase === 3 ? activeRow + Number(rowSettled) : 0;
 
@@ -260,7 +261,7 @@ export function AttentionQkvScene2D({
               </>
             ) : f.phase === 1 ? (
               <>
-                逐行匹配评分中（已算 {activeRow + 1}/8 行）：偶行份数 {formatExactMassOrZ(model.masses[0]!)}
+                逐行匹配评分中（已算 {scoredRows}/8 行）：偶行份数 {formatExactMassOrZ(model.masses[0]!)}
                 ，奇行份数 {formatExactMassOrZ(model.masses[1]!)}（待汇总 Z）
               </>
             ) : (

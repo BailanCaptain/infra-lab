@@ -74,7 +74,7 @@
 
   <rect x="718" y="246" width="166" height="62" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="801" y="270" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">4. TP All-Reduce</text>
-  <text x="801" y="293" text-anchor="middle" font-size="13.5" fill="#4d5652">合齐词表维输出</text>
+  <text x="801" y="293" text-anchor="middle" font-size="13.5" fill="#4d5652">累加隐藏维 [T, H]</text>
 
   <!-- Track B: LM Head -->
   <text x="16" y="354" font-size="14" font-weight="700" fill="#3a4f93">lm_head</text>

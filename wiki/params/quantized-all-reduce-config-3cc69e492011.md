@@ -32,25 +32,25 @@ relations:
     note: 对应 QuantizedAllReduceConfig 子配置类，包含解析期硬件/TP 校验与运行期通信器挂载
 verified:
   - releases/v0.30.0
-updated: '2026-12-02'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 子键说明与生效门槛
   开了的代价: 代价与互斥边界
 sources:
   - >-
-    vllm-ascend@9228f19e678b3a1a8e6a399641f87fd638901419:vllm_ascend/ascend_config.py#L739
-  - 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L377-L454'
-  - 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L876-L888'
-  - 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L2138-L2142'
-  - 'vllm-ascend@9228f19e:vllm_ascend/distributed/device_communicators/npu_communicator.py#L70-L103'
-  - 'vllm-ascend@9228f19e:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L110-L200'
-  - 'vllm-ascend@9228f19e:vllm_ascend/distributed/device_communicators/mxfp8_all_reduce.py#L23-L158'
+    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L757
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L375-L451'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L894-L906'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2167-L2169'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/npu_communicator.py#L70-L103'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L110-L200'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/device_communicators/mxfp8_all_reduce.py#L23-L158'
   - >-
-    vllm-ascend@9228f19e:docs/source/user_guide/configuration/additional_config.md#L389-L434
+    vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L389-L434
 rawSources:
   - >-
-    raw/sha256-a32318f528e820e35d2696b603125b541a63a9489e72352ceb5367f8b56b2f06.md
+    raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
 ---
 ## 用途与配置入口
 
@@ -106,7 +106,7 @@ vllm serve /models/Qwen3-32B \
 
 ## 对照源码
 
-- **配置类、三子键校验与 SP 互斥**：`main` 字段定义与三子键默认/校验逻辑见 `ascend_config.py#L377-L454, #L739, #L2138-L2142` [C1][C2][C4]；与 FlashComm1 + MoE 序列并行互斥自动关闭见 `ascend_config.py#L876-L888` [C3]；官方文档说明见 `additional_config.md#L389-L434` [S8]。
+- **配置类、三子键校验与 SP 互斥**：`main` 字段定义与三子键默认/校验逻辑见 `ascend_config.py#L375-L451, #L757, #L2167-L2169` [C1][C2][C4]；与 FlashComm1 + MoE 序列并行互斥自动关闭见 `ascend_config.py#L894-L906` [C3]；官方文档说明见 `additional_config.md#L389-L434` [S8]。
 - **双后端通信器实现**：`npu_communicator.py#L70-L103` 按 `quant_dtype` 挂载 `QuantizedAllReduce` 或 `Mxfp8AllReduce` [C5]；`int8_all_reduce.py#L110-L200` 实现 A2 分 TP 默认门槛（16/32/60 MiB）、A2/A5 设备白名单与 `max_q = 127 // world_size` 边界 [C6]；`mxfp8_all_reduce.py#L23-L158` 实现 A5 校验、32 MiB 默认门槛、`hidden % 64 == 0` / 行整除校验及 `AllToAll -> BF16 local SUM -> AllGather` 流程 [C7]。
 - **待核**：尚缺本工作区目标 NPU 实机上不同 `min_numel` 与 `int8`/`mxfp8` 的端到端 TTFT 与评测精度对照曲线 [D][!]。
 
@@ -120,8 +120,8 @@ vllm serve /models/Qwen3-32B \
 | 所属类 | `AscendConfig` |
 | 类型 | `QuantizedAllReduceConfig` |
 | 默认表达式 | `dataclasses.field(default_factory=QuantizedAllReduceConfig)` |
-| 定义 | `vllm_ascend/ascend_config.py:739` [C1] |
-| 版本 | main · 9228f19e678b3a1a8e6a399641f87fd638901419 |
+| 定义 | `vllm_ascend/ascend_config.py:757` [C1] |
+| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
 
 字段注释：
 
@@ -143,5 +143,5 @@ if sp_active and self.quantized_all_reduce_config.enable:
 | --- | --- | --- |
 | releases/v0.30.0 | 无 | `c09d3e20` |
 | releases/v0.32.0rc | 无 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

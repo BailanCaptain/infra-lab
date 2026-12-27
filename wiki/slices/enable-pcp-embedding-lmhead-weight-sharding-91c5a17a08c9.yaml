@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   四版本均默认开启 `enable_pcp_embedding_lmhead_weight_sharding=True` 并保持 `disable_tp` 优先及 `TP×PCP` 词表切分逻辑；主要演进集中在 v0.32.0rc 起将细粒度 TP 默认值从 0 改为 1（兼容 0）并新增与 `enable_batch_sharded_sampling` 的互斥校验，以及 v0.34.0 起全面移除旧版 Runner。
 matrix:
@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "`AscendConfig` 顶层 `bool = True` (`ascend_config.py:582`) [C1]"
       releases/v0.32.0rc: "`AscendConfig` 顶层 `bool = True` (`ascend_config.py:606`)"
       releases/v0.34.0: "`AscendConfig` 顶层 `bool = True` (`ascend_config.py:686`)"
-      main: "同 `v0.34.0` (`ascend_config.py:686`)"
+      main: "同 `v0.34.0` (`ascend_config.py:700`)"
   - aspect: 复制分支与模块生效门
     cells:
       releases/v0.30.0: "`disable_tp=True` 优先保持复制；否则匹配 `embed_tokens` / `head` 且 `PCP > 1`"
@@ -46,11 +46,11 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L939-L956"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/vocab_parallel_embedding.py#L92-L133"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L2124-L2130"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L686"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1047-L1064"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/vocab_parallel_embedding.py#L92-L133"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L686"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1047-L1064"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L686"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1047-L1064"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L92-L133"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L700"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1064-L1080"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

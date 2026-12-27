@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 490" width="900" height="490" role="img" aria-label="STAIR 副本数束搜索三键协同：stages 分组、radius 区间裁剪、beam_size 三处截断与写 1 陷阱" font-family="var(--font-sans)">
   <title>STAIR 副本数束搜索三键协同与关键边界</title>
-  <desc>Top: 6-expert, 2-extra-slot FlashTree staged search example with 2 stages and radius 1 producing [2,2,1,1,1,1] (score 5) and [2,1,1,2,1,1] (score 8). Bottom left: radius feasible interval clipping for 6 remaining slots (center 4, r=2 vs r=8). Bottom right: 3 truncation gates of beam_size and the beam_size=1 trap where forced retention of current counts disables replica adjustment.</desc>
+  <desc>Top: 6-expert, 2-extra-slot STAIR staged search example with 2 stages and radius 1 producing [2,2,1,1,1,1] (score 5) and [2,1,1,2,1,1] (score 8). Bottom left: radius feasible interval clipping for 6 remaining slots (center 4, r=2 vs r=8). Bottom right: 3 truncation gates of beam_size and the beam_size=1 trap where forced retention of current counts disables replica adjustment.</desc>
   <defs>
     <marker id="rs-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>

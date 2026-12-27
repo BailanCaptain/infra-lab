@@ -97,7 +97,7 @@ export function placeAnnotations(
             for (let j = 1; j < curve.length; j++) {
               const a = curve[j - 1]!,
                 b = curve[j]!;
-              if (a.x >= x + width || b.x <= x) continue;
+              if (a.x >= x + width || b.x <= x || b.x === a.x) continue;
               const along = (u: number) => a.y + ((b.y - a.y) * (u - a.x)) / (b.x - a.x);
               const y1 = along(Math.max(a.x, x)),
                 y2 = along(Math.min(b.x, x + width));

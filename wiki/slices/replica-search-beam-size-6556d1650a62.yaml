@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   replica_search_beam_size 的默认值 64、1–128 校验、三处截断及「份数不变」强制保留规则（写 1 锁死副本数）在四版本间保持完全一致；仅 v0.34.0 与 main 新增 mode="static" 静态模式（不实例化 STAIR）且 stair.py 行号下移 16 行。
 matrix:
@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "`StairConfig.replica_search_beam_size: int = 64`（`L224`），合法 `1..128`，拒布尔值 [C1]"
       releases/v0.32.0rc: "同 `v0.30.0`（`L227`）"
       releases/v0.34.0: "同 `v0.30.0`（`L225`）"
-      main: "同 `v0.34.0`"
+      main: "同 `v0.34.0`（`L224`）"
   - aspect: 三处截断与“份数不变”兜底
     cells:
       releases/v0.30.0: "阶段展开、目标汇总与增量最终候选均按 `beam_size` 截断；截断后缺失 `current` 时覆写 `selected[-1] = current`（`stair.py#L474-L641`）[C2]"
@@ -35,12 +35,12 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L474-L641"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L227-L261"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L474-L641"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L225-L259"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L490-L657"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L225-L259"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/eplb/policy/stair.py#L490-L657"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L225-L259"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L490-L657"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L224-L258"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L490-L657"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L55-L84"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc
