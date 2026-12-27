@@ -253,7 +253,7 @@ file: deepseek-model-flow
 | “后半 20 层完全不算了” | 只有长提示词 Prefill 的前排位置跳过后半完整前向；末尾滑窗准备与 Decode 逐词生成仍须走完 40 层 | 同时记录 Prefill 后半实际行数与 Decode 全层耗时，短提示词不预期明显省算 |
 | “40 层就有 40 份独立长历史” | 全局分页 KV 仅来自第 `2/8/14/20` 四个来源层；8 个索引模块来源不代表 8 份主 KV | 按 4 个主 KV 来源核对分页容量，各层 128 窗 SWA、压缩中间态与草稿槽另算 |
 | “拿 DeepInfer 的 `890 B/位置` 直接算昇腾显存” | 昇腾 950DT A5 打包缓存改用 2 字节 BF16 缩放尺（主 KV+普通索引折合 `970 B/位置`，SWA `544 B`），A2/A3 非 A5 分支用 BF16/INT8 | 严格按目标硬件对应的 `KVCacheSpec` 与[推理工作台](#/tools)核对单卡显存水位 |
-| “A3 上可以顺手关掉 Engram 主机卸载或省略 `--ipc=host`” | A3 暴露 16 逻辑设备而 Engram 有 24 头（$24 \div 16 = 1.5$ 不可均分）；漏传 `--ipc=host` 会使共享段创建/挂接直接抛 `Engram shared-memory initialization failed` 失败退出（不会静默各自复制大表），而关闭 `dp_shared_memory` 又会触发非共享 `TP × EDP` 切头 `ValueError` | A3 必须同时配置 `cpu_offload=true`、`dp_shared_memory=true` 与容器 `--ipc=host` |
+| “A3 上可以顺手关掉 Engram 主机卸载或省略 `--ipc=host`” | A3 暴露 16 逻辑设备而 Engram 有 24 头（$24 \div 16 = 1.5$ 不可均分）；漏传 `--ipc=host`（或未提供足够容量且同机共享的 `/dev/shm`）会使共享段创建/挂接直接抛 `Engram shared-memory initialization failed` 失败退出（不会静默各自复制大表），而关闭 `dp_shared_memory` 又会触发非共享 `TP × EDP` 切头 `ValueError` | A3 必须同时配置 `cpu_offload=true`、`dp_shared_memory=true` 与容器 `--ipc=host`（确保同机共享且足额的 `/dev/shm`） |
 | “百万上下文配置上限等于任意并发可用” | 模型支持 1M 位置编码只说明权重支持，不自动保证显存容得下高并发或满足首字延迟目标 | 接入 Memcache KV Pool 时两端保持 `use_layerwise=false`，并按目标并发实测 TTFT/TPOT |
 
 ## 对照源码

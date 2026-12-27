@@ -21,7 +21,7 @@ verified:
   - releases/v0.30.0
 origin: seed
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-27'
 sources:
   - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L565'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L963-L971'
@@ -94,7 +94,7 @@ rawSources:
 
 字段注释：
 
----- user-input switches: bool/int/list/str, auto type validation ----
+源码未提供字段注释。
 
 约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
 
@@ -106,5 +106,5 @@ rawSources:
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

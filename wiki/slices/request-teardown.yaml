@@ -14,13 +14,13 @@ matrix:
       releases/v0.30.0: "`finish_requests` / `_free_request` 倒序还块并记录 `finished_req_ids`，含 `deferred_frees` 延迟还块保护；`OutputProcessor` 同步更新共享准入计数 [C1]"
       releases/v0.32.0rc: "延续同一释放链、`deferred_frees` 与前端共享准入计数（`scheduler.py#L2649-L2790`）"
       releases/v0.34.0: "延续同一释放链与 `deferred_frees`（`scheduler.py#L3100-L3250`）"
-      main: "同 `v0.34.0`（`scheduler.py#L3047-L3195`） [C13]"
+      main: "同 `v0.34.0`（`scheduler.py#L3160-L3280`） [C13]"
   - aspect: 离线 `reset_prefix_cache` 与 `reset_mm_cache`
     cells:
       releases/v0.30.0: "`reset_prefix_cache` 经 coordinator 逐池清理并通知 `reuse_watchers`，强制抢占走 `drop_stale_output`；`reset_mm_cache` 独立清前处理缓存 [C2]"
       releases/v0.32.0rc: "延续逐池清理、`reuse_watchers` 通知与 `drop_stale_output`（`scheduler.py#L2840`）"
       releases/v0.34.0: "延续逐池清理与强制抢占丢弃语义（`scheduler.py#L3324`）"
-      main: "同 `v0.34.0`（`scheduler.py#L3271` / `block_pool.py#L861`）"
+      main: "同 `v0.34.0`（`scheduler.py#L3375` / `block_pool.py#L861`）"
   - aspect: 停止参数校验与 `check_stop` 判停次序
     cells:
       releases/v0.30.0: "`check_stop` 先判 EOS / `stop_token_ids` / 长度上限再以 `min_tokens` 控制重复检测；含词表范围校验、`VLLM_MAX_STOP_STRINGS`（默认 `4`）与最早结束停止串 [C3]"
@@ -49,11 +49,11 @@ sources:
   - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3100-L3250"
   - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L3324-L3380"
   - "vllm@62d4bc3c:vllm/v1/core/sched/utils.py#L98-L140"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L140-L185"
-  - "vllm@c410543d:vllm/v1/core/sched/scheduler.py#L3047-L3195"
-  - "vllm@c410543d:vllm/v1/core/sched/scheduler.py#L3271-L3330"
-  - "vllm@c410543d:vllm/v1/core/sched/utils.py#L98-L140"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L140-L185"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L140-L185"
+  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L3160-L3280"
+  - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L3365-L3430"
+  - "vllm@65ada0c4:vllm/v1/core/sched/utils.py#L98-L140"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L140-L185"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

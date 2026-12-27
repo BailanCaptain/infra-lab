@@ -1,14 +1,21 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import { CHAT_PROVIDERS } from "../../content/wiki/chat-models";
+import { DOCTOR_MODEL_TRAIT_KEYS } from "../../sim/modelspec/deploy/findings";
+import { ChatPane } from "./ChatDrawer";
+import { createChatController } from "./chat-controller";
 import {
   CHAT_HISTORY_KEY,
   type ChatHistory,
+  chatAnalysisRuntimeSchema,
   chatHttpError,
   readChatHistory,
   writeChatHistory,
-} from "./chat-history";
-import { readChatHistory as readChatHistoryRuntime } from "./chat-history-runtime";
+} from "./chat-history-runtime";
 
-describe("聊天记录持久化", () => {
+describe("聊天记录持久化（chat-history-runtime 生产真源）", () => {
   it("保留正文、GitHub 结果、草稿与会话", () => {
     const saved: ChatHistory = {
       version: 1,
@@ -117,7 +124,7 @@ describe("聊天记录持久化", () => {
     ).toThrow("quota");
   });
 
-  it("#32-9: 清除损坏的嵌套 related/quality/reading/trace 字段，防止旧 localStorage 数据令 ChatDrawer 崩溃", () => {
+  it("P2-11 & P3-7: 彻底清洗损坏的 revision / trace.candidates / model / quality / related 嵌套字段，真实挂载 ChatDrawer 零崩溃", () => {
     const corrupted = {
       version: 1,
       input: "",
@@ -127,17 +134,53 @@ describe("聊天记录持久化", () => {
           role: "agent",
           text: "旧记录正文",
           status: "complete",
+          revision: 5,
+          online: "yes",
           related: "not-an-array",
-          reading: 123,
+          reading: [123, "kv-cache"],
+          model: { switched: "not-bool", switches: null },
           trace: { status: "done", candidates: "broken" },
           quality: { status: "checked" },
         },
         {
-          key: "partial-trace",
+          key: "partial-trace-and-null-candidates",
           role: "agent",
-          text: "缺少 scope.repos 的 done trace",
+          text: "含 null 候选与损坏子字段的 trace",
           status: "complete",
-          trace: { status: "done", candidates: [] },
+          revision: "abcdef1234567890",
+          model: {
+            switched: true,
+            requested: "claude-opus",
+            answeredBy: "gpt-5",
+            switches: [null, { event: "fallback", from: "claude", to: "gpt" }, { broken: 1 }],
+          },
+          trace: {
+            status: "done",
+            complete: true,
+            scope: { repos: ["vllm-project/vllm-ascend", null, 42], since: "2025-10-11" },
+            candidates: [
+              null,
+              { broken: true },
+              {
+                repo: "vllm-project/vllm-ascend",
+                number: 901,
+                kind: "pr",
+                title: "保留有效 PR 候选",
+                url: "https://github.com/vllm-project/vllm-ascend/pull/901",
+                state: "closed",
+                versions: { status: "found", commit: 123 },
+                docs: [
+                  null,
+                  {
+                    url: "https://docs.example/a",
+                    version: "v0.30.0",
+                    mappings: [null, { matchesPinned: true, localPath: "worker.py", pinnedRef: "v0.30.0" }],
+                  },
+                ],
+                linkedPrs: [null, { number: 12, url: "https://github.com/x", basis: "ref", versions: null }],
+              },
+            ],
+          },
         },
         {
           key: "partial-related",
@@ -156,23 +199,131 @@ describe("聊天记录持久化", () => {
               satisfied: true,
               classification: "covered",
               reason: "已核对",
-              answerQuote: "",
-              evidence: [],
+              answerQuote: 999,
+              evidence: [null, { pageId: "kv-cache", quote: "引用" }],
             },
           },
         },
       ],
     };
-    const restored = readChatHistoryRuntime({ getItem: () => JSON.stringify(corrupted) });
+
+    const storage = {
+      getItem: () => JSON.stringify(corrupted),
+      setItem: () => {},
+    };
+    const restored = readChatHistory(storage);
+    expect(restored.msgs[0]?.revision).toBeUndefined();
+    expect(restored.msgs[0]?.online).toBeUndefined();
+    expect(restored.msgs[0]?.model).toBeUndefined();
     expect(restored.msgs[0]?.related).toBeUndefined();
-    expect(restored.msgs[0]?.reading).toBeUndefined();
+    expect(restored.msgs[0]?.reading).toEqual(["kv-cache"]);
     expect(restored.msgs[0]?.trace).toBeUndefined();
     expect(restored.msgs[0]?.quality).toBeUndefined();
-    expect(restored.msgs[1]?.trace).toBeUndefined();
+
+    expect(restored.msgs[1]?.revision).toBe("abcdef1234567890");
+    expect(restored.msgs[1]?.model?.switches).toHaveLength(1);
+    expect(restored.msgs[1]?.trace).toMatchObject({
+      status: "done",
+      scope: { repos: ["vllm-project/vllm-ascend"], since: "2025-10-11" },
+    });
+    if (restored.msgs[1]?.trace?.status === "done") {
+      expect(restored.msgs[1].trace.candidates).toHaveLength(1);
+      expect(restored.msgs[1].trace.candidates[0]?.number).toBe(901);
+      expect(restored.msgs[1].trace.candidates[0]?.versions).toBeUndefined();
+      expect(restored.msgs[1].trace.candidates[0]?.docs?.[0]?.mappings).toHaveLength(1);
+      expect(restored.msgs[1].trace.candidates[0]?.linkedPrs).toEqual([]);
+    }
+
     expect(restored.msgs[2]?.related).toEqual([
       { id: "kv-cache", title: "KV Cache", href: "#/wiki/kv-cache", note: "相关" },
     ]);
     expect(restored.msgs[2]?.quality?.status).toBe("checked");
+
+    // Actually render ChatPane over the restored controller to prove zero runtime render crashes!
+    const ctl = createChatController({ storage, getBackendAvailability: () => "online" });
+    const html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        null,
+        createElement(ChatPane, {
+          id: "chat-pane-crash-regression",
+          hidden: false,
+          onReview: () => {},
+          backendAvailable: "online",
+          chatStore: ctl,
+        }),
+      ),
+    );
+    expect(html).toContain("保留有效 PR 候选");
+    expect(html).toContain("abcdef123456");
+  });
+
+  it("P2-10B: chatAnalysisRuntimeSchema 与 canonical 11 字段 DoctorModelTraitOverride 对齐并拒绝废弃旧键", () => {
+    const validTraits = {
+      isMoe: true,
+      useMla: true,
+      sfaDcpReplicatedIndexer: false,
+      numExperts: 256,
+      numExpertsPerTok: 8,
+      numAttentionHeads: 64,
+      numKvHeads: 8,
+      headDim: 128,
+      modelType: "glm5_next",
+      hasKda: true,
+      linearNumHeads: 32,
+    };
+    expect(Object.keys(validTraits).sort()).toEqual([...DOCTOR_MODEL_TRAIT_KEYS].sort());
+    expect(
+      chatAnalysisRuntimeSchema.parse({
+        kind: "doctor",
+        command: "vllm serve ZhipuAI/GLM-5.3-Flash -tp 8",
+        modelTraitOverride: validTraits,
+      }),
+    ).toMatchObject({ kind: "doctor", modelTraitOverride: validTraits });
+
+    for (const obsoleteKey of ["isKdaHybrid", "isAllKda", "hasEngram", "derivedMaxPosition"]) {
+      expect(
+        chatAnalysisRuntimeSchema.safeParse({
+          kind: "doctor",
+          command: "vllm serve Qwen/Qwen3-8B",
+          modelTraitOverride: { [obsoleteKey]: obsoleteKey === "derivedMaxPosition" ? 4096 : true },
+        }).success,
+        obsoleteKey,
+      ).toBe(false);
+    }
+
+    // All canonical server CHAT_PROVIDERS (`claude`, `codex`, `openai-compatible`, `anthropic-compatible`, `harness`)
+    // round-trip through readChatHistory without dropping `model.provider`
+    for (const provider of CHAT_PROVIDERS) {
+      let stored = "";
+      writeChatHistory(
+        {
+          setItem: (_k, val) => {
+            stored = val;
+          },
+        },
+        {
+          version: 1,
+          input: "",
+          msgs: [
+            {
+              key: `prov-${provider}`,
+              role: "agent",
+              text: "回答",
+              status: "complete",
+              model: {
+                provider,
+                requested: "gpt-6.3-astra",
+                answeredBy: "gpt-6.3-astra",
+                switched: false,
+                switches: [],
+              },
+            },
+          ],
+        },
+      );
+      expect(readChatHistory({ getItem: () => stored }).msgs[0]?.model?.provider).toBe(provider);
+    }
   });
 });
 

@@ -86,6 +86,6 @@
   <rect x="660" y="384" width="224" height="104" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
   <text x="772" y="408" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">4. 连接器白名单</text>
   <text x="772" y="432" text-anchor="middle" font-size="13.5" fill="#17211f">AscendStore / MooncakeV2</text>
-  <text x="772" y="454" text-anchor="middle" font-size="13" fill="#065f56">v0.34+ 增 Push · 均拒 consumer</text>
+  <text x="772" y="454" text-anchor="middle" font-size="12.5" fill="#065f56">v0.34+ 增 Push · Mooncake 拒 D</text>
   <text x="772" y="476" text-anchor="middle" font-size="13.5" fill="#4d5652">支持 MultiConnector 展开</text>
 </svg>

@@ -90,11 +90,7 @@ updated: '2026-12-07'
 
 流式回答中间停了 `240 ms`。这段时间，计算卡在做矩阵乘、搬运数据，还是等别的卡？如果计算卡早已结束这一轮，下一步就该去查前端和网络。
 
-先对齐客户端和引擎的计时起止点。在[停顿贯穿样例](inference-performance-walkthrough.md#同一组请求比较两种设置)里，正在流式吐字的请求 D 撞上了带着长提示词闯入的新请求 N。把长提示词切块以后，单步设备耗时从混合步的 `190 ms` 缩到了每段 `70 ms`，但映射到三层指标口径时，含义完全不同（严格边界与[敲下回车之后](request-journey.md#第一程敲下回车到首字上屏ttfb--ttft--ttfc--ttfa-各量哪一段)及[推理测量](inference-benchmarking.md)完全一致）：
-
-- **引擎内部与压测端的 `TTFT`（首词元时延）**：标准推理引擎 `TTFT` 指请求进入 API Server 到前端收到包含第 1 个输出 token 的结果批次的时长，**停表早于反分词、流式打包与网络回传**；压测端（如 `vllm bench serve`）测得的客户端 `TTFT` 会在此基础上叠加机房内网收发与 SSE 打包耗时。
-- **绝不能和 `TTFT` 混用的三把客户端尺子**：收到 HTTP 响应的首个字节就停表的 **`TTFB`（首字节时延，此时模型往往还没算完预填充）**、跳过空角色包并凑齐完整汉字上屏的 **`TTFC / TTFVT`（首可见字符时延）**，以及思考模型结束 `<think>` 才冒出正文的 **`TTFA`（首答案时延）**。
-- **后续吐字与整机收益**：切块缩短了 D 的相邻词间间隔 **`ITL`**，却让 N 跨多轮才算完提示词、拉长了 N 的 `TTFT`；整组请求的平均后续词耗时 **`TPOT`** 与达标有效吞吐 **`Goodput`** 到底划不划算，需要同负载压测裁决。
+先对齐客户端和引擎的计时边界。在[停顿贯穿样例](inference-performance-walkthrough.md#同一组请求比较两种设置)里，把长提示词切块把单步设备耗时从 `190 ms` 缩到了 `70 ms`，这缩短了旧请求的词间间隔 `ITL`、却推迟了新请求的首词时延 `TTFT`（`TTFB` / 引擎 `TTFT` / 压测 `TTFT` / `TTFC` / `TTFA` 五层首响严格界定见[敲下回车之后](request-journey.md#第一程敲下回车到首字上屏ttfb--ttft--ttfc--ttfa-各量哪一段)与[推理测量](inference-benchmarking.md#先把一个请求的几种等待分开)）；整组请求的 `TPOT` 与达标吞吐 `Goodput` 是否划算，须同负载压测裁决。
 
 记住一条工程铁律：增加时间与计数埋点虽然能帮我们看清卡在哪，但它自己也会吃 CPU、磁盘与带宽。正确姿势永远是**先看轻量级监控面板缩小范围，再瞄准目标慢请求做短窗口深度剖析**。
 
@@ -171,7 +167,7 @@ file: inference-analysis-critical-path
 把上面的屋顶线算术强度、MindStudio Insight 多轨时间轴与跨卡依赖合在一起，线上几乎所有“计算卡没跑满”的慢步，都可以按几何特征直接落进四个象限：
 
 1. **主机喂活慢（Host-bound / 下发气泡）**：NPU 时间轴上隔三差五裂开一段段刺眼的空白缝隙，而同一时刻 CPU 轨上正忙着整理张量、做 Python 调度或等锁。就像流水线工人干 2 秒停 5 秒，锅在供料不在干活（需再核对是 CPU 迟交，还是已提交队列但在等卡上前序事件）。
-2. **算力撞顶（Compute-bound）**：NPU 算子块首尾紧贴、几乎没有缝隙，矩阵计算流水线利用率接近饱和，输入总词数高过屋顶线脊点。此时要立刻核对其中有多少是真实请求 token、多少是静态图补齐的空行，再决定用预填充切块、低精度量化还是 PD 分离分摊算力。
+2. **算力撞顶（Compute-bound）**：NPU 算子块首尾紧贴、几乎没有缝隙，矩阵计算流水线利用率接近饱和，该步有效**算术强度（`FLOP/B`）高过屋顶线脊点**。此时要立刻核对其中有多少是真实请求 token、多少是静态图补齐的空行，再决定用预填充切块、低精度量化还是 PD 分离分摊算力。
 3. **显存搬运慢（Memory-bound / HBM-bound）**：单步算子看似连着跑，但算力核每算几微秒就要停下来等权重或历史 KV 从片外 HBM 搬进来，算术强度远低于脊点。切记：**显存容量还剩一半，完全不妨碍显存搬运带宽已经堵死**。
 4. **跨卡通信与慢卡拖累（Comm / Straggler-bound）**：通信轨拉得很长、把下游计算死死卡住。比如教学示意中 0 号卡 `450 ms` 就完成了本地计算，1 号卡却拖到 `600 ms` 才准备好，双方实际数据交换只花了 `20 ms`（到 `620 ms` 结束）——0 号卡看起来多出来的 `150 ms` “通信耗时”，本质是 1 号卡的负载偏斜或延迟。
 
@@ -273,7 +269,7 @@ curl -X POST http://127.0.0.1:8000/stop_profile
 
 ### 2. 在线六项日志与统计开关
 
-以下六项均为启动配置而非请求 JSON 字段（请求正文与 Uvicorn 设置另见[API Server 入口](api-server-entry.md#怎么开)）：
+以下六项均为启动配置而非请求 JSON 字段（请求正文与 Uvicorn 设置另见[API Server 入口](api-server-entry.md#接口协议与前端吞吐核对)）：
 
 | 入口 | 默认值 | 生效范围与关键边界 |
 | --- | --- | --- |
@@ -359,6 +355,6 @@ vllm serve Qwen/Qwen3-8B \
 本节汇总 `v0.30.0` 主基线（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）中对应多轨剖析器、日志统计开关、Prometheus 直方图与 KV 块抽样的源码与真机锚点（`v0.30.0` 到 `main` 的 `custom_histogram_buckets`、`StartProfileRequest` 与 `delay_iterations`/`max_iterations` 演进见上方版本切片）：
 
 - **Roofline 模型、服务剖析文档与 910B3 真机快照**：Roofline 算力/带宽上限模型见 Berkeley Lab 原作者说明[S1]；昇腾服务剖析与 `msserviceprofiler` 流程见官方剖析指南[S2]；Prometheus / OTLP 指标接口与默认抓取模板见官方指标文档[S3]、直方图聚合实践[S4]与多进程目录规范[S5]；`Ascend 910B3` 单卡 `MatMulV3`（`256.61 µs`，`aic_mac_ratio 95.4%`、`aic_mte2_ratio 82.4%`）、`TP=4` 串行 `hcom_allReduce_`（`522.66 ~ 525.10 µs`）及 `Qwen3-8B` Eager 3 步采样整池 `aclnnContiguous_SliceAiCore_Slice`（每 Decode 步 `72` 次、`46.16 ms`，2 步共 `144` 次、`92.31 ms`，占 3 步设备算子总耗时 `62.220%`）与 `FusedInferAttentionScore`（3 步共 `108` 次、`2.356 ms`）取自本地固化实测快照[M6]。
-- **批次队列与昇腾剖析器（`v0.30.0`）**：`EngineCore.step_with_batch_queue` 异步批次队列提前返回路径见 `core.py`[C7]；昇腾 `NPUWorker.profile` 惰性初始化与 `TorchNPUProfilerWrapper`（`ProfilerLevel.Level1`、`AiCMetrics.PipeUtilization`、`with_modules` 映射与 `msmonitor_use_daemon` 互斥校验）见 `worker.py`[C8] 与 `torch_npu_profiler.py`[C9]；`/start_profile` / `/stop_profile` 端点条件注册见 `api_router.py`[C10]。
+- **批次队列与昇腾剖析器（`v0.30.0`）**：`EngineCore.step_with_batch_queue` 异步批次队列提前返回路径见 `core.py`[C7]；昇腾 `NPUWorker.profile` 惰性初始化与 `TorchNPUProfilerWrapper`（`ProfilerLevel.Level1`、`AiCMetrics.PipeUtilization`，将 `torch_profiler_with_stack` 映射为 `with_modules` 而 `with_stack` 显式置 `False`，并与 `msmonitor_use_daemon` 互斥校验）见 `worker.py`[C8] 与 `torch_npu_profiler.py`[C9]；`/start_profile` / `/stop_profile` 端点条件注册见 `api_router.py`[C10]。
 - **日志开关、监控直方图、KV 块生命周期与离线快照**：日志与统计环境变量定义见 `envs.py`[C11] 与 `logger.py`[C12]；Prometheus 指标记录与标签定义见 `loggers.py`[C13]；被抽中 KV 块的 `BlockMetricsState`（`deque(maxlen=4)`、淘汰时发布 `Lifetime / Idle / ReuseGaps`）与 `KVCacheMetricsCollector` 实现见 `kv_cache_metrics.py`[C14]；KV 抽样率 `(0, 1]` 与 OTLP 配置校验见 `observability.py`[C15]；离线 `LLM.get_metrics()` 快照入口见 `llm.py`[C16]。
 - **口径与待核边界**：文中 `4096×4096` 矩阵、教学芯片 `100 TFLOP/s` 与 `1 TB/s`、`0–6 ms / 3–8 ms` 重叠、Rank 0/1 `450/600/620 ms`、Counter `100→140` 与 KV 块 `0→2→5→9 s` 为教学假设[A]，对应算术强度、时间下界与生命周期时长为静态推导[D]；四象限归因流程与可证伪实验表为本站教学编排，且线上 `FULL` 静态图设备 kernel 时间线与 `torch_npu.profiler`/`msprof`/`msserviceprofiler` 自身采集开销占比目前暂无本站 `Ascend 910B3` 真机实测[I]。

@@ -1,3 +1,8 @@
+import {
+  revision as homeMetaRevision,
+  pages as rawHomeDirectoryPages,
+  skippedIds as rawHomeSkippedIds,
+} from "virtual:wiki-home-directory-meta";
 import { ArrowDown, ArrowRight, Network, X } from "lucide-react";
 import {
   useCallback,
@@ -9,15 +14,23 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Link, useLocation, useNavigationType } from "react-router";
-import { ensurePage, getReaderState, subscribeReader } from "../../content/wiki/index";
 import { pageShortTitle } from "../../content/wiki/param-display";
+import { getBootstrapReaderMeta, subscribeBootstrapReaderMeta } from "../../content/wiki/reader-bootstrap";
 import { resolveCanonicalPageId } from "../../content/wiki/refs";
-import { buildToc } from "../../content/wiki/toc";
+import { buildToc, type TocPart } from "../../content/wiki/toc";
 import city from "../intro/city.json";
 import type { CityScene, LandmarkProjection } from "../intro/cityScene";
-import { type LedgerMode, MonographLedger } from "../intro/MonographLedger";
+import { type LedgerMode, type LedgerPageEntry, MonographLedger } from "../intro/MonographLedger";
+import { prewarmWikiArticle } from "../routePreload";
 import { FIRST_PAGE_ID, useLastReadPageId } from "../wiki/readingProgressStore";
 import "../../design/home.css";
+
+const HOME_DIRECTORY_PAGES: readonly LedgerPageEntry[] = rawHomeDirectoryPages.map((p) => ({
+  ...p,
+  chapters: [],
+}));
+const HOME_DIRECTORY_TOC = buildToc([...HOME_DIRECTORY_PAGES]);
+const HOME_SKIPPED_IDS: ReadonlySet<string> = new Set(rawHomeSkippedIds);
 
 interface LandmarkBookLink {
   readonly actId: string;
@@ -149,8 +162,60 @@ export function HomePage() {
 
   const location = useLocation();
   const navigationType = useNavigationType();
-  const { pages, skipped } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
-  const toc = useMemo(() => buildToc(pages), [pages]);
+  const bootstrapMeta = useSyncExternalStore(
+    subscribeBootstrapReaderMeta,
+    getBootstrapReaderMeta,
+    getBootstrapReaderMeta,
+  );
+  const [liveDirectory, setLiveDirectory] = useState<{
+    readonly pages: readonly LedgerPageEntry[];
+    readonly toc: readonly TocPart<LedgerPageEntry>[];
+    readonly skipped: ReadonlySet<string>;
+  } | null>(null);
+  const [devWikiChangeEpoch, setDevWikiChangeEpoch] = useState(0);
+
+  useEffect(() => {
+    const hot = import.meta.hot;
+    if (!hot) return;
+    const onChanged = () => setDevWikiChangeEpoch((n) => n + 1);
+    hot.on("wiki:changed", onChanged);
+    return () => {
+      hot.off("wiki:changed", onChanged);
+    };
+  }, []);
+
+  const needsLiveDirectory =
+    bootstrapMeta.mode === "local" || bootstrapMeta.revision !== homeMetaRevision || devWikiChangeEpoch > 0;
+
+  useEffect(() => {
+    if (!needsLiveDirectory) return;
+    let alive = true;
+    let unsubscribe: (() => void) | undefined;
+    void import("../../content/wiki/index")
+      .then((mod) => {
+        if (!alive) return;
+        const syncFromReader = () => {
+          const state = mod.getReaderState();
+          const dirPages = state.directoryPages;
+          setLiveDirectory({
+            pages: dirPages,
+            toc: buildToc([...dirPages]),
+            skipped: state.skipped,
+          });
+        };
+        syncFromReader();
+        unsubscribe = mod.subscribeReader(syncFromReader);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+      unsubscribe?.();
+    };
+  }, [needsLiveDirectory]);
+
+  const pages = liveDirectory?.pages ?? HOME_DIRECTORY_PAGES;
+  const toc = liveDirectory?.toc ?? HOME_DIRECTORY_TOC;
+  const skipped = liveDirectory?.skipped ?? HOME_SKIPPED_IDS;
   const rawLastReadId = useLastReadPageId();
   const catalogParamCount = UNIFIED_CATALOG_PARAM_COUNT;
 
@@ -171,17 +236,57 @@ export function HomePage() {
     rawMode === "spine-40" || rawMode === "all" || rawMode === "params" ? rawMode : undefined;
 
   const prefetchPage = useCallback((targetId: string | undefined) => {
-    if (!targetId) return;
-    void ensurePage(targetId, { silent: true }).catch(() => {});
+    prewarmWikiArticle(targetId);
   }, []);
+
+  const cachedStageGeometryRef = useRef<{ stageWidth: number; hostLeft: number; innerWidth: number } | null>(
+    null,
+  );
+
+  const invalidateStageGeometry = useCallback(() => {
+    cachedStageGeometryRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    const hostEl = hostRef.current;
+    if (!hostEl) return;
+    const updateGeometry = () => {
+      const rect = hostEl.getBoundingClientRect();
+      cachedStageGeometryRef.current = {
+        stageWidth: rect.width || 1000,
+        hostLeft: rect.left,
+        innerWidth: window.innerWidth,
+      };
+    };
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(updateGeometry) : null;
+    ro?.observe(hostEl);
+    window.addEventListener("resize", invalidateStageGeometry);
+    window.addEventListener("scroll", invalidateStageGeometry, { passive: true });
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", invalidateStageGeometry);
+      window.removeEventListener("scroll", invalidateStageGeometry);
+    };
+  }, [invalidateStageGeometry]);
 
   const applyPlacardTransform = useCallback((proj: LandmarkProjection | null) => {
     const anchorEl = placardAnchorRef.current;
     if (!anchorEl || !proj) return;
-    const hostEl = hostRef.current;
-    const stageWidth = hostEl?.clientWidth ?? 1000;
-    const hostRect = hostEl?.getBoundingClientRect();
-    const visibleRightEdge = hostRect ? Math.min(stageWidth, window.innerWidth - hostRect.left) : stageWidth;
+    let geom = cachedStageGeometryRef.current;
+    if (!geom) {
+      const hostEl = hostRef.current;
+      if (hostEl) {
+        const rect = hostEl.getBoundingClientRect();
+        geom = {
+          stageWidth: proj.stageWidth ?? (rect.width || 1000),
+          hostLeft: rect.left,
+          innerWidth: window.innerWidth,
+        };
+        cachedStageGeometryRef.current = geom;
+      }
+    }
+    const stageWidth = proj.stageWidth ?? geom?.stageWidth ?? 1000;
+    const visibleRightEdge = geom ? Math.min(stageWidth, geom.innerWidth - geom.hostLeft) : stageWidth;
     const alignRight = proj.x > visibleRightEdge - 284;
     const placeBelow = proj.y < 218;
     anchorEl.style.transform = `translate3d(${Math.round(proj.x)}px, ${Math.round(proj.y)}px, 0)`;

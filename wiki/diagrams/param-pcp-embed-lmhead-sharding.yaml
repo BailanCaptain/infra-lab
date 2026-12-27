@@ -14,7 +14,7 @@ pins:
       - enable_pcp_embedding_lmhead_weight_sharding
       - VocabParallelMode
       - PCP_X_TP
-  - source: 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1045-L1065'
+  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1064-L1080'
     symbols:
       - enable_batch_sharded_sampling
       - enable_pcp_embedding_lmhead_weight_sharding

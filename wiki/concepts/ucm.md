@@ -192,7 +192,7 @@ $$B_{\text{pad}} = (3 \times 2 - 5) \times 2 \times 2\text{ B} = 24\text{ B} - 2
 file: ucm-encoder-chunks
 ```
 
-EC 加载失败直接向引擎抛错（不自动退回重编）；保存由每个 DP 组入口流水线阶段的 `TP=0`、**PCP**（预填充上下文并行）`=0` 负责异步提交并在步末等待收尾。注意 EC 的 `store_unique_id` 默认每次启动随机生成且按 DP 隔离，重启或跨 DP 共享必须显式配置同一存储域；且开启测试验证时须依次调用 `reset_prefix_cache`、`reset_mm_cache`、`reset_encoder_cache`（并检查返回 JSON 的 `success` 为真）以排除本机缓存干扰。
+EC 加载失败直接向引擎抛错（不自动退回重编）；保存由每个 DP 组入口流水线阶段的 `TP=0`、**PCP**（预填充上下文并行）`=0` 负责异步提交并在步末等待收尾。注意 EC 的 `store_unique_id` 默认每次启动随机生成且按 DP 隔离，重启或跨 DP 共享必须显式配置同一存储域；且开启测试验证时须依次调用 `/reset_prefix_cache`（返回 JSON `{"success": ...}`）、`/reset_mm_cache` 与 `/reset_encoder_cache`（后两个接口成功时返回 HTTP `200` 空响应体，并非 JSON 布尔值）以排除本机缓存干扰。
 
 ## 混合模型接入边界与验证入口
 
@@ -220,7 +220,7 @@ EC 加载失败直接向引擎抛错（不自动退回重编）；保存由每�
 | **混合模型接 UCM 后前缀完全接不上** | `patch_mamba_config` 只对 `AscendStoreConnector` 自动设 `align`，接 UCM 默认不留中间状态档 | 显式加 `--enable-prefix-caching`，并确认所装外部 UCM 版本包含对应 HLA 混合补丁 |
 | **流水线并行（PP）配普通整块模式，或混合组配 `recompute` 策略报错** | 外部分发器显式拒绝 PP 配普通整块模式，以及混合多组选择 `kv_load_failure_policy='recompute'` | 按版本支持矩阵改用逐层模式或 `fail` 失败策略 |
 | **Helm 2P2D 模板部署后发现占了 8 张 NPU 而非 4 张** | 每个逻辑实例含 `1` 个入口 Pod + `1` 个 worker Pod，2P2D 共 `8` 个引擎 Pod | 部署前先跑 `helm template` 核对引擎 Pod 数、反亲和与端口冲突；客户端应连 `kthena-router` 网关 |
-| **多模态 EC 测试第二轮命中却没走到文件层** | 只调 `reset_mm_cache` 不会清本地 encoder 输出，且默认 `store_unique_id` 重启后变新值 | 测试期设 `VLLM_SERVER_DEV_MODE=1`，依次调用三项 reset 接口并确认 JSON `success=true` |
+| **多模态 EC 测试第二轮命中却没走到文件层** | 只调 `/reset_mm_cache` 不会清本地 encoder 输出，且默认 `store_unique_id` 重启后变新值 | 测试期设 `VLLM_SERVER_DEV_MODE=1`，依次调用三项 reset 接口（核对 `/reset_prefix_cache` 的 JSON `success` 与后两者 HTTP `200` 状态码） |
 
 ## 对照源码
 

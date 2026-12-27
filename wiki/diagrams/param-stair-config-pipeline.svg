@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="STAIR 四步规划流水线、束搜索展开上限与 Gloo 自动收紧路径" font-family="var(--font-sans)">
   <title>STAIR 单层四步规划流水与通信器回退自动收紧</title>
-  <desc>Top: 4-step STAIR pipeline mapping all 10 stair_config keys, highlighting default beam expansion 1 to 17 to 64 totaling 1,394 expansions and 64 constrained LPT placements. Bottom: Auto communicator consensus falling back to torch_gloo and clamping only unset transfer limits from -1 to 1.</desc>
+  <desc>Top: 4-step STAIR pipeline mapping all 10 stair_config keys, highlighting default beam expansion 1 to 17 to 64 totaling up to 1,394 expansions and up to 64 constrained LPT placements. Bottom: Auto communicator consensus falling back to torch_gloo and clamping only unset transfer limits from -1 to 1.</desc>
   <defs>
     <marker id="st-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#087f73"/>
@@ -18,7 +18,7 @@
 
   <!-- Title -->
   <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">A. STAIR 单层四步规划流水线与 10 个子键落点（MRv2 默认策略）</text>
-  <text x="16" y="49" font-size="13.5" fill="#66716d">协方差风险估计与双门滞回为强制机制，无关闭开关；默认规模：1→17→64 状态（1,394 次展开 + 至多 64 次摆放）</text>
+  <text x="16" y="49" font-size="13.5" fill="#66716d">协方差风险估计与双门滞回为强制机制，无关闭开关；默认规模上界：1→17→64 态（至多 1,394 次展开 + 64 次摆放）</text>
 
   <!-- Step 1 -->
   <rect x="16" y="66" width="186" height="142" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
@@ -45,7 +45,7 @@
   <!-- Step 3 -->
   <rect x="458" y="66" width="204" height="142" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
   <text x="470" y="90" font-size="14.5" font-weight="700" fill="#936300">③ 风险 + 副本束搜索</text>
-  <text x="464" y="113" font-size="12" font-family="var(--font-mono)" fill="#17211f">quantile (0.75→z≈0.67)</text>
+  <text x="470" y="113" font-size="12" font-family="var(--font-mono)" fill="#17211f">quantile(0.75→z≈0.67)</text>
   <text x="470" y="133" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">stages=4 radius=8</text>
   <text x="470" y="153" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">beam_size=64</text>
   <line x1="470" y1="164" x2="650" y2="164" stroke="#b8bcb5" stroke-width="1"/>
@@ -70,7 +70,7 @@
   <text x="310" y="274" font-size="14" font-weight="700" fill="#936300">段 2：17×17 = 289</text>
   <text x="466" y="274" font-size="14" fill="#66716d">→ 截留 ≤64 态 →</text>
   <text x="600" y="274" font-size="14" font-weight="700" fill="#936300">段 3：64×17 = 1,088</text>
-  <text x="774" y="274" font-size="14" font-weight="700" fill="#8f3229">合计 1,394 次</text>
+  <text x="768" y="274" font-size="14" font-weight="700" fill="#8f3229">上界 1,394 次</text>
 
   <!-- Horizontal divider -->
   <line x1="16" y1="306" x2="884" y2="306" stroke="#b8bcb5" stroke-width="1.5" stroke-dasharray="6 4"/>
@@ -81,8 +81,8 @@
 
   <!-- Decision Node 1 -->
   <rect x="16" y="374" width="206" height="84" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="119" y="400" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">是否显式配置</text>
-  <text x="119" y="422" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#17211f">eplb_config.communicator</text>
+  <text x="119" y="400" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">是否显式配置上游</text>
+  <text x="119" y="422" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" fill="#17211f">--eplb-config.communicator</text>
   <text x="119" y="444" text-anchor="middle" font-size="13.5" fill="#4d5652">（hixl 或 torch_gloo）</text>
 
   <!-- Branch Yes -> Top Right -->
@@ -110,5 +110,5 @@
   <text x="622" y="422" font-size="13.5" font-weight="700" fill="#8f3229">• 未显式填写的限额：-1 → 1</text>
   <text x="622" y="444" font-size="13.5" fill="#4d5652">  防 CPU 中转搬运风暴</text>
   <text x="622" y="470" font-size="13.5" font-weight="700" fill="#065f56">• 已显式填写的限额：原样保留</text>
-  <text x="622" y="492" font-size="13.5" fill="#4d5652">  如显式写 0 或 -1 均不被覆盖</text>
+  <text x="622" y="492" font-size="12.5" fill="#4d5652">  如 -1 或 cross_node=0（rank 禁 0）</text>
 </svg>

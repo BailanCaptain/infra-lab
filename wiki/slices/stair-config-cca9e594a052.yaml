@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "含 8 个 MRv1 旧键 + `load_collection_phase` + `stair_config`（`L298`），MRv1 与 MRv2 并存 [C1]"
       releases/v0.32.0rc: "同 `v0.30.0`（`stair_config` 在 `L305`），仍暂留 8 个 MRv1 旧键声明"
       releases/v0.34.0: "彻底移除 8 个 V1 EPLB 键（`dynamic_eplb` 等 [v0.34+ 已移除]）；仅留 `load_collection_phase`、`mode`、`stair_config`（`L298`）、`expert_placement_path` [C6]"
-      main: "同 `v0.34.0`"
+      main: "同 `v0.34.0`（`stair_config` 在 `L297`）[C11]"
   - aspect: MRv2 未知键与旧键校验
     cells:
       releases/v0.30.0: "`_validate_eplb_config` 拒收不支持的 `eplb_config` 键，`StairConfig` 的 `extra=\"forbid\"` 拒收拼错子键 [C2]"
@@ -37,14 +37,14 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L188-L333"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1099-L1179"
   - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_eplb.py#L152-L240"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L186-L310"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1269-L1348"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_eplb.py#L162-L249"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L186-L310"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1269-L1348"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_eplb.py#L162-L249"
   - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L280-L335"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L186-L310"
-  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1269-L1348"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L186-L310"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1370-L1430"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L55-L84"
   - "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L302-L355"
 verified:
   - releases/v0.30.0

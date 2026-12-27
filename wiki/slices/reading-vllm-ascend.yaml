@@ -40,10 +40,10 @@ notes: |
 sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L1-L119"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L780-L810"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L1318-L1340"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L85-L108"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L846-L886"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L85-L108"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1318-L1340"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L85-L108"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L846-L886"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/layernorm.py#L85-L108"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -21,7 +21,7 @@ origin: seed
 verified:
   - releases/v0.30.0
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-27'
 relations:
   - to: kvpp-config-0445bd352140
     kind: builds-on
@@ -109,7 +109,7 @@ file: param-kvpp-size
 
 ## 调 TP/PCP 时的通信、余数代价与架构边界
 
-- **调大或调小 TP 联动常驻层数与整层广播载荷**：在 `PCP = 1`、层数可整除且各层等大的例子里，从 TP8 降到 TP4 会让每卡常驻层数翻倍、块数预算减半；反过来增大 TP 腾出显存扩充 `num_blocks` 后，整层广播发送的是按已分配 `num_blocks` 构造的缓冲，单次广播字节也会随之增大。
+- **调大或调小 TP 联动常驻层数与整层广播载荷**：在 `PCP = 1`、层数可整除且各层等大的例子里，从 TP8 降到 TP4 会让每卡常驻层数翻倍，但因每卡固定保留 2 层暂存缓冲，块数预算按 $(L/8 + 2) / (L/4 + 2)$ 缩减而非严格减半（例如 64 层模型每卡物理层数从 `10` 层增至 `18` 层，预算约为原来的 `55.6%`）；反过来增大 TP 腾出显存扩充 `num_blocks` 后，整层广播发送的是按已分配 `num_blocks` 构造的缓冲，单次广播字节也会随之增大。
 - **层数除不尽时的余数木桶效应**：`divmod` 让前 `remainder` 个 rank 多拿一层，最终全局可用块数取各卡 `get_num_blocks` 的最小值，多拿一层的卡会拉低全组容量（缓存页换算见 [KV Cache 规格](../concepts/kv-cache-spec.md#一层要存的状态怎样变成缓存池里的一页)）。
 - **纯 MLA 架构门槛**：`KVPPConfig.validate()` 拒绝非 MLA 或混合注意力模型（含 KDA / GDN 定长递推状态层，见[线性注意力](../concepts/linear-attention.md)），因为定长状态与逐 token 增长的注意力 KV 无法共用同一套按层平分与整层广播协议。
 
@@ -119,17 +119,6 @@ file: param-kvpp-size
 - **每块物理字节与分层归属**：`c09d3e20:core/kv_cache_placement.py#L19-L46, #L155-L190` [C3][C4]（`KVPP_SCRATCH_BUFFER_COUNT = 2`，等大层简化放大比 $L / (\lceil L / \text{size} \rceil + 2)$ 与上限 $L / 3$ 为静态推导 [D]）。
 - **建组、分配与平台校验**：`c09d3e20:distributed/parallel_state.py#L108-L122` [C5]、`worker/worker.py#L1133-L1160` [C6]、`worker/kvpp_cache.py#L30-L55` [C7] 与 `platform.py#L1659-L1662` [C8]；全局块数由最小卡容量决定为结合 `get_num_blocks` 语义推断 [I]。
 - **待核**：本工作区无 NPU 实机，尚缺具体模型开启 KVPP 后的每卡容量与端到端时延实测对照 [!]。
-
-## 版本谱系
-
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `KVPPConfig.size` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有（内部派生字段） | `c09d3e20` |
-| releases/v0.32.0rc | 有（内部派生字段） | `8b228fa5` |
-| releases/v0.34.0 | 有（内部派生字段） | `7f89bbb5` |
-| main | 有（内部派生字段） | `9228f19e` |
 
 ## 参数定义（自动生成）
 
@@ -148,3 +137,14 @@ file: param-kvpp-size
 源码未提供字段注释。
 
 约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `KVPPConfig.size` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.30.0 | 有（内部派生字段） | `c09d3e20` |
+| releases/v0.32.0rc | 有（内部派生字段） | `8b228fa5` |
+| releases/v0.34.0 | 有（内部派生字段） | `4fdaeb39` |
+| main | 有（内部派生字段） | `d9945916` |

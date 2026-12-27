@@ -359,7 +359,7 @@ file: glm-two-node-startup
 | 机器 0 | EngineCore（DP 组 0） | 1 |
 | 机器 0 | worker（卡 0–7） | 8 |
 | 机器 1 | EngineCore（DP 组 1，headless） | 1 |
-| 机器 1 | worker（卡 8–15） | 8 |
+| 机器 1 | worker（全局 rank 8–15，本机设备 0–7） | 8 |
 
 表内合计 **20 个核心功能进程，其中 16 个 worker 占卡**（广播队列 `/dev/shm` 与多进程内存开销见[主机内存与大页](host-memory-and-hugepages.md)）。这是上述角色的组成账，不是操作系统的完整进程清单：机器 1 仍有 headless 启动父进程，所用多进程启动方式还会带来相应的运行时辅助进程；这些未计入表内。
 
@@ -396,23 +396,7 @@ file: glm-two-node-startup
 | **RFork 同构扩容** | 双机内部 DP0/DP1 因 EP16 专家分片不同不能互借；跨同构 16 卡新实例借用时，`--quantization ascend` 已转换布局的张量须满足可变权重守卫与流同步条件（见[昇腾运行时与调优](ascend-runtime-and-tuning.md)） | [RFork 远端内存加载](rfork.md) |
 | **LoRA / Netloader** | 挂接 LoRA 在 `EP > 1` 下会将 MoE 通信强制改道至 `ALLTOALL`；改用 Netloader 扩容时两机不能互指供方，且须单独核对 MTP 草稿通道的端口偏移与缓存策略 | [LoRA](lora.md)、[Netloader](netloader-guide.md) |
 
-### 固定双机的参数边界
-
-官方双机命令未传 `--additional-config`。若在固定镜像（`db701c1f`）上试配或向 `v0.30.0` / `main` 迁移以下 10 项参数，会分别撞上四组拓扑与架构边界：
-
-- **块表与索引**：
-  - `c8_enable_reshape_optim`（已退市）：`db701c1f` 默认关闭；强行与 `enable_sparse_li_c8` 同设为真会抛 `GLM-5 Indexer KPool MLA does not support c8_enable_reshape_optim`。`v0.30.0` 起删除该键（保留触发 `extra="forbid"`，仅装有 `vllm_omni` 时告警过滤），且 `model_uses_sfa_sparse` 排除带 `index_kpool` 的模型（不影响 SFA 主 KV 的 W8A8C8 路径）。
-  - `block_table_no_commit_optimize`（已退市）：仅在历史 `main` 存活一日（PR #17066 引入、PR #17470 回退）的 MRv1 块表脏区回退键。`db701c1f` 静默忽略并整行提交块表（见[准备输入页](prepare-inputs-flow.md)与[块表显存和拷贝账](block-table.md#表本身占多少每步花多少)）；`v0.30.0` 与 `main` 保留该键会启动报错。
-  - [`sfa_dcp_force_tmajor_restore`](../params/sfa-dcp-force-tmajor-restore-6d9c266d3ece.md)：本部署 `PCP = DCP = 1` 且 `db701c1f` 忽略未知键。即便升至 `v0.30.0` / `main` 并开启 `DCP > 1`，`model_uses_sfa_sparse` 仍会排除带 `index_kpool` 的 GLM，不进入 LightningIndexer SFA-DCP 分支。
-- **并行与分片**：
-  - [`profiling_chunk_config`](../params/profiling-chunk-config.md)：本部署 `PP = 1`。在 `db701c1f` 或 `v0.30.0` 上启用均会在校验期抛 `ValueError: profiling_chunk_config requires pipeline parallelism (pp > 1)...`；`main` 已移除整套 CPP。
-  - [`enable_pcp_o_proj_weight_sharding`](../params/enable-pcp-o-proj-weight-sharding-8528cf5af9c6.md)：本部署 `PCP = DCP = 1` 且 `db701c1f` 无此键。历史 GLM 的 34 层 KDA 在 `PCP > 1` 的 prefill 路径直接抛 `NotImplementedError`（见[上下文并行](context-parallel.md)），11 层稀疏 MLA 的 `o_proj` 仍按 TP8 行切。
-  - [`enable_pcp_embedding_lmhead_weight_sharding`](../params/enable-pcp-embedding-lmhead-weight-sharding-91c5a17a08c9.md)：同样受 `PCP = 1` 与历史 KDA 拒绝 `PCP > 1` 约束。每张卡的 `embed_tokens` 与 `lm_head` 仍各存一份完整 TP8 词表切片（各 `151.25 MiB`，见[每张卡上放了什么](#每张卡上放了什么)）。
-  - `layer_sharding`（已退市）：本部署为混部、无 `kv_transfer_config`，`db701c1f` 传非空列表直接报仅限 PD 分离 P 节点。即使改成 P 节点并开 DSA-CP，旧后端仍抛 `does not yet support DSA context parallelism`，且交错稀疏层也不满足至少连续 3 层约束；现役版本已移除该键。
-- **分层 KV**：
-  - [`kvpp_config`](../params/kvpp-config-0445bd352140.md) 与 [`size`](../params/size-40a1c2ca47b8.md)：`db701c1f` 无 KVPP 并忽略该键（新版手写 `kvpp_config` 也会被 `_NON_USER_INPUT_KEYS` 剔除）。在 `v0.30.0` / `main` 传 `"enable_kvpp": true`（派生 `size = 8`）时，会先撞上 `FULL_DECODE_ONLY` 图模式检查，改图模式后再撞上「只支持非混合 MLA」检查报错（详见 [KVPP 概念页](kvpp.md)）。
-- **EPLB**：
-  - [`stair_config`](../params/stair-config-cca9e594a052.md)：`db701c1f` 未开 [EPLB](eplb.md) 且不认此键，写入即抛 `ValueError: Config has no attribute 'stair_config'`。迁至 `v0.30.0` / `main` MRv2 且零冗余（`288 = 16 × 18`）时只能交换专家位置，搬运上界及 `torch_gloo` 回退收紧为 `1` 的规则见 [`rank_transfer_limit`](../params/rank-transfer-limit-99529b37d91d.md) 与 [`cross_node_transfer_limit`](../params/cross-node-transfer-limit-06ee92260b7a.md)。
+官方双机命令未传 `--additional-config`；若在该固定镜像上试配或向现役版本迁移已退市/受限扩展键（如 `c8_enable_reshape_optim`、`layer_sharding`、`profiling_chunk_config`、`kvpp_config`、`stair_config` 等），具体校验报错与跨版本移除清单见页末[固定双机的参数边界](#固定双机的参数边界)。
 
 沿着请求本身往下走，看 [一条请求的全过程](one-request.md)；多条请求同时进来时的样子，看 [并发请求](concurrent-requests.md)。想按模块拆解双机 16 卡的每一笔显存、通信与算子账本，按需进入六卷分册：
 
@@ -429,7 +413,7 @@ file: glm-two-node-startup
 
 上文双机容量子账与 3,855 / 3,908 块预算固定在 `vllm@0fc695fc + vllm-ascend@db701c1f`（教程提交 `0576b647`）。若改按社区现役四版本窗口（`v0.30.0` → `v0.32.0rc` → `v0.34.0` / `main`）中的活跃 `GLM5.3-Flash.md` 食谱部署，核心实现与运行形态有以下四项增量演进——**严禁跨版本混算**，现网容量须按对应版本启动试跑（profile）实测重算：
 
-| 演进维度 | 历史绑定镜像（`db701c1f` / 教程 `0576b647`） | `v0.30.0` 活跃食谱（`c09d3e20`） | `v0.32.0rc` → `v0.34.0` / `main`（`8b228fa5` → `9228f19e`） |
+| 演进维度 | 历史绑定镜像（`db701c1f` / 教程 `0576b647`） | `v0.30.0` 活跃食谱（`c09d3e20`） | `v0.32.0rc`（`8b228fa5`）→ `v0.34.0`（`4fdaeb39`）/ `main`（`d9945916`） |
 | --- | --- | --- | --- |
 | **模型目录与缓存重构** | 单文件 `glm5_next.py` + `patch/platform/` 改写 640 块长与 5 组 KV | 拆入模块化目录 `models/glm5next/`；压池尾状态改用每请求 1 格环形缓冲 | `v0.32.0rc` 引入 `recoverssm_*`；`v0.34.0` 起 `_Glm5NextCacheLayout` 拆出独立 `draft_groups` 与 `cache_reuse.py` |
 | **KDA / MLA 投影融合** | KDA 六路输入投影独立执行；MLA 按旧量化描述分派 | KDA 六路合并为 `in_proj_qkvbfg_a`（`f_a/g_a` 仍逐卡复制）；MLA 改用融合输入投影且 `kv_b_proj` 保 BF16 | `v0.32.0rc` 增加 KDA 上下文并行（`PCPGlm5NextMergedColumnParallelLinear`）；`v0.34.0+` 新增细粒度 `KDAInputProjectionTP` |
@@ -497,9 +481,9 @@ export HCCL_OP_EXPANSION_MODE=AIV
 
 `--quantization ascend` 由 vllm-ascend 在解析期补入，读 `quant_model_description.json` 逐层选精度，标 `FLOAT` 的层走不量化实现（对照见[模型页](glm-5-3-flash.md#权重精度文件里怎么存加载后变成什么)）。索引器的 `wk_weights_proj` 与 `index_kpool_compress_gate` 在首次前向各建一份 FP32 常驻副本；其余索引器参数含 `wq_b` 与池内位置偏置 `index_kpool_compress_ape`（每层 4 × 128）。
 
-**官方教程的矛盾与默认值**
+**官方教程的设备口径与默认值**
 
-**矛盾：每节点几张卡。** 教程的前置条件一处写每节点 16 卡，另一处写 8 卡。本知识库**以可见设备 0–7 为准，也就是每台机器 8 张卡、全局 16 张**。理由是命令里的 TP 是 8、本机 DP 是 1，两者相乘正好是 8；再乘 DP=2 才是 16。按 16 卡读，全局规模会变成 32，和命令里的其它数字对不上。
+**设备规模口径（不构成冲突）。** 官方教程前置条件写作 `2 Atlas 800 A2 (64GB × 16) nodes`，括号内的 `× 16` 指**两台节点合计 16 张卡**（而非每节点 16 张），与启动命令中的每机可见设备 `0–7`、`TP=8`、`DP_local=1`、`DP=2`（`2 × 8 = 16` 张卡）完全一致，不构成设备数量冲突（逐字核对见[基线核验页](../sources/glm-5-3-flash-baseline.md)）。
 
 **空白一：prefix caching（前缀相同的请求复用已经算过的那部分 KV）没写。** 教程里既没有 `--enable-prefix-caching` 也没有关闭它的选项，所以走默认值。默认值不是「开」：GLM 是 hybrid 模型，vLLM 对这类模型直接判定不支持 prefix caching，于是它是**关着的**。后果是每条请求的提示词都要完整重算一遍，哪怕前缀和上一条完全相同。
 
@@ -514,7 +498,25 @@ export HCCL_OP_EXPANSION_MODE=AIV
 - 草稿模型的层必须出现在 KV cache 配置里，否则 `initialize_attn_backend` 会在 `assert not missing_layers` 上直接断言失败 [C22]。MTP 第 45 层是 MLA 层、带自己的索引器，它的三份 cache 必须和主干一起进分组器。
 - 两端的 `data-parallel-start-rank`、`data-parallel-size` 和握手地址任一对不上，全局 rank 就凑不成 0–15（rank 的算法见下表第一行）。**待核：**缺一份实机日志，按教程设的 `HCCL_CONNECT_TIMEOUT=1200`，表现更可能是等到超时而不是立刻报错，现在没有报错原文可引。建链、执行与 Worker 三种等待的单位、默认和覆盖见上方[怎么开](#怎么开)及[请求调用链](request-call-chain.md)。
 - 本机网卡名（`HCCL_SOCKET_IFNAME`）要填 `local_ip` 对应的那一张，这是教程给的配置约束，不是运行期报错 [S1]。Gloo 与 HCCL 的接口语法、地址优先级及 TensorPipe 变量区别见上方[怎么开](#怎么开)及[引擎进程](engine-processes.md)。
-- 固定双机误配 `c8_enable_reshape_optim`、`layer_sharding`、`profiling_chunk_config`、`stair_config` 或 `kvpp_config` 时的报错与拦截次序，汇总在正文[固定双机的参数边界](#固定双机的参数边界) [C45][C49][C50]。
+- 固定双机误配 `c8_enable_reshape_optim`、`layer_sharding`、`profiling_chunk_config`、`stair_config` 或 `kvpp_config` 时的报错与拦截次序，汇总在下方[固定双机的参数边界](#固定双机的参数边界) [C45][C49][C50]。
+
+### 固定双机的参数边界
+
+官方双机命令未传 `--additional-config`。若在固定镜像（`db701c1f`）上试配或向 `v0.30.0` / `main` 迁移以下 10 项扩展参数，会分别撞上四组拓扑与架构边界：
+
+- **块表与索引**：
+  - `c8_enable_reshape_optim`（已退市）：`db701c1f` 默认关闭；强行与 `enable_sparse_li_c8` 同设为真会抛 `GLM-5 Indexer KPool MLA does not support c8_enable_reshape_optim`。`v0.30.0` 起删除该键（保留触发 `extra="forbid"`，仅装有 `vllm_omni` 时告警过滤），且 `model_uses_sfa_sparse` 排除带 `index_kpool` 的模型（不影响 SFA 主 KV 的 W8A8C8 路径）。
+  - `block_table_no_commit_optimize`（已退市）：仅在历史 `main` 存活一日（PR #17066 引入、PR #17470 回退）的 MRv1 块表脏区回退键。`db701c1f` 静默忽略并整行提交块表（见[准备输入页](prepare-inputs-flow.md)与[块表显存和拷贝账](block-table.md#表本身占多少每步花多少)）；`v0.30.0` 与 `main` 保留该键会启动报错。
+  - [`sfa_dcp_force_tmajor_restore`](../params/sfa-dcp-force-tmajor-restore-6d9c266d3ece.md)：本部署 `PCP = DCP = 1` 且 `db701c1f` 忽略未知键。即便升至 `v0.30.0` / `main` 并开启 `DCP > 1`，`model_uses_sfa_sparse` 仍会排除带 `index_kpool` 的 GLM，不进入 LightningIndexer SFA-DCP 分支。
+- **并行与分片**：
+  - [`profiling_chunk_config`](../params/profiling-chunk-config.md)：本部署 `PP = 1`。在 `db701c1f` 或 `v0.30.0` 上启用均会在校验期抛 `ValueError: profiling_chunk_config requires pipeline parallelism (pp > 1)...`；`main` 已移除整套 CPP。
+  - [`enable_pcp_o_proj_weight_sharding`](../params/enable-pcp-o-proj-weight-sharding-8528cf5af9c6.md)：本部署 `PCP = DCP = 1` 且 `db701c1f` 无此键。历史 GLM 的 34 层 KDA 在 `PCP > 1` 的 prefill 路径直接抛 `NotImplementedError`（见[上下文并行](context-parallel.md)），11 层稀疏 MLA 的 `o_proj` 仍按 TP8 行切。
+  - [`enable_pcp_embedding_lmhead_weight_sharding`](../params/enable-pcp-embedding-lmhead-weight-sharding-91c5a17a08c9.md)：同样受 `PCP = 1` 与历史 KDA 拒绝 `PCP > 1` 约束。每张卡的 `embed_tokens` 与 `lm_head` 仍各存一份完整 TP8 词表切片（各 `151.25 MiB`，见[每张卡上放了什么](#每张卡上放了什么)）。
+  - `layer_sharding`（已退市）：本部署为混部、无 `kv_transfer_config`，`db701c1f` 传非空列表直接报仅限 PD 分离 P 节点。即使改成 P 节点并开 DSA-CP，旧后端仍抛 `does not yet support DSA context parallelism`，且交错稀疏层也不满足至少连续 3 层约束；现役版本已移除该键。
+- **分层 KV**：
+  - [`kvpp_config`](../params/kvpp-config-0445bd352140.md) 与 [`size`](../params/size-40a1c2ca47b8.md)：`db701c1f` 无 KVPP 并忽略该键（新版手写 `kvpp_config` 也会被 `_NON_USER_INPUT_KEYS` 剔除）。在 `v0.30.0` / `main` 传 `"enable_kvpp": true`（派生 `size = 8`）时，会先撞上 `FULL_DECODE_ONLY` 图模式检查，改图模式后再撞上「只支持非混合 MLA」检查报错（详见 [KVPP 概念页](kvpp.md)）。
+- **EPLB**：
+  - [`stair_config`](../params/stair-config-cca9e594a052.md)：`db701c1f` 未开 [EPLB](eplb.md) 且不认此键，写入即抛 `ValueError: Config has no attribute 'stair_config'`。迁至 `v0.30.0` / `main` MRv2 且零冗余（`288 = 16 × 18`）时只能交换专家位置，搬运上界及 `torch_gloo` 回退收紧为 `1` 的规则见 [`rank_transfer_limit`](../params/rank-transfer-limit-99529b37d91d.md) 与 [`cross_node_transfer_limit`](../params/cross-node-transfer-limit-06ee92260b7a.md)。
 
 ### 开销和什么时候别开
 
@@ -540,7 +542,7 @@ export HCCL_OP_EXPANSION_MODE=AIV
 **本文双机 16 卡容量与块数算例严格固定在例外 B 绑定基线 `vllm-ascend@db701c1f` + `vllm@0fc695fc`（教程提交 `0576b647` 与原始抓取快照来源 24），不与现役版本混算。** 社区四版本窗口（`releases/v0.30.0 | releases/v0.32.0rc | releases/v0.34.0 | main`）的活跃食谱与运行器演进矩阵由伴生版本切片自动合成展示：
 
 - 控制流按 `vllm@0fc695fc` 读：rank 分配、DP 组与 EP 组的构造、`launch_core_engines` 与 headless 入口、`_initialize_kv_caches` 都在这一版。
-- 执行侧按 `vllm-ascend@db701c1f` 读，这是官方镜像里跑的那一版。GLM 的实现在 `vllm_ascend/models/glm5_next.py` 和 `glm5_next_mtp.py`。块大小和 KV 分组被 `vllm_ascend/patch/platform/` 下的补丁改写过；prefix caching 开不开沿用上游的判定，补丁只是读这个开关，据此决定 KDA 块大小和要不要做细粒度哈希。
+- 执行侧按 `vllm-ascend@db701c1f` 读（官方镜像绑定层代码，完整分层与打包溯源见[基线核验页](../sources/glm-5-3-flash-baseline.md)）。GLM 的实现在 `vllm_ascend/models/glm5_next.py` 和 `glm5_next_mtp.py`。块大小和 KV 分组被 `vllm_ascend/patch/platform/` 下的补丁改写过；prefix caching 开不开沿用上游的判定，补丁只是读这个开关，据此决定 KDA 块大小和要不要做细粒度哈希。
 
 ### 源码位置
 

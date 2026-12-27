@@ -47,13 +47,13 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L1060-L1158"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/rotary_embedding.py#L195-L220"
   - "vllm@62d4bc3c:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L72"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/rotary_embedding.py#L303-L475"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L1157-L1258"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/rotary_embedding.py#L195-L220"
-  - "vllm@c410543d:vllm/model_executor/layers/rotary_embedding/__init__.py#L31-L62"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L308-L480"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1153-L1254"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L195-L220"
+  - "vllm@65ada0c4:vllm/model_executor/layers/rotary_embedding/__init__.py#L30-L61"
   - "vllm-ascend@d9945916:vllm_ascend/ops/rotary_embedding.py#L303-L805"
   - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1157-L1325"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/rotary_embedding.py#L195-L220"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/rotary_embedding.py#L195-L220"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

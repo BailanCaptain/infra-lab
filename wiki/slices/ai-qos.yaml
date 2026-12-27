@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   tools/ai_qos.py、CMakeLists.txt 与 ai_qos.cpp 在四版本间逐字节稳定，均采用模块入口 python -m tools.ai_qos 与三键通道（AIV / SDMA / PCIEDMA）；主要变化在 v0.34.0 起官方指南将容器权限说明从笼统的“必须特权容器”细化为按需挂载 DSMI 驱动库与设备权限并核验宿主机驱动放行。
 matrix:
@@ -42,10 +42,10 @@ sources:
   - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L60-L86"
   - "vllm-ascend@8b228fa5:tools/ai_qos.py#L322-L473"
   - "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L60-L86"
-  - "vllm-ascend@7f89bbb5:tools/ai_qos.py#L322-L473"
-  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L65-L88"
-  - "vllm-ascend@9228f19e:tools/ai_qos.py#L322-L473"
-  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L65-L88"
+  - "vllm-ascend@4fdaeb39:tools/ai_qos.py#L322-L473"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L65-L88"
+  - "vllm-ascend@d9945916:tools/ai_qos.py#L322-L473"
+  - "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/Ai_QoS_introduction_en.md#L65-L88"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

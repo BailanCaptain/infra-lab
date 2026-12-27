@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   四版本均以 `kv_connector_extra_config["use_layerwise"]`（默认 `False`）为主入口并触发 vLLM `PIECEWISE` 图模式覆写；v0.32.0rc 起拦截 `kv_consumer` 仅存 decode 缓存场景，v0.34.0 拆出独立 `LayerwiseKVPoolScheduler`/`Worker` 强校验 `layerwise_data_plane in ("block_key", "gva")`、废弃 `consumer_is_to_put` 并禁止与 HiSparse 同开。
 matrix:
@@ -45,13 +45,13 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L20"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L118-L174"
   - "vllm@5df63a72:vllm/config/vllm.py#L1910-L1930"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L167-L248"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L33-L60"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L167-L248"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/pool_scheduler.py#L33-L60"
   - "vllm@62d4bc3c:vllm/config/vllm.py#L1898-L1918"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L167-L248"
-  - "vllm@c410543d:vllm/config/vllm.py#L1910-L1930"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py#L25"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L167-L248"
+  - "vllm@65ada0c4:vllm/config/vllm.py#L1910-L1930"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

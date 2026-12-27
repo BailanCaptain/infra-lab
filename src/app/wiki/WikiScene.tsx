@@ -61,7 +61,7 @@ import {
 } from "./scene-request-data";
 import { RESIDUAL_SECONDS, residualMotion } from "./scene-residual-data";
 import { modelTeaching, requestTeaching, spatialTeaching } from "./scene-teaching";
-import { type Scene2DPlaybackHandle, Scene2DRouter } from "./scenes-2d/Scene2DRouter";
+import { isScene2DResolved, type Scene2DPlaybackHandle, Scene2DRouter } from "./scenes-2d/Scene2DRouter";
 import {
   compute2DCanvasDataset,
   isMigrated2DScene,
@@ -83,6 +83,7 @@ import "./WikiCollectiveScene.css";
 const IS_APPLE_PLATFORM =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
 const DOCK_SHORTCUT_LABEL = IS_APPLE_PLATFORM ? "⌘\\" : "Ctrl \\";
+let nextSceneMountSeq = 0;
 
 type View = {
   update(step: number): void;
@@ -166,7 +167,16 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
               : REQUEST_SECONDS;
   const playback = journey ? requestJourneyPosition(time) : clipPosition(time, fixedStep, total);
   const { step, progress } = playback;
-  const [status, setStatus] = useState(is2D ? "ready" : "waiting");
+  const [status, setStatus] = useState(() =>
+    is2D ? (isScene2DResolved(id, fixedStep) ? "ready" : "loading") : "waiting",
+  );
+  const handleScene2DReady = useCallback(() => {
+    setStatus("ready");
+  }, []);
+  const handleScene2DError = useCallback(() => {
+    setPlaying(false);
+    setStatus("error");
+  }, []);
   const [attempt, setAttempt] = useState(0);
   const [reloadModule, setReloadModule] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -201,7 +211,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
     semanticKeyRef.current = "";
     setTime(0);
     setLabState(DEFAULT_SCENE_2D_STATE);
-    setStatus(is2D ? "ready" : "waiting");
+    setStatus(is2D ? (isScene2DResolved(id, section ?? 0) ? "ready" : "loading") : "waiting");
   }, [id, section, is2D]);
   const readingHost = useRef<HTMLDivElement>(null);
   const rangeRef = useRef<HTMLInputElement>(null);
@@ -209,8 +219,12 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
   const view = useRef<View | null>(null);
   const wakeMountRef = useRef<(() => void) | null>(null);
   const semanticKeyRef = useRef("");
-  const slotIdRef = useRef(`scene-${id}-${section ?? "all"}`);
-  slotIdRef.current = `scene-${id}-${section ?? "all"}`;
+  const mountSeqRef = useRef<number | null>(null);
+  if (mountSeqRef.current === null) {
+    mountSeqRef.current = ++nextSceneMountSeq;
+  }
+  const slotIdRef = useRef(`${id}:${section ?? "all"}:${mountSeqRef.current}`);
+  slotIdRef.current = `${id}:${section ?? "all"}:${mountSeqRef.current}`;
   useEffect(() => {
     setCanvasSlotPinned(slotIdRef.current, expanded);
     if (!expanded) return;
@@ -355,7 +369,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
   // biome-ignore lint/correctness/useExhaustiveDependencies: attempt & isDockedHere remount WebGL cleanly across inline/docked portal hosts.
   useEffect(() => {
     if (is2D) {
-      setStatus("ready");
+      if (isScene2DResolved(id, fixedStep)) setStatus("ready");
       return;
     }
     const element = host.current;
@@ -930,6 +944,8 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
                   labState={labState}
                   onPatchLabState={patchLabState}
                   playbackRef={scene2DRef}
+                  onSceneReady={handleScene2DReady}
+                  onSceneError={handleScene2DError}
                   onSeek={(p) => {
                     setPlaying(false);
                     seek(p * total, true);
@@ -938,7 +954,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
               )}
             </div>
           </div>
-          {status !== "ready" && (
+          {!is2D && status !== "ready" && (
             <div className="wiki-scene-loading" role="status">
               <span>{status === "error" ? "图解暂未载入，步骤讲解仍可阅读。" : "正在准备交互图解…"}</span>
               {status === "error" && (

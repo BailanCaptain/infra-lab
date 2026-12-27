@@ -312,11 +312,28 @@ export function createHardwareStageRuntime(ctx){
   syncContactAo();
  }
 
+ let cachedStageMetrics=null;
+
+ function invalidateStageLayoutMetrics(){
+  cachedStageMetrics=null;
+ }
+
  function hudHeight(){
   if(embedded)return 0;
   const hud=ctx.$('.hw-top-hud'),banner=ctx.$('#deploy-banner');
   const bottom=Math.max(hud.offsetTop+hud.offsetHeight,banner.hidden?0:banner.offsetTop+banner.offsetHeight);
   return Math.max(0,bottom-stageEl.offsetTop);
+ }
+
+ function getStageLayoutMetrics(){
+  if(cachedStageMetrics)return cachedStageMetrics;
+  const rect=stageEl.getBoundingClientRect();
+  cachedStageMetrics={
+   w:rect.width||1,
+   h:rect.height||1,
+   hud:hudHeight()
+  };
+  return cachedStageMetrics;
  }
 
  function sampleRange(measure){
@@ -510,15 +527,19 @@ export function createHardwareStageRuntime(ctx){
  let lastHudH=0;
  function resize(){
   if(ctx.viewerDisposed||!stageEl)return;
+  invalidateStageLayoutMetrics();
   const box=stageEl.getBoundingClientRect();
   const w=Math.max(1,box.width),h=Math.max(1,box.height);
   const curHudH=hudHeight();
+  cachedStageMetrics={w,h,hud:curHudH};
   const hudChanged=Math.abs(curHudH-lastHudH)>=2;
   lastHudH=curHudH;
   const reframing=ctx.parts.length>0&&(Math.abs(camera.aspect-w/h)>.002||hudChanged);
   stage.syncSize();
   camera.aspect=w/h;
   camera.updateProjectionMatrix();
+  ctx.builders.invalidateCalloutMetrics?.();
+  ctx.deployMacro.invalidateLabelSizes?.();
   if(reframing)frame({view:cameraView,keepDirection:!ctx.animation,immediate:true});
   ctx.builders.projectCallouts();
   if(ctx.isMacroLevel())ctx.deployMacro.projectLabels();
@@ -534,6 +555,7 @@ export function createHardwareStageRuntime(ctx){
    const nextHudH=hudHeight();
    if(Math.abs(nextHudH-lastHudH)>=2){
     lastHudH=nextHudH;
+    invalidateStageLayoutMetrics();
     if(ctx.parts.length>0||ctx.isMacroLevel())frame({view:cameraView,keepDirection:!ctx.animation,immediate:true});
     if(ctx.isMacroLevel())ctx.deployMacro.projectLabels();
     else ctx.overlay.projectDeployLabels();
@@ -678,6 +700,8 @@ export function createHardwareStageRuntime(ctx){
   syncDeployStageProfile,
   updateShadowFrustum,
   hudHeight,
+  getStageLayoutMetrics,
+  invalidateStageLayoutMetrics,
   frame,
   resize,
   zoom,

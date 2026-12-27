@@ -93,7 +93,7 @@ verified:
   - releases/v0.30.0
 evidence: C
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-27'
 rawSources:
   - >-
     raw/sha256-8a13605a3f78792aa6388de030d5716f3f3b9a70111131c3c3983706b9876e1b.md
@@ -135,7 +135,7 @@ file: low-prec-specimen-bits
 
 ## FP4 的误差怎样进入一次计算，离群值又怎样拉粗整把尺子
 
-四位浮点 **`E2M1`**（`1` 位符号、`2` 位指数、`1` 位尾数）共有 `8` 个非负有限值：`0, 0.5, 1, 1.5, 2, 3, 4, 6`（负数对称）。取向量 $x = (0.3, 1.2, 2.8)$ 与高精度 $w = (1, -1, 2)$ 做点积，对比正常共用 $s = 0.5$ 与同组闯入一个离群大值 `24`（被迫将整组系数拉粗到 $s = 4$）时的结果：
+四位浮点 **`E2M1`**（`1` 位符号、`2` 位指数、`1` 位尾数）共 `16` 种编码，含 `+0` 与 `-0` 两个零编码，对应 **`15` 个不同有限值**——其中 `8` 个非负编码对应 `0, 0.5, 1, 1.5, 2, 3, 4, 6`（负数对称）。取向量 $x = (0.3, 1.2, 2.8)$ 与高精度 $w = (1, -1, 2)$ 做点积，对比正常共用 $s = 0.5$ 与同组闯入一个离群大值 `24`（被迫将整组系数拉粗到 $s = 4$）时的结果：
 
 | 推演步骤（教学示意数） | 正常同组（共用 $s = 0.5$） | 同组混入离群大值 `24`（被迫改用 $s = 4$） |
 | --- | --- | --- |
@@ -224,10 +224,10 @@ file: low-prec-specimen-matrix
 | 昇腾硬件家族 | 常规主力精度与量化路径 | 加载原生分块 `FP8` 检查点（`quant_method: "fp8"`）的实际行为 |
 | --- | --- | --- |
 | **Atlas A2 / A3**（910B / 910C，`STANDARD`） | 整模型支持 `BF16` 与 ModelSlim `INT8 W8A8`；CANN 矩阵乘支持 `FP16` | **`v0.30.0` 静默反量化回 `model_dtype`（通常 `BF16` `2 B/元素`，显存翻倍易 OOM）** 走 `unquantized_gemm`；`v0.34.0` 与 `main` 启动即抛 `NotImplementedError` 阻断 |
-| **Ascend 950**（A5，950PR / 950DT，设备适配族 `FP8_OPTIMIZED`，量化后端 `STANDARD`） | 原生支持 `BF16 / FP8 / HiF8 / MXFP8 / MXFP4` 及 Cube 回写转换 | 调 `resolve_block_scales` 重组为 **`MXFP8`（`1.03125 B/元素`）** 走 `npu_quant_matmul`；但被 MLA/SFA 吸收的 `kv_b_proj`、归约维 `in_features % 32 != 0` 的层及 `ignored_layers` 仍保留 `2 B` `model_dtype` |
+| **Ascend 950**（A5，950PR / 950DT，设备适配族 `FP8_OPTIMIZED`，量化后端 `STANDARD`） | 原生支持 `BF16 / FP8 / HiF8 / MXFP8 / MXFP4` 及 Cube 回写转换 | 调 `resolve_block_scales` 先反量化回 `model_dtype`，再经 `_mx_quantize` **重定量**为 **`MXFP8`（`1.03125 B/元素`）** 走 `npu_quant_matmul`（引入二次量化误差，并非无损重打包）；被 MLA/SFA 吸收的 `kv_b_proj`、归约维 `in_features % 32 != 0` 的层及 `ignored_layers` 仍保留 `2 B` `model_dtype` |
 | **Atlas 300I DUO**（`310P`，`COMPATIBILITY`） | **仅支持 `FP16`（`--dtype float16`）与 ModelSlim `INT8`**；不支持 `BF16` | 仅注册 `AscendModelSlimConfig310`，**不注册 `AscendFp8Config`**，无原生 FP8 执行路径 |
 
-实测边界说明：单卡 `Ascend 910B3` 微基准（`M=2048, K=N=4096`，见[实测基线](../sources/ascend-910b3-measured-baseline.md)）测得 `BF16` 整段 `320.19 µs` 对 `INT8 W8A8` 动态量化 `292.45 µs`（纯矩阵乘 `1.312×`，整段 `1.095×`）；各 `FP8 / MXFP8 / MXFP4 / C8-MXFP` 方案在 `910B3` 或 `Ascend 950` 上的端到端吞吐与评测分差暂无本站真机实测。
+实测边界说明：单卡 `Ascend 910B3` 微基准（`M=2048, K=N=4096`，Stream-47 Steps 2–4，见[实测基线](../sources/ascend-910b3-measured-baseline.md)）测得 `BF16` 算子 Duration 之和 `320.19 µs` 对 `INT8 W8A8` 动态量化 `292.45 µs`（纯矩阵乘 `1.312×`，三算子之和 `1.095×`；若按同流端到端跨度计入 Eager 核间 `Wait Time`，则为 `388.26 µs` vs `457.90 µs` 即 `0.848×`，详见 [Roofline 与性能三角](roofline-and-metrics.md)）；各 `FP8 / MXFP8 / MXFP4 / C8-MXFP` 方案在 `910B3` 或 `Ascend 950` 上的端到端吞吐与评测分差暂无本站真机实测。
 
 ## 检查点加载选路与报错边界
 
@@ -236,7 +236,7 @@ file: low-prec-specimen-matrix
 - **ModelSlim 量化目录（含 `quant_model_description.json`）**：传 `--quantization ascend`（PD 分离混合方案在描述文件中注册名为 `"W8A8_MIX"`，定义于 `w8a8_pdmix.py`，非 `"W8A8_PDMIX"`）。
 - **原生分块 FP8 目录**要同时声明 `weight_block_size` 和 `activation_scheme: "dynamic"`。已有块配置而激活非动态时，上游父类先抛 `ValueError`。缺少块配置时，昇腾的 `_verify_block_quantization()` 抛 `NotImplementedError`。需要重新导出匹配格式的权重[^c8-mxfp-note]。
 
-[^c8-mxfp-note]: **`C8-MXFP` KV 缓存独立计量**：`--kv-cache-dtype mxfp8` 仅面向 Ascend 950 上的标准全注意力，与权重 `fp8_block / W8A8_MXFP8` 独立配置；其 K 按每个 token 内的分组动态配 `E8M0`，V 需要 ModelSlim 提供的静态逐通道 `v_cache_scale`（全零通道清洗为中性值 `127`）。
+[^c8-mxfp-note]: **`C8-MXFP` KV 缓存独立计量**：`--kv-cache-dtype mxfp8` 仅面向 Ascend 950 上的标准全注意力，与权重 `fp8_block / W8A8_MXFP8` 独立配置；其 K 按每个 token 内的分组动态配 `E8M0`，V 依赖静态逐通道 `v_cache_scale`——若权重目录不含 MXFP8 KV 配方（`modelslim_config.py` 打印告警）或某通道全零，V 尺度回落为中性默认值 `127`。
 
 1. **Atlas A2 / A3 启动 ModelSlim `INT8 W8A8` 量化包**：
 
@@ -247,13 +247,16 @@ vllm serve /path/to/Qwen3-8B-w8a8 \
   --gpu-memory-utilization 0.85
 ```
 
-2. **Atlas 300I DUO（`310P`）启动 ModelSlim `INT8` 量化包（必须显式锁定 `--dtype float16`）**：
+2. **Atlas 300I DUO（`310P`）启动 ModelSlim `INT8` 量化包（按 310P 官方指南须锁定 `--dtype float16`、限档并关闭 `enable_npugraph_ex`）**：
 
 ```bash
 vllm serve /path/to/Qwen3-8B-w8a8 \
   --dtype float16 \
   --quantization ascend \
-  --gpu-memory-utilization 0.85
+  --gpu-memory-utilization 0.85 \
+  --max-num-seqs 8 \
+  --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY","cudagraph_capture_sizes":[1,2,4,8]}' \
+  --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":false}}'
 ```
 
 ## 对照源码
@@ -266,7 +269,7 @@ vllm serve /path/to/Qwen3-8B-w8a8 \
 | 模块与文件（主基线 `v0.30.0 c09d3e20`） | 核对内容 |
 | --- | --- |
 | `quantization/configs/fp8_config.py` L26–111 | `AscendFp8Config`：`weight_block_size`、`activation_scheme == "dynamic"` 与 `ignored_layers` 跳过逻辑 |
-| `quantization/methods/w8a8/fp8_block.py` L17–297 | `resolve_block_scales`、`is_950()` 重组 `MXFP8`、`kv_b_proj` 与 `in_features % 32 != 0` 回退、A2/A3 `unquantized_gemm` |
+| `quantization/methods/w8a8/fp8_block.py` L17–297 | `resolve_block_scales`、`is_950()` 经 `_mx_quantize` 重定量 `MXFP8`、`kv_b_proj` 与 `in_features % 32 != 0` 回退、A2/A3 `unquantized_gemm` |
 | `platform.py` L341–349 与 `device/hardware_profile.py` L281–342 | `STANDARD` 后端注册 `AscendFp8Config`；`_310P` 归入 `COMPATIBILITY` 仅注册 `AscendModelSlimConfig310`；`A5` 的 `device_adaptor_family` 为 `FP8_OPTIMIZED`，`quantization_backend_family` 仍为 `STANDARD` |
 | `quantization/methods/w8a8/w8a8_mxfp8.py` L54–91 与 `methods/w4a4/w4a4_mxfp4.py` L71–114 | `group_size = 32`、`float8_e4m3fn`、`float4_e2m1fn_x2` 两元素打包 `uint8` 与 `E8M0` `weight_scale` |
 | `quantization/methods/kv_cache/mxfp_c8.py` L51–103 与 `methods/w8a8/w8a8_pdmix.py` L36–93 | `C8-MXFP` 的 `E4M3` 缓存 + `E8M0` `v_cache_scale` 中性值 `127`；`W8A8_MIX` 在 `v0.30.0` 仅注册 `linear` |

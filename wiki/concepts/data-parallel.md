@@ -230,7 +230,7 @@ $$\text{score} = \max(\text{client\_count} \times \text{inflight},\; \text{waiti
 
 ### 双机 16 卡 DP2×TP8 三维走读：请求的整条派组与组内执行
 
-把上面的选组计分落到真实硬件拓扑里（**历史双机算例·单前端**：本交互场景沿用历史单前端 `等待 × 4 + 运行` 记分，与上文 `v0.30.0` 含 KV 压力项的完整路由公式分开阅读）：设想一套**双机 16 卡（`2×8` Atlas A2）的跨机 `DP2 × TP8` 通用示意部署**——两台 8 卡服务器各组成一个 DP 执行组（`DP0` 与 `DP1`），每组内部 8 张卡用 `TP8` 合算线性层，共用同一个前端入口。两位用户甲、乙先后发来两条各含 `4` 个 token 的请求 `A` 和 `B`：
+把上面的选组计分落到双机 16 卡（`2×8` Atlas A2、`DP2 × TP8`）三维走读中（**历史双机算例·单前端 · 例外 B 绑定标尺提醒**：下方冻结三维场景固定采用历史 `GLM-5.3-Flash` 双机算例——单前端历史 `等待 × 4 + 运行` 记分、每卡 `727.5 MiB` 逐卡复制项、`288` 位路由专家［每机 `144` / 每卡 `18`］、多流超连接 `mHC`、线性注意力 `KDA` 与 `MC2 ≤ 128` 门槛——与上文 `v0.30.0` `Qwen3` 主干及含 KV 压力项的完整路由公式分开阅读）。两位用户甲、乙先后发来两条各含 `4` 个 token 的请求 `A` 和 `B`：
 
 - **初始双空同分选 `DP0`**：请求 `A` 到达前端时，两组均为空闲（`0 × 4 + 0 = 0` 分），按本例扫描顺序先选中 `DP0` 并整条送入 `DP0` 等待队列；前端立即本地预记 `DP0` 等待数 `+1`，分数跳变为 `1 × 4 + 0 = 4`。
 - **紧接着的请求 `B` 落入 `DP1`**：下一次统计推送到达前，请求 `B` 抵达前端，此时 `DP0` 记为 `4` 分、`DP1` 仍为 `0` 分，于是 `B` 整条送入 `DP1`。
@@ -300,7 +300,7 @@ file: dp-fig-myths
 
 ## 真机实测：Ascend 910B3 上 MoE 扩至 DP=2 的陪跑与双池代价
 
-在单机八卡 `Ascend 910B3`（`CANN 9.1.0` 昇腾异构计算架构、`vllm-ascend 0.30.0`、`u=0.88` 显存利用率上限、`INFO` 干净态）上，使用统一脚本（平均 `262` 提示词 token、`128` 输出 token）对比了 `Qwen3-30B-A3B` 的四卡单组 `DP=1 (TP=4+EP=4)` 与八卡双组 `DP=2 (DP=2+TP=4+EP=8)`（完整核对日志、指标摘录与计量口径见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)，也可打开 [Atlas 800T A2 3D 显存驻留视图（Qwen3-30B-A3B DP=2+TP=4+EP=8）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjkyLCJ3Ijo3LjQ4Niwia3YiOjQ5LjA1LCJydCI6NC40NDYsIm9vbSI6ImZpdHMiLCJtbiI6IlF3ZW4vUXdlbjMtMzBCLUEzQiIsInByIjoiYmYxNiIsIm1sIjo0MDk2MH0) 对照八卡权重摊薄与双池布局）。这组实测直接把「双池隔离」「空闲组陪跑」与「跨 DP 专家同步」变成了可量化的数字（其中 **TTFT** 为引擎首词延迟，**TPOT** 为生成阶段平均单输出词耗时）：
+在单机八卡 `Ascend 910B3`（`CANN 9.1.0` 昇腾异构计算架构、`vllm-ascend 0.30.0`、`u=0.88` 显存利用率上限、`INFO` 干净态）上，使用统一脚本（平均 `262` 提示词 token、`128` 输出 token）对比了 `Qwen3-30B-A3B` 的四卡单组 `DP=1 (TP=4+EP=4)` 与八卡双组 `DP=2 (DP=2+TP=4+EP=8)`（完整核对日志、指标摘录与计量口径见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)，也可打开 [Atlas 800T A2 3D 显存驻留视图（Qwen3-30B-A3B DP=2+TP=4+EP=8）](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjg4LCJ3Ijo3LjUyLCJrdiI6NDUuMjEsInJ0Ijo0LjQ0Niwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjQwOTYwfQ) 对照八卡权重摊薄与双池布局）。这组实测直接把「双池隔离」「空闲组陪跑」与「跨 DP 专家同步」变成了可量化的数字（其中 **TTFT** 为客户端实测请求发出至收到首词耗时，**TPOT** 为生成阶段平均单输出词耗时）：
 
 ```wiki-diagram
 file: ep-fig-910b3-moe-vs-dense-and-ep8
@@ -340,7 +340,7 @@ vllm serve Qwen/Qwen3-8B \
 
 **配方 B-1：单机 8 卡 MoE 独立双副本（每副本 `TP=4 + EP=4`，零陪跑、双故障域）**
 
-4 卡已能装下模型且 KV 容量足够时，优先拆成两个互不耦合的 `vllm serve` 进程（前置 Nginx / Envoy 分流），单请求延迟最低、互不拖累：
+4 卡已能装下模型且 KV 容量足够时，按单套 `TP=4+EP=4` 实测吞吐与故障隔离架构外推（非双实例同机并发压测），优先拆成两个互不耦合的 `vllm serve` 进程（前置 Nginx / Envoy 分流），单请求延迟最低、互不拖累：
 
 ```bash
 export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3
@@ -410,7 +410,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
   --enable-expert-parallel
 ```
 
-补充参数口径：每个本地组连续占一个全局 DP 编号，本地 worker 总数为 $\text{local} \times \text{TP} \times \text{PP} \times \text{PCP}$（`PCP` 为预填充上下文并行）；`local = 0` 是低层“本进程无本地引擎”哨兵值而非关闭 DP。显式传 `--data-parallel-rank` 会切入外部负载均衡（要求 `local` 为 `1` 或省略，仅用于 MoE 在线多实例），请求头传 `X-data-parallel-rank: 0` 可在内置 LB 下直指目标组；当 `DP = 1` 且 `local != 0` 时，`ParallelConfig` 会回退读取 `VLLM_DP_*` 环境变量（缺省 `VLLM_DP_SIZE = 1`）。
+补充参数口径：每个本地组连续占一个全局 DP 编号，本地 worker 总数为 $\text{local} \times \text{TP} \times \text{PP} \times \text{PCP}$（`PCP` 为预填充上下文并行）；`local = 0` 是低层“本进程无本地引擎”哨兵值而非关闭 DP。显式传 `--data-parallel-external-lb` 或 `--data-parallel-rank` 均会切入外部负载均衡（要求 `local` 为 `1` 或省略，仅用于 MoE 在线多实例）；非 `--headless` 节点在**同时确定 `data_parallel_size_local`** 的前提下显式传 `--data-parallel-start-rank`（`start_rank is not None`，含 `0`）才会推断混合负载均衡 `hybrid_lb`（其中 `local == 1` 自动切回 `external_lb`，`local == data_parallel_size` 则关闭 `hybrid_lb` 保持内置路由）。请求头传 `X-data-parallel-rank: 0` 可在内置 LB 下直指目标组；当 `DP = 1` 且 `local != 0` 时，`ParallelConfig` 会回退读取 `VLLM_DP_*` 环境变量（缺省 `VLLM_DP_SIZE = 1`）。
 
 **配方 D：上线后两分钟日志核验**
 
@@ -430,7 +430,7 @@ grep -E "Engine 00[0-9]|Wave [0-9]+ finished|starting idle loop for wave|DP paus
 | **静默失衡：以为 MoE 每组独立或不开 EP 就不陪跑** | MoE 路由专家跨全部组只放一份（不开 EP 时按 $\text{DP}\times\text{TP}$ 切片仍横跨全组）；陪跑由 MoE + `DP > 1` 自动切入 `DPEngineCoreProc` 触发，无独立开关 | 只要是 MoE + `DP > 1`，就须按同波锁步规划延迟；4 卡已装得下且 KV 够用时，优先用配方 B-1 拆独立双副本 |
 | **静默限流：`--max-num-queued-reqs` 按单组容量填小** | `--max-num-seqs` 按**单个 DP rank** 生效，而 `--max-num-queued-reqs` / `--max-num-queued-tokens` 在 `API Server` **跨全组全局合计**（超限返 HTTP `503`），且预填充未完成前按整条 prompt_len 保守计数 | 设 `--max-num-queued-reqs >= DP × max_num_seqs`（建议预留 1.5–2× 排队裕量），避免前端提前打回流量把后端 DP 组饿空 |
 | **静默负扩展：低中并发盲目扩 DP 稀释批度与前缀池** | 假输入起点为 `1 + 草拟词数` 且可被对侧预填充补齐拉宽；停机检查默认每 `16` 步（含第 `1` 步），尾段最多空跑 `15` 步；低并发分池还会切薄批度、稀释前缀缓存命中（910B3 `c=16` 总吞吐 `179.70 → 149.45 tok/s`） | 仅在单组 KV 容量成硬瓶颈或稳态并发远超单组饱和点时再扩 MoE DP；另注意 `use_batched_dp_moe` 在上游 `deepep_low_latency`/`nixl_ep` + EP + `DP > 1` 会把缺省批上限压到 `256`，昇腾原生后端不受此分支影响 |
-| **静默滞后：以为在途请求会跨组迁移，或新请求能唤醒运维暂停** | 请求派定后 KV 终生留在原组池（统计推送最小间隔 `100 ms`）；自然停波由 `DPCoordinator` 广播 `START_DP_WAVE` 唤醒，但运维主动暂停共识会置位 `ignore_start_dp_wave=True` 丢弃普通唤醒 | 认站调试日志：`Wave %d finished, pausing engine loop.`、`EngineCore starting idle loop for wave %d.`、`DP pause consensus reached, ignoring START_DP_WAVE.`；运维暂停后须显式调 `resume_scheduler`（暂停共识未完成前调用抛 `RuntimeError: resume_scheduler called while pause is still in flight.`） |
+| **静默滞后：以为在途请求会跨组迁移，或新请求能唤醒运维暂停** | 请求派定后 KV 终生留在原组池（统计推送最小间隔 `100 ms`，单纯 KV 占用率变化而不伴随队列条数变化时不会立即主动推送）；自然停波由 `DPCoordinator` 广播 `START_DP_WAVE` 唤醒，但运维主动暂停共识会置位 `ignore_start_dp_wave=True` 丢弃普通唤醒 | 认站调试日志：`Wave %d finished, pausing engine loop.`、`EngineCore starting idle loop for wave %d.`、`DP pause consensus reached, ignoring START_DP_WAVE.`；运维暂停后须显式调 `resume_scheduler`（暂停共识未完成前调用抛 `RuntimeError: resume_scheduler called while pause is still in flight.`） |
 | **启动期硬拦截：多机漏传 `-dpl` / `--headless` 或组合参数冲突** | 普通 `mp` 缺省取 `local = dp` 会在单机起多组导致卡数超配；`local > dp` 报 `must be <= data_parallel_size`；`--headless` 配 `local = 0` 报 `data_parallel_size_local must be > 0 in headless mode`；`data_parallel_hybrid_lb` 与 `--headless` / `external_lb` / 缺 `-dpl` 冲突；`X-data-parallel-rank` 越界抛 `ValueError: data_parallel_rank ... is out of range` | 双机务必显式配 `-dpl 1` 与副节点 `--headless` + `--data-parallel-start-rank`；外部路由核对请求头范围为 `[0, dp_size)` |
 | **启动期硬拦截：`dyntra_lb_config` 越界开启** | 昇腾 DyntraLB 要求同时满足 `kv_role == "kv_consumer"`、`DP > 1`、`nnodes_within_dp == 1`，且互斥于 `enable_balance_scheduling` 与 `profiling_chunk_config`，违任一条在平台校验抛 `ValueError` | 仅在单机 PD 分离解码端且关闭均衡调度与分析分块时开启 DyntraLB |
 

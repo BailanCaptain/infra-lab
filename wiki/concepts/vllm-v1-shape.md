@@ -155,7 +155,7 @@ file: vllm-v1-shape-loop
 ①⑦ 在前端进程，②⑥ 在 EngineCore 进程，③④⑤ 在每个 Worker 进程。
 
 1. **② 排计划。** Scheduler 排出这一步的调度计划，排程规则见 [Scheduler](vllm-scheduler.md)。
-2. **两次调用。** Executor 先让每个 Worker 做 ③ 准备输入和 ④ 逐层前向；前向交回需要继续采样的空回执时，再调 ⑤ 采样（池化或空步等直接返回分支除外）。未挂接 KV 或编码器连接器汇总器（`kv_output_aggregator` / `ec_output_aggregator`）时，常规单组只收 `output_rank`（如 0 号张量并行卡 `TP0`）的一份回传；PP 与 KV connector（跨实例键值传输连接器）规则见[引擎进程](engine-processes.md)。
+2. **两次调用。** Executor 先让每个 Worker 做 ③ 准备输入和 ④ 逐层前向，再调 ⑤ 采样（池化或空步等直接返回分支除外）：同步 `step()` 下先等待 `execute_model` 返回 `None` 再发 `sample_tokens`；默认异步 `step_with_batch_queue()` 下普通步直接异步提交 `sample_tokens`，仅当存在结构化输出跨步依赖时才把采样延后到前批更新之后。未挂接 KV 或编码器连接器汇总器（`kv_output_aggregator` / `ec_output_aggregator`）时，常规单组只收 `output_rank`（如 0 号张量并行卡 `TP0`）的一份回传；PP 与 KV connector（跨实例键值传输连接器）规则见[引擎进程](engine-processes.md)。
 3. **⑥ 按结果更新。** Scheduler 把新 token 追加到各请求上并检查停止条件；结束的请求把块号还回池子，编号记进结束名单。
 4. **⑦ 送回前端。** 新 token 编号经 EngineCore 的后台线程发回前端。
 
@@ -173,7 +173,7 @@ file: vllm-v1-shape-fig-separation
 | --- | --- | --- | --- |
 | **边界 1 下行**（前端 → EngineCore） | `EngineCoreRequest` | 请求 ID、提示词 token 编号、采样参数、可选指定 DP（数据并行，多组引擎各自接客）组 | 多数不指定 DP 组，由前端按负载打分选组（见 [Data parallel](data-parallel.md)）；**两边都不传文字** |
 | **边界 1 上行**（EngineCore → 前端） | `EngineCoreOutputs` | 每条请求本步的新 token 编号，结束时附结束原因 | 分词、增量反分词与跨 token 停止串匹配只在前端做；EngineCore 另载分词器仅用于编译结构化输出（按语法约束采样）的语法掩码表 |
-| **边界 2 下行**（EngineCore → Worker） | `SchedulerOutput` | 首步 `scheduled_new_reqs` 带提示词、采样参数与初始块号；连续运行时 `scheduled_cached_reqs` 传新增块号、已算进度与 `num_output_tokens`，恢复请求另按执行器版本处理；另附 `finished_req_ids`、本步 token 计数与投机草稿 `scheduled_spec_decode_tokens` | 此线同时是**责任边界**：过线时只定「算哪些 token、写哪些块」，卡上排布与通信归 Worker（`vllm-ascend` 主要接在线下，见[五个扩展点](vllm-ascend-overview.md#两边各管什么五个扩展点)） |
+| **边界 2 下行**（EngineCore → Worker） | `SchedulerOutput` | 首步 `scheduled_new_reqs` 带提示词、采样参数与初始块号；连续运行时 `scheduled_cached_reqs` 传新增块号、已算进度与 `num_output_tokens`，恢复请求另按模型运行器代际处理；另附 `finished_req_ids`、本步 token 计数与投机草稿 `scheduled_spec_decode_tokens` | 此线同时是**责任边界**：过线时只定「算哪些 token、写哪些块」，卡上排布与通信归 Worker（`vllm-ascend` 主要接在线下，见[五个扩展点](vllm-ascend-overview.md#两边各管什么五个扩展点)） |
 | **边界 2 上行**（Worker → EngineCore） | `ModelRunnerOutput` | 本步请求列表、批次行映射、每条请求新采样出的 token 编号 | 投机解码下每条请求单步可交回多个 token；未启用 KV / EC 汇总器时，常规单组仅由 `output_rank`（`TP0`）交回 |
 
 **夹在中间的 Executor 只传话，不排调度。** 它按方法名驱动 Worker 完成起设备、加载模型、报规格、查显存、建缓存、预热、前向、采样与取回草稿 token 等调用。正常生成一步主要发前向与采样两次调用（同步投机另增取回草稿，空步与池化走各自返回分支）。普通 Ascend 配置下默认三选一（完整规则见[executor 决定 Worker 是不是独立进程](engine-processes.md#executor-决定-worker-是不是独立进程)）：
@@ -223,7 +223,7 @@ file: vllm-v1-shape-fig-separation
 
 ## 一次调度要把多少数据送到卡上
 
-普通文本请求首次调度时会发送完整资料，连续调度时只需发送增量。抢占后恢复是例外。第一代执行器（MRV1）通过 `scheduled_cached_reqs` 的 `resumed_req_ids` 标记恢复，上一步未调度时还补发完整 token ID。第二代执行器（MRV2）把恢复请求并入 `scheduled_new_reqs`。Scheduler 在 Executor 被调用之前就已排好计划，后者负责广播和收回结果。同一执行组的 Worker 按同一份计划准备输入，再在层内分工。模型权重和历史 KV 一直由 Worker 管理，单进程执行器下也遵循这一分工。
+普通文本请求首次调度时会发送完整资料，连续调度时只需发送增量。抢占后恢复是例外。第一代模型运行器（MRV1）通过 `scheduled_cached_reqs` 的 `resumed_req_ids` 标记恢复，上一步未调度时还补发完整 token ID。第二代模型运行器（MRV2）把恢复请求并入 `scheduled_new_reqs`。Scheduler 在 Executor 被调用之前就已排好计划，后者负责广播和收回结果。同一执行组的 Worker 按同一份计划准备输入，再在层内分工。模型权重和历史 KV 一直由 Worker 管理，单进程执行器下也遵循这一分工。
 
 前端用 `asyncio` 事件循环处理连接，EngineCore 在主循环外还有后台收发线程。异步调度描述的是相邻步之间的重叠，不能据此推断所有进程都采用相同的并发方式。跨机 EP 下，单台机器还可能只持有部分路由专家。
 

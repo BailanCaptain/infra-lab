@@ -35,6 +35,8 @@ export function mountGlmModelStage({
   layerIdx = 3,
   theme = 'porcelain',
   demoBaseUrl = '',
+  initialSegment = null,
+  preloadedChain = null,
   onSubViewChange,
   onNavigate,
   onPlayerEvent,
@@ -372,7 +374,7 @@ export function mountGlmModelStage({
     }
   }
   const stripEntry = stripEl ? labels.find((l) => l.el === stripEl) : null;
-  function clampVocab() {
+  function clampVocabPure() {
     if (!vocabEntry || !stripEntry || !stageEl.classList.contains('far') || !stripEntry.vis || !vocabEntry.vis) return;
     const sr = stripEntry.rect;
     const vr = vocabEntry.rect;
@@ -380,22 +382,40 @@ export function mountGlmModelStage({
       const roomLeft = sr.left - 6;
       const tx = roomLeft >= 4 + vocabEntry.w ? roomLeft : Math.max(4 + vocabEntry.w, sr.left + vocabEntry.w);
       const ty = roomLeft >= 4 + vocabEntry.w ? (sr.top + sr.bottom) / 2 : sr.bottom + vocabEntry.h / 2 + 4;
-      vocabEl.style.translate = `${tx}px ${ty}px`;
+      vocabEntry.tx = tx;
+      vocabEntry.ty = ty;
       vocabEntry.rect = { left: tx - vocabEntry.w, right: tx, top: ty - vocabEntry.h / 2, bottom: ty + vocabEntry.h / 2 };
+    }
+  }
+  function clampVocab() {
+    clampVocabPure();
+    if (vocabEntry?.vis && vocabEl) {
+      const tr = `${vocabEntry.tx}px ${vocabEntry.ty}px`;
+      if (vocabEntry._tr !== tr) {
+        vocabEl.style.translate = tr;
+        vocabEntry._tr = tr;
+      }
     }
   }
   const _lodA = new THREE.Vector3();
   const _lodC = new THREE.Vector3();
+  let lastFar = null;
+  let lastUltrafar = null;
+  let lastCompactIn = null;
   function lod() {
+    camera.updateMatrixWorld();
     const t = controls.target;
     _lodA.copy(t).project(camera);
     _lodC.copy(t);
     _lodC.x += 100;
     _lodC.project(camera);
     const ppu = ((_lodC.x - _lodA.x) / 2) * W / 100;
-    stageEl.classList.toggle('far', ppu < 0.3);
-    stageEl.classList.toggle('ultrafar', ppu < (W < 520 ? 0.26 : 0.11));
-    stageEl.classList.toggle('compact-in', VIEW === 'in' && ppu < 0.55);
+    const nextFar = ppu < 0.3;
+    const nextUltrafar = ppu < (W < 520 ? 0.26 : 0.11);
+    const nextCompactIn = VIEW === 'in' && ppu < 0.55;
+    if (nextFar !== lastFar) { stageEl.classList.toggle('far', nextFar); lastFar = nextFar; }
+    if (nextUltrafar !== lastUltrafar) { stageEl.classList.toggle('ultrafar', nextUltrafar); lastUltrafar = nextUltrafar; }
+    if (nextCompactIn !== lastCompactIn) { stageEl.classList.toggle('compact-in', nextCompactIn); lastCompactIn = nextCompactIn; }
     syncOverview();
   }
   lod();
@@ -462,17 +482,20 @@ export function mountGlmModelStage({
     }
   }
 
+  const MODEL_UI_HIDE_IDS = ['title', 'legend', 'views', 'hint', 'dotcard', 'dotpill', 'dotsentence', 'tensor-tip', 'bar'];
   let frameRequest = 0;
   let disposed = false;
   let firstFrameFired = false;
   function renderFrame() {
+    // Unified Read -> Project -> Solve -> Write -> WebGL Render frame phase (zero forced reflow)
     cull();
-    renderer.render(scene, camera);
     lod();
-    place();
-    clampVocab();
-    hideUnderUI(['title', 'legend', 'views', 'hint', 'dotcard', 'dotpill', 'dotsentence', 'tensor-tip', 'bar']);
+    viewApi.frameLabels({
+      hideIds: MODEL_UI_HIDE_IDS,
+      postLayout: clampVocabPure,
+    });
     if (onAfterRender) onAfterRender();
+    renderer.render(scene, camera);
     if (!firstFrameFired) {
       firstFrameFired = true;
       onFirstFrame?.();
@@ -627,16 +650,24 @@ export function mountGlmModelStage({
   let player = null;
   let queuedCmds = [];
   if (embed) {
-    Promise.all([import('./play.js'), import('./demo-data.js')])
-      .then(([{ attachPlayer }, { createDemoStore }]) => {
+    Promise.all([import('./play.js'), import('./demo-data.js'), import('./segments.js')])
+      .then(([{ attachPlayer }, { createDemoStore }, { SEGMENTS }]) => {
         if (disposed) return;
         const demoStore = createDemoStore(demoBaseUrl, {
           signal,
           wordIds: WORDS.map((w) => w[1]),
+          preloadedChain,
         });
-        // Non-blocking background warm-up of tiny chain.json + ends slab (2.3 MB) instead of blocking on all 28.9 MB.
+        // Non-blocking background warm-up of tiny chain.json; only prefetch ends.bin when the active
+        // embedded segment actually references `ends` (otherwise let the active slab settle first).
         demoStore.ensureChain().catch(() => {});
-        demoStore.ensureSlab('ends').catch(() => {});
+        const queuedSegNum = [...queuedCmds].reverse().find((cmd) => typeof cmd?.n === 'number')?.n ?? initialSegment;
+        if (typeof queuedSegNum === 'number') {
+          const activeSeg = SEGMENTS.find((s) => s.n === queuedSegNum);
+          if (activeSeg && demoStore.requiredSlabsForSegment(activeSeg).includes('ends')) {
+            demoStore.ensureSlab('ends').catch(() => {});
+          }
+        }
         player = attachPlayer({
           look,
           B,
@@ -731,7 +762,7 @@ export function mountGlmModelStage({
       controls.removeEventListener('change', frame);
       controls.dispose();
       for (const bm of batchMeshes) {
-        bm.geometry.dispose();
+        if (!bm.geometry?.userData?.sharedStackTemplate) bm.geometry.dispose();
         const mats = Array.isArray(bm.material) ? bm.material : [bm.material];
         for (const mat of mats) {
           mat.uniforms?.uTex?.value?.dispose?.();

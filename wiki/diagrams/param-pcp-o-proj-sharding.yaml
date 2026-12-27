@@ -13,7 +13,7 @@ pins:
       - WeightSwitchConfig
       - WeightLoadPartition
       - prepare_layer_for_parallel_weight_load
-  - source: 'vllm-ascend@9228f19e:vllm_ascend/attention/sfa_v1.py#L1018-L1045'
+  - source: 'vllm-ascend@d9945916:vllm_ascend/attention/sfa_v1.py#L1018-L1045'
     symbols:
       - ParallelOProjection
       - o_proj_full_pools

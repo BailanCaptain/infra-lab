@@ -46,19 +46,19 @@
   <!-- Bar chart: mean=10 steady vs spiky -->
   <text x="16" y="168" font-size="14.5" font-weight="700" fill="#17211f">同均值 μ=10，默认 q=0.75 (z≈0.674) 下的风险分：</text>
 
-  <!-- Steady expert -->
+  <!-- Steady expert (20px/unit: 10 -> 200px) -->
   <text x="16" y="200" font-size="13.5" font-weight="700" fill="#17211f">稳态专家 (σ=0)</text>
-  <rect x="148" y="182" width="180" height="26" rx="4" fill="#4c65b6"/>
-  <text x="238" y="200" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">μ = 10</text>
-  <text x="338" y="200" font-size="14" font-weight="700" fill="#3a4f93">= 10.00</text>
+  <rect x="132" y="182" width="200" height="26" rx="4" fill="#4c65b6"/>
+  <text x="232" y="200" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">μ = 10</text>
+  <text x="342" y="200" font-size="14" font-weight="700" fill="#3a4f93">= 10.00</text>
 
-  <!-- Spiky expert -->
+  <!-- Spiky expert (20px/unit: 10 -> 200px, +2.696 -> 54px) -->
   <text x="16" y="242" font-size="13.5" font-weight="700" fill="#936300">波动专家 (σ=4)</text>
-  <rect x="148" y="224" width="180" height="26" rx="4" fill="#4c65b6"/>
-  <text x="238" y="242" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">μ = 10</text>
-  <rect x="328" y="224" width="54" height="26" rx="4" fill="#c78300"/>
-  <text x="355" y="242" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">+2.70</text>
-  <text x="388" y="242" font-size="14" font-weight="700" fill="#936300">12.70</text>
+  <rect x="132" y="224" width="200" height="26" rx="4" fill="#4c65b6"/>
+  <text x="232" y="242" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">μ = 10</text>
+  <rect x="332" y="224" width="54" height="26" rx="4" fill="#c78300"/>
+  <text x="359" y="242" text-anchor="middle" font-size="13.5" font-weight="700" fill="#ffffff">+2.70</text>
+  <text x="392" y="242" font-size="14" font-weight="700" fill="#936300">12.70</text>
 
   <!-- Co-hot covariance visual -->
   <line x1="16" y1="274" x2="438" y2="274" stroke="#d8d8cf" stroke-width="1.2"/>
@@ -71,39 +71,41 @@
   <text x="117" y="406" text-anchor="middle" font-size="13.5" fill="#66716d">z 越大越被 LPT 规避</text>
 
   <rect x="232" y="314" width="206" height="106" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="335" y="338" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">拆到不同卡 (无正协方差)</text>
-  <text x="335" y="362" text-anchor="middle" font-size="13.5" fill="#4d5652">同批高峰错峰分摊</text>
-  <text x="335" y="384" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">卡级风险显著降低</text>
+  <text x="335" y="338" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">拆到不同卡（消除 +2·Cov）</text>
+  <text x="335" y="362" text-anchor="middle" font-size="12.5" fill="#4d5652">同批仍可同热，但不叠加单卡</text>
+  <text x="335" y="384" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">单卡方差不再承担交叉项</text>
   <text x="335" y="406" text-anchor="middle" font-size="13.5" fill="#66716d">固定行为，不可关闭</text>
 
   <!-- RIGHT: Scope Boundary (Where z acts vs does NOT act) -->
-  <text x="474" y="28" font-size="16" font-weight="700" fill="#17211f">B. 生效分工：只提候选，不改裁决口径</text>
+  <text x="474" y="28" font-size="16" font-weight="700" fill="#17211f">B. 生效分工：只提候选，不改门槛与裁决</text>
   <text x="474" y="49" font-size="13.5" fill="#66716d">z 调太高会令提出的候选按实际均值评判反而过不了关</text>
 
   <!-- Acts here -->
-  <rect x="474" y="68" width="410" height="162" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-  <text x="488" y="94" font-size="15" font-weight="700" fill="#936300">✓ z 生效区：候选生成（Proposal）</text>
+  <rect x="474" y="66" width="410" height="160" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="488" y="92" font-size="15" font-weight="700" fill="#936300">✓ z 生效区：步骤② 候选生成（Proposal）</text>
 
-  <rect x="488" y="108" width="382" height="48" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
-  <text x="500" y="129" font-size="14" font-weight="700" fill="#17211f">① 副本份数搜索（risk ÷ 已有份数）</text>
-  <text x="500" y="148" font-size="13.5" fill="#4d5652">z 越大，波动大的专家越优先多拿冗余副本</text>
+  <rect x="488" y="106" width="382" height="48" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
+  <text x="500" y="127" font-size="14" font-weight="700" fill="#17211f">• 副本份数搜索（risk ÷ 已有份数）</text>
+  <text x="500" y="146" font-size="13.5" fill="#4d5652">z 越大，波动大的专家越优先多拿冗余副本</text>
 
-  <rect x="488" y="166" width="382" height="50" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
-  <text x="500" y="187" font-size="14" font-weight="700" fill="#17211f">② 带约束 LPT 摆放（放后卡风险最低）</text>
-  <text x="500" y="206" font-size="13.5" fill="#4d5652">计入同卡协方差，推动共热专家拆卡</text>
+  <rect x="488" y="164" width="382" height="50" rx="5" fill="#ffffff" stroke="#c78300" stroke-width="1.1"/>
+  <text x="500" y="185" font-size="14" font-weight="700" fill="#17211f">• 带约束 LPT 摆放（放后卡风险最低）</text>
+  <text x="500" y="204" font-size="13.5" fill="#4d5652">计入同卡协方差，推动共热专家拆卡</text>
 
-  <!-- Flow arrow to Verdict -->
-  <line x1="679" y1="232" x2="679" y2="256" stroke="#087f73" stroke-width="1.8" marker-end="url(#rq-arr-teal)"/>
+  <!-- Non-directional scope boundary clarifying execution order -->
+  <line x1="474" y1="244" x2="884" y2="244" stroke="#b8bcb5" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <rect x="506" y="232" width="346" height="24" rx="12" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1"/>
+  <text x="679" y="249" text-anchor="middle" font-size="12" font-weight="700" fill="#4d5652">时序：① 滞回门先筛层 → ② z 生成候选 → ③ 实窗终审</text>
 
   <!-- Does NOT act here -->
-  <rect x="474" y="260" width="410" height="160" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="488" y="286" font-size="15" font-weight="700" fill="#3a4f93">✗ z 不生效区：门槛与最终裁决（实窗负载）</text>
+  <rect x="474" y="264" width="410" height="156" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="488" y="289" font-size="15" font-weight="700" fill="#3a4f93">✗ z 不生效区：步骤① 门槛与步骤③ 终审</text>
 
-  <rect x="488" y="300" width="382" height="48" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="500" y="321" font-size="14" font-weight="700" fill="#17211f">① 双门滞回门槛（relative / absolute）</text>
-  <text x="500" y="340" font-size="13.5" fill="#4d5652">按压缩窗口实际均衡度判别，与 z 无关</text>
+  <rect x="488" y="302" width="382" height="48" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
+  <text x="500" y="323" font-size="14" font-weight="700" fill="#17211f">① 双门滞回门槛（候选生成之前运行）</text>
+  <text x="500" y="342" font-size="13.5" fill="#4d5652">按压缩窗口实际均衡度判别，与 z 无关</text>
 
   <rect x="488" y="358" width="382" height="50" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="500" y="379" font-size="14" font-weight="700" fill="#17211f">② 最终筛优（mean &amp; 加权 p95 均不得差于现状）</text>
+  <text x="500" y="379" font-size="14" font-weight="700" fill="#17211f">③ 最终筛优（mean &amp; 加权 p95 均不得差于现状）</text>
   <text x="500" y="398" font-size="13.5" fill="#8f3229">z 过高 → 候选均值失衡 → 裁决全淘汰 → 保持不动</text>
 </svg>

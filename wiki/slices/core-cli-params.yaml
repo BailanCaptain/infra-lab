@@ -47,11 +47,11 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L34"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L247-L265"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1530-L1570"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1775-L1805"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/configs/fp8_config.py#L24-L40"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1775-L1805"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L40"
   - "vllm@62d4bc3c:vllm/config/cache.py#L215-L235"
-  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L397-L415"
-  - "vllm@c410543d:vllm/config/cache.py#L216-L236"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L397-L415"
+  - "vllm@65ada0c4:vllm/config/cache.py#L216-L236"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

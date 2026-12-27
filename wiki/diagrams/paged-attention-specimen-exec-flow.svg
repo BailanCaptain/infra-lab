@@ -193,8 +193,8 @@
 
   <rect x="724" y="434" width="292" height="84" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
   <text x="734" y="454" font-size="12" font-weight="700" fill="#7a3a6a">npu_fused_infer_attention_score (FIA)</text>
-  <text x="734" y="473" font-size="12" fill="#4d5652">直收 block_table + block_size + seq_lens</text>
-  <text x="734" y="491" font-size="12" fill="#4d5652">按块表原地索引物理块，不拼连续张量</text>
+  <text x="734" y="473" font-size="12" fill="#4d5652">有历史路径直收 block_table + seq_lens</text>
+  <text x="734" y="491" font-size="12" fill="#4d5652">原地跨块读（首步 PrefillNoCache 读连续 KV）</text>
   <text x="734" y="508" font-size="12" fill="#66716d">SFA 稀疏注意力同样原生走 block_table</text>
 
   <rect x="724" y="526" width="292" height="68" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>

@@ -190,6 +190,8 @@ const EMPTY_CONSTELLATION_LAYOUT: ConstellationLayout = {
   skeletonEdgeIndices: [],
   coreTrajectoryPath: "",
   sectors: [],
+  usedPrecomputed: false,
+  inputHash: "",
 };
 
 export function CausalConstellationStage({
@@ -232,6 +234,12 @@ export function CausalConstellationStage({
   const [isPanning, setIsPanning] = useState(false);
 
   const glideRafRef = useRef<number>(0);
+  const wheelRafRef = useRef<number>(0);
+  const pendingWheelRef = useRef<{ factor: number; clientX: number; clientY: number } | null>(null);
+  const dragRafRef = useRef<number>(0);
+  const pendingNodeDragRef = useRef<{ nodeId: string; x: number; y: number } | null>(null);
+  const pendingPanClientRef = useRef<{ clientX: number; clientY: number } | null>(null);
+  const cachedProjectionRef = useRef<ConstellationSvgProjection | null>(null);
   const panDragRef = useRef<ConstellationPanDragState>({
     active: false,
     originX: 0,
@@ -328,15 +336,27 @@ export function CausalConstellationStage({
     }
   }, []);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const invalidateProjection = () => {
+      cachedProjectionRef.current = null;
+    };
+    window.addEventListener("resize", invalidateProjection);
+    return () => {
+      window.removeEventListener("resize", invalidateProjection);
       if (glideRafRef.current) {
         cancelAnimationFrame(glideRafRef.current);
         glideRafRef.current = 0;
       }
-    },
-    [],
-  );
+      if (wheelRafRef.current) {
+        cancelAnimationFrame(wheelRafRef.current);
+        wheelRafRef.current = 0;
+      }
+      if (dragRafRef.current) {
+        cancelAnimationFrame(dragRafRef.current);
+        dragRafRef.current = 0;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     onZoomChange?.(camera.zoom);
@@ -458,10 +478,17 @@ export function CausalConstellationStage({
     };
   }, [cameraRef, zoomAroundPoint, resetView, focusNodeCamera, focusNebulaCamera]);
 
-  // Non-passive wheel listener for smooth cursor-centered zoom without browser scroll jitter
+  // Non-passive wheel listener with rAF coalescing (1 projection + 1 camera commit per frame)
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
+    const flushWheel = () => {
+      wheelRafRef.current = 0;
+      const pending = pendingWheelRef.current;
+      pendingWheelRef.current = null;
+      if (!pending) return;
+      zoomAroundPoint(pending.factor, pending.clientX, pending.clientY);
+    };
     const onWheel = (e: globalThis.WheelEvent) => {
       if (!immersive && !e.ctrlKey && !e.metaKey && cameraStateRef.current.zoom <= 1.01) {
         return;
@@ -469,10 +496,25 @@ export function CausalConstellationStage({
       e.preventDefault();
       const intensity = Math.min(0.24, Math.max(0.06, Math.abs(e.deltaY) * 0.0014));
       const factor = e.deltaY < 0 ? 1 + intensity : 1 / (1 + intensity);
-      zoomAroundPoint(factor, e.clientX, e.clientY);
+      const prev = pendingWheelRef.current;
+      pendingWheelRef.current = {
+        factor: prev ? prev.factor * factor : factor,
+        clientX: e.clientX,
+        clientY: e.clientY,
+      };
+      if (!wheelRafRef.current) {
+        wheelRafRef.current = requestAnimationFrame(flushWheel);
+      }
     };
     svg.addEventListener("wheel", onWheel, { passive: false });
-    return () => svg.removeEventListener("wheel", onWheel);
+    return () => {
+      svg.removeEventListener("wheel", onWheel);
+      if (wheelRafRef.current) {
+        cancelAnimationFrame(wheelRafRef.current);
+        wheelRafRef.current = 0;
+      }
+      pendingWheelRef.current = null;
+    };
   }, [immersive, zoomAroundPoint]);
 
   const queryNorm = nodeQuery.trim().toLocaleLowerCase();
@@ -614,8 +656,40 @@ export function CausalConstellationStage({
     ],
   );
 
+  const flushPendingDragFrame = useCallback(() => {
+    dragRafRef.current = 0;
+    const pendingNode = pendingNodeDragRef.current;
+    if (pendingNode) {
+      pendingNodeDragRef.current = null;
+      setDragOffsets((prev) => ({
+        ...prev,
+        [pendingNode.nodeId]: { x: pendingNode.x, y: pendingNode.y },
+      }));
+    }
+    const pendingPan = pendingPanClientRef.current;
+    if (pendingPan && panDragRef.current.active) {
+      pendingPanClientRef.current = null;
+      const svg = svgRef.current;
+      const proj = cachedProjectionRef.current ?? (svg ? getSvgProjection(svg) : null);
+      if (proj) {
+        cachedProjectionRef.current = proj;
+        applyLiveCameraTransform(
+          stepConstellationPanDrag(
+            panDragRef.current,
+            cameraStateRef.current,
+            pendingPan.clientX,
+            pendingPan.clientY,
+            proj.scale,
+          ),
+        );
+      }
+    }
+  }, [applyLiveCameraTransform]);
+
   const handleSvgPointerDown = (e: PointerEvent<SVGSVGElement>) => {
     if (e.button !== 0) return;
+    const projection = getSvgProjection(e.currentTarget);
+    cachedProjectionRef.current = projection;
     const starEl = (e.target as Element)?.closest?.<Element>("[data-star-node]");
     if (starEl) {
       const nodeId = starEl.getAttribute("data-star-id");
@@ -642,7 +716,6 @@ export function CausalConstellationStage({
     cancelGlide();
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsPanning(true);
-    const { scale } = getSvgProjection(e.currentTarget);
     panDragRef.current = {
       active: true,
       originX: e.clientX,
@@ -651,7 +724,7 @@ export function CausalConstellationStage({
       startY: e.clientY,
       lastClientX: e.clientX,
       lastClientY: e.clientY,
-      lastScale: scale,
+      lastScale: projection.scale,
       panX: cameraStateRef.current.panX,
       panY: cameraStateRef.current.panY,
       moved: false,
@@ -667,24 +740,29 @@ export function CausalConstellationStage({
       const dxClient = e.clientX - nd.startX;
       const dyClient = e.clientY - nd.startY;
       if (!nd.moved && Math.hypot(dxClient, dyClient) < DRAG_CLICK_THRESHOLD_PX) return;
-      nd.moved = true;
-      setDraggingNodeId(nd.nodeId);
-      const { scale } = getSvgProjection(svg);
-      const worldFactor = 1 / (scale * cameraStateRef.current.zoom);
+      if (!nd.moved) {
+        nd.moved = true;
+        setDraggingNodeId(nd.nodeId);
+      }
+      const proj = cachedProjectionRef.current ?? getSvgProjection(svg);
+      cachedProjectionRef.current = proj;
+      const worldFactor = 1 / (proj.scale * cameraStateRef.current.zoom);
       const nextDx = Number((nd.origX + dxClient * worldFactor).toFixed(1));
       const nextDy = Number((nd.origY + dyClient * worldFactor).toFixed(1));
       nd.deltaX = nextDx;
       nd.deltaY = nextDy;
-      setDragOffsets((prev) => ({ ...prev, [nd.nodeId]: { x: nextDx, y: nextDy } }));
+      pendingNodeDragRef.current = { nodeId: nd.nodeId, x: nextDx, y: nextDy };
+      if (!dragRafRef.current) {
+        dragRafRef.current = requestAnimationFrame(flushPendingDragFrame);
+      }
       return;
     }
 
     if (panDragRef.current.active) {
-      const { scale } = getSvgProjection(svg);
-      // Mutate outer <g transform> directly during active drag for 60fps zero-reconcile panning
-      applyLiveCameraTransform(
-        stepConstellationPanDrag(panDragRef.current, cameraStateRef.current, e.clientX, e.clientY, scale),
-      );
+      pendingPanClientRef.current = { clientX: e.clientX, clientY: e.clientY };
+      if (!dragRafRef.current) {
+        dragRafRef.current = requestAnimationFrame(flushPendingDragFrame);
+      }
     }
   };
 
@@ -692,6 +770,11 @@ export function CausalConstellationStage({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    if (dragRafRef.current) {
+      cancelAnimationFrame(dragRafRef.current);
+      flushPendingDragFrame();
+    }
+    cachedProjectionRef.current = null;
 
     if (nodeDragRef.current.active) {
       const nd = nodeDragRef.current;

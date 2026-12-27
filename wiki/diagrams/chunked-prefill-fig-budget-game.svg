@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 496" width="900" height="496" role="img" aria-label="v0.30.0 单步 token_budget 扣减标尺、TTFT 与 Decode ITL 权衡曲线及昇腾耦合规则图" font-family="var(--font-sans)">
   <title>v0.30.0 单步 token_budget 扣减标尺、TTFT 与 Decode ITL 双向权衡曲线及昇腾默认回落与并行改写规则。</title>
-  <desc>上半部分用单步预算标尺展示 Scheduler.schedule 先扣 running Decode（每条 1 或投机 1+K），余量按 min(待算差额, long_prefill_token_threshold, 剩余预算) 切给 Prefill 分块；左下部分画出 max_num_batched_tokens 从 512 到 32768 的 TTFT 下降与 Decode ITL 抖动上升两条权衡曲线并标出昇腾 vllm serve 默认 2048 落点；右下部分用纵向三节点轨道汇总昇腾 2048 回落（NotImplementedError）、SP+PCP 向上取整至 tp×pcp 倍数及 PP&gt;1/CPP 放大空间。关联符号：token_budget, max_num_scheduled_tokens, num_tokens_with_spec, long_prefill_token_threshold, get_device_total_memory, NotImplementedError, prefill_context_parallel_size, tp_pcp_size, max_num_batched_tokens, ProfilingChunkManager, base_chunk_size。</desc>
+  <desc>上半部分用单步预算标尺展示 Scheduler.schedule 先扣 running Decode（每条 1 或投机 1+K），余量按 min(待算差额, long_prefill_token_threshold(&gt;0生效), 剩余预算) 切给 Prefill 分块；左下部分画出 max_num_batched_tokens 从 512 到 32768 的 TTFT 下降与 Decode ITL 抖动上升两条权衡曲线并标出昇腾 vllm serve 默认 2048 落点；右下部分用纵向三节点轨道汇总昇腾 2048 回落（NotImplementedError）、SP+PCP 向上取整至 tp×pcp 倍数及 PP&gt;1/CPP 放大空间。关联符号：token_budget, max_num_scheduled_tokens, num_tokens_with_spec, long_prefill_token_threshold, get_device_total_memory, NotImplementedError, prefill_context_parallel_size, tp_pcp_size, max_num_batched_tokens, ProfilingChunkManager, base_chunk_size。</desc>
 
   <!-- Zone A: Proportional single-step token_budget deduction ruler -->
   <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">一、单步 token_budget 扣减标尺（v0.30.0 Scheduler.schedule）</text>
@@ -12,7 +12,7 @@
 
   <rect x="240" y="42" width="416" height="52" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
   <text x="448" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">② 剩余额度切给 Prefill 分块</text>
-  <text x="448" y="84" text-anchor="middle" font-size="13" fill="#3a4f93">min(待算差额, 单条阈值, 剩余预算)</text>
+  <text x="448" y="84" text-anchor="middle" font-size="13" fill="#3a4f93">min(待算差额, 单条阈值(&gt;0生效), 剩余预算)</text>
 
   <rect x="662" y="42" width="222" height="52" rx="6" fill="#ece9df" stroke="#8a928f" stroke-width="1.3" stroke-dasharray="5 4"/>
   <text x="773" y="64" text-anchor="middle" font-size="14" font-weight="700" fill="#4d5652">③ 步内富余 / 下一新单</text>

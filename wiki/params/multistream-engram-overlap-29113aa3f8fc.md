@@ -26,7 +26,7 @@ relations:
     note: 作为 additional_config 顶层布尔键由 AscendConfig 解析，显式传值优先于硬件默认策略
 verified:
   - releases/v0.30.0
-updated: '2026-12-02'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 辅助流重叠机制与图模式边界
@@ -39,7 +39,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L1243-L1265'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/deepseek_v41/model.py#L1425-L1450'
   - >-
-    vllm-ascend@9228f19e:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L365-L390
+    vllm-ascend@d9945916:docs/source/tutorials/models/DeepSeek-V4.1-Flash.md#L365-L390
 rawSources:
   - >-
     raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
@@ -62,7 +62,7 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
-| 配置入口 | `--additional-config '{"multistream_engram_overlap": <bool>}'` | 顶层 `AscendConfig` 字段，拼错键名会被严格校验拦截 |
+| 配置入口 | `--additional-config '{"multistream_engram_overlap": <bool>}'` | 顶层 `AscendConfig` 字段，拼错键名在标准环境会被严格校验拦截（仅装有 `vllm_omni` 时告警过滤） |
 | 类型与动态默认 | `bool`；Atlas A5（`FP8_OPTIMIZED`）为 `true`，A2/A3/310P 为 `false` | 不写此键时随硬件家族自动切换，跨代迁移脚本建议显式写出 |
 | 生效模型范围 | 含 `has_engram` 的模型（`DeepSeek-V4.1` 及其多模态语言主干） | 普通稠密或常规 MoE 模型不读取此字段，设为 `true` 无副作用 |
 | 允许重叠的步进图模式 | 单步图模式 `cg_mode` 为 `NONE`（即时执行）或 `FULL`（整图，含 `FULL_DECODE_ONLY`） | 单步解析为 `PIECEWISE`（分段图，含 `FULL_AND_PIECEWISE` 的分段步）时自动退回主流串行 |
@@ -88,7 +88,7 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 ## 对照源码
 
 - **配置定义与动态默认**：`v0.30.0` 基线 `AscendConfig.multistream_engram_overlap` 及其 `DeviceAdaptorFamily.FP8_OPTIMIZED` 动态默认工厂见 `ascend_config.py#L567-L575` [C1][C2]。
-- **模型初始化、事件同步与图模式门控**：`deepseek_v41/model.py#L1065-L1078` 读取配置存入 `_engram_overlap_enabled` [C3]；`#L1243-L1265` 与 `#L1425-L1450` 实现辅助流 `ExternalEvent` 同步及 `cg_mode in (NONE, FULL)` 门控 [C4][C5]；官方教程的 P/D 分离建议见 `DeepSeek-V4.1-Flash.md#L365-L390` [S6]；跨机型默认差异排查提示由 `default_factory` 分支静态推导 [D]。
+- **模型初始化、事件同步与图模式门控**：`deepseek_v41/model.py#L1065-L1078` 读取配置存入 `_engram_overlap_enabled` [C3]；`#L1243-L1265` 与 `#L1425-L1450` 实现辅助流 `ExternalEvent` 同步及 `cg_mode in (NONE, FULL)` 门控 [C4][C5]；`main` 官方教程的 P/D 分离建议见 `d9945916:DeepSeek-V4.1-Flash.md#L365-L390` [S6]；跨机型默认差异排查提示由 `default_factory` 分支静态推导 [D]。
 - **待核**：本工作区无 Atlas A5 / A3 实机环境，尚缺不同批大小下 `FULL` 图开闭该开关的端到端 TPOT（单 token 生成时延）与流间等待时间实测数据 [!]。
 
 ## 参数定义（自动生成）
@@ -118,5 +118,5 @@ Prepare Engram hashes, lookups and DP/TP exchanges on an auxiliary stream; FULL 
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

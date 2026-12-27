@@ -5,7 +5,7 @@
  */
 
 import type { SearchWorkerRequest, SearchWorkerResponse } from "./search-worker-client";
-import { createTieredIndexSession, type TieredIndexSession } from "./tiered-index";
+import { createTieredIndexSession, type TieredIndexSession, type TieredPageMeta } from "./tiered-index";
 
 function isOfflineOrFallbackableResponse(res: Response, isApiUrl: boolean): boolean {
   const ct = (res.headers?.get("content-type") ?? "").toLowerCase();
@@ -83,11 +83,25 @@ export function createSearchWorkerHandler(
   let activeSearchBaseUrl = "";
   let activeApiPagesUrl = "";
   let activeSessionEpoch = 0;
+  let sentPagesMetaKey = "";
   let cancelledUpToSeq = 0;
   const cancelledSeqs = new Set<number>();
   let session: TieredIndexSession | null = null;
 
   const isCancelled = (seq: number): boolean => seq <= cancelledUpToSeq || cancelledSeqs.has(seq);
+
+  const takePagesMetaOnce = (
+    targetSession: TieredIndexSession,
+    loadedRevision: string,
+    candidateMeta?: ReadonlyArray<TieredPageMeta>,
+  ): ReadonlyArray<TieredPageMeta> | undefined => {
+    const key = `${activeSessionEpoch}:${loadedRevision}`;
+    if (sentPagesMetaKey === key) return undefined;
+    const meta = candidateMeta && candidateMeta.length > 0 ? candidateMeta : targetSession.getPagesMeta();
+    if (meta.length === 0) return undefined;
+    sentPagesMetaKey = key;
+    return meta;
+  };
 
   const ensureSession = (
     revision: string,
@@ -111,6 +125,7 @@ export function createSearchWorkerHandler(
     activeSearchBaseUrl = searchBaseUrl;
     activeApiPagesUrl = apiPagesUrl;
     activeSessionEpoch = sessionEpoch;
+    sentPagesMetaKey = "";
     cancelledUpToSeq = 0;
     cancelledSeqs.clear();
 
@@ -160,11 +175,13 @@ export function createSearchWorkerHandler(
           .then(() => {
             if (session === nextSession && activeRevision === msg.revision) {
               const loadedRevision = nextSession.revision ?? msg.revision;
+              const pagesMeta = takePagesMetaOnce(nextSession, loadedRevision);
               post({
                 type: "tier0-ready",
                 revision: msg.revision,
                 loadedRevision,
                 usedFallback: loadedRevision !== msg.revision,
+                ...(pagesMeta ? { pagesMeta } : {}),
               });
             }
           })
@@ -214,6 +231,7 @@ export function createSearchWorkerHandler(
                   return;
                 }
                 const loadedRevision = targetSession.revision ?? revision;
+                const pagesMeta = takePagesMetaOnce(targetSession, loadedRevision, snap.pagesMeta);
                 post({
                   type: "tier0-hits",
                   seq,
@@ -221,7 +239,7 @@ export function createSearchWorkerHandler(
                   loadedRevision,
                   usedFallback: loadedRevision !== revision,
                   hits: snap.hits,
-                  pagesMeta: snap.pagesMeta,
+                  ...(pagesMeta ? { pagesMeta } : {}),
                   isComplete: snap.isComplete,
                 });
               }
@@ -238,6 +256,7 @@ export function createSearchWorkerHandler(
               (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt,
             );
             const loadedRevision = targetSession.revision ?? revision;
+            const pagesMeta = takePagesMetaOnce(targetSession, loadedRevision);
             post({
               type: "final-hits",
               seq,
@@ -245,7 +264,7 @@ export function createSearchWorkerHandler(
               loadedRevision,
               usedFallback: loadedRevision !== revision,
               hits,
-              pagesMeta: targetSession.getPagesMeta(),
+              ...(pagesMeta ? { pagesMeta } : {}),
               fetchedShards: emittedCompleteTier0
                 ? 0
                 : Math.max(0, targetSession.getLoadedShardCount() - shardsBefore),

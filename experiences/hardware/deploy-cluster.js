@@ -1121,23 +1121,51 @@ export function createDeployMacroController(ctx) {
     return null;
   }
 
+  const _projVec = new THREE.Vector3();
+  let lastLabelsViewBox = '';
+  let lastSizeModeKey = '';
+
+  function invalidateLabelSizes() {
+    lastSizeModeKey = '';
+    lastProjectKey = '';
+    for (const e of nodeEntries) {
+      e._w = -1;
+      e._h = -1;
+    }
+    for (const b of staticBadges) {
+      b._w = -1;
+      b._h = -1;
+    }
+  }
+
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    document.fonts.ready.then(() => {
+      if (!ctx.viewerDisposed) invalidateLabelSizes();
+    });
+  }
+
   function projectLabels() {
     const root = getLabelsRoot();
     if (!mode || !root) return;
     const stageEl = getStageEl();
     if (!stageEl) return;
+
+    // Step 1 & 2 (Invalidate + Batched Read Phase BEFORE any DOM style writes)
     const rect = stageEl.getBoundingClientRect();
     const w = rect.width || 1;
     const h = rect.height || 1;
+    const dpr = typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1;
     const bannerEl = getBannerEl();
     const bannerHidden = !bannerEl || bannerEl.hidden;
-    const projKey = `${layoutEpoch}:${Math.round(w)}x${Math.round(h)}:${bannerHidden ? 1 : 0}:${camera.position.x.toFixed(4)},${camera.position.y.toFixed(4)},${camera.position.z.toFixed(4)}:${camera.quaternion.x.toFixed(4)},${camera.quaternion.y.toFixed(4)},${camera.quaternion.z.toFixed(4)},${camera.quaternion.w.toFixed(4)}:${camera.fov.toFixed(2)}:${camera.aspect.toFixed(4)}`;
+    const sizeModeKey = `${layoutEpoch}:${Math.round(w)}x${Math.round(h)}@${dpr}`;
+    if (sizeModeKey !== lastSizeModeKey) {
+      lastSizeModeKey = sizeModeKey;
+      for (const e of nodeEntries) { e._w = -1; e._h = -1; }
+      for (const b of staticBadges) { b._w = -1; b._h = -1; }
+    }
+    const projKey = `${sizeModeKey}:${bannerHidden ? 1 : 0}:${camera.position.x.toFixed(4)},${camera.position.y.toFixed(4)},${camera.position.z.toFixed(4)}:${camera.quaternion.x.toFixed(4)},${camera.quaternion.y.toFixed(4)},${camera.quaternion.z.toFixed(4)},${camera.quaternion.w.toFixed(4)}:${camera.fov.toFixed(2)}:${camera.aspect.toFixed(4)}`;
     if (projKey === lastProjectKey && !root.hidden) return;
     lastProjectKey = projKey;
-    camera.updateMatrixWorld(true);
-    const linesSvg = getLabelsLines();
-    if (linesSvg) linesSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    root.hidden = false;
 
     let bLeft = -1;
     let bRight = -1;
@@ -1152,46 +1180,88 @@ export function createDeployMacroController(ctx) {
         bSafeBase = Math.min(h * 0.42, relBottom + 12);
       }
     }
+
+    // Pure JS frustum check first to identify visible items without writing DOM styles.
+    camera.updateMatrixWorld(true);
+    const hiddenNodes = [];
+    const activeNodes = [];
+    for (const e of nodeEntries) {
+      if (!e.tagEl) continue;
+      _projVec.copy(e.anchorWorld).project(camera);
+      if (_projVec.z > 1) {
+        hiddenNodes.push(e);
+        continue;
+      }
+      activeNodes.push({
+        entry: e,
+        ax: (_projVec.x * 0.5 + 0.5) * w,
+        ay: (-_projVec.y * 0.5 + 0.5) * h,
+      });
+    }
+    const hiddenBadges = [];
+    const activeBadges = [];
+    for (const b of staticBadges) {
+      if (ctx.embedded) {
+        hiddenBadges.push(b);
+        continue;
+      }
+      _projVec.copy(b.anchorWorld).project(camera);
+      if (_projVec.z > 1) {
+        hiddenBadges.push(b);
+        continue;
+      }
+      activeBadges.push({
+        entry: b,
+        ax: (_projVec.x * 0.5 + 0.5) * w,
+        ay: (-_projVec.y * 0.5 + 0.5) * h,
+      });
+    }
+
+    // Batch-measure only uncached/changed labels (zero reads on steady-state 60fps orbit frames).
+    const needReveal = [];
+    const rootWasHidden = root.hidden;
+    const collectMeasure = (entry) => {
+      const el = entry.tagEl;
+      const contentKey = el.textContent ?? '';
+      if (entry._w > 0 && entry._h > 0 && entry._contentKey === contentKey) return;
+      if (rootWasHidden || el.style.display === 'none') {
+        needReveal.push({ entry, el, contentKey });
+      } else {
+        entry._w = Math.max(el.offsetWidth, el.scrollWidth);
+        entry._h = el.offsetHeight;
+        entry._contentKey = contentKey;
+      }
+    };
+    for (const item of activeNodes) collectMeasure(item.entry);
+    for (const item of activeBadges) collectMeasure(item.entry);
+
+    if (needReveal.length > 0) {
+      if (rootWasHidden) root.hidden = false;
+      for (const item of needReveal) {
+        item.el.style.visibility = 'hidden';
+        item.el.style.display = '';
+      }
+      for (const item of needReveal) {
+        item.entry._w = Math.max(item.el.offsetWidth, item.el.scrollWidth);
+        item.entry._h = item.el.offsetHeight;
+        item.entry._contentKey = item.contentKey;
+      }
+    }
+
+    // Step 3 (Pure JS 2D AABB Projection & Repulsion Solve)
     const minTopFor = (x, hw, tagH) =>
       (bRight > bLeft && x + hw + 6 > bLeft && x - hw - 6 < bRight ? bSafeBase : 14) + tagH;
 
     const vis = [];
-    for (const e of nodeEntries) {
-      if (!e.tagEl) continue;
-      const ndc = e.anchorWorld.clone().project(camera);
-      if (ndc.z > 1) {
-        e.tagEl.style.display = 'none';
-        if (e.tickEl) e.tickEl.setAttribute('d', '');
-        continue;
-      }
-      e.tagEl.style.display = '';
-      const ax = (ndc.x * 0.5 + 0.5) * w;
-      const ay = (-ndc.y * 0.5 + 0.5) * h;
-      const measuredW = e.tagEl.scrollWidth || e.tagEl.offsetWidth || 140;
-      const halfW = Math.min(186, Math.max(ctx.embedded?28:64, measuredW * 0.5));
-      const tagH = Math.max(30, (e.tagEl.offsetHeight || 28) + 6);
+    for (const { entry: e, ax, ay } of activeNodes) {
+      const halfW = Math.min(186, Math.max(ctx.embedded ? 28 : 64, (e._w || 140) * 0.5));
+      const tagH = Math.max(30, (e._h || 28) + 6);
       const sideOff = e.sideDir ? e.sideDir * (halfW + 18) : 0;
       vis.push({ el: e.tagEl, tickEl: e.tickEl, ax, ay, tx: ax + sideOff, ty: ay - (e.sideDir ? 0 : 10), halfW, tagH, sideDir: e.sideDir || 0 });
     }
-    for (const b of staticBadges) {
-      // The workbench already exposes HBM, connector and transfer details beside the scene.
-      if(ctx.embedded){
-        b.tagEl.style.display='none';
-        if(b.tickEl)b.tickEl.setAttribute('d','');
-        continue;
-      }
-      const ndc = b.anchorWorld.clone().project(camera);
-      if (ndc.z > 1) {
-        b.tagEl.style.display = 'none';
-        if (b.tickEl) b.tickEl.setAttribute('d', '');
-        continue;
-      }
-      b.tagEl.style.display = '';
-      const ax = (ndc.x * 0.5 + 0.5) * w;
-      const ay = (-ndc.y * 0.5 + 0.5) * h;
-      const measuredW = b.tagEl.offsetWidth;
-      const halfW = Math.min(150, measuredW > 0 ? measuredW * 0.5 : b.halfW || 72);
-      const tagH = Math.max(36, (b.tagEl.offsetHeight || 34) + 8);
+    for (const { entry: b, ax, ay } of activeBadges) {
+      const halfW = Math.min(150, b._w > 0 ? b._w * 0.5 : b.halfW || 72);
+      const tagH = Math.max(36, (b._h || 34) + 8);
       const sideOff = b.sideDir ? b.sideDir * (halfW + 16) : 0;
       vis.push({ el: b.tagEl, tickEl: b.tickEl, ax, ay, tx: ax + sideOff, ty: ay - (b.sideDir ? 0 : 10), halfW, tagH, sideDir: b.sideDir || 0 });
     }
@@ -1201,7 +1271,6 @@ export function createDeployMacroController(ctx) {
       if (v.ty < mt) v.ty = mt;
     }
 
-    // Repel overlapping tags cleanly
     vis.sort((a, b) => a.ay - b.ay || a.ax - b.ax);
     for (let pass = 0; pass < 14; pass += 1) {
       for (let i = 0; i < vis.length; i += 1) {
@@ -1233,9 +1302,31 @@ export function createDeployMacroController(ctx) {
       }
     }
 
+    // Step 4 (Batched DOM Write Phase)
+    const linesSvg = getLabelsLines();
+    const nextVb = `0 0 ${w} ${h}`;
+    if (linesSvg && nextVb !== lastLabelsViewBox) {
+      linesSvg.setAttribute('viewBox', nextVb);
+      lastLabelsViewBox = nextVb;
+    }
+    if (root.hidden) root.hidden = false;
+
+    for (const e of hiddenNodes) {
+      if (e.tagEl.style.display !== 'none') e.tagEl.style.display = 'none';
+      if (e.tagEl.style.visibility === 'hidden') e.tagEl.style.visibility = '';
+      if (e.tickEl) e.tickEl.setAttribute('d', '');
+    }
+    for (const b of hiddenBadges) {
+      if (b.tagEl.style.display !== 'none') b.tagEl.style.display = 'none';
+      if (b.tagEl.style.visibility === 'hidden') b.tagEl.style.visibility = '';
+      if (b.tickEl) b.tickEl.setAttribute('d', '');
+    }
+
     for (const v of vis) {
       const cx = THREE.MathUtils.clamp(v.tx, v.halfW + 8, Math.max(v.halfW + 8, w - v.halfW - 8));
       const cy = THREE.MathUtils.clamp(v.ty, minTopFor(cx, v.halfW, v.tagH), Math.max(v.tagH + 10, h - 10));
+      if (v.el.style.display === 'none') v.el.style.display = '';
+      if (v.el.style.visibility === 'hidden') v.el.style.visibility = '';
       v.el.style.left = `${cx.toFixed(1)}px`;
       v.el.style.top = `${cy.toFixed(1)}px`;
       if (v.tickEl) {
@@ -1336,6 +1427,7 @@ export function createDeployMacroController(ctx) {
     setHoverEntry,
     raycastMacro,
     projectLabels,
+    invalidateLabelSizes,
     tick,
     setTheme,
     dispose,

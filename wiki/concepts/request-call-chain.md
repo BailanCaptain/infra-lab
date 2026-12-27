@@ -10,7 +10,7 @@ legacyAnchors:
   常见误解: 超时参数崩溃冒泡与线上排障边界
   生产边界与防坑速查表: 超时参数崩溃冒泡与线上排障边界
 summary: >-
-  把单条生成请求的七站落回代码：前端注册输出队列与反分词器后经 ZMQ 提交给 EngineCore，EngineCore 排步并驱动 Worker 准备输入、跑前向、在前向返回空值时采样并回传 token；结合日志前缀、traceback 与三层超时定位故障站点。
+  把单条生成请求的七站落回代码：前端注册输出队列与反分词器后经 ZMQ 提交给 EngineCore，EngineCore 排步并驱动 Worker 准备输入、跑前向并按同步/异步双 RPC 路径触发采样回传 token；结合日志前缀、traceback 与三层超时定位故障站点。
 aliases:
   - 调用链
   - call chain
@@ -94,7 +94,7 @@ updated: '2026-12-06'
 origin: direct
 ---
 
-[调用链](#七站分在三种进程里)是一串函数的接力路径：A 调 B，B 再调 C。一条普通生成请求跑出一个切词单元（token）共经七站：前端 `API server` 进程先在本地输出处理器（`OutputProcessor`）登记输出队列与反分词器（把整数 token 编号还原成文字的组件），再通过跨进程消息把请求交给引擎核心（`EngineCore`）；`EngineCore` 每步排出调度计划，驱动每张昇腾芯片（NPU）上的设备执行器（`Worker`）准备输入、跑完逐层前向，在前向未直接返回结果时再发起一次采样调用，最后把新 token 送回前端。
+[调用链](#七站分在三种进程里)是一串函数的接力路径：A 调 B，B 再调 C。一条普通生成请求跑出一个切词单元（token）共经七站：前端 `API server` 进程先在本地输出处理器（`OutputProcessor`）登记输出队列与反分词器（把整数 token 编号还原成文字的组件），再通过跨进程消息把请求交给引擎核心（`EngineCore`）；`EngineCore` 每步排出调度计划，驱动每张昇腾芯片（NPU）上的设备执行器（`Worker`）准备输入、跑完逐层前向并经 `sample_tokens` 完成采样，最后把新 token 送回前端。
 
 先对齐上游边界：**Nginx / Envoy / 业务 API 网关**挡在 `vllm serve` 外面，不进入本页函数链路；服务级五站时序与 `TTFB/TTFT/TTFC/TTFA` 指标口径见 [敲下回车之后](request-journey.md)，进程拉起与对象归属见 [进程与执行器](engine-processes.md)，Worker 启动建组与权重加载见 [NPUWorker 生命周期](npu-worker-lifecycle.md)。**本页专讲 `v0.30.0` 主基线上七站的进程归属、四条跨进程通道、关键函数入口，以及报错或卡住时怎样凭日志前缀、traceback（Python 函数调用栈回溯）与三层超时定位故障站点。** traceback 只呈现出错进程那一刻的栈帧，跨进程交接必须把多份日志拼起来看，才能分清“前端已接单登记”与“`EngineCore` / `Worker` 真正接手执行”。
 
@@ -113,7 +113,7 @@ origin: direct
 | 2 调度 | `EngineCore` | `Scheduler.schedule` | `EngineCore` 进程 | `vllm`（部分函数可被 `vllm-ascend` 补丁替换） |
 | 3 准备输入 | `Worker` | `NPUWorker.execute_model` | 单卡在 `EngineCore` 内直调；多卡在各 `Worker` 进程 | `vllm-ascend` |
 | 4 逐层前向 | `Worker` | `NPUModelRunner._model_forward` | 同第 3 站 | `vllm-ascend` |
-| 5 采样与可选草拟 | `Worker` | `NPUModelRunner.sample_tokens`（仅前向返回 `None` 时调用） | 同第 3 站 | `vllm-ascend` |
+| 5 采样与可选草拟 | `Worker` | `NPUModelRunner.sample_tokens`（同步下前向返回 `None` 时调用；默认异步普通步直接提交） | 同第 3 站 | `vllm-ascend` |
 | 6 结果更新 | `EngineCore` | `Scheduler.update_from_output` | `EngineCore` 进程 | `vllm` |
 | 7 返回与收尾 | API server | `OutputProcessor.process_outputs` | API server 进程 | `vllm` |
 
@@ -132,11 +132,11 @@ file: request-call-chain
 - **HCCL（`Worker` ↔ `Worker`，搬运张量）**：HCCL（昇腾集合通信库）负责芯片之间的高速张量交换——机内 TP 卡间在每层合并隐藏向量，开启 EP 时全部参与卡在 MoE 层互相派发与收回 token。
 - **gloo（进程间对齐控制小数字）**：gloo 是 PyTorch 自带的 CPU 集合通信后端，适合传输极小的控制信息。多 DP 组场景里它用在两处：各 `EngineCore` 每 32 步交换一次“本组是否还有未完成请求”，全空才一起停步；在需要跨组同步的 MoE 部署中，`Worker` 在每步开算前经 `_sync_metadata_across_dp` 通过 DP 组的 CPU 通信域（`gloo`）对齐“本步算多宽、走不走静态图”。稠密模型和部分分离部署的解码端可[跳过这次对齐](data-parallel.md#2-条件补齐与跳过门控)，单独开启 `--enforce-eager` 不会取消它。
 
-一条请求走完一个新 token 的数据往返因此一目了然（整次 HTTP 请求生成几十上百个词就会重复走几十上百步，而每一步执行又同时服务同批排进来的所有在途请求）：去程走 `ZMQ → 共享内存广播`，计算阶段按需穿插 `gloo` 步宽对齐与 `HCCL` 张量通信，回程由 `output_rank` 经 `共享内存响应队列 → ZMQ` 回到 API server。
+一条请求的跨进程往返因此一目了然：入站提交（`ADD`）仅在请求到达前端时经 `ZMQ` 发送一次；进入 `EngineCore` 后，生成几十上百个词会循环几十上百步，每步同时服务同批排进来的全部在途请求——下行由 `共享内存广播` 下发增量调度计划，计算阶段按需穿插 `gloo` 步宽对齐与 `HCCL` 张量通信，回程由 `output_rank` 经 `共享内存响应队列 → ZMQ` 把本步新 token 推回 API server。
 
 ## 一步之内：EngineCore 给 worker 发两次调用
 
-让另一个进程执行某个函数并取回返回值，叫 **RPC**（Remote Procedure Call，远程过程调用）。在多进程执行器（`mp`）的常规文本生成步里，`EngineCore` 先发一次前向调用，当前向未直接返回最终结果（返回 `None`）时再发第二次采样调用：
+让另一个进程执行某个函数并取回返回值，叫 **RPC**（Remote Procedure Call，远程过程调用）。在多进程执行器（`mp`）的常规文本生成步里，`EngineCore` 一圈会发出前向与采样两次调用——同步 `step()` 下先等待 `execute_model` 返回 `None` 再发 `sample_tokens`；默认异步 `step_with_batch_queue()` 下普通生成步不等 `execute_model` 返回 `None` 就直接异步提交 `sample_tokens`（仅当存在结构化输出跨步依赖时才延迟到前批更新后再发采样，详见 [EngineCore](vllm-engine-core.md)）：
 
 1. **`execute_model`**：把调度清单 `SchedulerOutput`（本步算哪些请求、各算几个 token、新借了哪些 KV 块）广播给本组 `Worker`，完成第 3 站拼输入与第 4 站逐层前向。待预测末行的词表分数（**logits**，词表每个候选词的未归一化得分）暂存在 `ExecuteModelState`（跨两次调用传递前向状态的单槽容器）里，本次调用返回 `None`。
 2. **`sample_tokens`**：`Worker` 取出并清空 `ExecuteModelState`，拿 logits 完成第 5 站采样；开启投机解码（先用轻量草稿模型猜出后续几个候选词再批量核验）时顺带草拟下一轮候选，最后交回装有新 token 编号的 `ModelRunnerOutput`。
@@ -179,9 +179,9 @@ file: request-call-chain-functions
 
 - **① 入口为⑦留下接收点**：`OpenAIServingChat.create_chat_completion` 完成参数校验、聊天模板渲染与分词后，调用 `AsyncLLM.add_request` 构造 `EngineCoreRequest`，在本地 `OutputProcessor` 登记反分词器与输出队列，再经 ZMQ 发给选定的 `EngineCore`（前置校验细节见[API server 入口](api-server-entry.md)）。
 - **② 调度把队列变成步计划**：[EngineCore](vllm-engine-core.md) 收件预处理后交给 `Scheduler` 排入 `waiting`；下一圈 `Scheduler.schedule` 按 token 预算与并发上限决定本步算谁、各算几个，并调用 `KVCacheManager.allocate_slots` 向空闲块池借块（规则见[调度器](vllm-scheduler.md)与[KV 块分配](vllm-kv-block-allocation.md)）。
-- **③ 清单翻译成张量的边界**：广播清单到达每张卡的 `NPUWorker.execute_model`，记完剖析步数并做流水线边界检查后，立刻转交持有的 [NPUModelRunner](npu-model-runner.md)（真正拼输入、跑前向与采样都在 Runner 内完成）。Runner 先同步**持久批次**（`input_batch`，跨步保存请求、块号与进度的表），本步有 token 再调用 `_prepare_inputs` 展平输入张量、换算写入槽位并构建注意力元数据（逐行算法见[准备输入](prepare-inputs-flow.md)）。
+- **③ 清单翻译成张量的边界**：广播清单到达每张卡的 `NPUWorker.execute_model`，记完剖析步数并做流水线边界检查后，立刻转交持有的 [NPUModelRunner](npu-model-runner.md)（真正拼输入、跑前向与采样都在 Runner 内完成）。Runner 先同步**持久批次**（`input_batch`，跨步保存请求、块号与进度的表），本步有 token 再调用 `_prepare_inputs` 展平输入张量与换算写入槽位；随后经过批次执行模式与补齐宽度判定（`_determine_batch_execution_and_padding`），再按各注意力组构建注意力元数据（逐行算法见[准备输入](prepare-inputs-flow.md)）。
 - **④ 前向把 logits 暂存在 Worker**：`set_ascend_forward_context` 写好本步宽度与执行上下文后进入 `_model_forward`，经静态图包装或逐算子路径走完主干各层（如 `Qwen3-8B` 36 层 GQA 或 `Qwen3-30B-A3B` 48 层 MoE），只把选中末行送入词表输出头算出 logits，存入 `ExecuteModelState` 并返回 `None`。
-- **⑤ 采样交回新 token**：`sample_tokens` 取出并清空执行状态，按需叠加语法掩码后运行采样器（或投机拒绝采样器），按请求拆回新 token 并按需草拟下一轮候选。最终由 `output_rank` 经响应队列交回 `EngineCore`；异步调度下返回带“待拷贝”句柄的输出，稍后同步给 CPU。
+- **⑤ 采样交回新 token**：`sample_tokens` 取出并清空执行状态，按需叠加语法掩码后运行采样器（或投机拒绝采样器），按请求拆回新 token 并按需草拟下一轮候选。在多进程 `mp` 模式下，异步调度产生的待拷贝句柄会由 `output_rank` Worker 在放入响应队列前主动调用 `get_output()` 同步取回具体 `ModelRunnerOutput`，因此 `EngineCore` 从响应队列收到的是已取出的结果对象（单进程 `uni` 才由 `EngineCore` 在消费批次队列 future 时直接调 `get_output()`）。
 - **⑥ 更新进度与归还块号**：`Scheduler.update_from_output`（异步下含 `AsyncScheduler._update_request_with_output`）按实际接受数修正进度、追加新 token 并判定停止条件。结束请求立刻调 `_free_request` 还块，并把 `finished_req_ids` 放进下一步清单通知 Worker 清理；每步增量输出同步经 ZMQ 回传前端。
 - **⑦ 沿请求 ID 找到输出队列**：前端后台任务执行 `OutputProcessor.process_outputs` 做增量反分词与停止词检查，HTTP 生成器从收集器取文本，以 **SSE**（Server-Sent Events，HTTP 单向流式事件帧）实时推给客户端（详见[流式输出](streaming-output.md)）。
 

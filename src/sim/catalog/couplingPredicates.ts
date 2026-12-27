@@ -301,7 +301,7 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
   },
   {
     id: "cp-fused-mc2-3-a5-only",
-    title: "enable_fused_mc2=3（MegaMoE 共享专家融合）仅支持 v0.34.0+ 且限 Ascend 950DT (A5)",
+    title: "enable_fused_mc2=3（MegaMoE 共享专家融合）仅支持 v0.34.0+ 且限 Atlas A5 (MXFP) / A3 (INT8)",
     severity: "blocker",
     involvedCanonicalNames: ["additional_config.enable_fused_mc2", "derived.megamoe_shared_expert_fusion"],
     involvedKnobIds: ["cfg_enable_fused_mc2"],
@@ -311,21 +311,21 @@ export const UNIFIED_COUPLING_PREDICATES: readonly UnifiedCouplingPredicate[] = 
       const fused = readNum(ctx.selections.cfg_enable_fused_mc2);
       if (fused !== 3) return null;
       const unsupportedVersion = ctx.version === "v0.30.0" || ctx.version === "v0.32.0rc";
-      const unsupportedSoc = ctx.soc !== "A5";
+      const unsupportedSoc = ctx.soc !== "A5" && ctx.soc !== "A3";
       if (!unsupportedVersion && !unsupportedSoc) return null;
       return {
         predicateId: "cp-fused-mc2-3-a5-only",
         severity: "blocker",
-        title: "enable_fused_mc2=3 要求 v0.34.0+/main 且硬件为 Ascend 950DT (A5)",
+        title: "enable_fused_mc2=3 要求 v0.34.0+/main 且硬件为 Atlas A5 (MXFP) 或 Atlas A3 (INT8)",
         detail: unsupportedVersion
           ? `${ctx.version} 不支持 enable_fused_mc2=3（仅 v0.34.0 / main 引入 MegaMoE 共享专家融合）。`
-          : `当前芯片 ${ascendFamilyToSocProfile(ctx.soc)} 不支持 enable_fused_mc2=3（仅 Ascend 950DT / A5 支持）。`,
+          : `当前芯片 ${ascendFamilyToSocProfile(ctx.soc)} 不支持 enable_fused_mc2=3（仅 Atlas A5 MXFP 与 Atlas A3 INT8 支持）。`,
         affectedCanonicalNames: [
           "additional_config.enable_fused_mc2",
           "derived.megamoe_shared_expert_fusion",
         ],
         affectedKnobIds: ["cfg_enable_fused_mc2"],
-        sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L680-L710`],
+        sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L1146-L1176`],
       };
     },
   },

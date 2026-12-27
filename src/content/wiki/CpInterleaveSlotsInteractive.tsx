@@ -174,6 +174,7 @@ export interface CpInterleaveComputedState {
   readonly wholeBlockOverrodeInterleave: boolean;
   readonly totalDevices: number;
   readonly validDcpSizes: readonly CpDcpSize[];
+  readonly upstreamValidDcpSizes: readonly number[];
   readonly isTopologyValid: boolean;
   readonly dcpGroupsCount: number;
   readonly positionOwners: readonly number[];
@@ -217,16 +218,18 @@ export function computeCpInterleaveState(
   const visiblePositions = Array.from({ length: 8 }, (_, idx) => safeWindowStart + idx);
   const totalDevices = tpSize * pcpSize;
 
-  // 对齐 v0.30.0 platform.py#L1650-L1712 与 parallel.py#L561-L570：
-  // - 普通 MLA：允许任意整除 tp × pcp 的 dcp；
-  // - SFA 复制索引：允许 dcp ∈ {1, pcp, tp × pcp}；
-  // - 标准 GQA (32Q:4KV)：dcp>1 要求 tp > 4、dcp <= floor(tp/4)、(Q/KV) % dcp == 0，且 PCP>1 时 pcp == dcp。
+  // 对齐 v0.30.0 platform.py#L1650-L1712 与 parallel.py#L558-L571：
+  // - 通用前置规则（parallel.py）：PCP > 1 时一律要求 d ∈ {1, pcp, tp × pcp}；
+  // - 普通 MLA：d 须整除 tp × pcp（PCP > 1 时受上述 {1, pcp, tp × pcp} 约束，例如 TP=4, PCP=2 禁止 DCP=4）；
+  // - SFA 复制索引：允许 d ∈ {1, pcp, tp × pcp}；
+  // - 标准 GQA (32Q:4KV)：d > 1 要求 tp > 4、d <= floor(tp/4)、(Q/KV) % d == 0，且 PCP > 1 时 pcp == d。
   const isDcpAllowedUpstream = (d: number): boolean => {
+    if (d === 1) return true;
+    if (pcpSize > 1 && d !== pcpSize && d !== totalDevices) return false;
     if (attnMode === "sfa-sparse") {
-      return d === 1 || d === pcpSize || d === totalDevices;
+      return d === pcpSize || d === totalDevices;
     }
     if (attnMode === "gqa-strict") {
-      if (d === 1) return true;
       if (pcpSize > 1 && d !== pcpSize) return false;
       if (tpSize <= CP_GQA_STRICT_KV_HEADS) return false;
       const maxDcp = Math.floor(tpSize / CP_GQA_STRICT_KV_HEADS);
@@ -237,6 +240,12 @@ export function computeCpInterleaveState(
   };
 
   const validDcpSizes: readonly CpDcpSize[] = CP_DCP_SIZES.filter((d) => isDcpAllowedUpstream(d));
+  const upstreamCandidateSizes = Array.from(new Set<number>([...CP_DCP_SIZES, pcpSize, totalDevices])).sort(
+    (a, b) => a - b,
+  );
+  const upstreamValidDcpSizes: readonly number[] = upstreamCandidateSizes.filter((d) =>
+    isDcpAllowedUpstream(d),
+  );
   const isTopologyValid = validDcpSizes.includes(dcpSize);
   const dcpGroupsCount = isTopologyValid ? totalDevices / dcpSize : 0;
 
@@ -279,9 +288,9 @@ export function computeCpInterleaveState(
   let takeaway: string;
 
   if (!isTopologyValid) {
-    takeawayBadge = `非法拓扑 · 允许 DCP ∈ {${validDcpSizes.join(", ")}}`;
+    takeawayBadge = `非法拓扑 · 允许 DCP ∈ {${upstreamValidDcpSizes.join(", ")}}`;
     takeawayTone = "danger";
-    takeaway = `当前 TP=${tpSize}、PCP=${pcpSize}、${attnMode} 下不支持 DCP=${dcpSize}（合规取值 {${validDcpSizes.join(", ")}}）。`;
+    takeaway = `当前 TP=${tpSize}、PCP=${pcpSize}、${attnMode} 下不支持 DCP=${dcpSize}（上游合规取值 {${upstreamValidDcpSizes.join(", ")}}）。`;
   } else if (wholeBlockOverrodeInterleave) {
     takeawayBadge = `PD / KV 池强制整块 · 请求 ${interleaveSize} → 生效 16`;
     takeawayTone = "warn";
@@ -293,7 +302,11 @@ export function computeCpInterleaveState(
   } else if (isOverMultiplyTrapActive) {
     takeawayBadge = `防重乘 · 16×${dcpSize}=${v030VirtualBlockSlots} 槽`;
     takeawayTone = "accent";
-    takeaway = `DCP=${dcpSize} 已复用全部 TP(${tpSize})×PCP(${pcpSize})=${totalDevices} 张卡，虚拟块恒为 ${v030VirtualBlockSlots} 槽，绝不再乘 PCP 多出 +${phantomSlots} 幽灵槽。`;
+    const dcpScopeDesc =
+      dcpSize === totalDevices
+        ? `已复用全部 TP(${tpSize})×PCP(${pcpSize})=${totalDevices} 张卡`
+        : `在 TP(${tpSize})×PCP(${pcpSize})=${totalDevices} 张卡中按每组 ${dcpSize} 卡划出 ${dcpGroupsCount} 个缓存组`;
+    takeaway = `DCP=${dcpSize} ${dcpScopeDesc}，虚拟块恒为 ${v030VirtualBlockSlots} 槽，绝不再乘 PCP 多出 +${phantomSlots} 幽灵槽。`;
   } else {
     takeawayBadge = `DCP=${dcpSize} · 粒度 ${effectiveInterleaveSize}（${windowLabel}）`;
     takeawayTone = "default";
@@ -319,6 +332,7 @@ export function computeCpInterleaveState(
     wholeBlockOverrodeInterleave,
     totalDevices,
     validDcpSizes,
+    upstreamValidDcpSizes,
     isTopologyValid,
     dcpGroupsCount,
     positionOwners,
@@ -543,8 +557,10 @@ export function CpInterleaveSlotsInteractive({
           <code>floor(pos / interleave) % dcp_world_size</code> 判定持有卡，非本卡填 <code>-1</code>{" "}
           跳过；虚拟块固定为 <code>physical_block_size × dcp_world_size = {state.v030VirtualBlockSlots}</code>
           ， 不再沿用早期 <code>block_size × PCP × DCP = {state.legacyOverMultipliedSlots}</code>。在{" "}
-          <code>platform.py#L1650-L1712</code> 中，普通 MLA 允许任意整除 <code>tp × pcp</code> 的{" "}
-          <code>dcp</code>；SFA 复制索引允许 <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>{" "}
+          <code>parallel.py#L558-L571</code> 与 <code>platform.py#L1650-L1712</code> 中，当{" "}
+          <code>PCP &gt; 1</code> 时一律要求 <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>（例如{" "}
+          <code>TP=4, PCP=2</code> 禁止 <code>DCP=4</code>）；<code>PCP = 1</code> 时普通 MLA 允许整除{" "}
+          <code>tp</code> 的 <code>dcp</code>；SFA 复制索引允许 <code>dcp ∈ {"{1, pcp, tp × pcp}"}</code>{" "}
           且已放宽粒度为整除块大小即可（早期非复制索引稀疏路径与 PD 分离 / KV 池整块传输场景才强制{" "}
           <code>gran = block_size</code>）。此外 <code>tp_rank</code>、<code>dcp_rank</code>{" "}
           与物理卡号为三套独立下标。

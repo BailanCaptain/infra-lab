@@ -240,7 +240,7 @@ file: rfork-transfer
 
 ### 源码位置
 
-下表路径相对社区上游 `vllm-ascend@9228f19e`（`main`）的 `vllm_ascend/model_loader/`：
+下表行号锚定于社区上游 `vllm-ascend@9228f19e`（`main` 逐行核验归档快照）的 `vllm_ascend/model_loader/`；当前 `main` 基线为 `vllm-ascend@d9945916`（额外包含 `rfork_loader.py#L604-L619` 的 MLA `W_UV`/`W_UK_T` 稠密化处理）：
 
 | 入口 | 对应职责 |
 | --- | --- |

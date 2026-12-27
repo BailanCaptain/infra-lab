@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { getTheme, subscribeTheme, type ThemeMode } from "../../design/theme";
-import { createConfiguredGLTFLoader } from "../three/gltfLoader";
+import { createConfiguredGLTFLoader, preloadDracoDecoder } from "../three/gltfLoader";
 import { isFusedOnDemand, probeGpuTier, recommendedDpr } from "../wiki/scene-engine/gpuFuse";
 import city from "./city.json";
 import {
@@ -199,13 +199,19 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   const landmarks = buildLandmarkVolumes(city.landmarks);
   const landmarksById = new Map<string, LandmarkVolume>(landmarks.map((lm) => [lm.id, lm]));
 
-  // Multi-stop radial ground Contact AO shadow beneath the city platform
-  const aoTextures: Record<ThemeMode, THREE.CanvasTexture> = {
-    porcelain: makeCityContactAOTexture("20, 22, 26"),
-    basalt: makeCityContactAOTexture("5, 7, 11"),
+  // Lazy per-theme multi-stop radial ground Contact AO shadow beneath the city platform
+  // (matches ensurePmrem: only builds active theme synchronously before frame 1; builds opposite theme on toggle).
+  const aoTextures: Partial<Record<ThemeMode, THREE.CanvasTexture>> = {};
+  const ensureAoTexture = (mode: ThemeMode): THREE.CanvasTexture => {
+    let tex = aoTextures[mode];
+    if (!tex) {
+      tex = makeCityContactAOTexture(mode === "basalt" ? "5, 7, 11" : "20, 22, 26");
+      aoTextures[mode] = tex;
+    }
+    return tex;
   };
   const aoMat = new THREE.MeshBasicMaterial({
-    map: aoTextures[currentMode],
+    map: ensureAoTexture(currentMode),
     transparent: true,
     opacity: currentMode === "basalt" ? 0.54 : 0.22,
     depthWrite: false,
@@ -331,6 +337,9 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   let renderCount = 0;
   let width = 1;
   let height = 1;
+  let lastWidth = 0;
+  let lastHeight = 0;
+  let lastDpr = 0;
   let initialized = false;
   let userMoved = false;
 
@@ -369,9 +378,21 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
     }
     fog.color.copy(canvasColor);
     const envTex = ensurePmrem(currentMode);
-    aoMat.map = aoTextures[currentMode];
+    const nextAoTex = ensureAoTexture(currentMode);
+    const prevHadAoMap = Boolean(aoMat.map);
+    aoMat.map = nextAoTex;
     aoMat.opacity = isDark ? 0.54 : 0.22;
-    aoMat.needsUpdate = true;
+    if (prevHadAoMap !== Boolean(nextAoTex)) {
+      aoMat.needsUpdate = true;
+    }
+
+    const assignEnvMap = (mat: THREE.MeshStandardMaterial) => {
+      const prevHadEnv = Boolean(mat.envMap);
+      mat.envMap = envTex;
+      if (prevHadEnv !== Boolean(envTex)) {
+        mat.needsUpdate = true;
+      }
+    };
 
     if (isDark) {
       fog.near = 52;
@@ -400,11 +421,10 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
         mat.emissiveIntensity = 1.28;
       }
       for (const mat of tracked.dark) {
-        mat.envMap = envTex;
+        assignEnvMap(mat);
         mat.roughness = 0.24;
         mat.metalness = 0.3;
         mat.envMapIntensity = 1.3;
-        mat.needsUpdate = true;
       }
     } else {
       fog.near = 60;
@@ -434,27 +454,24 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
         mat.emissiveIntensity = 0.45;
       }
       for (const mat of tracked.dark) {
-        mat.envMap = envTex;
+        assignEnvMap(mat);
         mat.roughness = 0.3;
         mat.metalness = 0.22;
         mat.envMapIntensity = 1.1;
-        mat.needsUpdate = true;
       }
     }
 
     for (const mat of tracked.metal) {
-      mat.envMap = envTex;
+      assignEnvMap(mat);
       mat.metalness = 0.56;
       mat.roughness = 0.32;
       mat.envMapIntensity = isDark ? 1.4 : 1.2;
-      mat.needsUpdate = true;
     }
     for (const mat of tracked.water) {
-      mat.envMap = envTex;
+      assignEnvMap(mat);
       mat.roughness = 0.14;
       mat.metalness = 0.22;
       mat.envMapIntensity = 1.4;
-      mat.needsUpdate = true;
     }
 
     host.dataset.themeMode = currentMode;
@@ -665,13 +682,25 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   const resize = () => {
     if (disposed) return;
     const bounds = host.getBoundingClientRect();
-    width = Math.max(1, bounds.width);
-    height = Math.max(1, bounds.height);
-    cachedCanvasRect = null;
+    const nextWidth = Math.max(1, bounds.width);
+    const nextHeight = Math.max(1, bounds.height);
+    const nextDpr = recommendedDpr(gpuTier);
+    cachedCanvasRect = bounds;
+    if (initialized && nextWidth === lastWidth && nextHeight === lastHeight && nextDpr === lastDpr) {
+      return;
+    }
+    width = nextWidth;
+    height = nextHeight;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(recommendedDpr(gpuTier));
+    // Guard setPixelRatio/setSize strictly on exact (w, h, dpr) deltas (preserves Retina DPR <= 2, avoids buffer reallocation).
+    if (nextDpr !== lastDpr) {
+      renderer.setPixelRatio(nextDpr);
+    }
     renderer.setSize(width, height, false);
+    lastWidth = nextWidth;
+    lastHeight = nextHeight;
+    lastDpr = nextDpr;
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     const aspectScale =
@@ -763,6 +792,7 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   renderer.domElement.addEventListener("pointercancel", onPointerCancel);
 
   // Shared GLTF + Draco loader (BASE_URL-safe singleton pool with idle worker reclamation)
+  void preloadDracoDecoder().catch(() => {});
   const manager = new THREE.LoadingManager();
   const gltfHandle = createConfiguredGLTFLoader({ manager });
 
@@ -1024,8 +1054,9 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
       for (const rt of Object.values(pmremTargets)) {
         rt?.dispose();
       }
-      aoTextures.porcelain.dispose();
-      aoTextures.basalt.dispose();
+      for (const tex of Object.values(aoTextures)) {
+        tex?.dispose();
+      }
       pulseInstanced.dispose();
       disposeModel(scene);
       sun.shadow.dispose();

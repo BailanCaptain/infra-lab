@@ -165,7 +165,7 @@ file: block-table-specimen-sync
 
 $$\text{slot}(p) = \left(kb + \left\lfloor\frac{p \bmod B_{\text{alloc}}}{B_{\text{kernel}}}\right\rfloor\right) \times B_{\text{kernel}} + (p \bmod B_{\text{kernel}}) = B_{\text{alloc}} \cdot b + (p \bmod B_{\text{alloc}})$$
 
-昇腾 `v0.30.0` 启动期由 `refresh_block_size` 按四级优先级对齐块长：先满足 A5 `C8_MXFP` 的 `512` 倍数与 `deepseek_v4` 的 `{32, 64, 128}` 白名单，再走混合架构专属对齐，最后在常规模型开启前缀缓存或分块预填充时对齐到 `128`[^align-modes]。下图把这套对齐漏斗、`640` 分配块展开为 `5 × 128` 内核块（含稀疏索引器 `indexer K` 按 `table[:, ::5] // 5 → b` 折回 `160` 池/块的路径），以及 `0` 与 `-1` 双套空标记放在同一画面对照：
+昇腾 `v0.30.0` 启动期由 `refresh_block_size` 按四级优先级对齐块长：先满足 A5 `C8_MXFP` 的 `512` 倍数与 `deepseek_v4` 的 `{32, 64, 128}` 白名单，再走混合架构专属对齐，最后在常规模型开启前缀缓存或分块预填充时对齐到 `128`[^align-modes]。下图把这套对齐漏斗、`640` 分配块展开为 `5 × 128` 内核块（并附带 `GLM-5.3-Flash` 稀疏索引器 `indexer K` 每 `4` 词合并 `1` 池、按 `table[:, ::5] // 5 → b` 折回 `160` 池/块，且未凑满 `4` 词时写槽填 `-1` 跳过写入的特例），以及 `0` 与 `-1` 双套空标记放在同一画面对照：
 
 [^align-modes]: **特定硬件量化与图加速术语**：**A5** 指昇腾 950 架构，其 `C8_MXFP`（微缩放 8 位块浮点 KV 量化）配合 **QFA** 量化融合注意力内核时要求块长为 `512` 的倍数；**`xlite`** 为轻量融合图加速模式，单看该项时只把大于 `128` 的块长降到 `128`。
 

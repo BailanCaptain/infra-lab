@@ -107,10 +107,6 @@ file: netloader-guide-intuition
 
 这里有一条极其重要的安全提醒：**握手核对的是精确路径字符串与并行切分尺寸，并不计算权重文件的内容哈希**。换句话说，如果两台机器上的目录名一字不差（例如都叫 `/models/Qwen3-8B`），但里面放的其实是两批不同微调版本的权重，握手是拦不住的；反过来，哪怕文件内容完全相同，只要一边写 `/models/Qwen3-8B`、另一边写 `/data/models/Qwen3-8B`，握手也会直接拒收。而且 NetLoader 只原样搬运同分片，不会帮你把 `TP4` 自动重切成 `TP8`。
 
-```wiki-diagram
-file: netloader-guide-fig-p2p-broadcast
-```
-
 用两个张量演示按遍历顺序填充目标地址。假设某一分片里只有两个张量——一个形状 `[2, 3]` 的 **INT8**（8 位整数，每个数占 `1` 字节）权重矩阵，和一个长度 `[2]` 的 **FP16**（半精度 16 位浮点，每个数占 `2` 字节）逐通道缩放系数。供需两端按同样顺序先搬权重矩阵、再搬缩放系数，搬运不会改数值也不会改切分：
 
 ```wiki-diagram
@@ -151,6 +147,12 @@ $$V_{\text{payload}} = (2 \times 3 \times 1\text{ B}) + (2 \times 2\text{ B}) = 
 - **多卡专家并行（EP）同组机器不能互当供方**：当 `Qwen3-30B-A3B` 等混合专家模型跨多卡切分专家（即 **EP**，专家并行，每张卡只存一部分不同专家）时，同一套实例里不同节点或不同卡的全局 `rank` 不同、持有的专家子集也互不相同，**绝不能让同一套实例里的节点甲去给节点乙供权重**。扩容时必须已经有另一整套同构热实例，让新实例的 `rank k` 一对一指向旧实例的 `rank k`。
 - **开启投机草稿层（MTP）后的双通道端口与强制显存缓存**：开启 [多词元预测投机解码](speculative-decoding.md)（**MTP**，额外挂一层轻量草稿模型提前猜后续词元）后，主模型和草稿层拆成两条独立的加载与监听通道——主模型加载完进入草稿通道前会先做进程组同步。若显式设置了基础端口 `LISTEN_PORT`，主通道监听 `LISTEN_PORT + rank`，草稿通道再额外加 `+10000`；因此带草稿层部署必须保证 `LISTEN_PORT + 最大 rank <= 55535`（不指定时随机选空闲端口并重试保证 `<= 55535` 留出余量）。另外，在开启原始 8 位缓存时，只要 `INT8_CACHE != "no"`，草稿供方一律会被强制改写为 `"hbm"`（哪怕你配了 `"dram"` 也会先尝试存进显存）。
 
+把上面讲过的同分片握手与双卡搬运、主模型与草稿通道 `+10000` 端口偏移、`INT8_CACHE` 三条量化缓存路径及两级容错回退整合在同一张全景图里：
+
+```wiki-diagram
+file: netloader-guide-fig-p2p-broadcast
+```
+
 此外，历史双机 16 卡 `GLM-5.3-Flash` 官方配方默认读盘未启用 NetLoader，其专属 `EP16` 扩容与 `HCCL_BUFFSIZE=1024` 实录已归档至 [GLM-5.3-Flash 昇腾平台接线与执行实录](glm-5-3-flash-ascend-runtime.md#双机冷启动不走-netloader-与-ep16mtp-扩容边界)。
 
 ## NetLoader 与 RFork 怎么选？静态点对点 vs 自动租约
@@ -174,7 +176,7 @@ $$V_{\text{payload}} = (2 \times 3 \times 1\text{ B}) + (2 \times 2\text{ B}) = 
 | --- | --- | --- |
 | 装了插件就自动走网络加载？ | 错。插件注册只让加载器可选（见 [平台插件注册](platform-plugin-registration.md)），必须显式传 `--load-format netloader`；未配 `SOURCE` 的首个供方会正常打印提示并走读盘 | 首个冷启动实例不配 `SOURCE` 作为初始权重源，后续扩容实例再填供方地址 |
 | 外层配置格式写错或漏写 `"sources"` 键 | `--model-loader-extra-config` 不是 **JSON**（键值对文本配置）对象时构造阶段直接抛 `RuntimeError`；匹配了 `device_id` 却漏写 `"sources"` 键会在进入异常捕获前直接抛 `KeyError` | 配置务必写成标准 JSON 对象，每条来源对象同时保留 `device_id` 与列表型 `sources` |
-| 握手失败 vs 卡间传输失败，都会重试下一候选吗？ | **不会！** 仅在 TCP 握手连接或校验失败时继续轮询同一 rank 的下一个候选源；一旦选定供方并进入 HCCL 传输后失败，**不再试剩余候选**，直接清理显存快照并回退 `DefaultModelLoader`（`v0.30.0` 保留 `enable_multithread_load` 等 `3` 项多线程读盘键），且主模型回退后草稿通道自动跳过网络直传 | 为高可用配置多个候选地址应对供方下线，同时把磁盘多线程加载参数一起配好兜底 |
+| 握手失败 vs 卡间传输失败，都会重试下一候选吗？ | **不会！** 仅在 TCP 握手连接或校验失败时继续轮询同一 rank 的下一个候选源；一旦选定供方并结束握手（包括在建 HCCL 前的张量清单校验阶段、以及进入 HCCL 传输后的任意失败），**均不再试剩余候选**，直接清理显存快照并回退 `DefaultModelLoader`（`v0.30.0` 保留 `enable_multithread_load` 等 `3` 项多线程读盘键），且主模型回退后草稿通道自动跳过网络直传 | 为高可用配置多个候选地址应对供方下线，同时把磁盘多线程加载参数一起配好兜底 |
 | 开启专家动态负载均衡（`EPLB`）时叠加 NetLoader | 在 `v0.34.0` 与 `main` 中，由于 `EPLB` 在线重绑专家权重会使供方清单失效，入口检测到 `enable_eplb=True` 会**直接禁用网络直传并自动回退读盘** | 开启 `EPLB` 的 MoE 集群预期会走本地/共享读盘，不要误判为网络故障 |
 | 照抄旧教程加 `VLLM_SLEEP_WHEN_IDLE=1` 或 `HCCL_BUFFERSIZE` | `VLLM_SLEEP_WHEN_IDLE` 已在上游 PR #28053 中删除并改由 **ZeroMQ**（轻量消息队列）通知等待；缓冲变量正确拼写是 `HCCL_BUFFSIZE`（按收发两倍计） | 删掉过时的空闲等待环境变量；按实测通信域数用 `HCCL_BUFFSIZE` 与 `--gpu-memory-utilization` 留足余量 |
 | `MODEL` 能给不同路径起别名 / `CONFIG_FILE` 会合并命令行参数？ | 均不成立。握手实际比对的是 `model_config.model` 精确路径字符串而非 `MODEL`；`CONFIG_FILE` 读到非空 JSON 对象会**整份替换**命令行配置（不逐键合并），读失败或为 `null` 才回退命令行 | 供需两端保持完全一致的模型路径挂载点；使用配置文件时把全部所需字段写全 |

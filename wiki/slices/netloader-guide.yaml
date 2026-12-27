@@ -46,11 +46,11 @@ notes: |
   - 历史双机 16 卡 `GLM-5.3-Flash`（`db701c1f`）沿用早期原始参数协议且官方配方未开启 NetLoader，详见 [GLM-5.3-Flash 昇腾平台接线与执行实录](glm-5-3-flash-ascend-runtime.md#双机冷启动不走-netloader-与-ep16mtp-扩容边界)。
 sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/netloader/netloader.py#L432-L565"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/netloader/netloader.py#L205-L215"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/netloader/netloader.py#L484-L496"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/netloader/executor/elastic_load.py#L193-L230"
-  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/netloader.md#L84-L91"
-  - "vllm-ascend@9228f19e:vllm_ascend/model_loader/netloader/netloader.py#L484-L496"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L205-L215"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/netloader.py#L484-L496"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/model_loader/netloader/executor/elastic_load.py#L193-L230"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/netloader.md#L84-L91"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/netloader/netloader.py#L484-L496"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

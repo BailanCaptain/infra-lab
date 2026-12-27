@@ -67,15 +67,15 @@ file: request-journey-plate-enter-to-screen
 
 ## 第一程：敲下回车到首字上屏，TTFB / TTFT / TTFC / TTFA 各量哪一段？
 
-**从浏览器敲下回车到屏幕真正冒出答案正文，业界按观测落点拆成四把层层嵌套的首响指标——排查“首字慢”时，必须先对齐大家嘴里说的是哪一把尺子，绝不能把引擎内部的 `vllm:time_to_first_token_seconds` 直接等同于屏幕首字或首答案：**
+**从浏览器敲下回车到屏幕真正冒出答案正文，业界按观测落点拆成四把层层嵌套的首响指标——排查“首字慢”时，必须先对齐大家嘴里说的是哪一把尺子，绝不能把引擎内部的 `vllm:time_to_first_token_seconds` 直接等同于屏幕首字或首答案。注意单调递增关系 `TTFB ≤ 压测客户端 TTFT ≤ TTFC/TTFVT ≤ TTFA` 仅在客户端同一起表时钟下成立；推理服务端 `TTFT` 在 `API Server` 收到请求时才起表，且在反分词与网络回传前就停表，起点晚于客户端 `TTFB`、终点早于客户端 `TTFT`，不可与客户端 `TTFB` 直接比大小：**
 
 | 业界指标 | 起点 → 终点 | 包含哪些环节（以及关键边界） |
 | --- | --- | --- |
 | **`TTFB`**（Time to First Byte，首字节时延） | 客户端发出 HTTP 请求 → 收到 HTTP 响应的第一个字节 | 在 SSE 流式接口下，`API Server` 渲染完请求就会建立 `200 text/event-stream` 流式响应（外层代理亦可能先转发响应头或保活注释帧）——此时模型往往还没算完 Prefill，**`TTFB` 快不代表首词已产出** |
-| **推理服务端 `TTFT`**（`vllm:time_to_first_token_seconds`） | `API Server` 收到请求开始渲染 → 前端收到含首个输出 token 的那批结果 | 覆盖聊天模板渲染、分词、`waiting` 首次排队与 NPU Prefill 产出第 1 个输出 token；**早于反分词、SSE 打包与网络回传**，不含公网/外部业务网关 RTT 与渲染 |
-| **压测客户端 `TTFT`**（`vllm bench serve` / `AISBench`） | 压测端发出 HTTP 请求 → 收到首个带 `choices` 的 SSE `data:` 片段 | 在服务端 `TTFT` 基础上，叠加内网收发、前端增量反分词与 SSE 打包发送耗时；注意在 `vllm bench serve` 对 `/v1/chat/completions` 的实测实现里，跳过 `:` 保活注释帧后，首个带 `choices` 的 `data:` 帧即触发停表（即使该帧只声明 `role`、正文为空） |
-| **`TTFC` / `TTFVT`**（Time to First Character / First Visible Token，首可见字符时延） | 客户端敲下回车 → 屏幕渲染出第 1 个非空可见字符 | 在客户端 `TTFT` 之外，跳过仅声明 `role` 的空首帧、等齐多字节 UTF-8 字符，并叠加公网/业务网关 RTT 与前端页面渲染耗时 |
-| **`TTFA`**（Time to First Answer，首答案时延） | 客户端敲下回车 → 屏幕出现第 1 个正式回答可见 token | 面向 `Qwen3`、`DeepSeek` 等思考模型（thinking models）：即便 `TTFT` 与 `TTFC` 已很快停表并开始输出 `<think>...</think>` 思考过程，用户真正看到正式答案仍需等到思考结束后的 `TTFA` |
+| **推理服务端 `TTFT`**（`vllm:time_to_first_token_seconds`） | `API Server` 收到请求开始渲染 → 前端收到含首个输出 token 的那批结果（`iteration_timestamp`） | 覆盖聊天模板渲染、分词、`waiting` 首次排队与 NPU Prefill 产出第 1 个输出 token；**早于反分词、SSE 打包与网络回传**，不含请求上行、响应下行与前端渲染 |
+| **压测客户端 `TTFT`**（`vllm bench serve` / `AISBench`） | 客户端发出 HTTP 请求 → 收到首个带 `choices` 的 SSE `data:` 片段 | 在服务端 `TTFT` 基础上，已包含请求上行、响应下行、前端增量反分词与 SSE 打包发送耗时；注意在 `vllm bench serve` 对 `/v1/chat/completions` 的实测实现里，跳过 `:` 保活注释帧后，首个带 `choices` 的 `data:` 帧即触发停表（即使该帧只声明 `role`、正文为空） |
+| **`TTFC` / `TTFVT`**（Time to First Character / First Visible Token，首可见字符时延） | 客户端发出 HTTP 请求（用户端常从点击发送/敲下回车计）→ 屏幕渲染出第 1 个非空可见字符 | 与客户端 `TTFT` 同享客户端起表与收发网络传输（不重复叠加 RTT）；额外差值落在跳过仅声明 `role` 的空首帧、等齐多字节 UTF-8 字符、等待后续非空帧下行及前端页面渲染（若从前端敲回车起表则另含发包前本地准备耗时） |
+| **`TTFA`**（Time to First Answer，首答案时延） | 客户端发出 HTTP 请求（用户端常从敲下回车计）→ 屏幕出现第 1 个正式回答可见 token | 面向 `Qwen3`、`DeepSeek` 等思考模型（thinking models）：即便 `TTFT` 与 `TTFC` 已很快停表并开始输出 `<think>...</think>` 思考过程，用户真正看到正式答案仍需等到思考结束后的 `TTFA` |
 
 顺着服务端主链路拆开前三个站点，就能看清服务端 `TTFT` 内部的时间都花在哪：
 
@@ -94,7 +94,7 @@ file: request-journey-plate-enter-to-screen
 4. **④ 同车 Decode 与流式吐字（带宽主导）**：接下来每一轮，这条请求只需把刚生成的 `1` 个新 token 送进模型，直接从已借好的 [KV cache](kv-cache.md) 读出前文历史，不必重算提示词。为了不让 NPU 的算力浪费在单条请求的显存搬运上，调度器在每一步都会通过 [Continuous Batching](continuous-batching.md)（连续批处理）把所有在跑请求的新 token 紧致拼成一维长条同算。每算完一步，新编号传回前端先更新引擎统计，再做增量反分词，凑齐完整 UTF-8 字符后推出下一条 SSE `data:` 帧。
 5. **⑤ 判停与还块（释放资源）**：判停分两处完成。先在引擎侧，`EngineCore` 的调度器每步检查 `eos_token_id`、`stop_token_ids`、`max_tokens` 与上下文长度上限——只要命中任意一条，`Scheduler.update_from_output` 就在本步内立即把请求移出 `running` 并调用 `_free_request` 把占用的 KV 物理块引用计数减 `1` 归还空闲池（异步 KV 传输连接器显式延后释放的除外），再把带 `finish_reason` 的最后一片输出交回 `API Server`；`API Server` 记下 `vllm:e2e_request_latency_seconds` 后发出终止标记 `data: [DONE]`。而请求里传入的**文本停止字符串**（`stop=["..."]`）由 `API Server` 的 `OutputProcessor` 在增量反分词时检出，随后回传中止指令通知 `EngineCore` 调用 `finish_requests` 释放块号。如果用户在生成中途点击“停止生成”或关闭浏览器，`API Server` 监测到 HTTP 连接断开，同样会主动向 `EngineCore` 发送中止指令，立刻终止计算并回收块号。
 
-在高峰期，用户有时会看到文字滚动到一半突然“定住一两秒”。这通常不是网络断了，而是后台发生两件事之一：要么一大段未拆分的新提示词插队拉长了本步耗时，要么显存池块数告急、调度器被迫**抢占**（preempt）了后来的在跑请求——先收回它的 KV 块让前面的请求跑完，等空出块后再退回队列重算（对应监控指标 `vllm:request_num_preemptions`；注意首词之后发生的抢占等待计入 `request_decode_time_seconds`，不会追加到 `request_queue_time_seconds`）。
+在高峰期，用户有时会看到文字滚动到一半突然“定住一两秒”。这通常不是网络断了，而是后台发生两件事之一：要么一大段未拆分的新提示词插队拉长了本步耗时，要么显存池块数告急、调度器被迫**抢占**（preempt）了后来的在跑请求——先收回它的 KV 块让前面的请求跑完，等空出块后再退回队列重算（实时抢占尖峰看累计计数器 `vllm:num_preemptions_total`，单条请求完结后的抢占次数分布看 `vllm:request_num_preemptions`；注意首词之后发生的抢占等待计入 `request_decode_time_seconds`，不会追加到 `request_queue_time_seconds`）。
 
 ## 落到 Qwen3-8B：一次真实对话的显存块与时钟明细
 
@@ -133,11 +133,11 @@ file: request-journey-fig-lifecycle
 | 高频现象 / 线上痛点 | 真实根因与边界条件 | 首选核查项与处置方向 |
 | --- | --- | --- |
 | **用户抱怨“卡了十秒才出字”，但算力利用率并不高** | 未开流式（`stream=false`）时服务端必须等全部回答生成完毕才返回整包 HTTP JSON，把整段 E2E 伪装成了首字等待；或请求在 `waiting` 队列排长队 | 聊天交互默认开启 `stream=true`；对照 `request_queue_time` 与 `request_prefill_time` 区分排队慢还是算得慢 |
-| **吐字中途周期性卡顿 1–2 秒** | 超长提示词一次占用过多 `max_num_batched_tokens` 预算，或 KV 块池满触发抢占重算 | 检查 `vllm:request_num_preemptions` 是否上涨；核对 Chunked Prefill 预算与显存水位（见[核心参数调优](core-cli-params.md)） |
+| **吐字中途周期性卡顿 1–2 秒** | 超长提示词一次占用过多 `max_num_batched_tokens` 预算，或 KV 块池满触发抢占重算 | 实时盯 `vllm:num_preemptions_total` 是否跃升（请求完结后再对照直方图 `vllm:request_num_preemptions`）；核对 Chunked Prefill 预算与显存水位（见[核心参数调优](core-cli-params.md)） |
 | **长提示词在反向代理（Nginx / 网关）处提前断连** | Prefill 耗时长于代理读超时，期间尚无正文 SSE 帧发出 | 配置 `--sse-keep-alive-interval` 定期发送 SSE 注释保活帧（详见[流式输出](streaming-output.md)） |
-| **前端点击停止或超时断开，但 NPU 显存未立即下降** | 外部代理/网关吞掉客户端断连信号，导致 `API Server` 未触发 `abort`；或开启前缀缓存后释放的满块仍留在 LRU 复用池里（属正常可驱逐状态） | 核对外部代理的断连透传行为；区分“在途块占用”与“可驱逐前缀缓存块”（详见[请求收尾](request-teardown.md)） |
-| **监控里 `vllm:time_to_first_token_seconds` 很快，用户却说首字/首答案很慢** | 服务端 `TTFT` 取首词所在批次到达前端的时间，不含公网/外部网关 RTT、多字节攒字与渲染（`TTFC`/`TTFVT`）；思考模型还在输出 `<think>` 阶段时 `TTFA` 尚未到达；反之 `TTFB` 仅代表收到 HTTP 响应首字节 | 按 `TTFB` → 服务端/压测 `TTFT` → `TTFC`/`TTFVT` → `TTFA` 逐段排查，区分网络慢、推理慢还是思考耗时（见[推理测量基准](inference-benchmarking.md#服务里的同名指标和客户端在量同一段吗)） |
-| **提示词完全重复，TTFT 仍不为零** | Prefix Caching 全命中上限锁在 `num_tokens - 1`，至少保留最后一个 token 重算以产出 `logits`；另需走完 `API Server` 模板分词与排队 | 属引擎设计硬约束，不要误判为前缀缓存完全失效（详见 [Prefix Caching](prefix-caching.md)） |
+| **前端点击停止或超时断开，但 NPU 显存未立即下降** | 引擎启动时已按整池预分配 HBM，请求结束归还块号回空闲队列不会把显存退还操作系统（即便关闭前缀缓存，`npu-smi` 显存占用也保持平稳）；此外外部代理吞掉断连信号会延迟 `abort`，开启前缀缓存时释放的满块也会留在 LRU 复用池里 | 核对外部代理的断连透传行为；看 vLLM 内部 KV 块使用率指标而非只盯 `npu-smi`，并区分“在途块占用”与“可驱逐前缀缓存块”（详见[请求收尾](request-teardown.md)） |
+| **监控里 `vllm:time_to_first_token_seconds` 很快，用户却说首字/首答案很慢** | 服务端 `TTFT` 取首词所在批次到达前端的时间，不含公网/外部网关单程网络耗时、多字节攒字与渲染（`TTFC`/`TTFVT`）；思考模型还在输出 `<think>` 阶段时 `TTFA` 尚未到达；反之 `TTFB` 仅代表收到 HTTP 响应首字节 | 按客户端口径 `TTFB ≤ 客户端 TTFT ≤ TTFC/TTFVT ≤ TTFA` 与服务端 `TTFT` 分段排查，区分网络慢、推理慢还是思考耗时（见[推理测量基准](inference-benchmarking.md#服务里的同名指标和客户端在量同一段吗)） |
+| **提示词完全重复，TTFT 仍不为零** | Prefix Caching 全命中上限锁在 `num_tokens - 1`，至少保留最后一个 token 重算以产出 `logits`（词表打分向量）；另需走完 `API Server` 模板分词与排队 | 属引擎设计硬约束，不要误判为前缀缓存完全失效（详见 [Prefix Caching](prefix-caching.md)） |
 
 ## 对照源码
 

@@ -6,7 +6,7 @@ import * as ApiModule from "./api";
 import { setBackendAvailability } from "./api";
 import { createWikiAssistantController } from "./assistant-context";
 import { ChatPane, createChatController } from "./ChatDrawer";
-import { CHAT_HISTORY_KEY, readChatHistory } from "./chat-history";
+import { CHAT_HISTORY_KEY, readChatHistory } from "./chat-history-runtime";
 import { WikiPanel } from "./WikiPanel";
 
 interface FakeStorage {
@@ -1627,5 +1627,21 @@ describe("chat-controller P2 稳定性加固与静态离线优雅降级", () => 
     expect(notice).not.toContain("补写队列");
     expect(notice).not.toContain("夜间任务");
     expect(notice).not.toContain("复测计划");
+  });
+
+  it("P2-4: service-down 下传入新追问时既保留已有未发草稿，也不静默丢弃新追问", async () => {
+    const storage = createMemoryStorage();
+    const ctl = createChatController({
+      storage,
+      getBackendAvailability: () => "service-down",
+      fetchImpl: async () => {
+        throw new Error("should not fetch when service-down");
+      },
+    });
+    ctl.setInput("之前写了一半的未发草稿");
+    await ctl.send("为什么 1-u 余量不足会触发 ACLGraph OOM？");
+    expect(ctl.getState().msgs).toHaveLength(0);
+    expect(ctl.getState().input).toContain("之前写了一半的未发草稿");
+    expect(ctl.getState().input).toContain("为什么 1-u 余量不足会触发 ACLGraph OOM？");
   });
 });

@@ -95,21 +95,22 @@
   <text x="673" y="396" font-size="12.5" font-weight="700" fill="#ffffff" text-anchor="middle">机内高速域（超节点可扩展至多柜统一总线 UB）</text>
   <text x="482" y="426" font-size="12" fill="#66716d">宿主机 CPU + 独立网卡（下接业务控制面与存储面）</text>
 
-  <!-- Vertical host-plane drops -->
-  <line x1="227" y1="440" x2="227" y2="480" stroke="#087f73" stroke-width="2"/>
-  <line x1="673" y1="440" x2="673" y2="480" stroke="#4c65b6" stroke-width="2"/>
-  <line x1="227" y1="460" x2="673" y2="460" stroke="#66716d" stroke-width="1.4" stroke-dasharray="4,3"/>
+  <!-- Vertical host-plane drops: both Node A and Node B independently connect to BOTH service/control plane and storage plane -->
+  <path d="M160,440 L160,480" fill="none" stroke="#087f73" stroke-width="2"/>
+  <path d="M600,440 L600,456 L294,456 L294,480" fill="none" stroke="#087f73" stroke-width="1.8" stroke-dasharray="5,3"/>
+  <path d="M740,440 L740,480" fill="none" stroke="#4c65b6" stroke-width="2"/>
+  <path d="M310,440 L310,466 L610,466 L610,480" fill="none" stroke="#4c65b6" stroke-width="1.8" stroke-dasharray="5,3"/>
 
   <!-- Tier 4: Bottom isolated Frontend/Control Plane & Storage Plane side-by-side -->
   <rect x="20" y="480" width="414" height="122" rx="10" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
-  <text x="36" y="504" font-size="14" font-weight="700" fill="#065f56">③ 业务与控制面网络（独立以太网 + 带外管理）</text>
+  <text x="36" y="504" font-size="14" font-weight="700" fill="#065f56">③A 业务与控制面网络（独立以太网 + 带外管理）</text>
   <text x="36" y="528" font-size="12.5" fill="#17211f">• 用户 OpenAI API 文本/多模态请求与流式返回</text>
   <text x="36" y="550" font-size="12.5" fill="#17211f">• 前缀路由信号（/load、消息通道 ZMQ 事件）与 K8s 探针</text>
-  <text x="36" y="574" font-size="12" font-weight="600" fill="#065f56">物理隔离原则：绝不与高突发 RoCE 参数面抢同一网口</text>
+  <text x="36" y="574" font-size="12" font-weight="600" fill="#065f56">物理隔离原则：两节点均配独立主机网卡，绝不抢 RoCE 口</text>
   <text x="36" y="592" font-size="12" fill="#66716d">避免监控采集或大图突发触发参数面流控 PFC 反压</text>
 
   <rect x="466" y="480" width="414" height="122" rx="10" fill="#e8edff" stroke="#4c65b6" stroke-width="1.6"/>
-  <text x="482" y="504" font-size="14" font-weight="700" fill="#3a4f93">④ 存储面网络与共享存储底座（3FS / Lustre / NAS）</text>
+  <text x="482" y="504" font-size="14" font-weight="700" fill="#3a4f93">③B 存储面网络与共享存储底座（3FS / Lustre / NAS）</text>
   <text x="482" y="528" font-size="12.5" fill="#17211f">• 百 GB 级 safetensors 权重仓库与外置 KV 落盘池</text>
   <text x="482" y="550" font-size="12.5" fill="#17211f">• 并行条带存储聚合多机读盘，避开单网关 NAS 瓶颈</text>
   <text x="482" y="574" font-size="12" font-weight="600" fill="#3a4f93">弹性扩容旁路：NetLoader / RFork 经高速网热拉权重</text>

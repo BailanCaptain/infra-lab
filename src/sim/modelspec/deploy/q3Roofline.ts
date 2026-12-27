@@ -189,6 +189,27 @@ export function computeRoofline(params: {
   const linearStateTraffic = hasKda ? decodeBatchSize * kvState.perSeqFixedLinearStateBytes * 2 : 0; // read + write recurrent state S
   const decodeKvTrafficBytesPerStep = Math.round(mainKvTraffic + indexerTraffic + linearStateTraffic);
 
+  // Batch-level per-rank HBM weight traffic in one Decode step:
+  // For MoE, activeWeightBytesPerRank reflects a single global token's expected local experts,
+  // whereas a batch of N = dp * pcp * decodeBatchSize global tokens touches U(N) = 1 - (1 - topK/E)^N of local routed experts.
+  let decodeWeightTrafficBytesPerStep = weightInfo.activeWeightBytesPerRank;
+  if (moe.isMoe && moe.numExperts > 0 && moe.topK > 0) {
+    const wa = weightInfo.anatomy;
+    const routedBaseBytes = wa.routedExpertBytes;
+    if (routedBaseBytes > 0) {
+      const totalQuantPool =
+        routedBaseBytes + wa.eplbRedundantBytes + wa.attentionBytes + wa.denseMlpBytes + wa.sharedExpertBytes;
+      const routedScaleBytes =
+        totalQuantPool > 0 ? wa.quantScaleBytes * (routedBaseBytes / totalQuantPool) : 0;
+      const residentRoutedBytes = routedBaseBytes + routedScaleBytes;
+      const singleTokRoutedBytes = residentRoutedBytes * Math.min(1, moe.topK / moe.numExperts);
+      const nonRoutedActiveBytes = Math.max(0, weightInfo.activeWeightBytesPerRank - singleTokRoutedBytes);
+      const globalTokens = Math.max(1, dpSize) * Math.max(1, pcpSize) * Math.max(1, decodeBatchSize);
+      const touchedFrac = 1 - (1 - Math.min(1, moe.topK / moe.numExperts)) ** globalTokens;
+      decodeWeightTrafficBytesPerStep = Math.round(nonRoutedActiveBytes + residentRoutedBytes * touchedFrac);
+    }
+  }
+
   const prefillAchievedTflops = Math.min(
     linearPeakTflops,
     (prefillIntensityFlopsPerByte * card.hbmBandwidthGBs) / 1000,
@@ -271,6 +292,7 @@ export function computeRoofline(params: {
     decodeContextLen,
     effectiveDecodeContextLen,
     decodeKvTrafficBytesPerStep,
+    decodeWeightTrafficBytesPerStep,
     activeWeightBytesPerRank: weightInfo.activeWeightBytesPerRank,
     evidenceLevel: "D",
     notes,

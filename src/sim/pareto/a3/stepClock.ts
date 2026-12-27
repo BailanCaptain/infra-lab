@@ -1,7 +1,7 @@
-import steps from "../../../../scripts/a3/steps.json";
 import { getAscendCalcCard } from "../../modelspec/deployCards";
 import type { Clock } from "./events";
 import profile from "./profile.json";
+import steps from "./steps.json";
 
 const bf = profile.operators.MatMulV2;
 const bandwidth = Math.min(bf.bytesPerUs, getAscendCalcCard("a3-die64g").hbmBandwidthGBs * 1000);

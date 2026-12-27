@@ -11,7 +11,7 @@
 
 1. **纯桌面端宽屏定位（不考虑移动端适配包袱）**：100% 面向桌面宽屏（`1440×900` / `1920×1080` / `2560×1440`），砍掉一切窄屏折行与大号触控按钮妥协，全力释放 PC 独立游戏级光影、同屏社区密度与键鼠快捷键交互。
 2. **正式路由与开发入口**。`/#/journey` 正式使用 `src/app/pages/JourneyPage.tsx` 挂载的溪谷推理工坊，2D 矢量机制动画内聚在 `src/viz2d/town/films/`，彻底移除旧 `experiences/pixel-journey/` 与 `public/experiences/pixel-journey/` 目录。开发模式保留 `/#/dev/water-town` 别名。
-3. **严禁触碰仓库内无关既有未提交改动**：工作区内当前已存在的未提交文件（包括但不限于 `experiences/hardware/**`、`src/app/SiteNav*`、`src/app/tools/**`、`src/app/wiki/WikiScene.tsx`、`src/sim/pareto/a3/**`、`src/design/workbench-monograph.css`、`docs/workbench-*`、`tests/capacity-plan.spec.ts`、`tests/inference-studio.spec.ts`、`tests/tools-and-3d-handoff.spec.ts`、`tests/webgl-lifecycle.spec.ts`、`tests/workbench-*`）**严禁回滚、覆盖或顺手格式化**；只读复用 `src/sim/pareto/a3/` 导出的公共仿真接口，新增水镇仿真逻辑一律放入 `src/sim/town/`。
+3. **严禁触碰仓库内无关既有未提交改动**：工作区内既有外部模块（包括但不限于 `experiences/hardware/**`、`src/app/SiteNav*`、`src/app/tools/**`、`src/app/wiki/WikiScene.tsx`、`src/sim/pareto/a3/**`、`docs/workbench-*`、`tests/tools-and-3d-handoff.spec.ts`、`tests/webgl-lifecycle.spec.ts`、`tests/workbench-*`，以及已随旧版 Studio 迁移退役的历史路径 `src/design/workbench-monograph.css`、`tests/capacity-plan.spec.ts`、`tests/inference-studio.spec.ts`）**严禁回滚、覆盖或顺手格式化**；只读复用 `src/sim/pareto/a3/` 导出的公共仿真接口，新增水镇仿真逻辑一律放入 `src/sim/town/`。
 
 ---
 
@@ -80,12 +80,12 @@
 1. **100% 保魂升级现网推演动画（去白框 + 高清化）**：
    - 完整继承内聚于 `src/viz2d/town/films/`（`sky-cinema-1to4.js`、`sky-cinema-5to8.js`、`cinema-examples.js`、`workshop-comparison.js`、`workshop-devices.js`、`workshop-benchmark.js`）的 **31 个确定性推演步骤（各幕依次为 3、3、3、4、4、4、6、4 步）、4 门专题实验课、12 组 A/B 反例对照、暂停/拖动回拨/详解自动暂停**。按 `src/content/town/course.ts` 映射四十主院，保留第一幕「我喜欢猫」到后续四位置「我／喜欢／小／猫」的样本转换。迁移按幕、步骤、局部时间回放对照，分别核查字幕、详解、数值、分支和章号，不能把章号当步骤序号。
    - 废除不透明 `860×236` `.monitor` 白框与 `8.6px` 画布糊字：主流向由院内露天物理装置实时演绎，`focus` 态在露台旁原位展开**去底色半透明高清 SVG/Canvas 引线矩阵层 + 屏幕空间 DOM 锐利中文层（强制 `≥12 CSS px`，`JetBrains Mono tabular-nums`）**；
-   - 配备纯 PC 宽屏 5 大交互：**`100ms` 鼠标悬停水文探针**（单击钉住、`Shift` 完整证据）、**`C` 键单渲染器 `viewport/scissor` 并排 A/B 实验室**（支持按物理时间 `ms` 或输出词序号双对齐）、**`F` 键右上 `288×162` 下游画中画追踪窗**、**左右停靠栏互斥占位重算相机安全区**、以及 `AppShell` `Ctrl+K` 全园 202 篇定位。
+   - 配备纯 PC 宽屏 5 大交互：**`100ms` 鼠标悬停水文探针**（单击钉住、`Shift` 完整证据）、**`C` 键单渲染器 `viewport/scissor` 并排 A/B 实验室**（支持按物理时间 `ms` 或输出词序号双对齐）、**`F` 键右上 `288×162` 下游画中画追踪窗**、**左右停靠栏互斥占位重算相机安全区**、以及 `AppShell` `Ctrl+K` 全园 203 篇定位。
 2. **Web Worker 带版本号调用 `src/sim/` 驱动的 4 大跨院落关卡（与 `ARCADE_LEVELS` 对齐）**：
-   - **G1 · 显存抢占《PagedAttention 显存调度与抢占实战》**（主院 `#18 → #19`：`6×4` 分页池动态生长 + `4` 格 CPU Swap + 连续分配 OOM 对比，对应 [paged-attention](wiki/concepts/paged-attention.md)）；
-   - **G2 · 预算调速《Chunked Prefill 预算调速阀 · TTFT vs TPOT 双红线》**（主院 `#20 → #17`：实时换挡 `256/512/1024/2048` Token 预算，权衡首字延迟 TTFT、`50ms` 吐字间隔 TPOT 红线与 MFU，对应 [chunked-prefill](wiki/concepts/chunked-prefill.md)）；
-   - **G3 · 缓存架构《RadixAttention 前缀缓存架构师 · 4 槽 Pin 锁与冷热淘汰》**（主院 `#21 → #18`：结合 `src/sim/town/teachingBlockPool.ts` 物理页与引用计数账本，用 Pin 锁守护热前缀、旁路一次性闲聊噪点，守住 `75%+` 前缀命中率，对应 [prefix-caching](wiki/concepts/prefix-caching.md)）；
-   - **G4 · 集群配比《P/D 分离集群总控 · xPyD 算力配比与 RDMA 背压调度》**（主院 `#35 → #18`：动态重构 4 台 NPU 节点 P↔D 1.8s 排空配比，跨三波潮汐化解 RoCE `4/4` RDMA 背压，对应 [pd-disaggregation](wiki/concepts/pd-disaggregation.md)）；
+   - **G1 · 显存抢占《PagedAttention 显存调度与抢占实战》**（主院 `#18 → #19`：`6×4` 分页池动态生长 + `4` 格 CPU Swap + 连续分配 OOM 对比，对应 [paged-attention](../wiki/concepts/paged-attention.md)）；
+   - **G2 · 预算调速《Chunked Prefill 预算调速阀 · TTFT vs TPOT 双红线》**（主院 `#20 → #17`：实时换挡 `256/512/1024/2048` Token 预算，权衡首字延迟 TTFT、`50ms` 吐字间隔 TPOT 红线与 MFU，对应 [chunked-prefill](../wiki/concepts/chunked-prefill.md)）；
+   - **G3 · 缓存架构《RadixAttention 前缀缓存架构师 · 4 槽 Pin 锁与冷热淘汰》**（主院 `#21 → #18`：结合 `src/sim/town/teachingBlockPool.ts` 物理页与引用计数账本，用 Pin 锁守护热前缀、旁路一次性闲聊噪点，守住 `75%+` 前缀命中率，对应 [prefix-caching](../wiki/concepts/prefix-caching.md)）；
+   - **G4 · 集群配比《P/D 分离集群总控 · xPyD 算力配比与 RDMA 背压调度》**（主院 `#35 → #18`：动态重构 4 台 NPU 节点 P↔D 1.8s 排空配比，跨三波潮汐化解 RoCE `4/4` RDMA 背压，对应 [pd-disaggregation](../wiki/concepts/pd-disaggregation.md)）；
    - *（原规划关卡 5 独立灯塔排障闯关已归档退役，第 40 院保留第八幕主线导览、四座灯塔探针与正式知识页入口。）*
 
 ---
@@ -98,10 +98,10 @@
 | 2 · 西岸六院 | 已并入。第 17 至 22 院连通，橘猫露台保留留声机与手稿 | 四方向五姿态，桥栏净空，停步休眠 |
 | 3 · 原位推演 | 已接入。第五幕四步、读数探针、并排实验、互斥停靠栏和原版动画 | 章与步分别寻址，拖动可回拨，退出对照恢复原播放位置 |
 | 4 · 八幕全园 | 已接入。40 个主院、17 座桥、31 步、12 组原有对照及分页和共享两组补充实验、四门专题、四个 Worker 关卡 | 原模块逐项对照，仿真回执、下游追踪窗与场内读数同步 |
-| 5 · 正式入口 | `/#/journey` 挂载溪谷推理工坊。开发别名仍可访问 | 主院 40、铭牌 115、参数阀 45、档案屏 2，共 202 篇。正文与园区双向定位，工作台接收合法带参链接 |
+| 5 · 正式入口 | `/#/journey` 挂载溪谷推理工坊。开发别名仍可访问 | 主院 40、铭牌 116、参数阀 45、档案屏 2，共 203 篇。正文与园区双向定位，工作台接收合法带参链接 |
 
 按住 Shift 时探针列出版本、符号或文件定位。知识页能提供对应版本的本地源码时可就地核查，其余条目保留外部版本链接。
 
-全园沿溪谷与海岸分区。铸字台的压头、观星台的镜环、长筏的吊钩、东坡的吊斗、环洲的链轮和南湾的潮池使用独立运动部件。第 39 章每根浮标在收到首词时显示等待时长，只有窗口内完整结束的请求才从对应的槽口出水。书台按所在地使用苔石、铜砖或港口条石基座。每次移位都核查落脚格、桥道净空、相邻步道绕行距离和 162 个节点的真实深度遮挡。
+全园沿溪谷与海岸分区。铸字台的压头、观星台的镜环、长筏的吊钩、东坡的吊斗、环洲的链轮和南湾的潮池使用独立运动部件。第 39 章每根浮标在收到首词时显示等待时长，只有窗口内完整结束的请求才从对应的槽口出水。书台按所在地使用苔石、铜砖或港口条石基座。每次移位都核查落脚格、桥道净空、相邻步道绕行距离和 163 个节点的真实深度遮挡。
 
 旧工坊实际持久化的数据只有到访幕号。新入口保留旧键，从当前会话起另外记录章号、幕内时间、专题进度及旋钮、已完成关卡。工作台只接收协议支持的部署条件。第四关教学使用 2 词块，移交采用工作台支持的最小块长 16，页面同时标明差异。

@@ -34,12 +34,14 @@ When shipping LLM inference on **vLLM** and **Huawei Ascend NPUs (`vllm-ascend`)
 
 ---
 
-## Six Linked Interactive Modules
+## Six Linked Modules & Dual-Theme Optical System
+
+All six modules share the unified **Porcelain (day)** and **Basalt (night)** optical token system (see [`docs/DESIGN.md`](docs/DESIGN.md)) with one-click theme switching, and all 685 vector diagrams pass Chromium geometry checks alongside dual-theme (Porcelain / Basalt) contrast gates.
 
 | Module | Route | Engineering Capability |
 | --- | --- | --- |
 | **01 · 3D Compute City & Monograph TOC** | `/` · `/#/?section=toc` | Interactive 3D city entry, 6 landmark portals, full catalog TOC, and the 8-Act `Spine-40` zero-backtrack reading path |
-| **02 · Source-Pinned Wiki & Constellation Graph** | `/#/wiki` · `/#/wiki?view=graph` | 203 source-pinned wiki entries, 685 verified vector diagrams, 39 cutaway plates, 1,016 causal edges, 8 interactive 2D sandboxes, and 16 inline scenes |
+| **02 · Source-Pinned Wiki & Constellation Graph** | `/#/wiki` · `/#/wiki?view=graph` | 203 source-pinned wiki entries, 685 verified vector diagrams, 39 cutaway plates, 1,016 causal edges, 8 interactive 2D sandboxes, and 16 inline scenes (`Ctrl+\` split-screen dock) |
 | **03 · Valley Inference Workshop** | `/#/journey` | Orthogonal HD-2D / 3D workshop mapping all 8 Acts (`Spine-40`) and every wiki entry to physical courtyards, live probe gauges, side-by-side experiments, and 4 system challenges |
 | **04 · Unified Two-Act Inference Workbench v4** | `/#/tools` | Act 01 Physical Deployment → Act 02 Live Runtime & Performance: per-rank HBM ledgers, P/D disaggregation, step-level scheduler replay, A3 public benchmark comparison, and multi-source offline telemetry reconciliation |
 | **05 · Model Structure Catalog & 3D Compute Stage** | `/#/model?catalog=1` · `/#/model` | Unified layer graphs across 43 catalog models (40 HF snapshots + 3 frontier demos), 2D architecture schematics, 3D tensor placement, and step-by-step forward playback (`Qwen3-8B`, `Qwen3-30B-A3B`, `GLM-5.3-Flash`) |
@@ -119,10 +121,17 @@ Use `infra-lab`'s source-pinned wiki and deterministic 43-model Ascend calculato
 
 ### 1. Standalone Zero-Clone MCP Server (`npx -y @infra-lab/mcp`)
 
-Zero runtime npm dependencies (`"dependencies": {}`), pre-bundled with the composed wiki snapshot, tiered FNV-1a search shards, English metadata (`asciiAliases` + `enSummary`), and 7 read-only tools:
+Zero runtime npm dependencies (`"dependencies": {}`), pre-bundled with the composed 203-entry wiki snapshot, tiered FNV-1a search shards, English metadata (`asciiAliases` + `enSummary`), and **7 read-only tools** (3 knowledge-base tools + 4 deterministic Ascend simulators shared with `/#/tools`):
 
-- **Knowledge Base (3)**: `wiki_search`, `wiki_get_page`, `wiki_neighbors`
-- **Deterministic Ascend Calculators (4)**: `ascend_plan_deploy` (all 43 catalog models + custom `config.json`), `ascend_evaluate_workbench` (`mixed`/`pd` per-rank HBM ledger + 4-version `ascendSupport()` + CLI/export blockers), `ascend_lint_serve_cmd`, `ascend_reconcile_startup_log`
+| Tool | Category | Engineering Capability |
+| --- | --- | --- |
+| `wiki_search` | Knowledge Base | Bilingual (EN/ZH) search across 203 entries, CLI flags, env vars, and error codes; returns ranked IDs, `asciiAliases`, `enSummary`, source paths, evidence levels, and verified releases |
+| `wiki_get_page` | Knowledge Base | Fetch full pre-composed Markdown by canonical or legacy ID, including pinned frontmatter (`repo@commit:path#Lstart-Lend`) and active 4-version slices where applicable |
+| `wiki_neighbors` | Knowledge Base | Return typed bidirectional knowledge-graph edges (`builds-on`, `variant-of`, `conflicts-with`, `alternative-to`) with rationale notes |
+| `ascend_plan_deploy` | Ascend Simulator | Deterministic 7-stage cold-start HBM, KV capacity, HCCL buffer, and Roofline planner across all 43 catalog presets or custom HF `config.json` (`a2-64g`, `a2-32g`, `a3-die64g`, `310p-24g`, `950dt-128g`) |
+| `ascend_lint_serve_cmd` | Ascend Simulator | Static linter for single-instance or P/D (`command` + `decodeCommand`) `vllm serve` commands; reports hard errors, silent rewrites, env classifications, and upstream source anchors |
+| `ascend_reconcile_startup_log` | Ascend Simulator | Reconcile real `vllm-ascend` startup logs against theoretical HBM budgets (weights, non-KV overhead, KV pool, ACLGraph capture, `1-u` reserve) with credential redaction and `targetRank` selection |
+| `ascend_evaluate_workbench` | Ascend Simulator | Exact `/#/tools` Inference Workbench engine for `mixed` / `pd` topologies: per-rank HBM ledger, 4-version `ascendSupport()` matrix for catalog presets (`null` for custom `config.json`), simulation eligibility, and `deployPackTar` export blockers |
 
 ```bash
 # Claude Code
@@ -132,8 +141,9 @@ claude mcp add infra-lab -- npx -y @infra-lab/mcp
 codex mcp add infra-lab -- npx -y @infra-lab/mcp
 ```
 
+For **Claude Code** (`.mcp.json`), **Cursor** (`.cursor/mcp.json`), or **Claude Desktop** (`claude_desktop_config.json`):
+
 ```json
-// Cursor (.cursor/mcp.json) or Claude Desktop
 {
   "mcpServers": {
     "infra-lab": {
@@ -209,6 +219,7 @@ pnpm test:integration        # Wiki, standalone MCP, and build integration tests
 pnpm wiki:gaps --check       # Unresolved concept reference check
 pnpm wiki:svg-geometry       # Headless Chromium SVG geometry verification
 pnpm test:e2e:preview tests/preview-smoke.spec.ts   # Cross-platform dist/ preview smoke E2E
+pnpm media:readme --dry-run                         # Preview 2x Retina dual-theme (Porcelain / Basalt) README capture plan
 ```
 
 ---

@@ -82,7 +82,7 @@ relations:
     kind: builds-on
     note: 理解 HBM 与核内片上 SRAM 之间数量级的带宽与延迟落差，才能看清不落盘写回中间分数矩阵的物理动因
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-27'
 ---
 
 沿[请求全景](request-overview.md)进入逐层前向时，每一层算完 $Q, K, V$ 投影与 **RoPE** 旋转，紧接着就要计算[注意力](attention-qkv.md) $\text{Softmax}(QK^\top / \sqrt{d})\,V$。公式只有短短一行，可如果照着字面顺序拆成三个独立算子、逐步把中间矩阵写回设备显存，一条 `32K` 长上下文请求连第 `1` 层都过不去。
@@ -104,13 +104,13 @@ file: ascend-fa-hbm-vs-tiling
 | 对比维度（`Qwen3-8B` 单层，$N=32768$，`BF16`） | 朴素三步实现（将 $S, P$ 写回设备显存） | FlashAttention 片上分块实现 |
 | --- | --- | --- |
 | 输入 / 输出本体（$Q, O$ 各 `256 MiB`；$K, V$ 各 `64 MiB`） | 合计约 `640 MiB`（$O(N)$） | 合计约 `640 MiB`（$O(N)$） |
-| 单层 HBM 中间矩阵峰值（`[32, 32768, 32768]`） | **`64 GiB`**（为 BF16 查询张量的 `256` 倍。`FP32` 达 `128 GiB`，为同一查询张量的 `512` 倍） | **`0 B` 写回 HBM**（仅片上缓冲暂存 KB～MB 级小分块） |
+| 单层 HBM 中间矩阵峰值（`[32, 32768, 32768]`） | 单张 $S$ 占 **`64 GiB`**（`BF16`，为查询张量的 `256` 倍；若 $S$ 与 $P$ 同时驻留则达 **`128 GiB`**；若单张 $S$ 存 `FP32` 亦达 `128 GiB`） | **`0 B` 写回 HBM**（仅片上缓冲暂存 KB～MB 级小分块） |
 | 单层中间表 HBM 往返流量（写 $S$ + 读 $S$ + 写 $P$ + 读 $P$） | 额外吞吐约 **`256 GiB`** | **`0 B`**（$S_{ij}, P_{ij}$ 全程生灭于片上缓冲） |
 | 瓶颈性质 | 单张 `64 GiB` 卡首层即爆显存，算力空等 HBM 往返 | 省掉完整分数矩阵的存储与往返，完整注意力的计算量仍为 $O(N^2d)$，其中 $d$ 是头维 |
 
 ## 片上分块（Tiling）与 Online Softmax：不看全行怎样精确算对归一化？
 
-想在片上把“打分 → Softmax → 乘 $V$”一气呵成，立刻会撞上一道矛盾：[AI Core](ai-core.md) 的片上缓冲（`L1 / L0` 与向量侧 **UB**）只有百 KB 级，装不下 `32,768` 个完整的键向量，仅一个头的 `128` 维 BF16 键就需 `8 MiB`（可打开 [昇腾芯片晶粒 3D 视角（片上 L2 / UB 分块驻留流）](#/hardware?level=4&flow=l2) 观察分块喂数路径）；而数值稳定 Softmax 偏偏要求先找齐整行最大值 $m = \max_j s_j$ 与整行指数总和 $\sum_j e^{s_j - m}$。
+想在片上把“打分 → Softmax → 乘 $V$”一气呵成，立刻会撞上一道矛盾：[AI Core](ai-core.md) 的片上缓冲（`L1 / L0` 与向量侧 **UB**）只有百 KB 级，装不下 `32,768` 个完整的键向量，仅一个头的 `128` 维 BF16 键就需 `8 MiB`（`32,768 × 128 × 2 B`；可打开 [昇腾芯片晶粒 3D 视角（片上 L2 / UB 分块驻留流）](#/hardware?level=4&flow=l2) 观察分块喂数路径）；而数值稳定 Softmax 偏偏要求先找齐整行最大值 $m = \max_j s_j$ 与整行指数总和 $\sum_j e^{s_j - m}$。
 
 FlashAttention 的核心，是把**空间分块（Tiling）**与**代数在线重标定（Online Softmax）**咬合在一起——全程**零稀疏裁剪、零低秩近似**，在实数代数上与全行标准 Softmax 严格相等（实际内核在有限精度下可能因运算顺序与中间精度产生极微小舍入差异）：
 
@@ -141,7 +141,7 @@ file: ascend-fa-online-softmax-flow
 | **流式收尾归一**：单次除 $l_2$ | $m_2 = 4$ | — | $l_2 \approx 1.2349$ | $\tilde{O}_2 \approx 35.1961$ | $O = \tilde{O}_2 / l_2 \approx \mathbf{28.5009}$ |
 | **全量 Softmax 对照**：读齐 `[1, 2, 4, 1]` | $m = 4$ | 全行减 $4$ 得 `[-3, -2, 0, -3]` | $2e^{-3} + e^{-2} + 1 \approx 1.2349$ | $10e^{-3} + 20e^{-2} + 30 + 40e^{-3} \approx 35.1961$ | 权重 `[0.0403, 0.1096, 0.8098, 0.0403]`，加权和 $\mathbf{28.5009}$ |
 
-同一条代数恒等式同样支撑着分布式长序列并行：单卡让 $K/V$ 分块沿**时间**流过片上缓冲是 FlashAttention；把超长序列的 $K/V$ 分块拆到**多张 NPU 卡**各算局部输出与对数指数和（$\text{LSE} = m + \ln l$），再调 `torch_npu.npu_attention_update`（`merge_prefill_chunks`）跨卡重标定合并，就是[上下文并行（PCP / DCP）](context-parallel.md)。
+同一条代数恒等式同样支撑着分布式长序列并行：单卡让 $K/V$ 分块沿**时间**流过片上缓冲是 FlashAttention；把超长序列的 $K/V$ 分块拆到**多张 NPU 卡**各算局部输出与对数指数和（$\text{LSE} = m + \ln l$），经跨卡集合通信汇聚各卡分块结果后，再调 `torch_npu.npu_attention_update`（`merge_prefill_chunks`）完成重标定合并，就是[上下文并行（PCP / DCP）](context-parallel.md)。
 
 ## 昇腾注意力算子族与 v0.30.0 选路：FIA / PA / 早期拆算子与 FA3 各管哪一段？
 
@@ -153,11 +153,11 @@ file: ascend-fa-operator-routing
 
 | 算子族成员与 `torch_npu` 入口 | 在 `v0.30.0` 中的真实角色 | KV 读取形态与支持阶段 | 命中条件与硬件范围 |
 | --- | --- | --- | --- |
-| **统一推理主力 `FIA`**（`npu_fused_infer_attention_score` / `_v2`） | `A2 / A3 / 950DT` 默认后端 `AscendAttentionBackend` 的**全阶段默认主力** | `input_layout="TND"`；无缓存直读稠密 `K/V`，其余凭 `block_table` 直读分页 [KV cache](kv-cache.md)[^c8-fia] | 统包 `PrefillNoCache / PrefillCacheHit / ChunkedPrefill / SpecDecoding` 与常规 `DecodeOnly`；带 `sinks` 切 `_v2`；支持 `full_graph_fia` 整图捕获（混合批开 `VLLM_BATCH_INVARIANT` 或 `950DT` 时拆两次 `FIA`） |
+| **统一推理主力 `FIA`**（`npu_fused_infer_attention_score` / `_v2`） | `A2 / A3 / 950DT` 默认后端 `AscendAttentionBackend` 的**全阶段默认主力** | `input_layout="TND"`（`[Total_tokens, Num_heads, Head_dim]` 紧致变长拼接）；无缓存直读稠密 `K/V`，其余凭 `block_table` 直读分页 [KV cache](kv-cache.md)[^c8-fia] | 统包 `PrefillNoCache / PrefillCacheHit / ChunkedPrefill / SpecDecoding` 与常规 `DecodeOnly`；带 `sinks` 切 `_v2`；支持 `full_graph_fia` 整图捕获（混合批开 `VLLM_BATCH_INVARIANT` 或 `950DT` 时拆两次 `FIA`） |
 | **分页解码算子 `PA`**（`torch_npu._npu_paged_attention`） | 特定纯解码档位或大头模型的条件分流 | 按 `block_table` 与 `context_lens` 读连续分页 `key/value_cache` | 须同时满足 `DecodeOnly`、无滑窗、无投机、`A2/A3`（**`950DT` 关闭 `PAGED_ATTENTION`**），且 `head_size == 512`（如 `Gemma4`）或 `FULL_DECODE_ONLY` 下批宽命中 `pa_shape_list`（默认 `[]`） |
 | **训推一致后端 `FA3`**（`flash_attn_npu_v3.flash_attn_with_kvcache`） | 面向强化学习（**RL**，如 `veRL`）对齐训练侧归约顺序的 `AscendFABackend`（`beta`） | 固定块长 `128` 与 `page_table`；混合批拆解码与预填充两段调用 | 仅 **Atlas A2 / A3** 密集 MHA/GQA（`FP16/BF16`），未开 `PCP`、已装 `flash_attn_npu` 且显式开 `rl_config` 双开关；**仅支持 `PIECEWISE` 分段图或 Eager** |
 | **`310P` 兼容算子组** | `Atlas 300I DUO (310P)` 专用 `AscendAttentionBackend310` | Prefill 走 `_npu_flash_attention(_v3)`，Decode 走 `_npu_paged_attention`，混合批走 `_splitfuse(_v2)` | `COMPATIBILITY` 族（`310P`，仅 `FP16 / W8A8-310P`）自动接管 |
-| **早期拆算子 `PFA / IFA`** | 早年未统一分页前的旧接口 | 仅吃定长连续张量（如 `BNSD`），无 `block_table` | `npu_incre_flash_attention` 在 `v0.30.0` 已**零生产调用**；`npu_prompt_flash_attention` 仅残留于多模态视觉 `rel_pos_attention.py`；`head_size == 512` Prefill 回退 `npu_fusion_attention` |
+| **早期拆算子 `PFA / IFA`** | 早年未统一分页前的旧接口 | 在 `vllm-ascend` 旧版路径中多以定长连续张量（如 `BNSD = [Batch, Num_heads, Seq_len, Head_dim]`）接入（注：CANN 底层 `IncreFlashAttentionV3/V4` 虽已扩展 `block_table` 入参，但 `v0.30.0` 框架已统一收口到 `FIA`） | `npu_incre_flash_attention` 在 `v0.30.0` 已**零生产调用**；`npu_prompt_flash_attention` 仅残留于多模态视觉 `rel_pos_attention.py`；`head_size == 512` Prefill 回退 `npu_fusion_attention` |
 
 [^c8-fia]: **ModelSlim 静态 `C8` 下的 `FIA` 排布**：开启静态 `INT8` KV 量化时，`AscendAttentionBackend` 走 `_forward_c8_decode / _forward_c8_chunked_prefill / _forward_c8_fused_infer_attention`，将量化 KV 按 5D `FRACTAL_NZ` 写入分页池，纯解码步按 `BNSD` 直读给 `FIA`（详见 [KV cache 量化](kv-cache-quantization.md)）。多头潜注意力 MLA 与稀疏 SFA 走独立后端（见 [GLM-5.3-Flash 注意力分册](glm-5-3-flash-attention-and-dsa.md)）。
 

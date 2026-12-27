@@ -203,7 +203,7 @@ export function DcpLseMergerScene2D({
                       </span>
                       <strong>
                         Z{card.card ? "₁" : "₀"} = exp(LSE) = {fmtZ(card.normalizerZ)}
-                        {exchanged ? `（占 ${card.mergeShareText}）` : ""}
+                        {landed ? `（占 ${card.mergeShareText}）` : ""}
                       </strong>
                     </>
                   ) : hasPartial ? (
@@ -366,6 +366,11 @@ export function DcpLseMergerScene2D({
                     : merge.weighted
                       ? +card0.weightedContribution[c]!.toFixed(2)
                       : null
+                }
+                stagedAddon={
+                  merge.weighted && !merge.complete
+                    ? formatMathText(`+${formatMathNumber(+card1.weightedContribution[c]!.toFixed(2))}`)
+                    : undefined
                 }
                 tone={merge.complete ? "output" : "partial"}
                 palette={palette}

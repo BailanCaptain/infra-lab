@@ -1,5 +1,5 @@
 import { RotateCcw } from "lucide-react";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useId, useRef, useState } from "react";
 import {
   COLLECTIVE_INPUT,
   COLLECTIVE_STEPS,
@@ -61,6 +61,7 @@ export function CollectiveCommScene2D({
   playbackRef,
 }: CollectiveCommScene2DProps) {
   const palette = useMonographPalette();
+  const ringArrowId = `s2d-ring-arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const transferDotsRef = useRef<Map<string, SVGCircleElement>>(new Map());
   const [localSel, setLocalSel] = useState<CollectiveSelection | null>(null);
   const rawSelection = controlledSel !== undefined ? controlledSel : localSel;
@@ -155,7 +156,7 @@ export function CollectiveCommScene2D({
         const nf = collectiveFrame(kind, nextProgress);
         const transfers = nf.current?.transfers;
         if (!transfers) return;
-        const u = nf.arrived ? 1 : Math.max(0.08, nf.travel);
+        const u = nf.arrived ? 1 : Math.max(kind === 8 ? 0.08 : 0.12, nf.travel);
         for (let i = 0; i < transfers.length; i += 1) {
           const t = transfers[i]!;
           const dot = transferDotsRef.current.get(`${t.from}-${t.to}`);
@@ -282,7 +283,7 @@ export function CollectiveCommScene2D({
                 <title>四卡逻辑通信环单轮四链路并发</title>
                 <defs>
                   <marker
-                    id="s2d-ring-arrow"
+                    id={ringArrowId}
                     markerWidth="7"
                     markerHeight="7"
                     refX="6"
@@ -301,7 +302,7 @@ export function CollectiveCommScene2D({
                     y2="38"
                     stroke={f.action >= 4 && !f.ended ? palette.comm : palette.structLine}
                     strokeWidth="2.2"
-                    markerEnd="url(#s2d-ring-arrow)"
+                    markerEnd={`url(#${ringArrowId})`}
                   />
                 ))}
                 <path
@@ -310,7 +311,7 @@ export function CollectiveCommScene2D({
                   stroke={f.action >= 4 && !f.ended ? palette.comm : palette.structLine}
                   strokeWidth="2"
                   strokeDasharray="5 3"
-                  markerEnd="url(#s2d-ring-arrow)"
+                  markerEnd={`url(#${ringArrowId})`}
                 />
                 {f.action >= 4 &&
                   !f.ended &&
@@ -518,9 +519,18 @@ export function CollectiveCommScene2D({
           </div>
           <div className="wiki-s2d-cards4">
             {RANKS.map((r) => {
+              const isSumPrimitive = kind === 4 || kind === 5 || kind === 6;
               const noOutput = (kind === 2 || kind === 4) && r !== 0;
               const rankHasAny =
                 f.output[r]!.some((v) => v !== null) || arrivedMap[r]!.some((v) => v !== null);
+              const rankHasOnlyPartial =
+                isSumPrimitive &&
+                rankHasAny &&
+                !f.ended &&
+                RANKS.some((b) => {
+                  const v = f.output[r]![b];
+                  return arrivedMap[r]![b] !== null || (v !== null && v !== COLLECTIVE_SUM[b]);
+                });
               return (
                 <div key={r} className="wiki-s2d-rank-card" style={{ borderColor: palette.structLine }}>
                   <div className="wiki-s2d-block-head">
@@ -532,11 +542,13 @@ export function CollectiveCommScene2D({
                           ? "已完成"
                           : f.arrived && recvSlots[r]!.size
                             ? "暂存待写"
-                            : "结果槽"}
+                            : rankHasOnlyPartial
+                              ? "累加中"
+                              : "结果槽"}
                     </span>
                   </div>
                   <MatrixGroupFrame
-                    tone="output"
+                    tone={rankHasOnlyPartial ? "partial" : "output"}
                     completion={noOutput || !rankHasAny ? "empty" : f.ended ? "complete" : "partial"}
                     palette={palette}
                     className="wiki-s2d-vec4"
@@ -547,6 +559,11 @@ export function CollectiveCommScene2D({
                       const op = arrivedOpMap[r]![b];
                       const hasStagedOverOut = outVal !== null && stagedVal !== null;
                       const isReceiving = recvSlots[r]!.has(b);
+                      const isFinalCell =
+                        outVal !== null &&
+                        !hasStagedOverOut &&
+                        (!isSumPrimitive || outVal === COLLECTIVE_SUM[b]);
+                      const isPartialCell = stagedVal !== null || (outVal !== null && !isFinalCell);
                       return (
                         <OpticalCell
                           key={b}
@@ -554,9 +571,9 @@ export function CollectiveCommScene2D({
                           stagedAddon={
                             hasStagedOverOut ? (op === "sum" ? `+${stagedVal}` : `→${stagedVal}`) : undefined
                           }
-                          tone={outVal !== null && !hasStagedOverOut ? "output" : "partial"}
+                          tone={isFinalCell ? "output" : "partial"}
                           palette={palette}
-                          partialFrame={stagedVal !== null}
+                          partialFrame={isPartialCell}
                           receiving={isReceiving && outVal === null && stagedVal === null}
                           focused={isOutputFocused(r, b) || isReceiving}
                           onClick={() => clickOutputCell(r, b)}

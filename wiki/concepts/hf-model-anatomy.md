@@ -233,9 +233,9 @@ $$\text{KV}_{\text{token}} = 2 \times L \times n_{\text{kv}} \times d_h \times \
 | 拆解模块与静态指标 | `Qwen3-8B`（稠密 36 层，`H = 4,096`） | `Qwen3-30B-A3B`（稀疏 MoE 48 层，`H = 2,048`） |
 | --- | --- | --- |
 | 首端 `embed_tokens`（$V \times H$） | `151,936 × 4,096 = 622,329,856` | `151,936 × 2,048 = 311,164,928` |
-| 单层 Attention（$P_{\text{attn}}$，含 `q_norm`/`k_norm`） | `41,947,392`（`q_dim = 4,096`，`kv_dim = 1,024`） | `18,876,672`（`q_dim = 4,096`，`kv_dim = 512`） |
-| 单层前馈：全量驻留 | 稠密 MLP：`150,999,040` | 128 专家：`604,243,968` |
-| 单层前馈：单步激活 | 同上：`150,999,040` | 8 专家：`38,012,928` |
+| 单层 Attention（$P_{\text{attn}}$，含层前 `input_layernorm` 与 `q_norm`/`k_norm`） | `41,947,392`（`q_dim = 4,096`，`kv_dim = 1,024`） | `18,876,672`（`q_dim = 4,096`，`kv_dim = 512`） |
+| 单层前馈：全量驻留（含层后 `post_attention_layernorm`） | 稠密 MLP：`150,999,040` | 128 专家：`604,243,968` |
+| 单层前馈：单步激活（含层后 `post_attention_layernorm`） | 同上：`150,999,040` | 8 专家：`38,012,928` |
 | $L$ 层主体 + `model.norm` + 独立 `lm_head`（驻留） | `7,568,405,504` | `30,220,957,696` |
 | $L$ 层主体 + `model.norm` + 独立 `lm_head`（单步激活） | `7,568,405,504` | `3,041,867,776` |
 | 整模型总参数 | `8,190,735,360`（`≈ 8.19B`） | `30,532,122,624`（`≈ 30.53B`） |
@@ -284,7 +284,7 @@ file: hf-fig-four-hidden-traps
 
 **第三档（启动期硬拦截）**
 
-- **`model.safetensors.index.json` 缺片立停与防重去重**：多片权重加载前，`NPUWorker` 会把索引里 `weight_map` 登记的分片清单与磁盘文件逐一比对，断点续传少下任意一片立刻抛 `FileNotFoundError`。目录同时混放合并文件 `consolidated*.safetensors` 与分片文件时，也全靠这份索引剔除重复项，切勿手滑删掉。
+- **`model.safetensors.index.json` 缺片立停、防重去重与 Mistral 优先路由**：在 `load_format="auto"` 下，若目录内存在 `consolidated*.safetensors`，框架会优先路由至 Mistral 加载路径（查 `consolidated.safetensors.index.json`）；常规多片模型加载前，`NPUWorker` 会把 `model.safetensors.index.json` 中 `weight_map` 登记的分片清单与磁盘文件逐一比对，断点续传少下任意一片立刻抛 `FileNotFoundError`，同时剔除混合重复项。但若索引文件本身被删掉，加载器会退回按通配符扫描磁盘文件（glob），失去缺片校验保护，切勿手滑删掉索引文件。
 - **配置缺失或原生 FP8 格式不符**：目录缺少 `config.json`（或 Mistral `params.json`）直接报 `ValueError`；原生 FP8 缺少 `weight_block_size` 或 `activation_scheme != "dynamic"` 启动校验直接抛 `NotImplementedError`。
 
 **上线前 5 秒本地自检配方（复制即跑）**

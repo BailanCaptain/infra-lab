@@ -49,7 +49,7 @@ sources:
   - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L230-L325"
   - "vllm@62d4bc3c:vllm/config/vllm.py#L20-L55"
   - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1747-L1826"
-  - "vllm@c410543d:vllm/config/vllm.py#L20-L55"
+  - "vllm@65ada0c4:vllm/config/vllm.py#L20-L55"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

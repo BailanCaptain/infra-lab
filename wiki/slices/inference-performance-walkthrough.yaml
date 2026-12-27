@@ -40,7 +40,7 @@ notes: |
 sources:
   - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L591-L650"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L1360-L1390"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L163-L275"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L163-L275"
   - "vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L398-L490"
 verified:
   - releases/v0.30.0

@@ -606,7 +606,8 @@ function buildVariantData(rawVariant) {
   const finalNorm = XN.map((x) => computeRmsNorm(x, gammaFinal));
 
   // 13. Independent LM Head (last token '存', j=5): genuine full H-dim dot products + full 151,936-vocab Softmax!
-  // Distinct deterministic W_lm_head rows for 8B vs 30B-A3B yield genuinely different logits & probabilities (both argmax -> 「带宽」).
+  // Distinct deterministic W_lm_head rows for 8B vs 30B-A3B yield genuinely different logits & probabilities (both argmax -> 「容量」).
+  // All 4 candidate IDs verified against official Qwen3 tokenizer.json (single-token Chinese words).
   const xLast = finalNorm[5].out;
   let xLastSq = 0;
   for (let c = 0; c < H; c++) xLastSq += xLast[c] * xLast[c];
@@ -614,16 +615,16 @@ function buildVariantData(rawVariant) {
 
   const candSpecs = isMoe
     ? [
-        { token: '带宽', id: 108412, align: 12.35 },
-        { token: '算力', id: 109128, align: 11.72 },
-        { token: '优化', id: 102483, align: 11.18 },
-        { token: '调度', id: 106715, align: 10.64 },
+        { token: '容量', id: 106656, align: 12.35 },
+        { token: '管理', id: 39352, align: 11.72 },
+        { token: '优化', id: 103983, align: 11.18 },
+        { token: '调度', id: 107415, align: 10.64 },
       ]
     : [
-        { token: '带宽', id: 108412, align: 12.12 },
-        { token: '算力', id: 109128, align: 11.58 },
-        { token: '优化', id: 102483, align: 11.21 },
-        { token: '调度', id: 106715, align: 10.59 },
+        { token: '容量', id: 106656, align: 12.12 },
+        { token: '管理', id: 39352, align: 11.58 },
+        { token: '优化', id: 103983, align: 11.21 },
+        { token: '调度', id: 107415, align: 10.59 },
       ];
   const lmNoiseScale = invSqrtH * 1.35;
   const lmHead = candSpecs.map((cand, idx) => {

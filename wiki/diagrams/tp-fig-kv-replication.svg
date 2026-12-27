@@ -81,7 +81,7 @@
   <g font-size="13">
     <text x="28" y="376" fill="#3a4f93">加载偏移：shard_rank = tp_rank // 2（2 卡同持 1 份）</text>
     <text x="28" y="404" font-weight="700" fill="#8f3229">后果：单卡 KV 停在 1 头，8 卡总驻留翻倍为 8 份</text>
-    <text x="480" y="376" fill="#936300">每词每层（16 位浮点 BF16）：单卡 1,024 B，8 卡 8,192 B</text>
+    <text x="480" y="376" fill="#936300">仅计 512 维潜向量 BF16：单卡 1,024 B（不含 64 维 k_pe）</text>
     <text x="480" y="404" font-weight="700" fill="#065f56">分摊路径：须开解码上下文并行 DCP（&gt; 1）切序列</text>
   </g>
 </svg>

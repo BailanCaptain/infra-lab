@@ -30,27 +30,27 @@ relations:
     note: 对应 SharedEngramConfig 子配置类并开启 extra="forbid"，六个子键按后端分支做严格组合校验
 verified:
   - releases/v0.30.0
-updated: '2026-12-02'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 六个子键说明与两套后端路径
   开了的代价: 代价与互斥边界
 sources:
   - >-
-    vllm-ascend@9228f19e678b3a1a8e6a399641f87fd638901419:vllm_ascend/ascend_config.py#L668
-  - 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L456-L490'
-  - 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L810-L828'
-  - 'vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/model.py#L1265-L1296'
-  - 'vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/engram/parallel.py#L25-L31'
-  - 'vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/engram/shared_rdma.py#L28-L55'
-  - 'vllm-ascend@9228f19e:vllm_ascend/platform.py#L2431-L2445'
+    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L683
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L455-L507'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L828-L848'
+  - 'vllm-ascend@d9945916:vllm_ascend/models/deepseek_v41/model.py#L1265-L1296'
+  - 'vllm-ascend@d9945916:vllm_ascend/models/deepseek_v41/engram/parallel.py#L25-L31'
+  - 'vllm-ascend@d9945916:vllm_ascend/models/deepseek_v41/engram/shared_rdma.py#L28-L55'
+  - 'vllm-ascend@d9945916:vllm_ascend/platform.py#L2431-L2445'
   - >-
-    vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/shared_engram.md#L34-L96
+    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/shared_engram.md#L34-L96
   - >-
-    vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L40-L72
+    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L40-L72
 rawSources:
   - >-
-    raw/sha256-a32318f528e820e35d2696b603125b541a63a9489e72352ceb5367f8b56b2f06.md
+    raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
 ---
 ## 用途与配置入口
 
@@ -77,7 +77,7 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
-| 配置入口 | `--additional-config '{"shared_engram": {...}}'` | 默认 `None`（走各实例本地 Engram 加载），开启时至少必填 `backend` 与 `endpoint`（`main` 起新增 `endpoints: list[str]` 多地址入口并兼容旧单地址 `endpoint`） |
+| 配置入口 | `--additional-config '{"shared_engram": {...}}'` | 默认 `None`（走各实例本地 Engram 加载），开启时必填 `backend` 与地址：`v0.34.0` 为单地址 `endpoint: str`，`main` 升级为主字段 `endpoints: list[str]`（保留 `endpoint` 兼容，两者同时填写抛 `ValueError`） |
 | 支持后端 | `"a3"`（MemFabric BM 共享页）与 `"a2"` / `"a5"`（HIXL RDMA / 灵衢 UB 远端取行） | 字面量受 `Literal["a2", "a3", "a5"]` 限制，未知子键直接触发 `extra="forbid"` 报错 |
 | 必填模型与并行条件 | `engram_config.cpu_offload=True`、DeepSeek V4.1、`TP ∈ {1,2,4,8}`、`DCP = 1` 且未开弹性 EP（`enable_elastic_ep`） | 未开主机卸载或违反昇腾 Engram 并行约束时，启动校验阶段直接抛 `ValueError` |
 | A3 专属前提 | 禁止 `--load-format dummy` 与休眠模式 `enable_sleep_mode`，禁传非默认 A2/A5 专属子键 | A3 走 MemFabric BM 内存映射，传入自定义 `capacity` 或 `listen_port` 会直接报错 |
@@ -91,7 +91,7 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 | 子键路径 | 类型 | 默认值 | 校验范围与后端归属 |
 | --- | --- | --- | --- |
 | `shared_engram.backend` | `Literal["a2", "a3", "a5"]` | 必填 | 选择底层共享传输栈：`"a3"` 走 MemFabric BM；`"a2"` 与 `"a5"` 走 HIXL RDMA / UB |
-| `shared_engram.endpoint` | `str`（`main` 起另支持 `endpoints: list[str]`） | 必填（与 `endpoints` 二选一） | Owner 控制面地址，必须符合 `host:port` 且端口满足 `1 <= port <= 65535`；`main` 兼容旧单地址 `endpoint` 并支持多地址 `endpoints` 列表 |
+| `shared_engram.endpoint` / `endpoints` | `v0.34.0`: `endpoint: str`；`main`: `endpoints: list[str]`（兼容 `endpoint: str`） | 必填（`main` 中二选一，同时传入抛 `ValueError`） | Owner 控制面地址，每项必须符合 `host:port`（`1 <= port <= 65535`）且 `endpoints` 非空去重 |
 | `shared_engram.capacity` | `int` | `65536` | 单次查找选中行数的启动期下限，配置范围 `[1, 262144]`；仅 `"a2"` / `"a5"` 允许修改 |
 | `shared_engram.library_path` | `str \| None` | `None` | HIXL 原生适配动态库路径覆盖；仅 `"a2"` / `"a5"` 可设，`"a3"` 显式设非空报错 |
 | `shared_engram.listen_port` | `int \| None` | `None` | 消费者本地 HIXL 监听端口，范围 `[1, 65535]`，与 `local_comm_res` 严格互斥；仅 `"a2"` / `"a5"` |
@@ -109,7 +109,7 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 
 ## 对照源码
 
-- **配置子类、六子键与跨配置校验**：`main` 字段定义与 `SharedEngramConfig` 见 `ascend_config.py#L456-L490, #L668` [C1][C2]；A2/A5 的 `--shutdown-timeout > 0` 与默认 `VLLM_WORKER_SHUTDOWN_TIMEOUT_SECONDS=120` 校验、A3 的 `cpu_offload` 与禁 `dummy`/休眠校验、以及 `DP/PCP > 1` 自动补开 `dp_shared_memory` 见 `ascend_config.py#L810-L828` [C3]；平台层 `DeepseekV41ForCausalLM`、`TP∈{1,2,4,8}`、`DCP=1` 与禁用弹性 EP 校验见 `platform.py#L2431-L2445` [C7]。
+- **配置子类、六子键与跨配置校验**：`main` 字段定义与 `SharedEngramConfig`（含 `endpoints` 与旧单地址 `endpoint` 兼容互斥）见 `ascend_config.py#L455-L507, #L683` [C1][C2]；A2/A5 的 `--shutdown-timeout > 0` 与默认 `VLLM_WORKER_SHUTDOWN_TIMEOUT_SECONDS=120` 校验、A3 的 `cpu_offload` 与禁 `dummy`/休眠校验、以及 `DP/PCP > 1` 自动补开 `dp_shared_memory` 见 `ascend_config.py#L828-L848` [C3]；平台层 `DeepseekV41ForCausalLM`、`TP∈{1,2,4,8}`、`DCP=1` 与禁用弹性 EP 校验见 `platform.py#L2431-L2445` [C7]。
 - **模型挂载、本地组判据与启动期容量协商**：`deepseek_v41/model.py#L1265-L1296` 检查 `cpu_offload`、本地 `dp_shared_memory`、惰性 safetensors 加载并计算启动期协商容量 [C4]；本地 Engram 组判据 `get_engram_dp_size() > 1` 见 `engram/parallel.py#L25-L31` [C5]；`MAX_ROWS = 262144` 与 `capacity_for_batch` 见 `engram/shared_rdma.py#L28-L55` [C6]；官方 A3 与 A2/A5 指南见 `shared_engram.md#L34-L96` 与 `shared_engram_rdma.md#L40-L72` [S8][S9]。
 - **待核**：尚无多实例并发挂载下 A3 MemFabric BM 与 A5 HIXL UB 的跨机读延迟与带宽利用率实测对比 [D][!]。
 
@@ -123,8 +123,8 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 | 所属类 | `AscendConfig` |
 | 类型 | `SharedEngramConfig \| None` |
 | 默认表达式 | `None` |
-| 定义 | `vllm_ascend/ascend_config.py:668` [C1] |
-| 版本 | main · 9228f19e678b3a1a8e6a399641f87fd638901419 |
+| 定义 | `vllm_ascend/ascend_config.py:683` [C1] |
+| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
 
 字段注释：
 
@@ -155,5 +155,5 @@ if self.shared_engram is not None and self.shared_engram.backend == 'a3':
 | --- | --- | --- |
 | releases/v0.30.0 | 无 | `c09d3e20` |
 | releases/v0.32.0rc | 无 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

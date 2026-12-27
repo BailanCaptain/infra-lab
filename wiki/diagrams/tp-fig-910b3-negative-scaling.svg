@@ -21,9 +21,9 @@
   <line x1="34" y1="248" x2="420" y2="248" stroke="#b8bcb5" stroke-width="1.4"/>
 
   <g fill="#e8edff" stroke="#4c65b6" stroke-width="1.4">
-    <rect x="56" y="240" width="52" height="8" rx="2"/>
-    <rect x="152" y="230" width="52" height="18" rx="2"/>
-    <rect x="248" y="210" width="52" height="38" rx="2"/>
+    <rect x="56" y="241" width="52" height="7" rx="2"/>
+    <rect x="152" y="231" width="52" height="17" rx="2"/>
+    <rect x="248" y="211" width="52" height="37" rx="2"/>
     <rect x="344" y="172" width="52" height="76" rx="2"/>
   </g>
   <g text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">
@@ -123,7 +123,7 @@
   <text x="478" y="206" font-size="12.5" font-weight="700" fill="#7a3a6a">全归约 AllReduce: 525.1 µs（微基准重叠 0 µs）</text>
 
   <g font-size="12.5" fill="#17211f">
-    <text x="470" y="236">• 机内互联 HCCS 实测 17.6~17.9 GB/s（传 25.17 MB）</text>
+    <text x="470" y="236">• HCCS 单链边均 17.6~17.9 GB/s（墙钟折算 ~47.9）</text>
     <text x="470" y="258">• 多卡源码共 72 处归约点（线上重叠占比待实测）</text>
     <text x="470" y="280" fill="#66716d">• 单并发仅 8 KiB/次，不可将 525 µs 直接 ×72</text>
   </g>

@@ -182,8 +182,8 @@ file: graph-mode-wrapper-flow
 
 配置里开了图模式、启动期录完了图、运行期某一轮真的触发回放，是三件不同的事。运行期每一轮进入前向之前，Runner 与分派器会按序核对多条判据（以 `FULL_DECODE_ONLY` 等宽纯 decode / 投机解码路径为例，设单请求每步占 $q = 1 + k_{\text{draft}}$ 个位置、最大捕获宽为 $T_{\max}$）：
 
-1. **全批请求都已完成提示词计算**：不能只看本轮输入形状整齐就当成 decode，若仍有请求处在 prefill 尾块却误判成全 decode，可能读到未填好的补齐缓冲。
-2. **本轮最宽请求恰好为 $q$ 且总 token 数等于 $q \times \text{请求数}$**：两条合起来才确保每条请求查询长度严格一致（无投机时 $q = 1$）。
+1. **满足 `uniform_decode` 输入形态**：各条请求已有历史进度（`num_computed > 0`）且查询宽度一致（如无投机时每条本步仅算 1 个位置）。注意这是**输入形态判定**而非严格“提示词已算完”判定——例如 129 token 提示词命中 128 token 前缀缓存、仅剩 1 个未算 token 时，同样满足 `num_computed > 0` 且查询宽为 1，可进入 `uniform_decode` 整图（而投机解码等需要严格区分是否已进 Decode 的路径，另按 `num_computed >= num_prompt_tokens` 核对，见[准备输入](prepare-inputs-flow.md#再给这一步贴一个形态标签)）。
+2. **本轮最宽请求恰好为 $q$ 且总 token 数等于 $q \times \text{请求数}$**：两条合起来确保每条请求查询长度严格一致（无投机时 $q = 1$）。
 3. **本轮总 token 数不超过最大捕获宽度 $T_{\max}$**，且与已捕获条目的完整描述符（含请求数、是否整齐 decode、LoRA 状态）匹配。
 4. **跨数据并行（[DP 组](data-parallel.md)）对齐**：多 DP 组之间交换批次宽度与运行模式，模式按枚举序 `NONE < PIECEWISE < FULL` 取较低值——只要有一组混入 prefill 跌到 `NONE`，其余 DP 组该轮也一起退回 eager（补齐与空闲组陪跑开销见[并发请求](concurrent-requests.md#进入第-4-站之前宽度先按自己补再按对面补)）。
 
@@ -246,4 +246,4 @@ file: graph-mode-layer-fig-xlite-stack
 
 - **上游图档位、尺寸派生与分派（`vllm@ced6857a`）**：`CUDAGraphMode`、`set_splitting_ops_for_v1` 与配置校验见 `compilation.py`（来源 1–3），优化档预设与 `_set_cudagraph_sizes` 见 `vllm.py`（来源 4），`CudagraphDispatcher` 见 `cudagraph_dispatcher.py` [C5]，捕获窗口检查见 `monitor.py`（来源 6），编译设计母文见 `torch_compile.md` [S7]。
 - **昇腾平台接入、包装器与编译器（`vllm-ascend@c09d3e20`）**：平台接入与 `_setup_compile_backend` / `_get_reduced_cg_cap` 见 `platform.py`（来源 8–10），`ACLGraphWrapper` 见 `acl_graph.py`（来源 11），`npugraph_ex_compile` / `fusion_pass_compile` 见 `compiler_interface.py`（来源 12），热身与捕获入口见 `worker.py`（来源 13），`AscendCompilationConfig` 与 MRV1 草稿器见 `ascend_config.py` / `llm_base_proposer.py`（来源 14–15），官方图模式指南与离线核验底稿见来源 16–17 [S17]。
-- **推导与待核边界**：`Qwen3-8B` 默认 `max_num_seqs = 256` 推导出的 35 档捕获表与 Xlite 128/16 预算算例由源码公式静态推导 [D]；具体模型的真实回放命中率、补齐浪费比例与端到端加速比须由目标负载实测核定 [I]。
+- **推导与待核边界**：`Qwen3-8B` 默认 `max_num_seqs = 256` 推导出的 35 档捕获表与 Xlite 128/160 预算算例由源码公式静态推导 [D]；具体模型的真实回放命中率、补齐浪费比例与端到端加速比须由目标负载实测核定 [I]。

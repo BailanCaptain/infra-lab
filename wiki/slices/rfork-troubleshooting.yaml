@@ -7,7 +7,7 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  RFork 排错页遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 已具备五门清单拒绝点、快慢归还重试、双门回退安全拦截与示例协调器 /remove_seed 活跃租约 409 draining 语义，但缺必填会话配置抛 ValueError 触发回退；v0.32.0rc 仅修正细粒度 TP 配对键判定；v0.34.0 引入 RForkConfigurationError 硬中止、将 LEASE_TTL_SEC 改为可选、错 seed_key 元数据响应改为 HTTP 404、新增 Engram 多卡协调中止并将运行期排除名单迁至 weight_state.py；main 在此基础上于 d9945916 新增 MLA W_UV/W_UK_T 稠密化处理。
+  RFork 排错页遵循显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 已具备五门清单拒绝点、快慢归还重试、双门回退安全拦截与示例协调器 /remove_seed 活跃租约 409 draining 语义，但缺必填会话配置抛 ValueError 触发回退；v0.32.0rc 仅修正细粒度 TP 配对键判定；v0.34.0 引入 RForkConfigurationError 硬中止、将 LEASE_TTL_SEC 改为可选、错 seed_key 元数据响应改为 HTTP 404、新增 Engram 多卡协调中止并将运行期排除名单迁至 weight_state.py；main 在此基础上于 d9945916 新增 MLA W_UV/W_UK_T 稠密化处理。
 matrix:
   - aspect: 配置硬中止与协调器租约容错
     cells:

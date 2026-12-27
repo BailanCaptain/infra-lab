@@ -89,7 +89,7 @@ relations:
     kind: builds-on
     note: 区分主机内存与设备侧 HBM（GM）的容量及带宽边界
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-27'
 ---
 
 沿着[算子与核函数](ops-and-kernels.md)往下看，[线性投影](matmul-and-weights.md)要做矩阵乘法，[残差连接](mlp-residual-norm.md)则要把对应元素相加。两种运算都要先把数据从[设备显存 HBM](device-memory.md)分块搬进片上缓冲。下面跟着一块数据，看它怎样经过计算单元。
@@ -174,25 +174,27 @@ file: aicore-specimen-compare
 
 在单卡 **`Ascend 910B3`** 上追踪 **`Qwen3-8B`**（`36` 层稠密模型，$H = 4096$）一段 $M = 2048$ 词的 Prefill 激活 `[2048, 4096]`（`BF16`）穿过“层前归一化 → 线性投影矩阵乘”的真机微基准（详见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）：
 
-1. **层前融合残差与归一化（`40` 个 `AIV` 核主导）**：`AddRmsNorm` 处理两份 `[2048, 4096]` 输入，逐通道缩放向量为 `[4096]`，平均耗时 **`63.58 µs`**，向量计算占比 `aiv_vec_ratio` 达 **`74.4% ~ 75.2%`**，`MTE2` 搬入占 `18.0% ~ 18.9%`、`MTE3` 写出占 `26.8% ~ 27.0%`（对应 `add_rms_norm_bias.h` 的标准 `UB` 归约流水）。
+1. **层前融合残差与归一化（`40` 个 `AIV` 核主导）**：`AddRmsNorm`（CANN `aclnnAddRmsNorm` 算子）处理两份 `[2048, 4096]` 输入，逐通道缩放向量为 `[4096]`，平均耗时 **`63.58 µs`**，向量计算占比 `aiv_vec_ratio` 达 **`74.3% ~ 75.2%`**，`MTE2` 搬入占 `18.0% ~ 18.9%`、`MTE3` 写出占 `26.8% ~ 27.0%`（自研 Ascend C 向量归约流水的逐行实现可另见下文源码区的 `add_rms_norm_bias.h` 示例）。
 2. **`BF16` 线性投影矩阵乘（`20` 个 `AIC` 核 + `MTE1/MTE2` 高度重叠）**：以 `q_proj`、`o_proj` 这类方阵投影的形状为例，`MatMulV3`（`[2048, 4096] × [4096, 4096]^T`）平均耗时 **`256.61 µs`**，`cube_utilization` 达 **`96.82% ~ 97.01%`**；核内泳道 `aic_mac_ratio = 95.4%`、`aic_mte2_ratio = 82.4%`、`aic_mte1_ratio = 82.0%`、`FixPipe = 14.9%`——仅乘加与搬入相加即达 `177.8% > 100%`，说明乘加与数据搬运有重叠，单凭百分比还不能确定用了几组缓冲区。
-3. **切到 `W8A8` 动态量化路径**：此例的输入尚未量化，`AscendW8A8DynamicLinearMethod.apply` 先由 `40` 个 `AIV` 核跑 `DynamicQuant`（**`31.79 µs`**，`aiv_vec_ratio 78.0% ~ 81.6%`）写出 `INT8` 激活与 `FP32 pertoken_scale` 回 `GM`，再由 `20` 个 `MIX_AIC` 块跑 `QuantBatchMatmulV3`（**`195.61 µs`**，`cube_utilization 91.17% ~ 92.85%`）：
+3. **切到 `W8A8` 动态量化路径**：此例的输入尚未量化，`AscendW8A8DynamicLinearMethod.apply` 先由 `40` 个 `AIV` 核跑 `DynamicQuant`（**`31.79 µs`**，`aiv_vec_ratio 78.0% ~ 81.6%`，含向量量化计算与额外 `GM` 读写）写出 `INT8` 激活与 `FP32 pertoken_scale` 回 `GM`，再由 `20` 个 `MIX_AIC` 块（CANN 混合调度的 `20 AIC + 20 AIV` 协同块）跑 `QuantBatchMatmulV3`（**`195.61 µs`**，`cube_utilization 91.17% ~ 92.85%`）：
 
-| `Qwen3-8B` 线性段实测对比（`[2048, 4096] × [4096, 4096]^T`，910B3） | `BF16` 路径平均耗时 | `W8A8` 动态量化路径平均耗时 | 实测加速比与硬件原因 |
+| `Qwen3-8B` 线性段实测对比（`[2048, 4096] × [4096, 4096]^T`，910B3 Stream-47 Steps 2–4） | `BF16` 路径均值 | `W8A8` 动态量化路径均值 | 实测比值与硬件原因 |
 | --- | --- | --- | --- |
-| **纯矩阵乘算子** | `256.61 µs`（`MatMulV3`） | `195.61 µs`（`QuantBatchMatmulV3`） | **`1.312×`**：`INT8` 乘加峰值更高、权重搬运减半 |
-| **线性层两步合计**（含独立动态量化） | `256.61 µs` | `227.41 µs`（`31.793 + 195.613`） | **`1.128×`**：未融合 `DynamicQuant` 多一次 `GM` 往返吃掉部分收益 |
-| **连同前序 AddRmsNorm 全段** | `320.19 µs`（`63.58 + 256.61`） | `292.45 µs`（`65.040 + 31.793 + 195.613`） | **`1.095×`**：未变动的向量归一化按阿姆达尔定律稀释整段提速 |
+| **纯矩阵乘算子 Duration** | `256.61 µs`（`MatMulV3`） | `195.61 µs`（`QuantBatchMatmulV3`） | **`1.312×`**：`INT8` 乘加峰值更高、权重搬运减半 |
+| **线性层两算子 Duration 之和**（含独立动态量化） | `256.61 µs` | `227.41 µs`（`31.793 + 195.613`） | **`1.128×`**：未融合 `DynamicQuant` 的向量计算与 `GM` 往返吃掉部分收益 |
+| **连同 AddRmsNorm 算子 Duration 之和** | `320.19 µs`（`63.58 + 256.61`） | `292.45 µs`（`65.040 + 31.793 + 195.613`） | **`1.095×`**：未变动的向量归一化按阿姆达尔定律稀释纯执行提速 |
+| **同流端到端跨度（`t_end,last − t_start,first`，含核间 `Wait Time`）** | **`388.26 µs`**（`376.44~395.08`） | **`457.90 µs`**（`453.10~461.18`） | **`0.848×`**：Eager 下多出 1 次算子切分，仅 `QuantBatchMatmulV3` 前即多出 `127.95~135.97 µs` 核间等待，反推整段更慢 |
 
-反面实证同样鲜明：在 `Qwen3-8B`（`36` 层、`u=0.75`、`1,678` 块）`3` 步 Eager 剖析（`1` 步 Prefill + `2` 步 Decode）中，`2` 步 Decode 的页交错非连续 KV 视图共触发了 `144` 次整池连续化 `Slice` 核（`36×2×2`，耗时 **`92.3106 ms`**，占设备算子总时间 **`62.220%`**，每步 Decode 最低读写 `58.992 GiB`），而全 `3` 步真正执行注意力的 `108` 次 `FIA` 核（`36×3`）合计仅 **`2.356 ms`**——数据排布不连续引发的 HBM 往返足以淹没再高的 Cube 峰值（注：核内 SRAM 绝对带宽、核外 L2 实时命中率及多机 MoE 融合线上命中率暂无本站 `910B3` 实测）。
+反面实证同样鲜明：在 `Qwen3-8B`（`36` 层、`u=0.75`、`1,678` 块）`3` 步 Eager 剖析（`1` 步 Prefill + `2` 步 Decode）中，每层的 KV 缓存按“页交错”方式把同一页的 K 与 V 紧挨着摆放（K 切片跨页步长呈 `(0, 2H, 4H, ...)` 跳跃、内存视图不连续），导致 `2` 步 Eager Decode 共触发了 `144` 次整池连续化 `Slice` 核（`36` 层 × `K/V` 两张非连续视图 × `2` 步 Decode，耗时 **`92.3106 ms`**，占设备算子总时间 **`62.220%`**，每步 Decode 最低读写 `58.992 GiB`），而全 `3` 步真正执行注意力的 `108` 次 **FIA**（`FusedInferAttentionScore` 融合注意力核，`36` 层 × `3` 步）合计仅 **`2.356 ms`**（完整根因与 `FULL` 图模式区分见下一站[FlashAttention 与昇腾注意力算子族](ascend-flash-attention.md#实测劣化剖析页交错-kv-布局为何在-fia-内部触发整池连续化)）——数据排布不连续引发的 HBM 往返足以淹没再高的 Cube 峰值（注：核内 SRAM 绝对带宽、核外 L2 实时命中率及多机 MoE 融合线上命中率暂无本站 `910B3` 实测）。
 
 ## 混合专家单卡接力：一个 token 在 Vector 与 Cube 间怎样交替？
 
-落到 `W8A8` 混合专家（**MoE**，如 `Qwen3-30B-A3B`）前向层时，单个 token 在卡上按四步交替穿过 Vector 与 Cube：
+落到 `W8A8` 混合专家（**MoE**，如 `Qwen3-30B-A3B` 每词 `128` 选 `8`）前向层时，单个 token 在卡上按四步交替穿过 Vector 与 Cube：
 
-1. **专家前准备（Vector）**：完成 `RMSNorm` 归约缩放，再经 `npu_dynamic_quant` 生成 `INT8` 激活与 `pertoken_scale`（带共享专家的 MoE 可在 `shared_experts.py` 借 `prepare_input_for_overlap` 构造 `PreparedLinearInput`，在辅助流提前完成这段 `AIV` 量化以重叠等待；注意普通稠密线性层不会无条件提前量化）。
-2. **专家第一跳（Cube）**：将 `INT8` 激活与加载期已转成 `FRACTAL_NZ` 的专家 `INT8` 权重送入 `AIC`，调 `apply_gmm1_act_quant` 执行首次分组矩阵乘（`gmm1`；分组清单由 `cumsum_group_list` 校验 `group_list_type in [0, 1, 2]`，非法值直接抛 `ValueError: group_list_type should be in [0, 1, 2]`）。
-3. **门控激活、再量化与第二跳（Vector → Cube）**：经 `SwiGLU` 门控与二次动态量化后，调 `apply_gmm2` 恢复隐藏维度（完整单卡算子链见[从算子到 AI Core](op-to-ai-core.md#归一化之后矩阵和向量执行段怎样接上)，历史双机实录见 [GLM-5.3-Flash 昇腾运行器分册](glm-5-3-flash-ascend-runtime.md)）。
+1. **层前归一化、路由选专家与量化准备（Vector + 路由投影）**：先由 `AIV` 完成 `RMSNorm` 归约缩放，路由器投影与 Softmax Top-8 选出本词命中的 `8` 个专家与权重，并经 `npu_dynamic_quant` 生成 `INT8` 激活与 `pertoken_scale`（带共享专家的 MoE 可在 `shared_experts.py` 借 `prepare_input_for_overlap` 构造 `PreparedLinearInput`，在辅助流提前完成这段 `AIV` 量化以重叠等待；注意普通稠密线性层不会无条件提前量化）。
+2. **派发与专家第一跳（Dispatch → Cube `gmm1`）**：经跨卡/本地派发将 `INT8` 激活按目标专家重排，与加载期已转成 `FRACTAL_NZ` 的专家 `INT8` 权重一起送入 `AIC`，调 `apply_gmm1_act_quant` 执行首次分组矩阵乘（`gmm1`；分组清单由 `cumsum_group_list` 校验 `group_list_type in [0, 1, 2]`，非法值直接抛 `ValueError: group_list_type should be in [0, 1, 2]`）。
+3. **门控激活与二次动态量化（Vector）**：`AIV` 对 `gmm1` 输出执行 `SwiGLU` 逐项门控，并立刻做二次动态量化生成第二跳所需的 `INT8` 激活与尺度（融合 MC2 路径下与 `gmm1` 合并在 `grouped_matmul_swiglu_quant_weight_nz` 内完成）。
+4. **专家第二跳与加权合并（Cube `gmm2` → Vector Combine）**：`AIC` 调 `apply_gmm2` 恢复隐藏维度，最后经 `combine` 汇总并由 `AIV` 按 Top-8 路由权重加权求和回到残差主干（完整单卡算子链见[从算子到 AI Core](op-to-ai-core.md#归一化之后矩阵和向量执行段怎样接上)，历史双机实录见 [GLM-5.3-Flash 昇腾运行器分册](glm-5-3-flash-ascend-runtime.md)）。
 
 ## 算子选路契约与相邻页分工
 

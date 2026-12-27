@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   v0.30.0 尚未引入 Runtime Guard 控制面与 `runtime_config` 附加键；v0.32.0rc 正式引入 `runtime_config`、`runtime_config_path` 及启动期覆写落盘链路；v0.34.0 与 main 保持配置结构不变，并将内部 `config_version` 改为单调递增应用版本号以避免 NFS 同秒编辑缓存陈旧。
 matrix:
@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "无此字段（标准环境因严格校验拒收未知键）[C1]"
       releases/v0.32.0rc: "`AscendConfig` 新增 `runtime_config_path` (`#L626`) 与 `runtime_config` (`#L629`) [C2]"
       releases/v0.34.0: "延续 `runtime_config_path` (`#L708`) 与 `runtime_config` (`#L711`) [C5]"
-      main: "同 `v0.34.0` (`#L708/#L711`) [C8]"
+      main: "同 `v0.34.0` (`#L722/#L725`) [C8]"
   - aspect: 启动剥离与引导落盘
     cells:
       releases/v0.30.0: "—"
@@ -30,11 +30,11 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L625-L632"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1865-L1946"
   - "vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_config/config.py#L602-L675"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L708-L712"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L2053-L2132"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/observability/runtime_config/config.py#L514-L530"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L708-L712"
-  - "vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/config.py#L514-L530"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L708-L712"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2053-L2132"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/config.py#L514-L530"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L722-L726"
+  - "vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L514-L530"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

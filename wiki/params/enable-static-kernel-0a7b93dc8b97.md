@@ -41,9 +41,9 @@ rawSources:
 
 通用 `aclnn`（昇腾神经网络算子库）动态形状算子为了兼容任意输入尺寸，核内与主机侧都要做 **Tiling（按芯片片上缓存大小动态切分计算块）** 与条件分支判断，单步执行开销偏高。而在逐词生成（Decode）阶段，ACLGraph 已经把请求批量固定在少数几个离散捕获档位（`cudagraph_capture_sizes`）上。
 
-开启 `enable_static_kernel=True` 后，编译器经由 `npugraph_ex`（昇腾增强图编译后端）针对解码档位提前把固定形状的 Tiling 与指令编译成专用二进制（`static_kernel_compile=True`），省去每次推理的动态算子准备耗时：
+开启 `enable_static_kernel=True` 后，框架会针对解码捕获档位提前把固定形状的 Tiling 与指令编译成专用二进制，省去每次推理的动态算子准备耗时：在 `v0.30.0` / `v0.32.0rc` 中，静态核固定经由 `npugraph_ex`（昇腾增强图编译后端）在编译期注入 `static_kernel_compile=True` 完成；自 `v0.34.0` 起，开启 `enable_npugraph_ex=True` 时仍走编译期路径，而关闭 `enable_npugraph_ex`（包括跳过模型编译的可断图模式）时，则由 Worker 在图捕获预热阶段调用独立模块 `static_kernel.py` 编译静态核：
 
-- **只覆盖 Decode 捕获档位**：框架提取 `[uniform_decode_query_len, max_num_seqs * uniform_decode_query_len]` 范围内的捕获批大小传入编译范围（`_vllm_aclnn_static_kernel_sym_range`）。
+- **只覆盖 Decode 捕获档位**：框架提取 `[uniform_decode_query_len, max_num_seqs * uniform_decode_query_len]` 范围内的捕获批大小传入编译范围（`_vllm_aclnn_static_kernel_sym_range`，其中 `uniform_decode_query_len` 为单个解码请求每步的查询 token 数，常规解码为 `1`，开启投机解码时为 `1 + num_speculative_tokens`）。
 - **与超核默认连携**：只要显式开启 `enable_static_kernel=True` 且省略 `enable_super_kernel`，校验器会自动把 `enable_super_kernel` 同步置为 `True`。
 
 ## 事实表
@@ -137,5 +137,5 @@ if not get_current_hardware_profile().supports(HardwareCapability.NPUGRAPH_EX):
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

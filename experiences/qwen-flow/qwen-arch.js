@@ -210,7 +210,8 @@ function computeAccounting(spec) {
     totalParams, activeParams, nonEmbedTotal, nonEmbedActive,
     routedTotalParams, routedSharePct, ffnShareLayerPct, attnShareLayerPct,
     kvKiBPerLayer, kv32kGiB, kv40kGiB,
-    nativeCtx: 40960,
+    nativeCtx: 32768,
+    maxPosEmbeddings: 40960,
     eps: '1e-6',
   };
 }
@@ -431,6 +432,9 @@ function buildPanelA(ox, oy, spec, acc, T, ARCH, ctx) {
   const { V, H, N, nKV, isMoe, embedParams } = acc;
   const w = 484, h = 796;
   const srcMod = isMoe ? 'modeling_qwen3_moe.py' : 'modeling_qwen3.py';
+  const modelCls = isMoe ? 'Qwen3MoeModel' : 'Qwen3Model';
+  const layerCls = isMoe ? 'Qwen3MoeDecoderLayer' : 'Qwen3DecoderLayer';
+  const attnCls = isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention';
 
   const g = [
     drawPanelFrame(
@@ -486,7 +490,7 @@ function buildPanelA(ox, oy, spec, acc, T, ARCH, ctx) {
       title: '单路标准残差主干初始化',
       shape: `X₀ [T, ${H}]`,
       detail: `Qwen3 采用标准单路 Pre-Norm 残差流贯通全部 ${N} 层（无 mHC 4 路流形扩展与 Sinkhorn 混合开销）`,
-      src: `${srcMod}:Qwen3Model.forward`,
+      src: `${srcMod}:${modelCls}.forward`,
     },
   }));
 
@@ -526,7 +530,7 @@ function buildPanelA(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'input_layernorm (Pre-RMSNorm ①)',
       shape: `[T, ${H}] → [T, ${H}] · γ₁ [${H}]`,
       detail: `FP32 均方根归一化 (rms_norm_eps = ${acc.eps}) 乘可学习缩放向量 γ₁，残差主干保持原值旁路直通`,
-      src: `${srcMod}:Qwen3DecoderLayer.forward`,
+      src: `${srcMod}:${layerCls}.forward`,
     },
   }));
   g.push(drawArrow([[icx, yNorm1 + 42], [icx, yNorm1 + 54]]));
@@ -542,7 +546,7 @@ function buildPanelA(ox, oy, spec, acc, T, ARCH, ctx) {
       title: `GQA ${spec.gqaRatio}:1 分组注意力子层`,
       shape: `[T, ${H}] → [T, ${H}] · Q[32,128], K/V[${nKV},128]`,
       detail: `每 ${spec.gqaRatio} 个 Q 头共享 1 个 KV 头；RoPE (θ=1M) 前对 Q/K 逐头做 128 维 RMSNorm，V 不参与 QK-Norm/RoPE`,
-      src: `${srcMod}:Qwen3Attention`,
+      src: `${srcMod}:${attnCls}`,
     },
   }));
   g.push(drawArrow([[icx, yAttn + 46], [icx, yAttn + 58]]));
@@ -558,7 +562,7 @@ function buildPanelA(ox, oy, spec, acc, T, ARCH, ctx) {
       title: '注意力段残差相加',
       shape: `[T, ${H}] + [T, ${H}] → res₁ [T, ${H}]`,
       detail: `输出投影 W_o [4096→${H}] 映射回隐藏维后与旁路残差逐元素相加`,
-      src: `${srcMod}:Qwen3DecoderLayer.forward`,
+      src: `${srcMod}:${layerCls}.forward`,
     },
   }));
   g.push(drawArrow([[ix + iw, yAdd1 + 19], [busX - 11, yAdd1 + 19]]));
@@ -588,7 +592,7 @@ function buildPanelA(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'post_attention_layernorm (Pre-RMSNorm ②)',
       shape: `[T, ${H}] → [T, ${H}] · γ₂ [${H}]`,
       detail: `前馈子层入口 RMSNorm 归一化，res₁ 保持原值沿右侧主干旁路向下`,
-      src: `${srcMod}:Qwen3DecoderLayer.forward`,
+      src: `${srcMod}:${layerCls}.forward`,
     },
   }));
   g.push(drawArrow([[icx, yNorm2 + 42], [icx, yNorm2 + 54]]));
@@ -624,7 +628,7 @@ function buildPanelA(ox, oy, spec, acc, T, ARCH, ctx) {
       title: '前馈段残差相加',
       shape: `[T, ${H}] + [T, ${H}] → x_out [T, ${H}]`,
       detail: `写回后的单路隐藏状态直接进入下一同构层，重复 ${N} 层（L00–L${N - 1}）`,
-      src: `${srcMod}:Qwen3DecoderLayer.forward`,
+      src: `${srcMod}:${layerCls}.forward`,
     },
   }));
   g.push(drawArrow([[ix + iw, yAdd2 + 19], [busX - 11, yAdd2 + 19]]));
@@ -777,7 +781,7 @@ function buildPanelB(ox, oy, spec, acc, T, ARCH, ctx) {
   g.push(`<text x="${ox + 28}" y="${cy + 20}" font-size="11.2" font-weight="750" fill="${cc.ink}">推理 KV Cache 显存核算 (BF16 · GQA ${spec.gqaRatio}:1)</text>`);
   g.push(`<text x="${ox + 28}" y="${cy + 42}" font-size="10.4" font-weight="650" fill="${T.ink}">· 单层每词：<tspan font-weight="500" fill="${T.ink2}">2 × ${nKV} KV 头 × 128 × 2B = </tspan><tspan font-weight="700" fill="${ARCH.attn.ink}" class="mono">${fmt(spec.kvBytesPerTokenLayer)} B (${kvKiBPerLayer} KiB)</tspan></text>`);
   g.push(`<text x="${ox + 28}" y="${cy + 64}" font-size="10.4" font-weight="650" fill="${T.ink}">· 全模型 (${N} 层)：<tspan font-weight="700" fill="${ARCH.attn.ink}" class="mono">${spec.kvKiBPerTokenTotal} KiB/tok</tspan><tspan font-weight="500" fill="${T.ink2}">（较 32KV MHA 压缩 ${spec.gqaRatio}×）</tspan></text>`);
-  g.push(`<text x="${ox + 28}" y="${cy + 86}" font-size="10.3" font-weight="650" fill="${T.ink}">· 单并发上下文：<tspan font-weight="500" fill="${T.ink2}">32K ≈ </tspan><tspan font-weight="700" fill="${cc.ink}" class="mono">${kv32kGiB} GiB</tspan><tspan font-weight="500" fill="${T.ink2}"> · 原生 40K ≈ </tspan><tspan font-weight="700" fill="${cc.ink}" class="mono">${kv40kGiB} GiB</tspan></text>`);
+  g.push(`<text x="${ox + 28}" y="${cy + 86}" font-size="10.3" font-weight="650" fill="${T.ink}">· 单并发上下文：<tspan font-weight="500" fill="${T.ink2}">原生 32K ≈ </tspan><tspan font-weight="700" fill="${cc.ink}" class="mono">${kv32kGiB} GiB</tspan><tspan font-weight="500" fill="${T.ink2}"> · 配置上限 40K ≈ </tspan><tspan font-weight="700" fill="${cc.ink}" class="mono">${kv40kGiB} GiB</tspan></text>`);
 
   // Cross-architecture quick comparison card (Qwen3-8B vs Qwen3-30B-A3B vs GLM-5.3-Flash)
   const ty = oy + 394, th = 136;
@@ -820,6 +824,9 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
   const w = 980, h = 742;
   const attnTone = plateTone('attn');
   const srcMod = isMoe ? 'modeling_qwen3_moe.py' : 'modeling_qwen3.py';
+  const modelCls = isMoe ? 'Qwen3MoeModel' : 'Qwen3Model';
+  const layerCls = isMoe ? 'Qwen3MoeDecoderLayer' : 'Qwen3DecoderLayer';
+  const attnCls = isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention';
 
   const g = [
     drawPanelFrame(
@@ -841,7 +848,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'GQA 注意力子层输入 x_attn',
       shape: `[T, ${H}]`,
       detail: `来自 input_layernorm 的归一化隐藏向量，并行扇出至 Q、K、V 三个无偏置线性投影（attention_bias=false）`,
-      src: `${srcMod}:Qwen3Attention.forward`,
+      src: `${srcMod}:${isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention'}.forward`,
     },
   }));
 
@@ -872,7 +879,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'self_attn.q_proj',
       shape: `[T, ${H}] → [T, ${nH}, ${dH}] · weight [${qDim}, ${H}]`,
       detail: `保留全部 ${nH} 个查询头（每头 ${dH} 维，无 bias），${isMoe ? '注意 30B-A3B 的 H=2048 而 Q 总宽仍为 4096（头维不随 H 缩小）' : '8B 中 Q 总宽 4096 与 H=4096 相等'}`,
-      src: `${srcMod}:Qwen3Attention.q_proj`,
+      src: `${srcMod}:${isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention'}.q_proj`,
     },
   }));
   g.push(drawArrow([[z1cx, r1y + bh], [z1cx, r2y]]));
@@ -886,7 +893,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'self_attn.q_norm (Qwen3 标志设计)',
       shape: `[T, ${nH}, ${dH}] · γ_q [${dH}]`,
       detail: `在 RoPE 旋转之前对每个 Q 头的 ${dH} 维向量单独做 RMSNorm（共享长度 ${dH} 的 γ_q），稳定深层注意力 logits 尺度`,
-      src: `${srcMod}:Qwen3Attention.q_norm`,
+      src: `${srcMod}:${isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention'}.q_norm`,
     },
   }));
   g.push(drawArrow([[z1cx, r2y + bh], [z1cx, r3y]]));
@@ -899,7 +906,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       panel: '(c)',
       title: 'apply_rotary_pos_emb (Query)',
       shape: `Q' [T, ${nH}, ${dH}] · θ = 1,000,000`,
-      detail: `将每头 ${dH} 维配成 64 对按 θ_k = pos · (10⁶)^(-2k/128) 旋转，原生支持 40,960 上下文（对比 GLM 全文本 NoPE）`,
+      detail: `将每头 ${dH} 维配成 64 对按 θ_k = pos · (10⁶)^(-2k/128) 旋转，原生训练窗口 32K、配置 max_position_embeddings = 40,960（可借 YaRN 扩至 131K；对比 GLM 全文本 NoPE）`,
       src: `${srcMod}:apply_rotary_pos_emb`,
     },
   }));
@@ -916,7 +923,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'self_attn.k_proj (GQA 分组压缩)',
       shape: `[T, ${H}] → [T, ${nKV}, ${dH}] · weight [${kvDim}, ${H}]`,
       detail: `仅投出 ${nKV} 个 Key 头（GQA ${spec.gqaRatio}:1），KV Cache 较 32 头 MHA 直接压缩至 1/${spec.gqaRatio}`,
-      src: `${srcMod}:Qwen3Attention.k_proj`,
+      src: `${srcMod}:${isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention'}.k_proj`,
     },
   }));
   g.push(drawArrow([[kcx, r1y + bh], [kcx, r2y]]));
@@ -930,7 +937,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'self_attn.k_norm (Qwen3 标志设计)',
       shape: `[T, ${nKV}, ${dH}] · γ_k [${dH}]`,
       detail: `与 q_norm 成对执行：在 RoPE 与写入 KV Cache 前完成逐头归一化，避免深层注意力尖锐溢出`,
-      src: `${srcMod}:Qwen3Attention.k_norm`,
+      src: `${srcMod}:${isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention'}.k_norm`,
     },
   }));
   g.push(drawArrow([[kcx, r2y + bh], [kcx, r3y]]));
@@ -960,7 +967,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'self_attn.v_proj',
       shape: `[T, ${H}] → [T, ${nKV}, ${dH}] · weight [${kvDim}, ${H}]`,
       detail: `投出 ${nKV} 个 Value 头（每头 ${dH} 维），直接旁路写入 KV Cache`,
-      src: `${srcMod}:Qwen3Attention.v_proj`,
+      src: `${srcMod}:${isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention'}.v_proj`,
     },
   }));
   const vByY = r2y + 30;
@@ -975,7 +982,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'Value 支路旁路规则',
       shape: `V [T, ${nKV}, ${dH}] (不变)`,
       detail: `QK-Norm 控制注意力打分 Q·Kᵀ 尺度，RoPE 编码相对位置；Value 承载内容向量，因此严格不做 QK-Norm 与 RoPE`,
-      src: `${srcMod}:Qwen3Attention.forward`,
+      src: `${srcMod}:${isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention'}.forward`,
     },
   }));
   g.push(drawArrow([[vcx, vByY + 58], [vcx, r4y]], { dash: '3.5 2.5' }));
@@ -991,7 +998,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       panel: '(c)',
       title: '单层推理 KV Cache',
       shape: `2 × ${nKV} × ${dH} × 2B = ${spec.kvBytesPerTokenLayer} B/tok/层 · ${N} 层共 ${spec.kvKiBPerTokenTotal} KiB/tok`,
-      detail: `Prefill 写入整句 K'/V；Decode 每步仅追加 1 词并读取全部历史 T_kv 槽位（32K 序列单并发约 ${acc.kv32kGiB} GiB）`,
+      detail: `Prefill 写入整句 K'/V；Decode 每步追加 1 词并通读全部 S 个历史槽位（每历史词 ${fmt(spec.kvBytesPerTokenLayer)} B/层，32K 时单层读 ${isMoe ? '64' : '128'} MiB，全模型 32K 单并发约 ${acc.kv32kGiB} GiB）`,
       src: 'vLLM PagedAttention · config.json',
     },
   }));
@@ -1029,7 +1036,7 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'self_attn.o_proj',
       shape: `[T, ${qDim}] → [T, ${H}] · weight [${H}, ${qDim}]`,
       detail: `跨头线性融合 32 个注意力头并映射回隐藏宽度 ${H}`,
-      src: `${srcMod}:Qwen3Attention.o_proj`,
+      src: `${srcMod}:${isMoe ? 'Qwen3MoeAttention' : 'Qwen3Attention'}.o_proj`,
     },
   }));
 
@@ -1045,14 +1052,14 @@ function buildPanelC(ox, oy, spec, acc, T, ARCH, ctx) {
       title: 'GQA 注意力输出',
       shape: `[T, ${H}]`,
       detail: `直接加回单路残差主干形成 res₁，随后进入前馈半层 RMSNorm 2`,
-      src: `${srcMod}:Qwen3DecoderLayer.forward`,
+      src: `${srcMod}:${layerCls}.forward`,
     },
   }));
 
   const ribY = oy + 672;
   g.push(`<rect x="${ox + 22}" y="${ribY}" width="644" height="52" rx="7" fill="${T.headerBg}" stroke="${T.line}" stroke-width="1"/>`);
   g.push(`<text x="${ox + 36}" y="${ribY + 21}" font-size="10.4" font-weight="700" fill="${T.ink}">单层注意力参数与带宽账本</text>`);
-  g.push(`<text x="${ox + 36}" y="${ribY + 40}" font-size="10.0" font-weight="500" fill="${T.ink2}">q/k/v/o 权重合计 <tspan class="mono" font-weight="700" fill="${ARCH.attn.ink}">${(attnPerLayer / 1e6).toFixed(1)}M</tspan>（占单层 ${acc.attnShareLayerPct}%）· Decode 每词读 KV <tspan class="mono" font-weight="700" fill="${ARCH.cache.ink}">${fmt(spec.kvBytesPerTokenLayer)} B/层</tspan> · 原生上下文 40,960</text>`);
+  g.push(`<text x="${ox + 36}" y="${ribY + 40}" font-size="9.7" font-weight="500" fill="${T.ink2}">q/k/v/o 权重合计 <tspan class="mono" font-weight="700" fill="${ARCH.attn.ink}">${(attnPerLayer / 1e6).toFixed(1)}M</tspan>（占单层 ${acc.attnShareLayerPct}%）· Decode 每历史词 KV <tspan class="mono" font-weight="700" fill="${ARCH.cache.ink}">${fmt(spec.kvBytesPerTokenLayer)} B/层 × S</tspan> · 原生 32K / 上限 40,960</text>`);
 
   const ncx = ox + 680, ncw = 278, nch = 180;
   g.push(`<rect x="${ncx}" y="${woY}" width="${ncw}" height="${nch}" rx="8" fill="${T.headerBg}" stroke="${T.line}" stroke-width="1.1"/>`);
@@ -1227,11 +1234,11 @@ function buildPanelDDense(ox, oy, spec, acc, T, ARCH, ctx) {
   g.push(`<rect x="${rx + 12}" y="${c2y}" width="${rw - 24}" height="148" rx="8" fill="${T.surface}" stroke="${T.line}" stroke-width="1.1"/>`);
   g.push(`<text x="${rx + 26}" y="${c2y + 24}" font-size="11.1" font-weight="750" fill="${T.ink}">Decode 显存带宽与 Roofline 特性</text>`);
   g.push(`<line x1="${rx + 26}" y1="${c2y + 34}" x2="${rx + rw - 26}" y2="${c2y + 34}" stroke="${T.line}" stroke-width="1"/>`);
-  g.push(`<text x="${rx + 26}" y="${c2y + 56}" font-size="10.0" font-weight="650" fill="${T.ink}">· BF16 权重体积 ≈ 15.3 GiB (16.4 GB)</text>`);
-  g.push(`<text x="${rx + 34}" y="${c2y + 73}" font-size="9.7" font-weight="500" fill="${T.ink2}">Batch=1 每生成一个 token 需全量扫一遍权重</text>`);
+  g.push(`<text x="${rx + 26}" y="${c2y + 56}" font-size="10.0" font-weight="650" fill="${T.ink}">· BF16 权重 ≈ 15.3 GiB（不含查表 embed ≈ 14.10 GiB）</text>`);
+  g.push(`<text x="${rx + 34}" y="${c2y + 73}" font-size="9.7" font-weight="500" fill="${T.ink2}">Batch=1 每生成一个 token 需扫描全部线性层权重</text>`);
   g.push(`<text x="${rx + 26}" y="${c2y + 98}" font-size="10.0" font-weight="650" fill="${T.ink}">· FFN 主导 78% 单层矩阵搬运</text>`);
   g.push(`<text x="${rx + 34}" y="${c2y + 115}" font-size="9.7" font-weight="500" fill="${T.ink2}">增大并发 Batch 或采用 W8A8/INT4 可显著提效</text>`);
-  g.push(`<text x="${rx + 26}" y="${c2y + 136}" font-size="9.5" font-weight="500" fill="${T.muted}" class="mono">modeling_qwen3.py · vllm/model_executor/qwen3.py</text>`);
+  g.push(`<text x="${rx + 26}" y="${c2y + 136}" font-size="9.5" font-weight="500" fill="${T.muted}" class="mono">modeling_qwen3.py · vllm/model_executor/models/qwen3.py</text>`);
 
   const c3y = py + 358;
   g.push(`<rect x="${rx + 12}" y="${c3y}" width="${rw - 24}" height="142" rx="8" fill="${ARCH.expert.wash}" stroke="${ARCH.expert.mid}" stroke-width="1.1"/>`);
@@ -1258,7 +1265,7 @@ function buildPanelDMoe(ox, oy, spec, acc, T, ARCH, ctx) {
     drawPanelFrame(
       'panel-d', 'd', ox, oy, w, h,
       `细粒度稀疏 MoE 前馈网络 (${N} 层全同构 · ${E} 选 ${K} 重归一)`,
-      `FP32 Softmax 路由 · Top-${hi(K)} 重归一 (${hi('Σw = 1.0')}) · 专家宽 I_moe = ${hi(I)} · ${hi('0 共享专家')} (占总参 ${hi(routedSharePct + '%')})`
+      `FP32 Softmax 路由 · Top-${hi(K)} 重归一 (${hi('Σw = 1.0')}) · 专家宽 I_moe = ${hi(I)} · ${hi('0 共享专家')} · 路由专家占总参 ${hi(routedSharePct + '%')}`
     ),
   ];
 
@@ -1295,14 +1302,14 @@ function buildPanelDMoe(ox, oy, spec, acc, T, ARCH, ctx) {
   g.push(drawArrow([[rc0, py + 62], [rc0, mr1]]));
   g.push(drawBox({
     x: rx0, y: mr1, w: rw0, h: 50,
-    title: 'FP32 路由打分 W_router',
+    title: '路由投影 W_router (模型精度)',
     sub: `[${E}, ${H}] → logits [T, ${E}]`,
     comp: 'router', kind: 'weight',
     meta: {
       panel: '(d-1)',
-      title: 'mlp.gate (Qwen3MoeRouter)',
-      shape: `[T, ${H}] → router_logits [T, ${E}] (FP32)`,
-      detail: `线性投影输出 ${E} 个专家打分（无偏置，训练期带 router_aux_loss_coef = 0.001 负载均衡损失）`,
+      title: 'mlp.gate (Qwen3MoeRouter · ReplicatedLinear)',
+      shape: `[T, ${H}] → router_logits [T, ${E}] (模型精度投影 → FP32 Softmax)`,
+      detail: `ReplicatedLinear 线性投影输出 ${E} 个专家打分（无偏置，后续转 FP32 做 Softmax 选路；训练期带 router_aux_loss_coef = 0.001；本页 3D 演示使用 Float32 模拟）`,
       src: 'modeling_qwen3_moe.py:Qwen3MoeSparseMoeBlock.gate',
     },
   }));
@@ -1435,7 +1442,8 @@ function buildPanelDMoe(ox, oy, spec, acc, T, ARCH, ctx) {
 }
 
 function buildMetrics(spec, acc) {
-  const { V, H, N, nKV, I, isMoe, E, K, totalParams, activeParams, nonEmbedTotal, nonEmbedActive, routedSharePct, kvKiBPerLayer } = acc;
+  const { V, H, N, nKV, I, isMoe, E, K, totalParams, activeParams, nonEmbedTotal, nonEmbedActive, routedSharePct, kvKiBPerLayer, nativeCtx, maxPosEmbeddings } = acc;
+  const ctxRangeText = `原生 ${Math.round(nativeCtx / 1024)}K / 上限 ${Math.round(maxPosEmbeddings / 1024)}K`;
   if (isMoe) {
     return [
       {
@@ -1466,7 +1474,7 @@ function buildMetrics(spec, acc) {
       {
         k: '词表规模与 KV Cache (BF16)',
         v: `V = ${fmt(V)} · ${spec.kvKiBPerTokenTotal} KiB/tok`,
-        s: `${kvKiBPerLayer} KiB/tok/层 · 原生 40K · 权重不绑定`,
+        s: `${kvKiBPerLayer} KiB/tok/层 · ${ctxRangeText} · 权重不绑定`,
       },
     ];
   }
@@ -1499,7 +1507,7 @@ function buildMetrics(spec, acc) {
     {
       k: '词表规模与 KV Cache (BF16)',
       v: `V = ${fmt(V)} · ${spec.kvKiBPerTokenTotal} KiB/tok`,
-      s: `${kvKiBPerLayer} KiB/tok/层 · 原生 40K · 权重不绑定`,
+      s: `${kvKiBPerLayer} KiB/tok/层 · ${ctxRangeText} · 权重不绑定`,
     },
   ];
 }
@@ -1514,6 +1522,7 @@ function stepForMeta(m) {
   if (/q_norm|k_norm/.test(t)) return 5;
   if (/apply_rotary_pos_emb|RoPE/.test(t)) return 6;
   if (/KV Cache|kv_cache/.test(t)) return 7;
+  if (/因果掩码|打分|QKᵀ/.test(t)) return 8;
   if (/Scaled Dot-Product|分组缩放点积注意力/.test(t)) return 9;
   if (/o_proj|GQA 注意力输出|注意力子层输出|注意力段残差相加|残差相加 ①/.test(t)) return 10;
   if (/post_attention_layernorm|RMSNorm 2|x_ffn|MLP 输入|MoE 子层输入/.test(t)) return 11;

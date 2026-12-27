@@ -15,65 +15,65 @@
 
   <!-- Section 1: 3-Tier Switch & Two Hard Gates -->
   <text x="16" y="28" font-size="16" font-weight="700" fill="#17211f">① 三级开关门控流程：硬件能力 → 依赖链校验 → 图模式复筛</text>
-  <text x="884" y="28" text-anchor="end" font-size="13.5" fill="#66716d">v0.30.0+ 开静态核省超级核时自动跟随</text>
+  <text x="884" y="28" text-anchor="end" font-size="13" fill="#66716d">开 static_kernel 且省 super_kernel 时自动跟随</text>
 
   <!-- Input Switch Stack -->
   <rect x="16" y="48" width="184" height="122" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="108" y="72" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">用户三级配置</text>
+  <text x="108" y="72" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">三级配置开关</text>
   <rect x="28" y="82" width="160" height="24" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.1"/>
-  <text x="108" y="99" text-anchor="middle" font-size="13" fill="#065f56">图扩展后端（开）</text>
+  <text x="108" y="99" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#065f56">npugraph_ex (True)</text>
   <rect x="28" y="110" width="160" height="24" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="108" y="127" text-anchor="middle" font-size="13" fill="#3a4f93">静态编译核（关）</text>
+  <text x="108" y="127" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#3a4f93">static_kernel (False)</text>
   <rect x="28" y="138" width="160" height="24" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
-  <text x="108" y="155" text-anchor="middle" font-size="13" fill="#7a3a6a">超级融合核（关）</text>
+  <text x="108" y="155" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#7a3a6a">super_kernel (False)</text>
 
   <line x1="202" y1="109" x2="226" y2="109" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ng-arr-ink)"/>
 
   <!-- Gate 1: Hardware Capability -->
   <rect x="230" y="48" width="194" height="122" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="327" y="74" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">门控 1 · 硬件能力</text>
-  <text x="327" y="98" text-anchor="middle" font-size="13.5" fill="#17211f">芯片支持图扩展？</text>
-  <text x="327" y="124" text-anchor="middle" font-size="13" fill="#065f56">910B/910C/950：查依赖</text>
-  <text x="327" y="146" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">违超级 ≤ 静态 ≤ 图扩展</text>
-  <text x="327" y="164" text-anchor="middle" font-size="13" fill="#8f3229">→ 校验报错拒启</text>
+  <text x="327" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">门控 1 · NPUGRAPH_EX</text>
+  <text x="327" y="98" text-anchor="middle" font-size="13" fill="#17211f">硬件支持 NPUGRAPH_EX？</text>
+  <text x="327" y="124" text-anchor="middle" font-size="12.5" fill="#065f56">A2/A3/A5：查依赖链</text>
+  <text x="327" y="146" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">v0.30/32: super≤static≤ex</text>
+  <text x="327" y="164" text-anchor="middle" font-size="12" fill="#8f3229">→ ValidationError 拒启</text>
 
   <!-- Gate 1 Downward Exit: 310P -->
   <line x1="327" y1="172" x2="327" y2="202" stroke="#b54237" stroke-width="1.6" marker-end="url(#ng-arr-red)"/>
   <rect x="218" y="206" width="218" height="44" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
-  <text x="327" y="226" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">昇腾 310P（不支持）：不报错</text>
-  <text x="327" y="244" text-anchor="middle" font-size="13.5" fill="#4d5652">打告警 → 三项静默置关</text>
+  <text x="327" y="226" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">310P（不支持）：不报错</text>
+  <text x="327" y="244" text-anchor="middle" font-size="13" fill="#4d5652">告警 → 三项静默置 False</text>
 
   <line x1="426" y1="109" x2="452" y2="109" stroke="#087f73" stroke-width="1.7" marker-end="url(#ng-arr-teal)"/>
 
   <!-- Gate 2: Graph Mode -->
   <rect x="456" y="48" width="194" height="122" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="553" y="74" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">门控 2 · 纯整图档位</text>
-  <text x="553" y="98" text-anchor="middle" font-size="13.5" fill="#17211f">全图 / 纯解码整图？</text>
-  <text x="553" y="124" text-anchor="middle" font-size="13.5" fill="#065f56">是 → 清空切分算子列表</text>
-  <text x="553" y="148" text-anchor="middle" font-size="13.5" fill="#4d5652">保留三级有效开关</text>
+  <text x="553" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">门控 2 · cudagraph_mode</text>
+  <text x="553" y="98" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#17211f">FULL / FULL_DECODE_ONLY</text>
+  <text x="553" y="124" text-anchor="middle" font-size="13" fill="#065f56">是 → 清空 splitting_ops</text>
+  <text x="553" y="148" text-anchor="middle" font-size="13" fill="#4d5652">保留三级有效开关</text>
 
   <!-- Gate 2 Downward Exit: Non-Full -->
   <line x1="553" y1="172" x2="553" y2="202" stroke="#b54237" stroke-width="1.6" marker-end="url(#ng-arr-red)"/>
   <rect x="448" y="206" width="212" height="44" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
-  <text x="554" y="226" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">关闭 / 分段 / 混合整图</text>
-  <text x="554" y="244" text-anchor="middle" font-size="13" fill="#4d5652">v0.30 置关(v0.34+分段留)</text>
+  <text x="554" y="226" text-anchor="middle" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#8f3229">NONE / PIECEWISE / F+P</text>
+  <text x="554" y="244" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.30/32 置 False(v0.34+分段留)</text>
 
   <line x1="652" y1="84" x2="670" y2="84" stroke="#087f73" stroke-width="1.7" marker-end="url(#ng-arr-teal)"/>
   <line x1="652" y1="142" x2="670" y2="142" stroke="#4d5652" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#ng-arr-ink)"/>
 
   <!-- Dual-Path Output -->
   <rect x="674" y="48" width="212" height="62" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
-  <text x="780" y="74" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">图扩展外部编译后端</text>
-  <text x="780" y="96" text-anchor="middle" font-size="13" fill="#4d5652">开：外部图后端（缺包自动退回）</text>
+  <text x="780" y="74" text-anchor="middle" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#7a3a6a">npugraph_ex_compile</text>
+  <text x="780" y="96" text-anchor="middle" font-size="12.5" fill="#4d5652">True：外部后端（缺包退 torchair）</text>
 
   <rect x="674" y="118" width="212" height="62" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
-  <text x="780" y="144" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">本地图融合编译通道</text>
-  <text x="780" y="166" text-anchor="middle" font-size="13" fill="#4d5652">关：本地算子图改写（仍做融合）</text>
+  <text x="780" y="144" text-anchor="middle" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#17211f">fusion_pass_compile</text>
+  <text x="780" y="166" text-anchor="middle" font-size="12.5" fill="#4d5652">False：本地 FX Pass（仍做融合）</text>
 
   <!-- Dual-Path Registration Badge -->
   <rect x="674" y="192" width="212" height="58" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
   <text x="780" y="216" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">规则一次注册 · 双路消费</text>
-  <text x="780" y="237" text-anchor="middle" font-size="12" fill="#4d5652">v0.32.0rc+ 新增乘加归约散播融合</text>
+  <text x="780" y="237" text-anchor="middle" font-size="12" fill="#4d5652">v0.32+ 增 MatmulReduceScatter</text>
 
   <!-- Divider -->
   <line x1="16" y1="274" x2="884" y2="274" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>
@@ -119,6 +119,6 @@
 
   <!-- Bottom note -->
   <rect x="16" y="474" width="868" height="52" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
-  <text x="30" y="497" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#7a3a6a">超级融合核（第 3 级）：</tspan>在计算图捕获期将已静态编译的子核二进制合为大核并按依赖插同步；</text>
-  <text x="30" y="517" font-size="13.5" fill="#4d5652">此路径刻意关闭原地改写以防算子回退主机引起拷贝；含自定义编译核时自动跳过编译缓存。</text>
+  <text x="30" y="497" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#7a3a6a">Super Kernel（第 3 级）：</tspan>在 ACL 图捕获期将已静态编译的子核二进制合为大核并按依赖插同步；</text>
+  <text x="30" y="517" font-size="13.5" fill="#4d5652">外部后端关闭 inplace_pass 以防算子回退主机引起拷贝；含 Triton 核时自动跳过磁盘编译缓存。</text>
 </svg>

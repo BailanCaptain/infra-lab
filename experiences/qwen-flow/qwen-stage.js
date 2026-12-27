@@ -422,7 +422,7 @@ export function mountQwenStage({
           ...layerLegendItem,
         ];
   legendEl.innerHTML =
-    `<h1>${spec.name}</h1><span class="leg-rule">1 词 1 列 · 同色深浅区分激活与权重 · 中性灰块为完整同构层容器</span>` +
+    `<h1>${spec.name}</h1><span class="leg-rule">主干按列(1词1列)、前馈/路由按行 · 同色深浅区分激活与权重 · 中性灰块为完整同构层容器</span>` +
     legItems.map(([k, n]) => `<span class="k" style="background:linear-gradient(135deg,${P[k][0]} 52%,${P[k][1]} 52%)"></span>${n}`).join('') +
     ` <span style="margin-left:10px;color:var(--ink-secondary,#4E555E)">KV Cache: ${spec.kvKiBPerTokenTotal} KiB/tok (${spec.kvKiBPerTokenTotal} KiB/词)</span>`;
   host.append(legendEl);
@@ -663,6 +663,9 @@ export function mountQwenStage({
     pillStructKey: null,
     pillVal: null,
     pillValEl: null,
+    swRowRel: null,
+    swColRel: null,
+    valBoldRel: null,
     cw: 0,
     ch: 150,
     pw: 220,
@@ -1673,6 +1676,10 @@ export function mountQwenStage({
     }
   }
 
+  const grid6RowIndices = (rIdx) => [
+    ...new Set(W < 540 ? [rIdx] : H < 500 ? [0, 2, rIdx] : [0, 1, 2, 3, 4, 5]),
+  ];
+
   function buildTrayHtml(vis) {
     const t = vis.tray;
     if (!t) return '';
@@ -1727,8 +1734,8 @@ export function mountQwenStage({
       const cLim = t.activeCol;
       const mat = t.matrix || RAW_6X6;
       const hd = ['<span>Q\\K</span>', ...QWEN_TOKENS.map((w) => `<span class="hd">${w.text}</span>`)].join('');
-      const rowIndices = H < 500 ? [0, 2, rIdx] : [0, 1, 2, 3, 4, 5];
-      const body = [...new Set(rowIndices)]
+      const rowIndices = grid6RowIndices(rIdx);
+      const body = rowIndices
         .map((i) => {
           const cells = [0, 1, 2, 3, 4, 5]
             .map((j) => {
@@ -1970,7 +1977,7 @@ export function mountQwenStage({
       const rIdx = t.activeRow ?? 5;
       const cLim = t.activeCol;
       const mat = t.matrix || RAW_6X6;
-      const rowIndices = [...new Set(W < 540 ? [rIdx] : H < 500 ? [0, 2, rIdx] : [0, 1, 2, 3, 4, 5])];
+      const rowIndices = grid6RowIndices(rIdx);
       const structKey = `grid6:${rowIndices.length}`;
       let resized = false;
       if (domCache.trayStructKey !== structKey) {
@@ -2487,14 +2494,13 @@ export function mountQwenStage({
       if (primary.some(hitRect) || keptElided.some(hitRect)) {
         l.vis = false;
         l.rect = null;
-        e.el.style.display = 'none';
       } else {
         keptElided.push(r);
       }
     }
   }
 
-  function renderComputationLens() {
+  function renderComputationLens(uiSnapshot = null) {
     if (!curSegRef) {
       hideLensOverlay();
       dotcard.style.display = 'none';
@@ -2581,7 +2587,12 @@ export function mountQwenStage({
 
     const edge = W < 540 ? 8 : 12;
     const pillGap = W < 540 ? 4 : 6;
-    const botSafe = barSafeBottom(edge);
+    const preBarRaw = uiSnapshot?.rawById?.bar;
+    const barRect = preBarRaw
+      ? [preBarRaw.left - 8, preBarRaw.top - 12, preBarRaw.right + 8, preBarRaw.bottom + 8]
+      : barBox();
+    const minBarReserve = H >= 460 ? 156 : 124;
+    const botSafe = barRect ? Math.max(edge, Math.min(H - 96, Math.max(minBarReserve, H - barRect[1]))) : edge;
     const botBound = Math.max(edge + 64, H - botSafe);
     // Lock per-segment desktop card min-height so sub-phase & tray switches never bounce #dotpill vertically!
     const desktopTall = W >= 540 && H >= 580;
@@ -2609,6 +2620,18 @@ export function mountQwenStage({
     if (pillDirty || cardDirty) {
       domCache.pw = Math.min(cw, dotpill.offsetWidth || 220);
       domCache.ph = dotpill.offsetHeight || 30;
+      const pr = dotpill.getBoundingClientRect();
+      const swRowEl0 = dotFormulaEl.querySelector('.sw.row');
+      const swColEl0 = dotFormulaEl.querySelector('.sw.col');
+      const valBoldEl0 = domCache.pillValEl || dotFormulaEl.querySelector('b');
+      const relOf = (el) => {
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 || r.height > 0 ? [(r.left + r.right) * 0.5 - pr.left, (r.top + r.bottom) * 0.5 - pr.top] : null;
+      };
+      domCache.swRowRel = relOf(swRowEl0);
+      domCache.swColRel = relOf(swColEl0);
+      domCache.valBoldRel = relOf(valBoldEl0);
     }
     const pw = Math.min(cw, domCache.pw);
     const ph = domCache.ph;
@@ -2618,17 +2641,23 @@ export function mountQwenStage({
       domCache.maxCardH = clampedMaxCardH;
       cardDirty = true;
     }
-    if (cardDirty) domCache.ch = Math.min(clampedMaxCardH, Math.max(effMinH, dotcard.offsetHeight || 150));
+    if (cardDirty) {
+      domCache.ch = Math.min(clampedMaxCardH, Math.max(effMinH, dotcard.offsetHeight || 150));
+      const isScrollable = dotcard.scrollHeight > clampedMaxCardH + 2;
+      dotcard.classList.toggle('is-scrollable', isScrollable);
+    }
     const ch = Math.min(clampedMaxCardH, Math.max(effMinH, domCache.ch));
 
     // 3. Pure deterministic card docking cached per (seg, camKey, W, H): zero frame-to-frame drift or Seg 8 jump!
     const dockKey = `${seg.n}:${vis.camKey || 'seg'}:${W}x${H}:${siteMode ? 1 : 0}`;
     const hasFab = Boolean(siteMode);
     const fabBox = hasFab ? [W - 76, H - 66, W, H] : null;
-    const barRect = barBox();
-    const hr0 = host.getBoundingClientRect();
-    let viewsBox = null;
-    if (viewsEl && viewsEl.offsetWidth > 0 && viewsEl.offsetHeight > 0) {
+    const preViewsRaw = uiSnapshot?.rawById?.views;
+    let viewsBox = preViewsRaw
+      ? [preViewsRaw.left - 8, preViewsRaw.top - 6, preViewsRaw.right + 8, preViewsRaw.bottom + 8]
+      : null;
+    if (!uiSnapshot && viewsEl && viewsEl.offsetWidth > 0 && viewsEl.offsetHeight > 0) {
+      const hr0 = host.getBoundingClientRect();
       const vr = viewsEl.getBoundingClientRect();
       viewsBox = [vr.left - hr0.left - 8, vr.top - hr0.top - 6, vr.right - hr0.left + 8, vr.bottom - hr0.top + 8];
     }
@@ -2788,17 +2817,14 @@ export function mountQwenStage({
       gapTo3D: allKeepBoxes.length ? Math.min(...allKeepBoxes.map((b) => rectGap(cardState, b))) : rectGap(cardState, anchorBox),
       over3D: allKeepBoxes.reduce((s, b) => s + overArea(cardState, b) + overArea(pillState, b), 0),
     };
-    view.hideUnderUI(['title', 'legend', 'views', 'dotcard', 'dotpill', 'bar', 'webgl-lost']);
+    view.hideUnderBoxes([
+      { left: cardState[0], right: cardState[2], top: cardState[1], bottom: cardState[3] },
+      { left: pillState[0], right: pillState[2], top: pillState[1], bottom: pillState[3] },
+    ]);
 
-    const hr = host.getBoundingClientRect();
-    const swRowEl = dotFormulaEl.querySelector('.sw.row');
-    const swColEl = dotFormulaEl.querySelector('.sw.col');
-    const valBoldEl = domCache.pillValEl || dotFormulaEl.querySelector('b');
-
-    const elemPort = (el, fallbackFrac = 0.5) => {
-      if (!el) return [pillState[0] + pw * fallbackFrac, (pillState[1] + pillState[3]) * 0.5];
-      const r = el.getBoundingClientRect();
-      return [(r.left + r.right) * 0.5 - hr.left, (r.top + r.bottom) * 0.5 - hr.top];
+    const elemPort = (rel, fallbackFrac = 0.5) => {
+      if (!rel) return [pillState[0] + pw * fallbackFrac, (pillState[1] + pillState[3]) * 0.5];
+      return [pillState[0] + rel[0], pillState[1] + rel[1]];
     };
     // Distinct swatch-aligned pill ports: top/bottom directly at each swatch's X, or fanned cleanly on side edge (never 1px collapse!)
     const pillAboveCard = pillState[3] <= cardState[1] + 2;
@@ -2868,7 +2894,7 @@ export function mountQwenStage({
     const w3 = slicePoint2D(vis.stems?.w);
     if (w3 && w3[2]) {
       const wCol = strokeOf(onCard(P[vis.stems.w.comp]?.[wShadeIdx] || P.attn[wShadeIdx]));
-      const dockW = pillPortDock(elemPort(swRowEl, 0.28), w3, -7);
+      const dockW = pillPortDock(elemPort(domCache.swRowRel, 0.28), w3, -7);
       lw.style.stroke = wCol;
       syncLine(lw, routeBezier(w3, dockW.pt, stemHard, softBoxesFor(vis.stems?.w?.id), 1, null, dockW.dir, corridorObstacles), lineDraw, 0.94, false);
       pinW.style.background = wCol;
@@ -2883,7 +2909,7 @@ export function mountQwenStage({
     const x3 = slicePoint2D(vis.stems?.x);
     if (x3 && x3[2]) {
       const xCol = strokeOf(onCard(P[vis.stems.x.comp]?.[0] || P.attn[0]));
-      const dockX = pillPortDock(elemPort(swColEl, 0.52), x3, 0);
+      const dockX = pillPortDock(elemPort(domCache.swColRel, 0.52), x3, 0);
       lx.style.stroke = xCol;
       syncLine(lx, routeBezier(x3, dockX.pt, stemHard, softBoxesFor(vis.stems?.x?.id), -1, null, dockX.dir, corridorObstacles), lineDraw, 0.94, false);
       pinX.style.background = xCol;
@@ -2898,7 +2924,7 @@ export function mountQwenStage({
     const w23 = slicePoint2D(vis.stems?.w2);
     if (w23 && w23[2]) {
       const w2Col = strokeOf(onCard(P[vis.stems.w2.comp]?.[w2ShadeIdx] || P.attn[w2ShadeIdx]));
-      const dockW2 = pillPortDock(elemPort(swRowEl, 0.36), w23, -4);
+      const dockW2 = pillPortDock(elemPort(domCache.swRowRel, 0.36), w23, -4);
       lw2.style.stroke = w2Col;
       syncLine(lw2, routeBezier(w23, dockW2.pt, stemHard, softBoxesFor(vis.stems?.w2?.id), 1, null, dockW2.dir, corridorObstacles), lineDraw, 0.9, false);
       pinW2.style.background = w2Col;
@@ -2913,7 +2939,7 @@ export function mountQwenStage({
     const x23 = slicePoint2D(vis.stems?.x2);
     if (x23 && x23[2]) {
       const x2Col = strokeOf(onCard(P[vis.stems.x2.comp]?.[0] || P.attn[0]));
-      const dockX2 = pillPortDock(elemPort(swColEl, 0.62), x23, 4);
+      const dockX2 = pillPortDock(elemPort(domCache.swColRel, 0.62), x23, 4);
       lx2.style.stroke = x2Col;
       syncLine(lx2, routeBezier(x23, dockX2.pt, stemHard, softBoxesFor(vis.stems?.x2?.id), -1, null, dockX2.dir, corridorObstacles), lineDraw, 0.9, false);
       pinX2.style.background = x2Col;
@@ -2951,7 +2977,7 @@ export function mountQwenStage({
       }
       targetState = [o3[0] - 10, o3[1] - 10, o3[0] + 10, o3[1] + 10];
       if (hasOut) {
-        const valPt = elemPort(valBoldEl, 0.86);
+        const valPt = elemPort(domCache.valBoldRel, 0.86);
         const valX = Math.max(pillState[0] + 12, Math.min(pillState[2] - 10, valPt[0]));
         const maxWireY = barRect ? barRect[1] - 10 : H - 10;
         const canExitBottom = !pillAboveCard && pillState[3] <= maxWireY - 14;
@@ -2980,14 +3006,13 @@ export function mountQwenStage({
       hideLine(lo);
     }
 
-    // Preserve active .l.seg tensor labels (pill-backed above .dotlines); only hide .trunc pills hit by reticle/stems
+    // Preserve active .l.seg tensor labels (pill-backed above .dotlines); reuse pure-JS l.rect (zero DOM reflow!).
     const activeLines = [lw, lx, lw2, lx2, lo].filter((ln) => ln.style.display === 'block' && ln._pts.length >= 2);
     const liveDomLabelBoxes = [];
     for (const l of view.labels || []) {
       const el = l.el;
-      if (!el || el.classList.contains('off') || el.style.display === 'none' || el.offsetWidth <= 0) continue;
-      const dr = el.getBoundingClientRect();
-      const lb = [dr.left - hr.left - 3, dr.top - hr.top - 2, dr.right - hr.left + 3, dr.bottom - hr.top + 2];
+      if (!el || !l.vis || !l.rect || el.classList.contains('off') || el.style.display === 'none') continue;
+      const lb = [l.rect.left - 3, l.rect.top - 2, l.rect.right + 3, l.rect.bottom + 2];
       const isSegLabel = el.classList.contains('seg') && !el.classList.contains('trunc');
       if (isSegLabel) {
         liveDomLabelBoxes.push(lb);
@@ -3305,10 +3330,23 @@ export function mountQwenStage({
       } else if (nums.length > 0) {
         const elems = nums.reduce((a, v) => a * v, 1);
         const isInt = b.id === 'token_ids' || b.id === 'topk_idx';
-        const isFp32 = b.id === 'W_router' || b.id === 'router_logits' || b.id === 'topk_prob';
+        const isFp32 = b.id === 'router_logits' || b.id === 'topk_prob';
         const bytes = elems * (isInt || isFp32 ? 4 : 2);
-        const dtype = isInt ? 'INT32' : isFp32 ? 'FP32' : 'BF16';
-        const fmtB = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(2)} MB` : bytes >= 1e3 ? `${(bytes / 1e3).toFixed(1)} KB` : `${bytes} B`;
+        const dtype = isInt
+          ? 'INT32'
+          : isFp32
+            ? 'FP32 (Softmax 路由)'
+            : b.id === 'W_router'
+              ? 'BF16 (模型精度; 演示用 Float32)'
+              : 'BF16';
+        const fmtB =
+          bytes >= 1024 ** 3
+            ? `${(bytes / 1024 ** 3).toFixed(2)} GiB`
+            : bytes >= 1024 ** 2
+              ? `${(bytes / 1024 ** 2).toFixed(2)} MiB`
+              : bytes >= 1024
+                ? `${(bytes / 1024).toFixed(1)} KiB`
+                : `${bytes} B`;
         const fmtE = elems >= 1e9 ? `${(elems / 1e9).toFixed(2)}B` : elems >= 1e6 ? `${(elems / 1e6).toFixed(2)}M` : elems >= 1e3 ? `${(elems / 1e3).toFixed(1)}K` : `${elems}`;
         sizeStr = `${fmtE} 元素 · ${dtype} ≈ ${fmtB}`;
       }
@@ -3451,6 +3489,10 @@ export function mountQwenStage({
     W = nw;
     H = nh;
     dockCache.clear();
+    domCache.cw = 0;
+    domCache.swRowRel = null;
+    domCache.swColRel = null;
+    domCache.valBoldRel = null;
     syncResponsiveClasses();
     camera.aspect = W / H;
     camera.updateProjectionMatrix();
@@ -3494,23 +3536,24 @@ export function mountQwenStage({
     scheduleFrame();
   }
 
+  const QWEN_UI_HIDE_IDS = ['title', 'legend', 'views', 'bar', 'tensor-tip', 'webgl-lost'];
+
   function frame() {
     rafId = 0;
     if (!isStageActive()) return;
     const camMoving = stepCamAnim(performance.now());
     const moved = controls.update();
     if (camMoving || moved || dirty) {
+      // Strict 4-step Read -> Project/Solve -> Write -> WebGL Render phase (zero per-frame forced reflow)
+      const uiSnapshot = view.snapshotUIRects(QWEN_UI_HIDE_IDS);
+      view.frameLabels({
+        hideIds: QWEN_UI_HIDE_IDS,
+        preReadUI: uiSnapshot,
+        round: true,
+        postLayout: deoverlapElidedLabels,
+      });
+      renderComputationLens(uiSnapshot);
       renderer.render(scene, camera);
-      view.place();
-      // Snap label screen translates to integer pixels to prevent backdrop-filter subpixel shimmer during camera damping
-      for (const l of view.labels || []) {
-        if (l.vis && l.el) {
-          l.el.style.translate = `${Math.round(l.sx)}px ${Math.round(l.sy)}px`;
-        }
-      }
-      view.hideUnderUI(['title', 'legend', 'views', 'bar', 'tensor-tip', 'webgl-lost']);
-      deoverlapElidedLabels();
-      renderComputationLens();
       dirty = false;
       if (!firstFrameFired) {
         firstFrameFired = true;
@@ -3552,7 +3595,7 @@ export function mountQwenStage({
       };
       const disposeMeshObj = (m) => {
         if (!m) return;
-        m.geometry?.dispose?.();
+        if (!m.geometry?.userData?.sharedStackTemplate) m.geometry?.dispose?.();
         if (Array.isArray(m.material)) m.material.forEach(collectMaterial);
         else collectMaterial(m.material);
         m.dispose?.();

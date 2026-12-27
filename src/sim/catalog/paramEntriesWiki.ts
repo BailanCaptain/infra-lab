@@ -230,7 +230,8 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     statusByVersion: ALL_SUPPORTED,
     defaultVal: 0,
     couplingPredicateIds: ["cp-fused-mc2-3-a5-only", "cp-mc2-hierarchy-fused-mutex"],
-    summaryZh: "MoE 通算融合大算子开关（0 关闭；1 DispatchFFNCombine；2 MegaMoE；3 A5 共享专家融合）。",
+    summaryZh:
+      "MoE 通算融合大算子开关（0 关闭；1 DispatchFFNCombine；2 MegaMoE；3 A5 MXFP / A3 INT8 共享专家融合）。",
     source: `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L604`,
   }),
   buildEntry({
@@ -450,9 +451,10 @@ export const WIKI_DOCUMENTED_PARAM_ENTRIES: readonly UnifiedAscendParamEntry[] =
     schemaFieldSpec: "bool",
     statusByVersion: V034_PLUS,
     defaultVal: false,
-    supportedSocs: ["950DT"],
+    supportedSocs: ["950DT", "A3"],
     couplingPredicateIds: ["cp-fused-mc2-3-a5-only"],
-    summaryZh: "v0.34.0+ 内部派生布尔标志：由 enable_fused_mc2=3 自动置真（仅 Ascend 950DT）。",
+    summaryZh:
+      "v0.34.0+ 内部派生布尔标志：由 enable_fused_mc2=3 自动置真（支持 Atlas A5 MXFP 与 Atlas A3 INT8）。",
     source: `vllm-ascend@${VA034}:vllm_ascend/ascend_config.py#L631`,
   }),
   buildEntry({

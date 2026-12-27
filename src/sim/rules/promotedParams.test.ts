@@ -83,16 +83,18 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
   });
 
   it("validates MegaMoE shared-expert fusion (enable_fused_mc2=3) across hardware, cann_ops_transformer, mc2=2 overwrite, Latent-MoE, and TP>1 SEDP", () => {
-    const nonA5 = evaluateCouplingRules(
-      { hardwareFamily: "A3", isMoe: true, tpSize: 8, enableFusedMc2: 3 },
+    const unsupportedA2 = evaluateCouplingRules(
+      { hardwareFamily: "A2", isMoe: true, tpSize: 8, enableFusedMc2: 3 },
       "main",
     );
-    expect(nonA5.errors.some((m) => m.ruleId === "d1-megamoe-shared-expert-fusion-constraints")).toBe(true);
+    expect(unsupportedA2.errors.some((m) => m.ruleId === "d1-megamoe-shared-expert-fusion-constraints")).toBe(
+      true,
+    );
 
-    // Even with cannOpsTransformerAvailable=false, enable_fused_mc2=3 sets megamoe_shared_expert_fusion=True BEFORE package check and still raises NotImplementedError on non-A5!
-    const nonA5NoCann = evaluateCouplingRules(
+    // Even with cannOpsTransformerAvailable=false, enable_fused_mc2=3 sets megamoe_shared_expert_fusion=True BEFORE package check and still raises NotImplementedError on A2/310P!
+    const unsupportedA2NoCann = evaluateCouplingRules(
       {
-        hardwareFamily: "A3",
+        hardwareFamily: "A2",
         isMoe: true,
         tpSize: 8,
         enableFusedMc2: 3,
@@ -100,14 +102,32 @@ describe("Promoted Parameter Validation Rules (v0.30.0 vs main)", () => {
       },
       "main",
     );
-    expect(nonA5NoCann.errors.some((m) => m.ruleId === "d1-megamoe-shared-expert-fusion-constraints")).toBe(
-      true,
-    );
+    expect(
+      unsupportedA2NoCann.errors.some((m) => m.ruleId === "d1-megamoe-shared-expert-fusion-constraints"),
+    ).toBe(true);
 
-    // enable_fused_mc2=2 overwrites hand-written megamoe_shared_expert_fusion=true back to False (silent-rewrite, NOT error even on A3)
-    const mc2Eq2Overwrite = evaluateCouplingRules(
+    // Atlas A3 (INT8) is supported on v0.34.0 / main when enable_shared_expert_dp=true (zero contradictory error)
+    const healthyA3 = evaluateCouplingRules(
       {
         hardwareFamily: "A3",
+        isMoe: true,
+        tpSize: 8,
+        enableFusedMc2: 3,
+        enableSharedExpertDp: true,
+      },
+      "main",
+    );
+    expect(healthyA3.errors.some((m) => m.ruleId === "d1-megamoe-shared-expert-fusion-constraints")).toBe(
+      false,
+    );
+    expect(healthyA3.matches.some((m) => m.ruleId === "d1-megamoe-shared-expert-fusion-constraints")).toBe(
+      false,
+    );
+
+    // enable_fused_mc2=2 overwrites hand-written megamoe_shared_expert_fusion=true back to False (silent-rewrite, NOT error even on A2)
+    const mc2Eq2Overwrite = evaluateCouplingRules(
+      {
+        hardwareFamily: "A2",
         isMoe: true,
         tpSize: 8,
         enableFusedMc2: 2,

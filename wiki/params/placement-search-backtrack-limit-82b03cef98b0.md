@@ -14,7 +14,7 @@ origin: seed
 evidence: C
 verified:
   - releases/v0.30.0
-updated: '2026-12-02'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 它管什么什么才扣回溯预算
   为什么存在: 为什么带约束-lpt-需要有界回溯
@@ -112,17 +112,6 @@ file: param-stair-lpt-backtrack
 - **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L456` 记录默认 `32` 与范围 `0–64` [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同回溯预算下的实际规划耗时与候选摆放成功率对照。
 
-## 版本谱系
-
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.placement_search_backtrack_limit` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
-
 ## 参数定义（自动生成）
 
 > 此节由参数扫描结果生成；静态定义不保证运行时最终值。
@@ -146,3 +135,14 @@ file: param-stair-lpt-backtrack
 if not 0 <= self.placement_search_backtrack_limit <= 64:
     raise ValueError('stair_config.placement_search_backtrack_limit must be between 0 and 64')
 ````
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.placement_search_backtrack_limit` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.30.0 | 有 | `c09d3e20` |
+| releases/v0.32.0rc | 有 | `8b228fa5` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

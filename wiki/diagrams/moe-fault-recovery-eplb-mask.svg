@@ -103,8 +103,8 @@
   <text x="32" y="392" font-size="14" font-weight="700" fill="#065f56">可原地降级：只读专家权重（失效掩码 + 重装）</text>
   <text x="32" y="418" font-size="13" fill="#17211f">• 权重无请求状态，借出冗余槽重装即可恢复全逻辑覆盖</text>
   <text x="32" y="442" font-size="13" fill="#17211f">• 在途请求按 request_failure_policy 选 fail 或 recompute</text>
-  <text x="32" y="466" font-size="13" fill="#17211f">• 前提：支持冗余槽 + PCP=1 + 锁定 MC2 / MegaMoe</text>
-  <text x="32" y="490" font-size="13" fill="#4d5652">• Atlas A2 冗余为 0；Ascend 950（A5）暂不支持容错缩容</text>
+  <text x="32" y="466" font-size="13" fill="#17211f">• 必要门禁：冗余槽 + PCP=1 + 常规 MC2 / MegaMoe</text>
+  <text x="32" y="490" font-size="13" fill="#4d5652">• 禁分层/旧融合；A2 冗余 0；950 不缩容；空批确认</text>
 
   <!-- Right panel: Stateful KV HBM UCE -->
   <rect x="462" y="366" width="422" height="156" rx="8" fill="#fff0e9" fill-opacity="0.8" stroke="#b54237" stroke-width="1.5"/>

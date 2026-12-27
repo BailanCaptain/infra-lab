@@ -319,12 +319,22 @@ function KvTokenBytesLens({ plan }: { plan: DeployPlanReport }) {
       ? Math.round(wave4Arch.mla.latentBytesPerTokenPerLayer / mlaHeadDim)
       : kvElemBytes;
   const csa2IdxBytes = wave4Arch.csa2?.indexerBytesPerTokenPerLayer ?? 0;
-  const isPureLinearAttn = attn.kind === "linear_kda";
+  const localFullAttnLayers = wave4Arch.kda
+    ? wave4Arch.kda.localFullAttnLayerCount
+    : attn.kind === "linear_kda"
+      ? 0
+      : inputSummary.localLayersPerRank;
+  const localLinearLayers = wave4Arch.kda ? wave4Arch.kda.localLinearLayerCount : 0;
+  const isPureLinearAttn = localFullAttnLayers === 0;
+  const isHybridLinearAttn = localLinearLayers > 0 && localFullAttnLayers > 0;
   const perLayerPerTokBytes = isPureLinearAttn
     ? 0
     : wave4Arch.mla
       ? wave4Arch.mla.latentBytesPerTokenPerLayer + csa2IdxBytes
       : 2 * getPerRankKvHeadLayout(attn, inputSummary.tpSize).localKvDim * kvElemBytes + csa2IdxBytes;
+  const extraSlotBytes = isPureLinearAttn
+    ? 0
+    : Math.round(q2.kvBytesPerTokenPerRank - perLayerPerTokBytes * localFullAttnLayers);
   const layerFormula = isPureLinearAttn
     ? "KDA 线性层按 token 分页 KV = 0 B（改为每并发序列定长递推状态）"
     : wave4Arch.mla
@@ -356,9 +366,15 @@ function KvTokenBytesLens({ plan }: { plan: DeployPlanReport }) {
         <RulerMetricCard
           testId="metric-kv-rank-token-bytes"
           tone="kv"
-          label="全层每 token 每卡字节"
+          label={isHybridLinearAttn ? "全注意层每 token 每卡字节" : "全层每 token 每卡字节"}
           value={fmtKiB(q2.kvBytesPerTokenPerRank)}
-          sub={`${q2.kvBytesPerTokenPerRank.toLocaleString("en-US")} B · ${inputSummary.localLayersPerRank} 层合计`}
+          sub={
+            isPureLinearAttn
+              ? `0 B · 0 层全注意分页（全 ${localLinearLayers || inputSummary.localLayersPerRank} 线性层固定状态 ${fmtBytes(q2.perSeqFixedLinearStateBytes)}/并发）`
+              : isHybridLinearAttn
+                ? `${q2.kvBytesPerTokenPerRank.toLocaleString("en-US")} B · ${localFullAttnLayers} 层全注意分页${extraSlotBytes > 0 ? `（含 +${extraSlotBytes.toLocaleString("en-US")} B 共享/草拟槽）` : ""}（另 ${localLinearLayers} 线性层固定状态 ${fmtBytes(q2.perSeqFixedLinearStateBytes)}/并发）`
+                : `${q2.kvBytesPerTokenPerRank.toLocaleString("en-US")} B · ${localFullAttnLayers} 层合计${extraSlotBytes > 0 ? `（含 +${extraSlotBytes.toLocaleString("en-US")} B 共享/草拟槽）` : ""}`
+          }
         />
         <RulerMetricCard
           testId="metric-kv-block-mib"
@@ -410,13 +426,19 @@ function GqaRatioLens({ plan }: { plan: DeployPlanReport }) {
   const nQ = attn.numHeads;
   const nKv = wave4Arch.hasMla ? 1 : attn.numKvHeads;
   const headDim = wave4Arch.mla ? wave4Arch.mla.vHeadDim : attn.headDim;
-  const mhaWholeModelBytes = refLayers * 2 * nQ * headDim * kvElemBytes;
+  const mhaWholeModelBytes = wave4Arch.mla
+    ? fullLayers * wave4Arch.mla.equivalentMhaBytesPerTokenPerLayer
+    : refLayers * 2 * nQ * headDim * kvElemBytes;
   const curWholeModelBytes = hasZeroFullAttnLayers
     ? 0
     : wave4Arch.mla
       ? fullLayers * wave4Arch.mla.latentBytesPerTokenPerLayer
       : fullLayers * 2 * nKv * headDim * kvElemBytes;
-  const ratio = curWholeModelBytes > 0 ? mhaWholeModelBytes / curWholeModelBytes : 1;
+  const ratio = wave4Arch.mla
+    ? wave4Arch.mla.compressionRatio
+    : curWholeModelBytes > 0
+      ? mhaWholeModelBytes / curWholeModelBytes
+      : 1;
   const localQHeads = Math.max(1, Math.ceil(nQ / tp));
   const localKvHeads = inputSummary.localKvHeadsPerRank;
   const isReplicated = !wave4Arch.hasMla && !hasZeroFullAttnLayers && tp > nKv;
@@ -457,7 +479,7 @@ function GqaRatioLens({ plan }: { plan: DeployPlanReport }) {
           tone="weight"
           label={`同头宽 MHA 基准（${nQ}Q:${nQ}KV）`}
           value={fmtKiB(mhaWholeModelBytes)}
-          sub={`单层 ${(2 * nQ * headDim * kvElemBytes).toLocaleString("en-US")} B · ${refLayers} 层对照`}
+          sub={`单层 ${(wave4Arch.mla ? wave4Arch.mla.equivalentMhaBytesPerTokenPerLayer : 2 * nQ * headDim * kvElemBytes).toLocaleString("en-US")} B · ${refLayers} 层对照`}
         />
         <RulerMetricCard
           testId="metric-gqa-current-bytes"
@@ -466,7 +488,7 @@ function GqaRatioLens({ plan }: { plan: DeployPlanReport }) {
             hasZeroFullAttnLayers
               ? `当前纯线性 KDA（0 层分页 KV）`
               : wave4Arch.hasMla
-                ? `当前 MLA 潜向量（${nQ}Q→1潜头）`
+                ? `当前 MLA 潜向量（${nQ}Q→1潜向量）`
                 : `当前 GQA（${nQ}Q:${nKv}KV）`
           }
           value={fmtKiB(curWholeModelBytes)}
@@ -480,10 +502,14 @@ function GqaRatioLens({ plan }: { plan: DeployPlanReport }) {
           testId="metric-gqa-tp-shard"
           tone={headsIndivisible || isReplicated || wave4Arch.hasMla ? "comm" : "kv"}
           label={`TP=${tp} 每卡驻留头数与字节`}
-          value={`${localQHeads}Q : ${localKvHeads}KV · ${fmtKiB(q2.kvBytesPerTokenPerRank)}`}
+          value={
+            wave4Arch.hasMla
+              ? `${localQHeads}Q : 1潜向量 · ${fmtKiB(q2.kvBytesPerTokenPerRank)}`
+              : `${localQHeads}Q : ${localKvHeads}KV · ${fmtKiB(q2.kvBytesPerTokenPerRank)}`
+          }
           sub={
             wave4Arch.hasMla
-              ? `MLA 共享潜向量跨 TP=${tp} 整份复制`
+              ? `MLA 潜向量整份复制（纯 TP=${tp} 不均分）`
               : headsIndivisible
                 ? `无法启动：${!kvDivisible && isReplicated ? `TP=${tp} 无法按整数倍均衡复制 n_kv=${nKv}` : `TP=${tp} 无法整除 ${!kvDivisible ? `n_kv=${nKv}` : `n_q=${nQ}`}`}（整除阻塞）`
                 : isReplicated
@@ -593,7 +619,11 @@ function MlaCompressionLens({
             tone="kv"
             label="MLA 压缩潜向量单层"
             value={`${m.latentBytesPerTokenPerLayer.toLocaleString("en-US")} B`}
-            sub={`(d_c=${m.kvLoraRank} + d_R=${m.qkRopeHeadDim}) × 2B = ${fmtKiB(m.latentBytesPerTokenPerLayer)}`}
+            sub={
+              inputSummary.kvCacheDtype === "int8"
+                ? `d_c=${m.kvLoraRank}×1B + d_R=${m.qkRopeHeadDim}×2B = ${fmtKiB(m.latentBytesPerTokenPerLayer)}`
+                : `(d_c=${m.kvLoraRank} + d_R=${m.qkRopeHeadDim}) × 2B = ${fmtKiB(m.latentBytesPerTokenPerLayer)}`
+            }
           />
           <RulerMetricCard
             testId="metric-mla-ratio"

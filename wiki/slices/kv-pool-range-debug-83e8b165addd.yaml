@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   v0.30.0 尚未引入 `additional_config["kv_pool_range_debug"]`，由严格二值环境变量 `VLLM_ASCEND_KVPOOL_RANGE_DEBUG` 控制；v0.32.0rc 起移除该环境变量并正式迁入 `AscendConfig.kv_pool_range_debug=False`，同时分层埋点随目录重构迁至 `layerwise/kv_transfer.py`，v0.34.0 与 main 保持一致。
 matrix:
@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "无 `AscendConfig` 字段；由 `envs.VLLM_ASCEND_KVPOOL_RANGE_DEBUG`（仅认 `0`/`1`）控制 [C1]"
       releases/v0.32.0rc: "移除旧环境变量，引入 `AscendConfig.kv_pool_range_debug: bool = False` (`ascend_config.py:601`) [C4]"
       releases/v0.34.0: "延续 `AscendConfig.kv_pool_range_debug: bool = False` (`ascend_config.py:682`)"
-      main: "同 `v0.34.0` (`ascend_config.py:682`)"
+      main: "同 `v0.34.0` (`ascend_config.py:696`)"
   - aspect: Mooncake 整键埋点
     cells:
       releases/v0.30.0: "`mooncake_backend.py` 读取 `envs.VLLM_ASCEND_KVPOOL_RANGE_DEBUG` 输出 JSON"
@@ -37,12 +37,12 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L601"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L46-L62"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L682"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L52-L68"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L682"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L52-L68"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L682"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L52-L68"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L696"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L52-L68"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -6,7 +6,7 @@ size: [900, 594]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise_cache_layout.py#L158-L192
     symbols: [_parse_int_config, build_layerwise_cache_layout]
-  - source: vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L205-L295
+  - source: vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L205-L295
     symbols: [_parse_int_config, LayerwiseCacheConfig]
   - source: vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/ascend_store_connector.py#L309-L360
     symbols: [handle_preemptions, start_load_kv, wait_for_layer_load]

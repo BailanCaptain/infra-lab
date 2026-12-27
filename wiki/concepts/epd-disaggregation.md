@@ -94,18 +94,20 @@ EPD 支持两种渐进部署形态：**两池轻量形态（`E + PD`）**（仅�
 1. **代理判流与选池**：收到 `/v1/chat/completions` 请求后调用 `has_mm_input` 检查内容项（示例代理识别 `image_url`、`audio_url` 与 `input_audio`；纯文本或仅含 `video_url` 的请求不进 E 池），并按**最小活跃 token 优先队列**选池。纯文本请求彻底绕过 E 池直达 P → D，不再受视觉编码排队阻塞。
 2. **E 池（`ec_role = "ec_producer"`）极简执行与早退**：代理先发预编码请求（`fanout_encoder_primer`）给 E 实例。Worker 检测到自身为非消费端 EC 角色时，仅运行 `_execute_mm_encoder` 算出视觉嵌入并经 `ECConnector` 写出远端缓存，随即返回空输出**提前退出**，不跑语言主干前向、也不分配大块 LLM KV cache。因此官方脚本把 E 节点显存水位压到 `--gpu-memory-utilization 0.01`，同时把 `--max-num-batched-tokens` 拉高到 `114,688` 吞吐多图批（至于启动期是否跳过加载语言主干权重，另看只跑编码器模式与模型组件标记，见 [PD 分离页的 EPD 边界](pd-disaggregation.md#带图像的请求再把编码器分出去epd)）。
 3. **P 池（`ec_role = "ec_consumer"`）拉取嵌入完成语言 Prefill**：E 端确认写完后，代理携带父请求的 `x-request-id` 将请求转给 P（或 PD）实例。P 端调度器按内容哈希 `mm_hash` 发现命中后跳过本地 ViT，由 Worker 拉回视觉嵌入填入 `encoder_cache` 完成语言预填充。
-4. **D 池（`kv_role = "kv_consumer"`）承接 KV 稳态解码**：三池形态下，P 与 D 经 `MooncakeLayerwiseConnector`（见 [Mooncake 连接器](mooncake-connector.md)）逐层把 KV cache 推给 D（由 D 借 **Metaserver**［元数据协调服务］反向触发远端 P 任务），D 端专注逐词吐出压低字间延迟 **ITL**（Inter-Token Latency）。
+4. **D 池（`kv_role = "kv_consumer"`）承接 KV 稳态解码**：三池形态下，P 与 D 经 `MooncakeLayerwiseConnector`（见 [Mooncake 连接器](mooncake-connector.md)）逐层把 KV cache 推给 D（必须搭配 D-first 逐层代理握手，先由 D 分配目的块并设 `do_remote_prefill = true`，再借 **Metaserver**［元数据协调服务］反向触发远端 P 逐层写出），D 端专注逐词吐出压低字间延迟 **ITL**（Inter-Token Latency）。
 
 ## E 池为什么远比 P/D 省卡：跨节点传输体量核算
 
-按一张常见 `448 × 448` 图像（`patch_size = 14`、$2 \times 2$ 合并后得 `256` 个视觉 token）、语言隐维 $D_{\text{llm}} = 4{,}096$、**BF16**（16 位脑浮点，每元素 `2 B`）核算 E→P 与 P→D 的传输体量差：
+先用标准教学 ViT 标尺（一张 `448 × 448` 图像，`patch_size = 14`、$2 \times 2$ 合并后得 `256` 个视觉 token、不含额外多层融合特征，语言隐维 $D_{\text{llm}} = 4{,}096$、**BF16**［16 位脑浮点，每元素 `2 B`］）对照 `36` 层 GQA 语言主干（同 `Qwen3-8B` 每词 `144 KiB` KV 规格），看清 E→P 与 P→D 的量级差：
 
-| 交接内容与阶段 | 典型单图载荷体积（`256` 视觉 token，BF16） | 与 P→D 传递 KV cache 的体量对照 |
+| 交接内容与阶段 | 典型单图载荷体积（教学 ViT `256` 视觉 token，BF16） | 与 P→D 传递 KV cache 的体量对照 |
 | --- | --- | --- |
 | **E → P 交接视觉嵌入（Encoder Cache）** | $256 \times 4{,}096 \times 2\text{ B} = \mathbf{2\text{ MiB}}$ | 仅单张二维嵌入矩阵，**无层数乘数 $L$**；16 帧视频（`4,096` token）也仅 `32 MiB` |
-| **P → D 交接历史 KV（`Qwen3-8B` 36 层 GQA［分组查询注意力］）** | $256 \times 36 \times 2 \times (8 \times 128) \times 2\text{ B} = \mathbf{36\text{ MiB}}$ | 随层数 $L$ 放大（`18×`）；文本 + 视觉达 `32K` 时整请求 KV 高达 **`4.5 GiB`** |
+| **P → D 交接历史 KV（36 层 GQA［分组查询注意力］主干）** | $256 \times 36 \times 2 \times (8 \times 128) \times 2\text{ B} = \mathbf{36\text{ MiB}}$ | 随层数 $L$ 放大（`18×`）；文本 + 视觉达 `32K` 时整请求 KV 高达 **`4.5 GiB`** |
 
-**E → P 的嵌入传输量通常比 P → D 的 KV 传输量小 1–2 个量级。** 用几 MiB 网络载荷换取将轻量 ViT 拆到少量专用 E 卡弹性扩缩，并跨进程复用热门底图嵌入，在多图高并发业务里极具性价比。
+> **真实 `Qwen3-VL-8B` 架构补充**：实际 `Qwen3-VL-8B` 采用 `patch_size = 16` + $2 \times 2$ 合并（`448 × 448` 对应 `(448/32)² = 196` 个视觉 token），并在主视觉嵌入之外附带 `3` 路 DeepStack 深层视觉特征，单图 EC 载荷为 $196 \times (1 + 3) \times 4{,}096 \times 2\text{ B} = \mathbf{6.125\text{ MiB}}$；即便计入 DeepStack，仍远小于同 `196` 词在 `36` 层 GQA 上的 `27.56 MiB`（`4.5×`）及长文整请求数 GiB 的 P→D KV 传输量。
+
+**E → P 的嵌入传输量通常比 P → D 的 KV 传输量小 1–2 个量级。** 用几 MiB 网络载荷换取将轻量 ViT 拆到少量专用 E 卡弹性扩缩，并跨进程复用热门底图嵌入，在多图高并发业务里极具性价比。注意 `--gpu-memory-utilization 0.01` 的作用只是抑制 E 节点预分配用不到的 LLM KV cache 块池（把显存让给 ViT 权重与高并发视觉批激活），并非说 E 节点整卡总显存占用只有 P/D 的 `1/90`。
 
 ## `ECConnector` 双角色抽象与三代连接器演进
 
@@ -174,7 +176,7 @@ file: epd-fig-ec-connector
 
 ### 源码位置
 
-- **官方指南与体量推导**：EPD 三大收益与 `1E+1PD` / `1E+1P+1D` 部署要点及 `--mm-processor-cache-gb 0` 限制见 `epd_disaggregation.md`[S1][S2]；单图 `256` 视觉 token 对应 `2 MiB` 嵌入与 `Qwen3-8B` 36 层 GQA `36 MiB` / `4.5 GiB` KV 对比按形状与字节宽直接推导[D]。
+- **官方指南与体量推导**：EPD 三大收益与 `1E+1PD` / `1E+1P+1D` 部署要点及 `--mm-processor-cache-gb 0` 限制见 `epd_disaggregation.md`[S1][S2]；教学 ViT 单图 `256` 视觉 token（`2 MiB`）与 `Qwen3-VL-8B`（`patch=16, merge=2` + `3` 路 DeepStack、`196` token / `6.125 MiB`）对照 36 层 GQA KV（`36 MiB` / `27.56 MiB` / `4.5 GiB`）按形状与字节宽直接推导[D]。
 - **上游 `ECConnector` 与调度钩子**：`ECConnectorRole` / `ECConnectorMetadata` / `ECConnectorBase` 见 `ec_connector/base.py`[C3]；示例共享盘连接器见 `example_connector.py`[C4]；调度器核验远端编码缓存就绪见 `scheduler.py`[C5]。
 - **昇腾 E 节点早退、`ECMemcacheConnector` 与示例代理（`v0.30.0`）**：E 节点仅跑 `_execute_mm_encoder` 早退见 `model_runner_v1.py`[C6]；`ECMemcacheConnector` 接收缓冲区间校验与 `register_buffer` 见 `ec_memcache_connector.py`[C7]；`1E+1PD` 启动脚本与 `disagg_epd_proxy.py` 判流/三跳转发见官方示例[C8][C9][C10]。
 - **编码缓存事件与上游进展**：本库 `main` 快照（`vllm@65ada0c4`）的本地编码缓存回收主链见 `encoder_cache_manager.py`[C11]；`ECStored` / `ECRemoved` / `AllECCleared` 编码缓存事件流属 `65ada0c4` 之后的上游社区新增（commit `c2cc003c`），见 `ec_events.py` 与官方分离编码器文档[S12][S13]；`1.5 ms vs 19.0 ms` 过期路由驱逐惩罚为教学设定与算式推导[A][D]。

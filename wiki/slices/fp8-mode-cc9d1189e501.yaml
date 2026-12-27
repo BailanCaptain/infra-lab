@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-06"
+updated: "2026-12-27"
 summary: >-
   v0.30.0 与 v0.32.0rc 无 `fp8_mode` 开关，原生分块 FP8 在 950 走单一 MXFP8 重排、在 A2/A3 甚至静默反量化回 BF16；v0.34.0 起新增 `fp8_mode`（`"mxfp8"` / `"native"`）并在 A2/A3 上以 `_require_fp8_weight_matmul` 明确拒载，main 保持一致。
 matrix:
@@ -17,7 +17,7 @@ matrix:
       main: "同 `v0.34.0`（行号移至 `#L744`）[C5]"
   - aspect: 原生分块 FP8 在 A2/A3 与 950 的执行策略
     cells:
-      releases/v0.30.0: "无硬件硬拒载，A2/A3 上会将分块 FP8 静默反量化回 BF16 占用双倍权重显存"
+      releases/v0.30.0: "无硬件硬拒载，A2/A3 上会将分块 FP8 静默反量化回 BF16 占用双倍权重显存（`fp8_block.py#L178-L245`）[C7]"
       releases/v0.32.0rc: "延续 `v0.30.0` 单一路径，尚未拆分 `\"native\"` 路线"
       releases/v0.34.0: "`_require_fp8_weight_matmul` 在 A2/A3 上直接抛 `NotImplementedError`；950 支持默认 `\"mxfp8\"` 与显式 `\"native\"`（限 `128×128` 块、禁 `--enable-eplb` 与 `enable_fused_mc2`）[C4]"
       main: "同 `v0.34.0`，保持相同硬件门禁与 `\"native\"` 三项硬校验 [C6]"
@@ -31,6 +31,7 @@ sources:
   - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L80"
   - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L744"
   - "vllm-ascend@d9945916:vllm_ascend/quantization/configs/fp8_config.py#L24-L80"
+  - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L245"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

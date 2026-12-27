@@ -18,7 +18,7 @@ import { SLICE_DIR } from "../../src/content/wiki/slices";
 import { DIAGRAM_DIR } from "./diagrams";
 import { PAGE_DIRS } from "./pages";
 
-export const VITEST_READER_CACHE_VERSION = 1;
+export const VITEST_READER_CACHE_VERSION = 2;
 export const VITEST_READER_CACHE_REL = "node_modules/.cache/infra-lab-vitest/reader-virtual-cache.v8";
 
 export interface PrewarmedReaderPayload {
@@ -28,6 +28,8 @@ export interface PrewarmedReaderPayload {
   readonly revision: string;
   readonly snapshotModuleCode: string;
   readonly routesModuleCode: string;
+  readonly homeDirectoryMetaCode: string;
+  readonly constellationLayoutCode: string;
   readonly pages: Map<string, string>;
   readonly diagrams: Map<string, string>;
   readonly searchIndex: string;
@@ -97,6 +99,11 @@ export async function computeReaderVirtualCacheKey(root: string): Promise<string
     "server/snapshot.ts",
     "server/workspace-cache.ts",
     "src/content/chapters.ts",
+    "src/app/wiki/causalConstellationLayout.ts",
+    "src/app/wiki/inferHardwareFamily.ts",
+    "src/app/wiki/serveFenceSyntax.ts",
+    "src/app/model/hardwareDeployOverlay.ts",
+    "src/app/model/presetModelMatcher.ts",
   ];
   const groups = await Promise.all([
     ...PAGE_DIRS.map((dir) =>
@@ -114,6 +121,13 @@ export async function computeReaderVirtualCacheKey(root: string): Promise<string
     listMatchingFilesAsync(resolvedRoot, "wiki/_jobs/drops", { recursive: true }),
     listMatchingFilesAsync(resolvedRoot, "scripts/wiki", { recursive: true, predicate: isNonTestTs }),
     listMatchingFilesAsync(resolvedRoot, "src/content/wiki", { recursive: true, predicate: isNonTestTs }),
+    listMatchingFilesAsync(resolvedRoot, "src/sim/doctor", { recursive: true, predicate: isNonTestTs }),
+    listMatchingFilesAsync(resolvedRoot, "src/sim/catalog", { recursive: true, predicate: isNonTestTs }),
+    listMatchingFilesAsync(resolvedRoot, "src/sim/rules", { recursive: true, predicate: isNonTestTs }),
+    listMatchingFilesAsync(resolvedRoot, "src/sim/modelspec", {
+      recursive: true,
+      predicate: (n) => isNonTestTs(n) || n.endsWith(".json"),
+    }),
   ]);
 
   const entriesByRel = new Map<string, ListedCacheInput>();
@@ -181,6 +195,8 @@ export async function readPrewarmedReaderCache(
       typeof parsed.revision !== "string" ||
       typeof parsed.snapshotModuleCode !== "string" ||
       typeof parsed.routesModuleCode !== "string" ||
+      typeof parsed.homeDirectoryMetaCode !== "string" ||
+      typeof parsed.constellationLayoutCode !== "string" ||
       !(parsed.pages instanceof Map) ||
       !(parsed.diagrams instanceof Map) ||
       !(parsed.shardModules instanceof Map) ||

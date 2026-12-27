@@ -32,7 +32,7 @@ matrix:
       releases/v0.30.0: "`__init__.py` L55 定义（L79/89/99 调用）；`worker.py` L124 初始化打补丁并建配置"
       releases/v0.32.0rc: "`__init__.py` L55 定义（L81/97/107 调用）；`worker.py` L162 初始化并挂 `mrv2_utils`"
       releases/v0.34.0: "`__init__.py` L55 定义（L79/95/107 调用）；`worker.py` L187 初始化，移除 MRV1 入口"
-      main: "与 `v0.34.0` 一致"
+      main: "与 `v0.34.0` 一致（`worker.py` L195 初始化）"
 notes: |
   ### 升级关注点
   - 从 `v0.30.0` 升级至 `v0.32.0rc` 后，MRV2 成为默认运行器，继续遗留 `DYNAMIC_EPLB=true` 会收到忽略告警；升级至 `v0.34.0+` 后 `patch_multiproc_executor.py` 已移除，动态专家均衡须统一改用 `--enable-eplb`。
@@ -43,9 +43,9 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L984-L991"
   - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_engine_core.py#L33-L75"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1137-L1146"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_engine_core.py#L30-L65"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L30-L45"
-  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_engine_core.py#L30-L65"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L30-L50"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/__init__.py#L30-L46"
+  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_engine_core.py#L30-L50"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

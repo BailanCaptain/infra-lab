@@ -1,47 +1,55 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 490" width="900" height="490" role="img" aria-label="vLLM V1 高阶采样管线顺序与昇腾快慢路径耗时分流图" font-family="var(--font-sans)">
   <title>高阶采样 9 步流水线与昇腾 NPU 快慢路径分流</title>
-  <desc>上半区展示 Sampler.forward 从原始 logprobs 到非保序改分、重复惩罚、整批贪心快退、温度缩放、min_p、Top-k/Top-p 与 Gumbel 抽取的严格顺序；下半区以耗时比例条与路径对照直观呈现昇腾快路径（Triton 融合惩罚、~1 ms 排序掩码绕开 5–28 ms 融合算子退化、global_stream 异步 Gumbel-max）与慢路径回退条件。</desc>
+  <desc>上半区展示 Sampler.forward 完整 9 步顺序：FP32 与原始 logprobs、非保序内置与自定义处理器、三类重复惩罚、思考预算干预（均在贪心分流前生效）、整批贪心快退 vs 温度缩放、保序自定义与 min_p、Top-k/Top-p 截断、Gumbel-max 抽取与混合批合并、以及汇总 Logprobs 输出；下半区以耗时比例条与路径对照直观呈现昇腾快路径（Triton 融合惩罚、~1 ms 排序掩码绕开 5–28 ms 融合算子退化、global_stream 异步 Gumbel-max）与慢路径回退条件。</desc>
   <line x1="16" y1="252" x2="884" y2="252" stroke="#d8d8cf" stroke-width="1.5" stroke-dasharray="6 4"/>
   <g stroke-width="1.4">
-    <rect x="16" y="54" width="154" height="84" rx="7" fill="#e8edff" stroke="#4c65b6"/>
-    <rect x="192" y="54" width="184" height="84" rx="7" fill="#fff0e9" stroke="#b54237"/>
-    <rect x="398" y="54" width="194" height="84" rx="7" fill="#fff4cf" stroke="#c78300"/>
-    <rect x="614" y="54" width="270" height="84" rx="7" fill="#ddf4ef" stroke="#087f73"/>
-    <rect x="16" y="156" width="240" height="76" rx="7" fill="#ece9df" stroke="#b8bcb5"/>
-    <rect x="282" y="156" width="320" height="76" rx="7" fill="#f7e7f2" stroke="#9a4b86"/>
-    <rect x="628" y="156" width="256" height="76" rx="7" fill="#ddf4ef" stroke="#087f73"/>
+    <rect x="16" y="54" width="156" height="82" rx="7" fill="#e8edff" stroke="#4c65b6"/>
+    <rect x="192" y="54" width="164" height="82" rx="7" fill="#fff0e9" stroke="#b54237"/>
+    <rect x="376" y="54" width="160" height="82" rx="7" fill="#fff4cf" stroke="#c78300"/>
+    <rect x="556" y="54" width="152" height="82" rx="7" fill="#fff0e9" stroke="#b54237"/>
+    <rect x="728" y="54" width="156" height="82" rx="7" fill="#ddf4ef" stroke="#087f73"/>
+    <rect x="16" y="158" width="196" height="78" rx="7" fill="#ece9df" stroke="#b8bcb5"/>
+    <rect x="236" y="158" width="202" height="78" rx="7" fill="#f7e7f2" stroke="#9a4b86"/>
+    <rect x="462" y="158" width="200" height="78" rx="7" fill="#f7e7f2" stroke="#9a4b86"/>
+    <rect x="686" y="158" width="198" height="78" rx="7" fill="#ddf4ef" stroke="#087f73"/>
   </g>
-  <path d="M170 96h20m-5-4l5 4-5 4M376 96h20m-5-4l5 4-5 4M592 96h20m-5-4l5 4-5 4M748 138v16m-4-5l4 5 4-5M628 194h-24m5-4l-5 4 5 4M282 194h-24m5-4l-5 4 5 4" fill="none" stroke="#17211f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M172 95h18m-5-4l5 4-5 4M356 95h18m-5-4l5 4-5 4M536 95h18m-5-4l5 4-5 4M708 95h18m-5-4l5 4-5 4M806 136v20m-4-5l4 5 4-5M686 197h-22m5-4l-5 4 5 4M462 197h-22m5-4l-5 4 5 4M236 197h-22m5-4l-5 4 5 4" fill="none" stroke="#17211f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
   <circle cx="28" cy="24" r="12.5" fill="#4c65b6"/>
   <circle cx="28" cy="278" r="12.5" fill="#087f73"/>
   <g font-weight="700">
     <text x="28" y="28.5" text-anchor="middle" font-size="13" fill="#ffffff">1</text>
-    <text x="48" y="30" font-size="16" fill="#17211f">Sampler.forward 严格执行顺序（不可保序改分在前，随机截断在后）</text>
-    <text x="93" y="79" text-anchor="middle" font-size="14.5" fill="#3a4f93">① 原始 Logprobs</text>
-    <text x="284" y="79" text-anchor="middle" font-size="14.5" fill="#8f3229">② 非保序改分</text>
-    <text x="495" y="79" text-anchor="middle" font-size="14.5" fill="#936300">③ 三类重复惩罚</text>
-    <text x="749" y="79" text-anchor="middle" font-size="14.5" fill="#065f56">④ 贪心快退 vs 温度缩放</text>
-    <text x="756" y="180" text-anchor="middle" font-size="14.5" fill="#065f56">⑤ 保序过滤：min_p</text>
-    <text x="442" y="180" text-anchor="middle" font-size="14.5" fill="#7a3a6a">⑥ Top-k / Top-p + Gumbel 抽取</text>
-    <text x="136" y="180" text-anchor="middle" font-size="14.5" fill="#17211f">⑦ 汇总 Logprobs 输出</text>
+    <text x="48" y="30" font-size="16" fill="#17211f">Sampler.forward 9 步严格顺序（非保序改分与思考预算在贪心分流前，保序过滤在后）</text>
+    <text x="94" y="77" text-anchor="middle" font-size="13.5" fill="#3a4f93">① 原始 Logprobs</text>
+    <text x="274" y="77" text-anchor="middle" font-size="13.5" fill="#8f3229">② 非保序处理器</text>
+    <text x="456" y="77" text-anchor="middle" font-size="13.5" fill="#936300">③ 三类重复惩罚</text>
+    <text x="632" y="77" text-anchor="middle" font-size="13.5" fill="#8f3229">④ 思考预算干预</text>
+    <text x="806" y="77" text-anchor="middle" font-size="13.5" fill="#065f56">⑤ 贪心 vs 温度</text>
+    <text x="785" y="181" text-anchor="middle" font-size="13.5" fill="#065f56">⑥ 保序自定义 + min_p</text>
+    <text x="562" y="181" text-anchor="middle" font-size="13.5" fill="#7a3a6a">⑦ Top-k / Top-p 截断</text>
+    <text x="337" y="181" text-anchor="middle" font-size="13.5" fill="#7a3a6a">⑧ Gumbel-max 抽取</text>
+    <text x="114" y="181" text-anchor="middle" font-size="13.5" fill="#17211f">⑨ 汇总 Logprobs 输出</text>
     <text x="28" y="282.5" text-anchor="middle" font-size="13" fill="#ffffff">2</text>
     <text x="48" y="284" font-size="16" fill="#17211f">vllm-ascend v0.30.0 昇腾快慢路径：耗时比例与回退闸门</text>
   </g>
-  <g fill="#4d5652" font-size="13.5">
-    <text x="93" y="104" text-anchor="middle">raw_logprobs /</text>
-    <text x="93" y="124" text-anchor="middle">raw_logits → FP32</text>
-    <text x="284" y="104" text-anchor="middle">allowed / bad_words</text>
-    <text x="284" y="124" text-anchor="middle">min_tokens / logit_bias</text>
-    <text x="495" y="104" text-anchor="middle">repetition → frequency</text>
-    <text x="495" y="124" text-anchor="middle">→ presence（原地改）</text>
-    <text x="749" y="104" text-anchor="middle">all_greedy 直接 argmax 返回</text>
-    <text x="749" y="124" text-anchor="middle">否则 logits /= temperature</text>
-    <text x="756" y="204" text-anchor="middle">p &lt; min_p · max(p) 置 -inf</text>
-    <text x="756" y="222" text-anchor="middle">（不影响 argmax）</text>
-    <text x="442" y="204" text-anchor="middle">sort+mask 截断 → softmax →</text>
-    <text x="442" y="222" text-anchor="middle">probs.div_(q).argmax（无同步）</text>
-    <text x="136" y="204" text-anchor="middle">按 max_num_logprobs 或</text>
-    <text x="136" y="222" text-anchor="middle">logprob_token_ids 收集排名</text>
+  <g fill="#4d5652" font-size="12.5">
+    <text x="94" y="100" text-anchor="middle">转 FP32 后抓取</text>
+    <text x="94" y="120" text-anchor="middle">raw_logprobs/logits</text>
+    <text x="274" y="100" text-anchor="middle">allowed / bad_words</text>
+    <text x="274" y="120" text-anchor="middle">bias / non_argmax</text>
+    <text x="456" y="100" text-anchor="middle">rep → freq → pres</text>
+    <text x="456" y="120" text-anchor="middle">（原地改写）</text>
+    <text x="632" y="100" text-anchor="middle">thinking_budget 抬分</text>
+    <text x="632" y="120" text-anchor="middle">（贪心分流前生效）</text>
+    <text x="806" y="100" text-anchor="middle">all_greedy 快退</text>
+    <text x="806" y="120" text-anchor="middle">否则 logits /= T</text>
+    <text x="785" y="204" text-anchor="middle">is_argmax_invariant=True</text>
+    <text x="785" y="223" text-anchor="middle">p &lt; min_p·max(p) → -inf</text>
+    <text x="562" y="204" text-anchor="middle">sort+mask 截断长尾</text>
+    <text x="562" y="223" text-anchor="middle">（v0.30 约 1ms 核）</text>
+    <text x="337" y="204" text-anchor="middle">probs.div_(q).argmax</text>
+    <text x="337" y="223" text-anchor="middle">torch.where 合并贪心</text>
+    <text x="114" y="204" text-anchor="middle">按 max_num_logprobs</text>
+    <text x="114" y="223" text-anchor="middle">或 token_ids 采集</text>
   </g>
 
   <!-- Zone 2 Left: Top-k/p latency bar comparison (1ms vs 5-28ms) -->

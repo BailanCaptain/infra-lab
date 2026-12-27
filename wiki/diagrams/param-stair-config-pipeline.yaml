@@ -1,7 +1,7 @@
 mode: native-svg
 id: param-stair-config-pipeline
 caption: >-
-  STAIR 单层四步规划流水线（窗口压缩 → 双门滞回 → 风险与分阶段束搜索 1→17→64 共 1,394 次展开 → 约束 LPT 与双指标裁决）及未显式指定通信器回退 torch_gloo 时的 -1→1 自动收紧规则。
+  STAIR 单层四步规划流水线（窗口压缩 → 双门滞回 → 风险与分阶段束搜索 1→17→64 上界至多 1,394 次展开 → 约束 LPT 与双指标裁决）及未在上游 --eplb-config 显式指定 communicator 回退 torch_gloo 时的 -1→1 自动收紧规则（仅 cross_node_transfer_limit 允许显式 0）。
 size: [900, 520]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L216-L260

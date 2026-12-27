@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 504" width="900" height="504" role="img" aria-label="点对点卡间权重加载三阶段与两路回退分流示意图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>启动期卡间点对点权重交接三阶段与两路失败回退边界</title>
-  <desc>展示热实例先读盘开放监听、新实例经网络握手与临时双卡通信组接过同分片权重、接收后各自独立持权推理三阶段，并区分握手失败轮询与传输中断直接读盘两路兜底。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" width="900" height="400" role="img" aria-label="点对点卡间权重加载三阶段示意图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>启动期卡间点对点权重交接三阶段</title>
+  <desc>展示热实例先读盘开放监听、新实例经网络握手与临时双卡通信组接过同分片权重、接收后各自独立持权推理三阶段。</desc>
   <defs>
     <marker id="nli-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1 L 9 5 L 0 9 z" fill="#c78300"/>
@@ -82,16 +82,4 @@
   <text x="700" y="366" text-anchor="middle" font-size="12.5" fill="#4d5652">自身也可开放监听成为新的权重源</text>
 
   <path d="M 700 260 L 700 318" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#nli-arr-t)"/>
-
-  <!-- Stage 4: Two-Branch Fallback Split -->
-  <rect x="16" y="400" width="868" height="92" rx="8" fill="#fbfaf6" stroke="#b54237" stroke-width="1.3" stroke-dasharray="5 3"/>
-  <text x="30" y="422" font-size="13.5" font-weight="700" fill="#8f3229">④ 异常分流边界：区分「握手失败轮询」与「卡间传输中断兜底」（均不卡死启动）</text>
-
-  <rect x="30" y="432" width="412" height="50" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
-  <text x="236" y="452" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">网络握手失败：源甲不通 → 顺序试候选源乙</text>
-  <text x="236" y="473" text-anchor="middle" font-size="12" fill="#4d5652">仅当候选列表全部耗尽（或未配来源）才走读盘</text>
-
-  <rect x="458" y="432" width="412" height="50" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="664" y="452" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">已选来源并进入卡间传输后失败：不再轮询剩余候选</text>
-  <text x="664" y="473" text-anchor="middle" font-size="12" fill="#4d5652">直接回退默认读盘（v0.30.0 保留多线程读盘设置）</text>
 </svg>

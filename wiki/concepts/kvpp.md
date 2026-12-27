@@ -104,7 +104,7 @@ file: kvpp
 
 接着上面的例子算一下（示意数）：每张卡给 KV cache 留 `48 MiB`。KV cache 按块存放，一块装固定个数的位置（见 [KV cache 按块存放](kv-cache.md#缓存按块存放一个位置的-kv-写进哪一格)）；一个块号要在 8 层上各占一格，假设每层每块 `1 MiB`，一个块号就是 `8 MiB`，每张卡只能分出 `48 ÷ 8 = 6` 块。4 张卡一共拿出了 `192 MiB`，装的却只是同样的 `6` 块历史。块用完以后，调度器只能少接请求，或者把正在跑的请求挤出去、以后再重算。
 
-不是所有 attention 都会这样复制。标准 GQA 有多个 KV 头，TP 可以把不同的头分给不同的卡：例如稠密模型 `Qwen3-8B` 有 8 个 KV 头，`TP ≤ 8` 时每张卡分走不同 KV 头、零重复；混合专家（MoE）模型 `Qwen3-30B-A3B` 有 4 个 KV 头，`TP=4` 时同样零重复，只有 `TP=8` 头不够分时才两两复制一份（见 [GQA 页](gqa.md#张量并行时kv-头不够分就要复制)），都不属于 KVPP 的目标对象。而 MLA 只有 1 条共用的潜向量，TP 开到几就复制几份，因此 `v0.30.0` 将 KVPP 的适用模型限定为非混合 MLA 与稀疏快速注意力（**SFA**，通过索引器只读最相关的 `top-k` 历史块）模型。不过 MLA 也不是非走 KVPP 不可：下表里的解码上下文并行（**DCP**）是把同一层 MLA 历史按序列位置分存到各卡的另一条路，所以 KVPP 和 DCP 不能同开。
+不是所有 attention 都会这样复制。标准 GQA 有多个 KV 头，只要满足整除约束（`TP <= n_kv` 时 `n_kv % TP == 0`），TP 就把不同 KV 头分给不同卡、零重复：例如稠密模型 `Qwen3-8B` 有 8 个 KV 头，`TP ≤ 8`（且整除 8）时零重复；混合专家（MoE）模型 `Qwen3-30B-A3B` 有 4 个 KV 头，`TP=4` 时同样零重复，只有 `TP > n_kv` 且 `TP % n_kv == 0`（如 `TP=8`）时才按 `TP // n_kv` 复制（见 [GQA 页](gqa.md#张量并行时kv-头不够分就要复制)），都不属于 KVPP 的目标对象。而 MLA 只有 1 条共用的潜向量，TP 开到几就复制几份，因此 `v0.30.0` 将 KVPP 的适用模型限定为非混合 MLA 与稀疏快速注意力（**SFA**，通过索引器只读最相关的 `top-k` 历史块）模型。不过 MLA 也不是非走 KVPP 不可：下表里的解码上下文并行（**DCP**）是把同一层 MLA 历史按序列位置分存到各卡的另一条路，所以 KVPP 和 DCP 不能同开。
 
 **代价是通信，而且是整层的通信。** 常驻卡每次发的是这一层已经分配出去的全部块，不管这一步真正在跑的请求用了其中几块。能装的块多了几倍，每层要搬的字节就跟着多几倍，这是同一件事的两面，具体数在「历史怎样到位」一节演算。
 
@@ -142,9 +142,9 @@ $$\text{BytesPerBlock}_{\max} = \left(\left\lceil \frac{L}{N} \right\rceil + 2\r
 | 不开 KVPP | $8\text{ 层} \times 1\text{ MiB} = 8\text{ MiB}$ | $48 \div 8 =$ **6 块** | $1\times$（基准） |
 | 开启 KVPP（2 层常驻 + 2 个暂存区） | $(2 + 2) \times 1\text{ MiB} = 4\text{ MiB}$ | $48 \div 4 =$ **12 块** | $12 \div 6 =$ **2 倍** |
 
-卡越多、层越多，这 2 个暂存区摊得越薄。通用式为：共 $L$ 层、组内 $N$ 张卡、每层每块 $B$ 字节时，拿层最多的卡一个块号占 $(\lceil L/N \rceil + 2) \times B$（按每层等大算；层大小不一时按各层实际字节加总，暂存区按最大层开，草稿层另算；仅计 KV cache，不代表整卡显存降幅）：
+**层越多，这 2 个暂存区在单卡总份数中的占比 $2 / (\lceil L/N \rceil + 2)$ 越低；但固定层数增加卡数 $N$ 时，每卡常驻层 $\lceil L/N \rceil$ 变少，暂存区占比反而上升（因此容量增幅低于理想倍数 $N$）。** 通用式为：共 $L$ 层、组内 $N$ 张卡、每层每块 $B$ 字节时，拿层最多的卡一个块号占 $(\lceil L/N \rceil + 2) \times B$（按每层等大算；层大小不一时按各层实际字节加总，暂存区按最大层开，草稿层另算；仅计 KV cache，不代表整卡显存降幅）：
 
-- **8 层不同卡数对比**：`8` 卡每卡常驻 1 层，容量约 $8 \div (1 + 2) \approx 2.7$ 倍；`2` 卡每卡常驻 4 层，容量约 $8 \div (4 + 2) \approx 1.3$ 倍；组里只有 `1` 张卡时没有复制品，一字节也省不下。
+- **8 层不同卡数对比**：`2` 卡每卡常驻 4 层（暂存占比 `2/6 = 33%`），容量约 $8 \div (4 + 2) \approx 1.3$ 倍；`4` 卡常驻 2 层（暂存占比升至 `2/4 = 50%`），容量 `2.0` 倍；`8` 卡每卡常驻 1 层（暂存占比高达 `2/3 = 67%`），容量约 $8 \div (1 + 2) \approx 2.7$ 倍（而非 8 倍）；组里只有 `1` 张卡时没有复制品，一字节也省不下。
 - **层大小或预算不等时**：分配按层数均分，不按字节再平衡。若各卡可用预算相同，单块实际字节最大的卡决定最少块数（未必是层数最多的卡）；若各卡预算也不同，各卡分别算块数再取最小值。
 
 层太少时，2 个暂存区甚至会让容量反降。例如短 PP 段只有 `2` 个同大小目标层、组内 `4` 卡、无草稿层，满卡要留 `1 层常驻 + 2 暂存区 = 3 份`，反而多于不开时的 `2` 份（`48 MiB` 预算下由 `24` 块降至 `16` 块，对齐余量另计）。长模型切成较短 PP 段后须逐段重算，不能把增容视为必然。
@@ -190,7 +190,7 @@ file: kvpp-fig-layer-residency
 |---|---|---|
 | [PP（流水线并行）](pipeline-parallel.md) | 能 | 每一段只把本段层分给段内卡，各段各建一组、各自广播，组不跨段（PP 端到端输出一致性留意见 [PP 页](pipeline-parallel.md)） |
 | [DP（数据并行）](data-parallel.md) | 能 | 每个 DP 请求执行组分别建组，不跨 DP |
-| PCP（预填充上下文并行） | 能 | 组大小为 `size = TP × PCP`（与 `TP` 联合划定复制域）；`PCP > 1` 须配第二代执行器 MRV2 |
+| PCP（预填充上下文并行） | 能 | 组大小为 `size = TP × PCP`（单开 `PCP > 1` 而 `DCP = 1` 时 MLA 仍在 `TP × PCP` 域内逐卡复制常驻 KV，KVPP 正好跨该复制域去重）；`PCP > 1` 须配第二代执行器 MRV2 |
 | DCP（解码上下文并行） | 不能 | 启动直接报错（`KVPP and DCP cannot be enabled at the same time.`） |
 | 图模式 | 仅 `eager` 或 `PIECEWISE` | 不支持 `FULL` 全图模式（含 `FULL_DECODE_ONLY`） |
 | 投机解码（MTP / DSpark / EAGLE3） | 仅固定步数 `K` | 草稿层不参与划分、每卡整份留存，且不可与主模型共享 KV cache；不支持动态 `K` |
@@ -229,7 +229,7 @@ KVPP 只改变各层历史的常驻位置，不增加卡数，也不改变 TP、
 | --- | --- | --- |
 | **混合注意力模型或非 MLA 模型误开** | 仅支持非混合 MLA / SFA 且全模型单一 `FullAttentionSpec` + 统一 `block_size` | 启动直接抛 `ValueError: KVPP currently supports only non-hybrid MLA models.`；GQA（如 `Qwen3-8B`）与混合架构（如 GLM 稀疏 MLA + KDA）不可开启 |
 | **图模式误配 `FULL` 或 `FULL_DECODE_ONLY`** | 仅放行 `--enforce-eager` 或 `cudagraph_mode = PIECEWISE` | 开全图模式启动抛 `ValueError: KVPP supports eager execution or PIECEWISE only.`；上线须显式配 `PIECEWISE` 或 `--enforce-eager` |
-| **PD 分离解码端误开或连接器越界** | 白名单仅 `MooncakeConnectorV2`、`AscendStoreConnector`（`v0.34.0+` 增 `MooncakePushConnector`），均支持 `MultiConnector`；解码端（`kv_consumer`）必须关闭 | 越界连接器或解码端开 KVPP 直接抛 `ValueError`；`CPU offload` 等其他连接器不可混开 |
+| **PD 分离解码端误开或连接器越界** | 白名单仅 `MooncakeConnectorV2`、`AscendStoreConnector`（`v0.34.0+` 增 `MooncakePushConnector`），均支持 `MultiConnector`；其中 `MooncakeConnectorV2`（及 `v0.34.0+` `MooncakePushConnector`）在解码端（`kv_consumer`）必须关闭 | 越界连接器或在 Mooncake 解码端开 KVPP 直接抛 `ValueError`；`CPU offload` 等其他连接器不可混开 |
 | **与 DCP 同开或草稿层共享主模型 KV** | `decode_context_parallel_size != 1` 严格互斥；投机解码仅限固定 `K` 且草稿层不可共享目标层 KV | 启动分别抛 `KVPP and DCP cannot be enabled at the same time.` 或 `KVPP does not support draft layers sharing target KV caches.` |
 | **短 PP 段容量反降与空载大广播** | 每卡单块占 `⌈L/N⌉ + 2` 份（如 `2` 层 `4` 卡占 `3` 份反超不开的 `2` 份）；有历史时整层全发已分配块 | 拆较短 PP 段须逐段重算块数；低并发长池化时需评估整层广播对 TTFT 的影响 |
 | **外部 Memcache 池化漏配异步加载** | `AscendStoreConnector` 的 `load_async` 默认 `false`，配合 Memcache + KVPP 须显式设 `load_async: true` 与 `discard_partial_chunks: true` | 漏配会导致同步阻塞或尾部块不对齐；与 PD 同机部署时须为不同服务预留不重叠握手端口 |

@@ -72,9 +72,9 @@
   <text x="339" y="356" text-anchor="middle" font-size="13.5" fill="#66716d">走 KV-gather（写死连续）</text>
 
   <rect x="456" y="284" width="206" height="96" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
-  <text x="559" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">3. 开 enable_dsa_cp</text>
-  <text x="559" y="332" text-anchor="middle" font-size="13.5" fill="#17211f">MRO 继承 dim=0 汇聚</text>
-  <text x="559" y="356" text-anchor="middle" font-size="13.5" fill="#66716d">restore_perm=None 跳过</text>
+  <text x="559" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">3. v0.30 有效 DSA-CP</text>
+  <text x="559" y="332" text-anchor="middle" font-size="12" fill="#17211f">MRv1+PCP=1+SP MoE+索引</text>
+  <text x="559" y="356" text-anchor="middle" font-size="12.5" fill="#66716d">dim=0 跳过（main 已移除）</text>
 
   <rect x="676" y="284" width="208" height="96" rx="8" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.3"/>
   <text x="780" y="308" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">4. PCP+DCP 特殊路径</text>
@@ -84,5 +84,5 @@
   <!-- Band 3: Version & Main Quantized Packed Gather Note -->
   <rect x="16" y="398" width="868" height="74" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
   <text x="32" y="423" font-size="14.5" font-weight="700" fill="#065f56">版本与读取细节：v0.30.0 / v0.32.0rc / v0.34.0 / main 四版均保留此开关</text>
-  <text x="22" y="450" font-size="12" fill="#17211f">v0.34.0 / main 在量化 KV（int8 / fp8）时改走 _finish_dcp_packed_gather，仍传 keep_view=not 本开关；无在线重捕获接口</text>
+  <text x="32" y="450" font-size="12" fill="#17211f">v0.34.0 / main 量化 KV（int8/fp8）改走 _finish_dcp_packed_gather，仍传 keep_view=not 本开关；无在线重捕获</text>
 </svg>

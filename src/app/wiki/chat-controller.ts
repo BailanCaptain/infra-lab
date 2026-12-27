@@ -553,8 +553,15 @@ export function createChatController(deps: ChatControllerDeps = {}) {
       if (opts.explicitAttachment && pendingAttachment === null) {
         setPendingAttachment(opts.explicitAttachment);
       }
-      if (opts.explicitDraft && !input.trim()) {
-        setInput(opts.explicitDraft);
+      if (opts.explicitDraft) {
+        if (!input.trim()) {
+          setInput(opts.explicitDraft);
+        } else if (availability === "service-down") {
+          const incoming = opts.explicitDraft.trim();
+          if (incoming && !input.includes(incoming)) {
+            setInput(`${input.replace(/\s+$/, "")}\n${incoming}`);
+          }
+        }
       }
       return;
     }
@@ -564,7 +571,14 @@ export function createChatController(deps: ChatControllerDeps = {}) {
     const trimmedDraft = rawSource.trim();
     if (!trimmedDraft && !attachment) return;
     if (busy || activeTurn) {
-      if (isPreset && opts.explicitDraft && !input.trim()) setInput(opts.explicitDraft);
+      if (isPreset && opts.explicitDraft) {
+        const incoming = opts.explicitDraft.trim();
+        if (!input.trim()) {
+          setInput(opts.explicitDraft);
+        } else if (incoming && !input.includes(incoming)) {
+          setInput(`${input.replace(/\s+$/, "")}\n${incoming}`);
+        }
+      }
       return;
     }
 

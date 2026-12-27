@@ -39,9 +39,9 @@ sources:
   - "vllm-ascend@8b228fa5:csrc/torch_binding.cpp#L3525-L3550"
   - "vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L333-L465"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130"
-  - "vllm-ascend@7f89bbb5:csrc/torch_binding.cpp#L3505-L3530"
+  - "vllm-ascend@4fdaeb39:csrc/torch_binding.cpp#L3501-L3526"
   - "vllm@65ada0c4:vllm/model_executor/models/qwen3.py#L325-L435"
-  - "vllm-ascend@9228f19e:csrc/torch_binding.cpp#L3505-L3530"
+  - "vllm-ascend@d9945916:csrc/torch_binding.cpp#L3501-L3526"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

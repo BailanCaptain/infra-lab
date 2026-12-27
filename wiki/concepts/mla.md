@@ -101,22 +101,23 @@ file: mla-intuition
 **KV cache 的显存占用和解码（Decode，逐词生成）每步读取流量，都与「每位置每层存多少个数」成正比。** 省缓存主要有两条主流路线：
 
 - **[GQA（Grouped-Query Attention，分组查询注意力）](gqa.md)**：让多个查询头直接共用同一份 `K`、`V`（例如主基线标尺 `Qwen3-8B` 用 `32` 个查询头共享 `8` 个 KV 头），代价是同组查询头看到的 `K`、`V` 完全相同。
-- **MLA**：所有头只共用一条低秩潜向量，读出时各头仍有各自独立的上投影矩阵，还原出的 `K`、`V` 互不相同。DeepSeek-V2 论文实验表明，MLA 在比 GQA 和 MQA（多查询注意力，全部查询头共享 `1` 组 KV）缓存更小的前提下，模型效果仍优于普通多头注意力（MHA）。
+- **MLA**：所有头只共用一条低秩潜向量，读出时各头仍有各自独立的上投影矩阵，还原出的 `K`、`V` 互不相同。以 DeepSeek-V2/V3 典型 `576` 维配置计，其单层缓存远小于 MHA（省 `56.9×`）与 8-KV 头 GQA（省 `3.56×`），虽为单 KV 头 MQA（`256` 维）的 `2.25×`，却凭借各头独立上投影在效果上明显胜过 MQA 与同缓存 GQA，并优于标准多头注意力（MHA）。
 
-**MLA 到底省多少？** 以 DeepSeek-V2 / V3 的标准 MLA 维度对照同规模 MHA 与 `Qwen3-8B` GQA（按模型配置维度公式静态推导单位置、单层主缓存元素数）：
+**MLA 到底省多少？** 以 DeepSeek-V2 / V3 的标准 MLA 维度对照同规模 MHA、`Qwen3-8B` GQA 与单 KV 头 MQA（按模型配置维度公式静态推导单位置、单层主缓存元素数）：
 
 | 方案（单位置、单层主缓存，配置公式推导） | 计算式 | 缓存数值个数 | 相对 128 头 MHA 压缩比 |
 | --- | --- | --- | --- |
 | 普通多头 MHA（`128` 头 × `128` 维） | $128 \times (128 + 128)$ | `32,768` | `1×` |
 | 标准 GQA（`Qwen3-8B`：`8` KV 头 × `128` 维） | $8 \times (128 + 128)$ | `2,048` | `16×` |
-| 标准 MLA（DeepSeek-V2/V3：`512` 潜 + `64` RoPE） | $512 + 64$ | **`576`** | **`56.9×`**（折合仅 `2.25` 组 GQA） |
+| 标准 MLA（DeepSeek-V2/V3：`512` 潜 + `64` RoPE） | $512 + 64$ | **`576`** | **`56.9×`**（为 8-KV GQA 的 `1/3.56`，MQA 的 `2.25×`） |
+| 极端单头 MQA（`1` KV 头 × `128` 维） | $1 \times (128 + 128)$ | `256` | `128×`（缓存最小，但全头共用同份 K/V 损精度） |
 
 省下几十倍主缓存，要付出四笔工程代价：
 
 1. **必须按 MLA 结构从头或继续训练**：下投影与上投影都是可学习权重，不能把训好的普通 GQA/MHA 模型直接改成 MLA 还指望输出不变。
 2. **读取时多做矩阵乘，且潜空间更宽**：吸收后，每个查询头要在 `512` 维潜空间里点积，比原本的 `128` 维宽四倍；省下的显存和带宽有一部分换成了算力，最终快慢取决于历史长度与融合内核实现。
 3. **张量并行（TP）切不开潜向量**：[TP（张量并行，把单层注意力头切分到多张卡）](tensor-parallel.md)能把 GQA 的 KV 头平分给各卡，在上述采用低秩 Q 的 DeepSeek-V2/V3 算例中，普通 TP 切分 `q_b_proj`、`kv_b_proj` 与 `o_proj` 的头维度。若未采用低秩 Q，切分的是 `q_proj` 而非 `q_b_proj`。潜向量是所有头共用的单一向量，因此 TP 组内**每张卡都必须存完整一份潜向量**，不能按卡数除以 $T$。
-4. **RoPE 旋转位置编码会挡住吸收**：直接对展开后的 `K` 做旋转会破坏结合律，标准 MLA 为此必须另拆一小段解耦位置通道（下节详解）。
+4. **RoPE 旋转位置编码会挡住吸收**：直接对展开后的 `K` 做旋转会把随相对位置 $(t - s)$ 变化的旋转矩阵夹在查询与上投影之间，导致无法脱离历史位置提前把上投影吸收进查询，标准 MLA 为此必须另拆一小段解耦位置通道（下节详解）。
 
 ## 低秩压缩：一条潜向量怎样变回每个头的 K 和 V
 
@@ -175,7 +176,7 @@ $$q_i K_i^\top = (q_i W_{UK_i}^\top) C^\top, \qquad p_i V_i = (p_i C) W_{UV_i}$$
 
 ## RoPE 为什么要另存一段
 
-[RoPE（Rotary Position Embedding，旋转位置编码）](rope.md)按位置把查询和键旋转一定角度。如果直接把旋转矩阵施加在展开后的键 $K_i$ 上，位置 $t$ 与历史位置 $s$ 打分时，中间就会夹进随相对位置 $(t - s)$ 变化的旋转矩阵 $R(t - s)$——由于矩阵乘法不可交换，$q_i$ 无法跨过 $R(t - s)$ 去和 $W_{UK_i}^\top$ 提前合并，**矩阵吸收当场失效**。
+[RoPE（Rotary Position Embedding，旋转位置编码）](rope.md)按位置把查询和键旋转一定角度。如果直接把旋转矩阵施加在展开后的键 $K_i$ 上，位置 $t$ 与历史位置 $s$ 打分时，中间就会夹进随相对位置 $(t - s)$ 变化的旋转矩阵 $R(t - s)$——矩阵乘法仍满足结合律，但因 $R(t - s)$ 依赖每个历史位置 $s$ 且与上投影矩阵 $W_{UK_i}^\top$ 不可交换，无法提前合并出一条与历史位置无关的统一投影 $\tilde{q}_i = q_i W_{UK_i}^\top$，**矩阵吸收当场失效**。
 
 ```wiki-diagram
 file: mla-fig-decoupled-rope
@@ -184,7 +185,7 @@ file: mla-fig-decoupled-rope
 工程上有两条解法：
 
 - **标准方案：Decoupled RoPE（解耦旋转位置编码，DeepSeek-V2/V3）**：把位置信息拆到独立窄通道——每个头多算一段 `64` 维带 RoPE 的查询 $q_i^R$，所有头共用一条 `64` 维已旋转共享键 $k_s^R$ 存入缓存。主体 `512` 维不含旋转、照常做矩阵吸收，位置通道单独做点积后再与主体分数相加，代价是每位置多存 `64` 个数（合计 `576` 维）。
-- **极简变体：零维 NoPE（`qk_rope_head_dim = 0`）**：在混排了线性注意力层（自带位置递推与短卷积）的混合架构中，可直接去掉 RoPE 通道，每位置只存 `512` 维纯潜向量，吸收零阻碍。注意源码中「不旋转位置切片（`use_mla_rope=False` 走 `_exec_kv_no_rope`，仍把未旋切片写入缓存）」与「位置段宽为零（`qk_rope_head_dim == 0` 走 `_exec_kv_mla_nope`，缓存零位置段）」是两个不同分支。
+- **极简变体：零维 NoPE（`qk_rope_head_dim = 0`）**：在混排了线性注意力层（自带位置递推与短卷积）的混合架构中，可直接去掉 RoPE 通道，每位置只存 `512` 维纯潜向量，吸收零阻碍。注意源码中「不旋转位置切片（`use_mla_rope=False` 走 `_exec_kv_no_rope`，仍把未旋切片写入缓存）」与「位置段宽字段 `qk_rope_head_dim == 0`（走 `_exec_kv_mla_nope`，缓存零位置段）」是两个不同分支。
 
 ### 每个位置缓存多少字节
 
@@ -269,7 +270,8 @@ vllm serve /models/DeepSeek-V3-W8A8 \
 | **`kv_b_proj` 不支持权重线性量化** | `process_weights_after_loading` 强断言 `kv_b_proj.quant_method` 为 `UnquantizedLinearMethod` | 加载期直接 `AssertionError`；务必将 `kv_b_proj` 列入量化豁免名单 |
 | **头数不能被 TP 卡数整除** | 建层校验 `assert num_heads % tp_size == 0` | 启动期断言失败；选择能整除 `num_attention_heads` 的 TP 并行度 |
 | **`enable_kv_nz` 仅限非稀疏 MLA 解码侧** | `AscendConfig` 强检 `is_deepseek_mla and not use_sparse` 且必须为 PD 解码节点（`is_kv_consumer`） | 违规开启启动即抛 `RuntimeError` 或 `NotImplementedError` |
-| **`mlapo_keep_prefill_weights` 与 `LI C8/C4` 参数冲突** | `mlapo_keep_prefill_weights=True` 要求 `enable_mlapo=True` 且为 MLA 模型；稀疏索引器 `enable_sparse_li_c8` 与 `enable_sparse_li_c4` 互斥 | 配置阶段直接抛 `ValueError`；按模型类型与目标精度二选一 |
+| **`mlapo_keep_prefill_weights` 配置守卫** | 仅当同时满足 MLA 模型且 `enable_mlapo=True` 时才允许设为 `True` | 在非 MLA 模型或关闭 MLAPO 时开启直接抛 `ValueError` |
+| **稀疏索引器 `LI C8 / C4` 互斥派生** | 内部标志 `enable_sparse_li_c8` 与 `enable_sparse_li_c4` 由 `attention_config.indexer_kv_dtype` 互斥派生（其中 `enable_sparse_li_c4` 属非用户输入键），配置校验另对两者做互斥断言 | 用户侧应通过 `attention_config.indexer_kv_dtype` 选择单一量化精度，而非手工组合内部开关；若编程态同时置为 `True` 将触发 `ValueError` |
 
 ## 对照源码
 

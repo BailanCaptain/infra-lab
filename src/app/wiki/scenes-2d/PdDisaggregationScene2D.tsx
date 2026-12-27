@@ -414,7 +414,7 @@ export function PdDisaggregationScene2D({
         </div>
         <div className="wiki-s2d-footnote">
           {isHybrid
-            ? "混合递推状态边界：定长状态 S 无法从 S₄ 倒退回 S₃，故 P 停在 p2 交出 S₃，D 仅对 p3 执行一次 S₃→S₄ 更新并采样首词。"
+            ? "混合递推状态边界：定长状态 S（图中 S₃ / S₄ 数值为教学示意）无法从 S₄ 倒退回 S₃，故 P 停在 p2 交出 S₃，D 仅对 p3 执行一次 S₃→S₄ 更新并采样首词。"
             : "纯注意力交接边界：KV 不含词表打分 logits，故 P 算满 p0..p3，D 收齐后将已算进度退回 1 格重算 p3 并采样首词。"}
         </div>
       </OpticalSectionFrame>

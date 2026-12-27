@@ -92,7 +92,7 @@ relations:
     kind: builds-on
     note: 物理 KV 缓存池占满权重与激活峰值之外的剩余显存预算
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-27'
 origin: direct
 ---
 
@@ -150,7 +150,7 @@ file: device-memory-specimen-host-vs-hbm
 3. **剩余预算切成物理 KV 缓存池**：按 92% 预算，余下约 **`64 × 0.92 − 15.26 − 2.74 = 40.88 GiB`** 全拨给 KV 池。`Qwen3-8B` 默认 `block_size = 128` 下每块占 **`18 MiB`**，共切出 `2,325` 块，扣除 `1` 个预留空哨兵块 `null_block` 后剩 **`2,324` 个可用块**。
 4. **切完 KV 才录 `ACLGraph`**：图捕获显存与运行期缓冲由预算外 `5.12 GiB` 余量支付；请求结束归还块只回收到池内复用，设备已保留显存不会立即下降。
 
-完整的七级冷启动显存台阶与通信域去重见 [KV cache 显存预算](kv-cache-memory-profiling.md)、[HCCL 通信缓存](hccl-buffer.md)与 [NPU Worker 生命周期](npu-worker-lifecycle.md)（历史双机 16 卡异构 MoE 的语言权重子账为 `20.58 / 20.81 GiB`，两份块预算为 `3,855 / 3,908`，还会延迟创建 `54 MiB/卡` 的索引器副本。这组数不能套用到上面的稠密模型，细节见 [GLM-5.3-Flash 昇腾运行器与显存三扣减](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减)）。
+完整的七级冷启动显存台阶与通信域去重见 [KV cache 显存预算](kv-cache-memory-profiling.md)、[HCCL 通信缓存](hccl-buffer.md)与 [NPU Worker 生命周期](npu-worker-lifecycle.md)（历史双机异构 MoE 全案的延迟索引器副本与分项预算另归档于 [GLM-5.3-Flash 昇腾运行器与显存三扣减](glm-5-3-flash-ascend-runtime.md#冷启动插件接线关键-patch-与三项显存扣减)，不与本页 `Qwen3-8B` 单卡标尺混算）。
 
 ### Ascend 910B3 真机显存核对：60.96 GiB 可见基数、`non_torch` 跳变与 DEBUG 日志开销
 
@@ -202,7 +202,7 @@ file: device-memory-fig-oom-triage
 线上可控的两处核心入口是**预算比例 / 显式字节**与 **`PYTORCH_NPU_ALLOC_CONF` 设备分配器配置**：
 
 - **`PYTORCH_NPU_ALLOC_CONF` 三层默认规则**：在进程启动前由 `torch_npu` 缓存分配器读取（修改已启动服务的外部 shell 环境不会重配内存池；详见[昇腾运行时调优](ascend-runtime-and-tuning.md#pytorch_npu_alloc_conf跨流显存提前复用-vs-禁切大块)）。配套 `torch_npu` 构造默认关闭 `expandable_segments`；昇腾平台在有 `model_config` 且未启用 `sleep mode` 时，变量未设置即自动注入 `expandable_segments:True`（用户显式设 `False` 则保留；已有其他项且不含 `max_split_size_mb`、`garbage_collection_threshold` 时追加，含冲突键则不追加）。启用 `rl_config.enabled` 时，前面的 `_disable_expandable_segments()` 会先移除该项。若随后未开启睡眠模式且无冲突键，平台仍可能重新注入，需核对最终环境。
-- **自动预算 vs 显式字节**：`--gpu-memory-utilization`（`v0.30.0` 默认 `0.92`，`v0.32.0rc+` 新增别名 `device_memory_utilization`）按 `acl.rt.get_mem_info` 返回的 OS 可见总显存乘比例；显式传 `--kv-cache-memory-bytes` 时仍须跑完 `profile_run()` 准备模型，再跳过自动公式，依次经 `_apply_kv_offload_decode_memory_constraints` 和 `_apply_kvpp_memory_budget` 应用解码卸载与 KVPP 约束：
+- **自动预算 vs 显式字节**：`--gpu-memory-utilization`（`v0.30.0` 默认 `0.92`，`v0.32.0rc+` 新增别名 `device_memory_utilization`）按 `acl.rt.get_mem_info` 返回的 OS 可见总显存乘比例；显式传 `--kv-cache-memory-bytes` 时，启动阶段 `_init_device()` **仍会先执行 `gpu_memory_utilization` 空闲显存门禁**（空闲不足同样拦截）并跑完 `profile_run()` 准备模型，随后跳过自动公式，依次经 `_apply_kv_offload_decode_memory_constraints` 和 `_apply_kvpp_memory_budget` 应用解码卸载与 KVPP 约束：
 
 ```wiki-diagram
 file: device-memory-startup

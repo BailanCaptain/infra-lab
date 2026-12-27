@@ -9,6 +9,32 @@ export const CONSTELLATION_CX = 840;
 export const CONSTELLATION_CY = 480;
 /** Maximum distance for resting 40-stop spine trajectory arcs (prevents 750px straight cross-center chords). */
 export const SPINE_40_TRAJECTORY_MAX_DIST = 380;
+/** Bump whenever solver physics, sector wells, or tier sizing change to invalidate build-precomputed coords. */
+export const CONSTELLATION_SOLVER_VERSION = 1;
+
+export const DEFAULT_PARAM_HUB_IDS: ReadonlySet<string> = new Set([
+  "core-cli-params",
+  "ascend-env-and-serve",
+  "kv-cache-memory-profiling",
+  "acl-graph",
+  "hccl-buffer",
+  "ascend-config-system",
+  "npugraph-ex",
+  "cpu-binding",
+]);
+
+export interface PrecomputedConstellationCoords {
+  readonly revision: string;
+  readonly solverVersion: number;
+  readonly pageIds: readonly string[];
+  readonly coords: readonly number[];
+  readonly edgeCount: number;
+  readonly inputHash: string;
+}
+
+const PRIMARY_READING_STOP_INDEX: ReadonlyMap<string, number> = new Map(
+  PRIMARY_READING_STOP_IDS.map((id, idx) => [id, idx]),
+);
 
 /**
  * Explicit zero-truncation semantic callsigns for every Spine-40 star (exact order of PRIMARY_READING_STOP_IDS).
@@ -228,6 +254,10 @@ export interface ConstellationLayout {
   /** Luminous Core-26 Main-Sequence Orbital Trajectory (#01 -> ... -> #26). */
   readonly coreTrajectoryPath: string;
   readonly sectors: readonly ConstellationNebulaCluster[];
+  /** True when coordinates came from the build-precomputed table without running the live force solver. */
+  readonly usedPrecomputed: boolean;
+  /** Deterministic input fingerprint matching `computeConstellationInputHash` (includes TOC order & tiers). */
+  readonly inputHash: string;
 }
 
 export interface SpotlightNeighborhood {
@@ -256,6 +286,44 @@ function hashUnit(seed: string): number {
     h = Math.imul(h, 16777619);
   }
   return ((h >>> 0) % 100000) / 100000;
+}
+
+/**
+ * Deterministic 64-bit (dual 32-bit FNV-1a) fingerprint over solver inputs so build-precomputed
+ * coordinates are applied if and only if pages, sector ordering, edges, and param hubs match 100%.
+ */
+export function computeConstellationInputHash(
+  pageIds: readonly string[],
+  sectorIds: readonly string[],
+  dedupEdgeKeys: readonly string[],
+  paramHubIds: ReadonlySet<string>,
+  nodeSignatures?: readonly string[],
+): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  const feed = (s: string) => {
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 16777619);
+      h2 = Math.imul(h2 ^ (c + ((i & 7) << 3)), 2246822519);
+    }
+    h1 = Math.imul(h1 ^ 0x1f, 16777619);
+    h2 = Math.imul(h2 ^ 0x1f, 2246822519);
+  };
+  feed(`v${CONSTELLATION_SOLVER_VERSION}`);
+  for (let i = 0; i < pageIds.length; i++) {
+    const sig = nodeSignatures?.[i];
+    feed(sig ? `${pageIds[i]}:${sectorIds[i]}:${sig}` : `${pageIds[i]}:${sectorIds[i]}`);
+  }
+  feed("|edges|");
+  for (let i = 0; i < dedupEdgeKeys.length; i++) {
+    feed(dedupEdgeKeys[i]!);
+  }
+  feed("|hubs|");
+  for (const id of [...paramHubIds].sort()) {
+    feed(id);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
 }
 
 /** Deterministic faint magnitude-6 field dust pinpricks across the 1680×960 planetarium dome. */
@@ -582,25 +650,35 @@ function solveConstellationForces(
   }
 }
 
+export interface BuildConstellationLayoutOptions {
+  readonly precomputed?: PrecomputedConstellationCoords | null | undefined;
+  readonly bypassPrecomputed?: boolean | undefined;
+}
+
 /**
  * Deterministically solves a multi-body force-directed Semantic Knowledge Galaxy
  * (Coulomb node-node repulsion + Hooke causal edge springs + 6 organic Nebula gravity wells +
  * simulated annealing damping + exact minimum-separation polish) in < 25ms, 100% deterministic.
+ * When a matching build-precomputed coordinate table is supplied, skips the 120-step force solver
+ * and 24-pass overlap polish completely while preserving bit-exact node coordinates.
  */
 export function buildConstellationLayout(
   pages: readonly RegistryEntry[],
   toc: readonly TocPart<RegistryEntry>[],
   edges: readonly WikiGraphEdge[],
   paramHubIds: ReadonlySet<string>,
+  options?: BuildConstellationLayoutOptions,
 ): ConstellationLayout {
-  for (const cached of layoutCache) {
-    if (
-      cached.pages === pages &&
-      cached.toc === toc &&
-      cached.edges === edges &&
-      cached.paramHubIds === paramHubIds
-    ) {
-      return cached.layout;
+  if (!options?.bypassPrecomputed) {
+    for (const cached of layoutCache) {
+      if (
+        cached.pages === pages &&
+        cached.toc === toc &&
+        cached.edges === edges &&
+        cached.paramHubIds === paramHubIds
+      ) {
+        return cached.layout;
+      }
     }
   }
 
@@ -751,124 +829,163 @@ export function buildConstellationLayout(
     wellYArr[i] = clamp(PAD_Y + 34, CONSTELLATION_H - PAD_Y - 34, targetWellY);
   }
 
-  // Deterministic Vogel spiral initialization per nebula (Core/Super-Hubs innermost, satellites fanned out)
   const px = new Float64Array(n);
   const py = new Float64Array(n);
-  const vx = new Float64Array(n);
-  const vy = new Float64Array(n);
-  const fx = new Float64Array(n);
-  const fy = new Float64Array(n);
-
-  for (const spec of CONSTELLATION_SECTORS) {
-    const list = sectorIndices.get(spec.id) ?? [];
-    list.sort((a, b) => {
-      if (isCoreArr[a] !== isCoreArr[b]) return isCoreArr[b]! - isCoreArr[a]!;
-      if (degreeArr[a] !== degreeArr[b]) return degreeArr[b]! - degreeArr[a]!;
-      return (pageOrder.get(pages[a]!.id) ?? 9999) - (pageOrder.get(pages[b]!.id) ?? 9999);
-    });
-    const baseAngle = hashUnit(`nebula:${spec.id}`) * Math.PI * 2;
-    for (let k = 0; k < list.length; k++) {
-      const idx = list[k]!;
-      const p = pages[idx]!;
-      const angle = baseAngle + k * GOLDEN_ANGLE + (hashUnit(`${p.id}:ang`) - 0.5) * 0.28;
-      const tier = tierArr[idx]!;
-      const dist =
-        tier === "super-hub"
-          ? k === 0
-            ? 14
-            : 26 + Math.sqrt(k) * 32
-          : tier === "bridge"
-            ? 42 + Math.sqrt(k) * 31
-            : 74 + Math.sqrt(k) * 28;
-      const sx = wellXArr[idx]! + Math.cos(angle) * dist * 1.12;
-      const sy = wellYArr[idx]! + Math.sin(angle) * dist * 0.76;
-      px[idx] = clamp(PAD_X, CONSTELLATION_W - PAD_X, sx);
-      py[idx] = clamp(PAD_Y, CONSTELLATION_H - PAD_Y, sy);
-    }
-  }
-
-  // Flatten edge arrays for zero-GC inner simulation loop (gentle cross-sector springs prevent central clumping)
   const edgeCount = dedupEdges.length;
-  const edgeU = new Int32Array(edgeCount);
-  const edgeV = new Int32Array(edgeCount);
-  const edgeK = new Float64Array(edgeCount);
-  const edgeRest = new Float64Array(edgeCount);
-  for (let e = 0; e < edgeCount; e++) {
-    const item = dedupEdges[e]!;
-    edgeU[e] = item.u;
-    edgeV[e] = item.v;
-    const isConflictOrAlt = item.kind === "conflicts-with" || item.kind === "alternative-to";
-    if (item.sameSector) {
-      edgeK[e] = isConflictOrAlt ? 0.007 : 0.015;
-      edgeRest[e] = isConflictOrAlt ? 96 : 68;
-    } else {
-      edgeK[e] = isConflictOrAlt ? 0.0009 : 0.0014;
-      edgeRest[e] = isConflictOrAlt ? 290 : 250;
-    }
-  }
 
-  // Multi-body force-directed solver with simulated annealing over 120 steps
-  const wellGravityArr = new Float64Array(n);
-  for (let i = 0; i < n; i++) {
-    const tier = tierArr[i]!;
-    wellGravityArr[i] = tier === "super-hub" ? 0.044 : tier === "bridge" ? 0.036 : 0.032;
-  }
-  solveConstellationForces(
-    n,
-    px,
-    py,
-    vx,
-    vy,
-    fx,
-    fy,
-    radiusArr,
-    sectorCodeArr,
-    isCoreArr,
-    wellXArr,
-    wellYArr,
-    wellGravityArr,
-    edgeCount,
-    edgeU,
-    edgeV,
-    edgeK,
-    edgeRest,
+  const nodeSignatures = pages.map(
+    (p, i) => `${pageOrder.get(p.id) ?? 9999}:${tierArr[i]}:${p.type}:${p.origin ?? ""}`,
+  );
+  const inputHash = computeConstellationInputHash(
+    pages.map((p) => p.id),
+    resolvedSpecs.map((s) => s.id),
+    dedupEdges.map((e) => e.key),
+    paramHubIds,
+    nodeSignatures,
   );
 
-  // Exact deterministic minimum-separation polish (guarantees minDist >= 16px across all N=202 stars)
-  for (let pass = 0; pass < 24; pass++) {
-    let anyOverlap = false;
+  let usedPrecomputed = false;
+  const precomputed = options?.bypassPrecomputed ? null : options?.precomputed;
+  if (
+    precomputed &&
+    precomputed.solverVersion === CONSTELLATION_SOLVER_VERSION &&
+    precomputed.pageIds.length === n &&
+    precomputed.coords.length === n * 2 &&
+    precomputed.edgeCount === edgeCount
+  ) {
+    let idsMatch = true;
     for (let i = 0; i < n; i++) {
-      let xi = px[i]!;
-      let yi = py[i]!;
-      const ri = radiusArr[i]!;
-      const coreI = isCoreArr[i]!;
-      for (let j = i + 1; j < n; j++) {
-        let dx = px[j]! - xi;
-        if (dx > 40 || dx < -40) continue;
-        let dy = py[j]! - yi;
-        if (dy > 40 || dy < -40) continue;
-        let d2 = dx * dx + dy * dy;
-        const minDist = Math.max(MIN_NODE_GAP_FLOOR, ri + radiusArr[j]! + (coreI && isCoreArr[j] ? 18 : 9));
-        if (d2 >= minDist * minDist) continue;
-        anyOverlap = true;
-        if (d2 < 0.0001) {
-          dx = 0.5;
-          dy = 0.5;
-          d2 = 0.5;
-        }
-        const d = Math.sqrt(d2);
-        const push = (minDist - d) * 0.52;
-        const ux = dx / d;
-        const uy = dy / d;
-        xi = clamp(60, CONSTELLATION_W - 60, xi - ux * push);
-        yi = clamp(54, CONSTELLATION_H - 54, yi - uy * push);
-        px[j] = clamp(60, CONSTELLATION_W - 60, px[j]! + ux * push);
-        py[j] = clamp(54, CONSTELLATION_H - 54, py[j]! + uy * push);
+      if (precomputed.pageIds[i] !== pages[i]!.id) {
+        idsMatch = false;
+        break;
       }
-      px[i] = xi;
-      py[i] = yi;
     }
-    if (!anyOverlap) break;
+    if (idsMatch && inputHash === precomputed.inputHash) {
+      for (let i = 0; i < n; i++) {
+        px[i] = precomputed.coords[i * 2]!;
+        py[i] = precomputed.coords[i * 2 + 1]!;
+      }
+      usedPrecomputed = true;
+    }
+  }
+
+  if (!usedPrecomputed) {
+    // Deterministic Vogel spiral initialization per nebula (Core/Super-Hubs innermost, satellites fanned out)
+    const vx = new Float64Array(n);
+    const vy = new Float64Array(n);
+    const fx = new Float64Array(n);
+    const fy = new Float64Array(n);
+
+    for (const spec of CONSTELLATION_SECTORS) {
+      const list = sectorIndices.get(spec.id) ?? [];
+      list.sort((a, b) => {
+        if (isCoreArr[a] !== isCoreArr[b]) return isCoreArr[b]! - isCoreArr[a]!;
+        if (degreeArr[a] !== degreeArr[b]) return degreeArr[b]! - degreeArr[a]!;
+        return (pageOrder.get(pages[a]!.id) ?? 9999) - (pageOrder.get(pages[b]!.id) ?? 9999);
+      });
+      const baseAngle = hashUnit(`nebula:${spec.id}`) * Math.PI * 2;
+      for (let k = 0; k < list.length; k++) {
+        const idx = list[k]!;
+        const p = pages[idx]!;
+        const angle = baseAngle + k * GOLDEN_ANGLE + (hashUnit(`${p.id}:ang`) - 0.5) * 0.28;
+        const tier = tierArr[idx]!;
+        const dist =
+          tier === "super-hub"
+            ? k === 0
+              ? 14
+              : 26 + Math.sqrt(k) * 32
+            : tier === "bridge"
+              ? 42 + Math.sqrt(k) * 31
+              : 74 + Math.sqrt(k) * 28;
+        const sx = wellXArr[idx]! + Math.cos(angle) * dist * 1.12;
+        const sy = wellYArr[idx]! + Math.sin(angle) * dist * 0.76;
+        px[idx] = clamp(PAD_X, CONSTELLATION_W - PAD_X, sx);
+        py[idx] = clamp(PAD_Y, CONSTELLATION_H - PAD_Y, sy);
+      }
+    }
+
+    // Flatten edge arrays for zero-GC inner simulation loop (gentle cross-sector springs prevent central clumping)
+    const edgeU = new Int32Array(edgeCount);
+    const edgeV = new Int32Array(edgeCount);
+    const edgeK = new Float64Array(edgeCount);
+    const edgeRest = new Float64Array(edgeCount);
+    for (let e = 0; e < edgeCount; e++) {
+      const item = dedupEdges[e]!;
+      edgeU[e] = item.u;
+      edgeV[e] = item.v;
+      const isConflictOrAlt = item.kind === "conflicts-with" || item.kind === "alternative-to";
+      if (item.sameSector) {
+        edgeK[e] = isConflictOrAlt ? 0.007 : 0.015;
+        edgeRest[e] = isConflictOrAlt ? 96 : 68;
+      } else {
+        edgeK[e] = isConflictOrAlt ? 0.0009 : 0.0014;
+        edgeRest[e] = isConflictOrAlt ? 290 : 250;
+      }
+    }
+
+    // Multi-body force-directed solver with simulated annealing over 120 steps
+    const wellGravityArr = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const tier = tierArr[i]!;
+      wellGravityArr[i] = tier === "super-hub" ? 0.044 : tier === "bridge" ? 0.036 : 0.032;
+    }
+    solveConstellationForces(
+      n,
+      px,
+      py,
+      vx,
+      vy,
+      fx,
+      fy,
+      radiusArr,
+      sectorCodeArr,
+      isCoreArr,
+      wellXArr,
+      wellYArr,
+      wellGravityArr,
+      edgeCount,
+      edgeU,
+      edgeV,
+      edgeK,
+      edgeRest,
+    );
+
+    // Exact deterministic minimum-separation polish (guarantees minDist >= 16px across all N=202 stars)
+    for (let pass = 0; pass < 24; pass++) {
+      let anyOverlap = false;
+      for (let i = 0; i < n; i++) {
+        let xi = px[i]!;
+        let yi = py[i]!;
+        const ri = radiusArr[i]!;
+        const coreI = isCoreArr[i]!;
+        for (let j = i + 1; j < n; j++) {
+          let dx = px[j]! - xi;
+          if (dx > 40 || dx < -40) continue;
+          let dy = py[j]! - yi;
+          if (dy > 40 || dy < -40) continue;
+          let d2 = dx * dx + dy * dy;
+          const minDist = Math.max(MIN_NODE_GAP_FLOOR, ri + radiusArr[j]! + (coreI && isCoreArr[j] ? 18 : 9));
+          if (d2 >= minDist * minDist) continue;
+          anyOverlap = true;
+          if (d2 < 0.0001) {
+            dx = 0.5;
+            dy = 0.5;
+            d2 = 0.5;
+          }
+          const d = Math.sqrt(d2);
+          const push = (minDist - d) * 0.52;
+          const ux = dx / d;
+          const uy = dy / d;
+          xi = clamp(60, CONSTELLATION_W - 60, xi - ux * push);
+          yi = clamp(54, CONSTELLATION_H - 54, yi - uy * push);
+          px[j] = clamp(60, CONSTELLATION_W - 60, px[j]! + ux * push);
+          py[j] = clamp(54, CONSTELLATION_H - 54, py[j]! + uy * push);
+        }
+        px[i] = xi;
+        py[i] = yi;
+      }
+      if (!anyOverlap) break;
+    }
   }
 
   // Build final immutable nodes
@@ -1106,12 +1223,21 @@ export function buildConstellationLayout(
     skeletonEdgeIndices,
     coreTrajectoryPath,
     sectors,
+    usedPrecomputed,
+    inputHash,
   };
 
-  layoutCache.unshift({ pages, toc, edges, paramHubIds, layout });
-  if (layoutCache.length > MAX_LAYOUT_CACHE) layoutCache.pop();
+  if (!options?.bypassPrecomputed) {
+    layoutCache.unshift({ pages, toc, edges, paramHubIds, layout });
+    if (layoutCache.length > MAX_LAYOUT_CACHE) layoutCache.pop();
+  }
 
   return layout;
+}
+
+/** Test-only helper to clear the memoized constellation layout cache. */
+export function clearConstellationLayoutCacheForTest(): void {
+  layoutCache.length = 0;
 }
 
 export function classifyConstellationSpotlight(
@@ -1263,7 +1389,7 @@ export function solveVisibleConstellationLabels(params: {
   }> = [];
 
   let activeDisc: { x0: number; y0: number; x1: number; y1: number } | null = null;
-  const activeSpineIdx = activeId ? PRIMARY_READING_STOP_IDS.indexOf(activeId) : -1;
+  const activeSpineIdx = activeId !== undefined ? (PRIMARY_READING_STOP_INDEX.get(activeId) ?? -1) : -1;
 
   for (const node of nodes) {
     if (!visibleNodeIds.has(node.id)) continue;
@@ -1294,10 +1420,9 @@ export function solveVisibleConstellationLabels(params: {
         isHero: true,
       });
     } else if (isNeighbor) {
+      const nodeSpineIdx = node.isCore ? (PRIMARY_READING_STOP_INDEX.get(node.id) ?? -1) : -1;
       const spineStepDist =
-        activeSpineIdx >= 0 && node.isCore
-          ? Math.abs(PRIMARY_READING_STOP_IDS.indexOf(node.id) - activeSpineIdx)
-          : 999;
+        activeSpineIdx >= 0 && nodeSpineIdx >= 0 ? Math.abs(nodeSpineIdx - activeSpineIdx) : 999;
       const adjacentSpineBoost = spineStepDist < 8 ? 32 - spineStepDist * 4 : 0;
       candidates.push({
         node,

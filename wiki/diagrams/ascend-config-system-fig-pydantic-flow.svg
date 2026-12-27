@@ -56,7 +56,7 @@
   <rect x="328" y="134" width="42" height="17" rx="4" fill="#4c65b6"/>
   <text x="349" y="146.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">CLI</text>
   <text x="40" y="148" font-size="13" font-weight="700" fill="#3a4f93">1. 上游通用命令行参数</text>
-  <text x="40" y="172" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">VllmConfig (--tp / --quantization)</text>
+  <text x="40" y="172" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">VllmConfig (-tp / --quantization)</text>
   <text x="40" y="196" font-size="12" fill="#4d5652">pre_register_and_update 注入 ascend 候选</text>
   <text x="40" y="218" font-size="12" fill="#4d5652">拼错参数名由上游解析器启动即拒收</text>
   <text x="40" y="244" font-size="12" fill="#66716d">解析结果写入各子配置并传给 NPUPlatform</text>
@@ -78,7 +78,7 @@
   <text x="792" y="148" font-size="13" font-weight="700" fill="#936300">3. 环境变量（envs.py 与表外直读）</text>
   <text x="792" y="172" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">envs.__getattr__ → os.getenv</text>
   <text x="792" y="196" font-size="12" fill="#4d5652">v0.30.0 登记 14 条（3 条 VLLM_ASCEND_*）</text>
-  <text x="792" y="218" font-size="12" fill="#4d5652">表外直读 DYNAMIC_EPLB 与 CANN 底层变量</text>
+  <text x="792" y="218" font-size="12" fill="#4d5652">表外直读 EXPERT_MAP_RECORD 与 CANN 变量</text>
   <text x="792" y="244" font-size="12" fill="#8f3229">拼错通常无统一报错，仅按消费者懒读生效</text>
 
   <!-- ==================== BRIDGE BAND 1 (y=278..360, height=82, exact orthogonal routing) ==================== -->

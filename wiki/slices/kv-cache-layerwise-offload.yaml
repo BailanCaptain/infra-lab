@@ -19,7 +19,7 @@ matrix:
     cells:
       releases/v0.30.0: "支持 TP/PP（要求每 PP 阶段覆盖全部缓存组）与混合递推状态，拒绝 `PCP > 1` / `DCP > 1` 与 P/D 不等 TP [C2]"
       releases/v0.32.0rc: "延续 TP/PP 与混合组支持，仍拒绝 `PCP > 1` / `DCP > 1`"
-      releases/v0.34.0: "放开互斥的 `PCP > 1` 或 `DCP > 1`（禁止 PCP+DCP 同开），新增 `validate_dcp_groups` 拒绝 SWA（滑动窗口注意力）与非 align Mamba [C5]"
+      releases/v0.34.0: "放开互斥的 `PCP > 1` 或 `DCP > 1`（禁止 PCP+DCP 同开），新增 `validate_dcp_groups` 拒绝 SWA（滑动窗口注意力）与 `mamba_cache_mode == \"align\"` 的 Mamba 混合模型 [C5]"
       main: "同 `v0.34.0`，延续互斥 PCP/DCP 与 `validate_dcp_groups` 校验 [C7]"
   - aspect: 共享槽预取深度与异常等待机制
     cells:
@@ -30,16 +30,16 @@ matrix:
 notes: |
   ### 升级关注点
   - 从 `v0.30.0` 升级到 `v0.32.0rc+` 后，源码排查共享槽与逐层 worker 需转向 `vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/` 子包。
-  - 需要对 Mooncake 逐层池叠加 `PCP > 1` 或 `DCP > 1` 时，需升级至 `v0.34.0` 或 `main`，并确保不与 `SWA` 或非 `align` 模式 Mamba 同时启用。
+  - 需要对 Mooncake 逐层池叠加 `PCP > 1` 或 `DCP > 1` 时，需升级至 `v0.34.0` 或 `main`，并确保不与 `SWA` 或 `mamba_cache_mode == "align"` 的 Mamba 模型同时启用。
   - 双机 `GLM-5.3-Flash` 12 层稀疏 MLA（`69.7 MiB/层`、`836.7 MiB/卡`）与 34 层 KDA 的异构节拍推演见 [GLM PD 与分级卸载分册](glm-5-3-flash-pd-and-offload.md#本机分级卸载cpu-同步栅栏逐层节奏与稀疏卸载门槛)。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise_cache_layout.py#L120-L240"
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L150-L220"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L80-L185"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L205-L295"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L45-L140"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L205-L295"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L45-L140"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L205-L295"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L45-L140"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/layerwise_cache_layout.py#L205-L295"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_layerwise.py#L45-L140"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -163,7 +163,7 @@ file: engine-processes
 用户的 HTTP（超文本传输协议）请求从 API server 进来，结果也从它回去。图里的箭头是一组卡每一步都在走的几路消息：
 
 - **请求消息，每条请求发一次。** API server 把文字切成 token 编号，连同采样参数打包，发给 EngineCore。这条请求之后每一步怎么算，都不再由 API server 决定。
-- **清单，每一步发一次。** EngineCore 里的 scheduler（调度器）定下这一步算哪些请求、各算几个 token、新产生的 K/V 写进 [KV cache](kv-cache.md)（历史键值缓存）的哪些块号。executor 把这份清单（`SchedulerOutput`）交给所有 Worker，再收回结果，详见[后文](#executor-决定-worker-是不是独立进程)。每个 Worker 收到同一份清单，各算自己那张卡上的一份；`EngineCore` 仅检查 `execute_model` 返回是否为 `None`——返回 `None`（标准生成路径将中间隐状态暂存在执行器中）时紧接着调用 `sample_tokens`，直接返回非空输出（例如池化模型结果或融合采样路径）则跳过第二次调用（细节见[一步之内](request-call-chain.md#一步之内enginecore-给-worker-发两次调用)）。
+- **清单，每一步发一次。** EngineCore 里的 scheduler（调度器）定下这一步算哪些请求、各算几个 token、新产生的 K/V 写进 [KV cache](kv-cache.md)（历史键值缓存）的哪些块号。executor 把这份清单（`SchedulerOutput`）交给所有 Worker，再收回结果，详见[后文](#executor-决定-worker-是不是独立进程)。每个 Worker 收到同一份清单，各算自己那张卡上的一份。常规生成步下，Worker 内的模型运行器（`NPUModelRunner`）在 `execute_model` 中算完待预测末行 `logits`，与 `hidden_states`、调度计划等 12 项一起暂存进本地 `ExecuteModelState` 后返回 `None`；同步 `step()` 检查返回为 `None` 后紧接着调用 `sample_tokens`，默认异步 `step_with_batch_queue()` 的普通步则直接异步提交 `sample_tokens`（仅结构化输出存在跨步依赖时延后采样）；若 `execute_model` 直接返回非空输出（例如池化模型结果或融合采样路径）则跳过第二次调用（细节见[一步之内](request-call-chain.md#一步之内enginecore-给-worker-发两次调用)）。
 - **本步结果，默认只由一个 Worker 回传。** 同一组卡最后得到的结果相同。常规单组部署未配 KV connector（跨实例键值传输连接器）且未开流水线并行（PP）与预填充上下文并行（PCP=1）时，executor 只读本组 TP 编号为 0 的那个 Worker 的回信，不重复收多份。回程通道见[进程之间的四条通道](request-call-chain.md#进程之间的四条通道)。
 - **本步产出：逐请求按需附带，全空时才建兜底包捎带统计。** EngineCore 更新完状态记录后，对每条请求检查 `should_emit_output`（仅当产生新 token、池化输出非空或已停止时才附带请求输出，分块预填充中间步不包含请求输出）。启用统计且统计结果非空时，调度器优先把 `scheduler_stats` 挂到已有首个客户端包上，仅当整个输出字典为空时才新建 `engine_core_outputs[0]` 投递回前端。
 - **卡间通信（虚线）。** Worker 在计算中途互相交换张量（例如把各卡的部分和相加），见[集合通信](collective-communication.md)与 [HCCL（昇腾集合通信库）](cann-hccl.md)。这条路只连着 Worker 绑定的 NPU 卡，不经过 EngineCore。
@@ -291,7 +291,7 @@ file: engine-processes-startup
 
 ## 跨节点专家并行需要多少进程
 
-当 MoE 模型跨多组数据并行与专家并行部署时，单机或跨机的核心角色进程总数遵循同一条公式（设前端数为 $N_{\text{api}}$，开启内部负载均衡且 `DP > 1` 时另配 1 个协调器）：
+当 MoE 模型跨多组数据并行与专家并行部署时，单机或跨机的核心角色进程总数遵循同一条公式（设前端数为 $N_{\text{api}}$，按常规 $\text{PP} = \text{PCP} = 1$、开启内部负载均衡且 `DP > 1` 时另配 1 个协调器；若开启 PP 或 PCP，Worker 项按 $\text{DP} \times \text{PP} \times \text{TP} \times \text{PCP}$ 展开）：
 
 $$N_{\text{role}} = N_{\text{api}} + 1_{\text{coord}} + \text{DP} + (\text{DP} \times \text{TP})$$
 

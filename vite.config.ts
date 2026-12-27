@@ -90,12 +90,49 @@ function minifyEmittedSimJsonPlugin(): Plugin {
   };
 }
 
+/**
+ * 构建期向 `dist/index.html` 注入 Inter Latin Variable WOFF2 `<link rel="preload">` 提示，
+ * 使用 Rollup 实际发射的带哈希文件名，消除首屏拉丁排版与等宽数字的 1 次 CSS→Font RTT。
+ */
+function preloadInterLatinFontPlugin(): Plugin {
+  return {
+    name: "preload-inter-latin-font",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, ctx) {
+        const bundle = ctx.bundle;
+        if (!bundle) return [];
+        const interAsset = Object.values(bundle).find(
+          (item) =>
+            item.type === "asset" && /(?:^|\/)inter-latin-wght-normal[^/]*\.woff2$/.test(item.fileName),
+        );
+        if (!interAsset) return [];
+        return [
+          {
+            tag: "link",
+            attrs: {
+              rel: "preload",
+              as: "font",
+              type: "font/woff2",
+              crossorigin: "",
+              href: `./${interAsset.fileName}`,
+            },
+            injectTo: "head",
+          },
+        ];
+      },
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
   plugins: [
     stripLegacyFontFallbacksPlugin(),
     stripBundledThreeDracoPlugin(),
     minifyEmittedSimJsonPlugin(),
+    preloadInterLatinFontPlugin(),
     wikiReaderPlugin(),
     react({ include: /\.(js|jsx|ts|tsx)$/ }),
     tailwindcss(),
@@ -173,8 +210,18 @@ export default defineConfig({
               priority: 30,
             },
             {
-              name: "sim-shared",
-              test: /[\\/]src[\\/]sim[\\/]shared[\\/](?:diagnosticSanitizer|yamlRedactor)\.ts/,
+              name: "sim-trait-contract",
+              test: /[\\/]src[\\/]sim[\\/]shared[\\/]doctorTraitContract\.ts$/,
+              priority: 32,
+            },
+            {
+              name: "sim-redactor-fast",
+              test: /[\\/]src[\\/]sim[\\/]shared[\\/](?:redactorCore|fastCredentialRedactor)\.ts$/,
+              priority: 32,
+            },
+            {
+              name: "sim-yaml-ast",
+              test: /[\\/]src[\\/]sim[\\/]shared[\\/](?:yamlAstRedactor|yamlRedactor|diagnosticSanitizer)\.ts$|node_modules[\\/]yaml[\\/]/,
               priority: 30,
             },
             {
@@ -191,6 +238,16 @@ export default defineConfig({
               name: "wiki-snapshot",
               test: /virtual:wiki-reader-snapshot/,
               priority: 28,
+            },
+            {
+              name: "city-meta",
+              test: /[\\/]src[\\/]app[\\/]intro[\\/]city\.json$/,
+              priority: 30,
+            },
+            {
+              name: "home-directory-meta",
+              test: /virtual:wiki-home-directory-meta/,
+              priority: 30,
             },
             {
               name: "sim-rules",

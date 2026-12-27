@@ -103,6 +103,10 @@ export function computeRooflineMatmulState(
   };
 }
 
+const CROSSOVER_M = 228;
+const CROSSOVER_BF16 = computeRooflineMatmulState(CROSSOVER_M, "BF16");
+const CROSSOVER_W8A8 = computeRooflineMatmulState(CROSSOVER_M, "W8A8");
+
 function nearestStopIndex(mRows: number): number {
   let bestIdx = 0;
   let bestDist = Math.abs(ROOFLINE_M_STOPS[0] - mRows);
@@ -310,7 +314,7 @@ export function RooflineMatmulInteractive({
       applyM(clamped);
     }
   };
-  const isSinglePreset = mode === "sandbox" && state.mRows === 1 && state.precision === "BF16";
+  const isSinglePreset = mode === "sandbox" && state.mRows === 1;
   const isWatershedPreset = mode === "sandbox" && state.mRows === ridgeM;
   const isPrefillPreset = mode === "sandbox" && state.mRows === 512;
 
@@ -377,10 +381,7 @@ export function RooflineMatmulInteractive({
               data-testid="roofline-preset-decode"
               aria-pressed={isSinglePreset}
               style={eduBtnStyle(isSinglePreset, "dark")}
-              onClick={() => {
-                applyPrecision("BF16");
-                applyM(1);
-              }}
+              onClick={() => applyM(1)}
             >
               单请求 M=1
             </button>
@@ -412,33 +413,41 @@ export function RooflineMatmulInteractive({
       takeaway={
         state.isComputeBound ? (
           <>
-            <strong>吃满算力屋顶</strong>：搬 1 次 <strong>{`${state.weightMiB} MiB`}</strong> 权重一口气算完{" "}
-            <strong>{`${state.mRows} 行`}</strong>词元，强度达{" "}
+            <strong>进入算力平顶区</strong>：搬 1 次 <strong>{`${state.weightMiB} MiB`}</strong>{" "}
+            权重一口气算完 <strong>{`${state.mRows} 行`}</strong>词元，强度达{" "}
             <strong>{`${state.intensity} ${state.unitLabel}`}</strong>
-            ，越过脊点 <strong>{state.ridgePoint}</strong> 稳登平顶！
+            ，越过脊点 <strong>{state.ridgePoint}</strong> 达到理论 Roofline
+            平顶上限（实测还受核间等待与未融合量化影响）！
           </>
         ) : (
           <>
             <strong>受困显存带宽斜坡</strong>：<span className="mono">{`M=${state.mRows}`}</span> 时权重占流量{" "}
             <strong>{`${state.weightSharePct}%`}</strong>，强度仅{" "}
             <strong>{`${state.intensity} ${state.unitLabel}`}</strong>
-            ，只发挥出屋顶算力的 <strong>{`${state.ceilingUtilizationPct}%`}</strong>！
+            ，仅触及理论屋顶的 <strong>{`${state.ceilingUtilizationPct}%`}</strong>！
           </>
         )
       }
       kpi={`I = ${state.intensity} ${state.unitLabel} · 理想吞吐上限 ${state.achievedTops} ${state.rateUnit}`}
-      detailsSummary="查看工程与源码细节（Qwen3-8B q_proj 精确算式 / 950DT 脊点左移 / GQA 与 MoE 稀释边界）"
+      detailsSummary="查看工程与源码细节（Qwen3-8B q_proj 精确算式 / M=228 脊点交错 / 950DT BF16 脊点左移）"
       detailsContent={
         <>
           按 <code>Qwen3-8B</code> 线性投影 <code>[M, 4096] × [4096, 4096]</code> 核算：乘加量{" "}
           <code>2MNK = {state.flopsText}</code>，理想 HBM 总流量 <code>{state.totalMiB.toFixed(2)} MiB</code>
           （权重 <code>{state.weightMiB.toFixed(2)} MiB</code> + 激活读写{" "}
           <code>{state.actMiB.toFixed(2)} MiB</code>）。教学标尺采用 <code>β_HBM = 1.6 TB/s</code>、BF16{" "}
-          <code>320 TFLOP/s</code>（脊点 <code>200 FLOP/B</code>；W8A8 低比特指令屋顶翻倍至{" "}
-          <code>640 TOP/s</code>）。注意：原生分块 FP8 在 Atlas A2/A3 上会反量化回 BF16 无省带宽收益（仅昇腾
-          950 转 1B MXFP8，且 <code>950DT</code> 凭 <code>4.0 TB/s</code> 将脊点左移至{" "}
-          <code>121.5 FLOP/B</code>）；长上下文非共享 GQA KV 强度恒锁 <code>≈ 4 FLOP/B</code>，稀疏 MoE
-          单专家有效行数还会被路由分流稀释，线上可开启 <code>--enable-mfu-metrics</code> 对账。
+          <code>320 TFLOP/s</code>（脊点 <code>200 FLOP/B</code>，<code>M=222</code>）；W8A8 同时把屋顶翻倍至{" "}
+          <code>640 TOP/s</code>（脊点 <code>400 OP/B</code>）并把权重压半，使算术强度近似翻倍，临界行数仅因 2
+          字节 BF16 输出写回微移至 <code>M=235</code>——例如在 <code>{`M=${CROSSOVER_M}`}</code> 处，BF16
+          已越脊点（
+          <code>{`${CROSSOVER_BF16.intensity} ${CROSSOVER_BF16.unitLabel}`}</code>），W8A8 仍在斜坡（
+          <code>{`${CROSSOVER_W8A8.intensity} ${CROSSOVER_W8A8.unitLabel} < ${CROSSOVER_W8A8.ridgePoint}`}</code>
+          ）但理想吞吐上限已跃升至 <code>{`${CROSSOVER_W8A8.achievedTops} ${CROSSOVER_W8A8.rateUnit}`}</code>
+          。注意：原生分块 FP8 在 Atlas A2/A3 上（
+          <code>v0.30.0</code>）会反量化回 BF16 无省带宽收益（仅昇腾 950 重定量为 1B MXFP8；<code>950DT</code>{" "}
+          凭 <code>4.0 TB/s</code> 将仅 Cube BF16 脊点左移至 <code>486 ÷ 4.0 = 121.5 FLOP/B</code>
+          ，不可直接拿该数值套算 MXFP8 屋顶）；长上下文非共享 GQA KV 强度恒锁 <code>≈ 4 FLOP/B</code>，稀疏
+          MoE 单专家有效行数还会被路由分流稀释，线上可开启 <code>--enable-mfu-metrics</code> 对账。
         </>
       }
     >
@@ -485,6 +494,11 @@ export function RooflineMatmulInteractive({
               </div>
               <div
                 className="wiki-edu-op is-full"
+                title={
+                  state.actMiB / state.totalMiB < 0.03
+                    ? "示意保底宽：按真实占比绘制将不足 1 像素，精确值见下方说明"
+                    : undefined
+                }
                 style={{
                   flex: Math.max(0.03, state.actMiB / state.totalMiB),
                   display: "flex",
@@ -503,7 +517,11 @@ export function RooflineMatmulInteractive({
             </div>
             {state.actMiB / state.totalMiB < 0.14 && (
               <div className="wiki-edu-lane-label" style={{ marginTop: 2 }}>
-                <span>激活读写仅占极窄比例（几乎全在搬权重）</span>
+                <span>
+                  {state.actMiB / state.totalMiB < 0.03
+                    ? "激活占比极微（绿条示意保底宽，几乎全在搬权重）"
+                    : "激活读写仅占极窄比例（几乎全在搬权重）"}
+                </span>
                 <span className="mono">{`激活 ${state.actMiB.toFixed(2)} MiB (${(100 - state.weightSharePct).toFixed(2)}%)`}</span>
               </div>
             )}

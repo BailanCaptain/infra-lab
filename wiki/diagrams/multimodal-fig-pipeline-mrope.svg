@@ -43,9 +43,9 @@
   <rect x="92" y="142" width="24" height="18" rx="2" fill="#ffffff" stroke="#c78300" stroke-width="1" />
   <rect x="120" y="142" width="24" height="18" rx="2" fill="#ffffff" stroke="#c78300" stroke-width="1" />
 
-  <text x="92" y="190" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" fill="#17211f">448×448 → 16×16</text>
-  <text x="92" y="210" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" fill="#4d5652">256 tok · [256,4096]</text>
-  <text x="92" y="230" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" fill="#936300">BF16 仅占 2 MiB</text>
+  <text x="92" y="190" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#17211f">Qwen2.5-VL p=14: 256 tok</text>
+  <text x="92" y="210" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#4d5652">Qwen3-VL p=16: 196 tok</text>
+  <text x="92" y="230" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" fill="#936300">2 MiB vs 1.53 MiB</text>
 
   <!-- Arrow Patch -> Overwrite -->
   <line x1="164" y1="118" x2="196" y2="118" stroke="#c78300" stroke-width="2" marker-end="url(#arr-a)" />
@@ -161,7 +161,7 @@
   <text x="245" y="393" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#7a3a6a">54–64 次小包 All-Reduce</text>
 
   <text x="34" y="468" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#8f3229">ViT 仅数百 MB 省不下显存，却被密集同步卡死</text>
-  <text x="34" y="490" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">且头数不能被 TP 整除时（如 16 头配 TP6）自动回退 data</text>
+  <text x="34" y="490" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">仅传 num_heads 时自动回退（Qwen-VL 须手动设 data）</text>
 
   <!-- Right Half: data mode (0 internal syncs + 1 exit All-Gather) -->
   <rect x="460" y="294" width="420" height="208" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5" />
@@ -195,6 +195,6 @@
   <text x="817" y="392" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13.5" font-weight="700" fill="#7a3a6a">All-Gather</text>
   <text x="817" y="416" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">拼齐去补齐</text>
 
-  <text x="474" y="468" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#065f56">run_dp_sharded_vision_model：内部 0 同步，显著压低 TTFT</text>
+  <text x="474" y="468" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#065f56">run_dp_sharded[_mrope]_vision_model：0 内部同步，压低 TTFT</text>
   <text x="474" y="490" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">代价仅每卡多存 1 份完整 ViT 权重（数百 MB ~ 1 GiB）</text>
 </svg>

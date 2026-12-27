@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 494" width="900" height="494" role="img" aria-label="vllm-ascend v0.30.0 与 v0.34.0/main 同一残差归一化函数的分支与回退对照" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-<title>跨提交行为对照：v0.30.0（c09d3e20）对比 v0.34.0 / main（7f89bbb5 / 9228f19e）的残差归一化回退分支</title>
+<title>跨提交行为对照：v0.30.0（c09d3e20）对比 v0.34.0 / main（4fdaeb39 / d9945916）的残差归一化回退分支</title>
 <desc>给两个版本的 AscendRMSNorm.forward_oot 喂入相同输入 x=[1,2] 与残差 [1,-1]，对比 v0.30.0 未检查开关直调自编译算子与 v0.34.0/main 恢复门控回退的行为差异。</desc>
 <defs>
   <marker id="rd-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
@@ -43,12 +43,12 @@
 
 <rect x="30" y="348" width="392" height="56" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 3"/>
 <text x="226" y="370" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">✗ 风险：关闭自定义库时缺少内置算子回退路径</text>
-<text x="226" y="392" text-anchor="middle" font-size="12" fill="#4d5652">在 950（v0.30.0 未开）或批不变模式下会直接报属性错误</text>
+<text x="226" y="392" text-anchor="middle" font-size="12" fill="#4d5652">未启自定义库时报错，批不变模式下会静默绕过门控</text>
 
 <rect x="462" y="122" width="424" height="296" rx="10" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
 <circle cx="484" cy="146" r="11" fill="#087f73"/>
 <text x="484" y="150.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">B</text>
-<text x="502" y="151" font-size="15" font-weight="700" fill="#17211f">v0.34.0 与 main（7f89bbb5 / 9228f19e）</text>
+<text x="502" y="151" font-size="15" font-weight="700" fill="#17211f">v0.34.0 与 main（4fdaeb39 / d9945916）</text>
 <text x="502" y="171" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">ops/layernorm.py 第 88–106 行 · 补齐双路回退</text>
 <line x1="476" y1="182" x2="872" y2="182" stroke="#d8d8cf" stroke-width="1.2"/>
 

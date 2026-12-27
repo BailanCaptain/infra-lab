@@ -39,7 +39,7 @@
   <text x="118" y="132" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">媒体磁盘下载缓存</text>
   <line x1="34" y1="144" x2="202" y2="144" stroke="#d8d8cf" stroke-width="1" />
   <text x="118" y="166" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#17211f">存：网址原始字节</text>
-  <text x="118" y="188" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">5120 MB · 24 小时滑动</text>
+  <text x="118" y="188" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">5120 MiB · 24 小时滑动</text>
   <text x="118" y="210" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#66716d">按完整地址建键（非标识）</text>
 
   <line x1="216" y1="160" x2="236" y2="160" stroke="#66716d" stroke-width="1.8" marker-end="url(#arr-m)" />
@@ -47,11 +47,11 @@
   <!-- Tier 2: CPU mm_processor_cache -->
   <rect x="240" y="86" width="198" height="148" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.6" />
   <text x="339" y="110" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14.5" font-weight="700" fill="#936300">L2 · 主机预处理缓存</text>
-  <text x="339" y="132" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">多模态预处理（默认 4 GB）</text>
+  <text x="339" y="132" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">多模态预处理（默认 4 GiB）</text>
   <line x1="254" y1="144" x2="424" y2="144" stroke="#d8d8cf" stroke-width="1" />
   <text x="339" y="166" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#17211f">存：像素张量 + 占位</text>
   <text x="339" y="188" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#936300">最近最少使用 / 共享内存</text>
-  <text x="339" y="210" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">单接口单并行 / 跨进程复用</text>
+  <text x="339" y="210" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#4d5652">单 API+(DP=1/外LB) 跨进程</text>
 
   <line x1="438" y1="160" x2="458" y2="160" stroke="#c78300" stroke-width="1.8" marker-end="url(#arr-a)" />
 

@@ -24,28 +24,28 @@ relations:
     note: v0.32.0rc 起将原本挂在 envs.py 的环境变量正式迁入 additional_config 统一受管字段
 verified:
   - releases/v0.30.0
-updated: '2026-12-02'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 三类审计日志事件与版本迁移
   开了的代价: 代价与互斥边界
 sources:
   - >-
-    vllm-ascend@9228f19e678b3a1a8e6a399641f87fd638901419:vllm_ascend/ascend_config.py#L682
+    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L696
   - >-
-    vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L52-L68
+    vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L52-L68
   - >-
-    vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88
+    vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/layerwise/kv_transfer.py#L34-L88
   - 'vllm-ascend@c09d3e20:vllm_ascend/envs.py#L83-L86'
   - >-
     vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L43-L59
   - >-
     vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/kv_transfer.py#L47-L102
   - >-
-    vllm-ascend@9228f19e:docs/source/user_guide/configuration/additional_config.md#L61
+    vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L61
 rawSources:
   - >-
-    raw/sha256-a32318f528e820e35d2696b603125b541a63a9489e72352ceb5367f8b56b2f06.md
+    raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
 ---
 ## 用途与配置入口
 
@@ -86,7 +86,7 @@ vllm serve /models/Qwen3-30B-A3B \
 
 ## 对照源码
 
-- **配置定义与三处审计埋点**：`main` 字段定义见 `ascend_config.py#L682` [C1]，Mooncake 整键埋点见 `mooncake_backend.py#L52-L68` [C2]，分层区间与提交埋点见 `layerwise/kv_transfer.py#L34-L88` [C3]；`v0.30.0` 旧环境变量入口与埋点见 `envs.py#L83-L86`、`mooncake_backend.py#L43-L59` 与 `ascend_store/kv_transfer.py#L47-L102` [C4][C5][C6]。
+- **配置定义与三处审计埋点**：`main` 字段定义见 `ascend_config.py#L696` [C1]，Mooncake 整键埋点见 `mooncake_backend.py#L52-L68` [C2]，分层区间与提交埋点见 `layerwise/kv_transfer.py#L34-L88` [C3]；`v0.30.0` 旧环境变量入口与埋点见 `envs.py#L83-L86`、`mooncake_backend.py#L43-L59` 与 `ascend_store/kv_transfer.py#L47-L102` [C4][C5][C6]。
 - **官方文档与开销边界**：`additional_config.md#L61` 说明该键用于替代旧 `VLLM_ASCEND_KVPOOL_RANGE_DEBUG` 环境变量，并建议正常运行时保持禁用以避开逐层日志开销 [S7]；实际打点按当次传输批次与层事件触发，并经 `logger.info` 交由当前日志 handler 输出 [D]。
 - **待核**：尚无实机测量 Layerwise 高并发传输下打开本开关对 P99 首字时延（TTFT）的具体退化幅度 [!]。
 
@@ -100,8 +100,8 @@ vllm serve /models/Qwen3-30B-A3B \
 | 所属类 | `AscendConfig` |
 | 类型 | `bool` |
 | 默认表达式 | `False` |
-| 定义 | `vllm_ascend/ascend_config.py:682` [C1] |
-| 版本 | main · 9228f19e678b3a1a8e6a399641f87fd638901419 |
+| 定义 | `vllm_ascend/ascend_config.py:696` [C1] |
+| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
 
 字段注释：
 
@@ -117,5 +117,5 @@ vllm serve /models/Qwen3-30B-A3B \
 | --- | --- | --- |
 | releases/v0.30.0 | 无 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

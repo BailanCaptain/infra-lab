@@ -584,19 +584,20 @@ export const domain1Rules: readonly CouplingRule[] = [
     id: "d1-megamoe-shared-expert-fusion-constraints",
     domain: "parallelism-moe",
     title:
-      "MegaMoE 共享专家融合（enable_fused_mc2=3）仅限 Atlas A5 非 Latent-MoE 且 TP>1 需复制共享权重（main）",
+      "MegaMoE 共享专家融合（enable_fused_mc2=3）仅限 Atlas A5 (MXFP) / A3 (INT8) 非 Latent-MoE 且 TP>1 需复制共享权重（v0.34.0+/main）",
     judgment: "error",
     evidenceLevel: "C",
     versions: ["v0.34.0", "main"],
     sources: [
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L708`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L774-L785`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1100-L1128`,
-      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ops/fused_moe/shared_experts.py#L186-L263`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L733`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L939-L1090`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ascend_config.py#L1146-L1176`,
+      `vllm-ascend@${VERIFIED_COMMITS.vllmAscendMain}:vllm_ascend/ops/fused_moe/shared_experts.py#L223-L250`,
     ],
     description:
-      "enable_fused_mc2=3 先将 megamoe_shared_expert_fusion 置为 True（enable_fused_mc2=2 则将其覆写回 False），在非 Atlas A5 或含 routed_expert_hidden_size 的 Latent-MoE 上（即使缺少 cann_ops_transformer）仍直接抛 NotImplementedError；在 A5 且 TP>1 未开 enable_shared_expert_dp 时回退独立共享专家前向。",
-    rationale: "CANN MegaMoE 共享专家并入契约绑定 A5 MXFP 算子与同残差宽度，且算子内部不做跨 TP 规约。",
+      "enable_fused_mc2=3 先将 megamoe_shared_expert_fusion 置为 True（enable_fused_mc2=2 则将其覆写回 False），在不支持 CANN_MEGAMOE_SHARED_EXPERT_FUSION 的硬件（Atlas A2 / 310P）或含 routed_expert_hidden_size 的 Latent-MoE 上（即使缺少 cann_ops_transformer）仍直接抛 NotImplementedError；在 A5 (MXFP) / A3 (INT8) 且 TP>1 未开 enable_shared_expert_dp 时回退独立共享专家前向。",
+    rationale:
+      "CANN MegaMoE 共享专家并入契约绑定 A5 MXFP / A3 INT8 算子与同残差宽度，且算子内部不做跨 TP 规约。",
     evaluate(input, version = DEFAULT_RULE_VERSION): RuleMatch | null {
       if (!isVersionSupported(this, version)) return null;
       if (input.enableFusedMc2 === 2 && input.megamoeSharedExpertFusion === true) {
@@ -612,7 +613,7 @@ export const domain1Rules: readonly CouplingRule[] = [
             "enable_fused_mc2=2 会在 _validate_user_input_ranges 中按 enable_fused_mc2 == 3 将手写的 megamoe_shared_expert_fusion=true 静默覆写回 False。",
           effectiveMutation: { megamoeSharedExpertFusion: false },
           remediation:
-            "移除手写的 megamoe_shared_expert_fusion；若需共享专家融合（仅限 Atlas A5），请改用 enable_fused_mc2=3。",
+            "移除手写的 megamoe_shared_expert_fusion；若需共享专家融合（限 Atlas A5 MXFP / Atlas A3 INT8），请改用 enable_fused_mc2=3。",
         };
       }
 
@@ -621,7 +622,11 @@ export const domain1Rules: readonly CouplingRule[] = [
         (input.megamoeSharedExpertFusion === true && input.enableFusedMc2 !== 2);
       if (!effectiveSef) return null;
 
-      if (input.hardwareFamily !== undefined && input.hardwareFamily !== "A5") {
+      if (
+        input.hardwareFamily !== undefined &&
+        input.hardwareFamily !== "A5" &&
+        input.hardwareFamily !== "A3"
+      ) {
         return {
           ruleId: this.id,
           domain: this.domain,
@@ -630,9 +635,9 @@ export const domain1Rules: readonly CouplingRule[] = [
           judgment: "error",
           evidenceLevel: this.evidenceLevel,
           sources: this.sources,
-          message: `NotImplementedError: enable_fused_mc2=3（megamoe_shared_expert_fusion）仅支持 Atlas A5 (Ascend 950)，当前硬件族 ${input.hardwareFamily} 启动校验直接报错。`,
+          message: `NotImplementedError: enable_fused_mc2=3（megamoe_shared_expert_fusion）仅支持 Atlas A5 (MXFP) 或 Atlas A3 (INT8)，当前硬件族 ${input.hardwareFamily} 启动校验直接报错。`,
           remediation:
-            "在非 A5 设备上请将 additional_config.enable_fused_mc2 设为 0、1 或 2，并移除手写的 megamoe_shared_expert_fusion。",
+            "在 Atlas A2 / 310P 设备上请将 additional_config.enable_fused_mc2 设为 0、1 或 2，并移除手写的 megamoe_shared_expert_fusion。",
         };
       }
       if (input.hasRoutedExpertHiddenSize) {

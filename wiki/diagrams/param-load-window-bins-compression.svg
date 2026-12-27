@@ -57,7 +57,7 @@
 
   <rect x="480" y="64" width="404" height="62" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
   <text x="494" y="89" font-size="14.5" font-weight="700" fill="#065f56">✓ 严格不变：步数加权全窗均值</text>
-  <text x="486" y="112" font-size="12" fill="#4d5652">(2×4 + 3×4)/5 = 4，(2×6 + 3×6)/5 = 6（与原 5 步精确相等）</text>
+  <text x="494" y="112" font-size="12" fill="#4d5652">(2×4+3×4)/5=4，(2×6+3×6)/5=6（与原 5 步相等）</text>
 
   <rect x="480" y="140" width="404" height="64" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
   <text x="494" y="165" font-size="14.5" font-weight="700" fill="#8f3229">✗ 丢失项：段内剧烈起伏被抹平</text>
@@ -79,7 +79,7 @@
   <rect x="30" y="388" width="280" height="22" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
   <rect x="30" y="388" width="224" height="22" rx="4" fill="#087f73"/>
   <text x="320" y="404" font-size="14.5" font-weight="700" fill="#065f56">均衡度 0.800</text>
-  <text x="30" y="432" font-size="13.5" fill="#065f56">若绝对门槛 = 0.70：0.800 &gt; 0.70 → 拦截不放行</text>
+  <text x="30" y="432" font-size="12.5" fill="#065f56">有锚点且相对门未触发、绝对门=0.70：0.800 &gt; 0.70 → 拦截</text>
 
   <!-- Arrow between -->
   <path d="M 426 368 L 468 368" fill="none" stroke="#b54237" stroke-width="1.8" marker-end="url(#lb-arr-red)"/>
@@ -95,5 +95,5 @@
   <rect x="488" y="388" width="280" height="22" rx="4" fill="#fff4cf" stroke="#b54237" stroke-width="1.2"/>
   <rect x="488" y="388" width="187" height="22" rx="4" fill="#b54237"/>
   <text x="778" y="404" font-size="14.5" font-weight="700" fill="#8f3229">均衡度 0.667</text>
-  <text x="488" y="432" font-size="13.5" font-weight="700" fill="#8f3229">同一绝对门槛 0.70：0.667 ≤ 0.70 → 反向放行！</text>
+  <text x="488" y="432" font-size="12.5" font-weight="700" fill="#8f3229">有锚点且相对门未触发、绝对门=0.70：0.667 ≤ 0.70 → 放行！</text>
 </svg>

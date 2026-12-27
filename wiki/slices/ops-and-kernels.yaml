@@ -53,14 +53,14 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L554-L598"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/layernorm.py#L81-L124"
   - "vllm@62d4bc3c:vllm/model_executor/custom_op.py#L32-L210"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L896-L1005"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L501-L565"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L88-L130"
-  - "vllm@c410543d:vllm/model_executor/custom_op.py#L32-L210"
-  - "vllm@c410543d:vllm/ir/op.py#L321-L360"
-  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L896-L1005"
-  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L566"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L88-L130"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L896-L1005"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L525"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L88-L130"
+  - "vllm@65ada0c4:vllm/model_executor/custom_op.py#L32-L210"
+  - "vllm@65ada0c4:vllm/ir/op.py#L334-L375"
+  - "vllm-ascend@d9945916:vllm_ascend/utils.py#L920-L1030"
+  - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L502-L526"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/layernorm.py#L88-L130"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

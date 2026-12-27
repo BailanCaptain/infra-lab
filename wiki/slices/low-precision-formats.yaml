@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-07"
+updated: "2026-12-27"
 summary: >-
   四版本窗口内，Atlas A2/A3 的 BF16 与 ModelSlim INT8 W8A8、Atlas 300I DUO（310P）的 FP16/INT8 兼容后端以及 MXFP8/MXFP4/C8-MXFP 保持稳定；核心演进落在 v0.34.0：原生分块 FP8 在 A2/A3 上由静默反量化回 BF16 改为启动即抛 NotImplementedError 阻断，同时在 Ascend 950 上新增 fp8_mode: "native" 原生 128×128 分块 FP8 路径。
 matrix:
@@ -17,9 +17,9 @@ matrix:
       main: "同 `v0.34.0`，A2/A3 启动直接抛 `NotImplementedError` 阻断 [C6]"
   - aspect: 原生分块 FP8 在 Ascend 950（A5）上的路径
     cells:
-      releases/v0.30.0: "加载期重组为 `MXFP8`（每 32 项配 1 B `E8M0`）走 `npu_quant_matmul`；`kv_b_proj` 与 `in_features % 32 != 0` 回退浮点"
-      releases/v0.32.0rc: "延续重组为 `MXFP8` 与例外层浮点回退"
-      releases/v0.34.0: "默认仍走重组 `MXFP8`；新增 `fp8_mode: \"native\"` 显式开关（需 `128×128` 块、关闭动态专家负载均衡 EPLB 与 MoE 融合 MC2）走原生分块 FP8 矩阵乘 [C4]"
+      releases/v0.30.0: "加载期经反量化再 `_mx_quantize` 重定量为 `MXFP8`（每 32 项配 1 B `E8M0`）走 `npu_quant_matmul`；`kv_b_proj` 与 `in_features % 32 != 0` 回退浮点"
+      releases/v0.32.0rc: "延续重定量为 `MXFP8` 与例外层浮点回退"
+      releases/v0.34.0: "默认仍走重定量 `MXFP8`；新增 `fp8_mode: \"native\"` 显式开关（需 `128×128` 块、关闭动态专家负载均衡 EPLB，且在 MoE 路径 `is_moe=True` 下关闭 `enable_fused_mc2`）走原生分块 FP8 矩阵乘 [C4]"
       main: "同 `v0.34.0`，维持 `mxfp8` / `native` 双轨路径"
   - aspect: Atlas 300I DUO（310P）精度与量化后端
     cells:
@@ -36,7 +36,7 @@ matrix:
 notes: |
   ### 升级关注点
   - 从 `v0.30.0` / `v0.32.0rc` 升级至 `v0.34.0` 或 `main` 时，此前在 Atlas A2/A3 上能够“静默展开为 BF16 勉强启动”的原生分块 FP8 检查点将改为在启动期直接抛 `NotImplementedError`，需提前切换为原版 `BF16` 或 ModelSlim `INT8` 量化包。
-  - 在 Ascend 950 上升级至 `v0.34.0+` 后，若权重为 `128×128` 分块 FP8 且未开动态专家负载均衡（EPLB）与 MoE 融合通信计算（`enable_fused_mc2`），可按需显式测试 `additional_config.fp8_mode: "native"`。
+  - 在 Ascend 950 上升级至 `v0.34.0+` 后，若权重为 `128×128` 分块 FP8 且未开动态专家负载均衡（EPLB；MoE 路径 `is_moe=True` 下亦须关闭 `enable_fused_mc2`），可按需显式测试 `additional_config.fp8_mode: "native"`。
 sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L124-L260"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L412-L422"

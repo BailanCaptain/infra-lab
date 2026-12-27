@@ -65,10 +65,10 @@ relations:
     kind: builds-on
     note: 复用 Qwen3-8B 与 Qwen3-30B-A3B 的总参数、激活参数与每 token KV 静态规模
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-27'
 ---
 
-前两节算清了[模型目录](hf-model-anatomy.md)与[量化](quantization.md)的显存体积账。拆开昇腾芯片与存储层级之前，本页回答三个决定调优方向的问题：
+拆开昇腾芯片与存储层级之前（若需对照具体模型参数与权重体积账，可随时参阅[模型目录](hf-model-anatomy.md)与[量化](quantization.md)），本页先立住衡量推理快慢的定量尺，回答三个决定调优方向的问题：
 
 - 压测报告里的 `TTFT`、`TPOT`、`ITL` 与 `tokens/s` 各在量哪一段，为什么两套面板经常对不上？
 - 为什么单请求 Decode 连芯片 `1%` 的矩阵算力都发挥不出来，而看 `AICore(%)` 忙碌度却可能高达 `90%`？
@@ -102,9 +102,11 @@ file: roofline-triangle-and-timeline
 
 最易混淆的一对指标是 **`ITL` 与 `TPOT`**：普通自回归解码每步吐 `1` 个词时两者均值几乎重合；一旦开启投机解码（如 **MTP** 单步验证通过多个草稿词），单次流式包会打包返回多个词。套用上游基准文档算例：设 `TTFT = 100 ms`，随后经历两步各 `40 ms`（端到端 `180 ms`），第一步吐 `1` 词、第二步吐 `3` 词，共 $N_{\text{out}} = 5$ 词——**`ITL`** 均值是两次包间隔 **`40 ms`**，而 **`TPOT`** 把 `80 ms` 摊到后续 `4` 个词上，等于 **`(180 - 100) / (5 - 1) = 20 ms/token`**。
 
-串联 **TTFT**、**TPOT / ITL** 与 **Throughput** 三角顶点的核心旋钮是单步并发批大小 $B$（及单步预算 `max-num-batched-tokens`）：
+串联 **TTFT**、**TPOT / ITL** 与 **Throughput** 三角顶点的核心旋钮是单步并发批大小 $B$（及单步预算 `max-num-batched-tokens`）。在普通自回归每步每请求生成 `1` 词时，生成吞吐近似为：
 
 $$\text{Throughput}_{\text{gen}}(B) \approx \frac{B}{T_{\text{step}}(B)}$$
+
+若开启投机解码（如 MTP 单步每请求平均接受 $\bar{a} > 1$ 词），分子应推广为单步实际接受总词数 $\sum \text{tokens}_{\text{accepted}} / T_{\text{step}}(B)$。
 
 - **小批量区间**：$B$ 从 `1` 升到 `8` 或 `16` 时，同一份权重读入一次同时服务 $B$ 条请求，$T_{\text{step}}(B)$ 仅微增，生成吞吐近线性跃升。
 - **跨过硬件拐点继续堆高**：计算单元填满后 $T_{\text{step}}(B)$ 随 $B$ 同步拉长，吞吐触顶拉平，盲目加批只会恶化 `TTFT` 与 `TPOT`（`--performance-mode interactivity` 在 `1..32` 小批加密录图压低延迟，`throughput` 只将未显式设置的 `max_num_batched_tokens` 和 `max_num_seqs` 默认值翻倍喂饱高并发；注意昇腾初始化前受 `get_device_total_memory` 守卫影响，未显式传参时在线 `vllm serve` 默认 `max_num_batched_tokens` 回落为 `2048`，高吞吐压测前应显式调大）。
@@ -144,16 +146,16 @@ file: roofline-ceiling-and-shift
 ```
 
 1. **单请求 Decode 发挥不出 `0.5%` 峰值，Prefill 直抵屋顶**：$M = 1$（BF16）时 $I \approx 1.00\text{ FLOP/B}$；在 `1.6 TB/s` 示意带宽下最高仅 `1.6 TFLOP/s`（不足 `320 TFLOP/s` 屋顶的 `0.5%`），而 `512` 行 Prefill 达 `409.6 FLOP/B` 直登平顶。
-2. **`W8A8` 双重增益与卡型前提**：昇腾 ModelSlim `W8A8`（[量化选路](quantization.md)）既把权重压半令工作点右移 `2×`，又借 INT8/FP8 Cube 指令把屋顶抬高约 `2×`。**务必注意卡型前提**：原生分块 FP8 权重仅在昇腾 `950` 上转为 `1 B` **MXFP8**（见[低精度格式](low-precision-formats.md)），在 `Atlas A2 / A3` 上加载后会反量化回 `2 B` BF16，此时无省带宽效果，需采用 ModelSlim `W8A8`（INT8）。
-3. **高带宽硬件左移脊点**：据[昇腾 950 架构白皮书](ascend-950-architecture.md#pr-与-dt-的规格怎样读才不串成一款产品)（高配档仅 Cube BF16 峰值，不可跨档混配），`950PR`（`432 TFLOPS ÷ 1.6 TB/s`）脊点为 **`270 FLOP/B`**；推理强化型 `950DT`（`486 TFLOPS ÷ 4.0 TB/s`）将脊点**左移至 `121.5 FLOP/B`**，Decode 斜坡整体抬高 `2.5` 倍。
-4. **真机微基准实证——未融合量化算子会吃掉大半屋顶收益**：单卡 `Ascend 910B3`（`M = 2048, K = N = 4096`，3 步活跃均值）实测如下（注：本站暂无 `910B3` 端到端整机 MFU/MBU 实测记录）：
+2. **`W8A8` 双重增益、脊点不变假象与卡型前提**：昇腾 ModelSlim `W8A8`（[量化选路](quantization.md)）既把权重压半令工作点右移约 `2×`，又借 INT8/FP8 Cube 指令把算力屋顶抬高约 `2×`（`320 TFLOP/s → 640 TOP/s`）。注意脊点横坐标同步从 `200 FLOP/B` 右移至 `400 OP/B` 并非“更难到算力墙”——因为工作点强度也近似翻倍，真正对应的临界行数 $M_{\text{ridge}}$ 几乎不变（在 `Qwen3-8B` $4096 \times 4096$ 投影上仅因 2 字节 BF16 输出写回从 `M=222` 微移至 `M=235`）。**务必注意卡型前提**：原生分块 FP8 权重仅在昇腾 `950` 上重定量为 `1 B` **MXFP8**（见[低精度格式](low-precision-formats.md)），在 `Atlas A2 / A3` 上（`v0.30.0`）加载后会静默反量化回 `2 B` BF16，此时无省带宽效果，需采用 ModelSlim `W8A8`（INT8）。
+3. **高带宽硬件左移脊点**：据[昇腾 950 架构白皮书](ascend-950-architecture.md#pr-与-dt-的规格怎样读才不串成一款产品)（高配档仅 Cube BF16 峰值，不可跨档混配），`950PR`（`432 TFLOPS ÷ 1.6 TB/s`）BF16 脊点为 **`270 FLOP/B`**；推理强化型 `950DT`（`486 TFLOPS ÷ 4.0 TB/s`）将 BF16 脊点**左移至 `121.5 FLOP/B`**，Decode 斜坡整体抬高 `2.5` 倍。
+4. **真机微基准实证——核内提速与段级端到端耗时必须分账**：单卡 `Ascend 910B3`（`M = 2048, K = N = 4096`，Stream-47 活跃 Steps 2–4 均值；注：本站暂无 `910B3` 端到端整机 MFU/MBU 实测记录）中，`MIX_AIC / 20+20` 表示 CANN 混合调度了 20 个矩阵核心（AIC）与配套向量核心（AIV）协同完成反量化与矩阵乘。实测必须同时核对**算子执行时间总和（Duration 之和）**与**同流端到端跨度（`t_end,last − t_start,first`，含核间 `Wait Time` 调度等待）**：
 
-| 精度路径与算子链路（`910B3`，`M=2048, K=N=4096`） | 关键算子实测均值（3 步活跃采样） | 硬件核心占用特征 | 相对 BF16 提速口径 |
-| --- | --- | --- | --- |
-| **BF16 基准链路**（AddRmsNorm + `MatMulV3`） | `63.58 µs`（`63.04~64.00`）+ `256.61 µs`（`256.12~257.10`）= **`320.19 µs`** | `AI_VECTOR_CORE / 40`（`74.3%~75.2%`）；`AI_CORE / 20`（`cube 96.82%~97.01%`） | 基准 `1.000×` |
-| **W8A8 动态链路**（AddRmsNorm + DynamicQuant + `QuantBatchMatmulV3`） | `65.04 µs`（`64.74~65.26`）+ `31.79 µs`（`31.28~32.80`）+ `195.61 µs`（`193.56~197.34`）= **`292.45 µs`** | `QuantBatchMatmulV3` 走 `MIX_AIC / 20+20`（`cube 91.17%~92.85%`）；DynamicQuant 走 `AI_VECTOR_CORE / 40` | 纯矩阵乘 **`1.312×`** → 含 DynamicQuant **`1.128×`** → 含 AddRmsNorm 整段 **`1.095×`** |
+| 精度路径与算子链路（`910B3`，`M=2048, K=N=4096`） | 单算子执行 Duration 均值（Steps 2–4） | 算子 Duration 之和 | 同流端到端跨度（含核间 `Wait Time`） | 硬件核心占用特征 |
+| --- | --- | --- | --- | --- |
+| **BF16 基准链路**（AddRmsNorm + `MatMulV3`） | `63.58 µs`（`63.04~64.00`）+ `256.61 µs`（`256.12~257.10`） | **`320.19 µs`**（基准 `1.000×`） | **`388.26 µs`**（`376.44~395.08`，核间等待 `55.55~75.96 µs`） | AddRmsNorm：`AI_VECTOR_CORE / 40`（`aiv_vec_ratio 74.3%~75.2%`）；`MatMulV3`：`AI_CORE / 20`（`cube 96.82%~97.01%`） |
+| **W8A8 动态链路**（AddRmsNorm + DynamicQuant + `QuantBatchMatmulV3`） | `65.04 µs`（`64.74~65.26`）+ `31.79 µs`（`31.28~32.80`）+ `195.61 µs`（`193.56~197.34`） | **`292.45 µs`**（纯矩阵乘 **`1.312×`** → 含 DynamicQuant **`1.128×`** → 三算子之和 **`1.095×`**） | **`457.90 µs`**（`453.10~461.18`，**`0.848×`**，核间等待合计 `160.58~168.21 µs`） | DynamicQuant：`AI_VECTOR_CORE / 40`（`aiv_vec_ratio 78.0%~81.6%`）；`QuantBatchMatmulV3`：`MIX_AIC / 20+20`（`cube 91.17%~92.85%`） |
 
-独立下发的 `DynamicQuant` 多出一次激活张量的 HBM 读写往返（`31.79 µs`），把纯矩阵乘 `1.312×` 提速腰斩至 `1.128×`——**在算力墙附近抬高屋顶时，必须把前置归一化与动态量化融进同一片上流水**。
+这组对照给出两条硬结论：① 即使只看算子纯执行时长（Duration 之和），独立下发的 `DynamicQuant`（`31.79 µs`，包含 AIV 向量量化计算与一次额外 HBM 读写往返）已把纯矩阵乘的 `1.312×` 提速收窄至 `1.128×`，再计入前后 `AddRmsNorm` 仅剩 **`1.095×`**；② 在未用图模式消解算子间调度等待的 Eager 单流回放中，W8A8 链路多出 1 次算子切分，核间 `Wait Time`（仅 `QuantBatchMatmulV3` 启动前即达 `127.95~135.97 µs`）直接把 Stream-47 实际端到端跨度反推到 `457.90 µs`（相对 BF16 `388.26 µs` 仅 **`0.848×`**）——**在算力墙附近抬高屋顶时，必须把前置归一化与动态量化融进同一片上流水，并配合图模式（ACLGraph）收紧核间下发间隙**。
 
 ## 从单算子放到整座模型：长上下文 KV Cache、稀疏 MoE 与立项初筛
 

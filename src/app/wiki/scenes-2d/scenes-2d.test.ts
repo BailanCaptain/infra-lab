@@ -600,4 +600,80 @@ describe("scenes-2d · A4 7 处精密 2D 光学操纵器 9 组回归契约", () 
     expect(cancelled).toEqual(["c1"]);
     for (const cid of ids) cancelCanvasSlotReservation(cid);
   });
+
+  it("12. wave2-scene-fixes：PCP 统一槽游标与聚拢门控、Offload 主机虚线待提交与覆写归属、Collective 中间累加虚框", () => {
+    // P2-16: PCP phase 1 early (gather < 1) must not claim p0..p7 ready; phase 2 slot 0 must not scan Q7 prematurely
+    const pcpEarlyPhase1 = renderRouter({
+      id: "parallel-mechanism",
+      step: 2,
+      progress: 0.24,
+      labState: DEFAULT_SCENE_2D_STATE,
+      onPatchLabState: () => {},
+      onSeek: () => {},
+    });
+    expect(pcpEarlyPhase1).not.toContain("全键列就绪");
+
+    const pcpAt80 = renderRouter({
+      id: "parallel-mechanism",
+      step: 2,
+      progress: 0.8,
+      labState: DEFAULT_SCENE_2D_STATE,
+      onPatchLabState: () => {},
+      onSeek: () => {},
+    });
+    const cpReadAt80 = computeDynamicCpReadFrame(2, 0.8, 0, { pcpMode: "paired" });
+    expect(pcpAt80).toContain(`卡0 追踪 q7（${cpReadAt80.consumed}/8对）`);
+    expect(pcpAt80).toContain(
+      `正在累计首通道（已读 ${cpReadAt80.consumed}/8 项）：${cpReadAt80.total.u} ÷ ${cpReadAt80.consumed}`,
+    );
+
+    // semanticKey changes whenever Q7 consumed count advances inside phase 2 (no skipped continuous playback steps)
+    const pBeforeStep = 0.7;
+    const pAfterStep = 0.76;
+    expect(computeDynamicCpReadFrame(2, pAfterStep, 0, { pcpMode: "paired" }).consumed).toBeGreaterThan(
+      computeDynamicCpReadFrame(2, pBeforeStep, 0, { pcpMode: "paired" }).consumed,
+    );
+    expect(compute2DSemanticKey("parallel-mechanism", 2, pAfterStep, DEFAULT_SCENE_2D_STATE)).not.toBe(
+      compute2DSemanticKey("parallel-mechanism", 2, pBeforeStep, DEFAULT_SCENE_2D_STATE),
+    );
+
+    // P2-17 & P2-18: Offload Host DRAM shows dashed pending-commit frame when bytes arrived but hostReady=false;
+    // mid-overwrite does not label A's old bytes as C's "有效 KV"; D2H progress bar stays monotonic under barrier hold
+    const offloadPendingHost = renderToStaticMarkup(
+      createElement(KvCpuOffloadScene2D, { progress: 0.34, holdBarrier: true, onSeek: () => {} }),
+    );
+    expect(offloadPendingHost).toContain("is-partial-dashed");
+    expect(offloadPendingHost).toContain("border-style:dashed");
+
+    const offloadMidOverwrite = renderToStaticMarkup(
+      createElement(KvCpuOffloadScene2D, { progress: 3.5 / 8, onSeek: () => {} }),
+    );
+    expect(offloadMidOverwrite).toContain("旧 A → 覆写为 C");
+    expect(offloadMidOverwrite).toContain("C 正在覆写 A 旧页");
+    expect(offloadMidOverwrite).not.toContain("请求 C</span> 页 2（覆写中）</strong><span>有效 KV</span>");
+
+    // Monotonic D2H bar width under barrier hold across phases 0..7
+    let prevPct = 0;
+    for (let i = 0; i <= 80; i += 1) {
+      const html = renderToStaticMarkup(
+        createElement(KvCpuOffloadScene2D, { progress: i / 80, holdBarrier: true, onSeek: () => {} }),
+      );
+      const m = /D2H 保存流[\s\S]*?width:(\d+)%/.exec(html);
+      expect(m, `missing D2H bar at step ${i}`).not.toBeNull();
+      const pct = Number(m![1]!);
+      expect(pct, `D2H bar regressed at step ${i}`).toBeGreaterThanOrEqual(prevPct);
+      expect(pct).toBeLessThanOrEqual(90);
+      prevPct = pct;
+    }
+
+    // P2-19: Reduce (kind=4) intermediate applied sum (after 2 of 4 ranks, value=11 != 1111) keeps partial styling
+    const pReduceMid = (4 + 1.9 * 3.6) / collectiveSeconds(4);
+    const fReduceMid = collectiveFrame(4, pReduceMid);
+    expect(fReduceMid.output[0]![0]).toBe(11);
+    const reduceMidHtml = renderToStaticMarkup(
+      createElement(CollectiveCommScene2D, { kind: 4, progress: pReduceMid, onSeek: () => {} }),
+    );
+    expect(reduceMidHtml).toContain("累加中");
+    expect(reduceMidHtml).toContain("is-partial-dashed");
+  });
 });

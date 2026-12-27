@@ -24,7 +24,7 @@ verified:
   - releases/v0.30.0
 origin: seed
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-27'
 sources:
   - 'vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L575'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L850-L854'
@@ -48,8 +48,8 @@ rawSources:
 如果不拆流，共享专家只能和路由专家在默认流里排队串行。开启 `multistream_overlap_shared_expert=True` 后，`AscendSharedExperts` 会把共享专家切到辅流 `shared_experts_calculation_stream()`，依靠主计算流发出的事件里程碑（`RoutedMoEMilestones`）分三步交错执行：
 
 - **Router 之后 / Dispatch 通信窗口**：辅流抢跑共享专家的 `Gate-Up` 投影。
-- **路由 GMM1 期间（`shared_activation_overlap_start`）**：辅流完成共享专家激活（如 SwiGLU）与量化输入准备。
-- **Combine 回传窗口（`routed_combine_start`）**：辅流执行共享专家 `Down` 投影；若处于仅序列并行（`SEQUENCE_PARALLEL_ONLY`）模式，则等 `routed_finalize_done` 后在辅流做 `reduce_scatter`，最后主计算流通过 `wait_stream` 汇合输出。
+- **路由专家第一段分组矩阵乘（`GMM1`，Grouped MatMul 1）期间（`shared_activation_overlap_start`）**：辅流完成共享专家激活（如 SwiGLU）与量化输入准备。
+- **Combine 回传窗口（`routed_combine_start`）**：辅流执行共享专家 `Down` 投影；若处于仅序列并行（`SEQUENCE_PARALLEL_ONLY`，只在序列维切分而不走共享专家 DP 复制）模式，则等 `routed_finalize_done` 后在辅流执行 `reduce_scatter`（归约后按卡切分），最后主计算流通过 `wait_stream` 汇合输出。
 
 ## 事实表
 
@@ -59,15 +59,15 @@ rawSources:
 | 图模式兼容 | Eager 与 ACLGraph 全图均支持 | 运行期靠自定义算子与 `wait_stream` 汇合，不要求禁用整图捕获 |
 | 通信方式兼容 | `AllToAll`、`MC2`、`AllGather` | 与非融合 MC2 配合收益最直观 |
 | 拆分一致性自检 | `validate_consistency()` | 权重加载后自动用随机张量做 `torch.allclose` 校验整体与拆分路径，不通过抛 `ValueError` |
-| 支持的量化路径 | `A8_INT_FUSED`、`A8_MXFP_FUSED`、`W8A8_MXFP_LINEAR`、`LINEAR_WRAPPER` | 开启 LoRA 时自动退回通用线性包装路径以保留适配器 |
+| 支持的量化路径 | `A8_INT_FUSED`（INT8 融合路径）、`A8_MXFP_FUSED`（MXFP8 融合路径）、`W8A8_MXFP_LINEAR`（W8A8 MXFP 线性路径）、`LINEAR_WRAPPER`（通用线性包装回退） | 开启 LoRA 时自动退回通用线性包装路径以保留适配器 |
 | 互斥 1（告警后关闭） | `enable_fused_mc2 == 1`（含 `2/3` 归一且未退回 `0`） | 自动将本参数改回 `False` 并打印 warning 告警，不中断启动；若 `v0.34.0`/`main` 限幅 SwiGLU 先把 `enable_fused_mc2` 降为 `0`，则保留本参数 |
-| 互斥 2（启动报错） | `mix_placement == True` | 混合放置已把共享专家并入路由调度，同开即抛 `ValueError` |
+| 互斥 2（启动报错） | `mix_placement == True`（路由与共享专家混合放置） | 混合放置已把共享专家并入路由调度，同开即抛 `ValueError` |
 | `v0.32.0rc+` 优化 | `maybe_record_event()` | 关闭重叠时主流跳过无谓的 `before_gmm2_evt` 事件记录 |
 
 ## 开了的代价与常见坑
 
 1. **大批量 Prefill 阶段反而可能变慢（核与带宽争抢）**：在通信占比高、批量偏小的 Decode 阶段能明显隐藏延迟，但在大 token 数的 Prefill 阶段，路由专家与共享专家同时争抢 AI Core 算力和 HBM 带宽，叠加双流事件同步开销后吞吐未必正收益。因此 PD 分离部署通常只对 **Decode 节点设 `true`**，**Prefill 节点保持 `false`**。
-2. **与 `enable_fused_mc2` 同配时会被告警并覆盖关闭（限幅 SwiGLU 降级除外）**：只要 `enable_fused_mc2` 取 `1`（或 `2`/`3` 归一成 `1`）且校验期未被退回 `0`，校验器会打印 warning 告警并无条件把本项置回 `False`，切勿指望两者同时生效；但在 `v0.34.0`/`main`（`ascend_config.py#L921-L944`）中，若模型因限幅 SwiGLU 在互斥校验**之前**先把 `enable_fused_mc2` 降回 `0`，则 `multistream_overlap_shared_expert` 会得以保留。
+2. **与 `enable_fused_mc2` 同配时会被告警并覆盖关闭（限幅 SwiGLU 降级除外）**：只要 `enable_fused_mc2` 取 `1`（或 `2`/`3` 归一成 `1`）且校验期未被退回 `0`，校验器会打印 warning 告警并无条件把本项置回 `False`，切勿指望两者同时生效；但在 `v0.34.0`/`main` 中，若模型因限幅 SwiGLU 在互斥校验**之前**先把 `enable_fused_mc2` 降回 `0`，则 `multistream_overlap_shared_expert` 会得以保留。
 3. **额外缓冲显存与加载校验开销**：双流并发需多占一份中间输出缓冲，且每层权重加载后都会跑一次 `validate_consistency()` 自检。另外在 `v0.30.0` 下即使关掉本开关，路由 MLP 每层仍会调一次 `record_event()`；自 `v0.32.0rc` 起改用 `maybe_record_event()` 消除了这笔空转开销。
 
 ## 何时改用其他组合
@@ -79,9 +79,9 @@ rawSources:
 
 ## 对照源码
 
-- **字段声明与两大互斥校验**：`c09d3e20:ascend_config.py#L575, #L850-L854, #L1045-L1049` [C1][C2]。
+- **字段声明与两大互斥校验**：`c09d3e20:ascend_config.py#L575, #L850-L854, #L1045-L1049` [C1][C2][C3]（`v0.34.0` / `main` 限幅 SwiGLU 先降级 `enable_fused_mc2` 再判互斥见同页版本对照切片）。
 - **共享专家拆分自检、量化路径与辅流调度**：`c09d3e20:ops/fused_moe/shared_experts.py#L130-L193, #L699-L780` [C4][C5]。
-- **事件里程碑传递与协同流水**：`c09d3e20:ops/fused_moe/fused_moe.py#L267-L293, #L502-L549` [C6] 与 `routed_experts.py#L788-L794` [C8]；主辅双流事件先后约束与量化分支选路由上述源码联立推导 [D]。
+- **事件里程碑传递与协同流水**：`c09d3e20:ops/fused_moe/fused_moe.py#L267-L293, #L502-L549` [C6][C7] 与 `routed_experts.py#L788-L794` [C8]；主辅双流事件先后约束与量化分支选路由上述源码联立推导 [D]。
 - **待核**：本工作区无多机 MoE 实机，暂无单流与多流 TPOT 实测对照 [!]。
 
 ## 参数定义（自动生成）
@@ -123,5 +123,5 @@ if self.mix_placement:
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

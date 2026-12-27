@@ -217,8 +217,8 @@ file: sequence-parallel-fig-rs-ag-pcp
 
 `v0.30.0` 把 SP 接线收敛为四条清晰规则（四版本演进矩阵见文末折叠核验区）：
 
-1. **统一判定 `enable_sp()`**：不再使用旧版稠密 `1000` token 经验门槛与 `SequenceRowParallelOp`，改为 `use_sequence_parallel_moe or enable_dense_sp`。其中 **MoE（混合专家）序列并行**由上游属性 `use_sequence_parallel_moe` 决定，要求开启[专家并行（EP）](expert-parallel.md)、`TP > 1` 且 `DP > 1`（关闭 FlashComm1 时，昇腾会把 `all2all_backend` 改写为 `flashinfer_all2allv` 来禁用该路径）；**昇腾稠密 SP**（`enable_dense_sp`）当前仅覆盖已核对的 `Qwen3.5` 稠密族，要求 `TP > 1`、流水线并行 `PP == 1` 且显式打开 FlashComm1（`PP > 1` 时告警回退）。
-2. **MoE 入口与共享专家布局**：在 MoE 走 **AllGather** 路径且启用 SP 时，`PrepareAndFinalizeWithAllGather._prepare_with_ep_group` 在 EP 组收集 token 行与路由分数（W8A8［权重与激活均 8 位整数量化］动态量化路径先量化为 INT8 连同逐 token 尺度一起收集，出口 Reduce-Scatter 仍输出 BF16）；走 **MC2**（通算协同快路径）时，各卡已持有分片行，跳过入口补齐切分。开启共享专家 DP（`enable_shared_expert_dp`）或 SP MoE 时，共享专家不再按 TP 切分，而是**每卡常驻一整份权重**、只算本卡分片行并省去末尾 TP All-Reduce——因此共享专家权重反而增多。
+1. **统一判定 `enable_sp()`**：不再使用旧版稠密 `1000` token 经验门槛与 `SequenceRowParallelOp`，改为 `use_sequence_parallel_moe or enable_dense_sp`。其中 **MoE（混合专家）序列并行**由 `use_sequence_parallel_moe` 决定——上游原版默认要求开启[专家并行（EP）](expert-parallel.md)、`TP > 1` 且 `DP > 1`，但 `vllm-ascend` 通过并行配置补丁（`patch_parallel_config.py`）放宽了限制：只要开启 FlashComm1、EP 与 `TP > 1`，**单组 `DP = 1` 同样支持 MoE 序列并行**（关闭 FlashComm1 时，昇腾会把 `all2all_backend` 改写为 `flashinfer_all2allv` 来禁用该路径）；**昇腾稠密 SP**（`enable_dense_sp`）当前仅覆盖已核对的 `Qwen3.5` 稠密族，要求 `TP > 1`、流水线并行 `PP == 1` 且显式打开 FlashComm1（`PP > 1` 时告警回退）。
+2. **MoE 入口与共享专家布局**：在 MoE 走 **AllGather** 路径且启用 SP 时，`PrepareAndFinalizeWithAllGather._prepare_with_ep_group` 在 EP 组收集 token 行与路由分数（W8A8［权重与激活均 8 位整数量化］动态量化路径先量化为 INT8 连同逐 token 尺度一起收集，出口 Reduce-Scatter 仍输出 BF16）；走 **MC2**（通算协同快路径）时，各卡已持有分片行，跳过入口补齐切分。在 `v0.30.0` 中，**单纯开启 SP 不会把共享专家权重改为逐卡复制**——共享专家切分与 SP 解耦，默认仍按 TP 切分；只有显式开启共享专家 DP（`enable_shared_expert_dp`、`shared_expert_dp_enabled()`）时，共享专家才改为**每卡常驻一整份权重**、只算本卡分片行并省去末尾 TP All-Reduce（见[TP 页特殊层边界](tensor-parallel.md#特殊注意力的切分边界gqa-复制mla-潜向量与线性注意力)）。
 3. **`SP + PCP > 1` 批长倍数对齐**：同时开启 SP 与预填充上下文并行（PCP > 1）时，`max_num_batched_tokens`（单步最大 token 预算）必须能被 `tp_size × pcp_size` 整除；若不整除，配置初始化会告警并自动向上补齐至该倍数（属于容量对齐，不增加真实输入 token）。
 4. **`SP + PP > 1` 的 `+rms_norm` 注入**：`v0.30.0` 若经上游图编译改写 `PassConfig.enable_sp` 同开 `SP + PP > 1` 且未显式禁用 `-rms_norm`，上游会自动向 `custom_ops` 追加 `+rms_norm` 以避开追踪报错（`v0.32.0rc+` 上游已移除 `PassConfig.enable_sp`）。
 
@@ -228,7 +228,7 @@ file: sequence-parallel-fig-rs-ag-pcp
 
 RMSNorm 要用一整行的平方和。按 token 行分工，每卡仍有完整的 $H$ 维，可以在本地完成归一化。若切开 $H$ 维，就要跨卡汇总。下一次 TP 投影前又会收齐各行；跨位置切分注意力则属于 CP 或 Ulysses。
 
-SP 主要节省分片区的激活，KV cache 和普通 TP 权重不会随之等比例缩小。共享专家还可能由 TP 分片改为每卡一份。
+SP 主要节省分片区的激活，KV cache 和普通 TP 权重不会随之等比例缩小。在 `v0.30.0` 中单纯开启 SP 也不会触发共享专家权重复制；只有额外开启共享专家数据并行复制（`enable_shared_expert_dp`）时，共享专家才会由 TP 分片改为每卡常驻一整份。
 
 ## 如何核对序列切分后的通信与显存
 
@@ -237,10 +237,10 @@ SP 主要节省分片区的激活，KV cache 和普通 TP 权重不会随之等�
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **稠密模型盲目开 FlashComm1** | `enable_dense_sp` 仅对 `Qwen3.5` 稠密族且 `TP > 1, PP == 1` 生效；其他稠密模型不走稠密 SP | 配置阶段打告警并回退常规 TP；勿误以为传入 `enable_flashcomm1` 就对任意稠密模型生效 |
-| **MoE 开了 FlashComm1 但未生效** | `use_sequence_parallel_moe` 需同时满足 `EP` 开启、`TP > 1` 且 `DP > 1` | 不满足时告警 `does not support sp MoE. Disabling`；检查 `--enable-expert-parallel` 与 DP 规模 |
+| **MoE 开了 FlashComm1 但未生效** | 昇腾补丁允许 `DP = 1`（仅需 `EP` 开启、`TP > 1` 与 FlashComm1），但未开 EP 或 `TP == 1` 时 `use_sequence_parallel_moe` 仍为假 | 不满足时告警 `does not support sp MoE. Disabling`；检查 `--enable-expert-parallel` 与 `TP > 1` |
 | **`SP + PCP > 1` 批长被静默上调** | `max_num_batched_tokens` 不能被 `tp_size × pcp_size` 整除 | 启动打印 warning 并向上取整，可能抬高显存探测峰值；建议手动设为 `tp_size × pcp_size` 倍数 |
 | **小批 Decode 开 SP 负优化** | $T$ 远小于或不能整除 `TP` 时，空行补齐与两次集合调用固定开销占主导 | 结合真实批次分别测量激活显存、链路字节与端到端时延，纯小批场景慎开 |
-| **共享专家权重反增** | MoE SP 或 `enable_shared_expert_dp` 开启后，共享专家不再按 TP 切分而是每卡整份 | 规划显存时按每卡整份共享专家计算权重占用，避免挤压 KV 池 |
+| **共享专家权重反增（仅限 `enable_shared_expert_dp`）** | `v0.30.0` 中单纯开启 SP 不复制共享专家权重；仅在额外开启 `enable_shared_expert_dp` 后，共享专家才由 TP 切分改为每卡整份 | 开启共享专家 DP 时按每卡整份共享专家规划显存，避免挤压 KV 池 |
 | **跨版本开关变更（`v0.32.0rc+` / `v0.34.0+`）** | `v0.32.0rc+` 移除上游 `PassConfig.enable_sp` 与 `enable_dsa_cp`；`v0.34.0+` 与 `quantized_all_reduce_config` 互斥 | 升级前清理旧图改写配置；与量化归约同开时后者会被告警关闭 |
 
 ## 对照源码
@@ -248,7 +248,7 @@ SP 主要节省分片区的激活，KV cache 和普通 TP 权重不会随之等�
 ### 怎么开与开销边界
 
 - **FlashComm1 入口**：通过 `--additional-config '{"enable_flashcomm1": true}'` 或环境变量 `VLLM_ASCEND_ENABLE_FLASHCOMM1=1` 开启，默认关闭；`v0.30.0` 下若开启 `enable_dsa_cp`（动态稀疏注意力上下文并行开关）会联动打开 FlashComm1[C4]。
-- **上游派生属性与图改写**：MoE 路径由上游 `ParallelConfig.use_sequence_parallel_moe` 决定（要求 EP、`TP > 1`、`DP > 1` 且兼容 `all2all_backend`）[C9]；`v0.30.0` 仍保留上游 `PassConfig.enable_sp`（同开 `PP > 1` 时自动追加 `+rms_norm`）[C10]，`v0.32.0rc+` 上游已移除该字段。
+- **上游派生属性与昇腾补丁**：上游原版 `ParallelConfig.use_sequence_parallel_moe` 要求 EP、`TP > 1`、`DP > 1` 且兼容 `all2all_backend`[C9]，昇腾 `patch_parallel_config.py` 放宽为开启 FlashComm1 时 `DP = 1` 亦支持；共享专家仅在 `shared_expert_dp_enabled()` 时逐卡复制（与 SP 解耦，见 `ops/linear_op.py#L432-L441`）；`v0.30.0` 仍保留上游 `PassConfig.enable_sp`（同开 `PP > 1` 时自动追加 `+rms_norm`）[C10]，`v0.32.0rc+` 上游已移除该字段。
 - **校验与日志**：开启 `SP` 时 `platform.py` 校验 `tp_size > 1` 与 MoE 须开 EP[C6]；不满足条件时告警回退，满足 `PCP > 1` 且批长不整除时告警上调 `max_num_batched_tokens`[C4]。
 
 ### 源码位置

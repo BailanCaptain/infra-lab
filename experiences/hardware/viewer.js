@@ -386,6 +386,9 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
    return;
   }
   hud.updateDeployBanner();
+  runtime.invalidateStageLayoutMetrics?.();
+  builders.invalidateCalloutMetrics?.();
+  deployMacro.invalidateLabelSizes?.();
   hud.updateDeployPanelSummary();
   hud.updateDeployShardCard();
   runtime.invalidate(true);
@@ -424,6 +427,9 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   }
   overlay.syncDeploySelectionVisuals();
   hud.updateDeployBanner();
+  runtime.invalidateStageLayoutMetrics?.();
+  builders.invalidateCalloutMetrics?.();
+  deployMacro.invalidateLabelSizes?.();
   hud.updateDeployPanelSummary();
   hud.updateDeployShardCard();
   runtime.invalidate();
@@ -785,6 +791,9 @@ export function mountHardwareViewer(shadowRoot,rootEl,opts={},styleEl=null){
   rootEl.dataset.platform=ctx.platform;
   rootEl.dataset.model=ctx.currentModel;
   hud.updateDeployBanner();
+  runtime.invalidateStageLayoutMetrics?.();
+  builders.invalidateCalloutMetrics?.();
+  deployMacro.invalidateLabelSizes?.();
   hud.updateDeployPanelSummary();
   hud.updateDeployShardCard();
   hud.renderDieFlowUI();

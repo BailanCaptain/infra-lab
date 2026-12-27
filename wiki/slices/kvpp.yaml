@@ -45,8 +45,8 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/core/kv_cache_placement.py#L114-L138"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/kvpp.py#L17-L136"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L320-L355"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L43-L118"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L326-L360"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L43-L118"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L326-L360"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

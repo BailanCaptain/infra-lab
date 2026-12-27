@@ -153,7 +153,7 @@ contradicts: []
 updated: '2026-12-02'
 ---
 
-**标准同构模型（如 `Qwen3-8B`）在 `vllm-ascend` 上只需一套通用注意力后端、一张块表与常规显存试跑；而 `GLM-5.3-Flash`（`11` 层主干 + `1` 层 MTP 共 `12` 层稀疏 MLA、`34` 层 KDA、`mHC` 与 `3` 步 MTP）几乎触动了昇腾执行层的每一处特殊口子。** 官方历史双机配方（`vllm@0fc695fc` + `vllm-ascend@db701c1f`，两台 Atlas 800 A2、`TP8 / DP2 / EP16`、`W8A8`，见[双机部署前提](glm-5-3-flash-two-node.md#部署前提)）在启动、试跑、步进、算子分派、图捕获与绑核六个阶段都走出了独立于标准模型的分支，本分册将其集中建档。
+标准同构模型（如 `Qwen3-8B`）只需一套通用注意力后端、一张块表与常规显存试跑；`GLM-5.3-Flash`（`12` 层稀疏 MLA、`34` 层 KDA、`mHC` 与 `3` 步 MTP）则几乎触动了 `vllm-ascend` 的每一处特殊分支。本分册沿用官方历史双机配方（`vllm@0fc695fc` + `vllm-ascend@db701c1f`，两台 Atlas 800 A2、`TP8 / DP2 / EP16`、`W8A8`，见[双机部署前提](glm-5-3-flash-two-node.md#部署前提)），按启动、试跑、步进、算子、图捕获与绑核六段建档。
 
 ## 冷启动插件接线、关键 Patch 与三项显存扣减
 
@@ -323,7 +323,7 @@ file: ascend-vs-upstream
 | 每卡读取子账 | $20{,}572 + 844\text{ MiB}$ | $\approx 21{,}416\text{ MiB} \approx 20.91\text{ GiB}$ | 较默认常驻子账约 `20.58 GiB` 多计约 `339 MiB`；整实例同范围约 `335 GiB` |
 
 - **W8A8 省不掉后处理，且两道 MoE 临时钩子均不命中**：A 的 `int8` 专家权重已转置并转为昇腾 NZ 排布、FP32 缩放副本挂在 MoE 层普通公开属性上（须靠「先转布局再搬」路径的公开属性扫描进清单），因此 `model_config.quantization` 非空会命中「先转布局再搬」路径，B 必须对空参数跑一遍 `process_weights_after_loading` 并调用 `torch.npu.synchronize()` 等待异步转换落盘后才能直读。未开 `multistream_overlap_shared_expert` 且已走 W8A8 处理后布局时，读前共享专家包装还原与读后跳过未量化 MoE 转置两道临时钩子均不命中。
-- **稀疏索引器 `topk_indices_buffer`（每卡 `132.09` / `136.0 MiB`）被运行期名单拦下**：按 `max_num_batched_tokens = 8,192` 计，主干 11 层共用一份索引器下标工作区，MTP 草稿另建一份——历史固定镜像 `db701c1f` 主干宽 `2,048 + 4 - 1 = 2,051` 占 `67,207,168 B ≈ 64.09 MiB`、MTP 草稿按 128 列对齐为 `2,176` 占 `68.0 MiB`（合计 `132.09 MiB`）；上游主线（`9228f19e`）主干与草稿均按 128 列对齐为 `2,176`（`8,192 × 2,176 × 4 B = 68.0 MiB` 各一份，合计 `136.0 MiB`）。该缓冲挂在 MLA 索引器公开属性上，由 `_RUNTIME_ONLY_TENSOR_NAMES` 按属性名拦截排除，避免跨批上限部署错配或重复传输。
+- **稀疏索引器 `topk_indices_buffer`（每卡 `132.09` / `136.0 MiB`）被运行期名单拦下**：按 `max_num_batched_tokens = 8,192` 计，主干 11 层共用一份索引器下标工作区，MTP 草稿另建一份——历史固定镜像 `db701c1f` 主干宽 `2,048 + 4 - 1 = 2,051` 占 `67,207,168 B ≈ 64.09 MiB`、MTP 草稿按 128 列对齐为 `2,176` 占 `68.0 MiB`（合计 `132.09 MiB`）；上游主线（`d9945916`，与归档核验快照 `9228f19e` 同口径）主干与草稿均按 128 列对齐为 `2,176`（`8,192 × 2,176 × 4 B = 68.0 MiB` 各一份，合计 `136.0 MiB`）。该缓冲挂在 MLA 索引器公开属性上，由 `_RUNTIME_ONLY_TENSOR_NAMES` 按属性名拦截排除，避免跨批上限部署错配或重复传输。
 - **冷启动无源必回退，且默认 `INFO` 日志仅见 `4` 行**：`DP2` 只是单实例内部两组而非两个独立实例，首次冷启动无同身份源实例时 32 个会话均会收到 404 并回退重做一遍搭模型与后处理（MTP 草稿因自带独有层且加载期尚未重绑主模型词表，不会在第 5 步走 `shared_target` 提前复用）；若开启 `enable_sleep_mode`、`weight_transfer_config` 或 `parallel_config.enable_eplb`（上游 `main` 已移除旧 MRV1 按 `dynamic_eplb` 等附加字段单独绕过的分支），加载器直接告警并改走默认加载。由于 `TP8` 下只有 `rank 0` 与 `rank 8` 满足 `tp_rank == 0`（每机 1 卡），全部未命中时默认 `INFO` 级别总共只打 **`4` 行未命中提示与 `4` 行加载汇总**（每机主、草稿各 1 行），其余 `28` 个会话都在 `DEBUG` 级别，逐卡核查必须开启 `VLLM_LOGGING_LEVEL=DEBUG`。
 - **登记保活可能少掉约 `38` 个 KV 块（条件推演，未实测）**：若草稿在登记时仍持有独立底层存储、加载后才重绑主模型同名权重、且旧登记随会话一直保活，则 `storage_holders` 会把两份自建词表（合计约 `302.5 MiB`）钉在显存里释放不掉；其余预算不变时折合 `302.5 MiB ÷ 8,355,840 B ≈ 38` 块（以假设权重 `21 GiB` 的 `3,855` 块教学起点推演约为 `3,817` 块，真实起点以实机加载与 profile 日志为准）。
 
@@ -336,7 +336,7 @@ file: ascend-vs-upstream
 | 启动不传 `--max-num-batched-tokens` | 未显式配置时自动兜底预算会跌回 `2,048`（而非官方配方的 `8,192`），长提示词被拆成更多步 | 按双机配方显式传入 `8,192` 与 `max_num_seqs=32`，并确认 `640` 块长豁免已生效 |
 | `u = 0.85` 之外表外余量估算不足 | `15%`（`9.60 GiB`）须兜底 `54 MiB` 索引器 FP32 副本与 `7` 档 decode 整图显存，拉太满会在录图期 **OOM**（显存溢出） | 保持 `u = 0.85` 或在日志核实 `npugraph_memory_bytes` 后再谨慎上调 |
 | 镜像未编译或漏装自编译 KDA 算子 | 34 层 KDA prefill 硬依赖 `kda_gate_cumsum` 与 `chunk_kda_fwd`，缺失直接抛 `RuntimeError` 无 PyTorch 回退 | 启动前校验 `vllm_ascend_C` 扩展注册与 `libcust_opapi.so` 库路径 |
-| 误以为开 `FULL_DECODE_ONLY` 即跳过全部 eager | 只要任一 DP 组混入 prefill、超 `128` 或跑 MTP 3 遍草拟，本轮即退回 eager 并触发跨 DP 模式降级 | 用 `Running batch with cudagraph_mode` 调试日志与 profiler 核实实际回放率 |
+| 误以为开 `FULL_DECODE_ONLY` 即跳过全部 eager | 主干 45 层只要任一 DP 组混入 prefill 或步宽超 `128`，才会触发跨 DP 模式降级退回 eager；纯 decode 步（`<= 128`）中主干仍按 4-token 档位回放 FULL 整图，仅随后的 MTP 3 遍草拟独立走 eager，不会把主干拖出 FULL 图 | 用 `Running batch with cudagraph_mode` 调试日志与 profiler 分别核实主干回放率与 MTP 草拟耗时 |
 | 拿旧路径 `models/glm5_next.py` 或旧 MRV1 查新版 | `v0.30.0` 已拆为 `models/glm5next/`；`v0.32.0rc` 将 MRV1 移入 `worker/v1/` 并默认切 MRV2，`v0.34.0+` 物理删除 `worker/v1/` | 按四版本演进表切至 `models/glm5next/` 与 `worker/v2/model_runner.py` 定位 |
 | 把 `GLM5.md` 当成 `GLM-5` 仍在护的依据 | `GLM5.md` 第 11 行声明 `GLM-5` 已停服，仅 `GLM-5.1` 在护；`GLM5.3-Flash.md` 另有专属版本基线 | 查教程必先核对文档首屏维护声明、镜像标签与 `VLLM_USE_V2_MODEL_RUNNER` 约束 |
 | 误在双机 Atlas A2 GLM 上套用 A3 `tools/ai_qos` | 双机 GLM 运行在 Atlas A2（机内 HCCS + 跨机 RoCE），不在 A3 UB 交换机 [AI QoS](ai-qos.md) 支持范围内，教程脚本与 `db701c1f` 均未调用该工具（特权容器与 AIV 通信环境变量另有用途） | A2 跨机网络优先级改由 HCCL 运行期参数（如 `HCCL_RDMA_TC/SL`）配置，切勿套用 A3 UB Switch 命令 |

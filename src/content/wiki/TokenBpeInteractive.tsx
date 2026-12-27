@@ -156,7 +156,7 @@ export function runBpeSimulation(
 
   let stoppedEarlyReason: string | null = null;
   if (preset === "ben" && step >= 1) {
-    stoppedEarlyReason = "词表缺 E7 8A + 87 规则，停在 [E7 8A, 87] 两半字节";
+    stoppedEarlyReason = "词表缺 E7 8A + 87 规则，停在 [E7 8A, 87] 两段字节块（2 字节 + 1 字节）";
   } else if (preset === "tuili" && !enableCompoundMerge && step >= 4) {
     stoppedEarlyReason = "已关闭末轮双字合并，停在「推」「理」2 个单字";
   }
@@ -180,7 +180,7 @@ export function runBpeSimulation(
     stepBadge = `第 ${maxStep} / ${maxStep} 步 · 查词表得编号`;
     stepSummary =
       preset === "ben"
-        ? `生僻字「犇」无法继续合并，直接把 2 个半字块 [E7 8A, 87] 查表映射为示意编号 [${idListText}]；流式输出时由 IncrementalDetokenizer 攒齐 3 字节再吐出「犇」。`
+        ? `生僻字「犇」无法继续合并，直接把 2 段字节块 [E7 8A, 87]（2 字节 + 1 字节）查表映射为示意编号 [${idListText}]；流式输出时由 IncrementalDetokenizer 攒齐 3 字节再吐出「犇」。`
         : enableCompoundMerge
           ? `6 个字节经 5 次逐对合并压成 1 块「推理」，对照词表查出示意编号 [${idListText}]（序列长度较单字节缩小 6 倍）。`
           : `关闭双字合并后停在「推」「理」2 块，查表得到 2 个示意编号 [${idListText}]。`;
@@ -201,7 +201,7 @@ export function runBpeSimulation(
       : "「推理」(E6 8E A8 E7 90 86) 单步块数守恒与词表规模";
   const detailText =
     preset === "ben"
-      ? "常用汉字 UTF-8 占 3 字节。当合并表只收录 E7+8A 而缺少 E7 8A+87 时，「犇」停在 [E7 8A, 87] 两个半字 token（示意编号 [148201, 135]）；流式生成吐出第一个半字编号时，主机端 IncrementalDetokenizer 会暂存字节缓冲，待下一编号 ID 135（字节 0x87）凑齐完整 3 字节后再吐出「犇」避免乱码。"
+      ? "常用汉字 UTF-8 占 3 字节。当合并表只收录 E7+8A 而缺少 E7 8A+87 时，「犇」停在 [E7 8A, 87] 两段字节块（2 字节 + 1 字节，示意编号 [148201, 135]）；流式生成吐出首段编号时，主机端 IncrementalDetokenizer 会暂存字节缓冲，待下一编号 ID 135（字节 0x87）凑齐完整 3 字节后再吐出「犇」避免乱码。"
       : "每次合并严格消耗 1 对相邻块，满足 N_tok = N_byte − 合并次数（全句「推理引擎怎么工作」8 字 24 字节 = 24 − 16 字内 − 4 双字 = 4 token）。图中合并表与编号为教学示意；真实 Qwen3-8B 标准词表 vocab_size = 151,936（eos = 151645）。";
 
   return {

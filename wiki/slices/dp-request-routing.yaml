@@ -42,8 +42,8 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1078-L1106"
   - "vllm@5df63a72:vllm/v1/engine/core_client.py#L1642-L1697"
   - "vllm@62d4bc3c:vllm/v1/engine/core_client.py#L1818-L1880"
-  - "vllm@c410543d:vllm/v1/engine/core_client.py#L1821-L1883"
-  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1428-L1455"
+  - "vllm@65ada0c4:vllm/v1/engine/core_client.py#L1821-L1883"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1428-L1455"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

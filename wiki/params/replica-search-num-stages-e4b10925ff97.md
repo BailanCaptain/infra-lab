@@ -23,7 +23,7 @@ relations:
     note: 该参数通过 AscendConfig 的嵌套子配置输入，正确层级与校验规则是配置生效的前提
 verified:
   - releases/v0.30.0
-updated: '2026-12-02'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 它管什么专家怎么分组搜索
   为什么存在: 副本数搜索完整走法与手算例子
@@ -99,17 +99,6 @@ file: param-stair-replica-search-tree
 - **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L456` 记录默认 `4` 与范围 `1–8` [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 `replica_search_num_stages` 下的规划耗时与峰均比改善实测对照。
 
-## 版本谱系
-
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_num_stages` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
-
 ## 参数定义（自动生成）
 
 > 此节由参数扫描结果生成；静态定义不保证运行时最终值。
@@ -133,3 +122,14 @@ file: param-stair-replica-search-tree
 if not 1 <= self.replica_search_num_stages <= 8:
     raise ValueError('stair_config.replica_search_num_stages must be between 1 and 8')
 ````
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_num_stages` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.30.0 | 有 | `c09d3e20` |
+| releases/v0.32.0rc | 有 | `8b228fa5` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

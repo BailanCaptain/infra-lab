@@ -17,7 +17,7 @@ legacyAnchors:
   互斥规则静态缓冲容量与版本与-glm-边界: 互斥规则、静态缓冲容量与部署边界
 origin: seed
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-27'
 verified:
   - releases/v0.30.0
 relations:
@@ -44,7 +44,7 @@ sources:
     vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/ascend_config.py#L582
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1322-L1436'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L92-L133'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L301-L405'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L301-L435'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L560-L625'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L240-L246'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1694-L1700'
@@ -128,7 +128,7 @@ file: param-pcp-embed-lmhead-sharding
 
 | 模块侧 | 开启 PCP 词表分片后的通信顺序 | 相对仅 TP 切分的增量 |
 | --- | --- | --- |
-| **`embed_tokens` 侧** | ① PCP 组内 All-Gather（把各卡负责的子序列 token 编号收集拼齐到每张卡） → ② 本地查表（未命中本分片行置 0） → ③ PCP 组内 Reduce-Scatter（把各分片查出的向量相加归约，再按卡切分发回各自持有段） → ④ TP 组内 All-Reduce 补齐词表维 | **多 2 次 PCP 通信**（All-Gather + Reduce-Scatter） |
+| **`embed_tokens` 侧** | ① PCP 组内 All-Gather（把各卡负责的子序列 token 编号收集拼齐到每张卡） → ② 本地查表（未命中本分片行置 0） → ③ PCP 组内 Reduce-Scatter（把各分片查出的向量相加归约，再按卡切分发回各自持有段） → ④ TP 组内 All-Reduce 累加各 TP 分片查出的嵌入向量（隐藏维 `[T, H]`；未命中分片已置 0） | **多 2 次 PCP 通信**（All-Gather + Reduce-Scatter） |
 | **`lm_head` 侧** | ① 本地词表分片投影 → ② 常规路径先在 PCP 组 All-Gather（收集各 PCP 分片的词表分数） → ③ 再在 TP 组 All-Gather 拼回完整 logits（未归一化的词表打分） | 常规路径 **多 1 次 PCP All-Gather**；投机解码（speculative decoding）等传 `skip_gather` 的调用方两条路径均不 gather，不受影响 |
 
 ## 互斥规则、静态缓冲容量与部署边界
@@ -140,19 +140,8 @@ file: param-pcp-embed-lmhead-sharding
 ## 对照源码
 
 - **配置定义、细粒度 TP 校验与缓存清理**：`v0.30.0` 基线字段定义见 `ascend_config.py#L582` [C1]，细粒度 TP 约束见 `ascend_config.py#L1322-L1436` [C2]，读取与缓存清理见 `utils.py#L240-L246, #L1694-L1700` [C6][C7]，`PCP > 1` 要求 V2 runner 见 `platform.py#L1652-L1658` [C8]，官方配置表说明见 `additional_config.md#L66` [S9]。
-- **生效门、切分通信与静态缓冲校验**：`vocab_parallel_embedding.py#L92-L133` 负责 `disable_tp` 优先级、前缀匹配与细粒度 TP 冲突检查 [C3]；`#L301-L405` 与 `#L560-L625` 分别实现 `embed_tokens` 的静态缓冲容量检查、PCP All-Gather/Reduce-Scatter 顺序与 `lm_head` 两级 All-Gather（含 `skip_gather` 例外）[C4][C5]。
+- **生效门、切分通信与静态缓冲校验**：`vocab_parallel_embedding.py#L92-L133` 负责 `disable_tp` 优先级、前缀匹配与细粒度 TP 冲突检查 [C3]；`#L301-L435` 与 `#L560-L625` 分别实现 `embed_tokens` 的静态缓冲容量检查、PCP All-Gather/Reduce-Scatter 与 TP All-Reduce 顺序及 `lm_head` 两级 All-Gather（含 `skip_gather` 例外）[C4][C5]。
 - **待核**：`1/PCP` 为同格式同补齐条件下的权重分片比例，实际整卡显存（含交换缓冲）、时延与精度对照在本工作区尚无 NPU 实机验证 [D][!]。
-
-## 版本谱系
-
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.enable_pcp_embedding_lmhead_weight_sharding` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
 
 ## 参数定义（自动生成）
 
@@ -172,3 +161,14 @@ file: param-pcp-embed-lmhead-sharding
 源码未提供字段注释。
 
 约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.enable_pcp_embedding_lmhead_weight_sharding` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.30.0 | 有 | `c09d3e20` |
+| releases/v0.32.0rc | 有 | `8b228fa5` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

@@ -64,7 +64,7 @@
   <rect x="586" y="48" width="300" height="68" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
   <rect x="586" y="48" width="5" height="68" rx="2" fill="#087f73"/>
   <text x="602" y="69" font-size="14" font-weight="700" fill="#065f56">YaRN（分频段 + 温度 t）</text>
-  <text x="602" y="89" font-size="12.5" fill="#17211f">按圈数 α=1, β=32 分三区，快对留 1.0×</text>
+  <text x="602" y="89" font-size="12.5" fill="#17211f">vLLM truncate=True，按 α=1, β=32 分区</text>
   <text x="602" y="108" font-size="12.5" fill="#065f56">cos/sin × (0.1·ln s + 1) ≈ 1.07，续训省约 10×</text>
 
   <rect x="586" y="126" width="300" height="68" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>

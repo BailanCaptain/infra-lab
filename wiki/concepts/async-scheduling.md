@@ -119,7 +119,7 @@ $$\Delta_{\text{new}} = N_{\text{known}} + N_{\text{placeholder}} - N_{\text{com
 | 第 $k$ 步采样结果回传 | 9 | 1 | 9 | 已知 +1、占位 −1，接着排第 $k+2$ 步 |
 
 输出占位还顺带守护三条边界：
-1. **前缀缓存只登记已落盘位置**：开启 [Prefix caching](prefix-caching.md) 时，登记上限锁在 `已算 − 输出占位`（上表第 3 行为 `9 - 1 = 8`），尚未算完的在途位置绝不会提前暴露给其他请求复用。
+1. **前缀缓存按两阶段上限只登记已确认满块（排除在途占位）**：开启 [Prefix caching](prefix-caching.md) 时，只有在有效进度凑满整块（默认块长 `128` 词/块）后才会登记进前缀索引，且两个阶段采用不同上限——在 `allocate_slots` 分配期，上限压在 `min(total_computed_tokens + num_new_tokens, request.num_tokens)`（仅限已确定非占位 token）；待异步结果回传更新进度后，登记上限按 `num_computed_tokens - num_output_placeholders` 计算（上表第 3 行为 `9 - 1 = 8`），在途占位位置绝不会提前暴露给其他请求复用。
 2. **分段预填充中间块不记占位**：[Chunked Prefill](chunked-prefill.md) 的中间分块不产出新词，只有最后一段才加 1 个占位。
 3. **逼近生成上限时不盲目多排**：若在途那一步即使只产出保底 1 词也已触及最大输出长度，调度器直接跳过该请求，避免白算。
 
@@ -136,7 +136,7 @@ file: async-scheduling-fig-overlap-placeholder
 - **主机侧写 `-1` 占位，设备侧原地覆写真值**：主机输入表先把新词槽位填成 `-1`；上一轮采样结果留在设备端缓冲 `prev_sampled_token_ids` 里，准备下一步输入时直接在卡上把真值抄进对应位置（带投机解码时草稿候选同样留在卡上直抄）。
 - **独立拷贝流异步回传（D2H，Device-to-Host）**：采样本身仍在主计算流紧接前向执行，只是采样结果另走专用拷贝流 `async_output_copy_stream` 异步拷回主机内存并记录完成事件；[EngineCore](vllm-engine-core.md) 在下一圈 `pop` 最老批次并等待该事件收齐结果、核销占位并推送前端。异步改变的是“何时等待”，并未省掉回传本身。
 
-下面这张双栏协议时序图把[敲下回车之后](request-journey.md)（引擎内部第 2 站调度至第 7 站回传）拆成左右两栏：右栏沿 `EngineCore`、`Worker 主线程`、`NPU 主计算流` 与 `D2H 异步拷贝流` 四条生命线展开非阻塞提交、卡上补值与占位核销闭环；左栏除汇总上述普通 Decode 占位计数外，还把紧接后两节将逐一拆开的**投机解码乐观两步扣减（`K=2/A=1`）**、**抢占过期输出分流（`num_stale_output_tokens` / `drop_stale_output`）**、**结构化输出推迟采样**与 **`ACLGraph FULL` 当前流同步（`ENPU`/`EAGLE` 豁免）**集中列成速查边界，初读先抓主线、细节随后文对照即可：
+下面这张双栏协议时序图把[请求调用链](request-call-chain.md#七站分在三种进程里)（引擎内部第 2 站调度至第 7 站回传）拆成左右两栏：右栏沿 `EngineCore`、`Worker 主线程`、`NPU 主计算流` 与 `D2H 异步拷贝流` 四条生命线展开非阻塞提交、卡上补值与占位核销闭环；左栏除汇总上述普通 Decode 占位计数外，还把紧接后两节将逐一拆开的**投机解码乐观两步扣减（`K=2/A=1`）**、**抢占过期输出分流（`num_stale_output_tokens` / `drop_stale_output`）**、**结构化输出推迟采样**与 **`ACLGraph FULL` 当前流同步（`ENPU`/`EAGLE` 豁免）**集中列成速查边界，初读先抓主线、细节随后文对照即可：
 
 ```wiki-diagram
 file: async-scheduling-flow
@@ -146,9 +146,9 @@ file: async-scheduling-flow
 
 叠加[投机解码](speculative-decoding.md)（每轮猜 $K$ 个候选）后，排第 $k+1$ 步时第 $k$ 步究竟接受了几个还没回来，调度器与 Worker 统一先按**全部接受**乐观推进（实际产出 `1..K+1` 个有效词），结果回来再修正：
 
-- **调度器侧分两步扣减**：排步时输出占位直接加 $1 + K$，并用 $K$ 个 `-1` 充当候选占位；结果回传后，先按被拒候选数 $K - A$ 把“已算进度”和“输出占位”各减一次，再按实际收到的有效词数 $1 + A$ 把输出占位再减一次，两次扣减之和恰好等于 $1 + K$：
+- **调度器侧分两步扣减**：排步时输出占位按**本步实际送验草稿数** $K_{\text{sched}}$ 加上 $1 + K_{\text{sched}}$，而为下一轮草稿填入的 `-1` 占位槽数则取**下一步计划草稿数** $K_{\text{next}}$（固定 $K$ 时 $K_{\text{sched}} = K_{\text{next}} = K$；动态变长投机下两者可不同）。待先前某轮（当初送验 $K_{\text{prev}}$ 个候选）结果回传后，先按被拒候选数 $K_{\text{prev}} - A$ 把“已算进度”和“输出占位”各减一次，再按实际收到的有效词数 $1 + A$ 把输出占位再减一次，两次扣减之和严格等于该回传步当初预增的 $1 + K_{\text{prev}}$，动态变长下仍各自成对销账：
 
-   $$\Delta_{\text{cancel}} = (K - A) + (1 + A) = 1 + K = \Delta_{\text{add}}$$
+   $$\Delta_{\text{cancel}} = (K_{\text{prev}} - A) + (1 + A) = 1 + K_{\text{prev}} = \Delta_{\text{add}}(\text{step } k)$$
 
 | 统计时刻（示意：$K = 2$，本轮接受 $A = 1$ 个） | 算式 | 变化结果 |
 | --- | --- | --- |

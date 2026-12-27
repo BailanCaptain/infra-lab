@@ -4,18 +4,21 @@ import type {
   WeightPrecision,
 } from "../../sim/modelspec/deployCalculator";
 import type { AscendFamily, AscendTargetVersion } from "../../sim/rules";
-import { sanitizeDiagnosticText } from "../../sim/shared/diagnosticSanitizer";
-import { stripTerminalControlSequences } from "../../sim/shared/yamlRedactor";
+import {
+  needsYamlAstRedaction,
+  sanitizeDiagnosticTextFast,
+  stripTerminalControlSequences,
+} from "../../sim/shared/fastCredentialRedactor";
 
 const SAFE_WIKI_SLUG_RE = /^[a-z0-9][a-z0-9-_]{0,127}$/i;
-const UNSAFE_ANCHOR_CHAR_RE = /[\r\n\0/\\=<>@"'`#]/;
+const UNSAFE_ANCHOR_CHAR_RE = /[\r\n\0/\\=<>@"'`#:[\]{}\s]/;
 
 function sanitizeWikiBackAnchor(rawAnchor: string | null | undefined): string | null {
   const clean = stripTerminalControlSequences(rawAnchor ?? "")
     .trim()
     .replace(/^#+/, "");
   if (!clean || clean.length > 128 || UNSAFE_ANCHOR_CHAR_RE.test(clean)) return null;
-  if (sanitizeDiagnosticText(clean).redactionCount > 0) return null;
+  if (needsYamlAstRedaction(clean) || sanitizeDiagnosticTextFast(clean).redactionCount > 0) return null;
   return clean;
 }
 

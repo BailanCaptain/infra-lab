@@ -7,7 +7,7 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  本页遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 在启动编排、预登记与回退路径上完全一致，已确立先准备并预登记再借租约（缺必填会话配置抛 ValueError 触发回退）；v0.34.0 合并了 RForkConfigurationError 配置硬中止、统一 EPLB 绕过（PR #21707）、DeepSeek MTP / DSpark 归属恢复（PR #21333）、Engram 宿主表加载与全卡共享一致性协调器，并移除已废弃的 VllmEplbAdaptor 快照、新增三项昇腾 RoPE 缓存恢复；main 另于 d9945916 补入 MLA W_UV/W_UK_T 稠密化处理。
+  本页遵循三级基线契约的显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 在启动编排、预登记与回退路径上完全一致，已确立先准备并预登记再借租约（缺必填会话配置抛 ValueError 触发回退）；v0.34.0 合并了 RForkConfigurationError 配置硬中止、统一 EPLB 绕过（PR #21707）、DeepSeek MTP / DSpark 归属恢复（PR #21333）、Engram 宿主表加载与全卡共享一致性协调器，并移除已废弃的 VllmEplbAdaptor 快照、新增三项昇腾 RoPE 缓存恢复；main 另于 d9945916 补入 MLA W_UV/W_UK_T 稠密化处理。
 matrix:
   - aspect: 预登记与晚申请启动顺序
     cells:

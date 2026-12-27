@@ -816,7 +816,7 @@ export function layoutQwenLayer(rawVariant = '8b', { offsetX = 0, offsetY = 0 } 
     const rY = Wr.y1 + GAP_V;
     const rl = add({
       id: 'router_logits',
-      label: 'FP32 Softmax 128',
+      label: '路由打分 / FP32 Softmax',
       shapeText: `[6, 128]`,
       comp: 'router',
       kind: 'data',

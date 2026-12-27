@@ -130,6 +130,8 @@ describe("vitest-reader-cache content-hash invalidation & corruption safety", ()
       revision: built.revision,
       snapshotModuleCode: built.snapshotModuleCode,
       routesModuleCode: built.routesModuleCode,
+      homeDirectoryMetaCode: built.homeDirectoryMetaCode,
+      constellationLayoutCode: built.constellationLayoutCode,
       pages: built.pages,
       diagrams: built.diagrams,
       searchIndex: built.searchIndex,
@@ -147,6 +149,8 @@ describe("vitest-reader-cache content-hash invalidation & corruption safety", ()
     expect(hit?.revision).toBe(built.revision);
     expect(hit?.snapshotModuleCode).toBe(built.snapshotModuleCode);
     expect(hit?.routesModuleCode).toBe(built.routesModuleCode);
+    expect(hit?.homeDirectoryMetaCode).toBe(built.homeDirectoryMetaCode);
+    expect(hit?.constellationLayoutCode).toBe(built.constellationLayoutCode);
     expect(await readPrewarmedReaderCache(root, "wrong-key")).toBeUndefined();
 
     // Corrupt header/bytes must fail closed cleanly

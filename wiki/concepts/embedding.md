@@ -190,13 +190,13 @@ file: embedding-split
 3. 按掩码把越界位置对应的**输出向量行**清零；
 4. 跨 TP 组执行一次 `All-Reduce` 求和，使每张卡拿到完全一致的 `[T, 4096]` 进入第 1 层。
 
-下图串联了这套 `Qwen3-8B` `TP = 2` 流转与四组高频排障误区：
+下图串联了这套 `Qwen3-8B` `TP = 2` 查表流转与昇腾 `v0.30.0` 分支边界：
 
 ```wiki-diagram
 file: embedding-fig-vocab-parallel-qwen3
 ```
 
-需要注意两个工程细节：第一，词表表项常按 BF16（每数 2 字节）常驻显存，即使开启 W8A8 权重量化，普通模型的 `embed_tokens` 建层时默认也不接低比特量化配置（哪些矩阵量化、哪些保留 BF16 见[量化](quantization.md#哪些矩阵是-8-位哪些保持-bf16)）；第二，这套「入口求和、出口拼接」的多卡分工详见[张量并行](tensor-parallel.md#词表入口求和出口拼接)。若需要查看双机 `DP2 × TP8` 下 `GLM-5.3-Flash`（`154,880` 词表、每卡 `19,360` 行 / `151.25 MiB`、示例请求 R1 `32 KiB` 入口归约及 MTP 每步 4 行查表）的完整算例，请直接看独立分册：[GLM-5.3-Flash 词表进出与分段采样](glm-5-3-flash-mhc-and-moe.md#词表进出与分段采样154880-词表并行共享-lm_head-与-mtp-验证)。
+需要注意两个工程细节：第一，词表表项常按 BF16（每数 2 字节）常驻显存；`Qwen3Model`（继承 `Qwen2Model`）建层时虽会把 `quant_config` 传入 `VocabParallelEmbedding`，但是否量化取决于最终解析到的 `quant_method` 与量化忽略规则，常规 W8A8 配置下嵌入表仍保留 BF16（哪些矩阵量化、哪些保留 BF16 见[量化](quantization.md#哪些矩阵是-8-位哪些保持-bf16)）；第二，这套「入口求和、出口拼接」的多卡分工详见[张量并行](tensor-parallel.md#词表入口求和出口拼接)。若需要查看双机 `DP2 × TP8` 下 `GLM-5.3-Flash`（`154,880` 词表、每卡 `19,360` 行 / `151.25 MiB`、示例请求 R1 `32 KiB` 入口归约及 MTP 每步 4 行查表）的完整算例，请直接看独立分册：[GLM-5.3-Flash 词表进出与分段采样](glm-5-3-flash-mhc-and-moe.md#词表进出与分段采样154880-词表并行共享-lm_head-与-mtp-验证)。
 
 读完入口查表后，接着看[矩阵乘与权重](matmul-and-weights.md)，了解取出来的向量怎样被一层层投影成新的表示。
 
@@ -216,7 +216,7 @@ file: embedding-fig-vocab-parallel-qwen3
 
 ### 怎么开
 
-常规文本模型的入口层不需要额外开关：`Qwen3Model` 按 `vocab_size` 与 `hidden_size` 构建 `VocabParallelEmbedding`（默认不接权重量化配置，按 BF16 加载），昇腾平台自动注册替换为 `AscendVocabParallelEmbedding`。当 `TP = 1` 时直接执行本地 `F.embedding` 查表零通信；`TP > 1` 默认走 `_forward_standard` 执行「掩码索引 → 本地查表 → 越界清零 → TP `All-Reduce`」。
+常规文本模型的入口层不需要额外开关：`Qwen3Model`（继承 `Qwen2Model`）按 `vocab_size`、`hidden_size` 与 `quant_config` 构建 `VocabParallelEmbedding`（实际加载精度取决于解析到的 `quant_method` 与忽略层配置，常见 W8A8 场景仍保留 BF16），昇腾平台自动注册替换为 `AscendVocabParallelEmbedding`。当 `TP = 1` 时直接执行本地 `F.embedding` 查表零通信；`TP > 1` 默认走 `_forward_standard` 执行「掩码索引 → 本地查表 → 越界清零 → TP `All-Reduce`」。
 
 需要显式控制的两条扩展路径如下：
 

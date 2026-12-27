@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 680" width="1040" height="680" role="img" aria-label="五大集合通信原语流量公式、并行策略映射与昇腾 HCCL 和 MC2 物理承载全景：上区展示 All-Reduce、Reduce-Scatter、All-Gather、All-to-All、Broadcast 与点对点在完整张量 S 口径下的单卡发送量标尺与并行映射；下区对比机内 HCCS 392 GB/s 理论聚合与跨机 200GE RoCE 25 GB/s 的十倍以上带宽悬崖及 MC2/ALLGATHER/PP/DP 承载路由" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>五大集合通信原语流量公式、并行策略映射与昇腾 HCCL / MC2 物理承载全景（v0.30.0）</title>
-  <desc>通信原语与物理互联全景图：统一按完整张量 S 换算五大高频原语单卡发送量，通过零交叉正交路由映射至机内高速域（HCCS/UB 承载 TP/SP 与 MC2）与跨机网络域（200GE RoCE 承载跨机 EP/PP 与主机 Gloo 控制面），直观呈现 392 GB/s 对 25 GB/s 的带宽悬崖。</desc>
+  <desc>通信原语与物理互联全景图：统一按完整张量 S 换算五大高频原语单卡发送量，区分物理承载域（机内 HCCS/UB vs 跨机 200GE RoCE 与 CPU Gloo）与 MoE 选路策略（明确标注 Atlas A2 上 EP≥16 的 MC2 横跨机内 HCCS 与跨机 RoCE，而 A3/超节点 UB 留在域内），并区分常规 MC2 分段协同与 FUSED_MC2 单算子融合。</desc>
   <defs>
     <marker id="cc-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#087f73"/>
@@ -57,7 +57,7 @@
   <text x="402" y="169" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#065f56">2(N-1)/N · S</text>
   <rect x="564" y="158" width="144" height="12" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1"/>
   <rect x="564" y="158" width="144" height="12" rx="6" fill="#087f73"/>
-  <text x="726" y="169" font-size="12" fill="#17211f">TP 逐层 2× 归约部分和 · dist.all_reduce</text>
+  <text x="726" y="169" font-size="12" fill="#17211f">TP 逐层 2× 归约 · DP CPU Gloo 4 B MAX / 8 B SUM</text>
 
   <!-- Row 2: Reduce-Scatter -->
   <rect x="24" y="192" width="992" height="40" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
@@ -93,7 +93,7 @@
   <text x="402" y="361" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12.5" font-weight="700" fill="#936300">均 (N-1)/N·S / M</text>
   <rect x="564" y="350" width="144" height="12" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
   <rect x="564" y="350" width="72" height="12" rx="6" fill="#c78300"/>
-  <text x="726" y="361" font-size="12" fill="#17211f">PP isend/irecv(单链M) · 广播 · DP CPU 8 B</text>
+  <text x="726" y="361" font-size="12" fill="#17211f">PP isend/irecv(单链M) · 广播 · KVPP 段内广播</text>
 
   <!-- BRIDGE BAND 1: ZERO-CROSSING ORTHOGONAL ROUTING TO EXACT TARGET SUB-CARDS (y=386..438) -->
   <line x1="128" y1="386" x2="128" y2="436" stroke="#087f73" stroke-width="2" marker-end="url(#cc-arr-t)"/>
@@ -127,15 +127,15 @@
   <text x="34" y="625" font-size="12" fill="#4d5652">• 词表出口走 All-Gather</text>
   <text x="34" y="644" font-size="12" fill="#065f56">• 必须锁机内高速直连</text>
 
-  <!-- Sub-card 2: MC2 -->
+  <!-- Sub-card 2: Intra-Node / SuperPoD MC2 (A3 / UB / 950DT) -->
   <rect x="244" y="508" width="210" height="148" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="254" y="528" font-size="13" font-weight="700" fill="#3a4f93">昇腾 MC2 通算融合</text>
-  <text x="254" y="547" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">MoECommType.MC2</text>
-  <text x="254" y="568" font-size="12" fill="#17211f">• 派发/计算/收回分块重叠</text>
-  <text x="254" y="587" font-size="12" fill="#4d5652">• A2 无 LoRA 须 EP≥16</text>
-  <text x="254" y="606" font-size="12" fill="#4d5652">• 非第九原语，仍走 HCCL</text>
-  <text x="254" y="625" font-size="12" fill="#4d5652">• 单机 A3/950DT 免跨跳</text>
-  <text x="254" y="644" font-size="12" fill="#3a4f93">• v0.34+ fused_mc2 0–3</text>
+  <text x="254" y="528" font-size="13" font-weight="700" fill="#3a4f93">域内 MC2 / FUSED_MC2</text>
+  <text x="254" y="547" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">A3(16 die) / 950DT / UB</text>
+  <text x="254" y="568" font-size="12" fill="#17211f">• MC2：dispatch→GMM→combine</text>
+  <text x="254" y="587" font-size="12" fill="#4d5652">• FUSED_MC2：单算子融合重叠</text>
+  <text x="254" y="606" font-size="12" fill="#4d5652">• A3/UB 单域可纳 EP≥16</text>
+  <text x="254" y="625" font-size="12" fill="#4d5652">• 非第九原语，仍受 HCCL 管</text>
+  <text x="254" y="644" font-size="12" fill="#3a4f93">• A2 EP≥16 须跨机（见右）</text>
 
   <!-- Center Cliff Guardrail Box (x=476..564, w=88, cx=520) -->
   <rect x="476" y="438" width="88" height="230" rx="9" fill="#fff0e9" stroke="#b54237" stroke-width="1.5" stroke-dasharray="4 3"/>
@@ -156,23 +156,23 @@
   <rect x="586" y="484" width="430" height="12" rx="6" fill="#ffffff" stroke="#d88c82" stroke-width="1"/>
   <rect x="586" y="484" width="27" height="12" rx="6" fill="#b54237"/>
 
-  <!-- Sub-card 3: Cross-Node EP / ALLGATHER -->
+  <!-- Sub-card 3: Cross-Node EP (A2 MC2 & ALLGATHER) -->
   <rect x="586" y="508" width="210" height="148" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="596" y="528" font-size="13" font-weight="700" fill="#7a3a6a">跨机 EP 与 ALLGATHER</text>
-  <text x="596" y="547" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">prepare_finalize.py</text>
-  <text x="596" y="568" font-size="12" fill="#17211f">• 权重常驻，传远端激活</text>
-  <text x="596" y="587" font-size="12" fill="#4d5652">• dp_size&gt;1 才跨 DP</text>
-  <text x="596" y="606" font-size="12" fill="#4d5652">  2×All-Gather + 1×RS</text>
-  <text x="596" y="625" font-size="12" fill="#4d5652">• 4 卡 DP=1 跳过跨 DP</text>
-  <text x="596" y="644" font-size="12" fill="#7a3a6a">• 路由热度定变长发量</text>
+  <text x="596" y="528" font-size="13" font-weight="700" fill="#7a3a6a">跨机 EP：A2 MC2 / AG</text>
+  <text x="596" y="547" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">A2 8卡/机 · prepare_finalize</text>
+  <text x="596" y="568" font-size="12" fill="#17211f">• A2 EP≥16 MC2 跨 HCCS+RoCE</text>
+  <text x="596" y="587" font-size="12" fill="#4d5652">• AG 路线 dp&gt;1 走 2×AG+1×RS</text>
+  <text x="596" y="606" font-size="12" fill="#4d5652">• 4 卡 DP=1 跳过跨 DP 通信</text>
+  <text x="596" y="625" font-size="12" fill="#4d5652">• AG 流量按对齐批宽（非热度）</text>
+  <text x="596" y="644" font-size="12" fill="#7a3a6a">• ALLTOALL 按路由定变长发量</text>
 
   <!-- Sub-card 4: PP & DP CPU Control -->
   <rect x="808" y="508" width="208" height="148" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.3"/>
   <text x="818" y="528" font-size="13" font-weight="700" fill="#936300">PP 点对点与 DP 控制面</text>
   <text x="818" y="547" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">isend · sync_dp_state</text>
   <text x="818" y="568" font-size="12" fill="#17211f">• PP：段间异步点对点</text>
-  <text x="818" y="587" font-size="12" fill="#4d5652">• DP 控制：CPU Gloo</text>
-  <text x="818" y="606" font-size="12" fill="#4d5652">  2×int32 (8 B) SUM/MAX</text>
+  <text x="818" y="587" font-size="12" fill="#4d5652">• DP 控制：Gloo All-Reduce</text>
+  <text x="818" y="606" font-size="12" fill="#4d5652">  4 B MAX / 8 B SUM 状态</text>
   <text x="818" y="625" font-size="12" fill="#4d5652">• v0.34+ cpu_all_reduce_</text>
   <text x="818" y="644" font-size="12" fill="#936300">• 低频小载可安全跨机</text>
 </svg>

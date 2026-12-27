@@ -216,7 +216,7 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
         phase: ph,
         phaseU: pu,
         title: `01 · 输入分词 · ${wLbl(j)} → ${ready ? `#${tk.id}` : '?'}`,
-        wholeHtml: `<i>整块</i>原句 6 词 → <b>token_ids [6]</b>（1 词占 1 列，共 151,936 BPE 词表）`,
+        wholeHtml: `<i>整块</i>原句 6 词 → <b>token_ids [6]</b>（1 词 1 列；分词器 151,669 项，词表矩阵对齐至 151,936）`,
         oneHtml: `<i>当前</i>「${tk.text}」按 Qwen3 词表查出整数编号 <b>${ready ? `#${tk.id}` : '待查…'}</b> → 第 ${j + 1} 列`,
         pill: { pre: 'BPE(', swX: 'embed', mid: `「${tk.text}」) → `, val: ready ? `#${tk.id}` : '?' },
         stems: {
@@ -705,9 +705,11 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
             [`本模型 (${r}:1 GQA)`, spec.kvKiBPerTokenTotal / 768, `${spec.kvKiBPerTokenTotal} KiB/词`],
             [`标准 MHA (1:1)`, (spec.kvKiBPerTokenTotal * r) / 768, `${spec.kvKiBPerTokenTotal * r} KiB/词`],
             [
-              `已写入 ${landedKvWords}/6 词`,
-              Math.min(1, (spec.kvKiBPerTokenTotal * landedKvWords) / 1024),
-              landedKvWords > 0 ? `${spec.kvKiBPerTokenTotal * landedKvWords} KiB` : '0 KiB（待落槽）',
+              `L00 已写 ${landedKvWords}/6 词`,
+              Math.min(1, landedKvWords / 6),
+              landedKvWords > 0
+                ? `L00 ${kibLayer * landedKvWords} KiB（${spec.numLayers}层折算 ${spec.kvKiBPerTokenTotal * landedKvWords} KiB）`
+                : '0 KiB（待落槽）',
             ],
           ],
           sumHtml: `单层 <b>${spec.kvBytesPerTokenLayer} B/词</b> · GQA ${r}:1 省 <b>${r}×</b> KV 显存 · Decode 免重算历史`,
@@ -889,7 +891,7 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
         phase: ph,
         phaseU: pu,
         title: `09 · ${isPvMode ? 'P·V 加权求和与 32 头拼接' : '逐行 Softmax 概率'} · ${wLbl(qRow)}`,
-        wholeHtml: `<i>整块</i>Softmax(S) <b>[32, 6, 6]</b> × V <b>[${nKV}, 6, 128]</b> → 拼接 <b>[6, 4096]</b>`,
+        wholeHtml: `<i>整块</i>各头按组映射 <b>P_h [6,6] · V_{⌊h/${r}⌋} [6,128]</b>（32Q 共读 ${nKV}KV）→ 拼接 <b>[6, 4096]</b>`,
         oneHtml: isPvMode
           ? `<i>${qRow === 0 ? 'pos=0 仅看自己' : `汇聚 0..${qRow} 历史 V`}</i>Σ_{j=0..${qRow}} P[${qRow},j]·V${kvHead}[j] → 32 头拼齐 4096 维`
           : `<i>逐行 Softmax</i>减去行最大值取 exp 再除以行和 <b>${sm.sum.toFixed(3)}</b>，可见前缀 Σp = 1.00`,
@@ -1183,7 +1185,7 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
             camFocusIds: moeCamFocusIds,
             title: `12 · 路由器打分 (128 专家) · ${wLbl(j)} → 专家 #${pk.id}`,
             wholeHtml: `<i>整块</i>X_ffn <b>[6, 2048]</b> × W_router <b>[2048, 128]</b> → logits <b>[6, 128]</b>`,
-            oneHtml: `<i>打分</i>末词特征与 128 个专家路由向量逐维点积，专家 #${pk.id} 得分领先`,
+            oneHtml: `<i>打分</i>${wLbl(j)} 特征与 128 个专家路由向量逐维点积，专家 #${pk.id} 得分领先`,
             pill: { pre: 'dot(', swW: 'router', mid: ` W_r[#${pk.id}], `, swX: 'norm', post: ' X_ffn) = ', val: ready ? outTxt : '?' },
             stems: {
               w: { id: 'W_router', rowFrac: 0.22, colFrac: 0.17, valText: sgn(rBd.w[0], 3), comp: 'router' },
@@ -1239,7 +1241,11 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
             tray: isProb
               ? {
                   kind: 'bars',
-                  bars: moeTok.picks.slice(0, 6).map((p) => [`专家 #${p.id}`, p.weight / 0.25, ready ? `w=${p.weight.toFixed(4)} (${(p.weight * 100).toFixed(1)}%)` : '归一中…']),
+                  bars: moeTok.picks.map((p) => [
+                    `专家 #${p.id}`,
+                    p.weight / Math.max(0.01, moeTok.picks[0].weight),
+                    ready ? `w=${p.weight.toFixed(4)} (${(p.weight * 100).toFixed(1)}%)` : '归一中…',
+                  ]),
                   sumHtml: `Top-8 原始概率和 ${moeTok.top8RawSum.toFixed(4)} → 归一化后 8 项权重和严格 = <b>1.0000</b>`,
                 }
               : {
@@ -1247,7 +1253,7 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
                   picks: moeTok.picks,
                   activeIdx: 0,
                   sumHtml: ready
-                    ? `命中 8 专家: <b>${moeTok.picks.map((p) => `#${p.id}`).join(', ')}</b> · 激活率仅 6.25%`
+                    ? `单词命中 8 专家: <b>${moeTok.picks.map((p) => `#${p.id}`).join(', ')}</b> · 单词激活率 6.25%`
                     : `正在对 128 维路由分数做 FP32 Softmax 并排序挑选 Top-8…`,
                 },
           };
@@ -1255,6 +1261,7 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
 
         if (beatIdx === 4 || beatIdx === 5) {
           const outTxt = sgn(pk.eGate[0], 3);
+          const batchUniqueExperts = new Set(demo.moePerToken.flatMap((m) => m.picks.map((p) => p.id))).size;
           return {
             focusWord: j,
             focusHead: pk.slab,
@@ -1263,8 +1270,8 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
             camKey: moeCamKey,
             camFocusIds: moeCamFocusIds,
             title: `12 · 激活 8/128 专家 gate|up · 专家 #${pk.id} (槽 ${kPick + 1}/8)`,
-            wholeHtml: `<i>整块</i>仅唤醒 <b>8/128</b> 专家 W_moe_gu [2048, 1536] → moe_gu <b>[6, 8, 1536]</b>`,
-            oneHtml: `<i>稀疏执行</i>topk_idx 路由至专家 #${pk.id}（单专家 I_moe=768），其余 120 切片休眠`,
+            wholeHtml: `<i>整块</i>单词仅唤醒 <b>8/128</b> 专家（6 词整批并集命中 <b>${batchUniqueExperts}</b> 个）→ moe_gu <b>[6, 8, 1536]</b>`,
+            oneHtml: `<i>稀疏执行</i>${wLbl(j)} 路由至专家 #${pk.id}（I_moe=768），本词其余 120 专家零计算`,
             pill: { pre: `E_#${pk.id} dot(`, swW: 'expert', mid: ' W_gu, ', swX: 'norm', post: ' X_ffn) = ', val: ready ? outTxt : '?' },
             stems: {
               w: { id: 'W_moe_gu', head: pk.slab, rowFrac: 0.25, valText: sgn(pk.wGuGate[0], 3), comp: 'expert' },
@@ -1319,7 +1326,7 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
               op: '×',
               rows: [0, 1, 2, 3].map((m) => [`SiLU(${sgn(pk.eGate[m], 2)})=${sgn(pk.eSilu[m], 2)}`, sgn(pk.eUp[m], 2), sgn(pk.eH[m], 3)]),
               ellipsis: `⋮ 其余 764 维逐通道门控（每专家 I_moe = 768）`,
-              sumLabel: `moe_h[${j}, #${pk.id}, 0]`,
+              sumLabel: `moe_h[${j}, ${kPick}, 0]（专家 #${pk.id}）`,
               sumVal: ready ? outTxt : '?',
               sumHtml: `专家 #${pk.id} 门控激活 = <b>${ready ? outTxt : '?'}</b> · 准备经 W_moe_down 压回 2048 维`,
             },
@@ -1375,7 +1382,7 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
           camKey: moeCamKey,
           camFocusIds: moeCamFocusIds,
           title: `12 · Top-8 加权归约 Σ w_k·E_k(x) · ${wLbl(j)}`,
-          wholeHtml: `<i>整块</i>moe_down <b>[6, 8, 2048]</b> × topk_prob <b>[6, 8]</b> → ffn_out <b>[6, 2048]</b>`,
+          wholeHtml: `<i>整块</i><b>(moe_down [6,8,2048] * topk_prob [6,8,1]).sum(axis=1)</b> → ffn_out <b>[6, 2048]</b>`,
           oneHtml: `<i>加权合并</i>按重归一权重（Σw=1.0）加权合并 8 份专家输出（0 共享专家，无需额外加法）`,
           pill: { pre: 'Σ ', swW: 'router', mid: ' w_k · ', swX: 'expert', post: ' E_k(x) = ', val: ready ? outTxt : '?' },
           stems: {
@@ -1490,7 +1497,7 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
           camFocusIds: denseCamFocusIds,
           title: `12 · SwiGLU ${isUp ? '内容升维 W_up' : '门控升维 W_gate'} · ${wLbl(j)}`,
           wholeHtml: `<i>整块</i>X_ffn <b>[6, ${H}]</b> × ${wId} <b>[${H}, ${I}]</b> → ${isUp ? 'up' : 'gate'} <b>[6, ${I}]</b> (3×升维)`,
-          oneHtml: `<i>${isUp ? '内容支路' : '门控支路'}</i>X_ffn[${j}] 与 ${wId} 第 0 列逐维点积，产出 12,288 维中间表示`,
+          oneHtml: `<i>${isUp ? '内容支路' : '门控支路'}</i>X_ffn[${j}] 与 ${wId} 第 0 列点积得第 0 维标量（12,288 列并行产出 12,288 维）`,
           pill: { pre: 'dot(', swW: 'dense', mid: ` ${wId}, `, swX: 'norm', post: ' X_ffn) = ', val: ready ? outTxt : '?' },
           stems: {
             w: { id: wId, rowFrac: 0.35, colFrac: 0.25, valText: sgn(wRow[0], 3), comp: 'dense' },
@@ -1858,7 +1865,7 @@ export function getStepVisual(segN, beatIdx, beatFrac, spec) {
     }
 
     default: {
-      // Seg 16 (5 beats): B0 pick->pull raw logits, B1 mul exp(z-max), B2 sum / sumExp revealing probs, B3 place 「带宽」, B4 done Decode loop
+      // Seg 16 (5 beats): B0 pick->pull raw logits, B1 mul exp(z-max), B2 sum / sumExp revealing probs, B3 place 「容量」, B4 done Decode loop
       let ph = 'pick';
       let pu = f;
       let fProbs = { id: 'probs_next', mode: 'empty' };

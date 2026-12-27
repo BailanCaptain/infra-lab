@@ -105,7 +105,7 @@ file: linear-attention-intuition
 | --- | --- | --- |
 | 解码每步读多少历史 | 全部 $t$ 个可见位置的 `K`、`V`（线性膨胀） | 仅读本请求固定形状的状态矩阵 $S_{t-1}$ |
 | 处理 $n$ 个 token 的总算力 | $O(n^2 d)$ | $O(n d_k d_v)$（头宽固定时线性增长） |
-| 能否精确抄回任意旧 token | 能，各位置 `K`、`V` 独立原样留存 | 受限，多位置外积叠入同一有限秩矩阵 |
+| 能否独立无损留存并按位检索旧 token | 能，各位置 `K`、`V` 独立无损留存，可按位直接检索 | 受限，多位置外积叠入同一有限秩矩阵 |
 | 容量天花板受什么制约 | 物理显存池能切多少 KV 块 | 单头矩阵 $d_k \times d_v$ 的通道容量与遗忘策略 |
 
 ## 四代递推规则演化：从纯累加串味到 Gated DeltaNet 与 KDA
@@ -162,7 +162,7 @@ file: linear-attention-state
 
 如果把 `4,096` 个提示词按 $t = 1 \dots 4096$ 串行递推，四千多次细碎的矩阵乘向量会让 Cube 单元严重饥饿。**Chunkwise 分块并行**（如昇腾 `fla_npu`、`npu_chunk_gated_delta_rule` 与段长 $C = 64$ 的 `chunk_kda_fwd`）把输入切成长为 $C$ 的连续小段：每段输出由「**跨块项**（读入上段终态 $S_{c-1}$ 经衰减投影得到）+ **块内下三角项**（本段内部的高密度矩阵乘加）」两路相加汇合而成，一次性算出整段输出与段末增量；段与段之间再把前段终态 $S_0 \to S_1 \to S_2$ 按序传入下一段，段末写回最终递推状态与短卷积尾窗。它只用结合律重排计算顺序，与逐词递推数学等价（仅差浮点累加顺序），[分块预填充](chunked-prefill.md#历史状态必须跨段延续)跨轮续算时同样直接读取上轮留下的状态。
 
-**Decode 逐词递推**（单步推进 `1` 个位置，或[投机解码](speculative-decoding.md)验证 $1 + K$ 个位置，对应 `recurrent_gated_delta_rule` / `recurrent_kda`）则完全不必拼段内大矩阵：算子把本请求的状态槽读入片上缓存，核内融合完成归一化、门控衰减、误差更新与读出后原地写回，单步访存恒定 $O(d_k d_v)$。同一批次混有 Prefill、Decode 与投机验证请求时，昇腾实现按行分流计算后再按原行序拼回；试跑或空闲数据并行（DP）组陪跑不含注意力元数据时，则直接跳过短卷积与递推，仅走外层投影与输出门控：
+**Decode 逐词递推**（单步推进 `1` 个位置，或[投机解码](speculative-decoding.md)验证 $1 + K$ 个位置，对应 `recurrent_gated_delta_rule` / `recurrent_kda`）则完全不必拼段内大矩阵：算子把本请求的状态槽读入片上缓存，核内融合完成归一化、门控衰减、误差更新与读出后原地写回，单步访存恒定 $O(d_k d_v)$。同一批次混有 Prefill、Decode 与投机验证请求时，昇腾 GDN 实现（`ops/gdn.py`）先在短卷积 `causal_conv1d` **之前**依据 `spec_sequence_masks` 与对应 token 索引将投机验证行和普通行拆开，各自独立过短卷积；仅在普通非投机子批（`spec_sequence_masks is None`）过完短卷积后，若同时包含 Prefill 与 Decode 才触发 `split_non_spec` 将两者分流计算（存在投机验证行时 `split_non_spec` 为 `False`），最后按原行序拼回（KDA 走独立分派路径）；试跑或空闲数据并行（DP）组陪跑不含注意力元数据时，则直接跳过短卷积与递推，仅走外层投影与输出门控：
 
 ```wiki-diagram
 file: linear-attention-flow
@@ -174,7 +174,7 @@ file: linear-attention-flow
 
 [^kda-backend]: **后端抽象复用与实际算子分派**：昇腾 KDA 虽复用了带 `GatedDeltaNet` / Mamba 命名的后端抽象接口，但实际计算并不跑标量门 GDN，仍按模型层类型独立分派至 `chunk_kda_fwd` / `recurrent_kda`，且这里两种层的双状态均纳入统一分页块池管理。
 
-- **短卷积缓存（`conv_state`）**：保留最近 $w - 1 + K$ 个位置的输入特征（$w$ 为卷积核宽，默认 `4`；$K$ 为投机解码草稿步数）。在 **TP（张量并行）** 切分下，GDN 每卡宽 $(2 H_k d_k + H_v d_v) / \text{TP}$，KDA 每卡宽 $(H d + 2 H_k d_k) / \text{TP}$。
+- **短卷积缓存（`conv_state`）**：保留最近 $w - 1 + K$ 个位置的输入特征（$w$ 为卷积核宽，默认 `4`；$K$ 为投机解码草稿步数）。在 **TP（张量并行）** 切分下，GDN 每卡宽 $(2 H_k d_k + H_v d_v) / \text{TP}$（$H_k, d_k$ 为查询/键头数与维度，$H_v, d_v$ 为值头数与维度）；KDA 每卡宽 $(H d + 2 H_k d_k) / \text{TP}$（$H, d$ 为值/输出头数与维度，$H_k, d_k$ 为查询/键头数与维度；当两者相等时简写为 $3 H d / \text{TP}$）。
 - **递推状态矩阵（`recurrent_state`）**：保存压缩历史矩阵，GDN 每卡形状 `[H_v/TP, d_v, d_k]`，KDA 每卡形状 `[H/TP, d, d]`（KDA 默认 **FP32（32 位单精度浮点）** 精度，GDN 默认随短卷积精度，也可单独设 `mamba_ssm_cache_dtype`）。
 
 以 `Qwen3-Next` GDN 单层标准默认维度（`key_heads=16, value_heads=32, head_dim=128, conv_kernel=4`，未开投机 $K=0$，**BF16（16 位脑浮点）** 每数 `2 B`）核算单请求每层的净状态大小（无论提示词是 `4` 词还是 `128K` 词，完全恒定）：
@@ -185,7 +185,7 @@ file: linear-attention-flow
 | 递推矩阵状态（`32 × 128 × 128 × 2 B`） | `1,048,576 B`（`1,024 KiB`） | `256 KiB / 卡`（若设 `FP32` 为 `512 KiB`） |
 | **单层单请求净状态合计** | **`1,072 KiB`（约 `1.05 MiB`）** | **`268 KiB / 卡`** |
 
-状态天然跟着注意力头沿 TP 均分，各卡只维护本地头的状态矩阵，计算全程**零跨卡交换状态**，全层仅在行并行输出投影后做一次 TP All-Reduce。实际占用块数还受两项放大影响：① 混合模型与注意力层共用物理块池时，小页通过 `page_size_padded` 向大页补齐（见 [KV cache 规格](kv-cache-spec.md)）；② 每条请求预留的状态页上界随 `mamba_cache_mode` 变化——`none` 占 $1 + N_s$ 页（$N_s$ 为投机额外状态页），`align` 占 $2 + N_s + N_{\text{ckpt}}$ 页（`v0.34.0` 起 `--mamba-cache-mode` 已废弃无效、由默认 `--enable-prefix-caching` 自动驱动 `align`，开启 [`gdn_internal_prefill_checkpoints`](../params/gdn-internal-prefill-checkpoints-50f5ac80d583.md) 后按 `64` token 边界导出中间检查点块；注意 `main` 彻底移除该 CLI 且达能力门槛层开启检查点时校验与上游存在断链，见文末「对照源码 · [版本差异](#版本差异)」），`all` 占 $\lceil L_{\max}/B \rceil + N_s$ 页（`v0.30.0` 支持，自 `v0.32.0rc` 起已移除）。
+状态天然跟着注意力头沿 TP 均分，各卡只维护本地头的状态矩阵，计算全程**零跨卡交换状态**，全层仅在行并行输出投影后做一次 TP All-Reduce。实际占用块数还受两项放大影响：① 混合模型与注意力层共用物理块池时，小页通过 `page_size_padded` 向大页补齐（见 [KV cache 规格](kv-cache-spec.md)）；② 每条请求预留的状态页上界随 `mamba_cache_mode` 变化——`none` 占 $1 + N_s$ 页（$N_s$ 为投机额外状态页），`align` 占 $2 + N_s + N_{\text{ckpt}}$ 页（$N_{\text{ckpt}}$ 为前缀缓存沿途块边界保留的状态检查点页数），`all` 占 $\lceil L_{\max}/B \rceil + N_s$ 页（`v0.30.0` 基线支持，后续版本精简与检查点开关演进见文末「对照源码 · [版本差异](#版本差异)」）。
 
 当混合模型把 `34` 层 KDA（`FP32` 递推 + `BF16` 卷积）、`12` 层稀疏 MLA 与 **MTP（多词预测投机草稿）** `1+3` 草稿装进同一个双机块池时，单请求净载荷 `18.2 MiB` 经页补齐、4 份投机页与 12 个块号独占放大至 `85.0 MiB` 页容量与 `95.6 MiB` 块号配额。拿 **`85.0 MiB` 的补齐页容量**与 MLA 逐 token 增长的载荷比较，两者在约 `6,827` token 时相等。低于这个长度，定长状态反而占用更多显存。三种口径与双机空闲组的计算见[GLM-5.3-Flash 分册一：34 层 KDA 线性注意力](glm-5-3-flash-attention-and-dsa.md#34-层-kda-线性注意力门控增量更新短卷积与定长状态账)。
 

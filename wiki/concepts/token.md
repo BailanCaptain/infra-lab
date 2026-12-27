@@ -141,7 +141,7 @@ file: token-intro
 
 1. **底层原子（`256` 种 UTF-8 单字节兜底）**：UTF-8 编码下 ASCII 字符占 `1` 字节，常用汉字占 `3` 字节（如「推」为 `E6 8E A8`，「理」为 `E7 90 86`）。字节级 BPE 把全部 $2^8 = 256$ 个单字节收入基础词表，**任何合法 UTF-8 文本（含生僻字与 emoji）最差都能退回单字节表示，无需 `<unk>` 未知词标记**。
 2. **合并围栏（正则预切分 pre-tokenization）**：合并前先按字符类别切成互不跨越的小段——连续汉字与字母成段，数字按固定位数切开（`Qwen3` 按单数字切，部分模型按最多 `3` 位切），标点与空白单列，英文 `'s`/`'ll` 单列，词前紧邻的一个空格常并入后续段（如 `"hello world"` 切成 `"hello"` 与 `" world"`；按最多 3 位数字示意，「工作了2048秒。」预切成 `工作了`、`204`、`8`、`秒`、`。` 共 `5` 段）。
-3. **优先级循环合并**：训练分词器时按相邻频次生成合并表（行号越前优先级越高，`tokenizer.json` 仅存最终词表与合并表）。推理时每轮合并当前排名最高的一对相邻块，每并 `1` 次总块数减 `1`：
+3. **优先级循环合并**：训练分词器时按相邻频次生成合并表（行号越前优先级越高；`tokenizer.json` 除最终词表与合并表外，还一并存放预切分器、解码器与 `added_tokens` 配置）。推理时每轮合并当前排名最高的一对相邻块，每并 `1` 次总块数减 `1`：
 
 ```wiki-diagram
 file: token-bpe
@@ -170,7 +170,7 @@ file: token-template-positions
 
 在这个简化示例里，模板多占了 6 格，`prompt_len` 从 2 变成 8。每格都能在原有词表里查到编号，所以**序列多了 6 个位置，词表一行也没增加**。实际多出几格，要数所用模板和分词器最终给出的编号。
 
-以 `Qwen3-8B`（`vocab_size = 151936`、`bos_token_id = 151643`、`eos_token_id = 151645`）的 ChatML 模板为例，配套的 Jinja 脚本为每条消息加上开头 `<|im_start|>角色\n` 和结尾 `<|im_end|>\n`（其中 `<|im_end|>` 的编号为 `151645`）。`add_generation_prompt=True` 时末尾自动补 `<|im_start|>assistant\n`，并由 `enable_thinking` 等模板变量控制 `<think>...</think>` 前缀。
+以 `Qwen3-8B`（`vocab_size = 151936`、`bos_token_id = 151643`［`<|endoftext|>`］、`eos_token_id = 151645`）的 ChatML 模板为例，配套的 Jinja 脚本为每条消息加上开头 `<|im_start|>角色\n`（`<|im_start|>` 编号为 `151644`，并非 BOS）和结尾 `<|im_end|>\n`（`<|im_end|>` 编号为 `151645`）。`add_generation_prompt=True` 时末尾自动补 `<|im_start|>assistant\n`，并由 `enable_thinking` 等模板变量控制 `<think>...</think>` 前缀。
 
 注意**占独立词表编号不等于 `special=true`**。许多思考模型将 `<|im_start|>` / `<|im_end|>` 标为 `special=true`，却把 `<think>` 作为新增词元（added token）标为 `special=false`，以便 `skip_special_tokens=true` 反分词时隐去角色控制符而保留思考标签。
 
@@ -183,7 +183,7 @@ file: token-specimen-chat-pipeline
 排查对话长度与编码差异时，牢记三条主机侧规则：
 
 1. **`prompt_len` 统计的是套完模板后的完整编号序列**：系统提示、历史多轮消息、全部 `<|im_start|>` / `<|im_end|>` 边界符与助手引导符均计入 `prompt_token_ids`；只数最新一句用户裸文本永远对不上服务端校验长度。
-2. **一步直出编号，防二次编码重塞 BOS（序列起始符）**：`safe_apply_chat_template` 默认以 `tokenize=True` 直出扁平 `list[int]`（未显式指定 `return_dict` 时设为 `False`，以兼容 Transformers v5）。线下若先用 `tokenize=False` 拿文本再调 `tokenizer.encode(...)`，必须传 `add_special_tokens=False`，否则重复插入 BOS 会改变长度并令前缀缓存（Prefix Caching，按输入编号块哈希复用历史 KV 的机制）哈希发生变化。对比两次编码还要固定消息正文、分词器版本、模板文本和模板变量。
+2. **一步直出编号，防二次编码重塞 BOS（序列起始符）**：`safe_apply_chat_template` 默认以 `tokenize=True` 直出扁平 `list[int]`（未显式指定 `return_dict` 时设为 `False`，以兼容 Transformers v5）。线下若先用 `tokenize=False` 拿文本再调 `tokenizer.encode(...)`，必须传 `add_special_tokens=False`，否则在自动前置 BOS 的分词器（如 LLaMA 系列；Qwen3 分词器默认不自动补 BOS）上会重复插入 BOS，改变长度并令前缀缓存（Prefix Caching，按输入编号块哈希复用历史 KV 的机制）哈希发生变化。对比两次编码还要固定消息正文、分词器版本、模板文本和模板变量。
 3. **无模板目录调对话接口直接拒收**：`resolve_chat_template` 依次尝试「显式参数/命名模板 → `tools is None` 时的 `AutoProcessor` → `AutoTokenizer` → 内置回落模板」，四级皆空（常见于裸基座目录）即抛 `ChatTemplateResolutionError`。
 
 ## 生成的编号怎样变回文字？
@@ -262,7 +262,7 @@ vllm serve /models/Qwen3-8B-Base \
 | **`truncate_prompt_tokens` / `truncation_side`** | 默认均为 `None`（超长直接拒收）；正整数 $N$ 最多留 $N$ 个输入 token，`-1` 自动取满当前可用输入预算（如 `max_model_len=12`、输出 `4` → 预算 `8`）；`truncation_side=None` 时继承 `tokenizer.truncation_side`（无 `tokenizer` 时退回保留开头切片；`left` 留尾部、`right` 留开头） | 传 `0` 截空被拒，传大于可用输入预算的值或非法方向直接报错；仅文本超字符估算上界 `max_input_chars` 且显式指定方向时才按该方向预裁文本，不省主机 CPU 分词开销，多模态截断不可切碎媒体占位符 |
 | **`--limit-mm-per-prompt` / `skip_tokenizer_init`** | 按媒体条目数限流（未列模态默认 `999`）[^mm-embeds-zero]；`skip_tokenizer_init=True` 跳过分词与反分词初始化（在 `v0.30.0` 下仅适用于调用方已自行保证输入编号合法且只需收回整数编号的内部链路） | 负数或条目超限直接拒收（`image=1` 不自动拼图）；空提示词、生成任务 `prompt_len >= max_model_len` 在主机入口校验。编号越界检查还要求已初始化分词器 |
 
-`truncate_prompt_tokens` 字段范围为 `−1` 到 `2^63 − 1`，实际还受输入预算限制。假设编号为 `10…19`，输入预算为 8。设 `-1` 时，`left` 丢掉开头两个，保留 `12…19`，`right` 丢掉末尾两个，保留 `10…17`。显式要求保留 9 个会超过预算而被拒绝。
+`truncate_prompt_tokens` 字段范围为 `-1` 到 `2^63 - 1`，实际还受输入预算限制。假设编号为 `10…19`，输入预算为 8。设 `-1` 时，`left` 丢掉开头两个，保留 `12…19`，`right` 丢掉末尾两个，保留 `10…17`。显式要求保留 9 个会超过预算而被拒绝。
 
 [^mm-embeds-zero]: **预计算多模态嵌入特例**：开启 `enable_mm_embeds` 直接传入预计算的 `EmbeddingItems` / `DictEmbeddingItems` 时，若对应模态在 `limit_mm_per_prompt` 中设为 `0`，源码存在跳过条目数校验的分支，因此 `0` 不能等同于禁止一切预计算嵌入输入。
 

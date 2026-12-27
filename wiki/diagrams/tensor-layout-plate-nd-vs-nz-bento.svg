@@ -160,7 +160,7 @@
       <text x="42" y="595">0</text><text x="72" y="595">0</text><text x="102" y="595">0</text><text x="132" y="595">0</text>
     </g>
 
-    <text x="162" y="502" font-size="15" font-weight="700" fill="#8f3229">非整除边角补 0（不可省掉对齐位）</text>
+    <text x="162" y="502" font-size="15" font-weight="700" fill="#8f3229">非整除边角补 0（3×3→4×4 示意）</text>
     <text x="162" y="532" font-size="14" fill="#17211f">FP16/BF16 按 16×16 对齐（INT8 为 16×32）</text>
     <text x="162" y="562" font-family="var(--font-mono)" font-size="14" fill="#4d5652">17×17 FP16 (578 B) → 32×32 (2,048 B)</text>
     <text x="162" y="592" font-size="14" font-weight="700" fill="#8f3229">NZ 契合 Cube 吞吐，不等于更省显存</text>

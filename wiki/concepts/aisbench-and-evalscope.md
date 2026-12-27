@@ -4,6 +4,7 @@ title: AISBench 与 EvalScope 实战：压测模式、指标口径对齐与精�
 type: concept
 origin: direct
 legacyAnchors:
+  闭环并发-vs-开环到达率为什么测完吞吐还要测到达率: 闭环并发-vs-开环到达率三套工具的发压参数映射
   常见误解: 压测与精度评测高频误判核对
   生产边界与防坑速查表: 压测与精度评测高频误判核对
 summary: >-
@@ -76,32 +77,18 @@ updated: '2026-12-12'
 
 选型可以记成一句口诀：**开发调参随手冒烟用 `EvalScope`，测线上到达率与达标吞吐用 `vllm bench serve`，做昇腾全量精度基线与正式验收用 `AISBench`**。
 
-## 闭环并发 vs 开环到达率：为什么测完吞吐还要测到达率？
+## 闭环并发 vs 开环到达率：三套工具的发压参数映射
 
-压测工具向服务端发请求，背后其实是两种完全不同的发包节奏。打个比方：一家拉面馆门口如果站着迎宾员，规定店内最多同时坐 `16` 桌，吃空一桌才放下一桌进门，那么后厨卡顿多久，店里看起来都不会爆满；但到了真实午高峰，外面每分钟照常涌进来固定客流，偶尔还整车来旅游团，后厨慢半拍就会立刻排起长龙。
+[推理测量](inference-benchmarking.md#怎样让两次压测真正可比)已经解释了闭环固定并发（易触发 **Coordinated Omission 协调遗漏**，掩盖真实排队尾延迟）与开环固定到达率（按计划速率持续发单以暴露线上排队与 **Goodput** 拐点）的理论差异。落到三套工具上，对应的开关分工如下：
 
-推理压测的两种模式正是如此：
-
-1. **闭环固定并发（Closed-loop）**：对应 AISBench 配置 `batch_size` 且 `request_rate = 0`、EvalScope 的 `--parallel N`、以及 `vllm bench serve --max-concurrency N`。客户端把同时在途的请求数固定在 `N` 条，完成一条才补发下一条。它适合**摸清机器吃饱时的最大输出吞吐拐点**，例如把并发从 `1 → 4 → 16 → 64 → 128` 逐档拉高，观察总输出速率在哪一档见顶。但它存在 **Coordinated Omission（协调遗漏）** 盲区：一旦某批长提示词预填充或显存块抢占拖慢了服务，客户端会顺势等旧请求返回再发新请求，无意中替服务端削掉波峰，测出的 P99 延迟会比真实上线好看得多。
-2. **开环到达率（Open-loop）**：对应 `vllm bench serve --request-rate R --burstiness B`，或在 AISBench 中配置非零 `request_rate`。无论服务端快慢，客户端都按预定时间表以平均每秒 `R` 条的速率发单。突发度参数 `burstiness` 控制请求间隔分布：`1.0` 为指数间隔的标准泊松随机到达（限定总条数时在有限窗口内重缩放）；`0 < burstiness < 1` 模拟扎堆涌入的流量尖刺；`burstiness > 1` 趋近均匀等间隔。开环模式专门用来**划出线上安全承载上限**：在给定 SLO 下，机器能稳稳接住多少 **QPS**（每秒请求到达率）与 **Goodput**（完整口径见[推理测量](inference-benchmarking.md#吞吐提高了多少要先说清数了什么)）。
+1. **闭环固定并发（摸满载吞吐拐点）**：对应 AISBench 的 `batch_size` 且 `request_rate = 0`、EvalScope 的 `--parallel N`、以及 `vllm bench serve --max-concurrency N`。适合逐档拉高并发（`1 → 4 → 16 → 64 → 128`）看输出总吞吐在哪一档见顶，但不能拿它直接给线上 P99 背书。
+2. **开环到达率（测线上安全 QPS 与 Goodput）**：对应 `vllm bench serve --request-rate R --burstiness B`（`1.0` 为指数间隔的标准泊松随机到达，限定总条数时在有限窗口内重缩放；`0 < burstiness < 1` 模拟扎堆突发、`burstiness > 1` 趋近均匀等间隔），或在 AISBench 中配置非零 `request_rate`。
 
 注意一个容易被忽略的组合边界：如果在 `vllm bench serve` 里同时指定 `--request-rate` 与 `--max-concurrency`，当服务端处理跟不上到达速率时，并发信号量会强行压低实际发包速率，把原本想跑的开环压测悄悄变回闭环。做开环容量摸底时，应撤掉 `--max-concurrency` 或将其设得远高于预期在途峰值。
 
 ## 双端口径对齐：压测客户端与服务端 `/metrics` 为什么对不上？
 
-拿同一轮压测报告核对时，如果客户端和监控数值差了一截，十有八九不是脚本算错，而是**两套尺子的起点与终点本来就不重合**。
-
-沿用[敲下回车之后](request-journey.md#第一程敲下回车到首字上屏ttfb--ttft--ttfc--ttfa-各量哪一段)与[推理测量](inference-benchmarking.md#先把一个请求的几种等待分开)钉死的五层首响边界，从发出请求到用户读到正式回答，时间是一层套一层叠加的：
-
-| 首响指标层 | 起点 → 终点 | 真实覆盖的环节与混用边界 |
-|---|---|---|
-| **`TTFB`**（首字节时延） | 客户端发出 HTTP 请求 → 收到 HTTP 响应首字节 | 响应头可能早于模型输出。客户端记录的首个 SSE 事件也可能只有角色信息 |
-| **推理引擎 `TTFT`**（`vllm:time_to_first_token_seconds`） | `API Server` 收到请求 → 前端收到含首词的批次时取时，随后拆批记账 | 推理引擎标准 **TTFT**（首词元时延）：覆盖模板分词、首次排队与 NPU 预填充出首词；**早于增量反分词、SSE 打包与网络回传**，不含外部网关往返 |
-| **压测客户端 `TTFT`**（`vllm bench serve` / `AISBench` / `EvalScope`） | 压测端发出请求 → 收到首个有效流式 SSE 片段 | 在引擎 `TTFT` 之上叠加内网/反代传输、增量反分词与首包回传；在 `v0.30.0` 上游 Chat 压测端，收到首个非空 `choices` 片段即停表（即使 `delta` 只含角色而 `content` 为空），新版本已收紧过滤空增量首包（见文末版本切片） |
-| **`TTFC` / `TTFVT`**（首可见字符时延） | 用户敲回车 → 屏幕渲染出第 1 个非空可见字符 | 在压测客户端 `TTFT` 之外，还要跳过仅写角色的空首包、凑齐多字节 UTF-8 汉字，并叠加公网/业务网关与前端渲染耗时 |
-| **`TTFA`**（首答案时延） | 用户敲回车 → 屏幕出现第 1 个正式回答正文词 | 针对 `Qwen3`、`DeepSeek` 等思考模型：即便 `TTFT` 与 `TTFC` 很快进入 `<think>...</think>` 思考段，用户看到最终答案仍要等到 `TTFA` |
-
-看清五层首响后，再把压测客户端与服务端 Prometheus `/metrics`（指标字典见[容量与恢复](inference-capacity-and-reliability.md)）的 **TTFT**、**TPOT**（首字后每个输出词平均耗时）与 **ITL**（相邻两次输出的间隔）铺到同一条时间轴上，偏差出在哪一段一目了然：
+拿同一轮压测报告核对时，如果客户端和监控数值差了一截，十有八九不是脚本算错，而是**两套尺子的起点与终点本来就不重合**。五层首响的完整边界（`TTFB` → 引擎 `TTFT` → 压测客户端 `TTFT` → `TTFC/TTFVT` → 思考模型 `TTFA`）已统一定义在[敲下回车之后](request-journey.md#第一程敲下回车到首字上屏ttfb--ttft--ttfc--ttfa-各量哪一段)与[推理测量](inference-benchmarking.md#先把一个请求的几种等待分开)；下面直接把压测客户端与服务端 Prometheus `/metrics`（指标字典见[容量与恢复](inference-capacity-and-reliability.md)）的 **TTFT**、**TPOT** 与 **ITL** 铺到同一条时间轴上对照差异来源：
 
 ```wiki-diagram
 file: aisbench-specimen-metrics
@@ -130,7 +117,7 @@ file: aisbench-specimen-metrics
 file: aisbench-fig-accuracy-pitfalls
 ```
 
-1. **输出长度设短了，长思维链还没写到答案就被截断**：官方 AISBench 指南建议服务端 `--max-model-len` 大于 `35000`（`v0.34.0+` 文档收紧为大于等于 `35000`），且客户端 `max_out_len`（常规取 `32768`）加上输入词数必须小于服务端 `--max-model-len`。跑 `MATH-500`、`AIME 2024`、`GPQA` 这类长 **CoT**（思维链）题集时，如果顺手把 `max_out_len` 留在 `1024` 或 `2048`，模型还在草稿阶段就会撞顶停产；打开 `--dump-eval-details` 落盘明细看到大片 `finish_reason == "length"`，提取器自然抓不到最终答案。
+1. **输出长度设短了，长思维链还没写到答案就被截断**：官方 AISBench 指南建议服务端 `--max-model-len` 大于 `35000`（`v0.34.0+` 文档调整为大于等于 `35000`），且客户端 `max_out_len`（常规取 `32768`）加上输入词数必须小于服务端 `--max-model-len`。跑 `MATH-500`、`AIME 2024`、`GPQA` 这类长 **CoT**（思维链）题集时，如果顺手把 `max_out_len` 留在 `1024` 或 `2048`，模型还在草稿阶段就会撞顶停产；打开 `--dump-eval-details` 落盘明细看到大片 `finish_reason == "length"`，提取器自然抓不到最终答案。
 2. **漏配思维链剥离后处理器，判分正则误抓中间试错数**：`Qwen3` 思考模式或 `DeepSeek` 推理模型会先把推导过程写在 `<think>...</think>` 里，最后才输出正式结论。AISBench 的 `VLLMCustomAPIChat` 模板默认配置 `pred_postprocessor=dict(type=extract_non_reasoning_content)` 用于剥离思考段；若自写配置漏掉这一项，判分正则很容易从思考段里抓出中间算错的数字判零分。
 3. **小样本集没锁采样参数，随机起伏伪装成“版本掉点”**：对比两次基线时若保留高温随机采样且 `seed=None`，小样本数据集本身就会剧烈抖动。例如 `AIME 2024` 总共只有 `30` 道题，多对或少对 `1` 题就会带来约 `3.33` 个百分点的涨跌。做量化、调参或升级回归时，务必先锁 `temperature=0`（贪婪解码）或固定多组随机种子取均值；只有在对齐公开榜单分数时，才切回模型推荐采样参数（如 `temperature=0.6, top_p=0.95`）。
 4. **镜像环境变量各管各的路，混用照样卡在数据集拉取**：`VLLM_USE_MODELSCOPE=True` 只控制 vLLM 加载模型权重与分词器，**不会**把 HuggingFace 数据集下载切到 ModelScope；通过 `huggingface_hub` 或 `datasets` 拉数据集须配 `HF_ENDPOINT`；而脚本里直接写死的 `wget` 或 `git clone` 链接更不受 `HF_ENDPOINT` 改写，必须手动替换源地址。此外，按指南拉取多模态 `TextVQA` 数据集后，若服务端报 HTTP 400（提示 `image_url` 不是合法字典而拿到相对路径 `data/textvqa/train_images/...`），需把 `textvqa_val.json` 中的相对图片路径替换为容器内实际绝对路径。
@@ -175,7 +162,7 @@ ais_bench --models vllm_api_general_chat \
     --datasets gsm8k_gen_0_shot_cot_str_perf.py \
     --summarizer default_perf --mode perf
 
-# 多模态性能模式（TextVQA，使用流式模型模板并确认图片路径已改绝对路径）
+# 多模态性能模式（TextVQA：服务端须改用支持图像输入的多模态模型如 Qwen2.5-VL/Qwen3-VL，而非上方纯文本 Qwen3-8B；使用流式模板并确认图片路径已改绝对路径）
 ais_bench --models vllm_api_stream_chat \
     --datasets textvqa_gen_base64 \
     --summarizer default_perf --mode perf
@@ -222,7 +209,7 @@ vllm bench serve \
     --burstiness 1.0 \
     --goodput ttft:2000 tpot:50
 
-# 同步抓取服务端 Prometheus 三大时延直方图做双端核对
+# 压测前后各抓一次服务端 Prometheus 三大时延直方图做区间差分（单次快照反映进程累计桶计数，计算本轮均值/分位须取前后差分或用 PromQL rate() 窗口）
 curl -s http://127.0.0.1:8000/metrics | grep -E "time_to_first_token|inter_token_latency|time_per_output_token"
 ```
 

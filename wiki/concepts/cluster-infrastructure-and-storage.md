@@ -107,15 +107,15 @@ file: cluster-infra-fig-three-planes-rail
 跨节点执行 **MoE 专家并行（EP）**、**流水线并行（PP）** 或 **PD 分离**（Prefill 预填充与 Decode 解码拆池部署）的 KV 传输，走的是独立参数面 **RDMA**（远程直接内存访问）高速网（参见 [CANN 与 HCCL](cann-hccl.md)）。在昇腾集群上，不同硬件族的跨机形态与硬边界必须分清：
 
 - **Atlas A2（`0..7`）**：机内走 HCCS，跨机走 200GE / 400GE **RoCEv2** 直出光口。**关键拓扑红线**：在 `v0.30.0` 下，跨机经 RoCE 部署 MoE 模型时**不能同时开启 `PP > 1` 与 `DP > 1`**（底层 `MoeDistributeDispatch` 通信路径尚不支持该组合拓扑），跨机 RoCE MoE 务必固定 `PP = 1` 或 `DP = 1`。
-- **Atlas A3（`0..15` 双裸片超节点）**：单节点露出 16 个逻辑设备，同超节点内机内与跨机均走 **HCCS / 灵衢 UB** 高速互联（用 `hccn_tool -i $i -vnic -g` 查虚拟网卡 IP、`-hccs_ping` 测跨机连通，并用 `npu-smi info -t spod-info` 核对 `superpodid` 与 `SDID`）。
-- **Atlas 950DT（A5 系列镜像）**：官方容器启动模板除常规 `/dev/davinci*`、`/usr/local/dcmi` 与 `npu-smi` 外，还显式挂载 `/usr/local/Ascend/driver/tools/hccn_tool` 供跨机链路诊断。
+- **Atlas A3（`0..15` 双裸片超节点）**：单节点露出 16 个逻辑设备（8 颗物理双裸片 NPU），同超节点内机内与跨机均走 **HCCS / 灵衢 UB** 高速互联（用 `hccn_tool -i <0..15> -vnic -g` 查虚拟网卡 IP、`-hccs_ping -g sdid <对端SDID>` 测跨机 HCCS 连通，并用 `npu-smi info -t spod-info -i <0..7> -c <0|1>` 逐物理卡核对双裸片 `superpodid` 与 `SDID`；纯超节点 HCCS 组网下未接线的 RoCE 端口显示 `DOWN` 属正常）。
+- **Atlas 950DT（A5 系列镜像）**：`v0.30.0` 官方容器启动模板除常规 `/dev/davinci*`、`/usr/local/dcmi` 与 `npu-smi` 外，还显式挂载 `/usr/local/Ascend/driver/tools/hccn_tool` 供跨机链路诊断；自 `v0.34.0+` 起，950DT 迁移为 UB 网络预检命令 `urma_admin show` 与 `urma_ping`（见 [CANN 与 HCCL](cann-hccl.md#开箱环境核验启动配方与建链排障)）。
 
 在 RoCEv2 参数面交换网上，有两项必须配齐的底层设计：
 
 - **无损以太网三件套（RoCEv2 + PFC + ECN/DCQCN）**：RoCEv2 将 RDMA 封装在 UDP/IP 报文中（UDP 目的端口 `4791`），跑在标准三层 Leaf-Spine 交换网上。RDMA 极度怕丢包——哪怕丢一个包，Go-Back-N 重传就会拉爆全组尾延迟，因此交换机须协同配两道防线：
   1. **ECN（显式拥塞通知）+ DCQCN（主动温柔降速）**：交换机队列水线刚抬头就在 IP 头打拥塞标记，接收端网卡回发 **CNP（拥塞通知包）** 让发送端主动降速；
   2. **PFC（IEEE 802.1Qbb 优先级流量控制，链路级兜底刹车）**：突发流量（如 All-to-All 集中涌入）逼近缓冲区红线时，交换机向上游发 PAUSE 帧短暂暂停该优先级队列保零丢包。**关键陷阱**：只开 PFC 不调 ECN，暂停帧会逐跳反压蔓延成“PFC 暂停风暴”甚至死锁，生产网必须把参数面放在独立无损优先级队列并开启 PFC 死锁检测恢复。
-- **Rail-Optimized（轨优化）Leaf-Spine Clos 拓扑**：标准两层 Clos 网络由 **Leaf（叶交换机）** 和 **Spine（脊交换机）** 全互联构成。每台 8 卡节点拥有 8 个独立参数面网口，**轨优化布线把所有服务器的 `NPU #0` 连进 `Rail Leaf #0`、`NPU #1` 连进 `Rail Leaf #1`……以此类推**。跨节点的同号卡通信只需经过 **1 台 Rail Leaf** 一跳直达，不占 Spine 带宽；只有跨不同号卡的 All-to-All 流量才经 Spine 转发（配合交换机自适应路由缓解静态哈希极化）。
+- **Rail-Optimized（轨优化）Leaf-Spine Clos 拓扑**：标准两层 Clos 网络由 **Leaf（叶交换机）** 和 **Spine（脊交换机）** 全互联构成。每台 8 卡节点拥有 8 个独立参数面网口，**轨优化布线把同 Pod 内所有服务器的 `NPU #0` 连进 `Rail Leaf #0`、`NPU #1` 连进 `Rail Leaf #1`……以此类推**。同 Pod / 同 Rail Leaf 组内跨节点的同号卡通信只需经过 **1 台 Rail Leaf** 一跳直达，不占 Spine 带宽；跨不同号卡的 All-to-All 流量或跨 Pod / 跨 Leaf 组流量则经 Spine 转发（配合交换机自适应路由缓解静态哈希极化）。
 
 ### 3. 业务控制面与存储面（独立主机网卡）
 
@@ -154,7 +154,7 @@ $$t_{\text{NAS-64}} = \frac{140\text{ GB} \times 64}{10\text{ GB/s}} = 896\text{
 file: cluster-infra-fig-storage-scaling
 ```
 
-还要记住一个实机事实：**读完磁盘权重只是冷启动的第一段。** 根据 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)，即便权重已在本地高速盘，冷启动仍须支付三项不可忽略的非 I/O 时间开销——八进程并发导入预编译 `.pyc` 字节码可把导入耗时从 **`24.311 s` 压到 `12.598 s`**（省 `11.713 s`），首次懒加载权重转分形排布 `npu_format_cast(NZ)` 要花 **`7.1618 s`**（二次仅 `0.0007 s`），而 `Qwen3-8B` 完整冷初始化耗时达 **`95.83 s`**（对比 [Sleep Mode](sleep-mode.md) 唤醒 `2.482 s` 快 `38.61×`）。规划集群 `startupProbe` 时，务必把「并发读盘耗时 + 导入与格式转换 + ACL Graph 录图」加总计算。
+还要记住一个实机事实：**读完磁盘权重只是冷启动的第一段。** 根据 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)，即便权重已在本地高速盘，冷启动仍须支付多项不可忽略的非 I/O 时间开销（以下三项采自不同独立子实验，不可直接串联相加为单次冷启动拆解）：① 独立八进程导入实验测得预编译 `.pyc` 字节码可将导入耗时从 **`24.311 s` 压到 `12.598 s`**（省 `11.713 s`）；② 独立首次懒加载微基准测得权重转分形排布 `npu_format_cast(NZ)` 耗时 **`7.1618 s`**（二次仅 `0.0007 s`）；③ `Qwen3-8B`（`weight_nz_mode=0`）完整冷初始化耗时达 **`95.83 s`**（对比 [Sleep Mode](sleep-mode.md) 唤醒 `2.482 s` 快 `38.61×`）。规划集群 `startupProbe` 时，务必把「并发读盘耗时 + 导入与格式转换 + ACL Graph 录图」加总计算。
 
 ## 把冷启动压到秒级：权重分发、拓扑调度与跨机预检
 
@@ -169,7 +169,7 @@ file: cluster-infra-fig-storage-scaling
 
 ### 昇腾跨机集群上线前链路预检（复制即查）
 
-在多机拉起 `vllm serve` 前，先按硬件族逐项验通物理口、参数面 IP 与跨机连通性（以下命令无行尾干扰注释，状态须全为 `UP` 与 `success`）：
+在多机拉起 `vllm serve` 前，先按硬件族逐项验通物理口、参数面 IP 与跨机连通性（以下命令无行尾干扰注释；Atlas A2 RoCE 端口须全为 `UP` 与 `success`，Atlas A3 纯超节点 HCCS 组网下未接线的 RoCE 端口显示 `DOWN` 属正常，应以 `spod-info` 与 `-hccs_ping -g sdid` 为准）：
 
 ```bash
 # 1. Atlas A2（单机 8 卡 0..7）：查对端交换机口、链路状态、健康度与参数面 IP
@@ -182,14 +182,15 @@ for i in {0..7}; do hccn_tool -i $i -ping -g address <PEER_NPU_IP>; done
 ```
 
 ```bash
-# 2. Atlas A3 超节点（单机 16 逻辑卡 0..15）：查虚拟网口、超节点域 ID 与 HCCS 跨机连通
-for i in {0..15}; do hccn_tool -i $i -link -g; done
+# 2. Atlas A3 超节点（8 颗物理双裸片 NPU = 16 逻辑设备）：查虚拟网口、超节点域 ID 与 HCCS 跨机连通
 for i in {0..15}; do hccn_tool -i $i -vnic -g; done
-for i in {0..15}; do npu-smi info -t spod-info -i $i -c 0; npu-smi info -t spod-info -i $i -c 1; done
-for i in {0..15}; do hccn_tool -i $i -hccs_ping -g address <PEER_NPU_IP>; done
+# npu-smi -i 遍历物理卡 0..7，-c 0/1 查双裸片 superpodid 与 sdid（共 16 个逻辑设备）
+for i in {0..7}; do npu-smi info -t spod-info -i $i -c 0; npu-smi info -t spod-info -i $i -c 1; done
+# 超节点跨机 HCCS 连通测试（传对端 SDID；若接 RoCE 平面再另用 -link -g 与 -ping -g address）
+for i in {0..15}; do hccn_tool -i $i -hccs_ping -g sdid <PEER_SDID>; done
 ```
 
-- **核对要点**：① `lldp` 结果应确认同号卡接入对应 Rail Leaf；② A3 超节点须核对同并行组各卡的 `superpodid` 一致；③ 容器侧按业务面/控制面网卡显式隔离 `GLOO_SOCKET_IFNAME`、`TP_SOCKET_IFNAME` 与 `HCCL_SOCKET_IFNAME` / `HCCL_IF_IP`（完整多平面变量配置见 [CANN 与 HCCL](cann-hccl.md) 与 [环境准备与服务启动](ascend-env-and-serve.md)）。
+- **核对要点**：① A2 `lldp` 结果应确认同号卡接入对应 Rail Leaf；② A3 超节点须核对同并行组各卡的 `superpodid` 一致并记录对端 `sdid` 供 `-hccs_ping -g sdid` 探测；③ 容器侧按业务面/控制面网卡显式隔离 `GLOO_SOCKET_IFNAME`、`TP_SOCKET_IFNAME` 与 `HCCL_SOCKET_IFNAME` / `HCCL_IF_IP`（完整多平面变量配置见 [CANN 与 HCCL](cann-hccl.md) 与 [环境准备与服务启动](ascend-env-and-serve.md)）。
 
 ## 集群网络、存储与拓扑边界核对
 
@@ -213,4 +214,4 @@ for i in {0..15}; do hccn_tool -i $i -hccs_ping -g address <PEER_NPU_IP>; done
 - **参数面与 PD / KV 池连接器**：`NPUCommunicator` 经 HCCL 承接机内与跨机通信域 [C1]；PD 分离跨节点高速 KV 传输模块化基类 `MooncakeBaseConnector` 位于 `kv_p2p/mooncake/connector.py` [C2]；外置 KV 存储池连接器 `AscendStoreConnector` 位于 `kv_pool/ascend_store/ascend_store_connector.py` [C3]。
 - **跨实例热权重旁路与多机编排**：NetLoader 注册与网络热加载入口见 `netloader/__init__.py` 与 `netloader.py` [C4][C5]；RFork 零拷贝加载入口见 `rfork_loader.py` [C6]；多机外部 DP 协同示例见 `examples/external_online_dp/README.md` [C7]。
 - **官方多机约束与预检文档**：跨机 RoCE MoE 禁同开 PP 与 DP（`MoeDistributeDispatch` 限制）见 `pipeline_parallel.md` [S11]；Atlas A2（HCCS+RDMA，`0..7`）与 A3（跨机 HCCS，`0..15`、`vnic`、`spod-info`、`hccs_ping`）物理层要求与 `hccn_tool` 预检见 `large_scale_ep.md` [S12]；Atlas 950DT 容器显式挂载 `/usr/local/Ascend/driver/tools/hccn_tool` 见 `atlas-950dt.inc.md` [S15]；DeepSeek 3FS 计算存储分离实践 [S8]、Atlas 800T A2 `8×200GE` RoCE 直出规格 [S9] 与 CANN HCCL 参数面网卡隔离参考 [S10]。
-- **真机实测与推导边界**：`Ascend 910B3` 四卡机内 HCCS `TP=4` 微基准（`MatMulV3 70.57 µs`、HCCS 归约 hcom_allReduce_ `522.66~525.10 µs`、`17.63~17.93 GB/s`、`0.0 µs` 重叠）见实测基线 [M13]；八进程 `.pyc` 导入（`24.311s → 12.598s`）、首次 `npu_format_cast(NZ)`（`7.1618s`）与完整冷启动（`95.83s` vs 唤醒 `2.482s`）见实测基线 [M14]；64 节点 `140 GB` 模型权重体积与 `10 GB/s` NAS 为教学示意设定 [A]，对应 `896 s` 惊群耗时为纯 I/O 下界静态推演 [D]。
+- **真机实测与推导边界**：`Ascend 910B3` 四卡机内 HCCS `TP=4` 微基准（`MatMulV3 70.57 µs`、HCCS 归约 `hcom_allReduce_` `522.66~525.10 µs`、边样本 `17.63~17.93 GB/s`、`0.0 µs` 重叠）见实测基线 [M13]；独立八进程 `.pyc` 导入实验（`24.311s → 12.598s`）、独立首次 `npu_format_cast(NZ)` 微基准（`7.1618s`）与 `Qwen3-8B`（`weight_nz_mode=0`）完整冷启动（`95.83s` vs 唤醒 `2.482s`）见实测基线 [M14]；64 节点 `140 GB` 模型权重体积与 `10 GB/s` NAS 为教学示意设定 [A]，对应 `896 s` 惊群耗时为纯 I/O 下界静态推演 [D]。

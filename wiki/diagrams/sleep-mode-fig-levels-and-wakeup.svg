@@ -19,8 +19,6 @@
     </marker>
   </defs>
 
-  <rect x="0" y="0" width="1160" height="688" fill="#fbfaf6"/>
-
   <!-- Header -->
   <text x="16" y="26" font-size="17" font-weight="700" fill="#17211f">睡眠模式显存交接、分阶段唤醒与通信锚点协议时序（v0.30.0 基线）</text>
   <text x="16" y="46" font-size="12.5" fill="#66716d">左侧为主机内存与昇腾卡显存示意账（1 GiB = 22 px）及两条硬前提；右侧为 4 角色休眠释放、训练借卡、分阶段唤醒与锚点桥接时序</text>
@@ -209,7 +207,7 @@
 
   <!-- Phase 2 Content -->
   <rect x="504" y="332" width="440" height="38" rx="5" fill="#fbfaf6" stroke="#087f73" stroke-width="1.2" stroke-dasharray="4 3"/>
-  <text x="724" y="355" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">训练端借用腾出的 5 GiB 显存（推理进程存活，业务组已拆）</text>
+  <text x="724" y="355" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">训练端借用腾出的 5 GiB 显存（开额外清理时业务组已拆）</text>
 
   <rect x="954" y="330" width="178" height="42" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
   <text x="1043" y="348" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">轻量通信锚点组</text>
@@ -247,10 +245,10 @@
 
   <line x1="730" y1="604" x2="1060" y2="604" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#sm-arr-i)"/>
   <rect x="740" y="588" width="308" height="20" rx="4" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1"/>
-  <text x="894" y="602" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">重建业务通信组、专家路由状态与静态计算图</text>
+  <text x="894" y="602" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">可选额外清理：重建业务组、专家状态与静态图</text>
 
   <rect x="906" y="620" width="226" height="26" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="1019" y="637" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">释放轻量通信锚点组</text>
+  <text x="1019" y="637" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">（开额外清理时）释放锚点组</text>
 
   <line x1="716" y1="652" x2="558" y2="652" stroke="#087f73" stroke-width="1.7" stroke-dasharray="5 3" marker-end="url(#sm-arr-t)"/>
   <text x="637" y="646" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">全标签就绪 → 恢复调度放行</text>

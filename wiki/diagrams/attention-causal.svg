@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 470" width="900" height="470" role="img" aria-label="因果掩码可见范围对比：左侧 Prefill 3x3 下三角权重矩阵遮蔽未来位置，右侧 Decode 单行 q3 读取前 3 列 KV cache 并新算第 4 列" font-family="var(--font-sans)">
 <title>Prefill 遮住右上角的未来位置。即使 k₂ 得分最高，q₁ 分给它的权重仍是 0。Decode 直接复用前三个位置的 KV cache。</title>
-<desc>左图展示整段送入位置 0–2（T=3, S=3）的 3×3 注意力表，右上未来位置置 -∞ 后权重为 0；右图展示生成位置 3（T=1, S=4）只算 q3、k3、v3，k0–k2 与 v0–v2 从 KV cache 读出。</desc>
+<desc>左图展示整段送入位置 0–2（T=3, S=3）的 3×3 注意力表，右上未来位置置 -∞ 后权重为 0；右图展示 Decode 送入 Prefill 产出的位置 3 以预测位置 4（T=1, S=4），只算 q3、k3、v3，k0–k2 与 v0–v2 从 KV cache 读出。</desc>
 <defs>
   <marker id="ac-indigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
     <path d="M1 1.5L8.5 5L1 8.5Z" fill="#4c65b6"/>
@@ -84,7 +84,7 @@
 <rect x="456" y="46" width="428" height="368" rx="10" fill="#fbfaf6" stroke="#4c65b6" stroke-width="1.4"/>
 <circle cx="478" cy="68" r="11" fill="#4c65b6"/>
 <text x="478" y="72.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">2</text>
-<text x="496" y="73" font-size="14" font-weight="700" fill="#17211f">逐个生成（Decode）· 新位置 3 (T=1, S=4)</text>
+<text x="496" y="73" font-size="14" font-weight="700" fill="#17211f">Decode · 输入位置 3 预测位置 4 (T=1, S=4)</text>
 
 <rect x="470" y="86" width="400" height="28" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
 <text x="670" y="104.5" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#3a4f93">q₃Kᵀ/√d_k 分数 [1,4] → softmax → 单行权重 [1,4]</text>

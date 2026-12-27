@@ -360,7 +360,9 @@ export function compute2DInferenceTeaching(
     ] as const;
     const hybridDetails = [
       "含定长递推状态的混合模型（N>1）无法从 S₄ 倒退回 S₃：P 故意停在 p3 更新之前，只算 p0–p2 并押住有效 KV 与递推状态 S₃。",
-      "D 在本地池分好块 3、5 与递推状态接收槽，请求置为 WAITING_FOR_REMOTE_KVS 挂起等待拉取。",
+      pd.allocated
+        ? "D 已在本地池分好块 3、5 与递推状态接收槽，请求置为 WAITING_FOR_REMOTE_KVS 挂起等待拉取。"
+        : "D 正在本地池申请目的块 3、5 与递推状态接收槽，备齐后将请求置为 WAITING_FOR_REMOTE_KVS 挂起等待拉取。",
       "D 主动直读 P#7 → D#3，复制位置 p0、p1 的有效 KV。",
       "D 拉取 P#12 → D#5（位置 p2 的有效 KV）并同步接收定长递推状态 S₃；位置 p3 在 P 端未执行。",
       "D 发回传输完成通知（无论读成败均须通知以防 P 永久押块）；P 收齐通知后释放源块与状态缓冲。",

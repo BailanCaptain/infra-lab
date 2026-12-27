@@ -7,17 +7,18 @@ versions:
   - main
 updated: "2026-12-27"
 summary: >-
-  上游 vLLM 在四版本窗口中均保留 --enable-fault-tolerance CLI 入口；昇腾侧 v0.30.0、v0.32.0rc 与固定快照 v0.34.0@4fdaeb39 尚未接入 NPU 容错恢复链路（4fdaeb39 在 worker.py 显式抛 NotImplementedError），main@d9945916 落地完整 NPU 容错哨兵、超时联动与 EPLB 槽位重配（上游 releases/v0.34.0 分支已于 4fdaeb39 之后的 3ef0bcbe［PR #24398］回迁）。
+  上游 vLLM 与昇腾 NPU 容错恢复分阶段落地：上游 vLLM 在 v0.30.0 / v0.32.0rc 已提供 --enable-fault-tolerance、FaultToleranceConfig 与 EngineCoreSentinel 引擎级容错框架，后续至 v0.34.0 / main 补齐 eplb_redistribute 专家槽位重配；昇腾侧 v0.30.0、v0.32.0rc 与固定快照 v0.34.0@4fdaeb39 尚未接入 NPU 容错恢复（4fdaeb39 在 worker.py 显式抛 NotImplementedError），main@d9945916 落地完整 NPU 容错哨兵、超时联动与 EPLB 槽位重配（上游 releases/v0.34.0 分支已于 4fdaeb39 之后的 3ef0bcbe［PR #24398］回迁）。
 matrix:
-  - aspect: 上游 `--enable-fault-tolerance` 与 `FaultToleranceConfig`
-    baseline: "提供 `--enable-fault-tolerance` 参数入口，但昇腾侧尚未接入容错执行器与 EPLB 故障重配 [C1]"
+  - aspect: 上游 `--enable-fault-tolerance`、`FaultToleranceConfig` 与 `eplb_redistribute`
+    baseline: "上游 `v0.30.0` / `v0.32.0rc` 已提供 `--enable-fault-tolerance`、`FaultToleranceConfig` 与 `EngineCoreSentinel` 引擎级容错处理框架，但尚无 MoE `eplb_redistribute` 专家重配与昇腾侧接入 [C1]"
     deltas:
-      main: "完整落地 `FaultToleranceConfig`（`request_failure_policy=\"fail\"|\"recompute\"`）、`EngineCoreSentinel` 与 `eplb_redistribute` 死亡槽位标 `-1` 及冗余槽重配 [C2][C3]"
+      releases/v0.34.0: "上游 `v0.34.0` 延续 `FaultToleranceConfig` 与 `EngineCoreSentinel` 并新增 `eplb_redistribute` 专家槽位重配骨架（昇腾固定快照 `4fdaeb39` 仍拦截启动）"
+      main: "上游 `main` 完整延续 `FaultToleranceConfig`（`request_failure_policy=\"fail\"|\"recompute\"`）、`EngineCoreSentinel` 与 `eplb_redistribute` 死亡槽位标 `-1` 及冗余槽重配 [C2][C3]"
   - aspect: 昇腾 NPU 容错哨兵与超时联动（`npu_op_timeout_seconds`）
-    baseline: "无此链路（跨机 EP 单卡故障按整组通信域停摆处理）"
+    baseline: "昇腾 `v0.30.0` / `v0.32.0rc` 无此链路（跨机 EP 单卡故障按整组通信域停摆处理）"
     deltas:
       releases/v0.34.0: "固定快照 `4fdaeb39` 在 `worker.py` 显式抛 `NotImplementedError` 拦阻容错启动（上游后续 `3ef0bcbe`［PR `#24398`］已回迁）[C4]"
-      main: "落地 `npu_worker_sentinel.py`、`npu_op_timeout_seconds`（默认 `60s`，`>=1`）、`HCCL_EXEC_TIMEOUT=T` / `HCCL_EVENT_TIMEOUT=T+1`、`TASK_QUEUE_ENABLE=0` 与 Ascend 950 不支持缩容告警 [C5][C6]"
+      main: "昇腾 `main@d9945916` 落地 `npu_worker_sentinel.py`、`npu_op_timeout_seconds`（默认 `60s`，`>=1`）、`HCCL_EXEC_TIMEOUT=T` / `HCCL_EVENT_TIMEOUT=T+1`、`TASK_QUEUE_ENABLE=0` 与 Ascend 950 不支持缩容告警 [C5][C6]"
 notes: |
   ### 升级关注点
   - 在 `v0.30.0`、`v0.32.0rc` 或不含 `3ef0bcbe` 回迁的 `v0.34.0` 镜像中，跨机 MoE EP 集群仍须严格按「完整通信域即故障域」规划 $N+1$ 热备与整组重建。

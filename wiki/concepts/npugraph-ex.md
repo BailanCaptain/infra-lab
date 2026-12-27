@@ -142,7 +142,7 @@ file: npugraph-plate-three-tier
 这一点在 `Ascend 910B3` 真机微基准（`M = 2048, K = 4096, N = 4096`，数据摘自 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）里看得一清二楚：
 
 - **BF16 基线**：AddRmsNorm 耗 **`63.58 µs`**，紧接 `MatMulV3` 耗 **`256.61 µs`**，两步合计 `320.19 µs`。
-- **拆开跑的 W8A8 动态量化链**：把 `MatMulV3` 换成 8 位整数矩阵乘 `QuantBatchMatmulV3`（**`195.61 µs`**），纯矩阵乘本身提速高达 **`1.312×`**。但一旦前序量化以独立算子 DynamicQuant（**`31.79 µs`**）执行，中间张量多出一趟写出与读回，瞬间把 `DynamicQuant + QuantBatchMatmulV3` 的合计提速拖低到 **`1.128×`**；连同该组 AddRmsNorm（`65.04 µs`）整段合计 `292.45 µs`（未舍入 `292.446 µs`）只剩 **`1.095×`**——将近一半的量化红利被未融合的中间读写吃掉了。
+- **拆开跑的 W8A8 动态量化链**：把 `MatMulV3` 换成 8 位整数矩阵乘 `QuantBatchMatmulV3`（**`195.61 µs`**），纯矩阵乘本身提速高达 **`1.312×`**。但一旦前序量化以独立算子 DynamicQuant（**`31.79 µs`**）执行，独立量化算子自身的计算与中间张量写出读回开销叠加，瞬间把 `DynamicQuant + QuantBatchMatmulV3` 的合计提速拖低到 **`1.128×`**；连同该组 AddRmsNorm（`65.04 µs`）整段合计 `292.45 µs`（未舍入 `292.446 µs`）只剩 **`1.095×`**——将近一半的量化红利被未融合的独立量化计算与中间读写吃掉了。
 
 注意这组真机微基准测的是**未融合量化链的额外开销本身**，具体模型融合后的端到端收益仍须在目标负载上用设备 Profiler 实测核定。为了看清中间往返到底多搬了多少字节，再拿前面的乘加 `z = x * s + y` 做一个最小维度的教学示意推导（设张量 `4` 行 `8` 列，BF16 每数 `2` 字节）：
 
@@ -291,7 +291,7 @@ $$\text{原区间 } [1, 4],\;[5, 8] \;\longrightarrow\; \text{视觉编译区间
 
 ## 常见场景的编译融合配置配方（复制即跑）
 
-下面四段命令均无续行符行尾注释、复制即可直接运行；线上改配后务必按配方 D 核对生效日志，不要凭参数表面默认值假设优化已开启。
+下面五段命令（配方 A–E）均无续行符行尾注释、复制即可直接运行；线上改配后务必按配方 D 核对生效日志，不要凭参数表面默认值假设优化已开启。
 
 **配方 A：Atlas A2/A3 `v0.30.0` 生产主力（纯整图解码 + 三级编译加速）**
 
@@ -306,19 +306,22 @@ vllm serve /path/to/Qwen3-8B \
     --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":true,"enable_static_kernel":true}}'
 ```
 
-- **为什么这样配**：在 `v0.30.0` 下必须显式指定 `FULL_DECODE_ONLY`（避开默认 `FULL_AND_PIECEWISE` 静默清零三项开关）；显式传入 `enable_static_kernel: true` 且省略 `enable_super_kernel` 时，后者会自动跟随开启（若只想开静态核不开超核，请显式补 `"enable_super_kernel":false`）；`u = 0.85` 为切完 KV 后的整图捕获留足预算外显存余量，同时保持 `TASK_QUEUE_ENABLE=1` 避免与录图冲突。
+- **为什么这样配**：在 `v0.30.0` 下必须显式指定 `FULL_DECODE_ONLY`（或后端支持时的 `FULL`，以避开默认 `FULL_AND_PIECEWISE` 静默清零三项开关）；显式传入 `enable_static_kernel: true` 且省略 `enable_super_kernel` 时，后者会自动跟随开启（若只想开静态核不开超核，请显式补 `"enable_super_kernel":false`）；`u = 0.85` 为切完 KV 后的整图捕获留足预算外显存余量，同时保持 `TASK_QUEUE_ENABLE=1` 避免与录图冲突。
 
-**配方 B：关闭外部 `npugraph_ex` 或关闭单条本地规则做精度/故障二分排查**
+**配方 B：单变量关闭外部 `npugraph_ex`（切回本地 `fusion_pass_compile` 做故障二分）**
 
 ```bash
+export TASK_QUEUE_ENABLE=1
+export PYTORCH_NPU_ALLOC_CONF=expandable_segments:True
 export VLLM_LOGGING_LEVEL=INFO
 vllm serve /path/to/Qwen3-8B \
     --gpu-memory-utilization 0.85 \
+    --max-model-len 16384 \
     --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}' \
-    --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":false,"fuse_norm_quant":false}}'
+    --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":false}}'
 ```
 
-- **为什么这样配**：将 `enable_npugraph_ex` 置 `false` 只切回本地 `fusion_pass_compile` 通道，保留其余两条本地融合与 ACL Graph 捕获；逐项关闭 `fuse_norm_quant` / `fuse_qknorm_rope` / `fuse_muls_add` 可以把问题精确缩小到单条融合规则，不必一上来就用 `--enforce-eager` 把编译和录图一锅端。
+- **为什么这样配**：做故障或精度二分时务必遵循单变量递减——若从配方 A 起步（默认已自动跟随打开 `super_kernel`），先依次显式设 `"enable_super_kernel":false` 与 `"enable_static_kernel":false` 剥离三/二级加速；再用配方 B 仅把 `enable_npugraph_ex` 置 `false`，即可在同模型、同图模式下把外部后端与本地 `fusion_pass_compile` 干净隔离开（本地规则默认开启）；若问题仍存在，再按模型实际命中的单条规则逐项排查（如 BF16 `Qwen3-8B` 单独关 `"fuse_qknorm_rope":false`，W8A8 量化模型单独关 `"fuse_norm_quant":false`），不必一上来就用 `--enforce-eager` 把编译和录图一锅端。
 
 **配方 C：Atlas 300I DUO (`310P`) 显式关闭 `npugraph_ex` 限档启动**
 

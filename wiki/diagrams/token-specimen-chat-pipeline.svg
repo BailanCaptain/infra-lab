@@ -54,8 +54,8 @@
   <text x="38" y="182" font-size="12" fill="#17211f">四级回落 chat_template</text>
   <text x="38" y="200" font-size="12" fill="#4d5652">safe_apply (tokenize=True)</text>
   <text x="38" y="218" font-size="12" fill="#4d5652">return_dict=False 直出 IDs</text>
-  <text x="38" y="236" font-size="12" fill="#065f56">&lt;|im_start|&gt; · BOS 151643</text>
-  <text x="38" y="253" font-size="12" fill="#8f3229">缺模板抛 ResolutionError</text>
+  <text x="38" y="236" font-size="12" fill="#065f56">&lt;|im_start|&gt; 151644（非 BOS）</text>
+  <text x="38" y="253" font-size="12" fill="#8f3229">ChatTemplateResolutionError</text>
 
   <line x1="234" y1="192" x2="252" y2="192" stroke="#4c65b6" stroke-width="2" marker-end="url(#tk-arr-i)"/>
 

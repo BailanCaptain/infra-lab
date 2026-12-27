@@ -545,8 +545,8 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
     expect(sizeTop4).toEqual([
       "size-40a1c2ca47b8",
       "finegrained-tp-config-05b83fcdcf7d",
-      "kvpp-config-0445bd352140",
       "paged-attention",
+      "kv-cache-spec",
     ]);
     expect(
       agentWiki

@@ -3,7 +3,7 @@ id: weight-nz-mode-b9cf06865b95
 title: weight_nz_mode
 type: param
 summary: >-
-  控制线性层与 MoE 权重是否转换为昇腾专用 FRACTAL_NZ 分形排布（0 禁用、1 仅量化权重、2 含浮点权重）；默认 1 在 Sleep Mode 唤醒或 RL 权重热更新时会触发报错，须显式设为 0。
+  控制线性层与 MoE 权重是否转换为昇腾专用 FRACTAL_NZ 分形排布（0 禁用、1 仅量化权重、2 含浮点权重）；默认 1 在涉及权重卸载的 Sleep Mode 唤醒或 RL 权重热更新时会触发报错，须显式设为 0（rl_config 会自动清零，v0.34.0+ 仅释放 KV Cache 的 KV-only 休眠已放行）。
 aliases:
   - FRACTAL_NZ 权重模式
   - NZ 权重排布模式
@@ -46,7 +46,7 @@ rawSources:
 
 由于不同精度与运维场景的收益、约束差距明显，框架划出三档模式：
 
-- **纯浮点模型（BF16 / FP16）**：在 Atlas A2 / A3 上默认不强制转 NZ，省去重排耗时与格式限制；只有追求极限矩阵乘吞吐或使用 `xlite` 浮点优化时才手动开到 `2`。
+- **纯浮点模型（BF16 / FP16）**：在 Atlas A2 / A3 上默认不强制转 NZ，省去重排耗时与格式限制；只有追求极限矩阵乘吞吐或使用 `xlite`（昇腾轻量级浮点推理算子后端）浮点优化时才手动开到 `2`。
 - **低比特量化模型（W8A8 / W4A8 等）**：Decode 访存与 Cube 指令高度依赖分形排布，默认 `1` 即自动转换量化权重。
 - **强化学习（RL）权重热更新与 Sleep Mode（休眠显存释放）**：分形排布会破坏原地权重拷入与地址复用的一致性，因此要求整卡权重停留在普通 ND（`0`）。
 
@@ -116,5 +116,5 @@ if self.weight_nz_mode not in (0, 1, 2):
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

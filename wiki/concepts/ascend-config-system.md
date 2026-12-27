@@ -74,7 +74,7 @@ rawSources:
   ```bash
   --additional-config '{"ascend_compilation_config":{"enable_static_kernel":true},"enable_flashcomm1":true}'
   ```
-- **环境变量**：`vllm_ascend/envs.py` 在 `v0.30.0` 维护着 `14` 条环境变量表，每次属性访问都会经 `__getattr__` 现读当前进程的 `os.environ`。此外还有极早期代码直接调 `os.getenv` 读取表外变量（如 `DYNAMIC_EPLB`、`EXPERT_MAP_RECORD`），以及由底层 TorchNPU / CANN 直接消费的任务队列与内存分配变量（详见[昇腾算子下发流水与运行时调优](ascend-runtime-and-tuning.md)）。
+- **环境变量**：`vllm_ascend/envs.py` 在 `v0.30.0` 维护着 `14` 条环境变量表（含 `DYNAMIC_EPLB`，直到 `v0.34.0` 才移出该表），每次属性访问都会经 `__getattr__` 现读当前进程的 `os.environ`。此外还有极早期代码（如 `patch/platform/__init__.py`）在 `AscendConfig` 尚未初始化前直接调 `os.getenv` 读取表外变量（如 `EXPERT_MAP_RECORD`）或抢先直读 `DYNAMIC_EPLB`，以及由底层 TorchNPU / CANN 直接消费的任务队列与内存分配变量（详见[昇腾算子下发流水与运行时调优](ascend-runtime-and-tuning.md)）。
 
 进入逐层拆解前，先用下面这张全链路架构图总览三段主干：**顶部**是 CLI、JSON 与环境变量三路入口；**下左**是 `init_ascend_config` 工厂剥离旧键、Pydantic `extra="forbid"` 严检、`derive_and_validate` 派生与退市键拦截；**下右**是原子发布的进程级单例 `_ASCEND_CONFIG` 与 `NPUPlatform.check_and_update_config` 的 PD 角色改写：
 
@@ -175,13 +175,14 @@ Pydantic 构造完成后，工厂顺序执行 `derive_and_validate` 以及前置
 
 以下两条单条 `vllm serve` 命令展示了符合 `v0.30.0` 强类型嵌套层级的规范写法（生产使用请替换为实际模型路径与并行度）：
 
-**配方 1：标准 MoE 模型开启专家并行、编译融合子配置与顶层开关**
+**配方 1：标准 MoE 模型开启专家并行、兼容图模式与编译融合子配置**
 
 ```bash
 vllm serve /models/Qwen3-30B-A3B \
   --tensor-parallel-size 4 \
   --enable-expert-parallel \
   --gpu-memory-utilization 0.85 \
+  --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}' \
   --additional-config '{"ascend_compilation_config":{"enable_static_kernel":true,"fuse_norm_quant":true},"enable_cpu_binding":true,"weight_nz_mode":1}'
 ```
 
@@ -195,7 +196,7 @@ unset VLLM_ASCEND_ENABLE_FLASHCOMM1 && vllm serve /models/Qwen3-30B-A3B \
   --additional-config '{"enable_flashcomm1":false,"enable_prefill_mc2":true,"eplb_config":{"dynamic_eplb":false}}'
 ```
 
-> 上述两条配方针对 `Qwen3-30B-A3B`（仅含路由专家、无共享专家）取 `--gpu-memory-utilization 0.85` 与 `--enable-expert-parallel` 以避开默认图捕获期 `0.90` OOM 风险；若部署含共享专家的 MoE 模型（如 DeepSeek-V2/V3 系列），再按需叠加 `"multistream_overlap_shared_expert":true`。
+> 上述两条配方针对 `Qwen3-30B-A3B`（仅含路由专家、无共享专家）取 `--gpu-memory-utilization 0.85` 与 `--enable-expert-parallel` 以避开 `v0.30.0` 默认水位 `0.92` 下的图捕获期 OOM 风险；配方 1 同步显式传入 `--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'`（或 `PIECEWISE`），是因为默认 `FULL_AND_PIECEWISE` 会在 `platform.py` 中静默关闭 `enable_static_kernel`。若部署含共享专家的 MoE 模型（如 DeepSeek-V2/V3 系列），再按需叠加 `"multistream_overlap_shared_expert":true`。
 
 上线前可用 [推理工作台](#/tools) 一键扫描 `--additional-config` 嵌套层级与版本退市键冲突；遇到「开关写了却没效果」或升级回归时，按进程保留最终配置、安装路径与实际执行路径核对（配置已开启、功能实际触发、指标改善是三次独立核对，详见[版本与配置回归](inference-troubleshooting.md#版本与配置回归同一命令不等于同一路径)）。
 
@@ -221,5 +222,5 @@ unset VLLM_ASCEND_ENABLE_FLASHCOMM1 && vllm serve /models/Qwen3-30B-A3B \
 - **四版本演进对照**：`v0.30.0` → `v0.32.0rc`（`envs.py` 减至 `12` 条、新增 `runtime_config` 热重载控制面与 `b1_paged_verify_config`）→ `v0.34.0`（移出 `DYNAMIC_EPLB` 至 `11` 条、移出 `profiling_chunk_config` / `dynamic_spec_config`、新增 `quantized_all_reduce_config` / `expert_offload_config` / `shared_engram`）→ `main`（收口 `15` 项子配置、新增 `operator_timeout_ms` / `npu_op_timeout_seconds`）的逐项变化见**上方版本切片**。
 - **上游容器与 Hash（`vllm@ced6857a`）**：`--additional-config` CLI 注册与内部写键见 `vllm/engine/arg_utils.py#L1730-L1736`[C1]（内部写键见同文件 `#L2625-L2650`）；不透明容器与 `compute_hash` 纳入规则见 `vllm/config/vllm.py#L430-L569`[C3]。
 - **Pydantic 解析、派生与进程单例（`vllm-ascend@c09d3e20`）**：`AscendConfig` `ConfigDict(extra="forbid")`、`12` 组子配置与 `derive_and_validate`（`VLLM_ASCEND_ENABLE_FLASHCOMM1` 逻辑或兜底）见 `vllm_ascend/ascend_config.py#L562-L763`[C4]；`init_ascend_config` 工厂剥离旧键、`vllm_omni` 顶层过滤、`_ASCEND_CONFIG` 单例守卫（未初始化抛 `RuntimeError`[!]）、`get_ascend_config` 与 `clear_ascend_config` 见 `vllm_ascend/ascend_config.py#L1795-L1951`[C5]；`enable_sp` 消费者覆写见 `vllm_ascend/utils.py#L1071-L1105`[C10]。
-- **环境变量表、平台改写与退市记录（`vllm-ascend@c09d3e20`）**：`envs.py` `14` 条环境变量表（`3` 条带 `VLLM_ASCEND_` 前缀）与懒读 `__getattr__` 见 `vllm_ascend/envs.py#L38-L103`[C6]；平台注入 `ascend` 量化候选与 `check_and_update_config` 7 项前置校验顺序见 `vllm_ascend/platform.py#L307-L540`[C7]；PD `kv_producer` 重算调度改写与非 PD 抛 `ValueError` 见 `vllm_ascend/platform.py#L1116-L1146`[C8]；全局平台 patch 表外直读 `DYNAMIC_EPLB` / `EXPERT_MAP_RECORD` 见 `vllm_ascend/patch/platform/__init__.py#L35-L55`[C11]；Worker 侧 `init_ascend_config` 调用见 `vllm_ascend/worker/worker.py#L140-L165`。离线核验底稿见快照[S12]；`torchair_graph_config`、`ascend_scheduler` 与 `dp_allreduce_on_npu` 退市记录见官方发布说明[S13][S14]。
+- **环境变量表、平台改写与退市记录（`vllm-ascend@c09d3e20`）**：`envs.py` `14` 条环境变量表（`3` 条带 `VLLM_ASCEND_` 前缀）与懒读 `__getattr__` 见 `vllm_ascend/envs.py#L38-L103`[C6]；平台注入 `ascend` 量化候选与 `check_and_update_config` 7 项前置校验顺序见 `vllm_ascend/platform.py#L307-L540`[C7]；PD `kv_producer` 重算调度改写与非 PD 抛 `ValueError` 见 `vllm_ascend/platform.py#L1116-L1146`[C8]；全局平台 patch 直读 `os.getenv`（含表外 `EXPERT_MAP_RECORD` 及早期抢先直读 `DYNAMIC_EPLB`，后者直至 `v0.34.0` 才移出 `envs.py`）见 `vllm_ascend/patch/platform/__init__.py#L35-L55`[C11]；Worker 侧 `init_ascend_config` 调用见 `vllm_ascend/worker/worker.py#L140-L165`。离线核验底稿见快照[S12]；`torchair_graph_config`、`ascend_scheduler` 与 `dp_allreduce_on_npu` 退市记录见官方发布说明[S13][S14]。
 - **口径与实测边界**：子配置 `12` 组、环境变量 `14` 条（`3` 条带前缀）、`7` 个前置校验及全站现役 `45` 篇参数词条均按 `v0.30.0` 钉死源码与当前仓内页面实点[D]；省略 JSON 仅证明未从 CLI 覆盖，本页不涉及也未编造 `Ascend 910B3` 端到端性能实测，最终生效值与收益仍须结合目标模型启动日志与实机压测核对[I]。

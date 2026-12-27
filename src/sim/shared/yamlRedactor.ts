@@ -1,287 +1,30 @@
 import { isAlias, isCollection, isMap, isScalar, isSeq, parseAllDocuments, visit } from "yaml";
+import {
+  ALREADY_REDACTED_RE,
+  BEARER_PROSE_STOP_RE,
+  type DiagnosticRedactionMasks,
+  isCredentialKey,
+  isNonSecretLiteralText,
+  isNonSecretTokenKey,
+  isNonSecretTypedValue,
+  isWeakCredentialKey,
+  type RedactCountResult,
+  type RedactIpOptions,
+  redactIpAddresses,
+  stripTerminalControlSequences,
+} from "./redactorCore";
 
-export interface RedactCountResult {
-  readonly text: string;
-  readonly count: number;
-}
-
-export interface RedactIpOptions {
-  readonly mask: string;
-  readonly bracketedMask?: string | undefined;
-}
-
-const TERMINAL_CONTROL_RE = new RegExp(
-  [
-    "\\x1b\\][^\\x07\\x1b\\r\\n]*(?:\\x07|\\x1b\\\\)",
-    "\\x1b[PX^_][^\\x07\\x1b\\r\\n]*(?:\\x07|\\x1b\\\\)",
-    "\\x1b\\[[0-?]*[ -/]*[@-~]",
-    "\\x1b[()*+\\-./][@-~]",
-    "\\x1b[@-_]",
-  ].join("|"),
-  "g",
-);
-
-/**
- * Canonical terminal-control sequence decoder shared by client sanitizer and server evidence checks.
- */
-export function stripTerminalControlSequences(raw: string): string {
-  return raw.replace(TERMINAL_CONTROL_RE, "");
-}
-
-const IPV4_CORE_RE = /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
-const KNOWN_IPV6_SINGLE_PREFIX_RE =
-  /^(?:fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}|ff[0-9a-f]{2}|[23][0-9a-f]{3}|64|100)$/i;
-
-function parseIpv6Side(
-  side: string,
-  allowTrailingIpv4: boolean,
-): { hextets: number; hasIpv4: boolean; groups: string[] } | null {
-  if (side === "") return { hextets: 0, hasIpv4: false, groups: [] };
-  if (side.startsWith(":") || side.endsWith(":")) return null;
-  const groups = side.split(":");
-  let hextets = 0;
-  let hasIpv4 = false;
-  for (let i = 0; i < groups.length; i += 1) {
-    const part = groups[i]!;
-    if (part.includes(".")) {
-      if (!allowTrailingIpv4 || i !== groups.length - 1 || !IPV4_CORE_RE.test(part)) return null;
-      hasIpv4 = true;
-      hextets += 2;
-    } else {
-      if (!/^[0-9a-f]{1,4}$/i.test(part)) return null;
-      hextets += 1;
-    }
-  }
-  return { hextets, hasIpv4, groups };
-}
-
-function isValidIpv6Core(core: string): boolean {
-  if (!core.includes(":") || core.includes(":::")) return false;
-  const parts = core.split("::");
-  if (parts.length > 2) return false;
-  if (parts.length === 1) {
-    const parsed = parseIpv6Side(parts[0]!, true);
-    return parsed !== null && parsed.hextets === 8;
-  }
-  const left = parseIpv6Side(parts[0]!, false);
-  const right = parseIpv6Side(parts[1]!, true);
-  if (!left || !right) return false;
-  return left.hextets + right.hextets <= 7;
-}
-
-function isSafeUnbracketedIpv6(core: string, hasZone: boolean): boolean {
-  if (!isValidIpv6Core(core)) return false;
-  if (!core.includes("::") || hasZone) return true;
-  const [leftRaw = "", rightRaw = ""] = core.split("::");
-  const leftGroups = leftRaw ? leftRaw.split(":") : [];
-  const rightGroups = rightRaw ? rightRaw.split(":") : [];
-  if (rightGroups.some((g) => g.includes("."))) return true;
-  if (leftGroups.length + rightGroups.length >= 3) return true;
-  if (leftGroups.length === 0 && rightGroups.length === 0) return true;
-  if (leftGroups.length === 0 && rightGroups.length >= 1) {
-    return true;
-  }
-  if (leftGroups.length === 1 && rightGroups.length === 0) {
-    return true;
-  }
-  if (leftGroups.length === 2 && rightGroups.length === 0) {
-    return true;
-  }
-  if (leftGroups.length === 1 && rightGroups.length === 1) {
-    const l = leftGroups[0]!;
-    return KNOWN_IPV6_SINGLE_PREFIX_RE.test(l) || /^\d/.test(l);
-  }
-  return false;
-}
-
-const UNBRACKETED_IPV6_HEX_CORE_SRC =
-  "(?:(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|(?:[0-9a-fA-F]{1,4}:){1,7}:|(?:[0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,5}|::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){0,6})?)";
-
-const UNBRACKETED_IPV6_RE = new RegExp(
-  `(?<![A-Za-z0-9_]|::|(?<![A-Za-z0-9_])[0-9a-fA-F]{1,4}:)(?:((?:[0-9a-fA-F]{0,4}:){2,8}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3})(%[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_]|:[0-9a-fA-F:]|\\.\\d)|(${UNBRACKETED_IPV6_HEX_CORE_SRC})(%[A-Za-z0-9_.-]+)?(?![A-Za-z0-9_]|:[0-9a-fA-F:]|\\.\\d))`,
-  "g",
-);
-
-const EXPLICIT_ADDR_CONTEXT_RE =
-  /(?:^|[\s"'({[,;])(?:--?(?:host(?:name)?|ip|addr|address|bind(?:-address)?|listen(?:-address)?|advertise(?:-address)?|peer|endpoint|target|pod|master-addr|node(?:-ip|-name)?)(?:[ \t]*=[ \t]*["']?|[ \t]+["']?)|(?:(["'])(?:host(?:name)?|node(?:_name|_ip)?|ip|host_ip|if_ip|peer_ip|bind_ip|master_addr|node_ip|listen_addr|advertise_addr|client_ip|remote_addr|local_addr|endpoint|target|http_target|pod|pod_name|exported_instance|instance(?:_id)?|group(?:_name|_id)?|comm_group|pg_name|peer|[A-Za-z0-9_]*_(?:ip|addr|host))\1|(?:host(?:name)?|node(?:_name|_ip)?|ip|host_ip|if_ip|peer_ip|bind_ip|master_addr|node_ip|listen_addr|advertise_addr|client_ip|remote_addr|local_addr|endpoint|target|http_target|pod|pod_name|exported_instance|instance(?:_id)?|group(?:_name|_id)?|comm_group|pg_name|peer|[A-Za-z0-9_]*_(?:ip|addr|host)))[ \t]*[:=][ \t]*["']?(?:https?:\/\/)?)$/i;
-
-/**
- * Causal-domain tag positions (`host=`, `hostname=`, `node=`,
- * `node_name=`, `[host: …]`, `instance=`, `instance_id=`, `group=`, `comm_group=`, etc.).
- * Addresses here are rendered as bare, parseable aliases (`REDACTED_IP_<n>`) so distinct
- * causal domains stay distinct during cross-host / multi-instance cascade scoping.
- */
-const HOST_TAG_CONTEXT_RE =
-  /(?:(?:^|[^A-Za-z0-9_])(?:host(?:name)?|node(?:_name)?)["']?[^\S\r\n]*[:=][^\S\r\n]*["']?|\[[^\S\r\n]*(?:host|node)(?:[^\S\r\n]*[:=][^\S\r\n]*|[^\S\r\n]+|[-_])|(?:^|[^A-Za-z0-9_-])(?:host|node)[-_]|(?:^|[^A-Za-z0-9_])(?:instance(?:_id)?|group(?:_name|_id)?|comm_group|pg_name)["']?[^\S\r\n]*[:=][^\S\r\n]*["']?|\[[^\S\r\n]*(?:instance|group)[^\S\r\n]+|(?:^|[^A-Za-z0-9_])group[^\S\r\n]+|(?:^|[\s"'({[,;])(?:endpoint|target|pod(?:_name)?|exported_instance|http_target)["']?[^\S\r\n]*[:=][^\S\r\n]*["']?(?:https?:\/\/)?)$/i;
-
-/**
- * Explicit diagnostic version labels (`CANN version 8.0.0.1`, `driver_version=24.1.0.1`,
- * `version: "8.0.0.1"`, `{"version":\n"8.0.0.1"}`) where a 4-segment dotted tuple is a benign
- * software/firmware version, not an IPv4.
- */
-const EXPLICIT_VERSION_CONTEXT_RE =
-  /(?:^|[\s"'([,;])(?:[A-Za-z0-9_.-]+[^\S\r\n]+)?(?<!ip_)(?:version|ver|release|fw_ver|sw_ver|cann_version|driver_version|toolkit_version)["']?[^\S\r\n]*(?:[:=]\s*|[^\S\r\n]+)v?["']?$/i;
-
-function isHorizontalWsCode(code: number): boolean {
-  return (
-    code === 32 ||
-    code === 9 ||
-    code === 160 ||
-    code === 11 ||
-    code === 12 ||
-    (code > 127 && /\s/.test(String.fromCharCode(code)))
-  );
-}
-
-/**
- * Collect a bounded normalized prefix right before an IP match: horizontal whitespace runs (even
- * >48 NBSPs/spaces) collapse to `" "`, and when `allowNewlineAfterColon` is true, newlines
- * immediately following `:`/`=` (e.g. pretty JSON `"version":\n"8.0.0.1"`) also cross cleanly.
- */
-function getNormalizedPrefixBeforeIp(src: string, offset: number, allowNewlineAfterColon: boolean): string {
-  const out: string[] = [];
-  let p = offset - 1;
-  let inWsRun = false;
-  let skippedWsTotal = 0;
-  while (p >= 0 && out.length < 72 && skippedWsTotal < 8192) {
-    const code = src.charCodeAt(p);
-    if (code === 10 || code === 13) {
-      if (!allowNewlineAfterColon) break;
-      let q = p;
-      let sawColonOrEq = false;
-      while (q >= 0 && skippedWsTotal < 8192) {
-        const c = src.charCodeAt(q);
-        if (c === 10 || c === 13 || isHorizontalWsCode(c)) {
-          q -= 1;
-          skippedWsTotal += 1;
-          continue;
-        }
-        if (c === 58 || c === 61) {
-          sawColonOrEq = true;
-        }
-        break;
-      }
-      if (!sawColonOrEq) break;
-      if (!inWsRun) {
-        out.push(" ");
-        inWsRun = true;
-      }
-      p = q;
-      continue;
-    }
-    if (isHorizontalWsCode(code)) {
-      if (!inWsRun) {
-        out.push(" ");
-        inWsRun = true;
-      }
-      p -= 1;
-      skippedWsTotal += 1;
-      continue;
-    }
-    inWsRun = false;
-    out.push(src[p]!);
-    p -= 1;
-  }
-  out.reverse();
-  return out.join("");
-}
-
-function pickPrivateUseSentinel(raw: string): readonly [string, string] {
-  for (let code = 0xe000; code < 0xf8f0; code += 2) {
-    const open = String.fromCharCode(code);
-    const close = String.fromCharCode(code + 1);
-    if (!raw.includes(open) && !raw.includes(close)) return [open, close];
-  }
-  return ["\u0000IPA", "\u0000"];
-}
-
-/**
- * Redact valid IPv4 addresses (including sentence-trailing dot like `192.0.2.12.` when not followed
- * by digits) and all valid RFC-4291 IPv6 forms (including 7-hextet compressed `::`, `%zone`, and
- * IPv4-mapped `::ffff:a.b.c.d`) while preserving version numbers, `1.2.3.4.5`, `[12:34:56]`, and C++ `a::b`
- * outside explicit network address positions.
- *
- * Distinct addresses receive deterministic per-payload aliases in order of first appearance: the
- * first address uses the configured mask verbatim, later distinct addresses get `_<n>` suffixed masks
- * (`<REDACTED_IP_2>`), and analyzer host-tag positions get bare `REDACTED_IP_<n>` aliases. Equal
- * addresses always share one alias, so redaction never merges or splits hosts.
- */
-export function redactIpAddresses(raw: string, opts: RedactIpOptions): RedactCountResult {
-  const { mask } = opts;
-  const bracketedMask = opts.bracketedMask ?? mask;
-  let count = 0;
-  const [sOpen, sClose] = pickPrivateUseSentinel(raw);
-  const found: Array<{ key: string; bracketed: boolean }> = [];
-  const placeholder = (key: string, bracketed: boolean): string => {
-    found.push({ key, bracketed });
-    count += 1;
-    return `${sOpen}${found.length - 1}${sClose}`;
-  };
-
-  let text = raw.replace(
-    /\[([0-9a-fA-F:]+(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}|[0-9a-fA-F:]+)(%[A-Za-z0-9_.-]+)?\]/g,
-    (full, core: string, zone: string | undefined) => {
-      if (!isValidIpv6Core(core)) return full;
-      return placeholder(`${core.toLowerCase()}${zone ?? ""}`, true);
-    },
-  );
-
-  text = text.replace(
-    UNBRACKETED_IPV6_RE,
-    (
-      full,
-      v4Core: string | undefined,
-      v4Zone: string | undefined,
-      hexCore: string | undefined,
-      hexZone: string | undefined,
-      offset: number,
-    ) => {
-      const core = v4Core ?? hexCore ?? "";
-      const zone = v4Zone ?? hexZone;
-      if (!isSafeUnbracketedIpv6(core, Boolean(zone))) {
-        const before = getNormalizedPrefixBeforeIp(text, offset, true);
-        if (!EXPLICIT_ADDR_CONTEXT_RE.test(before)) return full;
-      }
-      return placeholder(`${core.toLowerCase()}${zone ?? ""}`, false);
-    },
-  );
-
-  text = text.replace(
-    /(?<![A-Za-z0-9_.])(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![A-Za-z0-9_]|\.\d)/g,
-    (full, offset: number) => {
-      const before = getNormalizedPrefixBeforeIp(text, offset, true);
-      if (EXPLICIT_VERSION_CONTEXT_RE.test(before)) return full;
-      return placeholder(full, false);
-    },
-  );
-
-  if (found.length === 0) return { text, count };
-  const reservedAliasIds = new Set<number>();
-  if (/redacted_ip_/i.test(raw)) {
-    for (const m of raw.matchAll(/\bREDACTED_IP_(\d+)\b/gi)) {
-      reservedAliasIds.add(Number(m[1]));
-    }
-  }
-  let nextAliasId = 1;
-  const aliasByKey = new Map<string, number>();
-  const sentinelRe = new RegExp(`${sOpen}(\\d+)${sClose}`, "g");
-  text = text.replace(sentinelRe, (_m, idRaw: string, offset: number, whole: string) => {
-    const entry = found[Number(idRaw)]!;
-    let aliasIndex = aliasByKey.get(entry.key);
-    if (aliasIndex === undefined) {
-      while (reservedAliasIds.has(nextAliasId)) nextAliasId += 1;
-      aliasIndex = nextAliasId;
-      reservedAliasIds.add(aliasIndex);
-      nextAliasId += 1;
-      aliasByKey.set(entry.key, aliasIndex);
-    }
-    const before = getNormalizedPrefixBeforeIp(whole, offset, true);
-    if (HOST_TAG_CONTEXT_RE.test(before)) return `REDACTED_IP_${aliasIndex}`;
-    return entry.bracketed ? bracketedMask : mask;
-  });
-
-  return { text, count };
-}
+export {
+  type DiagnosticRedactionMasks,
+  isCredentialKey,
+  isNonSecretTokenKey,
+  isNonSecretTypedValue,
+  isWeakCredentialKey,
+  type RedactCountResult,
+  type RedactIpOptions,
+  redactIpAddresses,
+  stripTerminalControlSequences,
+};
 
 const AUTH_SCHEME_SRC =
   "(?:Bearer|Basic|Token|ApiKey|Digest|Negotiate|NTLM|DPoP|HOBA|Mutual|Vapid|OAuth|Hawk|Signature|AWS4-HMAC-SHA256|SCRAM-[A-Za-z0-9-]+)";
@@ -306,7 +49,6 @@ const SHELL_BOUNDARY_LINE_RE =
   /^[ \t]*(?:#!\/|(?:export|sudo|nohup|setsid|ssh)[ \t]+(?:[A-Za-z0-9_@.-]|-)|env[ \t]+(?:-[A-Za-z]+[ \t]+)*(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+[ \t]+|(?:bash|sh|zsh|dash|ksh|curl|vllm|python3?)\b)|(?:[A-Za-z_][A-Za-z0-9_]*=[^\s]+[ \t]+)+(?:vllm[ \t]+serve|python3?[ \t]+(?:-m|-[A-Za-z]*c)|docker[ \t]+(?:run|exec|compose)|kubectl|helm|(?:bash|sh|zsh|dash|ksh)[ \t]+-[A-Za-z]*c|curl|ssh)(?=[ \t]|$)|(?:vllm[ \t]+serve|python3?[ \t]+(?:-m|-[A-Za-z]*c)|docker[ \t]+(?:run|exec|compose)|kubectl|helm|(?:bash|sh|zsh|dash|ksh)[ \t]+-[A-Za-z]*c)(?=[ \t]|$)|curl[ \t]+(?:--?[A-Za-z0-9]|["']?https?:\/\/|[A-Za-z0-9_.-]+(?:\/|:\d))|[A-Za-z0-9_./@-]+[ \t]+(?:--?[A-Za-z0-9_-]+(?:=[^\s]*)?[ \t]+)*(?:&&|\|\||;)[ \t]*(?:curl|vllm|bash|sh|zsh|python3?|ssh)\b|[A-Z][A-Z0-9_]{1,}=[^\s=])/;
 const REDACTED_END_LOOKAHEAD_SRC =
   "(?=[\"']*(?:$|[\\r\\n,;|}\\]\\)&#]|\\\\(?:[rnt\"']|\\\\[rn])|[ \\t]+(?:$|\\r?\\n|\\\\(?:$|\\r?\\n)|[\"'|&;<>(){}\\]]|--?[A-Za-z]|(?:https?|wss?|redis|postgres(?:ql)?):\\/\\/|[A-Za-z_][A-Za-z0-9_.-]*(?:=[^=\\s]|:[ \\t])|(?:\\[?Rank\\b|INFO\\b|WARN(?:ING)?\\b|ERROR\\b|CRITICAL\\b|FATAL\\b))))";
-const ALREADY_REDACTED_RE = /^["']?\[REDACTED(?:_[A-Z]+)?\]["']?$/;
 const ALREADY_REDACTED_AUTH_RE = new RegExp(
   `^(?:${RFC9110_TCHAR_TOKEN_SRC}[ \\t]+)?\\[REDACTED(?:_[A-Z]+)?\\]["']*$`,
   "i",
@@ -318,73 +60,6 @@ const ALREADY_REDACTED_AUTH_PREFIX_RE = new RegExp(
 const ALREADY_REDACTED_VAL_PREFIX_RE = /^\[REDACTED(?:_[A-Z]+)?\](?=["']*(?:$|[\s,;|}\])&#]|\\(?:$|\r?\n)))/i;
 const ALREADY_REDACTED_SHELL_VAL_PREFIX_RE =
   /^\[REDACTED(?:_[A-Z]+)?\](?=["']*(?:$|[\s;|}\])&#]|\\(?:$|\r?\n)))/i;
-const BEARER_PROSE_STOP_RE =
-  /^(?:of|the|is|was|were|are|be|been|being|to|for|from|in|on|at|by|with|without|and|or|as|that|this|these|those|which|who|whom|whose|can|may|might|will|would|should|could|has|have|had|does|do|did|not|only|also|must|shall)$/i;
-
-const STRONG_CREDENTIAL_KEY_RE =
-  /(?:api|access|private|secret|auth|client)[-_ ]?key|apikey|(?:api|jwt|oauth|session|github|gitlab|git|ci[-_ ]?job|job|service|admin|bot|webhook|client|private|bearer|pat|identity|registry|auth|access|refresh|hf|huggingface)[-_ ]?tokens?|session[-_ ]?id|(?:basic|proxy|registry|docker)[-_ ]?auth(?:[-_ ]?config)?|secret|password|passwd|credentials?|cookie|(?:proxy[-_ ]?)?authorization|bearer|(?:^|[-_.])creds$|(?:^|[-_.])(?:ak|sk)$|(?:^|[-_.])pwd$/i;
-const TOKEN_KEY_RE = /token/i;
-const NON_SECRET_TOKEN_KEY_RE =
-  /(?:^(?:bos|eos|pad|unk|cls|sep|mask|stop|think|fim_prefix|fim_middle|fim_suffix)[-_]token(?:[_-]id)?$|(?:^|[_-])(?:tokens(?:[_-][a-z0-9]+)*|token[_-](?:ids?|len|length|count|limit|budget|size|rate|type|index|pos|offset|latency)(?:[_-][a-z0-9]+)*)$|^(?:hf_hub_)?disable_implicit_token$|^(?:disable|no|skip|ignore|strip|suppress)_[a-z0-9_]*token$|^(?:[a-z0-9_-]*[_-])?tokeniz(?:er|ers|ation)(?:[_-](?!.*(?:key|secret|pass|passwd|auth|cred|token(?:$|[_-])))[a-z0-9_-]+)?$)/i;
-/**
- * Keys that *name* or *reference* a credential (Kubernetes `secretKeyRef`, Helm `existingSecret`,
- * `imagePullSecrets`, `--password-stdin`) without carrying its value. Their structure is preserved.
- */
-const CREDENTIAL_REFERENCE_KEY_RE =
-  /^(?:secret(?:Key)?Refs?|secret[-_]?names?|existing[-_]?secret|secret[-_]?provider[-_]?class|image[-_]?pull[-_]?secrets?|password[-_]?stdin)$/i;
-/** Credential-name fragments strong enough that even boolean/float-looking values are masked. */
-const STRONG_VALUE_CREDENTIAL_KEY_RE =
-  /password|passwd|(?:^|[-_.])pwd$|api[-_ ]?key|apikey|access[-_ ]?key|private[-_ ]?key|secret[-_ ]?key|^(?:secret|secrets)$|(?:client|app|api|auth|oauth|webhook|jwt|hmac|signing|shared|private|session|service|admin|master|consumer|bot|vendor|partner|tenant|project|account)[-_ ]?(?:secret|token)|auth|cookie|credential|(?:^|[-_.])creds$|session|bearer|jwt|oauth|(?:^|[-_.])(?:ak|sk)$/i;
-const NON_SECRET_LITERAL_VALUE_RE = /^(?:true|false|yes|no|on|off|-?\d+\.\d+(?:[eE][+-]?\d+)?)$/i;
-
-export function isNonSecretTokenKey(rawKey: string): boolean {
-  const norm = rawKey.replace(/^--/, "").toLowerCase();
-  if (STRONG_CREDENTIAL_KEY_RE.test(norm)) return false;
-  return NON_SECRET_TOKEN_KEY_RE.test(norm);
-}
-
-export function isCredentialKey(rawKey: string): boolean {
-  const clean = rawKey.replace(/^--/, "");
-  // POSIX shell `PWD` / `OLDPWD` hold the working directory, not a password.
-  if (/^(?:OLD)?PWD$/.test(clean)) return false;
-  if (CREDENTIAL_REFERENCE_KEY_RE.test(clean)) return false;
-  if (STRONG_CREDENTIAL_KEY_RE.test(clean)) return true;
-  if (!TOKEN_KEY_RE.test(clean)) return false;
-  return !isNonSecretTokenKey(clean);
-}
-
-/**
- * A credential key whose match is only a generic `secret` / `token` fragment (`secret_ratio`,
- * `use_secret`, `token`). Boolean and fractional values of such keys are configuration, not secrets.
- */
-export function isWeakCredentialKey(rawKey: string): boolean {
-  const clean = rawKey.replace(/^--/, "");
-  return isCredentialKey(clean) && !STRONG_VALUE_CREDENTIAL_KEY_RE.test(clean);
-}
-
-/** True when a weak credential key carries a boolean / fractional literal (or a list of them). */
-function isNonSecretLiteralText(rawKey: string, valueText: string): boolean {
-  if (!isWeakCredentialKey(rawKey)) return false;
-  const v = valueText.trim().replace(/^(["'])([\s\S]*)\1$/, "$2");
-  if (NON_SECRET_LITERAL_VALUE_RE.test(v)) return true;
-  const listM = /^\[([\s\S]*)\]$/.exec(v);
-  if (!listM) return false;
-  const items = listM[1]!.split(",").map((s) => s.trim());
-  return items.every((s) => s === "" || /^-?\d+(?:\.\d+)?$/.test(s) || NON_SECRET_LITERAL_VALUE_RE.test(s));
-}
-
-/**
- * True when a weak credential key holds a typed non-string value (boolean/number or list thereof)
- * such as `use_secret: false` or `secret_ratio: 0.25`. Shared with structured JSON sanitizers.
- */
-export function isNonSecretTypedValue(rawKey: string, value: unknown): boolean {
-  if (!isWeakCredentialKey(rawKey)) return false;
-  if (typeof value === "boolean" || typeof value === "number") return true;
-  if (Array.isArray(value)) {
-    return value.length > 0 && value.every((item) => typeof item === "boolean" || typeof item === "number");
-  }
-  return false;
-}
 
 function consumeNewline(text: string, idx: number): number {
   if (idx >= text.length) return -1;
@@ -3575,16 +3250,6 @@ export function redactYamlCredentials(
   }
 
   return { text: outText, count: totalCount };
-}
-
-export interface DiagnosticRedactionMasks {
-  readonly keyMask: string;
-  readonly tokenMask: string;
-  readonly flagMask: string;
-  readonly privateKeyMask: string;
-  readonly authMask: string;
-  readonly ipMask: string;
-  readonly bracketedIpMask: string;
 }
 
 const INVISIBLE_CHAR_RE = /[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;

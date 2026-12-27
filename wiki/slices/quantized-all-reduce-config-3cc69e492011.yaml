@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   v0.30.0 与 v0.32.0rc 尚未引入 `quantized_all_reduce_config`；v0.34.0 起正式引入包含 `enable`、`min_numel`（默认 `None` 按设备/TP 自选）与 `quant_dtype`（A2 默认 `int8`、A5 默认 `mxfp8`）三子键的 `QuantizedAllReduceConfig` 及 `int8_all_reduce.py` / `mxfp8_all_reduce.py` 双后端，main 保持一致。
 matrix:
@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "无此字段（标准环境拒收未知键）"
       releases/v0.32.0rc: "无此字段（标准环境拒收未知键）"
       releases/v0.34.0: "`QuantizedAllReduceConfig` (`#L739`)：含 `enable=False`、`min_numel=None`（A2 `int8` 按 TP 取 16/32/60 MiB，A5 `mxfp8` 取 32 MiB）与 `quant_dtype`（A5 默认 `'mxfp8'`，其余默认 `'int8'`）[C3]"
-      main: "同 `v0.34.0` (`#L739`)"
+      main: "同 `v0.34.0` (`#L757`)"
   - aspect: 硬件与 TP 启动校验及 SP 互斥
     cells:
       releases/v0.30.0: "—"
@@ -33,13 +33,14 @@ notes: |
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L625"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L600-L645"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L739"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L377-L454"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L876-L888"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L110-L195"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/device_communicators/mxfp8_all_reduce.py#L23-L158"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L739"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L377-L454"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L739"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L377-L454"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L876-L888"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/int8_all_reduce.py#L110-L195"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/device_communicators/mxfp8_all_reduce.py#L23-L158"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L757"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L376-L454"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L897-L905"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

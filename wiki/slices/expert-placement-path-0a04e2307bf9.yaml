@@ -5,14 +5,14 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-06"
+updated: "2026-12-27"
 summary: >-
   v0.30.0 与 v0.32.0rc 使用旧版 `expert_map_path` / `expert_map_record_path`，无 `expert_placement_path`；v0.34.0 起在收口后的 `EplbConfig` 中引入统一的 `expert_placement_path`（兼顾动态最优快照导出与静态落位导入），main 保持一致。
 matrix:
   - aspect: 快照路径配置入口
     cells:
       releases/v0.30.0: "无此字段；旧版使用 `expert_map_path` 与 `expert_map_record_path` [C1]"
-      releases/v0.32.0rc: "无此字段；延续旧版映射路径键 [C2]"
+      releases/v0.32.0rc: "无此字段；延续旧版映射路径键（MRv2 下 `_validate_eplb_config` 对不支持键告警过滤，MRv1 仍报错）[C2][C7]"
       releases/v0.34.0: "新增 `EplbConfig.expert_placement_path: str | None = None` (`#L299`)，由 `validate_expert_placement_path` 严格校验 `.json` 路径 [C3]"
       main: "同 `v0.34.0`（`#L298`），保持相同的 `.json` 校验与双语义导出/导入逻辑 [C5]"
   - aspect: 动态导出与静态广播导入
@@ -31,6 +31,7 @@ sources:
   - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1315-L1335"
   - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L279-L309"
   - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1386-L1404"
+  - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1099-L1179"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

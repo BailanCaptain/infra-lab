@@ -65,7 +65,7 @@ relations:
     kind: builds-on
     note: 承接算力屋顶与带宽斜坡，从五级存储的物理容量–带宽–延迟权衡解释搬运墙的根源
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-27'
 ---
 
 前面的 [Roofline](roofline-and-metrics.md) 已经说明带宽会锁住计算速度；初学者常接着问：“既然片上 SRAM 读写那么快，为什么不干脆把整张加速卡都做成 `64 GB` SRAM？”弄清这道物理约束（以及主机与设备空间如何分界，详另见[设备内存](device-memory.md)），才能接上后续 [AI Core](ai-core.md) 的片上流水线与 [FlashAttention](ascend-flash-attention.md) 的分块搬运：
@@ -81,7 +81,7 @@ file: memory-hierarchy-plate-kitchen
 决定一种存储介质能做多大、跑多快的，是它存储 `1` 比特所用的晶体管电路与物理走线距离：
 
 - **SRAM（静态随机存储器）**：通常用 **`6` 颗晶体管（6T）** 组成双稳态锁存器存 `1` 比特，通电稳态保持无需刷新，读写仅需几个时钟周期，但面积与漏电成本极高，单颗芯片只能放下几十至上百 MB（共享 L2）及每核几百 KB（L1 / 向量统一缓冲 **UB** / Shared Memory）。
-- **DRAM（动态随机存储器）**：仅用 **`1` 颗晶体管 + `1` 颗微小电容（1T1C）** 存 `1` 比特，密度高出一个数量级以上，可轻松做成几十 GB 到数 TB，但电容漏电须周期性充电刷新（Refresh），每次访问需行激活与列选通，延迟在数十至数百纳秒级。
+- **DRAM（动态随机存储器）**：仅用 **`1` 颗晶体管 + `1` 颗微小电容（1T1C）** 存 `1` 比特，密度高出一个数量级以上，可轻松做成几十 GB 到数 TB，但电容漏电须周期性充电刷新（Refresh），切换内存行时需行激活与预充电（命中已打开的行缓冲 Row Buffer 可跳过重新激活直接列选通），访问延迟在数十至数百纳秒级。
 - **NAND Flash（NVMe SSD）**：利用浮栅/电荷陷阱晶体管持久化存电荷，断电不丢、单盘数 TB 至数十 TB，但按页读写、按块擦除，访问延迟达数十微秒量级。
 
 ```wiki-diagram
@@ -113,7 +113,9 @@ $$\text{DDR4-3200 单通道} = 3200\text{ MT/s} \times 8\text{ B} = 25.6\text{ G
 
 **HBM（High Bandwidth Memory）底层绝不是 SRAM，它同样是 1T1C 电容型 DRAM，需要刷新，延迟也并未比 DDR 低一个数量级。** 它能跑出 TB/s 级带宽，靠的是两项封装革新：① **3D 垂直堆叠 + TSV（硅通孔）**；② **2.5D 硅中介层（Silicon Interposer）超宽布线**，把单个 HBM 堆栈接口直接拉宽到 **1024-bit（`128 B`）**：
 
-$$\text{单栈 HBM3（6.4 Gbps/pin）} = \frac{6.4 \times 10^9\text{ bit/s} \times 1024}{8} = 819.2\text{ GB/s}$$
+$$\text{单栈 HBM3（6.4 Gbps/pin 满速率）} = \frac{6.4 \times 10^9\text{ bit/s} \times 1024}{8} = 819.2\text{ GB/s}$$
+
+（实际产品按选用的引脚速率缩放，例如下方对照表中 H100 SXM5 实跑约 `5.234 Gbps/pin`，因此 `5` 栈合计为 `3.35 TB/s`。）
 
 | 硬件平台 / 模组 | 封装显存形态与容量 | 标称显存带宽 | 公开片上共享 L2 口径 |
 | --- | --- | --- | --- |
@@ -129,7 +131,7 @@ $$\text{单栈 HBM3（6.4 Gbps/pin）} = \frac{6.4 \times 10^9\text{ bit/s} \tim
 
 HBM 和计算核之间有全芯片共享的 **L2 缓存**。多核重复读同一块权重或前缀 KV，数据仍在 L2 时就能少访问一次 HBM。910B 上矩阵核（Cube）与向量核（Vector）也能经由全局内存地址交接，实际数据可能留在 L2。
 
-核内的临时存储由软件显式安排。以昇腾 950 为例，L1 为 512 KB，L0A、L0B 各 64 KB，L0C 为 256 KB，每个向量核的统一缓冲区（UB）为 256 KB。A2/A3 在本文的 Triton 实现中仅在没有显式覆盖且取不到有效硬件属性时，才按 192 KiB 估算 UB。这里的 UB 与超节点互联总线 Unified Bus 同名。NVIDIA H100 的每个 SM 也可从 256 KB 合并池中划出最多 228 KB 共享内存。
+核内的临时存储由软件显式安排。以昇腾 950 为例，L1 为 512 KB，L0A、L0B 各 64 KB，L0C 为 256 KB，每个向量核的统一缓冲区（UB）为 256 KB。在 `vllm-ascend` 的 Triton 算子辅助层（`triton_utils.py`）中，A2/A3 仅在没有显式覆盖且取不到有效硬件属性时，才按 192 KiB 估算 UB。这里的 UB 与超节点互联总线 Unified Bus 同名。NVIDIA H100 的每个 SM 也可从 256 KB 合并池中划出最多 228 KB 共享内存。
 
 这些空间装不下长序列完整的注意力分数表。[FlashAttention](ascend-flash-attention.md) 每次搬一小块，更新每行最大值、归一化分母和输出累积量，免去把整张 $N \times N$ 分数表写回 HBM。
 

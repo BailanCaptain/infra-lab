@@ -77,8 +77,8 @@
   <text x="16" y="388" font-size="16" font-weight="700" fill="#17211f">③ 在线与离线边界（两类最易踩空的场景）</text>
 
   <rect x="16" y="402" width="424" height="56" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
-  <text x="30" y="426" font-size="14" font-weight="700" fill="#8f3229">结构化输出绕过本调度器</text>
-  <text x="30" y="448" font-size="13.5" fill="#4d5652">带 JSON schema 的请求直进 skipped_waiting，不经留块与分桶</text>
+  <text x="30" y="426" font-size="14" font-weight="700" fill="#8f3229">结构化输出绕过边界（v0.30 vs v0.32+）</text>
+  <text x="30" y="448" font-size="13" fill="#4d5652">v0.30 进 skipped_waiting 绕过；v0.32+ 未算请求留在 waiting</text>
 
   <rect x="460" y="402" width="424" height="56" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
   <text x="474" y="426" font-size="14" font-weight="700" fill="#3a4f93">混合缓存组模型中单一块大小 B 失真</text>

@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   profiling_chunk_config 在 v0.30.0 与 v0.32.0rc 完整保留（推荐挂在 scheduler_config 下，支持 MRV2 异步调度与非负最小二乘在线拟合）；v0.34.0 与 main 已随 PR #21310（839f53831）整体移除整套 CPP 功能与配置，升级必须删键 [C3][C4]。
 matrix:
@@ -33,8 +33,8 @@ notes: |
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1629-L1680"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1630-L1685"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L2110-L2125"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L2110-L2125"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L2110-L2125"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2138-L2149"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

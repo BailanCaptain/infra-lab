@@ -11,7 +11,7 @@ summary: >-
 matrix:
   - aspect: 昇腾 Worker 剖析入口（`NPUWorker.profile`）
     cells:
-      releases/v0.30.0: "`worker.py#L1230-L1260` 惰性构造 `TorchNPUProfilerWrapper`（`ProfilerLevel.Level1`、`PipeUtilization`、`with_modules` 映射 `with_stack`），与 `msmonitor_use_daemon` 互斥"
+      releases/v0.30.0: "`worker.py#L1230-L1260` 惰性构造 `TorchNPUProfilerWrapper`（`ProfilerLevel.Level1`、`PipeUtilization`，将 `torch_profiler_with_stack` 映射为 `with_modules` 且关闭 `with_stack`），与 `msmonitor_use_daemon` 互斥"
       releases/v0.32.0rc: "`worker.py#L1360-L1390` 延续惰性 `TorchNPUProfilerWrapper` 与互斥检查，运行器默认切至 MRV2 [C3]"
       releases/v0.34.0: "`worker.py#L1330-L1372` 新增 `delay_iterations`、`max_iterations` 与 `profiler_kwargs` 会话级控制，运行器统一收口至 MRV2 [C4]"
       main: "`worker.py#L1387-L1427` 延续 `delay_iterations` / `max_iterations` / `profiler_kwargs` 与统一 MRV2 剖析入口 [C6]"

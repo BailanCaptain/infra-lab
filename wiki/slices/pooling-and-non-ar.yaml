@@ -38,12 +38,12 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/attention_mask.py#L57-L70"
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/attention_v1.py#L1220-L1235"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1385-L1405"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/attention_mask.py#L57-L70"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/attention_v1.py#L1280-L1300"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1600-L1620"
-  - "vllm-ascend@9228f19e:vllm_ascend/attention/attention_mask.py#L57-L70"
-  - "vllm-ascend@9228f19e:vllm_ascend/attention/attention_v1.py#L1280-L1300"
-  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1600-L1620"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_mask.py#L57-L70"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/attention_v1.py#L1280-L1300"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1600-L1620"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/attention_mask.py#L57-L70"
+  - "vllm-ascend@d9945916:vllm_ascend/attention/attention_v1.py#L1314-L1334"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1671-L1691"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

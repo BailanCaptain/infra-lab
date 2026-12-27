@@ -39,10 +39,10 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1559-L1580"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1210-L1240"
   - "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L2445-L2490"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1726-L1748"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1400-L1430"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1726-L1748"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1400-L1430"
   - "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2764-L2810"
-  - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1400-L1430"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1400-L1430"
   - "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L2814-L2860"
 verified:
   - releases/v0.30.0

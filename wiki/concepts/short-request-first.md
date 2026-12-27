@@ -33,6 +33,7 @@ sources:
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L200-L215'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1477-L1498'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2310-L2330'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_balance_schedule.py#L85-L170'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -160,11 +161,11 @@ $$T_{\text{SRF},1} = 12 + 32 + \min(20{,}000,\; 8{,}192 - 44) = 8{,}192, \qquad 
 
 ### 怎么开与开销边界
 
-通过 `--additional-config '{"scheduler_config": {"short_request_first_config": {"enabled": true, "threshold": 256, "long_max_wait_ms": 2000}}}'` 启用（写在 `additional_config` 顶层仍兼容但会打印弃用警告）[S1][C6]。同步路径由 `BalanceScheduler.__init__` 安装三车道队列，异步路径由平台将 `scheduler_cls` 切到 `ShortRequestFirstAsyncScheduler` 在构造末尾替换 `self.waiting`[C5][C7]。官方指南明确建议：若流量提示词长度大体均匀，或业务要求严格先来后到公平性，不应开启该特性[S1]。
+通过 `--additional-config '{"scheduler_config": {"short_request_first_config": {"enabled": true, "threshold": 256, "long_max_wait_ms": 2000}}}'` 启用（写在 `additional_config` 顶层仍兼容但会打印弃用警告）[S1][C6]。同步路径由 `patch_balance_schedule.py` 内的 `BalanceScheduler.__init__` 安装三车道队列[C12]，异步路径由平台将 `scheduler_cls` 切到 `ShortRequestFirstAsyncScheduler` 在构造末尾替换 `self.waiting`[C5][C7]。官方指南明确建议：若流量提示词长度大体均匀，或业务要求严格先来后到公平性，不应开启该特性[S1]。
 
 ### 源码位置
 
-- **三车道队列、提权与护栏**：`ShortRequestFirstRequestQueue`、`is_recovery_request`、`install_short_request_first_waiting_queue`、`AGED_LONG_WARNING_STREAK = 3` 告警与 `ShortRequestFirstAsyncScheduler` 全部位于 `short_request_first_scheduler.py`[C3][C4]。
+- **三车道队列、提权与护栏**：`ShortRequestFirstRequestQueue`、`is_recovery_request`、`install_short_request_first_waiting_queue`、`AGED_LONG_WARNING_STREAK = 3` 告警与 `ShortRequestFirstAsyncScheduler` 全部位于 `short_request_first_scheduler.py`[C3][C4][C5]；同步路径在 `BalanceScheduler.__init__` 安装三车道队列见 `patch_balance_schedule.py`[C12]。
 - **配置校验与平台互斥**：Pydantic `ShortRequestFirstConfig` 定义于 `ascend_config.py`[C6]；平台对 FCFS、`batch_job_sched_config`、`kv_consumer` 及 `profiling_chunk_config` 的互斥校验见 `platform.py`[C7]，同步 CPP 安装点见 `scheduler_profiling_chunk.py`[C8]。
 - **上游队列契约与抢占退回**：上游 `Scheduler` 初始化 `waiting` / `skipped_waiting`、抢占插回队头 `_preempt_request` 及挂起队列优先选择 `_select_waiting_queue_for_scheduling` 见 `scheduler.py`[C9][C10]；离线核验底稿见快照[S2]。
 - **数值推导与待核边界**：`16` 格示例、`2,000 ms` 提权时刻与 `Qwen3-8B` `20,000 + 32` 词三步对照均为教学设定与规则严格推导[A][D]；不同提示词分布下开启 SRF 前后长、短请求各自的 P95/P99 TTFT 实测表现仍须真机压测确认[I][!]。

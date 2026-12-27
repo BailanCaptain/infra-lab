@@ -7,13 +7,13 @@ versions:
   - main
 updated: "2026-12-06"
 summary: >-
-  AISBench、EvalScope 与 vllm bench serve 的评测入口及服务端 Prometheus 三大时延直方图在四版本间保持稳定；主要演进为 v0.34.0 起昇腾官方三份指南统一改用 Ascend Docker Runtime（-e ASCEND_VISIBLE_DEVICES）并收紧 --max-model-len >= 35000，且上游 Chat 压测端引入 _choice_has_streamed_output 与 server_ttft 采集。
+  AISBench、EvalScope 与 vllm bench serve 的评测入口及服务端 Prometheus 三大时延直方图在四版本间保持稳定；主要演进为 v0.34.0 起昇腾官方三份指南统一改用 Ascend Docker Runtime（-e ASCEND_VISIBLE_DEVICES）并将 --max-model-len 门槛调整为 >= 35000，且上游 Chat 压测端引入 _choice_has_streamed_output 与 server_ttft 采集。
 matrix:
   - aspect: AISBench 指南与容器挂载方式
     cells:
       releases/v0.30.0: "手工挂载 `--device $DEVICE` 与驱动目录；提示 `--max-model-len > 35000`，模板含 `extract_non_reasoning_content`、七大评测集与 TextVQA 排障"
       releases/v0.32.0rc: "与 `v0.30.0` 一致（手工 `--device` 挂载与 `--max-model-len > 35000`）[S1]"
-      releases/v0.34.0: "切换为 Ascend Docker Runtime + `-e ASCEND_VISIBLE_DEVICES`；表述收紧为 `--max-model-len >= 35000`，评测配置不变 [S2]"
+      releases/v0.34.0: "切换为 Ascend Docker Runtime + `-e ASCEND_VISIBLE_DEVICES`；表述调整为 `--max-model-len >= 35000`，评测配置不变 [S2]"
       main: "延续 Ascend Docker Runtime 与 `--max-model-len >= 35000` 规范 [S3]"
   - aspect: EvalScope 与性能压测官方指南
     cells:

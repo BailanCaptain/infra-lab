@@ -22,7 +22,7 @@ chapters:
 verified:
   - releases/v0.30.0
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-27'
 relations:
   - to: kv-cache-layerwise-offload
     kind: builds-on
@@ -139,17 +139,6 @@ file: param-use-layerwise
 - **调度分叉与图模式覆写**：`pool_scheduler.py#L69-L135, #L315-L330` 实现块 0 查询起点、`validate_layerwise_topology` 与 `load_async` 分叉 [C4][C5]；vLLM 上游将整图覆写为 `PIECEWISE` 见 `vllm@ced6857a:vllm/config/vllm.py#L1760-L1785` [C7]；官方文档要求 Yuanrong 配置一致及 PCP 下禁用逐层见 `kv_cache_pool_ascend_store.md#L1400-L1425` 与 `context_parallel.md#L113-L118` [S8][S9]。
 - **待核**：混合注意力模型接入 `AscendStoreConnector` 并开启 `use_layerwise` 被切为 `PIECEWISE` 时的端到端启动与 decode 时延开销，本仓库缺实机测试数据 [D][!]。
 
-## 版本谱系
-
-范围限定为 `vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py` 中的 `YuanrongConfig.use_layerwise` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
-
 ## 参数定义（自动生成）
 
 > 此节由参数扫描结果生成；静态定义不保证运行时最终值。
@@ -167,3 +156,14 @@ file: param-use-layerwise
 源码未提供字段注释。
 
 约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/yuanrong_backend.py` 中的 `YuanrongConfig.use_layerwise` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.30.0 | 有 | `c09d3e20` |
+| releases/v0.32.0rc | 有 | `8b228fa5` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

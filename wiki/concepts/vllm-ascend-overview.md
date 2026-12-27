@@ -90,7 +90,7 @@ rawSources:
 支撑这套交接的，是两个最核心的角色：
 
 - **平台（Platform）**：相当于硬件大管家，专门回答上游框架关于芯片的一切提问——“现在跑在什么卡上？”“该启动哪种工作进程？”“每个缓存块定多大？”“用哪套注意力算子？”
-- **工作进程（Worker）**：相当于守着一张物理昇腾卡干活的专职师傅。它收到引擎发来的轻量排班计划后，由内部的**模型运行器（Model Runner）**把计划翻译成卡上的张量，驱动模型逐层计算并把选出的新词交回总控台（单卡时工作进程可以和引擎同住一个进程，多卡时每张卡各占一个独立子进程，见[引擎进程](engine-processes.md)）。
+- **工作进程（Worker）**：相当于守着**一颗逻辑可见 NPU 设备**干活的专职师傅（单裸片 A2 上对应 1 张物理卡，双裸片 Atlas A3 单张物理卡暴露 2 个逻辑设备、对应启动 **2 个 Worker**）。它收到引擎发来的轻量排班计划后，由内部的**模型运行器（Model Runner）**把计划翻译成卡上的张量，驱动模型逐层计算并把选出的新词交回总控台（单设备时工作进程可以和引擎同住一个进程，多设备并行时每颗逻辑设备各占一个独立子进程，见[引擎进程](engine-processes.md)）。
 
 ## 为什么做成独立插件，不直接复制一份 vLLM 来改
 
@@ -124,7 +124,7 @@ file: vllm-ascend-overview-fig-two-repo-map
 4. **算子、C++ 扩展与多卡通信（Ops & Kernels）——把数学计算真正压榨到昇腾硬件上。** 模型结构可以复用上游，但真到逐层算矩阵和注意力时，必须落到昇腾底层算子库 CANN（昇腾异构计算架构）、C++ 自定义算子扩展 `vllm_ascend_C` 与多卡集合通信库 HCCL 上才能跑出吞吐。以常见的分组查询注意力（GQA，多个查询头共享同一组键值头）为例，标准 `AscendAttentionBackend` 会把计算路由到融合注意力算子 FIA（`FusedInferAttentionScore`）；此外还覆盖混合专家（MoE，每次只激活少数子网络）、8 位权重量化与激活量化（W8A8）矩阵乘，以及把计算与通信捏在一起减少卡间空等的融合通信。详见[算子与 kernel](ops-and-kernels.md)、[注意力后端](attention-backend-family.md)、[CANN 与 HCCL](cann-hccl.md) 与 [W8A8 量化](quantization.md)。
 5. **配置系统（`AscendConfig`）——把三路开关收拢成一份强类型配置清单。** 昇腾有很多专属优化开关，不可能全塞进上游命令行参数里。因此系统允许用户通过上游命令行参数、`--additional-config` 附加配置 JSON 与环境变量三路传参，再由 `AscendConfig` 在每个进程内用强类型规则合并校验并缓存。构造时通常会拒绝未知键。装有 `vllm_omni` 时，未知顶层键仅告警并排除在昇腾校验之外。复用进程缓存时不会重新校验。详见 [Ascend 配置](ascend-config-system.md)与[昇腾运行时调优](ascend-runtime-and-tuning.md)；排查开关冲突或升级变更时，也可直接在[推理工作台](#/tools)中实时检查。
 
-**从排障视角记住一条分界线：** 上图中蓝绿两块“常驻状态”被清清楚楚地劈在两侧——**请求有没有排上队、借了哪几个整数块号，归上游调度中枢记录与管理；权重张量、显存里真正的 KV cache 内容以及块号到物理地址的映射表（[block table](block-table.md)），归右侧单卡工作进程保管。** 所以线上遇到“请求一直卡在队列里不出首字”，优先查上游调度预算和块池余额；遇到“服务没崩但回答突然答非所问、串了上下文”，优先查工作进程侧的块表映射、位置索引和算子精度。
+**从排障视角记住一条分界线：** 上图中蓝绿两块“常驻状态”被清清楚楚地劈在两侧——**请求有没有排上队、借了哪几个整数块号，归上游调度中枢记录与管理；权重张量、显存里真正的 KV cache 内容以及逻辑块号到物理块号/显存槽位的映射表（[block table](block-table.md)），归右侧单卡工作进程保管。** 所以线上遇到“请求一直卡在队列里不出首字”，优先查上游调度预算和块池余额；遇到“服务没崩但回答突然答非所问、串了上下文”，优先查工作进程侧的块表映射、位置索引和算子精度。
 
 ## 标准 Qwen3-8B 请求走一遍：每个环节谁在干活
 
@@ -145,7 +145,7 @@ file: vllm-ascend-overview-fig-two-repo-map
 安装 `vllm-ascend` 后，`vLLM` 通过 Python 包元数据自动发现插件，并允许用环境变量 `VLLM_PLUGINS` 按名称过滤允许加载的插件；**能直接 `import vllm_ascend` 并不等于引擎启动时会激活它**。起服前可用下面一条只读命令快速核对三组入口点与当前生效平台：
 
 ```bash
-python3 -c "from importlib.metadata import entry_points; from vllm.platforms import current_platform; print('platform_plugins:', [e.name for e in entry_points(group='vllm.platform_plugins')]); print('general_plugins:', [e.name for e in entry_points(group='vllm.general_plugins')]); print('active:', current_platform.device_name, type(current_platform).__name__)"
+python3 -c "from importlib.metadata import entry_points; from vllm.platforms import current_platform; print('platform_plugins:', [e.name for e in entry_points(group='vllm.platform_plugins')]); print('general_plugins:', [e.name for e in entry_points(group='vllm.general_plugins')]); print('metric_providers:', [e.name for e in entry_points(group='ms_service_metric.providers')]); print('active:', current_platform.device_name, type(current_platform).__name__)"
 ```
 
 确认输出 `active: npu NPUPlatform` 后，单卡 Atlas A2（`v0.30.0`）拉起标准 `Qwen3-8B` 服务只需一条原生 `vllm serve` 命令（不需更换 CLI 入口；省略 `--block-size` 即可由昇腾平台自动对齐为 `128`，`910B3` 实机进程可见 HBM 为 `60.96 GiB`，水位设 `0.85` 留足录图余量）：

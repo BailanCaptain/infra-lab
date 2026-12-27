@@ -470,8 +470,13 @@ export function ChunkedPrefillInteractive({
               const boxY = 40;
               const slack = Math.max(0, plan.budget - s.decodeTokens - s.prefillTokens);
               const decH = s.decodeTokens > 0 ? Math.max(8, (s.decodeTokens / plan.budget) * boxH) : 0;
-              const prefH = Math.max(8, Math.min(boxH - decH, (s.prefillTokens / plan.budget) * boxH));
-              const slackH = Math.max(0, boxH - decH - prefH);
+              const remH = Math.max(0, boxH - decH);
+              const nonDecTokens = s.prefillTokens + slack;
+              const prefH =
+                s.prefillTokens > 0 && nonDecTokens > 0
+                  ? Math.min(remH, Math.max(slack > 0 ? 4 : remH, (s.prefillTokens / nonDecTokens) * remH))
+                  : 0;
+              const slackH = Math.max(0, remH - prefH);
               return (
                 <g key={s.stepIndex}>
                   {slackH > 0 && (
