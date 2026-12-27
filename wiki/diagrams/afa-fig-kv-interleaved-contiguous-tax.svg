@@ -72,12 +72,12 @@
   <text x="14" y="326" font-size="13" fill="#66716d">算子归属：100% 大拷贝落在 FIA 内部前置连续化 <tspan font-family="var(--font-mono)" fill="#17211f">aclnnContiguous</tspan>（首步预填充未触发）</text>
 
   <rect x="14" y="338" width="408" height="114" rx="8" fill="#ffffff" stroke="#b54237" stroke-width="1.4"/>
-  <text x="28" y="362" font-size="14" font-weight="700" fill="#17211f">Qwen3-8B 实测（36 层，显存比 0.75，1,678 块）</text>
+  <text x="28" y="362" font-size="14" font-weight="700" fill="#17211f">Qwen3-8B 实测（3 步窗口 · 36 层，u=0.75，1,678 块）</text>
   <rect x="28" y="374" width="380" height="24" rx="4" fill="#b54237"/>
-  <text x="38" y="391" font-size="13" font-weight="700" fill="#ffffff">整池拷贝: 46.16 ms/步（72 次，读写 58.99 GiB）</text>
-  <rect x="28" y="405" width="12" height="20" rx="3" fill="#087f73"/>
-  <text x="48" y="420" font-size="13" font-weight="700" fill="#065f56">FIA 真实计算仅 2.36 ms（3 步 108 次，占 2.5%）</text>
-  <text x="28" y="442" font-size="12.5" fill="#66716d">大拷贝占总算子 62.22%（含小切片 62.46%）· 1.372 TB/s</text>
+  <text x="38" y="391" font-size="13" font-weight="700" fill="#ffffff">大拷贝 92.31 ms（2 Decode 步 144 次 · 46.16 ms/步）</text>
+  <rect x="28" y="405" width="10" height="20" rx="3" fill="#087f73"/>
+  <text x="46" y="420" font-size="13" font-weight="700" fill="#065f56">FIA 核 2.36 ms（3 步 108 次 · 相差 39.18×，占 2.5%）</text>
+  <text x="28" y="442" font-size="12.5" fill="#66716d">大拷贝占总算子 62.22%（含小切片 62.46%）· 58.99 GiB/步</text>
 
   <rect x="438" y="338" width="408" height="114" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
   <text x="452" y="362" font-size="14" font-weight="700" fill="#17211f">2 层裁剪混合专家实测（显存比 0.60，66,139 块）</text>

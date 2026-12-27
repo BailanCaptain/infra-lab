@@ -21,7 +21,7 @@
 <rect x="460" y="94" width="18" height="28" rx="3" fill="#e8edff" stroke="#4c65b6"/>
 <rect x="480" y="94" width="18" height="28" rx="3" fill="#e8edff" stroke="#4c65b6"/>
 <rect x="500" y="94" width="18" height="28" rx="3" fill="#e8edff" stroke="#4c65b6"/>
-<rect x="520" y="94" width="18" height="28" rx="3" fill="#fff4cf" stroke="#c78300"/>
+<rect x="520" y="94" width="18" height="28" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-dasharray="2 1"/>
 <rect x="540" y="94" width="18" height="28" rx="3" fill="#fff4cf" stroke="#c78300"/>
 <rect x="560" y="94" width="18" height="28" rx="3" fill="#fff4cf" stroke="#c78300"/>
 </g>
@@ -33,7 +33,7 @@
 <text x="16" y="26" font-size="16" fill="#17211f">低精度问题四层取证路线：先分清位域错读、正常舍入与尺度错配</text>
 <text x="34" y="91" font-size="14" fill="#17211f">① 加载期：核对同一串字节按哪种位域规则切分</text>
 <text x="34" y="199" font-size="14" fill="#17211f">② 量化期：保留一组可复算的原值、载荷与读回值</text>
-<text x="34" y="307" font-size="14" fill="#17211f">③ 第 3–5 站前向：固定同一输入定位首次数值分歧</text>
+<text x="34" y="307" font-size="14" fill="#17211f">③ 逐层前向：固定同一输入定位首次数值分歧</text>
 <text x="34" y="415" font-size="14" fill="#8f3229">④ 仅缓存换入或分片后异常：严查载荷与缩放尺配对</text>
 <text x="718" y="95" text-anchor="middle" font-size="13" fill="#3a4f93">按 E4M3 (1/4/3) → 读出 1.5</text>
 <text x="718" y="133" text-anchor="middle" font-size="13" fill="#936300">按 E5M2 (1/5/2) → 读出 1.0</text>
@@ -67,6 +67,7 @@
 <g font-size="12.5" fill="#4d5652">
 <text x="16" y="47">箭头表示排查下一项检查，不表示前向时序；实际注意力层先读历史缓存转换后再算，新缓存写入也在前向内部</text>
 <text x="499" y="86" text-anchor="middle">同一字节 00111100</text>
+<text x="499" y="140" text-anchor="middle" font-size="12" fill="#7a3a6a">紫格第 6 位：E4M3 尾 / E5M2 指</text>
 <text x="34" y="137">核对项：数据类型枚举、指数偏置、HiF8 动态位域</text>
 <text x="34" y="245">核对项：分组粒度（16 / 32 项）与预期半格误差</text>
 <text x="34" y="353">同步拆出取数、在线量化与矩阵核 Cube 乘加耗时</text>

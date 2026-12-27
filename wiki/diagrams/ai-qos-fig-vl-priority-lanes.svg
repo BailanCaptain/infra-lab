@@ -28,23 +28,23 @@
   <!-- Track A: Shared FIFO -->
   <text x="16" y="92" font-size="14" font-weight="700" fill="#4d5652">共享先到先发</text>
   <g font-size="13.5" font-weight="700" text-anchor="middle">
-    <rect x="152" y="68" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="207" y="91" fill="#3a4f93">KV 预取 1</text>
-    <rect x="266" y="68" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="321" y="91" fill="#3a4f93">KV 预取 2</text>
-    <rect x="380" y="68" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="435" y="91" fill="#3a4f93">KV 预取 3</text>
-    <rect x="494" y="68" width="110" height="36" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.8"/><text x="549" y="91" fill="#8f3229">关键通信</text>
+    <rect x="152" y="68" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="207" y="91" fill="#3a4f93">SDMA 预取 1</text>
+    <rect x="266" y="68" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="321" y="91" fill="#3a4f93">SDMA 预取 2</text>
+    <rect x="380" y="68" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="435" y="91" fill="#3a4f93">SDMA 预取 3</text>
+    <rect x="494" y="68" width="110" height="36" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.8"/><text x="549" y="91" fill="#8f3229">PCIEDMA</text>
   </g>
-  <text x="618" y="91" font-size="13.5" font-weight="700" fill="#8f3229">关键通信拖到第 4 隙才完</text>
+  <text x="618" y="91" font-size="13.5" font-weight="700" fill="#8f3229">PCIEDMA 拖到第 4 隙才完</text>
 
   <!-- Track B: Strict Priority VL -->
   <text x="16" y="142" font-size="14" font-weight="700" fill="#065f56">严格优先级(SP)</text>
   <g font-size="13.5" font-weight="700" text-anchor="middle">
-    <rect x="152" y="118" width="110" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="2"/><text x="207" y="141" fill="#065f56">关键通信</text>
-    <rect x="266" y="118" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="321" y="141" fill="#3a4f93">KV 预取 1</text>
-    <rect x="380" y="118" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="435" y="141" fill="#3a4f93">KV 预取 2</text>
-    <rect x="494" y="118" width="110" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/><text x="549" y="141" fill="#936300">KV 预取 3</text>
+    <rect x="152" y="118" width="110" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="2"/><text x="207" y="141" fill="#065f56">PCIEDMA</text>
+    <rect x="266" y="118" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="321" y="141" fill="#3a4f93">SDMA 预取 1</text>
+    <rect x="380" y="118" width="110" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/><text x="435" y="141" fill="#3a4f93">SDMA 预取 2</text>
+    <rect x="494" y="118" width="110" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/><text x="549" y="141" fill="#936300">SDMA 预取 3</text>
   </g>
-  <text x="618" y="135" font-size="13.5" font-weight="700" fill="#065f56">关键通信第 1 隙完成（省 3 隙）</text>
-  <text x="618" y="155" font-size="13.5" fill="#936300">末份 KV 顺延 1 隙；总长仍 4 隙</text>
+  <text x="618" y="135" font-size="13.5" font-weight="700" fill="#065f56">PCIEDMA 第 1 隙完成（省 3 隙）</text>
+  <text x="618" y="155" font-size="13.5" fill="#936300">末份 SDMA 顺延 1 隙；总长仍 4 隙</text>
 
   <!-- Horizontal divider -->
   <line x1="14" y1="172" x2="886" y2="172" stroke="#b8bcb5" stroke-width="1.4" stroke-dasharray="6 4"/>

@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   四版本均坚持通用调优主推 TCMalloc 与宿主机内核稳态四件套；v0.32.0rc 起在 Kimi-K3 明确将 jemalloc 禁配范围扩至 Atlas A3 与 950DT，并在 Qwen3.8-Flash-Next 与 Qwen3.5-397B 补齐 1 GiB 大页排障与 memlock 207001 指引；v0.34.0 起新增跨机共享 Engram HIXL 锁页暂存缓冲文档，且 MooncakeBackend.register_buffer 改为接收 BufferDescriptor 并显式拒绝 Host 池缓冲。
 matrix:
@@ -45,12 +45,12 @@ sources:
   - "vllm-ascend@8b228fa5:docs/source/tutorials/models/Kimi-K3.md#L810-L826"
   - "vllm-ascend@8b228fa5:recipes/overlays/deepseek-ai/DeepSeek-V4-Flash.yaml#L35-L49"
   - "vllm-ascend@8b228fa5:docs/source/tutorials/models/Qwen3.5-397B-A17B.md#L185-L200"
-  - "vllm-ascend@7f89bbb5:docs/source/tutorials/models/Qwen3.8-Flash-Next.md#L1910-L1935"
-  - "vllm-ascend@7f89bbb5:docs/source/tutorials/models/Kimi-K3.md#L705-L725"
-  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L1-L30"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L627-L646"
-  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L1-L30"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L627-L646"
+  - "vllm-ascend@4fdaeb39:docs/source/tutorials/models/Qwen3.8-Flash-Next.md#L1910-L1935"
+  - "vllm-ascend@4fdaeb39:docs/source/tutorials/models/Kimi-K3.md#L705-L725"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L1-L30"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L627-L646"
+  - "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/shared_engram_rdma.md#L1-L30"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_pool/ascend_store/backend/mooncake_backend.py#L626-L645"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

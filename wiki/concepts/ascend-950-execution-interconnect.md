@@ -59,7 +59,7 @@ verified:
   - releases/v0.30.0
 evidence: I
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-27'
 ---
 
 在 Atlas A2 / A3 上跑多卡大模型解码时，细碎算子唤醒易生下发气泡，集合通信借用 AI Vector 核会挤占向量算力，机内高速总线 HCCS 与跨机以太网 RDMA 协议 RoCE 也彼此分立。要分清昇腾 950（框架代号 `A5`）的芯片内硬件调度器 STARS 2.0、独立通信处理单元 CCU 与统一总线 Unified Bus 2.0（`UB 2.0`）究竟省掉了哪一段开销、又有哪些等待连硬件卸载也省不掉，最清晰的入口是顺着两张卡合并一次部分结果的全程走一遍（想在三维封装里对照 IO Die 出口与 Unified Bus 路径，可打开[昇腾 950DT 芯片互联 3D 视图](#/hardware?model=ascend-950dt&level=4)或切至[Unified Bus 互联流向演示](#/hardware?model=ascend-950dt&level=4&flow=interconnect)）。
@@ -92,7 +92,7 @@ file: ascend-950-handoff-intuition
 白皮书把 CCU 内部拆成各司其职的前后端：
 
 - **CCUM（通信管理前端）**：接收名为 `Mission` 的通信任务包，负责解析算法指令与同步步点；
-- **CCUA（通信执行后端）**：内置暂存跨卡分片的片上缓冲 **MemorySlice**，以及专门做跨卡加法的 **Reduce Unit（硬件归约单元）**——因此求和不必再借用 AI Vector 核；需要跨节点搬运数据时，CCU 直接调用底层的 **URMA（Unified Remote Memory Access，统一远程内存访问）**接口异步收发。
+- **CCUA（通信执行后端）**：内置暂存跨卡分片的片上缓冲 **MemorySlice**，以及专门做跨卡加法的 **Reduce Unit（硬件归约单元）**——因此求和不必再借用 AI Vector 核；需要跨节点搬运数据时，CCU 直接调用底层的 **URMA（UB Remote Memory Access，统一总线远程内存访问）**接口异步收发。
 
 ```wiki-diagram
 file: ascend-950-device-handoff
@@ -181,7 +181,7 @@ file: ascend-950-fig-offload-timeline
 
 对照 A2 双层网络向昇腾 950（`A5`）统一总线超节点迁移时的异同：
 
-- **分析公式完全同构**：不管底层是 A2 的 **HCCL**（华为集合通信库，见 [CANN 与 HCCL](cann-hccl.md)）还是 950 的 `STARS 2.0 + CCU + UB 2.0`，集合通信慢都遵循 $\max(t_0, t_1) + t_{\text{coord}} + t_{\text{comm}}$——必须先把「热门专家或长序列导致的慢卡迟到」与「协调下发 / 物理链路拥塞」剥离开，绝不盲目怪罪网络带宽。
+- **分析框架完全同构**：不管底层是 A2 的 **HCCL**（华为集合通信库，见 [CANN 与 HCCL](cann-hccl.md)）还是 950 的 `STARS 2.0 + CCU + UB 2.0`，在无重叠的串行同步模型下都可直观写作 $\max(t_0, t_1) + t_{\text{coord}} + t_{\text{comm}}$（真实分块流水允许通信与计算部分重叠，仍须沿关键路径分段拆解）——必须先把「热门专家或长序列导致的慢卡迟到」与「协调下发 / 物理链路拥塞」剥离开，绝不盲目怪罪网络带宽。
 - **硬件卸载边界严禁混套**：A2 没有独立 `CCU` 与 `UB Memory`，集合通信仍走 A2 既有 HCCL / **AIV**（AI Vector 向量核直驱）/ RoCE 路径；迁往 950 时，不能仅凭升级 CANN 版本就推定模型已使用 CCU，需核查目标软件实现与设备 trace 是否真正为 `All-Reduce`、`MoE Dispatch/Combine` 启用了 CCU 卸载（如运行期开关 `HCCL_OP_EXPANSION_MODE=CCU_SCHED`，见[运行时调优](ascend-runtime-and-tuning.md#hccl-关键运行期调优aiv-直驱-roce链路-qos-与双超时机制)）或图级矩阵乘-通信融合（`GRAPH_MM_REDUCE_SCATTER_FUSION`），以及 18 个物理端口在 `UB Link`、`UBoE` 与 `PCIe` 之间的实际切分。
 
 此外，DeepInfer 公开快照虽将 Ascend 950（需 CANN 9.2）列为支持硬件，但文档中的引擎级「异步调度」指的是 Host CPU 组批与设备执行流水重叠，而本页 STARS 2.0 指的是芯片内部的硬件任务流调度——两层一内一外可以协同，不能因同带「调度」二字混为一谈（开源范围见 [DeepSeek 生产实践](deepseek-serving-case.md)）。
@@ -191,9 +191,9 @@ file: ascend-950-fig-offload-timeline
 | 场景 / 常见坑点 | 真实硬件与软件边界（`v0.30.0` 主基线） | 排查与应对动作 |
 | --- | --- | --- |
 | **通信卸载后总耗时降幅远小于预期** | 慢卡迟到占主导（`max(t_0, t_1)` 未降），CCU 只压缩 `t_coord` | 统一跨卡时基先对齐就绪时刻，再优先均衡负载（如热点专家 / 长短批混编） |
-| **本卡计算与显存空闲，但出口通信延迟飙升** | IO Die 的 `UB On-Chip Switch` 正在替其他节点片内直转（不经本卡 AI Die/DRAM） | 结合超节点拓扑排查经过本卡 IO Die 的转发流量与共享端口争用 |
+| **本卡计算与显存空闲，但出口通信延迟飙升** | 除本卡同步等待外，IO Die 的 `UB On-Chip Switch` 也可能正在替其他节点片内直转（不经本卡 AI Die/DRAM） | 切勿仅凭出口延迟单独倒推转发流量；须结合超节点拓扑、交换端口计数器与相邻节点流量交叉核验 |
 | **评估带宽时把 `UB`、`UBoE` 与 `PCIe` 峰值直接累加** | `18` 个物理端口中有 `2` 个与 UBoE 复用、`4` 个与 PCIe 5.0 复用 | 按目标整机实际端口切分表单独核算每类链路可用带宽 |
-| **混淆 URMA 的 `RTP` 与 `CTP` 可靠性语义** | 白皮书说明 **RTP**（可靠传输协议）支持端到端可靠重传，**CTP**（连接传输协议）不提供同级重传 | 按所选传输服务核对故障恢复设计，严禁混套保证 |
+| **混淆 URMA 的 `RTP` 与 `CTP` 传输语义** | 白皮书表 1-1 与 §4.6.1 区分 **RTP**（Reliable Transport，可靠传输）与 **CTP**（Compact Transport，精简传输），两者可靠性保证不同 | 按所选传输服务核对故障恢复与重传保证，严禁混套语义 |
 | **误以为 `v0.30.0` 已在 A5 上默认开启图级 MM+ReduceScatter 融合** | `v0.30.0` A5 档案含 `LOCAL_KV_COMM_RESOURCE`、`MOE_DISPATCH_EXTRA_ARGS` 与 `MM_REDUCE_SCATTER_AI_CPU_INFERENCE`，图级 `GRAPH_MM_REDUCE_SCATTER_FUSION` 自 `v0.32.0rc` 起加入 | 按版本核对 `hardware_profile.py` 与 `graph_fusion_pass_manager.py` |
 
 ## 对照源码

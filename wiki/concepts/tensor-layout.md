@@ -74,7 +74,7 @@ verified:
   - releases/v0.30.0
 evidence: S
 contradicts: []
-updated: '2026-12-12'
+updated: '2026-12-27'
 ---
 
 ## ND、NZ 是什么，名字从哪里来？
@@ -86,11 +86,7 @@ file: tensor-layout-plate-nd-vs-nz-bento
 ```
 
 - **ND 是 N-Dimension**：通用的 N 维张量格式（N 指维度数而非 batch 大小）；二维连续矩阵通常按行优先顺序存储。
-- **NZ 是 `FRACTAL_NZ`（官方亦写作 `Nz`）**：分块的分形排布——块与块之间按列优先遍历（形状像大写 `N`），每块内部按行优先遍历（形状像小写 `z`）：
-
-```wiki-diagram
-file: tensor-layout-intuition
-```
+- **NZ 是 `FRACTAL_NZ`（官方亦写作 `Nz`）**：分块的分形排布——块与块之间按列优先遍历（形状像大写 `N`），每块内部按行优先遍历（形状像小写 `z`）。
 
 上图采用 `2×2` 小块作教学示意：数字还是原来的数字，改变的只是先存谁、后存谁（[量化](quantization.md)改变的是数值近似编码，布局转换只安排编码在内存中的位置）。
 
@@ -106,7 +102,7 @@ file: tensor-layout-intuition
 
 ## 行列不能整除块大小，要补多少空间？
 
-昇腾 **ATB** `TransdataOperation` 约定：**`FP16 / BF16`** 的块尺寸为 $m_0 = n_0 = 16$；**`INT8`** 的块尺寸为 $m_0 = 16, n_0 = 32$。取一张 $17 \times 17$ 的 `FP16` 矩阵（每元素 `2 B`）按 $16 \times 16$ 补齐：
+昇腾 **ATB**（Ascend Transformer Boost，昇腾大模型算子加速库）`TransdataOperation` 约定：**`FP16 / BF16`** 的块尺寸为 $m_0 = n_0 = 16$；**`INT8`** 的块尺寸为 $m_0 = 16, n_0 = 32$。取一张 $17 \times 17$ 的 `FP16` 矩阵（每元素 `2 B`）按 $16 \times 16$ 补齐：
 
 $$M_{\text{pad}} = \lceil 17 \div 16 \rceil \times 16 = 32, \qquad N_{\text{pad}} = \lceil 17 \div 16 \rceil \times 16 = 32, \qquad \Delta = 2{,}048 - 578 = 1{,}470\text{ B}$$
 
@@ -133,7 +129,7 @@ $$M_{\text{pad}} = \lceil 17 \div 16 \rceil \times 16 = 32, \qquad N_{\text{pad}
 
 在 `v0.30.0` 主基线中，普通权重后处理统一由 `additional_config` 顶层整数字段 `weight_nz_mode`（`0 / 1 / 2`，默认 `1`）控制，旧版环境变量 `VLLM_ASCEND_ENABLE_NZ` 已退役不再读取。模式 `0` 的含义是“本入口不再调用 `NZ` 转换”（并不会把已是 `NZ` 的输入反向还原为 `ND`）：
 
-| `weight_nz_mode`（以 Atlas A2 普通策略为例） | `INT8` 权重 | `BF16` / `FP16` 权重 | `FP32`、`meta` 或末两维含 `1` 的张量 |
+| `weight_nz_mode`（以 Atlas A2 普通策略为例） | 量化及其他支持类型（如 `INT8` 等非半精度/非 `FP32`） | `BF16` / `FP16` 权重 | `FP32`、`meta` 或末两维含 `1` 的张量 |
 | --- | --- | --- | --- |
 | `0` | 原样返回 | 原样返回 | 原样返回 |
 | `1`（默认） | 调用 `NZ` 转换 | 原样返回 | 原样返回 |
@@ -151,7 +147,7 @@ file: tensor-layout-fig-nd-nz-cube
 
 1. **动态 W8A8 的两条路径**。普通线性层先做 `transpose(0, 1).contiguous()`，只有 `act_quant_type` 为 `int8` 时才调用 `maybe_trans_nz`，由 `weight_nz_mode` 决定是否转换。MoE 专家层为适配 `npu_grouped_matmul_swiglu_quant`，对 `w13_weight` 和 `w2_weight` 做 `transpose(1, 2).contiguous()` 后直接调用 `npu_format_cast(..., ACL_FORMAT_FRACTAL_NZ)`。设为 `0` 也挡不住这条转换。
 2. **权重 `NZ` vs KV cache `NZ`（`enable_kv_nz`）与 `C8` 量化**：缓存分形由独立字段 `enable_kv_nz` 控制（仅限非稀疏 MLA 的解码节点路径）；`C8 / MXFP8` 缓存量化改变的是位宽与缩放张量（见 [KV cache 量化](kv-cache-quantization.md)）。
-3. **异构混合模型对照**：历史双机 `GLM-5.3-Flash` 有 34 层 KDA 保持浮点，另有 11 层稀疏 MLA 和 1 层 MTP。专家权重是否量化要按量化描述文件逐项核对，分层范围见 [GLM-5.3-Flash 昇腾运行器分册](glm-5-3-flash-ascend-runtime.md#双机-w8a8-逐层量化范围与-2058-vs-2081-gib-配方对照)。
+3. **异构混合模型对照**：对于混含线性注意力（如 KDA）、稀疏 MLA 与 MTP 投机层的异构架构，不同层的权重是否量化须按模型描述文件逐项核对，历史双机全案分层范围归档于 [GLM-5.3-Flash 昇腾运行器分册](glm-5-3-flash-ascend-runtime.md#双机-w8a8-逐层量化范围与-2058-vs-2081-gib-配方对照)。
 
 ## 权重排布开关与版本边界核对
 

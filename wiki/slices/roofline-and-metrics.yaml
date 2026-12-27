@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-07"
+updated: "2026-12-27"
 summary: >-
   V1 引擎的核心时延直方图（TTFT / ITL / 单请求 TPOT）与 MFU 估算接口在四版本间保持稳定；主要演进集中在 v0.32.0rc 起上游 buckets.py 新增 overrides 自定义分桶覆写、loggers.py 新增 vllm:prompt_tokens_cached_by_source，以及 v0.34.0+ 进一步把 performance_mode == "interactivity" 联动到更多调度与编译路径。
 matrix:
@@ -18,9 +18,9 @@ matrix:
   - aspect: 直方图分桶（Buckets）与前缀缓存细分计数
     cells:
       releases/v0.30.0: "`vllm/v1/metrics/buckets.py` 按桶族集中管理默认分桶；仅导出 `vllm:prompt_tokens_cached`"
-      releases/v0.32.0rc: "`histogram_buckets(..., overrides=...)` 支持按桶族覆写自定义 P99 分桶，并新增 `vllm:prompt_tokens_cached_by_source` [C3]"
-      releases/v0.34.0: "延续自定义分桶覆写与按来源缓存计数 [C6]"
-      main: "延续自定义分桶覆写与按来源缓存计数 [C9]"
+      releases/v0.32.0rc: "`histogram_buckets(..., overrides=...)` 支持按桶族覆写自定义 P99 分桶，并新增 `vllm:prompt_tokens_cached_by_source` [C2][C3]"
+      releases/v0.34.0: "延续自定义分桶覆写与按来源缓存计数 [C5][C6]"
+      main: "延续自定义分桶覆写与按来源缓存计数 [C8][C9]"
   - aspect: MFU 算力与显存带宽估算
     cells:
       releases/v0.30.0: "`--enable-mfu-metrics` 通过 `PerfStats` / `PerfMetricsProm` 输出 `TF/s/device`、`GB/s/device` 与三项 `estimated_*_per_gpu_total` 计数器"
@@ -38,13 +38,13 @@ notes: |
   - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，可通过 `buckets.py` 的 `overrides` 机制按业务 SLO 定制 Prometheus 直方图分桶，无需修改源码；同时可利用 `vllm:prompt_tokens_cached_by_source` 区分本地与外部前缀缓存命中。
 sources:
   - "vllm@ced6857a:vllm/v1/metrics/loggers.py#L811-L865"
-  - "vllm@5df63a72:vllm/v1/metrics/loggers.py#L770-L960"
+  - "vllm@5df63a72:vllm/v1/metrics/loggers.py#L780-L960"
   - "vllm@5df63a72:vllm/v1/metrics/buckets.py#L206-L235"
   - "vllm@5df63a72:vllm/v1/metrics/perf.py#L90-L145"
-  - "vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L770-L960"
+  - "vllm@62d4bc3c:vllm/v1/metrics/loggers.py#L780-L960"
   - "vllm@62d4bc3c:vllm/v1/metrics/buckets.py#L206-L235"
   - "vllm@62d4bc3c:vllm/v1/metrics/perf.py#L89-L145"
-  - "vllm@65ada0c4:vllm/v1/metrics/loggers.py#L790-L975"
+  - "vllm@65ada0c4:vllm/v1/metrics/loggers.py#L794-L975"
   - "vllm@65ada0c4:vllm/v1/metrics/buckets.py#L206-L235"
   - "vllm@65ada0c4:vllm/v1/metrics/perf.py#L89-L145"
 verified:

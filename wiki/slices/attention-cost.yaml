@@ -45,11 +45,11 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/sfa_v1.py#L380-L405"
   - "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/sparse_attn_indexer_kpool.py#L26-L52"
   - "vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L608-L655"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/attention/sfa_v1.py#L435-L460"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/cache_config.py#L38-L55"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_mamba_config.py#L45-L135"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/attention/sfa_v1.py#L435-L460"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/models/glm5next/cache_config.py#L38-L55"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L45-L135"
   - "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L150-L563"
-  - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/cache_config.py#L38-L55"
+  - "vllm-ascend@d9945916:vllm_ascend/models/glm5next/cache_config.py#L40-L58"
   - "vllm-ascend@d9945916:vllm_ascend/core/kv_cache_compat.py#L72-L96"
 verified:
   - releases/v0.30.0

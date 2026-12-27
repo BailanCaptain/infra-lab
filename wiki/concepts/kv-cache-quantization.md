@@ -45,7 +45,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/kv_cache/kv_c8.py#L108-L140'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L571-L587'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1342-L1405'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1481-L1615'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1481-L1666'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L920-L935'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1020-L1043'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/kv_cache/mxfp_c8.py#L51-L103'
@@ -82,7 +82,7 @@ relations:
     kind: builds-on
     note: C8 与 MXFP8 分页缓存读取直接受昇腾融合注意力与量化注意力算子的分块及页大小约束
 contradicts: []
-updated: '2026-12-07'
+updated: '2026-12-27'
 origin: direct
 ---
 
@@ -179,9 +179,9 @@ file: kv-cache-quantization
 1. 本层为当前新位置算出 `k`、`v`，此时仍是 `BF16`；非纯解码步先保留这份浮点引用，供第 4 步直接复用。
 2. 逐通道乘缩放系数的倒数、加偏移、四舍五入并截断至 `[-128, 127]`，得到 `INT8`。
 3. 经 5D 分形视图按槽位把 `INT8` 写入分页缓存池；仅触碰本步新词对应的槽位，不改写已有历史块。
-4. **预填充无历史**（整段提示词全由本步新算）：直接用第 1 步手中的浮点 `k`、`v` 走 `TND` 布局算注意力，不回读分页缓存池，零反量化开销。
+4. **预填充无历史**（整段提示词全由本步新算）：直接用第 1 步手中的浮点 `k`、`v` 走 `TND`（`[Total_tokens, Num_heads, Head_dim]` 紧致变长拼接）布局算注意力，不回读分页缓存池，零反量化开销。
 5. **预填充接历史**（命中[前缀缓存（Prefix Caching）](prefix-caching.md)旧块，或[分块预填充（Chunked Prefill）](chunked-prefill.md#历史状态必须跨段延续)的后续分块）：先按块表把用到的 5D 分形块收拢并转成连续普通排布（ND），用有效位掩码去掉块尾空槽，再乘回缩放系数展开回浮点 `k`、`v` 才算注意力。这张临时张量会额外占用显存并引入格式转换开销。
-6. **解码（Decode）**：昇腾融合注意力算子拿到块表和 `k`、`v` 静态系数，断言页长为 32 的倍数后，直接按 `BNSD` 布局边读分页 `INT8` 边乘回系数，无需展开整段历史副本，显存读取量真正落在 8 位字节上。
+6. **解码（Decode）**：昇腾融合注意力算子拿到块表和 `k`、`v` 静态系数，断言页长为 32 的倍数后，直接按 `BNSD`（`[Batch, Num_heads, Seq_len, Head_dim]`）布局边读分页 `INT8` 边乘回系数，无需展开整段历史副本，显存读取量真正落在 8 位字节上。
 
 因此，反量化开销不只发生在命中前缀缓存时：分块预填充的后续分块天然要接续前面留下的历史，也会走第 5 步展开。当解码与预填充混在同一批执行时，解码子批仍走第 6 步直读 8 位；而预填充子批按整批分路——只要这批里有一条预填充要接历史或浮点 `k`、`v` 不可用，整批预填充都会走第 5 步展开，连同本步刚写入的新位置也会以 8 位近似值读回。
 
@@ -194,7 +194,7 @@ file: kv-cache-quantization
 - **每页槽数有硬约束。** `INT8 C8` 的解码（含混合批里的解码部分）读分页缓存时，要求每页位置数（`block_size`）必须是 **32 的倍数**；而微缩浮点 `MXFP8` 更要求内核块固定 **512**、调度块为 **512 的整数倍**，大页会放大短请求末页的空槽比例。
 - **混合架构要按最重状态对齐页大小。** 同一个缓存池同时存放多类状态时，vLLM 会把不同层的物理页对齐到统一尺寸（见[页大小不同的层怎样放进同一个池](kv-cache-spec.md#页大小不同的层怎样放进同一个池)）。某一类缓存压窄后，逻辑块长与每页空余都会随之重算；异构混合模型（如稀疏 MLA 与线性注意力状态混池）把潜向量压成 1 字节后逻辑块长被迫拉大、总块数反而不会翻倍的完整算例，归档在[GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演)。
 - **并非所有缓存都是逐位置增长的 `k`、`v`。** [线性注意力（Linear Attention）](linear-attention.md)保存的是每请求定长递推状态，[稀疏注意力（Sparse Attention）](sparse-attention.md)还带有索引器（Indexer）自己的缓存；只压主缓存，推不出全部状态或整卡显存都减半。
-- **临时工作区在缓存池之外。** 预填充接历史展开所用的临时张量另占显存，大小按「本批最长块表 × 每页槽数」增长。
+- **临时工作区在缓存池之外。** 预填充接历史展开（`_dequant_paged_kv_to_dense`）按 `B` 条预填充请求 × 每条最长块表宽 `W` 块 × 每页槽数 `S` 收拢整块 `k` 与 `v`：仅收拢后的 `INT8` 暂存张量即占 $2 \cdot B \cdot W \cdot S \cdot H \cdot D$ 字节（例如 `Qwen3-8B` `H=8, D=128, S=128` 下，`B=8` 条请求各含 `W=32` 块［`4,096` 词］仅收拢阶段即需 $2 \times 8 \times 32 \times 128 \times 8 \times 128 = \mathbf{64\text{ MiB}}$，随后 `.contiguous()` 重排与乘回 `BF16` 输出还将产生额外临时副本）。
 
 评估真实容量收益时，必须读取冷启动后的最终[缓存规格](kv-cache-spec.md)，把有效载荷、按页分配与临时工作区分开核算。
 
@@ -205,7 +205,7 @@ file: kv-cache-quantization
 | 路径 | 适用注意力与硬件 | 压缩对象与目标格式 | 启用入口与缩放系数来源 | 页大小与主要限制 |
 | --- | --- | --- | --- | --- |
 | **`INT8 C8`** | 普通注意力 / GQA（昇腾 Atlas A2/A3［910B/910C］与昇腾 950［A5］） | `k`、`v` 双缓存压成 `INT8` | ModelSlim 权重包 `quant_model_description.json` 写 `kv_cache_type: C8` 及每层 `k_proj.kv_cache_scale`，启动配 `--quantization ascend` 与 `--kv-cache-dtype int8` | `block_size % 32 == 0`；分页读回须零偏移；PD 分离禁普通 `MooncakeConnector` |
-| **`MXFP8 C8`** | 标准全注意力（主要面向支持原生 FP8 的硬件，如昇腾 950［A5］） | `k` 动态量化为 `FP8`、`v` 静态 `E8M0`（8 位纯指数）块缩放 | 经 `--quantization ascend` 激活 ModelSlim 分派并显式传 `--kv-cache-dtype mxfp8`（兼容逐层 `fa_v.scale`，缺配方时 V 尺度回退中性 `127`；若同时声明 `fa_quant_type` 则自动让位给 `MXFP8`） | 内核块固定 **512**、调度块为 **512 的整数倍**（未显式传 `--block-size` 时自动改写为 512）；统一走量化融合注意力算子（QFA）；拒绝 PCP/DCP、非因果掩码与滑动窗口 |
+| **`MXFP8 C8`** | 标准全注意力（主要面向支持原生 FP8 的硬件，如昇腾 950［A5］） | `k`、`v` 载荷均存 `FP8 E4M3`（`float8_e4m3fn`）并配 `E8M0` 指数尺度：`k` 沿头维动态分组量化，`v` 沿块内序列轴按通道静态 `E8M0` 缩放 | 经 `--quantization ascend` 激活 ModelSlim 分派并显式传 `--kv-cache-dtype mxfp8`（兼容逐层 `fa_v.scale`，缺配方时 V 尺度回退中性 `127`；若同时声明 `fa_quant_type` 则自动让位给 `MXFP8`） | 内核块固定 **512**、调度块为 **512 的整数倍**（未显式传 `--block-size` 时自动改写为 512），且要求 **`head_dim % 64 == 0`**（成对打包 32 元素尺度）；统一走量化融合注意力算子（QFA）；拒绝 PCP/DCP、非因果掩码与滑动窗口 |
 | **FA 量化** | 多头潜在注意力（MLA） | 仅压 `K` 侧潜向量，保留 `V` 侧位置编码（RoPE）原精度；支持 FP8 注意力的硬件（A5）压 `FP8`，A2/A3 压 `INT8` | 权重包 `fa_quant_type` 非空且带 `fa_k.scale`，并须在启动时传 `--kv-cache-dtype fp8` 或 `int8` | A5 上全实例生效；A2/A3 上仅在 PD 分离的解码消费端（KV consumer 且非 producer）逐层生效 |
 | **`TurboQuant` 4 位** | 稀疏注意力（SFA）打包主缓存，或 DeepSeek V4 压缩缓存（仅 A2/A3，须 BF16 模型） | 4 位非均匀压缩打包（`turboquant_4bit_nc`），块内自带缩放参数 | `--kv-cache-dtype turboquant_4bit_nc` | SFA 路要求 `kv_lora_rank=512, qk_rope_head_dim=64`，与稀疏 `C8` 及轻量融合图模式（xLite）互斥；DeepSeek V4 路在 `v0.30.0` 另要求二代运行器（`VLLM_USE_V2_MODEL_RUNNER=1`）与 `indexer_kv_dtype='int8'`，且不支持上下文并行与 KV 传输 |
 
@@ -299,7 +299,7 @@ vllm serve /path/to/DeepSeek-V4-BF16 \
 | **未校准 BF16 GQA 直传 `--kv-cache-dtype int8`** | 权重包缺少 ModelSlim `kv_cache_type: C8` 及静态 scale，却强传 `--kv-cache-dtype int8` | `attention_v1.py` 启动直接抛 `ValueError`；换用带离线校准的 `C8` 权重包或移除该参数 |
 | **`INT8 C8` 页长与零偏移约束** | 解码读分页缓存要求 `block_size % 32 == 0`；分页读回只乘系数不减偏移 | 非 32 倍数直接触发断言失败；非零偏移不会自动报错但读回失真，须上线前核对权重包采用对称零偏移配方 |
 | **GQA `INT8 C8` + PD 分离连接器** | 已开启 `enable_c8_quant` 且使用普通整块搬运 `MooncakeConnector` | `ascend_config.py` 启动直接拦截报错；改用发送前逐层量化的 `MooncakeLayerwiseConnector` 或关闭 `C8` |
-| **`MXFP8` 强页长与特性互斥** | `--kv-cache-dtype mxfp8` 强制 `block_size` 为 `512` 的倍数，仅限标准全注意力，不支持 PCP/DCP、非因果与滑窗 | 传非 512 倍数块长或叠加 PCP/DCP 时报错；容量预算按约 `1.03125 B/数` 核算（如 `Qwen3-8B` 约 `74.25 KiB/词`） |
+| **`MXFP8` 强页长、头维与特性互斥** | `--kv-cache-dtype mxfp8` 强制 `block_size` 为 `512` 的倍数且 `head_dim % 64 == 0`，仅限标准全注意力，不支持 PCP/DCP、非因果与滑窗 | 传非 512 倍数块长、头维不整除 64 或叠加 PCP/DCP 时报错；容量预算按约 `1.03125 B/数` 核算（如 `Qwen3-8B` 约 `74.25 KiB/词`） |
 | **MLA FA 量化硬件与角色门控** | 权重包带 `fa_quant_type` 且须同时配 `--kv-cache-dtype fp8/int8`；非 FP8 注意力硬件（A2/A3）仅 PD 解码消费端生效 | 单实例在 A2/A3 上静默不启用；若配了 dtype 但缺权重包 FA 条目则直接抛 `ValueError` |
 | **`TurboQuant 4-bit` 模型与环境限制** | 仅限昇腾 A2/A3 且须 `BF16` 模型；DeepSeek V4 路在 `v0.30.0` 另须 `VLLM_USE_V2_MODEL_RUNNER=1` 与 `indexer_kv_dtype='int8'` | 与稀疏 `C8`、xLite 图模式、上下文并行或 KV 传输叠加时启动报错 |
 | **混合模型（稀疏 MLA + KDA）重定块** | 压窄潜向量不会缩小定长线性状态，且会迫使共享物理页的逻辑块长重算拉大 | 切勿把潜向量字节减半直接外推成并发翻倍；GLM-5.3-Flash 完整 1,152-token 重定块推演见[GLM 分册三](glm-5-3-flash-kv-and-mtp.md#混合模型批调度偏差与-kv-量化重定块推演) |
@@ -311,5 +311,5 @@ vllm serve /path/to/DeepSeek-V4-BF16 \
 四版本（`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main`）跨版本接口演进（含上游 `@register_kv_cache_dtype`、A5 稀疏 `HiF8 C8`、`MXFP8` Memcache 传输扩展、`TurboQuant` 移除二代运行器断言与 FA `draft_quant_config`）见上方版本切片；下述基线源码均核验自 `v0.30.0`：
 
 - **静态 `INT8 C8` 与 GQA/PD 守卫（`v0.30.0`）**：`AscendModelSlimConfig` 解析 `kv_cache_type`、`fa_quant_type` 与 `C8-MXFP` 优先级[C1]；`AscendC8KVCacheAttentionMethod` 仅对非 producer 改设 `torch.int8` 并注册静态 K/V 系数与偏移[C3]；`attention_v1.py` 实现未校准 GQA 静态量化报错校验[C4]，以及 `AscendC8AttentionBackendImpl` 融合输出拦截、5D NZ 写入量化、解码 `block_size % 32 == 0` 断言与预填充接历史展开[C6]；`ascend_config.py` 从 `cache_dtype`/`indexer_kv_dtype` 自动派生稀疏 8 位开关并实现 GQA + `MooncakeConnector` 独立拦截[C8]。「分页读回须零偏移」由两条读路均未传减偏移推出[I]；未校准 GQA 直传 `int8` 的启动首错标本由 `Ascend 910B3` 真机复现[M18]。
-- **`MXFP8`、FA 量化、`TurboQuant` 与按层跳过（`v0.30.0`）**：`mxfp_c8.py` 与 `attention_c8_mxfp.py` 实现 `MXFP8` 512 词核块页、PCP/DCP 拒绝与四张量 PD 传输检查[C10]；`turboquant/config.py` 校验 A2/A3、SFA 与 DeepSeek V4 双路门槛[C12]；`quantization/utils.py` 实现 `enable_fa_quant` 的 dtype 与 `FP8_ATTENTION` 能力门控；上游 `cache.py` 与 `platform.py` 实现 `--kv-cache-dtype-skip-layers` 及 A5 MiniMax-M3 GQA 自动跳过。
+- **`MXFP8`、FA 量化、`TurboQuant` 与按层跳过（`v0.30.0`）**：`mxfp_c8.py` 与 `attention_c8_mxfp.py` 实现 `MXFP8` `E4M3` 载荷 + `E8M0` 尺度、`head_dim % 64 == 0` 校验、512 词核块页、PCP/DCP 拒绝与四张量 PD 传输检查[C9][C10][C11]；`turboquant/config.py` 校验 A2/A3、SFA 与 DeepSeek V4 双路门槛[C12]；`quantization/utils.py` 实现 `enable_fa_quant` 的 dtype 与 `FP8_ATTENTION` 能力门控[C13]；上游 `cache.py` 与 `platform.py` 实现 `--kv-cache-dtype-skip-layers` 及 A5 MiniMax-M3 GQA 自动跳过[C14][C15]。
 - **通用参考、推导与待核**：KIVI 二位 K/V 分向策略与上游 FP8 运行时预热估算分别见论文与上游文档[S16][S17]；32 层示意模型、$s = 0.0125$ 及 100 位置四页算例为教学设定[A]；`Qwen3-8B`（`144 → 72 KiB/词`，`MXFP8` 约 `74.25 KiB/词`）与 `Qwen3-30B-A3B`（`96 → 48 KiB/词`，`MXFP8` 约 `49.5 KiB/词`）单位置与 4,096 词字节账均为静态公式推导[D]。待核：带离线校准静态 `C8` 权重在昇腾 910B3（A2）及 A5 上的端到端吞吐、TPOT 与长上下文精度实测目前暂无本站真机记录，上线前仍须按现场配置独立验证。

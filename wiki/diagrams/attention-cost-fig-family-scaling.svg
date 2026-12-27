@@ -89,8 +89,8 @@
   <!-- 36L MLA 576d: 0 -> 1.27 GiB at 32K (y=277) -->
   <line x1="520" y1="332" x2="872" y2="277" stroke="#9a4b86" stroke-width="2.4"/>
   <circle cx="872" cy="277" r="4" fill="#9a4b86"/>
-  <!-- Linear Fixed State O(1) -->
-  <line x1="520" y1="322" x2="872" y2="322" stroke="#087f73" stroke-width="2.6"/>
+  <!-- Linear Fixed State O(1) (schematic height slightly above axis for legibility) -->
+  <line x1="520" y1="326" x2="872" y2="326" stroke="#087f73" stroke-width="2.6"/>
 
   <!-- Right-plot series labels with warm-paper halo pills -->
   <rect x="646" y="54" width="224" height="44" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
@@ -106,8 +106,8 @@
   <rect x="636" y="254" width="236" height="20" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
   <text x="866" y="269" text-anchor="end" font-size="12.5" font-weight="700" fill="#7a3a6a">同 36 层 MLA (576d 示意)：1.27 GiB</text>
 
-  <rect x="654" y="300" width="218" height="20" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
-  <text x="866" y="315" text-anchor="end" font-size="12.5" font-weight="700" fill="#065f56">线性固定状态 O(1)（不随 n 增长）</text>
+  <rect x="724" y="305" width="146" height="18" rx="4" fill="#fbfaf6" fill-opacity="0.92"/>
+  <text x="866" y="319" text-anchor="end" font-size="12.5" font-weight="700" fill="#065f56">线性 O(1)（示意高度）</text>
 
   <!-- Bottom takeaway strip -->
   <rect x="16" y="394" width="868" height="50" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>

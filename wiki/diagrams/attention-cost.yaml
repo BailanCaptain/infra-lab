@@ -104,6 +104,9 @@ grids:
     style: solid
     label: 历史 12 份
 texts:
+  - { at: [216, 22], text: 历史 = 4 份, strong: true, anchor: middle }
+  - { at: [367, 22], text: 历史 = 8 份, strong: true, anchor: middle }
+  - { at: [594, 22], text: 历史 = 12 份, strong: true, anchor: middle }
   - { at: [735, 22], text: 历史变长时, strong: true }
   - { at: [20, 58], text: 密集注意力, strong: true }
   - { at: [735, 58], text: 读的份数跟着增长 }

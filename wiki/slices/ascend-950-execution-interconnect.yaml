@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   四版本均通过 A5 HardwareProfile 声明 LOCAL_KV_COMM_RESOURCE、MOE_DISPATCH_EXTRA_ARGS 与 MM_REDUCE_SCATTER_AI_CPU_INFERENCE；v0.32.0rc 起新增图级 GRAPH_MM_REDUCE_SCATTER_FUSION，v0.34.0 与 main 进一步补充 MM_REDUCE_SCATTER_BF16 与 CANN_MEGAMOE_SHARED_EXPERT_FUSION，而底层 CCU/URMA 卸载仍取决于 CANN/HCCL 运行时。
 matrix:
@@ -37,11 +37,11 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/device/hardware_profile.py#L390-L405"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/token_dispatcher.py#L115-L128"
   - "vllm-ascend@8b228fa5:vllm_ascend/compilation/graph_fusion_pass_manager.py#L65-L79"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L525-L560"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/token_dispatcher.py#L115-L128"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/compilation/graph_fusion_pass_manager.py#L65-L79"
-  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L526-L561"
-  - "vllm-ascend@9228f19e:vllm_ascend/compilation/graph_fusion_pass_manager.py#L65-L79"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L525-L560"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/token_dispatcher.py#L115-L128"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/compilation/graph_fusion_pass_manager.py#L65-L79"
+  - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L526-L561"
+  - "vllm-ascend@d9945916:vllm_ascend/compilation/graph_fusion_pass_manager.py#L65-L79"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc
