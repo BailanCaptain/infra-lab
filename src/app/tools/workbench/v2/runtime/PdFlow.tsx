@@ -479,7 +479,7 @@ export function PdFlow(props: SceneProps) {
   );
   return (
     <div className="wb2-pd-flow" data-testid="wb2-pd-flow">
-      <FlowWires key={`${signature}:${props.focus}:${trace ? `${fact.arrived}:${fact.completed}` : ""}`} />
+      <FlowWires redrawKey={`${signature}:${props.focus}:${trace ? `${fact.arrived}:${fact.completed}` : ""}`} />
       <h3 className="wb2-col-head">
         <span>
           <i className="wb2-step-num">1</i>请求进入 &amp; 智能选路

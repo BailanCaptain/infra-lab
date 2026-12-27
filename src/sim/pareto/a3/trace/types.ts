@@ -84,6 +84,9 @@ export interface WorkbenchConfigOverrides {
   readonly prefillInstances?: number;
   readonly decodeInstances?: number;
   /** P/D: the unprefixed parallel parameters describe P. Omitted D fields inherit P. */
+  readonly decodeCardId?: AscendCalcCardId;
+  readonly decodeWeightPrecision?: WeightPrecision;
+  readonly decodeTotalDeviceGiB?: number | undefined;
   readonly decodeTpSize?: number;
   readonly decodeDpSize?: number;
   readonly decodeDpLocalSize?: number;
@@ -96,6 +99,10 @@ export interface WorkbenchConfigOverrides {
   readonly decodeMaxNumSeqs?: number;
   readonly decodeGpuMemoryUtilization?: number;
   readonly decodeMaxModelLen?: number;
+  readonly decodeCudagraphMode?: CudaGraphMode;
+  readonly decodeEnforceEager?: boolean;
+  readonly decodeNumSpecTokens?: number;
+  readonly decodeSpeculativeConfig?: Readonly<Record<string, unknown>>;
   readonly payloadGiBps?: number;
   /** P/D 跨池 KV 连接器（默认 MooncakeConnectorV1，支持 MooncakeLayerwiseConnector / NixlConnector）。 */
   readonly kvConnector?: SupportedPdConnector;

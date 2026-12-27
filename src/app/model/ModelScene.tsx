@@ -234,7 +234,9 @@ export default function ModelScene(
       const scrollerVisH = safeBottom - sRect.top;
       let stickyDock: HTMLElement | null = null;
 
-      for (const hdr of document.querySelectorAll<HTMLElement>("header, nav, .mx-rail, .mx-ruler")) {
+      for (const hdr of document.querySelectorAll<HTMLElement>(
+        "header, nav, .mc-head, .mx-rail, .mx-ruler",
+      )) {
         if (hdr.contains(scene)) continue;
         const pos = getComputedStyle(hdr).position;
         if (pos === "sticky" || pos === "fixed") {

@@ -124,6 +124,13 @@ export function computeEffectiveInputKey(
           ...(cfg.kvConnector && cfg.kvConnector !== "MooncakeConnectorV1"
             ? { kvConnector: cfg.kvConnector }
             : {}),
+          ...(cfg.decodeCardId && cfg.decodeCardId !== cfg.cardId ? { decodeCardId: cfg.decodeCardId } : {}),
+          ...(cfg.decodeWeightPrecision && cfg.decodeWeightPrecision !== cfg.weightPrecision
+            ? { decodeWeightPrecision: cfg.decodeWeightPrecision }
+            : {}),
+          ...(cfg.decodeNumSpecTokens && cfg.decodeNumSpecTokens > 0
+            ? { decodeNumSpecTokens: cfg.decodeNumSpecTokens }
+            : {}),
           ...(cfg.decodeTpSize !== undefined ||
           cfg.decodeDpSize !== undefined ||
           cfg.decodeDpLocalSize !== undefined ||

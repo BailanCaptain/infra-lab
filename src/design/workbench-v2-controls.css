@@ -87,7 +87,7 @@
   min-width: 430px;
   white-space: nowrap;
   font-weight: 450;
-  font-size: 15px;
+  font-size: 13px;
 }
 .wb5-pop:before {
   content: "";
@@ -106,10 +106,10 @@
   align-items: center;
   justify-content: start;
   gap: 11px;
-  padding: 11px 9px;
+  padding: 9px 9px;
   background: transparent;
   border: 0;
-  font-size: 15px;
+  font-size: 13px;
 }
 .wb2 .wb5-pop button:hover {
   background: var(--wb-fog);

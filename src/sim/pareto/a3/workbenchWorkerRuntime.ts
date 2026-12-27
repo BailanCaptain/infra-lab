@@ -581,6 +581,7 @@ export type SweepWorkerInboundMessage =
       readonly lane: LaneKey;
       readonly stepIndex: number;
       readonly prefetchAdjacent?: boolean;
+      readonly prefetchForward?: number;
     };
 
 export type SweepWorkerOutboundMessage =
@@ -737,16 +738,30 @@ export function createSweepWorkerEngine(options?: SweepWorkerEngineOptions): Swe
         return;
       }
       const clocks: CompiledClockSliceEntry[] = [];
+      const seenSteps = new Set<number>([message.stepIndex]);
       const primary = rec.hydrated.ledger.compileLaneStepClock(message.lane, message.stepIndex);
       if (primary) {
         clocks.push({ lane: message.lane, stepIndex: message.stepIndex, clock: primary });
       }
       if (message.prefetchAdjacent) {
         for (const adj of [message.stepIndex - 1, message.stepIndex + 1]) {
-          if (adj < 0) continue;
+          if (adj < 0 || seenSteps.has(adj)) continue;
+          seenSteps.add(adj);
           const adjClock = rec.hydrated.ledger.compileLaneStepClock(message.lane, adj);
           if (adjClock) {
             clocks.push({ lane: message.lane, stepIndex: adj, clock: adjClock });
+          }
+        }
+      }
+      const forwardCount = Math.max(0, Math.min(64, Math.trunc(message.prefetchForward ?? 0)));
+      if (forwardCount > 0) {
+        for (let offset = 1; offset <= forwardCount; offset++) {
+          const targetStep = message.stepIndex + offset;
+          if (seenSteps.has(targetStep)) continue;
+          seenSteps.add(targetStep);
+          const fwdClock = rec.hydrated.ledger.compileLaneStepClock(message.lane, targetStep);
+          if (fwdClock) {
+            clocks.push({ lane: message.lane, stepIndex: targetStep, clock: fwdClock });
           }
         }
       }

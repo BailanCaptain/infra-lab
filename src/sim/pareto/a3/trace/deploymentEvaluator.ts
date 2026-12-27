@@ -542,6 +542,11 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
     Number.isFinite(resolvedSpecConfig.num_speculative_tokens)
       ? Math.max(0, Math.trunc(resolvedSpecConfig.num_speculative_tokens))
       : undefined);
+  const decodeSpecConfig = effectiveConfig.decodeSpeculativeConfig ?? resolvedSpecConfig;
+  const decodeNumSpecTokens =
+    effectiveConfig.decodeNumSpecTokens !== undefined
+      ? Math.max(0, Math.trunc(effectiveConfig.decodeNumSpecTokens))
+      : resolvedNumSpecTokens;
 
   const buildPoolInput = (
     poolInstances: number,
@@ -550,60 +555,90 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
     poolMem: number,
     poolMaxLen: number,
     decode = false,
-  ) => ({
-    cardId,
-    instanceCount: poolInstances,
-    weightPrecision,
-    ...(effectiveConfig.activationDtype ? { activationDtype: effectiveConfig.activationDtype } : {}),
-    kvCacheDtype,
-    weightNzMode,
-    ...(effectiveConfig.enableMlapo !== undefined ? { enableMlapo: effectiveConfig.enableMlapo } : {}),
-    tpSize: decode ? (effectiveConfig.decodeTpSize ?? tpSize) : tpSize,
-    ppSize: decode ? (effectiveConfig.decodePpSize ?? ppSize) : ppSize,
-    dpSize: decode ? (effectiveConfig.decodeDpSize ?? dpSize) : dpSize,
-    ...(decode && effectiveConfig.decodeDpLocalSize !== undefined
-      ? { dpLocalSize: effectiveConfig.decodeDpLocalSize }
-      : effectiveConfig.dpLocalSize !== undefined
-        ? { dpLocalSize: effectiveConfig.dpLocalSize }
+  ) => {
+    const poolCardId = decode ? (effectiveConfig.decodeCardId ?? cardId) : cardId;
+    const poolPrecision = decode ? (effectiveConfig.decodeWeightPrecision ?? weightPrecision) : weightPrecision;
+    const poolTotalDeviceGiB = decode
+      ? (effectiveConfig.decodeTotalDeviceGiB ?? totalDeviceGiB)
+      : totalDeviceGiB;
+    const poolCudagraphMode = decode
+      ? effectiveConfig.decodeEnforceEager
+        ? "NONE"
+        : (effectiveConfig.decodeCudagraphMode ?? cudagraphMode)
+      : cudagraphMode;
+    // R2 normalization: in PD mode, Prefill NEVER runs speculative draft verification;
+    // only Decode (or Mixed) carries MTP/speculative draft weights & flags.
+    const poolSpecTokens =
+      topology === "pd"
+        ? decode
+          ? decodeNumSpecTokens && decodeNumSpecTokens > 0
+            ? decodeNumSpecTokens
+            : undefined
+          : undefined
+        : resolvedNumSpecTokens;
+    const poolSpecConfig =
+      topology === "pd"
+        ? decode
+          ? poolSpecTokens === undefined && effectiveConfig.decodeNumSpecTokens === 0
+            ? undefined
+            : decodeSpecConfig
+          : undefined
+        : resolvedSpecConfig;
+    return {
+      cardId: poolCardId,
+      instanceCount: poolInstances,
+      weightPrecision: poolPrecision,
+      ...(effectiveConfig.activationDtype ? { activationDtype: effectiveConfig.activationDtype } : {}),
+      kvCacheDtype,
+      weightNzMode,
+      ...(effectiveConfig.enableMlapo !== undefined ? { enableMlapo: effectiveConfig.enableMlapo } : {}),
+      tpSize: decode ? (effectiveConfig.decodeTpSize ?? tpSize) : tpSize,
+      ppSize: decode ? (effectiveConfig.decodePpSize ?? ppSize) : ppSize,
+      dpSize: decode ? (effectiveConfig.decodeDpSize ?? dpSize) : dpSize,
+      ...(decode && effectiveConfig.decodeDpLocalSize !== undefined
+        ? { dpLocalSize: effectiveConfig.decodeDpLocalSize }
+        : effectiveConfig.dpLocalSize !== undefined
+          ? { dpLocalSize: effectiveConfig.dpLocalSize }
+          : {}),
+      pcpSize: decode ? (effectiveConfig.decodePcpSize ?? pcpSize) : pcpSize,
+      dcpSize: decode ? (effectiveConfig.decodeDcpSize ?? dcpSize) : dcpSize,
+      enableEp: decode ? decodeEnableEp : enableEp,
+      ...((decode ? decodeEnableEp : enableEp) && effectiveConfig.enableSharedExpertDp
+        ? { enableSharedExpertDp: true }
         : {}),
-    pcpSize: decode ? (effectiveConfig.decodePcpSize ?? pcpSize) : pcpSize,
-    dcpSize: decode ? (effectiveConfig.decodeDcpSize ?? dcpSize) : dcpSize,
-    enableEp: decode ? decodeEnableEp : enableEp,
-    ...((decode ? decodeEnableEp : enableEp) && effectiveConfig.enableSharedExpertDp
-      ? { enableSharedExpertDp: true }
-      : {}),
-    ...((decode ? decodeEnableEp : enableEp) && resolvedEnableEplb
-      ? {
-          enableEplb: true,
-          ...(resolvedDynamicEplb ? { dynamicEplb: true } : {}),
-          numRedundantExperts: resolvedNumRedundantExperts ?? 0,
-        }
-      : {}),
-    ...(totalDeviceGiB !== undefined ? { totalDeviceGiB } : {}),
-    gpuMemoryUtilization: poolMem,
-    maxModelLen: poolMaxLen,
-    ...(effectiveConfig.allowLongMaxModelLen ? { allowLongMaxModelLen: true } : {}),
-    maxNumBatchedTokens: poolBatch,
-    maxNumSeqs: poolSeqs,
-    cudagraphMode,
-    enforceEager: cudagraphMode === "NONE",
-    ...(effectiveConfig.maxCudagraphCaptureSize
-      ? { maxCudagraphCaptureSize: effectiveConfig.maxCudagraphCaptureSize }
-      : {}),
-    ...(effectiveConfig.useV2ModelRunner !== undefined
-      ? { useV2ModelRunner: effectiveConfig.useV2ModelRunner }
-      : {}),
-    ...(effectiveConfig.hcclBuffsizeMiB ? { hcclBuffsizeMiB: effectiveConfig.hcclBuffsizeMiB } : {}),
-    ...(effectiveConfig.blockSize
-      ? { blockSize: effectiveConfig.blockSize, userSpecifiedBlockSize: true }
-      : {}),
-    ...(resolvedNumSpecTokens !== undefined ? { numSpecTokens: resolvedNumSpecTokens } : {}),
-    ...(resolvedSpecConfig ? { speculativeConfig: resolvedSpecConfig } : {}),
-    ...(includeVisionEncoder ? { includeVisionEncoder: true } : {}),
-    visibleDevices: decode
-      ? (effectiveConfig.decodeVisibleDevices ?? effectiveConfig.visibleDevices)
-      : effectiveConfig.visibleDevices,
-  });
+      ...((decode ? decodeEnableEp : enableEp) && resolvedEnableEplb
+        ? {
+            enableEplb: true,
+            ...(resolvedDynamicEplb ? { dynamicEplb: true } : {}),
+            numRedundantExperts: resolvedNumRedundantExperts ?? 0,
+          }
+        : {}),
+      ...(poolTotalDeviceGiB !== undefined ? { totalDeviceGiB: poolTotalDeviceGiB } : {}),
+      gpuMemoryUtilization: poolMem,
+      maxModelLen: poolMaxLen,
+      ...(effectiveConfig.allowLongMaxModelLen ? { allowLongMaxModelLen: true } : {}),
+      maxNumBatchedTokens: poolBatch,
+      maxNumSeqs: poolSeqs,
+      cudagraphMode: poolCudagraphMode,
+      enforceEager: poolCudagraphMode === "NONE",
+      ...(effectiveConfig.maxCudagraphCaptureSize
+        ? { maxCudagraphCaptureSize: effectiveConfig.maxCudagraphCaptureSize }
+        : {}),
+      ...(effectiveConfig.useV2ModelRunner !== undefined
+        ? { useV2ModelRunner: effectiveConfig.useV2ModelRunner }
+        : {}),
+      ...(effectiveConfig.hcclBuffsizeMiB ? { hcclBuffsizeMiB: effectiveConfig.hcclBuffsizeMiB } : {}),
+      ...(effectiveConfig.blockSize
+        ? { blockSize: effectiveConfig.blockSize, userSpecifiedBlockSize: true }
+        : {}),
+      ...(poolSpecTokens !== undefined ? { numSpecTokens: poolSpecTokens } : {}),
+      ...(poolSpecConfig ? { speculativeConfig: poolSpecConfig } : {}),
+      ...(!decode && includeVisionEncoder ? { includeVisionEncoder: true } : {}),
+      visibleDevices: decode
+        ? (effectiveConfig.decodeVisibleDevices ?? effectiveConfig.visibleDevices)
+        : effectiveConfig.visibleDevices,
+    };
+  };
 
   let primaryPlan: DeployPlanReport;
   let decodePlan: DeployPlanReport | null = null;

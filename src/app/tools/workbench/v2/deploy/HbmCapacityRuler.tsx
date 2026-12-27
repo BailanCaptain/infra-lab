@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { blocksAtLength } from "@/sim/modelspec/kvAdmission";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import type { DeploymentDie, DeploymentHost } from "@/sim/pareto/a3/workbenchSnapshots";
@@ -8,25 +8,32 @@ import { parallelLabel } from "./ModelParallelTree";
 
 const gib = (n: number) => (n / GIB).toFixed(2);
 const fmt = (n: number) => n.toLocaleString("en-US");
+const UTIL_PRESETS = [0.85, 0.88, 0.9, 0.92, 0.94, 0.95] as const;
+
 export function HbmCapacityRuler({
   host,
   die,
   compare = false,
+  siblingKvBytes = null,
   activeSegment = null,
+  pinnedSegment = null,
   onHoverSegment,
   onTogglePinSegment,
+  onChangeUtil,
 }: {
   host: DeploymentHost;
   die: DeploymentDie;
   compare?: boolean;
+  siblingKvBytes?: number | null;
   activeSegment?: HbmCausalSegment | null;
+  pinnedSegment?: HbmCausalSegment | null;
   onHoverSegment?: (seg: HbmCausalSegment | null) => void;
   onTogglePinSegment?: (seg: HbmCausalSegment) => void;
+  onChangeUtil?: (u: number) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
   const [width, resize] = useState(800);
-  const [kvRatio, setKvRatio] = useState<number | null>(null);
   useEffect(() => {
     const node = ref.current!;
     const observer = new ResizeObserver(() => resize(Math.max(1, node.clientWidth)));
@@ -34,22 +41,12 @@ export function HbmCapacityRuler({
     return () => observer.disconnect();
   }, []);
   const c = die.capacity;
-  useLayoutEffect(() => {
-    const container = rootRef.current?.closest(".wb2-capacity");
-    if (!container) {
-      setKvRatio(null);
-      return;
-    }
-    const sibling = container.querySelector<HTMLElement>(
-      `.wb2-ruler[data-compare="${compare ? "false" : "true"}"]`,
-    );
-    const otherKv = Number(sibling?.getAttribute("data-kv") ?? "0");
-    if (c.kv > 0 && otherKv > 0) {
-      setKvRatio(c.kv / otherKv);
-    } else {
-      setKvRatio(null);
-    }
-  }, [c.kv, compare]);
+  const kvRatio = c.kv > 0 && siblingKvBytes && siblingKvBytes > 0 ? c.kv / siblingKvBytes : null;
+  const poolUtil = c.hbm > 0 ? c.budget / c.hbm : 0.9;
+  const utilOptions = UTIL_PRESETS.some((v) => Math.abs(v - poolUtil) < 1e-3)
+    ? [...UTIL_PRESETS]
+    : [...UTIL_PRESETS, Number(poolUtil.toFixed(2))].sort((a, b) => a - b);
+  const matchedUtil = utilOptions.find((v) => Math.abs(v - poolUtil) < 1e-3) ?? utilOptions[0]!;
   const { x, domain, segments } = rulerSegments(c, width);
   const oom = c.budgetGap > 0;
   const labels = placeRulerLabels(
@@ -116,15 +113,36 @@ export function HbmCapacityRuler({
       data-gap={c.budgetGap}
       data-overflow={c.physicalOverflow}
     >
-      {!compare && !oom && c.kv > 0 && (
-        <span className="wb2-cap-note">
-          按 {blockSize}-token 页块折算 {refLabel} 理论驻留 · 实际达标并发由运行压测确定
-        </span>
-      )}
-      <strong className="wb2-ruler-name">
-        {compare ? "对比" : "当前选中"} · {host.label} Card {die.cardIndex} / Die {die.dieIndex} （
-        {parallelLabel(host.role)}）
-      </strong>
+      <div className="wb2-ruler-head">
+        <strong className="wb2-ruler-name">
+          {compare ? "对比" : "当前选中"} · {host.label} Card {die.cardIndex} / Die {die.dieIndex} （
+          {parallelLabel(host.role)}）
+        </strong>
+        <div className="wb2-ruler-meta">
+          {!compare && !oom && c.kv > 0 && (
+            <span className="wb2-cap-note">
+              按 {blockSize}-token 页块折算 {refLabel} 理论驻留 · 实测并发以运行压测为准
+            </span>
+          )}
+          {onChangeUtil && (
+            <label className="wb2-inline-u" title={`${roleType === "decode" ? "Decode" : roleType === "prefill" ? "Prefill" : "当前"} 池显存利用率 u`}>
+              <span>u</span>
+              <select
+                aria-label={`${roleType === "decode" ? "Decode" : roleType === "prefill" ? "Prefill" : "当前"} 显存利用率`}
+                data-testid={`wb2-ruler-u-${roleType}`}
+                value={matchedUtil.toFixed(2)}
+                onChange={(e) => onChangeUtil(Number(e.target.value))}
+              >
+                {utilOptions.map((u) => (
+                  <option key={u.toFixed(2)} value={u.toFixed(2)}>
+                    {u.toFixed(2)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
       <div className="wb2-scale" ref={ref} style={{ height: top + HBM_RULER_HEIGHT }}>
         <div className="wb2-ticks" style={{ top: top - 21 }}>
           {ticks.map((n) => (
@@ -182,11 +200,12 @@ export function HbmCapacityRuler({
                 type="button"
                 key={s.kind}
                 className={`wb2-${s.kind}`}
+                data-ruler-seg={causal}
                 data-hbm-seg={causal}
                 data-causal-active={isHot ? "true" : undefined}
                 data-causal-dim={isDim ? "true" : undefined}
                 aria-label={segMeta ? `${segMeta.fullLabel} ${gib(s.bytes)} GiB` : undefined}
-                aria-pressed={isHot}
+                aria-pressed={pinnedSegment === causal}
                 title={segMeta ? `${segMeta.fullLabel} · ${segMeta.deployFormula}` : undefined}
                 style={{ left: s.left, width: s.right - s.left }}
                 onMouseEnter={() => onHoverSegment?.(causal)}

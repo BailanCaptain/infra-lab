@@ -1,7 +1,8 @@
 import "../../../../../design/workbench-v2-operators.css";
 import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { attentionName } from "@/sim/modelspec/graph";
+import type { CompiledStepClock } from "@/sim/pareto/a3/stepLayerClock";
 import { type OperatorFacts, operatorFacts } from "@/sim/pareto/a3/workbenchOperatorFacts";
 import type { RuntimeFactSnapshot, RuntimeLane } from "@/sim/pareto/a3/workbenchRuntime";
 import { barrierLabels } from "@/viz2d/workbench/v2/barrierGeometry";
@@ -15,10 +16,19 @@ interface Props {
   replay: ReplaySource;
   fact: RuntimeFactSnapshot;
   index: number;
+  transportPlaying?: boolean;
   causalSegment?: HbmCausalSegment | null | undefined;
   onCausalSegmentChange?: ((seg: HbmCausalSegment | null) => void) | undefined;
   choose: (n: number) => void;
   back: () => void;
+}
+
+interface OperatorFrame {
+  readonly ledgerKey: string;
+  readonly flatLaneIndex: number;
+  readonly lane: RuntimeLane;
+  readonly stepIndex: number;
+  readonly clock: CompiledStepClock;
 }
 const roleName = { prefill: "Prefill", decode: "Decode", mixed: "混部" };
 const expert = (n: number) => String(n).padStart(3, "0");
@@ -32,6 +42,7 @@ export function OperatorStage({
   replay,
   fact,
   index,
+  transportPlaying = false,
   causalSegment = null,
   onCausalSegmentChange,
   choose,
@@ -39,7 +50,39 @@ export function OperatorStage({
 }: Props) {
   const lane = fact.lanes[index]!;
   const step = lane.step;
-  const clock = useLayerClock(replay, lane);
+  const clock = useLayerClock(replay, lane, { active: true, playing: transportPlaying });
+  const heldFrameRef = useRef<OperatorFrame | null>(null);
+  if (
+    heldFrameRef.current &&
+    (heldFrameRef.current.ledgerKey !== replay.ledgerKey ||
+      heldFrameRef.current.flatLaneIndex !== lane.ld.flatLaneIndex)
+  ) {
+    heldFrameRef.current = null;
+  }
+  if (clock && step) {
+    heldFrameRef.current = {
+      ledgerKey: replay.ledgerKey,
+      flatLaneIndex: lane.ld.flatLaneIndex,
+      lane,
+      stepIndex: step.stepIndex,
+      clock,
+    };
+  }
+  const activeFrame: OperatorFrame | null =
+    clock && step
+      ? {
+          ledgerKey: replay.ledgerKey,
+          flatLaneIndex: lane.ld.flatLaneIndex,
+          lane,
+          stepIndex: step.stepIndex,
+          clock,
+        }
+      : step || transportPlaying
+        ? heldFrameRef.current
+        : null;
+  const isUpdatingFrame = Boolean(step && (!clock || activeFrame?.stepIndex !== step.stepIndex));
+  const displayLane = activeFrame?.lane ?? lane;
+  const displayStep = displayLane.step;
   const { spec } = replay.src.deployment.model;
   const initial = Math.min(spec.numLayers - 1, 34);
   const [layer, setLayer] = useState(initial);
@@ -59,7 +102,7 @@ export function OperatorStage({
   }, [expanded]);
   const [pinned, pin] = useState<number | null>(null);
   const [hover, over] = useState<number | null>(null);
-  const slice = clock?.layers[layer];
+  const slice = activeFrame?.clock.layers[layer];
   const model = spec.layers[layer]!;
   const att = attentionName(model.attention);
   const moe = model.mlp.kind === "moe";
@@ -70,8 +113,8 @@ export function OperatorStage({
   const lastLayerKind = lastLayer?.mlp.kind === "moe" ? "MoE" : "Dense";
   const current = Math.min(op, ops.length - 1);
   const f = useMemo(
-    () => (slice && lane.step ? operatorFacts(replay.src, lane, slice) : null),
-    [replay, lane, slice],
+    () => (slice && activeFrame && displayStep ? operatorFacts(replay.src, displayLane, slice) : null),
+    [replay, activeFrame, displayLane, displayStep, slice],
   );
   const focus = hover ?? pinned ?? f?.slow.index ?? 0;
   function pickLayer(i: number) {
@@ -98,8 +141,8 @@ export function OperatorStage({
     }, 1300);
     return () => clearTimeout(id);
   }, [playing, current, ops.length]);
-  const selectedRole = replay.src.deployment.roles.find((r) => r.role === lane.ld.role)!;
-  const ids = step?.members.map((m) => tag(m.reqId)) ?? [];
+  const selectedRole = replay.src.deployment.roles.find((r) => r.role === displayLane.ld.role)!;
+  const ids = displayStep?.members.map((m) => tag(m.reqId)) ?? [];
   return (
     <dialog
       open
@@ -141,11 +184,12 @@ export function OperatorStage({
         ))}
         <span className="wb4-batch" title={ids.join(" ")}>
           <i />
-          {step ? (
+          {displayStep ? (
             <>
-              <b>Step #{step.stepIndex}</b> {ids.slice(0, 3).join(" ")}
-              {ids.length > 3 ? " …" : ""} · {num(step.scheduledTokens)} tok · 单 Die KV{" "}
-              {num(lane.resource.usedBlocks)}/{num(lane.resource.totalBlocks)} 块
+              <b>Step #{displayStep.stepIndex}</b> {ids.slice(0, 3).join(" ")}
+              {ids.length > 3 ? " …" : ""} · {num(displayStep.scheduledTokens)} tok · 单 Die KV{" "}
+              {num(displayLane.resource.usedBlocks)}/{num(displayLane.resource.totalBlocks)} 块
+              {isUpdatingFrame && <em className="wb4-sync-chip">同步中</em>}
             </>
           ) : (
             "当前实例空闲"
@@ -323,7 +367,7 @@ export function OperatorStage({
               ) : (
                 <Attention
                   facts={f}
-                  lane={lane}
+                  lane={displayLane}
                   active={current}
                   causalSegment={causalSegment}
                   open={() => pickOp(0, true)}

@@ -119,16 +119,36 @@ export function populateRack(rack, model, count) {
   return { group, positions };
 }
 
+// Tight architectural deploy clearance envelope above chassis top (eliminates sky-high y=8.22 floating spread).
+export const DEPLOY_CHASSIS_CLEARANCE_Y = 1.65;
+
+// Compact per-part travel scale used ONLY when deploy overlay is active (standalone /#/hardware stays untouched).
+export function deployTravelScale(modelKey, part) {
+  const kind = part?.userData?.kind;
+  if (modelKey === "atlas-800i-a3") {
+    if (kind === "psu") return [0.18, 0.14, 0.24];
+    if (kind === "drawer" || kind === "cooling") return [0.24, 0.22, 0.24];
+    if (kind === "network" || kind === "io" || kind === "drives" || kind === "fans") return [0.24, 0.24, 0.26];
+    return [0.24, 0.22, 0.24];
+  }
+  if (kind === "psu" || kind === "network" || kind === "io") return [0.24, 0.22, 0.26];
+  return [0.25, 0.24, 0.25];
+}
+
 // The two faces of an A3 cold plate occupy the same X/Z slot. In a rank
 // diagram lay the two real drawer groups side by side, with the top and
 // bottom halves opened towards the reader. Do not modify the GLB template.
 export function unfoldDrawers(server, embedded, spread) {
+  const chassisTop = server.userData?.height || 4.42;
+  const baseClearance = 0.34;
+  const deployHeight = chassisTop + baseClearance + spread * (DEPLOY_CHASSIS_CLEARANCE_Y - baseClearance);
   for (const drawer of server.children.filter((n) => n.userData.drawer && n.userData.drawer !== "K")) {
     const group = drawer.children.find((n) => n.userData.kind === "board");
     const side = drawer.userData.drawer === "A2" ? -1 : 1;
-    const height = embedded ? 0.15 : 4.76 + spread * 4.43;
-    const z = embedded ? 0 : 1.38;
-    group.position.set(side * 1.32, height, z).sub(drawer.position);
+    const height = embedded ? 0.15 : deployHeight;
+    const z = embedded ? 0 : 0.62;
+    const xOffset = embedded ? 1.32 : 1.24;
+    group.position.set(side * xOffset, height, z).sub(drawer.position);
     for (const node of group.children) {
       if (node.isMesh) {
         node.visible = false;

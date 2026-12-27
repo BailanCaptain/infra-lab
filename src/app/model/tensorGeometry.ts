@@ -2,11 +2,13 @@ import * as T from "three";
 import { getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "../../sim/modelspec/draftWeights";
 import type { LayerGraph, Operator } from "../../sim/modelspec/graph";
 import type { ModelSpec } from "../../sim/modelspec/types";
+import { getMonographPalette } from "../wiki/scene-engine/monographTokens";
 import { layerFlow } from "./layerFlow";
 import {
   attentionFamily,
+  type ComputeRole,
+  computeRole,
   convTapGrouping,
-  operatorGroup,
   overviewConvGrouping,
   routerSlots,
   routeSlotGrouping,
@@ -39,6 +41,7 @@ export interface Part {
   grid?: readonly [number, number, number] | undefined;
   major?: readonly [number, number, number] | undefined;
   role?: PartRole | undefined;
+  computeRole?: ComputeRole | undefined;
   bevel: boolean;
   pick: Pick | null;
   surface: PartSurface;
@@ -60,117 +63,189 @@ export interface Caption {
 }
 
 /**
- * Pure #RRGGBB V2 Optical Precision + Flagship Mineral Watercolour palette (Three.js safe).
- * - Single-layer / Walkthrough states strictly follow V2 §6.2 & §7.4 (Neutral Slate-Graphite active,
- *   Mineral Green input, Slate Blue output, Quiet Sage-Silver done, zero Vermilion on 3D tensors).
- * - Whole-model overview (`整个模型`) uses flagship `flow-colors.js` paired mineral washes.
+ * Pure #RRGGBB Silicon Monograph calibrated 3D palette sourced from `getMonographPalette(dark)`
+ * (`docs/DESIGN.md` §1.1 & `monographTokens.ts`). Zero Signal Vermilion inside static tensor palettes.
  */
 export function inks(dark: boolean) {
+  const mp = getMonographPalette(dark);
+  const roleInput = mp.roles.input.fill;
+  const roleInputRim = mp.roles.input.ink;
+  const roleWeight = mp.roles.weight.fill;
+  const roleWeightRim = mp.roles.weight.ink;
+  const rolePartial = mp.roles.partial.fill;
+  const rolePartialRim = mp.roles.partial.ink;
+  const roleOutput = mp.roles.output.fill;
+  const roleOutputRim = mp.roles.output.ink;
+  const roleKv = mp.roles.kv.fill;
+  const roleKvRim = mp.roles.kv.ink;
+  const roleComm = dark ? "#2a1836" : "#f5ecfa";
+  const roleCommRim = mp.comm;
+
   return dark
     ? {
-        text: "#e6e8ec",
-        tray: "#222b38",
-        trayRim: "#2f3b4c",
-        plinth: "#222b38",
+        text: mp.ink,
+        tray: "#1c222e",
+        trayRim: "#323b4c",
+        plinth: "#1c222e",
         shadow: "#05070b",
-        board: "#333e4d",
-        base: "#2f3947",
-        rim: "#5d6c80",
-        idle: "#384352",
-        done: "#4e6b65",
-        doneRim: "#75968d",
-        signal: "#84c4b0",
-        inputRim: "#a4dec9",
-        selected: "#c2d4e6",
-        selectedRim: "#dce9f7",
-        writeSignal: "#627da6",
-        outputRim: "#8faad4",
-        hoverRim: "#c5d6e8",
-        attention: "#5b749e",
-        attnWt: "#465b7d",
-        attnAcc: "#a0b6db",
-        kda: "#4d8274",
-        kdaWt: "#3b665b",
-        kdaAcc: "#8cc2b1",
-        linear: "#7b6888",
-        residWt: "#5e4f69",
-        residAcc: "#c3aecc",
-        norm: "#787365",
-        normWt: "#5c584d",
-        normAcc: "#cec8b7",
-        shared: "#5e7a58",
-        denseWt: "#485f43",
-        denseAcc: "#a5c19c",
-        router: "#94625c",
-        routerWt: "#734b47",
-        routerAcc: "#daa29b",
-        expert: "#8c7450",
-        expertWt: "#6e5a3d",
-        expertAcc: "#d2b68d",
-        embed: "#58798e",
-        embedWt: "#445e70",
-        embedAcc: "#99bcd1",
-        layerFold: "#3b4554",
-        layerFoldWt: "#2f3846",
-        layerFoldAcc: "#8492a6",
-        amber: "#8c7450",
-        residual: "#7b6888",
-        light: "#465b7d",
+        board: "#2b3342",
+        base: roleWeight,
+        rim: mp.outlineInk,
+        edgeInk: "#f1f3f6",
+        rankBracket: "#c3c9d2",
+        // Monotonic 5-rung grayscale luma ladder (idle < done < writeSignal < signal < selected)
+        idle: rolePartial,
+        done: "#3a4f4c",
+        doneRim: roleOutputRim,
+        signal: "#5cc4b5",
+        inputRim: roleInputRim,
+        selected: "#d7dde6",
+        selectedRim: "#f1f3f6",
+        writeSignal: "#4f6da8",
+        outputRim: roleOutputRim,
+        hoverRim: "#f1f3f6",
+        // Canonical DESIGN.md §1.1 orthogonal matrix roles
+        roleInput,
+        roleInputRim,
+        roleWeight,
+        roleWeightRim,
+        rolePartial,
+        rolePartialRim,
+        roleOutput,
+        roleOutputRim,
+        roleKv,
+        roleKvRim,
+        roleComm,
+        roleCommRim,
+        // Architecture family & deck tones calibrated to Monograph Basalt
+        attention: roleKv,
+        attnWt: roleWeight,
+        attnAcc: "#6c9bff",
+        kda: roleOutput,
+        kdaWt: rolePartial,
+        kdaAcc: "#2dd4bf",
+        linear: roleComm,
+        residWt: rolePartial,
+        residAcc: rolePartialRim,
+        norm: rolePartial,
+        normWt: rolePartial,
+        normAcc: rolePartialRim,
+        shared: roleOutput,
+        denseWt: roleWeight,
+        denseAcc: roleOutputRim,
+        router: roleComm,
+        routerWt: roleComm,
+        routerAcc: roleCommRim,
+        expert: roleWeight,
+        expertWt: roleWeight,
+        expertAcc: roleWeightRim,
+        embed: roleInput,
+        embedWt: roleOutput,
+        embedAcc: roleInputRim,
+        layerFold: roleWeight,
+        layerFoldWt: rolePartial,
+        layerFoldAcc: "#eab308",
+        denseFold: rolePartial,
+        denseFoldAcc: "#9ba3ae",
+        draftFold: roleComm,
+        draftFoldAcc: "#c67ab4",
+        amber: roleWeight,
+        residual: rolePartial,
+        light: roleKv,
       }
     : {
-        text: "#111315",
-        tray: "#e8eaeb",
-        trayRim: "#cbd0d4",
-        plinth: "#e8eaeb",
-        shadow: "#19232d",
-        board: "#bcc4ca",
-        base: "#e4e7ea",
-        rim: "#919ba3",
-        idle: "#d8dde0",
-        done: "#aebfb9",
-        doneRim: "#5d7a72",
-        signal: "#6e9e8f",
-        inputRim: "#2f6152",
-        selected: "#566a7e",
-        selectedRim: "#384858",
-        writeSignal: "#92a8c7",
-        outputRim: "#425675",
-        hoverRim: "#5a6d80",
-        attention: "#8fa9d3",
-        attnWt: "#b2c4e2",
-        attnAcc: "#425675",
-        kda: "#7db6a4",
-        kdaWt: "#aad0c3",
-        kdaAcc: "#2f6152",
-        linear: "#b79fc2",
-        residWt: "#cfc0d6",
-        residAcc: "#64536b",
-        norm: "#c3bcab",
-        normWt: "#d6d2c6",
-        normAcc: "#6d6757",
-        shared: "#96b58c",
-        denseWt: "#b8cdb2",
-        denseAcc: "#4b6344",
-        router: "#d1938b",
-        routerWt: "#e4bab4",
-        routerAcc: "#804c46",
-        expert: "#c7a87b",
-        expertWt: "#d8c2a3",
-        expertAcc: "#6e5838",
-        embed: "#8ab0c7",
-        embedWt: "#b0cad9",
-        embedAcc: "#435d6e",
-        layerFold: "#a6b0ba",
-        layerFoldWt: "#b8c0c9",
-        layerFoldAcc: "#465360",
-        amber: "#c7a87b",
-        residual: "#b79fc2",
-        light: "#b2c4e2",
+        text: mp.ink,
+        tray: "#efece6",
+        trayRim: "#d4d0c7",
+        plinth: "#ece8df",
+        shadow: "#111315",
+        board: "#c9c6be",
+        base: roleWeight,
+        rim: mp.outlineInk,
+        edgeInk: "#111315",
+        rankBracket: "#2c3137",
+        // Monotonic 5-rung grayscale luma ladder (selected < signal < writeSignal < done < idle)
+        idle: rolePartial,
+        done: "#cfd6d3",
+        doneRim: roleOutputRim,
+        signal: "#5f9d92",
+        inputRim: roleInputRim,
+        selected: "#2c3137",
+        selectedRim: "#111315",
+        writeSignal: "#94add6",
+        outputRim: roleOutputRim,
+        hoverRim: "#111315",
+        // Canonical DESIGN.md §1.1 orthogonal matrix roles
+        roleInput,
+        roleInputRim,
+        roleWeight,
+        roleWeightRim,
+        rolePartial,
+        rolePartialRim,
+        roleOutput,
+        roleOutputRim,
+        roleKv,
+        roleKvRim,
+        roleComm,
+        roleCommRim,
+        // Architecture family & deck tones calibrated to Monograph Porcelain
+        attention: roleKv,
+        attnWt: roleWeight,
+        attnAcc: "#2952c8",
+        kda: roleOutput,
+        kdaWt: rolePartial,
+        kdaAcc: "#0e7c6b",
+        linear: roleComm,
+        residWt: rolePartial,
+        residAcc: rolePartialRim,
+        norm: rolePartial,
+        normWt: rolePartial,
+        normAcc: rolePartialRim,
+        shared: roleOutput,
+        denseWt: roleWeight,
+        denseAcc: roleOutputRim,
+        router: roleComm,
+        routerWt: roleComm,
+        routerAcc: roleCommRim,
+        expert: roleWeight,
+        expertWt: roleWeight,
+        expertAcc: roleWeightRim,
+        embed: roleInput,
+        embedWt: roleOutput,
+        embedAcc: roleInputRim,
+        layerFold: roleWeight,
+        layerFoldWt: rolePartial,
+        layerFoldAcc: "#a16207",
+        denseFold: rolePartial,
+        denseFoldAcc: "#6d747e",
+        draftFold: roleComm,
+        draftFoldAcc: "#8a4278",
+        amber: roleWeight,
+        residual: rolePartial,
+        light: roleKv,
       };
 }
 type Ink = ReturnType<typeof inks>;
+
+function roleTone(role: ComputeRole, t: Ink): { fill: string; rim: string } {
+  switch (role) {
+    case "input":
+      return { fill: t.roleInput, rim: t.roleInputRim };
+    case "weight":
+      return { fill: t.roleWeight, rim: t.roleWeightRim };
+    case "partial":
+      return { fill: t.rolePartial, rim: t.rolePartialRim };
+    case "output":
+      return { fill: t.roleOutput, rim: t.roleOutputRim };
+    case "kv":
+      return { fill: t.roleKv, rim: t.roleKvRim };
+    case "comm":
+      return { fill: t.roleComm, rim: t.roleCommRim };
+  }
+}
+
 export function opColor(op: Operator, t: Ink) {
-  return t[operatorGroup(op)];
+  return roleTone(computeRole(op), t).fill;
 }
 
 function kit(dark: boolean) {
@@ -233,6 +308,7 @@ function kit(dark: boolean) {
         rim?: string;
         major?: readonly [number, number, number];
         role?: PartRole;
+        computeRole?: ComputeRole;
         opAnchor?: number | undefined;
         deckAnchor?: -1 | 1 | undefined;
         grouping?: SlotGrouping | undefined;
@@ -245,6 +321,7 @@ function kit(dark: boolean) {
         grid: [Math.max(1, cols), Math.max(1, strata), Math.max(1, rows)],
         major: opts?.major ?? [cols >= 8 ? 4 : 0, 0, rows >= 4 ? 2 : 0],
         role: opts?.role ?? "act",
+        computeRole: opts?.computeRole,
         bevel: false,
         pick: opts?.pick !== undefined ? opts.pick : owner,
         surface: "prism",
@@ -387,6 +464,13 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
   const { t } = k;
   const owner: Pick = { type: "op", id: i };
   const side: -1 | 1 = origin[0] < 0 ? -1 : 1;
+  const opRole = computeRole(op);
+  const actTone = roleTone(opRole, t);
+  const wtTone = roleTone("weight", t);
+  const kvTone = roleTone("kv", t);
+  const outTone = roleTone("output", t);
+  const partTone = roleTone("partial", t);
+  const commTone = roleTone("comm", t);
   // Unified non-mirrored orthographic pose (V2 §7.5: pitch 0.38 rad, uniform yaw 0.10 rad)
   const pose = k.anchor(origin, 0.38, 0.1, owner, i, side);
   const { box, prism } = pose;
@@ -405,12 +489,16 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
   ) {
     // 4-Stream mHC Residual Manifold: 4 separated continuous parallel stream prisms
     const count = Math.min(streams, 8);
-    box(0, -0.068, 0, 2.0, 0.028, 0.68, t.base, false, null, "clay", i, side);
+    const streamAlt = op.kind === "input" ? partTone : partTone;
+    box(0, -0.068, 0, 2.0, 0.028, 0.68, t.trayRim, false, null, "clay", i, side);
     for (let r = 0; r < count; r++) {
       const stride = 1.98 / count;
       const sx = stride * (r - (count - 1) * 0.5);
-      prism(sx, 0.03, 0, stride - 0.06, 0.19, 0.68, r % 2 === 1 ? t.base : t.idle, 3, 5, 1, {
+      const tone = r % 2 === 1 ? streamAlt : actTone;
+      prism(sx, 0.03, 0, stride - 0.06, 0.19, 0.68, tone.fill, 3, 5, 1, {
+        rim: tone.rim,
         role: r % 2 === 1 ? "weight" : "act",
+        computeRole: opRole,
       });
     }
     return;
@@ -419,17 +507,31 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
   switch (op.kind) {
     case "input":
       if (op.weights.length > 0) {
-        prism(0, -0.042, -0.02, 2.02, 0.068, 0.66, t.base, 16, 4, 1, { role: "weight" });
-        prism(0, 0.052, 0.02, 1.98, 0.135, 0.62, t.idle, 12, 4, 1, { role: "act" });
+        prism(0, -0.042, -0.02, 2.02, 0.068, 0.66, wtTone.fill, 16, 4, 1, {
+          rim: wtTone.rim,
+          role: "weight",
+          computeRole: "weight",
+        });
+        prism(0, 0.052, 0.02, 1.98, 0.135, 0.62, actTone.fill, 12, 4, 1, {
+          rim: actTone.rim,
+          role: "act",
+          computeRole: "input",
+        });
       } else {
-        prism(0, 0.012, 0, 1.98, 0.17, 0.65, t.idle, 12, 4, 1, { role: "act" });
+        prism(0, 0.012, 0, 1.98, 0.17, 0.65, actTone.fill, 12, 4, 1, {
+          rim: actTone.rim,
+          role: "act",
+          computeRole: "input",
+        });
       }
       break;
     case "norm":
       // Thin single-layer continuous wafer with fine channel ticks (V2 §7.3)
-      prism(0, -0.034, 0, 2.02, 0.092, 0.64, t.idle, 16, 1, 1, {
+      prism(0, -0.034, 0, 2.02, 0.092, 0.64, partTone.fill, 16, 1, 1, {
+        rim: partTone.rim,
         major: [4, 0, 0],
         role: "act",
+        computeRole: "partial",
       });
       break;
     case "projection": {
@@ -438,31 +540,28 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
       const sum = widths.reduce((n, w) => n + w, 0);
       const gap = 0.065,
         available = 2.04 - gap * (widths.length - 1);
+      const segAlt = opRole === "weight" ? partTone : wtTone;
       let cursor = -1.02;
       for (const [r, w] of widths.entries()) {
         const segW = (available * w) / sum;
         const cx = cursor + segW * 0.5;
-        prism(
-          cx,
-          0.026,
-          0,
-          segW,
-          0.22,
-          0.68,
-          r % 2 === 1 ? t.base : t.idle,
-          Math.max(2, Math.round(7 * segW)),
-          4,
-          2,
-          { role: r % 2 === 1 ? "weight" : "act" },
-        );
+        const tone = r % 2 === 1 ? segAlt : actTone;
+        prism(cx, 0.026, 0, segW, 0.22, 0.68, tone.fill, Math.max(2, Math.round(7 * segW)), 4, 2, {
+          rim: tone.rim,
+          role: r % 2 === 1 ? "weight" : "act",
+          computeRole: opRole,
+        });
         cursor += segW + gap;
       }
       break;
     }
     case "gate":
       for (const [idx, v] of ([-1, 1] as const).entries()) {
-        prism(0.51 * v, 0.02, 0, 0.94, 0.185, 0.66, idx === 0 ? t.base : t.idle, 6, 4, 1, {
+        const tone = idx === 0 ? wtTone : partTone;
+        prism(0.51 * v, 0.02, 0, 0.94, 0.185, 0.66, tone.fill, 6, 4, 1, {
+          rim: tone.rim,
           role: idx === 0 ? "weight" : "act",
+          computeRole: idx === 0 ? "weight" : "partial",
         });
       }
       break;
@@ -470,21 +569,27 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
       if (op.id.endsWith(".engram")) {
         // Engram / PLE conditional memory: front multi-head hash key index bar + rear dense N-gram lookup dictionary
         const tableStrata = typeof streams === "number" && streams > 1 ? Math.min(streams, 4) : 2;
-        prism(0, 0.018, -0.08, 2.02, 0.2, 0.44, t.base, 16, 6, tableStrata, {
+        prism(0, 0.018, -0.08, 2.02, 0.2, 0.44, wtTone.fill, 16, 6, tableStrata, {
+          rim: wtTone.rim,
           major: [4, 0, 3],
           role: "weight",
+          computeRole: "weight",
         });
-        prism(0, 0.052, 0.22, 1.94, 0.086, 0.18, t.idle, 8, 1, 1, {
+        prism(0, 0.052, 0.22, 1.94, 0.086, 0.18, kvTone.fill, 8, 1, 1, {
+          rim: kvTone.rim,
           major: [2, 0, 0],
           role: "act",
+          computeRole: "kv",
         });
       } else if (op.id.endsWith(".linear_attn.conv")) {
         // ShortConv: compact rolling-window state buffer + exact or explicitly grouped stepped causal tap bars ([P1-A])
         const convGrp = ctx.conv;
         const taps = Math.max(1, convGrp.visualGroups);
-        prism(0, -0.044, 0.02, 1.98, 0.064, 0.58, t.base, 12, taps, 1, {
+        prism(0, -0.044, 0.02, 1.98, 0.064, 0.58, kvTone.fill, 12, taps, 1, {
+          rim: kvTone.rim,
           major: [4, 0, 1],
           role: "weight",
+          computeRole: "kv",
           grouping: convGrp,
         });
         const tapStride = 1.92 / taps;
@@ -498,6 +603,7 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
           const tapDepth = isPartialLast
             ? 0.48 * (0.45 + 0.55 * (convGrp.remainder / convGrp.groupSpan))
             : 0.48;
+          const tone = isCurrentTap ? kvTone : partTone;
           prism(
             (tap - (taps - 1) * 0.5) * tapStride,
             -0.012 + tapH * 0.5,
@@ -505,31 +611,51 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
             tapW,
             tapH,
             tapDepth,
-            isCurrentTap ? t.idle : t.base,
+            tone.fill,
             subCols,
             1,
             1,
             {
+              rim: tone.rim,
               major: convGrp.aggregated ? [1, 0, 0] : [0, 0, 0],
               role: isCurrentTap ? "act" : "weight",
+              computeRole: "kv",
               grouping: convGrp,
             },
           );
         }
       } else {
         // KV Cache: 2-tier persistent rear K/V history cache banks + front active token write-append slice
-        prism(-0.04, -0.032, -0.075, 1.92, 0.088, 0.45, t.base, 12, 4, 1, { role: "weight" });
-        prism(-0.04, 0.062, -0.075, 1.92, 0.086, 0.45, t.base, 12, 4, 1, { role: "weight" });
-        prism(0.05, 0.018, 0.215, 1.9, 0.182, 0.165, t.idle, 12, 1, 2, {
+        prism(-0.04, -0.032, -0.075, 1.92, 0.088, 0.45, kvTone.fill, 12, 4, 1, {
+          rim: kvTone.rim,
+          role: "weight",
+          computeRole: "kv",
+        });
+        prism(-0.04, 0.062, -0.075, 1.92, 0.086, 0.45, kvTone.fill, 12, 4, 1, {
+          rim: kvTone.rim,
+          role: "weight",
+          computeRole: "kv",
+        });
+        prism(0.05, 0.018, 0.215, 1.9, 0.182, 0.165, kvTone.fill, 12, 1, 2, {
+          rim: kvTone.rim,
           major: [4, 0, 0],
           role: "act",
+          computeRole: "kv",
         });
       }
       break;
     case "index":
       // Sparse Indexer: full candidate block plane + elevated Top-K index bar
-      prism(0, -0.035, 0.02, 2.0, 0.095, 0.66, t.base, 12, 4, 1, { role: "weight" });
-      prism(0, 0.068, -0.15, 2.0, 0.1, 0.24, t.idle, 12, 1, 1, { role: "act" });
+      prism(0, -0.035, 0.02, 2.0, 0.095, 0.66, partTone.fill, 12, 4, 1, {
+        rim: partTone.rim,
+        role: "weight",
+        computeRole: "partial",
+      });
+      prism(0, 0.068, -0.15, 2.0, 0.1, 0.24, kvTone.fill, 12, 1, 1, {
+        rim: kvTone.rim,
+        role: "act",
+        computeRole: "kv",
+      });
       break;
     case "router": {
       // Router: non-pickable selector path bed + exact (<=16) or explicitly grouped (>16) Top-K channel prisms ([P1-A])
@@ -538,9 +664,11 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
       const n = Math.max(1, grp.visualGroups);
       const columns = n > 12 ? Math.ceil(n / 2) : n;
       const rows = Math.max(1, Math.ceil(n / columns));
-      prism(0, -0.06, 0, 2.02, 0.042, 0.66, t.base, Math.max(6, columns * 2), 2, 1, {
+      prism(0, -0.06, 0, 2.02, 0.042, 0.66, partTone.fill, Math.max(6, columns * 2), 2, 1, {
         pick: null,
+        rim: partTone.rim,
         role: "container",
+        computeRole: "partial",
         opAnchor: i,
         deckAnchor: side,
         grouping: grp,
@@ -559,56 +687,92 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
           Math.min(0.84, dx * 0.8),
           0.18,
           blockD,
-          t.idle,
+          commTone.fill,
           subCols,
           1,
           1,
           {
+            rim: commTone.rim,
             major: grp.aggregated ? [1, 0, 0] : [0, 0, 0],
             role: "act",
+            computeRole: "comm",
             grouping: grp,
           },
         );
       }
       break;
     }
-    case "attention":
-      // Explicit row/column score matrix plane + aggregated multi-head output prism (V2 §7.3)
-      prism(0, -0.032, 0.015, 1.98, 0.096, 0.68, t.base, 8, 6, 1, {
+    case "attention": {
+      // Explicit row/column score matrix plane (KV) + aggregated multi-head output prism (Output Y or Linear State KV)
+      const upperTone = opRole === "kv" ? kvTone : outTone;
+      prism(0, -0.032, 0.015, 1.98, 0.096, 0.68, kvTone.fill, 8, 6, 1, {
+        rim: kvTone.rim,
         major: [4, 0, 3],
         role: "weight",
+        computeRole: "kv",
       });
-      prism(0, 0.078, -0.015, 1.9, 0.125, 0.62, t.idle, 12, 4, 2, {
+      prism(0, 0.078, -0.015, 1.9, 0.125, 0.62, upperTone.fill, 12, 4, 2, {
+        rim: upperTone.rim,
         major: [4, 0, 2],
         role: "act",
+        computeRole: opRole,
       });
       break;
+    }
     case "expert": {
-      // Grouped MoE expert banks (background routed pool) + exact or remainder-notched active Top-K expert prism ([P1-A])
+      // Grouped MoE expert banks (background routed weight pool) + active Top-K expert prism (Weight W)
       const grp = ctx.topK;
       for (let b = 0; b < 3; b++) {
-        prism((b - 1) * 0.67, -0.015, -0.14, 0.61, 0.15, 0.38, t.base, 4, 3, 2, {
+        prism((b - 1) * 0.67, -0.015, -0.14, 0.61, 0.15, 0.38, wtTone.fill, 4, 3, 2, {
+          rim: wtTone.rim,
           major: [0, 0, 0],
           role: "weight",
+          computeRole: "weight",
         });
       }
-      renderGroupedPrism(pose, t, 0, 0.04, 0.17, 1.98, 0.19, 0.3, t.idle, t.rim, 2, grp, owner, "act");
+      renderGroupedPrism(
+        pose,
+        t,
+        0,
+        0.04,
+        0.17,
+        1.98,
+        0.19,
+        0.3,
+        wtTone.fill,
+        wtTone.rim,
+        2,
+        grp,
+        owner,
+        "act",
+      );
       break;
     }
     case "mlp":
-      // 3 continuous SwiGLU matrix prisms (Gate · Up · Down)
+      // 3 continuous SwiGLU matrix prisms (Gate · Up = Weight W, Down = Output Y)
       for (let r = 0; r < 3; r++) {
-        prism((r - 1) * 0.67, 0.026, 0, 0.6, 0.21, 0.68, r === 2 ? t.idle : t.base, 4, 5, 2, {
+        const tone = r === 2 ? outTone : wtTone;
+        prism((r - 1) * 0.67, 0.026, 0, 0.6, 0.21, 0.68, tone.fill, 4, 5, 2, {
+          rim: tone.rim,
           role: r === 2 ? "act" : "weight",
+          computeRole: r === 2 ? "output" : "weight",
         });
       }
       break;
     case "add":
-      prism(0, -0.042, -0.16, 1.94, 0.078, 0.28, t.base, 12, 1, 1, { role: "weight" });
-      prism(0, 0.032, 0.09, 1.98, 0.165, 0.42, t.idle, 12, 3, 1, { role: "act" });
+      prism(0, -0.042, -0.16, 1.94, 0.078, 0.28, partTone.fill, 12, 1, 1, {
+        rim: partTone.rim,
+        role: "weight",
+        computeRole: "partial",
+      });
+      prism(0, 0.032, 0.09, 1.98, 0.165, 0.42, outTone.fill, 12, 3, 1, {
+        rim: outTone.rim,
+        role: "act",
+        computeRole: "output",
+      });
       break;
     case "combine": {
-      // Multi-branch Top-K routed collector (exact or remainder-notched) converging into continuous output matrix ([P1-A])
+      // Multi-branch Top-K routed collector (Partial P_r) converging into reduced Output Y matrix ([P1-A])
       renderGroupedPrism(
         pose,
         t,
@@ -618,14 +782,18 @@ function glyph(k: Kit, op: Operator, i: number, origin: Point, ctx: GlyphContext
         2.0,
         0.088,
         0.3,
-        t.base,
-        t.rim,
+        partTone.fill,
+        partTone.rim,
         1,
         ctx.topK,
         owner,
         "weight",
       );
-      prism(0, 0.042, 0.1, 2.0, 0.175, 0.44, t.idle, 12, 3, 1, { role: "act" });
+      prism(0, 0.042, 0.1, 2.0, 0.175, 0.44, outTone.fill, 12, 3, 1, {
+        rim: outTone.rim,
+        role: "act",
+        computeRole: "output",
+      });
       break;
     }
   }
@@ -672,15 +840,15 @@ export function layerParts(data: SceneData, dark: boolean) {
 function overviewFamilyTone(family: ReturnType<typeof attentionFamily>, t: Ink) {
   switch (family) {
     case "linear":
-      return { fill: t.kda, rim: t.kdaAcc };
+      return { fill: t.roleOutput, rim: t.kdaAcc };
     case "sparse":
-      return { fill: t.embed, rim: t.embedAcc };
+      return { fill: t.roleOutput, rim: t.roleOutputRim };
     case "reuse":
-      return { fill: t.attnWt, rim: t.attnAcc };
+      return { fill: t.rolePartial, rim: t.rolePartialRim };
     case "window":
-      return { fill: t.expert, rim: t.expertAcc };
+      return { fill: t.roleWeight, rim: t.layerFoldAcc };
     default:
-      return { fill: t.attention, rim: t.attnAcc };
+      return { fill: t.roleKv, rim: t.attnAcc };
   }
 }
 
@@ -699,7 +867,7 @@ function attentionDeck(k: Kit, deck: ReturnType<Kit["anchor"]>, data: SceneData,
     const x = span * (slot + 0.5) - (w - 0.24) / 2;
     const size = span - 0.105;
     deck.box(x, 0.022, 0, size + 0.02, 0.04, d + 0.04, t.plinth, true, null, "clay");
-    const cells = (values: number[], primary: string, secondary: string, rim: string) => {
+    const cells = (values: number[], primary: string, secondary: string, rim: string, cRole: ComputeRole) => {
       const sum = values.reduce((a, b) => a + b, 0);
       const usable = size - (values.length - 1) * 0.048;
       let cursor = x - size / 2;
@@ -716,7 +884,7 @@ function attentionDeck(k: Kit, deck: ReturnType<Kit["anchor"]>, data: SceneData,
           Math.max(2, Math.round(half * 10)),
           8,
           2,
-          { pick: loc, rim },
+          { pick: loc, rim, computeRole: cRole },
         );
         cursor += half * 2 + 0.048;
       }
@@ -726,25 +894,27 @@ function attentionDeck(k: Kit, deck: ReturnType<Kit["anchor"]>, data: SceneData,
     switch (key) {
       case "linear_attn.qkv":
         name = "QKV";
-        cells(projectionWidths(op), t.kda, t.kdaWt, t.kdaAcc);
+        cells(projectionWidths(op), t.roleWeight, t.roleInput, t.roleWeightRim, "weight");
         break;
       case "self_attn.kv": {
         const separate = op.shape?.dims[0] === 2;
         name = separate ? "K/V" : attn.kvLoraRank ? "压缩" : "共享";
-        cells(projectionWidths(op), t.attention, t.attnWt, t.attnAcc);
+        cells(projectionWidths(op), t.roleKv, t.rolePartial, t.roleKvRim, "kv");
         break;
       }
       case "self_attn.cache":
       case "linear_attn.state": {
         const isLinear = key === "linear_attn.state";
         name = isLinear ? "递推" : op.name === "跨层 KV" ? "跨层" : op.name === "滑窗 KV" ? "滑窗" : "缓存";
-        deck.prism(x, 0.14, -0.02, size, 0.17, d, isLinear ? t.kdaWt : t.attnWt, 6, 6, 2, {
+        deck.prism(x, 0.14, -0.02, size, 0.17, d, t.roleKv, 6, 6, 2, {
           pick: loc,
-          rim: isLinear ? t.kdaAcc : t.attnAcc,
+          rim: t.roleKvRim,
+          computeRole: "kv",
         });
-        deck.prism(x, 0.33, 0.02, size * 0.96, 0.12, d * 0.94, isLinear ? t.kda : t.embed, 6, 4, 1, {
+        deck.prism(x, 0.33, 0.02, size * 0.96, 0.12, d * 0.94, isLinear ? t.roleOutput : t.roleKv, 6, 4, 1, {
           pick: loc,
-          rim: isLinear ? t.kdaAcc : t.embedAcc,
+          rim: isLinear ? t.roleOutputRim : t.roleKvRim,
+          computeRole: "kv",
         });
         break;
       }
@@ -762,8 +932,8 @@ function attentionDeck(k: Kit, deck: ReturnType<Kit["anchor"]>, data: SceneData,
           size,
           0.25,
           d,
-          t.residWt,
-          t.residAcc,
+          t.rolePartial,
+          t.rolePartialRim,
           1,
           convGrp,
           loc,
@@ -773,31 +943,45 @@ function attentionDeck(k: Kit, deck: ReturnType<Kit["anchor"]>, data: SceneData,
       }
       case "self_attn.index":
         name = op.name === "复用索引" ? "复用" : "索引";
-        deck.prism(x, 0.135, 0, size, 0.18, d, t.normWt, 6, 6, 1, { pick: loc, rim: t.normAcc });
-        deck.prism(x, 0.295, -0.18, size, 0.115, 0.32, t.router, 6, 1, 1, {
+        deck.prism(x, 0.135, 0, size, 0.18, d, t.rolePartial, 6, 6, 1, {
           pick: loc,
-          rim: t.routerAcc,
+          rim: t.rolePartialRim,
+          computeRole: "partial",
+        });
+        deck.prism(x, 0.295, -0.18, size, 0.115, 0.32, t.roleKv, 6, 1, 1, {
+          pick: loc,
+          rim: t.roleKvRim,
+          computeRole: "kv",
         });
         break;
       case "self_attn.gate":
       case "linear_attn.gate":
         name = "门控";
-        deck.prism(x, 0.155, 0, size, 0.23, d, t.norm, 4, 7, 1, { pick: loc, rim: t.normAcc });
+        deck.prism(x, 0.155, 0, size, 0.23, d, t.rolePartial, 4, 7, 1, {
+          pick: loc,
+          rim: t.rolePartialRim,
+          computeRole: "partial",
+        });
         break;
       case "self_attn.attend":
         name = "聚合";
-        deck.prism(x, 0.17, 0, size, 0.26, d, t.kda, 6, 7, 2, { pick: loc, rim: t.kdaAcc });
+        deck.prism(x, 0.17, 0, size, 0.26, d, t.roleOutput, 6, 7, 2, {
+          pick: loc,
+          rim: t.roleOutputRim,
+          computeRole: "output",
+        });
         break;
       case "attn.o_proj":
         name = "输出";
-        deck.prism(x, 0.185, 0, size, 0.3, d, t.attention, Math.max(3, Math.round(size * 5)), 8, 2, {
+        deck.prism(x, 0.185, 0, size, 0.3, d, t.roleOutput, Math.max(3, Math.round(size * 5)), 8, 2, {
           pick: loc,
-          rim: t.attnAcc,
+          rim: t.roleOutputRim,
+          computeRole: "output",
         });
         break;
       default:
         name = key === "self_attn.q_a" ? "Q↓" : key === "self_attn.q" ? "Q" : op.name;
-        cells([1], t.attention, t.attnWt, t.attnAcc);
+        cells([1], t.roleWeight, t.roleInput, t.roleWeightRim, "weight");
     }
     k.label(deck.point(x, -0.12, depth / 2), name, sub, "middle", loc, "bank");
   }
@@ -830,14 +1014,15 @@ export function modelParts(data: SceneData, dark: boolean) {
     const dx = active ? 0.32 : 0,
       z = active ? 0.29 : 0;
     const fam = overviewFamilyTone(attentionFamily(l.attention), t);
-    const ffnFill = l.mlp.kind === "moe" ? t.layerFold : t.shared;
-    const ffnRim = l.mlp.kind === "moe" ? t.layerFoldAcc : t.denseAcc;
-    stack.prism(dx - 0.93, y, z, 0.97, pitch * 0.81, 1.76, active ? t.selected : fam.fill, 1, 1, 1, {
+    const ffnFill = l.mlp.kind === "moe" ? t.layerFold : t.denseFold;
+    const ffnRim = l.mlp.kind === "moe" ? t.layerFoldAcc : t.denseFoldAcc;
+    // Static layer selection keeps base architecture family fill intact and marks focus via neutral ink rim
+    stack.prism(dx - 0.93, y, z, 0.97, pitch * 0.81, 1.76, fam.fill, 1, 1, 1, {
       pick: loc,
       rim: active ? t.selectedRim : fam.rim,
       role: "container",
     });
-    stack.prism(dx + 0.5, y, z, 1.81, pitch * 0.81, 1.76, active ? t.selected : ffnFill, 1, 1, 1, {
+    stack.prism(dx + 0.5, y, z, 1.81, pitch * 0.81, 1.76, ffnFill, 1, 1, 1, {
       pick: loc,
       rim: active ? t.selectedRim : ffnRim,
       role: "container",
@@ -865,9 +1050,9 @@ export function modelParts(data: SceneData, dark: boolean) {
   for (const v of [-1, 1]) {
     const y = v * (half + 0.16);
     stack.box(0, y, 0, 2.94, 0.13, 1.9, t.plinth, true, null, "clay");
-    stack.prism(0, y + v * 0.112, 0, 2.86, 0.072, 1.83, v > 0 ? t.embedWt : t.embed, 14, 6, 1, {
+    stack.prism(0, y + v * 0.112, 0, 2.86, 0.072, 1.83, v > 0 ? t.roleOutput : t.roleInput, 14, 6, 1, {
       pick: null,
-      rim: t.embedAcc,
+      rim: v > 0 ? t.roleOutputRim : t.roleInputRim,
       role: "container",
     });
   }
@@ -881,16 +1066,14 @@ export function modelParts(data: SceneData, dark: boolean) {
     const dx = active ? 0.32 : 0;
     const z = active ? 0.29 : 0;
     const fam = overviewFamilyTone(attentionFamily(draftResolved.layer.attention), t);
-    const ffnFill = draftResolved.layer.mlp.kind === "moe" ? t.router : t.shared;
-    const ffnRim = draftResolved.layer.mlp.kind === "moe" ? t.routerAcc : t.denseAcc;
-    stack.prism(dx - 0.93, y, z, 0.97, draftPitch * 0.78, 1.76, active ? t.selected : fam.fill, 1, 1, 1, {
+    stack.prism(dx - 0.93, y, z, 0.97, draftPitch * 0.78, 1.76, fam.fill, 1, 1, 1, {
       pick: loc,
       rim: active ? t.selectedRim : fam.rim,
       role: "container",
     });
-    stack.prism(dx + 0.5, y, z, 1.81, draftPitch * 0.78, 1.76, active ? t.selected : ffnFill, 1, 1, 1, {
+    stack.prism(dx + 0.5, y, z, 1.81, draftPitch * 0.78, 1.76, t.draftFold, 1, 1, 1, {
       pick: loc,
-      rim: active ? t.selectedRim : ffnRim,
+      rim: active ? t.selectedRim : t.draftFoldAcc,
       role: "container",
     });
     if (active) {
@@ -952,16 +1135,28 @@ export function modelParts(data: SceneData, dark: boolean) {
     const tile = Math.min(0.083, 0.28 * Math.min(step, d));
     const annotated =
       expert ?? (range ? Math.floor((range.start + Math.min(start + count - 1, range.end)) / 2) : null);
+    let ownedMinU = Infinity,
+      ownedMaxU = -Infinity,
+      ownedMinV = Infinity,
+      ownedMaxV = -Infinity;
     for (let id = start; id < Math.min(n, start + count); id++) {
       const i = id - start;
       const owns = range && id >= range.start && id <= range.end;
       const active = expert === id;
       const u = ((i % cols) + 0.5) * step - w / 2 + 0.12;
       const v = (Math.floor(i / cols) + 0.5) * d - depth / 2 + 0.12;
+      if (owns) {
+        ownedMinU = Math.min(ownedMinU, u - step * 0.46);
+        ownedMaxU = Math.max(ownedMaxU, u + step * 0.46);
+        ownedMinV = Math.min(ownedMinV, v - d * 0.46);
+        ownedMaxV = Math.max(ownedMaxV, v + d * 0.46);
+      }
       const loc: Pick = { type: "expert", id };
-      const color = active ? t.selected : owns ? t.kda : t.expertWt;
-      const rim = active ? t.selectedRim : owns ? t.kdaAcc : t.expertAcc;
-      const lift = active ? 0.3 : owns ? 0.075 : 0;
+      // Orthogonal Channel 2 & 3: Experts ALWAYS retain Weight W fill (never teal fill!);
+      // hardware ownership & selection are encoded via enclosing neutral Rank bracket + crisp neutral rim.
+      const color = t.roleWeight;
+      const rim = active ? t.selectedRim : owns ? t.rankBracket : t.roleWeightRim;
+      const lift = active ? 0.28 : owns ? 0.065 : 0;
       if (id === annotated) {
         const rangeLabel =
           range && range.start !== range.end ? "E" + range.start + "–" + range.end : "E" + id;
@@ -986,16 +1181,16 @@ export function modelParts(data: SceneData, dark: boolean) {
           1,
           1,
           1,
-          { pick: loc, rim, role: "container" },
+          { pick: loc, rim, role: "container", computeRole: "weight" },
         );
       }
       if (active) {
         top.box(
           u,
-          0.15,
+          0.14,
           v,
           Math.min(0.88, step * 0.94),
-          0.26,
+          0.24,
           Math.min(d * 0.94, 0.9),
           t.selectedRim,
           false,
@@ -1003,6 +1198,20 @@ export function modelParts(data: SceneData, dark: boolean) {
           "clay",
         );
       }
+    }
+    // Enclosing neutral architectural Rank ownership bracket around owned expert shard range
+    if (Number.isFinite(ownedMinU) && Number.isFinite(ownedMaxU)) {
+      const bw = Math.max(0.08, ownedMaxU - ownedMinU + 0.06);
+      const bd = Math.max(0.08, ownedMaxV - ownedMinV + 0.06);
+      const bcx = (ownedMinU + ownedMaxU) * 0.5;
+      const bcz = (ownedMinV + ownedMaxV) * 0.5;
+      const railT = 0.028;
+      const railH = 0.032;
+      const railY = 0.024;
+      top.box(bcx, railY, bcz - bd * 0.5, bw, railH, railT, t.rankBracket, false, null, "clay");
+      top.box(bcx, railY, bcz + bd * 0.5, bw, railH, railT, t.rankBracket, false, null, "clay");
+      top.box(bcx - bw * 0.5, railY, bcz, railT, railH, bd, t.rankBracket, false, null, "clay");
+      top.box(bcx + bw * 0.5, railY, bcz, railT, railH, bd, t.rankBracket, false, null, "clay");
     }
     if (mlp.numSharedExperts) {
       top.prism(
@@ -1012,11 +1221,11 @@ export function modelParts(data: SceneData, dark: boolean) {
         0.36,
         0.3,
         depth - 0.28,
-        t.shared,
+        t.roleWeight,
         2,
         Math.min(mlp.numSharedExperts, 16),
         2,
-        { pick: layerOp(".mlp.shared"), rim: t.denseAcc },
+        { pick: layerOp(".mlp.shared"), rim: t.roleWeightRim, computeRole: "weight" },
       );
     }
     const rGrp = routeSlotGrouping(mlp.topK);
@@ -1035,14 +1244,15 @@ export function modelParts(data: SceneData, dark: boolean) {
         Math.min(1.6, rStride * 0.84),
         0.13,
         barD,
-        t.router,
+        t.roleComm,
         subCols,
         1,
         1,
         {
           pick: routerPick,
-          rim: t.routerAcc,
+          rim: t.roleCommRim,
           major: rGrp.aggregated ? [1, 0, 0] : [0, 0, 0],
+          computeRole: "comm",
           grouping: rGrp,
         },
       );
@@ -1063,6 +1273,7 @@ export function modelParts(data: SceneData, dark: boolean) {
   } else {
     for (let i = 0; i < 3; i++) {
       const u = (i - 1) * 2.09;
+      const isDown = i === 2;
       top.prism(
         u,
         0.18,
@@ -1070,17 +1281,22 @@ export function modelParts(data: SceneData, dark: boolean) {
         1.95,
         0.33,
         depth - 0.34,
-        i === 2 ? t.shared : t.denseWt,
-        i === 2 ? 6 : 9,
-        i === 2 ? 9 : 6,
+        isDown ? t.roleOutput : t.roleWeight,
+        isDown ? 6 : 9,
+        isDown ? 9 : 6,
         2,
-        { pick: layerOp(i === 2 ? ".mlp.down" : ".mlp.up"), rim: t.denseAcc },
+        {
+          pick: layerOp(isDown ? ".mlp.down" : ".mlp.up"),
+          rim: isDown ? t.roleOutputRim : t.roleWeightRim,
+          computeRole: isDown ? "output" : "weight",
+        },
       );
     }
-    lower.prism(0, 0, 0, 5.43, 0.14, 0.45, t.norm, 18, 1, 1, {
+    lower.prism(0, 0, 0, 5.43, 0.14, 0.45, t.rolePartial, 18, 1, 1, {
       pick: layerOp(".mlp.act"),
-      rim: t.normAcc,
+      rim: t.rolePartialRim,
       major: [6, 0, 0],
+      computeRole: "partial",
     });
     label(
       new T.Vector3(x, 3.53, 0),

@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import {mountPosition, ports, pruneShell} from './assembly-layout.js';
+import {
+  applyArchitecturalClay,
+  createChamferedPlinth,
+  getMemoryKindForModel,
+  resolveDeviceCapacityGiB,
+  updateChamferedPlinthTheme,
+} from './device-anchors.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -51,6 +58,42 @@ export function getStageBarForPpStage(pool, ppStage) {
   const exact = pool.ppStageBars.find((b) => b.stage === ppStage);
   if (exact) return exact;
   return ppStage >= 0 && ppStage < pool.ppStageBars.length ? pool.ppStageBars[ppStage] : null;
+}
+
+export function resolveLimitingStageStats(pool) {
+  const ppCount = Math.max(1, pool?.pp || 1);
+  if (ppCount <= 1 || !Array.isArray(pool?.ppStageBars) || !pool.ppStageBars.length) {
+    return {
+      ...evaluateStageOomState(pool, getStageBarForPpStage(pool, 0)),
+      limitingStageIdx: 0,
+      hasMultiplePp: ppCount > 1,
+    };
+  }
+  let worstIdx = 0;
+  let worstState = evaluateStageOomState(pool, getStageBarForPpStage(pool, 0));
+  for (let s = 1; s < ppCount; s += 1) {
+    const bar = getStageBarForPpStage(pool, s);
+    if (!bar) continue;
+    const st = evaluateStageOomState(pool, bar);
+    if (
+      (st.isOom && !worstState.isOom) ||
+      (st.isOom === worstState.isOom && st.usedGiB > worstState.usedGiB)
+    ) {
+      worstState = st;
+      worstIdx = s;
+    }
+  }
+  return { ...worstState, limitingStageIdx: worstIdx, hasMultiplePp: true };
+}
+
+export function formatPoolTopoBrief(pool) {
+  const parts = [`TP${pool.tp}`];
+  if (pool.pp > 1) parts.push(`PP${pool.pp}`);
+  if (pool.dp > 1) parts.push(`DP${pool.dp}`);
+  if (pool.pcp > 1) parts.push(`PCP${pool.pcp}`);
+  if (pool.dcp > 1) parts.push(`DCP${pool.dcp}`);
+  if (pool.ep) parts.push('EP');
+  return parts.join('·');
 }
 
 export function computeNodeOverviewStats(pool, nodeIdx, spec) {
@@ -237,97 +280,97 @@ export function createDeployMacroController(ctx) {
   scene.add(macroRoot);
 
   const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
-  const PKT_GEO = new THREE.SphereGeometry(0.11, 10, 8);
-  const PORT_GEO = new THREE.SphereGeometry(0.085, 10, 8);
-  const BEAD_GEO = new THREE.CylinderGeometry(0.042, 0.042, 0.24, 7);
+  const PKT_GEO = new THREE.SphereGeometry(0.068, 10, 8);
+  const PORT_GEO = new THREE.SphereGeometry(0.064, 10, 8);
+  const BEAD_GEO = new THREE.CylinderGeometry(0.028, 0.028, 0.22, 7);
 
   const MATS = {
-    trackBg: new THREE.MeshStandardMaterial({ color: '#1b2421', roughness: 0.72, metalness: 0.14 }),
-    weight: new THREE.MeshStandardMaterial({ color: '#c78300', roughness: 0.42, metalness: 0.14 }),
-    kv: new THREE.MeshStandardMaterial({ color: '#4c65b6', roughness: 0.44, metalness: 0.12 }),
-    runtime: new THREE.MeshStandardMaterial({ color: '#9a4b86', roughness: 0.46, metalness: 0.12 }),
+    trackBg: new THREE.MeshStandardMaterial({ color: '#262C36', roughness: 0.78, metalness: 0.08 }),
+    weight: new THREE.MeshStandardMaterial({ color: '#D48814', roughness: 0.48, metalness: 0.08 }),
+    kv: new THREE.MeshStandardMaterial({ color: '#3658D8', roughness: 0.46, metalness: 0.08 }),
+    runtime: new THREE.MeshStandardMaterial({ color: '#596270', roughness: 0.56, metalness: 0.06 }),
     oom: new THREE.MeshStandardMaterial({
-      color: '#b54237',
-      roughness: 0.36,
-      metalness: 0.10,
+      color: '#C92A2A',
+      roughness: 0.38,
+      metalness: 0.08,
       emissive: '#4d130e',
     }),
     okLed: new THREE.MeshStandardMaterial({
-      color: '#0e9c8c',
-      roughness: 0.3,
-      emissive: '#064a42',
+      color: '#0B877D',
+      roughness: 0.34,
+      emissive: '#053a35',
     }),
     warnLed: new THREE.MeshStandardMaterial({
-      color: '#d99316',
-      roughness: 0.3,
-      emissive: '#5a3a05',
+      color: '#D48814',
+      roughness: 0.34,
+      emissive: '#4f3104',
     }),
     oomLed: new THREE.MeshStandardMaterial({
-      color: '#d4483b',
-      roughness: 0.3,
-      emissive: '#6e1610',
+      color: '#C92A2A',
+      roughness: 0.34,
+      emissive: '#5e1410',
     }),
-    uCollar: new THREE.MeshStandardMaterial({ color: '#17211f', roughness: 0.52, metalness: 0.2 }),
-    pedestalP: new THREE.MeshStandardMaterial({ color: '#e6ede9', roughness: 0.78, metalness: 0.1 }),
-    pedestalD: new THREE.MeshStandardMaterial({ color: '#e6e8f0', roughness: 0.78, metalness: 0.1 }),
+    uCollar: new THREE.MeshStandardMaterial({ color: '#111315', roughness: 0.58, metalness: 0.14 }),
+    pedestalP: new THREE.MeshStandardMaterial({ color: '#F0EDE6', roughness: 0.88, metalness: 0.03 }),
+    pedestalD: new THREE.MeshStandardMaterial({ color: '#F0EDE6', roughness: 0.88, metalness: 0.03 }),
     torBody: new THREE.MeshStandardMaterial({ color: '#2b3934', roughness: 0.56, metalness: 0.2 }),
     tpArc: new THREE.MeshStandardMaterial({
-      color: '#3658d8',
-      roughness: 0.34,
-      metalness: 0.16,
-      emissive: '#122059',
+      color: '#3658D8',
+      roughness: 0.42,
+      metalness: 0.12,
+      emissive: '#101d4d',
     }),
     cpArc: new THREE.MeshStandardMaterial({
-      color: '#0d7a8c',
-      roughness: 0.34,
-      metalness: 0.16,
-      emissive: '#052d34',
+      color: '#0D7A8C',
+      roughness: 0.42,
+      metalness: 0.12,
+      emissive: '#05262c',
     }),
     ppArc: new THREE.MeshStandardMaterial({
-      color: '#c07a10',
-      roughness: 0.35,
-      metalness: 0.15,
-      emissive: '#3d2604',
+      color: '#C07A10',
+      roughness: 0.42,
+      metalness: 0.12,
+      emissive: '#332004',
     }),
     epArc: new THREE.MeshStandardMaterial({
-      color: '#8f3ab8',
-      roughness: 0.32,
-      metalness: 0.16,
-      emissive: '#2b0f3b',
+      color: '#8036A7',
+      roughness: 0.42,
+      metalness: 0.12,
+      emissive: '#220b2e',
     }),
     dpArc: new THREE.MeshStandardMaterial({
-      color: '#0b877d',
-      roughness: 0.36,
-      metalness: 0.14,
-      emissive: '#04332f',
+      color: '#0B877D',
+      roughness: 0.42,
+      metalness: 0.12,
+      emissive: '#042c28',
     }),
     corridorOk: new THREE.MeshStandardMaterial({
-      color: '#8f3ab8',
-      roughness: 0.30,
-      metalness: 0.18,
-      emissive: '#2b0f3b',
+      color: '#8036A7',
+      roughness: 0.44,
+      metalness: 0.12,
+      emissive: '#1D0A28',
     }),
     corridorBlocked: new THREE.MeshStandardMaterial({
-      color: '#c92a2a',
-      roughness: 0.34,
-      metalness: 0.12,
-      emissive: '#58140f',
+      color: '#C92A2A',
+      roughness: 0.38,
+      metalness: 0.10,
+      emissive: '#4d130e',
     }),
-    pktKv: new THREE.MeshBasicMaterial({ color: '#3658d8' }),
-    pktPp: new THREE.MeshBasicMaterial({ color: '#c07a10' }),
-    pktEp: new THREE.MeshBasicMaterial({ color: '#8f3ab8' }),
-    pktTp: new THREE.MeshBasicMaterial({ color: '#3658d8' }),
-    pktCp: new THREE.MeshBasicMaterial({ color: '#0d7a8c' }),
-    outerFrame: new THREE.LineBasicMaterial({ color: '#8a928f', transparent: true, opacity: 0.45 }),
+    pktKv: new THREE.MeshBasicMaterial({ color: '#3658D8' }),
+    pktPp: new THREE.MeshBasicMaterial({ color: '#C07A10' }),
+    pktEp: new THREE.MeshBasicMaterial({ color: '#8036A7' }),
+    pktTp: new THREE.MeshBasicMaterial({ color: '#3658D8' }),
+    pktCp: new THREE.MeshBasicMaterial({ color: '#0D7A8C' }),
+    outerFrame: new THREE.LineBasicMaterial({ color: '#7A828C', transparent: true, opacity: 0.38 }),
     uFrame: new THREE.LineDashedMaterial({
-      color: '#66716d',
-      dashSize: 0.08,
-      gapSize: 0.06,
+      color: '#4E555E',
+      dashSize: 0.06,
+      gapSize: 0.045,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.86,
     }),
-    oomFrame: new THREE.LineBasicMaterial({ color: '#c92a2a', transparent: true, opacity: 0.96 }),
-    hoverBox: new THREE.LineBasicMaterial({ color: '#2c3137', transparent: true, opacity: 1 }),
+    oomFrame: new THREE.LineBasicMaterial({ color: '#C92A2A', transparent: true, opacity: 0.96 }),
+    hoverBox: new THREE.LineBasicMaterial({ color: '#111315', transparent: true, opacity: 1 }),
   };
 
   let mode = null; // null | 'cluster' | 'pd-overview'
@@ -335,6 +378,8 @@ export function createDeployMacroController(ctx) {
   let nodeEntries = []; // { kind:'node'|'pool', id, nodeIdx?, poolRole?, group, halo, tagEl, tickEl, anchorWorld, labelFull, labelCompact, hoverText }
   let animPackets = []; // { curve, mesh, phaseOffset, speed, reverse }
   let staticBadges = []; // { anchorWorld, tagEl, tickEl, halfW }
+  let plinthGroups = [];
+  let clayShells = [];
   let hoveredEntry = null;
   let animPhase = 0;
   let activeTheme = 'porcelain';
@@ -357,6 +402,8 @@ export function createDeployMacroController(ctx) {
     nodeEntries = [];
     animPackets = [];
     staticBadges = [];
+    plinthGroups = [];
+    clayShells = [];
     mode = null;
     macroRoot.visible = false;
     layoutEpoch += 1;
@@ -420,9 +467,13 @@ export function createDeployMacroController(ctx) {
   function addRepresentativeHbmColumn(parent, stats, x, y, z, colW, colD, fullH) {
     const g = new THREE.Group();
     g.position.set(x, y, z);
-    const pedMat = stats.isOom ? MATS.oom : MATS.trackBg;
-    addBox(g, colW + 0.24, 0.14, colD + 0.24, pedMat, 0, 0.07, 0, true);
-    const yBase = 0.16;
+    // Grounded miniature chamfered mineral plinth for the HBM gauge
+    const miniPlinth = createChamferedPlinth(colW + 0.42, colD + 0.42, 0.16, activeTheme);
+    miniPlinth.position.y = 0.16;
+    g.add(miniPlinth);
+    plinthGroups.push(miniPlinth);
+
+    const yBase = 0.18;
     let cur = 0;
     const C = stats.C;
     for (const [val, mat] of deploymentBands(stats, MATS)) {
@@ -431,17 +482,18 @@ export function createDeployMacroController(ctx) {
       cur += val;
       if (hi - lo > 0.004 * C) {
         const h = ((hi - lo) / C) * fullH;
-        addBox(g, colW, Math.max(0.03, h - 0.015), colD, mat, 0, yBase + (lo / C) * fullH + h * 0.5, 0, true);
+        addBox(g, colW, Math.max(0.025, h - 0.012), colD, mat, 0, yBase + (lo / C) * fullH + h * 0.5, 0, true);
       }
     }
-    addEdges(g, colW + 0.05, fullH, colD + 0.05, MATS.outerFrame, 0, yBase + fullH * 0.5, 0, false);
-    addBox(g, colW + 0.12, 0.05, colD + 0.12, MATS.uCollar, 0, yBase + stats.u * fullH, 0);
-    const remH = Math.max(0.08, (1 - stats.u) * fullH);
+    addEdges(g, colW + 0.03, fullH, colD + 0.03, MATS.outerFrame, 0, yBase + fullH * 0.5, 0, false);
+    // Crisp etched 1-u boundary collar at exact geometric B/H
+    addBox(g, colW + 0.06, 0.024, colD + 0.06, MATS.uCollar, 0, yBase + stats.u * fullH, 0);
+    const remH = Math.max(0.03, (1 - stats.u) * fullH);
     addEdges(
       g,
-      colW + 0.08,
+      colW + 0.04,
       remH,
-      colD + 0.08,
+      colD + 0.04,
       stats.isOom ? MATS.oomFrame : MATS.uFrame,
       0,
       yBase + stats.u * fullH + remH * 0.5,
@@ -449,13 +501,13 @@ export function createDeployMacroController(ctx) {
       !stats.isOom,
     );
     if (stats.physOverflow) {
-      const oomH = Math.min(0.42 * fullH, Math.max(0.16, ((stats.usedGiB - C) / C) * fullH));
-      addBox(g, colW + 0.10, oomH, colD + 0.10, MATS.oom, 0, yBase + fullH + 0.04 + oomH * 0.5, 0);
+      const oomH = Math.min(0.4 * fullH, Math.max(0.1, ((stats.usedGiB - C) / C) * fullH));
+      addBox(g, colW + 0.06, oomH, colD + 0.06, MATS.oom, 0, yBase + fullH + 0.03 + oomH * 0.5, 0);
     } else if (stats.isOom) {
       const overLo = stats.budgetGiB;
       const overHi = Math.min(C, Math.max(stats.usedGiB, stats.budgetGiB + 0.05 * C));
-      const overH = Math.max(0.09, ((overHi - overLo) / C) * fullH);
-      addBox(g, colW + 0.06, overH, colD + 0.06, MATS.oom, 0, yBase + (overLo / C) * fullH + overH * 0.5, 0);
+      const overH = Math.max(0.06, ((overHi - overLo) / C) * fullH);
+      addBox(g, colW + 0.04, overH, colD + 0.04, MATS.oom, 0, yBase + (overLo / C) * fullH + overH * 0.5, 0);
     }
     parent.add(g);
     return g;
@@ -583,6 +635,8 @@ export function createDeployMacroController(ctx) {
       nodeGroup.position.set(rx, trayY, trayZ);
       const shell = retainFullSection ? model.clone(true) : pruneShell(model.clone(true));
       configure(shell, true);
+      applyArchitecturalClay(shell, activeTheme);
+      clayShells.push(shell);
       nodeGroup.add(shell);
 
       const hostSlice = Array.isArray(pool.hosts) && pool.hosts[n] ? pool.hosts[n] : null;
@@ -805,42 +859,55 @@ export function createDeployMacroController(ctx) {
     if (linesSvg) linesSvg.replaceChildren();
 
     const poolConfigs = [
-      { role: 'prefill', pool: pPool, spec: pModelSpec, x: -7.8, yaw: 0.16, colX: -3.55, pedMat: MATS.pedestalP, title: 'Prefill 池 (kv_producer)' },
-      { role: 'decode', pool: dPool, spec: dModelSpec, x: 7.8, yaw: -0.16, colX: 3.55, pedMat: MATS.pedestalD, title: 'Decode 池 (kv_consumer)' },
+      { role: 'prefill', pool: pPool, spec: pModelSpec, x: -7.5, yaw: 0.14, colX: -3.25, title: 'Prefill 池 (kv_producer)' },
+      { role: 'decode', pool: dPool, spec: dModelSpec, x: 7.5, yaw: -0.14, colX: 3.25, title: 'Decode 池 (kv_consumer)' },
     ];
 
     const poolPortAnchors = {};
     let maxStackTop = 4.2;
 
     for (const cfg of poolConfigs) {
-      const { role, pool, spec, x, yaw, colX, pedMat, title } = cfg;
+      const { role, pool, spec, x, yaw, colX, title } = cfg;
       const poolGroup = new THREE.Group();
       poolGroup.position.set(x, 0, 0);
       poolGroup.rotation.y = yaw;
 
-      // Ground hardware plinth base
-      addBox(poolGroup, 5.9, 0.28, 9.6, pedMat, 0, 0.14, 0, true);
+      // Grounded chamfered architectural mineral plinth base (zero busy gridlines)
+      const plinthH = 0.28;
+      const poolPlinth = createChamferedPlinth(6.2, 10.2, plinthH, activeTheme);
+      poolPlinth.position.y = plinthH;
+      poolGroup.add(poolPlinth);
+      plinthGroups.push(poolPlinth);
 
-      const totalPoolNodes = Math.max(1, pool.nodeCount * Math.max(1, pool.instanceCount || 1));
+      const instCount = Math.max(1, pool.instanceCount || 1);
+      const totalPoolNodes = Math.max(1, pool.nodeCount * instCount);
+      const diesPerCard = pool.targetModel === 'atlas-800i-a3' ? 2 : 1;
+      const totalFleetDies = pool.totalRanks * instCount;
+      const totalFleetCards = Math.max(1, Math.round(totalFleetDies / diesPerCard));
       const {height, rackUnits} = templates[pool.targetModel].userData;
       const maxVisualStack = rackUnits >= 8 ? 2 : 4;
       const visualCount = Math.min(totalPoolNodes, maxVisualStack);
-      const stepY = height + 0.26;
-      const stats = evaluateStageOomState(pool, getStageBarForPpStage(pool, 0));
+      const stepY = height + 0.22;
+      // Show worst / limiting PP stage instead of hardcoded PP stage 0
+      const stats = resolveLimitingStageStats(pool);
+      const memKind = getMemoryKindForModel(pool.targetModel);
+      const capGiB = resolveDeviceCapacityGiB(pool);
 
       for (let i = 0; i < visualCount; i += 1) {
-        const trayY = 0.32 + i * stepY;
+        const trayY = plinthH + 0.04 + i * stepY;
         const shell = pruneShell(templates[pool.targetModel].clone(true));
         shell.position.set(0, trayY, 0);
         configure(shell, true);
+        applyArchitecturalClay(shell, activeTheme);
+        clayShells.push(shell);
         poolGroup.add(shell);
 
         // Front HBM status LED bar per chassis
         const barY = trayY + Math.min(height * 0.22, 0.36);
-        addNodeHbmBar(poolGroup, stats, 0.12, barY, shell.userData.depth/2 + .173, 3.6, 0.22, 0.08);
+        addNodeHbmBar(poolGroup, stats, 0.12, barY, shell.userData.depth/2 + .173, 3.6, 0.20, 0.075);
       }
 
-      const stackTop = 0.32 + visualCount * stepY;
+      const stackTop = plinthH + 0.04 + visualCount * stepY;
       maxStackTop = Math.max(maxStackTop, stackTop);
 
       // Hover halo enclosing the pool's hardware stack
@@ -857,9 +924,7 @@ export function createDeployMacroController(ctx) {
       );
       halo.visible = false;
 
-      // Route the three logical streams around the chassis from actual
-      // network sockets, or from the explicitly schematic zone on 950DT.
-      // A stream is not a count of physical cables or required ports.
+      // Route three restrained Monograph RDMA streams from the chassis network face smoothly into the center channel
       const {network, schematic} = ports(templates[pool.targetModel]);
       const sign = role === 'prefill' ? 1 : -1;
       const portMat = pdPlan.pdCrossBlocked ? MATS.corridorBlocked : MATS.corridorOk;
@@ -868,40 +933,44 @@ export function createDeployMacroController(ctx) {
       poolPortAnchors[role] = [-1, 0, 1].map((lane, i) => {
         const index = Math.max(0, Math.floor((anchors.length - 3) / 2)) + i;
         const pin = anchors[index % anchors.length].clone();
-        pin.y += .32 + (visualCount - 1) * stepY;
+        pin.y += plinthH + 0.04 + (visualCount - 1) * stepY;
         const face = Math.sign(pin.z);
         const dot = new THREE.Mesh(PORT_GEO, portMat);
         dot.position.copy(pin);
         dot.userData.ownGeo = false;
         dot.userData.ownMat = false;
         poolGroup.add(dot);
-        const z = face * (Math.abs(pin.z) + .73 + lane * .163);
-        const y = Math.min(stackTop * .55, 2.8) + lane * .32;
-        const x = sign * (3.08 + lane * .17);
+        const exitZ = face * (Math.abs(pin.z) + 0.42 + lane * 0.1);
+        const channelY = Math.min(stackTop * 0.52, 2.75) + lane * 0.24;
+        const shoulderX = sign * (3.15 + lane * 0.12);
         return [
-          pin, new THREE.Vector3(pin.x, pin.y, z), new THREE.Vector3(x, pin.y, z),
-          new THREE.Vector3(x, y, face * 2.45), new THREE.Vector3(sign * 3.4, y, 0),
-        ].map(point => point.applyMatrix4(poolGroup.matrixWorld));
+          pin,
+          new THREE.Vector3(pin.x * 0.35 + shoulderX * 0.65, pin.y * 0.6 + channelY * 0.4, exitZ * 0.72),
+          new THREE.Vector3(shoulderX, channelY, face * 1.15),
+          new THREE.Vector3(sign * 3.55, channelY, lane * 0.18),
+        ].map((point) => point.applyMatrix4(poolGroup.matrixWorld));
       });
 
       macroRoot.add(poolGroup);
 
-      // Representative single-Rank 3D HBM comparison column beside each pool
-      const colH = 3.1;
-      addRepresentativeHbmColumn(macroRoot, stats, colX, 0.02, 3.15, 0.92, 0.92, colH);
+      // Crisp proportional low-profile HBM gauge beside each pool (no ugly towering floor blocks)
+      const colH = 1.55;
+      addRepresentativeHbmColumn(macroRoot, stats, colX, 0, 3.25, 1.16, 0.72, colH);
 
-      const instCount = Math.max(1, pool.instanceCount || 1);
       const roleLetter = role === 'prefill' ? 'P' : 'D';
-      const topoBrief = `TP${pool.tp}${pool.pp > 1 ? `·PP${pool.pp}` : ''}${pool.dp > 1 ? `·DP${pool.dp}` : ''}${pool.ep ? '·EP' : ''}`;
+      const topoBrief = formatPoolTopoBrief(pool);
+      const isRep = visualCount < totalPoolNodes;
+      const fleetTag = `${isRep ? '代表机框 · ' : ''}共 ${instCount}${roleLetter} (${totalFleetCards} 卡${diesPerCard > 1 ? ` / ${totalFleetDies} Die` : ''})`;
+      const ppLimitTxt = stats.hasMultiplePp ? ` · PP${stats.limitingStageIdx} 瓶颈` : '';
       const entryRef = {
         kind: 'pool',
         id: `pool-${role}`,
         poolRole: role,
         group: poolGroup,
         halo,
-        anchorWorld: new THREE.Vector3(x, stackTop + 0.85, 1.2),
+        anchorWorld: new THREE.Vector3(x * 0.92, stackTop + 0.72, 0.8),
         stats,
-        hoverText: `${title} · ×${instCount}${roleLetter} ${spec.short} (${topoBrief}) · 点击钻入单机内部拆解`,
+        hoverText: `${title} · ${fleetTag} · ${spec.short} (${topoBrief}) · 点击钻入单机内部拆解`,
       };
 
       poolGroup.traverse((m) => {
@@ -918,7 +987,7 @@ export function createDeployMacroController(ctx) {
         tag.dataset.testid = `pd-pool-tag-${role}`;
         const dotCls = stats.isOom ? 'is-oom' : stats.isWarn ? 'is-warn' : 'is-ok';
         const shortRole = role === 'prefill' ? 'Prefill 池 (P)' : 'Decode 池 (D)';
-        tag.innerHTML = `<span class="macro-pool-line"><i class="macro-dot ${dotCls}"></i><b>${shortRole} · ×${instCount}${roleLetter}</b></span><small>${spec.short} · ${topoBrief} · 点击钻入 →</small>`;
+        tag.innerHTML = `<span class="macro-pool-line"><i class="macro-dot ${dotCls}"></i><b>${shortRole} · ${fleetTag}</b></span><small>${spec.short} · ${topoBrief} · 点击钻入 →</small>`;
         tag.onclick = (ev) => {
           ev.stopPropagation();
           onDrillPool?.(role);
@@ -927,24 +996,25 @@ export function createDeployMacroController(ctx) {
         entryRef.tagEl = tag;
         entryRef.tickEl = makeTickEl(linesSvg, role === 'prefill' ? '#0B877D' : '#3658D8');
 
-        // HBM comparison callout anchored cleanly below/front of the representative column
+        // HBM / LPDDR4X comparison callout anchored cleanly below/front of the proportional gauge
         const colBadge = document.createElement('div');
         colBadge.className = `deploy-macro-badge is-hbm${stats.isOom ? ' is-oom' : ''}`;
         colBadge.dataset.testid = `pd-hbm-badge-${role}`;
-        colBadge.innerHTML = `<b>${role === 'prefill' ? 'P 单 Rank HBM' : 'D 单 Rank HBM'}</b><span>权重 ${stats.wGiB.toFixed(1)}G · KV ${stats.kvGiB.toFixed(1)}G/${stats.C}G</span>`;
+        const gaugeTitle = `${role === 'prefill' ? 'P' : 'D'} 单 Rank ${memKind}${ppLimitTxt}`;
+        colBadge.innerHTML = `<b>${gaugeTitle}</b><span>权重 ${stats.wGiB.toFixed(1)}G · KV ${stats.kvGiB.toFixed(1)}G / ${capGiB}G</span>`;
         labelsHost.append(colBadge);
         staticBadges.push({
-          anchorWorld: new THREE.Vector3(colX + (role === 'prefill' ? -0.35 : 0.35), 0.25, 4.15),
+          anchorWorld: new THREE.Vector3(colX + (role === 'prefill' ? -0.25 : 0.25), 0.24, 4.15),
           tagEl: colBadge,
           tickEl: makeTickEl(linesSvg, '#7b6a55'),
-          halfW: 78,
+          halfW: 92,
         });
       }
 
       nodeEntries.push(entryRef);
     }
 
-    // Center Mooncake / NIXL RDMA KV Transfer Corridor
+    // Center Mooncake / NIXL RDMA KV Transfer Corridor (restrained Monograph curves)
     const isBlocked = Boolean(pdPlan.pdCrossBlocked);
     const pPorts = poolPortAnchors.prefill;
     const dPorts = poolPortAnchors.decode;
@@ -954,15 +1024,16 @@ export function createDeployMacroController(ctx) {
     for (let i = 0; i < 3; i += 1) {
       const p0 = pPorts[i].at(-1);
       const p3 = dPorts[i].at(-1);
-      const midY = (p0.y + p3.y) * 0.5 + 0.45 + (i === 1 ? 0.16 : 0);
+      const midY = (p0.y + p3.y) * 0.5 + 0.28 + (i === 1 ? 0.12 : 0);
       if (i === 1) corridorMidY = midY;
-      const p1 = new THREE.Vector3(p0.x + 1.8, midY, p0.z + (i - 1) * 0.25);
-      const p2 = new THREE.Vector3(p3.x - 1.8, midY, p3.z + (i - 1) * 0.25);
-      const curve = new THREE.CatmullRomCurve3([...pPorts[i], p1, p2, ...dPorts[i].reverse()]);
-      addArcTube(curve, i === 1 ? 0.082 : 0.056, laneMat, isBlocked);
+      const midZ = (i - 1) * 0.18;
+      const p1 = new THREE.Vector3(p0.x + 1.35, midY, midZ);
+      const p2 = new THREE.Vector3(p3.x - 1.35, midY, midZ);
+      const curve = new THREE.CatmullRomCurve3([...pPorts[i], p1, p2, ...dPorts[i].slice().reverse()]);
+      addArcTube(curve, i === 1 ? 0.036 : 0.022, laneMat, isBlocked);
       if (!isBlocked) {
-        addPacket(curve, MATS.pktKv, (i * 0.33) % 1, 0.32, false);
-        addPacket(curve, MATS.pktKv, (i * 0.33 + 0.5) % 1, 0.32, false);
+        addPacket(curve, MATS.pktKv, (i * 0.33) % 1, 0.28, false);
+        addPacket(curve, MATS.pktKv, (i * 0.33 + 0.5) % 1, 0.28, false);
       }
     }
 
@@ -971,12 +1042,12 @@ export function createDeployMacroController(ctx) {
       const gate = new THREE.Group();
       gate.position.set(0, corridorMidY, 0);
       const bar1 = new THREE.Mesh(UNIT_BOX, MATS.corridorBlocked);
-      bar1.scale.set(0.18, 1.55, 0.18);
+      bar1.scale.set(0.14, 1.35, 0.14);
       bar1.rotation.z = Math.PI * 0.25;
       bar1.userData.ownGeo = false;
       bar1.userData.ownMat = false;
       const bar2 = new THREE.Mesh(UNIT_BOX, MATS.corridorBlocked);
-      bar2.scale.set(0.18, 1.55, 0.18);
+      bar2.scale.set(0.14, 1.35, 0.14);
       bar2.rotation.z = -Math.PI * 0.25;
       bar2.userData.ownGeo = false;
       bar2.userData.ownMat = false;
@@ -988,7 +1059,7 @@ export function createDeployMacroController(ctx) {
       const info = describePdConnector(pdPlan.connector, isBlocked, pPool, dPool, spec, pdPlan.kvHeadMergeRatio);
       const xferTxt =
         Number.isFinite(pdPlan.singleReqTransferMiB) && pdPlan.singleReqTransferMiB > 0
-          ? ` · 单请求 ≈ ${pdPlan.singleReqTransferMiB.toFixed(1)} MiB`
+          ? ` · ${pdPlan.singleReqTransferMiB.toFixed(1)} MiB/req`
           : '';
       const corBadge = document.createElement('div');
       corBadge.className = `deploy-macro-corridor${isBlocked ? ' is-blocked' : ''}`;
@@ -998,10 +1069,10 @@ export function createDeployMacroController(ctx) {
         : `<b>⇄ ${info.connName} · RDMA KV 走廊</b><span>${info.dirLabel}</span><small>${info.tpMap}${xferTxt}</small>`;
       labelsHost.append(corBadge);
       staticBadges.push({
-        anchorWorld: new THREE.Vector3(0, corridorMidY + 1.15, -0.35),
+        anchorWorld: new THREE.Vector3(0, corridorMidY + 1.05, -0.3),
         tagEl: corBadge,
-        tickEl: makeTickEl(linesSvg, isBlocked ? '#b54237' : '#087f73'),
-        halfW: 118,
+        tickEl: makeTickEl(linesSvg, isBlocked ? '#C92A2A' : '#8036A7'),
+        halfW: 132,
       });
     }
 
@@ -1063,6 +1134,7 @@ export function createDeployMacroController(ctx) {
     const projKey = `${layoutEpoch}:${Math.round(w)}x${Math.round(h)}:${bannerHidden ? 1 : 0}:${camera.position.x.toFixed(4)},${camera.position.y.toFixed(4)},${camera.position.z.toFixed(4)}:${camera.quaternion.x.toFixed(4)},${camera.quaternion.y.toFixed(4)},${camera.quaternion.z.toFixed(4)},${camera.quaternion.w.toFixed(4)}:${camera.fov.toFixed(2)}:${camera.aspect.toFixed(4)}`;
     if (projKey === lastProjectKey && !root.hidden) return;
     lastProjectKey = projKey;
+    camera.updateMatrixWorld(true);
     const linesSvg = getLabelsLines();
     if (linesSvg) linesSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     root.hidden = false;
@@ -1095,7 +1167,8 @@ export function createDeployMacroController(ctx) {
       e.tagEl.style.display = '';
       const ax = (ndc.x * 0.5 + 0.5) * w;
       const ay = (-ndc.y * 0.5 + 0.5) * h;
-      const halfW = Math.min(168, Math.max(ctx.embedded?28:54, (e.tagEl.offsetWidth || 140) * 0.5));
+      const measuredW = e.tagEl.scrollWidth || e.tagEl.offsetWidth || 140;
+      const halfW = Math.min(186, Math.max(ctx.embedded?28:64, measuredW * 0.5));
       const tagH = Math.max(30, (e.tagEl.offsetHeight || 28) + 6);
       const sideOff = e.sideDir ? e.sideDir * (halfW + 18) : 0;
       vis.push({ el: e.tagEl, tickEl: e.tickEl, ax, ay, tx: ax + sideOff, ty: ay - (e.sideDir ? 0 : 10), halfW, tagH, sideDir: e.sideDir || 0 });
@@ -1200,23 +1273,28 @@ export function createDeployMacroController(ctx) {
   function setTheme(theme) {
     const isBasalt = theme === 'basalt';
     activeTheme = isBasalt ? 'basalt' : 'porcelain';
-    MATS.pedestalP.color.set(isBasalt ? '#22312b' : '#e6ede9');
-    MATS.pedestalD.color.set(isBasalt ? '#222a36' : '#e6e8f0');
-    MATS.uCollar.color.set(isBasalt ? '#eae7df' : '#17211f');
-    MATS.outerFrame.color.set(isBasalt ? '#687771' : '#8a928f');
-    MATS.uFrame.color.set(isBasalt ? '#98a49f' : '#66716d');
-    MATS.hoverBox.color.set(isBasalt ? '#e6e8ec' : '#2c3137');
-    MATS.tpArc.color.set(isBasalt ? '#7293ff' : '#3658d8');
-    MATS.cpArc.color.set(isBasalt ? '#38c9db' : '#0d7a8c');
-    MATS.ppArc.color.set(isBasalt ? '#f0b24a' : '#c07a10');
-    MATS.epArc.color.set(isBasalt ? '#cc7aff' : '#8f3ab8');
-    MATS.dpArc.color.set(isBasalt ? '#38d6c4' : '#0b877d');
-    MATS.corridorOk.color.set(isBasalt ? '#cc7aff' : '#8f3ab8');
-    MATS.pktKv.color.set(isBasalt ? '#7293ff' : '#3658d8');
-    MATS.pktPp.color.set(isBasalt ? '#f0b24a' : '#c07a10');
-    MATS.pktEp.color.set(isBasalt ? '#cc7aff' : '#8f3ab8');
-    MATS.pktTp.color.set(isBasalt ? '#7293ff' : '#3658d8');
-    MATS.pktCp.color.set(isBasalt ? '#38c9db' : '#0d7a8c');
+    MATS.weight.color.set(isBasalt ? '#F0A93B' : '#D48814');
+    MATS.runtime.color.set(isBasalt ? '#8E99AB' : '#596270');
+    MATS.kv.color.set(isBasalt ? '#6C9BFF' : '#3658D8');
+    MATS.pedestalP.color.set(isBasalt ? '#1C222E' : '#F0EDE6');
+    MATS.pedestalD.color.set(isBasalt ? '#1C222E' : '#F0EDE6');
+    MATS.uCollar.color.set(isBasalt ? '#E6E8EC' : '#111315');
+    MATS.outerFrame.color.set(isBasalt ? '#666F7D' : '#7A828C');
+    MATS.uFrame.color.set(isBasalt ? '#939BA8' : '#4E555E');
+    MATS.hoverBox.color.set(isBasalt ? '#E6E8EC' : '#111315');
+    MATS.tpArc.color.set(isBasalt ? '#6C9BFF' : '#3658D8');
+    MATS.cpArc.color.set(isBasalt ? '#38C9DB' : '#0D7A8C');
+    MATS.ppArc.color.set(isBasalt ? '#F0A93B' : '#C07A10');
+    MATS.epArc.color.set(isBasalt ? '#BA7CE8' : '#8036A7');
+    MATS.dpArc.color.set(isBasalt ? '#38D6C4' : '#0B877D');
+    MATS.corridorOk.color.set(isBasalt ? '#BA7CE8' : '#8036A7');
+    MATS.pktKv.color.set(isBasalt ? '#6C9BFF' : '#3658D8');
+    MATS.pktPp.color.set(isBasalt ? '#F0A93B' : '#C07A10');
+    MATS.pktEp.color.set(isBasalt ? '#BA7CE8' : '#8036A7');
+    MATS.pktTp.color.set(isBasalt ? '#6C9BFF' : '#3658D8');
+    MATS.pktCp.color.set(isBasalt ? '#38C9DB' : '#0D7A8C');
+    for (const pg of plinthGroups) updateChamferedPlinthTheme(pg, activeTheme);
+    for (const sh of clayShells) applyArchitecturalClay(sh, activeTheme);
     const linesSvg = getLabelsLines();
     if (linesSvg) {
       for (const p of linesSvg.querySelectorAll('path')) {

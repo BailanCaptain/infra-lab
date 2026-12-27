@@ -15,6 +15,12 @@ import { WEIGHT_PRECISION_REGISTRY } from "../../../../../sim/modelspec/precisio
 import type { SlimRecipe } from "../../../../../sim/modelspec/slimRecipe";
 import type { AisBenchImportResult } from "../../../../../sim/pareto/a3/aisBenchImport";
 import type { PdGatewayPolicy } from "../../../../../sim/pareto/a3/pdEvents";
+import {
+  buildPoolPatch,
+  buildSmartXpydPatch,
+  buildSyncDecodeFromPrefillPatch,
+  type PdPoolRole,
+} from "../../../../../sim/pareto/a3/pdPoolConfig";
 import type {
   WorkbenchConfigOverrides,
   WorkbenchDeploymentReport,
@@ -125,6 +131,7 @@ export function SettingsDrawer({
   onImportAisBench,
 }: SettingsDrawerProps): React.ReactElement | null {
   const [tab, setTab] = useState<SettingsDrawerTabId>(initialTab);
+  const [editPool, setEditPool] = useState<PdPoolRole>("prefill");
   const [modelslimReady, setModelslimReady] = useState<boolean>(() => isModelslimLoaded());
   const [resolvedKnob, setResolvedKnob] = useState<AscendKnobSpec | null>(null);
   const [knobLookupState, setKnobLookupState] = useState<"idle" | "loading" | "found" | "not-found">("idle");
@@ -246,7 +253,29 @@ export function SettingsDrawer({
 
   const cfg = activeReport.effectiveConfig;
   const model = activeReport.model;
-  const activeCard = getAscendCalcCard(cfg.cardId);
+  const isPd = cfg.topology === "pd";
+  const editingDecode = isPd && editPool === "decode";
+  const poolCardId = editingDecode ? (cfg.decodeCardId ?? cfg.cardId) : cfg.cardId;
+  const poolPrecision = editingDecode
+    ? (cfg.decodeWeightPrecision ?? cfg.weightPrecision)
+    : cfg.weightPrecision;
+  const poolTp = editingDecode ? (cfg.decodeTpSize ?? cfg.tpSize) : cfg.tpSize;
+  const poolDp = editingDecode ? (cfg.decodeDpSize ?? cfg.dpSize) : cfg.dpSize;
+  const poolPp = editingDecode ? (cfg.decodePpSize ?? cfg.ppSize) : cfg.ppSize;
+  const poolPcp = editingDecode ? (cfg.decodePcpSize ?? cfg.pcpSize) : cfg.pcpSize;
+  const poolDcp = editingDecode ? (cfg.decodeDcpSize ?? cfg.dcpSize) : cfg.dcpSize;
+  const poolEp = editingDecode ? (cfg.decodeEnableEp ?? cfg.enableEp) : cfg.enableEp;
+  const poolMaxLen = editingDecode ? (cfg.decodeMaxModelLen ?? cfg.maxModelLen) : cfg.maxModelLen;
+  const poolBatch = editingDecode
+    ? (cfg.decodeMaxNumBatchedTokens ?? cfg.maxNumBatchedTokens)
+    : cfg.maxNumBatchedTokens;
+  const poolUtil = editingDecode
+    ? (cfg.decodeGpuMemoryUtilization ?? cfg.gpuMemoryUtilization)
+    : cfg.gpuMemoryUtilization;
+  const poolSeqs = editingDecode ? (cfg.decodeMaxNumSeqs ?? cfg.maxNumSeqs) : cfg.maxNumSeqs;
+  const decodeMtpTokens = cfg.decodeNumSpecTokens ?? cfg.numSpecTokens ?? 0;
+
+  const activeCard = getAscendCalcCard(poolCardId);
   const osVisibleHbmPreset =
     activeCard.typicalVisibleHbmGiB < activeCard.hbmGiB ? activeCard.typicalVisibleHbmGiB : null;
   const primarySupport = activeReport.ascendSupport?.primary ?? null;
@@ -254,18 +283,22 @@ export function SettingsDrawer({
   const visionLedger = activeReport.primaryPlan.visionEncoderLedger ?? null;
   const includeVisionEncoder = Boolean(cfg.includeVisionEncoder && visionAvailable);
 
-  const precisionOptions = buildPrecisionOptionsForFamily(activeCard.family, cfg.weightPrecision);
-  const tpOptions = ensureNumericOption([1, 2, 4, 8, 16], cfg.tpSize);
-  const dpOptions = ensureNumericOption([1, 2, 4, 8], cfg.dpSize);
-  const ppOptions = ensureNumericOption([1, 2, 4], cfg.ppSize);
-  const batchOptions = ensureNumericOption([1024, 2048, 4096, 8192, 16384], cfg.maxNumBatchedTokens);
-  const utilOptions = ensureFloatOption([0.85, 0.88, 0.9, 0.92, 0.94, 0.95], cfg.gpuMemoryUtilization);
-  const matchedUtilOption =
-    utilOptions.find((u) => Math.abs(u - cfg.gpuMemoryUtilization) < 1e-4) ?? cfg.gpuMemoryUtilization;
-  const seqsOptions = ensureNumericOption([4, 8, 16, 32, 64, 128], cfg.maxNumSeqs);
+  const precisionOptions = buildPrecisionOptionsForFamily(activeCard.family, poolPrecision);
+  const tpOptions = ensureNumericOption([1, 2, 4, 8, 16], poolTp);
+  const dpOptions = ensureNumericOption([1, 2, 4, 8], poolDp);
+  const ppOptions = ensureNumericOption([1, 2, 4], poolPp);
+  const pcpOptions = ensureNumericOption([1, 2, 4], poolPcp);
+  const dcpOptions = ensureNumericOption([1, 2, 4], poolDcp);
+  const batchOptions = ensureNumericOption([1024, 2048, 4096, 8192, 16384], poolBatch);
+  const utilOptions = ensureFloatOption([0.85, 0.88, 0.9, 0.92, 0.94, 0.95], poolUtil);
+  const matchedUtilOption = utilOptions.find((u) => Math.abs(u - poolUtil) < 1e-4) ?? poolUtil;
+  const seqsOptions = ensureNumericOption([4, 8, 10, 16, 32, 64, 128], poolSeqs);
   const prefillInstanceOptions = ensureNumericOption([1, 2, 3, 4], cfg.prefillInstances);
   const decodeInstanceOptions = ensureNumericOption([1, 2, 3, 4], cfg.decodeInstances);
   const bwOptions = ensureNumericOption([10, 20, 40, 80], cfg.payloadGiBps);
+  const patchActivePool = (patch: Parameters<typeof buildPoolPatch>[2]) => {
+    onPatchDraftB(buildPoolPatch(activeReport, editingDecode ? "decode" : "prefill", patch));
+  };
 
   return (
     <div className="wb25-drawer-overlay" data-testid="wb25-settings-backdrop">
@@ -444,14 +477,91 @@ export function SettingsDrawer({
                 </select>
               </label>
 
+              {/* Topology */}
+              <div className="wb25-field">
+                <span>部署拓扑</span>
+                <fieldset className="wb25-seg wb25-seg-full" aria-label="拓扑模式">
+                  <button
+                    type="button"
+                    className="wb25-seg-btn"
+                    aria-pressed={cfg.topology === "mixed"}
+                    data-testid="wb25-topo-mixed"
+                    onClick={() => onSwitchTopology("mixed")}
+                  >
+                    混部（Chunked Prefill）
+                  </button>
+                  <button
+                    type="button"
+                    className="wb25-seg-btn"
+                    aria-pressed={cfg.topology === "pd"}
+                    data-testid="wb25-topo-pd"
+                    onClick={() => onSwitchTopology("pd")}
+                  >
+                    真非对称 P/D 分离 ({cfg.prefillInstances}P+{cfg.decodeInstances}D)
+                  </button>
+                </fieldset>
+              </div>
+
+              {/* Dual-Pool Independent Selector in PD Mode */}
+              {isPd && (
+                <div className="wb25-subblock wb25-dual-pool-bar" data-testid="wb25-dual-pool-switcher">
+                  <div className="wb25-subblock-head">
+                    <strong>独立池配置（P 与 D 互不覆盖）</strong>
+                    <div className="wb25-pool-actions">
+                      <button
+                        type="button"
+                        className="wb25-mini-action"
+                        data-testid="wb25-sync-p-to-d"
+                        title="将 Prefill 的机型、精度、并行度与上下文同步至 Decode 池"
+                        onClick={() => onPatchDraftB(buildSyncDecodeFromPrefillPatch(activeReport))}
+                      >
+                        从 Prefill 同步 →
+                      </button>
+                      <button
+                        type="button"
+                        className="wb25-mini-action is-primary"
+                        data-testid="wb25-smart-xpyd"
+                        title="按当前模型自动推荐高算力 P 池与高 KV D 池的非对称 xPyD 组合"
+                        onClick={() => onPatchDraftB(buildSmartXpydPatch(activeReport))}
+                      >
+                        智能 xPyD 推荐
+                      </button>
+                    </div>
+                  </div>
+                  <fieldset className="wb25-seg wb25-seg-full" aria-label="编辑目标池">
+                    <button
+                      type="button"
+                      className="wb25-seg-btn"
+                      aria-pressed={!editingDecode}
+                      data-testid="wb25-edit-pool-prefill"
+                      onClick={() => setEditPool("prefill")}
+                    >
+                      Prefill 池 ({cfg.prefillInstances}P · TP{cfg.tpSize}
+                      {cfg.dpSize > 1 ? `·DP${cfg.dpSize}` : ""} · u={cfg.gpuMemoryUtilization.toFixed(2)})
+                    </button>
+                    <button
+                      type="button"
+                      className="wb25-seg-btn"
+                      aria-pressed={editingDecode}
+                      data-testid="wb25-edit-pool-decode"
+                      onClick={() => setEditPool("decode")}
+                    >
+                      Decode 池 ({cfg.decodeInstances}D · TP{cfg.decodeTpSize ?? cfg.tpSize}
+                      {(cfg.decodeDpSize ?? cfg.dpSize) > 1 ? `·DP${cfg.decodeDpSize ?? cfg.dpSize}` : ""} · u=
+                      {(cfg.decodeGpuMemoryUtilization ?? cfg.gpuMemoryUtilization).toFixed(2)})
+                    </button>
+                  </fieldset>
+                </div>
+              )}
+
               <div className="wb25-field-grid">
                 <label className="wb25-field">
-                  <span>昇腾机型</span>
+                  <span>{isPd ? (editingDecode ? "Decode 昇腾机型" : "Prefill 昇腾机型") : "昇腾机型"}</span>
                   <select
                     className="wb25-select-full"
-                    data-testid="wb25-card-select"
-                    value={cfg.cardId}
-                    onChange={(e) => onPatchDraftB({ cardId: e.target.value as AscendCalcCardId })}
+                    data-testid={editingDecode ? "wb25-decode-card-select" : "wb25-card-select"}
+                    value={poolCardId}
+                    onChange={(e) => patchActivePool({ cardId: e.target.value as AscendCalcCardId })}
                   >
                     {ASCEND_CALC_CARDS.map((card) => (
                       <option key={card.id} value={card.id}>
@@ -462,12 +572,12 @@ export function SettingsDrawer({
                 </label>
 
                 <label className="wb25-field">
-                  <span>权重精度</span>
+                  <span>{isPd ? (editingDecode ? "Decode 权重精度" : "Prefill 权重精度") : "权重精度"}</span>
                   <select
                     className="wb25-select-full"
-                    data-testid="wb25-precision-select"
-                    value={cfg.weightPrecision}
-                    onChange={(e) => onPatchDraftB({ weightPrecision: e.target.value as WeightPrecision })}
+                    data-testid={editingDecode ? "wb25-decode-precision-select" : "wb25-precision-select"}
+                    value={poolPrecision}
+                    onChange={(e) => patchActivePool({ weightPrecision: e.target.value as WeightPrecision })}
                   >
                     {precisionOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -498,9 +608,13 @@ export function SettingsDrawer({
                     <select
                       className="wb25-select-full wb25-mono"
                       data-testid="wb25-visible-hbm-select"
-                      value={cfg.totalDeviceGiB !== undefined ? String(cfg.totalDeviceGiB) : "nominal"}
+                      value={
+                        (editingDecode ? cfg.decodeTotalDeviceGiB : cfg.totalDeviceGiB) !== undefined
+                          ? String(editingDecode ? cfg.decodeTotalDeviceGiB : cfg.totalDeviceGiB)
+                          : "nominal"
+                      }
                       onChange={(e) =>
-                        onPatchDraftB({
+                        patchActivePool({
                           totalDeviceGiB: e.target.value === "nominal" ? undefined : Number(e.target.value),
                         })
                       }
@@ -559,40 +673,15 @@ export function SettingsDrawer({
                 </div>
               )}
 
-              {/* Topology */}
-              <div className="wb25-field">
-                <span>部署拓扑</span>
-                <fieldset className="wb25-seg wb25-seg-full" aria-label="拓扑模式">
-                  <button
-                    type="button"
-                    className="wb25-seg-btn"
-                    aria-pressed={cfg.topology === "mixed"}
-                    data-testid="wb25-topo-mixed"
-                    onClick={() => onSwitchTopology("mixed")}
-                  >
-                    混部（Chunked Prefill）
-                  </button>
-                  <button
-                    type="button"
-                    className="wb25-seg-btn"
-                    aria-pressed={cfg.topology === "pd"}
-                    data-testid="wb25-topo-pd"
-                    onClick={() => onSwitchTopology("pd")}
-                  >
-                    P/D 分离
-                  </button>
-                </fieldset>
-              </div>
-
-              {/* Parallelism */}
+              {/* Parallelism (TP / DP / PP / EP / PCP / DCP) */}
               <div className="wb25-field-grid-4">
                 <label className="wb25-field">
                   <span>TP</span>
                   <select
                     className="wb25-select-full wb25-mono"
-                    data-testid="wb25-tp-select"
-                    value={cfg.tpSize}
-                    onChange={(e) => onPatchDraftB({ tpSize: Number(e.target.value) })}
+                    data-testid={editingDecode ? "wb25-decode-tp-select" : "wb25-tp-select"}
+                    value={poolTp}
+                    onChange={(e) => patchActivePool({ tpSize: Number(e.target.value) })}
                   >
                     {tpOptions.map((n) => (
                       <option key={n} value={n}>
@@ -606,9 +695,9 @@ export function SettingsDrawer({
                   <span>DP</span>
                   <select
                     className="wb25-select-full wb25-mono"
-                    data-testid="wb25-dp-select"
-                    value={cfg.dpSize}
-                    onChange={(e) => onPatchDraftB({ dpSize: Number(e.target.value) })}
+                    data-testid={editingDecode ? "wb25-decode-dp-select" : "wb25-dp-select"}
+                    value={poolDp}
+                    onChange={(e) => patchActivePool({ dpSize: Number(e.target.value) })}
                   >
                     {dpOptions.map((n) => (
                       <option key={n} value={n}>
@@ -622,9 +711,9 @@ export function SettingsDrawer({
                   <span>PP</span>
                   <select
                     className="wb25-select-full wb25-mono"
-                    data-testid="wb25-pp-select"
-                    value={cfg.ppSize}
-                    onChange={(e) => onPatchDraftB({ ppSize: Number(e.target.value) })}
+                    data-testid={editingDecode ? "wb25-decode-pp-select" : "wb25-pp-select"}
+                    value={poolPp}
+                    onChange={(e) => patchActivePool({ ppSize: Number(e.target.value) })}
                   >
                     {ppOptions.map((n) => (
                       <option key={n} value={n}>
@@ -638,15 +727,66 @@ export function SettingsDrawer({
                   <span>EP</span>
                   <select
                     className="wb25-select-full"
-                    data-testid="wb25-ep-select"
-                    value={cfg.enableEp ? "on" : "off"}
-                    onChange={(e) => onPatchDraftB({ enableEp: e.target.value === "on" })}
+                    data-testid={editingDecode ? "wb25-decode-ep-select" : "wb25-ep-select"}
+                    value={poolEp ? "on" : "off"}
+                    onChange={(e) => patchActivePool({ enableEp: e.target.value === "on" })}
                   >
                     <option value="off">关</option>
                     <option value="on">开</option>
                   </select>
                 </label>
               </div>
+
+              <div className="wb25-field-grid">
+                <label className="wb25-field">
+                  <span>PCP (Prefill 上下文并行)</span>
+                  <select
+                    className="wb25-select-full wb25-mono"
+                    data-testid={editingDecode ? "wb25-decode-pcp-select" : "wb25-pcp-select"}
+                    value={poolPcp}
+                    onChange={(e) => patchActivePool({ pcpSize: Number(e.target.value) })}
+                  >
+                    {pcpOptions.map((n) => (
+                      <option key={n} value={n}>
+                        PCP{n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="wb25-field">
+                  <span>DCP (Decode 上下文并行)</span>
+                  <select
+                    className="wb25-select-full wb25-mono"
+                    data-testid={editingDecode ? "wb25-decode-dcp-select" : "wb25-dcp-select"}
+                    value={poolDcp}
+                    onChange={(e) => patchActivePool({ dcpSize: Number(e.target.value) })}
+                  >
+                    {dcpOptions.map((n) => (
+                      <option key={n} value={n}>
+                        DCP{n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              {editingDecode && (
+                <label className="wb25-field">
+                  <span>Decode 专属投机解码 MTP (不影响 Prefill 显存)</span>
+                  <select
+                    className="wb25-select-full wb25-mono"
+                    data-testid="wb25-decode-mtp-select"
+                    value={decodeMtpTokens}
+                    onChange={(e) => patchActivePool({ numSpecTokens: Number(e.target.value) })}
+                  >
+                    <option value={0}>关闭（0 草稿步）</option>
+                    <option value={1}>MTP-1（1 步投机校验）</option>
+                    <option value={2}>MTP-2（2 步投机校验）</option>
+                    <option value={3}>MTP-3（3 步投机校验）</option>
+                  </select>
+                </label>
+              )}
 
               {/* Memory & Batch Budget */}
               <div className="wb25-field-grid">
@@ -657,11 +797,11 @@ export function SettingsDrawer({
                     min={512}
                     step={1024}
                     className="wb25-input wb25-mono"
-                    data-testid="wb25-maxlen-input"
-                    value={cfg.maxModelLen}
+                    data-testid={editingDecode ? "wb25-decode-maxlen-input" : "wb25-maxlen-input"}
+                    value={poolMaxLen}
                     onChange={(e) => {
                       const v = Number(e.target.value);
-                      if (Number.isFinite(v) && v >= 512) onPatchDraftB({ maxModelLen: Math.trunc(v) });
+                      if (Number.isFinite(v) && v >= 512) patchActivePool({ maxModelLen: Math.trunc(v) });
                     }}
                   />
                 </label>
@@ -670,9 +810,9 @@ export function SettingsDrawer({
                   <span>批预算 max-num-batched-tokens</span>
                   <select
                     className="wb25-select-full wb25-mono"
-                    data-testid="wb25-batch-select"
-                    value={cfg.maxNumBatchedTokens}
-                    onChange={(e) => onPatchDraftB({ maxNumBatchedTokens: Number(e.target.value) })}
+                    data-testid={editingDecode ? "wb25-decode-batch-select" : "wb25-batch-select"}
+                    value={poolBatch}
+                    onChange={(e) => patchActivePool({ maxNumBatchedTokens: Number(e.target.value) })}
                   >
                     {batchOptions.map((n) => (
                       <option key={n} value={n}>
@@ -686,9 +826,9 @@ export function SettingsDrawer({
                   <span>显存利用率 gpu-mem-util</span>
                   <select
                     className="wb25-select-full wb25-mono"
-                    data-testid="wb25-util-select"
+                    data-testid={editingDecode ? "wb25-decode-util-select" : "wb25-util-select"}
                     value={matchedUtilOption.toFixed(4)}
-                    onChange={(e) => onPatchDraftB({ gpuMemoryUtilization: Number(e.target.value) })}
+                    onChange={(e) => patchActivePool({ gpuMemoryUtilization: Number(e.target.value) })}
                   >
                     {utilOptions.map((u) => (
                       <option key={u.toFixed(4)} value={u.toFixed(4)}>
@@ -702,9 +842,9 @@ export function SettingsDrawer({
                   <span>序列槽上限 max-num-seqs</span>
                   <select
                     className="wb25-select-full wb25-mono"
-                    data-testid="wb25-seqs-select"
-                    value={cfg.maxNumSeqs}
-                    onChange={(e) => onPatchDraftB({ maxNumSeqs: Number(e.target.value) })}
+                    data-testid={editingDecode ? "wb25-decode-seqs-select" : "wb25-seqs-select"}
+                    value={poolSeqs}
+                    onChange={(e) => patchActivePool({ maxNumSeqs: Number(e.target.value) })}
                   >
                     {seqsOptions.map((n) => (
                       <option key={n} value={n}>

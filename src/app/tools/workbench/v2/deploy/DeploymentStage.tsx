@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import { GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
+import { buildPoolPatch } from "@/sim/pareto/a3/pdPoolConfig";
 import { DUAL_DECODE, defaultDie, deploymentSnapshot, LARGE_EP } from "@/sim/pareto/a3/workbenchSnapshots";
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "@/sim/pareto/a3/workbenchTrace";
 import type { DeploymentPrescriptionV25 } from "@/sim/pareto/a3/workbenchV25Contracts";
@@ -71,6 +72,23 @@ export function DeploymentStage(props: Props) {
     if (props.onCausalSegmentChange) props.onCausalSegmentChange(next);
     else setLocalPinnedSegment(next);
   };
+  const clearSpotlight = () => {
+    setHoveredSegment(null);
+    if (props.onCausalSegmentChange) props.onCausalSegmentChange(null);
+    else setLocalPinnedSegment(null);
+  };
+  useEffect(() => {
+    if (!pinnedSegment) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setHoveredSegment(null);
+        if (props.onCausalSegmentChange) props.onCausalSegmentChange(null);
+        else setLocalPinnedSegment(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [pinnedSegment, props.onCausalSegmentChange]);
   const ResolvedModelImportDrawer = EagerModelImportDrawer ?? LazyModelImportDrawer;
   const [key, select] = useState(() => {
     if (props.initialRank != null) {
@@ -510,6 +528,7 @@ export function DeploymentStage(props: Props) {
               selected={selected}
               causalSegment={activeCausalSegment}
               onPick={(die) => select(die.key)}
+              onPatch={onPatch}
               night={night}
             />
           </div>
@@ -522,33 +541,94 @@ export function DeploymentStage(props: Props) {
             aria-label="HBM 容量核算"
             data-causal-active={activeCausalSegment ? "true" : undefined}
           >
-            <h2>
-              <span>
+            <div className="wb2-capacity-head">
+              <h2>
                 单 Die {selected.memory.hbmGiB.toFixed(1)} GiB HBM 显存分配与
                 {block ? " OOM 阻断体检" : "容量核算"}
-              </span>
-              {activeCausalSegment && (
-                <span className="wb2-causal-readout" data-testid="wb2-causal-readout">
-                  {HBM_CAUSAL_SEGMENT_META[activeCausalSegment].fullLabel} ·{" "}
-                  {HBM_CAUSAL_SEGMENT_META[activeCausalSegment].runtimeLink}
-                </span>
-              )}
-            </h2>
+              </h2>
+              <div
+                className="wb2-spotlight-bar"
+                role="group"
+                aria-label="显存分层聚焦模式"
+                data-testid="wb2-causal-legend"
+              >
+                <button
+                  type="button"
+                  className="wb2-spot-btn"
+                  data-spotlight-mode="all"
+                  aria-pressed={pinnedSegment === null}
+                  data-active={activeCausalSegment === null ? "true" : undefined}
+                  onClick={clearSpotlight}
+                >
+                  全部
+                </button>
+                {(
+                  [
+                    ["weight", "wb2-weight", "常驻权重", selected.capacity.weight],
+                    ["activation", "wb2-runtime", "运行时", selected.capacity.runtime],
+                    ["kv", "wb2-kv", "可用 KV", selected.capacity.kv],
+                    [
+                      "reserve",
+                      "wb2-reserve",
+                      "预留",
+                      Math.max(0, selected.capacity.hbm - selected.capacity.budget),
+                    ],
+                  ] as const
+                ).map(([seg, cls, label, bytes]) => (
+                  <button
+                    key={seg}
+                    type="button"
+                    className="wb2-spot-btn"
+                    data-spotlight-mode={seg}
+                    data-causal-legend={seg}
+                    aria-pressed={pinnedSegment === seg}
+                    data-causal-active={activeCausalSegment === seg ? "true" : undefined}
+                    onMouseEnter={() => setHoveredSegment(seg)}
+                    onMouseLeave={() => setHoveredSegment(null)}
+                    onFocus={() => setHoveredSegment(seg)}
+                    onBlur={() => setHoveredSegment(null)}
+                    onClick={() => togglePinSegment(seg)}
+                  >
+                    <i className={cls} aria-hidden="true" />
+                    <span>{label}</span>
+                    <b>{(bytes / GIB).toFixed(2)}G</b>
+                  </button>
+                ))}
+              </div>
+            </div>
             <HbmCapacityRuler
               host={host}
               die={selected}
+              siblingKvBytes={other ? defaultDie(other).capacity.kv : null}
               activeSegment={activeCausalSegment}
+              pinnedSegment={pinnedSegment}
               onHoverSegment={setHoveredSegment}
               onTogglePinSegment={togglePinSegment}
+              onChangeUtil={(u) =>
+                onPatch(
+                  buildPoolPatch(report, host.role.role === "decode" ? "decode" : "prefill", {
+                    gpuMemoryUtilization: u,
+                  }),
+                )
+              }
             />
             {other && (
               <HbmCapacityRuler
                 host={other}
                 die={defaultDie(other)}
                 compare
+                siblingKvBytes={selected.capacity.kv}
                 activeSegment={activeCausalSegment}
+                pinnedSegment={pinnedSegment}
                 onHoverSegment={setHoveredSegment}
                 onTogglePinSegment={togglePinSegment}
+                onChangeUtil={(u) =>
+                  onPatch(
+                    buildPoolPatch(report, other.role.role === "decode" ? "decode" : "prefill", {
+                      gpuMemoryUtilization: u,
+                    }),
+                  )
+                }
               />
             )}
             <div className="wb2-foot" data-warn={block || props.needsConsent} role="status">
@@ -614,42 +694,61 @@ export function DeploymentStage(props: Props) {
                 </>
               ) : (
                 <>
-                  <div className="wb2-legend" data-testid="wb2-causal-legend">
-                    {(
-                      [
-                        ["weight", "wb2-weight", "常驻权重"],
-                        ["activation", "wb2-runtime", "运行时"],
-                        ["kv", "wb2-kv", "可用 KV"],
-                        ["reserve", "wb2-reserve", "预算外预留"],
-                      ] as const
-                    ).map(([seg, cls, label]) => (
-                      <button
-                        key={seg}
-                        type="button"
-                        className="wb2-legend-btn"
-                        data-causal-legend={seg}
-                        aria-pressed={pinnedSegment === seg}
-                        data-causal-active={activeCausalSegment === seg ? "true" : undefined}
-                        onMouseEnter={() => setHoveredSegment(seg)}
-                        onMouseLeave={() => setHoveredSegment(null)}
-                        onFocus={() => setHoveredSegment(seg)}
-                        onBlur={() => setHoveredSegment(null)}
-                        onClick={() => togglePinSegment(seg)}
-                      >
-                        <i className={cls} />
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  <span className="wb2-check">
-                    {calibrated
-                      ? "跨机 EP32 静态估算 · AISBench 对账将保留 A 侧 EP32 并在 B 侧提供双 EP16 对照"
-                      : props.needsConsent
-                        ? "预算紧张，需确认启动风险"
-                        : canRun
-                          ? `静态预检通过 · Roofline: Prefill ${roofline.prefillRegime === "compute-bound" ? "算力受限" : "访存受限"} / Decode ${roofline.decodeLinearRegime === "compute-bound" ? "算力受限" : "访存受限"}`
-                          : (report.blockerHeadline ?? "当前模型仅支持静态估算")}
-                  </span>
+                  {activeCausalSegment ? (
+                    <span className="wb2-causal-readout" data-testid="wb2-causal-readout">
+                      <strong>▸ {HBM_CAUSAL_SEGMENT_META[activeCausalSegment].fullLabel}</strong>
+                      {" · "}
+                      {activeCausalSegment === "weight" ? (
+                        <>
+                          {(selected.capacity.weight / GIB).toFixed(2)} GiB (
+                          {((selected.capacity.weight / selected.capacity.hbm) * 100).toFixed(1)}%) · 注意力{" "}
+                          {(selected.weights.attentionBytes / GIB).toFixed(2)}G · 路由专家{" "}
+                          {(selected.weights.routedExpertBytes / GIB).toFixed(2)}G · 其余{" "}
+                          {(
+                            Math.max(
+                              0,
+                              selected.capacity.weight -
+                                selected.weights.attentionBytes -
+                                selected.weights.routedExpertBytes,
+                            ) / GIB
+                          ).toFixed(2)}
+                          G
+                        </>
+                      ) : activeCausalSegment === "activation" ? (
+                        <>
+                          {(selected.capacity.runtime / GIB).toFixed(2)} GiB (
+                          {((selected.capacity.runtime / selected.capacity.hbm) * 100).toFixed(1)}%) ·{" "}
+                          {HBM_CAUSAL_SEGMENT_META.activation.deployFormula}
+                        </>
+                      ) : activeCausalSegment === "kv" ? (
+                        <>
+                          {(selected.capacity.kv / GIB).toFixed(2)} GiB (
+                          {((selected.capacity.kv / selected.capacity.hbm) * 100).toFixed(1)}%) ·{" "}
+                          {selected.capacity.availableBlocks.toLocaleString("en-US")} 块 Paged KV ·{" "}
+                          {HBM_CAUSAL_SEGMENT_META.kv.runtimeLink}
+                        </>
+                      ) : (
+                        <>
+                          {((selected.capacity.hbm - selected.capacity.budget) / GIB).toFixed(2)} GiB (
+                          {(
+                            ((selected.capacity.hbm - selected.capacity.budget) / selected.capacity.hbm) *
+                            100
+                          ).toFixed(1)}
+                          %) · {HBM_CAUSAL_SEGMENT_META.reserve.deployFormula}
+                        </>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="wb2-check">
+                      {calibrated
+                        ? "跨机 EP32 静态估算 · AISBench 对账将保留 A 侧 EP32 并在 B 侧提供双 EP16 对照"
+                        : props.needsConsent
+                          ? "预算紧张，需确认启动风险"
+                          : canRun
+                            ? `静态预检通过 · Roofline: Prefill ${roofline.prefillRegime === "compute-bound" ? "算力受限" : "访存受限"} / Decode ${roofline.decodeLinearRegime === "compute-bound" ? "算力受限" : "访存受限"}`
+                            : (report.blockerHeadline ?? "当前模型仅支持静态估算")}
+                    </span>
+                  )}
                   {warningFindings.length > 0 && (
                     <span
                       className="wb2-check"

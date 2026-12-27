@@ -40,7 +40,7 @@
 @media (min-width: 1501px) {
   .wb5[data-mode="ab"]:has(.wb5-pop[role="menu"]) :is(.wb5-config, .wb5-topologies) {
     margin-left: calc(var(--wb5-menu-width) + 12px);
-    font-size: clamp(12px, 0.79vw, 15px);
+    font-size: var(--wb-text-body);
   }
   .wb5:has(.wb5-pop[role="menu"]) .wb5-config > div {
     gap: 4px;
@@ -439,7 +439,7 @@
 .wb5-report h3 {
   border-bottom: var(--wb-hair);
   padding-bottom: 8px;
-  font-size: 1.23em;
+  font-size: var(--wb-text-section);
   font-weight: 700;
   color: var(--color-ink);
 }
@@ -466,7 +466,7 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
   flex: 1;
-  font-size: clamp(12px, 0.825vw, 15px);
+  font-size: var(--wb-text-body);
 }
 .wb5-table :is(td, th) {
   border-bottom: var(--wb-hair);
@@ -547,7 +547,7 @@
 .wb5-totals strong {
   font-family: var(--font-mono);
   font-weight: 750;
-  font-size: 1.3em;
+  font-size: var(--wb-text-kpi);
   letter-spacing: -0.02em;
   color: var(--color-ink);
 }

@@ -4,6 +4,7 @@ import {createMonographStage} from '../../src/app/three/createMonographStage.ts'
 import {createConfiguredGLTFLoader} from '../../src/app/three/gltfLoader.ts';
 import {panelSide,rackKey} from './assembly-layout.js';
 import {boardPose,detailDistance} from './board-camera.js';
+import {createChamferedPlinth,pickDeviceIndexOnPart,updateChamferedPlinthTheme} from './device-anchors.js';
 import {enhanceTemplateMaterials,getDieFlowSpec} from './hardware-specs.js';
 import {disposeGroup} from './level-builders.js';
 
@@ -60,7 +61,7 @@ export function createHardwareStageRuntime(ctx){
   pmremSigma:0.04,
   shadowMap:embedded
    ?{enabled:false,autoUpdate:false,type:THREE.PCFShadowMap,mapSize:1536,normalBias:.007,bias:-.00015,radius:2.4}
-   :{enabled:false,autoUpdate:false},
+   :{enabled:false,autoUpdate:false,type:THREE.PCFShadowMap,mapSize:1536,normalBias:.012,bias:-.0002,radius:2.2},
   onRender:now=>ctx.onStageRender(now),
   onPause:()=>{ctx.dieFlowLastTs=0;ctx.macroAnimLastTs=0;},
   onContextLost:()=>{
@@ -100,6 +101,44 @@ export function createHardwareStageRuntime(ctx){
  ground.position.set(0,-.145,0);
  ground.renderOrder=-1;
  scene.add(ground);
+
+ const groundUmbraMat=new THREE.MeshBasicMaterial({
+  map:contactAoTex,
+  transparent:true,
+  opacity:ctx.currentTheme==='basalt'?.52:.32,
+  depthWrite:false
+ });
+ const groundUmbra=new THREE.Mesh(new THREE.PlaneGeometry(1,1),groundUmbraMat);
+ groundUmbra.rotation.x=-Math.PI/2;
+ groundUmbra.visible=false;
+ groundUmbra.renderOrder=0;
+ scene.add(groundUmbra);
+
+ const deployPlinthRoot=new THREE.Group();
+ deployPlinthRoot.name='deploy-architectural-plinth';
+ deployPlinthRoot.visible=false;
+ scene.add(deployPlinthRoot);
+ let deployPlinthKey='';
+ let deployPlinthMesh=null;
+
+ function ensureDeployPlinth(width,depth,height=0.24){
+  const key=`${width.toFixed(2)}x${depth.toFixed(2)}x${height.toFixed(2)}`;
+  if(deployPlinthKey===key&&deployPlinthMesh)return deployPlinthMesh;
+  disposeGroup(deployPlinthRoot,false,ctx.resources.proceduralTextures);
+  deployPlinthMesh=createChamferedPlinth(width,depth,height,ctx.currentTheme);
+  deployPlinthRoot.add(deployPlinthMesh);
+  deployPlinthKey=key;
+  return deployPlinthMesh;
+ }
+
+ function syncDeployStageProfile(){
+  if(embedded)return;
+  const deployActive=ctx.isDeployOverlayActive()||ctx.isMacroLevel();
+  const targetProfile=deployActive?'hardware-deploy':'hardware';
+  if(stage.getProfile()!==targetProfile){
+   stage.setProfile(targetProfile);
+  }
+ }
 
  const plinth=new THREE.Mesh(
   new THREE.CylinderGeometry(7.4,7.6,.3,64),
@@ -178,9 +217,12 @@ export function createHardwareStageRuntime(ctx){
  }
 
  function syncContactAo(){
+  syncDeployStageProfile();
   const isBasalt=ctx.currentTheme==='basalt';
   const baseOp=isBasalt?.34:.18;
   if(embedded&&ctx.level===2&&ctx.isDeployOverlayActive()){
+   deployPlinthRoot.visible=false;
+   groundUmbra.visible=false;
    const board=overlayBoard();
    if(board){
     const box=visibleBounds(board);
@@ -192,10 +234,36 @@ export function createHardwareStageRuntime(ctx){
     return;
    }
   }
+  if(!embedded&&ctx.level===2&&ctx.isDeployOverlayActive()&&ctx.server){
+   const chassisW=Math.max(4.9,(ctx.server.userData.width||4.85));
+   const chassisD=Math.max(7.6,(ctx.server.userData.depth||8.4));
+   const plinthW=chassisW+2.1;
+   const plinthD=chassisD+1.9;
+   const plinthH=0.24;
+   const deckTopY=(ctx.server.position.y||0.23)-0.004;
+   ensureDeployPlinth(plinthW,plinthD,plinthH);
+   updateChamferedPlinthTheme(deployPlinthMesh,ctx.currentTheme);
+   deployPlinthRoot.position.set(0,deckTopY,0);
+   deployPlinthRoot.visible=true;
+
+   // Inner tight umbra shadow on plinth top directly under chassis footprint
+   groundUmbra.position.set(0,deckTopY+0.005,0);
+   groundUmbra.scale.set(chassisW*1.26,chassisD*1.18,1);
+   groundUmbraMat.opacity=isBasalt?.54:.34;
+   groundUmbra.visible=true;
+
+   // Outer ambient grounding halo beneath chamfered plinth base
+   ground.position.set(0,deckTopY-plinthH-0.008,0);
+   ground.scale.set((plinthW*1.42)/18,(plinthD*1.36)/16,1);
+   groundMat.opacity=isBasalt?.44:.24;
+   return;
+  }
+  deployPlinthRoot.visible=false;
+  groundUmbra.visible=false;
   if(ctx.isMacroLevel()){
    ground.scale.set(2.4,2.0,1);
    ground.position.set(0,-.16,0);
-   groundMat.opacity=baseOp*.75;
+   groundMat.opacity=isBasalt?.34:.16;
   }else if(ctx.level===0){
    ground.scale.set(1.18,1.04,1);
    ground.position.set(0,-.145,0);
@@ -212,7 +280,7 @@ export function createHardwareStageRuntime(ctx){
  }
 
  function updateShadowFrustum(target){
-  const span=ctx.isMacroLevel()?(ctx.deployMacro?.cameraPose?.shadowSpan||22):([19,6.8,8.5,2.1,1.15][ctx.level]||8);
+  const span=ctx.isMacroLevel()?(ctx.deployMacro?.cameraPose?.shadowSpan||22):([19,6.8,7.4,2.1,1.15][ctx.level]||8);
   if(embedded){
    renderer.shadowMap.enabled=key.castShadow=ctx.level===2&&ctx.isDeployOverlayActive();
    if(key.castShadow){
@@ -220,6 +288,20 @@ export function createHardwareStageRuntime(ctx){
     c.left=c.bottom=-3.8;
     c.right=c.top=3.8;
     c.near=4;c.far=25;
+    c.updateProjectionMatrix();
+    renderer.shadowMap.needsUpdate=true;
+   }
+  }else{
+   const tier=stage.getTier();
+   const useDeployShadow=(tier==='L0'||tier==='L1')&&ctx.level===2&&ctx.isDeployOverlayActive();
+   renderer.shadowMap.enabled=key.castShadow=useDeployShadow;
+   if(useDeployShadow){
+    renderer.shadowMap.type=THREE.PCFShadowMap;
+    const c=key.shadow.camera;
+    const half=Math.max(6.2,span*0.95);
+    c.left=c.bottom=-half;
+    c.right=c.top=half;
+    c.near=2;c.far=36;
     c.updateProjectionMatrix();
     renderer.shadowMap.needsUpdate=true;
    }
@@ -270,7 +352,7 @@ export function createHardwareStageRuntime(ctx){
   const direction=keepDirection?camera.position.clone().sub(controls.target)
    :top?new THREE.Vector3(0,1,.001)
    :embeddedBoard?new THREE.Vector3(.32,ctx.currentModel==='atlas-800-3000'?.98:.82,1)
-   :board?new THREE.Vector3(...(rear?[-.36,.83,-1]:[.36,1.08,1]))
+   :board?new THREE.Vector3(...(rear?[-.38,.78,-1]:[.42,.88,1]))
    :ctx.level===0?new THREE.Vector3(...(rear?[-.45,.174,-1]:[.68,.32,1]))
    :ctx.level===1?new THREE.Vector3(...(rear?[-.43,slim?.20:.27,-1]:[.55,slim?.26:.34,1]))
    :ctx.level===2?new THREE.Vector3(...(rear?[-.60,.72,-1]:[.68,.81,1]))
@@ -292,7 +374,14 @@ export function createHardwareStageRuntime(ctx){
   const subject=embeddedBoard||[ctx.cabinetRoot,ctx.server,ctx.server,ctx.focused][ctx.level];
   if(!subject)return null;
   const margin=Math.min(h*.113,ctx.level===1?87:ctx.level===3?75:62);
-  const options=embeddedBoard?{}:{
+  const deployFullBoard=Boolean(board&&!embedded);
+  const options=embeddedBoard?{}:deployFullBoard?{
+   side:w*.055,
+   top:Math.min(h*.28,hudHeight()+24),
+   bottom:Math.min(h*.14,74),
+   reservePinPx:18,
+   sample:sampleRange
+  }:{
    side:w*(ctx.level===1?.113:.075),
    top:Math.min(h*.38,hudHeight()+margin*.43),
    bottom:margin,
@@ -327,6 +416,7 @@ export function createHardwareStageRuntime(ctx){
    camera.position.copy(pos);
    controls.target.copy(target);
    controls.update();
+   camera.updateMatrixWorld(true);
   }else{
    const from=new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target));
    const to=new THREE.Spherical().setFromVector3(pos.clone().sub(target));
@@ -399,7 +489,7 @@ export function createHardwareStageRuntime(ctx){
     if(!cols.length)return null;
     if(cols.length===1)return cols[0];
     const lp=o.worldToLocal(hit.point.clone());
-    const die=cols[0].isPcie?(lp.z<-.05?0:1):(lp.x<0?0:1);
+    const die=pickDeviceIndexOnPart(ctx.currentModel,lp,cols.length);
     return cols.find(c=>c.deviceIndex===die)||cols[0];
    }
   }
@@ -417,11 +507,15 @@ export function createHardwareStageRuntime(ctx){
   return ctx.deployMacro.raycastMacro(ray);
  }
 
+ let lastHudH=0;
  function resize(){
   if(ctx.viewerDisposed||!stageEl)return;
   const box=stageEl.getBoundingClientRect();
   const w=Math.max(1,box.width),h=Math.max(1,box.height);
-  const reframing=ctx.parts.length>0&&Math.abs(camera.aspect-w/h)>.002;
+  const curHudH=hudHeight();
+  const hudChanged=Math.abs(curHudH-lastHudH)>=2;
+  lastHudH=curHudH;
+  const reframing=ctx.parts.length>0&&(Math.abs(camera.aspect-w/h)>.002||hudChanged);
   stage.syncSize();
   camera.aspect=w/h;
   camera.updateProjectionMatrix();
@@ -433,6 +527,28 @@ export function createHardwareStageRuntime(ctx){
  }
  let stageResizeObserver=new ResizeObserver(resize);
  stageResizeObserver.observe(stageEl);
+ let hudResizeObserver=null;
+ if(!embedded&&typeof ResizeObserver==='function'){
+  hudResizeObserver=new ResizeObserver(()=>{
+   if(ctx.viewerDisposed)return;
+   const nextHudH=hudHeight();
+   if(Math.abs(nextHudH-lastHudH)>=2){
+    lastHudH=nextHudH;
+    if(ctx.parts.length>0||ctx.isMacroLevel())frame({view:cameraView,keepDirection:!ctx.animation,immediate:true});
+    if(ctx.isMacroLevel())ctx.deployMacro.projectLabels();
+    else ctx.overlay.projectDeployLabels();
+   }
+  });
+  const topHudEl=ctx.$('.hw-top-hud');
+  const deployBannerEl=ctx.$('#deploy-banner');
+  if(topHudEl)hudResizeObserver.observe(topHudEl);
+  if(deployBannerEl)hudResizeObserver.observe(deployBannerEl);
+ }
+ if(!embedded&&typeof document!=='undefined'&&document.fonts?.ready){
+  document.fonts.ready.then(()=>{
+   if(!ctx.viewerDisposed)resize();
+  }).catch(()=>{});
+ }
  window.addEventListener('resize',resize,{signal:ctx.signal});
 
  const maxTemplates=(typeof navigator!=='undefined'&&typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<=4)?4:10;
@@ -499,6 +615,12 @@ export function createHardwareStageRuntime(ctx){
   contactAoTex=getContactAoTexture(theme);
   groundMat.map=contactAoTex;
   groundMat.needsUpdate=true;
+  groundUmbraMat.map=contactAoTex;
+  groundUmbraMat.needsUpdate=true;
+  if(deployPlinthMesh)updateChamferedPlinthTheme(deployPlinthMesh,theme);
+  if(ctx.overlay&&ctx.isDeployOverlayActive()){
+   ctx.overlay.syncDeployServerMaterials(true);
+  }
   syncContactAo();
  }
 
@@ -515,6 +637,8 @@ export function createHardwareStageRuntime(ctx){
   cancelFirstFrame();
   stageResizeObserver?.disconnect();
   stageResizeObserver=null;
+  hudResizeObserver?.disconnect();
+  hudResizeObserver=null;
   controls.removeEventListener('change',onControlsChange);
   controls.removeEventListener('start',onControlsStart);
   controls.dispose();
@@ -523,9 +647,14 @@ export function createHardwareStageRuntime(ctx){
   ctx.templateLru.length=0;
   pendingTemplates.clear();
   gltfHandle.release();
+  disposeGroup(deployPlinthRoot,false,ctx.resources.proceduralTextures);
+  deployPlinthMesh=null;
+  deployPlinthKey='';
   for(const tex of Object.values(contactAoCache))tex?.dispose?.();
   ground.geometry?.dispose();
   ground.material?.dispose();
+  groundUmbra.geometry?.dispose();
+  groundUmbra.material?.dispose();
   plinth.geometry?.dispose();
   plinth.material?.dispose();
   stage.dispose({forceContextLoss:true});
@@ -546,6 +675,7 @@ export function createHardwareStageRuntime(ctx){
   visibleBounds,
   isolateBoard,
   syncContactAo,
+  syncDeployStageProfile,
   updateShadowFrustum,
   hudHeight,
   frame,

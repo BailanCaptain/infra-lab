@@ -1,17 +1,28 @@
 import * as T from "three";
 
 /**
- * Continuous Chamfered Matrix Prism Shader (ModelStructure V2).
- * Adapts the repo's flagship `flow-look.js` deterministic prism face hierarchy and
- * screen-space `fwidth()` derivative gridlines to `InstancedMesh`:
- * - Controlled face luminance: top ~1.025, front ~0.915, side ~0.825 (8%–18% separation).
- * - Minor cell gridlines (~0.65 CSS px) fade smoothly below 3.5 CSS px per cell (zero moiré).
- * - Major partition lines (~1.12 CSS px) stay legible across medium/compact scales.
- * - Crisp optical bevel & perimeter rim (~0.9–1.55 CSS px) with zero random surface noise.
+ * Silicon Monograph Continuous Chamfered Matrix Prism Shader.
+ * Calibrated to `docs/DESIGN.md` §1.1 & `monographTokens.ts`:
+ * - Matte mineral specular (`roughness: 0.72`, `metalness: 0.04`) with crisp isometric face separation.
+ * - Calibrated architectural edge ink (`#111315` @ 0.22 Porcelain / `#F1F3F6` @ 0.24 Basalt).
+ * - Screen-space `fwidth()` derivative gridlines that fade smoothly below 3.5 CSS px (zero moiré).
+ * - Orthogonal completion state (`5`: closed corner frame) and focus state (`1`: crisp rim) that preserve base role colors.
  * - `toneMapped: false` + `#include <colorspace_fragment>` preserves exact calibrated sRGB hexes.
  */
 
-export type PrismVisualState = 0 | 1 | 2 | 3 | 4; // 0: idle/done, 1: active, 2: in/out, 3: container, 4: hover
+// 0: idle, 1: active/selected, 2: in/out semantic flow, 3: container/stack, 4: hover, 5: done (closed corner frame)
+export type PrismVisualState = 0 | 1 | 2 | 3 | 4 | 5;
+
+export const MONOGRAPH_PRISM_ROUGHNESS = 0.72;
+export const MONOGRAPH_PRISM_METALNESS = 0.04;
+export const MONOGRAPH_EDGE_INK = {
+  porcelain: "#111315",
+  basalt: "#F1F3F6",
+} as const;
+export const MONOGRAPH_EDGE_OPACITY = {
+  porcelain: 0.22,
+  basalt: 0.24,
+} as const;
 
 const PRISM_VERT = /* glsl */ `
 attribute vec3 aRimColor;
@@ -21,6 +32,7 @@ attribute vec4 aMajor;
 varying vec3 vLocalPos;
 varying vec3 vLocalNormal;
 varying vec3 vWorldNormal;
+varying vec3 vViewDir;
 varying vec3 vBaseLin;
 varying vec3 vRimLin;
 varying vec3 vGrid;
@@ -47,6 +59,7 @@ void main() {
     mvPosition = instanceMatrix * mvPosition;
   #endif
   mvPosition = modelViewMatrix * mvPosition;
+  vViewDir = normalize(-mvPosition.xyz);
   gl_Position = projectionMatrix * mvPosition;
 }
 `;
@@ -54,10 +67,16 @@ void main() {
 const PRISM_FRAG = /* glsl */ `
 uniform float uPixelRatio;
 uniform vec3 uKeyDir;
+uniform vec3 uEdgeInk;
+uniform float uEdgeOpacity;
+uniform float uRoughness;
+uniform float uMetalness;
+uniform float uIsDark;
 
 varying vec3 vLocalPos;
 varying vec3 vLocalNormal;
 varying vec3 vWorldNormal;
+varying vec3 vViewDir;
 varying vec3 vBaseLin;
 varying vec3 vRimLin;
 varying vec3 vGrid;
@@ -93,21 +112,30 @@ void main() {
   float majV = face == 0 ? vMajor.z : vMajor.y;
   float state = vMajor.w;
 
-  // Deterministic prism face shading (top ~1.025, front ~0.915, side ~0.825) + subtle key bias
-  float keyBias = dot(normalize(vWorldNormal), uKeyDir) * 0.025;
+  // Calibrated matte mineral face shading (roughness 0.72, metalness 0.04)
+  vec3 worldN = normalize(vWorldNormal);
+  float keyBias = dot(worldN, uKeyDir) * 0.022;
+  vec3 halfVec = normalize(uKeyDir + normalize(vViewDir));
+  float specPow = mix(6.0, 28.0, clamp(1.0 - uRoughness, 0.0, 1.0));
+  float mineralSpec = pow(max(dot(worldN, halfVec), 0.0), specPow) * (1.0 - uRoughness) * (0.08 + uMetalness * 0.5);
+
+  float topGain = uIsDark > 0.5 ? 1.06 : 1.012;
+  float frontGain = uIsDark > 0.5 ? 0.89 : 0.928;
+  float sideGain = uIsDark > 0.5 ? 0.79 : 0.858;
   float faceGain = face == 0
-    ? (vLocalNormal.y > 0.0 ? 1.024 - 0.024 * a.z : 0.76)
+    ? (vLocalNormal.y > 0.0 ? topGain - 0.018 * a.z : 0.74)
     : face == 1
-      ? (vLocalNormal.z > 0.0 ? 0.918 - 0.018 * (1.0 - a.y) : 0.79)
-      : (vLocalNormal.x < 0.0 ? 0.842 : 0.812);
+      ? (vLocalNormal.z > 0.0 ? frontGain - 0.014 * (1.0 - a.y) : 0.78)
+      : (vLocalNormal.x < 0.0 ? sideGain + 0.018 : sideGain);
   if (state > 0.5 && state < 1.5 && face == 0 && vLocalNormal.y > 0.0) {
-    faceGain += 0.028;
+    faceGain += uIsDark > 0.5 ? 0.06 : 0.015;
   }
 
-  vec3 col = vBaseLin * (faceGain + keyBias);
+  vec3 col = vBaseLin * (faceGain + keyBias) + mix(vec3(1.0), vBaseLin, uMetalness) * mineralSpec;
 
-  //Screen-space adaptive minor (~0.65px) and major (~1.12px) matrix gridlines
-  if (state < 2.5 || state > 3.5) {
+  // Screen-space adaptive minor (~0.65px) and major (~1.12px) matrix gridlines
+  bool isContainer = state > 2.5 && state < 3.5;
+  if (!isContainer) {
     float cellU = spanU / divU;
     float cellV = spanV / divV;
     float minor = max(
@@ -121,13 +149,13 @@ void main() {
     if (majV > 1.05 && divV > majV + 0.5) {
       major = max(major, gridLine((v01 * divV) / majV, divV / majV, cellV * majV, 1.12, 4.2, px));
     }
-    vec3 minorTone = mix(col * 0.76, vRimLin, 0.34);
-    vec3 majorTone = mix(col * 0.62, vRimLin, 0.58);
-    col = mix(col, minorTone, minor * 0.58);
-    col = mix(col, majorTone, major * 0.82);
+    vec3 minorTone = mix(uEdgeInk, vRimLin, 0.35);
+    vec3 majorTone = mix(uEdgeInk, vRimLin, 0.58);
+    col = mix(col, minorTone, minor * (uEdgeOpacity * 0.92));
+    col = mix(col, majorTone, major * min(0.72, uEdgeOpacity * 1.9));
   }
 
-  // Optical chamfer highlight + crisp perimeter outline
+  // Optical chamfer highlight + crisp Silicon Monograph architectural edge ink
   float minSpan = min(spanU, spanV);
   float showRim = smoothstep(2.4, 5.8, minSpan);
   if (showRim > 0.001) {
@@ -135,17 +163,31 @@ void main() {
     float dv = min(v01, 1.0 - v01) * spanV;
     float edgeDist = min(du, dv);
     float sunlitCorner = min(u01 * spanU, (1.0 - v01) * spanV);
-    float bevel = (1.0 - smoothstep(0.7, 2.1, sunlitCorner)) * showRim;
-    col = mix(col, min(col * 1.09 + vec3(0.012), vec3(1.0)), bevel * 0.45);
+    float bevel = (1.0 - smoothstep(0.7, 2.0, sunlitCorner)) * showRim;
+    col = mix(col, min(col * 1.06 + vec3(0.01), vec3(1.0)), bevel * 0.32);
 
     bool isActive = state > 0.5 && state < 1.5;
     bool isFlow = state > 1.5 && state < 2.5;
-    bool isHover = state > 3.5;
-    float rimWidth = isActive ? 1.56 : (isHover ? 1.32 : (isFlow ? 1.18 : 0.88));
-    float rimStrength = isActive ? 0.94 : (isHover ? 0.82 : (isFlow ? 0.74 : 0.54));
+    bool isHover = state > 3.5 && state < 4.5;
+    bool isDone = state > 4.5;
+
+    float rimWidth = isActive ? 1.72 : (isHover ? 1.38 : (isFlow ? 1.32 : (isDone ? 1.18 : 0.96)));
     float rimMask = (1.0 - smoothstep(rimWidth * 0.45, rimWidth + 0.55, edgeDist)) * showRim;
-    vec3 rimTone = (isActive || isHover) ? vRimLin : mix(col * 0.66, vRimLin, 0.56);
+
+    // Idle & container edges use calibrated architectural edge ink (0.22 Porcelain / 0.24 Basalt) blended with role ink
+    vec3 idleRim = mix(uEdgeInk, vRimLin, 0.46);
+    float idleStrength = min(0.68, uEdgeOpacity + 0.24);
+    vec3 rimTone = (isActive || isHover || isFlow) ? vRimLin : (isDone ? vRimLin : idleRim);
+    float rimStrength = isActive ? 0.96 : (isHover ? 0.84 : (isFlow ? 0.80 : (isDone ? 0.62 : idleStrength)));
+
     col = mix(col, rimTone, rimMask * rimStrength);
+
+    // Closed architectural corner frame ticks for completed operators (keeps base role fill intact)
+    if (isDone) {
+      float cornerSpan = min(6.5, minSpan * 0.28);
+      float inCorner = step(max(du, dv), cornerSpan) * (1.0 - smoothstep(1.1, 1.85, edgeDist)) * showRim;
+      col = mix(col, vRimLin, inCorner * 0.88);
+    }
   }
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
@@ -157,10 +199,15 @@ export interface MatrixPrismMaterial extends T.ShaderMaterial {
   uniforms: {
     uPixelRatio: { value: number };
     uKeyDir: { value: T.Vector3 };
+    uEdgeInk: { value: T.Color };
+    uEdgeOpacity: { value: number };
+    uRoughness: { value: number };
+    uMetalness: { value: number };
+    uIsDark: { value: number };
   };
 }
 
-export function createMatrixPrismMaterial(pixelRatio = 1): MatrixPrismMaterial {
+export function createMatrixPrismMaterial(pixelRatio = 1, isDark = false): MatrixPrismMaterial {
   return new T.ShaderMaterial({
     vertexShader: PRISM_VERT,
     fragmentShader: PRISM_FRAG,
@@ -168,8 +215,21 @@ export function createMatrixPrismMaterial(pixelRatio = 1): MatrixPrismMaterial {
     uniforms: {
       uPixelRatio: { value: pixelRatio },
       uKeyDir: { value: new T.Vector3(-5, 9, 7).normalize() },
+      uEdgeInk: { value: new T.Color(isDark ? MONOGRAPH_EDGE_INK.basalt : MONOGRAPH_EDGE_INK.porcelain) },
+      uEdgeOpacity: { value: isDark ? MONOGRAPH_EDGE_OPACITY.basalt : MONOGRAPH_EDGE_OPACITY.porcelain },
+      uRoughness: { value: MONOGRAPH_PRISM_ROUGHNESS },
+      uMetalness: { value: MONOGRAPH_PRISM_METALNESS },
+      uIsDark: { value: isDark ? 1.0 : 0.0 },
     },
   }) as MatrixPrismMaterial;
+}
+
+export function syncMatrixPrismTheme(mat: MatrixPrismMaterial, isDark: boolean): void {
+  mat.uniforms.uEdgeInk.value.set(isDark ? MONOGRAPH_EDGE_INK.basalt : MONOGRAPH_EDGE_INK.porcelain);
+  mat.uniforms.uEdgeOpacity.value = isDark ? MONOGRAPH_EDGE_OPACITY.basalt : MONOGRAPH_EDGE_OPACITY.porcelain;
+  mat.uniforms.uRoughness.value = MONOGRAPH_PRISM_ROUGHNESS;
+  mat.uniforms.uMetalness.value = MONOGRAPH_PRISM_METALNESS;
+  mat.uniforms.uIsDark.value = isDark ? 1.0 : 0.0;
 }
 
 export interface PrismInstanceAttributes {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {MODELS} from './model-catalog.js';
-import {rackLeads,unfoldDrawers,unfoldRisers} from './assembly-layout.js';
+import {DEPLOY_CHASSIS_CLEARANCE_Y,deployTravelScale,rackLeads,unfoldDrawers,unfoldRisers} from './assembly-layout.js';
 import {
  DIE_FLOW_COLORS,
  DIE_STAGE_WINDOWS,
@@ -187,9 +187,19 @@ export function createLevelBuilders(ctx){
 
  function positionServer(ratio){
   const exploded=ctx.level===2&&!ctx.opts.embedded;
+  const deployCompact=exploded&&ctx.isDeployOverlayActive();
   ctx.server.traverse(o=>{
    restorePart(o);
-   if(exploded)offsetPart(o,ratio);
+   if(exploded){
+    if(deployCompact&&o.userData.travel){
+     const [sx,sy,sz]=deployTravelScale(ctx.currentModel,o);
+     o.position.x+=o.userData.travel[0]*ratio*sx;
+     o.position.y+=o.userData.travel[1]*ratio*sy;
+     o.position.z+=o.userData.travel[2]*ratio*sz;
+    }else{
+     offsetPart(o,ratio);
+    }
+   }
    if(o.userData.kind==='lid')o.visible=ctx.level!==2;
   });
   ctx.runtime.isolateBoard();
@@ -199,7 +209,11 @@ export function createLevelBuilders(ctx){
   }else{
    const board=ctx.runtime.overlayBoard();
    if(ctx.currentModel==='atlas-800-3000')unfoldRisers(board);
-   if(!ctx.opts.embedded)board.position.y=ctx.server.userData.height+.24+ratio*(ctx.currentModel==='atlas-800-3000'?2.72:3.98);
+   if(!ctx.opts.embedded&&board){
+    const baseClear=ctx.currentModel==='atlas-800-3000'?0.28:0.34;
+    const maxClear=ctx.currentModel==='atlas-800-3000'?1.4:DEPLOY_CHASSIS_CLEARANCE_Y;
+    board.position.y=ctx.server.userData.height+baseClear+ratio*(maxClear-baseClear);
+   }
   }
  }
 
@@ -230,7 +244,7 @@ export function createLevelBuilders(ctx){
  }
 
  function rebuildGuides(){
-  if(ctx.level!==2||ctx.spread<.04||!ctx.server){
+  if(ctx.level!==2||ctx.spread<.04||!ctx.server||ctx.isDeployOverlayActive()){
    hideGuides();
    return;
   }

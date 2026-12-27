@@ -37,7 +37,7 @@ function computeGeometryKey(snapshot: DeploymentPlanSnapshot): string {
         `${h.id}:${h.dies
           .map(
             (d) =>
-              `${d.key}@${Math.round(d.capacity.hbm)}:${Math.round(d.capacity.weight)}:${Math.round(d.capacity.runtime)}:${Math.round(d.capacity.kv)}:${Math.round(d.capacity.physicalOverflow)}`,
+              `${d.key}@${Math.round(d.capacity.hbm)}:${Math.round(d.capacity.budget)}:${Math.round(d.capacity.weight)}:${Math.round(d.capacity.runtime)}:${Math.round(d.capacity.kv)}:${Math.round(d.capacity.physicalOverflow)}`,
           )
           .join(",")}`,
     )
@@ -89,6 +89,9 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
   let activeCausalSegment: HbmCausalSegment | null = null;
   let baselineMatLook:
     | {
+        readonly weightColor: T.Color;
+        readonly kvColor: T.Color;
+        readonly runtimeColor: T.Color;
         readonly weightEmissive: T.Color;
         readonly kvEmissive: T.Color;
         readonly runtimeEmissive: T.Color;
@@ -385,6 +388,15 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     canvas.dataset.causalSegment = seg ?? "";
     if (!material || !baselineMatLook) return;
     const base = baselineMatLook;
+    // Opaque Clay/Stone Desaturation Protocol (G5): keep all InstancedMesh HBM strata
+    // 100% opaque to eliminate orbit depth-sorting / rear-blade bleed while shifting
+    // non-focused strata toward calm architectural clay (Porcelain) or basalt slate.
+    const mutedClay = new T.Color(night ? "#262d3a" : "#e3dfd7");
+    const runtimeBoost = new T.Color(night ? "#c2cfe3" : "#252e3c");
+
+    material.weight.color.copy(base.weightColor);
+    material.kv.color.copy(base.kvColor);
+    material.runtime.color.copy(base.runtimeColor);
     material.weight.emissive.copy(base.weightEmissive);
     material.kv.emissive.copy(base.kvEmissive);
     material.runtime.emissive.copy(base.runtimeEmissive);
@@ -398,36 +410,33 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     material.edge.opacity = base.edgeOpacity;
 
     if (seg === "weight") {
-      material.weight.emissive.copy(material.weight.color).multiplyScalar(night ? 0.34 : 0.24);
+      material.weight.emissive.copy(base.weightColor).multiplyScalar(night ? 0.24 : 0.16);
+      material.kv.color.copy(base.kvColor).lerp(mutedClay, 0.84);
+      material.runtime.color.copy(base.runtimeColor).lerp(mutedClay, 0.78);
       material.kv.emissive.setRGB(0, 0, 0);
-      material.kv.transparent = true;
-      material.kv.opacity = 0.48;
-      material.runtime.transparent = true;
-      material.runtime.opacity = 0.48;
+      material.runtime.emissive.setRGB(0, 0, 0);
     } else if (seg === "kv") {
-      material.kv.emissive.copy(material.kv.color).multiplyScalar(night ? 0.38 : 0.26);
+      material.kv.emissive.copy(base.kvColor).multiplyScalar(night ? 0.28 : 0.18);
+      material.weight.color.copy(base.weightColor).lerp(mutedClay, 0.84);
+      material.runtime.color.copy(base.runtimeColor).lerp(mutedClay, 0.78);
       material.weight.emissive.setRGB(0, 0, 0);
-      material.weight.transparent = true;
-      material.weight.opacity = 0.48;
-      material.runtime.transparent = true;
-      material.runtime.opacity = 0.48;
+      material.runtime.emissive.setRGB(0, 0, 0);
     } else if (seg === "activation") {
-      material.runtime.emissive.copy(material.runtime.color).multiplyScalar(night ? 0.46 : 0.34);
+      material.runtime.color.copy(runtimeBoost);
+      material.runtime.emissive.copy(runtimeBoost).multiplyScalar(night ? 0.26 : 0.14);
+      material.weight.color.copy(base.weightColor).lerp(mutedClay, 0.86);
+      material.kv.color.copy(base.kvColor).lerp(mutedClay, 0.86);
       material.weight.emissive.setRGB(0, 0, 0);
       material.kv.emissive.setRGB(0, 0, 0);
-      material.weight.transparent = true;
-      material.weight.opacity = 0.5;
-      material.kv.transparent = true;
-      material.kv.opacity = 0.5;
     } else if (seg === "reserve") {
-      material.glass.opacity = night ? 0.36 : 0.28;
+      material.weight.color.copy(base.weightColor).lerp(mutedClay, 0.78);
+      material.kv.color.copy(base.kvColor).lerp(mutedClay, 0.78);
+      material.runtime.color.copy(base.runtimeColor).lerp(mutedClay, 0.72);
+      material.weight.emissive.setRGB(0, 0, 0);
+      material.kv.emissive.setRGB(0, 0, 0);
+      material.runtime.emissive.setRGB(0, 0, 0);
+      material.glass.opacity = night ? 0.34 : 0.26;
       material.edge.opacity = 0.92;
-      material.weight.transparent = true;
-      material.weight.opacity = 0.62;
-      material.kv.transparent = true;
-      material.kv.opacity = 0.62;
-      material.runtime.transparent = true;
-      material.runtime.opacity = 0.62;
     }
     material.weight.needsUpdate = true;
     material.kv.needsUpdate = true;
@@ -468,6 +477,9 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     lowBack = next.hosts.length === 1 && next.hosts[0]!.dies.some((d) => d.capacity.physicalOverflow > 0);
     material = mat;
     baselineMatLook = {
+      weightColor: mat.weight.color.clone(),
+      kvColor: mat.kv.color.clone(),
+      runtimeColor: mat.runtime.color.clone(),
       weightEmissive: mat.weight.emissive.clone(),
       kvEmissive: mat.kv.emissive.clone(),
       runtimeEmissive: mat.runtime.emissive.clone(),

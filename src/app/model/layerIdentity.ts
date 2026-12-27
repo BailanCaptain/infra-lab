@@ -1,6 +1,12 @@
 import type { Operator } from "../../sim/modelspec/graph";
 import type { AttentionSpec } from "../../sim/modelspec/types";
 
+/** Channel 1: Architecture family for layer ruler, 3D stack tower, and depth legend. */
+export type ArchitectureFamily = "dense" | "moe" | "mla_gqa" | "linear_hybrid" | "draft";
+
+/** Channel 2: Orthogonal compute role mapped directly to `getMonographPalette(isDark)` (DESIGN.md §1.1). */
+export type ComputeRole = "input" | "weight" | "partial" | "output" | "kv" | "comm";
+
 /** Shared by the layer ruler, the 3D stack and its legend. */
 export function attentionFamily(a: AttentionSpec) {
   if (a.kind === "linear_kda") return "linear";
@@ -9,15 +15,74 @@ export function attentionFamily(a: AttentionSpec) {
   if (a.msa || a.qsa || a.kind === "dsa") return "sparse";
   return "attention";
 }
+
+/** Separates architectural layer family from per-operator compute role. */
+export function architectureFamily(
+  a: AttentionSpec,
+  mlpKind?: "dense" | "moe",
+  isDraft = false,
+): ArchitectureFamily {
+  if (isDraft) return "draft";
+  if (a.kind === "linear_kda") return "linear_hybrid";
+  if (mlpKind === "moe") return "moe";
+  if (a.kind === "mla" || a.kind === "gqa" || a.kind === "mqa" || a.kind === "mha" || a.kind === "dsa") {
+    return "mla_gqa";
+  }
+  return "dense";
+}
+
+/** Calibrated Silicon Monograph Porcelain hexes for attention architecture families. */
 export const attentionColors = {
-  linear: "#8d7b94",
-  attention: "#6f88ae",
-  window: "#b89a6d",
-  reuse: "#7c97ad",
-  sparse: "#699c8e",
+  linear: "#0E7C6B",
+  attention: "#2952C8",
+  window: "#A16207",
+  reuse: "#596577",
+  sparse: "#0B877D",
+} as const;
+
+/** Dual-theme CSS custom property tokens for ruler & legend swatches (Porcelain + Basalt). */
+export const attentionColorVars: Record<ReturnType<typeof attentionFamily>, string> = {
+  linear: "var(--mx-fam-linear, #0E7C6B)",
+  attention: "var(--mx-fam-attention, #2952C8)",
+  window: "var(--mx-fam-window, #A16207)",
+  reuse: "var(--mx-fam-reuse, #596577)",
+  sparse: "var(--mx-fam-sparse, #0B877D)",
 };
 
-/** Shared identities for tensor materials, 2D nodes and the timeline. */
+/**
+ * Canonical orthogonal compute role (DESIGN.md §1.1):
+ * - Strictly separates KV cache / recurrent state (`kv`) from MoE weights (`weight`)
+ * - Strictly separates attention/residual output (`output`) from shared weights (`weight`)
+ * - Routes MoE dispatch / router decisions to communication (`comm`)
+ */
+export function computeRole(op: Operator): ComputeRole {
+  switch (op.kind) {
+    case "input":
+      return "input";
+    case "norm":
+    case "gate":
+      return "partial";
+    case "projection":
+      if (op.id.endsWith(".self_attn.kv")) return "kv";
+      if (op.id.endsWith(".attn.o_proj") || op.id.endsWith(".mlp.down")) return "output";
+      return "weight";
+    case "memory":
+    case "index":
+      return "kv";
+    case "attention":
+      return op.id.endsWith(".linear_attn.state") ? "kv" : "output";
+    case "router":
+      return "comm";
+    case "expert":
+    case "mlp":
+      return "weight";
+    case "combine":
+    case "add":
+      return "output";
+  }
+}
+
+/** Legacy group keys preserved for 2D layout consumers with semantic mis-mappings corrected. */
 export function operatorGroup(op: Operator) {
   switch (op.kind) {
     case "input":
@@ -25,14 +90,14 @@ export function operatorGroup(op: Operator) {
     case "norm":
       return "idle";
     case "projection":
-      if (op.id.endsWith(".self_attn.kv")) return "linear";
+      if (op.id.endsWith(".self_attn.kv")) return "attention";
       return op.id.includes(".mlp.") ? "expert" : "attention";
     case "attention":
-      return op.id.endsWith(".linear_attn.state") ? "expert" : "shared";
+      return op.id.endsWith(".linear_attn.state") ? "linear" : "attention";
     case "gate":
       return "amber";
     case "memory":
-      return op.id.endsWith(".self_attn.cache") ? "expert" : "linear";
+      return op.id.endsWith(".self_attn.cache") ? "attention" : "linear";
     case "index":
     case "router":
       return "linear";
@@ -41,7 +106,7 @@ export function operatorGroup(op: Operator) {
       return "expert";
     case "combine":
     case "add":
-      return "shared";
+      return "board";
   }
 }
 export function opNumber(step: number) {

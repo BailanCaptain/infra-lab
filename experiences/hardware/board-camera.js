@@ -86,7 +86,9 @@ export function boardPose(board, entries, layer, width, height, direction, fov, 
   }
   if (!Number.isFinite(zMax)) return null;
   // Pin text has a fixed screen height, independent of the perspective scale.
-  const top = (options.top ?? 0) + (layer === "communication" ? 66 : layer === "memory" ? 36 : 51);
+  const defaultPinPx = layer === "communication" ? 66 : layer === "memory" ? 36 : 51;
+  const pinReserve = options.reservePinPx ?? defaultPinPx;
+  const top = (options.top ?? 0) + pinReserve;
   const pinSlope = Math.max(height * 0.1, height / 2 - top) / focal;
   let depth = Math.max((x1 + x2) / (2 * sx), (y1 + y2) / (lower + upper));
   for (const pin of pins) depth = Math.max(depth, (y1 + pin.y + pinSlope * pin.z) / (lower + pinSlope));

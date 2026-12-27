@@ -1,6 +1,7 @@
-import { ChevronLeft, ChevronsUpDown, X } from "lucide-react";
+import { Box, ChevronLeft, ChevronsUpDown, Layers3, Network, Play, X } from "lucide-react";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
+import { fmtCount } from "../../sim/modelspec/analyze";
 import { catalog, type Model } from "../../sim/modelspec/catalog";
 import { GIB } from "../../sim/modelspec/deploy/types";
 import { getCatalogDraftLayerCount } from "../../sim/modelspec/draftWeights";
@@ -29,6 +30,13 @@ function parseRankParam(raw: string | null): number {
 }
 
 const NATIVE_VIEW_IDS = ["model", "layer", "arch", "play"] as const;
+const NATIVE_MODEL_IDS = new Set(["glm-5-3-flash", "qwen3-30b-a3b", "qwen3-8b"]);
+const EXPLORER_MODES = [
+  ["整个模型", Box],
+  ["单层结构", Layers3],
+  ["二维架构", Network],
+  ["计算演示", Play],
+] as const;
 
 function buildNativeTeachingHref(modelId: string, focus: ModelFocus, params: URLSearchParams): string {
   const sp = new URLSearchParams();
@@ -235,6 +243,12 @@ export function ModelCatalogExplorer() {
   const visionAvailable = Boolean(plan.visionEncoderAvailable && plan.visionEncoderLedger);
   const visionLedger = plan.visionEncoderLedger ?? null;
   const includeVisionEncoder = Boolean(plan.inputSummary.includeVisionEncoder && visionAvailable);
+  const draftCount = getCatalogDraftLayerCount(m.spec);
+  const isNativeTeaching = NATIVE_MODEL_IDS.has(m.id);
+  const vlmDisclosureText =
+    includeVisionEncoder && visionLedger?.includedInBudget
+      ? `含视觉编码器（ViT + EC-Cache +${(visionLedger.totalPerRankHbmDeltaBytes / GIB).toFixed(2)} GiB/Die）`
+      : "仅文本主干（不含视觉编码器 ViT 显存）";
 
   const handleToggleVision = useCallback(
     (nextVit: boolean) => {
@@ -262,7 +276,7 @@ export function ModelCatalogExplorer() {
       <div className="mc-head">
         <div className="st-identity">
           {backTarget && (
-            <Link to={backTarget.to} aria-label="返回章节" title={backTarget.label}>
+            <Link className="mc-back-link" to={backTarget.to} aria-label="返回章节" title={backTarget.label}>
               <ChevronLeft />
             </Link>
           )}
@@ -278,10 +292,44 @@ export function ModelCatalogExplorer() {
             <span className="st-crumb">{m.name}</span>
             <ChevronsUpDown />
           </button>
+          <span className="mc-head-sep" aria-hidden="true" />
+          <div
+            className="mc-head-meta"
+            title={`主干参数 ${fmtCount(m.backbone)} · 每 token 激活 ${fmtCount(m.params.active)}`}
+          >
+            <span>
+              {m.spec.numLayers}层{draftCount > 0 ? `+${draftCount}` : ""}
+            </span>
+            <span className="mc-head-dot" aria-hidden="true">
+              ·
+            </span>
+            <span>
+              {fmtCount(m.backbone)} / {fmtCount(m.params.active)}
+            </span>
+          </div>
         </div>
-        <strong>模型探索</strong>
+        <fieldset className="mx-modes mc-head-modes" aria-label="模型视图模式">
+          {EXPLORER_MODES.map(([label, Icon], i) => (
+            <button
+              type="button"
+              key={label}
+              aria-pressed={focus.view === i}
+              onClick={() => handleSetFocus((prev) => ({ ...prev, view: i }))}
+            >
+              <Icon aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </fieldset>
         <div className="st-tools">
-          <Link className="mc-btn" to={nativeModelHref}>
+          <Link
+            className="mc-head-link"
+            to={nativeModelHref}
+            title={
+              isNativeTeaching ? "查看该模型的交互教学模型" : "当前模型暂无专属页面，打开通用教学模型视图"
+            }
+            data-fallback={isNativeTeaching ? undefined : "true"}
+          >
             教学模型
           </Link>
           <Link
@@ -311,7 +359,7 @@ export function ModelCatalogExplorer() {
         </div>
       )}
 
-      {visionAvailable && visionLedger && (
+      {visionAvailable && visionLedger ? (
         <div className="st-vlm-bar" role="status" data-testid="catalog-vlm-banner">
           <fieldset
             className="st-vlm-toggle"
@@ -335,6 +383,11 @@ export function ModelCatalogExplorer() {
               含视觉编码器 (ViT + EC-Cache)
             </button>
           </fieldset>
+          {m.spec.visionConfigOmitted && (
+            <em className="mx-vlm-disclosure" data-testid="mx-vlm-text-only-disclosure">
+              {vlmDisclosureText}
+            </em>
+          )}
           <span className="st-vlm-note">
             {includeVisionEncoder ? (
               <>
@@ -357,7 +410,16 @@ export function ModelCatalogExplorer() {
             )}
           </span>
         </div>
-      )}
+      ) : m.spec.visionConfigOmitted ? (
+        <div className="st-vlm-bar" role="status" data-testid="catalog-vlm-banner">
+          <em className="mx-vlm-disclosure" data-testid="mx-vlm-text-only-disclosure">
+            {vlmDisclosureText}
+          </em>
+          <span className="st-vlm-note">
+            当前显存与结构剖面仅覆盖语言主干（<code>text_config</code>）。
+          </span>
+        </div>
+      ) : null}
 
       <div className="st-catalog">
         <ModelStructure
@@ -370,6 +432,7 @@ export function ModelCatalogExplorer() {
           setFocus={handleSetFocus}
           locate={() => setRankLocatorOpen(true)}
           preserveParams={params}
+          hideHeader
         />
       </div>
 

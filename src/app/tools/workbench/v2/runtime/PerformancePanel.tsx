@@ -299,25 +299,16 @@ const Plot = memo(function Plot({
               fmt(v, l.right ? 2 : l.key === "ttftP95Ms" ? 0 : 1) +
               suffix +
               (overSlo ? ` (${(v / slo!).toFixed(1)}×)` : "");
-            const boxW = labelText.length * 7.4 + 10;
-            const boxX = leftSide ? valueX - boxW + 4 : valueX - 4;
             return (
               <g key={l.key}>
-                <rect
-                  x={boxX}
-                  y={ty - 12}
-                  width={boxW}
-                  height={16}
-                  rx="3"
-                  fill={overSlo ? "var(--wb-critical-wash)" : "var(--wb-pane)"}
-                  fillOpacity="0.95"
-                  stroke={overSlo ? "var(--wb-critical)" : "var(--wb-rule)"}
-                  strokeWidth="0.75"
-                />
                 <text
                   fill={overSlo ? "var(--wb-critical-ink)" : l.color}
-                  className="wb2-plot-note"
+                  className="wb2-plot-note wb2-plot-halo"
                   fontWeight="700"
+                  paintOrder="stroke"
+                  stroke="var(--wb-pane)"
+                  strokeWidth="3.5"
+                  strokeLinejoin="round"
                   x={valueX}
                   y={ty}
                   textAnchor={leftSide ? "end" : "start"}

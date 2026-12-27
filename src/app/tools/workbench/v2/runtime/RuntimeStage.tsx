@@ -342,6 +342,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
   const { sweep, source, memory, night, load, onLoad, config: c, onPatch } = props;
   const [focus, setFocus] = useState<number | null>(null);
   const [panel, open] = useState<"ab" | "report" | null>(null);
+  const [bottomDeckTab, setBottomDeckTab] = useState<"perf" | "probe">("perf");
   const [abVariable, setAbVariable] = useState<"budget" | "ratio">("budget");
   const [laneIndex, inspectLane] = useState<number | null>(null);
   const [playing, play] = useState(false);
@@ -567,6 +568,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                 replay={source}
                 fact={fact}
                 index={laneIndex}
+                transportPlaying={playing}
                 causalSegment={props.causalSegment ?? null}
                 onCausalSegmentChange={props.onCausalSegmentChange}
                 choose={inspectLane}
@@ -660,7 +662,9 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                   data-causal-segment={props.causalSegment ?? ""}
                 >
                   <div className="wb2-live-top">
-                    {props.causalSegment && (
+                    {trace ? (
+                      <TraceStrip trace={trace} exit={() => setFocus(null)} />
+                    ) : props.causalSegment ? (
                       <div
                         className="wb2-causal-banner"
                         data-testid="wb2-runtime-causal-banner"
@@ -682,9 +686,6 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                           </button>
                         )}
                       </div>
-                    )}
-                    {trace ? (
-                      <TraceStrip trace={trace} exit={() => setFocus(null)} />
                     ) : (
                       <DiagnosisStrip
                         fact={fact}
@@ -714,22 +715,47 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                       }}
                     />
                   ) : (
-                    <>
-                      <PerformancePanel
-                        {...sweep}
-                        load={load}
-                        choose={choose}
-                        report={source.report}
-                        fact={fact}
-                        src={source.src}
-                      />
-                      <SensitivityProbeCard
-                        plan={source.src.deployment.primaryPlan}
-                        baselinePdRatio={
-                          pd ? Math.max(0.25, c.prefillInstances / Math.max(1, c.decodeInstances)) : 1
-                        }
-                      />
-                    </>
+                    <div className="wb2-bottom-deck" data-testid="wb2-bottom-deck">
+                      <div className="wb2-deck-tabs" role="tablist" aria-label="性能与探针视图">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={bottomDeckTab === "perf"}
+                          data-testid="wb2-deck-tab-perf"
+                          onClick={() => setBottomDeckTab("perf")}
+                        >
+                          性能曲线与 AISBench 报表
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={bottomDeckTab === "probe"}
+                          data-testid="wb2-deck-tab-probe"
+                          onClick={() => setBottomDeckTab("probe")}
+                        >
+                          参数拐点探针
+                          <span className="wb2-deck-badge">T4 物理包络</span>
+                        </button>
+                      </div>
+                      {bottomDeckTab === "perf" ? (
+                        <PerformancePanel
+                          {...sweep}
+                          load={load}
+                          choose={choose}
+                          report={source.report}
+                          fact={fact}
+                          src={source.src}
+                        />
+                      ) : (
+                        <SensitivityProbeCard
+                          docked
+                          plan={source.src.deployment.primaryPlan}
+                          baselinePdRatio={
+                            pd ? Math.max(0.25, c.prefillInstances / Math.max(1, c.decodeInstances)) : 1
+                          }
+                        />
+                      )}
+                    </div>
                   )}
                 </div>
               ) : (

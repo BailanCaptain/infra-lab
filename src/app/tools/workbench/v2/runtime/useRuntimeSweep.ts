@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildAisBenchReport, clientSamplesFromPlayableSource } from "@/sim/pareto/a3/aisBenchMetrics";
 import type { CompiledStepClock } from "@/sim/pareto/a3/stepLayerClock";
+import type { LaneKey } from "@/sim/pareto/a3/workbenchContracts";
 import {
   loadSlots,
   loadValue,
@@ -22,6 +23,68 @@ import {
   type WorkbenchSweepClient,
 } from "../../worker/workbenchSweepClient";
 
+const STEP_CLOCK_LRU_LIMIT = 512;
+const STEP_CLOCK_PREFETCH_FORWARD = 32;
+const STEP_CLOCK_LOW_WATERMARK = 16;
+
+export interface StepClockCache {
+  readonly get: (lane: LaneKey, stepIndex: number) => CompiledStepClock | null;
+  readonly has: (lane: LaneKey, stepIndex: number) => boolean;
+  readonly set: (lane: LaneKey, stepIndex: number, clock: CompiledStepClock) => void;
+  readonly markNull: (lane: LaneKey, stepIndex: number) => void;
+  readonly inFlight: Map<string, number>;
+  readonly queuedTarget: Map<string, number>;
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly notify: () => void;
+}
+
+function createStepClockCache(ledgerKey: string): StepClockCache {
+  const map = new Map<string, CompiledStepClock | null>();
+  const listeners = new Set<() => void>();
+  const inFlight = new Map<string, number>();
+  const queuedTarget = new Map<string, number>();
+  const keyOf = (lane: LaneKey, stepIndex: number) =>
+    `${ledgerKey}:${lane.instanceId}:${lane.laneIndex}:${stepIndex}`;
+
+  const touch = (k: string, val: CompiledStepClock | null) => {
+    if (map.has(k)) map.delete(k);
+    map.set(k, val);
+    while (map.size > STEP_CLOCK_LRU_LIMIT) {
+      const oldest = map.keys().next().value;
+      if (oldest === undefined) break;
+      map.delete(oldest);
+    }
+  };
+
+  return {
+    get(lane, stepIndex) {
+      const k = keyOf(lane, stepIndex);
+      if (!map.has(k)) return null;
+      const val = map.get(k) ?? null;
+      touch(k, val);
+      return val;
+    },
+    has(lane, stepIndex) {
+      return map.has(keyOf(lane, stepIndex));
+    },
+    set(lane, stepIndex, clock) {
+      touch(keyOf(lane, stepIndex), clock);
+    },
+    markNull(lane, stepIndex) {
+      touch(keyOf(lane, stepIndex), null);
+    },
+    inFlight,
+    queuedTarget,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    notify() {
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
 type Result = Extract<SweepReply, { type: "point" }>;
 export interface RuntimeInput {
   workload?: SweepInput["jobs"];
@@ -38,6 +101,7 @@ export interface ReplaySource {
   series: SweepInput;
   client: WorkbenchSweepClient;
   ledgerKey: string;
+  clockCache: StepClockCache;
   report: ReturnType<typeof buildAisBenchReport>;
   id: string;
 }
@@ -47,6 +111,7 @@ interface RawHydratedReplay {
   readonly series: SweepInput;
   readonly client: WorkbenchSweepClient;
   readonly ledgerKey: string;
+  readonly clockCache: StepClockCache;
   readonly id: string;
   readonly pointId: string;
   readonly runId: string;
@@ -165,7 +230,10 @@ export function useRuntimeSweep(input: RuntimeInput, enabled = true, options?: U
           return;
         }
         pinned = true;
-        const src = createPlayableSourceFromSummary(data.summary, data.bundle);
+        const clockCache = createStepClockCache(data.ledgerKey);
+        const src = createPlayableSourceFromSummary(data.summary, data.bundle, (lane, idx) =>
+          clockCache.get(lane, idx),
+        );
         const samples = clientSamplesFromPlayableSource(
           src,
           baseSeries.jobs.map((j) => j.sourceKey),
@@ -196,6 +264,7 @@ export function useRuntimeSweep(input: RuntimeInput, enabled = true, options?: U
           client,
           id: point.id,
           ledgerKey: data.ledgerKey,
+          clockCache,
           pointId: point.id,
           runId: point.runId,
           evidence: point.evidence,
@@ -227,6 +296,7 @@ export function useRuntimeSweep(input: RuntimeInput, enabled = true, options?: U
       series: { ...rawReplay.series, slo: load.slo },
       client: rawReplay.client,
       ledgerKey: rawReplay.ledgerKey,
+      clockCache: rawReplay.clockCache,
       report,
       id: rawReplay.id,
     };
@@ -270,34 +340,95 @@ export function useRuntimeSweep(input: RuntimeInput, enabled = true, options?: U
   };
 }
 
-/** Request operator timing only for visible steps. Ignore late replies after seek. */
-export function useLayerClock(replay: ReplaySource, lane: RuntimeLane) {
-  const { src, client, ledgerKey } = replay;
+/**
+ * Request operator timing only for visible steps, backed by a replay-scoped LRU cache,
+ * single-in-flight lane coalescing, and 32-step proactive low-watermark forward refill.
+ */
+export function useLayerClock(
+  replay: ReplaySource,
+  lane: RuntimeLane,
+  options?: { readonly active?: boolean; readonly playing?: boolean },
+) {
+  const active = options?.active ?? true;
+  const playing = options?.playing ?? false;
+  const { src, client, ledgerKey, clockCache } = replay;
   const { step, ld } = lane;
   const index = step?.stepIndex;
-  const immediate = useMemo(
-    () => (index === undefined ? null : src.resolveCompiledClock(ld.lane, index)),
-    [index, ld, src],
-  );
-  const [resolved, setResolved] = useState<{
-    lane: RuntimeLane["ld"];
-    index: number;
-    clock: CompiledStepClock | null;
-  }>();
+  const hasCompiledClock = step != null && step.compiledClockId !== null;
+  const [, bump] = useState(0);
+
   useEffect(() => {
-    if (immediate || index === undefined) return;
-    let stale = false;
-    void client
-      .compilePointStepClock(ledgerKey, ld.lane, index, { prefetchAdjacent: false })
-      .then(({ primary }) => {
-        if (!stale) setResolved({ lane: ld, index, clock: primary });
-      })
-      .catch(() => {
-        if (!stale) setResolved({ lane: ld, index, clock: null });
-      });
-    return () => {
-      stale = true;
+    if (!active) return;
+    return clockCache.subscribe(() => bump((v) => v + 1));
+  }, [active, clockCache]);
+
+  const immediate =
+    !active || index === undefined || !hasCompiledClock ? null : src.resolveCompiledClock(ld.lane, index);
+
+  useEffect(() => {
+    if (!active || index === undefined || !hasCompiledClock) return;
+    const laneKeyStr = `${ld.lane.instanceId}:${ld.lane.laneIndex}`;
+
+    let targetStep: number | null = null;
+    if (!immediate && !clockCache.has(ld.lane, index)) {
+      targetStep = index;
+    } else if (playing) {
+      let cachedForward = 0;
+      let firstUncached: number | null = null;
+      for (let off = 1; off <= STEP_CLOCK_PREFETCH_FORWARD; off++) {
+        if (clockCache.has(ld.lane, index + off)) {
+          cachedForward++;
+        } else if (firstUncached === null) {
+          firstUncached = index + off;
+        }
+      }
+      if (firstUncached !== null && cachedForward <= STEP_CLOCK_LOW_WATERMARK) {
+        targetStep = firstUncached;
+      }
+    }
+
+    if (targetStep === null) return;
+
+    const dispatch = (stepToFetch: number) => {
+      if (client.isDisposed()) return;
+      if (clockCache.inFlight.has(laneKeyStr)) {
+        clockCache.queuedTarget.set(laneKeyStr, stepToFetch);
+        return;
+      }
+      clockCache.inFlight.set(laneKeyStr, stepToFetch);
+      void client
+        .compilePointStepClock(ledgerKey, ld.lane, stepToFetch, {
+          prefetchAdjacent: !playing,
+          prefetchForward: STEP_CLOCK_PREFETCH_FORWARD,
+        })
+        .then(({ primary, clocks }) => {
+          if (primary) {
+            clockCache.set(ld.lane, stepToFetch, primary);
+          } else {
+            clockCache.markNull(ld.lane, stepToFetch);
+          }
+          for (const entry of clocks) {
+            clockCache.set(entry.lane, entry.stepIndex, entry.clock);
+          }
+          clockCache.notify();
+        })
+        .catch(() => {
+          clockCache.markNull(ld.lane, stepToFetch);
+        })
+        .finally(() => {
+          clockCache.inFlight.delete(laneKeyStr);
+          const nextQueued = clockCache.queuedTarget.get(laneKeyStr);
+          if (nextQueued !== undefined) {
+            clockCache.queuedTarget.delete(laneKeyStr);
+            if (!clockCache.has(ld.lane, nextQueued)) {
+              dispatch(nextQueued);
+            }
+          }
+        });
     };
-  }, [ld, client, ledgerKey, index, immediate]);
-  return immediate ?? (resolved && resolved.lane === ld && resolved.index === index ? resolved.clock : null);
+
+    dispatch(targetStep);
+  }, [active, playing, ld.lane, client, ledgerKey, clockCache, index, immediate, hasCompiledClock]);
+
+  return immediate;
 }

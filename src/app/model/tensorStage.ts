@@ -19,10 +19,16 @@ import { opNumber } from "./layerIdentity";
 import {
   attachPrismAttributes,
   createMatrixPrismMaterial,
+  MONOGRAPH_EDGE_INK,
+  MONOGRAPH_PRISM_METALNESS,
+  MONOGRAPH_PRISM_ROUGHNESS,
   type PrismInstanceAttributes,
   type PrismVisualState,
+  syncMatrixPrismTheme,
 } from "./matrixPrismLook";
 import { inks, layerParts, modelParts, type Part, type Pick, type SceneData } from "./tensorGeometry";
+
+const PLAYHEAD_VERMILION = { porcelain: "#D9381E", basalt: "#F05D43" } as const;
 
 const svg = "http://www.w3.org/2000/svg";
 type Assembled = ReturnType<typeof modelParts> | ReturnType<typeof layerParts>;
@@ -65,9 +71,13 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
   scene.add(keyLight, fillLight, rimLight, hemiLight);
 
   // Continuous Matrix Prism Shader + Ceramic Plinth PBR + Local Contact-AO Wafer
-  const prismMat = createMatrixPrismMaterial(1);
-  const clayMat = new T.MeshStandardMaterial({ roughness: 0.86, metalness: 0.01 });
-  const satinMat = new T.MeshStandardMaterial({ roughness: 0.48, metalness: 0.08 });
+  const initialDark = getTheme() === "basalt";
+  const prismMat = createMatrixPrismMaterial(1, initialDark);
+  const clayMat = new T.MeshStandardMaterial({
+    roughness: MONOGRAPH_PRISM_ROUGHNESS,
+    metalness: MONOGRAPH_PRISM_METALNESS,
+  });
+  const satinMat = new T.MeshStandardMaterial({ roughness: 0.52, metalness: 0.06 });
   const shadowMat = new T.MeshBasicMaterial({
     transparent: true,
     opacity: 0.075,
@@ -142,9 +152,10 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     hemiLight.color.setHex(isDark ? 0xdbe4f5 : 0xffffff);
     hemiLight.groundColor.setHex(isDark ? 0x141923 : 0xe8e6e0);
     hemiLight.intensity = isDark ? 0.72 : 0.85;
-    clayMat.roughness = isDark ? 0.82 : 0.86;
-    clayMat.metalness = isDark ? 0.04 : 0.01;
+    clayMat.roughness = MONOGRAPH_PRISM_ROUGHNESS;
+    clayMat.metalness = MONOGRAPH_PRISM_METALNESS;
     shadowMat.opacity = isDark ? 0.18 : 0.075;
+    syncMatrixPrismTheme(prismMat, isDark);
   }
   syncLighting(dark);
 
@@ -552,8 +563,11 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     if (!shapes || !data) return;
     const active = data.selected;
     const activeOp = data.graph.ops[active]!;
-    const showOut = time === undefined || isWriteFraction(time);
+    const isScrubOrPlay = time !== undefined;
+    const showOut = !isScrubOrPlay || isWriteFraction(time);
     const defaultRim = new T.Color(colors.rim);
+    const neutralFocusRim = new T.Color(dark ? MONOGRAPH_EDGE_INK.basalt : MONOGRAPH_EDGE_INK.porcelain);
+    const playheadRim = new T.Color(dark ? PLAYHEAD_VERMILION.basalt : PLAYHEAD_VERMILION.porcelain);
 
     for (const [mesh, parts] of pool) {
       const attrs = prismAttrs.get(mesh);
@@ -564,40 +578,32 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
         const isSelected = isFlowOp && p.id === active;
         const isInput = isFlowOp && Boolean(opObj && activeOp.inputs.includes(opObj.id));
         const isReceiver = isFlowOp && showOut && Boolean(opObj && opObj.inputs.includes(activeOp.id));
-        const isDone = time !== undefined && isFlowOp && p.id < active;
+        const isDone = isScrubOrPlay && isFlowOp && p.id < active;
         const pointed = Boolean(p && hover?.type === p.type && hover.id === p.id);
-        const weightShift = b.role === "weight" ? 0.24 : 0;
 
-        let baseCol = b.tint;
+        // Preserve calibrated orthogonal Monograph compute-role fill on every state (never overwrite base role color!)
+        const baseCol = b.tint;
         let rimCol = b.rimTint ?? defaultRim;
         let stateFlag: PrismVisualState = b.role === "container" ? 3 : 0;
 
         if (isFlowOp) {
           if (isSelected) {
-            baseCol = new T.Color(colors.selected);
-            if (weightShift) baseCol.lerp(new T.Color(colors.base), weightShift);
-            rimCol = new T.Color(colors.selectedRim);
+            // Static selection uses neutral ink rim; Signal Vermilion is reserved strictly for active scrubbing/playback
+            rimCol = isScrubOrPlay ? playheadRim : neutralFocusRim;
             stateFlag = 1;
           } else if (isInput) {
-            baseCol = new T.Color(colors.signal);
-            if (weightShift) baseCol.lerp(new T.Color(colors.base), weightShift);
-            rimCol = new T.Color(colors.inputRim);
+            rimCol = b.rimTint ?? new T.Color(colors.inputRim);
             stateFlag = 2;
           } else if (isReceiver) {
-            baseCol = new T.Color(colors.writeSignal);
-            if (weightShift) baseCol.lerp(new T.Color(colors.base), weightShift);
-            rimCol = new T.Color(colors.outputRim);
+            rimCol = b.rimTint ?? new T.Color(colors.outputRim);
             stateFlag = 2;
           } else if (isDone) {
-            baseCol = new T.Color(colors.done);
-            if (weightShift) baseCol.lerp(new T.Color(colors.base), weightShift);
-            rimCol = new T.Color(colors.doneRim);
-            stateFlag = 0;
+            // Closed architectural corner frame keeps base role fill intact
+            rimCol = b.rimTint ?? new T.Color(colors.doneRim);
+            stateFlag = 5;
           }
           if (pointed && !isSelected) {
-            // Lightweight hover feedback only — never clones Active focus fill or elevation ([P2-05])
-            baseCol = baseCol.clone().lerp(new T.Color(colors.hoverRim), 0.08);
-            rimCol = new T.Color(colors.hoverRim);
+            rimCol = neutralFocusRim;
             stateFlag = 4;
           }
         } else if (pointed) {
@@ -605,8 +611,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
             (p?.type === "layer" && p.id === data!.graph.index) ||
             (p?.type === "expert" && p.id === data!.expert);
           if (!alreadyActive) {
-            baseCol = b.tint.clone().lerp(new T.Color(colors.hoverRim), 0.14);
-            rimCol = new T.Color(colors.hoverRim);
+            rimCol = neutralFocusRim;
             stateFlag = 4;
           }
         }
@@ -702,7 +707,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
           spawnPacket(cx, sy, 0, 1, "in");
         }
       } else if (progress < 0.8) {
-        // Sleek Neutral Slate-Graphite scan bar sweeping across the active 3D matrix prism
+        // Signal Vermilion scan bar reserved strictly for active playback/scrubbing
         const opCenter = plane(flow.centers[selected]!);
         opCenter.y += 2 / Math.max(unit, 14);
         const sx = (motion.process - 0.5) * 1.72;
@@ -711,7 +716,7 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
           0,
           new T.Matrix4().compose(localOffset, glyphPoseQ, new T.Vector3(0.075, 0.068, 0.72)),
         );
-        cursors.setColorAt(0, new T.Color(colors.selectedRim));
+        cursors.setColorAt(0, new T.Color(dark ? PLAYHEAD_VERMILION.basalt : PLAYHEAD_VERMILION.porcelain));
         cursors.count = 1;
         cursors.instanceMatrix.needsUpdate = true;
         if (cursors.instanceColor) cursors.instanceColor.needsUpdate = true;

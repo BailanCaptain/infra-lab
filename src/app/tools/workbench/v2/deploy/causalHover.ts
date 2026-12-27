@@ -26,16 +26,16 @@ export const HBM_CAUSAL_SEGMENT_META: Readonly<
     runtimeLink: "Act 02：Paged KV 细槽水位、抢占释放链与跨机 PD KV 移交",
   },
   activation: {
-    shortLabel: "激活/运行时",
-    fullLabel: "激活与运行时缓冲 (Activation + ACLGraph + HCCL)",
-    deployFormula: "前向工作区 + ACLGraph 录图池 + HCCL 集合通信缓冲",
+    shortLabel: "运行时",
+    fullLabel: "运行时缓冲 (Activation + 非Torch/工作区 + HCCL)",
+    deployFormula: "前向激活峰值 + 非 Torch 缓冲/工作区 + 额外 HCCL 通信缓冲（不含 ACLGraph 录图）",
     runtimeLink: "Act 02：批预算 (max_num_batched_tokens)、混批拉伸与 TP/EP 归约通信",
   },
   reserve: {
-    shortLabel: "预留余量",
-    fullLabel: "预算外预留 (1 − u Headroom)",
-    deployFormula: "(1 − gpu_memory_utilization) × 单芯物理显存 + 碎片防线",
-    runtimeLink: "Act 02：防 OOM 安全裕度、动态捕获余量与满载抢占边界",
+    shortLabel: "预留",
+    fullLabel: "预算预留 (1 − u Headroom · 含 ACLGraph 录图)",
+    deployFormula: "(1 − u) × 单芯显存，承载 ACLGraph 捕获池、CANN 驱动开销与碎片安全裕度",
+    runtimeLink: "Act 02：防 OOM 安全裕度、静态图捕获余量与满载抢占边界",
   },
 });
 

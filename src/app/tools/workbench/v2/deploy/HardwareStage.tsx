@@ -1,13 +1,21 @@
 import { RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
 import { capacityVolumes, GIB } from "@/sim/modelspec/workbenchCapacity";
+import {
+  buildPoolPatch,
+  buildSmartXpydPatch,
+  buildSyncDecodeFromPrefillPatch,
+} from "@/sim/pareto/a3/pdPoolConfig";
 import {
   type DeploymentDie,
   type DeploymentHost,
   type DeploymentPlanSnapshot,
   defaultDie,
 } from "@/sim/pareto/a3/workbenchSnapshots";
+import type { WorkbenchConfigOverrides } from "@/sim/pareto/a3/workbenchTrace";
 import { leaderPath, type Point } from "@/viz2d/workbench/v2/leaderLayout";
+import { formatPrecisionLabel } from "../../workbenchSimBridge";
 import type { DeploymentScene } from "../scene/mountDeploymentScene";
 import { type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
 
@@ -17,6 +25,7 @@ interface Props {
   night: boolean;
   causalSegment?: HbmCausalSegment | null;
   onPick: (die: DeploymentDie) => void;
+  onPatch?: (patch: WorkbenchConfigOverrides) => void;
 }
 
 function drawLeader(canvas: HTMLCanvasElement, end: Point) {
@@ -90,7 +99,7 @@ function Elevation({
   );
 }
 
-export function HardwareStage({ plan, selected, onPick, night, causalSegment = null }: Props) {
+export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSegment = null }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<DeploymentScene | null>(null);
   const [mode, setMode] = useState<"loading" | "webgl" | "fallback">("loading");
@@ -170,12 +179,115 @@ export function HardwareStage({ plan, selected, onPick, night, causalSegment = n
         const expPerDie = numExperts > 0 && epWorld > 0 ? Math.ceil(numExperts / epWorld) : 0;
         const instanceDies = role.nodesPerInstance * (repHost?.dies.length ?? 0);
         const repKvGiB = repDie ? (repDie.capacity.kv / GIB).toFixed(1) : "0.0";
+        const isDecodeRole = role.role === "decode";
+        const isPrefillRole = role.role === "prefill";
+        const poolPrecision = role.plan.inputSummary.weightPrecision;
+        const poolFamily = role.plan.card.family;
+        const poolPrecisions = WEIGHT_PRECISION_REGISTRY.filter((s) =>
+          (s.allowedFamilies as readonly string[]).includes(poolFamily),
+        ).map((s) => s.id);
+        const precisionChoices = poolPrecisions.includes(poolPrecision)
+          ? poolPrecisions
+          : [poolPrecision, ...poolPrecisions];
+        const tpChoices = [...new Set([1, 2, 4, 8, 16, role.tpSize])].sort((a, b) => a - b);
+        const dpChoices = [...new Set([1, 2, 4, role.dpSize])].sort((a, b) => a - b);
+        const instChoices = [...new Set([1, 2, 3, 4, role.instanceCount])].sort((a, b) => a - b);
+        const poolRoleKey = isDecodeRole ? "decode" : "prefill";
         return (
           <section key={role.role} className={`wb2-host-group is-${role.role}`} data-linked={cross}>
-            <h3>
-              {title} （{role.instanceCount} 实例 · {hosts.length} 台 {cardCount} 卡
-              {single ? ` · ${host.dies.length} Ranks` : cross ? ` · RoCE ${ep}` : ""}）
-            </h3>
+            <div className="wb2-host-group-head">
+              <h3>
+                {title} （{role.instanceCount} 实例 · {hosts.length} 台 {cardCount} 卡
+                {single ? ` · ${host.dies.length} Ranks` : cross ? ` · RoCE ${ep}` : ""}）
+              </h3>
+              {pd && onPatch && (isPrefillRole || isDecodeRole) && (
+                <div
+                  className="wb2-pool-inline-bar"
+                  data-testid={`wb2-pool-inline-${role.role}`}
+                  aria-label={`${title}独立参数`}
+                >
+                  <select
+                    aria-label={`${title}实例数`}
+                    value={role.instanceCount}
+                    onChange={(e) =>
+                      onPatch(buildPoolPatch(plan.report, poolRoleKey, { instanceCount: Number(e.target.value) }))
+                    }
+                  >
+                    {instChoices.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                        {isDecodeRole ? "D" : "P"}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={`${title} TP`}
+                    value={role.tpSize}
+                    onChange={(e) =>
+                      onPatch(buildPoolPatch(plan.report, poolRoleKey, { tpSize: Number(e.target.value) }))
+                    }
+                  >
+                    {tpChoices.map((n) => (
+                      <option key={n} value={n}>
+                        TP{n}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={`${title} DP`}
+                    value={role.dpSize}
+                    onChange={(e) =>
+                      onPatch(buildPoolPatch(plan.report, poolRoleKey, { dpSize: Number(e.target.value) }))
+                    }
+                  >
+                    {dpChoices.map((n) => (
+                      <option key={n} value={n}>
+                        DP{n}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    aria-label={`${title}精度`}
+                    value={poolPrecision}
+                    onChange={(e) =>
+                      onPatch(
+                        buildPoolPatch(plan.report, poolRoleKey, {
+                          weightPrecision: e.target.value as typeof poolPrecision,
+                        }),
+                      )
+                    }
+                  >
+                    {precisionChoices.map((p) => (
+                      <option key={p} value={p}>
+                        {getWeightPrecisionSpec(p)?.shortLabel ?? formatPrecisionLabel(p).replace(" Dynamic", "")}
+                      </option>
+                    ))}
+                  </select>
+                  {isDecodeRole && (
+                    <>
+                      <button
+                        type="button"
+                        className="wb2-pool-chip-btn"
+                        data-testid="wb2-inline-sync-p"
+                        title="从 Prefill 同步机型、精度与并行度至 Decode 池"
+                        onClick={() => onPatch(buildSyncDecodeFromPrefillPatch(plan.report))}
+                      >
+                        ← 同步自 P
+                      </button>
+                      <button
+                        type="button"
+                        className="wb2-pool-chip-btn is-accent"
+                        data-testid="wb2-inline-smart-xpyd"
+                        title="自动推荐非对称 xPyD 最佳算力/KV 组合"
+                        onClick={() => onPatch(buildSmartXpydPatch(plan.report))}
+                      >
+                        智能 xPyD
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
             <div
               className="wb2-slots"
               data-size={hosts.length}

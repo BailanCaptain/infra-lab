@@ -192,6 +192,7 @@ export function ModelStructure({
   setFocus,
   expand,
   preserveParams,
+  hideHeader = false,
 }: {
   m: Model;
   plan: DeployPlanReport;
@@ -202,6 +203,7 @@ export function ModelStructure({
   setFocus: Dispatch<SetStateAction<ModelFocus>>;
   expand?: (() => void) | undefined;
   preserveParams?: URLSearchParams | undefined;
+  hideHeader?: boolean | undefined;
 }) {
   const { view, step, expert, layer } = focus;
   function show(view: number) {
@@ -444,40 +446,42 @@ export function ModelStructure({
   return (
     <div className="mx-workspace" ref={workspaceRef}>
       <section className="mx-stage" aria-label="模型结构画布">
-        <div className="mx-rail">
-          <div className="mx-identity">
-            <h1 title={m.name}>{m.name}</h1>
-            <small>
-              主干 {fmtCount(m.backbone)} <span>·</span> 激活 {fmtCount(params.active)}
-              {spec.visionConfigOmitted && (
-                <em className="mx-vlm-disclosure" data-testid="mx-vlm-text-only-disclosure">
-                  {plan.inputSummary.includeVisionEncoder && plan.visionEncoderLedger?.includedInBudget
-                    ? `含视觉编码器（ViT + EC-Cache +${(plan.visionEncoderLedger.totalPerRankHbmDeltaBytes / GIB).toFixed(2)} GiB/Die）`
-                    : "仅文本主干（不含视觉编码器 ViT 显存）"}
-                </em>
-              )}
-            </small>
-          </div>
-          <div className="mx-modes">
-            {modes.map(([name, Icon], i) => (
-              <button type="button" key={name} aria-pressed={view === i} onClick={() => show(i)}>
-                <Icon />
-                {name}
+        {!hideHeader && (
+          <div className="mx-rail">
+            <div className="mx-identity">
+              <h1 title={m.name}>{m.name}</h1>
+              <small>
+                主干 {fmtCount(m.backbone)} <span>·</span> 激活 {fmtCount(params.active)}
+                {spec.visionConfigOmitted && (
+                  <em className="mx-vlm-disclosure" data-testid="mx-vlm-text-only-disclosure">
+                    {plan.inputSummary.includeVisionEncoder && plan.visionEncoderLedger?.includedInBudget
+                      ? `含视觉编码器（ViT + EC-Cache +${(plan.visionEncoderLedger.totalPerRankHbmDeltaBytes / GIB).toFixed(2)} GiB/Die）`
+                      : "仅文本主干（不含视觉编码器 ViT 显存）"}
+                  </em>
+                )}
+              </small>
+            </div>
+            <div className="mx-modes">
+              {modes.map(([name, Icon], i) => (
+                <button type="button" key={name} aria-pressed={view === i} onClick={() => show(i)}>
+                  <Icon />
+                  {name}
+                </button>
+              ))}
+            </div>
+            {expand && (
+              <button
+                type="button"
+                className="st-text mx-full"
+                aria-label="模型探索"
+                title="在独立画布中查看模型"
+                onClick={expand}
+              >
+                <span>模型探索</span> <ArrowUpRight />
               </button>
-            ))}
+            )}
           </div>
-          {expand && (
-            <button
-              type="button"
-              className="st-text mx-full"
-              aria-label="模型探索"
-              title="在独立画布中查看模型"
-              onClick={expand}
-            >
-              <span>模型探索</span> <ArrowUpRight />
-            </button>
-          )}
-        </div>
+        )}
         <LayerNavigator
           spec={spec}
           layer={layer}
@@ -770,7 +774,7 @@ export function ModelStructure({
         )}
         <section className="mx-summary">
           <div className="st-row">
-            <h2>{m.name}</h2>
+            <h2>模型规格与配置</h2>
             <a
               href={
                 native

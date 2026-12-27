@@ -120,10 +120,10 @@ export function LayerProgress({
   pill?: boolean;
   compact?: boolean;
 }) {
-  const clock = useLayerClock(replay, lane);
+  const clock = useLayerClock(replay, lane, { active: !playing, playing: false });
   const n = replay.src.deployment.model.spec.numLayers;
   const current =
-    clock && lane.step && clock.operations.length
+    !playing && clock && lane.step && clock.operations.length
       ? locateStepOperationAt(clock, t - lane.step.startMs).layer
       : null;
   const label = !lane.step

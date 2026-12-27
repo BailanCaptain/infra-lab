@@ -3,10 +3,10 @@ import type { CSSProperties } from "react";
 import { getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "../../sim/modelspec/draftWeights";
 import { attentionName } from "../../sim/modelspec/graph";
 import type { ModelSpec } from "../../sim/modelspec/types";
-import { attentionColors, attentionFamily } from "./layerIdentity";
+import { attentionColorVars, attentionFamily } from "./layerIdentity";
 
 export function layerColor(a: ModelSpec["layers"][number]["attention"]) {
-  return attentionColors[attentionFamily(a)];
+  return attentionColorVars[attentionFamily(a)];
 }
 export function LayerNavigator({
   spec,

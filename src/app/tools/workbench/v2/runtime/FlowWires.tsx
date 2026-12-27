@@ -2,10 +2,11 @@ import { useId, useLayoutEffect, useRef } from "react";
 
 /** The SVG shares the grid's coordinate space. Measure actual ports after layout,
  * including the smaller topologies when the experiment menu is open. */
-export function FlowWires({ comparison = false }: { comparison?: boolean }) {
+export function FlowWires({ comparison = false, redrawKey }: { comparison?: boolean; redrawKey?: string }) {
   const svg = useRef<SVGSVGElement>(null);
   const tip = useId();
   useLayoutEffect(() => {
+    void redrawKey;
     const surface = svg.current!;
     const root = surface.parentElement!;
     const group = surface.querySelector("g")!;
@@ -57,7 +58,7 @@ export function FlowWires({ comparison = false }: { comparison?: boolean }) {
     ))
       resize.observe(port);
     return () => resize.disconnect();
-  }, [comparison]);
+  }, [comparison, redrawKey]);
   return (
     <svg className={comparison ? "wb5-connect" : "wb2-flow-wires"} ref={svg} aria-hidden="true">
       <defs>

@@ -11,6 +11,8 @@ import {
 interface Props {
   readonly plan: DeployPlanReport;
   readonly baselinePdRatio?: number;
+  /** When docked inside Act 02's tabbed bottom deck, expand body directly without duplicate accordion header. */
+  readonly docked?: boolean;
 }
 
 type ProbeTab = "prefix" | "speculative";
@@ -24,8 +26,9 @@ const PAD_B = 26;
 const PLOT_W = CHART_W - PAD_L - PAD_R;
 const PLOT_H = CHART_H - PAD_T - PAD_B;
 
-export function SensitivityProbeCard({ plan, baselinePdRatio = 1 }: Props) {
-  const [expanded, setExpanded] = useState(false);
+export function SensitivityProbeCard({ plan, baselinePdRatio = 1, docked = false }: Props) {
+  const [expanded, setExpanded] = useState(docked);
+  const isOpen = docked || expanded;
   const [tab, setTab] = useState<ProbeTab>("prefix");
 
   const defaultPrefix = useMemo(
@@ -122,33 +125,35 @@ export function SensitivityProbeCard({ plan, baselinePdRatio = 1 }: Props) {
 
   return (
     <section
-      className="wb2-probe"
+      className={`wb2-probe${docked ? " is-docked" : ""}`}
       data-testid="wb2-sensitivity-probe"
       aria-label="参数拐点探针（T4 物理包络）"
     >
-      <div className="wb2-probe-head">
-        <button
-          type="button"
-          className="wb2-probe-toggle"
-          aria-expanded={expanded}
-          data-testid="wb2-sensitivity-probe-toggle"
-          onClick={() => setExpanded((v) => !v)}
-        >
-          {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-          <SlidersHorizontal size={14} aria-hidden="true" />
-          <strong>参数拐点探针</strong>
-          <span className="wb2-probe-tier" data-testid="wb2-probe-tier-badge">
-            T4 物理包络 · 非实测微秒分位
-          </span>
-          <span className="wb2-probe-summary">
-            {tab === "prefix"
-              ? `块长 ${blockSize} tok · 命中 ${prefixRes.current.hitTokens}/${prefixRes.promptTokens} · 相对 TTFT ${prefixRes.current.relativeTtftSpeedup}×`
-              : `K=${draftK} α=${alpha.toFixed(2)} B=${batchSize} · R=${specRes.current.speedupRatio.toFixed(2)}×`}
-          </span>
-        </button>
-      </div>
+      {!docked && (
+        <div className="wb2-probe-head">
+          <button
+            type="button"
+            className="wb2-probe-toggle"
+            aria-expanded={expanded}
+            data-testid="wb2-sensitivity-probe-toggle"
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            <strong>参数拐点探针</strong>
+            <span className="wb2-probe-tier" data-testid="wb2-probe-tier-badge">
+              T4 物理包络 · 非实测微秒分位
+            </span>
+            <span className="wb2-probe-summary">
+              {tab === "prefix"
+                ? `块长 ${blockSize} tok · 命中 ${prefixRes.current.hitTokens}/${prefixRes.promptTokens} · 相对 TTFT ${prefixRes.current.relativeTtftSpeedup}×`
+                : `K=${draftK} α=${alpha.toFixed(2)} B=${batchSize} · R=${specRes.current.speedupRatio.toFixed(2)}×`}
+            </span>
+          </button>
+        </div>
+      )}
 
-      {expanded && (
+      {isOpen && (
         <div className="wb2-probe-body" data-testid="wb2-sensitivity-probe-body">
           <div className="wb2-probe-tabs" role="tablist" aria-label="T4 物理包络探针模式">
             <button

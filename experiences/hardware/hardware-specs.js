@@ -148,25 +148,25 @@ export function createHardwareSharedResources(embedded){
  };
 
  const deployMats={
-  reserve:new THREE.MeshStandardMaterial({color:'#c5c7cd',roughness:.55,metalness:.18}),
-  weight:new THREE.MeshStandardMaterial({color:embedded?'#d28b12':'#c78300',roughness:.44,metalness:.14}),
-  kv:new THREE.MeshStandardMaterial({color:embedded?'#456ee2':'#4c65b6',roughness:.46,metalness:.12}),
-  runtime:new THREE.MeshStandardMaterial({color:embedded?'#069b88':'#9a4b86',roughness:.48,metalness:.12}),
-  oom:new THREE.MeshStandardMaterial({color:'#b54237',roughness:.40,metalness:.10,emissive:'#3d100c'}),
-  pedestal:new THREE.MeshStandardMaterial({color:'#efe6cc',roughness:.52,metalness:.18,emissive:'#261906'}),
-  pedestalSelected:new THREE.MeshStandardMaterial({color:'#dce6f2',roughness:.38,metalness:.20,emissive:'#1d2b3a'}),
-  pedestalIdle:new THREE.MeshStandardMaterial({color:'#d8dbd2',roughness:.82,metalness:.06,transparent:true,opacity:.72}),
-  uCollar:new THREE.MeshStandardMaterial({color:'#17211f',roughness:.55,metalness:.20}),
-  outerFrame:new THREE.LineBasicMaterial({color:'#8a928f',transparent:true,opacity:.44}),
-  selectedFrame:new THREE.LineBasicMaterial({color:'#2c3137',transparent:true,opacity:1}),
-  uFrame:new THREE.LineDashedMaterial({color:'#66716d',dashSize:.045,gapSize:.035,transparent:true,opacity:.90}),
-  oomFrame:new THREE.LineBasicMaterial({color:'#b54237',transparent:true,opacity:.96}),
-  tpArc:new THREE.MeshStandardMaterial({color:'#3658d8',roughness:.34,metalness:.18,emissive:'#122059'}),
-  ppArc:new THREE.MeshStandardMaterial({color:'#c07a10',roughness:.38,metalness:.16,emissive:'#3d2604'}),
-  dpArc:new THREE.MeshStandardMaterial({color:'#0b877d',roughness:.36,metalness:.16,emissive:'#04332f'}),
-  epArc:new THREE.MeshStandardMaterial({color:'#8f3ab8',roughness:.36,metalness:.16,emissive:'#2b0f3b'}),
-  cpArc:new THREE.MeshStandardMaterial({color:'#0d7a8c',roughness:.36,metalness:.16,emissive:'#052d34'}),
-  tpPort:new THREE.MeshBasicMaterial({color:'#3658d8'})
+  reserve:new THREE.MeshStandardMaterial({color:'#c8c4bc',roughness:.62,metalness:.06}),
+  weight:new THREE.MeshStandardMaterial({color:'#D48814',roughness:.50,metalness:.08}),
+  kv:new THREE.MeshStandardMaterial({color:'#3658D8',roughness:.48,metalness:.08}),
+  runtime:new THREE.MeshStandardMaterial({color:'#596270',roughness:.56,metalness:.06}),
+  oom:new THREE.MeshStandardMaterial({color:'#C92A2A',roughness:.42,metalness:.08,emissive:'#3d100c'}),
+  pedestal:new THREE.MeshStandardMaterial({color:'#EAE7DF',roughness:.76,metalness:.06}),
+  pedestalSelected:new THREE.MeshStandardMaterial({color:'#D6DFEC',roughness:.52,metalness:.10,emissive:'#142033'}),
+  pedestalIdle:new THREE.MeshStandardMaterial({color:'#DBD8D0',roughness:.84,metalness:.04,transparent:true,opacity:.78}),
+  uCollar:new THREE.MeshStandardMaterial({color:'#111315',roughness:.60,metalness:.14}),
+  outerFrame:new THREE.LineBasicMaterial({color:'#7A828C',transparent:true,opacity:.36}),
+  selectedFrame:new THREE.LineBasicMaterial({color:'#111315',transparent:true,opacity:1}),
+  uFrame:new THREE.LineDashedMaterial({color:'#4E555E',dashSize:.035,gapSize:.028,transparent:true,opacity:.86}),
+  oomFrame:new THREE.LineBasicMaterial({color:'#C92A2A',transparent:true,opacity:.96}),
+  tpArc:new THREE.MeshStandardMaterial({color:'#3658D8',roughness:.40,metalness:.14,emissive:'#101d4d'}),
+  ppArc:new THREE.MeshStandardMaterial({color:'#C07A10',roughness:.42,metalness:.12,emissive:'#332004'}),
+  dpArc:new THREE.MeshStandardMaterial({color:'#0B877D',roughness:.40,metalness:.12,emissive:'#042c28'}),
+  epArc:new THREE.MeshStandardMaterial({color:'#8036A7',roughness:.42,metalness:.12,emissive:'#240d30'}),
+  cpArc:new THREE.MeshStandardMaterial({color:'#0D7A8C',roughness:.40,metalness:.12,emissive:'#05262c'}),
+  tpPort:new THREE.MeshBasicMaterial({color:'#3658D8'})
  };
 
  const surfaceTex=createSurfaceTextures();
@@ -185,16 +185,23 @@ export function createHardwareSharedResources(embedded){
   proceduralTextures:surfaceTex.textures,
   applyTheme(theme){
    const isBasalt=theme==='basalt';
+   deployMats.weight.color.set(isBasalt?'#F0A93B':'#D48814');
+   deployMats.runtime.color.set(isBasalt?'#8E99AB':'#596270');
+   deployMats.kv.color.set(isBasalt?'#6C9BFF':'#3658D8');
+   deployMats.reserve.color.set(isBasalt?'#353E4F':'#C8C4BC');
+   deployMats.oom.color.set(isBasalt?'#F05252':'#C92A2A');
+   deployMats.pedestal.color.set(isBasalt?'#252D3B':'#EAE7DF');
+   deployMats.pedestalIdle.color.set(isBasalt?'#222936':'#DBD8D0');
    deployMats.uCollar.color.set(isBasalt?'#E6E8EC':'#111315');
    deployMats.uFrame.color.set(isBasalt?'#939BA8':'#4E555E');
-   deployMats.outerFrame.color.set(isBasalt?'#666F7D':'#848C96');
-   deployMats.selectedFrame.color.set(isBasalt?'#E6E8EC':'#2C3137');
-   deployMats.pedestalSelected.color.set(isBasalt?'#283447':'#DCE6F2');
-   deployMats.tpArc.color.set(isBasalt?'#7293FF':'#3658D8');
-   deployMats.tpPort.color.set(isBasalt?'#7293FF':'#3658D8');
-   deployMats.ppArc.color.set(isBasalt?'#F0B24A':'#C07A10');
+   deployMats.outerFrame.color.set(isBasalt?'#666F7D':'#7A828C');
+   deployMats.selectedFrame.color.set(isBasalt?'#E6E8EC':'#111315');
+   deployMats.pedestalSelected.color.set(isBasalt?'#2D3B52':'#D6DFEC');
+   deployMats.tpArc.color.set(isBasalt?'#6C9BFF':'#3658D8');
+   deployMats.tpPort.color.set(isBasalt?'#6C9BFF':'#3658D8');
+   deployMats.ppArc.color.set(isBasalt?'#F0A93B':'#C07A10');
    deployMats.dpArc.color.set(isBasalt?'#38D6C4':'#0B877D');
-   deployMats.epArc.color.set(isBasalt?'#CC7AFF':'#8F3AB8');
+   deployMats.epArc.color.set(isBasalt?'#BA7CE8':'#8036A7');
    deployMats.cpArc.color.set(isBasalt?'#38C9DB':'#0D7A8C');
   },
   dispose(){
@@ -238,8 +245,8 @@ export function getDieFlowSpec(modelKey,mode,memoryLabel=''){
    ];
    return {tracks,legend:legendOf(tracks),stages:[
     `① 四个高速内存模块（${memoryLabel}）向计算区提供权重和历史 KV`,
-    '② 两颗 AI Die 从片上缓存分块取数，执行矩阵与向量运算',
-    '③ 示例将本步的结果与新增 KV 写回内存'
+    '② 两颗 AI Die 采用 CV 融合（1 Cube + 2 Vector，L0C→UB 片上直通）执行矩阵与向量运算',
+    '③ 示例将本步中间结果经片上通路汇聚，并将新增 KV 写回高速内存'
    ]};
   }
   if(mode==='l2'){
@@ -250,8 +257,8 @@ export function getDieFlowSpec(modelKey,mode,memoryLabel=''){
     seg(dies[0],dies[1],'kv',2,.022,2),seg(hbms[0],dies[0],'weight',2,.016,1)
    ];
    return {tracks,legend:legendOf(tracks),stages:[
-    '① 热点数据命中 128 MB L2，计算单元可直接复用',
-    '② 核内缓冲可让部分中间结果留在片上，减少访存',
+    '① 热点数据命中整片共享 128 MB L2，计算单元可直接复用',
+    '② 核内 L0C→UB 直通与缓冲可让部分中间结果留在片上，减少访存',
     '③ 未命中的数据块仍需从高速内存读取'
    ]};
   }
@@ -366,11 +373,11 @@ export function getDieFlowSpec(modelKey,mode,memoryLabel=''){
   const tracks=[
    seg(d0,isA3?[-.075,yS,d0[2]]:br,'comm',0,.018,2),seg(d1,isA3?[.075,yS,d1[2]]:br,'comm',0,.018,2),
    seg(isGb||isA3?d0:d1,connL,'comm',1,.036,2),seg(isGb?d0:d1,connR,'comm',1,.036,2),
-   ...(isGb?[seg(d1,[0,yE,.62],'kv',2,.032,2)]:[seg(connR,d1,'comm',2,.038,2)])
+   ...(isGb?[seg(d1,[0,yE,.62],'kv',2,.032,2)]:isA3?[seg(connL,d0,'comm',2,.038,2),seg(connR,d1,'comm',2,.038,2)]:[seg(connR,d1,'comm',2,.038,2)])
   ];
   return {tracks,legend:legendOf(tracks),stages:[
    isA3?'① 两个逻辑设备分别准备需要交换的分片':'① 两颗计算晶粒经封装内的片间互联交换数据',
-   isA3?'② 模组通过板间连接器接入前部总线板，每模组支持 7 路灵衢和 1 路 RoCE':isGb?'② 托盘背部接入 9 个 NVLink 交换托盘组成的 72 GPU 互联域':'② NVLink 5 通过 SXM 载板接入 2 颗 NVSwitch',
+   isA3?'② 模组通过板间连接器接入前部总线板，每模组支持 7 路灵衢（UB）和 1 路 RoCE':isGb?'② 托盘背部接入 9 个 NVLink 交换托盘组成的 72 GPU 互联域':'② NVLink 5 通过 SXM 载板接入 2 颗 NVSwitch',
    isGb?'③ 同组 GPU 还可经 NVLink-C2C 与 Grace CPU 交换数据':'③ 其他设备传回的结果供本地下一轮计算使用'
   ]};
  }

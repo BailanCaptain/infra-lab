@@ -215,7 +215,7 @@ export interface WorkbenchSweepClient {
     ledgerKey: string,
     lane: LaneKey,
     stepIndex: number,
-    options?: { readonly prefetchAdjacent?: boolean },
+    options?: { readonly prefetchAdjacent?: boolean; readonly prefetchForward?: number },
   ): Promise<{
     readonly primary: CompiledStepClock | null;
     readonly clocks: readonly CompiledClockSliceEntry[];
@@ -1235,7 +1235,7 @@ export function createWorkbenchSweepClient(options?: SweepClientOptions): Workbe
     ledgerKey: string,
     lane: LaneKey,
     stepIndex: number,
-    compileOpts?: { readonly prefetchAdjacent?: boolean },
+    compileOpts?: { readonly prefetchAdjacent?: boolean; readonly prefetchForward?: number },
   ): Promise<{
     readonly primary: CompiledStepClock | null;
     readonly clocks: readonly CompiledClockSliceEntry[];
@@ -1252,6 +1252,9 @@ export function createWorkbenchSweepClient(options?: SweepClientOptions): Workbe
       stepIndex,
       ...(compileOpts?.prefetchAdjacent !== undefined
         ? { prefetchAdjacent: compileOpts.prefetchAdjacent }
+        : {}),
+      ...(compileOpts?.prefetchForward !== undefined
+        ? { prefetchForward: compileOpts.prefetchForward }
         : {}),
     }));
     if (reply.type !== "compiled-clock" || !reply.ok) {

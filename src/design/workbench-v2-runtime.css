@@ -5,9 +5,9 @@
   --wb-curve: color-mix(in srgb, var(--color-ink) 66%, var(--wb-kv));
   --wb-plot-ink: var(--color-ink);
   --wb-hair: 1px solid var(--wb-rule);
-  --wb-pad: clamp(8px, 0.78vw, 16px);
-  --wb-heading: clamp(15px, 1.1vw, 20px);
-  font-size: clamp(12px, 0.895vw, 16px);
+  --wb-pad: clamp(8px, 0.72vw, 14px);
+  --wb-heading: var(--wb-text-section);
+  font-size: var(--wb-text-body);
   min-height: 700px;
 }
 .wb2-live .wb2-brand > button {
@@ -103,8 +103,8 @@
   background: var(--wb-pane);
 }
 .wb2 .wb2-live-tools {
-  font-size: clamp(12px, 0.88vw, 16px);
-  gap: 12px;
+  font-size: var(--wb-text-control);
+  gap: 10px;
 }
 .wb2-live-tools .wb2-plain {
   padding: 5px 0.85em;
@@ -146,7 +146,65 @@
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(260px, 55fr) minmax(210px, 45fr) auto;
+  grid-template-rows: auto minmax(260px, 54fr) minmax(220px, 46fr);
+}
+.wb2-bottom-deck {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  border-top: 1px solid var(--wb-rule);
+  background: var(--wb-pane);
+}
+.wb2-deck-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px var(--wb-gap) 0;
+  border-bottom: 1px solid var(--wb-rule);
+  background: var(--color-surface-sunken);
+  flex: none;
+}
+.wb2-deck-tabs [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--color-ink-muted);
+  font-size: 12.5px;
+  font-weight: 550;
+  margin-bottom: -1px;
+}
+.wb2-deck-tabs [role="tab"][aria-selected="true"] {
+  background: var(--wb-pane);
+  border-color: var(--wb-rule);
+  color: var(--color-ink);
+  font-weight: 700;
+}
+.wb2-deck-badge {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--color-surface-sunken);
+  color: var(--color-ink-muted);
+}
+.wb2-bottom-deck > .wb2-perf {
+  flex: 1;
+  min-height: 0;
+  border-top: 0;
+}
+.wb2-probe.is-docked {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  flex: 1;
+  overflow: auto;
 }
 .wb2-live-top {
   display: flex;
@@ -293,13 +351,13 @@
   flex: none;
 }
 .wb2-node header h3 {
-  font-size: 1.17em;
+  font-size: var(--wb-text-section);
   font-weight: 700;
   color: var(--color-ink);
 }
 .wb2-node .wb2-plain {
   padding: 2px 0.68em;
-  font-size: max(12px, 0.93em);
+  font-size: var(--wb-text-micro);
 }
 .wb2-pd-flow {
   min-height: 0;
@@ -311,7 +369,7 @@
   column-gap: 1.8%;
   row-gap: 7px;
   padding: 8px var(--wb-gap);
-  font-size: clamp(12px, 0.84vw, 14.5px);
+  font-size: var(--wb-text-control);
 }
 .wb2-pd-flow > h3.wb2-col-head {
   display: flex;
@@ -828,55 +886,52 @@
   font-size: 12px;
 }
 .wb2-rdma-jam {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 26px;
-  gap: 6px;
-  align-items: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   width: 100%;
+  position: relative;
 }
 .wb2-rdma-jam-info {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 2px;
   min-width: 0;
 }
 .wb2-rdma-jam-info b {
   font-family: var(--font-mono);
-  color: var(--wb-critical-ink);
+  color: var(--color-ink);
+  font-size: 12px;
 }
 .wb2-rdma-jam-info span {
   font-family: var(--font-mono);
-  color: var(--color-ink);
+  color: var(--color-ink-muted);
   font-size: 12px;
 }
 .wb2-rdma-jam-info small {
   color: var(--wb-critical-ink);
   font-size: 12px;
-  opacity: 0.9;
+  font-weight: 550;
 }
 .wb2-rdma-gate {
-  border: 1px solid var(--wb-critical);
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: 1px solid color-mix(in srgb, var(--wb-critical) 42%, transparent);
   border-radius: 4px;
-  background-color: var(--wb-critical-wash);
-  background-image: repeating-linear-gradient(
-    -45deg,
-    color-mix(in srgb, var(--wb-critical) 28%, transparent) 0px,
-    color-mix(in srgb, var(--wb-critical) 28%, transparent) 1.5px,
-    transparent 1.5px,
-    transparent 6px
-  );
-  display: flex;
+  background: var(--wb-critical-wash);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 0;
+  padding: 1px 6px;
 }
 .wb2-rdma-gate span {
-  writing-mode: vertical-rl;
+  writing-mode: horizontal-tb;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 650;
   color: var(--wb-critical-ink);
-  letter-spacing: 0.02em;
-  line-height: 1;
+  letter-spacing: 0;
+  line-height: 1.2;
 }
 .wb2-rdma-flow {
   display: flex;
@@ -1612,18 +1667,18 @@
 .wb2-knee-callout {
   position: absolute;
   left: 56px;
-  bottom: 26px;
-  max-width: min(186px, calc(48% - 24px));
+  bottom: 24px;
+  max-width: min(192px, calc(48% - 24px));
   pointer-events: none;
-  background: color-mix(in srgb, var(--wb-pane) 95%, transparent);
-  border: 1px solid color-mix(in srgb, var(--wb-critical) 46%, var(--wb-rule));
-  border-left: 3px solid var(--wb-critical);
-  border-radius: 6px;
-  padding: 4px 7px;
+  background: color-mix(in srgb, var(--wb-pane) 86%, transparent);
+  border: 0;
+  border-left: 2px solid var(--wb-critical);
+  border-radius: 0;
+  padding: 2px 7px;
   font-size: 12px;
   line-height: 1.28;
   color: var(--color-ink-muted);
-  box-shadow: var(--wb-shadow);
+  box-shadow: none;
   z-index: 2;
 }
 .wb2-knee-callout b {
@@ -1666,15 +1721,15 @@
     padding-left: 0.75em;
   }
   .wb2 .wb2-live-tools {
-    gap: 3px;
-    font-size: clamp(12px, 0.83vw, 14px);
+    gap: 4px;
+    font-size: var(--wb-text-micro);
   }
   .wb2-live .wb2-brand small {
     display: none;
   }
   .wb2-pd-flow {
     grid-template-columns: minmax(0, 17.5fr) minmax(0, 33.5fr) minmax(0, 17fr) minmax(0, 32fr);
-    font-size: clamp(12px, 0.82vw, 13.5px);
+    font-size: var(--wb-text-micro);
     gap: 5px 1.4%;
     padding: 6px var(--wb-gap);
   }
@@ -1921,7 +1976,7 @@
 }
 .wb2-probe-presets button:hover {
   border-color: var(--wb-kv);
-  color: var(--wb-kv-ink);
+  color: var(--color-kv-ink);
 }
 .wb2-probe-metrics {
   margin: 2px 0 0;

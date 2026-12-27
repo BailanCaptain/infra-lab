@@ -555,8 +555,8 @@
 
 .wb25-shell .wb25-unrecoverable-title {
   margin: 0;
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 700;
   color: var(--color-ink, #111315);
 }
@@ -795,9 +795,43 @@
 
 .wb25-shell .wb25-drawer-title {
   margin: 0;
-  font-size: 18px;
-  line-height: 24px;
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 700;
+}
+
+.wb25-shell .wb25-dual-pool-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line-strong, #c9c6be);
+  background: var(--color-surface-sunken, #efece6);
+}
+
+.wb25-shell .wb25-pool-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb25-shell .wb25-mini-action {
+  appearance: none;
+  padding: 3px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--color-line-strong, #c9c6be);
+  background: var(--color-surface-elevated, #ffffff);
+  color: var(--color-ink, #111315);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wb25-shell .wb25-mini-action.is-primary {
+  border-color: var(--color-ink, #111315);
+  background: var(--color-ink, #111315);
+  color: var(--color-surface-elevated, #ffffff);
 }
 
 .wb25-shell .wb25-drawer-subtitle {

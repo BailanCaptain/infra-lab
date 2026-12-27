@@ -7,7 +7,7 @@ import type { DeployPlanReport } from "../../sim/modelspec/deployCalculator";
 import { rankLocation } from "../../sim/modelspec/placement";
 import { importCustomCatalogModel, MAX_CUSTOM_CONFIG_BYTES } from "./catalogPlan";
 
-type ArchFilter = "all" | "moe" | "dense";
+type ArchFilter = "all" | "moe" | "dense" | "vlm";
 
 function useModalDialogFocusRestore(
   dialogRef: RefObject<HTMLDialogElement | null>,
@@ -68,6 +68,7 @@ export function CatalogModelPicker({
     return allModels.filter((item) => {
       if (arch === "moe" && !item.moe) return false;
       if (arch === "dense" && item.moe) return false;
+      if (arch === "vlm" && !item.spec.visionConfigOmitted) return false;
       if (!needle) return true;
       return (
         item.name.toLowerCase().includes(needle) ||
@@ -169,6 +170,7 @@ export function CatalogModelPicker({
                   ["all", "全部"],
                   ["moe", "MoE"],
                   ["dense", "Dense"],
+                  ["vlm", "多模态 VLM"],
                 ] as const
               ).map(([key, label]) => (
                 <button key={key} type="button" aria-pressed={arch === key} onClick={() => setArch(key)}>

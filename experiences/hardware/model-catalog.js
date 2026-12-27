@@ -77,9 +77,9 @@ export const MODELS = {
     moduleNav: "NPU 模组",
     accelSummary: "两个 NPU 抽屉，各 4 个模组",
     accelNodeLabel: "A3 模组 ×8 · 16 个逻辑设备",
-    interconnectShort: "模组间灵衢互联 · 双向 784 GB/s",
+    interconnectShort: "模组间灵衢（UB）互联 · 双向 784 GB/s",
     netShort: "前置 64 个 400GE 口",
-    netSub: "56 灵衢 + 8 RoCE",
+    netSub: "56 灵衢（UB）+ 8 RoCE",
     psuSub: "每个电源有两个输入口",
     coolingLabel: "抽屉内的 LAAC",
     dieShort: "双设备与显存分区 · 每模组 128 GB",
@@ -222,11 +222,11 @@ export const MODELS = {
           ["UB 峰值", "双向 2016 GB/s"],
         ],
         dieDesc:
-          "两颗计算晶粒居中，南北各一颗通信晶粒，左右共有四个高速内存模块，共享统一内存地址空间。晶粒内 AI Core 区分矩阵通路（L1→L0A/L0B→Cube→L0C→FixPipe）与向量通路（UB→Vector→UB）。",
+          "两颗计算晶粒居中，南北各一颗通信晶粒，左右共有四个高速内存模块，共享统一内存地址空间。晶粒内 AI Core 采用 CV 融合架构（1 Cube + 2 Vector），支持 L0C → UB 片上直通（以及 L1 ↔ UB 与 NDDMA），避免中间结果往返片外显存。",
         dieCallouts: [
           {
             title: "计算晶粒 ×2",
-            sub: "AI Core：Cube (L0A/B→L0C→FixPipe)、Vector (UB) 与 128 MB L2",
+            sub: "CV 融合 AI Core（1 Cube + 2 Vector · L0C→UB 直通）与整片共享 128 MB L2",
             pos: [0, 0.13, -0.102],
             side: [-1, -1],
           },

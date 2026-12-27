@@ -219,7 +219,7 @@
 
 .wt-field-label,
 .fr-control-label {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--color-ink-2);
   white-space: nowrap;
@@ -303,7 +303,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .fr-takeaway {

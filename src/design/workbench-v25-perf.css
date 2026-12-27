@@ -30,8 +30,8 @@
 
 [data-workbench="v25"] .wb25-perf-headline-text {
   margin: 0;
-  font-size: 20px;
-  line-height: 28px;
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 700;
   color: var(--color-ink, #111315);
   font-variant-numeric: tabular-nums;

@@ -10,7 +10,7 @@ import {
 } from "../wiki/scene-engine/gpuFuse";
 
 export type MonographTheme = "porcelain" | "basalt";
-export type MonographStageProfile = "hardware" | "hardware-embedded" | "workbench";
+export type MonographStageProfile = "hardware" | "hardware-embedded" | "hardware-deploy" | "workbench";
 
 export const MONOGRAPH_BG_HEX: Readonly<Record<MonographTheme, string>> = Object.freeze({
   porcelain: "#F7F6F2",
@@ -65,6 +65,8 @@ export interface MonographStage {
   readonly frameFuse: FrameFuse;
   getTheme(): MonographTheme;
   setTheme(theme: MonographTheme): void;
+  getProfile(): MonographStageProfile;
+  setProfile(profile: MonographStageProfile): void;
   getTier(): GpuTier;
   getPixelRatio(): number;
   isVisible(): boolean;
@@ -76,23 +78,86 @@ export interface MonographStage {
   dispose(options?: { readonly forceContextLoss?: boolean }): void;
 }
 
+type MonographEnvKind = "room" | "studio-softbox";
+
 interface CachedEnvironmentEntry {
   readonly target: THREE.WebGLRenderTarget;
   refCount: number;
 }
 
-const pmremCacheByRenderer = new WeakMap<THREE.WebGLRenderer, CachedEnvironmentEntry>();
+const pmremCacheByRenderer = new WeakMap<
+  THREE.WebGLRenderer,
+  Map<MonographEnvKind, CachedEnvironmentEntry>
+>();
+
+function createStudioSoftboxScene(): THREE.Scene {
+  const studio = new THREE.Scene();
+  const enclosureGeo = new THREE.BoxGeometry(22, 16, 22);
+  const enclosureMat = new THREE.MeshBasicMaterial({ color: 0xe6e4de, side: THREE.BackSide });
+  studio.add(new THREE.Mesh(enclosureGeo, enclosureMat));
+
+  // Dual overhead & lateral studio softboxes for crisp anodized basalt / ceramic rim highlights
+  const keyPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(11, 7),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }),
+  );
+  keyPanel.position.set(-4.5, 6.8, 5.5);
+  keyPanel.lookAt(0, 0, 0);
+  studio.add(keyPanel);
+
+  const rimPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(12, 4.5),
+    new THREE.MeshBasicMaterial({ color: 0xf0f5ff, side: THREE.DoubleSide }),
+  );
+  rimPanel.position.set(5.5, 4.8, -6.5);
+  rimPanel.lookAt(0, 0, 0);
+  studio.add(rimPanel);
+
+  const fillPanel = new THREE.Mesh(
+    new THREE.PlaneGeometry(9, 4),
+    new THREE.MeshBasicMaterial({ color: 0xf6f2ea, side: THREE.DoubleSide }),
+  );
+  fillPanel.position.set(6.5, 2.2, 4.5);
+  fillPanel.lookAt(0, 0, 0);
+  studio.add(fillPanel);
+
+  const floorBounce = new THREE.Mesh(
+    new THREE.PlaneGeometry(18, 18),
+    new THREE.MeshBasicMaterial({ color: 0xd8d3c9, side: THREE.DoubleSide }),
+  );
+  floorBounce.rotation.x = -Math.PI / 2;
+  floorBounce.position.y = -6.5;
+  studio.add(floorBounce);
+
+  return studio;
+}
+
+function disposeSimpleScene(scene: THREE.Scene): void {
+  scene.traverse((obj) => {
+    if (obj instanceof THREE.Mesh) {
+      obj.geometry?.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) m?.dispose?.();
+    }
+  });
+}
 
 /**
- * Bake and ref-count a single RoomEnvironment PMREM per WebGLRenderer.
+ * Bake and ref-count a single PMREM per (WebGLRenderer, envKind).
  * Pairs DFG LUT cleanup with RenderTarget disposal so Three.js never leaks
  * retained renderer references after context loss or unmount.
  */
 export function acquireMonographEnvironment(
   renderer: THREE.WebGLRenderer,
   sigma = 0.04,
+  kind: MonographEnvKind = "room",
 ): { readonly target: THREE.WebGLRenderTarget; release(): void } {
-  const cached = pmremCacheByRenderer.get(renderer);
+  let byKind = pmremCacheByRenderer.get(renderer);
+  if (!byKind) {
+    byKind = new Map();
+    pmremCacheByRenderer.set(renderer, byKind);
+  }
+  const cached = byKind.get(kind);
   if (cached) {
     cached.refCount += 1;
     let released = false;
@@ -103,14 +168,15 @@ export function acquireMonographEnvironment(
         released = true;
         cached.refCount -= 1;
         if (cached.refCount <= 0) {
-          pmremCacheByRenderer.delete(renderer);
+          byKind?.delete(kind);
+          if (byKind?.size === 0) pmremCacheByRenderer.delete(renderer);
           cached.target.dispose();
         }
       },
     };
   }
 
-  const room = new RoomEnvironment();
+  const room = kind === "studio-softbox" ? createStudioSoftboxScene() : new RoomEnvironment();
   let lookup: THREE.IUniform<THREE.Texture> | undefined;
   room.traverse((object) => {
     if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) {
@@ -126,12 +192,13 @@ export function acquireMonographEnvironment(
     const lut = lookup?.value;
     target.addEventListener("dispose", () => lut?.dispose());
   } finally {
-    room.dispose();
+    if (room instanceof RoomEnvironment) room.dispose();
+    else disposeSimpleScene(room);
     pmrem.dispose();
   }
 
   const entry: CachedEnvironmentEntry = { target, refCount: 1 };
-  pmremCacheByRenderer.set(renderer, entry);
+  byKind.set(kind, entry);
   let released = false;
   return {
     target,
@@ -140,7 +207,8 @@ export function acquireMonographEnvironment(
       released = true;
       entry.refCount -= 1;
       if (entry.refCount <= 0) {
-        pmremCacheByRenderer.delete(renderer);
+        byKind?.delete(kind);
+        if (byKind?.size === 0) pmremCacheByRenderer.delete(renderer);
         entry.target.dispose();
       }
     },
@@ -185,6 +253,24 @@ export function resolveMonographLighting(
       rimColor: night ? 0xd5e3ff : 0xf7faff,
       rimIntensity: night ? 1.05 : 0.78,
       rimPos: [2.5, 5.5, -6.5],
+    };
+  }
+  if (profile === "hardware-deploy") {
+    return {
+      exposure: night ? 0.92 : 1.0,
+      envIntensity: night ? 0.72 : 0.48,
+      hemiSky: night ? "#d8e3f5" : "#faf8f4",
+      hemiGround: night ? "#161b26" : "#c8c2b8",
+      hemiIntensity: night ? 0.72 : 1.15,
+      keyColor: night ? "#eef4ff" : "#fffaf0",
+      keyIntensity: night ? 2.05 : 2.15,
+      keyPos: [-8.5, 22, 14],
+      fillColor: night ? "#8ea4c9" : "#e6eef9",
+      fillIntensity: night ? 0.64 : 0.68,
+      fillPos: [12, 12, -8],
+      rimColor: night ? "#c8dcff" : "#f7f3eb",
+      rimIntensity: night ? 1.38 : 0.92,
+      rimPos: [2, 9, -16],
     };
   }
   const embedded = profile === "hardware-embedded";
@@ -253,7 +339,7 @@ export function computeMonographPixelRatio(
 }
 
 export function createMonographStage(options: MonographStageOptions = {}): MonographStage {
-  const profile: MonographStageProfile = options.profile ?? "hardware";
+  let profile: MonographStageProfile = options.profile ?? "hardware";
   const alpha = Boolean(options.alpha);
   let theme: MonographTheme = options.theme === "basalt" ? "basalt" : "porcelain";
 
@@ -338,6 +424,10 @@ export function createMonographStage(options: MonographStageOptions = {}): Monog
   currentDpr = computeMonographPixelRatio(frameFuse.getTier(), baseDprOpts);
   renderer.setPixelRatio(currentDpr);
 
+  function envKindForProfile(p: MonographStageProfile): MonographEnvKind {
+    return p === "hardware-deploy" ? "studio-softbox" : "room";
+  }
+
   function rebuildEnvironment(): THREE.WebGLRenderTarget | null {
     if (envHandle) {
       scene.environment = null;
@@ -348,7 +438,7 @@ export function createMonographStage(options: MonographStageOptions = {}): Monog
       scene.environment = null;
       return null;
     }
-    envHandle = acquireMonographEnvironment(renderer, options.pmremSigma ?? 0.04);
+    envHandle = acquireMonographEnvironment(renderer, options.pmremSigma ?? 0.04, envKindForProfile(profile));
     scene.environment = envHandle.target.texture;
     return envHandle.target;
   }
@@ -478,6 +568,21 @@ export function createMonographStage(options: MonographStageOptions = {}): Monog
       theme = nextTheme === "basalt" ? "basalt" : "porcelain";
       applyMonographRigTheme(scene, renderer, lights, profile, theme, alpha);
       invalidate(false);
+    },
+    getProfile: () => profile,
+    setProfile(nextProfile: MonographStageProfile) {
+      if (disposed || profile === nextProfile) return;
+      const prevKind = envKindForProfile(profile);
+      profile = nextProfile;
+      const cfg = resolveMonographLighting(profile, theme);
+      applyMonographRigTheme(scene, renderer, lights, profile, theme, alpha);
+      lights.key.position.set(...cfg.keyPos);
+      lights.fill.position.set(...cfg.fillPos);
+      lights.rim.position.set(...cfg.rimPos);
+      if (envKindForProfile(profile) !== prevKind) {
+        rebuildEnvironment();
+      }
+      invalidate(true);
     },
     getTier: () => frameFuse.getTier(),
     getPixelRatio: () => currentDpr,

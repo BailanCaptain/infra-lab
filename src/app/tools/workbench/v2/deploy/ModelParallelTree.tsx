@@ -9,8 +9,6 @@ import {
 } from "@/sim/pareto/a3/workbenchSnapshots";
 import { type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
 
-const EP_DOT_KEYS = Array.from({ length: 16 }, (_, n) => `dot-${n}`);
-
 export function parallelLabel(role: RoleDeployment) {
   return (
     (role.dpSize > 1 ? `DP${role.dpSize} · ` : "") +
@@ -161,7 +159,6 @@ export function ModelParallelTree({
   const renderEpMatrix = () => {
     const denseEp = ep.length > 16;
     const cols = Math.min(8, ep.length);
-    const maxDots = denseEp ? 8 : 16;
     return (
       <div
         className="wb2-ep-grid"
@@ -171,8 +168,7 @@ export function ModelParallelTree({
         {ep.map((d) => {
           const active = d.key === selected.key;
           const r = expertRangeObj(d.memory.ep);
-          const count = r ? r.endExpert - r.startExpert + 1 : 0;
-          const dotCount = Math.max(1, Math.min(maxDots, count));
+          const rangeCompact = r ? `${r.startExpert}–${r.endExpert}` : "";
           return (
             <button
               key={d.key}
@@ -184,11 +180,7 @@ export function ModelParallelTree({
               onClick={() => onPick(d)}
             >
               <span className="wb2-ep-label">EP{d.memory.ep}</span>
-              <span className="wb2-ep-dots" aria-hidden="true">
-                {EP_DOT_KEYS.slice(0, dotCount).map((dotKey) => (
-                  <i key={dotKey} className="wb2-ep-dot" />
-                ))}
-              </span>
+              {!denseEp && rangeCompact && <span className="wb2-ep-sub">{rangeCompact}</span>}
             </button>
           );
         })}

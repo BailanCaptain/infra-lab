@@ -1,6 +1,7 @@
 import {MODELS} from './model-catalog.js';
-import {describePdConnector,evaluateStageOomState} from './deploy-cluster.js';
+import {describePdConnector,evaluateStageOomState,resolveLimitingStageStats} from './deploy-cluster.js';
 import {DEPLOY_MODEL_SPECS,DEPLOY_OOM_LABELS} from './deploy-protocol.js';
+import {getMemoryKindForModel,resolveDeviceCapacityGiB} from './device-anchors.js';
 import {DIE_FLOW_CSS,DIE_FLOW_LABELS,WEIGHT_ANATOMY_BUCKETS} from './hardware-specs.js';
 
 export function evaluateDeployPlanHealth(plan){
@@ -170,7 +171,9 @@ export function createDeployHud(ctx){
    left.append(makeBadge('PD 双池全景','crumb-pd-overview'));
    const sum=document.createElement('span');
    sum.className='deploy-capsule-summary';
-   sum.textContent=`${ctx.deploySession.modelName} · ${pPool.instanceCount}P(${pShort} TP${pPool.tp}) ⇄ ${dPool.instanceCount}D(${dShort} TP${dPool.tp}) · ${connShort}`;
+   const pTopo=formatDeployTopoCompact(pPool);
+   const dTopo=formatDeployTopoCompact(dPool);
+   sum.textContent=`${ctx.deploySession.modelName} · ${pPool.instanceCount}P(${pShort} ${pTopo}) ⇄ ${dPool.instanceCount}D(${dShort} ${dTopo}) · ${connShort}`;
    mid.append(sum);
    if(ctx.deploySession.pdCrossBlocked)mid.append(makeStatus('跨池阻断',true));
    else if(pHealth.isOom||dHealth.isOom||pPool.q1Blocked||dPool.q1Blocked)mid.append(makeStatus('OOM/阻断',true));
@@ -320,21 +323,29 @@ export function createDeployHud(ctx){
    appendAlerts(pdAlerts);
 
    const grid=document.createElement('div');grid.className='deploy-panel-grid';
+   const pMem=getMemoryKindForModel(pPool.targetModel);
+   const dMem=getMemoryKindForModel(dPool.targetModel);
+   const pCap=resolveDeviceCapacityGiB(pPool);
+   const dCap=resolveDeviceCapacityGiB(dPool);
+   const pLim=resolveLimitingStageStats(pPool);
+   const dLim=resolveLimitingStageStats(dPool);
+   const pPpTag=pLim.hasMultiplePp?` · PP${pLim.limitingStageIdx} 瓶颈`:'';
+   const dPpTag=dLim.hasMultiplePp?` · PP${dLim.limitingStageIdx} 瓶颈`:'';
    grid.append(
-    makeStat(`P 池单 Rank (${pPool.totalDeviceGiB??pPool.cardGiB}G, u=${pPool.u.toFixed(2)})`,`权重 ${pPool.weightGiB.toFixed(1)}G · KV ${pPool.kvGiB.toFixed(1)}G · 运行 ${pPool.runtimeGiB.toFixed(1)}G`,true),
-    makeStat(`D 池单 Rank (${dPool.totalDeviceGiB??dPool.cardGiB}G, u=${dPool.u.toFixed(2)})`,`权重 ${dPool.weightGiB.toFixed(1)}G · KV ${dPool.kvGiB.toFixed(1)}G · 运行 ${dPool.runtimeGiB.toFixed(1)}G`,true),
+    makeStat(`P 池单 Rank ${pMem} (${pCap}G, u=${pPool.u.toFixed(2)}${pPpTag})`,`权重 ${pLim.wGiB.toFixed(1)}G · KV ${pLim.kvGiB.toFixed(1)}G · 运行 ${pLim.rtGiB.toFixed(1)}G`,true),
+    makeStat(`D 池单 Rank ${dMem} (${dCap}G, u=${dPool.u.toFixed(2)}${dPpTag})`,`权重 ${dLim.wGiB.toFixed(1)}G · KV ${dLim.kvGiB.toFixed(1)}G · 运行 ${dLim.rtGiB.toFixed(1)}G`,true),
     makeStat('KV 通道映射',conn.tpMap,true),
     makeStat('传输方向',conn.isPush?'P 逐层推送 → D 预分配':'D 主动 RDMA 拉取',!(Number.isFinite(ctx.deploySession.singleReqTransferMiB)&&ctx.deploySession.singleReqTransferMiB>0))
    );
    if(Number.isFinite(ctx.deploySession.singleReqTransferMiB)&&ctx.deploySession.singleReqTransferMiB>0){
-    grid.append(makeStat('单请求 KV 传输',`${ctx.deploySession.singleReqTransferMiB.toFixed(1)} MiB`));
+    grid.append(makeStat('单请求 KV 传输',`${ctx.deploySession.singleReqTransferMiB.toFixed(1)} MiB/req`));
    }
    box.append(grid);
    box.append(buildDeployLegendEl([
-    ['var(--ch-weight,#C07A10)','权重','box'],
+    ['var(--ch-weight,#D48814)','权重','box'],
+    ['var(--ch-runtime,#596270)','运行态/图/HCCL','box'],
     ['var(--ch-kv,#3658D8)','KV Cache','box'],
-    ['var(--ch-comm,#8F3AB8)','运行态/图/HCCL','box'],
-    [ctx.deploySession.pdCrossBlocked?'var(--ch-fault,#C92A2A)':'var(--ch-comm,#8F3AB8)',ctx.deploySession.pdCrossBlocked?'RDMA 阻断通道':'RDMA KV 走廊（点击左右池钻入）','arc']
+    [ctx.deploySession.pdCrossBlocked?'var(--ch-fault,#C92A2A)':'var(--ch-comm,#8036A7)',ctx.deploySession.pdCrossBlocked?'RDMA 阻断通道':'RDMA KV 走廊（点击左右池钻入）','arc']
    ]));
    return;
   }
@@ -368,12 +379,14 @@ export function createDeployHud(ctx){
   appendAlerts(health.alerts);
 
   const grid=document.createElement('div');grid.className='deploy-panel-grid';
+  const memKind=getMemoryKindForModel(plan.targetModel);
+  const resolvedCap=resolveDeviceCapacityGiB(plan);
   const dualTxt=plan.diesPerSlot>1?` · 单槽双${plan.dieWord}`:'';
   const mapText=plan.totalRanks>plan.ranksPerNode
    ?(ctx.level==='cluster'?`${plan.nodeCount} 台整机 · 共 ${plan.totalRanks} Ranks`:`Node #${safeNode} · R${nStart}–R${nEnd-1} / ${plan.totalRanks}R`)
    :`${plan.totalRanks}/${plan.ranksPerNode}R · 激活 ${plan.activePhysicalSlots}/${plan.physicalSlots} 槽${dualTxt}`;
   grid.append(
-   makeStat(plan.totalDeviceGiB!==undefined?'单 Rank 可见容量':'单 Rank 容量',`${plan.totalDeviceGiB??plan.cardGiB} GiB (u=${plan.u.toFixed(2)})`),
+   makeStat(plan.totalDeviceGiB!==undefined?`单 Rank 可见 ${memKind}`:`单 Rank ${memKind}`,`${resolvedCap} GiB (u=${plan.u.toFixed(2)})`),
    makeStat('常驻权重',`${plan.weightGiB.toFixed(2)} GiB`),
    makeStat('可用 KV Cache',`${plan.kvGiB.toFixed(2)} GiB`),
    makeStat('运行态/图/HCCL',`${plan.runtimeGiB.toFixed(2)} GiB${plan.postKvGiB===undefined?'':`（含录图和裕度 ${plan.postKvGiB.toFixed(2)} GiB）`}`),
@@ -409,7 +422,7 @@ export function createDeployHud(ctx){
    box.append(ranksWrap);
   }
 
-  const items=[['var(--ch-weight,#C07A10)','权重','box'],['var(--ch-comm,#8F3AB8)','运行态/录图/HCCL','box'],['var(--ch-kv,#3658D8)','KV Cache','box'],['','1−u 预留虚框','u']];
+  const items=[['var(--ch-weight,#D48814)','权重','box'],['var(--ch-runtime,#596270)','运行态/录图/HCCL','box'],['var(--ch-kv,#3658D8)','KV Cache','box'],['','1−u 预留虚框','u']];
   if(ctx.level==='cluster'){
    const cSpec=ctx.resolveCustomSpecOverride(DEPLOY_MODEL_SPECS[plan.modelKey]||DEPLOY_MODEL_SPECS['qwen3-8b']);
    const isMoeFlatDp=Boolean(cSpec.moe&&plan.dp>1&&!plan.ep);
