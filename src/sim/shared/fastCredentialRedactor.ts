@@ -44,7 +44,11 @@ const YAML_FLOW_UNQUOTED_MAP_RE = /(?:\{|,)[ \t]*[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:
 const HEREDOC_RE = /<<-?[ \t]*['"]?[A-Za-z0-9_-]+/;
 const MULTILINE_QUOTED_CONT_RE = /["'][^"'\r\n]*\\[\r\n]/;
 const MULTILINE_YAML_ENTRY_RE = /(?:^|[\r\n])[ \t]*(?:-[ \t]|(?:["'][^"'\r\n]+["']|[A-Za-z0-9_.-]+)[ \t]*:)/;
-const K8S_NAME_VALUE_PAIR_RE = /["']?name["']?[ \t]*[:=][\s\S]*["']?value["']?[ \t]*[:=]/i;
+const HAS_NAME_KEY_RE = /["']?name["']?[ \t]*[:=]/i;
+const HAS_VALUE_KEY_RE = /["']?value["']?[ \t]*[:=]/i;
+const COLLECTION_VALUE_RE = /[:=][ \t]*[[{]/;
+const CREDENTIAL_HINT_WORD_RE =
+  /key|secret|pass|pwd|token|auth|cred|cookie|bearer|jwt|oauth|session|\bak\b|\bsk\b/i;
 const NETRC_OR_XML_CRED_RE =
   /\b(?:machine|default)\b[\s\S]*\bpassword\b|<[A-Za-z][A-Za-z0-9_.:-]*[^>]*>[\s\S]*(?:password|secret|token|key|auth|cookie|cred)/i;
 
@@ -64,7 +68,8 @@ export function needsYamlAstRedaction(raw: string): boolean {
   if (YAML_FLOW_UNQUOTED_MAP_RE.test(cleaned)) return true;
   if (HEREDOC_RE.test(cleaned) || MULTILINE_QUOTED_CONT_RE.test(cleaned)) return true;
   if (cleaned.includes('\\"')) return true;
-  if (K8S_NAME_VALUE_PAIR_RE.test(cleaned)) return true;
+  if (HAS_NAME_KEY_RE.test(cleaned) && HAS_VALUE_KEY_RE.test(cleaned)) return true;
+  if (COLLECTION_VALUE_RE.test(cleaned) && CREDENTIAL_HINT_WORD_RE.test(cleaned)) return true;
   if (NETRC_OR_XML_CRED_RE.test(cleaned)) return true;
   if ((cleaned.includes("\n") || cleaned.includes("\r")) && MULTILINE_YAML_ENTRY_RE.test(cleaned)) {
     return true;
@@ -187,93 +192,135 @@ export function redactDiagnosticCredentialsFast(
     });
   }
 
-  // 3. CLI credential flags (--api-key, --hf-token, --password, curl -u/-b, docker/mysql/sshpass -p, obsutil -i/-k)
+  // 3. CLI credential flags (--api-key, --hf-token, --password, curl -u/-b, docker/mysql/sshpass -p, obsutil -i/-k).
+  // Match ONLY the flag token first so non-secret boolean switches (e.g. `--trust-remote-code`) NEVER swallow
+  // a subsequent credential flag (`--api-key SECRET`).
   const isCurl = CURL_RE.test(text);
   const isContainerLogin = CONTAINER_LOGIN_RE.test(text);
   const isSshpass = SSHPASS_RE.test(text);
   const isMysql = MYSQL_RE.test(text);
   const isObsutil = OBSUTIL_RE.test(text);
 
-  // Long flags & short flags with `=` or space / `\\\n`-continued operand(s)
-  const cliContSpSrc = `(?:[ \\t]+(?:\\\\\\n[ \\t]*)*|\\\\\\n[ \\t]*)`;
-  const cliFlagRe = new RegExp(
-    `(?<![A-Za-z0-9_-])(--[A-Za-z][A-Za-z0-9_-]*|-[sSfkLiIvNg46ORZnGaq]*(?:b[uU]|[uUb])|-p|-[ik])(?:([ \\t]*=[ \\t]*)(${QUOTED_OR_BARE_VAL_SRC})|(${cliContSpSrc})(${QUOTED_OR_BARE_VAL_SRC}(?:${cliContSpSrc}(?!-)${QUOTED_OR_BARE_VAL_SRC})*))?`,
-    "g",
-  );
-  text = text.replace(
-    cliFlagRe,
-    (
-      full,
-      flag: string,
-      eqSep: string | undefined,
-      eqVal: string | undefined,
-      spSep: string | undefined,
-      spVal: string | undefined,
-    ) => {
-      const isLongUser = /^--(?:proxy-)?user(?:name)?$/i.test(flag);
-      const isShortCurl = !flag.startsWith("--") && flag !== "-p" && flag !== "-i" && flag !== "-k";
-      const isShortPwd = flag === "-p";
-      const isShortObs = flag === "-i" || flag === "-k";
-      const isCmdShortSecret =
-        (isShortPwd && (isContainerLogin || isSshpass || isMysql)) || (isShortObs && isObsutil);
+  const cliAnchorRe =
+    /(?<![A-Za-z0-9_-])(--[A-Za-z][A-Za-z0-9_-]*(?![A-Za-z0-9_-])|-[sSfkLiIvNg46ORZnGaq]*(?:b[uU]|[uUb])|-p|-[ik])/g;
+  const cliEqValRe = new RegExp(`[ \\t]*=[ \\t]*(${QUOTED_OR_BARE_VAL_SRC})`, "y");
+  const cliContSepRe = /(?:[ \t]+(?:\\\n[ \t]*)*|\\\n[ \t]*)/y;
+  const cliTokenValRe = new RegExp(`(${QUOTED_OR_BARE_VAL_SRC})`, "y");
+  const cliEdits: Array<{ start: number; end: number; replacement: string }> = [];
 
-      if (!isLongUser && !isShortCurl && !isCmdShortSecret && !isCredentialKey(flag)) return full;
-      if (eqSep !== undefined && eqVal !== undefined) {
-        if (eqVal === '""' || eqVal === "''" || ALREADY_REDACTED_RE.test(eqVal)) return full;
-        if (!isCmdShortSecret && isWeakCredentialKey(flag) && isNonSecretLiteralText(flag, eqVal)) {
-          return full;
-        }
-        if (isLongUser && !isCurl && /^\d+(?::\d+)?$/.test(eqVal)) return full;
-        if (
+  let fm = cliAnchorRe.exec(text);
+  while (fm !== null) {
+    const flag = fm[1]!;
+    const flagStart = fm.index;
+    const flagEnd = flagStart + flag.length;
+    const isLongUser = /^--(?:proxy-)?user(?:name)?$/i.test(flag);
+    const isShortCurl = !flag.startsWith("--") && flag !== "-p" && flag !== "-i" && flag !== "-k";
+    const isShortPwd = flag === "-p";
+    const isShortObs = flag === "-i" || flag === "-k";
+    const isCmdShortSecret =
+      (isShortPwd && (isContainerLogin || isSshpass || isMysql)) || (isShortObs && isObsutil);
+
+    if (!isLongUser && !isShortCurl && !isCmdShortSecret && !isCredentialKey(flag)) {
+      fm = cliAnchorRe.exec(text);
+      continue;
+    }
+
+    // Quoted flag wrapper (`"--api-key" SECRET`)
+    const beforeCh = flagStart > 0 ? text[flagStart - 1] : "";
+    const wrappedQuote = (beforeCh === '"' || beforeCh === "'") && text[flagEnd] === beforeCh ? beforeCh : "";
+    const effectiveEnd = wrappedQuote ? flagEnd + 1 : flagEnd;
+    const renderedFlag = wrappedQuote ? `${flag}${wrappedQuote}` : flag;
+
+    // 3a. `--flag=val`
+    cliEqValRe.lastIndex = effectiveEnd;
+    const eqM = cliEqValRe.exec(text);
+    if (eqM) {
+      const eqVal = eqM[1]!;
+      const allowEq =
+        eqVal !== '""' &&
+        eqVal !== "''" &&
+        !ALREADY_REDACTED_RE.test(eqVal) &&
+        !(!isCmdShortSecret && isWeakCredentialKey(flag) && isNonSecretLiteralText(flag, eqVal)) &&
+        !(isLongUser && !isCurl && /^\d+(?::\d+)?$/.test(eqVal)) &&
+        !(
           isShortCurl &&
           !isCurl &&
           !(flag.endsWith("b") ? eqVal.includes("=") : eqVal.includes(":") && !/^\d+:\d+$/.test(eqVal))
-        ) {
-          return full;
-        }
-        return bump(`${flag}=${masks.flagMask}`);
-      }
-      if (spSep !== undefined && spVal !== undefined) {
-        if (isShortPwd && isMysql && !isContainerLogin && !isSshpass) return full;
-        if (spVal.startsWith("-")) return full;
-        const multi = MULTIVALUE_FLAG_RE.test(flag);
-        const tokens = multi ? spVal.trim().split(/[ \t]+/) : [spVal];
-        const firstTok = tokens[0]!;
-        if (firstTok === '""' || firstTok === "''" || ALREADY_REDACTED_RE.test(firstTok)) return full;
-        if (!isCmdShortSecret && isWeakCredentialKey(flag) && isNonSecretLiteralText(flag, firstTok)) {
-          return full;
-        }
-        if (
-          isLongUser &&
-          !isCurl &&
-          (!firstTok.includes(":") || /^\d+:\d+$/.test(firstTok.replace(/^["']|["']$/g, "")))
-        ) {
-          return full;
-        }
-        if (
-          isShortCurl &&
-          !isCurl &&
-          !(flag.endsWith("b")
-            ? firstTok.includes("=")
-            : firstTok.includes(":") && !/^\d+:\d+$/.test(firstTok))
-        ) {
-          return full;
-        }
-        if (!multi) {
-          return bump(`${flag}${spSep}${masks.flagMask}`);
-        }
-        let changed = false;
-        const masked = tokens.map((tok) => {
-          if (tok === '""' || tok === "''" || ALREADY_REDACTED_RE.test(tok)) return tok;
-          changed = true;
-          count += 1;
-          return masks.flagMask;
+        );
+      if (allowEq) {
+        cliEdits.push({
+          start: flagStart,
+          end: effectiveEnd + eqM[0].length,
+          replacement: `${renderedFlag}=${masks.flagMask}`,
         });
-        return changed ? `${flag}${spSep}${masked.join(" ")}` : full;
+        count += 1;
+        cliAnchorRe.lastIndex = effectiveEnd + eqM[0].length;
       }
-      return full;
-    },
-  );
+      fm = cliAnchorRe.exec(text);
+      continue;
+    }
+
+    // 3b. Space / `\\\n` separated operand(s)
+    if (isShortPwd && isMysql && !isContainerLogin && !isSshpass) {
+      fm = cliAnchorRe.exec(text);
+      continue;
+    }
+    const maxArgs = MULTIVALUE_FLAG_RE.test(flag) ? Number.POSITIVE_INFINITY : 1;
+    let cursor = effectiveEnd;
+    let outChunk = renderedFlag;
+    let anyMasked = false;
+    let argCount = 0;
+    while (cursor < text.length && argCount < maxArgs) {
+      cliContSepRe.lastIndex = cursor;
+      const sepM = cliContSepRe.exec(text);
+      if (!sepM) break;
+      const tokStart = cursor + sepM[0].length;
+      cliTokenValRe.lastIndex = tokStart;
+      const tokM = cliTokenValRe.exec(text);
+      if (!tokM) break;
+      const tok = tokM[1]!;
+      if (tok.startsWith("-")) break;
+      if (!isCmdShortSecret && isWeakCredentialKey(flag) && isNonSecretLiteralText(flag, tok)) break;
+      if (
+        isLongUser &&
+        !isCurl &&
+        (!tok.includes(":") || /^\d+:\d+$/.test(tok.replace(/^["']|["']$/g, "")))
+      ) {
+        break;
+      }
+      if (
+        isShortCurl &&
+        !isCurl &&
+        !(flag.endsWith("b") ? tok.includes("=") : tok.includes(":") && !/^\d+:\d+$/.test(tok))
+      ) {
+        break;
+      }
+      if (tok === '""' || tok === "''" || ALREADY_REDACTED_RE.test(tok)) {
+        outChunk += `${sepM[0]}${tok}`;
+      } else {
+        outChunk += `${sepM[0]}${masks.flagMask}`;
+        count += 1;
+        anyMasked = true;
+      }
+      cursor = tokStart + tok.length;
+      argCount += 1;
+    }
+    if (anyMasked) {
+      cliEdits.push({ start: flagStart, end: cursor, replacement: outChunk });
+      cliAnchorRe.lastIndex = Math.max(cliAnchorRe.lastIndex, cursor);
+    }
+    fm = cliAnchorRe.exec(text);
+  }
+  if (cliEdits.length > 0) {
+    let rebuilt = "";
+    let prev = 0;
+    for (const edit of cliEdits) {
+      rebuilt += text.slice(prev, edit.start) + edit.replacement;
+      prev = edit.end;
+    }
+    rebuilt += text.slice(prev);
+    text = rebuilt;
+  }
 
   // Attached short secret flags (`curl -uuser:pass`, `mysql -pSECRET`, `obsutil -iAK -kSK`)
   if (isCurl || isContainerLogin || isSshpass || isMysql || isObsutil) {
@@ -350,9 +397,9 @@ export function redactDiagnosticCredentialsFast(
     },
   );
 
-  // 7. Inline JSON `"key": "value"` & env/shell/config `KEY=val` / `key: val`
+  // 7. Inline JSON `"key": "value"` / `"key": [...]` & env/shell/config `KEY=val` / `key: val`
   text = text.replace(
-    /("([A-Za-z_][A-Za-z0-9_.-]{0,96})"|'([A-Za-z_][A-Za-z0-9_.-]{0,96})'|(?<![A-Za-z0-9_.-])([A-Za-z_][A-Za-z0-9_.-]{0,96}))([ \t]*[:=][ \t]*)("(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:''|[^'\r\n])*'|[^\s"'|&;<>(){}[\],]+)/g,
+    /("([A-Za-z_][A-Za-z0-9_.-]{0,96})"|'([A-Za-z_][A-Za-z0-9_.-]{0,96})'|(?<![A-Za-z0-9_.-])([A-Za-z_][A-Za-z0-9_.-]{0,96}))([ \t]*[:=][ \t]*)(\[[^\]\r\n]*\]|"(?:\\[^\r\n]|[^"\\\r\n])*"|'(?:''|[^'\r\n])*'|[^\s"'|&;<>(){}[\],]+)/g,
     (
       full,
       rawKeyTok: string,
@@ -364,8 +411,13 @@ export function redactDiagnosticCredentialsFast(
     ) => {
       const key = dqKey ?? sqKey ?? bareKey ?? "";
       if (!key || !isCredentialKey(key)) return full;
-      if (val === '""' || val === "''" || ALREADY_REDACTED_RE.test(val)) return full;
+      if (val === '""' || val === "''" || val === "[]" || ALREADY_REDACTED_RE.test(val)) return full;
       if (isWeakCredentialKey(key) && isNonSecretLiteralText(key, val)) return full;
+      if (val.startsWith("[") && val.endsWith("]")) {
+        const inner = val.slice(1, -1).trim();
+        if (!inner || ALREADY_REDACTED_RE.test(inner)) return full;
+        return bump(`${rawKeyTok}${sep}[${masks.keyMask}]`);
+      }
       if (val.startsWith('"') && val.endsWith('"')) {
         return bump(`${rawKeyTok}${sep}"${masks.keyMask}"`);
       }

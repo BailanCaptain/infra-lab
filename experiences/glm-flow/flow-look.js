@@ -635,6 +635,7 @@ export function makeFlowLook({ px = 2, pal = 'user', minPx = 0, viewH = 0, slabs
     const batchMeshes = [];
     for (const [geo, indices] of groups) {
       const instGeo = geo.clone();
+      instGeo.userData = { ...geo.userData };
       delete instGeo.userData.sharedStackTemplate;
       instGeo.setAttribute('aBlockIdx', new THREE.InstancedBufferAttribute(new Float32Array(indices), 1));
       const mat = new THREE.ShaderMaterial({

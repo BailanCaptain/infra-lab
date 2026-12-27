@@ -169,13 +169,21 @@ export function createSearchWorkerClient(config: {
             if (msg.pagesMeta && msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
             return;
           }
+          // Always harvest the once-per-session `pagesMeta` even if this query seq was cancelled while in flight.
+          if (
+            (msg.type === "tier0-hits" || msg.type === "final-hits") &&
+            (initializedRevision === null || msg.revision === initializedRevision) &&
+            msg.pagesMeta &&
+            msg.pagesMeta.length > 0
+          ) {
+            cachedPagesMeta = msg.pagesMeta;
+          }
           const entry = pending.get(msg.seq);
           if (!entry) return;
           if (msg.type === "tier0-hits") {
             if (msg.usedFallback || (msg.loadedRevision && msg.loadedRevision !== msg.revision)) {
               config.onFallbackUsed?.(msg.loadedRevision ?? config.buildRevision, msg.revision);
             }
-            if (msg.pagesMeta && msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
             entry.opts?.onTier0?.({
               hits: msg.hits,
               isComplete: msg.isComplete,
@@ -188,7 +196,6 @@ export function createSearchWorkerClient(config: {
             if (msg.usedFallback || (msg.loadedRevision && msg.loadedRevision !== msg.revision)) {
               config.onFallbackUsed?.(msg.loadedRevision ?? config.buildRevision, msg.revision);
             }
-            if (msg.pagesMeta && msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
             entry.resolve(msg.hits);
             return;
           }

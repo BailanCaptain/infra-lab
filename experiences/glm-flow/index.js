@@ -555,13 +555,18 @@ export async function mountGlmExperience(host, opts = {}) {
   };
 
   // Overlap official-config.json with the initial view's ESM module imports to collapse serial hops.
+  // Attach no-op `.catch(() => {})` observers immediately so early unmounts/config failures never trigger unhandled rejections.
+  const quietPreload = (p) => {
+    p.catch(() => {});
+    return p;
+  };
   const initialPlayModulesPromise =
     viewId === 'play'
-      ? Promise.all([import('./segments.js'), import('./arch-draw.js'), import('./stage-model.js')])
+      ? quietPreload(Promise.all([import('./segments.js'), import('./arch-draw.js'), import('./stage-model.js')]))
       : null;
-  const initialModelModPromise = viewId === 'model' ? import('./stage-model.js') : null;
-  const initialLayerModPromise = viewId === 'layer' ? import('./stage-layer.js') : null;
-  const initialArchModPromise = viewId === 'arch' ? import('./arch-view.js') : null;
+  const initialModelModPromise = viewId === 'model' ? quietPreload(import('./stage-model.js')) : null;
+  const initialLayerModPromise = viewId === 'layer' ? quietPreload(import('./stage-layer.js')) : null;
+  const initialArchModPromise = viewId === 'arch' ? quietPreload(import('./arch-view.js')) : null;
 
   const fullCfg = await loadFullConfig(opts.baseUrl, opts.preloaded?.glmConfig);
   if (disposed || !host.isConnected) {

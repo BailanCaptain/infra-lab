@@ -403,6 +403,7 @@ export function mountGlmModelStage({
   let lastUltrafar = null;
   let lastCompactIn = null;
   function lod() {
+    camera.updateMatrixWorld();
     const t = controls.target;
     _lodA.copy(t).project(camera);
     _lodC.copy(t);

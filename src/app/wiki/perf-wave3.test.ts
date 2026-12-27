@@ -7,6 +7,7 @@ import { getSharedStackTemplateCountForTest, makeFlowLook } from "../../../exper
 // @ts-expect-error pure ESM truth-view module
 import { makeView } from "../../../experiences/glm-flow/truth-view.js";
 import { prewarmModelRoute, resetRoutePreloadForTest } from "../routePreload";
+import { preserveWikiBackParams, resolveToolsBackTarget } from "../tools/workbenchHandoffStore";
 import {
   createQuickSearchController,
   preloadYamlAstRedactor,
@@ -15,6 +16,7 @@ import {
 
 afterEach(() => {
   resetRoutePreloadForTest();
+  resetYamlAstRedactorForTest();
   vi.restoreAllMocks();
 });
 
@@ -83,8 +85,9 @@ describe("Wave 3 Track B performance & safety regressions", () => {
     const look2 = makeFlowLook({ slabs: "gap" });
     const batch2 = look2.addBlockBatch(scene2, [headBlock]);
     expect(batch2.length).toBe(1);
-    // Cloned InstancedMesh geometry must NOT carry sharedStackTemplate so per-instance dispose reclaims it.
+    // Cloned InstancedMesh geometry must NOT carry sharedStackTemplate AND must NOT mutate the shared template's userData!
     expect(batch2[0].geometry.userData.sharedStackTemplate).toBeUndefined();
+    expect(mesh1.geometry.userData.sharedStackTemplate).toBe(true);
 
     // Disposing look1 while look2 is alive preserves shared STACKS templates
     look1.dispose();
@@ -220,5 +223,74 @@ describe("Wave 3 Track B performance & safety regressions", () => {
       fetchedUrls.some((u) => u.endsWith("experiences/glm-flow/master/demo/continuous/chain.json")),
     ).toBe(true);
     vi.unstubAllGlobals();
+  });
+
+  it("P1/P2 GPT-6.3-Max regressions: boolean CLI flags, structured JSON credentials, dirty fromAnchor, and AST load failure fail closed", async () => {
+    // 1. P1 #1: Cold QuickSearch with `--trust-remote-code --api-key DEMO_VALUE` never leaks DEMO_VALUE
+    resetYamlAstRedactorForTest(() => new Promise(() => {})); // keep AST loader pending
+    const ctlCli = createQuickSearchController({
+      search: async () => [],
+      getPages: () => [],
+      onNavigate: () => {},
+      onAskAssistant: () => {},
+      getBackendAvailable: () => "online",
+    });
+    ctlCli.openSearch("vllm serve Qwen/Qwen3-8B --trust-remote-code --api-key DEMO_VALUE");
+    await new Promise((r) => setTimeout(r, 10));
+    expect(JSON.stringify(ctlCli.getState().items)).not.toContain("DEMO_VALUE");
+    ctlCli.dispose();
+
+    // 2. P1 #2: Cold QuickSearch with `{"api_key":["DEMO_VALUE"]}` & `{"value":"DEMO_VALUE","name":"HF_TOKEN"}` holds behind AST
+    for (const payload of ['{"api_key":["DEMO_VALUE"]}', '{"value":"DEMO_VALUE","name":"HF_TOKEN"}']) {
+      resetYamlAstRedactorForTest();
+      const asked: string[] = [];
+      const ctl = createQuickSearchController({
+        search: async () => [],
+        getPages: () => [],
+        onNavigate: () => {},
+        onAskAssistant: (p) => asked.push(p),
+        getBackendAvailable: () => "online",
+      });
+      ctl.openSearch(payload);
+      expect(JSON.stringify(ctl.getState().items)).not.toContain("DEMO_VALUE");
+      await preloadYamlAstRedactor();
+      await new Promise((r) => setTimeout(r, 20));
+      const askIdx = ctl.getState().items.findIndex((it) => it.id === "action:ask-assistant");
+      expect(askIdx).toBeGreaterThanOrEqual(0);
+      ctl.pickItem(askIdx);
+      expect(asked.length).toBe(1);
+      expect(asked[0]).not.toContain("DEMO_VALUE");
+      ctl.dispose();
+    }
+
+    // 3. P2 #3: Dirty fromAnchor (`password: [DEMO_VALUE]`) is rejected by preserveWikiBackParams & resolveToolsBackTarget
+    const dirtyParams = new URLSearchParams("fromPage=kv-cache&fromAnchor=password%3A%20%5BDEMO_VALUE%5D");
+    const target = new URLSearchParams();
+    preserveWikiBackParams(target, dirtyParams);
+    expect(target.get("fromPage")).toBe("kv-cache");
+    expect(target.get("fromAnchor")).toBeNull();
+    expect(resolveToolsBackTarget(dirtyParams).hash).toBe("");
+
+    // 4. P2 #5: Failed AST redactor import keeps modal open with retryable error and NEVER submits raw YAML
+    resetYamlAstRedactorForTest(() => Promise.reject(new Error("network offline")));
+    const leakedAsk: string[] = [];
+    const ctlFail = createQuickSearchController({
+      search: async () => [],
+      getPages: () => [],
+      onNavigate: () => {},
+      onAskAssistant: (p) => leakedAsk.push(p),
+      getBackendAvailable: () => "online",
+    });
+    ctlFail.openSearch("---\npassword:\n  SECRET_FAIL_CLOSED");
+    const pendingAskIdx = ctlFail.getState().items.findIndex((it) => it.id === "action:ask-assistant");
+    if (pendingAskIdx >= 0) {
+      ctlFail.pickItem(pendingAskIdx);
+    }
+    await new Promise((r) => setTimeout(r, 20));
+    expect(leakedAsk).toEqual([]);
+    expect(ctlFail.getState().open).toBe(true);
+    expect(ctlFail.getState().status).toBe("error");
+    expect(ctlFail.getState().error).toContain("脱敏");
+    ctlFail.dispose();
   });
 });

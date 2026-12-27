@@ -215,6 +215,8 @@ type AstSanitizeFn = (raw: string) => { sanitized: string; redactionCount: numbe
 
 let loadedAstSanitize: AstSanitizeFn | null = null;
 let astRedactorLoaderPromise: Promise<AstSanitizeFn | null> | null = null;
+let astRedactorImporter: () => Promise<{ sanitizeDiagnosticText: AstSanitizeFn }> = () =>
+  import("../../sim/shared/yamlAstRedactor");
 const astRedactorListeners = new Set<() => void>();
 
 function subscribeAstRedactorLoaded(listener: () => void): () => void {
@@ -231,7 +233,7 @@ function subscribeAstRedactorLoaded(listener: () => void): () => void {
 export function preloadYamlAstRedactor(): Promise<AstSanitizeFn | null> {
   if (loadedAstSanitize) return Promise.resolve(loadedAstSanitize);
   if (!astRedactorLoaderPromise) {
-    astRedactorLoaderPromise = import("../../sim/shared/yamlAstRedactor")
+    astRedactorLoaderPromise = astRedactorImporter()
       .then((mod) => {
         loadedAstSanitize = mod.sanitizeDiagnosticText;
         for (const listener of astRedactorListeners) listener();
@@ -245,10 +247,13 @@ export function preloadYamlAstRedactor(): Promise<AstSanitizeFn | null> {
   return astRedactorLoaderPromise;
 }
 
-/** Reset lazy YAML AST redactor cache (unit test helper). */
-export function resetYamlAstRedactorForTest(): void {
+/** Reset lazy YAML AST redactor cache & optional importer override (unit test helper). */
+export function resetYamlAstRedactorForTest(
+  customImporter?: () => Promise<{ sanitizeDiagnosticText: AstSanitizeFn }>,
+): void {
   loadedAstSanitize = null;
   astRedactorLoaderPromise = null;
+  astRedactorImporter = customImporter ?? (() => import("../../sim/shared/yamlAstRedactor"));
 }
 
 function sanitizeQuickSearchTextSync(raw: string): {
@@ -1425,9 +1430,17 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
   ): void => {
     if (loadedAstSanitize || !needsYamlAstRedaction(trimmed)) return;
     void preloadYamlAstRedactor().then((fn) => {
-      if (!fn) return;
       if (seq !== requestSeq || !state.open || (state.scope ?? "all") !== targetScope) return;
       if (state.query.trim() !== trimmed) return;
+      if (!fn) {
+        emit({
+          status: "error",
+          items: [],
+          selectedIndex: 0,
+          error: "完整安全脱敏模块加载失败，请点击重试（已阻止展示或提交未脱敏内容）。",
+        });
+        return;
+      }
       const selectedId = state.items[state.selectedIndex]?.id;
       const nextItems = rebuildItems();
       const preservedIdx =
@@ -1818,7 +1831,6 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     }
     if (item.commandAction?.kind === "ask") {
       const { prompt, pendingRawQuery, targetPageId, targetRoute } = item.commandAction;
-      closeSearch({ restoreFocus: false });
       const meta =
         targetPageId !== undefined || targetRoute !== undefined
           ? {
@@ -1827,21 +1839,42 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
             }
           : undefined;
       if (pendingRawQuery !== undefined) {
+        const pickSeq = requestSeq;
         void preloadYamlAstRedactor().then((fn) => {
-          if (!fn) return;
+          if (pickSeq !== requestSeq || !state.open) return;
+          if (!fn) {
+            emit({
+              status: "error",
+              items: [],
+              selectedIndex: 0,
+              error: "完整安全脱敏模块加载失败，已取消提交；请检查网络后点击重试。",
+            });
+            return;
+          }
+          closeSearch({ restoreFocus: false });
           deps.onAskAssistant?.(fn(pendingRawQuery).sanitized, meta);
         });
         return;
       }
+      closeSearch({ restoreFocus: false });
       deps.onAskAssistant?.(prompt, meta);
       return;
     }
     if (item.commandAction?.kind === "doctor-handoff") {
       const action = item.commandAction;
-      closeSearch({ restoreFocus: false });
       if (action.pendingRawCommand !== undefined) {
+        const pickSeq = requestSeq;
         void preloadYamlAstRedactor().then((fn) => {
-          if (!fn) return;
+          if (pickSeq !== requestSeq || !state.open) return;
+          if (!fn) {
+            emit({
+              status: "error",
+              items: [],
+              selectedIndex: 0,
+              error: "完整安全脱敏模块加载失败，已拦截未脱敏命令跳转；请检查网络后点击重试。",
+            });
+            return;
+          }
           const sanitized = fn(action.pendingRawCommand!).sanitized;
           const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
             ? sanitized
@@ -1853,10 +1886,12 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
             version: action.version,
             sourceLabel: "快捷搜索 · Ctrl+K",
           });
+          closeSearch({ restoreFocus: false });
           deps.onNavigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${action.version}`);
         });
         return;
       }
+      closeSearch({ restoreFocus: false });
       const payload = workbenchHandoffStore.sendToDoctor({
         commandText: action.commandText,
         hardwareFamily: action.hardwareFamily,
@@ -1903,6 +1938,10 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       }
     },
     pickItem,
+    reportError: (message: string) => {
+      if (!state.open) return;
+      emit({ status: "error", items: [], selectedIndex: 0, error: message });
+    },
     retry: () => runQuery(state.query, undefined, { immediate: true }),
     onSnapshotChanged: () => {
       if (state.open && state.query.trim()) {
@@ -2672,13 +2711,17 @@ export function WikiQuickSearch({
               controller.pickItem(idx);
             }}
             onPickIntent={(card) => {
-              controller.closeSearch({ restoreFocus: false });
               if (card.commandAction?.kind === "doctor-handoff") {
-                afterNavRef.current?.();
                 const action = card.commandAction;
                 if (action.pendingRawCommand !== undefined) {
                   void preloadYamlAstRedactor().then((fn) => {
-                    if (!fn) return;
+                    if (!controller.getState().open) return;
+                    if (!fn) {
+                      controller.reportError(
+                        "完整安全脱敏模块加载失败，已拦截未脱敏命令跳转；请检查网络后点击重试。",
+                      );
+                      return;
+                    }
                     const sanitized = fn(action.pendingRawCommand!).sanitized;
                     const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
                       ? sanitized
@@ -2690,10 +2733,14 @@ export function WikiQuickSearch({
                       version: action.version,
                       sourceLabel: "快捷搜索 · Ctrl+K",
                     });
+                    controller.closeSearch({ restoreFocus: false });
+                    afterNavRef.current?.();
                     navigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${action.version}`);
                   });
                   return;
                 }
+                controller.closeSearch({ restoreFocus: false });
+                afterNavRef.current?.();
                 const payload = workbenchHandoffStore.sendToDoctor({
                   commandText: action.commandText,
                   hardwareFamily: action.hardwareFamily,
@@ -2705,6 +2752,7 @@ export function WikiQuickSearch({
                 );
                 return;
               }
+              controller.closeSearch({ restoreFocus: false });
               navigateQuickTarget(card.route);
             }}
             onQuickNavigate={(route) => {

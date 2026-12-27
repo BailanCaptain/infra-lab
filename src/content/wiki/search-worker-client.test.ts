@@ -522,6 +522,46 @@ describe("search-worker-client & search.worker", () => {
     expect(metasForLiveRev.length).toBe(1);
     expect(client.getCachedPagesMeta().map((p) => p.id)).toContain("fresh-live-page");
 
+    // 4. P3 #9 regression: cancelling query 1 while its once-per-session pagesMeta response is in flight
+    // must still populate cachedPagesMeta for query 2 (even without preloadTier0).
+    let holdShard!: () => void;
+    const shardGate = new Promise<void>((resolve) => {
+      holdShard = resolve;
+    });
+    const fetchRace = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(`/tier0-${revBuild}.json`)) {
+        return new Response(JSON.stringify(encodedBuild.tier0), { status: 200 });
+      }
+      const shardMatch = /\/shard-([0-3][0-9a-f])-([a-f0-9]{64})\.json$/.exec(url);
+      if (shardMatch) {
+        await shardGate;
+        return new Response(JSON.stringify(encodedBuild.shards[shardMatch[1]!]!), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch;
+    const raceEnv = createFakeWorkerEnv(fetchRace);
+    const raceClient = createSearchWorkerClient({
+      getRevision: () => revBuild,
+      buildRevision: revBuild,
+      createWorker: () => raceEnv.worker,
+      canUseWorker: () => true,
+      resolveSearchBaseUrl: () => "https://example.github.io/infra-lab/wiki-search/",
+      resolveApiPagesUrl: () => "https://example.github.io/api/wiki/pages",
+      fallbackRetrieve: async () => [],
+    });
+    const q1 = raceClient.retrieveProgressive("cumsum_group_list", { cancelPrevious: true });
+    // Let tier0-hits for q1 run before cancelling q1 with q2
+    await new Promise((r) => setTimeout(r, 15));
+    const q2 = raceClient.retrieveProgressive("ACLGraph", { cancelPrevious: true });
+    holdShard();
+    await Promise.all([q1, q2]);
+    expect(raceClient.getCachedPagesMeta()).toEqual([
+      { id: "kv-cache", type: "concept" },
+      { id: "acl-graph", type: "feature" },
+    ]);
+    raceClient.dispose();
+
     client.dispose();
   });
 });

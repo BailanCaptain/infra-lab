@@ -365,6 +365,7 @@ export function mountGlmLayerStage({
   let lastFar = null;
   let lastGateNear = null;
   function lod() {
+    camera.updateMatrixWorld();
     const t = controls.target;
     _lodA.copy(t).project(camera);
     _lodC.copy(t);

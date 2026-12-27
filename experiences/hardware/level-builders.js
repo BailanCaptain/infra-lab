@@ -375,6 +375,7 @@ export function createLevelBuilders(ctx){
   }
 
   // Step 3 (Pure JS 3D Projection & 2D Collision Solve)
+  cam.updateMatrixWorld();
   ctx.focused.updateMatrixWorld(true);
   const positions=ctx.activeCallouts.map((c)=>{
    _calloutVec.set(c.item.pos[0],c.item.pos[1],c.item.pos[2]).applyMatrix4(ctx.focused.matrixWorld).project(cam);

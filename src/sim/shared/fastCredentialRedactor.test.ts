@@ -55,7 +55,20 @@ describe("fastCredentialRedactor & needsYamlAstRedaction", () => {
     expect(sanitizeDiagnosticTextFast(pem).sanitized).toBe("[REDACTED_PRIVATE_KEY]");
   });
 
-  it("flags multi-document YAML, key-newline mappings, indented blocks, anchors, flow YAML, and K8s env pairs for full AST redaction", () => {
+  it("flags multi-document YAML, key-newline mappings, indented blocks, anchors, flow YAML, collections, and order-independent K8s env pairs for full AST redaction", () => {
+    // P1 #1 regression: boolean CLI flag (--trust-remote-code) must NEVER swallow subsequent --api-key
+    const boolFlagCmd = "vllm serve Qwen/Qwen3-8B --trust-remote-code --api-key DEMO_VALUE --enforce-eager";
+    expect(needsYamlAstRedaction(boolFlagCmd)).toBe(false);
+    const boolFlagRes = sanitizeDiagnosticTextFast(boolFlagCmd);
+    expect(boolFlagRes.sanitized).not.toContain("DEMO_VALUE");
+    expect(boolFlagRes.sanitized).toContain("--trust-remote-code --api-key [REDACTED] --enforce-eager");
+
+    // P1 #2 regressions: collection credential values & reversed value/name order MUST trigger AST redaction
+    // AND fast redactor also scrubs inline array credentials as defense-in-depth.
+    expect(needsYamlAstRedaction('{"api_key":["DEMO_VALUE"]}')).toBe(true);
+    expect(sanitizeDiagnosticTextFast('{"api_key":["DEMO_VALUE"]}').sanitized).not.toContain("DEMO_VALUE");
+    expect(needsYamlAstRedaction('{"value":"DEMO_VALUE","name":"HF_TOKEN"}')).toBe(true);
+
     const yamlSamples = [
       "---\nauth:\n  api_key: super-secret-123",
       "password:\n  hidden-yaml-secret",
@@ -64,13 +77,15 @@ describe("fastCredentialRedactor & needsYamlAstRedaction", () => {
       "env:\n  - name: HF_TOKEN\n    value: hf_secret123456",
       "{auth: {password: flow-secret}}",
       '{"name": "HF_TOKEN", "value": "k8s-json-secret"}',
+      '{"value": "k8s-reversed-secret", "name": "HF_TOKEN"}',
+      '{"api_key": ["array-secret-val"]}',
       'curl -d "{\\"password\\":\\"escaped-secret\\"}" https://api.local',
     ];
     for (const sample of yamlSamples) {
       expect(needsYamlAstRedaction(sample), sample).toBe(true);
       const full = sanitizeDiagnosticText(sample);
       expect(full.sanitized).not.toMatch(
-        /super-secret-123|hidden-yaml-secret|multiline-secret-block|anchor-secret|hf_secret123456|flow-secret|k8s-json-secret|escaped-secret/,
+        /super-secret-123|hidden-yaml-secret|multiline-secret-block|anchor-secret|hf_secret123456|flow-secret|k8s-json-secret|k8s-reversed-secret|array-secret-val|escaped-secret/,
       );
     }
   });
