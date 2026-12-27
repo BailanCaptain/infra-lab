@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   load_risk_quantile 的默认值 0.75、(0.5, 1) 开区间校验、z_score 换算以及「z 驱动候选生成、实际负载裁决优胜」的分工在四版本间保持完全一致；仅 v0.34.0 与 main 新增 mode="static" 静态模式（不实例化 STAIR）且 stair.py 行号下移 16 行。
 matrix:
@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "`StairConfig.load_risk_quantile: float = 0.75`（`L217`），有限且 `(0.5, 1)`，`z_score = NormalDist().inv_cdf(...)` [C1]"
       releases/v0.32.0rc: "同 `v0.30.0`（`L220`）"
       releases/v0.34.0: "同 `v0.30.0`（`L218`）"
-      main: "同 `v0.34.0`"
+      main: "同 `v0.34.0`（`L217`）[C8]"
   - aspect: 协方差风险计算与候选分工
     cells:
       releases/v0.30.0: "`weighted_moments`、`expert_risk`（`stair.py#L310-L396`）与 `plan_layer` 用 `z_score` 生成候选，用实际窗口 mean/p95 峰均比筛优 [C2]"
@@ -35,12 +35,12 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L310-L396"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L220-L247"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L310-L396"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L218-L245"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L326-L412"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L218-L245"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/eplb/policy/stair.py#L326-L412"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L218-L245"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L326-L412"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L217-L244"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L326-L412"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L55-L84"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

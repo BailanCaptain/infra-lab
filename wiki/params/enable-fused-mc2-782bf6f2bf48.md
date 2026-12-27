@@ -45,7 +45,7 @@ rawSources:
 `FUSED_MC2` 把这一整段压缩进单个片上通算融合核，减少核调度与显存往返，并按融合深度划出四个整数档位：
 
 - **`0`（默认）**：关闭通算融合，走常规 `MC2` / `AllToAll` / `AllGather` 选路。
-- **`1`（`dispatch_ffn_combine`）**：常规通算融合算子，主要面向 Atlas A3 上的 W8A8 模型（需 `w1_scale_bias` / `w2_scale_bias`），要求 `ep_world_size <= 32`。
+- **`1`（`dispatch_ffn_combine`）**：常规通算融合算子，主要面向 Atlas A3 上的 W8A8 模型（需量化权重预融合缩放偏置 `w1_scale_bias` / `w2_scale_bias`），要求 `ep_world_size <= 32`。
 - **`2`（`CANN MegaMoe`）**：借助 `cann_ops_transformer` 算子包提供的 `MegaMoe` 融合算子与独立对称缓冲（symmetric buffer）。在 `v0.30.0` 校验期内先探测包并记录 MegaMoe 标记，再把字段内部归一为 `1`。
 - **`3`（`v0.34.0+` 新增：`MegaMoe + 共享专家融合`）**：进一步把共享专家并入同一个 `MegaMoe` 算子，支持 **Atlas A5（MXFP）与 Atlas A3（INT8：`W8A8`/`W4A8` 路由 + `W8A8` 共享）** 的非 Latent-MoE 模型，仅 Atlas A2 / 310P 抛 `NotImplementedError`（详见 [megamoe_shared_expert_fusion](megamoe-shared-expert-fusion-5a99901d47e6.md)）。
 
@@ -53,20 +53,20 @@ rawSources:
 
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
-| 取值范围（`v0.30.0` / `v0.32.0rc`） | `0` / `1` / `2` | `0` 关闭；`1` 启用 `dispatch_ffn_combine`；`2` 尝试启用 `CANN MegaMoe`；传 `3` 直接报 `ValueError` |
-| 取值范围（`v0.34.0` / `main`） | `0` / `1` / `2` / `3` | `3` 额外派生内部标志 `megamoe_shared_expert_fusion=True`，支持 Atlas A5（MXFP）与 Atlas A3（INT8）非 Latent-MoE |
-| Atlas A2 选路 | 不走 `FUSED_MC2` | A2 策略只选标准 `MC2` 或 `ALLGATHER`，传非零不进入融合路径 |
-| Atlas A3 选路 | `FUSED_OR_CAPACITY` | `use_cann_megamoe` 为真，或 `enable_fused_mc2 == 1` 且 `ep_world_size <= 32` 时进 `FUSED_MC2`（未装 `cann_ops_transformer` 传 `2` 会保留 `1` 走 `dispatch_ffn_combine`） |
+| 取值范围（`v0.30.0` / `v0.32.0rc`） | `0` / `1` / `2` | `0` 关闭；`1` 启用 `dispatch_ffn_combine`；`2` 尝试启用 `CANN MegaMoe`；传 `3`（或范围外整数）会在 `derive_and_validate` 触发 `AssertionError` |
+| 取值范围（`v0.34.0` / `main`） | `0` / `1` / `2` / `3` | `3` 额外派生内部标志 `megamoe_shared_expert_fusion=True`，支持 Atlas A5（MXFP）与 Atlas A3（INT8）非 Latent-MoE；范围外整数在输入校验期抛 `ValueError` |
+| Atlas A2 选路 | 不走 `FUSED_MC2` | A2 策略只选标准 `MC2` 或 `ALLGATHER`，传 `1/2` 不进入融合路径；`v0.34.0+` 传 `3` 直接抛 `NotImplementedError` |
+| Atlas A3 选路 | `FUSED_OR_CAPACITY` | `use_cann_megamoe` 为真，或 `enable_fused_mc2 == 1` 且 `ep_world_size <= 32` 时进 `FUSED_MC2`（非 MiniMax M3 模型未装 `cann_ops_transformer` 传 `2` 会保留 `1` 走 `dispatch_ffn_combine`） |
 | Atlas A5 选路 | `CAPACITY_AND_WORLD_SIZE` | `enable_fused_mc2 == 1` 且支持 MegaMoe 时进入 `FUSED_MC2`；不兼容量化的投机草稿层自动绕过 |
-| 告警回退边界 | 已装 `cann_ops_transformer` 但模型不支持 MegaMoe，或命中限幅 SwiGLU | 打印告警并将 `enable_fused_mc2` 重置回 `0`；`v0.34.0`/`main` 中限幅 SwiGLU 降级先于多流互斥执行，保留 `multistream_overlap_shared_expert` |
+| 告警回退边界 | 已装 `cann_ops_transformer` 但模型不支持 MegaMoe，或命中限幅 SwiGLU | 打印告警并将 `enable_fused_mc2` 重置回 `0`；`v0.34.0`/`main` 中限幅 SwiGLU 先清 `enable_fused_mc2`（保留 `multistream_overlap_shared_expert`），但会先跑完档位 `3` 的硬件/模型校验再清派生标志 |
 | 自动覆写互斥 | `multistream_overlap_shared_expert` | `enable_fused_mc2=1`（含 `2/3` 归一且未退回 `0`）打印 warning 告警并把共享专家多流重叠改回 `False` |
-| 旁路与硬报错 | LoRA+EP 旁路 `ALLTOALL`；`hierarchy` / MiniMax M3=`1` 报错 | `mc2_comm_alg == "hierarchy"` 抛 `ValueError`；MiniMax M3 无 MegaMoe 用 `1` 抛 `AssertionError` |
+| 旁路与硬报错 | LoRA+EP 旁路 `ALLTOALL`；`hierarchy` / MiniMax M3 无 MegaMoe 报错 | `mc2_comm_alg == "hierarchy"`（分层集合通信算法）抛 `ValueError`；MiniMax M3 传 `1` 或未装 `cann_ops_transformer` 时传 `2` 均抛 `AssertionError` |
 
 ## 开了的代价与常见坑
 
-1. **与共享专家多流重叠存在告警覆盖互斥（限幅 SwiGLU 降级优先）**：同时配置 `multistream_overlap_shared_expert: true` 和 `enable_fused_mc2: 1`（或 `2` / `3`）且未退回 `0` 时，校验器会打印 warning 告警并把 `multistream_overlap_shared_expert` 无条件写回 `False`，不会叠加「双重加速」。但在 `v0.34.0`/`main`（`ascend_config.py#L921-L944`）中，若模型命中逐层 SwiGLU 限幅回退，会**先于**该互斥校验将 `enable_fused_mc2` 降为 `0`，从而保留 `multistream_overlap_shared_expert`。
-2. **传 `2` 时的两类不同回退**：校验期先把 `2` 归一成 `1` 并探测 `cann_ops_transformer` 包。若已装包但当前模型结构不支持 MegaMoe，会把 `enable_fused_mc2` 清零为 `0`；若环境压根没装 `cann_ops_transformer`，清零分支不触发、`enable_fused_mc2` 仍保留为 `1`，结果 A3（`ep <= 32`）会继续走 `dispatch_ffn_combine`，而 A5 退回常规选路。
-3. **LoRA 旁路与启动硬报错边界**：MoE + LoRA + EP 在正常推理前向与 `_dummy_run` 中会被 `select_moe_comm_method()` 提前旁路到 `MoECommType.ALLTOALL`（不报错也不改字段值）；`lora/fused_moe.py` 的 `AssertionError` 只是绕过前向上下文直调融合路径时的防御断言。真正会在启动期直接失败的是：`mc2_comm_alg: "hierarchy"`、MiniMax M3 无 MegaMoe 传 `1`，以及 `v0.34.0+` 在 Atlas A2 / 310P 或 Latent-MoE 上设 `3`。
+1. **与共享专家多流重叠存在告警覆盖互斥（限幅 SwiGLU 降级顺序细节）**：同时配置 `multistream_overlap_shared_expert: true` 和 `enable_fused_mc2: 1`（或 `2` / `3`）且未退回 `0` 时，校验器会打印 warning 告警并把 `multistream_overlap_shared_expert` 无条件写回 `False`，不会叠加「双重加速」。在 `v0.34.0`/`main` 中，若模型命中逐层 SwiGLU 限幅回退，会**先于**该互斥校验将 `enable_fused_mc2` 降为 `0`（从而保留 `multistream_overlap_shared_expert`），但会故意把 `_megamoe_supported` 与 `megamoe_shared_expert_fusion` 留到 `_validate_megamoe_shared_expert_fusion` 执行完之后才清零——因此即便命中限幅 SwiGLU，在不支持档位 `3` 的 Atlas A2 / 310P 或 Latent-MoE 上设 `3` 仍会抛 `NotImplementedError` 终止启动。
+2. **传 `2` 时的两类不同回退**：校验期先把 `2` 归一成 `1` 并探测 `cann_ops_transformer` 包。若已装包但当前模型结构不支持 MegaMoe，会把 `enable_fused_mc2` 清零为 `0`；若环境压根没装 `cann_ops_transformer`，`enable_fused_mc2` 在输入校验期先保留为 `1`，随后进入 `derive_and_validate`：无逐层 SwiGLU 限幅的普通模型在 A3（`ep <= 32`）会继续走 `dispatch_ffn_combine`、A5 退回常规选路；命中逐层 SwiGLU 限幅的普通模型会在 `fallback_for_swiglu_limits` 降回 `0`（并保留 `multistream_overlap_shared_expert`）；而 **MiniMax M3（无论传 `2` 还是 `v0.34.0+` 传 `3`，只要未装该包）会在 SwiGLU 限幅回退之前直接撞上 `AssertionError` 报错退出**（因为 `dispatch_ffn_combine` 不支持 MiniMax M3 SwiGLU-OAI）。
+3. **LoRA 旁路与启动硬报错边界**：MoE + LoRA + EP 在正常推理前向与 `_dummy_run` 中会被 `select_moe_comm_method()` 提前旁路到 `MoECommType.ALLTOALL`（不报错也不改字段值）；`lora/fused_moe.py` 的 `AssertionError` 只是绕过前向上下文直调融合路径时的防御断言。真正会在启动期直接失败的是：`mc2_comm_alg: "hierarchy"`（`ValueError`）、MiniMax M3 无 MegaMoe 时传 `1` 或缺包传 `2`/`3`（`AssertionError`）、`v0.30.0` / `v0.32.0rc` 传 `3`（`AssertionError`），以及 `v0.34.0+` 在 Atlas A2 / 310P 或 Latent-MoE 上设 `3`（`NotImplementedError`）。
 
 ## 何时改用其他组合
 
@@ -77,7 +77,7 @@ rawSources:
 
 ## 对照源码
 
-- **字段声明、`2->1` 归一化、多流互斥与 `hierarchy` 拦截**：`c09d3e20:ascend_config.py#L605, #L661-L672, #L840-L860, #L1005-L1010` [C1][C2]。
+- **字段声明、`2->1` 归一化、多流互斥与 `hierarchy` 拦截**：`c09d3e20:ascend_config.py#L605, #L661-L672, #L840-L860, #L1005-L1010` [C1][C2][C3][C4]。
 - **硬件选路策略与 LoRA 旁路**：`c09d3e20:ascend_forward_context.py#L297-L413` [C5] 与 `device/hardware_profile.py#L281-L343` [C6]。
 - **融合算子执行体与 LoRA 防御断言**：`c09d3e20:ops/fused_moe/moe_comm_method.py#L580-L611` [C7] 与 `lora/fused_moe.py#L176-L180` [C8]；各硬件代际（A2/A3/A5）实际落入路径由上述配置校验与前向选路联立推导 [D]。
 - **待核**：本工作区无 Atlas A3 / A5 实机，未实测 `dispatch_ffn_combine` 与 `MegaMoe` 各档位吞吐对比 [!]。
@@ -97,7 +97,7 @@ rawSources:
 
 字段注释：
 
----- A-family (envs fallback): default = envs module value, before-validator injects ----
+源码未提供字段注释。
 
 约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
 
@@ -134,5 +134,5 @@ if self.enable_fused_mc2:
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

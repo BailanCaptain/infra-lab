@@ -106,7 +106,7 @@ file: param-combine-quant-mode
 排查本键是否生效时，把两条边界分开看：
 
 - **只覆盖 combine，不改 dispatch**：在 `TokenDispatcherWithMC2` 里，dispatch 方向的 `quant_mode` 由独立分支根据 `dispatch_with_quant`、芯片型号与 MXFP 条件决定，从不读取 `combine_quant_mode`。单独开放 combine 覆盖，是为了在不改权重量化的前提下构造「发与收不同位宽」的不对称组合做性能/精度对照。
-- **融合 MC2 路径直接绕过本键**：只有非融合 `MC2CommImpl` 才会进入 `token_combine`。一旦选中 `FusedMC2CommImpl`（如 `enable_fused_mc2=1/2/3`），代码直接调用 `dispatch_ffn_combine` 或 CANN MegaMoe，完全绕过 `token_combine`（因此不少官方食谱配 `"combine_quant_mode": 4` 时都会显式写 `"enable_fused_mc2": 0`；官方参数表把它笼统标成 Fused MC2 配置与实际源码消费范围不符）。
+- **融合 MC2 路径直接绕过本键**：只有非融合 `MC2CommImpl` 才会进入 `token_combine`。一旦实际选中 `FusedMC2CommImpl`（如在支持硬件与模型上配置 `enable_fused_mc2=1/2`，或 `v0.34.0+` 新增的 `3`，且未因不支持或 SwiGLU 限幅退回 `0`），代码直接调用 `dispatch_ffn_combine` 或 CANN MegaMoe，完全绕过 `token_combine`（因此不少官方食谱配 `"combine_quant_mode": 4` 时都会显式写 `"enable_fused_mc2": 0`；官方参数表把它笼统标成 Fused MC2 配置与实际源码消费范围不符）。
 
 ## 白名单校验与硬件支持范围
 
@@ -117,13 +117,13 @@ file: param-combine-quant-mode
 | `combine_quant_mode` 值 | 算子定义含义 | 硬件与附加条件 |
 | --- | --- | --- |
 | `0`（默认） | 不人工覆盖：优先用模型显式 `comm_quant_mode`；其为 `None` 时 `W8A8MXFP` 选 `4`、其余选 `0` | Atlas A2 / A3 / 950DT 均支持 |
-| `2` | `int8` 通信量化 | A2 需 `comm_alg="hierarchy"`，或设 `HCCL_INTRA_PCIE_ENABLE=1`、`HCCL_INTRA_ROCE_ENABLE=0` 且驱动 $\ge$ `25.0.RC1.1`；A3 要求算子实参 `tp_world_size != 2`；950DT 支持 |
+| `2` | `int8` 通信量化 | A2 需 `comm_alg="hierarchy"`（分层集合通信算法），或设 `HCCL_INTRA_PCIE_ENABLE=1`、`HCCL_INTRA_ROCE_ENABLE=0` 且驱动 $\ge$ `25.0.RC1.1`；A3 要求 CANN 算子传入的 TP 通信域大小实参 `tp_world_size != 2`（算子另有独立 `ep_world_size`，与 vLLM `--tensor-parallel-size` 区分）；950DT 支持 |
 | `3` | MXFP `E5M2` 通信量化 | 仅 950DT 在文档中列出 |
 | `4` | MXFP `E4M3FN` 通信量化 | 仅 950DT 在文档中列出 |
 
 ## 专家结果回传的模式与载荷怎样核对
 
-核对一套具体 MoE 部署的回传模式时，先确认是否走在非融合 MC2 路径上（路径见 [EP combine 一节](../concepts/expert-parallel.md#4-combine拼回-token加共享输出)），再按上文四级优先级代入。以隐藏维度 `4096`、采用 W8A8 权重量化的标准 MoE 层为例（**示意**）：未显式传 `comm_quant_mode` 时，dispatch 侧走 `int8`，combine 侧默认落到模式 `0`（未额外压缩）。
+核对一套具体 MoE 部署的回传模式时，先确认是否走在非融合 MC2 路径上（路径见 [EP 通信选路一节](../concepts/expert-parallel.md#昇腾-moe-通信选路mc2allgather-与四族硬件策略)），再按上文四级优先级代入。以隐藏维度 `4096`、采用 W8A8 权重量化的标准 MoE 层为例（**示意**）：未显式传 `comm_quant_mode` 时，dispatch 侧走 `int8`，combine 侧默认落到模式 `0`（未额外压缩）。
 
 对比单个 `(token, 专家)` 副本的逻辑张量载荷：未压缩 `BF16` 为 $4096 \times 2\text{ B} = 8{,}192\text{ B}$；若开启模式 `2`（按 `int8` 向量加 1 个每行 `FP32` 缩放系数估算），单个副本逻辑载荷降至 $4096 \times 1\text{ B} + 4\text{ B} = 4{,}100\text{ B}$（仅计元素与缩放系数，不含路由索引、对齐填充与通信元数据）。在 Atlas A2 上只能按上表条件评估模式 `2`，不能因 Pydantic 放行 `4` 就误以为 A2 支持 MXFP 回传。
 
@@ -142,8 +142,8 @@ file: param-combine-quant-mode
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |
 
 ## 参数定义（自动生成）
 

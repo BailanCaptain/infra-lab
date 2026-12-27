@@ -56,7 +56,7 @@ rawSources:
 ## 开了的代价与常见坑
 
 1. **`v0.30.0` 模式未显式锁定 `dst_type`**：在 `v0.30.0` 主基线中，`AddRMSNormDynamicQuantPattern` 主要靠 `_model_uses_w4a4_quant()` 把 `W4A4` 模型拦在注册门外；自 `v0.32.0rc` 起才在模式签名中显式钉死 `dst_type=torch.int8`，避免 Inductor 忽略未声明参数把非 INT8 量化误融。
-2. **无偏置 RMSNorm 与特定模型兼容边界**：部分采用无偏置归一化（`beta=None`）的新架构（如 Qwen3-Next / Qwen3.5）在 `v0.30.0` 不会命中融合，直到 `v0.32.0rc` 新增 `AddRMSNormDynamicQuantPatternNoBias` 才吃上融合；若遇到个别新模型（如 `MiniMax-M3` 某些配置）的精度或算子回归，可显式关闭本项排查。
+2. **无偏置 RMSNorm 与特定模型兼容边界**：部分采用无偏置归一化（`beta=None`，`beta` 为算子可选仿射偏移，纯 RMSNorm 模型无此项）的新架构（如 Qwen3-Next / Qwen3.5）在 `v0.30.0` 不会命中融合，直到 `v0.32.0rc` 新增 `AddRMSNormDynamicQuantPatternNoBias` 才吃上融合；若遇到个别新模型在融合路径上的精度或算子回归，可显式关闭本项排查。
 3. **关闭图编译或非标准 `eps` 时静默不触发**：在 `--enforce-eager`（图模式 `NONE`）或模型使用 `1e-5`/`1e-6` 之外的 `eps` 时，会自然退回未融合的两颗算子，不会报错。
 
 ## 何时改用其他组合
@@ -70,7 +70,7 @@ rawSources:
 
 - **字段声明、Pass 挂载与硬件能力判断**：`c09d3e20:ascend_config.py#L125` [C1]、`graph_fusion_pass_manager.py#L51-L64` [C2] 与 `hardware_profile.py#L256-L331` [C6]。
 - **融合模式与 `W4A4` / `eps` 边界**：`c09d3e20:norm_quant_fusion_pass.py#L30-L88, #L170-L336, #L339-L405` [C3][C4][C5]。
-- **910B3 微基准实测**：`raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md`（§01 `01_aicore_ops_bf16_and_w8a8`）[M7] 测得独立 `npu_dynamic_quant` 耗时 `31.79 µs`，将 W8A8 矩阵乘加速比由 `1.312×` 拉低至 `1.128×` / `1.095×`。
+- **910B3 微基准实测**：`raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md`（§01 `01_aicore_ops_bf16_and_w8a8`）测得独立 `npu_dynamic_quant` 耗时 `31.79 µs` [M7]，按同组原始耗时换算将 W8A8 矩阵乘加速比由 `1.312×` 拉低至 `1.128×` / `1.095×` [D]。
 - **待核**：本工作区暂未采集开关 `fuse_norm_quant` 对 `Qwen3-8B` / `Qwen3-30B-A3B` W8A8 整网 TPOT 的隔离对比实测 [D][!]。
 
 ## 参数定义（自动生成）
@@ -100,5 +100,5 @@ rawSources:
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

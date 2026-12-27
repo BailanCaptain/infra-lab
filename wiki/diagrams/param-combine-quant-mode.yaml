@@ -13,7 +13,7 @@ pins:
       - comm_quant_mode
       - quant_mode
       - W8A8MXFP
-  - source: 'vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/token_dispatcher.py#L290-L315'
+  - source: 'vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/token_dispatcher.py#L290-L315'
     symbols:
       - combine_quant_mode
       - comm_quant_mode

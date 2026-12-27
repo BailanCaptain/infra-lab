@@ -19,7 +19,7 @@ matrix:
     cells:
       releases/v0.30.0: "`compiler_interface.py` 写 `super_kernel_optimize=True`，`acl_graph.py` 框入 `super_kernel_scope` [C2]；仅 `FULL` / `FULL_DECODE_ONLY` 保留，分段图静默清零"
       releases/v0.32.0rc: "同 `v0.30.0`，分段图仍静默清零"
-      releases/v0.34.0: "延续编译期与捕获期双点注入，且**普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 改为保留本开关**（仅 `NONE` 或非 `NPUGRAPH_EX` 硬件关闭，`platform.py#L1707-L1752`）[C6]"
+      releases/v0.34.0: "延续编译期（`enable_npugraph_ex=True` 时）与捕获期双点注入，且**普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 改为保留本开关**（仅 `NONE` 或非 `NPUGRAPH_EX` 硬件关闭；可断图或 `ex=False` 时跳过编译期钩子、改由预热期编静态核并在捕获期执行合并，`platform.py#L1707-L1752`）[C6]"
       main: "同 `v0.34.0`（`platform.py#L1778-L1823`）[C9]"
   - aspect: 缓存哈希因子接口
     cells:

@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   enable_force_eplb 的轮转算式与前向替换时机在四版本间保持一致；主要演进集中在 v0.32.0rc 新增启动期精度失效告警，以及 v0.34.0 与 main 移除旧 dynamic_eplb 互斥校验与 MRv1 预建函数 build_force_eplb_topk、并新增与 expert offload 的互斥拦截。
 matrix:
@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "`AscendConfig.enable_force_eplb: bool = False`（`L580`），启动与路由替换处均无精度警告 [C1]"
       releases/v0.32.0rc: "字段移至 `L604`；`derive_and_validate` 新增 `logger.warning` 明确提示精度失效且禁用于生产 [C5]"
       releases/v0.34.0: "字段移至 `L684`；延续 `derive_and_validate` 精度失效与禁止生产告警"
-      main: "同 `v0.34.0`"
+      main: "字段移至 `L698`；同 `v0.34.0` [C12]"
   - aspect: 互斥校验逻辑
     cells:
       releases/v0.30.0: "`derive_and_validate` 仅对旧 `eplb_config.dynamic_eplb`（MoE 模型）抛 `ValueError`；不拦截 MRv2 `--enable-eplb`"
@@ -45,14 +45,14 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L604-L737"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L4579-L4581"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/routed_experts.py#L688-L703"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L684-L836"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/force_eplb.py#L22-L112"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L120-L122"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/routed_experts.py#L541-L556"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L684-L836"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/force_eplb.py#L22-L112"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L120-L122"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/routed_experts.py#L541-L556"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L684-L836"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/force_eplb.py#L22-L112"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L120-L122"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/routed_experts.py#L541-L556"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L698-L856"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/force_eplb.py#L22-L112"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/expert_transfer/expert_offload_config.py#L120-L122"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/routed_experts.py#L541-L556"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

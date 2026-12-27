@@ -19,7 +19,7 @@ matrix:
     cells:
       releases/v0.30.0: "`platform.py` 在 `NONE`、`PIECEWISE` 与默认 `FULL_AND_PIECEWISE` 下将三级开关写回 `False`，仅 `FULL` / `FULL_DECODE_ONLY` 保留并清空 `splitting_ops`"
       releases/v0.32.0rc: "延续全图保留、分段图静默清零策略（`platform.py#L1468-L1512`）[C3]"
-      releases/v0.34.0: "**普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 改为保留 `enable_npugraph_ex`**（逐段编译融合，`platform.py#L1707-L1752`）[C6]；仅 `NONE`、非 `NPUGRAPH_EX` 硬件或可断图（`ascend_config.py#L1073-L1076`）置 `False` [C5]"
+      releases/v0.34.0: "**普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 改为保留 `enable_npugraph_ex`**（逐段编译融合，`platform.py#L1707-L1752`）[C6]；仅 `NONE`、非 `NPUGRAPH_EX` 硬件或可断图（跳过模型编译并在预热期独立编静态核，`ascend_config.py#L1073-L1076`）置 `False` [C5]"
       main: "同 `v0.34.0`（`ascend_config.py#L1091-L1094`、`platform.py#L1778-L1823`）[C8][C9]"
   - aspect: 缓存哈希接口
     cells:

@@ -53,7 +53,7 @@ relations:
 - `0`：完全禁止跨节点搬运（禁止从外机引入本机当前没有的专家，只允许在机内重排或扩增本机已有专家副本）；
 - 正整数：按节点对跨机收、发分别封顶。
 
-**运行边界（显式配置 vs 自动回退收紧）**：本键声明默认为 `-1`。若用户未显式配置 `eplb_config.communicator`，且全组 **HIXL**（昇腾高速单边内存直传引擎）探查未达成一致而自动回退到 CPU `torch_gloo` 通信后端，系统只会把**用户未显式填写**的本限额收紧为 `1`；用户手写的 `0`、`-1` 或正整数，以及显式指定 `communicator` 的部署均原样保留、不走自动收紧（启用条件见 [stair_config](stair-config-cca9e594a052.md)）。
+**运行边界（显式配置 vs 自动回退收紧）**：本键声明默认为 `-1`。若用户未在上游 `--eplb-config`（并非 `--additional-config` 里的 `eplb_config`）中显式配置 `communicator`，且全组 **HIXL**（昇腾高速单边内存直传引擎）探查未达成一致而自动回退到 CPU `torch_gloo` 通信后端，系统只会把**用户未显式填写**的本限额收紧为 `1`；用户手写的 `0`、`-1` 或正整数，以及在上游 `--eplb-config` 显式指定 `communicator` 的部署均原样保留、不走自动收紧（启用条件见 [stair_config](stair-config-cca9e594a052.md)）。
 
 ## 事实表
 
@@ -119,8 +119,8 @@ file: param-stair-transfer-limits
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |
 
 ## 参数定义（自动生成）
 

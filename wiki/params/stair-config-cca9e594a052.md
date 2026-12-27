@@ -58,7 +58,7 @@ rawSources:
 2. **双门滞回防抖**：过滤轻微负载抖动，只让明显变不均的层进入本轮规划；
 3. **搬运限流与有界回溯**：按单卡与跨节点分别封顶搬运量，并在撞墙时执行有限次回溯改选。
 
-以下以 `Qwen/Qwen3-30B-A3B` 展示 `v0.30.0` 下的按需覆写形式（`v0.30.0` 启用 MRv2 EPLB 须导出 `VLLM_USE_V2_MODEL_RUNNER=1`，本工作区无 NPU 实机执行验证）：
+以下以 `Qwen/Qwen3-30B-A3B` 展示 `v0.30.0` 下的按需覆写形式（`v0.30.0` 启用 MRv2 EPLB 须导出 `VLLM_USE_V2_MODEL_RUNNER=1`；示例中的 `num_redundant_experts: 4` 适用于 Atlas A3 / Ascend 950，**Atlas A2 须改为 `0`**；本工作区无 NPU 实机执行验证）：
 
 ```bash
 VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-30B-A3B \
@@ -78,7 +78,7 @@ VLLM_USE_V2_MODEL_RUNNER=1 vllm serve Qwen/Qwen3-30B-A3B \
 | 配置路径与默认 | `additional_config["eplb_config"]["stair_config"]`（`StairConfig`） | 省略时 10 个子键全取默认值；只传部分子键时其余子键自动补默认 |
 | 生效前提 | [MRv2](../concepts/model-runner-v2.md) + `--enable-eplb` + `policy="stair"`（默认已是 `stair`） | `v0.30.0` 在 MRv1 下传入 `stair_config` 直接抛 `ValueError`；显式选 `policy="default"` 或在 `v0.34.0+` 选 `mode="static"` 时不实例化 STAIR |
 | 类型与越界校验 | 10 个数值键均严禁布尔值，越界立即抛 `ValueError` | 传 `true`/`false` 报 `STAIR numeric fields must not be booleans`；`v0.30.0` 拼错子键直接报错，`v0.32.0rc+` 对未知子键告警过滤 |
-| Gloo 通信回退收紧 | 未显式指定 `communicator` 且 **HIXL**（昇腾高速单边内存直传引擎）全组共识失败、退回 CPU `torch_gloo` 通信时触发 | 系统仅将**未显式配置**的 `rank_transfer_limit` 与 `cross_node_transfer_limit` 从 `-1` 自动收紧为每步只搬 `1` 个专家 |
+| Gloo 通信回退收紧 | 未在上游 `--eplb-config` 中显式指定 `communicator` 且 **HIXL**（昇腾高速单边内存直传引擎）全组共识失败、退回 CPU `torch_gloo` 通信时触发 | 系统仅将**未显式配置**的 `rank_transfer_limit` 与 `cross_node_transfer_limit` 从 `-1` 自动收紧为每层每轮每卡/每节点单向至多搬 `1` 个专家 |
 | 两道独立互斥校验 | ① 平台层按 `--enable-eplb` 禁配权重 offload/prefetch 与弹性 EP（并强制异步）；② `v0.30.0` / `v0.32.0rc` 的 `enable_force_eplb` 硬互斥只查旧 `dynamic_eplb` [v0.34+ 已移除] | MRv2 开 `--enable-eplb` 不会触发 [`enable_force_eplb`](enable-force-eplb-b7ec3661121f.md) 启动报错，但强制路由会篡改输出，测真实 EPLB 时必须手动关闭它 |
 
 ## 十个子键分工与范围一览
@@ -125,13 +125,13 @@ file: param-stair-config-pipeline
 ## 搜索开销、通信器回退收紧与零冗余边界
 
 - **副本数搜索的预算展开上界与贪心次数**：副本数搜索只对前 `num_stages - 1` 组展开，每阶段保留至多 `beam_size` 个状态。在默认值（阶段 `4`、半径 `8`、束宽 `64`）下，三个展开阶段的输入状态数上界依次为 `1`、`17`、`64`（共至多 `82` 个输入状态）：每个输入状态先做 **1 次贪心分配**求出该组中心预算，再对合法区间内的至多 `2 × 8 + 1 = 17` 个预算逐一展开（每次展开做 **2 次贪心分配**）。因此 `17 + 289 + 1,088 = 1,394` 是**预算展开次数的配置上界**（越界预算会被合法区间裁掉）；搜完再从现状朝目标逐份挪动，送入至多 `64` 次带约束 LPT 摆放（详见 [replica_search_num_stages](replica-search-num-stages-e4b10925ff97.md)、[replica_search_radius](replica-search-radius-cd3118b5aae5.md)、[replica_search_beam_size](replica-search-beam-size-6556d1650a62.md)）。
-- **Gloo 自动回退仅收紧未显式填写的搬运限额**：`rank_transfer_limit` 与 `cross_node_transfer_limit` 的声明默认均为 `-1`（不封顶）。当用户**未显式填写 `eplb_config.communicator`** 时，Worker 启动期会检查全组 HIXL 可用性与绑定一致性；一旦回退到 CPU `torch_gloo`，系统只会把**用户未显式配置**的限额从 `-1` 收紧为 `1`，用户手写的值（如 `0` 或 `-1`）原样保留。若显式指定了 `communicator`，则跳过整条自动回退收紧逻辑（见上图 B 区，细则见 [每卡限制](rank-transfer-limit-99529b37d91d.md) 与 [跨机限制](cross-node-transfer-limit-06ee92260b7a.md)）。
+- **Gloo 自动回退仅收紧未显式填写的搬运限额**：`rank_transfer_limit` 与 `cross_node_transfer_limit` 的声明默认均为 `-1`（不封顶）。当用户**未在上游 `--eplb-config`（并非 `--additional-config` 里的 `eplb_config`）中显式填写 `communicator`** 时，Worker 启动期会检查全组 HIXL 可用性与绑定一致性；一旦回退到 CPU `torch_gloo`，系统只会把**用户未显式配置**的限额从 `-1` 收紧为 `1`，用户手写的值（如 `cross_node_transfer_limit=0` 或 `-1`）原样保留。若在上游 `--eplb-config` 显式指定了 `communicator`，则跳过整条自动回退收紧逻辑（见上图 B 区，细则见 [每卡限制](rank-transfer-limit-99529b37d91d.md) 与 [跨机限制](cross-node-transfer-limit-06ee92260b7a.md)）。
 - **零冗余槽位边界**：当 `num_redundant_experts = 0`（总物理槽位等于逻辑专家数，如 `Qwen3-30B-A3B` 128 个专家不配额外槽位）时，副本份数没有搜索余地，STAIR 只能在现有专家之间调换物理卡位；给定限额下的每卡与跨节点搬运上界分别见 [`rank_transfer_limit`](rank-transfer-limit-99529b37d91d.md) 与 [`cross_node_transfer_limit`](cross-node-transfer-limit-06ee92260b7a.md)（历史双机 GLM 拓扑的并行通信边界另见 [GLM 并行与通信分册](../concepts/glm-5-3-flash-parallel-comm.md)）。
 
 ## 对照源码
 
-- **字段、校验与策略接入（`v0.30.0` 基线）**：`EplbConfig.stair_config` 与 `StairConfig` 定义及校验见 `ascend_config.py#L185-L261`、`#L276-L326` [C2]；平台层 MRv1/MRv2 分流、互斥校验与异步强制见 `platform.py#L961-L1017` [C5]；`enable_force_eplb` 与旧 `dynamic_eplb` 的互斥检查见 `ascend_config.py#L690-L696` [C4][!]；MRv2 控制器与默认 `stair` 策略及 Gloo 自动收紧见 `worker/v2/eplb.py#L37-L60` 和 `patch_eplb.py#L152-L240`、`#L283-L315` [C7][!]。
-- **核心算法核对**：双门含等号滞回放行见 `stair.py#L398-L435` [C9]，每输入状态先做一次贪心求中心预算再按合法区间展开见 `stair.py#L485-L515`，`plan_layer` 要求平均与加权 p95 峰均比均不退化（`<=`）并在异于现状时返回新方案见 `stair.py#L1129-L1218` [C11]。默认值下 `17 + 289 + 1,088 = 1,394` 次展开上界与零冗余仅换位均为静态推导 [D]；滞回防抖动机来自搬运代价推理 [I]。
+- **字段、校验与策略接入（`v0.30.0` 基线）**：`EplbConfig.stair_config` 与 `StairConfig` 定义及校验见 `ascend_config.py#L298`、`#L185-L261`、`#L276-L326` [C1][C2][C3]；平台层 MRv1/MRv2 分流、互斥校验与异步强制见 `platform.py#L961-L1017` [C5]；`enable_force_eplb` 与旧 `dynamic_eplb` 的互斥检查见 `ascend_config.py#L690-L696` [C4][!]；MRv2 控制器与默认 `stair` 策略及 Gloo 自动收紧见 `worker/v2/eplb.py#L37-L60` [C6] 和 `patch_eplb.py#L152-L240`、`#L283-L315` [C7][C8][!]。
+- **核心算法核对**：双门含等号滞回放行见 `stair.py#L398-L435` [C9]，每输入状态先做一次贪心求中心预算再按合法区间展开见 `stair.py#L485-L515` [C10]，`plan_layer` 要求平均与加权 p95 峰均比均不退化（`<=`）并在异于现状时返回新方案见 `stair.py#L1129-L1218` [C11]。默认值下 `17 + 289 + 1,088 = 1,394` 次展开上界与零冗余仅换位均为静态推导 [D]；滞回防抖动机来自搬运代价推理 [I]。
 - **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L468` 列出十个 STAIR 子键默认值、合法范围与 `Qwen3-30B-A3B` 示例 [S12]。
 - **待核**：本工作区无 NPU 实机环境，尚无不同 STAIR 参数组合下的端到端时延、吞吐与搬运开销实测对照。
 
@@ -143,8 +143,8 @@ file: param-stair-config-pipeline
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |
 
 ## 参数定义（自动生成）
 

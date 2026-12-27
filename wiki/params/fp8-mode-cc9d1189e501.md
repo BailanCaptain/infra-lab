@@ -71,7 +71,7 @@ vllm serve /models/DeepSeek-R1-FP8 \
 
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
-| 配置入口 | `--additional-config '{"fp8_mode": "mxfp8" \| "native"}'` | 类型为 `Literal["mxfp8", "native"]`，默认 `"mxfp8"` |
+| 配置入口 | `additional_config["fp8_mode"]`（`"mxfp8"` / `"native"`） | 类型为 `Literal["mxfp8", "native"]`，默认 `"mxfp8"` |
 | 适用检查点 | 原生分块 FP8（`quant_method: "fp8"`、`weight_block_size` 非空、`activation_scheme == "dynamic"`） | 逐张量/逐通道 FP8 或静态激活 FP8 均会被 `_verify_block_quantization` 直接拦截 |
 | 适用硬件 | 仅 Ascend 950（支持 `WeightFormat.FP8` 硬件矩阵乘） | Atlas A2 / A3 / 310P 不论 `fp8_mode` 设为何值，均由 `_require_fp8_weight_matmul` 抛 `NotImplementedError` |
 | `"mxfp8"`（默认） | 加载时反量化再重排为 MXFP8（每 32 个元素共享 1 个 `E8M0` 缩放因子），走 MXFP8 矩阵乘 | 当前性能更快，兼容非 128×128 分块、`--enable-eplb` 与 `enable_fused_mc2` |

@@ -11,6 +11,7 @@ MIN_PYTHON = (3, 12)
 # `_NON_USER_INPUT_KEYS` (e.g. `megamoe_shared_expert_fusion` derived from `enable_fused_mc2=3`).
 NON_USER_INTERNAL_FIELDS = frozenset({"megamoe_shared_expert_fusion"})
 INTERNAL_COMMENT_RE = re.compile(r"\b(?:not\s+user[- ]settable|internal\s+flag)\b", re.I)
+SECTION_BANNER_RE = re.compile(r"^(?:(-{4,}|={4,}|#{4,})\s*.*?\s*\1|([-=#*])\2{2,})$")
 
 
 def scan(files):
@@ -355,7 +356,10 @@ def scan(files):
             comments = []
             i = lineno - 2
             while i >= 0 and lines[i].lstrip().startswith("#"):
-                comments.insert(0, lines[i].lstrip()[1:].strip())
+                text = lines[i].lstrip()[1:].strip()
+                if SECTION_BANNER_RE.match(text) and INTERNAL_COMMENT_RE.search(text) is None:
+                    break
+                comments.insert(0, text)
                 i -= 1
             comment_text = "\n".join(comments)
             internal_only = (
