@@ -665,15 +665,43 @@ export function DeploymentStage(props: Props) {
                       ? report.blockerHeadline
                       : `部署受阻 · 权重 ${(selected.capacity.weight / GIB).toFixed(2)} + 运行时 ${(selected.capacity.runtime / GIB).toFixed(2)} + 最低KV ${(selected.capacity.minimumKv / GIB).toFixed(2)} GiB > 预算 ${(selected.capacity.budget / GIB).toFixed(2)} GiB（${Math.round(c.gpuMemoryUtilization * 100)}% × ${(selected.capacity.hbm / GIB).toFixed(1)}G）`}
                   </strong>
-                  {c.weightPrecision === "bf16" && (
+                  {report.recommendedAction.patch ? (
                     <button
                       type="button"
                       data-testid="wb2-repair"
-                      onClick={() => onPatch({ weightPrecision: "w8a8_dynamic" })}
+                      onClick={() => onPatch(report.recommendedAction.patch!)}
                     >
-                      预览修复 · 切为 W8A8
+                      预览修复 · {report.recommendedAction.label}
                     </button>
-                  )}
+                  ) : null}
+                  {(() => {
+                    const pOom = report.primaryPlan.fourQuestions.q2Capacity.oomStatus;
+                    const dOom = report.decodePlan?.fourQuestions.q2Capacity.oomStatus;
+                    const pFailing = pOom !== "fits" && pOom !== "tight_budget_oom_risk";
+                    const dFailing = Boolean(dOom && dOom !== "fits" && dOom !== "tight_budget_oom_risk");
+                    const decodeOnlyFailing = pd && !pFailing && dFailing;
+                    const targetPrec = decodeOnlyFailing
+                      ? (c.decodeWeightPrecision ?? c.weightPrecision)
+                      : c.weightPrecision;
+                    if (targetPrec !== "bf16") return null;
+                    const w8Patch = decodeOnlyFailing
+                      ? { decodeWeightPrecision: "w8a8_dynamic" as const }
+                      : pd && dFailing
+                        ? {
+                            weightPrecision: "w8a8_dynamic" as const,
+                            decodeWeightPrecision: "w8a8_dynamic" as const,
+                          }
+                        : { weightPrecision: "w8a8_dynamic" as const };
+                    return (
+                      <button
+                        type="button"
+                        data-testid={report.recommendedAction.patch ? "wb2-repair-w8a8" : "wb2-repair"}
+                        onClick={() => onPatch(w8Patch)}
+                      >
+                        预览修复 · {decodeOnlyFailing ? "Decode " : ""}切为 W8A8
+                      </button>
+                    );
+                  })()}
                   {!pd && report.model.isMoe && (
                     <button
                       type="button"

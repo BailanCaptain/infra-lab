@@ -534,3 +534,108 @@ export function sanitizeDiagnosticBlockerReasonFast(raw: string, maxLength = 240
   if (!collapsed) return null;
   return collapsed.length > maxLength ? `${collapsed.slice(0, Math.max(1, maxLength - 1))}…` : collapsed;
 }
+
+const SHAREABLE_SPEC_INT_KEYS: Readonly<Record<string, readonly [number, number]>> = Object.freeze({
+  num_speculative_tokens: [0, 64],
+  draft_tensor_parallel_size: [1, 128],
+  prompt_lookup_max: [1, 1024],
+  prompt_lookup_min: [1, 1024],
+});
+const SHAREABLE_SPEC_BOOL_KEYS = new Set<string>(["disable_padded_drafter_batch"]);
+const SHAREABLE_SPEC_STR_KEYS = new Set<string>(["method", "quantization"]);
+const SAFE_SPEC_TOKEN_RE = /^[A-Za-z0-9._-]{1,32}$/;
+const SUSPICIOUS_SPEC_SECRET_RE =
+  /(?:token|secret|pass(?:word)?|pwd|apikey|api[_-]?key|auth|cred|bearer|cookie|session|jwt|private|sk[-_]|hf_|gh[pousr]_|github_pat_|glpat-|akia|asia|aiza|xox[baprs]-)/i;
+const SPEC_URL_OR_AUTH_RE = /(?:[a-z][a-z0-9+.-]*:\/\/|\/\/[^/\s]+@|\?[^\s]*=)/i;
+
+/**
+ * Recursively inspects a speculative_config object for embedded credentials, tokens, URLs with
+ * auth/query params, IPs, or credential-named keys. Returns true when ANY field is unsafe to
+ * serialize into a shareable URL or hardware overlay.
+ */
+export function hasSpeculativeConfigCredential(raw: unknown, depth = 0): boolean {
+  if (raw === undefined || raw === null || typeof raw === "boolean" || typeof raw === "number") {
+    return false;
+  }
+  if (depth > 4) return true;
+  if (typeof raw === "string") {
+    const { sanitized, redactionCount } = sanitizeDiagnosticTextFast(raw);
+    if (redactionCount > 0 || sanitized !== raw) return true;
+    if (SPEC_URL_OR_AUTH_RE.test(raw)) return true;
+    if (SUSPICIOUS_SPEC_SECRET_RE.test(raw)) return true;
+    return false;
+  }
+  if (Array.isArray(raw)) {
+    return raw.some((item) => hasSpeculativeConfigCredential(item, depth + 1));
+  }
+  if (typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+      if (v === undefined) continue;
+      if (
+        k !== "num_speculative_tokens" &&
+        k !== "num_speculative_tokens_per_batch_size" &&
+        k !== "speculative_token_tree" &&
+        k !== "suffix_decoding_corpus_tokens" &&
+        isCredentialKey(k)
+      ) {
+        return true;
+      }
+      if (hasSpeculativeConfigCredential(v, depth + 1)) return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Strict allowlist sanitizer for speculative_config objects placed into shareable URLs or
+ * hardware deploy overlays. Permits only known non-secret scalar fields (`method`,
+ * `num_speculative_tokens`, `draft_tensor_parallel_size`, `prompt_lookup_max`,
+ * `prompt_lookup_min`, `disable_padded_drafter_batch`, `quantization`) and flags `rejected: true`
+ * whenever private paths, credentials, or unknown keys are present so callers can fail closed.
+ */
+export function sanitizeShareableSpeculativeConfig(raw: unknown): {
+  readonly value: Record<string, string | number | boolean> | undefined;
+  readonly rejected: boolean;
+} {
+  if (raw === undefined || raw === null) return { value: undefined, rejected: false };
+  if (typeof raw !== "object" || Array.isArray(raw)) return { value: undefined, rejected: true };
+  const out: Record<string, string | number | boolean> = {};
+  let rejected = false;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (v === undefined) continue;
+    const intBounds = SHAREABLE_SPEC_INT_KEYS[k];
+    if (intBounds) {
+      if (typeof v === "number" && Number.isSafeInteger(v) && v >= intBounds[0] && v <= intBounds[1]) {
+        out[k] = v;
+      } else {
+        rejected = true;
+      }
+      continue;
+    }
+    if (SHAREABLE_SPEC_BOOL_KEYS.has(k)) {
+      if (typeof v === "boolean") out[k] = v;
+      else rejected = true;
+      continue;
+    }
+    if (SHAREABLE_SPEC_STR_KEYS.has(k)) {
+      if (typeof v === "string") {
+        const trimmed = v.trim();
+        const { sanitized, redactionCount } = sanitizeDiagnosticTextFast(trimmed);
+        if (
+          redactionCount === 0 &&
+          sanitized.trim() === trimmed &&
+          SAFE_SPEC_TOKEN_RE.test(trimmed) &&
+          !SUSPICIOUS_SPEC_SECRET_RE.test(trimmed)
+        ) {
+          out[k] = trimmed;
+          continue;
+        }
+      }
+      rejected = true;
+      continue;
+    }
+    rejected = true;
+  }
+  return { value: Object.keys(out).length > 0 ? out : undefined, rejected };
+}

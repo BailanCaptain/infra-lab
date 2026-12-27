@@ -203,6 +203,13 @@ function buildTargetOverridesFromBaseline(
     maxNumBatchedTokens: cfg.maxNumBatchedTokens,
     maxNumSeqs: cfg.maxNumSeqs,
     cudagraphMode: cfg.cudagraphMode,
+    ...(cfg.kvConnector ? { kvConnector: cfg.kvConnector } : {}),
+    ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: cfg.totalDeviceGiB } : {}),
+    ...(cfg.weightRevision !== undefined ? { weightRevision: cfg.weightRevision } : {}),
+    ...(cfg.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
+    ...(cfg.exportBlockReasons && cfg.exportBlockReasons.length > 0
+      ? { exportBlockReasons: cfg.exportBlockReasons }
+      : {}),
     ...patch,
   };
   return Object.freeze(target);

@@ -200,7 +200,7 @@ export const EXPERIMENT_FIELD_DESCRIPTORS: readonly ExperimentFieldDescriptor[] 
     min: 0,
     max: EXPERIMENT_FIELD_LIMITS.maxNumSpecTokens,
   },
-  { key: "speculativeConfig", kind: "record", urlEligible: false, experimentEligible: true },
+  { key: "speculativeConfig", kind: "record", urlEligible: true, experimentEligible: true },
   {
     key: "cudagraphMode",
     kind: "enum",
@@ -337,7 +337,7 @@ export const EXPERIMENT_FIELD_DESCRIPTORS: readonly ExperimentFieldDescriptor[] 
     min: 0,
     max: EXPERIMENT_FIELD_LIMITS.maxNumSpecTokens,
   },
-  { key: "decodeSpeculativeConfig", kind: "record", urlEligible: false, experimentEligible: true },
+  { key: "decodeSpeculativeConfig", kind: "record", urlEligible: true, experimentEligible: true },
   {
     key: "payloadGiBps",
     kind: "float",

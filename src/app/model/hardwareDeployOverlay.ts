@@ -27,6 +27,7 @@ import {
   isAscendTargetVersion,
 } from "../../sim/rules/types";
 import {
+  hasSpeculativeConfigCredential,
   sanitizeDiagnosticBlockerReasonFast,
   sanitizeDiagnosticConnectorLabel,
 } from "../../sim/shared/fastCredentialRedactor";
@@ -516,12 +517,14 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
   {
     wireKey: "sc",
     encode: (c, w) => {
-      const sc = c.speculativeConfig ? sanitizeSpeculativeConfigRecord(c.speculativeConfig) : undefined;
-      if (sc) w.sc = sc;
+      if (!c.speculativeConfig || hasSpeculativeConfigCredential(c.speculativeConfig)) return;
+      const sc = sanitizeSpeculativeConfigRecord(c.speculativeConfig);
+      if (sc && !hasSpeculativeConfigCredential(sc)) w.sc = sc;
     },
     decode: (raw, out) => {
+      if (hasSpeculativeConfigCredential(raw)) return false;
       const sc = sanitizeSpeculativeConfigRecord(raw);
-      if (!sc) return false;
+      if (!sc || hasSpeculativeConfigCredential(sc)) return false;
       out.speculativeConfig = sc;
       return true;
     },
@@ -1190,8 +1193,13 @@ export function buildCalculatorReturnToFromDeploy(
   if (c?.activationDtype === "float16") next.set("actDtype", "fp16");
   else if (c?.activationDtype === "bfloat16") next.set("actDtype", "bf16");
   applyReturnQueryFields(c, RETURN_QUERY_STR_FIELDS.slice(1), next);
-  const sc = c?.speculativeConfig ? sanitizeSpeculativeConfigRecord(c.speculativeConfig) : undefined;
-  if (sc) next.set("specConfig", JSON.stringify(sc));
+  const sc =
+    c?.speculativeConfig && !hasSpeculativeConfigCredential(c.speculativeConfig)
+      ? sanitizeSpeculativeConfigRecord(c.speculativeConfig)
+      : undefined;
+  if (sc && !hasSpeculativeConfigCredential(sc)) {
+    next.set("specConfig", JSON.stringify(sc));
+  }
   next.set("tp", String(payload.tp));
   next.set("pp", String(payload.pp));
   next.set("dp", String(payload.dp));
@@ -1229,7 +1237,16 @@ export function buildCalculatorReturnToFromDeploy(
   if (c?.pdGatewayPolicy) next.set("pdGatewayPolicy", c.pdGatewayPolicy);
   const safeBlockers = sanitizeExportBlockReasons(c?.exportBlockReasons);
   if (safeBlockers && safeBlockers.length > 0) {
-    next.set("wb.blockers", JSON.stringify(safeBlockers));
+    let encodedBlockers = JSON.stringify(safeBlockers);
+    if (encodedBlockers.length > 2200) {
+      const compactBlockers = safeBlockers.map((r) => (r.length > 120 ? `${r.slice(0, 119)}…` : r));
+      encodedBlockers = JSON.stringify(compactBlockers);
+      while (encodedBlockers.length > 2200 && compactBlockers.length > 1) {
+        compactBlockers.pop();
+        encodedBlockers = JSON.stringify(compactBlockers);
+      }
+    }
+    next.set("wb.blockers", encodedBlockers);
   }
   applyReturnQueryFields(c, RETURN_QUERY_TAIL_FIELDS.slice(3), next);
   return `/tools?${next.toString()}`;
@@ -2967,6 +2984,11 @@ export function buildCalculatorReturnToFromDeployAny(
     if (dEager !== pEager) params.set("d.eager", dEager ? "1" : "0");
     if (d.numSpecTokens !== undefined && d.numSpecTokens > 0) {
       params.set("d.specTokens", String(d.numSpecTokens));
+    } else if (
+      (payload.calc?.speculativeConfig !== undefined || (payload.calc?.numSpecTokens ?? 0) > 0) &&
+      (d.numSpecTokens ?? 0) === 0
+    ) {
+      params.set("d.specTokens", "0");
     }
     params.set("d.tp", String(d.tp));
     params.set("d.pp", String(d.pp));

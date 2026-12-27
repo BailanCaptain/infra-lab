@@ -928,6 +928,7 @@ export function useWorkbenchController(prefetchers: {
     canEnterLiveFromDeploy,
     hasValidDrilledSource: Boolean(v25BridgeRef.current?.hasValidDrilledSource()),
     calibratedOverrides,
+    parsedAnchorRef,
     anchoredRunIdRef,
     setSelectedSweepXValue,
     syncUrl,

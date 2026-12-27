@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildDeploymentPrescriptionsV25 } from "../../../sim/modelspec/deploymentPrescriptions";
 import { deployPackTar } from "../../../sim/pareto/a3/deployPackTar";
 import { buildPoolPatch, buildSmartXpydPatch } from "../../../sim/pareto/a3/pdPoolConfig";
 import { evaluateWorkbenchDeployment } from "../../../sim/pareto/a3/trace/deploymentEvaluator";
@@ -189,5 +190,96 @@ describe("GPT P2-1..P2-5: PD pool decoupling, persistence, sweep identity, smart
       overrides: { ...failing.effectiveConfig, ...failing.recommendedAction.patch },
     });
     expect(repaired.canBoot).toBe(true);
+  });
+
+  it("Follow-up GPT P1-3/P1-5 & P2: prescriptions preserve export blockers, heterogeneous PD blocks Motor TAR, smart xPyD handles 16 GiB Decode, and speculative configs have distinct sweep keys", () => {
+    // Follow-up P1-3: GLM repair prescriptions preserve incoming exportBlockReasons (cannot bypass unsupported connector!)
+    const glmBlocked = evaluateWorkbenchDeployment({
+      model: { presetId: "glm-5.2-w8a8-challenge" },
+      overrides: {
+        topology: "mixed",
+        maxModelLen: 70_000,
+        exportBlockReasons: ['不支持的 P/D KV 连接器 "MooncakeConnectorV2"'],
+      },
+    });
+    const rxs = buildDeploymentPrescriptionsV25(glmBlocked, glmBlocked);
+    expect(rxs.length).toBeGreaterThanOrEqual(3);
+    for (const rx of rxs) {
+      expect(rx.targetOverrides?.exportBlockReasons?.length).toBeGreaterThan(0);
+      const rxRep = evaluateWorkbenchDeployment({
+        model: { presetId: "glm-5.2-w8a8-challenge" },
+        overrides: rx.targetOverrides!,
+      });
+      expect(() => deployPackTar(rxRep)).toThrow(/部署包导出受阻/);
+    }
+
+    // Follow-up P1-5: Heterogeneous P (A3) + D (A2) blocks single-hardware_type Motor TAR export
+    const heteroPd = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        decodeCardId: "a2-64g",
+        tpSize: 2,
+        decodeTpSize: 2,
+        prefillInstances: 1,
+        decodeInstances: 1,
+        maxModelLen: 8192,
+        decodeMaxModelLen: 8192,
+      },
+    });
+    expect(heteroPd.canBoot).toBe(true);
+    expect(() => deployPackTar(heteroPd)).toThrow(/异构硬件卡型/);
+
+    // Follow-up P2: smart xPyD respects constrained 16 GiB Decode HBM and picks a bootable Decode TP
+    const constrainedDecode = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        tpSize: 2,
+        decodeTpSize: 2,
+        prefillInstances: 1,
+        decodeInstances: 1,
+        maxModelLen: 8192,
+        decodeMaxModelLen: 8192,
+        decodeTotalDeviceGiB: 16,
+      },
+    });
+    expect(constrainedDecode.canBoot).toBe(true);
+    const smartPatch = buildSmartXpydPatch(constrainedDecode);
+    const smartAfter = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: { ...constrainedDecode.effectiveConfig, ...smartPatch },
+    });
+    expect(smartAfter.canBoot).toBe(true);
+    expect(smartAfter.effectiveConfig.decodeTpSize).toBeGreaterThanOrEqual(2);
+
+    // Follow-up P2: different speculative configurations produce distinct sweep identities
+    const specNgram = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        tpSize: 2,
+        decodeTpSize: 1,
+        maxModelLen: 8192,
+        decodeMaxModelLen: 8192,
+        decodeNumSpecTokens: 2,
+        decodeSpeculativeConfig: { method: "ngram", num_speculative_tokens: 2 },
+      },
+    });
+    const specMtp = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        tpSize: 2,
+        decodeTpSize: 1,
+        maxModelLen: 8192,
+        decodeMaxModelLen: 8192,
+        decodeNumSpecTokens: 2,
+        decodeSpeculativeConfig: { method: "mtp", num_speculative_tokens: 2 },
+      },
+    });
+    expect(computeEffectiveInputKey(specNgram)).not.toBe(computeEffectiveInputKey(specMtp));
   });
 });

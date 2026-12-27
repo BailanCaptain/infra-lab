@@ -607,5 +607,59 @@ describe("hardwareDeployOverlay v2 与 3 项事实纠偏", () => {
     expect(asymAfter.effectiveConfig.decodeEnforceEager).toBe(true);
     expect(asymAfter.effectiveConfig.decodeNumSpecTokens).toBe(2);
     expect(asymAfter.effectiveConfig.weightRevision).toBe("rev-2026-q4");
+
+    // Follow-up GPT P1-1: credential embedded in speculativeConfig MUST fail closed (never leak into hardware URL)
+    const secretSpec = "sk-spec-secret-998877665544";
+    const secretSpecReport = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "mixed",
+        cardId: "a3-die64g",
+        tpSize: 2,
+        maxModelLen: 8192,
+        numSpecTokens: 2,
+        speculativeConfig: {
+          method: "draft_model",
+          model: `https://user:${secretSpec}@internal.corp/draft`,
+          num_speculative_tokens: 2,
+        },
+      },
+    });
+    expect(buildNativeHardwareOverlayParams(secretSpecReport)).toBeNull();
+
+    // Follow-up GPT P1-4: explicitly disabled Decode speculation (decodeNumSpecTokens: 0) must NOT round-trip back to 2
+    const disabledDecodeSpec = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        tpSize: 2,
+        decodeTpSize: 1,
+        prefillInstances: 1,
+        decodeInstances: 1,
+        maxModelLen: 8192,
+        decodeMaxModelLen: 8192,
+        numSpecTokens: 2,
+        speculativeConfig: { method: "ngram", num_speculative_tokens: 2 },
+        decodeNumSpecTokens: 0,
+      },
+    });
+    expect(disabledDecodeSpec.decodePlan?.inputSummary.numSpecTokens).toBe(0);
+    const disabledHw = buildNativeHardwareOverlayParams(disabledDecodeSpec);
+    expect(disabledHw).not.toBeNull();
+    const disabledHwParams = new URLSearchParams(disabledHw!);
+    const disabledOverlay = parseHardwareDeployOverlayAny(disabledHwParams.get("deploy"));
+    expect(disabledOverlay).not.toBeNull();
+    const disabledRet = buildCalculatorReturnToFromDeployAny(disabledOverlay!, disabledHwParams);
+    const disabledAfterSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(disabledRet.slice("/tools?".length)),
+      presets,
+    );
+    const disabledAfter = evaluateWorkbenchDeployment({
+      model: disabledAfterSnap.modelInput,
+      scriptText: disabledAfterSnap.scriptText,
+      overrides: disabledAfterSnap.overridesA,
+    });
+    expect(disabledAfter.decodePlan?.inputSummary.numSpecTokens).toBe(0);
   });
 });

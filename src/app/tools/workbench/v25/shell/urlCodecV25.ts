@@ -42,6 +42,7 @@ import {
   type RuleVersion,
 } from "../../../../../sim/rules/types";
 import {
+  hasSpeculativeConfigCredential,
   sanitizeDiagnosticBlockerReasonFast,
   sanitizeDiagnosticConnectorLabel,
 } from "../../../../../sim/shared/fastCredentialRedactor";
@@ -417,6 +418,25 @@ function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): F
       }
       return { ok: true, value: cleaned };
     }
+    case "speculativeConfig":
+    case "decodeSpeculativeConfig": {
+      if (hasSpeculativeConfigCredential(v)) {
+        return {
+          ok: false,
+          code: "INVALID_CONFIG_RECIPE",
+          reason: `${k} 包含含敏感信息的字段，无法安全复原。`,
+        };
+      }
+      const cleanSc = sanitizeSpeculativeConfigRecord(v);
+      if (!cleanSc || hasSpeculativeConfigCredential(cleanSc)) {
+        return {
+          ok: false,
+          code: "INVALID_CONFIG_RECIPE",
+          reason: `${k} 格式无效或包含不受支持的字段，无法安全复原。`,
+        };
+      }
+      return { ok: true, value: cleanSc };
+    }
     case "shortRequestFirst": {
       if (!v || typeof v !== "object" || Array.isArray(v)) {
         return { ok: false, code: "INVALID_CONFIG_RECIPE", reason: "shortRequestFirst 必须为对象。" };
@@ -590,6 +610,9 @@ function hasNonSerializableOverrideKey(raw: WorkbenchConfigOverrides | null | un
     if (v === undefined) continue;
     if (!ALLOWED_CFG_OVERRIDE_KEYS.has(k as keyof WorkbenchConfigOverrides)) {
       return true;
+    }
+    if (k === "speculativeConfig" || k === "decodeSpeculativeConfig") {
+      if (hasSpeculativeConfigCredential(v) || !sanitizeSpeculativeConfigRecord(v)) return true;
     }
   }
   return false;
@@ -1252,10 +1275,13 @@ function parseExternalDeploymentOverrides(
   const specTokens = parseBoundedInt(params.get("specTokens"), 0, 64);
   if (specTokens !== null) out.numSpecTokens = specTokens;
   const specConfigRaw = params.get("specConfig")?.trim();
-  if (specConfigRaw && specConfigRaw.length <= 1024) {
+  if (specConfigRaw && specConfigRaw.length <= 2048) {
     try {
-      const parsedSc = sanitizeSpeculativeConfigRecord(JSON.parse(specConfigRaw));
-      if (parsedSc) out.speculativeConfig = parsedSc;
+      const rawSc: unknown = JSON.parse(specConfigRaw);
+      if (!hasSpeculativeConfigCredential(rawSc)) {
+        const cleanSc = sanitizeSpeculativeConfigRecord(rawSc);
+        if (cleanSc && !hasSpeculativeConfigCredential(cleanSc)) out.speculativeConfig = cleanSc;
+      }
     } catch {
       // Ignore malformed specConfig
     }
@@ -1332,20 +1358,33 @@ function parseExternalDeploymentOverrides(
   }
 
   const blockersRaw = params.get("wb.blockers")?.trim();
-  if (blockersRaw && blockersRaw.length <= 2400) {
-    try {
-      const parsedBlockers: unknown = JSON.parse(blockersRaw);
-      const checked = sanitizeOverrideField("exportBlockReasons", parsedBlockers);
-      if (checked.ok) {
-        const existing = (out.exportBlockReasons as readonly string[] | undefined) ?? [];
-        const merged: string[] = [...existing];
-        for (const item of checked.value as readonly string[]) {
-          if (!merged.includes(item) && merged.length < 8) merged.push(item);
+  if (blockersRaw) {
+    let appliedBlockers = false;
+    if (blockersRaw.length <= 4096) {
+      try {
+        const parsedBlockers: unknown = JSON.parse(blockersRaw);
+        const checked = sanitizeOverrideField("exportBlockReasons", parsedBlockers);
+        if (checked.ok) {
+          const existing = (out.exportBlockReasons as readonly string[] | undefined) ?? [];
+          const merged: string[] = [...existing];
+          for (const item of checked.value as readonly string[]) {
+            if (!merged.includes(item) && merged.length < 8) merged.push(item);
+          }
+          if (merged.length > 0) {
+            out.exportBlockReasons = merged;
+            appliedBlockers = true;
+          }
         }
-        if (merged.length > 0) out.exportBlockReasons = merged;
+      } catch {
+        // Fall through to fail-closed blocker marker
       }
-    } catch {
-      // Ignore malformed wb.blockers
+    }
+    if (!appliedBlockers) {
+      const existing = (out.exportBlockReasons as readonly string[] | undefined) ?? [];
+      const fallbackBlocker = "URL 中的导出阻断标记超长或格式受损，已阻断部署包导出";
+      if (!existing.includes(fallbackBlocker) && existing.length < 8) {
+        out.exportBlockReasons = [...existing, fallbackBlocker];
+      }
     }
   }
 
@@ -1502,6 +1541,27 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
     notice = ext.notice;
     if (!parseError && ext.error) {
       parseError = ext.error;
+    }
+  } else if (params.get("connector")?.trim() || params.get("wb.blockers")?.trim()) {
+    const ext = parseExternalDeploymentOverrides(params, stage);
+    connector = ext.connector;
+    if (ext.overrides.kvConnector) {
+      initialOverridesA = { ...initialOverridesA, kvConnector: ext.overrides.kvConnector };
+    }
+    const extBlockers = ext.overrides.exportBlockReasons ?? [];
+    if (extBlockers.length > 0) {
+      const merge = (base?: readonly string[]) =>
+        Array.from(new Set([...(base ?? []), ...extBlockers])).slice(0, 8);
+      initialOverridesA = {
+        ...initialOverridesA,
+        exportBlockReasons: merge(initialOverridesA.exportBlockReasons),
+      };
+      if (initialOverridesB) {
+        initialOverridesB = {
+          ...initialOverridesB,
+          exportBlockReasons: merge(initialOverridesB.exportBlockReasons),
+        };
+      }
     }
   }
 

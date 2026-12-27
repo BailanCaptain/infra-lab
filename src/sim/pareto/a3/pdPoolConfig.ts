@@ -477,9 +477,19 @@ export function buildSmartXpydPatch(report: WorkbenchDeploymentReport): Partial<
     decodeMaxNumSeqs: Math.max(16, cfg.decodeMaxNumSeqs ?? (isMoe ? 32 : 64)),
   });
 
+  const decodeCardId = cfg.decodeCardId ?? cfg.cardId;
+  const decodeWeightPrecision = cfg.decodeWeightPrecision ?? cfg.weightPrecision;
+  const decodeTotalDeviceGiB = cfg.decodeTotalDeviceGiB ?? cfg.totalDeviceGiB;
+  const decodeRanksPerNode = getCardMaxRanksPerNode(decodeCardId);
+
   const toPatch = (c: SmartXpydCandidate): Partial<WorkbenchConfigOverrides> => {
     const pDpLocal = resolveCrossNodeDpLocal(c.tpSize, c.ppSize, c.dpSize, ranksPerNode);
-    const dDpLocal = resolveCrossNodeDpLocal(c.decodeTpSize, c.decodePpSize, c.decodeDpSize, ranksPerNode);
+    const dDpLocal = resolveCrossNodeDpLocal(
+      c.decodeTpSize,
+      c.decodePpSize,
+      c.decodeDpSize,
+      decodeRanksPerNode,
+    );
     return {
       topology: "pd",
       prefillInstances: c.prefillInstances,
@@ -490,8 +500,8 @@ export function buildSmartXpydPatch(report: WorkbenchDeploymentReport): Partial<
       enableEp: c.enableEp,
       gpuMemoryUtilization: c.gpuMemoryUtilization,
       maxNumBatchedTokens: c.maxNumBatchedTokens,
-      decodeCardId: cfg.cardId,
-      decodeWeightPrecision: cfg.weightPrecision,
+      decodeCardId,
+      decodeWeightPrecision,
       decodeInstances: c.decodeInstances,
       decodeTpSize: c.decodeTpSize,
       decodeDpSize: c.decodeDpSize,
@@ -517,13 +527,14 @@ export function buildSmartXpydPatch(report: WorkbenchDeploymentReport): Partial<
   const decodeNumSpecTokens = cfg.decodeNumSpecTokens ?? cfg.numSpecTokens;
 
   for (const cand of candidates) {
+    if (cand.decodeTpSize > decodeRanksPerNode) continue;
     try {
       const pDpLocal = resolveCrossNodeDpLocal(cand.tpSize, cand.ppSize, cand.dpSize, ranksPerNode);
       const dDpLocal = resolveCrossNodeDpLocal(
         cand.decodeTpSize,
         cand.decodePpSize,
         cand.decodeDpSize,
-        ranksPerNode,
+        decodeRanksPerNode,
       );
       const pdEval = evaluatePdDeployPlan({
         model: report.model.source,
@@ -557,9 +568,9 @@ export function buildSmartXpydPatch(report: WorkbenchDeploymentReport): Partial<
           ...(cfg.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
         },
         decode: {
-          cardId: cfg.cardId,
+          cardId: decodeCardId,
           instanceCount: cand.decodeInstances,
-          weightPrecision: cfg.weightPrecision,
+          weightPrecision: decodeWeightPrecision,
           ...(cfg.activationDtype ? { activationDtype: cfg.activationDtype } : {}),
           kvCacheDtype: cfg.kvCacheDtype,
           weightNzMode: cfg.weightNzMode,
@@ -570,7 +581,7 @@ export function buildSmartXpydPatch(report: WorkbenchDeploymentReport): Partial<
           pcpSize: cfg.decodePcpSize ?? cfg.pcpSize,
           dcpSize: cfg.decodeDcpSize ?? cfg.dcpSize,
           enableEp: cand.decodeEnableEp,
-          ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: cfg.totalDeviceGiB } : {}),
+          ...(decodeTotalDeviceGiB !== undefined ? { totalDeviceGiB: decodeTotalDeviceGiB } : {}),
           gpuMemoryUtilization: cand.decodeGpuMemoryUtilization,
           maxModelLen: decodeTargetMaxLen,
           ...(cfg.allowLongMaxModelLen ? { allowLongMaxModelLen: true } : {}),

@@ -1,5 +1,8 @@
 import { catalog } from "../../../sim/modelspec/catalog";
-import type { WeightPrecision } from "../../../sim/modelspec/deployCalculator";
+import {
+  sanitizeSpeculativeConfigRecord,
+  type WeightPrecision,
+} from "../../../sim/modelspec/deployCalculator";
 import { ASCEND_CALC_CARDS } from "../../../sim/modelspec/deployCards";
 import { blocksAtLength } from "../../../sim/modelspec/kvAdmission";
 import { EXTENDED_MODEL_PRESETS } from "../../../sim/modelspec/modelResolution";
@@ -17,6 +20,7 @@ import { parseWorkbenchScript, parseWorkbenchTrafficCsv } from "../../../sim/par
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "../../../sim/pareto/a3/trace/types";
 import { isAscendTargetVersion } from "../../../sim/rules/types";
 import {
+  hasSpeculativeConfigCredential,
   sanitizeDiagnosticBlockerReasonFast,
   sanitizeDiagnosticConnectorLabel,
 } from "../../../sim/shared/fastCredentialRedactor";
@@ -309,7 +313,28 @@ export function buildNativeHardwareOverlayParams(
     const uniqueBlockReasons = sanitizedBlockReasons
       ? Array.from(new Set(sanitizedBlockReasons)).slice(0, 8)
       : undefined;
-    const effectiveSpecConfig = cfg.decodeSpeculativeConfig ?? cfg.speculativeConfig;
+    const decodeSpecActive =
+      cfg.topology === "pd" && (report.decodePlan?.inputSummary.numSpecTokens ?? 0) > 0;
+    const mixedSpecActive =
+      cfg.topology !== "pd" &&
+      ((report.primaryPlan.inputSummary.numSpecTokens ?? 0) > 0 || Boolean(cfg.speculativeConfig));
+    const rawSpecConfigForShare = decodeSpecActive
+      ? (cfg.decodeSpeculativeConfig ?? cfg.speculativeConfig)
+      : mixedSpecActive
+        ? cfg.speculativeConfig
+        : undefined;
+    if (rawSpecConfigForShare !== undefined) {
+      if (hasSpeculativeConfigCredential(rawSpecConfigForShare)) {
+        return null;
+      }
+      const sanitizedSc = sanitizeSpeculativeConfigRecord(rawSpecConfigForShare);
+      if (!sanitizedSc || hasSpeculativeConfigCredential(sanitizedSc)) {
+        return null;
+      }
+    }
+    const effectiveSpecConfig = rawSpecConfigForShare
+      ? sanitizeSpeculativeConfigRecord(rawSpecConfigForShare)
+      : undefined;
     const effectiveNumSpecTokens = cfg.topology === "pd" ? undefined : cfg.numSpecTokens;
     const calcRoundTrip = {
       ...(report.model.id && report.model.id !== "custom-hf-config" ? { presetId: report.model.id } : {}),
@@ -395,9 +420,26 @@ export function buildNativeHardwareOverlayParams(
     if (rawConnector && verified.calc?.rawConnector !== rawConnector) {
       return null;
     }
+    if (cfg.weightRevision && verified.calc?.weightRevision !== cfg.weightRevision) {
+      return null;
+    }
+    if (cfg.totalDeviceGiB !== undefined) {
+      const actualPrimaryHbm =
+        verified.mode === "pd" ? verified.prefill?.totalDeviceGiB : verified.pool?.totalDeviceGiB;
+      if (actualPrimaryHbm === undefined || Math.abs(actualPrimaryHbm - cfg.totalDeviceGiB) > 1e-3) {
+        return null;
+      }
+    }
     if (report.pdPlan && verified.mode === "pd") {
       const expectedDecodeCard = cfg.decodeCardId ?? cfg.cardId;
       if (verified.decode?.cardId !== expectedDecodeCard) return null;
+      const expectedDecodeHbm = cfg.decodeTotalDeviceGiB ?? cfg.totalDeviceGiB;
+      if (expectedDecodeHbm !== undefined) {
+        const actualDecodeHbm = verified.decode?.totalDeviceGiB;
+        if (actualDecodeHbm === undefined || Math.abs(actualDecodeHbm - expectedDecodeHbm) > 1e-3) {
+          return null;
+        }
+      }
     }
     if (report.pdPlan) {
       params.set("pool", "prefill");

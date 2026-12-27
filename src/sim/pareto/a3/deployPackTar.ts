@@ -126,6 +126,11 @@ function assertSupportedEffectiveConfig(c: ExtendedEffectiveConfig) {
       `部署包导出受阻：存在无法安全序列化为可执行脚本的实验参数（${unknownKeys.join("、")}），已阻止生成不一致部署包。`,
     );
   }
+  if (c.topology === "pd" && c.decodeCardId !== undefined && c.decodeCardId !== c.cardId) {
+    throw Error(
+      `部署包导出受阻：当前 Prefill 池（${c.cardId}）与 Decode 池（${c.decodeCardId}）采用异构硬件卡型，Motor 单一 hardware_type 部署模板暂不支持异构 P/D 一键打包，请统一双池卡型后再导出。`,
+    );
+  }
   if (c.cudagraphMode !== undefined && !VALID_CUDAGRAPH_MODES.has(c.cudagraphMode)) {
     throw Error(`部署包导出受阻：不支持的 cudagraph_mode（${String(c.cudagraphMode)}）。`);
   }

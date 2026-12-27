@@ -1045,5 +1045,45 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
     expect(prefillSection).not.toContain("speculative_config");
     expect(decodeSection).toContain('"method": "ngram"');
     expect(decodeSection).toContain('"num_speculative_tokens": 2');
+
+    // Follow-up GPT P2 (speculative dcmd canonicalization): clean speculative dcmd reloads without PRIVATE_IMPORT_UNRECOVERABLE
+    const canonicalPdSpec = serializeV25UrlParams({
+      stage: "deploy",
+      side: "A",
+      experimentId: "exp-spec-dcmd",
+      axis: null,
+      pointId: null,
+      runId: null,
+      focus: null,
+      align: "absolute",
+      recipe: null,
+      presetId: "qwen3-8b",
+      overridesA: pdSpecSnap.overridesA,
+      modern: true,
+    });
+    expect(canonicalPdSpec.get("wb.source")).toBeNull();
+    const reloadedPdSpec = resolveWorkbenchUrlSnapshot(canonicalPdSpec, presets);
+    expect(reloadedPdSpec.parseError).toBeNull();
+    expect(reloadedPdSpec.overridesA.decodeSpeculativeConfig).toEqual({
+      method: "ngram",
+      num_speculative_tokens: 2,
+    });
+
+    // Follow-up GPT P1-3: golden recipe link with incoming unsupported connector preserves blockers on Plan A & Plan B
+    const goldenBlocked = parseV25UrlParams(
+      new URLSearchParams("wb.recipe=s4&connector=MooncakeConnectorV2"),
+    );
+    expect(
+      goldenBlocked.initialOverridesA.exportBlockReasons?.some((r) => r.includes("MooncakeConnectorV2")),
+    ).toBe(true);
+    expect(
+      goldenBlocked.initialOverridesB?.exportBlockReasons?.some((r) => r.includes("MooncakeConnectorV2")),
+    ).toBe(true);
+
+    // Follow-up GPT P1-2: oversized/malformed wb.blockers fails closed instead of silently dropping blockers
+    const oversizedBlockersParsed = parseV25UrlParams(
+      new URLSearchParams(`preset=qwen3-8b&wb.blockers=${"x".repeat(4500)}`),
+    );
+    expect(oversizedBlockersParsed.initialOverridesA.exportBlockReasons?.length).toBeGreaterThan(0);
   });
 });

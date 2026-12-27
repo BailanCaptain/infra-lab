@@ -118,6 +118,35 @@ export function computeEffectiveInputKey(
   const effDecodeCudagraphMode = cfg.decodeEnforceEager
     ? "NONE"
     : (cfg.decodeCudagraphMode ?? cfg.cudagraphMode);
+  const normalizeSpecSig = (
+    tokens: number | undefined,
+    specCfg: Readonly<Record<string, unknown>> | undefined,
+  ) => {
+    const resolvedTok =
+      tokens !== undefined
+        ? Math.max(0, Math.trunc(tokens))
+        : typeof specCfg?.num_speculative_tokens === "number" &&
+            Number.isFinite(specCfg.num_speculative_tokens)
+          ? Math.max(0, Math.trunc(specCfg.num_speculative_tokens))
+          : 0;
+    if (resolvedTok <= 0 && !specCfg) return null;
+    const method = typeof specCfg?.method === "string" ? specCfg.method : resolvedTok > 0 ? "mtp" : null;
+    const draftTp =
+      typeof specCfg?.draft_tensor_parallel_size === "number" ? specCfg.draft_tensor_parallel_size : null;
+    const quant = typeof specCfg?.quantization === "string" ? specCfg.quantization : null;
+    return { tokens: resolvedTok, method, ...(draftTp ? { draftTp } : {}), ...(quant ? { quant } : {}) };
+  };
+  const mixedSpecSig =
+    cfg.topology !== "pd" ? normalizeSpecSig(cfg.numSpecTokens, cfg.speculativeConfig) : null;
+  const decodeSpecSig =
+    cfg.topology === "pd"
+      ? cfg.decodeNumSpecTokens === 0
+        ? null
+        : normalizeSpecSig(
+            cfg.decodeNumSpecTokens ?? cfg.numSpecTokens,
+            cfg.decodeSpeculativeConfig ?? cfg.speculativeConfig,
+          )
+      : null;
 
   const canonical =
     cfg.topology === "pd"
@@ -143,9 +172,7 @@ export function computeEffectiveInputKey(
           Boolean(cfg.decodeEnforceEager) !== Boolean(cfg.enforceEager)
             ? { decodeEnforceEager: Boolean(cfg.decodeEnforceEager) }
             : {}),
-          ...(cfg.decodeNumSpecTokens && cfg.decodeNumSpecTokens > 0
-            ? { decodeNumSpecTokens: cfg.decodeNumSpecTokens }
-            : {}),
+          ...(decodeSpecSig ? { decodeSpec: decodeSpecSig } : {}),
           ...(cfg.decodeTpSize !== undefined ||
           cfg.decodeDpSize !== undefined ||
           cfg.decodeDpLocalSize !== undefined ||
@@ -174,6 +201,7 @@ export function computeEffectiveInputKey(
         }
       : {
           ...common,
+          ...(mixedSpecSig ? { spec: mixedSpecSig } : {}),
           instanceCount: cfg.instanceCount,
         };
 

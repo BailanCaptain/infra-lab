@@ -435,10 +435,13 @@ export function ModelCatalogExplorer() {
             ref={modelSwitchRef}
             className="st-model-switch"
             type="button"
-            onClick={() => setPickerOpen(true)}
+            disabled={isCustomModelPending}
+            onClick={() => {
+              if (!isCustomModelPending) setPickerOpen(true);
+            }}
             aria-label={`选择部署模型，当前为 ${m.name}`}
             aria-haspopup="dialog"
-            title={m.name}
+            title={isCustomModelPending ? "正在解析自定义模型配置…" : m.name}
           >
             <span className="st-crumb">{m.name}</span>
             <ChevronsUpDown />
@@ -610,13 +613,15 @@ export function ModelCatalogExplorer() {
           select={handleSelectRank}
           focus={focus}
           setFocus={handleSetFocus}
-          locate={() => setRankLocatorOpen(true)}
+          locate={() => {
+            if (!isCustomHandoffGated) setRankLocatorOpen(true);
+          }}
           preserveParams={params}
           hideHeader
         />
       </div>
 
-      {pickerOpen && (
+      {pickerOpen && !isCustomModelPending && (
         <CatalogModelPicker
           current={m}
           imported={imported}
@@ -626,7 +631,7 @@ export function ModelCatalogExplorer() {
         />
       )}
 
-      {rankLocatorOpen && (
+      {rankLocatorOpen && !isCustomHandoffGated && (
         <RankLocatorDialog
           plan={plan}
           rank={rank}

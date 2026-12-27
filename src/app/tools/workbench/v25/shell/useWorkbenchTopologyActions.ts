@@ -37,6 +37,7 @@ import {
   type ExternalWorkloadV25,
   GOLDEN_RECIPE_CONFIGS_V25,
   type GoldenRecipeIdV25,
+  type ParsedV25UrlState,
   type PerfAxisKindV25,
   type PerfWorkloadPresetV25,
   type RestoreStateV25,
@@ -92,6 +93,7 @@ export interface WorkbenchTopologyActionsInput {
   readonly canEnterLiveFromDeploy: boolean;
   readonly hasValidDrilledSource: boolean;
   readonly calibratedOverrides: WorkbenchConfigOverrides | null;
+  readonly parsedAnchorRef: React.MutableRefObject<ParsedV25UrlState>;
   readonly anchoredRunIdRef: React.MutableRefObject<string | null>;
   readonly setSelectedSweepXValue: (x: number) => void;
   readonly syncUrl: (next: SyncUrlPatch, mode: "push" | "replace") => void;
@@ -152,6 +154,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     canEnterLiveFromDeploy,
     hasValidDrilledSource,
     calibratedOverrides,
+    parsedAnchorRef,
     anchoredRunIdRef,
     setSelectedSweepXValue,
     syncUrl,
@@ -508,6 +511,13 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
           ? { surface: "modern", stage: cfg.stage === "live" ? "live" : "deploy" }
           : { surface: "v25", stage: cfg.stage },
       );
+      parsedAnchorRef.current = {
+        ...parsedAnchorRef.current,
+        recipe: recipeId,
+        reqId: cfg.defaultFocusReqId,
+        clockMs: cfg.defaultClockMs,
+        rangeMs: null,
+      };
       anchoredRunIdRef.current = null;
       setRevision((r) => r + 1);
       syncUrl(
@@ -536,6 +546,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       );
     },
     [
+      parsedAnchorRef,
       anchoredRunIdRef,
       setSelectedSweepXValue,
       syncUrl,
