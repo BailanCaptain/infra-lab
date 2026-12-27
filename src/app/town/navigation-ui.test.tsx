@@ -8,6 +8,8 @@ import { DistrictBanner } from "./DistrictBanner";
 import { FerryOverlay } from "./FerryOverlay";
 import { MinimapHud } from "./MinimapHud";
 import { SignpostBubble } from "./SignpostBubble";
+import { BOOKHOUSE_BADGE_TITLES, StageOverlay } from "./StageOverlay";
+import { initial, Tour } from "./tour";
 import { WaypointIndicator } from "./WaypointIndicator";
 import { WorldMapModal } from "./WorldMapModal";
 
@@ -78,6 +80,9 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
     expect(lockedHtml).toContain("开启自由探索解锁");
     expect(lockedHtml).not.toContain("游乐场");
     expect(lockedHtml).not.toContain("/12★");
+    // Progressive disclosure: default "all" view does not dump all 40 expanded courtyard pins at once
+    const lockedCourtPinCount = (lockedHtml.match(/data-kind="court"/g) ?? []).length;
+    expect(lockedCourtPinCount).toBeLessThan(12);
 
     const freeHtml = renderToStaticMarkup(
       createElement(WorldMapModal, {
@@ -97,6 +102,8 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
     expect(freeHtml).toContain("自由探索");
     expect(freeHtml).toContain("驿站快传");
     expect(freeHtml).toContain("创客");
+    // Completed Act 1 chapters outside focused Act 5 collapse into compact emerald seal dots
+    expect(freeHtml).toContain("town-map-dot");
   });
 
   it("renders FerryOverlay proximity prompt, cloud-locked routes in sequential mode, and open routes in free-roam", () => {
@@ -111,7 +118,9 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
         onOpenWorldMap: vi.fn(),
       }),
     );
+    expect(promptHtml).toContain("溪谷游船埠");
     expect(promptHtml).toContain("西岸青石总渡");
+    expect(promptHtml).toContain("点击木船或按 E 登船顺流观景");
 
     const lockedMenuHtml = renderToStaticMarkup(
       createElement(FerryOverlay, {
@@ -143,18 +152,35 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
     expect(freeMenuHtml).toContain("南湾潮汐码头");
   });
 
-  it("renders SignpostBubble, off-screen WaypointIndicator, and RPG DistrictBanner", () => {
+  it("renders SignpostBubble only on explicit pin/hover, top-docked WaypointIndicator, and RPG DistrictBanner", () => {
     const view = { x: 2400, y: 1800, w: 1280, h: 720, z: 1 };
-    const signpostHtml = renderToStaticMarkup(
+    const silentSignpostHtml = renderToStaticMarkup(
       createElement(SignpostBubble, {
-        signpostId: "S1",
+        signpostId: null,
+        hoveredSignpostId: null,
         view,
         heroPoint: spawn,
         activeWaypoint: sampleWaypoint,
         onSelectArm: vi.fn(),
       }),
     );
+    expect(silentSignpostHtml).toBe("");
+
+    const signpostHtml = renderToStaticMarkup(
+      createElement(SignpostBubble, {
+        signpostId: "S1",
+        hoveredSignpostId: "S2",
+        view,
+        heroPoint: spawn,
+        activeWaypoint: sampleWaypoint,
+        mainlineChapter: 18,
+        onSelectArm: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    // Pinned signpostId takes precedence over transient hoveredSignpostId
     expect(signpostHtml).toContain('data-testid="signpost-bubble-S1"');
+    expect(signpostHtml).toContain("西岸六院岔路木牌");
     expect(signpostHtml).toContain("排班船闸");
 
     const indicatorHtml = renderToStaticMarkup(
@@ -167,6 +193,7 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
       }),
     );
     expect(indicatorHtml).toContain('data-testid="waypoint-indicator"');
+    expect(indicatorHtml).toContain("top:18px");
     expect(indicatorHtml).toContain("#28 冲压锻台");
     expect(indicatorHtml).toContain("快传");
 
@@ -178,5 +205,52 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
     );
     expect(bannerHtml).toContain("第六幕 · 东坡达芬奇铜坊");
     expect(bannerHtml).toContain("✦ 新聚落发现");
+  });
+
+  it("renders V5 in-world chapter badges (01..40), 8 bookhouse plaques, and courtyard gate signs in walk mode", () => {
+    const tour = new Tour({
+      ...initial(),
+      progression: { unlockedChapter: 2, completedChapters: [1], freeRoam: false },
+    });
+    const walkHtml = renderToStaticMarkup(
+      createElement(StageOverlay, {
+        tour,
+        s: tour.get(),
+        expanded: false,
+      }),
+    );
+    expect(walkHtml).toContain('data-testid="world-chapter-badge-1"');
+    expect(walkHtml).toContain('data-act="1"');
+    expect(walkHtml).toContain("一幕 · 01");
+    expect(walkHtml).toContain('data-completed="true"');
+    expect(walkHtml).toContain('data-testid="world-chapter-badge-2"');
+    expect(walkHtml).toContain('data-main-target="true"');
+    expect(walkHtml).toContain("源流递信台");
+    expect(walkHtml).toContain('data-testid="world-pavilion-badge-G1"');
+    expect(walkHtml).toContain('data-testid="world-boat-badge-W1"');
+    expect(walkHtml).toContain('data-testid="overview-district-badge-1"');
+    expect(walkHtml).toContain(BOOKHOUSE_BADGE_TITLES.G1);
+    expect(walkHtml).toContain(BOOKHOUSE_BADGE_TITLES.G5);
+    expect(walkHtml).toContain("第一幕 · 北林字坊");
+    expect(walkHtml).toContain('data-locked="true"');
+
+    const suppressedHtml = renderToStaticMarkup(
+      createElement(StageOverlay, {
+        tour,
+        s: tour.get(),
+        expanded: false,
+        suppressed: true,
+      }),
+    );
+    expect(suppressedHtml).not.toContain("town-world-labels");
+
+    const filmHtml = renderToStaticMarkup(
+      createElement(StageOverlay, {
+        tour,
+        s: { ...tour.get(), mode: "main" },
+        expanded: false,
+      }),
+    );
+    expect(filmHtml).not.toContain("town-world-labels");
   });
 });

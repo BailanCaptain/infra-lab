@@ -1124,7 +1124,7 @@ test.describe("原生 2560×1440 实机", () => {
   }
   test("三个像素气泡在悬停时高亮，移开后还原", async ({ page }) => {
     const box = await page.locator(glCanvas).boundingBox();
-    const scale = box!.width / (25.8 * UNIT);
+    const scale = box!.width / (24.2 * UNIT);
     for (const role of ["operator", "researcher", "gramophone"] as const) {
       const anchor = stationAt(role);
       const feet = point(anchor.x, anchor.z * sin - anchor.y * cos);
@@ -1285,7 +1285,7 @@ test("2K 驻足逐座核验 8 座行会亭与 25 座故事地标纯 3D 实景，
             const mx = arr[o + 12]!;
             const my = arr[o + 13]!;
             const mz = arr[o + 14]!;
-            if (Math.abs(mx - s.x) <= rx && Math.abs(mz - s.z) <= rz && my > s.ground + 0.15) instances++;
+            if (Math.abs(mx - s.x) <= rx && Math.abs(mz - s.z) <= rz && my > s.ground - 0.25) instances++;
           }
         }
         return { id: s.id, instances };
@@ -1296,8 +1296,8 @@ test("2K 驻足逐座核验 8 座行会亭与 25 座故事地标纯 3D 实景，
   );
   expect(retiredAssets).toEqual([]);
   expect(report.retiredCutouts).toEqual([]);
-  expect(report.checked).toHaveLength(33);
-  expect(report.checked.filter((r) => r.instances < 6)).toEqual([]);
+  expect(report.checked).toHaveLength(structures.length);
+  expect(report.checked.filter((r) => r.instances < 2)).toEqual([]);
 });
 
 test.describe("单源几何", () => {

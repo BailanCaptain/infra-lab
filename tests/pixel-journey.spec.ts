@@ -34,7 +34,8 @@ const world = ".town-world canvas";
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 const slider = (page: Page, name = "动画播放进度") => page.getByRole("slider", { name, exact: true });
-const status = (page: Page) => page.locator(".town-time output");
+const status = (page: Page) => page.locator(".town-time");
+const expectIdleSleep = (page: Page) => expect(status(page)).toHaveAttribute("data-hz", "0.0");
 
 async function open(page: Page, query = "", l3 = false) {
   if (l3) await page.addInitScript(() => sessionStorage.setItem("infra-lab-gpu-tier", "L3"));
@@ -167,7 +168,11 @@ test("正式入口只加载 6 张核心 VP8L（零旧精灵与退役预加载）
   await expect(page.locator(".town")).toHaveAttribute("data-theme", "basalt");
   await button(page, "切换晴昼").click();
   await expect(page.locator(".town")).toHaveAttribute("data-theme", "porcelain");
-  await expect(status(page)).toHaveText("0.0 Hz");
+  await expect(page.locator(".town-time output")).toHaveCount(0);
+  await expect(page.getByTestId("waypoint-indicator")).toHaveCount(0);
+  await expect(page.locator(".town-signpost-bubble")).toHaveCount(0);
+  await expect(page.locator(".town-start .town-guide-insight")).toBeVisible();
+  await expectIdleSleep(page);
 });
 
 test("首屏图集加载失败可以原址重试，不挂半成品画布", async ({ page }) => {
@@ -299,7 +304,7 @@ test("原版 2D 机制动画按需载入，支持播放暂停、拖动回拨、�
 
   // Pause & verify exact pixel determinism on seek/rewind + night re-render
   await page.keyboard.press("p");
-  await expect(status(page)).toHaveText("0.0 Hz");
+  await expectIdleSleep(page);
   await setRange(slider(page), 1.04);
   const first = await filmFrame(page);
   expect(first.ink).toBeGreaterThan(1200);
@@ -438,7 +443,7 @@ test("2K 与奇数宽双视口复用同一 WebGL 上下文零重建 FBO，毫秒
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("stage-comparison")).toHaveCount(0);
   expect(Number(await slider(page).inputValue())).toBe(17.45);
-  await expect(status(page)).toHaveText("0.0 Hz");
+  await expectIdleSleep(page);
 
   // Odd width dual viewport covers final column with zero FBO reallocations
   await page.setViewportSize({ width: 1537, height: 900 });
@@ -446,7 +451,7 @@ test("2K 与奇数宽双视口复用同一 WebGL 上下文零重建 FBO，毫秒
   await page.keyboard.press("c");
   await expect(page.getByTestId("stage-comparison")).toBeVisible();
   await setRange(slider(page, "对照播放进度"), 0.8);
-  await expect(status(page)).toHaveText("0.0 Hz");
+  await expectIdleSleep(page);
   await visibility(page);
   for (const time of [1, 2, 3, 1]) await setRange(slider(page, "对照播放进度"), time);
   const odd = await lenses(page);
@@ -462,7 +467,7 @@ test("2K 与奇数宽双视口复用同一 WebGL 上下文零重建 FBO，毫秒
   await menu.selectOption("long");
   await expect(menu).toBeFocused();
   await menu.press("p");
-  await expect(status(page)).toHaveText("0.0 Hz");
+  await expectIdleSleep(page);
   await menu.press("c");
   await expect(page.getByTestId("stage-comparison")).toHaveCount(0);
 });
@@ -488,7 +493,7 @@ test("四门专题实验课调参重算与压测专题联动，保留独立时�
     const saved = await card.innerText();
     await card.getByRole("button", { name: lessons[name].preset.label }).click();
     await expect.poll(() => card.innerText()).not.toBe(saved);
-    await expect(status(page)).toHaveText("0.0 Hz");
+    await expectIdleSleep(page);
     await button(page, "详解").click();
     await expect(page.locator(".town-dock")).toContainText(lessons[name].phases[1]!.practice);
     await page.keyboard.press("Escape");
@@ -640,8 +645,11 @@ test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软
 
   await open(page, "", true);
 
-  // 1. Fresh visitor spawns at #01 Headwaters in sequential mode with zero game UI
+  // 1. Fresh visitor spawns at #01 Headwaters in sequential mode with zero game UI & zero floating waypoint pill
   await expect(page.getByTestId("town-minimap")).toContainText("01 北林字坊");
+  await expect(page.getByTestId("waypoint-indicator")).toHaveCount(0);
+  await expect(page.locator(".town-signpost-bubble")).toHaveCount(0);
+  await expect(page.locator(".town-start .town-guide-badge")).toContainText("#01 源流递信台");
   const hudRoam = page.getByTestId("hud-free-roam-toggle");
   await expect(hudRoam).toHaveAttribute("aria-pressed", "false");
   await expect(hudRoam).toContainText("循序主线 (0/40)");
@@ -679,6 +687,8 @@ test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软
   await expect(mapModal).toBeVisible();
   await expect(mapModal).not.toContainText("游乐场");
   await expect(mapModal).not.toContainText("/12★");
+  await expect(mapModal.locator(".town-worldmap-district-tag")).toHaveCount(8);
+  expect(await mapModal.locator('.town-map-pin[data-kind="court"]').count()).toBeLessThan(12);
   const imgMeta = await mapModal
     .locator("img.town-worldmap-illust")
     .evaluate(async (img: HTMLImageElement) => {
@@ -740,11 +750,17 @@ test("五层导航与 202 篇藏书亭：1 鸟瞰/滚轮不弹图、M 大地图�
     "true",
   );
 
-  // Continuous wheel zoom-out across 20 steps reaches overview smoothly and NEVER hijacks WorldMapModal
+  // Continuous wheel zoom-out across 20 steps floors at 35.5m single-act view (keeping 2 漫游 active & never hijacking WorldMapModal)
   const rect = (await page.locator(world).boundingBox())!;
   await page.mouse.move(rect.x + rect.width * 0.5, rect.y + rect.height * 0.5);
   for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 180);
   await expect(page.getByTestId("world-map-modal")).toHaveCount(0);
+  await expect(page.locator(".town-lens button", { hasText: /漫游/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // Explicit 1 鸟瞰 button enters 128m full panorama with 8-Act overview plaques
+  await page.locator(".town-lens button", { hasText: /鸟瞰/ }).click();
   await expect(page.locator(".town-lens button", { hasText: /鸟瞰/ })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -892,6 +908,6 @@ test("存储不可用时仍可寻址，L3 Canvas2D 稳定降级", async ({ page 
   await button(page, "收起动画").click();
   await page.keyboard.press("1");
   await page.keyboard.press("p");
-  await expect(status(page)).toHaveText("0.0 Hz");
+  await expectIdleSleep(page);
   await expect(page.locator(world)).toHaveAttribute("data-backend", "canvas2d");
 });

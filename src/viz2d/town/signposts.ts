@@ -5,11 +5,11 @@ import type { View } from "./camera";
 import type { Kit } from "./scene";
 
 const tilt = cos / sin;
-const SIGNPOST_TOP_OFFSET_M = 1.42;
+const SIGNPOST_TOP_PROJ_M = 1.75;
 
 export function signpostTopProjected(post: SignpostNode): Point {
   const groundY = height(post.x, post.z);
-  return point(post.x, post.z * sin - (groundY + SIGNPOST_TOP_OFFSET_M) * cos);
+  return point(post.x, post.z * sin - groundY * cos - SIGNPOST_TOP_PROJ_M);
 }
 
 export function signpostScreenAnchor(
@@ -26,6 +26,7 @@ export function signpostScreenAnchor(
 
 /**
  * Hit-tests whether a camera-projected world cursor point hovers a crossroads wooden signpost.
+ * Contoured T-profile: narrow post stem (+/-0.24m below 0.78m) and full arrow board (+/-0.72m above 0.78m).
  */
 export function pickSignpostAt(projectedCursor: Point): SignpostNode | null {
   const cx = east(projectedCursor);
@@ -33,8 +34,11 @@ export function pickSignpostAt(projectedCursor: Point): SignpostNode | null {
   for (const post of SIGNPOSTS) {
     const baseY = height(post.x, post.z);
     const footProjY = post.z * sin - baseY * cos;
-    const topProjY = post.z * sin - (baseY + SIGNPOST_TOP_OFFSET_M) * cos;
-    if (Math.abs(cx - post.x) <= 0.42 && cy >= topProjY - 0.12 && cy <= footProjY + 0.14) {
+    const topProjY = footProjY - SIGNPOST_TOP_PROJ_M;
+    if (cy < topProjY - 0.12 || cy > footProjY + 0.12) continue;
+    const rise = footProjY - cy;
+    const halfW = rise >= 0.74 ? 0.72 : 0.24;
+    if (Math.abs(cx - post.x) <= halfW) {
       return post;
     }
   }

@@ -204,10 +204,10 @@ export function mountStageActors(
       k.add(k.square, k.glow, 0xff6a1a, 0, 0, 0, texel * 2.2, texel * 2.2, texel * 2.2, 0, pi / 4, 0, root);
       k.add(k.square, k.glow, 0xfff49c, 0, 0.05, 0.05, texel * 1.5, texel * 1.5, texel * 1.5, 0, 0, 0, root);
     } else if (i < MAX_SPARK_SLOTS + MAX_STEAM_SLOTS) {
-      // Billowing 3-lobe high-pressure white steam cloud
-      k.orb("plain", 0xffffff, 0, 0, 0, 0.28, 0.24, 0.28, 0, 0, 0, root);
-      k.orb(k.glow, 0xfff8ee, 0.09, 0.06, 0.04, 0.2, 0.18, 0.2, 0, 0, 0, root);
-      k.orb("plain", 0xf2efe9, -0.09, 0.04, -0.03, 0.19, 0.17, 0.19, 0, 0, 0, root);
+      // Billowing 3-lobe 16-bit pixel-stepped white steam cloud
+      k.box("plain", 0xffffff, 0, 0, 0, 0.26, 0.22, 0.26, 0, 0.25, 0, root);
+      k.box(k.glow, 0xfff8ee, 0.09, 0.06, 0.04, 0.19, 0.17, 0.19, 0, -0.35, 0, root);
+      k.box("plain", 0xf2efe9, -0.09, 0.04, -0.03, 0.18, 0.16, 0.18, 0, 0.42, 0, root);
     } else {
       // Wide luminous concentric emerald water ripple rings
       k.add(k.ring, k.glow, 0x16ebd0, 0, 0, 0, 0.86, 0.86, 1.05, pi / 2, 0, 0, root);

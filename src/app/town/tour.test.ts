@@ -24,8 +24,17 @@ describe("原版动画的单一播放时钟与方案 A 循序进度", () => {
     expect(tour.get().progression.unlockedChapter).toBe(1);
     expect(onUnlock).not.toHaveBeenCalled();
 
-    // Lighting #01 unlocks #02 and fires unlock callback once
-    tour.markChapterCompleted(1);
+    // Inspecting/pinning a journal card (fly/probe) or locating without playback (visit(1, false))
+    // must NOT auto-complete #01 (P1-11)
+    tour.fly(mainSite(1));
+    tour.probe(mainSite(1).probe, true);
+    tour.visit(1, false);
+    expect(tour.get().progression.completedChapters).toEqual([]);
+    expect(tour.get().progression.unlockedChapter).toBe(1);
+    expect(onUnlock).not.toHaveBeenCalled();
+
+    // Starting playback via toggle() completes #01 and unlocks #02
+    tour.toggle();
     expect(tour.get().progression.unlockedChapter).toBe(2);
     expect(tour.get().progression.completedChapters).toEqual([1]);
     expect(onUnlock).toHaveBeenCalledWith(1, 2);

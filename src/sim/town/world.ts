@@ -13,6 +13,7 @@ import {
 import { surveyGrove } from "./grove";
 import { markers } from "./markers";
 import { bank, inner, land, obstructions, passage, passes, plots, ridge, ridges, trees } from "./park";
+import { courtyardWallFootprints } from "./pavilions";
 import { onWharf, plankRise } from "./wharf";
 // Simulation uses 50 units per metre. Horizontal coordinates x,y map to Three x,z.
 export const UNIT = 50,
@@ -251,7 +252,7 @@ export function meadowHeight(x: number, z: number) {
 }
 // Low lanterns sit just off the walking line, where the paths enter the woods.
 export const trailLamps = [
-  [6.428, -4.727],
+  [7.85, -6.35],
   [9.31, -2.064],
 ] as const;
 export const sockets = Array.from({ length: 16 }, (_, i) => ({
@@ -481,8 +482,10 @@ function barriers(): Bounds[] {
     ...fixtures,
     ...pavilionFootprints,
     ...storybookLandmarkFootprints,
+    ...courtyardWallFootprints,
     ...grove.bounds,
-    ...markers.map((m) => m.bounds),
+    // Only the 2 visible archive boards carry physical collision; 160 retired lawn lecterns/valves are hidden in 3D.
+    ...markers.filter((m) => m.kind === "archive_board").map((m) => m.bounds),
     ...obstructions,
     ...ridges.map(({ x, z, w, d }) => footprint(x, z, w * 1.17, d * 1.17)),
     ...rimStones.map(({ x, z, w, d }) => footprint(x, z, w * 1.17, d * 1.17)),

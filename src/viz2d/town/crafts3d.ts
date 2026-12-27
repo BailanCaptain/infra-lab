@@ -585,8 +585,9 @@ function buildLighthouse(k: Kit, root: T.Object3D, outage: boolean, scale: numbe
       const isDark = i % 2 === 0;
       const mat = isDark ? smokeDarkMat : smokeLightMat;
       const tint = isDark ? 0x4b535e : 0x7b8592;
-      k.add(k.ball, mat, tint, 0, 0, 0, 0.44, 0.34, 0.44, 0, 0, 0, puff);
-      k.add(k.ball, smokeLightMat, 0x9aa4b0, 0.16, 0.1, -0.07, 0.32, 0.25, 0.32, 0, 0, 0, puff);
+      k.box(mat, tint, 0, 0, 0, 0.36, 0.28, 0.36, 0, 0.35 * i, 0, puff);
+      k.box(smokeLightMat, 0x9aa4b0, 0.14, 0.12, -0.06, 0.24, 0.2, 0.24, 0, 0.22 * i, 0, puff);
+      k.box(mat, 0x5c6570, -0.11, 0.08, 0.08, 0.2, 0.18, 0.2, 0, -0.25 * i, 0, puff);
       k.motion.push(({ state, study, reduced }) => {
         const phase = study?.act === 8 ? 2 * study.progress : state.time * 0.34;
         const u = reduced ? (i + 0.3) / puffCount : (phase + i / puffCount) % 1;

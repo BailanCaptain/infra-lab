@@ -12,7 +12,7 @@ import {
   WAYPOINTS,
   waypointById,
 } from "./waypoints";
-import { east, makeWorld, south, spawn, TILE, walkable } from "./world";
+import { east, makeWorld, south, spawn, TILE, walkable, wet } from "./world";
 
 const sharedWorld = makeWorld();
 
@@ -111,6 +111,84 @@ describe("waypoints (溪流渡口小船与森林钟亭驿站)", () => {
     expect(end.x).toBeCloseTo(waypointById("W7").mooringX, 2);
     expect(end.z).toBeCloseTo(waypointById("W7").mooringZ, 2);
     expect(mid.speedFactor).toBeGreaterThan(start.speedFactor);
+  });
+
+  it("全 36 条摆渡航线（含两段联航）按 1,001 点高密采样 + 真实 1.54×0.84m 船底与 2.08m 尖艏全包络 0 毫米穿岸", () => {
+    // Actual Three.js skiff bottom box in ferry.ts (x in [-0.79, 0.75], z in [-0.42, 0.42])
+    const skiffBottomSamples: readonly (readonly [number, number])[] = [
+      [-0.79, -0.42],
+      [-0.79, 0.42],
+      [0.75, -0.42],
+      [0.75, 0.42],
+      [0, -0.42],
+      [0, 0.42],
+      [-0.79, 0],
+      [0.75, 0],
+    ];
+    // Tapered skiff waterline perimeter matching ferry.ts (2.08m length x 0.88m waterline beam)
+    const hullSamples: readonly (readonly [number, number])[] = [
+      [1.05, 0],
+      [0.82, -0.29],
+      [0.82, 0.29],
+      [0.52, -0.41],
+      [0.52, 0.41],
+      [0, -0.44],
+      [0, 0.44],
+      [-0.55, -0.41],
+      [-0.55, 0.41],
+      [-0.86, -0.27],
+      [-0.86, 0.27],
+      [-1.03, 0],
+    ];
+    let boatTripCount = 0;
+    for (const a of WAYPOINTS) {
+      for (const b of WAYPOINTS) {
+        if (a.id === b.id) continue;
+        const plan = resolveFerryTravel(a.id, b.id);
+        if (plan.mode !== "boat") continue;
+        boatTripCount++;
+        const usesNarrowLotusArm =
+          (a.id === "W8" && b.id !== "W8b") ||
+          (b.id === "W8" && a.id !== "W8b") ||
+          (a.id === "W5" && b.id === "W8b") ||
+          (a.id === "W8b" && b.id === "W5");
+        for (let i = 0; i <= 1000; i++) {
+          const p = sampleFerrySpline(plan.knots, i / 1000);
+          expect(wet(p.x, p.z), `${a.id}->${b.id} center@${i}`).toBe(true);
+          const c = Math.cos(p.yaw);
+          const s = Math.sin(p.yaw);
+          for (const [lu, lv] of skiffBottomSamples) {
+            expect(
+              wet(p.x + lu * c - lv * s, p.z + lu * s + lv * c),
+              `${a.id}->${b.id} skiffBottom(${lu},${lv})@${i}`,
+            ).toBe(true);
+          }
+          for (const [lu, lv] of hullSamples) {
+            const hx = p.x + lu * c - lv * s;
+            const hz = p.z + lu * s + lv * c;
+            expect(wet(hx, hz), `${a.id}->${b.id} hull(${lu},${lv})@${i}`).toBe(true);
+          }
+          if (!usesNarrowLotusArm && i % 5 === 0) {
+            for (const lu of [-1.0, 0, 1.0]) {
+              for (const lv of [-0.48, 0.48]) {
+                expect(
+                  wet(p.x + lu * c - lv * s, p.z + lu * s + lv * c),
+                  `${a.id}->${b.id} box(${lu},${lv})@${i}`,
+                ).toBe(true);
+              }
+            }
+          } else if (usesNarrowLotusArm && p.z >= 11.8 && p.z <= 14.5) {
+            for (const lv of [-0.48, 0.48]) {
+              expect(
+                wet(p.x - lv * s, p.z + lv * c),
+                `${a.id}->${b.id} z=${p.z.toFixed(2)} midship beam ±0.48m`,
+              ).toBe(true);
+            }
+          }
+        }
+      }
+    }
+    expect(boatTripCount).toBe(36);
   });
 
   it("detects nearest waypoint within 2.45m interaction radius", () => {

@@ -23,7 +23,7 @@ import { frameClock } from "./clock";
 import { controls, operatorFrame, operatorHeight } from "./controls";
 import { bubbleSpace, emoteAt, emoteState, type Station, stationAt, stations } from "./poses";
 import { hosts, inspect, instrument, landmarks, towers } from "./probe";
-import { isActBlocked } from "./stage";
+import { isActBlocked, resolveSelectTarget } from "./stage";
 import {
   CHAR_TEXELS_PER_METRE,
   companions,
@@ -58,9 +58,9 @@ describe("南区三维正交投影", () => {
     [3840, 2104],
     [3440, 1384],
     [1280, 960],
-  ])("%i×%i 四档视距支持无级滚轮缩放到全八幕 ~112m 鸟瞰全景与 1.35× 聚焦", (w, h) => {
+  ])("%i×%i 四档视距支持滚轮在 35.5m 单幕全院至 1.35× 聚焦间缩放，并可切至 ~128m 鸟瞰全景", (w, h) => {
     expect(distances).toEqual(["overview", "neighborhood", "stroll", "focus"]);
-    expect(MAX_VIEW_METRES).toBe(112);
+    expect(MAX_VIEW_METRES).toBe(128);
     const camera = new Camera();
     camera.resize(w, h);
     expect(camera.x).toBe(center.x);
@@ -71,8 +71,8 @@ describe("南区三维正交投影", () => {
     expect(w / stops.overview / UNIT).toBeGreaterThanOrEqual(95);
     expect(w / stops.overview / UNIT).toBeLessThanOrEqual(MAX_VIEW_METRES + 0.1);
     for (const [mode, m] of [
-      ["neighborhood", 32],
-      ["stroll", 25.8],
+      ["neighborhood", 35.5],
+      ["stroll", 24.2],
       ["focus", 16.65],
     ] as const) {
       expect(w / stops[mode] / UNIT).toBeCloseTo(m);
@@ -86,17 +86,27 @@ describe("南区三维正交投影", () => {
       expect(camera.project(px).x).toBeCloseTo(p.x, 8);
       expect(camera.project(px).y).toBeCloseTo(p.y, 8);
     }
-    // Zooming all the way out reaches full-park overview smoothly; zooming in reaches 1.35x focus.
-    camera.select("neighborhood");
+    // Wheel zoom-out clamps at neighborhood (~35.5m single-act view) so 01..40 badges never vanish;
+    // explicit select("overview") reaches 128m full panorama, and wheel zoom-in returns smoothly.
+    camera.select("stroll");
     camera.finish();
     camera.wheel(px, 240);
-    expect(camera.target.z).toBeLessThan(stops.neighborhood);
+    expect(camera.target.z).toBeLessThan(stops.stroll);
+    expect(camera.target.z).toBeGreaterThanOrEqual(stops.neighborhood - 1e-6);
     camera.wheel(px, 4000);
+    expect(camera.target.z).toBeCloseTo(stops.neighborhood, 6);
+    expect(camera.mode).toBe("neighborhood");
+    camera.select("overview");
+    camera.finish();
     expect(camera.target.z).toBeCloseTo(stops.overview, 6);
     expect(camera.mode).toBe("overview");
+    camera.wheel(px, -180);
+    expect(camera.target.z).toBeGreaterThanOrEqual(stops.neighborhood - 1e-6);
     camera.wheel(px, -6000);
     expect(camera.target.z).toBeCloseTo(stops.focus * 1.35, 6);
     expect(camera.mode).toBe("focus");
+    camera.select("neighborhood");
+    camera.finish();
     camera.pan(WORLD_W, WORLD_H);
     expect(camera.view.x).toBeCloseTo(0);
     expect(camera.view.y).toBeCloseTo(((1 - sin) * WORLD_H) / 2);
@@ -362,4 +372,31 @@ it("方案 A 跨幕物理软门禁仅拦截迈入未解锁幕，不阻断同幕/
   expect(isActBlocked(4, 5, 2, false)).toBe(true);
   // Free roam unlocks every Act boundary immediately
   expect(isActBlocked(1, 8, 1, true)).toBe(false);
+});
+
+it("鸟瞰后切回漫游（2 漫游）或近景（3 驻足）时自动锚定主角并恢复跟随，绝不跳回旧原点", () => {
+  const camera = new Camera();
+  camera.resize(1600, 900);
+  const heroNorth = parkLandings[1]!;
+  // First switch to overview panorama (looks at world center)
+  const over = resolveSelectTarget("overview", heroNorth);
+  expect(over.track).toBe(false);
+  expect(over.aim).toBeUndefined();
+  camera.select("overview", over.aim);
+  camera.finish();
+  expect(camera.x).toBeCloseTo(center.x, 1);
+
+  // Clicking `2 漫游` with no explicit point must smoothly snap back to hero and re-enable tracking
+  const stroll = resolveSelectTarget("stroll", heroNorth);
+  expect(stroll.track).toBe(true);
+  expect(stroll.aim).toEqual(projected(heroNorth));
+  camera.select("stroll", stroll.aim);
+  camera.finish();
+  expect(Math.hypot(camera.x - projected(heroNorth).x, camera.y - projected(heroNorth).y)).toBeLessThan(1);
+
+  // Explicit chapter focus still aims at the requested target without locking onto hero
+  const ch18 = projected(parkLandings[18]!);
+  const explicit = resolveSelectTarget("focus", heroNorth, ch18);
+  expect(explicit.track).toBe(false);
+  expect(explicit.aim).toEqual(ch18);
 });

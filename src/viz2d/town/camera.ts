@@ -1,6 +1,6 @@
 import { center, type Point, sin, UNIT, WORLD_H, WORLD_W } from "../../sim/town/world";
 
-export const MAX_VIEW_METRES = 112;
+export const MAX_VIEW_METRES = 128;
 export const distances = ["overview", "neighborhood", "stroll", "focus"] as const;
 export type Distance = (typeof distances)[number];
 export type SafeInsets = { left?: number; right?: number; bottom?: number };
@@ -13,8 +13,8 @@ export function zooms(w: number, h: number) {
   const overview = Math.max(width / (MAX_VIEW_METRES * UNIT), safeH / (WORLD_H * sin));
   return {
     overview,
-    neighborhood: Math.max(overview, width / (32 * UNIT)),
-    stroll: Math.max(overview, width / (25.8 * UNIT)),
+    neighborhood: Math.max(overview, width / (35.5 * UNIT)),
+    stroll: Math.max(overview, width / (24.2 * UNIT)),
     focus: Math.max(overview, width / (16.65 * UNIT)),
   };
 }
@@ -169,8 +169,9 @@ export class Camera {
   }
   wheel(pixel: Point, delta: number): void {
     this.following = false;
+    if (this.mode === "overview" && delta >= 0) return;
     const stops = zooms(this.w, this.h);
-    const z = clamp(this.target.z * Math.exp(-delta * 0.0017), stops.overview, stops.focus * 1.35);
+    const z = clamp(this.target.z * Math.exp(-delta * 0.0017), stops.neighborhood, stops.focus * 1.35);
     const world = this.project(pixel);
     this.anchor = { world, pixel };
     this.target = { x: world.x - (pixel.x - this.w / 2) / z, y: world.y - (pixel.y - this.h / 2) / z, z };

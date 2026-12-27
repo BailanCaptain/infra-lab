@@ -45,7 +45,7 @@ export function workshopArt(k: Kit, sheet: HTMLImageElement) {
       `
     // Ground contact AO near bottom 25cm + warm golden-hour top-left rim light.
     float baseAO=mix(.64,1.,smoothstep(0.,.26,vCraftPos.y));
-    float craftRim=smoothstep(.45,1.25,vCraftPos.y)*smoothstep(.35,-.45,vCraftPos.x)*(1.-dusk*.82);
+    float craftRim=smoothstep(.45,1.25,vCraftPos.y)*(1.-smoothstep(-.45,.35,vCraftPos.x))*(1.-dusk*.82);
     outgoingLight=(.96*outgoingLight+.058*diffuseColor.rgb)*baseAO+diffuseColor.rgb*vec3(.34,.24,.11)*craftRim;
     outgoingLight/=1.+.51*max(vec3(0.),outgoingLight-.877);
     float lightMark=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));

@@ -143,14 +143,18 @@ void main(){
    float basinFoam=current.a*(.78+.42*waves+.14*sin(cell.y*38.+3.7*t));
    if(run>.001){
      vec2 face=cellCentre(p.xy);
-     float v=face.x+sin(face.x*3.7)*.023;
-     float strands=.26*sin(v*42.)+.19*cos(v*83.+.51)+.23*sin(v*21.-.4*t);
-     float trail=fract(face.y*.96-cell.y*.27+2.04*t+.54*sin(v*11.3)+.17*sin(v*63.2));
-     float thread=fourSteps(.54+strands+.32*smoothstep(.35,.94,trail));
-     vec3 white=mix(vec3(.96,1.,.985),vec3(.138,.337,.435),dusk);
-     vec3 slide=mix(vec3(.095,.475,.475),vec3(.01,.103,.169),dusk);
-     surf=mix(surf,mix(slide,white,thread*.88),run*.94);
-     basinFoam=max(basinFoam,run*(.26+.72*smoothstep(.65,.98,trail)));
+     float stepPhase=fract(p.y*1.12+.1*sin(face.x*2.2));
+     float lip=smoothstep(.72,.95,stepPhase);
+     float ledgeShadow=smoothstep(0.,.28,stepPhase);
+     float v=face.x+sin(face.x*3.4)*.035;
+     float strands=.22*sin(v*28.+t*.6)+.18*cos(v*54.-.4*t);
+     float trail=fract(face.y*1.15-cell.y*.22+1.85*t+.42*sin(v*9.5));
+     float lipSpray=fourSteps(lip*(.76+.28*strands+.24*smoothstep(.45,.96,trail)));
+     float sheen=fourSteps(smoothstep(.58,.96,trail)*(.32+.28*strands))*(1.-lip);
+     vec3 white=mix(vec3(.95,.99,.97),vec3(.16,.34,.42),dusk);
+     vec3 emerald=mix(vec3(.064,.355,.328),vec3(.010,.108,.158),dusk)*mix(.76,1.08,ledgeShadow);
+     surf=mix(surf,mix(emerald,white,clamp(lipSpray*.88+sheen*.24,0.,1.)),run*.55);
+     basinFoam=max(basinFoam,run*lip*(.42+.52*smoothstep(.52,.96,trail)));
    }
    foam=max(foam,max(basinFoam,shore*.78*smoothstep(.12,.88,fleck+.24)));
    if(tex.y>-.58){
@@ -267,24 +271,27 @@ void main(){
  tex.y=clamp(tex.y,0.,1.);
  float u=tex.x+.012*sin(tex.x*18.+tex.y*4.+t*.3);
  if(side){
-   float stream=u*87.+1.33*sin(31.*u)+.46*sin(5.*tex.y+t*1.31);
-   float spray=.51*pow(1.-tex.y,2.)+.125*pow(tex.y,5.);
-   float foam=.214+.151*sin(stream)+.116*cos(stream*1.63-tex.y*2.3)+.064*sin(tex.y*13.+t*8.+stream);
-   vec3 c=mix(vec3(.095,.445,.465),vec3(.96,.995,.98),fourSteps(foam+spray+.08));
-   gl_FragColor=vec4(c*mix(vec3(1.),vec3(.171,.339,.415),dusk),1.);
+   float stream=u*72.+1.1*sin(27.*u)+.42*sin(5.*tex.y+t*1.31);
+   float lipFoam=.62*pow(tex.y,5.)+.56*pow(1.-tex.y,3.2);
+   float streak=.08+.11*sin(stream)+.08*cos(stream*1.5-tex.y*2.3)+.05*sin(tex.y*13.+t*7.+stream);
+   float foamStep=fourSteps(lipFoam+max(0.,streak));
+   vec3 c=mix(vec3(.068,.415,.385),vec3(.95,.995,.975),foamStep);
+   gl_FragColor=vec4(c*mix(vec3(1.),vec3(.171,.339,.415),dusk),mix(.72,.86,foamStep));
    return;
  }
  float runnel=sin(u*33.)*.5+.5;
  // Composite over the plunge pool, fading out each stream at a different height.
  float coverage=smoothstep(.057+.036*runnel,.17+.062*sin(u*141.+t*2.13),tex.y);
- float a=u*146.+3.12*sin(u*36.)+2.*sin(u*7.)+.5*sin(tex.y*6.+t*3.);
- float x=tex.y*14.+t*12.;
- float bands=.26+.15*sin(a*.53)+.103*sin(a*2.15+sin(x))+.057*cos(x+sin(a))+.046*sin(3.*x+2.*a)+.134*sin(19.*u);
- float f=.46*pow(1.-tex.y,4.)+.17*pow(tex.y,8.)+.15*runnel;
+ float a=u*132.+2.6*sin(u*34.)+1.6*sin(u*7.)+.5*sin(tex.y*6.+t*3.);
+ float x=tex.y*14.+t*11.;
+ float bands=.08+.09*sin(a*.53)+.07*sin(a*2.05+sin(x))+.04*cos(x+sin(a))+.06*sin(19.*u);
+ float lipTop=.68*pow(tex.y,5.);
+ float plungeBot=.66*pow(1.-tex.y,3.2);
  // Break the solid bottom of the curtain up into foamy tongues.
  float spindrift=.5+.5*cos(a+sin(24.*tex.y+8.*t));
- f+=.24*spindrift*(1.-smoothstep(.04,.32,tex.y));
- gl_FragColor=vec4(mix(vec3(.095,.42,.425),vec3(.96,.995,.98),fourSteps(bands+f))*mix(vec3(1.),vec3(.237,.411,.477),dusk),fourSteps(coverage));
+ float f=lipTop+plungeBot+.07*runnel+.22*spindrift*(1.-smoothstep(.04,.30,tex.y));
+ float foamStep=fourSteps(max(0.,bands)+f);
+ gl_FragColor=vec4(mix(vec3(.068,.415,.385),vec3(.95,.995,.975),foamStep)*mix(vec3(1.),vec3(.237,.411,.477),dusk),fourSteps(coverage)*.72);
 }`;
 export function waters(env: Sun, target: T.WebGLRenderTarget, dims: T.Vector2, channels: T.BufferGeometry[]) {
   const scene = new T.Scene(),

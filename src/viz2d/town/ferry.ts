@@ -1,5 +1,5 @@
 import * as T from "three";
-import { land, waterLine } from "../../sim/town/park";
+import { inner, land, waterLine } from "../../sim/town/park";
 import {
   type FerryTravelPlan,
   resolveFerryTravel,
@@ -8,8 +8,68 @@ import {
   type WaypointId,
   type WaypointNode,
 } from "../../sim/town/waypoints";
-import { cos, height, type Point, point, projected, sin } from "../../sim/town/world";
+import {
+  brookLevel,
+  brookLip,
+  cos,
+  eastBrook,
+  headwater,
+  lowerLevel,
+  lowerLip,
+  type Point,
+  point,
+  projected,
+  sin,
+  upperLevel,
+  upperLip,
+} from "../../sim/town/world";
 import type { Kit } from "./scene";
+
+function fallSurfaceY(
+  course: typeof headwater,
+  x: number,
+  z: number,
+  lipBase: number,
+  level: number,
+  base: number,
+): number | null {
+  const line = course.section(z);
+  const u = Math.max(0, Math.min(1, 0.5 + (x - line.x) / (2 * (line.r + 0.019))));
+  const lip =
+    lipBase + 0.049 * Math.sin(u * 12.3) + 0.036 * Math.sin(u * 27.3 + 0.6) + 0.021 * Math.cos(u * 38);
+  if (z <= lip) return level;
+  if (z >= lip + 0.228) return null;
+  // Invert monotonic z(f) = lip + 0.228*f + 0.032*sin(pi*f) matching water.ts exactly
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 12; i++) {
+    const mid = 0.5 * (lo + hi);
+    const zm = lip + 0.228 * mid + 0.032 * Math.sin(Math.PI * mid);
+    if (zm < z) lo = mid;
+    else hi = mid;
+  }
+  const f = 0.5 * (lo + hi);
+  return Math.max(base, level - (level - base + 0.065) * f ** 1.63);
+}
+
+/**
+ * Exact water surface height matching water.ts stepped inner falls and continuous outer waterways.
+ */
+export function ferryWaterHeight(x: number, z: number): number {
+  if (!inner(x, z)) return waterLine(x, z);
+  if (headwater.contains(x, z, 0.8)) {
+    const upper = fallSurfaceY(headwater, x, z, upperLip, upperLevel, lowerLevel);
+    if (upper !== null) return upper;
+    const lower = fallSurfaceY(headwater, x, z, lowerLip, lowerLevel, 0);
+    if (lower !== null) return lower;
+    return 0;
+  }
+  if (eastBrook.contains(x, z, 0.8)) {
+    return fallSurfaceY(eastBrook, x, z, brookLip, 0, brookLevel) ?? brookLevel;
+  }
+  if (x >= 1.69 && x <= 6.94 && z >= -0.55 && z <= 4.09) return -0.19;
+  return 0;
+}
 
 export interface FerryRidePose {
   mode: "boat" | "bell";
@@ -75,6 +135,15 @@ export class FerryRideController {
     return dest;
   }
 
+  /** Abort an active ride silently without triggering arrival teleport callback. */
+  cancel(): void {
+    this.plan = null;
+    this.onArriveCallback = null;
+    this.elapsed = 0;
+    this.rippleTimer = 0;
+    for (const r of this.ripples) r.age = 99;
+  }
+
   tick(dt: number): FerryRidePose | null {
     if (!this.plan) return null;
     this.elapsed += Math.max(0, dt);
@@ -112,7 +181,7 @@ export class FerryRideController {
     const progress = Math.max(0, Math.min(1, this.elapsed / Math.max(0.01, plan.durationSec)));
     if (plan.mode === "boat") {
       const sample = sampleFerrySpline(plan.knots, progress);
-      const surfaceY = Math.max(waterLine(sample.x, sample.z), height(sample.x, sample.z)) + 0.04;
+      const surfaceY = ferryWaterHeight(sample.x, sample.z) + 0.04;
       return {
         mode: "boat",
         from: plan.from,
@@ -201,7 +270,7 @@ export function drawFerryPiers2D(
   }
 
   if (ride?.mode === "boat") {
-    const surfaceY = Math.max(waterLine(ride.x, ride.z), height(ride.x, ride.z)) + 0.04;
+    const surfaceY = ferryWaterHeight(ride.x, ride.z) + 0.04;
     const wy = ride.z - surfaceY * tilt;
     const oarSweep = Math.sin(timeSec * 5.6) * 0.45;
     g.save();
@@ -322,7 +391,7 @@ export function mountFerrySkiff(kit: Kit): T.Bone {
       skiff.scale.setScalar(0.0001);
       return;
     }
-    const wy = Math.max(waterLine(ride.x, ride.z), height(ride.x, ride.z)) + 0.035;
+    const wy = ferryWaterHeight(ride.x, ride.z) + 0.035;
     const t = frame.state.time;
     const bob = 0.016 * Math.sin(t * 4.2);
     const pitch = 0.022 * Math.cos(t * 3.6);

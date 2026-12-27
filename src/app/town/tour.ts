@@ -311,7 +311,9 @@ export class Tour implements TownGuide {
       },
       false,
     );
-    this.applyChapterCompletion(chapter);
+    if (playing) {
+      this.applyChapterCompletion(chapter);
+    }
     this.aim(chapter);
   }
   // The first chapter in an act need not be in its opening shot. Conversely
@@ -348,7 +350,6 @@ export class Tour implements TownGuide {
   fly = (site: Site) => {
     const pin = site.probe;
     this.update({ mode: "walk", paused: false, panel: "probe", pin, trial: null, hover: null }, false);
-    this.applyChapterCompletion(pin.chapter);
     if (pin.kind === "anchor") this.stage?.select("focus", pin.position);
     else this.aim(pin.chapter);
   };
@@ -366,7 +367,6 @@ export class Tour implements TownGuide {
     }
     if (target) {
       this.update({ panel: "probe", pin: target, hover: null }, false);
-      this.applyChapterCompletion(target.chapter);
       if (target.kind === "anchor") this.stage?.select("focus", target.position);
       else this.aim(target.chapter);
     } else if (s.panel || s.hover) this.close();
@@ -461,12 +461,16 @@ export class Tour implements TownGuide {
     const playing = s.paused || !c.playing;
     if (playing && c.time >= duration(s)) this.seek(0);
     this.update({ ...withClock(this.state, { time: clockOf(this.state).time, playing }), paused: !playing });
+    if (playing && this.state.mode === "main" && !this.state.trial) {
+      this.applyChapterCompletion(this.state.chapter);
+    }
   };
   private clockAt(time: number, playing: boolean) {
     const s = this.state;
     const c = { time, playing };
     const chapter = s.mode === "main" && !s.trial ? mainStudy(s.chapter, time).chapter : s.chapter;
     this.state = { ...s, ...withClock(s, c), chapter };
+    if (playing && chapter !== s.chapter) this.applyChapterCompletion(chapter);
     // A pinned instrument holds the camera while the clock visits other sites.
     if (chapter !== s.chapter && !s.pin) this.aim(chapter);
   }

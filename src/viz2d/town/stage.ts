@@ -1,6 +1,7 @@
 import { advance, community, warmPatrolIdle } from "../../sim/town/community";
 import { blockAt, mechanismTime, poolState, type Study } from "../../sim/town/demonstration";
 import {
+  type ActId,
   type DistrictBannerSignal,
   DistrictTracker,
   districtAt,
@@ -84,6 +85,17 @@ export function isActBlocked(
   freeRoam: boolean,
 ): boolean {
   return !freeRoam && targetAct > maxUnlockedAct && targetAct > currentAct;
+}
+export function resolveSelectTarget(
+  mode: Distance,
+  hero: Point,
+  targetPoint?: Point,
+): { aim: Point | undefined; track: boolean } {
+  if (mode === "overview") return { aim: targetPoint, track: false };
+  if (targetPoint === undefined || targetPoint === hero) {
+    return { aim: projected(hero), track: true };
+  }
+  return { aim: targetPoint, track: false };
 }
 const movement = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 
@@ -446,14 +458,12 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     resizeBackend();
     invalidate();
   }
-  function select(mode: Distance, point?: Point) {
+  function select(mode: Distance, targetPoint?: Point) {
     explore();
     setCursor();
-    tracking = point === hero;
-    camera.select(
-      mode,
-      point === hero ? projected(hero) : (point ?? (mode === "focus" ? projected(hero) : undefined)),
-    );
+    const { aim, track } = resolveSelectTarget(mode, hero, targetPoint);
+    tracking = track;
+    camera.select(mode, aim);
     if (paused || motion.matches) camera.finish();
     report();
     invalidate();
@@ -472,6 +482,10 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     report();
   }
   function teleportHero(target: Point, opts?: { cameraMode?: Distance; suppressBanner?: boolean }) {
+    if (ferry.active) {
+      ferry.cancel();
+      guide?.onFerryPose?.(null);
+    }
     const safe = snapToWalkable(world, target);
     hero.x = safe.x;
     hero.y = safe.y;
@@ -595,7 +609,10 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
         return false;
       }
     }
-    const path = route(world, hero, target, spare);
+    const unlockedLimit = freeRoam
+      ? undefined
+      : (Math.max(1, Math.min(8, Math.trunc(maxUnlockedAct))) as ActId);
+    const path = route(world, hero, target, spare, unlockedLimit);
     if (!path.length) return false;
     spare = hero.path;
     hero.path = path;

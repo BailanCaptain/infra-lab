@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { route } from "./navigation";
+import { clearSegment, route } from "./navigation";
 import { nearestSignpost, SIGNPOSTS, signpostById, walkDistanceMetres } from "./signposts";
 import { auditEnvelopeClearance } from "./storybookWorld";
 import { snapToWalkable } from "./waypoints";
@@ -32,9 +32,31 @@ describe("signposts (12 座岔路口实体像素木路牌与精确步距测算)"
 
   it("places all 12 signposts beside walkable trail tiles with reachable directional targets", () => {
     expect(SIGNPOSTS).toHaveLength(12);
+    // Regression check for P2-23: S1 arrow to W5 points SW (not N)
+    const s1 = signpostById("S1")!;
+    expect(s1.arms.find((a) => a.targetWaypointId === "W5")?.dir).toBe("SW");
+
     for (const post of SIGNPOSTS) {
       expect(signpostById(post.id)).toBe(post);
       expect(post.arms.length).toBeGreaterThanOrEqual(2);
+      // Direct standPoint (without snapping) must pass boot-radius clearSegment and be reachable from spawn & #01
+      expect(
+        walkable(sharedWorld, Math.floor(post.standPoint.x / TILE), Math.floor(post.standPoint.y / TILE)),
+        `${post.id} raw standPoint walkable`,
+      ).toBe(true);
+      expect(
+        clearSegment(sharedWorld, post.standPoint, post.standPoint, post.act),
+        `${post.id} raw standPoint clearSegment (P2-23)`,
+      ).toBe(true);
+      expect(
+        route(sharedWorld, spawn, post.standPoint).length,
+        `spawn -> ${post.id} standPoint`,
+      ).toBeGreaterThan(0);
+      expect(
+        route(sharedWorld, parkLandings[1]!, post.standPoint).length,
+        `#01 -> ${post.id} standPoint`,
+      ).toBeGreaterThan(0);
+
       const stand = snapToWalkable(sharedWorld, post.standPoint);
       const sx = Math.floor(stand.x / TILE);
       const sy = Math.floor(stand.y / TILE);
@@ -64,6 +86,11 @@ describe("signposts (12 座岔路口实体像素木路牌与精确步距测算)"
     const direct = Math.hypot(east(target) - east(spawn), south(target) - south(spawn));
     expect(distWithWorld).toBeGreaterThanOrEqual(Math.floor(direct));
     expect(distFallback).toBeGreaterThanOrEqual(Math.floor(direct));
+
+    // P2-29: act-gated distance detours around locked Act 7 on #22 -> #23
+    const freeDist = walkDistanceMetres(sharedWorld, parkLandings[22]!, parkLandings[23]!);
+    const gatedDist = walkDistanceMetres(sharedWorld, parkLandings[22]!, parkLandings[23]!, 6);
+    expect(gatedDist).toBeGreaterThan(freeDist);
   });
 
   it("triggers proximity detection within 3.2m of a crossroads signpost", () => {

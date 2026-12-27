@@ -485,6 +485,11 @@ const mainPaths: readonly (readonly Pin[])[] = [
     [1, 25.7],
     [-0.4, 30.22],
   ],
+  [
+    [-25.2, -24.0],
+    [-26.4, -22.19],
+    [-28.6, -22.19],
+  ],
 ];
 // The gorge walk reaches the source above the foundry. The inspection
 // path splits at the southern landing and follows the two tidal headlands.
@@ -547,7 +552,7 @@ export const points = [
   [1, -40.02, -29.52],
   [2, -35.8, -30.71],
   [3, -29.84, -28.89],
-  [4, -23.94, -32.92],
+  [4, -28.6, -24.4],
   [5, -8, -30.6],
   [6, -14.31, -32.82],
   [7, -14.07, -25.38],
@@ -842,8 +847,169 @@ const causeway = ribbons([
     [24.86, 33.81, 0.61],
   ],
 ]);
+type PavingBox = { x: number; z: number; hx: number; hz: number; r: number };
+function roundedBoxSdf(dx: number, dz: number, hx: number, hz: number, r: number): number {
+  const qx = Math.abs(dx) - (hx - r);
+  const qz = Math.abs(dz) - (hz - r);
+  return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - r;
+}
+
+// Seamless terrain-shader bluestone pads for all outer dry workshops & outer Guild Bookhouse plazas.
+const outerGuildPlazas: readonly PavingBox[] = [
+  { x: -35.2, z: -22.75, hx: 2.15, hz: 2.05, r: 0.36 }, // G1
+  { x: 1.5, z: -27.4, hx: 1.9, hz: 1.85, r: 0.34 }, // G2
+  { x: 19.0, z: -31.95, hx: 2.15, hz: 2.05, r: 0.36 }, // G3
+  { x: -25.0, z: -3.85, hx: 2.15, hz: 2.05, r: 0.36 }, // G4
+  { x: 45.5, z: -14.35, hx: 2.2, hz: 2.05, r: 0.36 }, // G6
+  { x: 45.0, z: 16.3, hx: 2.2, hz: 2.05, r: 0.36 }, // G7
+  { x: 6.5, z: 31.3, hx: 2.2, hz: 2.05, r: 0.36 }, // G8
+];
+
+// Seamless rounded bluestone/copper pads under & in front of outer dry STORYBOOK_LANDMARKS architecture.
+const outerLandmarkPads: readonly PavingBox[] = [
+  { x: -39.0, z: -22.8, hx: 1.38, hz: 1.18, r: 0.24 }, // sb-a1-bench
+  { x: -39.8, z: -25.5, hx: 1.18, hz: 0.88, r: 0.22 }, // Act 1 study_scroll_table forecourt
+  { x: -1.6, z: -29.0, hx: 1.48, hz: 1.28, r: 0.28 }, // sb-a2-dome
+  { x: 1.5, z: -23.1, hx: 1.22, hz: 1.08, r: 0.26 }, // sb-a2-fountain
+  { x: 22.6, z: -32.6, hx: 1.42, hz: 1.22, r: 0.26 }, // sb-a3-pergola
+  { x: -25.5, z: 15.85, hx: 2.58, hz: 2.02, r: 0.34 }, // sb-a4-cabin-1
+  { x: -25.0, z: -9.5, hx: 1.38, hz: 1.18, r: 0.24 }, // sb-a4-bench
+  { x: -30.5, z: 7.5, hx: 1.42, hz: 1.22, r: 0.26 }, // sb-a4-pergola
+  { x: 46.0, z: -4.15, hx: 2.55, hz: 1.98, r: 0.34 }, // sb-a6-smithy
+  { x: 46.8, z: -7.6, hx: 1.38, hz: 1.18, r: 0.24 }, // sb-a6-anvil-1
+  { x: 46.0, z: 8.8, hx: 2.08, hz: 1.82, r: 0.32 }, // sb-a7-pav-1
+  { x: 42.5, z: 28.85, hx: 2.55, hz: 1.98, r: 0.34 }, // sb-a7-boathouse
+  { x: 30.5, z: 16.0, hx: 1.32, hz: 1.12, r: 0.24 }, // sb-a7-cart
+  { x: -8.0, z: 26.5, hx: 1.32, hz: 1.18, r: 0.24 }, // sb-a8-scope
+];
+
+const pavingBoxes: readonly PavingBox[] = [
+  ...plots
+    .filter((p) => !onWater(p.n) && !inner(p.x, p.z))
+    .map((p) => ({
+      x: p.x,
+      z: p.z,
+      hx: p.width * 0.5 + 0.42,
+      hz: p.depth * 0.5 + 0.42,
+      r: 0.28,
+    })),
+  ...outerGuildPlazas,
+  ...outerLandmarkPads,
+];
+
+const pavingBoxBins = new Map<number, PavingBox[]>();
+for (const box of pavingBoxes) {
+  const rx = box.hx + 1.2;
+  const rz = box.hz + 1.2;
+  for (let u = Math.floor((box.x - rx) / 4); u <= Math.floor((box.x + rx) / 4); u++) {
+    for (let v = Math.floor((box.z - rz) / 4); v <= Math.floor((box.z + rz) / 4); v++) {
+      const key = u + v * 128;
+      const list = pavingBoxBins.get(key);
+      if (list) list.push(box);
+      else pavingBoxBins.set(key, [box]);
+    }
+  }
+}
+
+// Seamless courtyard bluestone walkways tying each Act's gate -> bookhouse -> workshops -> landing.
+const courtyardWalks = ribbons(
+  [
+    // Welcome tongues from every outer dry workshop to its landing
+    ...plots
+      .filter((p) => !onWater(p.n) && !inner(p.x, p.z))
+      .map((p): readonly Knot[] => [
+        [p.x, p.z, 0.58],
+        [p.landing[0], p.landing[1], 0.58],
+      ]),
+    // Act 1 Northwoods courtyard flagstones (gate -> #04 -> G1 -> #01/#02/#03)
+    [
+      [-39.9, -27.3, 0.56],
+      [-35.8, -28.0, 0.56],
+      [-32.0, -26.4, 0.56],
+      [-29.8, -26.7, 0.56],
+    ],
+    [
+      [-39.8, -25.5, 0.56],
+      [-40.0, -27.3, 0.56],
+    ],
+    [
+      [-35.2, -21.3, 0.56],
+      [-35.8, -26.6, 0.54],
+    ],
+    [
+      [-25.2, -24.0, 0.54],
+      [-26.4, -22.2, 0.54],
+      [-28.6, -22.2, 0.56],
+    ],
+    // Act 2 Mirror Observatory courtyard flagstones
+    [
+      [-15.2, -21.4, 0.54],
+      [-14.1, -25.0, 0.54],
+      [-11.7, -23.5, 0.54],
+      [-2.8, -22.6, 0.54],
+    ],
+    [
+      [1.5, -25.8, 0.56],
+      [1.5, -22.2, 0.54],
+    ],
+    // Act 3 Bamboo Shoal courtyard flagstones
+    [
+      [15.8, -22.0, 0.56],
+      [19.2, -21.2, 0.56],
+      [23.1, -21.3, 0.56],
+    ],
+    [
+      [19.0, -30.2, 0.56],
+      [19.0, -32.6, 0.56],
+      [22.8, -32.8, 0.54],
+    ],
+    // Act 4 West Gorge boardwalk/flagstone links
+    [
+      [-25.0, -2.2, 0.56],
+      [-29.0, -1.8, 0.56],
+      [-32.1, -1.8, 0.54],
+    ],
+    // Act 6 East Copper Foundry lanes
+    [
+      [26.6, -12.6, 0.56],
+      [31.2, -11.4, 0.56],
+      [39.8, -13.8, 0.56],
+      [45.5, -12.6, 0.56],
+    ],
+    // Act 7 Delta courtyard flagstones
+    [
+      [25.4, 5.8, 0.54],
+      [30.9, 5.8, 0.54],
+      [32.9, 11.6, 0.54],
+      [33.1, 17.6, 0.54],
+    ],
+    [
+      [45.0, 14.9, 0.56],
+      [45.4, 12.6, 0.54],
+    ],
+    // Act 8 South Bay harbor promenade & G8 lighthouse plaza
+    [
+      [1.85, 29.64, 0.58],
+      [4.2, 29.8, 0.58],
+      [6.5, 29.9, 0.58],
+    ],
+  ],
+  2.4,
+  6,
+);
+
 export function pavingDistance(x: number, z: number) {
-  return isFoundry(x, z) ? tramway(x, z) : causeway(x, z);
+  let d = isFoundry(x, z) ? tramway(x, z) : causeway(x, z);
+  const walkD = courtyardWalks(x, z);
+  if (walkD < d) d = walkD;
+  const nearBoxes = pavingBoxBins.get(Math.floor(x / 4) + 128 * Math.floor(z / 4));
+  if (nearBoxes) {
+    for (const box of nearBoxes) {
+      const bd = roundedBoxSdf(x - box.x, z - box.z, box.hx, box.hz, box.r);
+      if (bd < d) d = bd;
+    }
+  }
+  return d;
 }
 export const isFoundry = (x: number, z: number) => x > 22 && z < -0.8 && z > -20;
 export function bank(x: number, z: number) {
@@ -989,7 +1155,7 @@ export function woods() {
     [19.62, -24.96, 2.4, 0.19],
     [-18.2, -24.01, 2.36, 0.13],
     [11.28, -23.38, 2.22, 0.22],
-    [-39.76, -23.25, 1.9, 0.96],
+    [-41.1, -22.3, 1.9, 0.96],
     [38.1, -19.35, 2.21, 0.28],
     [-44.34, -15.26, 2.49, 0.85],
     [-42.74, -10.9, 1.96, 0.63],

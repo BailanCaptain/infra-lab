@@ -271,7 +271,15 @@
   border-radius: 5px;
   background: var(--journal-walnut);
   color: var(--journal-walnut-ink);
-  font: 650 12px / 1.35 var(--font-mono);
+  font:
+    700 12px / 1.35 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
   white-space: nowrap;
 }
 .town-plaque-seal strong {
@@ -1152,4 +1160,387 @@
 .town[data-theme="basalt"] .town-chapters button[data-main-target="true"] {
   border-color: #e5b34b;
   background: rgba(94, 68, 22, 0.34);
+}
+
+/* V5 In-World Walnut-Brass Chapter Badges (01..40), Bookhouse Plaques & Gate Signs */
+.town-world-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  contain: layout style;
+}
+
+.town-scene-seal,
+.town-world-gate,
+.town-overview-district {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  white-space: nowrap;
+}
+
+.town-scene-seal[hidden],
+.town-world-gate[hidden],
+.town-overview-district[hidden] {
+  display: none;
+}
+
+.town-scene-seal {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 4px 12px 4px 5px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(222, 174, 96, 0.85);
+  background: linear-gradient(180deg, #402918 0%, #26170d 100%);
+  color: #fff5e4;
+  font: 700 13px / 1 var(--font-sans);
+  box-shadow:
+    0 5px 15px rgba(18, 10, 4, 0.56),
+    inset 0 1px 0 rgba(255, 228, 178, 0.28);
+  cursor: pointer;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background 120ms ease;
+}
+
+.town-scene-seal:hover,
+.town-scene-seal:focus-visible {
+  border-color: #f6ca73;
+  background: linear-gradient(180deg, #543721 0%, #342012 100%);
+  color: #fffaf0;
+  box-shadow:
+    0 0 0 2px rgba(240, 185, 83, 0.42),
+    0 7px 18px rgba(18, 10, 4, 0.62);
+  z-index: 6;
+}
+
+.town-scene-seal-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f3be5c 0%, #df9635 100%);
+  color: #241409;
+  font:
+    800 12px / 1 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  box-shadow: inset 0 1px 0 rgba(255, 246, 214, 0.58);
+}
+
+/* Eight-Act Distinct Warm Palette Badges (0.1s Act+Chapter Recognition) */
+.town-scene-seal--chapter[data-act="1"] .town-scene-seal-num {
+  background: linear-gradient(180deg, #f5c363 0%, #dc9229 100%);
+  color: #241409;
+}
+.town-scene-seal--chapter[data-act="2"] .town-scene-seal-num {
+  background: linear-gradient(180deg, #74d4c0 0%, #3ea390 100%);
+  color: #0d241f;
+}
+.town-scene-seal--chapter[data-act="3"] .town-scene-seal-num {
+  background: linear-gradient(180deg, #9ad473 0%, #5e9d41 100%);
+  color: #14240c;
+}
+.town-scene-seal--chapter[data-act="4"] .town-scene-seal-num {
+  background: linear-gradient(180deg, #e2ac75 0%, #b57742 100%);
+  color: #261509;
+}
+.town-scene-seal--chapter[data-act="5"] .town-scene-seal-num {
+  background: linear-gradient(180deg, #f09579 0%, #cc6349 100%);
+  color: #2a110b;
+}
+.town-scene-seal--chapter[data-act="6"] .town-scene-seal-num {
+  background: linear-gradient(180deg, #f2b169 0%, #c8742b 100%);
+  color: #261306;
+}
+.town-scene-seal--chapter[data-act="7"] .town-scene-seal-num {
+  background: linear-gradient(180deg, #86c0e4 0%, #4e8bb5 100%);
+  color: #0e1f2d;
+}
+.town-scene-seal--chapter[data-act="8"] .town-scene-seal-num {
+  background: linear-gradient(180deg, #f7d171 0%, #d19c28 100%);
+  color: #241806;
+}
+
+.town-scene-seal-name {
+  color: #fff5e4;
+  font: 700 13px / 1 var(--font-sans);
+  letter-spacing: 0.015em;
+}
+
+.town-scene-seal-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #2f8a6b;
+  color: #f5fff9;
+  margin-left: -1px;
+}
+
+.town-scene-seal-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #d6b786;
+  margin-left: -1px;
+}
+
+.town-scene-seal--chapter[data-completed="true"] {
+  border-color: #6ab596;
+}
+
+.town-scene-seal--chapter[data-locked="true"] {
+  opacity: 0.84;
+  border-style: dashed;
+  border-color: rgba(188, 146, 86, 0.68);
+  background: linear-gradient(180deg, rgba(58, 39, 25, 0.9) 0%, rgba(36, 23, 14, 0.92) 100%);
+}
+
+.town-scene-seal--chapter[data-locked="true"] .town-scene-seal-num {
+  background: linear-gradient(180deg, #c79a57 0%, #9b7038 100%);
+  color: #241509;
+}
+
+.town-scene-seal--chapter[data-locked="true"] .town-scene-seal-name {
+  color: #e6d4b6;
+}
+
+.town-scene-seal--chapter[data-main-target="true"] {
+  border-color: #f6c96c;
+  box-shadow:
+    0 0 0 3px rgba(240, 185, 83, 0.46),
+    0 6px 16px rgba(18, 10, 4, 0.56);
+  z-index: 4;
+}
+
+.town-scene-seal--pavilion {
+  padding: 4px 12px 4px 9px;
+  border-radius: 9px;
+  border-color: rgba(222, 174, 96, 0.85);
+  background: linear-gradient(180deg, #432b1a 0%, #27180e 100%);
+}
+
+.town-scene-seal--pavilion svg {
+  color: #f2c472;
+  flex: none;
+}
+
+.town-scene-seal--boat {
+  height: 26px;
+  padding: 2px 10px 2px 8px;
+  border-radius: 999px;
+  border-color: rgba(132, 186, 206, 0.78);
+  background: linear-gradient(180deg, rgba(44, 34, 24, 0.93) 0%, rgba(28, 22, 16, 0.95) 100%);
+}
+
+.town-scene-seal--boat svg {
+  color: #8fd1e8;
+  flex: none;
+}
+
+.town-scene-seal--boat .town-scene-seal-name {
+  font-size: 12px;
+}
+
+@media (min-width: 1800px) {
+  .town-scene-seal {
+    height: 33px;
+    padding: 4px 13px 4px 6px;
+  }
+  .town-scene-seal-num {
+    height: 22px;
+    font-size: 12.5px;
+    padding: 0 8px;
+  }
+  .town-scene-seal-name {
+    font-size: 14px;
+  }
+  .town-scene-seal--boat {
+    height: 28px;
+  }
+  .town-scene-seal--boat .town-scene-seal-name {
+    font-size: 12.5px;
+  }
+  .town-world-gate {
+    height: 32px;
+    font-size: 14px;
+    padding: 0 16px;
+  }
+}
+
+.town-world-gate {
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 29px;
+  padding: 0 14px;
+  border-radius: 7px;
+  border: 1.5px solid rgba(222, 174, 96, 0.86);
+  background: linear-gradient(180deg, rgba(84, 54, 31, 0.96) 0%, rgba(50, 31, 17, 0.97) 100%);
+  color: #fff5e2;
+  font:
+    750 13px / 1 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  letter-spacing: 0.04em;
+  box-shadow:
+    0 5px 15px rgba(18, 11, 5, 0.5),
+    inset 0 1px 0 rgba(255, 228, 178, 0.3);
+}
+
+.town-gate-rivet {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #f0c574;
+  box-shadow: 0 0 0 1px rgba(42, 24, 12, 0.58);
+  flex: none;
+}
+
+.town-world-gate[data-locked="true"] {
+  opacity: 0.78;
+  border-style: dashed;
+  border-color: #9e7a48;
+  color: #d9c7a8;
+}
+
+/* 1-Key Bird's-Eye Overview: 8 Clickable Walnut-Brass District Plaques */
+.town-overview-district {
+  pointer-events: auto;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 14px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(226, 178, 100, 0.88);
+  background: linear-gradient(180deg, rgba(64, 41, 23, 0.95) 0%, rgba(36, 22, 12, 0.97) 100%);
+  color: #fff5e2;
+  font-family: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  box-shadow:
+    0 8px 22px rgba(16, 9, 4, 0.56),
+    inset 0 1px 0 rgba(255, 228, 178, 0.3);
+  cursor: pointer;
+  transition:
+    border-color 130ms ease,
+    box-shadow 130ms ease,
+    background 130ms ease;
+}
+
+.town-overview-district:hover,
+.town-overview-district:focus-visible {
+  border-color: #f8ce78;
+  background: linear-gradient(180deg, rgba(84, 54, 31, 0.98) 0%, rgba(48, 30, 16, 0.98) 100%);
+  box-shadow:
+    0 0 0 3px rgba(242, 190, 91, 0.4),
+    0 10px 26px rgba(16, 9, 4, 0.62);
+  z-index: 6;
+}
+
+.town-overview-district[data-locked="true"] {
+  opacity: 0.84;
+  border-style: dashed;
+  border-color: rgba(190, 148, 88, 0.72);
+}
+
+.town-overview-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font:
+    750 14px / 1.2 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  color: #fff6e5;
+}
+
+.town-overview-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f3be5c 0%, #df9635 100%);
+  color: #241409;
+  font:
+    800 12px / 1 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+}
+
+.town-overview-district[data-locked="true"] .town-overview-num {
+  background: linear-gradient(180deg, #c79a57 0%, #9b7038 100%);
+}
+
+.town-overview-prog {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(240, 194, 111, 0.22);
+  color: #f6ce7c;
+  font:
+    700 12px / 1 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+}
+
+.town-overview-range {
+  font:
+    600 12px / 1.15 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  color: #e4c795;
+}
+
+.town[data-theme="basalt"] .town-scene-seal,
+.town[data-theme="basalt"] .town-world-gate,
+.town[data-theme="basalt"] .town-overview-district {
+  border-color: #dca958;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 228, 178, 0.22);
 }

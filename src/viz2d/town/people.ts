@@ -1,7 +1,6 @@
 import * as T from "three";
 import { posts } from "../../sim/town/community";
 import type { Walker } from "../../sim/town/navigation";
-import { waterLine } from "../../sim/town/park";
 import {
   bridgeAt,
   bridgeBeneath,
@@ -22,6 +21,7 @@ import {
 import { pixelFilter, residentShader, spriteShader } from "./atlas";
 import type { Frame } from "./canvas2d";
 import { controls } from "./controls";
+import { ferryWaterHeight } from "./ferry";
 import {
   beatDistance,
   bootOffset,
@@ -183,6 +183,8 @@ export function contacts(k: Kit) {
           disc.position.y = -5;
           return;
         }
+      } else if (!prop) {
+        disc.scale.set(1, 1, 1);
       }
       if (prop === "cat" || prop === "gramophone") {
         const record = prop === "gramophone";
@@ -246,20 +248,27 @@ function footfall(
     );
   let born = -1,
     base = 0;
-  return ({ state, reduced }: Frame) => {
-    const p = state.residents[index]!;
-    const anchor = plant(p);
-    const { x, z, weight, landed } = anchor;
-    press(x, z, weight);
-    if (!reduced && landed) {
-      base = height(x, z) + 0.027;
-      puff.position.set(x, base, z);
-      born = state.time;
-    }
-    const age = (state.time - born) / 0.24;
-    dust.opacity = reduced || !p.walking ? 0 : 0.52 * Math.max(0, 1 - age);
-    puff.position.y = dust.opacity > 0 ? base + Math.round(3 * age) * size : -5;
-    return anchor;
+  return {
+    update({ state, reduced }: Frame) {
+      const p = state.residents[index]!;
+      const anchor = plant(p);
+      const { x, z, weight, landed } = anchor;
+      press(x, z, weight);
+      if (!reduced && landed) {
+        base = height(x, z) + 0.027;
+        puff.position.set(x, base, z);
+        born = state.time;
+      }
+      const age = (state.time - born) / 0.24;
+      dust.opacity = reduced || !p.walking ? 0 : 0.52 * Math.max(0, 1 - age);
+      puff.position.y = dust.opacity > 0 ? base + Math.round(3 * age) * size : -5;
+      return anchor;
+    },
+    hide() {
+      press(0, 0, 0);
+      dust.opacity = 0;
+      puff.position.y = -5;
+    },
   };
 }
 
@@ -306,7 +315,7 @@ export function people(k: Kit, sheet: HTMLImageElement) {
       `
      // Integrate 16-bit sprites into golden-hour sunset light: bottom 15% foot ground AO + warm peach-amber rim.
      float footAO=mix(.56,1.,smoothstep(0.,.17,vCardPos.y));
-     float rim=smoothstep(.48,.96,vCardPos.y)*smoothstep(.38,-.44,vCardPos.x)*(1.-dusk*.82);
+     float rim=smoothstep(.48,.96,vCardPos.y)*(1.-smoothstep(-.44,.38,vCardPos.x))*(1.-dusk*.82);
      outgoingLight=(outgoingLight*.96+diffuseColor.rgb*.055)*footAO+diffuseColor.rgb*vec3(.46,.28,.12)*rim;
      vec2 local=(vec2(vMapUv.x,1.-vMapUv.y)*vec2(textureSize(map,0))-vec2(${x}.,${y}.))/vec2(${w}.,${h}.);
      if(local.x>=0. && local.x<.35+.84*(local.y-.425) && local.y>.425 && local.y<.605){
@@ -444,14 +453,27 @@ export function people(k: Kit, sheet: HTMLImageElement) {
       const spread = Math.max(0, 12 / CHAR_TEXELS_PER_METRE - 2 * bootOffset + half * (root.position.x - x));
       placeLeg(swinging, 2, root.position.x - half * spread, root.position.y, root.position.z, hip, -half);
     }
-    return { root, show, pos, base, support };
+    function hideSupport() {
+      if (!shoe || !swinging) return;
+      shoe.position.y = hidden;
+      swinging.position.y = hidden;
+      if (step.getW(0) !== 0) {
+        step.setW(0, 0);
+        step.needsUpdate = true;
+      }
+    }
+    return { root, show, pos, base, support, hideSupport };
   }
 
+  const hideHeroForBake =
+    typeof window !== "undefined" && new URLSearchParams(window.location.search).has("bake");
+
   posts.forEach(({ role }, i) => {
+    if (role === "maker" && hideHeroForBake) return;
     function addResident() {
       const pose = role === "maker" ? "back_idle" : role === "scholar" ? "scholar_down_idle" : role;
       const h = frames[pose].height;
-      const { root, show, base, pos, support } = card(pose, role);
+      const { root, show, base, pos, support, hideSupport } = card(pose, role);
       const ground = contact(role === "lockkeeper" ? "lockkeeper" : undefined);
       const footprint = role === "maker" || role === "scholar" ? footfall(k, i, role, contact()) : null;
       const marker = role === "maker" ? k.pivot(0, 0, 0) : null;
@@ -465,10 +487,11 @@ export function people(k: Kit, sheet: HTMLImageElement) {
           z = south(p);
         const { id, mirror } = gait(role, p);
         show(id, mirror);
-        ground(x, z);
         const aboard = role === "maker" && frame.ferryRide?.mode === "boat";
+        if (aboard) ground(x, z, 0);
+        else ground(x, z);
         const deckY = aboard
-          ? Math.max(waterLine(x, z), height(x, z)) + 0.16 + 0.015 * Math.sin(state.time * 4.2)
+          ? ferryWaterHeight(x, z) + 0.16 + 0.015 * Math.sin(state.time * 4.2)
           : role === "maker" || role === "scholar"
             ? supportHeight(x, z)
             : height(x, z);
@@ -482,7 +505,14 @@ export function people(k: Kit, sheet: HTMLImageElement) {
         if (stationary) {
           root.scale.y = (frames[id].height + (breathStep * 1.1) / CHAR_TEXELS_PER_METRE) / npcPitch;
         }
-        if (footprint && !aboard) support(p, id, footprint(frame));
+        if (footprint) {
+          if (aboard) {
+            footprint.hide();
+            hideSupport();
+          } else {
+            support(p, id, footprint.update(frame));
+          }
+        }
         if (role === "operator") {
           // Bend only the outstretched forearms. Inverse-transform each
           // knob's world-space displacement into the tilted card.

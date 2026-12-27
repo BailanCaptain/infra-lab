@@ -239,7 +239,9 @@ const uplandColor = `
    float laid=splat(1.-smoothstep(-.23,.18,apron.x+speck*.81+.39*(chip-.41)),q)*smoothstep(.0,.18,bank);
    vec3 floorTint=hot ? tileAt(copper,q).rgb*vec3(1.03,.93,.84) : tileAt(quay,pavingUV).rgb*vec3(1.03,1.,.94);
    soil=mix(soil,floorTint,laid);
-   relief=mix(relief,hot?tileAt(copperN,q):tileAt(quayN,pavingUV),laid);
+   vec4 pavedN=hot ? tileAt(copperN,q) : tileAt(quayN,pavingUV);
+   if(!hot) pavedN.xy=vec2(1.-pavedN.y,pavedN.x);
+   relief=mix(relief,pavedN,laid);
    leaf*=1.-laid;
  }
  float shade=sin(v.x*1.55+1.5*cos(v.y*3.19))+cos(v.y*2.5+sin(v.x*1.7))+speck*3.;
@@ -474,9 +476,9 @@ export function makePaint(kind: Kind, art: ReturnType<typeof palette>, env: Sun)
 }
      ${
        kind === "cedar" || kind === "trim"
-         ? `// Warm golden-hour honey-amber bounce in timber board grooves.
-     vec3 bounce=diffuseColor.rgb*vec3(.19,.13,.08);
-     outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.02,.90,.75)+bounce,1.-dusk);`
+         ? `// Warm golden-hour honey-amber bounce in timber board grooves (balanced red channel).
+     vec3 bounce=diffuseColor.rgb*vec3(.13,.11,.07);
+     outgoingLight=mix(outgoingLight,outgoingLight*vec3(.96,.90,.78)+bounce,1.-dusk);`
          : ""
 }
      ${metal ? metalGlint : ""}

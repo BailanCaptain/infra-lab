@@ -126,7 +126,7 @@ void main(){
  // smooth attenuation to 0 blur as viewMeters (lens.z) zooms out from 34m to 78m+ bird's-eye full view!
  float birdFade=1.-smoothstep(34.,78.,lens.z);
  float farBlur=smoothstep(.83,1.,v.y);
- float nearBlur=smoothstep(.17,0.,v.y);
+ float nearBlur=1.-smoothstep(0.,.17,v.y);
  float blur=max(farBlur,nearBlur)*birdFade;
  vec4 original=texelFetch(colorMap,pixel,0);
  vec3 baseRgb=original.rgb;
@@ -246,10 +246,12 @@ export function webgl(
   park(kit, source.workshops);
   mountVillageProps(kit, {
     ...(source.villageProps ? { atlasImage: source.villageProps } : {}),
+    ...(source.shangrila ? { shangrilaImage: source.shangrila } : {}),
     ...(options?.onAtlasReady ? { onTextureReady: options.onAtlasReady } : {}),
     includeSettlement: true,
   });
   mountStorybookVillage(kit, {
+    ...(source.shangrila ? { shangrilaImage: source.shangrila } : {}),
     ...(options?.onAtlasReady ? { onAtlasReady: options.onAtlasReady } : {}),
   });
   mountFerrySkiff(kit);

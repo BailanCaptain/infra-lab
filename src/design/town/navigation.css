@@ -1,61 +1,96 @@
-/* Pillar 4: Five-Layer Open-World Navigation, Illustrated Park Map & Diegetic Wayfinding */
+/* Pillar 4: Five-Layer Open-World Navigation, Illustrated Park Map & Diegetic Wayfinding
+ * Unified Valley Workshop Walnut, Warm Cedar, Brass & Parchment Journal Palette (Porcelain / Basalt)
+ */
 
 .town-minimap-shell {
   position: absolute;
   top: 16px;
   left: 18px;
-  z-index: 3;
+  z-index: 4;
   display: flex;
   flex-direction: column;
-  width: 172px;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--color-ink) 18%, transparent);
-  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--town-shadow, #12151c) 26%, transparent);
-  backdrop-filter: blur(10px);
+  width: 220px;
+  border-radius: 12px;
+  border: 2px solid rgba(196, 148, 78, 0.78);
+  background: #26180e;
+  box-shadow:
+    0 12px 28px rgba(16, 9, 4, 0.48),
+    inset 0 1px 0 rgba(255, 226, 174, 0.24);
   overflow: hidden;
 }
 
 .town-minimap-radar {
   position: relative;
-  width: 170px;
-  height: 120px;
+  width: 216px;
+  height: 122px;
   padding: 0;
   border: 0;
-  border-bottom: 1px solid var(--color-line);
-  background: var(--color-surface-sunken);
+  border-bottom: 1.5px solid rgba(196, 148, 78, 0.5);
+  background: #1c120a;
   cursor: pointer;
   display: block;
+  overflow: hidden;
 }
 
-.town-minimap-radar canvas {
+.town-minimap-photo {
+  position: absolute;
+  max-width: none;
+  display: block;
+  pointer-events: none;
+  image-rendering: auto;
+  transition:
+    left 140ms ease-out,
+    top 140ms ease-out;
+}
+
+.town-minimap-shell[data-night="true"] .town-minimap-photo {
+  filter: brightness(0.76) saturate(0.88) contrast(1.06) hue-rotate(8deg);
+}
+
+.town-minimap-vector {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  display: block;
-  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.town-minimap-hero {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #e24c3b;
+  border: 2.5px solid #fffaf0;
+  box-shadow:
+    0 0 0 3px rgba(226, 76, 59, 0.34),
+    0 2px 6px rgba(14, 8, 3, 0.6);
+  pointer-events: none;
+}
+
+.town-minimap-waypoint {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: #f3bd54;
+  border: 2px solid #2b1a0d;
+  box-shadow: 0 0 0 2px rgba(243, 189, 84, 0.45);
+  pointer-events: none;
 }
 
 .town-minimap-compass {
   position: absolute;
-  top: 5px;
-  left: 6px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--color-canvas) 84%, transparent);
-  color: var(--color-ink);
+  top: 6px;
+  left: 7px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid rgba(218, 172, 96, 0.56);
+  background: rgba(34, 21, 12, 0.86);
+  color: #f5deb2;
   font: 700 12px / 1.2 var(--font-mono);
-  pointer-events: none;
-}
-
-.town-minimap-key {
-  position: absolute;
-  top: 5px;
-  right: 6px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--color-canvas) 86%, transparent);
-  color: var(--color-ink-muted);
-  font: 600 12px / 1.2 var(--font-mono);
   pointer-events: none;
 }
 
@@ -63,9 +98,10 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding: 4px 6px;
-  min-height: 30px;
+  gap: 5px;
+  padding: 5px 8px;
+  min-height: 36px;
+  background: linear-gradient(180deg, #352113 0%, #24160d 100%);
 }
 
 .town-minimap-district {
@@ -73,13 +109,21 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 4px;
+  gap: 5px;
+  padding: 3px 4px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: none;
-  color: var(--color-ink);
-  font: 650 12px / 1.25 var(--font-sans);
+  color: #fdf3e1;
+  font:
+    700 12.5px / 1.2 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
   cursor: pointer;
   text-align: left;
   white-space: nowrap;
@@ -87,9 +131,15 @@
   text-overflow: ellipsis;
 }
 
+.town-minimap-district svg {
+  color: #f0c26f;
+  flex: none;
+}
+
 .town-minimap-district:hover,
 .town-minimap-icon-btn:hover {
-  background: var(--color-line);
+  background: rgba(240, 194, 111, 0.16);
+  color: #fffaf0;
 }
 
 .town-minimap-icon-btn {
@@ -100,87 +150,154 @@
   width: 24px;
   height: 24px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 6px;
   background: none;
-  color: var(--color-ink-muted);
+  color: #e4c792;
   cursor: pointer;
 }
 
-/* Layer 2: Illustrated Park World Map Modal */
+.town-minimap-map-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(218, 172, 96, 0.68);
+  background: linear-gradient(180deg, #563923 0%, #3d2616 100%);
+  color: #fff4df;
+  font: 700 12px / 1 var(--font-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.town-minimap-map-btn:hover {
+  border-color: #f4c66d;
+  background: linear-gradient(180deg, #69462b 0%, #4d311c 100%);
+}
+
+/* Layer 2: Illustrated Park World Map Modal (Walnut & Parchment Atlas) */
 .town-worldmap-backdrop {
+  --journal-paper: #faf4e6;
+  --journal-paper-deep: #f1e7d0;
+  --journal-paper-card: #fffaf0;
+  --journal-ink: #241a12;
+  --journal-ink-muted: #5d4a36;
+  --journal-walnut: #3a2718;
+  --journal-walnut-hover: #513722;
+  --journal-walnut-ink: #faf3e3;
+  --journal-brass: #b88a52;
+  --journal-brass-soft: #8c622938;
+  --journal-brass-strong: #8c62296e;
+  --journal-highlight: rgba(255, 250, 232, 0.72);
+  --journal-amber: #c97f1d;
+  --journal-amber-bright: #e09f3e;
+  --journal-emerald: #2c7a61;
   position: fixed;
   inset: 0;
   z-index: 40;
   display: grid;
   place-items: center;
   padding: 20px;
-  background: color-mix(in srgb, #0b0d11 66%, transparent);
+  background: color-mix(in srgb, #18110a 68%, transparent);
   backdrop-filter: blur(6px);
 }
 
 .town-worldmap-backdrop[data-theme="basalt"] {
-  --color-canvas: #0f1117;
-  --color-surface-sunken: #0b0d11;
-  --color-surface: #161a23;
-  --color-surface-elevated: #1c212c;
-  --color-line: #283040;
-  --color-ink: #e6e8ec;
-  --color-ink-muted: #9ba3b0;
+  --journal-paper: #161a22;
+  --journal-paper-deep: #1f2531;
+  --journal-paper-card: #1b2230;
+  --journal-ink: #ece6d8;
+  --journal-ink-muted: #b0a998;
+  --journal-walnut: #dca958;
+  --journal-walnut-hover: #ebbc71;
+  --journal-walnut-ink: #161a22;
+  --journal-brass: #a17c46;
+  --journal-brass-soft: rgba(216, 169, 93, 0.22);
+  --journal-brass-strong: rgba(216, 169, 93, 0.44);
+  --journal-highlight: rgba(255, 224, 152, 0.12);
+  --journal-amber: #dca958;
+  --journal-amber-bright: #f0c26f;
+  --journal-emerald: #3ca382;
 }
 
 .town-worldmap-dialog {
   position: relative;
   display: flex;
   flex-direction: column;
-  width: min(1440px, 96vw);
-  max-height: min(880px, 92dvh);
-  border-radius: 12px;
-  border: 1px solid var(--color-line);
-  background: var(--color-surface);
-  color: var(--color-ink);
-  box-shadow: 0 20px 60px rgba(11, 13, 17, 0.45);
+  width: 94vw;
+  max-width: 2480px;
+  height: 90dvh;
+  max-height: 90dvh;
+  border-radius: 14px;
+  border: 1.5px solid var(--journal-brass-strong);
+  background: var(--journal-paper);
+  color: var(--journal-ink);
+  box-shadow:
+    0 24px 64px rgba(18, 12, 6, 0.52),
+    inset 0 1px 0 var(--journal-highlight);
   overflow: hidden;
 }
 
 .town-worldmap-header {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 10px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--color-line);
-  background: var(--color-surface-elevated, var(--color-surface));
+  padding: 11px 16px;
+  border-bottom: 1.5px solid rgba(212, 166, 94, 0.52);
+  background: linear-gradient(180deg, #352315 0%, #26180e 100%);
+  color: #fff4df;
+}
+
+@media (max-width: 1180px) {
+  .town-worldmap-header {
+    flex-wrap: wrap;
+  }
 }
 
 .town-worldmap-title {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  margin-right: 4px;
+  gap: 10px;
+  flex: none;
+  white-space: nowrap;
 }
 
 .town-worldmap-title h2 {
   margin: 0;
   font: 800 16px / 1.3 var(--font-sans);
+  color: #fff4df;
+  letter-spacing: 0.01em;
 }
 
 .town-worldmap-title span {
-  color: var(--color-ink-muted);
-  font: 500 12px / 1.3 var(--font-mono);
+  color: #d9be94;
+  font:
+    600 12px / 1.3 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
 }
 
 .town-worldmap-search {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 1 1 210px;
-  max-width: 320px;
+  flex: 1 1 180px;
+  min-width: 150px;
+  max-width: 240px;
   height: 32px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid var(--color-line);
-  background: var(--color-surface-sunken);
+  border: 1px solid rgba(212, 166, 94, 0.48);
+  background: rgba(20, 12, 6, 0.56);
+  color: #d9be94;
 }
 
 .town-worldmap-search input {
@@ -188,14 +305,19 @@
   border: 0;
   outline: none;
   background: transparent;
-  color: var(--color-ink);
-  font: 500 13px / 1.3 var(--font-sans);
+  color: #fff4df;
+  font: 500 12.5px / 1.3 var(--font-sans);
+}
+
+.town-worldmap-search input::placeholder {
+  color: #b5976d;
 }
 
 .town-worldmap-filters {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 4px;
+  flex: none;
 }
 
 .town-worldmap-filters button,
@@ -203,37 +325,69 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 30px;
+  height: 31px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid var(--color-line);
-  background: var(--color-canvas);
-  color: var(--color-ink-muted);
-  font: 500 12px / 1 var(--font-sans);
+  border: 1px solid rgba(212, 166, 94, 0.44);
+  background: rgba(68, 45, 27, 0.72);
+  color: #efe0c5;
+  font: 600 12px / 1 var(--font-sans);
+  white-space: nowrap;
   cursor: pointer;
+  transition:
+    background 130ms ease,
+    border-color 130ms ease,
+    color 130ms ease;
+}
+
+.town-worldmap-filters button:hover,
+.town-worldmap-tools button:hover {
+  background: rgba(94, 63, 38, 0.88);
+  border-color: #ebc06f;
+  color: #fffaf0;
 }
 
 .town-worldmap-filters button[aria-pressed="true"] {
-  background: var(--color-ink);
-  border-color: var(--color-ink);
-  color: var(--color-canvas);
+  background: linear-gradient(180deg, #f0b854 0%, #d88f28 100%);
+  border-color: #f6cd7d;
+  color: #241409;
+  font-weight: 700;
 }
 
 .town-worldmap-tools {
   margin-left: auto;
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
+}
+
+.town-worldmap-tools .town-worldmap-roam-btn {
+  background: linear-gradient(180deg, #f2be5b 0%, #da922b 100%);
+  border-color: #f6ce7c;
+  color: #231409;
+  font-weight: 750;
+}
+
+.town-worldmap-tools .town-worldmap-roam-btn:hover {
+  background: linear-gradient(180deg, #f8ca72 0%, #e5a13a 100%);
+  color: #231409;
+}
+
+.town-worldmap-tools .town-worldmap-roam-btn[data-free-roam="true"] {
+  background: linear-gradient(180deg, #3c9b7a 0%, #2a755b 100%);
+  border-color: #77d4b3;
+  color: #f6fffb;
 }
 
 .town-worldmap-stage-wrap {
   position: relative;
   flex: 1;
   min-height: 420px;
-  background: var(--color-surface-sunken);
+  background: var(--journal-paper-deep);
   overflow: hidden;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 336px;
+  grid-template-columns: minmax(0, 1fr) clamp(336px, 21vw, 440px);
   align-items: stretch;
 }
 
@@ -245,14 +399,19 @@
   overflow: hidden;
   display: grid;
   place-items: center;
-  background: var(--color-surface-sunken);
+  background: radial-gradient(ellipse at 50% 48%, var(--journal-paper) 0%, var(--journal-paper-deep) 100%);
 }
 
 .town-worldmap-canvas {
   position: relative;
-  width: 100%;
-  max-width: 1080px;
+  width: min(100%, calc((90dvh - 88px) * 16 / 9));
+  max-width: 100%;
+  max-height: 100%;
   aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid var(--journal-brass-strong);
+  box-shadow: 0 10px 30px rgba(24, 16, 8, 0.24);
   transform-origin: center center;
   transition: transform 180ms ease-out;
   user-select: none;
@@ -269,7 +428,7 @@
 
 [data-theme="basalt"] .town-worldmap-illust,
 .town-worldmap-backdrop[data-theme="basalt"] .town-worldmap-illust {
-  filter: brightness(0.72) saturate(0.86) contrast(1.08) hue-rotate(12deg);
+  filter: brightness(0.76) saturate(0.88) contrast(1.06) hue-rotate(8deg);
 }
 
 .town-worldmap-svg {
@@ -291,23 +450,79 @@
 }
 
 .town-worldmap-region[data-active="true"] {
-  fill: rgba(255, 236, 179, 0.14);
-  stroke: rgba(224, 79, 38, 0.65);
+  fill: rgba(224, 159, 62, 0.14);
+  stroke: rgba(201, 127, 29, 0.72);
 }
 
+/* Two-Line Carved Walnut District Plaques (V5.1 1:1 Hi-Fi) */
 .town-worldmap-district-tag {
   position: absolute;
   transform: translate(-50%, -50%);
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--color-ink) 22%, transparent);
-  background: color-mix(in srgb, var(--color-canvas) 88%, transparent);
-  color: var(--color-ink);
-  font: 750 12px / 1.25 var(--font-sans);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(222, 174, 96, 0.85);
+  background: linear-gradient(180deg, rgba(64, 42, 24, 0.94) 0%, rgba(36, 22, 12, 0.96) 100%);
+  color: #fff5e2;
   white-space: nowrap;
   cursor: pointer;
   z-index: 3;
-  box-shadow: 0 2px 6px rgba(11, 13, 17, 0.18);
+  box-shadow:
+    0 6px 16px rgba(18, 10, 4, 0.48),
+    inset 0 1px 0 rgba(255, 228, 178, 0.28);
+  transition:
+    transform 130ms ease,
+    border-color 130ms ease,
+    box-shadow 130ms ease;
+}
+
+.town-district-tag-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font:
+    750 13px / 1.2 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  color: #fff5e2;
+}
+
+.town-district-progress {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(240, 194, 111, 0.22);
+  color: #f6ce7c;
+  font:
+    700 12px / 1.15 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+}
+
+.town-district-tag-sub {
+  font: 500 12px / 1.2 var(--font-sans);
+  color: #dfc394;
+}
+
+.town-worldmap-district-tag:hover,
+.town-worldmap-district-tag[data-active="true"] {
+  border-color: #f3c46b;
+  box-shadow:
+    0 0 0 3px rgba(224, 159, 62, 0.32),
+    0 5px 14px rgba(24, 15, 8, 0.44);
+  z-index: 5;
 }
 
 .town-map-pin {
@@ -317,107 +532,131 @@
   align-items: center;
   gap: 4px;
   min-height: 22px;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
-  border: 1.5px solid var(--color-surface);
-  background: var(--color-ink);
-  color: var(--color-canvas);
-  font: 600 12px / 1 var(--font-mono);
+  border: 1.5px solid #f7ebd2;
+  background: #462f1c;
+  color: #fdf3e1;
+  font:
+    700 12px / 1 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
   cursor: pointer;
-  box-shadow: 0 2px 8px rgba(11, 13, 17, 0.34);
+  box-shadow: 0 2px 8px rgba(24, 15, 8, 0.36);
   z-index: 2;
 }
 
 .town-map-pin[data-kind="court"][data-visited="true"],
 .town-map-pin[data-kind="court"][data-completed="true"] {
-  background: #0b877d;
+  background: var(--journal-emerald);
+  border-color: #f3fbf6;
   color: #ffffff;
 }
 
 .town-map-pin[data-kind="court"][data-main-target="true"] {
-  background: #c07a10;
-  color: #ffffff;
-  border-color: #fff6d1;
+  background: #c57e16;
+  color: #fffaf0;
+  border-color: #fff3c9;
   box-shadow:
-    0 0 0 4px rgba(224, 160, 42, 0.36),
-    0 3px 10px rgba(11, 13, 17, 0.36);
+    0 0 0 4px rgba(224, 159, 62, 0.4),
+    0 3px 10px rgba(24, 15, 8, 0.38);
   animation: town-main-pin-pulse 1.8s ease-in-out infinite;
   z-index: 4;
+}
+
+/* Compact completed chapter seal dot (progressive disclosure outside focused act) */
+.town-map-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid #faf4e6;
+  background: var(--journal-emerald);
+  box-shadow: 0 1px 4px rgba(24, 15, 8, 0.38);
+  cursor: pointer;
+  z-index: 2;
+}
+
+.town-map-dot:hover {
+  transform: translate(-50%, -50%) scale(1.3);
 }
 
 @keyframes town-main-pin-pulse {
   0%,
   100% {
     box-shadow:
-      0 0 0 3px rgba(224, 160, 42, 0.34),
-      0 3px 10px rgba(11, 13, 17, 0.34);
+      0 0 0 3px rgba(224, 159, 62, 0.36),
+      0 3px 10px rgba(24, 15, 8, 0.34);
   }
   50% {
     box-shadow:
-      0 0 0 7px rgba(224, 160, 42, 0.16),
-      0 4px 12px rgba(11, 13, 17, 0.4);
+      0 0 0 7px rgba(224, 159, 62, 0.16),
+      0 4px 12px rgba(24, 15, 8, 0.42);
   }
 }
 
 .town-map-pin[data-locked="true"],
 .town-worldmap-district-tag[data-locked="true"] {
-  opacity: 0.62;
-  filter: saturate(0.35);
+  opacity: 0.66;
+  filter: saturate(0.45);
   border-style: dashed;
 }
 
 .town-worldmap-locked-note {
-  margin: 0;
+  margin: 0 0 10px;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px dashed var(--color-line);
-  background: var(--color-surface-sunken);
-  color: var(--color-ink-muted);
+  border: 1px dashed var(--journal-brass-strong);
+  background: var(--journal-paper-deep);
+  color: var(--journal-ink-muted);
   font: 550 12px / 1.45 var(--font-sans);
 }
 
-.town-ferry-routes button[data-locked="true"] {
-  opacity: 0.66;
-  border-style: dashed;
-}
-
 .town-map-pin[data-kind="pier"] {
-  background: #3658d8;
+  background: #3d6b80;
+  border-color: #edf6fa;
   color: #ffffff;
 }
 
 .town-map-pin[data-kind="guild"] {
-  background: #8f3ab8;
-  color: #ffffff;
+  background: #7c4d2b;
+  border-color: #f9ebd2;
+  color: #fff7e8;
 }
 
 .town-map-pin[data-selected="true"],
 .town-map-pin[data-matched="true"] {
-  background: #e04f26;
-  color: #ffffff;
+  background: #c97f1d;
+  color: #fffaf0;
   z-index: 5;
-  outline: 2px solid #ffffff;
+  outline: 2px solid #fff3c9;
 }
 
 .town-map-hero {
   position: absolute;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, calc(-100% - 10px));
   z-index: 6;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 7px;
+  padding: 3px 8px;
   border-radius: 999px;
-  border: 2px solid #ffffff;
-  background: #e04f26;
-  color: #ffffff;
+  border: 2px solid #fff6dc;
+  background: #b86716;
+  color: #fffaf0;
   font: 700 12px / 1 var(--font-sans);
   pointer-events: none;
-  box-shadow: 0 0 0 4px rgba(224, 79, 38, 0.28);
+  box-shadow: 0 0 0 4px rgba(224, 159, 62, 0.34);
 }
 
-/* Destination Action Side Rail inside World Map (never covers Act 8 pins) */
+/* Destination Action Side Rail inside World Map (Warm Parchment #f4ead6) */
 .town-worldmap-card {
   position: relative;
   z-index: 8;
@@ -426,9 +665,108 @@
   width: 100%;
   height: 100%;
   overflow-y: auto;
-  padding: 16px 18px;
-  border-left: 1px solid var(--color-line);
-  background: var(--color-surface);
+  padding: 18px 20px;
+  border-left: 1.5px solid rgba(154, 112, 62, 0.36);
+  background: #f4ead6;
+  color: var(--journal-ink);
+}
+
+.town-worldmap-backdrop[data-theme="basalt"] .town-worldmap-card {
+  background: var(--journal-paper);
+  border-left-color: var(--journal-brass-soft);
+}
+
+.town-worldmap-act-chapters {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 4px 0 14px;
+}
+
+.town-worldmap-chapter-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(154, 112, 62, 0.28);
+  background: #fffaf0;
+  color: var(--journal-ink);
+  font:
+    650 13px / 1.3 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.town-worldmap-backdrop[data-theme="basalt"] .town-worldmap-chapter-row {
+  background: var(--journal-paper-card);
+  border-color: var(--journal-brass-soft);
+}
+
+.town-worldmap-chapter-row:hover {
+  border-color: var(--journal-brass);
+  background: #fdf2dc;
+}
+
+.town-worldmap-backdrop[data-theme="basalt"] .town-worldmap-chapter-row:hover {
+  background: var(--journal-paper-deep);
+}
+
+.town-worldmap-chapter-row[data-main-target="true"],
+.town-worldmap-chapter-row[data-selected="true"] {
+  border-color: #d6932d;
+  background: #fff5d9;
+  box-shadow: 0 0 0 2px rgba(214, 147, 45, 0.22);
+}
+
+.town-worldmap-backdrop[data-theme="basalt"] .town-worldmap-chapter-row[data-main-target="true"],
+.town-worldmap-backdrop[data-theme="basalt"] .town-worldmap-chapter-row[data-selected="true"] {
+  background: rgba(218, 165, 76, 0.2);
+  border-color: #e6b458;
+}
+
+.town-worldmap-chapter-row[data-locked="true"] {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.town-worldmap-chapter-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town-worldmap-chapter-state {
+  flex: none;
+  font: 650 12px / 1 var(--font-sans);
+  color: var(--journal-ink-muted);
+}
+
+.town-worldmap-chapter-row[data-completed="true"] .town-worldmap-chapter-state {
+  color: var(--journal-emerald);
+}
+
+.town-worldmap-chapter-row[data-main-target="true"] .town-worldmap-chapter-state {
+  color: #b86a12;
+}
+
+.town-worldmap-backdrop[data-theme="basalt"]
+  .town-worldmap-chapter-row[data-main-target="true"]
+  .town-worldmap-chapter-state {
+  color: #f3c66c;
 }
 
 @media (max-width: 960px) {
@@ -438,7 +776,7 @@
   }
   .town-worldmap-card {
     border-left: 0;
-    border-top: 1px solid var(--color-line);
+    border-top: 1px solid var(--journal-brass-soft);
     height: auto;
   }
 }
@@ -448,22 +786,29 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 4px;
-  color: var(--color-ink-muted);
-  font: 600 12px / 1.3 var(--font-mono);
+  margin-bottom: 5px;
+  color: var(--journal-ink-muted);
+  font:
+    650 12px / 1.3 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
 }
 
 .town-worldmap-card h3 {
   margin: 0 0 6px;
   font: 750 15px / 1.35 var(--font-sans);
-  color: var(--color-ink);
+  color: var(--journal-ink);
 }
 
 .town-worldmap-card p {
   margin: 0 0 12px;
   font: 400 13px / 1.55 var(--font-sans);
-  color: var(--color-ink-muted);
+  color: var(--journal-ink-muted);
 }
 
 .town-worldmap-actions {
@@ -480,26 +825,41 @@
   height: 32px;
   padding: 0 11px;
   border-radius: 8px;
-  border: 1px solid var(--color-line);
-  background: var(--color-canvas);
-  color: var(--color-ink);
+  border: 1px solid var(--journal-brass-strong);
+  background: var(--journal-paper-card);
+  color: var(--journal-ink);
   font: 600 12px / 1 var(--font-sans);
   cursor: pointer;
 }
 
+.town-worldmap-actions button:hover {
+  background: var(--journal-paper-deep);
+}
+
 .town-worldmap-actions button[data-primary="true"] {
-  background: #e04f26;
-  border-color: #e04f26;
-  color: #ffffff;
+  background: var(--journal-walnut);
+  border-color: var(--journal-walnut);
+  color: var(--journal-walnut-ink);
+}
+
+.town-worldmap-actions button[data-primary="true"]:hover {
+  background: var(--journal-walnut-hover);
+  border-color: var(--journal-walnut-hover);
 }
 
 .town-worldmap-results {
-  max-height: 150px;
+  max-height: 220px;
   overflow-y: auto;
   margin-bottom: 10px;
   border-radius: 8px;
-  border: 1px solid var(--color-line);
-  background: var(--color-surface-sunken);
+  border: 1px solid var(--journal-brass-soft);
+  background: var(--journal-paper-card);
+}
+
+.town-worldmap-guild-list {
+  flex: 1 1 auto;
+  min-height: 180px;
+  max-height: 46vh;
 }
 
 .town-worldmap-results button {
@@ -510,51 +870,81 @@
   gap: 8px;
   padding: 6px 10px;
   border: 0;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--journal-brass-soft);
   background: transparent;
-  color: var(--color-ink);
+  color: var(--journal-ink);
   font: 500 12px / 1.35 var(--font-sans);
   text-align: left;
   cursor: pointer;
 }
 
 .town-worldmap-results button:hover {
-  background: var(--color-line);
+  background: var(--journal-paper-deep);
 }
 
 /* Layer 3: In-World Diegetic Ferry Pier Prompt, Route Menu & Cruise Bar */
 .town-ferry-prompt {
   position: absolute;
   left: 50%;
-  bottom: 72px;
+  bottom: 104px;
   transform: translateX(-50%);
-  z-index: 4;
+  z-index: 6;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 14px;
+  padding: 8px 16px;
   border-radius: 999px;
-  border: 1px solid var(--color-line);
-  background: color-mix(in srgb, var(--color-surface) 93%, transparent);
-  color: var(--color-ink);
-  box-shadow: 0 4px 16px rgba(11, 13, 17, 0.26);
+  border: 1.5px solid rgba(218, 172, 96, 0.8);
+  background: linear-gradient(180deg, rgba(68, 45, 26, 0.95) 0%, rgba(42, 27, 16, 0.96) 100%);
+  color: #fdf3e1;
+  box-shadow:
+    0 8px 22px rgba(20, 12, 5, 0.48),
+    inset 0 1px 0 rgba(255, 228, 178, 0.26);
   font: 600 13px / 1.2 var(--font-sans);
   cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.town-ferry-prompt svg {
+  color: #f0c26f;
+  flex: none;
+}
+
+.town-ferry-prompt kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid rgba(240, 194, 111, 0.55);
+  background: rgba(240, 194, 111, 0.2);
+  color: #f6ce7c;
+  font: 700 12px / 1 var(--font-mono);
+}
+
+.town-ferry-prompt:hover,
+.town-ferry-prompt:focus-visible {
+  border-color: #f3c46b;
+  background: linear-gradient(180deg, rgba(84, 56, 33, 0.97) 0%, rgba(54, 35, 20, 0.98) 100%);
+  color: #fffaf0;
 }
 
 .town-ferry-menu {
   position: absolute;
   left: 50%;
-  bottom: 74px;
+  bottom: 104px;
   transform: translateX(-50%);
   z-index: 6;
-  width: min(360px, calc(100% - 32px));
-  padding: 12px 14px;
+  width: min(376px, calc(100% - 32px));
+  padding: 13px 15px;
   border-radius: 12px;
-  border: 1px solid var(--color-line);
-  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
-  box-shadow: 0 12px 32px rgba(11, 13, 17, 0.34);
-  backdrop-filter: blur(10px);
+  border: 1.5px solid var(--journal-brass-strong);
+  background: color-mix(in srgb, var(--journal-paper) 97%, transparent);
+  color: var(--journal-ink);
+  box-shadow: var(--journal-shadow);
+  backdrop-filter: blur(12px);
 }
 
 .town-ferry-menu header {
@@ -562,7 +952,26 @@
   align-items: center;
   justify-content: space-between;
   margin-bottom: 8px;
+  color: var(--journal-ink);
   font: 750 14px / 1.3 var(--font-sans);
+}
+
+.town-ferry-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--journal-ink-muted);
+  cursor: pointer;
+}
+
+.town-ferry-close:hover {
+  background: var(--journal-brass-soft);
+  color: var(--journal-ink);
 }
 
 .town-ferry-routes {
@@ -578,32 +987,99 @@
   gap: 8px;
   padding: 7px 10px;
   border-radius: 8px;
-  border: 1px solid var(--color-line);
-  background: var(--color-canvas);
-  color: var(--color-ink);
+  border: 1px solid var(--journal-brass-soft);
+  background: var(--journal-paper-card);
+  color: var(--journal-ink);
   font: 550 12px / 1.3 var(--font-sans);
   cursor: pointer;
 }
 
 .town-ferry-routes button:hover {
-  border-color: #3658d8;
-  background: var(--color-surface-sunken);
+  border-color: var(--journal-brass);
+  background: var(--journal-paper-deep);
 }
 
-/* Layer 4A: Crossroads Wooden Signpost Directional Popover */
+.town-ferry-routes button[data-locked="true"] {
+  opacity: 0.66;
+  border-style: dashed;
+}
+
+/* Layer 4A: Crossroads Carved Warm Cedar Wooden Signpost Plaque */
 .town-signpost-bubble {
   position: absolute;
-  transform: translate(-50%, calc(-100% - 10px));
-  z-index: 3;
+  transform: translate(-50%, calc(-100% - 16px));
+  z-index: 6;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 6px;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--color-ink) 20%, transparent);
-  background: color-mix(in srgb, var(--color-surface) 93%, transparent);
-  box-shadow: 0 4px 14px rgba(11, 13, 17, 0.25);
-  backdrop-filter: blur(8px);
+  gap: 4px;
+  min-width: 244px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1.5px solid #cfa05e;
+  background: linear-gradient(180deg, #5a3c24 0%, #3d2615 100%);
+  color: #fdf3e1;
+  box-shadow:
+    0 12px 28px rgba(20, 12, 5, 0.5),
+    inset 0 1px 0 rgba(255, 226, 174, 0.32),
+    inset 0 -1px 0 rgba(28, 16, 8, 0.55);
+}
+
+.town-signpost-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 13px;
+  height: 13px;
+  transform: translateX(-50%) rotate(45deg);
+  background: #3d2615;
+  border-right: 1.5px solid #cfa05e;
+  border-bottom: 1.5px solid #cfa05e;
+  pointer-events: none;
+}
+
+.town-signpost-bubble[data-placement="below"] {
+  transform: translate(-50%, 18px);
+}
+
+.town-signpost-bubble[data-placement="below"]::after {
+  bottom: auto;
+  top: -8px;
+  background: #5a3c24;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1.5px solid #cfa05e;
+  border-top: 1.5px solid #cfa05e;
+}
+
+.town-signpost-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 4px 5px;
+  border-bottom: 1px solid rgba(197, 149, 85, 0.4);
+  color: #f0cf93;
+  font: 750 13px / 1.25 var(--font-sans);
+  letter-spacing: 0.03em;
+}
+
+.town-signpost-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #e6c68f;
+  cursor: pointer;
+}
+
+.town-signpost-close:hover {
+  background: rgba(255, 231, 184, 0.16);
+  color: #fffaf0;
 }
 
 .town-signpost-arm {
@@ -611,50 +1087,82 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 4px 8px;
-  border: 0;
+  padding: 5px 8px;
+  border: 1px solid transparent;
   border-radius: 6px;
-  background: transparent;
-  color: var(--color-ink);
+  background: rgba(255, 240, 212, 0.05);
+  color: #fdf3e1;
   font: 600 12px / 1.25 var(--font-sans);
   white-space: nowrap;
   cursor: pointer;
+  transition:
+    background 120ms ease,
+    border-color 120ms ease;
 }
 
 .town-signpost-arm:hover,
 .town-signpost-arm[data-pinned="true"] {
-  background: var(--color-line);
+  background: rgba(224, 159, 62, 0.22);
+  border-color: rgba(242, 190, 102, 0.52);
+  color: #fffaf0;
+}
+
+.town-signpost-arm[data-mainline="true"] {
+  background: rgba(224, 159, 62, 0.26);
+  border-color: #f0b85b;
+  color: #fff6dc;
 }
 
 .town-signpost-dist {
-  color: var(--color-ink-muted);
-  font: 600 12px / 1 var(--font-mono);
+  color: #e0bf89;
+  font:
+    650 12px / 1 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
 }
 
-/* Layer 4B: Off-Screen Waypoint Indicator */
+/* Layer 4B: Top-Edge Docked Walnut-Brass Compass Waypoint Bar (Manual Pins Only) */
 .town-waypoint-indicator {
   position: absolute;
-  transform: translate(-50%, -50%);
-  z-index: 4;
+  transform: translateX(-50%);
+  z-index: 5;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 8px 0 10px;
+  gap: 7px;
+  height: 32px;
+  padding: 0 8px 0 11px;
   border-radius: 999px;
-  border: 1.5px solid #e04f26;
-  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
-  color: var(--color-ink);
-  box-shadow: 0 4px 14px rgba(11, 13, 17, 0.28);
+  border: 1.5px solid #c59555;
+  background: linear-gradient(180deg, #4b321e 0%, #362314 100%);
+  color: #faf3e3;
+  box-shadow:
+    0 6px 18px rgba(22, 14, 7, 0.36),
+    inset 0 1px 0 rgba(255, 228, 178, 0.26);
   font: 650 12px / 1 var(--font-sans);
   white-space: nowrap;
 }
 
+.town-waypoint-arrow {
+  color: #f0b85b;
+  flex: none;
+}
+
 .town-waypoint-indicator output {
-  color: #e04f26;
-  font: 700 12px / 1 var(--font-mono);
+  color: #f0b85b;
+  font:
+    700 12px / 1 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
 }
 
 .town-waypoint-indicator button {
@@ -662,40 +1170,44 @@
   align-items: center;
   justify-content: center;
   height: 22px;
-  padding: 0 6px;
-  border: 0;
+  padding: 0 7px;
+  border: 1px solid rgba(197, 149, 85, 0.42);
   border-radius: 999px;
-  background: var(--color-surface-sunken);
-  color: var(--color-ink);
+  background: rgba(255, 244, 222, 0.12);
+  color: #faf3e3;
   font: 600 12px / 1 var(--font-sans);
   cursor: pointer;
 }
 
 .town-waypoint-indicator button:hover {
-  background: var(--color-line);
+  background: rgba(224, 159, 62, 0.32);
+  border-color: #f0b85b;
 }
 
-/* Layer 5: RPG District Entry Title Banner (Octopath Traveler II homage) */
+/* Layer 5: RPG District Entry Title Banner (Walnut-Cedar Ribbon with Brass Hairlines) */
 .town-district-banner {
   position: absolute;
-  top: 12%;
+  top: 11%;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 5;
+  z-index: 6;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
-  padding: 12px 32px;
+  gap: 5px;
+  padding: 13px 40px;
   border-radius: 12px;
+  border-top: 1px solid rgba(218, 172, 96, 0.56);
+  border-bottom: 1px solid rgba(218, 172, 96, 0.56);
   background: linear-gradient(
     90deg,
     transparent 0%,
-    color-mix(in srgb, var(--color-canvas) 88%, transparent) 18%,
-    color-mix(in srgb, var(--color-canvas) 94%, transparent) 50%,
-    color-mix(in srgb, var(--color-canvas) 88%, transparent) 82%,
+    rgba(50, 32, 18, 0.9) 16%,
+    rgba(36, 23, 13, 0.96) 50%,
+    rgba(50, 32, 18, 0.9) 84%,
     transparent 100%
   );
+  box-shadow: 0 12px 32px rgba(18, 11, 5, 0.42);
   pointer-events: none;
   text-align: center;
   animation: town-banner-reveal 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -705,16 +1217,17 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--color-ink-muted);
+  color: #e4c792;
   font: 700 12px / 1.2 var(--font-mono);
   letter-spacing: 0.08em;
 }
 
 .town-district-new {
-  padding: 1px 6px;
+  padding: 1px 8px;
   border-radius: 4px;
-  background: #c07a10;
-  color: #ffffff;
+  background: linear-gradient(180deg, #e8a73a 0%, #c57e16 100%);
+  color: #221409;
+  font-weight: 800;
   letter-spacing: 0.02em;
 }
 
@@ -727,22 +1240,190 @@
 .town-district-rule::before,
 .town-district-rule::after {
   content: "";
-  width: 48px;
+  width: 52px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, #c07a10, transparent);
+  background: linear-gradient(90deg, transparent, #dca958, transparent);
 }
 
 .town-district-banner h2 {
   margin: 0;
   font: 800 22px / 1.3 var(--font-sans);
   letter-spacing: -0.02em;
-  color: var(--color-ink);
+  color: #fdf3e1;
+  text-shadow: 0 2px 6px rgba(16, 9, 4, 0.55);
 }
 
 .town-district-sub {
   margin: 0;
-  color: var(--color-ink-muted);
+  color: #e6cfa6;
   font: 500 13px / 1.35 var(--font-sans);
+}
+
+/* Bottom-Center Current Chapter RPG Walnut Guide Card (V5.1 1:1 Hi-Fi 2K Scale) */
+.town .town-hud.town-start {
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: max-content;
+  max-width: min(1160px, calc(100% - 700px));
+  padding: 11px 16px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(146, 105, 56, 0.56);
+  background: color-mix(in srgb, #f5ebd6 97%, transparent);
+  box-shadow:
+    0 14px 34px color-mix(in srgb, var(--town-shadow, #1b130a) 32%, transparent),
+    inset 0 1px 0 rgba(255, 250, 232, 0.78);
+}
+
+.town[data-theme="basalt"] .town-hud.town-start {
+  border-color: rgba(216, 169, 93, 0.48);
+  background: color-mix(in srgb, #1a202c 95%, transparent);
+}
+
+.town-guide-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  max-width: 540px;
+}
+
+.town-guide-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.town-guide-act {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: #352113;
+  color: #fdf3e1;
+  font:
+    700 12px / 1.25 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  white-space: nowrap;
+}
+
+.town[data-theme="basalt"] .town-guide-act {
+  background: var(--journal-walnut);
+  color: var(--journal-walnut-ink);
+}
+
+.town-guide-badge {
+  color: #24160b;
+  font:
+    800 15px / 1.25 "Inter",
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town[data-theme="basalt"] .town-guide-badge {
+  color: var(--journal-ink);
+}
+
+.town-guide-insight {
+  color: #5c432c;
+  font: 550 13px / 1.3 var(--font-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.town[data-theme="basalt"] .town-guide-insight {
+  color: var(--journal-ink-muted);
+}
+
+.town-guide-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.town .town-hud.town-start button {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font: 700 13px / 1 var(--font-sans);
+}
+
+.town .town-hud.town-start .town-guide-play,
+.town .town-hud.town-start button:first-child {
+  background: linear-gradient(180deg, #432b1a 0%, #2f1d10 100%);
+  color: #fdf3e1;
+  border: 1px solid #2b1a0e;
+  padding: 0 14px;
+  font-weight: 700;
+}
+
+.town .town-hud.town-start .town-guide-play:hover,
+.town .town-hud.town-start button:first-child:hover,
+.town .town-hud.town-start button:first-child:focus-visible {
+  background: linear-gradient(180deg, #563822 0%, #3d2616 100%);
+  color: #fffaf0;
+}
+
+.town .town-hud.town-start .town-guide-secondary {
+  background: color-mix(in srgb, #fffaf0 90%, #f5ebd6);
+  color: #362214;
+  border: 1px solid rgba(146, 105, 56, 0.44);
+}
+
+.town .town-hud.town-start .town-guide-secondary:hover {
+  background: #fdf2dc;
+  border-color: var(--journal-brass);
+  color: #24150a;
+}
+
+.town[data-theme="basalt"] .town-hud.town-start .town-guide-secondary {
+  background: rgba(34, 41, 56, 0.9);
+  color: var(--journal-ink);
+  border-color: rgba(216, 169, 93, 0.36);
+}
+
+.town .town-hud.town-start .town-start-mainline {
+  background: linear-gradient(180deg, #f3be5c 0%, #df9635 100%);
+  color: #241409;
+  border: 1px solid #b8771b;
+  padding: 0 14px;
+  font-weight: 750;
+  box-shadow: 0 2px 8px rgba(184, 119, 27, 0.28);
+}
+
+.town .town-hud.town-start .town-start-mainline:hover,
+.town .town-hud.town-start .town-start-mainline:focus-visible {
+  background: linear-gradient(180deg, #f8cc74 0%, #e8a43f 100%);
+  color: #241409;
+}
+
+.town[data-theme="basalt"] .town-hud.town-start .town-start-mainline {
+  background: linear-gradient(180deg, #ebb856 0%, #ce8f28 100%);
+  color: #1a120a;
+  border-color: #f4ca76;
 }
 
 @keyframes town-banner-reveal {
@@ -773,6 +1454,98 @@
   }
 }
 
+@media (min-width: 1800px) {
+  .town-minimap-shell {
+    width: 300px;
+    border-radius: 14px;
+  }
+  .town-minimap-radar {
+    width: 296px;
+    height: 170px;
+  }
+  .town-minimap-footer {
+    min-height: 44px;
+    padding: 6px 10px;
+  }
+  .town-minimap-district {
+    font-size: 14px;
+  }
+  .town-minimap-map-btn {
+    height: 28px;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+  .town .town-hud.town-start {
+    max-width: min(1320px, calc(100vw - 440px));
+    padding: 14px 20px;
+    gap: 20px;
+    border-radius: 16px;
+  }
+  .town-guide-copy {
+    max-width: 640px;
+    gap: 6px;
+  }
+  .town-guide-act {
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+  .town-guide-badge {
+    font-size: 18px;
+  }
+  .town-guide-insight {
+    font-size: 14px;
+    line-height: 1.4;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .town .town-hud.town-start button {
+    height: 42px;
+    padding: 0 16px;
+    font-size: 14px;
+    border-radius: 10px;
+  }
+  .town-signpost-bubble {
+    min-width: 310px;
+    padding: 11px 14px;
+    gap: 5px;
+  }
+  .town-signpost-header {
+    font-size: 14px;
+  }
+  .town-signpost-arm {
+    padding: 7px 10px;
+    font-size: 13.5px;
+  }
+  .town-signpost-dist {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 1580px) {
+  .town .town-hud.town-start {
+    left: 20px;
+    transform: none;
+    max-width: calc(100% - 390px);
+  }
+  .town-guide-copy {
+    max-width: 310px;
+  }
+}
+
+@media (max-width: 1260px) {
+  .town-guide-copy {
+    max-width: 220px;
+  }
+}
+
+@media (max-width: 1020px) {
+  .town-guide-copy {
+    display: none;
+  }
+}
+
 @media (max-width: 700px) {
   .town-minimap-shell {
     top: 58px;
@@ -781,5 +1554,13 @@
   }
   .town-minimap-radar {
     display: none;
+  }
+  .town .town-hud.town-start {
+    left: 12px;
+    right: 12px;
+    bottom: 62px;
+    width: auto;
+    max-width: none;
+    justify-content: center;
   }
 }

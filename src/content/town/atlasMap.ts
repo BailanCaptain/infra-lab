@@ -1,19 +1,115 @@
 import { type ActId, districtAt, type WaypointTarget } from "../../sim/town/districts";
+import { waterLine } from "../../sim/town/park";
 import { pavilionForAct } from "../../sim/town/pavilions";
 import { type CompassDir, SIGNPOSTS, signpostById } from "../../sim/town/signposts";
-import { WAYPOINTS, type WaypointId, type WaypointNode } from "../../sim/town/waypoints";
-import { destinations, east, type Point, parkLandings, point, south } from "../../sim/town/world";
+import {
+  FERRY_ROUTES,
+  sampleFerrySpline,
+  WAYPOINTS,
+  type WaypointId,
+  type WaypointNode,
+} from "../../sim/town/waypoints";
+import { cos, east, height, type Point, parkLandings, point, sin, south } from "../../sim/town/world";
 import type { RegistryEntry } from "../wiki/schema";
 import { catalogue, matches, type Site, sites } from "./catalogue";
 import { actAt, chapterAt } from "./course";
 import { actNames, courtName } from "./courts";
 import worldMapUrl from "./world-map-v2.webp";
 
-export const WORLD_MAP_WIDTH = 1344;
-export const WORLD_MAP_HEIGHT = 756;
+export const WORLD_MAP_WIDTH = 1600;
+export const WORLD_MAP_HEIGHT = 900;
+/** Exact 1:1 horizontal/vertical orthographic span (metres) matching live 3D overview baking at 1600x900. */
+export const WORLD_MAP_SPAN_X = 128;
+export const WORLD_MAP_SPAN_Y = (WORLD_MAP_SPAN_X * WORLD_MAP_HEIGHT) / WORLD_MAP_WIDTH;
 
 export function worldMapAssetUrl(): string {
   return worldMapUrl;
+}
+
+/**
+ * Exact 1:1 orthographic projection matching live 3D WebGL2 overview (`world-map-v2.webp`, 1600×900, 128m × 72m).
+ * Zero pixel drift between 3D world coordinates (x, z) and M-map pins.
+ */
+export function worldToMapUv(x: number, z: number): { u: number; v: number } {
+  const y = height(x, z);
+  const u = 0.5 + x / WORLD_MAP_SPAN_X;
+  const v = 0.5 + (z * sin - y * cos) / WORLD_MAP_SPAN_Y;
+  return {
+    u: Math.max(0.01, Math.min(0.99, u)),
+    v: Math.max(0.01, Math.min(0.99, v)),
+  };
+}
+
+/**
+ * Exact inverse of `worldToMapUv` solving `f(z) = z * sin - height(x, z) * cos - targetPy = 0`
+ * via 64-interval sign-change bracketing + 24-step bisection across [-46, +46] (< 1e-4m even on steep cliffs).
+ */
+export function mapUvToWorld(u: number, v: number): Point {
+  const x = (u - 0.5) * WORLD_MAP_SPAN_X;
+  const targetPy = (v - 0.5) * WORLD_MAP_SPAN_Y;
+  const f = (z: number) => z * sin - height(x, z) * cos - targetPy;
+
+  const zMin = -46;
+  const zMax = 46;
+  const steps = 64;
+  const dz = (zMax - zMin) / steps;
+  const approxZ = targetPy / sin;
+
+  let bestLo = zMin;
+  let bestHi = zMax;
+  let bestDist = Infinity;
+  let prevZ = zMin;
+  let prevF = f(prevZ);
+
+  for (let i = 1; i <= steps; i++) {
+    const curZ = zMin + i * dz;
+    const curF = f(curZ);
+    if ((prevF <= 0 && curF >= 0) || (prevF >= 0 && curF <= 0)) {
+      const midDist = Math.abs(0.5 * (prevZ + curZ) - approxZ);
+      if (midDist < bestDist) {
+        bestDist = midDist;
+        bestLo = prevZ;
+        bestHi = curZ;
+      }
+    }
+    prevZ = curZ;
+    prevF = curF;
+  }
+
+  let lo = bestLo;
+  let hi = bestHi;
+  let fLo = f(lo);
+  for (let i = 0; i < 24; i++) {
+    const mid = 0.5 * (lo + hi);
+    const fMid = f(mid);
+    if (Math.abs(fMid) < 1e-6) {
+      lo = mid;
+      hi = mid;
+      break;
+    }
+    if ((fLo <= 0 && fMid <= 0) || (fLo >= 0 && fMid >= 0)) {
+      lo = mid;
+      fLo = fMid;
+    } else {
+      hi = mid;
+    }
+  }
+  return point(x, 0.5 * (lo + hi));
+}
+
+function waterToMapUv(x: number, z: number): { u: number; v: number } {
+  const wy = waterLine(x, z);
+  const u = 0.5 + x / WORLD_MAP_SPAN_X;
+  const v = 0.5 + (z * sin - wy * cos) / WORLD_MAP_SPAN_Y;
+  return {
+    u: Math.max(0.01, Math.min(0.99, u)),
+    v: Math.max(0.01, Math.min(0.99, v)),
+  };
+}
+
+function projectTuple(x: number, z: number): readonly [number, number] {
+  const { u, v } = worldToMapUv(x, z);
+  return [Number(u.toFixed(4)), Number(v.toFixed(4))] as const;
 }
 
 export interface DistrictAtlasEntry {
@@ -33,6 +129,11 @@ export interface DistrictAtlasEntry {
   chapters: readonly number[];
 }
 
+function guildUvFor(act: ActId): readonly [number, number] {
+  const pav = pavilionForAct(act);
+  return projectTuple(pav.x, pav.z);
+}
+
 export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
   {
     act: 1,
@@ -42,17 +143,17 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     subtitle: actAt(1).shortName,
     elevationLabel: "海拔 +2.8m",
     biomeFlavor: "雪松飞瀑 · 水车原木锯坊",
-    labelUv: [0.19, 0.085],
+    labelUv: [0.225, 0.082],
     polygonUv: [
-      [0.02, 0.03],
-      [0.35, 0.03],
-      [0.34, 0.34],
-      [0.02, 0.35],
+      [0.155, 0.07],
+      [0.305, 0.07],
+      [0.305, 0.265],
+      [0.155, 0.265],
     ],
     pierId: "W1",
     guildId: "G1",
     guildName: "北林字坊藏书亭",
-    guildUv: [0.242, 0.132],
+    guildUv: guildUvFor(1),
     chapters: [1, 2, 3, 4],
   },
   {
@@ -63,17 +164,17 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     subtitle: actAt(2).shortName,
     elevationLabel: "海拔 +1.9m",
     biomeFlavor: "双穹日晷亭 · 镜池汀步分水",
-    labelUv: [0.495, 0.075],
+    labelUv: [0.47, 0.075],
     polygonUv: [
-      [0.35, 0.03],
-      [0.67, 0.03],
-      [0.67, 0.33],
-      [0.34, 0.34],
+      [0.355, 0.06],
+      [0.575, 0.06],
+      [0.575, 0.27],
+      [0.355, 0.27],
     ],
     pierId: "W2",
     guildId: "G2",
     guildName: "镜湖星盘藏书亭",
-    guildUv: [0.598, 0.175],
+    guildUv: guildUvFor(2),
     chapters: [5, 6, 7, 8, 9, 10],
   },
   {
@@ -84,17 +185,17 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     subtitle: actAt(3).shortName,
     elevationLabel: "海拔 +1.4m",
     biomeFlavor: "翠竹石阶 · 提灯叠瀑水琴",
-    labelUv: [0.84, 0.082],
+    labelUv: [0.735, 0.095],
     polygonUv: [
-      [0.67, 0.03],
-      [0.98, 0.03],
-      [0.98, 0.34],
-      [0.67, 0.33],
+      [0.59, 0.06],
+      [0.82, 0.06],
+      [0.82, 0.28],
+      [0.59, 0.28],
     ],
     pierId: "W3",
     guildId: "G3",
     guildName: "翠竹水琴藏书亭",
-    guildUv: [0.898, 0.258],
+    guildUv: guildUvFor(3),
     chapters: [11, 12],
   },
   {
@@ -105,17 +206,17 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     subtitle: actAt(4).shortName,
     elevationLabel: "海拔 +0.7m",
     biomeFlavor: "双石拱桥 · 双木水闸飞瀑",
-    labelUv: [0.488, 0.352],
+    labelUv: [0.235, 0.335],
     polygonUv: [
-      [0.34, 0.33],
-      [0.64, 0.33],
-      [0.63, 0.54],
-      [0.35, 0.5],
+      [0.145, 0.32],
+      [0.34, 0.32],
+      [0.34, 0.62],
+      [0.145, 0.62],
     ],
     pierId: "W4",
     guildId: "G4",
     guildName: "上埠双闸藏书亭",
-    guildUv: [0.618, 0.498],
+    guildUv: guildUvFor(4),
     chapters: [13, 14, 15, 16],
   },
   {
@@ -126,18 +227,17 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     subtitle: actAt(5).shortName,
     elevationLabel: "海拔 0.0m",
     biomeFlavor: "粉樱花树 · 橘猫露台与荷池晶格",
-    labelUv: [0.245, 0.422],
+    labelUv: [0.49, 0.415],
     polygonUv: [
-      [0.03, 0.38],
-      [0.35, 0.4],
-      [0.43, 0.63],
-      [0.31, 0.88],
-      [0.03, 0.88],
+      [0.355, 0.36],
+      [0.645, 0.36],
+      [0.645, 0.71],
+      [0.355, 0.71],
     ],
     pierId: "W5",
     guildId: "G5",
     guildName: "西岸中枢藏书亭",
-    guildUv: [0.298, 0.678],
+    guildUv: guildUvFor(5),
     chapters: [17, 18, 19, 20, 21, 22],
   },
   {
@@ -148,17 +248,17 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     subtitle: actAt(6).shortName,
     elevationLabel: "海拔 −1.4m",
     biomeFlavor: "巨型双水轮 · 铜砖锻台与货栈",
-    labelUv: [0.818, 0.372],
+    labelUv: [0.79, 0.305],
     polygonUv: [
-      [0.65, 0.33],
-      [0.98, 0.34],
-      [0.98, 0.64],
-      [0.64, 0.62],
+      [0.67, 0.29],
+      [0.93, 0.29],
+      [0.93, 0.535],
+      [0.67, 0.535],
     ],
     pierId: "W6",
     guildId: "G6",
     guildName: "东坡铜坊藏书亭",
-    guildUv: [0.798, 0.542],
+    guildUv: guildUvFor(6),
     chapters: [23, 24, 25, 26, 27, 28, 29],
   },
   {
@@ -169,17 +269,17 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     subtitle: actAt(7).shortName,
     elevationLabel: "海拔 −1.9m",
     biomeFlavor: "四岛连桥环洲 · 跨溪双舟渡口",
-    labelUv: [0.495, 0.645],
+    labelUv: [0.805, 0.555],
     polygonUv: [
-      [0.31, 0.66],
-      [0.64, 0.62],
-      [0.65, 0.96],
-      [0.31, 0.96],
+      [0.67, 0.545],
+      [0.94, 0.545],
+      [0.94, 0.785],
+      [0.67, 0.785],
     ],
     pierId: "W7",
     guildId: "G7",
     guildName: "环洲四岛藏书亭",
-    guildUv: [0.392, 0.735],
+    guildUv: guildUvFor(7),
     chapters: [30, 31, 32, 33, 34, 35],
   },
   {
@@ -190,17 +290,17 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
     subtitle: actAt(8).shortName,
     elevationLabel: "海拔 −2.5m",
     biomeFlavor: "月牙潮汐港 · 防波石堤四灯塔",
-    labelUv: [0.835, 0.648],
+    labelUv: [0.545, 0.775],
     polygonUv: [
-      [0.64, 0.63],
-      [0.98, 0.64],
-      [0.98, 0.96],
-      [0.65, 0.96],
+      [0.34, 0.76],
+      [0.76, 0.76],
+      [0.76, 0.95],
+      [0.34, 0.95],
     ],
     pierId: "W8",
     guildId: "G8",
     guildName: "南湾船坞藏书亭",
-    guildUv: [0.832, 0.678],
+    guildUv: guildUvFor(8),
     chapters: [36, 37, 38, 39, 40],
   },
 ];
@@ -208,61 +308,6 @@ export const DISTRICT_ATLAS: readonly DistrictAtlasEntry[] = [
 export function districtMeta(act: ActId): DistrictAtlasEntry {
   return DISTRICT_ATLAS[act - 1]!;
 }
-
-/**
- * Exact visually calibrated UV coordinates [u, v] on world-map-v2.webp (1344x756)
- * for all 40 Spine courtyards (#1..#40).
- */
-const COURT_UVS: Record<number, readonly [number, number]> = {
-  // Act 1: NW Sawmill & Waterfall
-  1: [0.115, 0.145],
-  2: [0.202, 0.188],
-  3: [0.185, 0.258],
-  4: [0.276, 0.212],
-  // Act 2: North Mirror Tarn & Twin Golden Sundial Pavilions
-  5: [0.435, 0.155],
-  6: [0.542, 0.145],
-  7: [0.446, 0.222],
-  8: [0.492, 0.246],
-  9: [0.545, 0.228],
-  10: [0.486, 0.302],
-  // Act 3: NE Bamboo Grove & Water-Harp Cascades
-  11: [0.838, 0.192],
-  12: [0.792, 0.262],
-  // Act 4: Upper-Center Twin Stone Arch Bridges & Twin Wooden Sluice Waterfalls
-  13: [0.392, 0.395],
-  14: [0.436, 0.462],
-  15: [0.542, 0.456],
-  16: [0.592, 0.395],
-  // Act 5: Left-Center Cherry Blossom Village, Waterside Cafe Terrace & Lower-Left Lotus/Crystal Basin
-  17: [0.112, 0.495],
-  18: [0.232, 0.808],
-  19: [0.374, 0.526],
-  20: [0.082, 0.625],
-  21: [0.156, 0.752],
-  22: [0.262, 0.482],
-  // Act 6: East Slope Twin Giant Da Vinci Wheels & Copper Forge
-  23: [0.938, 0.508],
-  24: [0.755, 0.445],
-  25: [0.688, 0.385],
-  26: [0.845, 0.468],
-  27: [0.932, 0.595],
-  28: [0.678, 0.595],
-  29: [0.668, 0.658],
-  // Act 7: Four-Island Ring Archipelago & PD Twin-Boat Ferry Pier
-  30: [0.505, 0.685],
-  31: [0.578, 0.638],
-  32: [0.396, 0.765],
-  33: [0.448, 0.835],
-  34: [0.584, 0.802],
-  35: [0.532, 0.868],
-  // Act 8: South Crescent Tidal Harbor & Four Breakwater Lighthouses
-  36: [0.896, 0.692],
-  37: [0.878, 0.748],
-  38: [0.782, 0.758],
-  39: [0.838, 0.815],
-  40: [0.738, 0.818],
-};
 
 export interface CourtyardPin {
   chapter: number;
@@ -281,6 +326,8 @@ export const COURTYARD_PINS: readonly CourtyardPin[] = Array.from({ length: 40 }
   const n = i + 1;
   const ch = chapterAt(n);
   const wp = parkLandings[n]!;
+  const x = east(wp);
+  const z = south(wp);
   return {
     chapter: n,
     act: ch.act as ActId,
@@ -288,10 +335,10 @@ export const COURTYARD_PINS: readonly CourtyardPin[] = Array.from({ length: 40 }
     courtTitle: courtName(n),
     chapterTitle: ch.title,
     oneLineInsight: ch.oneLineInsight,
-    uv: COURT_UVS[n]!,
+    uv: projectTuple(x, z),
     worldPoint: wp,
-    x: east(wp),
-    z: south(wp),
+    x,
+    z,
   };
 });
 
@@ -304,16 +351,16 @@ export interface WaypointPin {
   node: WaypointNode;
 }
 
-const WAYPOINT_META: Record<WaypointId, { name: string; hint: string; uv: readonly [number, number] }> = {
-  W1: { name: "北林源流钟渡", hint: "第一幕锯坊溪畔 · 顺流直通上埠与西岸", uv: [0.292, 0.285] },
-  W2: { name: "镜湖星盘埠", hint: "第二幕东石桥畔 · 顺流直抵西岸总渡", uv: [0.655, 0.252] },
-  W3: { name: "浅滩水琴埠", hint: "第三幕竹林溪弯 · 顺流直达东坡铜坊", uv: [0.718, 0.186] },
-  W4: { name: "上埠双钟渡", hint: "第四幕双石桥与双水闸下潭 · 连接北林与西岸", uv: [0.488, 0.492] },
-  W5: { name: "西岸青石总渡", hint: "第五幕全园中枢 · 橘猫咖啡露台木栈渡口", uv: [0.408, 0.612] },
-  W6: { name: "东坡铜坊驿", hint: "第六幕水轮渠桥 · 衔接浅滩与环洲四岛", uv: [0.746, 0.592] },
-  W7: { name: "环洲摆渡埠", hint: "第七幕南岛双舟码头 · PD 跨溪枢纽", uv: [0.604, 0.914] },
-  W8: { name: "南湾潮汐码头", hint: "第八幕月牙沙滩西栈桥 · 海湾航线总站", uv: [0.778, 0.762] },
-  W8b: { name: "首错灯塔栈桥", hint: "第八幕防波石堤栈桥 · 直抵四座灯塔", uv: [0.762, 0.855] },
+const WAYPOINT_META: Record<WaypointId, { name: string; hint: string }> = {
+  W1: { name: "北林源流钟渡", hint: "第一幕锯坊溪畔 · 顺流直通上埠与西岸" },
+  W2: { name: "镜湖星盘埠", hint: "第二幕东石桥畔 · 顺流直抵西岸总渡" },
+  W3: { name: "浅滩水琴埠", hint: "第三幕竹林溪弯 · 顺流直达东坡铜坊" },
+  W4: { name: "上埠双钟渡", hint: "第四幕双石桥与双水闸下潭 · 连接北林与西岸" },
+  W5: { name: "西岸青石总渡", hint: "第五幕全园中枢 · 橘猫咖啡露台木栈渡口" },
+  W6: { name: "东坡铜坊驿", hint: "第六幕水轮渠桥 · 衔接浅滩与环洲四岛" },
+  W7: { name: "环洲摆渡埠", hint: "第七幕南岛双舟码头 · PD 跨溪枢纽" },
+  W8: { name: "南湾潮汐码头", hint: "第八幕月牙沙滩西栈桥 · 海湾航线总站" },
+  W8b: { name: "首错灯塔栈桥", hint: "第八幕防波石堤栈桥 · 直抵四座灯塔" },
 };
 
 export const WAYPOINT_PINS: readonly WaypointPin[] = WAYPOINTS.map((node) => ({
@@ -321,20 +368,25 @@ export const WAYPOINT_PINS: readonly WaypointPin[] = WAYPOINTS.map((node) => ({
   act: node.act,
   name: WAYPOINT_META[node.id].name,
   hint: WAYPOINT_META[node.id].hint,
-  uv: WAYPOINT_META[node.id].uv,
+  uv: projectTuple(node.x, node.z),
   node,
 }));
 
-export const FERRY_SVG_PATHS: readonly { id: string; d: string }[] = [
-  { id: "W1-W4", d: "M 392 215 Q 495 280 656 372" },
-  { id: "W2-W4", d: "M 880 190 Q 775 285 656 372" },
-  { id: "W4-W5", d: "M 656 372 Q 602 425 548 463" },
-  { id: "W3-W6", d: "M 965 141 Q 1085 305 1002 448" },
-  { id: "W6-W7", d: "M 1002 448 Q 915 572 812 691" },
-  { id: "W5-W7", d: "M 548 463 Q 588 592 812 691" },
-  { id: "W7-W8", d: "M 812 691 Q 942 680 1045 576" },
-  { id: "W8-W8b", d: "M 1045 576 Q 1040 620 1024 646" },
-];
+const FERRY_SPLINE_SAMPLES = 24;
+
+export const FERRY_SVG_PATHS: readonly { id: string; d: string }[] = FERRY_ROUTES.filter(
+  (_, idx) => idx % 2 === 0,
+).map((route) => {
+  const cmds: string[] = [];
+  for (let i = 0; i <= FERRY_SPLINE_SAMPLES; i++) {
+    const sample = sampleFerrySpline(route.knots, i / FERRY_SPLINE_SAMPLES);
+    const { u, v } = waterToMapUv(sample.x, sample.z);
+    const px = (u * WORLD_MAP_WIDTH).toFixed(1);
+    const py = (v * WORLD_MAP_HEIGHT).toFixed(1);
+    cmds.push(`${i === 0 ? "M" : "L"} ${px} ${py}`);
+  }
+  return { id: `${route.from}-${route.to}`, d: cmds.join(" ") };
+});
 
 export interface GuildPavilionPin {
   id: string;
@@ -365,47 +417,6 @@ export const GUILD_PAVILION_PINS: readonly GuildPavilionPin[] = DISTRICT_ATLAS.m
     },
   };
 });
-
-// 51 exact control pairs (40 courts + 9 waypoints + bridge + cafe) for smooth Shepard IDW map warp.
-const CONTROL_PAIRS: readonly { x: number; z: number; u: number; v: number }[] = [
-  ...COURTYARD_PINS.map((c) => ({ x: c.x, z: c.z, u: c.uv[0], v: c.uv[1] })),
-  ...WAYPOINT_PINS.map((w) => ({ x: w.node.x, z: w.node.z, u: w.uv[0], v: w.uv[1] })),
-  { x: east(destinations.bridge), z: south(destinations.bridge), u: 0.196, v: 0.618 },
-  { x: east(destinations.cafe), z: south(destinations.cafe), u: 0.322, v: 0.618 },
-];
-
-export function worldToMapUv(x: number, z: number): { u: number; v: number } {
-  let sumW = 0;
-  let sumU = 0;
-  let sumV = 0;
-  for (const anchor of CONTROL_PAIRS) {
-    const d2 = (x - anchor.x) ** 2 + (z - anchor.z) ** 2;
-    if (d2 < 0.01) return { u: anchor.u, v: anchor.v };
-    const w = 1 / (d2 * Math.sqrt(d2) + 0.35);
-    sumW += w;
-    sumU += w * anchor.u;
-    sumV += w * anchor.v;
-  }
-  return {
-    u: Math.max(0.03, Math.min(0.97, sumU / sumW)),
-    v: Math.max(0.04, Math.min(0.96, sumV / sumW)),
-  };
-}
-
-export function mapUvToWorld(u: number, v: number): Point {
-  let sumW = 0;
-  let sumX = 0;
-  let sumZ = 0;
-  for (const anchor of CONTROL_PAIRS) {
-    const d2 = (u - anchor.u) ** 2 + (v - anchor.v) ** 2;
-    if (d2 < 1e-6) return point(anchor.x, anchor.z);
-    const w = 1 / (d2 * d2 + 1e-4);
-    sumW += w;
-    sumX += w * anchor.x;
-    sumZ += w * anchor.z;
-  }
-  return point(sumX / sumW, sumZ / sumW);
-}
 
 const ARROW_GLYPH: Record<CompassDir, string> = {
   N: "↑",
@@ -499,15 +510,18 @@ export function searchAtlasNodes(
   const hits: AtlasSearchHit[] = [];
 
   if (filter === "all" || filter === "courts") {
+    const numericMatch = q.match(/^#?0*(\d{1,2})$/);
+    const exactChapter = numericMatch ? Number(numericMatch[1]) : null;
     for (const c of COURTYARD_PINS) {
+      const pad = String(c.chapter).padStart(2, "0");
       const tokens =
-        `${c.chapter} #${c.chapter} ${c.pageId} ${c.courtTitle} ${c.chapterTitle} ${c.oneLineInsight} ${actNames[c.act - 1]}`.toLowerCase();
-      if (!q || matches(q, tokens)) {
+        `${pad} #${pad} ${c.chapter} #${c.chapter} 第${c.chapter}章 第${pad}章 ${c.pageId} ${c.courtTitle} ${c.chapterTitle} ${c.oneLineInsight} ${actNames[c.act - 1]}`.toLowerCase();
+      if (!q || (exactChapter !== null && c.chapter === exactChapter) || matches(q, tokens)) {
         hits.push({
           id: `court-${c.chapter}`,
           kind: "court",
           act: c.act,
-          title: `#${String(c.chapter).padStart(2, "0")} ${c.courtTitle}`,
+          title: `#${pad} ${c.courtTitle}`,
           subtitle: c.chapterTitle,
           uv: c.uv,
           chapter: c.chapter,
@@ -572,7 +586,7 @@ export function searchAtlasNodes(
             act,
             chapter: entry.site.chapter,
             label: entry.title,
-            point: entry.site.landing,
+            point: guild.worldPoint,
           },
         });
       }
@@ -598,7 +612,7 @@ export function searchAtlasNodes(
               act: guild.act,
               chapter: site.chapter,
               label: site.id,
-              point: site.landing,
+              point: guild.worldPoint,
             },
           });
         }

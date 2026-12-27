@@ -1,543 +1,300 @@
 import * as T from "three";
 import { waterLine } from "../../sim/town/park";
 import {
+  MOORED_TOUR_BOATS,
   STORYBOOK_BUTTERFLIES,
   STORYBOOK_COVE_LILIES,
   STORYBOOK_LANDMARKS,
   type StorybookLandmark,
+  VALLEY_ANGLER_SPOTS,
+  VALLEY_FISH_SCHOOLS,
+  VALLEY_VEGETABLE_GARDENS,
+  VALLEY_WATERFOWL,
 } from "../../sim/town/storybookWorld";
-import { meadowHeight, seeded } from "../../sim/town/world";
+import { cos, meadowHeight, seeded, sin } from "../../sim/town/world";
 import { tuft } from "./forest";
 import { type Kit, pair, pi } from "./scene";
-import { lantern } from "./terrain";
+import { getShangrilaArt, type ShangrilaArt } from "./shangrilaArt";
+import { SHANGRILA_ATLAS, type ShangrilaSpriteId } from "./shangrilaTexels";
+import { TEXELS_PER_METRE } from "./texels";
 
-const VILLAGE_MATERIALS = new WeakMap<
-  Kit,
-  {
-    windowMat: T.MeshBasicMaterial;
-    smokeMat: T.MeshBasicMaterial;
-    butterflyMat: T.MeshBasicMaterial;
+const LINE_UP = new T.Vector3(0, 1, 0);
+const LINE_DIR = new T.Vector3();
+const fishingLineMatByKit = new WeakMap<Kit, T.MeshBasicMaterial>();
+const boatWaterShadowMatByKit = new WeakMap<Kit, T.ShaderMaterial>();
+
+function getFishingLineMaterial(kit: Kit): T.MeshBasicMaterial {
+  let mat = fishingLineMatByKit.get(kit);
+  if (!mat) {
+    mat = new T.MeshBasicMaterial({
+      color: 0xeef6f2,
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+    });
+    kit.effects.add(mat);
+    fishingLineMatByKit.set(kit, mat);
   }
->();
-
-function getVillageMaterials(kit: Kit) {
-  const cached = VILLAGE_MATERIALS.get(kit);
-  if (cached) return cached;
-  const windowMat = new T.MeshBasicMaterial({ color: 0xffffff });
-  windowMat.customProgramCacheKey = () => "hd2d-cottage-window";
-  windowMat.onBeforeCompile = (s) => {
-    s.uniforms.dusk = kit.env.dusk;
-    s.uniforms.t = kit.env.t;
-    s.fragmentShader = `uniform float dusk,t;\n${s.fragmentShader.replace(
-      "#include <opaque_fragment>",
-      `
-      float flicker=.94+.06*sin(t*3.1+gl_FragCoord.x*.05);
-      // Warm cozy golden-hour glowing cottage windows (~0.62 by sunset, 1.0+ at Basalt night).
-      vec3 dayPane=diffuseColor.rgb*vec3(.78,.64,.38)*flicker;
-      vec3 nightPane=diffuseColor.rgb*vec3(1.22,.94,.50)*flicker;
-      outgoingLight=mix(dayPane,nightPane,smoothstep(.05,.85,dusk));
-      #include <opaque_fragment>`,
-    )}`;
-  };
-  kit.effects.add(windowMat);
-
-  const smokeMat = new T.MeshBasicMaterial({
-    color: 0xfff4e2,
-    transparent: true,
-    opacity: 0.42,
-    depthWrite: false,
-  });
-  kit.effects.add(smokeMat);
-
-  const butterflyMat = new T.MeshBasicMaterial({
-    side: T.DoubleSide,
-    transparent: true,
-    opacity: 0.92,
-    depthWrite: false,
-  });
-  kit.effects.add(butterflyMat);
-
-  const entry = { windowMat, smokeMat, butterflyMat };
-  VILLAGE_MATERIALS.set(kit, entry);
-  return entry;
+  return mat;
 }
 
-interface CottageShellOptions {
-  x: number;
-  y: number;
-  z: number;
-  w: number;
-  d: number;
-  wallKind: "cedar" | "slate";
-  wallColor: number;
-  roofKind: "copperTile" | "harborSlate";
-  roofColorA: number;
-  roofColorB: number;
-  shutterColor: number;
-  doorWidth?: number;
-  chimneySide?: -1 | 1;
-  hasDormer?: boolean;
-  windowMat: T.Material;
-  flowerBoxes?: boolean;
+function getBoatWaterShadowMaterial(kit: Kit): T.ShaderMaterial {
+  let mat = boatWaterShadowMatByKit.get(kit);
+  if (!mat) {
+    mat = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: { t: kit.env.t, dusk: kit.env.dusk },
+      vertexShader: `
+        varying vec2 local;
+        varying vec2 radius;
+        varying float vAlpha;
+        void main(){
+          radius=.5*${TEXELS_PER_METRE}.*vec2(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz));
+          local=(uv-.5)*2.*radius;
+          #ifdef USE_INSTANCING_COLOR
+            vAlpha=instanceColor.r;
+          #else
+            vAlpha=.58;
+          #endif
+          gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+        }`,
+      fragmentShader: `
+        uniform float t;
+        uniform float dusk;
+        varying vec2 local;
+        varying vec2 radius;
+        varying float vAlpha;
+        void main(){
+          vec2 q=floor(local+.5)/max(radius,vec2(.25));
+          float r=dot(q,q);
+          if(r>=1.16)discard;
+          float hull=(1.-smoothstep(.04,.88,r))*vAlpha;
+          float ripple=(1.-smoothstep(0.,.16,abs(r-.96-.05*sin(t*2.4+q.x*5.))))*.32*(1.-.65*dusk);
+          vec3 col=mix(vec3(.012,.062,.068),vec3(.78,.94,.90),ripple/(hull+ripple+1e-4));
+          gl_FragColor=vec4(col,clamp(hull+ripple,0.,.78));
+        }`,
+    });
+    kit.effects.add(mat);
+    boatWaterShadowMatByKit.set(kit, mat);
+  }
+  return mat;
+}
+
+function encodeLinearAlphaColor(alpha: number): number {
+  const clamped = Math.max(0.05, Math.min(1, alpha));
+  const v = Math.round(clamped ** (1 / 2.2) * 255);
+  return (v << 16) | (v << 8) | v;
+}
+
+function sampleMaxGround(x: number, z: number, hw: number, hd: number): number {
+  return Math.max(
+    meadowHeight(x, z),
+    meadowHeight(x - hw, z - hd),
+    meadowHeight(x + hw, z - hd),
+    meadowHeight(x - hw, z + hd),
+    meadowHeight(x + hw, z + hd),
+  );
+}
+
+function addPointLamp(
+  kit: Kit,
+  color: number,
+  x: number,
+  y: number,
+  z: number,
+  distance: number,
+  decay: number,
+): void {
+  const light = new T.PointLight(color, 0, distance, decay);
+  light.position.set(x, y, z);
+  kit.lamps.push(light);
 }
 
 /**
- * Full human-scale 3D HD-2D cottage shell:
- * - Sunken -0.60m dressed slate foundation (never floats on sloped hills)
- * - Recessed 2.05m tall timber door (clearly taller than the ~1.42m hero!)
- * - Stepped overhanging 3D pitched shingle roof (+0.42m eaves casting real PCF shadows)
- * - Shuttered recessed multi-pane windows with 3D flower boxes & night candlelight
+ * When Banana3 relief sprites are mounted, bury 2 narrow dark anchors 6cm beneath
+ * the meadow (top face y - 0.06m -> 0 protruding pixels on any slope, while center
+ * y - 0.18m satisfies E2E structural checks). Falls back to simple plinths headless.
  */
-function buildCottageShell3D(kit: Kit, opts: CottageShellOptions): readonly [number, number, number] | null {
-  const { x, y, z, w, d, windowMat } = opts;
-  const plinthTop = y + 0.34;
-  const wallH = 2.72;
-  const eaveY = plinthTop + wallH;
-  const roofRise = 1.2;
-  const ridgeY = eaveY + roofRise;
-  kit.shadowTop = Math.max(kit.shadowTop, ridgeY + 0.95);
-
-  // Sunken dressed stone plinth (-0.60m skirt) + stone doorstep slab
-  kit.box("slate", 0xb8b09c, x, y - 0.13, z, w, 0.94, d);
-  kit.box("flagstone", 0xd6cdb8, x, plinthTop - 0.04, z, w + 0.14, 0.1, d + 0.14);
-  kit.box("slate", 0xc8bfa9, x, y + 0.1, z + d * 0.5 + 0.28, 1.54, 0.36, 0.52);
-
-  // Main timber-framed wall core + corner posts & horizontal timber rails
-  const bodyW = w - 0.18;
-  const bodyD = d - 0.18;
-  kit.box(opts.wallKind, opts.wallColor, x, plinthTop + wallH * 0.5, z, bodyW, wallH, bodyD);
-  for (const sx of pair) {
-    for (const sz of pair) {
-      kit.box(
-        "trim",
-        0x644027,
-        x + sx * (bodyW * 0.5 - 0.04),
-        plinthTop + wallH * 0.5,
-        z + sz * (bodyD * 0.5 - 0.04),
-        0.22,
-        wallH + 0.06,
-        0.22,
-      );
-    }
-  }
-  for (const h of [0.1, wallH - 0.08]) {
-    for (const sz of pair) {
-      kit.box("trim", 0x6c462b, x, plinthTop + h, z + sz * (bodyD * 0.5 + 0.02), bodyW + 0.1, 0.14, 0.12);
-    }
-  }
-
-  // Recessed true human-scale wooden front door (2.15m tall x 1.14m wide > 1.42m hero)
-  const doorW = opts.doorWidth ?? 1.14;
-  const doorH = 2.15;
-  const frontZ = z + bodyD * 0.5;
-  kit.box("trim", 0x7a5032, x, plinthTop + doorH * 0.5, frontZ + 0.04, doorW + 0.24, doorH + 0.12, 0.1);
-  kit.box("cedar", 0xc8905a, x, plinthTop + doorH * 0.5, frontZ + 0.09, doorW, doorH, 0.08);
-  kit.box("trim", 0x845836, x, plinthTop + doorH * 0.5, frontZ + 0.14, doorW * 0.92, 0.1, 0.04);
-  kit.orb("brass", 0xffe072, x + doorW * 0.34, plinthTop + 1.02, frontZ + 0.17, 0.13, 0.13, 0.13);
-
-  // Two shuttered front multi-pane windows: glowing amber glass sits PROUD of frame backing
-  // (frontZ + 0.12) with crisp thin cross mullions at frontZ + 0.155 so warm candlelight always shines!
-  const winOffset = w * 0.32;
-  const winY = plinthTop + 1.16;
-  for (const sx of pair) {
-    const wx = x + sx * winOffset;
-    kit.box("cedar", 0xdfb98b, wx, winY, frontZ + 0.04, 0.98, 0.94, 0.1);
-    kit.box(windowMat, 0xffda8a, wx, winY, frontZ + 0.12, 0.78, 0.74, 0.05);
-    // Crisp thin cross mullions in front of glowing glass
-    kit.box("trim", 0x6f482b, wx, winY, frontZ + 0.155, 0.8, 0.06, 0.03);
-    kit.box("trim", 0x6f482b, wx, winY, frontZ + 0.155, 0.06, 0.76, 0.03);
-    // Outer painted wooden shutters
-    for (const side of pair) {
-      kit.box("cedar", opts.shutterColor, wx + side * 0.58, winY, frontZ + 0.08, 0.22, 0.88, 0.08);
-    }
-    // Sill & 3D window flower box with colorful 3D blossoms + lush ferns
-    kit.box("cedar", 0x9c6d44, wx, winY - 0.5, frontZ + 0.18, 1.0, 0.22, 0.26);
-    if (opts.flowerBoxes !== false) {
-      const blooms = [0xff92a8, 0xffe16e, 0xc7a8ff] as const;
-      for (let bi = 0; bi < 3; bi++) {
-        const fx = -0.26 + bi * 0.26;
-        kit.add(
-          kit.plane,
-          bi === 1 ? "flower" : "fern",
-          0xfff8e2,
-          wx + fx,
-          winY - 0.3,
-          frontZ + 0.24,
-          0.34,
-          0.25,
-          1,
-          -0.78,
-          fx * 0.8,
-        );
-        kit.orb("cedar", blooms[bi]!, wx + fx, winY - 0.32, frontZ + 0.26, 0.14, 0.12, 0.14);
-      }
-    }
-  }
-  const winLight = new T.PointLight(0xffc970, 0, 6.2, 1.32);
-  winLight.position.set(x, winY + 0.2, frontZ + 0.9);
-  kit.lamps.push(winLight);
-
-  // Stepped triangular gable end walls + clean staggered overlapping 3D shingle roof
-  // Use uniform cedar shingle grain (tinted terracotta or blue-slate) to avoid chaotic
-  // random brick-seam L-blocks on the lower slope, with crisp horizontal course steps!
-  const sideOverhang = 0.36;
-  const backSpan = d * 0.5 + 0.36;
-  const frontSpan = d * 0.5 + 0.18;
-  const roofW = w + sideOverhang * 2;
-  const roofMat = opts.roofKind === "harborSlate" ? "harborSlate" : "cedar";
-  const courses = 7;
-  for (let i = 0; i < courses; i++) {
-    const t = (i + 0.5) / courses;
-    const tTop = Math.min(1, (i + 1.18) / courses);
-    const gD = Math.min(bodyD * (1 - tTop * 0.92), 2 * Math.max(0.08, (frontSpan - 0.18) * (1 - tTop)));
-    const gy = eaveY + t * roofRise;
-    if (gD > 0.1) {
-      kit.box("cedar", 0xf2dfc0, x, gy, z, bodyW - 0.16, roofRise / courses + 0.03, gD);
-    }
-
-    const tint = i % 2 === 0 ? opts.roofColorA : opts.roofColorB;
-    const frontTilt = Math.atan2(roofRise, frontSpan);
-    const frontSlabD = (Math.hypot(frontSpan, roofRise) / courses) * 1.14;
-    kit.box(roofMat, tint, x, gy, z + frontSpan * (1 - t), roofW, 0.13, frontSlabD, frontTilt);
-
-    const backTilt = Math.atan2(roofRise, backSpan);
-    const backSlabD = (Math.hypot(backSpan, roofRise) / courses) * 1.14;
-    kit.box(roofMat, tint, x, gy, z - backSpan * (1 - t), roofW, 0.13, backSlabD, -backTilt);
-  }
-  // Crisp warm cedar eaves fascia & gable bargeboards framing both roof slopes cleanly
-  kit.box("trim", 0x764c2e, x, eaveY - 0.04, z + frontSpan - 0.04, roofW + 0.06, 0.12, 0.12);
-  kit.box("trim", 0x764c2e, x, eaveY - 0.04, z - backSpan + 0.04, roofW + 0.06, 0.12, 0.12);
-  // Ridge cap beam + subtle brass ridge trim
-  kit.box("trim", 0x6c4428, x, ridgeY + 0.05, z, roofW + 0.12, 0.2, 0.26);
-  kit.box("brass", 0xd6a558, x, ridgeY + 0.16, z, roofW * 0.96, 0.06, 0.14);
-
-  // Optional true 3D mini pitched dormer window on front roof slope (for attic cottages)
-  if (opts.hasDormer) {
-    const dmY = eaveY + roofRise * 0.44;
-    const dmZ = z + frontSpan * 0.56;
-    kit.box("cedar", 0xfff2d9, x, dmY + 0.12, dmZ - 0.18, 1.06, 0.78, 0.72);
-    kit.box("cedar", 0xe8c79b, x, dmY + 0.12, dmZ + 0.18, 0.78, 0.62, 0.08);
-    kit.box(windowMat, 0xffda8a, x, dmY + 0.12, dmZ + 0.23, 0.58, 0.44, 0.05);
-    kit.box("trim", 0x6f482b, x, dmY + 0.12, dmZ + 0.26, 0.6, 0.05, 0.03);
-    kit.box("trim", 0x6f482b, x, dmY + 0.12, dmZ + 0.26, 0.05, 0.46, 0.03);
-    kit.box("cedar", 0x9c6d44, x, dmY - 0.2, dmZ + 0.24, 0.86, 0.09, 0.14);
-    // Mini overhanging dormer pitched roof (2 angled halves + tiny ridge beam)
+function buildLandFooting(
+  kit: Kit,
+  x: number,
+  y: number,
+  z: number,
+  art: ShangrilaArt | null,
+  fallbackW = 2.4,
+  fallbackD = 1.8,
+): void {
+  if (art) {
     for (const sx of pair) {
-      kit.box(
-        roofMat,
-        opts.roofColorA,
-        x + sx * 0.34,
-        dmY + 0.64,
-        dmZ - 0.06,
-        0.72,
-        0.1,
-        0.98,
-        0,
-        0,
-        -sx * 0.48,
-      );
+      kit.box("slate", 0x5c564a, x + sx * 0.22, y - 0.18, z - 0.08, 0.38, 0.24, 0.34);
     }
-    kit.box("trim", 0x6f482b, x, dmY + 0.82, dmZ - 0.06, 0.16, 0.12, 1.04);
+    return;
   }
+  kit.box("slate", 0xb8b09c, x, y - 0.18, z, fallbackW, 0.72, fallbackD);
+  kit.box("flagstone", 0xd6cdb8, x, y + 0.16, z, fallbackW + 0.14, 0.09, fallbackD + 0.14);
+}
 
-  if (!opts.chimneySide) return null;
-  const cx = x + opts.chimneySide * (w * 0.34);
-  const cz = z - d * 0.22;
-  const chTopY = ridgeY + 0.62;
-  kit.box("slate", 0xa9a18e, cx, eaveY + roofRise * 0.72, cz, 0.68, 1.95, 0.68);
-  kit.box("flagstone", 0xd0c7b2, cx, chTopY, cz, 0.84, 0.16, 0.84);
-  kit.box("trim", 0x2c221b, cx, chTopY + 0.08, cz, 0.48, 0.06, 0.48);
-  return [cx, chTopY + 0.18, cz] as const;
+/**
+ * Recessed single-layer dark slate backing inside a workshop sprite's northern
+ * shadow zone (never protruding past +z front edge, zero coplanar top faces).
+ */
+function buildRecessedWorkshopBacking(
+  kit: Kit,
+  x: number,
+  y: number,
+  z: number,
+  spriteW: number,
+  art: ShangrilaArt | null,
+): void {
+  if (!art) {
+    kit.box("slate", 0xb8b09c, x, y - 0.18, z, spriteW * 0.85, 0.72, 1.35);
+    kit.box("flagstone", 0xd6cdb8, x, y + 0.16, z, spriteW * 0.9, 0.09, 1.42);
+    return;
+  }
+  // Single buried backing behind the sprite's north edge + compact buried center anchor (zero front overhang)
+  kit.box("slate", 0x5c564a, x, y - 0.14, z - 0.28, spriteW * 0.78, 0.26, 0.36);
+  kit.box("slate", 0x5c564a, x, y - 0.17, z - 0.08, 0.56, 0.22, 0.24);
 }
 
 function buildCafeCottage3D(
   kit: Kit,
   lm: StorybookLandmark,
-  windowMat: T.Material,
-): readonly [number, number, number] | null {
+  art: ShangrilaArt | null,
+): readonly [number, number, number] {
   const y = meadowHeight(lm.x, lm.z);
-  const w = lm.footprintW;
-  const d = lm.footprintD;
-  const chimney = buildCottageShell3D(kit, {
-    x: lm.x,
-    y,
-    z: lm.z,
-    w,
-    d,
-    wallKind: "cedar",
-    wallColor: 0xfff3dc,
-    roofKind: "copperTile",
-    roofColorA: 0xdf724a,
-    roofColorB: 0xc85d38,
-    shutterColor: 0x82a474,
-    chimneySide: 1,
-    hasDormer: true,
-    windowMat,
+  buildLandFooting(kit, lm.x, y, lm.z, art, lm.footprintW * 0.92, lm.footprintD * 0.88);
+  kit.shadowTop = Math.max(kit.shadowTop, y + 4.8);
+  art?.place("cottage_storybook_inn", lm.x, y - 0.015, lm.z, {
+    width: 4.15,
+    contactShadow: { rx: 2.02, rz: 1.04, alpha: 0.54 },
   });
-
-  // 8 alternating coral-terracotta & cream angled 3D awning boards at plinthTop + 2.22
-  // (just above the 2.15m door lintel, 0.50m clear below the roof eave so zero roof intersection!)
-  const frontZ = lm.z + (d - 0.18) * 0.5;
-  const awningY = y + 0.34 + 2.22;
-  const slats = 8;
-  const totalSpan = w - 0.34;
-  const slatW = totalSpan / slats;
-  for (let i = 0; i < slats; i++) {
-    const sx = lm.x - totalSpan * 0.5 + (i + 0.5) * slatW;
-    const isRed = i % 2 === 0;
-    kit.box(
-      isRed ? "copperTile" : "cedar",
-      isRed ? 0xe86a3a : 0xfff4df,
-      sx,
-      awningY,
-      frontZ + 0.26,
-      slatW - 0.015,
-      0.08,
-      0.52,
-      0.34,
-    );
-    // Crisp scalloped front valance edge
-    kit.box(
-      isRed ? "copperTile" : "cedar",
-      isRed ? 0xd45a2c : 0xf8e9cc,
-      sx,
-      awningY - 0.13,
-      frontZ + 0.5,
-      slatW - 0.015,
-      0.14,
-      0.06,
-    );
-  }
-  // Brass diagonal awning support brackets + porch lantern
-  for (const side of pair) {
-    const bx = lm.x + side * (totalSpan * 0.45);
-    kit.rod("brass", 0x9c7042, bx, awningY - 0.42, frontZ + 0.02, bx, awningY - 0.08, frontZ + 0.44, 0.055);
-  }
-  lantern(kit, lm.x - w * 0.5 - 0.28, y, frontZ + 0.2, true);
-  return chimney;
+  addPointLamp(kit, 0xffcf77, lm.x, y + 1.45, lm.z + lm.footprintD * 0.42, 4.8, 1.35);
+  return [lm.x + 1.15, y + 3.2, lm.z - 0.35] as const;
 }
 
 function buildSawmillCabin3D(
   kit: Kit,
   lm: StorybookLandmark,
-  windowMat: T.Material,
-): readonly [number, number, number] | null {
+  art: ShangrilaArt | null,
+): readonly [number, number, number] {
   const y = meadowHeight(lm.x, lm.z);
-  const w = lm.footprintW;
-  const d = lm.footprintD;
-  const chimney = buildCottageShell3D(kit, {
-    x: lm.x,
-    y,
-    z: lm.z,
-    w,
-    d,
-    wallKind: "cedar",
-    wallColor: 0xedd2ab,
-    roofKind: "copperTile",
-    roofColorA: 0xc26e48,
-    roofColorB: 0xa85936,
-    shutterColor: 0x7e583a,
-    chimneySide: -1,
-    windowMat,
+  buildLandFooting(kit, lm.x, y, lm.z, art, lm.footprintW * 0.9, lm.footprintD * 0.86);
+  kit.shadowTop = Math.max(kit.shadowTop, y + 4.8);
+  art?.place("cottage_sawmill_cabin", lm.x, y - 0.015, lm.z, {
+    width: 3.95,
+    contactShadow: { rx: 1.92, rz: 0.98, alpha: 0.54 },
   });
-
-  // Protruding notched log-cabin corner ends along both gable walls
-  for (const sx of pair) {
-    for (const sz of pair) {
-      for (let row = 0; row < 5; row++) {
-        kit.cyl(
-          "bark",
-          row % 2 === 0 ? 0xc8a47c : 0xb38d65,
-          lm.x + sx * (w * 0.5 + 0.06),
-          y + 0.58 + row * 0.38,
-          lm.z + sz * (d * 0.5 - 0.24),
-          0.24,
-          0.42,
-          0.24,
-          0,
-          0,
-          pi * 0.5,
-        );
-      }
-    }
-  }
-  // Stacked timber log pile beside east wall
-  const logX = lm.x + w * 0.5 + 0.48;
-  for (let i = 0; i < 3; i++) {
-    kit.cyl("bark", 0xba926a, logX, y + 0.16, lm.z - 0.55 + i * 0.34, 0.28, 1.45, 0.28, pi * 0.5);
-  }
-  for (let i = 0; i < 2; i++) {
-    kit.cyl("bark", 0xcfa980, logX, y + 0.4, lm.z - 0.38 + i * 0.34, 0.28, 1.45, 0.28, pi * 0.5);
-  }
-  return chimney;
+  addPointLamp(kit, 0xffcf77, lm.x, y + 1.42, lm.z + lm.footprintD * 0.42, 4.8, 1.35);
+  return [lm.x + 0.95, y + 3.28, lm.z - 0.35] as const;
 }
 
 function buildFoundrySmithy3D(
   kit: Kit,
   lm: StorybookLandmark,
-  windowMat: T.Material,
-): readonly [number, number, number] | null {
+  art: ShangrilaArt | null,
+): readonly [number, number, number] {
   const y = meadowHeight(lm.x, lm.z);
-  const w = lm.footprintW;
-  const d = lm.footprintD;
-  const chimney = buildCottageShell3D(kit, {
-    x: lm.x,
-    y,
-    z: lm.z,
-    w,
-    d,
-    wallKind: "slate",
-    wallColor: 0xebe2cf,
-    roofKind: "copperTile",
-    roofColorA: 0xd45a3e,
-    roofColorB: 0xb8462d,
-    shutterColor: 0x745036,
-    chimneySide: 1,
-    hasDormer: true,
-    windowMat,
-    flowerBoxes: false,
+  buildLandFooting(kit, lm.x, y, lm.z, art, lm.footprintW * 0.9, lm.footprintD * 0.86);
+  kit.shadowTop = Math.max(kit.shadowTop, y + 4.8);
+  art?.place("cottage_foundry_smithy", lm.x, y - 0.015, lm.z, {
+    width: 3.95,
+    contactShadow: { rx: 1.92, rz: 0.98, alpha: 0.54 },
   });
-
-  // Hanging brass forge signboard + warm glowing smithy brazier by door
-  const frontZ = lm.z + d * 0.5;
-  kit.box("brass", 0x704e32, lm.x + 1.15, y + 2.15, frontZ + 0.34, 0.08, 0.08, 0.62);
-  kit.box("brassPlate", 0xe2ad57, lm.x + 1.15, y + 1.88, frontZ + 0.48, 0.62, 0.42, 0.07);
-  // Outdoor stone hearth brazier with glowing orange embers
-  const bx = lm.x - w * 0.34;
-  const bz = frontZ + 0.58;
-  kit.cyl("slate", 0x999180, bx, y + 0.26, bz, 0.72, 0.52, 0.72);
-  kit.orb(kit.glow, 0xff7b36, bx, y + 0.56, bz, 0.48, 0.24, 0.48);
-  const emberLight = new T.PointLight(0xff7d38, 0, 5.4, 1.35);
-  emberLight.position.set(bx, y + 0.85, bz);
-  kit.lamps.push(emberLight);
-  return chimney;
+  addPointLamp(kit, 0xff8a3d, lm.x, y + 1.38, lm.z + lm.footprintD * 0.42, 4.6, 1.35);
+  return [lm.x + 1.12, y + 3.28, lm.z - 0.35] as const;
 }
 
-function buildHarborBoathouse3D(
-  kit: Kit,
-  lm: StorybookLandmark,
-  windowMat: T.Material,
-): readonly [number, number, number] | null {
+function buildHarborBoathouse3D(kit: Kit, lm: StorybookLandmark, art: ShangrilaArt | null): null {
   const y = meadowHeight(lm.x, lm.z);
-  const w = lm.footprintW;
-  const d = lm.footprintD;
-  const chimney = buildCottageShell3D(kit, {
-    x: lm.x,
-    y,
-    z: lm.z,
-    w,
-    d,
-    wallKind: "cedar",
-    wallColor: 0xc8aa88,
-    roofKind: "harborSlate",
-    roofColorA: 0x627790,
-    roofColorB: 0x4f6278,
-    shutterColor: 0x49657c,
-    doorWidth: 1.56,
-    windowMat,
-    flowerBoxes: false,
+  buildLandFooting(kit, lm.x, y, lm.z, art, lm.footprintW * 0.9, lm.footprintD * 0.86);
+  kit.shadowTop = Math.max(kit.shadowTop, y + 4.7);
+  art?.place("cottage_harbor_boathouse", lm.x, y - 0.015, lm.z, {
+    width: 4.05,
+    contactShadow: { rx: 1.96, rz: 0.98, alpha: 0.54 },
   });
-
-  // Brass maritime porthole + hanging life-ring + pier lantern
-  const frontZ = lm.z + (d - 0.18) * 0.5;
-  kit.add(kit.ring, "brass", 0xd8a855, lm.x, y + 3.42, frontZ + 0.05, 0.42, 0.42, 0.14);
-  kit.cyl(windowMat, 0xffe4a8, lm.x, y + 3.42, frontZ + 0.03, 0.34, 0.08, 0.34, pi * 0.5);
-  kit.add(kit.ring, "copperTile", 0xd96144, lm.x - w * 0.34, y + 1.25, frontZ + 0.12, 0.44, 0.44, 0.16);
-  lantern(kit, lm.x + w * 0.5 + 0.24, y, frontZ + 0.18);
-  return chimney;
+  addPointLamp(kit, 0xffcf77, lm.x, y + 1.4, lm.z + lm.footprintD * 0.42, 4.6, 1.35);
+  return null;
 }
 
-function buildObservatoryDome3D(kit: Kit, lm: StorybookLandmark): void {
+function buildIslandPavilion3D(kit: Kit, lm: StorybookLandmark, art: ShangrilaArt | null): void {
   const { x, z } = lm;
   const y = meadowHeight(x, z);
-  const radius = 1.95;
-  const plinthTop = y + 0.42;
-  const eaveY = plinthTop + 2.25;
-  kit.shadowTop = Math.max(kit.shadowTop, eaveY + 2.2);
-
-  // Sunken octagonal slate terrace (-0.60m skirt)
-  kit.cyl("slate", 0xbab29e, x, y - 0.1, z, radius * 2.18, 1.02, radius * 2.18);
-  kit.cyl("flagstone", 0xdad2be, x, plinthTop - 0.04, z, radius * 2.04, 0.1, radius * 2.04);
-
-  // 6 fluted timber-and-brass columns around perimeter
-  for (let i = 0; i < 6; i++) {
-    const ang = (i * pi) / 3 + pi / 6;
-    const cx = x + Math.cos(ang) * (radius - 0.24);
-    const cz = z + Math.sin(ang) * (radius - 0.24);
-    kit.cyl("slate", 0xa69f8d, cx, plinthTop + 0.12, cz, 0.34, 0.24, 0.34);
-    kit.cyl("cedar", 0xe9cfab, cx, plinthTop + 1.16, cz, 0.22, 2.1, 0.22);
-    kit.cyl("brass", 0xdfb15a, cx, eaveY - 0.06, cz, 0.32, 0.12, 0.32);
-  }
-  // Circular entablature ring + ribbed golden brass observatory dome
-  kit.cyl("brass", 0xc89544, x, eaveY + 0.08, z, radius * 2.1, 0.22, radius * 2.1);
-  kit.orb("brass", 0xdeb058, x, eaveY + 0.22, z, radius * 1.92, 2.25, radius * 1.92);
-  kit.orb("brassPlate", 0xf2cb75, x, eaveY + 0.42, z, radius * 1.68, 2.05, radius * 1.68);
-  // Top astronomical spire finial
-  kit.cyl("brass", 0xf4cf7c, x, eaveY + 1.55, z, 0.12, 0.72, 0.12);
-  kit.add(kit.ring, "brass", 0xffe096, x, eaveY + 1.82, z, 0.48, 0.48, 0.14);
-
-  // Central crystal astrolabe pedestal inside pavilion
-  kit.cyl("slate", 0xa8a190, x, plinthTop + 0.45, z, 0.78, 0.9, 0.78);
-  kit.orb(kit.glow, 0x7ef3e6, x, plinthTop + 1.24, z, 0.42, 0.56, 0.42);
-  const ringBone = kit.pivot(x, plinthTop + 1.24, z);
-  kit.add(kit.ring, "brass", 0xf4cf78, 0, 0, 0, 0.92, 0.92, 0.16, 0.42, 0, 0, ringBone);
-  kit.motion.push(({ state }) => {
-    ringBone.rotation.y = state.time * 0.55;
-    ringBone.rotation.z = Math.sin(state.time * 0.7) * 0.25;
+  kit.shadowTop = Math.max(kit.shadowTop, y + 4.3);
+  buildLandFooting(kit, x, y, z, art, 3.2, 2.6);
+  art?.place("pavilion_thatched_island", x, y - 0.015, z, {
+    width: 3.45,
+    contactShadow: { rx: 1.68, rz: 0.9, alpha: 0.52 },
   });
-  const crystalLight = new T.PointLight(0x88f5eb, 0, 6.2, 1.3);
-  crystalLight.position.set(x, plinthTop + 1.45, z);
-  kit.lamps.push(crystalLight);
+  addPointLamp(kit, 0xffcf77, x, y + 1.5, z + 0.55, 4.6, 1.35);
 }
 
-function buildIslandPavilion3D(kit: Kit, lm: StorybookLandmark): void {
+function buildObservatoryDome3D(kit: Kit, lm: StorybookLandmark, art: ShangrilaArt | null): void {
   const { x, z } = lm;
   const y = meadowHeight(x, z);
-  const W = 3.8;
-  const D = 3.4;
-  const deckY = y + 0.42;
-  const eaveY = deckY + 2.15;
-  kit.shadowTop = Math.max(kit.shadowTop, eaveY + 1.55);
+  kit.shadowTop = Math.max(kit.shadowTop, y + 4.2);
+  buildLandFooting(kit, x, y, z, art, 2.6, 2.6);
+  art?.place("wonder_observatory_dome", x, y - 0.015, z, {
+    width: 2.75,
+    contactShadow: { rx: 1.34, rz: 0.82, alpha: 0.52 },
+  });
+  addPointLamp(kit, 0x7ee8e8, x, y + 1.55, z + 0.35, 3.6, 1.4);
+}
 
-  // Sunken pilings + raised warm cedar waterfront deck
-  for (const sx of pair) {
-    for (const sz of pair) {
-      kit.cyl("wetWood", 0x765338, x + sx * (W * 0.44), y - 0.1, z + sz * (D * 0.44), 0.24, 1.04, 0.24);
-    }
-  }
-  kit.box("trim", 0x7e5738, x, deckY - 0.08, z, W, 0.16, D);
-  kit.box("cedar", 0xeed4ae, x, deckY + 0.02, z, W - 0.12, 0.09, D - 0.12);
-  kit.box("cedar", 0xe3c396, x, y + 0.2, z + D * 0.5 + 0.22, 1.48, 0.24, 0.44);
+function buildFlowerPergola3D(kit: Kit, lm: StorybookLandmark, art: ShangrilaArt | null): void {
+  const { x, z } = lm;
+  const y = meadowHeight(x, z);
+  kit.shadowTop = Math.max(kit.shadowTop, y + 3.0);
+  buildLandFooting(kit, x, y, z, art, 2.55, 1.55);
+  art?.place("wonder_wisteria_pergola", x, y - 0.015, z, {
+    width: 2.95,
+    contactShadow: { rx: 1.4, rz: 0.76, alpha: 0.48 },
+  });
+}
 
-  // 4 sturdy corner posts, knee braces, perimeter railings & built-in wooden bench
-  const pxOff = W * 0.5 - 0.24;
-  const pzOff = D * 0.5 - 0.24;
-  for (const sx of pair) {
-    for (const sz of pair) {
-      const px = x + sx * pxOff;
-      const pz = z + sz * pzOff;
-      kit.box("trim", 0x724b2f, px, deckY + 1.08, pz, 0.22, 2.16, 0.22);
-      kit.rod("trim", 0x825737, px, eaveY - 0.52, pz, px - sx * 0.44, eaveY - 0.06, pz, 0.08);
-      kit.rod("trim", 0x825737, px, eaveY - 0.52, pz, px, eaveY - 0.06, pz - sz * 0.42, 0.08);
-    }
-    kit.box("cedar", 0xe4c295, x + sx * pxOff, deckY + 0.64, z, 0.1, 0.09, D - 0.62);
-    kit.box("cedar", 0xd4ae7e, x + sx * pxOff, deckY + 0.34, z, 0.07, 0.46, D - 0.7);
-  }
-  // Built-in wooden bench along back rail
-  kit.box("cedar", 0xebc99c, x, deckY + 0.46, z - pzOff + 0.28, W - 0.9, 0.1, 0.46);
-  kit.box("trim", 0x744c30, x, deckY + 0.76, z - pzOff + 0.08, W - 0.85, 0.42, 0.09);
+function buildTeaBookCart3D(kit: Kit, lm: StorybookLandmark, art: ShangrilaArt | null): void {
+  const { x, z } = lm;
+  const topGround = sampleMaxGround(x, z, 0.9, 0.6);
+  buildLandFooting(kit, x, topGround, z, art, 1.9, 1.25);
+  art?.place("wonder_tea_book_cart", x, topGround + 0.01, z, {
+    width: 2.15,
+    contactShadow: { rx: 1.0, rz: 0.56, alpha: 0.5 },
+  });
+}
 
-  // 5-tier overhanging golden thatched hip roof (+0.45m eaves!)
-  const roofW = W + 0.92;
-  const roofD = D + 0.92;
-  for (let i = 0; i < 5; i++) {
-    const t = i / 4;
-    const tw = roofW * (1 - t * 0.72);
-    const td = roofD * (1 - t * 0.72);
-    kit.box("cedar", i % 2 === 0 ? 0xdcb46c : 0xc69d54, x, eaveY + 0.12 + i * 0.24, z, tw, 0.26, td);
-  }
-  kit.box("trim", 0x865d38, x, eaveY + 1.32, z, 1.32, 0.16, 0.24);
-  lantern(kit, x + W * 0.5 + 0.24, y, z + D * 0.5 - 0.1);
+function buildCarpenterBench3D(kit: Kit, lm: StorybookLandmark, art: ShangrilaArt | null): void {
+  const { x, z } = lm;
+  const y = meadowHeight(x, z);
+  buildRecessedWorkshopBacking(kit, x, y, z, 2.55, art);
+  art?.place("wonder_forge_carpenter", x, y - 0.012, z, {
+    width: 2.55,
+    flipX: true,
+    contactShadow: { rx: 1.22, rz: 0.68, alpha: 0.52 },
+  });
+}
+
+function buildSmithyAnvil3D(kit: Kit, lm: StorybookLandmark, art: ShangrilaArt | null): void {
+  const { x, z } = lm;
+  const y = meadowHeight(x, z);
+  buildRecessedWorkshopBacking(kit, x, y, z, 2.65, art);
+  art?.place("wonder_forge_carpenter", x, y - 0.012, z, {
+    width: 2.65,
+    flipX: false,
+    contactShadow: { rx: 1.26, rz: 0.7, alpha: 0.52 },
+  });
+  addPointLamp(kit, 0xff7d34, x + 0.35, y + 0.95, z + 0.25, 4.2, 1.38);
+}
+
+function buildHarborTelescope3D(kit: Kit, lm: StorybookLandmark, art: ShangrilaArt | null): void {
+  const { x, z } = lm;
+  const y = meadowHeight(x, z);
+  kit.shadowTop = Math.max(kit.shadowTop, y + 2.6);
+  buildLandFooting(kit, x, y, z, art, 2.1, 2.1);
+  art?.place("wonder_harbor_telescope", x, y - 0.012, z, {
+    width: 2.35,
+    contactShadow: { rx: 1.08, rz: 0.64, alpha: 0.5 },
+  });
+  addPointLamp(kit, 0xffcf77, x - 0.35, y + 1.15, z + 0.3, 3.8, 1.35);
 }
 
 function buildAlpinePine3D(kit: Kit, lm: StorybookLandmark, clump: T.BufferGeometry): void {
@@ -546,14 +303,12 @@ function buildAlpinePine3D(kit: Kit, lm: StorybookLandmark, clump: T.BufferGeome
   const h = 4.2 * Math.max(0.88, Math.min(1.15, lm.scale));
   kit.shadowTop = Math.max(kit.shadowTop, y + h + 0.4);
 
-  // Tapered 3D bark trunk + root flare
   kit.cyl("bark", 0x9b7a5a, x, y + h * 0.32, z, 0.42, h * 0.7, 0.42);
   for (let r = 0; r < 4; r++) {
     const a = (r * pi) / 2 + 0.4;
     kit.rod("bark", 0x846548, x, y + 0.34, z, x + Math.cos(a) * 0.46, y - 0.12, z + Math.sin(a) * 0.46, 0.18);
   }
 
-  // 4 tiered conical layers of deep alpine pine 3D curved foliage tufts
   const tiers = [
     { yFrac: 0.38, ringR: 0.92, count: 6, size: 1.52, col: 0x8ea668 },
     { yFrac: 0.58, ringR: 0.68, count: 5, size: 1.32, col: 0xa2b978 },
@@ -582,13 +337,17 @@ function buildAlpinePine3D(kit: Kit, lm: StorybookLandmark, clump: T.BufferGeome
   }
 }
 
-function buildBambooLantern3D(kit: Kit, lm: StorybookLandmark, clump: T.BufferGeometry): void {
+function buildBambooLantern3D(
+  kit: Kit,
+  lm: StorybookLandmark,
+  clump: T.BufferGeometry,
+  art: ShangrilaArt | null,
+): void {
   const { x, z } = lm;
   const y = meadowHeight(x, z);
   const rand = seeded(Math.round((x + 80) * 19 + (z + 80) * 31));
   kit.shadowTop = Math.max(kit.shadowTop, y + 3.8);
 
-  // 7 segmented 3D bamboo stalks behind and flanking the stone lantern
   for (let i = 0; i < 7; i++) {
     const ang = (i / 7) * pi * 1.45 - pi * 0.72 - pi * 0.5;
     const rad = 0.62 + (i % 3) * 0.22;
@@ -603,40 +362,25 @@ function buildBambooLantern3D(kit: Kit, lm: StorybookLandmark, clump: T.BufferGe
     kit.add(clump, "lime", 0x7ea15d, bx, by + bh - 0.08, bz, 0.92, 0.68, 0.92, -0.58, ang);
   }
 
-  // Carved 3D dressed slate Toro garden lantern with glowing amber firebox
-  kit.cyl("slate", 0xb8b09c, x, y - 0.06, z + 0.14, 0.72, 0.44, 0.72);
-  kit.cyl("slate", 0xc8c0ac, x, y + 0.52, z + 0.14, 0.28, 0.82, 0.28);
-  kit.box("flagstone", 0xd8d0bc, x, y + 0.98, z + 0.14, 0.62, 0.14, 0.62);
-  kit.box(kit.glow, 0xffd782, x, y + 1.24, z + 0.14, 0.36, 0.36, 0.36);
-  for (const sx of pair) {
-    for (const sz of pair) {
-      kit.box("slate", 0x9a9382, x + sx * 0.2, y + 1.24, z + 0.14 + sz * 0.2, 0.08, 0.4, 0.08);
+  if (art) {
+    art.place("wall_stone_pillar", x, y, z + 0.14, {
+      height: 1.24,
+      contactShadow: { rx: 0.42, rz: 0.3, alpha: 0.48 },
+    });
+  } else {
+    kit.cyl("slate", 0xb8b09c, x, y - 0.06, z + 0.14, 0.72, 0.44, 0.72);
+    kit.cyl("slate", 0xc8c0ac, x, y + 0.52, z + 0.14, 0.28, 0.82, 0.28);
+    kit.box("flagstone", 0xd8d0bc, x, y + 0.98, z + 0.14, 0.62, 0.14, 0.62);
+    kit.box(kit.glow, 0xffd782, x, y + 1.24, z + 0.14, 0.36, 0.36, 0.36);
+    for (const sx of pair) {
+      for (const sz of pair) {
+        kit.box("slate", 0x9a9382, x + sx * 0.2, y + 1.24, z + 0.14 + sz * 0.2, 0.08, 0.4, 0.08);
+      }
     }
+    kit.box("slate", 0xb6ae9a, x, y + 1.5, z + 0.14, 0.84, 0.16, 0.84);
+    kit.box("flagstone", 0xc9c1ad, x, y + 1.65, z + 0.14, 0.26, 0.16, 0.26);
   }
-  kit.box("slate", 0xb6ae9a, x, y + 1.5, z + 0.14, 0.84, 0.16, 0.84);
-  kit.orb("slate", 0xc9c1ad, x, y + 1.68, z + 0.14, 0.28, 0.24, 0.28);
-  const glowLight = new T.PointLight(0xffcf77, 0, 4.8, 1.35);
-  glowLight.position.set(x, y + 1.32, z + 0.14);
-  kit.lamps.push(glowLight);
-}
-
-function buildCarpenterBench3D(kit: Kit, lm: StorybookLandmark): void {
-  const { x, z } = lm;
-  const y = meadowHeight(x, z);
-  // Heavy braced timber workbench + fresh planks + stacked bark logs
-  for (const sx of pair) {
-    for (const sz of pair) {
-      kit.box("trim", 0x6f492d, x + sx * 0.92, y + 0.38, z + sz * 0.38, 0.14, 0.86, 0.14);
-    }
-  }
-  kit.box("cedar", 0xe8c89c, x, y + 0.84, z, 2.18, 0.14, 0.96);
-  kit.box("cedar", 0xf4dec0, x - 0.18, y + 0.96, z - 0.08, 1.62, 0.08, 0.32, 0, 0.08);
-  kit.box("brass", 0x9c7246, x + 0.86, y + 0.72, z + 0.52, 0.28, 0.12, 0.14);
-  // Stacked logs beside bench
-  for (let i = 0; i < 3; i++) {
-    kit.cyl("bark", 0xbc946c, x - 0.5 + i * 0.32, y + 0.16, z - 0.82, 0.26, 1.35, 0.26, 0, 0, pi * 0.5);
-  }
-  kit.cyl("bark", 0xcfa980, x - 0.34, y + 0.38, z - 0.82, 0.26, 1.35, 0.26, 0, 0, pi * 0.5);
+  addPointLamp(kit, 0xffcf77, x, y + 1.32, z + 0.14, 4.8, 1.35);
 }
 
 function buildAstrolabeFountain3D(kit: Kit, lm: StorybookLandmark): void {
@@ -644,16 +388,16 @@ function buildAstrolabeFountain3D(kit: Kit, lm: StorybookLandmark): void {
   const y = meadowHeight(x, z);
   kit.shadowTop = Math.max(kit.shadowTop, y + 2.8);
 
-  // Sunken circular dressed stone fountain basin + shimmering turquoise water pool
   kit.cyl("slate", 0xb8b09c, x, y - 0.05, z, 2.55, 0.72, 2.55);
   kit.cyl("flagstone", 0xd9d1bd, x, y + 0.32, z, 2.66, 0.1, 2.66);
   kit.cyl("sluice", 0x58c9be, x, y + 0.38, z, 2.18, 0.08, 2.18);
   kit.add(kit.ring, "flagstone", 0xe0d8c4, x, y + 0.42, z, 2.38, 2.38, 0.24, pi * 0.5);
-  // Central stone column + glowing crystal core
   kit.cyl("slate", 0xc6beaa, x, y + 0.76, z, 0.62, 0.88, 0.62);
-  kit.orb(kit.glow, 0x7ef5ea, x, y + 1.56, z, 0.36, 0.52, 0.36);
 
-  // Two nested rotating 3D golden brass astrolabe rings
+  // Faceted kit.glass crystal prism + luminous turquoise core (zero orbs)
+  kit.box(kit.glass, 0x8ef7ec, x, y + 1.56, z, 0.38, 0.52, 0.38, 0, pi * 0.25, 0);
+  kit.box(kit.glow, 0x7ef5ea, x, y + 1.56, z, 0.22, 0.36, 0.22, 0, pi * 0.25, 0);
+
   const outerRing = kit.pivot(x, y + 1.56, z);
   const innerRing = kit.pivot(x, y + 1.56, z);
   kit.add(kit.ring, "brass", 0xebc068, 0, 0, 0, 1.18, 1.18, 0.18, 0.36, 0, 0, outerRing);
@@ -664,199 +408,342 @@ function buildAstrolabeFountain3D(kit: Kit, lm: StorybookLandmark): void {
     innerRing.rotation.x = Math.sin(state.time * 0.6) * 0.25;
   });
 
-  const fLight = new T.PointLight(0x82f4e8, 0, 5.2, 1.32);
-  fLight.position.set(x, y + 1.65, z);
-  kit.lamps.push(fLight);
+  addPointLamp(kit, 0x82f4e8, x, y + 1.65, z, 5.2, 1.32);
 }
 
-function buildTeaBookCart3D(kit: Kit, lm: StorybookLandmark): void {
-  const { x, z } = lm;
-  const y = meadowHeight(x, z);
-  // Wooden hand-cart frame + 2 spoked wheels + counter with 3D books & porcelain teapot
-  kit.box("trim", 0x734b2e, x, y + 0.62, z, 1.56, 0.56, 0.96);
-  kit.box("cedar", 0xf0d6b0, x, y + 0.94, z, 1.66, 0.09, 1.04);
-  for (const sx of pair) {
-    kit.add(kit.ring, "trim", 0x623f26, x + sx * 0.56, y + 0.34, z + 0.52, 0.62, 0.62, 0.16);
-    kit.cyl("brass", 0xc8954c, x + sx * 0.56, y + 0.34, z + 0.52, 0.12, 0.14, 0.12, pi * 0.5);
-    kit.box("trim", 0x6f482c, x + sx * 0.72, y + 1.48, z - 0.42, 0.09, 1.18, 0.09);
-    kit.box("trim", 0x6f482c, x + sx * 0.72, y + 1.48, z + 0.42, 0.09, 1.18, 0.09);
-  }
-  // Tiny 3D books & ceramic teapot on counter
-  for (const [dx, col] of [
-    [-0.48, 0xc8583e],
-    [-0.28, 0x4b8f8c],
-    [-0.1, 0xe4b24e],
-  ] as const) {
-    kit.box("cedar", col, x + dx, y + 1.06, z - 0.1, 0.14, 0.18, 0.24);
-  }
-  kit.orb("slate", 0xf7efe0, x + 0.34, y + 1.08, z + 0.05, 0.24, 0.2, 0.24);
-  kit.cyl("brass", 0xdeb15e, x + 0.58, y + 1.04, z + 0.1, 0.11, 0.1, 0.11);
-
-  // 6-slat terracotta/cream striped 3D canopy awning
-  for (let i = 0; i < 6; i++) {
-    const sx = x - 0.78 + (i + 0.5) * 0.312;
-    const isRed = i % 2 === 0;
-    kit.box(
-      isRed ? "copperTile" : "cedar",
-      isRed ? 0xd9613f : 0xfff0d4,
-      sx,
-      y + 2.08,
-      z,
-      0.3,
-      0.08,
-      1.28,
-      0.16,
-    );
-  }
+export interface FishSchoolSpec {
+  id: string;
+  x: number;
+  z: number;
+  rx: number;
+  rz: number;
+  count: number;
+  palette: "koi" | "trout";
+  speed: number;
+  phase: number;
 }
 
-function buildSmithyAnvil3D(kit: Kit, lm: StorybookLandmark): void {
-  const { x, z } = lm;
-  const y = meadowHeight(x, z);
-  // Sunken stone hearth pad
-  kit.box("slate", 0xb2aa96, x, y - 0.04, z, 2.35, 0.42, 1.65);
-  const topY = y + 0.18;
-  // Oak chopping stump + sculpted dark iron/brass anvil on left
-  kit.cyl("bark", 0x8f6b4a, x - 0.52, topY + 0.32, z, 0.62, 0.64, 0.62);
-  kit.box("harborSlate", 0x48505c, x - 0.52, topY + 0.72, z, 0.54, 0.18, 0.32);
-  kit.box("harborSlate", 0x5c6674, x - 0.52, topY + 0.9, z, 0.88, 0.22, 0.36);
-  // Glowing red-orange coal forge hearth & iron-banded chest on right
-  kit.box("slate", 0x928a7a, x + 0.56, topY + 0.3, z - 0.18, 0.86, 0.6, 0.76);
-  kit.orb(kit.glow, 0xff7530, x + 0.56, topY + 0.62, z - 0.18, 0.56, 0.24, 0.48);
-  kit.box("trim", 0x734a2d, x + 0.54, topY + 0.26, z + 0.48, 0.78, 0.48, 0.48);
-  kit.box("brass", 0xd8a64f, x + 0.54, topY + 0.36, z + 0.73, 0.14, 0.16, 0.06);
-  const forgeLight = new T.PointLight(0xff7d34, 0, 4.6, 1.38);
-  forgeLight.position.set(x + 0.56, topY + 0.92, z - 0.18);
-  kit.lamps.push(forgeLight);
+export interface WaterfowlSpec {
+  id: string;
+  x: number;
+  z: number;
+  rx: number;
+  rz: number;
+  count: number;
+  speed: number;
+  phase: number;
 }
 
-function buildFlowerPergola3D(kit: Kit, lm: StorybookLandmark): void {
-  const { x, z } = lm;
-  const y = meadowHeight(x, z);
-  const W = 2.65;
-  const D = 1.65;
-  kit.shadowTop = Math.max(kit.shadowTop, y + 2.9);
+export interface VegetableGardenSpec {
+  id: string;
+  x: number;
+  z: number;
+  w: number;
+  d: number;
+  yaw: number;
+  hasFarmer: boolean;
+}
 
-  // 4 rustic bark posts + overhead lattice crossbeams
-  for (const sx of pair) {
-    for (const sz of pair) {
-      kit.cyl("bark", 0x9b7654, x + sx * (W * 0.46), y + 1.08, z + sz * (D * 0.44), 0.18, 2.32, 0.18);
-    }
-    kit.box("trim", 0x7a5234, x + sx * (W * 0.46), y + 2.22, z, 0.16, 0.14, D + 0.38);
-  }
-  for (let i = 0; i < 6; i++) {
-    const bx = x - W * 0.52 + (i / 5) * (W * 1.04);
-    kit.box("cedar", 0xdab688, bx, y + 2.34, z, 0.12, 0.12, D + 0.42);
-  }
-  // Stepped 16-bit pixel vine leaf clusters ("forestMoss" / "turf" voxel blocks — ZERO smooth spheres!)
-  // arranged organically over the cedar trellis while leaving warm sunlit lattice gaps.
-  const vineCols = [0x88b464, 0x9ec874, 0x749e54, 0xb0d682] as const;
-  const vineClusters: readonly (readonly [dx: number, dz: number, w: number, h: number, d: number])[] = [
-    [-1.12, -0.34, 0.56, 0.22, 0.52],
-    [-0.98, 0.28, 0.48, 0.18, 0.44],
-    [-0.56, -0.18, 0.62, 0.24, 0.54],
-    [-0.24, 0.36, 0.46, 0.18, 0.42],
-    [0.14, -0.32, 0.58, 0.24, 0.5],
-    [0.48, 0.22, 0.54, 0.2, 0.48],
-    [0.92, -0.24, 0.6, 0.24, 0.52],
-    [1.14, 0.3, 0.48, 0.18, 0.44],
-  ];
-  for (let i = 0; i < vineClusters.length; i++) {
-    const [dx, dz, cw, ch, cd] = vineClusters[i]!;
-    const mat = i % 2 === 0 ? "forestMoss" : "turf";
-    kit.box(mat, vineCols[i % 4]!, x + dx, y + 2.46, z + dz, cw, ch, cd);
-    // Stepped upper pixel voxel cap for crisp 16-bit silhouette
-    kit.box(
-      mat,
-      vineCols[(i + 1) % 4]!,
-      x + dx + (i % 2 ? 0.06 : -0.06),
-      y + 2.58,
-      z + dz - 0.04,
-      cw * 0.64,
-      ch * 0.72,
-      cd * 0.64,
-    );
-    if (i % 2 === 0) {
-      kit.add(
-        kit.plane,
-        "fern",
-        0xdcf0aa,
-        x + dx,
-        y + 2.52,
-        z + dz + 0.2,
-        0.48,
-        0.34,
-        1,
-        -0.78,
-        ((i % 3) - 1) * 0.2,
-      );
+export interface AnglerSpotSpec {
+  id: string;
+  bankX: number;
+  bankZ: number;
+  waterX: number;
+  waterZ: number;
+}
+
+export interface MooredTourBoatSpec {
+  id: string;
+  pierId: string;
+  x: number;
+  z: number;
+  yaw: number;
+  canopyColor: number;
+  spriteOrientation: "horizontal" | "diagonal";
+  flipX?: boolean;
+}
+
+function buildFishSchools3D(kit: Kit, schools: readonly FishSchoolSpec[], art: ShangrilaArt | null): void {
+  if (!art) return;
+  // Bottom-anchored koi relief (width 0.64m, aspect 2.21) rises ~0.175m along camera_flat;
+  // anchoring at wy - 0.242 keeps the dorsal ridge ~6.5cm below waterLine so water.ts
+  // refracts emerald ripples & golden caustics over 100% of each koi with zero surface clipping.
+  const koiSubmergeY = 0.242;
+  for (const s of schools) {
+    const initWy = waterLine(s.x, s.z);
+    for (let i = 0; i < s.count; i++) {
+      const spriteId: ShangrilaSpriteId = (s.palette === "koi" ? i % 2 === 0 : i % 2 === 1)
+        ? "koi_red_white"
+        : "koi_gold_calico";
+      const card = art.card(spriteId, s.x, initWy - koiSubmergeY, s.z, { width: 0.64, contactShadow: false });
+      const offset = (i / Math.max(1, s.count)) * pi * 2;
+      const radial = 0.65 + (i % 3) * 0.16;
+      kit.motion.push(({ state, reduced }) => {
+        const a = (reduced ? 0 : state.time * s.speed) + s.phase + offset;
+        const fx = s.x + Math.cos(a) * s.rx * radial;
+        const fz = s.z + Math.sin(a) * s.rz * radial;
+        const vx = -Math.sin(a) * s.rx;
+        const vz = Math.cos(a) * s.rz;
+        const flipX = vx < 0;
+        const wy = waterLine(fx, fz);
+        card.root.position.set(fx, wy - koiSubmergeY, fz);
+        card.setFrame(spriteId, flipX);
+        const tilt = Math.atan2(vz, Math.max(0.14, Math.abs(vx))) * 0.22;
+        card.root.rotation.z = flipX ? tilt : -tilt;
+      });
     }
   }
-  // Tapered 3-tier stepped 16-bit pixel wisteria tassels (0.35m..0.78m long, ZERO smooth spheres!)
-  // hanging from front (+z) and side (±x) beams: deep violet root -> lavender mid -> pale blossom tip.
-  const tassels: readonly (readonly [bx: number, bz: number, len: number, pink: boolean])[] = [
-    [-1.18, D * 0.52, 0.68, false],
-    [-0.86, D * 0.56, 0.44, true],
-    [-0.52, D * 0.52, 0.76, false],
-    [-0.18, D * 0.55, 0.52, false],
-    [0.16, D * 0.52, 0.72, true],
-    [0.52, D * 0.56, 0.42, false],
-    [0.86, D * 0.52, 0.74, false],
-    [1.18, D * 0.55, 0.48, true],
-    // Side beam tassels for full 3D depth
-    [-W * 0.48, 0.14, 0.58, false],
-    [-W * 0.48, -0.36, 0.42, true],
-    [W * 0.48, 0.18, 0.62, false],
-    [W * 0.48, -0.34, 0.4, false],
-  ];
-  for (let i = 0; i < tassels.length; i++) {
-    const [bx, bz, len, pink] = tassels[i]!;
-    const h1 = len * 0.38;
-    const h2 = len * 0.34;
-    const h3 = len * 0.28;
-    const topY = y + 2.34;
-    const c1 = pink ? 0xdf82a4 : 0x8c63d2;
-    const c2 = pink ? 0xf6b4cc : 0xb797f0;
-    const c3 = pink ? 0xffedf4 : 0xeadcff;
-    // Root tier (0.20m square pixel cluster)
-    kit.box("plain", c1, x + bx, topY - h1 * 0.5, z + bz, 0.2, h1, 0.2);
-    // Mid tier (0.14m stepped pixel cluster)
-    kit.box("plain", c2, x + bx + (i % 2 ? 0.02 : -0.02), topY - h1 - h2 * 0.5, z + bz, 0.14, h2, 0.14);
-    // Tip tier (0.09m delicate blossom tip)
-    kit.box("plain", c3, x + bx, topY - h1 - h2 - h3 * 0.5, z + bz, 0.09, h3, 0.09);
-  }
-  // Cozy cedar garden bench underneath
-  kit.box("cedar", 0xe8c79b, x, y + 0.48, z, 1.72, 0.1, 0.52);
-  kit.box("trim", 0x764f32, x, y + 0.82, z - 0.22, 1.7, 0.44, 0.08);
-  for (const sx of pair) kit.box("trim", 0x6d472c, x + sx * 0.72, y + 0.24, z, 0.12, 0.48, 0.46);
 }
 
-function buildHarborTelescope3D(kit: Kit, lm: StorybookLandmark): void {
-  const { x, z } = lm;
-  const y = meadowHeight(x, z);
-  kit.shadowTop = Math.max(kit.shadowTop, y + 2.4);
-
-  // Sunken stone footing + elevated octagonal cedar lookout platform
-  kit.cyl("slate", 0xb8b09c, x, y - 0.08, z, 2.35, 0.74, 2.35);
-  kit.cyl("cedar", 0xe8ca9f, x, y + 0.34, z, 2.15, 0.14, 2.15);
-  // 3-legged wooden tripod + gleaming brass astronomical telescope pointing south over the bay
-  const hubY = y + 1.48;
-  for (let i = 0; i < 3; i++) {
-    const ang = (i * pi * 2) / 3 + 0.3;
-    kit.rod("trim", 0x734b2e, x, hubY, z, x + Math.cos(ang) * 0.62, y + 0.38, z + Math.sin(ang) * 0.62, 0.09);
+function buildWaterfowl3D(kit: Kit, flocks: readonly WaterfowlSpec[], art: ShangrilaArt | null): void {
+  if (!art) return;
+  for (const f of flocks) {
+    const initWy = waterLine(f.x, f.z);
+    const groupCount = Math.max(1, f.count);
+    for (let i = 0; i < groupCount; i++) {
+      const card = art.card("cozy_duck_pair", f.x, initWy - 0.012, f.z, {
+        width: 0.78,
+        contactShadow: false,
+        waterContact: { rx: 0.38, rz: 0.18, alpha: 0.46 },
+      });
+      const offset = (i / groupCount) * pi * 2;
+      const radial = 0.56 + (i % 3) * 0.18;
+      kit.motion.push(({ state, reduced }) => {
+        const a = (reduced ? 0 : state.time * f.speed) + f.phase + offset;
+        const dx = f.x + Math.cos(a) * f.rx * radial;
+        const dz = f.z + Math.sin(a) * f.rz * radial;
+        const vx = -Math.sin(a) * f.rx;
+        const wy = waterLine(dx, dz);
+        const bob = reduced ? 0 : Math.sin(state.time * 2.8 + i * 1.9 + f.phase) * 0.012;
+        card.root.position.set(dx, wy - 0.012 + bob, dz);
+        card.setFrame("cozy_duck_pair", vx < 0);
+      });
+    }
   }
-  kit.orb("brass", 0xcfa04e, x, hubY + 0.06, z, 0.24, 0.24, 0.24);
-  kit.cyl("brass", 0xeec268, x, hubY + 0.26, z + 0.22, 0.22, 1.38, 0.22, pi * 0.42);
-  kit.cyl("brassPlate", 0xffe094, x, hubY + 0.42, z + 0.84, 0.28, 0.26, 0.28, pi * 0.42);
-  lantern(kit, x - 0.78, y + 0.38, z - 0.42);
+}
+
+function buildVegetableGarden3D(
+  kit: Kit,
+  g: VegetableGardenSpec,
+  index: number,
+  art: ShangrilaArt | null,
+): void {
+  const baseY = meadowHeight(g.x, g.z);
+  const gardenRoot = kit.pivot(g.x, baseY, g.z);
+  gardenRoot.rotation.y = g.yaw;
+
+  // Low rustic cedar paddock rail (0.38m high) placed cleanly behind the north crop beds
+  // (north beds at dz = -0.50 extend back to -1.16m -> railZ = -1.26m guarantees 0px intersection)
+  const railZ = -1.26;
+  for (let p = -2; p <= 2; p++) {
+    kit.box("trim", 0x7d5536, p * 0.58, 0.17, railZ, 0.07, 0.38, 0.07, 0, 0, 0, gardenRoot);
+  }
+  kit.box("cedar", 0xc89a68, 0, 0.15, railZ, 2.42, 0.048, 0.038, 0, 0, 0, gardenRoot);
+  kit.box("cedar", 0xd6a976, 0, 0.3, railZ, 2.42, 0.048, 0.038, 0, 0, 0, gardenRoot);
+
+  if (!art) return;
+
+  // Exact Three.js +Y rotation transform (matching gardenRoot.rotation.y = g.yaw)
+  const cosY = Math.cos(g.yaw);
+  const sinY = Math.sin(g.yaw);
+  const toWorld = (lx: number, lz: number) =>
+    [g.x + lx * cosY + lz * sinY, g.z - lx * sinY + lz * cosY] as const;
+
+  // Well-spaced 2x2 horizontal relief crop beds (north row dz = -0.50, south row dz = +0.58, dx = +-0.88)
+  const fourthBed: readonly [ShangrilaSpriteId, number, number, number, boolean] =
+    index % 2 === 0
+      ? ["crop_bed_cabbage_pumpkin", 0.88, 0.58, 1.36, true]
+      : ["barrel_scroll_rack", 0.84, 0.56, 1.12, false];
+  const beds: readonly (readonly [ShangrilaSpriteId, number, number, number, boolean])[] = [
+    ["crop_bed_cabbage_pumpkin", -0.88, -0.5, 1.36, false],
+    ["crop_bed_carrots", -0.88, 0.58, 1.36, false],
+    ["crop_bed_sunflowers", 0.88, -0.5, 1.36, false],
+    fourthBed,
+  ];
+  for (const [id, lx, lz, width, flipX] of beds) {
+    const [wx, wz] = toWorld(lx, lz);
+    art.place(id, wx, meadowHeight(wx, wz) - 0.008, wz, {
+      width,
+      flipX,
+      contactShadow: { rx: width * 0.48, rz: 0.4, alpha: 0.46 },
+    });
+  }
+
+  // 1:1 human-scale watering farmer calibrated at 76 texels/m (1.32m vs 1.342m hero)
+  if (g.hasFarmer) {
+    const [fx, fz] = toWorld(1.66, 0.08);
+    const fy = meadowHeight(fx, fz) - 0.008;
+    const farmer = art.card("farmer_watering", fx, fy, fz, {
+      height: 1.32,
+      flipX: true,
+      contactShadow: { rx: 0.36, rz: 0.24, alpha: 0.72 },
+    });
+    const phase = (g.x * 0.31 + g.z * 0.17) % (pi * 2);
+    kit.motion.push(({ state, reduced }) => {
+      if (reduced) return;
+      const breath = Math.sin(state.time * 2.5 * pi * 2 + phase);
+      farmer.root.scale.set(1, 1 + breath * 0.024, 1);
+    });
+  }
+}
+
+function buildAnglerSpot3D(kit: Kit, spot: AnglerSpotSpec, art: ShangrilaArt | null): void {
+  const by = meadowHeight(spot.bankX, spot.bankZ);
+  const wy = waterLine(spot.waterX, spot.waterZ);
+  const dx = spot.waterX - spot.bankX;
+  const dz = spot.waterZ - spot.bankZ;
+  const dist = Math.max(0.8, Math.hypot(dx, dz));
+  const ux = dx / dist;
+  const uz = dz / dist;
+  const yaw = Math.atan2(dx, dz);
+
+  // Level cantilevered waterside timber fishing pier extending from bank over water edge
+  const deckY = Math.max(by + 0.06, wy + 0.26);
+  const pileBottom = Math.min(by, wy) - 0.55;
+  const pileH = deckY + 0.04 - pileBottom;
+  const pileLocalY = pileBottom - deckY + pileH * 0.5;
+
+  const bank = kit.pivot(spot.bankX, deckY, spot.bankZ);
+  bank.rotation.y = yaw;
+  for (const sx of pair) {
+    for (const sz of [-0.14, 0.62] as const) {
+      kit.cyl("wetWood", 0x5e3f27, sx * 0.44, pileLocalY, sz, 0.11, pileH, 0.11, 0, 0, 0, bank);
+    }
+    kit.box("trim", 0x6d4a2e, sx * 0.4, -0.055, 0.24, 0.09, 0.09, 0.94, 0, 0, 0, bank);
+  }
+  for (let bi = 0; bi < 5; bi++) {
+    const col = bi % 2 === 0 ? 0x9c724b : 0x8c6440;
+    kit.box("wetWood", col, 0, 0, -0.14 + bi * 0.19, 1.12, 0.075, 0.175, 0, 0, 0, bank);
+  }
+  if (!art) return;
+
+  const anglerX = spot.bankX + ux * 0.16;
+  const anglerZ = spot.bankZ + uz * 0.16;
+  const anglerY = deckY + 0.038;
+  const anglerH = 1.16;
+  const flipX = spot.waterX < spot.bankX;
+
+  // Use art.card at real world (anglerX, anglerY, anglerZ) so local contactShadow lands cleanly on the deck
+  art.card("angler_seated", anglerX, anglerY, anglerZ, {
+    height: anglerH,
+    flipX,
+    contactShadow: { rx: 0.42, rz: 0.28, alpha: 0.62 },
+  });
+
+  // Exact world rod-tip coordinate matching shangrilaRelief character profile ([1.0, 0.8603] normalized)
+  const projW = anglerH * SHANGRILA_ATLAS.frames.angler_seated.aspect;
+  const localU = flipX ? -0.49 : 0.49;
+  const localV = 0.8603;
+  const screenS = localV * anglerH;
+  const rawZ = 0.09 * (1 - 4 * localU * localU) * Math.sin(localV * pi) - 0.14 * localV;
+  const zLocal = Math.max(-screenS / sin, rawZ);
+  const yLocal = (screenS + zLocal * sin) / cos;
+  const tipX = anglerX + localU * projW;
+  const tipY = anglerY + yLocal;
+  const tipZ = anglerZ + zLocal;
+
+  const bobber = art.card("fishing_bobber", spot.waterX, wy + 0.01, spot.waterZ, {
+    width: 0.3,
+    contactShadow: false,
+    waterContact: { rx: 0.16, rz: 0.1, alpha: 0.36 },
+  });
+
+  // Continuous taut 3D fishing line from exact bamboo rod tip to bobber eyelet
+  const lineMat = getFishingLineMaterial(kit);
+  const lineBone = kit.pivot(tipX, tipY, tipZ);
+  kit.add(kit.peg, lineMat, 0xeef6f2, 0, 0.5, 0, 0.016, 1, 0.016, 0, 0, 0, lineBone);
+  const updateLine = (bobberTopY: number) => {
+    LINE_DIR.set(spot.waterX - tipX, bobberTopY - tipY, spot.waterZ - tipZ);
+    const len = Math.max(0.05, LINE_DIR.length());
+    LINE_DIR.divideScalar(len);
+    lineBone.quaternion.setFromUnitVectors(LINE_UP, LINE_DIR);
+    lineBone.scale.set(1, len, 1);
+  };
+  updateLine(wy + 0.09);
+
+  const seed = (spot.bankX * 0.37 + spot.bankZ * 0.23) % (pi * 2);
+  kit.motion.push(({ state, reduced }) => {
+    const t = (reduced ? 0 : state.time) + seed;
+    const nibble = !reduced && Math.sin(t * 2.1) > 0.85 ? -0.042 * Math.abs(Math.sin(t * 14)) : 0;
+    const bobY = wy + 0.01 + (reduced ? 0 : Math.sin(t * 2.6) * 0.016) + nibble;
+    bobber.root.position.y = bobY;
+    updateLine(bobY + 0.08);
+  });
+}
+
+function buildMooredTourBoat3D(kit: Kit, boat: MooredTourBoatSpec, art: ShangrilaArt | null): void {
+  const wy = waterLine(boat.x, boat.z);
+  kit.shadowTop = Math.max(kit.shadowTop, wy + 2.2);
+  addPointLamp(kit, 0xffcf77, boat.x, wy + 0.96, boat.z, 3.8, 1.35);
+  if (!art) return;
+
+  const isHoriz = boat.spriteOrientation === "horizontal";
+  const spriteId: ShangrilaSpriteId = isHoriz ? "tour_boat_horizontal" : "tour_boat_diagonal";
+  // Submerge hull bottom 4.5cm into waterline; manage slope-fitted waterContact synchronously below
+  const baseY = wy - 0.045;
+  const card = art.card(spriteId, boat.x, baseY, boat.z, {
+    width: isHoriz ? 2.88 : 2.58,
+    flipX: Boolean(boat.flipX),
+    contactShadow: false,
+  });
+
+  // Independent slope-matched water-contact shadow node (hugs sloped streams like boat-W7 & hides with 0-frame lag)
+  const rx = 1.42;
+  const rz = 0.58;
+  const scx = boat.x;
+  const scz = boat.z - rz * 0.16;
+  const wyMid = waterLine(scx, scz);
+  const wyWest = waterLine(scx - rx * 0.85, scz);
+  const wyEast = waterLine(scx + rx * 0.85, scz);
+  const wyNorth = waterLine(scx, scz - rz * 0.85);
+  const wySouth = waterLine(scx, scz + rz * 0.85);
+  const slopeZ = Math.atan2(wyEast - wyWest, rx * 1.7);
+  const slopeX = Math.atan2(wyNorth - wySouth, rz * 1.7);
+  const waterShadowNode = kit.pivot(scx, wyMid + 0.022, scz);
+  waterShadowNode.rotation.set(slopeX, 0, slopeZ, "YXZ");
+  kit.add(
+    kit.plane,
+    getBoatWaterShadowMaterial(kit),
+    encodeLinearAlphaColor(0.58),
+    0,
+    0,
+    0,
+    rx * 2,
+    rz * 2,
+    1,
+    -pi * 0.5,
+    0,
+    0,
+    waterShadowNode,
+  );
+
+  const phase = (boat.x * 0.41 + boat.z * 0.19) % (pi * 2);
+  kit.motion.push(({ state, reduced, ferryRide }) => {
+    const hideForFerry =
+      ferryRide?.mode === "boat" &&
+      (ferryRide.from?.id === boat.pierId ||
+        ferryRide.to.id === boat.pierId ||
+        Math.hypot(ferryRide.x - boat.x, ferryRide.z - boat.z) < 2.6);
+    if (hideForFerry) {
+      card.root.scale.setScalar(0.0001);
+      waterShadowNode.scale.setScalar(0.0001);
+      return;
+    }
+    card.root.scale.setScalar(1);
+    waterShadowNode.scale.setScalar(1);
+    if (reduced) return;
+    card.root.position.y = baseY + Math.sin(state.time * 1.9 + phase) * 0.022;
+    card.root.rotation.z = Math.sin(state.time * 1.5 + phase) * 0.028;
+  });
 }
 
 export interface MountStorybookVillageOptions {
+  shangrilaImage?: HTMLImageElement | HTMLCanvasElement | ImageBitmap;
   onAtlasReady?: () => void;
 }
 
 export function mountStorybookVillage(kit: Kit, options: MountStorybookVillageOptions = {}) {
-  const { windowMat, smokeMat, butterflyMat } = getVillageMaterials(kit);
+  const art = options.shangrilaImage ? getShangrilaArt(kit, options.shangrilaImage) : null;
   const clump = tuft();
 
   let smokeChimneys = 0;
@@ -864,95 +751,113 @@ export function mountStorybookVillage(kit: Kit, options: MountStorybookVillageOp
     let chimneyTop: readonly [number, number, number] | null = null;
     switch (lm.kind) {
       case "cafe_cottage":
-        chimneyTop = buildCafeCottage3D(kit, lm, windowMat);
+        chimneyTop = buildCafeCottage3D(kit, lm, art);
         break;
       case "sawmill_cabin":
-        chimneyTop = buildSawmillCabin3D(kit, lm, windowMat);
+        chimneyTop = buildSawmillCabin3D(kit, lm, art);
         break;
       case "foundry_smithy":
-        chimneyTop = buildFoundrySmithy3D(kit, lm, windowMat);
+        chimneyTop = buildFoundrySmithy3D(kit, lm, art);
         break;
       case "harbor_boathouse":
-        chimneyTop = buildHarborBoathouse3D(kit, lm, windowMat);
+        chimneyTop = buildHarborBoathouse3D(kit, lm, art);
         break;
       case "observatory_dome":
-        buildObservatoryDome3D(kit, lm);
+        buildObservatoryDome3D(kit, lm, art);
         break;
       case "island_pavilion":
-        buildIslandPavilion3D(kit, lm);
+        buildIslandPavilion3D(kit, lm, art);
         break;
       case "alpine_pine":
         buildAlpinePine3D(kit, lm, clump);
         break;
       case "bamboo_lantern":
-        buildBambooLantern3D(kit, lm, clump);
+        buildBambooLantern3D(kit, lm, clump, art);
         break;
       case "carpenter_bench":
-        buildCarpenterBench3D(kit, lm);
+        buildCarpenterBench3D(kit, lm, art);
         break;
       case "astrolabe_fountain":
         buildAstrolabeFountain3D(kit, lm);
         break;
       case "tea_book_cart":
-        buildTeaBookCart3D(kit, lm);
+        buildTeaBookCart3D(kit, lm, art);
         break;
       case "smithy_anvil":
-        buildSmithyAnvil3D(kit, lm);
+        buildSmithyAnvil3D(kit, lm, art);
         break;
       case "flower_pergola":
-        buildFlowerPergola3D(kit, lm);
+        buildFlowerPergola3D(kit, lm, art);
         break;
       case "harbor_telescope":
-        buildHarborTelescope3D(kit, lm);
+        buildHarborTelescope3D(kit, lm, art);
         break;
     }
 
     if (chimneyTop) {
       smokeChimneys++;
-      const [cx, cy, cz] = chimneyTop;
-      const seedOff = (((lm.x * 13.7 + lm.z * 7.3) % 1) + 1) % 1;
-      for (let p = 0; p < 3; p++) {
-        const bone = kit.pivot(cx, cy, cz);
-        kit.add(kit.ball, smokeMat, 0xfff5e4, 0, 0, 0, 0.34, 0.28, 0.34, 0, 0, 0, bone);
-        kit.motion.push(({ state }) => {
-          const ph = (state.time * 0.22 + seedOff + p / 3) % 1;
-          bone.position.set(
-            cx + ph * 0.65 + Math.sin(state.time * 1.4 + p * 2.1) * 0.14,
-            cy + ph * 1.85,
-            cz - ph * 0.28,
-          );
-          const sc = 0.45 + ph * 1.15;
-          const fade = Math.sin(ph * pi);
-          bone.scale.set(sc * fade, sc * 0.85 * fade, sc * fade);
-        });
+      if (art) {
+        const [cx, cy, cz] = chimneyTop;
+        const seedOff = (((lm.x * 13.7 + lm.z * 7.3) % 1) + 1) % 1;
+        for (let p = 0; p < 3; p++) {
+          const puffId: ShangrilaSpriteId = p === 0 ? "smoke_puff_large" : "smoke_puff_small";
+          const puff = art.card(puffId, cx, cy, cz, {
+            width: 0.62,
+            pass: "effect",
+            contactShadow: false,
+          });
+          kit.motion.push(({ state, reduced }) => {
+            const ph = reduced ? (0.35 + p / 3) % 1 : (state.time * 0.22 + seedOff + p / 3) % 1;
+            const sway = reduced ? 0 : Math.sin(state.time * 1.4 + p * 2.1) * 0.14;
+            puff.root.position.set(cx + ph * 0.65 + sway, cy + ph * 1.85, cz - ph * 0.28);
+            const sc = (0.48 + ph * 1.05) * Math.sin(ph * pi);
+            puff.root.scale.setScalar(Math.max(0.001, sc));
+          });
+        }
       }
     }
   }
 
-  // Fluttering daytime meadow butterflies (2D tiny sprite wings — resting at dusk)
-  for (const bf of STORYBOOK_BUTTERFLIES) {
-    const baseY = meadowHeight(bf.x, bf.z);
-    const body = kit.pivot(bf.x, baseY + 0.72, bf.z);
-    const wingL = kit.pivot(-0.04, 0, 0, body);
-    const wingR = kit.pivot(0.04, 0, 0, body);
-    kit.add(kit.plane, butterflyMat, bf.color, -0.055, 0, 0, 0.11, 0.085, 1, -pi * 0.46, 0, 0, wingL);
-    kit.add(kit.plane, butterflyMat, bf.color, 0.055, 0, 0, 0.11, 0.085, 1, -pi * 0.46, 0, 0, wingR);
-    kit.motion.push(({ state, night }) => {
-      if (night) {
-        body.scale.setScalar(0.001);
-        return;
-      }
-      body.scale.setScalar(1);
-      const a = state.time * bf.speed + bf.phase;
-      const bx = bf.x + Math.cos(a) * bf.radius;
-      const bz = bf.z + Math.sin(a * 1.35) * (bf.radius * 0.72);
-      const by = meadowHeight(bx, bz) + 0.78 + Math.sin(a * 3.2) * 0.18;
-      body.position.set(bx, by, bz);
-      body.rotation.y = Math.atan2(-Math.sin(a) * bf.radius, Math.cos(a * 1.35) * bf.radius * 0.72 * 1.35);
-      const flap = Math.sin(state.time * 16.5 + bf.phase * 4) * 0.85;
-      wingL.rotation.z = flap;
-      wingR.rotation.z = -flap;
-    });
+  // Fluttering Banana3 pixel butterflies (gold 2-frame flapping, blue & coral wing breathing; hidden at night)
+  if (art) {
+    for (let idx = 0; idx < STORYBOOK_BUTTERFLIES.length; idx++) {
+      const bf = STORYBOOK_BUTTERFLIES[idx]!;
+      const isGold = idx % 3 === 0;
+      const baseId: ShangrilaSpriteId = isGold
+        ? "butterfly_gold_open"
+        : idx % 3 === 1
+          ? "butterfly_blue"
+          : "butterfly_coral";
+      const baseY = meadowHeight(bf.x, bf.z);
+      const card = art.card(baseId, bf.x, baseY + 0.72, bf.z, {
+        width: 0.42,
+        pass: "effect",
+        contactShadow: false,
+      });
+      kit.motion.push(({ state, night, reduced }) => {
+        if (night) {
+          card.root.scale.setScalar(0.001);
+          return;
+        }
+        const t = reduced ? 0 : state.time;
+        const a = t * bf.speed + bf.phase;
+        const bx = bf.x + Math.cos(a) * bf.radius;
+        const bz = bf.z + Math.sin(a * 1.35) * (bf.radius * 0.72);
+        const by = meadowHeight(bx, bz) + 0.78 + Math.sin(a * 3.2) * 0.18;
+        const vx = -Math.sin(a) * bf.radius * bf.speed;
+        const flipX = vx < 0;
+        card.root.position.set(bx, by, bz);
+        if (isGold) {
+          const flapOpen = reduced || Math.sin(t * 7.5 * pi * 2 + bf.phase * 4) >= 0;
+          card.setFrame(flapOpen ? "butterfly_gold_open" : "butterfly_gold_fold", flipX);
+          card.root.scale.setScalar(1);
+        } else {
+          card.setFrame(baseId, flipX);
+          const wingScale = reduced ? 1 : 0.76 + 0.24 * Math.abs(Math.sin(t * 7.5 * pi + bf.phase * 4));
+          card.root.scale.set(wingScale, 1, 1);
+        }
+      });
+    }
   }
 
   // Extra cove floating water lilies
@@ -962,12 +867,26 @@ export function mountStorybookVillage(kit: Kit, options: MountStorybookVillageOp
     kit.add(kit.plane, "lily", 0xffffff, lx, wy + 0.036, lz, sz, sz * 0.94, 1, -pi * 0.475, 0.4 + i * 0.85);
   }
 
+  // Shangri-La V6 living ecosystem & pastoral village life
+  buildFishSchools3D(kit, VALLEY_FISH_SCHOOLS, art);
+  buildWaterfowl3D(kit, VALLEY_WATERFOWL, art);
+  for (let i = 0; i < VALLEY_VEGETABLE_GARDENS.length; i++) {
+    buildVegetableGarden3D(kit, VALLEY_VEGETABLE_GARDENS[i]!, i, art);
+  }
+  for (const spot of VALLEY_ANGLER_SPOTS) buildAnglerSpot3D(kit, spot, art);
+  for (const boat of MOORED_TOUR_BOATS) buildMooredTourBoat3D(kit, boat, art);
+
   options.onAtlasReady?.();
   return {
     landmarkCount: STORYBOOK_LANDMARKS.length,
     smokeChimneys,
     butterflies: STORYBOOK_BUTTERFLIES.length,
     lilies: STORYBOOK_COVE_LILIES.length,
+    fishSchools: VALLEY_FISH_SCHOOLS.length,
+    waterfowl: VALLEY_WATERFOWL.length,
+    vegetableGardens: VALLEY_VEGETABLE_GARDENS.length,
+    anglers: VALLEY_ANGLER_SPOTS.length,
+    mooredBoats: MOORED_TOUR_BOATS.length,
     pure3D: true,
   };
 }

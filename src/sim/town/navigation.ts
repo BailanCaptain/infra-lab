@@ -1,11 +1,14 @@
+import { type ActId, districtAt } from "./districts";
 import {
   at,
   COLS,
+  east,
   index,
   type Point,
   parkLandings,
   ROWS,
   sweepRadius as radius,
+  south,
   spawn,
   TILE,
   UNIT,
@@ -36,7 +39,45 @@ interface Network {
   paths: Map<number, Uint8Array>;
 }
 const landmarks = new WeakMap<World, Network>();
+const actWorlds = new WeakMap<World, Map<ActId, World>>();
 const pivots = [spawn, ...Object.values(parkLandings)];
+
+// Cache a restricted World per maxUnlockedAct so route(), clearSegment(), pull(),
+// and landmark distance fields all naturally avoid locked Acts (e.g., #22 -> #23 at Act 6).
+function resolveWorld(world: World, maxUnlockedAct?: ActId): World {
+  if (maxUnlockedAct === undefined || maxUnlockedAct >= 8) return world;
+  let byAct = actWorlds.get(world);
+  if (!byAct) {
+    byAct = new Map<ActId, World>();
+    actWorlds.set(world, byAct);
+  }
+  const cached = byAct.get(maxUnlockedAct);
+  if (cached) return cached;
+
+  const blocked = new Uint8Array(world.blocked);
+  const half = (TILE * 0.48) / UNIT;
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const id = index(x, y);
+      if (blocked[id]) continue;
+      const p = at(x, y);
+      const ex = east(p);
+      const sz = south(p);
+      if (
+        districtAt(ex, sz) > maxUnlockedAct ||
+        districtAt(ex - half, sz - half) > maxUnlockedAct ||
+        districtAt(ex + half, sz - half) > maxUnlockedAct ||
+        districtAt(ex - half, sz + half) > maxUnlockedAct ||
+        districtAt(ex + half, sz + half) > maxUnlockedAct
+      ) {
+        blocked[id] = 1;
+      }
+    }
+  }
+  const restricted: World = { ...world, blocked };
+  byAct.set(maxUnlockedAct, restricted);
+  return restricted;
+}
 
 // Bits 0–3 are unit-cost edges. The remaining four cost sqrt(2). Use the
 // same no-corner-cut rule for landmark distances and point-to-point A*.
@@ -119,8 +160,9 @@ function pop() {
 
 // Sweep a boot-sized square through each intersected column. Clipping the segment
 // to the expanded column checks both sides of a diagonal, including rail corners.
-export function clearSegment(world: World, a: Point, b: Point) {
-  if (a.x > b.x) return clearSegment(world, b, a);
+export function clearSegment(world: World, a: Point, b: Point, maxUnlockedAct?: ActId) {
+  const active = resolveWorld(world, maxUnlockedAct);
+  if (a.x > b.x) return clearSegment(active, b, a);
   const dx = b.x - a.x,
     dy = b.y - a.y;
   const left = Math.floor((a.x - radius) / TILE),
@@ -130,7 +172,7 @@ export function clearSegment(world: World, a: Point, b: Point) {
     const end = dx ? Math.min(1, ((x + 1) * TILE + radius - a.x) / dx) : 1;
     const lo = Math.floor((a.y + dy * (dy < 0 ? end : start) - radius) / TILE);
     const hi = Math.floor((a.y + dy * (dy < 0 ? start : end) + radius) / TILE);
-    for (let y = lo; y <= hi; y++) if (!walkable(world, x, y)) return false;
+    for (let y = lo; y <= hi; y++) if (!walkable(active, x, y)) return false;
   }
   return true;
 }
@@ -199,18 +241,25 @@ function follow(world: World, net: Network, tree: Uint8Array, id: number, root: 
   return true;
 }
 
-export function route(world: World, from: Point, to: Point, out: Point[] = []): Point[] {
+export function route(
+  world: World,
+  from: Point,
+  to: Point,
+  out: Point[] = [],
+  maxUnlockedAct?: ActId,
+): Point[] {
+  const active = resolveWorld(world, maxUnlockedAct);
   const sx = Math.floor(from.x / TILE),
     sy = Math.floor(from.y / TILE),
     tx = Math.floor(to.x / TILE),
     ty = Math.floor(to.y / TILE);
-  if (!walkable(world, tx, ty) || !walkable(world, sx, sy)) {
+  if (!walkable(active, tx, ty) || !walkable(active, sx, sy)) {
     out.length = 0;
     return out;
   }
   const start = index(sx, sy),
     goal = index(tx, ty);
-  if (start === goal || clearSegment(world, from, centre(goal))) {
+  if (start === goal || clearSegment(active, from, centre(goal))) {
     out[0] = centre(goal);
     out.length = 1;
     return out;
@@ -218,12 +267,12 @@ export function route(world: World, from: Point, to: Point, out: Point[] = []): 
   // Search towards the end with the nearest known distance field. This
   // works in both directions because walking costs are symmetric. Only the
   // two strongest forward bounds need to be sampled in the heap's hot loop.
-  const net = prepareRoutes(world);
+  const net = prepareRoutes(active);
   const { fields, offset, paths } = net;
   const origin = paths.get(start),
     tree = origin ?? paths.get(goal);
-  if (tree && follow(world, net, tree, origin ? goal : start, origin ? start : goal)) {
-    pull(world, from, start, goal, out, !origin);
+  if (tree && follow(active, net, tree, origin ? goal : start, origin ? start : goal)) {
+    pull(active, from, start, goal, out, !origin);
     return out;
   }
   const u = offset[start]!,
@@ -255,8 +304,8 @@ export function route(world: World, from: Point, to: Point, out: Point[] = []): 
       next = field;
     }
   }
-  const reached = search(world, a, b, net, first, next);
-  if (reached) pull(world, from, start, goal, out, backwards);
+  const reached = search(active, a, b, net, first, next);
+  if (reached) pull(active, from, start, goal, out, backwards);
   else out.length = 0;
   return out;
 }

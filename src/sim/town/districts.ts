@@ -61,8 +61,10 @@ export function districtAt(x: number, z: number): ActId {
   }
 
   // North Highlands & Upper Terraces (Acts 1, 2, 3)
+  // North Creek valley divides Act 1 (west bank x < -25.2 north of z=-26, sloping SE past W1/gate-a1) from Act 2.
   if (z < -16.5) {
-    if (x < -19.2) return 1;
+    const northCreekBorderX = z < -26.0 ? -25.2 : -21.8;
+    if (x < northCreekBorderX) return 1;
     if (x <= 11.2) return 2;
     // Act 3 (#11-#12) sits on the NE bamboo shoal above z=-18.5 / west of x=25.5;
     // east of x=25.5 below z=-19.5 belongs to Act 6 (#25 at 40.55, -17.03).

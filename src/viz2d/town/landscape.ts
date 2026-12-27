@@ -24,6 +24,14 @@ import {
   trees,
   waterLine,
 } from "../../sim/town/park";
+import { GUILD_PAVILIONS, VILLAGE_FENCE_RUNS } from "../../sim/town/pavilions";
+import {
+  MOORED_TOUR_BOATS,
+  STORYBOOK_LANDMARKS,
+  VALLEY_ANGLER_SPOTS,
+  VALLEY_FISH_SCHOOLS,
+  VALLEY_VEGETABLE_GARDENS,
+} from "../../sim/town/storybookWorld";
 import { onWharf } from "../../sim/town/wharf";
 import { cos, grove, meadowHeight, seeded, sin } from "../../sim/town/world";
 import { blocksBuildingFront, tuft } from "./forest";
@@ -40,6 +48,10 @@ function footings() {
     ...stops,
     ...trees.map((t) => ({ ...t, width: 0.53, depth: 0.48 })),
     ...ridges.map((t) => ({ ...t, width: t.w * 0.83, depth: t.d * 0.83 })),
+    ...GUILD_PAVILIONS.map((p) => ({ x: p.x, z: p.z, width: p.width * 0.86, depth: p.depth * 0.72 })),
+    ...STORYBOOK_LANDMARKS.filter((lm) => lm.kind !== "alpine_pine" && lm.kind !== "bamboo_lantern").map(
+      (lm) => ({ x: lm.x, z: lm.z, width: lm.footprintW * 0.85, depth: lm.footprintD * 0.8 }),
+    ),
   ];
   // Bake the contact onto the receiver, not a transparent sheet above it.
   // The open flume and the cape have discrete piers with daylight between
@@ -200,6 +212,8 @@ export function copses(k: Kit) {
   });
   for (const { x, z, h, type, sapling } of trees) {
     if (blocksBuildingFront(x, z)) continue;
+    // Keep #01 southwest courtyard apron & study_scroll_table foreground clear of blocking canopy
+    if (x >= -42.2 && x <= -39.0 && z >= -27.2 && z <= -24.5) continue;
     const y = land(x, z);
     // Thinner at high altitude, with a few white crowns along the headlands.
     const bloom = type > 0.961 && Math.abs(x) < 51 && z > -38;
@@ -273,6 +287,47 @@ export function copses(k: Kit) {
       type * 0.536 - 0.268,
     );
   }
+  const nearFishOrBoat = (x: number, z: number): boolean => {
+    for (const s of VALLEY_FISH_SCHOOLS) {
+      const nx = (x - s.x) / (s.rx + 1.55);
+      const nz = (z - s.z) / (s.rz + 1.45);
+      if (nx * nx + nz * nz <= 1) return true;
+    }
+    for (const b of MOORED_TOUR_BOATS) {
+      if (Math.hypot(x - b.x, z - b.z) < 2.35) return true;
+    }
+    return false;
+  };
+  const onVillageProp = (x: number, z: number): boolean => {
+    for (const p of GUILD_PAVILIONS) {
+      if (Math.abs(x - p.x) < p.width * 0.56 + 0.35 && Math.abs(z - p.z) < p.depth * 0.56 + 0.35) return true;
+    }
+    for (const lm of STORYBOOK_LANDMARKS) {
+      if (lm.kind === "alpine_pine" || lm.kind === "bamboo_lantern") continue;
+      if (
+        Math.abs(x - lm.x) < lm.footprintW * 0.54 + 0.35 &&
+        Math.abs(z - lm.z) < lm.footprintD * 0.54 + 0.35
+      ) {
+        return true;
+      }
+    }
+    for (const g of VALLEY_VEGETABLE_GARDENS) {
+      if (Math.abs(x - g.x) < g.w * 0.56 + 0.45 && Math.abs(z - g.z) < g.d * 0.56 + 0.45) return true;
+    }
+    for (const a of VALLEY_ANGLER_SPOTS) {
+      if (Math.hypot(x - a.bankX, z - a.bankZ) < 1.25) return true;
+    }
+    for (const run of VILLAGE_FENCE_RUNS) {
+      const [x0, z0] = run.from;
+      const [x1, z1] = run.to;
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const lenSq = dx * dx + dz * dz;
+      const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / lenSq)) : 0;
+      if (Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t)) < 0.42) return true;
+    }
+    return false;
+  };
   // Deliberately break the cut edge with shallow ledges, low reeds and lilies.
   for (let i = 0; i < 19850; i++) {
     const x = rnd() * 116 - 54,
@@ -286,7 +341,8 @@ export function copses(k: Kit) {
       nearPlot(x, z, 0.65) ||
       pavingDistance(x, z) < 0.12 ||
       conduitDistance(x, z) < 0.12 ||
-      atStop(x, z, 0.24)
+      atStop(x, z, 0.24) ||
+      onVillageProp(x, z)
     )
       continue;
     const y = land(x, z),
@@ -310,11 +366,11 @@ export function copses(k: Kit) {
         );
       }
     } else if (edge < 0.09) {
-      // Confine rocks to the non-walkable edge of the channel.
+      // Confine rocks to the non-walkable edge of the channel, clear of fish schools & moored boats.
       const w = 0.17 + rnd() * 0.39;
       const h = 0.34 + 0.23 * rnd(),
         angle = rnd() * 6.28;
-      if (!onWharf(x, z, w * 0.61))
+      if (!onWharf(x, z, w * 0.61) && !nearFishOrBoat(x, z))
         k.add(rocks[i % 5]!, "rock", 0xd3dabc, x, waterLine(x, z) - 0.31, z, w, h, w * 0.83, 0, angle);
     } else if (v < 0.48 && beachEdge(x, z) > -0.21) {
       const w = 0.2 + 0.34 * rnd();
@@ -347,8 +403,20 @@ export function copses(k: Kit) {
             angle,
           );
           if (isWildflower && v < 0.065) {
-            // Tiny vivid 3D daisy / buttercup / pink clover blossom cluster
-            k.orb("plain", bloomTints[(i + 1) % 3]!, x + 0.08, y + 0.12, z + 0.04, 0.11, 0.09, 0.11);
+            // Crisp pixel wildflower blossom tuft beside meadow foliage
+            k.add(
+              k.plane,
+              "flower",
+              bloomTints[(i + 1) % 3]!,
+              x + 0.08,
+              y + 0.14,
+              z + 0.04,
+              0.28,
+              0.24,
+              1,
+              -0.79,
+              angle + 0.45,
+            );
           }
         }
       }
@@ -412,7 +480,7 @@ export function copses(k: Kit) {
             side * 0.36,
           );
         const b = x - side * 0.232;
-        if (r > 0.364 && bank(b, z) < -0.164 && (p.n !== 13 || width > 1.863)) {
+        if (r > 0.364 && bank(b, z) < -0.164 && (p.n !== 13 || width > 1.863) && !nearFishOrBoat(b, z)) {
           const w = 0.19 + 0.173 * shorePlants();
           k.add(
             rocks[Math.floor(shorePlants() * 5)]!,

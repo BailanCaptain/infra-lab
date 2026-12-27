@@ -74,14 +74,14 @@ export function FerryOverlay({
       >
         <header>
           <span>
-            <Anchor size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />
-            {current?.name ?? openPierId}
+            <Anchor size={14} style={{ display: "inline", verticalAlign: "-2px", marginRight: 6 }} />⛵
+            溪谷游船埠 · {current?.name ?? openPierId}
           </span>
           <button
             type="button"
+            className="town-ferry-close"
             aria-label="收起渡口菜单"
             onClick={() => onOpenPier(null)}
-            style={{ background: "none", border: 0, cursor: "pointer", color: "inherit" }}
           >
             <X size={16} />
           </button>
@@ -170,8 +170,8 @@ export function FerryOverlay({
       data-testid="ferry-proximity-prompt"
       onClick={() => onOpenPier(telemetry.nearPierId)}
     >
-      <Anchor size={15} />
-      <span>{nearMeta?.name ?? telemetry.nearPierId} · 乘船摆渡 / 驿站快传</span>
+      <Ship size={15} />
+      <span>⛵ 溪谷游船埠 · {nearMeta?.name ?? telemetry.nearPierId} · 点击木船或按 E 登船顺流观景</span>
       <kbd>E</kbd>
     </button>
   );

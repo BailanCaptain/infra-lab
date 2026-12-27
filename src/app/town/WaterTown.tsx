@@ -34,12 +34,7 @@ import { resolvePageId } from "../../content/wiki";
 import { getTheme, subscribeTheme, toggleTheme } from "../../design/theme";
 import type { HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
 import { type GuildPavilionId, pavilionById, pavilionForAct } from "../../sim/town/pavilions";
-import {
-  isActUnlocked,
-  isChapterCompleted,
-  TOTAL_CHAPTERS,
-  unlockedActFor,
-} from "../../sim/town/progression";
+import { isActUnlocked, isChapterUnlocked, TOTAL_CHAPTERS, unlockedActFor } from "../../sim/town/progression";
 import type { WaypointId } from "../../sim/town/waypoints";
 import { east, type Point, parkLandings, parkViews, south, spawn } from "../../sim/town/world";
 import type { View } from "../../viz2d/town/camera";
@@ -242,16 +237,6 @@ function TownScene({ retry }: { retry: () => void }) {
       if (hasMovedRef.current) {
         tour.markActSeen(next.act);
       }
-
-      const prog = tour.get().progression;
-      const targetCh = prog.unlockedChapter;
-      const landing = parkLandings[targetCh];
-      if (landing && !isChapterCompleted(prog, targetCh)) {
-        const dist = Math.hypot(next.x - east(landing), next.z - south(landing));
-        if (dist <= 3.8 && (hasMovedRef.current || targetCh > 1)) {
-          tour.markChapterCompleted(targetCh);
-        }
-      }
     };
     tour.onDistrictBanner = (sig) => {
       tour.markActSeen(sig.act);
@@ -415,9 +400,35 @@ function TownScene({ retry }: { retry: () => void }) {
     if (!routed) {
       setFastTravelChapter(ch);
       stage.current?.teleportHero(landing, { cameraMode: "stroll" });
-      tour.markChapterCompleted(ch);
     }
   }, [telemetry.worldPoint, tour]);
+
+  const handleSelectChapterBadge = useCallback(
+    (chapter: number) => {
+      const landing = parkLandings[chapter];
+      const site = siteAt(chapterAt(chapter).id);
+      if (!landing) return;
+      setLockedNotice(null);
+      setPavilionDrawer((p) => (p.open ? { ...p, open: false } : p));
+      const currentPos = stage.current?.getTelemetry().worldPoint ?? telemetry.worldPoint;
+      const dist = Math.hypot(east(currentPos) - east(landing), south(currentPos) - south(landing));
+      if (dist <= 3.8) {
+        if (site) tour.fly(site);
+        else tour.visit(chapter, true);
+        return;
+      }
+      if (site) {
+        tour.fly(site);
+        stage.current?.walkTo(landing);
+      } else {
+        tour.roam();
+        if (!stage.current?.walkTo(landing)) {
+          tour.visit(chapter, true);
+        }
+      }
+    },
+    [telemetry.worldPoint, tour],
+  );
 
   const handleOpenWikiSite = useCallback(
     (siteId: string) => {
@@ -548,14 +559,27 @@ function TownScene({ retry }: { retry: () => void }) {
           />
           {!error && (
             <>
-              <StageOverlay tour={tour} s={s} expanded={expanded} />
+              <StageOverlay
+                tour={tour}
+                s={s}
+                expanded={expanded}
+                cameraMode={status.mode}
+                suppressed={worldMap.open || !!ridingRoute || pavilionDrawer.open}
+                onSelectChapter={handleSelectChapterBadge}
+                onOpenPavilion={(id) => {
+                  tour.close();
+                  setPavilionDrawer({ open: true, pavilionId: id, pageId: null });
+                }}
+              />
               <SignpostBubble
-                signpostId={pinnedSignpostId ?? telemetry.nearSignpostId}
+                signpostId={pinnedSignpostId}
                 hoveredSignpostId={hoveredSignpostId}
                 view={liveView}
                 world={stage.current?.world ?? null}
                 heroPoint={telemetry.worldPoint}
                 activeWaypoint={activeWaypoint}
+                mainlineChapter={!s.progression.freeRoam ? mainTargetChapter : undefined}
+                maxUnlockedAct={!s.progression.freeRoam ? unlockedActFor(s.progression) : undefined}
                 suppressed={inStage || worldMap.open || !!ridingRoute}
                 onSelectArm={(target, walkNow) => {
                   setWaypoint(target);
@@ -565,21 +589,17 @@ function TownScene({ retry }: { retry: () => void }) {
                     stage.current?.walkTo(target.point);
                   }
                 }}
+                onClose={() => setPinnedSignpostId(null)}
               />
               {!inStage && (
                 <WaypointIndicator
-                  waypoint={activeWaypoint}
+                  waypoint={waypoint}
                   view={liveView}
                   world={stage.current?.world ?? null}
                   heroPoint={telemetry.worldPoint}
+                  maxUnlockedAct={!s.progression.freeRoam ? unlockedActFor(s.progression) : undefined}
                   {...(dockSide ? { dockSide } : {})}
-                  onFastTravel={(target) => {
-                    if (!waypoint && mainGuideWaypoint && target.id === mainGuideWaypoint.id) {
-                      handleGuideMainChapter();
-                      return;
-                    }
-                    handleFastTravel(target);
-                  }}
+                  onFastTravel={handleFastTravel}
                   onClear={() => setWaypoint(null)}
                 />
               )}
@@ -598,7 +618,9 @@ function TownScene({ retry }: { retry: () => void }) {
                     {courtName(unlockToast.completed)}
                     {unlockToast.next
                       ? ` · 下一站解锁：#${String(unlockToast.next).padStart(2, "0")} ${courtName(unlockToast.next)}`
-                      : " · 全园 40 院已全部点亮！"}
+                      : completedCount >= TOTAL_CHAPTERS
+                        ? " · 全园 40 院已全部点亮！"
+                        : ` · 已点亮 ${completedCount}/${TOTAL_CHAPTERS} 院`}
                   </span>
                 </div>
               )}
@@ -673,58 +695,81 @@ function TownScene({ retry }: { retry: () => void }) {
             }}
           />
         )}
-        {!inStage && !s.panel && (
-          <nav className="town-hud town-start" aria-label="开始探索">
-            {!s.progression.freeRoam && (
-              <button
-                type="button"
-                className="town-start-mainline"
-                data-testid="mainline-guide-btn"
-                title={`顺流探索主线：前往 #${String(mainTargetChapter).padStart(2, "0")} ${courtName(mainTargetChapter)}`}
-                onClick={handleGuideMainChapter}
-              >
-                <Compass size={15} />
-                主线 #{String(mainTargetChapter).padStart(2, "0")} {courtName(mainTargetChapter)} · 带路
-              </button>
-            )}
-            <button
-              type="button"
-              data-testid="play-nearby-film-btn"
-              onClick={() => tour.visit(nearbyChapter, true)}
-            >
-              <Play size={15} />
-              播放 #{String(nearbyChapter).padStart(2, "0")} {courtName(nearbyChapter)} 动画
-            </button>
-            <button
-              type="button"
-              aria-label="行会藏书亭"
-              title="打开当前幕行会藏书亭（202 篇词条与参数阀）"
-              onClick={() => {
-                tour.close();
-                setPavilionDrawer({
-                  open: true,
-                  pavilionId: pavilionForAct(telemetry.act).id,
-                  pageId: null,
-                });
-              }}
-            >
-              <BookOpen size={16} />
-              藏书亭
-            </button>
-            <button
-              type="button"
-              aria-label="导览"
-              title="八幕顺读目录与四门专题实验课"
-              onClick={() => {
-                setPavilionDrawer((p) => (p.open ? { ...p, open: false } : p));
-                tour.panel("contents");
-              }}
-            >
-              <MapIcon size={16} />
-              导览
-            </button>
-          </nav>
-        )}
+        {!inStage &&
+          !s.panel &&
+          (() => {
+            const focusMeta = chapterAt(nearbyChapter);
+            return (
+              <nav className="town-hud town-start" aria-label="当前站导览卡">
+                <div className="town-guide-copy">
+                  <div className="town-guide-head">
+                    <span className="town-guide-act">
+                      第 {focusMeta.act} 幕 · {nearbyChapter}/{TOTAL_CHAPTERS}
+                    </span>
+                    <span className="town-guide-badge">
+                      #{String(nearbyChapter).padStart(2, "0")} {courtName(nearbyChapter)} · {focusMeta.title}
+                    </span>
+                  </div>
+                  <span className="town-guide-insight" title={focusMeta.oneLineInsight}>
+                    {focusMeta.oneLineInsight}
+                  </span>
+                </div>
+                <div className="town-guide-actions">
+                  <button
+                    type="button"
+                    className="town-guide-play"
+                    data-testid="play-nearby-film-btn"
+                    onClick={() => tour.visit(nearbyChapter, true)}
+                  >
+                    <Play size={14} />
+                    看本章动画
+                  </button>
+                  <button
+                    type="button"
+                    className="town-guide-secondary"
+                    aria-label="行会藏书亭"
+                    title="打开当前幕行会藏书亭（202 篇词条与参数阀）"
+                    onClick={() => {
+                      tour.close();
+                      setPavilionDrawer({
+                        open: true,
+                        pavilionId: pavilionForAct(telemetry.act).id,
+                        pageId: null,
+                      });
+                    }}
+                  >
+                    <BookOpen size={15} />
+                    藏书亭
+                  </button>
+                  {!s.progression.freeRoam && (
+                    <button
+                      type="button"
+                      className="town-start-mainline"
+                      data-testid="mainline-guide-btn"
+                      title={`顺流探索主线：前往 #${String(mainTargetChapter).padStart(2, "0")} ${courtName(mainTargetChapter)}`}
+                      onClick={handleGuideMainChapter}
+                    >
+                      <Compass size={14} />
+                      下一站 #{String(mainTargetChapter).padStart(2, "0")} {courtName(mainTargetChapter)} →
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="town-guide-secondary"
+                    aria-label="导览"
+                    title="八幕顺读目录与四门专题实验课"
+                    onClick={() => {
+                      setPavilionDrawer((p) => (p.open ? { ...p, open: false } : p));
+                      tour.panel("contents");
+                    }}
+                  >
+                    <MapIcon size={15} />
+                    导览
+                  </button>
+                </div>
+              </nav>
+            );
+          })()}
         {!error && showFilm && (
           <Suspense fallback={null}>
             <LazyFilm tour={tour} s={s} night={night} />
@@ -770,11 +815,23 @@ function TownScene({ retry }: { retry: () => void }) {
               stage.current?.select("focus", pavilionProjectedCenter(pavilionById(id)));
             }}
             onLocateCourt={(chapter) => {
+              const prog = tour.get().progression;
+              if (!prog.freeRoam && !isChapterUnlocked(prog, chapter)) {
+                setPavilionDrawer((p) => ({ ...p, open: false }));
+                setLockedNotice({ id: ++toastSeq.current, blockedAct: chapterAt(chapter).act });
+                return;
+              }
               setPavilionDrawer((p) => ({ ...p, open: false }));
               tour.visit(chapter, false);
             }}
             onWalkToPavilion={(id) => {
               const pav = pavilionById(id);
+              const prog = tour.get().progression;
+              if (!prog.freeRoam && !isActUnlocked(prog, pav.act)) {
+                setPavilionDrawer((p) => ({ ...p, open: false }));
+                setLockedNotice({ id: ++toastSeq.current, blockedAct: pav.act });
+                return;
+              }
               setPavilionDrawer((p) => ({ ...p, open: false }));
               tour.roam();
               stage.current?.locate();
@@ -793,7 +850,7 @@ function TownScene({ retry }: { retry: () => void }) {
             night={night}
             world={stage.current?.world ?? null}
             telemetry={telemetry}
-            activeChapter={activeSite}
+            activeChapter={inStage ? activeSite : nearbyChapter}
             visitedActs={s.seen}
             progression={s.progression}
             waypoint={activeWaypoint}
@@ -806,6 +863,9 @@ function TownScene({ retry }: { retry: () => void }) {
               tour.toggleFreeRoam();
             }}
             onResetProgress={() => {
+              hasMovedRef.current = false;
+              spawnOriginRef.current = parkLandings[1]!;
+              setFastTravelChapter(null);
               setUnlockToast(null);
               setLockedNotice(null);
               setBanner(null);
@@ -823,7 +883,7 @@ function TownScene({ retry }: { retry: () => void }) {
           />
         </Suspense>
       )}
-      <div className="town-hud town-time">
+      <div className="town-hud town-time" data-hz={status.hz.toFixed(1)}>
         <button
           type="button"
           className="town-roam-toggle"
@@ -845,13 +905,25 @@ function TownScene({ retry }: { retry: () => void }) {
             {s.progression.freeRoam ? "自由探索" : `循序主线 (${completedCount}/${TOTAL_CHAPTERS})`}
           </span>
         </button>
-        <output
-          title={`${status.tier} · ${status.paused ? "暂停" : status.hz ? "活动" : "休眠"}`}
-          aria-live="off"
+        <button
+          type="button"
+          className="town-time-atlas"
+          aria-label="八幕目录"
+          title="打开八幕 1:1 实景总览大地图 · M"
+          onClick={() => setWorldMap((w) => ({ open: !w.open, focusSearch: false }))}
         >
-          <span data-awake={status.hz > 0} />
-          {status.hz.toFixed(1)} Hz
-        </output>
+          <BookOpen size={14} />
+          <span>八幕目录</span>
+        </button>
+        {isDevHarness && (
+          <output
+            title={`${status.tier} · ${status.paused ? "暂停" : status.hz ? "活动" : "休眠"}`}
+            aria-live="off"
+          >
+            <span data-awake={status.hz > 0} />
+            {status.hz.toFixed(1)} Hz
+          </output>
+        )}
         <button
           type="button"
           aria-label={
@@ -865,12 +937,14 @@ function TownScene({ retry }: { retry: () => void }) {
         </button>
         <button
           type="button"
+          className="town-theme-pill"
           aria-pressed={night}
           aria-label={night ? "切换晴昼" : "切换月夜"}
           title={night ? "切换晴昼" : "切换月夜"}
           onClick={() => toggleTheme()}
         >
-          {night ? <Sun size={16} /> : <Moon size={16} />}
+          {night ? <Moon size={15} /> : <Sun size={15} />}
+          <span>{night ? "月夜" : "晴昼"}</span>
         </button>
       </div>
       {!s.trial && (

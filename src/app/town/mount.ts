@@ -1,6 +1,7 @@
 import companionsURL from "../../content/town/companions.webp";
 import flora from "../../content/town/foliage.webp";
 import groundURL from "../../content/town/ground.webp";
+import shangrilaURL from "../../content/town/shangrila.webp";
 import materials from "../../content/town/surfaces.webp";
 import techURL from "../../content/town/tech.webp";
 import workshopsURL from "../../content/town/workshops.webp";
@@ -31,15 +32,16 @@ async function decode(url: string) {
 }
 
 export async function loadTownArt(): Promise<ArtSource> {
-  const [surfaces, foliage, ground, companions, tech, workshops] = await Promise.all([
+  const [surfaces, foliage, ground, companions, tech, workshops, shangrila] = await Promise.all([
     decode(materials),
     decode(flora),
     decode(groundURL),
     decode(companionsURL),
     decode(techURL),
     decode(workshopsURL),
+    decode(shangrilaURL),
   ]);
-  return { surfaces, foliage, ground, companions, tech, workshops };
+  return { surfaces, foliage, ground, companions, tech, workshops, shangrila };
 }
 
 export function openTown(

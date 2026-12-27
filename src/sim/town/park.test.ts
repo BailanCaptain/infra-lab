@@ -152,7 +152,7 @@ describe("四阶溪谷", () => {
       ...trees,
       ...ridges,
       ...plots,
-      ...markers,
+      ...markers.filter((m) => m.kind === "archive_board"),
       ...stops,
       ...attendants.map(([, , , x, z]) => ({ x, z })),
       ...lookout.map(([x, z]) => ({ x, z })),
