@@ -1,6 +1,6 @@
 mode: native-svg
 id: speculative-decoding-fig-budget-verify
-caption: Speculative Decoding 状态收场与昇腾硬件标尺：上半区展示按位置 KV 退回进度后下步原地覆盖槽 8，与 KDA 递推层预留 K+1=4 份状态槽并按有效数 a 取第 a−1 份的两种收场机制；下半区以真实刻度标尺展示昇腾 FIA 单轮 1+K≤16 上限、ACLGraph 4 的倍数录图尺寸及 12 条请求下空跑补齐放大 4 倍的代价。
+caption: Speculative Decoding 状态收场与昇腾硬件标尺：上半区展示按位置 KV 退回进度后保留有效历史（凑满整块才登记进前缀缓存）并于下步原地覆盖槽 8，与 KDA 递推层预留 K+1=4 份状态槽并按有效数 a 取第 a−1 份的两种收场机制；下半区以真实刻度标尺展示昇腾 FIA 单轮 1+K≤16 上限、ACLGraph 按 1+K 凑整，以及 12 条请求在二次幂录图档位示意下 48→64 空跑补齐放大 4 倍的代价（默认档位表可含 48）。
 size: [900, 480]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1477-L1535'

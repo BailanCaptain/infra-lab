@@ -1,7 +1,7 @@
 mode: native-svg
 id: prefill-specimen-steps
-caption: Prefill 并行建档 vs Decode 逐词续写两阶段步骤与 KV 读写对照：左栏展示第 1 步 Prefill（x₀..x₃ 并行进门、因果下三角掩码、logits_indices 切末行选首词 y₀、批量写入 KV STATE，算力受限决定 TTFT）；右栏展示第 2 步起 Decode（逐词自回归、每步通读约 14.10 GiB 投影与输出头权重及全量历史 KV、追加索引 4，带宽受限决定 TPOT/ITL）。
-size: [1040, 400]
+caption: Prefill 并行建档 vs Decode 逐词续写两阶段直觉对照（4 词示意输入）：左栏展示第 1 步 Prefill（x₀..x₃ 并行进门、因果下三角掩码、logits_indices 切末行选首词 y₀、批量写入 KV STATE）；右栏展示第 2 步起 Decode（逐词自回归、每步重读全量模型权重与历史 KV、追加索引 4，末词命中结束符不再进下一轮）。
+size: [900, 400]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L656-L706'
     symbols: ['num_new_tokens', 'token_budget']

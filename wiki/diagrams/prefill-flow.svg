@@ -73,7 +73,7 @@
   <text x="480" y="180" font-size="13.5" fill="#4d5652">全批已完提示词且等宽（uniform_decode=True），命中整图</text>
 
   <rect x="468" y="196" width="416" height="44" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="480" y="216" font-size="13.5" font-weight="700" fill="#3a4f93">各层前向：跨块读前 4 格历史 + 并行验证 4 位</text>
+  <text x="480" y="216" font-size="13.5" font-weight="700" fill="#3a4f93">各层前向：读前 4 格已存 KV 历史 + 并行验证 4 位</text>
   <text x="480" y="234" font-size="13.5" fill="#4d5652">只算新增 4 位置并追加 KV 槽位，拒绝候选下步原地覆写</text>
 
   <rect x="468" y="250" width="416" height="44" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>

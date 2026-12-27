@@ -41,8 +41,8 @@ sources:
   - "vllm@5df63a72:vllm/v1/metrics/loggers.py#L930-L995"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L706-L750"
   - "vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L473-L520"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L791-L835"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L791-L835"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L791-L835"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L791-L835"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

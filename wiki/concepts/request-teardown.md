@@ -261,7 +261,7 @@ file: request-teardown-fig-abort-lifecycle
 单机混部不配 KV connector 时，引擎在判停同一步即释放全部物理块。扩展到跨实例拓扑时需留意两条关键边界：
 
 - **多 DP 组定向中止**：单前端通过 `DPLBAsyncMPClient` 路由表只向承载该请求的 DP 组发中止消息，其余 DP 组的 worker 全程不受影响。
-- **[PD 分离](pd-disaggregation.md)下的延迟还源块（`deferred_frees`）**：挂载跨机传输 KV cache 的 **KV connector** 后，prefill 节点不能在判停当步立即归还源块，必须等到跨机 KV 传输完毕才真正还块并删请求表项；decode 节点在多批在途接收时，也通过 `deferred_frees` 保护尚未写完的目标块，等在途步完成后再回收。
+- **[PD 分离](pd-disaggregation.md)下的延迟还源块与在途写保护（两条条件分支）**：① 挂载跨机传输 KV cache 的 **KV connector** 后，若 `kv_connector.request_finished` 返回 `delay_free_blocks=True`，prefill 节点在判停当步**同时保留请求表项与源物理块**，直到跨机 KV 传输完毕才真正还块并删请求表项；② **`deferred_frees`** 则是另一条在途写保护分支——仅当本节点为 KV consumer、`max_concurrent_batches > 1`（如异步/流水线多批并发）且该请求最后一次调度仍有在途写未越过同步点时，`_free_request` 立即删除请求表项，但将 `(fence, blocks)` 排入 `deferred_frees`，等在途写入越过对应栅栏（fence）后再回收物理块。
 
 至于双机 16 卡异构混合模型 `GLM-5.3-Flash` 在 `R1` 长度到限（`197 → 200`）时引擎、Worker 与前端三处清理及 `16–17` 块按缓存组分流归还的完整实录，详见[GLM 双池状态与 MTP 分册](glm-5-3-flash-kv-and-mtp.md#mtp-自回归草拟异步占位销账与多词流式收尾)；服务级优雅下线与故障恢复见[容量与恢复](inference-capacity-and-reliability.md#计划下线与突然故障为什么不能走同一条恢复路)。
 
@@ -269,11 +269,11 @@ file: request-teardown-fig-abort-lifecycle
 
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
-| **前端点停止后 NPU 显存未下降** | 上游反向代理吞掉客户端断连信号导致未发 `abort`，或已释放的满块仍留在 **LRU**（最近最少使用）前缀复用池中（属可驱逐正常状态） | 开启 `--enable-log-requests` 确认是否打出 `Request %s aborted.`；区分在途占用与可驱逐前缀缓存 |
+| **前端点停止后 NPU 显存未下降** | 引擎启动时整池预分配 HBM，还块只改 CPU 空闲队列、不把显存退还 OS（即便关闭前缀缓存 `npu-smi` 显存占用也保持平稳）；此外反向代理吞掉断连信号会延迟 `abort`，开启前缀缓存时释放的满块也留在 **LRU** 复用池中 | 开启 `--enable-log-requests` 确认是否打出 `Request %s aborted.`；查看 vLLM 内部 KV 块使用率指标而非只盯 `npu-smi`，并区分在途占用与可驱逐前缀缓存 |
 | **用 `stop` 文本停止串替代 `stop_token_ids`** | `stop` 需前端反分词与扣尾字再发跨进程 `abort`，且受 `VLLM_MAX_STOP_STRINGS`（默认 `4`）限制、不允许空串或配 `detokenize=false` | 引擎多算 1–2 步且流尾有扣字延迟；能用单枚 token 表达的结束条件优先配 `stop_token_ids` |
 | **把 `ignore_eos=true` 当作“无上限自由生成”** | 仅屏蔽自动 EOS 判停，不撤销手工 `stop_token_ids`、`stop` 与 `max_tokens` | 务必配套合理 `max_tokens`，防止请求一路写满上下文上限吃光 KV 块 |
 | **在线有请求在跑时调 `reset_prefix_cache()`** | 默认不抢占运行请求，只要任意块 `ref_cnt > 0` 即返回 `False` 并打 warning；设 `reset_running_requests=True` 会抢占所有在跑请求 | 冷前缀压测前等本轮请求全部结束并检查布尔返回值；切勿把 `reset_mm_cache()` 误当清 KV 或清视觉特征池 |
-| **PD 分离场景观测到 `FINISHED_ABORTED` 块未立即归零** | KV connector 源块须等传输完成、`deferred_frees` 须等在途接收步完成才释放 | 结合 connector 传输日志核对延迟回收，避免误判为块泄漏 |
+| **PD 分离场景观测到 `FINISHED_ABORTED` 块未立即归零** | KV connector 返回 `delay_free_blocks=True` 时会同时保留请求表项与源块至传输完成；KV consumer 且 `max_concurrent_batches > 1` 仍有在途写时走 `deferred_frees`（立即删表项、仅排队 `(fence, blocks)` 等过栅栏再还块） | 结合 connector 传输日志核对延迟回收，避免误判为块泄漏 |
 
 ## 对照源码
 

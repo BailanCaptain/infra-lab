@@ -154,7 +154,7 @@
 
   <rect x="24" y="674" width="416" height="72" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
   <text x="36" y="694" font-size="12.5" font-weight="700" fill="#065f56">4. 前缀缓存隔离与异步调度占位销账</text>
-  <text x="36" y="714" font-size="12" fill="#17211f">仅验证通过的 token 登记 Prefix Cache，草稿绝不跨请求泄露</text>
+  <text x="36" y="714" font-size="12" fill="#17211f">仅已算且通过验证的满块登 Prefix Cache，绝不泄草稿</text>
   <text x="36" y="734" font-size="12" fill="#4d5652">异步调度同步扣减 num_output_placeholders，草稿留 Worker 显存</text>
 
   <!-- ==================== RIGHT PANEL: 4-ACTOR PROTOCOL SEQUENCE (x=462..1146) ==================== -->
@@ -261,6 +261,6 @@
   <text x="592" y="669" font-size="12" fill="#4d5652">异步调度同步扣减 num_output_placeholders；被拒槽 8 不擦除，下步覆写</text>
 
   <rect x="580" y="690" width="548" height="48" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
-  <text x="592" y="710" font-size="12" font-weight="700" fill="#065f56">仅验证通过的「坐 在 垫子」写入 Prefix Cache 并推给前端流式输出</text>
+  <text x="592" y="710" font-size="12" font-weight="700" fill="#065f56">前端输出「坐 在 垫子」；有效 KV 止于位置 7「在」（垫子下步算，满块登缓存）</text>
   <text x="592" y="729" font-size="12" fill="#17211f">下一轮：以「垫子」+ 新候选「上 打 盹」（1+K=4 格）回到第 ① 步</text>
 </svg>

@@ -97,9 +97,9 @@ rawSources:
 
 在聊天框敲下回车后，为什么往往要等一小会儿才蹦出第 1 个字，而随后的字却能一串接一串往外冒？要看清这个体感反差，先分清两个基础词：提示词经分词器切分后变成一串离散编号（[token](token.md)），每个 token 占据序列里的一个**位置**；而每个已算位置在模型各层都会留下一对中间状态向量 `K`、`V`（保存在设备高带宽显存 HBM 中，合称 [KV cache](kv-cache.md)；混合线性注意力模型还会多出一类原地更新的定长状态，见[线性注意力](linear-attention.md)）。
 
-前面的提示词「我喜欢」只有 `2` 个位置；为了更清楚地看清第 1 步并排处理多行、第 2 步只送入刚选出那一行的区别，本页把已知提示词换成 **`4` 个位置 `x₀..x₃`**（完整在线五站旅程见后续[敲下回车之后](request-journey.md)）。假设 `x₀..x₃` 一次就能处理完，不复用已有前缀，也不提前猜词，两步用的是[同一套模型权重](request-overview.md)。
+前面的提示词「我喜欢」只有 `2` 个位置；为了更清楚地看清第 1 步并排处理多行、第 2 步只送入刚选出那一行的区别，本页把已知提示词换成 **`4` 个位置 `x₀..x₃`**（完整在线五站旅程见[敲下回车之后](request-journey.md)）。假设 `x₀..x₃` 一次就能处理完，不复用已有前缀，也不提前猜词，两步用的是[同一套模型权重](request-overview.md)。
 
-下图先看左边的 4 个输入位置和右边新增的 1 个位置。图中的 2,048 是另一个长提示词例子。下面的调度分支和 910B3 实测数据用于比较部署代价，读完后面两节再回来看即可。
+下图先看这 `4` 个已知位置在第 1 步如何并行进门、建档并交出首词 `y₀`，以及第 2 步起为何退回逐词续写并反复通读历史；真实模型的权重字节、算术强度与 `910B3` 实测数字留到下一节再展开。
 
 ```wiki-diagram
 file: prefill-specimen-steps
@@ -130,7 +130,7 @@ file: prefill-fig-compute-vs-bw
 
 $$I_{\text{BF16}}(M) = \frac{2MNK}{2(MK + KN + MN)} = \frac{1}{\frac{1}{M} + \frac{1}{4096} + \frac{1}{4096}}$$
 
-下表并列对照 `Qwen3-8B` 在 `N = 2048` 提示词 Prefill、单条 Decode（`M = 1`）与 `12` 条并发 Decode（`M = 12`）下的静态推导指标（不含算子工作区与跨卡通信）：
+下表把算例切到 `Qwen3-8B` 常见长提示词 `N = 2048`（若代回首节 `4` 词短输入，`q_proj` 仅 `I_BF16(4) ≈ 3.992 FLOP/B`、全层写 KV `576 KiB`），并列对照 `N = 2048` 提示词 Prefill、单条 Decode（`M = 1`）与 `12` 条并发 Decode（`M = 12`）下的静态推导指标（不含算子工作区与跨卡通信）：
 
 | 运行阶段与批宽（`Qwen3-8B` BF16，静态推导） | 每步通读投影 + `lm_head` 权重（常驻 `15.26 GiB`） | `q_proj` 算术强度 $I_{\text{BF16}}$ | 全层 HBM `KV cache` 读写 | `lm_head` 输出分数张量（FP32） | 典型硬件受限倾向 |
 | --- | --- | --- | --- | --- | --- |
@@ -147,7 +147,7 @@ $$I_{\text{BF16}}(M) = \frac{2MNK}{2(MK + KN + MN)} = \frac{1}{\frac{1}{M} + \fr
 | 模型与实测配置（`Ascend 910B3`） | `c = 1` TTFT / TPOT (`ms`) | `c = 16` TTFT / TPOT (`ms`) | 计量边界说明 |
 | --- | ---: | ---: | --- |
 | `Qwen3-8B` · `TP=1`（`u=0.85`，Graph） | `73.24` / **`78.54`** | `222.17` / `80.77` | `/v1/chat/completions`（`24~40` 输入词，中位数）；并发扩 `16×` 时 TPOT 仅增 `+2.84%` |
-| `Qwen3-8B` · `TP=2` 混部（Graph） vs `2P+2D`（Eager） | `125.84` / `87.12` vs **`763.42` / `150.59`** | `467.10` / `89.94` vs `2,343.86` / `160.15` | `/v1/completions`（均值 `262` 输入词）；PD 侧同时叠加 Eager 与代理二次建流 |
+| `Qwen3-8B` · `TP=2` 混部（Graph） vs `2P+2D`（Eager，逐算子立即执行、不走图回放） | `125.84` / `87.12` vs **`763.42` / `150.59`** | `467.10` / `89.94` vs `2,343.86` / `160.15` | `/v1/completions`（均值 `262` 输入词）；PD 侧同时叠加 Eager 与代理二次建流 |
 | `Qwen3-30B-A3B` · `TP4+EP4` 混部 vs `4P+4D`（Eager） | `331.10` / **`77.90`** vs **`728.07` / `307.83`** | `591.19` / `84.40` vs `3,064.87` / `325.09` | 同上八卡口径，4P4D 在均匀短输入下未能发挥拆池优势且受 Eager 拖累 |
 
 实测边界说明：上表 `TP=1` 与八卡采用不同接口和输入长度，不可跨行作单变量对比；**不同提示词长度扫参的 TTFT 曲线、不同 `max_num_batched_tokens` 对 Decode ITL 的实测抬升量，以及开启 `prompt_logprobs` 的 TTFT 实测增量，暂无本站 `Ascend 910B3` 实测数据**。
@@ -176,7 +176,7 @@ $$I_{\text{BF16}}(M) = \frac{2MNK}{2(MK + KN + MN)} = \frac{1}{\frac{1}{M} + \fr
 file: prefill-fig-prompt-logprobs
 ```
 
-- **首位置 `x₀` 无前序上下文**：普通返回列表首项固定为 `None`，`flat_logprobs=true` 时首位置为空字典 `{}`——代表无条件概率，绝非概率为 `0`。
+- **首位置 `x₀` 无前序上下文**：普通返回列表首项固定为 `None`，`flat_logprobs=true` 时首位置为空字典 `{}`——表示缺少前序上下文、无可计算条件概率（而非概率为 `0`）。
 - **错位取值与候选数**：`h₀..h₂` 经 `lm_head` 投影后按真实下一枚提示词编号取分（如 `6` 词示意中 `x₁` 为「你」，即便「猫」得分更高仍取「你」的 $p \approx 0.233, \ln p \approx -1.457$）。传 `k > 0` 至多附带 `k + 1` 项候选，传 `0` 仅留实际词评分；末行 `h₃` 照常选出 `y₀`。
 - **开销落在输出头与前缀跳过**：对 `N = 2048` 提示词开启 `prompt_logprobs`（**哪怕传 `0`**），前 `2047` 行也要经过 `lm_head`。若整段一次计算，`[2047, 151936]` 的 FP32 矩阵约 `1.16 GiB`。分块时逐段计算，`in_progress_prompt_logprobs_cpu` 累积所选的编号、分数和排名，通常每行只保留 `k + 1` 项。默认 logprobs 模式做归一化，`*_logits` 模式保留未归一化分数；同时因既有 `KV cache` 不存词表分布，`SamplingParams` 默认自动置 `skip_reading_prefix_cache = True` 跳过读取前缀缓存（仍允许写入新缓存，见 [Prefix Caching](prefix-caching.md#哪些块能被共享)）。
 
@@ -191,7 +191,7 @@ file: prefill-fig-prompt-logprobs
 | 第 1 步 | $\text{应算 } 4 - \text{已算 } 0 = \mathbf{4}$ | $\text{应算 } 4 - \text{已算 } 0 = \mathbf{4}$ | 4 个未算提示词并行进门（Prefill） |
 | 第 2 步 | $\text{应算 } 5 - \text{已算 } 4 = \mathbf{1}$（仅送 `y₀`） | $\text{应算 } (5 + 3) - \text{已算 } 4 = \mathbf{4}$（`y₀` + 3 候选） | 复用前 4 格历史续写或验稿（Decode） |
 
-2. **执行侧状态标签与 ACLGraph 派发**：`vllm-ascend` 在准备输入时按批内请求进度贴 `AscendAttentionState` 执行标签——从零起算贴 `PrefillNoCache`；全批每请求仅 `1` 个位置贴 `DecodeOnly`[^tail-one]（开启 MTP 贴 `SpecDecoding`）；混合批、分块续算或非 MTP 投机验证贴 `ChunkedPrefill`；关闭分块时的前缀命中贴 `PrefillCacheHit`（凡非 `DecodeOnly / SpecDecoding` 均标 `with_prefill = True`）。随后 `CUDAGraphDispatcher.dispatch` 决定能否回放预录制 **ACLGraph**（见[图模式](graph-mode-layer.md)）：在 **`FULL_DECODE_ONLY`** 下，只有全部请求已有历史、在解码上下文并行 `DCP` 或混合模型下已算完完整提示词且长度整齐等于 `uniform_decode_query_len`（`uniform_decode == True`）的批次才有机会回放 `FULL` 整图。常规模型若已有历史，提示末段仅剩一个位置也可能满足条件。包含多位置提示段的混合批通常退回 Eager；在默认 **`FULL_AND_PIECEWISE`** 下，不超过 `max_cudagraph_capture_size` 的短 Prefill 或混合批可命中绕开注意力的 `PIECEWISE` 分段图，超宽批仍走 Eager。
+2. **执行侧状态标签与 ACLGraph 派发**：`vllm-ascend` 在准备输入时按批内请求进度贴 `AscendAttentionState` 执行标签——从零起算贴 `PrefillNoCache`；全批每请求仅 `1` 个位置贴 `DecodeOnly`[^tail-one]（开启 MTP 贴 `SpecDecoding`）；混合批、分块续算或非 MTP 投机验证在 `self.attn_state` 上可贴 `ChunkedPrefill`（但非 MTP 投机验证的 `_build_attn_state` 返回局部状态仍为 `SpecDecoding`，此时 `with_prefill = False`）；关闭分块时的前缀命中贴 `PrefillCacheHit`（凡非 `DecodeOnly / SpecDecoding` 均标 `with_prefill = True`）。随后 `CUDAGraphDispatcher.dispatch` 决定能否回放预录制 **ACLGraph**（见[图模式](graph-mode-layer.md)）：在 **`FULL_DECODE_ONLY`** 下，只有全部请求已有历史、在解码上下文并行 `DCP` 或混合模型下已算完完整提示词且长度整齐等于 `uniform_decode_query_len`（`uniform_decode == True`）的批次才有机会回放 `FULL` 整图（普通非混合模型关闭 DCP 时，已有历史且每条恰好同宽的续算批也可能满足 `uniform_decode`，并非一律退回 Eager，真正不整齐或零历史的新提示词批次才退回 Eager）；在默认 **`FULL_AND_PIECEWISE`** 下，不超过 `max_cudagraph_capture_size` 的短 Prefill 或混合批可命中绕开注意力的 `PIECEWISE` 分段图，超宽批仍走 Eager。
 3. **末行切片与分块中间段丢弃**：普通生成时 `logits_indices = query_start_loc[1:num_reqs+1] - 1` 仅挑每条请求末尾行进 `lm_head`；尚未算完提示词的中间分块由 `discard_requests_mask` 在 `_bookkeeping_sync` 中清空临时采样结果[^rng-rewind]。
 
 [^tail-one]: **末 1 词提示词尾块**：未开 MTP 时，恰剩最后 `1` 个提示词尾块的请求在执行侧也会落入 `DecodeOnly` 单词分支，但请求语义上仍属提示词收尾并产出首词 `y₀`。

@@ -83,7 +83,7 @@ rawSources:
 file: chunked-prefill-specimen-tollbooth
 ```
 
-仍给每步 `8` 个位置预算，这次把并发名额放宽到至少 `3` 个（`max_num_seqs >= 3`）并假设缓存块充足：`A`、`B` 两条请求已在 Decode 阶段，每步各占 `1` 个位置，新到达的 `C` 带来 `14` 个待算提示词位置（`0–13`），它能不能先拿剩下的 `6` 格走一段？
+上图用两条在途解码配一条 `12` 词长提示（`6 + 6` 恰好切两整段）建立时间轴直觉。下面为了同时看清**余数尾段**的收尾规则，把新请求 `C` 的待算提示词增加 `2` 个位置变成 **`14` 词**（`0–13`），预算仍封顶 `8` 格，并发名额放宽到至少 `3` 个（`max_num_seqs >= 3`）并假设缓存块充足，`A`、`B` 两条请求已在 Decode 阶段每步各占 `1` 格：
 
 ```wiki-diagram
 file: chunked-prefill
@@ -105,7 +105,7 @@ $$N_{\text{不切}} = 1 + 1 + 14 = 16\text{ 个位置}, \qquad N_{\text{切开}}
 | **不切（`C` 一步算完）** | `1 + 1 + 14 = 16` 格 | `A、B` 虽只算 `1` 格，也得陪等整步 `16` 格算完才拿到下一词 |
 | **切开（每步封顶 `8` 格）** | `1 + 1 + 6 = 8` 格 | 长提示词摊进 `3` 步，每步最多 `8` 格，`A、B` 照常流式推进 |
 
-分块同时让偏带宽受限的 Decode 步拼入一段提示词，提高权重矩阵复用率（见 [Prefill 与 Decode](prefill.md#为什么把已知的位置合成一步代价在哪)）。但要注意两面边界：① 在昇腾 `FULL_DECODE_ONLY` [ACLGraph](acl-graph.md) 模式下，混入预填充块的步会贴 `ChunkedPrefill` 标签退回 Eager 执行；② **预算封住的是一步算多少个位置，不是一步花多少毫秒**（真实毫秒耗时仍随模型结构、历史长度与通信变化）。
+分块同时让偏带宽受限的 Decode 步拼入一段提示词，提高权重矩阵复用率（见 [Prefill 与 Decode](prefill.md#为什么把已知的位置合成一步代价在哪)）。但要注意两面边界：① 在昇腾 `FULL_DECODE_ONLY` [ACLGraph](acl-graph.md) 模式下，新到零历史提示词或宽度不整齐的混合批会贴 `ChunkedPrefill` 标签退回 Eager 执行（常规非混合模型关闭 DCP 时，已有历史且每条恰好等宽等于 `uniform_decode_query_len` 的续算批仍可能满足 `uniform_decode`；非 MTP 投机验证时 `self.attn_state` 可为 `ChunkedPrefill`，但 `_build_attn_state` 局部状态仍为 `SpecDecoding` 且 `with_prefill=False`）；② **预算封住的是一步算多少个位置，不是一步花多少毫秒**（真实毫秒耗时仍随模型结构、历史长度与通信变化）。
 
 ## 代价在哪：首个 token 更晚，旧历史要再读几遍
 
@@ -134,6 +134,8 @@ $$\Delta n = \min(\text{应算总位置数} - \text{已算位置数},\ \text{剩
 ```python
 scheduled = []  # (req, 步前已算位置, 本步排入位置数)
 for req in running:  # 1. 先续已在 running 里的请求（含未算完的提示词续段）
+    if token_budget <= 0:
+        break
     need = req.num_tokens_with_spec - req.num_computed_tokens
     if 0 < long_prefill_token_threshold < need:
         need = long_prefill_token_threshold
@@ -142,6 +144,8 @@ for req in running:  # 1. 先续已在 running 里的请求（含未算完的提
     scheduled.append((req, req.num_computed_tokens, n))
 
 for req in waiting:  # 2. 再用剩余 token_budget 接纳 waiting 新请求
+    if token_budget <= 0:
+        break
     need = req.num_tokens - req.num_computed_tokens
     if 0 < long_prefill_token_threshold < need:
         need = long_prefill_token_threshold

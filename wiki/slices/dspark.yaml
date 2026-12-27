@@ -39,11 +39,11 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1294-L1318"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/spec_decode/__init__.py#L29-L90"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L58-L95"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/spec_decode/__init__.py#L68-L115"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/spec_decode/lilicorr/speculator.py#L16-L48"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L61-L95"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/spec_decode/lilicorr/speculator.py#L16-L48"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L61-L95"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/__init__.py#L68-L115"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/lilicorr/speculator.py#L16-L48"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L61-L95"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/spec_decode/lilicorr/speculator.py#L16-L48"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/spec_decode/dspark/speculator.py#L61-L95"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

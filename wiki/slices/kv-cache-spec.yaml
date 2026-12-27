@@ -50,12 +50,12 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_kv_cache_utils.py#L106-L155"
   - "vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L172-L255"
   - "vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1157-L1210"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/attn_utils.py#L180-L250"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_mamba_config.py#L90-L150"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/attn_utils.py#L180-L250"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_mamba_config.py#L90-L150"
   - "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L150-L563"
-  - "vllm@c410543d:vllm/v1/core/kv_cache_planning.py#L1157-L1210"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/attn_utils.py#L180-L250"
-  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_mamba_config.py#L90-L150"
+  - "vllm@65ada0c4:vllm/v1/core/kv_cache_planning.py#L1157-L1210"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/attn_utils.py#L180-L250"
+  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_mamba_config.py#L90-L150"
   - "vllm-ascend@d9945916:vllm_ascend/core/kv_cache_compat.py#L72-L96"
 verified:
   - releases/v0.30.0

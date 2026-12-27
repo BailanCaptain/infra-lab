@@ -108,7 +108,7 @@
 
   <rect x="480" y="234" width="160" height="38" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
   <text x="560" y="250" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">收 k 销账 + 排 k+2</text>
-  <text x="560" y="266" text-anchor="middle" font-size="12" fill="#7a3a6a">前缀缓存 = 已算−占位</text>
+  <text x="560" y="266" text-anchor="middle" font-size="12" fill="#7a3a6a">前缀上限 = 已算−占位</text>
 
   <rect x="696" y="234" width="144" height="38" rx="5" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
   <text x="768" y="250" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">收 k+1 销账</text>

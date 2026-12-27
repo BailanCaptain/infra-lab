@@ -110,7 +110,7 @@ $$P_{\text{survive}}(k) = \prod_{j=1}^{k} p_j$$
 | 请求 A | $(0.9,\; 0.8,\; 0.5)$ | $(0.9,\; 0.9 \times 0.8,\; 0.9 \times 0.8 \times 0.5)$ | **$(0.9,\; 0.72,\; 0.36)$** |
 | 请求 B | $(0.6,\; 0.4,\; 0.2)$ | $(0.6,\; 0.6 \times 0.4,\; 0.6 \times 0.4 \times 0.2)$ | **$(0.6,\; 0.24,\; 0.048)$** |
 
-若本轮全批次只给 3 个草稿验证名额，按 $s_{b,i}$ 从高到低取前三名就是 A1（$0.9$）、A2（$0.72$）、B1（$0.6$）——由于累乘概率单调不增，全局择优挑出的名额天然在每条请求内部连成合法的连续前缀，连同 2 个基础位置共送入 5 行。
+若本轮全批次只给 3 个草稿验证名额（说明一般全局总预算择优，对应后文 MRV2 自由总预算 $m = 3$；注意下文 `v0.30.0` MRV1 `DynamicSpecScheduler` 按每请求整数预算 $\text{per\_req} \times B$ 分配，在 $B = 2$ 时总名额恒为偶数），按 $s_{b,i}$ 从高到低取前三名就是 A1（$0.9$）、A2（$0.72$）、B1（$0.6$）——由于累乘概率单调不增，全局择优后按每条请求获选的名额数保留连续前缀，即可连同 2 个基础位置共送入 5 行。
 
 在 `v0.30.0` 昇腾 **MRV1**（Model Runner V1 第一代运行器）的周期预算控制器 `DynamicSpecScheduler` 中，这一机制落为两步闭环：
 
@@ -182,7 +182,7 @@ file: dspark-flow
 
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
-| **混淆指南示例值与源码默认值** | MRV1 `dynamic_spec_config` 源码默认为 `initial_verify_budget_per_req=5`、`budget_update_interval=16`、`budget_threshold=0.3`、`min_verify_tokens=1`（文档中的 `50` / `0.7` 仅为示例） | 未显式传参时按源码默认运行；上线按业务接受率与并发实测调参 |
+| **混淆指南示例值与源码默认值** | MRV1 `dynamic_spec_config` 采用 `{"method": ..., "method_params": {...}}` 结构，`method_params` 源码默认为 `initial_verify_budget_per_req=5`、`budget_update_interval=16`、`budget_threshold=0.3`、`min_verify_tokens=1`（文档中的 `50` / `0.7` 仅为示例） | 未显式传参时按源码默认运行；上线按业务接受率与并发实测调参 |
 | **MRV2 自适应验证触发并行/LoRA 互斥** | `speculative_config.enable_adaptive_verification=true` 要求带置信头 `DSpark` + 全图解码，且互斥 PP、PCP/DCP、LM-head TP、LoRA | 启动直接报错（如 `Adaptive verification is not currently compatible with ...` 或 `lmhead TP does not support ...`）；确认关闭冲突项后再开 |
 | **`v0.30.0` MRV2 下 `DFlash2` 开图模式** | `v0.30.0` MRV2 尚不支持 `DFlash2` 图捕获 | 报错 `dflash2 does not currently support graph mode; please enable enforce_eager.`；为草稿加 `"enforce_eager": true` 或升级至 `v0.34.0+` |
 | **在 `MTP` 上配置 `draft_window_size`** | `v0.30.0` MRV1 仅对 `eagle3 / dflash / dspark` 生效，MTP 复用主干层强制忽略 | 启动打印警告并忽略配置；不要依赖该参数压缩 MTP 访存 |
@@ -192,11 +192,11 @@ file: dspark-flow
 
 ### 怎么开与关键入口
 
-草稿方法通过 `speculative_config.method="dflash"`（自动按权重识别 `DFlash` / `DFlash2`）或 `"dspark"` 指定，解析时自动置 `parallel_drafting=True`，另提供 `dspark_draft_topk` 与 `enable_confidence_head`[C9]；`v0.30.0` MRV1 周期预算配置位于 `additional_config.dynamic_spec_config`[C10]，MRV2 自适应验证入口为 `speculative_config.enable_adaptive_verification=true`，按批大小分段选 $K$ 与草稿滑窗示例见昇腾官方文档[S16]。
+草稿方法通过 `speculative_config.method="dflash"`（自动按权重识别 `DFlash` / `DFlash2`）或 `"dspark"` 指定，解析时自动置 `parallel_drafting=True`，另提供 `dspark_draft_topk` 与 `enable_confidence_head`[C9]；`v0.30.0` MRV1 周期预算配置位于 `additional_config.dynamic_spec_config`（由 `method` 与 `method_params` 两级键构成）[C10]，MRV2 自适应验证入口为 `speculative_config.enable_adaptive_verification=true`，按批大小分段选 $K$ 与草稿滑窗示例见昇腾官方文档[S16]。
 
 ### 源码位置
 
 - **论文与 DeepInfer 参考对照**：块扩散草稿、马尔可夫修正与置信调度原理见原论文[S1][S2]；DeepInfer 参考实现中的 `DFlash` 草稿、`MTPVarlen::schedule` 与 TileLang 累乘排序核见参考源码[S3][S4]。
 - **上游 `DFlash` / `DSpark` 与自适应验证**：上游 `qwen3_dflash.py` 与 `qwen3_dspark.py` 实现块非因果草稿、`DSparkMarkovHead` 与 `ConfidenceHead`[C6][C7]；MRV2 `AdaptiveVerificationManager` 吞吐目标最大化位于 `adaptive_verification.py`[C8]。
-- **昇腾 `v0.30.0` 双轨实现**：MRV1 草稿分派与 `DynamicSpecScheduler` 周期预算截断见 `spec_decode/__init__.py` 与 `spec_decode/utils.py`[C11][C12]；`DFlash2` 选点与 MRV2 `AscendDSparkSpeculator` 分别见 `qwen3_dflash2.py` 与 `worker/v2/spec_decode/dspark/speculator.py`[C14][C15]。
+- **昇腾 `v0.30.0` 双轨实现**：MRV1 草稿分派与 `DynamicSpecScheduler` 周期预算截断见 `spec_decode/__init__.py` 与 `spec_decode/utils.py`[C11][C12]；`DFlash2` 选点与 MRV2 `AscendDSparkSpeculator` 分别见 `qwen3_dflash2.py` 与 `worker/v2/spec_decode/dspark/speculator.py`[C15][C14]。
 - **数值推导与待核边界**：本页词分、条件接受概率与 `10 ms / 20 ms` 耗时属教学假设[A]；`422 / 243.4 token/s` 与 `11.54 ms` 盈亏平衡线由目标公式严格推出[D]；不同模型与昇腾卡型下的置信头校准度及实际线上吞吐提升仍须真机同负载实测[I]。

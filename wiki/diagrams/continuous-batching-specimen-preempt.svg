@@ -42,7 +42,7 @@
   <rect x="158" y="242" width="70" height="28" rx="5" fill="#fae1d8" stroke="#b54237" stroke-width="1.4"/>
   <text x="193" y="261" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">队尾 C</text>
   <text x="26" y="294" font-size="13.5" font-weight="700" fill="#b54237">空闲块 = 0（分配返回 None）</text>
-  <text x="26" y="314" font-size="13.5" fill="#66716d">不让位就会全部卡死在半途</text>
+  <text x="26" y="314" font-size="13.5" fill="#66716d">B 跨块借不到新块，无法推进</text>
 
   <line x1="242" y1="263" x2="288" y2="263" stroke="#b54237" stroke-width="1.8" marker-end="url(#bp-red)"/>
   <text x="265" y="252" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#b54237">pop()</text>

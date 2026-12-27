@@ -161,7 +161,7 @@ file: prefix-caching
 file: prefix-caching-fig-hash-hybrid
 ```
 
-上图把决定命中的两条主线画在一起：上半区展示链式块指纹如何把「前块哈希 + 本块 token + 额外身份键」串成链，交给共享池做引用计数（`touch`）与倒序淘汰；下半区以一条 `2,000` token 输入走过三类缓存组为例，演示混合模型如何在「各缓存组只能缩短候选命中长度」的规则下从 `2,000 → 1,920 → 1,280` 收敛到共同恢复边界（详解见[混合注意力模型的多缓存组边界](#混合注意力模型的多缓存组边界)）。
+上图把决定命中的两条主线画在一起：上半区展示链式块指纹如何把「前块哈希 + 本块 token + 额外身份键」串成链，交给共享池做引用计数（`touch`）与倒序淘汰；下半区以一条 `2,000` token 输入走过可缓存组为例，演示混合模型如何在「各可缓存组只能缩短候选命中长度」的规则下从 `2,000 → 1,920 → 1,280` 收敛到共同恢复边界（不可缓存的私有尾状态组已被过滤，不参与协商投票；详解见[混合注意力模型的多缓存组边界](#混合注意力模型的多缓存组边界)）。
 
 - **链式块指纹（`block hash`）识别的是累计前缀。** 每一块的指纹都把「前一块指纹、当前块 token 序列、额外输入身份键」一起哈希（首块前驱为固定空哈希 `NONE_HASH`）。前文哪怕改了一个词，后续所有块的指纹都会连带断裂（哈希存在理论碰撞可能，并非数学恒等证明）。标准整块路径只登记写满的物理块，不足一整块的尾部默认不参与复用；部分尾块登记的跨版本条件见[缓存块分配](vllm-kv-block-allocation.md#版本差异)。
 - **指纹认的是完整输入身份，不只是纯文本。** 在同一模型实例内，额外身份键按域注入：请求级隔离盐值 `cache_salt` 只注入首块 `B0`（随后沿链传递到整条前缀），[LoRA](lora.md)（低秩微调适配器）标识每一块均注入，多模态媒体指纹与直接输入的词嵌入（`prompt_embeds`）按与当前块重叠的 token 跨度注入。相同文字配不同图片、不同 LoRA 或不同 `cache_salt` 不会串用状态；反之，当文本前缀改动导致语言层 APC 失配时，单张媒体自身的视觉特征仍由视觉编码缓存 [`EncoderCacheManager`](multimodal-encoder-cache.md#encodercachemanager-如何独立于文本-prefix-caching-复用特征) 按独立媒体指纹复用，不必重跑视觉编码器（**ViT**，Vision Transformer）。跨实例共享还须满足 [KV Pool](kv-pool.md) 等外部缓存层的兼容条件。
@@ -217,11 +217,11 @@ file: prefix-caching-fig-hash-hybrid
 - **线性注意力 / 状态空间组（Mamba / KDA，门控核增量线性注意力）**：不存逐位置 K/V，只在块边界留下递推状态档。默认 `mamba_cache_mode="align"` 仅在调度步终点恰好落在块边界时留档（且强依赖开启分块预填充），旧状态档归还池子留作可淘汰缓存；恢复时只要目标位置恰好有档即可，前面跳过的位置用占位块（`null_block`）填充。
 - **昇腾平台混合校验与不可缓存组过滤**：启动期，昇腾 `platform.py` 的 `update_block_size_for_backend` 在混合模型开启 KV 传输且走 `align` 模式时，即便手动关闭了本地前缀缓存，也会强制校验 `mamba_block_size` 为 `block_size` 整数倍；`patch_mamba_config.py` 对接 `AscendStoreConnector` 外部池时自动把 `mamba_cache_mode` 切到 `align`（纯 PD 分离不强切），并令 `mamba_block_size` 对齐 `block_size`。部分混合模型还含私有临时尾状态组（如 `indexer` 滑窗尾状态，不满足 `is_prefix_cacheable`），昇腾在解析哈希粒度前先过滤不可缓存组，再对剩余可缓存组求最大公约数，避免私有小块把哈希粒度拉碎。此外，昇腾 DSA 稀疏注意力层在底层回退到 `TRITON_MLA` 或 `FLASHINFER` 后端时会主动关闭前缀缓存。
 
-对照前图下半区的三组对齐尺（示意：Full 组与 KDA 组逻辑块长为 `640` token，输入长 `2,000` token）：先由 Full 组按 `640` 整块向下砍到 `1,920`（$3 \times 640$）；接着 KDA 组检查发现此前只在 `1,280`（$2 \times 640$）留下 `align` 状态档、`1,920` 无档，于是把候选再砍回 `1,280` 并触发全组重核；最后尾状态滑窗组确认 `1,280` 覆盖近期窗口放行，三组最终共同收敛在 **`1,280`**——这就是「输入哈希粒度再细，公共恢复边界仍受最严苛缓存组卡死」的直观写照。如需核对异构 5 缓存组（`12` 层稀疏 MLA + `34` 层 KDA + 尾状态、`align` 模式下 `640` token 公共恢复边界）的历史双机完整推演明细，请直接阅读独立案例分册：[GLM-5.3-Flash 五组规格与前缀复用边界](glm-5-3-flash-kv-and-mtp.md#5-缓存组规格协商块表写入与前缀复用边界)。
+对照前图下半区的多组对齐尺（示意：Full 组与 KDA 组逻辑块长为 `640` token，输入长 `2,000` token）：先由 Full 组按 `640` 整块向下砍到 `1,920`（$3 \times 640$）；接着 KDA 组检查发现此前只在 `1,280`（$2 \times 640$）留下 `align` 状态档、`1,920` 无档，于是把候选再砍回 `1,280` 并触发可缓存组重核；至于不满足 `is_prefix_cacheable` 的私有 KPool 尾状态组，调度器在 `find_longest_cache_hit` 协商中会直接跳过它（不投第三票），仅由 Full 组与 KDA 组共同收敛于 **`1,280`**——这就是「各可缓存组求交集、公共恢复边界受最严苛可缓存组卡死」的直观写照。如需核对异构 5 缓存组（`12` 层稀疏 MLA + `34` 层 KDA + 尾状态、`align` 模式下 `640` token 公共恢复边界）的历史双机完整推演明细，请直接阅读独立案例分册：[GLM-5.3-Flash 五组规格与前缀复用边界](glm-5-3-flash-kv-and-mtp.md#5-缓存组规格协商块表写入与前缀复用边界)。
 
 ## 昇腾上线配置、关闭与命中率观测
 
-生成式单组与混合模型在 `v0.30.0` 下默认已开启前缀缓存；非生成式模型（如双向注意力 Embedding、以及采用 `MEAN`/`CLS`/`STEP` 池化的解码器模型）与 `attention_free`/`encoder_decoder` 模型则默认关闭。下面给出三段可直接复制运行的昇腾配置与观测命令（无行尾干扰注释）：
+生成式单组与混合模型在 `v0.30.0` 下默认已开启前缀缓存；非生成式模型中，双向注意力 Embedding、采用 `MEAN`/`CLS`/`STEP` 池化的解码器模型以及 `attention_free`/`encoder_decoder` 模型默认关闭（采用因果注意力配 `LAST` 池化的模型仍支持 APC）。下面给出三段可直接复制运行的昇腾配置与观测命令（无行尾干扰注释）：
 
 **配方 A：标准长前缀 / 多轮对话上线（显式开启 APC，可选更快的 `xxhash` 降低 Host CPU 哈希开销）**
 
@@ -279,7 +279,7 @@ curl -s http://127.0.0.1:8000/metrics | grep -E "vllm:(external_)?prefix_cache_(
 | **运行期稀释：扩多 DP / 多副本后命中率明显下滑** | 各 DP 引擎维护独立 `BlockPool`，随机或轮询路由会把同前缀流量打散（`910B3` `30B-A3B` 实测单引擎 `25.5%` → 双 DP `16.3%/17.8%`） | 接入前缀感知路由（[DP 请求路由](dp-request-routing.md)）或外挂 [KV Pool](kv-pool.md) / [LMCache](lmcache.md) / [UCM](ucm.md) |
 | **运行期纯亏：短前缀或全唯一流量硬开 APC** | 业务共享开头普遍不足 `128` token 或每条开头均不相同 | 命中率为 `0%` 却持续付出 Host CPU 哈希与查表开销；显式传 `--no-enable-prefix-caching` 关闭 |
 | **启动硬拦截：混合模型开 APC 却关分块预填充** | 含线性注意力层的混合模型走 `mamba_cache_mode="align"` 时，强依赖分块预填充做步终点对齐 | 启动直接触发断言 `Chunked prefill is required for mamba cache mode 'align'.`；保持默认开启分块预填充 |
-| **启动硬拦截：手动指定 `--prefix-match-unit` 无法整除** | 显式设置细粒度匹配单元但除不尽任一可缓存组块长或状态压缩步长 | 启动期抛 `ValueError` 拒绝启动；按所有可缓存组块长的公约数配置或留空使用默认 |
+| **启动硬拦截：手动指定 `--prefix-match-unit` 无法整除** | 在 `DCP = 1` 的上游块长解析路径中，允许显式设置 `prefix_match_unit` 覆盖默认 GCD，但若除不尽任一可缓存组块长或状态压缩步长会启动报错（注意昇腾多组 `DCP > 1` 补丁分支直接按各组块长取 GCD，不走同一套显式覆盖校验） | `DCP = 1` 下除不尽直接抛 `ValueError` 拒绝启动；按各可缓存组块长的公约数配置或留空使用默认 |
 | **启动硬拦截：切换 `xxhash` 缺依赖或误判 CBOR 互通** | `--prefix-caching-hash-algo` 默认 `sha256`；选 `xxhash` / `xxhash_cbor` 需安装 `xxhash` 包 | 缺包启动报错；`cbor`（CBOR，简明二进制对象序列化格式）仅提供跨语言规范序列化，不能让不同模型或不同量化配置的缓存块互通 |
 
 ## 对照源码
@@ -288,7 +288,7 @@ curl -s http://127.0.0.1:8000/metrics | grep -E "vllm:(external_)?prefix_cache_(
 
 本页以 `v0.30.0`（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）为默认主基线，跨 `v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本演进矩阵与升级关注点见上方版本切片：
 
-- **默认开关、哈希算法与指标定义**：`CacheConfig` 定义 GPU 默认 `DEFAULT_BLOCK_SIZE = 16`、`prefix_match_unit`、`enable_prefix_caching = True`、`prefix_caching_hash_algo`（默认 `sha256`，可选 `sha256_cbor`、`xxhash`、`xxhash_cbor`）与 `prefix_cache_retention_interval`[C4]；`ModelConfig.is_prefix_caching_supported` 决定各模型类型默认开关（生成式单组与混合模型默认开启，双向/`MEAN`/`CLS`/`STEP` 池化及 `attention_free`/`encoder_decoder` 默认关闭），经 `EngineArgs._set_default_chunked_prefill_and_prefix_caching_args` 落地[C5]；`prompt_logprobs` 自动置位 `skip_reading_prefix_cache` 见 `sampling_params.py`，Prometheus 指标 `vllm:prefix_cache_hits/queries` 与 `vllm:external_prefix_cache_*` 见 `loggers.py`[C16]；官方设计与使用说明见上游文档[S2][S3]。
+- **默认开关、哈希算法与指标定义**：`CacheConfig` 定义 GPU 默认 `DEFAULT_BLOCK_SIZE = 16`、`prefix_match_unit`、`enable_prefix_caching = True`、`prefix_caching_hash_algo`（默认 `sha256`，可选 `sha256_cbor`、`xxhash`、`xxhash_cbor`）与 `prefix_cache_retention_interval`[C4]；`ModelConfig.is_prefix_caching_supported` 决定各模型类型默认开关（生成式单组、混合模型及因果注意力配 `LAST` 池化模型支持开启，双向/`MEAN`/`CLS`/`STEP` 池化及 `attention_free`/`encoder_decoder` 默认关闭），经 `EngineArgs._set_default_chunked_prefill_and_prefix_caching_args` 落地[C5]；`prompt_logprobs` 自动置位 `skip_reading_prefix_cache` 见 `sampling_params.py`，Prometheus 指标 `vllm:prefix_cache_hits/queries` 与 `vllm:external_prefix_cache_*` 见 `loggers.py`[C16]；官方设计与使用说明见上游文档[S2][S3]。
 - **昇腾 `128` 块长重置与平台兼容校验**：`NPUPlatform.check_and_update_config` 调用 `refresh_block_size` 将默认块长设为 `128`，并在标准非混合模型开启 APC 或分块预填充时把非 `128` 块长静默重置为 `128`[C17]；`NPUPlatform.update_block_size_for_backend` 校验混合模型在 KV 传输 + `align` 下的 `mamba_block_size % block_size == 0`[C18]；昇腾 DSA 稀疏层对 `TRITON_MLA`/`FLASHINFER` 后端关闭 APC 见 `models/layer/attention/layer.py`。
 - **命中查表、末词上限、引用计数与倒序淘汰**：`KVCacheManager.get_computed_blocks` 执行查表并将全命中上限锁在 `request.num_tokens - 1`[C7]，`allocate_slots` 按已确定非投机位置预先登记块号；`BlockPool` 的 `touch`、`free_blocks`（带哈希满块尾插 FIFO 做 LRU，无哈希块头插 LIFO 优先复用）与 `get_new_blocks` 懒驱逐 `_maybe_evict_cached_block` 见 `block_pool.py`[C11]，逻辑块倒序归还调用见 `single_type_kv_cache_manager.py`。
 - **链式块指纹、多缓存组协商与昇腾补丁**：`generate_block_hash_extra_keys` 按域注入 LoRA、多模态、`cache_salt`（仅 `start_token_idx == 0`）与 `prompt_embeds`，`hash_block_tokens` 串联前块哈希生成链式指纹[C9]；`resolve_kv_cache_block_sizes` 解析调度与哈希粒度并校验 `--prefix-match-unit` 整除[C10]；`HybridKVCacheCoordinator.find_longest_cache_hit` 执行「各组只砍不涨」不动点协商[C14]；昇腾 `patch_kv_cache_utils.py` 按 `is_prefix_cacheable` 过滤不可缓存组[C19]，`patch_mamba_config.py` 对齐 `align` 块长并区分纯 PD 与 `AscendStoreConnector`[C20]。

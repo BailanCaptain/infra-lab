@@ -67,7 +67,7 @@ rawSources:
 
 ## 为什么每个已算位置都要在每层留下一行 K 和 V？
 
-在[穿过模型全景](request-overview.md)的两轮账本里，「我喜欢 → 猫。」生成了 4 个位置的完整文本，写进缓存的却只有位置 `0、1、2` 共 3 个位置。大模型生成文本是一次一个 [token](token.md) 往后接的：请求先在 [Prefill](prefill.md)（预填充）阶段读完提示词并选出第 1 个输出 token，再转入 Decode（解码）阶段逐词续写（服务侧流程与首响指标见下一站[敲下回车之后](request-journey.md)）。
+在[穿过模型全景](request-overview.md)的两轮账本里，「我喜欢 → 猫。」生成了 4 个位置的完整文本，写进缓存的却只有位置 `0、1、2` 共 3 个位置。大模型生成文本是一次一个 [token](token.md) 往后接的：请求先在 [Prefill](prefill.md)（预填充）阶段读完提示词并选出第 1 个输出 token，再转入 Decode（解码）阶段逐词续写（服务侧五站流程与首响指标见[敲下回车之后](request-journey.md)）。
 
 每往下写一个词，最新位置都要在每一层做一次 [Attention](attention-qkv.md)（注意力）：先算出查询 `q`、键 `k` 和值 `v`，再用自己的 `q` 与前面所有位置的 `k` 打分，按权重把各位置的 `v` 汇合起来。这带来一个贯穿整段生成的硬需求：**新位置每一步都要读取前面所有位置的 `k` 和 `v`，而那些旧位置的 `k`、`v` 自从第一次算出来之后就再也不会改变。**
 
@@ -180,9 +180,9 @@ KV cache 本质上是**拿显存空间与访存带宽换计算**——这也是�
 
 ### 物理张量排布与块长利用率边界
 
-例如块长为 `4`、块表为 `[7, 2, 9]`，从零数的 `p=6` 在第 `6 // 4 = 1` 列，块内偏移 `6 % 4 = 2`，写入槽号 `2 × 4 + 2 = 10`。池中 `0` 号块保留作占位。
+为了在不连续的物理块里定位第 `p` 个逻辑位置，引擎为每条请求维护一张记录逻辑块对应物理块号的**块表**，再用“物理块号 × 块长 + 块内偏移”换算成一维物理**槽号**。例如块长为 `4`、块表为 `[7, 2, 9]`，从零数的 `p=6` 在第 `6 // 4 = 1` 列，块内偏移 `6 % 4 = 2`，写入槽号 `2 × 4 + 2 = 10`。池中 `0` 号块保留作占位。
 
-至于物理池为什么要切成定长块，以及逻辑位置 $p$ 如何经整除取余和查表换算成物理槽位 `slot`，将在后续 [PagedAttention](paged-attention.md) 与 [Block Table](block-table.md) 逐格推演（也可直接播放交互场景[块表中的缓存生命周期](block-table.md#scene-inference-mechanism-1)）。回到缓存张量本身，标准注意力每层在启动时一次性建好五维物理块池：默认形状为 `(2, num_blocks, block_size, num_kv_heads, head_size)`[^layout-env]。每步前向算完本层投影后，昇腾后端在 `reshape_and_cache` 内按 `slot_mapping` 调用 `npu_scatter_pa_kv_cache`（310P 路径调 `_npu_reshape_and_cache`）把新 `k`、`v` 散射落槽，随即跨块读历史算注意力。
+至于物理池为什么要切成定长块，以及逻辑位置 $p$ 如何经整除取余和查表换算成物理槽位 `slot`，将在后续 [PagedAttention](paged-attention.md) 与 [Block Table](block-table.md) 逐格推演（也可直接播放交互场景[块表中的缓存生命周期](block-table.md#scene-inference-mechanism-1)）。回到缓存张量本身，标准注意力每层在启动时一次性建好五维物理块池：默认形状为 `(2, num_blocks, block_size, num_kv_heads, head_size)`[^layout-env]。每步前向算完本层投影后，昇腾后端在 `reshape_and_cache` 内按 `slot_mapping` 调用 `npu_scatter_pa_kv_cache`（310P 路径调 `_npu_reshape_and_cache`）把新 `k`、`v` 散射落槽；随后的注意力读取分两路——有历史缓存的 Decode、前缀命中或分块续算路径把 `block_table` 传给算子原地跨块读取，而无历史的首次 `PrefillNoCache` 直接读取本步连续 `k`、`v`（`block_table=None`，同时仍由 `reshape_and_cache` 写入缓存供后续复用）。
 
 [^layout-env]: **轴序环境变量 `VLLM_KV_CACHE_LAYOUT`**：设为 `LBHNC` 或 `HND` 时，物理缓存张量的头轴与块内位置轴对调为 `(2, num_blocks, num_kv_heads, block_size, head_size)`；总字节数不变，但内存排布与默认互不兼容，切换前须确认目标注意力算子路径支持该轴序。
 
@@ -225,11 +225,11 @@ file: kv-cache-specimen-layout
 | --- | --- | --- | --- | --- |
 | **标准 [GQA](gqa.md)**（`FullAttentionSpec`） | 每组共享 KV 头的完整 `k`、`v` | $O(t)$ 线性增长 | 通读全部 $t$ 个位置 | 结构通用，长序列受限于容量与读取带宽 |
 | **压缩 [MLA](mla.md)**（`MLAAttentionSpec`） | `k`、`v` 联合压缩的短潜向量加可选 RoPE 段 | $O(t)$，单位置显著变窄 | 通读压缩潜向量 | 解压矩阵吸收进查询与输出投影，免展开完整多头 K/V |
-| **[稀疏注意力](sparse-attention.md) / SWA** | 稀疏 MLA 存全量潜向量与压缩索引 K；滑窗 SWA 可只留近期窗口 | 稀疏 MLA 为 $O(t)$；纯 SWA 有界 | 仅读 `top-k` 挑中位置或窗口内位置 | 稀疏 MLA 省读取不省主存；滑窗淘汰后走 [SWA 有界回放](swa-bounded-replay.md) |
+| **[稀疏注意力](sparse-attention.md) / SWA** | 稀疏 MLA 存全量潜向量与压缩索引 K；滑窗 SWA 可只留近期窗口 | 稀疏 MLA 为 $O(t)$；纯 SWA 有界 | 仅读 `top-k` 挑中位置或窗口内位置 | 稀疏 MLA 省主注意力读取不省主存，且每步仍须经索引器扫描全量历史索引 K 筛出 `top-k`；滑窗淘汰后走 [SWA 有界回放](swa-bounded-replay.md) |
 | **[线性注意力](linear-attention.md)**（KDA / GDN，`MambaSpec`） | 固定形状递推矩阵状态加短卷积状态 | **$O(1)$ 恒定大小** | **$O(1)$ 原地读写** | 长文本与长度无关，但回退与任意切点复用受状态快照限制 |
 | **跨层共享**（`kv_sharing_target_layer_name`） | 消费层**不建缓存**，直接共指前序目标层的 `K`、`V` | 共享层增量为 `0` | 读目标层同一份缓存 | 缓存管理器跳过消费层规格，写入入口拦截防误覆写 |
 
-至于同时混有 `34` 层 KDA 线性状态、`12` 层稀疏 MLA 潜向量与 MTP 草稿层的异构模型如何分组借块及验稿回退，详见独立全案分册：[GLM-5.3-Flash 双池状态与 MTP 验稿回退](glm-5-3-flash-kv-and-mtp.md)。
+至于同时混有 `34` 层 KDA 线性状态、`12` 层稀疏 MLA 潜向量（`11` 层主干 + `1` 层 MTP）与 MTP 草稿层的异构模型如何分组借块及验稿回退，详见独立全案分册：[GLM-5.3-Flash 双池状态与 MTP 验稿回退](glm-5-3-flash-kv-and-mtp.md)。
 
 ## 启动配置与量化门槛核对
 

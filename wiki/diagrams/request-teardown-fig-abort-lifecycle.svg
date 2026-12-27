@@ -85,7 +85,7 @@
   <text x="40" y="598" font-size="12.5" font-weight="700" fill="#8f3229">安全底线：防漏、防重与延迟回收</text>
   <text x="40" y="619" font-size="12" fill="#17211f">• 双队列防漏防重，晚到或重复 ID 跳过</text>
   <text x="40" y="639" font-size="12" fill="#17211f">• 块归零不擦 HBM，留指纹供前缀捡回</text>
-  <text x="40" y="659" font-size="12" fill="#8f3229">• PD 传 KV / 在途写经 deferred_frees 护块</text>
+  <text x="40" y="659" font-size="12" fill="#8f3229">• PD 延迟释块留表项；deferred_frees 删表项护块</text>
 
   <!-- ==================== RIGHT PANEL: (b) 4-ACTOR SEQUENCE DIAGRAM (x=366..1144) ==================== -->
   <rect x="366" y="14" width="778" height="672" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
@@ -180,9 +180,9 @@
   <rect x="680" y="464" width="12" height="26" rx="3" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
 
   <rect x="492" y="374" width="356" height="78" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <text x="504" y="394" font-size="12.5" font-weight="700" fill="#065f56">① 移出队列 → 记 finished_req_ids</text>
-  <text x="504" y="416" font-size="12" fill="#17211f">② 倒序还块 ref_cnt−1（已哈希队尾；无哈希队头）→ 删表项</text>
-  <text x="504" y="438" font-size="12" fill="#8f3229">③ PD 传 KV / 在途写保护经 deferred_frees 延后还块与删表项</text>
+  <text x="504" y="394" font-size="12.5" font-weight="700" fill="#065f56">① 移出队列 → 记 finished_req_ids，再按条件分流：</text>
+  <text x="504" y="416" font-size="12" fill="#17211f">• 常规：倒序还块 ref_cnt−1（哈希尾/无哈希头）→ 删表</text>
+  <text x="504" y="438" font-size="12" fill="#8f3229">• 延迟：PD 传 KV 留表延释 / 并发写删表入 deferred_frees</text>
 
   <line x1="857" y1="472" x2="694" y2="472" stroke="#087f73" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#tx-arr-teal)"/>
   <text x="775" y="464" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">末果 + finished_req_ids</text>

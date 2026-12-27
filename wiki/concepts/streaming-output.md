@@ -61,7 +61,7 @@ order: 70
 sources:
   - 'https://github.com/deepseek-ai/deepseek-recipe/blob/935817c66f5d6e64838f419692545f06787e485f/docs/tokenizer.md'
   - 'https://github.com/deepseek-ai/deepseek-recipe/blob/935817c66f5d6e64838f419692545f06787e485f/docs/streaming.md'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1874-L1940'
+  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L2107-L2364'
   - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L638-L805'
   - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L51-L102'
   - 'vllm@ced6857a:vllm/v1/engine/output_processor.py#L231-L324'
@@ -127,13 +127,13 @@ file: streaming-output-intuition
 - **第 3 步**：新字节 `87` 与暂存的 `E7 8A` 拼齐，推出「犇」。
 - **第 4 步**：抽到结束 token（控制用特殊编号，默认不还原成文字）；判停成立，末片段仅写结束原因，随后发 `data: [DONE]`。
 
-因此「一步」「一个 token」「一个字」「一个片段」之间没有固定的一一对应。上例生成 3 个普通 token 加 1 个结束 token，屏幕文字只更新 2 次，客户端收到 4 个数据片段（另含开头的角色声明片段）和 1 行 `data: [DONE]`。三者对应关系如下：
+因此「一步」「一个 token」「一个字」「一个片段」之间没有固定的一一对应。上例生成 3 个普通 token 加 1 个结束 token，屏幕文字只更新 2 次，客户端收到 5 个 JSON 数据片段（开头 1 个角色声明帧 + 4 个步进帧）和 1 行 `data: [DONE]`。三者对应关系如下：
 
 | 概念 | 产生位置 | 图例中的对应内容 |
 | --- | --- | --- |
 | token 编号 | 引擎每步交回（标准单流每步 1 枚，投机解码可多枚） | `9123`、`a`、`b`、结束 token |
 | 文本增量 | 前端增量反分词后比上步多出的文字（可为空） | 「推理」、空、「犇」 |
-| SSE 片段 | HTTP 长连接上的一行 `data:` JSON | 4 个片段 + `[DONE]` |
+| SSE 片段 | HTTP 长连接上的一行 `data:` JSON | 5 个 JSON 帧（角色帧 + 4 步）+ `[DONE]` |
 
 ## 为什么要流式：先看到第一段，以及 TTFB / TTFT / TTFC / ITL 各自量什么
 
@@ -149,9 +149,9 @@ file: streaming-output-intuition
 | 指标口径 | 停表落点与在流式链路中的真实边界 |
 | --- | --- |
 | **`TTFB`**（首字节时延） | 客户端收到 `200 text/event-stream` 响应头或首个 `: keep-alive` 注释保活帧即停表——此时 Prefill 往往尚未算完，**绝不能拿 `TTFB` 或保活注释当首词产出** |
-| **推理服务端 `TTFT`**（`vllm:time_to_first_token_seconds`） | 前端 `OutputProcessor.process_outputs` 在调用 `_update_stats_from_output` 时停表——**严格早于 `detokenizer.update`、停止串扣字、解析器缓冲与 SSE 序列化** |
-| **压测客户端 `TTFT`** | 压测工具收到首个有效 token SSE 片段时停表，叠加上了增量反分词、SSE 打包与内网传输 |
-| **`TTFC` / `TTFVT`**（首可见字符） | 屏幕真正渲染出第 1 个非空可见字符：跳过仅声明 `role` 的空首帧、等齐 UTF-8 多字节、越过停止串扣字并叠加公网 **RTT**（网络往返时延）与前端渲染 |
+| **推理服务端 `TTFT`**（`vllm:time_to_first_token_seconds`） | 起表在 `API Server` 收到请求（晚于客户端 `TTFB` 起表），停表取整批引擎输出抵达前端时打下的 `iteration_timestamp`（随后传入 `_update_stats_from_output` 记账）——因此同批前面请求的反分词耗时不计入后面请求，且**严格早于 `detokenizer.update`、停止串扣字、解析器缓冲与 SSE 序列化** |
+| **压测客户端 `TTFT`** | 客户端发出请求后收到首个带非空 `choices` 的 SSE `data:` 片段即停表（如 `vllm bench serve` 对 `/v1/chat/completions` 跳过 `:` 保活注释后，即便首帧仅声明 `role`、正文为空也会触发停表），在服务端 `TTFT` 之外已包含请求上行、响应下行、增量反分词与 SSE 打包耗时 |
+| **`TTFC` / `TTFVT`**（首可见字符） | 客户端发出请求至屏幕真正渲染出第 1 个非空可见字符：与客户端 `TTFT` 共享客户端起表与收发网络链路（不重复加 RTT），额外耗时落在跳过仅声明 `role` 的空首帧、等齐 UTF-8 多字节、越过停止串扣字、等待后续非空帧下行与前端渲染（客户端同一起表时钟下严格满足 `TTFB ≤ 客户端 TTFT ≤ TTFC/TTFVT ≤ TTFA`） |
 | **`TTFA`**（首答案时延） | 面向 `Qwen3` 等思考模型：跳过 `<think>...</think>` 思考过程，屏幕出现第 1 个正式回答可见字 |
 | **`ITL` 与 `TPOT`** | **`ITL`**（词间间隔）量相邻两次输出事件的时间差；**`TPOT`**（单输出词平均耗时）量首词到末词均摊到每个后续输出词的耗时（前端积压并帧或投机多词交付时，SSE 片段间隔不等于单 token 步时） |
 
@@ -194,7 +194,7 @@ file: streaming-output-flow
 
 | 步次（停止串 `###`，扣留 $3 - 1 = 2$ 字） | 当前累计文本 | 可推字数算式 | 本步推出增量 |
 | --- | --- | --- | --- |
-| 第 1 步 | 「答案」 | $2 - 2 = 0$ | 空（不推） |
+| 第 1 步 | 「答案」 | $2 - 2 = 0$ | `""`（空增量帧，全扣留） |
 | 第 2 步 | 「答案是42」 | $5 - 2 = 3$ | 「答案是」 |
 | 第 3 步 | 「答案是42#」 | $6 - 2 = 4$ | 「4」 |
 | 第 4 步（命中 `###` 并截掉，已结束） | 截后剩「答案是42」 | $5 - 0 = 5$ | 「2」 |
@@ -294,6 +294,6 @@ HTTP `/v1/chat/completions` 与 `/v1/completions` 通过顶层 `stream` 切换 S
 
 ### 源码位置
 
-- **引擎判停打包与前端输出总链路（`v0.30.0`）**：`Scheduler.update_from_output` 逐枚追加判停并仅在有新 token 或结束时打包结果[C3]；`AsyncLLM._run_output_handler` 与 `generate` 驱动分片让出（默认 `128`）与断连中止[C4]；`OutputProcessor.process_outputs` 先调 `_update_stats_from_output` 停表服务端 `TTFT`、再调 `detokenizer.update` 并入 `RequestOutputCollector` 单槽收集器[C7]。
+- **引擎判停打包与前端输出总链路（`v0.30.0`）**：`Scheduler.update_from_output` 逐枚追加判停并仅在有新 token 或结束时打包结果[C3]；`AsyncLLM._run_output_handler` 与 `generate` 驱动分片让出（默认 `128`）与断连中止[C4]；整批输出抵达时记录 `iteration_timestamp`，`OutputProcessor.process_outputs` 先将该时间戳传入 `_update_stats_from_output` 结算服务端 `TTFT`、再调 `detokenizer.update` 并入 `RequestOutputCollector` 单槽收集器[C7]。
 - **增量反分词、SSE 拼帧与思考/工具解析**：`IncrementalDetokenizer` / `FastIncrementalDetokenizer` 与 `check_stop_strings` 实现 UTF-8 缓冲、扣字与最先完成停止串选取[C9]；`chat_completion_stream_generator`、`with_sse_keep_alive` 与 `abstract_parser` 负责角色首帧、用量帧、`[DONE]` 及 `include_reasoning` 过滤与 `reasoning_ended` 传递[C21][C29]；DeepSeek Recipe 编号/文本流边界见官方文档[S1][S2]。
 - **算例口径与待核项**：`200 ms + 199 × 30 ms` 与 `stop = ["###"]` 四步扣字表为教学推演[A][D]；高并发单前端反分词与不同 `--stream-interval` 下的端到端 CPU/TTFT 实测曲线仍待真机采集[I]。
