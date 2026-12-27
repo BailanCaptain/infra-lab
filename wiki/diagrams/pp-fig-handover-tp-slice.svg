@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 450" width="900" height="450" role="img" aria-label="vLLM 流水线并行段内叠加 TP 时的切片点对点交接与段内 All-Gather 拼回示意图" font-family="var(--font-sans)">
-  <title>PP 段内叠加 TP 时的交接机制（以 TP=2 传 [3, 2] 为示意）：先等待上一轮发送句柄 _pp_send_work，非首段每步先经 recv_object 同步接收元数据字典再异步点对点收发张量；关闭 SP 时各 TP 卡仅跨段发送 1/TP 切片（总流量减半），接收段再经机内 tp_group All-Gather 还原；开启 SP 时各卡已持不同 token 片，关闭段内拼接（all_gather_group=None）。</title>
+  <title>PP 段内叠加 TP 时的交接机制（以 TP=2 传向量值 [3, 2] 为示意）：先等待上一轮发送句柄 _pp_send_work，非首段每步先经 recv_object 同步接收元数据字典再异步点对点收发张量；关闭 SP 时各 TP 卡仅跨段发送 1/TP 切片（总流量减半），接收段再经机内 tp_group All-Gather 还原；开启 SP 时各卡已持不同 token 片，关闭段内拼接（all_gather_group=None）。</title>
   <desc>关联源码符号：irecv_tensor_dict, isend_tensor_dict, all_gather_group, AsyncIntermediateTensors, enable_sp</desc>
   <defs>
     <marker id="pph-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
@@ -34,7 +34,7 @@
 
   <!-- Stage 0 bay -->
   <rect x="16" y="132" width="268" height="176" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1.5"/>
-  <text x="30" y="156" font-size="14.5" font-weight="700" fill="#065f56">阶段 0（两卡各持完整 [3, 2]）</text>
+  <text x="30" y="156" font-size="14.5" font-weight="700" fill="#065f56">阶段 0（两卡各持向量值 [3, 2]）</text>
 
   <!-- Card 0a -->
   <rect x="30" y="168" width="240" height="58" rx="6" fill="#ece9df" fill-opacity="0.45" stroke="#b8bcb5" stroke-width="1.2"/>
@@ -80,7 +80,7 @@
 
   <rect x="644" y="176" width="224" height="108" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
   <text x="756" y="202" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">段内全收集 All-Gather</text>
-  <text x="756" y="228" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">卡0、卡1 → [ 3 , 2 ]</text>
+  <text x="756" y="228" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">卡0、卡1 → 值 [ 3 , 2 ]</text>
   <text x="756" y="254" text-anchor="middle" font-size="13" fill="#4d5652">跨段共传 2 数而非 4 数</text>
   <text x="756" y="274" text-anchor="middle" font-size="13" fill="#3a4f93">空值 None 仅随元数据传递</text>
 

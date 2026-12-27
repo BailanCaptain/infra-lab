@@ -390,8 +390,17 @@ describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与
     expect(sfaPdOverride.effectiveInterleaveSize).toBe(16);
     expect(sfaPdOverride.wholeBlockOverrodeInterleave).toBe(true);
 
-    // v0.30.0 修复 2：普通 MLA 允许任意整除 tp × pcp 的 dcp（如 TP=4, PCP=2, DCP=4）
-    expect(computeCpInterleaveState(4, 2, 4, 1, "mla-gqa").isTopologyValid).toBe(true);
+    // v0.30.0 修复 2：PCP > 1 时 parallel.py#L558-L571 统一要求 dcp ∈ {1, pcp, tp × pcp}
+    const illegalTp4Pcp2Dcp4 = computeCpInterleaveState(4, 2, 4, 1, "mla-gqa");
+    expect(illegalTp4Pcp2Dcp4.isTopologyValid).toBe(false);
+    expect(illegalTp4Pcp2Dcp4.upstreamValidDcpSizes).toEqual([1, 2, 8]);
+    expect(illegalTp4Pcp2Dcp4.takeaway).toContain("{1, 2, 8}");
+    const partialGroup = computeCpInterleaveState(2, 2, 4, 1, "mla-gqa");
+    expect(partialGroup.isTopologyValid).toBe(true);
+    expect(partialGroup.dcpGroupsCount).toBe(4);
+    expect(partialGroup.takeaway).toContain("4 个缓存组");
+    expect(partialGroup.takeaway).not.toContain("已复用全部");
+    expect(computeCpInterleaveState(4, 2, 2, 1, "mla-gqa").isTopologyValid).toBe(true);
     expect(computeCpInterleaveState(4, 2, 2, 1, "mla-gqa").phantomSlots).toBe(64);
     expect(computeCpInterleaveState(2, 1, 8, 1, "gqa-strict").isTopologyValid).toBe(true);
     expect(computeCpInterleaveState(2, 1, 4, 1, "gqa-strict").isTopologyValid).toBe(false);

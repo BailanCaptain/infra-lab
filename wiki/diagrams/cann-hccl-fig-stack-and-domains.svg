@@ -52,12 +52,12 @@
 </g>
 <g font-size="14" font-weight="700">
 <text x="472" y="318" fill="#936300">张量并行归约：16 位浮点 BF16（8 位量化 W8A8 不减半）</text>
-<text x="472" y="392" fill="#7a3a6a">W8A8 专家并行载荷：派发 INT8+缩放，收回 BF16</text>
+<text x="472" y="392" fill="#7a3a6a">W8A8 专家并行载荷（MC2 / SP 分支）：INT8+缩放 → BF16</text>
 <text x="472" y="466" fill="#3a4f93">v0.30.0 昇腾扩展通信域与锚点</text>
 </g>
 <g font-size="13" fill="#17211f">
 <text x="472" y="344">每元素 2 B；如 Qwen3-8B H=4096 单 token 逻辑载荷 8 KiB</text>
-<text x="472" y="418">派发：每元素 1 B 加 4 B FP32 缩放系数；收回恢复为 BF16</text>
+<text x="472" y="418">派发：1 B+4 B FP32 缩放（非 SP DP AG 仍 BF16）；收回 BF16</text>
 <text x="472" y="492">新增 edp(Engram)、kvpp(KV 流水) 与睡眠清理锚点</text>
 </g>
 </svg>

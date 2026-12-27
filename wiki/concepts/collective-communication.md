@@ -104,7 +104,7 @@ file: collective-communication
 
 ## 为什么算完还要等其他卡？
 
-只要下一步计算依赖的数据还在别的卡上，当前卡就必须停下来等待通信完成。一次真实前向遍布交接点：稠密层在注意力输出投影与 MLP 降维投影后各同步一次；MoE 层还要为专家派发与收回安排交换（推理 DP 虽无训练时的梯度同步，但在跨组共享专家或协同推进时仍需跨组交换专家输入与运行状态）。正因为同步如此密集，高频逐层通信组必须锁在机内 **HCCS** 或 **Unified Bus** 高速域内，低频交接才跨机走 **RoCE**（见[硬件带宽对照](hardware-devices.md#官方带宽规格能说明什么)）。
+只要下一步计算依赖的数据还在别的卡上，当前卡就必须停下来等待通信完成。一次真实前向遍布交接点：稠密层在注意力输出投影与 MLP 降维投影后各同步一次；MoE 层还要为专家派发与收回安排交换（推理 DP 虽无训练时的梯度同步，但在跨组共享专家或协同推进时仍需跨组交换专家输入与运行状态）。正因为同步如此密集，高频逐层阻塞同步（如 TP / SP）原则上应锁在机内 **HCCS** 或 **Unified Bus** 高速域内；跨机 **RoCE** 主要承载低频段间交接（PP）、请求级隔离（DP），以及单机放不下专家时的跨机 **EP**（例如 Atlas 800T A2 单机仅 8 卡，触发 `MC2` 所需的 `EP ≥ 16` 必然同时横跨机内 HCCS 与跨机 RoCE，见[硬件带宽对照](hardware-devices.md#官方带宽规格能说明什么)）。
 
 ## 八种操作各让每张卡得到什么？
 
@@ -240,7 +240,7 @@ $$V_{\text{ring, send}} = 2 \times \frac{N - 1}{N} M \xrightarrow{N = 4} 2 \time
 
 务必留意口径陷阱：若直接按“每卡输入 $M$”横比第 2、3 行，会误以为 `All-Gather` 比 `Reduce-Scatter` 贵 $N$ 倍；一旦统一到完整张量 $S$（`4` 块），两者每卡均发 `3` 块（$\frac{N-1}{N}S$），而 `All-Reduce` 恰好是两者之和 `6` 块（$2\frac{N-1}{N}S$）。
 
-再对照物理链路的带宽悬崖（详见[昇腾四族硬件体系](hardware-devices.md#官方带宽规格能说明什么)及 [3D 芯片互联视图](#/hardware?level=4&flow=interconnect)）：Atlas 800T A2 机内 7 链聚合 **HCCS** 标称 `392 GB/s`，而跨机单口 `200GE` **RoCE** 线速仅折 `25 GB/s`，相差 **10 倍以上**——因此高频逐层同步的 **TP / SP** 必须锁在机内 `HCCS / Unified Bus` 域，跨机 `RoCE` 用于承载层段边界异步交接的 **PP**、请求级独立的 **DP** 或单机放不下专家时的跨机 **EP**：
+再对照物理链路的带宽悬崖（详见[昇腾四族硬件体系](hardware-devices.md#官方带宽规格能说明什么)及 [3D 芯片互联视图](#/hardware?level=4&flow=interconnect)）：Atlas 800T A2 机内 7 链聚合 **HCCS** 标称 `392 GB/s`，而跨机单口 `200GE` **RoCE** 线速仅折 `25 GB/s`，相差 **10 倍以上**——因此高频逐层同步的 **TP / SP** 应锁在机内 `HCCS / Unified Bus` 域，跨机 `RoCE` 用于承载层段边界异步交接的 **PP**、请求级独立的 **DP** 或单机放不下专家时的跨机 **EP**。注意把**物理互联域**与 **MoE 通信路由方法**分开核对：在单机仅 8 卡的 Atlas 800T A2 上，`EP ≥ 16` 的 `MC2` 实际横跨机内 HCCS 与跨机 RoCE；只有在单机 16 裸片或超节点 UB 域的 Atlas A3 / 950DT 上，`EP ≥ 16` 才整体留在 Scale-up 高速域内：
 
 ```wiki-diagram
 file: coll-comm-fig-hccs-vs-roce
@@ -255,13 +255,13 @@ file: coll-comm-fig-hccs-vs-roce
 | 单卡对照 `MatMulV3`（`[2048, 4096] × [4096, 4096]ᵀ`） | 均值 **`256.61 µs`**（`256.12～257.10 µs`） | `AI_CORE / 20`，`cube_utilization 96.82% ~ 97.01%` |
 | `TP=4` 分片 `MatMulV3`（`[2048, 1024] × [4096, 1024]ᵀ`） | 均值 **`70.57 µs`**（两步 `70.66 / 70.48 µs`） | 相对单卡仅省下约 **`186 µs`** 计算耗时 |
 | 紧随其后的 `hcom_allReduce_` | **`525.10 / 522.66 µs`** | 两步通信合计 `1,047.76 µs`，重叠 **`0.0 µs`** |
-| 链路类型、环网 transit 与有效带宽 | 机内 **`HCCS`**，transit **`25.165824 MB`**，聚合 **`17.71 ~ 17.74 GB/s`** | `0→1/2/3` 边样本 `17.63 ~ 17.93 GB/s`；`25.165824 MB` 恰等于十进制计的 $1.5 \times 16\text{ MiB} = 24\text{ MiB}$ |
+| 链路类型、环网 transit 与有效带宽 | 机内 **`HCCS`**，transit **`25.165824 MB`**，单链均速 **`17.71 ~ 17.74 GB/s`**（墙钟折算 **`~47.93 GB/s`**） | `0→1/2/3` 边样本 `17.63 ~ 17.93 GB/s`；`25.165824 MB` 恰等于十进制计的 $1.5 \times 16\text{ MiB} = 24\text{ MiB}$ |
 
-以第一步为例，链路带宽取 `25.165824 MB ÷ 1.4208 ms ≈ 17.71 GB/s`。这里分母用链路 transit 时间，不能换成算子墙钟 `525.10 µs`。同份记录还列出计算 `283.18 µs` 和 Stage `2716.50 µs`。环形归约中可用首块 `1 → 11 → 111 → 1111` 跟踪四份贡献累加。上面的流量模型忽略协议头、对齐、重传和实际跳数。
+以第一步为例，CANN 工具按累计链路传输时长（`1.4208 ms`，即 3 条并行链路的 transit 时长累加，因而大于单次算子墙钟 `525.10 µs`）折算速率：`25.165824 MB ÷ 1.4208 ms ≈ 17.71 GB/s`，它代表**单链平均速率**而非多链并行聚合带宽（按单次算子墙钟 `525.10 µs` 折算的逻辑流转吞吐约为 `47.93 GB/s`）。同份采集窗口还记录了两步合计未重叠归约 **`1,047.76 µs`**（`525.10 + 522.66 µs`）、窗口内 4 次 `MatMulV3` 累计计算 **`283.18 µs`** 与整段 Stage 窗口 **`2,716.50 µs`**。环形归约中可用首块 `1 → 11 → 111 → 1111` 跟踪四份贡献累加。上面的流量模型忽略协议头、对齐、重传和实际跳数。
 
 这组真机数据直接划出三条工程边界：
 
-1. **不可拿 `392 GB/s` 标称峰值直接除载荷估时延**：单次 `16 MiB` 四卡 `All-Reduce` 受实际参与链路数、归约与启动开销制约，实测聚合带宽仅 `17.71 ~ 17.74 GB/s`（且单凭通信矩阵速率不能唯一反推 HCCL 内部选用的算法）。
+1. **不可拿 `392 GB/s` 标称峰值直接除载荷估时延**：单次 `16 MiB` 四卡 `All-Reduce` 受实际参与链路数、归约与启动开销制约，按累计链路时长折算的单链均速仅 `17.71 ~ 17.74 GB/s`、按算子墙钟折算的逻辑流转吞吐也仅约 `47.93 GB/s`（均远低于 7 链聚合理论峰值 `392 GB/s`，且单凭通信矩阵速率不能唯一反推 HCCL 内部选用的算法）。
 2. **微基准未重叠归约（`~524 µs`）已超过分片计算节省（`~186 µs`）**：在 `Qwen3-8B` 服务态（每步 `72` 处归约，`TP=1→8` 在 `c ≤ 16` 实测负扩展，`c=16` 吞吐从 `195.28` 降至 `160.38 tok/s`，见 [TP 负扩展剖析](tensor-parallel.md#ascend-910b3-实测qwen3-8b-从-tp1-扩到-tp8-为何出现负扩展)）中，线上重叠度与 KV 池尺寸份额待线上时间线进一步拆分；同时严守载荷口径——单 token Decode（`c=1`）每次归约仅 `[1, 4096] × 2 B = 8 KiB`（`c=16` 为 `128 KiB`），绝不可套乘 `16 MiB` 微基准的 `525.1 µs`（注：其余原语单算子带宽与跨机 RoCE trace 暂无本站 `910B3` 实测）。
 3. **A2 上 `EP=4/8` 走 `ALLGATHER` 路线，且跨 DP 通信受 `dp_size > 1` 门控**：`v0.30.0` A2 画像（无 LoRA）需 `ep_world_size >= 16` 才进 `MC2`，故 `910B3` 上 `Qwen3-30B-A3B` 的 4 卡 `TP4+EP4`（`DP=1`）与 8 卡 `DP2+TP4+EP8`（`DP=2`）均选 **`ALLGATHER` 路线**；但 `prepare_finalize.py` 的跨 DP `all_gather` 与 `reduce_scatter` 受 `if dp_size > 1:` 保护——**4 卡 `DP=1` 不执行跨 DP 通信也无空闲 DP 陪跑，仅 8 卡 `DP=2` 才触发**。
 
@@ -269,10 +269,11 @@ file: coll-comm-fig-hccs-vs-roce
 
 ### MC2
 
-**MC2（通算协同融合）不是第九种集合通信原语**，而是把 MoE 的 **dispatch**（按选中专家派发加量化重排）、本地分组矩阵乘与 **combine**（收回加路由加权）编排成重叠流水的昇腾融合实现（其前后仍可伴随 TP `All-Gather / All-Reduce`，不可简单等同于等长 `HcclAlltoAll`）。在 `v0.30.0` 下，`select_moe_comm_method` 按硬件画像在 **MC2**、**ALLGATHER**、**ALLTOALL** 与 **FUSED_MC2** 间自动选路：
+**MC2（通算协同）不是第九种集合通信原语，也不是“仅限机内链路”的物理域**，而是把 MoE 的 **dispatch**（按选中专家派发加量化重排）、本地分组矩阵乘与 **combine**（收回加路由加权）组织成通算协同路径的昇腾实现（其前后仍可伴随 TP `All-Gather / All-Reduce`，不可简单等同于等长 `HcclAlltoAll`）。在 `v0.30.0` 下，`select_moe_comm_method` 按硬件画像在 **MC2**、**ALLGATHER**、**ALLTOALL** 与 **FUSED_MC2** 间自动选路，同时要分清常规 **MC2** 与单算子融合 **FUSED_MC2**：
 
-- **MC2 路线**：满足专家密度、EP 规模与当前批宽门槛（如 A2 无 LoRA、每卡专家 $\le 24$、$\text{EP} \ge 16$ 且批宽 $\le$ 容量上限）时，调 `npu_moe_distribute_dispatch_v2 / combine_v2` 实现派发计算重叠。
-- **ALLGATHER 路线**：以 A2 无 LoRA 的常见回退为例。A2 带 LoRA 且启用多卡 EP 时可走 `ALLTOALL`，A3 和 A5 也有各自的选择逻辑。注意 **`MoECommType.ALLGATHER` 是整条路线名而非只调一次 `All-Gather`**——在非 EP 序列并行且 `dp_size > 1` 的这条准备与收尾路径中，它依次执行两次跨 DP `All-Gather`（收隐藏向量与路由分数）、一次跨 DP `Reduce-Scatter`。该路径本身不执行 TP `All-Reduce`，后续归约要另查（历史双机 `2×Atlas 800 A2` `218` 处通信边界归档于 [GLM-5.3-Flash 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#双机-16-卡通信域218-个同步边界与-hccl-缓冲账)）。
+- **常规 `MC2`（分段协同）路线**：满足专家密度、EP 规模与当前批宽门槛（如 A2 无 LoRA、每卡专家 $\le 24$、$\text{EP} \ge 16$ 且批宽 $\le$ 容量上限）时，依次由 `npu_moe_distribute_dispatch_v2` → 本地分组矩阵乘 → `npu_moe_distribute_combine_v2` 分段协同执行。在物理链路上，单机仅 8 卡的 Atlas 800T A2 满足 `EP ≥ 16` 时必然横跨机内 HCCS 与跨机 RoCE；而在 Atlas A3（单机 16 裸片 / 超节点 UB）或 950DT 上，同规模 `EP` 可完整留在高速 Scale-up 域内。
+- **`FUSED_MC2`（单算子融合）路线**：在支持硬件上（如 `v0.30.0` 的 A3 / 950DT，`v0.34.0+` 扩展至 A2），将派发、门控前馈矩阵乘与收回进一步揉进单一融合算子（`DispatchFFNCombine` 或 `CANN MegaMoe`）内做微块流水重叠。
+- **ALLGATHER 路线**：以 A2 无 LoRA 的常见回退为例。A2 带 LoRA 且启用多卡 EP 时可走 `ALLTOALL`，A3 和 A5 也有各自的选择逻辑。注意 **`MoECommType.ALLGATHER` 是整条路线名而非只调一次 `All-Gather`**——在非 EP 序列并行且 `dp_size > 1` 的这条准备与收尾路径中，它依次执行两次跨 DP `All-Gather`（收隐藏向量与路由分数）、一次跨 DP `Reduce-Scatter`，流量随各 DP 组对齐后的批宽而非热点路由偏斜变化。该路径本身不执行 TP `All-Reduce`，后续归约要另查（历史双机 `2×Atlas 800 A2` `218` 处通信边界归档于 [GLM-5.3-Flash 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#双机-16-卡通信域218-个同步边界与-hccl-缓冲账)）。
 
 ## 通信入口映射与分布式排查边界
 
@@ -306,4 +307,4 @@ file: coll-comm-fig-hccs-vs-roce
 - **上游 vLLM 通信器、点对点与 DP 控制面（`v0.30.0`）**：`GroupCoordinator` 与 `DeviceCommunicatorBase` 的 `all_reduce / all_gather / reduce_scatter` 入口见 `parallel_state.py` 与 `base_device_communicator.py`[C5][C6]；PP 点对点字典收发（`isend_tensor_dict / irecv_tensor_dict`）与 DP CPU 控制面归约（`has_unfinished_dp` 用 `MAX`、`sync_dp_state` 用 `SUM`、`sync_kv_cache_memory_size` 用 `MIN`）见 `parallel_state.py` 与 `config/parallel.py`[C7][C8]。
 - **昇腾 `v0.30.0` 通信封装、组去重与 MoE 选路**：`NPUCommunicator`、`PyHcclCommunicator` 与 MoE 变长 `moe_utils.async_all_to_all` 见[C9][C10][C11]；`GroupCoordinatorPatch`、`create_hccl_pg_options` 与 `HcclPgRegistry` 去重逻辑见 `patch_distributed.py` 与 `utils.py`[C12][C13]；四族 `HardwareProfile`、`select_moe_comm_method`、`enable_prefill_mc2 / enable_fused_mc2` 及 `prepare_finalize.py` 中受 `dp_size > 1` 保护的跨 DP `all_gather / reduce_scatter` 见[C14][C15][C16][C17]。
 - **跨四版本演进（`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main`）**：上游 `v0.32.0rc` 新增 `reduce_scatterv_into_output`、昇腾修复 A5 `ep_world_size` 排除 `PP` 因子、`v0.34.0` 起 `pp_broadcast` 显式接入 `create_hccl_pg_options`、`enable_fused_mc2` 扩展至 `{0, 1, 2, 3}` 以及上游 `sync_dp_state` 迁入带超时的 `cpu_all_reduce_` 的源码锚点详见上方版本切片。
-- **真机实测与推导口径**：`Ascend 910B3` `TP=4` HCCS `16 MiB` 微基准（`525.10 / 522.66 µs`、`0.0 µs` 重叠、单次 transit `25.17 MB`、聚合 `17.71 ~ 17.74 GB/s`、矩阵样本 `17.63 ~ 17.93 GB/s`、单卡 `MatMulV3` `256.61 µs`）与 `Qwen3-8B` `TP=1→8` 负扩展原始记录见 `rawSources`[M18][M19]；均衡 ring 公式与单口 `25 GB/s` 换算为静态推导[D]，分格图与二维交互机制图数值为教学示意[A]。待核：其余原语（`All-Gather` / `Reduce-Scatter` / `All-to-All` / `Broadcast` / `MC2`）的单算子实测带宽、线上服务态重叠度及跨机 RoCE 真实通信 trace 目前均暂无本站 `Ascend 910B3` 真机实测[I]。
+- **真机实测与推导口径**：`Ascend 910B3` `TP=4` HCCS `16 MiB` 微基准（`525.10 / 522.66 µs`、`0.0 µs` 重叠、单次 transit `25.17 MB`、累计 transit 折算单链均速 `17.71 ~ 17.74 GB/s`［按算子墙钟 `525.10 µs` 折算逻辑流转约 `47.93 GB/s`］、矩阵边样本 `17.63 ~ 17.93 GB/s`、单卡 `MatMulV3` `256.61 µs`、窗口内 2 次归约合计 `1,047.76 µs` 与 4 次 `MatMulV3` 累计 `283.18 µs`）与 `Qwen3-8B` `TP=1→8` 负扩展原始记录见 `rawSources`[M18][M19]；均衡 ring 公式与单口 `25 GB/s` 换算为静态推导[D]，分格图与二维交互机制图数值为教学示意[A]。待核：其余原语（`All-Gather` / `Reduce-Scatter` / `All-to-All` / `Broadcast` / `MC2`）的单算子实测带宽、线上服务态重叠度及跨机 RoCE 真实通信 trace 目前均暂无本站 `Ascend 910B3` 真机实测[I]。

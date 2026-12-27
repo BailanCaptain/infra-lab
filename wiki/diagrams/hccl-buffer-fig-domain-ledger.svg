@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 656" width="900" height="656" role="img" aria-label="HCCL buffer 逐通信域五条分派、四元组注册表去重流向与 KV 预算记账规则图" font-family="var(--font-sans)">
   <title>HCCL buffer：五条分派、四元组去重流向与 KV 预算记账</title>
-  <desc>三段式架构图：第一段以统一 MiB 比例条展示 v0.30.0/main 五条逐通信域分派（默认 200 MiB 含 world/tp/ep/edp/etp、dynamic_eplb 100 MiB、dp 下限 50 MiB、sleep_lifecycle_anchor 1 MiB、名含 mc2 返回 None 改读环境变量 HCCL_BUFFSIZE）；第二段画出逻辑组经 _HCCL_PG_REGISTRY 四元组键映射到 shared/mc2/eplb 三条复用域的流向，并标注实机 hccl_config 含 group_name 跨组名复用待核边界；第三段展示建组前快照至非 torch 增量扣减 KV 预算流水线，以及 DispatchFFNCombine 窗口校验与 HCCL_BUFFSIZE_EP 零读取排雷。</desc>
+  <desc>三段式架构图：第一段以统一 MiB 比例条展示逐通信域分派（v0.30.0/v0.32.0rc 五分支含默认 200 MiB［world/tp/ep/edp 及 v0.32.0rc+ 新增 etp］、dynamic_eplb 100 MiB、dp 下限 50 MiB、sleep_lifecycle_anchor 1 MiB、名含 mc2 返回 None 改读环境变量 HCCL_BUFFSIZE；v0.34.0+/main 移除 dynamic_eplb 特判回落 200 MiB 收口为四分支）；第二段画出逻辑组经 _HCCL_PG_REGISTRY 四元组键映射到 shared/mc2/eplb 三条复用域的流向，并标注实机 hccl_config 含 group_name 跨组名复用待核边界；第三段展示建组前快照至非 torch 增量扣减 KV 预算流水线，以及 DispatchFFNCombine 窗口校验与 HCCL_BUFFSIZE_EP 零读取排雷。</desc>
   <defs>
     <marker id="arr-k" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4c65b6"/>

@@ -11,7 +11,7 @@ summary: >-
 matrix:
   - aspect: 发布栈 CANN 版本与 950DT 网络预检
     cells:
-      releases/v0.30.0: "发布栈钉 `CANN 9.2.0`；安装指南含 A2(0–7)/A3(0–15)/950DT `hccn_tool` 预检与免 CANN 的 CPU-only 打包验证"
+      releases/v0.30.0: "发布栈钉 `CANN 9.2.0`；安装指南含 A2(0–7 RoCE) / A3(0–15 逻辑设备 + 超节点 HCCS `sdid` 与 `spod-info` 物理卡 0–7) / 950DT `hccn_tool` 预检与免 CANN 的 CPU-only 打包验证"
       releases/v0.32.0rc: "发布栈升至 `CANN 9.2.1`，延续 `hccn_tool` 预检与 CPU-only 打包验证"
       releases/v0.34.0: "发布栈延续 `CANN 9.2.1`；950DT 迁移为 UB 专节，明确改用 `urma_admin show` 与 `urma_ping` 替代 RoCE `hccn_tool` 子命令 [S3]"
       main: "同 `v0.34.0`，950DT 延续 UB `urma_admin` / `urma_ping` 预检与 `CANN 9.2.1` 栈"

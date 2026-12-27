@@ -122,7 +122,7 @@ $$\text{可用 KV 预算} = \text{目标显存额度} - (\text{模型权重} + \
 - **`sleep_lifecycle_anchor`**（睡眠模式生命周期锚点组）：配 **`1 M`**（仅定义组名对应值，未启用睡眠模式时不会创建）；
 - **`dp`**（数据并行元数据组）：按公式 $\max(\lceil (\text{dp\_size} + 1) \times 4 / 1024^2 \rceil,\; 50)$ 取下限 **`50 M`**；
 - **`dynamic_eplb`**（动态专家负载均衡组）：配 **`100 M`**（注意 `v0.34.0` 与 `main` 已移除该专用组与常量，分派收口为四分支，详见上方版本切片）；
-- **其余所有未特判组**（含 `world`、`tp`、`ep`、`pp / dcp / pcp`［流水线并行、解码/预填充上下文并行］以及走 `hccl` 后端的 `edp / etp`［专家数据并行 / 专家张量并行］扩展组）：一律落入默认 **`200 M`**。
+- **其余所有未特判组**（含 `world`、`tp`、`ep`、`pp / dcp / pcp`［流水线并行、解码/预填充上下文并行］，以及走 `hccl` 后端的 `edp`［Engram `DP × PCP` 扩展组］与 `v0.32.0rc+` 新增的 `etp`［专家张量并行组］）：一律落入默认 **`200 M`**。
 
 建组注册表随后用四元组拼出复用键；键完全相同时只把引用计数加 1，直接返回既有句柄，不新建底层通信域：
 
@@ -134,7 +134,7 @@ $$\text{可用 KV 预算} = \text{目标显存额度} - (\text{模型权重} + \
 file: hccl-buffer-fig-domain-ledger
 ```
 
-上图展示了 `v0.30.0` 五条分派规则的比例对照与早期 `v0.34` 过渡口径（曾短暂出现 `32 MiB eplb` 特判）；当前钉死的 `v0.34.0` 与 `main` 已进一步移除 `dynamic_eplb` 专用组与常量，统一收口为四分支，最新逐版变化以文末「对照源码 · [版本差异](#版本差异)」为准。
+上图展示了 `v0.30.0` / `v0.32.0rc` 五条分派规则的比例对照（含 `dynamic_eplb = 100 M`），以及 `v0.34.0` 与 `main` 移除 `dynamic_eplb` 专用组与常量后回落默认 `200 M`、收口为四分支的演进；最新逐版变化以文末「对照源码 · [版本差异](#版本差异)」为准。
 
 ### DP 组为什么只留 50 M？
 
@@ -164,7 +164,7 @@ $$B_{\text{dp}} = \max\!\left(\left\lceil \frac{(\text{dp\_size} + 1) \times 4}{
 
 `mc2` 分支刻意不写逐组 `hccl_buffer_size` 字段，是因为融合 **MC2** 算子在底层直接读取环境变量 `HCCL_BUFFSIZE` 划分片间通信窗口（可切至[片间互联数据流 3D 视角](#/hardware?level=4&flow=interconnect)观察跨卡搬运通路）；如果外层再给该组硬塞不同的逐组值，会导致通信域缓冲与算子内部切窗错位。
 
-以开启 `enable_fused_mc2=1` 时的 `DispatchFFNCombine` 算子为例（在 A2 / `910B3` 上该融合路径面向 W8A8 动态量化 MoE 权重，要求 `int8` 输入及配套量化 scale/bias）：它在算 tiling 时调用 `GetMaxWindowSize()` 读取 `HCCL_BUFFSIZE`（未设默认 `200 M`），按 token 数 $m$、隐藏维 $k$、每 token 选专家数 `topK` 算出三份 `int8` 数据再加 `10 MiB` 固定余量与窗口比对（注意：报错日志文案写 `+ 3MB`，源码实际按 `+ 10 MiB` 判定）：
+以开启 `enable_fused_mc2=1` 时的 `DispatchFFNCombine` 算子为例（该算子接受 `FP16/BF16` 激活输入并搭配 `INT8` 量化权重——在 dispatch 阶段对激活做动态量化——同时要求配套量化 scale/bias；在 `v0.30.0` 主基线上该路由分支适用于 Atlas A3 的 `EP ≤ 32` 场景，Atlas A2 的 `enable_fused_mc2=1` 融合路由自 `v0.34.0+` 起开放）：它在算 tiling 时调用 `GetMaxWindowSize()` 读取 `HCCL_BUFFSIZE`（未设默认 `200 M`），按 token 数 $m$、隐藏维 $k$、每 token 选专家数 `topK` 算出三份 `int8` 数据再加 `10 MiB` 固定余量与窗口比对（注意：报错日志文案写 `+ 3MB`，源码实际按 `+ 10 MiB` 判定）：
 
 $$(m \times k \times \text{topK} \times 1\text{ B}) \times 3 + 10\text{ MiB} \le \text{HCCL\_BUFFSIZE}$$
 
@@ -186,14 +186,14 @@ vllm serve Qwen/Qwen3-30B-A3B \
   --max-model-len 32768
 ```
 
-### 配方二：W8A8 动态量化 MoE 开启融合 MC2 并上调 `HCCL_BUFFSIZE`
+### 配方二：Atlas A3 上 W8A8 动态量化 MoE 开启融合 MC2 并上调 `HCCL_BUFFSIZE`
 
-`DispatchFFNCombine` 融合算子在 A2 / `910B3` 上面向 W8A8 动态量化 MoE 权重，须搭配 `--quantization ascend` 与对应的 W8A8 量化权重目录（纯 BF16 权重不会走该融合路径或触发量化 scale/bias 断言失败）。开启 `enable_fused_mc2=1` 且批量较大触发 `HCCL_BUFFSIZE is too SMALL` 时，按上述窗口公式先算出单域需求，再在启动命令前导出 `HCCL_BUFFSIZE`（下例设 `512`，对应 MC2 单域双向 `1 GiB` 预算，上线前须实测核对剩余 KV 池）：
+`DispatchFFNCombine` 融合算子接受 `FP16/BF16` 激活输入并搭配 W8A8 动态量化 `INT8` 权重及配套 scale/bias（纯 BF16 权重不走该路径或触发量化 scale/bias 断言失败）。**硬件与版本边界**：在 `v0.30.0` 主基线上，路由层仅在 **Atlas A3（`EP ≤ 32`）** 上将 `enable_fused_mc2=1` 导流至 `DispatchFFNCombine`（在 `v0.30.0` Atlas A2 上，4 卡 `EP=4 < 16` 会回落 `ALLGATHER`，无法进入 `DispatchFFNCombine`；Atlas A2 的 `enable_fused_mc2=1, EP ≤ 32` 支持自 `v0.34.0+` 起落地）。开启 `enable_fused_mc2=1` 且批量较大触发 `HCCL_BUFFSIZE is too SMALL` 时，按上述窗口公式先算出单域需求，再在启动命令前导出 `HCCL_BUFFSIZE`（下例以 Atlas A3 8 卡 `EP=8 ≤ 32` 设 `512` 为例，对应 MC2 单域双向 `1 GiB` 预算，上线前须实测核对剩余 KV 池）：
 
 ```bash
 HCCL_BUFFSIZE=512 vllm serve /models/Qwen3-30B-A3B-w8a8 \
   --quantization ascend \
-  --tensor-parallel-size 4 \
+  --tensor-parallel-size 8 \
   --enable-expert-parallel \
   --gpu-memory-utilization 0.85 \
   --max-model-len 32768 \

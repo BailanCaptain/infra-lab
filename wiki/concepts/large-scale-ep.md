@@ -145,7 +145,7 @@ $$\text{Score}_{\text{prefill}}(L) = \frac{L}{4} \times 0.0345 + 120.0745$$
 
 ## 为什么常和 PD 分离一起用？
 
-**大规模 EP 常与 [PD 分离](pd-disaggregation.md)成对启用，根源在 MoE 层的全组同路规则。** 常规选路下，每步取全 DP 组各 rank token 数的**最大值**统一决定本步走哪条通信路：未超容量门槛走低时延的 **MC2**（通算融合快路径，仅发被选中的专家副本），一旦任一 rank 塞进一段把最大值推过门槛的长 prefill，全组只做 decode 的卡也被迫补齐行数、一起切入大批次的 **ALLGATHER**（Atlas A2）或 **ALLTOALL**（Atlas A3）路径（四族硬件动态选路完整状态机见[MoE 通信派发](moe-comm-dispatch.md#四族硬件调度状态机hardware_profilepy--ascend_forward_contextpy)）。
+**大规模 EP 常与 [PD 分离](pd-disaggregation.md)成对启用，根源在 MoE 层的全组同路规则。** 常规选路下，每步取全 DP 组各 rank token 数的**最大值**统一决定本步走哪条通信路：未超容量门槛走低时延的 **MC2**（通算融合快路径，仅发被选中的专家副本），一旦任一 rank 塞进一段把最大值推过门槛的长 prefill，全组只做 decode 的卡也被迫一起切出小批 `MC2` 路径——在 Atlas A2 上切入 **`ALLGATHER`** 并统一补齐行数，在 Atlas A3 上退回逐算子 eager **`ALLTOALL`**（虽不必统一补齐行数，但仍丧失图模式回放并需在同步屏障等长 prefill 完成；四族硬件动态选路完整状态机见[MoE 通信派发](moe-comm-dispatch.md#四族硬件调度状态机hardware_profilepy--ascend_forward_contextpy)）。
 
 EP 组越大，被单张卡拖离小批通路的概率越高。假设每个 rank 每步独立以 $p = 5\%$ 概率带长 prefill（教学示意）：
 
@@ -193,7 +193,7 @@ $$\text{handshake\_port} = \text{kv\_port} + \text{dp\_rank} \times (\text{TP} \
 | 256 专家单机 8 卡（`EP8`） | `256 ÷ 8 = 32` | **否**（两条均不满足，只能走 `ALLGATHER`） |
 | 256 专家双机 16 卡（`EP16`） | `256 ÷ 16 = 16` | **是**（按本步 token 数动态进 MC2） |
 
-**物理链路与跨机加速手段。** 多机组成同一个 EP 组要求所有服务器位于同一局域网且 NPU 全互通：Atlas A2 机内走 **HCCS**、跨机走 **RDMA / RoCE**，Atlas A3 机内机外均走 HCCS（可直接切至[片间互联数据流 3D 视角](#/hardware?level=4&flow=interconnect)与[8 卡整机主板 3D 拓扑](#/hardware?level=2)观察机内互联与跨机网口布局）。面对大集群跨机尾时延，昇腾提供两类核心优化：
+**物理链路与跨机加速手段。** 多机组成同一个 EP 组要求所有服务器位于同一局域网且 NPU 全互通：Atlas A2 机内走 **HCCS**、跨机走 **RDMA / RoCE**（用 `hccn_tool -i <0..7> -ping -g address` 预检）；Atlas A3 超节点机内机外均走 HCCS（用 `npu-smi info -t spod-info -i <0..7> -c <0|1>` 查双裸片 `superpodid`/`sdid`，用 `hccn_tool -i <0..15> -hccs_ping -g sdid <对端SDID>` 测跨机 HCCS，纯超节点组网下未接线 RoCE 口显示 `DOWN` 属正常；可直接切至[片间互联数据流 3D 视角](#/hardware?level=4&flow=interconnect)与[8 卡整机主板 3D 拓扑](#/hardware?level=2)观察机内互联与跨机网口布局）。面对大集群跨机尾时延，昇腾提供两类核心优化：
 
 - **A2 机内汇聚分层通信（`mc2_comm_alg = "hierarchy"`）**：不再让本机 8 张卡各自向远端发起零散跨机小包，而是先经机内 HCCS 汇聚同目标节点的 token，单跳跨机后再在目标机内二次分发。因分层通信要求各 rank 每步 token 数一致（`global_bs = 0`），它与“decode 跳过每步 DP 同步”互斥。
 - **A3 / 昇腾下一代推理芯片 Ascend 950DT 微块通算融合（`FUSED_MC2` / `CANN MegaMoe`）**：把 `dispatch → 专家分组矩阵乘 → combine` 切分成细粒度微块流水重叠，让网络搬运与计算并行推进。

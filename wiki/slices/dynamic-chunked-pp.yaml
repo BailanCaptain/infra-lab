@@ -37,8 +37,8 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/core/profiling_chunk_predictor.py#L166-L205"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L740-L774"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1540-L1552"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_engine_core.py#L18-L65"
-  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_engine_core.py#L18-L65"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L18-L65"
+  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_engine_core.py#L18-L65"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

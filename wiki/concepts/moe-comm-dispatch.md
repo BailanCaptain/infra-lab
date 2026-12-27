@@ -131,7 +131,7 @@ file: moe-dispatch-specimen-state
    - **A5 独立门控（`_is_a5_megamoe_supported_by_config`）与 A3 不同**，拆成三条核对：
      - **隐藏维 `hidden_size`**：须属于 `{1024, 2048, 3072, 4096, 5120, 6144, 7168, 8192}`（例如 `1536` 虽能被 512 整除，在 A5 仍被拒）。`KimiK3` 另允许 `3584`，并改读 `routed_expert_hidden_size`。
      - **专家中间维 `2 * moe_intermediate_size`**：须在 `{1024, 2048, 3072, 4096, 7168}` 内（`MiniMaxM3` / `KimiK3` 另允许 `6144`）。按此换算，`moe_intermediate_size=512` 通过，而 `768` 与 `2560` 均被拒。
-     - **并行整除与 `top_k`**：要求 `ep_world_size = world_size_across_dp // pp >= 2`。同时须满足 `num_experts % ep_world_size == 0` 且 `1 <= num_top_k <= 32`。
+     - **并行整除与 `top_k`**：配置门控（`ascend_config.py`）要求 `ep_world_size = world_size_across_dp // pp >= 2`、`num_experts % ep_world_size == 0` 且 `1 <= num_top_k <= 32`（注意 `v0.30.0` 运行期选路器 `ascend_forward_context.py` 尚直接使用未除 `pp` 的 `world_size_across_dp`，自 `v0.32.0rc+` 起两者统一除以 `pp`，见文末版本切片）。
    - **常规批长选路**：未命中上述融合分支时，若批长未超限且 `world_size > 1` 走 **`MC2`**。
    - **超限后静态启发式回退**：若 `world_size <= num_experts_per_tok` 直接走 **`ALLGATHER`**，否则走 **`ALLTOALL`**。注意源码只静态比较这两个数，不检查本步路由 ID 实际落到几张卡。
 5. **Atlas 310P（`ALLGATHER`）**：兼容硬件族，固定走 `AllGatherCommImpl310`。
@@ -157,7 +157,7 @@ $$\text{Send}_{\text{AG+RS, card}} = 2(\text{EP} - 1) B_{\text{rank}} H \cdot 2\
 | 场景（`TP = 1, DP = 16, EP = 16`，`top_k = 8`，`H = 2048`，BF16 脑浮点 16 位，开 `enable_prefill_mc2` 示意） | 每卡输入 $B_{\text{rank}}$ | `AllGather` 路线单卡流量（同口径发送量） | `AllToAll` 路线 Dispatch 上界与均衡往返均值 | 状态机选路与原因 |
 | --- | --- | --- | --- | --- |
 | **小批 Decode（`Qwen3-30B-A3B`，`enable_fused_mc2=0`）** | **`8` token/卡**（全组 128 token） | 单阶段发 `480 KiB`（拼齐缓冲 `512 KiB`）；AG+RS 往返发 **`960 KiB`** | Dispatch 单卡至多发 `256 KiB`（均匀扣本卡 `240 KiB`）；均衡往返均值上界 **`512 KiB`**（热点卡 Combine 随 `output_splits` 升高） | 载荷很小、瓶颈在核间同步与小包启动时延；`8 ≤ 512` 装得进通信缓冲，走 **`MC2`** |
-| **大批 Prefill（`Qwen3-30B-A3B`，`enable_fused_mc2=0`）** | **`2,048` token/卡**（全组 32,768 token） | 单阶段发 `120 MiB`（拼齐缓冲 `128 MiB`）；AG+RS 往返发 **`240 MiB`** | Dispatch 单卡至多发 `64 MiB`（均匀扣本卡 `60 MiB`）；均衡往返均值上界 **`128 MiB`**（热点卡 Combine 随 `output_splits` 升高） | **`TP = 1` 时 `mc2_tokens_capacity = 512`**，未开融合且 `2,048 > 512` 切 **`ALLTOALL`** 省近半跨卡流量；若改 **`TP = 8, DP = 2, EP = 16`**（批预算 `≥ 4,096`），容量升为 `4,096` 则同批 `2,048` 仍走 **`MC2`**。若 A3（`EP=16 ≤ 32`）显式开 `enable_fused_mc2=1`，选路直接截入 **`FUSED_MC2`** |
+| **大批 Prefill（`Qwen3-30B-A3B`，`enable_fused_mc2=0`）** | **`2,048` token/卡**（全组 32,768 token） | 单阶段发 `120 MiB`（拼齐缓冲 `128 MiB`）；AG+RS 往返发 **`240 MiB`** | Dispatch 单卡至多发 `64 MiB`（均匀扣本卡 `60 MiB`）；均衡往返均值上界 **`128 MiB`**（热点卡 Combine 随 `output_splits` 升高） | **`TP = 1` 时 `mc2_tokens_capacity = 512`**，未开融合且 `2,048 > 512` 切 **`ALLTOALL`** 省近半跨卡流量；若改 **`TP = 8, DP = 2, EP = 16`** 且保持单 DP 批长 `2,048`（全组总 token 由 `32,768` 降为 `4,096`，批预算 `≥ 4,096`），容量升为 `4,096` 则同批 `2,048` 仍走 **`MC2`**。若 A3（`EP=16 ≤ 32`）显式开 `enable_fused_mc2=1`（须配 W8A8 动态量化及 `w1/w2_scale_bias`），选路直接截入 **`FUSED_MC2`** |
 | **大批 Prefill（满足门控的通用同维模型，配 `enable_fused_mc2=2` 开启 `CANN MegaMoe`）** | **`2,048` token/卡** | — | — | 若模型过门控且装有 `cann_ops_transformer`，改用对称内存 `symm buffer` 走 **`FUSED_MC2`**。门控要求 `[1024, 3072]` 且为 `512` 倍数，故 `Qwen3-30B-A3B`（`768`）传 `=2` 且有包时清零，在 `TP = 1` 下仍受常规 `512` 上限约束而切回 `ALLTOALL`。而通过门控并走 `MegaMoe` 的模型，在 `TP = 1` 下单卡容量上限才升至 `16,384` token（`2,048 ≤ 16,384`，走 **`FUSED_MC2`**）。若 A3 缺包或显式传 `=1`，`enable_fused_mc2` 留 `1` 并按 `EP ≤ 32` 截入旧融合 |
 
 反过来，以昇腾 950 小集群（`world_size=4`、`top_k=8`）为例：若批长 8 token 且关融合，仍先走 **`MC2`**。若启用合格融合，即使 513 token 也先走 **`FUSED_MC2`**。只有**未命中 `FUSED_MC2`** 且批长超 `mc2_tokens_capacity`（如 513 token 关融合）时，才按 `world_size <= top_k` 静态启发式回退 **`ALLGATHER`**。源码仅静态比较这两个数，不在运行期检查选中专家实际落到几张卡上。

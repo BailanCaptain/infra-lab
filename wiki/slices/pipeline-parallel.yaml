@@ -29,8 +29,8 @@ matrix:
       main: "同 `v0.34.0`"
   - aspect: "动态切块流水线 CPP（`profiling_chunk_config`）与静态核热身边界"
     cells:
-      releases/v0.30.0: "位于 `scheduler_config.profiling_chunk_config`，强制 `PP > 1`，配异步调度须启二代运行器 V2"
-      releases/v0.32.0rc: "延续 `profiling_chunk_config` 与 `PP > 1` 约束，新增与动态负载均衡 `DyntraLB` 的互斥校验 [C2]"
+      releases/v0.30.0: "位于 `scheduler_config.profiling_chunk_config`，强制 `PP > 1`，已具备与 `DyntraLB` / `enable_balance_scheduling` 的互斥校验，配异步调度须启二代运行器 V2"
+      releases/v0.32.0rc: "延续 `profiling_chunk_config`、`PP > 1` 与 `DyntraLB` 互斥校验，进入 RFC #21304 日落弃用期 [C2]"
       releases/v0.34.0: "**移除 `profiling_chunk_config` 与 CPP 调度器**；新增捕获热身期静态核编译路径（`static_kernel.py`），要求 `PP = 1`（`PP > 1` 抛 `RuntimeError`）[C5]"
       main: "延续 CPP 移除状态与捕获热身期静态核 `PP = 1` 约束"
   - aspect: "P/D Mooncake / Xlite / 稀疏卸载 / RoCE MoE 边界"

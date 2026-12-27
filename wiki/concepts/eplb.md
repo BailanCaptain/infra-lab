@@ -59,8 +59,8 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L965-L1018'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/eplb.py#L7-L34'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/triton/eplb.py#L26-L30'
-  - 'vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L721-L745'
-  - 'vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L1213-L1236'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L692-L728'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L1190-L1214'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -186,9 +186,9 @@ file: eplb-fig-replica-lookup
 ```
 
 - **选到非本卡专家（`E2`）**：卡 1 查 `log2phy[E2] = 物理 2`，整除 `2 // 3 = 0`、取余 `2 % 3 = 2`，跨卡派发到卡 0 第 2 格。
-- **选到热门副本（`E0`）**：卡 1 查 `log2phy[E0] = 物理 3`，整除 `3 // 3 = 1`、取余 `3 % 3 = 0`，直接命中卡 1 第 0 格副本，零跨卡传输（若叠加张量并行 `tp_size > 1`，挑副本规则会混入 TP 组号与专家编号，不保证总落在本卡）。
+- **选到热门副本（`E0`）**：卡 1 查 `log2phy[E0] = 物理 3`，整除 `3 // 3 = 1`、取余 `3 % 3 = 0`，直接命中卡 1 第 0 格副本，零跨卡传输（在纯专家并行 `tp_size = 1` 下，MRV1 优先选本卡副本，无本卡副本时按 `ep_rank % 副本数` 确定性选取；若叠加张量并行 `tp_size > 1`，挑副本规则会混入 TP 组号与专家编号，不保证总落在本卡）。
 
-每次搬运权重的收尾动作，就是将新权重写进物理槽位并同步替换这两张表。表与权重必须**原子切换**：如果表已经指向新槽位而权重还停留在旧专家，token 就会被算错。
+每次搬运权重的收尾动作，就是将新权重写进物理槽位并更新这两张表。表与权重更新须在**同一步边界内、下一次前向开始前全部完成**：如果下一次前向看到表已指向新槽位而权重还停留在旧专家，token 就会被算错。
 
 ## 一轮循环怎么走：数、算、搬
 
@@ -197,8 +197,8 @@ file: eplb-fig-replica-lookup
 先看一代执行器最直观的三段计数器节拍（每轮走完计数清零重启）：
 
 1. **数（热度收集段，`expert_heat_collection_interval` 默认 `600` 步）。** 每一步每层在热度收集状态开启时，累加本卡各专家收到的配对数（通过 `eplb_heat_collection_stage` 按 `all / prefill / decode` 筛选采集阶段，并可配 `expert_map_path` / `expert_map_record_path` 读写一代静态/录制映射）。走到第 `599` 步末，全体卡执行一次 [All-Gather（全收集）](collective-communication.md#all-gather) 拼齐各卡热度表，交给后台规划进程。
-2. **算（后台规划段，`algorithm_execution_interval` 默认 `50` 步）。** 规划在独立的 CPU 子进程里运行（由 `eplb_policy_type` 选策略：`0 RandomLoadBalance` 仅作测试、`1 Default`、`2 SwiftBalanceEplb` 默认、`3 FlashLB`），主进程照常服务推理。走满 `50` 步时主进程一次取回全部层的新摆法；若后台尚未算完，主进程会在此处短暂阻塞等待。
-3. **搬（逐层迁移段，每步 `1` 层共 $L$ 步）。** 每步处理一层 MoE 的迁移清单：步初各卡通过独立的 `dynamic_eplb` 集合通信组发起异步卡间收发，把收到的权重先放进接收区缓冲，尝试与本步前向计算重叠；步末等待传输落定，先原子换掉该层 `expert_map / log2phy` 两张表，再把接收区权重拷贝进目标槽位。
+2. **算（后台规划段，`algorithm_execution_interval` 默认 `50` 步）。** 规划在独立的 CPU 子进程里运行（由 `eplb_policy_type` 选策略：`0 RandomLoadBalance` 仅作测试、`1 Default`、`2 SwiftBalanceEplb` 默认、`3 FlashLB`），主进程照常服务推理。走到第 `649` 步（满 `50` 步末）时主进程一次取回全部层的新摆法；若后台尚未算完，主进程会在此处短暂阻塞等待，确认拿到方案后再从第 `650` 步进入迁移段。
+3. **搬（逐层迁移段，每步 `1` 层共 $L$ 步）。** 每步处理一层 MoE 的迁移清单：步初各卡通过独立的 `dynamic_eplb` 集合通信组发起异步卡间收发，把收到的权重先放进接收区缓冲，尝试与本步前向计算重叠；步末等待传输落定后，依次更新该层 `expert_map / log2phy` 两张表并把接收区权重拷贝进目标槽位（两步均在当前步末边界完成，下一次前向不可见任何中间态）。
 
 以一个 `4` 层 MoE 示意模型按默认参数计算一轮总步数：
 
@@ -257,7 +257,7 @@ $$M_{\text{extra}} = (4 \times 1 \times 10)_{\text{副本}} + (3 \times 10)_{\te
 
 必须看清边界：STAIR 的拓扑决胜限制的是**低频权重迁移的跨机次数**，并不能改变 MRV2 推理期按 1024 行周期表选副本的规则，也不等于自动把高频 token 路由锁死在本机内；因此跨 Pod 场景仍应优先靠拓扑规划把整个 EP 组收进高速域，再由 STAIR 控住低频搬运毛刺。
 
-此外，在支持非零 `num_redundant_experts` 且允许容错缩容的集群（如 Atlas A3；Atlas A2 冗余固定为 `0`，Ascend 950 当前暂不支持容错缩容）上，EPLB 预留的冗余副本槽位还构成**单卡故障后 MoE 降级续服的物理前提**：平时副本用于分摊热点，一旦某张 NPU 故障掉线，只要存活卡物理槽位满足 $(W-f)S \ge E_{\text{log}}$ 且锁定 `MC2` / `MegaMoe`，系统即可通过重排映射表与失效掩码绕过坏卡继续服务。完整反例核算（`128` 物理槽 vs `112` 逻辑专家）与 KV cache 显存硬件错误（UCE）的隔离边界，见专题页 [一张卡坏了，MoE 为什么还能继续服务？](moe-fault-recovery.md)。
+此外，在支持非零 `num_redundant_experts` 且允许容错缩容的集群（如 Atlas A3；Atlas A2 冗余固定为 `0`，Ascend 950 当前暂不支持容错缩容）上，EPLB 预留的冗余副本槽位构成**单卡故障后 MoE 降级续服的必要物理前提**（并非充分条件）：平时副本用于分摊热点，一旦某张 NPU 故障掉线，在满足槽位守恒 $(W-f)S \ge E_{\text{log}}$、且同时通过 `npu_worker_sentinel.py` 的全套运行门禁（`PCP = 1`、全程锁定常规 `MC2`［`enable_fused_mc2 = 0` 且非 `hierarchy`，要求 `npu_moe_distribute_dispatch_v2`］或已完成对称缓冲热身的 `MegaMoe`、具备权重重装能力，并经空批同步与存活引擎确认）后，系统方可重排映射表、置位失效掩码并绕过坏卡降级续服。完整反例核算（`128` 物理槽 vs `112` 逻辑专家）与 KV cache 显存硬件错误（UCE）的隔离边界，见专题页 [一张卡坏了，MoE 为什么还能继续服务？](moe-fault-recovery.md)。
 
 ## 三套可直接照抄的 EPLB 部署配方
 
@@ -337,5 +337,5 @@ EP 决定初始分布，EPLB 默认关闭。训练期的均衡偏置在推理时
 - **配置校验、一代开关互斥与上游参数**：昇腾 `StairConfig` / `EplbConfig` 校验与 `enable_force_eplb` 互斥位于 `ascend_config.py`[C1]（互斥报错见来源 2）；平台启动守卫（一代/新一代环境变量与配置键混用拦截、`communicator` 白名单、弹性 EP 禁用与 `use_async=false` 强改 `true`）位于 `platform.py`[C20]；上游 `EPLBConfig` 默认值（`window_size=1000`、`step_interval=3000`、`num_redundant_experts=0`、`log_balancedness=False`、`use_async=True`）及 `--enable-eplb` / `num_redundant_experts` 启动校验位于 `vllm/config/parallel.py`[C14][C15]。
 - **新一代 MRv2 控面与平台补丁**：`AscendEPLBController`、`load_collection_phase` 过滤与草稿模型隔离位于 `worker/v2/eplb.py`[C3]；默认策略切 `stair`、HIXL/Gloo 全组协商及未设限额压为 `1` 位于 `patch_eplb.py`[C4]（限额收紧见来源 5）。
 - **一代执行器动态轨与量化守卫**：起始摆法、`expert_map` / `log2phy` 生成与整除校验位于 `eplb_utils.py`[C6]；一代 `600 / 50 / L` 三段计数器、独立 CPU 规划子进程与异步卡间搬运分别位于 `eplb_updator.py`[C7]、`eplb_worker.py`[C8] 与 `eplb_device_transfer_loader.py`[C9]（接收区缓冲、`dynamic_eplb` 通信组与一代执行器接线见来源 10–12）；`W4A16` 声明 `supports_eplb = False` 见 `w4a16.py`[C13]。
-- **MRV2 的副本选择与 STAIR 拓扑决胜**：副本周期表构造与查询见 `ops/fused_moe/eplb.py` 与 `ops/triton/eplb.py`[C21][C22]；`main` 下 STAIR 策略的每节点迁移限额及 `cross_node_migrations` / `same_node_remote_migrations` 拓扑平局决胜见 `distributed/eplb/policy/stair.py`[C23][C24]。
+- **MRV2 的副本选择与 STAIR 拓扑决胜**：副本周期表构造与查询见 `ops/fused_moe/eplb.py` 与 `ops/triton/eplb.py`[C21][C22]；`v0.30.0` 起已内置的 STAIR 策略每节点迁移限额及 `cross_node_migrations` / `same_node_remote_migrations` 拓扑平局决胜见 `distributed/eplb/policy/stair.py`[C23][C24]（`main` 延续该逻辑）。
 - **官方文档与实测/推导边界**：不建议开启工况（`< 1,024` / `> 8` / `< 128`）、Atlas A2 禁冗余专家与量化矩阵见 `expert_parallelism_load_balancer.md` 前段[S16]，MRv2 参数表与 `VLLM_USE_V2_MODEL_RUNNER=1` 示例见中段[S17]，`>= 10 Gbps`、`/dev/shm` 与监控日志关键字见末段[S18]。`Qwen3-30B-A3B` 在 `EP=4 → EP=8` 路由权重减半（`14.27 → 7.52 GiB`，单专家约 `9.00 MiB`）采自 `Ascend 910B3` 真机快照[M19]；2 卡 4 专家峰均比（`1.6 → 1.0 / 1.4 → 1.2`）、4 层 `70 MiB` 示意显存及 A3/950 `EP=8` 下 `8` 冗余专家多占 `432 MiB`/卡均为基于代码公式的静态推导[D]。待核：线上真实业务流量下不同 `stair_config` 参数及动/静模式对端到端 P99 TPOT 尾时延的实机压测对照[I]。

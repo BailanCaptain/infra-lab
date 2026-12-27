@@ -249,7 +249,7 @@ file: context-parallel-ulysses
 
 落到 `v0.30.0` 主基线的昇腾执行侧实现，上下文并行拆成两个职责不同的开关（对应 8 卡主机与多机互联拓扑可对照[硬件 3D 互联透视](#/hardware?level=2)）：
 
-- **PCP（Prefill Context Parallel，前缀上下文并行）**：在 TP 与流水线并行（PP）之外新增一个并行维度（单 DP 组设备数 `= PP × TP × PCP`），主要让多组卡分担长 prompt 的 prefill 查询位置；因为计算出的 KV cache 同样按位置分存，所以 PCP 也会影响后续 decode 阶段。
+- **PCP（Prefill Context Parallel，前缀上下文并行）**：在 TP 与流水线并行（PP）之外新增一个并行维度（单 DP 组设备数 `= PP × TP × PCP`），主要让多组卡分担长 prompt 的 prefill 查询位置；单开 `PCP > 1` 且保持 `DCP = 1` 时，MLA 仍会在组内收齐并逐卡复制常驻 KV，**并不会自动缩小单卡 KV 驻留**，需叠加 `DCP > 1` 才把历史 KV 按位置跨卡分摊。
 - **DCP（Decode Context Parallel，解码上下文并行）**：复用已有并行组设备，不额外加卡，把原本逐卡重复保存的 KV 历史按位置交错分存到多张卡上，除 decode 外也作用于分块 prefill 与前缀缓存复用 prefill。
 
 在 `v0.30.0` 中，DCP 的公共元数据与通信逻辑通过 `common_cp.py` 的混入类（mixin）复用注意力后端，GQA、MLA 与**稀疏快速注意力（SFA，通过索引器只挑最相关的 `top-k` 历史块计算）**只覆盖各自有差异的阶段。不同模型架构能开多大的 DCP，取决于手头本来有没有重复的 KV 历史：以 GQA 模型为例，`Qwen3-8B`（8 个 KV 头）在 `TP=8` 时每张卡恰好分到 1 个不同 KV 头、没有重复副本，`PCP=1` 时 `DCP` 上限为 $8 \div 8 = 1$；`Qwen3-30B-A3B`（4 个 KV 头）在 `TP=8` 时每对卡复制同一份 KV 头，`PCP=1` 时 `DCP` 可取 `2`（若 GQA 同时开启 `PCP > 1` 与 `DCP > 1`，`v0.30.0` 要求 `PCP == DCP`）。而稀疏 SFA 复制索引路径每张卡都保存相同的主潜向量，因此 `v0.30.0` 允许 `DCP` 取 `PCP` 或 `TP × PCP`（跨版本演变见文末「对照源码 · [版本差异](#版本差异)」）。
@@ -286,7 +286,7 @@ file: context-parallel-fig-matrix
 **落到 `v0.30.0` 主基线，组合部署前需要核对五类门槛与开关：**
 
 - **执行器与图模式门槛**：`PCP > 1` 在平台层强制要求第二代模型执行器（Model Runner V2，简称 MRV2，否则抛 `ValueError`）；进入 `AscendPCPManager.validate_config` 后进一步对编解码（encoder-decoder）模型、低秩微调适配器（LoRA）、`FULL` 全图模式以及白名单之外的投机解码抛 `NotImplementedError`（`v0.30.0` 白名单限 `mtp / eagle3 / dspark`，`v0.34.0+` 扩至 `dflash` 并拒绝 DeepSeek V4.1 自适应验证，详见文末「对照源码 · [版本差异](#版本差异)」）。
-- **DCP 组大小与架构门槛**：稀疏 SFA 复制索引路径允许 `DCP` 取 `PCP` 或 `TP × PCP`；GQA / **MQA（多查询注意力，全部查询头共享单个 KV 头）**在 `v0.30.0` 同开 PCP+DCP 时要求 `PCP == DCP`（`v0.32.0rc` 弃用告警，`v0.34.0+` 已改为启动硬拒绝）。
+- **DCP 组大小与架构门槛**：上游 `parallel.py` 对 `PCP > 1` 统一规定 `DCP ∈ {1, PCP, TP × PCP}`（例如 `TP=4, PCP=2` 时只允许 `DCP ∈ {1, 2, 8}`，设 `DCP=4` 会在启动校验直接报错）；在此基础上，稀疏 SFA 复制索引路径允许 `DCP` 取 `1`、`PCP` 或 `TP × PCP`，GQA / **MQA（多查询注意力，全部查询头共享单个 KV 头）**在 `v0.30.0` 同开 PCP+DCP 时要求 `PCP == DCP`（`v0.32.0rc` 弃用告警，`v0.34.0+` 已改为启动硬拒绝）。
 - **虚拟块公式与 KPool 索引器边界**：交错缓存的虚拟块大小按 `physical_block_size × dcp_world_size` 计算，不再重复乘 PCP；稀疏分块聚合的 KPool 索引器在 `v0.30.0` 明确拒绝 PCP 与 DCP（`v0.32.0rc+` 起开放 PCP、仍拒 DCP）。
 - **`additional_config` PCP 权重切分与 SFA 视图开关**：`enable_pcp_o_proj_weight_sharding`（默认 `True`）在 SFA-PCP 与 DSA-PCP（`wo_a`/`wo_b`）路径把 `o_proj` 输入轴权重沿 PCP 组再切分（不整除或不支持时打印一次告警并回退未切分，且与同模块的 `finegrained_tp_config` 互斥）；`enable_pcp_embedding_lmhead_weight_sharding`（默认 `True`）在 `PCP > 1` 时把 `embed_tokens` 与 `lm_head` 沿 `TP × PCP` 网格切分，若与 `finegrained_tp_config` 的词表/输出头切分同开会直接抛 `ValueError`；[`sfa_dcp_force_tmajor_restore`](../params/sfa-dcp-force-tmajor-restore-6d9c266d3ece.md)（默认 `False`）在 SFA+DCP 纯解码步默认保持零拷贝步长视图，设为 `true` 可强制物化 `[T, H, D]` 布局用于精度排查。
 - **与 KVPP / DSA-CP / SP 的耦合规则**：`enable_kvpp` 与 `DCP > 1` 严格互斥（抛 `ValueError`，但 `DCP = 1` 时可与 PCP 共用 `TP × PCP` 复制域）；旧版 `enable_dsa_cp` 不能与 `PCP > 1` 或 MRV2 同开；同时开启序列并行（SP）与 `PCP > 1` 时，引擎会自动把 `max_num_batched_tokens` 向上对齐为 `TP × PCP` 的整数倍。
@@ -306,7 +306,7 @@ file: context-parallel-fig-interleave-slots
 | 卡 0（偶数槽） | `0, 2, 4, 6` | `[0] → pos 0`, `[1] → pos 2`, `[2] → pos 4`, `[3] → pos 6` |
 | 卡 1（奇数槽） | `1, 3, 5, 7` | `[0] → pos 1`, `[1] → pos 3`, `[2] → pos 5`, `[3] → pos 7` |
 
-在 `v0.30.0` 主基线中，[块表](block-table.md)把同一个 DCP 缓存组内各卡的本地块拼成虚拟块，大小固定按 `physical_block_size × dcp_world_size` 计算，再按轮换粒度确定持有者和本地偏移；不归本卡的位置填 `−1` 跳过写入，此前取得 K/V 的计算路径要保证持有者能写入自己的部分。
+在 `v0.30.0` 主基线中，[块表](block-table.md)把同一个 DCP 缓存组内各卡的本地块拼成虚拟块，大小固定按 `physical_block_size × dcp_world_size` 计算（单开 `PCP > 1` 而 `DCP = 1` 时，`dcp_world_size = 1`，单卡仍保留完整常驻 KV 而不缩减），再按轮换粒度确定持有者和本地偏移；不归本卡的位置填 `−1` 跳过写入，此前取得 K/V 的计算路径要保证持有者能写入自己的部分。
 
 **为什么不能再额外乘一次 PCP？因为 `v0.30.0` 的 `dcp_world_size` 可能已经包含 PCP 维度。** 例如稀疏复制索引路径允许 `TP = 2`、`PCP = 2`、`DCP = 4`（总卡数 $2 \times 2 = 4$，DCP 复用全部 4 张设备）。假设每个本地物理块装 `16` 个位置（示意），虚拟块就是 $16 \times 4 = 64$ 个位置；若误套旧式「本地块大小 × PCP × DCP」公式，再乘一次 `PCP = 2` 算出 `128` 就重复计数了。究竟哪些 rank 属于同一个缓存组，必须读对应版本的建组与块表代码。
 
@@ -320,14 +320,14 @@ DCP 借的是 TP 或 PCP 已有的卡，参与的总卡数不变，但仍然要�
 
 ## 常见场景的 CP 启动配方（复制即跑）
 
-在 `v0.30.0` 主基线上启动长上下文 MLA / SFA 模型的 PCP + DCP 最小参考配方如下（`v0.30.0` 默认使用第一代执行器，须先导出 `VLLM_USE_V2_MODEL_RUNNER=1` 切到 MRV2，`v0.32.0rc+` 起默认已切至 MRV2；同时显式使用 `FULL_DECODE_ONLY` 或 `--enforce-eager` 避开 MRV2 PCP 对 `FULL` 全图的拦截；若需 PD 分离整块传输，把 `--cp-kv-cache-interleave-size` 改为等于 `block_size`）：
+在 `v0.30.0` 主基线上启动长上下文 MLA / SFA 模型的 PCP + DCP 最小参考配方如下（`v0.30.0` 默认使用第一代执行器，须先导出 `VLLM_USE_V2_MODEL_RUNNER=1` 切到 MRV2，`v0.32.0rc+` 起默认已切至 MRV2；同时显式使用 `FULL_DECODE_ONLY` 或 `--enforce-eager` 避开 MRV2 PCP 对 `FULL` 全图的拦截；注意上游要求 `PCP > 1` 时 `DCP ∈ {1, PCP, TP × PCP}`，因此 `TP=4, PCP=2` 应配 `DCP=8` 或 `DCP=2`，切勿填非法的 `DCP=4`；若需 PD 分离整块传输，把 `--cp-kv-cache-interleave-size` 改为等于 `block_size`）：
 
 ```bash
 export VLLM_USE_V2_MODEL_RUNNER=1
 vllm serve <MLA/SFA 模型路径> \
   --tensor-parallel-size 4 \
   --prefill-context-parallel-size 2 \
-  --decode-context-parallel-size 4 \
+  --decode-context-parallel-size 8 \
   --cp-kv-cache-interleave-size 1 \
   --compilation-config '{"cudagraph_mode": "FULL_DECODE_ONLY"}'
 ```
@@ -339,8 +339,8 @@ vllm serve <MLA/SFA 模型路径> \
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **`PCP > 1` 执行器与功能禁开项** | 平台层强制要求第二代执行器 MRV2（否则 `ValueError`）；`pcp_manager.validate_config` 抛 `NotImplementedError` 拒编解码模型、LoRA、`FULL` 全图模式；投机白名单限 `mtp / eagle3 / dspark`（`v0.34.0+` 扩至 `dflash`） | 启动直接抛 `ValueError` 或 `NotImplementedError`；`v0.30.0` 务必先设 `VLLM_USE_V2_MODEL_RUNNER=1`，图模式选用 `eager` 或 `FULL_DECODE_ONLY` |
-| **GQA / MQA 与 SFA 的 DCP 组大小约束** | GQA 在 `PCP=1` 须 `(tp // kv_heads) >= dcp` 且整除（`Qwen3-8B TP=8` 上限 `1`、`Qwen3-30B-A3B TP=8` 上限 `2`），同开 PCP+DCP 须 `PCP == DCP`；SFA 复制索引允许 `DCP ∈ {PCP, TP×PCP}` | 越界或未整除启动抛 `ValueError` / `AssertionError`；注意 `v0.34.0+` 起 GQA/MQA 开 `DCP > 1` 已改为启动硬拒绝（见上方[版本差异](#版本差异)） |
-| **PCP 权重切分与 DSA-CP / SP 耦合** | `enable_pcp_embedding_lmhead_weight_sharding` 与 `enable_pcp_o_proj_weight_sharding` 均默认 `True` 且互斥同模块 `finegrained_tp_config`；`enable_dsa_cp` 互斥 `PCP > 1` 与 MRV2；`SP + PCP` 自动将 `max_num_batched_tokens` 对齐 `TP × PCP` | 同开同模块细粒度 TP 或 `enable_dsa_cp` 启动抛 `ValueError`（或不兼容）；需混用细粒度 TP 时显式关掉对应 PCP 权重切分开关 |
+| **GQA / MQA 与 SFA 的 DCP 组大小约束** | `PCP > 1` 时上游统一要求 `DCP ∈ {1, PCP, TP×PCP}`；GQA 在 `PCP=1` 须 `(tp // kv_heads) >= dcp` 且整除（`Qwen3-8B TP=8` 上限 `1`、`Qwen3-30B-A3B TP=8` 上限 `2`），同开 PCP+DCP 须 `PCP == DCP`；SFA 复制索引允许 `DCP ∈ {1, PCP, TP×PCP}` | 越界或未整除（如 `TP=4, PCP=2, DCP=4`）启动抛 `ValueError` / `AssertionError`；注意 `v0.34.0+` 起 GQA/MQA 开 `DCP > 1` 已改为启动硬拒绝（见上方[版本差异](#版本差异)） |
+| **PCP 权重切分与 DSA-CP / SP 耦合** | `enable_pcp_embedding_lmhead_weight_sharding` 与 `enable_pcp_o_proj_weight_sharding` 均默认 `True` 且互斥同模块 `finegrained_tp_config`（注意 `v0.30.0` 下细粒度 TP 字段显式写 `1` 亦可能触发 `> 0` 冲突判定）；`enable_dsa_cp` 互斥 `PCP > 1` 与 MRV2；`SP + PCP` 自动将 `max_num_batched_tokens` 对齐 `TP × PCP` | 同开同模块细粒度 TP 或 `enable_dsa_cp` 启动抛 `ValueError`（或不兼容）；需混用细粒度 TP 时显式关掉对应 PCP 权重切分开关（`v0.30.0` 下未启用细粒度 TP 的字段保持默认 `0`） |
 | **虚拟块防重乘与轮换粒度对齐** | 虚拟块固定按 `physical_block_size × dcp_world_size` 计算，不可再乘 PCP；`cp_kv_cache_interleave_size` 须整除块大小（PD 分离 / KV 池整块传输须等于块大小） | 照抄旧公式会多算幽灵槽位；未对齐整块传输会触发断言或就地改写告警 |
 | **异构混合模型与 KPool 索引器边界** | `v0.30.0` KPool 索引器拒绝 PCP 与 DCP（`v0.32.0rc+` 开放 PCP 仍禁 DCP）；开启前缀缓存的混合多组缓存协调器要求 `PCP = DCP = 1`；`main` 为 `kimi_linear`/`kimi_k31` 增分片索引器 | 启动抛 `NotImplementedError` 或 `AssertionError`；GLM-5.3-Flash 稀疏 MLA + KDA 三道门槛明细见[分册四](glm-5-3-flash-parallel-comm.md#高阶并行耦合边界sp细粒度-tppp-段间交接与-dcp-与-kvpp) |
 | **与 `KVPP` 互斥及短序列反效果** | `decode_context_parallel_size > 1` 与 `enable_kvpp` 严格互斥；短序列/小批次的补齐、交换与合并固定开销高于收益 | 同开 KVPP 启动直接抛 `ValueError`；短请求场景保持 `PCP = DCP = 1` |

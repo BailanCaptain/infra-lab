@@ -99,6 +99,6 @@
   <rect x="16" y="558" width="868" height="39" rx="5" fill="#f5f2ea" stroke="#d8d8cf"/>
   <text x="450" y="583" text-anchor="middle" font-size="13.8" fill="#17211f">
     <tspan font-weight="700" fill="#936300">显存代价：</tspan>
-    <tspan>需为冗余专家预留额外权重槽位（如每卡多配 1 个冗余槽），以少量静态显存换取负载均衡</tspan>
+    <tspan>须满足 (E+R)%EP==0：实际 4 卡均留 2 槽（共 8 槽），卡 0–2 其余 3 个冗余槽图中省略</tspan>
   </text>
 </svg>
