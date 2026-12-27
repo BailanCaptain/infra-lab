@@ -73,8 +73,8 @@
 
   <!-- Case 3: Cross + Intra-node -> ALLOW -->
   <rect x="608" y="68" width="276" height="226" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="620" y="92" font-size="14.5" font-weight="700" fill="#065f56">③ 1 笔跨机 + 机内对调 → 允许</text>
-  <text x="620" y="113" font-size="13.5" fill="#4d5652">R2→R0 且机内 R0↔R1</text>
+  <text x="620" y="92" font-size="14" font-weight="700" fill="#065f56">③ 1 笔跨机 + 机内对调 → 账本允许</text>
+  <text x="620" y="113" font-size="13" fill="#4d5652">R2→R0 且机内 R0↔R1（仅校额度）</text>
 
   <rect x="620" y="126" width="102" height="92" rx="5" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.2"/>
   <text x="671" y="146" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">节点 0</text>
@@ -115,5 +115,5 @@
   <text x="474" y="382" font-size="13.5" font-weight="700" fill="#065f56">• 取值 0 合法（禁外机引入；机内扩副本覆盖可缩集合）</text>
   <text x="474" y="406" font-size="13.5" fill="#4d5652">• 即使设 -1，均峰比差在 1e-9 打平时仍优先少跨机</text>
   <text x="474" y="428" font-size="13.5" font-weight="700" fill="#8f3229">• 两者共用陷阱：回退 torch_gloo 仅将未显式项 -1→1</text>
-  <text x="474" y="450" font-size="13.5" fill="#66716d">  用户显式写出的 0 或 -1 原样保留不被覆盖</text>
+  <text x="474" y="450" font-size="12.5" fill="#66716d">  已显式项保留：-1 或 cross_node=0（rank 禁 0）</text>
 </svg>

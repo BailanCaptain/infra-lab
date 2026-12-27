@@ -5,34 +5,36 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   megamoe_shared_expert_fusion 在 v0.30.0 与 v0.32.0rc 均不存在（enable_fused_mc2 仅认 0/1/2）；v0.34.0 与 main 随 enable_fused_mc2=3 引入该内部派生标志并对 Atlas A5（MXFP）与 Atlas A3（INT8）非 Latent-MoE 开放。
 matrix:
   - aspect: 字段定义与 `enable_fused_mc2` 档位
     cells:
-      releases/v0.30.0: "不存在；`enable_fused_mc2` 仅认 `(0, 1, 2)`，写本键或传 `3` 均报错"
-      releases/v0.32.0rc: "不存在；`enable_fused_mc2` 仅认 `(0, 1, 2)`"
-      releases/v0.34.0: "新增内部派生字段 `megamoe_shared_expert_fusion: bool = False`，由 `enable_fused_mc2=3` 置真 [C3]"
-      main: "同 `v0.34.0`（`ascend_config.py#L719`）"
+      releases/v0.30.0: "不存在；`enable_fused_mc2` 仅认 `(0, 1, 2)`，写本键名报未知键、传 `3` 触发 `AssertionError`（`ascend_config.py#L841`）[C1][C2]"
+      releases/v0.32.0rc: "不存在；`enable_fused_mc2` 仅认 `(0, 1, 2)` [C3]"
+      releases/v0.34.0: "新增内部派生字段 `megamoe_shared_expert_fusion: bool = False`，由 `enable_fused_mc2=3` 置真 [C4]"
+      main: "同 `v0.34.0`（`ascend_config.py#L733`）[C5]"
   - aspect: 硬件、模型与逐层门槛
     cells:
       releases/v0.30.0: "—"
       releases/v0.32.0rc: "—"
-      releases/v0.34.0: "支持 Atlas A5（MXFP）与 Atlas A3（INT8：`W8A8`/`W4A8` 路由 + `W8A8` 共享），仅 A2 / 310P 或含 `routed_expert_hidden_size` 抛 `NotImplementedError`；限幅 SwiGLU 先于多流互斥降级清零；逐层核对量化/无门控/无 bias/TP 权重复制 [C5][C6]"
-      main: "同 `v0.34.0` [C7][C8]"
+      releases/v0.34.0: "支持 Atlas A5（MXFP）与 Atlas A3（INT8：`W8A8`/`W4A8` 路由 + `W8A8` 共享），仅 A2 / 310P 或含 `routed_expert_hidden_size` 抛 `NotImplementedError`；限幅 SwiGLU 先清 `enable_fused_mc2=0` 保多流重叠，但仍先跑完档位 `3` 硬件/模型校验后再清派生标志；逐层核对量化/无门控/无 bias/TP 权重复制 [C6][C7]"
+      main: "同 `v0.34.0`（`ascend_config.py#L939-L1090`）[C8][C9][C10]"
 notes: |
   ### 升级关注点
   - 该字段为源码明示的非用户内部标志，请始终通过 `enable_fused_mc2: 3` 控制（`v0.34.0+` 支持 Atlas A5 MXFP 与 Atlas A3 INT8，仅 A2 / 310P 启动报错）。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L646-L672"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L839-L855"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L685-L705"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L715-L798"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L715-L798"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L715-L798"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L733-L815"
   - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L456-L471"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L223-L250"
   - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L456-L471"
   - "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/shared_experts.py#L223-L250"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L939-L1090"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

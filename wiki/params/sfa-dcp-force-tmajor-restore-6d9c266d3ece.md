@@ -10,7 +10,7 @@ title: sfa_dcp_force_tmajor_restore
 type: param
 summary: >-
   SFA-DCP 解码路径上 query gather 后的布局对照与回退开关：默认 false 保留跨步视图（strided view），设 true
-  在恢复视图尚不连续时强制调用 .contiguous() 还原 t-major 连续存储；含 prefill 批次或开启 DSA-CP 时不生效。
+  在恢复视图尚不连续时强制调用 .contiguous() 还原 t-major 连续存储；含 prefill 批次或 v0.30.0 有效 DSA-CP 路径不生效。
 origin: seed
 aliases:
   - SFA DCP t-major 还原
@@ -46,6 +46,8 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/sfa_cp.py#L1554-L1575'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/context_parallel/sfa_cp.py#L1900-L1956'
   - 'https://docs.pytorch.org/docs/2.15/generated/torch.Tensor.contiguous.html'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L697-L708'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L807-L814'
 rawSources:
   - >-
     raw/sha256-1aa8655fe7ae8108619083e6d270af174771aee2760cba56fafd6c548c5514f8.md
@@ -117,7 +119,7 @@ vllm serve /models/DeepSeek-V3.2 \
 | 配置路径与默认 | `additional_config["sfa_dcp_force_tmajor_restore"]`（`bool = False`） | 默认省去 query gather 后的 `.contiguous()` 拷贝；设 `true` 强制恢复连续 t-major 存储 |
 | 生效模型与并行条件 | 须命中 `AscendSFADCPImpl`（非 `index_kpool` 的 SFA 稀疏模型 + `DCP > 1`） | 普通稠密/GQA 模型（如 `Qwen3-8B`）、`DCP=1` 或带 `index_kpool` 压缩池的稀疏模型均不读取本键 |
 | 批次阶段限制 | 仅纯 Decode 步（`_has_prefill` 为假）进入该分支 | 混入 prefill 的批次走「汇聚完整 KV、query 留本地」路径并写死 `.contiguous()`，本键不参与 |
-| 与 `enable_dsa_cp` 关系 | 开启 DSA-CP 时沿第 0 维汇聚（`restore_perm = None`），自动跳过本键 | 同时开 DSA-CP 时设 `true` 也不会执行 `permute` 或 `.contiguous()`，且无冲突告警 |
+| 与 `enable_dsa_cp` 关系 | 仅 `v0.30.0` 有效 DSA-CP 路径（MRv1 + `PCP == 1` + 含 `index_topk` 索引器 + 序列并行 MoE）沿第 0 维汇聚（`restore_perm = None`）跳过本键 | `v0.30.0` 下若同开 `PCP > 1` 或 MRv2 会直接抛 `ValueError`，缺索引器或未开 SP MoE 则静默关闭；`main`（`d9945916`）已移除 `enable_dsa_cp` 字段 |
 | 实际复制触发条件 | 仅当 `permute` 后视图非连续（如多 token `T > 1`）时分配并复制 $T \times G \times H \times D$ 元素 | 单 token（`T = 1`）等已连续形状下，`.contiguous()` 直接返回原张量、零额外拷贝 |
 | 量化 KV 路径扩展 | `v0.30.0` / `v0.32.0rc` 仅经 `_finish_dcp_gather`；`v0.34.0+` 新增 `_finish_dcp_packed_gather` | `v0.34.0+` 的打包量化 KV（如 int8/fp8/TurboQuant）纯 Decode 汇聚同样受本开关控制 |
 
@@ -150,7 +152,7 @@ return torch.split(gathered, context.split_sizes, dim=-1)
 | --- | --- | --- |
 | **1. 前端未选中 `AscendSFADCPImpl`** | `resolve_sfa_impl` 要求模型走非 `index_kpool` 的 SFA 稀疏注意力且 `decode_context_parallel_size > 1` | 根本不会实例化读取本键的 DCP 类 |
 | **2. 批次混入 prefill** | `_execute_sparse_flash_attention_process` 检测到 `_has_prefill` 为真时，改走「汇聚完整 KV、查询留本地」分支并提前返回 | 该分支写死 `.contiguous()`；开启分块预填充时仅纯 Decode 步受本键控制 |
-| **3. 同时开启 `enable_dsa_cp`（DSA-CP）** | `AscendSFADSADCPImpl` 按继承链采用 `AscendSFADSACPImpl` 的 `_parallel_query_gather_dim == 0`（沿 token 维汇聚） | `dim == 0` 令 `restore_perm = None`，跳过整段 `permute` 与 `.contiguous()` |
+| **3. `v0.30.0` 有效开启 `enable_dsa_cp`（DSA-CP）** | 仅在 `v0.30.0` 同时满足 MRv1、`PCP == 1`、模型含 `index_topk` 索引器且开启序列并行 MoE 时生效（配 `PCP > 1` 或 MRv2 直接抛 `ValueError`），`AscendSFADSADCPImpl` 沿第 0 维汇聚 | `dim == 0` 令 `restore_perm = None`，跳过整段 `permute` 与 `.contiguous()`；`main`（`d9945916`）已无 `enable_dsa_cp` 字段 |
 
 此外，在配置读取方式上，与同批带 `lru_cache(maxsize=1)` 的 `enable_dsa_cp`、`enable_pcp_o_proj_weight_sharding` 不同，`enable_sfa_dcp_force_tmajor_restore()` 每次调用都现读配置单例；但这只用于测试或配置工厂刷新重建，并不提供运行期热更新或重录图的在线接口。
 
@@ -161,7 +163,7 @@ return torch.split(gathered, context.split_sizes, dim=-1)
 | 示意情形（`H = 2, D = 3, G = 2`） | head-major 形状 / 步长 | `permute` 后形状 / 步长 | 设 `true` 时 `.contiguous()` 行为 |
 | --- | --- | --- | --- |
 | 一般多 token（`T = 2`） | `[4, 2, 3]` / `[6, 3, 1]` | `[2, 4, 3]` / `[3, 6, 1]`（非连续） | 分配并重排复制 `24` 个元素 |
-| 退化单 token（`T = 1`） | `[4, 1, 3]` / `[3, 3, 1]` | `[1, 4, 3]`（已连续） | 直接返回原张量，**不发生复制** |
+| 退化单 token（`T = 1`） | `[4, 1, 3]` / `[3, 3, 1]` | `[1, 4, 3]` / `[3, 3, 1]`（第 0 维为 1，PyTorch 判为已连续） | 直接返回原张量，**不发生复制** |
 
   以上为形状与步长演算，实际端到端耗时与显存变化仍须在相同模型、DCP 规模和批次下对比测量。
 - **PCP + DCP 组合需按实际汇聚分支核形状**：在 PCP + DCP 组合子类中，若 `DCP == PCP` 则直接使用本地 head-major 张量而不发起此次查询汇聚，否则沿对应 TP 组汇聚；恢复步骤虽仍经过本键，但元素数须按该分支实际得到的张量维度计算，不能盲套 `G = DCP`。
@@ -170,7 +172,7 @@ return torch.split(gathered, context.split_sizes, dim=-1)
 ## 对照源码
 
 - **基线定义与无缓存读取**：`v0.30.0` 字段定义见 `ascend_config.py#L579` [C1]，无 `lru_cache` 读取函数见 `utils.py#L1676-L1683` [C3]，`model_uses_sfa_sparse` 排除 `index_kpool` 见 `utils.py#L196-L218` [C2]。
-- **纯 Decode 消费点与绕过分支**：`_finish_dcp_gather` 的 `restore_perm` 与 `keep_view` 判据见 `sfa_cp.py#L1554-L1575` [C4]，纯 Decode 消费处与含 Prefill 提前返回分支见 `sfa_cp.py#L1900-L1956` [C5]；`.contiguous()` 在张量已连续时直接返回原张量依据 PyTorch 官方 API 契约 [S6]；`T=2` 与 `T=1` 步长及元素数计算与 DSA-CP `dim=0` 跳过为静态推导 [D]。
+- **纯 Decode 消费点与绕过分支**：`_finish_dcp_gather` 的 `restore_perm` 与 `keep_view` 判据见 `sfa_cp.py#L1554-L1575` [C4]，纯 Decode 消费处与含 Prefill 提前返回分支见 `sfa_cp.py#L1900-L1956` [C5]，`v0.30.0` 中 `enable_dsa_cp` 拒绝 `PCP > 1` 或 MRv2 抛 `ValueError` 见 `ascend_config.py#L697-L708` [C7]、要求 `index_topk` 与序列并行 MoE 见 `ascend_config.py#L807-L814` [C8]；`.contiguous()` 在张量已连续时直接返回原张量依据 PyTorch 官方 API 契约 [S6]；`T=2` 与 `T=1` 步长及元素数计算与有效 DSA-CP 路径跳过为静态推导 [D]。
 - **待核**：尚缺同模型、同 DCP 组大小、同批次下 `false` 与 `true` 两种布局的真实设备输出、时延、吞吐与峰值显存对照 [!]。
 
 ## 版本谱系
@@ -181,8 +183,8 @@ return torch.split(gathered, context.split_sizes, dim=-1)
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |
 
 ## 参数定义（自动生成）
 

@@ -37,10 +37,11 @@ rawSources:
 
 单靠 [ACL 图捕获与回放](../concepts/acl-graph.md) 只能把主机侧的算子发射序列原样录成一张静态任务图，不能把图里相邻的零碎算子合起来重写；反过来，完全关闭图编译只跑 **Eager（逐算子即时执行）**，又会让 Decode 阶段被主机下发延迟拖垮。
 
-`vllm-ascend` 因此在 Dynamo FX 追踪图与 ACLGraph 捕获之间插入一层图编译桥（机制见 [npugraph_ex 编译器](../concepts/npugraph-ex.md)）：
+`vllm-ascend` 因此在 Dynamo FX 追踪图与 ACLGraph 捕获之间插入一层图编译桥（机制见 [npugraph_ex 编译器](../concepts/npugraph-ex.md)），并按运行模式分为三条路径：
 
-- **`enable_npugraph_ex=True`**：`AscendCompiler.compile()` 走 `npugraph_ex_compile()`（未装 `npugraph_ex` 包时回退到 `torchair` 的 `reduce-overhead` 后端），统一设 `force_eager=True` 与 `inplace_pass=False`，并为静态核（Static Kernel）与超核（Super Kernel）打开通道。
-- **`enable_npugraph_ex=False`**：改走 `fusion_pass_compile()`，只用本地 `GraphFusionPassManager`（如 `fuse_norm_quant`、`fuse_qknorm_rope`）做 Python 层 FX 模式替换后返回，不进入 `npugraph_ex` / `torchair` 后端编译流。
+- **常规图编译且 `enable_npugraph_ex=True`**：`AscendCompiler.compile()` 走 `npugraph_ex_compile()`（未装 `npugraph_ex` 包时回退到 `torchair` 的 `reduce-overhead` 后端），统一设 `force_eager=True`（通知图优化后端在 FX 优化后按单算子执行流交给下游 ACLGraph 捕获，而不是编译 GE 静态整图——与命令行 `--enforce-eager` 禁用图编译不同）与 `inplace_pass=False`，并为静态核（Static Kernel）与超核（Super Kernel）打开编译期通道。
+- **常规图编译且 `enable_npugraph_ex=False`**：改走 `fusion_pass_compile()`，只用本地 `GraphFusionPassManager`（如 `fuse_norm_quant`、`fuse_qknorm_rope`）做 Python 层 FX 模式替换后返回，不进入 `npugraph_ex` / `torchair` 后端编译流。
+- **`v0.34.0` / `main` 可断图（breakable cudagraph，指允许在控制流或动态子图处分段断开、只录播其余片段的图捕获模式）**：直接**跳过模型编译阶段**（既不走 `npugraph_ex_compile()` 也不走 `fusion_pass_compile()`），平台在校验阶段将 `enable_npugraph_ex` 置为 `False`，仅由 Worker 在图捕获预热期单独通过 `static_kernel.py` 编译静态核。
 
 ## 事实表
 
@@ -51,7 +52,7 @@ rawSources:
 | 自动清零的图模式 | `v0.30.0` / `v0.32.0rc`：`PIECEWISE`、`FULL_AND_PIECEWISE`、`NONE`；`v0.34.0` / `main`：仅 `NONE` 或可断图（breakable cudagraph） | `v0.30.0` / `v0.32.0rc` 会在分段模式把三级开关全写回 `False`；`v0.34.0+` 普通分段图不再清零 |
 | 硬件能力限制 | `HardwareCapability.NPUGRAPH_EX` | Atlas 300I DUO（310P）等不支持硬件打印警告并自动关闭 |
 | 下游开关依赖 | `v0.30.0` / `v0.32.0rc` 强制 `super <= static <= npugraph_ex`；`v0.34.0` / `main` 移除 `static <= npugraph_ex` 配置期断言 | 旧两版设 `static=True, ex=False` 直接断言失败；`v0.34.0+` 仅保留 `super <= static` 断言，允许预热期独立编静态核 |
-| 关闭时的回退路径 | `fusion_pass_compile()` | 只跑本地 FX 融合 Pass，不走 `npugraph_ex` / `torchair` 编译 |
+| 关闭时的回退路径 | 常规图编译走 `fusion_pass_compile()`；`v0.34.0+` 可断图直接跳过模型编译 | 常规路径仍执行本地 FX 融合 Pass；可断图跳过整段模型编译，静态核改由 Worker 在图预热期独立编译 |
 | Triton 图缓存例外 | 含 `triton_kernel_wrapper` 的子图 | 自动跳过落盘缓存，防止多进程读入失效的进程内 Triton 核索引 |
 | 缓存哈希因子 | `torch_npu` 版本与三级图编译开关 | 切换本开关会改变缓存键，触发首次冷启动重编 |
 
@@ -64,7 +65,7 @@ rawSources:
 ## 何时改用其他组合
 
 - **Atlas A2 / A3 / A5 全图模式（`FULL_DECODE_ONLY` / `FULL`）及 `v0.34.0+` 普通分段模式（`PIECEWISE` / `FULL_AND_PIECEWISE`）**：保持默认 `enable_npugraph_ex: true`。
-- **`v0.30.0` / `v0.32.0rc` 分段模式、310P 设备、可断图或排查图编译层异常**：设为 `false`（或保持默认自动降级），仅走本地 `fusion_pass_compile` 即可。
+- **`v0.30.0` / `v0.32.0rc` 分段模式、310P 设备、可断图或排查图编译层异常**：设为 `false`（或保持默认自动降级），常规图编译走本地 `fusion_pass_compile`，可断图则直接跳过模型编译。
 
 想看 `enable_npugraph_ex` 在不同图模式与设备下何时被静默置为 `false`，以及与 `enable_static_kernel` 的联动，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-npugraph-ex-ffc890dd7afe&knob=cfg_enable_npugraph_ex)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)核对图模式依赖。
 
@@ -115,5 +116,5 @@ if not get_current_hardware_profile().supports(HardwareCapability.NPUGRAPH_EX):
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

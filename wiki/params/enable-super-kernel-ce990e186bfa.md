@@ -91,7 +91,7 @@ vllm serve Qwen/Qwen3-8B \
 file: param-enable-super-kernel
 ```
 
-1. **图编译期注入优化选项**：`compiler_interface.py` 先进入 `enable_static_kernel` 为真的分支，再检查 `enable_super_kernel`。为真时，向 `npugraph_ex` 的 `options` 字典写入 `super_kernel_optimize=True` 与 `super_kernel_optimize_options={"dcci_after_kernel_end": [".*"]}`（在每个合并核结尾保持数据缓存一致）。一旦关闭 `enable_static_kernel`，执行流进不了外层分支，因此配置校验直接拦截并要求开启静态核。
+1. **图编译期注入优化选项（仅 `enable_npugraph_ex=True` 时进入）**：`compiler_interface.py` 先进入 `enable_static_kernel` 为真的分支，再检查 `enable_super_kernel`。为真时，向 `npugraph_ex` 的 `options` 字典写入 `super_kernel_optimize=True` 与 `super_kernel_optimize_options={"dcci_after_kernel_end": [".*"]}`（**DCCI** = Data Cache Clean & Invalidate，在每个合并核结尾刷回并失效片上数据缓存以保持一致性）。在 `v0.34.0` / `main` 下若 `enable_npugraph_ex=False`（含跳过模型编译的可断图模式），不会进入该编译期分支，而是由 Worker 在图预热阶段通过 `static_kernel.py` 编译静态核，并交由下方捕获期钩子执行 Super Kernel 合并。若在硬件能力降级后仍保持 `enable_super_kernel=True` 却关闭了 `enable_static_kernel`，四版本均会在配置校验期直接触发 `AssertionError` 拦截。
 2. **ACL Graph 捕获期框定 `scope` 并触发合并**：录制语言模型整图时，封装器用上下文管理器 `super_kernel_scope("full_model", self.enable_super_kernel)` 包住 `self.runnable(*args, **kwargs)`。开启状态下，捕获前后依次调用 `torch.npu.super_kernel_scope_begin("full_model")` 与 `scope_end("full_model")`；整张图录完后，再调用 `aclgraph.super_kernel_optimize(...)` 提交合并。
 3. **捕获范围与核验边界**：范围名虽叫 `full_model`，实际只覆盖该语言模型封装器的 `runnable`，多模态视觉编码图由独立的 [EncoderAclGraphManager](../concepts/multimodal-encoder-cache.md#vit-预算打包与昇腾-encoderaclgraphmanager-图捕获回放) 按视觉词元预算分桶捕获。启动日志 `Super kernel optimization is enabled for ACL graph capture.` 仅证明接口已被调用；实际合并了多少子 kernel 与端到端耗时变化，仍须对比性能剖析产出的 `kernel_details.csv`（算子数、耗时及 `Block Dim`）。
 
@@ -102,7 +102,7 @@ file: param-enable-super-kernel
 | **1. 键名与类型解析** | `@config` 默认 `extra="forbid"`，拼错子键或传 `null` 直接启动报错；只有彻底省略该键且传入了 `enable_static_kernel` 时，before validator 才会自动复制其值 |
 | **2. 硬件能力降级** | 检查 `HardwareCapability.NPUGRAPH_EX`；不支持硬件打出含 `current hardware profile` 的告警，将三级开关一并写回 `False`（排查日志不要只搜 `310P`） |
 | **3. 依赖断言** | 硬件降级后，四版本均在开启 `enable_super_kernel` 时断言 `enable_static_kernel` 为真；`v0.30.0` / `v0.32.0rc` 另断言 `enable_static_kernel` 须 `enable_npugraph_ex` 为真（`v0.34.0+` 已移除该条配置期断言） |
-| **4. 图模式覆写** | `v0.30.0` / `v0.32.0rc` 仅 `FULL` / `FULL_DECODE_ONLY` 保留三级开关，`NONE` 与分段模式（含默认 `FULL_AND_PIECEWISE`）全部写回 `False`；**`v0.34.0` / `main` 改为在普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 下保留**，仅 `NONE` 清零（可断图则由平台关闭 `enable_npugraph_ex`），详见 [ACL Graph](../concepts/acl-graph.md) |
+| **4. 图模式覆写** | `v0.30.0` / `v0.32.0rc` 仅 `FULL` / `FULL_DECODE_ONLY` 保留三级开关，`NONE` 与分段模式（含默认 `FULL_AND_PIECEWISE`）全部写回 `False`；**`v0.34.0` / `main` 改为在普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 下保留**，仅 `NONE` 清零（可断图则跳过模型编译并置 `enable_npugraph_ex=False`，静态核改在图预热期编译，捕获期仍保留超核），详见 [ACL Graph](../concepts/acl-graph.md) |
 
 ## 启动耗时是谁的账，编译缓存与版本迁移怎么查？
 
@@ -125,8 +125,8 @@ file: param-enable-super-kernel
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |
 
 ## 参数定义（自动生成）
 

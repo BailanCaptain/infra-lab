@@ -33,6 +33,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L902-L903'
   - 'vllm-ascend@c09d3e20:vllm_ascend/attention/sfa_v1.py#L1045-L1094'
   - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L368-L378'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L862-L874'
 rawSources:
   - raw/sha256-e224a73e7bf7fcecea30207720d1ad2c4b83c8765a0247f4b252b2fa35c9796d.md
 ---
@@ -46,8 +47,8 @@ DeepSeek 等 MLA 架构模型在进入核心注意力算子前，要连续执行
 
 MLAPO 把这段前序链路合并到单个融合核内执行，减少中间读写与核间同步（原理见 [MLA 原理与优化](../concepts/mla.md)）。之所以仍保留开关与逐层门控，原因有二：
 
-- **硬件能力代际差异**：Atlas A2 / A3 仅支持特定量化权重（如 W8A8）且限定在 PD 分离的纯 Decode 实例开启；Atlas A5 才开放 `UNRESTRICTED_MLAPO`（放开非 PD 限制）与原生浮点权重支持（`MLAPO_NATIVE_WEIGHTS`）。
-- **权重布局与特殊层约束**：开启 MLAPO 时部分权重需重排为融合前序专用格式；投机解码的草稿层（`runner_type == "draft"`）、4-bit TurboQuant 缓存或块分片投影等层会自动退回原生分段路径。
+- **硬件能力代际差异**：在 **PD 分离**（把 Prefill 与 Decode 拆到不同实例执行，其中只承接 KV 缓存做生成的实例称为 **PD 纯 Decode 节点 / `is_kv_consumer`**）下，Atlas A2 / A3 仅对纯 Decode 实例上的特定量化权重（如 W8A8）开放 MLAPO；Atlas A5 才开放 `UNRESTRICTED_MLAPO`（放开非 PD 限制）与原生浮点权重支持（`MLAPO_NATIVE_WEIGHTS`）。
+- **权重布局与特殊层约束**：开启 MLAPO 时部分权重需重排为融合前序专用格式；投机解码的草稿层（`runner_type == "draft"`）、4-bit **TurboQuant** 压缩缓存或块分片投影等层会自动退回原生分段路径。
 
 ## 事实表
 
@@ -59,27 +60,27 @@ MLAPO 把这段前序链路合并到单个融合核内执行，减少中间读�
 | 支持的权重类型 | `W8A8` / `W8A8-MXFP8` / `INT8 W8A8_DYNAMIC`（A2/A3）/ 原生浮点（A5） | A2/A3 纯 BF16 等不匹配权重打印一次警告并自动将该层回退为分段路径 |
 | 投机草稿层 | `runner_type == "draft"` 禁用 | 投机解码草稿模型不走 MLAPO，保持原生前序算子 |
 | 显存释放联动 | `mlapo_keep_prefill_weights` | PD 纯 D 节点默认释放原始 `fused_qkv_a_proj` / `q_proj` 权重省显存 |
-| SFA 稀疏分支 | `PROLOG_V3` 与形状检查 | C8 稀疏改走 `PROLOG_V3`；TurboQuant 4-bit 或块分片权重自动跳过 |
+| SFA 稀疏分支 | `PROLOG_V3` 与形状检查 | **C8（INT8 量化 KV Cache）** 稀疏改走 `PROLOG_V3`（C8 稀疏专用前序融合算子版本）；TurboQuant 4-bit 或块分片权重自动跳过 |
 | 旧环境变量 | `VLLM_ASCEND_ENABLE_MLAPO` 已退役 | `v0.30.0` 已从 `envs.py` 移除，须改写进 `additional_config["enable_mlapo"]` |
 
 ## 开了的代价与常见坑
 
-1. **PD 分离 D 节点回退 / 重算触发空权重崩溃**：非 FP8 的 PD 纯 Decode 节点开启 `enable_mlapo`（且未开 DCP / 分片 PCP）时，权重加载后会释放原始 `fused_qkv_a_proj` 和 `q_proj` 以省显存。如果请求在 D 节点触发本地 Prefill（例如并发打满发生抢占重算 `recompute` 或回退，对应上游 issue `#11882`），前向解引用已释放权重就会抛 `UndefinedTensorImpl` 崩溃。这类场景务必搭配 `"mlapo_keep_prefill_weights": true`，用少量权重显存换稳定性。
-2. **「设了 `true` 却没生效」的静默回退**：`enable_mlapo=True` 只是允许门槛。在 A2 / A3 非 PD 纯 Decode 实例上，`enabling_mlapo()` 直接返回 `False`；A2 / A3 纯 BF16 权重会在加载后处理中静默回退；SFA C8 量化则转走 `PROLOG_V3`。
-3. **联动参数的硬校验报错**：如果手动设 `mlapo_keep_prefill_weights=true` 却关闭了 `enable_mlapo`，或者模型本身不是 DeepSeek MLA 架构，启动校验会直接抛 `ValueError`。
+1. **PD 分离 D 节点回退 / 重算触发空权重崩溃**：非 FP8 的 PD 纯 Decode 节点开启 `enable_mlapo`（且未开 **DCP** 解码上下文并行 / 分片 **PCP** 预填充上下文并行）时，权重加载后会释放原始 `fused_qkv_a_proj` 和 `q_proj` 以省显存。如果请求在 D 节点触发本地 Prefill（例如并发打满发生抢占重算 `recompute` 或回退，对应上游 issue `#11882`），前向解引用已释放权重就会抛 `UndefinedTensorImpl` 崩溃。这类场景务必搭配 `"mlapo_keep_prefill_weights": true`，用少量权重显存换稳定性。
+2. **「设了 `true` 却没生效」的门控回退**：`enable_mlapo=True` 只是允许门槛。在 A2 / A3 非 PD 纯 Decode 实例上，`enabling_mlapo()` 直接返回 `False` 走分段路径；A2 / A3 纯 BF16 权重会在加载后处理中打印一次警告并自动回退为分段路径；SFA C8 量化则转走 `PROLOG_V3`。
+3. **联动参数的硬校验报错与 A/B 排障陷阱**：如果设了 `mlapo_keep_prefill_weights=true` 却把 `enable_mlapo` 设为 `false`，或者模型本身不是 DeepSeek MLA 架构，启动校验会直接抛 `ValueError`。因此，已在 D 节点开启 `mlapo_keep_prefill_weights: true` 时，若要临时关掉 `enable_mlapo` 做精度/性能 A/B 排查，**必须同时关掉 `mlapo_keep_prefill_weights`**，不能只改前者。
 
 ## 何时改用其他组合
 
 - **PD 分离 D 节点且存在抢占重算或本地回退 Prefill**：保持 `enable_mlapo: true` 并搭配 `mlapo_keep_prefill_weights: true`。
-- **排查精度对齐、投机解码或稀疏 / CP 边界异常**：临时设 `{"enable_mlapo": false}` 对比分段计算路径的输出。
+- **排查精度对齐、投机解码或稀疏 / CP 边界异常**：临时设 `{"enable_mlapo": false}` 对比分段计算路径的输出；若原有配置含 `"mlapo_keep_prefill_weights": true`，须同步写为 `{"enable_mlapo": false, "mlapo_keep_prefill_weights": false}` 以免触发启动期 `ValueError`。
 
 想同时检查 `enable_mlapo`、`mlapo_keep_prefill_weights` 与已退役的 `VLLM_ASCEND_ENABLE_MLAPO` 混用时会怎样，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-mlapo-e6204d2b22cd&knob=cfg_enable_mlapo)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)确认退役变量边界。
 
 ## 对照源码
 
-- **字段声明与 `mlapo_keep_prefill_weights` 校验**：`c09d3e20:ascend_config.py#L606` [C1]。
+- **字段声明与 `mlapo_keep_prefill_weights` 校验**：`c09d3e20:ascend_config.py#L606, #L862-L874` [C1][C10]。
 - **角色与硬件能力门控**：`c09d3e20:attention/utils.py#L665-L675` [C2] 与 `device/hardware_profile.py#L368-L378` [C9]。
-- **MLA 量化过滤、权重释放与 SFA `PROLOG_V3`**：`c09d3e20:attention/mla_v1.py#L1040-L1044, #L1315-L1358, #L1496-L1523, #L1944-L1985` [C3][C6] 与 `attention/sfa_v1.py#L902-L903, #L1045-L1094` [C7]；PD 角色、量化模式与模型形态是否真正落入 MLAPO 由上述门控联立推导 [D]。
+- **MLA 量化过滤、权重释放与 SFA `PROLOG_V3`**：`c09d3e20:attention/mla_v1.py#L1040-L1044, #L1315-L1358, #L1496-L1523, #L1944-L1985` [C3][C4][C5][C6] 与 `attention/sfa_v1.py#L902-L903, #L1045-L1094` [C7][C8]；PD 角色、量化模式与模型形态是否真正落入 MLAPO 由上述门控联立推导 [D]。
 - **待核**：本工作区无 NPU 实机，暂无 DeepSeek MLA / SFA 多机开启前后的端到端 TPOT 实测数据 [!]。
 
 ## 参数定义（自动生成）
@@ -117,5 +118,5 @@ if self.mlapo_keep_prefill_weights:
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

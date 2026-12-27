@@ -1,7 +1,7 @@
 mode: native-svg
 id: param-load-risk-quantile-scope
 caption: >-
-  load_risk_quantile 风险换算标尺与生效边界：左侧展示分位数到 z 的非线性放大及同均值（10）不同标准差（0 vs 4）的风险分差；右侧划清「z 仅驱动候选生成（副本数 + 协方差 LPT），不改变门槛与最终 mean/p95 裁决」。
+  load_risk_quantile 风险换算标尺与生效边界：左侧示意分位数到 z 的非线性放大、按 20px/单位 等比例对比同均值（10）不同标准差（0 vs 4）的风险分条形，并说明拆卡如何消除单卡方差中的 +2·Cov 交叉项；右侧明确「先滞回筛层 → 再由 z 生成候选 → 最后按实窗均值/p95 终审」的分工边界。
 size: [900, 440]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L217-L244

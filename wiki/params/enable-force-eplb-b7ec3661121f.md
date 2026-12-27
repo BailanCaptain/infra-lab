@@ -80,7 +80,7 @@ file: param-enable-force-eplb-round-robin
 | 替换对象 | 仅整表替换 `topk_ids`，`topk_weights` 不变（含 `mix_placement` 追加的共享专家列） | 门控权重与专家编号彻底脱钩，输出无意义，严禁用于生产或精度评测 |
 | 生效时机与优先级 | 每次 MoE 前向均生效；排在显存探测 `enable_force_load_balance`（`elif`）之前 | 连 profile / dummy run 原有的随机均衡也会被覆盖；当前前向无通信方法对象时返回 `None` |
 | 与 EPLB 摆放关系 | 先完成 `log2phy`（逻辑专家到物理槽位）映射，随后整表覆盖为 `0..num_logical_experts-1` 轮转编号 | 不保留物理映射结果，也不适配静态摆放或冗余专家槽位 |
-| 互斥与形状硬约束 | `v0.30.0` / `v0.32.0rc` 仅对旧 `eplb_config.dynamic_eplb` [v0.34+ 已移除]（MoE 模型）抛 `ValueError`；`v0.34.0+` 移除了该检查并新增与 expert offload 的互斥；始终要求 `num_logical_experts % ep_size == 0` | **四版本均不拦截 MRv2 `--enable-eplb`**——做真实 EPLB 或精度测试时必须手动关闭本键；逻辑专家数不整除 `ep_size` 时建表报错 |
+| 互斥与形状硬约束 | `v0.30.0` / `v0.32.0rc` 仅对旧 `eplb_config.dynamic_eplb` [v0.34+ 已移除]（MoE 模型）抛 `ValueError`；`v0.34.0+` 移除了该检查并新增与 expert offload 的互斥；始终要求 `num_logical_experts % ep_size == 0` | **四版本均不拦截 MRv2 `--enable-eplb`**——做真实 EPLB 或精度测试时必须手动关闭本键；逻辑专家数不能被 `ep_size` 整除时建表报错 |
 
 ## 轮转表怎么算，何时建表与缓存？
 
@@ -114,11 +114,11 @@ expert_ids = row + col * experts_per_rank
   - `v0.30.0` / `v0.32.0rc` 中，`derive_and_validate` 的硬互斥只读取旧 MRv1 字段 `additional_config.eplb_config.dynamic_eplb` [v0.34+ 已移除]（且要求 `model_config` 非空、`is_moe` 为真），与平台层按 `--enable-eplb` 检查权重卸载和弹性 EP 分属两道校验；
   - `v0.34.0` / `main` 移除 `dynamic_eplb` 后，旧互斥检查一并删除，并在专家卸载校验（`expert_offload_config.py`）中新增对 `enable_force_eplb` 的互斥拦截；
   - **在全部四个版本中，MRv2 下同时传 `--enable-eplb` 与 `enable_force_eplb: true` 都不会启动报错**，却会让强制轮转直接覆盖 `log2phy` 映射并污染动态重排与模型输出，切勿指望启动校验兜底。静态摆放与冗余专家同样不被拦截，而轮转编号只覆盖 `0..num_logical_experts-1`，不保证均匀命中冗余槽位。
-- **建表形状约束**：建表时校验 `num_tokens > 0`、`top_k > 0`、`ep_size > 0` 以及**逻辑专家数须整除 EP 大小（`num_logical_experts % ep_size == 0`）**。`v0.30.0` / `v0.32.0rc` 的 MRv1 路径在非捕获预热期即会触发该检查，MRv2 与 `v0.34.0+` 则在首次按需建表时触发；通过整除检查仅满足建表前提，跨发出 rank 累加后的目标卡负载仍须按实际输入行数核对。
+- **建表形状约束**：建表时校验 `num_tokens > 0`、`top_k > 0`、`ep_size > 0` 以及**逻辑专家数必须能被 EP 规模整除（`num_logical_experts % ep_size == 0`）**。`v0.30.0` / `v0.32.0rc` 的 MRv1 路径在非捕获预热期即会触发该检查，MRv2 与 `v0.34.0+` 则在首次按需建表时触发；通过整除检查仅满足建表前提，跨发出 rank 累加后的目标卡负载仍须按实际输入行数核对。
 
 ## 对照源码
 
-- **字段声明、互斥校验与前向消费（`v0.30.0` 基线）**：`AscendConfig.enable_force_eplb` 声明见 `ascend_config.py#L580`，`derive_and_validate` 四条件互斥（针对旧 `dynamic_eplb`）见 `ascend_config.py#L690-L696` [C2][!]；`routed_experts.py#L670-L691` 先于 `enable_force_load_balance` 调用 `get_force_eplb_topk` 并覆盖 `mix_placement` 追加列 [C4][!]；MRv1 非捕获 `_dummy_run` 预建见 `model_runner_v1.py#L4267-L4269`。
+- **字段声明、互斥校验与前向消费（`v0.30.0` 基线）**：`AscendConfig.enable_force_eplb` 声明见 `ascend_config.py#L580` [C1]，`derive_and_validate` 四条件互斥（针对旧 `dynamic_eplb`）见 `ascend_config.py#L690-L696` [C2][!]；`routed_experts.py#L670-L691` 先于 `enable_force_load_balance` 调用 `get_force_eplb_topk` 并覆盖 `mix_placement` 追加列 [C4][!]；MRv1 非捕获 `_dummy_run` 预建见 `model_runner_v1.py#L4267-L4269` [C5]。
 - **轮转公式与推导核对**：`force_eplb.py#L24-L144` 实现取模轮转、整除校验、预建与缓存键 [C3]；由此推得单表连续布局下各卡最多差 1、跨 rank 偏移可累积成 `[4, 4, 4, 0]` 偏差以及覆盖 `log2phy` 后不适配静态/冗余摆放 [D]；压测吞吐与真实热点负载不可混用为工程推断 [I]。
 - **待核**：本工作区无 NPU 实机环境，尚无标准 MoE 部署下开启 `enable_force_eplb` 的端到端耗时与 MC2 吞吐实测对照。
 
@@ -130,8 +130,8 @@ expert_ids = row + col * experts_per_rank
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |
 
 ## 参数定义（自动生成）
 

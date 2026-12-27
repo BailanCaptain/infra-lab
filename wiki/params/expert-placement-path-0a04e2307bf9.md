@@ -78,19 +78,19 @@ vllm serve Qwen/Qwen3-30B-A3B \
 | --- | --- | --- |
 | 配置入口 | `--additional-config '{"eplb_config":{"expert_placement_path":"/path/to/file.json"}}'` | 类型 `str \| None`，默认 `None`；去首尾空白后必须是指向非目录的 `.json` 文件名（不能仅为 `".json"`） |
 | 生效前提 | 必须开启 `--enable-eplb` 且关闭弹性 EP | 未开启 `--enable-eplb` 时配置非空路径会在平台校验期直接抛 `ValueError` |
-| 冗余专家硬件边界 | Atlas A2 须设 `num_redundant_experts=0`；Atlas A3 / 950 支持非零且总专家槽位须整除 EP 规模 | A2 不支持冗余专家槽位，导出与导入快照中的 `num_redundant_experts` 在 A2 上必须为 `0` |
+| 冗余专家硬件边界 | Atlas A2 须设 `num_redundant_experts=0`；Atlas A3 / 950 支持非零且总专家槽位数必须能被 EP 规模整除 | A2 不支持冗余专家槽位，导出与导入快照中的 `num_redundant_experts` 在 A2 上必须为 `0` |
 | `mode="dynamic"` 行为 | 在全局 Rank 0 宿主机自动原子导出最优已提交摆放 | 仅当某次重排后的已提交布局在下次重排前测得严格更低的全模型 Rank 峰均负载比时才落盘更新 |
 | `mode="static"` 行为 | 必填输入路径；全局 Rank 0 读取并沿 PP/EP 组广播 | 校验 `version: 1`、EP 规模、逻辑/冗余专家数与全模型 MoE 层数后直接按物理槽位加载权重 |
 | 多机多节点定位 | 仅全局 Rank 0 的宿主机读/写该文件 | 其余 Rank 不直接访问本地磁盘，导入阶段由 Rank 0 经 CPU 通信组广播快照内容 |
 | 流水线与投机支持 | 支持 `pipeline_parallel_size > 1`（按 PP 阶段切层）与启用 EPLB 的 MoE 草稿 | 导出与导入均可包含可选 `draft` 分区 |
-| 版本可用性 | `v0.34.0` 起引入（`main` 延续） | `v0.30.0` / `v0.32.0rc` 传此键会被拒收（旧版使用独立 `expert_map_path` / `expert_map_record_path`） |
+| 版本可用性 | `v0.34.0` 起引入（`main` 延续） | `v0.30.0`（及 `v0.32.0rc` MRv1 回退）传此键报错，`v0.32.0rc` 默认 MRv2 下对不支持键告警并过滤忽略（旧版使用独立 `expert_map_path` / `expert_map_record_path`） |
 
 ## 导出与导入双语义及快照结构
 
 1. **动态导出触发条件（`mode="dynamic"`）**：
    - 第一次专家重排之前，EPLB 先观测初始摆放的每步 Rank 负载峰均比（peak-to-mean ratio）作为基线，此时**不会立刻写盘**。
-   - 之后在每次准备触发下一轮重排前，系统评估上一轮已提交摆放在真实推理窗口内的全模型 Rank 峰均比；只有当它**严格低于历史最佳值**时，才在全局 Rank 0 宿主机上以原子写方式更新 `expert_placement_path`。
-   - 这意味着校准压测至少需要跑满**两轮重排间隔**，才会在目标路径看到导出的快照文件。同时动态导出要求每个 PP 阶段有且仅有一个覆盖全部 Worker Rank 的 EP 组。
+   - 之后在每次准备触发下一轮重排前，系统评估上一轮已提交摆放在真实推理窗口内的全模型 Rank 峰均比；只有当它**严格低于历史最佳值**时，才在全局 Rank 0 宿主机上以原子写方式（先写临时文件再原子替换，避免进程中断留下残缺 JSON）更新 `expert_placement_path`。
+   - 这意味着跑满至少**两轮重排间隔**只是写出快照的**必要前提**——还须上一轮已提交摆法的实测峰均比严格优于历史基线，才会真正生成或更新快照文件。同时动态导出要求每个 PP 阶段有且仅有一个覆盖全部 Worker Rank 的 EP 组。
 2. **静态导入与快照格式（`mode="static"`）**：
    - 快照 JSON 需包含 `version: 1`、`ep_size`、`target`（含 `num_logical_experts`、`num_redundant_experts`、`physical_to_logical_map`）以及可选的 `draft` 条目。
    - 全局 Rank 0 读取文件后沿 PP 与 EP 的 CPU 通信组广播，每个 Rank 在加载检查点权重前独立核对拓扑与层数一致性，多 PP 阶段时按本阶段负责的 MoE 层自动切片；若存在支持 EPLB 的 MoE 草稿模型，须在目标模型绑定快照后再从同份快照的 `draft` 分区落位。
@@ -99,8 +99,8 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 | 危害等级 | 触发条件 | 实际后果 | 应对方式 |
 | --- | --- | --- | --- |
-| 静默无输出（常见误解） | 动态校准只跑了几十秒、还没经历至少两轮 EPLB 重排就停服 | 第一轮重排前只记录基线不写盘，或新布局峰均比未优于基线，导致目标路径**没有任何文件生成** | 校准运行至少覆盖两个重排周期，并使用贴近生产分布的真实流量 |
-| 运行期报错 | 在多机集群中把静态快照只放在非 Rank 0 节点、父目录不可写，或在 Atlas A2 上直接导入含非零 `num_redundant_experts` 的 A3/950 快照 | 仅全局 Rank 0 读写磁盘；找不到文件、权限不足或 A2 冗余专家拓扑不合法都会导致加载失败 | 把快照放至全局 Rank 0 可访问路径（或共享存储挂载点）；Atlas A2 固定 `num_redundant_experts=0` 且只导入匹配快照 |
+| 静默无输出（常见误解） | 动态校准只跑了几十秒、还没经历至少两轮 EPLB 重排就停服，或虽跑满两轮但新布局峰均比未严格优于基线 | 第一轮重排前只记录基线不写盘，两轮间隔仅为必要前提；未出现严格更低峰均比时目标路径**不会生成文件** | 校准运行至少覆盖两个重排周期，并使用贴近生产分布的真实流量 |
+| 运行期报错 | 在多机集群中把静态快照只放在非 Rank 0 节点、`static` 模式下 Rank 0 无法读取快照或 `dynamic` 导出时 Rank 0 父目录不可写，或在 Atlas A2 上直接导入含非零 `num_redundant_experts` 的 A3/950 快照 | 仅全局 Rank 0 访问磁盘：`static` 需可读快照、`dynamic` 需可写父目录；权限/路径错误或 A2 冗余专家拓扑不合法都会导致加载或导出失败 | `static` 确保快照在全局 Rank 0 可读（或挂共享存储），`dynamic` 确保全局 Rank 0 父目录可写；Atlas A2 固定 `num_redundant_experts=0` 且只导入匹配快照 |
 | 启动期硬拦截 | 路径不以 `.json` 结尾、仅写 `".json"`、指向已存在目录，或传入非字符串 | `validate_expert_placement_path` 在平台层与 `EplbConfig` 双重抛 `ValueError` | 传入完整 `.json` 文件路径（例如 `/data/eplb/placement.json`） |
 | 启动期硬拦截 | 配了 `expert_placement_path` 但未传 `--enable-eplb`，或设为 `mode="static"` 却漏传本路径 | 平台层直接抛 `ValueError` | 始终与 `--enable-eplb` 配套使用；静态模式下必填本路径 |
 | 版本迁移踩坑 | 沿用 `v0.30.0` 旧脚本里的 `expert_map_path` / `expert_map_record_path` 升到 `v0.34.0+` | 平台层把旧键按不支持字段过滤并告警，不会执行预期的导出或静态导入 | 升级至 `v0.34.0+` 后改用 `mode` + `expert_placement_path` |
