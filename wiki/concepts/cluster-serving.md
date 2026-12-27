@@ -111,7 +111,7 @@ file: cluster-specimen-routing
 顺着一个具体多轮对话走一遍，差距一目了然（以下数值为便于直觉理解的教学示意）：假设集群里有 `N = 4` 个独立副本，一位用户发来第 1 轮长文档问答，共 `2,000` 个词元。网关把它派给**副本 1**，副本 1 辛辛苦苦做完预填充（Prefill），顺手把这 `2,000` 个词元的 KV 块写进自己的显存缓存。半分钟后，用户追问了一句 `50` 个词元的第 2 轮问题（携带前 `2,000` 词元历史）：
 
 - **等概率随机分发**：如果只有副本 1 保留了这段历史，第二轮落到其他三台的概率就是 $3/4$。有 $N$ 个候选副本时，这个概率是 $(N-1)/N$。落到冷副本要重新预填前 `2,000` 个词元，首字等待时间随之增加。若采用严格轮询且没有其他请求穿插，下一轮就会到副本 2。
-- **如果网关具备前缀感知路由**：网关一看前缀指纹就知道“副本 1 存着这 `2,000` 词元”，果断把第 2 轮送回副本 1。副本 1 直接跳过前 `2,000` 个词元，只为新增的 `50` 个词元做一次极短的预填充，首字几乎瞬间蹦出。
+- **如果网关具备前缀感知路由**：网关一看前缀指纹就知道“副本 1 存着这 `2,000` 词元”，果断把第 2 轮送回副本 1。按分页前缀缓存的整块复用规则（以默认 `block_size = 128` 为例，$2{,}000 = 15 \times 128 + 80$），副本 1 直接跳过前 `15` 个满块（`1,920` 个词元），只需对末尾未满块的 `80` 个词元与新增的 `50` 个词元（合计 `130` 个词元；若历史恰好整除块大小如 `2,048` 词元，则仅算新增 `50` 个词元）做一次极短的预填充，首字几乎瞬间蹦出。
 
 这里有两条边界一定要分清，避免把直觉套错场景：
 1. **全站共享的全局热系统提示词**：如果所有用户都带同一段固定的系统提示词，而且它早已在全部 `N` 个副本的显存里常驻，那么轮询落到哪一台其实都能命中这段公共开头；只有在冷启动初期各副本还没铺满，才会出现短暂重算。
@@ -135,7 +135,7 @@ file: cluster-specimen-routing
 | `BlockRemoved` | 块被 LRU 淘汰或释放 | 立即从该副本索引摘除，避免把请求送进已淘汰的“假热副本” |
 | `AllBlocksCleared` | 整池清空（如重置前缀缓存、RL 换权或深睡唤醒） | 一次性清空该副本全量前缀索引 |
 
-每批消息通过独立 ZMQ 帧携带严格单调递增序号 `seq`（位于第 2 帧，在序列化 `KVEventBatch` 载荷之外）。发布端在环形缓冲区中保留最近 `buffer_steps = 10,000` 批事件（**包含当前最新这一批**），并为 `replay_endpoint` 设置重放高水位 $\text{HWM}_{\text{replay}} = 2 \times (\text{buffer\_steps} + 1) = \mathbf{20{,}002}$ 条 ZMQ 多帧消息。注意边界差 1 陷阱：设最后确认序号 $s_{\text{last}} = 0$、重连收到 $s_{\text{now}} = 10{,}001$（缺口 $\Delta s = 10{,}000$），此时缓冲里仅存 `2..10,001`，`seq = 1` 已被覆盖丢失！因此网关重连后不可只凭 $\Delta s \le 10{,}000$ 放行，必须按以下判据分流：
+每批消息通过独立 ZMQ 帧携带严格单调递增序号 `seq`（位于第 2 帧，在序列化 `KVEventBatch` 载荷之外）。发布端在环形缓冲区中保留最近 `buffer_steps = 10,000` 批事件（**包含当前最新这一批**）；自 `v0.34.0+` / `main` 起，源码进一步为 `replay_endpoint` 显式设置重放高水位 $\text{HWM}_{\text{replay}} = 2 \times (\text{buffer\_steps} + 1) = \mathbf{20{,}002}$ 条 ZMQ 多帧消息。注意边界差 1 陷阱：设最后确认序号 $s_{\text{last}} = 0$、重连收到 $s_{\text{now}} = 10{,}001$（缺口 $\Delta s = 10{,}000$），此时缓冲里仅存 `2..10,001`，`seq = 1` 已被覆盖丢失！因此网关重连后不可只凭 $\Delta s \le 10{,}000$ 放行，必须按以下判据分流：
 
 - **可增量恢复**：已配 `replay_endpoint`、请求从 $s_{\text{last}} + 1$ 补发，且**校验重放返回的首批序号严格等于 $s_{\text{last}} + 1$**，按序回放即可恢复精确索引；
 - **必须全量重置**：重放返回首序号 $> s_{\text{last}} + 1$（已有缺口被环形缓冲覆盖）、副本重启导致 `seq` 归零，或未配置 `replay_endpoint` 时，网关必须丢弃该副本旧索引并回退至实时 `/load` 均衡，随后续 `BlockStored` 事件逐步重建热索引，切忌带着残缺索引继续强亲和路由。
@@ -179,13 +179,13 @@ file: cluster-fig-probe-and-drain-timeline
 要彻底消灭滚动发布期间的 `HTTP 502` 与流式截断，按以下四步把编排层与引擎层严格对齐：
 
 1. **显式打开排空窗口（`--shutdown-timeout <T>`）**：启动 `vllm serve` 时务必传入大于 `0` 的超时秒数（如 `120` 秒），让引擎在收到 `SIGTERM` 时进入 `drain` 模式——拒收新推理任务，同时安心等在途流式响应把最后一个词元吐完。注意，把 `<T>` 仅设在 P99 时长之上并不能保证极端超长尾思考请求百分之百吐完，须结合真实业务生成时长分布与客户端重试策略综合定标。
-2. **先摘流量、再停进程（`lifecycle.preStop` 静默缓冲窗）**：在 Pod 的 `preStop` 钩子里留出一段缓冲等待（可从 `sleep 10`~`15` 秒起步，线上按网关实测的 `EndpointSlice` 摘除传播延迟校准）。这段时间里 Pod 已经从服务后端列表摘除、不再接新单，进程又依然稳稳活着继续服务已经放进来的请求，彻底堵死“路由表滞后导致的 502 窗口”。
+2. **先摘流量、再停进程（`lifecycle.preStop` 传播缓冲窗）**：在 Pod 的 `preStop` 钩子里留出一段传播缓冲等待（可从 `sleep 10`~`15` 秒起步，线上按网关实测的 `EndpointSlice` 摘除传播延迟校准）。这段时间里 Pod 已从服务后端列表摘除、不再接新单，进程仍继续服务已经放进来的请求，大幅收窄“路由表滞后导致的 502 窗口”（极端控制面延迟下仍存在残余竞态风险，需结合网关连接重试与被动摘除兜底）。
 3. **守住强杀宽限不等式（`terminationGracePeriodSeconds`）**：Kubernetes 从 Pod 进入 `Terminating` 状态那一刻就开始倒计时——`preStop` 耗时和 `SIGTERM` 后的排空耗时共用这同一把沙漏！务必满足：
 
 $$\text{terminationGracePeriodSeconds} > t_{\text{preStop}} + T_{\text{shutdown\_timeout}} + t_{\text{收尾余量}}$$
 
    如果宽限期设得比右边小，kubelet 根本不管你有没有排空完，倒计时一到直接发送 `SIGKILL` 强杀进程，前面所有优雅摘流配置瞬间白费。
-4. **原地停流换权重（`POST /pause`）**：如果只是强化学习在线同步权重（详见[强化学习 RL 权重同步](vllm-ascend-for-rl.md)）这类无需销毁容器的原地维护，只要挂载了对应控制面/开发路由，可直接调用 `POST /pause`：`mode=wait` 停止接新单并等在途请求自然吐完，`mode=abort` 立刻中止在途请求，`mode=keep` 则把请求原地冻结在队列里，等维护完毕调用 `/resume` 再继续吐字。
+4. **原地停流维护与换权重（`POST /pause`）**：对于无需销毁容器的原地维护，只要挂载了对应控制面/开发路由，可调用 `POST /pause` 并在完毕后调 `/resume`。须按维护性质严格选模式：涉及强化学习在线换权重（详见[强化学习 RL 权重同步](vllm-ascend-for-rl.md)）时，**必须选 `mode=wait`（停接新单并等在途请求自然吐完）或 `mode=abort`（立刻中止在途请求），并在装完新权重后清空前缀缓存**；**严禁在换权重期间选 `mode=keep`**——`keep` 仅适用于不改权重、不改变 KV 缓存语义的原地冻结暂停，若在冻结在途请求期间替换权重，恢复续写会让新权重查询读取旧权重产出的缓存（$Q(W_1)\cdot K(W_0)$），直接引发策略撕裂与 KV 污染。
 
 ## 多实例路由、探针与摘流核对清单
 
@@ -197,7 +197,7 @@ $$\text{terminationGracePeriodSeconds} > t_{\text{preStop}} + T_{\text{shutdown\
 | **网关索引过期或同机端口冲突** | 默认未开放重放。发布端达到高水位后慢订阅者可能漏收，多个实例也可能争用 `tcp://*:5557` | 分配独立端口并配置 `replay_endpoint`。重放窗口默认保留最近 `10,000` 批，超出窗口要重建索引 |
 | **“K8s 只配一条 `livenessProbe` 加大 `initialDelaySeconds` 就够了”** | 固定延迟设短了会在长录图或共享存储抢盘时陷入 `CrashLoopBackOff` 雪崩，设长了又拖慢正常启动后的故障发现 | 用 `startupProbe` 承接可变冷启动窗口，通过后再交棒 `readinessProbe` 与留足宽限的 `livenessProbe` |
 | **“发版给 `vllm serve` 发 `SIGTERM`，它会自动等请求说完再退”** | `--shutdown-timeout` 默认值为 `0`，收到 `SIGTERM` 直接走 `abort` 立即掐断全部在途流式响应；漏配 `preStop` 还会撞上路由同步滞后爆 `HTTP 502` | 显式设置 `--shutdown-timeout > 0`、`preStop` 静默等待，并严守 `terminationGracePeriodSeconds > preStop + T + 余量`；发版异常可对照[推理排障总纲](inference-troubleshooting.md)追查 |
-| **“线上任何实例都能直接调 `POST /pause` 原地停流换权重”** | 须在已挂载开发/控制面路由（如 RLHF 在线权重同步路由）时才可用；`abort`/`wait` 与 `keep` 对新请求的拒绝与排队行为不同 | 按场景选 `mode=wait`（排空后暂停）或 `mode=keep`（冻结排队），并在升级至新版本时核对路由模块路径变化 |
+| **“线上任何实例都能直接调 `POST /pause` 原地停流换权重”** | 须在已挂载开发/控制面路由（如 RLHF 在线权重同步路由）时才可用；`abort`/`wait` 与 `keep` 对在途请求与 KV 缓存的处理截然不同，换权重期间用 `keep` 会造成 $Q(W_1)\cdot K(W_0)$ 缓存污染 | 涉及换权重必须选 `mode=wait` 或 `mode=abort` 并清空前缀缓存；`mode=keep` 仅限不改权重且保留缓存的原地冻结维护，并在升级至新版本时核对路由模块路径变化 |
 
 ## 对照源码
 
@@ -221,5 +221,5 @@ vllm serve /path/to/Qwen3-8B \
 ```
 
 - **外部 DP 拉起与动态分桶代理**：`examples/external_online_dp` 说明单机与双机拉起方式[S1]，`launch_online_dp.py` 按本地 DP 秩切分 `ASCEND_RT_VISIBLE_DEVICES` 与 `9000 + i` 端口[C2]，并发调用 `run_dp_template.sh` 传入 `--data-parallel-size` / `--data-parallel-rank` / `--data-parallel-address` / `--data-parallel-rpc-port`[C3]。上游 `cli/serve.py` 区分 `--headless` 无前端从节点、逐秩 `--data-parallel-external-lb` / `--data-parallel-hybrid-lb` 与单机多端口 `--data-parallel-multi-port-external-lb`（触发 `run_dp_supervisor`）[C5]。独立多副本可参考 `examples/dynamic_bucket_load_balancer` 将后端按顺序拆成短/长序列组并按负载差与长度亲和动态重定向[S4]。
-- **路由遥测、启动探针与优雅摘流**：`--enable-server-load-tracking` 默认 `False`[C12]，开启后 `GET /load` 返回挂载包装器的推理路由上未结束的 `server_load` 计数[C11]。`KVEventsConfig` 在 `enable_kv_cache_events=True` 时默认经 ZMQ `tcp://*:5557` 广播 `BlockStored` / `BlockRemoved` / `AllBlocksCleared`；默认 `replay_endpoint=None`，默认缓存近 `buffer_steps=10_000` 批（含当前批）并在重放端设 `2 * (buffer_steps + 1) = 20,002` 高水位（`vllm@65ada0c4` 配置、第 2 帧 `seq` 协议与重放缓冲边界见来源 16–19）。本地队列满会阻塞入队，ZMQ 发布高水位可能导致慢订阅者漏收[C14][C15]。单实例启动初先由 `setup_server()` 绑定套接字，完成 `build_async_engine_client()` 后再进 `build_and_serve()` 服务 HTTP[C7]；`GET /health` 调用 `client.check_health()` 返 `200` 或在 `EngineDeadError` 时返 `503`[C10]。`DPSupervisor` 等全部子 DP 服务就绪后才调用 `_start_server()` 监听聚合端口，监听后按 `is_ready` 对 `/health`、`/ready`、`/readyz` 返 `200` 或 `503`[C6]。退出时 `VllmConfig.shutdown_timeout` 默认 `0`[C9]，`handle_shutdown()` 按 `timeout == 0` 走 `abort`、否则走 `drain`，且同文件 `watchdog_loop` 每 `5.0 s` 巡检引擎异常[C8]；挂载控制面路由时可调 `POST /pause` 选 `abort`/`wait`/`keep` 三模式[C13]。
+- **路由遥测、启动探针与优雅摘流**：`--enable-server-load-tracking` 默认 `False`[C12]，开启后 `GET /load` 返回挂载包装器的推理路由上未结束的 `server_load` 计数[C11]。`KVEventsConfig` 在 `enable_kv_cache_events=True` 时默认经 ZMQ `tcp://*:5557` 广播 `BlockStored` / `BlockRemoved` / `AllBlocksCleared`；默认 `replay_endpoint=None`，默认缓存近 `buffer_steps=10_000` 批（含当前批），自 `v0.34.0+` / `main` 起在重放端显式设 `2 * (buffer_steps + 1) = 20,002` 高水位（`vllm@65ada0c4` 配置、第 2 帧 `seq` 协议与重放缓冲边界见来源 16–19）。本地队列满会阻塞入队，ZMQ 发布高水位可能导致慢订阅者漏收[C14][C15]。单实例启动初先由 `setup_server()` 绑定套接字，完成 `build_async_engine_client()` 后再进 `build_and_serve()` 服务 HTTP[C7]；`GET /health` 调用 `client.check_health()` 返 `200` 或在 `EngineDeadError` 时返 `503`[C10]。`DPSupervisor` 等全部子 DP 服务就绪后才调用 `_start_server()` 监听聚合端口，监听后按 `is_ready` 对 `/health`、`/ready`、`/readyz` 返 `200` 或 `503`[C6]。退出时 `VllmConfig.shutdown_timeout` 默认 `0`[C9]，`handle_shutdown()` 按 `timeout == 0` 走 `abort`、否则走 `drain`，且同文件 `watchdog_loop` 每 `5.0 s` 巡检引擎异常[C8]；挂载控制面路由时可调 `POST /pause` 选 `abort`/`wait`/`keep` 三模式[C13]。
 - **教学设定、推导与现场实测边界**：文中 `N = 4`、`2,000` 词元历史与 `50` 词元追问、示例探针预算 `60 × 10 s = 600 s` 及 `preStop` 起步等待 `10–15 s` 为教学示例设定[A]；独立会话单热副本的 $1/N$ 放置概率及 `terminationGracePeriodSeconds` 宽限不等式为逻辑推导[D]；Kubernetes 三层探针分工、网关索引重建与排空窗口校准属本站工程建议，须按目标集群存储带宽、录图耗时与业务长尾分布实测定标[I]。

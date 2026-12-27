@@ -1,21 +1,13 @@
 mode: native-svg
 id: core-cli-myths-vs-truth
 caption: >-
-  vllm serve 参数求值三阶段流水线（代码默认值 → 用户显式值 → 昇腾平台覆写）与 Ascend 910B3（进程可见 60.96 GiB）显存水位出口对照（默认 0.92 对应 56.08 GiB 预算内 + 4.88 GiB 余量 vs 显式 0.90 对应 54.86 GiB + 6.10 GiB 防录图 OOM）。
-size: [900, 268]
+  Ascend 910B3（进程可见 T=60.96 GiB、启动初始空闲 F≈60.57 GiB）三档显存水位（u=0.90 / 默认 0.92 / 0.96）的名义预算外余量 (1−u)T 与真实初始空闲录图余量 F−uT 对照，及 Qwen3-0.6B 录图 OOM 实测边界。
+size: [900, 264]
 pins:
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L232-L244"
-    symbols:
-      - get_device_total_memory
-      - NotImplementedError
   - source: "vllm@ced6857a:vllm/config/cache.py#L103-L110"
     symbols:
       - gpu_memory_utilization
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1318-L1342"
+  - source: "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L601-L638"
     symbols:
-      - requires_piecewise_compilation
-      - enable_super_kernel
-  - source: "vllm-ascend@c09d3e20:vllm_ascend/envs.py#L66-L69"
-    symbols:
-      - ASCEND_HOME_PATH
-      - HCCL_SO_PATH
+      - determine_available_memory
+      - requested_memory

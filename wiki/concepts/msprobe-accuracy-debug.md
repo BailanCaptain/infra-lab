@@ -71,7 +71,7 @@ updated: '2026-12-07'
 
 昇腾 **MindStudio `msprobe`**（逐层精度比对与张量转储工具）采用的正是「**先看全层体检摘要，再只切一片高清切片**」的两轮策略：
 
-1. **第一轮只存轻摘要（`statistics`）**：在每一层或算子出口只记四个数字——最大值（`Max`）、最小值（`Min`）、均值（`Mean`）和 L2 模长（`Norm`，开启 `summary_mode="md5"` 时另附 CRC-32）。磁盘占用微乎其微，却足够沿前向顺序画出一张逐层对照曲线，一眼看出**第一个发生数值断崖或首现 `NaN/Inf` 的层号 `Layer k`**。既然第 `k+1` 层之后只是被上游带偏的受害者，就完全不需要全量保存它们。
+1. **第一轮只存轻摘要（`statistics`）**：在每一层或算子出口只记四个数字——最大值（`Max`）、最小值（`Min`）、均值（`Mean`）和 L2 模长（`Norm`，开启 `summary_mode="md5"` 时另附 CRC-32）。磁盘占用微乎其微，却足够沿前向顺序画出一张逐层对照曲线，快速筛出**候选首分歧层 `Layer k`**（即首个出现 `NaN/Inf` 或统计摘要断崖跳变的层）。需要留意：单纯四项标量摘要对元素排列置换不敏感（例如 `[1, 2]` 与 `[2, 1]` 的 `Max / Min / Mean / Norm` 完全相同），因此若首层摘要全等但最终结果已分歧，应开启 `summary_mode="md5"` 校验和或直接切入第二轮单层 `tensor` 确认。既然第 `k+1` 层之后只是被上游带偏的受害者，就完全不需要全量保存它们。
 2. **第二轮只存单层真实张量（`tensor`）**：把范围缩死到第 `k` 层与出错的那一步 `step t`，仅把这一小段内的算子输入/输出存成 `.pt` 原始张量，与标杆逐算子核对。谁的**输入还几乎完全一致、输出却突然发散**，谁就是这起精度事故的真正源头。
 
 判断两个张量「到底算不算对齐」，实战中不能只盯单一指标，而是把三把尺子合在一起看（下述向量数值均为教学示意）：
@@ -95,11 +95,11 @@ file: msprobe-fig-layer-isolation
 
 | 工具 | 适用场景与阶段 | 它帮你回答什么问题 | 运行开销与使用副作用 |
 |---|---|---|---|
-| **Runtime Guard（在线异常守卫）** | 生产环境实时监控（`v0.32.0rc+` 起合入二代执行器 MRV2，默认关闭，支持 `runtime_config.json` 热更新） | 在线捕获**偶发性**重复生成（`token_repeat`）、非有限 `logits`（`logits_finite`）与投机接受率异常（`spec_acceptance`），落盘结构化报告并可按配额转储键值缓存（KV）切片（`dump_kv`） | 检测关闭时开销近乎为零；不改动模型执行路径，但只定位到请求与 KV 缓存级，不拆解单层内部算子 |
+| **Runtime Guard（在线异常守卫）** | 生产环境实时监控（`v0.32.0rc+` 起合入二代执行器 MRV2，默认关闭，支持 `runtime_config.json` 热更新） | 在线捕获**偶发性**重复生成（`token_repeat`）、非有限 `logits`（`logits_finite`）与投机接受率异常（`spec_acceptance`）；默认仅落盘结构化报告（`save_sensitive_info=false` 不保存原始提示词/词元，`dump.auto_max_times=0` 不自动转储 KV），显式开启配额后才可转储最后 PP 阶段的 KV 切片（`dump_kv`） | 检测关闭时开销近乎为零；不改动模型执行路径，但仅覆盖最后 PP 阶段且止于请求/KV 级，不拆解单层内部算子 |
 | **`batch_invariant`（批不变确定性模式）** | 离线对照实验（`v0.30.0` 起支持 `VLLM_BATCH_INVARIANT=1` 及 `rl_config.enable_batch_invariant` 联动，需已安装开源算子编译器 Triton 或昇腾原生 AscendC 批不变算子库） | 判断异常是否源于**并发批大小或请求排布变化引发的浮点累加顺序漂移**（原理见[批不变性](batch-invariance.md)） | 会强制关闭权重分形排布（`weight_nz_mode=0`）并让 `enable_custom_op()` 返回 `False`（同步关掉受该门禁控制的 `vllm_ascend_C` 自定义核），吞吐会下降；打开后若恢复正常，须继续拆分究竟是批漂移还是自定义核缺陷 |
 | **`msprobe` 逐层精度比对** | 离线隔离环境精确定位（`v0.30.0` 在初代 MRV1 与二代 MRV2 均内建钩子，`v0.32.0rc` 默认切 MRV2 且 V1 迁至 `worker/v1/` 兜底，`v0.34.0+` 物理移除 V1 由 MRV2 唯一承接） | 针对**单条能稳定复现的错题**，逐模块（`L0`）或逐算子（`L1`/`mix`）抓统计摘要与原始张量，与标杆逐站比对锁定**第一处分歧算子** | 磁盘与推理耗时开销大，严禁直接开在生产高并发节点；须用单条固定请求、关闭干扰特性后在隔离环境运行 |
 
-顺着这套分层分工，现场排障只要走三步：第一，在 `v0.32.0rc+` 线上集群先开 **Runtime Guard** 捞出偶发异常的原始输入与 KV 现场（`v0.30.0` 基线则直接从离线受控复现起步）；第二，在隔离测试机分别跑 `--enforce-eager`（关图模式）和 `VLLM_BATCH_INVARIANT=1` 做对照，几分钟就能切分出问题是否与整图捕获、自定义核或批形状有关；第三，一旦拿到**单条请求稳定必现**的最小样本，就祭出 **`msprobe`** 逐层定位首个分歧算子。
+顺着这套分层分工，现场排障只要走三步：第一，在 `v0.32.0rc+` 线上集群先开 **Runtime Guard** 抓出偶发异常的请求报告定位触发条件（如需保留原始输入词元或转储最后 PP 阶段 KV，须按需显式打开 `save_sensitive_info` 与 `dump_kv` 限额；`v0.30.0` 基线则直接从离线受控复现起步）；第二，在隔离测试机分别跑 `--enforce-eager`（关图模式）和 `VLLM_BATCH_INVARIANT=1` 做对照，几分钟就能切分出问题是否与整图捕获、自定义核或批形状有关；第三，一旦拿到**单条请求稳定必现**的最小样本，就祭出 **`msprobe`** 逐层定位首个分歧算子。
 
 ## 逐算子模式与图模式如何接入，以及由粗到细四步定位法
 
@@ -120,7 +120,7 @@ file: msprobe-fig-layer-isolation
 选定后端后，千万不要一上来就对整张模型开 `task: "tensor"`，走完下面由粗到细的四步法即可把几十层模型收敛到单个算子：
 
 1. **锁死单条错题与对比标尺**：只准备 1 条稳定必现错误的提示词（prompt），锁定 `temperature=0`，并把最大生成长度（`/v1/completions` 用 `max_tokens`，`/v1/chat/completions` 用 `max_completion_tokens`）截在首次出错步之后几步，避免多余步数刷屏。**单卡调试时，`dump_config` 里的 `rank` 必须填 `[]`（空列表）**，不要填 `[0]`。
-2. **第一轮 `statistics` 摘要粗筛找首错层**：`msprobe` 用 `level` 决定采集粒度——`L0` 盯住每个 PyTorch 模块（`nn.Module`）并生成网络拓扑 `construct.json`，`L1` 盯住更细的算子接口（`torch.api`，此时 `construct.json` 为空），`mix` 同时保留两者；用 `task` 决定存什么内容——`statistics` 只存轻量摘要，`tensor` 才存原始数值。第一轮设 `"task": "statistics"`（搭配 `L0`、`L1` 或 `mix`），把 `step{t}/rank{id}/dump.json` 里每一步的 `Max / Min / Mean / Norm` 与 CPU/GPU/Eager 标杆按执行序对齐，很快就能圈出**第一个出现 `NaN/Inf` 或统计量断崖跳变的层号 `layers.k` 与调度步 `step t`**。
+2. **第一轮 `statistics` 摘要粗筛找首错层**：`msprobe` 用 `level` 决定采集粒度——`L0` 盯住每个 PyTorch 模块（`nn.Module`）并生成网络拓扑 `construct.json`，`L1` 盯住更细的算子接口（`torch.api`，此时 `construct.json` 为空），`mix` 同时保留两者；用 `task` 决定存什么内容——`statistics` 只存轻量摘要，`tensor` 才存原始数值。第一轮设 `"task": "statistics"`（搭配 `L0`、`L1` 或 `mix`），把 `step{t}/rank{id}/dump.json` 里每一步的 `Max / Min / Mean / Norm` 与 CPU/GPU/Eager 标杆按执行序对齐，即可筛出**候选首个出现 `NaN/Inf` 或统计量断崖跳变的层号 `layers.k` 与调度步 `step t`**（若怀疑元素重排导致四项标量相同，可改用 `"summary_mode": "md5"` 核对校验和）。
 3. **第二轮把范围缩死到单层单步并切换 `tensor`**：拿到第 `k` 层第 `t` 步后，在逐算子模式下把 `"step"` 缩成 `[t]`，再用成对起止算子/模块名 `"scope": [start_name, end_name]`（注意必须是首尾成对的两个名字，不能只传单个元素）或 `"level": "mix"` 搭配 `"list"` 圈住这一层。随后把顶层 `"task"` 改为 `"tensor"`，**并同步把子配置字典的键名从 `"statistics": {...}` 改成 `"tensor": {"scope": [...], "list": [...], "data_mode": ["all"]}`**，只把这一层的 `.pt` 原始张量落盘到 `dump_tensor_data/`。
 4. **双侧可视化比对与三尺联合收敛**：若采集级别为 `L0` 或 `mix`（具备非空 `construct.json`），可直接运行 `msprobe graph_visualize -tp <待测目录> -gp <标杆目录> -o <输出目录> -oc` 生成 `compare_{timestamp}.vis.db`，并在 TensorBoard（`tb_graph_ascend` 插件）里沿高亮高差节点逐层展开；核对 `.pt` 张量时，先核对两者的 `shape` 与 `dtype` 一致，再同时计算**最大绝对误差（及相对误差）**、**余弦相似度**并检查 **`NaN/Inf`**。凡是**输入高度对齐、输出突然发散**的算子，就是最高优先级的排查起点；同时结合原始数值区分「算子或缩放系数本身算错」与「前两名候选打分本就几乎并列、微小浮点差异导致 `top-k` 翻盘」。
 
@@ -159,7 +159,7 @@ curl http://localhost:8000/v1/completions \
   -d '{"model":"/path/to/Qwen3-8B","prompt":"Explain gravity in one sentence.","max_tokens":8,"temperature":0}'
 ```
 
-对同一条输入在标杆侧（CPU/GPU 或正常分支）同样落盘到 `/data/msprobe_dump/bench` 后，用 `msprobe graph_visualize` 生成双侧对比数据库并在 TensorBoard（需安装 `tb_graph_ascend` 插件）查看高亮高差节点：
+对同一条输入在标杆侧（CPU/GPU 或正常分支）同样落盘到 `/data/msprobe_dump/bench` 后，用 `msprobe graph_visualize` 生成双侧对比数据库并在 TensorBoard（需安装 `tb_graph_ascend` 插件）查看高亮高差节点（`-tp` 与 `-gp` 指向包含 `construct.json` 与 `dump.json` 的对应 `step{t}` 目录；多卡分布落盘时指向具体 `step{t}/rank{id}` 子目录）：
 
 ```bash
 msprobe graph_visualize \

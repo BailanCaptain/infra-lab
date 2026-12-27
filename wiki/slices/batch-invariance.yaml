@@ -46,10 +46,10 @@ notes: |
 sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1747-L1834"
   - "vllm-ascend@8b228fa5:vllm_ascend/attention/attention_v1.py#L1015-L1035"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/batch_invariant.py#L42-L195"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L630-L650"
-  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/batch_invariance.md#L184-L210"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/triton/docs/matmul_bias_persistent.md#L1-L49"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/batch_invariant.py#L42-L195"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L630-L650"
+  - "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/batch_invariance.md#L184-L210"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/triton/docs/matmul_bias_persistent.md#L1-L49"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

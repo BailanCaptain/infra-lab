@@ -161,7 +161,7 @@ file: sleep-mode-fig-levels-and-wakeup
 沿着时序图从上往下走，控制层还有四条容易踩坑的边界必须摸清：
 - **二级深睡必须按“三步走”分阶段唤醒**：先调用 `wake_up(tags=["weights"])` 给新权重腾出物理显存并恢复模型 `buffers` → 外部重载或经由训练端写入结构兼容的新权重 → 最后调用 `wake_up(tags=["kv_cache"])` 重建空缓存池（若开了额外清理，此时也会重建业务通信组与重录静态计算图）。注意：更换完全不同架构的新模型涉及模型对象与缓存规格重建，单靠睡眠接口无法完成。
 - **在途请求处理与睡眠深度是两个独立旋钮**：`/sleep` 默认按 `mode=abort` 立刻中止在跑请求；在线服务若希望等当前请求自然吐完再睡，可改传 `mode=wait`（进程内离线引擎不支持等待排空）。暂停调度另支持 `mode=keep` 保留请求，但一旦进入 `level=1` 或 `2`，旧键值缓存一定会被清空，不能指望保留请求就能原地续用旧缓存。
-- **分标签唤醒的调度放行时机**：在 `v0.30.0` 基线里，引擎核心在 `wake_up()` 中会检查执行器是否全部标签都已唤醒，只有全部醒来才恢复请求调度；因此单唤醒 `weights` 时调度器仍保持暂停。即便如此，**二级深睡务必在唤醒 `kv_cache` 之前完成新权重重载**——一旦先唤醒了 `kv_cache`（或不带标签一键全唤醒），执行器即宣告清醒并放行流量，读到未重载的脏显存就会吐出乱码。此外，切勿仅凭早期前端接口返回 HTTP 200 就立刻开训或放流，交接前应确认实际睡眠/唤醒操作落定。
+- **分标签唤醒的调度放行时机**：在 `v0.30.0` 基线里，引擎核心在 `wake_up()` 中会检查执行器是否全部标签都已唤醒，只要仍有任意休眠标签未醒，请求调度就保持暂停；因此双池深睡后单唤醒 `weights` 时调度器不会提前放行。即便如此，**二级深睡务必在唤醒最后一个休眠标签（即补唤 `kv_cache`，或不带标签一键全唤醒）之前完成新权重重载**——一旦全部休眠标签均已唤醒，引擎核心即自动恢复请求调度；若此时权重尚未重载完毕，新流量将读到未初始化的脏显存并吐出乱码。生产控制端在权重重载与 `kv_cache` 重建完成且贪心探针通过前仍应由外部继续挡流（若前置另行调用过 `/pause`，结束后还须配套 `/resume`），切勿仅凭早期前端接口返回 HTTP 200 就立刻开训或放流。
 - **多数据并行（DP）组的暂停共识**：当存在多个 DP 执行组时，暂停路径会先完成各卡的暂停共识；若上一轮暂停仍在途就急着调用恢复，引擎会直接报错要求等待暂停异步结果（`Future`）完成后再恢复。
 
 ## Ascend 910B3 真机实测：唤醒提速 38.61× 与 NZ 守卫拆解
@@ -172,7 +172,7 @@ file: sleep-mode-fig-levels-and-wakeup
 
 **① 为什么 BF16 模型原本没转分形排布，唤醒却照样报 `FRACTAL_NZ` 错？** 先分清“张量真格式”和“守卫查什么”：在非 310P 设备上，普通 `BF16 / FP16` 权重只有在 `weight_nz_mode == 2` 时才会转为昇腾硬件友好的分形分块排布（`FRACTAL_NZ`），默认的 `weight_nz_mode == 1` 只转量化权重，所以 `Qwen3-8B` 的 BF16 权重其实一直保持普通行优先排布（`ND`）。但 `NPUWorker.wake_up()` 并不检查张量的实际布局，而是直接读配置项 `if nz_mode:`——只要非零就直接抛 `ValueError`（未改配置对照实测中，一级浅睡耗时 `16.593 s`、释放 `48.37 GiB`、工作进程报剩余 `3.02 GiB`，但在唤醒瞬间被该守卫拦截）。因此，对 BF16 模型显式设 `'{"weight_nz_mode": 0}'`（或开启 `rl_config.enabled: true`）**不会损失任何在线计算布局优化**。
 
-**② 显式设 `weight_nz_mode=0` 后的五阶段真机实测明细**（主机进程树常驻物理内存记作 **RSS**）：
+**② 显式设 `weight_nz_mode=0` 后的五阶段真机实测明细**（主机进程树常驻物理内存记作 **RSS**；表中 `npu-smi` 原始单位 `MB` 按二进制 MiB，即除以 `1,024` 换算为 `GiB`）：
 
 | 实测检查点（单卡 `Qwen3-8B` BF16，`weight_nz_mode=0`） | `npu-smi` 板级显存占用 | 扣除初始空载基线差值 | 主机进程树 RSS | 耗时与输出校验 |
 | --- | ---: | ---: | ---: | --- |
@@ -214,7 +214,7 @@ vllm serve Qwen/Qwen3-8B \
 
 **配方 B：强化学习训推同卡一键配置（`rl_config.enabled: true` 自动剥离冲突项）**
 
-开启 `rl_config.enabled: true` 后，框架会自动调用 `_disable_expandable_segments()` 剥离 `expandable_segments`、将 `weight_nz_mode` 强制清零并注入 `VLLM_SERVER_DEV_MODE=1`；若训练端极度缺显存、连池外通信组与计算图工作区都要腾出，再将 `sleep_mode_extra_cleanup` 设为 `true`（默认可先保持 `false` 减少重建耗时）：
+开启 `rl_config.enabled: true` 后，框架会自动调用 `_disable_expandable_segments()` 剥离 `expandable_segments`、将 `weight_nz_mode` 强制清零并注入 `VLLM_SERVER_DEV_MODE=1`；若训练端极度缺显存、连池外通信组与计算图工作区都要腾出，再将 `sleep_mode_extra_cleanup` 设为 `true`（默认可先保持 `false` 减少重建耗时）。**注意**：`rl_config.enabled` 不会自动配置权重传输引擎；若二级深睡后拟走 `npu_ipc` / `hccl` 权重传输协议灌权，须在启动时额外传入 `--weight-transfer-config '{"backend": "npu_ipc"}'`（跨卡换 `"hccl"`，否则调用更新接口会直接报 `Weight transfer not configured`，详见[vLLM-Ascend 用于 RL](vllm-ascend-for-rl.md)）：
 
 ```bash
 export ASCEND_RT_VISIBLE_DEVICES=0
@@ -235,12 +235,22 @@ vllm serve Qwen/Qwen3-8B \
 curl -X POST 'http://127.0.0.1:8000/sleep?level=1&mode=wait'
 curl 'http://127.0.0.1:8000/is_sleeping'
 curl -X POST 'http://127.0.0.1:8000/wake_up'
+```
 
-# 2) 二级深睡（丢弃 weights 与 kv_cache 两池，仅存 named_buffers）与三步分阶段唤醒
+二级深睡（`level=2`）拆成两段执行，**严禁把两段合并成一次性脚本连续执行**——必须等中间权重重载与全卡同步全部通过后再唤醒 `kv_cache`：
+
+```bash
+# 2a) 二级深睡（丢弃 weights 与 kv_cache 两池，仅存 named_buffers）并仅先唤醒权重池
 curl -X POST 'http://127.0.0.1:8000/sleep?level=2'
 curl -X POST 'http://127.0.0.1:8000/wake_up?tags=weights'
-# 此处经由 collective RPC 或权重传输引擎向各 Worker 原地灌入兼容新权重
+```
+
+> **必经阻塞闸门（禁止跳过）**：此时各 Worker 权重池仅为刚挂上物理页的未初始化空壳。请先完成兼容新权重重载并确认加载键集完整无漏层，再执行下方第二步——两条重载路径的前提须在启动前对齐：① 若经 `collective_rpc` 直接在各 Worker 原地调用 `model.load_weights(...)`，确认权重路径与切分一致即可；② 若经 `npu_ipc` / `hccl` 权重传输引擎执行 `start → update → finish_weight_update`，**启动命令必须预先配置 `--weight-transfer-config`**（`rl_config.enabled: true` 不会代配，漏配会直接抛 `Weight transfer not configured`，详见[vLLM-Ascend 用于 RL](vllm-ascend-for-rl.md)）：
+
+```bash
+# 2b) 确认新权重重载全部完成后，再唤醒 KV 池重建空缓存并核验清醒状态
 curl -X POST 'http://127.0.0.1:8000/wake_up?tags=kv_cache'
+curl 'http://127.0.0.1:8000/is_sleeping'
 ```
 
 离线 Python 推理通过 `LLM(..., enable_sleep_mode=True, additional_config={"weight_nz_mode": 0})` 开启，对应 `llm.sleep(level=1)` / `llm.wake_up()`（离线进程内引擎不支持 `mode=wait` 排空；旧环境变量 `COMPILE_CUSTOM_KERNELS=1` 仅面向早于 `v0.12.0rc1` 的历史版本）。验证释放量与一致性时，用 `torch.npu.mem_get_info()` 记录睡前/睡后/醒后占用，并核对工作进程日志 `Sleep mode (level=%s) freed %.2f GiB memory, %.2f GiB memory is still in use.`（反映整卡前后差值，受同卡其他进程影响）以及唤醒前后同提示词的生成输出。

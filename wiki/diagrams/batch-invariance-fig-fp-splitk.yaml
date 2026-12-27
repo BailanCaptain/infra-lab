@@ -16,7 +16,7 @@ pins:
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L975-L1085'
     symbols:
       - npu_fused_infer_attention_score
-  - source: 'vllm-ascend@9228f19e:vllm_ascend/batch_invariant.py#L100-L195'
+  - source: 'vllm-ascend@d9945916:vllm_ascend/batch_invariant.py#L100-L195'
     symbols:
       - set_deterministic_level
       - enable_batch_invariant_mode

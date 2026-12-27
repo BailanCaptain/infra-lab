@@ -36,13 +36,13 @@ notes: |
   - 只有升级到 `v0.34.0` 及以上才具备 `sparse_hccl` 稀疏权重更新与投机草稿权重同步能力；在 `v0.30.0` 与 `v0.32.0rc` 传 `backend="sparse_hccl"` 会因未注册而直接报错。
   - 历史双机异构模型 `GLM-5.3-Flash`（`db701c1f`、`TP8 / DP2 / EP16`、`W8A8`）接入 RL 的四道关卡已剥离归档至 [双机 GLM 接入 RL 的四道异构关卡](glm-5-3-flash-ascend-runtime.md#双机-glm-接入-rl-的四道异构关卡)。
 sources:
-  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/rl.md#L221-L284"
-  - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rl.md#L617-L907"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/rl.md#L221-L284"
+  - "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/rl.md#L617-L907"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L45"
   - "vllm@5df63a72:vllm/entrypoints/rl/online/api_router.py#L31-L82"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L55"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/weight_transfer/sparse_hccl_engine.py#L97-L131"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L457-L473"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L55"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/weight_transfer/sparse_hccl_engine.py#L97-L131"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L457-L473"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

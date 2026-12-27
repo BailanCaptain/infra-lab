@@ -73,11 +73,11 @@ updated: '2026-12-06'
 
 | 冲击维度 | `v0.30.0` 生产主基线 | `v0.32.0rc` 过渡版 | `v0.34.0` / `main` 硬切版 |
 | --- | --- | --- | --- |
-| **① 执行器（MRV1 → MRV2）** | 默认 MRV1；PCP 等 5 类特性要求显式设 `=1` | **默认翻转为 MRV2**；7 项黑名单或设 `=0` 回退 V1 | **彻底删除 MRV1**；残留 `VLLM_USE_V2_MODEL_RUNNER=0` 抛 `ValueError` |
+| **① 执行器（MRV1 → MRV2）** | 默认 MRV1；预填充上下文并行（PCP）等 5 类特性要求显式设 `VLLM_USE_V2_MODEL_RUNNER=1` | **默认翻转为 MRV2**；7 项黑名单或设 `=0` 回退 V1 | **彻底删除 MRV1**；残留 `VLLM_USE_V2_MODEL_RUNNER=0` 抛 `ValueError` |
 | **② 原生分块 FP8** | A2/A3 静默反量化回 BF16（显存 2×）；950 转 MXFP8 | 延续 A2/A3 静默反量化回 BF16 | **A2/A3 硬抛 `NotImplementedError`**；950 新增 `fp8_mode` 原生/微缩放切换 |
 | **③ 专家负载均衡（EPLB）** | 仓内旧 `eplb/`（V1）与上游 `--enable-eplb` 并存 | 延续双轨，保留旧目录供 V1 回退 | **删除旧内置 `eplb/` 目录**，统一外置上游 `--enable-eplb`（旧 V1 字段告警剔除） |
-| **④ 配置与旋钮收口** | 4 个旧环境变量退役迁入 JSON（`envs.py` 14 条） | `envs.py` 缩至 12 条，仍留 CPP，暂增 `b1_paged_verify` | **移除 `profiling_chunk_config` / `dynamic_spec_config`**（传旧键触发 `extra="forbid"`） |
-| **⑤ 水位与 950 自研库** | `gpu_memory_utilization` 默认 `0.92`（910B3 余 `4.88 GiB`）；A5 关自研算子库 | 延续 `0.92` 与四家族 `HardwareProfile` | 水位按模式解析（昇腾仍 `0.92`，可扩展池 `1.0`）；**A5 恢复 `RUNTIME_CUSTOM_OPS`** |
+| **④ 配置与旋钮收口** | 4 个旧环境变量退役迁入 JSON（`envs.py` 14 条） | `envs.py` 缩至 12 条，仍留动态分块流水 CPP（`profiling_chunk_config`），暂增 `b1_paged_verify` | **移除 `profiling_chunk_config` / `dynamic_spec_config`**（传旧键触发 `extra="forbid"`） |
+| **⑤ 水位与 950 自研库** | `gpu_memory_utilization` 默认 `0.92`（910B3 名义余 `4.88 GiB`）；A5（昇腾 950）关自研算子库 | 延续 `0.92` 与四家族 `HardwareProfile` | 水位按模式解析（昇腾仍 `0.92`，可扩展池 `1.0`）；**A5（昇腾 950）恢复 `RUNTIME_CUSTOM_OPS`** |
 | **⑥ 量化与序列并行** | `W8A8_MIX` 移除 MoE 仅留 `linear`；`FLASHCOMM1` 留环境兜底 | 延续线性层注册与 `FLASHCOMM1=1` 逻辑或兜底 | 上游移除 `PassConfig.enable_sp`；SP 与 `quantized_all_reduce_config` 互斥自动关闭 |
 
 想把现网的 `vllm serve` 启动命令直接做一次跨版本体检，提前看清升到 `v0.32.0rc`、`v0.34.0` 或 `main` 时哪些参数会静默失效或当场拒载，直接打开 [推理工作台](#/tools)。
@@ -89,7 +89,7 @@ updated: '2026-12-06'
 1. **四个旧环境变量已从 `envs.py` 退役，继续导出只会静默失效**：早期用环境变量控制权重分形排布（`FRACTAL_NZ`）、多头潜在注意力融合（MLA）、矩阵乘与集合通信融合（MC2）以及守护监控。到了 `v0.30.0`，它们统统迁进了 `--additional-config` 的 `AscendConfig` 强类型字段，由 **Pydantic**（Python 配置结构校验库）负责校验（解析链见 [Ascend 配置体系](ascend-config-system.md)）。继续 `export` 旧变量不会报错，但实际跑的却是 JSON 默认值。底层 CANN、HCCL 与内存分配器直接读取的系统环境变量不受此影响（见 [昇腾运行时与调优](ascend-runtime-and-tuning.md)）。
 2. **`VLLM_ASCEND_ENABLE_FLASHCOMM1` 仍保留着 `os.getenv` 逻辑或兜底**：它虽然也从 `envs.py` 移除了，但 `ascend_config.py` 在整个四版本窗口内都保留着 `os.getenv` 逻辑或（`or`）兜底。只要镜像、Helm 或终端里残留着 `VLLM_ASCEND_ENABLE_FLASHCOMM1=1`，哪怕你在 JSON 里明确写 `"enable_flashcomm1": false`，依然会被残留环境变量盖成开启。
 3. **`W8A8_MIX` 退出了 MoE 专家路径**：社区习惯把“预填充动态激活、解码静态激活”的混合量化叫 `W8A8_PDMIX`，源码文件虽仍叫 `w8a8_pdmix.py`，但实际注册名是 **`W8A8_MIX`**。`v0.30.0` 移除了它的 MoE 专家层注册，仅保留普通线性层（`linear`）；旧量化描述文件里把 MoE 专家标成 `W8A8_MIX` 的，必须改用 `W8A8_DYNAMIC`（详见 [量化方法与布局](quantization-methods.md)）。
-4. **早期历史 JSON 键直接触发启动拒收，且 `weight_nz_mode` 守卫咬住 Sleep Mode**：`enable_async_exponential`、`weight_prefetch_config`、`multistream_overlap_gate` 等已移除键留在 `--additional-config` 里时，会被 Pydantic `extra="forbid"` 当场拦停。另外，`v0.30.0` 默认 `weight_nz_mode = 1` 本身并不会把普通 BF16 权重转成 `FRACTAL_NZ`，但开启 [Sleep Mode](sleep-mode.md) 在 `wake_up()` 唤醒时只要检测到 `weight_nz_mode != 0` 就会直接抛 `ValueError`，必须显式设为 `0`。
+4. **早期历史 JSON 键直接触发启动拒收（含 `vllm_omni` 剥离例外），且 `weight_nz_mode` 守卫咬住 Sleep Mode**：`enable_async_exponential`、`weight_prefetch_config`、`multistream_overlap_gate` 等已移除键留在 `--additional-config` 里时，常规环境下会被 Pydantic `extra="forbid"` 当场拦停（**例外**：若当前 Python 环境安装了 `vllm_omni` 包，初始化会在校验前打告警并自动剥离未知顶层键而不阻断启动，见[推理排障总纲](inference-troubleshooting.md)）。另外，`v0.30.0` 默认 `weight_nz_mode = 1` 本身并不会把普通 BF16 权重转成 `FRACTAL_NZ`，但开启 [Sleep Mode](sleep-mode.md) 在 `wake_up()` 唤醒时只要检测到 `weight_nz_mode != 0` 就会直接抛 `ValueError`，必须显式设为 `0`。
 
 下表把 `v0.30.0` 主基线的旧入口与正式替代写法一次列齐，迁移前照表全局检索清理即可：
 
@@ -100,7 +100,7 @@ updated: '2026-12-06'
 | `VLLM_ASCEND_ENABLE_FUSED_MC2` | 从 `envs.py` 移除（静默失效） | `enable_fused_mc2`（`0` / `1` / `2`，通算融合算子） | 默认 **`0`**；`1` 走常规融合，`2` 尝试 MegaMoe（不支持则告警回 `0`）；与 `multistream_overlap_shared_expert` 同开时告警并将后者静默置 `False` |
 | `MSMONITOR_USE_DAEMON` | 从 `envs.py` 移除（静默失效） | `msmonitor_use_daemon`（布尔，监控守护进程） | 默认 **`false`**；迁入 JSON 后与服务侧性能采样配置统一校验 |
 | `VLLM_ASCEND_ENABLE_FLASHCOMM1` | 从 `envs.py` 移除，但保留 `os.getenv` 逻辑或兜底 | `enable_flashcomm1`（布尔，序列并行通信优化） | **残留 `=1` / `true` 会盖掉 JSON 里的 `false`**，升级务必从镜像、Helm 与脚本中彻底清除 |
-| `enable_async_exponential` / `weight_prefetch_config` / `multistream_overlap_gate` | 已移除（传入触发未知键报错） | 直接从 `--additional-config` 删除 | 避免触发 Pydantic `extra="forbid"` 启动失败 |
+| `enable_async_exponential` / `weight_prefetch_config` / `multistream_overlap_gate` | 已移除（常规环境传入触发未知键报错；装有 `vllm_omni` 时告警剥离） | 直接从 `--additional-config` 删除 | 避免触发 Pydantic `extra="forbid"` 启动失败或被 `vllm_omni` 静默剥离掩盖误配 |
 
 ## 底层三项硬变化：原生 FP8 跨卡命运、显存水位 0.92 与四家族硬件档案
 
@@ -110,10 +110,10 @@ updated: '2026-12-06'
 file: v030-mig-fig-fp8-memory-hardware
 ```
 
-- **原生分块 FP8（`quant_method: "fp8"`）在 A2/A3 与 950 上的冰火两重天**：像 `Qwen3.8-27B-FP8` 这类原生分块权重，每块存 1 字节 `float8_e4m3fn` 数据外加分块缩放因子。`v0.30.0` 尚无直接消费该排布的矩阵乘算子，加载完成后会按芯片硬件分流：
+- **原生分块 FP8（`quant_method: "fp8"`）在 A2/A3 与 950 上的冰火两重天**：像 `Qwen3.8-27B-FP8` 这类原生分块权重，**每个权重元素占 1 字节 `float8_e4m3fn`**，外加按分块共享的缩放因子。`v0.30.0` 尚无直接消费该排布的矩阵乘算子，加载完成后会按芯片硬件分流：
   - 在 **昇腾 950（A5）** 上，合格的线性层与 MoE 专家层会被原地重定量成硬件原生 **MXFP8**（每 32 个元素共享 1 个 E8M0 指数缩放），保持约 1 字节/参数并走原生量化矩阵乘；被注意力后端吸收的层（如 `kv_b_proj`）和归约维不整除 32 的层保留浮点。
-  - 在 **Atlas A2 / A3（910B / 910C）** 上，硬件没有 FP8 矩阵乘单元，`v0.30.0` 会在加载后处理中把被转换的分块 FP8 权重**静默反量化回 `BF16`（从 1 字节涨到 2 字节）**再走普通矩阵乘。这样不仅没有 FP8 算力收益，还让权重显存直接翻倍，极易把原本按 FP8 算好的 KV cache 空间一口吃光。
-- **源码默认水位 `0.92` 在 `910B3` 实机上只给录图留了 `4.88 GiB`**：上游 `CacheConfig` 的源码默认值是 **`0.92`**（部分旧版 FAQ 仍滞留 `0.9` 文案，生产脚本常手传 `0.90`）。按板卡标称 `64 GiB` 算，`0.92` 较 `0.90` 少留 `1.28 GiB`；但对照 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)，底层预留后进程通过 `acl.rt.get_mem_info` 可见的 HBM 总量只有 **`60.96 GiB`**。在这个真实基数下，默认 `0.92` 把预算外录图余量从 `6.10 GiB`（`u = 0.90`）压窄了 `1.22 GiB` 到仅剩 **`4.88 GiB`**。真机实测中，连 `Qwen3-0.6B` 在 `u = 0.90` 录 `FULL` 图都触发了 OOM，下调到 `0.82`（录图实占 `3.90 GiB`）才稳定通过。另须注意宿主机内存与 NPU 显存单独计算（见 [主机内存与大页](host-memory-and-hugepages.md)）；叠开整图录图或较大 HCCL 缓冲时，建议把水位显式压在 `0.85 ~ 0.90`（完整显存分配过程见 [核心参数调优](core-cli-params.md) 与 [KV cache 显存预算](kv-cache-memory-profiling.md)）。
+  - 在 **Atlas A2 / A3（910B / 910C）** 上，硬件没有 FP8 矩阵乘单元，`v0.30.0` 会在加载后处理中把被转换的分块 FP8 权重**静默反量化回 `model_dtype`（常见 `BF16` 下从 1 字节/元素涨到 2 字节/元素）**再走普通矩阵乘。这样不仅没有 FP8 算力收益，还让权重显存直接翻倍，极易把原本按 FP8 算好的 KV cache 空间一口吃光。
+- **源码默认水位 `0.92` 在 `910B3` 实机上只给录图留了不到 `4.5 GiB` 真实空闲余量**：上游 `CacheConfig` 的源码默认值是 **`0.92`**（部分旧版 FAQ 仍滞留 `0.9` 文案，生产脚本常手传 `0.90`）。按板卡标称 `64 GiB` 算，`0.92` 较 `0.90` 少留 `1.28 GiB`；但对照 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)，底层预留后进程通过 `acl.rt.get_mem_info` 可见的 HBM 总量只有 **`60.96 GiB`**（且启动初始空闲 $F \approx 60.57\text{–}60.59\text{ GiB}$）。在这个真实基数下，默认 `0.92` 把名义预算外空间 $(1-u)\times T$ 从 `6.10 GiB`（`u = 0.90`）压窄 `1.22 GiB` 至 **`4.88 GiB`**，扣除启动前约 `0.38 GiB` 初始上下文占用后，真实初始空闲余量 $F - u\times T$ 更从 `5.71 GiB` 收紧到仅剩 **`4.49 GiB`**。真机实测中，连 `Qwen3-0.6B` 在 `u = 0.90` 录 `FULL` 图都触发了 OOM，下调到 `0.82`（录图实占 `3.90 GiB`）才稳定通过。另须注意宿主机内存与 NPU 显存单独计算（见 [主机内存与大页](host-memory-and-hugepages.md)）；叠开整图录图或较大 HCCL 缓冲时，建议把水位显式压在 `0.85 ~ 0.90`（完整显存分配过程见 [核心参数调优](core-cli-params.md) 与 [KV cache 显存预算](kv-cache-memory-profiling.md)）。
 - **`HardwareProfile` 四家族能力档案重构**：`v0.30.0` 新增 `hardware_profile.py`，把过去散落各处的芯片型号判断统一收拢为不可变的四家族档案——**`A2`、`A3`、`_310P` 与 `A5`（昇腾 950）**，业务层改查布尔能力位（`HardwareCapability`）与策略族。需要留意的是，`v0.30.0` 的 `A5` 档案暂未列入 `RUNTIME_CUSTOM_OPS`，因此 950 在该版本下会自动停用 `vllm_ascend_C` 自定义算子库并回退标准算子（自研模型与算子迁移见 [新模型适配与自定义算子开发](dev-new-model-and-custom-op.md)）。
 
 ## 升级冲击波指南：从 v0.30.0 走到 v0.32.0rc → v0.34.0 → main，什么会直接炸？
@@ -156,20 +156,27 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \
     --enable-expert-parallel \
     --quantization ascend \
     --gpu-memory-utilization 0.88 \
-    --additional-config '{"weight_nz_mode":1,"enable_mlapo":true,"enable_fused_mc2":0,"msmonitor_use_daemon":false,"enable_flashcomm1":false}'
+    --compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}' \
+    --additional-config '{"weight_nz_mode":1,"enable_fused_mc2":0,"msmonitor_use_daemon":false,"enable_flashcomm1":false}'
 ```
 
-- **为什么这样配**：把四项已退役环境变量和 `enable_flashcomm1` 统一收进 `--additional-config`（同时确保宿主机与容器环境里已删净 `VLLM_ASCEND_ENABLE_FLASHCOMM1`）；四卡 `Qwen3-30B-A3B` 显式传 `--gpu-memory-utilization 0.88`（对齐 `910B3` 真机实测，为切完 KV 后的录图留出约 `7.3 GiB` 预算外空间）；若开启 Sleep Mode 或 RL 权重回写，务必把 `weight_nz_mode` 改为 `0`。发版前也可直接把完整命令粘进 [推理工作台](#/tools) 做跨版本自动扫描。
+- **为什么这样配**：把已退役的环境变量收口进 `--additional-config`（同时确保宿主机与容器环境里已删净 `VLLM_ASCEND_ENABLE_FLASHCOMM1`；`Qwen3-30B-A3B` 为 GQA 架构，因此不传仅面向 MLA 模型的 `enable_mlapo`）；显式传入 `--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'` 避免省略时落回默认 `FULL_AND_PIECEWISE` 而静默关闭三级整图融合（详参[核心参数调优](core-cli-params.md)）；四卡 `Qwen3-30B-A3B` 显式传 `--gpu-memory-utilization 0.88` 为切完 KV 后的录图留出约 `7.32 GiB` 名义预算外空间（实际初始空闲余量约 `6.9 GiB`）；若开启 Sleep Mode 或 RL 权重回写，务必把 `weight_nz_mode` 改为 `0`。发版前也可直接把完整命令粘进 [推理工作台](#/tools) 做跨版本自动扫描。
 
 ## 升级后怎样确认配置真正生效
 
-先查解析后的配置。`v0.30.0` 已移除 `VLLM_ASCEND_ENABLE_NZ`，旧脚本导出 `0` 并不会改变默认的 `weight_nz_mode=1`。需要关闭分形排布时，用 `--additional-config '{"weight_nz_mode": 0}'` 或核对 `rl_config.enabled` 的覆盖行为。
+升级拉起服务后，不要只看端口是否响应，直接用两条命令核对**残留环境变量**与**启动日志里真正生效的运行器、图模式及配置对象**：
 
-再查运行日志中的实际路径。A2 在 `v0.30.0` 和 `v0.32.0rc` 能加载原生分块 FP8，可能是还原为 BF16 后运行。`v0.34.0` 与 `main` 会拒绝该组合。若失败发生在录图阶段，先核对前文 `0.92` 的实际预算，再试显式水位 `0.85 ~ 0.90`。
+```bash
+# 1. 在服务容器内确认无历史兜底变量残留（尤其 VLLM_ASCEND_ENABLE_FLASHCOMM1）
+env | grep -E "VLLM_ASCEND_ENABLE_|MSMONITOR_USE_DAEMON|VLLM_USE_V2_MODEL_RUNNER"
+
+# 2. 检索启动日志中最终解析的 AscendConfig、执行器类型、图模式与显存对账
+grep -nE "AscendConfig|weight_nz_mode|enable_flashcomm1|ModelRunner|cudagraph_mode|Available KV cache memory|NPU out of memory" serve.log | head -n 40
+```
+
+核验重点有三条：确认 `weight_nz_mode` 与 `enable_flashcomm1` 与 JSON 一致而非被旧变量覆写；在 A2/A3 上若误载原生分块 FP8，比对日志中 `Loading model weights took` 后的单卡权重字节是否较预期翻倍（`v0.34.0+` 将直接硬报错）；确认 `ModelRunner` 路径与预期版本一致（`v0.30.0` 默认 V1、`v0.32.0rc` 默认切 V2）。
 
 ## 版本切换时的启动与回退条件
-
-`v0.30.0` 默认 MRV1，`v0.32.0rc` 改为默认 MRV2，仍保留七项例外与设 `0` 回退的路径。到 `v0.34.0` 和 `main`，设 `VLLM_USE_V2_MODEL_RUNNER=0` 会导致启动失败。
 
 | 升级跨度 / 现场症状 | 真实根因与版本边界 | 立即执行的排查与修法 |
 |---|---|---|

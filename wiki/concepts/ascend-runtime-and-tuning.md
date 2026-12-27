@@ -129,9 +129,7 @@ file: ascend-runtime-five-layer-arch
 
 ## 为什么推理时延常卡在 CPU 喂活，而不是芯片算得慢
 
-想象一家高档餐厅的后厨：炒菜的大厨（芯片上的 **AI Core 计算核**）手速极快，一份小炒 8 秒就能出锅；但前台服务员（宿主机 **Host CPU**）每接一单都得手写菜单、核对食材尺寸、算好每口锅装多少料，最后把单子递进传菜口，这一套准备工作要花 20 秒。结果整个晚上大厨有一大半时间都在对着空锅发呆。
-
-昇腾推理的**算子下发流水（Operator Dispatch Pipeline）**就是这套“传菜与炒菜”的配合。沿[从算子到 AI Core](op-to-ai-core.md)走完一次调用就能看到，AI Core 看不懂 Python，每跑一个算子，主机 CPU 都必须先跑完四步：解释 Python 调用 → 核对张量形状并计算分块方案（`tiling`，把大矩阵切成能塞进片上缓存的小砖块）→ 组装昇腾运行时接口（**AscendCL / ACL**）任务描述 → 推进设备的硬件执行流（**Stream**，芯片上按顺序排队干活的流水通道）。多模态模型并发处理小尺寸图片跑视觉编码器时，也会撞上同样的逐算子发射开销（见[多模态特征缓存与视觉图](multimodal-encoder-cache.md)）。
+承接[CPU 绑核](cpu-binding.md)中介绍的主机喂活瓶颈，沿[从算子到 AI Core](op-to-ai-core.md)走完一次调用就能看清**算子下发流水（Operator Dispatch Pipeline）**的真实卡点：AI Core 看不懂 Python，每跑一个算子，主机 CPU 都必须先跑完四步——解释 Python 调用 → 核对张量形状并计算分块方案（`tiling`，把大矩阵切成能塞进片上缓存的小砖块）→ 组装昇腾运行时接口（**AscendCL / ACL**）任务描述 → 推进设备的硬件执行流（**Stream**，芯片上按顺序排队干活的流水通道）。多模态模型并发处理小尺寸图片跑视觉编码器时，也会撞上同样的逐算子发射开销（见[多模态特征缓存与视觉图](multimodal-encoder-cache.md)）。
 
 为什么长提示词预填充（**Prefill**）时感觉不到这个问题，一到逐词生成（**Decode**）就暴露无遗？
 - **Prefill 阶段**：一次塞进几千个 token 拼成巨型矩阵，大厨炒这一锅要几百微秒甚至几毫秒（例如 `Ascend 910B3` 真机微基准里，BF16 `MatMulV3` 在 `M=2048, K=N=4096` 下实测耗时 `256.61 µs`、矩阵利用率 `96.82%~97.01%`），主机十几微秒的备单时间完全被盖过去了。
@@ -214,25 +212,25 @@ sysctl -w kernel.sched_migration_cost_ns=50000
 
 1. **`Health` 与温度/功耗**：正常须为 `OK`。若出现 `Warning` 或 `Alarm`，先跑 `npu-smi info -t health -i <id>` 排除光模块故障或过热降频，别在软件参数里白费功夫。
 2. **`AICore(%)`**：芯片计算核瞬时忙碌度。如果压测吞吐上不去，同时百分比长期偏低且呈锯齿抖动，十有八九卡在 **CPU 喂活断流（Host-bound 气泡）** 或多卡通信卡等。
-3. **`HBM-Usage(MB)`（或 `Memory-Usage`）**：驱动层真实划出去的板级设备显存。注意它和 vLLM 算预算用的基数不同——910B3 真机上 `npu-smi 25.5.0` 报板级总量 **`65,536 MB`**（空载已被底层占走 `3,426~3,453 MB`），而 `acl.rt.get_mem_info` 返回给进程的可用总量是 **`60.96 GiB`**（存在 `3.04 GiB` 底层预留差额）。vLLM V1 冷启动试跑后，会按 `--gpu-memory-utilization`（`v0.30.0` 默认 `0.92`，实战常设 `0.85~0.90`）总预算先扣掉 `non_kv_cache_memory`（含权重、激活峰值与非 PyTorch 占用），再把余额提前划成固定 KV cache 分页池[^kv-multi-group]；因此空闲时稳稳占在 `90%` 上下属正常池化预留而非显存泄漏，真实剩余请求容量要看引擎启动日志的 KV token 槽位数与实时块使用率指标。
+3. **`HBM-Usage(MB)`（或 `Memory-Usage`）**：驱动层真实划出去的板级设备显存。注意它和 vLLM 算预算用的基数不同——910B3 真机上 `npu-smi 25.5.0` 报板级总量 **`65,536 MB`**（按二进制 MiB 计，即 $65{,}536 \div 1024 = 64.00\text{ GiB}$；空载已被底层占走 `3,426~3,453 MB`），而 `acl.rt.get_mem_info` 返回给进程的可用总量是 **`60.96 GiB`**（两者相差 `3.04 GiB` 底层预留差额）。vLLM V1 冷启动试跑后，会按 `--gpu-memory-utilization`（`v0.30.0` 默认 `0.92`，实战常设 `0.85~0.90`）总预算先扣掉 `non_kv_cache_memory`（含权重、激活峰值与非 PyTorch 占用），再把余额提前划成固定 KV cache 分页池[^kv-multi-group]；因此空闲时稳稳占在 `90%` 上下属正常池化预留而非显存泄漏，真实剩余请求容量要看引擎启动日志的 KV token 槽位数与实时块使用率指标。
 4. **底部 `Process` 进程表**：专门查有没有上一次强杀（`kill -9`）留下的僵尸 Worker 进程还死占显存，导致新服务启动就报显存不足。
 
 [^kv-multi-group]: **多组 KV 布局缩减分支**：遇到多组 KV 布局且未命中 `DeepSeek V4` 或共享底层存储豁免时，还会先经 `_scale_kv_cache_memory_for_multi_group` 按最大组页字节占总页字节的比例缩减预算后再划池。
 
 ## 多卡通信怎么选展开位置、配网络优先级与防超时误杀
 
-服务在单卡跑稳后，扩成多卡**张量并行（TP）**或**专家并行（EP）**时，每算完一层都要做跨卡集合通信（910B3 四卡 `TP=4` 微基准里，单层行并行 `MatMulV3` 降到 `70.57 µs`，紧随的机内 HCCS `hcom_allReduce_` 实测达 **`522.66~525.10 µs`**、`16 MiB` 输出环网传输 `25.17 MB @ 17.63~17.93 GB/s`）。[HCCL（昇腾集合通信库）](cann-hccl.md)在运行期要敲定三件最关键的事——**谁来展开通信任务、走哪条链路配多大缓冲、以及哪套闹钟先报警**，对应三组核心环境变量：
+服务在单卡跑稳后，扩成多卡**张量并行（TP）**或**专家并行（EP）**时，每算完一层都要做跨卡集合通信（910B3 四卡 `TP=4` 微基准里，单层行并行 `MatMulV3` 降到 `70.57 µs`，紧随的机内 HCCS `hcom_allReduce_` 算子墙钟耗时 `Elapse Time` 实测达 **`522.66~525.10 µs`**；该次 `16 MiB` 输出张量在三路并行 HCCS 链路 `0-1 / 0-2 / 0-3` 上累计通信 `25.17 MB`［每路 `8.39 MB`］，剖析器按三路累加传输时长 `~1.42 ms` 折算的单链路带宽为 `17.63~17.93 GB/s`，而按墙钟 `523~525 µs` 折算的三路聚合吞吐约 `48 GB/s`）。[HCCL（昇腾集合通信库）](cann-hccl.md)在运行期要敲定三件最关键的事——**谁来展开通信任务、走哪条链路配多大缓冲、以及哪套闹钟先报警**，对应三组核心环境变量：
 
 1. **谁把集合通信算子拆成底层任务（`HCCL_OP_EXPANSION_MODE`）**：
    多卡发一次集合通信，底层要按环路或树形拆出几十步收发指令。默认由谁展开**随芯片代际与 CANN 版本变化**——CANN 9.0 文档明确规定 Atlas A2 默认在 **`HOST`（宿主机侧）**展开，部分型号与版本由片上控制核 **`AI_CPU`** 负责，切勿默认“不设就走 AI CPU”。
    - 设为 **`"AIV"`** 时，把通信展开搬到片上 **AI Vector Core（向量核）** 直驱，省去主机与控制核中转延迟，特别契合小包高频 Decode 通信；但它对多机跨节点拓扑、静态图录播和具体集合通信算子均有版本与范围限制，**严禁跨机型或跨阶段盲抄**。
-   - 对照官方模型食谱可见代际差异：`Kimi-K3` 在 Atlas A3 上分离式部署时，Prefill 侧留空走默认展开，仅 Decode 侧配 `HCCL_OP_EXPANSION_MODE=AIV`（两侧 `HCCL_BUFFSIZE=1024`）；到了 `950DT`，混部留空，分离式 Prefill / Decode 两侧统一改配 **`CCU_SCHED`**（触发 `device_op.py` 中 `npu_mm_reduce_scatter_base` 切为 `comm_mode="ccu"`，交由专用通信核调度）配 `HCCL_BUFFSIZE=800`。
+   - 对照官方模型食谱可见代际差异：`Kimi-K3` 在 Atlas A3 上分离式部署时，Prefill 侧留空走默认展开，仅 Decode 侧配 `HCCL_OP_EXPANSION_MODE=AIV`（两侧 `HCCL_BUFFSIZE=1024`）；到了 `950DT`，混部留空，分离式 Prefill / Decode 两侧统一改配 **`CCU_SCHED`**（触发 `device_op.py` 中矩阵乘与归约散播融合算子 `npu_mm_reduce_scatter_base` 切为 `comm_mode="ccu"`，交由专用通信核调度）配 `HCCL_BUFFSIZE=800`。
 2. **中转仓大小、机内选路与网卡优先级（QoS）**：
    - **`HCCL_BUFFSIZE`**：设定任意两颗 NPU 之间共享通信中转缓冲区大小（单位 MiB）。MoE 矩阵计算与通信融合算子（**MC2**）在 C++ `tiling` 阶段也会直接读取该值，MoE 场景常按食谱设 `256`、`800` 或 `1024`（完整双向显存占用算法见 [HCCL 缓冲](hccl-buffer.md)）。
    - **`HCCL_INTRA_ROCE_ENABLE`**：在特定双 `8P` 网状（Mesh）互联机器上，把默认系统直接内存访问（**SDMA**）链路切换为以太网远程直接内存访问（**RoCE / RDMA**）链路。
    - **`HCCL_RDMA_TC` 与 `HCCL_RDMA_SL`**：分别指定 RDMA 网卡数据包的**流量类别（Traffic Class，如 CANN 文档示例 `132`）**与**服务等级（Service Level，如示例 `4`）**，必须与机房交换机无损以太网的 **PFC（基于优先级的流控）** / **ECN（显式拥塞通知）** 队列严格对齐，配错任意一项都会在跨机大包时引发丢包重传与尾延迟暴涨。
 3. **三套各自独立计时的超时闹钟防误杀**：
-   排查集群卡死或超时报错时，必须先分清**三层独立超时**（完整调用链见[请求调用链「怎么开」](request-call-chain.md#怎么开)与[「会报什么错」](request-call-chain.md#会报什么错)）：
+   排查集群卡死或超时报错时，必须先分清**三层独立超时**（完整调用链见[请求调用链「超时参数、崩溃冒泡与线上排障边界」](request-call-chain.md#超时参数崩溃冒泡与线上排障边界)）：
    - **主机多进程 RPC 超时（`VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS`）**：上游 `vllm` 默认 `300` 秒；昇腾平台在初始化校验中发现其 `< 1836` 秒时，会自动把 Python 模块属性抬升至 **`3000` 秒**，防止主机 RPC 抢在 HCCL 默认执行超时之前误杀 Worker。
    - **HCCL 启动建链超时（`HCCL_CONNECT_TIMEOUT`，秒）**：管启动阶段各节点用 Socket 握手建通信组的最长等待，CANN 常见默认 `120` 秒；超大模型多机冷启动读盘快慢不均时，`DeepSeek-V4-Flash` 等食谱会放宽到 `1200` 秒，避免把慢热节点当失联误杀。
    - **HCCL 运行期执行超时（`HCCL_EXEC_TIMEOUT`，秒）**：管运行期硬件执行流死等对端通信同步的最长秒数，默认值随 CANN 版本、卡型与展开模式变化（例如 A3 在特定版本下 AICPU 默认 `1836` 秒、AIV 默认 `1091` 秒）；`DeepSeek-V4-Flash` 快速失败配方会将其收紧到 `204` 秒，让真正掉线的卡尽早暴露。另外在 `main` 分支开启 `--enable-fault-tolerance` 容错模式时，平台会统一读取 [`npu_op_timeout_seconds`](../params/npu-op-timeout-seconds-b0b26172f243.md)（默认 `60` 秒），主动覆盖 `HCCL_EXEC_TIMEOUT=T` 与 `HCCL_EVENT_TIMEOUT=T+1`（并强设 `TASK_QUEUE_ENABLE=0`）。
