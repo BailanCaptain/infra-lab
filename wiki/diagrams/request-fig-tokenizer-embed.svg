@@ -45,7 +45,7 @@
   <!-- Bottom Open Accent Note -->
   <rect x="14" y="276" width="4" height="58" rx="2" fill="#b54237"/>
   <text x="28" y="298" font-family="var(--font-sans)" font-size="14.5" font-weight="700" fill="#17211f">每个编号须配一排独立浮点数</text>
-  <text x="28" y="324" font-family="var(--font-sans)" font-size="13.5" fill="#66716d">进门校验 &lt; max_model_len 且 &lt; vocab_size</text>
+  <text x="28" y="324" font-family="var(--font-sans)" font-size="13" fill="#66716d">门禁：序列长 &lt; max_model_len · 编号 &lt; vocab_size</text>
 
   <!-- ==================== RIGHT COLUMN: TRUE LOOKUP ==================== -->
   <text x="408" y="30" font-family="var(--font-sans)" font-size="16" font-weight="700" fill="#087f73">✓ 真实查表：切出 [0, 2] → 从 E 零乘法抽行</text>

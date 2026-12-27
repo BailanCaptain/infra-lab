@@ -198,7 +198,7 @@ curl -s http://127.0.0.1:8000/v1/chat/completions \
 
 - **入口校验全在 Host CPU 完成**：`/v1/chat/completions` 计入系统提示、历史对话与模板控制符后的总 `prompt_len` 若达到或超过 `max_model_len`、裸基座目录缺失模板（抛 `ChatTemplateResolutionError`）、或输入含 `< 0` 及大于 `max(tokenizer.max_token_id, model_vocab_size - 1)` 的越界 ID（`InputProcessor` 报 `Token id … is out of vocabulary`），均在进入 NPU 前由主机直接拒收，切勿误判为 NPU 算子故障。
 - **肉眼字数与 `usage.completion_tokens` 核对**：因结束符默认隐藏，屏幕可见字符可能比 `usage.completion_tokens` 少 `1` 项，计费与长度核对以 `usage` 和内部编号为准。
-- **首字慢与吐字慢分头查**：服务端首字时延 `TTFT`（与含网络和首可见字符的客户端 `TTFB / TTFC` 分层见[敲下回车之后](request-journey.md)）偏慢优先查长提示词计算与排队；词间时延 `ITL` 或单输出词均摊耗时 `TPOT` 偏慢优先查 HBM 带宽、并发拼批与历史 KV 长度。
+- **首字慢与吐字慢分头查**：服务端首字时延 `TTFT`（与含网络和首可见字符的客户端 `TTFB`［首字节时延］/`TTFC`［首可见字符时延］分层见[敲下回车之后](request-journey.md)）偏慢优先查长提示词计算与排队；词间时延 `ITL` 或单输出词均摊耗时 `TPOT` 偏慢优先查 HBM 带宽、并发拼批与历史 KV 长度。
 
 ## 对照源码
 

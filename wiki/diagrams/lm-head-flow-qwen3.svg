@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="Qwen3-8B TP=2 出口打分链路图：展示从 Prefill [2048, 4096] 精选最后 1 行 [1, 4096]，经两卡列切 ParallelLMHead 各自产出局部真值分 [1, 75968]，再做一次 TP All-Gather 拼齐 [1, 151936] 交 Sampler">
   <title>Qwen3-8B（TP = 2）出口选行、列切打分与 All-Gather 拼齐</title>
-  <desc>三阶段几何流转图：左段展示末层 RMSNorm 后按 logits_indices 跳过前 2047 行、仅抽出末位 1 行 [1,4096]；中段展示 TP=2 下两卡按词表列切各持 75,968 列（593.5 MiB）直接算出局部真值分，并标注 lmhead_tp 独立切分分支；右段展示单次 TP All-Gather 拼齐 151,936 维交 Sampler；底栏对比 tie_word_embeddings 与单行带宽特征。</desc>
+  <desc>三阶段几何流转图：左段展示末层 RMSNorm 后按 logits_indices 跳过前 2047 行、仅抽出末位 1 行 [1,4096]；中段展示 TP=2 下两卡按词表列切各持 75,968 列（593.5 MiB）直接算出局部真值分，并标注 MoE 专用的 lmhead_tp 独立切分分支（稠密 8B 禁用）；右段展示单次 TP All-Gather 拼齐 151,936 维交 Sampler；底栏对比 tie_word_embeddings 与单行带宽特征。</desc>
   <defs>
     <marker id="arr-t" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
       <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#087f73" />
@@ -61,7 +61,7 @@
 
   <!-- Optional lmhead_tp note -->
   <rect x="296" y="308" width="322" height="36" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="4 3" />
-  <text x="457" y="331" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#7a3a6a">若另配 lmhead_tp：走独立组分段收集打分</text>
+  <text x="457" y="331" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#7a3a6a">MoE 专属 lmhead_tp 独立组（稠密 8B 禁用）</text>
 
   <!-- Arrows from Rank 0 & Rank 1 into All-Gather -->
   <path d="M 618 142 L 642 142 L 642 178 L 658 178" fill="none" stroke="#9a4b86" stroke-width="2" marker-end="url(#arr-p)" />
@@ -82,7 +82,7 @@
 
   <!-- Sampler box -->
   <rect x="662" y="278" width="218" height="66" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6" />
-  <text x="771" y="305" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="15" font-weight="700" fill="#065f56">第 5 站 · Sampler</text>
+  <text x="771" y="305" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="15" font-weight="700" fill="#065f56">第 7 站 · Sampler</text>
   <text x="771" y="330" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#17211f">Softmax / 贪心抽 1 个新词</text>
 
   <!-- ================= BOTTOM BAR: Tie Embeddings & Bandwidth Fact ================= -->

@@ -25,8 +25,8 @@ matrix:
     cells:
       releases/v0.30.0: "`thinking_token_budget` 在昇腾普通采样与 MTP 验证全通；`get_beam_search_score` 分母含提示词并带 `max(..., 1)` 保护；Completion 接 `-1` 但当前返回器候选映射为空"
       releases/v0.32.0rc: "延续思考预算、四模式 Logprobs 与外置 Beam Search（含离线逐束文法）"
-      releases/v0.34.0: "上游采样状态迁至 `vllm/v1/worker/gpu/sample/`（含 `thinking_budget.py`、`bad_words.py`、`logprob.py`）；外置 Beam Search 延续含提示词长度惩罚"
-      main: "同 `v0.34.0`"
+      releases/v0.34.0: "上游采样状态迁至 `vllm/v1/worker/gpu/sample/`（含 `thinking_budget.py`、`bad_words.py`、`logprob.py`）；外置 Beam Search 延续含提示词长度惩罚；仍保留 `min_p`/`logit_bias` 与投机解码入口互斥拦截"
+      main: "同 `v0.34.0`，但上游 `vllm@65ada0c4` 移除了 `min_p`/`logit_bias` 与投机解码的统一入口拦截（昇腾各路径实际投机支持仍以具体运行器为准）"
 notes: |
   ### 升级关注点
   - 从 `v0.30.0` 升级到 `v0.34.0` / `main` 后，昇腾采样全面切换到 `worker/v2/sample/`：支持 `NPU_TOP_K_TOP_P` 的卡型改走 `aclnnApplyTopKTopP`（`v0.34.0` 中 `310P` 仍回退上游重归一 `apply_top_k_top_p_pytorch`，而 `main` `d9945916` 已为 `310P` 放开 `NPU_TOP_K_TOP_P` 融合算子），均不再出现 `v0.30.0` 里 `k=2, p=0.7` 沿用过滤前 Softmax 的数值分岔。
@@ -35,12 +35,12 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/sample/penalties.py#L13-L45"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L12-L74"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/sample/gumbel.py#L1-L120"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38"
   - "vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L1-L120"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/sample/penalties.py#L1-L120"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38"
-  - "vllm@c410543d:vllm/v1/worker/gpu/sample/sampler.py#L1-L120"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/sample/penalties.py#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/sample/penalties.py#L1-L120"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L83"
+  - "vllm@65ada0c4:vllm/v1/worker/gpu/sample/sampler.py#L1-L120"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/sample/penalties.py#L1-L120"
   - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L477-L496"
   - "vllm-ascend@d9945916:vllm_ascend/_310p/worker/v2/sample/__init__.py#L13"
 verified:

@@ -35,7 +35,7 @@ matrix:
       main: "延续 `vllm` 内置 `LayerNorm` 封装"
 notes: |
   ### 升级关注点
-  - 若模型配置启用了带限幅的 SwiGLU（`swiglu_limit` 非空），`v0.30.0` 因注册键 `SiluAndMulClamp` 与上游类名不匹配会回退原生 PyTorch 逐元素实现，升级至 `v0.32.0rc+` 后自动命中 `AscendSiluAndMulWithClamp`（`npu_swiglu`）[C2][C5]。
+  - 若模型配置启用了带限幅的 SwiGLU（`swiglu_limit` 非空），`v0.30.0` 因注册键 `SiluAndMulClamp` 与上游类名不匹配会回退原生 PyTorch 逐元素实现，升级至 `v0.32.0rc+` 后自动命中 `AscendSiluAndMulWithClamp`（经 `DeviceOperator.clipped_swiglu` 调 `npu_clipped_swiglu`，A5/310P 等不支持硬件走回退实现）[C2][C5]。
   - 需要多批严格数值复现时，`v0.34.0+` 在 `VLLM_BATCH_INVARIANT` 下对 `npu_add_rms_norm` 做了补丁接管，跨版本升级需核对确定性配置 [C7]。
   - `GLM-5.3-Flash` 的 `swiglu_limit = 10` 限幅 SwiGLU、四流 mHC 入口融合差异及 MTP 块外三次 RMSNorm 账本已独立归档至 [GLM 限幅 SwiGLU 与稠密前馈分册](glm-5-3-flash-mhc-and-moe.md#限幅-swiglu-与前-3-层稠密前馈gate-上界与-up-双侧限幅)。
 sources:
@@ -46,11 +46,11 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L875-L905"
   - "vllm@5df63a72:vllm/model_executor/models/qwen3.py#L150-L255"
   - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L943-L972"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L943-L972"
   - "vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L150-L255"
   - "vllm-ascend@d9945916:vllm_ascend/ops/layernorm.py#L47-L130"
-  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L943-L972"
-  - "vllm@c410543d:vllm/model_executor/models/qwen3.py#L138-L240"
+  - "vllm-ascend@d9945916:vllm_ascend/utils.py#L969-L1002"
+  - "vllm@65ada0c4:vllm/model_executor/models/qwen3.py#L180-L312"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -101,7 +101,7 @@ file: pooling-fig-ar-vs-pooling
 | 对比维度 | 自回归生成（`--runner generate`） | 池化模型（`--runner pooling`） | 编解码器（`is_encoder_decoder`，如 Whisper） |
 |---|---|---|---|
 | **典型任务与模型** | 对话、代码、推理（`Qwen3-8B` / `Qwen3-30B-A3B`） | Embedding（BGE / Qwen3-Embedding）、Reranker、Reward | 语音识别 ASR（Whisper）、神经机器翻译 |
-| **前向阶段形态** | `1` 次逻辑 Prefill（可分块）+ $T_{\text{out}}$ 步 Decode | **仅 `1` 次逻辑前向**（支持分块的如 `LastPool` 可跨调度步完成），无 Decode 循环 | `1` 次 Encoder 前向 + $T_{\text{out}}$ 步 Decoder |
+| **前向阶段形态** | `1` 次逻辑 Prefill（可分块，直接产出首词）+ $(T_{\text{out}} - 1)$ 步 Decode | **仅 `1` 次逻辑前向**（支持分块的如 `LastPool` 可跨调度步完成），无 Decode 循环 | `1` 次 Encoder 前向 + $T_{\text{out}}$ 步 Decoder |
 | **注意力因果性** | 严格因果（上三角屏蔽未来位置） | 双向编码器（BERT/BGE）**非因果**；Decoder 底座（Qwen3-Emb）保持**因果** | Encoder 双向非因果；Decoder 自注意力因果 + 交叉注意力全看 Encoder |
 | **KV Cache 行为** | 持续写入并跨步复用历史 K/V | 双向纯编码器不写跨步 KV；因果池化不进入 Decode 复用 | Decoder 额外在 `AttentionType.ENCODER_DECODER` 槽位常驻整段 Encoder K/V |
 | **出口模块** | `lm_head` → `Sampler` | 在执行器中跳过 `compute_logits`，直入 `self._pool()` | Decoder 末层 → `lm_head` → `Sampler` |
@@ -111,7 +111,7 @@ file: pooling-fig-ar-vs-pooling
 
 ## `--runner pooling` 核心机制：掩码硬件分岔与池化头
 
-启动池化服务时，传入 `--runner pooling`（或 `--runner auto` 自动识别模型架构）即可让引擎切入池化模式。如果对不支持池化的纯生成架构硬传 `--runner pooling`，`ModelConfig` 初始化阶段会直接报错拦下。
+启动池化服务时，传入 `--runner pooling`（或 `--runner auto` 自动识别模型架构）即可让引擎切入池化模式。在默认 `--convert auto` 下，支持自动转换的生成架构会尝试转换为 `embed` 池化任务运行；只有当架构无可用池化转换路径（或显式关闭自动转换）时，`ModelConfig` 初始化阶段才会直接报错拦下。
 
 进入前向计算后，池化模型在昇腾上最关键的两个机制是**注意力掩码分岔**与**池化头归约**：
 
@@ -135,7 +135,7 @@ file: pooling-fig-mask-and-heads
 
 - **`CLSPool`（首词提取）**：直接切片取出每条请求第 0 个位置（`[CLS]`）的向量 `hidden_states[first_token_indices_gpu]`。常见于 BERT / BGE 系列。
 - **`LastPool`（末词提取）**：切片取出每条请求最后一个有效 token 的向量 `hidden_states[last_token_indices_gpu]`。因为因果注意力下只有最后一个位置汇聚了整句上下文，几乎所有 Decoder 底座的 Embedding 与 Reward 模型都选 `LAST`。
-- **`MeanPool`（全句均值）**：将同属一条请求的所有 token 向量转成 `FP32` 累加后再除以该句长度 $L_i$，并在启用 `normalize` 时再做一次 **L2 单位长度归一化**（把向量除以其欧氏范数，便于下游直接用点积算余弦相似度）：
+- **`MeanPool`（全句均值）**：将同属一条请求的所有 token 向量转成 `FP32` 累加后再除以该句长度 $L_i$，并在启用末端激活（`PoolerConfig.use_activation=True`，默认开启；旧版 `normalize` 字段已在 `v0.30.0` 移除）时再做一次 **L2 单位长度归一化**（把向量除以其欧氏范数，便于下游直接用点积算余弦相似度）：
 
 $$h_{\text{pool}}^{(i)} = \frac{1}{L_i} \sum_{t=1}^{L_i} h_{i,t}, \qquad \hat{h}^{(i)} = \frac{h_{\text{pool}}^{(i)}}{\|h_{\text{pool}}^{(i)}\|_2}$$
 
@@ -191,17 +191,17 @@ file: pooling-fig-scoring-and-asr
 
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 |---|---|---|
-| **对纯生成架构强传 `--runner pooling`** | 模型架构未声明池化支持却显式指定 `--runner pooling` | `ModelConfig` 初始化阶段直接报错拦截；若想用生成模型做重排请改走 `POST /generative_scoring` |
+| **对纯生成架构强传 `--runner pooling`** | 默认 `--convert auto` 会对支持的生成架构自动转成 `embed`；仅当无可用转换或显式关闭转换时触发拦截 | 无法转换时 `ModelConfig` 初始化直接报错；若想用生成模型按下一词概率重排，改走 `POST /generative_scoring` |
 | **`CLSPool` / `MeanPool` 遭遇分块预填充** | 长文本被 Chunked Prefill 拆为多个调度步，触发 `pooling_cursor.is_partial_prefill()` | 直接抛 `RuntimeError: partial prefill is not supported with CLS/MEAN pooling`；调大 `max_num_batched_tokens` 覆盖单条最大长度 |
-| **`POST /generative_scoring` 参数与 MTP 边界** | `items` 为空、标签越界或超 `--max-logprobs` / `128`、`priority` 越 64 位有符号整数，或在 MTP 实例调用 | 入口参数校验拒绝；`apply_softmax=false` 时务必配 `--logprobs-mode raw_logprobs`，避免把 `raw_logits` 指数误当概率；避开未贯通 `logprob_token_ids` 的 MTP 实例 |
+| **`POST /generative_scoring` 参数与 MTP 边界** | `items` 为空、标签越界或超 `--max-logprobs` / `128`、`priority` 越 64 位有符号整数；另注意 MTP 路径尚未端到端贯通 `logprob_token_ids` 采集 | 前述非法参数在入口校验拒绝，而 MTP 场景不会被参数校验直接拦下但存在结果未采集风险；`apply_softmax=false` 时务必配 `--logprobs-mode raw_logprobs`，避免把 `raw_logits` 指数误当概率 |
 | **语音上传上限与流式组合拒绝** | 文件超 `VLLM_MAX_AUDIO_CLIP_FILESIZE_MB`（默认 `25 MiB`）或解码超 `600s` / `256 MiB`；`verbose_json` / `diarized_json` / `use_beam_search` 配 `stream=true` | 报 `Maximum file size exceeded` 或组合校验拒绝；实时流 `/v1/realtime` 须先发 `session.update` 否则报 `model_not_validated`，且必须送 PCM16 16 kHz 单声道 |
-| **Encoder-Decoder 开启全图捕获** | `is_encoder_decoder=True`（如 Whisper）配置 `FULL` / `FULL_DECODER_ONLY` / `FULL_DECODE_ONLY` | `NPUPlatform` 不报错，打印日志并自动降级为 `PIECEWISE` 或 `NONE`，勿误判为全图生效 |
+| **Encoder-Decoder 开启全图捕获** | `is_encoder_decoder=True`（如 Whisper）配置 `FULL` / `FULL_DECODE_ONLY` | `NPUPlatform` 不报错，打印日志并自动降级为 `PIECEWISE` 或 `NONE`，勿误判为全图生效 |
 
 ## 对照源码
 
 ### 怎么开
 
-- **启动 Embedding / Reranker / Reward 池化服务**：在 `vllm serve` 中指定 `--runner pooling`（多数标准架构亦可留默认 `--runner auto` 自动识别），并通过 `--pooler-config '{"pooling_type": "MEAN", "normalize": true}'` 按需覆盖默认池化策略；调用 `/v1/embeddings`、`/classify`、`/score`、`/rerank` 或 `/pooling`[C6]。
+- **启动 Embedding / Reranker / Reward 池化服务**：在 `vllm serve` 中指定 `--runner pooling`（多数标准架构亦可留默认 `--runner auto` 自动识别），并通过 `--pooler-config '{"seq_pooling_type": "MEAN", "use_activation": true}'` 按需覆盖默认池化策略（`v0.30.0` `PoolerConfig` 已移除旧 `normalize` 字段，末端 L2 归一化改由 `use_activation` 控制）；调用 `/v1/embeddings`、`/classify`、`/score`、`/rerank` 或 `/pooling`[C6]。
 - **调用生成式评分**：向支持生成任务的服务发 `POST /generative_scoring`，JSON 顶层传 `query`（文本或编号列表）、非空 `items` 与单 token `label_token_ids`；可选 `apply_softmax=true`、`item_first=false`、`add_special_tokens=true`、`priority=0`[C11]。
 - **启动 Whisper 等 Encoder-Decoder 服务与语音接口**：直接传入 Whisper 模型路径，引擎自动识别 `is_encoder_decoder = True` 并在昇腾上自动收敛图模式至 `PIECEWISE` 或 `NONE`[C24]。文件转写/翻译走 `/v1/audio/transcriptions` 与 `/v1/audio/translations`；实时转写连接 `/v1/realtime`，按 `session.update` → 普通 `commit` → `append` → `commit(final=True)` 顺序通信[C16]。
 

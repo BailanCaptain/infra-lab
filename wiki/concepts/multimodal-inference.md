@@ -93,17 +93,17 @@ file: multimodal-plate-cutaway
 
 ## 一张图怎样变成语言模型吃得下的 token 序列？
 
-前端处理器（MultiModal Processor，接入入口见 [API server 入口](api-server-entry.md)）收到一张图像后，并不等待 NPU 算完视觉网络才构造序列。它先在宿主机 CPU 上解码、整理成模型可读的像素张量，再按分辨率与合并步幅算出精确的视觉 token 数量；随后直接在 `input_ids` 里展开等量的**占位 token（placeholder token）**，同时附带像素块张量与三维网格描述符 `image_grid_thw = (T, H, W)`（时间帧数、竖向网格行数、横向网格列数）。
+前端处理器（MultiModal Processor，接入入口见 [API server 入口](api-server-entry.md)）收到一张图像后，并不等待 NPU 算完视觉网络才构造序列。它先在宿主机 CPU 上解码、整理成模型可读的像素张量，再按分辨率与合并步幅算出精确的视觉 token 数量；随后直接在 `input_ids` 里展开等量的**占位 token（placeholder token）**，同时附带像素块张量与三维网格描述符 `image_grid_thw = (T, H, W)`（时间网格数［静图为 `1`，视频为经时间步长合并后的网格数而非原始帧数］、竖向网格行数、横向网格列数）。
 
 用最小位置示意看占位展开如何与语言序列对齐：设纯文本分为 $T_0, T_1$ 两个位置，图片 A 需要 `2` 个特征位置、图片 B 需要 `3` 个。按消息顺序展开后得到 `[T₀, A₀, A₁, T₁, B₀, B₁, B₂]` 共 `2 + 2 + 3 = 7` 个位置——A 占偏移 `1`、长度 `2`，B 占偏移 `4`、长度 `3`。
 
 CPU 预处理器会先检测模型自身 processor 是否已展开占位标记；未展开则按更新规则补齐，并核验媒体数量、更新条目与占位范围一致。即便调用方直接传入文本编号也须维持这层映射；仅当某些模型 processor 要求文字与媒体联合输入时，框架才临时构造匹配文字，并非重套真实聊天模板。
 
-以典型的 Qwen2.5-VL / Qwen3-VL 视觉切块规则做一次示意推算：设输入单张静图分辨率为 $448 \times 448$，视觉编码器块大小 `patch_size = 14`，经过视觉末尾的 $2 \times 2$ 空间合并（`spatial_merge_size = 2`，把相邻 4 块压成 1 个语言输入槽）后，送入语言主干的视觉 token 数为：
+以 `Qwen2.5-VL` 视觉切块规则做一次示意推算：设输入单张静图分辨率为 $448 \times 448$，视觉编码器块大小 `patch_size = 14`，经过视觉末尾的 $2 \times 2$ 空间合并（`spatial_merge_size = 2`，把相邻 4 块压成 1 个语言输入槽）后，送入语言主干的视觉 token 数为：
 
 $$N_{\text{vis}} = T \times \frac{H_{\text{px}}}{\text{patch\_size} \times \text{merge}} \times \frac{W_{\text{px}}}{\text{patch\_size} \times \text{merge}} = 1 \times \frac{448}{28} \times \frac{448}{28} = 16 \times 16 = 256$$
 
-若语言主干隐藏维 $D_{\text{llm}} = 4096$、`BF16`（每个浮点数占 `2 B`），这张图产出的视觉嵌入矩阵形状为 `[256, 4096]`，显存仅占 `2 MiB`。进入执行器 `ModelRunner` 后，引擎先对未命中编码缓存的媒体调用 `embed_multimodal()` 跑完 ViT 与跨模态投影层，再由 `_merge_multimodal_embeddings` 按布尔掩码 `is_multimodal` 执行一次**原地覆写**：`inputs_embeds[is_multimodal] = mm_embeds_flat.to(dtype=inputs_embeds.dtype)`（若产出的视觉向量行数与占位 token 数不一致，此处立即抛 `ValueError` 拦截）；进入语言主干后，这 `256` 个视觉位置都会像普通文本 token 一样各自占用 KV cache 块并参与自注意力计算，而非 1 张图只占 1 个 token。
+若语言主干隐藏维 $D_{\text{llm}} = 4096$、`BF16`（每个浮点数占 `2 B`），这张图产出的视觉嵌入矩阵形状为 `[256, 4096]`，显存占 `2 MiB`。对照新一代 **`Qwen3-VL-8B`**（改用 `patch_size = 16`、`merge = 2`）：同一张 $448 \times 448$ 静图只产生 $(448/32)^2 = 14 \times 14 = \mathbf{196}$ 个视觉 token，送入语言入口的主特征 `[196, 4096]` 占约 `1.53 MiB`；但若计入给语言中间层喂入的 3 组 DeepStack 额外特征，单图拼在编码缓存里的完整张量 `[196, 16384]` 约占 `6.125 MiB`。进入执行器 `ModelRunner` 后，引擎先对未命中编码缓存的媒体调用 `embed_multimodal()` 跑完 ViT 与跨模态投影层，再由 `_merge_multimodal_embeddings` 按布尔掩码 `is_multimodal` 执行一次**原地覆写**：`inputs_embeds[is_multimodal] = mm_embeds_flat.to(dtype=inputs_embeds.dtype)`（除空输入短路或单行广播特例外，若产出的视觉向量行数与占位 token 数不一致，此处立即抛 `ValueError` 拦截）；进入语言主干后，这 `256`（或 `196`）个视觉位置都会像普通文本 token 一样各自占用 KV cache 块并参与自注意力计算，而非 1 张图只占 1 个 token。
 
 ```wiki-diagram
 file: multimodal-fig-pipeline-mrope
@@ -122,7 +122,7 @@ file: multimodal-fig-pipeline-mrope
 **M-RoPE（Multimodal Rotary Position Embedding，多模态三维旋转位置编码）**把每个 token 的位置索引从单个整数扩展为三维坐标矩阵 `positions`，形状为 `[3, num_tokens]`，三行依次记录时间 $T$、垂直行 $H$、水平列 $W$：
 
 - **纯文本 token**：三行坐标完全相同（$T = H = W = p$），旋转结果严格退化为标准一维 RoPE，保证纯文本能力不受损；
-- **图像与视频 Patch token**：$T$ 随视频帧号递增（静图固定不变），$H \in [0, H_{\text{grid}}-1]$ 与 $W \in [0, W_{\text{grid}}-1]$ 记录块在画面中的二维网格坐标；整张图结束后的下一个文本 token 从 $\max(T, H, W) + 1$ 继续顺延编号。
+- **图像与视频 Patch token**：三轴均在前序文本起始偏移 $p_{\text{base}}$ 之上顺延编码，$T$ 随视频时间网格递增（静图固定不变），$H = p_{\text{base}} + h_{\text{idx}}$ 与 $W = p_{\text{base}} + w_{\text{idx}}$（$h_{\text{idx}} \in [0, H_{\text{grid}}-1]$、$w_{\text{idx}} \in [0, W_{\text{grid}}-1]$）记录块在画面中的二维网格坐标；整张图结束后的下一个文本 token 从 $\max(T, H, W) + 1$ 继续顺延编号。
 
 在每个注意力头内部，M-RoPE 按 `mrope_section`（例如 `head_dim = 128`、半维 `64` 时常见的 `[16, 24, 24]`，$16 + 24 + 24 = 64$）把旋转频率切为三段，分别用 $T$、$H$、$W$ 坐标查 `cos_sin_cache` 施加旋转。较新架构（如 Qwen3-VL / Qwen3.5）进一步采用**交错排布（`mrope_interleaved = True`）**，按模 3 余数把 $T/H/W$ 频段均摊到高中低频，避免单一空间轴独占全部高频分量。
 
@@ -140,9 +140,9 @@ file: multimodal-fig-pipeline-mrope
 当语言主干因为参数量大（如 32B / 72B）而开启[张量并行（TP=4 或 TP=8，将单层权重按列/行切分到多张卡协同计算）](tensor-parallel.md)时，默认的 `--mm-encoder-tp-mode weights` 会把同样套用 TP 的切法施到视觉编码器（ViT）上。这在多图并发场景下往往得不偿失：
 
 1. **权重极小但通信极碎**：ViT 的隐藏维通常只有 `1152`–`1280`，全套权重仅数百 MB 到 `1 GiB` 左右，按卡切分省不下多少显存；可它同样有 `27`–`32` 层 Transformer，每层注意力与前馈网络结束都要做一次跨卡求和同步（**All-Reduce**，各卡把局部结果按位相加并各自拿到完整和），一次前向就会多出 `54`–`64` 次小载荷跨卡同步。
-2. **头数整除陷阱**：某些视觉编码器的注意力头数不能被语言主干的 `tp_size` 整除（例如 `16` 个视觉头配 `TP=6`）。vLLM 的 `vision.py` 检测到 `num_heads % tp_size != 0` 时，会打印告警并静默回退到数据并行模式。
+2. **头数整除陷阱**：某些视觉编码器的注意力头数不能被语言主干的 `tp_size` 整除（例如 `16` 个视觉头配 `TP=6`）。vLLM 的 `vision.py` 在模型调用检查并显式传入 `num_heads` 时，检测到 `num_heads % tp_size != 0` 会打印告警并回退到数据并行模式；但注意 `Qwen2.5-VL` / `Qwen3-VL` 的视觉塔并未传入 `num_heads`，因此**不会自动回退**，仍须在启动时显式指定 `--mm-encoder-tp-mode data`。
 
-显式开启 **`--mm-encoder-tp-mode data`** 后，每张 TP 卡各自保留一份完整 ViT 权重，由 `run_dp_sharded_vision_model` 把同批多图（或视频帧）沿批次维均分或按 Patch 总数贪心均衡分摊到各卡独立编码。整个 ViT 内部 **0 次跨卡通信**，仅在编码器出口做**唯一一次 `tensor_model_parallel_all_gather`（全收集，每张卡交出自己算好的图片特征并拼齐发给各卡）**拼齐全部视觉嵌入并裁掉填充。代价仅每卡多占几百 MB ViT 权重显存，却能大幅压低多图请求的首字时延（**TTFT**，Time To First Token）；若还需将变长多图或视频装进静态图以减少主机下发开销，可进一步配合按视觉 token 预算分桶录图的 [ViT 预算打包与 EncoderAclGraphManager](multimodal-encoder-cache.md#vit-预算打包与昇腾-encoderaclgraphmanager-图捕获回放)。
+显式开启 **`--mm-encoder-tp-mode data`** 后，每张 TP 卡各自保留一份完整 ViT 权重，通用视觉模型由 `run_dp_sharded_vision_model` 按图分摊，而 `Qwen2.5-VL` / `Qwen3-VL` 等 M-RoPE 视觉塔走 `run_dp_sharded_mrope_vision_model` 按 Patch 总数均衡分摊到各卡独立编码。整个 ViT 内部 **0 次跨卡通信**，仅在编码器出口做**唯一一次 `tensor_model_parallel_all_gather`（全收集，每张卡交出自己算好的图片特征并拼齐发给各卡）**拼齐全部视觉嵌入并裁掉填充。代价仅每卡多占几百 MB ViT 权重显存，却能大幅压低多图请求的首字时延（**TTFT**，Time To First Token）；若还需将变长多图或视频装进静态图以减少主机下发开销，可进一步配合按视觉 token 预算分桶录图的 [ViT 预算打包与 EncoderAclGraphManager](multimodal-encoder-cache.md#vit-预算打包与昇腾-encoderaclgraphmanager-图捕获回放)。
 
 ## 重复图片怎样免重算：四级缓存分工与昇腾 `ScoreEncoderCacheManager`
 
@@ -182,11 +182,11 @@ file: multimodal-fig-score-ec-cache
 它的运转逻辑分成调度器决策与 Worker 执行两半：
 
 1. **新算条目先落 CPU 大池**：未命中缓存而新经 ViT 算出的视觉嵌入，调度器先在主机内存池（`cpu_cache_slots` 默认 `100,000` 槽；若主机槽位不足则对零引用旧项按 `popitem(last=False)` 做 FIFO 逐出）登记。Worker 通过锁页内存（`pin_memory=True`，不换出到磁盘、可供 NPU 借 **DMA**［直接内存访问］异步执行设备到主机拷贝 **D2H**）与 `non_blocking=True` 拷入 `cpu_encoder_cache`，设备侧只暂存于 `tmp_encoder_cache`（待请求结束并移除请求状态、且不再有活跃请求引用该 `mm_hash` 时删除），不长期霸占 HBM，不会把所有算过的图片锁死在显存里引发显存溢出（**OOM**，Out of Memory）。
-2. **基于重算代价与热度的评分晋升**：每次命中都会累计访问频次 `freq` 与新鲜度 `clock`（每 `clock_decay_every = 64` 次请求衰减，上限 `max_clock = 15`），再乘以视觉重算代价与槽位之比 `cal_cost`（视觉自注意力为 $O(s^2)$、存储为 $O(s)$，比值随 Patch 长度 $s$ 线性增长，正比于 $\alpha s + \beta$）：
+2. **基于重算代价与热度的评分晋升**：每次命中都会累计访问频次 `freq`（NPU 常驻项另带新鲜度 `clock`，每 `clock_decay_every = 64` 次请求衰减，上限 `max_clock = 15`），再乘以视觉重算代价与槽位之比 `cal_cost`（视觉自注意力为 $O(s^2)$、存储为 $O(s)$，比值随 Patch 长度 $s$ 线性增长，正比于 $\alpha s + \beta$）：
 
-$$\text{score} = (\text{freq} + \text{clock}) \times \text{cal\_cost}, \qquad \text{cal\_cost}(s) = \frac{L_{\text{vis}}(\alpha s + \beta)}{4 \times 10^{14}}$$
+$$\text{score}_{\text{NPU}} = (\text{freq} + \text{clock}) \times \text{cal\_cost}, \qquad \text{score}_{\text{CPU 候选}} = \text{freq} \times \text{cal\_cost}, \qquad \text{cal\_cost}(s) = \frac{L_{\text{vis}}(\alpha s + \beta)}{4 \times 10^{14}}$$
 
-其中 $L_{\text{vis}}$ 对 `qwen3_5` 取 `27` 层、其余默认 `32` 层。当 CPU 条目再次命中时，若 NPU 空槽足够则直接晋升；若空槽不足且可回收槽位足够，`should_promote` 把候选条目不含 `clock` 的得分与 NPU 可回收集合 `npu_freeable` 中按升序排在 **`promote_percentile`（默认 `0.2`，即低 `20%` 分位）** 的门槛比较。得分达到或超过门槛（`score >= threshold`）才批量淘汰低分项（一次性清理到够放新项且尽量留出 **`watermark`（默认 `0.2`）** 空槽），再由 Worker 在当前 NPU 流发起非阻塞的主机到设备（**H2D**，Host-to-Device）拷贝晋升至常驻 `encoder_cache`，并由 `torch.npu.Event` 追踪拷贝完成与源缓冲生命周期。
+其中 $L_{\text{vis}}$ 对 `qwen3_5` 取 `27` 层、其余默认 `32` 层。当 CPU 条目再次命中时，若 NPU 空槽足够则直接晋升；若空槽不足且可回收槽位足够，`should_promote` 把候选条目**不含 `clock`** 的得分 $\text{freq} \times \text{cal\_cost}$ 与 NPU 可回收集合 `npu_freeable` 中按**条目数**升序排在 **`promote_percentile`（默认 `0.2`，即低 `20%` 条目分位）** 的门槛比较。得分达到或超过门槛（`score >= threshold`）才批量淘汰低分项（按**槽位数**一次性清理到够放新项且尽量留出占总槽数 **`watermark`（默认 `0.2`）** 的空槽余量——注意 `promote_percentile` 按条目数计分位、`watermark` 按槽位数计空槽，两者刻度不同），再由 Worker 在当前 NPU 流发起非阻塞的主机到设备（**H2D**，Host-to-Device）拷贝晋升至常驻 `encoder_cache`，并由 `torch.npu.Event` 追踪拷贝完成与源缓冲生命周期。
 3. **防御性兜底**：若调度器判定某条目在 CPU 缓存命中、但 Worker 临时缓存尚未就绪，`_get_encoder_output_from_cache` 会退回同步 H2D 补拷并写入 `tmp_encoder_cache`，避免状态微差演变成致命 cache miss。上述 CPU—NPU 三态搬运在 `v0.30.0` 由 `Model Runner V1` 完整消费；切入 `Model Runner V2` 后的消费者接线边界详见 [Score 两级缓存与 MRV2 接线边界](multimodal-encoder-cache.md#上游单级引用计数-vs-昇腾-scoreencodercachemanager-与-main-接线边界) 及文末四版本切片。
 
 ## 多模态预处理与编码缓存核对
@@ -197,8 +197,8 @@ $$\text{score} = (\text{freq} + \text{clock}) \times \text{cal\_cost}, \qquad \t
 |---|---|---|
 | **只传 UUID 省传原图却未命中** | 客户端省略原图仅交 `uuid`，但条目已被淘汰、落到其他 API 进程或尚未就绪；或 `multi_modal_uuids` 与数据长度不等 | 报 `Cache miss for ... but data is not provided.` 或参数校验拒绝；换图必须换新 UUID，省略原图前须做好未命中降级重传 |
 | **`VLLM_MEDIA_CACHE` 磁盘目录与更新边界** | 目录无写权限引发 `OSError`、容量/TTL 设非法数字，或同一 URL 背后的图片内容已被覆盖更新 | `OSError` 告警并自动关闭下载缓存；非法数字在环境变量解析期报错；URL 内容更新必须换地址，不能依赖 `5120 MiB` 作硬磁盘封顶 |
-| **视觉嵌入行数与占位槽不匹配** | 预计算 `--enable-mm-embeds` 把多张图拼进同一个内容项，或漏传 `image_grid_thw` / `image_sizes` / `deepstack` 布局字段 | `_merge_multimodal_embeddings` 立即抛出 `ValueError: Attempted to assign ... multimodal tokens to ... placeholders`；在线 Chat 严格保持每张媒体一个内容项 |
-| **ViT 头数不能被语言主干 TP 整除** | 默认 `--mm-encoder-tp-mode weights` 下视觉注意力头数 `num_heads % tp_size != 0` | `vision.py` 打印一次告警并静默回退到 `data` 模式；多图并发推荐启动时直接显式传 `--mm-encoder-tp-mode data` |
+| **视觉嵌入行数与占位槽不匹配** | 预计算 `--enable-mm-embeds` 把多张图拼进同一个内容项，或漏传 `image_grid_thw` / `image_sizes` / `deepstack` 布局字段 | 除空输入短路或单行广播外，`_merge_multimodal_embeddings` 立即抛出 `ValueError: Attempted to assign ... multimodal tokens to ... placeholders`；在线 Chat 严格保持每张媒体一个内容项 |
+| **ViT 头数不能被语言主干 TP 整除** | 默认 `--mm-encoder-tp-mode weights` 下视觉注意力头数 `num_heads % tp_size != 0` | 仅显式传入 `num_heads` 的视觉塔会由 `vision.py` 自动回退到 `data` 模式（`Qwen2.5-VL` / `Qwen3-VL` 未传入该参数、不会自动回退）；多图并发推荐启动时直接显式传 `--mm-encoder-tp-mode data` |
 | **M-RoPE 原生算子排布限制** | 非交错排布（`mrope_interleaved=False`）且 `mrope_section != [16, 24, 24]` | `AscendMRotaryEmbedding.forward_oot` 不报错，跳过 `torch_npu.npu_mrope` 并回退父类 Python/PyTorch 路径 |
 | **`ScoreEncoderCacheConfig` 校验与高版本 MRV2 边界** | `cpu_cache_slots <= 0`、`clock_decay_every <= 0` 或 `watermark / promote_percentile` 越界 `[0, 1]`；或升级至全量 MRV2 的 `v0.34.0` / `main` | 配置非法立即抛 `ValueError`；`v0.34.0` 与 `main` 删除 `MRV1` 后 `MRV2` 尚未接通 Score 的 CPU-NPU 搬运消费者，升级须先切换单级缓存或 EPD 分离池 |
 

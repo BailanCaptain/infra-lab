@@ -224,7 +224,7 @@ $$\text{理想算术强度} = \frac{2 T H F}{H F \times \text{bytes}} = \frac{2 
 
 **容量也不等于这一次读了多少字节。** 容量回答「摆在那里占多少」，访存量回答「这一次实际搬了多少」，后者要实测。量化还会另存恢复数值范围所需的缩放系数（`weight_scale` 等辅助参数），加载后也可能改变内存布局、产生运行时副本，这些都不在「参数个数 × 字节数」里。
 
-**数学形状、加载创建形状与设备执行布局是三道不同的形态。** 例如 PyTorch 与昇腾 W8A8 创建权重时，先按 `[out, in]`（`[F, H]`）建立 `INT8` 张量，加载后再经 `process_weights_after_loading` 转置并连续化回 `[H, F]`。随后框架按 `weight_nz_mode`（`v0.30.0` 默认 `1` 仅转量化权重，设 `2` 连 BF16/FP16 一并转）经 `maybe_trans_nz` 转为昇腾矩阵核（Cube）专用的 **[`FRACTAL_NZ`](tensor-layout.md)** 分块内存布局。前向执行时，`npu_quant_matmul` 算完后会按输入类型恢复为 `BF16`。排查维度报错或核对运行时张量时，必须同时追踪创建代码与加载后处理：
+**数学形状、加载创建形状与设备执行布局是三道不同的形态。** 例如 PyTorch 与昇腾线性层建张量时均按 `[out, in]`（`[F, H]`）创建权重：未量化 BF16 路径（`AscendUnquantizedLinearMethod`）加载后保持 `[F, H]`（仅按 `weight_nz_mode` 决定是否转 `FRACTAL_NZ`）并走 `unquantized_gemm`；而昇腾 W8A8 动态量化路径（`AscendW8A8DynamicLinearMethod`）加载后会经 `process_weights_after_loading` 将 `INT8` 权重转置并连续化回 `[H, F]`，再按 `weight_nz_mode`（`v0.30.0` 默认 `1` 仅转量化权重，设 `2` 连 BF16/FP16 一并转）经 `maybe_trans_nz` 转为昇腾矩阵核（Cube）专用的 **[`FRACTAL_NZ`](tensor-layout.md)** 分块内存布局，前向经 `npu_dynamic_quant` 与 `npu_quant_matmul` 算完后按输入类型恢复为 `BF16`。排查维度报错或核对运行时张量时，必须同时追踪创建代码与对应量化方法的加载后处理：
 
 ```wiki-diagram
 file: matmul-and-weights-fig-layout-boundary
@@ -266,7 +266,7 @@ file: matmul-fig-tp-row-vs-col-cut
 
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
-| **数学形状、磁盘形状与设备分块布局混淆** | 数学公式写 `[H, F]`；PyTorch 与 W8A8 创建权重为 `[F, H]`；加载后经 `process_weights_after_loading` 转置为 `[H, F]` 并按 `weight_nz_mode`（默认 `1` 转量化权重，`2` 连浮点一并转）转 `FRACTAL_NZ` | 排查维度报错或核对运行时张量时，必须标明观察点位于加载前、转置后还是 `FRACTAL_NZ` 转换后 |
+| **数学形状、磁盘形状与设备分块布局混淆** | 数学公式写 `[H, F]`；PyTorch 与昇腾线性层创建权重为 `[F, H]`；加载后未量化 BF16 保持 `[F, H]` 并按需转 `FRACTAL_NZ`，而 W8A8 动态量化经 `process_weights_after_loading` 转置为 `[H, F]` 并按 `weight_nz_mode`（默认 `1` 转量化权重，`2` 连浮点一并转）转 `FRACTAL_NZ` | 排查维度报错或核对运行时张量时，必须标明看的是 BF16 还是 W8A8 路径，以及观察点位于加载前、转置后还是 `FRACTAL_NZ` 转换后 |
 | **行切偏置重复相加拦截** | `AscendRowParallelLinear` 构造时同时设 `reduce_results=False`、`bias=True` 且 `skip_bias_add=False` | 构造期直接抛 `ValueError`，防止调用方稍后手动归约时把偏置加多次；无偏置层（如 `Qwen3-8B` 全线性投影）或延迟加偏置路径不触发 |
 | **单层关闭 TP（`disable_tp=True`）** | `LinearBase` 及昇腾并行线性层支持构造时传 `disable_tp=True`，内部按单成员计算分片宽度 | 看到 `ColumnParallelLinear` / `RowParallelLinear` 类名不能默认已按 TP 切分，核对单卡显存占用必须连同构造参数确认 |
 | **W8A8 动态量化输出类型与预量化边界** | `AscendW8A8DynamicLinearMethod` 权重存 `INT8`，前向对输入逐 token 动态量化并调 `npu_quant_matmul`，输出按 `x.dtype` 还原（如 `BF16`）；`prepare_input_for_overlap` 仅在二维输入且启用共享专家多流重叠时复用 | 不可由 `INT8` 权重误判输出张量也是 `INT8`；预量化仅提前量化时机以掩盖耗时，并未免除动态量化计算开销 |

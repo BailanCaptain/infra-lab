@@ -41,8 +41,8 @@
   <text x="380" y="72" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#3a4f93">主机锁页大池（二级托底）</text>
   <text x="380" y="95" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#17211f">默认 10 万槽 · 锁页非阻塞搬运</text>
   <rect x="264" y="108" width="232" height="42" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2" />
-  <text x="380" y="126" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#17211f">得分 = (频次 + 时钟) × 计算代价</text>
-  <text x="380" y="144" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#4d5652">大图平方重算更贵，同热度得分高</text>
+  <text x="380" y="126" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" font-weight="700" fill="#17211f">CPU 候选分 = freq × cal_cost</text>
+  <text x="380" y="144" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12" fill="#4d5652">晋升不含 clock（NPU 常驻才加）</text>
 
   <!-- Node 2b: tmp_encoder_cache -->
   <rect x="256" y="176" width="248" height="44" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.4" />
@@ -71,36 +71,31 @@
   <!-- Section Divider -->
   <line x1="20" y1="238" x2="880" y2="238" stroke="#d8d8cf" stroke-width="1.5" />
 
-  <!-- ================= BOTTOM BAND: NPU HBM Score-Sorted Ruler & Event Strip ================= -->
-  <text x="20" y="264" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#17211f">2. 卡上可回收槽位按得分升序标尺：晋升分位门槛与预留水位</text>
+  <!-- ================= BOTTOM BAND: Two Distinct Rulers (Item-Count Percentile vs Slot-Count Watermark) ================= -->
+  <text x="20" y="262" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="15.5" font-weight="700" fill="#17211f">2. 两把不同刻度的标尺：条目数分位门槛（promote_percentile）vs 槽位数预留水位（watermark）</text>
 
-  <!-- Horizontal Sorted Bar (x=20..880, width=860) -->
-  <!-- Left 20% = 172px: Eviction / Promote Percentile Threshold -->
-  <rect x="20" y="298" width="172" height="52" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.6" />
-  <text x="106" y="320" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#8f3229">低分 0%–20%</text>
-  <text x="106" y="341" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#8f3229">优先淘汰区</text>
+  <!-- Ruler A: Item-count percentile (y=286..322, h=36) -->
+  <text x="20" y="280" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#8f3229">标尺 A · 按条目数排序（NPU 得分 = (freq+clock)×cal_cost）：promote_percentile = 0.2</text>
+  <rect x="20" y="288" width="172" height="34" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.5" />
+  <text x="106" y="310" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#8f3229">低分 20% 条目</text>
+  <rect x="194" y="288" width="686" height="34" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5" />
+  <text x="537" y="310" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" font-weight="700" fill="#065f56">高分 80% 条目（CPU 候选 freq×cal_cost ≥ 第 20% 分位门槛即允许晋升）</text>
+  <line x1="193" y1="284" x2="193" y2="326" stroke="#b54237" stroke-width="2.4" />
 
-  <!-- Next 20% = 172px: Watermark Headroom Target -->
-  <rect x="194" y="298" width="172" height="52" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.6" stroke-dasharray="5 3" />
-  <text x="280" y="320" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#936300">预留水位 = 20%</text>
-  <text x="280" y="341" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" fill="#4d5652">腾挪目标空槽余量</text>
-
-  <!-- Right 60% = 512px: High-Score Hot Resident Zone -->
-  <rect x="368" y="298" width="512" height="52" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6" />
-  <text x="624" y="320" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14.5" font-weight="700" fill="#065f56">高分热点常驻区（得分越高越靠右，稳定留守高带宽显存）</text>
-  <text x="624" y="341" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" fill="#4d5652">时钟每 64 次请求衰减（上限 15）· 视觉层数默认 32（Qwen3.5 为 27）</text>
-
-  <!-- Vertical Threshold Pin at x=192 -->
-  <line x1="192" y1="278" x2="192" y2="366" stroke="#b54237" stroke-width="2.4" />
-  <text x="198" y="290" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#8f3229">▲ 晋升门槛 = 20%（得分 ≥ 门槛即晋升）</text>
+  <!-- Ruler B: Slot-count watermark headroom (y=344..380, h=36) -->
+  <text x="20" y="340" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#936300">标尺 B · 按总槽位数计空槽（与条目数刻度独立）：watermark = 20% 腾挪余量目标</text>
+  <rect x="20" y="346" width="172" height="34" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.5" stroke-dasharray="5 3" />
+  <text x="106" y="368" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#936300">预留 20% 空槽</text>
+  <rect x="194" y="346" width="686" height="34" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5" />
+  <text x="537" y="368" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#3a4f93">NPU 常驻占用槽位（clock 每 64 次请求衰减、上限 15 · L_vis 默认 32 / Qwen3.5 为 27）</text>
 
   <!-- Event Tracking Strip at bottom -->
-  <rect x="20" y="382" width="860" height="94" rx="8" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.3" />
-  <text x="34" y="404" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#17211f">工作进程拷贝护航（调度输出缓存处理）：</text>
-  <rect x="34" y="416" width="214" height="24" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2" />
-  <text x="141" y="433" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#3a4f93">当前流非阻塞异步拷贝</text>
-  <line x1="248" y1="428" x2="278" y2="428" stroke="#087f73" stroke-width="1.6" marker-end="url(#arr-t)" />
-  <rect x="282" y="416" width="194" height="24" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2" />
-  <text x="379" y="433" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#065f56">硬件事件追踪完成与释放</text>
-  <text x="34" y="463" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">拷贝在当前计算流排队，由硬件事件追踪完成与源缓冲寿命；默认单级缓存仅做卡内先进先出</text>
+  <rect x="20" y="392" width="860" height="86" rx="8" fill="#ece9df" stroke="#d8d8cf" stroke-width="1.3" />
+  <text x="34" y="413" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#17211f">工作进程拷贝护航（调度输出缓存处理）：</text>
+  <rect x="34" y="423" width="214" height="24" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2" />
+  <text x="141" y="440" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#3a4f93">当前流非阻塞异步拷贝</text>
+  <line x1="248" y1="435" x2="278" y2="435" stroke="#087f73" stroke-width="1.6" marker-end="url(#arr-t)" />
+  <rect x="282" y="423" width="194" height="24" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2" />
+  <text x="379" y="440" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#065f56">硬件事件追踪完成与释放</text>
+  <text x="34" y="467" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13" fill="#4d5652">拷贝在当前计算流排队，由硬件事件追踪完成与源缓冲寿命；默认单级缓存仅做卡内先进先出</text>
 </svg>

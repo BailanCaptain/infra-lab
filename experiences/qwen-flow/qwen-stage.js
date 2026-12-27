@@ -422,7 +422,7 @@ export function mountQwenStage({
           ...layerLegendItem,
         ];
   legendEl.innerHTML =
-    `<h1>${spec.name}</h1><span class="leg-rule">1 词 1 列 · 同色深浅区分激活与权重 · 中性灰块为完整同构层容器</span>` +
+    `<h1>${spec.name}</h1><span class="leg-rule">主干按列(1词1列)、前馈/路由按行 · 同色深浅区分激活与权重 · 中性灰块为完整同构层容器</span>` +
     legItems.map(([k, n]) => `<span class="k" style="background:linear-gradient(135deg,${P[k][0]} 52%,${P[k][1]} 52%)"></span>${n}`).join('') +
     ` <span style="margin-left:10px;color:var(--ink-secondary,#4E555E)">KV Cache: ${spec.kvKiBPerTokenTotal} KiB/tok (${spec.kvKiBPerTokenTotal} KiB/词)</span>`;
   host.append(legendEl);
@@ -1673,6 +1673,10 @@ export function mountQwenStage({
     }
   }
 
+  const grid6RowIndices = (rIdx) => [
+    ...new Set(W < 540 ? [rIdx] : H < 500 ? [0, 2, rIdx] : [0, 1, 2, 3, 4, 5]),
+  ];
+
   function buildTrayHtml(vis) {
     const t = vis.tray;
     if (!t) return '';
@@ -1727,8 +1731,8 @@ export function mountQwenStage({
       const cLim = t.activeCol;
       const mat = t.matrix || RAW_6X6;
       const hd = ['<span>Q\\K</span>', ...QWEN_TOKENS.map((w) => `<span class="hd">${w.text}</span>`)].join('');
-      const rowIndices = H < 500 ? [0, 2, rIdx] : [0, 1, 2, 3, 4, 5];
-      const body = [...new Set(rowIndices)]
+      const rowIndices = grid6RowIndices(rIdx);
+      const body = rowIndices
         .map((i) => {
           const cells = [0, 1, 2, 3, 4, 5]
             .map((j) => {
@@ -1970,7 +1974,7 @@ export function mountQwenStage({
       const rIdx = t.activeRow ?? 5;
       const cLim = t.activeCol;
       const mat = t.matrix || RAW_6X6;
-      const rowIndices = [...new Set(W < 540 ? [rIdx] : H < 500 ? [0, 2, rIdx] : [0, 1, 2, 3, 4, 5])];
+      const rowIndices = grid6RowIndices(rIdx);
       const structKey = `grid6:${rowIndices.length}`;
       let resized = false;
       if (domCache.trayStructKey !== structKey) {
@@ -2618,7 +2622,11 @@ export function mountQwenStage({
       domCache.maxCardH = clampedMaxCardH;
       cardDirty = true;
     }
-    if (cardDirty) domCache.ch = Math.min(clampedMaxCardH, Math.max(effMinH, dotcard.offsetHeight || 150));
+    if (cardDirty) {
+      domCache.ch = Math.min(clampedMaxCardH, Math.max(effMinH, dotcard.offsetHeight || 150));
+      const isScrollable = dotcard.scrollHeight > clampedMaxCardH + 2;
+      dotcard.classList.toggle('is-scrollable', isScrollable);
+    }
     const ch = Math.min(clampedMaxCardH, Math.max(effMinH, domCache.ch));
 
     // 3. Pure deterministic card docking cached per (seg, camKey, W, H): zero frame-to-frame drift or Seg 8 jump!
@@ -3305,10 +3313,23 @@ export function mountQwenStage({
       } else if (nums.length > 0) {
         const elems = nums.reduce((a, v) => a * v, 1);
         const isInt = b.id === 'token_ids' || b.id === 'topk_idx';
-        const isFp32 = b.id === 'W_router' || b.id === 'router_logits' || b.id === 'topk_prob';
+        const isFp32 = b.id === 'router_logits' || b.id === 'topk_prob';
         const bytes = elems * (isInt || isFp32 ? 4 : 2);
-        const dtype = isInt ? 'INT32' : isFp32 ? 'FP32' : 'BF16';
-        const fmtB = bytes >= 1e9 ? `${(bytes / 1e9).toFixed(2)} GB` : bytes >= 1e6 ? `${(bytes / 1e6).toFixed(2)} MB` : bytes >= 1e3 ? `${(bytes / 1e3).toFixed(1)} KB` : `${bytes} B`;
+        const dtype = isInt
+          ? 'INT32'
+          : isFp32
+            ? 'FP32 (Softmax 路由)'
+            : b.id === 'W_router'
+              ? 'BF16 (模型精度; 演示用 Float32)'
+              : 'BF16';
+        const fmtB =
+          bytes >= 1024 ** 3
+            ? `${(bytes / 1024 ** 3).toFixed(2)} GiB`
+            : bytes >= 1024 ** 2
+              ? `${(bytes / 1024 ** 2).toFixed(2)} MiB`
+              : bytes >= 1024
+                ? `${(bytes / 1024).toFixed(1)} KiB`
+                : `${bytes} B`;
         const fmtE = elems >= 1e9 ? `${(elems / 1e9).toFixed(2)}B` : elems >= 1e6 ? `${(elems / 1e6).toFixed(2)}M` : elems >= 1e3 ? `${(elems / 1e3).toFixed(1)}K` : `${elems}`;
         sizeStr = `${fmtE} 元素 · ${dtype} ≈ ${fmtB}`;
       }

@@ -38,11 +38,11 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/rotary_embedding.py#L643-L730"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1195-L1320"
   - "vllm@62d4bc3c:vllm/model_executor/models/utils.py#L784-L825"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/rotary_embedding.py#L647-L735"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
-  - "vllm@c410543d:vllm/model_executor/models/utils.py#L784-L825"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/rotary_embedding.py#L647-L735"
-  - "vllm-ascend@9228f19e:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/rotary_embedding.py#L652-L740"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
+  - "vllm@65ada0c4:vllm/model_executor/models/utils.py#L807-L848"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/rotary_embedding.py#L663-L751"
+  - "vllm-ascend@d9945916:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

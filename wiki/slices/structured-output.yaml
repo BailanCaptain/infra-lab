@@ -31,7 +31,7 @@ sources:
   - "vllm@ced6857a:vllm/v1/structured_output/__init__.py#L36-L218"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L1210-L1230"
   - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_structured_output.py#L160-L202"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/triton/apply_grammar_bitmask.py#L28-L129"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/triton/apply_grammar_bitmask.py#L28-L129"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc
