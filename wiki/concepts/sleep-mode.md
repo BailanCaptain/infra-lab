@@ -52,6 +52,8 @@ sources:
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1392-L1451'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1507-L1786'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1445-L1481'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/rl.md#L92-L100'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L429-L446'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -243,6 +245,17 @@ curl -X POST 'http://127.0.0.1:8000/wake_up?tags=kv_cache'
 
 离线 Python 推理通过 `LLM(..., enable_sleep_mode=True, additional_config={"weight_nz_mode": 0})` 开启，对应 `llm.sleep(level=1)` / `llm.wake_up()`（离线进程内引擎不支持 `mode=wait` 排空；旧环境变量 `COMPILE_CUSTOM_KERNELS=1` 仅面向早于 `v0.12.0rc1` 的历史版本）。验证释放量与一致性时，用 `torch.npu.mem_get_info()` 记录睡前/睡后/醒后占用，并核对工作进程日志 `Sleep mode (level=%s) freed %.2f GiB memory, %.2f GiB memory is still in use.`（反映整卡前后差值，受同卡其他进程影响）以及唤醒前后同提示词的生成输出。
 
+## 二级深睡唤醒后的四步权重重载核验清单
+
+二级深睡（`level=2`）是强化学习同卡轮占最容易埋下“静默错数”的环节：`wake_up?tags=weights` 归还的只是**虚拟地址重新挂上物理页的未初始化空壳**（仅自动还原了 `named_buffers`，以及 `v0.32.0rc+` 中被 `sleep_preserve_parameter_names` 显式点名保活的指定参数，模型主权重仍为空白或脏字节）。若未灌完新权重就放行流量，引擎往往不会立刻报错退出，而是直接输出 `NaN` 或乱码。生产接入务必按四步逐项闭环核验：
+
+| 核验步骤 | 执行动作 | 必须满足的过关判据 |
+| --- | --- | --- |
+| **1. 半醒态检查** | 调用 `POST /wake_up?tags=weights` | 显存仅回升权重池体量，`/is_sleeping` 尚未完全放行外部流量；若用 `v0.32.0rc+` `sleep_preserve_parameter_names`，确认仅白名单参数保留，其余权重待覆写 |
+| **2. 全量灌权与收尾** | 经 `npu_ipc` / `hccl` / `collective_rpc` 原地执行 `model.load_weights(...)` | 所有卡同步完成 `start → update → finish_weight_update`，加载键集完整无漏层，且未触发 `FRACTAL_NZ` 排布守卫 |
+| **3. 重建 KV 与清前缀** | 调用 `POST /wake_up?tags=kv_cache` | KV 池物理页重建完成且跨版本前缀缓存已清空，随后查询 `GET /is_sleeping` 确认为 `false` |
+| **4. 放流前贪心探针** | 外部控制器解除挡流前，发 `1` 条固定短提示词（`temperature=0, max_tokens=8`） | 返回文本语义正常且每个 token 的 `logprobs` 均为有限值（无 `NaN` / `-Inf`），通过后再开放本轮 rollout |
+
 ## 分配器互斥、唤醒顺序与主机内存边界核对
 
 按「启动与唤醒期硬拦截 → 静默失效与主机内存预留 → 运行期约束与不适用场景」整理上线前须逐条核对的边界（可用[推理工作台](#/tools)一键检查环境变量与 `rl_config` 冲突，用[A2 主机内存与显存 3D 视图](#/hardware?level=2)区分两种存储位置，再检查宿主机可用内存是否足以容纳一级浅睡的权重备份）：
@@ -263,4 +276,4 @@ curl -X POST 'http://127.0.0.1:8000/wake_up?tags=kv_cache'
 - **官方特性指南与 `910B3` 真机标本**：`vllm-ascend@c09d3e20` 官方指南给出了两档语义、额外清理与 `Qwen2.5-0.5B-Instruct` 冒烟口径 [S1][S2]；单卡 `Ascend 910B3` `Qwen3-8B` 五阶段实测账本（冷启动 `95.830 s` vs 一级唤醒 `2.482 s`、`55,740 → 6,211 MB`、净残留 `2.693 GiB`）与未关 NZ 守卫完整报错日志标本见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md) [M17][M18]。
 - **上游开关、管理路由、引擎调度与执行器**：`vllm@ced6857a` 的 `enable_sleep_mode` 默认值见 `vllm/config/model.py#L342-L344` [C3]，HTTP 管理端点（URL 查询串 `level`/`mode`/`tags` 与 `/is_sleeping`）见 `vllm/entrypoints/serve/dev/sleep/api_router.py#L21-L48` [C4]，引擎核心全标签唤醒放行调度守卫见 `vllm/v1/engine/core.py#L879-L938` [C6]，执行器无效标签告警与分标签状态跟踪见 `vllm/v1/executor/abstract.py#L337-L376` [C8]（离线入口 `LLM.sleep`/`wake_up` 与 DP 暂停共识屏障见来源 5、7）。
 - **昇腾工作进程、虚实解绑与配置守卫**：`vllm-ascend@c09d3e20` 的 `NPUWorker.sleep`/`wake_up` 与 `FRACTAL_NZ` 唤醒守卫见 `vllm_ascend/worker/worker.py#L247-L304` [C9]，CaMemAllocator `expandable_segments:True` 硬断言与两池全量解除 HBM 映射/按 `offload_tags` 主机备份实现见 `vllm_ascend/device_allocator/camem.py#L135-L256` [C11]，AscendCL 底层虚实映射（`aclrtReserveMemAddress` / `aclrtMallocPhysical` / `aclrtMapMem` / `aclrtUnmapMem` / `aclrtFreePhysical`）见 `csrc/camem_allocator.cpp#L49-L197` [C12]，`sleep_lifecycle_anchor` 锚点保活见 `vllm_ascend/device_allocator/sleep_mem_optimized.py#L48-L225` [C13]，`rl_config.enabled` 自动清零 `weight_nz_mode`、剥离冲突段与注入开发模式见 `vllm_ascend/ascend_config.py#L363-L394` [C14]，非睡眠自动注入与 `_disable_expandable_segments()` 见 `vllm_ascend/platform.py#L1445-L1481` [C19]，RFork 安全回退 `"sleep mode"` 见 `vllm_ascend/model_loader/rfork/safety.py#L9-L18` [C16]（单进程单例断言与 `weight_nz_mode` 实际转排布策略见来源 10、15）。
-- **推导、示意与版本切片**：正文每卡 `6 GiB → 1 GiB → 3 GiB → 6 GiB` 空间交接为教学示意假设 [A] 与分配器池边界推导 [D]；单卡 `Ascend 910B3` 已实测 `Qwen3-8B` 一级浅睡唤醒耗时、板级净残留与输出一致性，但二级深睡仅实测到卸载（`4.334 s`），重载新权重后的端到端耗时、输出一致性及多机 MoE 跨机休眠实测仍有待补充 [I]。`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main` 四版本演进矩阵（含 `sleep_preserve_parameter_names`、`sleep_mode_backend`、醒后主机锁页备份复用、纯 KV 唤醒放行 NZ 与 MRV2 缩放缓存恢复）详见上方版本切片。
+- **推导、示意与版本切片**：`vllm-ascend@d9945916` 强化学习共址休眠分阶段唤醒操作说明与最新 `NPUWorker.wake_up` 校验路径见 `docs/source/user_guide/feature_guide/rl.md` [S20] 与 `vllm_ascend/worker/worker.py` [C21]。正文每卡 `6 GiB → 1 GiB → 3 GiB → 6 GiB` 空间交接为教学示意假设 [A] 与分配器池边界推导 [D]；单卡 `Ascend 910B3` 已实测 `Qwen3-8B` 一级浅睡唤醒耗时、板级净残留与输出一致性，但二级深睡仅实测到卸载（`4.334 s`），重载新权重后的端到端耗时、输出一致性及多机 MoE 跨机休眠实测仍有待补充 [I]。`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main` 四版本演进矩阵（含 `sleep_preserve_parameter_names`、`sleep_mode_backend`、醒后主机锁页备份复用、纯 KV 唤醒放行 NZ 与 MRV2 缩放缓存恢复）详见上方版本切片。

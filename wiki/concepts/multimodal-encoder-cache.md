@@ -46,6 +46,9 @@ sources:
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/quantization.md#L13-L61'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L234-L293'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/service_profiling_guide.md#L143-L240'
+  - 'vllm@65ada0c4:vllm/v1/core/encoder_cache_manager.py#L96-L107'
+  - 'vllm@65ada0c4:vllm/v1/core/encoder_cache_manager.py#L294-L326'
+  - 'https://github.com/vllm-project/vllm/blob/c2cc003c5b644095cabcd5212d2967546ce344f8/vllm/distributed/ec_transfer/ec_events.py#L24-L39'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -98,7 +101,7 @@ $$N_{\text{patch}} = \frac{8}{2} \times \frac{896}{14} \times \frac{896}{14} = 4
 
 ### 上游单级引用计数 vs 昇腾 `ScoreEncoderCacheManager` 与 `main` 接线边界
 
-在缓存淘汰策略上，上游默认 `EncoderCacheManager` 维护单级设备池：活跃请求持有 `cached[mm_hash]` 引用集合，请求完成或被抢占释放后零引用条目进入 `freeable` 有序字典；当新图所需槽位超过剩余空槽（但小于可回收总槽位）时，按先进先出（**FIFO**）弹出最老条目追加进 `freed` 列表通知 Worker 释放物理显存。
+在缓存淘汰策略上，上游默认 `EncoderCacheManager` 维护单级设备池：活跃请求持有 `cached[mm_hash]` 引用集合，请求完成或被抢占释放后零引用条目进入 `freeable` 有序字典；当新图所需槽位超过剩余空槽（但小于可回收总槽位）时，按先进先出（**FIFO**）弹出最老条目追加进 `freed` 列表通知 Worker 释放物理显存。在多实例部署中，仅靠本地 `freed` 释放而不向集群网关同步淘汰信号，会让外部缓存感知路由器持续将热门底图误派给已驱逐副本并支付冷重跑 ViT 惩罚；社区上游在 `vllm@65ada0c4` 之后的提交（`c2cc003c`）将这一本地设备入池/驱逐/整池重置周期在 `encoder_cache_manager.py` 封装为 `ECStored`、`ECRemoved` 与 `AllECCleared` 事件，再由 `scheduler.py` 合并可选的连接器 `ECConnectorBase.take_events()`（基类默认返回空元组 `()`）经 ZMQ 统一外发（驱逐惩罚核算与 `--ec-events-config` 详见 [EPD 分离事件生命周期](epd-disaggregation.md#编码缓存事件生命周期ecstored--ecremoved--alleccleared与过期路由惩罚)）。
 
 在 `vllm-ascend v0.30.0` 中，可将 `ec_manager_config` 的 `encoder_cache_manager_cls` 设为 `vllm_ascend.ec_manager.score_ec_manager.ScoreEncoderCacheManager`（若只传非空 `manager_config` 却漏设类名，会直接报 `manager_config requires encoder_cache_manager_cls to be set.`）。这会启用[多模态推理基础](multimodal-inference.md#单级-encodercachemanager-与昇腾-scoreencodercachemanager)拆解过的 **Pinned CPU（锁页主机内存，默认 `100,000` 槽）+ NPU 常驻池 + 设备临时槽** 三态评分架构，按 $(\text{freq} + \text{clock}) \times \text{cal\_cost}(s)$ 优先把高频且重算代价高的大图晋升留驻芯片高带宽显存（**HBM**，默认 `max_clock=15`、`clock_decay_every=64`、`watermark=0.2`、`promote_percentile=0.2`）。
 
@@ -147,5 +150,5 @@ $$N_{\text{patch}} = \frac{8}{2} \times \frac{896}{14} \times \frac{896}{14} = 4
 
 ### 源码位置
 
-- **编码器缓存配置、调度复用与三态搬运（`v0.30.0`，来源 1–8、15）**：`EncoderCacheManagerConfig` 与单级 `EncoderCacheManager` 见来源 1–2；调度器实例化、抢占 `free(request)` 与未计算窗口 `_try_schedule_encoder_inputs` 见来源 3–5；昇腾 `ScoreEncoderCacheManager` 评分公式、`MRV1` 三态搬运及配置文档见来源 6–8、15。
+- **编码器缓存配置、调度复用与三态搬运（`v0.30.0`，来源 1–8、15；`main` 与后续事件进展，来源 19–21）**：`EncoderCacheManagerConfig` 与单级 `EncoderCacheManager` 见来源 1–2；调度器实例化、抢占 `free(request)` 与未计算窗口 `_try_schedule_encoder_inputs` 见来源 3–5；昇腾 `ScoreEncoderCacheManager` 评分公式、`MRV1` 三态搬运及配置文档见来源 6–8、15；`main@65ada0c4` 本地淘汰与 `freeable` 管理见 `encoder_cache_manager.py`[C19][C20]，社区后续提交 `c2cc003c` 新增 `ECStored`/`ECRemoved`/`AllECCleared` 事件定义见 `ec_events.py`[S21]。
 - **ViT 预算打包、视觉图管理与量化/排障工具链（`v0.30.0`，来源 9–14、16–18）**：上游 `cudagraph_mm_encoder` 配置与 `_execute_local` 升序装箱见来源 9–10；昇腾 `EncoderAclGraphManager` 见来源 11；`AscendModelSlimConfig`、`msprobe` 双模式转储器与 Service Profiling 指南见来源 12–14、16–18。文中 `8` 帧 $896\times 896$ 视频 `4,096` 槽与 `32 MiB` 账单按网格定义直接推算[A][D]；高版本 Score 两级缓存在 `MRV2` 下的端到端可用性待后续补齐搬运消费者后实机复核[I]。

@@ -117,7 +117,7 @@
   <text x="820" y="186" text-anchor="middle" font-family="var(--font-mono)" font-size="14.5" font-weight="700" fill="#065f56">末行 h₁ [1, 4]</text>
   <text x="820" y="214" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#087f73">融合 0 + 1 前文</text>
   <text x="820" y="240" text-anchor="middle" font-family="var(--font-sans)" font-size="14" font-weight="700" fill="#17211f">「我」+「喜欢」</text>
-  <text x="820" y="272" text-anchor="middle" font-family="var(--font-sans)" font-size="14" font-weight="700" fill="#c78300">★ 唯一送去打分</text>
+  <text x="820" y="272" text-anchor="middle" font-family="var(--font-sans)" font-size="14" font-weight="700" fill="#936300">★ 唯一送去打分</text>
 
   <text x="820" y="322" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-style="italic" fill="#66716d">穿完全部层后</text>
   <text x="820" y="346" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-style="italic" fill="#66716d">只取末行打分</text>

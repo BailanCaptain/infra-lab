@@ -192,4 +192,34 @@ describe("Unified InferenceWorkbench, WikiFormulaRulerBlock & PagedMicroPoolView
       ),
     ).toBeNull();
   });
+
+  it("blocks live simulation on mismatched P/D connectors and unmodeled MooncakeConnectorV2 across canonical URL reload", async () => {
+    const pMooncakeV1 = encodeDoctorCommandParam(
+      'vllm serve Qwen/Qwen3-32B --tp 8 --kv-transfer-config \'{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_producer"}\'',
+    );
+    const dNixl = encodeDoctorCommandParam(
+      'vllm serve Qwen/Qwen3-32B --tp 8 --kv-transfer-config \'{"kv_connector":"NixlConnector","kv_role":"kv_consumer"}\'',
+    );
+    const dUnmodeled = encodeDoctorCommandParam(
+      'vllm serve Qwen/Qwen3-32B --tp 8 --kv-transfer-config \'{"kv_connector":"MooncakeConnectorV2","kv_role":"kv_consumer"}\'',
+    );
+
+    const mismatchHtml = await renderWorkbench(`http://localhost/tools?pcmd=${pMooncakeV1}&dcmd=${dNixl}`);
+    expect(mismatchHtml).toMatch(
+      /disabled=""[^>]*data-testid="wb25-tab-live"|data-testid="wb25-tab-live"[^>]*disabled/,
+    );
+    expect(mismatchHtml).toContain("无法进入逐层算子现场：不支持的 P/D KV 连接器");
+
+    const unmodeledDecodeHtml = await renderWorkbench(
+      `http://localhost/tools?pcmd=${pMooncakeV1}&dcmd=${dUnmodeled}`,
+    );
+    expect(unmodeledDecodeHtml).toMatch(
+      /disabled=""[^>]*data-testid="wb25-tab-live"|data-testid="wb25-tab-live"[^>]*disabled/,
+    );
+    expect(unmodeledDecodeHtml).toContain("MooncakeConnectorV2");
+
+    const standaloneUnmodeledHtml = await renderWorkbench(`http://localhost/tools?cmd=${dUnmodeled}`);
+    expect(standaloneUnmodeledHtml).toContain("MooncakeConnectorV2");
+    expect(standaloneUnmodeledHtml).toContain("无法进入逐层算子现场：不支持的 P/D KV 连接器");
+  });
 });

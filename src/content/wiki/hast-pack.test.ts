@@ -1,7 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compileMarkdown } from "../../../scripts/wiki/compile-markdown";
+import { getOrCompileRawHastPages } from "../../../scripts/wiki/raw-hast-cache";
 import { isPackedHastRoot, type PackedHastNode, packCompiledNode, unpackCompiledNode } from "./hast-pack";
-import type { CompiledNode } from "./schema";
+import type { CompiledNode } from "./refs";
+import registry from "./registry.json";
 
 function roundTripThroughJson(node: CompiledNode): {
   packed: PackedHastNode;
@@ -166,6 +170,89 @@ describe("hast-pack lossless tuple codec", () => {
     expect(isPackedHastRoot([0, "x"])).toBe(false);
     expect(isPackedHastRoot(["e", "div", 0])).toBe(false);
     expect(isPackedHastRoot(["r", ["x", "unknown"]])).toBe(false);
+    expect(isPackedHastRoot(["d", [], [], [-1, "oob"]])).toBe(false);
+    expect(isPackedHastRoot(["d", ["p"], [], [5, 0, "oob"]])).toBe(false);
     expect(() => unpackCompiledNode(["x" as "r"])).toThrow();
   });
+
+  it("后向兼容解码 v1 紧凑格式，并隔离字典属性展开对象引用", () => {
+    const v1Root: PackedHastNode = ["r", ["e", "p", { className: "lead note" }, [0, "x"], 2, [1, "字"]]];
+    expect(isPackedHastRoot(v1Root)).toBe(true);
+    expect(unpackCompiledNode(v1Root)).toEqual({
+      type: "root",
+      children: [
+        {
+          type: "element",
+          tagName: "p",
+          properties: { className: ["lead", "note"] },
+          children: [
+            {
+              type: "element",
+              tagName: "span",
+              properties: { className: ["wiki-cell"] },
+              children: [{ type: "text", value: "x" }],
+            },
+            { type: "element", tagName: "wbr", properties: {}, children: [] },
+            {
+              type: "element",
+              tagName: "span",
+              properties: { className: ["wiki-cell", "is-wide"] },
+              children: [{ type: "text", value: "字" }],
+            },
+          ],
+        },
+      ],
+    });
+
+    const tree: CompiledNode = {
+      type: "root",
+      children: [
+        {
+          type: "element",
+          tagName: "span",
+          properties: { className: ["mord", "mathnormal"] },
+          children: [{ type: "text", value: "Q" }],
+        },
+        {
+          type: "element",
+          tagName: "span",
+          properties: { className: ["mord", "mathnormal"] },
+          children: [{ type: "text", value: "K" }],
+        },
+      ],
+    };
+    const { packed, unpacked } = roundTripThroughJson(tree);
+    expect(Array.isArray(packed) && packed[0] === "d").toBe(true);
+    expect(unpacked).toEqual(tree);
+    expect(unpacked.children![0]!.properties).not.toBe(unpacked.children![1]!.properties);
+    expect(unpacked.children![0]!.properties?.className).not.toBe(
+      unpacked.children![1]!.properties?.className,
+    );
+  });
+
+  it("全库 202 篇真实知识页 v2 字典打包严格 100% 比特无损还原", () => {
+    const repoRoot = process.cwd();
+    const wikiRoot = join(repoRoot, "wiki");
+    const rawItems = registry.pages.map((page) => {
+      const raw = readFileSync(join(wikiRoot, page.file), "utf8");
+      const bodyStart = raw.startsWith("---") ? raw.indexOf("\n---", 3) : -1;
+      const rawBody = bodyStart >= 0 ? raw.slice(raw.indexOf("\n", bodyStart + 1) + 1).trim() : raw.trim();
+      return { file: page.file, rawBody, legacyAnchors: page.legacyAnchors };
+    });
+    const { compiledByFile } = getOrCompileRawHastPages(repoRoot, rawItems);
+    let rawTotal = 0;
+    let packedTotal = 0;
+    for (const page of registry.pages) {
+      const compiled = compiledByFile.get(page.file)!;
+      const packed = packCompiledNode(compiled);
+      expect(isPackedHastRoot(packed), `invalid packed root for ${page.id}`).toBe(true);
+      const serialized = JSON.stringify(packed);
+      rawTotal += JSON.stringify(compiled).length;
+      packedTotal += serialized.length;
+      const unpacked = unpackCompiledNode(JSON.parse(serialized) as PackedHastNode);
+      expect(unpacked, `round-trip mismatch for ${page.id}`).toEqual(compiled);
+    }
+    expect(registry.pages.length).toBeGreaterThanOrEqual(200);
+    expect(packedTotal).toBeLessThan(rawTotal * 0.45);
+  }, 60_000);
 });

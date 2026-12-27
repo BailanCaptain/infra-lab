@@ -25,7 +25,7 @@ test("request data stays readable and hidden matrix faces do not leak labels", a
   await page.goto("/#/wiki/one-request#scene-token-flow-1");
   const f = page.getByTestId("scene-token-flow");
   await expect(f).toHaveAttribute("data-ready", "true");
-  for (const width of [1440, 654]) {
+  for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 1100 });
     await scrub(f, 28 + 2.8);
     const cells = f.locator('.wiki-request-cell[data-focus="true"]:visible');
@@ -117,26 +117,6 @@ test("TP, DP and EP use the PP renderer and finish with their hand-checkable res
     await scrubFraction(f, 1);
     await expect(c).toHaveAttribute("data-result", result);
   }
-});
-test("mobile scenes fit and playback remains below sticky navigation", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const [pageId, kind] of [examples[2], examples[3], examples[6]]) {
-    await page.goto(`/#/wiki/${pageId}#scene-${kind}`);
-    const f = page.getByTestId(`scene-${kind}`);
-    await expect(f).toHaveAttribute("data-ready", "true", { timeout: 45000 });
-    await f.getByRole("button", { name: "连续播放", exact: true }).click();
-    await f.getByRole("button", { name: "暂停", exact: true }).click();
-    expect(await f.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    await f.screenshot({ path: `tools/wiki-runtime/knowledge-main-rebuild/inline-${kind}-mobile.png` });
-  }
-  await page.setViewportSize({ width: 654, height: 619 });
-  await page.goto("/#/wiki/tensor-parallel#scene-parallel-mechanism-5");
-  const f = page.getByTestId("scene-parallel-mechanism-5");
-  await expect(f).toHaveAttribute("data-ready", "true", { timeout: 45000 });
-  await f.getByRole("button", { name: "连续播放", exact: true }).click();
-  await expect
-    .poll(async () => (await f.locator(".wiki-scene-player").boundingBox())!.y)
-    .toBeGreaterThanOrEqual(178);
 });
 test("renderer import failure retries without losing the calculation", async ({ page }) => {
   await page.route("**/wiki-scene-renderer-*.js", (route) => route.abort());
@@ -315,7 +295,7 @@ test("request detail stays attached to its module and maps actual input/output r
       ).toHaveAttribute("d", /^M.+L/);
     await expect(f.locator(".wiki-request-label[data-node]")).toHaveCount(8);
   }
-  await page.setViewportSize({ width: 654, height: 1000 });
+  await page.setViewportSize({ width: 1280, height: 1000 });
   await scrub(f, 30);
   const inputPort = await f.locator('.wiki-request-port[data-port="input"]').boundingBox();
   const outputPort = await f
@@ -353,14 +333,6 @@ test("request explanations do not stretch an empty green area below the 3D viewp
     expect(sizes.gap).toBeLessThanOrEqual(1);
     expect(sizes.explanation).toBeCloseTo(sizes.visual, 0);
   }
-  await page.setViewportSize({ width: 654, height: 1000 });
-  const mobile = await f.locator(".wiki-scene-explanation").evaluate((el) => ({
-    scroll: el.scrollHeight,
-    height: el.clientHeight,
-    contain: getComputedStyle(el).contain,
-  }));
-  expect(mobile.contain).toBe("none");
-  expect(mobile.scroll).toBeLessThanOrEqual(mobile.height + 1);
 });
 
 test("request guides and B-to-A markers follow the carried data through each handoff", async ({ page }) => {
@@ -418,7 +390,7 @@ test("chapter scenes use a readable adjacent explanation and keep their rendered
   page,
 }) => {
   for (const [pageId, id, , duration] of examples) {
-    await page.setViewportSize({ width: 654, height: 1000 });
+    await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/#/wiki/${pageId}#scene-${id}`);
     const f = page.getByTestId(`scene-${id}`);
     await f.scrollIntoViewIfNeeded();
@@ -426,9 +398,8 @@ test("chapter scenes use a readable adjacent explanation and keep their rendered
     await scrub(f, duration);
     const stage = (await f.locator(".wiki-scene-canvas").boundingBox())!;
     const reading = (await f.locator(".wiki-scene-explanation").boundingBox())!;
-    expect(reading.y).toBeGreaterThanOrEqual(stage.y + stage.height);
     expect(stage.width).toBeGreaterThan(500);
-    expect(reading.width).toBeCloseTo(stage.width, 0);
+    expect(reading.y >= stage.y + stage.height - 2 || reading.x >= stage.x + stage.width - 2).toBe(true);
     expect(await f.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     const sizes = await f
       .locator(
@@ -460,7 +431,7 @@ test("chapter scenes use a readable adjacent explanation and keep their rendered
       await expect(f.getByTestId("request-client-text")).toHaveText("等待服务端返回…");
       await scrub(f, 105);
     }
-    await f.screenshot({ path: `tools/wiki-runtime/knowledge-main-rebuild/all-scenes-${id}-654.png` });
+    await f.screenshot({ path: `tools/wiki-runtime/knowledge-main-rebuild/all-scenes-${id}-1280.png` });
     await page.setViewportSize({ width: 1920, height: 1000 });
     const wideStage = (await f.locator(".wiki-scene-canvas").boundingBox())!;
     const wideReading = (await f.locator(".wiki-scene-explanation").boundingBox())!;
@@ -504,8 +475,8 @@ test("SwiGLU visibly gates before mixing, with every channel inspectable", async
   expect(requests.some((url) => url.includes("/master/"))).toBe(false);
 });
 
-test("new computation figures fit desktop, reading panel and phone", async ({ page }) => {
-  for (const width of [1440, 654, 390]) {
+test("new computation figures fit desktop viewports", async ({ page }) => {
+  for (const width of [1440, 1280]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const [name, id] of [["mlp-residual-norm", "model-compute-2"]] as const) {
       await page.goto(`/#/wiki/${name}#scene-${id}`);

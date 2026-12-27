@@ -3,10 +3,9 @@
  * 已编排页面优先；RFork/参数/记录按各自规则归位；新教学页显式等待编排。
  * 不用页型、生成来源或课程章号猜测知识主题，每页只出现一次。
  */
-import type { z } from "zod";
 import { pageDisplayTitle } from "./param-display";
 import { PRIMARY_READING_STOP_SET } from "./reading-paths";
-import type { TocPartId, tocPlacementSchema } from "./schema";
+import type { TocPartId, TocPlacement } from "./refs";
 
 export type ReadingTrack = "spine-40" | "mainline" | "advanced";
 
@@ -97,7 +96,7 @@ export function groupTocByAct<P>(parts: readonly TocPart<P>[]): TocActGroup<P>[]
 }
 
 export interface TocPage {
-  toc?: z.infer<typeof tocPlacementSchema> | undefined;
+  toc?: TocPlacement | undefined;
   id: string;
   title: string;
   shortTitle?: string | undefined;
@@ -353,7 +352,7 @@ const CURATED: Partial<Record<TocPartId, CuratedSection[]>> = {
     {
       title: "DP 流量路由与 EP 专家动态负载均衡",
       track: "advanced",
-      pages: ["dp-request-routing", "balance-scheduling", "eplb"],
+      pages: ["dp-request-routing", "balance-scheduling", "eplb", "moe-fault-recovery"],
     },
   ],
   disaggregation: [

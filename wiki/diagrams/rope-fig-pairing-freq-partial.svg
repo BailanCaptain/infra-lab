@@ -47,7 +47,7 @@
   <rect x="782" y="114" width="84" height="44" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.6"/>
   <text x="824" y="141" text-anchor="middle" font-size="15" font-family="var(--font-mono)" font-weight="700" fill="#936300">x₃</text>
 
-  <text x="482" y="184" font-size="13.5" fill="#17211f">逐元素直算：<tspan font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">[x₁, x₂]⊙cos + [-x₂, x₁]⊙sin</tspan></text>
+  <text x="482" y="184" font-size="13.5" fill="#17211f">半区直算：<tspan font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">[x_前, x_后]⊙cos + [-x_后, x_前]⊙sin</tspan></text>
   <text x="482" y="205" font-size="13.5" fill="#66716d">不做矩阵乘；Qwen3-8B 采用此半维布局（64 对）</text>
 
   <text x="14" y="244" font-size="16" font-weight="700" fill="#17211f">二、8 维单头的多频快慢旋转（θ = 10000）与 Partial-Rotary 灰槽旁路</text>

@@ -18,12 +18,29 @@ export type AISBenchReport = AisBenchPerfReport;
 export function runtimeJobs(
   maxLength: number,
   custom?: WorkbenchPlayableSource["deployment"]["jobs"],
+  options?: {
+    readonly preserveArrivals?: boolean;
+    readonly prefillMaxLength?: number;
+  },
 ): SweepInput["jobs"] {
-  if (custom?.length) return custom.map((j, i) => ({ ...j, arrivalMs: 0, sourceKey: `user:${i}` }));
+  if (custom?.length) {
+    return custom.map((j, i) => ({
+      ...j,
+      arrivalMs: options?.preserveArrivals ? j.arrivalMs : 0,
+      sourceKey: `user:${i}`,
+    }));
+  }
+  const prefillCap =
+    options?.prefillMaxLength !== undefined
+      ? Math.max(1, options.prefillMaxLength - 1)
+      : Number.POSITIVE_INFINITY;
   return Array.from({ length: 72 }, (_, i) => {
     const job = GLM52_SYNTHETIC_JOBS[i % GLM52_SYNTHETIC_JOBS.length]!;
     const output = Math.min(job.output, Math.max(1, maxLength - 1));
-    const input = Math.max(1, Math.min(maxLength - output, job.input + (i >= 36 && i < 60 ? 3072 : 0)));
+    const input = Math.max(
+      1,
+      Math.min(maxLength - output, prefillCap, job.input + (i >= 36 && i < 60 ? 3072 : 0)),
+    );
     return { arrivalMs: 0, input, output, sourceKey: `mix:${i}` };
   });
 }

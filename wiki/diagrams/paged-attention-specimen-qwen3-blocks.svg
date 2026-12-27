@@ -20,8 +20,8 @@
   <line x1="44" y1="174" x2="260" y2="174" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1"/>
   <line x1="44" y1="222" x2="260" y2="222" stroke="#ffffff" stroke-opacity="0.16" stroke-width="1"/>
 
-  <rect x="96" y="178" width="112" height="38" rx="5" fill="#17211f" fill-opacity="0.82"/>
-  <text x="152" y="203" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">18 MiB / 块</text>
+  <rect x="96" y="178" width="112" height="38" rx="5" fill="#ffffff" stroke="#3a4f93" stroke-width="1.4"/>
+  <text x="152" y="203" text-anchor="middle" font-size="16" font-weight="700" fill="#3a4f93">18 MiB / 块</text>
   <text x="10" y="203" font-size="12.5" font-weight="600" fill="#3a4f93">36层</text>
   <text x="152" y="293" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">宽：8 个 KV 头</text>
   <rect x="44" y="306" width="216" height="26" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1"/>
@@ -37,8 +37,8 @@
   <line x1="354" y1="174" x2="462" y2="174" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
   <line x1="354" y1="222" x2="462" y2="222" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
 
-  <rect x="364" y="156" width="88" height="36" rx="5" fill="#17211f" fill-opacity="0.82"/>
-  <text x="408" y="180" text-anchor="middle" font-size="15.5" font-weight="700" fill="#ffffff">12 MiB</text>
+  <rect x="364" y="156" width="88" height="36" rx="5" fill="#ffffff" stroke="#065f56" stroke-width="1.4"/>
+  <text x="408" y="180" text-anchor="middle" font-size="15.5" font-weight="700" fill="#065f56">12 MiB</text>
   <text x="318" y="180" font-size="12.5" font-weight="600" fill="#065f56">48层</text>
 
   <rect x="476" y="96" width="138" height="66" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>

@@ -1,3 +1,4 @@
+import "../../../../../design/workbench-v2-trace.css";
 import { ChevronRight, Crosshair, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import {

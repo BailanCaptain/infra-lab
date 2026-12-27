@@ -39,10 +39,7 @@ const QUANT_SUM4_LUT = new Uint8Array(1021);
 // Quantize 3D tiled material surfaces onto a crisp 16-bit 2x2 coarse pixel grid
 // (~19 texels/m) with deepened mortar/grain contrast so rocks, stone steps and
 // cedar planks read as tactile Octopath-style pixel art rather than soft photos.
-function pixelizeTile(g: CanvasRenderingContext2D) {
-  const { width: w, height: h } = g.canvas;
-  const img = g.getImageData(0, 0, w, h);
-  const d = img.data;
+function pixelizeData(d: Uint8ClampedArray, w: number, h: number) {
   const block = w >= 128 && h >= 128 ? 2 : 1;
   if (block === 1) {
     for (let i = 0; i < d.length; i += 4) {
@@ -50,7 +47,6 @@ function pixelizeTile(g: CanvasRenderingContext2D) {
       d[i + 1] = QUANT_LUT[d[i + 1]!]!;
       d[i + 2] = QUANT_LUT[d[i + 2]!]!;
     }
-    g.putImageData(img, 0, 0);
     return;
   }
   const rowStride = w * 4;
@@ -107,9 +103,8 @@ function pixelizeTile(g: CanvasRenderingContext2D) {
       }
     }
   }
-  g.putImageData(img, 0, 0);
 }
-export function sample(source: ArtSource, id: Leaves | Finish) {
+function sampleTile(source: ArtSource, id: Leaves | Finish) {
   const {
     rect: [x, y, w, h],
     wrap,
@@ -126,8 +121,17 @@ export function sample(source: ArtSource, id: Leaves | Finish) {
   // Isolate the tile at 1:1 before enabling hardware repeat. No adjacent
   // material can participate in a seam sample, including the relief pass.
   g.drawImage(sheet, x, y, w, h, 0, 0, w, h);
-  if (wrap) pixelizeTile(g);
-  return g;
+  let pixels: Uint8ClampedArray | null = null;
+  if (wrap) {
+    const img = g.getImageData(0, 0, w, h);
+    pixelizeData(img.data, w, h);
+    g.putImageData(img, 0, 0);
+    pixels = img.data;
+  }
+  return { g, pixels };
+}
+export function sample(source: ArtSource, id: Leaves | Finish) {
+  return sampleTile(source, id).g;
 }
 
 // Differentiate continuous coordinates, before floor or hardware wrap. A
@@ -226,38 +230,58 @@ export function pixelFilter(tex: T.Texture) {
 
 // Differentiate the quantized grid on a torus, including non-square and
 // non-power-of-two materials. Alpha stores the stepped cavity response.
-function relief(g: CanvasRenderingContext2D) {
-  const { width: w, height: h } = g.canvas;
-  const p = g.getImageData(0, 0, w, h).data,
-    lum = new Float32Array(w * h);
-  for (let i = 0; i < lum.length; i++) lum[i] = (p[4 * i]! + p[4 * i + 1]! * 2 + p[4 * i + 2]!) / 1020;
+export function reliefFromPixels(src: Uint8ClampedArray, w: number, h: number) {
+  const lum = new Float32Array(w * h);
+  for (let i = 0; i < lum.length; i++) lum[i] = (src[4 * i]! + src[4 * i + 1]! * 2 + src[4 * i + 2]!) / 1020;
   const step = w >= 128 && h >= 128 ? 2 : 1;
   const at = (x: number, y: number) => lum[((x + w) % w) + ((y + h) % h) * w]!;
+  // Write via Uint8ClampedArray so float-to-byte clamping/rounding matches ImageData.data bit-for-bit.
+  const out = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
       const i = 4 * (x + w * y),
         a = at(x - step, y) - at(x + step, y),
         b = at(x, y + step) - at(x, y - step);
       const n = 1 / Math.hypot(a, b, 0.36);
-      p[i] = 127.5 * (1 + a * n);
-      p[i + 1] = 127.5 * (1 + b * n);
-      p[i + 2] = 127.5 * (1 + 0.36 * n);
+      out[i] = 127.5 * (1 + a * n);
+      out[i + 1] = 127.5 * (1 + b * n);
+      out[i + 2] = 127.5 * (1 + 0.36 * n);
       const local = 0.25 * (at(x + step, y) + at(x - step, y) + at(x, y + step) + at(x, y - step));
-      p[i + 3] = 17 * Math.round(15 * Math.max(0.18, Math.min(1, 0.94 + 1.95 * (at(x, y) - local))));
+      out[i + 3] = 17 * Math.round(15 * Math.max(0.18, Math.min(1, 0.94 + 1.95 * (at(x, y) - local))));
     }
-  const map = new T.DataTexture(new Uint8Array(p.buffer), w, h);
+  const map = new T.DataTexture(new Uint8Array(out.buffer), w, h);
   map.flipY = true;
   return map;
 }
 export function palette(art: ArtSource) {
   const cache = new Map<string, T.Texture>();
+  const sampled = new Map<
+    Leaves | Finish,
+    { g: CanvasRenderingContext2D; pixels: Uint8ClampedArray | null }
+  >();
+  function getSample(id: Leaves | Finish) {
+    let entry = sampled.get(id);
+    if (!entry) {
+      entry = sampleTile(art, id);
+      sampled.set(id, entry);
+    }
+    return entry;
+  }
   function get(id: Leaves | Finish, normal = false) {
     const key = id + (normal ? "-relief" : "");
     let tex = cache.get(key);
     if (!tex) {
-      const g = sample(art, id);
-      tex = normal ? relief(g) : new T.CanvasTexture(g.canvas);
-      if (!normal) tex.colorSpace = T.SRGBColorSpace;
+      const entry = getSample(id);
+      if (normal) {
+        const { width: w, height: h } = entry.g.canvas;
+        const pixels = entry.pixels ?? entry.g.getImageData(0, 0, w, h).data;
+        tex = reliefFromPixels(pixels, w, h);
+        // Relief texture is cached; release temporary CPU pixel array once consumed.
+        entry.pixels = null;
+      } else {
+        tex = new T.CanvasTexture(entry.g.canvas);
+        tex.colorSpace = T.SRGBColorSpace;
+      }
       if (patches[id].wrap) tex.wrapS = tex.wrapT = T.RepeatWrapping;
       pixelFilter(tex);
       cache.set(key, tex);
@@ -269,9 +293,16 @@ export function palette(art: ArtSource) {
     dispose() {
       for (const t of cache.values()) {
         t.dispose();
-        if (t.image instanceof HTMLCanvasElement) t.image.width = 0;
+        if (typeof HTMLCanvasElement !== "undefined" && t.image instanceof HTMLCanvasElement) {
+          t.image.width = 0;
+        }
       }
       cache.clear();
+      for (const entry of sampled.values()) {
+        entry.g.canvas.width = 0;
+        entry.pixels = null;
+      }
+      sampled.clear();
     },
   };
 }

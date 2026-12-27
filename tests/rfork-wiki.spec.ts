@@ -5,15 +5,15 @@ test("RFork 专章可从目录阅读、跨页跳转，并核对上游 main 来�
   const toc = page.getByTestId("toc-rfork");
   await expect(toc.getByRole("link")).toHaveCount(9);
   await expect(page.getByTestId("wiki-versions")).toContainText("main");
-  await expect(page.getByTestId("toc-params").locator(".wiki-toc-chapter")).toHaveText("12");
+  await expect(page.getByTestId("toc-params").locator(".wiki-toc-chapter")).toHaveText("11");
   await expect(page.getByTestId("wiki-body").locator(".wiki-diagram svg").first()).toBeVisible();
   await page.screenshot({ path: info.outputPath("rfork-overview.png"), fullPage: true });
   await page.getByTestId("wiki-body").getByRole("link", { name: "传输", exact: true }).first().click();
   await expect(page).toHaveURL(/#\/wiki\/rfork-transfer$/);
   await expect(page.getByTestId("wiki-body")).toContainText("登记了地址");
   await toc.getByRole("link", { name: /^RFork 排错/ }).click();
-  await expect(page.getByTestId("wiki-body")).toContainText("400 本身不能证明租约过期");
-  const source = page.locator('a[href*="github.com/vllm-project/vllm-ascend/blob/8d6180e2/"]');
+  await expect(page.getByTestId("wiki-body")).toContainText("400 与租约过期毫无关系");
+  const source = page.locator('a[href*="github.com/vllm-project/vllm-ascend/blob/9228f19e/"]');
   expect(await source.count()).toBeGreaterThan(0);
   await page.screenshot({ path: info.outputPath("rfork-troubleshooting.png"), fullPage: true });
 });

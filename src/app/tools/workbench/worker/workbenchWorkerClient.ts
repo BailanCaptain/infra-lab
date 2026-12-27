@@ -144,7 +144,7 @@ export interface WorkbenchWorkerLike {
 }
 
 export function defaultWorkbenchWorkerFactory(): WorkbenchWorkerLike {
-  return new Worker(new URL("./workbenchSim.worker.ts", import.meta.url), {
+  return new Worker(new URL("./workbenchUnified.worker.ts", import.meta.url), {
     type: "module",
     name: "infra-workbench-sim-worker",
   });

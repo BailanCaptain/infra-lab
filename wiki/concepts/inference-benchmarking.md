@@ -53,6 +53,7 @@ sources:
   - 'https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/examples/README.md'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950'
   - 'vllm@ced6857a:vllm/v1/engine/async_llm.py#L787-L806'
+  - 'vllm@ced6857a:vllm/benchmarks/serve.py#L1205-L1298'
 relations:
   - to: request-journey
     kind: builds-on
@@ -83,7 +84,7 @@ updated: '2026-12-12'
 
 ## 每秒回答更多，为什么用起来反而更慢
 
-模型处理文字的基本单位叫 **token（词元）**，把多条请求拼进同一轮算叫做一个**批次（batch）**。**吞吐**数的是整台机器一秒钟总共干了多少活，**延迟**问的是具体某一个用户等了多久。看下面这张对比图：四条正在吐字的请求，左边每轮只拉两条上车，右边一口气四条全拉上车。右边这一轮能同时交出 4 个新词，整机产出翻倍，但车上每条请求都要等这一整轮算完才能拿到自己的字——车塞得越满，单步耗时越长，每个人等下一个字的时间也就跟着拉长：
+模型处理文字的基本单位叫 **token（词元）**，把多条请求拼进同一轮算叫做一个**批次（batch）**。**吞吐**数的是整台机器一秒钟总共干了多少活，**延迟**问的是具体某一个用户等了多久。对照下面这张示意：如果只有 **2 条活跃并发请求**（例如单步耗时 `10 ms`，每条在跑请求 `10 ms/tok`，整机总吞吐 `200 tok/s`），换成 **4 条并发请求一口气全拉进同一批**（例如单步耗时拉长到 `15 ms`，每条请求 `15 ms/tok`，整机总吞吐升到 `267 tok/s`），把更多请求拼进同一轮确实能让整机吞吐上升（`+33%`），但单步耗时也会跟着拉长，每条在跑用户等下一个字的时间（`TPOT`）随之从 `10 ms` 慢到 `15 ms`；而若共有 4 条请求却把单步批上限压在 2，本步没选上车的那两条只能在车下排队等待，同样要计入端到端延迟与服务目标：
 
 ```wiki-diagram
 file: inference-benchmarking-intuition
@@ -113,7 +114,7 @@ file: inference-benchmarking-intuition
 
 工程落地时还有两处细节必须盯紧：
 
-- **流式分包与空首包边界**：线上走 **SSE**（服务端单向流式推送）时，单个 `data:` 包可能合并了多个 token，拿不到逐 token 时刻时应诚实标注为“有效文本片段间隔”（见 [流式输出](streaming-output.md)）。横向对比 `v0.30.0` 与 `v0.34.0+` 压测结果时，请用同一版本的压测客户端，避免把客户端过滤空首包的口径变动误判成服务端变慢。
+- **流式分包与空首包边界**：线上走 **SSE**（服务端单向流式推送）时，单个 `data:` 包可能合并了多个 token，拿不到逐 token 时刻时应诚实标注为“有效文本片段间隔”（见 [流式输出](streaming-output.md)）。此外，`v0.30.0` 客户端按非空 `choices` 停表 TTFT（含仅带 `role` 的空首包），而 `v0.34.0+` 改由 `_choice_has_streamed_output` 过滤空增量首包；横向对比两版本压测结果时，请用同一版本的压测客户端，避免把客户端口径变动误判成服务端变慢。
 - **尾部 `usage` 包与单字回答边界**：`vllm bench serve` 只让带有效输出片的包推进结束时间，忽略末尾纯 `usage` 统计包；若第三方脚本拿整条 HTTP 连接关闭时刻减 `TTFT` 算 `TPOT`，会把 `TPOT` 平白拉高。此外，当回答只有 `1` 个词时不存在后续词间隔，`vllm bench serve` 的普通 `TPOT` 列表会排除这类样本，而 Goodput 达标判定则把它的 `TPOT` 按 `0` 处理。
 
 ## 服务里的同名指标，和客户端在量同一段吗
@@ -168,7 +169,7 @@ $$\text{Goodput}_A = \frac{16}{10} = 1.6\text{ 请求/秒}, \qquad \text{Goodput
 | 已知失败比例 / 窗口末未完成 | $2 \div 24$ / $24 - 20 - 2$ | **8.33%** / **2 条** |
 | 本批最高可能成功率 | $(20 + 2) \div 24$ | **$\approx 91.67\%$**（未达 99% 门禁） |
 
-这两组数字同时说明两件事：第一，**总吞吐没涨不等于优化白干**，B 在同等工作量下多交出了 `12.5%` 的达标请求；第二，**局部指标变好不等于整批验收通过**——两组已经各有 `2` 条失败，就算未完成的那 `2` 条最后全成功，最高成功率也只有 `91.67%`，远低于线上常见的 `99%` 门禁。另需留意：`vllm bench serve` 未传 `--goodput` 阈值时，报表里的达标计数默认保持 `0`，不要误以为“全军覆没”。
+这两组数字同时说明两件事：第一，**总吞吐没涨不等于优化白干**，B 在同等工作量下多交出了 `12.5%` 的达标请求；第二，**局部指标变好不等于整批验收通过**——两组已经各有 `2` 条失败，就算未完成的那 `2` 条最后全成功，最高成功率也只有 `91.67%`，远低于线上常见的 `99%` 门禁。另需留意：`vllm bench serve` 未传 `--goodput` 阈值时，控制台会省略 Goodput 汇总行，保存的结果 JSON 中 `request_goodput` 记为 `null`（不会打印 `0`），不要误以为全军覆没或统计丢失。
 
 ## 平均不慢，为什么总有人等很久
 
@@ -236,7 +237,7 @@ vllm bench serve \
     --result-filename bench_run_a.json
 ```
 
-- **为什么这样配**：用 `--request-rate 4 --burstiness 1.0` 走泊松开环发压，且不加可能反向限速的 `--max-concurrency`，避免触发协调遗漏；显式传入 `--goodput ttft:1000 tpot:85`（单位 ms）防止达标数默认印成 `0`；加 `--save-detailed` 保留逐请求的输入输出长度、首词与词间耗时、响应文本、错误信息以及客户端排队迟发记录，方便事后按长度分组、重算自定义最长 `ITL` 达标率并核对实际输出长度是否短于目标值。注意 `vllm bench serve` 本身不会把 `finish_reason` 写进结果 JSON，要核验是否正常结束还是异常截断，须另查原始 SSE 流、服务端日志或采集 `choices[0].finish_reason` 的压测套件。正式记录前先用小样本预热一轮并丢弃结果，再按 A/B/A/B 交错跑完；确认收益稳定后逐级抬高 `--request-rate`，找到队列积压或跌破 SLO 的拐点，直接作为[容量与恢复规划](inference-capacity-and-reliability.md#先说明够用是什么意思再测一个实例)的输入。
+- **为什么这样配**：用 `--request-rate 4 --burstiness 1.0` 走泊松开环发压，且不加可能反向限速的 `--max-concurrency`，避免触发协调遗漏；显式传入 `--goodput ttft:1000 tpot:85`（单位 ms），否则控制台不会输出 Goodput 汇总且结果 JSON 中 `request_goodput` 为 `null`；加 `--save-detailed` 保留逐请求的输入输出长度、首词与词间耗时、响应文本、错误信息以及客户端排队迟发记录，方便事后按长度分组、重算自定义最长 `ITL` 达标率并核对实际输出长度是否短于目标值。注意 `vllm bench serve` 本身不会把 `finish_reason` 写进结果 JSON，要核验是否正常结束还是异常截断，须另查原始 SSE 流、服务端日志或采集 `choices[0].finish_reason` 的压测套件。正式记录前先用小样本预热一轮并丢弃结果，再按 A/B/A/B 交错跑完；确认收益稳定后逐级抬高 `--request-rate`，找到队列积压或跌破 SLO 的拐点，直接作为[容量与恢复规划](inference-capacity-and-reliability.md#先说明够用是什么意思再测一个实例)的输入。
 
 ## 读 DeepInfer 的性能图，先弄清哪些工作被计入
 
@@ -264,7 +265,7 @@ $$\text{TPS}_{\text{全接受}} = 100 \times 2 \times (1 + 3) = 800\text{ token/
 | **只统计成功请求、丢掉超时与未完成请求** | 剔除慢请求和失败请求会让延迟曲线虚假变好看，同时掩盖可靠性跌破 99% 门禁 | 报告必须以“发出的全部请求”为分母，并列展示成功率、失败数、窗口未完成数与 Goodput |
 | **拿重复提示词连跑两遍测优化收益** | 开启 Prefix Caching 后第二遍直接命中前缀缓存，把缓存收益误算成新配置的算力收益 | 锁死冷缓存或让 A/B 两组保持完全一致的缓存命中率，按 A/B/A/B 交错同接口复测 |
 | **开着 `VLLM_LOGGING_LEVEL=DEBUG` 或 Profiler 录最终成绩** | 调试日志与剖析采集自带明显 CPU/图校验开销（`910B3` 实测拉高 `TP=8` 单并发 `TTFT` `+39.48%`） | 正式压测与短窗定位剖析严格分跑，验收成绩必须在 `INFO` 干净态下测得 |
-| **看到 `--goodput` 输出为 `0` 或报无有效块异常** | 未传 `--goodput` 阈值时达标计数默认 `0`；未收到符合客户端契约的流式块会直接标记请求失败 | 显式传入 SLO 阈值；遇无有效块报错先保留 HTTP 状态码与原始流，并结合原始 SSE 帧或服务端日志核查 `finish_reason` |
+| **看到 JSON 中 `request_goodput` 为 `null`、控制台未打印 Goodput 或报无有效块异常** | 未传 `--goodput` 阈值时不输出控制台 Goodput 汇总并在 JSON 中记 `request_goodput: null`；未收到符合客户端契约的流式块会直接标记请求失败 | 显式传入 SLO 阈值；遇无有效块报错先保留 HTTP 状态码与原始流，并结合原始 SSE 帧或服务端日志核查 `finish_reason` |
 
 ## 对照源码
 
@@ -272,7 +273,7 @@ $$\text{TPS}_{\text{全接受}} = 100 \times 2 \times (1 + 3) = 800\text{ token/
 
 本页以 `v0.30.0`（`vllm@ced6857a` + `vllm-ascend@c09d3e20`）为默认主基线，跨 `v0.32.0rc`、`v0.34.0` 与 `main` 的四版本演进差异由上方版本切片自动合并呈现：
 
-- **压测客户端发压、计时与聚合统计**：`calculate_metrics` 负责成功样本筛选、普通 TPOT（要求输出 `>1`）与 Goodput 达标判定（未配 `goodput_config_dict` 时达标数保持 `0`）[C1]；`get_request` 实现开环 `request_rate` 与 `burstiness`（`1.0` 泊松 / Gamma 分布）到达排期[C2]；`async_request_openai_chat_completions` 在 `v0.30.0` 中按非空 `choices` 推进流式计时（忽略尾部纯 `usage` 块），无有效块时抛出 `Never received a valid chunk to calculate TTFT.` 并记失败[C3]。
+- **压测客户端发压、计时与聚合统计**：`calculate_metrics` 负责成功样本筛选、普通 TPOT（要求输出 `>1`）与 Goodput 达标判定（未配 `goodput_config_dict` 时不输出控制台 Goodput 行、JSON 记 `request_goodput: null`，见 `serve.py#L1205-L1298`）[C1][C14]；`get_request` 实现开环 `request_rate` 与 `burstiness`（`1.0` 泊松 / Gamma 分布）到达排期[C2]；`async_request_openai_chat_completions` 在 `v0.30.0` 中按非空 `choices` 推进流式计时（忽略尾部纯 `usage` 块），无有效块时抛出 `Never received a valid chunk to calculate TTFT.` 并记失败[C3]。
 - **服务内部事件与指标定义**：`Scheduler` 在每次调度（含抢占恢复）时发出 `SCHEDULED` 单调事件（并分别发出 `QUEUED` 与 `PREEMPTED` 事件）[C6]；`IterationStats.update_from_events` 通过 `scheduled_ts == 0.0` 过滤仅保留首次调度时刻，并据此推导排队、Prefill、Decode、Inference 与请求级 `mean_time_per_output_token`（不足两词记 `0`）[C4]；前端收到整批输出时先记录墙上时钟 `iteration_timestamp`，再拆批交给 `OutputProcessor`[C13][C5]。服务端 TTFT 和 E2E 分别用首词批次和完成批次的时间减去 `arrival_time`[C4]；`loggers.py` 注册 Prometheus `time_to_first_token_seconds`、`inter_token_latency_seconds` 与 `request_num_preemptions` 直方图[C7]；昇腾设备侧剖析入口位于 `NPUWorker.profile`[C8]。
 - **外部基准、实测与示意边界**：官方压测与指标文档见 CLI 基准指南[S9]与指标说明[S10]，DeepInfer 离线分段采样、全接受步速换算与排除负载统计窗口约定见固定快照[S11]，`Ascend 910B3` 跨接口长度差异、八卡 `TP=2→4→8` 实测与 `DEBUG` `+39.48%` 延迟开销见实测基线[M12]。正文中 24 条请求 10 秒窗口、两请求 TPOT/ITL 权重对比、引擎 `0/20/100/120/180/200 ms` 事件轴与 `800/400` 步速例均为教学示意[A]，算式是在指定统计口径下的精确推导[D]，压测三段隔离与对比框架为本站工程方法[I]。
 

@@ -545,36 +545,3 @@
     display: none;
   }
 }
-
-@media (max-width: 640px) {
-  .reader-experience .experience-toolbar {
-    padding: 6px 10px;
-    gap: 6px;
-  }
-  .reader-experience .experience-heading {
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .reader-experience .experience-heading-links {
-    padding-left: 0;
-    border-left: 0;
-    gap: 6px;
-  }
-  .reader-experience .experience-toolbar-controls {
-    width: 100%;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .reader-experience .experience-tabs {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    width: 100%;
-    gap: 4px;
-    height: auto;
-  }
-  .reader-experience .experience-tabs a {
-    min-height: 30px;
-    padding: 4px 2px;
-    font-size: 11px;
-  }
-}

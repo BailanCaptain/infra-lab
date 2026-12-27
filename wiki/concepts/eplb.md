@@ -59,6 +59,8 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L965-L1018'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/eplb.py#L7-L34'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/triton/eplb.py#L26-L30'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L721-L745'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L1213-L1236'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -246,6 +248,17 @@ $$M_{\text{extra}} = (4 \times 1 \times 10)_{\text{副本}} + (3 \times 10)_{\te
 
 > **延伸对照（双机 16 卡历史混合部署）**：固定双机 `2×Atlas 800 A2`（`TP8 / DP2 / EP16`）下 `GLM-5.3-Flash` 每卡 `18` 专家的静态摆法，以及假设开启 `16` 个冗余位占 `1,488 MiB`（`43` 层 × `24 MiB` 副本 + `19` 槽接收区）与 `693` 步周期的静态推演，统一归档于 [GLM-5.3-Flash 分册四：双机 TP8/DP2/EP16 组网、通信账与并行耦合](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
 
+## 拓扑感知放置与单卡故障容错
+
+把 EPLB 放到多机或超节点集群（见[超节点时代：CloudMatrix 384 / UB-Mesh 的跨域流量账](large-scale-ep.md#超节点时代cloudmatrix-384--ub-mesh-的跨域流量账)）上运行时，有两笔完全不同的“跨节点成本”切忌混为一谈：
+
+1. **数据面高频成本（每步 token 跨域派发）**：每个 token 穿过每一层 MoE 都要执行 dispatch / combine。只要硬件高速域（机内 HCCS 或超节点 UB 域）覆盖不了整个 EP 组，落到远端节点的路由就会按步支付 $B_{\text{cross-domain}}$ 的 RDMA 带宽与尾时延。
+2. **控面低频成本（换表时的专家权重迁移）**：`vllm-ascend` 的 STAIR 策略在落地新摆法时，先后按跨节点迁移次数 `cross_node_migrations` 与同节点远端卡迁移次数 `same_node_remote_migrations` 做拓扑感知平局决胜，并配合单节点迁出/迁入限额与 [`cross_node_transfer_limit`](../params/cross-node-transfer-limit-06ee92260b7a.md) 把单轮跨机权重迁移条数限在预算内，优先用机内换位消化波动、避免 HIXL / RoCE 在换表瞬间打满。
+
+必须看清边界：STAIR 的拓扑决胜限制的是**低频权重迁移的跨机次数**，并不能改变 MRV2 推理期按 1024 行周期表选副本的规则，也不等于自动把高频 token 路由锁死在本机内；因此跨 Pod 场景仍应优先靠拓扑规划把整个 EP 组收进高速域，再由 STAIR 控住低频搬运毛刺。
+
+此外，在支持非零 `num_redundant_experts` 且允许容错缩容的集群（如 Atlas A3；Atlas A2 冗余固定为 `0`，Ascend 950 当前暂不支持容错缩容）上，EPLB 预留的冗余副本槽位还构成**单卡故障后 MoE 降级续服的物理前提**：平时副本用于分摊热点，一旦某张 NPU 故障掉线，只要存活卡物理槽位满足 $(W-f)S \ge E_{\text{log}}$ 且锁定 `MC2` / `MegaMoe`，系统即可通过重排映射表与失效掩码绕过坏卡继续服务。完整反例核算（`128` 物理槽 vs `112` 逻辑专家）与 KV cache 显存硬件错误（UCE）的隔离边界，见专题页 [一张卡坏了，MoE 为什么还能继续服务？](moe-fault-recovery.md)。
+
 ## 三套可直接照抄的 EPLB 部署配方
 
 下面给出三类最典型的昇腾部署命令（单围栏单条 `vllm serve`、无行尾注释，复制即跑）。切记：**Atlas A2 不支持冗余专家，`num_redundant_experts` 必须设为 `0`**；非零 `num_redundant_experts` 仅适用于 Atlas A3 或昇腾 950，且必须满足 `(逻辑专家数 + 冗余数) % EP == 0`。
@@ -324,5 +337,5 @@ EP 决定初始分布，EPLB 默认关闭。训练期的均衡偏置在推理时
 - **配置校验、一代开关互斥与上游参数**：昇腾 `StairConfig` / `EplbConfig` 校验与 `enable_force_eplb` 互斥位于 `ascend_config.py`[C1]（互斥报错见来源 2）；平台启动守卫（一代/新一代环境变量与配置键混用拦截、`communicator` 白名单、弹性 EP 禁用与 `use_async=false` 强改 `true`）位于 `platform.py`[C20]；上游 `EPLBConfig` 默认值（`window_size=1000`、`step_interval=3000`、`num_redundant_experts=0`、`log_balancedness=False`、`use_async=True`）及 `--enable-eplb` / `num_redundant_experts` 启动校验位于 `vllm/config/parallel.py`[C14][C15]。
 - **新一代 MRv2 控面与平台补丁**：`AscendEPLBController`、`load_collection_phase` 过滤与草稿模型隔离位于 `worker/v2/eplb.py`[C3]；默认策略切 `stair`、HIXL/Gloo 全组协商及未设限额压为 `1` 位于 `patch_eplb.py`[C4]（限额收紧见来源 5）。
 - **一代执行器动态轨与量化守卫**：起始摆法、`expert_map` / `log2phy` 生成与整除校验位于 `eplb_utils.py`[C6]；一代 `600 / 50 / L` 三段计数器、独立 CPU 规划子进程与异步卡间搬运分别位于 `eplb_updator.py`[C7]、`eplb_worker.py`[C8] 与 `eplb_device_transfer_loader.py`[C9]（接收区缓冲、`dynamic_eplb` 通信组与一代执行器接线见来源 10–12）；`W4A16` 声明 `supports_eplb = False` 见 `w4a16.py`[C13]。
-- **MRV2 的副本选择**：见 `ops/fused_moe/eplb.py` 与 `ops/triton/eplb.py` 的表构造与查询[C21][C22]。
+- **MRV2 的副本选择与 STAIR 拓扑决胜**：副本周期表构造与查询见 `ops/fused_moe/eplb.py` 与 `ops/triton/eplb.py`[C21][C22]；`main` 下 STAIR 策略的每节点迁移限额及 `cross_node_migrations` / `same_node_remote_migrations` 拓扑平局决胜见 `distributed/eplb/policy/stair.py`[C23][C24]。
 - **官方文档与实测/推导边界**：不建议开启工况（`< 1,024` / `> 8` / `< 128`）、Atlas A2 禁冗余专家与量化矩阵见 `expert_parallelism_load_balancer.md` 前段[S16]，MRv2 参数表与 `VLLM_USE_V2_MODEL_RUNNER=1` 示例见中段[S17]，`>= 10 Gbps`、`/dev/shm` 与监控日志关键字见末段[S18]。`Qwen3-30B-A3B` 在 `EP=4 → EP=8` 路由权重减半（`14.27 → 7.52 GiB`，单专家约 `9.00 MiB`）采自 `Ascend 910B3` 真机快照[M19]；2 卡 4 专家峰均比（`1.6 → 1.0 / 1.4 → 1.2`）、4 层 `70 MiB` 示意显存及 A3/950 `EP=8` 下 `8` 冗余专家多占 `432 MiB`/卡均为基于代码公式的静态推导[D]。待核：线上真实业务流量下不同 `stair_config` 参数及动/静模式对端到端 P99 TPOT 尾时延的实机压测对照[I]。

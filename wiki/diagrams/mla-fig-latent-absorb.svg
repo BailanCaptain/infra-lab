@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 788" width="1160" height="788" role="img" aria-label="昇腾 MLA 双路径执行与多后端耦合全景蓝图：顶部双行图例区分前向逻辑、常驻潜缓存状态、MLAPO 融合算子与硬约束；中上展示入口低秩压缩、双 NoPE 写缓存分支与卡上常驻潜缓存及保址权重；中下对比 Prefill 高密度展开路径与 Decode 矩阵吸收及 MLAPO 融合前处理路径；底部横切展示上游识别、KV NZ 与量化、稀疏 MLA 及 TP/PCP/DCP 并行基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>昇腾 MLA 双路径执行与多后端耦合全景蓝图（v0.30.0 主基线）</title>
-  <desc>T1 系统架构蓝图：展示昇腾 AscendMLAImpl 在 v0.30.0 主基线下的完整运行结构。上区左侧为入口低秩下投影（c_kv 512 维、独立 q_lora_rank 不进缓存）与双写缓存分支（_exec_kv_no_rope vs _exec_kv_mla_nope），右侧为卡上常驻 STATE（vLLM 记为 1 个 KV 头、TP 逐卡复制完整潜缓存、加载后 kv_b_proj 拆 W_UK_T/W_UV 并以 replace_parameter 保址刷新）；中区左为 Prefill 展开高密度矩阵乘，右为 Decode 矩阵吸收与 npu_mla_prolog_v3（MLAPO，纯 Decode 且 ≤1024 token、A2/A3 默认仅 PD 解码节点）；底部横切基座层汇总 VLLM_MLA_DISABLE、enable_kv_nz、kv_b_proj 禁量化、稀疏 SFA C8/LI C8-C4 互斥以及 v0.34.0+ DCP 查询复制 dcp_q_replicate_enabled。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 580" width="1160" height="580" role="img" aria-label="昇腾 MLA 双路径执行蓝图：顶部双行图例区分前向逻辑、常驻潜缓存状态、MLAPO 融合算子与硬约束；上区展示入口低秩压缩、双 NoPE 写缓存分支与卡上常驻潜缓存及保址权重；下区对比 Prefill 高密度展开路径与 Decode 矩阵吸收及 MLAPO 融合前处理路径" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>昇腾 MLA 双路径执行蓝图（v0.30.0 主基线）</title>
+  <desc>T1 系统架构蓝图：展示昇腾 AscendMLAImpl 在 v0.30.0 主基线下的完整运行结构。上区左侧为入口低秩下投影（c_kv 512 维、独立 q_lora_rank 不进缓存）与双写缓存分支（_exec_kv_no_rope vs _exec_kv_mla_nope），右侧为卡上常驻 STATE（vLLM 记为 1 个 KV 头、TP 逐卡复制完整潜缓存、加载后 kv_b_proj 拆 W_UK_T/W_UV 并以 replace_parameter 保址刷新）；下区左为 Prefill 展开高密度矩阵乘，右为 Decode 矩阵吸收与 npu_mla_prolog_v3（MLAPO，纯 Decode 且 ≤1024 token、A2/A3 默认仅 PD 解码节点）。</desc>
   <defs>
     <marker id="mlat-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#66716d"/>
@@ -20,8 +20,8 @@
   </defs>
 
   <!-- Title & Two-Row Semantic Legend Bar -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾 MLA 双路径执行与多后端耦合全景蓝图（v0.30.0 主基线）</text>
-  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">Prefill 展开 vs Decode 矩阵吸收 + MLAPO 融合前处理 · 显存 STATE 与硬件基座</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾 MLA 双路径执行蓝图（v0.30.0 主基线）</text>
+  <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">Prefill 展开 vs Decode 矩阵吸收 + MLAPO 融合前处理 · 常驻潜缓存 STATE</text>
 
   <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
   <!-- Legend Row 1: Node Roles -->
@@ -179,53 +179,4 @@
   <rect x="492" y="498" width="640" height="54" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2" stroke-dasharray="4 2"/>
   <text x="504" y="519" font-size="12" font-weight="700" fill="#8f3229">MLAPO 门禁：A2/A3 默认仅 PD-D（is_kv_consumer）；具 UNRESTRICTED_MLAPO 硬件不限</text>
   <text x="504" y="540" font-size="12" fill="#4d5652">权重须 W8A8 / MXFP8 / A2-A3 INT8_DYNAMIC（A5 原生浮点）；草稿与 PCP 分片不走</text>
-
-  <!-- ==================== BRIDGE BAND 2 (y=564..620, height=56) ==================== -->
-  <line x1="238" y1="566" x2="238" y2="618" stroke="#4c65b6" stroke-width="2" marker-end="url(#mlat-arr-blue)"/>
-  <rect x="112" y="581" width="252" height="22" rx="5" fill="#ffffff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="238" y="596" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">Metadata 构建 · 分块上下文与块表</text>
-
-  <line x1="812" y1="566" x2="812" y2="618" stroke="#9a4b86" stroke-width="2" marker-end="url(#mlat-arr-plum)"/>
-  <rect x="668" y="581" width="288" height="22" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
-  <text x="812" y="596" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">硬件排布、稀疏选位与多卡并行边界</text>
-
-  <!-- ==================== ROW C: CROSS-CUTTING ASCEND BACKEND & COUPLING BASE (y=620..774) ==================== -->
-  <rect x="16" y="620" width="1128" height="154" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
-  <text x="28" y="641" font-size="13.5" font-weight="700" fill="#17211f">昇腾 MLA 多后端基座与耦合边界（AscendMLAMetadataBuilder · AscendConfig · 四版本演进）</text>
-
-  <!-- Base Card 1: Upstream Detection -->
-  <rect x="28" y="654" width="264" height="108" rx="7" fill="#ffffff" stroke="#17211f" stroke-width="1.4"/>
-  <rect x="238" y="660" width="46" height="17" rx="4" fill="#17211f"/>
-  <text x="261" y="672.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">识别</text>
-  <text x="40" y="675" font-size="13" font-weight="700" fill="#17211f">上游识别与禁用开关</text>
-  <text x="40" y="698" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">VLLM_MLA_DISABLE</text>
-  <text x="40" y="722" font-size="12" fill="#4d5652">is_deepseek_mla 自动识别生效</text>
-  <text x="40" y="746" font-size="12" fill="#8f3229">禁用回退展开存储极易 OOM</text>
-
-  <!-- Base Card 2: KV NZ & Quantization -->
-  <rect x="308" y="654" width="264" height="108" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <rect x="518" y="660" width="46" height="17" rx="4" fill="#c78300"/>
-  <text x="541" y="672.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">排布</text>
-  <text x="320" y="675" font-size="13" font-weight="700" fill="#936300">KV NZ 分形与量化边界</text>
-  <text x="320" y="698" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#936300">enable_kv_nz · fa_quant</text>
-  <text x="320" y="722" font-size="12" fill="#4d5652">KV NZ 仅限非稀疏 MLA PD-D</text>
-  <text x="320" y="746" font-size="12" fill="#8f3229">kv_b_proj 严禁线性权重量化</text>
-
-  <!-- Base Card 3: Sparse MLA SFA/DSA -->
-  <rect x="588" y="654" width="264" height="108" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
-  <rect x="798" y="660" width="46" height="17" rx="4" fill="#087f73"/>
-  <text x="821" y="672.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">稀疏</text>
-  <text x="600" y="675" font-size="13" font-weight="700" fill="#065f56">稀疏 MLA（SFA / DSA）叠加</text>
-  <text x="600" y="698" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#065f56">enable_sparse_sfa_c8</text>
-  <text x="600" y="722" font-size="12" fill="#4d5652">主潜缓存仍全存，另计索引器</text>
-  <text x="600" y="746" font-size="12" fill="#66716d">LI C8 与 LI C4 底层互斥报错</text>
-
-  <!-- Base Card 4: TP / PCP / DCP & 4-Version -->
-  <rect x="868" y="654" width="264" height="108" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
-  <rect x="1078" y="660" width="46" height="17" rx="4" fill="#4c65b6"/>
-  <text x="1101" y="672.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">并行</text>
-  <text x="880" y="675" font-size="13" font-weight="700" fill="#3a4f93">TP / PCP / DCP 与四版演进</text>
-  <text x="880" y="698" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">dcp_q_replicate_enabled</text>
-  <text x="880" y="722" font-size="12" fill="#4d5652">TP 须整除头数且每卡复制 c_kv</text>
-  <text x="880" y="746" font-size="12" fill="#66716d">v0.34.0+ DCP 自动聚合 w_uk_t</text>
 </svg>

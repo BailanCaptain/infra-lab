@@ -36,8 +36,8 @@ test("刷新保留回答、草稿及会话，继续提问沿用 sessionId", asyn
   expect(requests[1]?.sessionId).toBe("test-session");
 });
 
-test("刷新中断的回答保留正文与提示，手机长表格不撑宽面板", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test("刷新中断的回答保留正文与提示，桌面长表格不撑宽面板", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 844 });
   await page.addInitScript(() => {
     if (localStorage.getItem("wiki-chat-history-v1")) return;
     localStorage.setItem(

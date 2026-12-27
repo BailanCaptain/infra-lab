@@ -7,7 +7,7 @@ import {
   reportBackendFailureForEpoch,
   reportBackendOnlineForEpoch,
   SERVICE_DOWN_CHAT_HINT,
-} from "./api";
+} from "./backend-availability";
 import {
   type ChatAnalysisPayload,
   chatHttpError,
@@ -19,7 +19,7 @@ import {
   settleFailedMessage,
   type TraceView,
   writeChatHistory,
-} from "./chat-history";
+} from "./chat-history-runtime";
 import { textBatch } from "./text-batch";
 
 type ModelView = NonNullable<Msg["model"]>;
@@ -549,7 +549,15 @@ export function createChatController(deps: ChatControllerDeps = {}) {
     isIsolatedRetry: boolean;
   }): Promise<void> {
     const availability = readBackendAvailability();
-    if (availability === "offline" || availability === "service-down") return;
+    if (availability === "offline" || availability === "service-down") {
+      if (opts.explicitAttachment && pendingAttachment === null) {
+        setPendingAttachment(opts.explicitAttachment);
+      }
+      if (opts.explicitDraft && !input.trim()) {
+        setInput(opts.explicitDraft);
+      }
+      return;
+    }
     const { isPreset, isIsolatedRetry } = opts;
     const attachment = opts.explicitAttachment;
     const rawSource = opts.explicitDraft !== undefined ? opts.explicitDraft : effectiveInput();

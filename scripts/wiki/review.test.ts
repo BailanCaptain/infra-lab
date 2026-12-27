@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { runWikiReviewCli } from "../wiki-review";
 import { compileRaw } from "./compile-raw";
 import { runStagedIntegration } from "./integration-run";
 import { saveRawSnapshot } from "./raw";
@@ -137,7 +138,7 @@ describe("durable human review", () => {
     const f = await proposal();
     expect(wikiContents(f.root)).toEqual(f.before);
     expect(f.store.list()[0]?.state).toBe("draft");
-    const show = f.cli("wiki-review", ["show", f.id]);
+    const show = await runWikiReviewCli(["show", f.id], { root: f.root });
     expect(show.status, show.stderr).toBe(0);
     expect(show.stdout).toContain("sources/a.md (新增)");
     expect(show.stdout).toContain("+启用需人工设置。");
@@ -199,7 +200,7 @@ describe("durable human review", () => {
   });
   it("detects edited payloads and disallows recovery as implicit approval", async () => {
     const f = await proposal();
-    const recovery = f.cli("wiki-review", ["recover", f.id]);
+    const recovery = await runWikiReviewCli(["recover", f.id], { root: f.root });
     expect(recovery.status).toBe(1);
     expect(recovery.stderr).toContain("不能批准");
     const record = readReview(f.root, f.id);
@@ -225,7 +226,7 @@ describe("durable human review", () => {
     expect(readReview(f.root, f.id).state).toBe("published");
     expect(f.store.list()[0]?.state).toBe("integrated");
     expect(readFileSync(join(f.root, "wiki/log.md"), "utf8").match(/晋升/g)).toHaveLength(1);
-    expect(f.cli("wiki-review", ["recover", f.id]).status).toBe(0);
+    expect((await runWikiReviewCli(["recover", f.id], { root: f.root })).status).toBe(0);
   });
   it("preserves a user edit during interrupted publication instead of overwriting it on recovery", async () => {
     const f = await proposal();

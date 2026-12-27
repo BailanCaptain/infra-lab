@@ -1,0 +1,17 @@
+{
+  "name": "infra-lab",
+  "displayName": "infra-lab",
+  "version": "0.1.0",
+  "description": "Source-pinned vLLM and Huawei Ascend (vLLM-Ascend) inference knowledge base, 43-model HBM/PD/Workbench calculators, and traceback tracing skills.",
+  "author": {
+    "name": "BailanCaptain",
+    "url": "https://github.com/BailanCaptain"
+  },
+  "homepage": "https://bailancaptain.github.io/infra-lab/",
+  "repository": "https://github.com/BailanCaptain/infra-lab",
+  "suggestedPrompts": [
+    "Calculate per-rank HBM, KV cache blocks, and 4-version Ascend support for Qwen3-30B-A3B on Atlas A3",
+    "Lint this vllm serve command for vllm-ascend silent rewrites and parameter conflicts",
+    "Trace this vLLM / vLLM-Ascend traceback against source-pinned wiki pages and upstream PRs"
+  ]
+}

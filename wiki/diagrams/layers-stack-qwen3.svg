@@ -58,8 +58,8 @@
   <text x="430" y="108" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="16" font-weight="700" fill="#065f56">+</text>
 
   <!-- Fused Add+RMSNorm Callout Tag between Sub-block 1 & 2 -->
-  <rect x="448" y="114" width="178" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.1" />
-  <text x="537" y="130" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="13" font-weight="700" fill="#936300">融合 npu_add_rms_norm</text>
+  <rect x="464" y="114" width="194" height="22" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.1" />
+  <text x="561" y="129" text-anchor="middle" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" font-weight="700" fill="#936300">融合 npu_add_rms_norm_bias</text>
 
   <!-- Sub-block 2: MLP SwiGLU (Amber) -->
   <path d="M 458 102 L 458 198 L 470 198" fill="none" stroke="#c78300" stroke-width="1.8" marker-end="url(#arr-a)" />

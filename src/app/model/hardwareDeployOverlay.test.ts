@@ -1,5 +1,13 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error untyped ESM helper in experiences/hardware
+import { computeInterNodeLinks, deploymentBands } from "../../../experiences/hardware/deploy-cluster.js";
+import {
+  computeDeployArcs,
+  computeDeployRankShard,
+  DEPLOY_MODEL_NAMES,
+  parseDeployParam,
+  // @ts-expect-error untyped pure ESM deploy protocol shared with experiences/hardware/viewer.js
+} from "../../../experiences/hardware/deploy-protocol.js";
 import { buildCurrentPlanCliHint, evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
 import { resolveModelFromPreset } from "../../sim/modelspec/modelResolution";
 import { evaluatePdDeployPlan } from "../../sim/modelspec/pdDeployCalculator";
@@ -94,10 +102,8 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
       expect(returnTo).toContain("fromPage=moe");
     }
 
-    const viewerJs = readFileSync("experiences/hardware/viewer.js", "utf8");
-    expect(viewerJs).toContain("'qwen3-32b':'Qwen3-32B'");
-    expect(viewerJs).toContain("'qwen3-235b-a22b':'Qwen3-235B-A22B'");
-    expect(viewerJs).toContain("单卡权重与缓存切分卡");
+    expect(DEPLOY_MODEL_NAMES["qwen3-32b"]).toBe("Qwen3-32B");
+    expect(DEPLOY_MODEL_NAMES["qwen3-235b-a22b"]).toBe("Qwen3-235B-A22B");
   });
 
   it("computePpLayerRange 与 computeRankShardSummary 严格遵循余数层规则、KV 复制、MLA 潜向量、MoE EP 与双芯槽位", () => {
@@ -385,24 +391,10 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     });
   });
 
-  it("Red-Team #6: hardwareDeployOverlay 与 whole/viewer.js 同步满足 EP 商余切分、纯稠密 PP 段、零维 RoPE MLA 与 PCP 通信语义", () => {
-    // 提取 whole/viewer.js 中的纯计算函数以在单测中与 TypeScript 单真源做逐项等价校验
-    const viewerSrc = readFileSync("experiences/hardware/viewer.js", "utf8");
-    const startIdx = viewerSrc.indexOf("const DEPLOY_MODEL_SPECS={");
-    const endIdx = viewerSrc.indexOf("const DEPLOY_OOM_LABELS={");
-    expect(startIdx).toBeGreaterThan(0);
-    expect(endIdx).toBeGreaterThan(startIdx);
-    const makeViewerCompute = new Function(
-      "customModelJson",
-      `
-      const entry = new URLSearchParams(customModelJson ? ('?customModel=' + encodeURIComponent(customModelJson)) : '');
-      const window = { parent: null };
-      ${viewerSrc.slice(startIdx, endIdx)}
-      return computeDeployRankShard;
-    `,
-    ) as (
-      customModelJson: string | null,
-    ) => (plan: Record<string, unknown>, rankIdx: number) => Record<string, unknown>;
+  it("Red-Team #6: hardwareDeployOverlay 与 deploy-protocol.js 同步满足 EP 商余切分、纯稠密 PP 段、零维 RoPE MLA 与 PCP 通信语义", () => {
+    const makeViewerCompute =
+      (customModelJson: string | null) => (plan: Record<string, unknown>, rankIdx: number) =>
+        computeDeployRankShard(plan, rankIdx, undefined, customModelJson) as Record<string, unknown>;
 
     // 1. EP 专家区间严格遵循 expert_map_manager.py 商数+余数（E=10, EP=4 -> 3, 3, 2, 2；Rank 2 为 E6–E7 而非 E6–E8）
     expect(
@@ -544,9 +536,29 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(String(jsZeroRope.commText)).toContain("PCP 上下文并行");
     expect(String(jsZeroRope.commText)).not.toContain("零跨卡集合通信");
 
-    // 4. 多机节点切换器已接入 whole/viewer.js，确保任意远端节点 Rank（如 16..31）均可检视
-    expect(viewerSrc).toContain("deploy-node-selector");
-    expect(viewerSrc).toContain("selectDeployNode");
+    // 4. 多机节点切换：computeDeployRankShard 精确映射远端节点 Rank（如 16..31）并标明所在节点
+    const remoteRank16 = computeDeployRankShard(
+      {
+        modelKey: "deepseek-v3-mla",
+        totalRanks: 32,
+        ranksPerNode: 8,
+        diesPerSlot: 1,
+        partPrefix: "npu",
+        cardGiB: 64,
+        nodeCount: 4,
+        tp: 8,
+        pp: 2,
+        dp: 2,
+        pcp: 1,
+        dcp: 1,
+        ep: true,
+      },
+      16,
+      2,
+    ) as Record<string, unknown>;
+    expect(remoteRank16.nodeIdx).toBe(2);
+    expect(remoteRank16.isLocal).toBe(true);
+    expect(String(remoteRank16.multiNodeNote)).toContain("节点 #2（R16–R23）");
 
     // 5. 即使遗留链接仍携带 fromTools=doctor，顶栏返回也统一指向干净的 /tools?...（无 tab=doctor / tab=calculator）
     const doctorHref = buildHardwareDeployHrefFromCommand("vllm serve Qwen/Qwen3-8B -tp 2", {
@@ -709,29 +721,13 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
   });
 
   it("S2 Bugs 2A–2D：支持 1..64 并行档位、DeepSeek-V4.1-Flash/GLM-5.3-Flash + export 前导、阻断红柱透视、自定义混合层掩码与 PCP 弧线双端一致", () => {
-    const viewerSrc = readFileSync("experiences/hardware/viewer.js", "utf8");
-    const specsStart = viewerSrc.indexOf("const DEPLOY_CARDS={");
-    const parseEnd = viewerSrc.indexOf("let deploySession=parseDeployParam(");
-    expect(specsStart).toBeGreaterThan(0);
-    expect(parseEnd).toBeGreaterThan(specsStart);
-
-    const makeViewerEnv = new Function(
-      "customModelJson",
-      `
-      const entry = new URLSearchParams(customModelJson ? ('?customModel=' + encodeURIComponent(customModelJson)) : '');
-      const window = { parent: null };
-      ${viewerSrc.slice(specsStart, parseEnd)}
-      return { parseDeployParam, computeDeployRankShard, computeDeployArcs };
-    `,
-    ) as (customModelJson: string | null) => {
-      parseDeployParam: (raw: string) => Record<string, unknown> | null;
-      computeDeployRankShard: (plan: Record<string, unknown>, rankIdx: number) => Record<string, unknown>;
-      computeDeployArcs: (plan: Record<string, unknown>) => Array<{
-        fromRank: number;
-        toRank: number;
-        kind: string;
-      }>;
-    };
+    const makeViewerEnv = (customModelJson: string | null) => ({
+      parseDeployParam: (raw: string) => parseDeployParam(raw) as Record<string, unknown> | null,
+      computeDeployRankShard: (plan: Record<string, unknown>, rankIdx: number) =>
+        computeDeployRankShard(plan, rankIdx, undefined, customModelJson) as Record<string, unknown>,
+      computeDeployArcs: (plan: Record<string, unknown>) =>
+        computeDeployArcs(plan) as Array<{ fromRank: number; toRank: number; kind: string }>,
+    });
 
     // Bug 2A: Atlas 800I A3 16-Die TP=16, multi-node DP=32, non-power-of-2 PP=3/6 round-trip in TS & viewer.js
     const a3Tp16Payload = {
@@ -895,21 +891,11 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
   });
 
   it("Red-Team B1 P1-1, P1-2, P2-5, P2-7, P2-8, P3-2 & P3-3: DeepSeek-V4.1-Flash/GLM-5.3-Flash checkpoint weights, PP>L, visibleDevices, qwen3_next interval, strict wire schema & 100% TS/JS copy parity", () => {
-    const viewerSrc = readFileSync("experiences/hardware/viewer.js", "utf8");
-    const specsStart = viewerSrc.indexOf("const DEPLOY_CARDS={");
-    const parseEnd = viewerSrc.indexOf("let deploySession=parseDeployParam(");
-    const makeViewerEnv = new Function(
-      "customModelJson",
-      `
-      const entry = new URLSearchParams(customModelJson ? ('?customModel=' + encodeURIComponent(customModelJson)) : '');
-      const window = { parent: null };
-      ${viewerSrc.slice(specsStart, parseEnd)}
-      return { parseDeployParam, computeDeployRankShard };
-    `,
-    ) as (customModelJson: string | null) => {
-      parseDeployParam: (raw: string) => Record<string, unknown> | null;
-      computeDeployRankShard: (plan: Record<string, unknown>, rankIdx: number) => Record<string, unknown>;
-    };
+    const makeViewerEnv = (customModelJson: string | null) => ({
+      parseDeployParam: (raw: string) => parseDeployParam(raw) as Record<string, unknown> | null,
+      computeDeployRankShard: (plan: Record<string, unknown>, rankIdx: number) =>
+        computeDeployRankShard(plan, rankIdx, undefined, customModelJson) as Record<string, unknown>,
+    });
     const viewer = makeViewerEnv(null);
 
     // P1-1: DeepSeek-V4.1-Flash-1017 on a3-die64g TP8+EP -> all 40 MoE layers (first_k_dense_replace=0), 384 experts, top-6, weights_exceed_budget
@@ -1340,5 +1326,53 @@ describe("WS2: 新增预设模型键、单卡权重/KV切分透视与单命令�
     expect(q.get("connector")).toBe("MooncakeLayerwiseConnector");
     expect(q.get("fromPage")).toBe("pd-disaggregation");
     expect(q.get("fromAnchor")).toBe("kv-handoff");
+  });
+
+  it("C2.3 & C2.4: GLM-5.3-Flash 层区间感知 KDA+MLA 描述与 deploy-cluster 跨机 DP 链路/非负运行态带", () => {
+    // 1. GLM-5.3-Flash PP=15 -> stage 0 holds L0-L2 (pure KDA), stage 1 holds L3-L5 (1 MLA + 2 KDA)
+    const glmPp15Payload: HardwareDeployOverlayPayload = {
+      modelKey: "glm-5-3-flash",
+      cardId: "950dt-128g",
+      tp: 4,
+      pp: 15,
+      dp: 1,
+      ep: true,
+      totalRanks: 60,
+      cardGiB: 144,
+      u: 0.9,
+      weightGiB: 28,
+      kvGiB: 80,
+      runtimeGiB: 10,
+      oomStatus: "fits",
+    };
+    const stage0 = computeRankShardSummary(glmPp15Payload, 0);
+    expect(stage0.kvSummary).toContain("全为 KDA 线性层（3 层）");
+    expect(stage0.kvSummary).not.toContain("MLA 潜向量全卡驻留");
+    expect(stage0.mlaLatentNotice).toBeNull();
+
+    const stage1 = computeRankShardSummary(glmPp15Payload, 4);
+    expect(stage1.kvSummary).toContain("MLA 潜向量全卡驻留");
+    expect(stage1.kvSummary).toContain("2 层 KDA 线性层");
+    expect(stage1.kvSummary).toContain("其余 1 层为 MLA");
+
+    // 2. deploy-cluster computeInterNodeLinks must include non-zero PP stage DP links (node 1 <-> node 3)
+    const links = computeInterNodeLinks(
+      { tp: 4, pp: 2, dp: 2, pcp: 1, ep: false, ranksPerNode: 4, totalRanks: 16 },
+      4,
+      { moe: 0 },
+    );
+    const dpPairs = links
+      .filter((l: { kind: string }) => l.kind === "dp")
+      .map((l: { fromNode: number; toNode: number }) => `${l.fromNode}-${l.toNode}`)
+      .sort();
+    expect(dpPairs).toEqual(["0-2", "1-3"]);
+
+    // 3. deploymentBands clamps runtime band to >= 0 when postKvGiB exceeds rtGiB
+    const bands = deploymentBands(
+      { wGiB: 10, rtGiB: 2, kvGiB: 20, postKvGiB: 5, C: 64, usedGiB: 32 },
+      { weight: "w", runtime: "rt", kv: "kv", reserve: "res" },
+      false,
+    );
+    expect(bands[1]?.[0]).toBe(0);
   });
 });

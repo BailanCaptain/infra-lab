@@ -1,0 +1,19 @@
+{
+  "name": "infra-lab",
+  "owner": {
+    "name": "BailanCaptain",
+    "url": "https://github.com/BailanCaptain"
+  },
+  "metadata": {
+    "description": "Source-pinned vLLM and Huawei Ascend (vLLM-Ascend) inference skills and zero-clone MCP tooling."
+  },
+  "plugins": [
+    {
+      "name": "infra-lab",
+      "source": "./",
+      "description": "Source-pinned vLLM and Huawei Ascend (vLLM-Ascend) inference knowledge base, 43-model HBM/PD calculators, and traceback tracing skills.",
+      "version": "0.1.0",
+      "license": "MIT"
+    }
+  ]
+}

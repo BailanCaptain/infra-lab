@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 824" width="1160" height="824" role="img" aria-label="Model Runner V1 与 V2 跨代架构与常驻设备缓冲蓝图：上区对比 MRV1 主机全量重排与 MRV2 UVA 固定行异步上传；中区展示 MRV2 NPU 侧常驻 AscendInputBuffers（含 FIA +2 尾格）、Triton AscendBlockTables、共享 2 MiB KV 底板与模块化执行链；底区展示 v0.30.0 到 main 三段演进与 910B3 实测边界" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 650" width="1160" height="650" role="img" aria-label="Model Runner V1 与 V2 跨代架构与常驻设备缓冲蓝图：上区对比 MRV1 主机全量重排与 MRV2 UVA 固定行异步上传；下区展示 MRV2 NPU 侧常驻 AscendInputBuffers（含 FIA +2 尾格）、Triton AscendBlockTables、共享 2 MiB KV 底板与模块化执行链" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>Model Runner V1 vs V2 架构演进与常驻设备缓冲全景蓝图（v0.30.0 主基线）</title>
-  <desc>对比第一代单体执行器 MRV1（model_runner_v1.py）与第二代模块化执行器 MRV2（worker/v2/，薄继承上游 GPUModelRunner）：展示 AscendRequestState UVA 固定请求行、torch.from_numpy 零拷贝 CPU 视图、async_copy_to_gpu 异步索引上传、NPU 预分配常驻 AscendInputBuffers（query_start_loc max_num_reqs+2 FIA 尾格）、Triton AscendBlockTables 就地槽位计算、共享 2 MiB 对齐 KV 底板，以及 v0.30.0、v0.32.0rc、v0.34.0/main 四版本切换与 910B3 实测口径边界。</desc>
+  <desc>对比第一代单体执行器 MRV1（model_runner_v1.py）与第二代模块化执行器 MRV2（worker/v2/，薄继承上游 GPUModelRunner）：展示 AscendRequestState UVA 固定请求行、torch.from_numpy 零拷贝 CPU 视图、async_copy_to_gpu 异步索引上传、NPU 预分配常驻 AscendInputBuffers（query_start_loc max_num_reqs+2 FIA 尾格）、Triton AscendBlockTables 就地槽位计算与共享 2 MiB 对齐 KV 底板。</desc>
   <defs>
     <marker id="mv2-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
@@ -31,8 +31,6 @@
   <text x="484" y="55" font-size="12" fill="#3a4f93">NPU 常驻预分配缓冲（STATE）</text>
   <rect x="676" y="44" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
   <text x="698" y="55" font-size="12" fill="#936300">昇腾精准适配与共享底板</text>
-  <rect x="866" y="44" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.6"/>
-  <text x="888" y="55" font-size="12" fill="#17211f">四版本演进与 910B3 红线</text>
 
   <!-- Legend Row 2: Edge Semantics (strict 1:1 with drawn arrows) -->
   <text x="28" y="75" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
@@ -173,46 +171,4 @@
 
   <rect x="900" y="578" width="218" height="30" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
   <text x="1009" y="597.5" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">spec_decode / msprobe / Guard</text>
-
-  <!-- ROW C: FOUR-VERSION SWITCH AND 910B3 BOUNDARY BASE (y=668..810) -->
-  <line x1="160" y1="668" x2="160" y2="637" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mv2-arr-red)"/>
-
-  <rect x="16" y="668" width="1128" height="142" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
-  <text x="28" y="689" font-size="13.5" font-weight="700" fill="#17211f">四版本执行器切换演进与 910B3 实测口径基座（v0.30.0 → v0.32.0rc → v0.34.0 / main）</text>
-
-  <!-- Base Card 1: v0.30.0 -->
-  <rect x="28" y="702" width="264" height="96" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
-  <rect x="224" y="708" width="58" height="17" rx="4" fill="#4c65b6"/>
-  <text x="253" y="720.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">主基线</text>
-  <text x="40" y="722" font-size="13" font-weight="700" fill="#3a4f93">v0.30.0（默认 MRV1）</text>
-  <text x="40" y="744" font-size="12" fill="#17211f">补丁覆写屏蔽上游自动 V2</text>
-  <text x="40" y="764" font-size="12" fill="#4d5652">需设 VLLM_USE_V2_MODEL_RUNNER=1</text>
-  <text x="40" y="784" font-size="12" fill="#4d5652">5 类特性硬性要求切 MRV2</text>
-
-  <!-- Base Card 2: v0.32.0rc -->
-  <rect x="308" y="702" width="264" height="96" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-  <rect x="504" y="708" width="58" height="17" rx="4" fill="#c78300"/>
-  <text x="533" y="720.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">过渡站</text>
-  <text x="320" y="722" font-size="13" font-weight="700" fill="#936300">v0.32.0rc（默认 MRV2）</text>
-  <text x="320" y="744" font-size="12" fill="#17211f">mrv2_utils.py 默认切入 V2</text>
-  <text x="320" y="764" font-size="12" fill="#4d5652">命中 7 类黑名单自动退 worker/v1</text>
-  <text x="320" y="784" font-size="12" fill="#4d5652">支持 =0 临时回退兜底</text>
-
-  <!-- Base Card 3: v0.34.0 / main -->
-  <rect x="588" y="702" width="264" height="96" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
-  <rect x="784" y="708" width="58" height="17" rx="4" fill="#087f73"/>
-  <text x="813" y="720.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">已统一</text>
-  <text x="600" y="722" font-size="13" font-weight="700" fill="#065f56">v0.34.0 / main（纯 V2）</text>
-  <text x="600" y="744" font-size="12" fill="#17211f">物理删除 worker/v1 与开关变量</text>
-  <text x="600" y="764" font-size="12" fill="#4d5652">无条件构造 V2（编码器走 MM）</text>
-  <text x="600" y="784" font-size="12" fill="#4d5652">EPLB 白名单扩至 4 项字段</text>
-
-  <!-- Base Card 4: 910B3 Measured Red Line -->
-  <rect x="868" y="702" width="264" height="96" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
-  <rect x="1076" y="708" width="46" height="17" rx="4" fill="#b54237"/>
-  <text x="1099" y="720.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">红线</text>
-  <text x="880" y="722" font-size="13" font-weight="700" fill="#8f3229">910B3 实测与升级红线</text>
-  <text x="880" y="744" font-size="12" fill="#8f3229">V1 vs V2 耗时暂无本站 910B3 实测</text>
-  <text x="880" y="764" font-size="12" fill="#4d5652">勿与 MooncakeConnectorV2 混为一谈</text>
-  <text x="880" y="784" font-size="12" fill="#4d5652">升 v0.34+ 须删脚本 =0 残留</text>
 </svg>

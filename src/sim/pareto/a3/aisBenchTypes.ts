@@ -127,7 +127,7 @@ export interface AisBenchPerfReport {
   runId: RunId;
   evidence: Evidence;
   tool: {
-    name: "AISBench" | "vllm-bench" | "sim";
+    name: "AISBench" | "vllm-bench" | "msServiceProfiler" | "prometheus" | "sim";
     version: string;
     calculator: string;
     contractId: string;

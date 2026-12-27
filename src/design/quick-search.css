@@ -465,16 +465,6 @@
   cursor: pointer;
 }
 
-@media (max-width: 640px) {
-  .qs-curated-meta {
-    display: none;
-  }
-
-  .qs-curated-row {
-    grid-template-columns: 44px minmax(0, 1fr);
-  }
-}
-
 /* Slim 5px arrowless scrollbar for results pane */
 .wiki-quick-search-body::-webkit-scrollbar {
   width: 5px;

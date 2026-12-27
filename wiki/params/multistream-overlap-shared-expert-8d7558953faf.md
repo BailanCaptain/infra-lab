@@ -60,14 +60,14 @@ rawSources:
 | 通信方式兼容 | `AllToAll`、`MC2`、`AllGather` | 与非融合 MC2 配合收益最直观 |
 | 拆分一致性自检 | `validate_consistency()` | 权重加载后自动用随机张量做 `torch.allclose` 校验整体与拆分路径，不通过抛 `ValueError` |
 | 支持的量化路径 | `A8_INT_FUSED`、`A8_MXFP_FUSED`、`W8A8_MXFP_LINEAR`、`LINEAR_WRAPPER` | 开启 LoRA 时自动退回通用线性包装路径以保留适配器 |
-| 互斥 1（静默关闭） | `enable_fused_mc2 == 1`（含 `2/3` 归一） | 自动将本参数改回 `False` 并打一次警告，不报错 |
+| 互斥 1（告警后关闭） | `enable_fused_mc2 == 1`（含 `2/3` 归一且未退回 `0`） | 自动将本参数改回 `False` 并打印 warning 告警，不中断启动；若 `v0.34.0`/`main` 限幅 SwiGLU 先把 `enable_fused_mc2` 降为 `0`，则保留本参数 |
 | 互斥 2（启动报错） | `mix_placement == True` | 混合放置已把共享专家并入路由调度，同开即抛 `ValueError` |
 | `v0.32.0rc+` 优化 | `maybe_record_event()` | 关闭重叠时主流跳过无谓的 `before_gmm2_evt` 事件记录 |
 
 ## 开了的代价与常见坑
 
 1. **大批量 Prefill 阶段反而可能变慢（核与带宽争抢）**：在通信占比高、批量偏小的 Decode 阶段能明显隐藏延迟，但在大 token 数的 Prefill 阶段，路由专家与共享专家同时争抢 AI Core 算力和 HBM 带宽，叠加双流事件同步开销后吞吐未必正收益。因此 PD 分离部署通常只对 **Decode 节点设 `true`**，**Prefill 节点保持 `false`**。
-2. **与 `enable_fused_mc2` 同配时会被静默关闭**：只要 `enable_fused_mc2` 取 `1`（或 `2`/`3` 归一成 `1`），校验器就无条件把本项置回 `False`，切勿指望两者同时生效。
+2. **与 `enable_fused_mc2` 同配时会被告警并覆盖关闭（限幅 SwiGLU 降级除外）**：只要 `enable_fused_mc2` 取 `1`（或 `2`/`3` 归一成 `1`）且校验期未被退回 `0`，校验器会打印 warning 告警并无条件把本项置回 `False`，切勿指望两者同时生效；但在 `v0.34.0`/`main`（`ascend_config.py#L921-L944`）中，若模型因限幅 SwiGLU 在互斥校验**之前**先把 `enable_fused_mc2` 降回 `0`，则 `multistream_overlap_shared_expert` 会得以保留。
 3. **额外缓冲显存与加载校验开销**：双流并发需多占一份中间输出缓冲，且每层权重加载后都会跑一次 `validate_consistency()` 自检。另外在 `v0.30.0` 下即使关掉本开关，路由 MLP 每层仍会调一次 `record_event()`；自 `v0.32.0rc` 起改用 `maybe_record_event()` 消除了这笔空转开销。
 
 ## 何时改用其他组合
@@ -75,7 +75,7 @@ rawSources:
 - **Decode 节点（大 EP、`enable_fused_mc2=0`、追求更低 TPOT）**：开启 `multistream_overlap_shared_expert: true`，有显存余量时搭配 `enable_shared_expert_dp: true` 省去 SP 归约。
 - **Prefill 节点大批量吞吐，或已开 `enable_fused_mc2` / `mix_placement`**：保持 `multistream_overlap_shared_expert: false`。
 
-想直接看到 `multistream_overlap_shared_expert` 与 `enable_fused_mc2` 同开时的互斥提示和修复建议，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=multistream-overlap-shared-expert-8d7558953faf)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)核对组合约束。
+想直接看到 `multistream_overlap_shared_expert` 与 `enable_fused_mc2` 同开时的互斥提示和修复建议，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=multistream-overlap-shared-expert-8d7558953faf&knob=cfg_multistream_overlap_shared_expert)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)核对组合约束。
 
 ## 对照源码
 

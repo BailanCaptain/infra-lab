@@ -5,9 +5,7 @@ type: param
 origin: seed
 evidence: C
 summary: >-
-  v0.34.0 起新增的门控增量网络（GDN）Prefill 内部检查点开关（默认 false）：通过层能力校验的 GDN
-  层在非投机 Prefill 分支统一改走检查点版 Triton 递推算子；当本步 metadata.checkpoint 非空时，再按 64
-  token 对齐额外导出中间递推状态与短卷积窗口供前缀缓存复用。
+  v0.34.0 新增的 GDN Prefill 内部检查点开关（默认 false）：随默认前缀缓存对齐按 64 token 导出中间递推状态；当前 main 因上游字段迁离 MambaSpec，达能力门槛层开启触发 ValueError。
 aliases:
   - additional_config.gdn_internal_prefill_checkpoints
   - GDN 内部检查点
@@ -47,12 +45,12 @@ rawSources:
 
 **它的作用是在长提示词预填充（Prefill）算到中途时按固定间隔存下层状态快照，下次新请求命中前面那段提示词时就能直接从快照处接着算，不用从头重推。** 在 Qwen3-Next 等含门控增量网络（Gated DeltaNet，简称 GDN，递推机制见[线性注意力中的 GDN 与 KDA 递推](../concepts/linear-attention.md#四代递推规则演化从纯累加串味到-gated-deltanet-与-kda)）的混合架构模型里，线性注意力层把历史上下文压缩成固定大小的递推状态矩阵；默认的融合 Prefill 算子一趟只保留序列末尾的终态，一旦后续请求只命中前半段公共前缀，就会因为缺少中间块起点状态而被迫从头重算。
 
-`gdn_internal_prefill_checkpoints` 是自 `v0.34.0` 起在 `--additional-config` 顶层提供的可选布尔开关（默认 `false`，需搭配 `--mamba-cache-mode align` 开启前缀块对齐；`v0.30.0` 与 `v0.32.0rc` 尚无此字段）。开启后须分清两件不同的运行时动作：第一，通过层能力校验且具备导出能力的 GDN 层（`_ascend_internal_checkpoint_enabled and _exports_checkpoints`），在非投机 Prefill 分支上会**始终改走检查点版 Triton 递推算子** `run_gdn_checkpoint_prefill`（包括缓存命中后不产生新检查点的尾段，以保持冷请求与命中尾段的数值递推一致）。第二，**只有当本步 `metadata.checkpoint` 非空时**，才会向预留的 `FP32` 工作区写出并额外导出 `64` token 边界（`GDN_CHECKPOINT_ALIGNMENT = 64`）上的中间递推状态与短卷积窗口：
+`gdn_internal_prefill_checkpoints` 是自 `v0.34.0` 起在 `--additional-config` 顶层提供的可选布尔开关（默认 `false`；`v0.30.0` 与 `v0.32.0rc` 尚无此字段）。在 `v0.34.0`（`4fdaeb39` + `vllm@62d4bc3c`）中，`--mamba-cache-mode` 已废弃无效（`"all"` 模式早在 `v0.32.0rc` 移除），`mamba_cache_mode` 改为直接跟随默认开启的 `--enable-prefix-caching` 自动取 `"align"`，无需手动传 `--mamba-cache-mode align`。**注意当前 `main` 组合（`vllm-ascend@d9945916` + `vllm@65ada0c4`）存在上游接口断链**：上游 `vllm` 已把 `num_prefill_checkpoint_blocks` 从 `MambaSpec` 迁入管理器配置并彻底移除 `--mamba-cache-mode`，而昇腾侧 `ops/gdn_checkpoint.py#L33-L52` 仍检查 `MambaSpec`，导致在当前 `main` 快照上只要有层通过能力门槛（`bfloat16`、`128×128` 头维、`PCP==1`、`align`）就会触发 `ValueError`（仅 `v0.34.0` 配套快照可正常启用）。在 `v0.34.0` 上开启后须分清两件不同的运行时动作：第一，通过层能力校验且具备导出能力的 GDN 层（`_ascend_internal_checkpoint_enabled and _exports_checkpoints`），在非投机 Prefill 分支上会**始终改走检查点版 Triton 递推算子** `run_gdn_checkpoint_prefill`（包括缓存命中后不产生新检查点的尾段，以保持冷请求与命中尾段的数值递推一致）。第二，**只有当本步 `metadata.checkpoint` 非空时**，才会向预留的 `FP32` 工作区写出并额外导出 `64` token 边界（`GDN_CHECKPOINT_ALIGNMENT = 64`）上的中间递推状态与短卷积窗口：
 
 ```bash
+# 适用于 v0.34.0（4fdaeb39 + vllm@62d4bc3c）；默认开启前缀缓存即自动驱动 align，无需 --mamba-cache-mode
 vllm serve /models/Qwen3-Next-80B-A3B \
   --tensor-parallel-size 4 \
-  --mamba-cache-mode align \
   --additional-config '{"gdn_internal_prefill_checkpoints": true}'
 ```
 
@@ -62,11 +60,11 @@ vllm serve /models/Qwen3-Next-80B-A3B \
 | --- | --- | --- |
 | 配置入口与算子选路 | `--additional-config '{"gdn_internal_prefill_checkpoints": true}'`（默认 `false`） | 通过校验的层在该 Prefill 分支统一改走检查点版 Triton 递推（含无新检查点的命中尾段） |
 | 检查点对齐与导出条件 | `GDN_CHECKPOINT_ALIGNMENT = 64` tokens；判据 `metadata.checkpoint is not None` | 规划器按 `64` token 边界对齐；仅本步 `metadata.checkpoint` 非空时才写出工作区并导出中间递推状态与卷积窗口 |
-| 必需运行条件 | `mamba_cache_mode == "align"`、`dtype == bfloat16`、预填充上下文并行 `PCP == 1`、未开微批流水 `use_ubatching` | 任一条件不满足时 `initialize_gdn_checkpoints` 直接提前返回，保持原切分回退策略 |
+| 必需运行条件 | `mamba_cache_mode == "align"`（`v0.34.0` 由默认前缀缓存自动驱动）、`dtype == bfloat16`、`PCP == 1`、未开 `use_ubatching` | 任一条件不满足时 `initialize_gdn_checkpoints` 直接提前返回，保持原切分回退策略 |
 | 必需模型头维 | `head_k_dim == 128` 且 `head_v_dim == 128` | 非 `128 × 128` 头维的线性注意力层自动跳过，不虚报导出能力 |
-| 上游 vLLM 依赖 | `MambaSpec` 须包含 `num_prefill_checkpoint_blocks`（vLLM PR #60050） | 若配套 vLLM 版本过旧缺少该字段，开启后会直接抛 `ValueError` |
+| 上游 vLLM 依赖 | `MambaSpec` 须包含 `num_prefill_checkpoint_blocks`（vLLM PR #60050） | 配套 `v0.34.0`（`vllm@62d4bc3c`）满足；当前 `main`（`vllm@65ada0c4`）已将该字段迁离 `MambaSpec`，达能力门槛层（`bfloat16`、`128×128`、`PCP==1`、`align`）初始化即抛 `ValueError` |
 | 边界回退场景 | 启用 `kv_transfer_config`（P/D 分离）或无前瞻哈希的旧式 EAGLE 丢块 | 打印单次警告并回退常规 Prefill 调度，避免跨实例或投机边界不一致 |
-| 版本可用性 | `v0.34.0` 起引入（`main` 延续） | 标准 `v0.30.0` 与 `v0.32.0rc` 传此键会在启动校验阶段因未知字段报错 |
+| 版本可用性 | `v0.34.0` 可用；`main`（`d9945916`）字段保留但与 `vllm@65ada0c4` 断链 | `v0.30.0` / `v0.32.0rc` 传此键因未知字段报错；当前 `main` 达能力门槛层开启会因 `MambaSpec` 校验抛 `ValueError` |
 
 ## 64-token 检查点导出与生效门槛
 

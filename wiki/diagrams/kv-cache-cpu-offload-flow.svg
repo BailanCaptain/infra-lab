@@ -62,7 +62,7 @@
 
   <!-- PHASE 1: Schedule Store Plan (y=146..224) -->
   <rect x="16" y="146" width="1128" height="78" rx="7" fill="#e8edff" fill-opacity="0.30" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="36" cy="168" r="11" fill="#17211f"/>
+  <circle cx="36" cy="168" r="11" fill="#4c65b6"/>
   <text x="36" y="172.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
 
   <rect x="64" y="155" width="236" height="60" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
@@ -78,7 +78,7 @@
 
   <!-- PHASE 2: Compute Done -> Async D2H Copy + Guard Start (y=232..324) -->
   <rect x="16" y="232" width="1128" height="92" rx="7" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-opacity="0.38" stroke-width="1"/>
-  <circle cx="36" cy="254" r="11" fill="#17211f"/>
+  <circle cx="36" cy="254" r="11" fill="#c78300"/>
   <text x="36" y="258.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
 
   <rect x="340" y="242" width="216" height="56" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
@@ -104,7 +104,7 @@
 
   <!-- PHASE 3: All-Worker Completion Callback -> Register Available (y=332..424) -->
   <rect x="16" y="332" width="1128" height="92" rx="7" fill="#ddf4ef" fill-opacity="0.30" stroke="#087f73" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="36" cy="354" r="11" fill="#17211f"/>
+  <circle cx="36" cy="354" r="11" fill="#087f73"/>
   <text x="36" y="358.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
 
   <rect x="64" y="346" width="236" height="64" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
@@ -125,7 +125,7 @@
 
   <!-- PHASE 4: Request B Two-Level Lookup & Suspend (y=432..518) -->
   <rect x="16" y="432" width="1128" height="86" rx="7" fill="#e8edff" fill-opacity="0.28" stroke="#4c65b6" stroke-opacity="0.34" stroke-width="1"/>
-  <circle cx="36" cy="454" r="11" fill="#17211f"/>
+  <circle cx="36" cy="454" r="11" fill="#4c65b6"/>
   <text x="36" y="458.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
 
   <rect x="64" y="442" width="262" height="66" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
@@ -143,7 +143,7 @@
 
   <!-- PHASE 5: Async H2D Prefetch -> All-Worker Callback -> Resume Next Step (y=526..704) -->
   <rect x="16" y="526" width="1128" height="178" rx="7" fill="#f7e7f2" fill-opacity="0.32" stroke="#9a4b86" stroke-opacity="0.38" stroke-width="1"/>
-  <circle cx="36" cy="548" r="11" fill="#17211f"/>
+  <circle cx="36" cy="548" r="11" fill="#9a4b86"/>
   <text x="36" y="552.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
 
   <!-- Row 5a: H2D Copy L4 -> L3 -> L2 -->

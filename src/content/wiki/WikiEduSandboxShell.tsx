@@ -212,14 +212,16 @@ export function WikiEduSandboxShell({
         </div>
       </div>
 
-      <div
-        className="w-bar wiki-diagram-toolbar wiki-edu-controls"
-        role="toolbar"
-        aria-label={toolbarLabel}
-        onKeyDown={onToolbarKeyDown}
-      >
-        {toolbar}
-      </div>
+      {!isSvg && (
+        <div
+          className="w-bar wiki-diagram-toolbar wiki-edu-controls"
+          role="toolbar"
+          aria-label={toolbarLabel}
+          onKeyDown={onToolbarKeyDown}
+        >
+          {toolbar}
+        </div>
+      )}
 
       <div className="wiki-edu-stage">
         {isSvg ? (
@@ -240,29 +242,40 @@ export function WikiEduSandboxShell({
       </div>
 
       <output className="w-col g8 wiki-edu-footer" data-testid="diagram-step-readout" aria-live="polite">
-        <div className="w-bar">
-          <div className="w-row wiki-edu-takeaway-main">
-            <span
-              className={`w-tag ${
-                takeawayTone === "accent"
-                  ? "is-act"
-                  : takeawayTone === "warn"
-                    ? "is-wt"
-                    : takeawayTone === "danger"
-                      ? "is-bad"
-                      : "is-tok"
-              }`}
-            >
-              {takeawayBadge}
-            </span>
-            <span>{takeaway}</span>
+        {isSvg ? (
+          <div className="w-bar">
+            <div className="w-row wiki-edu-takeaway-main">
+              <span className="w-tag is-border">原静态图</span>
+              <span>当前展示审定静态矢量原图；点右上角「返回交互版」可恢复步骤与参数联动。</span>
+            </div>
           </div>
-          <span className="w-tag is-mono is-border">{kpi}</span>
-        </div>
-        <details className="wiki-edu-details">
-          <summary>{detailsSummary}</summary>
-          <div className="w-card w-note wiki-edu-details-body">{detailsContent}</div>
-        </details>
+        ) : (
+          <div className="w-bar">
+            <div className="w-row wiki-edu-takeaway-main">
+              <span
+                className={`w-tag ${
+                  takeawayTone === "accent"
+                    ? "is-act"
+                    : takeawayTone === "warn"
+                      ? "is-wt"
+                      : takeawayTone === "danger"
+                        ? "is-bad"
+                        : "is-tok"
+                }`}
+              >
+                {takeawayBadge}
+              </span>
+              <span>{takeaway}</span>
+            </div>
+            <span className="w-tag is-mono is-border">{kpi}</span>
+          </div>
+        )}
+        {!isSvg && (
+          <details className="wiki-edu-details">
+            <summary>{detailsSummary}</summary>
+            <div className="w-card w-note wiki-edu-details-body">{detailsContent}</div>
+          </details>
+        )}
       </output>
     </section>
   );

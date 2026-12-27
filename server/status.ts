@@ -159,8 +159,8 @@ export function readStatus(root: string, syncConfigPath = join(root, "wiki/sync.
       missingTerms: termEntries.filter((t) => !t.id).map((t) => t.term),
       termEntries,
       totalTerms: terms.length,
-      gaps: gaps.filter((g) => g.state !== "closed").length,
-      closedGaps: gaps.filter((g) => g.state === "closed").length,
+      gaps: gaps.length,
+      closedGaps: 0,
       gapEntries: gaps.map((g) => ({
         key: g.key,
         question: g.question,
@@ -170,7 +170,7 @@ export function readStatus(root: string, syncConfigPath = join(root, "wiki/sync.
         threshold: g.threshold,
       })),
       /** 其中合并了不同说法的缺口（判为同一题的问法记成别名） */
-      mergedGaps: gaps.filter((g) => g.state !== "closed" && g.aliases?.length).length,
+      mergedGaps: gaps.filter((g) => Boolean(g.aliases?.length)).length,
     },
   };
 }
@@ -179,6 +179,7 @@ export type WikiStatus = ReturnType<typeof readStatus>;
 interface StatusRootCache {
   syncConfig?: { stamp: string; value: ReturnType<typeof readSyncConfig> | undefined };
   budget?: { stamp: string; value: ReturnType<typeof readBudget> | undefined };
+  gaps?: { stamp: string; value: ReturnType<typeof listGaps> };
   termMatch?: {
     namesGen: number;
     termEntries: { term: string; id?: string; title?: string }[];
@@ -330,7 +331,14 @@ export async function readStatusAsync(
     cache.termMatch = termMatch;
   }
 
-  const gaps = gapsStamp ? listGaps(root) : [];
+  const gapsKey = gapsStamp ?? "missing";
+  let gaps: ReturnType<typeof listGaps>;
+  if (cache.gaps && cache.gaps.stamp === gapsKey) {
+    gaps = cache.gaps.value;
+  } else {
+    gaps = gapsStamp ? listGaps(root) : [];
+    cache.gaps = { stamp: gapsKey, value: gaps };
+  }
 
   return {
     mode: config?.mode ?? "test",
@@ -342,8 +350,8 @@ export async function readStatusAsync(
       missingTerms: termMatch.missingTerms,
       termEntries: termMatch.termEntries,
       totalTerms: termMatch.totalTerms,
-      gaps: gaps.filter((g) => g.state !== "closed").length,
-      closedGaps: gaps.filter((g) => g.state === "closed").length,
+      gaps: gaps.length,
+      closedGaps: 0,
       gapEntries: gaps.map((g) => ({
         key: g.key,
         question: g.question,
@@ -352,7 +360,7 @@ export async function readStatusAsync(
         pendingCount: g.pendingCount,
         threshold: g.threshold,
       })),
-      mergedGaps: gaps.filter((g) => g.state !== "closed" && g.aliases?.length).length,
+      mergedGaps: gaps.filter((g) => Boolean(g.aliases?.length)).length,
     },
   };
 }

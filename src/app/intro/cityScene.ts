@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { getTheme, subscribeTheme, type ThemeMode } from "../../design/theme";
 import { createConfiguredGLTFLoader } from "../three/gltfLoader";
+import { isFusedOnDemand, probeGpuTier, recommendedDpr } from "../wiki/scene-engine/gpuFuse";
 import city from "./city.json";
 import {
   buildLandmarkVolumes,
@@ -132,31 +133,6 @@ interface TrackedCityMaterials {
 }
 
 /**
- * Detect CPU software WebGL rasterizers (SwiftShader / llvmpipe / Lavapipe / Software) BEFORE constructing
- * THREE.WebGLRenderer so headless GPU-less VMs skip 4x MSAA, 9-tap PCF shadows, dual PMREM cubemaps, and
- * 90-frame damped camera glides — while real hardware GPUs remain 100% unchanged.
- */
-function detectSoftwareWebGL(): boolean {
-  try {
-    const probe = document.createElement("canvas");
-    const gl =
-      (probe.getContext("webgl2", { failIfMajorPerformanceCaveat: false }) as
-        | WebGL2RenderingContext
-        | WebGLRenderingContext
-        | null) ??
-      (probe.getContext("webgl", { failIfMajorPerformanceCaveat: false }) as WebGLRenderingContext | null);
-    if (!gl) return false;
-    const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
-    const unmasked = debugInfo ? gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) : null;
-    const label = `${String(unmasked ?? "")} ${String(gl.getParameter(gl.RENDERER) ?? "")}`;
-    gl.getExtension("WEBGL_lose_context")?.loseContext();
-    return /SwiftShader|llvmpipe|Lavapipe|Subzero|Software|Mesa OffScreen/i.test(label);
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Haute art-direction 3D Inference City viewer (`compute-city.glb`):
  * - Dual-theme Studio PMREM IBL + ACESFilmic tone mapping + 2048px PCFShadowMap + 2x Retina DPR
  * - Soft Contact AO + seamless paper-mist / velvet-night horizon dissolve (0.00 seam)
@@ -170,7 +146,8 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   scene.background = initialBg.clone();
   scene.fog = fog;
 
-  const softwareRasterizer = detectSoftwareWebGL();
+  const gpuTier = probeGpuTier();
+  const softwareRasterizer = isFusedOnDemand(gpuTier);
   host.dataset.softwareRasterizer = softwareRasterizer ? "true" : "false";
 
   const renderer = new THREE.WebGLRenderer({
@@ -187,12 +164,16 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   renderer.domElement.setAttribute("aria-label", "推理之旅算力之城三维沙盘，拖动旋转视角，点选地标查看展签");
   host.replaceChildren(renderer.domElement);
 
-  const pmremTargets: Record<ThemeMode, THREE.WebGLRenderTarget> | null = softwareRasterizer
-    ? null
-    : {
-        porcelain: buildStudioPmrem(renderer, "porcelain"),
-        basalt: buildStudioPmrem(renderer, "basalt"),
-      };
+  const pmremTargets: Partial<Record<ThemeMode, THREE.WebGLRenderTarget>> = {};
+  const ensurePmrem = (mode: ThemeMode): THREE.Texture | null => {
+    if (softwareRasterizer) return null;
+    let target = pmremTargets[mode];
+    if (!target) {
+      target = buildStudioPmrem(renderer, mode);
+      pmremTargets[mode] = target;
+    }
+    return target.texture;
+  };
   // Apply PMREM IBL selectively to reflective architectural materials (dark glass, metal, fan, water)
   // rather than globally to matte concrete/asphalt, preserving 100% specular sheen at ~4x lower fragment cost.
 
@@ -387,7 +368,7 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
       scene.background = canvasColor.clone();
     }
     fog.color.copy(canvasColor);
-    const envTex = pmremTargets ? pmremTargets[currentMode].texture : null;
+    const envTex = ensurePmrem(currentMode);
     aoMat.map = aoTextures[currentMode];
     aoMat.opacity = isDark ? 0.54 : 0.22;
     aoMat.needsUpdate = true;
@@ -522,10 +503,7 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   function draw(now: number) {
     frame = null;
     if (disposed || suspended || offscreen || document.hidden) return;
-    if (!isHostVisible()) {
-      offscreen = true;
-      return;
-    }
+    if (width <= 0 || height <= 0) return;
 
     const activeAnimation = controls.autoRotate || transitionActive || dampingActive || pointerDragging;
     if (controls.autoRotate && !transitionActive && !dampingActive && !pointerDragging && !dirty) {
@@ -679,14 +657,20 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
     invalidate();
   }
 
+  let cachedCanvasRect: DOMRect | null = null;
+  let hoverFrame: number | null = null;
+  let pendingHoverX = 0;
+  let pendingHoverY = 0;
+
   const resize = () => {
     if (disposed) return;
     const bounds = host.getBoundingClientRect();
     width = Math.max(1, bounds.width);
     height = Math.max(1, bounds.height);
+    cachedCanvasRect = null;
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    renderer.setPixelRatio(softwareRasterizer ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(recommendedDpr(gpuTier));
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -723,7 +707,10 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   let downTime = 0;
 
   const hitLandmarkAt = (clientX: number, clientY: number): LandmarkVolume | null => {
-    const rect = renderer.domElement.getBoundingClientRect();
+    if (!cachedCanvasRect) {
+      cachedCanvasRect = renderer.domElement.getBoundingClientRect();
+    }
+    const rect = cachedCanvasRect;
     if (rect.width <= 0 || rect.height <= 0) return null;
     pointerNdc.set(
       ((clientX - rect.left) / rect.width) * 2 - 1,
@@ -742,8 +729,15 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   };
   const onPointerMove = (e: PointerEvent) => {
     if (pointerDragging) return;
-    const hit = hitLandmarkAt(e.clientX, e.clientY);
-    renderer.domElement.style.cursor = hit ? "pointer" : "grab";
+    pendingHoverX = e.clientX;
+    pendingHoverY = e.clientY;
+    if (hoverFrame !== null) return;
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = null;
+      if (disposed || pointerDragging) return;
+      const hit = hitLandmarkAt(pendingHoverX, pendingHoverY);
+      renderer.domElement.style.cursor = hit ? "pointer" : "grab";
+    });
   };
   const onPointerUp = (e: PointerEvent) => {
     const wasDragging = pointerDragging;
@@ -881,21 +875,35 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
     }
   };
   const key = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      const hadLandmark = activeLandmark !== null;
-      reset();
-      if (hadLandmark) callbacks.onLandmarkSelect?.(null);
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT" ||
+        target.isContentEditable)
+    ) {
+      return;
     }
+    if (document.querySelector('[role="dialog"], dialog[open], [aria-modal="true"]')) return;
+    const hadLandmark = activeLandmark !== null;
+    reset();
+    if (hadLandmark) callbacks.onLandmarkSelect?.(null);
   };
-  const syncOffscreen = () => {
-    if (disposed) return;
-    const nextOffscreen = !isHostVisible();
-    if (nextOffscreen === offscreen) return;
+  const setOffscreenState = (nextOffscreen: boolean) => {
+    if (disposed || nextOffscreen === offscreen) return;
     offscreen = nextOffscreen;
     if (offscreen) cancelFrame();
     else if (!suspended && !document.hidden) {
       lastFrame = 0;
       invalidate();
+    }
+  };
+  const onWindowScroll = () => {
+    cachedCanvasRect = null;
+    if (!intersectionObserver) {
+      setOffscreenState(!isHostVisible());
     }
   };
   const visibility = () => {
@@ -936,10 +944,17 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
   });
   const intersectionObserver =
     typeof IntersectionObserver === "function"
-      ? new IntersectionObserver(syncOffscreen, { rootMargin: "-44px 0px 0px 0px", threshold: [0, 0.12] })
+      ? new IntersectionObserver(
+          (entries) => {
+            cachedCanvasRect = null;
+            const entry = entries[entries.length - 1];
+            if (entry) setOffscreenState(!entry.isIntersecting);
+          },
+          { rootMargin: "-44px 0px 0px 0px", threshold: [0, 0.12] },
+        )
       : null;
   intersectionObserver?.observe(host);
-  window.addEventListener("scroll", syncOffscreen, { passive: true });
+  window.addEventListener("scroll", onWindowScroll, { passive: true });
   controls.addEventListener("start", interact);
   controls.addEventListener("end", onControlsEnd);
   controls.addEventListener("change", invalidate);
@@ -972,10 +987,14 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
     dispose: () => {
       disposed = true;
       cancelFrame();
+      if (hoverFrame !== null) {
+        cancelAnimationFrame(hoverFrame);
+        hoverFrame = null;
+      }
       unsubTheme();
       intersectionObserver?.disconnect();
       resizeObserver.disconnect();
-      window.removeEventListener("scroll", syncOffscreen);
+      window.removeEventListener("scroll", onWindowScroll);
       controls.removeEventListener("start", interact);
       controls.removeEventListener("end", onControlsEnd);
       controls.removeEventListener("change", invalidate);
@@ -1002,9 +1021,8 @@ export function createCityScene(host: HTMLDivElement, callbacks: CitySceneCallba
       tracked.stone.clear();
       tracked.originals.clear();
       scene.environment = null;
-      if (pmremTargets) {
-        pmremTargets.porcelain.dispose();
-        pmremTargets.basalt.dispose();
+      for (const rt of Object.values(pmremTargets)) {
+        rt?.dispose();
       }
       aoTextures.porcelain.dispose();
       aoTextures.basalt.dispose();

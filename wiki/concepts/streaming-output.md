@@ -203,7 +203,7 @@ file: streaming-output-flow
 
 ### 拼成 SSE：一条请求从头到尾收到什么
 
-**请求带 `stream: true` 时，前端按增量模式交付：每次仅附本次新增的文字和编号。HTTP 任务先发一条声明角色的片段，随后每拿到一份增量发一段，末段带结束原因，再发 `data: [DONE]`。**
+**请求带 `stream: true` 时，前端按增量模式交付：内部输出对象携带本次新增文字与编号，而 HTTP SSE 默认仅向客户端下发文本增量 `content`（须显式传 `return_token_ids: true` 才附带编号）。HTTP 任务先发一条声明角色的片段，随后每拿到一份增量发一段，末段带结束原因，再发 `data: [DONE]`。**
 
 不带 `stream` 时，前端中途不交结果，只在结束时返回整份 JSON。带 `stream: true` 时，首屏小例在 Chat 接口收到的 SSE 帧如下（省略 `id`、模型名等公共字段）：
 

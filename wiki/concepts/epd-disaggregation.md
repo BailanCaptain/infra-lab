@@ -47,6 +47,9 @@ sources:
   - 'vllm-ascend@c09d3e20:examples/disaggregated_encoder/disagg_1e1pd_example.sh#L86-L140'
   - 'vllm-ascend@c09d3e20:examples/disaggregated_encoder/disagg_epd_proxy.py#L103-L321'
   - 'vllm-ascend@c09d3e20:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L721'
+  - 'vllm@65ada0c4:vllm/v1/core/encoder_cache_manager.py#L96-L107'
+  - 'https://github.com/vllm-project/vllm/blob/c2cc003c5b644095cabcd5212d2967546ce344f8/vllm/distributed/ec_transfer/ec_events.py#L24-L39'
+  - 'https://docs.vllm.ai/en/latest/features/disagg_encoder/'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -123,6 +126,23 @@ file: epd-fig-ec-connector
 | **`ECMemcacheConnector`**（`v0.30.0` 新增） | 多实例高速共享内存池（`MemcacheBackend`） | 支持 `ec_both` 共享模式（命中 `mm_hash` 即跳 ViT）；Worker 预分配并 `register_buffer` 注册定长 NPU 接收缓冲 `_recv_buffer`（`recv_buffer_tokens` 默认 **`8,192`**，硬检落在 `[2048, max_num_batched_tokens]`） |
 | **`AscendECMooncakeConnector`**（`v0.32.0rc+` / `main`） | 与 Mooncake PD 统一底座的生产级高速池传输 | 复用上游 `ECMooncakeConnector` 壳，替换为昇腾调度与异步拉取 Worker，并与同批新增的 `ECCPUConnector`（单机共享 `mmap`［内存映射］）互补 |
 
+### 编码缓存事件生命周期（`ECStored` / `ECRemoved` / `AllECCleared`）与过期路由惩罚
+
+跨实例缓存感知路由最大的隐患，是**路由器本地索引与后端真实缓存脱节**：某张热门底图已被后端按 FIFO / 评分策略悄然驱逐，但路由器还以为它留在原实例，结果把新请求持续引向一台“空壳热节点”。在 `vllm@65ada0c4` 之后的社区上游进展（commit `c2cc003c`）中，vLLM 沿袭 KV 缓存事件体系引入了 `--ec-events-config`，通过 ZeroMQ（默认 `tcp://*:6558`）按批（`ECEventBatch`）向上游路由器广播三类编码缓存生命周期事件——本地设备（`"GPU"`）事件由 `encoder_cache_manager.py` 产生，再由 `scheduler.py` 与可选的远端连接器 `ECConnectorBase.take_events()`（基类默认返回空元组 `()`）汇总后统一外发：
+
+- **`ECStored(mm_hashes, medium)`**：编码结果写入本地设备（`"GPU"`）或主机卸载层（`"CPU"`）后触发，通知路由器登记该副本的 `mm_hash` 归属。
+- **`ECRemoved(mm_hashes, medium)`**：条目因显存压力或淘汰策略被逐出时触发，路由器立刻将其从热表摘除。
+- **`AllECCleared()`**：模型权重更新或整池重置时广播，一次性清空所有介质层的路由缓存索引，避免把旧版权重算出的视觉嵌入喂给新版语言模型。
+
+沿用上节单张 `448 × 448` 图像（`256` 视觉 token、`2 MiB` 嵌入），设一次路由查表跳耗时 $t_{\text{hop}} = 1.0\text{ ms}$、缓存直拉耗时 $t_{\text{xfer}} = 0.5\text{ ms}$、冷重跑 ViT 耗时 $t_{\text{vit}} = 18.0\text{ ms}$（教学示意）：
+
+| 路由同步状态（教学示意：单图 `256` 视觉 token，`2 MiB`） | 实际经历链路与算式 | 图像编码段耗时 |
+| --- | --- | ---: |
+| **订阅 `ECStored` / `ECRemoved` 实时命中** | 命中存活副本：$1.0 + 0.5\text{ ms}$ | **`1.5 ms`** |
+| **未订阅 `ECRemoved`（路由到已静默驱逐副本）** | 假命中查空 + 本地冷跑 ViT：$1.0 + 18.0\text{ ms}$ | **`19.0 ms`**（**`+17.5 ms` / `12.7×`**） |
+
+当高并发多图场景下缓存周转极快时，缺少 `ECRemoved` 实时失效通知会让前缀/媒体亲和路由退化为“定向制造冷未命中”，进而拉高整体 P99 TTFT。
+
 ## 三池联调时如何追踪同一条请求
 
 先发一条带图片的请求。代理沿用传入的 `x-request-id`，没有这个头时会生成 UUID。默认单路转发时，E、P、D 可按同一 ID 查日志。若代理把图片分发给多个 E 实例，E 子请求的 ID 为 `<父 ID>:<序号>:<6 位随机十六进制数>`，P、D 仍用父 ID。此时按父 ID 前缀找齐各路。若 E 没收到请求，先查输入类型和分流。若 E 已写完而 P 未命中，再比对缓存键和连接器配置。
@@ -157,4 +177,5 @@ file: epd-fig-ec-connector
 - **官方指南与体量推导**：EPD 三大收益与 `1E+1PD` / `1E+1P+1D` 部署要点及 `--mm-processor-cache-gb 0` 限制见 `epd_disaggregation.md`[S1][S2]；单图 `256` 视觉 token 对应 `2 MiB` 嵌入与 `Qwen3-8B` 36 层 GQA `36 MiB` / `4.5 GiB` KV 对比按形状与字节宽直接推导[D]。
 - **上游 `ECConnector` 与调度钩子**：`ECConnectorRole` / `ECConnectorMetadata` / `ECConnectorBase` 见 `ec_connector/base.py`[C3]；示例共享盘连接器见 `example_connector.py`[C4]；调度器核验远端编码缓存就绪见 `scheduler.py`[C5]。
 - **昇腾 E 节点早退、`ECMemcacheConnector` 与示例代理（`v0.30.0`）**：E 节点仅跑 `_execute_mm_encoder` 早退见 `model_runner_v1.py`[C6]；`ECMemcacheConnector` 接收缓冲区间校验与 `register_buffer` 见 `ec_memcache_connector.py`[C7]；`1E+1PD` 启动脚本与 `disagg_epd_proxy.py` 判流/三跳转发见官方示例[C8][C9][C10]。
+- **编码缓存事件与上游进展**：本库 `main` 快照（`vllm@65ada0c4`）的本地编码缓存回收主链见 `encoder_cache_manager.py`[C11]；`ECStored` / `ECRemoved` / `AllECCleared` 编码缓存事件流属 `65ada0c4` 之后的上游社区新增（commit `c2cc003c`），见 `ec_events.py` 与官方分离编码器文档[S12][S13]；`1.5 ms vs 19.0 ms` 过期路由驱逐惩罚为教学设定与算式推导[A][D]。
 - **待核边界**：跨机多节点高并发图文混跑下，`ECMemcacheConnector` 与 `AscendECMooncakeConnector` 在不同图像分辨率与缓存命中率下的端到端 TTFT 收益及 E/P/D 最优配比尚缺实机压测[I]。

@@ -665,10 +665,13 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
   it("rejects retired v0.23.0 / v0.26.0rc version claims in canonical public entrypoints and AI guides", () => {
     const files = [
       "README.md",
+      "README.en.md",
       "CONTRIBUTING.md",
       "AGENTS.md",
       "wiki/AGENTS-GUIDE.md",
       ".claude/skills/llm-wiki/SKILL.md",
+      "skills/llm-wiki/SKILL.md",
+      "skills/vllm-error-trace/SKILL.md",
     ];
     for (const rel of files) {
       const content = readFileSync(join(repoRoot, rel), "utf8");
@@ -697,18 +700,29 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
     expect(attribution).not.toMatch(/\[LICENSE\]\(\.\.\/LICENSE\)[^\n]*Apache-2\.0/i);
   });
 
-  it("blocks personal Windows paths and personal email addresses in tracked public docs and non-test source files", () => {
+  it("blocks personal paths (Windows/macOS/legacy infra-view-new) and personal email addresses in tracked public docs and non-test source files", () => {
     const docFiles = [
       "README.md",
+      "README.en.md",
       "CONTRIBUTING.md",
       "SECURITY.md",
       "AGENTS.md",
       "CLAUDE.md",
+      "packages/mcp/README.md",
       ".claude/skills/llm-wiki/SKILL.md",
       "assets/city/README.md",
       "wiki/AGENTS-GUIDE.md",
       "wiki/HANDBOOK.md",
+      ...collectFilesByExt(join(repoRoot, "skills"), [".md", ".yaml"]).map((f) =>
+        f.slice(repoRoot.length + 1).replace(/\\/g, "/"),
+      ),
       ...collectFilesByExt(join(repoRoot, "docs"), [".md"]).map((f) =>
+        f.slice(repoRoot.length + 1).replace(/\\/g, "/"),
+      ),
+      ...collectFilesByExt(join(repoRoot, ".github"), [".md", ".yml", ".yaml"]).map((f) =>
+        f.slice(repoRoot.length + 1).replace(/\\/g, "/"),
+      ),
+      ...collectFilesByExt(join(repoRoot, ".agents"), [".md", ".yaml"]).map((f) =>
         f.slice(repoRoot.length + 1).replace(/\\/g, "/"),
       ),
     ];
@@ -716,37 +730,201 @@ describe("Deliverable 7: OSS anti-drift, license consistency & public doc hygien
       ...collectFilesByExt(join(repoRoot, "src"), [".ts", ".tsx"]),
       ...collectFilesByExt(join(repoRoot, "scripts"), [".ts", ".mjs"]),
       ...collectFilesByExt(join(repoRoot, "server"), [".ts"]),
+      ...collectFilesByExt(join(repoRoot, "packages/mcp/src"), [".ts"]),
+      ...collectFilesByExt(join(repoRoot, "experiences"), [".js", ".mjs"]),
     ]
       .map((f) => f.slice(repoRoot.length + 1).replace(/\\/g, "/"))
       .filter((rel) => !/\.test\.[cm]?[jt]sx?$/.test(rel));
 
     const personalEmailRe = /\b[a-z0-9._%+-]+@(?:gmail|qq|163|126|outlook|hotmail)\.com\b/i;
+    const personalPathRe = /C:[\\/]+Users[\\/]|\/Users\/[a-zA-Z0-9._-]+\/|infra-view-new/i;
 
     for (const rel of [...docFiles, ...sourceFiles]) {
       const full = join(repoRoot, rel);
       if (!existsSync(full)) continue;
       const content = readFileSync(full, "utf8");
-      expect(content, `${rel} must not contain personal Windows paths`).not.toMatch(/C:[\\/]+Users[\\/]/i);
+      expect(content, `${rel} must not contain personal or legacy workspace paths`).not.toMatch(
+        personalPathRe,
+      );
       expect(content, `${rel} must not contain personal email addresses`).not.toMatch(personalEmailRe);
     }
   });
 
-  it("verifies all local relative markdown links in README.md, CONTRIBUTING.md, and AGENTS.md resolve to existing files", () => {
-    const entryDocs = ["README.md", "CONTRIBUTING.md", "AGENTS.md"];
+  it("verifies all local relative markdown links, README <img> assets, E2E spec refs, and live counts stay valid", () => {
+    const publicDocs = [
+      "README.md",
+      "README.en.md",
+      "CONTRIBUTING.md",
+      "SECURITY.md",
+      "AGENTS.md",
+      "CLAUDE.md",
+      "packages/mcp/README.md",
+      "wiki/AGENTS-GUIDE.md",
+      "wiki/HANDBOOK.md",
+      ".github/PULL_REQUEST_TEMPLATE.md",
+      ".claude/skills/llm-wiki/SKILL.md",
+      ...collectFilesByExt(join(repoRoot, "skills"), [".md"]).map((f) =>
+        f.slice(repoRoot.length + 1).replace(/\\/g, "/"),
+      ),
+      ...collectFilesByExt(join(repoRoot, ".agents/skills"), [".md"]).map((f) =>
+        f.slice(repoRoot.length + 1).replace(/\\/g, "/"),
+      ),
+      ...collectFilesByExt(join(repoRoot, "docs"), [".md"])
+        .map((f) => f.slice(repoRoot.length + 1).replace(/\\/g, "/"))
+        .filter((rel) => rel !== "docs/water-town-plan.md"),
+    ];
     const linkRe = /!?\[[^\]]*\]\(([^)]+)\)/g;
-    for (const rel of entryDocs) {
+    for (const rel of publicDocs) {
       const absDoc = join(repoRoot, rel);
       const raw = readFileSync(absDoc, "utf8");
-      // Strip fenced code blocks before scanning links
-      const body = raw.replace(/```[\s\S]*?```/g, "");
+      // Strip fenced code blocks and inline code spans (which may hold template examples like `<id>.md`)
+      const body = raw.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]+`/g, "");
       for (const m of body.matchAll(linkRe)) {
         const href = (m[1] ?? "").trim().replace(/^<|>$/g, "");
-        if (!href || /^(?:https?:|mailto:|#)/i.test(href)) continue;
+        if (!href || /^(?:https?:|mailto:|#)/i.test(href) || href.includes("<")) continue;
         const targetPath = href.split(/[?#]/)[0] ?? "";
         if (!targetPath) continue;
         const resolved = resolve(dirname(absDoc), targetPath);
         expect(existsSync(resolved), `${rel} has broken local link: ${href}`).toBe(true);
       }
     }
+
+    // Verify all HTML <img src="..."> targets in README.md and README.en.md exist on disk
+    for (const readmeRel of ["README.md", "README.en.md"]) {
+      const readmeRaw = readFileSync(join(repoRoot, readmeRel), "utf8");
+      const imgSrcMatches = [...readmeRaw.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)];
+      expect(imgSrcMatches.length, `${readmeRel} should embed visual previews`).toBeGreaterThan(0);
+      for (const m of imgSrcMatches) {
+        const src = m[1]!;
+        if (/^https?:\/\//i.test(src)) continue;
+        expect(existsSync(resolve(repoRoot, src)), `${readmeRel} broken <img src>: ${src}`).toBe(true);
+      }
+    }
+
+    // Verify all Playwright E2E spec paths cited in CONTRIBUTING.md and .github/workflows/*.yml exist
+    for (const rel of ["CONTRIBUTING.md", ".github/workflows/ci.yml", ".github/workflows/deploy.yml"]) {
+      const text = readFileSync(join(repoRoot, rel), "utf8");
+      const specRefs = [...text.matchAll(/\btests\/[a-z0-9_.-]+\.spec\.ts\b/gi)];
+      expect(specRefs.length, `${rel} should reference active E2E specs`).toBeGreaterThan(0);
+      for (const m of specRefs) {
+        expect(existsSync(resolve(repoRoot, m[0])), `${rel} references missing E2E spec: ${m[0]}`).toBe(true);
+      }
+    }
+
+    // Live page & diagram counts stay synchronized across README.md, README.en.md, docs/ARCHITECTURE.md, and wiki/AGENTS-GUIDE.md
+    // using contextual regexes (preventing substring collisions with commit SHAs such as `0fc695fc`).
+    const registry = JSON.parse(readFileSync(join(repoRoot, "src/content/wiki/registry.json"), "utf8")) as {
+      pages: unknown[];
+    };
+    const livePages = registry.pages.length;
+    const liveDiagrams = readdirSync(join(repoRoot, "wiki/diagrams")).filter((n) =>
+      n.endsWith(".yaml"),
+    ).length;
+    const pageCountRe =
+      /(?:[`*_])?(\d+)(?:[`*_])?\s*(?:篇(?:正式(?!参数)|源码|知识|Markdown)|source-pinned wiki entries|Formal Entries)/g;
+    const diagramCountRe =
+      /(?:[`*_])?(\d+)(?:[`*_])?\s*(?:[套张](?:矢量)?机制图|[套张]图定义|verified vector diagrams|Verified Vector Diagrams)/g;
+    for (const rel of ["README.md", "README.en.md", "docs/ARCHITECTURE.md", "wiki/AGENTS-GUIDE.md"]) {
+      const text = readFileSync(join(repoRoot, rel), "utf8");
+      const pageMatches = [...text.matchAll(pageCountRe)].map((m) => Number(m[1]));
+      const diagramMatches = [...text.matchAll(diagramCountRe)].map((m) => Number(m[1]));
+      expect(pageMatches.length, `${rel} must cite contextual page count (${livePages})`).toBeGreaterThan(0);
+      expect(
+        diagramMatches.length,
+        `${rel} must cite contextual diagram count (${liveDiagrams})`,
+      ).toBeGreaterThan(0);
+      for (const n of pageMatches) {
+        expect(n, `${rel} has stale page count ${n} (expected ${livePages})`).toBe(livePages);
+      }
+      for (const n of diagramMatches) {
+        expect(n, `${rel} has stale diagram count ${n} (expected ${liveDiagrams})`).toBe(liveDiagrams);
+      }
+    }
+  });
+
+  it("validates @infra-lab/mcp zero-dep package metadata, multi-platform plugin manifests, and portable skills parity", () => {
+    // 1. Standalone @infra-lab/mcp package.json
+    const mcpPkg = JSON.parse(readFileSync(join(repoRoot, "packages/mcp/package.json"), "utf8")) as {
+      name: string;
+      license: string;
+      bin?: Record<string, string>;
+      dependencies?: Record<string, string>;
+    };
+    expect(mcpPkg.name).toBe("@infra-lab/mcp");
+    expect(mcpPkg.license).toBe("MIT");
+    expect(mcpPkg.bin?.["infra-lab-mcp"]).toBe("./dist/cli.mjs");
+    expect(Object.keys(mcpPkg.dependencies ?? {})).toEqual([]);
+
+    // 2. Antigravity root plugin.json (strictly documented top-level keys only)
+    const agyAllowedKeys = new Set([
+      "name",
+      "displayName",
+      "version",
+      "description",
+      "logo",
+      "suggestedPrompts",
+      "author",
+      "homepage",
+      "repository",
+      "disabled",
+    ]);
+    const agyPlugin = JSON.parse(readFileSync(join(repoRoot, "plugin.json"), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    expect(agyPlugin.name).toBe("infra-lab");
+    expect(typeof agyPlugin.repository).toBe("string");
+    expect(String(agyPlugin.repository)).toBe("https://github.com/BailanCaptain/infra-lab");
+    expect(Array.isArray(agyPlugin.suggestedPrompts)).toBe(true);
+    expect((agyPlugin.suggestedPrompts as unknown[]).length).toBeLessThanOrEqual(3);
+    for (const key of Object.keys(agyPlugin)) {
+      expect(agyAllowedKeys.has(key), `plugin.json has undocumented top-level key: ${key}`).toBe(true);
+    }
+
+    // 3. Claude Code, Codex, and Cursor plugin & marketplace manifests
+    for (const rel of [
+      ".claude-plugin/plugin.json",
+      ".codex-plugin/plugin.json",
+      ".cursor-plugin/plugin.json",
+    ]) {
+      const manifest = JSON.parse(readFileSync(join(repoRoot, rel), "utf8")) as {
+        name: string;
+        license: string;
+        skills: string;
+      };
+      expect(manifest.name, rel).toBe("infra-lab");
+      expect(manifest.license, rel).toBe("MIT");
+      expect(manifest.skills, rel).toBe("./skills");
+      expect(existsSync(resolve(repoRoot, manifest.skills)), `${rel} missing skills dir`).toBe(true);
+    }
+
+    const claudeMarket = JSON.parse(
+      readFileSync(join(repoRoot, ".claude-plugin/marketplace.json"), "utf8"),
+    ) as { name: string; plugins: Array<{ name: string; source: string; license: string }> };
+    expect(claudeMarket.name).toBe("infra-lab");
+    expect(claudeMarket.plugins[0]).toMatchObject({ name: "infra-lab", source: "./", license: "MIT" });
+    expect(existsSync(resolve(repoRoot, claudeMarket.plugins[0]!.source))).toBe(true);
+
+    const codexMarket = JSON.parse(
+      readFileSync(join(repoRoot, ".agents/plugins/marketplace.json"), "utf8"),
+    ) as {
+      name: string;
+      plugins: Array<{ name: string; source: { source: string; path: string }; license: string }>;
+    };
+    expect(codexMarket.name).toBe("infra-lab");
+    expect(codexMarket.plugins[0]).toMatchObject({
+      name: "infra-lab",
+      source: { source: "local", path: "./" },
+      license: "MIT",
+    });
+    expect(existsSync(resolve(repoRoot, codexMarket.plugins[0]!.source.path))).toBe(true);
+
+    // 4. Canonical skills/ byte-for-byte parity with in-repo .claude/skills & .agents/skills mirrors
+    expect(readFileSync(join(repoRoot, "skills/llm-wiki/SKILL.md"), "utf8")).toBe(
+      readFileSync(join(repoRoot, ".claude/skills/llm-wiki/SKILL.md"), "utf8"),
+    );
+    expect(readFileSync(join(repoRoot, "skills/vllm-error-trace/SKILL.md"), "utf8")).toBe(
+      readFileSync(join(repoRoot, ".agents/skills/vllm-error-trace/SKILL.md"), "utf8"),
+    );
   });
 });

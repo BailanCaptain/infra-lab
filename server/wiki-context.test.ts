@@ -1,7 +1,4 @@
-import { cpSync } from "node:fs";
-import { join } from "node:path";
-import { afterAll, beforeAll, expect, it } from "vitest";
-import { wikiFixture } from "../scripts/wiki/test-fixture";
+import { beforeAll, expect, it } from "vitest";
 import { retrieve } from "../src/content/wiki/retrieve";
 import { CODEX_EVIDENCE_LIMIT, codexEvidencePages } from "./codex-chat";
 import { relatedReading } from "./related-reading";
@@ -9,16 +6,12 @@ import { readKnowledgeSnapshot } from "./snapshot";
 
 const pageText = (page: { passages: { text: string }[] }) => page.passages.map((p) => p.text).join("\n");
 
-const fixture = wikiFixture();
 let snapshot: Awaited<ReturnType<typeof readKnowledgeSnapshot>>;
 beforeAll(async () => {
-  cpSync(join(process.cwd(), "wiki"), join(fixture.root, "wiki"), {
-    recursive: true,
-    filter: (path) => !path.split(/[\\/]/).some((seg) => seg === "_jobs" || seg === "_drafts"),
-  });
-  snapshot = await readKnowledgeSnapshot(fixture.root);
-}, 30_000); // Copying and indexing the full published corpus is integration setup.
-afterAll(() => fixture.cleanup());
+  // Read-only real-corpus regression suite: read directly from repo root without NTFS full-wiki cpSync
+  // and without writing tools/wiki-runtime/*.bin.
+  snapshot = await readKnowledgeSnapshot(process.cwd(), { persistCache: false });
+}, 30_000);
 
 // Real corpus regression: a named topic must survive both retrieval and the answer window.
 it.each([

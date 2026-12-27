@@ -118,7 +118,7 @@ $$s = x + \text{residual} = [2, 2] \neq 0,\quad \varepsilon = 0 \implies r = \fr
 | 缩放因子 $r$ | $1 \div \sqrt{4}$ | **$0.5$** | 片上中间标量 |
 | 归一化输出 $y$ | $[2 \times 0.5 \times 1,\; 2 \times 0.5 \times 1]$ | **`[1, 1]`** | 交给下一算子 |
 
-在 `v0.30.0` 主基线下，`AscendRMSNorm` 带 `residual` 分支调用 `enable_custom_op()` 后直调自编译扩展 `npu_add_rms_norm_bias`（尚未用返回值做 `if` 回退，`v0.34.0+` 恢复 `if enable_custom_op()` 自动回退 `torch_npu.npu_add_rms_norm`，见上方版本切片）。
+在 `v0.30.0` 主基线下，`AscendRMSNorm` 带 `residual` 分支调用 `enable_custom_op()` 后直调自编译扩展 `npu_add_rms_norm_bias`（尚未用返回值做 `if` 回退，`v0.34.0+` 恢复 `if enable_custom_op()` 自动回退 `torch_npu.npu_add_rms_norm`，见文末「对照源码 · [版本差异](#版本差异)」）。
 
 ## Host tiling：把张量任务划给设备
 

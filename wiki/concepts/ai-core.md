@@ -168,7 +168,7 @@ file: aicore-specimen-compare
 | **子系统组织与片上缓冲** | `AIC` 与 `AIV` 独立取指；具体核数随产品型号档位变化 | 单子系统含 `1 Cube + 2 Vector`；白皮书标明 `L1 512 KB`、`L0A/L0B` 各 `64 KB`、`L0C 256 KB`、双 `UB` 各 `256 KB`（共 `512 KB`） | 开放核数按具体机型核对，见[硬件设备](hardware-devices.md)与[昇腾 950 架构](ascend-950-architecture.md) |
 | **Cube → Vector 中间交接** | `L0C → FixPipe → GM / L2 → MTE2 → UB`；`4096 B` 块产生 `8192 B` 逻辑 `GM` 读写 | `L0C → UB` 片上直通，省去 `8192 B` 核外逻辑往返 | 若原路径命中核外 `L2`，逻辑 `GM` 流量不等于外部 HBM 事务 |
 | **同步机制与原生低比特** | 显式流水事件标志同步；原生主力低比特为 `INT8 / W4A8` | 引入 `Buffer ID`（`get_buf / rel_buf`）按生命周期同步；Cube 原生新增 `FP8 / HiF8 / MXFP8 / MXFP4` | 低比特位域与块尺度核对见[低精度格式](low-precision-formats.md) |
-| **`v0.30.0` 框架档案选路** | `STANDARD` 族，开启 `RUNTIME_CUSTOM_OPS` 加载 `vllm_ascend_C` 自定义库（`310P` 归 `COMPATIBILITY` 亦开启） | `FP8_OPTIMIZED` 族；`v0.30.0` 暂关闭 `RUNTIME_CUSTOM_OPS` 改走 CANN 原生融合路径（`v0.34.0+` 已为 `A5` 补入，见上方版本切片） | 镜像编译目标代际与物理卡失配时在 `check_ascend_device_type` 抛 `RuntimeError: Current device type ... does not match the installed version's device type` |
+| **`v0.30.0` 框架档案选路** | `STANDARD` 族，开启 `RUNTIME_CUSTOM_OPS` 加载 `vllm_ascend_C` 自定义库（`310P` 归 `COMPATIBILITY` 亦开启） | `FP8_OPTIMIZED` 族；`v0.30.0` 暂关闭 `RUNTIME_CUSTOM_OPS` 改走 CANN 原生融合路径（`v0.34.0+` 已为 `A5` 补入，见文末「对照源码 · [版本差异](#版本差异)」） | 镜像编译目标代际与物理卡失配时在 `check_ascend_device_type` 抛 `RuntimeError: Current device type ... does not match the installed version's device type` |
 
 ## 落到标准部署：Qwen3-8B 在 Ascend 910B3 上的一层算子实测走读
 
@@ -184,7 +184,7 @@ file: aicore-specimen-compare
 | **线性层两步合计**（含独立动态量化） | `256.61 µs` | `227.41 µs`（`31.793 + 195.613`） | **`1.128×`**：未融合 `DynamicQuant` 多一次 `GM` 往返吃掉部分收益 |
 | **连同前序 AddRmsNorm 全段** | `320.19 µs`（`63.58 + 256.61`） | `292.45 µs`（`65.040 + 31.793 + 195.613`） | **`1.095×`**：未变动的向量归一化按阿姆达尔定律稀释整段提速 |
 
-反面实证同样鲜明：在 `Qwen3-8B`（`36` 层、`u=0.75`、`1,678` 块）两步 Eager Decode 剖析中，页交错非连续 KV 视图触发了 `144` 次整池连续化 `Slice` 核（耗时 **`92.3106 ms`**，占设备算子总时间 **`62.220%`**，每步最低读写 `58.992 GiB`），而真正执行注意力的 `108` 次 `FIA` 核合计仅 **`2.356 ms`**——数据排布不连续引发的 HBM 往返足以淹没再高的 Cube 峰值（注：核内 SRAM 绝对带宽、核外 L2 实时命中率及多机 MoE 融合线上命中率暂无本站 `910B3` 实测）。
+反面实证同样鲜明：在 `Qwen3-8B`（`36` 层、`u=0.75`、`1,678` 块）`3` 步 Eager 剖析（`1` 步 Prefill + `2` 步 Decode）中，`2` 步 Decode 的页交错非连续 KV 视图共触发了 `144` 次整池连续化 `Slice` 核（`36×2×2`，耗时 **`92.3106 ms`**，占设备算子总时间 **`62.220%`**，每步 Decode 最低读写 `58.992 GiB`），而全 `3` 步真正执行注意力的 `108` 次 `FIA` 核（`36×3`）合计仅 **`2.356 ms`**——数据排布不连续引发的 HBM 往返足以淹没再高的 Cube 峰值（注：核内 SRAM 绝对带宽、核外 L2 实时命中率及多机 MoE 融合线上命中率暂无本站 `910B3` 实测）。
 
 ## 混合专家单卡接力：一个 token 在 Vector 与 Cube 间怎样交替？
 

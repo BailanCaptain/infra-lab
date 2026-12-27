@@ -739,25 +739,6 @@ describe("FormulaRulerView & targetMachineStore", () => {
         beforePlan.stages.map((s) => s.pointEstimateBytes),
       );
     }
-
-    // Wave 1 P2-6: FormulaRulerView and its local dependencies never import DeployCalculatorView chunk, and 5-workbench docs/landing stay aligned
-    for (const relSrc of [
-      "src/app/tools/FormulaRulerView.tsx",
-      "src/app/tools/targetMachineStore.ts",
-      "src/app/tools/workbenchHandoff.ts",
-    ]) {
-      const srcTxt = readFileSync(join(process.cwd(), relSrc), "utf8");
-      expect(srcTxt).not.toMatch(/from\s+["']\.\/DeployCalculatorView["']/);
-    }
-    for (const docRel of [
-      "docs/ARCHITECTURE.md",
-      "README.md",
-      "docs/DESIGN.md",
-      "src/app/pages/WikiPage.tsx",
-    ]) {
-      const docTxt = readFileSync(join(process.cwd(), docRel), "utf8");
-      expect(docTxt).not.toMatch(/四套(?:交互式)?工程工作台|四大源码级工程实验室/);
-    }
   });
 
   it("scopes embedded Wiki FormulaRulerView state per page so tuning TP=8 on tensor-parallel never pollutes kv-cache or gqa", () => {
@@ -981,27 +962,30 @@ describe("FormulaRulerView & targetMachineStore", () => {
     }
   });
 
-  it("uses evaluateDeployPlanFast (skipRecommendation) inside FormulaRulerView and keeps TpShardCommLens tp1RefPlan memoized independent of tp/plan", () => {
+  it("uses evaluateDeployPlanFast (skipRecommendation) inside FormulaRulerView and reuses identical TP=1 reference plan across TP=2/4/8", () => {
     deployCalculator.clearEvaluateDeployPlanFastCache();
     const fastSpy = vi.spyOn(deployCalculator, "evaluateDeployPlanFast");
     const fullSpy = vi.spyOn(deployCalculator, "evaluateDeployPlan");
     try {
       const store = createTargetMachineStore(null);
       store.setPreset("qwen3-30b-a3b");
-      store.setTpSize(2);
-      renderToStaticMarkup(createElement(FormulaRulerView, { mode: "tp-shard-comm", store }));
+      for (const tp of [2, 4, 8] as const) {
+        store.setTpSize(tp);
+        renderToStaticMarkup(createElement(FormulaRulerView, { mode: "tp-shard-comm", store }));
+      }
 
       // FormulaRulerView delegates exclusively to evaluateDeployPlanFast
       expect(fastSpy).toHaveBeenCalled();
       expect(fullSpy).not.toHaveBeenCalled();
 
-      // Verify TpShardCommLens useMemo dependency list excludes tp & plan so client re-renders across TP=2/4/8 don't recompute tpSize=1
-      const src = readFileSync(join(process.cwd(), "src/app/tools/FormulaRulerView.tsx"), "utf8");
-      const tp1MemoMatch = /const tp1RefPlan = useMemo\([\s\S]*?\[([\s\S]*?)\],\s*\);/.exec(src);
-      expect(tp1MemoMatch).not.toBeNull();
-      const deps = tp1MemoMatch![1]!;
-      expect(deps).not.toMatch(/\btp\b/);
-      expect(deps).not.toMatch(/\bplan,/);
+      // Behavioral verification: every TP=1 reference lookup returns the exact same cached DeployPlanReport object reference
+      const tp1Results = fastSpy.mock.calls
+        .map((call, idx) => ({ tp: call[0].tpSize ?? 1, res: fastSpy.mock.results[idx]?.value }))
+        .filter((x) => x.tp === 1);
+      expect(tp1Results.length).toBeGreaterThanOrEqual(3);
+      for (let i = 1; i < tp1Results.length; i += 1) {
+        expect(tp1Results[i]!.res).toBe(tp1Results[0]!.res);
+      }
     } finally {
       fastSpy.mockRestore();
       fullSpy.mockRestore();

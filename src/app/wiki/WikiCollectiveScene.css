@@ -62,8 +62,3 @@
 .wiki-collective-transfer b {
   font-weight: 600;
 }
-@media (max-width: 650px) {
-  .wiki-scene[data-kind="collective-communication"] .wiki-scene-canvas {
-    min-width: 650px;
-  }
-}

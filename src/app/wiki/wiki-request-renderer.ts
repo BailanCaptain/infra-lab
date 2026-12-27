@@ -2014,6 +2014,7 @@ export async function mountRequestScene(host: HTMLDivElement, signal: AbortSigna
     },
     animate,
     reset,
+    setGpuTier: managed.setGpuTier,
     dispose() {
       managed.dispose({ controls, extraResources: [geometry, baseEdge] });
       overlay.remove();

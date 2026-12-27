@@ -1,7 +1,7 @@
 mode: native-svg
 id: inference-specimen-events
 caption: "沿同一请求比较五个时钟。客户端首字节按收到 HTTP 响应的时刻计，引擎首词按前端收到含首词的结果批次取时，随后才拆批并更新请求统计。"
-size: [1160, 846]
+size: [1040, 846]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/engine/__init__.py#L168-L196'
     symbols: [EngineCoreEvent, EngineCoreEventType, monotonic]

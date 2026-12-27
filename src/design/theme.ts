@@ -152,9 +152,23 @@ export function applyTheme(theme: ThemeMode, options?: { persist?: boolean; emit
   const emit = options?.emit ?? true;
 
   if (typeof document !== "undefined" && document.documentElement) {
-    document.documentElement.dataset.theme = next;
-    if (document.documentElement.style) {
-      document.documentElement.style.colorScheme = next === "basalt" ? "dark" : "light";
+    const root = document.documentElement;
+    const prev = root.dataset.theme;
+    const shouldSuppressTransitions = emit && isThemeMode(prev) && prev !== next;
+    if (shouldSuppressTransitions && root.classList) {
+      root.classList.add("is-theme-switching");
+    }
+    root.dataset.theme = next;
+    if (root.style) {
+      root.style.colorScheme = next === "basalt" ? "dark" : "light";
+    }
+    if (shouldSuppressTransitions && typeof window !== "undefined") {
+      const clear = () => root.classList?.remove("is-theme-switching");
+      if (typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(clear));
+      } else {
+        setTimeout(clear, 0);
+      }
     }
     const metaColor = THEME_META_COLORS[next];
     if (typeof document.querySelector === "function") {

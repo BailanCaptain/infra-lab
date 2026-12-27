@@ -1,7 +1,14 @@
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { redactSensitiveText } from "../../server/tool-evidence";
-import { type AgentWiki, createCachedAgentWikiLoader, handleRpc, makeAgentWiki } from "./agent-access";
+import {
+  type AgentWiki,
+  CATALOG_PRESET_IDS,
+  createCachedAgentWikiLoader,
+  handleRpc,
+  makeAgentWiki,
+  preloadWorkbenchEngine,
+} from "./agent-access";
 
 const pages = [
   {
@@ -102,6 +109,7 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
       "ascend_plan_deploy",
       "ascend_lint_serve_cmd",
       "ascend_reconcile_startup_log",
+      "ascend_evaluate_workbench",
     ]);
     const deployProps = (tools.find((t) => t.name === "ascend_plan_deploy")?.inputSchema?.properties ??
       {}) as Record<string, Record<string, unknown>>;
@@ -1155,12 +1163,13 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     expect(realOomJson.logErrors.length).toBeGreaterThan(0);
   });
 
-  it("P2-07: MCP tools/list 清单与 initialize.instructions 保持 6 工具一致（不含已退役 ascend_diagnose_log）", () => {
+  it("P2-07: MCP tools/list 清单与 initialize.instructions 保持 7 工具一致（不含已退役 ascend_diagnose_log）", () => {
     const listRes = handleRpc({ jsonrpc: "2.0", id: 1010, method: "tools/list" }, wiki());
     const toolNames = ((listRes?.result as { tools?: { name: string }[] } | undefined)?.tools ?? []).map(
       (t) => t.name,
     );
-    expect(toolNames).toHaveLength(6);
+    expect(toolNames).toHaveLength(7);
+    expect(toolNames).toContain("ascend_evaluate_workbench");
     expect(toolNames).not.toContain("ascend_diagnose_log");
 
     const initRes = handleRpc(
@@ -1173,9 +1182,8 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     for (const name of toolNames) {
       expect(instructions).toContain(name);
     }
-    expect(instructions).toContain("6 个工具");
+    expect(instructions).toContain("7 tools");
     expect(instructions).not.toContain("ascend_diagnose_log");
-    expect(instructions).not.toContain("报错首错 Rank 定位");
 
     const retiredCall = handleRpc(
       {
@@ -1188,4 +1196,368 @@ describe("handleRpc（MCP 的 stdio JSON-RPC）", () => {
     );
     expect(retiredCall?.result).toMatchObject({ isError: true });
   });
+
+  it("Global 3: 43-model MCP parity, ascend_evaluate_workbench (mixed + pd + redaction), and English metadata", async () => {
+    await preloadWorkbenchEngine();
+    expect(CATALOG_PRESET_IDS.length).toBeGreaterThanOrEqual(43);
+
+    // Every single one of the 43 catalog models is accepted by ascend_plan_deploy
+    for (const presetId of CATALOG_PRESET_IDS) {
+      const res = handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: `deploy-${presetId}`,
+          method: "tools/call",
+          params: {
+            name: "ascend_plan_deploy",
+            arguments: { model: presetId, cardId: "a3-die64g", tpSize: 8 },
+          },
+        },
+        wiki,
+      );
+      const result = res?.result as { isError?: boolean; content?: { text: string }[] } | undefined;
+      expect(result?.isError, `preset ${presetId}: ${result?.content?.[0]?.text}`).toBe(false);
+      const body = JSON.parse(result?.content?.[0]?.text ?? "{}");
+      expect(body.keyMetrics.modelId).toBe(presetId);
+      expect(body.stages).toHaveLength(7);
+    }
+
+    // ascend_evaluate_workbench strictly requires explicit model (never silently defaults to glm-5.2-challenge)
+    const omittedModel = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2001,
+        method: "tools/call",
+        params: { name: "ascend_evaluate_workbench", arguments: { cardId: "a3-die64g" } },
+      },
+      wiki,
+    );
+    expect(omittedModel?.result).toMatchObject({ isError: true });
+
+    // ascend_evaluate_workbench mixed topology with 4-version ascendSupport matrix + per-rank HBM ledger
+    const mixedRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2002,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3.5-397b-a17b",
+            cardId: "a3-die64g",
+            topology: "mixed",
+            version: "v0.34.0",
+            weightPrecision: "w8a8_dynamic",
+            tpSize: 8,
+            enableEp: true,
+            gpuMemoryUtilization: 0.9,
+            maxModelLen: 16384,
+          },
+        },
+      },
+      wiki,
+    );
+    const mixedResult = mixedRes?.result as { isError?: boolean; content?: { text: string }[] };
+    expect(mixedResult.isError, mixedResult.content?.[0]?.text).toBe(false);
+    const mixedJson = JSON.parse(mixedResult.content?.[0]?.text ?? "{}");
+    expect(mixedJson.effectiveVersion).toBe("v0.34.0");
+    expect(mixedJson.perRankHbmLedger.primary.ranks).toHaveLength(8);
+    expect(mixedJson.perRankHbmLedger.primaryStageBreakdownGiB.weightsGiB).toBeGreaterThan(0);
+    expect(Object.keys(mixedJson.ascendSupportByVersion)).toEqual([
+      "v0.30.0",
+      "v0.32.0rc",
+      "v0.34.0",
+      "main",
+    ]);
+    expect(typeof mixedJson.simulationEligibility.canBoot).toBe("boolean");
+    expect(typeof mixedJson.simulationEligibility.canSimulateLive).toBe("boolean");
+    expect(typeof mixedJson.cliAndExport.canExportDeployPack).toBe("boolean");
+
+    // ascend_evaluate_workbench PD topology
+    const pdRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2003,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3-30b-a3b",
+            cardId: "a3-die64g",
+            topology: "pd",
+            version: "v0.34.0",
+            weightPrecision: "w8a8_dynamic",
+            tpSize: 4,
+            enableEp: true,
+            prefillInstances: 1,
+            decodeInstances: 1,
+            decodeTpSize: 4,
+          },
+        },
+      },
+      wiki,
+    );
+    const pdResult = pdRes?.result as { isError?: boolean; content?: { text: string }[] };
+    expect(pdResult.isError, pdResult.content?.[0]?.text).toBe(false);
+    const pdJson = JSON.parse(pdResult.content?.[0]?.text ?? "{}");
+    expect(pdJson.effectiveConfig.topology).toBe("pd");
+    expect(pdJson.perRankHbmLedger.decode.ranks).toHaveLength(4);
+    expect(pdJson.cliAndExport.cliCommands.prefill).toContain("kv_producer");
+    expect(pdJson.cliAndExport.cliCommands.decode).toContain("kv_consumer");
+
+    // Custom HF config.json secret redaction in ascend_evaluate_workbench
+    const rawSecret = "hf_secretWorkbenchToken1234567890";
+    const customWbRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2004,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            cardId: "a2-64g",
+            tpSize: 1,
+            model: {
+              model_type: "qwen3",
+              architectures: [`Qwen3ForCausalLM ${rawSecret}`],
+              hidden_size: 4096,
+              intermediate_size: 12288,
+              num_hidden_layers: 36,
+              num_attention_heads: 32,
+              num_key_value_heads: 8,
+              vocab_size: 151936,
+              max_position_embeddings: 32768,
+            },
+          },
+        },
+      },
+      wiki,
+    );
+    const customWbText =
+      (customWbRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "";
+    expect(customWbText).not.toContain(rawSecret);
+
+    // wiki_search and wiki_get_page expose deterministic asciiAliases and enSummary
+    const hitRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2005,
+        method: "tools/call",
+        params: { name: "wiki_search", arguments: { query: "block-table" } },
+      },
+      wiki(),
+    );
+    const hits = JSON.parse(
+      (hitRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "[]",
+    ) as Array<{ id: string; asciiAliases: string[]; enSummary: string }>;
+    expect(hits[0]?.id).toBe("block-table");
+    expect(hits[0]?.asciiAliases).toContain("block-table");
+    expect(hits[0]?.enSummary).toContain("Block Table");
+
+    const pageRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2006,
+        method: "tools/call",
+        params: { name: "wiki_get_page", arguments: { id: "block-table" } },
+      },
+      wiki(),
+    );
+    const pageContent = (pageRes?.result as { content?: { text: string }[] } | undefined)?.content ?? [];
+    expect(pageContent[0]?.text).toBe("块表正文");
+    expect(JSON.parse(pageContent[1]?.text ?? "{}")).toMatchObject({
+      id: "block-table",
+      asciiAliases: expect.arrayContaining(["block-table"]),
+    });
+
+    // Review #164 regressions:
+    // (1) Extended 32-model preset speculativeConfig redaction in cliHint
+    const extSpecRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2010,
+        method: "tools/call",
+        params: {
+          name: "ascend_plan_deploy",
+          arguments: {
+            model: "qwen3.5-9b",
+            cardId: "a2-64g",
+            tpSize: 1,
+            speculativeConfig: { method: "mtp", api_key: "TEST_CANARY_SPEC", host: "192.0.2.45" },
+          },
+        },
+      },
+      wiki,
+    );
+    const extSpecText =
+      (extSpecRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "";
+    expect(extSpecText).not.toContain("TEST_CANARY_SPEC");
+    expect(extSpecText).not.toContain("192.0.2.45");
+
+    // (3) Stage breakdown conservation (zero KV pool double-counting)
+    const stageRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2011,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: { model: "qwen3-8b", cardId: "a2-64g", tpSize: 1, gpuMemoryUtilization: 0.92 },
+        },
+      },
+      wiki,
+    );
+    const stageJson = JSON.parse(
+      (stageRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
+    );
+    const sb = stageJson.perRankHbmLedger.primaryStageBreakdownGiB;
+    expect(sb.nonTorchRuntimeGiB).toBeLessThan(sb.kvPoolGiB);
+    expect(
+      Math.abs(sb.weightsGiB + sb.activationPeakGiB + sb.nonTorchRuntimeGiB + sb.kvPoolGiB - sb.budgetGiB),
+    ).toBeLessThan(0.15);
+
+    // (4) Canonical GLM52_CHALLENGE_ID ("glm-5.2-w8a8-challenge") and legacy alias both succeed
+    for (const challengeId of ["glm-5.2-w8a8-challenge", "glm-5.2-challenge"]) {
+      const chRes = handleRpc(
+        {
+          jsonrpc: "2.0",
+          id: `ch-${challengeId}`,
+          method: "tools/call",
+          params: {
+            name: "ascend_evaluate_workbench",
+            arguments: { model: challengeId, cardId: "a3-die64g", tpSize: 8, enableEp: true },
+          },
+        },
+        wiki,
+      );
+      expect(chRes?.result).toMatchObject({ isError: false });
+    }
+
+    // (5) Dense model PD with decodeEnableEp: true gates EP off cleanly in effectiveConfig & ascendSupport
+    const densePdRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2012,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3.5-27b",
+            cardId: "a3-die64g",
+            topology: "pd",
+            version: "v0.34.0",
+            tpSize: 4,
+            decodeTpSize: 4,
+            decodeEnableEp: true,
+          },
+        },
+      },
+      wiki,
+    );
+    const densePdJson = JSON.parse(
+      (densePdRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
+    );
+    expect(densePdJson.effectiveConfig.decodeEnableEp).toBe(false);
+    expect(
+      densePdJson.ascendSupportByVersion["v0.34.0"].decode.features.some(
+        (f: { key: string }) => f.key === "EP",
+      ),
+    ).toBe(false);
+
+    // (6) Explicit includeVisionEncoder: false does NOT falsely block canExportDeployPack
+    const noVitRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2013,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3-8b",
+            cardId: "a2-64g",
+            tpSize: 1,
+            version: "v0.30.0",
+            includeVisionEncoder: false,
+          },
+        },
+      },
+      wiki,
+    );
+    const noVitJson = JSON.parse(
+      (noVitRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
+    );
+    expect(noVitJson.cliAndExport.canExportDeployPack).toBe(true);
+
+    // (7) Multi-instance totalRanksInRole reports ranksPerInstance * instancesInRole
+    const multiInstRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2014,
+        method: "tools/call",
+        params: {
+          name: "ascend_evaluate_workbench",
+          arguments: {
+            model: "qwen3-8b",
+            cardId: "a2-64g",
+            topology: "mixed",
+            tpSize: 2,
+            instanceCount: 3,
+          },
+        },
+      },
+      wiki,
+    );
+    const multiInstJson = JSON.parse(
+      (multiInstRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "{}",
+    );
+    expect(multiInstJson.perRankHbmLedger.primary).toMatchObject({
+      instancesInRole: 3,
+      ranksPerInstance: 2,
+      totalRanksInRole: 6,
+    });
+
+    // (8) Extended preset speculativeConfig preserves numeric arrays without stringification (no calc-invalid-speculative-config)
+    const extSpecArrRes = handleRpc(
+      {
+        jsonrpc: "2.0",
+        id: 2015,
+        method: "tools/call",
+        params: {
+          name: "ascend_plan_deploy",
+          arguments: {
+            model: "deepseek-v4-1-flash",
+            cardId: "a3-die64g",
+            tpSize: 4,
+            speculativeConfig: {
+              method: "ngram",
+              num_speculative_tokens: 2,
+              rejection_sample_method: "synthetic",
+              synthetic_acceptance_rates: [0.8, 0.5],
+            },
+          },
+        },
+      },
+      wiki,
+    );
+    expect(extSpecArrRes?.result).toMatchObject({ isError: false });
+    const extSpecArrText =
+      (extSpecArrRes?.result as { content?: { text: string }[] } | undefined)?.content?.[0]?.text ?? "";
+    expect(extSpecArrText).not.toContain("calc-invalid-speculative-config");
+    expect(JSON.parse(extSpecArrText).cliHint).toContain('"synthetic_acceptance_rates":[0.8,0.5]');
+
+    // (9) Published workbench JSON schema includes both canonical glm-5.2-w8a8-challenge and alias glm-5.2-challenge
+    const listRes = handleRpc({ jsonrpc: "2.0", id: 2016, method: "tools/list" }, wiki);
+    const listResult = listRes?.result as
+      | {
+          tools: Array<{
+            name: string;
+            inputSchema: { properties: { model: { oneOf: Array<{ enum?: string[] }> } } };
+          }>;
+        }
+      | undefined;
+    const wbTool = listResult?.tools.find((t) => t.name === "ascend_evaluate_workbench");
+    const wbModelEnum = wbTool?.inputSchema.properties.model.oneOf[0]?.enum ?? [];
+    expect(wbModelEnum).toContain("glm-5.2-w8a8-challenge");
+    expect(wbModelEnum).toContain("glm-5.2-challenge");
+  }, 30_000);
 });

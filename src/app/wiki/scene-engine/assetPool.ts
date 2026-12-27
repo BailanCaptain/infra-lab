@@ -23,6 +23,7 @@ export interface GlbPrototypeCacheStats {
 
 const glbPrototypeCache = new Map<string, GlbPrototypeEntry>();
 const ownedSceneLeases = new WeakMap<T.Object3D, () => void>();
+const protectedPrototypeGeometries = new WeakSet<T.BufferGeometry>();
 const leaseFinalizer =
   typeof FinalizationRegistry !== "undefined"
     ? new FinalizationRegistry<() => void>((release) => {
@@ -47,6 +48,18 @@ let glbSceneFetcher: GlbSceneFetcher = defaultGlbSceneFetcher;
 
 const studioEnvCache = new WeakMap<T.WebGLRenderer, Map<ThemeMode, T.WebGLRenderTarget>>();
 const contactShadowTextureCache = new Map<ThemeMode, T.CanvasTexture>();
+
+function registerPrototypeGeometries(root: T.Object3D): void {
+  root.traverse((obj) => {
+    const geo = (obj as unknown as { geometry?: T.BufferGeometry | undefined }).geometry;
+    if (geo) protectedPrototypeGeometries.add(geo);
+  });
+}
+
+/** True if `geo` is a shared read-only prototype BufferGeometry owned by the GLB LRU cache. */
+export function isProtectedPrototypeGeometry(geo: T.BufferGeometry): boolean {
+  return protectedPrototypeGeometries.has(geo);
+}
 
 function estimateGroupBytes(root: T.Object3D): number {
   const seenGeos = new Set<T.BufferGeometry>();
@@ -158,6 +171,7 @@ function getOrCreatePrototypeEntry(url: string): GlbPrototypeEntry {
         return scene;
       }
       entry.scene = scene;
+      registerPrototypeGeometries(scene);
       entry.approxBytes = estimateGroupBytes(scene);
       evictOverflowGlbPrototypes();
       return scene;
@@ -224,8 +238,8 @@ export async function loadOwnedGlbScene(url: string, signal?: AbortSignal): Prom
   touchEntry(entry);
 
   const protectedTextures = new Set<T.Texture>(contactShadowTextureCache.values());
+  registerPrototypeGeometries(prototype);
   const cloned = prototype.clone(true);
-  const geoMap = new Map<T.BufferGeometry, T.BufferGeometry>();
   const matMap = new Map<T.Material, T.Material>();
   const texMap = new Map<T.Texture, T.Texture>();
 
@@ -258,14 +272,8 @@ export async function loadOwnedGlbScene(url: string, signal?: AbortSignal): Prom
   cloned.traverse((obj) => {
     const mesh = obj as T.Mesh;
     if (!mesh.isMesh) return;
-    if (mesh.geometry) {
-      let nextGeo = geoMap.get(mesh.geometry);
-      if (!nextGeo) {
-        nextGeo = mesh.geometry.clone();
-        geoMap.set(mesh.geometry, nextGeo);
-      }
-      mesh.geometry = nextGeo;
-    }
+    // Share read-only prototype BufferGeometry across mounts (~50% VBO reduction + WeakMap siliconSplitCache hits).
+    // `disposeThreeTree` skips protected prototype geometries; `disposePrototypeGroup` frees them on LRU eviction.
     if (mesh.material) {
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cloneMat) : cloneMat(mesh.material);
     }

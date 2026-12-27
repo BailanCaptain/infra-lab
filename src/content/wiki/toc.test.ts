@@ -8,6 +8,7 @@ import {
   CURATED_PAGE_IDS,
   groupTocByAct,
   hasCuratedTocPlacement,
+  isRforkTopicPage,
   pageTrack,
   partNumeral,
   type TocPage,
@@ -306,10 +307,23 @@ describe("buildToc · 四幕 13 章零倒挂知识主题目录", () => {
     }
     expect(pageTrack("cluster-infrastructure-and-storage")).toBe("mainline");
     expect(pageTrack("mla")).toBe("advanced");
-    expect(CURATED_PAGE_IDS.size).toBe(193); // 202 formal pages - 9 dynamic rfork topic pages
+
+    // Structural invariants (no hardcoded page-count magic numbers):
+    // every non-RFork non-drop page is curated or declares explicit frontmatter toc placement;
+    // every curated ID exists in registry, zero duplicates, valid parts.
+    for (const p of registry.pages) {
+      if (!isRforkTopicPage(p) && p.origin !== "drop") {
+        expect(
+          CURATED_PAGE_IDS.has(p.id) || Boolean(p.toc),
+          `non-drop page missing from CURATED or frontmatter toc: ${p.id}`,
+        ).toBe(true);
+      }
+    }
+    expect(CURATED_PAGE_IDS.size).toBeGreaterThan(0);
 
     const toc = buildToc(registry.pages);
     expect(toc).toHaveLength(12);
+    expect(toc.every((part) => TOC_PART_IDS.includes(part.id))).toBe(true);
     const rows = locations(registry.pages);
     const registryById = new Map(registry.pages.map((p) => [p.id, p]));
     expect(rows.map((p) => p.id).sort()).toEqual(registry.pages.map((p) => p.id).sort());

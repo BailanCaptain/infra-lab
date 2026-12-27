@@ -81,10 +81,10 @@
   pointer-events: none;
 }
 
-.town-minimap-compass {
+.town-minimap-compass,
+.town-minimap-shortcut {
   position: absolute;
   top: 6px;
-  left: 7px;
   padding: 1px 6px;
   border-radius: 5px;
   border: 1px solid rgba(218, 172, 96, 0.56);
@@ -92,6 +92,14 @@
   color: #f5deb2;
   font: 700 12px / 1.2 var(--font-mono);
   pointer-events: none;
+}
+
+.town-minimap-compass {
+  left: 7px;
+}
+
+.town-minimap-shortcut {
+  right: 7px;
 }
 
 .town-minimap-footer {
@@ -154,27 +162,6 @@
   background: none;
   color: #e4c792;
   cursor: pointer;
-}
-
-.town-minimap-map-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(218, 172, 96, 0.68);
-  background: linear-gradient(180deg, #563923 0%, #3d2616 100%);
-  color: #fff4df;
-  font: 700 12px / 1 var(--font-sans);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.town-minimap-map-btn:hover {
-  border-color: #f4c66d;
-  background: linear-gradient(180deg, #69462b 0%, #4d311c 100%);
 }
 
 /* Layer 2: Illustrated Park World Map Modal (Walnut & Parchment Atlas) */
@@ -769,18 +756,6 @@
   color: #f3c66c;
 }
 
-@media (max-width: 960px) {
-  .town-worldmap-stage-wrap {
-    grid-template-columns: 1fr;
-    overflow-y: auto;
-  }
-  .town-worldmap-card {
-    border-left: 0;
-    border-top: 1px solid var(--journal-brass-soft);
-    height: auto;
-  }
-}
-
 .town-worldmap-card-kicker {
   display: flex;
   align-items: center;
@@ -886,9 +861,9 @@
 .town-ferry-prompt {
   position: absolute;
   left: 50%;
-  bottom: 104px;
+  bottom: 158px;
   transform: translateX(-50%);
-  z-index: 6;
+  z-index: 27;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -934,9 +909,9 @@
 .town-ferry-menu {
   position: absolute;
   left: 50%;
-  bottom: 104px;
+  bottom: 158px;
   transform: translateX(-50%);
-  z-index: 6;
+  z-index: 27;
   width: min(376px, calc(100% - 32px));
   padding: 13px 15px;
   border-radius: 12px;
@@ -1005,6 +980,10 @@
 }
 
 /* Layer 4A: Crossroads Carved Warm Cedar Wooden Signpost Plaque */
+.town-signpost-bubble[hidden] {
+  display: none;
+}
+
 .town-signpost-bubble {
   position: absolute;
   transform: translate(-50%, calc(-100% - 16px));
@@ -1259,19 +1238,19 @@
   font: 500 13px / 1.35 var(--font-sans);
 }
 
-/* Bottom-Center Current Chapter RPG Walnut Guide Card (V5.1 1:1 Hi-Fi 2K Scale) */
+/* Bottom-Left Current Chapter RPG Walnut Guide Card (Desktop 1024px–2560px+, Zero Truncation) */
 .town .town-hud.town-start {
-  left: 50%;
+  left: 20px;
   bottom: 18px;
-  transform: translateX(-50%);
+  transform: none;
   z-index: 25;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  width: max-content;
-  max-width: min(1160px, calc(100% - 700px));
-  padding: 11px 16px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 9px;
+  width: min(820px, calc(100% - 396px));
+  max-width: calc(100% - 396px);
+  padding: 11px 15px;
   border-radius: 14px;
   border: 1.5px solid rgba(146, 105, 56, 0.56);
   background: color-mix(in srgb, #f5ebd6 97%, transparent);
@@ -1288,15 +1267,16 @@
 .town-guide-copy {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
-  max-width: 540px;
+  width: 100%;
 }
 
 .town-guide-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   min-width: 0;
 }
 
@@ -1328,7 +1308,7 @@
 .town-guide-badge {
   color: #24160b;
   font:
-    800 15px / 1.25 "Inter",
+    800 14.5px / 1.3 "Inter",
     "HarmonyOS Sans SC",
     "PingFang SC",
     "Microsoft YaHei",
@@ -1336,9 +1316,8 @@
     sans-serif;
   font-variant-numeric: tabular-nums;
   font-feature-settings: "zero" 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  overflow: visible;
 }
 
 .town[data-theme="basalt"] .town-guide-badge {
@@ -1347,10 +1326,9 @@
 
 .town-guide-insight {
   color: #5c432c;
-  font: 550 13px / 1.3 var(--font-sans);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font: 550 13px / 1.42 var(--font-sans);
+  white-space: normal;
+  overflow: visible;
 }
 
 .town[data-theme="basalt"] .town-guide-insight {
@@ -1360,15 +1338,17 @@
 .town-guide-actions {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   gap: 7px;
   flex: none;
 }
 
 .town .town-hud.town-start button {
-  height: 36px;
-  padding: 0 13px;
+  height: 34px;
+  padding: 0 12px;
   border-radius: 9px;
   font: 700 13px / 1 var(--font-sans);
+  white-space: nowrap;
 }
 
 .town .town-hud.town-start .town-guide-play,
@@ -1454,6 +1434,22 @@
   }
 }
 
+@media (min-width: 1680px) {
+  .town .town-hud.town-start {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    width: max-content;
+    max-width: min(1320px, calc(100% - 436px));
+    padding: 12px 18px;
+  }
+  .town-guide-copy {
+    width: auto;
+    max-width: 680px;
+  }
+}
+
 @media (min-width: 1800px) {
   .town-minimap-shell {
     width: 300px;
@@ -1470,19 +1466,14 @@
   .town-minimap-district {
     font-size: 14px;
   }
-  .town-minimap-map-btn {
-    height: 28px;
-    padding: 0 10px;
-    font-size: 12.5px;
-  }
   .town .town-hud.town-start {
-    max-width: min(1320px, calc(100vw - 440px));
+    max-width: min(1360px, calc(100% - 456px));
     padding: 14px 20px;
     gap: 20px;
     border-radius: 16px;
   }
   .town-guide-copy {
-    max-width: 640px;
+    max-width: 720px;
     gap: 6px;
   }
   .town-guide-act {
@@ -1490,19 +1481,15 @@
     font-size: 13px;
   }
   .town-guide-badge {
-    font-size: 18px;
+    font-size: 17px;
   }
   .town-guide-insight {
     font-size: 14px;
-    line-height: 1.4;
-    white-space: normal;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
+    line-height: 1.45;
   }
   .town .town-hud.town-start button {
-    height: 42px;
-    padding: 0 16px;
+    height: 40px;
+    padding: 0 15px;
     font-size: 14px;
     border-radius: 10px;
   }
@@ -1523,44 +1510,10 @@
   }
 }
 
-@media (max-width: 1580px) {
+@media (min-width: 2200px) {
   .town .town-hud.town-start {
-    left: 20px;
-    transform: none;
-    max-width: calc(100% - 390px);
-  }
-  .town-guide-copy {
-    max-width: 310px;
-  }
-}
-
-@media (max-width: 1260px) {
-  .town-guide-copy {
-    max-width: 220px;
-  }
-}
-
-@media (max-width: 1020px) {
-  .town-guide-copy {
-    display: none;
-  }
-}
-
-@media (max-width: 700px) {
-  .town-minimap-shell {
-    top: 58px;
-    left: 12px;
-    width: auto;
-  }
-  .town-minimap-radar {
-    display: none;
-  }
-  .town .town-hud.town-start {
-    left: 12px;
-    right: 12px;
-    bottom: 62px;
-    width: auto;
-    max-width: none;
-    justify-content: center;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: min(1380px, calc(100% - 880px));
   }
 }

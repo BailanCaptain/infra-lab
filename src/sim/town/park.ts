@@ -2,7 +2,7 @@
 // plant exclusion and the walking mask all read this plan.
 
 import { type Bounds, footprint, seeded } from "./fixtures";
-import { besideStand, conduits, markers } from "./markers";
+import { besideStand, conduits, sceneryMarkers } from "./markers";
 import { curb, onWharf } from "./wharf";
 
 export type Pin = readonly [x: number, z: number];
@@ -1121,7 +1121,7 @@ export function woods() {
         nearPlot(a, b, 2.09) ||
         nearPlot(a, b - h * 0.67, 1.65) ||
         besideStand(a, b, 0.74) ||
-        markers.some(({ landing: [x, z] }) => Math.abs(x - a) < 1 && Math.abs(z - b) < 1)
+        sceneryMarkers.some(({ landing: [x, z] }) => Math.abs(x - a) < 1 && Math.abs(z - b) < 1)
       )
         continue;
       if (
@@ -1215,7 +1215,7 @@ function shelves() {
       pathDistance(x, z) < w * 0.56 + 0.31 ||
       bank(x, z) < -0.19 ||
       besideStand(x, z, r + 0.32) ||
-      markers.some(({ landing: [a, b] }) => Math.abs(x - a) < r + 0.82 && Math.abs(z - b) < r + 0.82)
+      sceneryMarkers.some(({ landing: [a, b] }) => Math.abs(x - a) < r + 0.82 && Math.abs(z - b) < r + 0.82)
     )
       return;
     if (trees.some((t) => Math.abs(t.x - x) < w * 0.59 && Math.abs(t.z - z) < d * 0.59)) return;

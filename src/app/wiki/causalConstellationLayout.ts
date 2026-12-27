@@ -380,6 +380,208 @@ interface LayoutCacheEntry {
 const layoutCache: LayoutCacheEntry[] = [];
 const MAX_LAYOUT_CACHE = 4;
 
+const GRID_COLS = 7; // ceil(1680 / 256)
+const GRID_ROWS = 4; // ceil(960 / 256)
+const GRID_CELLS = GRID_COLS * GRID_ROWS;
+const GRID_FWD_NEIGHBORS: readonly Int32Array[] = Array.from({ length: GRID_CELLS }, (_, c) => {
+  const cy = (c / GRID_COLS) | 0;
+  const cx = c % GRID_COLS;
+  const list: number[] = [];
+  if (cx + 1 < GRID_COLS) list.push(c + 1);
+  if (cy + 1 < GRID_ROWS) {
+    if (cx > 0) list.push(c + GRID_COLS - 1);
+    list.push(c + GRID_COLS);
+    if (cx + 1 < GRID_COLS) list.push(c + GRID_COLS + 1);
+  }
+  return new Int32Array(list);
+});
+
+function solveConstellationForces(
+  n: number,
+  px: Float64Array,
+  py: Float64Array,
+  vx: Float64Array,
+  vy: Float64Array,
+  fx: Float64Array,
+  fy: Float64Array,
+  radiusArr: Float64Array,
+  sectorCodeArr: Uint8Array,
+  isCoreArr: Uint8Array,
+  wellXArr: Float64Array,
+  wellYArr: Float64Array,
+  wellGravityArr: Float64Array,
+  edgeCount: number,
+  edgeU: Int32Array,
+  edgeV: Int32Array,
+  edgeK: Float64Array,
+  edgeRest: Float64Array,
+): void {
+  const cellHead = new Int32Array(GRID_CELLS);
+  const cellNext = new Int32Array(n);
+
+  for (let step = 0; step < SIM_STEPS; step++) {
+    const progress = step / SIM_STEPS;
+    const temp = 1 - progress;
+    const alpha = 0.08 + 0.92 * temp * temp;
+    const maxStepDisp = 5 + 24 * alpha;
+
+    fx.fill(0);
+    fy.fill(0);
+
+    // 1. Exact 256×256 spatial grid for Coulomb repulsion (cell size 256 > max cutoff 250 -> zero missed pairs)
+    cellHead.fill(-1);
+    for (let i = n - 1; i >= 0; i--) {
+      const cx = (px[i]! | 0) >> 8;
+      const cy = (py[i]! | 0) >> 8;
+      const c =
+        (cy < 0 ? 0 : cy >= GRID_ROWS ? GRID_ROWS - 1 : cy) * GRID_COLS +
+        (cx < 0 ? 0 : cx >= GRID_COLS ? GRID_COLS - 1 : cx);
+      cellNext[i] = cellHead[c]!;
+      cellHead[c] = i;
+    }
+
+    for (let c = 0; c < GRID_CELLS; c++) {
+      const headA = cellHead[c]!;
+      if (headA < 0) continue;
+      const nbrs = GRID_FWD_NEIGHBORS[c]!;
+      for (let i = headA; i >= 0; i = cellNext[i]!) {
+        const xi = px[i]!;
+        const yi = py[i]!;
+        const ri = radiusArr[i]!;
+        const secI = sectorCodeArr[i]!;
+        const coreI = isCoreArr[i]!;
+        let fxi = fx[i]!;
+        let fyi = fy[i]!;
+
+        // Same-cell pairs (strictly ascending index order)
+        for (let j = cellNext[i]!; j >= 0; j = cellNext[j]!) {
+          let dx = px[j]! - xi;
+          if (dx > 250 || dx < -250) continue;
+          let dy = py[j]! - yi;
+          if (dy > 250 || dy < -250) continue;
+          const sameSec = secI === sectorCodeArr[j]!;
+          if (!sameSec && (dx > 225 || dx < -225 || dy > 225 || dy < -225)) continue;
+          let d2 = dx * dx + dy * dy;
+          if (d2 > (sameSec ? 62500 : 50625)) continue;
+          if (d2 < 0.01) {
+            dx = (i % 2 === 0 ? 1 : -1) * 0.5;
+            dy = (j % 2 === 0 ? 1 : -1) * 0.5;
+            d2 = dx * dx + dy * dy;
+          }
+          const d = Math.sqrt(d2);
+          let force = (sameSec ? 1680 : 2550) / (d2 > 110 ? d2 : 110);
+          if (d2 < 2304) {
+            const minSep =
+              coreI && isCoreArr[j]!
+                ? Math.max(46, ri + radiusArr[j]! + 26)
+                : coreI || isCoreArr[j]!
+                  ? Math.max(30, ri + radiusArr[j]! + 15)
+                  : Math.max(21, ri + radiusArr[j]! + 11.5);
+            if (d < minSep) force += (minSep - d) * 0.78;
+          }
+          const fScale = force / d;
+          const fvx = dx * fScale;
+          const fvy = dy * fScale;
+          fxi -= fvx;
+          fyi -= fvy;
+          fx[j] = fx[j]! + fvx;
+          fy[j] = fy[j]! + fvy;
+        }
+
+        // 4 forward neighbor cells (every cross-cell pair visited strictly once)
+        for (let k = 0; k < nbrs.length; k++) {
+          for (let j = cellHead[nbrs[k]!]!; j >= 0; j = cellNext[j]!) {
+            let dx = px[j]! - xi;
+            if (dx > 250 || dx < -250) continue;
+            let dy = py[j]! - yi;
+            if (dy > 250 || dy < -250) continue;
+            const sameSec = secI === sectorCodeArr[j]!;
+            if (!sameSec && (dx > 225 || dx < -225 || dy > 225 || dy < -225)) continue;
+            let d2 = dx * dx + dy * dy;
+            if (d2 > (sameSec ? 62500 : 50625)) continue;
+            if (d2 < 0.01) {
+              const lo = i < j ? i : j;
+              const hi = i < j ? j : i;
+              const sgn = i < j ? 1 : -1;
+              dx = (lo % 2 === 0 ? sgn : -sgn) * 0.5;
+              dy = (hi % 2 === 0 ? sgn : -sgn) * 0.5;
+              d2 = dx * dx + dy * dy;
+            }
+            const d = Math.sqrt(d2);
+            let force = (sameSec ? 1680 : 2550) / (d2 > 110 ? d2 : 110);
+            if (d2 < 2304) {
+              const minSep =
+                coreI && isCoreArr[j]!
+                  ? Math.max(46, ri + radiusArr[j]! + 26)
+                  : coreI || isCoreArr[j]!
+                    ? Math.max(30, ri + radiusArr[j]! + 15)
+                    : Math.max(21, ri + radiusArr[j]! + 11.5);
+              if (d < minSep) force += (minSep - d) * 0.78;
+            }
+            const fScale = force / d;
+            const fvx = dx * fScale;
+            const fvy = dy * fScale;
+            fxi -= fvx;
+            fyi -= fvy;
+            fx[j] = fx[j]! + fvx;
+            fy[j] = fy[j]! + fvy;
+          }
+        }
+
+        fx[i] = fxi;
+        fy[i] = fyi;
+      }
+    }
+
+    // 2. Hooke spring attraction along real causal WikiGraphEdges
+    for (let e = 0; e < edgeCount; e++) {
+      const u = edgeU[e]!;
+      const v = edgeV[e]!;
+      const dx = px[v]! - px[u]!;
+      const dy = py[v]! - py[u]!;
+      const d = Math.sqrt(dx * dx + dy * dy) || 0.01;
+      const fScale = ((d - edgeRest[e]!) * edgeK[e]!) / d;
+      const fvx = dx * fScale;
+      const fvy = dy * fScale;
+      fx[u] = fx[u]! + fvx;
+      fy[u] = fy[u]! + fvy;
+      fx[v] = fx[v]! - fvx;
+      fy[v] = fy[v]! - fvy;
+    }
+
+    // 3. Dedicated Constellation Gravity Wells (zero central clumping — 6 distinct luminous systems)
+    const maxStepDisp2 = maxStepDisp * maxStepDisp;
+    const minX = PAD_X;
+    const maxX = CONSTELLATION_W - PAD_X;
+    const minY = PAD_Y;
+    const maxY = CONSTELLATION_H - PAD_Y;
+    for (let i = 0; i < n; i++) {
+      const wellGravity = wellGravityArr[i]!;
+      const nfx = fx[i]! + (wellXArr[i]! - px[i]!) * wellGravity;
+      const nfy = fy[i]! + (wellYArr[i]! - py[i]!) * wellGravity * 1.16;
+
+      // Integrate velocity with damping + annealing clamp
+      const nvx = (vx[i]! + nfx * alpha) * 0.78;
+      const nvy = (vy[i]! + nfy * alpha) * 0.78;
+      const speed2 = nvx * nvx + nvy * nvy;
+      let vxi = nvx;
+      let vyi = nvy;
+      if (speed2 > maxStepDisp2) {
+        const scale = maxStepDisp / Math.sqrt(speed2);
+        vxi = nvx * scale;
+        vyi = nvy * scale;
+      }
+      vx[i] = vxi;
+      vy[i] = vyi;
+
+      const nx = px[i]! + vxi;
+      const ny = py[i]! + vyi;
+      px[i] = nx < minX ? minX : nx > maxX ? maxX : nx;
+      py[i] = ny < minY ? minY : ny > maxY ? maxY : ny;
+    }
+  }
+}
+
 /**
  * Deterministically solves a multi-body force-directed Semantic Knowledge Galaxy
  * (Coulomb node-node repulsion + Hooke causal edge springs + 6 organic Nebula gravity wells +
@@ -605,120 +807,48 @@ export function buildConstellationLayout(
     }
   }
 
-  // Multi-body force-directed solver with simulated annealing over 120 steps (~12ms cold)
-  for (let step = 0; step < SIM_STEPS; step++) {
-    const progress = step / SIM_STEPS;
-    const temp = 1 - progress;
-    const alpha = 0.08 + 0.92 * temp * temp;
-    const maxStepDisp = 5 + 24 * alpha;
-
-    fx.fill(0);
-    fy.fill(0);
-
-    // 1. Coulomb node-node repulsion + soft minimum-separation floor (fast axis AABB early reject)
-    for (let i = 0; i < n; i++) {
-      const xi = px[i]!;
-      const yi = py[i]!;
-      const ri = radiusArr[i]!;
-      const secI = sectorCodeArr[i]!;
-      const coreI = isCoreArr[i]!;
-      for (let j = i + 1; j < n; j++) {
-        let dx = px[j]! - xi;
-        const sameSec = secI === sectorCodeArr[j]!;
-        const cutoff = sameSec ? 250 : 225;
-        if (dx > cutoff || dx < -cutoff) continue;
-        let dy = py[j]! - yi;
-        if (dy > cutoff || dy < -cutoff) continue;
-        let d2 = dx * dx + dy * dy;
-        if (d2 > cutoff * cutoff) continue;
-        if (d2 < 0.01) {
-          dx = (i % 2 === 0 ? 1 : -1) * 0.5;
-          dy = (j % 2 === 0 ? 1 : -1) * 0.5;
-          d2 = dx * dx + dy * dy;
-        }
-
-        const d = Math.sqrt(d2);
-        const invD = 1 / d;
-
-        // Stronger cross-constellation repulsion preserves crisp dark interstellar lanes
-        const kRep = sameSec ? 1680 : 2550;
-        let force = kRep / (d2 > 110 ? d2 : 110);
-
-        // Short-range steric separation keeps Core-26 Alpha stars breathable & zero overlap
-        const minSep =
-          coreI && isCoreArr[j]!
-            ? Math.max(46, ri + radiusArr[j]! + 26)
-            : coreI || isCoreArr[j]!
-              ? Math.max(30, ri + radiusArr[j]! + 15)
-              : Math.max(21, ri + radiusArr[j]! + 11.5);
-        if (d < minSep) {
-          force += (minSep - d) * 0.78;
-        }
-
-        const fScale = force * invD;
-        const fvx = dx * fScale;
-        const fvy = dy * fScale;
-        fx[i] = fx[i]! - fvx;
-        fy[i] = fy[i]! - fvy;
-        fx[j] = fx[j]! + fvx;
-        fy[j] = fy[j]! + fvy;
-      }
-    }
-
-    // 2. Hooke spring attraction along real causal WikiGraphEdges
-    for (let e = 0; e < edgeCount; e++) {
-      const u = edgeU[e]!;
-      const v = edgeV[e]!;
-      const dx = px[v]! - px[u]!;
-      const dy = py[v]! - py[u]!;
-      const d = Math.sqrt(dx * dx + dy * dy) || 0.01;
-      const fScale = ((d - edgeRest[e]!) * edgeK[e]!) / d;
-      const fvx = dx * fScale;
-      const fvy = dy * fScale;
-      fx[u] = fx[u]! + fvx;
-      fy[u] = fy[u]! + fvy;
-      fx[v] = fx[v]! - fvx;
-      fy[v] = fy[v]! - fvy;
-    }
-
-    // 3. Dedicated Constellation Gravity Wells (zero central clumping — 6 distinct luminous systems)
-    const maxStepDisp2 = maxStepDisp * maxStepDisp;
-    for (let i = 0; i < n; i++) {
-      const tier = tierArr[i]!;
-      const wellGravity = tier === "super-hub" ? 0.044 : tier === "bridge" ? 0.036 : 0.032;
-      fx[i] = fx[i]! + (wellXArr[i]! - px[i]!) * wellGravity;
-      fy[i] = fy[i]! + (wellYArr[i]! - py[i]!) * wellGravity * 1.16;
-
-      // Integrate velocity with damping + annealing clamp
-      const nvx = (vx[i]! + fx[i]! * alpha) * 0.78;
-      const nvy = (vy[i]! + fy[i]! * alpha) * 0.78;
-      const speed2 = nvx * nvx + nvy * nvy;
-      if (speed2 > maxStepDisp2) {
-        const scale = maxStepDisp / Math.sqrt(speed2);
-        vx[i] = nvx * scale;
-        vy[i] = nvy * scale;
-      } else {
-        vx[i] = nvx;
-        vy[i] = nvy;
-      }
-
-      px[i] = clamp(PAD_X, CONSTELLATION_W - PAD_X, px[i]! + vx[i]!);
-      py[i] = clamp(PAD_Y, CONSTELLATION_H - PAD_Y, py[i]! + vy[i]!);
-    }
+  // Multi-body force-directed solver with simulated annealing over 120 steps
+  const wellGravityArr = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const tier = tierArr[i]!;
+    wellGravityArr[i] = tier === "super-hub" ? 0.044 : tier === "bridge" ? 0.036 : 0.032;
   }
+  solveConstellationForces(
+    n,
+    px,
+    py,
+    vx,
+    vy,
+    fx,
+    fy,
+    radiusArr,
+    sectorCodeArr,
+    isCoreArr,
+    wellXArr,
+    wellYArr,
+    wellGravityArr,
+    edgeCount,
+    edgeU,
+    edgeV,
+    edgeK,
+    edgeRest,
+  );
 
   // Exact deterministic minimum-separation polish (guarantees minDist >= 16px across all N=202 stars)
   for (let pass = 0; pass < 24; pass++) {
     let anyOverlap = false;
     for (let i = 0; i < n; i++) {
+      let xi = px[i]!;
+      let yi = py[i]!;
+      const ri = radiusArr[i]!;
+      const coreI = isCoreArr[i]!;
       for (let j = i + 1; j < n; j++) {
-        let dx = px[j]! - px[i]!;
-        let dy = py[j]! - py[i]!;
+        let dx = px[j]! - xi;
+        if (dx > 40 || dx < -40) continue;
+        let dy = py[j]! - yi;
+        if (dy > 40 || dy < -40) continue;
         let d2 = dx * dx + dy * dy;
-        const minDist = Math.max(
-          MIN_NODE_GAP_FLOOR,
-          radiusArr[i]! + radiusArr[j]! + (isCoreArr[i] && isCoreArr[j] ? 18 : 9),
-        );
+        const minDist = Math.max(MIN_NODE_GAP_FLOOR, ri + radiusArr[j]! + (coreI && isCoreArr[j] ? 18 : 9));
         if (d2 >= minDist * minDist) continue;
         anyOverlap = true;
         if (d2 < 0.0001) {
@@ -730,11 +860,13 @@ export function buildConstellationLayout(
         const push = (minDist - d) * 0.52;
         const ux = dx / d;
         const uy = dy / d;
-        px[i] = clamp(60, CONSTELLATION_W - 60, px[i]! - ux * push);
-        py[i] = clamp(54, CONSTELLATION_H - 54, py[i]! - uy * push);
+        xi = clamp(60, CONSTELLATION_W - 60, xi - ux * push);
+        yi = clamp(54, CONSTELLATION_H - 54, yi - uy * push);
         px[j] = clamp(60, CONSTELLATION_W - 60, px[j]! + ux * push);
         py[j] = clamp(54, CONSTELLATION_H - 54, py[j]! + uy * push);
       }
+      px[i] = xi;
+      py[i] = yi;
     }
     if (!anyOverlap) break;
   }
@@ -768,13 +900,13 @@ export function buildConstellationLayout(
     nodesById.set(node.id, node);
   }
 
-  // Build curved quadratic Bézier filaments (full graph retained for 1-hop spotlighting)
+  // Build curved quadratic Bézier filaments lazily so only rendered skeleton / inspected edges format SVG `d` strings
   const constellationEdges: ConstellationEdge[] = new Array(edgeCount);
   for (let e = 0; e < edgeCount; e++) {
     const item = dedupEdges[e]!;
     const a = nodes[item.u]!;
     const b = nodes[item.v]!;
-    const path = computeFilamentPath(a.x, a.y, b.x, b.y);
+    let cachedPath: string | undefined;
     constellationEdges[e] = {
       key: item.key,
       from: a.id,
@@ -782,7 +914,12 @@ export function buildConstellationLayout(
       kind: item.kind,
       note: item.note,
       sameSector: item.sameSector,
-      path,
+      get path() {
+        if (cachedPath === undefined) {
+          cachedPath = computeFilamentPath(a.x, a.y, b.x, b.y);
+        }
+        return cachedPath;
+      },
     };
   }
 

@@ -1,4 +1,5 @@
 import { fmtBytes, kvBytesPerTokenLayer, linearStateBytesPerSeqLayer } from "./analyze";
+import { getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "./draftWeights";
 import { buildLayerGraph, type LayerGraph, type Operator, type OpKind } from "./graph";
 import { computeEpExpertRange, parallelCoordinates } from "./placement";
 import type { AttentionSpec, LayerSpec, MlpSpec, ModelSpec } from "./types";
@@ -236,6 +237,30 @@ function causalWindowPairs(tokens: number, cap?: number): number {
   const t = Math.max(1, tokens);
   if (!cap || t <= cap) return (t * (t + 1)) / 2;
   return (cap * (cap + 1)) / 2 + (t - cap) * cap;
+}
+
+/** Sum_{t=1..T} floor(t / kpool) in O(1): exact scored query-to-complete-pool pairs under KPool compression. */
+function causalPooledPairs(tokens: number, kpool: number): number {
+  const t = Math.max(1, Math.trunc(tokens));
+  const k = Math.max(1, Math.trunc(kpool));
+  if (k <= 1) return causalWindowPairs(t);
+  const q = Math.floor(t / k);
+  const r = t % k;
+  return (k * q * (q - 1)) / 2 + q * (r + 1);
+}
+
+/** Exact causal selected-token pairs for pooled sparse attention: ∑_{i=1}^T (k * min(floor(i/k), topKPools) + (i % k)). */
+function causalPooledSparsePairs(tokens: number, kpool: number, topKPools: number): number {
+  const t = Math.max(0, Math.floor(tokens));
+  const k = Math.max(1, Math.floor(kpool));
+  const cutoff = k * Math.max(0, Math.floor(topKPools));
+  if (t < cutoff) return (t * (t + 1)) / 2;
+  const before = cutoff > 0 ? ((cutoff - 1) * cutoff) / 2 : 0;
+  const n = t - cutoff + 1;
+  const full = Math.floor(n / k);
+  const rem = n % k;
+  const tailSum = (full * k * (k - 1)) / 2 + (rem * (rem - 1)) / 2;
+  return before + n * cutoff + tailSum;
 }
 
 function sampleVisibleRankIds(totalRanks: number, activeGroupRank: number): number[] {
@@ -907,18 +932,29 @@ function mapOperatorToSteps(
       unit = "cube";
       const idxHeads = a.indexNumHeads ?? a.msa?.heads ?? a.qsa?.heads ?? 32;
       const idxDim = a.indexHeadDim ?? a.qsa?.dim ?? a.msa?.dim ?? 128;
+      const kpool = Math.max(1, a.indexKpool ?? 1);
       const idxSlotBytes = a.qsa
         ? (a.qsa.dim * 2) / a.qsa.ratio
         : a.msa
           ? a.msa.dim * ctx.kvBytes
-          : (idxDim * (a.indexerKvElemBytes ?? 1)) / Math.max(1, a.indexKpool ?? 1);
-      const pairs = ctx.phase === "prefill" ? causalWindowPairs(T) : batch * histLen;
+          : (idxDim * (a.indexerKvElemBytes ?? 1)) / kpool;
+      const completePools = Math.floor(histLen / kpool);
+      const tailTokens = histLen % kpool;
+      const topKPools = kpool > 1 ? Math.ceil(topK / kpool) : topK;
+      const pairs = ctx.phase === "prefill" ? causalPooledPairs(T, kpool) : batch * completePools;
       kvTrafficBytes = Math.round(histLen * idxSlotBytes * seqCount);
       flops = 2 * pairs * idxHeads * idxDim;
-      kvSummary = `扫描历史 ${histLen.toLocaleString("en-US")} 槽筛选 Top-${topKLabel} 候选块`;
-      shardNote = "轻量化索引头预先筛除低分历史位置，降低后续主注意力 HBM 读取量";
-      summaryPrefix = `用 ${idxHeads} 个轻量索引头扫描 ${histLen} 个历史位置挑出 Top-${topKLabel}，`;
-      sliceFn = () => `稀疏筛选 ≤${topKLabel}`;
+      if (kpool > 1) {
+        kvSummary = `扫描 ${completePools.toLocaleString("en-US")} 个完整 KPool 池（${kpool}:1，余 ${tailTokens} 尾词直选）筛选 ≤${topKPools} 池（≤${topK} 槽）`;
+        shardNote = `KPool ${kpool}:1 压缩历史索引键，仅对完整池打分（末尾 ${tailTokens} 尾词免打分直选），打分与读取均减至 1/${kpool}`;
+        summaryPrefix = `用 ${idxHeads} 个轻量索引头按 ${kpool}:1 池化扫描 ${completePools.toLocaleString("en-US")} 个完整池（余 ${tailTokens} 尾词直选）挑出 ≤${topKPools} 池（≤${topK} 槽），`;
+        sliceFn = () => `稀疏筛选 ≤${topKPools} 池 (${topK} 槽)`;
+      } else {
+        kvSummary = `扫描历史 ${histLen.toLocaleString("en-US")} 槽筛选 Top-${topKLabel} 候选块`;
+        shardNote = "轻量化索引头预先筛除低分历史位置，降低后续主注意力 HBM 读取量";
+        summaryPrefix = `用 ${idxHeads} 个轻量索引头扫描 ${histLen} 个历史位置挑出 Top-${topKLabel}，`;
+        sliceFn = () => `稀疏筛选 ≤${topKLabel}`;
+      }
     }
   } else if (op.kind === "attention") {
     const isLinear = a.kind === "linear_kda";
@@ -950,12 +986,17 @@ function mapOperatorToSteps(
       const histLen = ctx.phase === "prefill" ? T : contextLen + 1;
       const winCap = a.slidingWindow;
       const sparseCap = a.sparseTopK ?? a.qsa?.budget ?? (a.msa ? a.msa.topK * a.msa.block : undefined);
+      const attnKpool = Math.max(1, a.indexKpool ?? 1);
+      const usePooledSparse = ctx.kvMode !== "sliding_window" && Boolean(sparseCap) && attnKpool > 1;
+      const topKPools = usePooledSparse ? Math.ceil(sparseCap! / attnKpool) : 0;
       const effectiveHist =
         ctx.kvMode === "sliding_window" && winCap
           ? Math.min(histLen, winCap)
-          : sparseCap
-            ? Math.min(histLen, sparseCap)
-            : histLen;
+          : usePooledSparse
+            ? attnKpool * Math.min(Math.floor(histLen / attnKpool), topKPools) + (histLen % attnKpool)
+            : sparseCap
+              ? Math.min(histLen, sparseCap)
+              : histLen;
       const headDiv = sharded ? ctx.tpHeadGroups : 1;
       const dcpDiv = sharded ? ctx.dcp : 1;
       const localQHeads = divCeil(a.numHeads, headDiv);
@@ -983,7 +1024,9 @@ function mapOperatorToSteps(
 
       const pairs =
         (ctx.phase === "prefill"
-          ? causalWindowPairs(T, ctx.kvMode === "sliding_window" ? winCap : sparseCap)
+          ? usePooledSparse
+            ? causalPooledSparsePairs(T, attnKpool, topKPools)
+            : causalWindowPairs(T, ctx.kvMode === "sliding_window" ? winCap : sparseCap)
           : batch * effectiveHist) / dcpDiv;
       flops = 2 * pairs * localQHeads * (dh + dv);
 
@@ -1293,8 +1336,10 @@ export function buildLayerExecution(
   layerIndex: number,
   config: LayerExecutionConfig,
 ): LayerExecutionPlan {
-  const safeLayer = Math.max(0, Math.min(spec.layers.length - 1, Math.trunc(layerIndex)));
-  const layer = spec.layers[safeLayer]!;
+  const maxLayer = spec.layers.length + getCatalogDraftLayerCount(spec) - 1;
+  const safeLayer = Math.max(0, Math.min(maxLayer, Math.trunc(layerIndex)));
+  const resolved = resolveCatalogLayerSpec(spec, safeLayer)!;
+  const layer = resolved.layer;
   const a = layer.attention;
   const graph = buildLayerGraph(spec, safeLayer);
   const phase: ComputePhase = config.phase === "decode" ? "decode" : "prefill";

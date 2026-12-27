@@ -89,6 +89,13 @@ function hitAnchor(row: ScoreLayoutRowV25, x: number, y: number): ScoreHitTarget
   return null;
 }
 
+function isSegmentRevealedAtClock(seg: ScoreLayoutSegmentV25, clockMs: number): boolean {
+  if (seg.kind === "output-token" || seg.kind === "control-event") {
+    return seg.startMs <= clockMs + 1e-6;
+  }
+  return true;
+}
+
 /**
  * Deterministic reverse lookup against `ScoreLayoutGeometryV25` using content-relative CSS px `(x, y)`.
  *
@@ -108,7 +115,11 @@ export function hitTestScore(layout: ScoreLayoutGeometryV25, x: number, y: numbe
   const diamondHits: ScoreLayoutSegmentV25[] = [];
   for (const row of layout.rows) {
     for (const seg of row.segments) {
-      if (seg.isSubPixel && rectContains(seg.hitRect, x, y)) {
+      if (
+        seg.isSubPixel &&
+        isSegmentRevealedAtClock(seg, layout.clockMs) &&
+        rectContains(seg.hitRect, x, y)
+      ) {
         diamondHits.push(seg);
       }
     }
@@ -157,7 +168,11 @@ export function hitTestScore(layout: ScoreLayoutGeometryV25, x: number, y: numbe
     // Non-sub-pixel timeline segments (reverse iteration so top-painted segment wins)
     for (let i = matchedRow.segments.length - 1; i >= 0; i--) {
       const seg = matchedRow.segments[i]!;
-      if (!seg.isSubPixel && rectContains(seg.hitRect, x, y)) {
+      if (
+        !seg.isSubPixel &&
+        isSegmentRevealedAtClock(seg, layout.clockMs) &&
+        rectContains(seg.hitRect, x, y)
+      ) {
         return Object.freeze({
           kind: "segment",
           rowId: matchedRow.rowId,

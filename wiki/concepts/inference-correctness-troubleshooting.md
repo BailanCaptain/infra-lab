@@ -213,7 +213,7 @@ vllm serve /models/Qwen3-8B \
   --no-enable-prefix-caching
 ```
 
-> 请求侧固定 `temperature=0`、`seed=0` 单条发压以锁定首次分歧；需要叠加批不变对照时再单独加 `VLLM_BATCH_INVARIANT=1`（`v0.30.0` 依赖 Triton 或自编译 AscendC 扩展、`v0.34.0+` 改用确定性等级 `3`，详见**上方版本切片**）。采样与最小复现材料务必直接从引擎渲染入口与已接受输出编号采集，切勿在客户端把回复重新分词反推引擎选择。
+> 请求侧固定 `temperature=0`、`seed=0` 单条发压以锁定首次分歧；需要叠加批不变对照时再单独加 `VLLM_BATCH_INVARIANT=1`（`v0.30.0` 依赖 Triton 或自编译 AscendC 扩展、`v0.34.0+` 改用确定性等级 `3`，详见**文末「对照源码 · [版本差异](#版本差异)」**）。采样与最小复现材料务必直接从引擎渲染入口与已接受输出编号采集，切勿在客户端把回复重新分词反推引擎选择。
 
 **配方 2：离线稳定复现启用 MSProbe（`v0.30.0` 及全四版，先录 `L1 statistics` 摘要）**
 
@@ -236,7 +236,7 @@ VLLM_USE_V2_MODEL_RUNNER=1 vllm serve /models/Qwen3-8B \
   --additional-config '{"runtime_config_hot_reload":true,"runtime_config":{"detector":{"token_repeat":{"enabled":true},"logits_finite":{"enabled":true}}}}'
 ```
 
-> 启动时会用默认值加 `runtime_config` overlay 覆写目标 JSON（默认当前工作目录 `runtime/config/runtime_config.json`，可用 `runtime_config_path` 修改；`runtime_config_hot_reload` 为启动项而非 live JSON 字段），因此务必先启动再改 live 文件。需自动转储时在对应检测器配 `on_trigger: ["report", "dump_kv"]` 并设正数 `dump.auto_max_times`（默认 `0` 关闭，冷却 `auto_cooldown_seconds` 默认 `300` 秒）；手动抓取把 live 文件里 `dump.manual_dump` 依次由 `1` 升至 `2`、`3`；敏感词元保存由 `report.save_sensitive_info` 控制（默认关闭）。完整四版演进见**上方版本切片**。
+> 启动时会用默认值加 `runtime_config` overlay 覆写目标 JSON（默认当前工作目录 `runtime/config/runtime_config.json`，可用 `runtime_config_path` 修改；`runtime_config_hot_reload` 为启动项而非 live JSON 字段），因此务必先启动再改 live 文件。需自动转储时在对应检测器配 `on_trigger: ["report", "dump_kv"]` 并设正数 `dump.auto_max_times`（默认 `0` 关闭，冷却 `auto_cooldown_seconds` 默认 `300` 秒）；手动抓取把 live 文件里 `dump.manual_dump` 依次由 `1` 升至 `2`、`3`；敏感词元保存由 `report.save_sensitive_info` 控制（默认关闭）。完整四版演进见**文末「对照源码 · [版本差异](#版本差异)」**。
 
 需要把报错日志映射到具体组件和首错卡位置时，对照 [推理排障总纲](inference-troubleshooting.md) 与 [请求调用链](request-call-chain.md)；不确定某条启动项在当前版本是否受支持时，先用 [推理工作台](#/tools) 核验。
 

@@ -133,7 +133,7 @@ file: engram-specimen-sharing
 
 ### 2. 机内共享（`dp_shared_memory`）与 `etp` / `edp` 分组、多流重叠
 
-单副本开完 `cpu_offload` 已经省下了显存，但一旦在一台服务器上并行跑起 $D$ 个数据并行（DP）副本，麻烦又来了：如果每个副本各自建一份 `HostUvaBuffer`，一张 $E = 200\text{ GiB}$ 的表会被硬生生复制成 $D \times E = 800\text{ GiB}$，瞬间撑爆主机内存。
+单副本开完 `cpu_offload` 已经省下了显存，但一旦在一台服务器上并行跑起 $D$ 个数据并行（DP）副本，麻烦又来了：以 $D = 4$ 为例，如果按 4 份独立全表各自建一份 `HostUvaBuffer`，一张 $E = 200\text{ GiB}$ 的表理论上就会占到 $D \times E = 800\text{ GiB}$ 主机内存，极易撑爆宿主机容量。
 
 解决这个问题的核心是把“计算用设备通信组”和“共享用主机协调组”拆开。多卡多副本场景下，Engram 涉及两套分布式分组（底层差异见 [CANN 与 HCCL](cann-hccl.md)）：
 
@@ -143,7 +143,7 @@ file: engram-specimen-sharing
 | `edp`（`dp_shared_memory=false`） | **HCCL**（启用设备通信器） | 把哈希头按同机 `DP × PCP` 拆给各副本，每步先 `All-Gather` 汇集哈希，再 `AllToAll` 交换命中行 | 要求层内哈希头总数能被 `TP × EDP` 整除 |
 | `edp`（`dp_shared_memory=true`） | **Gloo**（CPU 主机侧轻量协调） | 只在启动时交换共享内存段名与加载完成信号；运行期各副本直接读取同一份主机表 | 查表层视 `dp_size = 1`，**彻底免除每步 EDP 通信**并解除跨 DP 整除限制 |
 
-开启 `dp_shared_memory` 后，同机领导进程通过 `SharedUvaBuffer` 在 Linux 的 `/dev/shm` 里开辟一份 **POSIX**（可移植操作系统接口）跨进程共享内存段，同时尝试用 `MADV_HUGEPAGE` 提示内核启用透明大页（**THP**，用 2 MiB 大页减轻海量页表查找开销）；其余同机副本直接挂接同一段内存并各自调用 `aclrtHostRegisterV2` 注册映射，把主机底存从 $4E$ 压回 $1E$。注意机内共享省下的是 Host DRAM 静态容量与启动加载时间；运行期各 DP 副本处理的词元不同，各自 NPU 仍要独立发起查表、反量化与副本内 TP 拼头，跨总线读取带宽需求仍随活跃副本数叠加。
+开启 `dp_shared_memory` 后，同机领导进程通过 `SharedUvaBuffer` 在 Linux 的 `/dev/shm` 里开辟一份 **POSIX**（可移植操作系统接口）跨进程共享内存段，同时尝试用 `MADV_HUGEPAGE` 提示内核启用透明大页（**THP**，用 2 MiB 大页减轻海量页表查找开销）；其余同机副本直接挂接同一段内存并各自调用 `aclrtHostRegisterV2` 注册映射，相对 $D = 4$ 份独立全表的理论占用把主机底存从 $4E$ 压回 $1E$。须注意失败行为：**若容器未配置 `--ipc=host` 或 `/dev/shm` 空间不足导致共享内存段创建或挂接失败，源码会直接抛出 `Engram shared-memory initialization failed` 启动报错，绝不会静默回退为每个 DP 副本各拷一份整表**。同样，机内共享省下的是 Host DRAM 静态容量与启动加载时间；运行期各 DP 副本处理的词元不同，各自 NPU 仍要独立发起查表、反量化与副本内 TP 拼头，跨总线读取带宽需求仍随活跃副本数叠加。
 
 这套设计顺带解开了两个常见困惑：第一，为什么单台昇腾超节点机型 Atlas A3 上跑 `DP4 × TP4`（16 个逻辑设备）配 24 个哈希头时，不开共享会直接抛 `ValueError`？因为跨副本拆表要求头数被 `TP × EDP = 16` 整除，$24 \div 16 = 1.5$ 除不尽；开启机内共享后，每副本只按自己的 `TP = 4` 切头（$24 \div 4 = 6$），立刻畅通无阻。第二，为什么在二代模型运行器（**MRV2**，见 [Model Runner V2](model-runner-v2.md)）且 `DP > 1` 或预填充上下文并行（**PCP**）`> 1` 时引擎会自动把 `dp_shared_memory` 改为开启？因为空闲 DP 陪跑副本没有真实词元哈希可算，若走 `EDP` 集合通信容易卡死，干脆让各副本直读共享主机表。需留意：`v0.30.0` 基线在此处漏检了 `cpu_offload` 守卫，若在 MRV2 下显式设 `cpu_offload=false` 会触发派生校验冲突（该守卫在 `v0.34.0` 补齐）。
 
@@ -170,7 +170,7 @@ file: engram-specimen-sharing
 
 | 边界项 / 常见踩坑 | 触发条件与精确约束 | 失败表现与工程处置 |
 | --- | --- | --- |
-| **Host DRAM 与 `/dev/shm` 容量独立核算** | 开启卸载只是把数百 GiB 表从 HBM 搬到主机内存；容器内机内共享须同机共享命名空间（常配 `--ipc=host`）且 `/dev/shm` 够放整表与对齐开销 | `aclrtHostRegisterV2` 失败或内存耗尽；按[主机内存、大页与 IPC 稳态](host-memory-and-hugepages.md)把唯一表底存、HIXL 中转区、KV 池与进程内存分开核算（共享段不按 worker 重复乘算） |
+| **Host DRAM 与 `/dev/shm` 容量独立核算** | 开启卸载只是把数百 GiB 表从 HBM 搬到主机内存；容器内机内共享须同机共享命名空间（常配 `--ipc=host`）且 `/dev/shm` 够放整表与对齐开销 | 共享段创建/挂接失败直接抛 `Engram shared-memory initialization failed`（不静默复制），或 `aclrtHostRegisterV2` 失败；按[主机内存、大页与 IPC 稳态](host-memory-and-hugepages.md)把唯一表底存、HIXL 中转区、KV 池与进程内存分开核算（共享段不按 worker 重复乘算） |
 | **NUMA 绑核与锁页映射保护** | 启用 `cpu_offload` 时，Worker 向 [CPU 绑核](cpu-binding.md) 传入 `migrate_memory=False`，避免整进程跨 NUMA 节点搬迁已锁页的 UVA 地址 | 勿在容器外部用 `migratepages` 强行迁移运行中 Worker 的锁页内存，以免破坏 NPU 设备地址映射 |
 | **`v0.30.0` MRV2 自动共享守卫缺失** | `v0.30.0` 在 MRV2 且 `DP > 1` 或 `PCP > 1` 时自动置 `dp_shared_memory=True`，但漏检 `cpu_offload` 守卫（`v0.34.0` 已补齐） | `v0.30.0` 下若在 MRV2 显式设 `cpu_offload=false`，会触发 `dp_shared_memory requires cpu_offload=True` 冲突 |
 | **哈希头数整除与节点拓扑红线** | 非共享 `EDP` 要求层内哈希头数被 `TP × EDP` 整除（如 24 头配 16 卡整除失败）；且单副本 `TP` 与共享组须留在同一物理节点 | 调整 `TP` 组合或开启 `dp_shared_memory`（使查表仅按本副本 `TP` 切头），并确认容器共享同一 IPC 视图 |
@@ -201,11 +201,11 @@ file: engram-specimen-sharing
 | TP 或 EDP 跨节点 | `Ascend Engram requires the TP ranks of one replica to stay on a single node` / `...all DP replicas to share the same node and shared-memory namespace` | 核对节点拓扑与共享内存视图 |
 | A3 `shared_engram` 缺 MRV2、缺 `cpu_offload`、传 A2/A5 字段或同开 `sleep_mode` / `dummy` | `shared_engram requires Model Runner V2` / `shared_engram requires Engram cpu_offload` / `A3 does not accept A2/A5 shared Engram options` / `Shared host Engram does not support dummy loading or sleep mode` | 核对二代运行器、`cpu_offload` 与附加字段 |
 | A2/A5 未设退出超时，或配置 / 派生 / 运行期行数超限 | `shared_engram requires --shutdown-timeout > 0...` / `shared Engram capacity must be in [1, 262144]` / `shared Engram lookup needs ... rows, exceeding the supported limit 262144` / `EngramCapacityError: Engram batch exceeds configured remote capacity` | 加大 `--shutdown-timeout`，核对 `max_tokens × local_heads` 与 `capacity` |
-| CANN 主机内存钉页失败 | `RuntimeError: aclrtHostRegisterV2 failed: rc=...` | 核对 `/dev/shm` 上限、容器 IPC 与 `ulimit -l` |
+| CANN 主机内存钉页或共享段初始化失败 | `RuntimeError: Engram shared backing creation failed` / `RuntimeError: Engram shared-memory initialization failed` / `RuntimeError: aclrtHostRegisterV2 failed: rc=...` | 核对 `--ipc=host`、`/dev/shm` 上限、容器 IPC 命名空间与 `ulimit -l` |
 
 ### 源码位置
 
 - **论文动机与 `v0.30.0` 配置基线**：Engram 条件记忆结构动机见论文 [S1]；上游 `EngramConfig` 字段默认与校验见 `vllm/config/engram.py` [C2]；昇腾解除 CUDA 限制与放宽 `PCP > 1` 补丁见 `patch_engram_config.py` [C3]；`edp` 并行组（Gloo 与设备后端切换）见 `parallel_state.py` [C4]。
 - **单步查表、分片、Host UVA 与门控（`v0.30.0`）**：N-gram 哈希状态、SWA 槽位与死标记截断见 `hash_state.py` [C5]；`EDP` 哈希汇集与 `AllToAll` 换行见 `parallel.py` [C6]；分片嵌入表、Host 卸载与前向 `TP All-Gather` 见 `embedding.py` [C7][C8]；`HostUvaBuffer` 分配与 `aclrtHostRegisterV2` / `CHUNK_ROWS` 指针表见 `npu.py` [C9]；`AscendEngram` 键值投影与门控融合见 `layer.py` [C10]，Triton 算子与 A3/A5 边界见 `engram.md` [S11]。
 - **多流重叠、自动共享推导与 NUMA 保护（`v0.30.0`）**：`multistream_engram_overlap` 仅 A5 默认开启及 MRV2 自动置 `dp_shared_memory=True` 见 `ascend_config.py` [C12]；启用主机卸载时向 CPU 绑核传 `migrate_memory=False` 防 NUMA 迁页见 `worker.py` [C13]。
-- **推导与未实测边界**：正文 $H = 4, d = 256, 10^8$ 行（$26.82\text{ GiB}$）对比 $T = 8$ 命中 $32$ 行（$9{,}216\text{ B}$ / `16 KiB` `BF16`）与 $4E \to 1E$ 为教学示意设定与静态算术推导 [A][D]；四版本演进、`v0.34.0+` 跨实例 `shared_engram` 与 RFork 协同锚点见上方版本切片矩阵。
+- **推导与未实测边界**：正文 $H = 4, d = 256, 10^8$ 行（$26.82\text{ GiB}$）对比 $T = 8$ 命中 $32$ 行（$9{,}216\text{ B}$ / `16 KiB` `BF16`）以及 $D = 4$ 相对 4 份独立全表的理论对比 $4E \to 1E$ 为教学示意设定与静态算术推导 [A][D]；四版本演进、`v0.34.0+` 跨实例 `shared_engram` 与 RFork 协同锚点见上方版本切片矩阵。

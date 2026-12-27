@@ -1,11 +1,8 @@
 import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import deepSeek from "@/sim/modelspec/presets/DeepSeek-V3.2.config.json";
-import {
-  EXPERIMENT_FORMAT,
-  type RestoredExperiment,
-  restoreExperiment,
-} from "@/sim/pareto/a3/workbenchExperiment";
+import { EXPERIMENT_FORMAT } from "@/sim/pareto/a3/experimentFieldRegistry";
+import type { RestoredExperiment } from "@/sim/pareto/a3/workbenchExperiment";
 import { DEPLOYMENT_DEFAULTS } from "@/sim/pareto/a3/workbenchSnapshots";
 import {
   evaluateWorkbenchDeployment,
@@ -17,16 +14,17 @@ import {
 import { formatDefaultScriptForPreset } from "../../v25/shell/workbenchV25State";
 import { GLM52_CHALLENGE_ID } from "../../workbenchSimBridge";
 
+const EXPERIMENT_FORMAT_ID = EXPERIMENT_FORMAT;
+
 const CONFIG_BYTES = 1024 * 1024;
-const QUANT_BYTES = 32 * CONFIG_BYTES;
 
 // File.size counts UTF-8 bytes, unlike String.length.
 const tooLarge = (text: string, bytes: number) =>
   text.length > bytes || (text.length * 3 > bytes && new Blob([text]).size > bytes);
 
-async function readJsonFile(file: File, quant = false): Promise<string> {
-  if (file.size > (quant ? QUANT_BYTES : CONFIG_BYTES)) {
-    throw new Error(quant ? "量化描述不能超过 32 MiB。" : "config.json 不能超过 1 MiB。");
+async function readJsonFile(file: File): Promise<string> {
+  if (file.size > CONFIG_BYTES) {
+    throw new Error("config.json 不能超过 1 MiB。");
   }
   return file.text();
 }
@@ -77,14 +75,22 @@ export function ModelImportDrawer({
   const [editing, setEditing] = useState(!json);
   const input = useRef<HTMLInputElement>(null);
   const fileId = useRef(0);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      fileId.current++;
+    };
+  }, []);
   async function load(file?: File) {
     if (!file) return;
     const seq = ++fileId.current;
     try {
       const text = await readJsonFile(file);
-      if (seq === fileId.current) {
-        if (JSON.parse(text)?.format === EXPERIMENT_FORMAT) {
-          apply(text, "");
+      if (mountedRef.current && seq === fileId.current) {
+        if (JSON.parse(text)?.format === EXPERIMENT_FORMAT_ID) {
+          void apply(text, "", false, seq);
           return;
         }
         setJson(text);
@@ -92,18 +98,23 @@ export function ModelImportDrawer({
         setError("");
       }
     } catch (e) {
-      if (seq === fileId.current) setError(String(e));
+      if (mountedRef.current && seq === fileId.current) setError(String(e));
     }
   }
-  function apply(raw: string, cmd: string, demo = false) {
+  async function apply(raw: string, cmd: string, demo = false, expectedSeq?: number) {
+    const seq = expectedSeq ?? ++fileId.current;
     try {
       if (tooLarge(raw, 1024 * 1024) || tooLarge(cmd, 65536))
         throw new Error("配置限 1 MiB，命令限 64 KiB。");
       const config = JSON.parse(raw);
       if (!config || Array.isArray(config) || typeof config !== "object")
         throw new Error("需要 config.json 对象");
-      if (config.format === EXPERIMENT_FORMAT) {
-        onImport(restoreExperiment(config));
+      if (config.format === EXPERIMENT_FORMAT_ID) {
+        const { restoreExperiment } = await import("@/sim/pareto/a3/workbenchExperiment");
+        if (!mountedRef.current || seq !== fileId.current) return;
+        const restored = restoreExperiment(config);
+        fileId.current++;
+        onImport(restored);
         onClose();
         return;
       }
@@ -114,10 +125,18 @@ export function ModelImportDrawer({
       if (ranks > 128 || ranks < 1 || !Number.isSafeInteger(ranks))
         throw new Error("当前交互舞台支持 1–128 个 Rank。");
       const name = typeof config.model_type === "string" ? config.model_type.slice(0, 40) : "自定义 HF 模型";
+      const detectedPd = (audit !== null && audit.detectedPdRole !== "mixed") || o?.topology === "pd";
+      const unmodeledNames = audit?.unmodeledParams.map((p) => p.name) ?? [];
       const selection: ModelSelection = {
         model: { configJson: raw, displayName: demo ? "DeepSeek-V3.2 · 教学变体" : name },
         scriptText: cmd,
-        overrides: { topology: "mixed", ...(demo ? { weightPrecision: "bf16" } : {}) },
+        overrides: {
+          topology: detectedPd ? "pd" : "mixed",
+          ...(demo ? { weightPrecision: "bf16" } : {}),
+          ...(unmodeledNames.length > 0
+            ? { exportBlockReasons: [`启动脚本包含未建模执行参数（${unmodeledNames.join("、")}）`] }
+            : {}),
+        },
       };
       evaluateWorkbenchDeployment(selection);
       fileId.current++;
@@ -135,9 +154,16 @@ export function ModelImportDrawer({
   const extra = report.model.unrecognizedFields;
   const unknown = report.scriptAudit?.unmodeledParams.map((p) => p.name) ?? [];
   const scriptLen = report.scriptAudit?.extractedOverrides.maxModelLen;
-  const configLen = report.model.source.rawConfigJson
-    ? JSON.parse(report.model.source.rawConfigJson).max_position_embeddings
-    : null;
+  const configLen = useMemo(() => {
+    const raw = report.model.source.rawConfigJson;
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw) as { max_position_embeddings?: unknown };
+      return typeof parsed.max_position_embeddings === "number" ? parsed.max_position_embeddings : null;
+    } catch {
+      return null;
+    }
+  }, [report.model.source.rawConfigJson]);
   return (
     <section className="wb2-drawer" data-testid="wb2-import" aria-label="模型导入">
       <button type="button" className="wb2-close" onClick={onClose} aria-label="收起模型导入">
@@ -166,15 +192,49 @@ export function ModelImportDrawer({
             GLM-5.2 · 3P+2D 双池
           </button>
           {tab === "教学模型" ? (
-            <button
-              type="button"
-              onClick={() => {
-                setTab("外部导入");
-                apply(example, command, true);
-              }}
-            >
-              DeepSeek-V3.2 教学变体 · 单机 OOM
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  onImport({
+                    model: { presetId: "qwen3-8b" },
+                    scriptText: formatDefaultScriptForPreset("qwen3-8b"),
+                    overrides: { topology: "mixed", cardId: "a2-64g", weightPrecision: "bf16", tpSize: 1 },
+                  });
+                  onClose();
+                }}
+              >
+                Qwen3-8B · Dense 单卡教学模型
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onImport({
+                    model: { presetId: "qwen3-30b-a3b" },
+                    scriptText: formatDefaultScriptForPreset("qwen3-30b-a3b"),
+                    overrides: {
+                      topology: "mixed",
+                      cardId: "a2-64g",
+                      weightPrecision: "w8a8_dynamic",
+                      tpSize: 2,
+                      enableEp: true,
+                    },
+                  });
+                  onClose();
+                }}
+              >
+                Qwen3-30B-A3B · 轻量 MoE 教学模型
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTab("外部导入");
+                  void apply(example, command, true);
+                }}
+              >
+                DeepSeek-V3.2 教学变体 · 单机 OOM
+              </button>
+            </>
           ) : (
             <button type="button" onClick={onSettings}>
               浏览模型库与量化配置 →
@@ -194,7 +254,11 @@ export function ModelImportDrawer({
               accept=".json"
               onChange={(e) => void load(e.target.files?.[0])}
             />
-            <button type="button" data-testid="wb2-oom-example" onClick={() => apply(example, command, true)}>
+            <button
+              type="button"
+              data-testid="wb2-oom-example"
+              onClick={() => void apply(example, command, true)}
+            >
               载入单机 OOM 教学样例
             </button>
           </div>
@@ -220,7 +284,7 @@ export function ModelImportDrawer({
           />
           <div className="wb2-actions">
             <span>仅本地解析，不执行命令</span>
-            <button type="button" onClick={() => apply(json, script)}>
+            <button type="button" onClick={() => void apply(json, script)}>
               解析并部署
             </button>
           </div>
@@ -231,6 +295,11 @@ export function ModelImportDrawer({
             {spec.numLayers} 层 + {spec.numMtpLayers} 层 MTP{" "}
             {layer?.kind === "moe" ? ` · ${layer.numExperts} 专家 Top-${layer.topK}` : " · Dense"}
           </p>
+          {spec.visionConfigOmitted && (
+            <p className="wb2-fact is-unknown" data-testid="wb2-import-vlm-disclosure">
+              [多模态口径] 仅文本主干（不含视觉编码器 ViT 显存）
+            </p>
+          )}
           {extra.length > 0 && (
             <p className="wb2-fact is-unknown">[未知字段] {extra.join("、")} · 未计入估算</p>
           )}

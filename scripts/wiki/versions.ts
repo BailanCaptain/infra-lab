@@ -1,16 +1,142 @@
+import { readFileSync } from "node:fs";
+import { parse as parseYaml } from "yaml";
+import { z } from "zod";
 import { parseRepoRef } from "../../src/content/wiki/schema";
 import type { WikiPage } from "./pages";
 
 /**
- * 跨版本核对：一页引用的那几行源码，在另一个版本上还是不是原样。
+ * 单一版本真源（`wiki/versions.json`）加载器 + 跨版本核对工具。
  *
- * `wiki:stale` 回答的是「同一条分支往前走了，这页引用的文件变没变」；这里回答的是
- * 「v0.23 上写的这句话，在 v0.26 上还成立吗」。2026-09-21 用户定：v0.23 与 v0.26 长期并存，
- * 不是换版本。从 v0.23 到 v0.26rc，`vllm_ascend/` 下 444 个文件变了 281 个，不可能每页重读；
- * 但一页真正依赖的只是它引用的那几十行——这几行逐行没变，结论就跟着成立，变了的才需要人看。
- *
- * 按「所引的那几行」比，不按文件比：文件变了而所引的函数没动，是最常见的情形。
+ * - `wiki/versions.json` 集中登记活跃四版本窗口、例外 A（RFork）、例外 B（GLM-5.3-Flash）与退市版本；
+ * - `crossCheck` / `compareRange` / `withVerified` 用于检查钉住源码行在目标版本是否漂移。
  */
+
+const sha40Schema = z.string().regex(/^[0-9a-f]{40}$/, "commit 必须为 40 位小写十六进制 SHA");
+
+const activeVersionEntrySchema = z
+  .object({
+    label: z.string().min(1),
+    shortLabel: z.string().min(1),
+    vllmRef: z.string().min(1),
+    repos: z.object({
+      "vllm-ascend": sha40Schema,
+      vllm: sha40Schema,
+    }),
+  })
+  .strict();
+
+const retiredVersionEntrySchema = z
+  .object({
+    ref: z.string().min(1),
+    versionPattern: z.string().min(1),
+    repos: z.record(z.string().min(1), sha40Schema),
+    matchShas: z.array(z.string().regex(/^[0-9a-f]{7,40}$/)).min(1),
+  })
+  .strict();
+
+export const versionRegistrySchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    baseline: z.string().min(1),
+    activeWindow: z.array(z.string().min(1)).min(1),
+    versions: z.record(z.string().min(1), activeVersionEntrySchema),
+    exceptions: z
+      .object({
+        rfork: z
+          .object({
+            ref: z.string().min(1),
+            label: z.string().min(1),
+            shortLabel: z.string().min(1),
+            baseline: z.string().min(1),
+            repos: z.object({ "vllm-ascend": sha40Schema }),
+            archivePins: z.record(z.string().min(1), sha40Schema),
+          })
+          .strict(),
+        "glm-5-3-flash": z
+          .object({
+            ref: z.string().min(1),
+            label: z.string().min(1),
+            repos: z.object({
+              "vllm-ascend": sha40Schema,
+              vllm: sha40Schema,
+            }),
+          })
+          .strict(),
+      })
+      .strict(),
+    retired: z.array(retiredVersionEntrySchema).min(1),
+  })
+  .strict()
+  .superRefine((reg, ctx) => {
+    if (!reg.activeWindow.includes(reg.baseline)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["baseline"],
+        message: `baseline「${reg.baseline}」不在 activeWindow 中`,
+      });
+    }
+    for (const ref of reg.activeWindow) {
+      if (!Object.hasOwn(reg.versions, ref)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["versions", ref],
+          message: `activeWindow 中的「${ref}」缺少 versions 记录`,
+        });
+      }
+    }
+  });
+
+export type VersionRegistry = z.infer<typeof versionRegistrySchema>;
+
+const DEFAULT_VERSIONS_URL = new URL("../../wiki/versions.json", import.meta.url);
+
+export function loadVersionRegistry(path: string | URL = DEFAULT_VERSIONS_URL): VersionRegistry {
+  return versionRegistrySchema.parse(JSON.parse(readFileSync(path, "utf8")));
+}
+
+export const VERSION_REGISTRY: VersionRegistry = loadVersionRegistry();
+
+export function activeVersionWindow(reg: VersionRegistry = VERSION_REGISTRY): readonly string[] {
+  return reg.activeWindow;
+}
+
+export function resolveVersionSha(
+  repo: "vllm-ascend" | "vllm",
+  ref: string,
+  reg: VersionRegistry = VERSION_REGISTRY,
+): string | undefined {
+  const direct = reg.versions[ref]?.repos[repo];
+  if (direct) return direct;
+  if (repo === "vllm") {
+    const matched = Object.values(reg.versions).find((entry) => entry.vllmRef === ref);
+    if (matched) return matched.repos.vllm;
+  }
+  return undefined;
+}
+
+export function resolveCompanionVllmRef(
+  ascendRef: string,
+  reg: VersionRegistry = VERSION_REGISTRY,
+): string | undefined {
+  return reg.versions[ascendRef]?.vllmRef;
+}
+
+/**
+ * 从 `wiki/versions.json` 的 `retired` 条目派生退市版本窗口正则，
+ * 刻意只使用显式登记的 `matchShas`，避免把例外 B 仍在用的 `0fc695fc` 误标为退市。
+ */
+export function retiredWindowRegex(reg: VersionRegistry = VERSION_REGISTRY): RegExp {
+  const parts: string[] = [];
+  for (const entry of reg.retired) {
+    parts.push(entry.versionPattern);
+    for (const sha of entry.matchShas) {
+      const escaped = sha.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const tailLen = Math.max(0, 40 - sha.length);
+      parts.push(tailLen > 0 ? `${escaped}[0-9a-f]{0,${tailLen}}` : escaped);
+    }
+  }
+  return new RegExp(`\\b(?:${parts.join("|")})\\b`, "i");
+}
 
 export type Verdict = "same" | "moved" | "changed" | "gone";
 
@@ -82,20 +208,58 @@ export function crossCheck(pages: WikiPage[], pairs: VersionPair[], read: ReadLi
   return out;
 }
 
-/** 把 refs 并进 frontmatter 的 `verified`（没有就加在 evidence 前面）。只动这一行。 */
+/** 把 refs 并进 frontmatter 的 `verified`（没有就加在 evidence 前面）。支持流式与多行块式 YAML，保留原格式与换行符。 */
 export function withVerified(text: string, refs: string[]): string {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = text.split(eol);
   const close = lines.indexOf("---", 1);
   if (lines[0] !== "---" || close < 0) throw new Error("页面缺 frontmatter");
-  const at = lines.findIndex((line, i) => i < close && line.startsWith("verified:"));
-  const have: string[] = at >= 0 ? JSON.parse((lines[at] as string).slice("verified:".length).trim()) : [];
+  const at = lines.findIndex((line, i) => i > 0 && i < close && /^["']?verified["']?\s*:/.test(line));
+  let end = at;
+  let have: string[] = [];
+  let wasBlockList = false;
+  let itemIndent = "  ";
+  if (at >= 0) {
+    const rest = (lines[at] as string)
+      .slice((lines[at] as string).indexOf(":") + 1)
+      .replace(/#.*$/, "")
+      .trim();
+    if (rest.length === 0) {
+      let cursor = at + 1;
+      while (cursor < close) {
+        const nextLine = lines[cursor] as string;
+        if (/^["']?[A-Za-z0-9_-]+["']?\s*:/.test(nextLine)) break;
+        if (/^\s*-\s+/.test(nextLine)) {
+          wasBlockList = true;
+          itemIndent = nextLine.slice(0, nextLine.indexOf("-"));
+        }
+        cursor++;
+      }
+      // Trim trailing blank lines so we don't eat spacing before the next key
+      while (cursor - 1 > at && (lines[cursor - 1] as string).trim() === "") cursor--;
+      end = cursor - 1;
+    }
+    const blockText = lines.slice(at, end + 1).join("\n");
+    const parsed = parseYaml(blockText) as { verified?: unknown } | null;
+    const raw = parsed?.verified;
+    if (raw === null || raw === undefined) {
+      have = [];
+    } else if (Array.isArray(raw) && raw.every((x) => typeof x === "string")) {
+      have = raw;
+    } else {
+      throw new Error(`verified 字段格式无效：${blockText}`);
+    }
+  }
   const merged = [...have, ...refs.filter((r) => !have.includes(r))];
   if (merged.length === have.length) return text;
-  const line = `verified: [${merged.map((r) => JSON.stringify(r)).join(", ")}]`;
-  if (at >= 0) lines[at] = line;
-  else {
-    const evidence = lines.findIndex((l, i) => i < close && l.startsWith("evidence:"));
+  if (at >= 0) {
+    const replacement = wasBlockList
+      ? ["verified:", ...merged.map((r) => `${itemIndent}- ${r}`)]
+      : [`verified: [${merged.map((r) => JSON.stringify(r)).join(", ")}]`];
+    lines.splice(at, end - at + 1, ...replacement);
+  } else {
+    const line = `verified: [${merged.map((r) => JSON.stringify(r)).join(", ")}]`;
+    const evidence = lines.findIndex((l, i) => i > 0 && i < close && l.startsWith("evidence:"));
     lines.splice(evidence >= 0 ? evidence : close, 0, line);
   }
   return lines.join(eol);

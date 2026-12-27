@@ -114,17 +114,32 @@ describe("scripts/lab/dag — Topological Parallel Wave Execution", () => {
     expect(byId.get("downstream")?.detail).toBe("upstream failed");
   });
 
-  it("resolves real pnpm lab check & build graphs into multi-node parallel waves and rejects cycles/unknowns", () => {
+  it("resolves real pnpm lab check, verify & build graphs into parallel waves without mutating via wiki:build in check/verify", () => {
     const labNodes = buildLabDagNodes(process.cwd());
     const checkWaves = resolveDagWaves(labNodes, LAB_COMMAND_TARGETS.check);
+    expect(checkWaves).toHaveLength(1);
     expect(checkWaves[0]?.map((n) => n.id)).toEqual([
       "typecheck",
       "lint",
       "check:deps",
-      "wiki:build",
+      "check:content",
       "wiki:diagrams:check",
+      "wiki:lint",
     ]);
-    expect(checkWaves[1]?.map((n) => n.id)).toEqual(["check:content", "wiki:lint"]);
+    expect(checkWaves.flat().map((n) => n.id)).not.toContain("wiki:build");
+
+    const verifyWaves = resolveDagWaves(labNodes, LAB_COMMAND_TARGETS.verify);
+    expect(verifyWaves).toHaveLength(2);
+    expect(verifyWaves[0]?.map((n) => n.id)).toEqual([
+      "typecheck",
+      "lint",
+      "check:deps",
+      "check:content",
+      "wiki:diagrams:check",
+      "wiki:lint",
+    ]);
+    expect(verifyWaves[1]?.map((n) => n.id)).toEqual(["test:unit"]);
+    expect(verifyWaves.flat().map((n) => n.id)).not.toContain("wiki:build");
 
     const buildWaves = resolveDagWaves(labNodes, LAB_COMMAND_TARGETS.build);
     expect(buildWaves[0]?.map((n) => n.id)).toEqual(["check:deps", "typecheck", "wiki:build"]);

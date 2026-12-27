@@ -7,7 +7,7 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  本页遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 在启动编排、预登记与回退路径上完全一致，已确立先准备并预登记再借租约与配置错中止；v0.34.0 与 main 源码完全一致，合并了统一 EPLB 绕过（PR #21707）、DeepSeek MTP / DSpark 归属恢复（PR #21333）、Engram 宿主表加载与全卡共享一致性协调器，并移除已废弃的 VllmEplbAdaptor 快照、新增三项昇腾 RoPE 缓存恢复。
+  本页遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 在启动编排、预登记与回退路径上完全一致，已确立先准备并预登记再借租约（缺必填会话配置抛 ValueError 触发回退）；v0.34.0 合并了 RForkConfigurationError 配置硬中止、统一 EPLB 绕过（PR #21707）、DeepSeek MTP / DSpark 归属恢复（PR #21333）、Engram 宿主表加载与全卡共享一致性协调器，并移除已废弃的 VllmEplbAdaptor 快照、新增三项昇腾 RoPE 缓存恢复；main 另于 d9945916 补入 MLA W_UV/W_UK_T 稠密化处理。
 matrix:
   - aspect: 预登记与晚申请启动顺序
     cells:
@@ -23,10 +23,10 @@ matrix:
       main: "与 `v0.34.0` 完全一致"
   - aspect: 配置错误中止与可恢复异常边界
     cells:
-      releases/v0.30.0: "缺必填或非法配置抛 `RForkConfigurationError` 中止；`RFORK_FALLBACK_EXCEPTIONS` 收窄为四元组（`ImportError` / `OSError` / `RuntimeError` / `ValueError`）"
+      releases/v0.30.0: "缺必填会话地址/策略名抛 `ValueError`，位于 `RFORK_FALLBACK_EXCEPTIONS` 四元组（`ImportError` / `OSError` / `RuntimeError` / `ValueError`）内而回退默认加载器，尚无 `RForkConfigurationError` 硬中止"
       releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
-      releases/v0.34.0: "延续四元组边界；开启 Engram 时，模型构造失败、共享判定跨卡分裂或共享收尾失败均改为不可回退中止"
-      main: "与 `v0.34.0` 完全一致"
+      releases/v0.34.0: "新增 `RForkConfigurationError` 硬中止（配置错不再回退）；延续四元组可恢复边界，开启 Engram 时模型构造失败、共享判定跨卡分裂或共享收尾失败均改为不可回退中止"
+      main: "与 `v0.34.0` 一致，另于 `d9945916` 为 MLA 增补 `W_UV`/`W_UK_T` 稠密化处理（`rfork_loader.py`）[C5]"
   - aspect: 回退时的进程级全局状态恢复
     cells:
       releases/v0.30.0: "按快照恢复编译前向上下文、MoE 列表、`VllmEplbAdaptor`、`_ROPE_DICT` 与 Dynamo 字节码钩子 [C2]"
@@ -35,13 +35,14 @@ matrix:
       main: "与 `v0.34.0` 完全一致"
 notes: |
   ### 早期旧版与历史归档边界
-  - `v0.30.0` 之前的早期旧版采用「搭模型前先问协调器」顺序，将配置错误包进回退且不恢复进程级全局状态，严禁与 `v0.30.0+` 或 `main` 混池互通。
+  - `v0.30.0` 之前的早期旧版采用「搭模型前先问协调器」顺序且不恢复进程级全局状态，严禁与 `v0.30.0+` 或 `main` 混池互通。
   - 双机 16 卡 GLM-5.3-Flash 的 32 会话冷启动、MTP 草稿不早退及 TP8 默认 `INFO` 仅见 4 行汇总推演，已归档至 [GLM-5.3-Flash 分册六](glm-5-3-flash-ascend-runtime.md#双机-16-卡-rfork-同构扩容推演与两本账)。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L588-L735"
   - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L247-L320"
   - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/safety.py#L9-L21"
   - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

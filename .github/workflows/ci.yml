@@ -25,7 +25,28 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Cache Playwright browsers
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Install Playwright Chromium for preview smoke
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            npx playwright install --with-deps chromium
+          else
+            npx playwright install-deps chromium
+          fi
       - run: pnpm lab verify
       - run: pnpm test:integration
       - run: pnpm wiki:gaps --check
       - run: pnpm build
+      - name: Verify built worker bundles & minified sim JSON
+        run: pnpm exec vitest run --project wiki-integration scripts/check-worker-bundles.test.ts
+        env:
+          CHECK_BUILT_BUNDLES: "1"
+      - name: Run fast preview smoke E2E (<60s)
+        run: npx playwright test tests/preview-smoke.spec.ts --timeout=45000 --global-timeout=60000
+        env:
+          PLAYWRIGHT_PREVIEW: "1"

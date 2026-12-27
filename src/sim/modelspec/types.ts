@@ -369,9 +369,43 @@ export interface ModelSpec {
   isMultimodalTextOnly?: boolean;
   /** 顶层存在 vision_config（ViT / Projector）且语言主干解析已省略视觉侧权重 */
   visionConfigOmitted?: boolean;
+  /** 从 vision_config / visual / vision_tower 解析出的视觉编码器结构（供 opt-in ViT + EC-Cache 显存核算） */
+  visionSpec?: VisionEncoderSpec;
   /** config 中存在但解析器未使用的字段，页面上显式列出 */
   unrecognized: string[];
   source: { url?: string; note?: string };
+}
+
+/** 多模态视觉编码器（ViT + Merger/Projector + DeepStack）结构规格 */
+export interface VisionEncoderSpec {
+  /** 视觉子模块 model_type（如 qwen3_vl / qwen3_vl_moe / qwen3_5 / glm5_next_vision / clip_vision_model） */
+  modelType: string;
+  /** ViT Transformer 堆叠层数 */
+  depth: number;
+  /** ViT 内部隐藏维度 */
+  hiddenSize: number;
+  /** ViT FFN 中间层维度 */
+  intermediateSize: number;
+  /** ViT 注意力头数 */
+  numHeads: number;
+  /** 空间 Patch 像素边长（Qwen3-VL 为 16，Qwen2.5-VL / GLM-5.3 为 14） */
+  patchSize: number;
+  /** 空间合并倍率（2 表示 2×2=4 个 Patch 合并为 1 个视觉词元槽） */
+  spatialMergeSize: number;
+  /** 时间 Patch 步长（Qwen3-VL 3D Conv 为 2） */
+  temporalPatchSize: number;
+  /** 输入图像通道数（通常为 3） */
+  inChannels: number;
+  /** 投影至语言主干隐藏空间的维度 */
+  outHiddenSize: number;
+  /** 2D 位置编码表行数（如 Qwen3-VL 为 2304） */
+  numPositionEmbeddings?: number;
+  /** Qwen3-VL DeepStack 跨层视觉特征注入索引（如 [8, 16, 24]） */
+  deepstackVisualIndexes?: readonly number[];
+  /** FFN 是否采用 3 矩阵门控（SwiGLU / SiLU-gate）而非 2 矩阵 GELU MLP */
+  mlpGateUp?: boolean;
+  /** 视觉编码器默认参考图像边长（像素，可选） */
+  defaultImageSize?: number;
 }
 
 export const DTYPE_BYTES: Record<Dtype, number> = {

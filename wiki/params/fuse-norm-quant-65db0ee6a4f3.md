@@ -64,7 +64,7 @@ rawSources:
 - **W8A8 / W4A8 / MXFP8 推理（默认推荐）**：保持 `fuse_norm_quant: true`，不要随意关闭，否则独立动态量化开销会明显侵蚀量化收益。
 - **排查量化精度偏差、`W4A4` 自定义算子冲突或特定模型已知限制**：设为 `{"ascend_compilation_config": {"fuse_norm_quant": false}}` 做最小对比。
 
-想把 `fuse_norm_quant` 和 `--quantization`、图编译相关开关放在一起检查生效条件，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=fuse-norm-quant-65db0ee6a4f3)，并结合[昇腾附加配置体系](../concepts/ascend-config-system.md)核对融合边界。
+想把 `fuse_norm_quant` 和 `--quantization`、图编译相关开关放在一起检查生效条件，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=fuse-norm-quant-65db0ee6a4f3&knob=cfg_fuse_norm_quant)，并结合[昇腾附加配置体系](../concepts/ascend-config-system.md)核对融合边界。
 
 ## 对照源码
 

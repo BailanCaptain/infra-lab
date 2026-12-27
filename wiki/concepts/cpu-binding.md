@@ -132,7 +132,7 @@ file: cpu-binding-plate-numa-cutaway
 
 ## 七步挑核与角色拆分：从 `cpuset` 分到每条线程
 
-先看下面这张完整架构蓝图，把「入口与架构守卫 → `DeviceInfo` 采集 `cpuset`/拓扑 → 三路机型建池与无拓扑回退 → 按位置切四类角色 → 线程/迁页/中断落地 → 降级基座」的整条执行链一次看清：
+先看下面这张完整架构蓝图，把「入口与架构守卫 → `DeviceInfo` 采集 `cpuset`/拓扑 → 三路机型建池与无拓扑回退 → 按位置切四类角色 → 线程/迁页/中断落地」的整条执行链一次看清：
 
 ```wiki-diagram
 file: cpu-binding

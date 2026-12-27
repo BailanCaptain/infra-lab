@@ -96,19 +96,34 @@ export interface Index {
 
 export type SearchIndex = Index;
 
-/** 统一源码/终端/文档里混用的不换行连字符（U+2011 等）与短横线为标准 ASCII `-`。 */
-const normDashes = (s: string) => s.replace(/[\u2010-\u2015]/g, "-");
+/** 统一源码/终端/文档里混用的不换行连字符（U+2010..U+2015）与短横线为标准 ASCII `-`。 */
+const DASH_RE = /[\u2010-\u2015]/g;
+const UNICODE_NORM_RE = /[\u200B-\u200D\uFEFF\u3000\uFF01-\uFF5E]/g;
 const HEX_LITERAL_LEADING_ZERO_RE = /0x0+([0-9a-f]+)/g;
-const normalizeHexLiterals = (s: string) => s.replace(HEX_LITERAL_LEADING_ZERO_RE, "0x$1");
 
-const norm = (s: string) => normalizeHexLiterals(normDashes(s).trim().toLowerCase());
+function hasHighCodeUnit(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) >= 0x2000) return true;
+  }
+  return false;
+}
 
-/** 查询侧归一：剥离零宽格式字符并将全角 ASCII（ＴＰ、０-９ 等）与全角空格转为标准半角 ASCII，不改动索引侧分词统计。 */
-const normQueryUnicode = (s: string) =>
-  s
-    .replace(/[\u200B-\u200D\uFEFF]/g, "")
-    .replace(/\u3000/g, " ")
-    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+const normDashes = (s: string) => (hasHighCodeUnit(s) ? s.replace(DASH_RE, "-") : s);
+const normalizeHexLiterals = (s: string) =>
+  s.includes("0x0") ? s.replace(HEX_LITERAL_LEADING_ZERO_RE, "0x$1") : s;
+
+/** Unicode 归一：剥离零宽格式字符并将全角 ASCII/标点（ＴＰ、０-９、：、（ ）等）与全角空格转为标准半角 ASCII，确保精确标题查找与查询侧口径一致。 */
+const normQueryUnicode = (s: string) => {
+  if (!hasHighCodeUnit(s)) return s;
+  return s.replace(UNICODE_NORM_RE, (ch) => {
+    const code = ch.charCodeAt(0);
+    if (code === 0x3000) return " ";
+    if (code >= 0xff01 && code <= 0xff5e) return String.fromCharCode(code - 0xfee0);
+    return "";
+  });
+};
+
+const norm = (s: string) => normalizeHexLiterals(normDashes(normQueryUnicode(s)).trim().toLowerCase());
 
 /** 识别单个标识符查询时额外统一的横线（含减号 U+2212、小横线 U+FE63、全角 U+FF0D）；只用于查询侧判定，不改变分词。 */
 const normIdentifierDashes = (s: string) =>
@@ -120,7 +135,9 @@ const normIdentifierDashes = (s: string) =>
  */
 const GENERIC_SHORT_NAMES = new Set(["npu", "llm", "api", "get", "max", "num"]);
 
-const squash = (s: string) => normalizeHexLiterals(normDashes(s).toLowerCase()).replace(/[\s_\-.]/g, "");
+const SQUASH_SEP_RE = /[\s_\-.]/g;
+const squashNorm = (k: string) => k.replace(SQUASH_SEP_RE, "");
+const squash = (s: string) => squashNorm(norm(s));
 
 /** 宽松匹配的最短长度，太短会把一堆页都命中 */
 const MIN_FUZZY = 4;
@@ -151,18 +168,31 @@ function sameish(a: string, b: string): boolean {
 export function buildLookupMaps(pages: PageIndex[]) {
   const exact = new Map<string, PageIndex>();
   const squashed = new Map<string, PageIndex>();
-  const registerKey = (key: string, page: PageIndex) => {
-    const k = norm(key);
-    if (k && !exact.has(k)) exact.set(k, page);
-    const s = squash(key);
+  const registerNormKey = (k: string, page: PageIndex) => {
+    if (!k) return;
+    if (!exact.has(k)) exact.set(k, page);
+    const s = squashNorm(k);
     if (s && !squashed.has(s)) squashed.set(s, page);
   };
-  for (const p of pages) {
-    for (const key of [p.id, ...(p.legacyIds ?? []), ...(p.displayTitle ? [p.displayTitle] : []), p.title]) {
-      registerKey(key, p);
+  const registerKey = (key: string, page: PageIndex) => {
+    registerNormKey(norm(key), page);
+  };
+  const normAliasesByPage: string[][] = new Array(pages.length);
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i]!;
+    registerKey(p.id, p);
+    if (p.legacyIds) {
+      for (const lid of p.legacyIds) registerKey(lid, p);
     }
+    if (p.displayTitle) registerKey(p.displayTitle, p);
+    registerKey(p.title, p);
+    const aliases = p.aliases;
+    const normed = new Array<string>(aliases.length);
+    for (let j = 0; j < aliases.length; j++) normed[j] = norm(aliases[j]!);
+    normAliasesByPage[i] = normed;
   }
-  for (const p of pages) {
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i]!;
     const idSegs = normDashes(p.id).toLowerCase().split(/[-_]+/).filter(Boolean);
     const idInitials = idSegs.length >= 2 ? idSegs.map((s) => s[0]).join("") : "";
     const suffixInitials =
@@ -172,30 +202,39 @@ export function buildLookupMaps(pages: PageIndex[]) {
             .map((s) => s[0])
             .join("")
         : "";
-    for (const alias of p.aliases) {
-      const k = norm(alias);
+    const normed = normAliasesByPage[i]!;
+    for (let j = 0; j < normed.length; j++) {
+      const k = normed[j]!;
       if (k && (k === idInitials || k === suffixInitials || (idSegs.length === 2 && k === idSegs[0]))) {
-        registerKey(alias, p);
+        registerNormKey(k, p);
       }
     }
   }
-  for (const p of pages) {
-    for (const alias of p.aliases) {
-      registerKey(alias, p);
+  const byId = new Map<string, PageIndex>();
+  const nameTokens: PageNameTokens[] = new Array(pages.length);
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i]!;
+    byId.set(p.id, p);
+    const normed = normAliasesByPage[i]!;
+    for (let j = 0; j < normed.length; j++) {
+      registerNormKey(normed[j]!, p);
     }
     if (p.file) {
-      const fileBase = p.file.split("/").pop();
-      for (const fileKey of [p.file, ...(fileBase ? [fileBase] : [])]) {
-        const k = norm(fileKey);
-        if (k && !exact.has(k)) exact.set(k, p);
+      const kFile = norm(p.file);
+      if (kFile && !exact.has(kFile)) exact.set(kFile, p);
+      const slash = p.file.lastIndexOf("/");
+      if (slash >= 0 && slash + 1 < p.file.length) {
+        const kBase = norm(p.file.slice(slash + 1));
+        if (kBase && !exact.has(kBase)) exact.set(kBase, p);
       }
     }
+    nameTokens[i] = buildPageNameTokens(p);
   }
   return {
     exact,
     squashed,
-    nameTokens: pages.map(buildPageNameTokens),
-    byId: new Map(pages.map((p) => [p.id, p])),
+    nameTokens,
+    byId,
     adjacency: buildAdjacency(pages),
   };
 }
@@ -470,26 +509,106 @@ function splitAsciiSegment(seg: string): string[] {
   return emitted;
 }
 
+/** 斜杠复合缩略词（如 Q/K/V、K/V、P/D）在单字母过滤前并回对应检索词，且避免误伤路径里的 foo/p/d。 */
+const COMPOUND_SLASH_RE = /(?<![A-Za-z0-9/／])(?:q[/／]k[/／]v|k[/／]v|p[/／]d)(?![A-Za-z0-9/／])/gi;
+const normalizeCompoundSlash = (s: string) =>
+  s.includes("/") || s.includes("／") ? s.replace(COMPOUND_SLASH_RE, (m) => m.replace(/[/／]/g, "")) : s;
+
+function isAsciiAlnumCode(c: number): boolean {
+  return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+}
+
+function isTokenJoinerCode(c: number): boolean {
+  return c === 95 || c === 45 || (c >= 0x2010 && c <= 0x2015);
+}
+
 export function terms(text: string): string[] {
+  const s = normalizeCompoundSlash(text);
+  const n = s.length;
   const out: string[] = [];
-  for (const m of normDashes(text).matchAll(/[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*|[\u3400-\u9fff]+/g)) {
-    const tok = m[0];
-    if (/^[\u3400-\u9fff]+$/.test(tok)) {
-      for (let i = 0; i + 2 <= tok.length; i++) out.push(tok.slice(i, i + 2));
+  let i = 0;
+
+  while (i < n) {
+    const c = s.charCodeAt(i);
+    if (c >= 0x3400 && c <= 0x9fff) {
+      let j = i + 1;
+      while (j < n) {
+        const cj = s.charCodeAt(j);
+        if (cj < 0x3400 || cj > 0x9fff) break;
+        j++;
+      }
+      for (let k = i; k + 2 <= j; k++) out.push(s.slice(k, k + 2));
+      i = j;
       continue;
     }
-    const segments = tok.split(/[_-]+/).filter(Boolean);
-    const perToken = new Set<string>();
-    for (const seg of segments) {
-      for (const sub of splitAsciiSegment(seg)) perToken.add(sub);
-    }
-    if (segments.length >= 2) {
-      const joined = normalizeHexLiterals(segments.join("").toLowerCase());
-      if (joined.length >= 2 && joined.length <= MAX_JOINED_TERM_LENGTH && !STOP_EN.has(joined)) {
-        perToken.add(joined);
+
+    if (isAsciiAlnumCode(c)) {
+      let j = i;
+      let hasUpper = false;
+      let segCount = 1;
+      let hasHexPrefix = false;
+      let segStart = i;
+      let segStarts: number[] | undefined;
+      let segEnds: number[] | undefined;
+
+      while (j < n) {
+        const cj = s.charCodeAt(j);
+        if (isAsciiAlnumCode(cj)) {
+          if (cj >= 65 && cj <= 90) hasUpper = true;
+          if (!hasHexPrefix && (cj === 120 || cj === 88) && j > segStart && s.charCodeAt(j - 1) === 48) {
+            hasHexPrefix = true;
+          }
+          j++;
+          continue;
+        }
+        if (isTokenJoinerCode(cj) && j + 1 < n && isAsciiAlnumCode(s.charCodeAt(j + 1))) {
+          if (!segStarts) {
+            segStarts = [segStart];
+            segEnds = [j];
+          } else {
+            segStarts.push(segStart);
+            segEnds!.push(j);
+          }
+          segCount++;
+          j++;
+          segStart = j;
+          continue;
+        }
+        break;
       }
+
+      if (segCount === 1) {
+        const segLen = j - i;
+        if (!hasUpper && !hasHexPrefix) {
+          if (segLen >= 2) {
+            const seg = s.slice(i, j);
+            if (!STOP_EN.has(seg)) out.push(seg);
+          }
+        } else {
+          const seg = s.slice(i, j);
+          for (const sub of splitAsciiSegment(seg)) out.push(sub);
+        }
+      } else {
+        segStarts!.push(segStart);
+        segEnds!.push(j);
+        const perToken = new Set<string>();
+        let joinedRaw = "";
+        for (let idx = 0; idx < segStarts!.length; idx++) {
+          const seg = s.slice(segStarts![idx], segEnds![idx]);
+          joinedRaw += seg;
+          for (const sub of splitAsciiSegment(seg)) perToken.add(sub);
+        }
+        const joined = normalizeHexLiterals(joinedRaw.toLowerCase());
+        if (joined.length >= 2 && joined.length <= MAX_JOINED_TERM_LENGTH && !STOP_EN.has(joined)) {
+          perToken.add(joined);
+        }
+        for (const t of perToken) out.push(t);
+      }
+      i = j;
+      continue;
     }
-    out.push(...perToken);
+
+    i++;
   }
   return out;
 }
@@ -749,7 +868,7 @@ function standaloneTwoCharAlnumPrefix(query: string): string | undefined {
 }
 
 function standaloneShortLatinQuery(query: string, minLen: 2 | 3, maxLen: number): string | undefined {
-  const raw = normIdentifierDashes(query).trim();
+  const raw = normalizeCompoundSlash(normIdentifierDashes(query).trim());
   if (!new RegExp(`^[A-Za-z]{${minLen},${maxLen}}$`).test(raw)) return undefined;
   if (splitAsciiSegment(raw).length > 1) return undefined;
   const q = raw.toLowerCase();
@@ -1054,7 +1173,7 @@ const TWO_LETTER_LOWER_ASCII_RE = /^[a-z]{2}$/;
  * Pure 2-letter ASCII terms (`/^[a-z]{2}$/`) only ever contribute via field 0 (already in Tier-0),
  * so they never need Tier-1 shard hydration.
  */
-export function collectQueryPostingTerms(rawQuery: string): string[] {
+export function collectQueryPostingTerms(rawQuery: string, index?: Pick<Index, "exact">): string[] {
   const q = norm(normIdentifierDashes(rawQuery));
   if (!q) return [];
   const out = new Set<string>();
@@ -1079,17 +1198,20 @@ export function collectQueryPostingTerms(rawQuery: string): string[] {
     for (const p of compound.parts) addBodyTerm(p);
   }
 
-  for (const rule of COLLOQUIAL_TERM_EXPANSIONS) {
-    if (!rule.pattern.test(q)) continue;
-    for (const phrase of rule.phrases) {
-      for (const et of terms(phrase)) addBodyTerm(et);
+  // `retrieve()` only runs colloquial & term-key expansions when there is no exact title/alias hit.
+  if (!index?.exact.has(q)) {
+    for (const rule of COLLOQUIAL_TERM_EXPANSIONS) {
+      if (!rule.pattern.test(q)) continue;
+      for (const phrase of rule.phrases) {
+        for (const et of terms(phrase)) addBodyTerm(et);
+      }
     }
-  }
 
-  if (!looksLikeRawTrace(rawQuery)) {
-    for (const rule of TERM_KEY_EXPANSIONS) {
-      if (rule.pattern.test(q) && !rule.unless?.test(q)) {
-        for (const k of rule.keys) addBodyTerm(k);
+    if (!looksLikeRawTrace(rawQuery)) {
+      for (const rule of TERM_KEY_EXPANSIONS) {
+        if (rule.pattern.test(q) && !rule.unless?.test(q)) {
+          for (const k of rule.keys) addBodyTerm(k);
+        }
       }
     }
   }

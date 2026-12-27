@@ -27,7 +27,7 @@
 <!-- Left Track: Structure -> Code -> Worker Step 3 Params -> Weights -->
 <!-- Step L1: get_config -->
 <rect x="14" y="126" width="544" height="78" rx="8" fill="#fbfaf6" stroke="#b8bcb5" stroke-width="1.3"/>
-<circle cx="36" cy="150" r="10" fill="#4d5652"/>
+<circle cx="36" cy="150" r="10" fill="#66716d"/>
 <text x="36" y="154.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
 <text x="54" y="154.5" font-size="13" font-weight="700" fill="#17211f">选择配置类 · get_config（读 config.json 的 model_type）</text>
 <text x="54" y="176" font-size="12" fill="#17211f">查内置登记类或 AutoConfig，拿到层数、隐藏维、头数等结构描述</text>

@@ -231,7 +231,7 @@
 
   <!-- Base Card 1: CPU Governor & Swap -->
   <rect x="28" y="744" width="264" height="108" rx="7" fill="#ffffff" stroke="#17211f" stroke-width="1.4"/>
-  <rect x="238" y="750" width="46" height="17" rx="4" fill="#17211f"/>
+  <rect x="238" y="750" width="46" height="17" rx="4" fill="#4c65b6"/>
   <text x="261" y="762.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">内核</text>
   <text x="40" y="765" font-size="13" font-weight="700" fill="#17211f">CPU 稳频与防换页</text>
   <text x="40" y="788" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">scaling_governor=performance</text>
@@ -240,7 +240,7 @@
 
   <!-- Base Card 2: NUMA & Sched Migration -->
   <rect x="308" y="744" width="264" height="108" rx="7" fill="#ffffff" stroke="#17211f" stroke-width="1.4"/>
-  <rect x="518" y="750" width="46" height="17" rx="4" fill="#17211f"/>
+  <rect x="518" y="750" width="46" height="17" rx="4" fill="#4c65b6"/>
   <text x="541" y="762.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">内核</text>
   <text x="320" y="765" font-size="13" font-weight="700" fill="#17211f">NUMA 隔离与迁移门槛</text>
   <text x="320" y="788" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#17211f">kernel.numa_balancing=0</text>

@@ -1,6 +1,9 @@
 import { ArrowRight, Box, ChevronDown, ChevronLeft, TriangleAlert } from "lucide-react";
-import { type RefObject, useMemo, useState } from "react";
+import { lazy, type RefObject, Suspense, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
+import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelspec/precisions";
+import { GIB } from "@/sim/modelspec/workbenchCapacity";
+import { GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
 import { DUAL_DECODE, defaultDie, deploymentSnapshot, LARGE_EP } from "@/sim/pareto/a3/workbenchSnapshots";
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "@/sim/pareto/a3/workbenchTrace";
 import type { DeploymentPrescriptionV25 } from "@/sim/pareto/a3/workbenchV25Contracts";
@@ -8,15 +11,30 @@ import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
 import { buildNativeHardwareOverlayParams, formatPrecisionLabel } from "../../workbenchSimBridge";
 import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
 import { LoadControl, type LoadProps } from "../LoadControl";
+import { HBM_CAUSAL_SEGMENT_META, type HbmCausalSegment } from "./causalHover";
 import { HardwareStage } from "./HardwareStage";
 import { HbmCapacityRuler } from "./HbmCapacityRuler";
-import { ModelImportDrawer, type ModelSelection } from "./ModelImportDrawer";
+import type { ModelSelection } from "./ModelImportDrawer";
 import { ModelParallelTree } from "./ModelParallelTree";
+
+const loadModelImportDrawer = () =>
+  import("./ModelImportDrawer").then((m) => ({ default: m.ModelImportDrawer }));
+const LazyModelImportDrawer = lazy(loadModelImportDrawer);
+let EagerModelImportDrawer: typeof import("./ModelImportDrawer").ModelImportDrawer | null = null;
+if (import.meta.env.MODE === "test") {
+  EagerModelImportDrawer = (await import("./ModelImportDrawer")).ModelImportDrawer;
+}
 
 interface Props extends LoadProps {
   backTarget?: ToolsBackTarget;
   preserveParams?: URLSearchParams;
   connectorNote?: string | null;
+  pdCmdMismatchWarning?: string | null;
+  urlNotice?: string | null;
+  onDismissUrlNotice?: () => void;
+  initialRank?: number | null;
+  causalSegment?: HbmCausalSegment | null;
+  onCausalSegmentChange?: (seg: HbmCausalSegment | null) => void;
   experiment: ExperimentActions;
   drawer: boolean;
   open: (show: boolean) => void;
@@ -31,6 +49,7 @@ interface Props extends LoadProps {
   trigger: RefObject<HTMLButtonElement | null>;
   prescriptions: readonly DeploymentPrescriptionV25[];
   onSelectPrescription: (rx: DeploymentPrescriptionV25) => void;
+  onSwitchTopology?: (topology: "mixed" | "pd") => void;
   onPatch: (patch: WorkbenchConfigOverrides) => void;
   onImport: (input: ModelSelection) => void;
   onSettings: () => void;
@@ -41,9 +60,37 @@ interface Props extends LoadProps {
 }
 
 export function DeploymentStage(props: Props) {
-  const { report, night, onSettings, onPatch, onEnter, calibrated, canRun } = props;
+  const { report, night, onSettings, onPatch, onSwitchTopology, onEnter, calibrated, canRun } = props;
   const plan = useMemo(() => deploymentSnapshot(report, props.load), [report, props.load]);
-  const [key, select] = useState("");
+  const [hoveredSegment, setHoveredSegment] = useState<HbmCausalSegment | null>(null);
+  const [localPinnedSegment, setLocalPinnedSegment] = useState<HbmCausalSegment | null>(null);
+  const pinnedSegment = props.causalSegment !== undefined ? props.causalSegment : localPinnedSegment;
+  const activeCausalSegment = hoveredSegment ?? pinnedSegment;
+  const togglePinSegment = (seg: HbmCausalSegment) => {
+    const next = pinnedSegment === seg ? null : seg;
+    if (props.onCausalSegmentChange) props.onCausalSegmentChange(next);
+    else setLocalPinnedSegment(next);
+  };
+  const ResolvedModelImportDrawer = EagerModelImportDrawer ?? LazyModelImportDrawer;
+  const [key, select] = useState(() => {
+    if (props.initialRank != null) {
+      for (const h of plan.hosts) {
+        const hit = h.dies.find((d) => d.rank === props.initialRank);
+        if (hit) return hit.key;
+      }
+    }
+    return "";
+  });
+  useEffect(() => {
+    if (props.initialRank == null) return;
+    for (const h of plan.hosts) {
+      const hit = h.dies.find((d) => d.rank === props.initialRank);
+      if (hit) {
+        select(hit.key);
+        return;
+      }
+    }
+  }, [props.initialRank, plan.hosts]);
   const { drawer, open } = props;
   const c = plan.config;
   const pd = c.topology === "pd";
@@ -60,6 +107,39 @@ export function DeploymentStage(props: Props) {
     () => buildNativeHardwareOverlayParams(report, { preserveParams: props.preserveParams }),
     [report, props.preserveParams],
   );
+  const modelCatalogHref = useMemo(() => {
+    const p = new URLSearchParams();
+    p.set("catalog", "1");
+    if (report.model.id === GLM52_CHALLENGE_ID) {
+      p.set("id", "glm-5.2");
+    } else if (!report.model.source.rawConfigJson && report.model.id !== "custom-hf-config") {
+      p.set("id", report.model.id);
+    }
+    p.set("card", c.cardId);
+    p.set("precision", c.weightPrecision);
+    p.set("tp", String(c.tpSize));
+    if (c.ppSize > 1) p.set("pp", String(c.ppSize));
+    if (c.dpSize > 1) p.set("dp", String(c.dpSize));
+    if (c.enableEp) p.set("ep", "1");
+    if (c.includeVisionEncoder) p.set("vit", "1");
+    p.set("version", c.version);
+    return `/model?${p.toString()}`;
+  }, [report.model.id, report.model.source.rawConfigJson, c]);
+  const visionAvailable = Boolean(report.primaryPlan.visionEncoderAvailable);
+  const visionLedger = report.primaryPlan.visionEncoderLedger ?? null;
+  const includeVisionEncoder = Boolean(c.includeVisionEncoder && visionAvailable);
+  const isVlmTextOnly = Boolean(report.model.spec.visionConfigOmitted && !includeVisionEncoder);
+  const supportVerdict =
+    (report.ascendSupport?.primary?.unsupported ? report.ascendSupport.primary : null) ??
+    (report.ascendSupport?.decode?.unsupported ? report.ascendSupport.decode : null) ??
+    report.ascendSupport?.primary ??
+    report.ascendSupport?.decode ??
+    null;
+  const effectiveConnectorLabel = c.kvConnector ?? props.connectorNote ?? null;
+  const exportBlockerBanner =
+    props.pdCmdMismatchWarning ?? report.effectiveConfig.exportBlockReasons?.[0] ?? null;
+  const roofline = report.primaryPlan.roofline;
+  const warningFindings = report.findings.filter((f) => f.severity === "error" || f.severity === "warning");
   const dMode =
     decode?.nodesPerInstance === 2 && decode.enableEp && decode.plan.inputSummary.epWorldSize === 32
       ? decode.tpSize === 8
@@ -73,12 +153,15 @@ export function DeploymentStage(props: Props) {
   const card = host?.role.plan.card.name.split(" (")[0];
   const preview = props.hasDraft;
   const withDrawer = drawer && plan.hosts.length === 1;
-  const precisionPresets = ["bf16", "w8a8_dynamic", "w4a8"] as const;
-  const precisionOptions: (typeof c.weightPrecision)[] = (precisionPresets as readonly string[]).includes(
-    c.weightPrecision,
-  )
-    ? [...precisionPresets]
-    : [c.weightPrecision, ...precisionPresets];
+  const activeFamily = report.primaryPlan.card.family;
+  const familyPrecisions = WEIGHT_PRECISION_REGISTRY.filter((spec) =>
+    (spec.allowedFamilies as readonly string[]).includes(activeFamily),
+  ).map((spec) => spec.id);
+  const precisionOptions: (typeof c.weightPrecision)[] = familyPrecisions.includes(c.weightPrecision)
+    ? familyPrecisions
+    : [c.weightPrecision, ...familyPrecisions];
+  const formatPrecisionOptionLabel = (p: typeof c.weightPrecision) =>
+    getWeightPrecisionSpec(p)?.shortLabel ?? formatPrecisionLabel(p).replace(" Dynamic", "");
   const maxLenPresets = [8192, 16384, 32768, 65536, 131072];
   const maxLenOptions = maxLenPresets.includes(c.maxModelLen)
     ? maxLenPresets
@@ -92,9 +175,11 @@ export function DeploymentStage(props: Props) {
     : block
       ? "部署受阻 · 需先修复"
       : blocked
-        ? report.blockerKind === "unsupported-clock"
-          ? "静态估算 · 时钟未标定"
-          : "运行受阻 · 需调整配置"
+        ? supportVerdict?.unsupported
+          ? "支持矩阵不支持 · 仅容量估算"
+          : report.blockerKind === "unsupported-clock"
+            ? "静态估算 · 时钟未标定"
+            : "运行受阻 · 需调整配置"
         : "进入运行与性能";
   return (
     <section className="wb2" data-night={night} data-testid="wb2-deployment" aria-label="物理部署">
@@ -142,12 +227,24 @@ export function DeploymentStage(props: Props) {
         </button>
       </header>
       <div className="wb2-summary">
-        <button type="button" data-testid="wb2-model" aria-expanded={drawer} onClick={() => open(!drawer)}>
+        <button
+          type="button"
+          data-testid="wb2-model"
+          aria-expanded={drawer}
+          title={`${report.model.displayName}（${report.model.spec.numLayers} 层${report.model.isMoe ? " MoE" : ""}${isVlmTextOnly ? " · 仅文本主干，不含视觉编码器 ViT 显存" : ""}）`}
+          onClick={() => open(!drawer)}
+        >
           <span className="wb2-long">模型 · </span>
           {report.model.displayName}（{report.model.spec.numLayers} 层{report.model.isMoe ? " MoE" : ""}）
           <ChevronDown size={13} />
         </button>
-        <button type="button" ref={props.trigger} data-testid="wb25-open-settings" onClick={onSettings}>
+        <button
+          type="button"
+          ref={props.trigger}
+          data-testid="wb25-open-settings"
+          title={`${card ?? ""} · ${plan.hosts.length} 台 ${count} 卡 / ${report.rankBindings.length} Die`}
+          onClick={onSettings}
+        >
           {card?.endsWith(" A3") ? (
             <>
               <span className="wb2-long">{card.slice(0, -2)}</span>A3
@@ -155,7 +252,7 @@ export function DeploymentStage(props: Props) {
           ) : (
             card
           )}{" "}
-          · {plan.hosts.length} 台 {count} 卡 / {report.rankBindings.length} Die
+          · {plan.hosts.length}台{count}卡/{report.rankBindings.length}Die
           <ChevronDown size={13} className="wb2-caret" aria-hidden="true" />
         </button>
         {hardware3dQuery && (
@@ -165,16 +262,29 @@ export function DeploymentStage(props: Props) {
             data-testid="wb2-open-3d-hardware"
             title="在 3D 硬件装机视图中查看当前物理部署拓扑"
           >
-            3D 硬件装机视图 ↗
+            <span className="wb2-long">3D 硬件装机视图</span>
+            <span className="wb2-short">3D 装机</span> ↗
           </Link>
         )}
+        <Link
+          className="wb2-back-link"
+          to={modelCatalogHref}
+          data-testid="wb2-open-model-catalog"
+          title="在模型库与结构透视中核对当前模型规格、算子与官方支持矩阵"
+        >
+          <span className="wb2-long">模型库透视</span>
+          <span className="wb2-short">模型库</span> ↗
+        </Link>
         <div className="wb2-toggle">
           <button
             type="button"
             data-testid="wb2-mixed"
             aria-pressed={!pd}
             onClick={() => {
-              if (pd) onPatch({ topology: "mixed", instanceCount: 1 });
+              if (pd) {
+                if (onSwitchTopology) onSwitchTopology("mixed");
+                else onPatch({ topology: "mixed", instanceCount: 1 });
+              }
             }}
           >
             单机混部
@@ -184,20 +294,61 @@ export function DeploymentStage(props: Props) {
             data-testid="wb2-pd"
             aria-pressed={pd}
             onClick={() => {
-              if (!pd) onPatch({ topology: "pd", prefillInstances: 3, ...LARGE_EP });
+              if (!pd) {
+                if (onSwitchTopology) onSwitchTopology("pd");
+                else onPatch({ topology: "pd", prefillInstances: 3, ...LARGE_EP });
+              }
             }}
           >
-            P/D 分离
-            {pd ? ` ${prefillInstanceCount}P+${decodeInstanceCount}D` : ""}
+            {pd ? (
+              <>
+                <span className="wb2-long">
+                  P/D 分离 {prefillInstanceCount}P+{decodeInstanceCount}D
+                </span>
+                <span className="wb2-short">
+                  P/D {prefillInstanceCount}P+{decodeInstanceCount}D
+                </span>
+              </>
+            ) : (
+              "P/D 分离"
+            )}
           </button>
         </div>
-        {pd && props.connectorNote && (
+        {supportVerdict && (
+          <span
+            className="wb2-check"
+            data-testid="wb2-ascend-support-badge"
+            data-unsupported={supportVerdict.unsupported ? "true" : undefined}
+            title={`vLLM-Ascend ${supportVerdict.version} · ${supportVerdict.hardware} 支持矩阵：${supportVerdict.unsupported ? "含明确不支持项（仅容量推演，阻止导出部署包）" : supportVerdict.state}`}
+          >
+            {supportVerdict.version} ·{" "}
+            {supportVerdict.unsupported
+              ? "矩阵不支持"
+              : supportVerdict.a2Restricted
+                ? "仅 A3 验证"
+                : supportVerdict.state === "yes"
+                  ? "官方支持"
+                  : supportVerdict.state === "experimental"
+                    ? "实验支持"
+                    : "未核验"}
+          </span>
+        )}
+        {c.totalDeviceGiB !== undefined && (
+          <span
+            className="wb2-check"
+            data-testid="wb2-visible-hbm-badge"
+            title="已按实机 OS 可见显存上限核算，独立于 gpu_memory_utilization"
+          >
+            可见 {c.totalDeviceGiB.toFixed(2)}G
+          </span>
+        )}
+        {pd && effectiveConnectorLabel && (
           <span
             className="wb2-check"
             data-testid="wb2-connector-note"
-            title={`链接指定 KV Connector：${props.connectorNote}`}
+            title={`当前生效 KV Connector：${effectiveConnectorLabel}`}
           >
-            KV 连接器 · {props.connectorNote}
+            {effectiveConnectorLabel}
           </span>
         )}
         {pd && (
@@ -215,9 +366,9 @@ export function DeploymentStage(props: Props) {
             }
           >
             {dMode === "custom" && <option value="custom">自定义 D 池</option>}
-            <option value="dp2">跨机 DP2 · TP16 · EP32</option>
-            <option value="dp4">跨机 DP4 · TP8 · EP32</option>
-            <option value="dual">双实例 TP16 · EP16</option>
+            <option value="dp2">DP2·TP16·EP32</option>
+            <option value="dp4">DP4·TP8·EP32</option>
+            <option value="dual">双实例 TP16·EP16</option>
           </select>
         )}
         <select
@@ -227,7 +378,7 @@ export function DeploymentStage(props: Props) {
         >
           {precisionOptions.map((p) => (
             <option key={p} value={p}>
-              量化 · {formatPrecisionLabel(p).replace(" Dynamic", "")}
+              {formatPrecisionOptionLabel(p)}
             </option>
           ))}
         </select>
@@ -238,7 +389,7 @@ export function DeploymentStage(props: Props) {
         >
           {maxLenOptions.map((n) => (
             <option key={n} value={n}>
-              max_model_len · {n.toLocaleString("en-US")}
+              上下文 {n >= 1024 && n % 1024 === 0 ? `${n / 1024}K` : n.toLocaleString("en-US")}
             </option>
           ))}
         </select>
@@ -251,40 +402,155 @@ export function DeploymentStage(props: Props) {
         >
           {memUtilOptions.map((v) => (
             <option key={v} value={v}>
-              显存比例 · {v.toFixed(2)}
+              u={v.toFixed(2)}
             </option>
           ))}
         </select>
         <LoadControl load={c.load} onLoad={props.onLoad} custom={props.custom} />
       </div>
+      {(isVlmTextOnly || (visionAvailable && visionLedger)) && (
+        <div
+          className="wb2-foot"
+          role="status"
+          data-testid={includeVisionEncoder ? "wb2-vlm-vision-banner" : "wb2-vlm-text-only-banner"}
+        >
+          {includeVisionEncoder && visionLedger ? (
+            <span>
+              <strong>含视觉编码器（ViT + EC-Cache 已计入）</strong>：PP-0 单 Die 增量{" "}
+              <code>+{(visionLedger.totalPerRankHbmDeltaBytes / GIB).toFixed(2)} GiB</code>（ViT 权重{" "}
+              <code>{(visionLedger.weightsPerRankBytes / GIB).toFixed(2)}</code> + 激活{" "}
+              <code>{(visionLedger.activationPeakBytes / GIB).toFixed(2)}</code> + EC-Cache{" "}
+              <code>{(visionLedger.ecCachePoolBytes / GIB).toFixed(2)} GiB</code> ·{" "}
+              {visionLedger.referenceImageEdge}px ≈ {visionLedger.visualTokensPerImage} 视觉 token
+              {visionLedger.epdKvToEcTransferRatio
+                ? ` · EPD E→P 传输较 KV 省 ${visionLedger.epdKvToEcTransferRatio.toFixed(1)}×`
+                : ""}
+              {pd ? " · Decode 池跳过 ViT/EC-Cache" : ""}）。
+            </span>
+          ) : (
+            <span>
+              <strong>仅文本主干（不含视觉编码器 ViT 显存）</strong>：当前多模态模型仅按{" "}
+              <code>text_config</code> 核算语言主干权重与 KV 缓存
+              {visionLedger
+                ? `；切换含视觉编码器将增加约 +${(visionLedger.totalPerRankHbmDeltaBytes / GIB).toFixed(2)} GiB/Die（ViT + EC-Cache）`
+                : "，未计入视觉编码器（ViT）权重、图像 patch 激活与多模态特征缓存"}
+              。
+            </span>
+          )}
+          {visionAvailable && visionLedger && (
+            <fieldset
+              className="wb2-vlm-toggle"
+              aria-label="多模态显存口径切换"
+              data-testid="wb2-vlm-vit-toggle"
+            >
+              <button
+                type="button"
+                aria-pressed={!includeVisionEncoder}
+                data-testid="wb2-vlm-mode-text"
+                onClick={() => {
+                  if (includeVisionEncoder) onPatch({ includeVisionEncoder: false });
+                }}
+              >
+                仅文本主干
+              </button>
+              <button
+                type="button"
+                aria-pressed={includeVisionEncoder}
+                data-testid="wb2-vlm-mode-vit"
+                onClick={() => {
+                  if (!includeVisionEncoder) onPatch({ includeVisionEncoder: true });
+                }}
+              >
+                含视觉编码器 (ViT + EC-Cache)
+              </button>
+            </fieldset>
+          )}
+        </div>
+      )}
+      {(exportBlockerBanner || props.urlNotice) && (
+        <div
+          className="wb2-foot"
+          data-warn="true"
+          role="status"
+          data-testid={exportBlockerBanner ? "wb2-pd-cmd-mismatch-banner" : "wb2-url-notice-banner"}
+        >
+          <span>{exportBlockerBanner ?? props.urlNotice}</span>
+          {!exportBlockerBanner && props.onDismissUrlNotice && (
+            <button type="button" onClick={props.onDismissUrlNotice}>
+              知道了
+            </button>
+          )}
+        </div>
+      )}
       {host && selected ? (
-        <div className="wb2-deploy" data-testid="wb2-deploy">
-          <ModelParallelTree plan={plan} selected={selected} onPick={(die) => select(die.key)} />
+        <div className="wb2-deploy" data-testid="wb2-deploy" data-causal-segment={activeCausalSegment ?? ""}>
+          <ModelParallelTree
+            plan={plan}
+            selected={selected}
+            activeSegment={activeCausalSegment}
+            onHoverSegment={setHoveredSegment}
+            onPick={(die) => select(die.key)}
+          />
           <div className="wb2-stage" data-docked={withDrawer}>
             {drawer && (
-              <ModelImportDrawer
-                report={report}
-                onClose={() => open(false)}
-                onSettings={onSettings}
-                onImport={(input) => {
-                  select("");
-                  props.onImport(input);
-                }}
-              />
+              <Suspense fallback={<div className="wb2-drawer wb2-pending">正在载入模型导入器…</div>}>
+                <ResolvedModelImportDrawer
+                  report={report}
+                  onClose={() => open(false)}
+                  onSettings={onSettings}
+                  onImport={(input) => {
+                    select("");
+                    props.onImport(input);
+                  }}
+                />
+              </Suspense>
             )}
-            <HardwareStage plan={plan} selected={selected} onPick={(die) => select(die.key)} night={night} />
+            <HardwareStage
+              plan={plan}
+              selected={selected}
+              causalSegment={activeCausalSegment}
+              onPick={(die) => select(die.key)}
+              night={night}
+            />
           </div>
           <svg className="wb2-leader" aria-hidden="true">
             <path data-leader-line="" />
             <circle r="3.5" cx="-20" data-leader-end="" />
           </svg>
-          <section className="wb2-capacity" aria-label="HBM 容量核算">
+          <section
+            className="wb2-capacity"
+            aria-label="HBM 容量核算"
+            data-causal-active={activeCausalSegment ? "true" : undefined}
+          >
             <h2>
-              单 Die {selected.memory.hbmGiB.toFixed(1)} GiB HBM 显存分配与
-              {block ? " OOM 阻断体检" : "容量核算"}
+              <span>
+                单 Die {selected.memory.hbmGiB.toFixed(1)} GiB HBM 显存分配与
+                {block ? " OOM 阻断体检" : "容量核算"}
+              </span>
+              {activeCausalSegment && (
+                <span className="wb2-causal-readout" data-testid="wb2-causal-readout">
+                  {HBM_CAUSAL_SEGMENT_META[activeCausalSegment].fullLabel} ·{" "}
+                  {HBM_CAUSAL_SEGMENT_META[activeCausalSegment].runtimeLink}
+                </span>
+              )}
             </h2>
-            <HbmCapacityRuler host={host} die={selected} />
-            {other && <HbmCapacityRuler host={other} die={defaultDie(other)} compare />}
+            <HbmCapacityRuler
+              host={host}
+              die={selected}
+              activeSegment={activeCausalSegment}
+              onHoverSegment={setHoveredSegment}
+              onTogglePinSegment={togglePinSegment}
+            />
+            {other && (
+              <HbmCapacityRuler
+                host={other}
+                die={defaultDie(other)}
+                compare
+                activeSegment={activeCausalSegment}
+                onHoverSegment={setHoveredSegment}
+                onTogglePinSegment={togglePinSegment}
+              />
+            )}
             <div className="wb2-foot" data-warn={block || props.needsConsent} role="status">
               {props.baselineChallenge ? (
                 <>
@@ -317,7 +583,7 @@ export function DeploymentStage(props: Props) {
                   <strong title={report.blockerHeadline ?? ""}>
                     {report.blockerKind === "boot-config"
                       ? report.blockerHeadline
-                      : "部署受阻 · HBM 容量不足，需调整配置"}
+                      : `部署受阻 · 权重 ${(selected.capacity.weight / GIB).toFixed(2)} + 运行时 ${(selected.capacity.runtime / GIB).toFixed(2)} + 最低KV ${(selected.capacity.minimumKv / GIB).toFixed(2)} GiB > 预算 ${(selected.capacity.budget / GIB).toFixed(2)} GiB（${Math.round(c.gpuMemoryUtilization * 100)}% × ${(selected.capacity.hbm / GIB).toFixed(1)}G）`}
                   </strong>
                   {c.weightPrecision === "bf16" && (
                     <button
@@ -348,25 +614,51 @@ export function DeploymentStage(props: Props) {
                 </>
               ) : (
                 <>
-                  <div className="wb2-legend">
-                    <i className="wb2-weight" />
-                    常驻权重
-                    <i className="wb2-runtime" />
-                    运行时
-                    <i className="wb2-kv" />
-                    可用 KV
-                    <i className="wb2-reserve" />
-                    预算外预留
+                  <div className="wb2-legend" data-testid="wb2-causal-legend">
+                    {(
+                      [
+                        ["weight", "wb2-weight", "常驻权重"],
+                        ["activation", "wb2-runtime", "运行时"],
+                        ["kv", "wb2-kv", "可用 KV"],
+                        ["reserve", "wb2-reserve", "预算外预留"],
+                      ] as const
+                    ).map(([seg, cls, label]) => (
+                      <button
+                        key={seg}
+                        type="button"
+                        className="wb2-legend-btn"
+                        data-causal-legend={seg}
+                        aria-pressed={pinnedSegment === seg}
+                        data-causal-active={activeCausalSegment === seg ? "true" : undefined}
+                        onMouseEnter={() => setHoveredSegment(seg)}
+                        onMouseLeave={() => setHoveredSegment(null)}
+                        onFocus={() => setHoveredSegment(seg)}
+                        onBlur={() => setHoveredSegment(null)}
+                        onClick={() => togglePinSegment(seg)}
+                      >
+                        <i className={cls} />
+                        {label}
+                      </button>
+                    ))}
                   </div>
                   <span className="wb2-check">
                     {calibrated
-                      ? "跨机 EP32 仅静态估算 · 进入运行时切至双 EP16"
+                      ? "跨机 EP32 静态估算 · AISBench 对账将保留 A 侧 EP32 并在 B 侧提供双 EP16 对照"
                       : props.needsConsent
                         ? "预算紧张，需确认启动风险"
                         : canRun
-                          ? "静态预检通过 · 各 Rank 显存预算满足"
+                          ? `静态预检通过 · Roofline: Prefill ${roofline.prefillRegime === "compute-bound" ? "算力受限" : "访存受限"} / Decode ${roofline.decodeLinearRegime === "compute-bound" ? "算力受限" : "访存受限"}`
                           : (report.blockerHeadline ?? "当前模型仅支持静态估算")}
                   </span>
+                  {warningFindings.length > 0 && (
+                    <span
+                      className="wb2-check"
+                      data-testid="wb2-findings-summary"
+                      title={warningFindings.map((f) => `${f.title}：${f.message}`).join("\n")}
+                    >
+                      {warningFindings.length} 项边界提示：{warningFindings[0]!.title}
+                    </span>
+                  )}
                 </>
               )}
               {props.needsConsent && (

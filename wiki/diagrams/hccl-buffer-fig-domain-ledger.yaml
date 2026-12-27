@@ -1,6 +1,6 @@
 mode: native-svg
 id: hccl-buffer-fig-domain-ledger
-caption: HCCL buffer 逐通信域配置分派比例条（200 MiB 默认域、v0.30.0/v0.32.0rc 的 100 MiB dynamic_eplb 并在 v0.34.0+ 改为 32 MiB eplb、max(..., 50 MiB) 数据并行 DP 域、1 MiB sleep_lifecycle_anchor 与不写逐组字段的通算融合 MC2 域）及去重不重复计数、非 torch 增量记账与 HCCL_BUFFSIZE 边界。
+caption: HCCL buffer 逐通信域配置分派比例条（200 MiB 默认域、v0.30.0/v0.32.0rc 的 100 MiB dynamic_eplb 且 v0.34.0+/main 移除特判回落默认 200 MiB、max(..., 50 MiB) 数据并行 DP 域、1 MiB sleep_lifecycle_anchor 与不写逐组字段的通算融合 MC2 域）及去重不重复计数、非 torch 增量记账与 HCCL_BUFFSIZE 边界。
 size: [900, 656]
 pins:
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L73-L77'

@@ -1,6 +1,6 @@
 # Wiki 索引
 
-派生文件，由 `pnpm wiki:build` 生成，勿手改。共 202 页。
+派生文件，由 `pnpm wiki:build` 生成，勿手改。共 203 页。
 
 ## 概念（concept）
 - [AI Core：计算单元与数据搬运](concepts/ai-core.md) — 昇腾 AI Core 怎样算完一层？先把输入和权重搬到芯片上的缓冲区，矩阵单元做乘加，向量单元逐项处理结果。两者怎样交接，决定了多少搬运时间能被计算覆盖。 `04`
@@ -128,6 +128,7 @@
 - [大规模 EP：请求路由、专家域与跨机通信](concepts/large-scale-ep.md) — 大规模 EP（wide-EP）把 MoE 模型的路由专家摊到多台服务器上；本页讲清跨机专家摊薄与 (M-1)/M 跨机代价、外置 DP 负载均衡与 P/D 独立专家域、8 台 A3 官方示例、Qwen3-30B-A3B 与 A2 MC2 规模门槛及分层通信与跳过 DP 同步边界。 `14`
 - [LMCache：接在引擎外面的一层 KV 缓存](concepts/lmcache.md) — LMCache 是经 vLLM KV connector 接口挂接在推理引擎外侧的多级 KV 缓存系统：把算好的前缀按固定长度 chunk 写入主机内存、本地磁盘或远端共享存储，缓解显存淘汰与跨实例未命中。讲清引擎与外部包的交接边界、chunk 整块命中账、与 AscendStore KV Pool 的分工及 SupportsHMA 混合模型约束。 `11`
 - [LoRA：低秩更新与多适配器推理](concepts/lora.md) — 多个业务可以共用一份模型权重。每个业务只在选中的线性层各加一对小矩阵，切换业务时换用对应的矩阵即可。 `08`
+- [一张卡坏了，MoE 为什么还能继续服务？](concepts/moe-fault-recovery.md) — 跨机专家并行（EP）集群里坏掉一张 NPU，原本会让全组集合通信永久挂死；本页从 128 物理槽 vs 112 逻辑专家的冗余守恒账出发，拆解有界超时发现、Rank Mask 通信屏蔽、EPLB 冗余槽位借用重配，并划清只读专家权重降级续跑与 KV HBM UCE 不可纠正错误的恢复边界。 `14 08`
 - [Mooncake 连接器：先对好块号，再按层搬历史状态](concepts/mooncake-connector.md) — 从 P/D 两套独立块池无法共享块号出发，讲清昇腾 Mooncake 连接器如何由调度侧管账押块、由 worker 侧按 base + block × stride 换算显存地址并驱动 TransferEngine 直传 KV 状态；对照 V1 整批拉、Layerwise 逐层推、V2 三线完成泳道、D2RH 两跳及 Ascend 910B3 真机实测边界。 `18`
 - [多模态视觉编码与特征缓存：ViT 分块图捕获与 EncoderCacheManager](concepts/multimodal-encoder-cache.md) — 深入多模态请求的视觉词元膨胀开销、EncoderCacheManager 在多轮变前缀对话与抢占驱逐重算中如何独立于文本 Prefix Caching 复用视觉编码特征（含 MRV2 下 Score 两级缓存接线边界）、ViT 预算打包与昇腾 EncoderAclGraphManager 图捕获回放，以及 msmodelslim / msprobe 在多模态新模型上线中的分工。 `01 11 16`
 - [Netloader Guide：新实例怎样从已有 NPU 接过权重](concepts/netloader-guide.md) — 当流量洪峰触发弹性扩容、几十个新 NPU 实例同时去共享存储拉取 60–600 GiB 权重时，存储带宽会被瞬间打满。本页讲清 NetLoader 如何让新实例直接从热实例的 NPU 显存点对点接过同分片权重、握手与 10 字节传输示例、量化布局三条缓存路径、主模型与草稿通道边界，以及与 RFork 的分工选型。 `08`
@@ -169,22 +170,22 @@
 - [enable_force_eplb](params/enable-force-eplb-b7ec3661121f.md) — 压测与性能上限分析专用开关：开启后丢弃 MoE 路由器算出的真实 topk_ids，改为按 ep_size / ep_rank 确定的轮转专家编号，保留原 topk_weights（模型精度完全失效，严禁用于生产或精度评测）。默认 false，四版本窗口均支持，v0.34.0 起移除旧 dynamic_eplb 互斥并新增 expert offload 互斥检查。 `14`
 - [enable_fused_mc2](params/enable-fused-mc2-782bf6f2bf48.md) — 控制 MoE 层是否把 Dispatch 分发、路由专家 FFN 与 Combine 归约融合成单个通算融合大算子 FUSED_MC2（dispatch_ffn_combine 或 CANN MegaMoe）；取代旧环境变量 VLLM_ASCEND_ENABLE_FUSED_MC2，v0.30.0/v0.32.0rc 支持 0/1/2，v0.34.0/main 新增 3 档融合共享专家。
 - [enable_mlapo](params/enable-mlapo-e6204d2b22cd.md) — 控制 DeepSeek MLA / SFA 注意力前序计算是否启用融合大算子 MLAPO（aclnnMlaProlog）；取代旧环境变量 VLLM_ASCEND_ENABLE_MLAPO，默认 True，在 Atlas A2/A3 上受 PD 分离纯 Decode 角色与量化权重格式门控。
-- [enable_npugraph_ex](params/enable-npugraph-ex-ffc890dd7afe.md) — 控制图编译后端是否启用 NPUGraphEx（npugraph_ex）对 PyTorch FX 计算图做图级优化并与 ACLGraph 协同；默认 True，在 PIECEWISE / FULL_AND_PIECEWISE / NONE 图模式及不支持硬件上会被静默覆盖为 False。
+- [enable_npugraph_ex](params/enable-npugraph-ex-ffc890dd7afe.md) — 控制图编译后端是否启用 NPUGraphEx（npugraph_ex）对 PyTorch FX 计算图做图级优化并与 ACLGraph 协同；默认 True，在 v0.30.0 / v0.32.0rc 的 PIECEWISE / FULL_AND_PIECEWISE 下会被静默清零，v0.34.0 / main 改为分段图保留，仅 NONE、不支持硬件或可断图下置 False。
 - [enable_pcp_embedding_lmhead_weight_sharding](params/enable-pcp-embedding-lmhead-weight-sharding-91c5a17a08c9.md) — PCP>1 且模块匹配 embed_tokens/head 且未禁用 TP 时，按 TP×PCP 网格切分词表权重；默认 true，与同模块细粒度 TP 互斥，v0.32.0rc 起另与 enable_batch_sharded_sampling 互斥。
 - [enable_pcp_o_proj_weight_sharding](params/enable-pcp-o-proj-weight-sharding-8528cf5af9c6.md) — PCP>1 时在加载期按 PCP 组切分输出投影权重，每卡常驻 1/pcp_size；prefill 临时 all-gather，decode 用本地片加 PCP all-reduce。默认 true，覆盖 SFA-PCP 与 DSA-PCP。 `15`
-- [enable_static_kernel](params/enable-static-kernel-0a7b93dc8b97.md) — 控制是否在 ACLGraph 捕获编译期为固定解码批大小预编译 Static Kernel 静态算子二进制（默认 False）；依赖 enable_npugraph_ex=True，在 PIECEWISE / FULL_AND_PIECEWISE / NONE 图模式下会被静默清零，且省略 enable_super_kernel 时会自动联动开启超核。
-- [enable_super_kernel](params/enable-super-kernel-ce990e186bfa.md) — ascend_compilation_config 中的第三级图编译优化开关（Super Kernel）：在编译与 ACL Graph 捕获期把符合条件的相邻静态子算子合并为单个超级核，省略时自动跟随 enable_static_kernel，仅在支持 NPUGRAPH_EX 的硬件配整图模式时生效。 `16`
+- [enable_static_kernel](params/enable-static-kernel-0a7b93dc8b97.md) — 在 ACLGraph 编译期为固定解码批大小预编译 Static Kernel 静态算子（默认 False）；v0.30/32rc 强依赖 npugraph_ex 且分段图静默清零，v0.34/main 移除该断言并在普通分段图保留。
+- [enable_super_kernel](params/enable-super-kernel-ce990e186bfa.md) — ascend_compilation_config 中的第三级图编译优化开关（Super Kernel）：在编译与 ACL Graph 捕获期把符合条件的相邻静态子算子合并为单个超级核，省略时自动跟随 enable_static_kernel；v0.30.0 / v0.32.0rc 仅在支持 NPUGRAPH_EX 的硬件配整图模式生效，v0.34.0 / main 扩至普通分段图保留。 `16`
 - [expert_offload_config](params/expert-offload-config-5bf72137ecdd.md) — v0.34.0 起新增的单卡 MoE 专家权重卸载配置（ExpertOffloadConfig），折入 enabled、num_device_experts、protected_positions 与 suffix_experts 四个子键，支持 Ascend 950（A5）单卡无损精确专家卸载与可选的有损 DSpark 专家池路由。
 - [expert_placement_path](params/expert-placement-path-0a04e2307bf9.md) — v0.34.0 起在 additional_config.eplb_config 下新增的专家摆放快照路径（str | None，默认 None，须以 .json 结尾）；在 mode="dynamic" 下自动原子导出全局峰均比最低的最优摆放，在 mode="static" 下作为必填输入快照驱动静态落位。
 - [finegrained_tp_config](params/finegrained-tp-config-05b83fcdcf7d.md) — 面向 MoE 模型 PD 解码节点的细粒度按模块张量并行配置（FinegrainedTPConfig），在全局 TP=1 时沿数据并行（DP）轴独立切分注意力投影、稠密 MLP、词表头与共享专家权重；v0.30.0 含 4 个基础子键（默认 0），v0.32.0rc 将默认规范为 1，v0.34.0 起扩展至 7 个子键。
 - [fp8_mode](params/fp8-mode-cc9d1189e501.md) — v0.34.0 起新增的原生分块 FP8 检查点执行模式开关（Literal["mxfp8", "native"]，默认 "mxfp8"）；仅在 Ascend 950 上对 quant_method="fp8" 生效，决定加载时重排为 MXFP8 还是保留原始 128×128 分块 FP8 缩放直接做矩阵乘。
 - [fuse_norm_quant](params/fuse-norm-quant-65db0ee6a4f3.md) — 控制 PyTorch FX 图融合 Pass 是否将 AddRMSNorm 与紧随其后的激活量化（动态 INT8 / 静态 INT8 / MXFP）合并为单颗算子（默认 True）；消除独立动态量化的额外向量核启动与全局内存往返，v0.32.0rc+ 进一步锁定 INT8 目标类型并补齐无偏置 RMSNorm 分支。
-- [gdn_internal_prefill_checkpoints](params/gdn-internal-prefill-checkpoints-50f5ac80d583.md) — v0.34.0 起新增的门控增量网络（GDN）Prefill 内部检查点开关（默认 false）：通过层能力校验的 GDN 层在非投机 Prefill 分支统一改走检查点版 Triton 递推算子；当本步 metadata.checkpoint 非空时，再按 64 token 对齐额外导出中间递推状态与短卷积窗口供前缀缓存复用。
+- [gdn_internal_prefill_checkpoints](params/gdn-internal-prefill-checkpoints-50f5ac80d583.md) — v0.34.0 新增的 GDN Prefill 内部检查点开关（默认 false）：随默认前缀缓存对齐按 64 token 导出中间递推状态；当前 main 因上游字段迁离 MambaSpec，达能力门槛层开启触发 ValueError。
 - [kv_pool_range_debug](params/kv-pool-range-debug-83e8b165addd.md) — v0.32.0rc 起替代旧环境变量 VLLM_ASCEND_KVPOOL_RANGE_DEBUG 的 KV Pool 审计日志开关（默认 false）：设为 true 后对 Mooncake 后端整键读写及分层 KV 传输的逐层区间与提交动作输出 [KVPOOL_RANGE_DEBUG] JSON 日志。
 - [kvpp_config](params/kvpp-config-0445bd352140.md) — AscendConfig 上的只读 KVPP 派生子配置，仅含 size 字段，由 enable_kvpp 与 TP×PCP 自动算出而非用户输入；直接写进 additional_config 会被静默剔除，v0.30.0 至 main 四版均支持。 `11`
 - [load_risk_quantile](params/load-risk-quantile-d89a080ba048.md) — STAIR 评估专家与卡负载风险时所用的单侧标准正态分位数：把负载记为均值 + z × 标准差（卡级风险计入同卡专家协方差），默认 0.75（z ≈ 0.674），合法范围 (0.5, 1)。只影响候选生成（副本数与摆放），不影响滞回门槛和最终优胜筛选。
-- [load_window_bins](params/load-window-bins-cc21068b082d.md) — STAIR 在分析上游 EPLB 负载窗口前按时间顺序压缩的最多分段数：默认 64，合法范围 2–256。每段保留段均负载与步数权重，后续均衡度、p95 峰均比、方差与协方差均基于压缩后的分段计算；v0.34.0 起支持按 1D slot_indices 索引直接分箱。
-- [megamoe_shared_expert_fusion](params/megamoe-shared-expert-fusion-5a99901d47e6.md) — v0.34.0 与 main 新增的 AscendConfig 内部派生布尔标志（默认 False，不可直接配置）：由用户设置 enable_fused_mc2=3 自动推导置真，指示 Atlas A5 的 CANN MegaMoE 融合算子将共享专家一并并入算子内部执行，而非单独跑共享专家前向。
+- [load_window_bins](params/load-window-bins-cc21068b082d.md) — STAIR 在分析上游 EPLB 负载窗口前按时间顺序压缩的最多分段数：默认 64，合法范围 2–256。每段保留段均负载与步数权重，后续均衡度、p95 峰均比、方差与协方差均基于压缩后的分段计算。
+- [megamoe_shared_expert_fusion](params/megamoe-shared-expert-fusion-5a99901d47e6.md) — v0.34.0 与 main 新增的内部派生布尔标志（默认 False，须配 enable_fused_mc2=3 请求融合，勿直接手写）：指示 Atlas A5（MXFP）与 Atlas A3（INT8）上的 CANN MegaMoE 算子将共享专家并入内部执行，而非单独前向。
 - [mode](params/mode-11ac6282423a.md) — v0.34.0 起在 additional_config.eplb_config 下新增的 EPLB 运行模式开关（Literal["dynamic", "static"]，默认 "dynamic"）；设为 "static" 时在加载权重阶段直接按离线快照摆放专家槽位，跳过运行期动态负载采集与在线专家迁移。
 - [multistream_engram_overlap](params/multistream-engram-overlap-29113aa3f8fc.md) — 控制 Engram 模型是否在辅助流异步重叠哈希、查表与跨卡交换：Atlas A5 默认 true，A2 / A3 / 310P 默认 false；单步图模式为 NONE 或 FULL（含 FULL_DECODE_ONLY）时生效，PIECEWISE 分段步回退串行。
 - [multistream_overlap_shared_expert](params/multistream-overlap-shared-expert-8d7558953faf.md) — 控制混合 MoE 模型是否把共享专家拆到独立辅助 NPU 流，与路由专家的跨卡通信并行掩盖延迟（默认 False）；与 enable_fused_mc2=1/2/3 互斥会被自动覆盖关闭，与 mix_placement 互斥则直接启动报错。
@@ -263,6 +264,7 @@
 - [EPLB：按实测热度调整专家放在哪张卡](concepts/eplb.md)
 - [大规模 EP：请求路由、专家域与跨机通信](concepts/large-scale-ep.md)
 - [MoE 通信调度状态机与运行期权重重切分：AllGather / MC2 / Fused MC2 / MegaMoe / AllToAll 与 WeightSwitchMixin](concepts/moe-comm-dispatch.md)
+- [一张卡坏了，MoE 为什么还能继续服务？](concepts/moe-fault-recovery.md)
 
 ### 15 并行 III：SP / CP / PCP / DCP
 - [Ascend 910B3 真机实测与六大劣化来源基线（v0.30.0）](sources/ascend-910b3-measured-baseline.md)
@@ -397,6 +399,7 @@
 - [推理性能分析：为什么回答到一半会停顿](concepts/inference-performance-walkthrough.md)
 - [推理排障入口：先找到问题发生在哪一步](concepts/inference-troubleshooting.md)
 - [LoRA：低秩更新与多适配器推理](concepts/lora.md)
+- [一张卡坏了，MoE 为什么还能继续服务？](concepts/moe-fault-recovery.md)
 - [msprobe 逐层精度对齐与输出异常定位：从张量转储到算子分歧隔离](concepts/msprobe-accuracy-debug.md)
 - [Netloader Guide：新实例怎样从已有 NPU 接过权重](concepts/netloader-guide.md)
 - [Sleep Mode：暂停推理时怎样把显存让给训练](concepts/sleep-mode.md)

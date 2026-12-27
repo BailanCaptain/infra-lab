@@ -21,13 +21,14 @@ import {
   verifyToolEvidence,
 } from "../../server/tool-evidence";
 import { CHAPTER_IDS, CHAPTER_TITLES } from "../../src/content/wiki/chapters";
+import { citedPageLinks } from "../../src/content/wiki/citation-check";
 import {
   type HastNode,
   WIKI_REHYPE_PLUGINS,
   WIKI_REMARK_PLUGINS,
   WIKI_REMARK_SYNTAX_PLUGINS,
 } from "../../src/content/wiki/markdown";
-import { buildIndex, citedPageLinks } from "../../src/content/wiki/retrieve";
+import { buildIndex } from "../../src/content/wiki/retrieve";
 import { ID_RE, parseRawRef } from "../../src/content/wiki/schema";
 import { sourceLines } from "./audit";
 import { type AgentRequest, type AgentResult, positiveInteger, type RunAgent, runBatch } from "./batch";

@@ -1,0 +1,97 @@
+{
+  "schemaVersion": 1,
+  "baseline": "releases/v0.30.0",
+  "activeWindow": [
+    "releases/v0.30.0",
+    "releases/v0.32.0rc",
+    "releases/v0.34.0",
+    "main"
+  ],
+  "versions": {
+    "releases/v0.30.0": {
+      "label": "v0.30.0",
+      "shortLabel": "v0.30.0",
+      "vllmRef": "releases/v0.30.0",
+      "repos": {
+        "vllm-ascend": "c09d3e20b9c45c80b34ae3781440d90904a44023",
+        "vllm": "ced6857afa0ea7b2e3f0846a62e1394e90f15607"
+      }
+    },
+    "releases/v0.32.0rc": {
+      "label": "v0.32.0rc",
+      "shortLabel": "v0.32.0rc",
+      "vllmRef": "releases/v0.32.0",
+      "repos": {
+        "vllm-ascend": "8b228fa503bc96f08cad151c90ab0c4b5b2f1dcf",
+        "vllm": "5df63a7203cdb9328d824a27b682e77c7b9928be"
+      }
+    },
+    "releases/v0.34.0": {
+      "label": "v0.34.0（预览）",
+      "shortLabel": "v0.34.0",
+      "vllmRef": "releases/v0.34.0",
+      "repos": {
+        "vllm-ascend": "4fdaeb39dfb50cf4b7ffa7f3c7df90d396bb0ea6",
+        "vllm": "62d4bc3c7e33b1b6c906e233e6af2d3506c482ca"
+      }
+    },
+    "main": {
+      "label": "main",
+      "shortLabel": "main",
+      "vllmRef": "main",
+      "repos": {
+        "vllm-ascend": "d99459164dddfb6115d7ec6b07fe476a77706a92",
+        "vllm": "65ada0c40e18d1100deee9c3deb351326a309e82"
+      }
+    }
+  },
+  "exceptions": {
+    "rfork": {
+      "ref": "rfork:main",
+      "label": "RFork 工作版",
+      "shortLabel": "RFork 工作版",
+      "baseline": "main",
+      "repos": {
+        "vllm-ascend": "d99459164dddfb6115d7ec6b07fe476a77706a92"
+      },
+      "archivePins": {
+        "vllm-ascend": "9228f19e678b3a1a8e6a399641f87fd638901419"
+      }
+    },
+    "glm-5-3-flash": {
+      "ref": "glm-5-3-flash",
+      "label": "GLM-5.3-Flash 历史基线",
+      "repos": {
+        "vllm-ascend": "db701c1fd31de40ab028628ee2580ae68c7fd3c0",
+        "vllm": "0fc695fc6d1d82e9a5ac6835ac8e4e1c83703665"
+      }
+    }
+  },
+  "retired": [
+    {
+      "ref": "releases/v0.23.0",
+      "versionPattern": "v?0\\.23(?:\\.\\d+)?",
+      "repos": {
+        "vllm-ascend": "2c59ff1047573f40a471cf7535f01a8877344415"
+      },
+      "matchShas": ["2c59ff10"]
+    },
+    {
+      "ref": "releases/v0.26.0rc",
+      "versionPattern": "v?0\\.26(?:\\.\\d+)?(?:rc\\d*)?",
+      "repos": {
+        "vllm-ascend": "2ed6cbbaf481d84cfd3f2d01d47bcf79ee064c1f",
+        "vllm": "568afb3a13806beb53bb2e6bd518269357b237c0"
+      },
+      "matchShas": ["2ed6cbba", "568afb3a"]
+    },
+    {
+      "ref": "releases/v0.30.0rc2",
+      "versionPattern": "v?0\\.30\\.0rc2",
+      "repos": {
+        "vllm-ascend": "7d825229c77025cfb185a010c25819c1214b9450"
+      },
+      "matchShas": ["7d825229"]
+    }
+  ]
+}

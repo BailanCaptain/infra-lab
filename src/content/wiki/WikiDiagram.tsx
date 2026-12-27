@@ -512,7 +512,7 @@ export function zoomLightboxAroundPoint(
   );
 }
 
-function svgIntrinsicWidth(svg: string | undefined): number | null {
+function svgIntrinsicDimensions(svg: string | undefined): { width: number; height: number | null } | null {
   if (!svg) return null;
   const openTag = svg.match(/<svg\b[^>]*>/i)?.[0];
   if (!openTag) return null;
@@ -522,12 +522,19 @@ function svgIntrinsicWidth(svg: string | undefined): number | null {
       .trim()
       .split(/[\s,]+/)
       .map(Number);
-    if (parts.length === 4 && Number.isFinite(parts[2]) && parts[2]! > 0) return parts[2]!;
+    if (parts.length === 4 && Number.isFinite(parts[2]) && parts[2]! > 0) {
+      const h = Number.isFinite(parts[3]) && parts[3]! > 0 ? parts[3]! : null;
+      return { width: parts[2]!, height: h };
+    }
   }
   const w = openTag.match(/\bwidth=["']([0-9.]+)(?:px)?["']/i)?.[1];
   if (w) {
     const num = Number(w);
-    if (Number.isFinite(num) && num > 0) return num;
+    if (Number.isFinite(num) && num > 0) {
+      const hRaw = openTag.match(/\bheight=["']([0-9.]+)(?:px)?["']/i)?.[1];
+      const hNum = hRaw ? Number(hRaw) : Number.NaN;
+      return { width: num, height: Number.isFinite(hNum) && hNum > 0 ? hNum : null };
+    }
   }
   return null;
 }
@@ -810,7 +817,9 @@ export function WikiDiagram({
   // React 19 只要 {__html} 换了个对象就重写 innerHTML：滚动提示的状态一变，整张 SVG 就被重新注入，
   // 分镜播放器裁好的画布和飞到一半的块都会被冲掉。对象跟着 safe 走，图没变就不重写。
   const html = useMemo(() => ({ __html: safe ?? "" }), [safe]);
-  const intrinsicWidth = useMemo(() => svgIntrinsicWidth(svg), [svg]);
+  const intrinsicDims = useMemo(() => svgIntrinsicDimensions(svg), [svg]);
+  const intrinsicWidth = intrinsicDims?.width ?? null;
+  const intrinsicHeight = intrinsicDims?.height ?? null;
   const caption = svg ? captionOf(svg) : "";
   const hint = useScrollHint(safe);
   const plateState = usePlateImageStatus(plateImages, hint.hostRef);
@@ -841,6 +850,10 @@ export function WikiDiagram({
           "--diagram-svg-width": `${Math.ceil(intrinsicWidth)}px`,
           "--diagram-min-width": `${minReadableWidth}px`,
           "--diagram-frame-width": `${Math.max(680, Math.ceil(intrinsicWidth))}px`,
+          contentVisibility: "auto",
+          ...(intrinsicHeight !== null && intrinsicHeight > 0
+            ? { containIntrinsicSize: `auto ${Math.ceil(intrinsicHeight + 76)}px` }
+            : {}),
         } as CSSProperties)
       : undefined;
   const closeLightbox = () => {

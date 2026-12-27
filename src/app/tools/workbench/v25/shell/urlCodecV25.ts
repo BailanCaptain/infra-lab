@@ -1,10 +1,28 @@
-import type { KvCacheDtype, WeightPrecision } from "../../../../../sim/modelspec/deployCalculator";
-import { type AscendCalcCardId, getAscendCalcCard } from "../../../../../sim/modelspec/deployCards";
+import type { KvCacheDtype } from "../../../../../sim/modelspec/deployCalculator";
+import {
+  ASCEND_CALC_CARD_ID_SET,
+  type AscendCalcCardId,
+  getAscendCalcCard,
+  normalizeAscendCalcCardAlias,
+} from "../../../../../sim/modelspec/deployCards";
 import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/modelResolution";
-import type { SupportedPdConnector } from "../../../../../sim/modelspec/scriptImporter";
+import { WEIGHT_PRECISION_ID_SET, type WeightPrecision } from "../../../../../sim/modelspec/precisions";
+import {
+  BOOLEAN_FIELD_KEYS,
+  DEGREE_FIELD_KEYS,
+  EXPERIMENT_FIELD_LIMITS,
+  INSTANCE_COUNT_FIELD_KEYS,
+  KV_CACHE_DTYPES,
+  sanitizeOverrideFieldValue,
+  URL_CFG_ALLOWED_KEYS,
+} from "../../../../../sim/pareto/a3/experimentFieldRegistry";
 import type { LaneKey, RequestId, RunId } from "../../../../../sim/pareto/a3/workbenchContracts";
 import type { RuntimeLoad } from "../../../../../sim/pareto/a3/workbenchSnapshots";
-import type { WorkbenchConfigOverrides } from "../../../../../sim/pareto/a3/workbenchTrace";
+import {
+  formatUnsupportedPdConnectorBlocker,
+  normalizeSupportedPdConnector,
+  type WorkbenchConfigOverrides,
+} from "../../../../../sim/pareto/a3/workbenchTrace";
 import {
   type Axis,
   DEFAULT_V25_SLO,
@@ -14,7 +32,12 @@ import {
   type Stage,
   type TimeRange,
 } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
-import type { CudaGraphMode, RuleVersion } from "../../../../../sim/rules/types";
+import {
+  CUDA_GRAPH_MODES,
+  type CudaGraphMode,
+  RULE_VERSIONS,
+  type RuleVersion,
+} from "../../../../../sim/rules/types";
 import { preserveWikiBackParams } from "../../../workbenchHandoffStore";
 import { buildCleanPdChallengeOverrides } from "../../workbenchSimBridge";
 
@@ -80,6 +103,10 @@ export interface ParsedV25UrlState {
   readonly slo: Slo | null;
   readonly connector: string | null;
   readonly visibleHbmGiB: number | null;
+  readonly weightRevision: string | null;
+  readonly initialRank: number | null;
+  readonly knobId: string | null;
+  readonly notice: string | null;
   readonly acceptTightBudgetRisk: boolean;
   readonly parseError: ParsedV25UrlError | null;
 }
@@ -228,151 +255,35 @@ export const GOLDEN_RECIPE_CONFIGS_V25: Readonly<
   },
 });
 
-export const MAX_ROLE_WORLD_SIZE = 128;
-export const MAX_INSTANCES_PER_ROLE = 16;
-export const MAX_AGGREGATE_RANK_BINDINGS = 2048;
+export const MAX_ROLE_WORLD_SIZE = EXPERIMENT_FIELD_LIMITS.maxDegree;
+export const MAX_INSTANCES_PER_ROLE = EXPERIMENT_FIELD_LIMITS.maxInstancesPerRole;
+export const MAX_AGGREGATE_RANK_BINDINGS = EXPERIMENT_FIELD_LIMITS.maxAggregateRankBindings;
 const MAX_COMPACT_CFG_CHARS = 2400;
 const MAX_CUSTOM_MODEL_BYTES = 65_536;
 
-const ALLOWED_CFG_OVERRIDE_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> = new Set([
-  "topology",
-  "version",
-  "cardId",
-  "weightPrecision",
-  "kvCacheDtype",
-  "tpSize",
-  "dpSize",
-  "ppSize",
-  "pcpSize",
-  "dcpSize",
-  "dpLocalSize",
-  "enableEp",
-  "enableSharedExpertDp",
-  "enableEplb",
-  "dynamicEplb",
-  "numRedundantExperts",
-  "eplbRedundantExperts",
-  "gpuMemoryUtilization",
-  "maxModelLen",
-  "allowLongMaxModelLen",
-  "maxNumBatchedTokens",
-  "maxNumSeqs",
-  "blockSize",
-  "cudagraphMode",
-  "enforceEager",
-  "maxCudagraphCaptureSize",
-  "hcclBuffsizeMiB",
-  "weightNzMode",
-  "enableMlapo",
-  "useV2ModelRunner",
-  "activationDtype",
-  "instanceCount",
-  "prefillInstances",
-  "decodeInstances",
-  "decodeTpSize",
-  "decodeDpSize",
-  "decodeDpLocalSize",
-  "decodePpSize",
-  "decodePcpSize",
-  "decodeDcpSize",
-  "decodeEnableEp",
-  "decodeMaxNumBatchedTokens",
-  "decodeMaxNumSeqs",
-  "decodeGpuMemoryUtilization",
-  "decodeMaxModelLen",
-  "payloadGiBps",
-  "kvConnector",
-  "shortRequestFirst",
-  "pdGatewayPolicy",
-  "pdGatewayApiReplicas",
-  "allowTightBudgetConditional",
-]);
+const ALLOWED_CFG_OVERRIDE_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> =
+  URL_CFG_ALLOWED_KEYS as ReadonlySet<keyof WorkbenchConfigOverrides>;
 
-const ALLOWED_PD_CONNECTORS: ReadonlySet<SupportedPdConnector> = new Set([
-  "MooncakeConnectorV1",
-  "MooncakeLayerwiseConnector",
-  "NixlConnector",
-]);
+const ALLOWED_EXTERNAL_CARDS: ReadonlySet<AscendCalcCardId> = ASCEND_CALC_CARD_ID_SET;
 
-const ALLOWED_EXTERNAL_CARDS: ReadonlySet<AscendCalcCardId> = new Set([
-  "a2-64g",
-  "a2-32g",
-  "a3-die64g",
-  "310p-24g",
-  "950dt-128g",
-]);
+const ALLOWED_EXTERNAL_VERSIONS: ReadonlySet<RuleVersion> = new Set(RULE_VERSIONS);
 
-const HW_ALIAS_TO_CARD: Readonly<Record<string, AscendCalcCardId>> = Object.freeze({
-  "910b": "a2-64g",
-  a2: "a2-64g",
-  a3: "a3-die64g",
-  "310p": "310p-24g",
-  "950": "950dt-128g",
-  "950dt": "950dt-128g",
-  a5: "950dt-128g",
-});
+const ALLOWED_EXTERNAL_PRECISIONS: ReadonlySet<WeightPrecision> = WEIGHT_PRECISION_ID_SET;
 
-const ALLOWED_EXTERNAL_VERSIONS: ReadonlySet<RuleVersion> = new Set([
-  "v0.30.0",
-  "v0.32.0rc",
-  "v0.34.0",
-  "main",
-  "rfork",
-]);
+const ALLOWED_EXTERNAL_KV_DTYPES: ReadonlySet<KvCacheDtype> = new Set(KV_CACHE_DTYPES);
 
-const ALLOWED_EXTERNAL_PRECISIONS: ReadonlySet<WeightPrecision> = new Set([
-  "bf16",
-  "fp16",
-  "w8a8",
-  "w8a8_dynamic",
-  "w4a8",
-  "fp8_block",
-  "w8a8sc_310p",
-]);
+const ALLOWED_EXTERNAL_CUDAGRAPH_MODES: ReadonlySet<CudaGraphMode> = new Set(CUDA_GRAPH_MODES);
 
-const ALLOWED_EXTERNAL_KV_DTYPES: ReadonlySet<KvCacheDtype> = new Set(["auto", "int8", "mxfp8"]);
+const DEGREE_OVERRIDE_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> = DEGREE_FIELD_KEYS as ReadonlySet<
+  keyof WorkbenchConfigOverrides
+>;
 
-const ALLOWED_EXTERNAL_CUDAGRAPH_MODES: ReadonlySet<CudaGraphMode> = new Set([
-  "NONE",
-  "PIECEWISE",
-  "FULL_DECODE_ONLY",
-  "FULL",
-  "FULL_AND_PIECEWISE",
-]);
+const INSTANCE_COUNT_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> =
+  INSTANCE_COUNT_FIELD_KEYS as ReadonlySet<keyof WorkbenchConfigOverrides>;
 
-const DEGREE_OVERRIDE_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> = new Set([
-  "tpSize",
-  "dpSize",
-  "ppSize",
-  "pcpSize",
-  "dcpSize",
-  "dpLocalSize",
-  "decodeTpSize",
-  "decodeDpSize",
-  "decodeDpLocalSize",
-  "decodePpSize",
-  "decodePcpSize",
-  "decodeDcpSize",
-]);
-
-const INSTANCE_COUNT_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> = new Set([
-  "instanceCount",
-  "prefillInstances",
-  "decodeInstances",
-]);
-
-const BOOLEAN_OVERRIDE_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> = new Set([
-  "enableEp",
-  "enableSharedExpertDp",
-  "enableEplb",
-  "dynamicEplb",
-  "allowLongMaxModelLen",
-  "enforceEager",
-  "enableMlapo",
-  "useV2ModelRunner",
-  "decodeEnableEp",
-  "allowTightBudgetConditional",
-]);
+const BOOLEAN_OVERRIDE_KEYS: ReadonlySet<keyof WorkbenchConfigOverrides> = BOOLEAN_FIELD_KEYS as ReadonlySet<
+  keyof WorkbenchConfigOverrides
+>;
 
 function isSafeIntInRange(v: unknown, min: number, max: number): v is number {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= min && v <= max;
@@ -391,113 +302,33 @@ type FieldSanitizeResult =
     };
 
 function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): FieldSanitizeResult {
-  if (DEGREE_OVERRIDE_KEYS.has(k)) {
-    if (typeof v !== "number" || !Number.isSafeInteger(v)) {
-      return { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `参数 ${k} 必须为整数。` };
-    }
-    if (v < 1 || v > MAX_ROLE_WORLD_SIZE) {
-      return {
-        ok: false,
-        code: "DEPLOYMENT_BOUNDS_EXCEEDED",
-        reason: `并行度 ${k}=${v} 超出工作台安全范围（1–${MAX_ROLE_WORLD_SIZE}）。`,
-      };
-    }
-    return { ok: true, value: v };
-  }
-  if (INSTANCE_COUNT_KEYS.has(k)) {
-    if (typeof v !== "number" || !Number.isSafeInteger(v)) {
-      return { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `实例数 ${k} 必须为整数。` };
-    }
-    if (v < 1 || v > MAX_INSTANCES_PER_ROLE) {
-      return {
-        ok: false,
-        code: "DEPLOYMENT_BOUNDS_EXCEEDED",
-        reason: `实例数 ${k}=${v} 超出工作台安全范围（1–${MAX_INSTANCES_PER_ROLE}）。`,
-      };
-    }
-    return { ok: true, value: v };
-  }
-  if (BOOLEAN_OVERRIDE_KEYS.has(k)) {
-    if (typeof v !== "boolean") {
-      return { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `参数 ${k} 必须为布尔值。` };
-    }
-    return { ok: true, value: v };
+  if (DEGREE_OVERRIDE_KEYS.has(k) || INSTANCE_COUNT_KEYS.has(k) || BOOLEAN_OVERRIDE_KEYS.has(k)) {
+    return sanitizeOverrideFieldValue(k, v);
   }
   switch (k) {
     case "topology":
-      return v === "mixed" || v === "pd"
-        ? { ok: true, value: v }
-        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `不支持的拓扑类型 topology=${String(v)}。` };
     case "version":
-      return typeof v === "string" && ALLOWED_EXTERNAL_VERSIONS.has(v as RuleVersion)
-        ? { ok: true, value: v }
-        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `不支持的版本 version=${String(v)}。` };
     case "cardId":
-      return typeof v === "string" && ALLOWED_EXTERNAL_CARDS.has(v as AscendCalcCardId)
-        ? { ok: true, value: v }
-        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `不支持的昇腾卡型 cardId=${String(v)}。` };
     case "weightPrecision":
-      return typeof v === "string" && ALLOWED_EXTERNAL_PRECISIONS.has(v as WeightPrecision)
-        ? { ok: true, value: v }
-        : {
-            ok: false,
-            code: "INVALID_CONFIG_RECIPE",
-            reason: `不支持的权重精度 weightPrecision=${String(v)}。`,
-          };
     case "kvCacheDtype":
-      return typeof v === "string" && ALLOWED_EXTERNAL_KV_DTYPES.has(v as KvCacheDtype)
-        ? { ok: true, value: v }
-        : {
-            ok: false,
-            code: "INVALID_CONFIG_RECIPE",
-            reason: `不支持的 KV 精度 kvCacheDtype=${String(v)}。`,
-          };
+    case "cudagraphMode":
+    case "weightNzMode":
+    case "pdGatewayPolicy":
+    case "numRedundantExperts":
+    case "eplbRedundantExperts":
+    case "maxNumSeqs":
+    case "decodeMaxNumSeqs":
+    case "hcclBuffsizeMiB":
+      return sanitizeOverrideFieldValue(k, v);
     case "activationDtype":
       if (v === "bfloat16" || v === "bf16") return { ok: true, value: "bfloat16" };
       if (v === "float16" || v === "fp16") return { ok: true, value: "float16" };
-      return {
-        ok: false,
-        code: "INVALID_CONFIG_RECIPE",
-        reason: `不支持的激活精度 activationDtype=${String(v)}。`,
-      };
-    case "cudagraphMode":
-      return typeof v === "string" && ALLOWED_EXTERNAL_CUDAGRAPH_MODES.has(v as CudaGraphMode)
-        ? { ok: true, value: v }
-        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `不支持的图模式 cudagraphMode=${String(v)}。` };
-    case "weightNzMode":
-      return v === 0 || v === 1 || v === 2
-        ? { ok: true, value: v }
-        : {
-            ok: false,
-            code: "INVALID_CONFIG_RECIPE",
-            reason: `不支持的 NZ 模式 weightNzMode=${String(v)}。`,
-          };
-    case "pdGatewayPolicy":
-      return v === "round-robin-proxy" || v === "motor-kv-aware"
-        ? { ok: true, value: v }
-        : {
-            ok: false,
-            code: "INVALID_CONFIG_RECIPE",
-            reason: `不支持的网关策略 pdGatewayPolicy=${String(v)}。`,
-          };
-    case "pdGatewayApiReplicas":
-      return isSafeIntInRange(v, 1, MAX_ROLE_WORLD_SIZE)
-        ? { ok: true, value: v }
-        : {
-            ok: false,
-            code: "INVALID_CONFIG_RECIPE",
-            reason: `pdGatewayApiReplicas=${String(v)} 超出范围。`,
-          };
-    case "numRedundantExperts":
-    case "eplbRedundantExperts":
-      return isSafeIntInRange(v, 0, 4096)
-        ? { ok: true, value: v }
-        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `${k}=${String(v)} 超出范围（0–4096）。` };
+      return sanitizeOverrideFieldValue(k, v);
     case "gpuMemoryUtilization":
-    case "decodeGpuMemoryUtilization":
-      return isFiniteInRange(v, 0.1, 1.0)
-        ? { ok: true, value: Number(v.toFixed(4)) }
-        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `${k}=${String(v)} 超出范围（0.1–1.0）。` };
+    case "decodeGpuMemoryUtilization": {
+      const res = sanitizeOverrideFieldValue(k, v);
+      return res.ok ? { ok: true, value: Number((res.value as number).toFixed(4)) } : res;
+    }
     case "maxModelLen":
     case "decodeMaxModelLen":
       return isSafeIntInRange(v, 32, 1_048_576)
@@ -509,11 +340,6 @@ function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): F
       return isSafeIntInRange(v, 1, 1_048_576)
         ? { ok: true, value: v }
         : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `${k}=${String(v)} 超出范围。` };
-    case "maxNumSeqs":
-    case "decodeMaxNumSeqs":
-      return isSafeIntInRange(v, 1, 65_536)
-        ? { ok: true, value: v }
-        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `${k}=${String(v)} 超出范围。` };
     case "blockSize":
       return isSafeIntInRange(v, 16, 1024)
         ? { ok: true, value: v }
@@ -522,22 +348,65 @@ function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): F
             code: "INVALID_CONFIG_RECIPE",
             reason: `blockSize=${String(v)} 超出范围（16–1024）。`,
           };
-    case "hcclBuffsizeMiB":
-      return isSafeIntInRange(v, 1, 65_536)
-        ? { ok: true, value: v }
-        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `hcclBuffsizeMiB=${String(v)} 超出范围。` };
     case "payloadGiBps":
       return isFiniteInRange(v, 0.1, 10_000)
         ? { ok: true, value: v }
         : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `payloadGiBps=${String(v)} 超出范围。` };
-    case "kvConnector":
-      return typeof v === "string" && ALLOWED_PD_CONNECTORS.has(v as SupportedPdConnector)
-        ? { ok: true, value: v }
+    case "kvConnector": {
+      const normalized = normalizeSupportedPdConnector(v);
+      return normalized
+        ? { ok: true, value: normalized }
         : {
             ok: false,
             code: "INVALID_CONFIG_RECIPE",
             reason: `不支持的 KV 连接器 kvConnector=${String(v)}。`,
           };
+    }
+    case "totalDeviceGiB":
+      return isFiniteInRange(v, 1, 1024)
+        ? { ok: true, value: Number(v.toFixed(4)) }
+        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `totalDeviceGiB=${String(v)} 超出范围。` };
+    case "weightRevision":
+      return typeof v === "string" && (v === "" || /^[A-Za-z0-9._-]{1,128}$/.test(v))
+        ? { ok: true, value: v }
+        : {
+            ok: false,
+            code: "INVALID_CONFIG_RECIPE",
+            reason: `无效的权重版本标识 weightRevision=${String(v)}。`,
+          };
+    case "exportBlockReasons": {
+      if (!Array.isArray(v) || v.length === 0 || v.length > 8) {
+        return {
+          ok: false,
+          code: "INVALID_CONFIG_RECIPE",
+          reason: "exportBlockReasons 必须为 1–8 条非空阻断原因数组。",
+        };
+      }
+      const cleaned: string[] = [];
+      for (const item of v) {
+        if (typeof item !== "string") {
+          return {
+            ok: false,
+            code: "INVALID_CONFIG_RECIPE",
+            reason: "exportBlockReasons 元素必须为字符串。",
+          };
+        }
+        const cleanedChars = Array.from(item, (ch) => {
+          const code = ch.charCodeAt(0);
+          return code < 32 || code === 127 ? " " : ch;
+        }).join("");
+        const trimmed = cleanedChars.trim();
+        if (!trimmed || trimmed.length > 240) {
+          return {
+            ok: false,
+            code: "INVALID_CONFIG_RECIPE",
+            reason: "exportBlockReasons 原因长度超出 1–240 字符范围。",
+          };
+        }
+        cleaned.push(trimmed);
+      }
+      return { ok: true, value: cleaned };
+    }
     case "shortRequestFirst": {
       if (!v || typeof v !== "object" || Array.isArray(v)) {
         return { ok: false, code: "INVALID_CONFIG_RECIPE", reason: "shortRequestFirst 必须为对象。" };
@@ -576,7 +445,7 @@ function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): F
       return { ok: true, value: out };
     }
     default:
-      return { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `不支持的参数键 ${String(k)}。` };
+      return sanitizeOverrideFieldValue(k, v);
   }
 }
 
@@ -1062,6 +931,7 @@ const V25_OWNED_QUERY_KEYS: ReadonlySet<string> = new Set([
   "pool",
   "mode",
   "analysis",
+  "knob",
   "rev",
   "repo",
   "weightRev",
@@ -1076,6 +946,7 @@ const V25_OWNED_QUERY_KEYS: ReadonlySet<string> = new Set([
   "devices",
   "mid",
   "traits",
+  "vit",
   "fromPage",
   "fromAnchor",
 ]);
@@ -1171,11 +1042,14 @@ function parseExternalDeploymentOverrides(
 ): {
   readonly overrides: WorkbenchConfigOverrides;
   readonly visibleHbmGiB: number | null;
+  readonly weightRevision: string | null;
   readonly connector: string | null;
+  readonly notice: string | null;
   readonly error: ParsedV25UrlError | null;
 } {
   const out: Record<string, unknown> = {};
   let boundsError: ParsedV25UrlError | null = null;
+  let notice: string | null = null;
   const topoRaw = params.get("topology")?.trim().toLowerCase();
 
   const readBoundedDegree = (paramName: string, targetKey: keyof WorkbenchConfigOverrides) => {
@@ -1229,9 +1103,9 @@ function parseExternalDeploymentOverrides(
   if (cardRaw && ALLOWED_EXTERNAL_CARDS.has(cardRaw as AscendCalcCardId)) {
     out.cardId = cardRaw as AscendCalcCardId;
   } else {
-    const hwRaw = params.get("hw")?.trim().toLowerCase();
-    if (hwRaw && Object.hasOwn(HW_ALIAS_TO_CARD, hwRaw)) {
-      out.cardId = HW_ALIAS_TO_CARD[hwRaw];
+    const hwCard = normalizeAscendCalcCardAlias(params.get("hw"));
+    if (hwCard) {
+      out.cardId = hwCard;
     }
   }
 
@@ -1290,15 +1164,23 @@ function parseExternalDeploymentOverrides(
   const v2 = parseBoolParam(params.get("v2"));
   if (v2 !== null) out.useV2ModelRunner = v2;
 
+  const vit = parseBoolParam(params.get("vit"));
+  if (vit !== null) out.includeVisionEncoder = vit;
+
   const maxLenRaw = params.get("maxLen")?.trim().toLowerCase();
+  const hasCliCommand = Boolean(
+    params.get("cmd")?.trim() || params.get("pcmd")?.trim() || params.get("dcmd")?.trim(),
+  );
   if (maxLenRaw === "auto") {
     delete out.maxModelLen;
   } else {
     const maxLen = parseBoundedInt(params.get("maxLen"), 32, 1_048_576);
     if (maxLen !== null) {
       out.maxModelLen = maxLen;
-    } else if (stage === "live" && topoRaw !== "pd") {
-      // §6.3: `?stage=live` without explicit safe maxLen keeps 8192
+    } else if (maxLenRaw) {
+      notice = `URL 参数 maxLen=${params.get("maxLen")} 超出有效范围，已回退默认上下文长度。`;
+    } else if (stage === "live" && topoRaw !== "pd" && !hasCliCommand) {
+      // §6.3: `?stage=live` without explicit URL maxLen or CLI command keeps safe 8192
       out.maxModelLen = 8192;
     }
   }
@@ -1318,15 +1200,26 @@ function parseExternalDeploymentOverrides(
     out.gpuMemoryUtilization = Number(u.toFixed(4));
   }
 
-  // Visible HBM override (e.g. WaterTown Ch.36/38 `hbm=60.96` on 64 GiB card)
+  // Visible HBM override (e.g. WaterTown Ch.36/38 `hbm=60.96` on 64 GiB card).
+  // Forward directly as `totalDeviceGiB` without mutating `gpuMemoryUtilization`, preserving real (1 - u) headroom.
   const hbmRaw = parseFiniteNumber(params.get("hbm"));
-  const visibleHbmGiB = hbmRaw !== null && hbmRaw > 0 && hbmRaw <= 1024 ? hbmRaw : null;
-  if (visibleHbmGiB !== null) {
-    const effectiveCardId = (out.cardId as AscendCalcCardId | undefined) ?? "a3-die64g";
-    const cardTotalGiB = getAscendCalcCard(effectiveCardId).hbmGiB;
-    const baseU = typeof out.gpuMemoryUtilization === "number" ? out.gpuMemoryUtilization : 0.9;
-    const scaledU = Math.min(0.98, Math.max(0.1, (visibleHbmGiB / cardTotalGiB) * baseU));
-    out.gpuMemoryUtilization = Number(scaledU.toFixed(4));
+  const effectiveCardId = (out.cardId as AscendCalcCardId | undefined) ?? "a3-die64g";
+  const cardTotalGiB = getAscendCalcCard(effectiveCardId).hbmGiB;
+  let visibleHbmGiB: number | null = null;
+  if (hbmRaw !== null && hbmRaw > 0 && hbmRaw <= 1024) {
+    if (hbmRaw <= cardTotalGiB) {
+      visibleHbmGiB = Number(hbmRaw.toFixed(4));
+      out.totalDeviceGiB = visibleHbmGiB;
+    } else {
+      visibleHbmGiB = cardTotalGiB;
+      notice = notice ?? `URL 参数 hbm=${hbmRaw} 超出该卡型标称 ${cardTotalGiB} GiB，已按标称显存试算。`;
+    }
+  }
+
+  const weightRevRaw = params.get("weightRev")?.trim();
+  const weightRevision = weightRevRaw && /^[A-Za-z0-9._-]{1,128}$/.test(weightRevRaw) ? weightRevRaw : null;
+  if (weightRevision) {
+    out.weightRevision = weightRevision;
   }
 
   const hcclBuff = parseBoundedInt(params.get("hcclBuff"), 1, 65_536);
@@ -1369,14 +1262,22 @@ function parseExternalDeploymentOverrides(
   }
 
   const connectorRaw = params.get("connector")?.trim();
-  const connector = connectorRaw && SAFE_CONNECTOR_RE.test(connectorRaw) ? connectorRaw : null;
-  if (connector && ALLOWED_PD_CONNECTORS.has(connector as SupportedPdConnector)) {
-    out.kvConnector = connector as SupportedPdConnector;
+  const safeConnector = connectorRaw && SAFE_CONNECTOR_RE.test(connectorRaw) ? connectorRaw : null;
+  const normalizedConnector = safeConnector ? normalizeSupportedPdConnector(safeConnector) : null;
+  const connector = normalizedConnector ?? safeConnector;
+  if (normalizedConnector) {
+    out.kvConnector = normalizedConnector;
+  } else if (connectorRaw) {
+    const label = safeConnector ?? connectorRaw.slice(0, 48);
+    out.exportBlockReasons = [
+      ...((out.exportBlockReasons as readonly string[] | undefined) ?? []),
+      formatUnsupportedPdConnectorBlocker(label),
+    ];
   }
 
   const overrides = out as WorkbenchConfigOverrides;
   const aggregateError = boundsError ?? validateDeploymentBounds(overrides);
-  return { overrides, visibleHbmGiB, connector, error: aggregateError };
+  return { overrides, visibleHbmGiB, weightRevision, connector, notice, error: aggregateError };
 }
 
 /**
@@ -1423,7 +1324,16 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
     }
   }
 
-  const stage: Stage = hasExplicitStage ? stageRaw : (golden?.stage ?? "deploy");
+  const legacyTab = params.get("tab")?.trim().toLowerCase() ?? "";
+  const legacyView = params.get("view")?.trim().toLowerCase() ?? "";
+  const legacyPanel = params.get("panel")?.trim().toLowerCase() ?? "";
+  const legacyStage: Stage | null =
+    legacyTab === "perf" || legacyTab === "pareto" || legacyView === "perf" || legacyPanel === "perf"
+      ? "perf"
+      : legacyView === "runtime" || legacyView === "live" || legacyTab === "runtime" || legacyTab === "live"
+        ? "live"
+        : null;
+  const stage: Stage = hasExplicitStage ? stageRaw : (golden?.stage ?? legacyStage ?? "deploy");
 
   const sideRaw = params.get("wb.side");
   const side: Side = sideRaw === "B" ? "B" : sideRaw === "A" ? "A" : (golden?.side ?? "A");
@@ -1465,8 +1375,14 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
   let runtimeLoad: CompactRuntimeLoadV25 | null = null;
   let slo: Slo | null = null;
   let visibleHbmGiB: number | null = null;
+  let weightRevision: string | null = null;
   let connector: string | null = null;
+  let notice: string | null = null;
   let externalWorkload = parseExternalWorkload(params);
+
+  const initialRank = parseBoundedInt(params.get("rank"), 0, MAX_ROLE_WORLD_SIZE - 1);
+  const knobRaw = params.get("knob")?.trim() ?? "";
+  const knobId = knobRaw && /^[A-Za-z0-9._-]{1,80}$/.test(knobRaw) ? knobRaw : null;
 
   const cfgRaw = params.get("wb.cfg");
   if (cfgRaw !== null && cfgRaw.trim() !== "") {
@@ -1488,6 +1404,15 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
       if (typeof initialOverridesA.kvConnector === "string") {
         connector = initialOverridesA.kvConnector;
       }
+      if (typeof initialOverridesA.totalDeviceGiB === "number") {
+        visibleHbmGiB = initialOverridesA.totalDeviceGiB;
+      }
+      if (
+        typeof initialOverridesA.weightRevision === "string" &&
+        initialOverridesA.weightRevision.length > 0
+      ) {
+        weightRevision = initialOverridesA.weightRevision;
+      }
       if (!parseError) {
         parseError =
           validateDeploymentBounds(initialOverridesA) ??
@@ -1498,7 +1423,9 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
     const ext = parseExternalDeploymentOverrides(params, stage);
     initialOverridesA = ext.overrides;
     visibleHbmGiB = ext.visibleHbmGiB;
+    weightRevision = ext.weightRevision;
     connector = ext.connector;
+    notice = ext.notice;
     if (!parseError && ext.error) {
       parseError = ext.error;
     }
@@ -1536,6 +1463,10 @@ export function parseV25UrlParams(params: URLSearchParams): ParsedV25UrlState {
     slo,
     connector,
     visibleHbmGiB,
+    weightRevision,
+    initialRank,
+    knobId,
+    notice,
     acceptTightBudgetRisk,
     parseError,
   };

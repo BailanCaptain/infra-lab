@@ -41,7 +41,7 @@
     <rect x="274" y="207" width="6" height="26" rx="1.5" fill="#936300"/>
     <rect x="283" y="207" width="179" height="26" rx="4" fill="none" stroke="#b8bcb5" stroke-width="1.2" stroke-dasharray="4 4"/>
     <text x="372" y="225" font-size="13.5" fill="#66716d" text-anchor="middle">省 ~50%</text>
-    <text x="478" y="225" font-size="13.5" font-weight="700" fill="#936300">48 层 3.375 GiB + 320 KiB 缩放（占 0.43%）</text>
+    <text x="478" y="225" font-size="13" font-weight="700" fill="#936300">48 层 3.375 GiB + 15 MiB 缩放（单层 320 KiB，占 0.43%）</text>
 
     <!-- 组 3：红框警示条（原生 fp8_block 跨芯片落点对比） -->
     <rect x="20" y="248" width="860" height="122" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>

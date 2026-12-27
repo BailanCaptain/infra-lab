@@ -204,7 +204,7 @@ file: dyntra-lb-fig-watermark-routing
 
 - **`dynamic` 唤醒与休眠**：新请求入组时计算块数，严格大于 `long_req_block_threshold`（默认 `700`）即打标。休眠态下各组每步只做一次 `2` 个整数的 **All-Reduce**（全归约取最大值），只要有一组见过超长请求，所有组同步进入激活态；激活后只要任一组互报中的超长标志为真，就把 `256` 步倒计时清零。
 - **步数起止口径**：`step_counter` 每波请求从零计数（所有组空闲结束一波时归零）；`start_step` 默认 `250`，`end_step` 默认 `-1`（不封顶）。`256` 步计数只在「已激活且处于起止区间内、实际汇总负载」的步骤递增。
-- **门槛单位是「块」，不是 token**：在昇腾默认 `block_size = 128` 下，`700` 块对应 `89,600` token（需至少 `701` 块触发）；而对于单块很大的模型，例如每块 `2,048` token、上下文上限 `262,144` token 时，满长也只有 `128` 块（不足红线的 `18%`），默认 `dynamic` 永不激活，必须调低 `long_req_block_threshold` 或改用 `static`。
+- **门槛单位是「块」，不是 token**：在昇腾默认 `block_size = 128` 下，`700` 块对应 `89,600` token（需至少 `701` 块触发）；而对于单块很大的模型，例如每块 `2,048` token、上下文上限 `262,144` token 时，满长也只有 `128` 块（仅约红线的 `18.3%`），默认 `dynamic` 永不激活，必须调低 `long_req_block_threshold` 或改用 `static`。
 - **超长请求只触发评估，不保证必暂停**：激活后是否换人或暂停仍完全取决于失衡度与吞吐公式判断。
 
 启动检查包含五道硬门禁（不满足直接抛 `ValueError`），外加一道不报错的静默前提：
@@ -237,7 +237,7 @@ file: dyntra-lb-fig-watermark-routing
 | 症状 / 高频踩坑 | 真实根因与边界条件（`v0.30.0` 主基线） | 排查顺序与工程处置 |
 | --- | --- | --- |
 | **启动报未知键错误** | `dyntra_lb_config` **只认嵌套在 `scheduler_config` 内**，没有顶层兼容降级路径；顶层写同名键会被 `AscendConfig` 拒收 | 严格写成 `--additional-config '{"scheduler_config":{"dyntra_lb_config":{"enabled":true}}}'` |
-| **服务正常启动却从未触发均衡** | ① 模型是稠密模型（非 MoE 不建 `DPEngineCoreProc`）；② 处于默认 `dynamic` 模式但无请求超 `700` 块，或未满 `start_step=250`；③ 块长很大导致上下文上限 `< 700` 块 | 先核对是否为 MoE；排障阶段设 `mode="static"`、`start_step=0`、`enable_diagnostics=true` 短跑验证，压测前关掉诊断 |
+| **服务正常启动却从未触发均衡** | ① 模型是稠密模型（非 MoE 不建 `DPEngineCoreProc`）；② 处于默认 `dynamic` 模式但无请求超 `700` 块，或未满 `start_step=250`；③ 块长很大导致上下文上限 `<= 700` 块 | 先核对是否为 MoE；排障阶段设 `mode="static"`、`start_step=0`、`enable_diagnostics=true` 短跑验证，压测前关掉诊断 |
 | **启动直接抛 `ValueError`** | 违反五道检查之一：非 `kv_consumer`（混部或 P 节点）、`DP <= 1`、单 DP 组跨机（`nnodes_within_dp > 1`）、或同开 `enable_balance_scheduling` / `profiling_chunk_config` | 仅在单机多 DP 的 D 节点开启，并关闭互斥调度开关 |
 | **短问答尾延迟毛刺明显变长** | `bubble_threshold` 设得过小导致频繁暂停、换人，打乱同组 **FIFO**（先进先出排队）顺序 | 适当调大 `bubble_threshold`，并确认业务确实以「D 端吞吐优先于单请求顺序」为目标 |
 | **跨机两台各放 1 个 DP 组没报错但行为异常** | `nnodes_within_dp` 仅拦单组跨机，拦不住多组分多机，已超出官方单机解码实例支持范围 | 保持单个 D 实例的所有 DP 组在同一物理机内 |

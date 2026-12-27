@@ -140,8 +140,8 @@ file: ascend-patch-system-fig-lifecycle
 把视线拉长到 `v0.30.0 → v0.34.0 / main` 的演进周期，能清楚看到这套脚手架是如何一步步**先收拢、再瘦身**的：
 
 - **`v0.30.0`（65 个 `patch_*.py`）**：第一代与第二代模型运行器（MRV1 与 MRV2）并存，目录分三层——`patch/platform` 占 **32** 个、`patch/worker` 占 **19** 个、`patch/worker/patch_v2` 占 **14** 个；芯片差异收敛到硬件画像（`HardwareProfile`）能力表门控，默认仍走 MRV1。
-- **`v0.32.0rc`（68 个 `patch_*.py`）**：默认切换到 MRV2，`patch_v2/` 子目录整体退役并扁平合入 `patch/worker/`（`35` 平台 + `33` Worker），`_ensure_global_patch` 在打全局补丁前会先锁定 V2 运行器配置。
-- **`v0.34.0` 与 `main`（瘦身至 53 个 `patch_*.py`）**：随着上游正式吸收了 KV 缓存分组工具、数据类型注册、MRV2 切换逻辑与部分模型解析，平台目录从 32/35 个大幅削减到 **24** 个，Worker 目录收束为 **29** 个，跨进程协调与调度补丁逐步回归上游正门（详细四版本对比与源码锚点见文末自动合并的四版本演进矩阵）。
+- **`v0.32.0rc`（72 个 `patch_*.py`）**：默认切换到 MRV2，`patch_v2/` 子目录退役并扁平合入 `patch/worker/`（`35` 平台 + `33` Worker），另保留 `4` 个 `patch/worker/patch_v1/` 回退补丁；`_ensure_global_patch` 在打全局补丁前会先锁定 V2 运行器配置。
+- **`v0.34.0`（54 个）与 `main`（56 个 `patch_*.py`）**：随一代运行器与 `patch_v1/` 彻底删除，且上游吸收了 KV 缓存分组工具、数据类型注册与运行器切换逻辑，平台目录缩减至 **25** 个，Worker 目录在 `v0.34.0` 为 **29** 个、`main` 为 **31** 个（详细四版本对比与源码锚点见文末「对照源码 · [版本差异](#版本差异)」）。
 
 ## 同一个进程里，global patch 为什么只打一遍
 
@@ -189,7 +189,7 @@ file: ascend-patch-system-fig-lifecycle
 | **启动直接报 `AttributeError` 或导入中断** | 上游 vLLM 与 `vllm-ascend` 版本不匹配，上游重命名或删除了被补丁引用的符号；通用插件入口外无异常兜底，异常直接中止进程初始化 | 先核对已装 `vllm` 与 `vllm-ascend` 版本配套；若运行自改带后缀版本导致版本分支判错，显式设置 `VLLM_VERSION` |
 | **Worker 报 `NotImplementedError`（多注意力层 KV 绑定）** | 该 Worker 进程内 `patch/worker`（如 `patch_bind_kv_cache`）未成功生效，落回了上游仅支持 CUDA/XPU/CPU 的原实现 | 先确认进程归属，再检查该 Worker 的 `sys.modules` 与 `NPUWorker.__init__` 是否正常走过 `adapt_patch()` |
 | **改了补丁或加了环境变量，但线上仍跑旧逻辑** | `from ... import ...` 消费方副本未同步覆写，或补丁内部开关为关已首行回退父类，或只检查了前端进程未查 EngineCore/Worker | 在目标进程内同时打印源模块与消费方模块的函数 `__code__.co_filename` 及类的 MRO |
-| **升级 `v0.30.0 → v0.34.0 / main` 后找不到 `patch_v2/` 或旧补丁文件** | `v0.32.0rc` 起退役 `patch_v2/` 并合入 `patch/worker/`；`v0.34.0` 起随着上游合入，文件总数从 65 精简至 53（`patch_kv_cache_utils`、`patch_use_v2_model_runner` 等已移除） | 对照文末四版本演进矩阵确认新位置，勿按旧路径排查或强行恢复退役环境变量 `VLLM_USE_V2_MODEL_RUNNER=0` |
+| **升级 `v0.30.0 → v0.34.0 / main` 后找不到 `patch_v2/` 或旧补丁文件** | `v0.32.0rc` 起退役 `patch_v2/` 并合入 `patch/worker/`（另留 `4` 个 `patch_v1/`）；`v0.34.0` 与 `main` 彻底删除 `patch_v1/`，文件总数从 `65` 收敛至 `54` / `56`（`patch_kv_cache_utils`、`patch_use_v2_model_runner` 等已移除） | 对照文末「对照源码 · [版本差异](#版本差异)」确认新位置，勿按旧路径排查或强行恢复退役环境变量 `VLLM_USE_V2_MODEL_RUNNER=0` |
 | **手工重载（reload）补丁模块导致递归爆栈** | 包装型补丁先保存原函数再改绑符号，入口去重不等于补丁本身幂等，重跑会把包装器自身存成“原函数” | 严禁在同进程内对已导入的补丁模块调用 `importlib.reload`，修改配置或代码必须重启进程 |
 
 ## 对照源码
@@ -210,4 +210,4 @@ patch 没有全局总开关；在 `v0.30.0` 主基线下，主要入口条件如
 
 - **分流函数与进程入口（`v0.30.0` `c09d3e20`）**：`_ensure_global_patch`、三个通用插件入口（连接器、加载器、采集器）与模型注册入口见 `vllm_ascend/__init__.py#L55-L109` [C1]；分流函数 `adapt_patch` 见 `vllm_ascend/utils.py#L683-L689` [C2]；平台准备钩子 `pre_register_and_update` 见 `vllm_ascend/platform.py#L307-L320` [C3]；`NPUWorker.__init__` 构造开头调用 `adapt_patch()` 见 `vllm_ascend/worker/worker.py#L124-L165` [C4]。
 - **上游去重、双处改写与设计文档**：`from-import` 双处改写范例见 `patch_kv_cache_utils.py#L655-L675`（同步覆写 `vllm.v1.engine.core.resolve_kv_cache_block_sizes`）[C5]；Worker 通信组扩展 `GroupCoordinatorPatch` 见 `patch/worker/patch_distributed.py#L95-L145` [C6]；上游插件加载前置标记 `plugins_loaded` 见 `vllm/plugins/__init__.py#L77-L95` [C7]；官方 `Less is more` 规范见设计文档 `docs/source/developer_guide/Design_Documents/patch.md#L1-L55` [S8]（其中早期“EngineCore 默认无法打 patch”的限制描述已落后于当前 `_ensure_global_patch` 代码实现）；离线全量清单与注释归档见快照 [S9]。
-- **口径与推导边界**：目录文件计数（`v0.30.0`: `32+19+14=65`；`v0.32.0rc`: `35+33=68`；`v0.34.0 / main`: `24+29=53`）按各固定 commit 下 `patch_*.py` 实点得出 [D]；实际运行进程中每条补丁是否命中热路径仍须结合目标进程的 `sys.modules`、函数代码路径与调用栈确认，不能仅靠静态文件清单推断 [I]。
+- **口径与推导边界**：目录文件计数（`v0.30.0`: `32+19+14=65`；`v0.32.0rc`: `35+33+4(patch_v1)=72`；`v0.34.0`: `25+29=54`；`main`: `25+31=56`）按各固定 commit 下 `patch_*.py` 实点得出 [D]；实际运行进程中每条补丁是否命中热路径仍须结合目标进程的 `sys.modules`、函数代码路径与调用栈确认，不能仅靠静态文件清单推断 [I]。

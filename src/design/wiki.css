@@ -1185,21 +1185,19 @@
   overflow-wrap: anywhere;
   line-height: 1.5;
 }
-@media (min-width: 641px) {
-  :is(.wiki-body, .wiki-chat-prose) :is(p, li, blockquote, dd, td, th) code .wiki-code-long {
-    display: inline-block;
-    max-width: 100%;
-  }
-  .wiki-body td.is-label {
-    white-space: normal;
-    min-width: 9.5em;
-    max-width: 15em;
-    word-break: keep-all;
-  }
-  .wiki-body td:first-child:not(.is-label) {
-    min-width: 10em;
-    word-break: keep-all;
-  }
+:is(.wiki-body, .wiki-chat-prose) :is(p, li, blockquote, dd, td, th) code .wiki-code-long {
+  display: inline-block;
+  max-width: 100%;
+}
+.wiki-body td.is-label {
+  white-space: normal;
+  min-width: 9.5em;
+  max-width: 15em;
+  word-break: keep-all;
+}
+.wiki-body td:first-child:not(.is-label) {
+  min-width: 10em;
+  word-break: keep-all;
 }
 .wiki-body pre {
   padding: 14px 16px;
@@ -1676,15 +1674,10 @@
   height: auto;
 }
 .wiki-diagram-svg svg {
-  width: var(--diagram-svg-width, auto);
+  width: clamp(var(--diagram-min-width, 0px), 100%, var(--diagram-svg-width, 100%));
+  max-width: none;
+  flex-shrink: 0;
   font-family: var(--font-sans);
-}
-@media (min-width: 640px) {
-  .wiki-diagram-svg svg {
-    width: clamp(var(--diagram-min-width, 0px), 100%, var(--diagram-svg-width, 100%));
-    max-width: none;
-    flex-shrink: 0;
-  }
 }
 :root[data-theme="basalt"] :is(.wiki-diagram-svg, .wiki-diagram-lightbox-canvas) > svg {
   background-color: var(--color-surface);
@@ -2214,9 +2207,16 @@
 }
 /* ---------- 6. Roadmap, Edu Track & Param Explorer ---------- */
 .wiki-edu-track {
+  display: flex;
   border-radius: 2px;
   height: 10px;
   background: var(--color-surface-sunken);
+}
+.wiki-edu-lane-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
 }
 :is(.wiki-roadmap-card.is-next, .wiki-edu-fix-btn) {
   border-color: var(--color-signal, var(--color-ink));
@@ -2275,6 +2275,7 @@
   font: 600 var(--text-caption) / 1.4 var(--font-sans);
 }
 .wiki-edu-wire {
+  fill: none;
   height: 1px;
   background: var(--color-line-strong);
 }
@@ -2335,16 +2336,6 @@
 }
 .wt-code-fence-btn.is-copied {
   border-color: var(--color-token);
-}
-@media (max-width: 820px) {
-  :is(.wiki-param-explorer, .wiki-edu-dual-grid, .wiki-myth-head),
-  .wiki-body .wiki-myth-board > ul.wiki-myth-list > li.wiki-myth-item {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  :is(.wiki-myth-head-myth, .wiki-myth-claim) {
-    border-right: 0;
-    border-bottom: 1px solid var(--color-line);
-  }
 }
 
 /* ---------- 9. 3-Layer Zero-Clutter Contextual Ask (Dock, Selection Bar, Quote Chip) ---------- */
@@ -2604,15 +2595,6 @@
   color: var(--color-ink);
 }
 
-@media (max-width: 640px) {
-  .wiki-ask-dock-chip,
-  .wiki-ask-dock-sep {
-    display: none;
-  }
-  .wiki-ask-dock {
-    padding: 0 8px 0 10px;
-  }
-}
 /* ---------- 10. Widescreen (2K / 4K) Editorial Scale & Balanced 3-Column Spread ---------- */
 @media (min-width: 1720px) {
   :root {

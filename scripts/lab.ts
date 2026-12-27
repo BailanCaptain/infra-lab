@@ -134,11 +134,11 @@ export function buildLabDagNodes(root: string): LabTaskNode<{ readonly root: str
     ),
     pnpmStep(
       "check:content",
-      "Verify registry parity with disk markdown",
-      ["wiki:build"],
+      "Verify registry parity with disk markdown (read-only; never auto-builds)",
+      [],
       ["run", "check:content"],
     ),
-    pnpmStep("wiki:lint", "Run wiki semantic & citation lint", ["wiki:build"], ["run", "wiki:lint"]),
+    pnpmStep("wiki:lint", "Run wiki semantic & citation lint (read-only)", [], ["run", "wiki:lint"]),
     {
       id: "snapshot:warm",
       description: "Warm lock-free incremental snapshot & compilation cache",
@@ -192,7 +192,7 @@ function printHelp(): void {
       "  build    Topological check:deps -> wiki:build -> snapshot:warm -> typecheck -> vite build",
       "  check    Topological typecheck -> lint -> check:deps -> check:content -> diagrams -> wiki:lint",
       "  verify   Full check DAG + fast unit test tier (pnpm test:unit)",
-      "  sync     Rebuild wiki registry, diagrams, and warm incremental cache",
+      "  sync     Rebuild local wiki registry, diagrams, and warm incremental cache",
       "  serve    Start unified Vite web + local API server (pnpm dev:all)",
       "  mcp      Start zero-divergence read-only MCP stdio server (pnpm wiki:mcp)",
       "  status   Lock-free snapshot, incremental cache, and workflow.lock health check",

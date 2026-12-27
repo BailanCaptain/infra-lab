@@ -307,7 +307,6 @@ export function mountQwenStage({
   const syncResponsiveClasses = () => {
     host.classList.toggle('short', H < 500);
     host.classList.toggle('narrow', W < 700);
-    host.classList.toggle('micro', W < 540 || H < 300);
   };
   syncResponsiveClasses();
 
@@ -1712,7 +1711,7 @@ export function mountQwenStage({
     }
 
     if (t.kind === 'bars') {
-      const maxRows = W < 540 ? 2 : H < 500 ? 3 : t.bars.length;
+      const maxRows = H < 500 ? 3 : t.bars.length;
       const rows = t.bars
         .slice(0, maxRows)
         .map(([lbl, frac, valTxt]) => {
@@ -1728,7 +1727,7 @@ export function mountQwenStage({
       const cLim = t.activeCol;
       const mat = t.matrix || RAW_6X6;
       const hd = ['<span>Q\\K</span>', ...QWEN_TOKENS.map((w) => `<span class="hd">${w.text}</span>`)].join('');
-      const rowIndices = W < 540 ? [rIdx] : H < 500 ? [0, 2, rIdx] : [0, 1, 2, 3, 4, 5];
+      const rowIndices = H < 500 ? [0, 2, rIdx] : [0, 1, 2, 3, 4, 5];
       const body = [...new Set(rowIndices)]
         .map((i) => {
           const cells = [0, 1, 2, 3, 4, 5]
@@ -1935,7 +1934,7 @@ export function mountQwenStage({
     }
 
     if (t.kind === 'bars') {
-      const maxRows = W < 540 ? 2 : H < 500 ? 3 : t.bars.length;
+      const maxRows = H < 500 ? 3 : t.bars.length;
       const shown = t.bars.slice(0, maxRows);
       const reveal = ph === 'pick' ? 0.35 : ph === 'pull' ? 0.45 + 0.55 * ease(pu) : 1;
       const structKey = `bars:${shown.length}`;

@@ -1134,7 +1134,11 @@ export const LayerComputeStage = memo(
             </span>
             {step.kvTrafficBytes > 0 && (
               <span>
-                {step.kvAction === "engram_lookup" ? "HBM 查表" : "KV/状态流量"}{" "}
+                {step.kvAction === "engram_lookup"
+                  ? "HBM 查表"
+                  : step.kind === "index"
+                    ? "索引键读取"
+                    : "KV/状态流量"}{" "}
                 <code>{fmtBytes(step.kvTrafficBytes)}</code>
               </span>
             )}

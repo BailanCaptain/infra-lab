@@ -14,13 +14,13 @@ matrix:
       releases/v0.30.0: "`FastIncrementalDetokenizer` + 慢路径；同轮命中多停止串取文字里最先完成者（并列按列表序）[C1]"
       releases/v0.32.0rc: "延续 `FastIncrementalDetokenizer` 与最先完成停止串选取（`detokenizer.py#L321`）"
       releases/v0.34.0: "延续相同增量反分词与最先完成停止串选取（`detokenizer.py#L325`）"
-      main: "同 `v0.34.0`（`detokenizer.py#L325`）"
+      main: "同 `v0.34.0`（`detokenizer.py#L371`）"
   - aspect: "`OutputProcessor` 记账顺序、请求级 `stream_interval` 与单槽合并"
     cells:
       releases/v0.30.0: "先 `_update_stats_from_output`（服务端 TTFT 停表）再 `detokenizer.update`；请求级 `stream_interval` 与服务值取大；单槽合并与每片 `128` 条让出 [C2]"
       releases/v0.32.0rc: "延续先记账后反分词、请求级 `stream_interval` 取大与共享准入计数更新 [C6]"
       releases/v0.34.0: "延续同一记账顺序、单槽合并与请求级 `stream_interval` 语义"
-      main: "同 `v0.34.0`（`output_processor.py#L731` / `#L778`） [C14]"
+      main: "同 `v0.34.0`（`output_processor.py#L733-L835`） [C14]"
   - aspect: SSE 保活注释与 `include_reasoning` 思考过滤链路
     cells:
       releases/v0.30.0: "`entrypoints/serve/utils/sse_keep_alive.py` 提供 `: keep-alive`；`serving.py` 内联 `include_reasoning=false` 清空思考与 `logprobs`/`token_ids` 并传 `reasoning_ended=True` [C3]"
@@ -50,8 +50,8 @@ sources:
   - "vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L725-L795"
   - "vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L473-L520"
   - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L15-L50"
-  - "vllm@c410543d:vllm/v1/engine/detokenizer.py#L320-L377"
-  - "vllm@c410543d:vllm/v1/engine/output_processor.py#L731-L800"
+  - "vllm@65ada0c4:vllm/v1/engine/detokenizer.py#L320-L377"
+  - "vllm@65ada0c4:vllm/v1/engine/output_processor.py#L733-L835"
   - "vllm@c410543d:vllm/entrypoints/openai/chat_completion/serving.py#L484-L530"
   - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/__init__.py#L15-L50"
 verified:

@@ -1,12 +1,17 @@
-import { Compass, Map as MapIcon, Search } from "lucide-react";
+import { Compass, Search } from "lucide-react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { districtMeta, mapUvToWorld, worldMapAssetUrl, worldToMapUv } from "../../content/town/atlasMap";
-import { districtAt, type HeroTelemetry, type WaypointTarget } from "../../sim/town/districts";
+import { sites } from "../../content/town/catalogue";
+import { type ActId, districtAt, type HeroTelemetry, type WaypointTarget } from "../../sim/town/districts";
 import { east, type Point, south, type World } from "../../sim/town/world";
 import type { View } from "../../viz2d/town/camera";
+import type { TownLiveStore } from "./liveStore";
 
 export interface MinimapHudProps {
   world?: World | null;
-  telemetry: HeroTelemetry;
+  telemetry?: HeroTelemetry;
+  liveStore?: TownLiveStore;
+  overridePosition?: { x: number; z: number; act: ActId } | null;
   view?: View | null;
   night: boolean;
   activeChapter?: number;
@@ -14,42 +19,99 @@ export interface MinimapHudProps {
   visitedActs: readonly number[];
   waypoint: WaypointTarget | null;
   onOpenWorldMap: (focusSearch?: boolean) => void;
+  onPrefetchWorldMap?: () => void;
   onSetWaypoint: (target: WaypointTarget | null) => void;
   onWalkTo?: (point: Point) => void;
 }
 
 const MINIMAP_ZOOM = 3.4;
+const NOOP_SUBSCRIBE = () => () => {};
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-export function MinimapHud({
-  telemetry,
-  night,
-  waypoint,
-  onOpenWorldMap,
-  onSetWaypoint,
-  onWalkTo,
-}: MinimapHudProps) {
-  const district = districtMeta(telemetry.act);
-  const heroUv = worldToMapUv(telemetry.x, telemetry.z);
+function computeRadarLayout(x: number, z: number, waypoint: WaypointTarget | null) {
+  const heroUv = worldToMapUv(x, z);
   const halfSpan = 0.5 / MINIMAP_ZOOM;
   const centerU = clamp(heroUv.u, halfSpan, 1 - halfSpan);
   const centerV = clamp(heroUv.v, halfSpan, 1 - halfSpan);
-
   const imgLeftPct = (0.5 - centerU * MINIMAP_ZOOM) * 100;
   const imgTopPct = (0.5 - centerV * MINIMAP_ZOOM) * 100;
   const heroPctX = clamp((0.5 + (heroUv.u - centerU) * MINIMAP_ZOOM) * 100, 6, 94);
   const heroPctY = clamp((0.5 + (heroUv.v - centerV) * MINIMAP_ZOOM) * 100, 8, 92);
-
   const wpUv = waypoint ? worldToMapUv(east(waypoint.point), south(waypoint.point)) : null;
-  const wpRawX = wpUv ? (0.5 + (wpUv.u - centerU) * MINIMAP_ZOOM) * 100 : null;
-  const wpRawY = wpUv ? (0.5 + (wpUv.v - centerV) * MINIMAP_ZOOM) * 100 : null;
-  const wpPctX = wpRawX !== null ? clamp(wpRawX, 6, 94) : null;
-  const wpPctY = wpRawY !== null ? clamp(wpRawY, 8, 92) : null;
+  const wpPctX = wpUv ? clamp((0.5 + (wpUv.u - centerU) * MINIMAP_ZOOM) * 100, 6, 94) : null;
+  const wpPctY = wpUv ? clamp((0.5 + (wpUv.v - centerV) * MINIMAP_ZOOM) * 100, 8, 92) : null;
+  return { centerU, centerV, imgLeftPct, imgTopPct, heroPctX, heroPctY, wpPctX, wpPctY };
+}
+
+export function MinimapHud({
+  telemetry,
+  liveStore,
+  overridePosition = null,
+  night,
+  waypoint,
+  onOpenWorldMap,
+  onPrefetchWorldMap,
+  onSetWaypoint,
+  onWalkTo,
+}: MinimapHudProps) {
+  const photoRef = useRef<HTMLImageElement>(null);
+  const heroRef = useRef<HTMLSpanElement>(null);
+  const wpRef = useRef<HTMLSpanElement>(null);
+  const lineRef = useRef<SVGLineElement>(null);
+
+  const liveAct = useSyncExternalStore(
+    liveStore ? liveStore.subscribeDiscrete : NOOP_SUBSCRIBE,
+    () => (liveStore ? liveStore.getDiscrete().act : (telemetry?.act ?? 1)),
+    () => (liveStore ? liveStore.getDiscrete().act : (telemetry?.act ?? 1)),
+  );
+
+  const activeAct = overridePosition?.act ?? liveAct;
+  const district = districtMeta(activeAct);
+
+  const currentPos = () => {
+    if (overridePosition) return overridePosition;
+    const t = liveStore ? liveStore.getTelemetry() : telemetry;
+    return { x: t?.x ?? 0, z: t?.z ?? 0 };
+  };
+
+  const pos = currentPos();
+  const initialLayout = computeRadarLayout(pos.x, pos.z, waypoint);
+
+  useLayoutEffect(() => {
+    const syncDom = () => {
+      const p = overridePosition ?? liveStore?.getTelemetry() ?? telemetry;
+      if (!p) return;
+      const layout = computeRadarLayout(p.x, p.z, waypoint);
+      if (photoRef.current) {
+        photoRef.current.style.left = `${layout.imgLeftPct.toFixed(2)}%`;
+        photoRef.current.style.top = `${layout.imgTopPct.toFixed(2)}%`;
+      }
+      if (heroRef.current) {
+        heroRef.current.style.left = `${layout.heroPctX.toFixed(2)}%`;
+        heroRef.current.style.top = `${layout.heroPctY.toFixed(2)}%`;
+      }
+      if (wpRef.current && layout.wpPctX !== null && layout.wpPctY !== null) {
+        wpRef.current.style.left = `${layout.wpPctX.toFixed(2)}%`;
+        wpRef.current.style.top = `${layout.wpPctY.toFixed(2)}%`;
+      }
+      if (lineRef.current && layout.wpPctX !== null && layout.wpPctY !== null) {
+        lineRef.current.setAttribute("x1", layout.heroPctX.toFixed(2));
+        lineRef.current.setAttribute("y1", layout.heroPctY.toFixed(2));
+        lineRef.current.setAttribute("x2", layout.wpPctX.toFixed(2));
+        lineRef.current.setAttribute("y2", layout.wpPctY.toFixed(2));
+      }
+    };
+    syncDom();
+    if (!liveStore || overridePosition) return;
+    return liveStore.subscribeTelemetry(syncDom);
+  }, [liveStore, overridePosition, telemetry, waypoint]);
 
   function placeThumbPin(clientX: number, clientY: number, rect: DOMRect, walkNow: boolean) {
+    const p = currentPos();
+    const { centerU, centerV } = computeRadarLayout(p.x, p.z, waypoint);
     const relX = (clientX - rect.left) / Math.max(1, rect.width);
     const relY = (clientY - rect.top) / Math.max(1, rect.height);
     const targetU = clamp(centerU + (relX - 0.5) / MINIMAP_ZOOM, 0.02, 0.98);
@@ -81,6 +143,8 @@ export function MinimapHud({
       data-night={night || undefined}
       aria-label="实景像素缩略小地图与园区定位"
       data-testid="town-minimap"
+      onPointerEnter={onPrefetchWorldMap}
+      onFocus={onPrefetchWorldMap}
     >
       <button
         type="button"
@@ -100,6 +164,7 @@ export function MinimapHud({
         }}
       >
         <img
+          ref={photoRef}
           className="town-minimap-photo"
           src={worldMapAssetUrl()}
           alt=""
@@ -108,11 +173,11 @@ export function MinimapHud({
           style={{
             width: `${MINIMAP_ZOOM * 100}%`,
             height: `${MINIMAP_ZOOM * 100}%`,
-            left: `${imgLeftPct.toFixed(2)}%`,
-            top: `${imgTopPct.toFixed(2)}%`,
+            left: `${initialLayout.imgLeftPct.toFixed(2)}%`,
+            top: `${initialLayout.imgTopPct.toFixed(2)}%`,
           }}
         />
-        {wpPctX !== null && wpPctY !== null && (
+        {initialLayout.wpPctX !== null && initialLayout.wpPctY !== null && (
           <svg
             className="town-minimap-vector"
             viewBox="0 0 100 100"
@@ -120,10 +185,11 @@ export function MinimapHud({
             aria-hidden="true"
           >
             <line
-              x1={heroPctX}
-              y1={heroPctY}
-              x2={wpPctX}
-              y2={wpPctY}
+              ref={lineRef}
+              x1={initialLayout.heroPctX}
+              y1={initialLayout.heroPctY}
+              x2={initialLayout.wpPctX}
+              y2={initialLayout.wpPctY}
               stroke="#f6cb6d"
               strokeWidth="1.8"
               strokeDasharray="3.2 2.4"
@@ -131,52 +197,53 @@ export function MinimapHud({
             />
           </svg>
         )}
-        {wpPctX !== null && wpPctY !== null && (
+        {initialLayout.wpPctX !== null && initialLayout.wpPctY !== null && (
           <span
+            ref={wpRef}
             className="town-minimap-waypoint"
             aria-hidden="true"
-            style={{ left: `${wpPctX.toFixed(2)}%`, top: `${wpPctY.toFixed(2)}%` }}
+            style={{
+              left: `${initialLayout.wpPctX.toFixed(2)}%`,
+              top: `${initialLayout.wpPctY.toFixed(2)}%`,
+            }}
           />
         )}
         <span
+          ref={heroRef}
           className="town-minimap-hero"
           aria-hidden="true"
-          style={{ left: `${heroPctX.toFixed(2)}%`, top: `${heroPctY.toFixed(2)}%` }}
+          style={{
+            left: `${initialLayout.heroPctX.toFixed(2)}%`,
+            top: `${initialLayout.heroPctY.toFixed(2)}%`,
+          }}
         />
         <span className="town-minimap-compass" aria-hidden="true">
           N
+        </span>
+        <span className="town-minimap-shortcut" aria-hidden="true">
+          M
         </span>
       </button>
       <div className="town-minimap-footer">
         <button
           type="button"
           className="town-minimap-district"
-          title={`${district.rpgTitle} · 点击展开大地图`}
+          title={`${district.rpgTitle} · 点击展开大地图 (M)`}
           onClick={() => onOpenWorldMap(false)}
         >
           <Compass size={13} />
           <span>
-            0{telemetry.act} {district.shortName}
+            0{activeAct} {district.shortName}
           </span>
         </button>
         <button
           type="button"
           className="town-minimap-icon-btn"
           aria-label="在园区大地图中搜索节点"
-          title="搜索 40 院与 202 篇知识节点"
+          title={`搜索 40 院与 ${sites.length} 篇知识节点`}
           onClick={() => onOpenWorldMap(true)}
         >
           <Search size={13} />
-        </button>
-        <button
-          type="button"
-          className="town-minimap-map-btn"
-          aria-label="打开全园手绘大地图"
-          title="展开 1:1 实景大地图 (M)"
-          onClick={() => onOpenWorldMap(false)}
-        >
-          <MapIcon size={12} />
-          <span>M 地图</span>
         </button>
       </div>
     </nav>

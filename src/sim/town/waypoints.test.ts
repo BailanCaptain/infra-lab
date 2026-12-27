@@ -55,6 +55,7 @@ describe("waypoints (溪流渡口小船与森林钟亭驿站)", () => {
     const w5ToW8 = resolveFerryTravel("W5", "W8");
     expect(w5ToW8.mode).toBe("boat");
     if (w5ToW8.mode === "boat") {
+      expect(w5ToW8.hops).toBe(1);
       expect(w5ToW8.knots[0]).toEqual([-10.5, 1.55]);
       expect(w5ToW8.knots.at(-1)).toEqual([-7.03, 33.36]);
       expect(w5ToW8.durationSec).toBeGreaterThan(3.5);
@@ -64,6 +65,7 @@ describe("waypoints (溪流渡口小船与森林钟亭驿站)", () => {
     const w3ToW7 = resolveFerryTravel("W3", "W7");
     expect(w3ToW7.mode).toBe("boat");
     if (w3ToW7.mode === "boat") {
+      expect(w3ToW7.hops).toBe(2);
       expect(w3ToW7.knots.length).toBeGreaterThanOrEqual(8);
     }
 

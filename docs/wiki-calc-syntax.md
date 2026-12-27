@@ -1,6 +1,8 @@
 # 知识页算式块语法（```calc）
 
-2026-09-27 定稿。解析器是 `src/content/wiki/calc.ts`，排版组件是 `CalcBlock.tsx`，样式在 `src/design/wiki.css` 的 `.wiki-calc` 一节。下面每条规则的编号与 `src/content/wiki/calc.test.ts` 里「```calc 语法规范」一组测试的编号一一对应；改规则时，文档、测试、解析器三处一起改。
+> **停用声明（历史兼容规范）**：新建或改写概念页（`wiki/concepts/`）与参数页（`wiki/params/`）已全面停用灰底 ```` ```calc ```` 围栏（由 `pnpm wiki:lint` 规则 `stage2-no-calc` 强制拦截），请改用 **2D 矢量图 + Markdown 表格 + 标准 KaTeX 公式（`$...$` / `$$...$$`）**，详见 [docs/wiki-writing-standard.md](wiki-writing-standard.md)。本文档仅保留用于兼容历史试样与解析器维护。
+
+2026-09-27 定稿。解析器是 `src/content/wiki/calc.ts`，排版组件是 `src/content/wiki/CalcBlock.tsx`，样式在 `src/design/wiki.css` 的 `.wiki-calc` 一节。下面每条规则的编号与 `src/content/wiki/calc.test.ts` 里「```calc 语法规范」一组测试的编号一一对应；改规则时，文档、测试、解析器三处一起改。
 
 ## 排出来是什么样
 

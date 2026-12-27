@@ -12,7 +12,11 @@ import {
   resolveCatalogDeployPlan,
   resolveCatalogModelFromParams,
 } from "./catalogPlan";
-import { parseHardwareDeployOverlay } from "./hardwareDeployOverlay";
+import {
+  extractPrimaryOverlayPayload,
+  isHardwareDeployOverlayV2,
+  parseHardwareDeployOverlayAny,
+} from "./hardwareDeployOverlay";
 import { ModelCatalogExplorer } from "./ModelCatalogExplorer";
 
 describe("ModelCatalogExplorer 与 catalogPlan", () => {
@@ -111,7 +115,7 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     expect(wbParams.get("fromPage")).toBe("moe");
     expect(wbParams.get("fromAnchor")).toBe("ep-layout");
 
-    // Rank locator -> 3D hardware stage link preserves full deployment overlay, level=2, rank=23, and node=1
+    // Rank locator -> 3D hardware stage link preserves full V2 deployment overlay (with per-stage ppStageBars), level=2, rank=23, and node=1
     const hwHref = buildCatalogHardwareHref(model, plan, 23, rawParams);
     expect(hwHref.startsWith("/hardware?")).toBe(true);
     const hwParams = new URLSearchParams(hwHref.slice("/hardware?".length));
@@ -119,7 +123,10 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     expect(hwParams.get("rank")).toBe("23");
     expect(hwParams.get("node")).toBe("1");
     expect(hwParams.get("fromPage")).toBe("moe");
-    const parsedOverlay = parseHardwareDeployOverlay(hwParams.get("deploy"));
+    const parsedAny = parseHardwareDeployOverlayAny(hwParams.get("deploy"));
+    expect(parsedAny).not.toBeNull();
+    expect(isHardwareDeployOverlayV2(parsedAny!)).toBe(true);
+    const parsedOverlay = extractPrimaryOverlayPayload(parsedAny!);
     expect(parsedOverlay).toMatchObject({
       modelKey: "qwen3-30b-a3b",
       cardId: "a3-die64g",
@@ -129,6 +136,10 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
       ep: true,
       totalRanks: 24,
     });
+    if (isHardwareDeployOverlayV2(parsedAny!)) {
+      expect(parsedAny.pool?.ppStageBars?.length).toBe(2);
+      expect(parsedAny.calc?.presetId).toBe("qwen3-30b-a3b");
+    }
 
     // Custom 12-layer model preserves customModel + deployment overrides within 3,600-char budget
     const custom12 = importCustomCatalogModel(
@@ -187,7 +198,7 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
       ),
     );
     expect(html).toContain('data-testid="catalog-explorer"');
-    expect(html).toContain('href="/model"');
+    expect(html).toContain('href="/model?model=qwen3-8b&amp;variant=30b-a3b&amp;view=model"');
     expect(html).toContain("教学模型");
     expect(html).toContain("preset=qwen3-30b-a3b");
     expect(html).toContain("card=a3-die64g");
@@ -217,5 +228,39 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     expect(pickerHtml).not.toContain('role="listbox"');
     expect(pickerHtml).toContain('aria-label="模型来源"');
     expect(pickerHtml).toContain('aria-pressed="true"');
+
+    // GLM-5.3-Flash L45 MTP draft layer renders exact 7.43B (with adapter weights) and preserves layer=45 in native link
+    const glmL45Html = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/model?catalog=1&id=glm-5-3-flash&layer=45"] },
+        createElement(ModelCatalogExplorer),
+      ),
+    );
+    expect(glmL45Html).toContain("7.43B");
+    expect(glmL45Html).toContain("MTP 草稿层");
+    expect(glmL45Html).toContain("model=glm-5-3-flash&amp;view=layer&amp;layer=45");
+
+    // Qwen3-VL-8B-Instruct renders 1-click ViT + EC-Cache toggle and preserves ?vit=1 in Workbench handoff
+    const qwenVlParams = new URLSearchParams("catalog=1&id=qwen3-vl-8b-instruct&vit=1");
+    const { model: qwenVl } = resolveCatalogModelFromParams(qwenVlParams);
+    expect(qwenVl.id).toBe("qwen3-vl-8b-instruct");
+    const qwenVlPlan = resolveCatalogDeployPlan(qwenVl, qwenVlParams);
+    expect(qwenVlPlan.visionEncoderAvailable).toBe(true);
+    expect(qwenVlPlan.inputSummary.includeVisionEncoder).toBe(true);
+    expect(qwenVlPlan.visionEncoderLedger?.includedInBudget).toBe(true);
+    const qwenVlHandoff = buildCatalogWorkbenchHandoff(qwenVl, qwenVlPlan, qwenVlParams, 0);
+    expect(qwenVlHandoff.href).toContain("vit=1");
+
+    const qwenVlHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ["/model?catalog=1&id=qwen3-vl-8b-instruct&vit=1"] },
+        createElement(ModelCatalogExplorer),
+      ),
+    );
+    expect(qwenVlHtml).toContain('data-testid="catalog-vlm-vit-toggle"');
+    expect(qwenVlHtml).toContain("含视觉编码器 (ViT + EC-Cache)");
+    expect(qwenVlHtml).toContain("vit=1");
   });
 });

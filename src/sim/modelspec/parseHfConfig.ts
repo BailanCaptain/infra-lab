@@ -23,6 +23,7 @@ import {
   type LayerSpec,
   type MlpSpec,
   type ModelSpec,
+  type VisionEncoderSpec,
 } from "./types";
 
 type Json = Record<string, unknown>;
@@ -118,14 +119,172 @@ function isPlainJsonObject(v: unknown): v is Json {
 }
 
 /** 有些多模态 config 把语言模型放在 text_config 里，并在顶层携带 vision_config / visual / vision_tower */
-function unwrapTextConfig(raw: Json): { cfg: Json; nested: boolean; visionConfigOmitted: boolean } {
-  const visionConfigOmitted =
-    isPlainJsonObject(raw.vision_config) ||
-    isPlainJsonObject(raw.visual) ||
-    isPlainJsonObject(raw.vision_tower);
+function unwrapTextConfig(raw: Json): {
+  cfg: Json;
+  nested: boolean;
+  visionConfigOmitted: boolean;
+  rawVisionConfig: Json | null;
+} {
+  const rawVisionConfig = isPlainJsonObject(raw.vision_config)
+    ? raw.vision_config
+    : isPlainJsonObject(raw.visual)
+      ? raw.visual
+      : isPlainJsonObject(raw.vision_tower)
+        ? raw.vision_tower
+        : null;
+  const visionConfigOmitted = rawVisionConfig !== null;
   const tc = raw.text_config;
-  if (isPlainJsonObject(tc)) return { cfg: tc, nested: true, visionConfigOmitted };
-  return { cfg: raw, nested: false, visionConfigOmitted };
+  if (isPlainJsonObject(tc)) return { cfg: tc, nested: true, visionConfigOmitted, rawVisionConfig };
+  return { cfg: raw, nested: false, visionConfigOmitted, rawVisionConfig };
+}
+
+function posIntField(obj: Json, keys: readonly string[]): number | undefined {
+  for (const k of keys) {
+    const v = obj[k];
+    if (typeof v === "number" && Number.isSafeInteger(v) && v >= 1) return v;
+  }
+  return undefined;
+}
+
+/**
+ * Extract structured `VisionEncoderSpec` from `vision_config` / `visual` / `vision_tower`.
+ * Supports Qwen3-VL / Qwen3.5 / GLM-5.3-Flash / Kimi-K2.6/K3 / MiniMax-M3 / DeepSeek-V4.1 & custom VLMs.
+ */
+function parseVisionEncoderSpec(
+  vc: Json | null,
+  llmHidden: number,
+  rootModelType: string,
+): VisionEncoderSpec | undefined {
+  if (!vc) return undefined;
+  const depth = posIntField(vc, ["depth", "num_hidden_layers", "vt_num_hidden_layers", "num_layers"]);
+  const hiddenSize = posIntField(vc, ["hidden_size", "vt_hidden_size", "embed_dim", "mm_hidden_size"]);
+  if (depth === undefined || hiddenSize === undefined) return undefined;
+
+  const numHeads =
+    posIntField(vc, ["num_heads", "num_attention_heads", "vt_num_attention_heads"]) ??
+    Math.max(1, Math.round(hiddenSize / 64));
+  const intermediateSize =
+    posIntField(vc, ["intermediate_size", "vt_intermediate_size", "mlp_hidden_size"]) ?? hiddenSize * 4;
+  const patchSize = posIntField(vc, ["patch_size"]) ?? 14;
+  const nestedCompression = isPlainJsonObject(vc.img_token_compression_config)
+    ? vc.img_token_compression_config
+    : null;
+  const mergeKernel =
+    Array.isArray(vc.merge_kernel_size) &&
+    typeof vc.merge_kernel_size[0] === "number" &&
+    Number.isSafeInteger(vc.merge_kernel_size[0]) &&
+    vc.merge_kernel_size[0] >= 1
+      ? vc.merge_kernel_size[0]
+      : undefined;
+  const spatialMergeSize =
+    posIntField(vc, ["spatial_merge_size", "downsample_ratio"]) ??
+    (nestedCompression ? posIntField(nestedCompression, ["spatial_merge_size"]) : undefined) ??
+    mergeKernel ??
+    2;
+  const temporalPatchSize =
+    posIntField(vc, ["temporal_patch_size"]) ??
+    (nestedCompression ? posIntField(nestedCompression, ["temporal_patch_size"]) : undefined) ??
+    1;
+  const inChannels = posIntField(vc, ["in_channels", "num_channels"]) ?? 3;
+  const outHiddenSize =
+    posIntField(vc, ["out_hidden_size", "text_hidden_size", "projection_dim"]) ?? llmHidden;
+  const numPositionEmbeddings = posIntField(vc, ["num_position_embeddings"]);
+  const defaultImageSize = posIntField(vc, ["image_size"]);
+
+  const rawDeepstack = Array.isArray(vc.deepstack_visual_indexes)
+    ? vc.deepstack_visual_indexes.filter(
+        (x): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 0 && x < depth,
+      )
+    : [];
+
+  const actRaw =
+    typeof vc.hidden_act === "string"
+      ? vc.hidden_act.toLowerCase()
+      : typeof vc.activation_func === "string"
+        ? vc.activation_func.toLowerCase()
+        : "";
+  const mlpGateUp = actRaw === "silu" || actRaw === "swiglu";
+  const modelType =
+    typeof vc.model_type === "string" && vc.model_type.trim().length > 0
+      ? vc.model_type.trim()
+      : rootModelType;
+
+  return {
+    modelType,
+    depth,
+    hiddenSize,
+    intermediateSize,
+    numHeads,
+    patchSize,
+    spatialMergeSize,
+    temporalPatchSize,
+    inChannels,
+    outHiddenSize,
+    ...(numPositionEmbeddings !== undefined ? { numPositionEmbeddings } : {}),
+    ...(rawDeepstack.length > 0 ? { deepstackVisualIndexes: rawDeepstack } : {}),
+    ...(mlpGateUp ? { mlpGateUp: true } : {}),
+    ...(defaultImageSize !== undefined ? { defaultImageSize } : {}),
+  };
+}
+
+const VISION_STRUCTURAL_KEYS = new Set<string>([
+  "model_type",
+  "depth",
+  "num_hidden_layers",
+  "vt_num_hidden_layers",
+  "num_layers",
+  "hidden_size",
+  "vt_hidden_size",
+  "embed_dim",
+  "mm_hidden_size",
+  "intermediate_size",
+  "vt_intermediate_size",
+  "mlp_hidden_size",
+  "num_heads",
+  "num_attention_heads",
+  "vt_num_attention_heads",
+  "patch_size",
+  "spatial_merge_size",
+  "downsample_ratio",
+  "temporal_patch_size",
+  "in_channels",
+  "num_channels",
+  "out_hidden_size",
+  "text_hidden_size",
+  "projection_dim",
+  "num_position_embeddings",
+  "image_size",
+  "hidden_act",
+  "activation_func",
+]);
+
+function cleanVisionSubdict(vc: Json): Json {
+  const clean: Json = {};
+  for (const [k, v] of Object.entries(vc)) {
+    if (VISION_STRUCTURAL_KEYS.has(k)) {
+      if (typeof v === "number" && Number.isFinite(v)) clean[k] = v;
+      else if (typeof v === "string" && v.length <= 64) clean[k] = v;
+      else if (typeof v === "boolean") clean[k] = v;
+    } else if (k === "deepstack_visual_indexes" && Array.isArray(v)) {
+      clean[k] = v
+        .filter((x): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 0)
+        .slice(0, 32);
+    } else if (k === "merge_kernel_size" && Array.isArray(v)) {
+      clean[k] = v
+        .filter((x): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 1)
+        .slice(0, 4);
+    } else if (k === "img_token_compression_config" && isPlainJsonObject(v)) {
+      const sub: Json = {};
+      if (typeof v.spatial_merge_size === "number" && Number.isSafeInteger(v.spatial_merge_size)) {
+        sub.spatial_merge_size = v.spatial_merge_size;
+      }
+      if (typeof v.temporal_patch_size === "number" && Number.isSafeInteger(v.temporal_patch_size)) {
+        sub.temporal_patch_size = v.temporal_patch_size;
+      }
+      if (Object.keys(sub).length > 0) clean[k] = sub;
+    }
+  }
+  return clean;
 }
 
 function parseOptionalBoolValue(v: unknown): boolean | undefined {
@@ -248,7 +407,7 @@ export interface ParseOptions {
 export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec {
   if (!raw || typeof raw !== "object") throw new Error("config 不是 JSON 对象");
   const root = raw as Json;
-  const { cfg: textConfig, nested, visionConfigOmitted } = unwrapTextConfig(root);
+  const { cfg: textConfig, nested, visionConfigOmitted, rawVisionConfig } = unwrapTextConfig(root);
   const isM3 = root.model_type === "minimax_m3_vl" || textConfig.model_type === "minimax_m3_vl";
   if (isM3 && textConfig.model_type != null && textConfig.model_type !== "minimax_m3_vl")
     throw Error("MiniMax M3 的文本架构不一致");
@@ -2506,6 +2665,11 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
     : derivedMaxPosition;
   const maxPosition = hasLongRope ? autoDefaultMaxPosition : baseMaxPosition;
 
+  const visionSpec = parseVisionEncoderSpec(
+    rawVisionConfig,
+    hidden,
+    typeof root.model_type === "string" ? root.model_type : modelType,
+  );
   const spec: ModelSpec = {
     id: opts.id ?? `${modelType}-${hidden}-${numLayers}`,
     name: opts.name ?? architectures[0] ?? modelType,
@@ -2542,6 +2706,7 @@ export function parseHfConfig(raw: unknown, opts: ParseOptions = {}): ModelSpec 
     ...(engram ? { engram } : {}),
     ...(isMultimodalTextOnly ? { isMultimodalTextOnly: true } : {}),
     ...(visionConfigOmitted ? { visionConfigOmitted: true } : {}),
+    ...(visionSpec ? { visionSpec } : {}),
     unrecognized: Object.keys(cfg).filter((k) => !used.has(k)),
     source: opts.sourceUrl ? { url: opts.sourceUrl } : nested ? { note: "text_config 嵌套" } : {},
   };
@@ -3078,11 +3243,12 @@ export function extractStructuralHfConfig(raw: unknown): Record<string, unknown>
   // Ensure the input is a valid, supported HF config first
   const origSpec = parseHfConfig(raw);
   const root = raw as Json;
-  const { cfg, nested, visionConfigOmitted } = unwrapTextConfig(root);
+  const { cfg, nested, visionConfigOmitted, rawVisionConfig } = unwrapTextConfig(root);
+  const compactVision = rawVisionConfig ? cleanVisionSubdict(rawVisionConfig) : {};
   const result: Json = !nested
     ? (() => {
         const flat = pickStructuralScope(cfg);
-        if (visionConfigOmitted) flat.vision_config = {};
+        if (visionConfigOmitted) flat.vision_config = compactVision;
         return flat;
       })()
     : (() => {
@@ -3101,7 +3267,7 @@ export function extractStructuralHfConfig(raw: unknown): Record<string, unknown>
           top.model_max_length = root.model_max_length;
         }
         if (visionConfigOmitted) {
-          top.vision_config = {};
+          top.vision_config = compactVision;
         }
         for (const topDsparkKey of ["dspark_config", "dspark", "draft_config"] as const) {
           const dv = root[topDsparkKey];
@@ -3141,6 +3307,7 @@ export function extractStructuralHfConfig(raw: unknown): Record<string, unknown>
     engram: s.engram ?? null,
     isMultimodalTextOnly: Boolean(s.isMultimodalTextOnly),
     visionConfigOmitted: Boolean(s.visionConfigOmitted),
+    visionSpec: s.visionSpec ?? null,
     layers: s.layers,
   });
   if (JSON.stringify(canonicalSpecSnapshot(origSpec)) !== JSON.stringify(canonicalSpecSnapshot(cleanSpec))) {

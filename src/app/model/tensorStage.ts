@@ -2,6 +2,7 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { getTheme, subscribeTheme } from "../../design/theme";
+import { resolveCatalogLayerSpec } from "../../sim/modelspec/draftWeights";
 import {
   convexHull2D,
   isWriteFraction,
@@ -1125,14 +1126,15 @@ export function createStage(host: HTMLDivElement, canvas: HTMLCanvasElement) {
     if (hover?.type !== type || hover.id !== id) {
       hover = target;
       canvas.style.cursor = "pointer";
-      const l = data.spec.layers[id];
+      const resolved = resolveCatalogLayerSpec(data.spec, id);
+      const l = resolved?.layer;
       tip.textContent =
         type === "expert"
           ? "专家 E" +
             id +
             (data.range && id >= data.range.start && id <= data.range.end ? " · 当前 Rank" : "")
           : type === "layer"
-            ? `L${id} · ${l?.mlp.kind === "moe" ? "MoE" : "Dense"}`
+            ? `L${id}${resolved?.tag ? ` · ${resolved.tag}` : ""} · ${l?.mlp.kind === "moe" ? "MoE" : "Dense"}`
             : (data.graph.ops[id]?.name ?? "");
       tip.hidden = type === "op" && !data.overview;
       paint();

@@ -4,7 +4,7 @@ import {
   type createEvidenceViewController,
   type EvidenceEntry,
   resolveActiveEvidence,
-} from "../../content/wiki/evidence-schema";
+} from "../../content/wiki/evidence-controller";
 import {
   clearHighlight,
   getHighlight,
@@ -203,19 +203,84 @@ const CURATED_EVIDENCE_PINS: ReadonlyArray<{
   { pageId: "acl-graph", label: "ACLGraph 捕获与回放", sub: "model_runner_v1.py" },
 ];
 
+export interface WikiErrataLinkInput {
+  readonly pageId?: string | undefined;
+  readonly sectionAnchor?: string | undefined;
+  readonly repo?: string | undefined;
+  readonly commit?: string | undefined;
+  readonly versionRefs?: readonly string[] | undefined;
+  readonly pinnedUrl?: string | null | undefined;
+  readonly sourceRef?: string | undefined;
+}
+
+const ERRATA_ISSUE_NEW_URL = "https://github.com/BailanCaptain/infra-lab/issues/new";
+const ERRATA_TEMPLATE_FILE = "bug_or_errata.yml";
+const ERRATA_WIKI_AREA = "知识库正文 / 图示勘误（wiki）";
+
+export function readActiveWikiSectionAnchor(hashString?: string): string | undefined {
+  const raw = hashString ?? (typeof window !== "undefined" ? window.location.hash : "");
+  if (!raw) return undefined;
+  const cleaned = raw.startsWith("#") ? raw.slice(1) : raw;
+  const secondHash = cleaned.indexOf("#");
+  if (secondHash < 0) return undefined;
+  const frag = cleaned.slice(secondHash + 1).trim();
+  if (!frag) return undefined;
+  try {
+    return decodeURIComponent(frag);
+  } catch {
+    return frag;
+  }
+}
+
+export function buildWikiErrataIssueUrl(input: WikiErrataLinkInput): string {
+  const pageId = input.pageId?.trim() || "wiki";
+  const anchor = input.sectionAnchor?.trim().replace(/^#/, "") || "";
+  const pageUrl = anchor ? `/#/wiki/${pageId}#${anchor}` : `/#/wiki/${pageId}`;
+  const commitSha = input.commit?.trim() || "";
+  const repoCommit = input.repo && commitSha ? `${input.repo}@${commitSha}` : commitSha;
+  const versionEnvParts = [
+    ...(input.versionRefs?.length ? [input.versionRefs.join(", ")] : []),
+    ...(repoCommit ? [repoCommit] : []),
+  ];
+  const lines = [
+    `- 页面 ID: \`${pageId}\``,
+    ...(anchor ? [`- 章节锚点: \`#${anchor}\``] : []),
+    ...(commitSha ? [`- 基线提交 SHA: \`${repoCommit || commitSha}\``] : []),
+    ...(input.pinnedUrl ? [`- 固定源码链接: ${input.pinnedUrl}`] : []),
+    ...(input.sourceRef ? [`- 证据引用: \`${input.sourceRef}\``] : []),
+    "",
+    "### 勘误说明",
+    "（请补充源码变更、行号偏移或结论差异）",
+  ];
+  const params = new URLSearchParams({
+    template: ERRATA_TEMPLATE_FILE,
+    area: ERRATA_WIKI_AREA,
+    title: `[勘误] ${pageId}${anchor ? `#${anchor}` : ""}`,
+    page_url: pageUrl,
+    description: lines.join("\n"),
+  });
+  if (versionEnvParts.length > 0) {
+    params.set("version_env", versionEnvParts.join(" · "));
+  }
+  return `${ERRATA_ISSUE_NEW_URL}?${params.toString()}`;
+}
+
 export function EvidencePane({
   id,
   hidden,
   controller,
   revision,
+  activeSection,
 }: {
   id: string;
   hidden: boolean;
   controller: EvidenceViewController;
   revision?: string | undefined;
+  activeSection?: string | undefined;
 }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
   const probe = useSyncExternalStore(subscribeHighlight, getHighlight, getHighlight);
+  const [showAllSources, setShowAllSources] = useState(false);
   const active = resolveActiveEvidence(state);
   const entry = active.entry;
   const sourceNumber = state.target?.kind === "source" ? state.target.sourceIndex + 1 : undefined;
@@ -343,27 +408,73 @@ export function EvidencePane({
             {state.target?.kind === "source" && state.pack && state.pack.pageSources.length > 1 && (
               <nav className="w-row" data-testid="evidence-source-switcher" aria-label="切换本页其他来源">
                 {(() => {
+                  const total = state.pack.pageSources.length;
+                  const activeIndex = state.target.kind === "source" ? state.target.sourceIndex : 0;
+                  const visibleIndices: number[] = [];
+                  if (total <= 8 || showAllSources) {
+                    for (let i = 0; i < total; i++) visibleIndices.push(i);
+                  } else {
+                    const set = new Set<number>([0, total - 1]);
+                    if (activeIndex < 5) {
+                      for (let i = 0; i < Math.min(6, total); i++) set.add(i);
+                    } else if (activeIndex >= total - 5) {
+                      for (let i = Math.max(0, total - 6); i < total; i++) set.add(i);
+                    } else {
+                      for (
+                        let i = Math.max(0, activeIndex - 2);
+                        i <= Math.min(total - 1, activeIndex + 2);
+                        i++
+                      ) {
+                        set.add(i);
+                      }
+                    }
+                    visibleIndices.push(...[...set].sort((a, b) => a - b));
+                  }
                   const seen = new Map<string, number>();
-                  const items = state.pack.pageSources.slice(0, 6).map((srcRef, sourceIndex) => {
+                  const keyOf = (sourceIndex: number) => {
+                    const srcRef = state.pack!.pageSources[sourceIndex] ?? String(sourceIndex);
                     const occ = (seen.get(srcRef) ?? 0) + 1;
                     seen.set(srcRef, occ);
-                    return { key: occ > 1 ? `${srcRef}##${occ}` : srcRef, sourceIndex };
-                  });
-                  return items.map((item) => {
-                    const activeSrc =
-                      state.target?.kind === "source" && state.target.sourceIndex === item.sourceIndex;
-                    return (
-                      <button
-                        key={item.key}
-                        type="button"
-                        className={`w-btn is-mono${activeSrc ? " is-active" : ""}`}
-                        aria-pressed={activeSrc}
-                        onClick={() => controller.selectSource(item.sourceIndex)}
-                      >
-                        [{item.sourceIndex + 1}]
-                      </button>
-                    );
-                  });
+                    return occ > 1 ? `${srcRef}##${occ}` : srcRef;
+                  };
+                  return (
+                    <>
+                      {visibleIndices.map((sourceIndex, pos) => {
+                        const prevIndex = pos > 0 ? visibleIndices[pos - 1]! : sourceIndex;
+                        const hasGap = pos > 0 && sourceIndex - prevIndex > 1;
+                        const activeSrc =
+                          state.target?.kind === "source" && state.target.sourceIndex === sourceIndex;
+                        return (
+                          <Fragment key={keyOf(sourceIndex)}>
+                            {hasGap && (
+                              <span className="w-note" aria-hidden="true">
+                                …
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              className={`w-btn is-mono${activeSrc ? " is-active" : ""}`}
+                              aria-pressed={activeSrc}
+                              onClick={() => controller.selectSource(sourceIndex)}
+                            >
+                              [{sourceIndex + 1}]
+                            </button>
+                          </Fragment>
+                        );
+                      })}
+                      {total > 8 && (
+                        <button
+                          type="button"
+                          className="w-btn"
+                          data-testid="evidence-source-switcher-toggle"
+                          aria-expanded={showAllSources}
+                          onClick={() => setShowAllSources((v) => !v)}
+                        >
+                          {showAllSources ? "收起" : `全部 ${total} 条`}
+                        </button>
+                      )}
+                    </>
+                  );
                 })()}
               </nav>
             )}
@@ -524,6 +635,24 @@ export function EvidencePane({
                   打开独立原文快照页 <ExternalLink size={13} aria-hidden="true" />
                 </a>
               )}
+              <a
+                className="w-link"
+                data-testid="evidence-report-errata"
+                href={buildWikiErrataIssueUrl({
+                  pageId: state.pageId ?? state.pack?.pageId,
+                  sectionAnchor: activeSection ?? readActiveWikiSectionAnchor(),
+                  repo: entry.kind === "repo" ? entry.repo : undefined,
+                  commit: entry.kind === "repo" ? entry.commit : undefined,
+                  versionRefs: entry.kind === "repo" ? entry.versionRefs : undefined,
+                  pinnedUrl: entry.kind === "repo" || entry.kind === "url" ? entry.externalHref : undefined,
+                  sourceRef: entry.ref,
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="源码过期或行号漂移？一键预填 GitHub 勘误单"
+              >
+                源码过期 / 提勘误 ↗
+              </a>
             </div>
           </div>
         )}

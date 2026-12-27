@@ -134,7 +134,7 @@ $$\text{可用 KV 预算} = \text{目标显存额度} - (\text{模型权重} + \
 file: hccl-buffer-fig-domain-ledger
 ```
 
-上图展示了 `v0.30.0` 五条分派规则的比例对照与早期 `v0.34` 过渡口径（曾短暂出现 `32 MiB eplb` 特判）；当前钉死的 `v0.34.0` 与 `main` 已进一步移除 `dynamic_eplb` 专用组与常量，统一收口为四分支，最新逐版变化以上方版本切片为准。
+上图展示了 `v0.30.0` 五条分派规则的比例对照与早期 `v0.34` 过渡口径（曾短暂出现 `32 MiB eplb` 特判）；当前钉死的 `v0.34.0` 与 `main` 已进一步移除 `dynamic_eplb` 专用组与常量，统一收口为四分支，最新逐版变化以文末「对照源码 · [版本差异](#版本差异)」为准。
 
 ### DP 组为什么只留 50 M？
 
@@ -216,7 +216,7 @@ HCCL_BUFFSIZE=512 vllm serve /models/Qwen3-30B-A3B-w8a8 \
 | **误用 `HCCL_BUFFSIZE_EP` 覆盖 EP 缓冲** | 全仓代码不读取 `HCCL_BUFFSIZE_EP`；常规 `ep` 组已被逐组 `Options` 固定 `200 M` | 环境变量静默失效；调整 MC2 窗口统一使用 `HCCL_BUFFSIZE` |
 | **`HCCL_BUFFSIZE` 越界或非正整数** | `DispatchFFNCombine` 解析超 `uint16` 时打 warning 回落默认 `200 M`；CANN 要求 `>= 1` 正整数 | 统一导出纯正整数字符串（如 `200` / `512` / `1024`），且在所有 Worker 启动前生效 |
 | **误以为还能配 dp_allreduce_on_npu** | 该选项已在 `v0.30.0` 之前移除，DP 常规同步走宿主机 CPU `gloo` | 不要在 `--additional-config` 中保留废弃字段；NPU DP 组仍按公式保底 `50 M` |
-| **升级 `v0.34.0` / `main` 后 EPLB 组变化** | `v0.30.0` / `v0.32.0rc` 含 `dynamic_eplb = 100 M`；当前 `v0.34.0` 与 `main` 已移除 `dynamic_eplb` 专用组与常量，收口为四分支 | 监控脚本或非 torch 基线估算升级后须同步刷新口径（见上方版本切片） |
+| **升级 `v0.34.0` / `main` 后 EPLB 组变化** | `v0.30.0` / `v0.32.0rc` 含 `dynamic_eplb = 100 M`；当前 `v0.34.0` 与 `main` 已移除 `dynamic_eplb` 专用组与常量，收口为四分支 | 监控脚本或非 torch 基线估算升级后须同步刷新口径（见文末「对照源码 · [版本差异](#版本差异)」） |
 
 ## 对照源码
 

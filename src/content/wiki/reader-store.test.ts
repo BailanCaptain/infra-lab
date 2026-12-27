@@ -705,4 +705,261 @@ describe("reader snapshot state", () => {
     await expect(store.ensurePage("a")).rejects.toThrow("目录不一致");
     await expect(store.ensureTieredSearchSession()!.ensureTier0()).rejects.toThrow("目录不一致");
   });
+
+  it("A1.2: 200 same-revision and 304 Not Modified live reconnects evict fallback page/search entries and increment liveSyncEpoch", async () => {
+    const revBuild = snapshot("b");
+    const revLive = snapshot("c");
+    let serveLive = false;
+    const store = createReaderStore(
+      { revision: revBuild.revision, registry: revBuild.registry },
+      async (id) => ({
+        revision: serveLive ? revLive.revision : revBuild.revision,
+        file: "sources/a.md",
+        text: `---\nid: ${id}\n---\n${serveLive ? "实时本地正文" : "静态兜底正文"}`,
+        diagrams: [],
+      }),
+    );
+
+    store.install({
+      kind: "manifest",
+      revision: revLive.revision,
+      registry: revLive.registry,
+      skipped: [],
+    });
+    const epochBeforeFallback = store.getState().liveSyncEpoch;
+    await store.ensurePage("a");
+    expect(store.getPage("a")?.body).toBe("静态兜底正文");
+
+    // Reconnect returning 304 Not Modified (`refresh` loader returns null) must evict stale fallback page & bump liveSyncEpoch
+    serveLive = true;
+    await store.refresh(async () => null);
+    expect(store.getState().liveSyncEpoch).toBeGreaterThan(epochBeforeFallback);
+    expect(store.getPage("a")).toBeUndefined();
+    await store.ensurePage("a");
+    expect(store.getPage("a")?.body).toBe("实时本地正文");
+
+    // Same-revision live 200 OK install after another fallback must also evict fallback entries
+    serveLive = false;
+    store.install({
+      kind: "manifest",
+      revision: revLive.revision,
+      registry: revLive.registry,
+      skipped: [],
+    });
+    const prevEpoch = store.getState().liveSyncEpoch;
+    // Simulate a fresh page cached under fallback revision
+    const store2 = createReaderStore(
+      { revision: revBuild.revision, registry: revBuild.registry },
+      async (id) => ({
+        revision: serveLive ? revLive.revision : revBuild.revision,
+        file: "sources/a.md",
+        text: `---\nid: ${id}\n---\n${serveLive ? "实时 200 正文" : "静态兜底正文"}`,
+        diagrams: [],
+      }),
+    );
+    store2.install({
+      kind: "manifest",
+      revision: revLive.revision,
+      registry: revLive.registry,
+      skipped: [],
+    });
+    await store2.ensurePage("a");
+    expect(store2.getPage("a")?.body).toBe("静态兜底正文");
+    const before200 = store2.getState().liveSyncEpoch;
+    serveLive = true;
+    store2.install({
+      kind: "manifest",
+      revision: revLive.revision,
+      registry: revLive.registry,
+      skipped: [],
+    });
+    expect(store2.getState().liveSyncEpoch).toBeGreaterThan(before200);
+    expect(store2.getPage("a")).toBeUndefined();
+    await store2.ensurePage("a");
+    expect(store2.getPage("a")?.body).toBe("实时 200 正文");
+    expect(prevEpoch).toBeGreaterThanOrEqual(0);
+  });
+
+  it("#32-4a/b/c/d: discards late fallback crossing 304, rejects Build evidence for Live page, restores manifest relations on eviction, and resets epoch on search-only fallback", async () => {
+    const revBuild = snapshot("b");
+    const revLive = snapshot("c");
+    const baseManifestPages = revLive.registry.pages.map((p) => ({
+      ...p,
+      sources: [] as string[],
+      relations: [],
+    }));
+
+    // (a) Late first fallback page settling AFTER 304 (when hadFallbackLoad was still false) must be discarded & retried from live
+    let resolveFirstFetch!: (value: unknown) => void;
+    let pageCalls = 0;
+    const storeA = createReaderStore(
+      { revision: revBuild.revision, registry: revBuild.registry },
+      async (id) => {
+        pageCalls++;
+        if (pageCalls === 1) {
+          return new Promise((resolve) => {
+            resolveFirstFetch = resolve;
+          });
+        }
+        return {
+          revision: revLive.revision,
+          file: "sources/a.md",
+          text: `---\nid: ${id}\n---\n重连后的 Live 正文`,
+          diagrams: [],
+        };
+      },
+    );
+    storeA.install({
+      kind: "manifest",
+      revision: revLive.revision,
+      registry: { version: 1, pages: baseManifestPages },
+      skipped: [],
+    });
+    const inFlightPage = storeA.ensurePage("a");
+    // 304 arrives while first fallback load is still in flight (hadFallbackLoad === false)
+    await storeA.refresh(async () => null);
+    resolveFirstFetch({
+      revision: revBuild.revision,
+      file: "sources/a.md",
+      text: "---\nid: a\n---\n迟到的 Build 兜底正文",
+      diagrams: [],
+    });
+    await inFlightPage;
+    expect(pageCalls).toBe(2);
+    expect(storeA.getPage("a")?.body).toBe("重连后的 Live 正文");
+
+    // (b) Live page B must reject Build evidence A instead of caching mismatched source lines; Fallback page A accepts Build evidence A
+    let serveLivePage = true;
+    let serveLiveEvidence = false;
+    const storeB = createReaderStore(
+      { revision: revBuild.revision, registry: revBuild.registry },
+      async (id) => ({
+        revision: serveLivePage ? revLive.revision : revBuild.revision,
+        file: "sources/a.md",
+        text: `---\nid: ${id}\n---\n${serveLivePage ? "Live 正文" : "Fallback 正文"}`,
+        relations: serveLivePage ? [] : [{ to: "a", kind: "builds-on" as const, note: "旧兜底关系" }],
+        sources: serveLivePage ? ["https://live.example/a"] : ["https://build.example/a"],
+        diagrams: [],
+      }),
+      undefined,
+      async (id) => ({
+        version: 1,
+        revision: serveLiveEvidence ? revLive.revision : revBuild.revision,
+        pageId: id,
+        pageSources: [],
+        diagrams: [],
+        entries: {},
+      }),
+    );
+    storeB.install({
+      kind: "manifest",
+      revision: revLive.revision,
+      registry: { version: 1, pages: baseManifestPages },
+      skipped: [],
+    });
+    await storeB.ensurePage("a");
+    await expect(storeB.ensurePageEvidence("a")).rejects.toThrow("证据版本与当前页面不一致");
+    expect(storeB.getPageEvidence("a")).toBeUndefined();
+
+    serveLiveEvidence = true;
+    const liveEv = await storeB.ensurePageEvidence("a");
+    expect(liveEv.revision).toBe(revLive.revision);
+
+    // (c) Fallback page relations/sources written onto state.pages must be restored to original manifest entries on 304 eviction
+    serveLivePage = false;
+    serveLiveEvidence = false;
+    const storeC = createReaderStore(
+      { revision: revBuild.revision, registry: revBuild.registry },
+      async (id) => ({
+        revision: revBuild.revision,
+        file: "sources/a.md",
+        text: `---\nid: ${id}\n---\nFallback 正文`,
+        relations: [{ to: "b", kind: "builds-on" as const, note: "兜底关系" }],
+        sources: ["https://build.example/a"],
+        diagrams: [],
+      }),
+      undefined,
+      async (id) => ({
+        version: 1,
+        revision: revBuild.revision,
+        pageId: id,
+        pageSources: [],
+        diagrams: [],
+        entries: {},
+      }),
+    );
+    storeC.install({
+      kind: "manifest",
+      revision: revLive.revision,
+      registry: { version: 1, pages: baseManifestPages },
+      skipped: [],
+    });
+    await storeC.ensurePage("a");
+    expect(storeC.getState().pages[0]?.relations).toHaveLength(1);
+    expect(storeC.getState().pages[0]?.sources).toEqual(["https://build.example/a"]);
+    // Fallback page A accepts matching Build evidence A
+    expect((await storeC.ensurePageEvidence("a")).revision).toBe(revBuild.revision);
+    // Live 304 evicts fallback page + evidence and restores original manifest entries on state.pages
+    await storeC.refresh(async () => null);
+    expect(storeC.getPage("a")).toBeUndefined();
+    expect(storeC.getPageEvidence("a")).toBeUndefined();
+    expect(storeC.getState().pages[0]?.relations).toEqual([]);
+    expect(storeC.getState().pages[0]?.sources).toEqual([]);
+
+    // (d) Search-only fallback (no page/graph/evidence loaded) marks fallback so next live 304 bumps liveSyncEpoch
+    const storeD = createReaderStore(revBuild);
+    storeD.install({
+      kind: "manifest",
+      revision: revLive.revision,
+      registry: { version: 1, pages: baseManifestPages },
+      skipped: [],
+    });
+    const beforeSearchFallbackEpoch = storeD.getState().liveSyncEpoch;
+    storeD.markFallbackUsed(revBuild.revision);
+    await storeD.refresh(async () => null);
+    expect(storeD.getState().liveSyncEpoch).toBeGreaterThan(beforeSearchFallbackEpoch);
+  });
+
+  it("enforces strict boolean hasSources and full evidence schema validation on same-revision HTTP refresh & evidence payloads", async () => {
+    const revA = snapshot("a");
+    const store = createReaderStore(
+      { revision: revA.revision, registry: revA.registry },
+      async () => ({ revision: revA.revision, ...revA.pageTexts[0], diagrams: [] }),
+      undefined,
+      async (id) => ({
+        version: 1,
+        revision: revA.revision,
+        pageId: id,
+        pageSources: ["vllm@abc1234:a.py#L1-L2"],
+        diagrams: [{ diagramId: "d1", caption: "cap", pins: "not-an-array" }],
+        entries: {
+          "vllm@abc1234:a.py#L1-L2": {
+            ref: "vllm@abc1234:a.py#L1-L2",
+            kind: "repo",
+            status: "ok",
+            repo: "vllm",
+            commit: "abc1234",
+            path: "a.py",
+            // Missing versionRefs and lines -> would crash EvidencePane without validation
+          },
+        },
+      }),
+    );
+
+    // Same-revision HTTP manifest with non-boolean hasSources: "false" must reject via Zod
+    await expect(
+      store.refresh(async () => ({
+        kind: "manifest",
+        revision: revA.revision,
+        registry: {
+          version: 1,
+          pages: [{ ...revA.registry.pages[0], hasSources: "false" }],
+        },
+        skipped: [],
+      })),
+    ).rejects.toThrow();
+
+    // Malformed evidence payload missing versionRefs / lines / pins must reject before reaching EvidencePane
+    await expect(store.ensurePageEvidence("a")).rejects.toThrow();
+  });
 });

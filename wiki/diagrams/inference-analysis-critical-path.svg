@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 766" width="1160" height="766" role="img" aria-label="昇腾多轨性能剖析时间轴与关键路径重叠蓝图：上层以 MindStudio Insight 五轨解剖 Host Python 调度、CANN ACL 下发、Task Queue 任务队列、NPU AI Core 计算流与 HCCL 通信流中的下发气泡、整池 KV Slice 搬运与串行零重叠等待；中层按 0 到 8 ms 同比例时间尺对比本卡计算与独立通信重叠及加速非关键分支无效；底层汇总昇腾三件剖析工具与 Ascend 910B3 真机标本" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 656" width="1160" height="656" role="img" aria-label="昇腾多轨性能剖析时间轴与关键路径重叠蓝图：上层以 MindStudio Insight 五轨解剖 Host Python 调度、CANN ACL 下发、Task Queue 任务队列、NPU AI Core 计算流与 HCCL 通信流中的下发气泡、整池 KV Slice 搬运与串行零重叠等待；下层按 0 到 8 ms 同比例时间尺对比本卡计算与独立通信重叠及加速非关键分支无效" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>昇腾多轨性能剖析时间轴（MindStudio Insight 五轨）与关键路径重叠示意</title>
-  <desc>T3 硬件比例多轨时间轴：Panel A 展示 Host Python 调度、CANN ACL 算子下发、Task Queue 队列、NPU AI Core 计算流与 HCCL 通信流五轨异步因果及三类典型气泡（HCCL AllReduce 与等通信空泡严格同起止零重叠）；Panel B 按 1 ms = 96 px 同比例绘制 0–6 ms 计算与 3–8 ms 独立通信并行重叠，以及计算缩至 0–4 ms 后下一段仍在 8 ms 汇合闸门开工；Panel C 汇总 torch_npu.profiler、msprof、msserviceprofiler 分工及 Ascend 910B3 实测标本。</desc>
+  <desc>T3 硬件比例多轨时间轴：Panel A 展示 Host Python 调度、CANN ACL 算子下发、Task Queue 队列、NPU AI Core 计算流与 HCCL 通信流五轨异步因果及三类典型气泡（HCCL AllReduce 与等通信空泡严格同起止零重叠）；Panel B 按 1 ms = 96 px 同比例绘制 0–6 ms 计算与 3–8 ms 独立通信并行重叠，以及计算缩至 0–4 ms 后下一段仍在 8 ms 汇合闸门开工。</desc>
   <defs>
     <marker id="ipa-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -184,36 +184,4 @@
   <rect x="1006" y="572" width="124" height="50" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
   <text x="1068" y="593" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">下一段开工</text>
   <text x="1068" y="611" text-anchor="middle" font-size="12" fill="#8f3229">仍在 8 ms</text>
-
-  <!-- PANEL C: PROFILER TOOLS AND ASCEND 910B3 MEASURED SPECIMENS (y=652..754) -->
-  <rect x="16" y="652" width="1128" height="102" rx="10" fill="#ece9df" fill-opacity="0.72" stroke="#17211f" stroke-width="1.8"/>
-  <text x="28" y="672" font-size="13.5" font-weight="700" fill="#17211f">C. 昇腾剖析工具分工与 Ascend 910B3 真机时间线标本（v0.30.0 主基线 · 所有 910B3 数据逐字对齐真源档案）</text>
-
-  <rect x="28" y="682" width="264" height="62" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="244" y="687" width="38" height="17" rx="4" fill="#4c65b6"/>
-  <text x="263" y="699.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">采集</text>
-  <text x="38" y="701" font-size="13" font-weight="700" fill="#3a4f93">torch_npu.profiler</text>
-  <text x="38" y="719" font-size="12" fill="#4d5652">Level1 + PipeUtilization 采集</text>
-  <text x="38" y="735" font-size="12" fill="#4d5652">with_stack 映射 with_modules</text>
-
-  <rect x="308" y="682" width="264" height="62" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <rect x="524" y="687" width="38" height="17" rx="4" fill="#087f73"/>
-  <text x="543" y="699.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">框架</text>
-  <text x="318" y="701" font-size="13" font-weight="700" fill="#065f56">msprof 与 msserviceprofiler</text>
-  <text x="318" y="719" font-size="12" fill="#4d5652">msprof op 量单算子真实微秒</text>
-  <text x="318" y="735" font-size="12" fill="#4d5652">msserviceprofiler 对齐请求/批次</text>
-
-  <rect x="588" y="682" width="264" height="62" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <rect x="796" y="687" width="46" height="17" rx="4" fill="#9a4b86"/>
-  <text x="819" y="699.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">实测 1</text>
-  <text x="598" y="701" font-size="13" font-weight="700" fill="#7a3a6a">910B3 通信零重叠标本</text>
-  <text x="598" y="719" font-size="12" fill="#4d5652">单卡 MatMulV3 256.61 µs（95.4%）</text>
-  <text x="598" y="735" font-size="12" fill="#4d5652">TP=4: 70.57+AR 522.66~525.10µs</text>
-
-  <rect x="868" y="682" width="264" height="62" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
-  <rect x="1076" y="687" width="46" height="17" rx="4" fill="#b54237"/>
-  <text x="1099" y="699.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">实测 2</text>
-  <text x="878" y="701" font-size="13" font-weight="700" fill="#8f3229">910B3 整池 Slice 标本</text>
-  <text x="878" y="719" font-size="12" fill="#4d5652">8B Eager 3 步 144 次 92.31 ms</text>
-  <text x="878" y="735" font-size="12" fill="#4d5652">占 62.220%（108 次 FIA 2.356 ms）</text>
 </svg>

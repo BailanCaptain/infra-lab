@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 744" width="1160" height="744" role="img" aria-label="vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景：顶部图例区分上游通用逻辑、长寿命状态、昇腾扩展点与运行时替换；中上展示前端接口进程、引擎调度中枢与插件路由；中下展示单卡工作进程逻辑与显存状态；底部展示跨进程各自初始化的横切基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 608" width="1160" height="608" role="img" aria-label="vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景：顶部图例区分上游通用逻辑、长寿命状态与昇腾扩展点；上区展示前端接口进程、引擎调度中枢与插件路由；下区展示单卡工作进程逻辑与显存状态" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>vLLM 与 vllm-ascend 跨进程协作与五个扩展点全景（v0.30.0 主基线）</title>
-  <desc>展示通用推理引擎 vLLM 与昇腾硬件插件 vllm-ascend 在前端接口进程、引擎调度中枢与单卡工作进程中的分工、显存状态归属与跨进程各自初始化的底层基座。</desc>
+  <desc>展示通用推理引擎 vLLM 与昇腾硬件插件 vllm-ascend 在前端接口进程、引擎调度中枢与单卡工作进程中的分工与显存状态归属。</desc>
   <defs>
     <marker id="bp-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -13,9 +13,6 @@
     </marker>
     <marker id="bp-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
-    </marker>
-    <marker id="bp-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
     </marker>
     <marker id="bp-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#c78300"/>
@@ -35,10 +32,6 @@
   <text x="236" y="53" font-size="12" fill="#065f56">常驻状态（内存/显存账本）</text>
   <rect x="424" y="42" width="16" height="12" rx="3" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
   <text x="446" y="53" font-size="12" fill="#936300">昇腾插件扩展点</text>
-  <rect x="560" y="42" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
-  <text x="582" y="53" font-size="12" fill="#8f3229">运行时函数替换（补丁）</text>
-  <rect x="742" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
-  <text x="764" y="53" font-size="12" fill="#17211f">跨进程初始化基座 / 归属边界</text>
 
   <!-- Legend Row 2: Edge Semantics -->
   <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
@@ -50,10 +43,8 @@
   <text x="450" y="73" font-size="12" fill="#065f56">直接读写常驻张量</text>
   <line x1="576" y1="69" x2="602" y2="69" stroke="#9a4b86" stroke-width="2"/>
   <text x="608" y="73" font-size="12" fill="#7a3a6a">多卡集合通信</text>
-  <line x1="708" y1="69" x2="734" y2="69" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3"/>
-  <text x="740" y="73" font-size="12" fill="#8f3229">运行时替换上游函数</text>
-  <line x1="884" y1="69" x2="910" y2="69" stroke="#c78300" stroke-width="1.8" stroke-dasharray="2 3"/>
-  <text x="916" y="73" font-size="12" fill="#936300">插件清单自动发现与分派</text>
+  <line x1="708" y1="69" x2="734" y2="69" stroke="#c78300" stroke-width="1.8" stroke-dasharray="2 3"/>
+  <text x="740" y="73" font-size="12" fill="#936300">插件清单自动发现与分派</text>
 
   <!-- ==================== ROW A: TOP 3 DOMAINS (y=94..264) ==================== -->
 
@@ -246,38 +237,4 @@
   <!-- Zero-Copy Connectors: Logic <-> HBM State -->
   <line x1="730" y1="386" x2="752" y2="386" stroke="#087f73" stroke-width="2" marker-start="url(#bp-arr-teal)" marker-end="url(#bp-arr-teal)"/>
   <line x1="730" y1="490" x2="752" y2="490" stroke="#9a4b86" stroke-width="2" marker-start="url(#bp-arr-plum)" marker-end="url(#bp-arr-plum)"/>
-
-  <!-- ==================== ROW C: CROSS-CUTTING PER-PROCESS BASE (y=612..730) ==================== -->
-  <line x1="440" y1="612" x2="440" y2="594" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#bp-arr-red)"/>
-
-  <rect x="16" y="612" width="1128" height="118" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
-  <text x="28" y="633" font-size="13.5" font-weight="700" fill="#17211f">跨进程初始化基座（默认以全新子进程启动时，前端、引擎与每个工作进程都各自初始化一遍）</text>
-
-  <rect x="28" y="646" width="264" height="72" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-  <rect x="234" y="652" width="48" height="17" rx="4" fill="#c78300"/>
-  <text x="258" y="664.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
-  <text x="40" y="665" font-size="13" font-weight="700" fill="#936300">硬件平台 NPUPlatform</text>
-  <text x="40" y="685" font-size="12" fill="#17211f">外部硬件插件接入 · 设备名 npu</text>
-  <text x="40" y="705" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#66716d">ASCEND_RT_VISIBLE_DEVICES</text>
-
-  <rect x="308" y="646" width="264" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
-  <rect x="514" y="652" width="48" height="17" rx="4" fill="#b54237"/>
-  <text x="538" y="664.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">补丁</text>
-  <text x="320" y="665" font-size="13" font-weight="700" fill="#8f3229">运行时替换 adapt_patch</text>
-  <text x="320" y="685" font-size="12" fill="#8f3229">上游无接口处改绑函数与类</text>
-  <text x="320" y="705" font-size="12" fill="#4d5652">v0.30.0 共 65 份 · v0.34.0+ 减至 53</text>
-
-  <rect x="588" y="646" width="264" height="72" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-  <rect x="794" y="652" width="48" height="17" rx="4" fill="#c78300"/>
-  <text x="818" y="664.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">昇腾</text>
-  <text x="600" y="665" font-size="13" font-weight="700" fill="#936300">配置单例 AscendConfig</text>
-  <text x="600" y="685" font-size="12" fill="#17211f">合并命令行、附加配置与环境变量</text>
-  <text x="600" y="705" font-size="12" fill="#4d5652">强类型严检错键 · 每进程缓存一份</text>
-
-  <rect x="868" y="646" width="264" height="72" rx="7" fill="#ffffff" stroke="#17211f" stroke-width="1.5"/>
-  <rect x="1074" y="652" width="48" height="17" rx="4" fill="#17211f"/>
-  <text x="1098" y="664.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
-  <text x="880" y="665" font-size="13" font-weight="700" fill="#17211f">运行器两代收敛</text>
-  <text x="880" y="685" font-size="12" fill="#3a4f93">v0.30.0 默认一代 · v0.32.0rc 二代</text>
-  <text x="880" y="705" font-size="12" fill="#4d5652">v0.34.0 与 main 彻底移除一代</text>
 </svg>

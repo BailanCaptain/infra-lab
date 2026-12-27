@@ -11,12 +11,15 @@ import type {
   WindowMetric,
 } from "../../../../../sim/pareto/a3/aisBenchTypes";
 import { getCellEvidence, pickPrimaryContributor } from "../../../../../sim/pareto/a3/metricEvidence";
+import type { TelemetryAdapterMetadata } from "../../../../../sim/pareto/a3/telemetryAdapters";
 import type { Side } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
+import { TelemetrySplitStrip } from "../../v2/runtime/TelemetrySplitStrip";
 
 export type ReportSubView = "samples" | "window";
 
 export interface AisBenchReportTableProps {
   readonly report: AisBenchPerfReport | null;
+  readonly telemetryMeta?: TelemetryAdapterMetadata | null | undefined;
   readonly activeSide?: Side | undefined;
   readonly hasSideB?: boolean | undefined;
   readonly isPending?: boolean | undefined;
@@ -114,6 +117,7 @@ function isSameQuery(a: MetricQuery | null | undefined, b: MetricQuery): boolean
 
 export function AisBenchReportTable({
   report,
+  telemetryMeta = null,
   activeSide = "B",
   hasSideB = false,
   isPending = false,
@@ -281,6 +285,10 @@ export function AisBenchReportTable({
           [仅汇总导入 · 无逐请求明细] 来源：{report.tool.sourceKey}。保留原始统计口径与
           N，已禁用跳转运行现场。
         </div>
+      )}
+
+      {report.evidence.kind === "measured" && telemetryMeta && (
+        <TelemetrySplitStrip meta={telemetryMeta} boundary={report.boundary} />
       )}
 
       {isBlocked && (

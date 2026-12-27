@@ -8,7 +8,8 @@ import {
   rewriteRelativeLink,
   sourceUrl,
 } from "./index";
-import { parseRepoRef } from "./schema";
+import { pageDisplayTitle } from "./param-display";
+import { parseRepoRef } from "./refs";
 
 describe("读取器", () => {
   it("registry 与 wiki/ 下的 md 文件集合一致", async () => {
@@ -48,11 +49,16 @@ describe("读取器", () => {
     expect(getPage("no-such-page")).toBeUndefined();
   });
 
-  it("listPages 按 title 稳定排序，重复调用结果一致", () => {
-    const a = listPages().map((p) => p.id);
-    const b = listPages().map((p) => p.id);
-    expect(a).toEqual(b);
-    expect([...a].sort()).toEqual(a.slice().sort());
+  it("listPages 按 displayTitle 严格稳定升序排列，重复调用结果一致", () => {
+    const first = listPages();
+    const second = listPages();
+    expect(first.map((p) => p.id)).toEqual(second.map((p) => p.id));
+    expect(first.length).toBeGreaterThan(100);
+    for (let i = 1; i < first.length; i++) {
+      const prev = pageDisplayTitle(first[i - 1]!);
+      const curr = pageDisplayTitle(first[i]!);
+      expect(prev.localeCompare(curr, "en")).toBeLessThanOrEqual(0);
+    }
   });
 
   it("findByAlias 命中 id、title 与 aliases，忽略大小写", () => {

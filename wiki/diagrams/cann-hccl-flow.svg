@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 806" width="1160" height="806" role="img" aria-label="昇腾 HCCL 通信底座全景蓝图：顶部双行图例；上层为 Worker 建组初始化链（hccl 后端、上游基础通信域与昇腾扩展域）及常驻 HCCL 设备域与 Gloo 控制面 STATE；中层正交扇出至普通设备通信器、HCCL_OP_EXPANSION_MODE 算子展开模式分流、通算融合 MC2 与 HIXL，下沉至机内 HCCS、跨机 RoCEv2 与 950DT UB 物理平面；底层为三层超时与 main 容错覆写、hccl-buffer 分工、Ascend 910B3 微基准标本与四版演进基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 666" width="1160" height="666" role="img" aria-label="昇腾 HCCL 通信底座全景蓝图：顶部双行图例；上层为 Worker 建组初始化链（hccl 后端、上游基础通信域与昇腾扩展域）及常驻 HCCL 设备域与 Gloo 控制面 STATE；下层正交扇出至普通设备通信器、HCCL_OP_EXPANSION_MODE 算子展开模式分流、通算融合 MC2 与 HIXL，下沉至机内 HCCS、跨机 RoCEv2 与 950DT UB 物理平面" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>昇腾 HCCL 通信底座全景：多通信域初始化、算子展开模式与机内/跨机链路（v0.30.0 主基线）</title>
-  <desc>T1 架构蓝图：展示 NPUWorker 启动期经 _init_worker_distributed_environment 选定 hccl 后端，依次调用 ensure_model_parallel_initialized 建立 TP/PP/DP/EP/CP 与 cpu_group gloo 控制面、调用 init_ascend_model_parallel 扩展 edp/kvpp/mc2/_ETP 域；前向阶段正交分流至普通设备通信器（All-Reduce/All-Gather/变长 All-to-All）、HCCL_OP_EXPANSION_MODE 展开路径（AIV/AI_CPU/HOST/CCU_SCHED）以及 MC2 通算融合与 HIXL 端点传输，下沉机内 HCCS/UB 与跨机 RoCEv2 物理平面；底层汇总三层超时与 main npu_op_timeout_seconds 覆写、hccl-buffer 分工、Ascend 910B3 实测标本与四版演进。</desc>
+  <desc>T1 架构蓝图：展示 NPUWorker 启动期经 _init_worker_distributed_environment 选定 hccl 后端，依次调用 ensure_model_parallel_initialized 建立 TP/PP/DP/EP/CP 与 cpu_group gloo 控制面、调用 init_ascend_model_parallel 扩展 edp/kvpp/mc2/_ETP 域；前向阶段正交分流至普通设备通信器（All-Reduce/All-Gather/变长 All-to-All）、HCCL_OP_EXPANSION_MODE 展开路径（AIV/AI_CPU/HOST/CCU_SCHED）以及 MC2 通算融合与 HIXL 端点传输，下沉机内 HCCS/UB 与跨机 RoCEv2 物理平面。</desc>
   <defs>
     <marker id="ch-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -32,8 +32,6 @@
   <text x="446" y="53" font-size="12" fill="#065f56">常驻通信域与 Gloo STATE</text>
   <rect x="614" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
   <text x="636" y="53" font-size="12" fill="#7a3a6a">MC2 / HIXL 与物理互联平面</text>
-  <rect x="816" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
-  <text x="838" y="53" font-size="12" fill="#17211f">三层超时与四版演进基座</text>
 
   <!-- Row 2: Edge Semantics -->
   <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
@@ -42,7 +40,7 @@
   <line x1="318" y1="69" x2="352" y2="69" stroke="#087f73" stroke-width="2" marker-start="url(#ch-arr-t)" marker-end="url(#ch-arr-t)"/>
   <text x="360" y="73" font-size="12" fill="#065f56">注册与查询常驻通信域 STATE</text>
   <line x1="552" y1="69" x2="582" y2="69" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ch-arr-a)"/>
-  <text x="590" y="73" font-size="12" fill="#936300">展开模式选路 / MC2 与超时边界</text>
+  <text x="590" y="73" font-size="12" fill="#936300">展开模式选路 / MC2 与跨池搬运</text>
   <line x1="796" y1="69" x2="824" y2="69" stroke="#9a4b86" stroke-width="2" marker-end="url(#ch-arr-p)"/>
   <text x="832" y="73" font-size="12" fill="#7a3a6a">下沉机内 HCCS / 跨机 RoCE / UB 物理平面</text>
 
@@ -169,41 +167,4 @@
 
   <rect x="780" y="595" width="338" height="34" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
   <text x="949" y="616.5" text-anchor="middle" font-size="12" font-weight="600" fill="#17211f">Ascend 950DT UB：v0.34+ 切 urma_admin/ping</text>
-
-  <!-- BRIDGE BAND 2: TIMEOUTS AND GUARDRAILS (y=650..692) -->
-  <line x1="580" y1="650" x2="580" y2="690" stroke="#c78300" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#ch-arr-a)"/>
-  <rect x="596" y="661" width="396" height="20" rx="10" fill="#ffffff" stroke="#c78300" stroke-width="1"/>
-  <text x="794" y="675" text-anchor="middle" font-size="12" font-weight="600" fill="#936300">三层超时守卫、显存缓冲分工与 Ascend 910B3 真机标尺</text>
-
-  <!-- ROW C: CROSS-CUTTING FOUNDATION LAYER (y=692..794) -->
-  <rect x="16" y="692" width="1128" height="102" rx="10" fill="#ece9df" fill-opacity="0.72" stroke="#17211f" stroke-width="1.8"/>
-  <text x="28" y="712" font-size="13.5" font-weight="700" fill="#17211f">横切基座层：三层超时与 main 覆写、HCCL 缓冲分工、Ascend 910B3 实测标尺与四版演进</text>
-
-  <rect x="28" y="722" width="264" height="62" rx="7" fill="#ffffff" stroke="#b54237" stroke-width="1.3"/>
-  <rect x="244" y="727" width="38" height="17" rx="4" fill="#b54237"/>
-  <text x="263" y="739.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">超时</text>
-  <text x="38" y="741" font-size="13" font-weight="700" fill="#8f3229">三层超时与 main 覆写</text>
-  <text x="38" y="759" font-size="12" fill="#4d5652">CONNECT 建链 / EXEC 执行 / EVENT</text>
-  <text x="38" y="775" font-size="12" fill="#4d5652">main 容错由 npu_op_timeout 覆写后两项</text>
-
-  <rect x="308" y="722" width="264" height="62" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <rect x="524" y="727" width="38" height="17" rx="4" fill="#087f73"/>
-  <text x="543" y="739.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">显存</text>
-  <text x="318" y="741" font-size="13" font-weight="700" fill="#065f56">与 hccl-buffer 清晰分工</text>
-  <text x="318" y="759" font-size="12" fill="#4d5652">本页管建组、展开模式与物理链路</text>
-  <text x="318" y="775" font-size="12" fill="#4d5652">non_torch 缓冲与窗口详见 hccl-buffer</text>
-
-  <rect x="588" y="722" width="264" height="62" rx="7" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <rect x="794" y="727" width="48" height="17" rx="4" fill="#9a4b86"/>
-  <text x="818" y="739.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">910B3</text>
-  <text x="598" y="741" font-size="13" font-weight="700" fill="#7a3a6a">TP=4 HCCS 微基准标本</text>
-  <text x="598" y="759" font-size="12" fill="#4d5652">16 MiB AR 522.66~525.10 µs 零重叠</text>
-  <text x="598" y="775" font-size="12" fill="#4d5652">跨机 RoCE / AIV 对比暂无本站实测</text>
-
-  <rect x="868" y="722" width="264" height="62" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.3"/>
-  <rect x="1084" y="727" width="38" height="17" rx="4" fill="#4c65b6"/>
-  <text x="1103" y="739.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
-  <text x="878" y="741" font-size="13" font-weight="700" fill="#3a4f93">v0.30.0 → main 演进</text>
-  <text x="878" y="759" font-size="12" fill="#4d5652">v0.32+ _ETP 重建与 QoS 扩 0–7</text>
-  <text x="878" y="775" font-size="12" fill="#4d5652">v0.34+ 950DT 切 urma · main 超时</text>
 </svg>

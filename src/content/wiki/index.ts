@@ -8,12 +8,12 @@ import buildSnapshot, {
   loadSearchTier0,
   loadWikiGraph,
 } from "virtual:wiki-reader-snapshot";
-import { repoSourceUrl } from "./evidence-schema";
+import { repoSourceUrl } from "./evidence-controller";
 import { findPageByName } from "./page-names";
 import { syncBootstrapReaderMeta } from "./reader-bootstrap";
 import { createReaderStore } from "./reader-store";
-import { type Hit, type RetrieveOptions, retrieve as retrieveIn } from "./retrieve";
-import { inlineRawSourceHref, type RegistryEntry, type RepoRef, rawSourceHref } from "./schema";
+import { inlineRawSourceHref, type RegistryEntry, type RepoRef, rawSourceHref } from "./refs";
+import { type Hit, type RetrieveOptions, retrieve as retrieveIn } from "./search-core";
 import { createSearchWorkerClient, type ProgressiveRetrieveOptions } from "./search-worker-client";
 import type { TieredPageMeta } from "./tiered-index";
 
@@ -32,12 +32,19 @@ const getInMemoryPagesMeta = (): ReadonlyArray<TieredPageMeta> =>
 
 const searchWorkerClient = createSearchWorkerClient({
   getRevision: () => reader.getState().revision,
+  getSessionEpoch: () => reader.getState().liveSyncEpoch,
   buildRevision,
+  onFallbackUsed: (loadedRevision) => {
+    reader.markFallbackUsed(loadedRevision);
+  },
   fallbackPreloadTier0: async () => {
     if (reader.hasInMemorySearchIndex()) return;
     const session = reader.ensureTieredSearchSession();
     if (session) {
       await session.ensureTier0();
+      if (session.revision && session.revision !== reader.getState().revision) {
+        reader.markFallbackUsed(session.revision);
+      }
     } else {
       await reader.ensureSearchIndex();
     }
@@ -51,7 +58,11 @@ const searchWorkerClient = createSearchWorkerClient({
     }
     const session = reader.ensureTieredSearchSession();
     if (session) {
-      return session.retrieveProgressive(query, opts);
+      const hits = await session.retrieveProgressive(query, opts);
+      if (session.revision && session.revision !== reader.getState().revision) {
+        reader.markFallbackUsed(session.revision);
+      }
+      return hits;
     }
     const index = await reader.ensureSearchIndex();
     const hits = retrieveIn(query, index, opts);
@@ -60,12 +71,15 @@ const searchWorkerClient = createSearchWorkerClient({
   },
 });
 
+export { buildRevision };
 export const ensurePage = reader.ensurePage;
 export const ensurePageEvidence = reader.ensurePageEvidence;
 export const ensureWikiGraph = reader.ensureWikiGraph;
+export const getLoadedPageRevisions = reader.getLoadedPageRevisions;
 export const getPageEvidence = reader.getPageEvidence;
 export const getWikiGraph = reader.getWikiGraph;
 export const getReaderState = reader.getState;
+export const markFallbackUsed = reader.markFallbackUsed;
 export const resolvePageId = reader.resolvePageId;
 export const subscribeReader = reader.subscribe;
 export const installReaderSnapshot = reader.install;
@@ -79,11 +93,11 @@ export type {
   EvidenceTarget,
   EvidenceViewState,
   ReaderPageEvidence,
-} from "./evidence-schema";
-export { createEvidenceViewController, resolveActiveEvidence } from "./evidence-schema";
+} from "./evidence-controller";
+export { createEvidenceViewController, resolveActiveEvidence } from "./evidence-controller";
 export type { WikiPage } from "./reader-store";
-export type { ReaderGraph, WikiGraphEdge } from "./schema";
-export { resolveCanonicalPageId } from "./schema";
+export type { ReaderGraph, WikiGraphEdge } from "./refs";
+export { resolveCanonicalPageId } from "./refs";
 export type { ProgressiveRetrieveOptions } from "./search-worker-client";
 export type { TieredPageMeta, TieredProgressiveSnapshot } from "./tiered-index";
 
@@ -176,5 +190,4 @@ export function routePathOf(href: string): string | null {
   return href.startsWith("#/") ? href.slice(1) : null;
 }
 
-export type { Hit } from "./retrieve";
-export { citationCheck } from "./retrieve";
+export type { Hit } from "./search-core";

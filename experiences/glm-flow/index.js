@@ -1,7 +1,5 @@
 // Native Vite-bundled Open ShadowRoot entry for GLM-5.3-Flash (play / model / layer / arch).
-import { makeArch } from './arch-draw.js';
 import { loadPalette } from './flow-colors.js';
-import { CHAPTER, IO, PARTS, SEGMENTS, durationOf } from './segments.js';
 import { ARCH_CSS, BASALT_CSS, CHAPTER_CSS, SHARED_THEME_CSS, STAGE_CSS } from './styles.js';
 import { layerSpec } from './truth-spec.js';
 
@@ -31,7 +29,7 @@ async function loadFullConfig(baseUrl) {
 const nn = (n) => String(n).padStart(2, '0');
 const SITE_STEP_ALIAS = { mix_ffn: 'mix_attn', collapse_ffn: 'collapse_attn', write_ffn: 'write_attn' };
 
-function buildChapterMarkup(cfg, built) {
+function buildChapterMarkup(cfg, built, { CHAPTER, PARTS }) {
   const box = (t, row, n, comp) =>
     `<div class="box" data-row="${row}" data-n="${n}" data-comp="${comp}">${t}</div>`;
   const pair = (a, b) => `<div class="pair">${a}${b}</div>`;
@@ -61,12 +59,9 @@ function buildChapterMarkup(cfg, built) {
 
   for (const [no, name, segs] of PARTS) {
     html += `<div class="part"><span>${no}</span>${name}</div>`;
-    for (const [n, t] of segs) {
+    for (const [n] of segs) {
       const s = built.get(n);
-      if (!s) {
-        html += `<div class="row" id="s${n}" data-n="${n}"><span class="n">${nn(n)}</span><span class="t">${t}</span><span class="io">${IO[n] || ''}</span><span class="todo-tag">还没做</span></div>`;
-        continue;
-      }
+      if (!s) continue;
       html +=
         `<section class="seg" id="s${n}" data-n="${n}"><div class="hd"><span class="n">${nn(s.displayNumber)}</span><span class="t">${s.title}</span></div>` +
         `<div class="flow">${s.flow.map((f) => `<span>${f}</span>`).join('<em>→</em>')}</div>` +
@@ -82,7 +77,9 @@ function buildChapterMarkup(cfg, built) {
   return html;
 }
 
-function mountPlayView({ host, rootEl, cfg, theme, params, baseUrl, onReady }) {
+function mountPlayView({ host, rootEl, cfg, getTheme, params, baseUrl, onReady, segmentsMod, archDrawMod }) {
+  const { CHAPTER, PARTS, SEGMENTS, durationOf } = segmentsMod;
+  const { makeArch } = archDrawMod;
   const ac = new AbortController();
   const { signal } = ac;
   const built = new Map(SEGMENTS.map((s) => [s.n, s]));
@@ -121,8 +118,7 @@ function mountPlayView({ host, rootEl, cfg, theme, params, baseUrl, onReady }) {
   const bar = $('#bar');
   const stageEl = $('#stage');
 
-  scroll.innerHTML = buildChapterMarkup(cfg, built);
-  for (const el of $$('#map .box, #map .kind')) el.classList.toggle('todo', !built.has(+el.dataset.n));
+  scroll.innerHTML = buildChapterMarkup(cfg, built, { CHAPTER, PARTS });
 
   bar.innerHTML =
     `<div class="r"><button type="button" class="btn primary" id="play">▶ 播放</button><button type="button" class="btn" id="again" title="从头播放">↺</button><div class="now" id="now"></div><span id="time"></span></div>` +
@@ -149,8 +145,15 @@ function mountPlayView({ host, rootEl, cfg, theme, params, baseUrl, onReady }) {
   let lastProgW = '';
   let lastTimeTxt = '';
   let stageCtrl = null;
+  let slabNotice = null;
+  let lastDispatchedCmd = null;
   const order = SEGMENTS.map((s) => s.n);
-  const send = (cmd) => stageCtrl?.sendCommand(cmd);
+  const send = (cmd) => {
+    if (cmd && (cmd.cmd === 'play' || cmd.cmd === 'go' || cmd.cmd === 'seek')) {
+      lastDispatchedCmd = cmd;
+    }
+    stageCtrl?.sendCommand(cmd);
+  };
 
   function fillPanel(n) {
     for (const el of $$('.panel2d')) if (+el.closest('.seg').dataset.n !== n) el.innerHTML = '';
@@ -173,17 +176,30 @@ function mountPlayView({ host, rootEl, cfg, theme, params, baseUrl, onReady }) {
     if (pw !== lastProgW) { lastProgW = pw; progFill.style.width = pw; }
     const tt = s ? `${state.t.toFixed(1)} / ${state.dur.toFixed(0)} 秒` : '';
     if (tt !== lastTimeTxt) { lastTimeTxt = tt; timeEl.textContent = tt; }
-    const key = [cur, state.beat, state.playing, state.t >= state.dur, state.t > 0, state.dur].join();
+    const key = [cur, state.beat, state.playing, state.t >= state.dur, state.t > 0, state.dur, slabNotice?.kind || '', slabNotice?.text || ''].join();
     if (key === painted) return;
     painted = key;
     nowEl.innerHTML = s
       ? `<i>${nn(s.displayNumber)}</i>${s.title}`
       : '<span style="color:var(--muted);font-weight:400">选一段，或按「继续」从第一段开始</span>';
     playBtn.textContent = state.playing ? '⏸ 暂停' : s && state.t < state.dur && state.t > 0 ? '▶ 继续播' : '▶ 播放';
-    sayEl.textContent =
-      s
-        ? (state.playing || state.t < state.dur ? s.beats[state.beat]?.say : '算完了：结果都留在原处。按 ▶ 再看一遍，或「继续」下一段') || ''
-        : '';
+    if (slabNotice?.kind === 'error') {
+      sayEl.innerHTML = `<span style="color:var(--signal,#E04F26);font-weight:600">${slabNotice.text}</span> <button type="button" class="btn" id="glm-slab-retry" style="height:22px;padding:0 8px;margin-left:6px">重试载入数值数据</button>`;
+      $('#glm-slab-retry')?.addEventListener('click', () => {
+        slabNotice = null;
+        painted = '';
+        paint();
+        if (lastDispatchedCmd) send(lastDispatchedCmd);
+        else if (cur) send({ cmd: 'play', n: cur, restart: false });
+      }, { once: true, signal });
+    } else if (slabNotice?.kind === 'loading') {
+      sayEl.textContent = slabNotice.text;
+    } else {
+      sayEl.textContent =
+        s
+          ? (state.playing || state.t < state.dur ? s.beats[state.beat]?.say : '算完了：结果都留在原处。按 ▶ 再看一遍，或「继续」下一段') || ''
+          : '';
+    }
     if (paintedSeg !== cur) {
       if (paintedSeg !== null) {
         const prevEl = $(`#s${paintedSeg}`);
@@ -323,7 +339,22 @@ function mountPlayView({ host, rootEl, cfg, theme, params, baseUrl, onReady }) {
       }
     }
     if (m.ev === 'tick' && m.n === cur) {
+      slabNotice = null;
       state = { t: m.t, dur: m.dur, beat: m.beat, playing: m.playing };
+      paint();
+    }
+    if (m.ev === 'slab-loading') {
+      const slabNames = { ends: '首尾词表与输出头', l00: '第 0 层 KDA+稠密', l03: '第 3 层 MLA+MoE', l04: '第 4 层 KDA+MoE' };
+      slabNotice = { kind: 'loading', text: `正在按需载入 ${slabNames[m.slab] || m.slab} 数值分片…` };
+      paint();
+    }
+    if (m.ev === 'slab-ready') {
+      slabNotice = null;
+      paint();
+    }
+    if (m.ev === 'slab-error') {
+      state.playing = false;
+      slabNotice = { kind: 'error', text: `数值分片载入失败（${m.message || '网络异常'}）` };
       paint();
     }
     if (m.ev === 'end' && m.n === cur) {
@@ -371,8 +402,14 @@ function mountPlayView({ host, rootEl, cfg, theme, params, baseUrl, onReady }) {
         paint();
         return;
       }
-      if (state.playing) send({ cmd: 'pause' });
-      else send({ cmd: 'play', n: cur });
+      if (state.playing) {
+        slabNotice = null;
+        state.playing = false;
+        send({ cmd: 'pause' });
+        paint();
+      } else {
+        send({ cmd: 'play', n: cur });
+      }
     },
     { signal },
   );
@@ -446,7 +483,7 @@ function mountPlayView({ host, rootEl, cfg, theme, params, baseUrl, onReady }) {
       stageEl,
       cfg,
       embed: true,
-      theme,
+      theme: getTheme(),
       demoBaseUrl,
       onPlayerEvent: handlePlayerEvent,
       onFirstFrame: onReady,
@@ -454,6 +491,18 @@ function mountPlayView({ host, rootEl, cfg, theme, params, baseUrl, onReady }) {
   });
 
   return {
+    setSegment(nextSeg) {
+      if (disposed) return false;
+      if (nextSeg === null || nextSeg === undefined) {
+        if (cur === null) return true;
+        $('#whole')?.click();
+        return true;
+      }
+      if (!built.has(nextSeg)) return true;
+      if (cur === nextSeg) return true;
+      select(nextSeg, { play: true, scrollTo: true });
+      return true;
+    },
     setTheme(nextTheme) {
       stageCtrl?.setTheme(nextTheme);
     },
@@ -534,8 +583,37 @@ export async function mountGlmExperience(host, opts = {}) {
     });
   }
 
+  let activeLayerIdx = null;
+  let queuedSegment = undefined;
+  let queuedLayer = undefined;
+
+  function bootPlay() {
+    unmountActive();
+    const seq = bootSeq;
+    Promise.all([import('./segments.js'), import('./arch-draw.js')]).then(([segmentsMod, archDrawMod]) => {
+      if (disposed || seq !== bootSeq) return;
+      activeCtrl = mountPlayView({
+        host,
+        rootEl: glmRoot,
+        cfg,
+        getTheme: () => currentTheme,
+        params,
+        baseUrl: opts.baseUrl,
+        onReady: notifyReady,
+        segmentsMod,
+        archDrawMod,
+      });
+      if (queuedSegment !== undefined) {
+        const seg = queuedSegment;
+        queuedSegment = undefined;
+        activeCtrl?.setSegment?.(seg);
+      }
+    });
+  }
+
   function bootLayer(state) {
     unmountActive();
+    activeLayerIdx = state.layerIdx;
     const seq = bootSeq;
     glmRoot.innerHTML = '<div id="stage"></div>';
     const stageEl = glmRoot.querySelector('#stage');
@@ -547,10 +625,18 @@ export async function mountGlmExperience(host, opts = {}) {
         layerIdx: state.layerIdx,
         subView: state.subView,
         theme: currentTheme,
-        onSubViewChange: (next) => bootLayer(next),
+        onSubViewChange: (next) => {
+          host.dispatchEvent(new CustomEvent('experience:state', { detail: { viewId: 'layer', layer: next.layerIdx } }));
+          bootLayer(next);
+        },
         onNavigate: opts.onNavigate,
         onFirstFrame: notifyReady,
       });
+      if (queuedLayer !== undefined && queuedLayer !== activeLayerIdx) {
+        const target = queuedLayer;
+        queuedLayer = undefined;
+        bootLayer({ layerIdx: target, subView: 'layer' });
+      }
     });
   }
 
@@ -586,15 +672,7 @@ export async function mountGlmExperience(host, opts = {}) {
       subView: params.get('subview') || 'layer',
     });
   } else {
-    activeCtrl = mountPlayView({
-      host,
-      rootEl: glmRoot,
-      cfg,
-      theme: currentTheme,
-      params,
-      baseUrl: opts.baseUrl,
-      onReady: notifyReady,
-    });
+    bootPlay();
   }
 
   const applyTheme = (nextTheme) => {
@@ -621,6 +699,26 @@ export async function mountGlmExperience(host, opts = {}) {
   }
 
   return {
+    setSegment(nextSeg) {
+      if (disposed || viewId !== 'play') return false;
+      if (activeCtrl?.setSegment) return activeCtrl.setSegment(nextSeg);
+      queuedSegment = nextSeg;
+      return true;
+    },
+    setLayer(nextLayer) {
+      if (disposed || viewId !== 'layer') return false;
+      if (!Number.isInteger(nextLayer)) return false;
+      if (activeLayerIdx === nextLayer) {
+        queuedLayer = undefined;
+        return true;
+      }
+      if (activeCtrl) {
+        bootLayer({ layerIdx: nextLayer, subView: 'layer' });
+      } else {
+        queuedLayer = nextLayer;
+      }
+      return true;
+    },
     setTheme: applyTheme,
     dispose() {
       if (disposed) return;

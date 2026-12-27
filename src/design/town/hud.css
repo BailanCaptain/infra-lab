@@ -87,13 +87,6 @@
 .town-courts button[data-chapter="vllm-scheduler"] {
   margin-right: 6px;
 }
-@media (max-width: 700px) {
-  .town-courts {
-    top: 62px;
-    left: 12px;
-    max-width: calc(100% - 24px);
-  }
-}
 .town-time {
   top: 18px;
   right: 20px;
@@ -132,13 +125,13 @@
   background: var(--journal-brass-soft);
   color: var(--journal-ink);
 }
-.town-hud button[aria-pressed="true"]:not(.town-time button:last-child):not(.town-roam-toggle) {
+.town-hud button[aria-pressed="true"]:not(.town-theme-pill):not(.town-roam-toggle) {
   background: #352113;
   color: #fdf3e1;
 }
 .town[data-theme="basalt"]
   .town-hud
-  button[aria-pressed="true"]:not(.town-time button:last-child):not(.town-roam-toggle) {
+  button[aria-pressed="true"]:not(.town-theme-pill):not(.town-roam-toggle) {
   background: var(--journal-walnut);
   color: var(--journal-walnut-ink);
 }
@@ -296,13 +289,11 @@
   border-color: #b47319;
   color: #231409;
 }
-.town-time .town-time-atlas,
 .town-time .town-theme-pill {
   border: 1px solid rgba(146, 105, 56, 0.34);
   background: color-mix(in srgb, #fffaf0 88%, #f4ead5);
   color: var(--journal-ink);
 }
-.town[data-theme="basalt"] .town-time .town-time-atlas,
 .town[data-theme="basalt"] .town-time .town-theme-pill {
   border-color: rgba(216, 169, 93, 0.34);
   background: rgba(34, 41, 56, 0.9);

@@ -48,6 +48,10 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L285-L302'
   - 'vllm@ced6857a:vllm/config/vllm.py#L1400-L1515'
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/dynamic_chunk_pipeline_parallel.md#L1-L40'
+  - 'vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L3087-L3095'
+  - 'vllm@65ada0c4:vllm/v1/engine/core.py#L775-L805'
+  - 'vllm@65ada0c4:vllm/v1/engine/core.py#L846-L868'
+  - 'vllm@65ada0c4:vllm/v1/structured_output/__init__.py#L473-L494'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -87,7 +91,7 @@ $$\text{Util}_{\text{sync}}(S) = \frac{3S}{1 + 3S + (S - 1) + 1}, \qquad \text{U
 | --- | --- | --- |
 | 同步 3 步（步间各空等 1 格） | $1 + 3 \times 3 + 2 \times 1 + 1$ | **13 格** |
 | 异步 3 步 | $1 + 3 \times 3 + 1$ | **11 格** |
-| 同步 200 步的 NPU 忙碌比例 | $600 \div (1 + 600 + 199 + 1)$ | **约 75.0%** |
+| 同步 200 步的 NPU 忙碌比例 | $600 \div (1 + 600 + 199 + 1)$ | **约 74.9%** |
 | 异步 200 步的 NPU 忙碌比例 | $600 \div (1 + 600 + 1)$ | **约 99.7%** |
 
 这一收益成立的前提是 CPU 杂活不比 NPU 单步更长；若主机侧反成瓶颈，异步仍能压缩气泡但无法彻底隐藏等待（注：上表基于 `1:3` 示意格数推演，异步调度开关前后的真实端到端加速比暂无本站 `910B3` 真机对照实测）。它的代价来自“结果还在路上就排了下一步”：引擎需在 `batch_queue` 中多压在途批次（`v0.30.0` 下 [流水线并行（PP）](pipeline-parallel.md) `PP = 1` 的 **MRV1** 第一代运行器上限为 `2` 批，**MRV2** 第二代运行器为 `pp_size + 1` 批；上游 `main` 进一步引入 `async_scheduling_depth` 泛化为 `pp_size + async_scheduling_depth - 1`），进度统计须引入输出占位与乐观纠正，且结构化输出、抢占清缓存与整图同步仍存在依赖边界。五个常混淆的重叠概念分工如下：
@@ -163,6 +167,22 @@ file: async-scheduling-flow
 - **[结构化输出](structured-output.md)推迟采样。** 按 JSON 等语法约束屏蔽非法 token 时，下一步的掩码依赖上一步的真实输出词。异步下引擎照常提前提交前向计算，但发现 `pending_structured_output_tokens=True` 时把采样步骤推迟到上一步结果回传并更新语法状态之后（详见[思考阶段、异步调度与收尾](structured-output.md#思考阶段异步调度与收尾有什么不同)）。
 - **[ACLGraph](acl-graph.md) 整图回放当前流同步。** 在 `v0.30.0` MRV1 路径下，非 **EAGLE**（特征层轻量草稿头）草稿且未开启 **ENPU**（昇腾扩展图优化）的 `FULL` 整图回放前，会调用 `torch.npu.current_stream().synchronize()` 等待当前流先前任务完成，防止主机侧原地覆写正在读取的持久输入缓冲。该同步仅作用于当前流，而非整卡全局阻塞。
 - **自动联动关闭的两项特性。** 开启异步调度后，若并行配置未显式指定 `disable_nccl_for_dp_synchronization`，上游会自动将其置为 `True`（DP > 1 的 MoE 场景会在启动日志提示）；若同时开启投机解码，还会自动置 `disable_cascade_attn = True` 关闭级联注意力以规避兼容问题。
+
+### 异步调度 × MTP 拒绝 × 文法掩码的暴露等待账
+
+当**异步调度、投机解码（MTP）与结构化输出**三者叠加时，NPU 提前跑完前向后是否会白白空等 CPU 填表，由一条简洁的暴露等待公式决定（若上一步 D2H 回传或文法推进让填表相对本步前向起步延后了 $d$，一并计入起点偏移）：
+
+$$T_{\text{exposed}} = \max(0,\; d + t_{\text{mask}} - t_{\text{fwd}})$$
+
+其中 $t_{\text{fwd}}$ 是当前步 NPU 前向计算耗时，$t_{\text{mask}}$ 是 CPU 为本批受约束请求推进文法并填完 bitmask 的耗时，$d \ge 0$ 是等待上一步结果回传造成的掩码起步延迟（同步就绪时 $d = 0$）。设单步解码前向 $t_{\text{fwd}} = 6.0\text{ ms}$（教学示意），三种工况的差距立见高下：
+
+| 叠加组合（示意：$t_{\text{fwd}} = 6.0\text{ ms}$） | CPU 填表与草稿处置动作 | 耗时设定 | 暴露空等 $T_{\text{exposed}}$ |
+| --- | --- | ---: | ---: |
+| 异步 + 文法约束（无 MTP，立即起填） | `1` 行 / 请求，单次填表 | $d = 0,\; t_{\text{mask}} = 1.5\text{ ms}$ | **`0.0 ms`**（掩码完全藏进前向窗） |
+| 异步 + MTP（$K=3$）+ 文法约束 | $K + 1 = 4$ 行 / 请求（逐草稿临时推进、填表再回滚） | $d = 0,\; t_{\text{mask}} = 9.0\text{ ms}$ | **`3.0 ms`**（NPU 算完后被迫干等整批采样） |
+| 上一步回传延迟起步（或含 `-1` 占位草稿） | 填完首个 `-1` 占位行后其余草稿行补全 `1`；`v0.30/v0.32` 由调度侧 `validate_tokens` 截断非法草稿，**`v0.34/main` 改为保留草稿槽位并交由设备端拒绝采样统一处置** | $d = 5.0\text{ ms},\; t_{\text{mask}} = 1.5\text{ ms}$ | **`0.5 ms`**（$\max(0, 5.0 + 1.5 - 6.0)$） |
+
+可见，异步调度并非在结构化输出下“完全失效”，而是把原本串行的主机掩码开销压进 $t_{\text{fwd}}$ 掩体里；一旦起步延迟 $d$ 或 MTP 草稿宽度 $K$ 与高并发把 $d + t_{\text{mask}}$ 推过 $t_{\text{fwd}}$，超出的那段主机延迟就会直接暴露成整批步间气泡（详见[结构化输出与异步调度边界](structured-output.md#异步调度批内有受约束占位时推迟整批采样)）。
 
 ## 换了调度器的特性，为什么必须备异步版？
 
@@ -253,4 +273,5 @@ vllm serve /path/to/Qwen3-8B \
 - **自动判定、并发批数与联动关停**：`SchedulerConfig.async_scheduling` 入口见 `scheduler.py`（来源 2），自动判定与显式 `ValueError` 守卫以及联动关闭 `disable_nccl_for_dp_synchronization`、`disable_cascade_attn` 见 `vllm.py`[C16]；并发批数 `VllmConfig.max_concurrent_batches`（MRV1 `PP=1` 为 `2`，MRV2 为 `pp_size + 1`）见 `vllm.py`[C3]，大于 `1` 时由 `EngineCore.step_with_batch_queue`（`core.py`，来源 4）驱动批次队列。
 - **输出占位、过期输出与设备补值**：`AsyncScheduler`（`async_scheduler.py`）维护占位加减（含 `assert request.num_output_placeholders >= 0`）与前缀缓存登记上界[C5]；`Scheduler._preempt_request`（`scheduler.py`）维护 `num_stale_output_tokens` 与 `drop_stale_output` 分流[C6]；上游 `_prepare_input_ids` 与 `correct_spec_decode_token_counts`（`gpu_model_runner.py`，来源 7–8）负责设备端补值与乐观长度纠正。
 - **昇腾 Worker、整图同步与 DBO/CPP 拦截**：`NPUModelRunner` 的 `prev_sampled_token_ids`、`_correct_optimistic_seq_lens_cpu` 与 `async_output_copy_stream` 位于 `model_runner_v1.py`[C14]；`ACLGraphWrapper` 的 `FULL` 当前流 `synchronize()` 见 `acl_graph.py`（来源 15）；平台层 `enable_dbo=False` 重置、CPP 强检 MRV2 与异步调度器分派见 `platform.py`（来源 11–13），跨 DP 微批切分校验见 `dp_utils.py`（来源 10）；上游 DBO 设计与昇腾 CPP 文档见[S1][S17]。
-- **数值推导与待核边界**：`13 / 11` 格、`75.0% / 99.7%` 忙碌比、`K = 2, A = 1` 销账表与 `64/96` DBO 微批切分均为教学假设与规则严格推导[A][D]；开启异步调度前后的真实 TTFT、TPOT 与 `FULL` 图当前流同步耗时暂无本站 `910B3` 真机实测，须在目标昇腾环境按同负载实测对照[I][!]。
+- **异步 × MTP × 文法掩码路径（`vllm@65ada0c4`）**：`Scheduler` 保留草稿槽位并交由设备端拒绝采样处置非法草稿（替代 `v0.30/v0.32` 调度侧 `validate_tokens` 截断）见 `scheduler.py`[C18]，`EngineCore` 延迟采样与 grammar bitmask 合并下发见 `core.py`[C19][C20]，先填首个 `-1` 占位行再对其余草稿行补全 `1` 见 `structured_output/__init__.py`[C21]。
+- **数值推导与待核边界**：`13 / 11` 格、`74.9% / 99.7%` 忙碌比、`K = 2, A = 1` 销账表、$T_{\text{exposed}} = \max(0, d + t_{\text{mask}} - t_{\text{fwd}})$（$t_{\text{fwd}} = 6.0\text{ ms}$ 三档示意，含 $d=5.0, t_{\text{mask}}=1.5 \implies 0.5\text{ ms}$）与 `64/96` DBO 微批切分均为教学假设与规则严格推导[A][D]；开启异步调度前后的真实 TTFT、TPOT 与 `FULL` 图当前流同步耗时暂无本站 `910B3` 真机实测，须在目标昇腾环境按同负载实测对照[I][!]。

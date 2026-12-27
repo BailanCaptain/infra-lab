@@ -26,11 +26,28 @@ async function fetchJsonWithFallbacks(
     const url = urls[i]!;
     const hasNext = i + 1 < urls.length;
     const isApiUrl = url.includes("/api/wiki/");
-    let res: Response;
-    try {
-      res = await fetchImpl(url);
-    } catch (err) {
-      lastError = err;
+    // Allow 1 silent retry on transient network / 502-504 error before falling back (RA5).
+    const maxAttempts = 2;
+    let res: Response | undefined;
+    let fetchErr: unknown;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      try {
+        const candidate = await fetchImpl(url);
+        const transientStatus =
+          candidate.status === 502 || candidate.status === 503 || candidate.status === 504;
+        if (transientStatus && attempt + 1 < maxAttempts) {
+          continue;
+        }
+        res = candidate;
+        fetchErr = undefined;
+        break;
+      } catch (err) {
+        fetchErr = err;
+        if (attempt + 1 < maxAttempts) continue;
+      }
+    }
+    if (!res) {
+      lastError = fetchErr;
       if (hasNext) continue;
       break;
     }
@@ -65,6 +82,7 @@ export function createSearchWorkerHandler(
   let activeBuildRevision = "";
   let activeSearchBaseUrl = "";
   let activeApiPagesUrl = "";
+  let activeSessionEpoch = 0;
   let cancelledUpToSeq = 0;
   const cancelledSeqs = new Set<number>();
   let session: TieredIndexSession | null = null;
@@ -76,13 +94,15 @@ export function createSearchWorkerHandler(
     buildRevision: string,
     searchBaseUrl: string,
     apiPagesUrl: string,
+    sessionEpoch = 0,
   ): TieredIndexSession => {
     if (
       session &&
       activeRevision === revision &&
       activeBuildRevision === buildRevision &&
       activeSearchBaseUrl === searchBaseUrl &&
-      activeApiPagesUrl === apiPagesUrl
+      activeApiPagesUrl === apiPagesUrl &&
+      activeSessionEpoch === sessionEpoch
     ) {
       return session;
     }
@@ -90,6 +110,7 @@ export function createSearchWorkerHandler(
     activeBuildRevision = buildRevision;
     activeSearchBaseUrl = searchBaseUrl;
     activeApiPagesUrl = apiPagesUrl;
+    activeSessionEpoch = sessionEpoch;
     cancelledUpToSeq = 0;
     cancelledSeqs.clear();
 
@@ -126,13 +147,25 @@ export function createSearchWorkerHandler(
 
   return (msg: SearchWorkerRequest) => {
     if (msg.type === "init") {
-      const nextSession = ensureSession(msg.revision, msg.buildRevision, msg.searchBaseUrl, msg.apiPagesUrl);
+      const nextSession = ensureSession(
+        msg.revision,
+        msg.buildRevision,
+        msg.searchBaseUrl,
+        msg.apiPagesUrl,
+        msg.sessionEpoch ?? 0,
+      );
       if (msg.preloadTier0) {
         void nextSession
           .ensureTier0()
           .then(() => {
-            if (activeRevision === msg.revision) {
-              post({ type: "tier0-ready", revision: msg.revision });
+            if (session === nextSession && activeRevision === msg.revision) {
+              const loadedRevision = nextSession.revision ?? msg.revision;
+              post({
+                type: "tier0-ready",
+                revision: msg.revision,
+                loadedRevision,
+                usedFallback: loadedRevision !== msg.revision,
+              });
             }
           })
           .catch(() => {
@@ -167,17 +200,26 @@ export function createSearchWorkerHandler(
       const targetSession = session;
       const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
       const shardsBefore = targetSession.getLoadedShardCount();
+      let emittedCompleteTier0 = false;
 
       void targetSession
         .retrieveProgressive(query, {
           ...opts,
           onTier0: streamTier0
             ? (snap) => {
-                if (isCancelled(seq) || revision !== activeRevision) return;
+                if (isCancelled(seq) || revision !== activeRevision || session !== targetSession) return;
+                if (snap.isComplete) {
+                  // Deduplicate: final-hits fires immediately after with identical hits & pagesMeta.
+                  emittedCompleteTier0 = true;
+                  return;
+                }
+                const loadedRevision = targetSession.revision ?? revision;
                 post({
                   type: "tier0-hits",
                   seq,
                   revision,
+                  loadedRevision,
+                  usedFallback: loadedRevision !== revision,
                   hits: snap.hits,
                   pagesMeta: snap.pagesMeta,
                   isComplete: snap.isComplete,
@@ -187,7 +229,7 @@ export function createSearchWorkerHandler(
         })
         .then(
           (hits) => {
-            if (isCancelled(seq) || revision !== activeRevision) {
+            if (isCancelled(seq) || revision !== activeRevision || session !== targetSession) {
               post({ type: "cancelled", seq, revision });
               return;
             }
@@ -195,18 +237,23 @@ export function createSearchWorkerHandler(
               0,
               (typeof performance !== "undefined" ? performance.now() : Date.now()) - startedAt,
             );
+            const loadedRevision = targetSession.revision ?? revision;
             post({
               type: "final-hits",
               seq,
               revision,
+              loadedRevision,
+              usedFallback: loadedRevision !== revision,
               hits,
               pagesMeta: targetSession.getPagesMeta(),
-              fetchedShards: Math.max(0, targetSession.getLoadedShardCount() - shardsBefore),
+              fetchedShards: emittedCompleteTier0
+                ? 0
+                : Math.max(0, targetSession.getLoadedShardCount() - shardsBefore),
               elapsedMs,
             });
           },
           (error) => {
-            if (isCancelled(seq) || revision !== activeRevision) {
+            if (isCancelled(seq) || revision !== activeRevision || session !== targetSession) {
               post({ type: "cancelled", seq, revision });
               return;
             }

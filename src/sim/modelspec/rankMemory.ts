@@ -12,7 +12,10 @@ export function rankMemoryBudget(report: DeployPlanReport, stage?: PpStageCapaci
     0,
     (stage?.kvPoolPointBytes ?? report.fourQuestions.q2Capacity.kvPoolPointBytes) - extraHcclBytes,
   );
-  const base = report.stages[3].pointEstimateBytes + report.stages[4].pointEstimateBytes + extraHcclBytes;
+  const base =
+    (stage?.actPointBytes ?? report.stages[3].pointEstimateBytes) +
+    report.stages[4].pointEstimateBytes +
+    extraHcclBytes;
   const workspace = report.card.halvesKvForWorkspace
     ? Math.max(0, report.requestedBytes - weight - base - kv)
     : 0;

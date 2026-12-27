@@ -32,7 +32,6 @@ import {
   extractSourceCitationNotes,
   MissingPage,
   PrerequisiteBar,
-  resolveDirectoryDrawerState,
   resolvePageKnobRadarTarget,
 } from "./WikiPage";
 
@@ -128,29 +127,7 @@ describe("a route whose page is not in the reader snapshot", () => {
     expect(isPlainPrimaryLinkClick({ ...base, altKey: true })).toBe(false);
   });
 
-  it("resolveDirectoryDrawerState 在跨过桌面断点时清零窄窗临时展开态，同侧重绘保持原状", () => {
-    // 1440px 桌面初始态
-    let state = { desktop: true, directoryOpen: false };
-    expect(resolveDirectoryDrawerState(state, true)).toBe(state);
-
-    // 1440 -> 1000 首次缩窄：默认收起
-    state = resolveDirectoryDrawerState(state, false);
-    expect(state).toEqual({ desktop: false, directoryOpen: false });
-
-    // 1000 窄窗下手动展开目录，且窄窗内重绘保持展开
-    state = { ...state, directoryOpen: true };
-    expect(resolveDirectoryDrawerState(state, false)).toBe(state);
-
-    // 1000 -> 1440 跨回桌面：窄窗临时展开态清零（桌面自身由 desktop=true 保持常驻）
-    state = resolveDirectoryDrawerState(state, true);
-    expect(state).toEqual({ desktop: true, directoryOpen: false });
-
-    // 1440 -> 1000 再次缩窄：不会残留上次窄窗展开态
-    state = resolveDirectoryDrawerState(state, false);
-    expect(state).toEqual({ desktop: false, directoryOpen: false });
-  });
-
-  it("轻目录在未加载任何单页前剥离重字段，且可直接完成目录编排与 QuickSearch 检索", async () => {
+  it("轻目录在未加载任何单页前剥离重字段（含 legacyAnchors），且可直接完成目录编排与 QuickSearch 检索", async () => {
     const initialPages = getReaderState().pages;
     const unloaded = initialPages.find((p) => p.id === "block-table")!;
     expect(getPage("block-table")).toBeUndefined();
@@ -158,6 +135,7 @@ describe("a route whose page is not in the reader snapshot", () => {
     expect(unloaded.rawSources).toBeUndefined();
     expect(unloaded.relations).toEqual([]);
     expect(unloaded.backlinks).toEqual([]);
+    expect(unloaded.legacyAnchors).toBeUndefined();
 
     const toc = buildToc(initialPages);
     expect(toc.length).toBeGreaterThan(0);
@@ -547,15 +525,19 @@ const registryPage = (id: string) => {
 
 describe("resolvePageKnobRadarTarget：正式参数页 → 推理工作台反向深链", () => {
   const NEW_PARAM_ROUTES: Record<string, string> = {
-    "weight-nz-mode-b9cf06865b95": "/tools?fromPage=weight-nz-mode-b9cf06865b95",
-    "enable-cpu-binding-f0fbd89fe35b": "/tools?fromPage=enable-cpu-binding-f0fbd89fe35b",
-    "enable-mlapo-e6204d2b22cd": "/tools?fromPage=enable-mlapo-e6204d2b22cd",
-    "enable-fused-mc2-782bf6f2bf48": "/tools?fromPage=enable-fused-mc2-782bf6f2bf48",
-    "enable-npugraph-ex-ffc890dd7afe": "/tools?fromPage=enable-npugraph-ex-ffc890dd7afe",
-    "enable-static-kernel-0a7b93dc8b97": "/tools?fromPage=enable-static-kernel-0a7b93dc8b97",
-    "fuse-norm-quant-65db0ee6a4f3": "/tools?fromPage=fuse-norm-quant-65db0ee6a4f3",
+    "weight-nz-mode-b9cf06865b95": "/tools?fromPage=weight-nz-mode-b9cf06865b95&knob=cfg_weight_nz_mode",
+    "enable-cpu-binding-f0fbd89fe35b":
+      "/tools?fromPage=enable-cpu-binding-f0fbd89fe35b&knob=cfg_enable_cpu_binding",
+    "enable-mlapo-e6204d2b22cd": "/tools?fromPage=enable-mlapo-e6204d2b22cd&knob=cfg_enable_mlapo",
+    "enable-fused-mc2-782bf6f2bf48":
+      "/tools?fromPage=enable-fused-mc2-782bf6f2bf48&knob=cfg_enable_fused_mc2",
+    "enable-npugraph-ex-ffc890dd7afe":
+      "/tools?fromPage=enable-npugraph-ex-ffc890dd7afe&knob=cfg_enable_npugraph_ex",
+    "enable-static-kernel-0a7b93dc8b97":
+      "/tools?fromPage=enable-static-kernel-0a7b93dc8b97&knob=cfg_enable_static_kernel",
+    "fuse-norm-quant-65db0ee6a4f3": "/tools?fromPage=fuse-norm-quant-65db0ee6a4f3&knob=cfg_fuse_norm_quant",
     "multistream-overlap-shared-expert-8d7558953faf":
-      "/tools?fromPage=multistream-overlap-shared-expert-8d7558953faf",
+      "/tools?fromPage=multistream-overlap-shared-expert-8d7558953faf&knob=cfg_multistream_overlap_shared_expert",
   };
 
   it("本轮 8 篇参数页返回精确工作台路由，且正文「何时改用其他组合」的深链与页头同源", () => {
@@ -586,11 +568,13 @@ describe("resolvePageKnobRadarTarget：正式参数页 → 推理工作台反向
       "cfg_shared_engram",
     );
     expect(resolvePageKnobRadarTarget(registryPage("enable-force-eplb-b7ec3661121f"))?.to).toBe(
-      "/tools?fromPage=enable-force-eplb-b7ec3661121f",
+      "/tools?fromPage=enable-force-eplb-b7ec3661121f&knob=cfg_enable_force_eplb",
     );
     const qarc = resolvePageKnobRadarTarget(registryPage("quantized-all-reduce-config-3cc69e492011"));
     expect(qarc?.knobId).toBe("cfg_quantized_all_reduce_config");
-    expect(qarc?.to).toBe("/tools?fromPage=quantized-all-reduce-config-3cc69e492011&ver=main");
+    expect(qarc?.to).toBe(
+      "/tools?fromPage=quantized-all-reduce-config-3cc69e492011&knob=cfg_quantized_all_reduce_config&ver=main",
+    );
   });
 
   it("概念/特性页一律返回 null，即使 wikiPageId 指向它们的旋钮有多个", () => {

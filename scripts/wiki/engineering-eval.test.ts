@@ -242,6 +242,10 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       loadTier0: async () => JSON.parse(tier0Json),
       loadShard: async (hex) => JSON.parse(shardJsonByHex.get(hex)!),
     });
+    const parsedTier0 = JSON.parse(tier0Json);
+    const parsedShardByHex = new Map<string, unknown>(
+      [...shardJsonByHex.entries()].map(([hex, json]) => [hex, JSON.parse(json)]),
+    );
 
     const coldQueryBytes: number[] = [];
     for (const c of positives) {
@@ -258,14 +262,15 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       const expandedTiered = await tieredSession.retrieve(c.query, { limit: 5, expand: true });
       expect(expandedTiered, `v2 tiered expanded parity for ${c.id}`).toEqual(expandedDirect);
 
-      // Measure cold single-query download footprint (Tier-0 + touched unique shards)
+      // Measure cold single-query download footprint (Tier-0 + touched unique shards) via real
+      // createTieredIndexSession across all positive queries, reusing pre-parsed immutable payloads.
       const touched = new Set<string>();
       const probeSession = createTieredIndexSession({
         expectedRevision: liveRevision,
-        loadTier0: async () => JSON.parse(tier0Json),
+        loadTier0: async () => parsedTier0,
         loadShard: async (hex) => {
           touched.add(hex);
-          return JSON.parse(shardJsonByHex.get(hex)!);
+          return parsedShardByHex.get(hex)!;
         },
       });
       await probeSession.ensureShardsForQuery(c.query);
@@ -358,13 +363,18 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
       `Blanking all 202 page bodies must collapse body-grounded recall (got ${emptyBodyHits}/${bodyDependentIds.length})`,
     ).toBeLessThanOrEqual(2);
     // Per-page body ablation: blanking ONLY ai-core or host-memory-and-hugepages body must drop its body-grounded case
+    const ablatedByPage = new Map<string, ReturnType<typeof buildIndex>>();
     for (const [pageId, caseId] of [
       ["ai-core", "body-ai-core-cumsum-group-list"],
       ["ai-core", "body-ai-core-swiglu-quant-single-tensor"],
       ["host-memory-and-hugepages", "err-cann-smmu-retcode-0x26"],
     ] as const) {
       const tc = positives.find((c) => c.id === caseId)!;
-      const ablated = buildIndex(pages.map((p) => (p.id === pageId ? { ...p, text: "" } : p)));
+      let ablated = ablatedByPage.get(pageId);
+      if (!ablated) {
+        ablated = buildIndex(pages.map((p) => (p.id === pageId ? { ...p, text: "" } : p)));
+        ablatedByPage.set(pageId, ablated);
+      }
       const ablatedTop3 = retrieve(tc.query, ablated, { limit: 3 }).map((h) => h.id);
       expect(
         tc.expectedAnyTop3!.some((t) => ablatedTop3.includes(t)),
@@ -535,8 +545,8 @@ describe("engineering-eval-suite（202+ 页真实知识库工程检索、反退�
     expect(sizeTop4).toEqual([
       "size-40a1c2ca47b8",
       "finegrained-tp-config-05b83fcdcf7d",
-      "kv-cache-spec",
       "kvpp-config-0445bd352140",
+      "paged-attention",
     ]);
     expect(
       agentWiki

@@ -6,12 +6,12 @@
 
 | 路由 | 页面入口 | 核心职责 |
 |---|---|---|
-| `/` · `/#/home` | `src/app/pages/IntroPage.tsx` | 3D 算力城市开场页，直达知识库、推理工作台与 3D 探索（`/#/archive/home` 保留历史兼容） |
-| `/#/wiki` · `/#/wiki/:id` | `src/app/pages/WikiPage.tsx` | 12 主题目录 `202` 篇正式知识页、`Spine-40` 八幕 40 篇零逆序顺读主干、1,012 条因果关系图谱、页内 2D/3D 交互场景、页边注与 `WikiPanel` 证据/问答侧栏 |
-| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `src/app/town/WaterTown.tsx` | 溪谷推理工坊。八幕 40 章对应 31 步露天推演，含并排实验、四门专题和四个跨院挑战。全部 202 篇知识页均有实体位置 |
-| `/#/tools` | `src/app/pages/ToolsPage.tsx` → `src/app/tools/workbench/InferenceWorkbench.tsx` | **统一两幕推理工作台（Inference Workbench）**：围绕选定模型、权重、软硬件与负载聚合「01 物理部署 · 02 运行与性能」两幕；内嵌启动命令导入/体检、自定义 `config.json` 解析与 A/B 方案对比，兼容历史 `?tab=` / `?view=` / `?cmd=` / `?preset=` 深链统一落入工作台 |
+| `/` · `/#/home` | `src/app/pages/HomePage.tsx` | 3D 算力城市开场页，直达知识库、推理工作台与 3D 探索（`/#/archive/home` 保留历史兼容） |
+| `/#/wiki` · `/#/wiki/:id` | `src/app/pages/WikiPage.tsx` | 12 主题目录 `203` 篇正式知识页、`Spine-40` 八幕 40 篇零逆序顺读主干、因果关系图谱、页内 2D/3D 交互场景、页边注、`WikiPanel` 证据/问答侧栏与一键源码勘误入口 |
+| `/#/journey` | `src/app/pages/JourneyPage.tsx` → `src/app/town/WaterTown.tsx` | 溪谷推理工坊（桌面端 `>= 1024px`）。八幕 40 章对应 31 步露天推演，含并排实验、四门专题和四个跨院挑战。全部 203 篇知识页均有实体位置 |
+| `/#/tools` | `src/app/pages/ToolsPage.tsx` → `src/app/tools/workbench/InferenceWorkbench.tsx` | **统一两幕推理工作台（Inference Workbench）**：围绕选定模型、权重、软硬件与负载聚合「01 物理部署 · 02 运行与性能」两幕；含跨舞台因果高亮、`Qwen3-VL` ViT + EC-Cache 开关、`T4` 参数拐点探针与多源离线压测对账（AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus） |
 | `/#/model` | `src/app/pages/ExperiencePage.tsx` → `ModelCatalogExplorer.tsx` | 独立模型结构目录（`?catalog=1`）与 3D 模型内部计算舞台（`Qwen3-8B` / `Qwen3-30B-A3B` / `GLM-5.3-Flash`） |
-| `/#/hardware` | `src/app/pages/ExperiencePage.tsx` | 5 级物理硬件钻取探索（数据中心 → 机柜 → 服务器 → 模组/主板 → 昇腾 NPU / AI Core） |
+| `/#/hardware` | `src/app/pages/ExperiencePage.tsx` | 5 级物理硬件钻取探索（机柜 → 整机 → 模组/主板 → 芯片封装 → 昇腾 Die 内部 Cube/FixPipe 与 UB/Vector 数据流） |
 
 顶部导航（`src/app/SiteNav.tsx`）统一提供「首页 · 知识库 · 工坊 · 模型 · 硬件 · 工作台」六入口，支持日间瓷白（Porcelain）与夜间玄武岩（Basalt）双主题切换。
 
@@ -20,9 +20,9 @@
 正式入口 `/#/journey` 和仅开发可见的 `/#/dev/water-town` 挂载同一组件。用 `?chapter=18` 或 `?chapter=paged-attention` 定位主线，用 `?node=paged-attention` 打开实物读数和正文入口。另有 `?index`、`?act=5`、`?lesson=network`、`?game=4`。工坊内的站内搜索直接定位，其他页面可用 Shift + Enter 跳到同一位置。正文提供返回对应节点的链接。
 
 - `src/sim/town/` 定义地形、通行网格、教学样本和仿真回放。应用层 `simulation.worker.ts` 调用调度与 PD 拉取引擎。消息携带协议版本和单调递增的请求号，只接收对应当前参数的结果。共享前缀按物理页计费。
-- `src/viz2d/town/` 从同一份状态构建正交三维场景和 L3 俯视图。主视图、并排实验、下游追踪窗共用渲染租约、镜头规则和时钟。主题切换只改变光照、调色和界面。
-- `src/content/town/` 把 40 个主院、115 台铭牌、45 根参数阀和 2 座档案屏映射到知识页。主线按 `reading-paths.ts` 顺序，节点按正式 ID 寻址。移交参数由 `wiki/toolDeeplinks.ts` 的工作台解析器校验。
-- `src/app/town/` 管理导览、探针、回放和存档。原工坊只保存到访幕号。首次进入时读取 `infra-lab:visited-acts:v5`，与新档去重合并。新档 `infra-lab:water-town:v1` 分开保存主线章号及幕内时间、四门专题的参数与时间、已通关记录。无法访问本地存储时，当前会话仍可游览。
+- `src/viz2d/town/` 从同一份状态构建正交三维场景和 L3 俯视图。`atlas.ts` 单遍缓存像素化瓦片供反照率与浮雕复用；`webgl.ts` 保持 `L0` 独显全规格（`2048²` 阴影、12-tap SSAO、16-tap 景深、`HalfFloat` HDR）并为 `L1/L2` 核显按档缩放阴影与景深；`stage.ts` 与 `mount.ts` 将瞬态 WebGL 槽位回收（`evict()`）与真实上下文丢失（`fallback(true)`）解耦，在用户再次交互或切回前台时自动恢复原档位 WebGL。
+- `src/content/town/` 把 40 个主院、116 台铭牌（`M1`–`M116`）、45 根参数阀和 2 座档案屏映射到全部 203 篇知识页。主线按 `reading-paths.ts` 顺序，节点按正式 ID 寻址。移交参数由 `wiki/toolDeeplinks.ts` 的工作台解析器校验。
+- `src/app/town/` 通过外部高频状态槽 `liveStore.ts`（`useSyncExternalStore` + 命令式 DOM 句柄更新）将每帧漫游/镜头/渡轮位置与根组件 React 状态解耦；HUD 去重后由顶栏 `SiteNav` 统一承担 `/#/journey` 昼夜切换，保留右下镜组与左下展开无截断的动态导览卡（临近主线站显示 `开启本站`，远离显示 `前往下一站`）。原工坊只保存到访幕号，首次进入时与 `infra-lab:visited-acts:v5` 合并至 `infra-lab:water-town:v1`。
 - `/#/journey?act=1&film=1&play=1` 从第一幕播放原版动画。打开动画时 `Film.tsx` 才加载 `viz2d/town/cinema.ts`，从原工坊复用两组 `sky-cinema` 矢量绘制器、专题绘制器与对照图解。它们与三维装置共用幕内时钟和实验样本。切换主题和关闭画面时释放绘制回调及尺寸监听。生产构建不导入旧工坊入口，也不复制旧工坊的公共素材。
 - 原课程和对照模块继续供一致性测试直接读取。场内控件与侧栏共用仿真回执，事件跳转使用回执中的时刻。美术编译与验收见 [水镇实施记录](water-town-plan.md)。
 
@@ -60,26 +60,26 @@ design  ←  sim  ←  viz2d  ←  content  ←  app
 
 ### 3.1 两幕工作台与跨模块联动
 
-- **01 物理部署（`v2/deploy/DeploymentStage.tsx` + `v25/shell/SettingsDrawer.tsx`）**：统一逐 rank 权重、激活、预留与 KV 显存核算（`deployCalculator.ts`、`kvAdmission.ts`），支持独立实例与 PD 分离拓扑、自定义 `config.json` 与 `vllm serve` 启动脚本导入/反算、A/B 方案对照，以及一键跳转 `experiences/hardware` 3D 硬件装机视图（`workbenchSimBridge.ts`）。
-- **02 运行与性能（`v2/runtime/RuntimeStage.tsx` + `v25/perf/`）**：围绕同一份物理部署与负载配置，联动步级请求调度回放、公开实测对照、PD 跨池传输、吞吐与尾延迟（TTFT / TPOT / E2EL）扫描曲线及本地 AISBench / 轨迹 CSV 导入对账；重型算子与实测 JSON 表通过 `SimJsonLoader`（`src/sim/shared/simJsonLoader.ts`）单副本按需水合，URL 深链与历史状态由 `v25/shell/urlCodecV25.ts` 统一编解码与越界防护。
+- **01 物理部署（`v2/deploy/DeploymentStage.tsx` + `v25/shell/SettingsDrawer.tsx`）**：统一逐 rank 权重、激活、预留与 KV 显存核算（模块化的 `src/sim/modelspec/deploy/`、`precisions.ts`、`deployCards.ts` 与 `kvAdmission.ts`），支持 `Qwen3-VL` 可选视觉编码器（`ViT + EC-Cache`）、独立实例与 PD 分离拓扑、自定义 `config.json` 与 `vllm serve` 启动脚本导入/反算、跨舞台连续因果高亮（`weight | kv | activation | reserve`）、A/B 方案对照，以及一键跳转模块化 `experiences/hardware` 3D 硬件装机视图（共享 `src/app/three/createMonographStage.ts`）。
+- **02 运行与性能（`v2/runtime/RuntimeStage.tsx` + `v25/perf/`）**：围绕同一份物理部署与负载配置，联动步级请求调度回放（模块化的 `src/sim/pareto/a3/trace/`）、公开实测对照、PD 跨池传输、`T4-parametric-envelope` 参数拐点探针（`sensitivityExplorers.ts`：128-token Prefix Cache 与 MTP 接受率拐点）、吞吐与尾延迟扫描曲线及多源离线压测对账（`telemetryAdapters.ts`：AISBench / `vllm bench serve` / `msServiceProfiler` / Prometheus `/metrics`）；重型算子与实测 JSON 表通过 `SimJsonLoader`（`src/sim/shared/simJsonLoader.ts`）单副本按需水合，URL 深链与实验字段由零 Zod 的 `experimentFieldRegistry.ts` 与 `v25/shell/urlCodecV25.ts` 统一编解码。
 - **独立模型结构目录（`/#/model?catalog=1`，`src/app/model/ModelCatalogExplorer.tsx`）**：由统一层图（`src/sim/modelspec/graph.ts`）驱动二维架构图（`Architecture.tsx`）、张量 3D 场景（`ModelScene.tsx`）、分步播放器（`LayerPlayer.tsx`）与 Rank 定位器，并与 `/#/tools`、`/#/hardware` 双向传递部署参数。
 
 ## 4. 知识库、双入口阅读与多媒介教学
 
 - **唯一正式正文与双正交入口**：
-  - **全景目录（`src/content/wiki/toc.ts`）**：`12` 个主题目录、`202` 篇正式页（`155` 概念/特性页 + `45` 参数页 + `2` 来源基线），覆盖完整知识检索与速查字典。
+  - **全景目录（`src/content/wiki/toc.ts`）**：`12` 个主题目录、`203` 篇正式页（`156` 概念/特性页 + `45` 参数页 + `2` 来源基线），覆盖完整知识检索与速查字典。
   - **八幕 40 篇顺读主干（`src/content/wiki/reading-paths.ts`）**：`Spine-40`（`4+6+2+4+6+7+6+5 = 40` 篇），经 `registry.json` 校验内部 `111` 条 `builds-on` 依赖严格零逆序，配合 `extensionStart` 单一出口衔接工程延伸区。
-- **活跃四版本基线窗口**：`releases/v0.30.0`（默认主基线，`c09d3e20` + `vllm@ced6857a`） | `releases/v0.32.0rc`（`8b228fa5`） | `releases/v0.34.0`（`4fdaeb39`） | `main`（`d9945916`），以 `Qwen3-8B`（Dense GQA）与 `Qwen3-30B-A3B`（MoE）为主线教学标尺，第 9 部分 `cases` 承载 `GLM-5.3-Flash` 与 `DeepSeek-V4.1-Flash` 全案。详见 [wiki-writing-standard.md](wiki-writing-standard.md)。
+- **活跃四版本基线窗口（单真相源 `wiki/versions.json`）**：`releases/v0.30.0`（默认主基线，`c09d3e20` + `vllm@ced6857a`） | `releases/v0.32.0rc`（`8b228fa5`） | `releases/v0.34.0`（`4fdaeb39`） | `main`（`d9945916`），支持稀疏增量切片（`wiki/slices/<id>.yaml`）与 Python AST 符号锚定变基（`pnpm wiki:rebase-pins`），以 `Qwen3-8B`（Dense GQA）与 `Qwen3-30B-A3B`（MoE）为主线教学标尺，第 9 部分 `cases` 承载 `GLM-5.3-Flash` 与 `DeepSeek-V4.1-Flash` 全案。详见 [wiki-writing-standard.md](wiki-writing-standard.md) 与 [CONTRIBUTE-WIKI.md](CONTRIBUTE-WIKI.md)。
 - **四媒介教学体系**：
-  - 静态图：`wiki/diagrams/` 下 `696` 套矢量机制图与 `38` 张透明去底 `PLATE` 剖面插画（`public/wiki-illustrations/*.webp`，由 `pnpm wiki:diagrams --check` 与 Chromium `pnpm wiki:svg-geometry` 双门禁守护）。
+  - 静态图：`wiki/diagrams/` 下 `685` 套矢量机制图与 `39` 张透明去底 `PLATE` 剖面插画（`public/wiki-illustrations/*.webp`，由 `pnpm wiki:diagrams --check` 与昼夜双主题像素对比度 + 几何门禁 `pnpm wiki:svg-geometry` 双重守护）。
   - 2D 交互沙盘：8 座 SHA-256 指纹锁定的页内交互沙盘（`docs/2d-teaching-standard.md`）与 6 模式 `FormulaRuler` 交互公式尺。
-  - 交互机制场景：14 篇核心页共 16 处 `wiki-scene`（9 处 WebGL 3D + 7 处精密 2D Canvas），共享确定性教学模型并遵守 [3d-teaching-standard.md](3d-teaching-standard.md)。
+  - 交互机制场景：14 篇核心页共 16 处 `wiki-scene`（9 处 WebGL 3D + 7 处精密 2D DOM/SVG），共享确定性教学模型并遵守 [3d-teaching-standard.md](3d-teaching-standard.md)。
 
 ## 5. LLM-Wiki 检索与本地审阅服务
 
 - **离线静态站 vs 本地增强模式**：
   - 静态构建（如 GitHub Pages）100% 离线运行，提供两级分片全文检索（`Ctrl+K` / `Cmd+K`，由 `src/content/wiki/tiered-index.ts` 产出 `tier0` 锚定轻索引 + 64 桶 FNV-1a 正文分片，在独立 `search.worker.ts` 后台线程执行零主线程阻塞检索）、概念速查、证据抽屉、全功能推理工作台与 2D/3D 交互场景（硬件 `.glb` 采用 Draco 压缩并通过 `src/app/three/gltfLoader.ts` 引用计数共享解码器）；共享检索引擎核心位于 `src/content/wiki/search-core.ts`（由 `retrieve.ts` 统一导出）。
-  - 本地运行 `pnpm dev:all` 时启动 `server/`（严格仅绑定 `127.0.0.1`，拒绝非 loopback/跨源请求，基于 `server/workspace-cache.ts` 异步增量缓存、`fs.watch` 实时标脏与 `/api/wiki/pages` 轻目录 `ReaderManifest` + 单页按需 `/api/wiki/pages/:id` 协议），解锁本地 AI 问答（`/`）、材料投喂（Drop）与审阅发布流；命令行与 Agent 侧通过 `pnpm -s wiki:find` 与只读 MCP（`pnpm wiki:mcp`）复用同一检索口径。
+  - 本地运行 `pnpm dev:all` 时启动 `server/`（严格仅绑定 `127.0.0.1`，拒绝非 loopback/跨源请求，基于 `server/workspace-cache.ts` 异步增量缓存、`fs.watch` 实时标脏与 `/api/wiki/pages` 轻目录 `ReaderManifest` + 单页按需 `/api/wiki/pages/:id` 协议），解锁本地 AI 问答（`/`）、材料投喂（Drop）与审阅发布流；命令行与 Agent 侧通过 `pnpm -s wiki:find`、仓内只读 MCP（`pnpm wiki:mcp`）以及零克隆零运行时依赖独立包 **`@infra-lab/mcp`**（`packages/mcp/`，`pnpm mcp:build` 打包预合成快照、64 桶分级检索索引、43 模型工作台引擎与便携技能安装器）复用同一检索与计算口径。
 - **统一工程命令**：`scripts/lab.ts` 提供 `pnpm lab status`、`pnpm lab check`、`pnpm lab verify` 与 `pnpm lab build` 统一入口。
 
 ## 6. 历史课程章号兼容索引

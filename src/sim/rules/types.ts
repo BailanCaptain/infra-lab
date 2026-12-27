@@ -1,4 +1,6 @@
-export type RuleVersion = "v0.30.0" | "v0.32.0rc" | "v0.34.0" | "main" | "rfork";
+export const RULE_VERSIONS = ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"] as const;
+
+export type RuleVersion = (typeof RULE_VERSIONS)[number];
 
 export type AscendTargetVersion = Extract<RuleVersion, "v0.30.0" | "v0.32.0rc" | "v0.34.0" | "main">;
 
@@ -31,7 +33,15 @@ export type AscendFamily = "A2" | "A3" | "310P" | "A5";
 
 export type UsageContextMode = "vllm_serve" | "llm_class";
 
-export type CudaGraphMode = "NONE" | "PIECEWISE" | "FULL_DECODE_ONLY" | "FULL" | "FULL_AND_PIECEWISE";
+export const CUDA_GRAPH_MODES = [
+  "NONE",
+  "PIECEWISE",
+  "FULL_DECODE_ONLY",
+  "FULL",
+  "FULL_AND_PIECEWISE",
+] as const;
+
+export type CudaGraphMode = (typeof CUDA_GRAPH_MODES)[number];
 
 export type KvRole = "kv_producer" | "kv_consumer" | "kv_both";
 
@@ -47,6 +57,10 @@ export type CpRouteConcept = "pcp-dcp" | "ulysses" | "ring";
  */
 export const SOURCE_REF_PATTERN = /^([a-z0-9][a-z0-9-]*)@([0-9a-f]{7,40}):([^\s#]+)(?:#L(\d+)(?:-L(\d+))?)?$/;
 
+/**
+ * Upstream audit provenance pins recording the exact commit each rule family was verified against.
+ * These are historical verification anchors, not live branch heads (see `wiki/seeds/vllm-ascend.yaml`).
+ */
 export const VERIFIED_COMMITS = {
   vllmAscendV030: "c09d3e20",
   vllmAscendV032: "8b228fa5",

@@ -52,10 +52,45 @@ export function linearLazy(x: Tensor, w: LazyWeight, outDim: string): Tensor {
   const yd = y.data;
   for (let j = 0; j < Out; j++) {
     weightColumn(w, j, col);
-    for (let s = 0; s < S; s++) {
+    let s = 0;
+    for (; s + 3 < S; s += 4) {
+      const b0 = s * In;
+      const b1 = b0 + In;
+      const b2 = b1 + In;
+      const b3 = b2 + In;
+      let a0 = 0;
+      let a1 = 0;
+      let a2 = 0;
+      let a3 = 0;
+      for (let i = 0; i < In; i++) {
+        const wi = col[i]!;
+        a0 += xd[b0 + i]! * wi;
+        a1 += xd[b1 + i]! * wi;
+        a2 += xd[b2 + i]! * wi;
+        a3 += xd[b3 + i]! * wi;
+      }
+      yd[s * Out + j] = a0;
+      yd[(s + 1) * Out + j] = a1;
+      yd[(s + 2) * Out + j] = a2;
+      yd[(s + 3) * Out + j] = a3;
+    }
+    for (; s + 1 < S; s += 2) {
+      const b0 = s * In;
+      const b1 = b0 + In;
+      let a0 = 0;
+      let a1 = 0;
+      for (let i = 0; i < In; i++) {
+        const wi = col[i]!;
+        a0 += xd[b0 + i]! * wi;
+        a1 += xd[b1 + i]! * wi;
+      }
+      yd[s * Out + j] = a0;
+      yd[(s + 1) * Out + j] = a1;
+    }
+    for (; s < S; s++) {
       let acc = 0;
       const base = s * In;
-      for (let i = 0; i < In; i++) acc += (xd[base + i] ?? 0) * (col[i] ?? 0);
+      for (let i = 0; i < In; i++) acc += xd[base + i]! * col[i]!;
       yd[s * Out + j] = acc;
     }
   }

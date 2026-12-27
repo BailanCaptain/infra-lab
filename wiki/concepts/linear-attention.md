@@ -185,7 +185,7 @@ file: linear-attention-flow
 | 递推矩阵状态（`32 × 128 × 128 × 2 B`） | `1,048,576 B`（`1,024 KiB`） | `256 KiB / 卡`（若设 `FP32` 为 `512 KiB`） |
 | **单层单请求净状态合计** | **`1,072 KiB`（约 `1.05 MiB`）** | **`268 KiB / 卡`** |
 
-状态天然跟着注意力头沿 TP 均分，各卡只维护本地头的状态矩阵，计算全程**零跨卡交换状态**，全层仅在行并行输出投影后做一次 TP All-Reduce。实际占用块数还受两项放大影响：① 混合模型与注意力层共用物理块池时，小页通过 `page_size_padded` 向大页补齐（见 [KV cache 规格](kv-cache-spec.md)）；② 每条请求预留的状态页上界随 `mamba_cache_mode` 变化——`none` 占 $1 + N_s$ 页（$N_s$ 为投机额外状态页），`align` 占 $2 + N_s + N_{\text{ckpt}}$ 页（`v0.34.0+` 开启 [`gdn_internal_prefill_checkpoints`](../params/gdn-internal-prefill-checkpoints-50f5ac80d583.md) 后按 `64` token 边界导出中间检查点块），`all` 占 $\lceil L_{\max}/B \rceil + N_s$ 页。
+状态天然跟着注意力头沿 TP 均分，各卡只维护本地头的状态矩阵，计算全程**零跨卡交换状态**，全层仅在行并行输出投影后做一次 TP All-Reduce。实际占用块数还受两项放大影响：① 混合模型与注意力层共用物理块池时，小页通过 `page_size_padded` 向大页补齐（见 [KV cache 规格](kv-cache-spec.md)）；② 每条请求预留的状态页上界随 `mamba_cache_mode` 变化——`none` 占 $1 + N_s$ 页（$N_s$ 为投机额外状态页），`align` 占 $2 + N_s + N_{\text{ckpt}}$ 页（`v0.34.0` 起 `--mamba-cache-mode` 已废弃无效、由默认 `--enable-prefix-caching` 自动驱动 `align`，开启 [`gdn_internal_prefill_checkpoints`](../params/gdn-internal-prefill-checkpoints-50f5ac80d583.md) 后按 `64` token 边界导出中间检查点块；注意 `main` 彻底移除该 CLI 且达能力门槛层开启检查点时校验与上游存在断链，见文末「对照源码 · [版本差异](#版本差异)」），`all` 占 $\lceil L_{\max}/B \rceil + N_s$ 页（`v0.30.0` 支持，自 `v0.32.0rc` 起已移除）。
 
 当混合模型把 `34` 层 KDA（`FP32` 递推 + `BF16` 卷积）、`12` 层稀疏 MLA 与 **MTP（多词预测投机草稿）** `1+3` 草稿装进同一个双机块池时，单请求净载荷 `18.2 MiB` 经页补齐、4 份投机页与 12 个块号独占放大至 `85.0 MiB` 页容量与 `95.6 MiB` 块号配额。拿 **`85.0 MiB` 的补齐页容量**与 MLA 逐 token 增长的载荷比较，两者在约 `6,827` token 时相等。低于这个长度，定长状态反而占用更多显存。三种口径与双机空闲组的计算见[GLM-5.3-Flash 分册一：34 层 KDA 线性注意力](glm-5-3-flash-attention-and-dsa.md#34-层-kda-线性注意力门控增量更新短卷积与定长状态账)。
 
@@ -203,7 +203,7 @@ file: linear-attention-flow
 
 ### 怎么开
 
-线性注意力由模型配置文件里的层类型名单直接决定（非外挂 CLI 开关）：`Qwen3-Next` 在 `Qwen3NextDecoderLayer` 中按 `linear_attention` / `full_attention` 构造（默认每 `4` 层排 `3` 层 GDN + `1` 层全注意力）[C9]；昇腾侧由 `AscendGatedDeltaNetAttention`（`v0.30.0` 位于 `ops/gdn.py`）[C14] 接管 Prefill 与 Decode 算子分派，KDA 则经 `ops/kda.py` 调用 `fla_npu.ops.ascendc`[C16]。状态留存策略由 `--mamba-cache-mode`（`none` / `all` / `align`）与 `--mamba-ssm-cache-dtype` 控制。
+线性注意力由模型配置文件里的层类型名单直接决定（非外挂 CLI 开关）：`Qwen3-Next` 在 `Qwen3NextDecoderLayer` 中按 `linear_attention` / `full_attention` 构造（默认每 `4` 层排 `3` 层 GDN + `1` 层全注意力）[C9]；昇腾侧由 `AscendGatedDeltaNetAttention`（`v0.30.0` 位于 `ops/gdn.py`）[C14] 接管 Prefill 与 Decode 算子分派，KDA 则经 `ops/kda.py` 调用 `fla_npu.ops.ascendc`[C16]。在 `v0.30.0` 中，状态留存策略由 `--mamba-cache-mode`（`none` / `all` / `align`；`v0.32.0rc` 起移除 `all`，`v0.34.0` 起该 CLI 已废弃无效并随 `--enable-prefix-caching` 自动对齐，`main` 已移除）与 `--mamba-ssm-cache-dtype` 控制。
 
 ### 源码位置
 

@@ -1,8 +1,8 @@
 mode: native-svg
 id: kv-cache-quantization
 caption: >-
-  v0.30.0（c09d3e20）中单实例、BF16 输入下普通 8 位整型缓存（INT8 C8）的写入量化、三路读取与跨路径边界总览：上区展示新 k、v 经 _quantize_kv_to_int8 压缩并经 npu_scatter_pa_kv_cache 按槽写入 5D NZ 分页 INT8 池；中区展示预填充无历史直通浮点、预填充接历史经 _dequant_paged_kv_to_dense 收拢展开、解码经 _forward_c8_decode 直读分页 INT8 并汇入融合推理注意力；底区汇总 PD 分离双格式守卫、MXFP8/FA/TurboQuant 独立分支与 v0.30.0 至 main 的四版本演进。
-size: [1160, 778]
+  v0.30.0（c09d3e20）中单实例、BF16 输入下普通 8 位整型缓存（INT8 C8）的写入量化与三路读取架构：上区展示新 k、v 经 _quantize_kv_to_int8 压缩并经 npu_scatter_pa_kv_cache 按槽写入 5D NZ 分页 INT8 池；下区展示预填充无历史直通浮点、预填充接历史经 _dequant_paged_kv_to_dense 收拢展开、解码经 _forward_c8_decode 直读分页 INT8 并汇入融合推理注意力。
+size: [1160, 606]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/attention/attention_v1.py#L1351-L1405
     symbols: [AscendC8AttentionBackendImpl, _quantize_kv_to_int8, _reshape_and_cache, _forward_c8_decode, _forward_c8_chunked_prefill]

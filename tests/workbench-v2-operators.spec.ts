@@ -240,7 +240,7 @@ test("混部单机只呈现机内通信，返回保持当前帧", async ({ page 
   expect(d.total).toBe(32768);
   await page.getByTestId("wb4-open-matrix").click();
   await expect(page.getByTestId("wb4-barrier").locator("[data-rank]")).toHaveCount(16);
-  await page.setViewportSize({ width: 840, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await assertNoHorizontalOverflow(page);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("wb4-lesson")).toHaveCount(0);

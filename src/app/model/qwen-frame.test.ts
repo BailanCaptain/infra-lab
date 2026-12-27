@@ -1,6 +1,16 @@
-import { readFileSync } from "node:fs";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
+import {
+  computeDeployArcsForNode,
+  computeDeployRankShard,
+  computeRearCrossNodeExits,
+  parseDeployParam,
+  // @ts-expect-error untyped pure ESM deploy protocol shared with experiences/hardware/viewer.js
+} from "../../../experiences/hardware/deploy-protocol.js";
 import { evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
+import { computeExperienceMountKey, ExperiencePage } from "../pages/ExperiencePage";
 import { parseCalculatorQueryParams } from "../tools/workbenchHandoff";
 import {
   buildHardwareDeployHref,
@@ -986,34 +996,27 @@ describe("qwen-frame 路由与状态解析", () => {
       "topology=pd",
     );
 
-    // Verify viewer.js parses v2 single + PD, builds per-node arcs for Node #1 (R8..R15), and computes rear RoCE exits
-    const viewerSrc = readFileSync("experiences/hardware/viewer.js", "utf8");
-    const specsStart = viewerSrc.indexOf("const DEPLOY_CARDS={");
-    const parseEnd = viewerSrc.indexOf("let deploySession=parseDeployParam(");
-    const viewerEnv = new Function(
-      `
-      const entry = new URLSearchParams('');
-      const window = { parent: null };
-      ${viewerSrc.slice(specsStart, parseEnd)}
-      return { parseDeployParam, computeDeployRankShard, computeDeployArcsForNode, computeRearCrossNodeExits };
-    `,
-    )() as {
-      parseDeployParam: (raw: string) => Record<string, unknown> | null;
-      computeDeployRankShard: (
-        plan: Record<string, unknown>,
-        rankIdx: number,
-        activeNodeIdx?: number,
-      ) => Record<string, unknown>;
-      computeDeployArcsForNode: (
-        plan: Record<string, unknown>,
-        nodeStart: number,
-        nodeEnd: number,
-      ) => Array<{ fromRank: number; toRank: number; kind: string }>;
+    // Verify deploy-protocol.js parses v2 single + PD, builds per-node arcs for Node #1 (R8..R15), and computes rear RoCE exits
+    const viewerEnv = {
+      parseDeployParam: (raw: string) => parseDeployParam(raw) as Record<string, unknown> | null,
+      computeDeployRankShard: (plan: Record<string, unknown>, rankIdx: number, activeNodeIdx?: number) =>
+        computeDeployRankShard(plan, rankIdx, activeNodeIdx) as Record<string, unknown>,
+      computeDeployArcsForNode: (plan: Record<string, unknown>, nodeStart: number, nodeEnd: number) =>
+        computeDeployArcsForNode(plan, nodeStart, nodeEnd) as Array<{
+          fromRank: number;
+          toRank: number;
+          kind: string;
+        }>,
       computeRearCrossNodeExits: (
         plan: Record<string, unknown>,
         nodeIdx: number,
         session: Record<string, unknown> | null,
-      ) => Array<{ kind: string; dir: string; label: string }>;
+      ) =>
+        computeRearCrossNodeExits(plan, nodeIdx, session) as Array<{
+          kind: string;
+          dir: string;
+          label: string;
+        }>,
     };
 
     const parsedClusterJs = viewerEnv.parseDeployParam(encodedCluster);
@@ -1090,11 +1093,69 @@ describe("qwen-frame 路由与状态解析", () => {
     expect(syncQwenStepSearchParams(step12, 0).has("step")).toBe(false);
     expect(syncQwenStepSearchParams(step12, 17).has("step")).toBe(false);
 
-    const expPageSrc = readFileSync("src/app/pages/ExperiencePage.tsx", "utf8");
-    expect(expPageSrc).toMatch(/`qwen:\$\{view\.id\}:\$\{reloadNonce\}`/);
-    expect(expPageSrc).not.toMatch(/`qwen:\$\{view\.id\}:\$\{qwenStep/);
-    expect(expPageSrc).toContain("experience:step-change");
-    expect(expPageSrc).toContain("instance.setStep?.(qwenStep)");
+    // computeExperienceMountKey stays invariant across step/variant/segment/layer/level changes,
+    // and only rotates on view/edition/vendor/deploy-mode/reloadNonce changes
+    const qwenPlayKey = computeExperienceMountKey({
+      kind: "model",
+      edition: "qwen3-8b",
+      viewId: "play",
+      vendor: "ascend",
+      hasHardwareDeploy: false,
+      reloadNonce: 0,
+    });
+    expect(qwenPlayKey).toBe("qwen:play:0");
+    expect(
+      computeExperienceMountKey({
+        kind: "model",
+        edition: "qwen3-8b",
+        viewId: "play",
+        vendor: "ascend",
+        hasHardwareDeploy: false,
+        reloadNonce: 1,
+      }),
+    ).toBe("qwen:play:1");
+    expect(
+      computeExperienceMountKey({
+        kind: "model",
+        edition: "glm-5-3-flash",
+        viewId: "layer",
+        vendor: "ascend",
+        hasHardwareDeploy: false,
+        reloadNonce: 0,
+      }),
+    ).toBe("glm:layer:0");
+    expect(
+      computeExperienceMountKey({
+        kind: "hardware",
+        edition: "qwen3-8b",
+        viewId: "hardware",
+        vendor: "ascend",
+        hasHardwareDeploy: true,
+        reloadNonce: 0,
+      }),
+    ).toBe("hardware:ascend:deploy:0");
+    expect(
+      computeExperienceMountKey({
+        kind: "hardware",
+        edition: "qwen3-8b",
+        viewId: "hardware",
+        vendor: "nvidia",
+        hasHardwareDeploy: false,
+        reloadNonce: 0,
+      }),
+    ).toBe("hardware:nvidia:browse:0");
+
+    // ExperiencePage SSR renders native mount host (.experience-frame) with zero <iframe> tags
+    for (const [entry, kind] of [
+      ["/model", "model"],
+      ["/hardware", "hardware"],
+    ] as const) {
+      const html = renderToStaticMarkup(
+        createElement(MemoryRouter, { initialEntries: [entry] }, createElement(ExperiencePage, { kind })),
+      );
+      expect(html, entry).not.toMatch(/<iframe\b/i);
+      expect(html, entry).toContain("experience-frame");
+    }
   });
 
   it("P2-7: 携带遗留 studio=local=1 标记与有效异构 PD deploy 时不覆盖无损返回链接，保留双池参数、rank 与 fromPage", () => {
@@ -1186,5 +1247,23 @@ describe("qwen-frame 路由与状态解析", () => {
     expect(richQuery.get("preset")).toBe("qwen3-30b-a3b");
     expect(richQuery.get("wb.side")).toBe("B");
     expect(richQuery.get("rank")).toBe("5");
+  });
+
+  it("#30 P2-2: GLM-5.3-Flash preserves MTP layer=45 in buildModelExperienceParams and buildModelTabTo", () => {
+    const expParams = buildModelExperienceParams({
+      edition: "glm-5-3-flash",
+      variant: "8b",
+      viewId: "layer",
+      layer: "45",
+    });
+    expect(expParams.get("layer")).toBe("45");
+
+    const tabHref = buildModelTabTo({
+      base: "/model",
+      viewId: "layer",
+      edition: "glm-5-3-flash",
+      params: new URLSearchParams("model=glm-5-3-flash&view=layer&layer=45"),
+    });
+    expect(tabHref).toContain("layer=45");
   });
 });

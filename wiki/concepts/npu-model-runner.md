@@ -190,7 +190,7 @@ file: npu-model-runner-fig-step-lifecycle
 file: npu-model-runner-fig-v2-gather
 ```
 
-按四版本演进路径看：`v0.30.0` 默认走本页讲述的 MRV1（设 `VLLM_USE_V2_MODEL_RUNNER=1` 可选切 MRV2）；`v0.32.0rc` 切为默认 MRV2 并保留 `worker/v1/model_runner.py` 兜底；`v0.34.0` 与 `main` 已彻底物理删除 MRV1，全面统一至 `worker/v2/model_runner.py`（逐版本代码行号与差异见**上方版本切片**，架构详述见 [Model Runner V2 专页](model-runner-v2.md#v0300-按需开启-vs-main-彻底统一)）。
+按四版本演进路径看：`v0.30.0` 默认走本页讲述的 MRV1（设 `VLLM_USE_V2_MODEL_RUNNER=1` 可选切 MRV2）；`v0.32.0rc` 切为默认 MRV2 并保留 `worker/v1/model_runner.py` 兜底；`v0.34.0` 与 `main` 已彻底物理删除 MRV1，全面统一至 `worker/v2/model_runner.py`（逐版本代码行号与差异见**文末「对照源码 · [版本差异](#版本差异)」**，架构详述见 [Model Runner V2 专页](model-runner-v2.md#v0300-按需开启-vs-main-彻底统一)）。
 
 ## 标准主干走读：Qwen3-8B 单组推理的两次调用
 

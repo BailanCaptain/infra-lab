@@ -21,6 +21,8 @@ type CapturedSnapshot =
   | { kind: "blob"; url: string };
 
 const activeSlots = new Map<string, CanvasSlotEntry>();
+const reservedSlots = new Map<string, () => void>();
+const releasingSlots = new Set<string>();
 const hostGeneration = new WeakMap<HTMLElement, number>();
 
 function nextHostGeneration(host: HTMLElement): number {
@@ -68,7 +70,7 @@ function applySnapshotStyle(el: HTMLElement): void {
 }
 
 function stampCapturedSnapshot(host: HTMLElement, snap: CapturedSnapshot | null, gen: number): void {
-  if (!snap || typeof document === "undefined" || !isHostGenerationCurrent(host, gen)) {
+  if (!snap || typeof document === "undefined" || !host.isConnected || !isHostGenerationCurrent(host, gen)) {
     disposeSnapshot(snap);
     return;
   }
@@ -145,8 +147,45 @@ export async function captureCanvasSnapshotAsync(host: HTMLElement): Promise<Cap
   return null;
 }
 
-function evictEntryAsync(victim: CanvasSlotEntry): void {
+function evictEntry(victim: CanvasSlotEntry, synchronous = false): void {
   const gen = nextHostGeneration(victim.host);
+  if (synchronous || !victim.host.isConnected) {
+    // Synchronous eviction BEFORE a 5th WebGL context is allocated prevents context-limit thrashing.
+    // Capture a lightweight 2D snapshot canvas synchronously when possible so no visual flash occurs.
+    let syncSnap: HTMLCanvasElement | null = null;
+    if (victim.host.isConnected && typeof document !== "undefined") {
+      const src = victim.host.querySelector("canvas");
+      if (src && src.width > 0 && src.height > 0) {
+        try {
+          const out = document.createElement("canvas");
+          out.width = src.width;
+          out.height = src.height;
+          const ctx2d = out.getContext("2d");
+          if (ctx2d) {
+            ctx2d.drawImage(src, 0, 0);
+            applySnapshotStyle(out);
+            syncSnap = out;
+          }
+        } catch {
+          syncSnap = null;
+        }
+      }
+    }
+    try {
+      victim.evict();
+    } finally {
+      if (syncSnap && victim.host.isConnected && isHostGenerationCurrent(victim.host, gen)) {
+        const existing = victim.host.querySelector<HTMLElement>(`[${SNAPSHOT_ATTR}="true"]`);
+        if (existing) {
+          const oldUrl = existing.getAttribute(SNAPSHOT_URL_ATTR);
+          if (oldUrl) URL.revokeObjectURL(oldUrl);
+          existing.remove();
+        }
+        victim.host.prepend(syncSnap);
+      }
+    }
+    return;
+  }
   void captureCanvasSnapshotAsync(victim.host)
     .then((snap) => {
       if (!isHostGenerationCurrent(victim.host, gen)) {
@@ -166,14 +205,60 @@ function evictEntryAsync(victim: CanvasSlotEntry): void {
     });
 }
 
+/**
+ * Reserve headroom BEFORE creating a new WebGL context so live contexts never transiently hit MAX+1,
+ * even when multiple WikiScene instances mount concurrently or an async release snapshot is in flight.
+ */
+export function reserveCanvasSlot(incomingId: string, onCancel?: () => void): void {
+  if (activeSlots.has(incomingId) || reservedSlots.has(incomingId)) return;
+  while (activeSlots.size + reservedSlots.size + releasingSlots.size >= MAX_ACTIVE_CANVAS_SLOTS) {
+    let victim: CanvasSlotEntry | undefined;
+    for (const candidate of activeSlots.values()) {
+      if (candidate.id === incomingId || candidate.pinned) continue;
+      victim = candidate;
+      break;
+    }
+    if (victim) {
+      activeSlots.delete(victim.id);
+      evictEntry(victim, true);
+      continue;
+    }
+    let pendingId: string | undefined;
+    let cancelFn: (() => void) | undefined;
+    for (const [id, cancel] of reservedSlots.entries()) {
+      if (id === incomingId) continue;
+      pendingId = id;
+      cancelFn = cancel;
+      break;
+    }
+    if (!pendingId) break;
+    reservedSlots.delete(pendingId);
+    cancelFn?.();
+  }
+  reservedSlots.set(incomingId, onCancel ?? (() => {}));
+}
+
+export function cancelCanvasSlotReservation(id: string): void {
+  reservedSlots.delete(id);
+}
+
+export function getReservedCanvasSlotCount(): number {
+  return reservedSlots.size;
+}
+
+export function getActiveCanvasSlotCount(): number {
+  return activeSlots.size;
+}
+
 export function acquireCanvasSlot(entry: CanvasSlotEntry): void {
   clearFrozenSnapshot(entry.host);
+  reservedSlots.delete(entry.id);
   if (activeSlots.has(entry.id)) {
     activeSlots.delete(entry.id);
   }
   activeSlots.set(entry.id, entry);
 
-  while (activeSlots.size > MAX_ACTIVE_CANVAS_SLOTS) {
+  while (activeSlots.size + reservedSlots.size + releasingSlots.size > MAX_ACTIVE_CANVAS_SLOTS) {
     let victim: CanvasSlotEntry | undefined;
     for (const candidate of activeSlots.values()) {
       if (candidate.id === entry.id || candidate.pinned) continue;
@@ -182,7 +267,7 @@ export function acquireCanvasSlot(entry: CanvasSlotEntry): void {
     }
     if (!victim) break;
     activeSlots.delete(victim.id);
-    evictEntryAsync(victim);
+    evictEntry(victim, true);
   }
 }
 
@@ -199,24 +284,31 @@ export function setCanvasSlotPinned(id: string, pinned: boolean): void {
 }
 
 export function releaseCanvasSlot(id: string, preserveSnapshot = false, onReleased?: () => void): void {
+  reservedSlots.delete(id);
   const existing = activeSlots.get(id);
   if (!existing) {
     onReleased?.();
     return;
   }
   activeSlots.delete(id);
-  if (preserveSnapshot) {
+  if (preserveSnapshot && existing.host.isConnected) {
     const gen = nextHostGeneration(existing.host);
+    releasingSlots.add(id);
     void captureCanvasSnapshotAsync(existing.host)
       .then((snap) => {
         try {
           onReleased?.();
         } finally {
+          releasingSlots.delete(id);
           stampCapturedSnapshot(existing.host, snap, gen);
         }
       })
       .catch(() => {
-        onReleased?.();
+        try {
+          onReleased?.();
+        } finally {
+          releasingSlots.delete(id);
+        }
       });
     return;
   }

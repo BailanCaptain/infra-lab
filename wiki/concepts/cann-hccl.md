@@ -197,9 +197,9 @@ file: cann-hccl-flow
 
 沿图从上到下把握四个关键决策点：
 
-1. **启动期三步建组与常驻 STATE 分离**：Worker 在 `_init_worker_distributed_environment` 先完成批不变性环境检查（开启批不变模式时自动置 `HCCL_DETERMINISTIC=strict`）并选定 `hccl` 后端，接着调用 `ensure_model_parallel_initialized` 切分上游 `TP / PP / DP / EP / CP` 设备组与宿主机 `cpu_group`（Gloo），最后由 `init_ascend_model_parallel` 补建昇腾扩展域（`edp`、`kvpp`、`mc2` 及睡眠清理保护锚点；`v0.32.0rc+` 新增专家 `_ETP` 重建、`v0.34.0+` 第二代模型运行器显式配置 `pp_broadcast`，完整演进见上方版本切片）。
+1. **启动期三步建组与常驻 STATE 分离**：Worker 在 `_init_worker_distributed_environment` 先完成批不变性环境检查（开启批不变模式时自动置 `HCCL_DETERMINISTIC=strict`）并选定 `hccl` 后端，接着调用 `ensure_model_parallel_initialized` 切分上游 `TP / PP / DP / EP / CP` 设备组与宿主机 `cpu_group`（Gloo），最后由 `init_ascend_model_parallel` 补建昇腾扩展域（`edp`、`kvpp`、`mc2` 及睡眠清理保护锚点；`v0.32.0rc+` 新增专家 `_ETP` 重建、`v0.34.0+` 第二代模型运行器显式配置 `pp_broadcast`，完整演进见文末「对照源码 · [版本差异](#版本差异)」）。
 2. **`HCCL_OP_EXPANSION_MODE` 算子展开分流**：该环境变量控制集合通信算子在芯片上的展开执行位置——`AIV` 展开至向量核以缓解 AI CPU 调度瓶颈（官方性能调优指南及部分模型的 ACL Graph 捕获路径默认推荐）；`AI_CPU` 为通用默认路径（如 `npu_mm_reduce_scatter_base` 默认 `comm_mode="ai_cpu"`）；`HOST` 走宿主机侧展开；若设为 `CCU_SCHED`，`device_op` 会将 `npu_mm_reduce_scatter_base` 切至 `comm_mode="ccu"`。生产中应按具体模型基线选择，而非对所有混部或单机负载一刀切套用 `AIV`。
-3. **三层超时守卫与 `main` 容错覆写**：建链握手阶段受 `HCCL_CONNECT_TIMEOUT` 约束，前向集合算子执行等待受 `HCCL_EXEC_TIMEOUT` 约束，跨流事件等待受 `HCCL_EVENT_TIMEOUT` 约束。`v0.30.0`～`v0.34.0` 上三者均由环境变量显式传入；到了 `main` 分支，一旦开启容错模式，框架会依据 `additional_config.npu_op_timeout_seconds`（默认 `60s`）主动覆写 `HCCL_EXEC_TIMEOUT = T` 与 `HCCL_EVENT_TIMEOUT = T + 1`（并在 `TP > 1` 时置 `TORCH_HCCL_ASYNC_ERROR_HANDLING=0`），手工导出的后两项超时会被覆盖并打印告警（见上方版本切片）。
+3. **三层超时守卫与 `main` 容错覆写**：建链握手阶段受 `HCCL_CONNECT_TIMEOUT` 约束，前向集合算子执行等待受 `HCCL_EXEC_TIMEOUT` 约束，跨流事件等待受 `HCCL_EVENT_TIMEOUT` 约束。`v0.30.0`～`v0.34.0` 上三者均由环境变量显式传入；到了 `main` 分支，一旦开启容错模式，框架会依据 `additional_config.npu_op_timeout_seconds`（默认 `60s`）主动覆写 `HCCL_EXEC_TIMEOUT = T` 与 `HCCL_EVENT_TIMEOUT = T + 1`（并在 `TP > 1` 时置 `TORCH_HCCL_ASYNC_ERROR_HANDLING=0`），手工导出的后两项超时会被覆盖并打印告警（见文末「对照源码 · [版本差异](#版本差异)」）。
 4. **显存分工与本站 `Ascend 910B3` 实测边界**：每建一个 HCCL 设备通信域都会在 `libhccl.so` 侧预留独立通信缓冲，这部分 `non_torch` 显存开销（`910B3` 实测单卡约 `0.03 GiB`、多卡约 `0.43 ~ 0.55 GiB`）与 MC2 `GetMaxWindowSize` 窗口计算统一归入 [HCCL 缓冲](hccl-buffer.md)。在实测口径上，本站目前仅保留 `Ascend 910B3` 单机 `TP=4` HCCS `16 MiB` 微基准数据（`MatMulV3 70.48 ~ 70.66 µs`、`hcom_allReduce_ 522.66 ~ 525.10 µs`、单步 `Computing 283.18 µs` 对未重叠通信 `1047.76 µs` 零重叠、单链 `17.63 ~ 17.93 GB/s`）；**跨机 RoCE 实测带宽、`HCCL_OP_EXPANSION_MODE`（`AIV` 与 `AI_CPU`）A/B 加速比、HIXL 端点生成与 A3 交换机 AI QoS 收益目前均暂无本站 `Ascend 910B3` 真机实测**，调优收益须以目标集群现场测量为准。
 
 ## 启动多机前，先检查哪一层网络？
@@ -225,11 +225,14 @@ file: cann-hccl-flow
 
 在支持的 **Unified Bus（UB，统一互联总线）**拓扑中，**Virtual Lane（VL，虚拟通道）**把流量分到不同逻辑通道，再按 **strict priority（SP，严格优先级）**调度：高优先级队列先发送以压低关键通信排队，低优先级则相应延后。总带宽仍由物理硬件决定，请求调度仍归推理引擎。
 
-下图将多机 4 层设备网络预检与两套最易混淆的 QoS 机制（整机交换机 `tools/ai_qos.py` 与引擎内 KV 传输 `qos_priority`）并排对照：
+下表把两套最容易混淆的 QoS 机制（整机交换机 `tools/ai_qos.py` 与引擎内 KV 传输 `qos_priority`）并排对照（多机 4 层设备网络预检步骤已列于上一节）：
 
-```wiki-diagram
-file: cann-hccl-fig-qos-and-netcheck
-```
+| 对比维度 | 整机交换机 AI QoS（`python -m tools.ai_qos`） | 引擎内 KV 传输 `qos_priority`（`v0.30.0` 主基线） |
+| --- | --- | --- |
+| **适用范围** | Atlas A3 超节点（统一总线 UB 虚拟通道调度） | 预填充/解码 PD 分离 Mooncake 连接器与 KV 池 |
+| **配置键与取值** | `--AIV` / `--SDMA` / `--PCIEDMA`（`high` / `middle` / `low`，默认 `high / low / high`） | `kv_connector_extra_config.qos_priority`（`v0.30.0` 严限整数 `0–4`、布尔报错，PD 默认 `1`；`v0.32.0rc+` 扩至 `0–7` 且未填跳过注入） |
+| **落地与生命周期** | 脚本写本机端点并打印交换机 `remap` 命令，须手动登交换机执行；进程退出后持续生效，须 `unset` + `undo` 清理 | `inject_qos` 合并顶层键 `comm_resource_config.qos` 至 `ASCEND_GLOBAL_RESOURCE_CONFIG`（KV 池 Memcache 写 `MF_DEVICE_UB_QOS`），随进程生命周期生效 |
+| **关键限制 / 规则** | 仅限 Atlas A3 SuperPoD；受驱动限制 `AIV` 项当前未生效 | 直连库 HIXL 客户端/服务端按发起端取值（`pull` 取 D 侧，`push` 取 P 侧） |
 
 使用前务必分清三个关键边界：
 - **硬件、两步生效与生命周期范围**：整机 AI QoS 限定于 Atlas 800T A3 / Atlas 900 A3 SuperPoD，需特权容器与配套驱动/UB 交换机固件；在 `v0.30.0` 基线上统一经 `python -m tools.ai_qos` 配置 **AIV / SDMA / PCIEDMA** 三键（分别对应向量计算核、系统直接内存搬运与主机总线直接内存搬运，默认 `high / low / high`），且受驱动限制 `AIV` 项当前不生效。该脚本只写本机端点并打印 `hccs qos remap` 等交换机命令，仍须登录交换机手工执行，且推理进程退出后配置持续生效，直至执行端点 `unset` 与交换机 `undo`。
@@ -260,7 +263,7 @@ vllm serve /models/Qwen3-8B \
   --max-model-len 8192
 ```
 
-**3. 多机设备网络四步预检**：A2 遍历 `0..7`、A3 遍历 `0..15`；若目标设备为 Ascend 950DT，`v0.34.0+` 起迁移至 UB 网络预检命令 `urma_admin show` 与 `urma_ping -I <local-eid> <remote-eid>`（见上方版本切片）：
+**3. 多机设备网络四步预检**：A2 遍历 `0..7`、A3 遍历 `0..15`；若目标设备为 Ascend 950DT，`v0.34.0+` 起迁移至 UB 网络预检命令 `urma_admin show` 与 `urma_ping -I <local-eid> <remote-eid>`（见文末「对照源码 · [版本差异](#版本差异)」）：
 
 ```bash
 for i in {0..7}; do hccn_tool -i "$i" -link -g; done
@@ -273,7 +276,7 @@ cat /etc/hccn.conf
 hccn_tool -i 0 -ping -g address x.x.x.x
 ```
 
-**4. AI QoS 与 KV `qos_priority` 开关分工**：A3 集群上通过 `python -m tools.ai_qos`（`--AIV` / `--SDMA` / `--PCIEDMA`，默认 `high / low / high`；`unset` 恢复端点并打印交换机 `undo`）配置整机 VL 调度；引擎内 KV 传输通过 `kv_connector_extra_config.qos_priority` 交由 `inject_qos` 写入 `ASCEND_GLOBAL_RESOURCE_CONFIG` 的顶层键 `comm_resource_config.qos`（`v0.30.0` 严限 `0–4` 且 PD 默认 `1`；`v0.32.0rc+` 扩至 `0–7` 且未填跳过注入，见上方版本切片；KV 池 Memcache 后端写入 `MF_DEVICE_UB_QOS`）。
+**4. AI QoS 与 KV `qos_priority` 开关分工**：A3 集群上通过 `python -m tools.ai_qos`（`--AIV` / `--SDMA` / `--PCIEDMA`，默认 `high / low / high`；`unset` 恢复端点并打印交换机 `undo`）配置整机 VL 调度；引擎内 KV 传输通过 `kv_connector_extra_config.qos_priority` 交由 `inject_qos` 写入 `ASCEND_GLOBAL_RESOURCE_CONFIG` 的顶层键 `comm_resource_config.qos`（`v0.30.0` 严限 `0–4` 且 PD 默认 `1`；`v0.32.0rc+` 扩至 `0–7` 且未填跳过注入，见文末「对照源码 · [版本差异](#版本差异)」；KV 池 Memcache 后端写入 `MF_DEVICE_UB_QOS`）。
 
 **5. HCCL 建组、传输初始化与建链高频错误码速查**：
 

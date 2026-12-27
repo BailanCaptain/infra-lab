@@ -122,6 +122,7 @@ export interface WorkbenchModelPresetOption {
   readonly badge: string;
   readonly numLayers: number;
   readonly isMoe: boolean;
+  readonly visionConfigOmitted: boolean;
 }
 
 export function listWorkbenchModelPresets(): readonly WorkbenchModelPresetOption[] {
@@ -131,17 +132,20 @@ export function listWorkbenchModelPresets(): readonly WorkbenchModelPresetOption
     badge: "78L · DSA+MoE",
     numLayers: 78,
     isMoe: true,
+    visionConfigOmitted: false,
   };
   const fromCatalog: WorkbenchModelPresetOption[] = catalog.map((m) => {
     const firstAtt = m.spec.layers[0]?.attention.kind ?? "gqa";
     const attTag =
       firstAtt === "dsa" ? "DSA" : firstAtt === "mla" ? "MLA" : firstAtt === "linear_kda" ? "KDA" : "GQA";
+    const vlm = Boolean(m.spec.visionConfigOmitted);
     return {
       id: m.id,
       displayName: m.name,
-      badge: `${m.spec.numLayers}L · ${attTag}${m.moe ? "+MoE" : ""}`,
+      badge: `${m.spec.numLayers}L · ${attTag}${m.moe ? "+MoE" : ""}${vlm ? " · 仅文本主干" : ""}`,
       numLayers: m.spec.numLayers,
       isMoe: m.moe,
+      visionConfigOmitted: vlm,
     };
   });
   return [challenge, ...fromCatalog];
@@ -256,21 +260,6 @@ export function toggleOperatorInspectionFocus(
     layerIndex,
     operatorId,
   });
-}
-
-export function extractFocusedInstanceId(focus: WorkbenchFocusTarget): string | undefined {
-  switch (focus.kind) {
-    case "instance":
-    case "rank":
-    case "layer":
-    case "operator":
-    case "pd-slot":
-      return focus.instanceId;
-    case "admission-gate":
-      return focus.instanceId;
-    default:
-      return undefined;
-  }
 }
 
 export function formatPrecisionLabel(precision: WeightPrecision): string {
@@ -643,32 +632,103 @@ export function buildCleanPdChallengeOverrides(
   };
 }
 
+export function extractCleanPdPoolOverrides(
+  overrides?: WorkbenchConfigOverrides,
+): Partial<WorkbenchConfigOverrides> {
+  if (!overrides) return {};
+  return {
+    ...(overrides.prefillInstances !== undefined ? { prefillInstances: overrides.prefillInstances } : {}),
+    ...(overrides.decodeInstances !== undefined ? { decodeInstances: overrides.decodeInstances } : {}),
+    ...(overrides.decodeTpSize !== undefined ? { decodeTpSize: overrides.decodeTpSize } : {}),
+    ...(overrides.decodeDpSize !== undefined ? { decodeDpSize: overrides.decodeDpSize } : {}),
+    ...(overrides.decodeDpLocalSize !== undefined ? { decodeDpLocalSize: overrides.decodeDpLocalSize } : {}),
+    ...(overrides.decodePpSize !== undefined ? { decodePpSize: overrides.decodePpSize } : {}),
+    ...(overrides.decodePcpSize !== undefined ? { decodePcpSize: overrides.decodePcpSize } : {}),
+    ...(overrides.decodeDcpSize !== undefined ? { decodeDcpSize: overrides.decodeDcpSize } : {}),
+    ...(overrides.decodeEnableEp !== undefined ? { decodeEnableEp: overrides.decodeEnableEp } : {}),
+    ...(overrides.decodeVisibleDevices !== undefined
+      ? { decodeVisibleDevices: overrides.decodeVisibleDevices }
+      : {}),
+    ...(overrides.decodeMaxNumBatchedTokens !== undefined
+      ? { decodeMaxNumBatchedTokens: overrides.decodeMaxNumBatchedTokens }
+      : {}),
+    ...(overrides.decodeMaxNumSeqs !== undefined ? { decodeMaxNumSeqs: overrides.decodeMaxNumSeqs } : {}),
+    ...(overrides.decodeGpuMemoryUtilization !== undefined
+      ? { decodeGpuMemoryUtilization: overrides.decodeGpuMemoryUtilization }
+      : {}),
+    ...(overrides.decodeMaxModelLen !== undefined ? { decodeMaxModelLen: overrides.decodeMaxModelLen } : {}),
+    ...(overrides.payloadGiBps !== undefined ? { payloadGiBps: overrides.payloadGiBps } : {}),
+    ...(overrides.pdGatewayPolicy !== undefined ? { pdGatewayPolicy: overrides.pdGatewayPolicy } : {}),
+    ...(overrides.pdGatewayApiReplicas !== undefined
+      ? { pdGatewayApiReplicas: overrides.pdGatewayApiReplicas }
+      : {}),
+    ...(overrides.maxNumSeqs !== undefined ? { maxNumSeqs: overrides.maxNumSeqs } : {}),
+  };
+}
+
 export function buildCleanTopologySwitchOverrides(
   nextTopo: WorkbenchTopologyMode,
   safeMaxModelLen: number,
   currentOverrides?: WorkbenchConfigOverrides,
+  savedPdPool?: Partial<WorkbenchConfigOverrides>,
 ): WorkbenchConfigOverrides {
-  const preservedCard = currentOverrides?.cardId ? { cardId: currentOverrides.cardId } : {};
+  const {
+    instanceCount,
+    prefillInstances,
+    decodeInstances,
+    decodeTpSize: _dTp,
+    decodeDpSize: _dDp,
+    decodeDpLocalSize: _dDpLocal,
+    decodePpSize: _dPp,
+    decodePcpSize: _dPcp,
+    decodeDcpSize: _dDcp,
+    decodeEnableEp: _dEp,
+    decodeVisibleDevices: _dVis,
+    decodeMaxNumBatchedTokens: _dBatch,
+    decodeMaxNumSeqs: _dSeqs,
+    decodeGpuMemoryUtilization: _dMem,
+    decodeMaxModelLen: _dMaxLen,
+    payloadGiBps,
+    kvConnector: _kvConn,
+    pdGatewayPolicy,
+    pdGatewayApiReplicas,
+    topology: prevTopo,
+    maxNumBatchedTokens,
+    maxNumSeqs,
+    ...shared
+  } = currentOverrides ?? {};
+
   if (nextTopo === "pd") {
+    if (savedPdPool && Object.keys(savedPdPool).length > 0) {
+      return {
+        ...shared,
+        ...savedPdPool,
+        topology: "pd",
+        maxModelLen: safeMaxModelLen,
+        ...(maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens } : {}),
+      };
+    }
     return {
-      ...preservedCard,
+      ...shared,
       topology: "pd",
       maxModelLen: safeMaxModelLen,
-      maxNumBatchedTokens: 8192,
-      maxNumSeqs: 4,
-      prefillInstances: 2,
-      decodeInstances: 1,
-      payloadGiBps: 20,
-      pdGatewayPolicy: "round-robin-proxy",
-      pdGatewayApiReplicas: 1,
+      maxNumBatchedTokens: maxNumBatchedTokens ?? 8192,
+      maxNumSeqs: prevTopo === "mixed" && maxNumSeqs === 64 ? 4 : (maxNumSeqs ?? 4),
+      prefillInstances: prefillInstances ?? 2,
+      decodeInstances: decodeInstances ?? 1,
+      payloadGiBps: payloadGiBps ?? 20,
+      pdGatewayPolicy: pdGatewayPolicy ?? "round-robin-proxy",
+      pdGatewayApiReplicas: pdGatewayApiReplicas ?? 1,
     };
   }
+  const nextMixedMaxNumSeqs = prevTopo === "pd" && maxNumSeqs === 4 ? 64 : maxNumSeqs;
   return {
-    ...preservedCard,
+    ...shared,
     topology: "mixed",
+    instanceCount: instanceCount ?? 1,
     maxModelLen: safeMaxModelLen,
-    maxNumBatchedTokens: 8192,
-    maxNumSeqs: 64,
+    ...(maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens } : {}),
+    ...(nextMixedMaxNumSeqs !== undefined ? { maxNumSeqs: nextMixedMaxNumSeqs } : {}),
   };
 }
 
@@ -980,6 +1040,7 @@ export function buildNativeHardwareOverlayParams(
 
     const cfg = report.effectiveConfig;
     const calcRoundTrip = {
+      ...(report.model.id && report.model.id !== "custom-hf-config" ? { presetId: report.model.id } : {}),
       cardId: cfg.cardId,
       tpSize: cfg.tpSize,
       ppSize: cfg.ppSize,
@@ -3173,20 +3234,6 @@ export function buildLiveLinkageDeltaSummary(
   }
 
   return `联动试算生效：${link1} ▸ ${link2} ▸ ${link3} ▸ ${link4}`;
-}
-
-export function formatTopologyHeadline(report: WorkbenchDeploymentReport): string {
-  const cfg = report.effectiveConfig;
-  const hwShort = report.primaryPlan.card.shortName;
-  const parParts = [`TP${cfg.tpSize}`];
-  if (cfg.dpSize > 1) parParts.push(`DP${cfg.dpSize}`);
-  if (cfg.ppSize > 1) parParts.push(`PP${cfg.ppSize}`);
-  if (cfg.enableEp) parParts.push("EP");
-
-  if (cfg.topology === "pd") {
-    return `${cfg.prefillInstances}P${cfg.decodeInstances}D 分池 · ${hwShort} · ${parParts.join("·")} · ${cfg.payloadGiBps} GiB/s`;
-  }
-  return `${cfg.instanceCount > 1 ? `${cfg.instanceCount}×` : "单机"}混部 · ${hwShort} · ${parParts.join("·")}`;
 }
 
 export function formatFocusBreadcrumb(

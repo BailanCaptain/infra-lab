@@ -4,6 +4,7 @@ import { getTheme, type ThemeMode } from "../../design/theme";
 import {
   type ContactShadowPlate,
   createContactShadowPlate,
+  isProtectedPrototypeGeometry,
   loadOwnedGlbScene,
 } from "./scene-engine/assetPool";
 import {
@@ -147,7 +148,8 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
       shadow.mesh.removeFromParent();
       shadow.dispose();
     }
-    disposeThreeTree([glbScene, group], { extraResources: [...detached, ...extraMaterials] });
+    const ownedDetached = detached.filter((g) => !isProtectedPrototypeGeometry(g));
+    disposeThreeTree([glbScene, group], { extraResources: [...ownedDetached, ...extraMaterials] });
   };
   if (signal.aborted) {
     dispose();
@@ -213,7 +215,14 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
     roughness: 0.72,
     metalness: 0.14,
   });
-  extraMaterials.push(creaseMat, dimmedCreaseMat, dimmedClayMat, hccsBridgeMat, railAccent);
+  extraMaterials.push(
+    ...clayMaterials.values(),
+    creaseMat,
+    dimmedCreaseMat,
+    dimmedClayMat,
+    hccsBridgeMat,
+    railAccent,
+  );
 
   const updateTheme = (basalt: boolean) => {
     const mode: ThemeMode = basalt ? "basalt" : "porcelain";
@@ -375,7 +384,9 @@ export async function parallelHardware(kind: number, signal: AbortSignal, allCar
     part.position.set(x - center.x, 0.28 - b.min.y, z - center.z);
     group.add(part);
     // Subtle architectural slot frame under each NPU module for crisp structure separation.
-    const slotFrameGeo = new T.EdgesGeometry(new T.BoxGeometry(1.36, 0.04, 1.38));
+    const slotBaseGeo = new T.BoxGeometry(1.36, 0.04, 1.38);
+    const slotFrameGeo = new T.EdgesGeometry(slotBaseGeo);
+    slotBaseGeo.dispose();
     const slotFrame = new T.LineSegments(slotFrameGeo, dimInactiveCard ? dimmedCreaseMat : creaseMat);
     slotFrame.position.set(x, 0.24, z);
     group.add(slotFrame);

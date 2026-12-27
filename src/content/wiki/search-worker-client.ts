@@ -8,6 +8,7 @@ export type SearchWorkerRequest =
       readonly buildRevision: string;
       readonly searchBaseUrl: string;
       readonly apiPagesUrl: string;
+      readonly sessionEpoch?: number | undefined;
       readonly preloadTier0?: boolean | undefined;
     }
   | {
@@ -25,11 +26,18 @@ export type SearchWorkerRequest =
     };
 
 export type SearchWorkerResponse =
-  | { readonly type: "tier0-ready"; readonly revision: string }
+  | {
+      readonly type: "tier0-ready";
+      readonly revision: string;
+      readonly loadedRevision?: string | undefined;
+      readonly usedFallback?: boolean | undefined;
+    }
   | {
       readonly type: "tier0-hits";
       readonly seq: number;
       readonly revision: string;
+      readonly loadedRevision?: string | undefined;
+      readonly usedFallback?: boolean | undefined;
       readonly hits: Hit[];
       readonly pagesMeta: ReadonlyArray<TieredPageMeta>;
       readonly isComplete: boolean;
@@ -38,6 +46,8 @@ export type SearchWorkerResponse =
       readonly type: "final-hits";
       readonly seq: number;
       readonly revision: string;
+      readonly loadedRevision?: string | undefined;
+      readonly usedFallback?: boolean | undefined;
       readonly hits: Hit[];
       readonly pagesMeta: ReadonlyArray<TieredPageMeta>;
       readonly fetchedShards: number;
@@ -98,7 +108,9 @@ interface PendingQuery {
 
 export function createSearchWorkerClient(config: {
   readonly getRevision: () => string;
+  readonly getSessionEpoch?: (() => number) | undefined;
   readonly buildRevision: string;
+  readonly onFallbackUsed?: ((loadedRevision: string, expectedRevision: string) => void) | undefined;
   readonly fallbackRetrieve: (query: string, opts?: ProgressiveRetrieveOptions) => Promise<Hit[]>;
   readonly fallbackPreloadTier0?: (() => Promise<void>) | undefined;
   readonly createWorker?: (() => SearchWorkerLike) | undefined;
@@ -109,6 +121,7 @@ export function createSearchWorkerClient(config: {
   let worker: SearchWorkerLike | null = null;
   let workerBroken = false;
   let initializedRevision: string | null = null;
+  let initializedSessionEpoch = -1;
   let seqCounter = 0;
   let cachedPagesMeta: ReadonlyArray<TieredPageMeta> = [];
   const pending = new Map<number, PendingQuery>();
@@ -147,10 +160,18 @@ export function createSearchWorkerClient(config: {
         created.onmessage = (event) => {
           const msg = event.data;
           if (!msg || typeof msg !== "object") return;
-          if (msg.type === "tier0-ready") return;
+          if (msg.type === "tier0-ready") {
+            if (msg.usedFallback || (msg.loadedRevision && msg.loadedRevision !== msg.revision)) {
+              config.onFallbackUsed?.(msg.loadedRevision ?? config.buildRevision, msg.revision);
+            }
+            return;
+          }
           const entry = pending.get(msg.seq);
           if (!entry) return;
           if (msg.type === "tier0-hits") {
+            if (msg.usedFallback || (msg.loadedRevision && msg.loadedRevision !== msg.revision)) {
+              config.onFallbackUsed?.(msg.loadedRevision ?? config.buildRevision, msg.revision);
+            }
             if (msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
             entry.opts?.onTier0?.({
               hits: msg.hits,
@@ -161,6 +182,9 @@ export function createSearchWorkerClient(config: {
           }
           pending.delete(msg.seq);
           if (msg.type === "final-hits") {
+            if (msg.usedFallback || (msg.loadedRevision && msg.loadedRevision !== msg.revision)) {
+              config.onFallbackUsed?.(msg.loadedRevision ?? config.buildRevision, msg.revision);
+            }
             if (msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
             entry.resolve(msg.hits);
             return;
@@ -186,11 +210,13 @@ export function createSearchWorkerClient(config: {
       }
     }
     const revision = config.getRevision();
-    if (initializedRevision !== revision || preloadTier0) {
-      if (initializedRevision !== null && initializedRevision !== revision) {
+    const sessionEpoch = config.getSessionEpoch?.() ?? 0;
+    const epochChanged = initializedSessionEpoch !== sessionEpoch;
+    if (initializedRevision !== revision || epochChanged || preloadTier0) {
+      if (initializedRevision !== null && (initializedRevision !== revision || epochChanged)) {
         const staleSeqs: number[] = [];
         for (const [oldSeq, oldEntry] of [...pending.entries()]) {
-          if (oldEntry.revision !== revision) {
+          if (oldEntry.revision !== revision || epochChanged) {
             staleSeqs.push(oldSeq);
             pending.delete(oldSeq);
             oldEntry.resolve([]);
@@ -213,9 +239,11 @@ export function createSearchWorkerClient(config: {
           buildRevision: config.buildRevision,
           searchBaseUrl,
           apiPagesUrl,
+          ...(sessionEpoch > 0 ? { sessionEpoch } : {}),
           ...(preloadTier0 ? { preloadTier0: true } : {}),
         });
         initializedRevision = revision;
+        initializedSessionEpoch = sessionEpoch;
       } catch {
         failWorkerAndFallback();
         return null;

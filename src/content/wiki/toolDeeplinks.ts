@@ -1,11 +1,3 @@
-import {
-  type PdConfigDoctorReport,
-  type PdDoctorOptions,
-  runPdConfigDoctor,
-  runSingleConfigDoctor,
-  type SingleConfigDoctorReport,
-  type SingleDoctorOptions,
-} from "../../sim/doctor/configDoctor";
 import { getReaderState } from "./index";
 import { type RegistryEntry, resolveCanonicalPageId } from "./schema";
 
@@ -214,25 +206,4 @@ export function resolveToolDeepLink(
     isLegacyBaseline,
     badgeText,
   };
-}
-
-export function runSingleConfigDoctorWithLinks(
-  commandText: string,
-  opts: Omit<SingleDoctorOptions, "resolveDeepLink">,
-): SingleConfigDoctorReport {
-  return runSingleConfigDoctor(commandText, {
-    ...opts,
-    resolveDeepLink: resolveToolDeepLink,
-  });
-}
-
-export function runPdConfigDoctorWithLinks(
-  prefillCommandText: string,
-  decodeCommandText: string,
-  opts: Omit<PdDoctorOptions, "resolveDeepLink">,
-): PdConfigDoctorReport {
-  return runPdConfigDoctor(prefillCommandText, decodeCommandText, {
-    ...opts,
-    resolveDeepLink: resolveToolDeepLink,
-  });
 }

@@ -56,9 +56,6 @@ test("四路残差穿过同一层图，重排和切视图保留选中算子", as
   await page.mouse.move(4, 4);
   await expect(map.locator('.mx-join[data-state="input"]')).toHaveCount(2);
   await expect(map.locator('.mx-join[data-state="output"]')).toHaveCount(2);
-  await page.setViewportSize({ width: 359, height: 844 });
-  await expect(map).toHaveAttribute("data-stacked", "true");
-  await expect(residual).toHaveAttribute("aria-pressed", "true");
   await assertNoHorizontalOverflow(page);
   await page.setViewportSize({ width: 1280, height: 768 });
   await button(page, "单层结构").click();
@@ -75,9 +72,9 @@ test("四路残差穿过同一层图，重排和切视图保留选中算子", as
   expect(errors).toEqual([]);
 });
 
-test("三维标注在窄屏、旋转和复位后仍与层、算子一一对应", async ({ page }) => {
+test("三维标注在桌面多档宽屏、旋转和复位后仍与层、算子一一对应", async ({ page }) => {
   test.setTimeout(95000);
-  await page.setViewportSize({ width: 359, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 800 });
   const errors = attachErrorCollector(page);
   await page.goto(ds);
   const canvas = page.locator(".mx-3d canvas");
@@ -97,15 +94,15 @@ test("三维标注在窄屏、旋转和复位后仍与层、算子一一对应",
   await button(page, "单层结构").click();
   await rotate();
   await expect(page.locator('.mx-caption[data-key="op"]')).toHaveCount(17);
-  for (const width of [320, 428, 1024, 1280, 1440]) {
-    await page.setViewportSize({ width, height: width >= 1024 ? 768 : 856 });
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 768 });
     await expect(page.locator(".mx-caption").first()).toBeVisible();
     await inspectLabels(page);
     await assertNoHorizontalOverflow(page);
   }
   await button(page, "计算演示").click();
-  for (const width of [320, 1280]) {
-    await page.setViewportSize({ width, height: width >= 1024 ? 768 : 856 });
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 768 });
     await expect(page.locator(".mx-compute-svg")).toBeVisible();
     await assertNoHorizontalOverflow(page);
   }
@@ -296,7 +293,7 @@ test("右侧详情上下游跳转与计算演示播放头、三维选中态同�
   expect(errors).toEqual([]);
 });
 
-test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包胶囊清晰可辨", async ({ page }) => {
+test("桌面端计算演示播放坞与问答分栏拖拽不遮挡当前算子，顶层数据包胶囊清晰可辨", async ({ page }) => {
   const errors = attachErrorCollector(page);
   await page.addInitScript(() => {
     const w = window as unknown as { __touchPtrIds?: number[]; __recordTouchPtrs?: boolean };
@@ -310,7 +307,7 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
       true,
     );
   });
-  await page.setViewportSize({ width: 359, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 768 });
   await page.goto(ds);
   await button(page, "计算演示").click();
   const walk = page.locator(".mx-walk");
@@ -387,8 +384,7 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
     }
   }
 
-  // [P2-B], [P1-B], [P2-A], [P3-A] Continuous resize sweep: 1280 -> 840 (+WikiPanel open/close) -> 428 -> 320
-  await page.setViewportSize({ width: 1280, height: 768 });
+  // Desktop 1280 compute stage + WikiPanel split-panel resize matrix (1179..1440px)
   await seekTo(7.88);
   const desktop1280StageOk = await page.evaluate(() => {
     const field = document.querySelector<HTMLElement>(".mx-field-compute")!;
@@ -399,13 +395,12 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
   });
   expect(desktop1280StageOk).toBe(true);
 
-  await page.setViewportSize({ width: 840, height: 768 });
   await page
     .getByRole("button", { name: /源码与问答/ })
     .first()
     .click();
 
-  // [P2-E] Full 7-viewport × 7-scenario live split matrix (761..1440px: expand, shrink, extremeExpand, extremeShrink, multiPointerNoise + Escape mid-drag, pointerCancel, keyboardBidirectional)
+  // Desktop 4-viewport × 8-scenario live split matrix (1179..1440px: expand, shrink, extremeExpand, extremeShrink, multiPointerNoise + Escape mid-drag, pointerCancel, keyboardBidirectional)
   const resizeHandle = page.getByRole("separator", { name: "调整问答与正文宽度" });
   const settleFrames = () =>
     page.evaluate(
@@ -461,7 +456,7 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
   };
   const touchCdp = await page.context().newCDPSession(page);
 
-  for (const vpW of [761, 840, 960, 1179, 1180, 1280, 1440]) {
+  for (const vpW of [1179, 1180, 1280, 1440]) {
     const minPanelW = vpW <= 1179 ? 320 : 340;
     const maxPanelW = vpW <= 1179 ? Math.min(640, vpW - 372) : Math.min(640, Math.max(340, vpW - 784));
     await page.setViewportSize({ width: vpW, height: 768 });
@@ -487,7 +482,7 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
       expectSplitInvariants(expand.up, minPanelW);
       expect(Math.abs(expand.held.wikiPanelWidth - expand.up.wikiPanelWidth)).toBeLessThanOrEqual(1);
     } else {
-      const expandTarget = Math.min(maxPanelW, vpW === 840 ? 384 : Math.round(initial.wikiPanelWidth) + 31);
+      const expandTarget = Math.min(maxPanelW, Math.round(initial.wikiPanelWidth) + 31);
       const expand = await dragPanelTo(expandTarget);
       expectSplitInvariants(expand.held, minPanelW);
       expectSplitInvariants(expand.up, minPanelW);
@@ -752,66 +747,7 @@ test("窄屏移动端底部播放坞不遮挡当前算子，且顶层数据包�
     .getByRole("button", { name: /关闭|收起/ })
     .first()
     .click();
-
-  await page.setViewportSize({ width: 428, height: 856 });
-  await seekTo(7.88);
-  const stage428Ok = await page.evaluate(() => {
-    const lanes = document.querySelectorAll("svg.mx-compute-svg .mx-rank-lane");
-    const legend = document.querySelectorAll(".mx-role-legend > span");
-    return { laneCount: lanes.length, legendCount: legend.length };
-  });
-  expect(stage428Ok.laneCount).toBeGreaterThanOrEqual(1);
-  expect(stage428Ok.legendCount).toBe(6);
   await assertNoHorizontalOverflow(page);
-
-  await page.setViewportSize({ width: 320, height: 856 });
-  await seekTo(7.88);
-  const chip320Ok = await page
-    .locator(".mx-play .mx-consumer-chip")
-    .first()
-    .evaluate((el) => ({
-      clipped: el.scrollWidth > el.clientWidth + 1,
-      rightInViewport: el.getBoundingClientRect().right <= window.innerWidth - 2,
-    }));
-  expect(chip320Ok).toEqual({ clipped: false, rightInViewport: true });
-  expect(errors).toEqual([]);
-});
-
-test("320px 窄屏二维架构完整保留工程数量且滚到底部末节点无裁切", async ({ page }) => {
-  const errors = attachErrorCollector(page);
-  await page.setViewportSize({ width: 320, height: 856 });
-  await page.goto("/#/model?catalog=1&layer=1");
-  await button(page, "二维架构").click();
-  const sharedOp = page.locator('.mx-op[aria-label*="共享专家"]');
-  await sharedOp.waitFor();
-  await assertNoHorizontalOverflow(page);
-
-  await expect(sharedOp).toContainText("×");
-  await expect(sharedOp).toContainText("1");
-  const notTruncated = await sharedOp.locator(".mx-op-name").evaluate((el) => ({
-    text: el.textContent ?? "",
-    clipped: el.scrollWidth > el.clientWidth + 1,
-  }));
-  expect(notTruncated.text).not.toContain("…");
-  expect(notTruncated.clipped).toBe(false);
-
-  const lastOpVisible = await page.evaluate(() => {
-    const scroller =
-      document.querySelector<HTMLElement>("main.mc.st") ?? (document.scrollingElement as HTMLElement);
-    const lastNode = document.querySelector<HTMLElement>('.mx-op[data-ordinal="14"]')!;
-    lastNode.scrollIntoView({ block: "center", behavior: "instant" });
-    const nr = lastNode.getBoundingClientRect();
-    const sr =
-      scroller === document.scrollingElement
-        ? { top: 0, bottom: window.innerHeight }
-        : scroller.getBoundingClientRect();
-    return {
-      label: lastNode.getAttribute("aria-label"),
-      inView: nr.top >= sr.top && nr.bottom <= sr.bottom && nr.height >= 40,
-    };
-  });
-  expect(lastOpVisible.label).toBe("层输出");
-  expect(lastOpVisible.inView).toBe(true);
   expect(errors).toEqual([]);
 });
 

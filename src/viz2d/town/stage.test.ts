@@ -33,6 +33,7 @@ import {
   surfaces,
   TEXELS_PER_METRE,
 } from "./texels";
+import { tierProfile } from "./webgl";
 
 it("绕行工坊时气泡给主角或巡游学徒让位，避免隔着人物选中消失的图标", () => {
   const { x, y, z } = stationAt("patcher");
@@ -399,4 +400,10 @@ it("鸟瞰后切回漫游（2 漫游）或近景（3 驻足）时自动锚定主
   const explicit = resolveSelectTarget("focus", heroNorth, ch18);
   expect(explicit.track).toBe(false);
   expect(explicit.aim).toEqual(ch18);
+});
+
+it("GPU 档位分级保持 L0 满血画质不变，并为 L1/L2 集显缩放阴影图与景深采样", () => {
+  expect(tierProfile("L0")).toEqual({ shadowSize: 2048, bokehTaps: 16, softDivisor: 0 });
+  expect(tierProfile("L1")).toEqual({ shadowSize: 1024, bokehTaps: 8, softDivisor: 0 });
+  expect(tierProfile("L2")).toEqual({ shadowSize: 1024, bokehTaps: 0, softDivisor: 4 });
 });

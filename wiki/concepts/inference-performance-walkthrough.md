@@ -284,5 +284,5 @@ curl -X POST http://127.0.0.1:8000/stop_profile
 
 ### 源码位置与口径说明
 
-- **核心链路锚点（`v0.30.0` 主基线）**：上述调度预算、`SchedulerOutput`、异步批次队列、前端输出交接、压测客户端非空 `choices` 计时、跨 DP 同步以及 `NPUWorker.profile` / `TorchNPUProfilerWrapper` 均锚定于 `vllm@ced6857a` 与 `vllm-ascend@c09d3e20`；四版本演进详见下方折叠切片。
+- **核心链路锚点（`v0.30.0` 主基线）**：上述调度预算、`SchedulerOutput`、异步批次队列、前端输出交接、压测客户端非空 `choices` 计时、跨 DP 同步以及 `NPUWorker.profile` / `TorchNPUProfilerWrapper` 均锚定于 `vllm@ced6857a` 与 `vllm-ascend@c09d3e20`；四版本演进详见本节上方「版本差异」。
 - **官方参考与教学示意边界**：正文中 D/N 的 `300/350/410/650/700 ms` 时刻、`1,200` / `400` 分块设定与 SLO 阈值均为教学示意[A]，差值与 TPOT 算式是在该设定下的精确推导[D]，三段取证与实验分流为本站诊断方法[I]；定量收益须在目标真机关闭调试采集后实测确认。

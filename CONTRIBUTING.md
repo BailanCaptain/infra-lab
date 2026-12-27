@@ -21,7 +21,8 @@ pnpm dev
 ## 二、几类常见贡献的规范与门禁
 
 ### 1. 修改或新增知识库页面（`wiki/concepts/*.md` / `wiki/params/*.md` / `wiki/sources/*.md`）
-- 修改前请先阅读 [docs/wiki-writing-standard.md](docs/wiki-writing-standard.md)（写作与视觉唯一规范出处）以及 [wiki/HANDBOOK.md](wiki/HANDBOOK.md)。
+- **外部贡献者 5 分钟快速通道**：首次提 PR 请先读 **[docs/CONTRIBUTE-WIKI.md](docs/CONTRIBUTE-WIKI.md)**——只需标准 Markdown + 至少 1 条一手来源 + `pnpm wiki:build && pnpm lab check`，无需维护 4 版本切片 YAML 或 Drop 回执。
+- 完整写作与视觉规范见 [docs/wiki-writing-standard.md](docs/wiki-writing-standard.md) 与 [wiki/HANDBOOK.md](wiki/HANDBOOK.md)；全站活跃四版本窗口、例外基线与退市版本统一登记于 `wiki/versions.json`，升级上游源码 pin 可运行 `pnpm wiki:rebase-pins --report`。
 - **版本基线与事实保真**：
   - 全站默认主基线为 `vllm-ascend v0.30.0 (c09d3e20)` + `vllm (ced6857a)`，活跃四版本窗口为 `v0.30.0 / v0.32.0rc / v0.34.0 / main`；不要把不同版本默认值或不同模型算例混写在同一结论里。
   - 所有 `[C#]/[S#]/[M#]` 等机器证据角标和源码行号统一放在文末默认折叠的 `## 对照源码` 小节内（参数页允许在 `## 事实表` 保留紧凑标识），正文保持自然语言交代成立条件。
@@ -46,25 +47,26 @@ pnpm dev
 - 修改页内 2D 交互沙盘或教学 3D 场景前，先阅读 [docs/2d-teaching-standard.md](docs/2d-teaching-standard.md) 与 [docs/3d-teaching-standard.md](docs/3d-teaching-standard.md)。
 - 修复 Bug 建议先补充可复现的 Vitest 单元测试（红），再修复通过（绿）。
 - 涉及 `src/sim/knobs/` 或 `src/sim/doctor/` 规则改动时，需确保跨引擎一致性守卫 `src/sim/knobs/knobDoctorConsistency.test.ts` 通过。
-- 涉及前端 UI/交互改动时，请在桌面端与手机窄屏（如 `375×812`）以及日间/夜间双主题下实测确认无溢出、无控制台报错。
+- 涉及前端 UI/交互改动时，请在桌面端（如 `1280×800` / `1440×900` 及分屏面板开启态）以及日间/夜间双主题下实测确认无溢出、无控制台报错。
 
 ---
 
 ## 三、提交 Pull Request 前的必跑检查
 
-> **命令说明**：`pnpm check`（等价于 `pnpm lab check`）仅执行静态门禁（`check:deps`、知识索引校验、`biome lint`、`wiki:diagrams --check`、`wiki:lint`、`check:content`、`typecheck`），**不包含 Vitest 测试**；提交 PR 前请运行 `pnpm lab verify`（静态全检 + `test:unit`）以及 `pnpm test:integration`。
+> **命令说明**：`pnpm check`（等价于 `pnpm lab check`）与 `pnpm lab verify` 均为**严格只读**静态校验，不会自动改写 `registry.json` 或 `wiki/index.md`（若修改了 `wiki/` 词条，需先手动执行 `pnpm wiki:build`）。其中 `pnpm check` 仅执行静态门禁（`check:deps`、`check:content`、`biome lint`、`wiki:diagrams --check`、`wiki:lint`、`typecheck`），**不包含 Vitest 测试**；提交 PR 前请运行 `pnpm lab verify`（静态全检 + `test:unit`）以及 `pnpm test:integration`。
 
 ```bash
 pnpm lab verify            # 全量静态门禁 + Vitest 单元测试（unit）
-pnpm test:integration      # Vitest 知识库与构建集成测试
+pnpm test:integration      # Vitest 知识库、独立 MCP 包与构建集成测试
 pnpm wiki:gaps --check     # 概念引用缺口检查
+pnpm mcp:build             # 构建零克隆独立 @infra-lab/mcp 包（packages/mcp/dist/）
 pnpm build                 # 生产构建
 ```
 
 如果改动涉及前端页面、推理工作台或 3D 交互，请先完成 `pnpm build`，再运行跨平台 Playwright 预览验收（Windows / macOS / Linux 通用）：
 
 ```bash
-pnpm test:e2e:preview tests/intro.spec.ts tests/site-shell.spec.ts tests/inference-studio.spec.ts tests/workbench-contracts.spec.ts tests/wiki-search.spec.ts tests/tools-and-3d-handoff.spec.ts
+pnpm test:e2e:preview tests/preview-smoke.spec.ts tests/intro.spec.ts tests/site-shell.spec.ts tests/workbench-contracts.spec.ts tests/workbench-v2-deployment.spec.ts tests/model-structure.spec.ts tests/wiki-search.spec.ts tests/tools-and-3d-handoff.spec.ts
 ```
 
 代码格式使用 Biome 统一检查，可直接运行 `pnpm format` 自动格式化。安全漏洞请勿直接提公开 Issue，参见 [SECURITY.md](SECURITY.md)。

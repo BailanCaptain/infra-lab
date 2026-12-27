@@ -1,9 +1,11 @@
+import "../../../../../design/workbench-v2-operators.css";
 import { ArrowLeft, ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { attentionName } from "@/sim/modelspec/graph";
 import { type OperatorFacts, operatorFacts } from "@/sim/pareto/a3/workbenchOperatorFacts";
 import type { RuntimeFactSnapshot, RuntimeLane } from "@/sim/pareto/a3/workbenchRuntime";
 import { barrierLabels } from "@/viz2d/workbench/v2/barrierGeometry";
+import { HBM_CAUSAL_SEGMENT_META, HBM_CAUSAL_SEGMENTS, type HbmCausalSegment } from "../deploy/causalHover";
 import { MatrixLesson } from "./MatrixLesson";
 import { BarrierChart, LayerCost, ResourceTable } from "./OperatorTimings";
 import { num, tag } from "./RuntimeDetails";
@@ -13,6 +15,8 @@ interface Props {
   replay: ReplaySource;
   fact: RuntimeFactSnapshot;
   index: number;
+  causalSegment?: HbmCausalSegment | null | undefined;
+  onCausalSegmentChange?: ((seg: HbmCausalSegment | null) => void) | undefined;
   choose: (n: number) => void;
   back: () => void;
 }
@@ -24,7 +28,15 @@ const nameFor = (lane: RuntimeLane, fact: RuntimeFactSnapshot) =>
   cardLabel(lane) +
   (fact.lanes.filter((l) => l.name === lane.name).length > 1 ? ` · DP${lane.ld.lane.laneIndex}` : "");
 
-export function OperatorStage({ replay, fact, index, choose, back }: Props) {
+export function OperatorStage({
+  replay,
+  fact,
+  index,
+  causalSegment = null,
+  onCausalSegmentChange,
+  choose,
+  back,
+}: Props) {
   const lane = fact.lanes[index]!;
   const step = lane.step;
   const clock = useLayerClock(replay, lane);
@@ -139,6 +151,21 @@ export function OperatorStage({ replay, fact, index, choose, back }: Props) {
             "当前实例空闲"
           )}
         </span>
+        {onCausalSegmentChange && (
+          <fieldset className="wb4-causal-strip" data-testid="wb4-causal-strip" aria-label="HBM 因果关联高亮">
+            {HBM_CAUSAL_SEGMENTS.map((seg) => (
+              <button
+                key={seg}
+                type="button"
+                aria-pressed={causalSegment === seg}
+                onClick={() => onCausalSegmentChange(causalSegment === seg ? null : seg)}
+                title={HBM_CAUSAL_SEGMENT_META[seg].runtimeLink}
+              >
+                {HBM_CAUSAL_SEGMENT_META[seg].shortLabel}
+              </button>
+            ))}
+          </fieldset>
+        )}
       </div>
       <div className="wb4-sequence">
         <b>{spec.numLayers} 层执行轴</b>
@@ -298,6 +325,7 @@ export function OperatorStage({ replay, fact, index, choose, back }: Props) {
                   facts={f}
                   lane={lane}
                   active={current}
+                  causalSegment={causalSegment}
                   open={() => pickOp(0, true)}
                   openReduce={() => pickOp(1, true)}
                 />
@@ -307,6 +335,7 @@ export function OperatorStage({ replay, fact, index, choose, back }: Props) {
                   f={f}
                   active={current}
                   focus={focus}
+                  causalSegment={causalSegment}
                   nextLayer={
                     layer + 1 < spec.numLayers
                       ? `L${layer + 1} ${spec.layers[layer + 1]!.mlp.kind === "moe" ? "MoE" : "Dense"} 层`
@@ -319,7 +348,11 @@ export function OperatorStage({ replay, fact, index, choose, back }: Props) {
                   pin={(i) => pin(i === pinned ? null : i)}
                 />
               ) : (
-                <div className="wb4-row wb4-dense" data-active={current === 2}>
+                <div
+                  className="wb4-row wb4-dense"
+                  data-active={current === 2}
+                  data-causal-match={causalSegment === "weight" ? "true" : undefined}
+                >
                   <div className="wb4-rail-cell">
                     <div className="wb4-rail-top">
                       <span className="wb4-rail-title">
@@ -423,12 +456,14 @@ function Attention({
   facts: f,
   lane,
   active,
+  causalSegment = null,
   open,
   openReduce,
 }: {
   facts: OperatorFacts;
   lane: RuntimeLane;
   active: number;
+  causalSegment?: HbmCausalSegment | null;
   open: () => void;
   openReduce: () => void;
 }) {
@@ -444,7 +479,11 @@ function Attention({
   const leadReq = f.step.members[0] ? tag(f.step.members[0].reqId) : null;
   return (
     <>
-      <div className="wb4-row wb4-attention" data-active={active === 0}>
+      <div
+        className="wb4-row wb4-attention"
+        data-active={active === 0}
+        data-causal-match={causalSegment === "kv" || causalSegment === "weight" ? "true" : undefined}
+      >
         <div className="wb4-rail-cell">
           <div className="wb4-rail-top">
             <span className="wb4-rail-title">
@@ -453,8 +492,24 @@ function Attention({
             <span className="wb4-rail-time">{ms(totals.attention)} ms</span>
           </div>
           <p className="wb4-rail-desc">
-            {plan.attentionName} TP{role.tpSize} · 每卡算 {f.cards[0]?.ranks.length}/{role.tpSize}{" "}
-            头并读写本地 KV
+            {(() => {
+              const attnSpec = role.plan.spec.layers.find(
+                (l) => l.attention.kind !== "linear_kda",
+              )?.attention;
+              const qPerRank = attnSpec
+                ? Math.max(1, Math.floor(attnSpec.numHeads / Math.max(1, role.tpSize)))
+                : null;
+              const kvReplicated =
+                attnSpec &&
+                attnSpec.kind !== "mla" &&
+                attnSpec.kind !== "dsa" &&
+                role.tpSize > attnSpec.numKvHeads;
+              return `${plan.attentionName} TP${role.tpSize} · ${
+                qPerRank !== null
+                  ? `每芯算 ${qPerRank} Q 头`
+                  : `每卡分摊 ${f.cards[0]?.ranks.length}/${role.tpSize}`
+              }${kvReplicated ? `（TP>${attnSpec.numKvHeads} KV 头复制）` : "并读写本地 KV"}`;
+            })()}
           </p>
           <button type="button" className="wb4-rail-btn" data-testid="wb4-open-matrix" onClick={open}>
             展开微矩阵乘加 ▾
@@ -497,7 +552,11 @@ function Attention({
           })}
         </div>
       </div>
-      <div className="wb4-row wb4-reduce-row" data-active={active === 1}>
+      <div
+        className="wb4-row wb4-reduce-row"
+        data-active={active === 1}
+        data-causal-match={causalSegment === "activation" ? "true" : undefined}
+      >
         <div className="wb4-rail-cell wb4-rail-compact">
           <div className="wb4-rail-top">
             <span className="wb4-rail-title">
@@ -519,6 +578,7 @@ function ExpertBands({
   f,
   active,
   focus,
+  causalSegment = null,
   nextLayer,
   open,
   hover,
@@ -527,6 +587,7 @@ function ExpertBands({
   f: OperatorFacts;
   active: number;
   focus: number;
+  causalSegment?: HbmCausalSegment | null;
   nextLayer: string;
   open: (i: number) => void;
   hover: (i: number | null) => void;
@@ -559,6 +620,7 @@ function ExpertBands({
       <div
         className="wb4-row wb4-dispatch"
         data-active={active === 2}
+        data-causal-match={causalSegment === "activation" ? "true" : undefined}
         data-testid="wb4-dispatch"
         data-focus={card.index}
         data-tokens={d.tokens}
@@ -619,7 +681,11 @@ function ExpertBands({
           </div>
         </div>
       </div>
-      <div className="wb4-row wb4-experts" data-active={active === 3}>
+      <div
+        className="wb4-row wb4-experts"
+        data-active={active === 3}
+        data-causal-match={causalSegment === "weight" ? "true" : undefined}
+      >
         <div className="wb4-rail-cell wb4-rail-hot">
           <div className="wb4-rail-top">
             <span className="wb4-rail-title">
@@ -752,7 +818,8 @@ function Interconnect({
       <div>
         {hosts.map((l) => {
           const bindings = replay.src.deployment.rankBindings.filter((b) => b.instanceId === l.name);
-          const cards = [...new Set(bindings.map((b) => b.cardIndex))];
+          const uniquePhysicalCards = [...new Set(bindings.map((b) => `${b.physicalHostId}:${b.cardIndex}`))];
+          const previewCardNums = [...new Set(bindings.map((b) => b.cardIndex))];
           const full = l.running.length >= l.resource.maxSeqs;
           return (
             <button
@@ -771,13 +838,13 @@ function Interconnect({
                 </em>
               </span>
               <span>
-                {cards.length} 卡 · {bindings.length} Die ·{" "}
+                {uniquePhysicalCards.length} 卡 · {bindings.length} Die ·{" "}
                 {l.resource.usedSeqs > l.running.length
                   ? `${l.running.length} 在跑 + ${l.resource.usedSeqs - l.running.length} 预留槽`
                   : `${l.running.length} 个在用槽位`}
               </span>
               <div>
-                {cards.map((n) => (
+                {previewCardNums.map((n) => (
                   <i key={n}>{n}</i>
                 ))}
               </div>

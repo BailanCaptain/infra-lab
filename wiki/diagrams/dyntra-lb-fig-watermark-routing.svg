@@ -120,7 +120,7 @@
   <text x="468" y="355" font-size="14.5" font-weight="700" fill="#17211f">块大小如何改变 700 块触发线（0–1,000 块等比尺）</text>
 
   <!-- Row 1: block=128 -> 128K = 1,000 blocks -> exact 400px (x=468..868) -->
-  <text x="468" y="384" font-size="13.5" font-weight="700" fill="#065f56">块长=128（89.6K token 即达 700 块 ✓）</text>
+  <text x="468" y="384" font-size="13.5" font-weight="700" fill="#065f56">块长=128（≥701 块即第 89,601 位置触发 ✓）</text>
   <rect x="468" y="392" width="400" height="22" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
   <text x="608" y="408" text-anchor="middle" font-size="13.5" fill="#065f56">128K = 1,000 块 → 越线触发 ✓</text>
   <text x="808" y="408" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">超出 300 块</text>

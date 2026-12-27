@@ -33,16 +33,16 @@ notes: |
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127"
   - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130"
-  - "vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L86-L121"
+  - "vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L86-L320"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130"
-  - "vllm@5df63a72:vllm/model_executor/layers/fused_moe/modular_kernel.py#L195-L235"
+  - "vllm@5df63a72:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L320"
   - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127"
   - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/shared_experts.py#L116-L190"
-  - "vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L145"
+  - "vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L320"
   - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127"
   - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/shared_experts.py#L116-L190"
-  - "vllm@c410543d:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L145"
+  - "vllm@c410543d:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L320"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

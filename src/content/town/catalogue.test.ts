@@ -49,8 +49,8 @@ describe("八幕知识索引", () => {
   });
   it("目录与四类实体严格双射，阅读路径逐章对齐", () => {
     const ids = buildToc(pages).flatMap((p) => p.sections.flatMap((s) => s.pages.map((p) => p.id)));
-    expect(ids).toHaveLength(202);
-    expect(new Set(ids).size).toBe(202);
+    expect(ids).toHaveLength(203);
+    expect(new Set(ids).size).toBe(203);
     const bindings = sites.map((s) => s.id);
     expect(bindings).toHaveLength(ids.length);
     expect(bindings.slice().sort()).toEqual(ids.slice().sort());
@@ -62,7 +62,7 @@ describe("八幕知识索引", () => {
         sites.filter((s) => s.kind === k).length,
       ]),
     );
-    expect(counts).toEqual({ court: 40, wiki_lectern: 115, param_valve: 45, archive_board: 2 });
+    expect(counts).toEqual({ court: 40, wiki_lectern: 116, param_valve: 45, archive_board: 2 });
   });
   it("40 主院与 2 档案屏实景命中，160 路旁木台/参数阀收编入八幕行会藏书亭且草地零幽灵命中", () => {
     for (const site of sites) {
@@ -84,7 +84,7 @@ describe("八幕知识索引", () => {
         expect(ghost?.kind === "anchor" ? siteOf(ghost).id : null).not.toBe(site.id);
       }
     }
-    expect(new Set(sites.map((s) => JSON.stringify(s.probe.position))).size).toBe(202);
+    expect(new Set(sites.map((s) => JSON.stringify(s.probe.position))).size).toBe(203);
   });
   it("搜索覆盖原名、别名、参数显示名与旧标识", () => {
     for (const { tokens, page, title } of index) {

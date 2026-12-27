@@ -2,13 +2,12 @@ import { expect, test } from "@playwright/test";
 
 for (const viewport of [
   { width: 1440, height: 900 },
-  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
 ]) {
   test(`${viewport.width}px 主题目录独立滚动到底，滚轮不带动正文`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.goto("/#/wiki/request-overview");
     await expect(page.getByTestId("wiki-body")).toBeVisible();
-    if (viewport.width <= 1024) await page.getByText("主题目录", { exact: true }).click();
     const directory = page.getByTestId("wiki-toc");
     await expect(directory).toBeVisible();
     const tocInference = directory.getByTestId("toc-inference");
@@ -35,8 +34,7 @@ for (const viewport of [
   });
 }
 
-// 344px also covers a 359px browser pane with a 15px native scrollbar.
-for (const width of [1440, 344, 359]) {
+for (const width of [1440, 1280]) {
   test(`${width}px 合体首页直达主章节阅读并可返回全书目录`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/#/wiki");
@@ -46,18 +44,6 @@ for (const width of [1440, 344, 359]) {
       .getByRole("navigation", { name: "全站导航" })
       .getByRole("link", { name: "首页", exact: true });
     await expect(home).toBeInViewport();
-    if (width < 640) {
-      await page.evaluate(() => document.fonts.ready);
-      for (const selector of [".reader-brand > span", ".reader-header .site-nav strong"]) {
-        const heights = await page.locator(selector).evaluateAll((elements) =>
-          elements.map((element) => ({
-            height: element.getBoundingClientRect().height,
-            line: Number.parseFloat(getComputedStyle(element).lineHeight),
-          })),
-        );
-        for (const { height, line } of heights) expect(height).toBeLessThanOrEqual(line + 1);
-      }
-    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await home.click();
     await expect(page).toHaveURL(/\/home$/);
@@ -116,29 +102,9 @@ test("直入主章节正文不加载首页 3D 模型，全文与章节翻页使�
   await page.getByTestId("wiki-back-to-overview").click();
   await expect(page).toHaveURL(/#\/\?section=toc$/);
   await expect(page.getByTestId("knowledge-topics")).toBeVisible();
-  await expect(page.getByRole("tab", { name: /核心.*篇/ })).toBeVisible();
+  await expect(page.getByRole("tab", { name: /顺读主线/ })).toBeVisible();
   await expect(page.getByRole("tab", { name: /四幕两馆/ })).toBeVisible();
   await page.screenshot({ path: "test-results/knowledge-home-desktop.png" });
-});
-
-test("手机目录可打开、搜索、关闭并继续阅读", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#/wiki/request-overview");
-  const directory = page.getByTestId("wiki-toc");
-  await expect(directory).toBeHidden();
-  await page.getByText("主题目录", { exact: true }).click();
-  await directory.getByRole("searchbox").fill("不存在的主题987");
-  await expect(directory).toContainText("没有匹配的页面");
-  await directory.getByRole("searchbox").fill("embedding");
-  await directory.getByRole("link", { name: /^Embedding/ }).click();
-  await expect(directory).toBeHidden();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Embedding");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByTestId("chat-open").click();
-  await expect(page.getByTestId("chat-drawer")).toBeVisible();
-  await page.getByTestId("chat-close").click();
-  await expect(page.getByTestId("chat-drawer")).toHaveCount(0);
-  await page.screenshot({ path: "test-results/knowledge-reading-mobile.png" });
 });
 
 test("辅助探索可以从全书目录进入并返回全书目录", async ({ page }) => {

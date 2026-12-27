@@ -502,7 +502,7 @@ export function mountResidualScene(host: HTMLDivElement, step: number, signal: A
     const combRows = ex.comb.map((row, i) =>
       vector(row, "", () => palette.weight, v(-2.2, 4.03 - i * 0.48), 0.55),
     );
-    label("comb · 行为新流，列为旧流", root, v(-2.2, 4.55), "title miniature");
+    label("comb（新行×旧列）", root, v(-2.55, 4.56), "title miniature");
     label("旧流混合", root, v(0.4, 5.12), "title miniature");
     connect(fullDelta, fullPost, () => palette.data, 0.35);
     const rowLinks = ex.input.map((_, i) => {
@@ -810,6 +810,7 @@ export function mountResidualScene(host: HTMLDivElement, step: number, signal: A
       animate(progress);
     },
     reset,
+    setGpuTier: managed.setGpuTier,
     dispose() {
       managed.dispose({ controls, extraResources: [box, edge], removeCanvas: false });
       stage.remove();

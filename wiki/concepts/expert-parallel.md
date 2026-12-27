@@ -376,7 +376,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 - **入口与派生规则**：`enable_expert_parallel` 是启动级布尔开关，默认 `False`（CLI 用 `--enable-expert-parallel` / `-ep`，关闭用 `--no-enable-expert-parallel`）。EP 规模由 `DP × TP`（开预填充上下文并行时再乘 `PCP`）自动派生，没有单独的 `--ep-size` 参数；启用后路由专家内部 `tp_size` 设为 `1`，机内 TP 通信组仍供注意力与共享专家使用。
 - **关联控制参数**：`expert_placement_strategy` 默认 `linear`（连续编号放置）；`enable_prefill_mc2` 默认 `False`；[`enable_fused_mc2`](../params/enable-fused-mc2-782bf6f2bf48.md) 默认 `0`（`v0.30.0` 支持 `0/1/2`，普通 MC2 由选路器自动命中，不要求置 `1`）；[`multistream_overlap_shared_expert`](../params/multistream-overlap-shared-expert-8d7558953faf.md) 默认 `False`（与 `enable_fused_mc2=1` 同开会告警并自动置回 `False`）；`enable_eplb` 与 `eplb_config.dynamic_eplb` 默认关闭、零冗余（`v0.34.0+` 起另可配 [`eplb_config.mode`](../params/mode-11ac6282423a.md)、[`eplb_config.expert_placement_path`](../params/expert-placement-path-0a04e2307bf9.md) 与单卡卸载 [`expert_offload_config`](../params/expert-offload-config-5bf72137ecdd.md)）。
-- **参数校验与执行选择分开**：只有一张卡参与 MoE 时 `use_ep=False`；非 MoE 模型开启 EP 在更早的 `ModelConfig` 校验阶段即报错；平台层按 `HardwareProfile.default_worker_cls` 选 worker，不再改写上游 `all2all_backend`。
+- **参数校验与执行选择分开**：只有一张卡参与 MoE 时 `use_ep=False`；非 MoE 模型开启 EP 在更早的 `ModelConfig` 校验阶段即报错；平台层按 `HardwareProfile.default_worker_cls` 选 worker，MoE 硬件通信由 `select_moe_comm_method` 路由（未启用 FlashComm 时，`ascend_config.py` 仅将上游 `all2all_backend` 设为 `"flashinfer_all2allv"` 以关闭序列并行）。
 
 ### 常见报错与回退识别
 

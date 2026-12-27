@@ -1,42 +1,25 @@
 import * as T from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { acquireMonographEnvironment, resolveMonographLighting } from "@/app/three/createMonographStage";
 
 export function environment(renderer: T.WebGLRenderer) {
-  const room = new RoomEnvironment();
-  // Three caches the DFG lookup outside the scene tree. Its dispose listener
-  // retains this renderer even after forceContextLoss. Pair the PMREM lifetime
-  // with that of the lookup uploaded while baking the room.
-  let lookup: T.IUniform<T.Texture> | undefined;
-  room.traverse((object) => {
-    if (object instanceof T.Mesh && object.material instanceof T.MeshStandardMaterial) {
-      object.material.onBeforeCompile = ({ uniforms }) => {
-        lookup = uniforms.dfgLUT;
-      };
-    }
-  });
-  const pmrem = new T.PMREMGenerator(renderer);
-  try {
-    const target = pmrem.fromScene(room, 0.025);
-    const lut = lookup?.value;
-    target.addEventListener("dispose", () => lut?.dispose());
-    return target;
-  } finally {
-    room.dispose();
-    pmrem.dispose();
-  }
+  const handle = acquireMonographEnvironment(renderer, 0.025);
+  return {
+    texture: handle.target.texture,
+    dispose: () => handle.release(),
+  };
 }
+
 export function lightStage(scene: T.Scene, night: boolean) {
-  scene.environmentIntensity = night ? 0.68 : 0.53;
-  scene.add(
-    new T.HemisphereLight(night ? 0xeef3ff : 0xfffefa, night ? 0xbacbe7 : 0xe4ddd3, night ? 0.2 : 0.32),
-  );
-  for (const [x, y, z, color, power] of [
-    [-4.5, 8, 5.5, night ? 0xeef3ff : 0xfff9f0, night ? 1.18 : 1.12],
-    [5.5, 3.5, 4, night ? 0xbacbe7 : 0xf0f5ff, night ? 0.52 : 0.42],
-    [2.5, 5.5, -6.5, night ? 0xd5e3ff : 0xf7faff, night ? 1.05 : 0.78],
+  const cfg = resolveMonographLighting("workbench", night ? "basalt" : "porcelain");
+  scene.environmentIntensity = cfg.envIntensity;
+  scene.add(new T.HemisphereLight(cfg.hemiSky, cfg.hemiGround, cfg.hemiIntensity));
+  for (const [pos, color, power] of [
+    [cfg.keyPos, cfg.keyColor, cfg.keyIntensity],
+    [cfg.fillPos, cfg.fillColor, cfg.fillIntensity],
+    [cfg.rimPos, cfg.rimColor, cfg.rimIntensity],
   ] as const) {
     const light = new T.DirectionalLight(color, power);
-    light.position.set(x, y, z);
+    light.position.set(...pos);
     scene.add(light);
   }
 }

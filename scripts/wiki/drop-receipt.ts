@@ -14,7 +14,7 @@ import { diagramMaterialPaths } from "./drop-assets";
 import { mergedRanges } from "./drop-context";
 import { DropDiscovery } from "./drop-discovery";
 import { collectPageFactDispositions } from "./fact-disposition";
-import { loadPages, parsePage, type WikiPage } from "./pages";
+import { loadPages, loadPagesFromFiles } from "./pages";
 import type { Revision } from "./revisions";
 import { digest } from "./workflow";
 
@@ -65,30 +65,19 @@ export function validateDropReceipt(
   for (const w of writes)
     if (w.after !== null) after.set(w.path, w.after);
     else after.delete(w.path);
-  const pages = (files: Map<string, string>) =>
-    [...files]
-      .flatMap(([path, text]) => {
-        if (!/^wiki\/(concepts|sources|params)\/[^/]+\.md$/.test(path)) return [];
-        const parsed = parsePage(path.slice(5), text);
-        if (!parsed.page || parsed.problems.length) fail(`页面快照无效 ${path}`);
-        return [parsed.page!];
-      })
-      .sort((a, b) => a.file.localeCompare(b.file));
-  const oldPages = pages(base);
-  const newPages = pages(after);
+  const loadFrozenPages = (files: Map<string, string>, label: string) => {
+    const loaded = loadPagesFromFiles(files);
+    if (loaded.problems.length) {
+      fail(`${label}快照无效 ${loaded.problems[0]!.file}: ${loaded.problems[0]!.message}`);
+    }
+    return loaded.pages;
+  };
+  const oldPages = loadFrozenPages(base, "基线页面");
+  const newPages = loadFrozenPages(after, "候选页面");
   const permittedPaths = new Set([...oldPages, ...newPages].map((p) => p.file));
   if (loadPages(join(root, "wiki")).pages.some((p) => !permittedPaths.has(p.file)))
     fail("知识目录已改变，请基于新页面重新整合");
-  // loadPages is ordered by directory then filename; use that exact order for the frozen index identity.
-  const ordered = (items: WikiPage[]) =>
-    [...items].sort((a, b) => {
-      const dirs = ["concepts", "params", "sources"];
-      return (
-        dirs.indexOf(a.file.split("/")[0]!) - dirs.indexOf(b.file.split("/")[0]!) ||
-        a.file.localeCompare(b.file)
-      );
-    });
-  if (new DropDiscovery(ordered(oldPages)).snapshot !== receipt.baseline) fail("知识基线身份不一致");
+  if (new DropDiscovery(oldPages).snapshot !== receipt.baseline) fail("知识基线身份不一致");
   const resources = new Map(receipt.resources.map((r) => [r.id, r]));
   if (resources.size !== receipt.resources.length) fail("材料身份重复");
   const texts = new Map<string, string>();

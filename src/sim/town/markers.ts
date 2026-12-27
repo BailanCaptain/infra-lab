@@ -165,6 +165,7 @@ const lots = {
   V45: [38, 2.9, 32.5, 2.9, 31.5],
   A1: [25, 40.5, -13.5, 40.5, -12.5],
   A2: [39, 9.3, 30.1, 9.3, 31.1],
+  M116: [34, 47.4, 13.2, 47.4, 14.2],
 } as const;
 export type Lot = keyof typeof lots;
 
@@ -193,6 +194,10 @@ export const markers = (Object.keys(lots) as Lot[]).map((key, index) => {
   };
 });
 export type Marker = (typeof markers)[number];
+
+// Extra guild-only catalog lots added after the 8bbbff3 park survey stay out of
+// procedural scenery/hedgerow/footing loops so seeded RNG and walkable cells stay bit-identical.
+export const sceneryMarkers = markers.filter((m) => m.key !== "M116");
 
 // Flush inspection channels. The valve socket and each end of the pipe
 // share a survey point, even if a wheel moves to the opposite bank.
@@ -223,7 +228,7 @@ export const conduits = [
 // Reserve the plinth and its front edge before placing low foliage. Leave
 // the random sequence alone so clearing a stand never moves other plants.
 export function besideStand(x: number, z: number, r: number) {
-  return markers.some(
+  return sceneryMarkers.some(
     (m) => Math.abs(x - m.x) < m.width * 0.5 + r && Math.abs(z - m.z - 0.11) < m.depth * 0.5 + r,
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conduits, markers } from "./markers";
+import { conduits, markers, sceneryMarkers } from "./markers";
 import { clearSegment, route } from "./navigation";
 import { attendants, bank, land, lookout, plots, ridges, stops, streamDirection, trees } from "./park";
 import { curb, onWharf, plankRise } from "./wharf";
@@ -91,9 +91,9 @@ describe("四阶溪谷", () => {
       }
     }
   });
-  it("主院与三类路旁节点的 202 个脚点都能反投影到正确地格", () => {
+  it("主院与三类路旁节点的 203 个脚点都能反投影到正确地格", () => {
     const landings = courts.concat(markers.map((m) => point(...m.landing)));
-    expect(landings).toHaveLength(202);
+    expect(landings).toHaveLength(203);
     for (const p of landings) {
       expect(clearSegment(world, p, p)).toBe(true);
       expect(pickFloor(world, projected(p))).toEqual(at(...cell(p)));
@@ -141,10 +141,14 @@ describe("四阶溪谷", () => {
       }
     }
   });
-  it("全园 1,560 条有向主线和 162 条支线逐段净空", () => {
+  it("全园 1,560 条有向主线和 163 条支线逐段净空", () => {
     expect(courts).toHaveLength(40);
     for (const a of courts) for (const b of courts) if (a !== b) checkRoute(a, b);
-    expect(markers).toHaveLength(162);
+    expect(markers).toHaveLength(163);
+    expect(sceneryMarkers).toHaveLength(162);
+    expect(markers.find((m) => m.key === "A1")?.index).toBe(160);
+    expect(markers.find((m) => m.key === "A2")?.index).toBe(161);
+    expect(markers.at(-1)?.key).toBe("M116");
     for (const marker of markers) checkRoute(spawn, point(...marker.landing));
   });
   it("新增坡地上的岩架、树干、装置、灯塔、工匠和导览标记有实体边界", () => {

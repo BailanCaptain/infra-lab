@@ -6,6 +6,7 @@ import {
   readChatHistory,
   writeChatHistory,
 } from "./chat-history";
+import { readChatHistory as readChatHistoryRuntime } from "./chat-history-runtime";
 
 describe("聊天记录持久化", () => {
   it("保留正文、GitHub 结果、草稿与会话", () => {
@@ -114,6 +115,64 @@ describe("聊天记录持久化", () => {
         { version: 1, msgs: [], input: "" },
       ),
     ).toThrow("quota");
+  });
+
+  it("#32-9: 清除损坏的嵌套 related/quality/reading/trace 字段，防止旧 localStorage 数据令 ChatDrawer 崩溃", () => {
+    const corrupted = {
+      version: 1,
+      input: "",
+      msgs: [
+        {
+          key: "stale-agent",
+          role: "agent",
+          text: "旧记录正文",
+          status: "complete",
+          related: "not-an-array",
+          reading: 123,
+          trace: { status: "done", candidates: "broken" },
+          quality: { status: "checked" },
+        },
+        {
+          key: "partial-trace",
+          role: "agent",
+          text: "缺少 scope.repos 的 done trace",
+          status: "complete",
+          trace: { status: "done", candidates: [] },
+        },
+        {
+          key: "partial-related",
+          role: "agent",
+          text: "部分有效",
+          status: "complete",
+          related: [
+            { id: "kv-cache", title: "KV Cache", href: "#/wiki/kv-cache", note: "相关" },
+            { broken: true },
+          ],
+          quality: {
+            status: "checked",
+            jobId: "j1",
+            revision: "rev1",
+            decision: {
+              satisfied: true,
+              classification: "covered",
+              reason: "已核对",
+              answerQuote: "",
+              evidence: [],
+            },
+          },
+        },
+      ],
+    };
+    const restored = readChatHistoryRuntime({ getItem: () => JSON.stringify(corrupted) });
+    expect(restored.msgs[0]?.related).toBeUndefined();
+    expect(restored.msgs[0]?.reading).toBeUndefined();
+    expect(restored.msgs[0]?.trace).toBeUndefined();
+    expect(restored.msgs[0]?.quality).toBeUndefined();
+    expect(restored.msgs[1]?.trace).toBeUndefined();
+    expect(restored.msgs[2]?.related).toEqual([
+      { id: "kv-cache", title: "KV Cache", href: "#/wiki/kv-cache", note: "相关" },
+    ]);
+    expect(restored.msgs[2]?.quality?.status).toBe("checked");
   });
 });
 

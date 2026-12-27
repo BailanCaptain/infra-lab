@@ -35,10 +35,10 @@
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L221-L251",
         "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435",
         "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L219-L249",
-        "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L414-L451",
+        "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435",
         "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84",
         "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L219-L249",
-        "vllm-ascend@9228f19e:vllm_ascend/distributed/eplb/policy/stair.py#L414-L451",
+        "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L420-L457",
         "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
       ],
       "verified": [
@@ -229,12 +229,12 @@
         {
           "from": "enable-npugraph-ex-ffc890dd7afe",
           "kind": "enables",
-          "note": "在 FULL / FULL_DECODE_ONLY 图捕获前完成算子图级优化；分段模式下自动停用"
+          "note": "在 ACLGraph 捕获前完成算子图级优化；v0.30.0 / v0.32.0rc 分段模式自动停用，v0.34.0 / main 分段模式改为保留"
         },
         {
           "from": "enable-static-kernel-0a7b93dc8b97",
           "kind": "enables",
-          "note": "仅在 FULL / FULL_DECODE_ONLY 全图解码捕获档位生效，分段模式会静默关闭"
+          "note": "v0.30.0 / v0.32.0rc 仅在 FULL / FULL_DECODE_ONLY 生效、分段模式静默关闭；v0.34.0 / main 普通分段图也保留"
         },
         {
           "from": "enable-super-kernel-ce990e186bfa",
@@ -1060,7 +1060,7 @@
         {
           "from": "megamoe-shared-expert-fusion-5a99901d47e6",
           "kind": "enables",
-          "note": "严格依赖 CANN_MEGAMOE_SHARED_EXPERT_FUSION 与 MXFP 硬件能力，仅 Atlas A5（Ascend 950）支持"
+          "note": "依赖 CANN_MEGAMOE_SHARED_EXPERT_FUSION 硬件能力，v0.34.0/main 支持 Atlas A5（MXFP）与 Atlas A3（INT8）"
         },
         {
           "from": "multistream-engram-overlap-29113aa3f8fc",
@@ -1528,7 +1528,7 @@
         "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/pipeline_parallel.md#L437-L441",
         "vllm-ascend@c09d3e20:mkdocs.yml#L171-L181",
         "vllm-ascend@c09d3e20:Dockerfile#L17-L68",
-        "vllm-ascend@c09d3e20:vllm_ascend/envs.py#L31-L91",
+        "vllm-ascend@c09d3e20:vllm_ascend/envs.py#L31-L93",
         "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L30-L98",
         "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L478-L1481",
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L120-L756",
@@ -1542,6 +1542,9 @@
         "vllm@ced6857a:vllm/config/model.py#L2176-L2188",
         "vllm@ced6857a:vllm/entrypoints/launchers/api_server/app_state.py#L49-L61",
         "vllm@ced6857a:vllm/entrypoints/openai/models/serving.py#L47-L77",
+        "vllm@ced6857a:vllm/config/cache.py#L102-L106",
+        "vllm@ced6857a:vllm/config/model.py#L214-L303",
+        "vllm@ced6857a:vllm/entrypoints/openai/chat_completion/api_router.py#L40-L60",
         "vllm-ascend@8b228fa5:vllm_ascend/envs.py#L26-L78",
         "vllm-ascend@4fdaeb39:vllm_ascend/envs.py#L26-L93",
         "vllm-ascend@4fdaeb39:Dockerfile#L17-L78",
@@ -1784,6 +1787,7 @@
         "vllm@ced6857a:vllm/envs.py#L716-L719",
         "vllm-ascend@c09d3e20:mkdocs.yml#L176-L180",
         "vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/fp8_config.py#L45-L60",
+        "vllm-ascend@c09d3e20:vllm_ascend/device/hardware.py#L16-L76",
         "vllm-ascend@8b228fa5:Dockerfile#L17-L70",
         "vllm-ascend@4fdaeb39:Dockerfile#L17-L70",
         "vllm-ascend@4fdaeb39:requirements.txt#L16-L41",
@@ -1914,9 +1918,10 @@
         "vllm-ascend@c09d3e20:vllm_ascend/patch/worker/__init__.py#L18-L85",
         "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/__init__.py#L17-L55",
         "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L1-L28",
-        "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L14-L50",
-        "vllm-ascend@7f89bbb5:vllm_ascend/patch/worker/__init__.py#L16-L70",
-        "vllm-ascend@9228f19e:vllm_ascend/patch/platform/__init__.py#L14-L50"
+        "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/__init__.py#L14-L55",
+        "vllm-ascend@4fdaeb39:vllm_ascend/patch/worker/__init__.py#L16-L75",
+        "vllm-ascend@d9945916:vllm_ascend/patch/platform/__init__.py#L14-L55",
+        "vllm-ascend@d9945916:vllm_ascend/patch/worker/__init__.py#L16-L80"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -2200,17 +2205,19 @@
         "vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L285-L302",
         "vllm@ced6857a:vllm/config/vllm.py#L1400-L1515",
         "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/dynamic_chunk_pipeline_parallel.md#L1-L40",
+        "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L3087-L3095",
+        "vllm@65ada0c4:vllm/v1/engine/core.py#L775-L805",
+        "vllm@65ada0c4:vllm/v1/engine/core.py#L846-L868",
+        "vllm@65ada0c4:vllm/v1/structured_output/__init__.py#L473-L494",
         "vllm@ced6857a:vllm/config/scheduler.py#L190-L220",
         "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L42",
         "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1075-L1085",
-        "vllm@5df63a72:vllm/config/vllm.py#L575-L595",
+        "vllm@ced6857a:vllm/config/vllm.py#L602-L610",
         "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L884-L980",
-        "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1540-L1565",
         "vllm@62d4bc3c:vllm/config/vllm.py#L558-L580",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1000-L1135",
         "vllm@65ada0c4:vllm/config/vllm.py#L648-L660",
-        "vllm@65ada0c4:vllm/config/scheduler.py#L273-L286",
-        "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1068-L1200"
+        "vllm@65ada0c4:vllm/config/scheduler.py#L273-L286"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -2508,8 +2515,9 @@
         "vllm-ascend@7f89bbb5:vllm_ascend/attention/sfa_v1.py#L435-L460",
         "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/cache_config.py#L38-L55",
         "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_mamba_config.py#L45-L135",
-        "vllm@c410543d:vllm/v1/kv_cache_interface.py#L618-L665",
-        "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/cache_config.py#L38-L55"
+        "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L150-L563",
+        "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/cache_config.py#L38-L55",
+        "vllm-ascend@d9945916:vllm_ascend/core/kv_cache_compat.py#L72-L96"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -3234,11 +3242,11 @@
         "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/block_table.py#L20-L127",
         "vllm@62d4bc3c:vllm/v1/worker/gpu/block_table.py#L17-L75",
         "vllm-ascend@7f89bbb5:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L1-L65",
-        "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L1555-L1630",
-        "vllm-ascend@9228f19e:vllm_ascend/worker/v2/block_table.py#L20-L127",
-        "vllm@c410543d:vllm/v1/worker/gpu/block_table.py#L17-L75",
-        "vllm-ascend@9228f19e:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L1-L65",
-        "vllm-ascend@9228f19e:vllm_ascend/utils.py#L1555-L1630"
+        "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1557-L1630",
+        "vllm-ascend@d9945916:vllm_ascend/worker/v2/block_table.py#L20-L127",
+        "vllm@65ada0c4:vllm/v1/worker/gpu/block_table.py#L17-L75",
+        "vllm-ascend@d9945916:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L1-L65",
+        "vllm-ascend@d9945916:vllm_ascend/utils.py#L1588-L1659"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -3590,7 +3598,7 @@
         "https://arxiv.org/abs/2308.16369",
         "vllm@ced6857a:docs/configuration/optimization.md#L49-L72",
         "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L685",
-        "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1066-L1095",
+        "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1034-L1095",
         "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1520-L1550",
         "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L340-L527",
         "vllm@ced6857a:vllm/config/scheduler.py#L70-L95",
@@ -3914,17 +3922,15 @@
         "vllm@ced6857a:vllm/entrypoints/serve/dev/rlhf/api_router.py#L29-L65",
         "vllm@ced6857a:vllm/config/kv_events.py#L10-L52",
         "vllm@ced6857a:vllm/distributed/kv_events.py#L343-L481",
-        "vllm-ascend@8b228fa5:examples/external_online_dp/README.md#L1-L41",
+        "vllm@65ada0c4:vllm/config/kv_events.py#L14-L54",
+        "vllm@65ada0c4:vllm/distributed/kv_events.py#L355-L363",
+        "vllm@65ada0c4:vllm/distributed/kv_events.py#L447-L451",
+        "vllm@65ada0c4:vllm/distributed/kv_events.py#L500-L532",
         "vllm-ascend@7f89bbb5:examples/external_online_dp/README.md#L1-L80",
-        "vllm-ascend@9228f19e:examples/external_online_dp/README.md#L1-L80",
         "vllm-ascend@7f89bbb5:examples/external_online_dp/launch_online_dp.py#L11-L46",
-        "vllm@5df63a72:vllm/entrypoints/launchers/dp_supervisor.py#L220-L330",
-        "vllm@62d4bc3c:vllm/entrypoints/launchers/launcher.py#L262-L290",
-        "vllm@c410543d:vllm/entrypoints/launchers/launcher.py#L269-L297",
         "vllm@5df63a72:vllm/entrypoints/rl/online/api_router.py#L31-L66",
         "vllm@62d4bc3c:vllm/entrypoints/rl/online/api_router.py#L31-L66",
-        "vllm@62d4bc3c:vllm/entrypoints/common/cli_args.py#L155-L165",
-        "vllm@c410543d:vllm/config/kv_events.py#L10-L54"
+        "vllm@62d4bc3c:vllm/entrypoints/common/cli_args.py#L155-L165"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -5572,7 +5578,7 @@
         "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L90-L126",
         "vllm-ascend@7f89bbb5:vllm_ascend/ops/tilelang/__init__.py#L1-L7",
         "vllm-ascend@7f89bbb5:docs/source/developer_guide/contribution/contributing_tilelang_operators.md#L1-L40",
-        "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L572",
+        "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L580",
         "vllm-ascend@9228f19e:vllm_ascend/ops/__init__.py#L18-L45"
       ],
       "verified": [
@@ -6391,6 +6397,7 @@
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L830-L845",
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1350",
         "raw:sha256-40ffa97b8ee22d51294851ef9b22a4d7f95e98de09cde6305eda542546010cfb.md#L1-L376",
+        "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1431-L1434",
         "vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L301-L457",
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L590",
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1350",
@@ -6646,7 +6653,8 @@
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L605-L672",
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L633-L702",
         "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L715-L798",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L715-L798"
+        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L715-L798",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L921-L944"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -6759,7 +6767,7 @@
       "title": "enable_npugraph_ex",
       "type": "param",
       "origin": "seed",
-      "summary": "控制图编译后端是否启用 NPUGraphEx（npugraph_ex）对 PyTorch FX 计算图做图级优化并与 ACLGraph 协同；默认 True，在 PIECEWISE / FULL_AND_PIECEWISE / NONE 图模式及不支持硬件上会被静默覆盖为 False。",
+      "summary": "控制图编译后端是否启用 NPUGraphEx（npugraph_ex）对 PyTorch FX 计算图做图级优化并与 ACLGraph 协同；默认 True，在 v0.30.0 / v0.32.0rc 的 PIECEWISE / FULL_AND_PIECEWISE 下会被静默清零，v0.34.0 / main 改为分段图保留，仅 NONE、不支持硬件或可断图下置 False。",
       "aliases": [
         "AscendCompilationConfig.enable_npugraph_ex"
       ],
@@ -6777,10 +6785,12 @@
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L122-L169",
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L125-L173",
         "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1468-L1512",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L130-L175",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1070-L1078",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L130-L175",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1070-L1078"
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L129-L169",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1076",
+        "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1707-L1752",
+        "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169",
+        "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1091-L1094",
+        "vllm-ascend@d9945916:vllm_ascend/platform.py#L1778-L1823"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -6801,7 +6811,7 @@
         {
           "to": "acl-graph",
           "kind": "builds-on",
-          "note": "在 FULL / FULL_DECODE_ONLY 图捕获前完成算子图级优化；分段模式下自动停用"
+          "note": "在 ACLGraph 捕获前完成算子图级优化；v0.30.0 / v0.32.0rc 分段模式自动停用，v0.34.0 / main 分段模式改为保留"
         }
       ],
       "related": [],
@@ -6812,7 +6822,7 @@
         {
           "from": "enable-static-kernel-0a7b93dc8b97",
           "kind": "enables",
-          "note": "强依赖 enable_npugraph_ex=True；未开启则启动期断言失败"
+          "note": "v0.30.0 / v0.32.0rc 强依赖 enable_npugraph_ex=True；v0.34.0 / main 移除配置期断言并支持热身期独立编核"
         }
       ]
     },
@@ -7028,7 +7038,7 @@
       "title": "enable_static_kernel",
       "type": "param",
       "origin": "seed",
-      "summary": "控制是否在 ACLGraph 捕获编译期为固定解码批大小预编译 Static Kernel 静态算子二进制（默认 False）；依赖 enable_npugraph_ex=True，在 PIECEWISE / FULL_AND_PIECEWISE / NONE 图模式下会被静默清零，且省略 enable_super_kernel 时会自动联动开启超核。",
+      "summary": "在 ACLGraph 编译期为固定解码批大小预编译 Static Kernel 静态算子（默认 False）；v0.30/32rc 强依赖 npugraph_ex 且分段图静默清零，v0.34/main 移除该断言并在普通分段图保留。",
       "aliases": [
         "静态核编译",
         "AscendCompilationConfig.enable_static_kernel"
@@ -7047,10 +7057,12 @@
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L123-L169",
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L126-L173",
         "vllm-ascend@8b228fa5:vllm_ascend/compilation/compiler_interface.py#L135-L185",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L131-L175",
-        "vllm-ascend@7f89bbb5:vllm_ascend/compilation/static_kernel.py#L15-L40",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L131-L175",
-        "vllm-ascend@9228f19e:vllm_ascend/compilation/static_kernel.py#L15-L40"
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L129-L169",
+        "vllm-ascend@4fdaeb39:vllm_ascend/compilation/static_kernel.py#L20-L92",
+        "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1707-L1752",
+        "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169",
+        "vllm-ascend@d9945916:vllm_ascend/compilation/static_kernel.py#L20-L92",
+        "vllm-ascend@d9945916:vllm_ascend/platform.py#L1778-L1823"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -7066,12 +7078,12 @@
         {
           "to": "enable-npugraph-ex-ffc890dd7afe",
           "kind": "builds-on",
-          "note": "强依赖 enable_npugraph_ex=True；未开启则启动期断言失败"
+          "note": "v0.30.0 / v0.32.0rc 强依赖 enable_npugraph_ex=True；v0.34.0 / main 移除配置期断言并支持热身期独立编核"
         },
         {
           "to": "acl-graph",
           "kind": "builds-on",
-          "note": "仅在 FULL / FULL_DECODE_ONLY 全图解码捕获档位生效，分段模式会静默关闭"
+          "note": "v0.30.0 / v0.32.0rc 仅在 FULL / FULL_DECODE_ONLY 生效、分段模式静默关闭；v0.34.0 / main 普通分段图也保留"
         },
         {
           "to": "graph-mode-layer",
@@ -7102,7 +7114,7 @@
       "title": "enable_super_kernel",
       "type": "param",
       "origin": "seed",
-      "summary": "ascend_compilation_config 中的第三级图编译优化开关（Super Kernel）：在编译与 ACL Graph 捕获期把符合条件的相邻静态子算子合并为单个超级核，省略时自动跟随 enable_static_kernel，仅在支持 NPUGRAPH_EX 的硬件配整图模式时生效。",
+      "summary": "ascend_compilation_config 中的第三级图编译优化开关（Super Kernel）：在编译与 ACL Graph 捕获期把符合条件的相邻静态子算子合并为单个超级核，省略时自动跟随 enable_static_kernel；v0.30.0 / v0.32.0rc 仅在支持 NPUGRAPH_EX 的硬件配整图模式生效，v0.34.0 / main 扩至普通分段图保留。",
       "aliases": [
         "ascend_compilation_config.enable_super_kernel",
         "超级内核开关",
@@ -7129,10 +7141,12 @@
         "vllm-ascend@c09d3e20:vllm_ascend/compilation/acl_graph.py#L210-L252",
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L116-L173",
         "vllm-ascend@8b228fa5:vllm_ascend/compilation/compiler_interface.py#L170-L308",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L121-L175",
-        "vllm-ascend@7f89bbb5:vllm_ascend/compilation/compiler_interface.py#L140-L263",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L121-L175",
-        "vllm-ascend@9228f19e:vllm_ascend/compilation/compiler_interface.py#L140-L263"
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L129-L169",
+        "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1707-L1752",
+        "vllm-ascend@4fdaeb39:vllm_ascend/compilation/compiler_interface.py#L43-L265",
+        "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169",
+        "vllm-ascend@d9945916:vllm_ascend/platform.py#L1778-L1823",
+        "vllm-ascend@d9945916:vllm_ascend/compilation/compiler_interface.py#L43-L265"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -7598,15 +7612,16 @@
         "vllm-ascend@c09d3e20:examples/disaggregated_encoder/disagg_1e1pd_example.sh#L86-L140",
         "vllm-ascend@c09d3e20:examples/disaggregated_encoder/disagg_epd_proxy.py#L103-L321",
         "vllm-ascend@c09d3e20:examples/disaggregated_encoder/disagg_epd_proxy.py#L402-L721",
+        "vllm@65ada0c4:vllm/v1/core/encoder_cache_manager.py#L96-L107",
+        "https://github.com/vllm-project/vllm/blob/c2cc003c5b644095cabcd5212d2967546ce344f8/vllm/distributed/ec_transfer/ec_events.py#L24-L39",
+        "https://docs.vllm.ai/en/latest/features/disagg_encoder/",
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/ec_transfer/ec_memcache_connector.py#L1-L130",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2311-L2320",
         "vllm-ascend@8b228fa5:vllm_ascend/distributed/ec_transfer/__init__.py#L1-L40",
         "vllm-ascend@8b228fa5:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/connector.py#L1-L38",
         "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L2430-L2448",
         "vllm-ascend@7f89bbb5:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/async_store_get.py#L30-L60",
-        "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L1050-L1068",
-        "vllm-ascend@9228f19e:vllm_ascend/distributed/ec_transfer/ec_connector/mooncake/connector.py#L1-L48",
-        "vllm-ascend@9228f19e:vllm_ascend/worker/worker.py#L1050-L1068"
+        "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L1050-L1068"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -7724,13 +7739,13 @@
         "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L965-L1018",
         "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/eplb.py#L7-L34",
         "vllm-ascend@c09d3e20:vllm_ascend/ops/triton/eplb.py#L26-L30",
+        "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L721-L745",
+        "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L1213-L1236",
         "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L596-L612",
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L280-L310",
         "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L53-L120",
-        "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L279-L310",
         "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L64-L86",
         "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L64-L86",
-        "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L40-L62",
         "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/expert_parallelism_load_balancer.md#L40-L62",
         "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1305-L1345"
       ],
@@ -7835,6 +7850,11 @@
           "from": "model-runner-v2",
           "kind": "enables",
           "note": "专家负载均衡策略与搬迁参数见该页，本页划清 MRV1 环境变量控面与 MRV2 上游控制面的互斥边界"
+        },
+        {
+          "from": "moe-fault-recovery",
+          "kind": "enables",
+          "note": "容错降级续跑依赖 EPLB 预留的冗余物理槽位与逻辑到物理专家映射表重配机制"
         },
         {
           "from": "placement-search-backtrack-limit-82b03cef98b0",
@@ -8004,7 +8024,8 @@
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L240-L430",
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L775-L805",
         "vllm@65ada0c4:vllm/config/parallel.py#L300-L335",
-        "vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L79-L210"
+        "vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L79-L210",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1114-L1144"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -8567,7 +8588,7 @@
       "title": "gdn_internal_prefill_checkpoints",
       "type": "param",
       "origin": "seed",
-      "summary": "v0.34.0 起新增的门控增量网络（GDN）Prefill 内部检查点开关（默认 false）：通过层能力校验的 GDN 层在非投机 Prefill 分支统一改走检查点版 Triton 递推算子；当本步 metadata.checkpoint 非空时，再按 64 token 对齐额外导出中间递推状态与短卷积窗口供前缀缓存复用。",
+      "summary": "v0.34.0 新增的 GDN Prefill 内部检查点开关（默认 false）：随默认前缀缓存对齐按 64 token 导出中间递推状态；当前 main 因上游字段迁离 MambaSpec，达能力门槛层开启触发 ValueError。",
       "aliases": [
         "additional_config.gdn_internal_prefill_checkpoints",
         "GDN 内部检查点",
@@ -8587,11 +8608,12 @@
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L625",
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L600-L645",
         "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L754",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ops/gdn_checkpoint.py#L11-L112",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/gdn_checkpoint.py#L11-L112",
         "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn.py#L628-L638",
         "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn.py#L1064-L1098",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L754",
-        "vllm-ascend@9228f19e:vllm_ascend/ops/gdn_checkpoint.py#L11-L112"
+        "vllm-ascend@d9945916:vllm_ascend/ops/gdn_checkpoint.py#L33-L52",
+        "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L550-L563",
+        "vllm@62d4bc3c:vllm/engine/arg_utils.py#L461-L464"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -9905,8 +9927,8 @@
         "vllm@0fc695fc:vllm/config/multimodal.py#L145-L158",
         "vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L15-L45",
         "vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L305-L420",
-        "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L171-L185",
-        "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L183-L220",
+        "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L165-L195",
+        "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L180-L225",
         "vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L724-L729",
         "vllm-ascend@db701c1f:setup.py#L543-L551",
         "vllm-ascend@db701c1f:vllm_ascend/__init__.py#L18-L69",
@@ -10264,10 +10286,10 @@
         "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/aclgraph_utils.py#L1-L120",
         "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/spec_decode/llm_base_proposer.py#L230-L260",
         "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/spec_decode/__init__.py#L1-L60",
-        "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1619-L1710",
-        "vllm-ascend@7f89bbb5:vllm_ascend/compilation/acl_graph.py#L230-L320",
+        "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1676-L1755",
+        "vllm-ascend@4fdaeb39:vllm_ascend/compilation/acl_graph.py#L230-L325",
         "vllm@62d4bc3c:vllm/config/vllm.py#L20-L55",
-        "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1619-L1710",
+        "vllm-ascend@d9945916:vllm_ascend/platform.py#L1747-L1826",
         "vllm@c410543d:vllm/config/vllm.py#L20-L55"
       ],
       "verified": [
@@ -10709,7 +10731,7 @@
         "vllm@ced6857a:vllm/transformers_utils/config.py#L398-L416",
         "vllm@ced6857a:vllm/transformers_utils/config.py#L757-L860",
         "vllm@ced6857a:vllm/transformers_utils/config.py#L1138-L1182",
-        "vllm@ced6857a:vllm/transformers_utils/model_arch_config_convertor.py#L68-L265",
+        "vllm@ced6857a:vllm/transformers_utils/model_arch_config_convertor.py#L10-L265",
         "vllm@ced6857a:vllm/config/model.py#L1130-L1157",
         "vllm@ced6857a:vllm/config/model.py#L1693-L1782",
         "vllm@ced6857a:vllm/config/model.py#L2277-L2367",
@@ -10721,13 +10743,18 @@
         "vllm@ced6857a:vllm/model_executor/models/qwen3_moe.py#L376-L396",
         "vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/fp8_config.py#L26-L60",
         "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L17-L34",
-        "vllm-ascend@c09d3e20:vllm_ascend/quantization/utils.py#L134-L215",
+        "vllm@ced6857a:vllm/model_executor/model_loader/default_loader.py#L43-L60",
+        "vllm-ascend@c09d3e20:vllm_ascend/quantization/utils.py#L163-L265",
+        "vllm@ced6857a:vllm/config/model.py#L2007-L2031",
+        "vllm@ced6857a:vllm/model_executor/model_loader/weight_tying.py#L54-L90",
+        "vllm-ascend@c09d3e20:vllm_ascend/quantization/utils.py#L134-L265",
         "vllm-ascend@8b228fa5:vllm_ascend/quantization/utils.py#L137-L195",
         "vllm-ascend@4fdaeb39:vllm_ascend/quantization/utils.py#L141-L200",
         "vllm@5df63a72:vllm/config/model.py#L1242-L1270",
         "vllm@62d4bc3c:vllm/config/model.py#L1275-L1303",
         "vllm@65ada0c4:vllm/config/model.py#L1340-L1367",
-        "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L115"
+        "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L24-L115",
+        "vllm@ced6857a:vllm/model_executor/model_loader/weight_tying.py#L54-L90"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -10973,6 +11000,7 @@
         "https://github.com/deepseek-ai/DeepInfer/blob/774ce244b87cc0eb8d4b94ab9f5de2ab22049f01/examples/README.md",
         "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L705-L950",
         "vllm@ced6857a:vllm/v1/engine/async_llm.py#L787-L806",
+        "vllm@ced6857a:vllm/benchmarks/serve.py#L1205-L1298",
         "vllm@5df63a72:vllm/benchmarks/serve.py#L573-L645",
         "vllm@62d4bc3c:vllm/benchmarks/lib/endpoint_request_func.py#L398-L490",
         "vllm@65ada0c4:vllm/v1/metrics/stats.py#L606-L655",
@@ -11171,6 +11199,11 @@
           "from": "cluster-serving",
           "kind": "enables",
           "note": "结合该页的 SLA 与监控指标字典，建立集群级扩缩容与告警联动"
+        },
+        {
+          "from": "moe-fault-recovery",
+          "kind": "enables",
+          "note": "集群容量余量、故障域划定与积压清空核算在那一页讲，本页深入 MoE 单卡掉线时的内部降级续跑边界"
         },
         {
           "from": "npu-op-timeout-seconds-b0b26172f243",
@@ -12806,10 +12839,11 @@
         "vllm@62d4bc3c:vllm/v1/core/kv_cache_planning.py#L1157-L1210",
         "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/attn_utils.py#L180-L250",
         "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_mamba_config.py#L90-L150",
-        "vllm@c410543d:vllm/v1/kv_cache_interface.py#L176-L260",
+        "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L150-L563",
         "vllm@c410543d:vllm/v1/core/kv_cache_planning.py#L1157-L1210",
         "vllm-ascend@9228f19e:vllm_ascend/worker/v2/attn_utils.py#L180-L250",
-        "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_mamba_config.py#L90-L150"
+        "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_mamba_config.py#L90-L150",
+        "vllm-ascend@d9945916:vllm_ascend/core/kv_cache_compat.py#L72-L96"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -13429,17 +13463,15 @@
         "vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L305-L335",
         "vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L819-L985",
         "raw:sha256-d990647916dbe31b7c0c53a1b86e440803a723eba04c54600568020a9bb4461d.md#L1-L924",
+        "https://arxiv.org/abs/2506.12708",
+        "https://arxiv.org/abs/2503.20377",
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L373-L426",
         "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1378-L1435",
         "vllm@ced6857a:vllm/engine/arg_utils.py#L2215-L2260",
-        "vllm-ascend@8b228fa5:vllm_ascend/ascend_forward_context.py#L401-L455",
-        "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L1344-L1405",
         "vllm@5df63a72:vllm/config/parallel.py#L960-L970",
         "vllm-ascend@7f89bbb5:vllm_ascend/ascend_forward_context.py#L410-L465",
         "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L1450-L1525",
-        "vllm@62d4bc3c:vllm/config/parallel.py#L589-L600",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_forward_context.py#L410-L465",
-        "vllm-ascend@9228f19e:vllm_ascend/utils.py#L1454-L1525"
+        "vllm@62d4bc3c:vllm/config/parallel.py#L1075-L1080"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -13498,6 +13530,11 @@
           "from": "moe-comm-dispatch",
           "kind": "enables",
           "note": "多机大规模 EP 的跨机分层通信、全组按 max(tokens) 选路与跳过 DP 同步守卫都直接受本页状态机裁决"
+        },
+        {
+          "from": "moe-fault-recovery",
+          "kind": "enables",
+          "note": "跨机大 EP 把专家分摊到多卡并依赖外置 DP 负载均衡，决定了单卡故障为何会波及整组集合通信"
         },
         {
           "from": "mooncake-connector",
@@ -13570,9 +13607,9 @@
         "vllm@5df63a72:vllm/model_executor/models/qwen2.py#L324-L460",
         "vllm-ascend@8b228fa5:csrc/torch_binding.cpp#L3525-L3550",
         "vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L333-L465",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L47-L130",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130",
         "vllm-ascend@7f89bbb5:csrc/torch_binding.cpp#L3505-L3530",
-        "vllm@c410543d:vllm/model_executor/models/qwen2.py#L318-L450",
+        "vllm@65ada0c4:vllm/model_executor/models/qwen3.py#L325-L435",
         "vllm-ascend@9228f19e:csrc/torch_binding.cpp#L3505-L3530"
       ],
       "verified": [
@@ -13687,8 +13724,10 @@
         "vllm-ascend@8b228fa5:vllm_ascend/ops/gdn.py#L267-L320",
         "vllm-ascend@8b228fa5:vllm_ascend/models/glm5next/kda.py#L220-L280",
         "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn.py#L366-L430",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ops/gdn_checkpoint.py#L1-L50",
-        "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn_attn_builder.py#L1875-L1900"
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/gdn_checkpoint.py#L1-L50",
+        "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn_attn_builder.py#L1875-L1900",
+        "vllm-ascend@d9945916:vllm_ascend/ops/gdn_checkpoint.py#L27-L52",
+        "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L550-L563"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -13844,11 +13883,12 @@
         "vllm@ced6857a:vllm/platforms/interface.py#L1120-L1135",
         "vllm@ced6857a:vllm/v1/sample/sampler.py#L244-L304",
         "vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L459-L631",
-        "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L590",
-        "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1350",
+        "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L958-L964",
+        "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1419-L1434",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1680",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2630-L2650",
         "raw:sha256-7ce8d42352868661ff2d05ff5aca7b71feaa468f0ae4556e91a3b0af79dbddef.md#L1-L645",
+        "vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L106-L122",
         "vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L459-L631",
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1350",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2630-L2650",
@@ -13856,9 +13896,10 @@
         "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1765-L1805",
         "vllm-ascend@7f89bbb5:vllm_ascend/ops/vocab_parallel_embedding.py#L452-L630",
         "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1045-L1065",
-        "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L408-L445",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1300-L1318",
         "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1465-L1480",
-        "vllm@c410543d:vllm/model_executor/layers/vocab_parallel_embedding.py#L583-L647"
+        "vllm@c410543d:vllm/model_executor/layers/vocab_parallel_embedding.py#L583-L647",
+        "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1367-L1385"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -14118,7 +14159,7 @@
       "title": "load_window_bins",
       "type": "param",
       "origin": "seed",
-      "summary": "STAIR 在分析上游 EPLB 负载窗口前按时间顺序压缩的最多分段数：默认 64，合法范围 2–256。每段保留段均负载与步数权重，后续均衡度、p95 峰均比、方差与协方差均基于压缩后的分段计算；v0.34.0 起支持按 1D slot_indices 索引直接分箱。",
+      "summary": "STAIR 在分析上游 EPLB 负载窗口前按时间顺序压缩的最多分段数：默认 64，合法范围 2–256。每段保留段均负载与步数权重，后续均衡度、p95 峰均比、方差与协方差均基于压缩后的分段计算。",
       "aliases": [
         "stair_config.load_window_bins",
         "负载窗口分段数",
@@ -14139,13 +14180,12 @@
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330",
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L219-L245",
         "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L279-L330",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L217-L243",
-        "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L279-L346",
-        "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/eplb_state.py#L896-L919",
-        "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L217-L243",
-        "vllm-ascend@9228f19e:vllm_ascend/distributed/eplb/policy/stair.py#L279-L346",
-        "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L217-L243",
+        "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L280-L335",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/eplb.py#L55-L84",
+        "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L217-L243",
+        "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L302-L355",
+        "vllm-ascend@d9945916:vllm_ascend/worker/v2/eplb.py#L55-L84"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -14521,17 +14561,17 @@
         "vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1785",
         "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144",
         "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L455-L470",
-        "vllm@5df63a72:vllm/model_executor/layers/linear.py#L253-L375",
+        "vllm@5df63a72:vllm/model_executor/layers/linear.py#L1626-L1796",
         "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144",
         "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/shared_experts.py#L455-L470",
-        "vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L305-L375",
-        "vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L259-L380",
-        "vllm-ascend@7f89bbb5:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/shared_experts.py#L1028-L1042",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ops/linear.py#L140-L175",
-        "vllm@c410543d:vllm/model_executor/layers/linear.py#L259-L380",
-        "vllm-ascend@9228f19e:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144",
-        "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/shared_experts.py#L1028-L1042"
+        "vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L360-L395",
+        "vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1686-L1866",
+        "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L1075-L1090",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L360-L395",
+        "vllm@65ada0c4:vllm/model_executor/layers/linear.py#L1722-L1903",
+        "vllm-ascend@d9945916:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L152",
+        "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/shared_experts.py#L1082-L1096"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -14638,7 +14678,7 @@
       "title": "megamoe_shared_expert_fusion",
       "type": "param",
       "origin": "seed",
-      "summary": "v0.34.0 与 main 新增的 AscendConfig 内部派生布尔标志（默认 False，不可直接配置）：由用户设置 enable_fused_mc2=3 自动推导置真，指示 Atlas A5 的 CANN MegaMoE 融合算子将共享专家一并并入算子内部执行，而非单独跑共享专家前向。",
+      "summary": "v0.34.0 与 main 新增的内部派生布尔标志（默认 False，须配 enable_fused_mc2=3 请求融合，勿直接手写）：指示 Atlas A5（MXFP）与 Atlas A3（INT8）上的 CANN MegaMoE 算子将共享专家并入内部执行，而非单独前向。",
       "aliases": [
         "AscendConfig.megamoe_shared_expert_fusion",
         "additional_config.megamoe_shared_expert_fusion",
@@ -14650,15 +14690,20 @@
       "prerequisites": [],
       "sources": [
         "vllm-ascend@9228f19e678b3a1a8e6a399641f87fd638901419:vllm_ascend/ascend_config.py#L719",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L781-L798",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1069-L1072",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1114-L1140",
-        "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/shared_experts.py#L195-L275",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L921-L944",
+        "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L456-L471",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L223-L250",
+        "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L456-L471",
+        "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/shared_experts.py#L223-L250",
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L646-L672",
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L646-L672",
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L685-L705",
         "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L715-L798",
-        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L715-L798"
+        "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L715-L798",
+        "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L456-L471",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L223-L250",
+        "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L456-L471",
+        "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/shared_experts.py#L223-L250"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -14684,7 +14729,7 @@
         {
           "to": "ascend-950-architecture",
           "kind": "builds-on",
-          "note": "严格依赖 CANN_MEGAMOE_SHARED_EXPERT_FUSION 与 MXFP 硬件能力，仅 Atlas A5（Ascend 950）支持"
+          "note": "依赖 CANN_MEGAMOE_SHARED_EXPERT_FUSION 硬件能力，v0.34.0/main 支持 Atlas A5（MXFP）与 Atlas A3（INT8）"
         },
         {
           "to": "ascend-config-system",
@@ -15094,10 +15139,10 @@
         "vllm-ascend@8b228fa5:vllm_ascend/ops/layernorm.py#L47-L125",
         "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L875-L905",
         "vllm@5df63a72:vllm/model_executor/models/qwen3.py#L150-L255",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L47-L130",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130",
         "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L943-L972",
         "vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L150-L255",
-        "vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L47-L130",
+        "vllm-ascend@d9945916:vllm_ascend/ops/layernorm.py#L47-L130",
         "vllm-ascend@9228f19e:vllm_ascend/utils.py#L943-L972",
         "vllm@c410543d:vllm/model_executor/models/qwen3.py#L138-L240"
       ],
@@ -15455,16 +15500,16 @@
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_forward_context.py#L373-L426",
         "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127",
         "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130",
-        "vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L86-L121",
+        "vllm@ced6857a:vllm/model_executor/layers/fused_moe/modular_kernel.py#L86-L320",
         "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127",
         "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/shared_experts.py#L64-L130",
-        "vllm@5df63a72:vllm/model_executor/layers/fused_moe/modular_kernel.py#L195-L235",
+        "vllm@5df63a72:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L320",
         "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127",
         "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/shared_experts.py#L116-L190",
-        "vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L145",
+        "vllm@62d4bc3c:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L320",
         "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/router/grouped_topk_router.py#L80-L127",
         "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/shared_experts.py#L116-L190",
-        "vllm@c410543d:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L145"
+        "vllm@c410543d:vllm/model_executor/layers/fused_moe/modular_kernel.py#L90-L320"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -15675,6 +15720,92 @@
       ]
     },
     {
+      "id": "moe-fault-recovery",
+      "title": "一张卡坏了，MoE 为什么还能继续服务？",
+      "type": "feature",
+      "origin": "direct",
+      "summary": "跨机专家并行（EP）集群里坏掉一张 NPU，原本会让全组集合通信永久挂死；本页从 128 物理槽 vs 112 逻辑专家的冗余守恒账出发，拆解有界超时发现、Rank Mask 通信屏蔽、EPLB 冗余槽位借用重配，并划清只读专家权重降级续跑与 KV HBM UCE 不可纠正错误的恢复边界。",
+      "aliases": [
+        "MoE 容错恢复",
+        "MoE Fault Recovery",
+        "FaultToleranceConfig",
+        "enable_fault_tolerance",
+        "--enable-fault-tolerance",
+        "request_failure_policy",
+        "eplb_redistribute",
+        "mark_dead_expert_slots_inplace",
+        "redistribute_expert_placement",
+        "Rank Mask",
+        "dead_ranks_mask",
+        "失效掩码",
+        "HBM UCE",
+        "UCE",
+        "容错缩容"
+      ],
+      "chapters": [
+        "14",
+        "08"
+      ],
+      "order": 35,
+      "prerequisites": [],
+      "sources": [
+        "vllm-ascend@d9945916:vllm_ascend/worker/sentinel/npu_worker_sentinel.py#L113-L339",
+        "vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L659",
+        "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L745-L749",
+        "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1096-L1103",
+        "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L561-L611",
+        "vllm@65ada0c4:vllm/v1/worker/sentinel/eplb_redistribute.py#L31-L140",
+        "vllm@65ada0c4:vllm/v1/fault_tolerance/engine_core_sentinel.py#L152-L167",
+        "vllm@65ada0c4:vllm/v1/fault_tolerance/engine_core_sentinel.py#L231-L255",
+        "vllm@65ada0c4:vllm/v1/fault_tolerance/engine_core_sentinel.py#L469-L511",
+        "vllm@65ada0c4:vllm/config/fault_tolerance.py#L24-L30",
+        "vllm@65ada0c4:vllm/config/parallel.py#L626-L695",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L220-L235",
+        "vllm-ascend@d9945916:vllm_ascend/ascend_forward_context.py#L289-L303",
+        "vllm@65ada0c4:vllm/v1/fault_tolerance/engine_core_sentinel.py#L574-L584",
+        "vllm@ced6857a:vllm/engine/arg_utils.py#L1250-L1265",
+        "vllm@65ada0c4:vllm/config/fault_tolerance.py#L13-L52",
+        "vllm@65ada0c4:vllm/v1/worker/sentinel/eplb_redistribute.py#L31-L140",
+        "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L220-L235",
+        "vllm-ascend@d9945916:vllm_ascend/worker/sentinel/npu_worker_sentinel.py#L126-L339",
+        "vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L659"
+      ],
+      "verified": [
+        "releases/v0.30.0",
+        "main",
+        "releases/v0.32.0rc",
+        "releases/v0.34.0"
+      ],
+      "evidence": "C",
+      "relations": [
+        {
+          "to": "eplb",
+          "kind": "builds-on",
+          "note": "容错降级续跑依赖 EPLB 预留的冗余物理槽位与逻辑到物理专家映射表重配机制"
+        },
+        {
+          "to": "large-scale-ep",
+          "kind": "builds-on",
+          "note": "跨机大 EP 把专家分摊到多卡并依赖外置 DP 负载均衡，决定了单卡故障为何会波及整组集合通信"
+        },
+        {
+          "to": "inference-capacity-and-reliability",
+          "kind": "builds-on",
+          "note": "集群容量余量、故障域划定与积压清空核算在那一页讲，本页深入 MoE 单卡掉线时的内部降级续跑边界"
+        },
+        {
+          "to": "npu-op-timeout-seconds-b0b26172f243",
+          "kind": "builds-on",
+          "note": "昇腾容错模式下的 NPU 算子与 HCCL 超时联动参数配置与三层覆盖链见该参数页"
+        }
+      ],
+      "related": [],
+      "contradicts": [],
+      "updated": "2026-12-27",
+      "file": "concepts/moe-fault-recovery.md",
+      "backlinks": []
+    },
+    {
       "id": "mooncake-connector",
       "legacyAnchors": {
         "复杂异构实战对照glm-双机为何未启用与静态换算": "怎样排查跨实例交接失败",
@@ -15735,11 +15866,14 @@
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L770-L875",
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/utils/utils.py#L10-L110",
         "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390",
+        "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L174-L207",
+        "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L100-L102",
+        "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L214-L304",
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135",
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L730-L750",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L120",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L60-L105",
-        "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L420-L490"
+        "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L98-L175"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -15984,6 +16118,9 @@
         "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/quantization.md#L13-L61",
         "vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/msprobe_guide.md#L234-L293",
         "vllm-ascend@c09d3e20:docs/source/developer_guide/performance_and_debug/service_profiling_guide.md#L143-L240",
+        "vllm@65ada0c4:vllm/v1/core/encoder_cache_manager.py#L96-L107",
+        "vllm@65ada0c4:vllm/v1/core/encoder_cache_manager.py#L294-L326",
+        "https://github.com/vllm-project/vllm/blob/c2cc003c5b644095cabcd5212d2967546ce344f8/vllm/distributed/ec_transfer/ec_events.py#L24-L39",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1107-L1279",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/encoder_acl_graph.py#L257-L368",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L279-L312",
@@ -15992,12 +16129,7 @@
         "vllm-ascend@8b228fa5:vllm_ascend/patch/worker/patch_model_state.py#L1-L48",
         "vllm@62d4bc3c:vllm/v1/worker/gpu/mm/encoder_runner.py#L250-L290",
         "vllm-ascend@7f89bbb5:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120",
-        "vllm-ascend@7f89bbb5:vllm_ascend/worker/encoder_acl_graph.py#L335-L450",
-        "vllm-ascend@7f89bbb5:vllm_ascend/quantization/configs/fp8_config.py#L20-L180",
-        "vllm@c410543d:vllm/v1/worker/gpu/mm/encoder_runner.py#L250-L290",
-        "vllm-ascend@9228f19e:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120",
-        "vllm-ascend@9228f19e:vllm_ascend/worker/encoder_acl_graph.py#L335-L450",
-        "vllm-ascend@9228f19e:vllm_ascend/quantization/configs/fp8_config.py#L20-L180"
+        "vllm-ascend@7f89bbb5:vllm_ascend/quantization/configs/fp8_config.py#L20-L180"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -16273,7 +16405,8 @@
         "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L679",
         "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79",
         "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L679",
-        "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79"
+        "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/moe_mlp.py#L28-L79",
+        "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L921-L944"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -16610,7 +16743,6 @@
         "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L555-L613",
         "vllm-ascend@d9945916:docs/source/user_guide/configuration/additional_config.md#L79",
         "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L625",
-        "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L600-L645",
         "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L720-L750",
         "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L745-L749",
         "vllm-ascend@d9945916:vllm_ascend/platform.py#L629-L660",
@@ -16647,7 +16779,13 @@
       "contradicts": [],
       "updated": "2026-12-06",
       "file": "params/npu-op-timeout-seconds-b0b26172f243.md",
-      "backlinks": []
+      "backlinks": [
+        {
+          "from": "moe-fault-recovery",
+          "kind": "enables",
+          "note": "昇腾容错模式下的 NPU 算子与 HCCL 超时联动参数配置与三层覆盖链见该参数页"
+        }
+      ]
     },
     {
       "id": "npu-platform",
@@ -17826,7 +17964,7 @@
         "vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L1-L105",
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135",
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L175-L245",
-        "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L789-L900",
+        "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L789-L1060",
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1875-L2250",
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L40-L85",
         "vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_worker.py#L110-L122",
@@ -17840,11 +17978,13 @@
         "vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L30-L165",
         "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390",
         "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1788-L2130",
+        "vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L256-L298",
+        "vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L128-L208",
+        "vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L789-L791",
         "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L162",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/__init__.py#L57-L160",
         "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_sfa/connector.py#L22-L46",
         "vllm@62d4bc3c:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L33-L155",
-        "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_scheduler.py#L424-L488",
         "vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L120-L195"
       ],
       "verified": [
@@ -18383,7 +18523,9 @@
         "Encoder-Decoder",
         "Whisper ASR",
         "is_encoder_decoder",
-        "AttentionType.ENCODER_DECODER"
+        "AttentionType.ENCODER_DECODER",
+        "BERT",
+        "BGE"
       ],
       "chapters": [
         "05"
@@ -19441,13 +19583,16 @@
         "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L150",
         "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L245",
         "vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/modelslim_config.py#L798-L840",
+        "https://arxiv.org/abs/2404.00456",
+        "https://arxiv.org/abs/2405.16406",
+        "vllm@65ada0c4:vllm/model_executor/layers/quantization/input_hadamard.py#L28-L45",
+        "vllm@65ada0c4:vllm/model_executor/layers/quantization/input_hadamard.py#L137-L174",
+        "vllm@65ada0c4:vllm/model_executor/layers/quantization/online/base.py#L331-L342",
         "vllm-ascend@8b228fa5:docs/source/user_guide/feature_guide/quantization.md#L63-L124",
         "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w4a8/w4a8.py#L570-L585",
         "vllm@5df63a72:vllm/config/quantization.py#L36-L49",
         "vllm-ascend@7f89bbb5:vllm_ascend/quantization/configs/fp8_config.py#L24-L79",
-        "vllm@62d4bc3c:vllm/config/quantization.py#L94-L140",
-        "vllm-ascend@9228f19e:vllm_ascend/quantization/configs/fp8_config.py#L24-L79",
-        "vllm@c410543d:vllm/config/quantization.py#L94-L140"
+        "vllm@62d4bc3c:vllm/config/quantization.py#L94-L140"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -20084,10 +20229,10 @@
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L221-L251",
         "vllm-ascend@8b228fa5:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435",
         "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L219-L249",
-        "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L414-L451",
+        "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L398-L435",
         "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84",
         "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L219-L249",
-        "vllm-ascend@9228f19e:vllm_ascend/distributed/eplb/policy/stair.py#L414-L451",
+        "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L420-L457",
         "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
       ],
       "verified": [
@@ -20688,6 +20833,7 @@
         "vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L542-L631",
         "https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json",
         "https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json",
+        "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3038-L3080",
         "vllm@ced6857a:vllm/renderers/hf.py#L753-L810",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1680",
         "vllm@ced6857a:vllm/v1/core/sched/utils.py#L94-L136",
@@ -21573,7 +21719,8 @@
         "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L600-L710",
         "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/identity.py#L265-L295",
         "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L488-L502",
-        "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+        "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120",
+        "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
       ],
       "verified": [
         "main",
@@ -21671,7 +21818,8 @@
         "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L588-L735",
         "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L247-L320",
         "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/rfork/safety.py#L9-L21",
-        "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+        "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120",
+        "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
       ],
       "verified": [
         "main",
@@ -21910,7 +22058,8 @@
         "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/identity.py#L265-L295",
         "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L311-L320",
         "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120",
-        "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+        "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L1-L120",
+        "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
       ],
       "verified": [
         "main",
@@ -22158,7 +22307,7 @@
         "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L852-L925",
         "raw:sha256-28929cb7b2a4745396c1f36957c5aaac5593597043f254cf6da2540d943f4ae9.md#L1-L556",
         "vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L71",
-        "vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L257-L426",
+        "vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L257-L743",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1324-L1335",
         "vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L155-L185",
         "vllm@5df63a72:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L72",
@@ -22170,8 +22319,8 @@
         "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L1157-L1258",
         "vllm-ascend@7f89bbb5:vllm_ascend/ops/rotary_embedding.py#L195-L220",
         "vllm@c410543d:vllm/model_executor/layers/rotary_embedding/__init__.py#L31-L62",
-        "vllm-ascend@9228f19e:vllm_ascend/ops/rotary_embedding.py#L303-L475",
-        "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L1157-L1258",
+        "vllm-ascend@d9945916:vllm_ascend/ops/rotary_embedding.py#L303-L805",
+        "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1157-L1325",
         "vllm-ascend@9228f19e:vllm_ascend/ops/rotary_embedding.py#L195-L220"
       ],
       "verified": [
@@ -22616,7 +22765,9 @@
         "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/sample/penalties.py#L1-L120",
         "vllm-ascend@9228f19e:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38",
         "vllm@c410543d:vllm/v1/worker/gpu/sample/sampler.py#L1-L120",
-        "vllm-ascend@9228f19e:vllm_ascend/worker/v2/sample/penalties.py#L1-L120"
+        "vllm-ascend@9228f19e:vllm_ascend/worker/v2/sample/penalties.py#L1-L120",
+        "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L477-L496",
+        "vllm-ascend@d9945916:vllm_ascend/_310p/worker/v2/sample/__init__.py#L13"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -22986,10 +23137,12 @@
         "vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L200-L210",
         "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1559-L1580",
         "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1210-L1240",
-        "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L220-L235",
+        "vllm@5df63a72:vllm/v1/core/sched/scheduler.py#L2445-L2490",
         "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1726-L1748",
         "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1400-L1430",
-        "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1400-L1430"
+        "vllm@62d4bc3c:vllm/v1/core/sched/scheduler.py#L2764-L2810",
+        "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1400-L1430",
+        "vllm@65ada0c4:vllm/v1/core/sched/scheduler.py#L2814-L2860"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -23190,6 +23343,8 @@
         "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1392-L1451",
         "raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1507-L1786",
         "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1445-L1481",
+        "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/rl.md#L92-L100",
+        "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L429-L446",
         "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L296-L386",
         "vllm@5df63a72:vllm/config/model.py#L366-L370",
         "vllm-ascend@8b228fa5:vllm_ascend/device_allocator/camem.py#L220-L305",
@@ -23638,10 +23793,11 @@
         "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1269-L1348",
         "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84",
         "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_eplb.py#L162-L249",
-        "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L286-L312",
+        "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L280-L335",
         "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L186-L310",
         "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1269-L1348",
-        "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+        "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84",
+        "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L302-L355"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -23901,8 +24057,8 @@
         "vllm@62d4bc3c:vllm/v1/engine/output_processor.py#L725-L795",
         "vllm@62d4bc3c:vllm/entrypoints/openai/chat_completion/serving.py#L473-L520",
         "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/__init__.py#L15-L50",
-        "vllm@c410543d:vllm/v1/engine/detokenizer.py#L320-L377",
-        "vllm@c410543d:vllm/v1/engine/output_processor.py#L731-L800",
+        "vllm@65ada0c4:vllm/v1/engine/detokenizer.py#L320-L377",
+        "vllm@65ada0c4:vllm/v1/engine/output_processor.py#L733-L835",
         "vllm@c410543d:vllm/entrypoints/openai/chat_completion/serving.py#L484-L530",
         "vllm-ascend@9228f19e:vllm_ascend/patch/platform/__init__.py#L15-L50"
       ],
@@ -24071,20 +24227,15 @@
         "vllm-ascend@c09d3e20:vllm_ascend/ops/triton/v2/apply_grammar_bitmask.py#L28-L133",
         "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_structured_output.py#L20-L163",
         "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L44",
+        "vllm@65ada0c4:vllm/v1/engine/core.py#L775-L805",
+        "vllm@65ada0c4:vllm/v1/structured_output/__init__.py#L473-L494",
+        "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1390-L1414",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2803-L2810",
-        "vllm-ascend@c09d3e20:vllm_ascend/ops/triton/v2/apply_grammar_bitmask.py#L28-L133",
         "vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_structured_output.py#L20-L163",
         "vllm@ced6857a:vllm/v1/structured_output/__init__.py#L36-L218",
         "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L1210-L1230",
         "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_structured_output.py#L160-L202",
-        "vllm@5df63a72:vllm/v1/structured_output/__init__.py#L47-L160",
-        "vllm-ascend@7f89bbb5:vllm_ascend/ops/triton/apply_grammar_bitmask.py#L28-L129",
-        "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_structured_output.py#L130-L173",
-        "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L1320-L1340",
-        "vllm@62d4bc3c:vllm/v1/structured_output/__init__.py#L50-L160",
-        "vllm-ascend@9228f19e:vllm_ascend/ops/triton/apply_grammar_bitmask.py#L28-L129",
-        "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_structured_output.py#L130-L173",
-        "vllm@c410543d:vllm/v1/structured_output/__init__.py#L50-L160"
+        "vllm-ascend@7f89bbb5:vllm_ascend/ops/triton/apply_grammar_bitmask.py#L28-L129"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -24182,7 +24333,9 @@
         "vllm@62d4bc3c:vllm/v1/kv_cache_interface.py#L915-L930",
         "vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/cache_config.py#L30-L63",
         "vllm-ascend@7f89bbb5:vllm_ascend/attention/attention_v1.py#L970-L995",
-        "vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/decoder_replay_state.py#L38-L70"
+        "vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/decoder_replay_state.py#L38-L70",
+        "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L150-L563",
+        "vllm-ascend@d9945916:vllm_ascend/core/kv_cache_compat.py#L72-L96"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -25244,14 +25397,17 @@
         "vllm@ced6857a:vllm/entrypoints/serve/dev/rlhf/api_router.py#L29-L80",
         "vllm@ced6857a:vllm/entrypoints/scale_out/factories.py#L65-L94",
         "vllm@ced6857a:vllm/config/model.py#L270-L280",
+        "vllm@65ada0c4:docs/training/async_rl.md#L24-L36",
+        "vllm@65ada0c4:docs/training/async_rl.md#L71-L91",
+        "vllm-ascend@d9945916:docs/source/user_guide/feature_guide/rl.md#L92-L100",
+        "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L471-L487",
         "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/rl.md#L221-L284",
         "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rl.md#L617-L907",
         "vllm-ascend@8b228fa5:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L45",
         "vllm@5df63a72:vllm/entrypoints/rl/online/api_router.py#L31-L82",
         "vllm-ascend@7f89bbb5:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L55",
         "vllm-ascend@7f89bbb5:vllm_ascend/distributed/weight_transfer/sparse_hccl_engine.py#L97-L131",
-        "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L457-L473",
-        "vllm-ascend@9228f19e:vllm_ascend/distributed/weight_transfer/__init__.py#L24-L55"
+        "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L457-L473"
       ],
       "verified": [
         "releases/v0.30.0",
@@ -25486,7 +25642,7 @@
         "vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1283-L1315",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1330",
         "vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L135-L180",
-        "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L218-L382",
+        "vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L218-L401",
         "vllm-ascend@c09d3e20:vllm_ascend/models/__init__.py#L70-L100",
         "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L815-L955",
         "vllm-ascend@c09d3e20:vllm_ascend/ec_manager/score_ec_manager.py#L1-L45",

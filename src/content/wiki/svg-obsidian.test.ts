@@ -202,4 +202,29 @@ describe("svg-obsidian DOM remapper", () => {
     expect(sceneHost.querySelector('[data-obsidian-plate-mat="1"]')).toBeNull();
     expect(remapHexForObsidian("#eadcc9", "fill-shape")).toBe("#222731");
   });
+
+  it("remaps root <svg fill>, pastel amber #f6dca0 shapes, and mixed <g fill> whose shapes declare explicit fills", () => {
+    const explicitRect = new MiniEl("rect", { id: "r1", fill: "#e8edff", stroke: "#4c65b6" });
+    const inheritedLabel = new MiniEl("text", { id: "lbl1" });
+    const mixedGroup = new MiniEl("g", { id: "mixed", fill: "#3a4f93" }, [explicitRect, inheritedLabel]);
+    const pastelAmber = new MiniEl("rect", { id: "amb", fill: "#f6dca0" });
+    const rootText = new MiniEl("text", { id: "rt" });
+    const svg = new MiniEl("svg", { viewBox: "0 0 400 200", fill: "#17211f" }, [
+      mixedGroup,
+      pastelAmber,
+      rootText,
+    ]);
+    const host = new MiniEl("div", {}, [svg]);
+
+    syncObsidianSvgDom(host as unknown as HTMLElement, true);
+    expect((svg.style.fill ?? "").toLowerCase()).toBe("#eceff3");
+    expect((pastelAmber.style.fill ?? "").toLowerCase()).toBe("#362a15");
+    expect((mixedGroup.style.fill ?? "").toLowerCase()).toBe("#96b3ff");
+    expect((explicitRect.style.fill ?? "").toLowerCase()).toBe("#161e38");
+
+    syncObsidianSvgDom(host as unknown as HTMLElement, false);
+    expect(svg.style.fill ?? "").toBe("");
+    expect(pastelAmber.style.fill ?? "").toBe("");
+    expect(mixedGroup.style.fill ?? "").toBe("");
+  });
 });

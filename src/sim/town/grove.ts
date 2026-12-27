@@ -1,5 +1,5 @@
 import { footprint, groveTrees, seeded } from "./fixtures";
-import { besideStand, markers } from "./markers";
+import { besideStand, sceneryMarkers } from "./markers";
 import { atStop, bank, conduitDistance, inner, nearBridge, nearPlot, passage, pathDistance } from "./park";
 
 // Survey the old forest once. With the paths open on the far sides of it,
@@ -54,7 +54,7 @@ export function surveyGrove({
     // Keep coppice in front of a lectern below its sight line, even at
     // full leaf. Shorten the actual tree including its stem and shadow.
     if (x > 18 && !white) {
-      for (const m of markers) {
+      for (const m of sceneryMarkers) {
         const gap = z - m.z;
         if (gap > 1.5 && Math.abs(x - m.x) < height * 0.8 + 0.42)
           h = Math.min(h, Math.max(1.03, gap * 0.472));
@@ -197,7 +197,7 @@ export function surveyGrove({
   // Shrubs taper into the clearings. Allow for the crown itself on
   // both sides of the path, including on the diagonal of a lectern.
   const hedges = seeded(309);
-  for (const { index, kind, x, z, width, depth } of markers) {
+  for (const { index, kind, x, z, width, depth } of sceneryMarkers) {
     if (inner(x, z) || hedges() > (kind === "param_valve" ? 0.874 : 0.586)) continue;
     const w = 0.593 + 0.423 * hedges();
     const side = hedges() > 0.5 ? 1 : -1;
@@ -212,7 +212,9 @@ export function surveyGrove({
         nearBridge(a, b, 0.496) ||
         nearPlot(a, b, 0.457) ||
         besideStand(a, b, w * 0.56) ||
-        markers.some(({ landing: [u, v] }) => Math.max(Math.abs(u - a), Math.abs(v - b)) < w * 0.51 + 0.846)
+        sceneryMarkers.some(
+          ({ landing: [u, v] }) => Math.max(Math.abs(u - a), Math.abs(v - b)) < w * 0.51 + 0.846,
+        )
       )
         continue;
       hedgerows.push({ index, x: a, z: b, w, yaw: flank * 0.131 });

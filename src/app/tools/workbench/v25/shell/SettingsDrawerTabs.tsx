@@ -145,6 +145,7 @@ export function SettingsImportTab({
   const [draftConfigJson, setDraftConfigJson] = useState("");
   const [draftCsv, setDraftCsv] = useState(rawTrafficCsv);
   const [draftAisBench, setDraftAisBench] = useState("");
+  const [draftPromBefore, setDraftPromBefore] = useState("");
   const [aisBenchFileName, setAisBenchFileName] = useState("aisbench_summary.csv");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -161,13 +162,14 @@ export function SettingsImportTab({
     setErrorText(null);
     setFeedback(null);
     if (!draftAisBench.trim()) {
-      setErrorText("请粘贴 AISBench CSV 或 JSON 性能报表内容。");
+      setErrorText("请粘贴 AISBench / vLLM Bench / msServiceProfiler / Prometheus 性能遥测内容。");
       return;
     }
     try {
       const result = importAisBenchPerformanceFile(draftAisBench, aisBenchFileName, {
         sourceKey: aisBenchFileName,
         slo,
+        beforeText: draftPromBefore.trim() || null,
       });
       const hasAnySampleMetric = Object.values(result.importedReport.sampleRows).some((row) =>
         Object.values(row.cells).some((cell) => cell.value !== null),
@@ -182,15 +184,16 @@ export function SettingsImportTab({
       ) {
         setErrorText(
           result.warnings.length > 0
-            ? `AISBench 报表无效：${result.warnings.join("；")}`
-            : "AISBench 报表未包含任何有效性能指标或逐请求样本，已保留当前视图。",
+            ? `性能遥测无效：${result.warnings.join("；")}`
+            : "性能遥测未包含任何有效指标或逐请求样本，已保留当前视图。",
         );
         return;
       }
       onImportAisBench(result);
-      setFeedback(`已导入 AISBench 报表（${aisBenchFileName}），已切换至 03 报表视图。`);
+      const fmtLabel = result.telemetryMeta?.formatLabel ?? "AISBench";
+      setFeedback(`已识别并导入 ${fmtLabel}（${aisBenchFileName}），已切换至 03 报表视图。`);
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : "AISBench 报表解析失败");
+      setErrorText(err instanceof Error ? err.message : "性能遥测解析失败");
     }
   };
 
@@ -220,28 +223,48 @@ export function SettingsImportTab({
         </div>
       )}
 
-      {/* 1. AISBench CSV / JSON Import */}
+      {/* 1. Multi-Source Telemetry Import */}
       <div className="wb25-subblock">
         <div className="wb25-subblock-head">
-          <strong>AISBench 性能报表导入（CSV / JSON）</strong>
+          <strong>真机性能遥测导入（自动识别 4 类格式）</strong>
           <label className="wb25-file-pick">
             <Upload size={14} aria-hidden="true" />
             <span>选文件</span>
-            <input type="file" accept=".csv,.json,.txt" onChange={handleAisBenchFilePick} hidden />
+            <input
+              type="file"
+              accept=".csv,.json,.txt,.prom,.metrics"
+              onChange={handleAisBenchFilePick}
+              hidden
+            />
           </label>
         </div>
         <p className="wb25-drawer-hint">
-          仅保留真实字段与原值口径；无逐请求明细时诚实标为仅汇总并禁用 02
-          硬件跳转。导入数据仅存于本地会话，不写入 URL。
+          自动识别 AISBench CSV/JSON、<code>vllm bench serve --save-result</code> JSON、
+          <code>msServiceProfiler</code> 与 Prometheus <code>/metrics</code>
+          。仅保留真实字段与原值口径；无逐请求明细时禁跳 02 硬件现场，导入数据仅存于本地会话。
         </p>
         <textarea
           className="wb25-textarea wb25-mono"
           rows={4}
           data-testid="wb25-import-aisbench-textarea"
-          placeholder="粘贴 AISBench CSV（如 Metric,Average,Min,Max,Median,P75,P90,P99）或 JSON"
+          placeholder="粘贴 AISBench CSV/JSON、vllm bench serve JSON、msServiceProfiler 或 Prometheus /metrics 文本"
           value={draftAisBench}
           onChange={(e) => setDraftAisBench(e.target.value)}
         />
+        <details className="wb25-prom-before-details">
+          <summary style={{ cursor: "pointer", fontSize: 12 }}>
+            Prometheus Before 基线快照（用于 Before+After 窗口差分 · 可选）
+          </summary>
+          <textarea
+            className="wb25-textarea wb25-mono"
+            rows={3}
+            style={{ marginTop: 6 }}
+            data-testid="wb25-import-prom-before-textarea"
+            placeholder="可选：粘贴压测前的 /metrics 文本（与上方 After 文本做严格单调差分）"
+            value={draftPromBefore}
+            onChange={(e) => setDraftPromBefore(e.target.value)}
+          />
+        </details>
         <button
           type="button"
           className="wb25-quiet-btn"

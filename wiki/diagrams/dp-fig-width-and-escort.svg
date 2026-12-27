@@ -132,9 +132,9 @@
   <path d="M 192 374 L 246 408 L 330 472" fill="none" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#dpwe-plum)"/>
   <text x="208" y="414" font-size="13.5" font-weight="700" fill="#7a3a6a">派发 dispatch（给组 1 专家）</text>
 
-  <!-- Cross-lane EP Combine (DP1 experts -> DP0 real output!) -->
+  <!-- Cross-lane EP Combine (DP1 experts -> DP0 real output; label placed cleanly right of arrow) -->
   <path d="M 556 456 L 610 408 L 642 374" fill="none" stroke="#087f73" stroke-width="2.4" marker-end="url(#dpwe-teal)"/>
-  <text x="502" y="414" font-size="13.5" font-weight="700" fill="#065f56">✓ 收回 combine 真结果回组 0</text>
+  <text x="628" y="414" font-size="13.5" font-weight="700" fill="#065f56">✓ 收回 combine 真结果回组 0</text>
 
   <!-- Discard dummy arrow -->
   <path d="M 580 480 L 640 480" fill="none" stroke="#b54237" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#dpwe-red)"/>

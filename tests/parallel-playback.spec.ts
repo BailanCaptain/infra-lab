@@ -60,8 +60,8 @@ for (const [pageId, kind, checkpoints] of [
   ["data-parallel", 6, [0.84, 0.89, 0.93]],
   ["expert-parallel", 7, [0.21, 0.36, 0.89, 0.93]],
 ] as const) {
-  test(`${pageId} 的 A2 卡号、数据和交接说明在 840px 下不重叠`, async ({ page }) => {
-    await page.setViewportSize({ width: 840, height: 980 });
+  test(`${pageId} 的 A2 卡号、数据和交接说明在 1280px 桌面下不重叠`, async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 980 });
     const id = `scene-parallel-mechanism-${kind}`;
     await page.goto(`/#/wiki/${pageId}#${id}`);
     const figure = page.getByTestId(id);

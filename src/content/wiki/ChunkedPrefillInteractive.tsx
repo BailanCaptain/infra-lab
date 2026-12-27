@@ -273,7 +273,7 @@ export function ChunkedPrefillInteractive({
       onScroll={onScroll}
       kickerTag="连续调参权衡"
       kickerTitle="Chunked Prefill（6,000 词长提问 × 预算与投机槽位跷跷板）"
-      question="一条 6,000 字长提问插队时，把预算切薄为什么能让老用户更丝滑、却把新请求首字推晚？"
+      question="一条 6,000 token 长提问插队时，把预算切薄为什么能让老用户更丝滑、却把新请求首字推晚？"
       toolbarLabel="Chunked Prefill 预算、并发与投机槽位控制"
       onToolbarKeyDown={handleKeyDown}
       extraRootAttrs={{
@@ -421,317 +421,319 @@ export function ChunkedPrefillInteractive({
         </>
       }
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-        <svg
-          ref={svgRef}
-          viewBox="0 0 840 246"
-          width="840"
-          height="246"
-          style={{ width: "100%", height: "auto", display: "block" }}
-          role="img"
-          aria-label={`Chunked Prefill 双轨图：预算 ${plan.budget}，老用户 ${plan.decodeSlotsPerStep} 人，切 ${plan.chunkCount} 步`}
-        >
-          <defs>
-            <marker
-              id={mFirstTok}
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto"
-            >
-              <path d="M0,1 L9,5 L0,9 z" fill="var(--color-accent)" />
-            </marker>
-          </defs>
+      <div style={{ display: "flex", flexDirection: "column", gap: "12px", minWidth: 0 }}>
+        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+          <svg
+            ref={svgRef}
+            viewBox="0 0 840 246"
+            width="840"
+            height="246"
+            style={{ width: "100%", minWidth: "840px", height: "auto", display: "block" }}
+            role="img"
+            aria-label={`Chunked Prefill 双轨图：预算 ${plan.budget}，老用户 ${decodeConcurrency} 人（占 ${plan.decodeSlotsPerStep} 槽），切 ${plan.chunkCount} 步`}
+          >
+            <defs>
+              <marker
+                id={mFirstTok}
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M0,1 L9,5 L0,9 z" fill="var(--color-accent)" />
+              </marker>
+            </defs>
 
-          <rect
-            x="10"
-            y="8"
-            width="820"
-            height="114"
-            rx="9"
-            fill="var(--color-surface)"
-            stroke="var(--color-line)"
-            strokeWidth="1.3"
-          />
-          <text x="20" y="28" fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
-            ① 上轨：每步批预算槽位（Decode 优先 + Prefill + 剩余空槽）
-          </text>
-          <text x="820" y="28" textAnchor="end" fontSize="12" fontWeight="700" fill="var(--color-kv-ink)">
-            {`B=${plan.budget} · 共 ${plan.chunkCount} 步`}
-          </text>
+            <rect
+              x="10"
+              y="8"
+              width="820"
+              height="114"
+              rx="9"
+              fill="var(--color-surface)"
+              stroke="var(--color-line)"
+              strokeWidth="1.3"
+            />
+            <text x="20" y="28" fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
+              ① 上轨：每步批预算槽位（Decode 优先 + Prefill + 剩余空槽）
+            </text>
+            <text x="820" y="28" textAnchor="end" fontSize="12" fontWeight="700" fill="var(--color-kv-ink)">
+              {`B=${plan.budget} · 共 ${plan.chunkCount} 步`}
+            </text>
 
-          {plan.slices.map((s, idx) => {
-            const x = 20 + idx * (colW + colGap);
-            const cx = Number((x + colW / 2).toFixed(1));
-            const boxH = 54;
-            const boxY = 40;
-            const slack = Math.max(0, plan.budget - s.decodeTokens - s.prefillTokens);
-            const decH = s.decodeTokens > 0 ? Math.max(8, (s.decodeTokens / plan.budget) * boxH) : 0;
-            const prefH = Math.max(8, Math.min(boxH - decH, (s.prefillTokens / plan.budget) * boxH));
-            const slackH = Math.max(0, boxH - decH - prefH);
-            return (
-              <g key={s.stepIndex}>
-                {slackH > 0 && (
-                  <rect x={x} y={boxY} width={colW} height={slackH} fill="var(--color-surface-sunken)" />
-                )}
-                <rect
-                  x={x}
-                  y={boxY + slackH}
-                  width={colW}
-                  height={prefH}
-                  fill={isDecodeStalled && idx === 0 ? "var(--color-accent-soft)" : "var(--color-kv-soft)"}
-                />
-                {decH > 0 && (
+            {plan.slices.map((s, idx) => {
+              const x = 20 + idx * (colW + colGap);
+              const cx = Number((x + colW / 2).toFixed(1));
+              const boxH = 54;
+              const boxY = 40;
+              const slack = Math.max(0, plan.budget - s.decodeTokens - s.prefillTokens);
+              const decH = s.decodeTokens > 0 ? Math.max(8, (s.decodeTokens / plan.budget) * boxH) : 0;
+              const prefH = Math.max(8, Math.min(boxH - decH, (s.prefillTokens / plan.budget) * boxH));
+              const slackH = Math.max(0, boxH - decH - prefH);
+              return (
+                <g key={s.stepIndex}>
+                  {slackH > 0 && (
+                    <rect x={x} y={boxY} width={colW} height={slackH} fill="var(--color-surface-sunken)" />
+                  )}
                   <rect
                     x={x}
-                    y={boxY + slackH + prefH}
+                    y={boxY + slackH}
                     width={colW}
-                    height={decH}
-                    fill="var(--color-token-soft)"
+                    height={prefH}
+                    fill={isDecodeStalled && idx === 0 ? "var(--color-accent-soft)" : "var(--color-kv-soft)"}
                   />
-                )}
+                  {decH > 0 && (
+                    <rect
+                      x={x}
+                      y={boxY + slackH + prefH}
+                      width={colW}
+                      height={decH}
+                      fill="var(--color-token-soft)"
+                    />
+                  )}
+                  <rect
+                    x={x}
+                    y={boxY}
+                    width={colW}
+                    height={boxH}
+                    rx="5"
+                    fill="none"
+                    stroke={s.emitsFirstToken ? "var(--color-accent)" : "var(--color-kv)"}
+                    strokeWidth={s.emitsFirstToken ? "1.8" : "1.3"}
+                  />
+                  {colW >= 42 && (
+                    <>
+                      <text
+                        x={cx}
+                        y="62"
+                        textAnchor="middle"
+                        fontSize="12"
+                        fontWeight="700"
+                        fill="var(--color-ink)"
+                      >
+                        {`S${s.stepIndex}`}
+                      </text>
+                      <text
+                        x={cx}
+                        y="83"
+                        textAnchor="middle"
+                        fontSize="12"
+                        fontWeight="700"
+                        fill="var(--color-kv-ink)"
+                      >
+                        {`${s.prefillTokens}`}
+                      </text>
+                    </>
+                  )}
+                  {colW >= 54 && (
+                    <text x={cx} y="112" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
+                      {plan.chunkCount <= 4 ? `D${s.decodeTokens}·余${slack}` : `D${s.decodeTokens}`}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+
+            <rect
+              x="10"
+              y="130"
+              width="820"
+              height="108"
+              rx="9"
+              fill="var(--color-surface)"
+              stroke={isDecodeStalled ? "var(--color-accent)" : "var(--color-line)"}
+              strokeWidth={isDecodeStalled ? "1.6" : "1.3"}
+            />
+            <text x="20" y="150" fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
+              ② 下轨：统一标尺模拟耗时轴 · 拖拽首步预算切割边界
+            </text>
+            <text
+              x="820"
+              y="150"
+              textAnchor="end"
+              fontSize="12"
+              fontWeight="700"
+              fill={isDecodeStalled ? "var(--color-accent)" : "var(--color-token)"}
+            >
+              {hasDecodeUsers ? `峰值步成本 ${plan.peakStepUnits}` : "老请求 ITL 无样本"}
+            </text>
+
+            <line
+              x1={axisX0}
+              y1="231"
+              x2={axisX0 + axisW}
+              y2="231"
+              stroke="var(--color-line)"
+              strokeWidth="1.2"
+              strokeDasharray="4 3"
+            />
+
+            <text x="20" y="181" fontSize="12" fontWeight="700" fill="var(--color-ink)">
+              老请求
+            </text>
+            {!hasDecodeUsers ? (
+              <g>
                 <rect
-                  x={x}
-                  y={boxY}
-                  width={colW}
-                  height={boxH}
+                  x={axisX0}
+                  y="163"
+                  width={Math.max(180, endX - axisX0)}
+                  height="26"
                   rx="5"
-                  fill="none"
-                  stroke={s.emitsFirstToken ? "var(--color-accent)" : "var(--color-kv)"}
-                  strokeWidth={s.emitsFirstToken ? "1.8" : "1.3"}
+                  fill="var(--color-surface-sunken)"
+                  stroke="var(--color-line)"
+                  strokeDasharray="5 3"
                 />
-                {colW >= 42 && (
-                  <>
-                    <text
-                      x={cx}
-                      y="62"
-                      textAnchor="middle"
-                      fontSize="12"
-                      fontWeight="700"
-                      fill="var(--color-ink)"
-                    >
-                      {`S${s.stepIndex}`}
-                    </text>
-                    <text
-                      x={cx}
-                      y="83"
-                      textAnchor="middle"
-                      fontSize="12"
-                      fontWeight="700"
-                      fill="var(--color-kv-ink)"
-                    >
-                      {`${s.prefillTokens}`}
-                    </text>
-                  </>
-                )}
-                {colW >= 54 && (
-                  <text x={cx} y="112" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
-                    {plan.chunkCount <= 4 ? `D${s.decodeTokens}·余${slack}` : `D${s.decodeTokens}`}
+                <text
+                  x={axisX0 + Math.max(180, endX - axisX0) / 2}
+                  y="181"
+                  textAnchor="middle"
+                  fontSize="12"
+                  fill="var(--color-ink-muted)"
+                >
+                  D = 0：无在跑老请求（ITL 无样本）
+                </text>
+              </g>
+            ) : (
+              <g>
+                {timeSegments.map(({ slice, x0, x1, w }) => {
+                  const highCost = slice.stepCostUnits >= 3000;
+                  return (
+                    <g key={slice.stepIndex}>
+                      <rect
+                        x={x0}
+                        y="163"
+                        width={w}
+                        height="26"
+                        rx="4"
+                        fill={highCost ? "var(--color-accent-soft)" : "var(--color-token-soft)"}
+                        stroke={highCost ? "var(--color-accent)" : "var(--color-token)"}
+                        strokeWidth="1.3"
+                      />
+                      <circle
+                        cx={x1}
+                        cy="176"
+                        r="4"
+                        fill={highCost ? "var(--color-accent)" : "var(--color-token)"}
+                      />
+                    </g>
+                  );
+                })}
+                <text
+                  x={Math.min(754, endX + 10)}
+                  y="181"
+                  fontSize="12"
+                  fontWeight="700"
+                  fill="var(--color-token)"
+                >
+                  吐字点
+                </text>
+              </g>
+            )}
+
+            <text x="20" y="220" fontSize="12" fontWeight="700" fill="var(--color-ink)">
+              新长文
+            </text>
+            {timeSegments.map(({ slice, x0, w }) => (
+              <g key={slice.stepIndex}>
+                <rect
+                  x={x0}
+                  y="202"
+                  width={w}
+                  height="26"
+                  rx="4"
+                  fill={slice.emitsFirstToken ? "var(--color-accent-soft)" : "var(--color-kv-soft)"}
+                  stroke={slice.emitsFirstToken ? "var(--color-accent)" : "var(--color-kv)"}
+                  strokeWidth="1.4"
+                />
+                {w >= 54 && (
+                  <text
+                    x={x0 + w / 2}
+                    y="220"
+                    textAnchor="middle"
+                    fontSize="12"
+                    fontWeight="700"
+                    fill="var(--color-ink)"
+                  >
+                    {`${slice.stepCostUnits}`}
                   </text>
                 )}
               </g>
-            );
-          })}
-
-          <rect
-            x="10"
-            y="130"
-            width="820"
-            height="108"
-            rx="9"
-            fill="var(--color-surface)"
-            stroke={isDecodeStalled ? "var(--color-accent)" : "var(--color-line)"}
-            strokeWidth={isDecodeStalled ? "1.6" : "1.3"}
-          />
-          <text x="20" y="150" fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
-            ② 下轨：统一标尺模拟耗时轴 · 拖拽首步预算切割边界
-          </text>
-          <text
-            x="820"
-            y="150"
-            textAnchor="end"
-            fontSize="12"
-            fontWeight="700"
-            fill={isDecodeStalled ? "var(--color-accent)" : "var(--color-token)"}
-          >
-            {hasDecodeUsers ? `峰值步成本 ${plan.peakStepUnits}` : "老请求 ITL 无样本"}
-          </text>
-
-          <line
-            x1={axisX0}
-            y1="231"
-            x2={axisX0 + axisW}
-            y2="231"
-            stroke="var(--color-line)"
-            strokeWidth="1.2"
-            strokeDasharray="4 3"
-          />
-
-          <text x="20" y="181" fontSize="12" fontWeight="700" fill="var(--color-ink)">
-            老请求
-          </text>
-          {!hasDecodeUsers ? (
-            <g>
-              <rect
-                x={axisX0}
-                y="163"
-                width={Math.max(180, endX - axisX0)}
-                height="26"
-                rx="5"
-                fill="var(--color-surface-sunken)"
-                stroke="var(--color-line)"
-                strokeDasharray="5 3"
-              />
-              <text
-                x={axisX0 + Math.max(180, endX - axisX0) / 2}
-                y="181"
-                textAnchor="middle"
-                fontSize="12"
-                fill="var(--color-ink-muted)"
-              >
-                D = 0：无在跑老请求（ITL 无样本）
-              </text>
-            </g>
-          ) : (
-            <g>
-              {timeSegments.map(({ slice, x0, x1, w }) => {
-                const highCost = slice.stepCostUnits >= 3000;
-                return (
-                  <g key={slice.stepIndex}>
-                    <rect
-                      x={x0}
-                      y="163"
-                      width={w}
-                      height="26"
-                      rx="4"
-                      fill={highCost ? "var(--color-accent-soft)" : "var(--color-token-soft)"}
-                      stroke={highCost ? "var(--color-accent)" : "var(--color-token)"}
-                      strokeWidth="1.3"
-                    />
-                    <circle
-                      cx={x1}
-                      cy="176"
-                      r="4"
-                      fill={highCost ? "var(--color-accent)" : "var(--color-token)"}
-                    />
-                  </g>
-                );
-              })}
-              <text
-                x={Math.min(754, endX + 10)}
-                y="181"
-                fontSize="12"
-                fontWeight="700"
-                fill="var(--color-token)"
-              >
-                吐字点
-              </text>
-            </g>
-          )}
-
-          <text x="20" y="220" fontSize="12" fontWeight="700" fill="var(--color-ink)">
-            新长文
-          </text>
-          {timeSegments.map(({ slice, x0, w }) => (
-            <g key={slice.stepIndex}>
-              <rect
-                x={x0}
-                y="202"
-                width={w}
-                height="26"
-                rx="4"
-                fill={slice.emitsFirstToken ? "var(--color-accent-soft)" : "var(--color-kv-soft)"}
-                stroke={slice.emitsFirstToken ? "var(--color-accent)" : "var(--color-kv)"}
-                strokeWidth="1.4"
-              />
-              {w >= 54 && (
-                <text
-                  x={x0 + w / 2}
-                  y="220"
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fill="var(--color-ink)"
-                >
-                  {`${slice.stepCostUnits}`}
-                </text>
-              )}
-            </g>
-          ))}
-          <line
-            x1={endX}
-            y1="215"
-            x2={Math.min(746, endX + 18)}
-            y2="215"
-            stroke="var(--color-accent)"
-            strokeWidth="1.8"
-            markerEnd={`url(#${mFirstTok})`}
-          />
-          <text
-            x={Math.min(754, endX + 24)}
-            y="220"
-            fontSize="12"
-            fontWeight="700"
-            fill="var(--color-accent)"
-          >
-            {`首字S${plan.chunkCount}`}
-          </text>
-
-          <g
-            className="wiki-tank-drag-handle"
-            style={{ cursor: "ew-resize" }}
-            role="slider"
-            tabIndex={0}
-            data-testid="chunked-budget-drag-handle"
-            data-dragging={draggingCut ? "true" : "false"}
-            data-tension={isDecodeStalled ? "true" : "false"}
-            aria-label="左右拖拽首步批预算切割边界调节 max_num_batched_tokens"
-            aria-orientation="horizontal"
-            aria-valuemin={CHUNKED_BUDGET_OPTIONS[0]}
-            aria-valuemax={CHUNKED_BUDGET_OPTIONS[CHUNKED_BUDGET_OPTIONS.length - 1]}
-            aria-valuenow={plan.budget}
-            aria-valuetext={`批预算 ${plan.budget} tokens，切分 ${plan.chunkCount} 步`}
-            onPointerDown={handleCutPointerDown}
-            onPointerMove={handleCutPointerMove}
-            onPointerUp={handleCutPointerEnd}
-            onPointerCancel={handleCutPointerEnd}
-            onKeyDown={handleCutKeyDown}
-          >
-            <rect x={firstStepEndX - 14} y="156" width="28" height="78" fill="transparent" />
+            ))}
             <line
-              x1={firstStepEndX}
-              y1="158"
-              x2={firstStepEndX}
-              y2="234"
-              stroke={isDecodeStalled ? "var(--color-accent)" : "var(--color-reader-accent)"}
-              strokeWidth={draggingCut ? "2.6" : "2"}
-              strokeDasharray={draggingCut ? undefined : "4 2"}
-            />
-            <rect
-              className="wiki-tank-handle-pill"
-              x={Math.min(726, Math.max(88, firstStepEndX - 42))}
-              y="186"
-              width="84"
-              height="20"
-              rx="10"
-              fill={isDecodeStalled ? "var(--color-accent)" : "var(--color-reader-accent)"}
-              stroke="var(--color-surface-elevated)"
-              strokeWidth="1.4"
+              x1={endX}
+              y1="215"
+              x2={Math.min(746, endX + 18)}
+              y2="215"
+              stroke="var(--color-accent)"
+              strokeWidth="1.8"
+              markerEnd={`url(#${mFirstTok})`}
             />
             <text
-              x={Math.min(768, Math.max(130, firstStepEndX))}
-              y="200"
-              textAnchor="middle"
+              x={Math.min(754, endX + 24)}
+              y="220"
               fontSize="12"
               fontWeight="700"
-              fill="var(--color-ink-inverse)"
+              fill="var(--color-accent)"
             >
-              {`↔ B=${plan.budget}`}
+              {`首字S${plan.chunkCount}`}
             </text>
-          </g>
-        </svg>
+
+            <g
+              className="wiki-tank-drag-handle"
+              style={{ cursor: "ew-resize" }}
+              role="slider"
+              tabIndex={0}
+              data-testid="chunked-budget-drag-handle"
+              data-dragging={draggingCut ? "true" : "false"}
+              data-tension={isDecodeStalled ? "true" : "false"}
+              aria-label="左右拖拽首步批预算切割边界调节 max_num_batched_tokens"
+              aria-orientation="horizontal"
+              aria-valuemin={CHUNKED_BUDGET_OPTIONS[0]}
+              aria-valuemax={CHUNKED_BUDGET_OPTIONS[CHUNKED_BUDGET_OPTIONS.length - 1]}
+              aria-valuenow={plan.budget}
+              aria-valuetext={`批预算 ${plan.budget} tokens，切分 ${plan.chunkCount} 步`}
+              onPointerDown={handleCutPointerDown}
+              onPointerMove={handleCutPointerMove}
+              onPointerUp={handleCutPointerEnd}
+              onPointerCancel={handleCutPointerEnd}
+              onKeyDown={handleCutKeyDown}
+            >
+              <rect x={firstStepEndX - 14} y="156" width="28" height="78" fill="transparent" />
+              <line
+                x1={firstStepEndX}
+                y1="158"
+                x2={firstStepEndX}
+                y2="234"
+                stroke={isDecodeStalled ? "var(--color-accent)" : "var(--color-reader-accent)"}
+                strokeWidth={draggingCut ? "2.6" : "2"}
+                strokeDasharray={draggingCut ? undefined : "4 2"}
+              />
+              <rect
+                className="wiki-tank-handle-pill"
+                x={Math.min(726, Math.max(88, firstStepEndX - 42))}
+                y="186"
+                width="84"
+                height="20"
+                rx="10"
+                fill={isDecodeStalled ? "var(--color-accent)" : "var(--color-reader-accent)"}
+                stroke="var(--color-surface-elevated)"
+                strokeWidth="1.4"
+              />
+              <text
+                x={Math.min(768, Math.max(130, firstStepEndX))}
+                y="200"
+                textAnchor="middle"
+                fontSize="12"
+                fontWeight="700"
+                fill="var(--color-ink-inverse)"
+              >
+                {`↔ B=${plan.budget}`}
+              </text>
+            </g>
+          </svg>
+        </div>
 
         <div className="wiki-edu-dual-grid">
           <div className={`wiki-edu-note-card${isDecodeStalled ? " is-oom" : ""}`}>

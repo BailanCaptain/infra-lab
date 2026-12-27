@@ -38,7 +38,7 @@ export function deploymentBands(stats, mats, showReserve = false) {
   const post = stats.postKvGiB ?? 0;
   const bands = [
     [stats.wGiB, mats.weight],
-    [stats.rtGiB - post, mats.runtime],
+    [Math.max(0, stats.rtGiB - post), mats.runtime],
     [stats.kvGiB, mats.kv],
   ];
   if (showReserve) bands.push([Math.max(0, stats.C - stats.usedGiB + post), mats.reserve]);
@@ -152,7 +152,7 @@ export function computeInterNodeLinks(pool, renderedNodeCount, spec) {
   if (pool.pcp > 1) {
     for (let r = 0; r + pool.tp < maxRank; r += 1) {
       if (Math.floor(r / inner) === Math.floor((r + pool.tp) / inner)) {
-        addLink(Math.floor(r / rpn), Math.floor((r + pool.tp) / rpn), 'tp', '跨机 PCP');
+        addLink(Math.floor(r / rpn), Math.floor((r + pool.tp) / rpn), 'pcp', '跨机 PCP');
       }
     }
   }
@@ -167,10 +167,8 @@ export function computeInterNodeLinks(pool, renderedNodeCount, spec) {
     const isActiveMoeFlat = Boolean(spec?.moe && !pool.ep);
     const kind = pool.ep || isActiveMoeFlat ? 'ep' : 'dp';
     const lbl = pool.ep ? '跨机 EP All-to-All' : isActiveMoeFlat ? '跨机 MoE DP 通信' : '跨机 DP 组';
-    for (let r = 0; r + repStride < maxRank; r += repStride) {
-      if (r % repStride === 0) {
-        addLink(Math.floor(r / rpn), Math.floor((r + repStride) / rpn), kind, lbl);
-      }
+    for (let r = 0; r + repStride < maxRank; r += inner) {
+      addLink(Math.floor(r / rpn), Math.floor((r + repStride) / rpn), kind, lbl);
     }
   }
   return links;
@@ -273,39 +271,53 @@ export function createDeployMacroController(ctx) {
     pedestalP: new THREE.MeshStandardMaterial({ color: '#e6ede9', roughness: 0.78, metalness: 0.1 }),
     pedestalD: new THREE.MeshStandardMaterial({ color: '#e6e8f0', roughness: 0.78, metalness: 0.1 }),
     torBody: new THREE.MeshStandardMaterial({ color: '#2b3934', roughness: 0.56, metalness: 0.2 }),
+    tpArc: new THREE.MeshStandardMaterial({
+      color: '#3658d8',
+      roughness: 0.34,
+      metalness: 0.16,
+      emissive: '#122059',
+    }),
+    cpArc: new THREE.MeshStandardMaterial({
+      color: '#0d7a8c',
+      roughness: 0.34,
+      metalness: 0.16,
+      emissive: '#052d34',
+    }),
     ppArc: new THREE.MeshStandardMaterial({
-      color: '#9a4b86',
+      color: '#c07a10',
       roughness: 0.35,
       metalness: 0.15,
-      emissive: '#2e1026',
+      emissive: '#3d2604',
     }),
     epArc: new THREE.MeshStandardMaterial({
-      color: '#087f73',
+      color: '#8f3ab8',
       roughness: 0.32,
       metalness: 0.16,
-      emissive: '#043832',
+      emissive: '#2b0f3b',
     }),
     dpArc: new THREE.MeshStandardMaterial({
-      color: '#5b75a6',
+      color: '#0b877d',
       roughness: 0.36,
       metalness: 0.14,
-      emissive: '#18243b',
+      emissive: '#04332f',
     }),
     corridorOk: new THREE.MeshStandardMaterial({
-      color: '#087f73',
+      color: '#8f3ab8',
       roughness: 0.30,
       metalness: 0.18,
-      emissive: '#043d37',
+      emissive: '#2b0f3b',
     }),
     corridorBlocked: new THREE.MeshStandardMaterial({
-      color: '#b54237',
+      color: '#c92a2a',
       roughness: 0.34,
       metalness: 0.12,
       emissive: '#58140f',
     }),
-    pktKv: new THREE.MeshBasicMaterial({ color: '#2bd4be' }),
-    pktPp: new THREE.MeshBasicMaterial({ color: '#d474bd' }),
-    pktEp: new THREE.MeshBasicMaterial({ color: '#18b8a6' }),
+    pktKv: new THREE.MeshBasicMaterial({ color: '#3658d8' }),
+    pktPp: new THREE.MeshBasicMaterial({ color: '#c07a10' }),
+    pktEp: new THREE.MeshBasicMaterial({ color: '#8f3ab8' }),
+    pktTp: new THREE.MeshBasicMaterial({ color: '#3658d8' }),
+    pktCp: new THREE.MeshBasicMaterial({ color: '#0d7a8c' }),
     outerFrame: new THREE.LineBasicMaterial({ color: '#8a928f', transparent: true, opacity: 0.45 }),
     uFrame: new THREE.LineDashedMaterial({
       color: '#66716d',
@@ -314,8 +326,8 @@ export function createDeployMacroController(ctx) {
       transparent: true,
       opacity: 0.9,
     }),
-    oomFrame: new THREE.LineBasicMaterial({ color: '#b54237', transparent: true, opacity: 0.96 }),
-    hoverBox: new THREE.LineBasicMaterial({ color: '#e85b32', transparent: true, opacity: 1 }),
+    oomFrame: new THREE.LineBasicMaterial({ color: '#c92a2a', transparent: true, opacity: 0.96 }),
+    hoverBox: new THREE.LineBasicMaterial({ color: '#2c3137', transparent: true, opacity: 1 }),
   };
 
   let mode = null; // null | 'cluster' | 'pd-overview'
@@ -325,6 +337,9 @@ export function createDeployMacroController(ctx) {
   let staticBadges = []; // { anchorWorld, tagEl, tickEl, halfW }
   let hoveredEntry = null;
   let animPhase = 0;
+  let activeTheme = 'porcelain';
+  let layoutEpoch = 0;
+  let lastProjectKey = '';
   let cameraPose = {
     pos: new THREE.Vector3(24, 18, 34),
     target: new THREE.Vector3(0, 8, 0),
@@ -344,6 +359,8 @@ export function createDeployMacroController(ctx) {
     staticBadges = [];
     mode = null;
     macroRoot.visible = false;
+    layoutEpoch += 1;
+    lastProjectKey = '';
   }
 
   function addBox(parent, w, h, d, mat, x, y, z, castShadow = false) {
@@ -485,11 +502,18 @@ export function createDeployMacroController(ctx) {
     return mesh;
   }
 
-  function makeTickEl(linesSvg, stroke = '#7b6a55') {
+  function resolveTickStroke(stroke, isBasalt) {
+    if (!stroke || stroke === '#7b6a55') return isBasalt ? '#b3a38d' : '#7b6a55';
+    if (stroke === '#936300') return isBasalt ? '#e2a93b' : '#936300';
+    return stroke;
+  }
+
+  function makeTickEl(linesSvg, stroke) {
     if (!linesSvg) return null;
     const p = document.createElementNS(NS, 'path');
+    p.dataset.baseStroke = stroke || '#7b6a55';
     p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', stroke);
+    p.setAttribute('stroke', resolveTickStroke(stroke, activeTheme === 'basalt'));
     p.setAttribute('stroke-width', '1.3');
     p.setAttribute('stroke-dasharray', '3 2');
     linesSvg.append(p);
@@ -511,18 +535,25 @@ export function createDeployMacroController(ctx) {
 
     const perRackCap = Math.max(1, Math.min(8, modelSpec.slots));
     const maxRenderNodes = Math.min(pool.nodeCount, Math.min(8, perRackCap * 2));
-    const racksToRender = Math.min(2, Math.max(1, Math.ceil(maxRenderNodes / perRackCap)));
+    const hasSplitRack =
+      Boolean(pool.twoPoolRacks) ||
+      (typeof pool.splitAt === 'number' && pool.splitAt > 0 && pool.splitAt < maxRenderNodes);
+    const racksToRender = hasSplitRack
+      ? 2
+      : Math.min(2, Math.max(1, Math.ceil(maxRenderNodes / perRackCap)));
     const totalRacksNeeded = Math.ceil(pool.nodeCount / perRackCap);
     const rackSpacing = 8.0;
     const rackXs = racksToRender === 1 ? [0] : [-rackSpacing * 0.5, rackSpacing * 0.5];
 
-    for (const rx of rackXs) {
-      const cab = configure(templates.cabinet.clone(true), true);
-      cab.position.set(rx, 0, 0);
-      cab.traverse((o) => {
-        if (o.userData.kind === 'door') o.visible = false;
-      });
-      macroRoot.add(cab);
+    if (!pool.hideCabinets) {
+      for (const rx of rackXs) {
+        const cab = configure(templates.cabinet.clone(true), true);
+        cab.position.set(rx, 0, 0);
+        cab.traverse((o) => {
+          if (o.userData.kind === 'door') o.visible = false;
+        });
+        macroRoot.add(cab);
+      }
     }
 
     const model = templates[pool.targetModel];
@@ -531,21 +562,31 @@ export function createDeployMacroController(ctx) {
     const face = Math.sign(port.z);
     const nodePorts = [];
     const rackTopHeights = rackXs.map(() => 2.5);
+    const retainFullSection = pool.detailPolicy === 'fullSectionCapable' || Boolean(pool.section22);
 
     for (let n = 0; n < maxRenderNodes; n += 1) {
-      const rIdx = Math.min(racksToRender - 1, Math.floor(n / perRackCap));
-      const slotInRack = n % perRackCap;
+      const rIdx = hasSplitRack
+        ? n < pool.splitAt
+          ? 0
+          : 1
+        : Math.min(racksToRender - 1, Math.floor(n / perRackCap));
+      const slotInRack = hasSplitRack
+        ? rIdx
+          ? n - pool.splitAt
+          : n
+        : n % perRackCap;
       const rx = rackXs[rIdx];
       const {y: trayY, z: trayZ} = mountPosition(templates.cabinet, model, slotInRack);
       rackTopHeights[rIdx] = Math.max(rackTopHeights[rIdx], trayY + model.userData.height);
 
       const nodeGroup = new THREE.Group();
       nodeGroup.position.set(rx, trayY, trayZ);
-      const shell = pruneShell(model.clone(true));
+      const shell = retainFullSection ? model.clone(true) : pruneShell(model.clone(true));
       configure(shell, true);
       nodeGroup.add(shell);
 
-      const stats = computeNodeOverviewStats(pool, n, spec);
+      const hostSlice = Array.isArray(pool.hosts) && pool.hosts[n] ? pool.hosts[n] : null;
+      const stats = computeNodeOverviewStats(hostSlice || pool, hostSlice ? 0 : n, spec);
       // Crisp 3D HBM status bar mounted on chassis front-lower bezel strip
       const barY = Math.min(model.userData.height * 0.24, 0.42);
       const barH = model.userData.rackUnits >= 8 ? 0.34 : 0.26;
@@ -625,7 +666,9 @@ export function createDeployMacroController(ctx) {
     }
 
     // Give the arcs clearance on the same side as the network interface.
-    const links = computeInterNodeLinks(pool, maxRenderNodes, spec);
+    // Workbench instances represent independent service workers or explicit live conduits, not static teaching rack arcs.
+    const suppressArcs = Boolean(pool.suppressInterNodeLinks || pool.workbenchMode);
+    const links = suppressArcs ? [] : computeInterNodeLinks(pool, maxRenderNodes, spec);
     let primaryArcApex = null;
     const uniqueLinkLabels = [];
     links.forEach((lk, idx) => {
@@ -645,11 +688,28 @@ export function createDeployMacroController(ctx) {
         p0, new THREE.Vector3(a.x,a.y,face*5.5), p1, p2, new THREE.Vector3(b.x,b.y,face*5.5), p3,
       ]);
       if (!primaryArcApex) primaryArcApex = curve.getPointAt(0.5);
-      const mat = lk.kind === 'pp' ? MATS.ppArc : lk.kind === 'dp' ? MATS.dpArc : MATS.epArc;
+      const mat =
+        lk.kind === 'tp'
+          ? MATS.tpArc
+          : lk.kind === 'pcp'
+            ? MATS.cpArc
+            : lk.kind === 'pp'
+              ? MATS.ppArc
+              : lk.kind === 'dp'
+                ? MATS.dpArc
+                : MATS.epArc;
       const radius = lk.kind === 'pp' ? 0.105 : 0.085;
       addArcTube(curve, radius, mat, lk.kind === 'dp');
       if (lk.kind !== 'dp') {
-        addPacket(curve, lk.kind === 'pp' ? MATS.pktPp : MATS.pktEp, (idx * 0.23) % 1, 0.28, false);
+        const pktMat =
+          lk.kind === 'tp'
+            ? MATS.pktTp
+            : lk.kind === 'pcp'
+              ? MATS.pktCp
+              : lk.kind === 'pp'
+                ? MATS.pktPp
+                : MATS.pktEp;
+        addPacket(curve, pktMat, (idx * 0.23) % 1, 0.28, false);
       }
     });
 
@@ -998,15 +1058,19 @@ export function createDeployMacroController(ctx) {
     const rect = stageEl.getBoundingClientRect();
     const w = rect.width || 1;
     const h = rect.height || 1;
+    const bannerEl = getBannerEl();
+    const bannerHidden = !bannerEl || bannerEl.hidden;
+    const projKey = `${layoutEpoch}:${Math.round(w)}x${Math.round(h)}:${bannerHidden ? 1 : 0}:${camera.position.x.toFixed(4)},${camera.position.y.toFixed(4)},${camera.position.z.toFixed(4)}:${camera.quaternion.x.toFixed(4)},${camera.quaternion.y.toFixed(4)},${camera.quaternion.z.toFixed(4)},${camera.quaternion.w.toFixed(4)}:${camera.fov.toFixed(2)}:${camera.aspect.toFixed(4)}`;
+    if (projKey === lastProjectKey && !root.hidden) return;
+    lastProjectKey = projKey;
     const linesSvg = getLabelsLines();
     if (linesSvg) linesSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     root.hidden = false;
 
-    const bannerEl = getBannerEl();
     let bLeft = -1;
     let bRight = -1;
     let bSafeBase = 14;
-    if (bannerEl && !bannerEl.hidden) {
+    if (!bannerHidden) {
       const br = bannerEl.getBoundingClientRect();
       const relBottom = br.bottom - rect.top;
       const relTop = br.top - rect.top;
@@ -1135,11 +1199,32 @@ export function createDeployMacroController(ctx) {
 
   function setTheme(theme) {
     const isBasalt = theme === 'basalt';
+    activeTheme = isBasalt ? 'basalt' : 'porcelain';
     MATS.pedestalP.color.set(isBasalt ? '#22312b' : '#e6ede9');
     MATS.pedestalD.color.set(isBasalt ? '#222a36' : '#e6e8f0');
     MATS.uCollar.color.set(isBasalt ? '#eae7df' : '#17211f');
     MATS.outerFrame.color.set(isBasalt ? '#687771' : '#8a928f');
     MATS.uFrame.color.set(isBasalt ? '#98a49f' : '#66716d');
+    MATS.hoverBox.color.set(isBasalt ? '#e6e8ec' : '#2c3137');
+    MATS.tpArc.color.set(isBasalt ? '#7293ff' : '#3658d8');
+    MATS.cpArc.color.set(isBasalt ? '#38c9db' : '#0d7a8c');
+    MATS.ppArc.color.set(isBasalt ? '#f0b24a' : '#c07a10');
+    MATS.epArc.color.set(isBasalt ? '#cc7aff' : '#8f3ab8');
+    MATS.dpArc.color.set(isBasalt ? '#38d6c4' : '#0b877d');
+    MATS.corridorOk.color.set(isBasalt ? '#cc7aff' : '#8f3ab8');
+    MATS.pktKv.color.set(isBasalt ? '#7293ff' : '#3658d8');
+    MATS.pktPp.color.set(isBasalt ? '#f0b24a' : '#c07a10');
+    MATS.pktEp.color.set(isBasalt ? '#cc7aff' : '#8f3ab8');
+    MATS.pktTp.color.set(isBasalt ? '#7293ff' : '#3658d8');
+    MATS.pktCp.color.set(isBasalt ? '#38c9db' : '#0d7a8c');
+    const linesSvg = getLabelsLines();
+    if (linesSvg) {
+      for (const p of linesSvg.querySelectorAll('path')) {
+        p.setAttribute('stroke', resolveTickStroke(p.dataset.baseStroke, isBasalt));
+      }
+    }
+    layoutEpoch += 1;
+    lastProjectKey = '';
   }
 
   function dispose() {
@@ -1154,6 +1239,9 @@ export function createDeployMacroController(ctx) {
 
   return {
     root: macroRoot,
+    get nodes() {
+      return nodeEntries;
+    },
     get mode() {
       return mode;
     },

@@ -1,26 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-test("手机首页文字不小于 10px，操作文字不小于 12px", async ({ page }) => {
-  await page.setViewportSize({ width: 359, height: 646 });
-  await page.goto("/#/wiki");
-  for (const selector of [".home-cover-kicker", ".home-metric-lbl", ".home-ledger-title"]) {
-    expect(
-      await page
-        .locator(selector)
-        .first()
-        .evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)),
-      selector,
-    ).toBeGreaterThanOrEqual(10);
-  }
-  expect(
-    await page
-      .locator(".reader-header .site-nav strong")
-      .first()
-      .evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize)),
-  ).toBeGreaterThanOrEqual(12);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
-
 test("主章节导航与正文说明保持可读对比度", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/#/chapters");

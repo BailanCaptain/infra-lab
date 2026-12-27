@@ -1,7 +1,7 @@
 mode: native-svg
 id: troubleshooting-fig-myths
 caption: >-
-  推理排障四卡日志时间轴：展示 Rank 3 在 12 ms 首发算子设备错误、牵连 Rank 0/1/2 在 40 ms 报 EI0006 通信超时的首错反查分流，并标出 VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS 与 abort_requests_async 清理要点。
+  推理排障四卡日志时间轴：按线性时间比例展示 Rank 3 在 12 ms 首发算子设备错误、牵连 Rank 0/1/2 在 40 ms 报 EI0002 / EI0006 通信超时的首错反查分流，并标出 VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS 与 abort_requests_async 清理要点。
 size: [900, 312]
 pins:
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L461-L473

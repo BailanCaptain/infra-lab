@@ -34,7 +34,7 @@ const DEMO_VOCAB_IDS: Readonly<Record<string, number>> = {
   推理: 9123,
   推: 5412,
   理: 5809,
-  "E7 8A": 1420,
+  "E7 8A": 148201,
   "E6 8E": 1390,
   "E7 90": 1440,
   "87": 135,
@@ -201,7 +201,7 @@ export function runBpeSimulation(
       : "「推理」(E6 8E A8 E7 90 86) 单步块数守恒与词表规模";
   const detailText =
     preset === "ben"
-      ? "常用汉字 UTF-8 占 3 字节。当合并表只收录 E7+8A 而缺少 E7 8A+87 时，「犇」停在 [E7 8A, 87] 两个半字 token；流式生成吐出第一个半字编号时，主机端 IncrementalDetokenizer 会暂存字节缓冲，待下一编号 87 凑齐完整 3 字节后再吐出「犇」避免乱码。"
+      ? "常用汉字 UTF-8 占 3 字节。当合并表只收录 E7+8A 而缺少 E7 8A+87 时，「犇」停在 [E7 8A, 87] 两个半字 token（示意编号 [148201, 135]）；流式生成吐出第一个半字编号时，主机端 IncrementalDetokenizer 会暂存字节缓冲，待下一编号 ID 135（字节 0x87）凑齐完整 3 字节后再吐出「犇」避免乱码。"
       : "每次合并严格消耗 1 对相邻块，满足 N_tok = N_byte − 合并次数（全句「推理引擎怎么工作」8 字 24 字节 = 24 − 16 字内 − 4 双字 = 4 token）。图中合并表与编号为教学示意；真实 Qwen3-8B 标准词表 vocab_size = 151,936（eos = 151645）。";
 
   return {
@@ -473,211 +473,214 @@ export function TokenBpeInteractive({
             </span>
           </div>
 
-          <svg
-            viewBox="0 0 840 244"
-            width="840"
-            height="244"
-            style={{ width: "100%", height: "auto", display: "block" }}
-            role="img"
-            aria-label={`BPE 逐轮归并树：「${sim.word}」第 ${sim.step} / ${sim.maxStep} 步`}
-          >
-            <defs>
-              <marker
-                id={mTeal}
-                viewBox="0 0 10 10"
-                refX="8"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto"
-              >
-                <path d="M0,1 L9,5 L0,9 z" fill="var(--color-token)" />
-              </marker>
-              <marker
-                id={mAmber}
-                viewBox="0 0 10 10"
-                refX="8"
-                refY="5"
-                markerWidth="6"
-                markerHeight="6"
-                orient="auto"
-              >
-                <path d="M0,1 L9,5 L0,9 z" fill="var(--color-weight)" />
-              </marker>
-            </defs>
+          <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+            <svg
+              viewBox="0 0 840 244"
+              width="840"
+              height="244"
+              style={{ width: "100%", minWidth: "840px", height: "auto", display: "block" }}
+              role="img"
+              aria-label={`BPE 逐轮归并树：「${sim.word}」第 ${sim.step} / ${sim.maxStep} 步`}
+            >
+              <defs>
+                <marker
+                  id={mTeal}
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto"
+                >
+                  <path d="M0,1 L9,5 L0,9 z" fill="var(--color-token)" />
+                </marker>
+                <marker
+                  id={mAmber}
+                  viewBox="0 0 10 10"
+                  refX="8"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto"
+                >
+                  <path d="M0,1 L9,5 L0,9 z" fill="var(--color-weight)" />
+                </marker>
+              </defs>
 
-            {sim.allNodes
-              .filter((n) => n.leftChildId && n.rightChildId)
-              .map((parent) => {
-                const left = nodeMap.get(parent.leftChildId!)!;
-                const right = nodeMap.get(parent.rightChildId!)!;
-                const px = cxOf(parent);
-                const py = yOf(parent.tier);
-                const isFresh = !sim.isLookupStep && parent.createdAtMerge === sim.step;
-                const stroke = isFresh ? "var(--color-token)" : "var(--color-kv)";
+              {sim.allNodes
+                .filter((n) => n.leftChildId && n.rightChildId)
+                .map((parent) => {
+                  const left = nodeMap.get(parent.leftChildId!)!;
+                  const right = nodeMap.get(parent.rightChildId!)!;
+                  const px = cxOf(parent);
+                  const py = yOf(parent.tier);
+                  const isFresh = !sim.isLookupStep && parent.createdAtMerge === sim.step;
+                  const stroke = isFresh ? "var(--color-token)" : "var(--color-kv)";
+                  return (
+                    <g key={`wire-${parent.nodeId}`}>
+                      <path
+                        d={`M ${cxOf(left)} ${yOf(left.tier) + 34} L ${px - 10} ${py}`}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={isFresh ? "2.2" : "1.5"}
+                      />
+                      <path
+                        d={`M ${cxOf(right)} ${yOf(right.tier) + 34} L ${px + 10} ${py}`}
+                        fill="none"
+                        stroke={stroke}
+                        strokeWidth={isFresh ? "2.2" : "1.5"}
+                      />
+                    </g>
+                  );
+                })}
+
+              {sim.allNodes.map((node) => {
+                const cx = cxOf(node);
+                const ny = yOf(node.tier);
+                const boxW = node.tier === 0 ? leafW : Math.min(168, leafW + node.tier * 22);
+                const isRoot = rootIds.has(node.nodeId);
+                const isFresh = !sim.isLookupStep && node.createdAtMerge === sim.step && sim.step > 0;
+                const fill = isFresh
+                  ? "var(--color-token-soft)"
+                  : isRoot
+                    ? "var(--color-weight-soft)"
+                    : "var(--color-surface)";
+                const stroke = isFresh
+                  ? "var(--color-token)"
+                  : isRoot
+                    ? "var(--color-weight)"
+                    : "var(--color-line)";
                 return (
-                  <g key={`wire-${parent.nodeId}`}>
-                    <path
-                      d={`M ${cxOf(left)} ${yOf(left.tier) + 34} L ${px - 10} ${py}`}
-                      fill="none"
+                  <g key={node.nodeId}>
+                    <rect
+                      x={cx - boxW / 2}
+                      y={ny}
+                      width={boxW}
+                      height="34"
+                      rx="7"
+                      fill={fill}
                       stroke={stroke}
-                      strokeWidth={isFresh ? "2.2" : "1.5"}
+                      strokeWidth={isRoot || isFresh ? "1.8" : "1.3"}
                     />
-                    <path
-                      d={`M ${cxOf(right)} ${yOf(right.tier) + 34} L ${px + 10} ${py}`}
-                      fill="none"
-                      stroke={stroke}
-                      strokeWidth={isFresh ? "2.2" : "1.5"}
-                    />
+                    <text
+                      x={cx}
+                      y={ny + 22}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="700"
+                      fill="var(--color-ink)"
+                    >
+                      {node.ruleId ? `R${node.ruleId}:${node.label}` : `0x${node.label}`}
+                    </text>
                   </g>
                 );
               })}
 
-            {sim.allNodes.map((node) => {
-              const cx = cxOf(node);
-              const ny = yOf(node.tier);
-              const boxW = node.tier === 0 ? leafW : Math.min(168, leafW + node.tier * 22);
-              const isRoot = rootIds.has(node.nodeId);
-              const isFresh = !sim.isLookupStep && node.createdAtMerge === sim.step && sim.step > 0;
-              const fill = isFresh
-                ? "var(--color-token-soft)"
-                : isRoot
-                  ? "var(--color-weight-soft)"
-                  : "var(--color-surface)";
-              const stroke = isFresh
-                ? "var(--color-token)"
-                : isRoot
-                  ? "var(--color-weight)"
-                  : "var(--color-line)";
-              return (
-                <g key={node.nodeId}>
+              {sim.stoppedEarlyReason && (
+                <g>
                   <rect
-                    x={cx - boxW / 2}
-                    y={ny}
-                    width={boxW}
+                    x="40"
+                    y="192"
+                    width="490"
                     height="34"
                     rx="7"
-                    fill={fill}
-                    stroke={stroke}
-                    strokeWidth={isRoot || isFresh ? "1.8" : "1.3"}
+                    fill="var(--color-danger-soft)"
+                    stroke="var(--color-danger)"
+                    strokeDasharray="4 3"
                   />
                   <text
-                    x={cx}
-                    y={ny + 22}
+                    x="285"
+                    y="214"
                     textAnchor="middle"
                     fontSize="12"
                     fontWeight="700"
-                    fill="var(--color-ink)"
+                    fill="var(--color-danger-ink)"
                   >
-                    {node.ruleId ? `R${node.ruleId}:${node.label}` : `0x${node.label}`}
+                    {`停止合并：${sim.stoppedEarlyReason}`}
                   </text>
                 </g>
-              );
-            })}
+              )}
 
-            {sim.stoppedEarlyReason && (
-              <g>
-                <rect
-                  x="40"
-                  y="192"
-                  width="490"
-                  height="34"
-                  rx="7"
-                  fill="var(--color-danger-soft)"
-                  stroke="var(--color-danger)"
-                  strokeDasharray="4 3"
-                />
-                <text
-                  x="285"
-                  y="214"
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fill="var(--color-danger-ink)"
-                >
-                  {`停止合并：${sim.stoppedEarlyReason}`}
-                </text>
-              </g>
-            )}
+              <path
+                className={`wiki-edu-wire${sim.isLookupStep ? " is-flow" : ""}`}
+                d="M 556 122 L 592 122"
+                fill="none"
+                stroke={sim.isLookupStep ? "var(--color-weight)" : "var(--color-token)"}
+                markerEnd={`url(#${sim.isLookupStep ? mAmber : mTeal})`}
+              />
 
-            <path
-              className={`wiki-edu-wire${sim.isLookupStep ? " is-flow" : ""}`}
-              d="M 556 122 L 592 122"
-              stroke={sim.isLookupStep ? "var(--color-weight)" : "var(--color-token)"}
-              markerEnd={`url(#${sim.isLookupStep ? mAmber : mTeal})`}
-            />
-
-            <rect
-              x="598"
-              y="22"
-              width="226"
-              height="202"
-              rx="10"
-              fill={sim.isLookupStep ? "var(--color-weight-soft)" : "var(--color-surface)"}
-              stroke={sim.isLookupStep ? "var(--color-weight)" : "var(--color-line)"}
-              strokeWidth="1.6"
-            />
-            <text x="711" y="48" textAnchor="middle" fontSize="13" fontWeight="700" fill="var(--color-ink)">
-              {sim.isLookupStep ? "词表映射结果" : "当前序列片段"}
-            </text>
-            <text x="711" y="70" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
-              {`剩余 ${remainCount} 块（${sim.rawHexBytes.join(" ")}）`}
-            </text>
-            {sim.isLookupStep ? (
-              sim.activeRootNodes.map((rn, idx) => (
-                <g key={`out-${rn.nodeId}`}>
+              <rect
+                x="598"
+                y="22"
+                width="226"
+                height="202"
+                rx="10"
+                fill={sim.isLookupStep ? "var(--color-weight-soft)" : "var(--color-surface)"}
+                stroke={sim.isLookupStep ? "var(--color-weight)" : "var(--color-line)"}
+                strokeWidth="1.6"
+              />
+              <text x="711" y="48" textAnchor="middle" fontSize="13" fontWeight="700" fill="var(--color-ink)">
+                {sim.isLookupStep ? "词表映射结果" : "当前序列片段"}
+              </text>
+              <text x="711" y="70" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
+                {`剩余 ${remainCount} 块（${sim.rawHexBytes.join(" ")}）`}
+              </text>
+              {sim.isLookupStep ? (
+                sim.activeRootNodes.map((rn, idx) => (
+                  <g key={`out-${rn.nodeId}`}>
+                    <rect
+                      x="614"
+                      y={88 + idx * 52}
+                      width="194"
+                      height="40"
+                      rx="7"
+                      fill="var(--color-surface-elevated)"
+                      stroke="var(--color-weight)"
+                      strokeWidth="1.4"
+                    />
+                    <text
+                      x="711"
+                      y={113 + idx * 52}
+                      textAnchor="middle"
+                      fontSize="12"
+                      fontWeight="700"
+                      fill="var(--color-ink)"
+                    >
+                      {`「${rn.label}」→ 示意编号 ${sim.tokenIds[idx]}`}
+                    </text>
+                  </g>
+                ))
+              ) : (
+                <g>
                   <rect
                     x="614"
-                    y={88 + idx * 52}
+                    y="92"
                     width="194"
-                    height="40"
+                    height="62"
                     rx="7"
-                    fill="var(--color-surface-elevated)"
-                    stroke="var(--color-weight)"
-                    strokeWidth="1.4"
+                    fill="var(--color-token-soft)"
+                    stroke="var(--color-token)"
                   />
                   <text
                     x="711"
-                    y={113 + idx * 52}
+                    y="118"
                     textAnchor="middle"
                     fontSize="12"
                     fontWeight="700"
-                    fill="var(--color-ink)"
+                    fill="var(--color-token-ink)"
                   >
-                    {`「${rn.label}」→ 示意编号 ${sim.tokenIds[idx]}`}
+                    {sim.activeRootNodes.map((n) => n.label).join(" ")}
+                  </text>
+                  <text x="711" y="140" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
+                    {`第 ${sim.maxStep} 步查词表映射编号`}
                   </text>
                 </g>
-              ))
-            ) : (
-              <g>
-                <rect
-                  x="614"
-                  y="92"
-                  width="194"
-                  height="62"
-                  rx="7"
-                  fill="var(--color-token-soft)"
-                  stroke="var(--color-token)"
-                />
-                <text
-                  x="711"
-                  y="118"
-                  textAnchor="middle"
-                  fontSize="12"
-                  fontWeight="700"
-                  fill="var(--color-token-ink)"
-                >
-                  {sim.activeRootNodes.map((n) => n.label).join(" ")}
-                </text>
-                <text x="711" y="140" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
-                  {`第 ${sim.maxStep} 步查词表映射编号`}
-                </text>
-              </g>
-            )}
-            <text x="711" y="210" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
-              256 单字节兜底零未知词
-            </text>
-          </svg>
+              )}
+              <text x="711" y="210" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
+                256 单字节兜底零未知词
+              </text>
+            </svg>
+          </div>
         </div>
 
         <div className="wiki-edu-panel">

@@ -5,16 +5,16 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
-  四版本均在上游 kv_cache_interface.py 中维持 FullAttentionSpec / MLAAttentionSpec / SlidingWindowSpec / MambaSpec 四类缓存规格抽象，并在昇腾后端保留标准注意力、MLA 与 SFA 的统一四维/五维形状；演进集中在 v0.34.0 起 glm5next 混合缓存拆出独立 draft_groups 以及 Mamba/MLA 规格随新模型扩展字段。
+  v0.30.0 至 v0.34.0 在上游 kv_cache_interface.py 中维持 FullAttentionSpec / MLAAttentionSpec / SlidingWindowSpec / MambaSpec 规格抽象，并在昇腾保留标准、MLA 与 SFA 缓存形状；v0.34.0 拆出 glm5next 独立 draft_groups，main（vllm@65ada0c4）将 FullAttentionSpec / SlidingWindowSpec 合并为统一 AttentionSpec + ManagerConfig（昇腾由 core/kv_cache_compat.py 兼容）。
 matrix:
   - aspect: 上游四类缓存规格与页大小计算
     cells:
       releases/v0.30.0: "`kv_cache_interface.py` 定义 `FullAttentionSpec`、`MLAAttentionSpec`、`SlidingWindowSpec` 与 `MambaSpec`（区分 `real_page_size_bytes` 与 `page_size_padded`）[C1]"
       releases/v0.32.0rc: "延续四类规格定义与 `page_size_bytes` / `page_size_padded` 对齐口径 [C4]"
       releases/v0.34.0: "延续四类规格抽象，行号随新规格扩展顺移至 `L630 / L741 / L915 / L1121` [C7]"
-      main: "同 `v0.34.0`，维持四类缓存规格与补齐页语义 [C11]"
+      main: "上游 `vllm@65ada0c4:kv_cache_interface.py#L150-L563` 将 `FullAttentionSpec` / `SlidingWindowSpec` 合并为统一 `AttentionSpec` + `ManagerConfig`（页字节公式与补齐语义不变），昇腾经 `d9945916:core/kv_cache_compat.py#L72-L96` 兼容 [C11][C13]"
   - aspect: 昇腾标准注意力、MLA 与 SFA 缓存形状
     cells:
       releases/v0.30.0: "`attention_v1.py` 返回五维 `(2, num_blocks, ...)`；`mla_v1.py` 与 `sfa_v1.py` 返回四维 `(num_blocks, block_size, num_kv_heads, head_size)`（SFA 支持块长 `128`）[C2]"
@@ -48,8 +48,9 @@ sources:
   - "vllm-ascend@7f89bbb5:vllm_ascend/attention/sfa_v1.py#L435-L460"
   - "vllm-ascend@7f89bbb5:vllm_ascend/models/glm5next/cache_config.py#L38-L55"
   - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_mamba_config.py#L45-L135"
-  - "vllm@c410543d:vllm/v1/kv_cache_interface.py#L618-L665"
+  - "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L150-L563"
   - "vllm-ascend@9228f19e:vllm_ascend/models/glm5next/cache_config.py#L38-L55"
+  - "vllm-ascend@d9945916:vllm_ascend/core/kv_cache_compat.py#L72-L96"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

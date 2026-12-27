@@ -27,7 +27,7 @@
   <text x="466" y="72" font-size="12" fill="#7a3a6a">卡间 HCCL / gloo 同步</text>
   <rect x="618" y="61" width="12" height="14" rx="2" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
   <text x="636" y="72" font-size="12" fill="#936300">激活柱（进程执行窗口）</text>
-  <circle cx="794" cy="68" r="9" fill="#17211f"/>
+  <circle cx="794" cy="68" r="9" fill="#4c65b6"/>
   <text x="794" y="72" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">n</text>
   <text x="810" y="72" font-size="12" fill="#4d5652">七站编号（单卡 uni：③–⑤ 同住 EngineCore）</text>
 
@@ -139,31 +139,31 @@
 
   <!-- 7 Numbered Phase Bands (Background Layer) -->
   <rect x="404" y="184" width="734" height="74" rx="6" fill="#ddf4ef" fill-opacity="0.30" stroke="#087f73" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="418" cy="206" r="10.5" fill="#17211f"/>
+  <circle cx="418" cy="206" r="10.5" fill="#087f73"/>
   <text x="418" y="210" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
 
   <rect x="404" y="264" width="734" height="74" rx="6" fill="#fff4cf" fill-opacity="0.34" stroke="#c78300" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="418" cy="286" r="10.5" fill="#17211f"/>
+  <circle cx="418" cy="286" r="10.5" fill="#c78300"/>
   <text x="418" y="290" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">2</text>
 
   <rect x="404" y="344" width="734" height="88" rx="6" fill="#e8edff" fill-opacity="0.32" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="418" cy="368" r="10.5" fill="#17211f"/>
+  <circle cx="418" cy="368" r="10.5" fill="#4c65b6"/>
   <text x="418" y="372" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">3</text>
 
   <rect x="404" y="438" width="734" height="88" rx="6" fill="#fff4cf" fill-opacity="0.40" stroke="#c78300" stroke-opacity="0.40" stroke-width="1"/>
-  <circle cx="418" cy="462" r="10.5" fill="#17211f"/>
+  <circle cx="418" cy="462" r="10.5" fill="#c78300"/>
   <text x="418" y="466" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">4</text>
 
   <rect x="404" y="532" width="734" height="102" rx="6" fill="#f7e7f2" fill-opacity="0.34" stroke="#9a4b86" stroke-opacity="0.38" stroke-width="1"/>
-  <circle cx="418" cy="558" r="10.5" fill="#17211f"/>
+  <circle cx="418" cy="558" r="10.5" fill="#9a4b86"/>
   <text x="418" y="562" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">5</text>
 
   <rect x="404" y="640" width="734" height="80" rx="6" fill="#e8edff" fill-opacity="0.30" stroke="#4c65b6" stroke-opacity="0.35" stroke-width="1"/>
-  <circle cx="418" cy="662" r="10.5" fill="#17211f"/>
+  <circle cx="418" cy="662" r="10.5" fill="#4c65b6"/>
   <text x="418" y="666" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">6</text>
 
   <rect x="404" y="726" width="734" height="80" rx="6" fill="#ddf4ef" fill-opacity="0.40" stroke="#087f73" stroke-opacity="0.40" stroke-width="1"/>
-  <circle cx="418" cy="748" r="10.5" fill="#17211f"/>
+  <circle cx="418" cy="748" r="10.5" fill="#087f73"/>
   <text x="418" y="752" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">7</text>
 
   <!-- Vertical Lifelines -->

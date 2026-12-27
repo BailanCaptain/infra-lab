@@ -12,6 +12,7 @@ const VALID_CUDAGRAPH_MODES = new Set([
   "FULL_AND_PIECEWISE",
 ]);
 const VALID_PD_GATEWAY_POLICIES = new Set(["round-robin-proxy", "motor-kv-aware"]);
+const VALID_PD_CONNECTORS = new Set(["MooncakeConnectorV1", "MooncakeLayerwiseConnector", "NixlConnector"]);
 const SAFE_SPEC_KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
 const SAFE_SPEC_STR_RE = /^[A-Za-z0-9._-]{1,64}$/;
 const KNOWN_EFFECTIVE_CONFIG_KEYS = new Set([
@@ -63,10 +64,15 @@ const KNOWN_EFFECTIVE_CONFIG_KEYS = new Set([
   "decodeGpuMemoryUtilization",
   "decodeMaxModelLen",
   "payloadGiBps",
+  "kvConnector",
+  "totalDeviceGiB",
+  "weightRevision",
+  "exportBlockReasons",
   "shortRequestFirst",
   "pdGatewayPolicy",
   "pdGatewayApiReplicas",
   "allowTightBudgetConditional",
+  "includeVisionEncoder",
   "numSpecTokens",
   "speculativeConfig",
 ]);
@@ -186,6 +192,9 @@ function assertSupportedEffectiveConfig(c: ExtendedEffectiveConfig) {
   if (c.pdGatewayPolicy !== undefined && !VALID_PD_GATEWAY_POLICIES.has(c.pdGatewayPolicy)) {
     throw Error(`部署包导出受阻：不支持的 P/D 网关策略（${String(c.pdGatewayPolicy)}）。`);
   }
+  if (c.kvConnector !== undefined && !VALID_PD_CONNECTORS.has(c.kvConnector)) {
+    throw Error(`部署包导出受阻：不支持的 P/D KV 连接器（${String(c.kvConnector)}）。`);
+  }
 }
 
 type MultiNodeLayout =
@@ -260,10 +269,11 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
   const nodes = int(role.nodesPerInstance, 128);
   const layout = resolveMultiNodeLayout(role, pcp, explicitLocalDp);
 
+  const effectiveGpuMemoryUtilization = summary.gpuMemoryUtilization;
   if (
-    !Number.isFinite(role.gpuMemoryUtilization) ||
-    role.gpuMemoryUtilization <= 0 ||
-    role.gpuMemoryUtilization > 1
+    !Number.isFinite(effectiveGpuMemoryUtilization) ||
+    effectiveGpuMemoryUtilization <= 0 ||
+    effectiveGpuMemoryUtilization > 1
   ) {
     throw Error("显存比例越界");
   }
@@ -342,10 +352,13 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
     max_num_seqs: int(role.maxNumSeqs),
     block_size: int(role.blockSizeTokens),
     max_num_batched_tokens: int(role.maxNumBatchedTokens, 16777216),
-    gpu_memory_utilization: role.gpuMemoryUtilization,
+    gpu_memory_utilization: effectiveGpuMemoryUtilization,
     ...(pcp > 1 ? { prefill_context_parallel_size: pcp } : {}),
     ...(dcp > 1 ? { decode_context_parallel_size: dcp } : {}),
     ...(speculativeConfig ? { speculative_config: speculativeConfig } : {}),
+    ...(report.model.spec.visionSpec && !c.includeVisionEncoder
+      ? { limit_mm_per_prompt: { image: 0, video: 0 } }
+      : {}),
     ...(Object.keys(additionalConfig).length > 0 ? { additional_config: additionalConfig } : {}),
   };
 
@@ -399,6 +412,20 @@ export function buildRoleServeCommand(report: WorkbenchDeploymentReport, role: R
  * command, imported config, credentials, host paths or model names. */
 export function deployPackTar(report: WorkbenchDeploymentReport) {
   if (!report.canBoot) throw Error("部署受阻，请先修复容量或配置后导出。");
+  const unsupportedEntries = [report.ascendSupport?.primary, report.ascendSupport?.decode].filter(
+    (s): s is NonNullable<typeof s> => Boolean(s?.unsupported),
+  );
+  if (unsupportedEntries.length > 0) {
+    const first = unsupportedEntries[0]!;
+    const badItems = [
+      ...(first.state === "no" ? [`模型 ${first.model ?? report.model.displayName}`] : []),
+      ...(first.weightMark === "no" ? [`权重精度 ${first.mode}`] : []),
+      ...first.features.filter((f) => f.state === "no").map((f) => f.key),
+    ];
+    throw Error(
+      `部署包导出受阻：vLLM-Ascend ${first.version} 官方支持矩阵明确标示 ${first.hardware} 不支持当前组合（${badItems.join("、") || "矩阵标记 no"}），仅保留容量推演，已阻止生成可执行部署包。`,
+    );
+  }
   const unmodeledScriptParams =
     report.unmodeledScriptParams && report.unmodeledScriptParams.length > 0
       ? report.unmodeledScriptParams
@@ -407,6 +434,16 @@ export function deployPackTar(report: WorkbenchDeploymentReport) {
     throw Error(
       `部署包导出受阻：启动脚本包含尚未纳入建模的执行参数（${unmodeledScriptParams.join("、")}），已阻止生成与原脚本语义不一致的部署包。`,
     );
+  }
+  const requestedWeightRev = report.effectiveConfig.weightRevision;
+  if (requestedWeightRev && report.model.weightRevision !== requestedWeightRev) {
+    throw Error(
+      `部署包导出受阻：指定的 ModelSlim 权重检查点 ${requestedWeightRev.slice(0, 12)} 尚未加载或未通过核验（当前仅为均匀量化估算），请等待权重清单加载完成或切换为已核验检查点后再导出。`,
+    );
+  }
+  const carriedExportBlockers = report.effectiveConfig.exportBlockReasons ?? [];
+  if (carriedExportBlockers.length > 0) {
+    throw Error(`部署包导出受阻：${carriedExportBlockers.join("；")}`);
   }
   const c = report.effectiveConfig as ExtendedEffectiveConfig;
   assertSupportedEffectiveConfig(c);
@@ -453,7 +490,7 @@ export function deployPackTar(report: WorkbenchDeploymentReport) {
 
     const transfer = pd
       ? {
-          kv_connector: "MooncakeConnectorV1",
+          kv_connector: c.kvConnector ?? "MooncakeConnectorV1",
           kv_role: pool === "prefill" ? "kv_producer" : "kv_consumer",
           kv_connector_extra_config: groups,
         }
@@ -580,6 +617,8 @@ export function deployPackTar(report: WorkbenchDeploymentReport) {
     json({
       topology: c.topology,
       precision: c.weightPrecision,
+      ...(c.totalDeviceGiB !== undefined ? { totalDeviceGiB: c.totalDeviceGiB } : {}),
+      ...(c.weightRevision !== undefined ? { weightRevision: c.weightRevision } : {}),
       instances: inventory,
       ranks: report.rankBindings.map(({ instanceId, rank, cardIndex, dieIndex, memory: m }) => ({
         instanceId,

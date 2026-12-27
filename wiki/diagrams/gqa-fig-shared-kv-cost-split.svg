@@ -69,7 +69,7 @@
   <!-- Bar 2: QK^T & PV (100% UNCHANGED) -->
   <text x="476" y="152" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#17211f">② 逐位置打分 QKᵀ 与加权汇合 PV</text>
   <rect x="476" y="160" width="404" height="28" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.5" />
-  <text x="678" y="179" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#936300">100%（完全不省 · 小算例恒为 24 次）</text>
+  <text x="678" y="179" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#936300">100%（不省 · QKᵀ 24 + PV 24 = 48 次）</text>
 
   <!-- Bar 3: W_K & W_V (25% SHRUNK) -->
   <text x="476" y="216" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#17211f">③ K、V 投影权重与乘法 W_K / W_V</text>

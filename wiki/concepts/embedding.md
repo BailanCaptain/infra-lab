@@ -36,6 +36,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L830-L845'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1350'
   - 'raw:sha256-40ffa97b8ee22d51294851ef9b22a4d7f95e98de09cde6305eda542546010cfb.md#L1-L376'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1431-L1434'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -208,7 +209,7 @@ file: embedding-fig-vocab-parallel-qwen3
 | **多卡输出全零向量** | 标准分片路径（`TP > 1`）把不属于本卡的行置零。若编号超出所有分片，求和后可能只得到零向量 | 由 [InputProcessor](token.md#会报什么错) 在入口拦截。`TP = 1` 直接查表，不保证越界时返回零 |
 | **词表补齐（64 对齐）** | `pad_vocab_size` 将词表行数向上对齐到 `64` 的倍数再按 TP 均分 | `Qwen3-8B`（`151,936`）整除 `64` 无需补行；非 `64` 倍数词表规划显存时须按补齐后行数核算 |
 | **预填充上下文并行（PCP）词表分片路径（`PCP > 1`）** | `enable_pcp_embedding_lmhead_weight_sharding` 默认 `True`；仅当预填充上下文并行（Prefill Context Parallel，PCP，把长提示词切给多张卡并行预填充）`> 1` 且模块匹配时改走 `TP × PCP` 切分（`_forward_with_token_exchange`） | 此时入口先在 PCP 组 All-Gather 编号，查表后经 PCP Reduce-Scatter 与 TP All-Reduce 还原；与细粒度 embedding TP 互斥 |
-| **细粒度 `embedding_tensor_parallel_size` 门槛** | 默认 `0`（关闭）；启用时要求同时开启 `recompute_scheduler_enable=true`，且本步 token 数不得超过静态缓冲容量 | 未开 `recompute_scheduler_enable` 启动抛 `AssertionError`；步内 token 超静态容量抛 `ValueError` |
+| **细粒度 `embedding_tensor_parallel_size` 门槛** | 默认 `0`（关闭）；仅适用于 MoE 模型，须满足 `data_parallel_size % module_tp_size == 0`、与实际激活的 PCP 词表分片（`PCP > 1` 且 `enable_pcp_embedding_lmhead_weight_sharding=True`）互斥，且本步 token 数不得超过静态交换缓冲容量（`recompute_scheduler_enable` 仅用于 `oproj`/`mlp` 细粒度 TP，非 PD 分离实例误开该开关反而会在启动期抛 `ValueError`） | 违反 MoE/DP 整除或与实际激活的 PCP 词表分片同开时在启动期拦截；步内 token 超静态交换容量在 `_forward_with_token_exchange` 抛 `ValueError` |
 | **多模态 `inputs_embeds` 绕过查表** | 仅在首个流水线成员入口收到非空 `inputs_embeds` 时跳过查表 | 仍受前序多模态处理器与形状类型契约约束，不能直接向任意入口塞裸外部向量 |
 
 ## 对照源码
@@ -220,11 +221,11 @@ file: embedding-fig-vocab-parallel-qwen3
 需要显式控制的两条扩展路径如下：
 
 - **PCP 词表分片**：`enable_pcp_embedding_lmhead_weight_sharding` 默认 `True`，在 `PCP > 1` 且模块前缀匹配时进入 `_forward_with_token_exchange`（按 `TP × PCP` 切分，PCP 组交换编号与 Reduce-Scatter 归还后再做 TP All-Reduce）；`disable_tp` 优先回落整表复制。
-- **细粒度 embedding TP**：`v0.30.0` 下 `embedding_tensor_parallel_size` 默认 `0`，设为 `> 0` 切换至 `VocabParallelMode.FINE_GRAINED`（同样走 `_forward_with_token_exchange`），与 PCP 分片互斥，且要求同时开启 `recompute_scheduler_enable=true`。
+- **细粒度 embedding TP**：`v0.30.0` 下 `embedding_tensor_parallel_size` 默认 `0`，设为 `> 0` 切换至 `VocabParallelMode.FINE_GRAINED`（同样走 `_forward_with_token_exchange`），须满足四项真实约束：目标模型为 MoE、`data_parallel_size % module_tp_size == 0`、与实际激活的 PCP 词表分片（`PCP > 1` 且 `enable_pcp_embedding_lmhead_weight_sharding=True`）互斥，且单步 token 数不超过静态交换缓冲容量（注意 `recompute_scheduler_enable` 是 `oproj_tensor_parallel_size` / `mlp_tensor_parallel_size` 的约束而非嵌入层约束，非 PD 分离实例开启它会在 `platform.py` 启动报错）。
 
 ### 会报什么错
 
-- **缺少重算调度器**：启用细粒度 `embedding_tensor_parallel_size` 而未设 `recompute_scheduler_enable=true` 时，启动期在 `ascend_config.py` 抛 `AssertionError`。
+- **细粒度 TP 配置违例**：在非 MoE 模型上启用 `embedding_tensor_parallel_size`、未满足 `data_parallel_size % module_tp_size == 0`，或与实际激活的 PCP 词表分片（`PCP > 1` 且 `enable_pcp_embedding_lmhead_weight_sharding=True`）同时启用时，启动期在 `ascend_config.py` / `vocab_parallel_embedding.py` 抛 `AssertionError` 或 `ValueError`；切勿为此在非 PD 实例盲目追加 `recompute_scheduler_enable=true`（会触发 `platform.py` `ValueError`）。
 - **超出静态交换容量**：细粒度路径按启动期计算的静态容量分配通信缓冲，本步 token 数超限时在 `_forward_with_token_exchange` 抛 `ValueError`（`fit the static capacity`）。
 - **词表越界**。标准路径在 `TP > 1` 时按本卡分片掩码，`TP = 1` 直接查表。PCP 联合切分与细粒度 TP 在交换编号后也按分片掩码。入口仍须检查编号，见 [token 报错清单](token.md#会报什么错)。
 
@@ -232,5 +233,5 @@ file: embedding-fig-vocab-parallel-qwen3
 
 - **模型建表与 `inputs_embeds` 绕过分支**：`Qwen3-8B` 词表与不共享设定见配置 [S1]，建层与 `inputs_embeds` 分支见 `vllm/model_executor/models/qwen3.py#L271-L315`[C4]。
 - **上游词表并行与补齐**：`pad_vocab_size`、`VocabParallelEmbeddingShardIndices`、`get_masked_input_and_mask` 与 `VocabParallelEmbedding.forward`（含 TP > 1 非融合分支下 `float8_e4m3fn`/`float8_e5m2` 按 int8 视图归约逻辑）见 `vllm/model_executor/layers/vocab_parallel_embedding.py`（来源 2–3）[C2][C3]。
-- **昇腾分派与四模式实现**：`VocabParallelMode`（`REPLICATED` / `PCP_X_TP` / `FINE_GRAINED` / `STANDARD`）、`_forward_standard`（固定 `torch.ops.vllm.all_reduce`，不再在入口改为 Reduce-Scatter）与 `_forward_with_token_exchange` 见 `vllm_ascend/ops/vocab_parallel_embedding.py`（来源 5–6）[C6]；配置开关与约束见 `vllm_ascend/ascend_config.py`（来源 7–9）[C7][C8][C9]；离线核验快照见 [S10]（四版本演进矩阵见下方合成切片）。
+- **昇腾分派与四模式实现**：`VocabParallelMode`（`REPLICATED` / `PCP_X_TP` / `FINE_GRAINED` / `STANDARD`）、`_forward_standard`（固定 `torch.ops.vllm.all_reduce`，不再在入口改为 Reduce-Scatter）与 `_forward_with_token_exchange` 见 `vllm_ascend/ops/vocab_parallel_embedding.py`（来源 5–6）[C6]；配置开关与约束见 `vllm_ascend/ascend_config.py`（来源 7–9、11）[C7][C8][C9][C11]；离线核验快照见 [S10]（四版本演进矩阵见上方版本切片）。
 - **数值出处与设定**：`Qwen3-8B` 的 `151,936 × 4,096`（`1.16 GiB`）、`TP = 2` 每卡 `75,968` 行（`593.5 MiB`）及 `8 KiB × T` 逻辑载荷均由模型配置与 BF16 字节宽严格推出[D]；“入口零乘法、多卡越界静默置零”由源码静态路径归纳得出[I]；6 行小表、`[0, 2, 3]` 编号及 2 卡切表数值为教学设定[A]。待核：不同批量下入口 `All-Reduce` 与 PCP 交换的实机通信耗时需在目标 NPU 拓扑实测。

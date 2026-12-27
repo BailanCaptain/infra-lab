@@ -41,6 +41,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L542-L631'
   - 'https://huggingface.co/Qwen/Qwen3-8B/raw/main/config.json'
   - 'https://huggingface.co/Qwen/Qwen3-30B-A3B/raw/main/config.json'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L3038-L3080'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -149,18 +150,18 @@ file: request-overview-three-terrains
 
 ## 从 6 词玩具拉到真实标尺：Qwen3-8B 与 Qwen3-30B-A3B 七站张量对照
 
-把 `6` 词 / `4` 维 / `1` 层教学模型放大到 `v0.30.0` 主基线的两款真实标尺模型 **`Qwen3-8B`**（稠密 GQA）与 **`Qwen3-30B-A3B`**（稀疏 MoE），整座模型只是把同一套四件事沿七个站点重复执行 `36` 或 `48` 层，核心结构差异落在站 5 的前馈网络（稠密 SwiGLU ↔ 路由 `128` 选 `8` 专家，权重与显存推导见 [读懂 HF 模型目录](hf-model-anatomy.md)）：
+把 `6` 词 / `4` 维 / `1` 层教学模型放大到 `v0.30.0` 主基线的两款真实标尺模型 **`Qwen3-8B`**（稠密 GQA）与 **`Qwen3-30B-A3B`**（稀疏 MoE），整座模型首尾各走一次分词嵌入与末行打分采样，并把中间的**站 ③–⑤（归一化 + 注意力 + 前馈网络）**沿主干重复执行 `36` 或 `48` 层；两款标尺的核心结构差异落在站 5 的前馈网络（稠密 SwiGLU ↔ 路由 `128` 选 `8` 专家，权重与显存推导见 [读懂 HF 模型目录](hf-model-anatomy.md)）：
 
 ```wiki-diagram
 file: request-overview-fig-transformer-blueprint
 ```
 
-| 穿过模型站点（设本步前向位置行数为 $M$） | `Qwen3-8B`（Dense GQA，共 `36` 层） | `Qwen3-30B-A3B`（Sparse MoE，共 `48` 层） | 对应第一幕深读页 |
+| 穿过模型站点（设本步前向位置行数为 $M$） | `Qwen3-8B`（Dense GQA，共 `36` 层） | `Qwen3-30B-A3B`（Sparse MoE，共 `48` 层） | 对应主线深读页 |
 | --- | --- | --- | --- |
 | **① 分词与校验 / ② Embedding** | `V = 151,936` → 查表输出 **`[M, 4096]`**（不共享输出头） | `V = 151,936` → 查表输出 **`[M, 2048]`**（不共享输出头） | [token](token.md) · [embedding](embedding.md) |
 | **③ RMSNorm + QKV + RoPE** | `Q: [M, 32×128]`，`K/V: [M, 8×128]` | `Q: [M, 32×128]`，`K/V: [M, 4×128]`（显式 `head_dim = 128`，非 `2048/32`） | [矩阵乘](matmul-and-weights.md) · [RoPE](rope.md) |
 | **④ GQA 注意力 + KV Cache + O 投影** | 每词全层 BF16 KV **`144.0 KiB`**；`O_proj` 回到 `[M, 4096]` + 残差 | 每词全层 BF16 KV **`96.0 KiB`**；`O_proj` 回到 `[M, 2048]` + 残差 | [attention-qkv](attention-qkv.md) · [GQA](gqa.md) · [kv-cache](kv-cache.md) |
-| **⑤ Post-RMSNorm + 前馈网络 + 残差** | **Dense SwiGLU**：`4096 → 12288 → 4096`，单词全量激活 `8.19B` | **Sparse MoE**：Router `128` 选 `8`，单专家 `2048 → 768 → 2048`（总参 `30.53B`，单词激活 `3.35B`） | [MLP 与归一化](mlp-residual-norm.md) · [专家并行](expert-parallel.md) |
+| **⑤ Post-RMSNorm + 前馈网络 + 残差** | **Dense SwiGLU**：`4096 → 12288 → 4096`，单词全量激活 `8.19B` | **Sparse MoE**：Router `128` 选 `8`，单专家 `2048 → 768 → 2048`（总参 `30.53B`，单词激活 `3.35B`） | [MLP 与归一化](mlp-residual-norm.md) · [MoE](moe.md) · [专家并行](expert-parallel.md) |
 | **⑥ Final Norm + `lm_head` / ⑦ 采样判停** | 仅取末行 `[1, 4096]` → `logits [1, 151936]` → 采样选号与判停 | 仅取末行 `[1, 2048]` → `logits [1, 151936]` → 采样选号与判停 | [lm_head](lm-head.md) · [sampling](sampling.md) |
 
 在 `Ascend 910B3`（`v0.30.0`，`u = 0.85`）单卡实测中，`Qwen3-8B` 实测权重占 `15.29 GiB`、可用 KV 池 `36.29 GiB`（见 [Ascend 910B3 实测基线](../sources/ascend-910b3-measured-baseline.md)；单层逐站耗时分布暂无本站 `910B3` 实测）。
@@ -207,7 +208,7 @@ curl -s http://127.0.0.1:8000/v1/chat/completions \
 - **支持模型架构与真实标尺配置**：vLLM 自回归生成模型支持说明见官方文档[S1]；`Qwen3-8B` 与 `Qwen3-30B-A3B` 的层数、隐藏维、显式 `head_dim = 128`、路由专家数与词表规模取自官方 `config.json`[S18][S19]。
 - **第 1 件事（模板分词、输入校验与查嵌入表，`v0.30.0`）**：`vllm/renderers/hf.py` 的 `safe_apply_chat_template`、`vllm/tokenizers/hf.py` 与 `vllm/v1/engine/input_processor.py` 的 `_validate_prompt_len` / `_validate_model_input`（来源 2–4）[C4] 在进调度器前完成分词与长度/词表边界校验；模型入口调用 `VocabParallelEmbedding.forward`（`vllm/model_executor/layers/vocab_parallel_embedding.py#L510-L575`）按编号查出初始向量[C9]。
 - **第 2 件事（逐层 Attention / MLP 与写入读取 `KV cache`）**：`vllm/v1/engine/core.py` 的 `EngineCore.step`（`#L589-L620`）与 `Scheduler.schedule`（`scheduler.py#L561-L573`，来源 6–7）按 `num_computed_tokens` 驱动统一预算循环[C6]；每层注意力通过 `vllm/model_executor/layers/attention/attention.py#L485-L530` 写入并读取 `KV cache`[C11]，配合 `layernorm.py`（`RMSNorm`）与 `activation.py`（`SiluAndMul`，来源 12–13）完成归一化、MLP 激活与残差更新。
-- **第 3 件事（取最后一行打分与采样）**：`vllm_ascend/worker/model_runner_v1.py`（`#L1638-L1680` 与 `#L2633-L2646`，来源 15–16）在普通生成路径下用 `logits_indices`（`query_start_loc.gpu[1:num_reqs+1] - 1`）只挑出每个完结提示词的最后一行隐藏向量[C15]，经 `LogitsProcessor`（来源 10）与 `AscendLogitsProcessor`（`vllm_ascend/ops/vocab_parallel_embedding.py#L542-L631`）算出词表分数[C17]，再由 `Sampler.sample`（`vllm/v1/sample/sampler.py#L244-L304`，来源 14）执行贪心或温度概率采样。
+- **第 3 件事（取最后一行打分与采样）**：`vllm_ascend/worker/model_runner_v1.py`（`#L1480-L1485`、`#L1635-L1643`、`#L2633-L2646` 与 `#L3038-L3080`，含 `valid_sampled_token_ids` 置空 `#L3060-L3062` 与异步 `invalid_req_indices` `#L3075-L3077`，来源 15–16、20）在非投机路径下用 `logits_indices`（`query_start_loc.gpu[1:num_reqs+1] - 1`）挑出本步每条请求的末行隐藏向量送入打分与采样，对尚未算完提示词的分块预填充请求则在收尾阶段丢弃该步占位采样结果[C15][C20]；词表打分经 `LogitsProcessor`（来源 10）与 `AscendLogitsProcessor`（`vllm_ascend/ops/vocab_parallel_embedding.py#L542-L631`）完成[C17]，再由 `Sampler.sample`（`vllm/v1/sample/sampler.py#L244-L304`，来源 14）执行贪心或温度概率采样。
 - **第 4 件事（停止条件检查与反分词还原）**：`vllm/v1/core/sched/utils.py` 的 `check_stop`（`#L94-L136`）依次检查 `eos_token_id`、`stop_token_ids`、`max_model_len`、`max_tokens`、`min_tokens` 与 `repetition_detection`[C8]；输出侧 `BaseIncrementalDetokenizer.update`（`vllm/v1/engine/detokenizer.py#L96-L135`）将新生成的编号增量还原为文本[C5]。
 
 数值出处与核验范围：正文的 6 词教学小词表 `E`、按六项示意词表切分、隐藏维度宽度 `4`、1 层教学结构，以及提示词 `"我喜欢"`、`temperature = 0`、`max_tokens = 2` 均为方便入门理解的教学人为设定（与 `embedding.md`、`lm-head.md` 共用同一教学词表与首轮分数设定）[A]；Host CPU / HBM 显存 / AI Core 三地盘概括由执行与存储边界归纳得出[I]；两轮词表分数 `logits₁ = [-0.4, -0.5, 0.2, 2.1, 0.8, 1.0]`、`logits₂ = [-0.8, -1.3, 0.0, 1.0, -0.4, 1.6]`、`T = 1` 概率（`52.3% / 17.4% / 14.3%`）、贪心选词、`KV cache` 终态少 `1` 格以及 `Qwen3-8B` / `Qwen3-30B-A3B` 逐站张量维度与每词 KV 字节均由模型配置与算式推导得出[D]；四版本行号与行为差异见上方版本切片，均已对照本地钉住 commit 源码仓静态核实，不代表逐层 NPU 时延实测。

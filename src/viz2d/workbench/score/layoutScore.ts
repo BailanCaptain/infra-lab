@@ -194,6 +194,7 @@ export interface ScoreLayoutGeometryV25 {
   readonly timeAxisRect: CssRect;
   readonly timeScale: ScoreTimeScaleV25;
   readonly ticks: readonly ScoreTimeTickV25[];
+  readonly clockMs: number;
   readonly playheadX: number;
   readonly playheadVisible: boolean;
   readonly rows: readonly ScoreLayoutRowV25[];
@@ -985,6 +986,7 @@ export function layoutScore(
     timeAxisRect,
     timeScale,
     ticks,
+    clockMs: snapshot.clockMs,
     playheadX,
     playheadVisible,
     rows: Object.freeze(layoutRows),

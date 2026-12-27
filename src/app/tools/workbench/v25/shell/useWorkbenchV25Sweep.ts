@@ -37,10 +37,10 @@ import {
 } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
 import type { SweepCurvePoint } from "../../../../../viz2d/workbench/perf/sweepPlotMath";
 import {
-  createInMemorySweepWorkerFactory,
-  createWorkbenchSweepClient,
-  defaultSweepWorkerFactory,
+  acquireSharedSweepClient,
+  allocateSharedSweepRevision,
   type HydratedSweepBundle,
+  releaseSharedSweepClient,
   type WorkbenchSweepClient,
 } from "../../worker/workbenchSweepClient";
 import type { PerfAxisKindV25, PerfWorkloadPresetV25 } from "./urlCodecV25";
@@ -188,10 +188,7 @@ export function useWorkbenchV25Sweep({
   const sweepClientRef = useRef<WorkbenchSweepClient | null>(null);
   const getSweepClient = useCallback((): WorkbenchSweepClient => {
     if (!sweepClientRef.current || sweepClientRef.current.isDisposed()) {
-      sweepClientRef.current = createWorkbenchSweepClient({
-        workerFactory:
-          typeof Worker !== "undefined" ? defaultSweepWorkerFactory : createInMemorySweepWorkerFactory(),
-      });
+      sweepClientRef.current = acquireSharedSweepClient();
     }
     return sweepClientRef.current;
   }, []);
@@ -199,7 +196,7 @@ export function useWorkbenchV25Sweep({
   useEffect(() => {
     return () => {
       if (sweepClientRef.current) {
-        sweepClientRef.current.dispose();
+        releaseSharedSweepClient(sweepClientRef.current);
         sweepClientRef.current = null;
       }
     };
@@ -308,8 +305,9 @@ export function useWorkbenchV25Sweep({
       : buildV25SweepAxes(effectiveAxisKind);
 
     const seq = ++sweepJobSeqRef.current;
-    const jobIdA = `sweep-${experimentId}-A-${seq}`;
-    const jobIdB = `sweep-${experimentId}-B-${seq}`;
+    const sweepRev = allocateSharedSweepRevision();
+    const jobIdA = `sweep-${experimentId}-r${revision}-A-${seq}`;
+    const jobIdB = `sweep-${experimentId}-r${revision}-B-${seq}`;
 
     const runA = !isColdRestore || coldRestoreTarget.side === "A";
     const runB = Boolean(overridesB) && (!isColdRestore || coldRestoreTarget.side === "B");
@@ -337,11 +335,11 @@ export function useWorkbenchV25Sweep({
     };
 
     const handleReply = (side: Side, jobId: string) => (reply: SweepReply) => {
-      if (reply.jobId !== jobId || reply.revision !== revision) return;
+      if (reply.jobId !== jobId || reply.revision !== sweepRev) return;
       if (reply.type === "point") {
         const entry: SweepPointEntry = {
           jobId,
-          revision,
+          revision: sweepRev,
           point: reply.point,
           summary: reply.summary,
         };
@@ -361,7 +359,7 @@ export function useWorkbenchV25Sweep({
     if (runA) {
       const inputA: SweepInput = {
         jobId: jobIdA,
-        revision,
+        revision: sweepRev,
         experimentId,
         side: "A",
         acceptTightBudgetRisk,
@@ -382,7 +380,7 @@ export function useWorkbenchV25Sweep({
     if (runB && overridesB) {
       const inputB: SweepInput = {
         jobId: jobIdB,
-        revision,
+        revision: sweepRev,
         experimentId,
         side: "B",
         acceptTightBudgetRisk,
@@ -401,8 +399,8 @@ export function useWorkbenchV25Sweep({
     }
 
     return () => {
-      if (runA) client.cancelSweep(jobIdA, revision);
-      if (runB) client.cancelSweep(jobIdB, revision);
+      if (runA) client.cancelSweep(jobIdA, sweepRev);
+      if (runB) client.cancelSweep(jobIdB, sweepRev);
     };
   }, [
     disabled,

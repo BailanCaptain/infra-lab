@@ -616,9 +616,14 @@ function isValidJsonKnobPayload(
   const obj = parsed as Record<string, unknown>;
 
   if (spec.id === "cfg_quantized_all_reduce_config") {
-    const allowed = new Set(["enable", "min_numel"]);
+    const allowed = new Set(["enable", "min_numel", "quant_dtype"]);
     for (const k of Object.keys(obj)) {
       if (!allowed.has(k)) return false;
+    }
+    if ("quant_dtype" in obj && obj.quant_dtype !== null) {
+      if (obj.quant_dtype !== "int8" && obj.quant_dtype !== "mxfp8") {
+        return false;
+      }
     }
     if ("enable" in obj) {
       const enMeta = getRawJsonNumberMeta(obj.enable);
@@ -1879,24 +1884,28 @@ function evaluateRlExtraCleanupRule(state: EngineEvalState): void {
 
 function evaluateGraphCompilationRules(state: EngineEvalState): void {
   const { context, selections, findings, silentOverrides, npugraphEx, staticKernel, superKernel } = state;
-  const graphBreaksFull =
-    context.graphMode === "PIECEWISE" ||
-    context.graphMode === "NONE" ||
-    context.graphMode === "FULL_AND_PIECEWISE";
+  const v034Plus = isV034OrMain(context.version);
+  // v0.34.0 (4fdaeb39) & main (d9945916) preserve npugraph_ex/static_kernel/super_kernel under ordinary PIECEWISE / FULL_AND_PIECEWISE.
+  const graphBreaksFull = v034Plus
+    ? context.graphMode === "NONE"
+    : context.graphMode === "PIECEWISE" ||
+      context.graphMode === "NONE" ||
+      context.graphMode === "FULL_AND_PIECEWISE";
 
-  // 8a. Dependency chain checks (AssertionError before _setup_compile_backend on non-310P)
+  // 8a. Dependency chain checks (v0.30.0/v0.32.0rc assert static->ex; v0.34.0+ dropped the static=True,ex=False config assertion)
   if (context.soc !== "310P") {
-    if (staticKernel && !npugraphEx) {
+    if (!v034Plus && staticKernel && !npugraphEx) {
       findings.push({
         id: "rule-static-kernel-missing-npugraph",
         severity: "blocker",
-        title: "enable_static_kernel=true 缺少前置 enable_npugraph_ex=true（启动 AssertionError）",
+        title:
+          "enable_static_kernel=true 缺少前置 enable_npugraph_ex=true（v0.30.0 / v0.32.0rc 启动 AssertionError）",
         detail:
-          "AscendCompilationConfig 在 A2/A3/A5 上强检 npugraph_ex -> static_kernel 依赖链，关闭 npugraph_ex 同时开启 static_kernel 直接崩溃。",
+          "v0.30.0 / v0.32.0rc 的 AscendCompilationConfig 在 A2/A3/A5 上强检 npugraph_ex -> static_kernel 依赖链（v0.34.0 / main 已移除该启动期断言）。",
         affectedKnobIds: ["cfg_enable_static_kernel", "cfg_enable_npugraph_ex"],
         sources: [
           `vllm-ascend@${VA030}:vllm_ascend/ascend_config.py#L165-L169`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L172-L176`,
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L129-L169`,
         ],
         evidenceLevel: "C",
         fixAction: {
@@ -3832,7 +3841,7 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
         '{"enable":false}',
         "rule-quantized-ar-flashcomm-mutex",
       );
-      const canKeepQuantizedAr = context.soc === "A2" && context.tpSize <= 8;
+      const canKeepQuantizedAr = (context.soc === "A2" || context.soc === "A5") && context.tpSize <= 8;
       const flashcommResetSelections: Record<string, string | number | boolean | null> = {};
       if (Object.hasOwn(selections, "cfg_enable_flashcomm1")) {
         flashcommResetSelections.cfg_enable_flashcomm1 = false;
@@ -3867,22 +3876,42 @@ function evaluateConfigPreconditionsAndSynergies(state: EngineEvalState): void {
               nextSelections: { cfg_quantized_all_reduce_config: '{"enable":false,"min_numel":16777216}' },
             },
       });
-    } else if (qEnabled && (context.soc !== "A2" || context.tpSize > 8)) {
+    } else if (qEnabled && ((context.soc !== "A2" && context.soc !== "A5") || context.tpSize > 8)) {
       findings.push({
         id: "rule-quantized-ar-a2-tp8-blocker",
         severity: "blocker",
-        title: `quantized_all_reduce_config 仅支持 main 分支 Ascend A2 且 TP<=8（当前 ${context.soc} / TP=${context.tpSize}）`,
+        title: `quantized_all_reduce_config 仅支持 v0.34.0 / main Ascend A2 或 A5 且 TP<=8（当前 ${context.soc} / TP=${context.tpSize}）`,
         detail:
-          "v0.34.0 / main quantized_all_reduce.py#L75-L95 仅放行 AscendDeviceType.A2，且 ascend_config.py#L446-L452 在 TP>8 时直接抛 ValueError。",
+          "v0.34.0 / main ascend_config.py#L376-L452 放行 AscendDeviceType.A2（默认 int8）与 AscendDeviceType.A5（默认 mxfp8），且在 TP>8 或 A3/310P 时报错。",
         affectedKnobIds: ["cfg_quantized_all_reduce_config"],
         sources: [
+          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L376-L452`,
           `vllm-ascend@${VAMAIN}:vllm_ascend/distributed/device_communicators/quantized_all_reduce.py#L75-L95`,
-          `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L446-L452`,
         ],
         evidenceLevel: "C",
         fixAction: {
           label: "关闭不支持当前硬件/TP 的 quantized_all_reduce_config",
-          nextSelections: { cfg_quantized_all_reduce_config: '{"enable":false,"min_numel":16777216}' },
+          nextSelections: { cfg_quantized_all_reduce_config: '{"enable":false}' },
+        },
+      });
+    } else if (
+      qEnabled &&
+      context.soc === "A5" &&
+      qObj?.quant_dtype === "int8" &&
+      (qObj.min_numel === undefined || qObj.min_numel === null)
+    ) {
+      findings.push({
+        id: "rule-quantized-ar-a5-int8-min-numel",
+        severity: "blocker",
+        title: 'Ascend A5 选择 quant_dtype="int8" 时必须显式指定 min_numel',
+        detail:
+          "v0.34.0 / main 在 A5 上默认使用 mxfp8（32 MiB 门限）；若显式切换为 int8 且未提供 min_numel，ascend_config.py 校验将失败。",
+        affectedKnobIds: ["cfg_quantized_all_reduce_config"],
+        sources: [`vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L376-L452`],
+        evidenceLevel: "C",
+        fixAction: {
+          label: "改用 A5 默认 mxfp8（或显式补齐 min_numel）",
+          nextSelections: { cfg_quantized_all_reduce_config: '{"enable":true,"quant_dtype":"mxfp8"}' },
         },
       });
     }

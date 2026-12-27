@@ -11,6 +11,7 @@ import {
 } from "react";
 import type { Model } from "../../sim/modelspec/catalog";
 import type { DeployPlanReport } from "../../sim/modelspec/deployCalculator";
+import { resolveCatalogLayerSpec } from "../../sim/modelspec/draftWeights";
 import type { LayerGraph } from "../../sim/modelspec/graph";
 import {
   buildLayerExecution,
@@ -120,7 +121,7 @@ export function Walkthrough({
   const defaultDcp = plan?.inputSummary.dcpSize ?? 1;
   const defaultSharedExpertDp = Boolean(plan?.inputSummary.enableSharedExpertDp);
   const defaultEp = plan?.inputSummary.enableEp ? (plan.inputSummary.epWorldSize ?? 1) : 1;
-  const isMoeLayer = spec.layers[graph.index]?.mlp.kind === "moe";
+  const isMoeLayer = resolveCatalogLayerSpec(spec, graph.index)?.layer.mlp.kind === "moe";
   const defaultMoeFlatWidth = isMoeLayer ? defaultTp * defaultDp * defaultPcp : 1;
   const defaultSharded = defaultTp > 1 || defaultEp > 1 || defaultMoeFlatWidth > 1;
   const defaultPrefillTokens = plan?.roofline.prefillTokens ?? 512;

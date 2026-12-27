@@ -14,12 +14,12 @@ matrix:
       releases/v0.30.0: "`Qwen3Model` 继承 `Qwen2Model.forward`，单条 `[T, H]` 贯穿 36 个 `Qwen3DecoderLayer`，末层补一次最终 `RMSNorm` [C1]"
       releases/v0.32.0rc: "逐层单流残差循环与末层归一化结构不变"
       releases/v0.34.0: "延续相同单流堆叠结构 [C6]"
-      main: "延续相同单流堆叠结构 [C9]"
+      main: "`qwen2.py` 已移除，`Qwen3Model` 独立实现于 `qwen3.py#L325-L435`，延续相同单流残差循环与末层 `self.norm(hidden_states, residual)` [C9]"
   - aspect: 单流残差相加与入口 RMSNorm 融合
     cells:
-      releases/v0.30.0: "`AscendRMSNorm` 在带 `residual` 时调用 `npu_add_rms_norm` 合并「上段相加 + 下段入口归一化」[C2]"
-      releases/v0.32.0rc: "延续 `npu_add_rms_norm` 融合路径"
-      releases/v0.34.0: "延续融合路径，开启 `VLLM_BATCH_INVARIANT` 时接管确定性补丁 [C7]"
+      releases/v0.30.0: "`AscendRMSNorm` 带残差调用 `_C_ascend.npu_add_rms_norm_bias`（`layernorm.py#L88-L95`），合并「上段相加 + 下段入口归一化」[C2]"
+      releases/v0.32.0rc: "延续 `_C_ascend.npu_add_rms_norm_bias` 融合路径"
+      releases/v0.34.0: "改为按条件分派 `npu_add_rms_norm_bias` 与 `npu_add_rms_norm`（`#L95-L108`），开启 `VLLM_BATCH_INVARIANT` 时接管确定性补丁 [C7]"
       main: "同 `v0.34.0`"
   - aspect: 异构多流残差（mHC）C++ 算子与调用链
     cells:
@@ -38,9 +38,9 @@ sources:
   - "vllm@5df63a72:vllm/model_executor/models/qwen2.py#L324-L460"
   - "vllm-ascend@8b228fa5:csrc/torch_binding.cpp#L3525-L3550"
   - "vllm@62d4bc3c:vllm/model_executor/models/qwen2.py#L333-L465"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L47-L130"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130"
   - "vllm-ascend@7f89bbb5:csrc/torch_binding.cpp#L3505-L3530"
-  - "vllm@c410543d:vllm/model_executor/models/qwen2.py#L318-L450"
+  - "vllm@65ada0c4:vllm/model_executor/models/qwen3.py#L325-L435"
   - "vllm-ascend@9228f19e:csrc/torch_binding.cpp#L3505-L3530"
 verified:
   - releases/v0.30.0

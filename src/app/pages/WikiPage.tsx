@@ -1,14 +1,4 @@
-import {
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  ChevronDown,
-  ListTree,
-  Network,
-  PanelRight,
-  Search,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, ChevronDown, Network, PanelRight, Search, X } from "lucide-react";
 import {
   type JSX,
   lazy,
@@ -23,6 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
+import { fragmentId } from "../../content/wiki/anchors";
 import { alignCalcLabels } from "../../content/wiki/CalcBlock";
 import {
   ensurePage,
@@ -34,14 +25,14 @@ import {
 } from "../../content/wiki/index";
 import { pageDisplayTitle, pageShortTitle, splitPageTitle } from "../../content/wiki/param-display";
 import { getReadingStopContext, type ReadingStopContext } from "../../content/wiki/reading-paths";
-import { groupRelations, prerequisiteRelations } from "../../content/wiki/relations";
 import {
   type CompiledNode,
   parseRawRef,
   parseRepoRef,
   type RegistryEntry,
   resolveCanonicalPageId,
-} from "../../content/wiki/schema";
+} from "../../content/wiki/refs";
+import { groupRelations, prerequisiteRelations } from "../../content/wiki/relations";
 import { EvidenceBadge, Term } from "../../content/wiki/Term";
 import { buildToc } from "../../content/wiki/toc";
 import type { AscendKnobSpec, resolveKnobLifecycle } from "../../sim/knobs";
@@ -65,7 +56,7 @@ import {
 } from "../wiki/highlightBus";
 import { resolveLabSpecimenVariant } from "../wiki/labSpecimenVariant";
 import { hasPageToc, type PageHeading, PageTocSide, readHeadings } from "../wiki/PageToc";
-import { isPostV030ParamPage } from "../wiki/paramVersion";
+import { isPostV030ParamPage, loadParamVersionCatalog } from "../wiki/paramVersion";
 import { requestOpenQuickSearch } from "../wiki/quickSearchEvents";
 import { ReaderResizeHandle } from "../wiki/ReaderResizeHandle";
 import { ReadingPathExitSignpost, ReadingPathRibbon, type ReadingTitleOf } from "../wiki/ReadingPathSignpost";
@@ -102,7 +93,7 @@ let knobModuleTask: Promise<KnobCatalogModule> | undefined;
 function loadKnobCatalogModule(): Promise<KnobCatalogModule> {
   if (resolvedKnobModule) return Promise.resolve(resolvedKnobModule);
   if (!knobModuleTask) {
-    knobModuleTask = import("../../sim/knobs").then((mod) => {
+    knobModuleTask = Promise.all([import("../../sim/knobs"), loadParamVersionCatalog()]).then(([mod]) => {
       const counts = new Map<string, number>();
       for (const spec of mod.ASCEND_KNOB_CATALOG) {
         const leaf = knobLeafName(spec);
@@ -189,25 +180,6 @@ if (import.meta.env.MODE === "test") {
   void loadFallbackMarkdown();
 }
 
-const desktopDirectory = () => window.matchMedia("(min-width: 1025px)").matches;
-function subscribeDirectory(listener: () => void) {
-  const media = window.matchMedia("(min-width: 1025px)");
-  media.addEventListener("change", listener);
-  return () => media.removeEventListener("change", listener);
-}
-
-/**
- * 窄窗目录抽屉状态机：跨过桌面断点（进入或离开桌面常驻栏）时清零窄窗临时展开态，
- * 保证 1440 → 1000 手动展开 → 1440 → 1000 回到收起，且不触碰目录内分组的手动展开集合。
- */
-export function resolveDirectoryDrawerState(
-  prev: { readonly desktop: boolean; readonly directoryOpen: boolean },
-  nextDesktop: boolean,
-): { readonly desktop: boolean; readonly directoryOpen: boolean } {
-  if (prev.desktop === nextDesktop) return prev;
-  return { desktop: nextDesktop, directoryOpen: false };
-}
-
 /**
  * 左侧目录激活项滚动计算：
  * - 条目已在目录容器可视区内时严格保持原 `scrollTop`（零位移，点击目录切页绝不跳回顶部或抖动）；
@@ -288,16 +260,87 @@ export function resolvePageKnobRadarTarget(page: KnobRadarPage): PageKnobRadarTa
   if (!spec) return null;
   const params = new URLSearchParams();
   params.set("fromPage", page.id);
+  params.set("knob", spec.id);
   const mainOnlyPage = isPostV030ParamPage(page);
   if (mainOnlyPage || resolveLifecycle(spec, "v0.30.0") === "main-only") params.set("ver", "main");
   return { to: `/tools?${params.toString()}`, knobId: spec.id, knobName: spec.name };
+}
+
+/**
+ * 从全库快捷搜索（Ctrl+K）进入一篇知识页时，若命中的关键词/符号仅出现在默认折叠的
+ * `## 对照源码`（`details.wiki-source-check`）内而未出现在主正文/标题/摘要中，
+ * 自动展开该折叠区并返回首个命中元素以供滚动定位。
+ */
+export function expandSourceSectionForSearchQuery(
+  container: HTMLElement,
+  rawQuery: string,
+  pageMeta?: { readonly title?: string | undefined; readonly summary?: string | undefined },
+): HTMLElement | null {
+  const q = rawQuery.trim().toLowerCase();
+  if (q.length < 2) return null;
+  const details = container.querySelector<HTMLDetailsElement>("details.wiki-source-check");
+  if (!details) return null;
+
+  const metaHay = `${pageMeta?.title ?? ""} ${pageMeta?.summary ?? ""}`.toLowerCase();
+  const visibleParts: string[] = [metaHay];
+  for (const child of Array.from(container.children)) {
+    if (child === details || child.classList.contains("wiki-sources")) continue;
+    visibleParts.push((child.textContent ?? "").toLowerCase());
+  }
+  const visibleHay = visibleParts.join("\n");
+  const detailsBody = details.querySelector<HTMLElement>(".wiki-source-check-body") ?? details;
+  const detailsHay = (detailsBody.textContent ?? "").toLowerCase();
+  if (!detailsHay) return null;
+
+  const tokens = [
+    ...new Set(
+      (q.match(/[a-z0-9_./:-]{3,}|[\u3400-\u9fff]{2,}/gi) ?? [])
+        .map((t) => t.toLowerCase())
+        .filter((t) => t.length >= 2),
+    ),
+  ];
+
+  const exactInVisible = visibleHay.includes(q);
+  const exactInDetails = detailsHay.includes(q);
+  let matchedByQuery = false;
+  if (exactInVisible) return null;
+  if (exactInDetails) {
+    matchedByQuery = true;
+  } else if (tokens.length > 0) {
+    const allInVisible = tokens.every((t) => visibleHay.includes(t));
+    if (allInVisible) return null;
+    const allInDetails = tokens.every((t) => detailsHay.includes(t));
+    const distinctCodeToken = tokens.find((t) => /[_\-/.:]|\d/.test(t) && t.length >= 4);
+    const codeOnlyInDetails = Boolean(
+      distinctCodeToken && !visibleHay.includes(distinctCodeToken) && detailsHay.includes(distinctCodeToken),
+    );
+    matchedByQuery = allInDetails || codeOnlyInDetails;
+  }
+  if (!matchedByQuery) return null;
+
+  details.open = true;
+  const candidates = detailsBody.querySelectorAll<HTMLElement>("h3, h4, tr, li, p, pre, code");
+  for (const node of candidates) {
+    const text = (node.textContent ?? "").toLowerCase();
+    if (!text) continue;
+    if (exactInDetails ? text.includes(q) : tokens.every((t) => text.includes(t))) {
+      return node;
+    }
+  }
+  if (!exactInDetails) {
+    for (const node of candidates) {
+      const text = (node.textContent ?? "").toLowerCase();
+      if (tokens.some((t) => text.includes(t))) return node;
+    }
+  }
+  return details.querySelector<HTMLElement>("h2") ?? details;
 }
 
 export function WikiPage() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { pages, revision, mode, diagrams, skipped } = useSyncExternalStore(
+  const { pages, revision, liveSyncEpoch, mode, diagrams, skipped } = useSyncExternalStore(
     subscribeReader,
     getReaderState,
     getReaderState,
@@ -336,6 +379,7 @@ export function WikiPage() {
         location={location}
         pages={pages}
         revision={revision}
+        liveSyncEpoch={liveSyncEpoch}
         mode={mode}
         diagrams={diagrams}
         skipped={skipped}
@@ -360,6 +404,7 @@ function WikiPageInner({
   location,
   pages,
   revision,
+  liveSyncEpoch,
   mode,
   diagrams,
   skipped,
@@ -379,6 +424,7 @@ function WikiPageInner({
   location: ReturnType<typeof useLocation>;
   pages: RegistryEntry[];
   revision: string;
+  liveSyncEpoch: number;
   mode: "build" | "local";
   diagrams: Map<string, string>;
   skipped: ReadonlySet<string>;
@@ -401,7 +447,6 @@ function WikiPageInner({
     }
   }, [panel, isDocked, undockStage]);
   const [directoryQuery, setDirectoryQuery] = useState("");
-  const [directoryOpen, setDirectoryOpen] = useState(false);
   const [pageError, setPageError] = useState("");
   const rawPage = activeId ? getPage(activeId) : undefined;
   const knownPage = Boolean(canonicalId);
@@ -415,9 +460,15 @@ function WikiPageInner({
   const page = rawPage ?? (isTransitioningPage ? lastLoadedPageRef.current : undefined);
   const displayPageId = page?.fm.id ?? activeId;
   const prevDisplayPageIdRef = useRef<string | undefined>(displayPageId);
+  const prevSyncEpochRef = useRef<number>(liveSyncEpoch);
   useEffect(() => {
     const prevId = prevDisplayPageIdRef.current;
     prevDisplayPageIdRef.current = displayPageId;
+    const syncAdvanced = prevSyncEpochRef.current !== liveSyncEpoch;
+    prevSyncEpochRef.current = liveSyncEpoch;
+    if (syncAdvanced) {
+      evidenceController.invalidateFallback(revision);
+    }
     if (!displayPageId) return;
     const ev = evidenceController.getState();
     // Only reset/re-sync evidence when actively switching between two Wiki articles or when revision changes,
@@ -425,7 +476,7 @@ function WikiPageInner({
     if (ev.pageId === displayPageId || (prevId && prevId !== displayPageId)) {
       evidenceController.syncContext(displayPageId, revision);
     }
-  }, [displayPageId, revision, evidenceController]);
+  }, [displayPageId, revision, liveSyncEpoch, evidenceController]);
   const openSourceEvidence = useCallback(
     (sourceIndex: number, trigger: HTMLElement | null) => {
       if (!displayPageId) return;
@@ -513,19 +564,9 @@ function WikiPageInner({
       registerWikiHost({
         currentId: displayPageId,
         evidenceController,
-        onQuickSearchNavigate: () => setDirectoryOpen(false),
       }),
     [displayPageId, evidenceController, registerWikiHost],
   );
-  const desktop = useSyncExternalStore(subscribeDirectory, desktopDirectory, () => true);
-  const [prevDesktop, setPrevDesktop] = useState(desktop);
-  if (desktop !== prevDesktop) {
-    const nextDrawer = resolveDirectoryDrawerState({ desktop: prevDesktop, directoryOpen }, desktop);
-    setPrevDesktop(nextDrawer.desktop);
-    if (nextDrawer.directoryOpen !== directoryOpen) {
-      setDirectoryOpen(nextDrawer.directoryOpen);
-    }
-  }
   const toc = useMemo(() => buildToc(pages), [pages]);
   const query = directoryQuery.trim().toLocaleLowerCase();
   const matchingIds = useMemo(
@@ -574,7 +615,7 @@ function WikiPageInner({
     markPageRead(canonicalId, pages, skipped);
     setLastReadPageId(canonicalId, pages, skipped);
   }, [id, canonicalId, rawPage?.fm.id, pages, skipped]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: A new snapshot must retry the external page loader.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A new snapshot or live reconnect epoch must retry the external page loader.
   useEffect(() => {
     setPageError("");
     if (!activeId) return;
@@ -585,7 +626,7 @@ function WikiPageInner({
     return () => {
       live = false;
     };
-  }, [activeId, revision]);
+  }, [activeId, revision, liveSyncEpoch]);
   const prefetchPage = useCallback((targetId: string | undefined) => {
     if (!targetId) return;
     void ensurePage(targetId, { silent: true }).catch(() => {});
@@ -708,18 +749,7 @@ function WikiPageInner({
   return (
     <div className="reader-content">
       <div className={`wiki-shell is-panel-${panel}${isDocked ? " is-docked" : ""}`}>
-        <details
-          className="reader-directory"
-          open={desktop || directoryOpen}
-          onToggle={(event) => {
-            if (!desktop) setDirectoryOpen(event.currentTarget.open);
-          }}
-        >
-          <summary>
-            <ListTree size={17} aria-hidden="true" />
-            主题目录
-            <ChevronDown size={15} aria-hidden="true" />
-          </summary>
+        <aside className="reader-directory" aria-label="知识库主题目录">
           {isDocked && (
             <nav className="wiki-toc-mini-rail" aria-label="分屏章节快捷锚点">
               <button
@@ -757,7 +787,7 @@ function WikiPageInner({
           )}
           <div className="reader-directory-body">
             <div className="w-bar wiki-toc-head">
-              <Link className="reader-overview" to="/?section=toc" onClick={() => setDirectoryOpen(false)}>
+              <Link className="reader-overview" to="/?section=toc">
                 全部主题 <span>{pages.length}</span>
               </Link>
               <div className="w-row">
@@ -770,7 +800,6 @@ function WikiPageInner({
                   }
                   data-testid="wiki-toc-view-switch"
                   title="打开知识导览星图"
-                  onClick={() => setDirectoryOpen(false)}
                 >
                   <Network size={12} aria-hidden="true" />
                   <span>导览星图</span>
@@ -881,7 +910,6 @@ function WikiPageInner({
                                   };
                                 }
                               }}
-                              onClick={() => setDirectoryOpen(false)}
                             >
                               <span className="wiki-toc-link-text">
                                 <span className="wiki-toc-link-lead">{lead}</span>
@@ -930,7 +958,7 @@ function WikiPageInner({
             </nav>
           </div>
           <ReaderResizeHandle side="directory" />
-        </details>
+        </aside>
 
         <main className="wiki-main" id="main-content" tabIndex={-1}>
           {isGraphView && (
@@ -1301,7 +1329,16 @@ export const Article = memo(function Article({
 }) {
   // hash 路由下 `#/wiki/<id>#锚点` 的锚点在 location.hash。跨页链接、页内链接、直接打开
   // 带锚点的地址都走这里；换页时新正文和标题 id 已在同一次提交里渲染好。
-  const { hash } = useLocation();
+  const { hash, state: locationState } = useLocation();
+  const quickSearchState =
+    locationState && typeof locationState === "object"
+      ? (locationState as { readonly quickSearchQuery?: unknown; readonly quickSearchNonce?: unknown })
+      : null;
+  const quickSearchQuery =
+    typeof quickSearchState?.quickSearchQuery === "string" ? quickSearchState.quickSearchQuery : "";
+  const quickSearchNonce =
+    typeof quickSearchState?.quickSearchNonce === "number" ? quickSearchState.quickSearchNonce : 0;
+  const handledQuickSearchKeyRef = useRef<string>("");
   const hasContent = Boolean(body || compiled);
   const [selectionToolbarActive, setSelectionToolbarActive] = useState(false);
   const [fallbackCommitSeq, setFallbackCommitSeq] = useState(0);
@@ -1414,7 +1451,6 @@ export const Article = memo(function Article({
     if (el && resizeObserver) resizeObserver.observe(el);
     el?.addEventListener("load", scheduleAlign, true);
     window.addEventListener("wheel", interrupt, { passive: true });
-    window.addEventListener("touchmove", interrupt, { passive: true });
     window.addEventListener("keydown", onKeyDown);
 
     const settleTimer = setTimeout(() => {
@@ -1430,10 +1466,54 @@ export const Article = memo(function Article({
       resizeObserver?.disconnect();
       el?.removeEventListener("load", scheduleAlign, true);
       window.removeEventListener("wheel", interrupt);
-      window.removeEventListener("touchmove", interrupt);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [hash, page.id, hasContent, isTransitioning, fallbackCommitSeq, diagrams.size]);
+  // 从 Ctrl+K 搜到仅位于「## 对照源码」折叠区内的符号或条文时，自动展开折叠区并滚到首个命中项
+  // biome-ignore lint/correctness/useExhaustiveDependencies: fallbackCommitSeq 确保异步 Markdown 渲染后重新检测并展开对照源码
+  useEffect(() => {
+    if (hash || !quickSearchQuery || !page.id || !hasContent || isTransitioning) return;
+    const key = `${page.id}|${quickSearchQuery}|${quickSearchNonce}`;
+    if (handledQuickSearchKeyRef.current === key) return;
+    const el = bodyRef.current;
+    if (!el) return;
+    const hitEl = expandSourceSectionForSearchQuery(el, quickSearchQuery, {
+      title: page.title,
+      summary: page.summary,
+    });
+    if (!hitEl) return;
+    handledQuickSearchKeyRef.current = key;
+    expandAncestorDetails(hitEl);
+    onPrewarmEvidence?.();
+    let scrolled = false;
+    const raf = requestAnimationFrame(() => {
+      scrolled = true;
+      hitEl.scrollIntoView?.({ block: "center" });
+      hitEl.classList.add("is-anchor-target");
+    });
+    const timer = setTimeout(() => {
+      hitEl.classList.remove("is-anchor-target");
+    }, 1800);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      if (!scrolled && handledQuickSearchKeyRef.current === key) {
+        handledQuickSearchKeyRef.current = "";
+      }
+      hitEl.classList.remove("is-anchor-target");
+    };
+  }, [
+    hash,
+    quickSearchQuery,
+    quickSearchNonce,
+    page.id,
+    page.title,
+    page.summary,
+    hasContent,
+    isTransitioning,
+    fallbackCommitSeq,
+    onPrewarmEvidence,
+  ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: body、compiled 与 fallbackCommitSeq 变化均代表正文 DOM 更新，需重读标题锚点
   useLayoutEffect(() => {
     const el = bodyRef.current;
@@ -1778,6 +1858,40 @@ export const Article = memo(function Article({
       }),
     [page.id, page.type, page.title, page.aliases, page.verified, page.summary, knobCatalogReady],
   );
+  const articleErrataHref = useMemo(() => {
+    const anchor = fragmentId(hash)?.trim() || "";
+    const firstRepoSource = page.sources.find((s) => parseRepoRef(s) !== null);
+    const parsedRepo = firstRepoSource ? parseRepoRef(firstRepoSource) : null;
+    const pinnedUrl = firstRepoSource ? hrefOfSource(firstRepoSource) : undefined;
+    const pageUrl = anchor ? `/#/wiki/${page.id}#${anchor}` : `/#/wiki/${page.id}`;
+    const repoCommit = parsedRepo ? `${parsedRepo.repo}@${parsedRepo.commit}` : "";
+    const versionRefs = versionOrder(page.verified).map(versionLabel);
+    const versionEnvParts = [
+      ...(versionRefs.length > 0 ? [versionRefs.join(", ")] : []),
+      ...(repoCommit ? [repoCommit] : []),
+    ];
+    const lines = [
+      `- 页面 ID: \`${page.id}\``,
+      ...(anchor ? [`- 章节锚点: \`#${anchor}\``] : []),
+      ...(repoCommit ? [`- 基线提交 SHA: \`${repoCommit}\``] : []),
+      ...(pinnedUrl ? [`- 固定源码链接: ${pinnedUrl}`] : []),
+      ...(firstRepoSource ? [`- 证据引用: \`${firstRepoSource}\``] : []),
+      "",
+      "### 勘误说明",
+      "（请补充源码变更、行号偏移或结论差异）",
+    ];
+    const params = new URLSearchParams({
+      template: "bug_or_errata.yml",
+      area: "知识库正文 / 图示勘误（wiki）",
+      title: `[勘误] ${page.id}${anchor ? `#${anchor}` : ""}`,
+      page_url: pageUrl,
+      description: lines.join("\n"),
+    });
+    if (versionEnvParts.length > 0) {
+      params.set("version_env", versionEnvParts.join(" · "));
+    }
+    return `https://github.com/BailanCaptain/infra-lab/issues/new?${params.toString()}`;
+  }, [page.id, page.sources, page.verified, hash]);
   const article = (
     <article className="wiki-article">
       <header className="wiki-article-head">
@@ -1903,16 +2017,35 @@ export const Article = memo(function Article({
               >
                 工坊定位
               </Link>
-              {knobTarget && (
+              <a
+                className="wiki-colophon-link"
+                data-testid="article-report-errata"
+                href={articleErrataHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="发现源码变更、行号漂移或结论偏差？一键预填 GitHub 勘误模板"
+              >
+                源码过期 / 提勘误 ↗
+              </a>
+              {knobTarget ? (
                 <Link
                   className="wiki-colophon-link is-knob-link"
                   data-testid="article-open-workbench"
                   to={knobTarget.to}
-                  title={`前往推理工作台核验 ${knobTarget.knobName} 的启动参数组合与版本边界`}
+                  title={`前往推理工作台定位并核验 ${knobTarget.knobName} 的启动参数组合与版本边界`}
                 >
                   去推理工作台验证 →
                 </Link>
-              )}
+              ) : page.type === "param" ? (
+                <Link
+                  className="wiki-colophon-link is-knob-link"
+                  data-testid="article-open-workbench"
+                  to={`/tools?fromPage=${encodeURIComponent(page.id)}${isPostV030ParamPage(page) ? "&ver=main" : ""}`}
+                  title="前往推理工作台核验启动命令与硬件边界（该参数暂无专用旋钮）"
+                >
+                  前往推理工作台 →
+                </Link>
+              ) : null}
             </div>
           </div>
 
@@ -1972,17 +2105,16 @@ export const Article = memo(function Article({
               <ol className="wiki-pagetoc-list">
                 {headings.map((h) => (
                   <li key={h.id} className={`is-h${h.level}`}>
-                    <a
-                      href={`#${h.id}`}
+                    <Link
+                      to={{ pathname: `/wiki/${page.id}`, search: location.search, hash: `#${h.id}` }}
                       className="wiki-pagetoc-link"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        scrollToWikiFragment(`#${h.id}`);
+                      onClick={() => {
+                        if (fragmentId(location.hash) === h.id) scrollToWikiFragment(`#${h.id}`);
                         setOpenPopover(null);
                       }}
                     >
                       {h.text}
-                    </a>
+                    </Link>
                   </li>
                 ))}
               </ol>

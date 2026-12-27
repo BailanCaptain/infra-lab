@@ -43,6 +43,14 @@ export function SpRowSplitScene2D({
   const rsProgressRows = f.phase > 1 ? 4 : f.phase === 1 ? f.local * 4 : 0;
   const agProgressRows = f.phase > 3 ? 4 : f.phase === 3 ? Math.max(0, (f.local - 0.18) / 0.82) * 4 : 0;
   const rowOwner = Math.floor(inspectRow / 2);
+  const inspectRsDone = f.phase > 1 || (f.phase === 1 && rsProgressRows >= inspectRow + 0.62);
+  const inspectNormDone =
+    f.phase > 2 ||
+    (f.phase === 2 &&
+      (norm.written[inspectRow]! >= 1 || (norm.rows.includes(inspectRow) && norm.divided === 1)));
+  const inspectAgDone = f.phase > 3 || (f.phase === 3 && agProgressRows >= inspectRow + 0.65);
+  const inspectProjDone = f.phase === 4 && (progress >= 1 || proj.written[inspectRow]! >= 1);
+  const showingFullTensorIntro = f.phase === 0 && f.local < 0.4;
 
   return (
     <div className="wiki-s2d" data-scene-2d="sequence-parallel">
@@ -71,37 +79,69 @@ export function SpRowSplitScene2D({
 
       <div className="wiki-s2d-equation-bar">
         <code>
-          {f.phase === 0 ? (
+          {showingFullTensorIntro ? (
+            <>
+              完整逻辑激活 [4×4]（行 t0–t3 × 4 通道）准备沿行边界 t1 | t2 切分；当前追踪行 t{inspectRow}「
+              {SP_TOKENS[inspectRow]}」（归卡{rowOwner}）
+            </>
+          ) : f.phase === 0 ? (
             <>
               t{inspectRow}「{SP_TOKENS[inspectRow]}」初态：卡0 部分和 [
               {SP_PARTIALS[0]![inspectRow]!.join(",")}] 与 卡1 部分和 [
               {SP_PARTIALS[1]![inspectRow]!.join(",")}] 尚未归约相加
             </>
           ) : f.phase === 1 ? (
-            <>
-              t{inspectRow}「{SP_TOKENS[inspectRow]}」Reduce-Scatter：[
-              {SP_PARTIALS[0]![inspectRow]!.join(",")}] + [{SP_PARTIALS[1]![inspectRow]!.join(",")}] ={" "}
-              <strong>[{SP_SUM[inspectRow]!.join(",")}]</strong>（归卡{rowOwner} 持有）
-            </>
+            inspectRsDone ? (
+              <>
+                t{inspectRow}「{SP_TOKENS[inspectRow]}」Reduce-Scatter 落稳：[
+                {SP_PARTIALS[0]![inspectRow]!.join(",")}] + [{SP_PARTIALS[1]![inspectRow]!.join(",")}] ={" "}
+                <strong>[{SP_SUM[inspectRow]!.join(",")}]</strong>（归卡{rowOwner} 持有）
+              </>
+            ) : (
+              <>
+                t{inspectRow}「{SP_TOKENS[inspectRow]}」Reduce-Scatter 传输中：待两卡部分和落稳后在卡
+                {rowOwner} 逐通道相加
+              </>
+            )
           ) : f.phase === 2 ? (
-            <>
-              t{inspectRow}「{SP_TOKENS[inspectRow]}」本地 RMSNorm（卡{rowOwner}）：[
-              {SP_SUM[inspectRow]!.join(",")}] ÷ RMS({SP_RMS[inspectRow]}) ={" "}
-              <strong>[{SP_NORMALIZED[inspectRow]!.map(formatMathNumber).join(",")}]</strong>
-            </>
+            inspectNormDone ? (
+              <>
+                t{inspectRow}「{SP_TOKENS[inspectRow]}」本地 RMSNorm（卡{rowOwner}）：[
+                {SP_SUM[inspectRow]!.join(",")}] ÷ RMS({SP_RMS[inspectRow]}) ={" "}
+                <strong>[{SP_NORMALIZED[inspectRow]!.map(formatMathNumber).join(",")}]</strong>
+              </>
+            ) : (
+              <>
+                t{inspectRow}「{SP_TOKENS[inspectRow]}」本地 RMSNorm（卡{rowOwner}）：正在求均方根 RMS(
+                {SP_RMS[inspectRow]}) 并逐通道缩放…
+              </>
+            )
           ) : f.phase === 3 ? (
-            <>
-              t{inspectRow}「{SP_TOKENS[inspectRow]}」All-Gather：归一化行 [
-              {SP_NORMALIZED[inspectRow]!.map(formatMathNumber).join(",")}] 由卡{rowOwner}{" "}
-              原样复制补齐至另一卡
-            </>
-          ) : (
+            inspectAgDone ? (
+              <>
+                t{inspectRow}「{SP_TOKENS[inspectRow]}」All-Gather 已落稳：归一化行 [
+                {SP_NORMALIZED[inspectRow]!.map(formatMathNumber).join(",")}] 已由卡{rowOwner}{" "}
+                复制补齐至另一卡
+              </>
+            ) : (
+              <>
+                t{inspectRow}「{SP_TOKENS[inspectRow]}」All-Gather 传输中：卡{rowOwner}{" "}
+                正把已归一化行复制发往卡
+                {1 - rowOwner}…
+              </>
+            )
+          ) : inspectProjDone ? (
             <>
               t{inspectRow}「{SP_TOKENS[inspectRow]}」全链路：[{SP_PARTIALS[0]![inspectRow]!.join(",")}] + [
               {SP_PARTIALS[1]![inspectRow]!.join(",")}] = <strong>[{SP_SUM[inspectRow]!.join(",")}]</strong> →
               ÷ RMS({SP_RMS[inspectRow]}) ={" "}
               <strong>[{SP_NORMALIZED[inspectRow]!.map(formatMathNumber).join(",")}]</strong> → TP 列切输出 [
               {SP_PROJECTED[inspectRow]!.map((x) => formatMathNumber(+x.toFixed(2))).join(", ")}]
+            </>
+          ) : (
+            <>
+              t{inspectRow}「{SP_TOKENS[inspectRow]}」TP 列切投影中：完整归一化行 [
+              {SP_NORMALIZED[inspectRow]!.map(formatMathNumber).join(",")}] 正与两卡权重列逐通道点积…
             </>
           )}
         </code>
@@ -211,7 +251,7 @@ export function SpRowSplitScene2D({
                       f.phase > 3 ||
                       (f.phase === 3 && (isLocal || agProgressRows >= r + 0.65)) ||
                       (f.phase === 2 && isLocal && localNormCommitted);
-                    const projDone = f.phase === 4 && (progress >= 0.96 || proj.written[r]! > 0);
+                    const projDone = f.phase === 4 && (progress >= 1 || proj.written[r]! >= 1);
                     return (
                       <div key={r} className="wiki-s2d-sp-proj-row">
                         <span

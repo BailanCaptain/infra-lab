@@ -578,12 +578,11 @@ describe("P1-6 · AISBench 对账绑定完整部署拓扑指纹", () => {
     expect(lane.previous).not.toBeNull();
     // Confirm previous step at 32.65s is indeed a mixed step (contains non-decode members)
     expect(lane.previous!.members.some((m) => m.phase !== "decode")).toBe(true);
-    // lastPureDecode must either be null or strictly an all-decode step
-    if (lane.lastPureDecode) {
-      expect(lane.lastPureDecode.members.length).toBeGreaterThan(0);
-      expect(lane.lastPureDecode.members.every((m) => m.phase === "decode")).toBe(true);
-      expect(lane.lastPureDecode.stepIndex).toBeLessThan(lane.previous!.stepIndex);
-    }
+    // Unconditionally assert lastPureDecode is present and strictly an earlier all-decode step
+    expect(lane.lastPureDecode).not.toBeNull();
+    expect(lane.lastPureDecode!.members.length).toBeGreaterThan(0);
+    expect(lane.lastPureDecode!.members.every((m) => m.phase === "decode")).toBe(true);
+    expect(lane.lastPureDecode!.stepIndex).toBeLessThan(lane.previous!.stepIndex);
   });
 
   it("P2-A · Decode 显存比例 0.81 紧预算下 KV 块不足阻塞交接，等待归因纯 KV 而非满槽", async () => {

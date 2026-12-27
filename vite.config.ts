@@ -152,6 +152,7 @@ export default defineConfig({
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 1500,
+    assetsInlineLimit: (filePath) => (filePath.endsWith(".woff2") ? false : undefined),
     rolldownOptions: {
       output: {
         codeSplitting: {
@@ -168,8 +169,23 @@ export default defineConfig({
             },
             {
               name: "markdown-katex",
-              test: /node_modules[\\/](?:katex|rehype-katex|remark-|rehype-|unified|react-markdown|micromark|mdast-|hast-|unist-|vfile|property-information|space-separated-tokens|comma-separated-tokens|html-url-attributes|decode-named-character-reference|character-entities|zwitch|longest-streak|ccount|markdown-table|bail|trough|devlop|is-plain-obj|trim-lines|escape-string-regexp)/,
+              test: /node_modules[\\/](?:katex[\\/]dist[\\/]katex(?:\.min)?\.m?js|rehype-katex|remark-|rehype-|unified|react-markdown|micromark|mdast-|hast-|unist-|vfile|property-information|space-separated-tokens|comma-separated-tokens|html-url-attributes|decode-named-character-reference|character-entities|zwitch|longest-streak|ccount|markdown-table|bail|trough|devlop|is-plain-obj|trim-lines|escape-string-regexp)/,
               priority: 30,
+            },
+            {
+              name: "sim-shared",
+              test: /[\\/]src[\\/]sim[\\/]shared[\\/](?:diagnosticSanitizer|yamlRedactor)\.ts/,
+              priority: 30,
+            },
+            {
+              name: "sim-catalog",
+              test: /[\\/]src[\\/]sim[\\/]catalog[\\/]/,
+              priority: 28,
+            },
+            {
+              name: "sim-rules-types",
+              test: /[\\/]src[\\/]sim[\\/]rules[\\/]types\.ts/,
+              priority: 28,
             },
             {
               name: "wiki-snapshot",

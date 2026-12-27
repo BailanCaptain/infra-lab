@@ -140,7 +140,7 @@ decode 阶段形状高度重复，录一次能复放成千上万次，是线上�
 
 需要区分**捕获范围**与**编译结构**。**FX 图**（`torch.fx` 函数级计算图）是 `torch.compile` 表示算子及依赖的中间图，昇腾按档位走两条编译与捕获路线：
 
-- **分段分支（`PIECEWISE` / `FULL_AND_PIECEWISE`）**：调用上游切分配置并追加 `vllm::mla_forward`、`vllm::dsa_forward`（**DSA**，动态稀疏注意力）、`vllm::minimax_m3_fused_sparse_forward` 等切点，把 FX 图切成多段；同时主动关闭扩展图编译器 `npugraph_ex`、静态核与超核，改走本地融合编译（`fusion_pass_compile`），每段子图各包一层 `ACLGraphWrapper`。
+- **分段分支（`PIECEWISE` / `FULL_AND_PIECEWISE`）**：调用上游切分配置并追加 `vllm::mla_forward`、`vllm::dsa_forward`（**DSA**，动态稀疏注意力）、`vllm::minimax_m3_fused_sparse_forward` 等切点，把 FX 图切成多段；在 `v0.30.0` 主基线（及 `v0.32.0rc`）中会同步关闭扩展图编译器 `npugraph_ex`、静态核与超核，改走本地融合编译（`fusion_pass_compile`），每段子图各包一层 `ACLGraphWrapper`（`v0.34.0` / `main` 已取消普通分段图的静默清零，改为逐段保留 `npugraph_ex` 编译，详见文末「对照源码 · [版本差异](#版本差异)」）。
 - **纯整图分支（`FULL` / `FULL_DECODE_ONLY`）**：主动清空 `splitting_ops = []`。编译后端 `AscendCompiler` 再查 `enable_npugraph_ex`：默认 `True` 时走 `npugraph_ex_compile` 做整图融合，显式设 `False` 时仍交本地 `fusion_pass_compile`；最终在整段模型外包一层 `ACLGraphWrapper` 整趟捕获。
 
 下面这张对照图把编译期 FX 切分与运行期五档分派放在同一视图里（特别区分 `FULL` 在后端支持时混合批也整图回放，而 `FULL_DECODE_ONLY` 混入 prefill 即退回 eager）：
@@ -194,7 +194,7 @@ file: graph-mode-wrapper-flow
 **编译期优化（`npugraph_ex`）与 `torch.compile` 分段图、`ACL Graph` 构成三层分工：**
 
 - **最上层（上游 `torch.compile` 分段图框架）**：分段模式下按 `splitting_ops` 切开 FX 图；昇腾纯整图档位（`FULL` / `FULL_DECODE_ONLY`）主动清空 `splitting_ops`。
-- **中间层（昇腾编译后端 `AscendCompiler`）**：`NPUPlatform` 虽将 `simple_compile_backend` 设为 `"eager"` 以关闭上游默认编译路径，但实际通过 `AscendCompiler` 与 `ACLGraphWrapper` 接管编译与图回放——开启 `enable_npugraph_ex` 时走 `npugraph_ex` 做整图融合；关闭时走本地融合管理器 `fusion_pass_compile`；`NONE` 与分段模式会主动把 `npugraph_ex` 置假。**torchair**（昇腾图引擎 GE 的 PyTorch 前端）仅在 `npugraph_ex` 导入、适配或编译的 `try` 块抛出 `ImportError` 时作为兼容退路，其他运行时异常不会通过它降级。
+- **中间层（昇腾编译后端 `AscendCompiler`）**：`NPUPlatform` 虽将 `simple_compile_backend` 设为 `"eager"` 以关闭上游默认编译路径，但实际通过 `AscendCompiler` 与 `ACLGraphWrapper` 接管编译与图回放——开启 `enable_npugraph_ex` 时走 `npugraph_ex` 做图融合；关闭时走本地融合管理器 `fusion_pass_compile`；`v0.30.0` / `v0.32.0rc` 下 `NONE` 与分段模式会主动把 `npugraph_ex` 置假（`v0.34.0` / `main` 普通分段模式改为保留，仅 `NONE`、不支持硬件或可断图关闭）。**torchair**（昇腾图引擎 GE 的 PyTorch 前端）仅在 `npugraph_ex` 导入、适配或编译的 `try` 块抛出 `ImportError` 时作为兼容退路，其他运行时异常不会通过它降级。
 - **最底层（[ACL Graph](acl-graph.md)）**：将最终定型的算子序列按固定宽度录成静态图并整串回放。
 
 旁路 **xlite**（昇腾轻量级低时延图运行时）默认关闭，需在额外配置中单独开启；开启后平台会把主模型原生图档位降到 `FULL_DECODE_ONLY` 或关闭原生捕获：
@@ -222,7 +222,7 @@ file: graph-mode-layer-fig-xlite-stack
 | **同时传了显式捕获表与 `max_cudagraph_capture_size` 却启动报错** | 显式表经 `max_num_batched_tokens` 过滤、去重及序列并行（SP）筛选后，最大值必须严格等于显式上限 | 仅传捕获表让系统自动派生上限，或按过滤后的有效最大值对齐上限 |
 | **捕获期报流资源不足或旧 HDK `Alloc sq cq fail`** | 包装层识别 `Insufficient_Stream_Resources`、`207008`+`stream resource` 及旧 **HDK**（昇腾驱动与固件包）的 `Alloc sq cq fail`（**SQ/CQ**，任务提交与完成队列分配失败）后重抛提示 | 缩减捕获档位、调低上限或改用 `FULL_DECODE_ONLY`，并核对 HDK（25.5.1+）/ CANN 配套 |
 | **开了 `VLLM_LOGGING_LEVEL=DEBUG` 回放断言失败或时延飙升** | 包装器每步遍历直接位置参数中的 `Tensor` 核对 `data_ptr()`，地址变动直接触发断言并增加每步 Host 开销 | 检查调用方是否更换了固定输入缓冲；生产环境切回 `INFO` 级别 |
-| **以为把图档位设为 `NONE` 就能保留编译期融合做单变量实验** | 昇腾 `_setup_compile_backend` 在 `cudagraph_mode == NONE` 时同步关闭编译模式与 `npugraph_ex`；分段模式也会静默关 `npugraph_ex` | 区分图档位、编译后端与单条融合开关，按变量隔离对照（见[编译图融合](npugraph-ex.md)） |
+| **以为把图档位设为 `NONE` 就能保留编译期融合做单变量实验** | 昇腾 `_setup_compile_backend` 在 `cudagraph_mode == NONE` 时同步关闭编译模式与 `npugraph_ex`（`v0.30.0` / `v0.32.0rc` 分段模式也会静默关 `npugraph_ex`；`v0.34.0+` 普通分段图保留） | 区分图档位、编译后端与单条融合开关，按变量隔离对照（见[编译图融合](npugraph-ex.md)） |
 | **开启图模式时传空捕获表或 `0` 上限试图关图** | 启用图时显式空列表或 `<= 0` 上限会触发配置断言失败 | 关图请使用 `--enforce-eager` 或 `-cc.cudagraph_mode=NONE` |
 
 ## 对照源码

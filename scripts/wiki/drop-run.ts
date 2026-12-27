@@ -239,7 +239,7 @@ async function executeDrop(
       atomicText(baseFile, JSON.stringify([...files]));
       return files;
     });
-    for (const [path, text] of base) replaceText(stageRoot, path, text);
+    for (const [path, text] of base) replaceText(stageRoot, path, text, { durable: false });
     mirrorPublicIllustrations(root, stageRoot);
     const repairsFile = join(dir, "repairs.json");
     const repairs = new Map<string, { repair: string; previousOutput?: unknown }>(
@@ -524,7 +524,7 @@ async function executeDrop(
         });
         for (const [path] of wikiContents(stageRoot))
           if (!base.has(path) && !path.startsWith("wiki/raw/")) replaceText(stageRoot, path, null);
-        for (const [path, text] of base) replaceText(stageRoot, path, text);
+        for (const [path, text] of base) replaceText(stageRoot, path, text, { durable: false });
         mirrorPublicIllustrations(root, stageRoot);
       }
     }

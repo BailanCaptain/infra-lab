@@ -73,13 +73,15 @@ for (const [kind, scene] of scenes.entries()) {
     });
     await expect(canvas).toHaveAttribute("data-result", scene.result);
     await figure.screenshot({ path: `${evidence}/${kind}-end.png` });
+    const is2D = (await figure.getAttribute("data-media")) === "2d";
+    const labelSelector = is2D ? ".wiki-s2d-cell-num" : ".wiki-inference-label.value:visible";
     for (let phase = 0; phase < scene.phases; phase++) {
       await seek(figure, (phase + 0.99) / scene.phases);
-      const overlaps = await canvas.locator(".wiki-inference-label.value:visible").evaluateAll((nodes) => {
+      const { count, overlaps } = await canvas.locator(labelSelector).evaluateAll((nodes) => {
         const boxes = nodes
-          .filter((n) => n.textContent?.trim())
+          .filter((n) => n.textContent?.trim() && n.getBoundingClientRect().width > 0)
           .map((n) => ({ text: n.textContent, r: n.getBoundingClientRect() }));
-        return boxes.flatMap((a, i) =>
+        const hits = boxes.flatMap((a, i) =>
           boxes
             .slice(i + 1)
             .filter(
@@ -89,7 +91,19 @@ for (const [kind, scene] of scenes.entries()) {
             )
             .map((b) => `${a.text}/${b.text}`),
         );
+        return { count: boxes.length, overlaps: hits };
       });
+      if (is2D) {
+        const visibleTextCount = await canvas
+          .locator(".wiki-s2d-cell-num, .wiki-s2d-section-head")
+          .evaluateAll(
+            (nodes) =>
+              nodes.filter((n) => n.textContent?.trim() && n.getBoundingClientRect().width > 0).length,
+          );
+        expect(visibleTextCount, `phase ${phase} non-empty 2D labels`).toBeGreaterThan(0);
+      } else {
+        expect(count, `phase ${phase} non-empty WebGL labels`).toBeGreaterThan(0);
+      }
       expect(overlaps, `phase ${phase} readable numeric labels`).toEqual([]);
     }
     await seek(figure, 1);
@@ -229,49 +243,7 @@ test("KV explains requests and keeps every action visibly moving", async ({ page
   }
 });
 
-test("KV phone layout retains the whole cache and readable labels", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
-  await page.goto("/#/wiki/block-table#scene-inference-mechanism-1");
-  const f = page.getByTestId("scene-inference-mechanism-1");
-  await f.scrollIntoViewIfNeeded();
-  await expect(f).toHaveAttribute("data-ready", "true");
-  const canvas = f.locator(".wiki-scene-canvas");
-  for (const progress of [1.85 / 6, 2.45 / 6, 2.99 / 6, 3.95 / 6, 1]) {
-    await seek(f, progress);
-    const problems = await canvas.evaluate((host) => {
-      const bounds = host.getBoundingClientRect();
-      const labels = [...host.querySelectorAll<HTMLElement>(".wiki-inference-label")]
-        .filter(
-          (node) =>
-            !node.hidden && node.textContent?.trim() && getComputedStyle(node).visibility !== "hidden",
-        )
-        .map((node) => ({ text: node.textContent, rect: node.getBoundingClientRect() }));
-      const clipped = labels
-        .filter(
-          ({ rect }) =>
-            rect.left < bounds.left ||
-            rect.right > bounds.right ||
-            rect.top < bounds.top ||
-            rect.bottom > bounds.bottom,
-        )
-        .map(({ text }) => text);
-      const overlaps = labels.flatMap((a, i) =>
-        labels
-          .slice(i + 1)
-          .filter(
-            (b) =>
-              Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left) > 3 &&
-              Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top) > 4,
-          )
-          .map((b) => `${a.text}/${b.text}`),
-      );
-      return { clipped, overlaps, overflow: host.scrollWidth > host.parentElement!.clientWidth };
-    });
-    expect(problems).toEqual({ clipped: [], overlaps: [], overflow: false });
-  }
-});
-
-test("narrow viewport keeps final labels inside the canvas", async ({ page }) => {
+test("narrow desktop viewport keeps final labels inside the canvas", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 1100 });
   for (const [kind, scene] of scenes.entries()) {
     await page.goto(`/#/wiki/${scene.page}#scene-inference-mechanism-${kind}`);

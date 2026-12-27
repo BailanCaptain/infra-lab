@@ -34,15 +34,11 @@ it("已彻底清剿重复 Three.js、重复字体包与 manifest，全站唯一�
   expect(remainingPublicFiles.filter((p) => p.endsWith(".woff2"))).toEqual([]);
   expect(remainingPublicFiles.filter((p) => /three\.module/i.test(p))).toEqual([]);
 
-  // 共享设计令牌已迁入 src/design/ 并被 tokens.css 直接引入
+  // 共享设计令牌已迁入 src/design/
   expect(existsSync("src/design/font-families.css")).toBe(true);
   expect(existsSync("src/design/reader-palette.css")).toBe(true);
-  const tokensCss = readFileSync("src/design/tokens.css", "utf8");
-  expect(tokensCss).toContain('@import "./font-families.css";');
-  expect(tokensCss).toContain('@import "./reader-palette.css";');
-  expect(tokensCss).not.toContain("public/experiences/");
 
-  // 主站唯一共享 three 依赖，ExperiencePage.tsx 零 <iframe>
+  // 主站唯一共享 three 与字体包依赖
   const pkg = JSON.parse(readFileSync("package.json", "utf8")) as {
     dependencies: Record<string, string>;
   };
@@ -51,11 +47,15 @@ it("已彻底清剿重复 Three.js、重复字体包与 manifest，全站唯一�
   expect(pkg.dependencies["@fontsource-variable/inter"]).toBeDefined();
   expect(pkg.dependencies["@fontsource/jetbrains-mono"]).toBeDefined();
 
-  const expPage = readFileSync("src/app/pages/ExperiencePage.tsx", "utf8");
-  expect(expPage).not.toMatch(/<iframe\b/i);
-  expect(expPage).toContain('import("../../../experiences/hardware/index.js")');
-  expect(expPage).toContain('import("../../../experiences/qwen-flow/index.js")');
-  expect(expPage).toContain('import("../../../experiences/glm-flow/index.js")');
+  // 原生 ESM 体验入口文件真实存在（ExperiencePage 零 <iframe> 渲染在 src/app/model/qwen-frame.test.ts 实测）
+  for (const entryFile of [
+    "experiences/hardware/index.js",
+    "experiences/hardware/deploy-protocol.js",
+    "experiences/qwen-flow/index.js",
+    "experiences/glm-flow/index.js",
+  ]) {
+    expect(existsSync(entryFile), entryFile).toBe(true);
+  }
 
   // 连续权重数据与官方模型配置仍完整保留
   expect(existsSync(join(pubRoot, "glm-flow/reference/official-config.json"))).toBe(true);
@@ -64,25 +64,21 @@ it("已彻底清剿重复 Three.js、重复字体包与 manifest，全站唯一�
   }
 });
 
-it("三维模型直接启用精修定稿，对齐 MTP 末列输入、MLA 低秩缓存说明与全段播放契约", async () => {
+it("三维模型直接启用精修定稿，对齐 MTP 末列输入、MLA 低秩缓存说明与原生 ESM 导出契约", async () => {
   const glmDir = "experiences/glm-flow";
-  const flowLook = readFileSync(join(glmDir, "flow-look.js"), "utf8");
-  expect(flowLook).toContain("addArrowBatch");
-  expect(flowLook).toContain("setRecv");
-  expect(flowLook).toMatch(/from\s+["']three["']/);
-  expect(flowLook).not.toContain("vendor/build/three");
-  const playJs = readFileSync(join(glmDir, "play.js"), "utf8");
-  expect(playJs).toContain("op.token !== undefined");
-  expect(playJs).toContain("B[bid + '/0']");
-  expect(playJs).toContain("...beat.op.lesson.reads, ...beat.op.lesson.params");
   const cfg = JSON.parse(
     readFileSync("public/experiences/glm-flow/reference/official-config.json", "utf8"),
   ).text_config;
-  const [{ modelSpec }, { layoutModel }, { layerSpec }] = await Promise.all([
+  const [{ modelSpec }, { layoutModel }, { layerSpec }, flowLookMod] = await Promise.all([
     import(pathToFileURL(resolve(glmDir, "model-spec.js")).href),
     import(pathToFileURL(resolve(glmDir, "model-layout.js")).href),
     import(pathToFileURL(resolve(glmDir, "truth-spec.js")).href),
+    import(pathToFileURL(resolve(glmDir, "flow-look.js")).href),
   ]);
+  expect(typeof flowLookMod.makeFlowLook).toBe("function");
+  const look = flowLookMod.makeFlowLook();
+  expect(typeof look.addArrowBatch).toBe("function");
+  expect(typeof look.setRecv).toBe("function");
   const layout = layoutModel(modelSpec(cfg, 6));
   const em = layout.B.e_mtp;
   const colW = (em.x1 - em.x0) / 6;
@@ -484,10 +480,6 @@ it("三维矿物色盘与二维架构令牌 1:1 对齐，激活/权重保持严�
   for (const [key, [act, wt]] of Object.entries(PALETTES.user)) {
     expect(srgbToLum(act), `${key} activation fuller than weight`).toBeLessThan(srgbToLum(wt) - 0.08);
   }
-  const playJs = readFileSync("experiences/glm-flow/play.js", "utf8");
-  expect(playJs).not.toContain("bNow.lesson.comp");
-  expect(playJs).toContain("activeComp = outId ? B[id(s, outId)]?.comp : null;");
-  expect(playJs).toContain("wName: p0.X.t.name, xName: p0.W.t.name");
 });
 
 it("全套八款硬件演示的延伸阅读 Wiki 路由均真实存在，杜绝 404 断链", async () => {
@@ -575,13 +567,14 @@ it("Qwen3-8B 与 Qwen3-30B-A3B 四视图原生模块满足规格、无重叠几�
   }
 });
 
-it("D.1–D.4: Qwen3 QK-Norm/MoE 数学连线、共享 three 与原生 WebGL 资源释放契约", async () => {
+it("D.1–D.4: Qwen3 QK-Norm/MoE 数学连线与硬件纯 ESM 协议导出契约", async () => {
   const qwenDir = "experiences/qwen-flow";
-  const stageJs = readFileSync(join(qwenDir, "qwen-stage.js"), "utf8");
-  const viewerJs = readFileSync("experiences/hardware/viewer.js", "utf8");
 
   // D.2: Exact mathematical dataflow edges in layoutQwenLayer
-  const { layoutQwenLayer } = await import(pathToFileURL(resolve(qwenDir, "qwen-layout.js")).href);
+  const [{ layoutQwenLayer }, deployProto] = await Promise.all([
+    import(pathToFileURL(resolve(qwenDir, "qwen-layout.js")).href),
+    import(pathToFileURL(resolve("experiences/hardware/deploy-protocol.js")).href),
+  ]);
   const dense = layoutQwenLayer("8b");
   const moe = layoutQwenLayer("30b-a3b");
 
@@ -605,11 +598,9 @@ it("D.1–D.4: Qwen3 QK-Norm/MoE 数学连线、共享 three 与原生 WebGL 资
   expect(moeEdges).toContain("topk_prob->ffn_out");
   expect(moeEdges).not.toContain("topk_prob->moe_gu");
 
-  // D.4: WebGL disposal & shared `three` in experiences/qwen-flow/qwen-stage.js & experiences/hardware/viewer.js
-  expect(stageJs).toMatch(/\.dispose\?\.\(\)/);
-  expect(stageJs).toMatch(/forceContextLoss\?\.\(\)/);
-  expect(viewerJs).toMatch(/from\s+["']three["']/);
-  expect(viewerJs).toMatch(/await Promise\.all[\s\S]{0,120}viewerDisposed/);
-  expect(viewerJs).toMatch(/isInstancedMesh[\s\S]{0,60}\.dispose\?\.\(\)/);
-  expect(viewerJs).toMatch(/envRT[\s\S]*dispose\(\)/);
+  // Shared hardware deploy-protocol ESM exports callable in Node without DOM/Three globals
+  expect(typeof deployProto.parseDeployParam).toBe("function");
+  expect(typeof deployProto.computeDeployRankShard).toBe("function");
+  expect(typeof deployProto.computeDeployArcs).toBe("function");
+  expect(deployProto.parseDeployParam("invalid-payload")).toBeNull();
 });

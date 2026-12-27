@@ -116,7 +116,7 @@ file: hardware-plate-cutaway-specimen
 
 ## v0.30.0 四族昇腾硬件：从 SoC 识别到 HardwareProfile
 
-在 `v0.30.0` 主基线中，`vllm_ascend/device/` 将芯片差异统一收敛为**四大家族不可变能力档案（`HardwareProfile`）**（`v0.32.0rc+` 新增 A5 `requires_2d_nz_linear_input` 与默认 MRV2，`v0.34.0+` 新增 `WeightFormat` 枚举与 A5 `RUNTIME_CUSTOM_OPS`，见上方版本切片）：
+在 `v0.30.0` 主基线中，`vllm_ascend/device/` 将芯片差异统一收敛为**四大家族不可变能力档案（`HardwareProfile`）**（`v0.32.0rc+` 新增 A5 `requires_2d_nz_linear_input` 与默认 MRV2，`v0.34.0+` 新增 `WeightFormat` 枚举与 A5 `RUNTIME_CUSTOM_OPS`，见文末「对照源码 · [版本差异](#版本差异)」）：
 
 - **编译期与运行期双校验锁卡**：构建阶段按 `SOC_VERSION` 写入编译期家族 `AscendDeviceType`（`A2`、`A3`、`_310P`、`A5`）；Worker 启动时调用 `check_ascend_device_type()` 比对 `torch_npu.npu.get_soc_version()`（`220..225` 为 `A2`、`250..256` 为 `A3`、`200..205` 为 `_310P`、`260` 为 `A5`）。**标准 `pip install vllm-ascend` 默认 wheel 仅面向 `A2`**，跨卡族混跑在启动期立即抛 `RuntimeError`。
 - **语义契约驱动执行分路**：`get_current_hardware_profile()` 绑定当前家族档案，上层通过 `*Family / *Mode / *Policy` 与 `profile.supports(HardwareCapability.X)` 选择注意力后端、量化格式、绑核与图编译路径：

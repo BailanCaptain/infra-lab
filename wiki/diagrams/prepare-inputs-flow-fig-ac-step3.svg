@@ -15,8 +15,8 @@
 
   <!-- Left: Persistent Batch Inputs -->
   <rect x="20" y="46" width="236" height="168" rx="9" fill="#f7f5ef" stroke="#b8bcb5" stroke-width="1.4"/>
-  <rect x="20" y="46" width="236" height="32" rx="9" fill="#4d5652"/>
-  <rect x="20" y="66" width="236" height="12" fill="#4d5652"/>
+  <rect x="20" y="46" width="236" height="32" rx="9" fill="#66716d"/>
+  <rect x="20" y="66" width="236" height="12" fill="#66716d"/>
   <text x="138" y="68" text-anchor="middle" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif" font-size="14" font-weight="700" fill="#ffffff">持久批次 + 调度计划</text>
 
   <rect x="32" y="88" width="212" height="54" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>

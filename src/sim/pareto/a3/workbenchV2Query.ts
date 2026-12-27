@@ -15,6 +15,7 @@ import {
   STEP_OP_FAMILIES,
   type StepOpFamily,
 } from "./stepLayerClock";
+import type { WorkbenchDeploymentReport, WorkbenchSimulationRun } from "./trace/types";
 import {
   type ActivityWindow,
   type BatchMemberFact,
@@ -67,7 +68,6 @@ import {
   type WorkbenchPreemptionRecord,
   type WorkbenchRunSummary,
 } from "./workbenchContracts";
-import type { WorkbenchDeploymentReport, WorkbenchSimulationRun } from "./workbenchTrace";
 import {
   ADMISSION_KINDS,
   buildPdTransferIdMap,

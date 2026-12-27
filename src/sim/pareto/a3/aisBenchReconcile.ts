@@ -1,4 +1,6 @@
-import { diffAisBenchReports, importAisBenchPerformanceFile } from "./aisBenchImport";
+import { normalizeAscendCalcCardAlias } from "../../modelspec/deployCards";
+import { normalizeWeightPrecisionAlias } from "../../modelspec/precisions";
+import { diffAisBenchReports, importTelemetryFile } from "./aisBenchImport";
 import { AISBENCH_STATS, STAT_METRICS, WINDOW_METRICS } from "./aisBenchMetrics";
 import type {
   AisBenchPerfReport,
@@ -9,6 +11,7 @@ import type {
   WindowMetric,
   WindowRow,
 } from "./aisBenchTypes";
+import type { TelemetryAdapterMetadata, TelemetrySourceFormat } from "./telemetryAdapters";
 import type { PoolRole } from "./workbenchContracts";
 import { loadValue } from "./workbenchRuntime";
 import type { RuntimeLoad } from "./workbenchSnapshots";
@@ -39,12 +42,18 @@ export interface RoleDeploymentFingerprint {
 
 export interface DeploymentFingerprintPayload {
   readonly topology: string;
+  readonly cardId?: string;
+  readonly version?: string;
+  readonly totalDeviceGiB?: number;
+  readonly weightRevision?: string | null;
+  readonly workloadSummary?: string;
   readonly weightPrecision: string;
   readonly kvCacheDtype: string;
   readonly cudagraphMode: string;
   readonly weightNzMode: number;
   readonly pdGatewayPolicy: string | null;
   readonly pdGatewayApiReplicas: number | null;
+  readonly includeVisionEncoder?: boolean;
   readonly roles: readonly RoleDeploymentFingerprint[];
 }
 
@@ -65,6 +74,13 @@ export interface Measurement {
   issues: string[];
   context: Context;
   attested: boolean;
+  detectedFormat?: TelemetrySourceFormat;
+  telemetryMeta?: TelemetryAdapterMetadata;
+}
+
+export interface ReadMeasurementOptions {
+  /** Optional baseline Prometheus `/metrics` snapshot for `before + after` diff imports. */
+  readonly beforeText?: string | null;
 }
 
 function formatRoleSummary(r: RoleDeploymentFingerprint): string {
@@ -157,6 +173,30 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
       }
     }
   }
+  if (pa.cardId && pb.cardId && pa.cardId !== pb.cardId) {
+    diffA.push(`硬件 ${pa.cardId}`);
+    diffB.push(`硬件 ${pb.cardId}`);
+  }
+  if (pa.version && pb.version && pa.version !== pb.version) {
+    diffA.push(`版本 ${pa.version}`);
+    diffB.push(`版本 ${pb.version}`);
+  }
+  if (
+    pa.totalDeviceGiB !== undefined &&
+    pb.totalDeviceGiB !== undefined &&
+    Math.abs(pa.totalDeviceGiB - pb.totalDeviceGiB) > 1e-2
+  ) {
+    diffA.push(`显存 ${pa.totalDeviceGiB} GiB`);
+    diffB.push(`显存 ${pb.totalDeviceGiB} GiB`);
+  }
+  if ((pa.weightRevision ?? null) !== (pb.weightRevision ?? null)) {
+    diffA.push(`权重版本 ${pa.weightRevision ?? "默认"}`);
+    diffB.push(`权重版本 ${pb.weightRevision ?? "默认"}`);
+  }
+  if (pa.workloadSummary && pb.workloadSummary && pa.workloadSummary !== pb.workloadSummary) {
+    diffA.push(`负载长度 ${pa.workloadSummary}`);
+    diffB.push(`负载长度 ${pb.workloadSummary}`);
+  }
   if (pa.weightPrecision !== pb.weightPrecision) {
     diffA.push(`权重 ${pa.weightPrecision}`);
     diffB.push(`权重 ${pb.weightPrecision}`);
@@ -181,13 +221,21 @@ function describeDeploymentMismatch(a: Context, b: Context): string {
     diffA.push(`网关副本 ${pa.pdGatewayApiReplicas ?? 1}`);
     diffB.push(`网关副本 ${pb.pdGatewayApiReplicas ?? 1}`);
   }
+  if (Boolean(pa.includeVisionEncoder) !== Boolean(pb.includeVisionEncoder)) {
+    diffA.push(pa.includeVisionEncoder ? "含视觉编码器(ViT+EC)" : "仅文本主干");
+    diffB.push(pb.includeVisionEncoder ? "含视觉编码器(ViT+EC)" : "仅文本主干");
+  }
 
   const left = diffA.length > 0 ? diffA.join(" / ") : (a.deploymentSummary ?? a.topology);
   const right = diffB.length > 0 ? diffB.join(" / ") : (b.deploymentSummary ?? b.topology);
   return `导入时部署配置（${left}）与当前运行推演拓扑（${right}）不一致`;
 }
 
-export function buildMeasurementContext(report: WorkbenchDeploymentReport, load: RuntimeLoad): Context {
+export function buildMeasurementContext(
+  report: WorkbenchDeploymentReport,
+  load: RuntimeLoad,
+  jobsOverride?: readonly { readonly input: number; readonly output: number }[],
+): Context {
   const c = report.effectiveConfig;
   const roles: RoleDeploymentFingerprint[] = report.roles.map((r) => {
     const s = r.plan.inputSummary;
@@ -223,14 +271,35 @@ export function buildMeasurementContext(report: WorkbenchDeploymentReport, load:
       allowLongMaxModelLen,
     };
   });
+  const effectiveJobs = jobsOverride ?? report.jobs;
+  let minIn = Number.POSITIVE_INFINITY;
+  let maxIn = 0;
+  let minOut = Number.POSITIVE_INFINITY;
+  let maxOut = 0;
+  for (const j of effectiveJobs) {
+    if (j.input < minIn) minIn = j.input;
+    if (j.input > maxIn) maxIn = j.input;
+    if (j.output < minOut) minOut = j.output;
+    if (j.output > maxOut) maxOut = j.output;
+  }
+  const workloadSummary =
+    effectiveJobs.length > 0
+      ? `${effectiveJobs.length}req:in${minIn}-${maxIn}/out${minOut}-${maxOut}`
+      : "0req";
   const payload: DeploymentFingerprintPayload = {
     topology: c.topology,
+    cardId: c.cardId,
+    version: c.version,
+    totalDeviceGiB: Number(report.hardware.hbmGiB.toFixed(2)),
+    weightRevision: c.weightRevision ?? report.model.weightRevision ?? null,
+    workloadSummary,
     weightPrecision: c.weightPrecision,
     kvCacheDtype: c.kvCacheDtype,
     cudagraphMode: c.enforceEager ? "NONE" : c.cudagraphMode,
     weightNzMode: c.weightNzMode,
     pdGatewayPolicy: c.topology === "pd" ? (c.pdGatewayPolicy ?? "legacy-greedy") : null,
     pdGatewayApiReplicas: c.topology === "pd" ? Math.max(1, Math.floor(c.pdGatewayApiReplicas ?? 1)) : null,
+    ...(c.includeVisionEncoder && report.model.spec.visionSpec ? { includeVisionEncoder: true } : {}),
     roles,
   };
   const fingerprint = `dep:${fnv1a64Hex(JSON.stringify(payload))}`;
@@ -464,9 +533,40 @@ function checkMetadataDeploymentParams(
     issues.push(`部署参数组合（${summary}）无法整体匹配当前任一角色实例`);
   }
 
+  const rawCard = meta.card_id ?? meta.cardId ?? meta.hardware;
+  if (typeof rawCard === "string" && rawCard.trim() && params.cardId) {
+    const normalizedCard = normalizeAscendCalcCardAlias(rawCard) ?? rawCard.trim().toLowerCase();
+    if (normalizedCard !== params.cardId.toLowerCase()) {
+      issues.push(`硬件卡型 ${rawCard} 与当前部署（${params.cardId}）不同`);
+    }
+  }
+
+  const rawVersion = meta.vllm_ascend_version ?? meta.version;
+  if (typeof rawVersion === "string" && rawVersion.trim() && params.version) {
+    if (rawVersion.trim().toLowerCase() !== params.version.toLowerCase()) {
+      issues.push(`vLLM-Ascend 版本 ${rawVersion} 与当前部署（${params.version}）不同`);
+    }
+  }
+
+  const rawDeviceGiB = finiteNumber(meta.total_device_gib ?? meta.totalDeviceGiB ?? meta.hbm_gib);
+  if (
+    rawDeviceGiB !== null &&
+    params.totalDeviceGiB !== undefined &&
+    Math.abs(rawDeviceGiB - params.totalDeviceGiB) > 0.05
+  ) {
+    issues.push(`可见显存 ${rawDeviceGiB} GiB 与当前部署（${params.totalDeviceGiB} GiB）不同`);
+  }
+
+  const rawWeightRev = meta.weight_revision ?? meta.weightRevision;
+  if (typeof rawWeightRev === "string" && rawWeightRev.trim() && params.weightRevision) {
+    if (rawWeightRev.trim() !== params.weightRevision) {
+      issues.push(`权重版本 ${rawWeightRev} 与当前部署（${params.weightRevision}）不同`);
+    }
+  }
+
   const rawPrecision = meta.precision ?? meta.weight_precision ?? meta.weightPrecision;
   if (typeof rawPrecision === "string" && rawPrecision.trim()) {
-    const norm = rawPrecision.trim().toLowerCase();
+    const norm = normalizeWeightPrecisionAlias(rawPrecision) ?? rawPrecision.trim().toLowerCase();
     if (norm !== params.weightPrecision.toLowerCase()) {
       issues.push(`权重精度 ${rawPrecision} 与当前部署（${params.weightPrecision}）不同`);
     }
@@ -508,13 +608,20 @@ function checkMetadataDeploymentParams(
   }
 }
 
-export function readMeasurement(text: string, name: string, context: Context, attested = false): Measurement {
-  if (text.length > 8 * 1024 * 1024) throw Error("AISBench 文件限 8 MiB");
+export function readMeasurement(
+  text: string,
+  name: string,
+  context: Context,
+  attested = false,
+  options?: ReadMeasurementOptions,
+): Measurement {
+  if (text.length > 8 * 1024 * 1024) throw Error("实测遥测文件限 8 MiB");
   const raw = text.trim().replace(/^\uFEFF/, "");
   const isJson = /^[{[]/.test(raw) || /\.json$/i.test(name);
   const root = isJson ? JSON.parse(raw) : {};
-  const { importedReport, derivedReport } = importAisBenchPerformanceFile(raw, name, {
+  const { importedReport, derivedReport, detectedFormat, telemetryMeta } = importTelemetryFile(raw, name, {
     slo: context.load.slo,
+    beforeText: options?.beforeText ?? null,
   });
   const report = derivedReport
     ? mergeDerivedWithSummaryFallback(importedReport, derivedReport).report
@@ -523,35 +630,64 @@ export function readMeasurement(text: string, name: string, context: Context, at
   if (
     !Object.values(report.sampleRows).some((r) => Object.values(r.cells).some((c) => c.value !== null)) &&
     !Object.values(report.totals).some((t) => t.scalar.value !== null)
-  )
-    throw Error("未识别到 AISBench 性能指标，请检查 JSON / CSV 列名。");
+  ) {
+    if (telemetryMeta?.prometheusCounterResets && telemetryMeta.prometheusCounterResets.length > 0) {
+      throw Error(
+        `Prometheus 差分检测到计数器回绕/进程重启（${telemetryMeta.prometheusCounterResets.join("、")}），无法生成有效窗口实测指标。`,
+      );
+    }
+    throw Error(
+      "未识别到有效性能指标，请检查 AISBench / vLLM Bench / msServiceProfiler / Prometheus 文件格式。",
+    );
+  }
   const meta = (root.metadata ?? root) as Record<string, unknown>;
+  const isNonAisBenchFormat =
+    detectedFormat === "vllm-bench-json" ||
+    detectedFormat === "msserviceprofiler" ||
+    detectedFormat === "prometheus-metrics";
   const calc =
     meta.calculator ?? (root.tool as Record<string, unknown> | undefined)?.calculator ?? root.summarizer;
   const metaWindow = meta.window as Record<string, unknown> | string | undefined;
   const window =
     (typeof metaWindow === "object" && metaWindow !== null ? metaWindow.kind : metaWindow) ?? report.stage;
-  if (calc && calc !== "default_perf") issues.push(`计算器 ${String(calc)} 与 default_perf 不同`);
-  if (!["full", "total", "all", "全程"].includes(String(window).toLowerCase()))
-    issues.push(`统计窗口 ${String(window)} 与全程不同`);
-  if (meta.boundary && meta.boundary !== "client")
-    issues.push(`测量边界 ${String(meta.boundary)} 与客户端口径不同`);
-  if (meta.quantile && meta.quantile !== "linear")
-    issues.push(`分位算法 ${String(meta.quantile)} 与线性插值不同`);
-  if (meta.model && meta.model !== context.model)
-    issues.push(`模型 ${String(meta.model)} 与 ${context.model} 不同`);
+  if (!isNonAisBenchFormat) {
+    if (calc && calc !== "default_perf") issues.push(`计算器 ${String(calc)} 与 default_perf 不同`);
+    if (!["full", "total", "all", "全程"].includes(String(window).toLowerCase()))
+      issues.push(`统计窗口 ${String(window)} 与全程不同`);
+    if (meta.boundary && meta.boundary !== "client")
+      issues.push(`测量边界 ${String(meta.boundary)} 与客户端口径不同`);
+    if (meta.quantile && meta.quantile !== "linear")
+      issues.push(`分位算法 ${String(meta.quantile)} 与线性插值不同`);
+  } else {
+    if (report.boundary === "server") {
+      issues.push(
+        "测量边界为引擎侧（server），不含客户端网络与代理排队耗时，请勿与客户端口径直接做百分比偏差",
+      );
+    }
+    if (detectedFormat === "prometheus-metrics") {
+      issues.push("Prometheus 分位来自直方图桶内线性插值（非逐请求精确分位）");
+      if (telemetryMeta?.prometheusSnapshotMode === "single") {
+        issues.push("当前为 Prometheus 单快照自启动累计值，请提供 before + after 快照对以隔离本次压测窗口");
+      }
+      if (telemetryMeta?.prometheusCounterResets && telemetryMeta.prometheusCounterResets.length > 0) {
+        issues.push(
+          `部分 Prometheus 指标发生计数器回绕（${telemetryMeta.prometheusCounterResets.join("、")}）并已剔除`,
+        );
+      }
+    }
+  }
+  const declaredModel = meta.model ?? meta.model_id ?? telemetryMeta?.model;
+  if (declaredModel && String(declaredModel) !== context.model)
+    issues.push(`模型 ${String(declaredModel)} 与 ${context.model} 不同`);
   if (meta.topology && meta.topology !== context.topology) issues.push("部署模式不同");
   if (context.deploymentParams) {
     checkMetadataDeploymentParams(meta, context.deploymentParams, issues);
   }
-  const qps = finiteNumber(meta.qps ?? meta.request_rate);
-  const load =
-    qps !== null && qps > 0
-      ? "open"
-      : meta.concurrency != null || meta.batch_size != null
-        ? "closed"
-        : undefined;
-  const x = load === "open" ? qps : (meta.concurrency ?? meta.batch_size);
+  const qps = finiteNumber(meta.qps ?? meta.request_rate ?? telemetryMeta?.requestRate);
+  const declaredConc =
+    meta.concurrency ?? meta.max_concurrency ?? meta.batch_size ?? telemetryMeta?.concurrency;
+  const load = qps !== null && qps > 0 ? "open" : declaredConc != null ? "closed" : undefined;
+  const x = load === "open" ? qps : declaredConc;
   if (load && (load !== context.load.kind || Number(x) !== loadValue(context.load)))
     issues.push("目标负载不同");
   const metaSlo = meta.slo as Record<string, unknown> | undefined;
@@ -562,9 +698,23 @@ export function readMeasurement(text: string, name: string, context: Context, at
     )
   )
     issues.push("SLO 阈值不同");
-  if (!attested && (!calc || !load || !meta.model || !meta.boundary || !meta.quantile || !meta.topology))
+  if (
+    !attested &&
+    !isNonAisBenchFormat &&
+    (!calc || !load || !meta.model || !meta.boundary || !meta.quantile || !meta.topology)
+  )
     issues.push("文件未声明完整口径，请核实模型、负载、客户端全程窗口与线性分位后确认");
-  return { name, report, importedReport, derivedReport, issues, context, attested };
+  return {
+    name,
+    report,
+    importedReport,
+    derivedReport,
+    issues,
+    context,
+    attested,
+    ...(detectedFormat ? { detectedFormat } : {}),
+    ...(telemetryMeta ? { telemetryMeta } : {}),
+  };
 }
 
 /** Divide by measurement; an absent or zero reference never yields a fake percentage. */

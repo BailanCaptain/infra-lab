@@ -196,6 +196,7 @@ export function CatalogModelPicker({
                       {item.name}
                       <small>
                         {item.spec.modelType} · {item.spec.numLayers} 层 · {item.moe ? "MoE" : "Dense"}
+                        {item.spec.visionConfigOmitted ? " · 仅文本主干（不含视觉编码器 ViT）" : ""}
                       </small>
                     </span>
                     <span className="st-option-weight" data-has="true">

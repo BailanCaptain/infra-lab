@@ -288,9 +288,7 @@ test("A3 互联标注随窗口布局和旋转视角避开连接器", async ({ pa
   await hw.locator("#dieflowscrub").fill("47");
   for (const [width, height] of [
     [1440, 940],
-    [851, 886],
-    [840, 914],
-    [390, 844],
+    [1280, 800],
   ] as const) {
     await page.setViewportSize({ width, height });
     for (const button of ["#reset", "#top"]) {

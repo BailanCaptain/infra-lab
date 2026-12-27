@@ -19,7 +19,7 @@ createRoot(root).render(
 );
 
 // 1A font tier: skip CJK WebFont downloads on systems with native multi-weight CJK fonts
-// (macOS/iOS PingFang SC, HarmonyOS Sans SC, or installed Source Han / Noto Sans CJK) or Save-Data;
+// (macOS PingFang SC, HarmonyOS Sans SC, or installed Source Han / Noto Sans CJK) or Save-Data;
 // on stock Windows, defer the 4 essential weights (Noto Sans SC 400/600/700 + Noto Serif SC 600)
 // until first-screen content and above-the-fold PLATE illustrations finish settling.
 const PLATE_SETTLED_EVENT = "wiki:plate-settled";
@@ -28,7 +28,7 @@ function hasNativeMultiWeightCjk(): boolean {
   if (typeof navigator === "undefined") return false;
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
   if (conn?.saveData) return true;
-  if (/\b(?:Macintosh|Mac OS X|iPhone|iPad|iPod|HarmonyOS)\b/i.test(navigator.userAgent)) {
+  if (/\b(?:Macintosh|Mac OS X|HarmonyOS)\b/i.test(navigator.userAgent)) {
     return true;
   }
   if (typeof document === "undefined") return false;

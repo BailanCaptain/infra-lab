@@ -26,7 +26,7 @@ async function scrollStepByStep(page: Page, direction: "down" | "up") {
   for (const y of targets) {
     await page.evaluate((top) => window.scrollTo(0, top), y);
     await page.waitForTimeout(180);
-    const canvases = await page.locator(".wiki-scene canvas").count();
+    const canvases = await page.locator('.wiki-scene canvas:not([data-frozen-snapshot="true"])').count();
     if (canvases > maxCanvases) maxCanvases = canvases;
   }
   return maxCanvases;
@@ -52,23 +52,22 @@ test("跨多个 3D 重度 Wiki 页面连续浏览与上下滚动不触发 WebGL 
 
   await page.setViewportSize({ width: 1280, height: 800 });
   const pages = [
-    "context-parallel",
-    "tensor-parallel",
-    "expert-parallel",
-    "one-request",
-    "glm-5-3-flash",
+    ["pipeline-parallel", "#scene-parallel-mechanism-0"],
+    ["tensor-parallel", "#scene-parallel-mechanism-5"],
+    ["expert-parallel", "#scene-parallel-mechanism-7"],
+    ["one-request", "#scene-token-flow"],
+    ["glm-5-3-flash", "#scene-model-compute-0"],
   ] as const;
 
   let peakCanvases = 0;
-  for (const slug of pages) {
+  for (const [slug, sceneSelector] of pages) {
     await page.goto(`/#/wiki/${slug}`);
-    const scenes = page.locator(".wiki-scene");
-    await expect(scenes.first()).toBeVisible({ timeout: 30_000 });
+    const first = page.locator(sceneSelector);
+    await expect(first).toBeVisible({ timeout: 30_000 });
 
-    const first = scenes.first();
-    await first.scrollIntoViewIfNeeded();
+    await first.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect(first).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
-    await expect(first.locator("canvas")).toHaveCount(1);
+    await expect(first.locator('canvas:not([data-frozen-snapshot="true"])')).toHaveCount(1);
 
     // Briefly play and pause to confirm WebGL scene renders and advances cleanly.
     await first.getByRole("button", { name: "连续播放", exact: true }).click();
@@ -85,9 +84,9 @@ test("跨多个 3D 重度 Wiki 页面连续浏览与上下滚动不触发 WebGL 
     await expect(page.getByText("图解暂未载入，步骤讲解仍可阅读。")).toHaveCount(0);
 
     // First scene should still be ready (or cleanly remounted) after returning to top.
-    await first.scrollIntoViewIfNeeded();
+    await first.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await expect(first).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
-    await expect(first.locator("canvas")).toHaveCount(1);
+    await expect(first.locator('canvas:not([data-frozen-snapshot="true"])')).toHaveCount(1);
     await expect(page.getByText("图解暂未载入，步骤讲解仍可阅读。")).toHaveCount(0);
 
     const liveLost = await page.evaluate(
@@ -106,12 +105,12 @@ test("离屏远距离滚动自动回收 WebGL 画布，滚回视口后无缝重�
   page.on("pageerror", (error) => errors.push(error.message));
 
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/#/wiki/context-parallel");
+  await page.goto("/#/wiki/glm-5-3-flash");
   const scenes = page.locator(".wiki-scene");
-  await expect(scenes).toHaveCount(3, { timeout: 30_000 });
+  await expect(scenes).toHaveCount(2, { timeout: 30_000 });
 
   const first = scenes.nth(0);
-  const last = scenes.nth(2);
+  const last = scenes.nth(1);
 
   // Mount first scene and seek it to 50% of its timeline.
   await first.scrollIntoViewIfNeeded();
@@ -130,10 +129,10 @@ test("离屏远距离滚动自动回收 WebGL 画布，滚回视口后无缝重�
   await expect(last).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
 
-  // Verify the distance exceeds the 1500px keepalive margin; if so, the first scene must recycle its WebGL canvas.
+  // Verify the distance exceeds the 1500px keepalive margin; if so, the first scene must recycle its live WebGL canvas (leaving at most a frozen 2D bitmap placeholder).
   const firstDistance = await first.evaluate((el) => Math.abs(el.getBoundingClientRect().bottom));
   expect(firstDistance).toBeGreaterThan(1500);
-  await expect(first.locator("canvas")).toHaveCount(0);
+  await expect(first.locator('canvas:not([data-frozen-snapshot="true"])')).toHaveCount(0);
   await expect(first).toHaveAttribute("data-ready", "false");
   // Intentional forceContextLoss during recycle must NEVER produce an error banner.
   await expect(first.getByText("图解暂未载入，步骤讲解仍可阅读。")).toHaveCount(0);
@@ -141,7 +140,7 @@ test("离屏远距离滚动自动回收 WebGL 画布，滚回视口后无缝重�
   // Scroll back to the first scene: it must cleanly remount and restore the exact playback timestamp.
   await first.scrollIntoViewIfNeeded();
   await expect(first).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
-  await expect(first.locator("canvas")).toHaveCount(1);
+  await expect(first.locator('canvas:not([data-frozen-snapshot="true"])')).toHaveCount(1);
   await expect(first.getByText("图解暂未载入，步骤讲解仍可阅读。")).toHaveCount(0);
 
   const progressAfter = Number(await first.locator(".wiki-scene-canvas").getAttribute("data-progress"));

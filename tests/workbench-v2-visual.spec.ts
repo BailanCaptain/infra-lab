@@ -8,8 +8,6 @@ const sizes = [
   [1672, 941],
   [1920, 1080],
   [2560, 1440],
-  [840, 900],
-  [375, 812],
 ] as const;
 const themes = ["porcelain", "basalt"] as const;
 
@@ -252,7 +250,7 @@ async function inspect(page: Page, state: string) {
       results.push(m);
     }
   }
-  console.log(state, "14 views", {
+  console.log(state, `${sizes.length * themes.length} views`, {
     font: Math.min(...results.map((m) => m.minSize)),
     ink: Math.min(...results.filter((_, i) => i % 2).map((m) => m.ink)),
     lines: Math.min(...results.filter((_, i) => i % 2).map((m) => m.graph)),
@@ -262,7 +260,7 @@ async function inspect(page: Page, state: string) {
   await setThemeMode(page, "porcelain");
 }
 
-test("部署、运行、追踪及算子 · 七档视口与昼夜", async ({ page }) => {
+test("部署、运行、追踪及算子 · 五档桌面视口与昼夜", async ({ page }) => {
   test.setTimeout(300000);
   const errors = attachErrorCollector(page);
   const id = (s: string) => page.getByTestId(`wb${s}`);

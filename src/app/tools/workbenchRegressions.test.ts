@@ -1,8 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import {
+  computeDeployRankShard,
+  DEPLOY_MODEL_SPECS,
+  parseDeployParam,
+  resolveCustomSpecOverride,
+  // @ts-expect-error untyped pure ESM deploy protocol shared with experiences/hardware/viewer.js
+} from "../../../experiences/hardware/deploy-protocol.js";
 import { parseVllmServeCommand } from "../../sim/doctor/cliParser";
 import { runPdConfigDoctor, runSingleConfigDoctor } from "../../sim/doctor/configDoctor";
-import { analyzeSingleUpgradeRadar } from "../../sim/doctor/upgradeRadar";
 import { analyzeKvPerToken } from "../../sim/modelspec/analyze";
 import {
   buildCurrentPlanCliHint,
@@ -280,12 +286,6 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     const slotLayout = computeHardwareNodeSlotLayout(autoLen);
     expect(slotLayout.slots[0]?.active).toBe(false);
     expect(slotLayout.slots[3]?.active).toBe(true);
-
-    const radar = analyzeSingleUpgradeRadar(
-      parseVllmServeCommand('VLLM_ASCEND_ENABLE_NZ=0 vllm serve Qwen/Qwen3-8B --compilation-config "$GRAPH"'),
-      { fromVersion: "v0.23.0", toVersion: "v0.30.0" },
-    );
-    expect(radar.recommendedSingleCommand).toContain("--compilation-config");
 
     const ckptOnly = reconcileStartupLog(
       evaluateDeployPlan({ model: "Qwen3-8B", cardId: "a2-64g", tpSize: 4 }),
@@ -1011,24 +1011,15 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     expect(ngramCli).toContain('"prompt_lookup_max":4');
     expect(ngramCli).not.toContain('"method":"mtp"');
 
-    // Round-10 P2-5: Shipped viewer.js rank-0 readout matches Calculator on omitted n_routed_experts (42 MoE / 288 exp) and empty layout arrays (45L / 288 exp)
-    const viewerSrc = readFileSync("experiences/hardware/viewer.js", "utf8");
-    const startIdx = viewerSrc.indexOf("const DEPLOY_MODEL_SPECS=");
-    const endIdx = viewerSrc.indexOf("function computeDeployRankShard");
-    const resolveCode = viewerSrc.slice(startIdx, endIdx);
-    const evalViewerCustom = (customJson: string) => {
-      const fn = new Function(
-        "rawJson",
-        `const entry=new URLSearchParams('?customModel='+encodeURIComponent(rawJson));const window={parent:null};${resolveCode};return resolveCustomSpecOverride(DEPLOY_MODEL_SPECS['custom-mla']);`,
-      );
-      return fn(customJson) as {
+    // Round-10 P2-5: Shipped deploy-protocol.js rank-0 readout matches Calculator on omitted n_routed_experts (42 MoE / 288 exp) and empty layout arrays (45L / 288 exp)
+    const evalViewerCustom = (customJson: string) =>
+      resolveCustomSpecOverride(DEPLOY_MODEL_SPECS["custom-mla"], customJson) as {
         L: number;
         moe: number;
         nExp: number;
         moeMask: number[] | null;
         linearMask: number[];
       };
-    };
     const vOmittedExp = evalViewerCustom(JSON.stringify(buildGlmWithoutField("n_routed_experts")));
     expect(vOmittedExp.L).toBe(45);
     expect(vOmittedExp.moe).toBe(1);
@@ -2578,30 +2569,14 @@ describe("GPT-6.2-Astra Cross-Workbench Audit Regressions (P1 & P2)", () => {
     expect(overLimitPlan.fourQuestions.q1Fit.verdict).toBe("blocked");
     expect(buildCurrentPlanCliHint(overLimitPlan)).toContain('"method":"eagle3"');
 
-    // R19-P1-1: Shipped viewer.js parseDeployParam decodes >1024-char strict3d64 param instead of returning null
-    const viewerSrc = readFileSync("experiences/hardware/viewer.js", "utf8");
-    const specsStart = viewerSrc.indexOf("const DEPLOY_CARDS={");
-    const parseEnd = viewerSrc.indexOf("let deploySession=parseDeployParam(");
-    expect(specsStart).toBeGreaterThan(0);
-    expect(parseEnd).toBeGreaterThan(specsStart);
-    const makeViewerEnv = new Function(
-      "customModelJson",
-      `
-      const entry = new URLSearchParams(customModelJson ? ('?customModel=' + encodeURIComponent(customModelJson)) : '');
-      const window = { parent: null };
-      ${viewerSrc.slice(specsStart, parseEnd)}
-      return { parseDeployParam, computeDeployRankShard };
-    `,
-    ) as (customModelJson: string | null) => {
-      parseDeployParam: (raw: string) => Record<string, unknown> | null;
-      computeDeployRankShard: (plan: Record<string, unknown>, rankIdx: number) => Record<string, unknown>;
-    };
+    // R19-P1-1: Shipped deploy-protocol.js parseDeployParam decodes >1024-char strict3d64 param instead of returning null
     const deployParam64 = new URLSearchParams(strict3d64!.split("?")[1] ?? "").get("deploy") ?? "";
     expect(deployParam64.length).toBeGreaterThan(1024);
     expect(deployParam64.length).toBeLessThanOrEqual(4096);
-    const viewer64 = makeViewerEnv(null);
-    const parsedViewer64 = viewer64.parseDeployParam(deployParam64);
+    const parsedViewer64 = parseDeployParam(deployParam64) as Record<string, unknown> | null;
     expect(parsedViewer64).not.toBeNull();
-    expect(viewer64.computeDeployRankShard(parsedViewer64!, 0)).toBeDefined();
+    const shard0 = computeDeployRankShard(parsedViewer64!, 0) as Record<string, unknown>;
+    expect(shard0.rank).toBe(0);
+    expect(String(shard0.groupBadge)).toContain("TP 秩 #0");
   });
 });

@@ -76,11 +76,11 @@ vllm serve /models/Qwen3-32B \
 
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
-| 配置入口 | `--additional-config '{"quantized_all_reduce_config": {...}}'` | 默认 `enable=false`，不传时保持标准 BF16 `dist.all_reduce` |
+| 配置入口 | `--additional-config '{"quantized_all_reduce_config": {...}}'` | 默认 `enable=false`，不传时保持原输入精度的普通 `dist.all_reduce` |
 | 支持硬件与默认精度 | Atlas A2 默认 `"int8"`；Atlas A5（950）默认 `"mxfp8"`（也可显式切 `"int8"`） | Atlas A3 与 310P 在构造通信器时抛 `RuntimeError`；非 A5 强选 `"mxfp8"` 在配置期直接抛 `ValueError` |
-| 通信组范围与 TP 上限 | `"int8"` 要求 `tp_size <= 8`（支持 2–8 卡组）；`"mxfp8"` 要求 `TP ∈ {2, 4, 8}`（或 `TP=1` 跳过） | 超过 8 卡的非 TP 大组（如跨机 EP/MC2）不会启动失败，走原生 BF16 回退 |
+| 通信组范围与 TP 上限 | `"int8"` 要求 `tp_size <= 8`（支持 2–8 卡组）；`"mxfp8"` 要求 `TP ∈ {2, 4, 8}`（或 `TP=1` 跳过） | 超过 8 卡的非 TP 大组（如跨机 EP/MC2）不会启动失败，回退原输入精度的普通 `dist.all_reduce` |
 | 默认元素门槛 `min_numel` | 默认 `None`：A2 `int8` 按 TP 取 `8,388,608` / `16,777,216` / `31,457,280`（16 / 32 / 60 MiB）；A5 `mxfp8` 取 `16,777,216`（32 MiB） | A5 显式选 `"int8"` 时因无标定表，**必须显式传入 `min_numel`**，否则启动抛 `ValueError` |
-| 运行时张量契约 | 两者均要求 `bfloat16`、`ndim >= 2`、`shape[-1] >= 64`、`numel >= min_numel`；`mxfp8` 另要求 `hidden % 64 == 0` 且 `rows % world_size == 0` | 代码只看通信组与输入张量，不区分 Prefill / Decode；不满足任一条自动回退 BF16 |
+| 运行时张量契约 | 两者均要求 `bfloat16`、`ndim >= 2`、`shape[-1] >= 64`、`numel >= min_numel`；`mxfp8` 另要求 `hidden % 64 == 0` 且 `rows % world_size == 0` | 代码只看通信组与输入张量，不区分 Prefill / Decode；不满足任一条自动回退原输入精度的普通 `dist.all_reduce` |
 | FlashComm1 + MoE SP 联动 | 有效启用 FlashComm1 且开启 `use_sequence_parallel_moe` 时告警并置 `enable=False` | 序列并行把 TP `All-Reduce` 换成了 `All-Gather` / `Reduce-Scatter`，启动期自动关闭本功能 |
 | 版本可用性 | `v0.34.0` 起引入（`main` 延续） | 标准 `v0.30.0` 与 `v0.32.0rc` 传此键会在启动校验阶段因未知字段报错 |
 
@@ -95,8 +95,8 @@ vllm serve /models/Qwen3-32B \
 | `quantized_all_reduce_config.quant_dtype` | `Literal["int8", "mxfp8"]` | A5 为 `"mxfp8"`，其余为 `"int8"` | 选择底层通信包装器：`QuantizedAllReduce`（`int8`）或 `Mxfp8AllReduce`（`mxfp8`）；非 A5 强选 `"mxfp8"` 直接抛 `ValueError` |
 
 需要注意**配置上限**与**通信组挂载范围**的区别：解析期按 `quant_dtype` 校验 `tp_size`；而在分布式初始化时，数据并行（DP）、专家并行（EP）等所有使用 `NPUCommunicator` 的通信组都会构造对应包装器。单次 `all_reduce` 调用按以下顺序分流：
-1. `world_size == 1` 直接走父类原路；组大小超出当前后端支持范围（`int8` 为 `> 8`，`mxfp8` 为非 `2/4/8`）时保持 `supported=False`，不阻塞启动，直接回退原生 BF16 `dist.all_reduce`。
-2. 通信组受支持时，仅当输入张量同时满足 `bfloat16`、二维及以上、末维对齐与 `numel() >= min_numel`（`mxfp8` 另要求 `hidden % 64 == 0` 与行数整除组大小）才走量化路径，否则静默回退原生 BF16（判定不区分 Prefill 与 Decode）。
+1. `world_size == 1` 直接走父类原路；组大小超出当前后端支持范围（`int8` 为 `> 8`，`mxfp8` 为非 `2/4/8`）时保持 `supported=False`，不阻塞启动，直接回退原输入精度的普通 `dist.all_reduce`。
+2. 通信组受支持时，仅当输入张量同时满足 `bfloat16`、二维及以上、末维对齐与 `numel() >= min_numel`（`mxfp8` 另要求 `hidden % 64 == 0` 与行数整除组大小）才走量化路径，否则静默回退原输入精度的普通 `dist.all_reduce`（判定不区分 Prefill 与 Decode）。
 
 ## 代价与互斥边界
 

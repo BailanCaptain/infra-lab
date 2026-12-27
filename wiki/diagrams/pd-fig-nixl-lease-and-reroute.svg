@@ -101,7 +101,7 @@
   <text x="68" y="526" font-size="13" font-weight="700" fill="#3a4f93">旧 D 侧固定留块（decoder_kv_blocks_ttl = 480 s）</text>
   <text x="68" y="548" font-size="12" fill="#17211f">• 固定留存时长 TTL 留块，无心跳续约（下轮客户端触发）</text>
   <text x="68" y="570" font-size="12" fill="#3a4f93">• 导出 remote_blocks_expiry_time 交由下轮 P 判定</text>
-  <text x="68" y="592" font-size="12" fill="#4d5652">• P 读前预留 5 s 安全余量；不足 64 字直接重算</text>
+  <text x="68" y="592" font-size="12" fill="#4d5652">• P 读前预留 5 s 安全余量；不足 64 token 直接重算</text>
 
   <!-- ==================== RIGHT PANEL: (b) 4-ACTOR MULTI-TURN REUSE SEQUENCE (x=498..1144) ==================== -->
   <rect x="498" y="14" width="646" height="612" rx="10" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.3"/>
@@ -175,7 +175,7 @@
   <line x1="661" y1="286" x2="904" y2="286" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#nx-arr-plum)"/>
   <rect x="688" y="268" width="192" height="20" rx="4" fill="#ffffff" stroke="#9a4b86" stroke-width="1.1"/>
   <text x="784" y="282" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">① P 读取旧 D 历史 KV</text>
-  <text x="784" y="304" text-anchor="middle" font-size="12" fill="#4d5652">读前留 5 s 余量；&lt;64 字直接重算</text>
+  <text x="784" y="304" text-anchor="middle" font-size="12" fill="#4d5652">读前留 5 s 余量；&lt;64 token 直接重算</text>
 
   <rect x="928" y="288" width="196" height="46" rx="6" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
   <text x="1026" y="308" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">P 算完本轮新输入后缀</text>
@@ -200,12 +200,12 @@
 
   <line x1="1051" y1="468" x2="920" y2="468" stroke="#087f73" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#nx-arr-teal)"/>
   <text x="986" y="460" text-anchor="middle" font-family="var(--font-mono)" font-size="12" font-weight="700" fill="#065f56">finished_recving</text>
-  <text x="986" y="486" text-anchor="middle" font-size="12" fill="#065f56">停心跳并立即释放源块</text>
+  <text x="986" y="486" text-anchor="middle" font-size="12" fill="#065f56">D 停心跳 → P 释源块</text>
 
   <rect x="604" y="374" width="290" height="104" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.2" stroke-dasharray="4 3"/>
   <text x="616" y="396" font-size="12.5" font-weight="700" fill="#065f56">P 侧源块两条释放出口：</text>
   <text x="616" y="420" font-size="12" fill="#065f56">✓ 正常：全部消费者报读完 → 立刻还块</text>
-  <text x="616" y="442" font-size="12" fill="#4d5652">  （_stop_heartbeat 停发，不等满 30 s）</text>
+  <text x="616" y="442" font-size="12" fill="#4d5652">  （D 停发心跳，P 收到读完通知即释放）</text>
   <text x="616" y="466" font-size="12" fill="#8f3229">✗ 失联：断心跳到期由执行循环回收</text>
 
   <!-- ==================== PHASE 4: DECODE & NEXT-TURN LOOP ==================== -->

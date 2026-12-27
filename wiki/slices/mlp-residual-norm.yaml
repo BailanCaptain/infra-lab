@@ -7,14 +7,14 @@ versions:
   - main
 updated: "2026-12-02"
 summary: >-
-  Qwen3 的 Pre-RMSNorm（npu_add_rms_norm 融合）与无偏置 SwiGLU（AscendSiluAndMul 调用 npu_swiglu）在四版本间保持稳定；核心演进在于 v0.32.0rc 起修复限幅激活注册键 SiluAndMulClamp -> SiluAndMulWithClamp，且 v0.34.0 起 AscendRMSNorm 针对 VLLM_BATCH_INVARIANT 增加 npu_add_rms_norm 确定性补丁入口。
+  Qwen3 的 Pre-RMSNorm（带残差融合归一化）与无偏置 SwiGLU（AscendSiluAndMul 调用 npu_swiglu）在四版本间保持稳定；核心演进在于 v0.32.0rc 起修复限幅激活注册键 SiluAndMulClamp -> SiluAndMulWithClamp，v0.34.0 起 AscendRMSNorm 带残差路径由固定 _C_ascend.npu_add_rms_norm_bias 改为按条件分派 _bias 与 npu_add_rms_norm 并支持 VLLM_BATCH_INVARIANT 确定性补丁。
 matrix:
   - aspect: AscendRMSNorm 残差融合算子
     cells:
-      releases/v0.30.0: "带残差调用 `npu_add_rms_norm` / `npu_add_rms_norm_bias`，不带残差调用 `npu_rms_norm` [C1]"
-      releases/v0.32.0rc: "延续融合与独立两分支"
-      releases/v0.34.0: "延续两分支，并在 `VLLM_BATCH_INVARIANT` 开启时由 `batch_invariant.py` 接管 `npu_add_rms_norm` [C7]"
-      main: "同 `v0.34.0`，保持融合算子与确定性补丁分支"
+      releases/v0.30.0: "`AscendRMSNorm` 带残差调用 `_C_ascend.npu_add_rms_norm_bias`、无残差调用 `npu_rms_norm`（`layernorm.py#L88-L95`）；`AscendGemmaRMSNorm`（`#L112-L122`）带残差按 `enable_custom_op()` 分派 `npu_add_rms_norm_bias` 或 `npu_add_rms_norm`，无残差调用 `npu_gemma_rms_norm` [C1]"
+      releases/v0.32.0rc: "延续 `AscendRMSNorm` 走 `_C_ascend.npu_add_rms_norm_bias` / `npu_rms_norm`，以及 `AscendGemmaRMSNorm` 带残差按 `enable_custom_op()` 分派 `npu_add_rms_norm_bias` 或 `npu_add_rms_norm`、无残差走 `npu_gemma_rms_norm` [C4]"
+      releases/v0.34.0: "`AscendRMSNorm` 带残差按条件分派 `npu_add_rms_norm_bias` 与 `npu_add_rms_norm`（`layernorm.py#L95-L108`），并在 `VLLM_BATCH_INVARIANT` 开启时由 `batch_invariant.py` 接管确定性补丁 [C7]"
+      main: "同 `v0.34.0`，延续分派逻辑与确定性补丁分支 [C10]"
   - aspect: SwiGLU 与限幅激活注册键
     cells:
       releases/v0.30.0: "`SiluAndMul` 正常注册 `AscendSiluAndMul`；限幅激活仍误注为 `SiluAndMulClamp`，静态查表回落上游原生实现 [C2]"
@@ -45,10 +45,10 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/layernorm.py#L47-L125"
   - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L875-L905"
   - "vllm@5df63a72:vllm/model_executor/models/qwen3.py#L150-L255"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L47-L130"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L47-L130"
   - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L943-L972"
   - "vllm@62d4bc3c:vllm/model_executor/models/qwen3.py#L150-L255"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L47-L130"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/layernorm.py#L47-L130"
   - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L943-L972"
   - "vllm@c410543d:vllm/model_executor/models/qwen3.py#L138-L240"
 verified:

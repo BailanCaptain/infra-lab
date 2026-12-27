@@ -630,7 +630,9 @@ export function decodeTier0Index(input: unknown): Index {
   });
 
   const postings = buildAnchoredPostingsFromPages(pages);
-  const sortedAnchoredTerms = [...postings.keys()].sort(compareCodeUnits);
+  // Default Array.prototype.sort() compares strings by UTF-16 code units — bit-identical to
+  // compareCodeUnits while using V8's fast native string sort path.
+  const sortedAnchoredTerms = [...postings.keys()].sort();
   const docFreq = new Map<string, number>();
   for (const [term, byPage] of postings) {
     docFreq.set(term, byPage.size);
@@ -789,9 +791,9 @@ export function createTieredIndexSession(opts: {
     return task;
   };
 
-  const getMissingBuckets = (query: string): string[] => {
+  const getMissingBuckets = (query: string, targetIndex?: Index): string[] => {
     const buckets = new Set<string>();
-    for (const term of collectQueryPostingTerms(query)) {
+    for (const term of collectQueryPostingTerms(query, targetIndex)) {
       const hex = searchShardBucketHex(searchShardBucket(term));
       if (!loadedBuckets.has(hex)) buckets.add(hex);
     }
@@ -818,7 +820,7 @@ export function createTieredIndexSession(opts: {
 
   const ensureShardsForQuery = async (query: string): Promise<{ index: Index; fetchedShards: number }> => {
     const idx = await ensureTier0();
-    const missing = getMissingBuckets(query);
+    const missing = getMissingBuckets(query, idx);
     const { fetchedShards, firstError } = await loadMissingShards(idx, missing);
     if (missing.length > 0 && firstError !== undefined && retrieve(query, idx).length === 0) {
       throw firstError;
@@ -834,7 +836,7 @@ export function createTieredIndexSession(opts: {
     ensureShardsForQuery,
     async retrieveProgressive(query, retrieveOpts) {
       const idx = await ensureTier0();
-      const missing = getMissingBuckets(query);
+      const missing = getMissingBuckets(query, idx);
       if (missing.length === 0) {
         const hits = retrieve(query, idx, retrieveOpts);
         retrieveOpts?.onTier0?.({ hits, isComplete: true, pagesMeta });
@@ -853,7 +855,7 @@ export function createTieredIndexSession(opts: {
     },
     async retrieve(query, retrieveOpts) {
       const idx = await ensureTier0();
-      const missing = getMissingBuckets(query);
+      const missing = getMissingBuckets(query, idx);
       const { firstError } = await loadMissingShards(idx, missing);
       const finalHits = retrieve(query, idx, retrieveOpts);
       if (firstError !== undefined && finalHits.length === 0) {

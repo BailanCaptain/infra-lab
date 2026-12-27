@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -14,12 +15,15 @@ import type { RegistryEntry } from "../../content/wiki/schema";
 import type { TieredPageMeta } from "../../content/wiki/tiered-index";
 import { applyTheme, getTheme, type ThemeMode, toggleTheme } from "../../design/theme";
 import { QUICK_SEARCH_KNOB_CATALOG, type QuickSearchKnobEntry } from "../../sim/catalog/quickSearchCatalog";
+import type { AscendFamily } from "../../sim/rules";
 import { sanitizeDiagnosticText } from "../../sim/shared/diagnosticSanitizer";
 import { matchDeployPresetModelKey } from "../model/presetModelMatcher";
 import { getQuickPresetHardwareHref, getQuickTpHardwareHref } from "../model/quickSearchDeployHrefs";
 import { buildQuickDoctorSingleShareRoute } from "../tools/quickDoctorLink";
+import { workbenchHandoffStore } from "../tools/workbenchHandoffStore";
 import type { BackendAvailability } from "./api";
 import { useOptionalWikiAssistant } from "./assistant-context";
+import { inferFenceHardwareFamily } from "./inferHardwareFamily";
 import {
   isQuickSearchShortcut,
   OPEN_QUICK_SEARCH_EVENT,
@@ -67,6 +71,12 @@ export type QuickSearchCommandAction =
   | {
       readonly kind: "ask";
       readonly prompt: string;
+    }
+  | {
+      readonly kind: "doctor-handoff";
+      readonly commandText: string;
+      readonly hardwareFamily: AscendFamily;
+      readonly version: "v0.30.0";
     };
 
 export interface OmniboxIntentCard {
@@ -76,6 +86,7 @@ export interface OmniboxIntentCard {
   readonly title: string;
   readonly summary: string;
   readonly route: string;
+  readonly commandAction?: QuickSearchCommandAction | undefined;
 }
 
 export interface QuickSearchItem {
@@ -129,7 +140,7 @@ export interface QuickSearchDeps {
   /** 可选 Tier-0 索引按需预热钩子（仅在打开弹层或悬停按钮时触发，绝不后台连发 64 分片）。 */
   preloadTier0?: (() => void) | undefined;
   getPages: () => readonly Pick<RegistryEntry, "id" | "type">[];
-  onNavigate: (id: string) => void;
+  onNavigate: (id: string, meta?: { readonly query?: string }) => void;
   onApplyTheme?: (mode: "toggle" | ThemeMode) => void;
   onAskAssistant?: ((prompt: string) => void) | undefined;
   getBackendAvailable?: (() => BackendAvailability) | undefined;
@@ -380,18 +391,27 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
     const isBareKeyword = /^vllm\s+serve$/i.test(q);
     const { sanitized } = sanitizeDiagnosticText(q);
     let doctorRoute = "/tools?stage=deploy";
+    let commandAction: QuickSearchCommandAction | undefined;
     if (!isBareKeyword) {
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
+      const hardwareFamily = inferFenceHardwareFamily(cmdForDoctor);
       const shareRes = buildQuickDoctorSingleShareRoute({
-        hardwareFamily: "A2",
+        hardwareFamily,
         version: "v0.30.0",
         modelHint: "auto",
         commandText: cmdForDoctor,
       });
       if (shareRes.ok) {
         doctorRoute = `/tools?${shareRes.params.toString()}`;
+      } else {
+        commandAction = {
+          kind: "doctor-handoff",
+          commandText: cmdForDoctor,
+          hardwareFamily,
+          version: "v0.30.0",
+        };
       }
     }
     return {
@@ -401,6 +421,7 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
       title: "带入推理工作台体检 →",
       summary: "自动脱敏密钥与 IP，在推理工作台静态检查 TP/PP/EP 冲突、静默失效参数与推荐处方",
       route: doctorRoute,
+      ...(commandAction ? { commandAction } : {}),
     };
   }
 
@@ -464,22 +485,33 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       );
     } else {
       const { sanitized } = sanitizeDiagnosticText(q);
+      const hardwareFamily = inferFenceHardwareFamily(sanitized);
       const shareRes = buildQuickDoctorSingleShareRoute({
-        hardwareFamily: "A2",
+        hardwareFamily,
         version: "v0.30.0",
         modelHint: "auto",
         commandText: sanitized,
       });
       const doctorRoute = shareRes.ok ? `/tools?${shareRes.params.toString()}` : "/tools?stage=deploy";
-      actions.push(
-        makeActionItem(
+      actions.push({
+        ...makeActionItem(
           "action:doctor-check-cmd",
           "tool",
           "带入推理工作台：体检这条 vllm serve 命令",
           "自动脱敏并带入当前命令，静态检查参数冲突、静默反量化与通信域隐患",
           doctorRoute,
         ),
-      );
+        ...(!shareRes.ok
+          ? {
+              commandAction: {
+                kind: "doctor-handoff" as const,
+                commandText: sanitized,
+                hardwareFamily,
+                version: "v0.30.0" as const,
+              },
+            }
+          : {}),
+      });
       if (cachedBuildDeployHref) {
         const hwItem = buildServeCmd3dActionItem(sanitized, cachedBuildDeployHref);
         if (hwItem) actions.push(hwItem);
@@ -644,21 +676,34 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
+      const hardwareFamily = inferFenceHardwareFamily(cmdForDoctor);
       const shareRes = buildQuickDoctorSingleShareRoute({
-        hardwareFamily: "A2",
+        hardwareFamily,
         version: "v0.30.0",
         modelHint: "auto",
         commandText: cmdForDoctor,
       });
       const doctorRoute = shareRes.ok ? `/tools?${shareRes.params.toString()}` : "/tools?stage=deploy";
       return [
-        makeActionItem(
-          "action:doctor-check-cmd",
-          "tool",
-          "带入推理工作台：诊断 TP 张量并行度参数越界或格式异常",
-          "显式指定的 TP 参数超出 1..64 合法整数范围，不在工作台或 3D 视图中静默改写为默认档位",
-          doctorRoute,
-        ),
+        {
+          ...makeActionItem(
+            "action:doctor-check-cmd",
+            "tool",
+            "带入推理工作台：诊断 TP 张量并行度参数越界或格式异常",
+            "显式指定的 TP 参数超出 1..64 合法整数范围，不在工作台或 3D 视图中静默改写为默认档位",
+            doctorRoute,
+          ),
+          ...(!shareRes.ok
+            ? {
+                commandAction: {
+                  kind: "doctor-handoff" as const,
+                  commandText: cmdForDoctor,
+                  hardwareFamily,
+                  version: "v0.30.0" as const,
+                },
+              }
+            : {}),
+        },
       ];
     }
     const tpSize = parsedTp ?? 4;
@@ -1129,7 +1174,7 @@ const CURATED_ARTICLE_ITEMS: readonly QuickSearchItem[] = [
     title: "GLM-5.3-Flash 架构解析：45 层 KDA / MLA 与 MoE",
     type: "concept",
     typeLabel: "3D",
-    summary: "混合线性注意力 + 潜向量压缩 + 128 选 8 稀疏路由三维解构",
+    summary: "混合线性注意力 + 潜向量压缩 + 288 选 8 稀疏路由三维解构",
     evidence: "C",
     how: "exact",
     meta: "3D",
@@ -1193,7 +1238,9 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     | { trimmed: string; scope: QuickSearchScope; seq: number; resolve: () => void }
     | undefined;
   let pendingEnterSeq: number | undefined;
+  let pendingShardSeq: number | undefined;
   let activeQuerySeq: number | undefined;
+  let userMovedSelection = false;
   const listeners = new Set<() => void>();
   const emit = (patch: Partial<QuickSearchState>) => {
     state = { ...state, ...patch };
@@ -1251,6 +1298,20 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     });
   };
 
+  const normalizeExactArticleKey = (text: string): string =>
+    text.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+
+  const isExactArticleTitleOrIdHit = (query: string, item: QuickSearchItem | undefined): boolean => {
+    if (!item || item.how !== "exact") return false;
+    if (item.type === "ask" || item.type === "tool" || item.type === "3d") return false;
+    const q = normalizeExactArticleKey(query);
+    if (!q) return false;
+    const idNorm = normalizeExactArticleKey(item.id);
+    const titleNorm = normalizeExactArticleKey(item.title);
+    if (q === idNorm || q === titleNorm) return true;
+    return q.replace(/^--/, "").replace(/-/g, "_") === idNorm.replace(/-/g, "_");
+  };
+
   const buildAsyncResultItems = (
     trimmed: string,
     scope: QuickSearchScope,
@@ -1279,11 +1340,13 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     if (scope === "articles") {
       let articleItems = wikiItems;
       if (deps.onAskAssistant && trimmed.length >= 2) {
-        const askItem = buildSearchToAskItem(trimmed, deps.getBackendAvailable?.());
-        articleItems =
-          isConversationalAskQuery(trimmed) || articleItems.length === 0
-            ? [askItem, ...articleItems]
-            : [...articleItems, askItem];
+        const backendAvailable = deps.getBackendAvailable?.();
+        const askItem = buildSearchToAskItem(trimmed, backendAvailable);
+        const hasExactArticleHit = isExactArticleTitleOrIdHit(trimmed, articleItems[0]);
+        const promoteAsk =
+          articleItems.length === 0 ||
+          (!hasExactArticleHit && backendAvailable !== "offline" && isConversationalAskQuery(trimmed));
+        articleItems = promoteAsk ? [askItem, ...articleItems] : [...articleItems, askItem];
       }
       return articleItems;
     }
@@ -1346,8 +1409,16 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     }
 
     if (deps.onAskAssistant && trimmed.length >= 2) {
-      const askItem = buildSearchToAskItem(trimmed, deps.getBackendAvailable?.());
-      if (!isLiteralServeCmd && (isConversationalAskQuery(trimmed) || items.length === 0)) {
+      const backendAvailable = deps.getBackendAvailable?.();
+      const askItem = buildSearchToAskItem(trimmed, backendAvailable);
+      const hasExactArticleHit = isExactArticleTitleOrIdHit(trimmed, items[0]);
+      const promoteAsk =
+        items.length === 0 ||
+        (!isLiteralServeCmd &&
+          !hasExactArticleHit &&
+          backendAvailable !== "offline" &&
+          isConversationalAskQuery(trimmed));
+      if (promoteAsk) {
         items = [askItem, ...items];
       } else {
         items = [...items, askItem];
@@ -1369,6 +1440,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
         latestPagesMeta = snap.pagesMeta ?? latestPagesMeta;
         const items = buildAsyncResultItems(trimmed, scope, snap.hits, latestPagesMeta);
         tier0Emitted = true;
+        pendingShardSeq = snap.isComplete ? undefined : seq;
         emit({ status: "ready", items, selectedIndex: 0, error: "" });
         if (scope !== "articles") hydrateServeCmd3dAction(trimmed, scope, seq);
       };
@@ -1400,7 +1472,9 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
 
       if (seq !== requestSeq || !state.open) return;
       clearPendingGrace();
-      const prevSelectedId = tier0Emitted ? state.items[state.selectedIndex]?.id : undefined;
+      if (pendingShardSeq === seq) pendingShardSeq = undefined;
+      const prevSelectedId =
+        tier0Emitted && userMovedSelection ? state.items[state.selectedIndex]?.id : undefined;
       const items = buildAsyncResultItems(trimmed, scope, hits, latestPagesMeta);
       const preservedIdx =
         prevSelectedId !== undefined ? items.findIndex((item) => item.id === prevSelectedId) : -1;
@@ -1420,8 +1494,11 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     } catch (error) {
       if (seq !== requestSeq || !state.open) return;
       clearPendingGrace();
-      if (pendingEnterSeq === seq) pendingEnterSeq = undefined;
+      if (pendingShardSeq === seq) pendingShardSeq = undefined;
+      const shouldCommitPendingEnter = pendingEnterSeq === seq;
+      if (shouldCommitPendingEnter) pendingEnterSeq = undefined;
       if (tier0Emitted && state.status === "ready" && state.items.length > 0) {
+        if (shouldCommitPendingEnter) pickItem(state.selectedIndex);
         return;
       }
       emit({
@@ -1440,7 +1517,9 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
   ): Promise<void> => {
     clearPendingDebounce();
     clearPendingEnter();
+    pendingShardSeq = undefined;
     activeQuerySeq = undefined;
+    userMovedSelection = false;
     const scope: QuickSearchScope = scopeOverride ?? state.scope ?? "all";
     const trimmed = rawQuery.trim();
     const seq = ++requestSeq;
@@ -1465,12 +1544,18 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       return;
     }
     const withScopedAskEscapeHatch = (scopedItems: QuickSearchItem[]): QuickSearchItem[] => {
-      if (
-        deps.onAskAssistant &&
-        trimmed.length >= 2 &&
-        (scopedItems.length === 0 || isConversationalAskQuery(trimmed))
-      ) {
-        return [buildSearchToAskItem(trimmed, deps.getBackendAvailable?.()), ...scopedItems];
+      if (deps.onAskAssistant && trimmed.length >= 2) {
+        const backendAvailable = deps.getBackendAvailable?.();
+        const askItem = buildSearchToAskItem(trimmed, backendAvailable);
+        if (
+          scopedItems.length === 0 ||
+          (backendAvailable !== "offline" && isConversationalAskQuery(trimmed))
+        ) {
+          return [askItem, ...scopedItems];
+        }
+        if (backendAvailable === "offline" && isConversationalAskQuery(trimmed)) {
+          return [...scopedItems, askItem];
+        }
       }
       return scopedItems;
     };
@@ -1520,7 +1605,9 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
   const openSearch = (initialQuery = "", initialScope: QuickSearchScope = "all") => {
     clearPendingDebounce();
     clearPendingEnter();
+    pendingShardSeq = undefined;
     activeQuerySeq = undefined;
+    userMovedSelection = false;
     requestSeq++;
     const trimmed = initialQuery.trim();
     deps.preloadTier0?.();
@@ -1546,7 +1633,9 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
   const closeSearch = ({ restoreFocus = true }: { restoreFocus?: boolean } = {}) => {
     clearPendingDebounce();
     clearPendingEnter();
+    pendingShardSeq = undefined;
     activeQuerySeq = undefined;
+    userMovedSelection = false;
     if (!state.open) return;
     requestSeq++;
     emit({ open: false, status: "idle", items: [], selectedIndex: 0, error: "" });
@@ -1556,6 +1645,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
   const dispose = () => {
     clearPendingDebounce();
     clearPendingEnter();
+    pendingShardSeq = undefined;
     activeQuerySeq = undefined;
     requestSeq++;
   };
@@ -1581,8 +1671,27 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       deps.onAskAssistant?.(prompt);
       return;
     }
+    if (item.commandAction?.kind === "doctor-handoff") {
+      const action = item.commandAction;
+      const payload = workbenchHandoffStore.sendToDoctor({
+        commandText: action.commandText,
+        hardwareFamily: action.hardwareFamily,
+        version: action.version,
+        sourceLabel: "快捷搜索 · Ctrl+K",
+      });
+      closeSearch({ restoreFocus: false });
+      deps.onNavigate(
+        `/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${action.hardwareFamily}&ver=${action.version}`,
+      );
+      return;
+    }
+    const activeQuery = state.query.trim();
     closeSearch({ restoreFocus: false });
-    deps.onNavigate(item.route ?? item.id);
+    if (activeQuery && !item.route) {
+      deps.onNavigate(item.id, { query: activeQuery });
+    } else {
+      deps.onNavigate(item.route ?? item.id);
+    }
   };
 
   return {
@@ -1600,6 +1709,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     selectIndex: (index: number) => {
       if (state.status !== "ready") return;
       if (index >= 0 && index < state.items.length && index !== state.selectedIndex) {
+        userMovedSelection = true;
         emit({ selectedIndex: index });
       }
     },
@@ -1616,12 +1726,14 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       if (event.key === "ArrowDown") {
         if (state.status !== "ready" || !state.items.length) return false;
         event.preventDefault();
+        userMovedSelection = true;
         emit({ selectedIndex: (state.selectedIndex + 1) % state.items.length });
         return true;
       }
       if (event.key === "ArrowUp") {
         if (state.status !== "ready" || !state.items.length) return false;
         event.preventDefault();
+        userMovedSelection = true;
         emit({ selectedIndex: (state.selectedIndex - 1 + state.items.length) % state.items.length });
         return true;
       }
@@ -1639,6 +1751,16 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
           return true;
         }
         if (debounceMs > 0 && state.status === "loading" && activeQuerySeq === requestSeq) {
+          event.preventDefault();
+          pendingEnterSeq = requestSeq;
+          return true;
+        }
+        if (
+          state.status === "ready" &&
+          pendingShardSeq === requestSeq &&
+          !userMovedSelection &&
+          activeQuerySeq === requestSeq
+        ) {
           event.preventDefault();
           pendingEnterSeq = requestSeq;
           return true;
@@ -2115,7 +2237,7 @@ export function WikiQuickSearch({
         void preloadSearchTier0();
       },
       getPages: () => pagesRef.current,
-      onNavigate: (target) => {
+      onNavigate: (target, meta) => {
         afterNavRef.current?.();
         const here = pathRef.current;
         const local = here === "/journey" || (import.meta.env.DEV && here === "/dev/water-town");
@@ -2129,7 +2251,12 @@ export function WikiQuickSearch({
             return;
           }
         }
-        navigate(target.startsWith("/") ? target : `/wiki/${target}`);
+        const dest = target.startsWith("/") ? target : `/wiki/${target}`;
+        if (meta?.query && dest.startsWith("/wiki/") && !dest.includes("#")) {
+          navigate(dest, { state: { quickSearchQuery: meta.query, quickSearchNonce: Date.now() } });
+          return;
+        }
+        navigate(dest);
       },
       onAskAssistant: (prompt) => {
         const ctx = assistantRef.current;
@@ -2169,12 +2296,15 @@ export function WikiQuickSearch({
     setHeaderSlot(slot ?? document.getElementById("reader-quick-search-slot"));
   }, [slot]);
 
-  const openFromTrigger = (origin?: HTMLElement | null, initialQuery = "") => {
-    returnFocusRef.current =
-      origin ??
-      (document.activeElement instanceof HTMLElement ? document.activeElement : triggerBtnRef.current);
-    controller.openSearch(initialQuery);
-  };
+  const openFromTrigger = useCallback(
+    (origin?: HTMLElement | null, initialQuery = "") => {
+      returnFocusRef.current =
+        origin ??
+        (document.activeElement instanceof HTMLElement ? document.activeElement : triggerBtnRef.current);
+      controller.openSearch(initialQuery);
+    },
+    [controller],
+  );
 
   const handledInitialNonceRef = useRef<number | null>(null);
   useEffect(() => {
@@ -2224,7 +2354,7 @@ export function WikiQuickSearch({
       window.removeEventListener("keydown", onWindowKeyDown);
       window.removeEventListener(OPEN_QUICK_SEARCH_EVENT, onOpenCustom);
     };
-  });
+  }, [controller, openFromTrigger]);
 
   useEffect(() => {
     if (!state.open) return;
@@ -2253,7 +2383,7 @@ export function WikiQuickSearch({
   }, [state.open, state.selectedIndex]);
 
   const shortcutHint =
-    typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
+    typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent)
       ? "⌘K"
       : "Ctrl K";
 
@@ -2274,7 +2404,6 @@ export function WikiQuickSearch({
       }}
       onClick={(event) => openFromTrigger(event.currentTarget)}
     >
-      <Search size={15} className="optical-narrow-icon" aria-hidden="true" />
       <span className="optical-cmd-placeholder">检索源码、参数、故障码…</span>
       <kbd className="optical-kbd">{shortcutHint}</kbd>
     </button>
@@ -2301,6 +2430,19 @@ export function WikiQuickSearch({
             onPickIntent={(card) => {
               controller.closeSearch({ restoreFocus: false });
               afterNavRef.current?.();
+              if (card.commandAction?.kind === "doctor-handoff") {
+                const action = card.commandAction;
+                const payload = workbenchHandoffStore.sendToDoctor({
+                  commandText: action.commandText,
+                  hardwareFamily: action.hardwareFamily,
+                  version: action.version,
+                  sourceLabel: "快捷搜索 · Ctrl+K",
+                });
+                navigate(
+                  `/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${action.hardwareFamily}&ver=${action.version}`,
+                );
+                return;
+              }
               navigate(card.route);
             }}
             onQuickNavigate={(route) => {

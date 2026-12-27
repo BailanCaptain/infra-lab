@@ -47,7 +47,7 @@ const ORACLE_ROWS = [
   {
     id: "enable-super-kernel-ce990e186bfa",
     file: "params/enable-super-kernel-ce990e186bfa.md",
-    sha256: "4a58fd5e0862b49ce1b0d95d2b9f250143412bb73d540a40dc28a3cbc0901bb4",
+    sha256: "83d2239fb53469e5404c617cf644ed43553e954008ad64fcaedfaeda166ecb4d",
     expectedDisplay: "ascend_compilation_config.enable_super_kernel",
   },
   {

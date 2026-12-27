@@ -21,7 +21,7 @@ import { localFile } from "../scripts/wiki/review-files";
 import { selectedAgent } from "../scripts/wiki/selected-agent";
 import { isProduction, selectedModel } from "../scripts/wiki/sync-config";
 import { atomicText, digest, WorkflowStore, workIdentity } from "../scripts/wiki/workflow";
-import { citedPageLinks } from "../src/content/wiki/retrieve";
+import { citedPageLinks } from "../src/content/wiki/citation-check";
 import { checkAnswerCitations, pageMatchesCitedHref } from "./citations";
 import { checkWriter, HttpError, parseWikiUrl, readJson, send } from "./http";
 import { type ToolEvidenceV1, toolEvidenceV1Schema, verifyToolEvidence } from "./tool-evidence";

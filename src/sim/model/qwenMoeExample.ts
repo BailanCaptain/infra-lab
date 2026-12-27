@@ -194,6 +194,8 @@ export function forwardQwenMoeBlock(xNorm: Tensor, opts: QwenMoeBlockOptions): Q
     const wDown = lazyWeight(`${L}.mlp.experts.${expId}.down_proj`, [Im, H], ["I_moe", "H"], std);
 
     // gate_proj & up_proj & silu(gate) * up
+    const xData = xNorm.data;
+    const actData = expertAct.data;
     for (let j = 0; j < Im; j++) {
       weightColumn(wGate, j, colGate);
       weightColumn(wUp, j, colUp);
@@ -202,14 +204,14 @@ export function forwardQwenMoeBlock(xNorm: Tensor, opts: QwenMoeBlockOptions): Q
         let gAcc = 0;
         let uAcc = 0;
         for (let i = 0; i < H; i++) {
-          const xv = xNorm.data[xOff + i] ?? 0;
-          gAcc += xv * (colGate[i] ?? 0);
-          uAcc += xv * (colUp[i] ?? 0);
+          const xv = xData[xOff + i]!;
+          gAcc += xv * colGate[i]!;
+          uAcc += xv * colUp[i]!;
         }
         const idx = (s * K + k) * Im + j;
         expertGate.data[idx] = gAcc;
         expertUp.data[idx] = uAcc;
-        expertAct.data[idx] = (gAcc / (1 + Math.exp(-gAcc))) * uAcc;
+        actData[idx] = (gAcc / (1 + Math.exp(-gAcc))) * uAcc;
       }
     }
 
@@ -220,7 +222,7 @@ export function forwardQwenMoeBlock(xNorm: Tensor, opts: QwenMoeBlockOptions): Q
         const actOff = (s * K + k) * Im;
         let dAcc = 0;
         for (let j = 0; j < Im; j++) {
-          dAcc += (expertAct.data[actOff + j] ?? 0) * (colDown[j] ?? 0);
+          dAcc += actData[actOff + j]! * colDown[j]!;
         }
         const outIdx = (s * K + k) * H + h;
         const w = routingWeights.data[s * K + k] ?? 0;

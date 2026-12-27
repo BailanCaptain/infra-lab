@@ -8,9 +8,12 @@ import {
   readReaderSnapshot,
   readReaderSnapshotWithEvidenceLock,
 } from "../../server/snapshot";
+import { checkContent } from "../check-content";
 import { buildLabDagNodes, collectLabStatus, LAB_COMMAND_TARGETS, parseLabCliArgs } from "../lab";
 import { createCachedAgentWikiLoader } from "../wiki/agent-access";
+import { buildRegistry, renderIndex } from "../wiki/build";
 import { diagramSpecSchema, renderDiagram } from "../wiki/diagrams";
+import { loadPages } from "../wiki/pages";
 import { saveRawSnapshot } from "../wiki/raw";
 import { wikiReaderPlugin } from "../wiki/reader-plugin";
 import { handbookFixture, wikiFixture } from "../wiki/test-fixture";
@@ -324,5 +327,38 @@ describe("Campaign 3: Zero-Divergence MCP Loader & Unified pnpm lab DAG CLI", ()
     expect(
       (status.incrementalCache?.hits ?? 0) + (status.incrementalCache?.misses ?? status.pages),
     ).toBeGreaterThanOrEqual(1);
+  });
+
+  it("lab check & verify never run wiki:build and fail on dirty registry/index without mutating files", async () => {
+    const { f, makePage } = createBasicWikiFixture();
+    f.write("wiki/concepts/s1.md", makePage("s1", "状态测试页", "## 状态\n\n原始正文。"));
+    const loaded = loadPages(join(f.root, "wiki"));
+    expect(loaded.problems).toEqual([]);
+    const initialRegistry = `${JSON.stringify(buildRegistry(loaded.pages), null, 2)}\n`;
+    const initialIndex = renderIndex(loaded.pages);
+    f.write("src/content/wiki/registry.json", initialRegistry);
+    f.write("wiki/index.md", initialIndex);
+
+    expect(checkContent(f.root).pageCount).toBe(1);
+
+    // Dry-run check & verify DAGs must never include wiki:build
+    for (const cmd of ["check", "verify"] as const) {
+      const report = await executeDag(
+        buildLabDagNodes(f.root),
+        LAB_COMMAND_TARGETS[cmd],
+        { root: f.root },
+        { dryRun: true },
+      );
+      expect(report.ok).toBe(true);
+      expect(report.order).not.toContain("wiki:build");
+      expect(report.order).toContain("check:content");
+    }
+
+    // Mutate markdown summary on disk without rebuilding registry/index: checkContent must reject AND leave disk untouched
+    const s1Path = join(f.root, "wiki/concepts/s1.md");
+    writeFileSync(s1Path, readFileSync(s1Path, "utf8").replace("状态测试页摘要", "脏改动后未重建摘要"));
+    expect(() => checkContent(f.root)).toThrow(/registry\.json 与磁盘正文不一致/);
+    expect(readFileSync(join(f.root, "src/content/wiki/registry.json"), "utf8")).toBe(initialRegistry);
+    expect(readFileSync(join(f.root, "wiki/index.md"), "utf8")).toBe(initialIndex);
   });
 });

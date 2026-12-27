@@ -174,6 +174,9 @@ describe("sliceHandbook", () => {
     expect(slices.pageFormat).toContain("xgrammar");
     expect(slices.pageFormat).not.toContain("terratorch/vllm/plugins/segmentation");
     expect(slices.pageFormat).toContain("对照源码之上零证据角标");
+    expect(slices.pageFormat).toContain("底线一");
+    expect(slices.pageFormat).toContain("底线二");
+    expect(slices.pageFormat).toContain("底线四");
     expect(slices.pageFormat).not.toContain("## 审查与修订流程");
   });
 });

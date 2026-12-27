@@ -864,382 +864,384 @@ export function AclGraphModeInteractive({
         </>
       }
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-        <svg
-          ref={svgRef}
-          viewBox="0 0 840 272"
-          width="840"
-          height="272"
-          style={{ width: "100%", height: "auto", display: "block" }}
-          role="img"
-          aria-label={`ACLGraph ${state.profileTitle} ${state.modeLabel} 执行轨道与 910B3 显存水箱对照（u=${state.utilization.toFixed(2)}）`}
-        >
-          <defs>
-            <marker
-              id={arrowId}
-              viewBox="0 0 10 10"
-              refX="8"
-              refY="5"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto"
-            >
-              <path d="M0,1 L9,5 L0,9 z" fill="var(--color-kv)" />
-            </marker>
-            <pattern
-              id={hatchId}
-              width="6"
-              height="6"
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <rect
+      <div style={{ display: "flex", flexDirection: "column", gap: "10px", minWidth: 0 }}>
+        <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+          <svg
+            ref={svgRef}
+            viewBox="0 0 840 272"
+            width="840"
+            height="272"
+            style={{ width: "100%", minWidth: "840px", height: "auto", display: "block" }}
+            role="img"
+            aria-label={`ACLGraph ${state.profileTitle} ${state.modeLabel} 执行轨道与 910B3 显存水箱对照（u=${state.utilization.toFixed(2)}）`}
+          >
+            <defs>
+              <marker
+                id={arrowId}
+                viewBox="0 0 10 10"
+                refX="8"
+                refY="5"
+                markerWidth="6"
+                markerHeight="6"
+                orient="auto"
+              >
+                <path d="M0,1 L9,5 L0,9 z" fill="var(--color-kv)" />
+              </marker>
+              <pattern
+                id={hatchId}
                 width="6"
                 height="6"
-                fill={state.isCaptureOom ? "var(--color-accent-soft)" : "var(--color-comm-soft)"}
-              />
-              <line
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="6"
-                stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-comm)"}
-                strokeWidth="2.2"
-              />
-            </pattern>
-          </defs>
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect
+                  width="6"
+                  height="6"
+                  fill={state.isCaptureOom ? "var(--color-accent-soft)" : "var(--color-comm-soft)"}
+                />
+                <line
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="6"
+                  stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-comm)"}
+                  strokeWidth="2.2"
+                />
+              </pattern>
+            </defs>
 
-          <rect
-            x="10"
-            y="8"
-            width="434"
-            height="256"
-            rx="10"
-            fill="var(--color-surface)"
-            stroke="var(--color-line)"
-            strokeWidth="1.4"
-          />
-          <text x="26" y="32" fontSize="13" fontWeight="700" fill="var(--color-ink)">
-            ① 执行轨道：算子下发 vs 图重放
-          </text>
-          <text x="430" y="32" textAnchor="end" fontSize="12" fontWeight="700" fill="var(--color-token)">
-            {state.speedBadge}
-          </text>
+            <rect
+              x="10"
+              y="8"
+              width="434"
+              height="256"
+              rx="10"
+              fill="var(--color-surface)"
+              stroke="var(--color-line)"
+              strokeWidth="1.4"
+            />
+            <text x="26" y="32" fontSize="13" fontWeight="700" fill="var(--color-ink)">
+              ① 执行轨道：算子下发 vs 图重放
+            </text>
+            <text x="430" y="32" textAnchor="end" fontSize="12" fontWeight="700" fill="var(--color-token)">
+              {state.speedBadge}
+            </text>
 
-          <text x="26" y="62" fontSize="12" fontWeight="700" fill="var(--color-ink)">
-            纯 Decode 步
-          </text>
-          <text x="430" y="62" textAnchor="end" fontSize="12" fill="var(--color-ink-muted)">
-            {execPathShortLabel(state.decodePath)}
-          </text>
-          {renderSvgExecLane(state.decodePath, 70, arrowId)}
+            <text x="26" y="62" fontSize="12" fontWeight="700" fill="var(--color-ink)">
+              纯 Decode 步
+            </text>
+            <text x="430" y="62" textAnchor="end" fontSize="12" fill="var(--color-ink-muted)">
+              {execPathShortLabel(state.decodePath)}
+            </text>
+            {renderSvgExecLane(state.decodePath, 70, arrowId)}
 
-          <text x="26" y="142" fontSize="12" fontWeight="700" fill="var(--color-ink)">
-            混合 / Prefill 步
-          </text>
-          <text x="430" y="142" textAnchor="end" fontSize="12" fill="var(--color-ink-muted)">
-            {execPathShortLabel(state.mixedPath)}
-          </text>
-          {renderSvgExecLane(state.mixedPath, 150, arrowId)}
+            <text x="26" y="142" fontSize="12" fontWeight="700" fill="var(--color-ink)">
+              混合 / Prefill 步
+            </text>
+            <text x="430" y="142" textAnchor="end" fontSize="12" fill="var(--color-ink-muted)">
+              {execPathShortLabel(state.mixedPath)}
+            </text>
+            {renderSvgExecLane(state.mixedPath, 150, arrowId)}
 
-          <text x="26" y="220" fontSize="12" fill="var(--color-ink-muted)">
-            v0.30.0 另含 FULL 及 BreakableACLGraph / XliteGraph
-          </text>
-          <text x="26" y="242" fontSize="12" fill="var(--color-ink-muted)">
-            默认上限 min(seqs×query, 512) · 流超限报 207008
-          </text>
+            <text x="26" y="220" fontSize="12" fill="var(--color-ink-muted)">
+              v0.30.0 另含 FULL 及 BreakableACLGraph / XliteGraph
+            </text>
+            <text x="26" y="242" fontSize="12" fill="var(--color-ink-muted)">
+              默认上限 min(seqs×query, 512) · 流超限报 207008
+            </text>
 
-          <rect
-            x="456"
-            y="8"
-            width="374"
-            height="256"
-            rx="10"
-            fill={state.isCaptureOom ? "var(--color-accent-soft)" : "var(--color-surface)"}
-            stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-line)"}
-            strokeWidth={state.isCaptureOom ? "1.8" : "1.5"}
-          />
-          <text x="472" y="32" fontSize="13" fontWeight="700" fill="var(--color-ink)">
-            ② 910B3 水箱 (可见 60.96G) · 可拖拽 u 切割尺
-          </text>
+            <rect
+              x="456"
+              y="8"
+              width="374"
+              height="256"
+              rx="10"
+              fill={state.isCaptureOom ? "var(--color-accent-soft)" : "var(--color-surface)"}
+              stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-line)"}
+              strokeWidth={state.isCaptureOom ? "1.8" : "1.5"}
+            />
+            <text x="472" y="32" fontSize="13" fontWeight="700" fill="var(--color-ink)">
+              ② 910B3 水箱 (可见 60.96G) · 可拖拽 u 切割尺
+            </text>
 
-          <rect
-            x="472"
-            y={tankTop}
-            width="120"
-            height={headroomH}
-            fill="var(--color-surface-elevated)"
-            stroke="var(--color-line)"
-            strokeWidth="1.2"
-          />
-          <rect
-            x="472"
-            y={budgetY}
-            width="120"
-            height={kvH}
-            fill="var(--color-kv-soft)"
-            stroke="var(--color-kv)"
-            strokeWidth="1.3"
-          />
-          <rect
-            x="472"
-            y={fixedTopY}
-            width="120"
-            height={fixedH}
-            fill="var(--color-surface-sunken)"
-            stroke="var(--color-line)"
-            strokeWidth="1.2"
-          />
-          <rect
-            x="472"
-            y={tankTop}
-            width="120"
-            height={tankH}
-            rx="6"
-            fill="none"
-            stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-line-strong)"}
-            strokeWidth="1.6"
-          />
+            <rect
+              x="472"
+              y={tankTop}
+              width="120"
+              height={headroomH}
+              fill="var(--color-surface-elevated)"
+              stroke="var(--color-line)"
+              strokeWidth="1.2"
+            />
+            <rect
+              x="472"
+              y={budgetY}
+              width="120"
+              height={kvH}
+              fill="var(--color-kv-soft)"
+              stroke="var(--color-kv)"
+              strokeWidth="1.3"
+            />
+            <rect
+              x="472"
+              y={fixedTopY}
+              width="120"
+              height={fixedH}
+              fill="var(--color-surface-sunken)"
+              stroke="var(--color-line)"
+              strokeWidth="1.2"
+            />
+            <rect
+              x="472"
+              y={tankTop}
+              width="120"
+              height={tankH}
+              rx="6"
+              fill="none"
+              stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-line-strong)"}
+              strokeWidth="1.6"
+            />
 
-          <text
-            x="532"
-            y={Math.round(budgetY + kvH / 2 - 4)}
-            textAnchor="middle"
-            fontSize="12"
-            fontWeight="700"
-            fill="var(--color-ink)"
-          >
-            KV 缓存池
-          </text>
-          <text
-            x="532"
-            y={Math.round(budgetY + kvH / 2 + 14)}
-            textAnchor="middle"
-            fontSize="12"
-            fontWeight="700"
-            fill="var(--color-kv-ink)"
-          >
-            {`${state.kvPoolGiB.toFixed(2)} GiB`}
-          </text>
-          {fixedH >= 24 ? (
             <text
               x="532"
-              y={Math.round(fixedTopY + fixedH / 2 + 4)}
+              y={Math.round(budgetY + kvH / 2 - 4)}
               textAnchor="middle"
               fontSize="12"
               fontWeight="700"
-              fill="var(--color-ink-muted)"
+              fill="var(--color-ink)"
             >
-              {`非 KV ${state.nonKvFixedGiB.toFixed(2)}G`}
+              KV 缓存池
             </text>
-          ) : (
             <text
               x="532"
-              y="254"
+              y={Math.round(budgetY + kvH / 2 + 14)}
               textAnchor="middle"
               fontSize="12"
               fontWeight="700"
-              fill="var(--color-ink-muted)"
+              fill="var(--color-kv-ink)"
             >
-              {`非 KV ${state.nonKvFixedGiB.toFixed(2)}G`}
+              {`${state.kvPoolGiB.toFixed(2)} GiB`}
             </text>
-          )}
+            {fixedH >= 24 ? (
+              <text
+                x="532"
+                y={Math.round(fixedTopY + fixedH / 2 + 4)}
+                textAnchor="middle"
+                fontSize="12"
+                fontWeight="700"
+                fill="var(--color-ink-muted)"
+              >
+                {`非 KV ${state.nonKvFixedGiB.toFixed(2)}G`}
+              </text>
+            ) : (
+              <text
+                x="532"
+                y="254"
+                textAnchor="middle"
+                fontSize="12"
+                fontWeight="700"
+                fill="var(--color-ink-muted)"
+              >
+                {`非 KV ${state.nonKvFixedGiB.toFixed(2)}G`}
+              </text>
+            )}
 
-          <rect
-            x="608"
-            y={tankTop}
-            width="38"
-            height={tankH}
-            rx="5"
-            fill="var(--color-surface-elevated)"
-            stroke="var(--color-line)"
-            strokeWidth="1.2"
-          />
-          {steadyH > 0 && (
             <rect
               x="608"
               y={tankTop}
               width="38"
-              height={steadyH}
-              rx="3"
-              fill={state.isCaptureOom ? "var(--color-accent)" : "var(--color-comm)"}
-              stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-comm)"}
-            />
-          )}
-          {transientH > 0 && (
-            <rect
-              x="608"
-              y={tankTop + steadyH}
-              width="38"
-              height={transientH}
-              fill={`url(#${hatchId})`}
-              stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-comm)"}
-              strokeWidth="1.1"
-              strokeDasharray="3 2"
-            />
-          )}
-          {state.isCaptureOom && demandEndY > budgetY && (
-            <rect
-              x="472"
-              y={budgetY}
-              width="174"
-              height={Math.max(4, demandEndY - budgetY)}
-              rx="3"
-              className="wiki-tank-oom-tension"
-              fill="var(--color-accent)"
-              fillOpacity="0.18"
-              stroke="var(--color-accent)"
+              height={tankH}
+              rx="5"
+              fill="var(--color-surface-elevated)"
+              stroke="var(--color-line)"
               strokeWidth="1.2"
-              strokeDasharray="3 2"
             />
-          )}
-          {safeCeilingY !== null && (
-            <g>
+            {steadyH > 0 && (
+              <rect
+                x="608"
+                y={tankTop}
+                width="38"
+                height={steadyH}
+                rx="3"
+                fill={state.isCaptureOom ? "var(--color-accent)" : "var(--color-comm)"}
+                stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-comm)"}
+              />
+            )}
+            {transientH > 0 && (
+              <rect
+                x="608"
+                y={tankTop + steadyH}
+                width="38"
+                height={transientH}
+                fill={`url(#${hatchId})`}
+                stroke={state.isCaptureOom ? "var(--color-accent)" : "var(--color-comm)"}
+                strokeWidth="1.1"
+                strokeDasharray="3 2"
+              />
+            )}
+            {state.isCaptureOom && demandEndY > budgetY && (
+              <rect
+                x="472"
+                y={budgetY}
+                width="174"
+                height={Math.max(4, demandEndY - budgetY)}
+                rx="3"
+                className="wiki-tank-oom-tension"
+                fill="var(--color-accent)"
+                fillOpacity="0.18"
+                stroke="var(--color-accent)"
+                strokeWidth="1.2"
+                strokeDasharray="3 2"
+              />
+            )}
+            {safeCeilingY !== null && (
+              <g>
+                <line
+                  x1="466"
+                  y1={safeCeilingY}
+                  x2="650"
+                  y2={safeCeilingY}
+                  stroke="var(--color-reader-accent)"
+                  strokeWidth={isAtDetent ? "1.6" : "1.1"}
+                  strokeDasharray="2 3"
+                  opacity={isDraggingRuler || isAtDetent ? 0.95 : 0.6}
+                />
+                <polygon
+                  points={`464,${safeCeilingY} 469,${safeCeilingY - 4} 474,${safeCeilingY} 469,${safeCeilingY + 4}`}
+                  fill="var(--color-reader-accent)"
+                  opacity={isDraggingRuler || isAtDetent ? 1 : 0.72}
+                />
+              </g>
+            )}
+            {totalDemandH > 0 && (
+              <line
+                x1="604"
+                y1={demandEndY}
+                x2="652"
+                y2={demandEndY}
+                stroke="var(--color-ink)"
+                strokeWidth="1.5"
+              />
+            )}
+
+            <g
+              className="wiki-tank-drag-handle"
+              role="slider"
+              tabIndex={0}
+              data-testid="acl-u-drag-handle"
+              data-dragging={isDraggingRuler ? "true" : "false"}
+              data-detent={isAtDetent ? "true" : "false"}
+              data-tension={state.isCaptureOom ? "true" : "false"}
+              aria-label="直接上下拖拽调节显存利用率 u 水位切割尺"
+              aria-orientation="vertical"
+              aria-valuemin={MIN_UTILIZATION}
+              aria-valuemax={MAX_UTILIZATION}
+              aria-valuenow={state.utilization}
+              aria-valuetext={`u=${state.utilization.toFixed(2)}${state.isCaptureOom ? "，已刺破录图安全线 OOM" : isAtDetent ? "，已磁吸至安全上限卡点" : ""}`}
+              onPointerDown={handleRulerPointerDown}
+              onPointerMove={handleRulerPointerMove}
+              onPointerUp={handleRulerPointerEnd}
+              onPointerCancel={handleRulerPointerEnd}
+              onKeyDown={handleRulerKeyDown}
+            >
+              <rect x="462" y={budgetY - 12} width="194" height="24" fill="transparent" />
               <line
                 x1="466"
-                y1={safeCeilingY}
-                x2="650"
-                y2={safeCeilingY}
-                stroke="var(--color-reader-accent)"
-                strokeWidth={isAtDetent ? "1.6" : "1.1"}
-                strokeDasharray="2 3"
-                opacity={isDraggingRuler || isAtDetent ? 0.95 : 0.6}
+                y1={budgetY}
+                x2="654"
+                y2={budgetY}
+                stroke={
+                  isAtDetent && !state.isCaptureOom ? "var(--color-reader-accent)" : "var(--color-accent)"
+                }
+                strokeWidth={isDraggingRuler || state.isCaptureOom ? "2.6" : "2"}
+                strokeDasharray={state.isCaptureOom ? undefined : "5 3"}
               />
-              <polygon
-                points={`464,${safeCeilingY} 469,${safeCeilingY - 4} 474,${safeCeilingY} 469,${safeCeilingY + 4}`}
-                fill="var(--color-reader-accent)"
-                opacity={isDraggingRuler || isAtDetent ? 1 : 0.72}
+              <rect
+                className="wiki-tank-handle-pill"
+                x="488"
+                y={budgetY - 11}
+                width="88"
+                height="22"
+                rx="11"
+                fill={
+                  state.isCaptureOom
+                    ? "var(--color-accent)"
+                    : isAtDetent
+                      ? "var(--color-reader-accent)"
+                      : "var(--color-surface-elevated)"
+                }
+                stroke={
+                  state.isCaptureOom
+                    ? "var(--color-surface-elevated)"
+                    : isAtDetent
+                      ? "var(--color-surface-elevated)"
+                      : "var(--color-accent)"
+                }
+                strokeWidth="1.5"
               />
+              <text
+                x="532"
+                y={budgetY + 4}
+                textAnchor="middle"
+                fontSize="12"
+                fontWeight="700"
+                fill={state.isCaptureOom || isAtDetent ? "var(--color-ink-inverse)" : "var(--color-ink)"}
+              >
+                {`↕ u=${state.utilization.toFixed(2)}`}
+              </text>
             </g>
-          )}
-          {totalDemandH > 0 && (
-            <line
-              x1="604"
-              y1={demandEndY}
-              x2="652"
-              y2={demandEndY}
-              stroke="var(--color-ink)"
-              strokeWidth="1.5"
-            />
-          )}
 
-          <g
-            className="wiki-tank-drag-handle"
-            role="slider"
-            tabIndex={0}
-            data-testid="acl-u-drag-handle"
-            data-dragging={isDraggingRuler ? "true" : "false"}
-            data-detent={isAtDetent ? "true" : "false"}
-            data-tension={state.isCaptureOom ? "true" : "false"}
-            aria-label="直接上下拖拽调节显存利用率 u 水位切割尺"
-            aria-orientation="vertical"
-            aria-valuemin={MIN_UTILIZATION}
-            aria-valuemax={MAX_UTILIZATION}
-            aria-valuenow={state.utilization}
-            aria-valuetext={`u=${state.utilization.toFixed(2)}${state.isCaptureOom ? "，已刺破录图安全线 OOM" : isAtDetent ? "，已磁吸至安全上限卡点" : ""}`}
-            onPointerDown={handleRulerPointerDown}
-            onPointerMove={handleRulerPointerMove}
-            onPointerUp={handleRulerPointerEnd}
-            onPointerCancel={handleRulerPointerEnd}
-            onKeyDown={handleRulerKeyDown}
-          >
-            <rect x="462" y={budgetY - 12} width="194" height="24" fill="transparent" />
-            <line
-              x1="466"
-              y1={budgetY}
-              x2="654"
-              y2={budgetY}
-              stroke={
-                isAtDetent && !state.isCaptureOom ? "var(--color-reader-accent)" : "var(--color-accent)"
-              }
-              strokeWidth={isDraggingRuler || state.isCaptureOom ? "2.6" : "2"}
-              strokeDasharray={state.isCaptureOom ? undefined : "5 3"}
-            />
-            <rect
-              className="wiki-tank-handle-pill"
-              x="488"
-              y={budgetY - 11}
-              width="88"
-              height="22"
-              rx="11"
+            <text x="662" y="68" fontSize="12" fontWeight="700" fill="var(--color-ink)">
+              {`留白 1−u：${state.headroomGiB.toFixed(2)} GiB`}
+            </text>
+            <text x="662" y="102" fontSize="12" fontWeight="700" fill="var(--color-comm-ink)">
+              {`稳态图：${state.steadyGraphGiB.toFixed(2)}G（${state.basisTag}）`}
+            </text>
+            <text
+              x="662"
+              y="130"
+              fontSize="12"
+              fill={state.transientOverheadGiB > 0 ? "var(--color-accent)" : "var(--color-ink-muted)"}
+            >
+              {state.transientOverheadGiB > 0
+                ? `分配器+FIA：+${state.transientOverheadGiB.toFixed(2)}G`
+                : "分配器尖峰：未叠加"}
+            </text>
+            <text
+              x="662"
+              y="164"
+              fontSize="12"
+              fontWeight="700"
+              fill={state.isCaptureOom ? "var(--color-accent)" : "var(--color-token)"}
+            >
+              {state.isCaptureOom
+                ? `缺口 −${Math.abs(state.marginGiB).toFixed(2)} GiB`
+                : `富余 +${state.marginGiB.toFixed(2)} GiB`}
+            </text>
+            <text x="662" y="198" fontSize="12" fill="var(--color-accent)" fontWeight="700">
+              {`预算 u=${state.utilization.toFixed(2)} (${state.budgetGiB.toFixed(2)}G)`}
+            </text>
+            <text
+              x="662"
+              y="232"
+              fontSize="12"
+              fontWeight={state.isCaptureOom || isAtDetent ? "700" : "500"}
               fill={
                 state.isCaptureOom
                   ? "var(--color-accent)"
                   : isAtDetent
                     ? "var(--color-reader-accent)"
-                    : "var(--color-surface-elevated)"
+                    : "var(--color-ink-muted)"
               }
-              stroke={
-                state.isCaptureOom
-                  ? "var(--color-surface-elevated)"
-                  : isAtDetent
-                    ? "var(--color-surface-elevated)"
-                    : "var(--color-accent)"
-              }
-              strokeWidth="1.5"
-            />
-            <text
-              x="532"
-              y={budgetY + 4}
-              textAnchor="middle"
-              fontSize="12"
-              fontWeight="700"
-              fill={state.isCaptureOom || isAtDetent ? "var(--color-ink-inverse)" : "var(--color-ink)"}
             >
-              {`↕ u=${state.utilization.toFixed(2)}`}
+              {state.isCaptureOom
+                ? "状态：侧尺刺破预算线!"
+                : isAtDetent && safeCeilingU !== null
+                  ? `卡点：磁吸安全上限 ${safeCeilingU.toFixed(2)}`
+                  : "状态：拖拽水箱切割尺"}
             </text>
-          </g>
-
-          <text x="662" y="68" fontSize="12" fontWeight="700" fill="var(--color-ink)">
-            {`留白 1−u：${state.headroomGiB.toFixed(2)} GiB`}
-          </text>
-          <text x="662" y="102" fontSize="12" fontWeight="700" fill="var(--color-comm-ink)">
-            {`稳态图：${state.steadyGraphGiB.toFixed(2)}G（${state.basisTag}）`}
-          </text>
-          <text
-            x="662"
-            y="130"
-            fontSize="12"
-            fill={state.transientOverheadGiB > 0 ? "var(--color-accent)" : "var(--color-ink-muted)"}
-          >
-            {state.transientOverheadGiB > 0
-              ? `分配器+FIA：+${state.transientOverheadGiB.toFixed(2)}G`
-              : "分配器尖峰：未叠加"}
-          </text>
-          <text
-            x="662"
-            y="164"
-            fontSize="12"
-            fontWeight="700"
-            fill={state.isCaptureOom ? "var(--color-accent)" : "var(--color-token)"}
-          >
-            {state.isCaptureOom
-              ? `缺口 −${Math.abs(state.marginGiB).toFixed(2)} GiB`
-              : `富余 +${state.marginGiB.toFixed(2)} GiB`}
-          </text>
-          <text x="662" y="198" fontSize="12" fill="var(--color-accent)" fontWeight="700">
-            {`预算 u=${state.utilization.toFixed(2)} (${state.budgetGiB.toFixed(2)}G)`}
-          </text>
-          <text
-            x="662"
-            y="232"
-            fontSize="12"
-            fontWeight={state.isCaptureOom || isAtDetent ? "700" : "500"}
-            fill={
-              state.isCaptureOom
-                ? "var(--color-accent)"
-                : isAtDetent
-                  ? "var(--color-reader-accent)"
-                  : "var(--color-ink-muted)"
-            }
-          >
-            {state.isCaptureOom
-              ? "状态：侧尺刺破预算线!"
-              : isAtDetent && safeCeilingU !== null
-                ? `卡点：磁吸安全上限 ${safeCeilingU.toFixed(2)}`
-                : "状态：拖拽水箱切割尺"}
-          </text>
-        </svg>
+          </svg>
+        </div>
 
         {state.isCaptureOom && (
           <button

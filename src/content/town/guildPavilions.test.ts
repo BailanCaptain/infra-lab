@@ -8,16 +8,16 @@ import { ALL_GUILD_SLOTS, buildGuildCatalogues, filterGuildItems, guildSlotForPa
 
 const { pages } = registrySchema.parse(registryJson);
 
-describe("八幕行会藏书亭 202/202 Wiki 零遗漏归档 (guildPavilions)", () => {
-  it("202 篇知识库词条 100% 无重复、零遗漏收编进 8 座分区行会藏书亭", () => {
+describe("八幕行会藏书亭 203/203 Wiki 零遗漏归档 (guildPavilions)", () => {
+  it("203 篇知识库词条 100% 无重复、零遗漏收编进 8 座分区行会藏书亭", () => {
     const tocIds = buildToc(pages).flatMap((part) =>
       part.sections.flatMap((sec) => sec.pages.map((p) => p.id)),
     );
-    expect(tocIds).toHaveLength(202);
-    expect(ALL_GUILD_SLOTS).toHaveLength(202);
+    expect(tocIds).toHaveLength(203);
+    expect(ALL_GUILD_SLOTS).toHaveLength(203);
 
     const slotIds = ALL_GUILD_SLOTS.map((s) => s.pageId);
-    expect(new Set(slotIds).size).toBe(202);
+    expect(new Set(slotIds).size).toBe(203);
     expect(slotIds.slice().sort()).toEqual(tocIds.slice().sort());
     expect(slotIds.slice().sort()).toEqual(
       sites
@@ -34,9 +34,9 @@ describe("八幕行会藏书亭 202/202 Wiki 零遗漏归档 (guildPavilions)", 
     const totalValve = catalogues.reduce((sum, c) => sum + c.valveBench.length, 0);
 
     expect(totalMain).toBe(40);
-    expect(totalTopic).toBe(117); // 115 wiki_lectern + 2 archive_board
+    expect(totalTopic).toBe(118); // 116 wiki_lectern + 2 archive_board
     expect(totalValve).toBe(45); // 45 param_valve
-    expect(totalMain + totalTopic + totalValve).toBe(202);
+    expect(totalMain + totalTopic + totalValve).toBe(203);
 
     const mainIds = ALL_GUILD_SLOTS.filter((s) => s.shelf === "main").map((s) => s.pageId);
     expect(mainIds).toEqual(PRIMARY_READING_STOP_IDS);

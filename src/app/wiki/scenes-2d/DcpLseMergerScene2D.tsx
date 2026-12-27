@@ -1,3 +1,4 @@
+import { type RefObject, useEffect, useRef } from "react";
 import { dcpMergeFrame, mechanismFrame } from "../scene-parallel-mechanisms";
 import {
   formatMathText,
@@ -7,6 +8,7 @@ import {
   RoleLegendChip,
 } from "./MatrixPrimitives";
 import { QueryVernierControl } from "./QueryVernierControl";
+import type { Scene2DPlaybackHandle } from "./Scene2DRouter";
 import { type AttentionQueryPreset, computeAttentionDcpModel, formatExactMassOrZ } from "./scene2dMath";
 import { computeDynamicCpReadFrame } from "./scene2dNarrative";
 import { formatMathNumber, useMonographPalette } from "./useMonographPalette";
@@ -24,29 +26,65 @@ export interface DcpLseMergerScene2DProps {
   readonly q0: AttentionQueryPreset;
   readonly onChangeQ0: (next: AttentionQueryPreset) => void;
   readonly onSeek: (progress: number) => void;
+  readonly playbackRef?: RefObject<Scene2DPlaybackHandle | null> | undefined;
 }
 
-export function DcpLseMergerScene2D({ progress, q0, onChangeQ0, onSeek }: DcpLseMergerScene2DProps) {
+function computeDcpTransferTravel(progress: number): number {
+  const frame = mechanismFrame(3, progress);
+  const merge = dcpMergeFrame(progress);
+  if (frame.phase < 2) return 0;
+  if (frame.phase === 2) return 0.08 + frame.local * 0.72;
+  if (merge.enabled && merge.landed < 1) return 0.8 + merge.landed * 0.2;
+  return 1;
+}
+
+export function DcpLseMergerScene2D({
+  progress,
+  q0,
+  onChangeQ0,
+  onSeek,
+  playbackRef,
+}: DcpLseMergerScene2DProps) {
   const palette = useMonographPalette();
+  const dot0Ref = useRef<SVGCircleElement | null>(null);
+  const dot1Ref = useRef<SVGCircleElement | null>(null);
   const model = computeAttentionDcpModel(q0);
   const frame = mechanismFrame(3, progress);
   const merge = dcpMergeFrame(progress);
   const [card0, card1] = model.cards;
   const exchanged = frame.phase >= 2;
+  const landed = merge.enabled && merge.landed === 1;
+  const transferTravel = computeDcpTransferTravel(progress);
+
+  useEffect(() => {
+    if (!playbackRef) return;
+    playbackRef.current = {
+      updateContinuous(nextProgress: number) {
+        const u = computeDcpTransferTravel(nextProgress);
+        if (dot0Ref.current) dot0Ref.current.setAttribute("cx", (-165 + 165 * u).toFixed(2));
+        if (dot1Ref.current) dot1Ref.current.setAttribute("cx", (165 - 165 * u).toFixed(2));
+      },
+    };
+    return () => {
+      playbackRef.current = null;
+    };
+  }, [playbackRef]);
 
   const headingText = merge.complete
     ? `按全局份额合并完成 · O = [${model.mergedOutput.map(formatMathNumber).join(", ")}]`
     : merge.weighted
       ? `两份局部答案已乘 ${card0.mergeShareText} 与 ${card1.mergeShareText} · 待同列相加`
-      : frame.phase === 2
-        ? "跨卡交换 [Oᵣ, LSEᵣ]（KV 留在原卡）· 本卡还原 Zᵣ = exp(LSEᵣ)"
-        : frame.phase === 1
-          ? "同一个查询 Q₇ · 两张卡各自独立读取本地 4 行奇偶历史"
-          : "DCP 历史交错分存：卡 0 存偶数行 0,2,4,6 · 卡 1 存奇数行 1,3,5,7";
+      : landed
+        ? "跨卡 [Oᵣ, LSEᵣ] 已落稳 · 本卡还原 Zᵣ = exp(LSEᵣ) 并按份额加权"
+        : exchanged
+          ? "跨卡传输 [Oᵣ, LSEᵣ] 中（K/V 留在原卡不搬动）…"
+          : frame.phase === 1
+            ? "同一个查询 Q₇ · 两张卡各自独立读取本地 4 行奇偶历史"
+            : "DCP 完整 8 位历史 [p0..p7] 交错分存：卡 0 存偶数 0,2,4,6 · 卡 1 存奇数 1,3,5,7";
 
-  const z0Pct = exchanged ? Math.round(card0.mergeWeight * 1000) / 10 : 50;
-  const z1Pct = exchanged ? Math.round(card1.mergeWeight * 1000) / 10 : 50;
-  const tiltDeg = exchanged ? +((card1.mergeWeight - card0.mergeWeight) * 14).toFixed(2) : 0;
+  const z0Pct = landed ? Math.round(card0.mergeWeight * 1000) / 10 : 50;
+  const z1Pct = landed ? Math.round(card1.mergeWeight * 1000) / 10 : 50;
+  const tiltDeg = landed ? +((card1.mergeWeight - card0.mergeWeight) * 14).toFixed(2) : 0;
 
   return (
     <div className="wiki-s2d" data-scene-2d="dcp-lse-merger">
@@ -190,74 +228,128 @@ export function DcpLseMergerScene2D({ progress, q0, onChangeQ0, onSeek }: DcpLse
         <div className="wiki-s2d-balance-head">
           <span>跨卡 all_to_all_single 交换 [Oᵣ, LSEᵣ] · Zᵣ = exp(LSEᵣ) 权重天平</span>
           <strong>
-            {exchanged
+            {landed
               ? `Z₀ : Z₁ = ${fmtZ(card0.normalizerZ)} : ${fmtZ(card1.normalizerZ)} → ${card0.mergeShareText} : ${card1.mergeShareText}`
-              : "等待两卡读完 4 行历史后交换 [Oᵣ, LSEᵣ]"}
+              : exchanged
+                ? "[Oᵣ, LSEᵣ] 正在跨卡传往合并接收槽…"
+                : "等待两卡读完 4 行历史后交换 [Oᵣ, LSEᵣ]"}
           </strong>
         </div>
-        <svg
-          className="wiki-s2d-balance-svg"
-          viewBox="0 0 600 78"
-          role="img"
-          aria-label="双卡 LSE 还原份额天平"
-        >
-          <title>双卡 LSE 还原份额天平</title>
-          <rect
-            x="24"
-            y="8"
-            width={(552 * z0Pct) / 100}
-            height="24"
-            rx="2"
-            fill={exchanged ? palette.roles.weight.fill : palette.paper}
-            stroke={exchanged ? palette.roles.weight.ink : palette.emptySlot}
-            strokeWidth="1.3"
-            strokeDasharray={exchanged ? undefined : "4 3"}
-          />
-          <rect
-            x={24 + (552 * z0Pct) / 100}
-            y="8"
-            width={(552 * z1Pct) / 100}
-            height="24"
-            rx="2"
-            fill={exchanged ? palette.roles.weight.fill : palette.paper}
-            stroke={exchanged ? palette.comm : palette.emptySlot}
-            strokeWidth="1.3"
-            strokeDasharray={exchanged ? undefined : "4 3"}
-          />
-          <text
-            x={Math.max(96, 24 + (276 * z0Pct) / 100)}
-            y="25"
-            textAnchor="middle"
-            fill={exchanged ? palette.ink : palette.secondary}
-            fontSize="14"
-            fontWeight="600"
+        <div className="wiki-s2d-svg-scroll">
+          <svg
+            className="wiki-s2d-balance-svg"
+            viewBox="0 0 600 88"
+            role="img"
+            aria-label="双卡 LSE 还原份额天平"
           >
-            {exchanged ? `卡0: Z₀=${fmtZ(card0.normalizerZ)} (${card0.mergeShareText})` : "卡0 份额待交换"}
-          </text>
-          <text
-            x={Math.min(504, 576 - (276 * z1Pct) / 100)}
-            y="25"
-            textAnchor="middle"
-            fill={exchanged ? palette.ink : palette.secondary}
-            fontSize="14"
-            fontWeight="600"
-          >
-            {exchanged ? `卡1: Z₁=${fmtZ(card1.normalizerZ)} (${card1.mergeShareText})` : "卡1 份额待交换"}
-          </text>
-          <g transform={`translate(300, 52) rotate(${tiltDeg})`}>
-            <line x1="-175" y1="0" x2="175" y2="0" stroke={palette.comm} strokeWidth="2.4" />
-            <circle cx="-165" cy="0" r="5" fill={palette.roles.weight.ink} />
-            <circle cx="165" cy="0" r="5" fill={palette.comm} />
-          </g>
-          <polygon points="300,53 291,73 309,73" fill={palette.focus} />
-        </svg>
+            <title>双卡 LSE 还原份额天平</title>
+            <text
+              x="24"
+              y="14"
+              textAnchor="start"
+              fill={landed ? palette.ink : palette.secondary}
+              fontSize="13"
+              fontWeight="600"
+            >
+              {landed
+                ? `卡0: Z₀=${fmtZ(card0.normalizerZ)} (${card0.mergeShareText})`
+                : exchanged
+                  ? "卡0 [O₀, LSE₀] 传输中…"
+                  : "卡0 份额待交换"}
+            </text>
+            <text
+              x="576"
+              y="14"
+              textAnchor="end"
+              fill={landed ? palette.ink : palette.secondary}
+              fontSize="13"
+              fontWeight="600"
+            >
+              {landed
+                ? `卡1: Z₁=${fmtZ(card1.normalizerZ)} (${card1.mergeShareText})`
+                : exchanged
+                  ? "卡1 [O₁, LSE₁] 传输中…"
+                  : "卡1 份额待交换"}
+            </text>
+            <rect
+              x="24"
+              y="22"
+              width={(552 * z0Pct) / 100}
+              height="20"
+              rx="2"
+              fill={landed ? palette.roles.weight.fill : palette.paper}
+              stroke={landed ? palette.roles.weight.ink : exchanged ? palette.comm : palette.emptySlot}
+              strokeWidth="1.3"
+              strokeDasharray={landed ? undefined : "4 3"}
+            />
+            <rect
+              x={24 + (552 * z0Pct) / 100}
+              y="22"
+              width={(552 * z1Pct) / 100}
+              height="20"
+              rx="2"
+              fill={landed ? palette.roles.weight.fill : palette.paper}
+              stroke={landed ? palette.comm : exchanged ? palette.comm : palette.emptySlot}
+              strokeWidth="1.3"
+              strokeDasharray={landed ? undefined : "4 3"}
+            />
+            {landed && (552 * z0Pct) / 100 >= 56 && (
+              <text
+                x={24 + (276 * z0Pct) / 100}
+                y="36"
+                textAnchor="middle"
+                fill={palette.ink}
+                fontSize="12"
+                fontWeight="600"
+              >
+                {card0.mergeShareText}
+              </text>
+            )}
+            {landed && (552 * z1Pct) / 100 >= 56 && (
+              <text
+                x={24 + (552 * z0Pct) / 100 + (276 * z1Pct) / 100}
+                y="36"
+                textAnchor="middle"
+                fill={palette.ink}
+                fontSize="12"
+                fontWeight="600"
+              >
+                {card1.mergeShareText}
+              </text>
+            )}
+            <g transform={`translate(300, 62) rotate(${tiltDeg})`}>
+              <line x1="-175" y1="0" x2="175" y2="0" stroke={palette.comm} strokeWidth="2.4" />
+              <circle cx="-165" cy="0" r="5" fill={palette.roles.weight.ink} />
+              <circle cx="165" cy="0" r="5" fill={palette.comm} />
+              {exchanged && !landed && (
+                <>
+                  <circle
+                    ref={dot0Ref}
+                    cx={(-165 + 165 * transferTravel).toFixed(2)}
+                    cy="-8"
+                    r="4.5"
+                    fill={palette.focus}
+                  />
+                  <circle
+                    ref={dot1Ref}
+                    cx={(165 - 165 * transferTravel).toFixed(2)}
+                    cy="-8"
+                    r="4.5"
+                    fill={palette.focus}
+                  />
+                </>
+              )}
+            </g>
+            <polygon points="300,63 291,83 309,83" fill={palette.focus} />
+          </svg>
+        </div>
       </div>
 
       <div className="wiki-s2d-compare-grid">
         <div className="wiki-s2d-compare-card is-exact" style={{ borderColor: palette.roles.output.ink }}>
           <div className="wiki-s2d-compare-head">
             <strong>精确 LSE 重归一化（npu_attention_update）</strong>
-            <span>{exchanged ? `${card0.mergeShareText}×O₀ + ${card1.mergeShareText}×O₁` : "待合并"}</span>
+            <span>{landed ? `${card0.mergeShareText}×O₀ + ${card1.mergeShareText}×O₁` : "待落稳合并"}</span>
           </div>
           <MatrixGroupFrame
             tone="output"
@@ -301,15 +393,16 @@ export function DcpLseMergerScene2D({ progress, q0, onChangeQ0, onSeek }: DcpLse
             {CH4.map((c) => (
               <OpticalCell
                 key={c}
-                value={exchanged ? model.naiveAverage[c]! : null}
+                value={landed ? model.naiveAverage[c]! : null}
                 tone="pad"
                 palette={palette}
+                receiving={exchanged && !landed}
               />
             ))}
           </div>
           <small>
-            {!exchanged
-              ? "待两卡局部 O₀、O₁ 产出后对比丢弃 LSE 的偏差"
+            {!landed
+              ? "待两卡局部 [O₀, LSE₀]、[O₁, LSE₁] 落稳后对比丢弃 LSE 的偏差"
               : model.naiveDeltaCh0 === 0
                 ? "仅在 q=0（Z₀=Z₁=4）特例下巧合等于 20"
                 : formatMathText(

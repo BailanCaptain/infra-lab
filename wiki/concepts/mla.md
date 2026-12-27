@@ -211,9 +211,9 @@ summary: 对照当前目标机器模型的单 token 缓存与 DeepSeek MLA 潜�
    - **权重方案与按层回退**：A2/A3 要求 `fused_qkv_a_proj` 为 `W8A8`、`W8A8-MXFP8` 或 `INT8 W8A8_DYNAMIC` 量化权重（A5 等具备 `MLAPO_NATIVE_WEIGHTS` 能力的硬件支持原生浮点权重）；若部分层权重类型不兼容，该层会自动关闭 MLAPO 并打一次警告回退到常规路径。
    - **运行期门禁与 `W_UK_T` NZ 互斥**：`npu_mla_prolog_v3` 仅在纯 Decode（`num_prefills == 0`）、单步解码 token 数不超过 `1024`（`MLAPO_MAX_SUPPORTED_TOKENS`）且未启用 PCP 解码分片时触发。凡是开启 `enable_mlapo` 或 `fa_quant_layer`（FA 量化层），**`W_UK_T` 均不可转为昇腾分形 NZ 格式**；只有两者均关闭时，后处理才会对 `W_UK_T` 调用 `maybe_trans_nz`。
    - **D 节点预填权重释放与 `mlapo_keep_prefill_weights`**：在 A2/A3 的纯 PD 解码节点上，当 `enable_mlapo=True`、未开 DCP/PCP 解码分片且 `max_num_batched_tokens <= 1024` 时，后端默认会把不再被 MLAPO 路径引用的预填投影权重（`fused_qkv_a_proj` 与 `q_proj`）置空释放以省显存；但如果该解码节点在运行期因抢占、回退或重算触发了本地 Prefill，就会因解引用已释放权重而报 `UndefinedTensorImpl` 崩溃。在 `--additional-config` 中设置 `"mlapo_keep_prefill_weights": true` 即可保留预填权重，以少量 HBM 换取长稳运行。
-4. **KV NZ、稀疏 MLA（SFA / DSA）与 TP/PCP/DCP 并行耦合**：`enable_kv_nz` 将潜向量缓存转为昇腾分形 NZ 排布，但强约束为**仅限非稀疏 MLA 的 PD 解码节点**；叠加稀疏 MLA（`SFA` / `DSA`）时，可通过 `cache_dtype` 触发 `enable_sparse_sfa_c8`（`fp8`/`int8`）或 `enable_sparse_sfa_turboquant` 压缩主潜缓存，索引器缓存量化开关 `enable_sparse_li_c8` 与 `enable_sparse_li_c4` 底层严格互斥。跨版本引入的融合门控 `qkv_a_gate_fused` 禁 MLAPO、DCP 查询头复制（`dcp_q_replicate_enabled` 自动聚合 `w_uk_t`）以及 `_exec_kv_no_rope` 的静态 FP8 量化（`use_quant_flashmla`）演进节奏详见**上方版本切片**。
+4. **KV NZ、稀疏 MLA（SFA / DSA）与 TP/PCP/DCP 并行耦合**：`enable_kv_nz` 将潜向量缓存转为昇腾分形 NZ 排布，但强约束为**仅限非稀疏 MLA 的 PD 解码节点**；叠加稀疏 MLA（`SFA` / `DSA`）时，可通过 `cache_dtype` 触发 `enable_sparse_sfa_c8`（`fp8`/`int8`）或 `enable_sparse_sfa_turboquant` 压缩主潜缓存，索引器缓存量化开关 `enable_sparse_li_c8` 与 `enable_sparse_li_c4` 底层严格互斥。跨版本引入的融合门控 `qkv_a_gate_fused` 禁 MLAPO、DCP 查询头复制（`dcp_q_replicate_enabled` 自动聚合 `w_uk_t`）以及 `_exec_kv_no_rope` 的静态 FP8 量化（`use_quant_flashmla`）演进节奏详见**文末「对照源码 · [版本差异](#版本差异)」**。
 
-下面这张全景架构图把上述入口低秩压缩、双 NoPE 写缓存分支、卡上常驻 `STATE`、Prefill 展开与 Decode 吸收 + MLAPO 融合前处理，以及底部硬件与并行耦合基座串成一幅对照地图：
+下面这张全景架构图把上述入口低秩压缩、双 NoPE 写缓存分支、卡上常驻 `STATE` 与 Prefill 展开 / Decode 吸收 + MLAPO 融合前处理串成一幅对照地图：
 
 ```wiki-diagram
 file: mla-fig-latent-absorb

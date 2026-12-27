@@ -76,7 +76,7 @@ rawSources:
   ```
 - **环境变量**：`vllm_ascend/envs.py` 在 `v0.30.0` 维护着 `14` 条环境变量表，每次属性访问都会经 `__getattr__` 现读当前进程的 `os.environ`。此外还有极早期代码直接调 `os.getenv` 读取表外变量（如 `DYNAMIC_EPLB`、`EXPERT_MAP_RECORD`），以及由底层 TorchNPU / CANN 直接消费的任务队列与内存分配变量（详见[昇腾算子下发流水与运行时调优](ascend-runtime-and-tuning.md)）。
 
-进入逐层拆解前，先用下面这张全链路架构图总览四段主干：**顶部**是 CLI、JSON 与环境变量三路入口；**中左**是 `init_ascend_config` 工厂剥离旧键、Pydantic `extra="forbid"` 严检、`derive_and_validate` 派生与退市键拦截；**中右**是原子发布的进程级单例 `_ASCEND_CONFIG` 与 `NPUPlatform.check_and_update_config` 的 PD 角色改写；**底部**横切汇总从 `v0.30.0` 到 `main` 的环境变量减法、子配置演进、可观测性 `runtime_config` 3 秒热重载控制面以及全站 `45` 篇参数导览（各节随后逐一展开）：
+进入逐层拆解前，先用下面这张全链路架构图总览三段主干：**顶部**是 CLI、JSON 与环境变量三路入口；**下左**是 `init_ascend_config` 工厂剥离旧键、Pydantic `extra="forbid"` 严检、`derive_and_validate` 派生与退市键拦截；**下右**是原子发布的进程级单例 `_ASCEND_CONFIG` 与 `NPUPlatform.check_and_update_config` 的 PD 角色改写：
 
 ```wiki-diagram
 file: ascend-config-system-fig-pydantic-flow
@@ -141,7 +141,7 @@ file: ascend-config-fig-two-gen-precedence
 
 Pydantic 构造完成后，工厂顺序执行 `derive_and_validate` 以及前置条件校验（`rl_config.apply`、`finegrained_tp_config`、`xlite_graph_config`）。全部通过且满足初始化完整性检查后，才顺序更新进程内 `_ASCEND_CONFIG` 与 `_INIT_VLLM_CONFIG`，并调用 `clear_enable_sp()` 清理派生的序列并行判断缓存。中途报错不会覆盖旧 `_ASCEND_CONFIG`，但派生步骤可能已经修改了传入的 `vllm_config`。运行中 `get_ascend_config()` 读取单例，`clear_ascend_config()` 清空单例并连带清空 SP 缓存；主初始化入口位于 `NPUPlatform.check_and_update_config` 与 `NPUWorker.__init__`。
 
-以 `profiling_chunk_config` 为例：在 `v0.30.0` 开启要求流水线并行 `PP > 1` 且与均衡调度互斥；最小块大于每步 token 预算时会被自动裁至预算值；即便未开启，传入的 `min_chunk`、`smooth_factor`、`max_fit_chunk` 仍须通过范围检查（`v0.34.0+` 已彻底移除该配置项，详见**上方版本切片**）。
+以 `profiling_chunk_config` 为例：在 `v0.30.0` 开启要求流水线并行 `PP > 1` 且与均衡调度互斥；最小块大于每步 token 预算时会被自动裁至预算值；即便未开启，传入的 `min_chunk`、`smooth_factor`、`max_fit_chunk` 仍须通过范围检查（`v0.34.0+` 已彻底移除该配置项，详见**文末「对照源码 · [版本差异](#版本差异)」**）。
 
 **第二道：平台前置校验与角色改写（`NPUPlatform.check_and_update_config`）**
 

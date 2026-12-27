@@ -168,6 +168,27 @@ describe("extractRequest · 多 ref", () => {
     const bad = { ...ctx, repoRoots: { "vllm-ascend@main": "C:/w/x" } };
     expect(() => extractRequest(s.features[0]!, s, bad)).toThrow(/releases\/v0\.23\.0/);
   });
+
+  it("真实 wiki/seeds/vllm-ascend-code.yaml 全量 23 个 feature（含 one-request 命名 pin）均可生成 extractRequest", () => {
+    const seedPath = join(process.cwd(), "wiki", "seeds", "vllm-ascend-code.yaml");
+    const seeds = parseSeeds(readFileSync(seedPath, "utf8"));
+    expect(seeds.features.length).toBeGreaterThanOrEqual(23);
+    const repoRoots: Record<string, string> = {};
+    for (const [repoName, repo] of Object.entries(seeds.repos)) {
+      for (const refName of [...Object.keys(repo.refs), ...Object.keys(repo.pins ?? {})]) {
+        repoRoots[`${repoName}@${refName}`] = `C:/w/tools/repos/${repoName}@${refName.replaceAll("/", "-")}`;
+      }
+    }
+    for (const feature of seeds.features) {
+      const req = extractRequest(feature, seeds, { ...ctx, repoRoots });
+      expect(req.allowedWrites).toEqual([`_drafts/${feature.id}.md`, `raw/${feature.id}.md`]);
+    }
+    const oneReqFeature = seeds.features.find((f) => f.id === "one-request");
+    expect(oneReqFeature).toBeDefined();
+    const oneReq = extractRequest(oneReqFeature!, seeds, { ...ctx, repoRoots });
+    expect(oneReq.stdin).toContain("vllm@0fc695fc");
+    expect(oneReq.args).toContain("C:/w/tools/repos/vllm@glm-5-3-flash-vllm");
+  });
 });
 
 describe("extractRequest", () => {
@@ -609,12 +630,13 @@ describe("selectRelevantPages（Task 26 · 解风险 R2）", () => {
     expect(picked.map((p) => p.id)).toContain("linked");
   });
 
-  it("结果稳定：同样输入两次结果一致", () => {
+  it("结果稳定：同样输入两次返回非空且顺序一致的精选列表", () => {
     const existing = Array.from({ length: 50 }, (_, i) => mk(`p${i}`, ["11"]));
     const d = [mk("a", ["11"])];
-    expect(selectRelevantPages(d, existing, { max: 10 })).toEqual(
-      selectRelevantPages(d, existing, { max: 10 }),
-    );
+    const first = selectRelevantPages(d, existing, { max: 10 });
+    const second = selectRelevantPages(d, existing, { max: 10 });
+    expect(first).toHaveLength(10);
+    expect(first.map((p) => p.id)).toEqual(second.map((p) => p.id));
   });
 });
 

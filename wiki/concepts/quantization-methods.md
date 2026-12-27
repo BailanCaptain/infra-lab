@@ -77,6 +77,11 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L60-L150'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/fp8_block.py#L178-L245'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/modelslim_config.py#L798-L840'
+  - 'https://arxiv.org/abs/2404.00456'
+  - 'https://arxiv.org/abs/2405.16406'
+  - 'vllm@65ada0c4:vllm/model_executor/layers/quantization/input_hadamard.py#L28-L45'
+  - 'vllm@65ada0c4:vllm/model_executor/layers/quantization/input_hadamard.py#L137-L174'
+  - 'vllm@65ada0c4:vllm/model_executor/layers/quantization/online/base.py#L331-L342'
 relations:
   - to: quantization
     kind: builds-on
@@ -190,6 +195,35 @@ $$x \cdot w = (x D^{-1}) \cdot (D w) = 20 \times 0.1 + 1 \times 1 = 2 \times 1 +
 如果用对称 `INT8`（范围 `-127..127`）的最大绝对值定缩放尺，变换前激活步长高达 `20 / 127`，小数 `1` 几乎被粗刻度吞掉；变换后激活步长瞬间缩细 10 倍变成 `2 / 127`，而权重这边恰好从 `(0.1, 1)` 变成 `(1, 1)` 反而更均匀了。写成一般矩阵形式就是 $X W = (X D^{-1})(D W)$，其中 $D$ 是对角线上摆着各通道缩放因子的对角矩阵。不过务必记住：**数学等价只在量化前的精确计算里成立**；一旦两边各自四舍五入，最终精度有没有变好仍须实测，而且不能把权重侧撑爆。
 
 `AWQ` 同样借助了通道缩放的代数外壳，但它的目标是在仅量化权重的前提下护住关键通道，和 `SmoothQuant` 解决的问题与量化对象不同；不能看到同样的乘除形式就把两者混成同一算法，至于 `GPTQ` 的核心则是逐块误差补偿。
+
+## 旋转等价变换：Hadamard、QuaRot 与 SpinQuant 怎样把尖刺摊平？
+
+`SmoothQuant` 靠对角缩放矩阵 $D$ 把激活尖刺挪一部分给权重；但一旦权重也压到 4 位（如 `W4A4`、`MXFP4`），权重侧自己已没有富余动态范围接住尖峰。**正交旋转变换**走了另一条路：对任意正交矩阵 $H$（满足 $H^\top H = I$），恒有：
+
+$$X W = (X H^\top)(H W)$$
+
+它不再把尖刺从激活推给权重，而是把集中在单个通道上的巨大离群值**均匀摊薄到整块全部通道**里。**QuaRot** 直接选用无需浮点乘法（仅做加减蝶形与缩放）的归一化 **Walsh-Hadamard 矩阵** $H_n$；**SpinQuant** 则在相同不变性框架下，把正交矩阵进一步换成在 Stiefel 流形上离线学出的旋转矩阵，以换取更低的 4 位量化重构误差。
+
+拿一个 4 维向量 $x = (8, 1, 0, 0)$ 手算一次 $4\times 4$ 归一化 Hadamard 变换，能同时看清它的威力与一条容易被忽略的格点反例：
+
+$$H_4 = \frac{1}{2}\begin{pmatrix} 1 & 1 & 1 & 1 \\ 1 & -1 & 1 & -1 \\ 1 & 1 & -1 & -1 \\ 1 & -1 & -1 & 1 \end{pmatrix}, \qquad x' = H_4 x = (4.5,\; 3.5,\; 4.5,\; 3.5)$$
+
+旋转严格守恒能量（$\|x\|_2^2 = 8^2 + 1^2 = 65 = 4.5^2 + 3.5^2 + 4.5^2 + 3.5^2 = \|x'\|_2^2$），而最大绝对值从 `8` 降到 `4.5`（峰值压低 **`1.78×`**，对称量化步长同步缩小 `1.78×`）。用同一套向量分别做对称 `INT3`（`[-3, 3]`）与 `INT4`（`[-7, 7]`）量化对照：
+
+| 位宽与状态（$x=(8,1,0,0) \to x'=(4.5,3.5,4.5,3.5)$） | 对称步长 $s$ | 量化码与反量化结果 | $L_2^2$ 平方误差 |
+| --- | ---: | --- | ---: |
+| `INT3` 旋转前 | $8/3 \approx 2.667$ | $q=(3,0,0,0) \Rightarrow \hat{x}=(8,0,0,0)$（`1` 被归零） | **`1.000`** |
+| `INT3` 旋转后 | $4.5/3 = 1.500$ | $q'=(3,2,3,2) \Rightarrow H_4\hat{x}'=(7.5,1.5,0,0)$ | **`0.500`**（误差减半） |
+| `INT4` 旋转前 | $8/7 \approx 1.143$ | $q=(7,1,0,0) \Rightarrow \hat{x}=(8,\, 8/7,\, 0,\, 0)$ | **`0.020`**（$1/49$） |
+| `INT4` 旋转后 | $4.5/7 \approx 0.643$ | $q'=(7,5,7,5) \Rightarrow H_4\hat{x}'=(54/7,\, 9/7,\, 0,\, 0)$ | **`0.163`**（$8/49$，小维稀疏反例） |
+
+表里故意保留了 `INT4` 这组“峰值降了 `1.78×`、误差反而从 $1/49$ 升到 $8/49$”的反例：在只有 2 个非零维的 4 维极稀疏玩具向量里，旋转把原本精确为 `0` 的两个维也卷进了半格舍入相位（$3.5 / (4.5/7) = 5.444$ 恰好靠近半格中点）。而在真实大模型的高维稠密块（如 `group_size = 128` 几乎全非零）和极限低位宽下，绝大多数通道本就非零，单个巨型离群值撑爆全局步长 $\Delta$ 才是主矛盾，此时 Hadamard 把最坏步长压低数倍才兑现出显著的整体精度收益。
+
+**离线融合 vs 在线旋转，以及昇腾 Cube/Vector 融合代价**：
+
+- **静态可吸收的旋转零推理成本**：残差流两端和权重矩阵 $W' = H W$ 在离线导出时即可一次性融进权重文件（如 `ModelSlim` 配方中的 `--rot` 开关），推理前向不增加任何算子。
+- **无法静态吸收的位置必须在线旋转**：遇到非线性逐元素门控（如 `SwiGLU` 之后进 `down_proj`）或注意力输出侧时，必须在推理期在线计算 $x' = x H^\top$。上游 `vLLM` 在 `input_hadamard.py` 与 `online/base.py` 中已提供分块在线 Hadamard 路径，当前校验门控限定其用于 `MXFP4` 线性层。
+- **昇腾芯片的 Cube/Vector 代价边界**：在线 Hadamard 属于 Vector 单元的蝶形读写算子。在 **Atlas A2 / A3（昇腾 910B/910C）** 上，如果在线旋转没能和前置 RMSNorm 或后置动态量化融进同一个片上缓冲（UB）核，多出的一趟 `GM ↔ UB` 访存很容易吃掉低比特矩阵乘省下的时间；因此工程上既用小分块（`hadamard_size` 块对角矩阵）控住片上缓冲占用，也更依赖 **Ascend 950** 更紧密的 Cube–Vector 融合通路（`L0C → UB` / `L1 ↔ UB`）把旋转与量化压进同一流水段。
 
 ## 文件已经量化、加载时量化、每步量化，各发生在什么时候？
 
@@ -316,7 +350,8 @@ python3 quant_qwen_moe_w8a8.py \
 
 ### 源码位置
 
-- **通用量化、校准与算法论文**：校准流程与粒度定义见 PyTorch 量化实践指南 [S1]，`QAT` 伪量化与导出成本见 PyTorch QAT 说明 [S2]；`SmoothQuant` 等价缩放见论文 §4 [S3]，`AWQ` 通道保护与仅权重量化边界见论文 §3 [S4]，`GPTQ` 近似二阶信息与分块补偿见论文 §3–4 [S5]，`QLoRA` 冻结量化基座与低秩适配器见原论文 [S6]。
+- **通用量化、校准与算法论文**：校准流程与粒度定义见 PyTorch 量化实践指南（来源 1），`QAT` 伪量化与导出成本见 PyTorch QAT 说明（来源 2）；`SmoothQuant` 等价缩放见论文 §4（来源 3），`AWQ` 通道保护与仅权重量化边界见论文 §3（来源 4），`GPTQ` 近似二阶信息与分块补偿见论文 §3–4（来源 5），`QLoRA` 冻结量化基座与低秩适配器见原论文（来源 6）；`QuaRot` Hadamard 正交旋转与 `SpinQuant` 可学习旋转分别见原论文 [S20][S21]。
+- **上游在线 Hadamard 门控（`vllm@65ada0c4`）**：分块在线 Hadamard 变换实现与 `MXFP4` 线性层校验门控分别见 `input_hadamard.py` 与 `online/base.py`（来源 22–24）[C22][C24]。
 - **昇腾离线制包与注册实现（`v0.30.0`）**：`ModelSlim 26.0.0` 与 `LLM-Compressor` 官方指南见 `quantization.md` [S7]，`Qwen3-MoE` 双样本混合精度脚本见 `quant_qwen_moe_w8a8.py` [S8]；昇腾 `W8A8_MIX` 与静态 `W8A8` 仅注册 `linear` 见 `w8a8_pdmix.py` [C15] 与 `w8a8_static.py` [C16]，`W8A8_DYNAMIC` 覆盖 `linear` 与 `moe` 见 `w8a8_dynamic.py` [C17]，原生 `FP8_BLOCK` 在 950 重组 `MXFP8` 而 A2/A3 反量化回 `model_dtype` 见 `fp8_block.py` [C18]，`C8-MXFP` 仅限标准全注意力层与 `--kv-cache-dtype mxfp8` 开关见 `modelslim_config.py` [C19]。
 - **上游工具生态、加载期量化与独立插件（`v0.30.0`）**：上游量化工具与硬件兼容矩阵总览见 `docs/features/quantization/README.md` [S9]，加载期 `online` 量化配置、`targets`/`ignore` 与已量化包组合见 `online.md` [S10] 及 `vllm/config/quantization.py` [C13]，加载期 `meta` 设备占位与分块转权见 `online/fp8.py` [C14]；独立外部插件 `vllm-gguf-plugin` 与 `vllm-bnb-plugin` 入口见 `gguf.md` [S11] 与 `bnb.md` [S12]。
-- **教学设定与推导边界**：`0.01` 误差传播、`256` 项 `INT4` 分组账与 $x=(20,1)$ 通道缩放例采用教学示意数据 [A]，相应字节与步长算术为静态推导 [D]；实际部署收益与质量掉点须按目标 NPU 与业务集实测确认。
+- **教学设定与推导边界**：`0.01` 误差传播、`256` 项 `INT4` 分组账、$x=(20,1)$ 通道缩放与 $x=(8,1,0,0) \to (4.5,3.5,4.5,3.5)$ 的 `INT3`/`INT4` Hadamard 量化对照采用教学示意数据 [A]，相应字节、步长与 $L_2^2$ 算术为静态推导 [D]；实际部署收益与质量掉点须按目标 NPU 与业务集实测确认。

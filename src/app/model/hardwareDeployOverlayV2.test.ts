@@ -294,4 +294,69 @@ describe("hardwareDeployOverlay v2 与 3 项事实纠偏", () => {
     expect(decodeLegacy.calc?.weightPrecision).toBe("w8a8_dynamic");
     expect(parseHardwareDeployOverlayAny(encodeHardwareDeployOverlayAny(pdBleedCheck))).not.toBeNull();
   });
+
+  it("B1.8 & R3: round-trips version/pdGatewayPolicy/bs/nz/hcclBuff/graphMax/v2/presetId and omits obsolete panel=reconcile", () => {
+    const plan = evaluateDeployPlan({
+      model: "deepseek-v3-mla",
+      cardId: "a3-die64g",
+      weightPrecision: "w8a8_dynamic",
+      weightNzMode: 2,
+      blockSize: 128,
+      hcclBuffsizeMiB: 512,
+      tpSize: 8,
+      ppSize: 1,
+      dpSize: 1,
+      enableEp: true,
+      version: "v0.34.0",
+    });
+    const v2 = buildOverlayV2FromSinglePlan(plan, {
+      modelKey: "deepseek-v3-mla",
+      calc: {
+        subMode: "reconcile",
+        presetId: "deepseek-v3.2",
+        weightPrecision: "w8a8_dynamic",
+        weightNzMode: 2,
+        blockSize: 128,
+        hcclBuffsizeMiB: 512,
+        maxCudagraphCaptureSize: 256,
+        useV2ModelRunner: true,
+        pdGatewayPolicy: "motor-kv-aware",
+        version: "v0.34.0",
+      },
+    });
+    const encoded = encodeHardwareDeployOverlayV2(v2);
+    const parsed = parseHardwareDeployOverlayV2(encoded);
+    expect(parsed?.calc?.presetId).toBe("deepseek-v3.2");
+    expect(parsed?.calc?.maxCudagraphCaptureSize).toBe(256);
+    expect(parsed?.calc?.pdGatewayPolicy).toBe("motor-kv-aware");
+    expect(parsed?.calc?.blockSize).toBe(128);
+    expect(parsed?.calc?.weightNzMode).toBe(2);
+    expect(parsed?.calc?.hcclBuffsizeMiB).toBe(512);
+    expect(parsed?.calc?.useV2ModelRunner).toBe(true);
+    expect(parsed?.calc?.version).toBe("v0.34.0");
+
+    const returnHref = buildCalculatorReturnToFromDeployAny(parsed!);
+    const sp = new URLSearchParams(returnHref.slice("/tools?".length));
+    expect(sp.get("panel")).toBeNull();
+    expect(sp.get("preset")).toBe("deepseek-v3.2");
+    expect(sp.get("bs")).toBe("128");
+    expect(sp.get("nz")).toBe("2");
+    expect(sp.get("hcclBuff")).toBe("512");
+    expect(sp.get("graphMax")).toBe("256");
+    expect(sp.get("v2")).toBe("1");
+    expect(sp.get("pdGatewayPolicy")).toBe("motor-kv-aware");
+    expect(sp.get("version")).toBe("v0.34.0");
+
+    // #30 P2-3: buildHardwareDeployHrefV2 preserves valid rank (and drops out-of-range rank)
+    const hrefWithRank = buildHardwareDeployHrefV2(
+      v2,
+      new URLSearchParams("rank=5&fromPage=tensor-parallel"),
+    );
+    const hrefQuery = new URLSearchParams(hrefWithRank.slice("#/hardware?".length));
+    expect(hrefQuery.get("rank")).toBe("5");
+    expect(hrefQuery.get("fromPage")).toBe("tensor-parallel");
+
+    const hrefOutOfRange = buildHardwareDeployHrefV2(v2, new URLSearchParams("rank=999"));
+    expect(new URLSearchParams(hrefOutOfRange.slice("#/hardware?".length)).get("rank")).toBeNull();
+  });
 });

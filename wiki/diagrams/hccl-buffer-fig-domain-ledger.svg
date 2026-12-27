@@ -50,7 +50,7 @@
 
   <g font-size="12.5" fill="#4d5652">
     <text x="566" y="71">未特判组一律落此（v0.32.0rc+ 增 etp）</text>
-    <text x="416" y="109">v0.30/32 为 dynamic_eplb 100M；v0.34+ 改 eplb 32M</text>
+    <text x="416" y="109">v0.30/32 为 dynamic_eplb 100M；v0.34+/main 删特判回落 200M</text>
     <text x="342" y="147"><tspan font-family="var(--font-mono)">max(⌈(dp+1)×4/1024²⌉, 50)</tspan>；默认走 CPU 通信库 Gloo</text>
     <text x="488" y="185">按需建组，不代表每次启动必占 1 MiB</text>
     <text x="606" y="223">防逐组覆盖与算子窗口划分错位</text>

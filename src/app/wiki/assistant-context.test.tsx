@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ReactMarkdown from "react-markdown";
 import { createStaticHandler, createStaticRouter, StaticRouterProvider } from "react-router";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { WIKI_REHYPE_PLUGINS, WIKI_REMARK_PLUGINS } from "../../content/wiki/markdown";
 import {
   getBootstrapReaderMeta,
@@ -13,7 +13,7 @@ import {
 } from "../../content/wiki/reader-bootstrap";
 import { AppShell } from "../AppShell";
 import { WikiPage } from "../pages/WikiPage";
-import { probeBackendHealth } from "./api";
+import { getBackendAvailability, probeBackendHealth, setBackendAvailability } from "./api";
 import {
   createWikiAssistantController,
   DEFAULT_EVIDENCE_PAGE_ID,
@@ -584,11 +584,21 @@ describe("WikiAssistantProvider & WikiToolBlock", () => {
     expect(meta.revision.length).toBeGreaterThan(0);
     expect(resolveBootstrapFallbackEvidencePageId()).toBeTruthy();
 
-    // Aborted health probe does not throw or falsely mark service-down
-    const abortCtl = new AbortController();
-    abortCtl.abort();
-    const abortedVerdict = await probeBackendHealth(fetch, 50, abortCtl.signal);
-    expect(["unknown", "online", "service-down", "offline"]).toContain(abortedVerdict);
+    // Pre-aborted health probe makes 0 fetches, preserves current backend state, and never flips to service-down
+    const prevAvailability = getBackendAvailability();
+    try {
+      setBackendAvailability("unknown");
+      const spyFetch = vi.fn<typeof fetch>(() => Promise.reject(new Error("must not be called")));
+      const abortCtl = new AbortController();
+      abortCtl.abort();
+      const abortedVerdict = await probeBackendHealth(spyFetch, 50, abortCtl.signal);
+      expect(spyFetch).not.toHaveBeenCalled();
+      expect(abortedVerdict).toBe("unknown");
+      expect(abortedVerdict).not.toBe("service-down");
+      expect(getBackendAvailability()).toBe("unknown");
+    } finally {
+      setBackendAvailability(prevAvailability);
+    }
 
     // Online local health probe flips bootstrap mode to "local" so Cmd+I opens "chat"
     markBootstrapLocalSessionOnline();

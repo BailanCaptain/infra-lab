@@ -27,6 +27,25 @@ export function formatDropStage(stage: string, sources: DropBatch["sources"]): s
   );
 }
 
+interface DropDraft {
+  items: DropItem[];
+  text: string;
+  url: string;
+  identity: string;
+  version: string;
+}
+
+const EMPTY_DROP_DRAFT: DropDraft = {
+  items: [],
+  text: "",
+  url: "",
+  identity: "",
+  version: "",
+};
+
+const NEW_BATCH_DRAFT_KEY = "__new__";
+const ACTIVE_DROP_STATES: ReadonlySet<DropBatch["state"]> = new Set(["running", "cancelling"]);
+
 export function DropPane({
   id,
   backendAvailable: backendAvailableProp,
@@ -48,14 +67,37 @@ export function DropPane({
 
   const [batches, setBatches] = useState<DropBatch[]>([]);
   const [selected, setSelected] = useState<string>();
-  const [items, setItems] = useState<DropItem[]>([]);
-  const [text, setText] = useState("");
-  const [url, setUrl] = useState("");
+  const [draftsByKey, setDraftsByKey] = useState<Record<string, DropDraft>>({});
+  const activeDraftKey = selected ?? NEW_BATCH_DRAFT_KEY;
+  const activeDraft = draftsByKey[activeDraftKey] ?? EMPTY_DROP_DRAFT;
+  const { items, text, url, identity, version } = activeDraft;
+  const patchDraft = useCallback(
+    (updater: (prev: DropDraft) => DropDraft, targetKey = activeDraftKey) => {
+      setDraftsByKey((all) => {
+        const prev = all[targetKey] ?? EMPTY_DROP_DRAFT;
+        return { ...all, [targetKey]: updater(prev) };
+      });
+    },
+    [activeDraftKey],
+  );
+  const setItems = useCallback(
+    (next: DropItem[] | ((prev: DropItem[]) => DropItem[])) =>
+      patchDraft((d) => ({ ...d, items: typeof next === "function" ? next(d.items) : next })),
+    [patchDraft],
+  );
+  const setText = useCallback((next: string) => patchDraft((d) => ({ ...d, text: next })), [patchDraft]);
+  const setUrl = useCallback((next: string) => patchDraft((d) => ({ ...d, url: next })), [patchDraft]);
+  const setIdentity = useCallback(
+    (next: string) => patchDraft((d) => ({ ...d, identity: next })),
+    [patchDraft],
+  );
+  const setVersion = useCallback(
+    (next: string) => patchDraft((d) => ({ ...d, version: next })),
+    [patchDraft],
+  );
   const [why, setWhy] = useState("");
   const [series, setSeries] = useState("");
   const [previous, setPrevious] = useState<string>();
-  const [identity, setIdentity] = useState("");
-  const [version, setVersion] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -64,6 +106,7 @@ export function DropPane({
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const current = batches.find((b) => b.id === selected);
   const collecting = !current || current.state === "collecting";
+  const hasActiveBatch = batches.some((b) => ACTIVE_DROP_STATES.has(b.state));
 
   const stopPolling = useCallback(() => {
     if (pollTimerRef.current !== undefined) {
@@ -90,15 +133,41 @@ export function DropPane({
     }
   }, [isOffline, stopPolling]);
 
+  // Initial load whenever pane becomes visible & online
   useEffect(() => {
     if (hidden || isOffline) {
       stopPolling();
       return;
     }
     void load();
-    pollTimerRef.current = setInterval(() => void load(), 2000);
-    return stopPolling;
   }, [hidden, isOffline, load, stopPolling]);
+
+  // Poll `/api/wiki/drops` ONLY while at least one batch is actively running/cancelling and tab is visible
+  useEffect(() => {
+    if (hidden || isOffline || !hasActiveBatch) {
+      stopPolling();
+      return;
+    }
+    pollTimerRef.current = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) {
+        void load();
+      }
+    }, 2000);
+    const onVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        void load();
+      }
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
+    }
+    return () => {
+      stopPolling();
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
+    };
+  }, [hidden, isOffline, hasActiveBatch, load, stopPolling]);
 
   if (isOffline) {
     return (
@@ -122,15 +191,17 @@ export function DropPane({
       setBusy(false);
     }
   };
-  const clear = () => {
-    setItems([]);
-    setText("");
-    setUrl("");
-    setIdentity("");
-    setVersion("");
+  const clearDraftForKey = (draftKey: string) => {
+    setDraftsByKey((all) => {
+      if (!(draftKey in all)) return all;
+      const next = { ...all };
+      delete next[draftKey];
+      return next;
+    });
     requestKey.current = crypto.randomUUID();
   };
   async function submit() {
+    const submittedDraftKey = activeDraftKey;
     const trimmedText = text.trim();
     const trimmedUrl = url.trim();
     const trimmedIdentity = identity.trim();
@@ -173,7 +244,7 @@ export function DropPane({
       current ? { items: added } : { key: requestKey.current, ...input },
     );
     setSelected(response.batch.id);
-    clear();
+    clearDraftForKey(submittedDraftKey);
     await load();
   }
   async function action(name: string, body: unknown = {}) {
@@ -481,7 +552,7 @@ export function DropPane({
                 setSeries(current.series ?? current.id);
                 setPrevious(current.id);
                 setSelected(undefined);
-                clear();
+                clearDraftForKey(NEW_BATCH_DRAFT_KEY);
               }}
             >
               续传到新批次

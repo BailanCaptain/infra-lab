@@ -13,7 +13,7 @@
 
   <!-- Layer 1 Trapezoid -->
   <polygon points="16,64 560,64 532,126 44,126" fill="#ece9df" stroke="#66716d" stroke-width="1.4"/>
-  <text x="288" y="89" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">L1 目录文件（v0.30.0: 65 个｜v0.34.0/main: 53 个）</text>
+  <text x="288" y="89" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">L1 目录文件（v0.30.0: 65｜v0.34.0: 54｜main: 56）</text>
   <text x="288" y="113" text-anchor="middle" font-size="13.5" fill="#4d5652">平台 / Worker / patch_v2（v0.32.0rc+ 退役并合入）</text>
 
   <line x1="288" y1="126" x2="288" y2="142" stroke="#66716d" stroke-width="1.8" marker-end="url(#pf-arr-g)"/>

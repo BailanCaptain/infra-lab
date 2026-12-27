@@ -558,10 +558,6 @@ export function CpInterleaveSlotsInteractive({
           .cp-desktop-svg { display: none; }
           .cp-mobile-stack { display: flex; flex-direction: column; gap: 10px; }
         }
-        @media (max-width: 820px) {
-          .cp-desktop-svg { display: none; }
-          .cp-mobile-stack { display: flex; flex-direction: column; gap: 6px; }
-        }
       `}</style>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "12px", minWidth: 0 }}>

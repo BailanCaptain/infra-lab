@@ -15,7 +15,7 @@ sources:
   - 'https://arxiv.org/abs/2308.16369'
   - 'vllm@ced6857a:docs/configuration/optimization.md#L49-L72'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L685'
-  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1066-L1095'
+  - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1034-L1095'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1520-L1550'
   - 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L340-L527'
   - 'vllm@ced6857a:vllm/config/scheduler.py#L70-L95'

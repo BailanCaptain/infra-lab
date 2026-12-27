@@ -41,6 +41,7 @@ const OBSIDIAN_SHAPE_FILL_MAP: Readonly<Record<string, string>> = {
   "#ebeef9": "#161E38",
   "#fff4cf": "#2D2312",
   "#fde598": "#362A15",
+  "#f6dca0": "#362A15",
   "#faeab8": "#332714",
   "#fdf4e3": "#2D2312",
   "#f7e7f2": "#2A1836",
@@ -275,12 +276,41 @@ function syncCutawayPlateMats(svg: SVGSVGElement): void {
   }
 }
 
+function groupFillServesTextOnly(el: SVGElement): boolean {
+  if (!el.querySelector("text, tspan")) return false;
+  const shapes = el.querySelectorAll<SVGElement>(SHAPE_DESCENDANT_SELECTOR);
+  for (const s of shapes) {
+    if (!s.getAttribute("fill") && !s.style?.getPropertyValue("fill")?.trim()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function syncObsidianSvgDom(container: HTMLElement | null, isDark: boolean): void {
   if (!container) return;
   const svg = container.querySelector("svg");
   if (!svg) return;
 
   syncCutawayPlateMats(svg);
+
+  // Remap/restore root <svg fill="..."> (used by diagrams like token-template-positions.svg)
+  // so descendant <text> nodes inheriting from root <svg> lift cleanly in Basalt Night.
+  if (!isDark) {
+    restoreInlinePaint(svg, "fill", "obsidianFill", "obsidianOrigFill");
+  } else {
+    const rootFillRaw = readPaintSource(svg, "fill", "obsidianOrigFill");
+    if (rootFillRaw && (rootFillRaw.startsWith("#") || rootFillRaw.toLowerCase().startsWith("rgb("))) {
+      const mappedRoot = remapHexForObsidian(rootFillRaw, "fill-text");
+      if (mappedRoot) {
+        if (!svg.dataset.obsidianFill) {
+          svg.dataset.obsidianOrigFill = svg.style.getPropertyValue("fill").trim();
+        }
+        svg.style.fill = mappedRoot;
+        svg.dataset.obsidianFill = "1";
+      }
+    }
+  }
 
   const nodes = svg.querySelectorAll<SVGElement>(SVG_VECTOR_SELECTOR);
   for (const el of nodes) {
@@ -296,8 +326,7 @@ export function syncObsidianSvgDom(container: HTMLElement | null, isDark: boolea
     }
 
     const isText = tag === "text" || tag === "tspan";
-    const isGroupTextOnly =
-      tag === "g" && !el.querySelector(SHAPE_DESCENDANT_SELECTOR) && Boolean(el.querySelector("text, tspan"));
+    const isGroupTextOnly = tag === "g" && groupFillServesTextOnly(el);
     const fillRole: SvgPaintRole = isText || isGroupTextOnly ? "fill-text" : "fill-shape";
 
     const fillRaw = readPaintSource(el, "fill", "obsidianOrigFill");

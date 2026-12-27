@@ -59,7 +59,7 @@ test.afterEach(async ({ context }) => {
   fixture?.cleanup();
 });
 
-for (const width of [1440, 1280, 390])
+for (const width of [1440, 1280])
   test(`Drop complete intake, persisted review, figure preview and publication at ${width}px`, async ({
     page,
   }, info) => {

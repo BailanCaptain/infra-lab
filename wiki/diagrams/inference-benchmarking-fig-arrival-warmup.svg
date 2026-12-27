@@ -90,7 +90,7 @@
   <text x="328" y="400" font-size="14.5" font-weight="700" fill="#065f56">阶段 2 · 交错无采集正式测</text>
   <text x="328" y="425" font-size="13.5" fill="#17211f">按 A/B/A/B 交错验差值大于波动</text>
   <text x="328" y="447" font-size="13" fill="#065f56">同报失败/未完成、分长度 95 分位（P95）</text>
-  <text x="328" y="468" font-size="13.5" fill="#66716d">达标吞吐确认已配阈值非默认 0</text>
+  <text x="328" y="468" font-size="13.5" fill="#66716d">达标吞吐须配 --goodput 防 null</text>
 
   <line x1="588" y1="426" x2="610" y2="426" stroke="#4d5652" stroke-width="1.6" marker-end="url(#ib-arr)"/>
 

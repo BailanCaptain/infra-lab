@@ -117,11 +117,13 @@ file: mrv2-fig-pcp-eplb
 
 ## 四版本演进：从 v0.30.0 可选、v0.32.0rc 默认到 v0.34.0+ 彻底统一
 
-很多人读了上游 vLLM 源码后容易误判昇腾默认开的究竟是 V1 还是 V2（四版本完整矩阵见上方[版本差异](#版本差异)）。下图把昇腾在 `v0.30.0`、`v0.32.0rc` 与 `v0.34.0 / main` 三阶段的真实决策及 `v0.30.0` 的五类强制 MRV2 场景放在一起对照：
+很多人读了上游 vLLM 源码后容易误判昇腾默认开的究竟是 V1 还是 V2（四版本完整矩阵见文末「对照源码 · [版本差异](#版本差异)」）。下表把昇腾在 `v0.30.0`、`v0.32.0rc` 与 `v0.34.0 / main` 三阶段的真实决策放在一起对照：
 
-```wiki-diagram
-file: mrv2-fig-version-switch
-```
+| 演进阶段 | 默认运行器（未设环境变量） | `VLLM_USE_V2_MODEL_RUNNER` 行为 | 源码落点与回退边界 |
+| --- | --- | --- | --- |
+| **`v0.30.0`（正式主基线）** | **MRV1**（一代运行器） | 补丁屏蔽上游自动开启；仅显式设 `=1` 才切入 MRV2 | `patch_use_v2_model_runner.py` 强制默认返回 `False`；下文 5 类硬性特性未设 `=1` 启动报错 |
+| **`v0.32.0rc`（过渡默认二代）** | **MRV2**（二代运行器） | 设 `=0` 可兜底回退一代运行器路径 | `mrv2_utils.py` 默认启用 V2，命中 7 类黑名单自动回退至 `worker/v1/model_runner.py` |
+| **`v0.34.0` / `main`（仅留二代）** | **MRV2**（唯一路径） | 旧开关变量已移除；残留 `=0` 抛 `ValueError`，`=1` 打冗余告警 | 物理删除 `worker/v1/` 与 `mrv2_utils.py`，`NPUWorker._make_model_runner` 直建 V2（纯编码器走 `MMEncoderModelRunner`） |
 
 - **为什么上游 `vLLM v0.30.0` 自动开，昇腾 `v0.30.0` 却默认关？** 上游 `VllmConfig.use_v2_model_runner` 在未设环境变量时会结合 `HAS_TRITON` 与不支持特性清单自动返回 `True`；而 `vllm-ascend` `v0.30.0` 的 `patch_use_v2_model_runner.py` 覆写了该属性——**仅读 `VLLM_USE_V2_MODEL_RUNNER`，未设时显式返回 `False`（默认 MRV1，即使环境已安装 `triton-ascend` 也不会自动切换）**。只有导出 `VLLM_USE_V2_MODEL_RUNNER=1`，`NPUWorker` 才实例化 `worker/v2/model_runner.py`。
 - **过渡期 `v0.32.0rc` 切为默认 MRV2 并留兜底**：`mrv2_utils.py` 将默认切为 MRV2，若命中 7 类黑名单特性（如 `ngram`/`suffix`/`draft_model` 投机、多模态视觉语言 **VL** 编码图、`p-eagle` 等）自动退回 `worker/v1/model_runner.py`，用户也可显式导出 `VLLM_USE_V2_MODEL_RUNNER=0` 强制回退。
@@ -170,7 +172,7 @@ grep -F "npu model runner v2" serve.log
 
 ### 源码位置
 
-四版本（`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main`）执行器默认翻转、7 类黑名单回退、物理删除 `worker/v1/` 与 `eplb_config` 白名单扩展演进见上方版本切片；下述基线源码均核验自 `v0.30.0`：
+四版本（`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main`）执行器默认翻转、7 类黑名单回退、物理删除 `worker/v1/` 与 `eplb_config` 白名单扩展演进见本节上方「版本差异」；下述基线源码均核验自 `v0.30.0`：
 
 - **切换分流与启动告警（`v0.30.0`）**：`NPUWorker.__init__` 缓存 `use_v2_model_runner` 并在 `init_device()` 分流实例化 `worker/v2/model_runner.py`（打印 `npu model runner v2 is in developing...`）[C2]；`patch_use_v2_model_runner.py` 将属性覆写为纯读环境变量，屏蔽上游自动开启逻辑[C4]，官方发布说明亦明确 `v0.30.0` 默认 V1[S22]。
 - **常驻缓冲、UVA 状态与 Triton 块表（`v0.30.0`）**：`AscendInputBuffers`（`query_start_loc` 扩至 `max_num_reqs + 2` 与共享内存 `seq_lens_cpu`/`seq_lens_np`）见 `worker/v2/input_batch.py`[C8]；`AscendRequestState`（UVA `all_token_ids` 与 `torch.from_numpy` 视图）见 `worker/v2/states.py`[C9]；`AscendBlockTables` Triton 槽位核见 `worker/v2/block_table.py`[C10]。

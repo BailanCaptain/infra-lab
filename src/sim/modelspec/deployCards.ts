@@ -7,14 +7,32 @@ import { type AscendFamily, VERIFIED_COMMITS } from "../rules/types";
 
 export type AscendCalcCardId = "a2-64g" | "a2-32g" | "a3-die64g" | "310p-24g" | "950dt-128g";
 
+export type AscendInterconnectTier = "hccs" | "hccs-dual-die" | "pcie-duo" | "ub-mesh";
+
 export interface AscendCalcCardSpec {
   id: AscendCalcCardId;
   name: string;
   shortName: string;
+  enName: string;
   family: AscendFamily;
+  /** Exact hardware column key used by `src/sim/modelspec/support/` tables. */
+  supportMatrixHardwareKey: "A2" | "A3" | "310P" | "950DT";
+  /** Official vllm-ascend Dockerfile name for this hardware family. */
+  dockerfileName: string;
+  /** Case-insensitive CLI / URL / metadata aliases normalized to this SKU ID. */
+  aliases: readonly string[];
   hbmGiB: number;
+  /** Explicit alias of `hbmGiB` (nominal per-logical-device HBM capacity in GiB). */
+  nominalHbmGiB: number;
+  /** Typical OS/NPU-visible HBM GiB after firmware/driver reservation (informational; nominal `hbmGiB` remains default unless `totalDeviceGiB` is set). */
+  typicalVisibleHbmGiB: number;
   diesPerPhysicalCard: number;
   physicalCardHbmGiB: number;
+  /** Max logical NPU ranks per physical server node (A3 = 8 cards × 2 dies = 16; others = 8). */
+  maxRanksPerNode: number;
+  interconnectTier: AscendInterconnectTier;
+  /** Intra-node collective link bandwidth reference (GB/s) for analytical physics models. */
+  intraNodeLinkGBs: number;
   peakBf16Tflops: number | null;
   peakFp16Tflops: number;
   peakInt8Tops: number;
@@ -35,10 +53,19 @@ export const ASCEND_CALC_CARDS: readonly AscendCalcCardSpec[] = [
     id: "a2-64g",
     name: "Atlas 800I/T A2 (910B · 64 GiB)",
     shortName: "Atlas A2 64G",
+    enName: "Atlas 800I/T A2 (910B · 64 GiB)",
     family: "A2",
+    supportMatrixHardwareKey: "A2",
+    dockerfileName: "Dockerfile",
+    aliases: ["a2-64g", "a2", "910b", "910b2", "910b3", "atlas-a2", "atlas-a2-64g"],
     hbmGiB: 64,
+    nominalHbmGiB: 64,
+    typicalVisibleHbmGiB: 60.96,
     diesPerPhysicalCard: 1,
     physicalCardHbmGiB: 64,
+    maxRanksPerNode: 8,
+    interconnectTier: "hccs",
+    intraNodeLinkGBs: 392,
     peakBf16Tflops: 320,
     peakFp16Tflops: 320,
     peakInt8Tops: 640,
@@ -57,10 +84,19 @@ export const ASCEND_CALC_CARDS: readonly AscendCalcCardSpec[] = [
     id: "a2-32g",
     name: "Atlas 800I A2 (910B4 · 32 GiB)",
     shortName: "Atlas A2 32G",
+    enName: "Atlas 800I A2 (910B4 · 32 GiB)",
     family: "A2",
+    supportMatrixHardwareKey: "A2",
+    dockerfileName: "Dockerfile",
+    aliases: ["a2-32g", "910b4", "atlas-a2-32g"],
     hbmGiB: 32,
+    nominalHbmGiB: 32,
+    typicalVisibleHbmGiB: 30.5,
     diesPerPhysicalCard: 1,
     physicalCardHbmGiB: 32,
+    maxRanksPerNode: 8,
+    interconnectTier: "hccs",
+    intraNodeLinkGBs: 392,
     peakBf16Tflops: 280,
     peakFp16Tflops: 280,
     peakInt8Tops: 560,
@@ -79,10 +115,19 @@ export const ASCEND_CALC_CARDS: readonly AscendCalcCardSpec[] = [
     id: "a3-die64g",
     name: "Atlas 800I/T A3 (单逻辑 Die 64 GiB / 双 Die 卡 128 GiB)",
     shortName: "Atlas A3 64G/Die",
+    enName: "Atlas 800I/T A3 (64 GiB/Die · 128 GiB Dual-Die Card)",
     family: "A3",
+    supportMatrixHardwareKey: "A3",
+    dockerfileName: "Dockerfile.a3",
+    aliases: ["a3-die64g", "a3", "910c", "atlas-a3", "atlas-a3-64g", "a3-64g"],
     hbmGiB: 64,
+    nominalHbmGiB: 64,
+    typicalVisibleHbmGiB: 61.27,
     diesPerPhysicalCard: 2,
     physicalCardHbmGiB: 128,
+    maxRanksPerNode: 16,
+    interconnectTier: "hccs-dual-die",
+    intraNodeLinkGBs: 392,
     peakBf16Tflops: 376,
     peakFp16Tflops: 376,
     peakInt8Tops: 752,
@@ -101,10 +146,19 @@ export const ASCEND_CALC_CARDS: readonly AscendCalcCardSpec[] = [
     id: "310p-24g",
     name: "Atlas 300I DUO (310P · 单芯 24 GiB / 双芯卡 48 GiB)",
     shortName: "Atlas 310P 24G",
+    enName: "Atlas 300I DUO (310P · 24 GiB/Die · 48 GiB Dual-Die Card)",
     family: "310P",
+    supportMatrixHardwareKey: "310P",
+    dockerfileName: "Dockerfile.310p",
+    aliases: ["310p-24g", "310p", "300i-duo", "atlas-310p", "atlas-300i-duo"],
     hbmGiB: 24,
+    nominalHbmGiB: 24,
+    typicalVisibleHbmGiB: 21.5,
     diesPerPhysicalCard: 2,
     physicalCardHbmGiB: 48,
+    maxRanksPerNode: 8,
+    interconnectTier: "pcie-duo",
+    intraNodeLinkGBs: 64,
     peakBf16Tflops: null,
     peakFp16Tflops: 70,
     peakInt8Tops: 140,
@@ -127,10 +181,19 @@ export const ASCEND_CALC_CARDS: readonly AscendCalcCardSpec[] = [
     id: "950dt-128g",
     name: "Ascend 950DT (A5 · 白皮书 144 GB 高配模拟档)",
     shortName: "Ascend 950DT 144G",
+    enName: "Ascend 950DT (A5 · 144 GiB Whitepaper Profile)",
     family: "A5",
+    supportMatrixHardwareKey: "950DT",
+    dockerfileName: "Dockerfile.a5",
+    aliases: ["950dt-128g", "950dt", "950dt-144g", "950", "a5", "ascend-950dt"],
     hbmGiB: 144,
+    nominalHbmGiB: 144,
+    typicalVisibleHbmGiB: 134.11,
     diesPerPhysicalCard: 1,
     physicalCardHbmGiB: 144,
+    maxRanksPerNode: 8,
+    interconnectTier: "ub-mesh",
+    intraNodeLinkGBs: 800,
     peakBf16Tflops: 486,
     peakFp16Tflops: 486,
     peakInt8Tops: 972,
@@ -148,15 +211,55 @@ export const ASCEND_CALC_CARDS: readonly AscendCalcCardSpec[] = [
   },
 ];
 
+export const ASCEND_CALC_CARD_IDS = ASCEND_CALC_CARDS.map((card) => card.id) as unknown as readonly [
+  AscendCalcCardId,
+  ...AscendCalcCardId[],
+];
+
+export const ASCEND_CALC_CARD_ID_SET: ReadonlySet<AscendCalcCardId> = new Set(ASCEND_CALC_CARD_IDS);
+
+const CARD_BY_ID: ReadonlyMap<AscendCalcCardId, AscendCalcCardSpec> = new Map(
+  ASCEND_CALC_CARDS.map((card) => [card.id, card]),
+);
+
+const CARD_ALIAS_MAP: ReadonlyMap<string, AscendCalcCardId> = (() => {
+  const map = new Map<string, AscendCalcCardId>();
+  for (const card of ASCEND_CALC_CARDS) {
+    map.set(card.id.toLowerCase(), card.id);
+    for (const alias of card.aliases) {
+      map.set(alias.toLowerCase(), card.id);
+    }
+  }
+  return map;
+})();
+
+export function isAscendCalcCardId(raw: unknown): raw is AscendCalcCardId {
+  return typeof raw === "string" && ASCEND_CALC_CARD_ID_SET.has(raw as AscendCalcCardId);
+}
+
+/** Normalize canonical card IDs or CLI/URL aliases (`a2`, `910b`, `a3`, `310p`, `950dt`, `a5`). */
+export function normalizeAscendCalcCardAlias(raw: unknown): AscendCalcCardId | undefined {
+  if (typeof raw !== "string") return undefined;
+  const key = raw.trim().toLowerCase();
+  if (!key) return undefined;
+  return CARD_ALIAS_MAP.get(key);
+}
+
+export function getDefaultCardIdForFamily(family: AscendFamily): AscendCalcCardId {
+  const card = ASCEND_CALC_CARDS.find((c) => c.family === family);
+  if (!card) throw new Error(`未知昇腾硬件代际：${family}`);
+  return card.id;
+}
+
 export function getAscendCalcCard(cardId: AscendCalcCardId): AscendCalcCardSpec {
-  const card = ASCEND_CALC_CARDS.find((c) => c.id === cardId);
+  const card = CARD_BY_ID.get(cardId);
   if (!card) throw new Error(`未知昇腾卡型：${cardId}`);
   return card;
 }
 
 /** 单物理节点最大逻辑 NPU Rank 数（Atlas 800I A3 为 8 卡 × 2 Die = 16，其余机型均为 8）。 */
 export function getCardMaxRanksPerNode(cardId: AscendCalcCardId): number {
-  return cardId === "a3-die64g" ? 16 : 8;
+  return getAscendCalcCard(cardId).maxRanksPerNode;
 }
 
 /** The device total from init_snapshot belongs to one logical NPU.

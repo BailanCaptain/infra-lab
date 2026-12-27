@@ -4,6 +4,7 @@ import { disposeThreeTree } from "@/app/wiki/scene-engine/rendererLifecycle";
 import type { DeploymentDie, DeploymentPlanSnapshot } from "@/sim/pareto/a3/workbenchSnapshots";
 import { type Point, projectToOverlay } from "@/viz2d/workbench/v2/leaderLayout";
 import { ridgeLabels } from "@/viz2d/workbench/v2/ridgeLabels";
+import type { HbmCausalSegment } from "../deploy/causalHover";
 import { buildCutawayChassis } from "./buildCutawayChassis";
 import { BLADE_HEIGHT, buildNpuBlades, type DieTarget, selectionFrame } from "./buildNpuBlades";
 import { contactShadow, environment, lightStage } from "./sceneLighting";
@@ -17,6 +18,7 @@ interface SceneOptions {
 export interface DeploymentScene {
   update: (plan: DeploymentPlanSnapshot, night: boolean) => void;
   select: (key: string) => void;
+  highlightSegment?: (segment: HbmCausalSegment | null) => void;
   reset: () => void;
   dispose: () => void;
 }
@@ -26,6 +28,22 @@ interface HostView {
   targets: DieTarget[];
   center: Point;
   scale: number;
+}
+
+function computeGeometryKey(snapshot: DeploymentPlanSnapshot): string {
+  const hostsSig = snapshot.hosts
+    .map(
+      (h) =>
+        `${h.id}:${h.dies
+          .map(
+            (d) =>
+              `${d.key}@${Math.round(d.capacity.hbm)}:${Math.round(d.capacity.weight)}:${Math.round(d.capacity.runtime)}:${Math.round(d.capacity.kv)}:${Math.round(d.capacity.physicalOverflow)}`,
+          )
+          .join(",")}`,
+    )
+    .join("|");
+  const linksSig = snapshot.links.map((l) => `${l.from}->${l.to}`).join(",");
+  return `${hostsSig}#${linksSig}`;
 }
 
 /** One orthographic stage. Each host keeps its layout cell while the common camera orbits. */
@@ -58,12 +76,26 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
   let scene = new T.Scene();
   let material: ReturnType<typeof sceneMaterials> | undefined;
   let plan: DeploymentPlanSnapshot | undefined;
+  let lastGeometryKey = "";
   let night = false;
   let lowBack = false;
   let views: HostView[] = [];
   let links: { a: HostView; b: HostView; pipe: T.Mesh; offset: number }[] = [];
+  let cachedObstacles: { left: number; right: number; top: number; bottom: number }[] = [];
+  let cachedHostCells = new Map<string, { left: number; right: number; top: number; bottom: number }>();
+  let cachedLabelSizes = new WeakMap<HTMLElement, { width: number; height: number }>();
   let selected = "",
     hovered = "";
+  let activeCausalSegment: HbmCausalSegment | null = null;
+  let baselineMatLook:
+    | {
+        readonly weightEmissive: T.Color;
+        readonly kvEmissive: T.Color;
+        readonly runtimeEmissive: T.Color;
+        readonly glassOpacity: number;
+        readonly edgeOpacity: number;
+      }
+    | undefined;
   let focus: T.Group | undefined, hover: T.Group | undefined;
   let frame = 0,
     disposed = false,
@@ -141,6 +173,32 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
           ((lowBack ? 1.64 : 1.52) + maxOverflow / 2) * scale,
       };
     }
+    const cRect = canvas.getBoundingClientRect();
+    cachedObstacles = [...stage.querySelectorAll(".wb2-host-title,.wb2-host-group h3,.wb2-interconnect")].map(
+      (n) => {
+        const r = n.getBoundingClientRect();
+        return {
+          left: r.left - cRect.left,
+          right: r.right - cRect.left,
+          top: r.top - cRect.top,
+          bottom: r.bottom - cRect.top,
+        };
+      },
+    );
+    cachedHostCells = new Map();
+    for (const view of views) {
+      const cellEl = stage.querySelector<HTMLElement>(`[data-host="${view.root.name}"]`);
+      if (cellEl) {
+        const r = cellEl.getBoundingClientRect();
+        cachedHostCells.set(view.root.name, {
+          left: r.left - cRect.left,
+          right: r.right - cRect.left,
+          top: r.top - cRect.top,
+          bottom: r.bottom - cRect.top,
+        });
+      }
+    }
+    cachedLabelSizes = new WeakMap();
     invalidate();
   }
   function draw(now: number) {
@@ -158,17 +216,7 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     const rect = canvas.getBoundingClientRect();
     const area = stage.closest(".wb2-deploy")!.getBoundingClientRect();
     let leader: Point | undefined;
-    const obstacles = [...stage.querySelectorAll(".wb2-host-title,.wb2-host-group h3,.wb2-interconnect")].map(
-      (n) => {
-        const r = n.getBoundingClientRect();
-        return {
-          left: r.left - rect.left,
-          right: r.right - rect.left,
-          top: r.top - rect.top,
-          bottom: r.bottom - rect.top,
-        };
-      },
-    );
+    const obstacles = cachedObstacles;
     const single = views.length === 1;
     for (const view of views) {
       const { root, scale, center, targets } = view;
@@ -200,48 +248,98 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
       label.hidden = !active && !hot;
       if (label.hidden) continue;
       const labels = [...label.querySelectorAll<HTMLElement>("[data-card]")];
-      const cell = stage.querySelector<HTMLElement>(`[data-host="${root.name}"]`)!.getBoundingClientRect();
+      const cell = cachedHostCells.get(root.name) ?? {
+        left: 0,
+        right: rect.width,
+        top: 0,
+        bottom: rect.height,
+      };
       const items = labels.flatMap((element) => {
         const card = Number(element.dataset.card);
         const member = targets.find((t) => t.die.cardIndex === card);
         if (!member) return [];
         element.hidden = false;
+        let sz = cachedLabelSizes.get(element);
+        if (!sz || sz.width === 0) {
+          sz = { width: element.offsetWidth, height: element.offsetHeight };
+          if (sz.width > 0) cachedLabelSizes.set(element, sz);
+        }
         const p = project(member.top, root, rect, rect);
         return [
           {
             card,
             x: p.x,
             y: p.y - (single ? 5 : 4),
-            width: element.offsetWidth,
-            height: element.offsetHeight,
+            width: sz.width,
+            height: sz.height,
             priority: card === active?.die.cardIndex ? 2 : card === hot?.die.cardIndex ? 1 : 0,
           },
         ];
       });
-      const placed = ridgeLabels(
-        items,
-        obstacles,
-        {
-          left: cell.left - rect.left,
-          right: cell.right - rect.left,
-          top: cell.top - rect.top,
-          bottom: cell.bottom - rect.top,
-        },
-        single,
-      );
+      const placed = ridgeLabels(items, obstacles, cell, single);
       for (const element of labels) {
         const pos = placed.get(Number(element.dataset.card));
         element.hidden = !pos;
         if (pos) element.style.transform = `translate(${pos.x}px,${pos.y}px) translate(-50%,-100%)`;
       }
-      for (const element of label.querySelectorAll<HTMLElement>("[data-die-key]")) {
-        const t = targets.find((t) => t.die.key === element.dataset.dieKey);
-        if (!t) continue;
+      const dieEls = [...label.querySelectorAll<HTMLElement>("[data-die-key]")];
+      const dieEntries = dieEls.flatMap((element) => {
+        const t = targets.find((item) => item.die.key === element.dataset.dieKey);
+        if (!t) {
+          element.hidden = true;
+          return [];
+        }
+        const screenWidth = t.width * scale * camera.zoom;
         const pos = t.anchor.clone();
         pos.y = 1.57;
         const p = project(pos, root, rect, rect);
-        element.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,-50%)`;
-        element.hidden = t.width * scale * camera.zoom < 13;
+        const priority = t.die.key === selected ? 2 : t.die.key === hovered ? 1 : 0;
+        return [{ element, target: t, screenWidth, x: p.x, y: p.y, priority }];
+      });
+      const minScreenBlade = dieEntries.reduce(
+        (m, e) => Math.min(m, e.screenWidth),
+        Number.POSITIVE_INFINITY,
+      );
+      // Use compact D0/D1 badges whenever blades are narrow (4+ dual-die cards) so adjacent dies never collide.
+      const useCompactDies = dieEntries.length >= 6 || minScreenBlade < 36;
+      for (const entry of dieEntries) {
+        entry.element.dataset.compact = useCompactDies ? "true" : "false";
+        entry.element.style.transform = `translate(${entry.x}px,${entry.y}px) translate(-50%,-50%)`;
+        entry.element.hidden = false;
+      }
+      // Deterministic pairwise X-collision guard (selected/hovered dies win priority; guarantees 0 overlaps).
+      const placedDies: { left: number; right: number; top: number; bottom: number }[] = [];
+      const sortedDies = [...dieEntries].sort((a, b) => b.priority - a.priority || a.x - b.x);
+      for (const entry of sortedDies) {
+        if (entry.screenWidth < 11) {
+          entry.element.hidden = true;
+          continue;
+        }
+        const estW = Math.max(
+          entry.element.offsetWidth || (useCompactDies ? 16 : 24),
+          useCompactDies ? 15 : 22,
+        );
+        const estH = Math.max(entry.element.offsetHeight || (useCompactDies ? 14 : 26), 12);
+        const padX = useCompactDies ? 1 : 2;
+        const box = {
+          left: entry.x - estW / 2 - padX,
+          right: entry.x + estW / 2 + padX,
+          top: entry.y - estH / 2 - 1,
+          bottom: entry.y + estH / 2 + 1,
+        };
+        const collides = placedDies.some(
+          (other) =>
+            box.left < other.right &&
+            box.right > other.left &&
+            box.top < other.bottom &&
+            box.bottom > other.top,
+        );
+        if (collides) {
+          entry.element.hidden = true;
+        } else {
+          entry.element.hidden = false;
+          placedDies.push(box);
+        }
       }
     }
     // Project the centre ports on a common plane behind the two cutaways.
@@ -283,20 +381,82 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     if (leader) options.onFrame(leader);
     if (moving && controls.enableDamping) invalidate();
   }
+  function applyCausalSegmentHighlight(seg: HbmCausalSegment | null) {
+    canvas.dataset.causalSegment = seg ?? "";
+    if (!material || !baselineMatLook) return;
+    const base = baselineMatLook;
+    material.weight.emissive.copy(base.weightEmissive);
+    material.kv.emissive.copy(base.kvEmissive);
+    material.runtime.emissive.copy(base.runtimeEmissive);
+    material.weight.opacity = 1;
+    material.weight.transparent = false;
+    material.kv.opacity = 1;
+    material.kv.transparent = false;
+    material.runtime.opacity = 1;
+    material.runtime.transparent = false;
+    material.glass.opacity = base.glassOpacity;
+    material.edge.opacity = base.edgeOpacity;
+
+    if (seg === "weight") {
+      material.weight.emissive.copy(material.weight.color).multiplyScalar(night ? 0.34 : 0.24);
+      material.kv.emissive.setRGB(0, 0, 0);
+      material.kv.transparent = true;
+      material.kv.opacity = 0.48;
+      material.runtime.transparent = true;
+      material.runtime.opacity = 0.48;
+    } else if (seg === "kv") {
+      material.kv.emissive.copy(material.kv.color).multiplyScalar(night ? 0.38 : 0.26);
+      material.weight.emissive.setRGB(0, 0, 0);
+      material.weight.transparent = true;
+      material.weight.opacity = 0.48;
+      material.runtime.transparent = true;
+      material.runtime.opacity = 0.48;
+    } else if (seg === "activation") {
+      material.runtime.emissive.copy(material.runtime.color).multiplyScalar(night ? 0.46 : 0.34);
+      material.weight.emissive.setRGB(0, 0, 0);
+      material.kv.emissive.setRGB(0, 0, 0);
+      material.weight.transparent = true;
+      material.weight.opacity = 0.5;
+      material.kv.transparent = true;
+      material.kv.opacity = 0.5;
+    } else if (seg === "reserve") {
+      material.glass.opacity = night ? 0.36 : 0.28;
+      material.edge.opacity = 0.92;
+      material.weight.transparent = true;
+      material.weight.opacity = 0.62;
+      material.kv.transparent = true;
+      material.kv.opacity = 0.62;
+      material.runtime.transparent = true;
+      material.runtime.opacity = 0.62;
+    }
+    material.weight.needsUpdate = true;
+    material.kv.needsUpdate = true;
+    material.runtime.needsUpdate = true;
+    material.glass.needsUpdate = true;
+    material.edge.needsUpdate = true;
+  }
+
   function clearScene() {
     if (focus && !focus.parent) scene.add(focus);
     if (hover && !hover.parent) scene.add(hover);
     disposeThreeTree([scene], { extraResources: material ? Object.values(material) : [] });
+    material = undefined;
     views = [];
     links = [];
     focus = undefined;
     hover = undefined;
+    baselineMatLook = undefined;
   }
   function update(next: DeploymentPlanSnapshot, dark: boolean) {
-    const recenter = plan?.key !== next.key;
-    if (!recenter && night === dark && material) return;
+    const nextGeomKey = computeGeometryKey(next);
+    const recenter = lastGeometryKey !== nextGeomKey;
+    if (!recenter && night === dark && material) {
+      plan = next;
+      return;
+    }
     clearScene();
     plan = next;
+    lastGeometryKey = nextGeomKey;
     night = dark;
     scene = new T.Scene();
     scene.environment = env.texture;
@@ -307,6 +467,14 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     const mat = sceneMaterials(canvas, night);
     lowBack = next.hosts.length === 1 && next.hosts[0]!.dies.some((d) => d.capacity.physicalOverflow > 0);
     material = mat;
+    baselineMatLook = {
+      weightEmissive: mat.weight.emissive.clone(),
+      kvEmissive: mat.kv.emissive.clone(),
+      runtimeEmissive: mat.runtime.emissive.clone(),
+      glassOpacity: mat.glass.opacity,
+      edgeOpacity: mat.edge.opacity,
+    };
+    applyCausalSegmentHighlight(activeCausalSegment);
     for (const host of next.hosts) {
       const root = new T.Group();
       root.name = host.id;
@@ -384,6 +552,8 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     env = environment(renderer);
     const previous = plan;
     plan = undefined;
+    lastGeometryKey = "";
+    material = undefined;
     update(previous, night);
   };
   const abort = new AbortController();
@@ -394,8 +564,15 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
   canvas.addEventListener("pointerleave", onLeave, listeners);
   canvas.addEventListener("webglcontextlost", onLost, listeners);
   canvas.addEventListener("webglcontextrestored", onRestore, listeners);
+  const onScroll = (e: Event) => {
+    const target = e.target;
+    if (target instanceof Element && target.closest(".wb25-drawer, .wb2-drawer, dialog")) {
+      return;
+    }
+    invalidate();
+  };
   document.addEventListener("visibilitychange", invalidate, listeners);
-  window.addEventListener("scroll", invalidate, { ...listeners, capture: true });
+  window.addEventListener("scroll", onScroll, { ...listeners, capture: true });
   controls.addEventListener("change", invalidate);
   const size = new ResizeObserver(resize);
   size.observe(canvas);
@@ -410,6 +587,12 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     select(key) {
       selected = key;
       setHover("");
+      invalidate();
+    },
+    highlightSegment(segment) {
+      if (activeCausalSegment === segment) return;
+      activeCausalSegment = segment;
+      applyCausalSegmentHighlight(segment);
       invalidate();
     },
     reset,

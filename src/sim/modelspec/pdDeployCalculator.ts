@@ -23,6 +23,7 @@ import {
   type DeployPlanFinding,
   type DeployPlanReport,
   evaluateDeployPlan,
+  evaluateDeployPlanFast,
   GIB,
   getAscendCalcCard,
   type KvCacheDtype,
@@ -74,6 +75,7 @@ export interface PoolDeployInput extends CaptureSettings {
   speculativeConfig?: Readonly<Record<string, unknown>> | undefined;
   draftModelSpec?: ModelSpec | undefined;
   draftWeightPrecision?: WeightPrecision | undefined;
+  includeVisionEncoder?: boolean | undefined;
 }
 
 export interface PdDeployPlanInput {
@@ -82,6 +84,8 @@ export interface PdDeployPlanInput {
   connector: SupportedPdConnector;
   prefill: PoolDeployInput;
   decode: PoolDeployInput;
+  /** Opt-in: include multimodal Vision Encoder (ViT + EC-Cache) on Prefill pool (Decode pool always skips ViT). */
+  includeVisionEncoder?: boolean | undefined;
   /** P 端在途押块估算：单实例平均并发在途预填充/等待 D 拉取的 token 总量（可选） */
   /** 如果有逐请求数据，按最忙的 DP 组逐条计算，优先于总 token 估算。 */
   prefillInflightLengths?: readonly number[];
@@ -92,6 +96,8 @@ export interface PdDeployPlanInput {
   draftModelSpec?: ModelSpec | undefined;
   /** 可选：D 池独立草稿模型权重精度 */
   draftWeightPrecision?: WeightPrecision | undefined;
+  /** 可选：跳过单池 Q4 1..64 卡推荐穷举（工作台实时滑块交互专用，Q1–Q3 与 Stages 1–7 全等） */
+  skipRecommendation?: boolean | undefined;
 }
 
 export interface PdCrossPoolChecks {
@@ -334,7 +340,8 @@ export function evaluatePdDeployPlan(input: PdDeployPlanInput): PdDeployPlanRepo
     const useQuantMap = !sourcePrecision || sourcePrecision === pool.weightPrecision;
     const resolvedDraftSpec = pool.draftModelSpec ?? input.draftModelSpec;
     const resolvedDraftPrec = pool.draftWeightPrecision ?? input.draftWeightPrecision;
-    return evaluateDeployPlan({
+    const evaluatePool = input.skipRecommendation ? evaluateDeployPlanFast : evaluateDeployPlan;
+    return evaluatePool({
       model: input.model.spec,
       ...(input.model.cliModelHint ? { cliModelName: input.model.cliModelHint } : {}),
       cardId: pool.cardId,
@@ -379,6 +386,7 @@ export function evaluatePdDeployPlan(input: PdDeployPlanInput): PdDeployPlanRepo
       ...(resolvedDraftSpec ? { draftModelSpec: resolvedDraftSpec } : {}),
       ...(resolvedDraftPrec ? { draftWeightPrecision: resolvedDraftPrec } : {}),
       ...(isCustomConfigJson ? { isCustomConfigJson: true } : {}),
+      ...((pool.includeVisionEncoder ?? input.includeVisionEncoder) ? { includeVisionEncoder: true } : {}),
     });
   };
 
@@ -799,7 +807,7 @@ function searchPoolCandidatesByTp(params: {
 
   const evalSingle = (cand: PoolDeployInput): boolean => {
     const clean = sanitizePoolDeployInput(cand);
-    const rep = evaluateDeployPlan({
+    const rep = evaluateDeployPlanFast({
       model: model.spec,
       ...(model.cliModelHint ? { cliModelName: model.cliModelHint } : {}),
       cardId: clean.cardId,

@@ -901,6 +901,45 @@
   border-radius: 2px;
 }
 
+.wiki-s2d-cell.is-partial-dashed {
+  border-color: transparent;
+}
+
+.wiki-s2d-partial-dash-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.wiki-s2d-partial-dash-svg rect {
+  width: calc(100% - 1.5px);
+  height: calc(100% - 1.5px);
+}
+
+.wiki-s2d-svg-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.wiki-s2d-svg-scroll > .wiki-s2d-balance-svg {
+  display: block;
+  width: 100%;
+  min-width: 520px;
+  height: auto;
+}
+
+.wiki-s2d-svg-scroll > .wiki-s2d-ring-svg,
+.wiki-s2d-svg-scroll > .wiki-s2d-bus-svg {
+  display: block;
+  width: 100%;
+  min-width: 552px;
+  height: auto;
+}
+
 @container (max-width: 719px) {
   .wiki-s2d-dual-grid,
   .wiki-s2d-compare-grid,

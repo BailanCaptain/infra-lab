@@ -10,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { createEvidenceViewController } from "../../content/wiki/evidence-schema";
+import { createEvidenceViewController } from "../../content/wiki/evidence-controller";
 import {
   getBootstrapReaderMeta,
   markBootstrapLocalSessionOnline,
@@ -21,11 +21,9 @@ import {
   type BackendAvailability,
   getBackendAvailability,
   isStaticOfflineError,
-  probeBackendHealth,
-  requestReaderSnapshot,
   setBackendAvailability,
   subscribeBackendAvailability,
-} from "./api";
+} from "./backend-availability";
 
 /**
  * 纯静态线上部署（如 GitHub Pages / `vite preview` 构建产物）无后端 `/api/wiki/*` 服务，
@@ -228,10 +226,17 @@ export function createWikiAssistantController(deps: {
   };
 }
 
+let eagerRequestReaderSnapshot: typeof import("./api").requestReaderSnapshot | null = null;
+if (import.meta.env.MODE === "test") {
+  eagerRequestReaderSnapshot = (await import("./api")).requestReaderSnapshot;
+}
+
 export async function runAssistantSnapshotRefresh(
   signal?: AbortSignal,
   onSnapshotError: (message: string) => void = () => {},
 ): Promise<boolean> {
+  if (signal?.aborted) return false;
+  const requestReaderSnapshot = eagerRequestReaderSnapshot ?? (await import("./api")).requestReaderSnapshot;
   if (signal?.aborted) return false;
   const snapshotPromise = requestReaderSnapshot(getBootstrapReaderMeta().revision);
   snapshotPromise.catch(() => {});
@@ -365,11 +370,17 @@ export function WikiAssistantProvider({
         };
       }
     } else if (!snapshotRefreshedRef.current) {
-      void probeBackendHealth(fetch, undefined, abortController.signal).then((verdict) => {
-        if (!abortController.signal.aborted && verdict === "online") {
-          markBootstrapLocalSessionOnline();
-        }
-      });
+      void import("./api")
+        .then(({ probeBackendHealth }) =>
+          abortController.signal.aborted
+            ? undefined
+            : probeBackendHealth(fetch, undefined, abortController.signal),
+        )
+        .then((verdict) => {
+          if (!abortController.signal.aborted && verdict === "online") {
+            markBootstrapLocalSessionOnline();
+          }
+        });
     }
     return () => abortController.abort();
   }, [active, needsFullSnapshot, refresh]);

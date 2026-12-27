@@ -31,17 +31,17 @@ matrix:
     cells:
       releases/v0.30.0: "`enable_fused_mc2` 接受 `0/1/2`；普通 MC2 每 rank 上限 `512`，超级专家算子 MegaMoE 每 rank 上限 `16384`"
       releases/v0.32.0rc: "延续 `0/1/2` 枚举（内部回滚 `2 → 1` 并保持 MiniMax M3 互斥检查）[C4]"
-      releases/v0.34.0: "`enable_fused_mc2` 扩至 **`0/1/2/3`**（`3` 为仅限 A5 的 MegaMoE 共享专家融合，拒 latent-MoE）；容量推导新增预填充上下文并行与解码目标图过滤 [C7]"
+      releases/v0.34.0: "`enable_fused_mc2` 扩至 **`0/1/2/3`**（`3` 同时支持 A5 MXFP 与 A3 INT8 的 MegaMoE 共享专家融合，拒 latent-MoE）[C10]；容量推导新增预填充上下文并行与解码目标图过滤 [C7]"
       main: "同 `v0.34.0`"
   - aspect: 低秩微调 LoRA + EP 覆盖分支与平台 worker 选择
     cells:
-      releases/v0.30.0: "LoRA + EP 入口优先强制 `ALLTOALL`；平台按 `HardwareProfile.default_worker_cls` 选 worker，不再改写上游 `all2all_backend`"
+      releases/v0.30.0: "LoRA + EP 入口优先强制 `ALLTOALL`；平台按 `HardwareProfile.default_worker_cls` 选 worker，MoE 硬件通信由 `select_moe_comm_method` 路由（未开 FlashComm 时 `ascend_config.py` 仅将 `all2all_backend` 设为 `\"flashinfer_all2allv\"` 以关闭序列并行）"
       releases/v0.32.0rc: "延续 LoRA 优先 `ALLTOALL` 与 `HardwareProfile` 分发"
       releases/v0.34.0: "延续 LoRA 优先 `ALLTOALL` 与 `HardwareProfile` 分发"
       main: "同 `v0.34.0`"
 notes: |
   ### 升级关注点
-  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，Atlas A2 上若配置 `enable_fused_mc2=1` 且 `EP <= 32`（或开启超级专家算子 MegaMoE），会在常规密度/容量判据前优先命中 `FUSED_MC2`；昇腾 950（A5）上启用 `enable_fused_mc2=3` 需安装 `cann_ops_transformer` 且不兼容 Kimi K3 等 latent-MoE 模型。
+  - 从 `v0.30.0` 升级至 `v0.34.0+` 后，Atlas A2 上若配置 `enable_fused_mc2=1` 且 `EP <= 32`（或开启超级专家算子 MegaMoE），会在常规密度/容量判据前优先命中 `FUSED_MC2`；启用 `enable_fused_mc2=3` 同时支持昇腾 950（A5 MXFP）与 Atlas A3（INT8），需安装 `cann_ops_transformer` 且不兼容 Kimi K3 等 latent-MoE 模型。
   - `v0.34.0+` 起，若只需离线固化热点摆放而不想承受在线迁移抖动，可在 `additional_config.eplb_config` 下配置 `mode="static"` 与 `expert_placement_path`；单卡显存吃紧时亦可评估 `expert_offload_config`。
   - 历史 `GLM-5.3-Flash` 双机算例（固定 `128` 门槛、单请求 `R1` 三阶段重组、场景 `M` 从 `<= 55.1 MiB` 跃升至 `6.09 GiB` 的 `113` 倍载荷账与动态均衡 EPLB `1,488 MiB` 推演）已独立归档至 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
 sources:
@@ -54,6 +54,7 @@ sources:
   - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L775-L805"
   - "vllm@65ada0c4:vllm/config/parallel.py#L300-L335"
   - "vllm-ascend@4fdaeb39:docs/source/user_guide/configuration/additional_config.md#L79-L210"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1114-L1144"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

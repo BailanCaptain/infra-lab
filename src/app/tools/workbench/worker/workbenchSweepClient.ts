@@ -76,7 +76,7 @@ export function resolveSweepWorkerPoolSize(options?: SweepWorkerPoolSizeOptions)
 }
 
 export function defaultSweepWorkerFactory(): SweepWorkerLike {
-  return new Worker(new URL("./workbenchSweep.worker.ts", import.meta.url), {
+  return new Worker(new URL("./workbenchUnified.worker.ts", import.meta.url), {
     type: "module",
     name: "infra-workbench-sweep-worker",
   });
@@ -436,12 +436,31 @@ export function createWorkbenchSweepClient(options?: SweepClientOptions): Workbe
     }
   }
 
+  function isWorkerSlotCancelling(workerIndex: number): boolean {
+    const slot = slots[workerIndex];
+    if (!slot || !slot.worker) return true;
+    for (const subKey of slot.activeSubJobs) {
+      const parentKey = subJobToParentKey.get(subKey);
+      const job = parentKey ? activeJobs.get(parentKey) : undefined;
+      if (job?.cancelled) return true;
+    }
+    return false;
+  }
+
   function lookupReusablePoint(reuseKey: string): CachedPointEntry | null {
     const entry = pointResultCache.get(reuseKey);
     if (!entry) return null;
-    if (entry.point.evidence.kind === "sim" && !pointOwnerWorker.has(entry.point.id)) {
-      pointResultCache.delete(reuseKey);
-      return null;
+    if (entry.point.evidence.kind === "sim") {
+      const owner = pointOwnerWorker.get(entry.point.id);
+      if (owner === undefined) {
+        pointResultCache.delete(reuseKey);
+        return null;
+      }
+      // Never reuse a cached point owned by a worker slot with a pending cancelled sub-job
+      // (the cancel watchdog may terminate & replace that worker, invalidating its ledger).
+      if (isWorkerSlotCancelling(owner)) {
+        return null;
+      }
     }
     // Refresh LRU position
     pointResultCache.delete(reuseKey);
@@ -982,7 +1001,7 @@ export function createWorkbenchSweepClient(options?: SweepClientOptions): Workbe
         return;
       }
 
-      const cachedHits: CachedPointEntry[] = [];
+      const cachedHits: { readonly entry: CachedPointEntry; readonly task: AxisTask }[] = [];
 
       for (let i = 0; i < orderedAxes.length; i++) {
         const axis = orderedAxes[i]!;
@@ -998,7 +1017,7 @@ export function createWorkbenchSweepClient(options?: SweepClientOptions): Workbe
         const cached = allowReuse && reuseKey ? lookupReusablePoint(reuseKey) : null;
 
         if (cached) {
-          tracker.tasks.push({
+          const cachedTask: AxisTask = {
             parentKey,
             job: tracker,
             axis,
@@ -1009,8 +1028,9 @@ export function createWorkbenchSweepClient(options?: SweepClientOptions): Workbe
             subJobId: null,
             subKey: null,
             workerIndex: cached.workerIndex,
-          });
-          cachedHits.push(cached);
+          };
+          tracker.tasks.push(cachedTask);
+          cachedHits.push({ entry: cached, task: cachedTask });
         } else {
           tracker.tasks.push({
             parentKey,
@@ -1043,8 +1063,18 @@ export function createWorkbenchSweepClient(options?: SweepClientOptions): Workbe
             pump();
             return;
           }
-          for (const hit of cachedHits) {
+          for (const { entry: hit, task } of cachedHits) {
             if (disposed || tracker.cancelled || tracker.settled) break;
+            if (hit.point.evidence.kind === "sim") {
+              const owner = pointOwnerWorker.get(hit.point.id);
+              if (owner === undefined || isWorkerSlotCancelling(owner)) {
+                // Owning worker was cancelled/replaced before microtask flush; recompute cleanly.
+                task.status = "queued";
+                task.workerIndex = null;
+                if (task.priorityBand < 2) tracker.coreRemaining++;
+                continue;
+              }
+            }
             tracker.finishedPoints++;
             broadcastReply(
               {
@@ -1329,4 +1359,61 @@ export function createWorkbenchSweepClient(options?: SweepClientOptions): Workbe
     isDisposed: () => disposed,
     dispose,
   };
+}
+
+let sharedSweepClient: WorkbenchSweepClient | null = null;
+let sharedSweepRefs = 0;
+let sharedSweepIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let sharedSweepRevisionSeq = 1;
+const SHARED_SWEEP_IDLE_DISPOSE_MS = 15_000;
+
+/** Monotonic revision allocator shared by all hooks bound to the shared sweep worker pool. */
+export function allocateSharedSweepRevision(): number {
+  return sharedSweepRevisionSeq++;
+}
+
+/**
+ * Acquire a single persistent bounded sweep worker pool shared across Act 02 Runtime,
+ * A/B AnalysisStage, and Stage 03 PerformanceStageV25 so stage transitions, SLO edits,
+ * and X-slot switches preserve warm Web Workers, kernels.json, StepTimeCache, and cached points.
+ */
+export function acquireSharedSweepClient(): WorkbenchSweepClient {
+  if (sharedSweepIdleTimer !== null) {
+    clearTimeout(sharedSweepIdleTimer);
+    sharedSweepIdleTimer = null;
+  }
+  if (!sharedSweepClient || sharedSweepClient.isDisposed()) {
+    sharedSweepClient = createWorkbenchSweepClient({
+      workerFactory:
+        typeof Worker !== "undefined" ? defaultSweepWorkerFactory : createInMemorySweepWorkerFactory(),
+    });
+  }
+  sharedSweepRefs++;
+  return sharedSweepClient;
+}
+
+export function releaseSharedSweepClient(client: WorkbenchSweepClient): void {
+  if (client !== sharedSweepClient) return;
+  sharedSweepRefs = Math.max(0, sharedSweepRefs - 1);
+  if (sharedSweepRefs === 0 && sharedSweepIdleTimer === null) {
+    sharedSweepIdleTimer = setTimeout(() => {
+      sharedSweepIdleTimer = null;
+      if (sharedSweepRefs === 0 && sharedSweepClient && !sharedSweepClient.isDisposed()) {
+        sharedSweepClient.dispose();
+        sharedSweepClient = null;
+      }
+    }, SHARED_SWEEP_IDLE_DISPOSE_MS);
+  }
+}
+
+export function disposeSharedSweepClientForTests(): void {
+  if (sharedSweepIdleTimer !== null) {
+    clearTimeout(sharedSweepIdleTimer);
+    sharedSweepIdleTimer = null;
+  }
+  sharedSweepRefs = 0;
+  if (sharedSweepClient && !sharedSweepClient.isDisposed()) {
+    sharedSweepClient.dispose();
+  }
+  sharedSweepClient = null;
 }

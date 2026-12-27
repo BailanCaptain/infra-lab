@@ -1,30 +1,45 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
 import { join } from "node:path";
-import { z } from "zod";
+import { fileURLToPath } from "node:url";
+import { buildEnglishSummary, extractAsciiAliases } from "../../packages/mcp/src/english-meta";
 import {
-  doctorAnalysisInputSchema,
-  redactSensitiveText,
-  runDeployToolEvidenceWithPlan,
-  runDeterministicToolEvidence,
-  sanitizeDiagnosticText,
-  TOOL_EVIDENCE_LIMITS,
-} from "../../server/tool-evidence";
-import { deriveParamDisplayTitle, pageDisplayTitle } from "../../src/content/wiki/param-display";
-import { buildIndex, retrieve } from "../../src/content/wiki/retrieve";
-import { type RegistryEntry, registrySchema, resolveCanonicalPageId } from "../../src/content/wiki/schema";
+  handleRpc,
+  MAX_STARTUP_LOG_BYTES,
+  normalizeStartupLogText,
+  type RpcMessage,
+  type RpcReply,
+  TOOLS,
+} from "../../packages/mcp/src/rpc-core";
+import {
+  type AgentEdge,
+  type AgentHit,
+  type AgentPage,
+  type AgentWiki,
+  type AgentWikiSource,
+  buildAgentHit,
+  createSnapshotAgentWiki,
+  makeAgentWiki,
+  type SnapshotWikiPageRecord,
+  type WikiSnapshotPayload,
+} from "../../packages/mcp/src/snapshot-wiki";
+import {
+  getWorkbenchEngine,
+  registerWorkbenchEngine,
+  registerWorkbenchFallbackResolver,
+  type WorkbenchEngine,
+} from "../../packages/mcp/src/workbench-eval";
+import {
+  ASCEND_CARD_IDS,
+  CATALOG_PRESET_IDS,
+  WORKBENCH_PRESET_IDS,
+} from "../../packages/mcp/src/workbench-schema";
+import { deriveParamDisplayTitle } from "../../src/content/wiki/param-display";
+import { registrySchema } from "../../src/content/wiki/schema";
 import { SLICE_DIR } from "../../src/content/wiki/slices";
-import { runPdConfigDoctor, runSingleConfigDoctor } from "../../src/sim/doctor/configDoctor";
-import {
-  buildCurrentPlanCliHint,
-  GIB,
-  resolveDoctorModelTraits,
-  WAVE4_DEMO_PRESETS,
-} from "../../src/sim/modelspec/deployCalculator";
-import { MODEL_PRESETS } from "../../src/sim/modelspec/presets";
-import { parseAscendStartupLog, reconcileStartupLog } from "../../src/sim/modelspec/startupLogParser";
-import { stripTerminalControlSequences } from "../../src/sim/shared/yamlRedactor";
 import { buildRegistry } from "./build";
 import {
+  composeRawMarkdownFromParsed,
   composeRawMarkdownWithSlice,
   composeWikiPage,
   loadPages,
@@ -32,127 +47,145 @@ import {
   PAGE_DIRS,
 } from "./pages";
 
+export {
+  type AgentEdge,
+  type AgentHit,
+  type AgentPage,
+  type AgentWiki,
+  type AgentWikiSource,
+  ASCEND_CARD_IDS,
+  buildAgentHit,
+  buildEnglishSummary,
+  CATALOG_PRESET_IDS,
+  createSnapshotAgentWiki,
+  extractAsciiAliases,
+  getWorkbenchEngine,
+  handleRpc,
+  MAX_STARTUP_LOG_BYTES,
+  makeAgentWiki,
+  normalizeStartupLogText,
+  type RpcMessage,
+  type RpcReply,
+  registerWorkbenchEngine,
+  type SnapshotWikiPageRecord,
+  TOOLS,
+  type WikiSnapshotPayload,
+  WORKBENCH_PRESET_IDS,
+  type WorkbenchEngine,
+};
+
+let rawHookInstalled = false;
+
 /**
- * 给站外的 agent（Claude Code、Codex、任何 MCP 客户端）用的只读入口。
- *
- * 站内问答有自己的 HTTP 接口，但那只绑本机、只服务网页。用户 2026-09-21 问「知识库做完以后
- * agent 怎么调用」，当时的回答是「基本没有」。这里补上三个只读动作，`pnpm wiki:find` 与
- * MCP server 都只是它的壳——检索仍然只有 `src/content/wiki/retrieve.ts` 那一个入口，
- * 命中规则与站内问答完全一致，不另起一套。
+ * Installs an idempotent Node ESM/CJS loader hook so Vite `?raw` imports (such as
+ * `src/sim/modelspec/support/*.csv?raw`) load cleanly when invoked under Node + `tsx`.
  */
-
-export type AgentPage = RegistryEntry & { text: string; indexText?: string | undefined };
-
-export interface AgentWiki {
-  search: (query: string, limit?: number) => AgentHit[];
-  getPage: (id: string) => (AgentHit & { text: string }) | undefined;
-  neighbors: (id: string) => AgentEdge[] | undefined;
-}
-
-export interface AgentHit {
-  id: string;
-  title: string;
-  summary: string;
-  /** 相对仓库根的路径，agent 可以直接打开 */
-  file: string;
-  evidence: string;
-  /** 这页已经对过哪几个版本；没列出的版本不代表不成立，只是没人对过 */
-  verified: string[];
-  how?: string;
-  via?: string;
-}
-
-export interface AgentEdge {
-  id: string;
-  title: string;
-  kind: string;
-  note: string;
-  /** out = 这页自己声明的边；in = 别的页指回来的边（由 wiki:build 派生） */
-  direction: "out" | "in";
-}
-
-export function makeAgentWiki(pages: AgentPage[]): AgentWiki {
-  const byId = new Map(pages.map((p) => [p.id, p]));
-  const index = buildIndex(
-    pages.map((p) => ({ ...p, text: p.indexText !== undefined ? p.indexText : p.text })),
-  );
-  const resolvePage = (rawId: string): AgentPage | undefined => {
-    const trimmed = rawId.trim();
-    if (!trimmed) return undefined;
-    const canonical = resolveCanonicalPageId(pages, trimmed);
-    return canonical ? byId.get(canonical) : byId.get(trimmed);
-  };
-  const hitOf = (p: AgentPage): AgentHit => ({
-    id: p.id,
-    title: pageDisplayTitle(p),
-    summary: p.summary,
-    file: `wiki/${p.file}`,
-    evidence: p.evidence,
-    verified: p.verified,
+export function registerRawQueryHook(): void {
+  if (rawHookInstalled || typeof registerHooks !== "function") return;
+  rawHookInstalled = true;
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier.endsWith("?raw")) {
+        const base = nextResolve(specifier.slice(0, -4), context);
+        return { ...base, url: `${base.url}?raw`, shortCircuit: true };
+      }
+      return nextResolve(specifier, context);
+    },
+    load(url, context, nextLoad) {
+      if (url.endsWith("?raw")) {
+        const filePath = fileURLToPath(url.slice(0, -4));
+        const text = readFileSync(filePath, "utf8");
+        return {
+          format: "module",
+          source: `export default ${JSON.stringify(text)};`,
+          shortCircuit: true,
+        };
+      }
+      return nextLoad(url, context);
+    },
   });
-  const titleOf = (id: string) => {
-    const target = resolvePage(id);
-    return target ? pageDisplayTitle(target) : id;
-  };
-  return {
-    search: (query, limit = 5) => {
-      const budget = Math.max(1, Math.min(50, Math.trunc(limit)));
-      return retrieve(query, index, { limit: budget, expand: true })
-        .slice(0, budget)
-        .flatMap((h) => {
-          const page = byId.get(h.id);
-          return page ? [{ ...hitOf(page), how: h.how, ...(h.via ? { via: h.via } : {}) }] : [];
-        });
-    },
-    getPage: (id) => {
-      const page = resolvePage(id);
-      return page ? { ...hitOf(page), text: page.text } : undefined;
-    },
-    neighbors: (id) => {
-      const page = resolvePage(id);
-      if (!page) return undefined;
-      return [
-        ...page.relations.map((r) => ({
-          id: r.to,
-          title: titleOf(r.to),
-          kind: r.kind,
-          note: r.note,
-          direction: "out" as const,
-        })),
-        ...page.backlinks.map((b) => ({
-          id: b.from,
-          title: titleOf(b.from),
-          kind: b.kind,
-          note: b.note,
-          direction: "in" as const,
-        })),
-      ];
-    },
-  };
 }
 
-export type AgentWikiSource = AgentWiki | (() => AgentWiki);
+let preloadPromise: Promise<WorkbenchEngine> | null = null;
 
 /**
- * Live zero-divergence wiki loader shared by MCP (`wiki:mcp`) and `wiki:find`.
- * Builds registry metadata, backlinks, and version-sliced bodies directly from
- * live `wiki/{concepts,features,params,sources,prs}/*.md` + `wiki/_slices/*.yaml`
- * (the exact same producer pipeline as `server/snapshot.ts`), falling back to
- * static `registry.json` only if live page directories do not exist in a fixture.
+ * Preloads the exact Inference Workbench engine for `ascend_evaluate_workbench` without
+ * introducing a top-level static `?raw` import that would break `tsx scripts/wiki-find.ts`.
  */
-function readLiveAgentPagesFromDisk(root: string): AgentPage[] {
+export async function preloadWorkbenchEngine(): Promise<WorkbenchEngine> {
+  if (preloadPromise) return preloadPromise;
+  registerRawQueryHook();
+  preloadPromise = Promise.all([
+    import("../../src/sim/pareto/a3/workbenchTrace"),
+    import("../../src/sim/pareto/a3/deployPackTar"),
+    import("../../src/sim/modelspec/support"),
+    import("../../src/sim/pareto/a3/clockSupport"),
+  ]).then(([wb, tar, sup, clk]) => {
+    const engine: WorkbenchEngine = {
+      evaluateWorkbenchDeployment: wb.evaluateWorkbenchDeployment,
+      deployPackTar: tar.deployPackTar,
+      buildRoleServeCommand: tar.buildRoleServeCommand,
+      ascendSupport: sup.ascendSupport,
+      diagnoseClockSupport: clk.diagnoseClockSupport,
+    };
+    registerWorkbenchEngine(engine);
+    return engine;
+  });
+  return preloadPromise;
+}
+
+// Synchronous fallback under `node --import tsx` if a caller invokes `ascend_evaluate_workbench`
+// directly without calling `preloadWorkbenchEngine()` first.
+registerWorkbenchFallbackResolver(() => {
+  try {
+    registerRawQueryHook();
+    const req = createRequire(import.meta.url);
+    const wb = req(
+      "../../src/sim/pareto/a3/workbenchTrace.ts",
+    ) as typeof import("../../src/sim/pareto/a3/workbenchTrace");
+    const tar = req(
+      "../../src/sim/pareto/a3/deployPackTar.ts",
+    ) as typeof import("../../src/sim/pareto/a3/deployPackTar");
+    const sup = req(
+      "../../src/sim/modelspec/support/index.ts",
+    ) as typeof import("../../src/sim/modelspec/support");
+    const clk = req(
+      "../../src/sim/pareto/a3/clockSupport.ts",
+    ) as typeof import("../../src/sim/pareto/a3/clockSupport");
+    return {
+      evaluateWorkbenchDeployment: wb.evaluateWorkbenchDeployment,
+      deployPackTar: tar.deployPackTar,
+      buildRoleServeCommand: tar.buildRoleServeCommand,
+      ascendSupport: sup.ascendSupport,
+      diagnoseClockSupport: clk.diagnoseClockSupport,
+    };
+  } catch {
+    return null;
+  }
+});
+
+/**
+ * Live zero-divergence wiki loader shared by MCP (`wiki:mcp`), `wiki:find`, and `mcp:build`.
+ * Builds registry metadata, backlinks, and version-sliced bodies directly from
+ * live `wiki/{concepts,features,params,sources,prs}/*.md` + `wiki/slices/*.yaml`.
+ */
+export function readLiveAgentPagesFromDisk(root: string): AgentPage[] {
   const wikiRoot = join(root, "wiki");
   const hasLiveWikiDirs = PAGE_DIRS.some((dir) => existsSync(join(wikiRoot, dir)));
   if (hasLiveWikiDirs) {
     const { pages: rawLoaded } = loadPages(wikiRoot, { includeSlices: false });
     if (rawLoaded.length > 0) {
-      const { slices } = loadVersionSlices(wikiRoot);
+      const { slices, problems: sliceProblems } = loadVersionSlices(wikiRoot);
+      if (sliceProblems.length > 0) {
+        const detail = sliceProblems.map((p) => `${p.file}: ${p.message}`).join("; ");
+        throw new Error(`Version slice parse failed (${sliceProblems.length}): ${detail}`);
+      }
       const composed = rawLoaded.map((page) => {
         const rawText = readFileSync(join(wikiRoot, page.file), "utf8");
         const sliceEntry = slices.get(page.fm.id);
         const composedPage = sliceEntry ? composeWikiPage(page, sliceEntry.slice) : page;
         const effectiveText = sliceEntry
-          ? composeRawMarkdownWithSlice(page.file, rawText, sliceEntry.slice)
+          ? composeRawMarkdownFromParsed(page, rawText, sliceEntry.slice)
           : rawText;
         return { composedPage, effectiveText, body: composedPage.body.trim() };
       });
@@ -163,9 +196,15 @@ function readLiveAgentPagesFromDisk(root: string): AgentPage[] {
         const body = item?.body ?? "";
         const effectiveText = item?.effectiveText ?? "";
         const derived = deriveParamDisplayTitle(entry, body);
-        return {
+        const pageWithTitle = {
           ...entry,
           ...(derived !== entry.title ? { displayTitle: derived } : {}),
+        };
+        const asciiAliases = extractAsciiAliases(pageWithTitle);
+        return {
+          ...pageWithTitle,
+          asciiAliases,
+          enSummary: buildEnglishSummary(pageWithTitle, asciiAliases),
           text: effectiveText,
           indexText: item ? body : effectiveText,
         };
@@ -175,7 +214,11 @@ function readLiveAgentPagesFromDisk(root: string): AgentPage[] {
   const registry = registrySchema.parse(
     JSON.parse(readFileSync(join(root, "src/content/wiki/registry.json"), "utf8")),
   );
-  const { slices } = loadVersionSlices(wikiRoot);
+  const { slices, problems: sliceProblems } = loadVersionSlices(wikiRoot);
+  if (sliceProblems.length > 0) {
+    const detail = sliceProblems.map((p) => `${p.file}: ${p.message}`).join("; ");
+    throw new Error(`Version slice parse failed (${sliceProblems.length}): ${detail}`);
+  }
   return registry.pages.map((page) => {
     const rawText = readFileSync(join(wikiRoot, page.file), "utf8");
     const sliceEntry = slices.get(page.id);
@@ -183,9 +226,15 @@ function readLiveAgentPagesFromDisk(root: string): AgentPage[] {
       ? composeRawMarkdownWithSlice(page.file, rawText, sliceEntry.slice)
       : rawText;
     const derived = deriveParamDisplayTitle(page, effectiveText);
-    return {
+    const pageWithTitle = {
       ...page,
       ...(derived !== page.title ? { displayTitle: derived } : {}),
+    };
+    const asciiAliases = extractAsciiAliases(pageWithTitle);
+    return {
+      ...pageWithTitle,
+      asciiAliases,
+      enSummary: buildEnglishSummary(pageWithTitle, asciiAliases),
       text: effectiveText,
       indexText: effectiveText,
     };
@@ -224,12 +273,12 @@ function computeLiveWikiStamp(root: string): string {
   return parts.join("|");
 }
 
-/** 从磁盘实时构建只读知识视图：与 Vite / server/snapshot.ts 同源，不依赖可能过期的 registry.json */
+/** Build a live read-only wiki view directly from disk markdown + version slices. */
 export function loadAgentWiki(root: string): AgentWiki {
   return makeAgentWiki(readLiveAgentPagesFromDisk(root));
 }
 
-/** 按磁盘 markdown 与外部版本切片 mtime+size 惰性加载缓存：编辑或新增页面立即生效，纯仿真调用零全库 I/O */
+/** Lazy mtime+size-cached wiki loader: live edits take effect immediately; pure sim tools do zero wiki I/O. */
 export function createCachedAgentWikiLoader(root: string): () => AgentWiki {
   let cached: { stamp: string; wiki: AgentWiki } | undefined;
   return () => {
@@ -240,438 +289,5 @@ export function createCachedAgentWikiLoader(root: string): () => AgentWiki {
     const wiki = makeAgentWiki(readLiveAgentPagesFromDisk(root));
     cached = { stamp: nextStamp, wiki };
     return wiki;
-  };
-}
-
-const ALLOWED_PRESET_IDS = new Set<string>([
-  ...MODEL_PRESETS.map((p) => p.id),
-  ...WAVE4_DEMO_PRESETS.map((p) => p.id),
-]);
-const ADVERTISED_PRESET_LIST = [...ALLOWED_PRESET_IDS].join("、");
-
-export const MAX_STARTUP_LOG_BYTES = 64 * 1024;
-
-export function normalizeStartupLogText(raw: string): string {
-  const stripped = stripTerminalControlSequences(raw).replace(/\r\n?/g, "\n").trim();
-  if (!stripped) {
-    throw new Error("启动日志不能为空");
-  }
-  if (
-    stripped.length > MAX_STARTUP_LOG_BYTES ||
-    Buffer.byteLength(stripped, "utf8") > MAX_STARTUP_LOG_BYTES
-  ) {
-    throw new Error(`启动日志超出 UTF-8 字节上限（最多 ${MAX_STARTUP_LOG_BYTES} 字节）`);
-  }
-  const clean = sanitizeDiagnosticText(stripped);
-  if ("blockedReasons" in clean) {
-    throw new Error(`启动日志清洗未通过（${clean.blockedReasons.join("、")}）`);
-  }
-  const finalOut = redactSensitiveText(clean.text.trim());
-  if (
-    finalOut.length > MAX_STARTUP_LOG_BYTES ||
-    Buffer.byteLength(finalOut, "utf8") > MAX_STARTUP_LOG_BYTES
-  ) {
-    throw new Error(`启动日志超出 UTF-8 字节上限（最多 ${MAX_STARTUP_LOG_BYTES} 字节）`);
-  }
-  return finalOut;
-}
-
-function resolveDeployPlan(rawArgs: Record<string, unknown>) {
-  return runDeployToolEvidenceWithPlan(rawArgs);
-}
-
-const DEPLOY_INPUT_SCHEMA_PROPERTIES = {
-  model: {
-    oneOf: [
-      { type: "string", enum: [...ALLOWED_PRESET_IDS] },
-      { type: "object", additionalProperties: true },
-    ],
-    description: `内置模型预设 ID（${ADVERTISED_PRESET_LIST}），或 HuggingFace config.json 对象`,
-  },
-  cardId: {
-    type: "string",
-    enum: ["a2-64g", "a2-32g", "a3-die64g", "310p-24g", "950dt-128g"],
-    description: "昇腾卡型 ID",
-  },
-  version: { type: "string", enum: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"] },
-  weightPrecision: {
-    type: "string",
-    enum: ["bf16", "fp16", "w8a8", "w8a8_dynamic", "w4a8", "fp8_block", "w8a8sc_310p"],
-  },
-  kvCacheDtype: { type: "string", enum: ["auto", "int8", "mxfp8"] },
-  blockSize: { type: "integer", minimum: 1, maximum: 4096 },
-  userSpecifiedBlockSize: { type: "boolean" },
-  weightNzMode: { type: "integer", enum: [0, 1, 2] },
-  tpSize: { type: "integer", minimum: 1, maximum: 256 },
-  ppSize: { type: "integer", minimum: 1, maximum: 256 },
-  dpSize: { type: "integer", minimum: 1, maximum: 256 },
-  pcpSize: { type: "integer", minimum: 1, maximum: 256 },
-  dcpSize: { type: "integer", minimum: 1, maximum: 256 },
-  enableEp: { type: "boolean" },
-  enableEplb: { type: "boolean" },
-  dynamicEplb: { type: "boolean" },
-  engramCpuOffload: { type: "boolean" },
-  numSpecTokens: { type: "integer", minimum: 0, maximum: 16 },
-  gpuMemoryUtilization: { type: "number", minimum: 0.1, maximum: 0.99 },
-  maxModelLen: { type: "integer", minimum: 64, maximum: 1_048_576 },
-  maxNumBatchedTokens: { type: "integer", minimum: 1, maximum: 1_048_576 },
-  maxNumSeqs: { type: "integer", minimum: 1, maximum: 65_536 },
-  cudagraphMode: {
-    type: "string",
-    enum: ["NONE", "PIECEWISE", "FULL_DECODE_ONLY", "FULL", "FULL_AND_PIECEWISE"],
-  },
-  cudagraphCaptureCount: { type: "integer", minimum: 0, maximum: 512 },
-  enforceEager: { type: "boolean" },
-  decodeBatchSize: { type: "integer", minimum: 1, maximum: 65_536 },
-  prefillTokens: { type: "integer", minimum: 1, maximum: 1_048_576 },
-  decodeContextLen: { type: "integer", minimum: 1, maximum: 1_048_576 },
-} as const;
-
-// ---- MCP：stdio 上的 JSON-RPC 2.0，一行一条消息。只实现只读工具要用到的那几个方法。 ----
-
-interface RpcMessage {
-  jsonrpc: "2.0";
-  id?: number | string;
-  method: string;
-  params?: Record<string, unknown>;
-}
-
-interface RpcReply {
-  jsonrpc: "2.0";
-  id: number | string;
-  result?: unknown;
-  error?: { code: number; message: string };
-}
-
-const TOOLS = [
-  {
-    name: "wiki_search",
-    description:
-      "在 vLLM / vLLM-Ascend 知识库里找页面。按页面 id、标题、别名精确或宽松命中，再按关键词与页面关系扩展。返回命中页的 id、标题、一句话摘要、文件路径、证据等级和已核对的版本。",
-    inputSchema: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "要查的名词、参数名或问题" },
-        limit: { type: "integer", minimum: 1, maximum: 50, description: "最多返回几页，默认 5" },
-      },
-      required: ["query"],
-    },
-  },
-  {
-    name: "wiki_get_page",
-    description:
-      "按 id 取一页的完整 markdown（含 frontmatter 里的来源列表，来源形如 repo@commit:path#L起-L止）。",
-    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
-  },
-  {
-    name: "wiki_neighbors",
-    description:
-      "这一页和哪些页有关：它建立在谁之上、谁建立在它之上、和谁互斥或互为替代。每条边带一句理由。回答问题时用它把相关页串起来。",
-    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
-  },
-  {
-    name: "ascend_plan_deploy",
-    description: `确定性昇腾部署显存与并行算账工具（零幻觉）。输入模型预设 ID（可选：${ADVERTISED_PRESET_LIST}）或 HuggingFace config.json 对象与昇腾卡型（a2-64g、a2-32g、a3-die64g、310p-24g、950dt-128g），核算最少卡数、7 级显存拆解、KV Cache 容量、HCCL 缓冲、Roofline 瓶颈与推荐 CLI 命令。`,
-    inputSchema: {
-      type: "object",
-      properties: DEPLOY_INPUT_SCHEMA_PROPERTIES,
-      required: ["model", "cardId"],
-    },
-  },
-  {
-    name: "ascend_lint_serve_cmd",
-    description:
-      "确定性 vllm-ascend 启动命令体检器。支持单实例 command 或 P/D 分离（command + decodeCommand），检测硬报错（error）、静默改写（silent-rewrite）、告警（warn）、环境变量状态与实际生效参数表，并给出上游源码锚点；P/D 模式并输出 prefill / decode 逐端 envClassifications 与 effectiveRewrites。",
-    inputSchema: {
-      type: "object",
-      properties: {
-        command: {
-          type: "string",
-          minLength: 1,
-          maxLength: TOOL_EVIDENCE_LIMITS.maxCommandChars,
-          description: "单机或 Prefill 实例的 vllm serve 命令（可含环境变量前缀）",
-        },
-        decodeCommand: {
-          type: "string",
-          minLength: 1,
-          maxLength: TOOL_EVIDENCE_LIMITS.maxCommandChars,
-          description: "可选：P/D 分离下 Decode 实例的 vllm serve 命令",
-        },
-        mode: { type: "string", enum: ["minimal", "full"] },
-        hardwareFamily: { type: "string", enum: ["A2", "A3", "310P", "A5"] },
-        decodeHardwareFamily: { type: "string", enum: ["A2", "A3", "310P", "A5"] },
-        version: { type: "string", enum: ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"] },
-        crossNodeRoce: { type: "boolean", description: "可选：是否跨节点 RoCE 互联" },
-        modelId: {
-          type: "string",
-          minLength: 1,
-          maxLength: 120,
-          description: "可选：模型预设 ID（如 qwen3-8b、qwen3-30b-a3b）",
-        },
-        modelTraitOverride: {
-          type: "object",
-          additionalProperties: false,
-          description: "可选：覆盖模型结构特征（如自定义模型 MoE / MLA / 头数）",
-          properties: {
-            isMoe: { type: "boolean" },
-            useMla: { type: "boolean" },
-            sfaDcpReplicatedIndexer: { type: "boolean" },
-            numExperts: { type: "integer", minimum: 1, maximum: 16_384 },
-            numExpertsPerTok: { type: "integer", minimum: 1, maximum: 1_024 },
-            numAttentionHeads: { type: "integer", minimum: 1, maximum: 4_096 },
-            numKvHeads: { type: "integer", minimum: 1, maximum: 4_096 },
-            headDim: { type: "integer", minimum: 1, maximum: 4_096 },
-          },
-        },
-      },
-      required: ["command"],
-    },
-  },
-  {
-    name: "ascend_reconcile_startup_log",
-    description:
-      "将理论部署参数与实机 vllm-ascend 启动日志逐项对账（权重显存、非 KV 开销、可用 KV 显存、KV token 数、ACLGraph 录图显存与 1-u 余量），支持指定 targetRank。",
-    inputSchema: {
-      type: "object",
-      properties: {
-        ...DEPLOY_INPUT_SCHEMA_PROPERTIES,
-        logText: {
-          type: "string",
-          minLength: 1,
-          maxLength: MAX_STARTUP_LOG_BYTES,
-          description: "实机启动日志文本（UTF-8 上限 65536 字节）",
-        },
-        targetRank: {
-          type: "string",
-          minLength: 1,
-          maxLength: 80,
-          description: "可选：指定对账的 Worker Rank 标签",
-        },
-      },
-      required: ["model", "cardId", "logText"],
-    },
-  },
-];
-
-function runSimTool(name: string, args: Record<string, unknown>): unknown {
-  if (name === "ascend_plan_deploy") {
-    const { evidence, plan } = resolveDeployPlan(args);
-    return {
-      summary: evidence.summary,
-      keyMetrics: evidence.keyMetrics,
-      cliHint: buildCurrentPlanCliHint(plan),
-      stages: plan.stages.map((s) => ({
-        id: s.id,
-        title: s.title,
-        pointGiB: Number((s.pointEstimateBytes / GIB).toFixed(2)),
-        lowGiB: Number((s.lowBytes / GIB).toFixed(2)),
-        highGiB: Number((s.highBytes / GIB).toFixed(2)),
-      })),
-      hcclTotalMaterializedMiB: null,
-      hcclConfiguredTotalMiB: Number(plan.hcclEstimate.totalConfiguredMiB.toFixed(1)),
-      hcclConditionalReuseLowerBoundMiB: Number(plan.hcclEstimate.conditionalReuseLowerBoundMiB.toFixed(1)),
-      blockers: plan.fourQuestions.q1Fit.blockers.map((b) => ({
-        id: b.id,
-        title: b.title,
-        detail: b.message,
-        ...(b.remediation ? { remediation: b.remediation } : {}),
-        sources: b.sources,
-      })),
-      silentRewrites: plan.fourQuestions.q1Fit.silentRewrites.map((r) => ({
-        id: r.id,
-        title: r.title,
-        param: r.param,
-        fromValue: r.fromValue,
-        toValue: r.toValue,
-        detail: r.message,
-        sources: r.sources,
-      })),
-    };
-  }
-  if (name === "ascend_lint_serve_cmd") {
-    const checked = doctorAnalysisInputSchema.parse({ kind: "doctor", ...args });
-    const evidence = runDeterministicToolEvidence(checked);
-    const command = String(evidence.sanitizedInput.command ?? "");
-    const decodeCommand =
-      typeof evidence.sanitizedInput.decodeCommand === "string"
-        ? evidence.sanitizedInput.decodeCommand
-        : undefined;
-    const safeModelId =
-      typeof evidence.sanitizedInput.modelId === "string" ? evidence.sanitizedInput.modelId : undefined;
-    const resolvedTraits = resolveDoctorModelTraits(safeModelId, checked.modelTraitOverride);
-    const opts = {
-      hardwareFamily: checked.hardwareFamily ?? ("A2" as const),
-      version: checked.version ?? ("v0.30.0" as const),
-      ...(checked.crossNodeRoce !== undefined ? { crossNodeRoce: checked.crossNodeRoce } : {}),
-      ...(resolvedTraits ? { modelTraitOverride: resolvedTraits } : {}),
-    };
-    if (decodeCommand) {
-      const report = runPdConfigDoctor(command, decodeCommand, {
-        ...opts,
-        ...(checked.decodeHardwareFamily ? { decodeHardwareFamily: checked.decodeHardwareFamily } : {}),
-      });
-      return {
-        summary: evidence.summary,
-        keyMetrics: evidence.keyMetrics,
-        findings: report.allFindings,
-        crossInstanceFindings: report.crossInstanceFindings,
-        prefill: {
-          envClassifications: report.prefill.envClassifications,
-          effectiveRewrites: report.prefill.effectiveRewrites,
-        },
-        decode: {
-          envClassifications: report.decode.envClassifications,
-          effectiveRewrites: report.decode.effectiveRewrites,
-        },
-      };
-    }
-    const report = runSingleConfigDoctor(command, { ...opts, mode: checked.mode ?? "full" });
-    return {
-      summary: evidence.summary,
-      keyMetrics: evidence.keyMetrics,
-      findings: report.findings,
-      effectiveRewrites: report.effectiveRewrites,
-      envVars: report.envClassifications,
-      unknownFlags: report.parsed.unknownFlags,
-    };
-  }
-  const reconcileSchema = z.object({
-    logText: z
-      .string()
-      .refine(
-        (rawLogText) => Buffer.byteLength(rawLogText, "utf8") <= MAX_STARTUP_LOG_BYTES,
-        `启动日志超出 UTF-8 字节上限（最多 ${MAX_STARTUP_LOG_BYTES} 字节）`,
-      )
-      .transform((rawLogText) => rawLogText.trim())
-      .refine((trimmed) => trimmed.length >= 1, "启动日志不能为空"),
-    targetRank: z.string().trim().min(1).max(80).optional(),
-  });
-  const { logText, targetRank } = reconcileSchema.parse(args);
-  const { logText: _lt, targetRank: _tr, ...deployArgs } = args;
-  const { plan } = resolveDeployPlan(deployArgs);
-  const sanitizedLogText = normalizeStartupLogText(logText);
-  const safeTargetRank = targetRank ? redactSensitiveText(targetRank) : undefined;
-  const parsedLog = parseAscendStartupLog(
-    sanitizedLogText,
-    safeTargetRank ? { targetRank: safeTargetRank } : {},
-  );
-  if (safeTargetRank) {
-    const matched =
-      parsedLog.selectedRankLabel !== null &&
-      parsedLog.selectedRankLabel.toLowerCase() === safeTargetRank.toLowerCase();
-    if (!matched) {
-      const detected =
-        parsedLog.detectedRanks.length > 0 ? parsedLog.detectedRanks.join("、") : "无明确 Rank 标签";
-      throw new Error(
-        redactSensitiveText(
-          `启动日志中未找到请求的 targetRank="${safeTargetRank}"（已识别 Rank：${detected}）`,
-        ),
-      );
-    }
-  }
-  const reconciliation = reconcileStartupLog(plan, parsedLog);
-  return {
-    overallStatus: reconciliation.overallStatus,
-    summary: redactSensitiveText(reconciliation.summary),
-    selectedRankLabel: reconciliation.selectedRankLabel
-      ? redactSensitiveText(reconciliation.selectedRankLabel)
-      : null,
-    detectedRanks: parsedLog.detectedRanks.map(redactSensitiveText),
-    items: reconciliation.items.map((item) => ({
-      ...item,
-      summary: redactSensitiveText(item.summary),
-      likelyRootCauses: item.likelyRootCauses.map(redactSensitiveText),
-    })),
-    logErrors: reconciliation.logErrors.map(redactSensitiveText),
-    hcclAccountingNote: redactSensitiveText(reconciliation.hcclAccountingNote),
-  };
-}
-
-const SUPPORTED_MCP_PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
-
-function negotiateMcpProtocolVersion(requested: unknown): string {
-  if (
-    typeof requested === "string" &&
-    (SUPPORTED_MCP_PROTOCOL_VERSIONS as readonly string[]).includes(requested)
-  ) {
-    return requested;
-  }
-  return SUPPORTED_MCP_PROTOCOL_VERSIONS[0];
-}
-
-export function handleRpc(msg: RpcMessage, wikiSource: AgentWikiSource): RpcReply | undefined {
-  if (!msg || typeof msg !== "object" || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
-    const rawId =
-      msg && typeof msg === "object" && "id" in msg ? ((msg as { id?: number | string }).id ?? null) : null;
-    return { jsonrpc: "2.0", id: rawId as number | string, error: { code: -32600, message: "非法请求" } };
-  }
-  if (msg.id === undefined) return undefined; // 通知不回包
-  const getWiki = typeof wikiSource === "function" ? wikiSource : () => wikiSource;
-  const reply = (result: unknown): RpcReply => ({ jsonrpc: "2.0", id: msg.id as number | string, result });
-  const text = (value: unknown, isError = false) =>
-    reply({
-      content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }],
-      isError,
-    });
-
-  if (msg.method === "initialize")
-    return reply({
-      protocolVersion: negotiateMcpProtocolVersion(msg.params?.protocolVersion),
-      capabilities: { tools: {} },
-      serverInfo: { name: "llm-wiki", version: "2" },
-      instructions:
-        "只读的 vLLM / vLLM-Ascend 双擎知识与确定性仿真服务（共 6 个工具：3 个知识检索 + 3 个昇腾仿真）。涉及显存算账、启动命令体检或启动日志对账时，先调 ascend_plan_deploy / ascend_lint_serve_cmd / ascend_reconcile_startup_log 拿精确数值与规则判定；涉及报错与多卡排障调查时，用 wiki_search / wiki_get_page / wiki_neighbors 检索正式知识页并核对原始日志证据、源码行号与版本边界。",
-    });
-  if (msg.method === "ping") return reply({});
-  if (msg.method === "tools/list") return reply({ tools: TOOLS });
-  if (msg.method === "tools/call") {
-    const name = String(msg.params?.name ?? "");
-    const rawArgs = msg.params?.arguments ?? {};
-    if (typeof rawArgs !== "object" || rawArgs === null || Array.isArray(rawArgs)) {
-      return text("arguments 必须是 JSON 对象", true);
-    }
-    const args = rawArgs as Record<string, unknown>;
-    try {
-      if (name === "wiki_search") {
-        if (typeof args.query !== "string" || !args.query.trim()) return text("缺少非空 query 参数", true);
-        const limit = args.limit === undefined ? 5 : z.number().int().min(1).max(50).parse(args.limit);
-        return text(getWiki().search(args.query, limit));
-      }
-      if (name === "wiki_neighbors") {
-        if (typeof args.id !== "string" || !args.id.trim()) return text("缺少非空 id 参数", true);
-        const edges = getWiki().neighbors(args.id);
-        return edges
-          ? text(edges)
-          : text(`没有 id 为 ${redactSensitiveText(args.id)} 的页；先用 wiki_search 找`, true);
-      }
-      if (name === "wiki_get_page") {
-        if (typeof args.id !== "string" || !args.id.trim()) return text("缺少非空 id 参数", true);
-        const page = getWiki().getPage(args.id);
-        return page
-          ? text(page.text)
-          : text(`没有 id 为 ${redactSensitiveText(args.id)} 的页；先用 wiki_search 找`, true);
-      }
-      if (
-        name === "ascend_plan_deploy" ||
-        name === "ascend_lint_serve_cmd" ||
-        name === "ascend_reconcile_startup_log"
-      ) {
-        return text(runSimTool(name, args));
-      }
-      return text(`没有这个工具：${redactSensitiveText(name)}`, true);
-    } catch (error) {
-      const msgText =
-        error instanceof z.ZodError
-          ? error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")
-          : error instanceof Error
-            ? error.message
-            : String(error);
-      return text(`参数或核算校验未通过：${redactSensitiveText(msgText)}`, true);
-    }
-  }
-  return {
-    jsonrpc: "2.0",
-    id: msg.id,
-    error: { code: -32601, message: `不支持的方法：${redactSensitiveText(msg.method)}` },
   };
 }

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 744" width="1160" height="744" role="img" aria-label="一条请求的跨进程架构蓝图：顶部双行节点与连线图例；上层展示 API Server、EngineCore DP0 逻辑与常驻状态及 DP1 空闲组；下层展示 NPUWorker 三站计算逻辑、常驻显存 STATE 与 DP1 空闲陪跑；底部横切展示昇腾六大接入口、单多卡执行器对比、异常冒泡与三层超时" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 612" width="1160" height="612" role="img" aria-label="一条请求的跨进程架构蓝图：顶部双行节点与连线图例；上层展示 API Server、EngineCore DP0 逻辑与常驻状态及 DP1 空闲组；下层展示 NPUWorker 三站计算逻辑、常驻显存 STATE 与 DP1 空闲陪跑" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>一条请求的跨进程架构蓝图：三类进程、七站归属与四条通道（v0.30.0 主基线）</title>
-  <desc>展示 vLLM V1 在昇腾 v0.30.0 主基线下的三类进程与四条通道：API Server 进程负责第 1 站分词入队与第 7 站常驻输出队列反分词；EngineCore 进程负责第 2 站调度排步、第 6 站结果更新与常驻请求队列/块号账本；NPUWorker 进程（多卡每卡 1 进程，单卡同住 EngineCore）负责第 3 站准备输入、第 4 站逐层前向与第 5 站采样，并持有模型权重、KV 块池、持久批次与 ExecuteModelState；右侧标出多 DP 叠 MoE EP 时的空闲 DP1 组经 gloo 与 HCCL 参与陪跑；底部横切展示插件六大接入口、uni vs mp 对比、异常冒泡链与三层超时边界。</desc>
+  <desc>展示 vLLM V1 在昇腾 v0.30.0 主基线下的三类进程与四条通道：API Server 进程负责第 1 站分词入队与第 7 站常驻输出队列反分词；EngineCore 进程负责第 2 站调度排步、第 6 站结果更新与常驻请求队列/块号账本；NPUWorker 进程（多卡每卡 1 进程，单卡同住 EngineCore）负责第 3 站准备输入、第 4 站逐层前向与第 5 站采样，并持有模型权重、KV 块池、持久批次与 ExecuteModelState；右侧标出多 DP 叠 MoE EP 时的空闲 DP1 组经 gloo 与 HCCL 参与陪跑。</desc>
   <defs>
     <marker id="rcc-arr-i" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -13,9 +13,6 @@
     </marker>
     <marker id="rcc-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#9a4b86"/>
-    </marker>
-    <marker id="rcc-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M0 1.5L8.5 5L0 8.5Z" fill="#b54237"/>
     </marker>
   </defs>
 
@@ -35,8 +32,6 @@
   <text x="502" y="53" font-size="12" fill="#936300">昇腾设备执行（vllm-ascend）</text>
   <rect x="688" y="42" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3" stroke-dasharray="3 2"/>
   <text x="710" y="53" font-size="12" fill="#7a3a6a">空闲 DP 组陪跑（MoE EP）</text>
-  <rect x="880" y="42" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
-  <text x="902" y="53" font-size="12" fill="#17211f">跨进程横切基座与边界</text>
 
   <!-- Legend Row 2: Edge Semantics -->
   <text x="28" y="73" font-size="12" font-weight="700" fill="#17211f">通道语义：</text>
@@ -48,8 +43,6 @@
   <text x="514" y="73" font-size="12" fill="#4d5652">同进程直接调用</text>
   <line x1="618" y1="69" x2="652" y2="69" stroke="#9a4b86" stroke-width="2" stroke-dasharray="4 3" marker-start="url(#rcc-arr-p)" marker-end="url(#rcc-arr-p)"/>
   <text x="660" y="73" font-size="12" fill="#7a3a6a">HCCL 张量 / gloo 跨 DP 集合对齐</text>
-  <line x1="874" y1="69" x2="902" y2="69" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#rcc-arr-r)"/>
-  <text x="910" y="73" font-size="12" fill="#8f3229">平台补丁注入与异常边界</text>
 
   <!-- ==================== ROW A: CONTROL & FRONTEND PLANE (y=94..274) ==================== -->
 
@@ -259,38 +252,4 @@
 
   <rect x="938" y="550" width="198" height="34" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.1"/>
   <text x="1037" y="571" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">日志见 _dummy_run 属正常</text>
-
-  <!-- ==================== ROW C: CROSS-CUTTING FOUNDATION LAYER (y=616..732) ==================== -->
-  <line x1="440" y1="616" x2="440" y2="598" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#rcc-arr-r)"/>
-
-  <rect x="16" y="616" width="1128" height="116" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
-  <text x="28" y="637" font-size="13.5" font-weight="700" fill="#17211f">跨进程横切基座（API Server / EngineCore / NPUWorker 各自加载插件与补丁，并共用执行器、异常与超时边界）</text>
-
-  <rect x="28" y="649" width="264" height="72" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-  <rect x="234" y="655" width="48" height="17" rx="4" fill="#c78300"/>
-  <text x="258" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">插件</text>
-  <text x="40" y="668" font-size="13" font-weight="700" fill="#936300">vllm-ascend 六大接入口</text>
-  <text x="40" y="688" font-size="12" fill="#17211f">NPUPlatform · Worker · AttnBackend</text>
-  <text x="40" y="708" font-size="12" fill="#4d5652">CustomOp · patch/platform · 模型注册</text>
-
-  <rect x="308" y="649" width="264" height="72" rx="7" fill="#ffffff" stroke="#66716d" stroke-width="1.4"/>
-  <rect x="514" y="655" width="48" height="17" rx="4" fill="#66716d"/>
-  <text x="538" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">执行</text>
-  <text x="320" y="668" font-size="13" font-weight="700" fill="#17211f">单卡 uni vs 多卡 mp</text>
-  <text x="320" y="688" font-size="12" fill="#17211f">单卡 UniProcExecutor 同进程直调</text>
-  <text x="320" y="708" font-size="12" fill="#4d5652">无 SHM 广播队列，整机仅 2 个进程</text>
-
-  <rect x="588" y="649" width="264" height="72" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
-  <rect x="794" y="655" width="48" height="17" rx="4" fill="#b54237"/>
-  <text x="818" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">异常</text>
-  <text x="600" y="668" font-size="13" font-weight="700" fill="#8f3229">跨进程崩溃冒泡链</text>
-  <text x="600" y="688" font-size="12" fill="#8f3229">WorkerProc → EngineCore dump</text>
-  <text x="600" y="708" font-size="12" fill="#4d5652">前端最终转报 EngineDeadError</text>
-
-  <rect x="868" y="649" width="264" height="72" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
-  <rect x="1074" y="655" width="48" height="17" rx="4" fill="#4c65b6"/>
-  <text x="1098" y="667.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">超时</text>
-  <text x="880" y="668" font-size="13" font-weight="700" fill="#3a4f93">三层独立超时保护</text>
-  <text x="880" y="688" font-size="12" fill="#17211f">RPC 默 300s（昇腾 &lt;1836→3000s）</text>
-  <text x="880" y="708" font-size="12" fill="#4d5652">HCCL 建链 120s / AIV 执行上限 1091s</text>
 </svg>

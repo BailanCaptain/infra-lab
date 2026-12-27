@@ -115,7 +115,7 @@ updated: '2026-11-23'
 | NPU 与可见显存 | `8 × Ascend 910B3`；`npu-smi 25.5.0` 板级标称 `65,536 MB`/卡（空载占 `3,426~3,453 MB`）；进程可见总容量 `acl.rt.get_mem_info` 为 **`60.96 GiB`**（启动空闲 `60.57~60.59 GiB`） | [KV cache 显存预算](../concepts/kv-cache-memory-profiling.md)按显存预算比例 `u` 计算 `total × u` 时，基数是 **`60.96 GiB`** 而非 `64.00 GiB`；差额 `3.04 GiB` 为底层预留（主机分账见[主机内存、大页与 IPC 稳态](../concepts/host-memory-and-hugepages.md)） |
 | 宿主机拓扑 | 八卡为 `192 vCPUs` `TaishanV110` `aarch64`（`8 Sockets / 8 NUMA`，即 8 个非一致内存访问域、每路 24 核，`2,400 MHz` 禁睿频，`1.4 TiB` RAM）；单卡暴露 `16 vCPUs`（`2 Sockets / 2 NUMA`） | 禁睿频 `2.4 GHz` ARM 核对逐算子即时下发（Eager，不录图）敏感，绑核见 [CPU 绑核](../concepts/cpu-binding.md)；单卡与八卡对比还须区分输入长度差异 |
 | 软件与通信栈 | 固件驱动 `HDK 25.5.0` · `CANN 9.1.0` · `Python 3.11.4` · `torch 2.10.0` · `torch_npu 2.10.0.post7` · `vllm/vllm_ascend 0.30.0` · `Mooncake` 昇腾直连传输层 ADXL | 四卡 `TP=4` 微基准走机内高速互联 `HCCS`（单次 `16 MiB` 输出张量，环网传输量 transit `25.17 MB` @ `17.63~17.93 GB/s`），未走跨机以太网 RDMA（`RoCE`） |
-| 基准口径差异 | 单卡张量并行 `TP=1` 调 `/v1/chat/completions`（`24~40` 输入 token，取中位数）；八卡调 `/v1/completions`（均值 `262` 输入 token、取均值，产 `128/512/2,048` 输出 token） | 指标见[推理测量](../concepts/inference-benchmarking.md)：`TTFT` 为推理引擎内首 token 时延，`TPOT` 为每输出 token 平均间隔；八卡 `TP=2→4→8` 同脚本同输入，跨单卡与八卡可对照稳态 128 步 `TPOT`，`TTFT` 受输入长度影响不可混作单变量 A/B |
+| 基准口径差异 | 单卡张量并行 `TP=1` 调 `/v1/chat/completions`（`24~40` 输入 token，取中位数）；八卡调 `/v1/completions`（均值 `262` 输入 token、取均值，产 `128/512/2,048` 输出 token） | 指标见[推理测量](../concepts/inference-benchmarking.md)：本表 `TTFT` 为客户端压测口径的首 token 时延，`TPOT` 为每输出 token 平均间隔，吞吐列为输出吞吐（output tok/s）；八卡 `TP=2→4→8` 同脚本同输入，跨单卡与八卡可对照稳态 128 步 `TPOT`，`TTFT` 受输入长度影响不可混作单变量 A/B |
 
 ## 算子微观剖析与全拓扑端到端账本
 
@@ -123,12 +123,12 @@ updated: '2026-11-23'
 
 - **BF16 `AddRmsNorm`**（`AI_VECTOR_CORE / 40`）：均值 **`63.58 µs`**（`63.04 ~ 64.00 µs`），向量计算占比 `aiv_vec_ratio` **`74.4% ~ 75.2%`**，搬入 `aiv_mte2_ratio` `18.0% ~ 18.9%`、搬出 `aiv_mte3_ratio` `26.8% ~ 27.0%`。大批量融合残差归一化下，FP32 均值与倒数平方根向量算术占 AIV 主导。
 - **BF16 `MatMulV3`**（`AI_CORE / 20`）：均值 **`256.61 µs`**（`256.12 ~ 257.10 µs`），矩阵单元利用率 `cube_utilization` **`96.82% ~ 97.01%`**。乘加占比 `aic_mac_ratio` **`95.4%`** 与搬入占比 `aic_mte2_ratio` **`82.4%`** 流水重叠，二者非互斥墙钟占比。
-- **8 位整数量化（W8A8）动态量化链**：`DynamicQuant`（`AIV / 40`，**`31.79 µs`**）接 `QuantBatchMatmulV3`（混合核模式 `MIX_AIC / 20+20`，**`195.61 µs`**，`cube_utilization` `91.17% ~ 92.85%`）。纯矩阵乘较 BF16 快 **`1.312×`**；未与前序归一化融合时，独立 `DynamicQuant` 的二次读写将两算子合计提速压至 **`1.128×`**（连同 `AddRmsNorm` 整段为 `1.095×`）。
+- **8 位整数量化（W8A8）动态量化链**：`DynamicQuant`（`AIV / 40`，**`31.79 µs`**）接 `QuantBatchMatmulV3`（混合核模式 `MIX_AIC / 20+20`，**`195.61 µs`**，`cube_utilization` `91.17% ~ 92.85%`）。纯矩阵乘较 BF16 快 **`1.312×`**；未与前序归一化融合时，独立 `DynamicQuant` 的二次读写将两算子合计提速压至 **`1.128×`**（连同该组 `AddRmsNorm = 65.04 µs` 整段合计 `292.45 µs`，相对 BF16 整段 `320.19 µs` 为 `1.095×`）。
 - **四卡 `TP=4` 归约微基准**：[张量并行（TP）](../concepts/tensor-parallel.md)下 `MatMulV3`（`[2048, 1024] × [4096, 1024]ᵀ`）降至 **`70.57 µs`**（省约 `186 µs`），紧随的 `hcom_allReduce_` 耗时 **`522.66 ~ 525.10 µs`**，算通重叠为 **`0.0 µs`**。
 
 下表汇总 8 组服务态实测（`Qwen3-8B` 设 `u=0.85`、`max_model_len=32768`；混部 `Qwen3-30B-A3B` 设 `u=0.88`；`non_torch` 为非 PyTorch 运行时占用，`c` 为并发请求数；压测延迟与吞吐均采自 `INFO` 干净态，前四行启动对账与录图耗时采自绑定快照中开启 `DEBUG` 的启动日志）：
 
-| 模型与并行拓扑 | 权重/卡 | `non_torch` | 可用 KV/卡 | KV 总容量 (`tokens`) | 图显存 (快照录图耗时) | `c=1` TTFT / TPOT (`ms`) | `c=16` TTFT / TPOT (`ms`) | `c=16` 总吞吐 (`tok/s`) |
+| 模型与并行拓扑 | 权重/卡 | `non_torch` | 可用 KV/卡 | KV 总容量 (`tokens`) | 图显存 (快照录图耗时) | `c=1` TTFT / TPOT (`ms`) | `c=16` TTFT / TPOT (`ms`) | `c=16` 输出吞吐 (`tok/s`) |
 |---|---|---|---|---|---|---:|---:|---:|
 | `Qwen3-8B` · `TP=1` | `15.29 GiB` | `0.03 GiB` | `36.29 GiB` | `264,192` | `2.59 GiB` (`28s`) | `73.24` / **`78.54`** | `222.17` / `80.77` | **`195.28`** |
 | `Qwen3-8B` · `TP=2` | `7.66 GiB` | `0.43 GiB` | `43.52 GiB` | `633,728` | `2.93 GiB` (`40s`) | `125.84` / **`87.12`** | `467.10` / `89.94` | `171.13` |

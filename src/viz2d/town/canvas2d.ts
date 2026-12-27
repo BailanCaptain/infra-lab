@@ -64,6 +64,7 @@ export interface Backend {
   canvas: HTMLCanvasElement;
   resize: (w: number, h: number, dpr: number) => void;
   draw: (frame: Frame, twin?: Frame) => void;
+  setTier?: (tier: "L0" | "L1" | "L2" | "L3") => void;
   dispose: (lose?: boolean) => void;
 }
 // Low-tier map uses the same metre coordinates and path state. No GL resources.

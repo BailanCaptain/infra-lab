@@ -213,12 +213,27 @@ function parseBatchContents(buf: Buffer, shas: string[]): Map<string, string> {
   return out;
 }
 
+function evictRootCache(root: string): void {
+  const prefix = `${root}${SEP}`;
+  for (const key of blobs.keys()) {
+    if (key.startsWith(prefix)) blobs.delete(key);
+  }
+  for (const key of commits) {
+    if (key.startsWith(prefix)) commits.delete(key);
+  }
+  commonDirs.delete(root);
+  for (const key of missingCommits.keys()) {
+    if (key.startsWith(prefix)) missingCommits.delete(key);
+  }
+}
+
 /**
  * 成批预热缓存：每个 commit 一次 ls-tree，每个仓库一次 cat-file --batch。
  * 逐个读是每个文件两个进程；四十多页的库有一百多个被引文件，校验一遍要起上千个进程、近一分钟，
  * 而且是同步的——问答服务会在这段时间里整个卡住。
  */
 export function warmBlobs(root: string, requests: { commit: string; path: string }[]): void {
+  if (!existsSync(root)) evictRootCache(root);
   if (requests.length > 0) resolveGitCommonDir(root);
   const byCommit = new Map<string, Set<string>>();
   for (const { commit, path } of requests) {
@@ -247,6 +262,10 @@ export function warmBlobs(root: string, requests: { commit: string; path: string
 /** Cache by immutable object identity, never by current checkout. */
 export function createBlobReader(): (root: string, commit: string, path: string) => BlobRead {
   return (root, commit, path) => {
+    if (!existsSync(root)) {
+      evictRootCache(root);
+      return { kind: "invalid-commit" };
+    }
     const key = blobKey(root, commit, path);
     const cached = blobs.get(key);
     if (cached) return cached;

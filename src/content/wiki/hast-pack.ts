@@ -1,4 +1,4 @@
-import type { CompiledNode } from "./schema";
+import type { CompiledNode } from "./refs";
 
 export type PackedFallbackNode = {
   type: string;
@@ -8,14 +8,36 @@ export type PackedFallbackNode = {
   children?: PackedHastNode[] | undefined;
 };
 
+/**
+ * 紧凑 HAST 节点编码（v1 + v2 字典压缩，100% 无损、前向/后向兼容）：
+ * - 纯文本 → `value` 字符串
+ * - `span.wiki-cell` → `[0, value]`
+ * - `span.wiki-cell.is-wide` → `[1, value]`
+ * - 空 `<wbr>` → `2`
+ * - `<span>` 无属性（v2 字典上下文）→ `[3, ...children]`
+ * - `<span>` 索引属性（v2 字典上下文，`pIdx = -code - 1`）→ `[-(pIdx + 1), ...children]`
+ * - 索引标签元素（v2 字典上下文，`tIdx = code - 4`）→ `[4 + tIdx, propRef, ...children]`
+ *   其中 `propRef` 为 `0`（空属性）、正整数 `p >= 1`（`propTable[p - 1]`）或内联属性对象
+ * - v1 `root` → `["r", ...children]`
+ * - v2 字典 `root` → `["d", tagTable, propTable, ...children]`
+ * - `raw` → `["w", value]`
+ * - 标准 `element` → `["e", tagName, propRef, ...children]`
+ * - 其余特殊节点 → `["n", fallback]` 保底无损还原
+ */
+export type PackedPropRef = 0 | number | Record<string, unknown>;
+
 export type PackedHastNode =
   | string
   | 2
   | [0, string]
   | [1, string]
+  | [3, ...PackedHastNode[]]
+  | [number, ...PackedHastNode[]]
+  | [number, PackedPropRef, ...PackedHastNode[]]
   | ["r", ...PackedHastNode[]]
+  | ["d", string[], Record<string, unknown>[], ...PackedHastNode[]]
   | ["w", string]
-  | ["e", string, 0 | Record<string, unknown>, ...PackedHastNode[]]
+  | ["e", string, PackedPropRef, ...PackedHastNode[]]
   | ["n", PackedFallbackNode];
 
 const KNOWN_TEXT_KEYS = new Set(["type", "value"]);
@@ -107,18 +129,100 @@ function unpackElementProps(packed: 0 | Record<string, unknown>): Record<string,
   return out;
 }
 
-/**
- * 将 `CompiledNode` 编码为紧凑 JSON 元组：
- * - 纯文本 → `value` 字符串
- * - `span.wiki-cell` → `[0, value]`
- * - `span.wiki-cell.is-wide` → `[1, value]`
- * - 空 `<wbr>` → `2`
- * - `root` → `["r", ...children]`
- * - `raw` → `["w", value]`
- * - 标准 `element` → `["e", tagName, propsOrZero, ...children]`
- * - 其余特殊节点 → `["n", fallback]` 保底无损还原
- */
-export function packCompiledNode(node: CompiledNode): PackedHastNode {
+function isStandardElement(node: CompiledNode): node is CompiledNode & {
+  type: "element";
+  tagName: string;
+  properties: Record<string, unknown>;
+  children: CompiledNode[];
+} {
+  return (
+    node.type === "element" &&
+    typeof node.tagName === "string" &&
+    node.value === undefined &&
+    isPlainRecord(node.properties) &&
+    Array.isArray(node.children) &&
+    hasOnlyKeys(node as Record<string, unknown>, KNOWN_ELEMENT_KEYS)
+  );
+}
+
+function isWbrShortcut(
+  node: CompiledNode & { tagName: string; properties: Record<string, unknown>; children: CompiledNode[] },
+): boolean {
+  return (
+    node.tagName === "wbr" &&
+    node.children.length === 0 &&
+    Object.keys(node.properties).every((k) => node.properties[k] === undefined)
+  );
+}
+
+function isWikiCellShortcut(
+  node: CompiledNode & { tagName: string; properties: Record<string, unknown>; children: CompiledNode[] },
+): 0 | 1 | null {
+  if (node.tagName !== "span" || node.children.length !== 1 || !isPureTextNode(node.children[0])) return null;
+  if (isExactClassProps(node.properties, ["wiki-cell"])) return 0;
+  if (isExactClassProps(node.properties, ["wiki-cell", "is-wide"])) return 1;
+  return null;
+}
+
+interface PackDictContext {
+  readonly tagIndex: ReadonlyMap<string, number>;
+  readonly propIndex: ReadonlyMap<string, number>;
+}
+
+interface UnpackDictContext {
+  readonly tagTable: readonly string[];
+  readonly propTable: readonly Record<string, unknown>[];
+}
+
+function buildDictForRoot(root: CompiledNode): {
+  tagTable: string[];
+  propTable: Record<string, unknown>[];
+  ctx: PackDictContext;
+} | null {
+  const tagCounts = new Map<string, number>();
+  const propCounts = new Map<string, { count: number; obj: Record<string, unknown> }>();
+
+  const scan = (node: CompiledNode): void => {
+    if (isStandardElement(node)) {
+      if (isWbrShortcut(node) || isWikiCellShortcut(node) !== null) return;
+      if (typeof node.properties.className !== "string") {
+        if (node.tagName !== "span") {
+          tagCounts.set(node.tagName, (tagCounts.get(node.tagName) ?? 0) + 1);
+        }
+        const packedProps = packElementProps(node.properties);
+        if (packedProps !== 0) {
+          const key = JSON.stringify(packedProps);
+          const cur = propCounts.get(key);
+          if (cur) cur.count += 1;
+          else propCounts.set(key, { count: 1, obj: packedProps });
+        }
+      }
+    }
+    if (Array.isArray(node.children)) {
+      for (const child of node.children) scan(child);
+    }
+  };
+
+  scan(root);
+
+  // Only intern tags/props that actually shrink the JSON representation.
+  const tagEntries = [...tagCounts.entries()]
+    .filter(([tag, count]) => count >= 3 && (tag.length + 5) * count > tag.length + 12)
+    .sort((a, b) => b[1] * (b[0].length + 4) - a[1] * (a[0].length + 4));
+  const propEntries = [...propCounts.entries()]
+    .filter(([key, item]) => item.count >= 2 && key.length * (item.count - 1) > 10)
+    .sort((a, b) => b[1].count * b[0].length - a[1].count * a[0].length);
+
+  if (tagEntries.length === 0 && propEntries.length === 0) return null;
+
+  const tagTable = tagEntries.map(([tag]) => tag);
+  const propTable = propEntries.map(([, item]) => item.obj);
+  const tagIndex = new Map<string, number>(tagTable.map((t, i) => [t, i]));
+  const propIndex = new Map<string, number>(propEntries.map(([key], i) => [key, i]));
+  return { tagTable, propTable, ctx: { tagIndex, propIndex } };
+}
+
+function packNodeWithDict(node: CompiledNode, ctx: PackDictContext | null): PackedHastNode {
   if (isPureTextNode(node)) {
     return node.value;
   }
@@ -142,38 +246,46 @@ export function packCompiledNode(node: CompiledNode): PackedHastNode {
     node.properties === undefined &&
     hasOnlyKeys(node as Record<string, unknown>, KNOWN_ROOT_KEYS)
   ) {
-    return ["r", ...node.children.map(packCompiledNode)];
+    return ["r", ...node.children.map((c) => packNodeWithDict(c, ctx))];
   }
 
-  if (
-    node.type === "element" &&
-    typeof node.tagName === "string" &&
-    node.value === undefined &&
-    isPlainRecord(node.properties) &&
-    Array.isArray(node.children) &&
-    hasOnlyKeys(node as Record<string, unknown>, KNOWN_ELEMENT_KEYS)
-  ) {
-    if (
-      node.tagName === "wbr" &&
-      node.children.length === 0 &&
-      Object.keys(node.properties).every((k) => node.properties![k] === undefined)
-    ) {
+  if (isStandardElement(node)) {
+    if (isWbrShortcut(node)) {
       return 2;
     }
 
-    if (node.tagName === "span" && node.children.length === 1 && isPureTextNode(node.children[0])) {
-      const textValue = node.children[0].value;
-      if (isExactClassProps(node.properties, ["wiki-cell"])) {
-        return [0, textValue];
-      }
-      if (isExactClassProps(node.properties, ["wiki-cell", "is-wide"])) {
-        return [1, textValue];
-      }
+    const cellKind = isWikiCellShortcut(node);
+    if (cellKind !== null) {
+      return [cellKind, (node.children[0] as { value: string }).value];
     }
 
     // 若原 properties.className 本身就是字符串而非数组，走保底分支避免 unpack 误拆为数组
     if (typeof node.properties.className !== "string") {
-      return ["e", node.tagName, packElementProps(node.properties), ...node.children.map(packCompiledNode)];
+      const packedProps = packElementProps(node.properties);
+      const children = node.children.map((c) => packNodeWithDict(c, ctx));
+
+      if (ctx) {
+        if (node.tagName === "span") {
+          if (packedProps === 0) return [3, ...children];
+          const pIdx = ctx.propIndex.get(JSON.stringify(packedProps));
+          if (pIdx !== undefined) return [-(pIdx + 1), ...children];
+          return ["e", "span", packedProps, ...children];
+        }
+        const propRef: PackedPropRef =
+          packedProps === 0
+            ? 0
+            : (() => {
+                const pIdx = ctx.propIndex.get(JSON.stringify(packedProps));
+                return pIdx !== undefined ? pIdx + 1 : packedProps;
+              })();
+        const tIdx = ctx.tagIndex.get(node.tagName);
+        if (tIdx !== undefined) {
+          return [4 + tIdx, propRef, ...children];
+        }
+        return ["e", node.tagName, propRef, ...children];
+      }
+
+      return ["e", node.tagName, packedProps, ...children];
     }
   }
 
@@ -184,12 +296,43 @@ export function packCompiledNode(node: CompiledNode): PackedHastNode {
     fallback.properties = cloneJsonValue(node.properties) as Record<string, unknown>;
   }
   if (node.children !== undefined) {
-    fallback.children = node.children.map(packCompiledNode);
+    fallback.children = node.children.map((c) => packNodeWithDict(c, ctx));
   }
   return ["n", fallback];
 }
 
-export function unpackCompiledNode(packed: PackedHastNode): CompiledNode {
+export function packCompiledNode(node: CompiledNode): PackedHastNode {
+  if (
+    node.type === "root" &&
+    Array.isArray(node.children) &&
+    node.tagName === undefined &&
+    node.value === undefined &&
+    node.properties === undefined &&
+    hasOnlyKeys(node as Record<string, unknown>, KNOWN_ROOT_KEYS)
+  ) {
+    const dict = buildDictForRoot(node);
+    if (dict) {
+      return ["d", dict.tagTable, dict.propTable, ...node.children.map((c) => packNodeWithDict(c, dict.ctx))];
+    }
+  }
+  return packNodeWithDict(node, null);
+}
+
+function resolvePropRef(rawProps: unknown, ctx: UnpackDictContext | null): Record<string, unknown> {
+  if (rawProps === 0) return {};
+  if (typeof rawProps === "number") {
+    if (!ctx || !Number.isInteger(rawProps) || rawProps < 1 || rawProps > ctx.propTable.length) {
+      throw new Error("非法的字典属性索引");
+    }
+    return unpackElementProps(ctx.propTable[rawProps - 1]!);
+  }
+  if (isPlainRecord(rawProps)) {
+    return unpackElementProps(rawProps);
+  }
+  throw new Error("非法的 element 属性紧凑节点");
+}
+
+function unpackNodeWithDict(packed: PackedHastNode, ctx: UnpackDictContext | null): CompiledNode {
   if (typeof packed === "string") {
     return { type: "text", value: packed };
   }
@@ -222,10 +365,70 @@ export function unpackCompiledNode(packed: PackedHastNode): CompiledNode {
       children: [{ type: "text", value: packed[1] }],
     };
   }
+  if (tag === 3) {
+    if (!ctx) throw new Error("字典上下文外出现 span 空属性快捷节点");
+    const children: CompiledNode[] = [];
+    for (let i = 1; i < packed.length; i++) {
+      children.push(unpackNodeWithDict(packed[i] as PackedHastNode, ctx));
+    }
+    return { type: "element", tagName: "span", properties: {}, children };
+  }
+  if (typeof tag === "number") {
+    if (!ctx || !Number.isInteger(tag)) throw new Error("非法的数字紧凑节点标记");
+    if (tag < 0) {
+      const pIdx = -tag - 1;
+      if (pIdx >= ctx.propTable.length) throw new Error("span 字典属性索引越界");
+      const children: CompiledNode[] = [];
+      for (let i = 1; i < packed.length; i++) {
+        children.push(unpackNodeWithDict(packed[i] as PackedHastNode, ctx));
+      }
+      return {
+        type: "element",
+        tagName: "span",
+        properties: unpackElementProps(ctx.propTable[pIdx]!),
+        children,
+      };
+    }
+    if (tag >= 4) {
+      const tIdx = tag - 4;
+      if (tIdx >= ctx.tagTable.length || packed.length < 2) throw new Error("标签字典索引越界");
+      const props = resolvePropRef(packed[1], ctx);
+      const children: CompiledNode[] = [];
+      for (let i = 2; i < packed.length; i++) {
+        children.push(unpackNodeWithDict(packed[i] as PackedHastNode, ctx));
+      }
+      return {
+        type: "element",
+        tagName: ctx.tagTable[tIdx]!,
+        properties: props,
+        children,
+      };
+    }
+    throw new Error("未知的数字紧凑 HAST 节点标记");
+  }
+  if (tag === "d") {
+    if (packed.length < 3 || !Array.isArray(packed[1]) || !Array.isArray(packed[2])) {
+      throw new Error("非法的字典紧凑 HAST 根节点");
+    }
+    const tagTable = packed[1] as string[];
+    const propTable = packed[2] as Record<string, unknown>[];
+    for (const t of tagTable) {
+      if (typeof t !== "string") throw new Error("非法的 HAST 标签字典项");
+    }
+    for (const p of propTable) {
+      if (!isPlainRecord(p)) throw new Error("非法的 HAST 属性字典项");
+    }
+    const nextCtx: UnpackDictContext = { tagTable, propTable };
+    const children: CompiledNode[] = [];
+    for (let i = 3; i < packed.length; i++) {
+      children.push(unpackNodeWithDict(packed[i] as PackedHastNode, nextCtx));
+    }
+    return { type: "root", children };
+  }
   if (tag === "r") {
     const children: CompiledNode[] = [];
     for (let i = 1; i < packed.length; i++) {
-      children.push(unpackCompiledNode(packed[i] as PackedHastNode));
+      children.push(unpackNodeWithDict(packed[i] as PackedHastNode, ctx));
     }
     return { type: "root", children };
   }
@@ -239,18 +442,15 @@ export function unpackCompiledNode(packed: PackedHastNode): CompiledNode {
     if (packed.length < 3 || typeof packed[1] !== "string") {
       throw new Error("非法的 element 紧凑节点");
     }
-    const rawProps = packed[2];
-    if (rawProps !== 0 && !isPlainRecord(rawProps)) {
-      throw new Error("非法的 element 属性紧凑节点");
-    }
+    const props = resolvePropRef(packed[2], ctx);
     const children: CompiledNode[] = [];
     for (let i = 3; i < packed.length; i++) {
-      children.push(unpackCompiledNode(packed[i] as PackedHastNode));
+      children.push(unpackNodeWithDict(packed[i] as PackedHastNode, ctx));
     }
     return {
       type: "element",
       tagName: packed[1],
-      properties: unpackElementProps(rawProps),
+      properties: props,
       children,
     };
   }
@@ -266,32 +466,86 @@ export function unpackCompiledNode(packed: PackedHastNode): CompiledNode {
       out.properties = cloneJsonValue(raw.properties) as Record<string, unknown>;
     }
     if (Array.isArray(raw.children)) {
-      out.children = raw.children.map(unpackCompiledNode);
+      out.children = raw.children.map((c) => unpackNodeWithDict(c, ctx));
     }
     return out;
   }
   throw new Error("未知的紧凑 HAST 节点标记");
 }
 
-export function isPackedHastNode(value: unknown): value is PackedHastNode {
+export function unpackCompiledNode(packed: PackedHastNode): CompiledNode {
+  return unpackNodeWithDict(packed, null);
+}
+
+function isValidPropRef(props: unknown, ctx: { tagLen: number; propLen: number } | null): boolean {
+  if (props === 0) return true;
+  if (typeof props === "number") {
+    return ctx !== null && Number.isInteger(props) && props >= 1 && props <= ctx.propLen;
+  }
+  return isPlainRecord(props);
+}
+
+function isPackedHastNodeInCtx(value: unknown, ctx: { tagLen: number; propLen: number } | null): boolean {
   if (typeof value === "string" || value === 2) return true;
   if (!Array.isArray(value) || value.length === 0) return false;
   const tag = value[0];
   if (tag === 0 || tag === 1 || tag === "w") {
     return value.length === 2 && typeof value[1] === "string";
   }
+  if (tag === 3) {
+    if (!ctx) return false;
+    for (let i = 1; i < value.length; i++) {
+      if (!isPackedHastNodeInCtx(value[i], ctx)) return false;
+    }
+    return true;
+  }
+  if (typeof tag === "number") {
+    if (!ctx || !Number.isInteger(tag)) return false;
+    if (tag < 0) {
+      const pIdx = -tag - 1;
+      if (pIdx >= ctx.propLen) return false;
+      for (let i = 1; i < value.length; i++) {
+        if (!isPackedHastNodeInCtx(value[i], ctx)) return false;
+      }
+      return true;
+    }
+    if (tag >= 4) {
+      const tIdx = tag - 4;
+      if (tIdx >= ctx.tagLen || value.length < 2 || !isValidPropRef(value[1], ctx)) return false;
+      for (let i = 2; i < value.length; i++) {
+        if (!isPackedHastNodeInCtx(value[i], ctx)) return false;
+      }
+      return true;
+    }
+    return false;
+  }
+  if (tag === "d") {
+    if (value.length < 3 || !Array.isArray(value[1]) || !Array.isArray(value[2])) return false;
+    const tagTable = value[1];
+    const propTable = value[2];
+    for (const t of tagTable) {
+      if (typeof t !== "string") return false;
+    }
+    for (const p of propTable) {
+      if (!isPlainRecord(p)) return false;
+    }
+    const nextCtx = { tagLen: tagTable.length, propLen: propTable.length };
+    for (let i = 3; i < value.length; i++) {
+      if (!isPackedHastNodeInCtx(value[i], nextCtx)) return false;
+    }
+    return true;
+  }
   if (tag === "r") {
     for (let i = 1; i < value.length; i++) {
-      if (!isPackedHastNode(value[i])) return false;
+      if (!isPackedHastNodeInCtx(value[i], ctx)) return false;
     }
     return true;
   }
   if (tag === "e") {
     if (value.length < 3 || typeof value[1] !== "string") return false;
-    const props = value[2];
-    if (props !== 0 && !isPlainRecord(props)) return false;
+    if (!isValidPropRef(value[2], ctx)) return false;
     for (let i = 3; i < value.length; i++) {
-      if (!isPackedHastNode(value[i])) return false;
+      if (!isPackedHastNodeInCtx(value[i], ctx)) return false;
     }
     return true;
   }
@@ -306,7 +560,7 @@ export function isPackedHastNode(value: unknown): value is PackedHastNode {
     if (raw.children !== undefined) {
       if (!Array.isArray(raw.children)) return false;
       for (const child of raw.children) {
-        if (!isPackedHastNode(child)) return false;
+        if (!isPackedHastNodeInCtx(child, ctx)) return false;
       }
     }
     return true;
@@ -314,12 +568,16 @@ export function isPackedHastNode(value: unknown): value is PackedHastNode {
   return false;
 }
 
+export function isPackedHastNode(value: unknown): value is PackedHastNode {
+  return isPackedHastNodeInCtx(value, null);
+}
+
 export function isPackedHastRoot(value: unknown): value is PackedHastNode {
   if (!Array.isArray(value) || value.length === 0) return false;
-  if (value[0] === "r") return isPackedHastNode(value);
+  if (value[0] === "r" || value[0] === "d") return isPackedHastNodeInCtx(value, null);
   if (value[0] === "n") {
     return (
-      isPackedHastNode(value) &&
+      isPackedHastNodeInCtx(value, null) &&
       isPlainRecord(value[1]) &&
       value[1].type === "root" &&
       Array.isArray(value[1].children)

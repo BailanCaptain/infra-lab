@@ -94,7 +94,15 @@ const server = createServer(async (req, res) => {
             ? "知识库里还没有这一条。"
             : "默认值为 1，见 [资料](sources/a.md)。",
         );
-        if (input.stdin.includes("生成时停止")) return waitModel(input, "answer");
+        if (input.stdin.includes("生成时停止")) {
+          const waited = await waitModel(input, "answer");
+          return {
+            ok: waited.ok,
+            sessionId: waited.sessionId,
+            costUsd: waited.costUsd,
+            reason: waited.reason,
+          };
+        }
         return { ok: true, sessionId: randomUUID() };
       },
       judgeAnswer: async (r, input) =>

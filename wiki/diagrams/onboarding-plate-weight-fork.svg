@@ -57,6 +57,6 @@
     <circle cx="481" cy="562" r="3.2" fill="#c78300"/>
     <text x="498" y="568" font-size="15" font-weight="700" fill="#936300">310P（兼容模式）：不支持原生 FP8</text>
     <text x="466" y="596" font-size="13.5" fill="#4d5652">仅启用 310P 专属量化路径，不注册原生 FP8 配置</text>
-    <text x="466" y="622" font-size="14" font-weight="600" fill="#c78300">浮点必传 <tspan font-family="var(--font-mono)">--dtype float16</tspan> 或选 <tspan font-family="var(--font-mono)">W8A8-310P</tspan></text>
+    <text x="466" y="622" font-size="14" font-weight="600" fill="#936300">浮点必传 <tspan font-family="var(--font-mono)">--dtype float16</tspan> 或选 <tspan font-family="var(--font-mono)">W8A8-310P</tspan></text>
   </g>
 </svg>

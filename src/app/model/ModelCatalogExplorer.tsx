@@ -2,6 +2,9 @@ import { ChevronLeft, ChevronsUpDown, X } from "lucide-react";
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { catalog, type Model } from "../../sim/modelspec/catalog";
+import { GIB } from "../../sim/modelspec/deploy/types";
+import { getCatalogDraftLayerCount } from "../../sim/modelspec/draftWeights";
+import type { ModelSpec } from "../../sim/modelspec/types";
 import { CatalogModelPicker, RankLocatorDialog } from "./CatalogModelPicker";
 import {
   buildCatalogHardwareHref,
@@ -13,15 +16,48 @@ import { type ModelFocus, ModelStructure } from "./ModelStructure";
 import { resolveExperienceBackTarget } from "./qwen-frame";
 import "./modelCatalogExplorer.css";
 
-function clampLayer(raw: string | null, numLayers: number): number {
+function clampLayer(raw: string | null, spec: ModelSpec): number {
   const n = Math.trunc(Number(raw));
   if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.min(numLayers - 1, n);
+  const maxIndex = spec.numLayers + getCatalogDraftLayerCount(spec) - 1;
+  return Math.min(Math.max(0, maxIndex), n);
 }
 
 function parseRankParam(raw: string | null): number {
   const parsed = Math.trunc(Number(raw));
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+const NATIVE_VIEW_IDS = ["model", "layer", "arch", "play"] as const;
+
+function buildNativeTeachingHref(modelId: string, focus: ModelFocus, params: URLSearchParams): string {
+  const sp = new URLSearchParams();
+  if (modelId === "glm-5-3-flash") {
+    sp.set("model", "glm-5-3-flash");
+    const rawViewId = NATIVE_VIEW_IDS[focus.view] ?? "play";
+    const viewId = focus.layer === 45 ? "layer" : rawViewId;
+    sp.set("view", viewId);
+    if (
+      viewId === "layer" &&
+      (focus.layer === 0 || focus.layer === 3 || focus.layer === 4 || focus.layer === 45)
+    ) {
+      sp.set("layer", String(focus.layer));
+    }
+  } else if (modelId === "qwen3-30b-a3b") {
+    sp.set("model", "qwen3-8b");
+    sp.set("variant", "30b-a3b");
+    sp.set("view", NATIVE_VIEW_IDS[focus.view] ?? "play");
+  } else if (modelId === "qwen3-8b") {
+    sp.set("model", "qwen3-8b");
+    sp.set("variant", "8b");
+    sp.set("view", NATIVE_VIEW_IDS[focus.view] ?? "play");
+  }
+  const fromPage = params.get("fromPage")?.trim();
+  if (fromPage) sp.set("fromPage", fromPage);
+  const fromAnchor = params.get("fromAnchor")?.trim();
+  if (fromAnchor) sp.set("fromAnchor", fromAnchor);
+  const qs = sp.toString();
+  return qs ? `/model?${qs}` : "/model";
 }
 
 function resetFocus(layer = 0): ModelFocus {
@@ -42,7 +78,7 @@ export function ModelCatalogExplorer() {
   const [rankLocatorOpen, setRankLocatorOpen] = useState(false);
   const [selectedRank, setSelectedRank] = useState(() => parseRankParam(params.get("rank")));
   const [focus, setFocus] = useState<ModelFocus>(() =>
-    resetFocus(clampLayer(params.get("layer"), initial.model.spec.numLayers)),
+    resetFocus(clampLayer(params.get("layer"), initial.model.spec)),
   );
 
   const modelSwitchRef = useRef<HTMLButtonElement>(null);
@@ -72,6 +108,7 @@ export function ModelCatalogExplorer() {
     () => (params.has("fromPage") ? resolveExperienceBackTarget(params) : null),
     [params],
   );
+  const nativeModelHref = useMemo(() => buildNativeTeachingHref(m.id, focus, params), [m.id, focus, params]);
 
   // Sync external URL changes (browser Back/Forward or deep links) without discarding in-memory `imported` models.
   useEffect(() => {
@@ -96,7 +133,7 @@ export function ModelCatalogExplorer() {
         ) ??
         null);
     const nextModel = matchedImported ?? resolved.model;
-    const nextLayer = clampLayer(params.get("layer"), nextModel.spec.numLayers);
+    const nextLayer = clampLayer(params.get("layer"), nextModel.spec);
     const nextRank = parseRankParam(params.get("rank"));
 
     const modelChanged = nextModel.id !== modelRef.current.id;
@@ -195,6 +232,24 @@ export function ModelCatalogExplorer() {
 
   const activeNotice =
     notice || (oversizedNoticeDismissedFor === m.id ? "" : (workbenchHandoff.notice ?? ""));
+  const visionAvailable = Boolean(plan.visionEncoderAvailable && plan.visionEncoderLedger);
+  const visionLedger = plan.visionEncoderLedger ?? null;
+  const includeVisionEncoder = Boolean(plan.inputSummary.includeVisionEncoder && visionAvailable);
+
+  const handleToggleVision = useCallback(
+    (nextVit: boolean) => {
+      const sp = new URLSearchParams(paramsRef.current);
+      sp.set("catalog", "1");
+      if (nextVit) sp.set("vit", "1");
+      else sp.delete("vit");
+      const nextQuery = sp.toString();
+      if (nextQuery !== paramsRef.current.toString()) {
+        lastSyncedQueryRef.current = nextQuery;
+        setSearchParams(sp, { replace: true });
+      }
+    },
+    [setSearchParams],
+  );
 
   return (
     <main
@@ -226,7 +281,7 @@ export function ModelCatalogExplorer() {
         </div>
         <strong>模型探索</strong>
         <div className="st-tools">
-          <Link className="mc-btn" to="/model">
+          <Link className="mc-btn" to={nativeModelHref}>
             教学模型
           </Link>
           <Link
@@ -256,6 +311,54 @@ export function ModelCatalogExplorer() {
         </div>
       )}
 
+      {visionAvailable && visionLedger && (
+        <div className="st-vlm-bar" role="status" data-testid="catalog-vlm-banner">
+          <fieldset
+            className="st-vlm-toggle"
+            aria-label="多模态显存口径"
+            data-testid="catalog-vlm-vit-toggle"
+          >
+            <button
+              type="button"
+              aria-pressed={!includeVisionEncoder}
+              data-testid="catalog-vlm-mode-text"
+              onClick={() => handleToggleVision(false)}
+            >
+              仅文本主干
+            </button>
+            <button
+              type="button"
+              aria-pressed={includeVisionEncoder}
+              data-testid="catalog-vlm-mode-vit"
+              onClick={() => handleToggleVision(true)}
+            >
+              含视觉编码器 (ViT + EC-Cache)
+            </button>
+          </fieldset>
+          <span className="st-vlm-note">
+            {includeVisionEncoder ? (
+              <>
+                PP-0 单 Die 已计入 <b>+{(visionLedger.totalPerRankHbmDeltaBytes / GIB).toFixed(2)} GiB</b>
+                （ViT {(visionLedger.weightsPerRankBytes / GIB).toFixed(2)} + 激活{" "}
+                {(visionLedger.activationPeakBytes / GIB).toFixed(2)} + EC-Cache{" "}
+                {(visionLedger.ecCachePoolBytes / GIB).toFixed(2)} GiB · {visionLedger.referenceImageEdge}px ≈{" "}
+                {visionLedger.visualTokensPerImage} 视觉 token
+                {visionLedger.epdKvToEcTransferRatio
+                  ? ` · EPD E→P 较 KV 省 ${visionLedger.epdKvToEcTransferRatio.toFixed(1)}×`
+                  : ""}
+                ）
+              </>
+            ) : (
+              <>
+                当前仅按 <code>text_config</code> 核算语言主干；开启后将叠加约{" "}
+                <b>+{(visionLedger.totalPerRankHbmDeltaBytes / GIB).toFixed(2)} GiB/Die</b>（ViT 权重 + 激活 +
+                EC-Cache），并在「带入工作台」时无损继承。
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
       <div className="st-catalog">
         <ModelStructure
           key={m.id}
@@ -266,6 +369,7 @@ export function ModelCatalogExplorer() {
           focus={focus}
           setFocus={handleSetFocus}
           locate={() => setRankLocatorOpen(true)}
+          preserveParams={params}
         />
       </div>
 

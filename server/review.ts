@@ -6,7 +6,6 @@ import { validateNativeSvg } from "../scripts/wiki/native-svg";
 import { parsePage } from "../scripts/wiki/pages";
 import {
   approveReview,
-  listReviewSummaries,
   prepareReviewBatch,
   readReview,
   rejectReview,
@@ -21,7 +20,7 @@ const approveInput = z.object({ revision }).strict();
 const rejectInput = approveInput.extend({ reason: z.string().trim().min(1).max(2000) }).strict();
 
 import { checkLocalReader, checkWriter, HttpError, parseWikiUrl, readJson, send } from "./http";
-import { markWorkspaceDirty } from "./workspace-cache";
+import { listReviewSummariesAsync, markWorkspaceDirty } from "./workspace-cache";
 
 /** HTTP only transports existing revisions. CLI and HTTP call the same publisher. */
 export async function handleReview(
@@ -38,7 +37,7 @@ export async function handleReview(
       if (req.method !== "GET") throw new HttpError(405, "需要 GET");
       checkLocalReader(req);
       send(res, 200, {
-        reviews: listReviewSummaries(root),
+        reviews: await listReviewSummariesAsync(root),
       });
       return true;
     }

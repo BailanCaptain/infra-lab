@@ -1,3 +1,4 @@
+import "../../../../../design/workbench-v25-perf.css";
 import { useEffect, useMemo, useState } from "react";
 import type { GoodputMigrationAuditMember } from "../../../../../sim/pareto/a3/aisBenchMetrics";
 import type {
@@ -10,6 +11,7 @@ import type {
   WindowMetric,
 } from "../../../../../sim/pareto/a3/aisBenchTypes";
 import { getCellEvidence } from "../../../../../sim/pareto/a3/metricEvidence";
+import type { TelemetryAdapterMetadata } from "../../../../../sim/pareto/a3/telemetryAdapters";
 import type { RequestId } from "../../../../../sim/pareto/a3/workbenchContracts";
 import type { LoadPoint, Side, Slo } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
 import { axisNumericValue, type SweepCurvePoint } from "../../../../../viz2d/workbench/perf/sweepPlotMath";
@@ -30,6 +32,7 @@ export interface PerformanceStageV25Props {
   readonly isReportPending?: boolean | undefined;
   readonly reportA?: AisBenchPerfReport | null | undefined;
   readonly reportB?: AisBenchPerfReport | null | undefined;
+  readonly importedTelemetryMeta?: TelemetryAdapterMetadata | null | undefined;
   readonly migration?: GoodputMigrationSummary | null | undefined;
   readonly headlineOverride?: string | null | undefined;
   readonly viewMode?: PerformanceViewMode | undefined;
@@ -146,6 +149,7 @@ export function PerformanceStageV25({
   isReportPending = false,
   reportA = null,
   reportB = null,
+  importedTelemetryMeta = null,
   migration = null,
   headlineOverride = null,
   viewMode,
@@ -312,6 +316,7 @@ export function PerformanceStageV25({
           ) : (
             <AisBenchReportTable
               report={activeReport}
+              telemetryMeta={importedTelemetryMeta}
               activeSide={effectiveSide}
               hasSideB={effectiveHasSideB}
               isPending={reportPendingForSide}

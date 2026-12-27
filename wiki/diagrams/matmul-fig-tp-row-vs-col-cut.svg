@@ -76,9 +76,9 @@
   <text x="373" y="203" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">部分和 B</text>
   <text x="373" y="223" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" font-weight="700" fill="#17211f">[<tspan fill="#936300">6</tspan>, 3, 0, 3]</text>
 
-  <!-- 汇聚至 All-Reduce -->
-  <path d="M 373 134 L 373 150 M 373 232 L 373 260" fill="none" stroke="#9a4b86" stroke-width="1.8"/>
-  <path d="M 222 238 L 222 260" fill="none" stroke="#9a4b86" stroke-width="2" marker-end="url(#mm-arr-p)"/>
+  <!-- 汇聚至 All-Reduce（绕右侧留白汇流，不穿框） -->
+  <path d="M 430 109 L 440 109 L 440 248 L 222 248 L 222 260" fill="none" stroke="#9a4b86" stroke-width="1.9" marker-end="url(#mm-arr-p)"/>
+  <path d="M 373 232 L 373 248" fill="none" stroke="#9a4b86" stroke-width="1.9"/>
 
   <rect x="14" y="264" width="416" height="84" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.6"/>
   <text x="222" y="290" text-anchor="middle" font-size="15" font-weight="700" fill="#7a3a6a">必须做 All-Reduce（逐格相加才得真值）</text>

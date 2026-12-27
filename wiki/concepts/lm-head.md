@@ -38,12 +38,13 @@ sources:
   - 'vllm@ced6857a:vllm/platforms/interface.py#L1120-L1135'
   - 'vllm@ced6857a:vllm/v1/sample/sampler.py#L244-L304'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L459-L631'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L590'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1330-L1350'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L958-L964'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L1419-L1434'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1638-L1680'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2630-L2650'
   - >-
     raw:sha256-7ce8d42352868661ff2d05ff5aca7b71feaa468f0ae4556e91a3b0af79dbddef.md#L1-L645
+  - 'vllm-ascend@c09d3e20:vllm_ascend/ops/vocab_parallel_embedding.py#L106-L122'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -204,5 +205,5 @@ file: lm-head-fig-gather-and-myths
 ### 源码位置
 
 - **模型出口与并行输出头**：`vllm/model_executor/models/qwen3.py`（`Qwen3ForCausalLM` 构造 `lm_head` 与 `compute_logits`）[C2]；`vocab_parallel_embedding.py`（`ParallelLMHead`、`tie_weights` 与 `forward` 保护报错）与 `logits_processor.py` / `platforms/interface.py`（`_get_logits`、`skip_gather`、`_gather_logits` 及默认 `use_all_gather`）[C4]；下游衔接见 `v1/sample/sampler.py`。
-- **昇腾词表切分与选行调用**：`vllm_ascend/ops/vocab_parallel_embedding.py`（`AscendParallelLMHead`、`lmhead_all_to_all` 与 `AscendLogitsProcessor` 三路径）[C7]；`ascend_config.py`（PCP 词表分片与 `lmhead_tensor_parallel_size`）及 `worker/model_runner_v1.py`（构造 `logits_indices` 仅挑末行并调 `compute_logits`）[C10]。
+- **昇腾词表切分与选行调用**：`vllm_ascend/ops/vocab_parallel_embedding.py`（PCP/细粒度分片模式判定 `#L106-L122`、`AscendParallelLMHead`、`lmhead_all_to_all` 与 `AscendLogitsProcessor` `#L578-L594` 三路径）[C7][C13]；`ascend_config.py`（PCP 词表分片 `#L958-L964` 与 `lmhead_tensor_parallel_size` 校验 `#L1419-L1434`）及 `worker/model_runner_v1.py`（构造 `logits_indices` 仅挑末行并调 `compute_logits`；MRV2 中标准打分通过 `super().sample` 委派上游 `compute_sample_logits`，见上方版本切片）[C10]。
 - **推导与实测边界**：6 词教学词表、隐藏向量 $h$ 与权重列均为教学设定[A]，Softmax 概率与 `Qwen3-8B` 显存/通信/算术强度由配置与 BF16 精度静态推导[D]，实际带宽占比与耗时需以实机轨迹确认[I]。

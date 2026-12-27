@@ -1,22 +1,67 @@
 import { AlertTriangle, ArrowLeft, Check, ChevronRight } from "lucide-react";
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import ReactMarkdown from "react-markdown";
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { DropReceipt } from "../../content/wiki/drop";
 import { getReaderState, subscribeReader } from "../../content/wiki/index";
-import { WIKI_REHYPE_PLUGINS, WIKI_REMARK_PLUGINS } from "../../content/wiki/markdown";
 import { WikiDiagram } from "../../content/wiki/WikiDiagram";
 import { wikiRequest } from "./api";
-import { DiagramPageContext, DiagramSnapshot, WikiFence } from "./CompiledHastView";
+import { DiagramSnapshot } from "./CompiledHastView";
 import { DropReceiptView } from "./DropReceiptView";
-import { DropReviewPreview, ReviewMarkdownLink, reviewPageId } from "./DropReviewPreview";
 import {
   addedText,
   type DiffFile,
   type DiffLine,
   isContentPage,
+  isPrimaryReviewFile,
+  isVersionSliceFile,
   parseReviewDiff,
   splitFrontmatter,
 } from "./diff";
+import type {
+  DropReviewPreview as DropReviewPreviewComp,
+  ReviewMarkdownBody as ReviewMarkdownBodyComp,
+} from "./ReviewMarkdownBody";
+
+const reviewPageId = (path: string) => path.split("/").at(-1)!.replace(/\.md$/, "");
+
+let ResolvedReviewMarkdownBody: typeof ReviewMarkdownBodyComp | undefined;
+let ResolvedDropReviewPreview: typeof DropReviewPreviewComp | undefined;
+let reviewMarkdownTask:
+  | Promise<{
+      ReviewMarkdownBody: typeof ReviewMarkdownBodyComp;
+      DropReviewPreview: typeof DropReviewPreviewComp;
+    }>
+  | undefined;
+
+function loadReviewMarkdownModule() {
+  if (!reviewMarkdownTask) {
+    reviewMarkdownTask = import("./ReviewMarkdownBody").then((mod) => {
+      ResolvedReviewMarkdownBody = mod.ReviewMarkdownBody;
+      ResolvedDropReviewPreview = mod.DropReviewPreview;
+      return mod;
+    });
+  }
+  return reviewMarkdownTask;
+}
+
+const LazyReviewMarkdownBody = lazy(async () => ({
+  default: (await loadReviewMarkdownModule()).ReviewMarkdownBody,
+}));
+const LazyDropReviewPreview = lazy(async () => ({
+  default: (await loadReviewMarkdownModule()).DropReviewPreview,
+}));
+
+if (import.meta.env.MODE === "test") {
+  await loadReviewMarkdownModule();
+}
 
 export type ReviewState = "pending" | "publishing" | "published" | "rejected";
 export interface ReviewSummary {
@@ -90,11 +135,19 @@ export function ReviewSvgAssets({
   );
 }
 
-/** 一份审阅包用它改到的正文页来称呼，而不是用哈希 */
+/** 一份审阅包用它改到的正文页（或版本切片）来称呼，而不是用哈希 */
 function packageTitle(files: string[]): string {
   const pages = files.filter(isContentPage).map(reviewPageId);
-  if (!pages.length) return "知识库维护变更";
-  return pages.length <= 3 ? pages.join("、") : `${pages.slice(0, 3).join("、")} 等 ${pages.length} 页`;
+  if (pages.length) {
+    return pages.length <= 3 ? pages.join("、") : `${pages.slice(0, 3).join("、")} 等 ${pages.length} 页`;
+  }
+  const slices = files.filter(isVersionSliceFile).map((p) => reviewPageId(p).replace(/\.yaml$/, ""));
+  if (slices.length) {
+    const label =
+      slices.length <= 3 ? slices.join("、") : `${slices.slice(0, 3).join("、")} 等 ${slices.length} 份`;
+    return `${label}（版本切片）`;
+  }
+  return "知识库维护变更";
 }
 
 function Line({ line }: { line: DiffLine }) {
@@ -175,25 +228,13 @@ export function FileDiff({
               <pre>{page.frontmatter}</pre>
             </details>
           )}
-          <DiagramPageContext.Provider value={currentId}>
-            <DiagramSnapshot.Provider value={effectiveDiagrams}>
-              <ReactMarkdown
-                skipHtml
-                remarkPlugins={WIKI_REMARK_PLUGINS}
-                rehypePlugins={WIKI_REHYPE_PLUGINS}
-                components={{
-                  pre: WikiFence,
-                  a: ({ href, children }) => (
-                    <ReviewMarkdownLink href={href} currentId={currentId}>
-                      {children}
-                    </ReviewMarkdownLink>
-                  ),
-                }}
-              >
-                {page.body}
-              </ReactMarkdown>
-            </DiagramSnapshot.Provider>
-          </DiagramPageContext.Provider>
+          {ResolvedReviewMarkdownBody ? (
+            <ResolvedReviewMarkdownBody body={page.body} currentId={currentId} diagrams={effectiveDiagrams} />
+          ) : (
+            <Suspense fallback={<pre>{page.body}</pre>}>
+              <LazyReviewMarkdownBody body={page.body} currentId={currentId} diagrams={effectiveDiagrams} />
+            </Suspense>
+          )}
         </div>
       ) : (
         <div className="wiki-diff-scroll">
@@ -285,11 +326,14 @@ export function ReviewPane({
     }
     return map;
   }, [detail]);
-  // 新增的整页先读，其次才是对旧页的零星改动
+  // 新增的整页先读，其次才是对旧页的零星改动；协议 v4 版本切片并列置于主审阅区
   const content = files
     .filter((f) => isContentPage(f.path))
     .sort((a, b) => Number(b.kind === "added") - Number(a.kind === "added"));
-  const derived = files.filter((f) => !isContentPage(f.path));
+  const slices = files
+    .filter((f) => isVersionSliceFile(f.path))
+    .sort((a, b) => Number(b.kind === "added") - Number(a.kind === "added"));
+  const derived = files.filter((f) => !isPrimaryReviewFile(f.path));
   const total = files.reduce((t, f) => ({ add: t.add + f.added, del: t.del + f.deleted }), {
     add: 0,
     del: 0,
@@ -449,8 +493,11 @@ export function ReviewPane({
                           </span>
                           <strong className="w-trunc">{packageTitle(r.files)}</strong>
                           <small>
-                            {r.files.filter(isContentPage).length} 个正文页 · 共 {r.files.length} 个文件 ·{" "}
-                            <code>{r.id.slice(0, 10)}</code>
+                            {r.files.filter(isContentPage).length} 个正文页
+                            {r.files.some(isVersionSliceFile)
+                              ? ` · ${r.files.filter(isVersionSliceFile).length} 个版本切片`
+                              : ""}{" "}
+                            · 共 {r.files.length} 个文件 · <code>{r.id.slice(0, 10)}</code>
                           </small>
                         </button>
                       </li>
@@ -488,12 +535,20 @@ export function ReviewPane({
                   <pre className="w-card w-note">{detail.review.payload.drop.report}</pre>
                 </details>
               )}
-              {detail.review.payload?.drop && (
-                <DropReviewPreview
-                  writes={detail.review.payload.writes}
-                  placements={detail.placements ?? []}
-                />
-              )}
+              {detail.review.payload?.drop &&
+                (ResolvedDropReviewPreview ? (
+                  <ResolvedDropReviewPreview
+                    writes={detail.review.payload.writes}
+                    placements={detail.placements ?? []}
+                  />
+                ) : (
+                  <Suspense fallback={null}>
+                    <LazyDropReviewPreview
+                      writes={detail.review.payload.writes}
+                      placements={detail.placements ?? []}
+                    />
+                  </Suspense>
+                ))}
               {detail.review.payload?.drop?.receipt && (
                 <DropReceiptView receipt={detail.review.payload.drop.receipt} />
               )}
@@ -509,6 +564,10 @@ export function ReviewPane({
                 {content.length > 0 && <h3>正文页 · {content.length}</h3>}
                 {content.map((f) => (
                   <FileDiff key={f.path} file={f} open diagrams={stagedDiagrams} />
+                ))}
+                {slices.length > 0 && <h3>版本切片 · {slices.length}</h3>}
+                {slices.map((f) => (
+                  <FileDiff key={f.path} file={f} open />
                 ))}
                 {derived.length > 0 && (
                   <>

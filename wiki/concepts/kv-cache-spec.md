@@ -140,7 +140,7 @@ file: kv-cache-spec-intuition
 
 看懂这张表只需抓三条关键规则：
 
-1. **MLA 没有系数 `2`**：[MLA](mla.md) 把所有头的 `K`、`V` 压成一条共享潜向量，同头宽下页大小天然只有普通注意力的一半（例如块长 `128`、DeepSeek MLA `576` 维 `BF16` 时单层单页为 $128 \times 576 \times 2\text{ B} = 144\text{ KiB}$）；若模型带位置压缩比（如每 `4` 个位置压成 `1` 条索引条目），一页只存 `block_size ÷ r` 条。
+1. **MLA 没有系数 `2` 且全头共享潜向量**：[MLA](mla.md) 把所有头的 `K`、`V` 压成一条共享潜向量，同块长同精度下与普通 GQA 的页大小之比为 $B_{\text{MLA}}/B_{\text{GQA}} = (d_c+d_h^R)/(2 r n_{\text{kv}} d_h)$（当 $d_c+d_h^R = r n_{\text{kv}} d_h$（例如 $r=1,\, n_{\text{kv}}=1,\, d_c+d_h^R=d_h$）时才恰好减半）；对照多头 GQA 例如下节 `Qwen3-8B`（`512 KiB`），块长 `128`、DeepSeek MLA `576` 维 `BF16` 单层单页为 $128 \times 576 \times 2\text{ B} = 144\text{ KiB}$，仅占前者的 **`28.125%`**。若模型带位置压缩比（如每 `4` 个位置压成 `1` 条索引条目），一页只存 `block_size ÷ r` 条。
 2. **`MambaSpec` 的块长不决定页大小**：[线性注意力](linear-attention.md)一页就是一整份请求状态，`block_size` 只表达「这一页替多少个位置负责」。关闭[前缀缓存](prefix-caching.md)时，引擎把它设为最大模型长度（一条请求始终一页）；开启投机解码时，再为每个草稿步额外预留状态页。
 3. **量化额外字段与 `page_size_padded` 补齐**：每一类规格都支持设置 `page_size_padded`（补齐后页字节，启动期断言不得小于真实页大小）。开启逐 token 逐头量化或昇腾 **MXFP8（微缩放 8 位块浮点）**（每 `32` 个数配 `1 B` **E8M0（纯 8 位指数缩放）** 缩放因子）时，缩放因子同样从原始 KV 池划出，且部分模型的辅助缓存（如 `FP32` 尾状态或特定专用层）不随全局 `--kv-cache-dtype` 量化，容量核算必须直接以规格最终返回的 `page_size_bytes` 为准，而不能只把主公式里的单元素字节减半（详见 [KV cache 量化](kv-cache-quantization.md)）。
 

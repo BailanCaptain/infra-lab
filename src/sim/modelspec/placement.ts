@@ -1,5 +1,6 @@
 import type { DeployPlanReport } from "./deployCalculator";
 import { type AscendCalcCardSpec, getCardMaxRanksPerNode } from "./deployCards";
+import { resolveCatalogLayerSpec } from "./draftWeights";
 
 export interface PpLayerRange {
   readonly startLayer: number;
@@ -133,21 +134,23 @@ export function rankLocation(plan: DeployPlanReport, rank: number) {
 }
 
 export function expertPlacement(plan: DeployPlanReport, index: number) {
-  const { mlp } = plan.spec.layers[index]!;
+  const resolved = resolveCatalogLayerSpec(plan.spec, index);
+  if (!resolved) return { reason: "层号超出模型范围。" };
+  const { mlp } = resolved.layer;
   const s = plan.inputSummary;
-  const stage = plan.fourQuestions.q2Capacity.ppStageSlices?.find(
-    (v) => index >= v.layerStart && index <= v.layerEnd,
-  );
   if (mlp.kind !== "moe") return { reason: "本层为 Dense 前馈网络。" };
   if (!s.enableEp || s.epWorldSize < 2) return { reason: "当前没有独立的 EP 分组，专家没有唯一归属 Rank。" };
   if (s.enableEplb || s.numRedundantExperts)
     return { reason: "启用了 EPLB 或冗余专家，需要实际 expert_map 才能定位。" };
 
-  if (!stage && s.ppSize > 1) return { reason: "层与流水段的对应关系未确定。" };
+  const stage = resolved.isDraft
+    ? null
+    : plan.fourQuestions.q2Capacity.ppStageSlices?.find((v) => index >= v.layerStart && index <= v.layerEnd);
+  if (!resolved.isDraft && !stage && s.ppSize > 1) return { reason: "层与流水段的对应关系未确定。" };
   const width = Math.floor(mlp.numExperts / s.epWorldSize);
   const extra = mlp.numExperts % s.epWorldSize;
   const lane = s.tpSize * s.pcpSize;
-  const pp = stage?.stageIndex ?? 0;
+  const pp = resolved.isDraft ? Math.max(0, s.ppSize - 1) : (stage?.stageIndex ?? 0);
   const rankFor = (expert: number) => {
     const split = extra * (width + 1);
     const ep =

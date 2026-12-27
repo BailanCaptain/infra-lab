@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" role="img" aria-label="MoE 容错续跑机制图：8 卡 128 物理槽含 16 冗余槽在 Rank 7 故障后经 dead_ranks_mask 屏蔽与槽位重配由 7 卡 112 槽覆盖全部 112 逻辑专家，并与 KV HBM UCE 边界对照" font-family="var(--font-sans)">
+  <title>MoE 容错续跑与 EPLB dead_ranks_mask 槽位重配示意（8 卡 × 16 物理槽 = 128 槽，112 逻辑专家 + 16 冗余副本）：Rank 7 故障后，超时探活与失效掩码（0=健康、1=失效）隔离失联卡、调用 mark_dead_expert_slots_inplace 标死 16 槽为 -1，再经 redistribute_expert_placement 从存活 7 卡借出冗余槽覆盖缺失逻辑专家实现 112/112 降级续跑；底部划清只读专家权重重装与 KV HBM UCE 不可纠正错误的恢复边界。</title>
+  <desc>关联源码符号：apply_fault_tolerance_comm_settings, FaultToleranceConfig, request_failure_policy, mark_dead_expert_slots_inplace, redistribute_expert_placement, WorkerSentinel</desc>
+  <defs>
+    <marker id="mfr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="mfr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>
+    </marker>
+    <marker id="mfr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="16" y="26" font-size="15.5" font-weight="700" fill="#17211f">一张卡坏了，MoE 怎样靠冗余槽与失效掩码降级续跑？（教学示意：112 逻辑专家 / 128 物理槽）</text>
+  <line x1="14" y1="36" x2="886" y2="36" stroke="#b8bcb5" stroke-width="1.4"/>
+
+  <!-- STAGE 1: 8 Ranks x 16 physical slots (y=48..148) -->
+  <text x="16" y="56" font-size="14" font-weight="700" fill="#17211f">① 故障瞬间：8 卡共 128 物理槽（含 16 冗余副本），Rank 7 掉线丢失 16 槽</text>
+  <text x="884" y="56" text-anchor="end" font-size="13" fill="#4d5652">存活余槽：7 × 16 = 112 ≥ 112</text>
+
+  <!-- 7 healthy ranks (dead_ranks_mask=0) + 1 dead rank (dead_ranks_mask=1) -->
+  <g>
+    <rect x="16" y="68" width="98" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="65" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300" font-family="var(--font-mono)">Rank 0</text>
+    <text x="65" y="114" text-anchor="middle" font-size="12.5" fill="#17211f">14 主 + 2 冗</text>
+    <text x="65" y="130" text-anchor="middle" font-size="12" fill="#065f56">失效掩码 0</text>
+
+    <rect x="126" y="68" width="98" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="175" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300" font-family="var(--font-mono)">Rank 1</text>
+    <text x="175" y="114" text-anchor="middle" font-size="12.5" fill="#17211f">14 主 + 2 冗</text>
+    <text x="175" y="130" text-anchor="middle" font-size="12" fill="#065f56">失效掩码 0</text>
+
+    <rect x="236" y="68" width="98" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="285" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300" font-family="var(--font-mono)">Rank 2</text>
+    <text x="285" y="114" text-anchor="middle" font-size="12.5" fill="#17211f">14 主 + 2 冗</text>
+    <text x="285" y="130" text-anchor="middle" font-size="12" fill="#065f56">失效掩码 0</text>
+
+    <rect x="346" y="68" width="98" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="395" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300" font-family="var(--font-mono)">Rank 3</text>
+    <text x="395" y="114" text-anchor="middle" font-size="12.5" fill="#17211f">14 主 + 2 冗</text>
+    <text x="395" y="130" text-anchor="middle" font-size="12" fill="#065f56">失效掩码 0</text>
+
+    <rect x="456" y="68" width="98" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="505" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300" font-family="var(--font-mono)">Rank 4</text>
+    <text x="505" y="114" text-anchor="middle" font-size="12.5" fill="#17211f">14 主 + 2 冗</text>
+    <text x="505" y="130" text-anchor="middle" font-size="12" fill="#065f56">失效掩码 0</text>
+
+    <rect x="566" y="68" width="98" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="615" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300" font-family="var(--font-mono)">Rank 5</text>
+    <text x="615" y="114" text-anchor="middle" font-size="12.5" fill="#17211f">14 主 + 2 冗</text>
+    <text x="615" y="130" text-anchor="middle" font-size="12" fill="#065f56">失效掩码 0</text>
+
+    <rect x="676" y="68" width="98" height="68" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+    <text x="725" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300" font-family="var(--font-mono)">Rank 6</text>
+    <text x="725" y="114" text-anchor="middle" font-size="12.5" fill="#17211f">14 主 + 2 冗</text>
+    <text x="725" y="130" text-anchor="middle" font-size="12" fill="#065f56">失效掩码 0</text>
+
+    <rect x="786" y="68" width="98" height="68" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="2" stroke-dasharray="5 3"/>
+    <text x="835" y="92" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229" font-family="var(--font-mono)">Rank 7 ✕</text>
+    <text x="835" y="114" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">16 槽 → -1</text>
+    <text x="835" y="130" text-anchor="middle" font-size="12" fill="#8f3229">失效掩码 1</text>
+  </g>
+
+  <!-- STAGE 2: 3-step Recovery Pipeline (y=176..328) -->
+  <text x="16" y="168" font-size="14" font-weight="700" fill="#17211f">② 容错恢复三步闭环（失效掩码屏蔽 → 槽位重配 → 降级续跑）</text>
+
+  <!-- Step A (x=16..266, w=250) -->
+  <rect x="16" y="182" width="250" height="136" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="30" y="206" font-size="14" font-weight="700" fill="#7a3a6a">A. 有界超时 + 失效掩码</text>
+  <text x="30" y="232" font-size="12.5" fill="#17211f">收紧 NPU 算子与 HCCL 超时窗</text>
+  <text x="30" y="254" font-size="12" font-family="var(--font-mono)" fill="#7a3a6a">HCCL_EXEC_TIMEOUT = T</text>
+  <text x="30" y="276" font-size="12" font-family="var(--font-mono)" fill="#7a3a6a">HCCL_EVENT_TIMEOUT = T+1</text>
+  <text x="30" y="300" font-size="12.5" fill="#17211f">置 dead_ranks_mask[7]=1</text>
+
+  <!-- Step B (x=298..598, w=300 for full Python function identifiers) -->
+  <rect x="298" y="182" width="300" height="136" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="312" y="206" font-size="14" font-weight="700" fill="#936300">B. 标死旧槽 + 借冗余槽</text>
+  <text x="312" y="232" font-size="12.5" fill="#17211f">死亡槽位原地标 -1，切断路由</text>
+  <text x="312" y="254" font-size="12" font-family="var(--font-mono)" fill="#936300">mark_dead_expert_slots_inplace</text>
+  <text x="312" y="276" font-size="12" font-family="var(--font-mono)" fill="#936300">redistribute_expert_placement</text>
+  <text x="312" y="300" font-size="12.5" fill="#17211f">从 R0–R6 借出 14 冗余槽补缺</text>
+
+  <!-- Step C (x=630..884, w=254) -->
+  <rect x="630" y="182" width="254" height="136" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="644" y="206" font-size="14" font-weight="700" fill="#065f56">C. 7 卡满覆盖降级续跑</text>
+  <text x="644" y="232" font-size="12.5" fill="#17211f">存活 7 卡恰留 112 槽 = 112 专家</text>
+  <text x="644" y="254" font-size="12.5" fill="#065f56" font-weight="700">112 / 112 逻辑专家零缺失</text>
+  <text x="644" y="276" font-size="12.5" fill="#17211f">按需重装缺失只读权重后复流</text>
+  <text x="644" y="300" font-size="12.5" fill="#8f3229">反例：无冗余 7×14=98 &lt; 112</text>
+
+  <!-- Arrows drawn AFTER boxes so arrowheads are never occluded -->
+  <line x1="266" y1="250" x2="294" y2="250" stroke="#9a4b86" stroke-width="2.2" marker-end="url(#mfr-plum)"/>
+  <line x1="598" y1="250" x2="626" y2="250" stroke="#c78300" stroke-width="2.2" marker-end="url(#mfr-amber)"/>
+
+  <!-- STAGE 3: Hard Boundary Split (y=350..524) -->
+  <text x="16" y="352" font-size="14" font-weight="700" fill="#17211f">③ 硬恢复边界：只读专家权重 vs 有状态 KV HBM 不可纠正错误（UCE）</text>
+
+  <!-- Left panel: Read-only Expert Weights -->
+  <rect x="16" y="366" width="422" height="156" rx="8" fill="#ddf4ef" fill-opacity="0.65" stroke="#087f73" stroke-width="1.5"/>
+  <text x="32" y="392" font-size="14" font-weight="700" fill="#065f56">可原地降级：只读专家权重（失效掩码 + 重装）</text>
+  <text x="32" y="418" font-size="13" fill="#17211f">• 权重无请求状态，借出冗余槽重装即可恢复全逻辑覆盖</text>
+  <text x="32" y="442" font-size="13" fill="#17211f">• 在途请求按 request_failure_policy 选 fail 或 recompute</text>
+  <text x="32" y="466" font-size="13" fill="#17211f">• 前提：支持冗余槽 + PCP=1 + 锁定 MC2 / MegaMoe</text>
+  <text x="32" y="490" font-size="13" fill="#4d5652">• Atlas A2 冗余为 0；Ascend 950（A5）暂不支持容错缩容</text>
+
+  <!-- Right panel: Stateful KV HBM UCE -->
+  <rect x="462" y="366" width="422" height="156" rx="8" fill="#fff0e9" fill-opacity="0.8" stroke="#b54237" stroke-width="1.5"/>
+  <text x="478" y="392" font-size="14" font-weight="700" fill="#8f3229">不可掩码绕过：KV HBM UCE（淘汰重算 / 实例重启）</text>
+  <text x="478" y="418" font-size="13" fill="#17211f">• KV Cache 存有在线请求历史，UCE 位翻转无法改路由修复</text>
+  <text x="478" y="442" font-size="13" fill="#17211f">• 必须作废受污染块（中断该请求或回退队列从头重算）</text>
+  <text x="478" y="466" font-size="13" fill="#17211f">• 若 UCE 波及设备上下文或共享基座，须隔离并重启实例</text>
+  <text x="478" y="490" font-size="13" fill="#8f3229">• 绝不可在已损毁的 KV 页上静默继续采样输出</text>
+</svg>

@@ -85,41 +85,6 @@ test("合体首页：3D 算力之城、六大地标展签、导览星图入口�
   expect(errors).toEqual([]);
 });
 
-test("手机合体首页：44px 精密顶栏零横向溢出，首屏主按钮与总目按钮立即可用", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/#/home");
-  const scene = page.getByTestId("city-scene");
-  await expect(scene).toHaveAttribute("data-scene-ready", "true", { timeout: 30_000 });
-
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 359, height: 646 },
-  ]) {
-    await page.setViewportSize(viewport);
-    const header = (await page.locator(".reader-header").boundingBox())!;
-    expect(header.height).toBeLessThanOrEqual(45);
-    const entry = page.getByTestId("wiki-start-link");
-    const jump = page.getByTestId("home-jump-directory");
-    await expect(entry).toBeInViewport({ ratio: 1 });
-    await expect(jump).toBeInViewport({ ratio: 1 });
-    expect((await entry.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    expect((await jump.boundingBox())!.height).toBeGreaterThanOrEqual(48);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    expect(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight)).toBe(true);
-  }
-
-  // Under reduced motion, 0 idle renders occur
-  const idle = await scene.getAttribute("data-render-count");
-  await page.waitForTimeout(500);
-  expect(await scene.getAttribute("data-render-count")).toBe(idle);
-
-  const entry = page.getByTestId("wiki-start-link");
-  await entry.focus();
-  await expect(entry).toBeFocused();
-  await page.keyboard.press("Enter");
-  await expect(page.getByTestId("wiki-body")).toBeVisible();
-});
-
 test("视口 Resize 保留用户旋转机位，滚轮向下正常滚动目录，Escape 可复位", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));

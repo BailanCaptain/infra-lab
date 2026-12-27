@@ -55,6 +55,7 @@ sources:
   - 'vllm@ced6857a:vllm/envs.py#L716-L719'
   - 'vllm-ascend@c09d3e20:mkdocs.yml#L176-L180'
   - 'vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/fp8_config.py#L45-L60'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware.py#L16-L76'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -121,20 +122,14 @@ file: onboarding-plate-five-dims
 
 ### 第五维：四族硬件卡型与安装/运行分流
 
-软件版本对齐还不够——不同代际昇腾芯片在算子能力、精度支持和设备拓扑上差异极大（物理板卡与机柜拓扑详见 [NPU、板卡、服务器与机柜](hardware-devices.md)）。`vllm-ascend` 在编译与运行时将芯片划分为四大硬件族，镜像后缀、安装通道和启动开关绝对不能混用：
-
-```wiki-diagram
-file: onboarding-fig-four-families
-```
-
-对照四张硬件档案卡，各族代表卡型、安装通道与必改启动限制汇总如下：
+软件版本对齐还不够——不同代际昇腾芯片在算子能力、精度支持和设备拓扑上差异极大（物理板卡与机柜拓扑详见 [NPU、板卡、服务器与机柜](hardware-devices.md)）。`vllm-ascend` 在编译与运行时将芯片划分为四大硬件族（先跑 `npu-smi info` 认准卡型），镜像后缀、安装通道和启动开关绝对不能混用：
 
 | 硬件族 | 典型产品与 `SOC_VERSION` | 官方镜像与安装通道 | 核心硬件限制与必改开关 |
 |---|---|---|---|
-| **Atlas A2** | `Atlas 800T/I A2`、`900 A2 PoD`、`200T A2 Box16`、`300T A2`（`ascend910b*`） | `vllm-ascend:v0.30.0`；标准 `pip install vllm-ascend` 预编译 wheel **仅面向 A2** | 需配 `triton-ascend`；支持 `BF16`、`W8A8`、`W4A8` 与 **ACL Graph**（静态图捕获，把零散算子打包整段下发以压低 CPU 调度开销） |
-| **Atlas A3** | `Atlas 800T/I A3`、`900/9000 A3 SuperPoD`（`ascend910_93*`） | `vllm-ascend:v0.30.0-a3`；不能直接装默认 `pip` wheel，须拉 `-a3` 镜像、走 `uv` WheelNext（按硬件自动选包）或带 `SOC_VERSION` 源码编译 | 双裸片（dual-Die）设计使每张物理卡露出两个可见设备（`/dev/davinci[0-15]`）；需配 `triton-ascend` |
-| **Atlas 300I DUO / 200I Pro（`310P`）** | `Atlas 300I DUO`、`Atlas 200I Pro`（`ascend310p*`） | `vllm-ascend:v0.30.0-310p`；必须用定向镜像或定向编译，运行时切到专用执行器 `NPUWorker310` | **不支持 `triton`/`triton-ascend`**、**不支持 `BF16`**、**不支持 `npugraph_ex` 图扩展**；启动必传 `--dtype float16`（或 `W8A8-310P`）、限定 `FULL_DECODE_ONLY` 捕获档位，并显式设 `enable_npugraph_ex: false` |
-| **950DT（`A5`）** | `950DT` 系列（`ascend950*`） | `vllm-ascend:v0.30.0-a5`；须用 `-a5` 镜像、`uv` WheelNext 或源码编译 | 硬件原生支持低比特浮点，档案开启 `FP8_OPTIMIZED` 与 `CANN_MEGAMOE_MXFP`，支持 `MXFP8` / `MXFP4` 路径；需配 `triton-ascend` |
+| **Atlas A2** | `Atlas 800T/I A2`、`900 A2 PoD`、`200T A2 Box16`、`300T A2`（`ascend910b*`） | `vllm-ascend:v0.30.0`；标准 `pip install vllm-ascend` 预编译 wheel **仅面向 A2**（`__device_type__=='A2'`） | 需配 `triton-ascend`；支持 `BF16`、`W8A8`、`W4A8` 与 **ACL Graph** / `npugraph_ex`；**原生分块 FP8 在 `v0.30.0` 静默反量化回 BF16（显存 2×）** |
+| **Atlas A3** | `Atlas 800T/I A3`、`900/9000 A3 SuperPoD`（`ascend910_93*`） | `vllm-ascend:v0.30.0-a3`；**禁装默认 A2 wheel**，须拉 `-a3` 镜像、走 `uv` WheelNext 或带 `SOC_VERSION` 源码编译 | 双裸片（dual-Die）设计使每张物理卡露出两个可见设备（`/dev/davinci[0-15]`）；需配 `triton-ascend`；原生分块 FP8 同为 `v0.30.0` 静默反量化回 BF16 |
+| **Atlas 300I DUO / 200I Pro（`310P`）** | `Atlas 300I DUO`、`Atlas 200I Pro`（`ascend310p*`） | `vllm-ascend:v0.30.0-310p`；必须用定向镜像或定向编译，运行时切到专用执行器 `NPUWorker310` | **严禁装 `triton`/`triton-ascend`**、**不支持 `BF16` / 原生分块 `FP8`**、**不支持 `npugraph_ex`**；启动必传 `--dtype float16`（或 `W8A8-310P`）、限定 `FULL_DECODE_ONLY` + `cudagraph_capture_sizes:[1,2,4,8]`，并显式设 `enable_npugraph_ex: false` |
+| **950DT（`A5`）** | `950DT` 系列（`ascend950*`） | `vllm-ascend:v0.30.0-a5`；**禁装默认 A2 wheel**，须用 `-a5` 镜像、`uv` WheelNext 或源码编译 | 硬件原生支持低比特浮点，档案开启 `FP8_OPTIMIZED` 与 `CANN_MEGAMOE_MXFP`，支持 `MXFP8` / `MXFP4`（分块 FP8 在线重排 MXFP8，保持约 1 字节/参数）；需配 `triton-ascend` |
 
 动手安装前，先在宿主机跑一句 `npu-smi info` 认准卡型、空闲卡号与驱动固件版本。不想在跨卡型源码编译上耗时间，最稳妥的办法就是直接拉取带对应硬件后缀的 `v0.30.0` 官方预构建容器镜像。
 
@@ -260,9 +255,11 @@ $$M_{\text{disk / 950DT}} \approx 30 \times 10^9 \times 1\text{ B} = 30\text{ GB
 
 四道关全部核对无误后，用下面三步最小闭环验证“装得对、找得到模型、服务能真实吐字”。如果机器连不上 HuggingFace，启动前导出 `export VLLM_USE_MODELSCOPE=True` 即可改走 ModelScope；需要微调昇腾扩展参数时，用 `--additional-config` 传入 JSON（三路配置优先级见 [Ascend 配置体系](ascend-config-system.md)）：
 
-```wiki-diagram
-file: onboarding-fig-smoke-checklist
-```
+| 阶段 | 核验动作与关键开关 | 放行判据 |
+| --- | --- | --- |
+| **步骤 1 · 宿主机与目录自检** | `npu-smi info` 认卡型并绑定 `ASCEND_RT_VISIBLE_DEVICES`；读 `config.json` 与 `quant_model_description.json` 决定是否加 `--quantization ascend` 或 `310P` 必传 `--dtype float16` | 卡型、空闲卡号与权重格式全部对齐 |
+| **步骤 2 · 选套最小启动模板** | A2/A3 单卡 8B（`u=0.85` + `FULL_DECODE_ONLY`）、四卡 30B-A3B（`TP4+EP` + `u=0.88` + `ascend`）、310P（`float16` + `capture_sizes:[1,2,4,8]` + `enable_npugraph_ex:false`）；内置 Qwen3 免 `--trust-remote-code` | 日志打印 `Application startup complete.` |
+| **步骤 3 · 三接口冒烟闭环** | 依次调 `GET /health`、`GET /v1/models`、`POST /v1/completions`（`max_tokens: 5, temperature: 0`） | `/health` 200 OK、模型名匹配且返回非空 `choices[0].text` |
 
 ### 1. 启动前两步自检
 
@@ -356,7 +353,7 @@ curl --fail http://localhost:8000/v1/completions \
 本节锚定 `v0.30.0` 默认主基线（`vllm-ascend@c09d3e20` + `vllm@ced6857a`），四版本演进对比见上方版本切片：
 
 - **五维版本与镜像基线**：版本策略文件与 `Dockerfile` 锁定 `vllm-ascend v0.30.0` 配套 `vllm v0.30.0` 与 `CANN 9.2.1` 基础镜像，并以 `SOC_VERSION` 区分 A2/A3/310P/A5 [S1][C9]；`requirements.txt` 固定 `torch==2.10.0`、`torch-npu==2.10.0.post7`、`triton-ascend==3.6.0.post2` 与 `transformers==5.14.1` [C10]；`mkdocs.yml` 锁定 `release_hdk_version: "26.1.1"` 与 `release_nnal_version: "9.2.0"`（其文档宏 `release_cann_version` 在 `c09d3e20` 滞留 `"9.2.0"`，以 `Dockerfile` 与版本策略页 `9.2.1` 为准）。
-- **硬件卡型锁死与能力档案**：支持硬件清单定义四大系列 [S2]；安装指南说明标准 `pip` wheel 仅面向 A2、升级社区 `triton` 会覆盖 `triton-ascend`，且 `310P` 严禁安装 `triton` [S3][S4]；`setup.py` 在构建期生成 `_build_info.py` 写入 `__device_type__`，运行期在 `NPUWorker.__init__()` 中由 `device_config.py` 的 `check_ascend_device_type()` 校验与实际 SoC 是否一致（`is_950()` 区分 A5）[C13]；`hardware_profile.py` 的不可变 `HardwareProfile` 分发 `NPUWorker310`、`FP8_OPTIMIZED`、`CANN_MEGAMOE_MXFP` 与 `COMPATIBILITY` 能力位 [C14]；`310P` 快速入门明确必传 `--dtype float16`、限定 `cudagraph_capture_sizes` 与 `enable_npugraph_ex: false` [S8]。
+- **硬件卡型锁死与能力档案**：支持硬件清单定义四大系列 [S2]；安装指南说明标准 `pip` wheel 仅面向 A2、升级社区 `triton` 会覆盖 `triton-ascend`，且 `310P` 严禁安装 `triton` [S3][S4]；`setup.py` 在构建期生成 `_build_info.py` 写入 `__device_type__`，运行期在 `NPUWorker.__init__()` 中由 `device_config.py` 的 `check_ascend_device_type()` 校验与实际 SoC 是否一致（`hardware.py` 定义 `AscendDeviceType` 四家族枚举 `A2/A3/_310P/A5`，`is_950()` 区分 A5）[C13][C23]；`hardware_profile.py` 的不可变 `HardwareProfile` 分发 `NPUWorker310`、`FP8_OPTIMIZED`、`CANN_MEGAMOE_MXFP` 与 `COMPATIBILITY` 能力位 [C14]；`310P` 快速入门明确必传 `--dtype float16`、限定 `cudagraph_capture_sizes` 与 `enable_npugraph_ex: false` [S8]。
 - **支持矩阵与部署指南盘点**：`supported_models.md` 定义五类成熟度图标及 300I DUO 不支持 `BF16` [S5]；`GLM5.md` 第 11 行宣告 `GLM-5` 停护、第 13 行起介绍 `GLM-5.1` [S6]；逐文件核对 `docs/source/tutorials/models/` 得 `v0.30.0` 共 52 篇模型文档（25 篇仍维护指南 = 20 标准镜像 + 5 专属镜像/预览，外加 27 篇 3 行停止维护公告）[D]。
 - **三路模型注册与内网拉取**：`setup.py` 通过 `vllm.general_plugins` 注册 `ascend_model = vllm_ascend:register_model`，在 `vllm_ascend/models/__init__.py` 完成 `29` 次 `ModelRegistry.register_model(...)`（其中 `25` 项覆写上游同名键、`4` 项为昇腾独有架构名）[C15]；上游 `ModelRegistry.resolve_model_cls` / `inspect_model_cls` 按 `model_impl`、合并注册表、`convert_type == "none"` 与 `_try_resolve_transformers` 回退顺序解析，失败时调 `_raise_for_unsupported` 抛 `ValueError` [C16]；`vllm/envs.py` 解析 `VLLM_USE_MODELSCOPE` 控制 ModelScope 拉取。
 - **四级量化探测、分块 `FP8` 与算例口径**：`quantization/utils.py` 的 `maybe_auto_detect_quantization()` 按 `ascend` → `compressed-tensors` → `fp8` → 浮点四级探测；`platform.py` 在 `STANDARD` 后端注册 `AscendFp8Config`，而 `310P`（`COMPATIBILITY`）仅注册 `AscendModelSlimConfig310`；`fp8_config.py` 的 `_verify_block_quantization()` 对非分块或非动态激活 `FP8` 抛 `NotImplementedError` [C22]；`fp8_block.py` 在 `process_weights_after_loading()` 中于 `950DT` 重排为 `MXFP8`（跳过吸收层 `kv_b_proj` 与归约维非 32 倍数层），在 `A2/A3` 经 `resolve_block_scales()` 静默反量化回 `BF16` [S7][C18]；文中 30B 参数原生分块 `FP8` 的 `30 GB → 60 GB`（`27.94 GiB → 55.88 GiB`）纯权重静态账为教学示意参数量设定 [A]，对比所用的 `Ascend 910B3` 可见 `60.96 GiB`、`Qwen3-8B` / `Qwen3-30B-A3B` 权重/KV/录图账本及 `DEBUG` `+39.48%` TTFT 实测均来自 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)。

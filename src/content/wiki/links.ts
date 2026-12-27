@@ -1,5 +1,5 @@
-import { repoSourceUrl } from "./evidence-schema";
-import { inlineRawSourceHref, type RepoRef, rawSourceHref } from "./schema";
+import { repoSourceUrl } from "./evidence-controller";
+import { inlineRawSourceHref, type RepoRef, rawSourceHref } from "./refs";
 
 export function pageHref(id: string): string {
   return `#/wiki/${id}`;

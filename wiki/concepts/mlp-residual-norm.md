@@ -117,7 +117,7 @@ MLP 对每个位置各算一遍，所有位置共用同一套权重，位置之�
 
 单条残差流的 pre-norm 子层写成 **$Y = X + F(\text{Norm}(X))$**：$F$ 是注意力或 MLP，$\text{Norm}$ 是归一化（`Qwen3-8B` 用 RMSNorm，GPT-2 用 LayerNorm），$X$ 同时沿旁路直接参与出口相加。
 
-- **为什么深网络需要它。** ResNet（残差网络）的研究发现，没有旁路时一味加深网络，连训练误差都会变高——不是过拟合，而是深层本身难以优化。改成让每层只学「在输入上改多少」（$F(x) = \text{目标} - x$），再把输入加回来，几十上百层也能稳定训练。从梯度（训练时从输出反向传回前层、指示权重修改方向的信号）看，$Y$ 对 $X$ 的导数是「单位矩阵 + $F$ 的导数」，单位矩阵那一项让梯度可以绕过重重权重直传前层。
+- **为什么深网络需要它。** ResNet（残差网络）的研究发现，没有旁路时一味加深网络，连训练误差都会变高——不是过拟合，而是深层本身难以优化。改成让每层只学「在输入上改多少」（$F(x) = \text{目标} - x$），再把输入加回来，几十上百层也能稳定训练。从梯度（训练时从输出反向传回前层、指示权重修改方向的信号）看，$Y = X + F(N(X))$ 对 $X$ 的雅可比导数是 $I + J_F(N(X))\,J_N(X)$（单位矩阵 + 经归一化复合后的支路导数），单位矩阵那一项让梯度可以绕过重重权重直传前层。
 - **为什么推理时不能去掉。** 每个子层训练出来的就是「改变量」，不是一份完整的新表示。拿掉加法，子层输出就不再是训练时的函数，结果会彻底出错。residual 和训练期临时启用的 dropout（随机丢弃部分神经元防过拟合）不同，它是推理期也必须执行的计算结构。
 - **边界与代价。** 相加要求两路同宽，因此支路末尾必须压回 $H$ 维；加法本身不限制改变量大小，下一层拿到的是相加后的 $y$，而不是一成不变的原始输入。单条残差每个子层只多一次逐元素加法，以及在支路计算期间暂存一份 $x$（每位置 $H$ 个数），相对 MLP 矩阵乘开销极小。
 
@@ -214,21 +214,21 @@ file: mlp-swiglu-calc
 
 ## 标准主干走读：Qwen3-8B 的单残差流 Pre-RMSNorm 与 SwiGLU
 
-**在 `v0.30.0` 标准主基线下，`Qwen3-8B` 全 36 层结构完全同构，是最干净的「单残差流 Pre-RMSNorm + 无偏置 SwiGLU」标尺：** 每层由 Attention 与 MLP 两个子层组成，入口均做 $\varepsilon = 10^{-6}$ 的 Pre-RMSNorm；MLP 将 `gate_proj` 与 `up_proj` 合并为一次 `gate_up_proj` 输出 `[T, 24576]`，再由 `AscendSiluAndMul`（调用 `npu_swiglu`）拆半计算无截断 $\text{SiLU}(\text{gate}) \odot \text{up}$ 得到 `[T, 12288]`，最后经 `down_proj` 压回 `[T, 4096]` 加回单残差流。昇腾 NPU 会把「上一子层的残差相加 + 下一子层入口 RMSNorm」融合为单次 `npu_add_rms_norm`，省去一次中间 HBM（高带宽显存）读写：
+**在 `v0.30.0` 标准主基线下，`Qwen3-8B` 全 36 层结构完全同构，是最干净的「单残差流 Pre-RMSNorm + 无偏置 SwiGLU」标尺：** 每层由 Attention 与 MLP 两个子层组成，入口均做 $\varepsilon = 10^{-6}$ 的 Pre-RMSNorm；MLP 将 `gate_proj` 与 `up_proj` 合并为一次 `gate_up_proj` 输出 `[T, 24576]`，再由 `AscendSiluAndMul`（调用 `npu_swiglu`）拆半计算无截断 $\text{SiLU}(\text{gate}) \odot \text{up}$ 得到 `[T, 12288]`，最后经 `down_proj` 压回 `[T, 4096]` 加回单残差流。昇腾 NPU 会把「上一子层的残差相加 + 下一子层入口 RMSNorm」融合为单次融合算子（`v0.30.0/v0.32.0rc` 中 `AscendRMSNorm` 调用 `_C_ascend.npu_add_rms_norm_bias`，`v0.34.0+` 按参数分派 `_bias` 与 `npu_add_rms_norm`），省去一次中间 HBM（高带宽显存）读写：
 
 | Qwen3-8B MLP 子层步骤（单卡 TP=1，T 个 token，BF16） | 输入形状 | 权重或运算 | 输出形状 |
 | --- | --- | --- | --- |
-| 入口 Pre-RMSNorm（`rms_norm_eps = 1e-6`） | `[T, 4096]` | 增益 $\gamma\;[4096]$（与上步残差融合为 `npu_add_rms_norm`） | `[T, 4096]` |
+| 入口 Pre-RMSNorm（`rms_norm_eps = 1e-6`） | `[T, 4096]` | 增益 $\gamma\;[4096]$（带残差时在 `v0.30.0` 融合为 `npu_add_rms_norm_bias`） | `[T, 4096]` |
 | 合并门控投影 `gate_up_proj` | `[T, 4096]` | `[4096, 24576]`（无偏置；`TP = 2` 按输出列切各 `[4096, 12288]`） | `[T, 24576]` |
 | 门控融合激活 `AscendSiluAndMul` | `[T, 24576]` | 拆半本地算 $\text{SiLU}(\text{gate}) \odot \text{up}$（无 `swiglu_limit`） | `[T, 12288]` |
 | 降维投影 `down_proj` | `[T, 12288]` | `[12288, 4096]`（无偏置；`TP = 2` 按输入行切各 `[6144, 4096]`） | `[T, 4096]` |
 | 单流残差加回 | `[T, 4096] + [T, 4096]` | 逐元素相加（`TP > 1` 先做一次 All-Reduce 合齐部分和） | `[T, 4096]` |
 
-单层 `Qwen3-8B` 稠密 MLP 三投影合计 $3 \times 4{,}096 \times 12{,}288 = 150{,}994{,}944$ 个参数（BF16 占 `288 MiB`）。下面的交互 3D 场景用一组保留三次投影与门控关系的 **`4 → 6 → 4` 四维教学算例**演示 `Qwen3-8B` 稠密前馈（`4096 → 12288 → 4096`，注意扩展倍数由 `3×` 简化为 `1.5×`，与前文 `2 → 4 → 2` 二维手算表采用不同输入，但计算与残差规则完全一致），让你在三维空间里逐格看清每一列乘加与门控放大、压小、变号：
+单层 `Qwen3-8B` 稠密 MLP 三投影合计 $3 \times 4{,}096 \times 12{,}288 = 150{,}994{,}944$ 个参数（BF16 占 `288 MiB`）。下面的交互 3D 场景采用一组独立的 **`4 → 6 → 4` 三投影 + 门控支路教学算例**（专门演练「`gate/up` 升维 → 逐通道门控 → `down` 降维得到增量 $\Delta$」这一段完整计算；与上文 `2 → 4 → 2` 手算表及 `Qwen3-8B` `4096 → 12288 → 4096` 尺寸各自独立，不含外部残差相加步骤），让你在三维空间里逐格看清每一列乘加与门控放大、压小、变号：
 
 - 入口归一化后的 4 维向量 $n = [0.85,\; 1.13,\; 0.5,\; -0.75]$，分别乘两组 `4 × 6` 权重生成六通道的 `gate` 与 `up`（所有权重格均保留在图中，当前计算列高亮展开四项乘加，可切换通道核对）。
 - 门控将六个通道按列对齐：上排是 `up` 原值，中排是 `SiLU(gate)` 系数，下排是逐元素相乘结果（不跨列相加）；空心轮廓标示原值、实体深度对照缩放与变号，得到六通道 `[3.73, −0.07, −0.06, 0.01, −0.99, −0.29]`。
-- 最后用 `6 × 4` 的 `down` 权重合并全部六个通道，算出四维增量 `[3.44, −1.13, 4.38, −4.49]` 写回残差流（数值按图中精度逐步取舍；想在三维空间里对照 `Qwen3-8B` 完整前馈计算与残差加回，可切入 [模型探索 3D 第 12 步：SwiGLU 稠密前馈](#/model?view=play&step=12)）。
+- 最后用 `6 × 4` 的 `down` 权重合并全部六个通道，算出四维支路增量 $\Delta = [3.44, −1.13, 4.38, −4.49]$ 准备交回残差流（数值按图中精度逐步取舍；想在三维空间里对照 `Qwen3-8B` 完整前馈计算与残差加回，可切入 [模型探索 3D 第 12 步：SwiGLU 稠密前馈](#/model?view=play&step=12)）。
 
 ```wiki-scene
 model-compute:2
@@ -240,7 +240,7 @@ model-compute:2
 
 在 `Qwen3-8B` 的标准单残差流与无截断 SwiGLU 之外，生产中常见的三类前馈与残差扩展各有清晰边界：
 
-- **限幅 SwiGLU（`swiglu_limit`）**：部分大模型在 SiLU 之前先对两路输入限幅——`gate` 只限上界（因为 SiLU 在负半轴天然趋近 `0`，最小值约 `-0.28`，无需限下界），`up` 双侧截断在 `[-limit, +limit]`，防止大激活乘积失控（例如 `limit = 10` 时将中间每维幅值压在约 `100` 以内）。完整截断算例与昇腾融合边界见 [GLM 限幅 SwiGLU 与前 3 层稠密前馈分册](glm-5-3-flash-mhc-and-moe.md#限幅-swiglu-与前-3-层稠密前馈gate-上界与-up-双侧限幅)。
+- **限幅 SwiGLU（`swiglu_limit`）**：部分特定架构模型在训练时就在 SiLU 之前对两路输入加了静态限幅（属于模型结构超参，而非 `Qwen3-8B` 这类无截断模型的运行期开关）——`gate` 只限上界（因为 SiLU 在负半轴天然趋近 `0`，最小值约 `-0.28`，无需限下界），`up` 双侧截断在 `[-limit, +limit]`，防止大激活乘积失控（例如历史 GLM 案例中 `limit = 10` 时将中间每维幅值压在约 `100` 以内；若模型未在配置里声明 `swiglu_limit` 则始终走无截断路径）。完整截断算例与昇腾融合边界见 [GLM 限幅 SwiGLU 与前 3 层稠密前馈分册](glm-5-3-flash-mhc-and-moe.md#限幅-swiglu-与前-3-层稠密前馈gate-上界与-up-双侧限幅)。
 - **多流残差（mHC）与特殊层归一化**：当模型在层间同时维护多条并行残差流时，子层相加由多流写回混合接管，子层前 RMSNorm 无法直接与残差相加融合，且首尾层或投机草拟层（MTP）还会增设额外归一化；详见该分册及[层与隐藏表示的架构变体](layers-and-hidden.md#边界与架构变体多流残差-mhc稀疏-moe-与异构层堆叠)。
 - **稀疏混合专家（MoE）**：如 `Qwen3-30B-A3B` 将每层单个宽稠密 MLP 换为多个更窄的 SwiGLU 专家，每个 token 仅经路由选中少数专家并联计算，详见 [MoE 混合专家](moe.md)。
 
@@ -251,7 +251,7 @@ model-compute:2
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **带限幅 SwiGLU 在 `v0.30.0` 静默回退** | `v0.30.0` 将 `AscendSiluAndMulWithClamp` 误注为 `SiluAndMulClamp`，与上游类名 `SiluAndMulWithClamp` 不一致 | 静态查表未命中昇腾加速分支，自动回落上游原生 PyTorch 逐元素实现；升级 `v0.32.0rc+` 已修正注册键 |
-| **`npu_add_rms_norm` 融合与确定性补丁** | 单流标准子层传入 `residual` 时走 `npu_add_rms_norm` 融合；不带残差（如末层或独立 `q/k_norm`）走 `npu_rms_norm` | 排查算子耗时须区分两类 kernel；`v0.34.0+` 开启 `VLLM_BATCH_INVARIANT`（批大小无关的确定性计算开关）时 `npu_add_rms_norm` 走确定性补丁路径 |
+| **残差融合 RMSNorm 与确定性补丁** | 单流标准子层（含末层 `self.norm(hidden_states, residual)`）传入 `residual` 时，在 `v0.30.0/v0.32.0rc` 下 `AscendRMSNorm` 调用 `_C_ascend.npu_add_rms_norm_bias`（`torch_npu.npu_add_rms_norm` 位于 `AscendGemmaRMSNorm`）；`v0.34.0+` 改为按条件在两者间分派；不带残差（如首层首步或独立 `q/k_norm`）走 `npu_rms_norm` | 排查算子耗时须区分融合与非融合 kernel；`v0.34.0+` 开启 `VLLM_BATCH_INVARIANT`（批大小无关的确定性计算开关）时 `npu_add_rms_norm` 走确定性补丁路径 |
 | **TP 切分与序列并行（SP）归约变化** | 普通 TP 下 `gate_up_proj` 列切、`down_proj` 行切并在出口做 All-Reduce；开启序列并行时改按 token 切分且归约方式变化 | 不可把普通 TP 的出口 All-Reduce 开销盲套到 SP 部署；带偏置行切层若误配 `reduce_results=False` 且未跳偏置会抛错 |
 | **Q/K Norm 与 RoPE 顺序不可颠倒** | `Qwen3` 严格遵循「Q/K 投影 → 逐头 RMSNorm → RoPE」，且 V 不做归一化与旋转 | 二次开发或自定义算子融合若调换顺序或误对 V 施加归一化，会直接破坏精度 |
 
@@ -268,10 +268,10 @@ MLP、残差连接、Pre-RMSNorm 与 Q/K Norm 均由模型 `config.json` 决定�
 
 ### 开销和什么时候别开
 
-三者皆为模型本体结构不可关闭：RMSNorm 计算量随 $H$ 线性增长，昇腾带残差时通过 `npu_add_rms_norm` 融合省去一次 HBM 往返[C14]；单流残差仅多一次逐元素加法与暂存 `[T, H]`；稠密 SwiGLU 是单层参数与矩阵乘的主体（`Qwen3-8B` 每层 `288 MiB` BF16 权重）[D]，多卡部署下遵循先列后行切分并仅在 `down_proj` 出口做一次 All-Reduce（见[张量并行](tensor-parallel.md)）。
+三者皆为模型本体结构不可关闭：RMSNorm 计算量随 $H$ 线性增长，昇腾带残差时通过 `npu_add_rms_norm_bias`（`v0.34.0+` 按需分派 `npu_add_rms_norm`）融合省去一次 HBM 往返[C14]；单流残差仅多一次逐元素加法与暂存 `[T, H]`；稠密 SwiGLU 是单层参数与矩阵乘的主体（`Qwen3-8B` 每层 `288 MiB` BF16 权重）[D]，多卡部署下遵循先列后行切分并仅在 `down_proj` 出口做一次 All-Reduce（见[张量并行](tensor-parallel.md)）。
 
 ### 源码位置
 
 - **标准模型与前馈骨架**：`vllm/model_executor/models/qwen3.py`（`Qwen3Attention` 逐头共享 `q_norm / k_norm` 及 `Qwen3DecoderLayer` 双 Pre-RMSNorm + 残差顺序）[C7]；`vllm/model_executor/models/qwen2.py`（`Qwen2MLP` 的 `gate_up_proj`、`SiluAndMul` 与 `down_proj`）[C8]；`gpt2.py` 与 `opt.py` 为 LayerNorm 及 Pre/Post-Norm 对照实现[C11]。
-- **上游算子与昇腾 NPU 实现**：上游 `layernorm.py`（`RMSNorm`）、`activation.py`（`SiluAndMul` / `SiluAndMulWithClamp`）与 `custom_op.py`（按类名查表分派）[C9][C13]；昇腾 `vllm_ascend/ops/layernorm.py`（`npu_add_rms_norm` / `npu_rms_norm`）、`ops/activation.py`（`npu_swiglu`）与 `vllm_ascend/utils.py`（自定义算子注册表）[C14][C16]。
+- **上游算子与昇腾 NPU 实现**：上游 `layernorm.py`（`RMSNorm`）、`activation.py`（`SiluAndMul` / `SiluAndMulWithClamp`）与 `custom_op.py`（按类名查表分派）[C9][C13]；昇腾 `vllm_ascend/ops/layernorm.py`（`v0.30.0` `AscendRMSNorm` 带残差调用 `_C_ascend.npu_add_rms_norm_bias`、无残差调用 `npu_rms_norm`；`AscendGemmaRMSNorm` 带残差在 `enable_custom_op()` 为真时分派 `npu_add_rms_norm_bias`、否则走 `npu_add_rms_norm`，无残差调用 `npu_gemma_rms_norm`）、`ops/activation.py`（`npu_swiglu`）与 `vllm_ascend/utils.py`（自定义算子注册表）[C14][C16]。
 - **原始论文与推导说明**：残差退化（ResNet）[S2]、原始 Transformer Post-Norm 与 `4H`[S3]、Pre-Norm 梯度分析与 RAdam 反例[S4]、RMSNorm[S5] 与 SwiGLU[S6]；文中 `2 → 4 → 2` 手算表、3D `4 → 6 → 4` 算例与 `Qwen3-8B` 每层 `288 MiB` 为教学设定与静态推导[A][D]，不含实机 NPU kernel 耗时实测[I]。

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
@@ -15,6 +13,13 @@ import {
   collectiveFrame,
   collectiveSeconds,
 } from "../scene-collective";
+import {
+  cancelCanvasSlotReservation,
+  getActiveCanvasSlotCount,
+  getReservedCanvasSlotCount,
+  MAX_ACTIVE_CANVAS_SLOTS,
+  reserveCanvasSlot,
+} from "../scene-engine/canvasSlotPool";
 import { parseScene } from "../scene-ids";
 import { ATTENTION_OUTPUT } from "../scene-inference";
 import {
@@ -25,7 +30,7 @@ import {
   SP_PROJECTED,
   SP_SUM,
 } from "../scene-parallel-mechanisms";
-import { WikiScene } from "../WikiScene";
+import { dockedStubLabel, shouldProbeWebGLFuse, sync2DHostDatasetDom, WikiScene } from "../WikiScene";
 import { CollectiveCommScene2D } from "./CollectiveCommScene2D";
 import { DcpLseMergerScene2D } from "./DcpLseMergerScene2D";
 import { KvCpuOffloadScene2D } from "./KvCpuOffloadScene2D";
@@ -68,17 +73,14 @@ describe("scenes-2d · A4 7 处精密 2D 光学操纵器 9 组回归契约", () 
     const stripTags = (s: string) => s.replace(/<[^>]+>/g, " ");
     expect(stripTags(attnHtml)).not.toMatch(/-\d/);
 
-    const wikiSceneSrc = readFileSync(resolve("src/app/wiki/WikiScene.tsx"), "utf8");
-    expect(wikiSceneSrc).toContain("const fuse = is2D");
-    expect(wikiSceneSrc).toContain("交互机制实验台已在右侧分屏运行");
+    // 2D scenes skip the WebGL GPU probe and display the 2D docked stub copy; 3D scenes enable the probe
+    expect(shouldProbeWebGLFuse(true)).toBe(false);
+    expect(shouldProbeWebGLFuse(false)).toBe(true);
+    expect(dockedStubLabel(true)).toBe("交互机制实验台已在右侧分屏运行");
+    expect(dockedStubLabel(false)).toBe("交互 3D 实验台已在右侧分屏运行");
   });
 
-  it("2. dock-continuity：实验态上提至 WikiScene 并在 hostEl 跨 createPortal 迁移时重绑观察器且不丢状态", () => {
-    const wikiSceneSrc = readFileSync(resolve("src/app/wiki/WikiScene.tsx"), "utf8");
-    expect(wikiSceneSrc).toContain("const [labState, setLabState] = useState<Scene2DLabState>");
-    expect(wikiSceneSrc).toContain("observer.observe(hostEl)");
-    expect(wikiSceneSrc).toMatch(/\[playing,\s*speed,\s*status,\s*total,\s*hostEl,\s*is2D\]/);
-
+  it("2. lifted-lab-state：上提至 WikiScene 的 Scene2DLabState 驱动 PCP / PD / Offload 呈现可区分的实验态差异（实时停靠连贯性由 E2E 实测）", () => {
     const customLab: Scene2DLabState = {
       ...DEFAULT_SCENE_2D_STATE,
       attnQ0: -2,
@@ -87,8 +89,15 @@ describe("scenes-2d · A4 7 处精密 2D 光学操纵器 9 组回归契约", () 
       spInspectRow: 3,
       offloadHoldBarrier: true,
     };
-    // Simulating inline -> portal remount with lifted labState preserves every non-default setting
-    const beforeDock = renderRouter({
+    const defaultPcp = renderRouter({
+      id: "parallel-mechanism",
+      step: 2,
+      progress: 0.6,
+      labState: DEFAULT_SCENE_2D_STATE,
+      onPatchLabState: () => {},
+      onSeek: () => {},
+    });
+    const customPcp = renderRouter({
       id: "parallel-mechanism",
       step: 2,
       progress: 0.6,
@@ -96,16 +105,29 @@ describe("scenes-2d · A4 7 处精密 2D 光学操纵器 9 组回归契约", () 
       onPatchLabState: () => {},
       onSeek: () => {},
     });
-    const afterDock = renderRouter({
-      id: "parallel-mechanism",
+    expect(customPcp).not.toBe(defaultPcp);
+    expect(customPcp).toContain("10 : 26 对数失衡");
+    expect(defaultPcp).not.toContain("10 : 26 对数失衡");
+
+    const defaultPd = renderRouter({
+      id: "inference-mechanism",
       step: 2,
-      progress: 0.6,
+      progress: 1,
+      labState: DEFAULT_SCENE_2D_STATE,
+      onPatchLabState: () => {},
+      onSeek: () => {},
+    });
+    const hybridPd = renderRouter({
+      id: "inference-mechanism",
+      step: 2,
+      progress: 1,
       labState: customLab,
       onPatchLabState: () => {},
       onSeek: () => {},
     });
-    expect(beforeDock).toBe(afterDock);
-    expect(afterDock).toContain("10 : 26 对数失衡");
+    expect(hybridPd).not.toBe(defaultPd);
+    expect(hybridPd).toContain("S₄");
+    expect(defaultPd).not.toContain("单次更新 p3→S₄");
   });
 
   it("3. counterfactual-consistency：q ∈ {2,0,−2} 与 PCP paired/contiguous 主图、旁侧读数、data-result 及时间门控一致", () => {
@@ -263,8 +285,11 @@ describe("scenes-2d · A4 7 处精密 2D 光学操纵器 9 组回归契约", () 
     expect(htmlEnd).toContain("S₄");
     expect(htmlEnd).toContain("D 端承接 S₃ 单次更新 p3→S₄ 与首词恢复");
     expect(htmlEnd).not.toContain("D 端末位重算");
-    const wikiSceneSrc = readFileSync(resolve("src/app/wiki/WikiScene.tsx"), "utf8");
-    expect(wikiSceneSrc).toContain("混合线性注意力 / 循环状态对照分支");
+    const pdSceneHtml = renderToStaticMarkup(
+      createElement(MemoryRouter, null, createElement(WikiScene, { id: "inference-mechanism", section: 2 })),
+    );
+    expect(pdSceneHtml).toContain('data-testid="pd-mode-hybrid"');
+    expect(pdSceneHtml).toContain("混合递推状态（P 停在 p2 交 S₃ · D 单次算 p3→S₄）");
     const readoutEnd = renderToStaticMarkup(
       createElement(
         MemoryRouter,
@@ -423,14 +448,17 @@ describe("scenes-2d · A4 7 处精密 2D 光学操纵器 9 组回归契约", () 
       expect(otherHtml).not.toContain("发前 r1[槽2]=30");
       expect(otherHtml.match(/wiki-s2d-cell[^"]*is-focused/g) ?? []).toHaveLength(0);
     }
-    const wikiSceneSrc = readFileSync(resolve("src/app/wiki/WikiScene.tsx"), "utf8");
-    expect(wikiSceneSrc).toContain("patchLabState({ collectiveSelection: null })");
   });
 
-  it("10. imperative-2d-playback：7 处 2D 场景 60fps 播放期间仅在离散语义跳变时触发 React commit（无 is2D 60fps 强制 setTime）", () => {
-    const wikiSceneSrc = readFileSync(resolve("src/app/wiki/WikiScene.tsx"), "utf8");
-    expect(wikiSceneSrc).not.toMatch(/if\s*\(\s*is2D\s*\|\|\s*readKey\s*!==\s*publishedRead/);
-    expect(wikiSceneSrc).toContain("sync2DHostDatasetDom");
+  it("10. imperative-2d-playback：7 处 2D 场景 60fps 播放期间仅在离散语义跳变时触发 React commit，并用 sync2DHostDatasetDom 原地写 DOM", () => {
+    const mockHost = { dataset: {} as DOMStringMap } as HTMLDivElement;
+    const ds1 = compute2DCanvasDataset("inference-mechanism", 2, 1, 2, { pdArchMode: "hybrid" });
+    sync2DHostDatasetDom(mockHost, ds1);
+    expect(mockHost.dataset.result).toBe("P=released;D=ready-s4");
+    expect(mockHost.dataset.progress).toBe("1.0000");
+    sync2DHostDatasetDom(mockHost, compute2DCanvasDataset("inference-mechanism", 0, 0.255, 2));
+    expect(mockHost.dataset.mechanism).toBeUndefined();
+    expect(mockHost.dataset.progress).toBe("0.2550");
 
     const targets: ReadonlyArray<{
       id: "collective-communication" | "inference-mechanism" | "parallel-mechanism";
@@ -440,10 +468,12 @@ describe("scenes-2d · A4 7 处精密 2D 光学操纵器 9 组回归契约", () 
       { id: "collective-communication", step: 0, maxCommits: 35 },
       { id: "collective-communication", step: 7, maxCommits: 60 },
       { id: "collective-communication", step: 8, maxCommits: 45 },
-      { id: "inference-mechanism", step: 0, maxCommits: 35 },
+      // 8 rows × (receiving→scored) + 8 rows × (start→contributing→settled) = 43 discrete commits (~97.6% reduction)
+      { id: "inference-mechanism", step: 0, maxCommits: 45 },
       { id: "inference-mechanism", step: 2, maxCommits: 35 },
       { id: "inference-mechanism", step: 6, maxCommits: 35 },
-      { id: "parallel-mechanism", step: 1, maxCommits: 35 },
+      // Phase 0..4 including SPReadout row-level ReduceScatter / RMSNorm / AllGather / Projection ticks = 37 commits (~97.9% reduction)
+      { id: "parallel-mechanism", step: 1, maxCommits: 40 },
       // 48s clip (2,880 frames at 60fps) -> 59 discrete CPReadout causal-position ticks (~98% reduction)
       { id: "parallel-mechanism", step: 2, maxCommits: 65 },
       { id: "parallel-mechanism", step: 3, maxCommits: 35 },
@@ -496,5 +526,78 @@ describe("scenes-2d · A4 7 处精密 2D 光学操纵器 9 组回归契约", () 
     expect(compute2DSemanticKey("parallel-mechanism", 2, 0.6, contiguousLab)).not.toBe(
       compute2DSemanticKey("parallel-mechanism", 2, 0.64, contiguousLab),
     );
+  });
+
+  it("11. causality-guards：2D 场景严格遵守因果门控（Attention m_i receiving→scored、SP/PCP/DCP 不提前泄漏终态）", () => {
+    // Attention phase 1 row 0 (starts at p=0.25): p=0.255 (rowLocal=0.16 < 0.45) is receiving, p=0.27 (rowLocal=0.64 >= 0.45) is scored
+    const attnReceivingKey = compute2DSemanticKey("inference-mechanism", 0, 0.255, DEFAULT_SCENE_2D_STATE);
+    const attnScoredKey = compute2DSemanticKey("inference-mechanism", 0, 0.27, DEFAULT_SCENE_2D_STATE);
+    expect(attnReceivingKey).not.toBe(attnScoredKey);
+    const attnReceivingHtml = renderRouter({
+      id: "inference-mechanism",
+      step: 0,
+      progress: 0.255,
+      labState: DEFAULT_SCENE_2D_STATE,
+      onPatchLabState: () => {},
+      onSeek: () => {},
+    });
+    expect(attnReceivingHtml).toContain("is-receiving");
+
+    // PCP at progress=0 must not leak final attention output vector [25, 15, 12.5, 7.5]
+    const pcpStartHtml = renderRouter({
+      id: "parallel-mechanism",
+      step: 2,
+      progress: 0,
+      labState: DEFAULT_SCENE_2D_STATE,
+      onPatchLabState: () => {},
+      onSeek: () => {},
+    });
+    expect(pcpStartHtml).not.toContain("25, 15, 12.5, 7.5");
+
+    // SP at progress=0 shows full logical [4×4] input cue and does not leak RMSNorm final normalized output in equation bar
+    const spStartHtml = renderToStaticMarkup(
+      createElement(SpRowSplitScene2D, { progress: 0, onSeek: () => {} }),
+    );
+    expect(spStartHtml).toContain("[4×4]");
+    expect(spStartHtml).not.toContain("已 ÷");
+
+    // DCP before merge lands (progress=0.72, phase 3 local < 0.12 => merge.landed === 0) must not show "已落稳" or premature naive average
+    const dcpBeforeLandHtml = renderToStaticMarkup(
+      createElement(DcpLseMergerScene2D, { progress: 0.72, q0: 2, onChangeQ0: () => {}, onSeek: () => {} }),
+    );
+    expect(dcpBeforeLandHtml).not.toContain("已落稳");
+    expect(dcpBeforeLandHtml).not.toContain("朴素平均");
+    expect(dcpBeforeLandHtml).toContain("传输中");
+
+    // #30 P2-4: PCP at progress=0.76 (Q7 read 7/8, complete=false) must not leak final 64 ÷ 8 or [8,9,10,11]
+    const pcpMidHtml = renderRouter({
+      id: "parallel-mechanism",
+      step: 2,
+      progress: 0.76,
+      labState: DEFAULT_SCENE_2D_STATE,
+      onPatchLabState: () => {},
+      onSeek: () => {},
+    });
+    expect(pcpMidHtml).not.toContain("64 ÷ 8");
+    expect(pcpMidHtml).toContain("正在累计首通道");
+
+    // #30 P2-4: SP at progress=0.854 (proj.written[0]=0.024 < 1) must not leak final projected output [1.8, 3.2]
+    const spMidHtml = renderToStaticMarkup(
+      createElement(SpRowSplitScene2D, { progress: 0.854, onSeek: () => {} }),
+    );
+    expect(spMidHtml).not.toContain("1.8, 3.2");
+    expect(spMidHtml).not.toContain(">1.8<");
+
+    // #30 P2-5: 5 concurrent reserveCanvasSlot calls strictly cap active + reserved <= MAX_ACTIVE_CANVAS_SLOTS (4)
+    const cancelled: string[] = [];
+    const ids = ["c1", "c2", "c3", "c4", "c5"];
+    for (const cid of ids) {
+      reserveCanvasSlot(cid, () => cancelled.push(cid));
+    }
+    expect(getActiveCanvasSlotCount() + getReservedCanvasSlotCount()).toBeLessThanOrEqual(
+      MAX_ACTIVE_CANVAS_SLOTS,
+    );
+    expect(cancelled).toEqual(["c1"]);
+    for (const cid of ids) cancelCanvasSlotReservation(cid);
   });
 });

@@ -48,6 +48,10 @@ sources:
   - 'vllm@ced6857a:vllm/entrypoints/serve/dev/rlhf/api_router.py#L29-L80'
   - 'vllm@ced6857a:vllm/entrypoints/scale_out/factories.py#L65-L94'
   - 'vllm@ced6857a:vllm/config/model.py#L270-L280'
+  - 'vllm@65ada0c4:docs/training/async_rl.md#L24-L36'
+  - 'vllm@65ada0c4:docs/training/async_rl.md#L71-L91'
+  - 'vllm-ascend@d9945916:docs/source/user_guide/feature_guide/rl.md#L92-L100'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L471-L487'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -105,6 +109,25 @@ file: vllm-ascend-for-rl-cycle
 | `pause` / `resume`（暂停与恢复） | 拦住请求调度，隔离换权重边界 | 不负责传权重；暂停本身也不会释放全部显存 |
 | `sleep` / `wake_up`（休眠与唤醒） | 释放或重建推理端的 NPU 显存分配 | 二级休眠丢弃权重后，唤醒时必须先装入新权重再放流量 |
 | `weight transfer`（权重传输） | 把训练端新参数逐层装进推理模型 | 必须由外层框架先协调暂停、全部装完后再恢复 |
+
+## 异步 RL 下的版本错位账：`W0 → W1` 策略版本与 KV 缓存一致性
+
+在同步 RL 里，一轮 rollout 全部写完才更新权重；但在长思维链与 Agentic 多步交互场景下，等待整批最长尾样本收尾会让训练卡长时间空转，因此越来越多框架切入**异步 RL（Async RL）**：推理引擎持续流式产出样本，训练端凑够一批就更新策略 $W_0 \to W_1$ 并把新权重推回推理端。这时必须把**策略版本（policy version）**与 **KV cache 版本**画在同一条时间线上对账：
+
+| 时刻与动作 | 策略权重版本 | 显存中 KV cache 归属 | 样本与重要性采样比值 $\rho_t$ 状态 |
+| --- | --- | --- | --- |
+| `t = 0`：请求写完前 `512` 词 | $W_0$ | $K(W_0),\; V(W_0)$ | 正常记录 $\log \pi_{W_0}$ |
+| `t = 1`：训练端推进到 $W_1$ 触发换权 | 切换窗口 | 按暂停模式分流 | 禁止边算边换权重 |
+| 分支 A：`mode=wait` 排空或 `mode=abort` 中止 + 清缓存 | 切换后全为 $W_1$ | 新前缀均由 $W_1$ 重算 | **单条轨迹版本严格单一**（旧样本标 $W_0$、新样本标 $W_1$） |
+| 分支 B（错误）：`mode=keep` 冻结并续写第 `513..1024` 词 | 前向已切 $W_1$ | 若保留旧缓存（`clear_cache=False`），前 `512` 词仍是 $K(W_0), V(W_0)$ | **策略撕裂与缓存污染**：单条轨迹混拼两版策略；保留旧 KV 时更产生 $Q(W_1)\cdot K(W_0)$ 混合态 |
+
+为什么分支 B 会把 PPO / GRPO 训崩？看重要性采样比值的定义：
+
+$$\rho_t = \frac{\pi_{W_{\text{train}}}(a_t \mid s_t)}{\pi_{\text{rollout}}(a_t \mid s_t)}$$
+
+就算像新版本上游那样在 `keep` 时默认清空旧缓存（`clear_cache=True`）并对前 `512` 词用 $W_1$ 重算 KV，同一条轨迹的前半段词元依然是由 $W_0$ 采样出来的；而一旦以 `clear_cache=False` 原地保留旧 KV，后半句还会拿新查询 $Q(W_1)$ 去读取旧权重算出的 $K(W_0), V(W_0)$，此时分母 $\pi_{\text{rollout}}$ 实际由不可复现的混合态分布产出，后续训练框架无论标成 $W_0$ 还是 $W_1$ 重算前向，都会引入系统性 off-policy 偏差。
+
+因此异步 RL 的工程铁律只有一条：**允许集群中不同轨迹各自携带不同策略版本（由训练端按版本滞后步数做 off-policy 修正或丢弃过老样本），但绝不允许同一条轨迹跨版本混用旧 KV 与新权重。** 换权窗口内须采用 `wait` 或 `abort`（若需在途长样本换权后续算，必须连同已生成前缀重新用 $W_1$ 做一次 prefill），并在装载 $W_1$ 后同步清空前缀缓存，防止新请求误命中 $W_0$ 遗留的自动前缀块。
 
 ## 显存怎么腾、权重怎么重分片：同卡轮占、跨卡常驻与 `rl_config` 护栏
 
@@ -238,5 +261,5 @@ file: vllm-ascend-for-rl-update
 
 - **官方指南与配置契约**：RL 总体分工、双部署模式、休眠顺序、权重传输与暂停接口见官方 RL 指南前半段 [S1]；对数概率、Router Replay 格式、确定性 rollout、tokens-only、工具调用与 DP 路由见后半段 [S2]；`rl_config` 默认值、强制护栏与旧配置迁移表见附加配置文档 [S3]；批不变源码重编与预编译 wheel 边界见批不变指南 [S4]。
 - **昇腾核心实现（`vllm-ascend@c09d3e20`）**：`RlConfig` 定义与 `apply()` 强制清零 `weight_nz_mode`、剥离 `expandable_segments`、写 `VLLM_SERVER_DEV_MODE` 见 `ascend_config.py` [C5]；`NPUWorker` 的 `sleep` / `wake_up` 额外清理判定、`_check_nz_disabled` 与四步更新状态机见 `worker/worker.py` [C6]；`hccl` / `npu_ipc` 后端与 `npu_ipc` trainer 工厂注册见 `weight_transfer/__init__.py` [C7]；HCCL `world_size` 与 `dp_rank` 偏移计算、普通/打包广播接收见 `hccl_engine.py` [C8]；NPU IPC 句柄接收装载与 `NPUIPCTrainerWeightTransferEngine` 生命周期见 `npu_ipc_engine.py` [C9]；无 PCP 条件触发 FA3 选路见 `platform.py#L246-L256` [C10]；`_set_pytorch_npu_alloc_env` 回补 `expandable_segments`、`_disable_expandable_segments` 与 `_validate_fa3_backend` 见 `platform.py#L1445-L1505` [C11]；Router Replay 要求 MRV2 校验见 `platform.py#L1638-L1648` [C12]。
-- **上游 vLLM 入口（`vllm@ced6857a`）**：`/pause`（`abort` / `wait` / `keep` 及已弃用参数）与 `/resume` 路由见 `entrypoints/serve/dev/rlhf/api_router.py` [C13]；`--tokens-only` / `--enable-scale-out` 注册 `/inference/v1/generate` 见 `entrypoints/scale_out/factories.py` [C14]；`enable_trace_replay` 配置字段见 `config/model.py` [C15]。
-- **核验与实测边界**：`world_size = 1 + 2 = 3` 为教学示意拓扑 [A]；本页配置片段与接口对照自固定 commit 源码与官方文档，尚缺真实昇腾 NPU 集群上的完整 RL 训推端到端耗时、换权重吞吐与显存水位实测曲线 [I]。跨 `v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本的引擎注册、上游状态机收口、稀疏更新与 `/pause` 路径迁移见下方四版本演进表。
+- **上游 vLLM 入口与异步 RL 版本契约**：`vllm@ced6857a` 的 `/pause`（`abort` / `wait` / `keep` 及已弃用参数）与 `/resume` 路由见 `entrypoints/serve/dev/rlhf/api_router.py` [C13]；`--tokens-only` / `--enable-scale-out` 注册 `/inference/v1/generate` 见 `entrypoints/scale_out/factories.py` [C14]；`enable_trace_replay` 配置字段见 `config/model.py` [C15]。`vllm@65ada0c4` 异步 RL 权重切换、策略版本滞后与 KV 缓存一致性边界见 `docs/training/async_rl.md` [S16][S17]；`vllm-ascend@d9945916` 对应 RL 指南暂停/休眠说明与最新 `NPUWorker` 权重更新守卫见 `docs/source/user_guide/feature_guide/rl.md` [S18] 与 `vllm_ascend/worker/worker.py` [C19]。
+- **核验与实测边界**：`world_size = 1 + 2 = 3` 为教学示意拓扑 [A]；本页配置片段与接口对照自固定 commit 源码与官方文档，尚缺真实昇腾 NPU 集群上的完整 RL 训推端到端耗时、换权重吞吐与显存水位实测曲线 [I]。跨 `v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版本的引擎注册、上游状态机收口、稀疏更新与 `/pause` 路径迁移见本节上方「版本差异」四版本演进表。

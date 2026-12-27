@@ -90,7 +90,7 @@
   <text x="823" y="358" font-size="14.5" font-weight="700" fill="#065f56" text-anchor="middle">④ check_stop</text>
   <text x="823" y="394" font-size="16" font-weight="700" fill="#065f56" text-anchor="middle">5「。」</text>
   <text x="823" y="430" font-size="13.5" font-weight="700" fill="#087f73" text-anchor="middle">满 max_tokens</text>
-  <rect x="772" y="452" width="102" height="38" rx="6" fill="#17211f"/>
+  <rect x="772" y="452" width="102" height="38" rx="6" fill="#087f73"/>
   <text x="823" y="476" font-size="14" font-weight="700" fill="#ffffff" text-anchor="middle">成文「猫。」</text>
 
   <text x="450" y="538" font-size="13.5" font-weight="700" fill="#936300" text-anchor="middle">末词 5「。」选出当场停机不再进第 3 轮 → 4 词成文在 KV cache 最终存 3 个位置</text>

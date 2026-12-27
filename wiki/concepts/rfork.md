@@ -236,7 +236,7 @@ file: rfork-architecture
 
 启动参数传入 `--load-format rfork`，配置写入 `--model-loader-extra-config` 的 JSON（环境变量兜底）。三项必填项为模型地址 `model_url`（`MODEL_URL`）、部署策略名 `model_deploy_strategy_name`（`MODEL_DEPLOY_STRATEGY_NAME`）与协调器地址 `rfork_scheduler_url`（`RFORK_SCHEDULER_URL`），缺任一项或严格类型项非法均在建会话时抛 `RForkConfigurationError` 直接中止启动，不再静默回退；未知配置键会打印告警。默认源实例每 `30` 秒心跳一次；租约归还先做 `3` 次快速尝试（第 1 次立即发出，后 2 次各隔 `30` 秒），暂态失败超限后转入至少 `60` 秒间隔的慢速重试。源端口按 `base + 2 × global_rank + model_slot`（主模型 `0`、草稿 `1`）分配，基数为 `0`、越界或遇 `EADDRINUSE` 占用时自动回退系统动态端口。
 
-外部依赖有两项：第一，每台机器须安装元戎数据系统（`yr.datasystem`）且提供 `get_rpc_port` 与 `batch_register_memory_ex`；第二，须部署协调器实现 `/get_seed`、`/put_seed`、`/add_seed`，以及可选 `/renew_seed_lease` 与 `/remove_seed`（受 `rfork_seed_removal_supported` 控制，默认关闭；示例实现 `examples/rfork/rfork_planner.py` 默认租约 `60` 秒过期、源实例 `60` 秒无心跳转入 `draining` 返回 `409`）。命中 `safety.py:mutable_weights_bypass_reason`（`enable_sleep_mode`、`weight_transfer_config` 或 `parallel_config.enable_eplb`）时直接绕过 RFork；全部 `13` 项参数详见[配置与部署](rfork-config.md)。
+外部依赖有两项：第一，每台机器须安装元戎数据系统（`yr.datasystem`）且提供 `get_rpc_port` 与 `batch_register_memory_ex`；第二，须部署协调器实现 `/get_seed`、`/put_seed`、`/add_seed`，以及可选 `/renew_seed_lease` 与 `/remove_seed`（受 `rfork_seed_removal_supported` 控制，默认关闭；示例实现 `examples/rfork/rfork_planner.py` 默认租约 `60` 秒过期，`/remove_seed` 遇活跃租约时转入 `draining` 并返回 `409`，源实例 `60` 秒无心跳由后台 GC 触发排空，`/get_seed` 无可用源时返回 `404`）。命中 `safety.py:mutable_weights_bypass_reason`（`enable_sleep_mode`、`weight_transfer_config` 或 `parallel_config.enable_eplb`）时直接绕过 RFork；全部 `13` 项参数详见[配置与部署](rfork-config.md)。
 
 ### 会报什么错
 

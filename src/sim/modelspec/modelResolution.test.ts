@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeParams } from "./analyze";
+import { catalog, getCatalogModel } from "./catalog";
 import {
   EXTENDED_MODEL_PRESETS,
   inferSkeletonFromModelPath,
@@ -13,6 +14,8 @@ import {
   resolveModelFromQuickSkeleton,
   tryResolveModelFromHint,
 } from "./modelResolution";
+import { ascendSupport } from "./support";
+import { matrixRepos } from "./support/identity";
 
 describe("modelResolution: 三阶模型权重解析 (L1 / L2 / L3)", () => {
   it("L1 扩展预设覆盖 Qwen / DeepSeek / GLM 常见模型并拒绝占位符、已下线旧模型与多模态路径", () => {
@@ -410,5 +413,38 @@ describe("modelResolution: 三阶模型权重解析 (L1 / L2 / L3)", () => {
     const unsupportedRes = parseDraftModelConfigJson(JSON.stringify({ model_type: "unknown_arch" }));
     expect(unsupportedRes.ok).toBe(false);
     if (!unsupportedRes.ok) expect(unsupportedRes.error).toContain("解析失败");
+  });
+
+  it("目录包含 43 个唯一模型，且 Qwen4-35B-A3B 在 main 分支 A3/950DT 标记为 experimental", () => {
+    expect(catalog).toHaveLength(43);
+    expect(new Set(catalog.map((m) => m.id)).size).toBe(43);
+
+    expect(matrixRepos("Qwen4-35B-A3B (Experimental)")).toEqual(["Qwen/Qwen4-35B-A3B"]);
+    expect(matrixRepos("Hy4-preview (Experimental)")).toEqual([]);
+
+    const qwen4 = getCatalogModel("qwen4-35b-a3b")!;
+    expect(qwen4).toBeDefined();
+    const basePool = {
+      cardId: "a3-die64g" as const,
+      instanceCount: 1,
+      weightPrecision: "bf16" as const,
+      kvCacheDtype: "auto" as const,
+      tpSize: 4,
+      ppSize: 1,
+      dpSize: 1,
+      pcpSize: 1,
+      dcpSize: 1,
+      enableEp: true,
+      gpuMemoryUtilization: 0.9,
+      maxModelLen: 16384,
+      maxNumBatchedTokens: 8192,
+      maxNumSeqs: 64,
+      cudagraphMode: "PIECEWISE" as const,
+    };
+    expect(ascendSupport(qwen4, "main", basePool, false).state).toBe("experimental");
+    expect(ascendSupport(qwen4, "main", { ...basePool, cardId: "950dt-128g" }, false).state).toBe(
+      "experimental",
+    );
+    expect(ascendSupport(qwen4, "v0.34.0", basePool, false).state).toBe("unknown");
   });
 });

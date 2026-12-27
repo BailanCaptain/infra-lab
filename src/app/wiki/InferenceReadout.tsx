@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import { CacheReadout } from "./CacheReadout";
 import { OffloadReadout } from "./OptimizationReadout";
-import { formatMathNumber } from "./scene-engine/monographPalette";
+import { formatMathNumber } from "./scene-engine/monographTokens";
 import {
   ATTENTION_GROUPS,
   inferenceFrame,

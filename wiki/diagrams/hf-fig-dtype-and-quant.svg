@@ -14,7 +14,7 @@
 
   <line x1="203" y1="110" x2="203" y2="128" stroke="#66716d" stroke-width="1.6"/>
   <rect x="14" y="128" width="378" height="62" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="26" y="154" font-size="14.5" font-weight="700" fill="#c78300">② 配置漏写：扫 .safetensors 文件头</text>
+  <text x="26" y="154" font-size="14.5" font-weight="700" fill="#936300">② 配置漏写：扫 .safetensors 文件头</text>
   <text x="26" y="178" font-size="13.5" fill="#4d5652">按张量可广播公共精度推断真实 dtype</text>
 
   <line x1="203" y1="190" x2="203" y2="208" stroke="#66716d" stroke-width="1.6"/>
@@ -32,7 +32,7 @@
 
   <rect x="424" y="48" width="462" height="64" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="438" y="74" font-size="14.5" font-weight="700" fill="#087f73">第一优先级：存在 quant_model_description.json</text>
-  <text x="438" y="99" font-size="13.5" fill="#4d5652">启动自动探测立即识别为 <tspan font-family="var(--font-mono)" font-weight="700">"ascend"</tspan> 路径</text>
+  <text x="438" y="99" font-size="12.5" fill="#4d5652">上游未选定量化（<tspan font-family="var(--font-mono)">quantization=None</tspan>）时自动识别为 <tspan font-family="var(--font-mono)" font-weight="700">"ascend"</tspan></text>
 
   <text x="424" y="138" font-size="14" font-weight="700" fill="#4d5652">▼ 无该文件时 → 读 quantization_config</text>
 

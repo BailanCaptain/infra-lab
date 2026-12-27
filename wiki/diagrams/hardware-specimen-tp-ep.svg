@@ -56,12 +56,14 @@
   <text x="450" y="202" text-anchor="middle" font-size="13.5" fill="#4d5652">每端口（8×200GE）</text>
   <text x="450" y="224" text-anchor="middle" font-size="13.5" fill="#7a3a6a">NPU 直出网口</text>
 
-  <!-- Dispatch & Combine curved arrows between Node 0 and Node 1 -->
+  <!-- Dispatch & Combine curved arrows between Node 0 and Node 1 (labels fit strictly inside x=376..524 gap) -->
   <path d="M 356 156 C 390 100, 510 100, 546 156" fill="none" stroke="#9a4b86" stroke-width="2.4" marker-end="url(#hw-tp-arr-p)"/>
-  <text x="450" y="96" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">专家分发 Dispatch：只发激活</text>
+  <text x="450" y="84" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">Dispatch 派发</text>
+  <text x="450" y="102" text-anchor="middle" font-size="12.5" fill="#7a3a6a">只发激活向量</text>
 
   <path d="M 546 218 C 510 278, 390 278, 356 218" fill="none" stroke="#087f73" stroke-width="2.4" stroke-dasharray="6 4" marker-end="url(#hw-tp-arr-t)"/>
-  <text x="450" y="290" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">专家汇总 Combine：收回结果</text>
+  <text x="450" y="282" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">Combine 汇总</text>
+  <text x="450" y="300" text-anchor="middle" font-size="12.5" fill="#065f56">收回本地结果</text>
 
   <!-- Right Node 1 -->
   <rect x="530" y="50" width="356" height="278" rx="10" fill="#ece9df" fill-opacity="0.55" stroke="#8a928f" stroke-width="1.5"/>

@@ -59,8 +59,8 @@ sources:
   - 'vllm@0fc695fc:vllm/config/multimodal.py#L145-L158'
   - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L15-L45'
   - 'vllm-ascend@c09d3e20:docs/source/tutorials/models/GLM5.3-Flash.md#L305-L420'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L171-L185'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L183-L220'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/kda.py#L165-L195'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/attention.py#L180-L225'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/glm5next/model.py#L724-L729'
   - 'vllm-ascend@db701c1f:setup.py#L543-L551'
   - 'vllm-ascend@db701c1f:vllm_ascend/__init__.py#L18-L69'
@@ -427,11 +427,7 @@ file: glm-two-node-startup
 
 ## 活跃食谱增量对照：v0.30.0 与 main 变了什么
 
-上文双机容量子账与 3,855 / 3,908 块预算固定在 `vllm@0fc695fc + vllm-ascend@db701c1f`（教程提交 `0576b647`）。若改按社区现役四版本窗口（`v0.30.0` → `v0.32.0rc` → `v0.34.0` / `main`）中的活跃 `GLM5.3-Flash.md` 食谱部署，核心实现与运行形态有以下四项增量演进，不能直接套用旧镜像字节账：
-
-```wiki-diagram
-file: glm-5-3-flash-two-node-fig-v030-evolution
-```
+上文双机容量子账与 3,855 / 3,908 块预算固定在 `vllm@0fc695fc + vllm-ascend@db701c1f`（教程提交 `0576b647`）。若改按社区现役四版本窗口（`v0.30.0` → `v0.32.0rc` → `v0.34.0` / `main`）中的活跃 `GLM5.3-Flash.md` 食谱部署，核心实现与运行形态有以下四项增量演进——**严禁跨版本混算**，现网容量须按对应版本启动试跑（profile）实测重算：
 
 | 演进维度 | 历史绑定镜像（`db701c1f` / 教程 `0576b647`） | `v0.30.0` 活跃食谱（`c09d3e20`） | `v0.32.0rc` → `v0.34.0` / `main`（`8b228fa5` → `9228f19e`） |
 | --- | --- | --- | --- |

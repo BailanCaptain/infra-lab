@@ -369,14 +369,3 @@
   font-size: 12px;
   line-height: 18px;
 }
-
-@media (max-width: 640px) {
-  .town-pavilion-drawer {
-    top: auto;
-    left: 8px;
-    right: 8px;
-    bottom: 8px;
-    width: auto;
-    height: min(76vh, 560px);
-  }
-}

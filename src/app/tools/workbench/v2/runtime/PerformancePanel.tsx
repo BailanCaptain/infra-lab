@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import type { AisBenchPerfReport, Stat } from "@/sim/pareto/a3/aisBenchTypes";
 import {
   type RunTtftAttribution,
@@ -47,20 +48,23 @@ function causeNote(
   return null;
 }
 
-export function ReportTable({
+export const ReportTable = memo(function ReportTable({
   report,
   full = false,
   fact,
+  topology: explicitTopology,
   src,
 }: {
   report: AisBenchPerfReport;
   full?: boolean;
   fact?: RuntimeFactSnapshot | undefined;
+  topology?: "pd" | "mixed" | undefined;
   src?: WorkbenchPlayableSource | undefined;
 }) {
   const stats: Stat[] = full ? ["Avg", "Min", "P50", "P75", "P90", "P95", "P99", "Max"] : columns;
-  const topology = src?.topology ?? fact?.topology;
-  const attribution = src ? summarizeRunTtftAttribution(src, report.slo?.ttftMs ?? null) : null;
+  const topology = explicitTopology ?? src?.topology ?? fact?.topology;
+  const sloTtft = report.slo?.ttftMs ?? null;
+  const attribution = useMemo(() => (src ? summarizeRunTtftAttribution(src, sloTtft) : null), [src, sloTtft]);
   return (
     <table className="wb2-metrics">
       <thead>
@@ -119,7 +123,7 @@ export function ReportTable({
       </tbody>
     </table>
   );
-}
+});
 
 type Serie = { key: keyof SweepPointSummary; name: string; color: string; right?: boolean };
 const output: Serie = { key: "outputTokPerSec", name: "Output Throughput", color: "var(--wb-curve)" };
@@ -132,7 +136,7 @@ type PlotProps = Pick<ReturnType<typeof useRuntimeSweep>, "slots" | "x" | "point
   choose: (x: number) => void;
   load: RuntimeLoad;
 };
-function Plot({
+const Plot = memo(function Plot({
   slots,
   points,
   x,
@@ -361,7 +365,12 @@ function Plot({
       ))}
     </div>
   );
-}
+});
+
+const THROUGHPUT_LINES: Serie[] = [output, good];
+const TTFT_LINES: Serie[] = [ttft];
+const TPOT_MIXED_LINES: Serie[] = [tpot, itl];
+const TPOT_PD_LINES: Serie[] = [tpot];
 
 export function PerformancePanel({
   report,
@@ -370,7 +379,8 @@ export function PerformancePanel({
   ...plot
 }: PlotProps & { report: AisBenchPerfReport; fact: RuntimeFactSnapshot; src?: WorkbenchPlayableSource }) {
   const mixed = fact.topology === "mixed";
-  const attribution = src ? summarizeRunTtftAttribution(src, report.slo?.ttftMs ?? null) : null;
+  const sloTtft = report.slo?.ttftMs ?? null;
+  const attribution = useMemo(() => (src ? summarizeRunTtftAttribution(src, sloTtft) : null), [src, sloTtft]);
   const totals = report.totals;
   const axis = plot.load.kind === "closed" ? "并发度 C" : "到达率 QPS";
   const loadLabel = plot.load.kind === "closed" ? `并发 C=${plot.x}` : `${plot.x} QPS`;
@@ -382,45 +392,45 @@ export function PerformancePanel({
   const goodputLow = goodputVal !== null && rpsVal !== null && rpsVal > 0 && goodputVal < rpsVal * 0.7;
 
   // Dynamically locate Goodput peak & detect post-peak drop for knee explanation callout.
-  const readyPoints = plot.slots
-    .map((s) => ({ s, g: plot.points[s]?.summary.goodputReqPerSec ?? null }))
-    .filter((p): p is { s: number; g: number } => p.g !== null);
-  let knee: {
-    peakSlot: number;
-    curOut: number | null;
-    curGood: number | null;
-    drop: boolean;
-    label: string;
-    detail: string;
-  } | null = null;
-  if (readyPoints.length >= 4) {
+  const knee = useMemo(() => {
+    const readyPoints = plot.slots
+      .map((s) => ({ s, g: plot.points[s]?.summary.goodputReqPerSec ?? null }))
+      .filter((p): p is { s: number; g: number } => p.g !== null);
+    if (readyPoints.length < 4) return null;
     const peak = readyPoints.reduce((a, b) => (b.g > a.g ? b : a), readyPoints[0]!);
     const cur = plot.points[plot.x]?.summary;
     const curGood = cur?.goodputReqPerSec ?? null;
     const curOut = cur?.outputTokPerSec ?? null;
-    if (peak.g > 0 && curGood !== null && plot.x > peak.s && curGood < peak.g * 0.78) {
-      const tpotP95 = report.sampleRows.TPOT.cells.P95.value;
-      const tpotOnly =
-        (attribution?.exceedingCount ?? 0) === 0 &&
-        report.slo?.tpotMs != null &&
-        tpotP95 !== null &&
-        tpotP95 > report.slo.tpotMs;
-      knee = {
-        peakSlot: peak.s,
-        curOut,
-        curGood,
-        drop: true,
-        label: tpotOnly
-          ? mixed
-            ? "混批拉伸超标"
-            : "解码满载超标"
-          : (attribution?.kneeLabel ?? (mixed ? "混批饱和" : "P 侧排队超标")),
-        detail: tpotOnly
-          ? "吞吐趋平，单字耗时超标使 Goodput 骤降"
-          : (attribution?.kneeDetail ?? "吞吐趋平，排队超标使 Goodput 骤降"),
-      };
-    }
-  }
+    if (!(peak.g > 0 && curGood !== null && plot.x > peak.s && curGood < peak.g * 0.78)) return null;
+    const tpotP95 = report.sampleRows.TPOT.cells.P95.value;
+    const tpotOnly =
+      (attribution?.exceedingCount ?? 0) === 0 &&
+      report.slo?.tpotMs != null &&
+      tpotP95 !== null &&
+      tpotP95 > report.slo.tpotMs;
+    return {
+      peakSlot: peak.s,
+      curOut,
+      curGood,
+      drop: true,
+      label: tpotOnly
+        ? mixed
+          ? "混批拉伸超标"
+          : "解码满载超标"
+        : (attribution?.kneeLabel ?? (mixed ? "混批饱和" : "P 侧排队超标")),
+      detail: tpotOnly
+        ? "吞吐趋平，单字耗时超标使 Goodput 骤降"
+        : (attribution?.kneeDetail ?? "吞吐趋平，排队超标使 Goodput 骤降"),
+    };
+  }, [
+    plot.slots,
+    plot.points,
+    plot.x,
+    report.sampleRows.TPOT.cells.P95.value,
+    report.slo?.tpotMs,
+    attribution,
+    mixed,
+  ]);
 
   return (
     <section className="wb2-performance" data-testid="wb2-performance" data-run={fact.runId}>
@@ -429,7 +439,7 @@ export function PerformancePanel({
           <h3>AISBench (default_perf) 实时压测摘要</h3>
           <small>{loadLabel}</small>
         </div>
-        <ReportTable report={report} fact={fact} src={src} />
+        <ReportTable report={report} topology={fact.topology} src={src} />
         <div className="wb2-totals">
           <span>
             Output <b>{fmt(totals.OutputTokenThroughput.scalar.value)}</b> tok/s
@@ -459,7 +469,7 @@ export function PerformancePanel({
           </div>
           <span>req/s</span>
         </div>
-        <Plot {...plot} lines={[output, good]} name="throughput" knee={knee} />
+        <Plot {...plot} lines={THROUGHPUT_LINES} name="throughput" knee={knee} />
         <span className="wb2-axis-title">{axis}</span>
       </div>
       <div className="wb2-latency">
@@ -468,9 +478,14 @@ export function PerformancePanel({
           <small>SLO 判定</small>
         </div>
         <b>TTFT P95 · ms</b>
-        <Plot {...plot} lines={[ttft]} name="ttft" slo={plot.load.slo.ttftMs} />
+        <Plot {...plot} lines={TTFT_LINES} name="ttft" slo={plot.load.slo.ttftMs} />
         <b>{mixed ? "ITL P95 & " : ""}TPOT P95 · ms/tok</b>
-        <Plot {...plot} lines={mixed ? [tpot, itl] : [tpot]} name="tpot" slo={plot.load.slo.tpotMs} />
+        <Plot
+          {...plot}
+          lines={mixed ? TPOT_MIXED_LINES : TPOT_PD_LINES}
+          name="tpot"
+          slo={plot.load.slo.tpotMs}
+        />
         <span className="wb2-axis-title">{axis}</span>
       </div>
     </section>

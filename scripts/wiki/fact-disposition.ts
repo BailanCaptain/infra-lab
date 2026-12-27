@@ -9,6 +9,7 @@ import { parseVersionSlice, renderVersionSliceMarkdown } from "../../src/content
 import { UNIFIED_ASCEND_CATALOG } from "../../src/sim/catalog/unifiedAscendCatalog";
 import { parsePage, type WikiPage } from "./pages";
 import { type Revision, splitHistory } from "./revisions";
+import { retiredWindowRegex } from "./versions";
 import { digest } from "./workflow";
 
 export type SiblingWrite = {
@@ -81,8 +82,7 @@ export type PlannedFactDispositions = {
   outgoingLinks: WikiLinkRef[];
 };
 
-const RETIRED_WINDOW_RE =
-  /\b(?:v?0\.23(?:\.\d+)?|v?0\.26(?:\.\d+)?(?:rc\d*)?|v?0\.30\.0rc2|2c59ff10|2ed6cbba|7d825229|568afb3a)\b/i;
+const RETIRED_WINDOW_RE = retiredWindowRegex();
 
 const KNOWN_ENGINEERING_IDENTIFIERS: ReadonlySet<string> = (() => {
   const ids = new Set<string>([

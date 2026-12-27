@@ -14,11 +14,15 @@ import {
   tag,
 } from "./RuntimeDetails";
 
-function Water({ lane }: { lane: RuntimeLane }) {
+function Water({ lane, highlight }: { lane: RuntimeLane; highlight?: boolean }) {
   const { usedBlocks: used, totalBlocks: total, role } = lane.resource;
   const pct = (used / Math.max(total, 1)) * 100;
   return (
-    <div className="wb2-water" title={`对称 Paged KV · ${used} / ${total} 块`}>
+    <div
+      className="wb2-water"
+      data-causal-match={highlight ? "true" : undefined}
+      title={`对称 Paged KV · ${used} / ${total} 块`}
+    >
       <span>{role === "decode" ? "KV 占用" : "KV 水位"}</span>
       <i>
         <b style={{ width: `${pct}%` }} />
@@ -160,7 +164,12 @@ function Prefill(props: SceneProps & { lane: RuntimeLane }) {
             {waiting.length ? (running.length ? "等当前批释放" : "排队等下批") : "空闲可直入"}
           </span>
         </div>
-        <div className="wb2-chip-bezel">
+        <div
+          className="wb2-chip-bezel"
+          data-causal-match={
+            props.causalSegment === "weight" || props.causalSegment === "activation" ? "true" : undefined
+          }
+        >
           {selected ? (
             <b className="wb3-stage">④ 预填 {run.toFixed(1)} ms</b>
           ) : (
@@ -189,7 +198,7 @@ function Prefill(props: SceneProps & { lane: RuntimeLane }) {
               <span className="wb2-scan-band" style={{ top: `${14 + lane.pct * 64}%` }} aria-hidden="true" />
             )}
           </div>
-          <Water lane={lane} />
+          <Water lane={lane} highlight={props.causalSegment === "kv" || props.causalSegment === "reserve"} />
         </div>
         <div className="wb2-tray-dock" data-blocked={hasWaitingHandoff}>
           {selected ? (
@@ -424,7 +433,7 @@ function Decode(props: SceneProps & { lane: RuntimeLane }) {
             </span>
             <LayerProgress playing={props.playing} replay={replay} lane={lane} t={fact.t} compact />
           </div>
-          <Water lane={lane} />
+          <Water lane={lane} highlight={props.causalSegment === "kv" || props.causalSegment === "reserve"} />
         </div>
         {selected ? (
           <div className="wb3-stage wb3-output" data-hot={trace.worst?.kind === "decode-reserved"}>
@@ -462,6 +471,12 @@ export function PdFlow(props: SceneProps) {
       ].join(),
     )
     .join("|");
+  const prefillRole = replay.src.deployment.roles.find((r) => r.role === "prefill");
+  const decodePlanSummary = replay.src.deployment.decodePlan?.inputSummary;
+  const pCardsPerHost = Math.max(
+    1,
+    Math.round((prefillRole?.cardsPerInstance ?? 8) / Math.max(1, prefillRole?.nodesPerInstance ?? 1)),
+  );
   return (
     <div className="wb2-pd-flow" data-testid="wb2-pd-flow">
       <FlowWires key={`${signature}:${props.focus}:${trace ? `${fact.arrived}:${fact.completed}` : ""}`} />
@@ -475,7 +490,7 @@ export function PdFlow(props: SceneProps) {
         <span>
           <i className="wb2-step-num">2</i>Prefill 预填实例池 · {new Set(pre.map((l) => l.name)).size} 台
         </span>
-        <small>俯视 8 卡托盘 · 算完预填即移交 KV</small>
+        <small>俯视 {pCardsPerHost} 卡托盘 · 算完预填即移交 KV</small>
       </h3>
       <h3 className="wb2-col-head">
         <span>
@@ -540,9 +555,12 @@ export function PdFlow(props: SceneProps) {
         {dec.map((l) => (
           <Decode key={keyOf(l)} lane={l} {...props} />
         ))}
-        {dec.length === 2 && (
+        {dec.length >= 2 && (
           <span className="wb2-roce">
-            ↕ RoCE · 跨机 KV 交接　|　D 池独立 EP{replay.src.deployment.decodePlan?.inputSummary.epWorldSize}{" "}
+            ↕ RoCE · 跨机 KV 交接　|　D 池独立{" "}
+            {decodePlanSummary?.enableEp
+              ? `EP${decodePlanSummary.epWorldSize}`
+              : `TP${decodePlanSummary?.tpSize ?? 1}`}{" "}
             ↕
           </span>
         )}

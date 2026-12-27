@@ -830,81 +830,12 @@
     max-width: calc(100% - 152px);
   }
 }
-@container (max-width: 840px) {
-  .town-transport.town-hud {
-    flex-wrap: wrap;
-  }
-}
-@container (width < 775px) {
-  .town-note {
-    max-width: 42.9%;
-  }
-}
 @media (max-width: 1350px) {
   .town[data-running="true"] .town-lens {
     bottom: 144px;
   }
   .town-transport.town-hud {
     flex-wrap: wrap;
-  }
-}
-@media (max-width: 950px) {
-  .town[data-dock] .town-time output {
-    display: none;
-  }
-  .town[data-dock] .town-courts {
-    max-width: calc(100% - var(--side) - 120px);
-  }
-  .town-subtitle {
-    font-size: 13px;
-  }
-  .town-transport time {
-    display: none;
-  }
-}
-@media (max-width: 700px) {
-  .town {
-    --side: min(89vw, 368px);
-  }
-  .town .town-courts {
-    left: 10px;
-    top: 65px;
-    max-width: calc(100% - 20px);
-  }
-  .town-dock {
-    z-index: 38;
-    top: 10px;
-    bottom: 10px;
-    right: 10px;
-  }
-  .town[data-dock="left"] .town-dock {
-    left: 10px;
-    right: auto;
-  }
-  .town[data-dock],
-  .town[data-pavilion-open="true"] {
-    --right: 0px;
-    --left: 0px;
-    --avoid-right: 0px;
-    --avoid-left: 0px;
-  }
-  .town .town-time,
-  .town .town-lens {
-    right: 10px;
-  }
-  .town-hud.town-align {
-    top: 110px;
-    flex-wrap: wrap;
-    max-width: 95%;
-  }
-  .town-duel section {
-    padding: 14px 8px;
-  }
-  .town-duel section + section h3 {
-    margin-top: 52px;
-  }
-  .town-duel .town-matrix {
-    bottom: 29%;
   }
 }
 

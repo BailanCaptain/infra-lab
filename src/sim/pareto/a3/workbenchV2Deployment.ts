@@ -8,6 +8,13 @@ import { unsupportedClock } from "./clockSupport";
 import type { Job } from "./events";
 import { kernelRevision } from "./kernels";
 import type {
+  ParsedWorkbenchScript,
+  ResolvedWorkbenchModel,
+  WorkbenchDeploymentReport,
+  WorkbenchMemoryCell,
+  WorkbenchRankMemory,
+} from "./trace/types";
+import type {
   InstanceId,
   PdBoundaryCheck,
   PoolRole,
@@ -15,13 +22,6 @@ import type {
   RoleDeployment,
   RunIdentity,
 } from "./workbenchContracts";
-import type {
-  ParsedWorkbenchScript,
-  ResolvedWorkbenchModel,
-  WorkbenchDeploymentReport,
-  WorkbenchMemoryCell,
-  WorkbenchRankMemory,
-} from "./workbenchTrace";
 
 const FNV64_OFFSET = 0xcbf29ce484222325n;
 const FNV64_PRIME = 0x100000001b3n;
@@ -109,6 +109,9 @@ export function computeEffectiveInputKey(
     hcclBuffsizeMiB: cfg.hcclBuffsizeMiB ?? null,
     visibleDevices: cfg.visibleDevices ? cfg.visibleDevices.join(",") : null,
     shortRequestFirst: srf,
+    ...(cfg.includeVisionEncoder && deployment.model.spec.visionSpec ? { includeVisionEncoder: true } : {}),
+    ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: Number(cfg.totalDeviceGiB.toFixed(6)) } : {}),
+    ...(cfg.weightRevision !== undefined ? { weightRevision: cfg.weightRevision } : {}),
   };
 
   const canonical =
@@ -118,6 +121,9 @@ export function computeEffectiveInputKey(
           prefillInstances: cfg.prefillInstances,
           decodeInstances: cfg.decodeInstances,
           payloadGiBps: Number(cfg.payloadGiBps.toFixed(6)),
+          ...(cfg.kvConnector && cfg.kvConnector !== "MooncakeConnectorV1"
+            ? { kvConnector: cfg.kvConnector }
+            : {}),
           ...(cfg.decodeTpSize !== undefined ||
           cfg.decodeDpSize !== undefined ||
           cfg.decodeDpLocalSize !== undefined ||
@@ -295,18 +301,26 @@ export function buildPdBoundaryChecks(
   const dBlocksFor = (tokens: number): number =>
     dSlice ? blocksAtLength(dSlice.layout, tokens) : Math.ceil(tokens / Math.max(1, dQ2.effectiveBlockSize));
 
+  const isMooncakePull = pdPlan.connector === "MooncakeConnectorV1";
   const boundaryCache = new Map<number, ReturnType<typeof pullBoundary>>();
   const checks: PdBoundaryCheck[] = new Array(jobs.length);
 
   for (let reqId = 0; reqId < jobs.length; reqId++) {
     const job = jobs[reqId]!;
-    let boundary = boundaryCache.get(job.input);
-    if (!boundary) {
-      boundary = pullBoundary(pdPlan, job.input);
-      boundaryCache.set(job.input, boundary);
+    let prefillTokens: number;
+    let transferredPrefixTokens: number;
+    if (isMooncakePull) {
+      let boundary = boundaryCache.get(job.input);
+      if (!boundary) {
+        boundary = pullBoundary(pdPlan, job.input);
+        boundaryCache.set(job.input, boundary);
+      }
+      prefillTokens = boundary.prefillTokens;
+      transferredPrefixTokens = boundary.decodePrefix;
+    } else {
+      prefillTokens = job.input;
+      transferredPrefixTokens = job.input;
     }
-    const prefillTokens = boundary.prefillTokens;
-    const transferredPrefixTokens = boundary.decodePrefix;
     const decodeContextTokens = job.input + job.output;
     const requiredSourceBlocks = pBlocksFor(prefillTokens);
     const requiredTargetBlocks = dBlocksFor(Math.max(1, decodeContextTokens - 1));

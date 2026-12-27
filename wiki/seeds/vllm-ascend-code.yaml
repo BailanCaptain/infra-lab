@@ -211,7 +211,8 @@ features:
     ask: 从一条 traceback、一个特性名、一个上游类名三个方向分别怎么定位到昇腾侧代码；两个 ref 之间怎么做对照；哪些查法会得出错误结论。
 
   # 2026-09-19 第二轮补的：讲 vllm-ascend 就绕不开 vLLM 本身，边界两侧只讲一侧等于没讲。
-  # 这几页的 repo 是 vllm，refs 用 main 这个键（它钉的是 v0.23.0 tag 那个 commit，见文件开头）。
+  # one-request 属例外 B（固定绑定 pins.glm-5-3-flash-vllm = vllm@0fc695fc）；
+  # 其余上游 vLLM 架构页按四版本窗口（releases/v0.30.0 主基线 → main）维护。
   - id: one-request
     title: 贯穿全书的那条请求
     type: concept
@@ -219,7 +220,7 @@ features:
     priority: 1
     repo: vllm
     # 例外 B 单一出处页（固定绑定 vllm@0fc695fc，见 pins.glm-5-3-flash-vllm）；不随浮动 vllm main 自动重写
-    refs: ["releases/v0.30.0"]
+    refs: ["glm-5-3-flash-vllm"]
     entry: [vllm/v1/engine/core.py, vllm/v1/core/sched/scheduler.py, vllm/v1/core/kv_cache_manager.py]
     ask: 全库共用的那条样例请求的设定与派生数是什么；它在时间轴上有哪两个要记住的时刻；它代表不了哪些情形。
 
@@ -229,7 +230,7 @@ features:
     chapters: ["10"]
     priority: 1
     repo: vllm
-    refs: ["main"]
+    refs: ["releases/v0.30.0", "releases/v0.32.0", "releases/v0.34.0", "main"]
     entry: [vllm/v1/engine/async_llm.py, vllm/v1/engine/core.py, vllm/v1/executor/abstract.py]
     ask: 一条请求要穿过哪几个进程；每道边界上传的是什么对象；Executor 在这个结构里是什么角色。
 
@@ -239,7 +240,7 @@ features:
     chapters: ["10"]
     priority: 1
     repo: vllm
-    refs: ["main"]
+    refs: ["releases/v0.30.0", "releases/v0.32.0", "releases/v0.34.0", "main"]
     entry: [vllm/v1/engine/core.py]
     ask: 引擎主循环的循环体有哪几句；空闲时是阻塞还是轮询；step() 里为什么先拿 future 再取结果。
 
@@ -249,7 +250,7 @@ features:
     chapters: ["12"]
     priority: 1
     repo: vllm
-    refs: ["main"]
+    refs: ["releases/v0.30.0", "releases/v0.32.0", "releases/v0.34.0", "main"]
     entry: [vllm/v1/core/sched/scheduler.py, vllm/config/scheduler.py, vllm/engine/arg_utils.py]
     ask: 调度一步的规则是什么；token 预算默认值怎么算出来的；chunked prefill 是开关还是自然结果。
 
@@ -259,7 +260,7 @@ features:
     chapters: ["11"]
     priority: 1
     repo: vllm
-    refs: ["main"]
+    refs: ["releases/v0.30.0", "releases/v0.32.0", "releases/v0.34.0", "main"]
     entry: [vllm/v1/core/kv_cache_manager.py, vllm/v1/core/block_pool.py]
     ask: 一条请求在什么时刻触发分块；块什么时候才算可复用；释放时为什么按逆序还回队列。
 
@@ -269,7 +270,7 @@ features:
     chapters: ["10"]
     priority: 1
     repo: vllm
-    refs: ["main"]
+    refs: ["releases/v0.30.0", "releases/v0.32.0", "releases/v0.34.0", "main"]
     entry: [vllm/platforms/interface.py, vllm/platforms/__init__.py, vllm/config/vllm.py]
     ask: Platform 上有哪几类题；check_and_update_config 在哪一刻被调用；out-of-tree 插件与内置平台谁优先。
 

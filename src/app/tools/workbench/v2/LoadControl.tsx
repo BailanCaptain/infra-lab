@@ -1,3 +1,4 @@
+import "../../../../design/workbench-v2-controls.css";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
@@ -40,11 +41,19 @@ export function LoadControl({ load, onLoad, custom, live = false }: LoadProps & 
         ref={trigger}
         data-testid="wb2-load"
         aria-expanded={!!draft}
+        title={`负载 · ${name} (${point} · SLO)`}
         onClick={() => edit(draft ? null : load)}
       >
-        {live
-          ? `发压 · ${load.kind === "closed" ? "闭环并发" : "开环"} ${point}`
-          : `负载 · ${name} (${point} · SLO)`}
+        {live ? (
+          `发压 · ${load.kind === "closed" ? "闭环并发" : "开环"} ${point}`
+        ) : (
+          <>
+            <span className="wb2-long">
+              负载 · {name} ({point} · SLO)
+            </span>
+            <span className="wb2-short">负载 {point}·SLO</span>
+          </>
+        )}
         <ChevronDown size={13} />
       </button>
       {draft && (
@@ -56,10 +65,20 @@ export function LoadControl({ load, onLoad, custom, live = false }: LoadProps & 
           onSubmit={(e) => {
             e.preventDefault();
             const data = new FormData(e.currentTarget);
+            const parseOptLimit = (key: string): number | null => {
+              const raw = String(data.get(key) ?? "").trim();
+              if (!raw) return null;
+              const n = Number(raw);
+              return Number.isFinite(n) && n > 0 ? n : null;
+            };
             onLoad({
               ...draft,
               [draft.kind === "closed" ? "concurrency" : "qps"]: Number(data.get("x")),
-              slo: { ...draft.slo, ttftMs: Number(data.get("ttft")), tpotMs: Number(data.get("tpot")) },
+              slo: {
+                ...draft.slo,
+                ttftMs: parseOptLimit("ttft"),
+                tpotMs: parseOptLimit("tpot"),
+              },
             });
             edit(null);
             trigger.current?.focus();
@@ -86,7 +105,7 @@ export function LoadControl({ load, onLoad, custom, live = false }: LoadProps & 
                 required
                 type="number"
                 min={1}
-                max={64}
+                max={128}
                 defaultValue={draft.concurrency}
               />
             </label>
@@ -106,26 +125,26 @@ export function LoadControl({ load, onLoad, custom, live = false }: LoadProps & 
             </label>
           )}
           <label>
-            TTFT ≤ (ms)
+            TTFT ≤ (ms，留空不限)
             <input
               name="ttft"
               type="number"
-              required
               min={1}
               max={600000}
-              defaultValue={draft.slo.ttftMs ?? 3000}
+              placeholder="不限"
+              defaultValue={draft.slo.ttftMs ?? ""}
             />
           </label>
           <label>
-            TPOT ≤ (ms/tok)
+            TPOT ≤ (ms/tok，留空不限)
             <input
               name="tpot"
               type="number"
-              required
               min={1}
               step="any"
               max={60000}
-              defaultValue={draft.slo.tpotMs ?? 50}
+              placeholder="不限"
+              defaultValue={draft.slo.tpotMs ?? ""}
             />
           </label>
           <button type="submit">应用负载与 SLO</button>

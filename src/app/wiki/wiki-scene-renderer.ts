@@ -1366,6 +1366,7 @@ export async function mountWikiModel(
     },
     animate,
     reset,
+    setGpuTier: managed.setGpuTier,
     dispose() {
       renderer.domElement.removeEventListener("pointerdown", pointerDown);
       renderer.domElement.removeEventListener("pointerup", pointerUp);

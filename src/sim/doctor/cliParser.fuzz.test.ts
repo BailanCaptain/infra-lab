@@ -7,7 +7,6 @@ import {
   stringifyJsonWithUnsafeInts,
 } from "./cliParser";
 import { runPdConfigDoctor, runSingleConfigDoctor } from "./configDoctor";
-import { analyzePdUpgradeRadar, analyzeSingleUpgradeRadar } from "./upgradeRadar";
 
 /** Deterministic Mulberry32 PRNG so all 1,200+ combinational fuzz cases are 100% reproducible. */
 function createSeededRng(seed: number) {
@@ -278,7 +277,7 @@ describe("cliParser deterministic combinational fuzzing (1,200+ seeded cases)", 
       expect(serializedKv).toContain(`"patched_bigint":${(expectedBigInt + 7n).toString()}`);
       expect(serializedKv).toContain(`"tag":"pool#node-${caseIdx}"`);
 
-      // Single-instance ConfigDoctor & UpgradeRadar never throw on any fuzzed command
+      // Single-instance ConfigDoctor never throws on any fuzzed command
       const doc = runSingleConfigDoctor(fullScript, {
         mode: "full",
         hardwareFamily: "A3",
@@ -287,11 +286,6 @@ describe("cliParser deterministic combinational fuzzing (1,200+ seeded cases)", 
       expect(doc.parsed.model).toBe(model);
       if (enforceEager) {
         expect(doc.effectiveInput.cudagraphMode).toBe("NONE");
-      }
-      const radar = analyzeSingleUpgradeRadar(parsed, { fromVersion: "v0.23.0", toVersion: "v0.30.0" });
-      if (radar.recommendedSingleCommand) {
-        const reparsedMigrated = parseVllmServeCommand(radar.recommendedSingleCommand);
-        expect(reparsedMigrated.model).toBe(model);
       }
     }
   });
@@ -392,15 +386,6 @@ describe("cliParser deterministic combinational fuzzing (1,200+ seeded cases)", 
       if (injectBlockMismatch) {
         expect(pdReport.errors.some((e) => e.id === "pd-block-size-mismatch")).toBe(true);
       }
-
-      const pdRadar = analyzePdUpgradeRadar(pdReport.prefill.parsed, pdReport.decode.parsed, {
-        fromVersion: "v0.23.0",
-        toVersion: "v0.30.0",
-      });
-      if (pdRadar.recommendedPdCommands) {
-        expect(parseVllmServeCommand(pdRadar.recommendedPdCommands.prefillCommand).model).toBe(model);
-        expect(parseVllmServeCommand(pdRadar.recommendedPdCommands.decodeCommand).model).toBe(model);
-      }
     }
   });
   it("Suite 3: 300 adversarial boundary & malformed fuzz cases (unterminated quotes, broken JSON, proto-pollution, 30-digit ints, shell expansions)", () => {
@@ -499,12 +484,9 @@ describe("cliParser deterministic combinational fuzzing (1,200+ seeded cases)", 
         expect(parsed.couplingInput.tpSize).toBe(2);
       }
 
-      // Doctor & Radar must also remain crash-free on malformed/adversarial inputs
+      // Doctor must also remain crash-free on malformed/adversarial inputs
       expect(() =>
         runSingleConfigDoctor(raw, { mode: "full", hardwareFamily: "A2", version: "v0.30.0" }),
-      ).not.toThrow();
-      expect(() =>
-        analyzeSingleUpgradeRadar(raw, { fromVersion: "v0.23.0", toVersion: "v0.30.0" }),
       ).not.toThrow();
     }
   });

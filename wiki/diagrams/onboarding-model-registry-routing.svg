@@ -57,7 +57,7 @@
   <g role="group" aria-label="分支二：默认 auto 三步匹配">
     <rect x="244" y="152" width="254" height="76" rx="10" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
     <text x="258" y="181" font-family="var(--font-sans)" font-size="15" font-weight="700" fill="#936300">① 查昇腾注册表 (29 项)</text>
-    <text x="258" y="210" font-family="var(--font-sans)" font-size="13.5" font-weight="600" fill="#c78300">插件注册专有与覆写架构</text>
+    <text x="258" y="210" font-family="var(--font-sans)" font-size="13.5" font-weight="600" fill="#936300">插件注册专有与覆写架构</text>
 
     <path d="M 498 190 L 542 190" fill="none" stroke="#c78300" stroke-width="2" marker-end="url(#mr-arr-amber)"/>
     <text x="520" y="181" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" font-weight="700" fill="#936300">命中</text>

@@ -1,19 +1,12 @@
 import { analyzeParams, type ParamBreakdown } from "../modelspec/analyze";
 import { type DeployPlanReport, GIB } from "../modelspec/deployCalculator";
-import type { AscendCalcCardSpec } from "../modelspec/deployCards";
 import { residentCapacity } from "../modelspec/kvAdmission";
 import type { PdDeployPlanReport } from "../modelspec/pdDeployCalculator";
 import { pdRequestShape } from "../modelspec/pdPayload";
 import { replicaPlacement } from "../modelspec/placement";
+import { rankMemoryBudget } from "../modelspec/rankMemory";
 import type { CudaGraphMode } from "../rules/types";
 import type { ParetoMetrics } from "./types";
-
-const INTRA_NODE_LINK_GBS: Readonly<Record<AscendCalcCardSpec["family"], number>> = {
-  A2: 392,
-  A3: 392,
-  A5: 800,
-  "310P": 64,
-};
 
 /** Cross-node HCCL / RoCE effective link bandwidth per rank (GB/s). */
 const CROSS_NODE_ROCE_GBS = 25;
@@ -79,7 +72,7 @@ function computeCommOverheadMs(params: {
   const { plan, tokensPerStep, cardsPerNode, isDecode } = params;
   const s = plan.inputSummary;
   const localRanks = s.tpSize * s.ppSize * s.dpSize * s.pcpSize;
-  const intraBwBytesPerSec = INTRA_NODE_LINK_GBS[plan.card.family] * 1e9;
+  const intraBwBytesPerSec = plan.card.intraNodeLinkGBs * 1e9;
   const linkBwBytesPerSec = s.tpSize > cardsPerNode ? CROSS_NODE_ROCE_GBS * 1e9 : intraBwBytesPerSec;
   const epLinkBwBytesPerSec = localRanks > cardsPerNode ? CROSS_NODE_ROCE_GBS * 1e9 : intraBwBytesPerSec;
 
@@ -127,7 +120,8 @@ function estimateSinglePoolPrefillMs(params: {
 }): number {
   const { plan, paramBreakdown, inputLen, cardsPerNode } = params;
   const s = plan.inputSummary;
-  const parallelComputeRanks = Math.max(1, s.tpSize * s.ppSize);
+  // Single-request prefill executes serially across PP stages; only TP parallelizes one request's compute.
+  const parallelComputeRanks = Math.max(1, s.tpSize);
   const mfu = PREFILL_MFU_BY_GRAPH[s.cudagraphMode];
   const hbmEff = DECODE_HBM_EFF_BY_GRAPH[s.cudagraphMode];
 
@@ -138,8 +132,9 @@ function estimateSinglePoolPrefillMs(params: {
   const achievedFlopsPerSec = Math.max(1e12, plan.roofline.prefillAchievedTflops * 1e12 * mfu);
   const computeMs = (perRankFlops / achievedFlopsPerSec) * 1000;
 
+  // activeWeightBytesPerRank covers 1/PP of layers; traversing all PP stages serially reads s.ppSize stages.
   const weightReadMs =
-    (plan.roofline.activeWeightBytesPerRank / (plan.card.hbmBandwidthGBs * 1e9 * hbmEff)) * 1000;
+    ((plan.roofline.activeWeightBytesPerRank * s.ppSize) / (plan.card.hbmBandwidthGBs * 1e9 * hbmEff)) * 1000;
   const commMs = computeCommOverheadMs({
     plan,
     tokensPerStep: inputLen,
@@ -161,11 +156,13 @@ function estimateSinglePoolDecodeTpotMs(params: {
 }): number {
   const { plan, paramBreakdown, batchPerDpRank, cardsPerNode } = params;
   const s = plan.inputSummary;
-  const parallelComputeRanks = Math.max(1, s.tpSize * s.ppSize);
+  // One sequence's per-token latency traverses all PP stages sequentially; only TP splits within-stage work.
+  const parallelComputeRanks = Math.max(1, s.tpSize);
   const hbmEff = DECODE_HBM_EFF_BY_GRAPH[s.cudagraphMode];
   const mfuDecode = s.cudagraphMode === "FULL_DECODE_ONLY" || s.cudagraphMode === "FULL" ? 0.52 : 0.44;
 
-  const memTrafficBytes = plan.roofline.activeWeightBytesPerRank + plan.roofline.decodeKvTrafficBytesPerStep;
+  const memTrafficBytes =
+    (plan.roofline.activeWeightBytesPerRank + plan.roofline.decodeKvTrafficBytesPerStep) * s.ppSize;
   const memMs = (memTrafficBytes / (plan.card.hbmBandwidthGBs * 1e9 * hbmEff)) * 1000;
 
   const perRankFlops = (2 * paramBreakdown.active * batchPerDpRank) / parallelComputeRanks;
@@ -255,11 +252,8 @@ export function evaluateColocatedPhysics(params: {
 
   const safetyHeadroomGiB = computeSafetyHeadroomGiB(plan);
   const kvPoolGiBPerRank = round2(plan.fourQuestions.q2Capacity.kvPoolPointBytes / GIB);
-  const hbmUsedBytes =
-    plan.stages[2].pointEstimateBytes +
-    plan.stages[4].pointEstimateBytes +
-    plan.fourQuestions.q2Capacity.kvPoolPointBytes +
-    plan.aclGraphPointBytes;
+  const budget = rankMemoryBudget(plan);
+  const hbmUsedBytes = budget.weight + budget.runtime + budget.kv + budget.postKv;
 
   return {
     estimatedTtftMs,
@@ -333,7 +327,7 @@ export function evaluateDisaggregatedPdPhysics(params: {
   const { payload } = request;
   const transferBytes = payload.perRankBytes ?? payload.uniqueBytes;
   const rdmaLinkBytesPerSec =
-    totals.totalNodes > 1 ? CROSS_NODE_ROCE_GBS * 1e9 : INTRA_NODE_LINK_GBS[pPlan.card.family] * 1e9 * 0.5;
+    totals.totalNodes > 1 ? CROSS_NODE_ROCE_GBS * 1e9 : pPlan.card.intraNodeLinkGBs * 1e9 * 0.5;
   const rawTransferMs = (transferBytes / rdmaLinkBytesPerSec) * 1000 + 1.2;
   // Layerwise push overlaps KV transfer with prefill layers (only last-layer tail remains exposed)
   const kvTransferMs =
@@ -379,11 +373,8 @@ export function evaluateDisaggregatedPdPhysics(params: {
     round2(pdReport.kvHandoffAccounting.prefillPoolMarginAfterHoldGiB),
   );
   const kvPoolGiBPerRank = round2(dPlan.fourQuestions.q2Capacity.kvPoolPointBytes / GIB);
-  const dHbmUsed =
-    dPlan.stages[2].pointEstimateBytes +
-    dPlan.stages[4].pointEstimateBytes +
-    dPlan.fourQuestions.q2Capacity.kvPoolPointBytes +
-    dPlan.aclGraphPointBytes;
+  const dBudget = rankMemoryBudget(dPlan);
+  const dHbmUsed = dBudget.weight + dBudget.runtime + dBudget.kv + dBudget.postKv;
 
   return {
     estimatedTtftMs,

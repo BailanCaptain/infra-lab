@@ -1,8 +1,8 @@
 mode: native-svg
 id: ascend-config-system-fig-pydantic-flow
 caption: >-
-  昇腾配置体系全链路架构蓝图（v0.30.0 主基线 → main 四版收口）：上区展示上游通用 CLI、--additional-config 不透明 JSON 容器与 envs.py 懒读环境变量三路输入；桥接带依次呈现 NPUPlatform 先执行 7 项前置校验与 _fix_incompatible_config 后进入 init_ascend_config 工厂、剥离 5 个旧调度键与 refresh / vllm_omni 顶层过滤，以及 VLLM_ASCEND_ENABLE_FLASHCOMM1 经正交虚线直接接入 derive_and_validate 做逻辑或合并；中区左侧为 Pydantic extra="forbid" 严格拆解 12 组强类型子配置、派生校验与退市键红线（torchair_graph_config / ascend_scheduler / dp_allreduce_on_npu），右侧为原子发布的进程级单例 _ASCEND_CONFIG（STATE）及工厂返回后的 NPUPlatform PD 角色二次改写；底部横切汇总四版本 envs.py 减法（14→12→11）、子配置演进（12→14→16→15）、v0.32.0rc+ runtime_config 3 秒热重载控制面与 45 篇现役参数页导览。
-size: [1160, 828]
+  昇腾配置体系全链路架构蓝图（v0.30.0 主基线）：上区展示上游通用 CLI、--additional-config 不透明 JSON 容器与 envs.py 懒读环境变量三路输入；桥接带依次呈现 NPUPlatform 先执行 7 项前置校验与 _fix_incompatible_config 后进入 init_ascend_config 工厂、剥离 5 个旧调度键与 refresh / vllm_omni 顶层过滤，以及 VLLM_ASCEND_ENABLE_FLASHCOMM1 经正交虚线直接接入 derive_and_validate 做逻辑或合并；下区左侧为 Pydantic extra="forbid" 严格拆解 12 组强类型子配置、派生校验与退市键红线（torchair_graph_config / ascend_scheduler / dp_allreduce_on_npu），右侧为原子发布的进程级单例 _ASCEND_CONFIG（STATE）及工厂返回后的 NPUPlatform PD 角色二次改写。
+size: [1160, 612]
 pins:
   - source: 'vllm@ced6857a:vllm/config/vllm.py#L430-L569'
     symbols:

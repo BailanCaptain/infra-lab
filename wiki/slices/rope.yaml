@@ -39,7 +39,7 @@ notes: |
   - 异构混合模型 `GLM-5.3-Flash` 的彻底零维 NoPE（`qk_rope_head_dim = 0`、`mla_use_nope = true`）、kpool 池内槽位偏置与 KDA 顺序来源，已归档至 [GLM-5.3-Flash 分册一：稀疏 MLA 与零维 NoPE](glm-5-3-flash-attention-and-dsa.md#稀疏-mla-与零维-nope潜向量压缩矩阵吸收与非-gqa-路线)。
 sources:
   - "vllm@ced6857a:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L71"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L257-L426"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L257-L743"
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1324-L1335"
   - "vllm-ascend@c09d3e20:vllm_ascend/ops/rotary_embedding.py#L155-L185"
   - "vllm@5df63a72:vllm/model_executor/layers/rotary_embedding/__init__.py#L32-L72"
@@ -51,8 +51,8 @@ sources:
   - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L1157-L1258"
   - "vllm-ascend@7f89bbb5:vllm_ascend/ops/rotary_embedding.py#L195-L220"
   - "vllm@c410543d:vllm/model_executor/layers/rotary_embedding/__init__.py#L31-L62"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/rotary_embedding.py#L303-L475"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L1157-L1258"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/rotary_embedding.py#L303-L805"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1157-L1325"
   - "vllm-ascend@9228f19e:vllm_ascend/ops/rotary_embedding.py#L195-L220"
 verified:
   - releases/v0.30.0

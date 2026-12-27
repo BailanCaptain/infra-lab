@@ -118,9 +118,3 @@
   line-height: 20px;
   color: var(--color-ink-muted);
 }
-
-@media (max-width: 640px) {
-  .reading-path-ribbon-links {
-    gap: 10px;
-  }
-}

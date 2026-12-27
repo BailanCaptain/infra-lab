@@ -11,7 +11,7 @@ import {
 import { Link, useLocation, useNavigationType } from "react-router";
 import { ensurePage, getReaderState, subscribeReader } from "../../content/wiki/index";
 import { pageShortTitle } from "../../content/wiki/param-display";
-import { resolveCanonicalPageId } from "../../content/wiki/schema";
+import { resolveCanonicalPageId } from "../../content/wiki/refs";
 import { buildToc } from "../../content/wiki/toc";
 import city from "../intro/city.json";
 import type { CityScene, LandmarkProjection } from "../intro/cityScene";
@@ -84,7 +84,7 @@ const COVER_ACT_INDEX: readonly CoverActCard[] = [
   {
     num: "I",
     title: "穿过模型",
-    scope: "Token · QKV / GQA / MLA · MoE · SwiGLU",
+    scope: "Token · GQA / MLA · MoE",
     to: "/wiki/attention-qkv",
     prefetchId: "attention-qkv",
     testId: "home-act-card-1",
@@ -92,7 +92,7 @@ const COVER_ACT_INDEX: readonly CoverActCard[] = [
   {
     num: "II",
     title: "推理引擎",
-    scope: "PagedAttention 块表 · 连续批处理 · 7 级显存账",
+    scope: "PagedAttention · 批调度 · 显存账",
     to: "/wiki/kv-cache-memory-profiling",
     prefetchId: "kv-cache-memory-profiling",
     testId: "home-act-card-2",
@@ -100,7 +100,7 @@ const COVER_ACT_INDEX: readonly CoverActCard[] = [
   {
     num: "III",
     title: "昇腾并行",
-    scope: "达芬奇 AI Core · HCCL 通信 · TP / EP / PD 分离",
+    scope: "AI Core · HCCL · TP / EP / PD",
     to: "/wiki/tensor-parallel",
     prefetchId: "tensor-parallel",
     testId: "home-act-card-3",
@@ -108,7 +108,7 @@ const COVER_ACT_INDEX: readonly CoverActCard[] = [
   {
     num: "IV",
     title: "推理部署",
-    scope: "模型与量化 · 昇腾拓扑 · 显存与性能分析",
+    scope: "量化 · 昇腾拓扑 · 性能分析",
     to: "/tools",
     testId: "home-act-card-4",
   },
@@ -135,6 +135,10 @@ export function HomePage() {
   const [activeLandmarkId, setActiveLandmarkId] = useState<string | null>(null);
   const [pinnedLandmarkId, setPinnedLandmarkId] = useState<string | null>(null);
   const [placardVisibleId, setPlacardVisibleId] = useState<string | null>(null);
+  const [ledgerModeRequest, setLedgerModeRequest] = useState<{
+    readonly mode: LedgerMode;
+    readonly nonce: number;
+  } | null>(null);
   const projectionRef = useRef<LandmarkProjection | null>(null);
   const placardAnchorRef = useRef<HTMLDivElement | null>(null);
   const placardCardRef = useRef<HTMLElement | null>(null);
@@ -277,13 +281,13 @@ export function HomePage() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        clearTimers();
-        projectionRef.current = null;
-        setPinnedLandmarkId(null);
-        setActiveLandmarkId(null);
-        setPlacardVisibleId(null);
-      }
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"], dialog[open], [aria-modal="true"]')) return;
+      clearTimers();
+      projectionRef.current = null;
+      setPinnedLandmarkId(null);
+      setActiveLandmarkId(null);
+      setPlacardVisibleId(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -436,9 +440,18 @@ export function HomePage() {
                     type="button"
                     className="city-placard-act-btn"
                     onClick={() => {
+                      const targetActId = activeBookLink.actId;
                       clearLandmark();
-                      const actEl = document.getElementById(`home-${activeBookLink.actId}`);
-                      scrollToElement(actEl ?? directorySectionRef.current);
+                      setLedgerModeRequest((prev) => ({
+                        mode: "all",
+                        nonce: (prev?.nonce ?? 0) + 1,
+                      }));
+                      requestAnimationFrame(() => {
+                        requestAnimationFrame(() => {
+                          const actEl = document.getElementById(`home-${targetActId}`);
+                          scrollToElement(actEl ?? directorySectionRef.current);
+                        });
+                      });
                     }}
                   >
                     {activeBookLink.actLabel}
@@ -590,6 +603,7 @@ export function HomePage() {
             pages={pages}
             toc={toc}
             initialMode={modeParam}
+            externalModeRequest={ledgerModeRequest}
             locationKey={location.key}
             restoreSavedMode={navigationType === "POP"}
             onPrefetchPage={prefetchPage}

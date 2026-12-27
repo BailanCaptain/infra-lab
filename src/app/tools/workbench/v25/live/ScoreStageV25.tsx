@@ -1,3 +1,4 @@
+import "../../../../../design/workbench-v25-live.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   formatDurationSmartV25,

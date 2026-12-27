@@ -1,6 +1,16 @@
 import { findByAlias, resolvePageId } from "../../content/wiki/index";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
 import {
+  type ExperienceBackTarget,
+  type ExperienceWikiContextLink,
+  type HardwareLevelParam,
+  parseQwenStep,
+  resolveModelEdition,
+  resolveQwenStepWikiCandidates,
+  resolveQwenVariant,
+  sanitizeAnchor,
+} from "./experienceFrameLite";
+import {
   buildCalculatorReturnToFromDeployAny,
   canRestoreDeployModelOnReturn,
   encodeHardwareDeployOverlayAny,
@@ -12,48 +22,27 @@ import {
   sanitizeCompactCustomModelParam,
 } from "./hardwareDeployOverlay";
 
-export type ModelEdition = "qwen3-8b" | "glm-5-3-flash";
-export type QwenVariant = "8b" | "30b-a3b";
-export type ModelViewId = "play" | "model" | "layer" | "arch";
-
-/** 合法的 GLM 旧深链段号（1..40 整数） */
-export function parseLegacyGlmSegment(params: URLSearchParams): number | null {
-  const raw = params.get("segment")?.trim();
-  if (!raw || !/^\d+$/.test(raw)) return null;
-  const n = Number(raw);
-  return Number.isInteger(n) && n >= 1 && n <= 40 ? n : null;
-}
-
-/** 合法的 Qwen3 计算演示步骤号（1..16 整数，对应 qwen-spec.js QWEN_SEGMENTS[].n；0 为默认整模型总览不透传） */
-export function parseQwenStep(params: URLSearchParams): number | null {
-  const raw = params.get("step")?.trim();
-  if (!raw || !/^\d+$/.test(raw)) return null;
-  const n = Number(raw);
-  return Number.isInteger(n) && n >= 1 && n <= 16 ? n : null;
-}
-
-/**
- * 解析当前 `/model` 或历史课程 `/chapters/:id?experience=1` 路由的模型版本：
- * 1. 显式 `model=glm-5-3-flash` / `model=qwen3-8b` → 按显式参数
- * 2. 未显式传 `model`，但带合法旧深链 `segment`（1..40 整数）或历史课程 `experience=1`（「打开 GLM 计算演示」）→ `"glm-5-3-flash"`
- * 3. 其余默认 → `"qwen3-8b"`
- */
-export function resolveModelEdition(params: URLSearchParams): ModelEdition {
-  const explicit = params.get("model");
-  if (explicit === "glm-5-3-flash") return "glm-5-3-flash";
-  if (explicit === "qwen3-8b") return "qwen3-8b";
-  if (!params.has("model") && (parseLegacyGlmSegment(params) !== null || params.get("experience") === "1")) {
-    return "glm-5-3-flash";
-  }
-  return "qwen3-8b";
-}
-
-/** 解析 Qwen3 内部规格变体（稠密 8B 或 30B-A3B MoE 对照） */
-export function resolveQwenVariant(params: URLSearchParams): QwenVariant {
-  return params.get("variant") === "30b-a3b" ? "30b-a3b" : "8b";
-}
-
-export type HardwareLevelParam = 0 | 1 | 2 | 3 | 4 | "cluster" | "pd-overview";
+export {
+  buildCatalogHrefFromNative,
+  buildHardwareNonDeployParams,
+  buildModelExperienceParams,
+  buildModelSwitchTo,
+  buildModelTabTo,
+  type ExperienceBackTarget,
+  type ExperienceWikiContextLink,
+  type HardwareLevelParam,
+  type ModelEdition,
+  type ModelViewId,
+  parseLegacyGlmSegment,
+  parseQwenStep,
+  type QwenVariant,
+  resolveModelEdition,
+  resolveQwenVariant,
+  sanitizeAnchor,
+  syncGlmSegmentSearchParams,
+  syncQwenStepSearchParams,
+  syncQwenVariantSearchParams,
+} from "./experienceFrameLite";
 
 function computeSinglePoolNodeCount(overlay: HardwareDeployOverlayAny): number {
   const primary = extractPrimaryOverlayPayload(overlay);
@@ -103,23 +92,6 @@ export function parseHardwareLevel(
   }
   const n = Number(raw);
   return Number.isInteger(n) && n >= 0 && n <= 4 ? (n as 0 | 1 | 2 | 3 | 4) : 0;
-}
-
-/** 清洗锚点字符串：剥离首部 `#` 与 ASCII 控制字符 */
-export function sanitizeAnchor(raw: string | null | undefined): string {
-  if (!raw) return "";
-  let cleaned = "";
-  for (const ch of raw) {
-    const code = ch.charCodeAt(0);
-    if (code >= 0x20 && code !== 0x7f) cleaned += ch;
-  }
-  return cleaned.trim().replace(/^#+/, "").trim();
-}
-
-export interface ExperienceBackTarget {
-  to: string;
-  label: string;
-  secondary?: { to: string; label: string } | undefined;
 }
 
 /**
@@ -206,62 +178,6 @@ export function resolveExperienceBackTarget(
   }
   if (wikiTarget) return wikiTarget;
   return { to: "/wiki", label: "返回主章节" };
-}
-
-export interface ExperienceWikiContextLink {
-  to: string;
-  pageId: string;
-  label: string;
-}
-
-function resolveQwenStepWikiCandidates(
-  step: number,
-  variant: QwenVariant,
-): Array<{ pageId: string; shortTitle: string }> {
-  switch (step) {
-    case 1:
-      return [{ pageId: "token", shortTitle: "Token 与分词" }];
-    case 2:
-      return [{ pageId: "embedding", shortTitle: "词嵌入 Embedding" }];
-    case 3:
-      return [{ pageId: "mlp-residual-norm", shortTitle: "Pre-RMSNorm 与残差" }];
-    case 4:
-      return [
-        { pageId: "gqa", shortTitle: "GQA 分组投影" },
-        { pageId: "attention-qkv", shortTitle: "Attention 与 QKV" },
-      ];
-    case 5:
-      return [{ pageId: "attention-qkv", shortTitle: "逐头 QK-Norm 与注意力" }];
-    case 6:
-      return [{ pageId: "rope", shortTitle: "RoPE 旋转位置编码" }];
-    case 7:
-      return [{ pageId: "kv-cache", shortTitle: "KV Cache 显存账" }];
-    case 8:
-      return [
-        { pageId: "attention-qkv", shortTitle: "注意力打分与因果掩码" },
-        { pageId: "gqa", shortTitle: "GQA 分组查询注意力" },
-      ];
-    case 9:
-      return [{ pageId: "attention-qkv", shortTitle: "Softmax 与加权合头" }];
-    case 10:
-      return [{ pageId: "matmul-and-weights", shortTitle: "输出投影与矩阵乘" }];
-    case 11:
-      return [{ pageId: "mlp-residual-norm", shortTitle: "前馈前 RMSNorm" }];
-    case 12:
-      return variant === "30b-a3b"
-        ? [{ pageId: "moe", shortTitle: "MoE 混合专家" }]
-        : [{ pageId: "mlp-residual-norm", shortTitle: "SwiGLU 稠密前馈" }];
-    case 13:
-      return [{ pageId: "mlp-residual-norm", shortTitle: "残差连接与单层输出" }];
-    case 14:
-      return [{ pageId: "layers-and-hidden", shortTitle: "层与隐藏表示" }];
-    case 15:
-      return [{ pageId: "lm-head", shortTitle: "独立输出头 lm_head" }];
-    case 16:
-      return [{ pageId: "sampling", shortTitle: "Sampling 采样选词" }];
-    default:
-      return [];
-  }
 }
 
 /**
@@ -418,47 +334,6 @@ export function appendFromPageToExperienceRoute(route: string, currentId?: strin
   return `${pathname}?${nextQuery}${hashPart}`;
 }
 
-/** 构建原生模型体验模块的干净参数对象（用于 `mountQwenExperience` / `mountGlmExperience`） */
-export function buildModelExperienceParams({
-  edition,
-  variant,
-  viewId,
-  segment,
-  step,
-  layer,
-}: {
-  edition: ModelEdition;
-  variant: QwenVariant;
-  viewId: ModelViewId;
-  segment?: number | null | undefined;
-  step?: number | null | undefined;
-  layer?: string | null | undefined;
-}): URLSearchParams {
-  const next = new URLSearchParams();
-  next.set("site", "1");
-  if (edition === "glm-5-3-flash") {
-    if (
-      viewId === "play" &&
-      typeof segment === "number" &&
-      Number.isInteger(segment) &&
-      segment >= 1 &&
-      segment <= 40
-    ) {
-      next.set("segment", String(segment));
-    }
-    if (viewId === "layer" && layer && /^(0|3|4)$/.test(layer)) {
-      next.set("layer", layer);
-    }
-    return next;
-  }
-  next.set("view", viewId);
-  next.set("variant", variant);
-  if (viewId === "play" && typeof step === "number" && Number.isInteger(step) && step >= 1 && step <= 16) {
-    next.set("step", String(step));
-  }
-  return next;
-}
-
 /** 校验并构建原生硬件 3D 模块的干净参数对象（用于 `mountHardwareExperience`） */
 export function buildHardwareExperienceParams(params: URLSearchParams): URLSearchParams {
   const deployOverlay = parseHardwareDeployOverlayAny(params.get("deploy"));
@@ -522,116 +397,6 @@ export function buildHardwareExperienceParams(params: URLSearchParams): URLSearc
   if (primaryOverlay && rank && /^\d{1,4}$/.test(rank)) next.set("rank", rank);
   if (safeCustomModel) {
     next.set("customModel", safeCustomModel);
-  }
-  return next;
-}
-
-function preserveContextParams(
-  target: URLSearchParams,
-  params: URLSearchParams,
-  chapterId?: string | undefined,
-  routeId?: string | undefined,
-): void {
-  if (routeId) {
-    target.set("experience", "1");
-  } else if (chapterId) {
-    target.set("chapter", chapterId);
-  }
-  const fromPage = params.get("fromPage")?.trim();
-  if (fromPage) target.set("fromPage", fromPage);
-  const fromAnchor = sanitizeAnchor(params.get("fromAnchor"));
-  if (fromAnchor) target.set("fromAnchor", fromAnchor);
-}
-
-/** 构造演示视图 Tab 链接，完整保留模型、变体、GLM 段号与 Wiki 原路返回参数 */
-export function buildModelTabTo({
-  base,
-  viewId,
-  edition,
-  params,
-  chapterId,
-  routeId,
-}: {
-  base: string;
-  viewId: ModelViewId;
-  edition: ModelEdition;
-  params: URLSearchParams;
-  chapterId?: string | undefined;
-  routeId?: string | undefined;
-}): string {
-  const next = new URLSearchParams();
-  next.set("view", viewId);
-  if (edition === "glm-5-3-flash") {
-    next.set("model", "glm-5-3-flash");
-    const seg = parseLegacyGlmSegment(params);
-    if (seg !== null) next.set("segment", String(seg));
-  } else {
-    if (params.get("model") === "qwen3-8b") next.set("model", "qwen3-8b");
-    const variant = resolveQwenVariant(params);
-    if (variant !== "8b" || params.has("variant")) next.set("variant", variant);
-    const step = parseQwenStep(params);
-    if (step !== null) next.set("step", String(step));
-  }
-  preserveContextParams(next, params, chapterId, routeId);
-  return `${base}?${next.toString()}`;
-}
-
-/** 构造顶栏模型架构切换链接，完整保留当前视图与 Wiki 原路返回参数 */
-export function buildModelSwitchTo({
-  base,
-  targetEdition,
-  targetVariant,
-  viewId,
-  params,
-  chapterId,
-  routeId,
-}: {
-  base: string;
-  targetEdition: ModelEdition;
-  targetVariant?: QwenVariant | undefined;
-  viewId: ModelViewId;
-  params: URLSearchParams;
-  chapterId?: string | undefined;
-  routeId?: string | undefined;
-}): string {
-  const next = new URLSearchParams();
-  next.set("view", viewId);
-  if (targetEdition === "glm-5-3-flash") {
-    next.set("model", "glm-5-3-flash");
-    const seg = parseLegacyGlmSegment(params);
-    if (seg !== null) next.set("segment", String(seg));
-  } else {
-    if (routeId || params.get("experience") === "1") next.set("model", "qwen3-8b");
-    const variant = targetVariant ?? resolveQwenVariant(params);
-    if (variant !== "8b") next.set("variant", variant);
-    const step = parseQwenStep(params);
-    if (step !== null) next.set("step", String(step));
-  }
-  preserveContextParams(next, params, chapterId, routeId);
-  return `${base}?${next.toString()}`;
-}
-
-/** 将舞台内部切换的 Qwen3 变体写回父页查询参数（保留其余上下文参数） */
-export function syncQwenVariantSearchParams(params: URLSearchParams, variant: QwenVariant): URLSearchParams {
-  const next = new URLSearchParams(params);
-  if (variant === "8b" && !params.has("variant")) {
-    next.delete("variant");
-  } else {
-    next.set("variant", variant);
-  }
-  return next;
-}
-
-/** 将舞台内部切换的 Qwen3 步骤（1..16，或 null/0 回到整模型总览）原地同步回父页查询参数 */
-export function syncQwenStepSearchParams(
-  params: URLSearchParams,
-  step: number | null | undefined,
-): URLSearchParams {
-  const next = new URLSearchParams(params);
-  if (typeof step === "number" && Number.isInteger(step) && step >= 1 && step <= 16) {
-    next.set("step", String(step));
-  } else {
-    next.delete("step");
   }
   return next;
 }

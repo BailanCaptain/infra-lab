@@ -221,7 +221,7 @@ $$\text{ratio}_{\text{decode}} = \frac{256 \times 1}{2048} = \mathbf{12.5\%}$$
 | [Recompute Scheduler](recompute-scheduler.md) | 仅限 PD（预填充/解码）分离的 decode 节点生效；P 节点告警并自动关闭，混合部署或无角色直接抛错 |
 | [Short Request First](short-request-first.md) | 短提示词优先插队（要求 `fcfs` 且仅限 P 节点或 PD 混合节点，与批作业调度器互斥） |
 | [Batch Job Aware Scheduler](batch-job-aware-scheduler.md) | 按批任务与长度层级排程（与短请求优先互斥） |
-| `ProfilingChunkScheduler` | 启动时剖析 prefill 耗时决定分块大小（`v0.30.0` 异步需配 MRV2；`v0.34.0+` 已移除，见上方版本切片） |
+| `ProfilingChunkScheduler` | 启动时剖析 prefill 耗时决定分块大小（`v0.30.0` 异步需配 MRV2；`v0.34.0+` 已移除，见文末「对照源码 · [版本差异](#版本差异)」） |
 
 ## 请求还在排队为什么预算没用完
 
@@ -268,7 +268,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 | `--scheduling-policy` | `fcfs`（默认）或 `priority` | 写入 `SchedulerConfig.policy`；`priority` 按数值升序（数值越小越优先）、同值比到达时间 |
 | `--scheduler-reserve-full-isl` / `--no-...` | `bool`，默认 `True` | `waiting` 准入先检查完整输入所需总块数，检查与实际当步借块分开 |
 | `--prefill-schedule-interval` | `int >= 1`，默认 `1`（关闭跨 DP 间隔） | 仅多 DP 组按步计数发出节流信号；`0` 在配置校验报错 |
-| `--async-scheduling` / `--no-async-scheduling` | `bool | None`，默认 `None` 自动判定 | 详见 [异步调度](async-scheduling.md#怎么开) |
+| `--async-scheduling` / `--no-async-scheduling` | `bool \| None`，默认 `None` 自动判定 | 详见 [异步调度](async-scheduling.md#怎么开) |
 | `--scheduler-cls` | 默认 `None` | 留空才按异步开关自动选类；显式指定类名会跳过自动切换 |
 
 **预算与条数的自动派生顺序**：未显式传参时，先按硬件显存分档取默认表（`≥160 GiB` 为 `16384/1024`，`≥70 GiB` 非 A100 为 `serve 8192 / LLM 16384` 配 `1024`，其余为 `serve 2048 / LLM 8192` 配 `256`；`v0.30.0` 昇腾在 CLI 早期 `torch.npu` 未初始化时查询抛 `NotImplementedError` 落入默认 `<70 GiB` 档）；若 `performance_mode="throughput"` 则仅将未显式指定的项翻倍；随后封顶为 `条数 × max_model_len`，未显式传条数时再取 `min(条数, 最终预算)`。

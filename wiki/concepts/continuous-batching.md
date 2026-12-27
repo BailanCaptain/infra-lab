@@ -189,7 +189,7 @@ file: continuous-batching-specimen-padding
 | --- | --- | --- |
 | **`recompute_scheduler_enable: true`** | [`RecomputeScheduler`](recompute-scheduler.md) / `AsyncRecomputeScheduler` | **仅限 P/D 分离的 D 节点**（`kv_role="kv_consumer"`）；混部节点开启直接抛 `ValueError`，P 节点告警忽略。可配 [`PreemptOffloadConnector`](recompute-cpu-offload.md) 将被抢占 KV 暂存主机内存免重算 |
 | **`batch_job_sched_config.enabled: true`** | [`BatchJobAwareScheduler`](batch-job-aware-scheduler.md) / `BatchJobAwareAsyncScheduler` | 面向大批量并发防抢占抖动：限制活跃作业数 `max_jobs` 并预留安全块水位 `reserve_margin_blocks`；与 [`short_request_first_config`](short-request-first.md) 互斥（同开抛 `ValueError`） |
-| **`profiling_chunk_config.enabled: true`** | [`ProfilingChunkScheduler`](../params/profiling-chunk-config.md) | 仅在流水线并行 `PP > 1` 下按耗时拟合动态分块尺寸，与 [`enable_balance_scheduling`](balance-scheduling.md) 及 `dyntra_lb` 互斥。异步仅支持 MRV2，使用 `ProfilingChunkAsyncScheduler`（`v0.34.0+` 已移除，见上方版本切片） |
+| **`profiling_chunk_config.enabled: true`** | [`ProfilingChunkScheduler`](../params/profiling-chunk-config.md) | 仅在流水线并行 `PP > 1` 下按耗时拟合动态分块尺寸，与 [`enable_balance_scheduling`](balance-scheduling.md) 及 `dyntra_lb` 互斥。异步仅支持 MRV2，使用 `ProfilingChunkAsyncScheduler`（`v0.34.0+` 已移除，见文末「对照源码 · [版本差异](#版本差异)」） |
 
 ### Ascend 910B3 并发扩展实测标尺与相邻机制分工
 
@@ -201,7 +201,7 @@ file: continuous-batching-specimen-padding
 | `c=4` | `50.04` | `3.93×` | `161.14` | `79.28` | `12.61` |
 | **`c=16`** | **`195.28`** | **`15.34×`** | `222.17` | **`80.77`** (`+2.84%`) | `12.38` |
 
-并发从 `1` 扩到 `16` 时，16 条请求同批分摊同一份 `15.29 GiB` 权重读取，单用户中位 TPOT 仅微增 `+2.23 ms`（`+2.84%`），整卡输出吞吐跃升 **`15.34×`**（注：上述为 vLLM V1 连续批处理多并发实测，静态批处理与连续批处理的同机 A/B 对比暂无本站 `Ascend 910B3` 实测；前文 `R1/R2/R3` 6 步对 4 步与 `20` 块池均为机制教学示意）。
+并发从 `1` 扩到 `16` 时，16 条请求同批分摊同一份常驻已加载权重（`15.29 GiB` 实测驻留显存）的逐层读取，单用户中位 TPOT 仅微增 `+2.23 ms`（`+2.84%`），整卡输出吞吐跃升 **`15.34×`**（注：上述为 vLLM V1 连续批处理多并发实测，静态批处理与连续批处理的同机 A/B 对比暂无本站 `Ascend 910B3` 实测；前文 `R1/R2/R3` 6 步对 4 步与 `20` 块池均为机制教学示意）。
 
 本页与四篇相邻机制页的分工边界如下：
 

@@ -30,7 +30,7 @@
   <rect x="296" y="46" width="590" height="90" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
   <text x="312" y="73" font-size="15" font-weight="700" fill="#4c65b6">家族一（传统倍乘型）：linear / dynamic 等</text>
   <text x="312" y="99" font-size="14" fill="#17211f">推导最大上下文 = <tspan font-family="var(--font-mono)" font-weight="700">max_position_embeddings × factor</tspan></text>
-  <text x="312" y="123" font-size="13.5" font-weight="600" fill="#c78300">容错兜底：若误填 "factor": null → 告警并回退 factor = 1.0</text>
+  <text x="312" y="123" font-size="13.5" font-weight="600" fill="#936300">容错兜底：若误填 "factor": null → 告警并回退 factor = 1.0</text>
 
   <!-- Branch 2: Already final length -->
   <path d="M 254 190 L 292 190" fill="none" stroke="#087f73" stroke-width="1.7" marker-end="url(#ropeAhTeal)"/>

@@ -32,6 +32,8 @@ aliases:
   - Whisper ASR
   - is_encoder_decoder
   - AttentionType.ENCODER_DECODER
+  - BERT
+  - BGE
 chapters:
   - '05'
 order: 85
@@ -86,7 +88,7 @@ updated: '2026-12-02'
 - 发来一段文字，希望存进检索库。模型把各位置的表示汇成一个向量，叫**池化**（Pooling）。文本向量化（Embedding）、检索重排（Reranker）和奖励打分（Reward）都能走 `--runner pooling` 路径，直接输出向量或分数，无需循环选词。
 - 发来一段录音，希望得到文字。语音识别模型 Whisper 先用编码器提取声音特征，解码器再参照这些特征逐词生成转写。它仍然需要自回归解码。
 
-完整的文字生成过程见[请求全景](request-overview.md)，也可在[模型探索 3D 沙盘](/#/model)回看各层的分工。
+完整的文字生成过程见[请求全景](request-overview.md)，也可在[模型探索 3D 沙盘](#/model)回看各层的分工。
 
 ## 三条执行主线对比：Generate、Pooling 与 Encoder-Decoder
 

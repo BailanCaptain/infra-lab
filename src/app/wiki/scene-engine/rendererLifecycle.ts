@@ -4,10 +4,11 @@ import { scenePalette, subscribeSceneTheme } from "../scene-palette";
 import {
   acquireStudioEnvironment,
   getProtectedSharedTextures,
+  isProtectedPrototypeGeometry,
   releaseOwnedGlbSceneLease,
   releaseStudioEnvironment,
 } from "./assetPool";
-import { type GpuTier, isFusedOnDemand, probeGpuTier } from "./gpuFuse";
+import { type GpuTier, isFusedOnDemand, probeGpuTier, recommendedDpr } from "./gpuFuse";
 
 export type ScenePalette = ReturnType<typeof scenePalette>;
 export type DualTone = readonly [porcelain: number, basalt: number];
@@ -58,6 +59,7 @@ export interface ManagedSceneRenderer {
   readonly fused: boolean;
   getPalette(): ScenePalette;
   isDisposed(): boolean;
+  setGpuTier(tier: GpuTier): void;
   setResizeHandler(fn: (width: number, height: number) => void, target?: HTMLElement): void;
   syncSize(): void;
   onTheme(fn: (palette: ScenePalette) => void): () => void;
@@ -125,7 +127,9 @@ export function disposeThreeTree(
     }
   }
   for (const instance of instances) instance.dispose();
-  for (const geo of geometries) if (!options.skipGeometries?.has(geo)) geo.dispose();
+  for (const geo of geometries) {
+    if (!options.skipGeometries?.has(geo) && !isProtectedPrototypeGeometry(geo)) geo.dispose();
+  }
   for (const tex of textures) if (!protectedTextures.has(tex)) tex.dispose();
   for (const mat of materials) mat.dispose();
   if (options.extraResources) for (const res of options.extraResources) res.dispose();
@@ -142,16 +146,18 @@ export function createManagedSceneRenderer(
   const renderer = new T.WebGLRenderer({ alpha: opts.alpha ?? true, antialias: opts.antialias ?? true });
   const gpuTier = probeGpuTier(renderer);
   const fused = isFusedOnDemand(gpuTier);
-  // 2x Retina pixelRatio invariant across all WikiScene optical instruments.
-  const retinaDpr = typeof window !== "undefined" ? Math.min(window.devicePixelRatio || 1, 2) : 1;
-  const floored =
-    opts.minHardwareDpr !== undefined && !fused ? Math.max(retinaDpr, opts.minHardwareDpr) : retinaDpr;
-  renderer.setPixelRatio(
-    opts.maxPixelRatio !== undefined ? Math.min(floored, opts.maxPixelRatio) : Math.min(floored, 2),
-  );
+  let activeTier: GpuTier = gpuTier;
+  const applyDprForTier = (tier: GpuTier) => {
+    const tierDpr = recommendedDpr(tier);
+    const floored =
+      opts.minHardwareDpr !== undefined && tier === "L0" ? Math.max(tierDpr, opts.minHardwareDpr) : tierDpr;
+    const cap = opts.maxPixelRatio !== undefined ? Math.min(floored, opts.maxPixelRatio) : floored;
+    renderer.setPixelRatio(cap);
+  };
+  applyDprForTier(activeTier);
   renderer.toneMapping = T.AgXToneMapping;
   renderer.domElement.setAttribute("aria-hidden", "true");
-  host.dataset.gpuTier = gpuTier;
+  host.dataset.gpuTier = activeTier;
 
   const exposure: DualTone = opts.exposure ?? [1.04, 1.08];
   const envIntensity: DualTone = opts.envIntensity ?? [0.36, 0.45];
@@ -244,6 +250,13 @@ export function createManagedSceneRenderer(
     fused,
     getPalette: () => palette,
     isDisposed: () => disposed,
+    setGpuTier(nextTier: GpuTier) {
+      if (disposed || nextTier === activeTier) return;
+      activeTier = nextTier;
+      host.dataset.gpuTier = nextTier;
+      applyDprForTier(nextTier);
+      syncSize();
+    },
     setResizeHandler(fn, target) {
       resizeHandler = fn;
       if (target) observeTarget = target;

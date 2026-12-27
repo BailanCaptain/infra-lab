@@ -16,6 +16,7 @@ export interface MountExperienceOptions {
 
 export interface MountedExperience {
   updateDeployment: (params: URLSearchParams, rank: number) => boolean;
+  syncNavigation?: (params: URLSearchParams) => boolean;
   selectRank: (rank: number) => void;
   showLevel: (level: number | "cluster" | "pd-overview") => void;
   setDeploymentLayer: (layer: "placement" | "memory" | "communication") => void;

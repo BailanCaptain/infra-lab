@@ -1,6 +1,14 @@
 import { ensureKernelsLoaded } from "./kernels";
 import type { CompiledStepClock } from "./stepLayerClock";
 import { createStepTimeCache, type StepTimeCacheOptions } from "./stepTimeCache";
+import { checkWorkbenchDeploymentBounds, evaluateWorkbenchDeployment } from "./trace/deploymentEvaluator";
+import { compareWorkbenchRunsV2 } from "./trace/exportBuilder";
+import { runWorkbenchSimulationSync } from "./trace/simulationRunner";
+import type {
+  WorkbenchDeploymentInput,
+  WorkbenchDeploymentReport,
+  WorkbenchSimulationRun,
+} from "./trace/types";
 import type {
   ComparisonReportV2,
   LaneKey,
@@ -12,15 +20,6 @@ import type {
   RunIdentity,
   SimulationCommand,
 } from "./workbenchContracts";
-import {
-  checkWorkbenchDeploymentBounds,
-  compareWorkbenchRunsV2,
-  evaluateWorkbenchDeployment,
-  runWorkbenchSimulationSync,
-  type WorkbenchDeploymentInput,
-  type WorkbenchDeploymentReport,
-  type WorkbenchSimulationRun,
-} from "./workbenchTrace";
 import { buildPdGatewayAbReport } from "./workbenchV2Compare";
 import {
   buildRunIdentity,

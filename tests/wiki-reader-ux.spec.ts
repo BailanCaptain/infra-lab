@@ -2,7 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 
 /**
  * 知识库阅读页的桌面端布局与导航（1440 宽）：
- * 正文与本页目录作为阅读整体居中，最宽 --wiki-measure（1200），放不下目录时退成按钮；
+ * 正文遵循 --wiki-prose-measure（680）、常规图 --wiki-measure（752）、破栏交互容器 --wiki-article-measure（1080），
  * 问答侧栏占一列、把正文往左挤；左侧目录换页不丢展开状态；焦点去向明确。
  * 需要另起服务时用 UX_BASE_URL 指过去，不影响默认的 4173。
  */
@@ -80,14 +80,19 @@ test("左侧目录：换到远处的页，当前项滚进目录可视范围，�
   await expect(page.locator("#main-content")).toBeFocused();
 });
 
-test("--wiki-measure 只定义一次：正文最宽 1200", async ({ page }) => {
+test("1440px 桌面度量令牌与图容积一致：prose=680、measure=752、article=1080", async ({ page }) => {
   await openWiki(page, "collective-communication");
-  const measure = await page
-    .locator("article.wiki-article")
-    .evaluate((el) => Number.parseFloat(getComputedStyle(el).getPropertyValue("--wiki-measure")));
-  expect(measure).toBe(1200);
+  const measures = await page.locator("article.wiki-article").evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return {
+      prose: Number.parseFloat(cs.getPropertyValue("--wiki-prose-measure")),
+      diagram: Number.parseFloat(cs.getPropertyValue("--wiki-measure")),
+      article: Number.parseFloat(cs.getPropertyValue("--wiki-article-measure")),
+    };
+  });
+  expect(measures).toEqual({ prose: 680, diagram: 752, article: 1080 });
   const article = await rectOf(page, "article.wiki-article");
-  expect(article.width).toBeLessThanOrEqual(measure);
+  expect(article.width).toBeLessThanOrEqual(measures.article + 1);
   expect(await figureOverflow(page)).toBe(0);
 });
 
@@ -97,7 +102,8 @@ test("侧栏焦点：打开到当前页签，Home/End 切页签，aria-controls 
   await openWiki(page, "token");
   await page.getByTestId("chat-open").click();
   const tabs = page.getByRole("tab");
-  await expect(tabs.first()).toBeFocused();
+  // Static preview defaults to the Evidence tab while live API mode defaults to Chat; whichever tab is active receives focus.
+  await expect(page.locator('[role="tab"][aria-selected="true"]')).toBeFocused();
   for (const tab of await tabs.all()) {
     const controls = await tab.getAttribute("aria-controls");
     expect(controls).toBeTruthy();
@@ -141,7 +147,7 @@ const intersects = (a: Rect, b: Rect) =>
 async function expectTocClear(page: Page) {
   const side = page.getByTestId("pagetoc-side");
   if (!(await side.isVisible())) {
-    await expect(page.getByRole("button", { name: "本页目录" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^大纲\s*\(\d+\)/ })).toBeVisible();
     return;
   }
   const toc = await rectOf(page, '[data-testid="pagetoc-side"]');
@@ -174,9 +180,10 @@ for (const viewport of [1440, 1920]) {
       expect(closed.width).toBeGreaterThanOrEqual(800);
       expect(closed.width).toBeLessThanOrEqual(1200);
       if (closed.width >= 934) expect(await figureOverflow(page)).toBe(0);
+      const spine = await rectOf(page, ".wiki-article-head");
       const breadcrumb = await rectOf(page, ".reader-breadcrumb");
       const pagination = await rectOf(page, ".reader-pagination");
-      expect(Math.abs(breadcrumb.left - closed.left)).toBeLessThanOrEqual(1);
+      expect(Math.abs(breadcrumb.left - spine.left)).toBeLessThanOrEqual(1);
       expect(Math.abs(pagination.left - closed.left)).toBeLessThanOrEqual(1);
       await expectTocClear(page);
       if (directory === "默认") await page.screenshot({ path: testInfo.outputPath("reader-closed.png") });

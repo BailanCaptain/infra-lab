@@ -7,6 +7,7 @@ import {
   type DeploymentPlanSnapshot,
   defaultDie,
 } from "@/sim/pareto/a3/workbenchSnapshots";
+import { type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
 
 const EP_DOT_KEYS = Array.from({ length: 16 }, (_, n) => `dot-${n}`);
 
@@ -24,10 +25,14 @@ export function ModelParallelTree({
   plan,
   selected,
   onPick,
+  activeSegment = null,
+  onHoverSegment,
 }: {
   plan: DeploymentPlanSnapshot;
   selected: DeploymentDie;
   onPick: (die: DeploymentDie) => void;
+  activeSegment?: HbmCausalSegment | null;
+  onHoverSegment?: (seg: HbmCausalSegment | null) => void;
 }) {
   const { spec } = plan.report.model;
   const role = plan.report.roles.find((r) => r.role === selected.role)!;
@@ -36,8 +41,20 @@ export function ModelParallelTree({
   const firstMoe = spec.layers.findIndex((l) => l.mlp.kind === "moe");
   const layer = spec.layers[Math.max(0, firstMoe)];
   const moe = layer?.mlp.kind === "moe" ? layer.mlp : null;
-  const dense = firstMoe < 0 ? spec.numLayers : firstMoe;
   const moeCount = spec.layers.filter((l) => l.mlp.kind === "moe").length;
+  const dense = Math.max(0, spec.numLayers - moeCount);
+  const attnKinds = Array.from(
+    new Set(
+      spec.layers.map((l) => (l.attention.kind === "linear_kda" ? "KDA" : l.attention.kind.toUpperCase())),
+    ),
+  );
+  const attentionKindLabel = attnKinds.join(" + ") || (layer?.attention.kind.toUpperCase() ?? "ATTN");
+  const totalExpertsWithEplb = (r: RoleDeployment) => {
+    if (!moe) return 0;
+    const redundant =
+      r.enableEp && r.plan.inputSummary.enableEplb ? (r.plan.inputSummary.numRedundantExperts ?? 0) : 0;
+    return moe.numExperts + redundant;
+  };
   const group = plan.hosts.filter((h) => h.instanceId === selected.instanceId).flatMap((h) => h.dies);
   const tp = group.filter((d) => d.tpGroupId === selected.tpGroupId);
   const ep = group.filter(
@@ -189,7 +206,8 @@ export function ModelParallelTree({
             const repDie = rHosts[0] ? defaultDie(rHosts[0]) : undefined;
             const epWorld = r.enableEp ? r.plan.inputSummary.epWorldSize : r.tpSize;
             const diesPerInst = r.nodesPerInstance * (rHosts[0]?.dies.length ?? 0);
-            const expPerDie = r.enableEp ? Math.round(moe.numExperts / epWorld) : moe.numExperts;
+            const totalExp = totalExpertsWithEplb(r);
+            const expPerDie = r.enableEp ? Math.ceil(totalExp / Math.max(1, epWorld)) : totalExp;
             const expGiB = repDie ? (repDie.weights.routedExpertBytes / GIB).toFixed(1) : "0.0";
             const label = r.role === "prefill" ? "Prefill" : "Decode";
             const epTag = r.enableEp ? `EP${epWorld}` : `TP${r.tpSize}`;
@@ -222,7 +240,8 @@ export function ModelParallelTree({
       );
     }
     const expWorld = role.enableEp ? inputSummary.epWorldSize : role.tpSize;
-    const expPerDie = role.enableEp ? Math.round(moe.numExperts / expWorld) : moe.numExperts;
+    const totalExp = totalExpertsWithEplb(role);
+    const expPerDie = role.enableEp ? Math.ceil(totalExp / Math.max(1, expWorld)) : totalExp;
     const expGiB = (weights.routedExpertBytes / GIB).toFixed(1);
     const weightPct = Math.round((selected.capacity.weight / selected.capacity.hbm) * 100);
     return (
@@ -248,7 +267,27 @@ export function ModelParallelTree({
   };
 
   return (
-    <aside className="wb2-tree">
+    <aside
+      className="wb2-tree"
+      aria-label="模型结构与并行切分"
+      data-causal-segment={activeSegment ?? ""}
+      onPointerOver={(e) => {
+        if (!onHoverSegment) return;
+        const target = e.target instanceof Element ? e.target.closest("[data-causal-seg]") : null;
+        onHoverSegment(toHbmCausalSegment(target?.getAttribute("data-causal-seg")));
+      }}
+      onPointerLeave={() => onHoverSegment?.(null)}
+      onFocus={(e) => {
+        if (!onHoverSegment) return;
+        const target = e.target instanceof Element ? e.target.closest("[data-causal-seg]") : null;
+        onHoverSegment(toHbmCausalSegment(target?.getAttribute("data-causal-seg")));
+      }}
+      onBlur={(e) => {
+        if (!onHoverSegment) return;
+        if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+        onHoverSegment(null);
+      }}
+    >
       <h2>模型结构与并行切分</h2>
       {plan.report.roles.length > 1 ? (
         <div className="wb2-pools">
@@ -273,19 +312,28 @@ export function ModelParallelTree({
           混部 · {parallelLabel(role)} · {group.length} Ranks
         </div>
       )}
-      <div className="wb2-layer">
+      <div
+        className="wb2-layer"
+        data-causal-seg="weight"
+        data-causal-active={activeSegment === "weight" ? "true" : undefined}
+      >
         <b>Embedding</b>词表嵌入
       </div>
       {dense > 0 && (
-        <div className="wb2-layer">
-          <b>L0–L{dense - 1}</b>Dense 层（×{dense}）
+        <div
+          className="wb2-layer"
+          data-causal-seg="weight"
+          data-causal-active={activeSegment === "weight" ? "true" : undefined}
+        >
+          <b>{firstMoe === dense ? `L0–L${dense - 1}` : "Dense"}</b>Dense 层（×{dense}）
         </div>
       )}
       <div className="wb2-layer wb2-layer-main">
         {moe && (
           <div className="wb2-moe-head">
             <b>
-              L{firstMoe}–L{spec.numLayers - 1} · MoE 主干（×{moeCount}）
+              {firstMoe + moeCount === spec.numLayers ? `L${firstMoe}–L${spec.numLayers - 1}` : "MoE"} · MoE
+              主干（×{moeCount}）
             </b>
             <span className="wb2-moe-tag">
               每层按 TP{role.tpSize}
@@ -293,20 +341,29 @@ export function ModelParallelTree({
             </span>
           </div>
         )}
-        <div className="wb2-matrix">
+        <div
+          className="wb2-matrix"
+          data-causal-seg="weight"
+          data-causal-active={activeSegment === "weight" || activeSegment === "kv" ? "true" : undefined}
+        >
           <div className="wb2-matrix-head">
             <strong>
-              {layer?.attention.kind.toUpperCase()} 注意力权重矩阵 ·{" "}
-              {tp.length > 1 ? `${tp.length} 等份竖切` : "整芯承载"}
+              {attentionKindLabel} 注意力权重矩阵 · {tp.length > 1 ? `${tp.length} 等份竖切` : "整芯承载"}
             </strong>
             <span className="wb2-metric-pill">
-              TP{role.tpSize} · {attnGiB} GiB/Die
+              {activeSegment === "kv"
+                ? `KV · ${(selected.capacity.kv / GIB).toFixed(1)} GiB/Die`
+                : `TP${role.tpSize} · ${attnGiB} GiB/Die`}
             </span>
           </div>
           {renderTpMatrix()}
           <div className="wb2-matrix-caption">
             <span>
-              {tp.length > 1 ? `${tp.length - 1} 条竖切虚线平分注意力权重矩阵` : "单芯承载完整注意力权重矩阵"}
+              {activeSegment === "kv"
+                ? `单 Die 可用 ${selected.capacity.availableBlocks.toLocaleString("en-US")} 个 Paged KV 块`
+                : tp.length > 1
+                  ? `${tp.length - 1} 条竖切虚线平分注意力权重矩阵`
+                  : "单芯承载完整注意力权重矩阵"}
             </span>
             <span className="wb2-mono">
               每芯分摊 1/{role.tpSize} = {attnGiB} GiB
@@ -314,7 +371,11 @@ export function ModelParallelTree({
           </div>
         </div>
         {moe && moe.numSharedExperts > 0 && (
-          <div className="wb2-shared">
+          <div
+            className="wb2-shared"
+            data-causal-seg="weight"
+            data-causal-active={activeSegment === "weight" ? "true" : undefined}
+          >
             <span>
               <strong>共享专家 FFN</strong> · 全芯协同
             </span>
@@ -322,7 +383,13 @@ export function ModelParallelTree({
           </div>
         )}
         {moe && (
-          <div className="wb2-matrix">
+          <div
+            className="wb2-matrix"
+            data-causal-seg="weight"
+            data-causal-active={
+              activeSegment === "weight" || activeSegment === "activation" ? "true" : undefined
+            }
+          >
             <div className="wb2-matrix-head">
               <strong>
                 Top-{moe.topK} Router · {moe.numExperts} 路由专家{role.enableEp ? "池切分" : ""}
@@ -337,21 +404,50 @@ export function ModelParallelTree({
             {renderEpContrast()}
           </div>
         )}
-        <div className="wb2-current" data-selected-shard="true" data-testid="wb2-binding">
+        <div
+          className="wb2-current"
+          data-selected-shard="true"
+          data-testid="wb2-binding"
+          data-causal-active={
+            activeSegment === "kv" || activeSegment === "activation" || activeSegment === "reserve"
+              ? "true"
+              : undefined
+          }
+        >
           <span>
             Card {selected.cardIndex} · Die {selected.dieIndex} → Rank {selected.rank} · TP
             {selected.memory.tp}
             {selected.epGroupId ? ` / EP${selected.memory.ep}` : ""}
           </span>
-          {selected.epGroupId && <span className="wb2-ep-range"> {expertRange(selected.memory.ep)}</span>}
+          {activeSegment === "kv" ? (
+            <span className="wb2-ep-range">KV {(selected.capacity.kv / GIB).toFixed(2)} GiB</span>
+          ) : activeSegment === "activation" ? (
+            <span className="wb2-ep-range">
+              激活/运行时 {(selected.capacity.runtime / GIB).toFixed(2)} GiB
+            </span>
+          ) : activeSegment === "reserve" ? (
+            <span className="wb2-ep-range">
+              预算外预留 {((selected.capacity.hbm - selected.capacity.budget) / GIB).toFixed(2)} GiB
+            </span>
+          ) : (
+            selected.epGroupId && <span className="wb2-ep-range"> {expertRange(selected.memory.ep)}</span>
+          )}
         </div>
       </div>
       {spec.numMtpLayers > 0 && (
-        <div className="wb2-layer">
+        <div
+          className="wb2-layer"
+          data-causal-seg="weight"
+          data-causal-active={activeSegment === "weight" ? "true" : undefined}
+        >
           <b>L{spec.numLayers} MTP</b>多词预测层（×{spec.numMtpLayers}）
         </div>
       )}
-      <div className="wb2-layer">
+      <div
+        className="wb2-layer"
+        data-causal-seg="weight"
+        data-causal-active={activeSegment === "weight" ? "true" : undefined}
+      >
         <b>LM Head</b>输出头
       </div>
     </aside>

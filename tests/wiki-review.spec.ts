@@ -269,7 +269,7 @@ test("reject requires a reason and keeps the formal library unchanged", async ({
 });
 
 test("stale publication reports the conflict and never displays a false success", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1280, height: 844 });
   await saveFromChat(page);
   // 待审包只盯本包依赖的文件（2026-09-23）：改的是本包要消耗的草稿才算冲突，改别的页不算
   const draft = `wiki/_drafts/answer-${answerId}.md`;

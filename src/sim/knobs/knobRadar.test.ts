@@ -592,6 +592,30 @@ describe("Ascend Knob Wave-2 Fixes & Source Audits", () => {
     );
     expect(validA2.blockers).toHaveLength(0);
 
+    // #88 P1: A5 supports quantized_all_reduce_config (default mxfp8); quant_dtype allowlist accepts int8/mxfp8; A5 int8 requires explicit min_numel
+    const validA5Mxfp8 = evaluateKnobRecipe(
+      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.34.0", soc: "A5", tpSize: 4 },
+      { cfg_quantized_all_reduce_config: '{"enable":true,"quant_dtype":"mxfp8"}' },
+    );
+    expect(validA5Mxfp8.blockers).toHaveLength(0);
+    assertFixActionResolvesFinding(
+      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.34.0", soc: "A5", tpSize: 4 },
+      { cfg_quantized_all_reduce_config: '{"enable":true,"quant_dtype":"int8"}' },
+      "rule-quantized-ar-a5-int8-min-numel",
+    );
+
+    // #88 P1: v0.34.0 / main preserve graph-compilation switches under PIECEWISE and drop static=True,ex=False config assertion
+    const v34Piecewise = evaluateKnobRecipe(
+      { ...DEFAULT_SANDBOX_CONTEXT, version: "v0.34.0", soc: "A2", graphMode: "PIECEWISE" },
+      { cfg_enable_npugraph_ex: true, cfg_enable_static_kernel: true },
+    );
+    expect(v34Piecewise.findings.some((f) => f.id === "rule-static-kernel-graph-reset")).toBe(false);
+    const v34StaticNoEx = evaluateKnobRecipe(
+      { ...DEFAULT_SANDBOX_CONTEXT, version: "main", soc: "A2", graphMode: "FULL_DECODE_ONLY" },
+      { cfg_enable_npugraph_ex: false, cfg_enable_static_kernel: true },
+    );
+    expect(v34StaticNoEx.findings.some((f) => f.id === "rule-static-kernel-missing-npugraph")).toBe(false);
+
     const engramPreset = KNOB_RECIPE_PRESETS.find((p) => p.id === "preset-deepseek-engram-multistream")!;
     expect(engramPreset.selections.cfg_quantized_all_reduce_config).toBeUndefined();
     expect(evaluateKnobRecipe(engramPreset.context, engramPreset.selections).blockers).toHaveLength(0);

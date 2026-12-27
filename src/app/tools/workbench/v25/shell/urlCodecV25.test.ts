@@ -6,7 +6,13 @@ import { mainSite, siteAt } from "../../../../../content/town/catalogue";
 import { workshopLink } from "../../../../../content/town/handoff";
 import { encodeDoctorCommandParam } from "../../../quickDoctorLink";
 import { InferenceWorkbench } from "../../InferenceWorkbench";
+import {
+  buildCleanTopologySwitchOverrides,
+  extractCleanPdPoolOverrides,
+  listWorkbenchModelPresets,
+} from "../../workbenchSimBridge";
 import { GOLDEN_RECIPE_CONFIGS_V25, parseV25UrlParams, serializeV25UrlParams } from "./urlCodecV25";
+import { resolveWorkbenchUrlSnapshot } from "./urlSnapshotResolver";
 
 function renderToolsSsr(url: string): string {
   return renderToStaticMarkup(
@@ -369,7 +375,8 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
 
     const ch36 = parseV25UrlParams(new URLSearchParams("card=a2-64g&hbm=60.96&u=0.9"));
     expect(ch36.visibleHbmGiB).toBeCloseTo(60.96, 4);
-    expect(ch36.initialOverridesA.gpuMemoryUtilization).toBeCloseTo((60.96 / 64) * 0.9, 4);
+    expect(ch36.initialOverridesA.totalDeviceGiB).toBeCloseTo(60.96, 4);
+    expect(ch36.initialOverridesA.gpuMemoryUtilization).toBeCloseTo(0.9, 4);
 
     const openBench = parseV25UrlParams(
       new URLSearchParams("load.input=2048&load.output=256&load.concurrency=16&load.qps=3.5"),
@@ -380,6 +387,46 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
       concurrency: 16,
       qps: 3.5,
     });
+
+    // Legacy stage aliases, knob/rank/weightRev deep-links, non-blocking clamp notice, and wb.cfg round-trip
+    const legacyPerf = parseV25UrlParams(
+      new URLSearchParams("tab=perf&knob=env_hccl_buffsize&rank=3&weightRev=rev123456"),
+    );
+    expect(legacyPerf.stage).toBe("perf");
+    expect(legacyPerf.knobId).toBe("env_hccl_buffsize");
+    expect(legacyPerf.initialRank).toBe(3);
+    expect(legacyPerf.weightRevision).toBe("rev123456");
+    expect(legacyPerf.initialOverridesA.weightRevision).toBe("rev123456");
+    expect(legacyPerf.parseError).toBeNull();
+
+    const legacyLive = parseV25UrlParams(new URLSearchParams("view=runtime&maxLen=0"));
+    expect(legacyLive.stage).toBe("live");
+    expect(legacyLive.parseError).toBeNull();
+    expect(legacyLive.notice).toContain("maxLen=0");
+
+    const serializedHbm = serializeV25UrlParams({
+      stage: "deploy",
+      side: "A",
+      experimentId: "exp-hbm",
+      axis: null,
+      pointId: null,
+      runId: null,
+      focus: null,
+      align: "absolute",
+      recipe: null,
+      overridesA: {
+        cardId: "a2-64g",
+        totalDeviceGiB: 60.96,
+        weightRevision: "rev123456",
+        gpuMemoryUtilization: 0.9,
+      },
+    });
+    const roundTrippedHbm = parseV25UrlParams(serializedHbm);
+    expect(roundTrippedHbm.parseError).toBeNull();
+    expect(roundTrippedHbm.visibleHbmGiB).toBeCloseTo(60.96, 4);
+    expect(roundTrippedHbm.initialOverridesA.totalDeviceGiB).toBeCloseTo(60.96, 4);
+    expect(roundTrippedHbm.initialOverridesA.gpuMemoryUtilization).toBeCloseTo(0.9, 4);
+    expect(roundTrippedHbm.weightRevision).toBe("rev123456");
   });
 
   it("delta-encodes large A/B experiments, runtime load/SLO, and marks session-only imports explicitly (P2-12, P2-13)", () => {
@@ -573,9 +620,12 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
       "vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --max-model-len 4096",
     );
     const pdParsed = parseV25UrlParams(new URLSearchParams(`topology=pd&pcmd=${pdPrefill}&dcmd=${pdDecode}`));
-    expect(pdParsed.initialOverridesA.maxModelLen).toBeUndefined();
-    expect(pdParsed.initialOverridesA.maxNumBatchedTokens).toBeUndefined();
-    expect(pdParsed.initialOverridesA.maxNumSeqs).toBeUndefined();
+    expect(pdParsed.parseError).toBeNull();
+    expect(pdParsed.initialOverridesA.topology).toBe("pd");
+    const pdExplicitSsr = renderToolsSsr(`/tools?topology=pd&pcmd=${pdPrefill}&dcmd=${pdDecode}`);
+    expect(pdExplicitSsr).not.toContain('data-testid="wb25-unrecoverable-state"');
+    expect(pdExplicitSsr).toContain("2,048");
+    expect(pdExplicitSsr).toContain("4K");
 
     // Round-2 P2-9: WaterTown Ch20 externalWorkload + Ch35 MooncakeLayerwiseConnector round-trip via wb.cfg
     const ch20Params = serializeV25UrlParams({
@@ -615,5 +665,219 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
     });
     expect(devParams.toString()).not.toContain("visibleDevices");
     expect(devParams.get("wb.source")).toBe("imported");
+
+    // Review P1 #2/#3: one-sided dcmd dtype/KV flags emit warning banner and exportBlockReasons survive wb.cfg round-trip
+    const pOneSide = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2");
+    const dOneSideFloat16 = encodeDoctorCommandParam(
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 --dtype float16",
+    );
+    const oneSideHtml = renderToolsSsr(`/tools?topology=pd&pcmd=${pOneSide}&dcmd=${dOneSideFloat16}`);
+    expect(oneSideHtml).toContain('data-testid="wb2-pd-cmd-mismatch-banner"');
+    expect(oneSideHtml).toContain("激活精度不同");
+
+    const dOneSideFp8 = encodeDoctorCommandParam(
+      "vllm serve Qwen/Qwen3-8B --tensor-parallel-size 2 --kv-cache-dtype fp8",
+    );
+    const fp8SideHtml = renderToolsSsr(`/tools?topology=pd&pcmd=${pOneSide}&dcmd=${dOneSideFp8}`);
+    expect(fp8SideHtml).toContain('data-testid="wb2-pd-cmd-mismatch-banner"');
+    expect(fp8SideHtml).toContain("--kv-cache-dtype");
+
+    const carriedBlockerParams = serializeV25UrlParams({
+      stage: "deploy",
+      side: "A",
+      experimentId: "blk",
+      axis: null,
+      pointId: null,
+      runId: null,
+      focus: null,
+      align: "absolute",
+      recipe: null,
+      overridesA: {
+        topology: "pd",
+        tpSize: 2,
+        weightRevision: "",
+        exportBlockReasons: ["启动脚本包含未建模执行参数（--kv-cache-dtype）"],
+      },
+    });
+    const carriedRestored = parseV25UrlParams(carriedBlockerParams);
+    expect(carriedRestored.parseError).toBeNull();
+    expect(carriedRestored.initialOverridesA.weightRevision).toBe("");
+    expect(carriedRestored.weightRevision).toBeNull();
+    expect(carriedRestored.initialOverridesA.exportBlockReasons).toEqual([
+      "启动脚本包含未建模执行参数（--kv-cache-dtype）",
+    ]);
+
+    // Review P2 #9: buildCleanTopologySwitchOverrides preserves independent overrides across pd -> mixed -> pd
+    const initialTopo = {
+      topology: "pd" as const,
+      cardId: "a2-64g" as const,
+      tpSize: 2,
+      totalDeviceGiB: 60.96,
+      weightPrecision: "w8a8" as const,
+      gpuMemoryUtilization: 0.85,
+      version: "v0.30.0" as const,
+      cudagraphMode: "PIECEWISE" as const,
+      kvConnector: "NixlConnector" as const,
+      decodeTpSize: 4,
+    };
+    const toMixed = buildCleanTopologySwitchOverrides("mixed", 8192, initialTopo);
+    expect(toMixed).toMatchObject({
+      topology: "mixed",
+      cardId: "a2-64g",
+      tpSize: 2,
+      totalDeviceGiB: 60.96,
+      weightPrecision: "w8a8",
+      gpuMemoryUtilization: 0.85,
+      version: "v0.30.0",
+      cudagraphMode: "PIECEWISE",
+    });
+    expect(toMixed.kvConnector).toBeUndefined();
+    expect(toMixed.decodeTpSize).toBeUndefined();
+    const backToPd = buildCleanTopologySwitchOverrides("pd", 8192, toMixed);
+    expect(backToPd).toMatchObject({
+      topology: "pd",
+      cardId: "a2-64g",
+      tpSize: 2,
+      totalDeviceGiB: 60.96,
+      weightPrecision: "w8a8",
+      gpuMemoryUtilization: 0.85,
+      version: "v0.30.0",
+      cudagraphMode: "PIECEWISE",
+    });
+    expect(backToPd.kvConnector).toBeUndefined();
+
+    // Round-trip from DEPLOYMENT_DEFAULTS (32K context, 4096 batch budget, 3P+1D EP32) must not clamp to 8K
+    const glmPd = {
+      topology: "pd" as const,
+      prefillInstances: 3,
+      tpSize: 16,
+      dpSize: 1,
+      enableEp: true,
+      maxModelLen: 32768,
+      maxNumBatchedTokens: 4096,
+      decodeInstances: 1,
+      decodeTpSize: 16,
+      decodeDpSize: 2,
+      decodeDpLocalSize: 1,
+      decodeEnableEp: true,
+      decodeMaxNumBatchedTokens: 2048,
+      decodeMaxNumSeqs: 10,
+      pdGatewayPolicy: "motor-kv-aware" as const,
+      kvConnector: "MooncakeConnectorV1" as const,
+    };
+    const savedPool = extractCleanPdPoolOverrides(glmPd);
+    const glmMixed = buildCleanTopologySwitchOverrides("mixed", glmPd.maxModelLen, glmPd);
+    expect(glmMixed.maxModelLen).toBe(32768);
+    expect(glmMixed.maxNumBatchedTokens).toBe(4096);
+    expect(glmMixed.maxNumSeqs).toBeUndefined();
+    expect(glmMixed.kvConnector).toBeUndefined();
+    const glmBackPd = buildCleanTopologySwitchOverrides("pd", glmMixed.maxModelLen!, glmMixed, savedPool);
+    expect(glmBackPd).toMatchObject({
+      topology: "pd",
+      prefillInstances: 3,
+      decodeInstances: 1,
+      decodeTpSize: 16,
+      decodeDpSize: 2,
+      maxModelLen: 32768,
+      maxNumBatchedTokens: 4096,
+      decodeMaxNumBatchedTokens: 2048,
+      decodeMaxNumSeqs: 10,
+      pdGatewayPolicy: "motor-kv-aware",
+    });
+    expect(glmBackPd.kvConnector).toBeUndefined();
+  });
+
+  it("Point 4(a) & 4(c): enforces CLI --kv-transfer-config & URL ?connector= parity and surfaces VLM text-only disclosure", () => {
+    // Supported connector via URL ?connector= and CLI --kv-transfer-config render identically
+    const urlNixl = parseV25UrlParams(new URLSearchParams("topology=pd&connector=NixlConnector"));
+    expect(urlNixl.initialOverridesA.kvConnector).toBe("NixlConnector");
+    expect(urlNixl.initialOverridesA.exportBlockReasons ?? []).toEqual([]);
+
+    const urlAlias = parseV25UrlParams(new URLSearchParams("topology=pd&connector=MooncakeConnector"));
+    expect(urlAlias.initialOverridesA.kvConnector).toBe("MooncakeConnectorV1");
+
+    const urlUnsupported = parseV25UrlParams(
+      new URLSearchParams("topology=pd&connector=MooncakeConnectorV2"),
+    );
+    expect(urlUnsupported.initialOverridesA.kvConnector).toBeUndefined();
+    expect(
+      urlUnsupported.initialOverridesA.exportBlockReasons?.some((r) => r.includes("MooncakeConnectorV2")),
+    ).toBe(true);
+
+    // CLI --kv-transfer-config parity via SSR
+    const cliLayerwise = encodeDoctorCommandParam(
+      `vllm serve Qwen/Qwen3-30B-A3B -tp 4 --kv-transfer-config '{"kv_connector":"MooncakeLayerwiseConnector","kv_role":"kv_producer"}'`,
+    );
+    const cliLayerwiseD = encodeDoctorCommandParam(
+      `vllm serve Qwen/Qwen3-30B-A3B -tp 4 --kv-transfer-config '{"kv_connector":"MooncakeLayerwiseConnector","kv_role":"kv_consumer"}'`,
+    );
+    const cliOkHtml = renderToolsSsr(`/tools?topology=pd&pcmd=${cliLayerwise}&dcmd=${cliLayerwiseD}`);
+    expect(cliOkHtml).not.toContain('data-testid="wb25-unrecoverable-state"');
+    expect(cliOkHtml).toContain("MooncakeLayerwiseConnector");
+
+    // Conflicting P vs D connectors block deployment export with explicit cross-pool connector mismatch
+    const cliConflictD = encodeDoctorCommandParam(
+      `vllm serve Qwen/Qwen3-30B-A3B -tp 4 --kv-transfer-config '{"kv_connector":"NixlConnector","kv_role":"kv_consumer"}'`,
+    );
+    const conflictHtml = renderToolsSsr(`/tools?topology=pd&pcmd=${cliLayerwise}&dcmd=${cliConflictD}`);
+    expect(conflictHtml).toContain("部署包导出受阻");
+    expect(conflictHtml).toContain("KV 连接器不同（P: MooncakeLayerwiseConnector vs D: NixlConnector）");
+
+    // Point 4(c): VLM preset surfaces explicit text-only disclosure; text-only model does not
+    const vlmHtml = renderToolsSsr("/tools?preset=qwen3.5-397b-a17b&tp=8&card=a3-die64g");
+    expect(vlmHtml).toContain('data-testid="wb2-vlm-text-only-banner"');
+    expect(vlmHtml).toContain("仅文本主干（不含视觉编码器 ViT 显存）");
+    const textHtml = renderToolsSsr("/tools?preset=qwen3-8b&tp=2&card=a2-64g");
+    expect(textHtml).not.toContain('data-testid="wb2-vlm-text-only-banner"');
+  });
+
+  it("derives registries & ExperimentFieldDescriptor cleanly, round-tripping includeVisionEncoder (?vit=1 & wb.cfg)", () => {
+    const vitExternal = parseV25UrlParams(
+      new URLSearchParams("preset=qwen3-vl-8b-instruct&card=a3-die64g&vit=1"),
+    );
+    expect(vitExternal.parseError).toBeNull();
+    expect(vitExternal.initialOverridesA.includeVisionEncoder).toBe(true);
+
+    const hwAlias = parseV25UrlParams(new URLSearchParams("hw=300i-duo&precision=w8a8sc_310p"));
+    expect(hwAlias.parseError).toBeNull();
+    expect(hwAlias.initialOverridesA.cardId).toBe("310p-24g");
+    expect(hwAlias.initialOverridesA.weightPrecision).toBe("w8a8sc_310p");
+
+    const serialized = serializeV25UrlParams({
+      stage: "deploy",
+      side: "A",
+      experimentId: "exp-vit",
+      axis: null,
+      pointId: null,
+      runId: null,
+      focus: null,
+      align: "absolute",
+      recipe: null,
+      presetId: "qwen3-vl-8b-instruct",
+      overridesA: { cardId: "a3-die64g", includeVisionEncoder: true },
+    });
+    const roundTripped = parseV25UrlParams(serialized);
+    expect(roundTripped.parseError).toBeNull();
+    expect(roundTripped.initialOverridesA.includeVisionEncoder).toBe(true);
+
+    const vitHtml = renderToolsSsr("/tools?preset=qwen3-vl-8b-instruct&card=a3-die64g&vit=1");
+    expect(vitHtml).toContain('data-testid="wb2-vlm-vision-banner"');
+    expect(vitHtml).toContain('data-testid="wb2-vlm-vit-toggle"');
+    expect(vitHtml).toContain("含视觉编码器（ViT + EC-Cache 已计入）");
+
+    // #174 regression: exact registered VLM CLI arg resolves cleanly and stage=live does not overwrite CLI --max-model-len
+    const vlCmd = encodeDoctorCommandParam(
+      "vllm serve Qwen/Qwen3-VL-8B-Instruct --tp 2 --max-model-len 4096",
+    );
+    const vlLiveParams = new URLSearchParams(`stage=live&cmd=${vlCmd}`);
+    const vlLiveParsed = parseV25UrlParams(vlLiveParams);
+    expect(vlLiveParsed.parseError).toBeNull();
+    expect(vlLiveParsed.initialOverridesA.maxModelLen).toBeUndefined();
+    const vlLiveSnap = resolveWorkbenchUrlSnapshot(vlLiveParams, listWorkbenchModelPresets());
+    expect(vlLiveSnap.parseError).toBeNull();
+    expect(vlLiveSnap.modelInput.presetId).toBe("qwen3-vl-8b-instruct");
+    expect(vlLiveSnap.overridesA.maxModelLen).toBe(4096);
+    const vlLiveHtml = renderToolsSsr(`/tools?stage=live&cmd=${vlCmd}`);
+    expect(vlLiveHtml).not.toContain('data-testid="wb25-unrecoverable-state"');
   });
 });

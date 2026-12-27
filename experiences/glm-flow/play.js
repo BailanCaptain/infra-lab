@@ -11,7 +11,7 @@ import { lessonPosition, lessonProgress } from './lesson-position.js';
 const FADE = .78, OVERVIEW_FADE = .30, CAM_T = 1.4, GO_T = 1.05;
 const clamp = v => Math.max(0, Math.min(1, v)), smooth = v => { v = clamp(v); return v * v * (3 - 2 * v) };
 
-export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, camera, controls, fit, place, hideUnderUI, labels: viewLabels, frame, label, V, host, words, wordIds, demo: initialDemo, resizeStage, setAfterRender, setOnResize, onEvent, pageColor = PAGE, site = true }) {
+export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, camera, controls, fit, place, hideUnderUI, labels: viewLabels, frame, label, V, host, words, wordIds, demo: initialDemo, demoStore, resizeStage, setAfterRender, setOnResize, onEvent, pageColor = PAGE, site = true }) {
   const isSiteMode = Boolean(site || document.documentElement?.dataset?.site === 'true');
   let demo = initialDemo;
   let cur = null;
@@ -111,7 +111,7 @@ export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, 
   }
   syncCompactLabelStyles();
 
-  const microStage = () => stageW < 500 && stageH < 380;
+  const microStage = () => false;
   const barBox = () => {
     const r = host?.getRootNode?.();
     const bEl = r && typeof r.getElementById === 'function' ? r.getElementById('bar') : null;
@@ -3162,12 +3162,11 @@ export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, 
   }
 
   function apply(s, tVal, cam = true) {
-    demo = s.global ? initialDemo.ends : s.layer === 0 ? initialDemo : initialDemo.layers?.[s.layer];
+    demo = s.global ? initialDemo.ends : s.layer === 0 ? (initialDemo.l00 || initialDemo) : initialDemo.layers?.[s.layer];
     if (!demo) throw Error('Missing numerical data for ' + lid(s.layer));
     sentence.style.display = 'none'; targetName.textContent = '写入位置';
     host.classList.toggle('short', shortStage());
-    host.classList.toggle('micro', microStage());
-    CW = microStage() ? Math.min(232, stageW - 20) : stageW < 440 ? Math.min(256, stageW - 24) : shortStage() || stageW < 720 ? 284 : 360;
+    CW = shortStage() || stageW < 720 ? 284 : 360;
     word = -1; dotNow = null;
     const dur = durationOf(s), done = tVal >= dur;
 
@@ -3379,29 +3378,59 @@ export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, 
   const onControlsStart = () => { if (!disposed && (cur || playing || goAnim)) { follow = false; goAnim = null; post({ ev: 'follow', on: false }) } };
   controls.addEventListener('start', onControlsStart);
 
+  let slabLoadSeq = 0;
+  function withSegmentData(s, action) {
+    const seq = ++slabLoadSeq;
+    if (!demoStore || demoStore.hasForSegment(s)) {
+      demoStore?.prefetchNext?.(s);
+      action();
+      return;
+    }
+    const slab = demoStore.slabKeyForSegment(s);
+    post({ ev: 'slab-loading', n: s.n, slab });
+    demoStore.ensureForSegment(s).then(() => {
+      if (disposed || seq !== slabLoadSeq) return;
+      post({ ev: 'slab-ready', n: s.n, slab });
+      action();
+      demoStore.prefetchNext?.(s);
+    }).catch((err) => {
+      if (disposed || seq !== slabLoadSeq || err?.name === 'AbortError') return;
+      post({
+        ev: 'slab-error',
+        n: s.n,
+        slab,
+        message: err instanceof Error ? err.message : String(err),
+      });
+    });
+  }
+
   function go(n) {
     if (disposed) return;
     const s = SEGMENTS.find(x => x.n === n); if (!s) return;
-    cur = s; t = durationOf(s); playing = false; follow = true; showLabels(n); entry = getPose(s, s.beats[0].cam);
-    const to = getPose(s, s.beats.at(-1).cam);
-    goAnim = { from: snap(), to, t0: performance.now() };
-    apply(s, t, false); tick(); kick();
+    withSegmentData(s, () => {
+      cur = s; t = durationOf(s); playing = false; follow = true; showLabels(n); entry = getPose(s, s.beats[0].cam);
+      const to = getPose(s, s.beats.at(-1).cam);
+      goAnim = { from: snap(), to, t0: performance.now() };
+      apply(s, t, false); tick(); kick();
+    });
   }
   function play(n, restart = false) {
     if (disposed) return;
     const s = SEGMENTS.find(x => x.n === n); if (!s) return;
-    const switched = !cur || cur.n !== n;
-    const fresh = switched || restart || t >= durationOf(s) || t === 0;
-    cur = s; goAnim = null; showLabels(n);
-    if (switched || restart || t >= durationOf(s)) t = 0;
-    if (fresh) {
-      const curSnap = snap(), b0 = getPose(s, s.beats[0].cam);
-      entry = curSnap.p.distanceTo(b0.p) > 2 ? curSnap : (n === 1 ? start : b0);
-      follow = true; post({ ev: 'follow', on: true });
-    } else if (!entry) {
-      entry = getPose(s, s.beats[0].cam);
-    }
-    playing = true; tick(); kick();
+    withSegmentData(s, () => {
+      const switched = !cur || cur.n !== n;
+      const fresh = switched || restart || t >= durationOf(s) || t === 0;
+      cur = s; goAnim = null; showLabels(n);
+      if (switched || restart || t >= durationOf(s)) t = 0;
+      if (fresh) {
+        const curSnap = snap(), b0 = getPose(s, s.beats[0].cam);
+        entry = curSnap.p.distanceTo(b0.p) > 2 ? curSnap : (n === 1 ? start : b0);
+        follow = true; post({ ev: 'follow', on: true });
+      } else if (!entry) {
+        entry = getPose(s, s.beats[0].cam);
+      }
+      playing = true; tick(); kick();
+    });
   }
 
   function setPageColor(hex) {
@@ -3413,7 +3442,7 @@ export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, 
       arrowHead.setAttribute('stroke', isDark ? 'rgba(11,13,16,.92)' : 'rgba(247,246,242,.94)');
     }
     prevLitKey = '';
-    if (cur) {
+    if (cur && (!demoStore || demoStore.hasForSegment(cur))) {
       apply(cur, t, false);
     } else if (arrowBatch) {
       arrowBatch.syncDim(() => true, PAGE_COLOR, 0);
@@ -3426,14 +3455,33 @@ export function attachPlayer({ look, B, WB, M, ARROWS, arrowBatch, ELIDED_GAPS, 
     if (m.cmd === 'dispose' || m.type === 'dispose') { dispose(); return }
     if (m.cmd === 'go') go(m.n);
     else if (m.cmd === 'play') play(m.n, !!m.restart);
-    else if (m.cmd === 'pause') { playing = false; tick() }
-    else if (m.cmd === 'seek') { if (!cur || cur.n !== m.n) go(m.n); goAnim = null; playing = false; entry = entry || getPose(cur, cur.beats[0].cam); t = m.t; tick() }
+    else if (m.cmd === 'pause') {
+      slabLoadSeq += 1;
+      playing = false;
+      tick();
+    }
+    else if (m.cmd === 'seek') {
+      const targetSeg = SEGMENTS.find(x => x.n === m.n);
+      if (!targetSeg) return;
+      withSegmentData(targetSeg, () => {
+        if (!cur || cur.n !== targetSeg.n) {
+          cur = targetSeg;
+          showLabels(targetSeg.n);
+          entry = getPose(targetSeg, targetSeg.beats[0].cam);
+        }
+        goAnim = null; playing = false;
+        entry = entry || getPose(cur, cur.beats[0].cam);
+        t = m.t;
+        tick();
+      });
+    }
     else if (m.cmd === 'speed') speed = m.v;
     else if (m.cmd === 'follow') { follow = m.on; if (follow && cur) tick() }
     else if (m.cmd === 'resize' && m.w && m.h) {
       if (resizeStage) resizeStage(m.w, m.h);
     }
     else if (m.cmd === 'whole') {
+      slabLoadSeq += 1;
       cur = null; playing = false; hideDots(); showLabels(-1);
       if (ELIDED_GAPS) for (const [, gapEl] of ELIDED_GAPS) delete gapEl.dataset.elidedActive;
       for (const x of look.meshes) {

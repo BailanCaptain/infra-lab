@@ -628,10 +628,15 @@ export function mountGlmModelStage({
   let queuedCmds = [];
   if (embed) {
     Promise.all([import('./play.js'), import('./demo-data.js')])
-      .then(async ([{ attachPlayer }, { loadDemo }]) => {
+      .then(([{ attachPlayer }, { createDemoStore }]) => {
         if (disposed) return;
-        const demo = await loadDemo(demoBaseUrl, { signal });
-        if (disposed) return;
+        const demoStore = createDemoStore(demoBaseUrl, {
+          signal,
+          wordIds: WORDS.map((w) => w[1]),
+        });
+        // Non-blocking background warm-up of tiny chain.json + ends slab (2.3 MB) instead of blocking on all 28.9 MB.
+        demoStore.ensureChain().catch(() => {});
+        demoStore.ensureSlab('ends').catch(() => {});
         player = attachPlayer({
           look,
           B,
@@ -650,7 +655,8 @@ export function mountGlmModelStage({
           label,
           V,
           host: stageEl,
-          demo,
+          demo: demoStore.demo,
+          demoStore,
           words: WORDS.map((w) => w[0]),
           wordIds: WORDS.map((w) => w[1]),
           resizeStage,
@@ -667,6 +673,12 @@ export function mountGlmModelStage({
       .catch((err) => {
         if (!disposed && err?.name !== 'AbortError') {
           console.error('[glm-flow] Failed to initialize player:', err);
+          onPlayerEvent?.({
+            ev: 'slab-error',
+            n: null,
+            slab: 'init',
+            message: err instanceof Error ? err.message : String(err),
+          });
         }
       });
   }

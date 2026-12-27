@@ -1,56 +1,173 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 440" width="900" height="440" role="img" aria-label="自回归生成、Pooling 池化与 Encoder-Decoder 三条执行路径对比" font-family="var(--font-sans)">
-<title>Generate、Pooling 与 Encoder-Decoder 三条执行路径对比</title>
-<desc>Comparison of autoregressive generation, pooling runner, and encoder-decoder Whisper ASR execution pipelines</desc>
-<g stroke-width="1.4">
-<rect x="16" y="54" width="868" height="108" rx="8" fill="#ece9df" stroke="#b8bcb5"/>
-<rect x="16" y="182" width="868" height="114" rx="8" fill="#ddf4ef" stroke="#087f73"/>
-<rect x="16" y="316" width="868" height="110" rx="8" fill="#e8edff" stroke="#4c65b6"/>
-<rect x="196" y="88" width="154" height="58" rx="6" fill="#fff4cf" stroke="#c78300"/>
-<rect x="374" y="88" width="154" height="58" rx="6" fill="#fff4cf" stroke="#c78300"/>
-<rect x="552" y="88" width="144" height="58" rx="6" fill="#f7e7f2" stroke="#9a4b86"/>
-<rect x="720" y="88" width="148" height="58" rx="6" fill="#fff0e9" stroke="#b54237"/>
-<rect x="196" y="218" width="194" height="62" rx="6" fill="#fff4cf" stroke="#c78300"/>
-<rect x="416" y="218" width="212" height="62" rx="6" fill="#ddf4ef" stroke="#087f73"/>
-<rect x="654" y="218" width="214" height="62" rx="6" fill="#e8edff" stroke="#4c65b6"/>
-<rect x="196" y="352" width="184" height="58" rx="6" fill="#fff4cf" stroke="#c78300"/>
-<rect x="406" y="352" width="222" height="58" rx="6" fill="#f7e7f2" stroke="#9a4b86"/>
-<rect x="654" y="352" width="214" height="58" rx="6" fill="#fff0e9" stroke="#b54237"/>
-</g>
-<path d="M350 117h22m-5-4l5 4-5 4M528 117h22m-5-4l5 4-5 4M696 117h22m-5-4l5 4-5 4M390 249h24m-5-4l5 4-5 4M628 249h24m-5-4l5 4-5 4M380 381h24m-5-4l5 4-5 4M628 381h24m-5-4l5 4-5 4" fill="none" stroke="#17211f" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<circle cx="28" cy="24" r="12.5" fill="#087f73"/>
-<g font-weight="700">
-<text x="28" y="28.5" text-anchor="middle" font-size="13" fill="#ffffff">1</text>
-<text x="48" y="30" font-size="16" fill="#17211f">三条运行主线：Generate（自回归） vs Pooling（单轮池化） vs Encoder-Decoder</text>
-<text x="30" y="78" font-size="15" fill="#17211f">路径 A · --runner generate（标准生成）</text>
-<text x="30" y="206" font-size="15" fill="#065f56">路径 B · --runner pooling（Embedding / Reranker / Reward）</text>
-<text x="30" y="340" font-size="15" fill="#3a4f93">路径 C · is_encoder_decoder（Whisper ASR / 编解码器）</text>
-<text x="273" y="112" text-anchor="middle" font-size="14" fill="#936300">因果 Prefill + KV</text>
-<text x="451" y="112" text-anchor="middle" font-size="14" fill="#936300">多轮 Decode 循环</text>
-<text x="624" y="112" text-anchor="middle" font-size="14" fill="#7a3a6a">lm_head 投影</text>
-<text x="794" y="112" text-anchor="middle" font-size="14" fill="#8f3229">Sampler 采词</text>
-<text x="293" y="242" text-anchor="middle" font-size="14" fill="#936300">单轮前向（双向或因果）</text>
-<text x="522" y="242" text-anchor="middle" font-size="14" fill="#065f56">跳过 lm_head 与 Sampler</text>
-<text x="761" y="242" text-anchor="middle" font-size="14" fill="#3a4f93">Pooler 归约 + 激活</text>
-<text x="288" y="376" text-anchor="middle" font-size="14" fill="#936300">Encoder 编码音频/源文</text>
-<text x="517" y="376" text-anchor="middle" font-size="14" fill="#7a3a6a">Cross-Attn 写入整段 KV</text>
-<text x="761" y="376" text-anchor="middle" font-size="14" fill="#8f3229">Decoder 自回归解码</text>
-</g>
-<g fill="#4d5652" font-size="13.5">
-<text x="30" y="114">持续写入并复用</text>
-<text x="30" y="136">分页 KV Cache</text>
-<text x="273" y="135" text-anchor="middle">上三角因果掩码</text>
-<text x="451" y="135" text-anchor="middle">每步吐 1 个 token</text>
-<text x="624" y="135" text-anchor="middle">[B, V] 词表分数</text>
-<text x="794" y="135" text-anchor="middle">支持全图捕获</text>
-<text x="30" y="242">一次逻辑前向结束</text>
-<text x="30" y="264">无 Decode 迭代</text>
-<text x="293" y="266" text-anchor="middle">双向模型免写历史 KV</text>
-<text x="522" y="266" text-anchor="middle">model_runner 直调 _pool()</text>
-<text x="761" y="266" text-anchor="middle">CLS/LAST/MEAN → 向量/分</text>
-<text x="30" y="376">音频先转特征</text>
-<text x="30" y="398">再跨注意力解码</text>
-<text x="288" y="399" text-anchor="middle">无因果约束全互看</text>
-<text x="517" y="399" text-anchor="middle">ENCODER_DECODER 专用槽</text>
-<text x="761" y="399" text-anchor="middle">图模式限 PIECEWISE/NONE</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 496" width="900" height="496" role="img" aria-label="自回归生成、单轮池化矩阵坍缩与编解码两段式三条执行主线机制对比图" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>三条执行主线：Generate 自回归循环 vs Pooling 单轮矩阵坍缩 vs Encoder-Decoder 两段式</title>
+  <desc>Mechanism contrast of autoregressive generation (causal triangle mask, growing paged KV blocks, lm_head/Sampler feedback loop), pooling runner (bidirectional/causal single pass, [L,H] to [1,H] funnel collapse via _pool(), lm_head/Sampler bypassed, no KV cache), and encoder-decoder (bidirectional encoder writing static ENCODER_DECODER cross-attention KV slab consumed by autoregressive decoder capped at PIECEWISE/NONE graph mode).</desc>
+  <defs>
+    <marker id="pl-arr-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
+    </marker>
+    <marker id="pl-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>
+    </marker>
+    <marker id="pl-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
+    </marker>
+    <marker id="pl-arr-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">三条执行主线：自回归循环（Generate）vs 矩阵坍缩（Pooling）vs 编解码两段</text>
+
+  <!-- ==================== TRACK A: GENERATE (y=42..196) ==================== -->
+  <rect x="16" y="42" width="868" height="154" rx="9" fill="#fbfaf6" stroke="#c78300" stroke-width="1.4"/>
+  <!-- Left Identity Band -->
+  <rect x="24" y="50" width="136" height="138" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
+  <text x="92" y="76" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">路径 A · Generate</text>
+  <text x="92" y="98" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#936300">--runner generate</text>
+  <text x="92" y="126" text-anchor="middle" font-size="12.5" fill="#4d5652">多轮自回归生成</text>
+  <text x="92" y="148" text-anchor="middle" font-size="12.5" fill="#4d5652">分页 KV 持续生长</text>
+  <text x="92" y="170" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">支持全图捕获</text>
+
+  <!-- Visual 1: Causal Triangular Attention Mask (4x4 grid, 16px cells at x=180, y=72) -->
+  <text x="212" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">因果下三角掩码</text>
+  <g stroke="#c78300" stroke-width="1">
+    <!-- Row 0 -->
+    <rect x="180" y="72" width="16" height="16" fill="#c78300"/><rect x="196" y="72" width="16" height="16" fill="#ffffff"/>
+    <rect x="212" y="72" width="16" height="16" fill="#ffffff"/><rect x="228" y="72" width="16" height="16" fill="#ffffff"/>
+    <!-- Row 1 -->
+    <rect x="180" y="88" width="16" height="16" fill="#c78300"/><rect x="196" y="88" width="16" height="16" fill="#c78300"/>
+    <rect x="212" y="88" width="16" height="16" fill="#ffffff"/><rect x="228" y="88" width="16" height="16" fill="#ffffff"/>
+    <!-- Row 2 -->
+    <rect x="180" y="104" width="16" height="16" fill="#c78300"/><rect x="196" y="104" width="16" height="16" fill="#c78300"/>
+    <rect x="212" y="104" width="16" height="16" fill="#c78300"/><rect x="228" y="104" width="16" height="16" fill="#ffffff"/>
+    <!-- Row 3 -->
+    <rect x="180" y="120" width="16" height="16" fill="#c78300"/><rect x="196" y="120" width="16" height="16" fill="#c78300"/>
+    <rect x="212" y="120" width="16" height="16" fill="#c78300"/><rect x="228" y="120" width="16" height="16" fill="#c78300"/>
+  </g>
+  <text x="212" y="154" text-anchor="middle" font-size="12" fill="#4d5652">只看前文</text>
+
+  <line x1="252" y1="104" x2="282" y2="104" stroke="#4d5652" stroke-width="1.8" marker-end="url(#pl-arr-ink)"/>
+
+  <!-- Visual 2: Growing Paged KV Cache Blocks -->
+  <text x="364" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">分页 KV 块池（逐轮追加）</text>
+  <rect x="288" y="76" width="44" height="54" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="310" y="101" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">B0</text>
+  <text x="310" y="120" text-anchor="middle" font-size="12" fill="#065f56">首填</text>
+  <rect x="338" y="76" width="44" height="54" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="360" y="101" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">B1</text>
+  <text x="360" y="120" text-anchor="middle" font-size="12" fill="#065f56">+t₁</text>
+  <rect x="388" y="76" width="52" height="54" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4" stroke-dasharray="4 2"/>
+  <text x="414" y="101" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">B2…</text>
+  <text x="414" y="120" text-anchor="middle" font-size="12" fill="#936300">+tₖ</text>
+
+  <line x1="444" y1="104" x2="472" y2="104" stroke="#4d5652" stroke-width="1.8" marker-end="url(#pl-arr-ink)"/>
+
+  <!-- Visual 3: lm_head -> Sampler -> +1 token -->
+  <rect x="476" y="72" width="128" height="60" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
+  <text x="540" y="97" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">lm_head 投影</text>
+  <text x="540" y="119" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#7a3a6a">compute_logits</text>
+
+  <line x1="604" y1="102" x2="630" y2="102" stroke="#4d5652" stroke-width="1.8" marker-end="url(#pl-arr-ink)"/>
+
+  <rect x="634" y="72" width="110" height="60" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="689" y="97" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">Sampler</text>
+  <text x="689" y="119" text-anchor="middle" font-size="12" fill="#8f3229">[B, V] 选 1 词</text>
+
+  <line x1="744" y1="102" x2="770" y2="102" stroke="#c78300" stroke-width="1.8" marker-end="url(#pl-arr-amber)"/>
+
+  <rect x="774" y="78" width="96" height="48" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="822" y="100" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">新词 tₖ</text>
+  <text x="822" y="118" text-anchor="middle" font-size="12" fill="#4d5652">吐出并回喂</text>
+
+  <!-- Autoregressive Decode Feedback Loop -->
+  <path d="M 822 126 V 176 H 414 V 134" fill="none" stroke="#c78300" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#pl-arr-amber)"/>
+  <rect x="492" y="164" width="248" height="22" rx="11" fill="#ffffff" stroke="#c78300" stroke-width="1.2"/>
+  <text x="616" y="179.5" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">Decode 循环（Step 1 → 2 → … → T）</text>
+
+  <!-- ==================== TRACK B: POOLING (y=210..346) ==================== -->
+  <rect x="16" y="210" width="868" height="136" rx="9" fill="#ddf4ef" fill-opacity="0.34" stroke="#087f73" stroke-width="1.5"/>
+  <!-- Left Identity Band -->
+  <rect x="24" y="218" width="136" height="120" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="92" y="244" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">路径 B · Pooling</text>
+  <text x="92" y="266" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#065f56">--runner pooling</text>
+  <text x="92" y="292" text-anchor="middle" font-size="12" fill="#4d5652">Embedding / Rerank</text>
+  <text x="92" y="314" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">单轮结束 · 无迭代</text>
+
+  <!-- Visual 1: Full Bidirectional Attention Grid (4x4 full teal) -->
+  <text x="212" y="232" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">双向/因果单轮</text>
+  <g fill="#087f73" fill-opacity="0.72" stroke="#065f56" stroke-width="1">
+    <rect x="180" y="240" width="16" height="16"/><rect x="196" y="240" width="16" height="16"/>
+    <rect x="212" y="240" width="16" height="16"/><rect x="228" y="240" width="16" height="16"/>
+    <rect x="180" y="256" width="16" height="16"/><rect x="196" y="256" width="16" height="16"/>
+    <rect x="212" y="256" width="16" height="16"/><rect x="228" y="256" width="16" height="16"/>
+    <rect x="180" y="272" width="16" height="16"/><rect x="196" y="272" width="16" height="16"/>
+    <rect x="212" y="272" width="16" height="16"/><rect x="228" y="272" width="16" height="16"/>
+    <rect x="180" y="288" width="16" height="16"/><rect x="196" y="288" width="16" height="16"/>
+    <rect x="212" y="288" width="16" height="16"/><rect x="228" y="288" width="16" height="16"/>
+  </g>
+  <text x="212" y="324" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">双向免写历史 KV</text>
+
+  <line x1="252" y1="272" x2="282" y2="272" stroke="#087f73" stroke-width="1.8" marker-end="url(#pl-arr-teal)"/>
+
+  <!-- Visual 2: [L, H] Matrix Collapsing via Funnel to [1, H] -->
+  <text x="334" y="232" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">隐藏态 [L, H]</text>
+  <g fill="#e8edff" stroke="#4c65b6" stroke-width="1.2">
+    <rect x="288" y="240" width="92" height="14" rx="2"/>
+    <rect x="288" y="258" width="92" height="14" rx="2"/>
+    <rect x="288" y="276" width="92" height="14" rx="2"/>
+    <rect x="288" y="294" width="92" height="14" rx="2"/>
+  </g>
+  <text x="334" y="328" text-anchor="middle" font-size="12" fill="#4d5652">L 个词元向量</text>
+
+  <!-- Collapse Funnel Polygon -->
+  <polygon points="388,240 486,262 486,288 388,308" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="434" y="271" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">_pool()</text>
+  <text x="434" y="289" text-anchor="middle" font-size="12" fill="#065f56">CLS/LAST/MEAN</text>
+  <text x="438" y="328" text-anchor="middle" font-size="12" fill="#065f56">归约坍缩 + 激活</text>
+
+  <line x1="486" y1="275" x2="510" y2="275" stroke="#087f73" stroke-width="1.8" marker-end="url(#pl-arr-teal)"/>
+
+  <!-- Single Output Vector [1, H] / Score -->
+  <rect x="514" y="256" width="110" height="38" rx="6" fill="#4c65b6" stroke="#3a4f93" stroke-width="1.4"/>
+  <text x="569" y="279.5" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">[1, H] / 分数</text>
+  <text x="569" y="328" text-anchor="middle" font-size="12" fill="#3a4f93">is_pooling_model</text>
+
+  <!-- Bypassed lm_head & Sampler -->
+  <rect x="646" y="236" width="224" height="84" rx="7" fill="#ece9df" fill-opacity="0.72" stroke="#b54237" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="758" y="262" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">✕ 跳过 lm_head 与 Sampler</text>
+  <text x="758" y="286" text-anchor="middle" font-size="12" fill="#4d5652">不做 [B, V] 大词表投影</text>
+  <text x="758" y="307" text-anchor="middle" font-size="12" fill="#4d5652">无 Decode 循环，单步交卷</text>
+
+  <!-- ==================== TRACK C: ENCODER-DECODER (y=360..484) ==================== -->
+  <rect x="16" y="360" width="868" height="124" rx="9" fill="#e8edff" fill-opacity="0.34" stroke="#4c65b6" stroke-width="1.5"/>
+  <!-- Left Identity Band -->
+  <rect x="24" y="368" width="136" height="108" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="92" y="393" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">路径 C · 编解码</text>
+  <text x="92" y="414" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#3a4f93">is_encoder_decoder</text>
+  <text x="92" y="439" text-anchor="middle" font-size="12.5" fill="#4d5652">Whisper ASR 等</text>
+  <text x="92" y="461" text-anchor="middle" font-size="12" fill="#3a4f93">双向编码 → 因果解码</text>
+
+  <!-- Stage 1: Bidirectional Encoder -->
+  <rect x="176" y="382" width="154" height="62" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="253" y="407" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">① Encoder 全互看</text>
+  <text x="253" y="429" text-anchor="middle" font-size="12" fill="#4d5652">音频/源文一次编码</text>
+
+  <line x1="330" y1="413" x2="360" y2="413" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pl-arr-plum)"/>
+
+  <!-- Stage 2: Static Cross-Attn KV Slab -->
+  <rect x="364" y="376" width="218" height="74" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="473" y="401" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">② 静态 Cross-Attn KV 槽</text>
+  <text x="473" y="422" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#7a3a6a">ENCODER_DECODER 专用槽</text>
+  <text x="473" y="441" text-anchor="middle" font-size="12" fill="#4d5652">整段写入一次，解码全程只读</text>
+
+  <line x1="582" y1="413" x2="612" y2="413" stroke="#4d5652" stroke-width="1.8" marker-end="url(#pl-arr-ink)"/>
+
+  <!-- Stage 3: Autoregressive Decoder + Graph Guardrail -->
+  <rect x="616" y="376" width="254" height="74" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="743" y="401" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">③ Decoder 自回归逐词解码</text>
+  <text x="743" y="422" text-anchor="middle" font-size="12" fill="#17211f">每步读 Cross-KV + 自注意力 KV</text>
+  <text x="743" y="441" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">图模式限 PIECEWISE / NONE</text>
+
+  <text x="524" y="472" text-anchor="middle" font-size="12" fill="#4d5652">源码约束：slots_to_cache 与 num_actual_tokens 按 ENCODER_DECODER 专用分支对齐；platform.py 拦截 FULL 图捕获</text>
 </svg>

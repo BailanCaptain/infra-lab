@@ -9,9 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { fmtBytes, fmtCount } from "../../sim/modelspec/analyze";
+import { fmtBytes, fmtCount, layerParams } from "../../sim/modelspec/analyze";
 import type { Model } from "../../sim/modelspec/catalog";
-import type { DeployPlanReport } from "../../sim/modelspec/deployCalculator";
+import { type DeployPlanReport, GIB } from "../../sim/modelspec/deployCalculator";
+import { draftAdapterParams, resolveCatalogLayerSpec } from "../../sim/modelspec/draftWeights";
 import { buildLayerGraph, type LayerGraph, logicalOutput } from "../../sim/modelspec/graph";
 import { expertPlacement, rankLocation } from "../../sim/modelspec/placement";
 import { Architecture } from "./Architecture";
@@ -94,7 +95,13 @@ function Operation({
                 ))}
               </span>
             ) : (
-              <span>{graph.index + 1 < totalLayers ? `移交 L${graph.index + 1}` : "移交输出头"}</span>
+              <span>
+                {graph.isDraft
+                  ? "移交投机草稿输出头（共享 LM Head）"
+                  : graph.index + 1 < totalLayers
+                    ? `移交 L${graph.index + 1}`
+                    : "移交输出头"}
+              </span>
             )}
           </dd>
         </div>
@@ -184,6 +191,7 @@ export function ModelStructure({
   focus,
   setFocus,
   expand,
+  preserveParams,
 }: {
   m: Model;
   plan: DeployPlanReport;
@@ -193,6 +201,7 @@ export function ModelStructure({
   focus: ModelFocus;
   setFocus: Dispatch<SetStateAction<ModelFocus>>;
   expand?: (() => void) | undefined;
+  preserveParams?: URLSearchParams | undefined;
 }) {
   const { view, step, expert, layer } = focus;
   function show(view: number) {
@@ -354,12 +363,22 @@ export function ModelStructure({
     };
   }, []);
   const { spec, params } = m;
-  const mlp = spec.layers[layer]!.mlp;
+  const resolvedLayer = resolveCatalogLayerSpec(spec, layer) ?? resolveCatalogLayerSpec(spec, 0)!;
+  const mlp = resolvedLayer.layer.mlp;
   const placement = useMemo(() => expertPlacement(plan, layer), [plan, layer]);
   const range = placement.rangeFor?.(rank) ?? null;
   const graph = useMemo(() => buildLayerGraph(spec, layer), [spec, layer]);
   const active = Math.min(step, graph.ops.length - 1);
-  const stats = params.perLayer[layer]!;
+  const stats = useMemo(() => {
+    if (!resolvedLayer.isDraft && params.perLayer[layer]) return params.perLayer[layer]!;
+    const items = [
+      ...layerParams(resolvedLayer.layer, resolvedLayer.hidden),
+      ...draftAdapterParams(spec, resolvedLayer),
+    ];
+    const total = items.reduce((sum, x) => sum + x.count, 0);
+    const activeCount = items.filter((x) => x.active).reduce((sum, x) => sum + x.count, 0);
+    return { index: layer, total, active: activeCount };
+  }, [layer, params.perLayer, resolvedLayer, spec]);
   const loc = useMemo(() => rankLocation(plan, rank), [plan, rank]);
   const native =
     m.id === "qwen3-30b-a3b"
@@ -369,6 +388,23 @@ export function ModelStructure({
         : m.id === "glm-5-3-flash"
           ? "model=glm-5-3-flash"
           : null;
+  const buildNativeBridgeHash = (targetView: "model" | "layer" | "arch" | "play") => {
+    const sp = new URLSearchParams(native ?? "");
+    const effectiveView = m.id === "glm-5-3-flash" && layer === 45 ? "layer" : targetView;
+    sp.set("view", effectiveView);
+    if (
+      m.id === "glm-5-3-flash" &&
+      effectiveView === "layer" &&
+      (layer === 0 || layer === 3 || layer === 4 || layer === 45)
+    ) {
+      sp.set("layer", String(layer));
+    }
+    const fromPage = preserveParams?.get("fromPage")?.trim();
+    if (fromPage) sp.set("fromPage", fromPage);
+    const fromAnchor = preserveParams?.get("fromAnchor")?.trim();
+    if (fromAnchor) sp.set("fromAnchor", fromAnchor);
+    return `#/model?${sp.toString()}`;
+  };
   function pick(type: "op" | "layer" | "expert", n: number) {
     if (type === "layer") {
       setFocus({ view, layer: n, step: 0, expert: null });
@@ -390,11 +426,11 @@ export function ModelStructure({
     (!placement.rankFor || placement.rankFor(expert) === rank)
       ? expert
       : null;
-  const attn = spec.layers[layer]!.attention;
+  const attn = resolvedLayer.layer.attention;
   const nHeads = attn.linearNumKeyHeads ?? attn.numHeads;
   const kind = mlp.kind === "moe" ? "MoE" : "Dense";
   const activeRatio = stats.total > 0 ? stats.active / stats.total : 0;
-  const expertWidth = mlp.kind === "moe" ? (mlp.routedHidden ?? spec.hidden) : 0;
+  const expertWidth = mlp.kind === "moe" ? (mlp.routedHidden ?? resolvedLayer.hidden) : 0;
   const topKGrouping = mlp.kind === "moe" ? routeSlotGrouping(mlp.topK) : null;
   const layerConvTaps = attn.kind === "linear_kda" ? (attn.linearConvKernelDim ?? 4) : 0;
   const layerConvGrouping = layerConvTaps > 0 ? convTapGrouping(layerConvTaps, 12) : null;
@@ -413,6 +449,13 @@ export function ModelStructure({
             <h1 title={m.name}>{m.name}</h1>
             <small>
               主干 {fmtCount(m.backbone)} <span>·</span> 激活 {fmtCount(params.active)}
+              {spec.visionConfigOmitted && (
+                <em className="mx-vlm-disclosure" data-testid="mx-vlm-text-only-disclosure">
+                  {plan.inputSummary.includeVisionEncoder && plan.visionEncoderLedger?.includedInBudget
+                    ? `含视觉编码器（ViT + EC-Cache +${(plan.visionEncoderLedger.totalPerRankHbmDeltaBytes / GIB).toFixed(2)} GiB/Die）`
+                    : "仅文本主干（不含视觉编码器 ViT 显存）"}
+                </em>
+              )}
             </small>
           </div>
           <div className="mx-modes">
@@ -512,7 +555,7 @@ export function ModelStructure({
               {view === 3 && (
                 <a
                   className="mx-teach-bridge"
-                  href={native ? `#/model?${native}&view=play` : "#/model?view=play"}
+                  href={buildNativeBridgeHash("play")}
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -531,7 +574,13 @@ export function ModelStructure({
         <section className="mx-facts">
           <div className="st-row">
             <h2>
-              L{String(layer).padStart(2, "0")} <span>·</span> {graph.attention} / {kind}
+              L{String(layer).padStart(2, "0")}
+              {resolvedLayer.tag && (
+                <em className="mx-draft-badge" data-testid="mx-draft-layer-badge">
+                  {resolvedLayer.tag}
+                </em>
+              )}{" "}
+              <span>·</span> {graph.attention} / {kind}
             </h2>
             {view === 0 && (
               <button type="button" className="st-text" onClick={() => show(1)}>
@@ -725,8 +774,8 @@ export function ModelStructure({
             <a
               href={
                 native
-                  ? `#/model?${native}&view=${["model", "layer", "arch", "play"][view]}`
-                  : "#/model?view=play"
+                  ? buildNativeBridgeHash((["model", "layer", "arch", "play"] as const)[view] ?? "play")
+                  : buildNativeBridgeHash("play")
               }
               target="_blank"
               rel="noreferrer"
@@ -738,7 +787,11 @@ export function ModelStructure({
           <p>
             {spec.modelType} · {spec.numLayers} 层
             {spec.numMtpLayers > 0 ? ` + ${spec.numMtpLayers} 草稿层` : ""}
-            {spec.visionConfigOmitted ? " · 仅文本主干" : ""}
+            {spec.visionConfigOmitted
+              ? plan.inputSummary.includeVisionEncoder && plan.visionEncoderLedger?.includedInBudget
+                ? " · 含 ViT + EC-Cache"
+                : " · 仅文本主干"
+              : ""}
             {m.url && (
               <a href={m.url} target="_blank" rel="noreferrer">
                 配置 {m.origin.revision?.slice(0, 8)}

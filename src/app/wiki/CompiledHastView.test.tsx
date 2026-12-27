@@ -554,4 +554,23 @@ describe("CompiledHastView direct HAST renderer", () => {
     expect(html).toContain('href="/tools?stage=deploy&amp;preset=qwen3-8b&amp;fromPage=hf-model-anatomy"');
     expect(html).toContain('href="/tools?preset=qwen3-8b&amp;fromPage=custom-origin"');
   });
+
+  it("A2.3: use_fused_overlap 推断为 A3 + v0.30.0，npu-op-timeout-seconds-b0b26172f243 由统一目录推断为 main", async () => {
+    const { inferFenceRuleVersion, sendFenceCommandToDoctor } = await import("./CompiledHastView");
+    const { workbenchHandoffStore } = await import("../tools/workbenchHandoffStore");
+    workbenchHandoffStore.consumeDoctor();
+
+    const fusedCmd =
+      'vllm serve Qwen/Qwen3-8B --additional-config \'{"sparse_kv_offload_config":{"enabled":true,"use_fused_overlap":true}}\'';
+    expect(inferFenceRuleVersion(fusedCmd, "use-fused-overlap-75a180fff6ab")).toBe("v0.30.0");
+    const query = await sendFenceCommandToDoctor(fusedCmd, "use-fused-overlap-75a180fff6ab");
+    const params = new URLSearchParams(query);
+    expect(params.get("hw")).toBe("A3");
+    expect(params.get("ver")).toBe("v0.30.0");
+    workbenchHandoffStore.consumeDoctor();
+
+    expect(
+      inferFenceRuleVersion("vllm serve Qwen/Qwen3-8B -tp 2", "npu-op-timeout-seconds-b0b26172f243"),
+    ).toBe("main");
+  });
 });

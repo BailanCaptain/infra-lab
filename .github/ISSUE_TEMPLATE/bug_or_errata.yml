@@ -9,9 +9,10 @@ body:
       label: 问题所属模块
       options:
         - 知识库正文 / 图示勘误（wiki）
+        - 溪谷推理工坊（/#/journey）
         - 推理工作台（/#/tools）
-        - 3D 模型 / 硬件探索（/#/model 或 /#/hardware）
-        - 搜索 / 导航 / 手机端适配
+        - 独立模型目录 / 3D 模型与硬件探索（/#/model 或 /#/hardware）
+        - 搜索 / 导航 / 界面布局
         - 本地构建 / 脚本工具
     validations:
       required: true

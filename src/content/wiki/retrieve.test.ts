@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { citationCheck } from "./citation-check";
 import {
   buildIndex,
-  citationCheck,
   deserializeSearchIndex,
   type PageIndex,
   retrieve,
@@ -100,10 +100,9 @@ describe("retrieve", () => {
 
   it("结果按分数降序且不超过 limit", () => {
     const hits = retrieve("KV cache block", index, { limit: 2 });
-    expect(hits.length).toBeLessThanOrEqual(2);
-    for (let i = 1; i < hits.length; i++) {
-      expect(hits[i - 1]!.score).toBeGreaterThanOrEqual(hits[i]!.score);
-    }
+    expect(hits.length).toBe(2);
+    expect(hits.map((h) => h.id)).toEqual(expect.arrayContaining(["kv-cache", "paged-attention"]));
+    expect(hits[0]!.score).toBeGreaterThanOrEqual(hits[1]!.score);
   });
 
   it("同一个查询重复调用结果一致", () => {
@@ -1606,5 +1605,67 @@ describe("search index fast envelope validation & named-topic substring pre-chec
       },
     });
     await expect(allFailSession.retrieve("alpha_shard_token")).rejects.toThrow("offline shard 503");
+  });
+
+  it("A2.1: fullwidth title exact match, Q/K/V & K/V & P/D slash compounds, and exact-hit colloquial-shard skip", async () => {
+    const rev = "a".repeat(64);
+    const idx = buildIndex([
+      {
+        id: "kv-cache-memory-profiling",
+        title: "KV Cache 显存预算：冷启动第 7 步逐项扣算（Ascend）",
+        aliases: ["kv-budget"],
+        summary: "冷启动显存预算。",
+        chapters: ["02"],
+        evidence: "C",
+        text: "正文讨论 K/V 缓存分配与显存预算。",
+      },
+      {
+        id: "attention-qkv",
+        title: "Attention QKV 投影与多头切分",
+        aliases: [],
+        summary: "Q/K/V 线性投影与多头并行。",
+        chapters: ["02"],
+        evidence: "C",
+        text: "Q/K/V 矩阵乘法与 P/D 分离前向。",
+      },
+      {
+        id: "pd-disaggregation",
+        title: "PD 分离架构",
+        aliases: ["Prefill/Decode 分离"],
+        summary: "P/D 物理拆池。",
+        chapters: ["05"],
+        evidence: "C",
+        text: "跨池 KV 传输。",
+      },
+    ]);
+
+    // 1. Fullwidth Chinese punctuation exact title match ranks #1 with how === "exact"
+    const exactFull = retrieve("KV Cache 显存预算：冷启动第 7 步逐项扣算（Ascend）", idx);
+    expect(exactFull[0]).toMatchObject({ id: "kv-cache-memory-profiling", how: "exact" });
+    const exactHalf = retrieve("KV Cache 显存预算:冷启动第 7 步逐项扣算(Ascend)", idx);
+    expect(exactHalf[0]).toMatchObject({ id: "kv-cache-memory-profiling", how: "exact" });
+
+    // 2. Compound slash terms map Q/K/V -> qkv, K/V -> kv, P/D -> pd without polluting file paths
+    expect(terms("Q/K/V 投影")).toContain("qkv");
+    expect(terms("K/V 头")).toContain("kv");
+    expect(terms("P/D 分离")).toContain("pd");
+    expect(terms("src/p/d/worker.py")).not.toContain("pd");
+    expect(retrieve("Q/K/V", idx)[0]?.id).toBe("attention-qkv");
+    expect(retrieve("P/D", idx)[0]?.id).toBe("pd-disaggregation");
+
+    // 3. Exact Tier-0 hit skips fetching colloquial-expansion shards
+    const encoded = encodeTieredSearchIndex(idx, rev);
+    const requestedBuckets: string[] = [];
+    const session = createTieredIndexSession({
+      expectedRevision: rev,
+      loadTier0: async () => JSON.parse(JSON.stringify(encoded.tier0)),
+      loadShard: async (hex) => {
+        requestedBuckets.push(hex);
+        return JSON.parse(JSON.stringify(encoded.shards[hex]));
+      },
+    });
+    const hits = await session.retrieve("kv-budget");
+    expect(hits[0]).toMatchObject({ id: "kv-cache-memory-profiling", how: "exact" });
+    expect(requestedBuckets.length).toBeLessThanOrEqual(2);
   });
 });

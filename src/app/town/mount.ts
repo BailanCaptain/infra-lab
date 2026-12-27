@@ -13,6 +13,7 @@ import {
   acquireCanvasSlot,
   clearFrozenSnapshot,
   releaseCanvasSlot,
+  touchCanvasSlot,
 } from "../wiki/scene-engine/canvasSlotPool";
 import { createFrameFuse, probeGpuTier, recommendedDpr } from "../wiki/scene-engine/gpuFuse";
 
@@ -53,17 +54,34 @@ export function openTown(
 ) {
   const id = `west-bank-${++sequence}`;
   let stage: TownStage | undefined;
-  acquireCanvasSlot({
-    id,
-    host,
-    evict() {
-      clearFrozenSnapshot(host);
-      stage?.evict();
-    },
-  });
+  let slotHeld = false;
+  const acquireSlot = () => {
+    slotHeld = true;
+    acquireCanvasSlot({
+      id,
+      host,
+      evict() {
+        slotHeld = false;
+        // Preserve the frozen snapshot canvasSlotPool captures around evict();
+        // acquireCanvasSlot clears it cleanly when WebGL re-mounts.
+        stage?.evict();
+      },
+    });
+  };
+  const releaseSlot = () => {
+    if (!slotHeld) return;
+    slotHeld = false;
+    releaseCanvasSlot(id);
+  };
+  const touchSlot = () => {
+    if (slotHeld) touchCanvasSlot(id);
+  };
   try {
     const tier = probeGpuTier(),
       fuse = createFrameFuse(tier);
+    if (tier !== "L3") {
+      acquireSlot();
+    }
     stage = mountStage(host, art, {
       tier,
       ...(guide ? { guide } : {}),
@@ -76,6 +94,9 @@ export function openTown(
       onFrame: fuse.recordFrame,
       onLoss: fuse.recordContextLoss,
       onStatus,
+      onAcquireSlot: acquireSlot,
+      onReleaseSlot: releaseSlot,
+      onTouchSlot: touchSlot,
     });
     const unsubscribe = subscribeTheme(() => stage?.setNight(getTheme() === "basalt"));
     return {
@@ -85,12 +106,14 @@ export function openTown(
         unsubscribe();
         stage.dispose();
         stage = undefined;
+        slotHeld = false;
         releaseCanvasSlot(id);
         clearFrozenSnapshot(host);
       },
     };
   } catch (error) {
     stage?.dispose();
+    slotHeld = false;
     releaseCanvasSlot(id);
     throw error;
   }

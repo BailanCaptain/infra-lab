@@ -1,5 +1,7 @@
+import "../../../../../design/workbench-v2-analysis.css";
 import { Box, ChevronLeft } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { getCardMaxRanksPerNode } from "@/sim/modelspec/deployCards";
 import { GLM52_BASELINE_SCRIPT, GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
 import {
   budgetExample,
@@ -42,18 +44,48 @@ type Variable = keyof typeof variables;
 type Config = WorkbenchDeploymentReport["effectiveConfig"];
 const ratio = (p: number, d: number) => `${p}P + ${d}D`;
 function choices(c: Config, v: Variable) {
-  const n = c.prefillInstances + c.decodeInstances;
+  const maxRanksPerNode = getCardMaxRanksPerNode(c.cardId);
+  const pWorld = c.tpSize * c.dpSize * c.ppSize * c.pcpSize;
+  const pLocalLimit =
+    c.dpLocalSize && c.dpLocalSize > 0
+      ? Math.min(maxRanksPerNode, c.tpSize * c.ppSize * c.pcpSize * Math.min(c.dpSize, c.dpLocalSize))
+      : maxRanksPerNode;
+  const pNodes = Math.max(1, Math.ceil(pWorld / Math.max(1, pLocalLimit)));
+  const dTp = c.decodeTpSize ?? c.tpSize;
+  const dDp = c.decodeDpSize ?? c.dpSize;
+  const dPp = c.decodePpSize ?? c.ppSize;
+  const dPcp = c.decodePcpSize ?? c.pcpSize;
+  const dWorld = dTp * dDp * dPp * dPcp;
+  const dLocalDp = c.decodeDpLocalSize ?? c.dpLocalSize;
+  const dLocalLimit =
+    dLocalDp && dLocalDp > 0
+      ? Math.min(maxRanksPerNode, dTp * dPp * dPcp * Math.min(dDp, dLocalDp))
+      : maxRanksPerNode;
+  const dNodes = Math.max(1, Math.ceil(dWorld / Math.max(1, dLocalLimit)));
+  const totalNodes = c.prefillInstances * pNodes + c.decodeInstances * dNodes;
+
   switch (v) {
     case "budget":
       return [2048, 4096, 8192, 16384].map((x) => ({
         name: `${num(x)} tok`,
         patch: { maxNumBatchedTokens: x },
       }));
-    case "ratio":
-      return Array.from({ length: n - 1 }, (_, i) => ({
-        name: ratio(i + 1, n - i - 1),
-        patch: { prefillInstances: i + 1, decodeInstances: n - i - 1 },
-      }));
+    case "ratio": {
+      const pairs: { name: string; patch: WorkbenchConfigOverrides }[] = [];
+      for (let p = 1; p * pNodes < totalNodes; p++) {
+        const remNodes = totalNodes - p * pNodes;
+        if (remNodes % dNodes === 0) {
+          const d = remNodes / dNodes;
+          if (d >= 1) {
+            pairs.push({
+              name: ratio(p, d),
+              patch: { prefillInstances: p, decodeInstances: d },
+            });
+          }
+        }
+      }
+      return pairs;
+    }
     case "slots":
       return [4, 8, 10, 16, 24, 32, 64].map((x) => ({ name: `${x} 槽`, patch: { decodeMaxNumSeqs: x } }));
     case "gateway":
@@ -61,13 +93,21 @@ function choices(c: Config, v: Variable) {
         name: x === "motor-kv-aware" ? "MindIE Motor" : "轮询 Proxy",
         patch: { pdGatewayPolicy: x },
       }));
-    case "parallel":
+    case "parallel": {
+      const world = c.tpSize * c.dpSize;
       return [1, 2, 4, 8]
-        .filter((dp) => Number.isInteger((c.tpSize * c.dpSize) / dp))
-        .map((dp) => ({
-          name: `TP${(c.tpSize * c.dpSize) / dp} · DP${dp}`,
-          patch: { tpSize: (c.tpSize * c.dpSize) / dp, dpSize: dp, dpLocalSize: dp },
-        }));
+        .filter((dp) => Number.isInteger(world / dp))
+        .map((dp) => {
+          const tp = world / dp;
+          const ranksPerDpReplica = Math.max(1, tp * c.ppSize * c.pcpSize);
+          const maxLocalDp = Math.max(1, Math.floor(maxRanksPerNode / ranksPerDpReplica));
+          const dpLocalSize = Math.min(dp, maxLocalDp);
+          return {
+            name: `TP${tp} · DP${dp}`,
+            patch: { tpSize: tp, dpSize: dp, dpLocalSize },
+          };
+        });
+    }
     case "memory":
       return [0.85, 0.9, 0.92, 0.95, 0.98].map((x) => ({
         name: x.toFixed(2),
@@ -354,7 +394,7 @@ function PairedSweeps({
   change,
   showMeasured,
 }: Session) {
-  const fresh = useRuntimeSweep(base, !canReuse);
+  const fresh = useRuntimeSweep(base, !canReuse, { isolated: true });
   const left = canReuse ? props.current : fresh;
   const capability = useMemo(
     () =>
@@ -367,7 +407,7 @@ function PairedSweeps({
         : null,
     [ab, candidate.deployment, candidate.jobs, candidate.consent, load],
   );
-  const right = useRuntimeSweep(candidate, ab && capability?.kind === "sim");
+  const right = useRuntimeSweep(candidate, ab && capability?.kind === "sim", { isolated: true });
   const a = left.replay,
     b = ab ? right.replay : null;
   const snap = useMemo(() => (a && b ? comparisonSnapshot(a, b) : null), [a, b]);
@@ -385,7 +425,7 @@ function PairedSweeps({
         load,
         model: base.deployment.model ?? {},
         report: active.src.deployment,
-        jobs: base.jobs?.map(({ input, output, arrivalMs, cachedTokens }) => ({
+        jobs: active.series.jobs.map(({ input, output, arrivalMs, cachedTokens }) => ({
           input,
           output,
           arrivalMs,

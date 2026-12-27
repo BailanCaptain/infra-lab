@@ -4,7 +4,7 @@ import {
   getMonographPalette,
   type MatrixRole,
   type MonographPalette,
-} from "../scene-engine/monographPalette";
+} from "../scene-engine/monographTokens";
 
 export { formatMathNumber, getMonographPalette, type MatrixRole, type MonographPalette };
 

@@ -284,12 +284,23 @@ export async function collectDiagramSvgIssues(page: Page, pageId: string): Promi
       }
 
       const svgRect = svg.getBoundingClientRect();
+      const scrollWrap = svg.closest<HTMLElement>(".wiki-diagram-svg");
+      const wrapOverflowX = scrollWrap ? getComputedStyle(scrollWrap).overflowX : "";
+      const isScrollableDiagram =
+        Boolean(scrollWrap) && (wrapOverflowX === "auto" || wrapOverflowX === "scroll");
       const canvasEl = svg.closest(".wiki-diagram-canvas") ?? figure;
       const canvasRect = canvasEl?.getBoundingClientRect();
       if (svgRect.width <= 0 || svgRect.height <= 0) {
         overflows.push(`${diagramId}: zero SVG bounding rect`);
       }
-      if (canvasRect && svgRect.right > canvasRect.right + 4) {
+      if (isScrollableDiagram && scrollWrap && canvasRect) {
+        const wrapRect = scrollWrap.getBoundingClientRect();
+        if (wrapRect.right > canvasRect.right + 4) {
+          overflows.push(
+            `${diagramId}: scroll wrapper right (${wrapRect.right.toFixed(1)}) overflows container (${canvasRect.right.toFixed(1)})`,
+          );
+        }
+      } else if (!isScrollableDiagram && canvasRect && svgRect.right > canvasRect.right + 4) {
         overflows.push(
           `${diagramId}: SVG right (${svgRect.right.toFixed(1)}) overflows container (${canvasRect.right.toFixed(1)})`,
         );

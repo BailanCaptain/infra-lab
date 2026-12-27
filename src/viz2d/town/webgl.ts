@@ -74,7 +74,7 @@ void main(){
  gl_FragColor=vec4(min(bloom,vec3(.88))+intensity*tint,aoFactor);
 }`;
 const final = `varying vec2 v;uniform sampler2D colorMap,softMap,depthMap,inkMap;
-uniform vec2 dims;uniform vec4 lens;uniform float dusk;
+uniform vec2 dims;uniform vec4 lens;uniform float dusk,bokehTaps;
 ${faceNormal}
 // Subtle micro-crevice depth grounding only (Octopath II relies on deep SSAO, not comic outlines).
 float inkAt(ivec2 pixel,float alpha){
@@ -128,25 +128,27 @@ void main(){
  float farBlur=smoothstep(.83,1.,v.y);
  float nearBlur=1.-smoothstep(0.,.17,v.y);
  float blur=max(farBlur,nearBlur)*birdFade;
+ float effectiveBlur=bokehTaps>.5?blur:0.;
  vec4 original=texelFetch(colorMap,pixel,0);
  vec3 baseRgb=original.rgb;
- if(blur>.002){
-   float radiusPx=mix(0.,2.35,pow(blur,1.15));
+ if(effectiveBlur>.002){
+   float radiusPx=mix(0.,2.35,pow(effectiveBlur,1.15));
    vec2 texel=1./vec2(texSize);
    vec3 acc=vec3(0.);float wSum=0.;
    for(int i=0;i<16;i++){
+     if(float(i)>=bokehTaps)break;
      float fi=float(i);
      float ang=fi*2.39996323;
-     float rad=sqrt((fi+.5)/16.)*radiusPx;
+     float rad=sqrt((fi+.5)/bokehTaps)*radiusPx;
      vec2 offset=vec2(cos(ang),sin(ang))*rad*texel;
      vec3 s=texture2D(colorMap,clamp(v+offset,vec2(.001),vec2(.999))).rgb;
      float luma=dot(s,vec3(.299,.587,.114));
      float w=1.+.92*smoothstep(.45,1.25,luma);
      acc+=s*w;wSum+=w;
    }
-   baseRgb=mix(baseRgb,acc/max(wSum,.001),smoothstep(.0,.28,blur));
+   baseRgb=mix(baseRgb,acc/max(wSum,.001),smoothstep(.0,.28,effectiveBlur));
  }
- float line=inkAt(pixel,original.a)*(1.-blur);
+ float line=inkAt(pixel,original.a)*(1.-effectiveBlur);
  vec3 c=baseRgb*effects.a+effects.rgb;
  c=max(vec3(0.),grade(c));
  // Soft filmic highlight shoulder preserving luminous sunset-peach & warm candle highlights.
@@ -203,7 +205,16 @@ export function sunWindow(sun: T.DirectionalLight, top: number) {
   };
 }
 
+export type WebglTier = "L0" | "L1" | "L2" | "L3";
+
+export function tierProfile(tier: WebglTier) {
+  if (tier === "L0") return { shadowSize: 2048, bokehTaps: 16, softDivisor: 0 } as const;
+  if (tier === "L1") return { shadowSize: 1024, bokehTaps: 8, softDivisor: 0 } as const;
+  return { shadowSize: 1024, bokehTaps: 0, softDivisor: 4 } as const;
+}
+
 export interface WebglOptions {
+  tier?: WebglTier;
   resolveStageScript?: StageScriptResolver;
   onAtlasReady?: () => void;
 }
@@ -214,6 +225,8 @@ export function webgl(
   context: WebGL2RenderingContext,
   options?: WebglOptions,
 ): Backend {
+  let activeTier: WebglTier = options?.tier ?? "L0";
+  let profile = tierProfile(activeTier);
   const renderer = new T.WebGLRenderer({ canvas, context, antialias: false, alpha: false });
   canvas.dataset.backend = "webgl2";
   renderer.autoClear = false;
@@ -232,7 +245,7 @@ export function webgl(
   const shadow = sun.shadow.camera;
   shadow.near = 0.2;
   shadow.far = 285;
-  sun.shadow.mapSize.setScalar(2048);
+  sun.shadow.mapSize.setScalar(profile.shadowSize);
   sun.shadow.bias = -0.0001;
   sun.shadow.normalBias = 0.022;
   scene.add(sun, hemi);
@@ -287,6 +300,7 @@ export function webgl(
         inkMap: { value: background.texture },
         dims: { value: dims },
         lens: { value: lens },
+        bokehTaps: { value: profile.bokehTaps },
       },
     });
   }
@@ -308,11 +322,16 @@ export function webgl(
     height: number,
   ) {
     dims.set(width, height);
-    if (background.width === width && background.height === height) return;
-    background.setSize(width, height);
-    main.setSize(width, height);
-    const divisor = width * height > 2_500_000 ? 3 : 2;
-    soft.setSize(Math.ceil(width / divisor), Math.ceil(height / divisor));
+    const divisor = profile.softDivisor || (width * height > 2_500_000 ? 3 : 2);
+    const softW = Math.ceil(width / divisor);
+    const softH = Math.ceil(height / divisor);
+    if (background.width !== width || background.height !== height) {
+      background.setSize(width, height);
+      main.setSize(width, height);
+    }
+    if (soft.width !== softW || soft.height !== softH) {
+      soft.setSize(softW, softH);
+    }
   }
   function panel(frame: Frame, origin: number, width: number, top = 0, height = canvas.height) {
     fitTargets(primary, width, height);
@@ -399,6 +418,17 @@ export function webgl(
       // An odd canvas leaves the right lens one pixel narrower. Clip its
       // last column instead of reallocating all targets twice per frame.
       if (twin) panel(twin, width, width);
+    },
+    setTier(nextTier) {
+      if (nextTier === activeTier) return;
+      activeTier = nextTier;
+      profile = tierProfile(nextTier);
+      output.uniforms.bokehTaps!.value = profile.bokehTaps;
+      if (sun.shadow.mapSize.x !== profile.shadowSize || sun.shadow.mapSize.y !== profile.shadowSize) {
+        sun.shadow.mapSize.setScalar(profile.shadowSize);
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+      }
     },
     dispose(lose = true) {
       water.dispose();

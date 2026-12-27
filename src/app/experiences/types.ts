@@ -15,5 +15,9 @@ export interface MountExperienceOptions {
 export interface MountedExperience {
   setTheme?: (theme: ThemeMode) => void;
   setVariant?: (variant: ExperienceVariant) => boolean;
+  setStep?: (step: number | null) => boolean;
+  setSegment?: (segment: number | null) => boolean;
+  setLayer?: (layer: number) => boolean;
+  syncNavigation?: (params: URLSearchParams) => boolean;
   dispose: () => void;
 }

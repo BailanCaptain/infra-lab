@@ -77,6 +77,9 @@ export interface StageOptions {
   onFrame: (ms: number) => Tier;
   onLoss: () => Tier;
   onStatus: (status: TownStatus) => void;
+  onAcquireSlot?: () => void;
+  onReleaseSlot?: () => void;
+  onTouchSlot?: () => void;
 }
 export function isActBlocked(
   currentAct: number,
@@ -187,17 +190,19 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     ferryRide: ferry.pose(),
     ferryRipples: ferry.activeRipples,
   });
-  const lifetime = new AbortController(),
-    glLifetime = new AbortController();
+  const lifetime = new AbortController();
+  let glLifetime = new AbortController();
   const { signal } = lifetime;
   let { tier, night } = options;
   let paused = false,
     hz = 0,
     disposed = false,
+    evicted = false,
     gl: Backend | undefined,
     cpu: Backend | undefined;
-  let active: Backend;
+  let active: Backend | undefined;
   function resizeBackend() {
+    if (evicted || !active) return;
     active.resize(camera.w, camera.h, options.recommendedDpr(active === cpu ? "L3" : tier));
   }
   let drag: { id: number; point: Point } | undefined;
@@ -291,7 +296,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     guide?.project(view, sceneTime, a);
   }
   function draw() {
-    if (!document.hidden && !disposed) {
+    if (!document.hidden && !disposed && !evicted && active) {
       render(active);
       if (!patrolWarmed) {
         patrolWarmed = true;
@@ -387,6 +392,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       warming = false;
       if (next !== tier) {
         tier = next;
+        gl?.setTier?.(next);
         resizeBackend();
         host.dataset.tier = next;
         report();
@@ -404,21 +410,99 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     (busy) => (tier === "L2" || active === cpu ? 1000 / (busy ? 30 : 12) : 0),
   );
   function invalidate() {
+    if (evicted || disposed) return;
     if (paused) draw();
     else clock.wake();
   }
+  function attachWebGL(existingCanvas?: HTMLCanvasElement): boolean {
+    if (disposed || tier === "L3") return false;
+    const canvas = existingCanvas ?? document.createElement("canvas");
+    let context: WebGL2RenderingContext | null = null;
+    try {
+      context = canvas.getContext("webgl2", { antialias: false, alpha: false });
+    } catch {
+      // WebGL-disabled browsers can throw instead of returning a null context.
+    }
+    if (!context) return false;
+    let mounting = true;
+    const nextGl = webgl(source, canvas, context, {
+      tier,
+      ...(guide?.resolveStageScript ? { resolveStageScript: guide.resolveStageScript } : {}),
+      onAtlasReady: () => {
+        if (!mounting && gl && !evicted && !disposed) invalidate();
+      },
+    });
+    mounting = false;
+    gl = nextGl;
+    if (!existingCanvas) {
+      canvas.addEventListener("webglcontextlost", contextLost, { signal: glLifetime.signal });
+      canvas.addEventListener("webglcontextrestored", restored, { signal: glLifetime.signal });
+    }
+    return true;
+  }
   function fallback(permanent: boolean) {
     if (disposed) return;
+    evicted = false;
     if (permanent) {
       tier = "L3";
       glLifetime.abort();
-      gl?.dispose();
+      const doomed = gl;
       gl = undefined;
+      if (doomed && active === doomed) active = undefined;
+      doomed?.dispose();
+      options.onReleaseSlot?.();
     }
     cpu ??= canvas2d(source);
     present(cpu);
+    clock.hide(document.hidden);
     report();
     invalidate();
+  }
+  function evict() {
+    if (disposed || evicted || tier === "L3") return;
+    evicted = true;
+    resetKeys();
+    clock.hide(true);
+    // Abort GL event listeners BEFORE gl.dispose(true) so intentional forceContextLoss()
+    // during transient pool eviction does not trigger contextLost -> options.onLoss(),
+    // and so a pending webglcontextrestored cannot recreate WebGL without onAcquireSlot().
+    glLifetime.abort();
+    const doomed = gl;
+    gl = undefined;
+    if (doomed) {
+      if (active === doomed) active = undefined;
+      doomed.dispose(true);
+      doomed.canvas.remove();
+    }
+  }
+  function remountWebGL(): boolean {
+    if (disposed || !evicted || tier === "L3" || document.hidden) return false;
+    evicted = false;
+    glLifetime = new AbortController();
+    options.onAcquireSlot?.();
+    try {
+      if (!attachWebGL()) {
+        fallback(true);
+        return false;
+      }
+      warming = true;
+      gl!.resize(camera.w, camera.h, options.recommendedDpr(tier));
+      render(gl!);
+      present(gl!);
+      cpu?.dispose();
+      cpu = undefined;
+      clock.hide(document.hidden);
+      report();
+      invalidate();
+      return true;
+    } catch {
+      fallback(true);
+      return false;
+    }
+  }
+  function ensureActive() {
+    if (evicted) remountWebGL();
+    else if (gl) options.onTouchSlot?.();
   }
   function contextLost(e: Event) {
     e.preventDefault();
@@ -429,22 +513,17 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     fallback(options.onLoss() === "L3");
   }
   function restored(e: Event) {
-    if (gl || disposed || tier === "L3") return;
+    if (gl || disposed || evicted || tier === "L3") return;
     const canvas = e.currentTarget as HTMLCanvasElement;
-    const context = canvas.getContext("webgl2");
-    if (!context) {
-      fallback(true);
-      return;
-    }
     try {
-      gl = webgl(source, canvas, context, {
-        ...(guide?.resolveStageScript ? { resolveStageScript: guide.resolveStageScript } : {}),
-        onAtlasReady: invalidate,
-      });
+      if (!attachWebGL(canvas)) {
+        fallback(true);
+        return;
+      }
       warming = true;
-      gl.resize(camera.w, camera.h, options.recommendedDpr(tier));
-      render(gl);
-      present(gl);
+      gl!.resize(camera.w, camera.h, options.recommendedDpr(tier));
+      render(gl!);
+      present(gl!);
       cpu?.dispose();
       cpu = undefined;
       invalidate();
@@ -459,6 +538,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     invalidate();
   }
   function select(mode: Distance, targetPoint?: Point) {
+    ensureActive();
     explore();
     setCursor();
     const { aim, track } = resolveSelectTarget(mode, hero, targetPoint);
@@ -482,6 +562,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     report();
   }
   function teleportHero(target: Point, opts?: { cameraMode?: Distance; suppressBanner?: boolean }) {
+    ensureActive();
     if (ferry.active) {
       ferry.cancel();
       guide?.onFerryPose?.(null);
@@ -508,6 +589,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     invalidate();
   }
   function startFerry(fromId: WaypointId | null, toId: WaypointId) {
+    ensureActive();
     hero.path = [];
     hero.walking = false;
     const pose = ferry.start(fromId, toId, {
@@ -551,6 +633,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     }
     if (e.code === "KeyP") {
       e.preventDefault();
+      ensureActive();
       if (!e.repeat) {
         if (guide) guide.toggle();
         else pause(!paused);
@@ -587,6 +670,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     }
     if (movement.has(e.code) || (e.code === "Space" && !(e.target instanceof HTMLButtonElement))) {
       e.preventDefault();
+      ensureActive();
       if (ferry.active) return;
       if (movement.has(e.code)) guide?.roam();
       if (paused) return;
@@ -601,6 +685,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   };
   function walkTo(target: Point) {
+    ensureActive();
     if (!freeRoam) {
       const targetAct = districtAtPoint(target);
       const currentAct = districtAtPoint(hero);
@@ -622,6 +707,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   }
   function down(e: PointerEvent) {
     e.preventDefault();
+    ensureActive();
     const p = local(e);
     host.focus({ preventScroll: true });
     if (split || ferry.active) return;
@@ -675,6 +761,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     clock.wake();
   }
   function pointer(e: PointerEvent) {
+    if (evicted) return;
     const p = local(e);
     if (split) return;
     if (!drag && !keys.size) explore(p);
@@ -689,6 +776,7 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
   }
   function wheel(e: WheelEvent) {
     e.preventDefault();
+    ensureActive();
     const p = local(e);
     if (split) return;
     explore();
@@ -711,6 +799,9 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
     clock.dispose();
     gl?.dispose();
     cpu?.dispose();
+    gl = undefined;
+    cpu = undefined;
+    active = undefined;
     host.replaceChildren();
     delete host.dataset.tier;
   }
@@ -721,25 +812,11 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       camera.select("stroll", projected(hero));
       camera.finish();
     }
-    if (tier !== "L3") {
-      const canvas = document.createElement("canvas");
-      let context: WebGL2RenderingContext | null = null;
-      try {
-        context = canvas.getContext("webgl2", { antialias: false, alpha: false });
-      } catch {
-        // WebGL-disabled browsers can throw instead of returning a null context.
-      }
-      if (context) {
-        gl = webgl(source, canvas, context, {
-          ...(guide?.resolveStageScript ? { resolveStageScript: guide.resolveStageScript } : {}),
-          onAtlasReady: invalidate,
-        });
-        canvas.addEventListener("webglcontextlost", contextLost, { signal: glLifetime.signal });
-        canvas.addEventListener("webglcontextrestored", restored, { signal: glLifetime.signal });
-      }
+    if (tier !== "L3" && attachWebGL()) {
+      present(gl!);
+    } else {
+      fallback(true);
     }
-    if (gl) present(gl);
-    else fallback(true);
     window.addEventListener("keydown", keydown, { signal });
     window.addEventListener(
       "keyup",
@@ -754,6 +831,10 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       "visibilitychange",
       () => {
         if (document.hidden) resetKeys();
+        if (evicted) {
+          if (!document.hidden && host.isConnected) remountWebGL();
+          return;
+        }
         clock.hide(document.hidden);
         if (!document.hidden && paused) draw();
       },
@@ -840,7 +921,8 @@ export function mountStage(host: HTMLElement, source: ArtSource, options: StageO
       night = value;
       invalidate();
     },
-    evict: () => fallback(true),
+    evict,
+    restore: remountWebGL,
   };
 }
 export type TownStage = ReturnType<typeof mountStage>;

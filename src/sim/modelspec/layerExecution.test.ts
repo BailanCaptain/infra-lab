@@ -625,4 +625,73 @@ describe("layerExecution — deployment-aware single-layer execution model", () 
     });
     expect(dcp2.kvBeforeBytesPerRank).toBe(Math.round(dcp1.kvBeforeBytesPerRank / 2));
   });
+
+  it("C1.1: scales DSA KPool=4 (GLM-5.3-Flash) index scoring FLOPs by complete pools without double-dividing KV traffic", () => {
+    const glm = getCatalogModel("glm-5-3-flash")!;
+    const idxLayer = glm.spec.layers.find((l) => (l.attention.indexKpool ?? 1) > 1)!;
+    const a = idxLayer.attention;
+    const kpool = a.indexKpool!;
+    expect(kpool).toBe(4);
+    const idxHeads = a.indexNumHeads!;
+    const idxDim = a.indexHeadDim!;
+
+    // Decode: contextLen=4096 -> histLen=4097 -> 1024 complete pools + 1 tail token
+    const decodePlan = buildLayerExecution(glm.spec, idxLayer.index, {
+      phase: "decode",
+      prefillTokens: 512,
+      decodeBatch: 16,
+      contextLen: 4096,
+      tp: 4,
+      ep: 4,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const decodeIdx = decodePlan.steps.find((s) => s.kind === "index")!;
+    expect(decodeIdx.flops).toBe(2 * (16 * Math.floor(4097 / 4)) * idxHeads * idxDim);
+    expect(decodeIdx.kvTrafficBytes).toBe(
+      Math.round(4097 * ((idxDim * (a.indexerKvElemBytes ?? 1)) / 4) * 16),
+    );
+    expect(decodeIdx.kvSummary).toContain("1,024");
+    expect(decodeIdx.kvSummary).toContain("余 1 尾词直选");
+    expect(decodeIdx.kvSummary).toContain("512 池");
+    expect(decodeIdx.localOutputShape).toContain("512");
+
+    // Prefill: T=9 -> floor(t/4) for t=1..9 is 0+0+0+1+1+1+1+2+2 = 8 pairs
+    const prefillPlan = buildLayerExecution(glm.spec, idxLayer.index, {
+      phase: "prefill",
+      prefillTokens: 9,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 4,
+      ep: 4,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const prefillIdx = prefillPlan.steps.find((s) => s.kind === "index")!;
+    expect(prefillIdx.flops).toBe(2 * 8 * idxHeads * idxDim);
+
+    // #30 P2-1: Attention step preserves pooled + tail tokens (512*4 + 1 = 2049 at contextLen=4096)
+    const decodeAttn = decodePlan.steps.find((s) => s.kind === "attention")!;
+    expect(decodeAttn.kvSummary).toContain("2,049");
+    const prefillSparsePlan = buildLayerExecution(glm.spec, idxLayer.index, {
+      phase: "prefill",
+      prefillTokens: 2050,
+      decodeBatch: 1,
+      contextLen: 4096,
+      tp: 4,
+      ep: 4,
+      weightBytes: 1,
+      kvBytes: 2,
+      sharded: true,
+    });
+    const prefillAttn = prefillSparsePlan.steps.find((s) => s.kind === "attention")!;
+    // t=1..2048 full triangle (2048*2049/2) + t=2049 selects 2049 + t=2050 selects 2050
+    const expectedPrefillPairs = (2048 * 2049) / 2 + 2049 + 2050;
+    const mlaDh = (a.qkNopeHeadDim ?? 128) + (a.qkRopeHeadDim ?? 64);
+    const mlaDv = a.vHeadDim ?? 128;
+    expect(prefillAttn.flops).toBe(2 * expectedPrefillPairs * (a.numHeads / 4) * (mlaDh + mlaDv));
+    expect(prefillAttn.kvSummary).toContain("2050");
+  });
 });

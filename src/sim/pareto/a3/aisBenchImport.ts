@@ -11,6 +11,30 @@ import type {
   WindowMetric,
   WindowRow,
 } from "./aisBenchTypes";
+import {
+  detectTelemetryFormat,
+  parseMsServiceProfilerTelemetry,
+  parsePrometheusMetricsText,
+  parseVllmBenchServeJson,
+  type TelemetryAdapterMetadata,
+  type TelemetryImportOptions,
+  type TelemetryLatencySplit,
+  type TelemetrySourceFormat,
+  type TelemetrySplitStats,
+} from "./telemetryAdapters";
+
+export {
+  detectTelemetryFormat,
+  parseMsServiceProfilerTelemetry,
+  parsePrometheusMetricsText,
+  parseVllmBenchServeJson,
+  type TelemetryAdapterMetadata,
+  type TelemetryImportOptions,
+  type TelemetryLatencySplit,
+  type TelemetrySourceFormat,
+  type TelemetrySplitStats,
+};
+
 import type { RunId } from "./workbenchContracts";
 import type { Slo } from "./workbenchV25Contracts";
 
@@ -31,6 +55,10 @@ export interface AisBenchImportResult {
   readonly derivedReport: AisBenchPerfReport | null;
   readonly rawSamples: readonly ClientSample[] | null;
   readonly warnings: readonly string[];
+  /** Auto-detected telemetry source format (populated by `importTelemetryFile` / `importAisBenchPerformanceFile`). */
+  readonly detectedFormat?: TelemetrySourceFormat;
+  /** Normalized source metadata & queue-vs-device latency split when available. */
+  readonly telemetryMeta?: TelemetryAdapterMetadata;
 }
 
 export interface AisBenchReportDiffEntry {
@@ -399,7 +427,29 @@ export function parseAisBenchCsv(csvText: string, options: AisBenchImportOptions
     }
   }
 
-  let detectedStage = options.stage ?? "total";
+  // Detect multi-stage CSVs (e.g. total + steady rows interleaved) so later stages never silently overwrite earlier ones.
+  const distinctStages: string[] = [];
+  if (stageCol >= 0) {
+    const seenStages = new Set<string>();
+    for (let r = 1; r < rows.length; r++) {
+      const sVal = (rows[r]?.[stageCol] ?? "").trim();
+      if (sVal && !seenStages.has(sVal.toLowerCase())) {
+        seenStages.add(sVal.toLowerCase());
+        distinctStages.push(sVal);
+      }
+    }
+  }
+  const preferredStage =
+    options.stage ??
+    distinctStages.find((s) => ["total", "full", "all", "全程"].includes(s.toLowerCase())) ??
+    distinctStages[0] ??
+    "total";
+  if (distinctStages.length > 1) {
+    warnings.push(
+      `CSV 包含多个统计阶段（${distinctStages.join(" / ")}），已按 "${preferredStage}" 阶段筛选解析，避免不同阶段指标互相覆盖。`,
+    );
+  }
+  const detectedStage = preferredStage;
   const skel = buildSummaryReportSkeleton(options, statsList, detectedStage, "summary", warnings);
 
   let inferredRequestCount: number | null = null;
@@ -409,14 +459,18 @@ export function parseAisBenchCsv(csvText: string, options: AisBenchImportOptions
     const cols = rows[r]!;
     const rawName = cols[paramCol >= 0 ? paramCol : 0] ?? "";
     if (!rawName) continue;
-    const normName = normalizeMetricKey(rawName);
-    if (stageCol >= 0 && cols[stageCol]) {
-      detectedStage = cols[stageCol]!;
+    if (stageCol >= 0 && distinctStages.length > 1) {
+      const rowStage = (cols[stageCol] ?? "").trim();
+      if (rowStage && rowStage.toLowerCase() !== preferredStage.toLowerCase()) {
+        continue;
+      }
     }
+    const normName = normalizeMetricKey(rawName);
 
     const rowUnitText = unitCol >= 0 ? (cols[unitCol] ?? "") : "";
     const inlineUnitMatch = rawName.match(/\(([^)]+)\)/);
-    const parsedUnitHint = parseNumericWithUnit(`1 ${rowUnitText || inlineUnitMatch?.[1] || ""}`).unit;
+    const rowUnitHint = parseUnitSuffix(rowUnitText || inlineUnitMatch?.[1] || "");
+    const parsedUnitHint = rowUnitHint.unit;
 
     const rawN = nCol >= 0 ? parseNumericWithUnit(cols[nCol] ?? "").value : null;
     const sourceN = rawN !== null && Number.isFinite(rawN) ? Math.round(rawN) : null;
@@ -467,10 +521,11 @@ export function parseAisBenchCsv(csvText: string, options: AisBenchImportOptions
       const parsed = parseNumericWithUnit(rawCellStr);
       if (parsed.value !== null) {
         const targetUnit = DEFAULT_WINDOW_UNITS[windowMetric];
+        const normalizedVal = rowUnitHint.isPercent && !parsed.isPercent ? parsed.value / 100 : parsed.value;
         const val =
           windowMetric === "Duration"
-            ? convertLatencyUnit(parsed.value, parsed.unit ?? parsedUnitHint, "s")
-            : parsed.value;
+            ? convertLatencyUnit(normalizedVal, parsed.unit ?? parsedUnitHint, "s")
+            : normalizedVal;
         skel.totals[windowMetric] = {
           unit: targetUnit,
           scalar: { value: val, origin: "imported", links: null, missing: null },
@@ -761,18 +816,52 @@ export function parseAisBenchJson(jsonText: string, options: AisBenchImportOptio
   };
 }
 
-/** Auto-detect CSV vs JSON and import an external AISBench performance report. */
+/**
+ * Auto-detect and import any supported offline telemetry format:
+ * - AISBench CSV / JSON
+ * - Upstream `vllm bench serve --save-result` JSON
+ * - Ascend `msServiceProfiler` / `torch_npu` request & step CSV/JSON
+ * - vLLM Prometheus `/metrics` text snapshots (single OR `before + after` diff via `options.beforeText`)
+ */
+export function importTelemetryFile(
+  text: string,
+  fileName: string,
+  options: TelemetryImportOptions = {},
+): AisBenchImportResult {
+  const sourceKey = options.sourceKey ?? fileName;
+  const format = detectTelemetryFormat(text, fileName);
+  if (format === "vllm-bench-json") {
+    return parseVllmBenchServeJson(text, { ...options, sourceKey });
+  }
+  if (format === "msserviceprofiler") {
+    return parseMsServiceProfilerTelemetry(text, { ...options, sourceKey });
+  }
+  if (format === "prometheus-metrics") {
+    return parsePrometheusMetricsText(text, { ...options, sourceKey });
+  }
+  if (format === "aisbench-json") {
+    const res = parseAisBenchJson(text, { ...options, sourceKey });
+    return {
+      ...res,
+      detectedFormat: "aisbench-json",
+      telemetryMeta: { format: "aisbench-json", formatLabel: "AISBench JSON" },
+    };
+  }
+  const res = parseAisBenchCsv(text, { ...options, sourceKey });
+  return {
+    ...res,
+    detectedFormat: "aisbench-csv",
+    telemetryMeta: { format: "aisbench-csv", formatLabel: "AISBench CSV" },
+  };
+}
+
+/** Auto-detect CSV / JSON / vLLM-bench / msServiceProfiler / Prometheus and import external performance telemetry. */
 export function importAisBenchPerformanceFile(
   text: string,
   fileName: string,
-  options: Omit<AisBenchImportOptions, "sourceKey"> & { sourceKey?: string } = {},
+  options: TelemetryImportOptions = {},
 ): AisBenchImportResult {
-  const sourceKey = options.sourceKey ?? fileName;
-  const trimmed = text.trimStart();
-  if (fileName.toLowerCase().endsWith(".json") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
-    return parseAisBenchJson(text, { ...options, sourceKey });
-  }
-  return parseAisBenchCsv(text, { ...options, sourceKey });
+  return importTelemetryFile(text, fileName, options);
 }
 
 /** Compare an imported summary report against a recalculated client-detail report (§5.1). */

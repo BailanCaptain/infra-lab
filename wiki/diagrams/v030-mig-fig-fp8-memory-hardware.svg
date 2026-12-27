@@ -34,19 +34,19 @@
   <!-- Section 2 Left: 910B3 60.96 GiB 0.90 vs 0.92 Margin Bar -->
   <text x="16" y="248" font-size="15" font-weight="700" fill="#17211f">二、手传 0.90 vs 默认 0.92（910B3 可见 60.96 GiB）</text>
 
-  <!-- u = 0.90 bar -->
+  <!-- u = 0.90 bar (400px scale: 360 + 40) -->
   <text x="16" y="278" font-size="13.5" font-weight="700" fill="#065f56">显式传 u = 0.90（预算外余量 6.10 GiB）</text>
-  <rect x="16" y="286" width="348" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="190" y="309" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">规划池 54.86 GiB（90%）</text>
-  <rect x="366" y="286" width="52" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="392" y="309" text-anchor="middle" font-size="13" font-weight="700" fill="#3a4f93">6.1G</text>
+  <rect x="16" y="286" width="360" height="36" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="196" y="309" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">规划池 54.86 GiB（90%）</text>
+  <rect x="378" y="286" width="40" height="36" rx="5" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="398" y="308.5" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">6.1G</text>
 
-  <!-- u = 0.92 bar -->
-  <text x="16" y="350" font-size="13.5" font-weight="700" fill="#8f3229">不传默认 u = 0.92（源码真实默认值）</text>
-  <rect x="16" y="358" width="358" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="195" y="381" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">规划池 56.08 GiB（92%）</text>
-  <rect x="376" y="358" width="42" height="36" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
-  <text x="397" y="381" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">4.9G</text>
+  <!-- u = 0.92 bar (400px scale: 368 + 32) -->
+  <text x="16" y="350" font-size="13.5" font-weight="700" fill="#8f3229">不传默认 u = 0.92（预算外余量 4.88 GiB）</text>
+  <rect x="16" y="358" width="368" height="36" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="200" y="381" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">规划池 56.08 GiB（92%）</text>
+  <rect x="386" y="358" width="32" height="36" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
+  <text x="402" y="380.5" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">4.9</text>
 
   <rect x="16" y="408" width="402" height="54" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
   <text x="28" y="431" font-size="13" font-weight="700" fill="#8f3229">较手传 0.90，实机预算外录图余量缩窄 1.22 GiB</text>

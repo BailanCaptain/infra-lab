@@ -18,11 +18,13 @@ const articleWidths = (page: Page) =>
     actual: el.getBoundingClientRect().width,
   }));
 
-test("长页默认有本页目录：1920 下正文右侧 sticky，正文放得下最宽的图；1280 下退成按钮", async ({ page }) => {
+test("长页默认有本页目录：1920 下正文右侧 sticky，正文放得下最宽的图；1280 下退成页眉大纲浮层", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openWiki(page, "one-request");
   await expect(page.getByTestId("pagetoc-side")).toBeVisible();
-  await expect(page.getByTestId("pagetoc-fab")).toBeHidden();
+  await expect(page.getByTestId("colophon-toc-btn")).toBeHidden();
   const { measure, actual } = await articleWidths(page);
   // 目录与正文并排，正文仍放得下最宽的图（934）。
   expect(actual).toBeLessThanOrEqual(measure);
@@ -42,21 +44,18 @@ test("长页默认有本页目录：1920 下正文右侧 sticky，正文放得�
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(page.getByTestId("pagetoc-side")).toBeHidden();
-  const fab = page.getByRole("button", { name: "本页目录" });
-  await fab.click();
-  const pop = page.getByTestId("pagetoc-pop");
+  const tocBtn = page.getByTestId("colophon-toc-btn");
+  await expect(tocBtn).toBeVisible();
+  await tocBtn.click();
+  const pop = page.getByRole("region", { name: "本页章节大纲" });
   await expect(pop).toBeVisible();
-  await expect(pop.locator("[aria-current]")).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Escape");
+  await pop.getByRole("button", { name: "关闭大纲浮层" }).click();
   await expect(pop).toHaveCount(0);
-  await expect(fab).toBeFocused();
 
   // 点条目跳过去，浮层关上
-  await fab.click();
+  await tocBtn.click();
   await pop.getByRole("link", { name: "第 7 站 返回与收尾" }).click();
   await expect(pop).toHaveCount(0);
-  await expect(page).toHaveURL(/\/wiki\/one-request#/);
   // The reader's sticky header needs the heading's configured scroll margin.
   await expect
     .poll(() =>
@@ -82,7 +81,7 @@ test("本页目录只给长页：H2 不到 4 个时不渲染导航，正文宽�
   const h2 = await page.locator('[data-testid="wiki-body"] h2[id]').count();
   const expected = h2 >= 4 ? 1 : 0;
   await expect(page.getByTestId("pagetoc-side")).toHaveCount(expected);
-  await expect(page.getByTestId("pagetoc-fab")).toHaveCount(expected);
+  await expect(page.getByTestId("colophon-toc-btn")).toHaveCount(expected);
   const { measure, actual } = await articleWidths(page);
   // 目录与正文并排，正文仍放得下最宽的图（934）。
   expect(actual).toBeLessThanOrEqual(measure);
@@ -92,29 +91,8 @@ test("本页目录只给长页：H2 不到 4 个时不渲染导航，正文宽�
 test("方案 B 与 ?toc= 开关已删：带旧参数也只有方案 A 的导航", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openWiki(page, "glm-5-3-flash-two-node", "?toc=b");
-  await expect(page.getByTestId("pagetoc-fab")).toBeVisible();
+  await expect(page.getByTestId("colophon-toc-btn")).toBeVisible();
   await expect(page.locator(".wiki-pagetoc-inline, .wiki-pagetoc-pill")).toHaveCount(0);
-});
-
-test("手机上长页只有右下角按钮，不撑出横向滚动", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openWiki(page, "one-request");
-  await expect(page.getByTestId("pagetoc-side")).toBeHidden();
-  await expect(page.getByRole("button", { name: "本页目录" })).toBeVisible();
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBe(0);
-  await page.getByRole("button", { name: "本页目录" }).click();
-  await page.getByTestId("pagetoc-pop").getByRole("link", { name: "第 7 站 返回与收尾" }).click();
-  // The two-row mobile header and collapsed topic directory must both clear the target.
-  await expect
-    .poll(async () => {
-      const heading = (await page.locator('[id="第-7-站-返回与收尾"]').boundingBox())!;
-      const directory = (await page.locator(".reader-directory").boundingBox())!;
-      return heading.y - directory.y - directory.height;
-    })
-    .toBeGreaterThanOrEqual(0);
 });
 
 // P3 验收：点「对照源码」，高亮落到了紧跟在它下面的「版本差异」（H3 也在旧的 96px 判定线以内）
@@ -130,11 +108,13 @@ test("点目录里的 H2 高亮这个 H2，不是它下面紧跟的 H3；点 H3 
   await side.getByRole("link", { name: "第 7 站 返回与收尾", exact: true }).click();
   await expect(current).toHaveText("第 7 站 返回与收尾");
 
-  // 1280 下是按钮 + 浮层：跳过去再打开，当前项还是点的那一节
+  // 1280 下是页眉大纲浮层：跳过去后再切回 1920，当前项高亮落在点的那一节
   await page.setViewportSize({ width: 1280, height: 800 });
-  const fab = page.getByRole("button", { name: "本页目录" });
-  await fab.click();
-  await page.getByTestId("pagetoc-pop").getByRole("link", { name: "对照源码", exact: true }).click();
-  await fab.click();
-  await expect(page.getByTestId("pagetoc-pop").locator('[aria-current="location"]')).toHaveText("对照源码");
+  await page.getByTestId("colophon-toc-btn").click();
+  await page
+    .getByRole("region", { name: "本页章节大纲" })
+    .getByRole("link", { name: "对照源码", exact: true })
+    .click();
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(current).toHaveText("对照源码");
 });

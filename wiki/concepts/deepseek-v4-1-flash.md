@@ -184,9 +184,9 @@ file: deepseek-v4-1-flash-fig-layer-stack
 
 分清所有权非常关键：Engram 是**静态模型参数**，加载一次后供所有并发请求反复只读查表；而 KV cache 是**随每条请求动态生长的对话历史**。哪怕两者都放在主机内存里，内容、生命周期和带宽瓶颈也完全不同——把 Engram 卸载到主机，不会自动把 KV cache 挪去主机，也省不掉 NPU 上其余专家权重与算子的显存。
 
-昇腾 A3 官方教程之所以把 `INT8` Engram 表留在主机内存，并让**同一台服务器上的多个 DP rank（[数据并行](data-parallel.md)中的独立引擎副本）共享同一份内存分配**，一方面是为了消掉重复副本——假设本机 `4` 个 DP 副本各自加载一份大小为 $E$ 的大表，独立放要吃掉 $4E$ 主机内存，共享后只需 $E$，直接省下 $3E$（示意仅计表体载荷，实际预算还须留出索引、对齐与搬运缓冲，且这是“每台宿主机一份”而非“整个 PD 集群共用一份”）；另一方面则是一条**硬性硬件整除约束**：A3 节点对容器暴露 `16` 个逻辑设备，而 V4.1 共有 `24` 个 Engram 头，$24 \div 16 = 1.5$ 根本无法在 `16` 卡间均匀切分，因此教程要求同时开启主机卸载与同机 DP 共享。这不是可随意关掉的锦上添花优化，也不能因为看到 `TP2` 或 `TP4` 能整除 `24` 就误以为 A3 的 16 设备路径能直接卡上切分。
+昇腾 A3 官方教程之所以把 `INT8` Engram 表留在主机内存，并让**同一台服务器上的多个 DP rank（[数据并行](data-parallel.md)中的独立引擎副本）共享同一份内存分配**，一方面是为了消掉重复副本——与假设本机 `4` 个 DP 副本各自持有一份完整大表 $E$（理论需 $4E$ 主机内存）的对照相比，同机共享只需 $1$ 份 $E$，理论省下 $3E$（示意仅计表体载荷，实际预算还须留出索引、对齐与搬运缓冲，且这是“每台宿主机一份”而非“整个 PD 集群共用一份”）；另一方面则是一条**硬性硬件整除约束**：A3 节点对容器暴露 `16` 个逻辑设备，而 V4.1 共有 `24` 个 Engram 头，$24 \div 16 = 1.5$ 根本无法在 `16` 卡间均匀切分，因此教程要求同时开启主机卸载与同机 DP 共享。这不是可随意关掉的锦上添花优化，也不能因为看到 `TP2` 或 `TP4` 能整除 `24` 就误以为 A3 的 16 设备路径能直接卡上切分。
 
-卸载带来的代价同样要提前算清：主机内存要同时容下 Engram、操作系统、其他主机权重与潜在的 KV 缓存池；多个 DP 副本共享一份静态底存，也不等于每步查表所需的 PCIe 传输带宽与计算量合并成了一份。此外，容器启动必须传入 `--ipc=host` 共用宿主机 `/dev/shm` 进程间共享内存（IPC 命名空间；大页与锁页上限见[主机内存、大页与 IPC 稳态](host-memory-and-hugepages.md)），否则本机各进程仍会各拷一份把内存撑爆。
+卸载带来的代价同样要提前算清：主机内存要同时容下 Engram、操作系统、其他主机权重与潜在的 KV 缓存池；多个 DP 副本共享一份静态底存，也不等于每步查表所需的 PCIe 传输带宽与计算量合并成了一份。此外，容器启动必须传入 `--ipc=host` 共用宿主机 `/dev/shm` 进程间共享内存（IPC 命名空间；大页与锁页上限见[主机内存、大页与 IPC 稳态](host-memory-and-hugepages.md)）；**漏传 `--ipc=host` 不会静默回退为“各进程各拷一份”，而是在 `SharedUvaBuffer` 创建或挂接共享内存段失败时直接抛出 `Engram shared-memory initialization failed` 中止启动**（若试图改关 `dp_shared_memory` 绕开共享内存，A3 上 `24` 头除以 `TP × EDP = 16` 无法整除也会在启动期直接抛 `ValueError`）。
 
 ## Ascend 上的 1P1D 究竟用了多少设备？
 
@@ -253,7 +253,7 @@ file: deepseek-model-flow
 | “后半 20 层完全不算了” | 只有长提示词 Prefill 的前排位置跳过后半完整前向；末尾滑窗准备与 Decode 逐词生成仍须走完 40 层 | 同时记录 Prefill 后半实际行数与 Decode 全层耗时，短提示词不预期明显省算 |
 | “40 层就有 40 份独立长历史” | 全局分页 KV 仅来自第 `2/8/14/20` 四个来源层；8 个索引模块来源不代表 8 份主 KV | 按 4 个主 KV 来源核对分页容量，各层 128 窗 SWA、压缩中间态与草稿槽另算 |
 | “拿 DeepInfer 的 `890 B/位置` 直接算昇腾显存” | 昇腾 950DT A5 打包缓存改用 2 字节 BF16 缩放尺（主 KV+普通索引折合 `970 B/位置`，SWA `544 B`），A2/A3 非 A5 分支用 BF16/INT8 | 严格按目标硬件对应的 `KVCacheSpec` 与[推理工作台](#/tools)核对单卡显存水位 |
-| “A3 上可以顺手关掉 Engram 主机卸载或省略 `--ipc=host`” | A3 暴露 16 逻辑设备而 Engram 有 24 头（$24 \div 16 = 1.5$ 不可均分）；漏传 `--ipc=host` 会让同机 DP 副本各自复制大表撑爆主机内存 | A3 必须同时配置 `cpu_offload=true`、`dp_shared_memory=true` 与容器 `--ipc=host` |
+| “A3 上可以顺手关掉 Engram 主机卸载或省略 `--ipc=host`” | A3 暴露 16 逻辑设备而 Engram 有 24 头（$24 \div 16 = 1.5$ 不可均分）；漏传 `--ipc=host` 会使共享段创建/挂接直接抛 `Engram shared-memory initialization failed` 失败退出（不会静默各自复制大表），而关闭 `dp_shared_memory` 又会触发非共享 `TP × EDP` 切头 `ValueError` | A3 必须同时配置 `cpu_offload=true`、`dp_shared_memory=true` 与容器 `--ipc=host` |
 | “百万上下文配置上限等于任意并发可用” | 模型支持 1M 位置编码只说明权重支持，不自动保证显存容得下高并发或满足首字延迟目标 | 接入 Memcache KV Pool 时两端保持 `use_layerwise=false`，并按目标并发实测 TTFT/TPOT |
 
 ## 对照源码
@@ -277,7 +277,7 @@ file: deepseek-model-flow
 
 DeepInfer 配置加载器会严格校验架构名、`dtype`、`num_key_value_heads`、`quantization_config` 等字段，不兼容时抛出 `Unsupported HF {key}: {actual!r}; expected {expected!r}`（例如误传 `DeepSeek-V4-Flash` 配置或擅改共享头数）[C3]；应核对原始 `config.json`，严禁硬改字段名绕过校验。
 
-昇腾侧若出现 Engram 分配失败，优先核查 24 个头与容器可见设备拓扑、卸载开关及 `get_engram_dp_size` / `EngramLayout` 分片约束 [C12]（报错清单见 [Engram 专页](engram-conditional-memory.md#会报什么错)）；若本地多 rank 重复吃满主机内存，优先检查容器是否漏传 `--ipc=host`。模型加载报错与 P→D 交接报错须分层排查（见[模型接入](ascend-model-onboarding.md)与 [PD 分离](pd-disaggregation.md)）。
+昇腾侧若出现 Engram 分配失败，优先核查 24 个头与容器可见设备拓扑、卸载开关及 `get_engram_dp_size` / `EngramLayout` 分片约束 [C12]（报错清单见 [Engram 专页](engram-conditional-memory.md#会报什么错)）：漏传 `--ipc=host` 导致同机共享段创建或挂接失败时会直接抛 `Engram shared-memory initialization failed` 中止启动，而关闭 `dp_shared_memory` 在 16 逻辑卡上按非共享 `TP × EDP` 切 24 头则会直接抛 `ValueError`。模型加载报错与 P→D 交接报错须分层排查（见[模型接入](ascend-model-onboarding.md)与 [PD 分离](pd-disaggregation.md)）。
 
 ### 开销和什么时候别开
 
@@ -288,4 +288,4 @@ DeepInfer 配置加载器会严格校验架构名、`dtype`、`num_key_value_hea
 - **模型配置与论文依据**：40 层主干、4 个主 KV 来源（`2/8/14/20`）、8 个索引模块来源、MoE `384+1`、3 层 DSpark 与 32 层 Vision 配置见固定 `config.json` [S1]；CED、CSA2、Engram 与 mHC 动机见技术报告 §2 [S2]。
 - **DeepInfer 原版实现**：配置加载与最近来源层映射见 `load_hf_model_config`、`_source_map`、`_shared_layer_cfg` [C3]；分页 `KVCache` 与 `StateBlock` 布局见 `cache_engine.py` [C4]；后半消费层判断与边界裁切见 `is_yoco_consumer_layer` 与 `compact_yoco_boundary` [C5]；发布范围与硬件前提见 README [S6]。
 - **昇腾 `v0.30.0` 基线代码与对照文档**：A5 紧凑打包缓存（`uses_a5_packed_cache`、主 KV `320 B`、索引 K `68 B`、SWA `544 B`）与非 A5 分派（BF16/INT8）见 `cache_config.py#L37-L107` [C11]；Engram 本地 DP 分片与布局见 `model.py#L20-L55` [C12]；A2/A3/950DT 配方与 Memcache `use_layerwise=false` 约束见官方教程 [S7][S8]，同版支持矩阵见 `supported_models.md` [S10]，A3 上的 GLM-5.3-Flash 1P1D 并行对照见 `GLM5.3-Flash.md` [S9]。
-- **推导与假设边界**：4 层 `100` 位置模型与 6 位置 `A/B/C` 表为教学假设 [A]；DeepInfer 原版单块 `113,920 B`（`890 B/原始位置`）、昇腾 A5 主 KV+普通索引单块 `124,160 B`（`970 B/原始位置`）、主机表 `4E→E` 及设备总数乘法均为固定布局下的静态推导 [D]，不等同于单请求总显存或真机实测结果；跨模型对照与现场排障步骤为本站工程分析 [I]。
+- **推导与假设边界**：4 层 `100` 位置模型与 6 位置 `A/B/C` 表为教学假设 [A]；DeepInfer 原版单块 `113,920 B`（`890 B/原始位置`）、昇腾 A5 主 KV+普通索引单块 `124,160 B`（`970 B/原始位置`）、与 4 份独立全表副本的理论对照 `4E→E` 及设备总数乘法均为固定布局下的静态推导 [D]，不等同于单请求总显存或真机实测结果；跨模型对照与现场排障步骤为本站工程分析 [I]。

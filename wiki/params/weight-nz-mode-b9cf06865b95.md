@@ -74,7 +74,7 @@ rawSources:
 - **开启 `enable_fused_mc2=1/2` 或 W8A8 / W4A8 量化推理**：保持默认 `1`。
 - **BF16 / FP16 大模型调优 `xlite` 且不用 Sleep Mode**：可评估设为 `2` 后对比端到端吞吐。
 
-想把 `weight_nz_mode` 和 Sleep Mode、RL 权重更新、`enable_fused_mc2` 放在同一份启动配置里检查是否互斥或被静默改写，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=weight-nz-mode-b9cf06865b95)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)核对各档位边界。
+想把 `weight_nz_mode` 和 Sleep Mode、RL 权重更新、`enable_fused_mc2` 放在同一份启动配置里检查是否互斥或被静默改写，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=weight-nz-mode-b9cf06865b95&knob=cfg_weight_nz_mode)，并对照[昇腾附加配置体系](../concepts/ascend-config-system.md)核对各档位边界。
 
 ## 对照源码
 

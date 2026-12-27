@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { createHashRouter, Navigate, RouterProvider } from "react-router";
+import { createHashRouter, Navigate, RouterProvider, useLocation } from "react-router";
 import { AppShell } from "./AppShell";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
@@ -84,6 +84,34 @@ const experienceRoute = (kind: "model" | "hardware") => ({
   ),
 });
 
+function WikiIndexRoute() {
+  const { search } = useLocation();
+  const params = new URLSearchParams(search);
+  if (params.get("view") === "graph") {
+    return (
+      <Suspense
+        key="wiki"
+        fallback={
+          <p className="reader-loading" role="status">
+            正在载入知识库…
+          </p>
+        }
+      >
+        <WikiPage />
+      </Suspense>
+    );
+  }
+  const next = new URLSearchParams();
+  next.set("section", "toc");
+  const rawMode = params.get("mode");
+  if (rawMode === "spine-40" || rawMode === "all" || rawMode === "params") {
+    next.set("mode", rawMode);
+  }
+  const focus = params.get("focus");
+  if (focus) next.set("focus", focus);
+  return <Navigate to={`/?${next.toString()}`} replace />;
+}
+
 const router = createHashRouter([
   {
     path: "/",
@@ -95,7 +123,7 @@ const router = createHashRouter([
       { path: "chapters/:id", element: <Navigate to="/?section=toc" replace /> },
       { path: "model", ...experienceRoute("model") },
       { path: "hardware", ...experienceRoute("hardware") },
-      { path: "wiki", ...wikiRoute },
+      { path: "wiki", element: <WikiIndexRoute /> },
       { path: "wiki/:id", ...wikiRoute },
       { path: "journey", ...journeyRoute },
       { path: "tools", ...toolsRoute },

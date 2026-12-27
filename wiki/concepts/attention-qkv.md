@@ -273,7 +273,7 @@ file: attention-qkv-specimen-qwen3
 | `reshape_and_cache` + FIA 缩放因果汇合 | 输出 `[T, 32, 128]` → 拼接 `[T, 4096]` | 缩放 $1/\sqrt{128} \approx 0.0884$，因果 `sparse_mode = 3` |
 | 输出投影 `o_proj`（`TP > 1` 接 All-Reduce） | `[T, 4096]` → `[T, 4096]` | 无偏置，交回残差主干 |
 
-真机剖析锚点：在 `Ascend 910B3`（`Qwen3-8B`、`36` 层、`u=0.75`）的 Eager 剖析中，统计范围包含一次 Prefill 和两步 Decode。36 层各执行 3 次，合计，`108` 次 **FIA** 核耗时 **`2.356 ms`**（详见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)；不同序列长度下 FIA / PA 的实机 HBM 流量与时延扫参曲线暂无本站 `910B3` 实测）。异构混合模型（如 `GLM-5.3-Flash` 的 `34` 层 KDA + `11` 层零维 NoPE 稀疏 MLA、缩放 $1/\sqrt{256}=0.0625$）详见[GLM-5.3-Flash 异构混合注意力全景](glm-5-3-flash-attention-and-dsa.md#异构混合注意力全景34-层-kda-与-11-层稀疏-mla-如何分工)。
+真机剖析锚点：在 `Ascend 910B3`（`Qwen3-8B`、`36` 层、`u=0.75`）的 Eager（即时逐算子执行）剖析中，统计范围包含一次 Prefill 和两步 Decode。36 层各执行 3 次，合计 `108` 次 **FIA** 核耗时 **`2.356 ms`**（详见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)；不同序列长度下 FIA / PA 的实机 HBM 流量与时延扫参曲线暂无本站 `910B3` 实测）。异构混合模型（如 `GLM-5.3-Flash` 的 `34` 层 KDA + `11` 层零维 NoPE 稀疏 MLA、缩放 $1/\sqrt{256}=0.0625$）详见[GLM-5.3-Flash 异构混合注意力全景](glm-5-3-flash-attention-and-dsa.md#异构混合注意力全景34-层-kda-与-11-层稀疏-mla-如何分工)。
 
 ## 昇腾算子执行契约与建层断言边界
 
@@ -282,7 +282,7 @@ attention 随模型前向自动执行、无独立 CLI 开关（并行度与图�
 - **缩放系数 `scale` 须显式传入**：上游通用 `Attention(num_heads, head_size, scale, ...)`（默认 `AttentionType.DECODER`）不会自动替模型计算 $1/\sqrt{d}$；`Qwen3Attention` 显式传 `self.head_dim ** -0.5`。漏传必填的 `scale` 会在构造时触发 `TypeError`。传入数值但大小不合适，可能没有运行时报错，却改变权重分布。
 - **头数与 `TP` 整除断言**：建层强制校验 `total_num_heads % tp_size == 0`，且 `total_num_kv_heads` 和 `tp_size` 中较大者必须是较小者的整数倍（`>=` 时切分，`<` 时跨卡复制），违例在 `Qwen3Attention.__init__` 直接触发 `AssertionError`（`Qwen3-8B` `32Q:8KV` 常见配置有 `TP = 1 / 2 / 4 / 8`）。
 - **逐头 QK-Norm 与 RoPE 顺序不可颠倒**：`q_norm` 与 `k_norm` 独立维护增益且必须在 `rotary_emb` 之前执行，`v` 不做归一化与旋转；顺序颠倒会造成隐蔽的精度漂移。
-- **昇腾 `sparse_mode` 掩码编码约定**：`attention_v1.py` 将滑窗映射为 `sparse_mode = 4`、右下对齐因果映射为 `3`（本轮 $T$ 个查询对齐 $S$ 个键末尾，第 $r$ 行看 $0 \dots S-T+r$）、无掩码映射为 `0`（`v0.34.0+` 抽离 `_get_fia_mask_params` 并在 Eager 单词解码省去冗余掩码，见上方版本切片）。
+- **昇腾 `sparse_mode` 掩码编码约定**：`attention_v1.py` 将滑窗映射为 `sparse_mode = 4`、右下对齐因果映射为 `3`（本轮 $T$ 个查询对齐 $S$ 个键末尾，第 $r$ 行看 $0 \dots S-T+r$）、无掩码映射为 `0`（`v0.34.0+` 抽离 `_get_fia_mask_params` 并在 Eager 单词解码省去冗余掩码，见文末「对照源码 · [版本差异](#版本差异)」）。
 
 | 下一站注意力专页 | 解决的核心问题 |
 | --- | --- |

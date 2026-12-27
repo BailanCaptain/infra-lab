@@ -15,10 +15,12 @@ export interface DockableTarget {
   readonly id: string;
   readonly kind: DockableKind;
   readonly title: string;
+  readonly media?: "2d" | "webgl" | undefined;
 }
 
 export interface DockStageContextValue {
   readonly docked: boolean;
+  readonly canDock: boolean;
   readonly activeTargetId: string | null;
   readonly targets: readonly DockableTarget[];
   readonly stageHost: HTMLDivElement | null;
@@ -39,6 +41,33 @@ const KIND_PRIORITY: Record<DockableKind, number> = {
 
 export function pickDefaultTargetId(targets: readonly DockableTarget[]): string | null {
   if (targets.length === 0) return null;
+  if (typeof document !== "undefined" && typeof window !== "undefined") {
+    const vh = window.innerHeight || 800;
+    const centerY = vh * 0.5;
+    let bestVisible: { id: string; score: number } | null = null;
+    let bestNearest: { id: string; dist: number; prio: number } | null = null;
+    for (const candidate of targets) {
+      const el = document.getElementById(candidate.id);
+      if (!el) continue;
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) continue;
+      const overlap = Math.min(rect.bottom, vh) - Math.max(rect.top, 0);
+      const mid = (rect.top + rect.bottom) * 0.5;
+      const dist = Math.abs(mid - centerY);
+      const prio = KIND_PRIORITY[candidate.kind];
+      if (overlap > 24) {
+        const score = dist + prio * 12;
+        if (!bestVisible || score < bestVisible.score) {
+          bestVisible = { id: candidate.id, score };
+        }
+      }
+      if (!bestNearest || dist < bestNearest.dist || (dist === bestNearest.dist && prio < bestNearest.prio)) {
+        bestNearest = { id: candidate.id, dist, prio };
+      }
+    }
+    if (bestVisible) return bestVisible.id;
+    if (bestNearest) return bestNearest.id;
+  }
   let best = targets[0]!;
   for (let i = 1; i < targets.length; i++) {
     const candidate = targets[i]!;
@@ -56,7 +85,7 @@ export function upsertDockTarget(
   const idx = prev.findIndex((t) => t.id === target.id);
   if (idx >= 0) {
     const cur = prev[idx]!;
-    if (cur.kind === target.kind && cur.title === target.title) return prev;
+    if (cur.kind === target.kind && cur.title === target.title && cur.media === target.media) return prev;
     const copy = prev.slice();
     copy[idx] = target;
     return copy;
@@ -78,6 +107,7 @@ export function DockStageProvider({
   readonly onWillDock?: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
+  const canDock = true;
   const [docked, setDocked] = useState(false);
   const [activeTargetId, setActiveTargetId] = useState<string | null>(null);
   const [targets, setTargets] = useState<readonly DockableTarget[]>([]);
@@ -124,7 +154,7 @@ export function DockStageProvider({
         setDocked(false);
         return;
       }
-      const nextId = targetId ?? activeTargetId ?? pickDefaultTargetId(targetsRef.current);
+      const nextId = targetId ?? pickDefaultTargetId(targetsRef.current) ?? activeTargetId;
       if (!nextId) return;
       onWillDockRef.current?.();
       setActiveTargetId(nextId);
@@ -165,6 +195,7 @@ export function DockStageProvider({
   const value = useMemo<DockStageContextValue>(
     () => ({
       docked,
+      canDock,
       activeTargetId,
       targets,
       stageHost,

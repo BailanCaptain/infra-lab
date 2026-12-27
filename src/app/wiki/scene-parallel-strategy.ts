@@ -1,5 +1,5 @@
 import { span } from "./scene-easing";
-import { formatMathNumber } from "./scene-engine/monographPalette";
+import { formatMathNumber } from "./scene-engine/monographTokens";
 import { expertAssignments } from "./scene-playback";
 import type { TeachingFrame } from "./scene-teaching";
 

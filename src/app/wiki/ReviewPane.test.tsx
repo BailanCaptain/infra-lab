@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { decodeXmlEntities } from "../../content/wiki/diagram-sanitize";
+import { ensurePage } from "../../content/wiki/index";
 import { formatDropStage } from "./DropPane";
 import { DropReceiptView } from "./DropReceiptView";
 import { ReviewMarkdownLink } from "./DropReviewPreview";
@@ -297,7 +298,7 @@ describe("审阅阅读模式与 Drop 审阅组件统一重写相对引用链接�
     expect(decodeURIComponent(directPreviewLink)).toContain('href="#/wiki/one-request#一条请求要走过七站"');
   });
 
-  it("在 FileDiff 阅读模式中用待审 stagedDiagrams 渲染内联 wiki-diagram 围栏并格式化 Drop 阶段摘要", () => {
+  it("在 FileDiff 阅读模式中用待审 stagedDiagrams 渲染内联 wiki-diagram 围栏并格式化 Drop 阶段摘要", async () => {
     const addedMarkdown = [
       "---",
       "id: hybrid-demo",
@@ -353,6 +354,7 @@ describe("审阅阅读模式与 Drop 审阅组件统一重写相对引用链接�
       `@@ -0,0 +1,${reusedMarkdown.split("\n").length} @@`,
       ...reusedMarkdown.split("\n").map((line) => `+${line}`),
     ].join("\n");
+    await ensurePage("kv-cache-spec");
     const [reusedFile] = parseReviewDiff(reusedDiff);
     const reusedHtml = renderToStaticMarkup(
       createElement(FileDiff, { file: reusedFile!, open: true, diagrams: new Map() }),

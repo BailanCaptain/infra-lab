@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { describe as measure } from "./events";
 import { combineSupport, pairedBounds, passedBounds, revisionSupport, thresholdSupport } from "./jointBounds";
-import { example, planCapacity } from "./planning";
+
+const goalBase = { output: 256, qps: 1, reserve: 0 } as const;
 
 it("contains the observed joint count with finite samples, arbitrary dependence and rounded P50/P95", () => {
   const round = (n: number) => Math.round(n * 100) / 100;
@@ -19,7 +20,7 @@ it("contains the observed joint count with finite samples, arbitrary dependence 
       P95: { first: round(f.p95), next: round(t.p95), rate: 256 },
     };
     for (const delta of [-0.006, 0, 0.004, 0.01, 1]) {
-      const goal = { ...example, first: p.P95.first + delta, next: p.P95.next + delta };
+      const goal = { ...goalBase, first: p.P95.first + delta, next: p.P95.next + delta };
       const bounds = pairedBounds(2 * n, p, p, goal);
       const actual = xs.filter(([x, y]) => x <= goal.first && y <= goal.next).length;
       expect(bounds.base.low).toBeLessThanOrEqual(actual);
@@ -30,21 +31,7 @@ it("contains the observed joint count with finite samples, arbitrary dependence 
   }
 });
 
-it("retains aggregate counts without asserting equal per-arm requests as a measured fact", () => {
-  const r = planCapacity(example)!.best!;
-  expect(r.joint).toMatchObject({
-    assumedPerArm: 64,
-    base: { low: 56, high: 64 },
-    fused: { low: 56, high: 64 },
-    minReplicas: 5,
-    conservativeReplicas: 6,
-  });
-  expect(r.joint.lowQps).toBeCloseTo(0.878435, 6);
-  const threshold = planCapacity({ ...example, first: 5963.06, next: 58.46 })!.rows.find(
-    (row) => row.concurrency === 16,
-  )!;
-  expect(threshold.support).toBe("unknown");
-  expect(threshold.joint.conservativeReplicas).toBeNull();
+it("bounds passed counts accurately and rejects invalid sample size or inverted quantiles", () => {
   const p = { p50: 5, p95: 7 };
   expect(passedBounds(64, p, 7)).toEqual({ low: 32, high: 64 });
   expect(passedBounds(64, p, 7.01)).toEqual({ low: 60, high: 64 });

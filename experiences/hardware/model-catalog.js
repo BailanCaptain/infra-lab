@@ -36,11 +36,11 @@ export const MODELS = {
           ["前置盘位", "4 SATA + 6 NVMe"],
           ["参数面网络", "8 × 200GE RoCE"],
         ],
-        dieDesc: `中央是计算晶粒，两侧示意存放权重和 KV 的 HBM 区域。单模组按 ${memory} 展示。色块数量不能用来推算 HBM 堆叠数。`,
+        dieDesc: `中央是计算晶粒，内部 AI Core 分为矩阵通路（L1 → L0A/L0B → Cube → L0C → FixPipe）与向量通路（UB → Vector → UB）；两侧示意存放权重和 KV 的 HBM 区域，单模组按 ${memory} 展示。色块数量不能用来推算 HBM 堆叠数。`,
         dieCallouts: [
           {
             title: "昇腾计算晶粒",
-            sub: "Cube 矩阵、Vector 向量与 L2 缓存",
+            sub: "AI Core：Cube 矩阵通路 (L0A/B→L0C) 与 Vector 向量通路 (UB) + L2",
             pos: [0, 0.13, -0.02],
             side: [-1, -1],
           },
@@ -97,9 +97,14 @@ export const MODELS = {
     ],
     dieTitle: "Atlas A3 双设备模组封装示意",
     dieDesc:
-      "每个模组对应两个逻辑设备，本例各按 64 GB 计。两侧显存合计 128 GB。单模组带宽上限为 2 × 1600 GB/s。返回抽屉可查看一对模组之间的共用冷板。",
+      "每个模组对应两个逻辑设备，本例各按 64 GB 计，两侧显存合计 128 GB（带宽上限 2 × 1600 GB/s）。每颗设备内 AI Core 分别经 L1→L0A/L0B→Cube→L0C→FixPipe 矩阵通路与 UB→Vector→UB 向量通路执行；返回抽屉可查看共用冷板。",
     dieCallouts: [
-      { title: "双计算区示意", sub: "同一模组对应两个逻辑设备", pos: [0, 0.13, -0.125], side: [-1, -1] },
+      {
+        title: "双计算区示意",
+        sub: "双逻辑设备 · AI Core (Cube L0A/B/C + Vector UB) 与 L2",
+        pos: [0, 0.13, -0.125],
+        side: [-1, -1],
+      },
       {
         title: "高带宽显存区",
         sub: "单模组 128 GB · 最高 3.2 TB/s",
@@ -162,7 +167,12 @@ export const MODELS = {
             pos: [-0.547, 0.048, -0.458],
             side: [-1, -1],
           },
-          { title: "推理芯片 0", sub: "包含 AI Core 和编解码单元", pos: [0.06, 0.09, -0.48], side: [1, -1] },
+          {
+            title: "推理芯片 0",
+            sub: "AI Core（Cube L0A/B/C + Vector UB）与编解码单元",
+            pos: [0.06, 0.09, -0.48],
+            side: [1, -1],
+          },
           { title: "推理芯片 1", sub: "同卡的第二个逻辑设备", pos: [0.06, 0.09, 0.36], side: [-1, 1] },
           { title: "板载 LPDDR4X", sub: `整卡 ${memory} · 408 GB/s`, pos: [0.3, 0.071, 0.45], side: [1, 1] },
         ],
@@ -212,11 +222,11 @@ export const MODELS = {
           ["UB 峰值", "双向 2016 GB/s"],
         ],
         dieDesc:
-          "两颗计算晶粒居中，南北各一颗通信晶粒，左右共有四个高速内存模块。两颗计算晶粒共享统一内存地址空间。",
+          "两颗计算晶粒居中，南北各一颗通信晶粒，左右共有四个高速内存模块，共享统一内存地址空间。晶粒内 AI Core 区分矩阵通路（L1→L0A/L0B→Cube→L0C→FixPipe）与向量通路（UB→Vector→UB）。",
         dieCallouts: [
           {
             title: "计算晶粒 ×2",
-            sub: "Cube、Vector 和片上 L2 缓存",
+            sub: "AI Core：Cube (L0A/B→L0C→FixPipe)、Vector (UB) 与 128 MB L2",
             pos: [0, 0.13, -0.102],
             side: [-1, -1],
           },

@@ -11,7 +11,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { QUALITY_LABELS } from "../../content/wiki/answer-quality";
 import { findByAlias } from "../../content/wiki/index";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
@@ -22,8 +22,28 @@ import {
   SERVICE_DOWN_CHAT_HINT,
   STATIC_OFFLINE_HINT,
   subscribeBackendAvailability,
-} from "./api";
-import { ChatMarkdown } from "./ChatMarkdown";
+} from "./backend-availability";
+import type { ChatMarkdown as ChatMarkdownComp } from "./ChatMarkdown";
+
+let ResolvedChatMarkdown: typeof ChatMarkdownComp | undefined;
+let chatMarkdownTask: Promise<{ default: typeof ChatMarkdownComp }> | undefined;
+
+function loadChatMarkdown() {
+  if (!chatMarkdownTask) {
+    chatMarkdownTask = import("./ChatMarkdown").then((mod) => {
+      ResolvedChatMarkdown = mod.ChatMarkdown;
+      return { default: mod.ChatMarkdown };
+    });
+  }
+  return chatMarkdownTask;
+}
+
+const LazyChatMarkdown = lazy(loadChatMarkdown);
+
+if (import.meta.env.MODE === "test") {
+  await loadChatMarkdown();
+}
+
 import {
   type ChatComposerSlice,
   type ChatController,
@@ -34,7 +54,7 @@ import {
   useChatComposer,
   useChatTranscript,
 } from "./chat-controller";
-import type { Msg, TraceVersions, TraceView } from "./chat-history";
+import type { Msg, TraceVersions, TraceView } from "./chat-history-runtime";
 import { requestOpenQuickSearch } from "./quickSearchEvents";
 import { WikiContentLink } from "./WikiLink";
 
@@ -429,7 +449,13 @@ const ChatMessageBubble = memo(function ChatMessageBubble({
       {m.trace && <TraceResult trace={m.trace} />}
       {m.role === "agent" ? (
         m.text ? (
-          <ChatMarkdown text={m.text} currentId={currentId} />
+          ResolvedChatMarkdown ? (
+            <ResolvedChatMarkdown text={m.text} currentId={currentId} />
+          ) : (
+            <Suspense fallback={<div className="wiki-chat-prose">{m.text}</div>}>
+              <LazyChatMarkdown text={m.text} currentId={currentId} />
+            </Suspense>
+          )
         ) : m.status !== "interrupted" && m.status !== "failed" ? (
           <p className="wiki-chat-thinking" aria-hidden="true">
             <span />

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 const error = "AttributeError: 'AscendReplicatedLinear' object has no attribute 'weight_scale'";
 const source = "if self.wq_b.weight_scale is not None:\n    scale = self.wq_b.weight_scale\n";
 
-for (const width of [1440, 390]) {
+for (const width of [1440, 1280]) {
   test(`报错提问与 Markdown 代码展示 ${width}px`, async ({ page, context }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);

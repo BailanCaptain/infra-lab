@@ -22,19 +22,19 @@ import {
   sourceUrl,
 } from "../../content/wiki/index";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
-import {
-  type CompiledNode,
-  parseRepoRef,
-  type RegistryEntry,
-  rawSourceHref,
-} from "../../content/wiki/schema";
+import { type CompiledNode, parseRepoRef, type RegistryEntry, rawSourceHref } from "../../content/wiki/refs";
 import { EVIDENCE_LEVELS_INFO, EvidenceBadge } from "../../content/wiki/Term";
 import { WikiDiagram } from "../../content/wiki/WikiDiagram";
 import type { parseVllmServeCommand as ParseVllmServeCommandFn } from "../../sim/doctor/cliParser";
 import type { AscendFamily, RuleVersion } from "../../sim/rules";
 import type { buildHardwareDeployHrefFromCommand as BuildHardwareDeployHrefFn } from "../model/hardwareDeployOverlay";
+import { inferFenceHardwareFamily } from "./inferHardwareFamily";
 import { DiagramPageContext } from "./page-context";
-import { isPostV030ParamPage, POST_V030_COMMAND_SUBKEY_RE } from "./paramVersion";
+import {
+  hasPostV030AdditionalConfigSubkey,
+  isPostV030ParamPage,
+  loadParamVersionCatalog,
+} from "./paramVersion";
 import { parseScene } from "./scene-ids";
 import {
   appendFromPageToExperienceRoute,
@@ -62,6 +62,7 @@ function loadServeFenceTools(): Promise<ServeFenceTools> {
     serveFenceToolsTask = Promise.all([
       import("../../sim/doctor/cliParser"),
       import("../model/hardwareDeployOverlay"),
+      loadParamVersionCatalog(),
     ]).then(([cliMod, hwMod]) => {
       resolvedServeFenceTools = {
         parseVllmServeCommand: cliMod.parseVllmServeCommand,
@@ -603,13 +604,6 @@ export function extractSingleVllmServeFenceCommand(
   return handoffCommand;
 }
 
-function inferFenceHardwareFamily(commandText: string): AscendFamily {
-  if (/310p|enable_npugraph_ex["']?\s*:\s*false/i.test(commandText)) return "310P";
-  if (/950dt|\ba5\b|mxfp8/i.test(commandText)) return "A5";
-  if (/\ba3\b|800i-a3|davinci15/i.test(commandText)) return "A3";
-  return "A2";
-}
-
 const MAX_FENCE_HANDOFF_ROUTE_CHARS = 3800;
 
 function buildDoctorTargetQuery(
@@ -645,7 +639,7 @@ export function inferFenceRuleVersion(
   if (page && isPostV030ParamPage(page)) {
     return "main";
   }
-  if (POST_V030_COMMAND_SUBKEY_RE.test(commandText)) {
+  if (hasPostV030AdditionalConfigSubkey(commandText)) {
     return "main";
   }
   if (resolvedServeFenceTools) {

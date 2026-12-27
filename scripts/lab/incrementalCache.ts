@@ -303,7 +303,11 @@ export async function compilePagesIncrementallyAsync(
   implementation: string,
   items: readonly PageCompileInput[],
   compileFn: (body: string, legacyAnchors?: Readonly<Record<string, string>>) => CompiledNode,
-  opts: { readonly yieldEvery?: number } = {},
+  opts: {
+    readonly yieldEvery?: number;
+    readonly persist?: boolean;
+    readonly bypassDiskCache?: boolean;
+  } = {},
 ): Promise<{
   readonly compiledPages: Record<string, CompiledNode>;
   readonly compileKeys: Record<string, string>;
@@ -311,7 +315,11 @@ export async function compilePagesIncrementallyAsync(
 }> {
   const startedAt = performance.now();
   const resolvedRoot = resolve(root);
-  const existing = await loadIncrementalCacheAsync(resolvedRoot, implementation);
+  const persist = opts.persist ?? true;
+  const bypassDiskCache = Boolean(opts.bypassDiskCache);
+  const existing: PersistedIncrementalCache = bypassDiskCache
+    ? { version: CACHE_VERSION, implementation, root: resolvedRoot, compiledPages: {} }
+    : await loadIncrementalCacheAsync(resolvedRoot, implementation);
   const nextEntries: Record<string, CachedCompiledEntry> = {};
   const compiledPages: Record<string, CompiledNode> = {};
   const compileKeys: Record<string, string> = {};
@@ -352,17 +360,21 @@ export async function compilePagesIncrementallyAsync(
     root: resolvedRoot,
     compiledPages: nextEntries,
   };
-  memoryCaches.set(resolvedRoot, updated);
-  let cacheExists = true;
-  if (!dirty) {
-    try {
-      await accessAsync(cachePathOf(resolvedRoot));
-    } catch {
-      cacheExists = false;
-    }
+  if (!bypassDiskCache || persist) {
+    memoryCaches.set(resolvedRoot, updated);
   }
-  if (dirty || !cacheExists) {
-    await persistIncrementalCacheAsync(updated);
+  if (persist) {
+    let cacheExists = true;
+    if (!dirty) {
+      try {
+        await accessAsync(cachePathOf(resolvedRoot));
+      } catch {
+        cacheExists = false;
+      }
+    }
+    if (dirty || !cacheExists) {
+      await persistIncrementalCacheAsync(updated);
+    }
   }
 
   const stats: IncrementalCompileStats = {

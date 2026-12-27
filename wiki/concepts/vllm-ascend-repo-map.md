@@ -27,7 +27,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/worker.py#L1283-L1315'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1279-L1330'
   - 'vllm-ascend@c09d3e20:vllm_ascend/worker/v2/model_runner.py#L135-L180'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L218-L382'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/device/hardware_profile.py#L218-L401'
   - 'vllm-ascend@c09d3e20:vllm_ascend/models/__init__.py#L70-L100'
   - 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L815-L955'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ec_manager/score_ec_manager.py#L1-L45'
@@ -85,13 +85,18 @@ rawSources:
 
 ## 按职责找文件：`vllm_ascend/` 五层子系统地图
 
-把 `vllm_ascend/`（`v0.30.0` 基线下直接树项共 36 项，含 24 个子目录）与仓库根目录的 `csrc/` 摊平放进架构图里，正好分成上游底座加上插件五层：
+把 `vllm_ascend/`（`v0.30.0` 基线下直接树项共 `36` 项，含 `24` 个子目录；`v0.32.0rc` 增至 `37` 项并移入 `worker/v1/` 回退；`v0.34.0` 与 `main` 扩至 `38` 项并物理移除 `worker/v1/` 与顶层 `eplb/`）与仓库根目录的 `csrc/` 按职责摊平，正好对应上游底座加上插件五层：
 
-```wiki-diagram
-file: vllm-ascend-repo-map-fig-v030-subsystems
-```
+| 层级 | 核心目录 / 文件 | 职责边界 |
+| --- | --- | --- |
+| **上游 `vllm/` 控制底座** | `v1/engine/`、`v1/core/`、`v1/executor/` | 引擎主循环、请求排班与显存块池、多卡工作进程分发（与插件 `core/` 不同） |
+| **① 启动与硬件档案** | `__init__.py`、`platform.py`、`ascend_config.py`、`device/hardware_profile.py`、`patch/`、`_310p/` | 插件发现、配置严检、芯片能力表、运行时补丁与 310P 兼容分支 |
+| **② 卡上执行中枢** | `worker/worker.py`、`worker/model_runner_v1.py`、`worker/v2/`、`core/`、`spec_decode/`、`sample/` | 单卡拼输入、块表更新、图回放、投机草拟与采样（`v0.34.0+` 仅留二代 `worker/v2/`） |
+| **③ 定制模型与算子** | `models/`、`quantization/`、`ops/`、`attention/`、`model_loader/`、`eplb/` | 架构注册覆写、量化方案、昇腾算子与注意力后端（顶层 `eplb/` 于 `v0.34.0` 清理） |
+| **④ 通信、编译与观测** | `distributed/`、`compilation/`、`xlite/`、`device_allocator/`、`ec_manager/`、`observability/` | 多卡通信域、ACL Graph / `npugraph_ex`、显存分配器、视觉特征缓存与运行期守卫 |
+| **⑤ 根目录 `csrc/` 底座** | `csrc/`（主机编排、核内实现、PyTorch 绑定与 Meta 形状推导） | C++ 与 AscendC 自编译核函数，编译后暴露至 `torch.ops._C_ascend` |
 
-遇到具体问题时，直接拿下面这张“问题 → 目录”速查表挑入口（以 `v0.30.0` 为基准，跨版本目录迁徙一并收进文末四版本切片对照）：
+遇到具体问题时，直接拿下面这张“问题 → 目录”速查表挑入口（以 `v0.30.0` 为基准，跨版本目录迁徙一并收进文末「对照源码 · [版本差异](#版本差异)」）：
 
 | 你此刻想查的问题 | 先打开哪个路径 | 它是从哪里接进系统的 |
 |---|---|---|
@@ -147,7 +152,7 @@ file: vllm-ascend-repo-map-fig-v030-subsystems
 
 ### 源码位置
 
-以下全部锚定在 `v0.30.0` 主基线（`vllm-ascend@c09d3e20` + `vllm@ced6857a`），按阅读顺序分为三组（四版本完整目录与运行器演进矩阵见文末折叠切片）：
+以下全部锚定在 `v0.30.0` 主基线（`vllm-ascend@c09d3e20` + `vllm@ced6857a`），按阅读顺序分为三组（四版本完整目录与运行器演进矩阵见本节上方「版本差异」）：
 
 - **启动注册、硬件档案与平台早退**：插件注册入口 `register()` 与 `register_model()` 见 `vllm_ascend/__init__.py`[C1]；硬件能力档案 `HardwareProfile` 见 `vllm_ascend/device/hardware_profile.py`[C8]；平台注意力后端选路与 `check_and_update_config` 顶部两道早退守卫见 `vllm_ascend/platform.py`[C2][C3]；`v0.30.0` 通过环境变量切二代运行器的补丁入口见 `vllm_ascend/patch/platform/patch_use_v2_model_runner.py`[C12]。
 - **上游主循环与单卡执行中枢**：上游 `EngineCore.step()` 非阻塞提交、准备 `grammar_bitmask`、阻塞取结果以及 `step_with_batch_queue()` 见 `vllm/v1/engine/core.py`[C13]；单卡进程 `NPUWorker.execute_model()` 及流水线非末段一代/二代运行器返回分流见 `vllm_ascend/worker/worker.py`[C4]，多卡通信初始化见同文件 `_init_worker_distributed_environment`[C5]；一代运行器输入准备见 `vllm_ascend/worker/model_runner_v1.py`[C6]，二代运行器主类见 `vllm_ascend/worker/v2/model_runner.py`[C7]；多模态视觉特征缓存管理见 `vllm_ascend/ec_manager/score_ec_manager.py`[C11]。

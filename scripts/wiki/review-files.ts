@@ -1,4 +1,13 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { RAW_SNAPSHOT_RE } from "../../src/content/wiki/schema";
 import { rawSnapshotPath, saveRawSnapshot } from "./raw";
@@ -74,7 +83,12 @@ export function optionalText(root: string, path: string): string | null {
   return st?.isFile() ? readFileSync(full, "utf8") : null;
 }
 
-export function replaceText(root: string, path: string, text: string | null): void {
+export function replaceText(
+  root: string,
+  path: string,
+  text: string | null,
+  options?: { readonly durable?: boolean },
+): void {
   const full = localFile(root, path);
   if (path.startsWith("wiki/") && RAW_SNAPSHOT_RE.test(path.slice(5))) {
     if (text === null || `wiki/${rawSnapshotPath(text)}` !== path) throw new Error("快照不能删除或改变 hash");
@@ -84,7 +98,8 @@ export function replaceText(root: string, path: string, text: string | null): vo
   if (text === null) rmSync(full, { force: true });
   else {
     mkdirSync(dirname(full), { recursive: true });
-    atomicText(full, text);
+    if (options?.durable === false) writeFileSync(full, text, "utf8");
+    else atomicText(full, text);
   }
 }
 

@@ -37,9 +37,6 @@ test.describe("工作台与 3D 硬件探索跨模块联动", () => {
 
     await input.fill("kv");
     await expect(items.first()).toHaveAttribute("id", "wiki-quick-search-option-kv-cache");
-
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(items.first()).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -83,10 +80,6 @@ test.describe("工作台与 3D 硬件探索跨模块联动", () => {
     await rank0.click();
     await expect(frame.locator("#deploy-shard-card")).toBeVisible();
 
-    await page.setViewportSize({ width: 390, height: 844 });
-    await expect(frame.locator("#deploy-banner")).toBeVisible();
-
-    await page.setViewportSize({ width: 1440, height: 900 });
     const backLink = page.getByTestId("experience-back-link");
     await expect(backLink).toBeVisible();
     await backLink.click();
@@ -97,7 +90,7 @@ test.describe("工作台与 3D 硬件探索跨模块联动", () => {
     // P3-9: assert restored model identity, layer count & 16-Die placement (not default GLM-5.2)
     await expect(page.getByTestId("wb2-model")).toContainText(/Qwen3-32B/i);
     await expect(page.getByTestId("wb2-model")).toContainText("64 层");
-    await expect(page.getByTestId("wb25-open-settings")).toContainText(/16 Die/);
+    await expect(page.getByTestId("wb25-open-settings")).toContainText(/16\s*Die/);
     expect(errors).toEqual([]);
   });
 

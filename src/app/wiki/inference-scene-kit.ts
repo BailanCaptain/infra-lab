@@ -71,8 +71,6 @@ export async function inferenceSceneKit(
   if (!hardware) return null;
   const spatialCache = kind === 1;
   const spatialCollective = hardwareKind === 5;
-  const narrowViewport = window.matchMedia("(max-width: 650px)").matches;
-  const compactCache = spatialCache && narrowViewport;
   const managed = createManagedSceneRenderer(host, {
     syncHostBackground: true,
     envIntensity: [0.4, 0.48],
@@ -132,7 +130,7 @@ export async function inferenceSceneKit(
   const { camera, controls } = createOrbitCamera(renderer.domElement, {
     frustum: [8, 8],
     polar: [spatialCache ? 0.96 : 1.24, spatialCache ? 1.16 : 1.48],
-    azimuth: [spatialCache ? -0.08 : -0.09, compactCache ? 0.14 : spatialCache ? 0.18 : 0.12],
+    azimuth: [spatialCache ? -0.08 : -0.09, spatialCache ? 0.18 : 0.12],
     rotateSpeed: 0.24,
   });
   const geometry = new T.BoxGeometry(1, 1, 1);
@@ -670,13 +668,7 @@ export async function inferenceSceneKit(
   };
   const reset = () => {
     camera.position.copy(
-      compactCache
-        ? V(0.8, 14.2, 24)
-        : spatialCache
-          ? V(1.6, 13.85, 24)
-          : spatialCollective
-            ? V(0.55, 4.1, 28)
-            : V(1.4, 5, 30),
+      spatialCache ? V(1.6, 13.85, 24) : spatialCollective ? V(0.55, 4.1, 28) : V(1.4, 5, 30),
     );
     controls.target.set(0, spatialCache ? 0.45 : spatialCollective ? 0.25 : -0.15, 0);
     controls.update();
@@ -685,11 +677,9 @@ export async function inferenceSceneKit(
   managed.setResizeHandler((nextWidth, nextHeight) => {
     width = nextWidth;
     height = nextHeight;
-    const half = compactCache
-      ? Math.max(7.9, (5.2 * height) / width)
-      : spatialCollective
-        ? Math.max(6.85, (7.95 * height) / width)
-        : Math.max(8.8, (8.4 * height) / width);
+    const half = spatialCollective
+      ? Math.max(6.85, (7.95 * height) / width)
+      : Math.max(8.8, (8.4 * height) / width);
     syncOrthoFrustum(camera, width, height, half);
     renderer.setSize(width, height);
     lines.forEach((l) => {
@@ -724,7 +714,6 @@ export async function inferenceSceneKit(
   reset();
   managed.syncSize();
   return {
-    compactCache,
     root,
     port,
     matrix,
@@ -739,6 +728,7 @@ export async function inferenceSceneKit(
     plane,
     transfer,
     getPalette: managed.getPalette,
+    setGpuTier: managed.setGpuTier,
     onTheme(fn: (next: ScenePalette) => void) {
       themeHooks.push(fn);
     },

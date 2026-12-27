@@ -159,7 +159,7 @@ file: reading-vllm-ascend-fig-5step-trail
 
 当你升级版本，或者排查“为什么 `v0.30.0` 跑着好好的，换个分支表现变了”时，千万不要扫一眼两个提交的同一文件“都在 80 多行，长得差不多”就放过。正确的跨版本比对分三步：**先固定两个完整提交号 → 按类名与函数名对齐同一份职责 → 喂入同一组输入逐行比对条件分支与状态变化**。
 
-下面这张图用 `vllm-ascend` 源码里一个真实案例做了示范——对比 `v0.30.0`（`c09d3e20`）与 `v0.34.0 / main`（`7f89bbb5 / 9228f19e`）中 `AscendRMSNorm.forward_oot` 处理含残差输入的代码：
+下面这张图用 `vllm-ascend` 源码里一个真实案例做了示范——对比 `v0.30.0`（`c09d3e20`）与 `v0.34.0 / main`（当前窗口 `4fdaeb39 / d9945916`，图示对比归档提交 `7f89bbb5 / 9228f19e`）中 `AscendRMSNorm.forward_oot` 处理含残差输入的代码：
 
 ```wiki-diagram
 file: ref-diff
@@ -194,13 +194,13 @@ file: ref-diff
 
 ### 怎么开与固定提交查询命令
 
-阅读方法本身不带运行开关；安装包通过 `entry_points` 登记平台与通用插件入口，进程启动时经 `VLLM_PLUGINS` 过滤并调用成功后生效（入口与源码锚点见下方「源码位置」）。本地工作树常与目标版本不一致，查源码一律锁定双仓提交号（标准 `v0.30.0` 主基线为 `vllm@ced6857a` + `vllm-ascend@c09d3e20`，四版本演进核对见下方切片矩阵）：
+阅读方法本身不带运行开关；安装包通过 `entry_points` 登记平台与通用插件入口，进程启动时经 `VLLM_PLUGINS` 过滤并调用成功后生效（入口与源码锚点见下方「源码位置」）。本地工作树常与目标版本不一致，查源码一律锁定双仓提交号（标准 `v0.30.0` 主基线为 `vllm@ced6857a` + `vllm-ascend@c09d3e20`，四版本演进核对见本节上方「版本差异」切片矩阵）：
 
 ```sh
-# 在 tools/repos/vllm-ascend 下锁定提交查询（不依赖当前检出分支）
+# 在 tools/repos/vllm-ascend 下锁定提交查询（不依赖当前检出分支；对比当前 v0.34.0 窗口 4fdaeb39）
 git grep -n enable_flashcomm1 c09d3e20 -- vllm_ascend
 git show c09d3e20:vllm_ascend/device/hardware_profile.py
-git diff c09d3e20 7f89bbb5 -- vllm_ascend/ops/layernorm.py
+git diff c09d3e20 4fdaeb39 -- vllm_ascend/ops/layernorm.py
 ```
 
 ### 会报什么错
@@ -216,7 +216,7 @@ git diff c09d3e20 7f89bbb5 -- vllm_ascend/ops/layernorm.py
 
 ### 源码位置
 
-以下全部锚定在 `v0.30.0` 主基线（`vllm-ascend@c09d3e20` + `vllm@ced6857a`），按阅读步骤归类（`v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版运行器、配置与算子演进见文末折叠版本切片）：
+以下全部锚定在 `v0.30.0` 主基线（`vllm-ascend@c09d3e20` + `vllm@ced6857a`），按阅读步骤归类（`v0.30.0 / v0.32.0rc / v0.34.0 / main` 四版运行器、配置与算子演进见本节上方「版本差异」）：
 
 - **插件入口、上游执行器与硬件档案**：安装包 `entry_points` 声明见 `setup.py`[C1]，`register()` 与 `register_model()` 入口见 `vllm_ascend/__init__.py`[C2]；上游 `Executor` 分发基类见 `vllm/v1/executor/abstract.py`[C3]；芯片能力档案 `HardwareProfile` 与 `get_current_hardware_profile()` 见 `vllm_ascend/device/hardware_profile.py`[C4]。
 - **路线一（数据流与运行器边界）**：一代运行器输入组装 `_prepare_inputs()` 见 `vllm_ascend/worker/model_runner_v1.py`[C5]；结构化输出 `grammar_output` 非空时的 CPU FP32 往返掩码逻辑见同文件 `sample_tokens()`[C6]，二代运行器设备侧原地掩码见 `vllm_ascend/worker/v2/model_runner.py` `sample()`[C7]。

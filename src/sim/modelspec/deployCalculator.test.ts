@@ -1558,7 +1558,9 @@ describe("Round 2 Verification Regressions (P1-1..P1-2 & P2-1..P2-4)", () => {
     expect(at(1000).fourQuestions.q2Capacity.oomStatus).toBe("tight_budget_oom_risk");
     const plan = at(1024);
     expect(plan.fourQuestions.q2Capacity.oomStatus).toBe("insufficient_for_single_max_len_seq");
-    expect(plan.fourQuestions.q1Fit.blockers.length).toBeGreaterThan(0);
+    expect(plan.fourQuestions.q1Fit.verdict).toBe("blocked");
+    expect(plan.fourQuestions.q1Fit.blockers.some((b) => b.id === "calc-oom-stage6-single-seq")).toBe(true);
+    expect(Number.isFinite(plan.fourQuestions.q2Capacity.kvPoolPointBytes)).toBe(true);
   });
 
   it("P1-2: Engram min-card search validates Q1 with real shared-memory state and never recommends illegal 1-card TP=1/DP=1", () => {

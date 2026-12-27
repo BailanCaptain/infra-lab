@@ -54,8 +54,8 @@ export function OpticalCell({
     : ({
         backgroundColor: rc.fill,
         color: palette.ink,
-        borderColor: partialFrame ? rc.ink : palette.gridInk,
-        borderStyle: partialFrame ? "dashed" : "solid",
+        borderColor: partialFrame ? "transparent" : palette.gridInk,
+        borderStyle: "solid",
         "--s2d-focus-ink": palette.focus,
       } as CSSProperties);
 
@@ -68,6 +68,7 @@ export function OpticalCell({
       className={[
         "wiki-s2d-cell",
         isEmpty ? "is-empty" : "is-written",
+        !isEmpty && partialFrame ? "is-partial-dashed" : "",
         receiving ? "is-receiving" : "",
         focused ? "is-focused" : "",
         stagedAddon ? "has-staged" : "",
@@ -76,11 +77,31 @@ export function OpticalCell({
         .filter(Boolean)
         .join(" ")}
       data-role={tone}
+      data-partial-frame={!isEmpty && partialFrame ? "4-3" : undefined}
       data-zero={!isEmpty && formatted === "0" ? "true" : undefined}
       style={style}
       title={title ? formatMathText(title) : undefined}
       onClick={onClick}
     >
+      {!isEmpty && partialFrame && (
+        <svg
+          className="wiki-s2d-partial-dash-svg"
+          aria-hidden="true"
+          preserveAspectRatio="none"
+          width="100%"
+          height="100%"
+        >
+          <rect
+            x="0.75"
+            y="0.75"
+            rx="2"
+            fill="none"
+            stroke={rc.ink}
+            strokeWidth="1.25"
+            strokeDasharray="4 3"
+          />
+        </svg>
+      )}
       {isEmpty && !stagedAddon ? (
         <span className="wiki-s2d-receiver-corners" aria-hidden="true" />
       ) : (

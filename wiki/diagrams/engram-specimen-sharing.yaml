@@ -1,6 +1,6 @@
 mode: native-svg
 id: engram-specimen-sharing
-caption: "四种表放置方案的区别在于权重存在哪里和谁能直接读取。机内共享仍需满足头数整除条件。"
+caption: "四种表放置方案的区别在于权重存在哪里和谁能直接读取：机内共享须配 --ipc=host（共享段创建/挂接失败直接报错而不回退复制），且仍需满足头数整除 TP。"
 size: [900, 544]
 pins:
   - source: 'vllm-ascend@7f89bbb5:vllm_ascend/distributed/parallel_state.py#L88-L138'

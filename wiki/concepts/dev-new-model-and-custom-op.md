@@ -108,13 +108,7 @@ file: custom-op-fig-model-onboarding
 
 搞定了模型接入，接下来往往会遇到第二个实战问题：压测跑完一看性能剖析（Profiling）报告，发现某个新架构的独特操作没有现成快算子，或者几个小算子之间反复把中间结果写回主显存再读出来、把 CPU 给 NPU 喂指令的队列拖出了明显空泡（底层搬运代价与下发流水详见[算子如何落到 AI Core](op-to-ai-core.md)和[昇腾算子下发流水与运行时调优](ascend-runtime-and-tuning.md)）。
 
-这时候千万别直接跳进 C++。在 `v0.30.0` 基线下，`vllm-ascend` 给你留了三条由浅入深的算子落地阶梯，每一级换取更高硬件控制力的同时，也会抬高构建与维护门槛：
-
-```wiki-diagram
-file: custom-op-fig-three-paths
-```
-
-把三条路径的工程代价、硬件控制力和图模式门槛摊在桌上对比，选型思路就会一目了然：
+这时候千万别直接跳进 C++。在 `v0.30.0` 基线下，`vllm-ascend` 给你留了三条由浅入深的算子落地阶梯，每一级换取更高硬件控制力的同时，也会抬高构建与维护门槛——把三条路径的工程代价、硬件控制力和图模式门槛摊在桌上对比，选型思路就会一目了然：
 
 | 对比维度 | 路径 1：`torch_npu` 内置加速库（ACLNN / ATB） | 路径 2：`triton-ascend`（Python 即时编译） | 路径 3：`AscendC` 自编译核函数（`vllm_ascend_C`） |
 |---|---|---|---|
@@ -132,11 +126,15 @@ file: custom-op-fig-three-paths
 
 假设你费心写好了一颗自定义融合算子，在手头的 Atlas A2 服务器上跑得飞快，结果合进主干一上测试集群，昇腾 950 和 310P 机器全红了。早期代码里到处散落着 `if is_310p():`、`if soc == "Ascend950":` 这类按型号写死的分支——每出一代新芯片，就得满仓库翻找几十个文件逐行补判断，漏掉一处就会炸在生产环境。
 
-为了根治这个问题，`v0.30.0` 把芯片差异收拢成了一套不可变的**硬件能力档案（`HardwareProfile`）**：系统启动时识别出芯片家族，给每个家族发一张“能力通行证”。你在写新模型或新算子时，**严禁硬编码芯片名称**，而应该像查开关一样去问“当前芯片支不支持某项能力”——也就是调用 `get_current_hardware_profile().supports(HardwareCapability.XXX)`：
+为了根治这个问题，`v0.30.0` 把芯片差异收拢成了一套不可变的**硬件能力档案（`HardwareProfile`）**：系统启动时识别出芯片家族，给每个家族发一张“能力通行证”。你在写新模型或新算子时，**严禁硬编码芯片名称**（如 `if soc == "Ascend950":`），而应该统一查询能力位 `get_current_hardware_profile().supports(HardwareCapability.XXX)`，并在调用自编译核时严格采用 `if enable_custom_op(): ... else: torch_npu.*` 双分支回退：
 
-```wiki-diagram
-file: custom-op-fig-hardware-profile-gate
-```
+| 能力项 / 运行时约束 | Atlas A2 / A3（主力卡） | 昇腾 950 / A5（新一代） | 昇腾 310P（推理兼容） |
+| --- | --- | --- | --- |
+| **`RUNTIME_CUSTOM_OPS`**（控制自编译算子库按需加载） | 四版本均默认支持 | `v0.30.0` / `v0.32.0rc` **未开启**；`v0.34.0` / `main` 已补回 | 按 310P 能力档案门控 |
+| **`COMPATIBILITY_OP_IMPLEMENTATIONS`**（启动替换兼容算子） | 走标准树外算子表 | 走标准树外算子表 | 批量替换为 `_310p/` 下 `Ascend*310` 兼容子类 |
+| **`WeightLayoutPolicy`**（权重显存排布策略） | 普通排布 ND / 按需转分形 NZ | 普通排布 ND / 原生块量化 | **强制分形（`FORCE_NZ`）**，统一重排为 16×16 分形布局 |
+| **Triton 与片上缓存（UB）**（`triton_utils` 探测下界 `4 KiB`） | 片上缓存默认 `192 KiB` | 导入期须判 `HAS_TRITON` | 物理缓存仅 `128 KB`，常未安装 `triton-ascend` |
+| **第二道运行闸门：`VLLM_BATCH_INVARIANT=1`** | 即使芯片支持，开启批不变模式后 `enable_custom_op()` 也强制返回 `False`（且惰性加载防过早启驱动），必须回退 `torch_npu.*` | 同左 | 同左 |
 
 实际开发中，有两道跨代门控最容易让人栽跟头：
 

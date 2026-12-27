@@ -166,6 +166,10 @@ async function assertKatexMetrics(page: Page) {
 }
 
 test("KaTeX 公式在编译快照与实时渲染双路均正确缩放下标字号并对齐分式排版", async ({ page }) => {
+  test.skip(
+    process.env.PLAYWRIGHT_PREVIEW === "1",
+    "编译快照与实时渲染双路对照依赖本地开发模式 /api/wiki/* 探测",
+  );
   await page.setViewportSize({ width: 1440, height: 900 });
   const compiledSnapshot = buildMathSnapshot("compiled", "a");
   const liveSnapshot = buildMathSnapshot("live", "b");

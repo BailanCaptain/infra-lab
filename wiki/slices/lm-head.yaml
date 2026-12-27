@@ -25,8 +25,8 @@ matrix:
     cells:
       releases/v0.30.0: "默认 `worker/model_runner_v1.py` 选行调 `compute_logits`，与 `worker/v2/model_runner.py` 并存 [C3]"
       releases/v0.32.0rc: "默认切至 MRV2；MRV1 移至 `worker/v1/model_runner.py` 兜底"
-      releases/v0.34.0: "MRV1 物理删除，统一由 `worker/v2/model_runner.py` 执行 `compute_logits` [C8]"
-      main: "延续 MRV2 统一入口"
+      releases/v0.34.0: "MRV1 物理删除，统一由 `worker/v2/model_runner.py` 经 `super().sample` 委派上游 `compute_sample_logits` 执行打分 [C8]"
+      main: "延续 MRV2 经 `super().sample` 委派上游 `compute_sample_logits` [C11]"
   - aspect: ParallelLMHead 与 tie_weights 共享机制
     cells:
       releases/v0.30.0: "上游 `ParallelLMHead.tie_weights` 绑定或返回嵌入表，直接调用 `forward` 抛 `RuntimeError`"
@@ -46,9 +46,10 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1765-L1805"
   - "vllm-ascend@7f89bbb5:vllm_ascend/ops/vocab_parallel_embedding.py#L452-L630"
   - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1045-L1065"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L408-L445"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1300-L1318"
   - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1465-L1480"
   - "vllm@c410543d:vllm/model_executor/layers/vocab_parallel_embedding.py#L583-L647"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1367-L1385"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -5,7 +5,7 @@ import {
   attachErrorCollector,
 } from "./helpers/e2e-assertions";
 
-test("1. 首页入口与统一两幕推理工作台（1440 & 375 零横向溢出，无 classic 回退）", async ({ page }) => {
+test("1. 首页入口与统一两幕推理工作台（1440 桌面零横向溢出，无 classic 回退）", async ({ page }) => {
   const errors = attachErrorCollector(page);
 
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -16,11 +16,6 @@ test("1. 首页入口与统一两幕推理工作台（1440 & 375 零横向溢出
   await expect(page.getByRole("link", { name: /打开推理工作台/ })).toBeVisible();
   await assertNoHorizontalOverflow(page, "home-via-wiki@1440");
 
-  await page.setViewportSize({ width: 359, height: 844 });
-  await expect(page.getByTestId("knowledge-topics")).toBeVisible();
-  await assertNoHorizontalOverflow(page, "home-via-wiki@359");
-
-  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/tools");
   const workbench = page.getByTestId("tools-workbench");
   await expect(workbench).toBeVisible();
@@ -36,10 +31,6 @@ test("1. 首页入口与统一两幕推理工作台（1440 & 375 零横向溢出
   await expect(page.getByTestId("wb-switch-classic-studio")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await assertNoHorizontalOverflow(page, "v25-workbench-deploy@1440");
-
-  await page.setViewportSize({ width: 375, height: 812 });
-  await expect(workbench).toBeVisible();
-  await assertNoHorizontalOverflow(page, "v25-workbench-deploy@375");
 
   expect(errors).toEqual([]);
 });
@@ -153,8 +144,7 @@ test("4. 排障机制图与 Ctrl+K 快捷搜索（HCCL 优先知识页 + vllm se
   await expect(page.getByTestId("wb2-model")).toContainText(/Qwen3-8B/i);
   await expect(page.getByTestId("wb2-model")).toContainText("36 层");
 
-  await page.setViewportSize({ width: 375, height: 812 });
-  await assertNoHorizontalOverflow(page, "tools-after-quicksearch@375");
+  await assertNoHorizontalOverflow(page, "tools-after-quicksearch@1440");
   expect(errors).toEqual([]);
 });
 

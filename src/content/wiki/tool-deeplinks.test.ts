@@ -3,7 +3,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import matter from "gray-matter";
 import { describe, expect, it } from "vitest";
-import { DOCTOR_RULE_WIKI_LINKS, getAllDoctorWikiRefs } from "../../sim/doctor/configDoctor";
+import {
+  DOCTOR_RULE_WIKI_LINKS,
+  getAllDoctorWikiRefs,
+  runPdConfigDoctor,
+  runSingleConfigDoctor,
+} from "../../sim/doctor/configDoctor";
 import {
   FULL_SINGLE_DOCTOR_PRESETS,
   MINIMAL_DOCTOR_PRESETS,
@@ -25,8 +30,6 @@ import {
   isRegisteredToolDeepLink,
   LEGACY_BASELINE_BADGE_TEXT,
   resolveToolDeepLink,
-  runPdConfigDoctorWithLinks,
-  runSingleConfigDoctorWithLinks,
   TOOL_DEEPLINK_MANIFEST,
   V030_VERIFIED_TAG,
 } from "./toolDeeplinks";
@@ -213,10 +216,11 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
 
     // 3. Every deep-link attached at runtime across all presets resolves cleanly
     for (const preset of [...MINIMAL_DOCTOR_PRESETS, ...FULL_SINGLE_DOCTOR_PRESETS]) {
-      const report = runSingleConfigDoctorWithLinks(preset.command, {
+      const report = runSingleConfigDoctor(preset.command, {
         mode: preset.mode,
         hardwareFamily: preset.hardwareFamily,
         version: preset.version,
+        resolveDeepLink: resolveToolDeepLink,
       });
       for (const finding of report.findings) {
         expect(finding.deepLinks.length).toBeGreaterThan(0);
@@ -227,10 +231,11 @@ describe("Honest Tool Deep-Link Manifest & Badge Gate", () => {
     }
 
     for (const preset of PD_DOCTOR_PRESETS) {
-      const report = runPdConfigDoctorWithLinks(preset.prefillCommand, preset.decodeCommand, {
+      const report = runPdConfigDoctor(preset.prefillCommand, preset.decodeCommand, {
         hardwareFamily: preset.hardwareFamily,
         decodeHardwareFamily: preset.decodeHardwareFamily,
         version: preset.version,
+        resolveDeepLink: resolveToolDeepLink,
       });
       for (const finding of report.allFindings) {
         expect(finding.deepLinks.length).toBeGreaterThan(0);

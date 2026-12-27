@@ -1,18 +1,22 @@
-import { type ReaderPageEvidence, readerPageEvidenceSchema } from "./evidence-schema";
+import type { ReaderPageEvidence } from "./evidence-controller";
 import { unpackCompiledNode } from "./hast-pack";
 import { deriveParamDisplayTitle, pageDisplayTitle } from "./param-display";
+import {
+  validateReaderGraph,
+  validateReaderManifest,
+  validateReaderPage,
+  validateReaderPageEvidence,
+  validateReaderSnapshot,
+} from "./reader-validate";
 import {
   type CompiledNode,
   extractReaderGraph,
   type ReaderGraph,
-  type ReaderSearchIndex,
+  type ReaderPage,
   type RegistryEntry,
-  readerGraphSchema,
-  readerManifestSchema,
-  readerPageSchema,
-  readerSnapshotSchema,
   type SkippedPage,
-} from "./schema";
+} from "./refs";
+import type { ReaderSearchIndex } from "./schema";
 import { deserializeSearchIndex, type Index, validateSearchIndexEnvelope } from "./search-core";
 import { createTieredIndexSession, type TieredIndexSession } from "./tiered-index";
 
@@ -54,7 +58,7 @@ export function createReaderStore(
   searchLoaders?: ReaderStoreSearchLoaders,
 ) {
   const prepare = (input: unknown, mode: "build" | "local", lazy = false) => {
-    const parsedManifest = lazy ? readerManifestSchema.parse(input) : undefined;
+    const parsedManifest = lazy ? validateReaderManifest(input) : undefined;
     const snapshot = parsedManifest
       ? {
           ...parsedManifest,
@@ -62,7 +66,7 @@ export function createReaderStore(
           diagrams: parsedManifest.diagrams ?? [],
           searchIndex: undefined as ReaderSearchIndex | undefined,
         }
-      : readerSnapshotSchema.parse(input);
+      : validateReaderSnapshot(input);
     const texts = new Map(snapshot.pageTexts.map((p) => [p.file, p]));
     const normalizedPages: ReaderRegistryEntry[] = snapshot.registry.pages.map((p) => {
       if (p.displayTitle) return p;
@@ -86,6 +90,7 @@ export function createReaderStore(
       state: {
         revision: snapshot.revision,
         mode,
+        liveSyncEpoch: 0,
         pages,
         // 图跟着同一份快照走：读者看到的画面和页面正文一定是同一个 revision
         diagrams: new Map(snapshot.diagrams.map((d) => [d.id, d.svg])),
@@ -94,13 +99,18 @@ export function createReaderStore(
       },
       skipped: snapshot.skipped,
       lazy,
+      hadFallbackLoad: false,
+      basePagesById: new Map<string, ReaderRegistryEntry>(pages.map((p) => [p.id, p])),
       serializedIndex: snapshot.searchIndex,
       index: undefined as Index | undefined,
       tieredSession: undefined as TieredIndexSession | undefined,
       graph: lazy ? (undefined as ReaderGraph | undefined) : extractReaderGraph(snapshot.revision, pages),
       canonicalIdByRouteId,
       evidenceById: new Map<string, ReaderPageEvidence>(),
-      prefetchedPages: new Map<string, ReturnType<typeof readerPageSchema.parse>>(),
+      prefetchedPages: new Map<string, ReaderPage>(),
+      byIdRevision: new Map<string, string>(
+        pages.filter((p) => texts.has(p.file)).map((p) => [p.id, snapshot.revision]),
+      ),
       byId: new Map(
         pages
           .filter((p) => texts.has(p.file))
@@ -118,15 +128,74 @@ export function createReaderStore(
     (expectedRev !== buildRevision && current.state.mode === "local" && loadedRev === buildRevision);
   warnSkipped(current.skipped);
   let generation = 0;
+  let loadGeneration = 0;
+  let liveSyncSeq = 0;
   const listeners = new Set<() => void>();
   const notify = () => {
     for (const listener of listeners) listener();
   };
   const pending = new Map<string, Promise<void>>();
-  const pendingPrefetch = new Map<string, Promise<ReturnType<typeof readerPageSchema.parse> | undefined>>();
+  const pendingPrefetch = new Map<string, Promise<ReaderPage | undefined>>();
   const pendingEvidence = new Map<string, Promise<ReaderPageEvidence>>();
   let pendingIndex: { revision: string; task: Promise<Index> } | undefined;
-  let pendingGraph: { revision: string; task: Promise<ReaderGraph> } | undefined;
+  let pendingGraph: { revision: string; syncSeq: number; task: Promise<ReaderGraph> } | undefined;
+  const evictFallbackEntriesForCurrentRevision = (): boolean => {
+    const rev = current.state.revision;
+    let evicted = false;
+    const evictedIds = new Set<string>();
+    for (const [id, loadedRev] of [...current.byIdRevision.entries()]) {
+      if (loadedRev !== rev) {
+        evictedIds.add(id);
+        current.byId.delete(id);
+        current.byIdRevision.delete(id);
+        evicted = true;
+      }
+    }
+    if (evictedIds.size > 0) {
+      current.state = {
+        ...current.state,
+        pages: current.state.pages.map((p) =>
+          evictedIds.has(p.id) ? (current.basePagesById.get(p.id) ?? p) : p,
+        ),
+      };
+    }
+    for (const [id, prefetched] of [...current.prefetchedPages.entries()]) {
+      if (prefetched.revision !== rev) {
+        current.prefetchedPages.delete(id);
+        evicted = true;
+      }
+    }
+    for (const [id, ev] of [...current.evidenceById.entries()]) {
+      if (ev.revision !== rev) {
+        current.evidenceById.delete(id);
+        evicted = true;
+      }
+    }
+    if (current.graph && current.graph.revision !== rev) {
+      current.graph = undefined;
+      evicted = true;
+    }
+    if (current.serializedIndex && current.serializedIndex.revision !== rev) {
+      current.serializedIndex = undefined;
+      current.index = undefined;
+      evicted = true;
+    }
+    if (current.tieredSession && current.tieredSession.revision !== rev) {
+      current.tieredSession = undefined;
+      evicted = true;
+    }
+    if (evicted || current.hadFallbackLoad) {
+      loadGeneration++;
+      pending.clear();
+      pendingPrefetch.clear();
+      pendingEvidence.clear();
+      pendingIndex = undefined;
+      pendingGraph = undefined;
+      current.hadFallbackLoad = false;
+      return true;
+    }
+    return false;
+  };
   const install = (input: unknown) => {
     const isLiveManifest =
       typeof input === "object" &&
@@ -135,7 +204,12 @@ export function createReaderStore(
       (input as Record<string, unknown>).kind === "manifest";
     const next = prepare(input, "local", isLiveManifest);
     generation++;
+    liveSyncSeq++;
     if (next.state.revision === current.state.revision) {
+      const evictedFallback = evictFallbackEntriesForCurrentRevision();
+      for (const p of next.state.pages) {
+        current.basePagesById.set(p.id, p);
+      }
       if (!current.serializedIndex && next.serializedIndex) {
         current.serializedIndex = next.serializedIndex;
       }
@@ -170,12 +244,14 @@ export function createReaderStore(
           const existing = current.byId.get(id);
           if (!existing) {
             current.byId.set(id, page);
+            current.byIdRevision.set(id, next.state.revision);
           } else {
             current.byId.set(id, {
               fm: page.fm,
               body: existing.body || page.body,
               compiled: existing.compiled ?? page.compiled,
             });
+            current.byIdRevision.set(id, next.state.revision);
           }
         }
         if (next.state.diagrams.size > 0) {
@@ -190,14 +266,23 @@ export function createReaderStore(
         }
         current.lazy = false;
       }
+      const nextEpoch = evictedFallback ? current.state.liveSyncEpoch + 1 : current.state.liveSyncEpoch;
       // A successful live check changes the status, not the article's identity.
-      if (current.state.mode !== "local" || diagramsChanged || pagesChanged) {
-        current.state = { ...current.state, mode: "local", pages, diagrams };
+      if (current.state.mode !== "local" || diagramsChanged || pagesChanged || evictedFallback) {
+        current.state = { ...current.state, mode: "local", liveSyncEpoch: nextEpoch, pages, diagrams };
         notify();
       }
       return;
     }
+    const prevEpoch = current.state.liveSyncEpoch;
+    loadGeneration++;
+    pending.clear();
+    pendingPrefetch.clear();
+    pendingEvidence.clear();
+    pendingIndex = undefined;
+    pendingGraph = undefined;
     current = next;
+    current.state = { ...current.state, liveSyncEpoch: prevEpoch + 1 };
     warnSkipped(next.skipped);
     notify();
   };
@@ -205,7 +290,7 @@ export function createReaderStore(
     canonicalId: string,
     revision: string,
     fallbackFm: ReaderRegistryEntry,
-    page: ReturnType<typeof readerPageSchema.parse>,
+    page: ReaderPage,
   ) => {
     if (current.state.revision !== revision || current.byId.has(canonicalId)) return;
     const latestFm = current.state.pages.find((p) => p.id === canonicalId) ?? fallbackFm;
@@ -216,12 +301,14 @@ export function createReaderStore(
       page.compiled ??
       (page.packedCompiled !== undefined ? unpackCompiledNode(page.packedCompiled) : undefined);
     const rawSources = page.rawSources ?? latestFm.rawSources;
+    const legacyAnchors = page.legacyAnchors ?? latestFm.legacyAnchors;
     const { hasSources: _manifestHasSources, ...baseFm } = latestFm;
     let hydratedFm: RegistryEntry = {
       ...baseFm,
       sources: page.sources ?? baseFm.sources,
       relations: page.relations ?? baseFm.relations,
       backlinks: page.backlinks ?? baseFm.backlinks,
+      ...(legacyAnchors !== undefined ? { legacyAnchors } : {}),
       ...(rawSources !== undefined ? { rawSources } : {}),
     };
     if (!hydratedFm.displayTitle && page.text) {
@@ -231,7 +318,11 @@ export function createReaderStore(
       }
     }
     const body = page.text ? stripFrontmatter(page.text) : "";
+    if (page.revision !== revision) {
+      current.hadFallbackLoad = true;
+    }
     current.byId.set(canonicalId, { fm: hydratedFm, body, compiled });
+    current.byIdRevision.set(canonicalId, page.revision);
     current.prefetchedPages.delete(canonicalId);
     const nextPages = current.state.pages.map((p) => (p.id === canonicalId ? hydratedFm : p));
     const hasDiagramDiff = page.diagrams.some((d) => current.state.diagrams.get(d.id) !== d.svg);
@@ -250,19 +341,42 @@ export function createReaderStore(
     canonicalId: string,
     revision: string,
     fallbackFm: ReaderRegistryEntry,
-  ): Promise<ReturnType<typeof readerPageSchema.parse> | undefined> => {
+  ): Promise<ReaderPage | undefined> => {
     const cached = current.prefetchedPages.get(canonicalId);
     if (cached) return Promise.resolve(cached);
-    const key = `${revision}/${canonicalId}`;
+    const capturedGen = loadGeneration;
+    const capturedSyncSeq = liveSyncSeq;
+    const key = `${capturedGen}/${capturedSyncSeq}/${revision}/${canonicalId}`;
     const existing = pendingPrefetch.get(key);
     if (existing) return existing;
     const task = loadPage!(canonicalId, revision)
-      .then((input) => {
-        if (current.state.revision !== revision || current.byId.has(canonicalId)) return undefined;
-        const parsed = readerPageSchema.parse(input);
+      .then(async (input): Promise<ReaderPage | undefined> => {
+        if (
+          capturedGen !== loadGeneration ||
+          current.state.revision !== revision ||
+          current.byId.has(canonicalId)
+        )
+          return undefined;
+        // Cold static build chunks stay Zod-free; live HTTP /api/wiki/* responses run canonical Zod dynamically.
+        const useRemoteZod = current.state.mode === "local" || revision !== buildRevision;
+        const parsed: ReaderPage = useRemoteZod
+          ? (await import("./schema")).readerPageSchema.parse(input)
+          : validateReaderPage(input);
+        if (
+          capturedGen !== loadGeneration ||
+          current.state.revision !== revision ||
+          current.byId.has(canonicalId)
+        )
+          return undefined;
         const latestFm = current.state.pages.find((p) => p.id === canonicalId) ?? fallbackFm;
         if (!isAcceptableLoadedRevision(parsed.revision, revision) || parsed.file !== latestFm.file) {
           throw new Error("正文版本与目录不一致，请刷新知识库。");
+        }
+        if (parsed.revision !== revision && capturedSyncSeq !== liveSyncSeq) {
+          return fetchParsedPage(canonicalId, revision, latestFm);
+        }
+        if (parsed.revision !== revision) {
+          current.hadFallbackLoad = true;
         }
         current.prefetchedPages.set(canonicalId, parsed);
         return parsed;
@@ -292,12 +406,14 @@ export function createReaderStore(
         return Promise.reject(error);
       }
     }
-    const key = `${revision}/${canonicalId}`;
+    const capturedGen = loadGeneration;
+    const capturedSyncSeq = liveSyncSeq;
+    const key = `${capturedGen}/${capturedSyncSeq}/${revision}/${canonicalId}`;
     const existing = pending.get(key);
     if (existing) return existing;
     const task = fetchParsedPage(canonicalId, revision, fm)
       .then((parsed) => {
-        if (!parsed) return;
+        if (!parsed || capturedGen !== loadGeneration) return;
         commitLoadedPage(canonicalId, revision, fm, parsed);
       })
       .finally(() => pending.delete(key));
@@ -367,27 +483,45 @@ export function createReaderStore(
   const ensurePageEvidence = (id: string): Promise<ReaderPageEvidence> => {
     const canonicalId = current.canonicalIdByRouteId.get(id);
     if (!canonicalId) return Promise.reject(new Error("未找到对应知识库页面。"));
-    const cached = current.evidenceById.get(canonicalId);
-    if (cached) return Promise.resolve(cached);
-    if (!loadPageEvidence) return Promise.reject(new Error("当前环境未配置证据读取入口。"));
     const revision = current.state.revision;
-    const key = `${revision}/${canonicalId}`;
+    const initialExpectedRev = current.byIdRevision.get(canonicalId) ?? revision;
+    const cached = current.evidenceById.get(canonicalId);
+    if (cached && cached.revision === initialExpectedRev) return Promise.resolve(cached);
+    if (!loadPageEvidence) return Promise.reject(new Error("当前环境未配置证据读取入口。"));
+    const capturedGen = loadGeneration;
+    const capturedSyncSeq = liveSyncSeq;
+    const key = `${capturedGen}/${capturedSyncSeq}/${initialExpectedRev}/${canonicalId}`;
     const existing = pendingEvidence.get(key);
     if (existing) return existing;
-    const task = loadPageEvidence(canonicalId, revision)
+    const task = loadPageEvidence(canonicalId, initialExpectedRev)
       .then(
-        (input): Promise<ReaderPageEvidence> | ReaderPageEvidence => {
-          if (current.state.revision !== revision) return ensurePageEvidence(canonicalId);
-          const parsed = readerPageEvidenceSchema.parse(input);
-          if (parsed.revision !== revision || parsed.pageId !== canonicalId) {
+        async (input): Promise<ReaderPageEvidence> => {
+          if (capturedGen !== loadGeneration || current.state.revision !== revision)
+            return ensurePageEvidence(canonicalId);
+          // Validate live HTTP /api/wiki/evidence payloads with canonical Zod; static build stays Zod-free.
+          const useRemoteZod = current.state.mode === "local" || initialExpectedRev !== buildRevision;
+          const parsed: ReaderPageEvidence = useRemoteZod
+            ? (await import("./evidence-schema")).readerPageEvidenceSchema.parse(input)
+            : validateReaderPageEvidence(input);
+          if (capturedGen !== loadGeneration || current.state.revision !== revision)
+            return ensurePageEvidence(canonicalId);
+          if (parsed.revision !== revision && capturedSyncSeq !== liveSyncSeq) {
+            return ensurePageEvidence(canonicalId);
+          }
+          const expectedEvidenceRev = current.byIdRevision.get(canonicalId) ?? revision;
+          if (parsed.revision !== expectedEvidenceRev || parsed.pageId !== canonicalId) {
             throw new Error("证据版本与当前页面不一致，请刷新知识库。");
+          }
+          if (parsed.revision !== revision) {
+            current.hadFallbackLoad = true;
           }
           current.evidenceById.set(canonicalId, parsed);
           notify();
           return parsed;
         },
         (error) => {
-          if (current.state.revision !== revision) return ensurePageEvidence(canonicalId);
+          if (capturedGen !== loadGeneration || current.state.revision !== revision)
+            return ensurePageEvidence(canonicalId);
           throw error;
         },
       )
@@ -401,33 +535,54 @@ export function createReaderStore(
       return Promise.reject(new Error("当前构建快照缺少知识图谱数据，请重新构建或连接最新问答服务。"));
     }
     const revision = current.state.revision;
-    if (pendingGraph?.revision === revision) return pendingGraph.task;
+    const capturedGen = loadGeneration;
+    const capturedSyncSeq = liveSyncSeq;
+    if (pendingGraph?.revision === revision && pendingGraph.syncSeq === capturedSyncSeq) {
+      return pendingGraph.task;
+    }
     const task = loadWikiGraph(revision)
       .then(
-        (input): Promise<ReaderGraph> | ReaderGraph => {
-          if (current.state.revision !== revision) return ensureWikiGraph();
-          const parsed = readerGraphSchema.parse(input);
+        async (input): Promise<ReaderGraph> => {
+          if (capturedGen !== loadGeneration || current.state.revision !== revision) return ensureWikiGraph();
+          const useRemoteZod = current.state.mode === "local" || revision !== buildRevision;
+          const parsed: ReaderGraph = useRemoteZod
+            ? (await import("./schema")).readerGraphSchema.parse(input)
+            : validateReaderGraph(input);
+          if (capturedGen !== loadGeneration || current.state.revision !== revision) return ensureWikiGraph();
           if (!isAcceptableLoadedRevision(parsed.revision, revision)) {
             throw new Error("知识图谱版本与目录不一致，请刷新知识库。");
+          }
+          if (parsed.revision !== revision && capturedSyncSeq !== liveSyncSeq) {
+            if (pendingGraph?.task === task) pendingGraph = undefined;
+            return ensureWikiGraph();
+          }
+          if (parsed.revision !== revision) {
+            current.hadFallbackLoad = true;
           }
           current.graph = parsed;
           notify();
           return parsed;
         },
         (error) => {
-          if (current.state.revision !== revision) return ensureWikiGraph();
+          if (capturedGen !== loadGeneration || current.state.revision !== revision) return ensureWikiGraph();
           throw error;
         },
       )
       .finally(() => {
         if (pendingGraph?.task === task) pendingGraph = undefined;
       });
-    pendingGraph = { revision, task };
+    pendingGraph = { revision, syncSeq: capturedSyncSeq, task };
     return task;
   };
   return {
     getState: () => current.state,
     getWikiGraph: (): ReaderGraph | undefined => current.graph,
+    getLoadedPageRevisions: (): ReadonlyMap<string, string> => current.byIdRevision,
+    markFallbackUsed: (loadedRevision?: string): void => {
+      if (!loadedRevision || loadedRevision !== current.state.revision) {
+        current.hadFallbackLoad = true;
+      }
+    },
     resolvePageId: (id: string): string | undefined => current.canonicalIdByRouteId.get(id),
     getPage: (id: string): WikiPage | undefined => {
       const canonicalId = current.canonicalIdByRouteId.get(id);
@@ -458,11 +613,28 @@ export function createReaderStore(
         const snapshot = await load();
         if (!active()) return false;
         if (snapshot === null) {
-          if (current.state.mode !== "local") {
-            current.state = { ...current.state, mode: "local" };
+          liveSyncSeq++;
+          const evictedFallback = evictFallbackEntriesForCurrentRevision();
+          const nextEpoch = evictedFallback ? current.state.liveSyncEpoch + 1 : current.state.liveSyncEpoch;
+          if (current.state.mode !== "local" || evictedFallback) {
+            current.state = { ...current.state, mode: "local", liveSyncEpoch: nextEpoch };
             notify();
           }
-        } else install(snapshot);
+        } else {
+          // Live HTTP `/api/wiki/pages` snapshots & manifests ALWAYS run canonical Zod parsing
+          // (even when `revision === buildRevision`), while cold static builds remain 0 B Zod.
+          const isLiveManifest =
+            typeof snapshot === "object" &&
+            snapshot !== null &&
+            !Array.isArray(snapshot) &&
+            (snapshot as Record<string, unknown>).kind === "manifest";
+          const { readerManifestSchema, readerSnapshotSchema } = await import("./schema");
+          if (!active()) return false;
+          const validated = isLiveManifest
+            ? readerManifestSchema.parse(snapshot)
+            : readerSnapshotSchema.parse(snapshot);
+          install(validated);
+        }
         return true;
       } catch (error) {
         if (!active()) return false;

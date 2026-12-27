@@ -41,6 +41,17 @@ function sampleCubic(p0: number, p1: number, p2: number, p3: number, t: number):
   return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
 }
 
+const rankX = (r: number) => 85 + r * 150;
+
+function ringPointAt(from: number, to: number, u: number): [number, number] {
+  if (from === 3 && to === 0) {
+    return [sampleCubic(rankX(3), rankX(3), rankX(0), rankX(0), u), sampleCubic(54, 78, 78, 54, u)];
+  }
+  const x1 = rankX(from) + 36;
+  const x2 = rankX(to) - 36;
+  return [x1 + (x2 - x1) * u, 38];
+}
+
 export function CollectiveCommScene2D({
   kind,
   progress,
@@ -64,9 +75,9 @@ export function CollectiveCommScene2D({
   const f = collectiveFrame(kind, progress);
   const initial = collectiveInputs(kind);
   const triad = TRIAD_META[kind]!;
-  const seekAction = (action: number) =>
+  const seekAction = (action: number, frac = 0.02) =>
     onSeek(
-      action < 0 ? 0 : action >= steps.length ? 1 : (4 + (action + 0.02) * 3.6) / collectiveSeconds(kind),
+      action < 0 ? 0 : action >= steps.length ? 1 : (4 + (action + frac) * 3.6) / collectiveSeconds(kind),
     );
 
   const recvSlots = RANKS.map(() => new Set<number>());
@@ -137,24 +148,25 @@ export function CollectiveCommScene2D({
       ? selection.targetRank === r && selection.targetSlot === b
       : selection?.mode === "block" && (kind === 7 ? selection.block === r : selection.block === b);
 
-  const rankX = (r: number) => 85 + r * 150;
-
   useEffect(() => {
     if (!playbackRef) return;
-    if (kind === 8) {
-      playbackRef.current = null;
-      return;
-    }
     playbackRef.current = {
       updateContinuous(nextProgress: number) {
         const nf = collectiveFrame(kind, nextProgress);
         const transfers = nf.current?.transfers;
         if (!transfers) return;
-        const u = nf.arrived ? 1 : Math.max(0.12, nf.travel);
+        const u = nf.arrived ? 1 : Math.max(0.08, nf.travel);
         for (let i = 0; i < transfers.length; i += 1) {
           const t = transfers[i]!;
           const dot = transferDotsRef.current.get(`${t.from}-${t.to}`);
           if (!dot) continue;
+          if (kind === 8) {
+            if (nf.action < 4) continue;
+            const [rx, ry] = ringPointAt(t.from, t.to, u);
+            dot.setAttribute("cx", String(rx));
+            dot.setAttribute("cy", String(ry));
+            continue;
+          }
           const x1 = 85 + t.from * 150;
           const x2 = 85 + t.to * 150;
           const isLocal = t.from === t.to;
@@ -234,7 +246,7 @@ export function CollectiveCommScene2D({
               type="button"
               className="wiki-s2d-keycap"
               aria-pressed={!f.intro && f.action < 4}
-              onClick={() => seekAction(3)}
+              onClick={() => seekAction(3, 0.92)}
             >
               装入工作区
             </button>
@@ -260,77 +272,99 @@ export function CollectiveCommScene2D({
           </fieldset>
 
           <div className="wiki-s2d-ring-arena">
-            <svg
-              className="wiki-s2d-ring-svg"
-              viewBox="0 0 620 112"
-              role="img"
-              aria-label="四卡逻辑通信环单轮四链路并发"
-            >
-              <title>四卡逻辑通信环单轮四链路并发</title>
-              <defs>
-                <marker
-                  id="s2d-ring-arrow"
-                  markerWidth="7"
-                  markerHeight="7"
-                  refX="6"
-                  refY="3.5"
-                  orient="auto"
-                >
-                  <polygon points="0,0 7,3.5 0,7" fill={palette.comm} />
-                </marker>
-              </defs>
-              {[0, 1, 2].map((r) => (
-                <line
-                  key={r}
-                  x1={rankX(r) + 36}
-                  y1="38"
-                  x2={rankX(r + 1) - 36}
-                  y2="38"
+            <div className="wiki-s2d-svg-scroll">
+              <svg
+                className="wiki-s2d-ring-svg"
+                viewBox="0 0 620 112"
+                role="img"
+                aria-label="四卡逻辑通信环单轮四链路并发"
+              >
+                <title>四卡逻辑通信环单轮四链路并发</title>
+                <defs>
+                  <marker
+                    id="s2d-ring-arrow"
+                    markerWidth="7"
+                    markerHeight="7"
+                    refX="6"
+                    refY="3.5"
+                    orient="auto"
+                  >
+                    <polygon points="0,0 7,3.5 0,7" fill={palette.comm} />
+                  </marker>
+                </defs>
+                {[0, 1, 2].map((r) => (
+                  <line
+                    key={r}
+                    x1={rankX(r) + 36}
+                    y1="38"
+                    x2={rankX(r + 1) - 36}
+                    y2="38"
+                    stroke={f.action >= 4 && !f.ended ? palette.comm : palette.structLine}
+                    strokeWidth="2.2"
+                    markerEnd="url(#s2d-ring-arrow)"
+                  />
+                ))}
+                <path
+                  d={`M ${rankX(3)} 54 C ${rankX(3)} 78, ${rankX(0)} 78, ${rankX(0)} 54`}
+                  fill="none"
                   stroke={f.action >= 4 && !f.ended ? palette.comm : palette.structLine}
-                  strokeWidth="2.2"
+                  strokeWidth="2"
+                  strokeDasharray="5 3"
                   markerEnd="url(#s2d-ring-arrow)"
                 />
-              ))}
-              <path
-                d={`M ${rankX(3)} 54 C ${rankX(3)} 78, ${rankX(0)} 78, ${rankX(0)} 54`}
-                fill="none"
-                stroke={f.action >= 4 && !f.ended ? palette.comm : palette.structLine}
-                strokeWidth="2"
-                strokeDasharray="5 3"
-                markerEnd="url(#s2d-ring-arrow)"
-              />
-              {RANKS.map((r) => (
-                <g key={r} transform={`translate(${rankX(r)}, 36)`}>
-                  <rect
-                    x="-34"
-                    y="-16"
-                    width="68"
-                    height="32"
-                    rx="4"
-                    fill={palette.roles.kv.fill}
-                    stroke={palette.roles.kv.ink}
-                    strokeWidth="1.4"
-                  />
-                  <text x="0" y="5" textAnchor="middle" fill={palette.ink} fontSize="14" fontWeight="600">
-                    rank {r}
+                {f.action >= 4 &&
+                  !f.ended &&
+                  f.current?.transfers.map((t) => {
+                    const u = f.arrived ? 1 : Math.max(0.08, f.travel);
+                    const [rx, ry] = ringPointAt(t.from, t.to, u);
+                    return (
+                      <circle
+                        key={`ring-dot-${t.from}-${t.to}`}
+                        ref={(node) => {
+                          const key = `${t.from}-${t.to}`;
+                          if (node) transferDotsRef.current.set(key, node);
+                          else transferDotsRef.current.delete(key);
+                        }}
+                        cx={rx}
+                        cy={ry}
+                        r="4.8"
+                        fill={palette.focus}
+                      />
+                    );
+                  })}
+                {RANKS.map((r) => (
+                  <g key={r} transform={`translate(${rankX(r)}, 36)`}>
+                    <rect
+                      x="-34"
+                      y="-16"
+                      width="68"
+                      height="32"
+                      rx="4"
+                      fill={palette.roles.kv.fill}
+                      stroke={palette.roles.kv.ink}
+                      strokeWidth="1.4"
+                    />
+                    <text x="0" y="5" textAnchor="middle" fill={palette.ink} fontSize="14" fontWeight="600">
+                      rank {r}
+                    </text>
+                  </g>
+                ))}
+                {f.action >= 4 && !f.ended && f.current && (
+                  <text
+                    x="310"
+                    y="104"
+                    textAnchor="middle"
+                    fill={palette.comm}
+                    fontSize="13.5"
+                    fontWeight="600"
+                  >
+                    {f.current.transfers
+                      .map((t) => `r${t.from}→r${t.to}[块${t.slots[0]}:${t.values[0]}]`)
+                      .join("  ·  ")}
                   </text>
-                </g>
-              ))}
-              {f.action >= 4 && !f.ended && f.current && (
-                <text
-                  x="310"
-                  y="104"
-                  textAnchor="middle"
-                  fill={palette.comm}
-                  fontSize="13.5"
-                  fontWeight="600"
-                >
-                  {f.current.transfers
-                    .map((t) => `r${t.from}→r${t.to}[块${t.slots[0]}:${t.values[0]}]`)
-                    .join("  ·  ")}
-                </text>
-              )}
-            </svg>
+                )}
+              </svg>
+            </div>
 
             <div className="wiki-s2d-cards4">
               {RANKS.map((r) => (
@@ -409,71 +443,73 @@ export function CollectiveCommScene2D({
           </div>
 
           <div className="wiki-s2d-bus-box" style={{ borderColor: palette.structLine }}>
-            <svg
-              className="wiki-s2d-bus-svg"
-              viewBox="0 0 620 74"
-              role="img"
-              aria-label={`${lesson.name} 传输路径`}
-            >
-              <title>{`${lesson.name} 传输路径`}</title>
-              <line
-                x1="55"
-                y1="47"
-                x2="565"
-                y2="47"
-                stroke={palette.structLine}
-                strokeWidth="1.2"
-                strokeDasharray="4 4"
-              />
-              {f.current?.transfers.map((t) => {
-                const x1 = rankX(t.from);
-                const x2 = rankX(t.to);
-                const mid = Math.max(120, Math.min(500, (x1 + x2) / 2));
-                const u = f.arrived ? 1 : Math.max(0.12, f.travel);
-                const isLocal = t.from === t.to;
-                const dotX = isLocal ? x1 : sampleCubic(x1, x1, x2, x2, u);
-                const dotY = isLocal ? 26 + 38 * u : sampleCubic(26, 45, 49, 66, u);
-                return (
-                  <g key={`${t.from}-${t.to}`}>
-                    <path
-                      d={isLocal ? `M ${x1} 26 L ${x1} 66` : `M ${x1} 26 C ${x1} 45, ${x2} 49, ${x2} 66`}
-                      fill="none"
-                      stroke={isLocal ? palette.roles.output.ink : palette.comm}
-                      strokeWidth="2.3"
-                      strokeDasharray={isLocal ? "3 2" : undefined}
-                    />
-                    <circle
-                      ref={(node) => {
-                        const key = `${t.from}-${t.to}`;
-                        if (node) transferDotsRef.current.set(key, node);
-                        else transferDotsRef.current.delete(key);
-                      }}
-                      cx={dotX}
-                      cy={dotY}
-                      r="4.8"
-                      fill={palette.focus}
-                    />
-                    <text
-                      x={mid}
-                      y="16"
-                      textAnchor="middle"
-                      fill={palette.ink}
-                      fontSize="13.5"
-                      fontWeight="600"
-                    >
-                      {isLocal
-                        ? `rank ${t.from} 本地留存 [${t.values.join(",")}] ${t.operation === "sum" ? "(本地+SUM)" : "(不走网络)"}`
-                        : `r${t.from}→r${t.to} [${t.values.join(",")}] ${t.operation === "sum" ? "(+SUM)" : "(跨卡复制)"}`}
-                    </text>
-                  </g>
-                );
-              })}
-              {!f.current && (
-                <text x="310" y="42" textAnchor="middle" fill={palette.secondary} fontSize="14">
-                  {f.intro ? `初态就绪 · ${lesson.input}` : `通信完成 · ${lesson.output}`}
-                </text>
-              )}
-            </svg>
+            <div className="wiki-s2d-svg-scroll">
+              <svg
+                className="wiki-s2d-bus-svg"
+                viewBox="0 0 620 74"
+                role="img"
+                aria-label={`${lesson.name} 传输路径`}
+              >
+                <title>{`${lesson.name} 传输路径`}</title>
+                <line
+                  x1="55"
+                  y1="47"
+                  x2="565"
+                  y2="47"
+                  stroke={palette.structLine}
+                  strokeWidth="1.2"
+                  strokeDasharray="4 4"
+                />
+                {f.current?.transfers.map((t) => {
+                  const x1 = rankX(t.from);
+                  const x2 = rankX(t.to);
+                  const mid = Math.max(120, Math.min(500, (x1 + x2) / 2));
+                  const u = f.arrived ? 1 : Math.max(0.12, f.travel);
+                  const isLocal = t.from === t.to;
+                  const dotX = isLocal ? x1 : sampleCubic(x1, x1, x2, x2, u);
+                  const dotY = isLocal ? 26 + 38 * u : sampleCubic(26, 45, 49, 66, u);
+                  return (
+                    <g key={`${t.from}-${t.to}`}>
+                      <path
+                        d={isLocal ? `M ${x1} 26 L ${x1} 66` : `M ${x1} 26 C ${x1} 45, ${x2} 49, ${x2} 66`}
+                        fill="none"
+                        stroke={isLocal ? palette.roles.output.ink : palette.comm}
+                        strokeWidth="2.3"
+                        strokeDasharray={isLocal ? "3 2" : undefined}
+                      />
+                      <circle
+                        ref={(node) => {
+                          const key = `${t.from}-${t.to}`;
+                          if (node) transferDotsRef.current.set(key, node);
+                          else transferDotsRef.current.delete(key);
+                        }}
+                        cx={dotX}
+                        cy={dotY}
+                        r="4.8"
+                        fill={palette.focus}
+                      />
+                      <text
+                        x={mid}
+                        y="16"
+                        textAnchor="middle"
+                        fill={palette.ink}
+                        fontSize="13.5"
+                        fontWeight="600"
+                      >
+                        {isLocal
+                          ? `rank ${t.from} 本地留存 [${t.values.join(",")}] ${t.operation === "sum" ? "(本地+SUM)" : "(不走网络)"}`
+                          : `r${t.from}→r${t.to} [${t.values.join(",")}] ${t.operation === "sum" ? "(+SUM)" : "(跨卡复制)"}`}
+                      </text>
+                    </g>
+                  );
+                })}
+                {!f.current && (
+                  <text x="310" y="42" textAnchor="middle" fill={palette.secondary} fontSize="14">
+                    {f.intro ? `初态就绪 · ${lesson.input}` : `通信完成 · ${lesson.output}`}
+                  </text>
+                )}
+              </svg>
+            </div>
           </div>
 
           <div className="wiki-s2d-tier-label">

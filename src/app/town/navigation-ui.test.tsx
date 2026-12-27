@@ -54,6 +54,7 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
     expect(html).toContain('data-testid="town-minimap"');
     expect(html).toContain("05 西岸六院");
     expect(html).toContain("展开手绘园区大地图");
+    expect(html).not.toContain("town-minimap-map-btn");
   });
 
   it("renders WorldMapModal with bundled world-map-v2, Plan A cloud-lock, Free-Roam toggle, and zero games", () => {
@@ -150,6 +151,25 @@ describe("五层大世界导航与方案 A 循序进度 React 组件集", () => 
     );
     expect(freeMenuHtml).toContain("乘船直航");
     expect(freeMenuHtml).toContain("南湾潮汐码头");
+
+    // W3 -> W6 is 1-hop direct boat, W3 -> W7 is 2-hop connecting boat (乘船联航, NOT 驿钟快传),
+    // and cross-watershed piers (e.g. W1/W5) remain 驿钟快传.
+    const eastMenuHtml = renderToStaticMarkup(
+      createElement(FerryOverlay, {
+        telemetry: sampleTelemetry,
+        openPierId: "W3",
+        ridingRoute: null,
+        progression: freeProgression,
+        onOpenPier: vi.fn(),
+        onDepart: vi.fn(),
+        onSkipRide: vi.fn(),
+        onOpenWorldMap: vi.fn(),
+      }),
+    );
+    expect(eastMenuHtml).toContain("乘船直航 · 东坡铜坊驿");
+    expect(eastMenuHtml).toContain("乘船联航 · 环洲摆渡埠");
+    expect(eastMenuHtml).not.toContain("驿钟快传 · 环洲摆渡埠");
+    expect(eastMenuHtml).toContain("驿钟快传 · 北林源流钟渡");
   });
 
   it("renders SignpostBubble only on explicit pin/hover, top-docked WaypointIndicator, and RPG DistrictBanner", () => {

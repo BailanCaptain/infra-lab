@@ -303,6 +303,61 @@
   line-height: 1.75;
 }
 
+/* ── Shared Primitives Decoupled from Lazy wiki.css ───────────────────────── */
+.eyebrow {
+  font: 400 var(--text-micro) var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-evidence-guide {
+  margin-top: 36px;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+}
+
+.reader-evidence-guide[open] > summary {
+  margin-bottom: 16px;
+}
+
+.wiki-panel[data-testid="wiki-panel-error"] {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+  border-left: 1px solid var(--color-line);
+}
+
+.wiki-panel[data-testid="wiki-panel-error"] .wiki-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.wiki-panel[data-testid="wiki-panel-error"] .w-pad {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wiki-panel[data-testid="wiki-panel-error"] .w-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface-elevated);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
 @media (max-width: 1360px) {
   .knowledge-reader .reader-header.is-optical {
     grid-template-columns: auto 1fr auto;
@@ -440,7 +495,7 @@
   }
 }
 
-/* ── Responsive Optical Header (Zero Mobile Overflow & Zero Sticky Gap) ───── */
+/* ── Compact Desktop Header (1024px–1120px) ───────────────────────────────── */
 @media (max-width: 1120px) {
   .knowledge-reader .reader-header.is-optical .optical-cmd-trigger {
     min-width: auto;
@@ -448,101 +503,5 @@
 
   .optical-cmd-placeholder {
     display: none;
-  }
-}
-
-@media (max-width: 960px) {
-  .knowledge-reader {
-    --reader-header-height: var(--header-height, 44px);
-  }
-
-  .knowledge-reader .reader-header.is-optical {
-    grid-template-columns: auto 1fr auto;
-    padding: 0 12px;
-    gap: 8px;
-  }
-
-  .optical-brand-sep,
-  .optical-brand-ver,
-  .optical-theme-switch .optical-cal-label,
-  .optical-theme-switch .optical-cal-sep,
-  .optical-inspector-btn .optical-kbd {
-    display: none;
-  }
-
-  .knowledge-reader .reader-header.is-optical .site-optical-nav {
-    gap: 14px;
-  }
-}
-
-@media (max-width: 640px) {
-  .knowledge-reader {
-    --reader-header-height: var(--header-height, 44px);
-  }
-
-  .knowledge-reader .reader-header.is-optical {
-    padding: 0 10px;
-    gap: 6px;
-  }
-
-  .optical-brand-name,
-  .optical-inspector-label {
-    display: none;
-  }
-
-  .knowledge-reader .reader-header.is-optical .site-optical-nav {
-    gap: 10px;
-  }
-
-  .site-optical-tab strong {
-    font-size: 12.5px;
-    letter-spacing: 0;
-  }
-
-  .reader-header.is-optical .optical-header-tools {
-    gap: 4px;
-  }
-
-  .knowledge-reader .reader-header.is-optical .optical-tool-btn {
-    height: 26px;
-    min-height: 26px;
-    padding: 0 6px;
-    gap: 0;
-  }
-
-  .knowledge-reader .reader-header.is-optical .optical-theme-switch {
-    width: 26px;
-    justify-content: center;
-    padding: 0;
-  }
-}
-
-.optical-narrow-icon {
-  display: none;
-}
-@media (max-width: 640px) {
-  .reader-header .optical-tool-btn .optical-kbd {
-    display: none;
-  }
-  .reader-header .optical-tool-btn .optical-narrow-icon {
-    display: block;
-  }
-  .knowledge-reader .reader-header.is-optical .optical-tool-btn {
-    padding: 0;
-    width: 28px;
-    min-width: 28px;
-    justify-content: center;
-  }
-}
-@media (max-width: 375px) {
-  .knowledge-reader .reader-header.is-optical {
-    padding-inline: 5px;
-    gap: 4px;
-  }
-  .knowledge-reader .reader-header.is-optical .site-optical-nav {
-    gap: 7px;
-  }
-  .site-optical-tab strong {
-    font-size: 12px;
   }
 }

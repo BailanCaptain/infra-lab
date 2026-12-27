@@ -5,40 +5,42 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
-  v0.30.0 与 v0.32.0rc 尚未引入 `gdn_internal_prefill_checkpoints`；v0.34.0 起新增该顶层布尔开关、64-token 对齐检查点导出器与跨层复用的 FP32 工作区，main 保持一致。
+  v0.30.0 与 v0.32.0rc 尚未引入 gdn_internal_prefill_checkpoints；v0.34.0（4fdaeb39 + vllm@62d4bc3c）新增该顶层布尔开关、64-token 对齐检查点导出器与跨层复用的 FP32 工作区（--mamba-cache-mode 在 v0.34.0 已废弃无效，由默认前缀缓存自动驱动 align）；当前 main（d9945916 + vllm@65ada0c4）因上游将 num_prefill_checkpoint_blocks 迁离 MambaSpec，达能力门槛层开启会触发 ValueError。
 matrix:
   - aspect: 顶层字段定义与默认值
     cells:
-      releases/v0.30.0: "无此字段（标准环境拒收未知键）"
-      releases/v0.32.0rc: "无此字段（标准环境拒收未知键）"
+      releases/v0.30.0: "无此字段（标准环境拒收未知键）[C1]"
+      releases/v0.32.0rc: "无此字段（标准环境拒收未知键）[C2]"
       releases/v0.34.0: "`AscendConfig.gdn_internal_prefill_checkpoints: bool = False` (`ascend_config.py:754`) [C3]"
-      main: "同 `v0.34.0` (`ascend_config.py:754`)"
+      main: "字段保留（默认 `False`），但配套 `vllm@65ada0c4` 已移除 `--mamba-cache-mode` CLI"
   - aspect: 层能力门槛与上游依赖校验
     cells:
       releases/v0.30.0: "—"
       releases/v0.32.0rc: "—"
-      releases/v0.34.0: "要求 `mamba_cache_mode=='align'`、`PCP==1`、`BF16`、未开 `use_ubatching`、`head_k_dim==head_v_dim==128` 及 vLLM PR #60050；P/D 分离告警回退 [C4]"
-      main: "同 `v0.34.0`"
+      releases/v0.34.0: "在 `4fdaeb39` + `vllm@62d4bc3c` 下可用：`--mamba-cache-mode` 已废弃无效（由默认 `--enable-prefix-caching` 自动驱动 `align`，`\"all\"` 早在 `v0.32.0rc` 移除）[C9]；层需满足 `PCP==1`、`BF16`、未开 `use_ubatching`、`head_k_dim==head_v_dim==128` 及 `MambaSpec.num_prefill_checkpoint_blocks`；P/D 分离告警回退 [C4]"
+      main: "**与 `vllm@65ada0c4` 断链**：上游 `kv_cache_interface.py#L550-L563` 已将 `num_prefill_checkpoint_blocks` 从 `MambaSpec` 迁至管理器，但 `d9945916:ops/gdn_checkpoint.py#L33-L52` 仍检查 `MambaSpec`，达能力门槛层（`bfloat16`、`128×128`、`PCP==1`、`align`）初始化即抛 `ValueError` [C7][C8]"
   - aspect: Triton 递推选路与工作区共享
     cells:
       releases/v0.30.0: "—"
       releases/v0.32.0rc: "—"
-      releases/v0.34.0: "`attention/gdn.py` 在 Profiling 期预分配跨层复用 `(max_num_seqs, local_v_heads, 128, 128)` FP32 工作区，非投机 Prefill 统一走 `run_gdn_checkpoint_prefill` [C5]"
-      main: "同 `v0.34.0`"
+      releases/v0.34.0: "`attention/gdn.py` 在 Profiling 期预分配跨层复用 `(max_num_seqs, local_v_heads, 128, 128)` FP32 工作区，非投机 Prefill 统一走 `run_gdn_checkpoint_prefill` [C5][C6]"
+      main: "代码路径仍保留，但在适配上游新管理器接口前无法通过 `gdn_checkpoint.py` 初始化校验 [C7]"
 notes: |
   ### 升级关注点
-  - 该开关自 `v0.34.0` 起可用，且强依赖配套 vLLM 包含 `MambaSpec.num_prefill_checkpoint_blocks`（PR #60050）；在 `v0.30.0` 或 `v0.32.0rc` 传入会触发未知键校验失败。
+  - 该开关在 `v0.34.0`（`4fdaeb39` + `vllm@62d4bc3c`）保持默认 `--enable-prefix-caching`（自动驱动 `align`）即可正常启用，无需传已废弃无效的 `--mamba-cache-mode`；在 `v0.30.0` / `v0.32.0rc` 传入本键会因未知键报错。
+  - 升级到当前 `main`（`d9945916` + `vllm@65ada0c4`）时请保持本开关关闭并删除旧脚本中的 `--mamba-cache-mode`：上游已移除该 CLI 并将 `num_prefill_checkpoint_blocks` 迁离 `MambaSpec`，昇腾侧检查尚未跟进，达能力门槛层（`bfloat16`、`128×128`、`PCP==1`、`align`）开启会直接抛 `ValueError`。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L580-L625"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L600-L645"
   - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L754"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/gdn_checkpoint.py#L11-L112"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/gdn_checkpoint.py#L11-L112"
   - "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn.py#L628-L638"
   - "vllm-ascend@7f89bbb5:vllm_ascend/attention/gdn.py#L1064-L1098"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L754"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/gdn_checkpoint.py#L11-L112"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/gdn_checkpoint.py#L33-L52"
+  - "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L550-L563"
+  - "vllm@62d4bc3c:vllm/engine/arg_utils.py#L461-L464"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

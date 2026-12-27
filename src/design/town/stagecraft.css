@@ -334,17 +334,3 @@
   font: 700 12px var(--font-mono);
   margin-right: 6px;
 }
-
-@media (max-width: 840px) {
-  .town-story-banner {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .town-ledger-drawer {
-    top: auto;
-    bottom: 168px;
-    right: 12px;
-    left: 12px;
-    width: auto;
-  }
-}

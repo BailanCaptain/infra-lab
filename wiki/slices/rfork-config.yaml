@@ -7,14 +7,14 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  RFork 配置遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 均为 11 项配置且强制要求协调器返回 LEASE_TTL_SEC；v0.34.0 与 main 源码完全一致，扩展至 13 项配置（新增可读模型头与撤回接口开关）、支持未知键告警、将 LEASE_TTL_SEC 改为可选兼容旧协调器，并由 safety.py 统一收口 EPLB 绕过检查。
+  RFork 配置遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 均为 11 项配置（缺必填会话地址/策略名抛 ValueError 走回退）且强制要求协调器返回 LEASE_TTL_SEC；v0.34.0 与 main 扩展至 13 项配置（新增可读模型头与撤回接口开关）、引入 RForkConfigurationError 硬中止与未知键告警、将 LEASE_TTL_SEC 改为可选兼容旧协调器，并由 safety.py 统一收口 EPLB 绕过检查。
 matrix:
   - aspect: 客户端配置项与校验严格度
     cells:
-      releases/v0.30.0: "11 项配置，缺三项必填或严格项非法抛 `RForkConfigurationError` 中止启动 [C1][S6]"
+      releases/v0.30.0: "11 项配置；缺会话必填地址/策略名抛 `ValueError` 落入回退元组并退回默认加载器，尚无 `RForkConfigurationError` 硬中止 [C1][S6]"
       releases/v0.32.0rc: "与 `v0.30.0` 一致（`rfork/` 下本版仅调整 `identity.py`）"
-      releases/v0.34.0: "13 项配置（新增 `rfork_model_identity_headers` 与 `rfork_seed_removal_supported`），未知键打警告并忽略，不再支持旧短别名"
-      main: "与 `v0.34.0` 完全一致，官方指南同步列明三类环境回退规则 [S5]"
+      releases/v0.34.0: "13 项配置（新增 `rfork_model_identity_headers` 与 `rfork_seed_removal_supported`），缺必填或严格项非法改为抛 `RForkConfigurationError` 硬中止，未知键打警告并忽略，不再支持旧短别名"
+      main: "与 `v0.34.0` 一致，官方指南同步列明三类环境回退规则 [S5]"
   - aspect: 源实例 HTTP 端口与传输引擎端点
     cells:
       releases/v0.30.0: "源 HTTP 端口按 `base + 2 × global_rank + slot` 双槽预选（越界或占用退随机）；传输引擎传 `port=0` 并调 `get_rpc_port()` 读回 [C3]"

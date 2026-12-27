@@ -5,7 +5,8 @@ import "../../design/studio.css";
 import { getTheme, subscribeTheme } from "../../design/theme";
 import type { MountExperienceOptions, MountedExperience } from "../experiences/types";
 import {
-  buildHardwareExperienceParams,
+  buildCatalogHrefFromNative,
+  buildHardwareNonDeployParams,
   buildModelExperienceParams,
   buildModelSwitchTo,
   buildModelTabTo,
@@ -13,13 +14,16 @@ import {
   parseLegacyGlmSegment,
   parseQwenStep,
   type QwenVariant,
-  resolveExperienceBackTarget,
-  resolveExperienceWikiContextLink,
+  resolveLiteExperienceBackTarget,
+  resolveLiteExperienceWikiContextLink,
   resolveModelEdition,
   resolveQwenVariant,
+  syncGlmSegmentSearchParams,
   syncQwenStepSearchParams,
   syncQwenVariantSearchParams,
-} from "../model/qwen-frame";
+} from "../model/experienceFrameLite";
+
+type DeployFrameModule = typeof import("../model/qwen-frame");
 
 const MODEL_VIEWS = [
   { id: "play", title: "计算演示", icon: Play },
@@ -33,6 +37,22 @@ const READY_TIMEOUT_MS = 6000;
 const ModelCatalogExplorer = lazy(async () => ({
   default: (await import("../model/ModelCatalogExplorer")).ModelCatalogExplorer,
 }));
+export function computeExperienceMountKey(opts: {
+  readonly kind: "model" | "hardware";
+  readonly edition: string;
+  readonly viewId: string;
+  readonly vendor: "ascend" | "nvidia";
+  readonly hasHardwareDeploy: boolean;
+  readonly reloadNonce: number;
+}): string {
+  if (opts.kind === "hardware") {
+    return `hardware:${opts.vendor}:${opts.hasHardwareDeploy ? "deploy" : "browse"}:${opts.reloadNonce}`;
+  }
+  return opts.edition === "qwen3-8b"
+    ? `qwen:${opts.viewId}:${opts.reloadNonce}`
+    : `glm:${opts.viewId}:${opts.reloadNonce}`;
+}
+
 export function ExperiencePage({ kind }: { kind: "model" | "hardware" }) {
   const [params] = useSearchParams();
   if (kind === "model" && params.get("catalog") === "1") {
@@ -55,6 +75,50 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
   const legacySegment = parseLegacyGlmSegment(params);
   const qwenStep = parseQwenStep(params);
   const glmLayer = params.get("layer");
+  const hasHardwareDeploy = kind === "hardware" && params.has("deploy");
+  const fromPageRaw = params.get("fromPage")?.trim() || "";
+
+  const [deployFrameMod, setDeployFrameMod] = useState<DeployFrameModule | null>(null);
+  const [fromPageTitle, setFromPageTitle] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!hasHardwareDeploy || deployFrameMod) return;
+    let cancelled = false;
+    void import("../model/qwen-frame")
+      .then((mod) => {
+        if (!cancelled) setDeployFrameMod(mod);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          console.error("[ExperiencePage] Failed to load deploy frame helper:", error);
+          setIsTimedOut(true);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasHardwareDeploy, deployFrameMod]);
+
+  useEffect(() => {
+    if (!fromPageRaw || hasHardwareDeploy) {
+      setFromPageTitle(null);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([import("../../content/wiki/index"), import("../../content/wiki/param-display")]).then(
+      ([wikiIdx, paramDisplay]) => {
+        if (cancelled) return;
+        const canonical = wikiIdx.resolvePageId(fromPageRaw) ?? fromPageRaw;
+        const page = wikiIdx.findByAlias(canonical);
+        setFromPageTitle(page ? paramDisplay.pageDisplayTitle(page) : null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [fromPageRaw, hasHardwareDeploy]);
+
+  const waitForDeployFrame = hasHardwareDeploy && !deployFrameMod;
 
   const experienceParams = useMemo(
     () =>
@@ -67,20 +131,24 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
             step: qwenStep,
             layer: glmLayer,
           })
-        : buildHardwareExperienceParams(params),
-    [kind, edition, qwenVariant, view.id, legacySegment, qwenStep, glmLayer, params],
+        : deployFrameMod
+          ? deployFrameMod.buildHardwareExperienceParams(params)
+          : buildHardwareNonDeployParams(params),
+    [kind, edition, qwenVariant, view.id, legacySegment, qwenStep, glmLayer, params, deployFrameMod],
   );
 
-  const experienceParamsQuery = experienceParams.toString();
-
-  // For Qwen3, exclude `variant` and `qwenStep` from `mountKey` so step & variant changes happen in place without WebGL remounts.
+  // Keep WebGL instances mounted in place across navigation params (Qwen step/variant, GLM segment/layer,
+  // Hardware level/rear/flow/pool/node/rank/deploy) so URL transitions never trigger full WebGL teardowns.
   const [reloadNonce, setReloadNonce] = useState(0);
-  const mountKey =
-    kind === "hardware"
-      ? `hardware:${experienceParamsQuery}:${reloadNonce}`
-      : edition === "qwen3-8b"
-        ? `qwen:${view.id}:${reloadNonce}`
-        : `glm:${view.id}:${experienceParamsQuery}:${reloadNonce}`;
+  const hwVendorKey = params.get("vendor") === "nvidia" ? "nvidia" : "ascend";
+  const mountKey = computeExperienceMountKey({
+    kind,
+    edition,
+    viewId: view.id,
+    vendor: hwVendorKey,
+    hasHardwareDeploy,
+    reloadNonce,
+  });
 
   const title =
     kind === "model"
@@ -94,8 +162,24 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
   const frameTitle = `${title} · ${viewTitle}`;
   const base = `/${kind}`;
   const location = useLocation();
-  const backTarget = resolveExperienceBackTarget(params);
-  const wikiContextLink = resolveExperienceWikiContextLink({ kind, params, backTarget });
+  const backTarget = useMemo(
+    () =>
+      deployFrameMod && hasHardwareDeploy
+        ? deployFrameMod.resolveExperienceBackTarget(params)
+        : resolveLiteExperienceBackTarget(params, fromPageTitle),
+    [deployFrameMod, hasHardwareDeploy, params, fromPageTitle],
+  );
+  const wikiContextLink = useMemo(
+    () =>
+      deployFrameMod && hasHardwareDeploy
+        ? deployFrameMod.resolveExperienceWikiContextLink({ kind, params, backTarget })
+        : resolveLiteExperienceWikiContextLink({ kind, params, backTarget }),
+    [deployFrameMod, hasHardwareDeploy, kind, params, backTarget],
+  );
+  const catalogHref = useMemo(
+    () => buildCatalogHrefFromNative({ edition, variant: qwenVariant, params }),
+    [edition, qwenVariant, params],
+  );
 
   const hostRef = useRef<HTMLElement | null>(null);
   const mountedRef = useRef<MountedExperience | null>(null);
@@ -105,6 +189,11 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
   latestVariantRef.current = qwenVariant;
   const latestStepRef = useRef<number | null>(qwenStep);
   latestStepRef.current = qwenStep;
+  const latestGlmSegmentRef = useRef<number | null>(legacySegment);
+  latestGlmSegmentRef.current = legacySegment;
+  const parsedGlmLayer = glmLayer && /^(0|3|4|45)$/.test(glmLayer) ? Number(glmLayer) : 0;
+  const latestGlmLayerRef = useRef<number>(parsedGlmLayer);
+  latestGlmLayerRef.current = parsedGlmLayer;
   const latestParamsRef = useRef<URLSearchParams>(experienceParams);
   latestParamsRef.current = experienceParams;
   const latestMountMetaRef = useRef({ kind, edition, viewId });
@@ -158,6 +247,7 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
 
   // Dynamically import and mount the native ShadowRoot experience module (strictly keyed by `mountKey`).
   useEffect(() => {
+    if (waitForDeployFrame) return;
     const host = hostRef.current;
     if (!host) return;
     const seq = mountSeqRef.current;
@@ -198,8 +288,41 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
         { replace: true },
       );
     };
+    const onGlmStateEvent = (event: Event) => {
+      if (mountKind !== "model" || mountEdition !== "glm-5-3-flash") return;
+      const detail = (event as CustomEvent<{ viewId?: unknown; segment?: unknown; layer?: unknown }>).detail;
+      if (detail?.viewId === "play") {
+        const raw = detail.segment;
+        const nextSeg =
+          typeof raw === "number" && Number.isInteger(raw) && raw >= 1 && raw <= 40 ? raw : null;
+        setSearchParamsRef.current(
+          (prev) => {
+            const curSeg = parseLegacyGlmSegment(prev);
+            if (curSeg === nextSeg) return prev;
+            return syncGlmSegmentSearchParams(prev, nextSeg);
+          },
+          { replace: true },
+        );
+      } else if (
+        detail?.viewId === "layer" &&
+        typeof detail.layer === "number" &&
+        Number.isInteger(detail.layer)
+      ) {
+        const layerStr = String(detail.layer);
+        setSearchParamsRef.current(
+          (prev) => {
+            if (prev.get("layer") === layerStr) return prev;
+            const next = new URLSearchParams(prev);
+            next.set("layer", layerStr);
+            return next;
+          },
+          { replace: true },
+        );
+      }
+    };
     host.addEventListener("experience:variant-change", onVariantEvent);
     host.addEventListener("experience:step-change", onStepEvent);
+    host.addEventListener("experience:state", onGlmStateEvent);
 
     const isStale = () => disposed || mountSeqRef.current !== seq;
     const timeoutId = window.setTimeout(() => {
@@ -209,6 +332,8 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
     const initialTheme = getTheme();
     const initialVariant = latestVariantRef.current;
     const initialStep = latestStepRef.current;
+    const initialGlmSegment = latestGlmSegmentRef.current;
+    const initialGlmLayer = latestGlmLayerRef.current;
     const mountOpts: MountExperienceOptions = {
       viewId: mountViewId,
       params: new URLSearchParams(latestParamsRef.current),
@@ -269,9 +394,20 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
           mountViewId === "play" &&
           latestStepRef.current !== initialStep
         ) {
-          (instance as MountedExperience & { setStep?: (step: number | null) => boolean }).setStep?.(
-            latestStepRef.current,
-          );
+          instance.setStep?.(latestStepRef.current);
+        }
+        if (mountKind === "model" && mountEdition === "glm-5-3-flash") {
+          if (mountViewId === "play" && latestGlmSegmentRef.current !== initialGlmSegment) {
+            instance.setSegment?.(latestGlmSegmentRef.current);
+          } else if (mountViewId === "layer" && latestGlmLayerRef.current !== initialGlmLayer) {
+            instance.setLayer?.(latestGlmLayerRef.current);
+          }
+        }
+        if (mountKind === "hardware") {
+          const curParams = latestParamsRef.current;
+          if (curParams.toString() !== mountOpts.params.toString()) {
+            instance.syncNavigation?.(new URLSearchParams(curParams));
+          }
         }
       })
       .catch((error: unknown) => {
@@ -286,8 +422,34 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
       window.clearTimeout(timeoutId);
       host.removeEventListener("experience:variant-change", onVariantEvent);
       host.removeEventListener("experience:step-change", onStepEvent);
+      host.removeEventListener("experience:state", onGlmStateEvent);
     };
-  }, [mountKey]);
+  }, [mountKey, waitForDeployFrame]);
+
+  // In-place GLM segment & layer navigation without WebGL teardown.
+  useEffect(() => {
+    if (kind !== "model" || edition !== "glm-5-3-flash") return;
+    if (mountedKeyRef.current !== mountKey) return;
+    const instance = mountedRef.current;
+    if (!instance) return;
+    if (view.id === "play") {
+      instance.setSegment?.(legacySegment);
+    } else if (view.id === "layer") {
+      instance.setLayer?.(parsedGlmLayer);
+    }
+  }, [kind, edition, view.id, legacySegment, parsedGlmLayer, mountKey]);
+
+  // In-place Hardware level/rear/flow/pool/node/rank/deploy sync without WebGL teardown.
+  useEffect(() => {
+    if (kind !== "hardware" || waitForDeployFrame) return;
+    if (mountedKeyRef.current !== mountKey) return;
+    const instance = mountedRef.current;
+    if (!instance) return;
+    const handled = instance.syncNavigation?.(new URLSearchParams(experienceParams));
+    if (handled === false) {
+      setReloadNonce((n) => n + 1);
+    }
+  }, [kind, waitForDeployFrame, experienceParams, mountKey]);
 
   // In-place Qwen3 8B <-> 30B-A3B variant swap without WebGL teardown.
   useEffect(() => {
@@ -337,7 +499,7 @@ function NativeExperience({ kind }: { kind: "model" | "hardware" }) {
           <div className="experience-heading">
             <div className="experience-heading-links">
               {kind === "model" && (
-                <Link to="/model?catalog=1">
+                <Link to={catalogHref}>
                   <Layers size={14} />
                   模型目录
                 </Link>

@@ -1,3 +1,4 @@
+import "../../design/wiki.css";
 import { RefreshCw, X } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -234,7 +235,10 @@ function WikiPanelView({
       void loadReviews();
     }
     const warmReaderPanes = () => {
-      void loadChatPane().catch(() => {});
+      const availability = getBackendAvailability();
+      if (!isPureStaticDeployment() && availability !== "offline" && availability !== "service-down") {
+        void loadChatPane().catch(() => {});
+      }
       void loadEvidencePane().catch(() => {});
     };
     const win = window as Window & {

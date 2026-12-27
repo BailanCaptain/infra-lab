@@ -1,4 +1,5 @@
 import * as T from "three";
+import { getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "../../sim/modelspec/draftWeights";
 import type { LayerGraph, Operator } from "../../sim/modelspec/graph";
 import type { ModelSpec } from "../../sim/modelspec/types";
 import { layerFlow } from "./layerFlow";
@@ -281,7 +282,7 @@ export function layerTopKSlots(data: { readonly spec: ModelSpec; readonly graph:
   const expertOp = data.graph.ops.find((o) => o.kind === "expert");
   const expertK = expertOp?.shape?.dims[1];
   if (typeof expertK === "number" && expertK > 0) return Math.trunc(expertK);
-  const mlp = data.spec.layers[data.graph.index]?.mlp;
+  const mlp = resolveCatalogLayerSpec(data.spec, data.graph.index)?.layer.mlp;
   return mlp?.kind === "moe" && mlp.topK > 0 ? Math.trunc(mlp.topK) : 6;
 }
 
@@ -648,7 +649,8 @@ export function layerParts(data: SceneData, dark: boolean) {
   const flow = layerFlow(data.graph);
   const k = kit(dark);
   const topK = routeSlotGrouping(layerTopKSlots(data));
-  const conv = convTapGrouping(data.spec.layers[data.graph.index]?.attention.linearConvKernelDim ?? 4);
+  const resolvedLayer = resolveCatalogLayerSpec(data.spec, data.graph.index)?.layer;
+  const conv = convTapGrouping(resolvedLayer?.attention.linearConvKernelDim ?? 4);
   const ctx: GlyphContext = { topK, conv };
 
   for (const [i, op] of data.graph.ops.entries()) {
@@ -684,7 +686,7 @@ function overviewFamilyTone(family: ReturnType<typeof attentionFamily>, t: Ink) 
 
 function attentionDeck(k: Kit, deck: ReturnType<Kit["anchor"]>, data: SceneData, w: number, depth: number) {
   const { graph, spec } = data;
-  const attn = spec.layers[graph.index]!.attention;
+  const attn = resolveCatalogLayerSpec(spec, graph.index)!.layer.attention;
   const banks = graph.ops.flatMap((op, id) => {
     const key = op.id.slice(("layers." + graph.index + ".").length);
     return /^(?:self_attn|linear_attn|attn)\./.test(key) ? [{ key, op, id }] : [];
@@ -807,12 +809,16 @@ export function modelParts(data: SceneData, dark: boolean) {
   const { spec, graph, range, expert } = data;
   const k = kit(dark);
   const { anchor, t, label, guides } = k;
-  const layer = spec.layers[graph.index]!;
+  const resolvedLayer = resolveCatalogLayerSpec(spec, graph.index)!;
+  const layer = resolvedLayer.layer;
   const { mlp } = layer;
+  const draftCount = getCatalogDraftLayerCount(spec);
   const pitch = Math.min(0.38, 5.33 / spec.numLayers);
+  const draftPitch = Math.max(0.14, Math.min(0.24, pitch * 1.15));
   const half = (pitch * spec.numLayers) / 2;
   const stack = anchor([-4.18, 0, 0], 0.41, -0.54);
-  const at = (i: number) => (i + 0.5) * pitch - half;
+  const at = (i: number) =>
+    i < spec.numLayers ? (i + 0.5) * pitch - half : half + 0.56 + (i - spec.numLayers + 0.5) * draftPitch;
 
   // Grounding contact-AO shadow wafer underneath the whole-model layer tower
   stack.box(0, -half - 0.31, 0.06, 3.12, 0.02, 2.04, t.shadow, false, null, "shadow");
@@ -865,12 +871,49 @@ export function modelParts(data: SceneData, dark: boolean) {
       role: "container",
     });
   }
+  for (let dIdx = 0; dIdx < draftCount; dIdx++) {
+    const draftLayerIndex = spec.numLayers + dIdx;
+    const draftResolved = resolveCatalogLayerSpec(spec, draftLayerIndex);
+    if (!draftResolved) continue;
+    const active = draftLayerIndex === graph.index;
+    const loc: Pick = { type: "layer", id: draftLayerIndex };
+    const y = half + 0.56 + (dIdx + 0.5) * draftPitch;
+    const dx = active ? 0.32 : 0;
+    const z = active ? 0.29 : 0;
+    const fam = overviewFamilyTone(attentionFamily(draftResolved.layer.attention), t);
+    const ffnFill = draftResolved.layer.mlp.kind === "moe" ? t.router : t.shared;
+    const ffnRim = draftResolved.layer.mlp.kind === "moe" ? t.routerAcc : t.denseAcc;
+    stack.prism(dx - 0.93, y, z, 0.97, draftPitch * 0.78, 1.76, active ? t.selected : fam.fill, 1, 1, 1, {
+      pick: loc,
+      rim: active ? t.selectedRim : fam.rim,
+      role: "container",
+    });
+    stack.prism(dx + 0.5, y, z, 1.81, draftPitch * 0.78, 1.76, active ? t.selected : ffnFill, 1, 1, 1, {
+      pick: loc,
+      rim: active ? t.selectedRim : ffnRim,
+      role: "container",
+    });
+    if (active) {
+      stack.prism(dx, y + 0.44 * draftPitch, z, 2.83, 0.1 * draftPitch, 1.79, t.selectedRim, 1, 1, 1, {
+        pick: loc,
+        rim: t.selectedRim,
+        role: "container",
+      });
+    }
+  }
+  const topLabelY = draftCount > 0 ? half + 0.65 + draftCount * draftPitch + 0.62 : half + 1.24;
   label(
-    new T.Vector3(-4.18, half + 1.24, 0),
-    spec.tieWordEmbeddings ? "共享词表" : "LM Head",
-    "Norm · 输出",
+    new T.Vector3(-4.18, topLabelY, 0),
+    draftCount > 0
+      ? `${spec.bundledDspark ? "DSpark" : "MTP"} 草稿 ×${draftCount}`
+      : spec.tieWordEmbeddings
+        ? "共享词表"
+        : "LM Head",
+    draftCount > 0
+      ? `L${spec.numLayers}${draftCount > 1 ? `–L${spec.numLayers + draftCount - 1}` : ""} · 投机草稿`
+      : "Norm · 输出",
     "middle",
-    null,
+    draftCount > 0 ? { type: "layer", id: spec.numLayers } : null,
     "head",
   );
   label(
@@ -1071,11 +1114,15 @@ export function modelParts(data: SceneData, dark: boolean) {
           top.point(u * (w / 2 - 0.08), -0.146, v * (depth / 2 - 0.08)),
         ],
       });
-  label(stack.point(-1.12, at(graph.index), 1.19), "L" + graph.index, "", "left", null, "index");
+  const activeLayerLabel = resolvedLayer.isDraft
+    ? `L${graph.index} · ${resolvedLayer.draftKind === "dspark" ? "DSpark" : "MTP"}`
+    : "L" + graph.index;
+  label(stack.point(-1.12, at(graph.index), 1.19), activeLayerLabel, "", "left", null, "index");
   function hull(deck: ReturnType<typeof anchor>, hw: number, low: number, high: number, hd: number) {
     return [-hw, hw].flatMap((u) => [low, high].flatMap((h) => [-hd, hd].map((z) => deck.point(u, h, z))));
   }
-  const tower = hull(stack, 1.46, -half - 0.3, half + 0.3, 0.94);
+  const towerTop = draftCount > 0 ? half + 0.65 + draftCount * draftPitch + 0.3 : half + 0.3;
+  const tower = hull(stack, 1.46, -half - 0.3, towerTop, 0.94);
   return {
     ...k,
     flow: null,

@@ -20,6 +20,7 @@ import {
 } from "./deployCalculator";
 import type { AscendCalcCardId } from "./deployCards";
 import { matchExtendedPresetId } from "./modelResolution";
+import { inferWeightPrecisionFromPath, normalizeWeightPrecisionAlias } from "./precisions";
 
 export type ImportedScriptRole = "standalone" | "prefill" | "decode";
 
@@ -119,32 +120,22 @@ function inferWeightPrecision(
     /(?:moe|a3b|a22b|deepseek[-_.]?(?:v3|v4|r1)|glm[-_.]?5)/.test(modelLower);
 
   if (rawQuant) {
-    if (rawQuant === "fp8" || rawQuant === "fp8_block") return "fp8_block";
-    if (rawQuant === "w4a8") return "w4a8";
-    if (rawQuant === "w8a8sc" || (rawQuant === "ascend" && suggestedCardId === "310p-24g")) {
-      return "w8a8sc_310p";
-    }
-    if (rawQuant === "w8a8_dynamic" || rawQuant === "w8a8-dynamic") return "w8a8_dynamic";
-    if (rawQuant === "w8a8") return "w8a8";
     if (rawQuant === "ascend") {
-      if (/(?:^|[-_./])w4a8(?:$|[-_./])/.test(modelLower)) return "w4a8";
-      if (/(?:^|[-_./])w8a8sc(?:$|[-_./])/.test(modelLower)) return "w8a8sc_310p";
-      if (isLikelyMoe || /(?:^|[-_./])w8a8[_-]?dynamic(?:$|[-_./])/.test(modelLower)) {
-        return "w8a8_dynamic";
-      }
-      return "w8a8";
+      if (suggestedCardId === "310p-24g") return "w8a8sc_310p";
+      const fromPath = inferWeightPrecisionFromPath(modelLower, { isMoe: isLikelyMoe });
+      if (fromPath && fromPath !== "bf16" && fromPath !== "fp16") return fromPath;
+      return isLikelyMoe ? "w8a8_dynamic" : "w8a8";
     }
+    const normalized = normalizeWeightPrecisionAlias(rawQuant);
+    if (normalized) return normalized;
     warnings.push(
       `未内置量化方式 --quantization ${parsed.rawQuantization}，显存估算暂按 BF16/FP16 或由你手动切换精度。`,
     );
     return undefined;
   }
 
-  if (/(?:^|[-_./])w4a8(?:$|[-_./])/.test(modelLower)) return "w4a8";
-  if (/(?:^|[-_./])w8a8sc(?:$|[-_./])/.test(modelLower)) return "w8a8sc_310p";
-  if (/(?:^|[-_./])w8a8[_-]?dynamic(?:$|[-_./])/.test(modelLower)) return "w8a8_dynamic";
-  if (/(?:^|[-_./])w8a8(?:$|[-_./])/.test(modelLower)) return isLikelyMoe ? "w8a8_dynamic" : "w8a8";
-  if (/(?:^|[-_./])(?:fp8|mxfp8)(?:$|[-_./])/.test(modelLower)) return "fp8_block";
+  const fromModelPath = inferWeightPrecisionFromPath(modelLower, { isMoe: isLikelyMoe });
+  if (fromModelPath) return fromModelPath;
 
   if (parsed.couplingInput.modelDtype === "float16") return "fp16";
   if (parsed.couplingInput.modelDtype === "bfloat16") return "bf16";

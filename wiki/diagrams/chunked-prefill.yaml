@@ -73,7 +73,7 @@ texts:
   - { at: [432, 351], text: 第 3 步：C 算 12–13，读 0–13；选出 y₀ }
   - { at: [432, 427], text: 第 4 步：C 送进 y₀，和 A、B 一样每步 1 个 }
 pins:
-  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1060-L1095
+  - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1035-L1095
     symbols: [num_computed_tokens, token_budget, enable_chunked_prefill]
   - source: vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L1520-L1550
     symbols: [num_computed_tokens, is_prefill_chunk]

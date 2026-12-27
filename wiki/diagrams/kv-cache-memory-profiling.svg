@@ -21,7 +21,7 @@
 
 <!-- Row 1: Snapshot & Budget -->
 <rect x="16" y="62" width="190" height="54" rx="7" fill="#fbfaf6" stroke="#d8d8cf" stroke-width="1.2"/>
-<circle cx="34" cy="82" r="10" fill="#17211f"/>
+<circle cx="34" cy="82" r="10" fill="#66716d"/>
 <text x="34" y="86" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">1</text>
 <text x="50" y="86" font-size="12.5" font-weight="700" fill="#17211f">第 1–2 级 · 拍快照定预算</text>
 <text x="50" y="105" font-family="var(--font-mono)" font-size="12" fill="#66716d">init_snapshot (建组前)</text>

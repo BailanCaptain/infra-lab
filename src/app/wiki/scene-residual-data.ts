@@ -35,7 +35,11 @@ export const RESIDUAL_EXAMPLE = {
   output,
 };
 export const RESIDUAL_SECONDS = 32;
-export const residualNumber = (n: number) => String(Number(n.toFixed(3)));
+export const residualNumber = (n: number) => {
+  const v = Number(n.toFixed(3));
+  if (Object.is(v, -0) || v === 0) return "0";
+  return v < 0 ? `\u2212${Math.abs(v)}` : String(v);
+};
 export const residualRoute = (r: number) => `r${"₀₁₂₃"[r]}`;
 export const residualEase = (p: number, start: number, end: number) => {
   const t = Math.max(0, Math.min(1, (p - start) / (end - start)));
@@ -76,11 +80,11 @@ export function residualFrame(step: number, progress: number) {
     id = residualRoute(r);
   const vec = (row: number[]) => `[${row.map(residualNumber).join(", ")}]`;
   const values: Record<string, string[]> = {
-    streams: input.flat().map(String),
-    coefficients: pre.map(String),
-    delta: delta.map(String),
-    comb: comb.flat().map(String),
-    post: post.map(String),
+    streams: input.flat().map(residualNumber),
+    coefficients: pre.map(residualNumber),
+    delta: delta.map(residualNumber),
+    comb: comb.flat().map(residualNumber),
+    post: post.map(residualNumber),
   };
   let title: string, equation: string, detail: string;
   if (step === 0) {

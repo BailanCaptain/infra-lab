@@ -3,6 +3,10 @@ import { expect, test } from "@playwright/test";
 test("AppShell 提升的快捷搜索与持久化问答抽屉在非 Wiki 读者路由可用，且跨路由不丢失状态", async ({
   page,
 }) => {
+  test.skip(
+    process.env.PLAYWRIGHT_PREVIEW === "1",
+    "静态预览默认直开证据页签而非本地在线问答输入框，跨路由问答草稿持久化由本地 dev 模式覆盖",
+  );
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // 1. /#/model 具备快捷搜索按钮与助手 FAB

@@ -1,6 +1,6 @@
 # 教学 2D 交互组件标准（全库推广规范）
 
-本规范定义知识库正文内嵌 2D 交互沙盘（`src/content/wiki/*Interactive.tsx`）的统一视觉、叙事与安全降级契约。新建、修改或推广任何 2D 教学交互页前必须遵守本标准，并在真实浏览器完成桌面与移动端视觉验收。
+本规范定义知识库正文内嵌 2D 交互沙盘（`src/content/wiki/*Interactive.tsx`）的统一视觉、叙事与安全降级契约。新建、修改或推广任何 2D 教学交互页前必须遵守本标准，并在真实桌面浏览器完成视觉验收。
 
 ---
 
@@ -44,4 +44,4 @@
 2. **色彩与排版约束（对齐 `DESIGN.md`）**
    - 仅使用 `src/design/tokens.css` 语义变量（暖纸底 `--color-surface`、墨色 `--color-ink`、唯一主强调 `--color-accent`、Token 青 `--color-token`、KV 靛蓝 `--color-kv`、权重琥珀 `--color-weight`、通信梅紫 `--color-comm`、告警红 `--color-danger`），禁止引入未定义的霓虹色或裸十六进制杂色。
    - 内嵌 `<svg>` 宽度 `<= 900`、字号 `>= 12px`，多实例同页渲染时 `<marker id>` 必须结合 `useId()` 隔离。
-   - 窄屏（`<= 820px`）自动折叠装饰连线并转为单列纵向流式排布，零横向溢出。
+   - 桌面分屏窄栏（`@container reader-main <= 820px`）自动折叠装饰连线并转为单列纵向流式排布，零横向溢出。

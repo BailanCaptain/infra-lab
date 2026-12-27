@@ -82,6 +82,7 @@
   --color-comm-soft: #f5ecfa;
 
   --color-control: #4e555e;
+  --color-control-soft: #f1efe8;
   --color-danger: #c92a2a;
   --color-danger-ink: #9b1c1c;
   --color-danger-soft: #fcecec;
@@ -410,7 +411,17 @@
   --color-comm-ink: #e1acff;
   --color-comm-soft: #2a1836;
 
+  /* Parallelism dimension palette (Night — Basalt dark-calibrated) */
+  --color-tp: #7293ff;
+  --color-pp: #f0b24a;
+  --color-dp: #38d6c4;
+  --color-ep: #cc7aff;
+  --color-cp: #38c9db;
+  --color-pcp: #ff6842;
+  --color-dcp: #e87bc2;
+
   --color-control: #939ba8;
+  --color-control-soft: #1c212c;
   --color-danger: #ff5c5c;
   --color-danger-ink: #ff9494;
   --color-danger-soft: #331618;
@@ -562,6 +573,14 @@ kbd,
 :focus-visible {
   outline: 2px solid var(--color-reader-accent);
   outline-offset: 2px;
+}
+
+/* Prevent split-frame mid-transition flash when toggling Porcelain <-> Basalt on heavy 3D/WebGL routes */
+html.is-theme-switching,
+html.is-theme-switching *,
+html.is-theme-switching *::before,
+html.is-theme-switching *::after {
+  transition: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

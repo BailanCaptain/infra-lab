@@ -1,5 +1,4 @@
 // Native Vite-bundled Open ShadowRoot entry for Qwen3-8B / Qwen3-30B-A3B (play / model / layer / arch).
-import { renderQwenArch } from './qwen-arch.js';
 import {
   QWEN_MODELS,
   QWEN_PARTS,
@@ -15,27 +14,28 @@ import {
 const QWEN_BASE_CSS = `
 :host{display:block;width:100%;height:100%;overflow:hidden}
 *,*::before,*::after{box-sizing:border-box}
+:host-context(html.is-theme-switching) *,:host-context(html.is-theme-switching) *::before,:host-context(html.is-theme-switching) *::after{transition:none!important}
 .qwen-root{
-  --bg-canvas:#F7F6F2;
-  --bg-sheet:#FCFBF9;
-  --bg-recess:#EFECE6;
-  --bg-elevated:#FFFFFF;
+  --bg-canvas:var(--color-canvas,#F7F6F2);
+  --bg-sheet:var(--color-surface,#FCFBF9);
+  --bg-recess:var(--color-surface-sunken,#EFECE6);
+  --bg-elevated:var(--color-surface-elevated,#FFFFFF);
   --hairline:rgba(17,19,21,0.09);
   --hairline-strong:rgba(17,19,21,0.18);
-  --ink-primary:#111315;
-  --ink-secondary:#4E555E;
-  --ink-tertiary:#848C96;
-  --ink-inverse:#FCFBF9;
+  --ink-primary:var(--color-ink,#111315);
+  --ink-secondary:var(--color-ink-muted,#4E555E);
+  --ink-tertiary:var(--color-ink-faint,#848C96);
+  --ink-inverse:var(--color-ink-inverse,#FCFBF9);
   --btn-primary-bg:#141619;--btn-primary-hover:#262A30;--btn-primary-ink:#FCFBF9;--btn-primary-border:#141619;--btn-primary-shadow:0 1px 2px rgba(17,19,21,0.14);
-  --signal:#E04F26;
-  --ch-token:#0B877D;
-  --ch-token-wash:#E6F5F3;
-  --ch-weight:#C07A10;
-  --ch-weight-wash:#FDF4E3;
-  --ch-kv:#3658D8;
-  --ch-kv-wash:#EBEEF9;
-  --ch-comm:#8F3AB8;
-  --ch-comm-wash:#F5ECFA;
+  --signal:var(--color-accent,#E04F26);
+  --ch-token:var(--color-token,#0B877D);
+  --ch-token-wash:var(--color-token-soft,#E6F5F3);
+  --ch-weight:var(--color-weight,#C07A10);
+  --ch-weight-wash:var(--color-weight-soft,#FDF4E3);
+  --ch-kv:var(--color-kv,#3658D8);
+  --ch-kv-wash:var(--color-kv-soft,#EBEEF9);
+  --ch-comm:var(--color-comm,#8F3AB8);
+  --ch-comm-wash:var(--color-comm-soft,#F5ECFA);
   --muted:var(--ink-tertiary);
   --mono:var(--font-mono,var(--journey-font-mono,"IBM Plex Mono","Noto Sans SC",ui-monospace,monospace));
   --sans:var(--font-sans,var(--journey-font-sans,"IBM Plex Sans","Noto Sans SC","PingFang SC",system-ui,sans-serif));
@@ -130,14 +130,14 @@ p.sub{color:var(--ink-secondary);font-size:12.6px;line-height:1.58;margin:0 0 10
 .mbox[data-comp="norm"]{--dot:var(--ink-tertiary)}
 .mbox[data-comp="layer"]{--dot:#52606d}
 .mbox:hover{background:var(--bg-elevated);border-color:var(--ink-secondary);color:var(--ink-primary)}
-.mbox.cur{border-color:var(--signal);background:var(--bg-elevated);color:var(--signal);font-weight:650;box-shadow:0 0 0 1px color-mix(in srgb,var(--signal) 28%,transparent)}
-.mbox.cur::before{background:var(--signal);opacity:1}
+.mbox.cur{border-color:var(--ink-primary);background:var(--bg-elevated);color:var(--ink-primary);font-weight:650;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink-primary) 26%,transparent)}
+.mbox.cur::before{opacity:1}
 
 .part{margin:18px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--hairline);font-size:13px;font-weight:650;color:var(--ink-primary);display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .part span{font:600 10.5px var(--mono);color:var(--ink-primary);background:var(--bg-recess);border:1px solid var(--hairline-strong);padding:1px 6px;border-radius:4px}
 .seg{background:var(--bg-canvas);border:1px solid var(--hairline);border-radius:6px;padding:10px 12px;margin:7px 0;scroll-margin-top:10px;transition:border-color 140ms ease,background 140ms ease}
 .seg:hover{border-color:var(--hairline-strong)}
-.seg.cur{border-color:var(--signal);border-left:2.5px solid var(--signal);background:var(--bg-elevated)}
+.seg.cur{border-color:var(--ink-primary);border-left:2.5px solid var(--ink-primary);background:var(--bg-elevated)}
 .seg .hd{display:flex;align-items:baseline;gap:8px;cursor:pointer}
 .seg .n{font:700 11px var(--mono);font-variant-numeric:tabular-nums;color:var(--signal);flex:none;width:20px}
 .seg .t{font-weight:650;font-size:13.5px;color:var(--ink-primary);flex:1}
@@ -162,7 +162,7 @@ p.sub{color:var(--ink-secondary);font-size:12.6px;line-height:1.58;margin:0 0 10
 }
 .vbtn{height:25px;font-size:11px}
 .btn:hover,.vbtn:hover{border-color:var(--ink-secondary);color:var(--ink-primary);background:var(--bg-elevated)}
-.btn.on,.vbtn.on{border-color:var(--signal);color:var(--signal);background:var(--bg-elevated);font-weight:600}
+.btn.on,.vbtn.on{border-color:var(--tab-active-border,#141619);color:var(--tab-active-ink,#FCFBF9);background:var(--tab-active-bg,#141619);box-shadow:var(--tab-active-shadow,none);font-weight:600}
 .btn.primary{background:var(--btn-primary-bg);color:var(--btn-primary-ink);border-color:var(--btn-primary-border);box-shadow:var(--btn-primary-shadow);font-weight:600;padding:0 11px}
 .btn.primary:hover{background:var(--btn-primary-hover);color:var(--btn-primary-ink);border-color:var(--btn-primary-border)}
 
@@ -179,7 +179,7 @@ p.sub{color:var(--ink-secondary);font-size:12.6px;line-height:1.58;margin:0 0 10
 #bar .r + .r{margin-top:6px}
 #bar .now{flex:1;min-width:120px;font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-primary)}
 #bar .now i{font:700 10.8px var(--mono);font-variant-numeric:tabular-nums;font-style:normal;color:var(--signal);margin-right:5px}
-#bar .say{font-size:11.6px;color:var(--ink-secondary);min-height:17px;margin:5px 0 6px;line-height:1.42}
+#bar .say{font-size:12px;color:var(--ink-secondary);min-height:17px;margin:5px 0 6px;line-height:1.42}
 #prog{height:18px;padding:6px 0;margin:2px 0 1px;position:relative;cursor:ew-resize;touch-action:none;user-select:none;outline:none}
 #prog:focus-visible .prog-track{box-shadow:0 0 0 2px color-mix(in srgb,var(--signal) 42%,transparent)}
 #prog .prog-track{position:relative;height:6px;background:var(--bg-recess);border:1px solid var(--hairline);border-radius:3px;overflow:hidden}
@@ -283,7 +283,6 @@ const QWEN_ARCH_AND_TRAY_CSS = `
 .zoom-btn.active,.jump-btn.active{background:var(--arch-ink);border-color:var(--arch-ink);color:var(--arch-surface);font-weight:600}
 .arch-metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-top:10px}
 @media(max-width:1360px){.arch-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:720px){.arch-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .metric-chip{background:var(--arch-header-bg);border:1px solid var(--arch-line);border-radius:6px;padding:6px 10px;display:flex;flex-direction:column;gap:2px}
 .metric-chip .k{font-size:10.8px;color:var(--arch-muted);font-weight:600}
 .metric-chip .v{font-family:var(--mono);font-size:12px;letter-spacing:-.01em;font-weight:650;color:var(--arch-ink);font-variant-numeric:tabular-nums;font-variant-ligatures:none}
@@ -317,8 +316,6 @@ svg text.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 #inspector .ins-jump:hover{filter:brightness(1.06);background:var(--signal);border-color:var(--signal);color:#fff}
 #inspector .ins-jump[hidden]{display:none}
 #inspector .ins-src{font-family:var(--mono);font-size:10.8px;color:var(--arch-muted);white-space:nowrap}
-@media(max-width:900px){#shell{padding:12px 10px 92px}#page svg{width:1360px;max-width:none}}
-@media(max-width:720px){#shell{padding:10px 10px 110px}.arch-header{padding:10px 12px 9px;margin-bottom:10px}.arch-top-row{gap:8px}.arch-title-group h1{font-size:16px;line-height:1.25}.arch-title-group p{font-size:11.5px}.arch-metrics{gap:5px;margin-top:8px}.metric-chip{padding:5px 8px}.arch-ctrl-sep{display:none}#inspector:not(.has-selection){display:none}#inspector{left:10px;right:10px;bottom:12px;padding:8px 12px;gap:6px;font-size:11.8px}}
 
 .dot-tray{margin-top:6px;padding-top:6px;border-top:1px dashed var(--hairline-strong);display:flex;flex-direction:column;gap:3.5px}
 .dc-row{display:flex;align-items:center;gap:5px;font:500 11.2px/1.36 var(--mono);color:var(--ink-primary);font-variant-numeric:tabular-nums;font-variant-ligatures:none;will-change:transform,opacity}
@@ -420,57 +417,31 @@ svg text.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
   #bar .say{font-size:13.2px}
   .btn{height:31px;font-size:12.4px;padding:0 11px}
 }
-@media(max-width:920px){
-  #stage.inseg>#views{display:none!important}
-  #app:not(.solo){grid-template-columns:1fr;grid-template-rows:minmax(340px,56%) minmax(0,1fr)}
-  #right{grid-row:1;display:flex;flex-direction:column}
-  #right>#stage{flex:1;min-height:0}
-  #right>#bar{position:static;left:auto;bottom:auto;transform:none;width:auto;border-radius:0;border-width:1px 0 0;background:var(--bg-sheet);backdrop-filter:none;box-shadow:none;padding:7px 10px 8px}
-  #right:has(#bar) #stage>#legend{left:0;right:0;bottom:0;transform:none;width:auto;border-radius:0;border-width:1px 0 0;box-shadow:none}
-  #left{grid-row:2;border-right:0;border-top:1px solid var(--hairline-strong)}
-  #stage>#title{position:relative;left:auto;top:auto;max-width:none;width:calc(100% - 16px);margin:8px 8px 0;padding:6px 10px;font-size:14.5px}
-  #stage>#title i{font-size:11.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  #stage>#views{position:relative;right:auto;top:auto;margin:6px 8px 0;align-items:flex-start}
-  #stage>#views div{justify-content:flex-start}
-  #app:not(.solo) #stage>#title{display:none}
-  #app:not(.solo) #stage>#views{position:absolute;right:8px;top:6px;margin:0;gap:3px;align-items:flex-end}
-  #app:not(.solo) #stage>#views div{justify-content:flex-end}
-  #app:not(.solo) #stage>#views .vbtn{padding:0 7px;height:22px;font-size:10.4px}
-  #app:not(.solo) #stage>#legend{padding:3px 8px;font-size:10px;line-height:1.3;max-height:44px}
-}
-@media(max-width:760px){
-  #scroll{padding:12px}
-  #app #bar{padding:6px 10px 8px}
-  #app #bar .r{gap:4px}
-  #app #bar .btn{font-size:10.5px;padding:0 7px;height:25px}
-  #app #bar .now{font-size:11.5px;min-width:84px}
-  #app #bar .say{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-}
 `;
 
 const QWEN_BASALT_CSS = `
 .qwen-root[data-theme="basalt"]{
   color-scheme:dark;
-  --bg-canvas:#0F1117;
-  --bg-sheet:#161A23;
-  --bg-recess:#0B0D11;
-  --bg-elevated:#1C212C;
+  --bg-canvas:var(--color-canvas,#0F1117);
+  --bg-sheet:var(--color-surface,#161A23);
+  --bg-recess:var(--color-surface-sunken,#0B0D11);
+  --bg-elevated:var(--color-surface-elevated,#1C212C);
   --hairline:rgba(255,255,255,0.085);
   --hairline-strong:rgba(255,255,255,0.16);
-  --ink-primary:#E6E8EC;
-  --ink-secondary:#939BA8;
-  --ink-tertiary:#666F7D;
-  --ink-inverse:#0F1117;
+  --ink-primary:var(--color-ink,#E6E8EC);
+  --ink-secondary:var(--color-ink-muted,#939BA8);
+  --ink-tertiary:var(--color-ink-faint,#666F7D);
+  --ink-inverse:var(--color-ink-inverse,#0F1117);
   --btn-primary-bg:#DDDAD1;--btn-primary-hover:#E8E5DC;--btn-primary-ink:#111318;--btn-primary-border:rgba(255,255,255,0.35);--btn-primary-shadow:inset 0 1px 0 rgba(255,255,255,0.5),0 4px 14px rgba(0,0,0,0.38);
-  --signal:#FF6842;
-  --ch-token:#38D6C4;
-  --ch-token-wash:#102B29;
-  --ch-weight:#F0B24A;
-  --ch-weight-wash:#2D2312;
-  --ch-kv:#7293FF;
-  --ch-kv-wash:#161E38;
-  --ch-comm:#CC7AFF;
-  --ch-comm-wash:#2A1836;
+  --signal:var(--color-accent,#FF6842);
+  --ch-token:var(--color-token,#38D6C4);
+  --ch-token-wash:var(--color-token-soft,#102B29);
+  --ch-weight:var(--color-weight,#F0B24A);
+  --ch-weight-wash:var(--color-weight-soft,#2D2312);
+  --ch-kv:var(--color-kv,#7293FF);
+  --ch-kv-wash:var(--color-kv-soft,#161E38);
+  --ch-comm:var(--color-comm,#CC7AFF);
+  --ch-comm-wash:var(--color-comm-soft,#2A1836);
   --arch-bg:#0F1117;--arch-surface:#161A23;--arch-header-bg:#12151C;--arch-sunken:#0B0D11;
   --arch-line:#272E3B;--arch-line-strong:#394254;--arch-ink:#E6E8EC;--arch-ink-2:#C3C9D2;--arch-muted:#939BA8;--arch-arrow:#939BA8;--arch-highlight:#FF6842;
   --arch-neutral:#939BA8;--arch-neutral-mid:#4D5768;--arch-neutral-soft:#1C212C;--arch-neutral-wash:#161A23;--arch-neutral-ink:#E6E8EC;
@@ -614,16 +585,25 @@ export async function mountQwenExperience(host, opts = {}) {
   function bootArch() {
     unmountActive();
     qwenRoot.classList.add('arch-mode');
+    const seq = bootSeq;
     root.innerHTML = '<div id="arch-root"></div>';
-    const archHost = $id('arch-root');
-    activeArch = renderQwenArch(archHost, {
-      variant,
-      theme: currentTheme,
-      siteMode,
-      onVariantChange: (v) => applyVariantSwitch(v, { notify: true }),
-      onNavigate: opts.onNavigate,
-    });
-    queueMicrotask(notifyReady);
+    import('./qwen-arch.js')
+      .then(({ renderQwenArch }) => {
+        if (disposed || seq !== bootSeq) return;
+        const archHost = $id('arch-root');
+        if (!archHost) return;
+        activeArch = renderQwenArch(archHost, {
+          variant,
+          theme: currentTheme,
+          siteMode,
+          onVariantChange: (v) => applyVariantSwitch(v, { notify: true }),
+          onNavigate: opts.onNavigate,
+        });
+        notifyReady();
+      })
+      .catch(() => {
+        // Ignore aborted dynamic-import errors during rapid navigation or teardown.
+      });
   }
 
   function bootSolo(mode) {

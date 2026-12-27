@@ -60,31 +60,57 @@ async function auditDesktopWikiScenes(page: Page, scenes: readonly (typeof WIKI_
       await expect(fig.locator(".wiki-scene-canvas canvas")).toBeVisible();
     }
 
-    await seekFraction(fig, 0);
-    await seekFraction(fig, 0.5);
-    await seekFraction(fig, 1);
+    for (const frac of [0, 0.5, 1] as const) {
+      await seekFraction(fig, frac);
+      if (is2D) {
+        const audit2d = await fig.locator(".wiki-scene-canvas").evaluate((host) => {
+          const cells = [
+            ...host.querySelectorAll<HTMLElement>(".wiki-s2d-cell-num, .wiki-s2d-pcp-cell"),
+          ].filter((el) => (el.textContent || "").trim() && el.getBoundingClientRect().width > 0);
+          const labels = [
+            ...host.querySelectorAll<HTMLElement>(
+              ".wiki-s2d-panel-title, .wiki-s2d-section-head, .wiki-s2d-cell-num, .wiki-s2d-pcp-cell, .wiki-s2d-kicker",
+            ),
+          ].filter((el) => (el.textContent || "").trim() && el.getBoundingClientRect().width > 0);
+          const checkOverlap = (els: HTMLElement[]) => {
+            const hits: string[] = [];
+            for (let i = 0; i < els.length; i++) {
+              const a = els[i]!.getBoundingClientRect();
+              for (let j = i + 1; j < els.length; j++) {
+                const b = els[j]!.getBoundingClientRect();
+                if (
+                  Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 &&
+                  Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3
+                ) {
+                  hits.push(`${(els[i]!.textContent || "").trim()}/${(els[j]!.textContent || "").trim()}`);
+                }
+              }
+            }
+            return hits;
+          };
+          const headers = [
+            ...host.querySelectorAll<HTMLElement>(".wiki-s2d-panel-title, .wiki-s2d-section-head"),
+          ].filter((el) => (el.textContent || "").trim() && el.getBoundingClientRect().width > 0);
+          return {
+            cellCount: cells.length,
+            labelCount: labels.length,
+            hits: [...checkOverlap(cells), ...checkOverlap(headers)],
+          };
+        });
+        expect(audit2d.labelCount, `${item.sceneId}@${frac} non-empty 2D labels`).toBeGreaterThan(0);
+        if (item.sceneId === "scene-parallel-mechanism-2") {
+          expect(audit2d.cellCount, `${item.sceneId}@${frac} non-empty PCP cells`).toBeGreaterThan(0);
+        }
+        expect(audit2d.hits, `${item.sceneId}@${frac} 2D cell/header collisions`).toEqual([]);
+      } else {
+        const box = await fig.locator(".wiki-scene-canvas canvas").boundingBox();
+        expect(box && box.width > 100 && box.height > 100, `${item.sceneId}@${frac} WebGL canvas size`).toBe(
+          true,
+        );
+      }
+    }
     if (is2D) {
       await expect(fig.locator(".wiki-scene-canvas")).not.toHaveAttribute("data-result", "pending");
-      const valueOverlaps = await fig.locator(".wiki-scene-canvas").evaluate((host) => {
-        const nodes = [...host.querySelectorAll<HTMLElement>(".wiki-s2d-cell-num")].filter(
-          (el) => (el.textContent || "").trim() && el.getBoundingClientRect().width > 0,
-        );
-        const hits: string[] = [];
-        for (let i = 0; i < nodes.length; i++) {
-          const a = nodes[i]!.getBoundingClientRect();
-          for (let j = i + 1; j < nodes.length; j++) {
-            const b = nodes[j]!.getBoundingClientRect();
-            if (
-              Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 &&
-              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3
-            ) {
-              hits.push(`${nodes[i]!.textContent}/${nodes[j]!.textContent}`);
-            }
-          }
-        }
-        return hits;
-      });
-      expect(valueOverlaps, item.sceneId).toEqual([]);
     }
 
     if (item.sceneId === "scene-collective-communication") {
@@ -96,32 +122,11 @@ async function auditDesktopWikiScenes(page: Page, scenes: readonly (typeof WIKI_
     }
 
     if (item.sceneId === "scene-inference-mechanism-2") {
-      const pdOverlaps = await fig.locator(".wiki-scene-canvas").evaluate((host) => {
-        const nodes = [...host.querySelectorAll<HTMLElement>(".wiki-inference-label")].filter((el) => {
-          const st = getComputedStyle(el);
-          return (
-            !el.hidden &&
-            st.display !== "none" &&
-            st.visibility !== "hidden" &&
-            (el.textContent || "").trim().length > 0
-          );
-        });
-        const hits: string[] = [];
-        for (let i = 0; i < nodes.length; i++) {
-          const a = nodes[i]!.getBoundingClientRect();
-          for (let j = i + 1; j < nodes.length; j++) {
-            const b = nodes[j]!.getBoundingClientRect();
-            if (
-              Math.min(a.right, b.right) - Math.max(a.left, b.left) > 3 &&
-              Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3
-            ) {
-              hits.push(`${nodes[i]!.textContent}/${nodes[j]!.textContent}`);
-            }
-          }
-        }
-        return hits;
-      });
-      expect(pdOverlaps).toEqual([]);
+      await expect(fig.locator('[data-scene-2d="pd-disaggregation"]')).toBeVisible();
+      await fig.getByTestId("pd-mode-hybrid").click();
+      await expect(fig.locator(".wiki-scene-canvas")).toHaveAttribute("data-result", "P=released;D=ready-s4");
+      await fig.getByTestId("pd-mode-attention").click();
+      await expect(fig.locator(".wiki-scene-canvas")).toHaveAttribute("data-result", "P=released;D=ready");
     }
   }
 
@@ -138,43 +143,7 @@ test("内联 wiki-scene（9–16）在首帧、中段与末帧无报错且无标
   await auditDesktopWikiScenes(page, WIKI_SCENES.slice(8));
 });
 
-test("6 类典型内联 wiki-scene 在手机端（390×844）不撑破卡片与页面", async ({ page }) => {
-  test.setTimeout(180_000);
-  const errors: string[] = [];
-  page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
-  page.on("console", (msg) => {
-    const txt = msg.text();
-    if (msg.type() === "error" || /THREE\..*warn|buffer.*small|NaN/i.test(txt)) {
-      errors.push(`console.${msg.type()}: ${txt}`);
-    }
-  });
-
-  // Representative mobile (390×844) layout & label containment check across scene families
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const item of [
-    WIKI_SCENES[4], // context-parallel DCP
-    WIKI_SCENES[6], // expert-parallel EP
-    WIKI_SCENES[7], // glm-5-3-flash mHC
-    WIKI_SCENES[10], // mlp-residual-norm SwiGLU
-    WIKI_SCENES[11], // one-request
-    WIKI_SCENES[12], // pd-disaggregation
-  ]) {
-    await page.goto(`/#/wiki/${item.page}#${item.sceneId}`);
-    const fig = page.getByTestId(item.sceneId);
-    await fig.scrollIntoViewIfNeeded();
-    await expect(fig).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
-    await seekFraction(fig, 0.35);
-    expect(await fig.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), item.sceneId).toBe(true);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
-      item.page,
-    ).toBe(true);
-  }
-
-  expect(errors).toEqual([]);
-});
-
-test("/#/model 在 Qwen3-8B、Qwen3-30B-A3B 与 GLM-5.3-Flash 的桌面/手机视图无崩溃、无 HUD 重叠且正确回收 WebGL", async ({
+test("/#/model 在 Qwen3-8B、Qwen3-30B-A3B 与 GLM-5.3-Flash 的桌面视图无崩溃、无 HUD 重叠且正确回收 WebGL", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -192,8 +161,7 @@ test("/#/model 在 Qwen3-8B、Qwen3-30B-A3B 与 GLM-5.3-Flash 的桌面/手机�
   await expect(glmModelFrame.locator("canvas")).toBeVisible();
   expect(await glmModelFrame.evaluate((el) => Boolean(el.shadowRoot))).toBe(true);
 
-  // 2. GLM play view on mobile (390×844) + paused resize stability
-  await page.setViewportSize({ width: 390, height: 844 });
+  // 2. GLM play view on desktop (1440×900)
   await page.goto("/#/model?model=glm-5-3-flash&view=play");
   const glmPlayFrame = page.locator('.experience-frame[data-ready="true"]');
   await expect(glmPlayFrame).toBeVisible({ timeout: 45_000 });
@@ -202,7 +170,7 @@ test("/#/model 在 Qwen3-8B、Qwen3-30B-A3B 与 GLM-5.3-Flash 的桌面/手机�
     .evaluate((el) => el.getBoundingClientRect().height);
   expect(glmScrollH).toBeGreaterThan(120);
 
-  // 3. Qwen3-8B & 30B-A3B play + arch on mobile (390×844): zero HUD overlap during segment focus
+  // 3. Qwen3-8B & 30B-A3B play + arch on desktop (1440×900): zero HUD overlap during segment focus
   await page.goto("/#/model?model=qwen3-8b&variant=30b-a3b&view=play");
   const qwenPlayFrame = page.locator('.experience-frame[data-ready="true"]');
   await expect(qwenPlayFrame).toBeVisible({ timeout: 45_000 });
@@ -210,7 +178,7 @@ test("/#/model 在 Qwen3-8B、Qwen3-30B-A3B 与 GLM-5.3-Flash 的桌面/手机�
   await page.waitForTimeout(220);
   await qwenPlayFrame.locator("#play").click();
 
-  const qwenMobileLayout = await qwenPlayFrame.evaluate((host) => {
+  const qwenDesktopLayout = await qwenPlayFrame.evaluate((host) => {
     const root = host.shadowRoot;
     if (!root) throw new Error("Missing shadowRoot on .experience-frame");
     const sb = root.getElementById("stage")!.getBoundingClientRect();
@@ -241,8 +209,8 @@ test("/#/model 在 Qwen3-8B、Qwen3-30B-A3B 与 GLM-5.3-Flash 的桌面/手机�
     }
     return { stageH: sb.height, scrollH, overlaps };
   });
-  expect(qwenMobileLayout.overlaps).toEqual([]);
-  expect(qwenMobileLayout.scrollH).toBeGreaterThan(120);
+  expect(qwenDesktopLayout.overlaps).toEqual([]);
+  expect(qwenDesktopLayout.scrollH).toBeGreaterThan(120);
 
   await page.goto("/#/model?model=qwen3-8b&variant=30b-a3b&view=arch");
   const archFrame = page.locator('.experience-frame[data-ready="true"]');

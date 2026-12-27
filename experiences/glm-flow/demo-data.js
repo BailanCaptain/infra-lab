@@ -16,14 +16,50 @@ export function fnv1a(s) {
   return h >>> 0;
 }
 
-// load(base): {W (the rule's table), get(id) → {a: Float32Array, shape}, at(id, …ix), weight(name, …ix), row(name, r)}
-export async function loadDemo(base = new URL('./demo/continuous/', import.meta.url), { signal } = {}) {
+const SLAB_NEXT_ORDER = {
+  ends: 'l00',
+  l00: 'l04',
+  l04: 'l03',
+  l03: 'ends',
+};
+
+export const SLAB_LABELS = {
+  ends: '首尾词表与输出头（约 2.3 MB）',
+  l00: '第 0 层 KDA+稠密数值（约 8.8 MB）',
+  l04: '第 4 层 KDA+MoE 数值（约 11.1 MB）',
+  l03: '第 3 层 MLA+MoE 数值（约 6.7 MB）',
+};
+
+export function slabKeyForSegment(seg) {
+  if (!seg || seg.global) return 'ends';
+  if (seg.layer === 0) return 'l00';
+  if (seg.layer === 3) return 'l03';
+  if (seg.layer === 4) return 'l04';
+  return 'ends';
+}
+
+function resolveDemoBaseUrl(base) {
   const origin = typeof window !== 'undefined' ? window.location.href : import.meta.url;
-  const baseUrl = base instanceof URL ? base : new URL(base.endsWith('/') ? base : `${base}/`, origin);
+  if (base instanceof URL) return base;
+  const normalized = typeof base === 'string' && base.length > 0
+    ? (base.endsWith('/') ? base : `${base}/`)
+    : 'experiences/glm-flow/master/demo/continuous/';
+  return new URL(normalized, origin);
+}
+
+/**
+ * Lazy per-slab demo store: downloads only `chain.json` + the slab required by the active segment
+ * (`ends` 2.3 MB / `l00` 8.8 MB / `l04` 11.1 MB / `l03` 6.7 MB) instead of blocking startup on all 28.9 MB.
+ */
+export function createDemoStore(base, { signal, wordIds } = {}) {
+  const baseUrl = resolveDemoBaseUrl(base);
   const fetchOpt = signal ? { signal } : undefined;
+
   const fetchJson = async (file, errMsg) => {
     const r = await fetch(new URL(file, baseUrl), fetchOpt);
-    if (!r.ok) throw new Error(errMsg ? `${errMsg} (${file}: HTTP ${r.status})` : `Failed to load ${file}: HTTP ${r.status}`);
+    if (!r.ok) {
+      throw new Error(errMsg ? `${errMsg} (${file}: HTTP ${r.status})` : `Failed to load ${file}: HTTP ${r.status}`);
+    }
     return r.json();
   };
   const fetchBin = async (file) => {
@@ -31,24 +67,147 @@ export async function loadDemo(base = new URL('./demo/continuous/', import.meta.
     if (!r.ok) throw new Error(`Failed to load ${file}: HTTP ${r.status}`);
     return r.arrayBuffer();
   };
-  const [W, idx, bin, idx4, bin4, idx3, bin3, endidx, endbin, chain] = await Promise.all([
-    fetchJson('weights.json'),
-    fetchJson('l00.json'),
-    fetchBin('l00.bin'),
-    fetchJson('l04.json'),
-    fetchBin('l04.bin'),
-    fetchJson('l03.json'),
-    fetchBin('l03.bin'),
-    fetchJson('ends.json'),
-    fetchBin('ends.bin'),
-    fetchJson('chain.json', 'Missing continuous layer data'),
-  ]);
-  const demo = makeDemo(W, idx, new Float32Array(bin));
-  demo.layers = { 3: makeDemo(idx3.weights, idx3, new Float32Array(bin3)), 4: makeDemo(idx4.weights, idx4, new Float32Array(bin4)) };
-  demo.chain = chain;
-  demo.ends = makeDemo(endidx.weights, endidx, new Float32Array(endbin));
-  return demo;
+
+  const container = {
+    ids: Array.isArray(wordIds) ? wordIds : [105087, 100325, 3837, 121267, 98401, 103349],
+    chain: null,
+    ends: null,
+    l00: null,
+    layers: {},
+    // Legacy compatibility forwarders for layer-0 lookups when l00 is loaded
+    get W() { return container.l00?.W; },
+    get: (...args) => container.l00.get(...args),
+    at: (...args) => container.l00.at(...args),
+    weight: (...args) => container.l00.weight(...args),
+    row: (...args) => container.l00.row(...args),
+    kdaHead: (...args) => container.l00.kdaHead(...args),
+    has: (...args) => Boolean(container.l00?.has(...args)),
+  };
+
+  let chainPromise = null;
+  const slabPromises = new Map();
+
+  function ensureChain() {
+    if (container.chain) return Promise.resolve(container.chain);
+    if (!chainPromise) {
+      chainPromise = fetchJson('chain.json', 'Missing continuous layer data')
+        .then((chain) => {
+          container.chain = chain;
+          return chain;
+        })
+        .catch((err) => {
+          chainPromise = null;
+          throw err;
+        });
+    }
+    return chainPromise;
+  }
+
+  function hasSlab(key) {
+    if (key === 'ends') return Boolean(container.ends);
+    if (key === 'l00') return Boolean(container.l00);
+    if (key === 'l03') return Boolean(container.layers[3]);
+    if (key === 'l04') return Boolean(container.layers[4]);
+    return false;
+  }
+
+  function ensureSlab(key) {
+    if (hasSlab(key)) return Promise.resolve(container);
+    if (!slabPromises.has(key)) {
+      let loader;
+      if (key === 'ends') {
+        loader = Promise.all([fetchJson('ends.json'), fetchBin('ends.bin')]).then(([endidx, endbin]) => {
+          container.ends = makeDemo(endidx.weights, endidx, new Float32Array(endbin));
+          if (Array.isArray(endidx.ids)) container.ids = endidx.ids;
+          return container;
+        });
+      } else if (key === 'l00') {
+        loader = Promise.all([fetchJson('weights.json'), fetchJson('l00.json'), fetchBin('l00.bin')]).then(
+          ([W, idx, bin]) => {
+            container.l00 = makeDemo(W, idx, new Float32Array(bin));
+            if (Array.isArray(idx.ids)) container.ids = idx.ids;
+            return container;
+          },
+        );
+      } else if (key === 'l03') {
+        loader = Promise.all([fetchJson('l03.json'), fetchBin('l03.bin')]).then(([idx3, bin3]) => {
+          container.layers[3] = makeDemo(idx3.weights, idx3, new Float32Array(bin3));
+          return container;
+        });
+      } else if (key === 'l04') {
+        loader = Promise.all([fetchJson('l04.json'), fetchBin('l04.bin')]).then(([idx4, bin4]) => {
+          container.layers[4] = makeDemo(idx4.weights, idx4, new Float32Array(bin4));
+          return container;
+        });
+      } else {
+        return Promise.reject(new Error(`Unknown GLM demo slab: ${key}`));
+      }
+      const wrapped = loader.catch((err) => {
+        slabPromises.delete(key);
+        throw err;
+      });
+      slabPromises.set(key, wrapped);
+    }
+    return slabPromises.get(key);
+  }
+
+  function requiredSlabsForSegment(seg) {
+    const slabs = [slabKeyForSegment(seg)];
+    const needsEnds =
+      seg?.n === 38 ||
+      Boolean(
+        seg?.beats?.some(
+          (b) => b?.op && (b.op.token !== undefined || b.op.last || b.op.append || b.op.cycle),
+        ),
+      );
+    if (needsEnds && !slabs.includes('ends')) slabs.push('ends');
+    return slabs;
+  }
+
+  function hasForSegment(seg) {
+    if (!container.chain) return false;
+    return requiredSlabsForSegment(seg).every(hasSlab);
+  }
+
+  async function ensureForSegment(seg) {
+    const slabs = requiredSlabsForSegment(seg);
+    await Promise.all([ensureChain(), ...slabs.map(ensureSlab)]);
+    return container;
+  }
+
+  function prefetchNext(seg) {
+    const curKey = slabKeyForSegment(seg);
+    const nextKey = SLAB_NEXT_ORDER[curKey];
+    if (nextKey && !hasSlab(nextKey)) {
+      ensureSlab(nextKey).catch(() => {});
+    }
+  }
+
+  return {
+    demo: container,
+    ensureChain,
+    ensureSlab,
+    hasSlab,
+    hasForSegment,
+    ensureForSegment,
+    prefetchNext,
+    slabKeyForSegment,
+  };
 }
+
+// Legacy eager loader kept for external/test callers (without static import.meta.url asset warning).
+export async function loadDemo(base, { signal } = {}) {
+  const store = createDemoStore(base, { signal });
+  await Promise.all([
+    store.ensureChain(),
+    store.ensureSlab('l00'),
+    store.ensureSlab('l04'),
+    store.ensureSlab('l03'),
+    store.ensureSlab('ends'),
+  ]);
+  return store.demo;
+}
+
 export function makeDemo(W, idx, all) {
   const seeds = new Map();
   const seedOf = name => { if (!seeds.has(name)) seeds.set(name, lowbias32(fnv1a(name))); return seeds.get(name) };

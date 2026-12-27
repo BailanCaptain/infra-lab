@@ -4702,7 +4702,7 @@ export async function integrateDrop(
             sealedRunDate ??= /用本次日期 (\d{4}-\d{2}-\d{2})。/.exec(parsedInput.rules)?.[1];
             if (sealedNativeSvgContract === undefined) {
               if (parsedInput.rules.includes("禁止提供 SVG 或任意代码")) sealedNativeSvgContract = false;
-              else if (parsedInput.rules.includes('mode: "native-svg"')) sealedNativeSvgContract = true;
+              else if (/mode:\s*"native-svg"/.test(parsedInput.rules)) sealedNativeSvgContract = true;
             }
           }
         } catch {
@@ -5149,7 +5149,7 @@ ${diagramOutputClause}`;
     } else if (output.revision) throw new Error("修订校验失败：新页不能提供旧页修订分类");
     // gray-matter's YAML writer removes quotes; keep the handbook's explicit grade format.
     text = text.replace(/^evidence: ([A-Z])$/m, 'evidence: "$1"');
-    replaceText(stage, `wiki/${target.path}`, text);
+    replaceText(stage, `wiki/${target.path}`, text, { durable: false });
     generated.push({ path: target.path, text });
     if (output.slice && session.protocol === 4) {
       const cleanSlice = sanitizeRawInput(output.slice);
@@ -5158,7 +5158,7 @@ ${diagramOutputClause}`;
       if (parsedSlice.sources.some((s) => !providedRef(s)))
         throw new Error(`版本切片来源校验失败：slices/${pid}.yaml 含未提供来源`);
       const sliceRel = `slices/${pid}.yaml`;
-      replaceText(stage, `wiki/${sliceRel}`, output.slice);
+      replaceText(stage, `wiki/${sliceRel}`, output.slice, { durable: false });
       generatedSlices.push({ path: sliceRel, text: output.slice });
     }
     for (const diagram of output.diagrams) {

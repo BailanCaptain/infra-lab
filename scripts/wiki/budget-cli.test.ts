@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { runWikiBudgetCli } from "../wiki-budget";
 import { initBudget, readBudget, withBudget } from "./budget";
 import { wikiFixture } from "./test-fixture";
 
@@ -20,13 +21,18 @@ it("previews without writing and applies only a matching explicit approval throu
     expect(preview.status, preview.stderr).toBe(0);
     const plan = JSON.parse(preview.stdout);
     expect(readFileSync(file, "utf8")).toBe(before);
-    const missingApproval = f.cli("wiki-budget", ["resume", "--plan", plan.id]);
+    const missingApproval = await runWikiBudgetCli(["resume", "--plan", plan.id], { root: f.root });
     expect(missingApproval.status).toBe(1);
     expect(readFileSync(file, "utf8")).toBe(before);
-    const mixed = f.cli("wiki-budget", ["resume", "--preview", "--plan", plan.id, "--reason", "yes"]);
+    const mixed = await runWikiBudgetCli(["resume", "--preview", "--plan", plan.id, "--reason", "yes"], {
+      root: f.root,
+    });
     expect(mixed.status).toBe(1);
     expect(readFileSync(file, "utf8")).toBe(before);
-    const apply = f.cli("wiki-budget", ["resume", "--plan", plan.id, "--reason", "Explicit test approval"]);
+    const apply = await runWikiBudgetCli(
+      ["resume", "--plan", plan.id, "--reason", "Explicit test approval"],
+      { root: f.root },
+    );
     expect(apply.status, apply.stderr).toBe(0);
     const current = readBudget(f.root);
     expect(current.paused).toBe(false);

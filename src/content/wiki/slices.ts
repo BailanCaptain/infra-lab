@@ -1,28 +1,30 @@
 /**
  * 外部版本切片（`wiki/slices/<id>.yaml`）单一真相源与纯函数合成器。
  *
- * 磁盘 `.md` 保持主基线 `fm.sources`（>= 1）与原始字节（保护 `answers.ts` CAS 与参数定义索引）；
- * 切片中声明的 `sources` 按确定性偏移 `fm.sources.length + 1 .. N` 并入 `effectiveSources`，
- * 并将渲染后的四版本对照块注入 `## 对照源码` 开头，同源供给编译器、证据包、检索、审校与 MCP。
+ * - 版本窗口与列标签统一派生自 `wiki/versions.json`，消除跨文件硬编码；
+ * - 同时支持既有全列 `cells` 格式与稀疏增量（Sparse Delta：`baseline` + `deltas`）格式：
+ *   解析时按 `versions` 顺序确定性前向继承未变列（缺失基线前或 `"—"` 延续 `"—"`，非空值延续 `同 <版本>` 且不重复证据角标），
+ *   并物化 `row.cells` 以保持全部下游调用方 100% 兼容；无跨版本分叉的页面无需切片文件。
  */
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+import versionsData from "../../../wiki/versions.json" with { type: "json" };
 import { EVIDENCE_MARK_RE, NUMBERED_EVIDENCE_LEVELS } from "./evidenceMarks";
 import { ID_RE, isSourceRef } from "./schema";
 
-export const V2_VERSION_WINDOW = [
-  "releases/v0.30.0",
-  "releases/v0.32.0rc",
-  "releases/v0.34.0",
-  "main",
-] as const;
+export const DEFAULT_SLICE_BASELINE: string = versionsData.baseline;
 
-export const VERSION_COLUMN_LABELS: Readonly<Record<string, string>> = {
-  "releases/v0.30.0": "v0.30.0（主基线）",
-  "releases/v0.32.0rc": "v0.32.0rc",
-  "releases/v0.34.0": "v0.34.0（预览）",
-  main: "main",
-};
+export const V2_VERSION_WINDOW: readonly string[] = [...versionsData.activeWindow];
+
+const BASE_VERSION_COLUMN_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  [versionsData.exceptions.rfork.ref]: versionsData.exceptions.rfork.label,
+  ...Object.fromEntries(Object.entries(versionsData.versions).map(([ref, entry]) => [ref, entry.label])),
+});
+
+const SHORT_VERSION_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  [versionsData.exceptions.rfork.ref]: versionsData.exceptions.rfork.shortLabel,
+  ...Object.fromEntries(Object.entries(versionsData.versions).map(([ref, entry]) => [ref, entry.shortLabel])),
+});
 
 export const SLICE_DIR = "slices";
 export const SLICE_HEADING = "版本差异";
@@ -31,9 +33,23 @@ export function sliceRelPath(pageId: string): string {
   return `${SLICE_DIR}/${pageId}.yaml`;
 }
 
-export function formatSliceVersionColumn(ref: string): string {
-  return VERSION_COLUMN_LABELS[ref] ?? ref.replace(/^releases\//, "");
+export function formatSliceShortLabel(ref: string): string {
+  return SHORT_VERSION_LABELS[ref] ?? ref.replace(/^releases\//, "");
 }
+
+export function formatSliceVersionColumn(ref: string, baseline = DEFAULT_SLICE_BASELINE): string {
+  const baseLabel = BASE_VERSION_COLUMN_LABELS[ref] ?? ref.replace(/^releases\//, "");
+  if (ref === baseline) {
+    return `${baseLabel.replace(/（预览）$/, "")}（主基线）`;
+  }
+  return baseLabel;
+}
+
+export const VERSION_COLUMN_LABELS: Readonly<Record<string, string>> = Object.freeze(
+  Object.fromEntries(
+    V2_VERSION_WINDOW.map((ref) => [ref, formatSliceVersionColumn(ref, DEFAULT_SLICE_BASELINE)]),
+  ),
+);
 
 const sourceRefField = z
   .string()
@@ -42,18 +58,90 @@ const sourceRefField = z
     "slice sources 每项必须是 repo@commit:path#L起-L止、HTTP(S) URL 或带行号的 raw 快照引用",
   );
 
-export const sliceMatrixRowSchema = z
+const nonEmptyCellString = z
+  .string()
+  .refine((val) => val.trim().length > 0, "稀疏切片单元格不能为空白字符串");
+
+const legacySliceMatrixRowSchema = z
   .object({
     aspect: z.string().min(1),
     cells: z.record(z.string().min(1), z.string()),
   })
   .strict();
-export type SliceMatrixRow = z.infer<typeof sliceMatrixRowSchema>;
 
-export const versionSliceSchema = z
+const sparseSliceMatrixRowSchema = z
+  .object({
+    aspect: z.string().min(1),
+    baseline: nonEmptyCellString,
+    deltas: z.record(z.string().min(1), nonEmptyCellString).optional(),
+  })
+  .strict();
+
+export const sliceMatrixRowSchema = z.union([legacySliceMatrixRowSchema, sparseSliceMatrixRowSchema]);
+
+export type SliceMatrixRowInput = z.infer<typeof sliceMatrixRowSchema>;
+
+export interface SliceMatrixRow {
+  aspect: string;
+  cells: Record<string, string>;
+  baseline?: string | undefined;
+  deltas?: Record<string, string> | undefined;
+  sparse?: boolean | undefined;
+}
+
+const ABSENT_MARK = "—";
+const isAbsentCell = (value: string): boolean => {
+  const t = value.trim();
+  return t === ABSENT_MARK || t === "-";
+};
+
+/**
+ * 稀疏增量行确定性前向物化：
+ * - 按 `versions` 左到右扫描；首次出现定义列之前默认 `"—"`；
+ * - 命中 `baselineRef` 时取 `deltas[baselineRef] ?? baselineValue`；
+ * - 后续省略列：若上一有效状态为 `"—"` 则继续输出 `"—"`，否则输出 `同 <最后变化版本短名>`（不重复证据角标）；
+ * - 若后续显式写入 `"—"` 则重置为缺失状态。
+ */
+export function resolveSparseMatrixRowCells(
+  versions: readonly string[],
+  baselineRef: string,
+  baselineValue: string,
+  deltas?: Readonly<Record<string, string>> | undefined,
+): Record<string, string> {
+  const cells: Record<string, string> = {};
+  let hasSeenDefined = false;
+  let lastVal = ABSENT_MARK;
+  let lastChangedRef: string | null = null;
+
+  for (const ver of versions) {
+    const explicit = deltas && Object.hasOwn(deltas, ver) ? deltas[ver] : undefined;
+    if (ver === baselineRef || explicit !== undefined) {
+      const value = ver === baselineRef ? (explicit ?? baselineValue) : explicit!;
+      cells[ver] = value;
+      hasSeenDefined = true;
+      if (isAbsentCell(value)) {
+        lastVal = ABSENT_MARK;
+        lastChangedRef = null;
+      } else {
+        lastVal = value;
+        lastChangedRef = ver;
+      }
+      continue;
+    }
+
+    if (!hasSeenDefined || isAbsentCell(lastVal) || !lastChangedRef) {
+      cells[ver] = ABSENT_MARK;
+    } else {
+      cells[ver] = `同 ${formatSliceShortLabel(lastChangedRef)}`;
+    }
+  }
+  return cells;
+}
+
+const rawVersionSliceSchema = z
   .object({
     pageId: z.string().regex(ID_RE, "pageId 必须为小写连字符 ID"),
-    baseline: z.string().min(1).default("releases/v0.30.0"),
+    baseline: z.string().min(1).default(DEFAULT_SLICE_BASELINE),
     versions: z
       .array(z.string().min(1))
       .min(1)
@@ -70,18 +158,25 @@ export const versionSliceSchema = z
   })
   .strict()
   .superRefine((slice, ctx) => {
-    const versionSet = new Set(slice.versions);
-    slice.matrix.forEach((row, idx) => {
-      for (const ver of Object.keys(row.cells)) {
-        if (!versionSet.has(ver)) {
-          ctx.addIssue({
-            code: "custom",
-            path: ["matrix", idx, "cells", ver],
-            message: `矩阵列「${ver}」不在 versions 列表（${slice.versions.join("、")}）中`,
-          });
-        }
+    const versionSet = new Set<string>();
+    slice.versions.forEach((ver, idx) => {
+      if (versionSet.has(ver)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["versions", idx],
+          message: `versions 包含重复版本「${ver}」`,
+        });
       }
+      versionSet.add(ver);
     });
+    if (!versionSet.has(slice.baseline)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["baseline"],
+        message: `baseline「${slice.baseline}」不在 versions 列表（${slice.versions.join("、")}）中`,
+      });
+    }
+
     const checkText = (text: string | undefined, path: (string | number)[]) => {
       if (!text) return;
       for (const mark of collectNumberedMarks(text)) {
@@ -94,15 +189,53 @@ export const versionSliceSchema = z
         }
       }
     };
+
     checkText(slice.summary, ["summary"]);
     checkText(slice.notes, ["notes"]);
     slice.matrix.forEach((row, idx) => {
       checkText(row.aspect, ["matrix", idx, "aspect"]);
-      for (const [ver, cell] of Object.entries(row.cells)) {
-        checkText(cell, ["matrix", idx, "cells", ver]);
+      if ("cells" in row) {
+        for (const [ver, cell] of Object.entries(row.cells)) {
+          if (!versionSet.has(ver)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["matrix", idx, "cells", ver],
+              message: `矩阵列「${ver}」不在 versions 列表（${slice.versions.join("、")}）中`,
+            });
+          }
+          checkText(cell, ["matrix", idx, "cells", ver]);
+        }
+      } else {
+        checkText(row.baseline, ["matrix", idx, "baseline"]);
+        for (const [ver, cell] of Object.entries(row.deltas ?? {})) {
+          if (!versionSet.has(ver)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["matrix", idx, "deltas", ver],
+              message: `稀疏增量列「${ver}」不在 versions 列表（${slice.versions.join("、")}）中`,
+            });
+          }
+          checkText(cell, ["matrix", idx, "deltas", ver]);
+        }
       }
     });
   });
+
+export const versionSliceSchema = rawVersionSliceSchema.transform((slice) => ({
+  ...slice,
+  matrix: slice.matrix.map((row): SliceMatrixRow => {
+    if ("cells" in row) {
+      return { aspect: row.aspect, cells: row.cells };
+    }
+    return {
+      aspect: row.aspect,
+      baseline: row.baseline,
+      ...(row.deltas ? { deltas: row.deltas } : {}),
+      sparse: true,
+      cells: resolveSparseMatrixRowCells(slice.versions, slice.baseline, row.baseline, row.deltas),
+    };
+  }),
+}));
 
 export type VersionSlice = z.infer<typeof versionSliceSchema>;
 
@@ -205,7 +338,7 @@ export function renderVersionSliceMarkdown(slice: VersionSlice, sourceOffset = 0
     blocks.push(shiftSliceEvidenceMarks(slice.summary.trim(), sourceOffset));
   }
   if (slice.matrix.length > 0) {
-    const headers = ["维度", ...slice.versions.map(formatSliceVersionColumn)];
+    const headers = ["维度", ...slice.versions.map((ver) => formatSliceVersionColumn(ver, slice.baseline))];
     const rows = slice.matrix.map((row) => [
       escapeTableCell(shiftSliceEvidenceMarks(row.aspect, sourceOffset)),
       ...slice.versions.map((ver) =>

@@ -116,13 +116,26 @@ export function getRecentSnapshotByRevision(root: string, revision: string): Sna
   return recentSnapshotsByRoot.get(resolve(root))?.get(revision);
 }
 
+const REPO_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
+
+export interface SnapshotReadOptions {
+  readonly revalidate?: boolean | undefined;
+  readonly persistCache?: boolean | undefined;
+  readonly bypassDiskCache?: boolean | undefined;
+}
+
 // Derived caches are disposable. Pin their producer too, so a parser/schema update cannot reuse old validation.
 const implementation = digest(
   [
+    "wiki/versions.json",
     "server/snapshot.ts",
     "server/workspace-cache.ts",
     "scripts/lab/incrementalCache.ts",
     "scripts/wiki/compile-markdown.ts",
+    "scripts/wiki/reader-plugin.ts",
+    "scripts/wiki/evidence.ts",
+    "scripts/wiki/versions.ts",
+    "scripts/wiki/raw-viewer.ts",
     "scripts/wiki/build.ts",
     "scripts/wiki/diagrams.ts",
     "scripts/wiki/native-svg.ts",
@@ -131,7 +144,11 @@ const implementation = digest(
     "scripts/wiki/handbook.ts",
     "scripts/wiki/review-files.ts",
     "scripts/wiki/review-index.ts",
+    "src/content/chapters.ts",
     "src/content/wiki/diagram-sanitize.ts",
+    "src/content/wiki/hast-pack.ts",
+    "src/content/wiki/tiered-index.ts",
+    "src/content/wiki/refs.ts",
     "src/content/wiki/schema.ts",
     "src/content/wiki/slices.ts",
     "src/content/wiki/param-display.ts",
@@ -139,7 +156,9 @@ const implementation = digest(
     "src/content/wiki/markdown.ts",
     "src/content/wiki/anchors.ts",
     "src/content/wiki/evidenceMarks.ts",
+    "src/content/wiki/citation-check.ts",
     "src/content/wiki/retrieve.ts",
+    "src/content/wiki/search-core.ts",
     "src/content/wiki/relations.ts",
     "pnpm-lock.yaml",
   ]
@@ -393,6 +412,7 @@ async function assembleSnapshotFromWorkspaceAsync(
   root: string,
   state: ReturnType<typeof getWorkspaceState>,
   dirtyBatch: ReadonlySet<string> | undefined,
+  compileOpts: { readonly persist: boolean; readonly bypassDiskCache: boolean },
 ): Promise<CachedBuildEntry> {
   // Snapshot workspace inputs synchronously before any async compilation/I/O so concurrent
   // status scans cannot mix partial edits into the assembled snapshot or its stamp check.
@@ -519,6 +539,7 @@ async function assembleSnapshotFromWorkspaceAsync(
       legacyAnchors: r.page.fm.legacyAnchors,
     })),
     compileMarkdown,
+    compileOpts,
   );
 
   const bodyByFile = new Map(kept.map((r) => [r.page.file, r.page.body.trim()]));
@@ -629,10 +650,14 @@ function enforcePolicy(entry: CachedBuildEntry, policy: InvalidPagePolicy): Snap
   return entry.snapshot;
 }
 
+const isSameResolvedRoot = (a: string, b: string): boolean =>
+  process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+const persistedEntries = new WeakSet<CachedBuildEntry>();
+
 async function cachedSnapshotAsync(
   root: string,
   policy: InvalidPagePolicy,
-  opts: { readonly revalidate?: boolean | undefined } = {},
+  opts: SnapshotReadOptions = {},
 ): Promise<Snapshot> {
   const resolvedRoot = resolve(root);
   await checkNoPublishingReviewAsync(resolvedRoot);
@@ -641,10 +666,16 @@ async function cachedSnapshotAsync(
   const cached = snapshotsByRoot.get(resolvedRoot);
   const now = performance.now();
   const forceRevalidate = Boolean(opts.revalidate);
+  const bypassDiskCache = Boolean(opts.bypassDiskCache);
+  // Suppress writes to the real checkout's tools/wiki-runtime/*.bin during Vitest runs so
+  // concurrent read-only suites never race with param-display-snapshot's mtime/sha guard.
+  const shouldPersist =
+    opts.persistCache ?? !(process.env.VITEST === "true" && isSameResolvedRoot(resolvedRoot, REPO_ROOT));
 
   // Ultra-fast watcher clean path: 0 stat calls on the ~1,999 wiki files when within TTL and no dirty events.
   if (
     !forceRevalidate &&
+    !bypassDiskCache &&
     cached &&
     !(policy === "reject" && !cached.chatSafe && !cached.firstRejectError) &&
     cached.contentVersion === state.workspaceContentVersion &&
@@ -654,15 +685,19 @@ async function cachedSnapshotAsync(
     state.builtKnowledgeGen === state.knowledgeDirtyGen &&
     now - state.lastFullVerifyAt < WATCH_FALLBACK_TTL_MS
   ) {
+    if (shouldPersist && !persistedEntries.has(cached)) {
+      await persistSnapshotAsync(resolvedRoot, cached);
+      persistedEntries.add(cached);
+    }
     recordRecentSnapshot(resolvedRoot, cached.snapshot);
     return enforcePolicy(cached, policy);
   }
 
-  let inflight = inflightBuildsByRoot.get(resolvedRoot);
+  let inflight = bypassDiskCache ? undefined : inflightBuildsByRoot.get(resolvedRoot);
   if (!inflight) {
     inflight = (async (): Promise<CachedBuildEntry> => {
       // Cold process boot: try shared disk cache (`reader-snapshot.bin` V3) first before scanning/parsing all pages.
-      if (!snapshotsByRoot.has(resolvedRoot)) {
+      if (!bypassDiskCache && !snapshotsByRoot.has(resolvedRoot)) {
         const startDirtyGen = state.knowledgeDirtyGen;
         const shared = await readSharedSnapshotAsync(resolvedRoot, "skip");
         if (shared && state.knowledgeDirtyGen === startDirtyGen) {
@@ -670,6 +705,7 @@ async function cachedSnapshotAsync(
             ...shared,
             contentVersion: state.workspaceContentVersion,
           };
+          persistedEntries.add(hydrated);
           snapshotsByRoot.set(resolvedRoot, hydrated);
           recordRecentSnapshot(resolvedRoot, hydrated.snapshot);
           state.builtKnowledgeGen = startDirtyGen;
@@ -682,9 +718,10 @@ async function cachedSnapshotAsync(
       }
 
       for (let attempt = 0; attempt < 4; attempt++) {
-        const existing = snapshotsByRoot.get(resolvedRoot);
+        const existing = bypassDiskCache ? undefined : snapshotsByRoot.get(resolvedRoot);
         if (
           !forceRevalidate &&
+          !bypassDiskCache &&
           existing?.hydratedFromDiskOnly &&
           !(policy === "reject" && !existing.chatSafe && !existing.firstRejectError) &&
           !state.fullRescanNeeded &&
@@ -713,7 +750,7 @@ async function cachedSnapshotAsync(
             return refreshed;
           }
         }
-        const forceFullScan = forceRevalidate || Boolean(existing?.hydratedFromDiskOnly);
+        const forceFullScan = forceRevalidate || bypassDiskCache || Boolean(existing?.hydratedFromDiskOnly);
         const { changed, targetGen, fullScan, dirtyBatch } = await syncWorkspaceInputsAsync(resolvedRoot, {
           forceFullScan,
         });
@@ -752,6 +789,7 @@ async function cachedSnapshotAsync(
             resolvedRoot,
             state,
             fullScan ? undefined : dirtyBatch,
+            { persist: shouldPersist, bypassDiskCache },
           );
         } catch (error) {
           const msg = error instanceof Error ? error.message : String(error);
@@ -771,7 +809,10 @@ async function cachedSnapshotAsync(
 
         // Re-verify no interrupted/in-progress publication started mid-assembly before persisting/publishing.
         await checkNoPublishingReviewAsync(resolvedRoot);
-        await persistSnapshotAsync(resolvedRoot, entry);
+        if (shouldPersist) {
+          await persistSnapshotAsync(resolvedRoot, entry);
+          persistedEntries.add(entry);
+        }
         snapshotsByRoot.set(resolvedRoot, entry);
         recordRecentSnapshot(resolvedRoot, entry.snapshot);
         state.builtKnowledgeGen = targetGen;
@@ -784,10 +825,16 @@ async function cachedSnapshotAsync(
         inflightBuildsByRoot.delete(resolvedRoot);
       }
     });
-    inflightBuildsByRoot.set(resolvedRoot, inflight);
+    if (!bypassDiskCache) {
+      inflightBuildsByRoot.set(resolvedRoot, inflight);
+    }
   }
 
   const entry = await inflight;
+  if (shouldPersist && !persistedEntries.has(entry)) {
+    await persistSnapshotAsync(resolvedRoot, entry);
+    persistedEntries.add(entry);
+  }
   recordRecentSnapshot(resolvedRoot, entry.snapshot);
   return enforcePolicy(entry, policy);
 }
@@ -800,7 +847,7 @@ async function cachedSnapshotAsync(
 async function readConsistentSnapshot(
   root: string,
   policy: InvalidPagePolicy,
-  opts: { readonly revalidate?: boolean | undefined } = {},
+  opts: SnapshotReadOptions = {},
 ): Promise<Snapshot> {
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
@@ -816,8 +863,8 @@ async function readConsistentSnapshot(
 }
 
 /** Each new request observes one complete publication lock-free; an interrupted publication is unavailable. */
-export function readKnowledgeSnapshot(root: string): Promise<Snapshot> {
-  return readConsistentSnapshot(root, "reject");
+export function readKnowledgeSnapshot(root: string, opts: SnapshotReadOptions = {}): Promise<Snapshot> {
+  return readConsistentSnapshot(root, "reject", opts);
 }
 
 /** Caller already holds WorkflowStore.locked; shared by atomic result publication checks. */
@@ -826,10 +873,7 @@ export function readKnowledgeSnapshotInLock(root: string): Promise<Snapshot> {
 }
 
 /** Lock-free reader snapshot base without full `readerSnapshotSchema` / `searchIndex` serialization overhead. */
-export function readReaderSnapshotBase(
-  root: string,
-  opts: { readonly revalidate?: boolean | undefined } = {},
-): Promise<Snapshot> {
+export function readReaderSnapshotBase(root: string, opts: SnapshotReadOptions = {}): Promise<Snapshot> {
   return readConsistentSnapshot(root, "skip", opts);
 }
 
@@ -838,10 +882,7 @@ export type KnowledgeSnapshot = Awaited<ReturnType<typeof readKnowledgeSnapshot>
 const readerSnapshots = new WeakMap<Snapshot, ReturnType<typeof readerSnapshotSchema.parse>>();
 
 /** Shared lock-free payload for static builds and the live reader API. Invalid pages are skipped, not fatal. */
-export async function readReaderSnapshot(
-  root: string,
-  opts: { readonly revalidate?: boolean | undefined } = {},
-) {
+export async function readReaderSnapshot(root: string, opts: SnapshotReadOptions = {}) {
   const snapshot = await readConsistentSnapshot(root, "skip", opts);
   const cached = readerSnapshots.get(snapshot);
   if (cached) return cached;
@@ -862,8 +903,11 @@ export type LockedEvidenceSnapshot = {
 };
 
 /** Read-only lock-free view bound to the exact same reader snapshot revision without adding excerpts to GET /api/wiki/pages. */
-export async function readLockedEvidenceSnapshot(root: string): Promise<LockedEvidenceSnapshot> {
-  const snapshot = await readConsistentSnapshot(root, "skip");
+export async function readLockedEvidenceSnapshot(
+  root: string,
+  opts: SnapshotReadOptions = {},
+): Promise<LockedEvidenceSnapshot> {
+  const snapshot = await readConsistentSnapshot(root, "skip", opts);
   return {
     revision: snapshot.revision,
     registry: snapshot.registry,
@@ -873,8 +917,8 @@ export async function readLockedEvidenceSnapshot(root: string): Promise<LockedEv
 }
 
 /** Single lock-free consistent read for build/dev plugin so reader manifest and evidence lock never observe torn revisions. */
-export async function readReaderSnapshotWithEvidenceLock(root: string) {
-  const snapshot = await readConsistentSnapshot(root, "skip");
+export async function readReaderSnapshotWithEvidenceLock(root: string, opts: SnapshotReadOptions = {}) {
+  const snapshot = await readConsistentSnapshot(root, "skip", opts);
   let reader = readerSnapshots.get(snapshot);
   if (!reader) {
     reader = readerSnapshotSchema.parse({

@@ -12,14 +12,14 @@ import { createMixedFleetStepper } from "./mixedFleetStepper";
 import type { PdGatewayConfig } from "./pdEvents";
 import { preparePullPlan } from "./pullPlan";
 import { createStepTimeCache, type StepTimeCache } from "./stepTimeCache";
+import { evaluateWorkbenchDeployment } from "./trace/deploymentEvaluator";
+import { runWorkbenchSimulationSync } from "./trace/simulationRunner";
+import type {
+  WorkbenchDeploymentInput,
+  WorkbenchDeploymentReport,
+  WorkbenchSimulationRun,
+} from "./trace/types";
 import type { PlaybackIndexBundle, RunId, RunIdentity, WorkbenchRunSummary } from "./workbenchContracts";
-import {
-  evaluateWorkbenchDeployment,
-  runWorkbenchSimulationSync,
-  type WorkbenchDeploymentInput,
-  type WorkbenchDeploymentReport,
-  type WorkbenchSimulationRun,
-} from "./workbenchTrace";
 import {
   buildRunIdentity,
   computeEffectiveInputKey,
@@ -847,6 +847,16 @@ export function resolveCapability(
     blockerReasons.push("短请求优先队列重排仅在 vLLM-Ascend v0.30.0 规则下生效");
   }
 
+  const unsupportedSupport =
+    (deployment.ascendSupport?.primary?.unsupported ? deployment.ascendSupport.primary : null) ??
+    (deployment.ascendSupport?.decode?.unsupported ? deployment.ascendSupport.decode : null);
+  if (unsupportedSupport) {
+    blockerReasons.push(
+      deployment.blockerHeadline ??
+        `vLLM-Ascend ${unsupportedSupport.version} 官方支持矩阵在 ${unsupportedSupport.hardware} 上标示不支持当前组合`,
+    );
+  }
+
   if (blockerReasons.length > 0) {
     return Object.freeze({
       kind: "blocked" as const,
@@ -899,6 +909,13 @@ export function resolveCapability(
       }
     }
   };
+
+  const unsupportedConnectorBlockers = (cfg.exportBlockReasons ?? []).filter((r) =>
+    r.includes("不支持的 P/D KV 连接器"),
+  );
+  for (const reason of unsupportedConnectorBlockers) {
+    if (!simReasons.includes(reason)) simReasons.push(reason);
+  }
 
   if (pdPlan && dPlan) {
     checkPoolSim(pPlan, "P 池：");

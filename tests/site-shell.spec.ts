@@ -53,18 +53,3 @@ test("硬件各入口复用已认可的整机母版并支持返回知识库", as
   await expect(page.getByRole("link", { name: "NPU 模组与内部", exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
-
-test("窄屏硬件的说明与控件不遮挡画布", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#/hardware?view=npu");
-  const hardware = page.locator(".experience-frame");
-  await expect(hardware.locator("#loading")).toBeHidden({ timeout: 60000 });
-  const canvas = await hardware.locator("canvas").boundingBox();
-  const panel = await hardware.locator(".panel").boundingBox();
-  const controls = await hardware.locator(".viewtools").boundingBox();
-  expect(canvas!.y + canvas!.height).toBeLessThanOrEqual(controls!.y);
-  expect(canvas!.y + canvas!.height).toBeLessThanOrEqual(panel!.y);
-  expect(canvas!.width).toBeLessThanOrEqual(390);
-  await hardware.getByRole("button", { name: "NVIDIA", exact: true }).click();
-  await expect(hardware.locator("#title")).toHaveText("H100 SXM 模组 1");
-});

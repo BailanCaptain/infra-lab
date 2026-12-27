@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluateDeployPlan } from "../modelspec/deployCalculator";
 import { evaluateColocatedPhysics } from "./latencyPhysics";
-import { solveParetoFrontier } from "./paretoSolver";
 import type { ParetoSolverInput } from "./types";
 
 const seed: ParetoSolverInput = {
@@ -55,28 +54,5 @@ describe("plan to service accounting", () => {
     const long = evaluateColocatedPhysics({ ...seed, inputLen: 32737, replicaCount: 1, plan });
     expect(long.maxSupportedConcurrency).toBe(0);
     expect(long.estimatedThroughputTokPerSec).toBe(0);
-  });
-  it("never spends two logical dies on one board for two separate TP1 replicas", () => {
-    const result = solveParetoFrontier(seed);
-    const tp1 = result.feasiblePlans.filter(
-      (p) => p.topology.mode === "colocated" && p.topology.tpSize === 1,
-    );
-    expect(Math.max(...tp1.map((c) => c.topology.replicaCount))).toBe(8);
-    for (const p of result.feasiblePlans) {
-      const t = p.topology;
-      const r = p.pdReport;
-      const cards = r
-        ? r.prefillPlan.placement.cards * t.prefillInstances! +
-          r.decodePlan.placement.cards * t.decodeInstances!
-        : p.deployReport!.placement.cards * t.replicaCount;
-      expect(t.totalPhysicalCardsUsed).toBe(cards);
-      expect(t.totalPhysicalCardsUsed).toBeLessThanOrEqual(8);
-      expect(t.nodesUsed).toBe(1);
-      expect(p.metrics.throughputPerCardTokPerSec).toBeCloseTo(
-        p.metrics.estimatedThroughputTokPerSec / cards,
-        2,
-      );
-      if (r) expect(t.nodesUsed).toBe(r.clusterTotals.totalNodes);
-    }
   });
 });

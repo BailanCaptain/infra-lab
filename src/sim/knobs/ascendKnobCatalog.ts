@@ -1467,17 +1467,22 @@ const ADDITIONAL_CONFIG_KNOBS_PART2: readonly AscendKnobSpec[] = [
       main: "supported",
     },
     valueType: "json",
-    defaultSummary: '{"enable": false, "min_numel": 16777216}（仅 v0.34.0 / main 分支可用）',
+    defaultSummary:
+      '{"enable": false, "min_numel": null, "quant_dtype": null}（仅 v0.34.0 / main 可用；A2 默认 int8 16/32/60 MiB，A5 默认 mxfp8 32 MiB）',
     recommendedValues: [
-      { label: "开启 INT8 量化 AllReduce (默认 32 MiB 门限)", value: '{"enable":true,"min_numel":16777216}' },
-      { label: "关闭", value: '{"enable":false,"min_numel":16777216}' },
+      { label: "开启量化 AllReduce (A2 默认 INT8 / A5 默认 MXFP8)", value: '{"enable":true}' },
+      {
+        label: "开启 INT8 量化 AllReduce (显式 32 MiB 门限)",
+        value: '{"enable":true,"quant_dtype":"int8","min_numel":16777216}',
+      },
+      { label: "关闭", value: '{"enable":false}' },
     ],
     summaryZh:
-      "对大张量（默认 ≥ 16M 元素即 32 MiB BF16）启用 INT8 量化 AllReduce 压缩带宽（仅 v0.34.0 / main A2 且 TP<=8）。",
+      "对大张量启用 INT8 / MXFP8 量化 AllReduce 压缩通信带宽（v0.34.0 / main 支持 A2 与 A5，要求 TP<=8）。",
     mechanismZh:
-      "v0.34.0 / main 在 quantized_all_reduce.py#L75-L95 仅放行 AscendDeviceType.A2，且 ascend_config.py#L446-L452 校验 TP<=8；若同时开启 MoE SP 则被静默禁用。",
+      "v0.34.0 / main 在 ascend_config.py#L376-L452 支持 AscendDeviceType.A2（默认 int8，TP=2/4/8 对应 16/32/60 MiB）与 A5（默认 mxfp8，32 MiB；若 A5 显式选 int8 则须同时给 min_numel），且校验 TP<=8；与 MoE FlashComm1 SP 同时开启时被静默禁用。",
     tradeoffZh:
-      "v0.30.0 传该键启动直接报错；A3/A5/310P 运行时抛 RuntimeError；TP>8 启动报错；与 MoE FlashComm1 互斥。",
+      "v0.30.0 / v0.32.0rc 传该键启动报错；A3 / 310P 运行时抛 RuntimeError；TP>8 启动报错；A5 选 int8 缺 min_numel 报错；与 MoE FlashComm1 互斥。",
     wikiPageId: "quantized-all-reduce-config-3cc69e492011",
     sources: [
       `vllm-ascend@${VAMAIN}:vllm_ascend/ascend_config.py#L413-L452`,

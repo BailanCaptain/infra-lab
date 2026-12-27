@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
-import { catalog } from "./catalog";
+import { catalog, getCatalogModel } from "./catalog";
 import { evaluateDeployPlan } from "./deployCalculator";
+import { draftParameters, getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "./draftWeights";
 import { buildLayerGraph, logicalOutput } from "./graph";
+import { buildLayerExecution } from "./layerExecution";
 import { parseHfConfig } from "./parseHfConfig";
 import { expertPlacement, rankLocation } from "./placement";
 
@@ -100,4 +102,67 @@ it("counts each logical axis and preserves bounds without inventing KV history",
     expect(ds(id)).toMatchObject({ dims: [4, 4, 5120], entries: 81920 });
   expect(ds("input_layernorm")).toMatchObject({ dims: [4, 5120], entries: 20480 });
   expect(ds("self_attn.index")).toMatchObject({ upperBound: true, entries: 2048 });
+});
+
+it("Point 4(b) & 4(c): resolves GLM-5.3-Flash MTP L45 and DeepSeek-V4.1 DSpark draft layers without mutating backbone, and tags exact 20 VLM presets", () => {
+  const glm = getCatalogModel("glm-5-3-flash")!;
+  expect(glm.spec.numLayers).toBe(45);
+  expect(glm.spec.layers).toHaveLength(45);
+  expect(getCatalogDraftLayerCount(glm.spec)).toBe(1);
+
+  const l45 = resolveCatalogLayerSpec(glm.spec, 45);
+  expect(l45).not.toBeNull();
+  expect(l45!.isDraft).toBe(true);
+  expect(l45!.draftKind).toBe("mtp");
+  expect(l45!.layer.index).toBe(45);
+
+  const g45 = buildLayerGraph(glm.spec, 45);
+  expect(g45.index).toBe(45);
+  expect(g45.isDraft).toBe(true);
+  expect(g45.draftKind).toBe("mtp");
+  expect(g45.ops.length).toBeGreaterThanOrEqual(8);
+  expect(glm.spec.layers).toHaveLength(45);
+  expect(() => buildLayerGraph(glm.spec, 46)).toThrow();
+  const g45TotalParams = g45.ops.flatMap((op) => op.weights).reduce((sum, w) => sum + w.count, 0);
+  expect(g45TotalParams).toBe(draftParameters(glm.spec));
+  expect(g45TotalParams).toBe(7_432_592_416);
+
+  const exec45 = buildLayerExecution(glm.spec, 45, {
+    phase: "decode",
+    prefillTokens: 512,
+    decodeBatch: 8,
+    tp: 4,
+    ep: 4,
+    weightBytes: 2,
+    kvBytes: 2,
+  });
+  expect(exec45.layerIndex).toBe(45);
+  expect(exec45.steps.length).toBeGreaterThan(0);
+
+  const glmPlan = evaluateDeployPlan({
+    model: glm.spec,
+    cardId: "a3-die64g",
+    tpSize: 4,
+    ppSize: 2,
+    enableEp: true,
+    weightPrecision: "w8a8_dynamic",
+  });
+  const ep45 = expertPlacement(glmPlan, 45);
+  expect(ep45.reason).toBeUndefined();
+  expect(ep45.pp).toBe(1);
+  expect(ep45.rankFor?.(0)).toBe(4);
+  expect(ep45.rangeFor?.(4)).toEqual({ start: 0, end: 71 });
+  expect(ep45.rangeFor?.(0)).toBeNull();
+
+  // DeepSeek-V4.1 bundled DSpark draft layers
+  const v41 = getCatalogModel("deepseek-v4-1-flash")!;
+  const dsDraftCount = getCatalogDraftLayerCount(v41.spec);
+  expect(dsDraftCount).toBeGreaterThanOrEqual(1);
+  const dsDraft = buildLayerGraph(v41.spec, v41.spec.numLayers);
+  expect(dsDraft.isDraft).toBe(true);
+  expect(dsDraft.draftKind).toBe("dspark");
+
+  // Exact 20 VLM catalog presets carry visionConfigOmitted === true
+  const vlmPresets = catalog.filter((m) => m.spec.visionConfigOmitted);
+  expect(vlmPresets).toHaveLength(20);
 });

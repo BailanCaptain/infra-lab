@@ -12,11 +12,11 @@
  * 它只看所引的源码行：新版本**新增**的行为它看不见，文档 URL 也不比。
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseRepoRef } from "../src/content/wiki/schema";
 import { loadPages } from "./wiki/pages";
-import { configuredRefs, configuredRepoRoots, PRIMARY_REPO } from "./wiki/repo-roots";
+import { configuredRefs, configuredRepoRoots, isGitRepoRoot, PRIMARY_REPO } from "./wiki/repo-roots";
 import { crossCheck, type VersionPair, withVerified } from "./wiki/versions";
 
 const argv = process.argv.slice(2);
@@ -27,10 +27,26 @@ const many = (name: string) =>
 const root = process.cwd();
 const roots = configuredRepoRoots(root);
 const refs = configuredRefs(root);
-const specs = [
-  `${PRIMARY_REPO}:${one("--from") ?? "releases/v0.30.0"}:${one("--to") ?? "releases/v0.32.0rc"}`,
-  ...(many("--with").length ? many("--with") : ["vllm:releases/v0.30.0:releases/v0.32.0"]),
-];
+const primaryFrom = one("--from") ?? "releases/v0.30.0";
+const primaryTo = one("--to") ?? "releases/v0.32.0rc";
+
+function companionVllmRef(ascendRef: string): string | undefined {
+  const vllmRefs = refs.vllm ?? {};
+  if (vllmRefs[ascendRef]) return ascendRef;
+  const withoutRc = ascendRef.replace(/rc\d*$/, "");
+  if (vllmRefs[withoutRc]) return withoutRc;
+  return undefined;
+}
+
+const explicitWith = many("--with");
+const defaultCompanion = (() => {
+  if (explicitWith.length) return explicitWith;
+  const fromVllm = companionVllmRef(primaryFrom);
+  const toVllm = companionVllmRef(primaryTo);
+  return fromVllm && toVllm ? [`vllm:${fromVllm}:${toVllm}`] : [];
+})();
+
+const specs = [`${PRIMARY_REPO}:${primaryFrom}:${primaryTo}`, ...defaultCompanion];
 const pairs: VersionPair[] = specs.map((spec) => {
   const [repo = "", from = "", to = ""] = spec.split(":");
   const known = refs[repo];
@@ -40,6 +56,18 @@ const pairs: VersionPair[] = specs.map((spec) => {
     );
   return { repo, from: known[from], to: known[to], toRef: to };
 });
+
+if (!argv.includes("--init")) {
+  const missingRepos = [...new Set(pairs.map((p) => p.repo))].filter((repo) => {
+    const dir = roots[repo];
+    return !dir || !existsSync(dir) || !isGitRepoRoot(dir);
+  });
+  if (missingRepos.length > 0) {
+    throw new Error(
+      `缺少本地源码仓库：${missingRepos.join("、")}（请先运行 pnpm wiki:clone --seeds wiki/seeds/vllm-ascend-code.yaml）`,
+    );
+  }
+}
 
 const cache = new Map<string, string[] | null>();
 function read(repo: string, commit: string, path: string): string[] | null {
@@ -132,15 +160,24 @@ else console.log(report);
 // 全部原样，但它的文件数、行数在 v0.26 上显然不同）。所以这里只提供「看完之后记一笔」，不自动记。
 const mark = one("--mark");
 if (mark) {
-  let touched = 0;
-  for (const id of mark.split(",")) {
-    const page = pages.find((p) => p.fm.id === id.trim());
+  const ids = mark
+    .split(",")
+    .map((id) => id.trim())
+    .filter(Boolean);
+  // Pre-validate every target page and compute updated frontmatter in memory before writing any file.
+  const planned: Array<{ file: string; next: string; changed: boolean }> = [];
+  for (const id of ids) {
+    const page = pages.find((p) => p.fm.id === id);
     if (!page) throw new Error(`--mark：没有 id 为 ${id} 的页`);
     const file = join(root, "wiki", page.file);
     const text = readFileSync(file, "utf8");
     const next = withVerified(text, [toRef]);
-    if (next !== text) {
-      writeFileSync(file, next);
+    planned.push({ file, next, changed: next !== text });
+  }
+  let touched = 0;
+  for (const item of planned) {
+    if (item.changed) {
+      writeFileSync(item.file, item.next);
       touched++;
     }
   }

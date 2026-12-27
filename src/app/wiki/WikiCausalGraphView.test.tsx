@@ -7,7 +7,12 @@ import { PRIMARY_READING_STOP_IDS } from "../../content/wiki/reading-paths";
 import type { RegistryEntry, WikiGraphEdge } from "../../content/wiki/schema";
 import { buildToc } from "../../content/wiki/toc";
 import { Article } from "../pages/WikiPage";
-import { CausalConstellationStage } from "./CausalConstellationStage";
+import {
+  applyConstellationZoom,
+  CausalConstellationStage,
+  type ConstellationPanDragState,
+  stepConstellationPanDrag,
+} from "./CausalConstellationStage";
 import {
   buildConstellationLayout,
   CONSTELLATION_H,
@@ -163,6 +168,32 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     expect(liveKv.foundations).toEqual([]);
     expect(liveKv.siblings).toEqual([
       { id: "acl-graph", kind: "conflicts-with", note: "实时编辑的新增互斥边" },
+    ]);
+
+    // #32-4c: local 模式下回退到 buildRevision 图谱且 0 页已加载时仍可渲染完整图谱；跨版本 page.relations 不得混叠
+    const revLive = "9".repeat(64);
+    const fallbackGraphAligned = resolveAlignedGraphEdges({
+      revision: revLive,
+      mode: "local",
+      pages,
+      graph: { revision: rev, edges: rawEdges },
+      fallbackRevision: rev,
+      pageRevisions: new Map(),
+    });
+    expect(fallbackGraphAligned.ready).toBe(true);
+    expect(countUniqueCausalEdges(fallbackGraphAligned.edges)).toBe(6);
+
+    const mixedRevisionAligned = resolveAlignedGraphEdges({
+      revision: revLive,
+      mode: "local",
+      pages: livePages,
+      graph: { revision: revLive, edges: rawEdges },
+      fallbackRevision: rev,
+      // kv-cache was loaded from stale build rev, so its relations must NOT override revLive graph edges
+      pageRevisions: new Map([["kv-cache", rev]]),
+    });
+    expect(buildCausalNeighborhood("kv-cache", mixedRevisionAligned.edges).foundations).toEqual([
+      { id: "matmul-and-weights", kind: "builds-on", note: "K/V 由投影矩阵乘算出" },
     ]);
   });
 
@@ -764,10 +795,12 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
         }),
       ),
     );
+    const refCount = realState.pages.filter((p) => p.type === "param" || p.type === "source").length;
+    const conceptCount = realState.pages.length - refCount;
     expect(defaultTab1Html).toContain('data-reference-nodes-visible="false"');
     expect(defaultTab1Html).toContain('data-testid="toggle-reference-nodes"');
-    expect(defaultTab1Html).toContain("参数与来源档案 (47)");
-    expect(defaultTab1Html).toContain("155/202 篇");
+    expect(defaultTab1Html).toContain(`参数与来源档案 (${refCount})`);
+    expect(defaultTab1Html).toContain(`${conceptCount}/${realState.pages.length} 篇`);
     expect(defaultTab1Html).not.toContain(
       'data-testid="constellation-node-enable-super-kernel-ce990e186bfa"',
     );
@@ -908,5 +941,48 @@ describe("WikiCausalGraphView 有向因果三栏、顺读 40 进度与参数爆�
     expect(focusedSourceHtml).toContain('data-reference-nodes-visible="true"');
     expect(focusedSourceHtml).toContain('data-testid="constellation-node-ascend-910b3-measured-baseline"');
     expect(focusedSourceHtml).toContain("提供 Qwen3-8B 单卡至八卡 TP 扩展与 HCCS AllReduce 微基准实测数据");
+  });
+
+  it("#32-3: 星图拖拽期间滚轮缩放与窗口尺寸变化使用实时 cameraStateRef 并重置拖拽原点，绝不回跳", () => {
+    const pd: ConstellationPanDragState = {
+      active: true,
+      originX: 100,
+      originY: 100,
+      startX: 100,
+      startY: 100,
+      lastClientX: 100,
+      lastClientY: 100,
+      lastScale: 1,
+      panX: 840,
+      panY: 0,
+      moved: false,
+    };
+    let liveCam = { zoom: 1, panX: 840, panY: 0 };
+    // 1) Pan 160px -> liveCam advances to panX=1000 (while React state would still be 840)
+    liveCam = stepConstellationPanDrag(pd, liveCam, 260, 100, 1);
+    expect(liveCam).toEqual({ zoom: 1, panX: 1000, panY: 0 });
+    expect(pd.moved).toBe(true);
+
+    // 2) Wheel zoom mid-pan around cursor (260, 100): must compute from liveCam (panX=1000) & rebase drag origin
+    const zoomed = applyConstellationZoom(liveCam, 1.25, {
+      projection: { scale: 1, offsetX: 0, offsetY: 0 },
+      clientX: 260,
+      clientY: 100,
+      panDrag: pd,
+    });
+    expect(zoomed).not.toBeNull();
+    liveCam = zoomed!;
+    expect(liveCam.zoom).toBe(1.25);
+    expect(pd.panX).toBe(liveCam.panX);
+    expect(pd.startX).toBe(260);
+
+    // 3) Continued drag +10px moves smoothly by +10 without snapping back to old panX=840
+    const afterPan = stepConstellationPanDrag(pd, liveCam, 270, 100, 1);
+    expect(afterPan.panX).toBeCloseTo(liveCam.panX + 10, 1);
+    liveCam = afterPan;
+
+    // 4) Viewport resize mid-pan (scale 1 -> 0.5) rebases seamlessly so moving +10px shifts +20 world units (zero jump)
+    const afterResizePan = stepConstellationPanDrag(pd, liveCam, 280, 100, 0.5);
+    expect(afterResizePan.panX).toBeCloseTo(liveCam.panX + 20, 1);
   });
 });

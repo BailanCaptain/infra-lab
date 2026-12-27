@@ -43,7 +43,8 @@ export interface WorkbenchBarProps {
 
 const STAGE_TABS: readonly { readonly id: Stage; readonly label: string }[] = [
   { id: "deploy", label: "01 物理部署" },
-  { id: "live", label: "02 运行与性能" },
+  { id: "live", label: "02 运行" },
+  { id: "perf", label: "03 性能对账" },
 ];
 
 export function WorkbenchBar({
@@ -124,7 +125,7 @@ export function WorkbenchBar({
 
         <nav className="wb25-stage-tabs" aria-label="工作台视图" data-testid="wb25-stage-tabs">
           {STAGE_TABS.map((tab) => {
-            const active = stage === tab.id || (stage === "perf" && tab.id === "live");
+            const active = stage === tab.id;
             const disabled = tab.id === "live" && liveTabDisabled;
             return (
               <button
@@ -142,17 +143,6 @@ export function WorkbenchBar({
             );
           })}
         </nav>
-        {stage !== "deploy" && (
-          <button
-            type="button"
-            className="wb25-quiet-btn"
-            data-testid="wb25-tab-perf"
-            onClick={() => onSelectStage(stage === "perf" ? "live" : "perf")}
-            disabled={stage === "perf" && liveTabDisabled}
-          >
-            {stage === "perf" ? "返回运行" : "展开完整压测表"}
-          </button>
-        )}
 
         {isConditionalSim && (
           <span

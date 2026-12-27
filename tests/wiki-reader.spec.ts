@@ -8,6 +8,10 @@ import { wikiFixture } from "../scripts/wiki/test-fixture";
 import type { ReaderSnapshot } from "../src/content/wiki/schema";
 
 test("offline reader identifies the exact build snapshot and can retry", async ({ page }, info) => {
+  test.skip(
+    process.env.PLAYWRIGHT_PREVIEW === "1",
+    "离线回退与在线刷新恢复验收依赖本地开发模式 /api/wiki/pages 探测",
+  );
   // tsx handles the snapshot's transitive JSON imports. Pass the growing payload through a file,
   // not execFileSync's bounded stdout buffer.
   const file = join(tmpdir(), `wiki-reader-${randomUUID()}.json`);

@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { getCatalogModel } from "../modelspec/catalog";
 import { modelslimLoader, weightCatalog } from "../modelspec/modelslim";
 import { corpus, corpusLoader, EMPTY_CORPUS, getCorpusOrEmpty } from "../pareto/a3/corpus";
-import { modelEvidence, studyEvidence } from "../pareto/a3/evidence";
 import { forwardTraces, forwardWindowsLoader } from "../pareto/a3/forwardWindows";
 import { kernelSources, kernelsLoader } from "../pareto/a3/kernels";
-import { pairedQuota, planCapacity, example as planningExample } from "../pareto/a3/planning";
 import {
   createSimJsonLoader,
   resolvePublicAssetUrl,
@@ -215,9 +212,7 @@ describe("SimJsonLoader", () => {
     expect(resolved.href).toBe("https://bailancaptain.github.io/infra-lab/data/kernels.json");
   });
 
-  it("keeps sim evidence & planning pure and non-throwing when browser datasets are unhydrated/offline", () => {
-    const m = getCatalogModel("qwen3-8b")!;
-
+  it("keeps sim loaders pure and non-throwing when browser datasets are unhydrated/offline", () => {
     setGlobalSimJsonLoaderOptionsForTest({ disableNodeFsFallback: true });
     kernelsLoader.resetForTest();
     corpusLoader.resetForTest();
@@ -225,13 +220,9 @@ describe("SimJsonLoader", () => {
     forwardWindowsLoader.resetForTest();
 
     expect(getCorpusOrEmpty()).toBe(EMPTY_CORPUS);
-    expect(studyEvidence(m)).toEqual({ studies: [], windows: [], excluded: [] });
-    const proof = modelEvidence(m);
-    expect(proof.a3).toEqual({ points: 0, series: 0, related: 0 });
-    const cap = planCapacity(planningExample);
-    expect(cap).not.toBeNull();
-    expect(cap!.rows).toEqual([]);
-    expect(pairedQuota(planningExample, 4)).toBeNull();
+    expect(kernelsLoader.isLoaded()).toBe(false);
+    expect(modelslimLoader.isLoaded()).toBe(false);
+    expect(forwardWindowsLoader.isLoaded()).toBe(false);
   });
 
   it("exposes plain JS bindings compatible with structuredClone and Array.isArray", () => {

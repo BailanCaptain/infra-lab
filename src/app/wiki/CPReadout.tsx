@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { StableSceneContent } from "./StableSceneContent";
-import { formatMathNumber } from "./scene-engine/monographPalette";
+import { formatMathNumber } from "./scene-engine/monographTokens";
 import {
   CP_TOKENS,
   dcpChannels,

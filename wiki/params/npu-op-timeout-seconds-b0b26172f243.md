@@ -46,12 +46,14 @@ rawSources:
 
 `npu_op_timeout_seconds` 用于在开启上游容错模式（`--enable-fault-tolerance`）时，**给单个 NPU 算子执行和 HCCL 集合通信设定统一的有限超时上限（单位：秒，默认 `60`）**。在 DP + EP 等多卡 MoE 集群中，一旦某个数据并行（DP）Rank 异常掉线，存活节点上的 All-to-All / All-Reduce 集合通信如果不设超时就会无限期挂死；这个参数把 NPU 算子超时与 HCCL 通信超时收敛到同一个可控时间窗，确保故障能及时报错并进入重试或降级缩容流程。
 
-它是 `main` 分支随昇腾 NPU 容错后端新增的 `--additional-config` 顶层整数参数（`v0.30.0`、`v0.32.0rc` 与 `v0.34.0` 均尚无此字段）。仅当同时传入 `--enable-fault-tolerance` 时生效：
+它是随昇腾 NPU 容错后端新增的 `--additional-config` 顶层整数参数（在本知识库固定快照 `releases/v0.30.0` / `releases/v0.32.0rc` / `releases/v0.34.0@4fdaeb39` 中均尚无此字段，主线 `main@d9945916` 已合入；注意上游 `releases/v0.34.0` 分支已于后续提交 `3ef0bcbe`［PR `#24398`］回迁容错与本参数，`v0.34.0` 用户须先核对部署镜像/提交是否包含该回迁后再启用）。仅当同时传入 `--enable-fault-tolerance` 时生效：
 
 ```bash
 # 在 DP+EP 容错部署中把 NPU 算子与 HCCL 超时调短为 30 秒
 vllm serve /models/Qwen3-30B-A3B \
   --data-parallel-size 2 \
+  --data-parallel-rank 0 \
+  --data-parallel-external-lb \
   --enable-expert-parallel \
   --enable-fault-tolerance \
   --additional-config '{"npu_op_timeout_seconds": 30}'
@@ -69,7 +71,7 @@ vllm serve /models/Qwen3-30B-A3B \
 | Worker 设备下发 | `torch.npu.set_op_timeout_ms(T * 1000)` | 在 `NPUWorker.init_device` 绑定设备并取当前流后生效 |
 | 同行附带动作 | 强制 `TASK_QUEUE_ENABLE=0`；`TP > 1` 时强制 `TORCH_HCCL_ASYNC_ERROR_HANDLING=0` | 防止 Model Runner V2 任务队列卡死，也防止 HCCL 异步报错在容错恢复前直接杀掉进程 |
 | 硬件限制提醒 | Ascend 950（A5）暂不支持容错缩容 | 开启容错在 950 上会打印一次性告警（`Fault-tolerant scale-down is not supported on Ascend 950 (A5)`） |
-| 版本可用性 | `main` 新增（`v0.30.0` / `v0.32.0rc` / `v0.34.0` 尚无） | 在旧版本分支传此键会触发 `extra="forbid"` 启动报错 |
+| 版本可用性 | `main@d9945916` 已合入（本库固定快照 `v0.30.0` / `v0.32.0rc` / `v0.34.0@4fdaeb39` 尚无；上游 `releases/v0.34.0` 已于 `3ef0bcbe`［PR `#24398`］回迁） | 在未含该提交的旧版本或旧镜像中传此键会触发 `extra="forbid"` 启动报错 |
 
 ## 超时联动机制与三层覆盖链
 

@@ -506,87 +506,6 @@ test.describe("知识库阅读页", () => {
     );
   });
 
-  // 手机上曾按容器宽度把 900 宽的图缩到 316px，图里的字只剩 4.4px
-  test("手机上图按 1:1 显示，画布自己横滚，图说明和滑动提示都看得见", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/#/wiki/one-request");
-    const fig = page.getByTestId("wiki-body").locator("figure.wiki-diagram").first();
-    await fig.locator("svg").waitFor();
-
-    const shape = await fig.evaluate((f) => {
-      const svg = f.querySelector("svg") as SVGSVGElement;
-      const canvas = f.querySelector(".wiki-diagram-svg") as HTMLElement;
-      const sizes = [...svg.querySelectorAll("text")]
-        .map((t) => {
-          const m = t.getScreenCTM();
-          return m ? Number.parseFloat(getComputedStyle(t).fontSize) * Math.hypot(m.a, m.b) : 0;
-        })
-        .filter(Boolean);
-      return {
-        svgW: Math.round(svg.getBoundingClientRect().width),
-        viewBoxW: svg.viewBox.baseVal.width,
-        canvasScrolls: canvas.scrollWidth > canvas.clientWidth + 1,
-        minFont: Math.min(...sizes),
-      };
-    });
-    // 1:1：画布宽度就是 viewBox 的宽度，字号不被缩小
-    expect(shape.svgW).toBe(shape.viewBoxW);
-    expect(shape.canvasScrolls).toBe(true);
-    expect(shape.minFont).toBeGreaterThanOrEqual(10);
-
-    await expect(fig).toHaveAttribute("data-scrollable", "true");
-    await expect(fig.getByTestId("diagram-scroll-hint")).toBeVisible();
-    // 图说明在画布外面：把画布拖到最右，说明整句仍在屏幕里，不跟着滚出去
-    const caption = fig.locator("figcaption");
-    await caption.scrollIntoViewIfNeeded();
-    await expect(caption).toBeInViewport();
-    await fig.locator(".wiki-diagram-svg").evaluate((el) => {
-      el.scrollTo(el.scrollWidth, 0);
-    });
-    await expect(caption).toBeInViewport();
-    const capBox = await caption.boundingBox();
-    expect(capBox?.x ?? -1).toBeGreaterThanOrEqual(0);
-    expect((capBox?.x ?? 0) + (capBox?.width ?? 0)).toBeLessThanOrEqual(390);
-    // 页面本身不横滚
-    const [clientW, scrollW] = await page.evaluate(() => [
-      document.documentElement.clientWidth,
-      document.documentElement.scrollWidth,
-    ]);
-    expect(scrollW).toBeLessThanOrEqual(clientW);
-  });
-
-  // 「0 部署」曾被挤成一字一行竖着排
-  test("手机上表格列不被挤成竖排：列有最小宽度，放不下就整表在容器里横滚", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/#/wiki/one-request");
-    const body = page.getByTestId("wiki-body");
-    await body.locator("table").first().waitFor();
-
-    const cells = await body.evaluate((el) => {
-      const out: { text: string; width: number; font: number }[] = [];
-      for (const cell of el.querySelectorAll("th, td")) {
-        const cs = getComputedStyle(cell);
-        const pad = Number.parseFloat(cs.paddingLeft) + Number.parseFloat(cs.paddingRight);
-        out.push({
-          text: cell.textContent?.trim().slice(0, 20) ?? "",
-          width: cell.clientWidth - pad,
-          font: Number.parseFloat(cs.fontSize),
-        });
-      }
-      return out;
-    });
-    expect(cells.length).toBeGreaterThan(0);
-    const squeezed = cells.filter((c) => c.text.length >= 3 && c.width < c.font * 2.6);
-    expect(squeezed, `这些列被挤成竖排：${JSON.stringify(squeezed)}`).toEqual([]);
-
-    // 页面不横滚，超宽的表在自己的容器里滚
-    const [clientW, scrollW] = await page.evaluate(() => [
-      document.documentElement.clientWidth,
-      document.documentElement.scrollWidth,
-    ]);
-    expect(scrollW).toBeLessThanOrEqual(clientW);
-  });
-
   test("未知 id 给出空态而不是白屏", async ({ page }) => {
     await page.goto("/#/wiki/no-such-page");
     await expect(page.getByTestId("wiki-notfound")).toBeVisible();
@@ -839,7 +758,7 @@ test.describe("问答抽屉", () => {
       { requested: "claude-opus-5-5[1m]", answeredBy: "claude-opus-5-5", switched: false, switches: [] },
     ];
     let turn = 0;
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 1280, height: 844 });
     await page.route("**/api/wiki/chat", (route) =>
       route.fulfill({
         status: 200,
@@ -864,7 +783,7 @@ test.describe("问答抽屉", () => {
     await expect(notice).toContainText("拒答");
     await expect(notice).toContainText("frontier_llm");
     await expect(notice).toContainText("claude-opus-5 作答");
-    await page.screenshot({ path: info.outputPath("model-switch-mobile.png"), fullPage: true });
+    await page.screenshot({ path: info.outputPath("model-switch-desktop.png"), fullPage: true });
 
     await page.getByTestId("chat-input").fill("再问一次");
     await page.getByTestId("chat-send").click();
@@ -876,7 +795,7 @@ test.describe("问答抽屉", () => {
 
   test("知识库内没有相关页面的真实拒答不会显示无引用警告", async ({ page }, info) => {
     const answer = "知识库内没有任何页面涉及 profiling_chunk_config，无法比较两个版本的配置解析行为。";
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 1280, height: 844 });
     await page.route("**/api/wiki/chat", (route) =>
       route.fulfill({
         status: 200,
@@ -908,7 +827,7 @@ test.describe("问答抽屉", () => {
     await expect(page.getByTestId("chat-tool-notice")).toContainText("未记录到联网调用");
     // F001 AC7：不报警，但要标成未收录，不能看起来像知识库结论
     await expect(page.getByTestId("chat-uncovered")).toContainText("未收录");
-    await page.screenshot({ path: info.outputPath("honest-abstention-mobile.png"), fullPage: true });
+    await page.screenshot({ path: info.outputPath("honest-abstention-desktop.png"), fullPage: true });
   });
 
   test("贴报错时显示 GitHub 在线候选与本地版本核对；搜索失败时如实说失败（F003 AC4 聊天层接入）", async ({
@@ -1188,7 +1107,7 @@ test.describe("状态页签", () => {
       Object.assign(saved.models, input);
       return route.fulfill({ json: input });
     });
-    await page.setViewportSize({ width: 390, height: 844 });
+    await page.setViewportSize({ width: 1280, height: 844 });
     await page.goto("/#/wiki");
     await page.getByTestId("chat-open").click();
     await page.getByRole("tab", { name: "状态" }).click();
@@ -1238,6 +1157,7 @@ test.describe("P3 最终验收：桌面", () => {
   };
 
   test("算式块：冒号旧写法的第一步不被吞进标签；结果后的说明文字不进结果栏", async ({ page }) => {
+    test.skip(process.env.PLAYWRIGHT_PREVIEW === "1", "/#/dev/wiki-specimen 仅在开发服务器挂载");
     await page.goto("/#/dev/wiki-specimen");
     const row = page.locator(".wiki-calc-row").filter({
       has: page.locator(".wiki-calc-label", { hasText: /^N 的第 2 步$/ }),
@@ -1277,12 +1197,10 @@ test.describe("P3 最终验收：桌面", () => {
     expect(await page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(500);
     await link.click();
     await expect(page).toHaveURL(/#\/wiki\/token$/);
-    await page.waitForTimeout(400);
-    expect(await page.evaluate(() => Math.round(window.scrollY))).toBeLessThanOrEqual(2);
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeLessThanOrEqual(2);
     // 后退仍回到离开时的位置（ScrollRestoration 的 POP）
     await page.goBack();
-    await page.waitForTimeout(600);
-    expect(await page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(500);
+    await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBeGreaterThan(500);
   });
 
   for (const width of [1280, 1440, 1920]) {
@@ -1363,13 +1281,13 @@ test.describe("P3 最终验收：桌面", () => {
   test("短的算式形行内代码整段不断行", async ({ page }) => {
     for (const id of ["one-request", "concurrent-requests", "request-overview", "glm-5-3-flash"]) {
       await open(page, id);
-      const split = await page
-        .locator("[data-testid=wiki-body] :not(pre) > code")
-        .evaluateAll((els) =>
-          els
-            .filter((el) => [...(el.textContent ?? "")].length < 20 && el.getClientRects().length > 1)
-            .map((el) => el.textContent),
-        );
+      const inlineCodes = page.locator("[data-testid=wiki-body] :not(pre) > code");
+      expect(await inlineCodes.count(), `${id} has inline code`).toBeGreaterThan(0);
+      const split = await inlineCodes.evaluateAll((els) =>
+        els
+          .filter((el) => [...(el.textContent ?? "")].length < 20 && el.getClientRects().length > 1)
+          .map((el) => el.textContent),
+      );
       expect(split, id).toEqual([]);
     }
   });
@@ -1396,6 +1314,10 @@ test.describe("P4 最终验收：桌面", () => {
   test("行内代码里的标识符放得进一行就整个不断；参数连同取值不拆；页面不横滚", async ({ page }) => {
     for (const id of PAGES) {
       await open(page, id);
+      expect(
+        await page.locator("[data-testid=wiki-body] :not(pre) > code").count(),
+        `${id} has inline code`,
+      ).toBeGreaterThan(0);
       const bad = await page.evaluate(() => {
         const out: string[] = [];
         for (const code of document.querySelectorAll<HTMLElement>(
@@ -1450,8 +1372,9 @@ test.describe("P4 最终验收：桌面", () => {
       const result = await page.evaluate(() => {
         const orphans: string[] = [];
         const body = document.querySelector("[data-testid=wiki-body]") as HTMLElement;
-        body.querySelectorAll("table").forEach((table, ti) => {
-          for (const td of table.querySelectorAll<HTMLElement>("td")) {
+        const tables = body.querySelectorAll("table");
+        tables.forEach((table, ti) => {
+          for (const td of table.querySelectorAll<HTMLTableCellElement>("td")) {
             const chars: { c: string; mid: number }[] = [];
             const walker = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
             for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -1491,8 +1414,9 @@ test.describe("P4 最终验收：桌面", () => {
           })
           .map((s) => s.textContent?.slice(0, 80));
         const pageOverflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-        return { orphans, overflow, pageOverflow };
+        return { tableCount: tables.length, orphans, overflow, pageOverflow };
       });
+      expect(result.tableCount, `${id} has tables`).toBeGreaterThan(0);
       expect(result.orphans, id).toEqual([]);
       expect(result.overflow, id).toEqual([]);
       expect(result.pageOverflow, `${id} 页面横滚`).toBeLessThanOrEqual(0);
@@ -1511,6 +1435,7 @@ test.describe("P4 最终验收：桌面", () => {
   });
 
   test("纯文本块按字符格对齐：汉字占两个半角字宽，作者用空格排的每一列都落在该落的位置", async ({ page }) => {
+    test.skip(process.env.PLAYWRIGHT_PREVIEW === "1", "/#/dev/wiki-specimen 仅在开发服务器挂载");
     await page.goto("/#/dev/wiki-specimen");
     const blocks = page.locator('[data-specimen="plain-text"] pre > code.language-text');
     await expect(blocks).toHaveCount(7);

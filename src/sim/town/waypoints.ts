@@ -27,6 +27,7 @@ export interface FerryRoute {
 export type FerryTravelPlan =
   | {
       mode: "boat";
+      hops: 1 | 2;
       from: WaypointNode;
       to: WaypointNode;
       knots: readonly (readonly [x: number, z: number])[];
@@ -298,6 +299,7 @@ export function resolveFerryTravel(fromId: WaypointId | null, toId: WaypointId):
   if (direct) {
     return {
       mode: "boat",
+      hops: 1,
       from: waypointById(fromId),
       to,
       knots: direct.knots,
@@ -311,6 +313,7 @@ export function resolveFerryTravel(fromId: WaypointId | null, toId: WaypointId):
     if (leg2) {
       return {
         mode: "boat",
+        hops: 2,
         from: waypointById(fromId),
         to,
         knots: [...leg1.knots, ...leg2.knots.slice(1)],

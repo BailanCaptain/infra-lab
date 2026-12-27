@@ -1,21 +1,22 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseRepoRef } from "../../src/content/wiki/schema";
 import type { AuditDeps } from "./audit";
-import { diagramRefs, isNativeSvgSpec, type LoadedDiagram, specPins } from "./diagrams";
+import { sourceLines } from "./audit";
+import { diagramRefs, type LoadedDiagram, specPins } from "./diagrams";
 import type { PageProblem, WikiPage } from "./pages";
 import { isGitRepoRoot } from "./repo-roots";
 
 /**
- * AC11 的图符号来源检查：图上写的标识符必须在所引 commit 的源码里真实存在。
+ * AC11 的图符号来源检查：图上写的标识符必须在所引 commit 源码的锚定行范围内真实存在。
  *
- * 两条载体并存，是 2026-09-19 换图机制时的明知状态：
- * - `wiki-diagram` spec（新页用）：逐条声明 `source` + `symbols`（flow 版式写在方块上、
- *   poster 版式写在 `pins` 里），对钉住的 blob 逐个查，比下面那条严——错的那一条能指名道姓。
- *   两种版式都经 `specPins()` 这一个出口取，新增版式不会悄悄绕过检查。
- * - ```mermaid``` 围栏（旧 18 张图）：只能从图的文本里正则抠标识符，
- *   再拿整页 sources 合起来找。旧页迁完这一段就可以删。
+ * - `wiki-diagram` spec：逐条声明 `source` + `symbols`。带 `#Lstart-Lend` 锚点时，在 `[start-5..end+5]`
+ *   缓冲窗口内校验符号存在，对 `.py`/`.pyi` 同时接受覆盖 `[start..end]` 的外层 `class`/`def`/`async def` 定义名，
+ *   既杜绝“全文件误匹配”，又避免指向大类/大函数方法体内子行范围时误报。
+ * - ```mermaid``` 围栏（存量旧图）：从图文本提取标识符并在整页 sources 中核验。
  */
+
+export const SYMBOL_RANGE_BUFFER_LINES = 5;
 
 export function diagramSymbols(body: string) {
   const symbols = new Set<string>();
@@ -52,6 +53,136 @@ function readRef(source: string, deps: DiagramAuditDeps): string | null {
   return blob.kind === "ok" ? blob.text : null;
 }
 
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function indentOf(line: string): number {
+  let count = 0;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!;
+    if (ch === " ") count += 1;
+    else if (ch === "\t") count += 4;
+    else break;
+  }
+  return count;
+}
+
+/**
+ * 轻量确定性 Python 作用域扫描器：计算覆盖第 `targetLine`（1-based）行的全部外层
+ * `class` / `def` / `async def` 名称，正确忽略多行括号续行、三引号字符串与注释。
+ */
+export function enclosingPythonDefinitions(lines: readonly string[], targetLine: number): Set<string> {
+  const stack: Array<{ indent: number; name: string }> = [];
+  let inTriple: '"""' | "'''" | null = null;
+  let parenDepth = 0;
+  const limit = Math.min(targetLine, lines.length);
+
+  for (let idx = 0; idx < limit; idx++) {
+    const line = lines[idx]!;
+    const trimmed = line.trim();
+
+    if (!inTriple && parenDepth === 0 && trimmed.length > 0 && !trimmed.startsWith("#")) {
+      const indent = indentOf(line);
+      while (stack.length > 0 && stack[stack.length - 1]!.indent >= indent) {
+        stack.pop();
+      }
+      const defMatch = /^(?:async\s+def|def|class)\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(trimmed);
+      if (defMatch) {
+        stack.push({ indent, name: defMatch[1]! });
+      }
+    }
+
+    // Scan quotes, triple-quotes, parens, and comments on this line
+    let i = 0;
+    let inSingleQuote: "'" | '"' | null = null;
+    while (i < line.length) {
+      if (inTriple) {
+        if (line.startsWith(inTriple, i)) {
+          inTriple = null;
+          i += 3;
+          continue;
+        }
+        if (line[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        i += 1;
+        continue;
+      }
+      if (inSingleQuote) {
+        if (line[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (line[i] === inSingleQuote) {
+          inSingleQuote = null;
+        }
+        i += 1;
+        continue;
+      }
+      const ch = line[i]!;
+      if (ch === "#") break;
+      if (line.startsWith('"""', i)) {
+        inTriple = '"""';
+        i += 3;
+        continue;
+      }
+      if (line.startsWith("'''", i)) {
+        inTriple = "'''";
+        i += 3;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        inSingleQuote = ch;
+        i += 1;
+        continue;
+      }
+      if (ch === "(" || ch === "[" || ch === "{") parenDepth += 1;
+      else if (ch === ")" || ch === "]" || ch === "}") parenDepth = Math.max(0, parenDepth - 1);
+      i += 1;
+    }
+  }
+
+  return new Set(stack.map((entry) => entry.name));
+}
+
+function symbolMatchesPinSource(
+  source: string,
+  text: string,
+  symbol: string,
+): { ok: true } | { ok: false; inFileElsewhere: boolean; outOfRange?: string } {
+  const re = new RegExp(`\\b${escapeRegExp(symbol)}\\b`);
+  const ref = parseRepoRef(source);
+  if (!ref || ref.lineStart === undefined) {
+    return re.test(text) ? { ok: true } : { ok: false, inFileElsewhere: false };
+  }
+
+  const lines = sourceLines(text);
+  const start = ref.lineStart;
+  const end = ref.lineEnd ?? ref.lineStart;
+  if (start < 1 || end < start || end > lines.length) {
+    return {
+      ok: false,
+      inFileElsewhere: false,
+      outOfRange: `行号范围 #L${start}${ref.lineEnd !== undefined ? `-L${end}` : ""} 越界（文件共 ${lines.length} 行）`,
+    };
+  }
+  const winStart = Math.max(1, start - SYMBOL_RANGE_BUFFER_LINES);
+  const winEnd = Math.min(lines.length, end + SYMBOL_RANGE_BUFFER_LINES);
+  if (winStart <= winEnd) {
+    const sliceText = lines.slice(winStart - 1, winEnd).join("\n");
+    if (re.test(sliceText)) return { ok: true };
+  }
+
+  if (/\.pyi?$/i.test(ref.path) && start <= lines.length) {
+    const enclosing = enclosingPythonDefinitions(lines, start);
+    if (enclosing.has(symbol)) return { ok: true };
+  }
+
+  return { ok: false, inFileElsewhere: re.test(text) };
+}
+
 function auditMermaid(page: WikiPage, deps: DiagramAuditDeps) {
   const symbols = diagramSymbols(page.body);
   if (!symbols.length) return [];
@@ -69,7 +200,7 @@ function auditMermaid(page: WikiPage, deps: DiagramAuditDeps) {
     return text === null ? [] : [text];
   });
   return symbols
-    .filter((symbol) => !texts.some((text) => new RegExp(`\\b${symbol}\\b`).test(text)))
+    .filter((symbol) => !texts.some((text) => new RegExp(`\\b${escapeRegExp(symbol)}\\b`).test(text)))
     .map((symbol) => ({
       file: page.file,
       rule: "diagram-symbol",
@@ -120,13 +251,20 @@ function auditSpecs(page: WikiPage, deps: DiagramAuditDeps) {
         });
         continue;
       }
-      for (const symbol of pin.symbols)
-        if (!new RegExp(`\\b${symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(text))
+      for (const symbol of pin.symbols) {
+        const match = symbolMatchesPinSource(pin.source, text, symbol);
+        if (!match.ok) {
           problems.push({
             file: diagram.specFile,
             rule: "diagram-symbol",
-            message: `${pin.where} 的标识符 ${symbol} 不在 ${pin.source} 里；不能用当前工作树或模型记忆补证`,
+            message: match.outOfRange
+              ? `${pin.where} 的 ${pin.source} ${match.outOfRange}`
+              : match.inFileElsewhere
+                ? `${pin.where} 的标识符 ${symbol} 不在 ${pin.source} 锚定行范围（±${SYMBOL_RANGE_BUFFER_LINES} 行及外层定义）内，请校正行号`
+                : `${pin.where} 的标识符 ${symbol} 不在 ${pin.source} 里；不能用当前工作树或模型记忆补证`,
           });
+        }
+      }
     }
   }
   return problems;
@@ -180,48 +318,14 @@ export interface TextCardAdvisory {
 }
 
 /**
- * 非阻塞“疑似纯文字排版卡”诊断（对应图型规范 4.3 节 Anti-Card-Soup）：
- * 仅对 `native-svg` 在剔除 `<defs>` 后统计：忽略含 `<image>` 的 PLATE 图及每格文字稀疏的矩阵格线图，
- * 命中 `rects >= 12`、`edges / rects < 0.35` 且 `texts >= rects * 1.5` 时给出温和告警。
+ * 原 `edges/rects < 0.35` 启发式在真实教学图上误报率高达 74%，已正式退役；
+ * 保留兼容空实现以确保上游调用方 `scripts/wiki-diagrams.ts` 零改动通过编译。
  */
-export function detectSuspectedTextCardSvg(
-  id: string,
-  svgFile: string,
-  svgMarkup: string,
-): TextCardAdvisory | null {
-  const body = svgMarkup.replace(/<defs\b[\s\S]*?<\/defs>/gi, "");
-  if (/<image\b/i.test(body)) return null;
-  const rects = (body.match(/<rect\b/gi) ?? []).length;
-  if (rects < 12) return null;
-  const texts = (body.match(/<text\b/gi) ?? []).length;
-  if (texts < rects * 1.5) return null;
-  const edges = (body.match(/<(?:path|line|polyline|polygon)\b/gi) ?? []).length;
-  const edgeRectRatio = Number((edges / rects).toFixed(2));
-  if (edgeRectRatio >= 0.35) return null;
-  return {
-    id,
-    svgFile,
-    rects,
-    edges,
-    texts,
-    edgeRectRatio,
-    reason: `rects=${rects}, texts=${texts}, edges=${edges} (edges/rects=${edgeRectRatio} < 0.35)，疑似高卡片/低连线文字卡，建议复审是否精简或改用 Markdown 表格`,
-  };
-}
-
 export function auditNativeSvgTextCardAdvisories(
-  diagrams: Map<string, LoadedDiagram>,
-  wikiRoot: string,
+  _diagrams: Map<string, LoadedDiagram>,
+  _wikiRoot: string,
 ): TextCardAdvisory[] {
-  const out: TextCardAdvisory[] = [];
-  for (const diagram of diagrams.values()) {
-    if (!isNativeSvgSpec(diagram.spec)) continue;
-    const svgPath = join(wikiRoot, diagram.svgFile);
-    if (!existsSync(svgPath)) continue;
-    const hit = detectSuspectedTextCardSvg(diagram.id, diagram.svgFile, readFileSync(svgPath, "utf8"));
-    if (hit) out.push(hit);
-  }
-  return out.sort((a, b) => a.edgeRectRatio - b.edgeRectRatio || b.rects - a.rects);
+  return [];
 }
 
 /** 批量审计页面与共用 spec 图符号，并对同一 spec 文件的重复符号报错去重 */

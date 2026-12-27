@@ -119,7 +119,7 @@ attention 中，每个位置先得到三个向量：Q（query，当前查询）�
 | **头尾配对 · 卡 0** | 位置 0、1、6、7：$1 + 2 + 7 + 8$ | **18 对** |
 | **头尾配对 · 卡 1** | 位置 2、3、4、5：$3 + 4 + 5 + 6$ | **18 对** |
 
-下面的 PCP 3D 演示先用等权算例看位置分工：每个能读到的位置都占 1 份。位置 7 读取 8 行，第 0 通道为 1、3、5、7、9、11、13、15，加起来是 64，再除以 8 份，得到平均值 8。权重不等时为什么也要除以权重总和，放在 Ring 之前单独讲；Ring、DCP 图使用那里两块权重不等的算例。
+下面的 PCP 交互机制图先用等权算例看位置分工：每个能读到的位置都占 1 份。位置 7 读取 8 行，第 0 通道为 1、3、5、7、9、11、13、15，加起来是 64，再除以 8 份，得到平均值 8。权重不等时为什么也要除以权重总和，放在 Ring 之前单独讲；Ring、DCP 图使用那里两块权重不等的算例。
 
 ```wiki-scene
 parallel-mechanism:2
@@ -166,7 +166,7 @@ file: context-parallel-merge
 | A | 0、1、6、7 | 0.5 | 4、8、12、16 |
 | B | 2、3、4、5 | 1.5 | 24、28、32、36 |
 
-**A 的四行各带 0.5，合计权重 2；B 的四行各带 1.5，合计权重 6。** 后面 3D 的“权重总份额”指这个权重和；“份”不是 token 数或通道数。
+**A 的四行各带 0.5，合计权重 2；B 的四行各带 1.5，合计权重 6。** 后面交互图里的“权重总份额”指这个权重和；“份”不是 token 数或通道数。
 
 可以先把各行 V 乘未归一化权重，再把它们加起来，最后统一除以总权重。这和先算每行占比再乘 V 完全等价，因为每一项的分母相同。图里的“内容总和”就是这个**还没除以总权重的加权和**：它是中间量，不是要交出去的上下文。下式以 $U$ 记加权内容之和、$Z$ 记未归一化权重之和、$O$ 记除法之后的输出（图中用中文表示同一组量，数为示意）：
 
@@ -184,7 +184,7 @@ $$O = \frac{U_0 + U_1}{Z_0 + Z_1} = \frac{20 + 180}{2 + 6} = 25 = \frac{1}{4}\ti
 
 这也解释了 CP 为什么不能只保存一个局部平均值：只看到 10，不知道它对应多少权重，就无法决定新块到来后它还应占多少。逐块读取时要保留加权内容与权重和；跨卡合并局部输出时还要交换相应的归一化统计。下面看 Ring 怎样随通信逐块更新这两个量。
 
-想先看清整张八行注意力表的原始份数、总份数 $Z=8$ 与完整输出 $[25, 15, 12.5, 7.5]$ 怎样逐行算出，可以先播放 [Attention 的逐行贡献](attention-qkv.md#scene-inference-mechanism-0)；后文 [DCP 3D 图解](#scene-parallel-mechanism-3)再把同一组八行按奇偶位置分给两张卡，核对跨卡合并仍得到完全相同的输出。
+想先看清整张八行注意力表的原始份数、总份数 $Z=8$ 与完整输出 $[25, 15, 12.5, 7.5]$ 怎样逐行算出，可以先播放 [Attention 的逐行贡献](attention-qkv.md#scene-inference-mechanism-0)；后文 [DCP 交互图解](#scene-parallel-mechanism-3)再把同一组八行按奇偶位置分给两张卡，核对跨卡合并仍得到完全相同的输出。
 
 ## Ring Attention 每一轮在交换和计算什么？
 
@@ -252,7 +252,7 @@ file: context-parallel-ulysses
 - **PCP（Prefill Context Parallel，前缀上下文并行）**：在 TP 与流水线并行（PP）之外新增一个并行维度（单 DP 组设备数 `= PP × TP × PCP`），主要让多组卡分担长 prompt 的 prefill 查询位置；因为计算出的 KV cache 同样按位置分存，所以 PCP 也会影响后续 decode 阶段。
 - **DCP（Decode Context Parallel，解码上下文并行）**：复用已有并行组设备，不额外加卡，把原本逐卡重复保存的 KV 历史按位置交错分存到多张卡上，除 decode 外也作用于分块 prefill 与前缀缓存复用 prefill。
 
-在 `v0.30.0` 中，DCP 的公共元数据与通信逻辑通过 `common_cp.py` 的混入类（mixin）复用注意力后端，GQA、MLA 与**稀疏快速注意力（SFA，通过索引器只挑最相关的 `top-k` 历史块计算）**只覆盖各自有差异的阶段。不同模型架构能开多大的 DCP，取决于手头本来有没有重复的 KV 历史：以 GQA 模型为例，`Qwen3-8B`（8 个 KV 头）在 `TP=8` 时每张卡恰好分到 1 个不同 KV 头、没有重复副本，`PCP=1` 时 `DCP` 上限为 $8 \div 8 = 1$；`Qwen3-30B-A3B`（4 个 KV 头）在 `TP=8` 时每对卡复制同一份 KV 头，`PCP=1` 时 `DCP` 可取 `2`（若 GQA 同时开启 `PCP > 1` 与 `DCP > 1`，`v0.30.0` 要求 `PCP == DCP`）。而稀疏 SFA 复制索引路径每张卡都保存相同的主潜向量，因此 `v0.30.0` 允许 `DCP` 取 `PCP` 或 `TP × PCP`（跨版本演变见上方[版本差异](#版本差异)）。
+在 `v0.30.0` 中，DCP 的公共元数据与通信逻辑通过 `common_cp.py` 的混入类（mixin）复用注意力后端，GQA、MLA 与**稀疏快速注意力（SFA，通过索引器只挑最相关的 `top-k` 历史块计算）**只覆盖各自有差异的阶段。不同模型架构能开多大的 DCP，取决于手头本来有没有重复的 KV 历史：以 GQA 模型为例，`Qwen3-8B`（8 个 KV 头）在 `TP=8` 时每张卡恰好分到 1 个不同 KV 头、没有重复副本，`PCP=1` 时 `DCP` 上限为 $8 \div 8 = 1$；`Qwen3-30B-A3B`（4 个 KV 头）在 `TP=8` 时每对卡复制同一份 KV 头，`PCP=1` 时 `DCP` 可取 `2`（若 GQA 同时开启 `PCP > 1` 与 `DCP > 1`，`v0.30.0` 要求 `PCP == DCP`）。而稀疏 SFA 复制索引路径每张卡都保存相同的主潜向量，因此 `v0.30.0` 允许 `DCP` 取 `PCP` 或 `TP × PCP`（跨版本演变见文末「对照源码 · [版本差异](#版本差异)」）。
 
 | 这一轮在做什么 | 主要交换什么 | 后续怎么计算 |
 |---|---|---|
@@ -261,13 +261,13 @@ file: context-parallel-ulysses
 | 分块 prefill，MLA 后端 | 上下文 K/V；稀疏路径只取所选块 | 收到 K/V 后计算，不走本表的 Q 收集与 O/LSE 合并路径 |
 | decode 的局部历史路径 | 按头收齐 Q；交换局部输出与 LSE | 本地历史算部分 attention，再合并同一查询/头的结果 |
 
-MLA 是把 K/V 压缩后缓存的 attention 形式，见 [MLA](mla.md)；GQA 是多个 Q 头共享一组 K/V 头，见 [GQA](gqa.md)。同样叫 CP，搬动 K/V 还是局部结果，取决于执行阶段和后端。下图以 1160px 全景蓝图串起 `AscendPCPManager` 双阶段切分、交错 KV 块表、三条注意力跨卡路径以及底部权重切分与四版演进基座：
+MLA 是把 K/V 压缩后缓存的 attention 形式，见 [MLA](mla.md)；GQA 是多个 Q 头共享一组 K/V 头，见 [GQA](gqa.md)。同样叫 CP，搬动 K/V 还是局部结果，取决于执行阶段和后端。下图串起 `AscendPCPManager` 双阶段切分、交错 KV 块表与三条注意力跨卡路径：
 
 ```wiki-diagram
 file: context-parallel-paths
 ```
 
-走局部结果路径时，Ascend 实现通过 `_process_attn_out_lse` 把局部输出 O 和归一化对数统计量 LSE 沿末维拼在一起：DCP 轴经 `all_to_all_single` 交换、PCP 轴按需 All-Gather，再由 `npu_attention_update` 按[局部结果合并公式](#每张卡只有一段历史结果怎么合成一份)完成在线重归一化。下面的 3D 对应这个“查询读取分存历史、合并输出”的路径，图里的局部结果和 LSE 应一起理解。
+走局部结果路径时，Ascend 实现通过 `_process_attn_out_lse` 把局部输出 O 和归一化对数统计量 LSE 沿末维拼在一起：DCP 轴经 `all_to_all_single` 交换、PCP 轴按需 All-Gather，再由 `npu_attention_update` 按[局部结果合并公式](#每张卡只有一段历史结果怎么合成一份)完成在线重归一化。下面的交互图对应这个“查询读取分存历史、合并输出”的路径，图里的局部结果和 LSE 应一起理解。
 
 下面另取一组**两卡交错分存的四通道示意数据**，沿用前例的首通道局部结果 10、30 和归一化量 2、6。偶数位置 0、2、4、6 的 V 首通道为 4、8、12、16，奇数位置 1、3、5、7 为 24、28、32、36；它与前面 Ring 的位置分组及位置对应数值不同。若首通道为 v，整行 V 取 `[v,40−v,v/2,20−v/2]`。同一个 Q=`[2,0,0,0]` 读取两卡的 K：偶数行取 `[ln(0.5),0,1,−1]`，奇数行取 `[ln(1.5),0,1,−1]`，因此 Q·K/√4 的指数分别为 0.5、1.5，四行累计得到 Z₀=2、Z₁=6。
 
@@ -285,7 +285,7 @@ file: context-parallel-fig-matrix
 
 **落到 `v0.30.0` 主基线，组合部署前需要核对五类门槛与开关：**
 
-- **执行器与图模式门槛**：`PCP > 1` 在平台层强制要求第二代模型执行器（Model Runner V2，简称 MRV2，否则抛 `ValueError`）；进入 `AscendPCPManager.validate_config` 后进一步对编解码（encoder-decoder）模型、低秩微调适配器（LoRA）、`FULL` 全图模式以及白名单之外的投机解码抛 `NotImplementedError`（`v0.30.0` 白名单限 `mtp / eagle3 / dspark`，`v0.34.0+` 扩至 `dflash` 并拒绝 DeepSeek V4.1 自适应验证，详见上方[版本差异](#版本差异)）。
+- **执行器与图模式门槛**：`PCP > 1` 在平台层强制要求第二代模型执行器（Model Runner V2，简称 MRV2，否则抛 `ValueError`）；进入 `AscendPCPManager.validate_config` 后进一步对编解码（encoder-decoder）模型、低秩微调适配器（LoRA）、`FULL` 全图模式以及白名单之外的投机解码抛 `NotImplementedError`（`v0.30.0` 白名单限 `mtp / eagle3 / dspark`，`v0.34.0+` 扩至 `dflash` 并拒绝 DeepSeek V4.1 自适应验证，详见文末「对照源码 · [版本差异](#版本差异)」）。
 - **DCP 组大小与架构门槛**：稀疏 SFA 复制索引路径允许 `DCP` 取 `PCP` 或 `TP × PCP`；GQA / **MQA（多查询注意力，全部查询头共享单个 KV 头）**在 `v0.30.0` 同开 PCP+DCP 时要求 `PCP == DCP`（`v0.32.0rc` 弃用告警，`v0.34.0+` 已改为启动硬拒绝）。
 - **虚拟块公式与 KPool 索引器边界**：交错缓存的虚拟块大小按 `physical_block_size × dcp_world_size` 计算，不再重复乘 PCP；稀疏分块聚合的 KPool 索引器在 `v0.30.0` 明确拒绝 PCP 与 DCP（`v0.32.0rc+` 起开放 PCP、仍拒 DCP）。
 - **`additional_config` PCP 权重切分与 SFA 视图开关**：`enable_pcp_o_proj_weight_sharding`（默认 `True`）在 SFA-PCP 与 DSA-PCP（`wo_a`/`wo_b`）路径把 `o_proj` 输入轴权重沿 PCP 组再切分（不整除或不支持时打印一次告警并回退未切分，且与同模块的 `finegrained_tp_config` 互斥）；`enable_pcp_embedding_lmhead_weight_sharding`（默认 `True`）在 `PCP > 1` 时把 `embed_tokens` 与 `lm_head` 沿 `TP × PCP` 网格切分，若与 `finegrained_tp_config` 的词表/输出头切分同开会直接抛 `ValueError`；[`sfa_dcp_force_tmajor_restore`](../params/sfa-dcp-force-tmajor-restore-6d9c266d3ece.md)（默认 `False`）在 SFA+DCP 纯解码步默认保持零拷贝步长视图，设为 `true` 可强制物化 `[T, H, D]` 布局用于精度排查。

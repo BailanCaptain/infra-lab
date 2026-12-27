@@ -7,14 +7,14 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  RFork 排错页遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 已具备 RForkConfigurationError 硬中止、五门清单拒绝点、快慢归还重试与双门回退安全拦截；v0.32.0rc 仅修正细粒度 TP 配对键判定；v0.34.0 与 main 源码一致，将 LEASE_TTL_SEC 改为可选、错 seed_key 元数据响应改为 HTTP 404、新增 Engram 多卡协调中止与 409 draining 语义，并将运行期排除名单迁至 weight_state.py。
+  RFork 排错页遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 已具备五门清单拒绝点、快慢归还重试、双门回退安全拦截与示例协调器 /remove_seed 活跃租约 409 draining 语义，但缺必填会话配置抛 ValueError 触发回退；v0.32.0rc 仅修正细粒度 TP 配对键判定；v0.34.0 引入 RForkConfigurationError 硬中止、将 LEASE_TTL_SEC 改为可选、错 seed_key 元数据响应改为 HTTP 404、新增 Engram 多卡协调中止并将运行期排除名单迁至 weight_state.py；main 在此基础上于 d9945916 新增 MLA W_UV/W_UK_T 稠密化处理。
 matrix:
   - aspect: 配置硬中止与协调器租约容错
     cells:
-      releases/v0.30.0: "已具备 `RForkConfigurationError` 硬中止、协议版本 `1` 校验与快慢归还重试，但强依赖协调器返回 `LEASE_TTL_SEC` [C1][C2][S5]"
+      releases/v0.30.0: "缺必填会话地址/策略名抛 `ValueError` 落入回退元组；已具备协议版本 `1` 校验、快慢归还重试与示例协调器 `/remove_seed` 活跃租约 `409 draining`（心跳超时触发 GC 排空，`/get_seed` 无源回 `404`），但强依赖 `LEASE_TTL_SEC` [C1][C2][S5]"
       releases/v0.32.0rc: "与 `v0.30.0` 一致；仅将细粒度 TP 分片判定收口为 `size > 1`，消除单卡配对键误判 [C3]"
-      releases/v0.34.0: "`LEASE_TTL_SEC` 改为可选兼容旧协调器；新增未知配置键告警、错 `seed_key` 元数据回 HTTP 404、Engram 多卡协调中止（`_RForkLoadAborted`）与源排空 `409 draining`"
-      main: "与 `v0.34.0` 完全一致 [S6]"
+      releases/v0.34.0: "新增 `RForkConfigurationError` 配置硬中止；`LEASE_TTL_SEC` 改为可选兼容旧协调器；新增未知配置键告警、错 `seed_key` 元数据回 HTTP 404 与 Engram 多卡协调中止（`_RForkLoadAborted`）"
+      main: "与 `v0.34.0` 一致，另于 `d9945916` 增补 MLA `W_UV`/`W_UK_T` 稠密化处理 [C7]"
   - aspect: 运行期排除名单与容器冲突报错位置
     cells:
       releases/v0.30.0: "`_RUNTIME_ONLY_TENSOR_NAMES` 与张量枚举留在 `rfork/tensor_layout.py` 内部"
@@ -32,6 +32,7 @@ sources:
   - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L311-L320"
   - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
   - "vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

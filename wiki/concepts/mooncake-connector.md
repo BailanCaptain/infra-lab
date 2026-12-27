@@ -55,6 +55,9 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_layerwise_connector.py#L770-L875'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/utils/utils.py#L10-L110'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L174-L207'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L100-L102'
+  - 'vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/pull_worker.py#L214-L304'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -109,7 +112,7 @@ file: mooncake-connector
 
 **vLLM 把连接器接口分成调度侧（跟踪请求和块号）与 worker 侧（注册显存、后台线程直传）两半；同一个连接器类在调度进程与 worker 进程里各实例化一份，按 `KVConnectorRole` 只激活自己那一半。**
 
-下面的跨进程蓝图把这两半与后台传输引擎拼成一张全景：上层虚线框展示调度侧 5 处钩子（①–③、⑦–⑧）及常驻挂起队列与源块超时记录；中层展示每卡 Worker 进程内的 3 处热路径钩子（④–⑥）、后台收发线程、Mooncake `TransferEngine` 与常驻显存地址簿（`GlobalTE` 注册表与 `base + block × stride` 换算）；底部横切基座则提前总览后文逐节拆开的启动硬校验、D2RH 两跳变体、外部池区别与四版本演进：
+下面的跨进程蓝图把这两半与后台传输引擎拼成一张全景：上层虚线框展示调度侧 5 处钩子（①–③、⑦–⑧）及常驻挂起队列与源块超时记录；中层展示每卡 Worker 进程内的 3 处热路径钩子（④–⑥）、后台收发线程、Mooncake `TransferEngine` 与常驻显存地址簿（`GlobalTE` 注册表与 `base + block × stride` 换算）：
 
 ```wiki-diagram
 file: mooncake-connector-hooks
@@ -195,6 +198,19 @@ file: mooncake-connector-fig-addr-and-completion
 
 **完成读取尝试、通知 P 放块、D 判定能否开算，对应三个不同的时刻。** `v0.30.0` 起 V2（`MooncakePullConnector`）将 `finished_recving` 与 `failed_recving` 分离上报：D 调度侧汇合各卡结果后，**无论成败都发请求级释放通知让 P 回收源块**（若通知丢失，`v0.30.0` 沿用 `480 s` 超时兜底，`v0.34.0` / `main` 新增 `kv_lease_duration` 默认 `120 s` 动态心跳租约）；只有 `failed_recving` 为空时 D 才放行解码，否则按 `kv_load_failure_policy`（默认 `fail` 报错，允许时才重算）处置。
 
+### V2 拉取粒度：`pull_transfer_mode="request"` vs `"batch"` 的队头屏障账
+
+在 `v0.30.0` 与 `v0.32.0rc` 中，V2 拉取线程按对端 P 引擎整批汇总 `READ` 传输并同步等待该批全部完成；从 `v0.34.0` 与 `main` 起，D 端可在 `kv_connector_extra_config` 中通过 `pull_transfer_mode` 切换 **`"request"`（默认，逐请求独立完成）** 与 **`"batch"`（按对端批次聚合等待）**。一旦同批混入一条超长提示词，`"batch"` 模式会在拉取收口制造明显的队头屏障（Head-of-Line Barrier）。设同一步有 `4` 条请求并行从同一 P 实例拉取 KV，单条传输耗时分别为 $t = (2,\; 3,\; 4,\; 40)\text{ ms}$（教学示意）：
+
+$$\bar{t}_{\text{request}} = \frac{2 + 3 + 4 + 40}{4} = 12.25\text{ ms}, \qquad \bar{t}_{\text{batch}} = \max_i t_i = 40\text{ ms}$$
+
+| 拉取模式（教学示意：同批 4 条传输耗时 `2 / 3 / 4 / 40 ms`） | 最短请求放行时刻 | 批内平均等待耗时 | 相对 `"request"` 放大倍数与短请求惩罚 |
+| --- | ---: | ---: | --- |
+| **`pull_transfer_mode = "request"`（`v0.34.0+` 默认）** | **`2 ms`** | **`12.25 ms`** | `1.00×`；短请求各自完成即放行解码，零队头阻塞 |
+| **`pull_transfer_mode = "batch"`** | **`40 ms`** | **`40.00 ms`** | **`3.27×`**；`2 ms` 短请求被迫多等 **`+38 ms`** 纯屏障空等 |
+
+长短提示词混跑场景务必保持默认的 `"request"` 模式；仅在长度高度齐整、且需压缩单边调用次数时才评估 `"batch"` 模式并对照真实 P99 TTFT。
+
 ## 真机实测：Ascend 910B3 上 ADXL 传输剖面与两份报错标本
 
 在单机八卡 `Ascend 910B3`（`CANN 9.1.0`、`vllm-ascend 0.30.0`、`MooncakeConnectorV1` + ADXL `AscendDirectTransport`，均匀 `262`-tok 输入 / `128`-tok 输出）上，实测日志逐字节验证了地址段算式与报错校验（完整端到端压测见 [PD 分离真机实测](pd-disaggregation.md#真机实测ascend-910b3-上短输入-pd-首词放大与-eager-组合劣化) 与 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）：
@@ -249,7 +265,7 @@ vllm serve /path/to/Qwen3-8B \
   --kv-transfer-config '{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_consumer","kv_port":"30100","kv_connector_extra_config":{"prefill":{"dp_size":1,"tp_size":1},"decode":{"dp_size":1,"tp_size":1}}}'
 ```
 
-- **为什么这样配**：同机两实例必须错开 `ASCEND_RT_VISIBLE_DEVICES`、`--port` 与 `kv_port`（`30000` vs `30100`）；`--gpu-memory-utilization 0.85` 留足录图与 ADXL 注册余量（`910B3` 实测 `0.90` 在录图期易 OOM）；`kv_role` 严禁写 `kv_both`；如需切 V2 或逐层推，将 `kv_connector` 替换为 `MooncakeConnectorV2` / `MooncakeLayerwiseConnector` / `MooncakeD2RHConnectorV1`（注意：**GQA 模型如 `Qwen3-8B` 切 `MooncakeConnectorV2` 时，必须在 P/D 双端一致导出 `export VLLM_KV_CACHE_LAYOUT=LBHNC` 或 `HND`** 以避开默认非连续视图报错，且单机多实例同样须显式错开 `kv_port`——省略时 V2 默认都落回 `14579`，不会随 `--port` 自动偏移；升级至 `v0.34.0+` 使用 V2 时另须在 P/D 两侧配一致的 `kv_lease_duration`），再由前端代理把请求先发 `13700` 再转 `13701`（代理机制与版本差异见上方[版本差异](#版本差异)与[PD 分离](pd-disaggregation.md)）。
+- **为什么这样配**：同机两实例必须错开 `ASCEND_RT_VISIBLE_DEVICES`、`--port` 与 `kv_port`（`30000` vs `30100`）；`--gpu-memory-utilization 0.85` 留足录图与 ADXL 注册余量（`910B3` 实测 `0.90` 在录图期易 OOM）；`kv_role` 严禁写 `kv_both`；如需切 V2 或逐层推，将 `kv_connector` 替换为 `MooncakeConnectorV2` / `MooncakeLayerwiseConnector` / `MooncakeD2RHConnectorV1`（注意：**GQA 模型如 `Qwen3-8B` 切 `MooncakeConnectorV2` 时，必须在 P/D 双端一致导出 `export VLLM_KV_CACHE_LAYOUT=LBHNC` 或 `HND`** 以避开默认非连续视图报错，且单机多实例同样须显式错开 `kv_port`——省略时 V2 默认都落回 `14579`，不会随 `--port` 自动偏移；升级至 `v0.34.0+` 使用 V2 时另须在 P/D 两侧配一致的 `kv_lease_duration`），再由前端代理把请求先发 `13700` 再转 `13701`（代理机制与版本差异见文末「对照源码 · [版本差异](#版本差异)」与[PD 分离](pd-disaggregation.md)）。
 
 ## 一次交接什么时候才算完成
 
@@ -278,5 +294,5 @@ P 侧保留源块的请求已离开运行队列，即使池快满也不能靠抢
 本节汇总 `v0.30.0` 主基线（`vllm-ascend@c09d3e20`）中对应连接器注册、双角色钩子、启动硬校验与真机传输剖面的入口（`v0.30.0` 到 `main` 的 V2 `MooncakeSFACompatibleConnector`、`MooncakePushConnector` 与 `120 s` 动态心跳租约演进见上方版本切片）：
 
 - **官方设计、教程与 910B3 实测**：P/D 连接器设计与协议流见设计文档[S1]；单机 1P1D 启动配方与 `VLLM_MOONCAKE_ABORT_REQUEST_TIMEOUT` 说明见单机教程[S2]；逐层推送适配与优化说明见逐层指南[S3]；`Ascend 910B3` 上 `216` 段 / `27 MiB/rank` 读取剖面与 `err1` / `err2` 实机报错标本见实测快照[M17]。
-- **核心连接器、校验与超时（`v0.30.0`）**：注册表见 `kv_transfer/__init__.py`[C4]；V1 超时追踪、批量读取、混合截断与 D 端 `PP=1` 校验见 `mooncake_connector.py`[C5][C7]；TP 整除与 `GQA + C8` 拦截见 `ascend_config.py`[C9]；`DCP` 交错对齐见 `platform.py`[C11]；V2 路由、单角色守卫与 `failed_recving` 上报见 `mooncake/{connector,base_worker,pull_scheduler}.py`[C12]；逐层推送入口与 `256` 段上限 / `33 s` 传输超时算式见 `mooncake_layerwise_connector.py` 与 `utils/utils.py`[C15][C16]。
-- **推导与待核边界**：`5,448 / 1,192 KiB` 地址算式、`TP4 → TP2` `r_head = 2`、3 层流水线省 `1` 单位及 `Qwen3-8B` `3 × 36 × 2 = 216` 段均为公式严格推导[D]，`64 KiB` / `1` 单位耗时为教学设定[A]；跨机 RoCE、Layerwise 逐层推加速比、V2 故障注入触发 `failed_recving → recompute` 与 D2RH 两跳在集群的实测时延拆解尚无本站 910B3 真机实测数据[I]。
+- **核心连接器、校验与超时（`v0.30.0`）**：注册表见 `kv_transfer/__init__.py`[C4]；V1 超时追踪、批量读取、混合截断与 D 端 `PP=1` 校验见 `mooncake_connector.py`[C5][C7]；TP 整除与 `GQA + C8` 拦截见 `ascend_config.py`[C9]；`DCP` 交错对齐见 `platform.py`[C11]；V2 路由、单角色守卫与 `failed_recving` 上报见 `mooncake/{connector,base_worker,pull_scheduler}.py`[C12]；V2 早期批级拉取见 `v0.30.0` `pull_worker.py`[C18]，`v0.34.0+` / `main` 的 `pull_transfer_mode="request"|"batch"` 独立逐请求拉取路径见 `main` `pull_worker.py`[C19][C20]；逐层推送入口与 `256` 段上限 / `33 s` 传输超时算式见 `mooncake_layerwise_connector.py` 与 `utils/utils.py`[C15][C16]。
+- **推导与待核边界**：`5,448 / 1,192 KiB` 地址算式、`TP4 → TP2` `r_head = 2`、3 层流水线省 `1` 单位、`2/3/4/40 ms` 队头屏障账（`12.25 vs 40 ms`）及 `Qwen3-8B` `3 × 36 × 2 = 216` 段均为公式严格推导[D]，`64 KiB` / `1` 单位耗时为教学设定[A]；跨机 RoCE、Layerwise 逐层推加速比、V2 故障注入触发 `failed_recving → recompute` 与 D2RH 两跳在集群的实测时延拆解尚无本站 910B3 真机实测数据[I]。

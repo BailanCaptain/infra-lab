@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { runWikiIngestCli } from "../wiki-ingest";
 import { selectIngestFeatures, selectIntegrationDrafts } from "./ingest";
 import { handbookFixture, wikiFixture } from "./test-fixture";
 
@@ -22,7 +23,7 @@ describe("ingest selection boundary", () => {
     expect(run.stderr).toContain("--job-budget-usd");
     expect(existsSync(join(f.root, "wiki"))).toBe(false);
   });
-  it("rejects invalid execution options before reading repositories or creating outputs", () => {
+  it("rejects invalid execution options before reading repositories or creating outputs", async () => {
     const f = wikiFixture();
     fixtures.push(f);
     f.write(
@@ -34,13 +35,13 @@ describe("ingest selection boundary", () => {
       ["--concurrency", "0"],
       ["--timeout-min", "-1"],
     ]) {
-      const run = f.cli("wiki-ingest", ["--seeds", "seeds.yaml", ...args]);
+      const run = await runWikiIngestCli(["--seeds", "seeds.yaml", ...args], { root: f.root });
       expect(run.status).toBe(1);
       expect(run.stderr).toContain("必须是正整数");
       expect(existsSync(join(f.root, "wiki"))).toBe(false);
     }
   });
-  it("refuses an existing checkout at a different commit before invoking the agent", () => {
+  it("refuses an existing checkout at a different commit before invoking the agent", async () => {
     const f = wikiFixture();
     fixtures.push(f);
     f.write("repo/a.py", "old\n");
@@ -51,12 +52,12 @@ describe("ingest selection boundary", () => {
       "seeds.yaml",
       `repos:\n  r:\n    url: https://example.test/r\n    path: repo\n    refs: {main: ${old}}\nfeatures: []\n`,
     );
-    const run = f.cli("wiki-ingest", ["--seeds", "seeds.yaml", "--phase", "extract"]);
+    const run = await runWikiIngestCli(["--seeds", "seeds.yaml", "--phase", "extract"], { root: f.root });
     expect(run.status).toBe(1);
     expect(run.stderr).toContain("钉住");
     expect(existsSync(join(f.root, "wiki/_drafts"))).toBe(false);
   });
-  it("CLI dry-run does not create output directories or integrate old drafts", () => {
+  it("CLI dry-run does not create output directories or integrate old drafts", async () => {
     const f = wikiFixture();
     fixtures.push(f);
     f.write(
@@ -64,18 +65,23 @@ describe("ingest selection boundary", () => {
       "repos:\n  r:\n    url: https://example.test/r\n    path: repo\n    refs: {main: 28bf3a2e}\nfeatures: []\n",
     );
     f.write("wiki/HANDBOOK.md", handbookFixture());
-    const defaultDry = f.cli("wiki-ingest", ["--seeds", "seeds.yaml", "--dry-run"]);
+    const defaultDry = await runWikiIngestCli(["--seeds", "seeds.yaml", "--dry-run"], { root: f.root });
     expect(defaultDry.status).toBe(0);
     expect(defaultDry.stdout).not.toContain("整合计划");
-    const dry = f.cli("wiki-ingest", ["--seeds", "seeds.yaml", "--phase", "all", "--dry-run"]);
+    const dry = await runWikiIngestCli(["--seeds", "seeds.yaml", "--phase", "all", "--dry-run"], {
+      root: f.root,
+    });
     expect(dry.status, dry.stderr).toBe(0);
     expect(dry.stdout).toContain("不读取旧草稿");
     expect(existsSync(join(f.root, "wiki/_drafts"))).toBe(false);
-    const standalone = f.cli("wiki-ingest", ["--seeds", "seeds.yaml", "--phase", "integrate", "--dry-run"]);
+    const standalone = await runWikiIngestCli(
+      ["--seeds", "seeds.yaml", "--phase", "integrate", "--dry-run"],
+      { root: f.root },
+    );
     expect(standalone.status).toBe(1);
     expect(standalone.stderr).toContain("显式");
   });
-  it("explicitly rejects deprecated --pr before reading seeds or starting extraction", () => {
+  it("explicitly rejects deprecated --pr before reading seeds or starting extraction", async () => {
     const f = wikiFixture();
     fixtures.push(f);
     f.write(
@@ -87,7 +93,7 @@ describe("ingest selection boundary", () => {
       ["--pr=20097"],
       ["--seeds", "seeds.yaml", "--pr", "20097", "--dry-run"],
     ]) {
-      const run = f.cli("wiki-ingest", args);
+      const run = await runWikiIngestCli(args, { root: f.root });
       expect(run.status).toBe(1);
       expect(run.stderr).toContain("--pr");
       expect(existsSync(join(f.root, "wiki"))).toBe(false);

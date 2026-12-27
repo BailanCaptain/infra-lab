@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { runWikiLineageCli } from "../wiki-lineage";
 import { buildParamPage } from "./params/pages";
 import { scanSources } from "./params/scan";
 import { wikiFixture } from "./test-fixture";
@@ -49,7 +50,9 @@ describe("wiki:lineage git errors", () => {
     expect(failed.status).toBe(1);
     expect(failed.stdout).not.toContain("| does-not-exist | 无 |");
     expect(failed.stderr).toContain("does-not-exist");
-    const absent = f.cli("wiki-lineage", ["not_present", "--refs", "main", "--seeds", "seeds.yaml"]);
+    const absent = runWikiLineageCli(["not_present", "--refs", "main", "--seeds", "seeds.yaml"], {
+      root: f.root,
+    });
     expect(absent.status, absent.stderr).toBe(0);
     expect(absent.stdout).toContain("| main | 无 |");
   });

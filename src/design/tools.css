@@ -1,83 +1,47 @@
 /* ==========================================================================
-   Mission-Control Engineering Workbench — Silicon Monograph × Optical Instrument
-   Single-source optical primitives across stations (Calculator, Doctor, Knobs).
+   Embedded Engineering Tools & FormulaRuler — Silicon Monograph × Optical Instrument
    Radii: 4px / 8px / 12px. Zero 999px pills.
    ========================================================================== */
 
 /* ---------- 1. Semantic 5-Channel Tone Engine (--wt-fg / --wt-bg / --wt-bd) ---------- */
 
-:where(
-  .is-error,
-  .is-danger,
-  .is-blocker,
-  .is-life-trap,
-  .is-retired,
-  .is-failed,
-  .is-oom,
-  .is-blocked,
-  .is-trap,
-  .wt-calc-inline-alert,
-  .wt-resolver-error
-) {
+:where(.is-error, .is-danger, .is-blocked) {
   --wt-fg: var(--color-danger-ink);
   --wt-bg: var(--color-danger-soft);
   --wt-bd: var(--color-danger);
 }
 
-:where(
-  .is-warn,
-  .is-perf-trap,
-  .is-life-v030,
-  .is-caution,
-  .is-overridden,
-  .is-tight,
-  .wt-legacy-badge,
-  .wt-boundary-strip
-) {
+:where(.is-warn, .is-tight) {
   --wt-fg: var(--color-weight-ink);
   --wt-bg: var(--color-weight-soft);
   --wt-bd: var(--color-weight);
 }
 
-:where(
-  .is-token,
-  .is-pass,
-  .is-passed,
-  .is-rewrite,
-  .is-synergy,
-  .is-known,
-  .is-c,
-  .is-mapped,
-  .is-high,
-  .is-entry-cli,
-  .is-life-active,
-  .is-extracted,
-  .is-clean
-) {
+:where(.is-token, .is-pass, .is-c) {
   --wt-fg: var(--color-token-ink);
   --wt-bg: var(--color-token-soft);
   --wt-bd: var(--color-token);
 }
 
-:where(.is-kv, .is-m, .is-medium, .is-entry-json, .is-life-main, .is-prefill, .wt-badge-scope) {
+:where(.is-kv, .is-m, .is-prefill) {
   --wt-fg: var(--color-kv-ink);
   --wt-bg: var(--color-kv-soft);
   --wt-bd: var(--color-kv);
 }
 
-:where(.is-comm, .is-i, .is-cascade, .is-entry-env, .wt-rewrite-kind) {
+:where(.is-comm, .is-i) {
   --wt-fg: var(--color-comm-ink);
   --wt-bg: var(--color-comm-soft);
   --wt-bd: var(--color-comm);
 }
 
-:where(.is-accent, .is-root, .is-silent-reset, .is-info) {
+:where(.is-accent, .is-info) {
   --wt-fg: var(--color-accent-hover);
   --wt-bg: var(--color-accent-soft);
   --wt-bd: var(--color-accent);
 }
 
-/* ---------- 2. Edge-to-Edge Split-IDE Shell & Embedded Container ---------- */
+/* ---------- 2. Container & Shared Layout Primitives ---------- */
 
 .wt-root {
   display: flex;
@@ -107,30 +71,7 @@
   border-radius: var(--radius-md);
 }
 
-.wt-empty-state {
-  padding: 20px 14px;
-  text-align: center;
-  font-size: 12.5px;
-  color: var(--color-ink-muted);
-
-  &.wt-empty-state {
-    border: 1px dashed var(--color-line-strong);
-    border-radius: var(--radius-md);
-  }
-}
-
-/* ---------- 3. Shared Layout Primitives (Stacks, Rows, Bars, Surfaces) ---------- */
-
-:where(
-  .wt-section,
-  .wt-findings-list,
-  .wt-field,
-  .wt-boundary-stack,
-  .wt-boundary-body,
-  .wt-boundary-draft-editor,
-  .wt-verdict-item,
-  .fr-more-body
-) {
+:where(.wt-field, .fr-more-body) {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -138,16 +79,7 @@
 }
 
 :where(
-  .wt-embedded-title-group,
-  .wt-presets,
   .wt-controls-bar,
-  .wt-env-pills,
-  .wt-deeplinks,
-  .wt-source-links,
-  .wt-deferred-tags,
-  .wt-summary-left,
-  .wt-boundary-actions,
-  .wt-insight-steps,
   .fr-head-left,
   .fr-head-actions,
   .fr-primary-bar,
@@ -162,20 +94,7 @@
   min-width: 0;
 }
 
-:where(
-  .wt-sub-strip,
-  .wt-editor-head,
-  .wt-section-head,
-  .wt-finding-head,
-  .wt-finding-footer,
-  .wt-calc-cli-head,
-  .wt-calc-inline-alert-row,
-  .wt-boundary-draft-head,
-  .wt-notice-deferred-head,
-  .fr-head,
-  .fr-footer,
-  .fr-more-summary
-) {
+:where(.fr-head, .fr-footer, .fr-more-summary) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -184,7 +103,7 @@
   min-width: 0;
 }
 
-:where(.wt-card, .wt-editor-card, .wt-finding-card, .wt-insight-card, .wt-notice-deferred, .fr-stage-card) {
+:where(.wt-card, .wt-editor-card, .fr-stage-card) {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -214,18 +133,8 @@
   cursor: not-allowed;
 }
 
-.wt-sub-strip {
-  min-height: 36px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--color-line);
-  background: var(--color-surface);
-}
+/* ---------- 3. Buttons, Segmented Controls & Form Inputs ---------- */
 
-/* ---------- 5. Buttons, Segmented Controls, Micro-Tags & Inputs ---------- */
-
-.wt-subtitle,
-.wt-section-meta,
-.wt-insight-meta,
 .fr-footer-meta {
   margin: 0;
   font-size: 12px;
@@ -266,15 +175,7 @@
   }
 }
 
-:where(
-  .wt-preset-btn,
-  .wt-undo-btn,
-  .wt-open-workbench,
-  .wt-ev-legend-trigger,
-  .wt-3d-overflow-link,
-  .wt-code-fence-btn,
-  .wt-assistant-btn
-) {
+:where(.wt-preset-btn, .wt-open-workbench, .wt-code-fence-btn, .wt-assistant-btn) {
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -316,38 +217,6 @@
   }
 }
 
-:where(
-  .wt-baseline-pill,
-  .wt-stat-pill,
-  .wt-badge-evidence,
-  .wt-badge-judgment,
-  .wt-badge-scope,
-  .wt-ev-pill,
-  .wt-ev-mini,
-  .wt-env-pill,
-  .wt-deferred-tag,
-  .wt-rewrite-kind,
-  .wt-legacy-badge,
-  .wt-demo-badge,
-  .wt-editor-role,
-  .wt-verdict-estimate-pill,
-  .wt-verdict-estimate-badge,
-  .wt-boundary-badge,
-  .wt-insight-step
-) {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  border: 1px solid color-mix(in srgb, var(--wt-bd, var(--color-line)) 44%, var(--color-line));
-  background: var(--wt-bg, var(--color-surface-sunken));
-  color: var(--wt-fg, var(--color-ink-2));
-  font: 600 11px / 17px var(--font-mono);
-  white-space: nowrap;
-}
-
-.wt-presets-label,
 .wt-field-label,
 .fr-control-label {
   font-size: 11.5px;
@@ -374,21 +243,21 @@
   box-sizing: border-box;
 }
 
-.wt-checkbox-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-
-  & input {
-    accent-color: var(--color-accent);
-  }
+.wt-select::picker-icon {
+  display: none;
+  content: none;
 }
 
-.wt-textarea,
-.wt-resolver-json-input {
+.wt-select::-ms-expand {
+  display: none;
+}
+
+.wt-root select option {
+  background-color: var(--color-surface-elevated);
+  color: var(--color-ink);
+}
+
+.wt-textarea {
   width: 100%;
   min-height: 150px;
   padding: 9px 11px;
@@ -401,161 +270,7 @@
   box-sizing: border-box;
 }
 
-.wt-textarea-compact,
-.wt-resolver-json-input {
-  min-height: 92px;
-}
-
-:where(.wt-editor-title, .wt-section-title, .wt-finding-title, .wt-insight-title, .wt-notice-deferred-title) {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--color-ink);
-}
-
-/* ---------- 6. Banners, Findings, Tables, Diff & DeepLinks ---------- */
-
-:where(
-  .wt-summary-bar,
-  .wt-handoff-banner,
-  .wt-ev-legend-bar,
-  .wt-boundary-strip,
-  .wt-calc-inline-alert,
-  .wt-resolver-error
-) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-  padding: 7px 10px;
-  border-radius: 4px;
-  border: 1px solid color-mix(in srgb, var(--wt-bd, var(--color-line)) 42%, var(--color-line));
-  border-left: 3px solid var(--wt-bd, var(--color-ink));
-  background: color-mix(in srgb, var(--wt-bg, var(--color-surface-sunken)) 40%, var(--color-surface));
-  color: var(--wt-fg, var(--color-ink));
-  font-size: 12px;
-}
-
-.wt-calc-inline-alert,
-.wt-resolver-error {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 3px;
-  color: var(--color-ink);
-}
-
-.wt-ev-legend-bar {
-  border-left-width: 1px;
-  justify-content: flex-start;
-  background: var(--color-surface-sunken);
-  font-size: 11.5px;
-}
-
-.wt-pass-banner,
-.wt-warn-banner,
-.wt-blocked-banner {
-  font-weight: 700;
-  color: var(--color-token-ink);
-}
-.wt-warn-banner {
-  color: var(--color-weight-ink);
-}
-.wt-blocked-banner {
-  color: var(--color-danger-ink);
-}
-
-.wt-finding-card {
-  border-left: 3px solid var(--wt-bd, var(--color-line-strong));
-}
-
-.wt-finding-msg,
-.wt-finding-remediation {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-
-.wt-finding-remediation {
-  padding: 6px 9px;
-  border-radius: 4px;
-  background: var(--color-surface-sunken);
-  font-size: 12px;
-}
-
-.wt-finding-footer,
-.fr-more-details {
-  padding-top: 6px;
-  border-top: 1px solid var(--color-line);
-}
-
-.wt-table-wrap {
-  width: 100%;
-  overflow-x: auto;
-  border-radius: 4px;
-  border: 1px solid var(--color-line);
-  background: var(--color-surface);
-}
-
-.wt-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-
-  & th,
-  & td {
-    padding: 6px 9px;
-    border-bottom: 1px solid var(--color-line);
-    text-align: left;
-    vertical-align: top;
-  }
-
-  & th {
-    background: var(--color-surface-sunken);
-    font: 700 11px var(--font-mono);
-    color: var(--color-ink-2);
-  }
-}
-
-.wt-code-inline {
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--color-surface-sunken);
-  font: 11.5px var(--font-mono);
-  overflow-wrap: anywhere;
-}
-
-.wt-source-link,
-.wt-source-link-plain,
-.wt-deeplink {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  box-sizing: border-box;
-  padding: 2px 7px;
-  border-radius: 4px;
-  border: 1px solid var(--color-line);
-  background: var(--color-surface-sunken);
-  color: var(--color-ink-2);
-  font-size: 11.5px;
-  text-decoration: none;
-  overflow-wrap: anywhere;
-
-  &:is(.wt-source-link, .wt-source-link-plain) {
-    font: 11px var(--font-mono);
-    color: var(--color-kv-ink);
-  }
-  &:is(.wt-source-link, .wt-deeplink):hover {
-    border-color: var(--color-ink);
-    color: var(--color-ink);
-  }
-}
-
-.wt-deeplink-label,
-.wt-boundary-expand-hint {
-  font-weight: 600;
-}
+/* ---------- 4. Wiki Code Fence Toolbar & FormulaRuler ---------- */
 
 .wt-wiki-codeblock {
   position: relative;
@@ -571,60 +286,9 @@
   background: var(--color-surface-sunken);
 }
 
-/* Deployment details and inline calculators */
-
-.wt-root-full > :where(.wt-section, .wt-notice-deferred) {
-  margin: 10px 14px;
-}
-
-.wt-calc-4q-grid,
-.wt-insights-grid,
-.wt-verdict-strip {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-}
-
-.wt-verdict-strip {
-  gap: 8px 14px;
-  padding: 10px 12px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-line);
-  border-left: 3px solid var(--wt-bd, var(--color-token));
-  background: var(--color-surface-sunken);
-
-  & .wt-verdict-item {
-    gap: 2px;
-  }
-  & .wt-verdict-estimate-badge {
-    grid-column: 1 / -1;
-    white-space: normal;
-    flex-wrap: wrap;
-  }
-  & .wt-verdict-cta-bar {
-    grid-column: 1 / -1;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid var(--color-line);
-  }
-}
-
-.wt-verdict-label,
-.wt-verdict-sub {
-  font-size: 11.5px;
-  color: var(--color-ink-muted);
-  overflow-wrap: anywhere;
-}
-
-.wt-verdict-value,
-.wt-insight-value {
-  font: 700 15px var(--font-mono);
-  color: var(--color-ink);
-  overflow-wrap: anywhere;
+.fr-more-details {
+  padding-top: 6px;
+  border-top: 1px solid var(--color-line);
 }
 
 .fr-budget-swatch {
@@ -647,14 +311,6 @@
   font-size: 12px;
 }
 
-.wt-boundary-details,
-.wt-boundary-details-summary,
-.wt-boundary-field-list {
-  font-size: 11.5px;
-  color: var(--color-ink-2);
-}
-
-/* FormulaRuler */
 .fr-seg-fieldset {
   border: 0;
   margin: 0;
@@ -669,7 +325,7 @@
     font-weight: 800;
   }
   & .fr-op {
-    color: var(--color-ink-faint);
+    color: var(--color-ink-muted);
   }
 }
 
@@ -682,196 +338,69 @@
   color: var(--wt-fg, var(--color-ink));
 }
 
-/* ---------- 9. Responsive Breakpoints (Mobile-First) ---------- */
+/* ---------- 5. Basalt Elevation, Scrollbars & Widescreen ---------- */
 
-@media (max-width: 768px) {
-  .wt-root :is(.wt-seg-btn, .wt-assistant-btn, .wt-preset-btn, .wt-open-workbench) {
-    white-space: normal;
-    text-align: left;
-    max-width: 100%;
-  }
-}
-
-@media (min-width: 769px) {
-  :is(.wt-verdict-strip, .wt-calc-4q-grid, .wt-insights-grid) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* ---------- 10. Anodized Basalt Machined Elevation & Specular Edges ---------- */
-
-:root[data-theme="basalt"]
-:where(.wt-card, .wt-editor-card, .wt-finding-card, .wt-insight-card, .fr-stage-card, .wt-segmented) {
+:root[data-theme="basalt"] :where(.wt-card, .wt-editor-card, .fr-stage-card, .wt-segmented) {
   box-shadow: var(--inset-elevated);
 }
 
-:root[data-theme="basalt"] :where(.wt-textarea, .wt-resolver-json-input) {
+:root[data-theme="basalt"] .wt-textarea {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
-/* ---------- 11. Slim 5px Arrowless Custom Scrollbars Across All Workbench Panes ---------- */
-
-:where(.wt-table-wrap, .wt-textarea, .wt-resolver-json-input)::-webkit-scrollbar {
+.wt-textarea::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
 
-:where(.wt-table-wrap, .wt-textarea, .wt-resolver-json-input)::-webkit-scrollbar-track {
+.wt-textarea::-webkit-scrollbar-track {
   background: transparent;
 }
 
-:where(.wt-table-wrap, .wt-textarea, .wt-resolver-json-input)::-webkit-scrollbar-thumb {
+.wt-textarea::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: color-mix(in srgb, var(--color-ink) 18%, transparent);
 }
 
-:where(.wt-table-wrap, .wt-textarea, .wt-resolver-json-input)::-webkit-scrollbar-thumb:hover {
+.wt-textarea::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--color-ink) 34%, transparent);
 }
-
-@supports not selector(::-webkit-scrollbar) {
-  :where(.wt-table-wrap, .wt-textarea, .wt-resolver-json-input) {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-line-strong) transparent;
-  }
-}
-
-/* ---------- 12. Widescreen 2K / 4K Workbench Scaling (>= 1720px & >= 2200px) ---------- */
 
 @media (min-width: 1720px) {
   .wt-root {
     font-size: 15px;
     line-height: 1.56;
   }
-
-  .wt-sub-strip {
-    min-height: 42px;
-    padding: 0 22px;
-  }
-
-  :where(
-    .wt-editor-title,
-    .wt-section-title,
-    .wt-finding-title,
-    .wt-insight-title,
-    .wt-notice-deferred-title
-  ) {
-    font-size: 14.5px;
-  }
-
-  :where(.wt-subtitle, .wt-section-meta, .wt-insight-meta, .fr-footer-meta, .wt-empty-state) {
+  .fr-footer-meta {
     font-size: 13.5px;
   }
-
   .wt-seg-btn,
-  :where(
-    .wt-preset-btn,
-    .wt-undo-btn,
-    .wt-open-workbench,
-    .wt-ev-legend-trigger,
-    .wt-3d-overflow-link,
-    .wt-code-fence-btn,
-    .wt-assistant-btn
-  ) {
+  :where(.wt-preset-btn, .wt-open-workbench, .wt-code-fence-btn, .wt-assistant-btn) {
     padding: 5px 11px;
     font-size: 13.5px;
   }
-
-  :where(
-    .wt-baseline-pill,
-    .wt-stat-pill,
-    .wt-badge-evidence,
-    .wt-badge-judgment,
-    .wt-badge-scope,
-    .wt-ev-pill,
-    .wt-ev-mini,
-    .wt-env-pill,
-    .wt-deferred-tag,
-    .wt-rewrite-kind,
-    .wt-legacy-badge,
-    .wt-demo-badge,
-    .wt-editor-role,
-    .wt-verdict-estimate-pill,
-    .wt-verdict-estimate-badge,
-    .wt-boundary-badge,
-    .wt-insight-step
-  ) {
-    padding: 2px 7px;
-    font-size: 12px;
-    line-height: 19px;
-  }
-
-  :where(.wt-presets-label, .wt-field-label, .fr-control-label, .wt-verdict-label, .wt-verdict-sub) {
+  :where(.wt-field-label, .fr-control-label) {
     font-size: 13px;
   }
-
   .wt-select {
     height: 34px;
     padding: 0 30px 0 11px;
     font-size: 14px;
   }
-
-  .wt-checkbox-label,
-  .wt-finding-remediation,
-  .wt-table,
-  :where(
-    .wt-summary-bar,
-    .wt-handoff-banner,
-    .wt-ev-legend-bar,
-    .wt-boundary-strip,
-    .wt-calc-inline-alert,
-    .wt-resolver-error
-  ) {
-    font-size: 13.5px;
-  }
-
-  .wt-finding-msg {
-    font-size: 14px;
-    line-height: 1.58;
-  }
-
-  .wt-table th,
-  .wt-table td {
-    padding: 8px 11px;
-  }
-
-  .wt-table th {
-    font-size: 12px;
-  }
-
-  :where(.wt-textarea, .wt-resolver-json-input) {
+  .wt-textarea {
     font-size: 13.5px;
     line-height: 1.6;
   }
-
-  .wt-code-inline,
-  .wt-source-link,
-  .wt-source-link-plain,
-  .wt-deeplink {
-    font-size: 12.5px;
-  }
-
-  .wt-verdict-value,
-  .wt-insight-value {
-    font-size: 17px;
-  }
-
   .fr-takeaway {
     font-size: 13.5px;
   }
-
-  .fr-budget-legend-item,
-  .wt-boundary-details,
-  .wt-boundary-details-summary,
-  .wt-boundary-field-list {
+  .fr-budget-legend-item {
     font-size: 12.5px;
   }
-
   .fr-equation {
     font-size: 14.5px;
   }
-
-  :where(.wt-card, .wt-editor-card, .wt-finding-card, .wt-insight-card, .fr-stage-card) {
+  :where(.wt-card, .wt-editor-card, .fr-stage-card) {
     padding: 13px 16px;
     gap: 10px;
   }
@@ -881,146 +410,20 @@
   .wt-root {
     font-size: 16.5px;
   }
-
-  .wt-sub-strip {
-    min-height: 46px;
-    padding: 0 28px;
-  }
-
-  :where(
-    .wt-editor-title,
-    .wt-section-title,
-    .wt-finding-title,
-    .wt-insight-title,
-    .wt-notice-deferred-title
-  ) {
-    font-size: 16px;
-  }
-
-  :where(.wt-subtitle, .wt-section-meta, .wt-insight-meta, .fr-footer-meta) {
+  .fr-footer-meta {
     font-size: 14.5px;
   }
-
   .wt-seg-btn,
-  :where(
-    .wt-preset-btn,
-    .wt-undo-btn,
-    .wt-open-workbench,
-    .wt-ev-legend-trigger,
-    .wt-3d-overflow-link,
-    .wt-code-fence-btn,
-    .wt-assistant-btn
-  ) {
+  :where(.wt-preset-btn, .wt-open-workbench, .wt-code-fence-btn, .wt-assistant-btn) {
     padding: 6px 13px;
     font-size: 14.5px;
   }
-
-  :where(
-    .wt-baseline-pill,
-    .wt-stat-pill,
-    .wt-badge-evidence,
-    .wt-badge-judgment,
-    .wt-badge-scope,
-    .wt-ev-pill,
-    .wt-ev-mini,
-    .wt-env-pill,
-    .wt-deferred-tag,
-    .wt-rewrite-kind,
-    .wt-legacy-badge,
-    .wt-demo-badge,
-    .wt-editor-role,
-    .wt-verdict-estimate-pill,
-    .wt-verdict-estimate-badge,
-    .wt-boundary-badge,
-    .wt-insight-step
-  ) {
-    font-size: 13px;
-    line-height: 20px;
-  }
-
   .wt-select {
     height: 38px;
     padding: 0 32px 0 12px;
     font-size: 15px;
   }
-
-  .wt-finding-msg {
-    font-size: 15px;
-  }
-
-  :where(.wt-textarea, .wt-resolver-json-input) {
+  .wt-textarea {
     font-size: 14.5px;
   }
-
-  .wt-verdict-value,
-  .wt-insight-value {
-    font-size: 19px;
-  }
-}
-
-.wt-inline-inputs {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
-  gap: 10px 14px;
-  margin-block: 14px;
-}
-.wt-inline-inputs label {
-  font-size: 12px;
-  color: var(--color-ink-muted);
-  min-width: 0;
-}
-.wt-inline-inputs :where(input, select) {
-  display: block;
-  width: 100%;
-  min-width: 0;
-  margin-top: 4px;
-  padding: 5px;
-  font: 12px var(--font-mono);
-  color: var(--color-ink);
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
-  background-color: var(--color-canvas);
-}
-.wt-inline-inputs select {
-  display: inline-block;
-  vertical-align: top;
-  -webkit-appearance: none;
-  appearance: none;
-  padding-right: 26px;
-  background-image: var(--select-chevron);
-  background-repeat: no-repeat;
-  background-position: right 6px center;
-}
-.wt-select::picker-icon,
-.wt-inline-inputs select::picker-icon {
-  display: none;
-  content: none;
-}
-.wt-select::-ms-expand,
-.wt-inline-inputs select::-ms-expand {
-  display: none;
-}
-.wt-root select option {
-  background-color: var(--color-surface-elevated);
-  color: var(--color-ink);
-}
-
-.wt-cache-architecture {
-  padding: 14px 16px;
-  border: 1px solid var(--color-line);
-  border-left: 3px solid var(--color-token);
-  border-radius: 6px;
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--color-ink);
-  background: var(--color-surface-elevated);
-  overflow-wrap: anywhere;
-}
-.wt-cache-architecture > p {
-  margin: 8px 0;
-}
-.wt-cache-architecture > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }

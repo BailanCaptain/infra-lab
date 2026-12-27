@@ -174,7 +174,7 @@ file: token-template-positions
 
 注意**占独立词表编号不等于 `special=true`**。许多思考模型将 `<|im_start|>` / `<|im_end|>` 标为 `special=true`，却把 `<think>` 作为新增词元（added token）标为 `special=false`，以便 `skip_special_tokens=true` 反分词时隐去角色控制符而保留思考标签。
 
-普通聊天请求由前端 `API Server` 完成文本编解码。传到 `EngineCore` 后，这段提示词以整数编号参与调度和查表。进程间还会传请求 ID 和采样参数。结构化输出是个例外，引擎在未跳过分词器初始化时也能使用分词器来约束生成。下图只追踪文本与编号的转换。
+普通聊天请求由前端 `API Server` 完成文本编解码。传到后端核心调度与执行进程 `EngineCore` 后，这段提示词以整数编号参与调度和查表。进程间还会传请求 ID 和采样参数。结构化输出是个例外，引擎在未跳过分词器初始化时也能使用分词器来约束生成。下图只追踪文本与编号的转换。
 
 ```wiki-diagram
 file: token-specimen-chat-pipeline
@@ -183,7 +183,7 @@ file: token-specimen-chat-pipeline
 排查对话长度与编码差异时，牢记三条主机侧规则：
 
 1. **`prompt_len` 统计的是套完模板后的完整编号序列**：系统提示、历史多轮消息、全部 `<|im_start|>` / `<|im_end|>` 边界符与助手引导符均计入 `prompt_token_ids`；只数最新一句用户裸文本永远对不上服务端校验长度。
-2. **一步直出编号，防二次编码重塞 BOS（序列起始符）**：`safe_apply_chat_template` 默认以 `tokenize=True` 直出扁平 `list[int]`（未显式指定 `return_dict` 时设为 `False`，以 兼容 Transformers v5）。线下若先用 `tokenize=False` 拿文本再调 `tokenizer.encode(...)`，必须传 `add_special_tokens=False`，否则重复插入 BOS 会改变长度并令 Prefix Caching 哈希发生变化。对比两次编码还要固定消息正文、分词器版本、模板文本和模板变量。
+2. **一步直出编号，防二次编码重塞 BOS（序列起始符）**：`safe_apply_chat_template` 默认以 `tokenize=True` 直出扁平 `list[int]`（未显式指定 `return_dict` 时设为 `False`，以兼容 Transformers v5）。线下若先用 `tokenize=False` 拿文本再调 `tokenizer.encode(...)`，必须传 `add_special_tokens=False`，否则重复插入 BOS 会改变长度并令前缀缓存（Prefix Caching，按输入编号块哈希复用历史 KV 的机制）哈希发生变化。对比两次编码还要固定消息正文、分词器版本、模板文本和模板变量。
 3. **无模板目录调对话接口直接拒收**：`resolve_chat_template` 依次尝试「显式参数/命名模板 → `tools is None` 时的 `AutoProcessor` → `AutoTokenizer` → 内置回落模板」，四级皆空（常见于裸基座目录）即抛 `ChatTemplateResolutionError`。
 
 ## 生成的编号怎样变回文字？
@@ -217,12 +217,12 @@ file: token-fig-detokenizer-vocab-bounds
 
 `Qwen3` 也是源码中典型的“模型词表大于分词器日常编码上界”模型，入口与采样按各自用途采用不同上界：
 
-1. **请求入口双界兼容校验**：在 `v0.30.0` 中，只有传入非空编号序列且分词器已初始化，`InputProcessor._validate_model_input` 才 拦截负数（`min_input_id < 0`），并取分词器最大编号 `tokenizer.max_token_id`（`HfTokenizer` 取词表最大 ID 与 `tokenizer.vocab_size` 较大值）和模型词表末行 `model_vocab_size - 1` 的较大上界：
+1. **请求入口双界兼容校验**：在 `v0.30.0` 中，只有传入非空编号序列且分词器已初始化，`InputProcessor._validate_model_input` 才拦截负数（`min_input_id < 0`），并取分词器最大编号 `tokenizer.max_token_id`（`HfTokenizer` 取词表最大 ID 与 `tokenizer.vocab_size` 较大值）和模型词表末行 `model_vocab_size - 1` 的较大上界：
 
 $$0 \le \text{token\_id} \le \max(\text{tokenizer.max\_token\_id},\; \text{model\_vocab\_size} - 1)$$
 
 满足上述前提时，越界编号在主机入口触发 `Token id … is out of vocabulary`。跳过分词器初始化时，调用方要自行校验编号。采样侧则按用途区分：白名单 `allowed_token_ids` 直接索引 `logits` 列，按 `0 <= id < model_vocab_size` 校验；禁用词 `bad_words` 经分词器编码后按 `0 <= id <= tokenizer.max_token_id` 校验。
-2. **提示词编号的交接**：校验通过后，`AsyncLLM.add_request` 在前端登记反分词器状态并经 ZMQ 将整数序列发往 `EngineCore`；待排上预算后，昇腾 `NPUModelRunner._prepare_inputs` 才在[设备内存](device-memory.md)（HBM）构造 `input_ids` 与 `positions` 张量送入[嵌入查表](embedding.md)。注意入口只有 `4` 个 token 整数仅代表序列占 `4` 个位置，NPU 显存仍需常驻数 GiB 模型权重、分页 KV 块池与前向激活，切勿把主机整数个数当作设备显存开销。
+2. **提示词编号的交接**：校验通过后，`AsyncLLM.add_request` 在前端登记反分词器状态并经跨进程消息队列 ZMQ（ZeroMQ）将整数序列发往 `EngineCore`；待排上预算后，昇腾 `NPUModelRunner._prepare_inputs` 才在[设备内存](device-memory.md)（HBM）构造 `input_ids` 与 `positions` 张量送入[嵌入查表](embedding.md)。注意入口只有 `4` 个 token 整数仅代表序列占 `4` 个位置，NPU 显存仍需常驻数 GiB 模型权重、分页 KV 块池与前向激活，切勿把主机整数个数当作设备显存开销。
 
 ### DeepSeek Recipe：控制标记与用户文字怎样分开
 

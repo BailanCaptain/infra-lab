@@ -5,5 +5,5 @@ caption: 同一组 6 词分数在 T=0.5、1、2 下的概率分布重塑（尾�
 pins:
   - source: vllm@ced6857a:vllm/v1/sample/sampler.py#L250-L299
     symbols: [temperature, all_greedy]
-  - source: vllm@ced6857a:vllm/v1/sample/ops/topk_topp_sampler.py#L220-L370
+  - source: vllm@ced6857a:vllm/v1/sample/ops/topk_topp_sampler.py#L455-L486
     symbols: [random_sample, exponential_, argmax]

@@ -5,16 +5,16 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-03"
+updated: "2026-12-27"
 summary: >-
-  四版本均在上游与昇腾支持通用滑窗注意力（SlidingWindowSpec + sparse_mode=4）；面向 DeepSeek-V4.1 的有界回放演进清晰分界在 v0.30.0（仅具 STATE_RING_ROWS=32 与 make_swa_cache_spec，尚无有界回放模块）与 v0.32.0rc+（新增 bounded_replay 参数、MRV2 第二代模型执行器的 DecoderReplayState 子批收拢与 AscendDecoderReplayLayers）。
+  四版本均支持通用滑窗注意力（v0.30.0–v0.34.0 为 SlidingWindowSpec，main 合并进统一 AttentionSpec + ManagerConfig 并由昇腾 core/kv_cache_compat.py 兼容，底层均配 sparse_mode=4）；面向 DeepSeek-V4.1 的有界回放分界在 v0.30.0 与 v0.32.0rc+（新增 bounded_replay 与 MRV2 DecoderReplayState）。
 matrix:
   - aspect: 通用 SWA 规格与昇腾掩码算子
     cells:
       releases/v0.30.0: "上游 `SlidingWindowSpec` 配合昇腾 `attention_v1.py`（`sparse_mode=4`、`pre_tokens=sliding_window`、`next_tokens=0`） [C1][C3]"
       releases/v0.32.0rc: "延续 `SlidingWindowSpec` 与 `sparse_mode=4` 滑窗掩码配置"
       releases/v0.34.0: "延续通用 SWA 规格与 `sparse_mode=4` [C7][C9]"
-      main: "同 `v0.34.0`"
+      main: "上游 `vllm@65ada0c4:kv_cache_interface.py#L150-L563` 将 `SlidingWindowSpec` 合并为统一 `AttentionSpec` + `ManagerConfig`（昇腾经 `d9945916:core/kv_cache_compat.py#L72-L96` 兼容），底层延续 `sparse_mode=4` [C11][C12]"
   - aspect: DeepSeek-V4.1 SWA 环形状态与有界回放模块
     cells:
       releases/v0.30.0: "引入 `models/deepseek_v41/cache_config.py`（`STATE_RING_ROWS=32` 与 `make_swa_cache_spec`，Atlas A5 采用微缩放 8 位浮点配 BF16 缩放打包格式 `a5_mxfp8_bf16_scale`），尚无 `bounded_replay` 与 `decoder_replay_state.py` [C2]"
@@ -42,6 +42,8 @@ sources:
   - "vllm-ascend@7f89bbb5:vllm_ascend/models/deepseek_v41/cache_config.py#L30-L63"
   - "vllm-ascend@7f89bbb5:vllm_ascend/attention/attention_v1.py#L970-L995"
   - "vllm-ascend@9228f19e:vllm_ascend/models/deepseek_v41/decoder_replay_state.py#L38-L70"
+  - "vllm@65ada0c4:vllm/v1/kv_cache_interface.py#L150-L563"
+  - "vllm-ascend@d9945916:vllm_ascend/core/kv_cache_compat.py#L72-L96"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -4,7 +4,7 @@ import {
   citationCheck,
   extractRenderedHastText,
   parseCitationMarkdownAst,
-} from "../src/content/wiki/retrieve";
+} from "../src/content/wiki/citation-check";
 
 export const COVERAGE_REPORT_INSTRUCTION =
   '回答末尾必须附上隐藏的结构化覆盖状态：<!-- wiki-coverage: {"satisfied":true,"reason":"依据"} -->。satisfied 为 true 表示所问版本与结论有足够本库证据，false 表示材料不足，null 表示无法判明；正文保持自然语言。联网得来的新结论不算已收录。reason 说明范围，不能只凭检索分数判断。';

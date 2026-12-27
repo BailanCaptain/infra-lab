@@ -1,5 +1,5 @@
 import { ArrowRight, Network, Search, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
 import { PRIMARY_READING_PATH, PRIMARY_READING_STOPS } from "../../content/wiki/reading-paths";
@@ -133,6 +133,9 @@ function matchesQuery(page: RegistryEntry, q: string): boolean {
 
 const LEDGER_MODE_STORAGE_KEY = "infra-lab:ledger-mode";
 const LEGACY_LEDGER_MODE_STORAGE_KEY = "infer-lab:ledger-mode";
+const IS_APPLE_PLATFORM =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+const QUICK_SEARCH_SHORTCUT_LABEL = IS_APPLE_PLATFORM ? "⌘K" : "Ctrl K";
 const savedLedgerModeByKey = new Map<string, LedgerMode>();
 let lastSavedLedgerMode: LedgerMode | null = null;
 
@@ -184,6 +187,7 @@ export function MonographLedger({
   pages,
   toc,
   initialMode,
+  externalModeRequest,
   locationKey,
   restoreSavedMode = false,
   onPrefetchPage,
@@ -191,6 +195,7 @@ export function MonographLedger({
   pages: readonly RegistryEntry[];
   toc: readonly TocPart<RegistryEntry>[];
   initialMode?: LedgerMode | undefined;
+  externalModeRequest?: { readonly mode: LedgerMode; readonly nonce: number } | null | undefined;
   locationKey?: string | undefined;
   restoreSavedMode?: boolean | undefined;
   onPrefetchPage?: ((id: string) => void) | undefined;
@@ -200,19 +205,30 @@ export function MonographLedger({
   );
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const handledExternalNonceRef = useRef<number | null>(null);
 
-  const selectMode = (next: LedgerMode) => {
-    setModeState(next);
-    lastSavedLedgerMode = next;
-    writeStoredLedgerMode(next);
-    if (locationKey) savedLedgerModeByKey.set(locationKey, next);
-  };
+  const selectMode = useCallback(
+    (next: LedgerMode) => {
+      setModeState(next);
+      lastSavedLedgerMode = next;
+      writeStoredLedgerMode(next);
+      if (locationKey) savedLedgerModeByKey.set(locationKey, next);
+    },
+    [locationKey],
+  );
 
   useEffect(() => {
     if (initialMode) {
       setModeState(initialMode);
     }
   }, [initialMode]);
+
+  useEffect(() => {
+    if (!externalModeRequest || handledExternalNonceRef.current === externalModeRequest.nonce) return;
+    handledExternalNonceRef.current = externalModeRequest.nonce;
+    setQuery("");
+    selectMode(externalModeRequest.mode);
+  }, [externalModeRequest, selectMode]);
 
   // Global `/` focuses the ledger filter cleanly when not typing in another field.
   useEffect(() => {
@@ -434,7 +450,8 @@ export function MonographLedger({
             <div className="home-ledger-grid">{filteredSearchRows.map(renderLedgerRow)}</div>
           ) : (
             <p className="home-ledger-empty">
-              未匹配到「{query.trim()}」，可尝试缩写（如 KV、MLA、HCCL、ACLGraph）或按 ⌘K 检索全文。
+              未匹配到「{query.trim()}」，可尝试缩写（如 KV、MLA、HCCL、ACLGraph）或按{" "}
+              {QUICK_SEARCH_SHORTCUT_LABEL} 检索全文。
             </p>
           )}
         </div>

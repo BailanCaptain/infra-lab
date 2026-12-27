@@ -23,10 +23,10 @@ matrix:
       main: "与 `v0.34.0` 完全一致"
   - aspect: 草稿恢复、配置校验与协调器协议
     cells:
-      releases/v0.30.0: "强依赖 `LEASE_TTL_SEC`；尚无 MTP/DSpark 归属恢复、Engram 宿主表、`rfork_seed_removal_supported` 与错键 HTTP 404"
+      releases/v0.30.0: "缺必填会话地址/策略名抛 `ValueError` 走回退；强依赖 `LEASE_TTL_SEC`；示例协调器已具 `/remove_seed` 活跃租约 `409 draining`（心跳超时触发 GC 排空，`/get_seed` 无源回 `404`）；尚无 MTP/DSpark 归属恢复、Engram 宿主表、`rfork_seed_removal_supported` 与错键元数据 HTTP 404"
       releases/v0.32.0rc: "与 `v0.30.0` 一致"
-      releases/v0.34.0: "补齐 `#21333` DSpark 归属恢复、Engram 宿主表、`13` 项配置强校验与未知键告警、可选 `LEASE_TTL_SEC`、`409 draining` 与错 `seed_key` 返回 HTTP 404"
-      main: "与 `v0.34.0` 完全一致"
+      releases/v0.34.0: "补齐 `RForkConfigurationError` 配置硬中止、`#21333` DSpark 归属恢复、Engram 宿主表、`13` 项配置强校验与未知键告警、可选 `LEASE_TTL_SEC` 与错 `seed_key` 元数据返回 HTTP 404"
+      main: "与 `v0.34.0` 基本一致，另于 `d9945916` 增补 MLA `W_UV`/`W_UK_T` 稠密化处理（`rfork_loader.py`）[C5]"
 notes: |
   ### 早期外部补丁与历史归档边界
   - `v0.30.0` 之前的早期旧版（6 文件雏形）及早期独立工作分支（七份历史补丁 + 衔接差异终点 `3284850b`，曾含旧版兼容垫片 `compat.py`）已完成核验并在开源发布前退役移出公开仓库，仅留历史演进说明供追溯，严禁与现役四版本混池互通。
@@ -36,6 +36,7 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/model_loader/rfork/identity.py#L265-L295"
   - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L488-L502"
   - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

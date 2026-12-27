@@ -103,6 +103,9 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/ops/triton/v2/apply_grammar_bitmask.py#L28-L133'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_structured_output.py#L20-L163'
   - 'vllm-ascend@c09d3e20:vllm_ascend/patch/platform/patch_use_v2_model_runner.py#L18-L44'
+  - 'vllm@65ada0c4:vllm/v1/engine/core.py#L775-L805'
+  - 'vllm@65ada0c4:vllm/v1/structured_output/__init__.py#L473-L494'
+  - 'vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1390-L1414'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -132,7 +135,7 @@ origin: direct
 
 ## 结构化输出怎样让模型只写出合法格式？
 
-模型每生成一个 token，先由输出头 `lm_head` 给词表里每个候选打一个原始分数（**logits**），再由**采样（Sampling）**挑出一个 token（流程见[采样入门](sampling.md)与[模型探索 3D 沙盘](/#/model)）。
+模型每生成一个 token，先由输出头 `lm_head` 给词表里每个候选打一个原始分数（**logits**），再由**采样（Sampling）**挑出一个 token（流程见[采样入门](sampling.md)与[模型探索 3D 沙盘](#/model)）。
 
 **结构化输出（Structured Output）在打分和采样之间加一道关卡：按请求指定的格式，算出下一步哪些 token 还能让输出保持合法，把其余候选的 logits 改成 $-\infty$，再交给采样。** 在本行确实施加了文法掩码（非未约束的思考段或终态全 `1` 行），且经惩罚与掩码处理后至少一个合法候选仍具有有限分数的前提下，被改成 $-\infty$ 的候选按概率算为 `0`，取最高分也轮不到它，因此不会被选中。
 
@@ -153,7 +156,7 @@ file: structured-output-plate-grammar-gate
 file: structured-output
 ```
 
-图里是一个只有 `8` 个 token 的教学词表（编号 `0` 到 `7`），模型给出的 logits 是 `1, 4, 2, 6, 0, 3, 5, -1`。请求要求输出形如 `{"ok": 值}` 的 JSON，值只能是布尔或 `null`；已经写出 `{"ok":`，此时只有 `␣false`（编号 `1`）、`␣null`（编号 `4`）、`␣true`（编号 `6`）能接下去（`␣` 表示开头带空格）。屏蔽后的 logits 变为 `$-\infty, 4, -\infty, -\infty, 0, -\infty, 5, -\infty$`。按贪心取最高分，选中的是允许集合里分数最高的编号 `6`；模型原本最看好的编号 `3`「Sure」（`6` 分）已被排除。
+图里是一个只有 `8` 个 token 的教学词表（编号 `0` 到 `7`），模型给出的 logits 是 `1, 4, 2, 6, 0, 3, 5, -1`。请求要求输出形如 `{"ok": 值}` 的 JSON，值只能是布尔或 `null`；已经写出 `{"ok":`，此时只有 `␣false`（编号 `1`）、`␣null`（编号 `4`）、`␣true`（编号 `6`）能接下去（`␣` 表示开头带空格）。屏蔽后的 logits 变为 $-\infty, 4, -\infty, -\infty, 0, -\infty, 5, -\infty$。按贪心取最高分，选中的是允许集合里分数最高的编号 `6`；模型原本最看好的编号 `3`「Sure」（`6` 分）已被排除。
 
 **模型仍然负责打分，文法只决定哪些候选有资格被选。** 选出的 token 交回文法，状态推进到 `{"ok": true`，下一步允许的集合随之切换（例如轮到收尾的右花括号）。实际存储时，每 `32` 个编号的位打包成一个 `32` 位整数（`int32`），最低位对应最小编号：上例允许 `1, 4, 6` 打包为 $2^1 + 2^4 + 2^6 = 82$（二进制 `01010010`）；全部位为 `1`（有符号数 `-1`）表示该行不设限。
 
@@ -249,6 +252,12 @@ file: structured-output-fig-bitmask-pipeline
 file: structured-output-fig-async-sampling
 ```
 
+从步间延迟视角看，这段推迟究竟会让 NPU 额外干等多久，取决于起步延迟 $d$ 与掩码生成 $t_{\text{mask}}$ 之和是否溢出前向窗口（三档数值对照见[异步调度暴露等待账](async-scheduling.md#异步调度--mtp-拒绝--文法掩码的暴露等待账)）：
+
+$$T_{\text{exposed}} = \max(0,\; d + t_{\text{mask}} - t_{\text{fwd}})$$
+
+当叠加投机解码（MTP，步宽 $K$）时，每条受约束请求的填表成本近似放大到 $K + 1$ 倍——CPU 必须先用上一轮回传的真实结果推进文法，对首个 `-1` 占位行填表后再对其余草稿行补全 `1`（在 `v0.30/v0.32` 由调度侧 `validate_tokens` 截断非法草稿，而 **`v0.34/main` 改为保留草稿槽位并交由设备端拒绝采样直接处置非法候选**），并对有效草稿逐一临时接受、填 bitmask 再回滚。一旦 $d + t_{\text{mask}}$ 超过 $t_{\text{fwd}}$，超出的时间就直接落成整批空等；而在昇腾侧，升级至 **MRV2**（`worker/v2/model_runner` 原地 Triton 核）尤为关键——它避免在 $T_{\text{exposed}}$ 之上再额外叠加 `MRV1` 每步 `27.82 MiB` 的整张 logits 主机往返耗时。
+
 ### 收尾：文法结束编号与引擎停止条件要对齐
 
 文法未到合法结束位置时，bitmask 会屏蔽结束标记；到达文法终态后，该行填全 `1` 不再设限，再由引擎常规停止条件收尾。在 `v0.30.0` 主基线上，`StructuredOutputManager` 会把请求的全部停止编号（`all_stop_token_ids`）传给 `xgrammar` 覆盖 matcher 停止集合，防止额外停止符在字符串内部提前截断 JSON。但**请求取消、触达 `max_tokens` / 上下文上限、命中 `stop` 停止字符串或重复检测**均不经过文法，仍会在格式写完前截断输出。
@@ -285,4 +294,4 @@ vllm serve Qwen/Qwen3-8B \
 ### 源码位置
 
 - **上游结构化输出管理器、后端编译与调度同步（`vllm@ced6857a`，来源 1–22）**：`StructuredOutputManager` 线程池、编译缓存、填表、停止集合 `all_stop_token_ids` 与思考起点见来源 1–4 [C1]；`xgrammar` / `guidance` / `outlines` / `lm-format-enforcer` 四后端能力与 `apply_grammar_bitmask` 见来源 5–10；`EngineCore` 派发与异步推迟、`AsyncScheduler` 整批等待标记、`Scheduler` 草稿截断 `validate_tokens` 与停止检查见来源 11–15；`StructuredOutputsParams` 校验、`StructuredOutputsConfig` 服务开关、HTTP 协议、工具严格模式与环境变量见来源 16–22。
-- **昇腾 V1 CPU 往返、V2 NPU 原地 Triton 核与单后端补丁（`vllm-ascend@c09d3e20`，来源 23–27）**：`model_runner_v1` 慢路径、`worker/v2/model_runner` 与 `ops/triton/v2/apply_grammar_bitmask.py` 原地核见来源 23–25 [C25]；单后端拒绝与 `outlines` 补丁及 `VLLM_USE_V2_MODEL_RUNNER` 判定见来源 26–27。文中 `8` 词示例为教学示意[A]；`Qwen3-8B` 单行 `18.55 KiB`、32 行 `593.5 KiB` 及 V1 往返 `9.27 + 18.55 = 27.82 MiB/卡/步` 按词表与精度静态推出[D]；待核：各并发档位下编译耗时、填表耗时与 V1/V2 实测时延差需在目标昇腾卡上做真机基准对比[I]。
+- **昇腾 V1 CPU 往返、V2 NPU 原地 Triton 核与单后端补丁（`vllm-ascend@c09d3e20` / `main`，来源 23–30）**：`model_runner_v1` 慢路径、`worker/v2/model_runner` 与 `ops/triton/v2/apply_grammar_bitmask.py` 原地核见来源 23–25 [C25]；单后端拒绝与 `outlines` 补丁及 `VLLM_USE_V2_MODEL_RUNNER` 判定见来源 26–27；`main` 下异步延迟采样、MTP 逐行临时推进/回滚及昇腾 MRV2 掩码接线见来源 28–30。文中 `8` 词示例为教学示意[A]；`Qwen3-8B` 单行 `18.55 KiB`、32 行 `593.5 KiB`、$T_{\text{exposed}} = \max(0, d + t_{\text{mask}} - t_{\text{fwd}})$ 及 V1 往返 `9.27 + 18.55 = 27.82 MiB/卡/步` 按词表与精度静态推出[D]；待核：各并发档位下编译耗时、填表耗时与 V1/V2 实测时延差需在目标昇腾卡上做真机基准对比[I]。

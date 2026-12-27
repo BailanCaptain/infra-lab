@@ -9,6 +9,7 @@ import {
   RoleLegendChip,
 } from "./MatrixPrimitives";
 import { computePcpCausalModel, type PcpSplitMode } from "./scene2dMath";
+import { computeDynamicCpReadFrame } from "./scene2dNarrative";
 import { formatMathNumber, useMonographPalette } from "./useMonographPalette";
 
 const CH4 = [0, 1, 2, 3] as const;
@@ -45,14 +46,34 @@ export function PcpCausalBalancerScene2D({
 
   const model = computePcpCausalModel(mode, inspectedRow);
   const f = mechanismFrame(2, progress);
-  const slot = Math.min(3, Math.max(0, Math.floor(f.local * 4)));
+  const slotFloat = f.local * 4;
+  const slot = Math.min(3, Math.max(0, Math.floor(slotFloat)));
+  const slotLocal = slotFloat - slot;
+  const cardReads = [
+    computeDynamicCpReadFrame(2, progress, 0, { pcpMode: mode }),
+    computeDynamicCpReadFrame(2, progress, 1, { pcpMode: mode }),
+  ] as const;
+  const isRowDone = (ownerCard: 0 | 1, q: number, cardSlot: number): boolean => {
+    if (f.phase > 2) return true;
+    if (f.phase < 2) return false;
+    const read = cardReads[ownerCard]!;
+    if (q === read.query) return read.complete;
+    return cardSlot < slot || (cardSlot === slot && slotLocal >= 0.86);
+  };
   const activeQ0 = model.cardRows[0]![slot]!;
   const activeQ1 = model.cardRows[1]![slot]!;
+  const inspectedSlot = model.cardRows[model.inspectedOwner]!.indexOf(model.inspectedRow);
+  const inspectedRead = cardReads[model.inspectedOwner]!;
+  const inspectedComputed = isRowDone(model.inspectedOwner, model.inspectedRow, inspectedSlot);
+  const inspectedScanning =
+    f.phase === 2 &&
+    !inspectedComputed &&
+    (model.inspectedRow === inspectedRead.query ? inspectedRead.running : inspectedSlot === slot);
   const isModified = mode !== "paired" || inspectedRow !== 7;
 
   const phaseBanner =
     f.phase === 0
-      ? `1/4 序列位置分配 · 卡0 领 [${model.cardRows[0]!.join(",")}]，卡1 领 [${model.cardRows[1]!.join(",")}]`
+      ? `1/4 完整 8 位序列 [p0..p7] 切分 · 卡0 领 [${model.cardRows[0]!.join(",")}]，卡1 领 [${model.cardRows[1]!.join(",")}]`
       : f.phase === 1
         ? "2/4 各卡投影生成本地 Q/K/V · All-Gather 临时补齐远端 K/V（p0..p7 全键列就绪）"
         : f.phase === 2
@@ -126,8 +147,8 @@ export function PcpCausalBalancerScene2D({
             {[0, 1, 2, 3, 4, 5, 6, 7].map((q) => {
               const ownerCard: 0 | 1 = model.cardRows[0]!.includes(q) ? 0 : 1;
               const cardSlot = model.cardRows[ownerCard]!.indexOf(q);
-              const rowComputed = f.phase > 2 || (f.phase === 2 && cardSlot <= slot);
-              const rowScanning = f.phase === 2 && cardSlot === slot;
+              const rowComputed = isRowDone(ownerCard, q, cardSlot);
+              const rowScanning = f.phase === 2 && !rowComputed && cardSlot === slot;
               const cellRole = rowComputed ? palette.roles.output : palette.roles.kv;
               const isSelected = model.inspectedRow === q;
               return (
@@ -249,25 +270,44 @@ export function PcpCausalBalancerScene2D({
                 <strong>{model.maskedKeys.length ? `p${model.maskedKeys[0]}..p7` : "0 格"}</strong>
               </div>
               <div className="wiki-s2d-kv-mini">
-                首通道均值：({model.visibleKeys.map((p) => PCP_EXAMPLE.values[p]![0]).join("+")}) ÷{" "}
-                {model.visibleKeys.length} = {model.inspectedCh0Sum} ÷ {model.visibleKeys.length} ={" "}
-                <strong>{formatMathNumber(model.inspectedOutput[0]!)}</strong>
+                {inspectedComputed ? (
+                  <>
+                    首通道均值：({model.visibleKeys.map((p) => PCP_EXAMPLE.values[p]![0]).join("+")}) ÷{" "}
+                    {model.visibleKeys.length} = {model.inspectedCh0Sum} ÷ {model.visibleKeys.length} ={" "}
+                    <strong>{formatMathNumber(model.inspectedOutput[0]!)}</strong>
+                  </>
+                ) : inspectedScanning &&
+                  model.inspectedRow === inspectedRead.query &&
+                  inspectedRead.consumed > 0 ? (
+                  <>
+                    正在累计首通道（已读 {inspectedRead.consumed}/{model.visibleKeys.length} 项）：
+                    {formatMathNumber(inspectedRead.total.u)} ÷ {inspectedRead.total.z} ={" "}
+                    <strong>{formatMathNumber(inspectedRead.output ?? 0)}</strong>（待收齐全部{" "}
+                    {model.visibleKeys.length} 项）
+                  </>
+                ) : (
+                  <>
+                    待卡 {model.inspectedOwner} 扫描合法键 p0..p{model.inspectedRow}（共{" "}
+                    {model.visibleKeys.length} 对）后计算首通道均值与输出 o{model.inspectedRow}
+                  </>
+                )}
               </div>
               <div className="wiki-s2d-inline-vec">
                 <span>输出 o{model.inspectedRow}：</span>
                 <MatrixGroupFrame
                   tone="output"
-                  completion={f.phase >= 2 ? "complete" : "partial"}
+                  completion={inspectedComputed ? "complete" : "empty"}
                   palette={palette}
                   className="wiki-s2d-vec4"
                 >
                   {CH4.map((c) => (
                     <OpticalCell
                       key={c}
-                      value={model.inspectedOutput[c]!}
+                      value={inspectedComputed ? model.inspectedOutput[c]! : null}
                       tone="output"
                       palette={palette}
-                      focused={c === 0}
+                      receiving={inspectedScanning && !inspectedComputed}
+                      focused={inspectedComputed && c === 0}
                     />
                   ))}
                 </MatrixGroupFrame>

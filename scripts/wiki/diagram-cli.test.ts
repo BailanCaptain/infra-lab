@@ -1,6 +1,9 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { runWikiAuditCli } from "../wiki-audit";
+import { runWikiDiagramsCli } from "../wiki-diagrams";
+import { runWikiLintCli } from "../wiki-lint";
 import { validateIntegration } from "./integration-check";
 import { handbookFixture, wikiFixture } from "./test-fixture";
 
@@ -32,13 +35,13 @@ it("wiki:lint 在无外部源码仓（干净克隆 / CI）下零崩溃退出 0�
     // 修正标识符后 wiki:audit 与 validateIntegration 均通过
     const fixedBody = body.replace("ImaginaryRunner", "ModelRunner");
     f.write("wiki/sources/a.md", fixedBody);
-    const auditFixed = f.cli("wiki-audit", ["--seeds", "wiki/seeds/vllm-ascend.yaml"]);
+    const auditFixed = runWikiAuditCli(["--seeds", "wiki/seeds/vllm-ascend.yaml"], { root: f.root });
     expect(auditFixed.status, auditFixed.stdout + auditFixed.stderr).toBe(0);
 
     f.write("stage/wiki/sources/a.md", fixedBody);
     expect(validateIntegration(join(f.root, "stage"), { r: join(f.root, "repo") })).toEqual([]);
 
-    // 删除外部源码仓目录模拟干净克隆 / CI：wiki:lint 不依赖外部 git blob，必须零崩溃返回 0
+    // 删除外部源码仓目录模拟干净克隆 / CI：wiki:lint 不依赖外部 git blob，必须零崩溃返回 0（保留真实子进程冒烟）
     rmSync(join(f.root, "repo"), { recursive: true, force: true });
     const cleanCloneLint = f.cli("wiki-lint", []);
     expect(cleanCloneLint.status, cleanCloneLint.stdout + cleanCloneLint.stderr).toBe(0);
@@ -65,7 +68,7 @@ it("wiki:lint 保留纯静态缺图检查 [diagram-missing]，wiki:audit 与 val
     f.write("wiki/raw/b.md", `## r@${pin}:a.py#L1\nclass ModelRunner: pass\n`);
 
     // 1. 正文引用了不存在的 demo.yaml 时，纯静态 wiki:lint（即使无外部仓）也必须报 diagram-missing
-    const missingSpec = f.cli("wiki-lint", []);
+    const missingSpec = runWikiLintCli([], { root: f.root });
     expect(missingSpec.status).not.toBe(0);
     expect(missingSpec.stdout + missingSpec.stderr).toContain("demo.yaml");
 
@@ -84,18 +87,18 @@ it("wiki:lint 保留纯静态缺图检查 [diagram-missing]，wiki:audit 与 val
 
     // 2. spec 在、SVG 还没生成时，纯静态 wiki:lint 必须拦住
     f.write("wiki/diagrams/demo.yaml", spec("ImaginaryRunner"));
-    const noSvg = f.cli("wiki-lint", []);
+    const noSvg = runWikiLintCli([], { root: f.root });
     expect(noSvg.status).not.toBe(0);
     expect(noSvg.stdout + noSvg.stderr).toContain("diagrams/demo.svg");
 
-    const drawn = f.cli("wiki-diagrams", []);
+    const drawn = runWikiDiagramsCli([], { root: f.root });
     expect(drawn.status, drawn.stdout + drawn.stderr).toBe(0);
 
     // 3. SVG 生成后纯静态 wiki:lint 通过；伪造符号由 wiki:audit 与 validateIntegration 按图去重（2 页共用只报 1 次）拦截
-    const lintOk = f.cli("wiki-lint", []);
+    const lintOk = runWikiLintCli([], { root: f.root });
     expect(lintOk.status, lintOk.stdout + lintOk.stderr).toBe(0);
 
-    const auditFailed = f.cli("wiki-audit", ["--seeds", "wiki/seeds/vllm-ascend.yaml"]);
+    const auditFailed = runWikiAuditCli(["--seeds", "wiki/seeds/vllm-ascend.yaml"], { root: f.root });
     expect(auditFailed.status).not.toBe(0);
     const matches = (auditFailed.stdout + auditFailed.stderr).match(/ImaginaryRunner/g) ?? [];
     expect(matches).toHaveLength(1);
@@ -103,17 +106,17 @@ it("wiki:lint 保留纯静态缺图检查 [diagram-missing]，wiki:audit 与 val
     const stageProblems = validateIntegration(f.root, { r: join(f.root, "repo") });
     expect(stageProblems.filter((p) => p.includes("ImaginaryRunner"))).toHaveLength(1);
 
-    // 4. 修正符号并重绘后，wiki:audit、validateIntegration 与 wiki:diagrams --check 全部通过
+    // 4. 修正符号并重绘后，wiki:audit、validateIntegration 与 wiki:diagrams --check 全部通过（保留真实子进程冒烟）
     f.write("wiki/diagrams/demo.yaml", spec("ModelRunner"));
-    expect(f.cli("wiki-diagrams", []).status).toBe(0);
-    const auditFixed = f.cli("wiki-audit", ["--seeds", "wiki/seeds/vllm-ascend.yaml"]);
+    expect(runWikiDiagramsCli([], { root: f.root }).status).toBe(0);
+    const auditFixed = runWikiAuditCli(["--seeds", "wiki/seeds/vllm-ascend.yaml"], { root: f.root });
     expect(auditFixed.status, auditFixed.stdout + auditFixed.stderr).toBe(0);
     expect(validateIntegration(f.root, { r: join(f.root, "repo") })).toEqual([]);
 
     expect(f.cli("wiki-diagrams", ["--check"]).status).toBe(0);
     const svg = join(f.root, "wiki/diagrams/demo.svg");
     writeFileSync(svg, `${readFileSync(svg, "utf8")}<!-- 手改 -->`);
-    const stale = f.cli("wiki-diagrams", ["--check"]);
+    const stale = runWikiDiagramsCli(["--check"], { root: f.root });
     expect(stale.status).not.toBe(0);
     expect(stale.stdout + stale.stderr).toContain("diagrams/demo.svg");
   } finally {
@@ -153,14 +156,14 @@ it("native-svg CLI 与下游链路：连续两次 wiki-diagrams 保留原字节�
     f.write("wiki/diagrams/native-flow.svg", nativeSvg);
     runBuild(f.root);
 
-    expect(f.cli("wiki-diagrams", ["--check"]).status).toBe(0);
-    expect(f.cli("wiki-diagrams", []).status).toBe(0);
-    expect(f.cli("wiki-diagrams", []).status).toBe(0);
+    expect(runWikiDiagramsCli(["--check"], { root: f.root }).status).toBe(0);
+    expect(runWikiDiagramsCli([], { root: f.root }).status).toBe(0);
+    expect(runWikiDiagramsCli([], { root: f.root }).status).toBe(0);
     expect(readFileSync(join(f.root, "wiki/diagrams/native-flow.svg"), "utf8")).toBe(nativeSvg);
 
-    expect(f.cli("wiki-audit", ["--seeds", "wiki/seeds/vllm-ascend.yaml"]).status).toBe(0);
+    expect(runWikiAuditCli(["--seeds", "wiki/seeds/vllm-ascend.yaml"], { root: f.root }).status).toBe(0);
     f.write("wiki/diagrams/native-flow.yaml", makeYaml("invented_native_step"));
-    const badAudit = f.cli("wiki-audit", ["--seeds", "wiki/seeds/vllm-ascend.yaml"]);
+    const badAudit = runWikiAuditCli(["--seeds", "wiki/seeds/vllm-ascend.yaml"], { root: f.root });
     expect(badAudit.status).not.toBe(0);
     expect(badAudit.stdout + badAudit.stderr).toContain("invented_native_step");
     f.write("wiki/diagrams/native-flow.yaml", makeYaml("compute_native_step"));
@@ -181,8 +184,8 @@ it("native-svg CLI 与下游链路：连续两次 wiki-diagrams 保留原字节�
     // 损坏 XML（无引号属性）：CLI 与 snapshot 均须拒绝，且不得静默修复原文件字节
     const malformed = nativeSvg.replace('width="568"', "width=568");
     f.write("wiki/diagrams/native-flow.svg", malformed);
-    expect(f.cli("wiki-diagrams", ["--check"]).status).not.toBe(0);
-    expect(f.cli("wiki-diagrams", []).status).not.toBe(0);
+    expect(runWikiDiagramsCli(["--check"], { root: f.root }).status).not.toBe(0);
+    expect(runWikiDiagramsCli([], { root: f.root }).status).not.toBe(0);
     expect(readFileSync(join(f.root, "wiki/diagrams/native-flow.svg"), "utf8")).toBe(malformed);
     await expect(readKnowledgeSnapshot(f.root)).rejects.toThrow("图 spec 不合法");
   } finally {

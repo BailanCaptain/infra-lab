@@ -385,186 +385,190 @@ export function MoeRouterCalcInteractive({
       detailsSummary="查看精确 6 位验算、128 选 8 参数账与 Sigmoid 变体差异"
       detailsContent={dynamicDetail}
     >
-      <svg
-        viewBox="0 0 840 246"
-        width="840"
-        height="246"
-        style={{ width: "100%", height: "auto", display: "block" }}
-        role="img"
-        aria-label={`MoE 6 专家打分、Top-${calc.topK} 重归一与加权合回（步骤 ${step}）`}
-      >
-        <defs>
-          <marker
-            id={mTeal}
-            viewBox="0 0 10 10"
-            refX="8"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto"
-          >
-            <path d="M0,1 L9,5 L0,9 z" fill="var(--color-token)" />
-          </marker>
-        </defs>
-
-        {calc.experts.map((ex, idx) => {
-          const rowY = 14 + idx * 38;
-          const cy = rowY + 15;
-          const isPicked = step >= 2 && ex.selected;
-          const rowFill = isPicked
-            ? "var(--color-token-soft)"
-            : step === 1
-              ? "var(--color-surface)"
-              : "var(--color-surface-sunken)";
-          const rowStroke = isPicked ? "var(--color-token)" : "var(--color-line)";
-          const barFill = isPicked
-            ? "var(--color-token)"
-            : step === 1
-              ? "var(--color-kv)"
-              : "var(--color-line-strong)";
-          const barW =
-            step === 1
-              ? Number(Math.max(8, ((ex.logit + 2) / 6) * 116).toFixed(1))
-              : Number(Math.max(5, ex.prob * 116).toFixed(1));
-          const targetCy = ex.rankOrder !== null ? 52 + ex.rankOrder * 40 + 17 : cy;
-          return (
-            <g key={ex.id}>
-              <rect
-                x="12"
-                y={rowY}
-                width="284"
-                height="30"
-                rx="6"
-                fill={rowFill}
-                stroke={rowStroke}
-                strokeWidth={isPicked ? "1.6" : "1.2"}
-                opacity={step >= 2 && !ex.selected ? 0.62 : 1}
-              />
-              <text x="22" y={rowY + 20} fontSize="12" fontWeight="700" fill="var(--color-ink)">
-                {`E${ex.id} z=${ex.logitText}`}
-              </text>
-              <rect
-                x="92"
-                y={rowY + 8}
-                width="118"
-                height="14"
-                rx="4"
-                fill="var(--color-surface-elevated)"
-                stroke="var(--color-line)"
-              />
-              <rect x="92" y={rowY + 8} width={barW} height="14" rx="4" fill={barFill} />
-              <text
-                x="286"
-                y={rowY + 20}
-                textAnchor="end"
-                fontSize="12"
-                fontWeight="700"
-                fill={step === 1 ? "var(--color-ink-muted)" : "var(--color-ink)"}
-              >
-                {step === 1 ? "待算 p" : `p=${ex.prob.toFixed(2)}`}
-              </text>
-              {isPicked && ex.rankOrder !== null && (
-                <path
-                  className={`wiki-edu-wire${step >= 4 ? " is-flow" : ""}`}
-                  d={`M 298 ${cy} C 360 ${cy}, 372 ${targetCy}, 430 ${targetCy}`}
-                  stroke="var(--color-token)"
-                  strokeWidth={Number((1.6 + ex.normWeight * 3.2).toFixed(1))}
-                  markerEnd={`url(#${mTeal})`}
-                />
-              )}
-            </g>
-          );
-        })}
-
-        <rect
-          x="434"
-          y="14"
-          width="394"
-          height="30"
-          rx="6"
-          fill={step >= 2 ? "var(--color-weight-soft)" : "var(--color-surface)"}
-          stroke={step >= 2 ? "var(--color-weight)" : "var(--color-line)"}
-          strokeWidth="1.4"
-          strokeDasharray={step === 1 ? "4 3" : undefined}
-        />
-        <text
-          x="631"
-          y="34"
-          textAnchor="middle"
-          fontSize="12"
-          fontWeight="700"
-          fill={step >= 2 ? "var(--color-ink)" : "var(--color-ink-muted)"}
+      <div style={{ width: "100%", overflowX: "auto", WebkitOverflowScrolling: "touch" }}>
+        <svg
+          viewBox="0 0 840 246"
+          width="840"
+          height="246"
+          style={{ width: "100%", minWidth: "840px", height: "auto", display: "block" }}
+          role="img"
+          aria-label={`MoE 6 专家打分、Top-${calc.topK} 重归一与加权合回（步骤 ${step}）`}
         >
-          {step === 1
-            ? "② 待全池 Softmax 挑出 Top-k 并做 ÷ Σp 重归一"
-            : `重归一 (norm_topk_prob)：Σp_top${calc.topK} = ${pickedSumText} → 各 ÷ ${pickedSumText}`}
-        </text>
+          <defs>
+            <marker
+              id={mTeal}
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto"
+            >
+              <path d="M0,1 L9,5 L0,9 z" fill="var(--color-token)" />
+            </marker>
+          </defs>
 
-        {calc.selectedOrdered.map((sel, idx) => {
-          const slotY = 52 + idx * 40;
-          const slotCy = slotY + 17;
-          const wText = sel.normWeight.toFixed(2);
-          const label =
-            step === 1
-              ? `待定 Top-${idx + 1} 槽位`
-              : step === 2
-                ? `专家 ${sel.id}：p=${sel.prob.toFixed(2)} ÷ ${pickedSumText} → α=${wText}`
-                : `${wText} × E${SUBSCRIPTS[sel.id]}(x) ${sel.compactVec}`;
-          return (
-            <g key={`slot-${sel.id}`}>
-              <rect
-                x="434"
-                y={slotY}
-                width="268"
-                height="34"
-                rx="7"
-                fill={step === 1 ? "var(--color-surface)" : "var(--color-token-soft)"}
-                stroke={step === 1 ? "var(--color-line)" : "var(--color-token)"}
-                strokeWidth={step === 1 ? "1.2" : "1.5"}
-                strokeDasharray={step === 1 ? "4 3" : undefined}
-              />
-              <text
-                x="568"
-                y={slotY + 21}
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="700"
-                fill={step === 1 ? "var(--color-ink-muted)" : "var(--color-ink)"}
-              >
-                {label}
-              </text>
-              {step >= 2 && (
-                <path
-                  className={`wiki-edu-wire${step >= 4 ? " is-flow" : ""}`}
-                  d={`M 704 ${slotCy} C 756 ${slotCy}, 764 166, 764 176`}
-                  stroke={step >= 3 ? "var(--color-token)" : "var(--color-line-strong)"}
-                  strokeWidth={step >= 3 ? Number((1.5 + sel.normWeight * 2.6).toFixed(1)) : 1.4}
-                  markerEnd={`url(#${mTeal})`}
+          {calc.experts.map((ex, idx) => {
+            const rowY = 14 + idx * 38;
+            const cy = rowY + 15;
+            const isPicked = step >= 2 && ex.selected;
+            const rowFill = isPicked
+              ? "var(--color-token-soft)"
+              : step === 1
+                ? "var(--color-surface)"
+                : "var(--color-surface-sunken)";
+            const rowStroke = isPicked ? "var(--color-token)" : "var(--color-line)";
+            const barFill = isPicked
+              ? "var(--color-token)"
+              : step === 1
+                ? "var(--color-kv)"
+                : "var(--color-line-strong)";
+            const barW =
+              step === 1
+                ? Number(Math.max(8, ((ex.logit + 2) / 6) * 116).toFixed(1))
+                : Number(Math.max(5, ex.prob * 116).toFixed(1));
+            const targetCy = ex.rankOrder !== null ? 52 + ex.rankOrder * 40 + 17 : cy;
+            return (
+              <g key={ex.id}>
+                <rect
+                  x="12"
+                  y={rowY}
+                  width="284"
+                  height="30"
+                  rx="6"
+                  fill={rowFill}
+                  stroke={rowStroke}
+                  strokeWidth={isPicked ? "1.6" : "1.2"}
+                  opacity={step >= 2 && !ex.selected ? 0.62 : 1}
                 />
-              )}
-            </g>
-          );
-        })}
+                <text x="22" y={rowY + 20} fontSize="12" fontWeight="700" fill="var(--color-ink)">
+                  {`E${ex.id} z=${ex.logitText}`}
+                </text>
+                <rect
+                  x="92"
+                  y={rowY + 8}
+                  width="118"
+                  height="14"
+                  rx="4"
+                  fill="var(--color-surface-elevated)"
+                  stroke="var(--color-line)"
+                />
+                <rect x="92" y={rowY + 8} width={barW} height="14" rx="4" fill={barFill} />
+                <text
+                  x="286"
+                  y={rowY + 20}
+                  textAnchor="end"
+                  fontSize="12"
+                  fontWeight="700"
+                  fill={step === 1 ? "var(--color-ink-muted)" : "var(--color-ink)"}
+                >
+                  {step === 1 ? "待算 p" : `p=${ex.prob.toFixed(2)}`}
+                </text>
+                {isPicked && ex.rankOrder !== null && (
+                  <path
+                    className={`wiki-edu-wire${step >= 4 ? " is-flow" : ""}`}
+                    d={`M 298 ${cy} C 360 ${cy}, 372 ${targetCy}, 430 ${targetCy}`}
+                    fill="none"
+                    stroke="var(--color-token)"
+                    strokeWidth={Number((1.6 + ex.normWeight * 3.2).toFixed(1))}
+                    markerEnd={`url(#${mTeal})`}
+                  />
+                )}
+              </g>
+            );
+          })}
 
-        <rect
-          x="434"
-          y="180"
-          width="394"
-          height="54"
-          rx="8"
-          fill={step >= 4 ? "var(--color-weight-soft)" : "var(--color-surface)"}
-          stroke={step >= 4 ? "var(--color-weight)" : "var(--color-line)"}
-          strokeWidth="1.6"
-        />
-        <text x="631" y="203" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
-          {step >= 4 ? `加权输出 y = ${calc.outVecDisplay}` : "第 ④ 步：按重归一权重逐维加权相加 [1, 4]"}
-        </text>
-        <text x="631" y="224" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
-          {step === 1
-            ? "当前仅完成 Router 点积打分（零共享专家）"
-            : `Top-${calc.topK} 数学权重和 = 1（两位小数受舍入）· 跳过 ${6 - calc.topK} 位专家`}
-        </text>
-      </svg>
+          <rect
+            x="434"
+            y="14"
+            width="394"
+            height="30"
+            rx="6"
+            fill={step >= 2 ? "var(--color-weight-soft)" : "var(--color-surface)"}
+            stroke={step >= 2 ? "var(--color-weight)" : "var(--color-line)"}
+            strokeWidth="1.4"
+            strokeDasharray={step === 1 ? "4 3" : undefined}
+          />
+          <text
+            x="631"
+            y="34"
+            textAnchor="middle"
+            fontSize="12"
+            fontWeight="700"
+            fill={step >= 2 ? "var(--color-ink)" : "var(--color-ink-muted)"}
+          >
+            {step === 1
+              ? "② 待全池 Softmax 挑出 Top-k 并做 ÷ Σp 重归一"
+              : `重归一 (norm_topk_prob)：Σp_top${calc.topK} = ${pickedSumText} → 各 ÷ ${pickedSumText}`}
+          </text>
+
+          {calc.selectedOrdered.map((sel, idx) => {
+            const slotY = 52 + idx * 40;
+            const slotCy = slotY + 17;
+            const wText = sel.normWeight.toFixed(2);
+            const label =
+              step === 1
+                ? `待定 Top-${idx + 1} 槽位`
+                : step === 2
+                  ? `专家 ${sel.id}：p=${sel.prob.toFixed(2)} ÷ ${pickedSumText} → α=${wText}`
+                  : `${wText} × E${SUBSCRIPTS[sel.id]}(x) ${sel.compactVec}`;
+            return (
+              <g key={`slot-${sel.id}`}>
+                <rect
+                  x="434"
+                  y={slotY}
+                  width="268"
+                  height="34"
+                  rx="7"
+                  fill={step === 1 ? "var(--color-surface)" : "var(--color-token-soft)"}
+                  stroke={step === 1 ? "var(--color-line)" : "var(--color-token)"}
+                  strokeWidth={step === 1 ? "1.2" : "1.5"}
+                  strokeDasharray={step === 1 ? "4 3" : undefined}
+                />
+                <text
+                  x="568"
+                  y={slotY + 21}
+                  textAnchor="middle"
+                  fontSize="12"
+                  fontWeight="700"
+                  fill={step === 1 ? "var(--color-ink-muted)" : "var(--color-ink)"}
+                >
+                  {label}
+                </text>
+                {step >= 2 && (
+                  <path
+                    className={`wiki-edu-wire${step >= 4 ? " is-flow" : ""}`}
+                    d={`M 704 ${slotCy} C 756 ${slotCy}, 764 166, 764 176`}
+                    fill="none"
+                    stroke={step >= 3 ? "var(--color-token)" : "var(--color-line-strong)"}
+                    strokeWidth={step >= 3 ? Number((1.5 + sel.normWeight * 2.6).toFixed(1)) : 1.4}
+                    markerEnd={`url(#${mTeal})`}
+                  />
+                )}
+              </g>
+            );
+          })}
+
+          <rect
+            x="434"
+            y="180"
+            width="394"
+            height="54"
+            rx="8"
+            fill={step >= 4 ? "var(--color-weight-soft)" : "var(--color-surface)"}
+            stroke={step >= 4 ? "var(--color-weight)" : "var(--color-line)"}
+            strokeWidth="1.6"
+          />
+          <text x="631" y="203" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="var(--color-ink)">
+            {step >= 4 ? `加权输出 y = ${calc.outVecDisplay}` : "第 ④ 步：按重归一权重逐维加权相加 [1, 4]"}
+          </text>
+          <text x="631" y="224" textAnchor="middle" fontSize="12" fill="var(--color-ink-muted)">
+            {step === 1
+              ? "当前仅完成 Router 点积打分（零共享专家）"
+              : `Top-${calc.topK} 数学权重和 = 1（两位小数受舍入）· 跳过 ${6 - calc.topK} 位专家`}
+          </text>
+        </svg>
+      </div>
     </WikiEduSandboxShell>
   );
 }

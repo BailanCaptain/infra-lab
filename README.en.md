@@ -1,0 +1,220 @@
+<div align="center">
+
+**English** · [简体中文](README.md)
+
+# infra-lab · Journey Through LLM Inference
+
+**An interactive, zero-hardware open-source lab that turns vLLM and Huawei Ascend (`vllm-ascend`) execution paths, HBM ledgers, multi-card parallelism, and production troubleshooting into verifiable calculations pinned line-by-line to real source commits.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
+[![CI](https://github.com/BailanCaptain/infra-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/BailanCaptain/infra-lab/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-087f73.svg)](https://bailancaptain.github.io/infra-lab/)
+[![Baseline](https://img.shields.io/badge/vllm--ascend-v0.30.0_%7C_v0.32.0rc_%7C_v0.34.0_%7C_main-c78300.svg)](wiki/index.md)
+[![Knowledge Base](https://img.shields.io/badge/Wiki-203_Source--Pinned_Entries_%7C_685_Diagrams_%7C_43_Models-4c65b6.svg)](wiki/index.md)
+
+[Live Demo](https://bailancaptain.github.io/infra-lab/) · [Table of Contents](https://bailancaptain.github.io/infra-lab/#/?section=toc) · [Constellation Graph](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph) · [Valley Workshop](https://bailancaptain.github.io/infra-lab/#/journey) · [Model Catalog & 3D](https://bailancaptain.github.io/infra-lab/#/model?catalog=1) · [5-Level Hardware](https://bailancaptain.github.io/infra-lab/#/hardware) · [Inference Workbench](https://bailancaptain.github.io/infra-lab/#/tools)
+
+</div>
+
+<p align="center">
+  <img src="docs/assets/preview-cover.webp" alt="infra-lab 3D Compute City cover and monograph table of contents" width="100%" />
+</p>
+
+---
+
+## Why `infra-lab`
+
+When shipping LLM inference on **vLLM** and **Huawei Ascend NPUs (`vllm-ascend`)**, production bottlenecks rarely come from textbook theory—they come from three concrete failure modes:
+
+- **HBM accounting drift**: Why does a nominal `64 GiB` Ascend 910B3 expose only `60.96 GiB` to a worker process? Why does `gpu_memory_utilization = 0.92` allocate the KV pool without error, then trigger `EZ9999` OOM during `ACLGraph` capture?
+- **Multi-card root-cause ambiguity**: When an 8-card service floods `HCCL EI0002` timeouts, is the fabric broken—or did a single rank OOM or stall an operator first and drag the collective group down? When should an 8-card, 16-Die, or 32-Die `2× Atlas A3` cluster switch to Prefill/Decode disaggregation?
+- **Docs vs. upstream code**: CLI flags, `additional_config`, and environment variables get silently rewritten or deprecated across releases (`v0.30.0` → `v0.32.0rc` → `v0.34.0` → `main`).
+
+`infra-lab` runs **100% offline in a browser**—no NPU, no CANN driver, no model weights, and no gigabyte repo clones—while keeping every number and mechanism pinned to exact upstream commits and line ranges.
+
+---
+
+## Six Linked Interactive Modules
+
+| Module | Route | Engineering Capability |
+| --- | --- | --- |
+| **01 · 3D Compute City & Monograph TOC** | `/` · `/#/?section=toc` | Interactive 3D city entry, 6 landmark portals, full catalog TOC, and the 8-Act `Spine-40` zero-backtrack reading path |
+| **02 · Source-Pinned Wiki & Constellation Graph** | `/#/wiki` · `/#/wiki?view=graph` | 203 source-pinned wiki entries, 685 verified vector diagrams, 39 cutaway plates, 1,016 causal edges, 8 interactive 2D sandboxes, and 16 inline scenes |
+| **03 · Valley Inference Workshop** | `/#/journey` | Orthogonal HD-2D / 3D workshop mapping all 8 Acts (`Spine-40`) and every wiki entry to physical courtyards, live probe gauges, side-by-side experiments, and 4 system challenges |
+| **04 · Unified Two-Act Inference Workbench v4** | `/#/tools` | Act 01 Physical Deployment → Act 02 Live Runtime & Performance: per-rank HBM ledgers, P/D disaggregation, step-level scheduler replay, A3 public benchmark comparison, and multi-source offline telemetry reconciliation |
+| **05 · Model Structure Catalog & 3D Compute Stage** | `/#/model?catalog=1` · `/#/model` | Unified layer graphs across 43 catalog models (40 HF snapshots + 3 frontier demos), 2D architecture schematics, 3D tensor placement, and step-by-step forward playback (`Qwen3-8B`, `Qwen3-30B-A3B`, `GLM-5.3-Flash`) |
+| **06 · 5-Level Ascend Hardware Cutaway** | `/#/hardware` | Rack → Server → Module/Board → Package → Die internals (Cube/FixPipe matrix path vs. UB/Vector path) across Atlas A2 / A3 / 300I Duo / Ascend 950DT and NVIDIA DGX reference views |
+
+### 01 · Source-Pinned Wiki, Constellation Graph & 2D/3D Labs
+
+> **12 Topic Parts · 203 Formal Entries (156 Concepts/Features + 45 Params + 2 Measured Baselines) · `Spine-40` Zero-Backtrack Path · 1,016 Causal Edges**
+
+Follow a single inference request end-to-end ([start at Entry 01](https://bailancaptain.github.io/infra-lab/#/wiki/request-overview)):
+
+```text
+Tokenization → QKV / GQA / MLA → PagedAttention Block Table
+  → DaVinci Cube / Vector Pipeline → HCCL Collectives → P/D Disaggregation → 7-Stage Cold-Start HBM Profile
+```
+
+- **Active Four-Version Window**: Unified in `wiki/versions.json` (`vllm-ascend v0.30.0 (c09d3e20)` + `vllm (ced6857a)` baseline alongside **`v0.32.0rc` / `v0.34.0` / `main`**, sparse delta slices, and AST pin rebasing via `pnpm wiki:rebase-pins`); the side `WikiPanel` opens exact pinned source lines and 1-click errata links.
+- **685 Verified Vector Diagrams + 39 Cutaway Plates + 8 2D Sandboxes + 16 Inline Scenes**: Every SVG passes dual-theme (Porcelain + Basalt) Chromium pixel-contrast and geometry checks (zero overlap, zero clipping, `>= 12px` legibility). Core pages embed HBM/TP rulers, 6-mode `FormulaRuler`, 8 SHA-256-locked 2D sandboxes, and 16 `wiki-scene`s (9 WebGL 3D + 7 precision 2D DOM/SVG, dockable split-screen via `Ctrl+\` / `⌘\`).
+- **Interactive Constellation Graph ([`/#/wiki?view=graph`](https://bailancaptain.github.io/infra-lab/#/wiki?view=graph))**: Switch between the full galaxy, the 8-Act `Spine-40` backbone (111 internal `builds-on` edges with zero inversions), and 53 parameter blast-radius overlays across Porcelain (day) and Basalt (night) themes.
+
+<p align="center">
+  <img src="docs/assets/preview-reader.webp" alt="Source-pinned wiki reader with interactive HBM caliper and evidence drawer" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/preview-galaxy.webp" alt="Interactive knowledge constellation graph showing Spine-40 and 1,016 causal edges" width="100%" />
+</p>
+
+### 02 · Valley Inference Workshop ([`/#/journey`](https://bailancaptain.github.io/infra-lab/#/journey))
+
+An explorable isometric workshop that turns inference architecture into walkable courtyards, water channels, and interactive probes—mapping all 8 Acts (`Spine-40`) and every wiki entry (`?chapter=` / `?node=`), with side-by-side mechanism comparison (`C`), Porcelain/Basalt lighting, L0–L3 adaptive GPU scaling, and 1-click parameter handoff into the Workbench.
+
+<p align="center">
+  <img src="docs/assets/preview-journey.webp" alt="Valley Inference Workshop courtyards, water channels, and live probe readouts" width="100%" />
+</p>
+
+### 03 · Unified Two-Act Inference Workbench v4 ([`/#/tools`](https://bailancaptain.github.io/infra-lab/#/tools))
+
+Built around strict **four-fact separation** (model architecture, quantized checkpoint recipe, 4-version software support matrix, and measured vs. parametric performance boundaries):
+
+| Workbench Act | What It Solves |
+| --- | --- |
+| **Act 01 · Physical Deployment (`stage=deploy`)** | Per-rank weight, activation, reserve, and KV-pool HBM accounting across Atlas A2 / A3 / 310P / 950DT; colocated mixed & P/D disaggregation topologies; custom `config.json` and `vllm serve` script import; A/B diffs; 1-click handoff to 3D hardware placement |
+| **Act 02 · Runtime & Performance (`stage=live`)** | Step-level request scheduler replay, public A3/A2/910B4/950DT benchmark comparisons, P/D cross-pool KV transfer, TTFT/TPOT/E2EL sweeps, and offline telemetry reconciliation (`AISBench`, `vllm bench serve`, `msServiceProfiler`, `Prometheus /metrics`) |
+
+<p align="center">
+  <img src="docs/assets/demo-workbench.webp" alt="Inference Workbench v4 demo: Act 01 physical deployment linked to Act 02 live runtime curves" width="100%" />
+</p>
+
+<details>
+<summary>High-resolution still: Act 01 Physical Deployment & single-Die HBM accounting (1440×900)</summary>
+
+<p align="center">
+  <img src="docs/assets/preview-workbench.webp" alt="Inference Workbench physical deployment topology, 3D Atlas A3 dual-Die placement, and HBM ledger" width="100%" />
+</p>
+
+</details>
+
+### 04 · Model Structure Catalog, 3D Compute Stage & 5-Level Hardware Cutaway
+
+- **Model Catalog ([`/#/model?catalog=1`](https://bailancaptain.github.io/infra-lab/#/model?catalog=1)) & 3D Stage ([`/#/model`](https://bailancaptain.github.io/infra-lab/#/model))**: Unified layer graphs across 43 catalog models (40 verified HuggingFace snapshots + 3 architectural demos) with 2D schematics, 3D tensor sharding, Rank attribution, and continuous forward playback for `Qwen3-8B`, `Qwen3-30B-A3B`, and `GLM-5.3-Flash`.
+- **5-Level Hardware Cutaway ([`/#/hardware`](https://bailancaptain.github.io/infra-lab/#/hardware))**: Draco-compressed (`-91%`) procedural 3D drill-down from Rack → Server → Board → Package → Die AI Core (`Cube/FixPipe` vs. `UB/Vector`) for Atlas 800T A2, Atlas 800I A3, Atlas 800 (300I Duo), Ascend 950DT, and NVIDIA DGX H100/B200/GB200 references.
+
+<p align="center">
+  <img src="docs/assets/preview-model.webp" alt="Model Structure Catalog: Qwen3-30B-A3B isometric tensor layout and 128-expert MoE placement" width="100%" />
+</p>
+
+<p align="center">
+  <img src="docs/assets/demo-hardware.webp" alt="5-level Ascend hardware cutaway animation from Rank 0 shard view to Die AI Core internals" width="100%" />
+</p>
+
+---
+
+## Zero-Clone AI Agent Integration (`@infra-lab/mcp` & Portable Skills)
+
+Use `infra-lab`'s source-pinned wiki and deterministic 43-model Ascend calculators directly inside **Claude Code**, **Codex CLI**, **Cursor**, or **Antigravity**—**without cloning this repository or installing React/Three.js/Playwright**.
+
+### 1. Standalone Zero-Clone MCP Server (`npx -y @infra-lab/mcp`)
+
+Zero runtime npm dependencies (`"dependencies": {}`), pre-bundled with the composed wiki snapshot, tiered FNV-1a search shards, English metadata (`asciiAliases` + `enSummary`), and 7 read-only tools:
+
+- **Knowledge Base (3)**: `wiki_search`, `wiki_get_page`, `wiki_neighbors`
+- **Deterministic Ascend Calculators (4)**: `ascend_plan_deploy` (all 43 catalog models + custom `config.json`), `ascend_evaluate_workbench` (`mixed`/`pd` per-rank HBM ledger + 4-version `ascendSupport()` + CLI/export blockers), `ascend_lint_serve_cmd`, `ascend_reconcile_startup_log`
+
+```bash
+# Claude Code
+claude mcp add infra-lab -- npx -y @infra-lab/mcp
+
+# Codex CLI
+codex mcp add infra-lab -- npx -y @infra-lab/mcp
+```
+
+```json
+// Cursor (.cursor/mcp.json) or Claude Desktop
+{
+  "mcpServers": {
+    "infra-lab": {
+      "command": "npx",
+      "args": ["-y", "@infra-lab/mcp"]
+    }
+  }
+}
+```
+
+### 2. One-Line Portable Skills & Multi-Platform Plugin Install
+
+Install the portable `llm-wiki` and `vllm-error-trace` skills in any workspace:
+
+```bash
+# Via @infra-lab/mcp built-in installer (claude | codex | cursor)
+npx -y @infra-lab/mcp skills install --target claude
+npx -y @infra-lab/mcp skills install --target codex
+npx -y @infra-lab/mcp skills install --target cursor
+
+# Via agentskills.io / Vercel Skills CLI
+npx skills add BailanCaptain/infra-lab --skill vllm-error-trace
+npx skills add BailanCaptain/infra-lab --skill llm-wiki
+
+# Via native platform plugin managers
+agy plugin install https://github.com/BailanCaptain/infra-lab       # Antigravity
+# Claude Code: /plugin marketplace add BailanCaptain/infra-lab  ->  /plugin install infra-lab@infra-lab
+# Codex CLI:   codex plugin marketplace add BailanCaptain/infra-lab  ->  codex plugin add infra-lab@infra-lab
+# Cursor:      /add-plugin BailanCaptain/infra-lab
+```
+
+---
+
+## Local Development (Zero-Hardware Static App)
+
+**Requirements**: Node.js `22.21+` or `24.5+`, pnpm `10.x` (see [`package.json`](package.json)).
+
+```bash
+corepack enable
+pnpm install --frozen-lockfile
+pnpm dev             # Opens at http://127.0.0.1:5173 (100% offline, zero NPU needed)
+```
+
+Production build & standalone MCP build:
+
+```bash
+pnpm build           # Static web bundle -> dist/
+pnpm mcp:build       # Standalone zero-clone @infra-lab/mcp -> packages/mcp/dist/
+pnpm preview         # Preview dist/ locally
+```
+
+### Static Web App vs. Local Enhanced Mode
+
+| Capability | Static Build (GitHub Pages / `pnpm dev`) | Local Enhanced (`pnpm dev:all` or CLI/MCP) |
+| --- | --- | --- |
+| Full wiki, `Spine-40`, Constellation Graph, Workshop, 2D/3D stages, Workbench, `Ctrl+K` | ✅ 100% offline | ✅ Available |
+| Inline citations & source-line drawer (`WikiPanel`) | ✅ Built-in cited source slices + 177 archived `wiki/raw/` snapshots + exact GitHub line links | ✅ Add full offline upstream repo slices via `pnpm wiki:clone --seeds wiki/seeds/vllm-ascend-code.yaml` |
+| Live `/` AI Q&A & Drop ingestion review | ❌ No backend on static hosting | ✅ Loopback-only (`127.0.0.1:8790`) with your configured model provider |
+
+---
+
+## Architecture & Verification Gates
+
+Strict unidirectional layer boundary enforced by `pnpm check:deps`:
+
+```text
+design  ←  sim  ←  viz2d  ←  content  ←  app
+```
+
+```bash
+pnpm lab verify              # Read-only static gates (check:deps, lint, diagrams, wiki:lint, check:content, typecheck) + unit tests
+pnpm test:integration        # Wiki, standalone MCP, and build integration tests
+pnpm wiki:gaps --check       # Unresolved concept reference check
+pnpm wiki:svg-geometry       # Headless Chromium SVG geometry verification
+pnpm test:e2e:preview tests/preview-smoke.spec.ts   # Cross-platform dist/ preview smoke E2E
+```
+
+---
+
+## Contributing & License
+
+- **5-Minute Wiki Contribution Fast-Lane**: See [`docs/CONTRIBUTE-WIKI.md`](docs/CONTRIBUTE-WIKI.md) for external PRs (plain Markdown + 1 real source link + `pnpm lab check`).
+- **Full Engineering & PR Guide**: See [`CONTRIBUTING.md`](CONTRIBUTING.md), [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/DESIGN.md`](docs/DESIGN.md), [`docs/ROADMAP-PERF.md`](docs/ROADMAP-PERF.md), and [`SECURITY.md`](SECURITY.md).
+- **License**: Original code and content are licensed under **[MIT](LICENSE)**. Quoted `vLLM` / `vLLM-Ascend` source excerpts and `public/draco/` decoders remain under their upstream **Apache-2.0** licenses (see [`docs/wiki-assets-and-attribution.md`](docs/wiki-assets-and-attribution.md)).

@@ -5,6 +5,55 @@
 import { z } from "zod";
 import { headingSlug } from "./anchors";
 import { isPackedHastRoot, type PackedHastNode } from "./hast-pack";
+import {
+  collectLegacyIdConflicts,
+  EVIDENCE_LEVELS,
+  formatLegacyIdConflict,
+  ID_RE,
+  isSourceRef,
+  PAGE_ORIGINS,
+  PAGE_TYPES,
+  RAW_SNAPSHOT_RE,
+  RELATION_KINDS,
+  TOC_PART_IDS,
+} from "./refs";
+
+export {
+  type Backlink,
+  type CompiledNode,
+  collectLegacyIdConflicts,
+  EVIDENCE_LEVELS,
+  type EvidenceLevel,
+  extractReaderGraph,
+  formatLegacyIdConflict,
+  ID_RE,
+  INVERSE_KIND,
+  inlineRawSourceHref,
+  isSourceRef,
+  isSymmetric,
+  type LegacyIdConflict,
+  type LegacyIdConflictKind,
+  PAGE_ORIGINS,
+  PAGE_TYPES,
+  type PageType,
+  parseInlineRawLinkTarget,
+  parseRawRef,
+  parseRepoRef,
+  RAW_SNAPSHOT_RE,
+  type RawRef,
+  RELATION_KINDS,
+  REPO_REF_RE,
+  type ReaderGraph,
+  type RepoRef,
+  rawSourceHref,
+  resolveCanonicalPageId,
+  SYMMETRIC_KINDS,
+  TOC_PART_IDS,
+  type TocPartId,
+  type TocPlacement,
+  URL_RE,
+  type WikiGraphEdge,
+} from "./refs";
 
 /** Static discoveries are not runtime guarantees; suspect rows require explicit review. */
 export const paramEntrySchema = z.object({
@@ -28,113 +77,7 @@ export const paramEntrySchema = z.object({
 });
 export type ParamEntry = z.infer<typeof paramEntrySchema>;
 
-export const PAGE_TYPES = ["concept", "feature", "param", "source", "pr"] as const;
-/**
- * 页面的生产入口。direct = agent 直接撰写、没有 raw 快照（rawSources）的页：如实标注，不事后补 raw
- *（用户 2026-10-03 决定）。direct 与 rawSources 互斥，由 wiki:lint 的 origin-direct-raw 检查。
- */
-export const PAGE_ORIGINS = ["seed", "drop", "chat", "pr", "gap", "direct"] as const;
-export type PageType = (typeof PAGE_TYPES)[number];
-
-/** 证据等级（与 wiki/HANDBOOK.md「读页约定」七档一致） */
-export const EVIDENCE_LEVELS = ["S", "C", "D", "A", "I", "M", "!"] as const;
-export type EvidenceLevel = (typeof EVIDENCE_LEVELS)[number];
-
-export const ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-/** repo@commit:path#L起-L止（行号可省略） */
-export const REPO_REF_RE = /^([a-z0-9][a-z0-9-]*)@([0-9a-f]{7,40}):([^\s#]+)(?:#L(\d+)(?:-L(\d+))?)?$/;
-export const URL_RE = /^https?:\/\/\S+$/;
-/** Engine-owned immutable excerpt files, relative to wiki/. */
-export const RAW_SNAPSHOT_RE = /^raw\/sha256-([a-f0-9]{64})\.md$/;
-
-export interface RawRef {
-  path: string;
-  lineStart: number;
-  lineEnd: number;
-}
-
-/** Only content-addressed wiki files, never arbitrary local paths. */
-export function parseRawRef(ref: string): RawRef | null {
-  const match = /^raw:([^#]+)#L([1-9]\d*)(?:-L([1-9]\d*))?$/.exec(ref);
-  if (!match || !RAW_SNAPSHOT_RE.test(`raw/${match[1]}`)) return null;
-  const lineStart = Number(match[2]);
-  const lineEnd = Number(match[3] ?? match[2]);
-  if (!Number.isSafeInteger(lineStart) || !Number.isSafeInteger(lineEnd) || lineEnd < lineStart) return null;
-  return { path: `raw/${match[1]}`, lineStart, lineEnd };
-}
-
-export function rawSourceHref(ref: string): string | null {
-  const parsed = parseRawRef(ref);
-  if (!parsed) return null;
-  const hash = RAW_SNAPSHOT_RE.exec(parsed.path)?.[1];
-  if (!hash) return null;
-  const lines =
-    parsed.lineStart === parsed.lineEnd ? `${parsed.lineStart}` : `${parsed.lineStart}-${parsed.lineEnd}`;
-  return `./wiki-raw/sha256-${hash}.html?lines=${lines}#L${parsed.lineStart}`;
-}
-
-/**
- * 解析正文 Markdown 链接目标中的 `raw:sha256-...md` 或 `../raw/sha256-...md`（可带 `#L起` / `#L起-L止`，省略行号时默认 `#L1`）。
- * 非法哈希、越界后缀或反序行号一律返回 null。
- */
-export function parseInlineRawLinkTarget(href: string): RawRef | null {
-  if (!href.startsWith("raw:") && !href.startsWith("../raw/")) return null;
-  const canonical = href.startsWith("../raw/") ? `raw:${href.slice("../raw/".length)}` : href;
-  const withLines = /^raw:sha256-[a-f0-9]{64}\.md$/.test(canonical) ? `${canonical}#L1` : canonical;
-  return parseRawRef(withLines);
-}
-
-/**
- * 正文内联的 `raw:sha256-...md` 或 `../raw/sha256-...md`（可省略 `#L1`）改写成静态原文查看器相对地址；
- * 非法哈希、越界路径或非法行号片段一律返回 null。
- */
-export function inlineRawSourceHref(ref: string): string | null {
-  const parsed = parseInlineRawLinkTarget(ref);
-  if (!parsed) return null;
-  const hash = RAW_SNAPSHOT_RE.exec(parsed.path)?.[1];
-  if (!hash) return null;
-  const lines =
-    parsed.lineStart === parsed.lineEnd ? `${parsed.lineStart}` : `${parsed.lineStart}-${parsed.lineEnd}`;
-  return `./wiki-raw/sha256-${hash}.html?lines=${lines}#L${parsed.lineStart}`;
-}
-
-export function isSourceRef(s: string): boolean {
-  return REPO_REF_RE.test(s) || URL_RE.test(s) || parseRawRef(s) !== null;
-}
-
-export interface RepoRef {
-  repo: string;
-  commit: string;
-  path: string;
-  lineStart?: number;
-  lineEnd?: number;
-}
-
-export function parseRepoRef(ref: string): RepoRef | null {
-  const m = REPO_REF_RE.exec(ref);
-  if (!m) return null;
-  const out: RepoRef = { repo: m[1] ?? "", commit: m[2] ?? "", path: m[3] ?? "" };
-  if (m[4] !== undefined) out.lineStart = Number(m[4]);
-  if (m[5] !== undefined) out.lineEnd = Number(m[5]);
-  return out;
-}
-
 const idField = z.string().regex(ID_RE, "id 必须是 kebab-case");
-export const TOC_PART_IDS = [
-  "models",
-  "inference",
-  "execution",
-  "hardware",
-  "distributed",
-  "disaggregation",
-  "onboarding",
-  "performance",
-  "cases",
-  "rfork",
-  "params",
-  "references",
-] as const;
-export type TocPartId = (typeof TOC_PART_IDS)[number];
 
 export const tocPlacementSchema = z
   .object({
@@ -164,23 +107,7 @@ export const legacyAnchorsSchema = z.record(
  * 只存一个方向，反向边由 wiki:build 派生：谁依赖谁，由**依赖方**声明。
  * 这样既不用两边各写一次，也不会再出现单边 related 的不对称问题。
  */
-export const RELATION_KINDS = ["builds-on", "variant-of", "conflicts-with", "alternative-to"] as const;
 export type RelationKind = (typeof RELATION_KINDS)[number];
-
-/** 有向边的反向名。对称边（互斥、替代）的反向是它自己。 */
-export const INVERSE_KIND: Record<RelationKind, string> = {
-  "builds-on": "enables",
-  "variant-of": "has-variant",
-  "conflicts-with": "conflicts-with",
-  "alternative-to": "alternative-to",
-};
-
-export const SYMMETRIC_KINDS: readonly RelationKind[] = ["conflicts-with", "alternative-to"];
-
-/** 对称边两头等价：反向名就是自己，所以只需要存一条 */
-export function isSymmetric(kind: string): boolean {
-  return (SYMMETRIC_KINDS as readonly string[]).includes(kind);
-}
 
 export const relationSchema = z.object({
   to: idField,
@@ -244,104 +171,6 @@ const pageFrontmatterObjectSchema = z.object({
   updated: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "updated 必须是 YYYY-MM-DD"),
 });
 
-export type LegacyIdConflictKind =
-  | "self-legacy-id"
-  | "dup-self-legacy-id"
-  | "legacy-matches-canonical"
-  | "dup-legacy-id";
-
-export interface LegacyIdConflict {
-  kind: LegacyIdConflictKind;
-  legacyId: string;
-  pageId: string;
-  file?: string | undefined;
-  otherPageId: string;
-  otherFile?: string | undefined;
-}
-
-export function formatLegacyIdConflict(conflict: LegacyIdConflict): string {
-  const ownerLabel = conflict.otherFile ?? conflict.otherPageId;
-  switch (conflict.kind) {
-    case "self-legacy-id":
-      return `legacyIds 不能包含当前页自身的规范 id「${conflict.legacyId}」`;
-    case "dup-self-legacy-id":
-      return `legacyIds 内重复声明了「${conflict.legacyId}」`;
-    case "legacy-matches-canonical":
-      return `legacyIds「${conflict.legacyId}」与其他页规范 id（${ownerLabel}）冲突`;
-    case "dup-legacy-id":
-      return `legacyIds「${conflict.legacyId}」已被 ${ownerLabel} 占用`;
-  }
-}
-
-export function collectLegacyIdConflicts(
-  pages: readonly { id: string; file?: string | undefined; legacyIds?: readonly string[] | undefined }[],
-  reservedCanonical: readonly { id: string; file?: string | undefined }[] = [],
-): LegacyIdConflict[] {
-  const conflicts: LegacyIdConflict[] = [];
-  const canonicalById = new Map<string, { id: string; file?: string | undefined }>();
-  for (const page of pages) {
-    if (!canonicalById.has(page.id)) canonicalById.set(page.id, page);
-  }
-  for (const reserved of reservedCanonical) {
-    if (!canonicalById.has(reserved.id)) canonicalById.set(reserved.id, reserved);
-  }
-  const legacyOwnerById = new Map<string, { id: string; file?: string | undefined }>();
-  for (const page of pages) {
-    const seenInPage = new Set<string>();
-    for (const legacyId of page.legacyIds ?? []) {
-      if (legacyId === page.id) {
-        conflicts.push({
-          kind: "self-legacy-id",
-          legacyId,
-          pageId: page.id,
-          file: page.file,
-          otherPageId: page.id,
-          otherFile: page.file,
-        });
-        continue;
-      }
-      if (seenInPage.has(legacyId)) {
-        conflicts.push({
-          kind: "dup-self-legacy-id",
-          legacyId,
-          pageId: page.id,
-          file: page.file,
-          otherPageId: page.id,
-          otherFile: page.file,
-        });
-        continue;
-      }
-      seenInPage.add(legacyId);
-      const canonicalOwner = canonicalById.get(legacyId);
-      if (canonicalOwner) {
-        conflicts.push({
-          kind: "legacy-matches-canonical",
-          legacyId,
-          pageId: page.id,
-          file: page.file,
-          otherPageId: canonicalOwner.id,
-          otherFile: canonicalOwner.file,
-        });
-        continue;
-      }
-      const prevOwner = legacyOwnerById.get(legacyId);
-      if (prevOwner) {
-        conflicts.push({
-          kind: "dup-legacy-id",
-          legacyId,
-          pageId: page.id,
-          file: page.file,
-          otherPageId: prevOwner.id,
-          otherFile: prevOwner.file,
-        });
-        continue;
-      }
-      legacyOwnerById.set(legacyId, page);
-    }
-  }
-  return conflicts;
-}
-
 function refineSinglePageFrontmatter(
   fm: {
     id: string;
@@ -381,7 +210,6 @@ export const backlinkSchema = z.object({
   kind: z.string(),
   note: z.string(),
 });
-export type Backlink = z.infer<typeof backlinkSchema>;
 
 export const registryEntrySchema = pageFrontmatterObjectSchema
   .extend({
@@ -394,25 +222,6 @@ export const registryEntrySchema = pageFrontmatterObjectSchema
   })
   .superRefine(refineSinglePageFrontmatter);
 export type RegistryEntry = z.infer<typeof registryEntrySchema>;
-
-/**
- * 机器路由 ID 规范化唯一入口：仅匹配规范 `id` 或显式声明的 `legacyIds`，
- * 绝不回退匹配人类可读 `title` 或 `aliases`。未知 ID 返回 undefined。
- */
-export function resolveCanonicalPageId(
-  pages: readonly Pick<RegistryEntry, "id" | "legacyIds">[],
-  rawId: string,
-  skippedIds?: ReadonlySet<string>,
-): string | undefined {
-  if (!rawId || skippedIds?.has(rawId)) return undefined;
-  for (const page of pages) {
-    if (page.id === rawId) return page.id;
-  }
-  for (const page of pages) {
-    if (page.legacyIds?.includes(rawId)) return page.id;
-  }
-  return undefined;
-}
 
 export const registrySchema = z
   .object({
@@ -507,14 +316,7 @@ export const readerManifestSchema = z
   });
 export type ReaderManifest = z.infer<typeof readerManifestSchema>;
 
-export type CompiledNode = {
-  type: string;
-  tagName?: string | undefined;
-  value?: string | undefined;
-  properties?: Record<string, unknown> | undefined;
-  children?: CompiledNode[] | undefined;
-};
-const compiledNodeSchema: z.ZodType<CompiledNode> = z.object({
+const compiledNodeSchema: z.ZodType<import("./refs").CompiledNode> = z.object({
   type: z.string(),
   tagName: z.string().optional(),
   value: z.string().optional(),
@@ -535,6 +337,7 @@ export const readerPageSchema = z
     text: z.string().optional(),
     compiled: compiledSchema.optional(),
     packedCompiled: packedCompiledSchema.optional(),
+    legacyAnchors: legacyAnchorsSchema.optional(),
     sources: z.array(sourceRefItemSchema).min(1).optional(),
     rawSources: z.array(z.string().regex(RAW_SNAPSHOT_RE)).min(1).optional(),
     relations: z.array(relationSchema).optional(),
@@ -562,31 +365,11 @@ export const wikiGraphEdgeSchema = z.object({
   kind: z.enum(RELATION_KINDS),
   note: z.string().min(1),
 });
-export type WikiGraphEdge = z.infer<typeof wikiGraphEdgeSchema>;
 
 export const readerGraphSchema = z.object({
   revision: z.string().regex(/^[a-f0-9]{64}$/),
   edges: z.array(wikiGraphEdgeSchema),
 });
-export type ReaderGraph = z.infer<typeof readerGraphSchema>;
-
-export function extractReaderGraph(
-  revision: string,
-  pages: readonly Pick<RegistryEntry, "id" | "relations">[],
-): ReaderGraph {
-  const edges: WikiGraphEdge[] = [];
-  for (const page of pages) {
-    for (const rel of page.relations) {
-      edges.push({
-        from: page.id,
-        to: rel.to,
-        kind: rel.kind,
-        note: rel.note,
-      });
-    }
-  }
-  return { revision, edges };
-}
 
 export const readerSearchIndexPageSchema = z.object({
   id: idField,

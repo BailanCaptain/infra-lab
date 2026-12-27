@@ -29,7 +29,7 @@ matrix:
       main: "延续 `weight_nz_mode` 单一入口与 `VLLM_ASCEND_ENABLE_FLASHCOMM1` 回退"
   - aspect: PYTORCH_NPU_ALLOC_CONF 分配器默认注入
     cells:
-      releases/v0.30.0: "第 5 步 `rl_config.apply()` 先剥离 `expandable_segments`，第 10 步 `_set_pytorch_npu_alloc_env()` 在未开睡眠模式且无互斥项时自动注入/追加 `expandable_segments:True`"
+      releases/v0.30.0: "第 5 步 `rl_config.apply()` 先剥离所有 `expandable_segments:*`（含 `:False`），第 10 步 `_set_pytorch_npu_alloc_env()` 在未开 `--enable-sleep-mode`、串中无 `:False` 且无互斥项时自动注入或回填 `expandable_segments:True`；RL 场景须配合 `--enable-sleep-mode` 或互斥项（如 `max_split_size_mb`）保持剥离"
       releases/v0.32.0rc: "同 `v0.30.0`，非睡眠模式自动追加 `expandable_segments:True`，配合 `--enable-sleep-mode` 时保持剥离"
       releases/v0.34.0: "同 `v0.30.0`，非睡眠模式自动追加 `expandable_segments:True`，配合 `--enable-sleep-mode` 时保持剥离"
       main: "同 `v0.30.0`，非睡眠模式自动追加 `expandable_segments:True`，配合 `--enable-sleep-mode` 时保持剥离"

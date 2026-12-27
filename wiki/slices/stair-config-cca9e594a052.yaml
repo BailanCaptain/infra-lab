@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   stair_config 及其 10 个数值子键、默认值、范围校验与 Gloo 回退收紧在四版本间保持稳定；主要演进集中在 v0.32.0rc 起 MRv2 对未知 eplb_config/stair_config 键由报错改为告警过滤，v0.34.0 与 main 彻底移除 MRv1 及 8 个旧 V1 EPLB 键并新增 mode="static" 静态模式（静态模式下不实例化 STAIR）。
 matrix:
@@ -25,8 +25,8 @@ matrix:
     cells:
       releases/v0.30.0: "MRv2 下 `AscendEPLBController` 默认接入 `stair` 策略；未显式指定通信器回退 `torch_gloo` 时收紧未配置限额为 `1`"
       releases/v0.32.0rc: "延续默认 `stair` 策略与 Gloo 回退收紧，`stair.py` 与 `v0.30.0` 一致"
-      releases/v0.34.0: "`mode=\"dynamic\"` 延续默认 `stair` 与 Gloo 回退收紧，`prepare_local_load_stats` 新增 1D `slot_indices` 支持；`mode=\"static\"` 置 `policy=None` 不实例化 STAIR [C8][C10]"
-      main: "同 `v0.34.0`"
+      releases/v0.34.0: "`mode=\"dynamic\"` 延续默认 `stair` 与 Gloo 回退收紧，`prepare_local_load_stats(load_samples)` 延续连续切片分箱（`stair.py#L286`）；`mode=\"static\"` 置 `policy=None` 不实例化 STAIR [C8][C10]"
+      main: "同 `v0.34.0`（`stair.py#L308`）[C14]"
 notes: |
   ### 升级关注点
   - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，拼错 `stair_config` 子键不会再直接启动报错，而是打 `WARNING` 日志并被静默过滤，调参后务必检查启动日志确认键名生效。
@@ -41,10 +41,11 @@ sources:
   - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1269-L1348"
   - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/eplb.py#L55-L84"
   - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_eplb.py#L162-L249"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/eplb/policy/stair.py#L286-L312"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/eplb/policy/stair.py#L280-L335"
   - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L186-L310"
   - "vllm-ascend@9228f19e:vllm_ascend/platform.py#L1269-L1348"
   - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/eplb.py#L55-L84"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/eplb/policy/stair.py#L302-L355"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

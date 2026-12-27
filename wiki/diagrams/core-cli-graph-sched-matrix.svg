@@ -1,110 +1,166 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 584" width="900" height="584" role="img" aria-label="图编译三级融合二维矩阵、多调度器后写覆盖链与 P/D 分离双实例联检红线图" font-family="var(--font-sans)">
-  <title>图编译三级融合矩阵、多调度器后写覆盖链与预填充/解码分离双实例联检红线</title>
-  <desc>2D compatibility matrix for cudagraph_mode vs 3-level graph fusion, Last-Writer-Wins scheduler override pipeline, and P-to-D Mooncake topology/C8 guardrail</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 564" width="900" height="564" role="img" aria-label="v0.30.0 跨子系统三大护栏机制图：图模式三级融合决策树、调度器单槽后写覆盖链与 P/D 分离秩对齐传输管线" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>v0.30.0 跨子系统三大护栏：图融合决策树、调度器单槽后写链与 P/D 秩对齐管线</title>
+  <desc>Three v0.30.0 cross-subsystem guardrail mechanisms: (1) cudagraph_mode and HardwareProfile decision tree for 3-tier fusion (npugraph_ex -> static_kernel -> super_kernel), silent zeroing under FULL_AND_PIECEWISE/310P, and FA3+FULL_DECODE_ONLY ValueError; (2) scheduler_cls Last-Writer-Wins slot overwrite pipeline with mutual-exclusion walls; (3) P-to-D Mooncake rank-alignment pipe illustrating TP_P % TP_D == 0, PP_D=1/PCP_D=1 lock, and GQA+C8 Layerwise bypass.</desc>
   <defs>
-    <marker id="gsm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+    <marker id="cg-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
+    </marker>
+    <marker id="cg-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>
     </marker>
-    <marker id="gsm-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+    <marker id="cg-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#b54237"/>
+    </marker>
+    <marker id="cg-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
     </marker>
   </defs>
 
-  <!-- Section 1: True 2D Guardrail Matrix -->
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">一、图模式 × 三级融合护栏矩阵（哪些保留、哪些悄悄关闭、哪些启动报错）</text>
+  <!-- ==================== ZONE 1: GRAPH FUSION DECISION TREE (y=12..216) ==================== -->
+  <text x="16" y="26" font-size="15.5" font-weight="700" fill="#17211f">一、图模式 × 三级融合决策树（v0.30.0：整图保留阶梯 vs 默认模式静默清空 vs FA3 硬拦停）</text>
 
-  <!-- Matrix Header -->
-  <rect x="16" y="38" width="868" height="32" rx="5" fill="#ece9df"/>
-  <g font-size="13" font-weight="700" fill="#17211f">
-    <text x="28" y="59">图模式 / 芯片硬件前提</text>
-    <text x="356" y="59" text-anchor="middle">整图扩展</text>
-    <text x="454" y="59" text-anchor="middle">静态核编译</text>
-    <text x="556" y="59" text-anchor="middle">超级核融合</text>
-    <text x="626" y="59">v0.30.0 实际结局</text>
+  <!-- Root Gate Node -->
+  <rect x="16" y="68" width="172" height="114" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="102" y="94" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">启动编译门控</text>
+  <text x="102" y="116" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#3a4f93">cudagraph_mode</text>
+  <text x="102" y="135" text-anchor="middle" font-size="12" fill="#4d5652">+ HardwareProfile</text>
+  <text x="102" y="155" text-anchor="middle" font-size="12" fill="#936300">默认图模式：</text>
+  <text x="102" y="172" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" font-weight="700" fill="#936300">FULL_AND_PIECEWISE</text>
+
+  <!-- 3 Branching Orthogonal Elbows from Root Gate (x=188 -> 236) -->
+  <path d="M 188 104 H 208 V 69 H 234" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#cg-arr-t)"/>
+  <line x1="188" y1="128" x2="234" y2="128" stroke="#c78300" stroke-width="2" marker-end="url(#cg-arr-a)"/>
+  <path d="M 188 154 H 208 V 188 H 234" fill="none" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#cg-arr-r)"/>
+
+  <!-- Branch 1 (Top Green): 3-Tier Dependency Staircase (y=42..96) -->
+  <rect x="236" y="42" width="194" height="54" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="333" y="64" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">A2/A3/950 + 整图模式</text>
+  <text x="333" y="84" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" fill="#065f56">FULL / FULL_DECODE_ONLY</text>
+
+  <line x1="430" y1="69" x2="446" y2="69" stroke="#087f73" stroke-width="1.8" marker-end="url(#cg-arr-t)"/>
+  <rect x="448" y="45" width="124" height="48" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <text x="510" y="66" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">① npugraph_ex</text>
+  <text x="510" y="84" text-anchor="middle" font-size="12" fill="#4d5652">整图扩展前置</text>
+
+  <line x1="572" y1="69" x2="590" y2="69" stroke="#087f73" stroke-width="1.8" marker-end="url(#cg-arr-t)"/>
+  <rect x="592" y="45" width="128" height="48" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.4"/>
+  <text x="656" y="66" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">② static_kernel</text>
+  <text x="656" y="84" text-anchor="middle" font-size="12" fill="#4d5652">缺①抛 Assertion</text>
+
+  <line x1="720" y1="69" x2="738" y2="69" stroke="#087f73" stroke-width="1.8" marker-end="url(#cg-arr-t)"/>
+  <rect x="740" y="45" width="144" height="48" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="812" y="66" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">③ super_kernel</text>
+  <text x="812" y="84" text-anchor="middle" font-size="12" fill="#065f56">随②省略自动开</text>
+
+  <!-- Branch 2 (Middle Amber): Silent Zeroing Bypass (y=104..152) -->
+  <rect x="236" y="104" width="324" height="48" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="398" y="124" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">NONE / PIECEWISE / 默认 FULL_AND_PIECEWISE</text>
+  <text x="398" y="143" text-anchor="middle" font-size="12" fill="#4d5652">或 Atlas 300I DUO（310P 无整图融合能力位）</text>
+
+  <line x1="560" y1="128" x2="588" y2="128" stroke="#c78300" stroke-width="1.8" marker-end="url(#cg-arr-a)"/>
+  <rect x="592" y="104" width="292" height="48" rx="6" fill="#faeab8" stroke="#c78300" stroke-width="1.5"/>
+  <text x="738" y="124" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">⚠ 三级全刷 False（310P 请求时打告警）</text>
+  <text x="738" y="143" text-anchor="middle" font-size="12" fill="#4d5652">950 在 v0.30.0 另静默关闭自研算子库</text>
+
+  <!-- Branch 3 (Bottom Red): Hard Abort Wall (y=162..210) -->
+  <rect x="236" y="162" width="324" height="48" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
+  <text x="398" y="182" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">FA3（AscendFAImpl）+ FULL_DECODE_ONLY</text>
+  <text x="398" y="201" text-anchor="middle" font-size="12" fill="#4d5652">未加 --enforce-eager 时触发显式冲突</text>
+
+  <line x1="560" y1="186" x2="588" y2="186" stroke="#b54237" stroke-width="1.8" marker-end="url(#cg-arr-r)"/>
+  <rect x="592" y="162" width="292" height="48" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.5" stroke-dasharray="4 2"/>
+  <text x="738" y="182" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">✗ 启动直接抛 ValueError 拦停</text>
+  <text x="738" y="201" text-anchor="middle" font-size="12" fill="#8f3229">改回默认 FIA、PIECEWISE 或 --enforce-eager</text>
+
+  <line x1="16" y1="224" x2="884" y2="224" stroke="#d8d8cf" stroke-width="1.3" stroke-dasharray="6 4"/>
+
+  <!-- ==================== ZONE 2: SCHEDULER SINGLE-SLOT LWW OVERWRITE (y=234..372) ==================== -->
+  <text x="16" y="248" font-size="15.5" font-weight="700" fill="#17211f">二、单槽 scheduler_cls「后写覆盖前写」静默顶替链与互斥红墙（v0.30.0）</text>
+
+  <!-- Slot Write 1 -->
+  <rect x="16" y="262" width="256" height="104" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
+  <text x="28" y="284" font-size="13" font-weight="700" fill="#3a4f93">写槽 1 · 前序候选</text>
+  <text x="28" y="306" font-size="12" fill="#17211f">重算调度（仅 D 端；P 端静默置假）</text>
+  <text x="28" y="327" font-size="12" fill="#17211f">DyntraLB（仅单机多 DP 解码端）</text>
+  <text x="28" y="348" font-size="12" fill="#4d5652">ShortReqFirst（禁用于解码端）</text>
+
+  <!-- Overwrite Arrow 1 -> 2 -->
+  <line x1="272" y1="304" x2="310" y2="304" stroke="#c78300" stroke-width="2.2" marker-end="url(#cg-arr-a)"/>
+  <text x="291" y="294" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">覆盖</text>
+
+  <!-- Slot Write 2 -->
+  <rect x="314" y="262" width="260" height="104" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
+  <text x="326" y="284" font-size="13" font-weight="700" fill="#936300">写槽 2 · 中段顶替（v0.30/32rc）</text>
+  <text x="326" y="306" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" font-weight="700" fill="#936300">ProfilingChunkScheduler</text>
+  <text x="326" y="328" font-size="12" fill="#17211f">静默顶掉前序重算调度器（须 PP&gt;1）</text>
+  <rect x="326" y="338" width="236" height="20" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1"/>
+  <text x="444" y="352" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">红墙：⊥ DyntraLB / 均衡调度抛异常</text>
+
+  <!-- Overwrite Arrow 2 -> 3 -->
+  <line x1="574" y1="304" x2="612" y2="304" stroke="#c78300" stroke-width="2.2" marker-end="url(#cg-arr-a)"/>
+  <text x="593" y="294" text-anchor="middle" font-size="12" font-weight="700" fill="#936300">覆盖</text>
+
+  <!-- Slot Write 3 (Winner) -->
+  <rect x="616" y="262" width="268" height="104" rx="8" fill="#faeab8" stroke="#c78300" stroke-width="1.8"/>
+  <rect x="816" y="268" width="60" height="18" rx="4" fill="#c78300"/>
+  <text x="846" y="281" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">最终胜出</text>
+  <text x="628" y="284" font-size="13" font-weight="700" fill="#936300">写槽 3 · 末位无条件覆写</text>
+  <text x="628" y="306" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" font-weight="700" fill="#17211f">BatchJobAwareScheduler</text>
+  <text x="628" y="328" font-size="12" fill="#17211f">无条件覆盖前述所有调度器类</text>
+  <rect x="628" y="338" width="244" height="20" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1"/>
+  <text x="750" y="352" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">红墙：⊥ ShortReqFirst 启动提前报错</text>
+
+  <line x1="16" y1="382" x2="884" y2="382" stroke="#d8d8cf" stroke-width="1.3" stroke-dasharray="6 4"/>
+
+  <!-- ==================== ZONE 3: P -> MOONCAKE -> D RANK ALIGNMENT PIPE (y=392..554) ==================== -->
+  <text x="16" y="406" font-size="15.5" font-weight="700" fill="#17211f">三、P/D 分离跨实例秩对齐管线（TP_P % TP_D == 0 示意）与 GQA+C8 量化分流</text>
+
+  <!-- Left: P Node with 4 visual ranks (TP_P = 4) -->
+  <rect x="16" y="420" width="224" height="132" rx="8" fill="#e8edff" fill-opacity="0.6" stroke="#4c65b6" stroke-width="1.5"/>
+  <text x="28" y="442" font-size="13" font-weight="700" fill="#3a4f93">P 端生产（例 TP_P = 4）</text>
+  <g fill="#ffffff" stroke="#4c65b6" stroke-width="1.2">
+    <rect x="28" y="452" width="44" height="28" rx="4"/>
+    <rect x="78" y="452" width="44" height="28" rx="4"/>
+    <rect x="128" y="452" width="44" height="28" rx="4"/>
+    <rect x="178" y="452" width="44" height="28" rx="4"/>
   </g>
+  <g fill="#3a4f93" stroke="none" font-size="12" font-weight="700" text-anchor="middle">
+    <text x="50" y="470.5">P0</text>
+    <text x="100" y="470.5">P1</text>
+    <text x="150" y="470.5">P2</text>
+    <text x="200" y="470.5">P3</text>
+  </g>
+  <text x="28" y="502" font-size="12" font-weight="700" fill="#8f3229">✗ 禁 PP&gt;1 与 PCP&gt;1 同开</text>
+  <text x="28" y="522" font-size="12" fill="#4d5652">开 PCP&gt;1 须显式切 MRV2</text>
+  <text x="28" y="542" font-size="12" fill="#4d5652">GQA 默认存 BF16 浮点缓存</text>
 
-  <!-- Row 1 -->
-  <rect x="16" y="74" width="868" height="32" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
-  <text x="28" y="95" font-size="13" font-weight="700" fill="#065f56">整图解码 / 全整图（A2 / A3 / 950）</text>
-  <text x="356" y="95" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">✓ 保留</text>
-  <text x="454" y="95" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">✓ 保留</text>
-  <text x="556" y="95" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">随静态核自动开</text>
-  <text x="626" y="95" font-size="12.5" fill="#065f56">三级生效（缺前置单开抛断言错）</text>
+  <!-- Center: Mooncake Shard-Alignment & C8 Bypass Pipe (x=256..644) -->
+  <line x1="240" y1="466" x2="264" y2="466" stroke="#9a4b86" stroke-width="2" marker-end="url(#cg-arr-p)"/>
+  <rect x="268" y="420" width="364" height="132" rx="8" fill="#f7e7f2" fill-opacity="0.58" stroke="#9a4b86" stroke-width="1.5"/>
+  <text x="450" y="442" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">Mooncake 跨实例传输：2:1 整数倍归并</text>
+  <!-- Visual 4 -> 2 alignment glyph -->
+  <rect x="282" y="450" width="336" height="28" rx="5" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="450" y="468.5" text-anchor="middle" font-size="12" font-family="'JetBrains Mono','Noto Sans SC',Consolas,Menlo,monospace" font-weight="700" fill="#7a3a6a">P0,P1 → D0 ｜ P2,P3 → D1（TP_P % TP_D == 0）</text>
 
-  <!-- Row 2 -->
-  <rect x="16" y="110" width="868" height="32" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
-  <text x="28" y="131" font-size="12.5" font-weight="700" fill="#936300">无图 / 分段图 / 默认 FULL_AND_PIECEWISE</text>
-  <text x="356" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
-  <text x="454" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
-  <text x="556" y="131" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
-  <text x="626" y="131" font-size="12.5" font-weight="700" fill="#936300">⚠ 不报错，启动期静默全部清空</text>
+  <!-- GQA + C8 Split Gate -->
+  <rect x="282" y="486" width="336" height="26" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
+  <text x="450" y="503.5" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">✗ GQA + C8 走普通 Connector V1/V2 抛 ValueError</text>
+  <rect x="282" y="518" width="336" height="26" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
+  <text x="450" y="535.5" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">✓ 换 MooncakeLayerwiseConnector 或关 C8</text>
+  <line x1="632" y1="466" x2="656" y2="466" stroke="#9a4b86" stroke-width="2" marker-end="url(#cg-arr-p)"/>
 
-  <!-- Row 3 -->
-  <rect x="16" y="146" width="868" height="32" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1"/>
-  <text x="28" y="167" font-size="12.5" font-weight="700" fill="#936300">Atlas 300I DUO（310P 无整图融合）</text>
-  <text x="356" y="167" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
-  <text x="454" y="167" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
-  <text x="556" y="167" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">→ 关</text>
-  <text x="626" y="167" font-size="12.5" fill="#936300">⚠ 告警降级（950 另静默关自研库）</text>
-
-  <!-- Row 4 -->
-  <rect x="16" y="182" width="868" height="32" rx="4" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="28" y="203" font-size="12.5" font-weight="700" fill="#8f3229">闪电注意力 3（FA3）+ 整图解码模式</text>
-  <text x="466" y="203" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">✗ 禁止组合（改分段图或即时执行）</text>
-  <text x="626" y="203" font-size="12.5" font-weight="700" fill="#8f3229">✗ 启动直接抛 ValueError 拦停</text>
-
-  <!-- Section 2: Scheduler Override Chain -->
-  <text x="16" y="246" font-size="16" font-weight="700" fill="#17211f">二、多扩展调度器并存时的「后写覆盖前写」静默覆盖链</text>
-
-  <rect x="16" y="260" width="268" height="106" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="30" y="286" font-size="14" font-weight="700" fill="#3a4f93">前序候选（先查角色门禁）</text>
-  <text x="30" y="311" font-size="13" fill="#17211f">重算调度（仅限分离解码端）</text>
-  <text x="30" y="333" font-size="13" fill="#17211f">动态负载均衡 / 短请求优先</text>
-  <text x="30" y="355" font-size="12.5" fill="#66716d">预填充端开重算调度会静默置假</text>
-
-  <line x1="284" y1="313" x2="314" y2="313" stroke="#c78300" stroke-width="1.8" marker-end="url(#gsm-arr)"/>
-
-  <rect x="318" y="260" width="264" height="106" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="332" y="286" font-size="13.5" font-weight="700" fill="#936300">中段覆盖（v0.30.0 / v0.32.0rc）</text>
-  <text x="332" y="311" font-size="13" font-weight="700" fill="#936300">动态分块流水（profiling_chunk）</text>
-  <text x="332" y="333" font-size="13" fill="#17211f">直接顶掉前序重算调度器</text>
-  <text x="332" y="355" font-size="12.5" fill="#8f3229">与动态负载均衡同开抛异常</text>
-
-  <line x1="582" y1="313" x2="612" y2="313" stroke="#c78300" stroke-width="1.8" marker-end="url(#gsm-arr)"/>
-
-  <rect x="616" y="260" width="268" height="106" rx="8" fill="#faeab8" stroke="#c78300" stroke-width="1.6"/>
-  <text x="630" y="286" font-size="14" font-weight="700" fill="#936300">末位胜出（最终唯一生效）</text>
-  <text x="630" y="311" font-size="13" font-weight="700" fill="#936300">批作业感知（batch_job_sched）</text>
-  <text x="630" y="333" font-size="13" fill="#17211f">无条件覆盖前面所有调度器</text>
-  <text x="630" y="355" font-size="12.5" fill="#8f3229">与短请求优先同开会提前报错</text>
-
-  <!-- Section 3: P -> Mooncake -> D Topology Visual -->
-  <text x="16" y="406" font-size="16" font-weight="700" fill="#17211f">三、预填充 / 解码分离（P/D 分离）跨实例拓扑与量化硬红线</text>
-
-  <!-- P Node -->
-  <rect x="16" y="422" width="256" height="146" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="28" y="448" font-size="14" font-weight="700" fill="#3a4f93">预填充节点（P 端生产缓存）</text>
-  <text x="28" y="474" font-size="12.5" fill="#17211f">可单开流水并行或上下文并行</text>
-  <text x="28" y="497" font-size="12" font-weight="700" fill="#8f3229">✗ 禁流水 PP&gt;1 与预填充并行 PCP&gt;1 同开</text>
-  <text x="28" y="520" font-size="12.5" fill="#17211f">开上下文并行须显式切二代执行器</text>
-  <text x="28" y="544" font-size="12.5" fill="#4d5652">分组注意力默认存 16位浮点 BF16</text>
-
-  <!-- Bridge: Mooncake Connector -->
-  <line x1="272" y1="472" x2="294" y2="472" stroke="#9a4b86" stroke-width="2" marker-end="url(#gsm-plum)"/>
-  <rect x="296" y="422" width="308" height="146" rx="8" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
-  <text x="450" y="448" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">Mooncake 跨实例缓存传输校验</text>
-  <text x="450" y="474" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">头分片整除：P 端张量并行 % D 端 == 0</text>
-  <rect x="308" y="486" width="284" height="32" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="450" y="507" text-anchor="middle" font-size="12" font-weight="700" fill="#8f3229">✗ 分组注意力开 8位缓存量化 C8 裸传报错</text>
-  <rect x="308" y="524" width="284" height="32" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.2"/>
-  <text x="450" y="545" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">✓ 改逐层量化传输或关闭 8位缓存量化 C8</text>
-  <line x1="604" y1="472" x2="626" y2="472" stroke="#9a4b86" stroke-width="2" marker-end="url(#gsm-plum)"/>
-
-  <!-- D Node -->
-  <rect x="628" y="422" width="256" height="146" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="640" y="448" font-size="14" font-weight="700" fill="#065f56">解码节点（D 端消费缓存）</text>
-  <text x="640" y="474" font-size="12.5" font-weight="700" fill="#8f3229">强制单段流水 PP=1、PCP=1</text>
-  <text x="640" y="497" font-size="12.5" fill="#17211f">靠大数据并行 + 专家并行扩吞吐</text>
-  <text x="640" y="520" font-size="12" fill="#8f3229">跨机直访 RoCE 禁流水 PP + 数据并行 DP</text>
-  <text x="640" y="544" font-size="12.5" fill="#4d5652">（无启动断言，运行期才报错）</text>
+  <!-- Right: D Node with 2 visual ranks (TP_D = 2) -->
+  <rect x="660" y="420" width="224" height="132" rx="8" fill="#ddf4ef" fill-opacity="0.58" stroke="#087f73" stroke-width="1.5"/>
+  <text x="672" y="442" font-size="13" font-weight="700" fill="#065f56">D 端消费（例 TP_D = 2）</text>
+  <g fill="#ffffff" stroke="#087f73" stroke-width="1.3">
+    <rect x="672" y="452" width="94" height="28" rx="4"/>
+    <rect x="774" y="452" width="98" height="28" rx="4"/>
+  </g>
+  <g fill="#065f56" stroke="none" font-size="12" font-weight="700" text-anchor="middle">
+    <text x="719" y="470.5">D0 (接 P0+P1)</text>
+    <text x="823" y="470.5">D1 (接 P2+P3)</text>
+  </g>
+  <text x="672" y="502" font-size="12" font-weight="700" fill="#8f3229">强锁：PP_D == 1 且 PCP_D == 1</text>
+  <text x="672" y="522" font-size="12" fill="#4d5652">靠大数据并行 DP + EP 扩吞吐</text>
+  <text x="672" y="542" font-size="12" fill="#8f3229">跨机 RoCE 禁 PP+DP（运行期炸）</text>
 </svg>

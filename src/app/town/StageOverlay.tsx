@@ -79,7 +79,7 @@ function overlaps(a: ScreenRect, b: ScreenRect): boolean {
 function insideHudSafeZone(rect: ScreenRect, w: number, h: number): boolean {
   // Keep clear of viewport edges, top-left minimap (300px on 2K), top-right HUD, and bottom guide/lens bar
   const is2k = w >= 1800;
-  const bottomClear = is2k ? 124 : 102;
+  const bottomClear = is2k ? 134 : 126;
   const minimapW = is2k ? 330 : 248;
   const minimapH = is2k ? 244 : 186;
   const topRightW = is2k ? 410 : 340;

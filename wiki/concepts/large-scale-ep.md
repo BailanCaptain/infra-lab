@@ -45,6 +45,8 @@ sources:
   - 'vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L305-L335'
   - 'vllm-ascend@c09d3e20:examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py#L819-L985'
   - 'raw:sha256-d990647916dbe31b7c0c53a1b86e440803a723eba04c54600568020a9bb4461d.md#L1-L924'
+  - 'https://arxiv.org/abs/2506.12708'
+  - 'https://arxiv.org/abs/2503.20377'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -204,6 +206,28 @@ file: large-scale-ep-fig-hierarchy-comm
 
 关于双机 16 卡混合模型作为跨机第一档（EP16、每卡 18 专家跨过 A2 MC2 门槛，但仍用单前端 + `headless` 内置分派且未做 PD 分离）以及场景 M 113 倍载荷跃升的完整对照，已归档至独立全案分册：[GLM-5.3-Flash 并行与通信分册](glm-5-3-flash-parallel-comm.md#跨机-ep16-专家分置mc2-与-allgather-选路场景-m-整批账与-eplb)。
 
+## 超节点时代：CloudMatrix 384 / UB-Mesh 的跨域流量账
+
+传统 8 卡服务器一旦把 EP 组拉过 8 卡，每层派发就不得不穿过“机内高速互联 → 跨机 RDMA”的带宽悬崖。新一代**超节点（Supernode）**架构正是为了把大规模 EP 整组重新装回高速域而设计的：以 **CloudMatrix 384** 为例，它将 `384` 颗昇腾 910C（`48` 个 `8` 卡计算节点）通过全对等的 **Unified Bus（UB）** 平面直连，单颗双 die 910C 单向 UB 带宽达 `392 GB/s`（单 die `196 GB/s`），足以把高达 `EP320` 的超大专家组完整放进同一个超节点高速域内；只有跨越超节点边界时，才回落到单颗双 die 910C `400 Gbps`（`50 GB/s`，单 die `200 Gbps`）的 RDMA 平面（两者单向带宽相差约 **`7.84×`**）。**UB-Mesh** 则进一步采用分层局域 $n$D-FullMesh 拓扑，在更大集群中控制跨层切面跳数。
+
+```wiki-diagram
+file: large-scale-ep-plate-ub-mesh-cutaway
+```
+
+无论底层拓扑如何演进，单层 MoE 跨过高速域边界落到慢速跨 Pod RDMA 平面的双向流量（dispatch 发 + combine 收，系数 `2`）都可以用同一笔跨域流量账衡量：
+
+$$B_{\text{cross-domain}} = 2 \cdot N_{\text{tok}} \cdot k \cdot p_{\text{cross}} \cdot H \cdot b_{\text{elem}}$$
+
+以单步每卡承载 $N_{\text{tok}} = 256$ 个 token、每 token 选 $k = 8$ 个专家、隐藏维 $H = 4{,}096$、`BF16`（$b_{\text{elem}} = 2\text{ B}$）为例，单层全量派发加收回合计 $2 \times 256 \times 8 \times 4{,}096 \times 2\text{ B} = \mathbf{32.0\text{ MiB}}$；不同部署拓扑对慢速 RDMA 切面的冲击立见高下：
+
+| 专家域与放置形态（示意：单层 $32.0\text{ MiB}$ 总交换量） | 跨域路由占比 $p_{\text{cross}}$ | 落入跨 Pod RDMA 慢速域流量 |
+| --- | ---: | ---: |
+| 跨两个 Pod 均匀散放专家 | `50%` | **`16.0 MiB / 层`** |
+| 拓扑感知局域放置（热专家尽量同域聚合） | `15%` | **`4.8 MiB / 层`**（跨域降 `70%`） |
+| 整组落入单超节点 UB 域内（如 CloudMatrix 384 跑 EP320） | `0%` | **`0 B / 层`**（全部留在单卡 `392 GB/s` UB 平面） |
+
+工程选型要看清一条边界：把整个 Decode EP 组收进单超节点 UB 域，能把最频繁的**每层 token 派发/收回**彻底移出 RDMA；但当 EP 必须跨越多个超节点，或 P 池与 D 池分布在不同超节点间搬运 KV cache 时，RDMA 切面依旧是瓶颈。此时需要把“超节点硬件高速域”和 [EPLB 拓扑感知放置与跨机搬运限流](eplb.md#拓扑感知放置与单卡故障容错)区分规划——前者压低每步高频 token 跨域，后者约束低频重排时的跨机权重搬运。
+
 ## 独立接收请求为什么还会互相等待
 
 各 rank 有自己的 HTTP 入口和队列，进入 MoE 层仍须全组同步。一个 rank 的长预填可能让全组离开 MC2 路径。MC2 靠收发与计算重叠减少等待，载荷比 ALLGATHER 小则源于只发送选中专家所需的 token 副本。
@@ -241,4 +265,4 @@ file: large-scale-ep-fig-hierarchy-comm
 
 - **官方部署指南**：8 台 A3 4P4D 示例、物理全互通前提与 3.5k/1.1k 负载条件见 `large_scale_ep.md`[S1]；上游内置前端瓶颈、hybrid 与外置分派设计及 P/D 分后端建议见上游文档[S2][S3]；离线核验快照见[S12]。
 - **外置分派、选路与跳过同步（`v0.30.0`）**：`local_engines_only`、稠密模型拦截与四种分派启动分支在 `parallel.py`、`arg_utils.py` 与 `serve.py`[C4][C5][C6]；硬件画像驱动的 `select_moe_comm_method` 在 `ascend_forward_context.py`[C7]；`should_skip_allreduce_across_dp_group`（含 `hierarchy` / `MegaMoe` / `recompute` 守卫）在 `utils.py`[C8]。
-- **推演与待核边界**：`60 GiB` 专家摊薄表、$1 - 0.95^R$ 拖离概率与示例代理估分对比为教学设定与公式推算[A][D]；跨机真实流量占比、分层通信收益、热点专家峰均比及官方示例 D 侧（`256` token / `28` 并发）是否实际命中跳过 DP 同步，仍缺现场 HCCL / 网卡 trace 与启动日志实测[I]。
+- **超节点拓扑与推演待核边界**：CloudMatrix 384（384 颗双 die 910C、单卡 `392 GB/s`［单 die `196 GB/s`］UB 与单卡 `400 Gbps`［单 die `200 Gbps`］RDMA、EP320）与 UB-Mesh 分层局域拓扑见公开架构论文[S13][S14]；`60 GiB` 专家摊薄表、$1 - 0.95^R$ 拖离概率、$32.0 / 16.0 / 4.8\text{ MiB}$ 跨域流量账与示例代理估分对比为教学设定与公式推算[A][D]；跨机真实流量占比、分层通信收益、热点专家峰均比及官方示例 D 侧（`256` token / `28` 并发）是否实际命中跳过 DP 同步，仍缺现场 HCCL / 网卡 trace 与启动日志实测[I]。

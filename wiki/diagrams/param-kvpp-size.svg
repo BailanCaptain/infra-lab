@@ -100,7 +100,7 @@
   <!-- size=16: 60/(4+2)=10x -> 280px -->
   <text x="16" y="444" font-size="13.5" font-weight="700" fill="#065f56">size = 16（TP16）</text>
   <rect x="196" y="426" width="280" height="24" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="486" y="443" font-size="13.5" font-weight="700" fill="#065f56">10.0×（ceil(60/16)=4 常驻 + 2 scratch = 6 层）</text>
+  <text x="486" y="443" font-size="13.5" font-weight="700" fill="#065f56">10.0×（4 常驻 + 2 scratch = 6 层）</text>
 
   <!-- size>=60: 60/(1+2)=20x -> 560px (ceiling line at x=756) -->
   <text x="16" y="478" font-size="13.5" font-weight="700" fill="#936300">size ≥ 60（极限）</text>

@@ -45,7 +45,7 @@
   <!-- Bottom Open Accent Note -->
   <rect x="14" y="276" width="4" height="58" rx="2" fill="#b54237"/>
   <text x="28" y="298" font-family="var(--font-sans)" font-size="14.5" font-weight="700" fill="#17211f">每个编号须配一排独立浮点数</text>
-  <text x="28" y="324" font-family="var(--font-sans)" font-size="13.5" fill="#66716d">进门校验 ≤ max_model_len 且 &lt; vocab_size</text>
+  <text x="28" y="324" font-family="var(--font-sans)" font-size="13.5" fill="#66716d">进门校验 &lt; max_model_len 且 &lt; vocab_size</text>
 
   <!-- ==================== RIGHT COLUMN: TRUE LOOKUP ==================== -->
   <text x="408" y="30" font-family="var(--font-sans)" font-size="16" font-weight="700" fill="#087f73">✓ 真实查表：切出 [0, 2] → 从 E 零乘法抽行</text>
@@ -81,8 +81,8 @@
   <text x="685" y="95" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#065f56">第 0 行 E[0]</text>
 
   <!-- Row 1 (Dimmed) -->
-  <text x="595" y="131" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#8a928f">1「你」</text>
-  <text x="685" y="131" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" fill="#8a928f">E[1] 未读</text>
+  <text x="595" y="131" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#5b6763">1「你」</text>
+  <text x="685" y="131" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" fill="#5b6763">E[1] 未读</text>
 
   <!-- Row 2 (Selected) -->
   <rect x="556" y="144" width="180" height="36" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
@@ -91,14 +91,14 @@
   <text x="685" y="167" text-anchor="middle" font-family="var(--font-mono)" font-size="14" font-weight="700" fill="#065f56">第 2 行 E[2]</text>
 
   <!-- Rows 3, 4, 5 (Dimmed) -->
-  <text x="595" y="203" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#8a928f">3「猫」</text>
-  <text x="685" y="203" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" fill="#8a928f">E[3] 未读</text>
+  <text x="595" y="203" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#5b6763">3「猫」</text>
+  <text x="685" y="203" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" fill="#5b6763">E[3] 未读</text>
 
-  <text x="595" y="239" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#8a928f">4「看」</text>
-  <text x="685" y="239" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" fill="#8a928f">E[4] 未读</text>
+  <text x="595" y="239" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#5b6763">4「看」</text>
+  <text x="685" y="239" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" fill="#5b6763">E[4] 未读</text>
 
-  <text x="595" y="275" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#8a928f">5「。」</text>
-  <text x="685" y="275" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" fill="#8a928f">E[5] 未读</text>
+  <text x="595" y="275" text-anchor="middle" font-family="var(--font-sans)" font-size="13.5" fill="#5b6763">5「。」</text>
+  <text x="685" y="275" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" fill="#5b6763">E[5] 未读</text>
 
   <!-- Lookup Arrows -->
   <path d="M 528 189 L 541 189 L 541 90 L 554 90" fill="none" stroke="#087f73" stroke-width="1.6" marker-end="url(#te-teal)"/>

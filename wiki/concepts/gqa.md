@@ -153,7 +153,7 @@ $$o_h = \text{softmax}\!\left(\frac{Q_h K_{g(h)}^\top}{\sqrt{d_k}}\right) V_{g(h
 | ② 除以 $\sqrt{2}$ 并做 Softmax 得权重 | $\text{softmax}([2.83, 1.41, 0.71]) \approx [0.73, 0.18, 0.09]$ | $\text{softmax}([0.71, 0.71, 0]) \approx [0.40, 0.40, 0.20]$ |
 | ③ 按各自权重汇合同一组 `[v₀, v₁, v₂]` | $0.73[1,0] + 0.18[0,1] + 0.09[1,1] = \mathbf{[0.82, 0.27]}$ | $0.40[1,0] + 0.40[0,1] + 0.20[1,1] = \mathbf{[0.60, 0.60]}$ |
 
-面对同一张 `3` 行 `K/V` 表，$Q_0$ 把 `0.73` 投给位置 `0`，$Q_1$ 在位置 `0, 1` 平分，产出两份截然不同的输出（而在 MHA 下 $Q_1$ 读专属 $V_1$ 输出为 `[1.20, 0.80]`，直观体现了减少独立 $V$ 子空间的影响）。若设 $H = 8$，三种结构在位置 `2` 上的打分乘法与汇合乘法恒为 $4 \times 3 \times 2 = 24$ 次，唯独 $K, V$ 投影参数与单位置乘法按 `128 → 64 → 32` 线性减半。
+面对同一张 `3` 行 `K/V` 表，$Q_0$ 把 `0.73` 投给位置 `0`，$Q_1$ 在位置 `0, 1` 平分，产出两份截然不同的输出（而在 MHA 下 $Q_1$ 读专属 $V_1$ 输出为 `[1.20, 0.80]`，直观体现了减少独立 $V$ 子空间的影响）。若设 $H = 8$，三种结构在位置 `2` 上的逐头打分 $QK^\top$（$4 \times 3 \times 2 = 24$ 次乘法）与加权汇合 $PV$（$4 \times 3 \times 2 = 24$ 次乘法）**各恒为 `24` 次、合计 `48` 次**，唯独 $K, V$ 投影参数与单位置乘法按 `128 → 64 → 32` 线性减半。
 
 ## 缓存容量按 KV 头数计算
 
@@ -212,7 +212,7 @@ summary: 切换 Qwen3-8B（4:1）或 Qwen3-30B-A3B（8:1）并调节 TP 并行�
 
 - **昇腾主力算子 `FIA` 原生直读双头数**：`AscendAttentionBackendImpl` 记录 `num_queries_per_kv = num_heads // num_kv_heads`，调用 **FIA**（`npu_fused_infer_attention_score`，见 [Ascend FlashAttention](ascend-flash-attention.md)）时直接传入本卡查询头数、KV 头数、变长布局 `input_layout="TND"` 与 `block_table`，同组共读在核内完成[^phase-split]（通用 PyTorch SDPA 路径则通过 `enable_gqa = (num_heads > num_kv_heads)` 开启内部广播）。
 - **`Mooncake + GQA + C8` 的 PD 分离传输约束**：GQA 模型开启 `C8`（`INT8`）KV 量化（`enable_c8_quant=True`，见 [KV cache 量化](kv-cache-quantization.md)）并配合 [PD 分离](pd-disaggregation.md)时，P 端存 `BF16` 而 D 端分 `INT8`。若误选整块裸字节直传的 [MooncakeConnector](mooncake-connector.md)，`_check_mooncake_c8_kv_cache_quant` 会在启动期直接抛 `ValueError` 拦截；必须改用发送前逐层量化的 **`MooncakeLayerwiseConnector`** 或关闭 `C8`。
-- **GQA 叠加上下文并行（`PCP / DCP`）的版本收紧**：`v0.30.0` 中 GQA/MQA 同时开 `PCP > 1` 与 `DCP > 1` 强制要求 `PCP == DCP`（投机草稿单开 `DCP > 1` 另要求 `TP > total_num_kv_heads`、`DCP <= TP // total_num_kv_heads` 且 `(Q // KV) % DCP == 0`）；**自 `v0.34.0` 起昇腾直接禁止目标 GQA/MQA 模型开启 `DCP`**（见上方版本切片），跨版升级切勿保留 `--decode-context-parallel-size > 1`。
+- **GQA 叠加上下文并行（`PCP / DCP`）的版本收紧**：`v0.30.0` 中 GQA/MQA 同时开 `PCP > 1` 与 `DCP > 1` 强制要求 `PCP == DCP`（投机草稿单开 `DCP > 1` 另要求 `TP > total_num_kv_heads`、`DCP <= TP // total_num_kv_heads` 且 `(Q // KV) % DCP == 0`）；**自 `v0.34.0` 起昇腾直接禁止目标 GQA/MQA 模型开启 `DCP`**（见文末「对照源码 · [版本差异](#版本差异)」），跨版升级切勿保留 `--decode-context-parallel-size > 1`。
 
 [^phase-split]: **混合批分阶段拆段调用**：当开启确定性批不变开关 `VLLM_BATCH_INVARIANT` 或硬件具备 `CHUNKED_PREFILL_PHASE_SPLIT` 能力且当前状态为 `ChunkedPrefill` 时，混合批会拆为两段 `FIA` 调用；这只改变算子调用次数与 trace 剖面，不改变 GQA 的头分组与缓存排布。
 

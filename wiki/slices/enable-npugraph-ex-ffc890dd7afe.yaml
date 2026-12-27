@@ -5,22 +5,22 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
-  enable_npugraph_ex 在四版本中保持默认 True 与 HardwareCapability.NPUGRAPH_EX 能力门控；v0.34.0 / main 在启用可断图（breakable cudagraph）时会在 derive_and_validate 末尾将 enable_npugraph_ex 主动置为 False，并改由 compile_factors 输出缓存因子。
+  enable_npugraph_ex 在四版本中保持默认 True 与 HardwareCapability.NPUGRAPH_EX 能力门控；v0.30.0 / v0.32.0rc 仅全图模式保留并在 PIECEWISE / FULL_AND_PIECEWISE 静默清零，v0.34.0 / main 改为普通分段图保留逐段 npugraph_ex 优化并移除 static <= npugraph_ex 配置期断言（仅 NONE、不支持硬件或可断图置 False），同时改为 compile_factors 输出缓存因子。
 matrix:
-  - aspect: 字段定义与硬件门控
+  - aspect: 字段定义、硬件门控与依赖断言
     cells:
-      releases/v0.30.0: "`AscendCompilationConfig.enable_npugraph_ex: bool = True`，按 `HardwareCapability.NPUGRAPH_EX` 裁剪 [C1]"
-      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L125`）"
-      releases/v0.34.0: "同 `v0.30.0`（`ascend_config.py#L130`）"
-      main: "同 `v0.34.0`（`ascend_config.py#L130`）"
+      releases/v0.30.0: "`AscendCompilationConfig.enable_npugraph_ex: bool = True`，按 `HardwareCapability.NPUGRAPH_EX` 裁剪，强制 `super <= static <= npugraph_ex` 断言 [C1]"
+      releases/v0.32.0rc: "同 `v0.30.0`（`ascend_config.py#L125-L173`）[C2]"
+      releases/v0.34.0: "保留 `NPUGRAPH_EX` 裁剪与 `super <= static` 断言；**移除 `static <= npugraph_ex` 配置期断言**（`ascend_config.py#L129-L169`）[C4]"
+      main: "同 `v0.34.0`（`ascend_config.py#L129-L169`）[C7]"
   - aspect: 图模式覆写与可断图交互
     cells:
-      releases/v0.30.0: "`platform.py` 在 `NONE`/分段图模式将三级开关写回 `False`，全图清空 `splitting_ops`"
-      releases/v0.32.0rc: "延续全图/分段覆写逻辑（`platform.py#L1470-L1510`）"
-      releases/v0.34.0: "`is_breakable_cudagraph_enabled` 为真时在 `ascend_config.py` 主动置 `enable_npugraph_ex = False` [C5]"
-      main: "同 `v0.34.0`"
+      releases/v0.30.0: "`platform.py` 在 `NONE`、`PIECEWISE` 与默认 `FULL_AND_PIECEWISE` 下将三级开关写回 `False`，仅 `FULL` / `FULL_DECODE_ONLY` 保留并清空 `splitting_ops`"
+      releases/v0.32.0rc: "延续全图保留、分段图静默清零策略（`platform.py#L1468-L1512`）[C3]"
+      releases/v0.34.0: "**普通 `PIECEWISE` / `FULL_AND_PIECEWISE` 改为保留 `enable_npugraph_ex`**（逐段编译融合，`platform.py#L1707-L1752`）[C6]；仅 `NONE`、非 `NPUGRAPH_EX` 硬件或可断图（`ascend_config.py#L1073-L1076`）置 `False` [C5]"
+      main: "同 `v0.34.0`（`ascend_config.py#L1091-L1094`、`platform.py#L1778-L1823`）[C8][C9]"
   - aspect: 缓存哈希接口
     cells:
       releases/v0.30.0: "`AscendCompiler.compute_hash` + Triton 子图跳过落盘缓存"
@@ -29,15 +29,18 @@ matrix:
       main: "同 `v0.34.0`"
 notes: |
   ### 升级关注点
-  - 四版本均保留 `FULL` / `FULL_DECODE_ONLY` 才生效的规则；若在 `v0.34.0+` 开启可断图，`enable_npugraph_ex` 会被框架置假跳过整图模型编译。
+  - **`v0.30.0 / v0.32.0rc → v0.34.0+` 行为翻转**：前两版在默认 `FULL_AND_PIECEWISE` 与 `PIECEWISE` 下会把 `enable_npugraph_ex` 静默清零；`v0.34.0` / `main` 已改为在普通分段图下保留逐段 `npugraph_ex` 编译，仅 `NONE`、不支持硬件或可断图（breakable cudagraph）才关闭。
+  - `v0.34.0+` 已移除 `static=True, ex=False` 配置期断言，可单独开关 `enable_npugraph_ex` 做编译期二分排查而不受静态核断言阻塞。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L122-L169"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L125-L173"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1468-L1512"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L130-L175"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1070-L1078"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L130-L175"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1070-L1078"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L129-L169"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1073-L1076"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1707-L1752"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1091-L1094"
+  - "vllm-ascend@d9945916:vllm_ascend/platform.py#L1778-L1823"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

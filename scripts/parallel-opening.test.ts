@@ -162,10 +162,14 @@ describe("parallel opening precedes partition and calculation", () => {
             dispose: () => {},
           }),
         });
-        await new Promise((r) => setTimeout(r, 10));
+        await vi.waitFor(
+          () => {
+            expect(focusCalls).toHaveLength(1);
+          },
+          { timeout: 5_000 },
+        );
 
         expect(wholeCalls).toBe(0);
-        expect(focusCalls).toHaveLength(1);
         expect(focusCalls[0]!.segN).toBe(1);
         expect(focusCalls[0]!.beat).toBe(0);
         expect(focusCalls[0]!.beatFrac).toBeCloseTo(0.2, 6);
@@ -321,8 +325,12 @@ describe("parallel opening precedes partition and calculation", () => {
         theme: "porcelain",
         baseUrl: "/",
       });
-      await new Promise((r) => setTimeout(r, 10));
-      expect(capturedOnPlayerEvent).not.toBeNull();
+      await vi.waitFor(
+        () => {
+          expect(capturedOnPlayerEvent).not.toBeNull();
+        },
+        { timeout: 5_000 },
+      );
 
       // P3-8: Click 2x BEFORE stage emits `ready`
       (speedBtns[2]!.trigger as (k: string) => void)("click");

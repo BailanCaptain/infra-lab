@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { PRIMARY_READING_STOP_SET } from "../../content/wiki/reading-paths";
-import { type RegistryEntry, resolveCanonicalPageId } from "../../content/wiki/schema";
+import { type RegistryEntry, resolveCanonicalPageId } from "../../content/wiki/refs";
 
 export const READING_PROGRESS_STORAGE_KEY = "infra-lab:wiki-read:v1";
 const LEGACY_READING_PROGRESS_STORAGE_KEY = "infer-lab:wiki-read:v1";

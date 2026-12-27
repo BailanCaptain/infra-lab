@@ -4,6 +4,7 @@ import { locateStepOperationAt } from "@/sim/pareto/a3/stepLayerClock";
 import type { RequestLifecycleV2 } from "@/sim/pareto/a3/workbenchContracts";
 import type { RequestMetrics } from "@/sim/pareto/a3/workbenchRequestMetrics";
 import type { RuntimeFactSnapshot, RuntimeLane } from "@/sim/pareto/a3/workbenchRuntime";
+import type { HbmCausalSegment } from "../deploy/causalHover";
 import { type ReplaySource, useLayerClock } from "./useRuntimeSweep";
 
 export interface SceneProps {
@@ -12,6 +13,7 @@ export interface SceneProps {
   focus: number | null;
   trace: RequestMetrics | null;
   playing: boolean;
+  causalSegment?: HbmCausalSegment | null;
   pick: (id: number) => void;
   inspect: (lane: RuntimeLane) => void;
   seek: (time: number) => void;

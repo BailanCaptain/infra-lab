@@ -27,7 +27,7 @@ import type {
   WorkbenchRankMemory,
   WorkbenchRequestLifecycle,
   WorkbenchTimelineEventPin,
-} from "./workbenchTrace";
+} from "./trace/types";
 
 /* ==========================================================================
    A. Experiment Identity & Provenance

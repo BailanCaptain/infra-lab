@@ -120,10 +120,10 @@ export const seedsSchema = z
         ctx.addIssue({ code: "custom", message: `feature ${f.id} 的 repo「${f.repo}」不在 repos 里` });
       } else {
         for (const ref of f.refs) {
-          if (!repo.refs[ref]) {
+          if (!repo.refs[ref] && !repo.pins?.[ref]) {
             ctx.addIssue({
               code: "custom",
-              message: `feature ${f.id} 的 ref「${ref}」不在 repo ${f.repo} 的 refs 里（有 ${Object.keys(repo.refs).join("、")}）`,
+              message: `feature ${f.id} 的 ref「${ref}」不在 repo ${f.repo} 的 refs 或 pins 里（有 ${[...Object.keys(repo.refs), ...Object.keys(repo.pins ?? {})].join("、")}）`,
             });
           }
         }
@@ -231,7 +231,7 @@ function refTargets(f: SeedFeature, seeds: Seeds, ctx: IngestContext): RefTarget
   const repo = seeds.repos[f.repo];
   if (!repo) throw new Error(`repo ${f.repo} 未定义`);
   return f.refs.map((ref) => {
-    const commit = repo.refs[ref];
+    const commit = repo.refs[ref] ?? repo.pins?.[ref];
     if (!commit) throw new Error(`repo ${f.repo} 没有 ref ${ref}`);
     const root = ctx.repoRoots[worktreeKey(f.repo, ref)];
     if (!root) throw new Error(`repo ${f.repo} 的 ref ${ref} 没有本地工作树，先跑 pnpm wiki:clone`);

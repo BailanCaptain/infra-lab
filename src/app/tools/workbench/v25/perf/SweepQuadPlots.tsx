@@ -417,11 +417,10 @@ export function SweepQuadPlots({
     const measure = () => {
       const rect = el.getBoundingClientRect();
       if (!(rect.width > 120 && rect.height > 120)) return;
-      const isSingleCol = rect.width < 912;
       const colGap = 24;
       const rowGap = 10;
-      const w = Math.floor(isSingleCol ? rect.width : (rect.width - colGap) / 2);
-      const h = Math.floor(isSingleCol ? Math.max(180, rect.height / 4) : (rect.height - rowGap) / 2);
+      const w = Math.floor((rect.width - colGap) / 2);
+      const h = Math.floor((rect.height - rowGap) / 2);
       if (w >= 180 && h >= 120) {
         setMeasuredCardSize((prev) =>
           prev && prev.width === w && prev.height === h ? prev : { width: w, height: h },

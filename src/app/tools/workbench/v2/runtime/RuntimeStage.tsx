@@ -1,5 +1,6 @@
+import "../../../../../design/workbench-v2-runtime.css";
 import { Box, ChartColumn, ChevronLeft, Pause, Play, Settings2 } from "lucide-react";
-import { type RefObject, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { lazy, type RefObject, Suspense, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { requestMetrics, summarizeRunTtftAttribution } from "@/sim/pareto/a3/workbenchRequestMetrics";
 import {
@@ -19,16 +20,21 @@ import { classifyPdHandoffWaitAt } from "@/sim/pareto/a3/workbenchV2Query";
 import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
 import { isInteractiveOrEditableTarget } from "../../keyboard";
 import { stepClockToNeighbor } from "../../v25/shell/workbenchV25State";
+import { HBM_CAUSAL_SEGMENT_META, type HbmCausalSegment } from "../deploy/causalHover";
 import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
 import { LoadControl, type LoadProps } from "../LoadControl";
-import { AnalysisStage } from "./AnalysisStage";
 import { MixedFlow } from "./MixedFlow";
-import { OperatorStage } from "./OperatorStage";
 import { PdFlow } from "./PdFlow";
 import { PerformancePanel } from "./PerformancePanel";
 import { RequestTrace, TraceStrip } from "./RequestTrace";
 import { num, tag } from "./RuntimeDetails";
+import { SensitivityProbeCard } from "./SensitivityProbeCard";
 import { type ReplaySource, type RuntimeInput, useRuntimeSweep } from "./useRuntimeSweep";
+
+const loadAnalysisStage = () => import("./AnalysisStage").then((m) => ({ default: m.AnalysisStage }));
+const loadOperatorStage = () => import("./OperatorStage").then((m) => ({ default: m.OperatorStage }));
+const LazyAnalysisStage = lazy(loadAnalysisStage);
+const LazyOperatorStage = lazy(loadOperatorStage);
 
 interface Props extends RuntimeInput, LoadProps {
   backTarget?: ToolsBackTarget;
@@ -38,8 +44,12 @@ interface Props extends RuntimeInput, LoadProps {
   night: boolean;
   conditional: boolean;
   modelName: string;
+  settingsOpen?: boolean;
+  causalSegment?: HbmCausalSegment | null;
+  onCausalSegmentChange?: (seg: HbmCausalSegment | null) => void;
   onDeploy: () => void;
   onSettings: () => void;
+  onSwitchTopology?: (topology: "mixed" | "pd") => void;
   onPatch: (patch: WorkbenchConfigOverrides) => void;
 }
 
@@ -66,9 +76,12 @@ function DiagnosisStrip({
   const ttftOver = ttftP95 !== null && sloTtft !== null && ttftP95 > sloTtft;
   const tpotOver = tpotP95 !== null && sloTpot !== null && tpotP95 > sloTpot;
   const itlOver = itlP95 !== null && sloItl !== null && itlP95 > sloItl;
+  const attribution = useMemo(
+    () => (fact.topology === "pd" ? summarizeRunTtftAttribution(source.src, sloTtft) : null),
+    [fact.topology, source.src, sloTtft],
+  );
 
-  if (fact.topology === "pd") {
-    const attribution = summarizeRunTtftAttribution(source.src, sloTtft);
+  if (fact.topology === "pd" && attribution) {
     const preLanes = fact.lanes.filter((l) => l.ld.role === "prefill");
     const decLanes = fact.lanes.filter((l) => l.ld.role === "decode");
     const fullDecode = decLanes.filter((l) => l.running.length >= l.resource.maxSeqs);
@@ -386,7 +399,17 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
     play(!playing);
   };
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
-    if (!source || panel || measuring || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (
+      !source ||
+      panel ||
+      measuring ||
+      props.settingsOpen ||
+      e.defaultPrevented ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.altKey
+    )
+      return;
     if (e.key === "Escape") {
       if (laneIndex !== null) inspectLane(null);
       else if (focus !== null) setFocus(null);
@@ -414,6 +437,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
           focus,
           trace,
           playing,
+          causalSegment: props.causalSegment ?? null,
           seek,
           pick: (id: number) => {
             play(false);
@@ -436,20 +460,28 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
       data-run={source?.src.identity.runId}
     >
       {panel || measuring ? (
-        <AnalysisStage
-          input={props}
-          current={sweep}
-          experiment={props.experiment}
-          initial={measuring ? "report" : (panel ?? "report")}
-          initialVariable={abVariable}
-          clock={clock}
-          deploy={props.onDeploy}
-          close={() => {
-            open(null);
-            setAbVariable("budget");
-            props.experiment.reconcile(null);
-          }}
-        />
+        <Suspense
+          fallback={
+            <div className="wb2-pending" role="status">
+              正在加载对比与压测分析…
+            </div>
+          }
+        >
+          <LazyAnalysisStage
+            input={props}
+            current={sweep}
+            experiment={props.experiment}
+            initial={measuring ? "report" : (panel ?? "report")}
+            initialVariable={abVariable}
+            clock={clock}
+            deploy={props.onDeploy}
+            close={() => {
+              open(null);
+              setAbVariable("budget");
+              props.experiment.reconcile(null);
+            }}
+          />
+        </Suspense>
       ) : (
         <>
           <header className="wb2-bar" data-testid="wb25-workbench-bar">
@@ -524,13 +556,23 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
             </div>
           </header>
           {inspecting && source && fact && laneIndex !== null ? (
-            <OperatorStage
-              replay={source}
-              fact={fact}
-              index={laneIndex}
-              choose={inspectLane}
-              back={() => inspectLane(null)}
-            />
+            <Suspense
+              fallback={
+                <div className="wb2-pending" role="status">
+                  正在加载算子排布视图…
+                </div>
+              }
+            >
+              <LazyOperatorStage
+                replay={source}
+                fact={fact}
+                index={laneIndex}
+                causalSegment={props.causalSegment ?? null}
+                onCausalSegmentChange={props.onCausalSegmentChange}
+                choose={inspectLane}
+                back={() => inspectLane(null)}
+              />
+            </Suspense>
           ) : (
             <>
               <div className="wb2-summary wb2-live-tools">
@@ -538,13 +580,18 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                 <select
                   aria-label="运行架构"
                   value={c.topology}
-                  onChange={(e) =>
-                    onPatch(
-                      e.target.value === "pd"
-                        ? { topology: "pd", prefillInstances: 3, ...DUAL_DECODE }
-                        : { topology: "mixed", instanceCount: 1 },
-                    )
-                  }
+                  onChange={(e) => {
+                    const nextTopo = e.target.value === "pd" ? "pd" : "mixed";
+                    if (props.onSwitchTopology) {
+                      props.onSwitchTopology(nextTopo);
+                    } else {
+                      onPatch(
+                        nextTopo === "pd"
+                          ? { topology: "pd", prefillInstances: 3, ...DUAL_DECODE }
+                          : { topology: "mixed", instanceCount: 1 },
+                      );
+                    }
+                  }}
                 >
                   <option value="pd">P/D 分离</option>
                   <option value="mixed">单机混部</option>
@@ -606,22 +653,52 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                 </button>
               </div>
               {source && fact && scene ? (
-                <div className="wb2-live-body" data-testid="wb2-live-body" data-trace={!!trace}>
-                  {trace ? (
-                    <TraceStrip trace={trace} exit={() => setFocus(null)} />
-                  ) : (
-                    <DiagnosisStrip
-                      fact={fact}
-                      source={source}
-                      load={load}
-                      x={sweep.x}
-                      onCompare={(variable = "budget") => {
-                        play(false);
-                        setAbVariable(variable);
-                        open("ab");
-                      }}
-                    />
-                  )}
+                <div
+                  className="wb2-live-body"
+                  data-testid="wb2-live-body"
+                  data-trace={!!trace}
+                  data-causal-segment={props.causalSegment ?? ""}
+                >
+                  <div className="wb2-live-top">
+                    {props.causalSegment && (
+                      <div
+                        className="wb2-causal-banner"
+                        data-testid="wb2-runtime-causal-banner"
+                        role="status"
+                      >
+                        <span>
+                          <strong>
+                            跨幕因果聚焦 · {HBM_CAUSAL_SEGMENT_META[props.causalSegment].fullLabel}
+                          </strong>
+                          ：{HBM_CAUSAL_SEGMENT_META[props.causalSegment].runtimeLink}
+                        </span>
+                        {props.onCausalSegmentChange && (
+                          <button
+                            type="button"
+                            className="wb2-plain"
+                            onClick={() => props.onCausalSegmentChange?.(null)}
+                          >
+                            清除聚焦 ×
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {trace ? (
+                      <TraceStrip trace={trace} exit={() => setFocus(null)} />
+                    ) : (
+                      <DiagnosisStrip
+                        fact={fact}
+                        source={source}
+                        load={load}
+                        x={sweep.x}
+                        onCompare={(variable = "budget") => {
+                          play(false);
+                          setAbVariable(variable);
+                          open("ab");
+                        }}
+                      />
+                    )}
+                  </div>
                   {pd ? <PdFlow {...scene} /> : <MixedFlow {...scene} />}
                   {trace ? (
                     <RequestTrace
@@ -637,14 +714,22 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                       }}
                     />
                   ) : (
-                    <PerformancePanel
-                      {...sweep}
-                      load={load}
-                      choose={choose}
-                      report={source.report}
-                      fact={fact}
-                      src={source.src}
-                    />
+                    <>
+                      <PerformancePanel
+                        {...sweep}
+                        load={load}
+                        choose={choose}
+                        report={source.report}
+                        fact={fact}
+                        src={source.src}
+                      />
+                      <SensitivityProbeCard
+                        plan={source.src.deployment.primaryPlan}
+                        baselinePdRatio={
+                          pd ? Math.max(0.25, c.prefillInstances / Math.max(1, c.decodeInstances)) : 1
+                        }
+                      />
+                    </>
                   )}
                 </div>
               ) : (
@@ -667,12 +752,13 @@ function Series(props: Props) {
 
 export function RuntimeStage(props: Props) {
   const { load, revision, side } = props;
+  // Exclude `load.slo` from `<Series key>` so editing SLO thresholds updates AISBench reports
+  // & chart threshold lines reactively without tearing down or re-running sweep workers.
   const key = JSON.stringify([
     revision,
     side,
     props.experimentId,
     load.kind,
-    load.slo,
     loadSlots(load.kind, loadValue(load)),
   ]);
   return <Series key={key} {...props} />;

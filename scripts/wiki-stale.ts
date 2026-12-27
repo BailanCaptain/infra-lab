@@ -7,26 +7,70 @@
  * 判据是「这页引用的文件变了」，不是「仓库有新提交」——上游每天几十个提交，
  * 绝大多数跟某一页无关；按引用路径过滤才能把重跑压到该跑的那几页。
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { worktreeDir } from "./wiki/clone";
 import { GitError, gitText } from "./wiki/git";
-import { parseSeeds } from "./wiki/ingest";
+import { parseSeeds, type Seeds } from "./wiki/ingest";
 import { loadPages } from "./wiki/pages";
 import { findStale, refOfCommit, staleIds } from "./wiki/stale";
 
-function arg(name: string): string | undefined {
-  const i = process.argv.indexOf(name);
-  return i >= 0 ? process.argv[i + 1] : undefined;
+function manyArgs(name: string): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < process.argv.length; i++) {
+    if (process.argv[i] === name && process.argv[i + 1]) out.push(process.argv[i + 1]!);
+  }
+  return out;
 }
 
 const root = process.cwd();
-const seedsPath = arg("--seeds") ?? "wiki/seeds/vllm-ascend.yaml";
-const seeds = parseSeeds(readFileSync(seedsPath, "utf8"));
+const explicitSeeds = manyArgs("--seeds");
+const seedsPaths = (() => {
+  if (explicitSeeds.length > 0) return explicitSeeds;
+  const dir = join(root, "wiki/seeds");
+  if (existsSync(dir)) {
+    const all = readdirSync(dir)
+      .filter((f) => /\.ya?ml$/.test(f))
+      .sort()
+      .map((f) => `wiki/seeds/${f}`);
+    if (all.length > 0) return all;
+  }
+  return ["wiki/seeds/vllm-ascend.yaml"];
+})();
+
+const parsedSeedsList: Array<{ path: string; seeds: Seeds }> = seedsPaths.map((p) => ({
+  path: p,
+  seeds: parseSeeds(readFileSync(p, "utf8")),
+}));
+
+const mergedRepos: Seeds["repos"] = {};
+const featureOwner = new Map<string, string>();
+for (const { path, seeds } of parsedSeedsList) {
+  for (const [name, repo] of Object.entries(seeds.repos)) {
+    const existing = mergedRepos[name];
+    if (!existing) {
+      mergedRepos[name] = {
+        ...repo,
+        refs: { ...repo.refs },
+        ...(repo.pins ? { pins: { ...repo.pins } } : {}),
+      };
+    } else {
+      for (const [ref, sha] of Object.entries(repo.refs)) {
+        if (existing.refs[ref] && existing.refs[ref] !== sha) {
+          throw new Error(`仓库 ${name} 的 ${ref} 在不同 seeds 中钉点不一致`);
+        }
+        existing.refs[ref] = sha;
+      }
+    }
+  }
+  for (const f of seeds.features) {
+    if (!featureOwner.has(f.id)) featureOwner.set(f.id, path);
+  }
+}
 
 /** repo 名 → 该 repo 任意一份工作树（git 元数据是共享的，用哪份都行） */
 const repoDir: Record<string, string> = {};
-for (const [name, r] of Object.entries(seeds.repos)) {
+for (const [name, r] of Object.entries(mergedRepos)) {
   const firstRef = Object.keys(r.refs)[0];
   if (firstRef) repoDir[name] = resolve(root, worktreeDir(r, firstRef));
 }
@@ -46,7 +90,7 @@ if (process.argv.includes("--fetch")) {
 
 /** commit → ref 名：先认 seeds 钉点，再按祖先关系（见 refOfCommit） */
 const refOf = (repo: string, commit: string): string | undefined => {
-  const r = seeds.repos[repo];
+  const r = mergedRepos[repo];
   if (!r) return undefined;
   return refOfCommit(r.refs, commit, (c, ref) => {
     try {
@@ -83,5 +127,29 @@ if (process.argv.includes("--ids")) {
       if (d.changed.length > 3) console.log(`${" ".repeat(32)}… 另 ${d.changed.length - 3} 个`);
     }
   }
-  console.log(`\n重跑这些页：pnpm wiki:ingest --seeds ${seedsPath} --only ${staleIds(stale)}`);
+  const bySeed = new Map<string, string[]>();
+  const unmapped: string[] = [];
+  for (const s of stale) {
+    const owner = featureOwner.get(s.id);
+    if (owner) {
+      const list = bySeed.get(owner) ?? [];
+      list.push(s.id);
+      bySeed.set(owner, list);
+    } else if (seedsPaths.length === 1) {
+      const list = bySeed.get(seedsPaths[0]!) ?? [];
+      list.push(s.id);
+      bySeed.set(seedsPaths[0]!, list);
+    } else {
+      unmapped.push(s.id);
+    }
+  }
+  if (bySeed.size > 0) {
+    console.log("");
+    for (const [seedFile, ids] of bySeed) {
+      console.log(`重跑这些页：pnpm wiki:ingest --seeds ${seedFile} --only ${ids.join(",")}`);
+    }
+  }
+  if (unmapped.length > 0) {
+    console.log(`\n未登记在 seeds feature 清单中的过期页：${unmapped.join(",")}`);
+  }
 }

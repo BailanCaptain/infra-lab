@@ -9,6 +9,14 @@ import {
   computeStepFamilyTotalsMs,
   STEP_OP_FAMILIES,
 } from "./stepLayerClock";
+import { evaluateWorkbenchDeployment } from "./trace/deploymentEvaluator";
+import type {
+  WorkbenchDeploymentInput,
+  WorkbenchDeploymentReport,
+  WorkbenchRequestLifecycle,
+  WorkbenchSimulationRun,
+  WorkbenchTimelineEventPin,
+} from "./trace/types";
 import type {
   BatchMemberFact,
   ComputePhase,
@@ -34,14 +42,6 @@ import type {
   WorkbenchPreemptionRecord,
   WorkbenchRunSummary,
 } from "./workbenchContracts";
-import type {
-  WorkbenchDeploymentInput,
-  WorkbenchDeploymentReport,
-  WorkbenchRequestLifecycle,
-  WorkbenchSimulationRun,
-  WorkbenchTimelineEventPin,
-} from "./workbenchTrace";
-import { evaluateWorkbenchDeployment } from "./workbenchTrace";
 import { buildRunIdentity } from "./workbenchV2Deployment";
 
 export const SPAN_REASONS: readonly (string | null)[] = Object.freeze([
@@ -145,8 +145,18 @@ const CAUSE_PRIORITY: Readonly<Record<ResourceChangeCause, number>> = {
 
 const MAX_COMPILED_CLOCK_LRU = 48;
 
+interface MutableRequestSpan {
+  reqId: number;
+  phase: RequestPhaseV2;
+  startMs: number;
+  endMs: number;
+  lane: LaneKey | null;
+  stepIndex: number | null;
+  reason: string | null;
+}
+
 function pushCoalescedSpan(
-  out: RequestSpan[],
+  out: MutableRequestSpan[],
   reqId: number,
   phase: RequestPhaseV2,
   startMs: number,
@@ -156,7 +166,7 @@ function pushCoalescedSpan(
   reason: string | null,
 ): void {
   if (!(endMs > startMs + 1e-12)) return;
-  const prev = out.at(-1);
+  const prev = out.length > 0 ? out[out.length - 1] : undefined;
   const sameLane =
     prev &&
     ((prev.lane === null && lane === null) ||
@@ -171,28 +181,36 @@ function pushCoalescedSpan(
     prev.reason === reason &&
     Math.abs(prev.endMs - startMs) <= 1e-9
   ) {
-    out[out.length - 1] = Object.freeze({
-      reqId,
-      phase,
-      startMs: prev.startMs,
-      endMs,
-      lane,
-      stepIndex: prev.stepIndex === stepIndex ? stepIndex : null,
-      reason,
-    });
+    prev.endMs = endMs;
+    if (prev.stepIndex !== stepIndex) prev.stepIndex = null;
     return;
   }
-  out.push(
-    Object.freeze({
-      reqId,
-      phase,
-      startMs,
-      endMs,
-      lane,
-      stepIndex,
-      reason,
-    }),
-  );
+  out.push({
+    reqId,
+    phase,
+    startMs,
+    endMs,
+    lane,
+    stepIndex,
+    reason,
+  });
+}
+
+function freezeSpans(raw: MutableRequestSpan[]): readonly RequestSpan[] {
+  for (let i = 0; i < raw.length; i++) Object.freeze(raw[i]!);
+  return Object.freeze(raw);
+}
+
+/** First step index whose `frameEndMs > thresholdMs` (steps are ordered by `frameEndMs`). */
+function lowerBoundStepAfter(steps: readonly LaneStepFact[], thresholdMs: number): number {
+  let lo = 0;
+  let hi = steps.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (steps[mid]!.frameEndMs <= thresholdMs) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
 }
 
 function blocksForPlanTokens(plan: DeployPlanReport, tokens: number): number {
@@ -558,13 +576,36 @@ function populateMixedLedgerData(
   const leaseDrafts: Parameters<typeof allocateDeterministicSlotLeases>[0][number][] = [];
   const spansByReq: (readonly RequestSpan[])[] = new Array(run.requests.length);
 
+  // Build O(1) per-step member and preemption lookup indexes once per channel.
+  const channelStepMemberMaps = channels.map((ch) =>
+    ch.steps.map((st) => {
+      const m = new Map<number, BatchMemberFact>();
+      for (let i = 0; i < st.members.length; i++) {
+        const mem = st.members[i]!;
+        m.set(mem.reqId, mem);
+      }
+      return m;
+    }),
+  );
+  const channelStepPreemptSets = channels.map((ch) =>
+    ch.steps.map((st) => {
+      if (st.preemptions.length === 0) return null;
+      const s = new Set<number>();
+      for (let i = 0; i < st.preemptions.length; i++) s.add(st.preemptions[i]!.evictedReqId);
+      return s;
+    }),
+  );
+
   for (const r of run.requests) {
     momentsSet.add(r.arrivalMs);
     momentsSet.add(r.startMs);
     momentsSet.add(r.firstTokenMs);
     momentsSet.add(r.endMs);
-    const ch = channels[requestAssignedFlatLane[r.id]!]!;
-    const spans: RequestSpan[] = [];
+    const flatLane = requestAssignedFlatLane[r.id]!;
+    const ch = channels[flatLane]!;
+    const stepMemberMaps = channelStepMemberMaps[flatLane]!;
+    const stepPreemptSets = channelStepPreemptSets[flatLane]!;
+    const spans: MutableRequestSpan[] = [];
     if (r.arrivalMs > 0) {
       pushCoalescedSpan(spans, r.id, "unarrived", 0, r.arrivalMs, null, null, null);
     }
@@ -576,8 +617,9 @@ function populateMixedLedgerData(
     let currentlyEvicted = false;
     let currentLeaseStart: number | null = null;
 
-    for (const st of ch.steps) {
-      if (st.frameEndMs <= r.startMs + 1e-12) continue;
+    const startStepIdx = lowerBoundStepAfter(ch.steps, r.startMs + 1e-12);
+    for (let si = startStepIdx; si < ch.steps.length; si++) {
+      const st = ch.steps[si]!;
       if (st.startMs >= r.endMs - 1e-12) break;
       if (st.startMs > cursor + 1e-9) {
         pushCoalescedSpan(
@@ -592,7 +634,8 @@ function populateMixedLedgerData(
         );
         cursor = st.startMs;
       }
-      if (st.preemptions.some((p) => p.evictedReqId === r.id)) {
+      const pSet = stepPreemptSets[si];
+      if (pSet !== null && pSet !== undefined && pSet.has(r.id)) {
         currentlyEvicted = true;
         if (currentLeaseStart !== null && st.startMs > currentLeaseStart + 1e-9) {
           leaseDrafts.push({
@@ -606,7 +649,7 @@ function populateMixedLedgerData(
           currentLeaseStart = null;
         }
       }
-      const member = st.members.find((m) => m.reqId === r.id);
+      const member = stepMemberMaps[si]!.get(r.id);
       const boundedFrameEnd = Math.min(r.endMs, st.frameEndMs);
       if (member) {
         currentlyEvicted = false;
@@ -675,7 +718,7 @@ function populateMixedLedgerData(
     if (runMaxEndMs > r.endMs + 1e-9) {
       pushCoalescedSpan(spans, r.id, "completed", r.endMs, runMaxEndMs, null, null, null);
     }
-    spansByReq[r.id] = Object.freeze(spans);
+    spansByReq[r.id] = freezeSpans(spans);
   }
 
   const { leases } = allocateDeterministicSlotLeases(leaseDrafts);
@@ -852,6 +895,15 @@ function populatePdLedgerData(
   const runMaxEndMs =
     run.playbackEndMs ?? run.requests.reduce((mx, r) => Math.max(mx, r.endMs), run.metrics.elapsedMs);
   const spansByReq: (readonly RequestSpan[])[] = new Array(run.requests.length);
+
+  // Build O(1) per-step member lookup sets once per PD channel to eliminate O(R * S * M) scans.
+  const pdStepMemberSets = channels.map((ch) =>
+    ch.steps.map((st) => {
+      const s = new Set<number>();
+      for (let i = 0; i < st.members.length; i++) s.add(st.members[i]!.reqId);
+      return s;
+    }),
+  );
 
   const rawReservationInputs: {
     readonly reqId: number;
@@ -1030,7 +1082,7 @@ function populatePdLedgerData(
       ],
     });
 
-    const spans: RequestSpan[] = [];
+    const spans: MutableRequestSpan[] = [];
     if (r.arrivalMs > 0) {
       pushCoalescedSpan(spans, r.id, "unarrived", 0, r.arrivalMs, null, null, null);
     }
@@ -1060,16 +1112,18 @@ function populatePdLedgerData(
     }
 
     let pCursor = prefillStartMs;
-    for (const st of sourceCh.steps) {
-      if (st.frameEndMs <= prefillStartMs + 1e-12) continue;
+    const pMemberSets = pdStepMemberSets[sourceCh.flatLaneIndex]!;
+    const pStartIdx = lowerBoundStepAfter(sourceCh.steps, prefillStartMs + 1e-12);
+    for (let si = pStartIdx; si < sourceCh.steps.length; si++) {
+      const st = sourceCh.steps[si]!;
       if (st.startMs >= prefillEndMs - 1e-12) break;
       if (st.startMs > pCursor + 1e-9) {
         pushCoalescedSpan(spans, r.id, "local-reserved", pCursor, st.startMs, sourceCh.lane, null, null);
         pCursor = st.startMs;
       }
-      const member = st.members.find((m) => m.reqId === r.id);
+      const isMember = pMemberSets[si]!.has(r.id);
       const boundedEnd = Math.min(prefillEndMs, st.frameEndMs);
-      if (member) {
+      if (isMember) {
         const boundedCompute = Math.min(boundedEnd, st.computeEndMs);
         pushCoalescedSpan(
           spans,
@@ -1148,16 +1202,18 @@ function populatePdLedgerData(
     }
 
     let dCursor = decodeStartMs;
-    for (const st of targetCh.steps) {
-      if (st.frameEndMs <= decodeStartMs + 1e-12) continue;
+    const dMemberSets = pdStepMemberSets[targetCh.flatLaneIndex]!;
+    const dStartIdx = lowerBoundStepAfter(targetCh.steps, decodeStartMs + 1e-12);
+    for (let si = dStartIdx; si < targetCh.steps.length; si++) {
+      const st = targetCh.steps[si]!;
       if (st.startMs >= decodeEndMs - 1e-12) break;
       if (st.startMs > dCursor + 1e-9) {
         pushCoalescedSpan(spans, r.id, "decode-reserved", dCursor, st.startMs, targetCh.lane, null, null);
         dCursor = st.startMs;
       }
-      const member = st.members.find((m) => m.reqId === r.id);
+      const isMember = dMemberSets[si]!.has(r.id);
       const boundedEnd = Math.min(decodeEndMs, st.frameEndMs);
-      if (member) {
+      if (isMember) {
         const boundedCompute = Math.min(boundedEnd, st.computeEndMs);
         pushCoalescedSpan(
           spans,
@@ -1201,7 +1257,7 @@ function populatePdLedgerData(
     if (runMaxEndMs > decodeEndMs + 1e-9) {
       pushCoalescedSpan(spans, r.id, "completed", decodeEndMs, runMaxEndMs, null, null, null);
     }
-    spansByReq[r.id] = Object.freeze(spans);
+    spansByReq[r.id] = freezeSpans(spans);
 
     rawReservationInputs.push({
       reqId: r.id,

@@ -24,18 +24,6 @@ td:first-child,th:first-child{text-align:left}td:first-child{font-weight:650}.be
 i{height:100%;display:block;background:#6ba99e}.best i{background:#067a60}.number{display:inline-block;width:60px}
 .foot{padding:14px 22px;border-top:1px solid #e7edeb}details{padding:18px 22px;margin-bottom:32px}
 summary{font-weight:600;cursor:pointer}details p{margin-top:12px}footer{padding-bottom:30px}
-@media(max-width:800px){header,main{padding:0 14px}.controls{grid-template-columns:1fr 1fr;gap:13px;padding:16px}.controls label:first-child{grid-column:1/-1}.banner{grid-template-columns:1fr 1fr;padding:16px}.banner div:last-child{grid-column:1/-1}.big{font-size:28px}.line{flex-wrap:wrap;gap:5px;padding:16px}th,td{padding:10px 13px}.bar{width:52px}.logo strong{font-size:14px}.foot{padding:12px}.note,small{font-size:12px}header{height:58px}}
-@media(max-width:650px){
-table,tbody{display:block}thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-tr{display:grid;grid-template-columns:1fr auto;padding:10px 15px;border-top:1px solid #dce5e1}
-td,td:first-child{padding:3px 0;border:0;display:flex;align-items:center;justify-content:flex-end;gap:4px}
-td:first-child{justify-content:flex-start;font-size:16px}td:first-child:before{content:"并发";margin-right:4px}
-td:last-child{grid-column:2;grid-row:1;font-weight:600}
-td:nth-child(n+2):nth-child(-n+5){grid-column:1/-1}
-td:before{font-size:12px;color:#496465;margin-right:auto}
-td:nth-child(2):before{content:"TTFT · ms"}td:nth-child(3):before{content:"TPOT · ms"}
-td:nth-child(4):before{content:"每卡输出 · tok/s"}td:nth-child(5):before{content:"两版较低吞吐"}
-}
 </style>
 <header><div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#103d3d"/><path d="M7 21L14 9M13 22L20 10M19 22L25 12" fill="none" stroke="#9ee5c8" stroke-width="3"/></svg><strong>Infra View　/　A3</strong></div><a href="https://github.com/vllm-project/vllm-ascend/pull/22911" target="_blank" rel="noopener">查看实测原文 ↗</a></header>
 <main>

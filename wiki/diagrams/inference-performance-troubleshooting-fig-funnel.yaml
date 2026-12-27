@@ -1,8 +1,8 @@
 mode: native-svg
 id: inference-performance-troubleshooting-fig-funnel
 caption: >-
-  性能排障六阶段锚定决策图：顶部沿请求生命周期标出入队等待、单步长批、主机下发、KV 缓存、多卡同步与响应返回六个阶段，下方逐一对应最小首取证据、单变量区分实验、优先杠杆与必检代价边界。
-size: [900, 520]
+  性能排障诊断分诊树：顶栏先将单请求端到端等待拆为排队、设备执行与响应返回三段，两端直入排队主导（①）与返回卡顿（⑥）旁路，中段顺设备执行干线按时间轴与监控症状分流至单步长批（②）、主机气泡（③）、缓存抢占（④）与多卡同步（⑤）四条单变量实验路径。
+size: [900, 532]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L555-L625'
     symbols:

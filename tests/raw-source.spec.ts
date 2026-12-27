@@ -1,8 +1,8 @@
-import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+import { preview } from "vite";
 import { saveRawSnapshot } from "../scripts/wiki/raw";
 import { collectPublishedRawPaths } from "../scripts/wiki/raw-viewer";
 import { wikiFixture } from "../scripts/wiki/test-fixture";
@@ -175,7 +175,7 @@ test("inferred pages expose their raw source without numbered evidence marks", a
   page,
   context,
 }, info) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await context.route("**/api/wiki/pages", async (route) => {
     const registry = JSON.parse(readFileSync(join(process.cwd(), "src/content/wiki/registry.json"), "utf8"));
     const inferred = registry.pages.find((p: { id: string }) => p.id === "block-table");
@@ -224,44 +224,21 @@ test("pure static vite preview opens raw: snapshot offline without /api backend"
   const actualDistFiles = readdirSync(join(process.cwd(), "dist/wiki-raw")).sort();
   expect(actualDistFiles).toEqual(expectedDistFiles);
 
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const addr = probe.address();
-  if (!addr || typeof addr === "string") throw new Error("Failed to allocate preview port");
-  const previewPort = addr.port;
-  await new Promise<void>((resolve, reject) => probe.close((err) => (err ? reject(err) : resolve())));
-
-  const previewProc = spawn(
-    process.execPath,
-    [
-      join(process.cwd(), "node_modules/vite/bin/vite.js"),
-      "preview",
-      "--host",
-      "127.0.0.1",
-      "--port",
-      String(previewPort),
-      "--strictPort",
-    ],
-    { cwd: process.cwd(), stdio: "pipe" },
-  );
-
-  const previewOrigin = `http://127.0.0.1:${previewPort}`;
+  const previewServer = await preview({
+    root: process.cwd(),
+    configFile: false,
+    base: "./",
+    build: { outDir: "dist" },
+    preview: { host: "127.0.0.1", port: 0, strictPort: false, proxy: {} },
+    logLevel: "silent",
+  });
+  const addr = previewServer.httpServer.address();
+  if (!addr || typeof addr === "string") {
+    await previewServer.close();
+    throw new Error("Failed to bind ephemeral preview port");
+  }
+  const previewOrigin = `http://127.0.0.1:${addr.port}`;
   try {
-    let ready = false;
-    for (let i = 0; i < 40; i++) {
-      try {
-        const res = await fetch(previewOrigin);
-        if (res.ok) {
-          ready = true;
-          break;
-        }
-      } catch {
-        // wait until vite preview listens
-      }
-      await new Promise((r) => setTimeout(r, 200));
-    }
-    expect(ready).toBe(true);
-
     // Block every /api/** request completely to prove static reading never needs a backend server.
     await context.route("**/api/**", (route) => route.abort());
 
@@ -303,6 +280,6 @@ test("pure static vite preview opens raw: snapshot offline without /api backend"
     await expect(popup.getByRole("alert")).toContainText("引用行号越界");
     await expect(popup.locator("#raw-body .line")).toHaveCount(0);
   } finally {
-    previewProc.kill();
+    await previewServer.close();
   }
 });

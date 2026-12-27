@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { runWikiDropCli } from "../wiki-drop";
 import { acceptBatch, editBatch, readBatch, saveBatch } from "./drop-batch";
 import { wikiFixture } from "./test-fixture";
 
@@ -106,10 +107,10 @@ it("reports each invalid item and prevents frozen batches from accepting more in
   }
 });
 
-it("CLI reports preflight errors with a failing exit code and accepts metadata without model calls", () => {
+it("CLI reports preflight errors with a failing exit code and accepts metadata without model calls", async () => {
   const f = wikiFixture();
   try {
-    const run = (...args: string[]) =>
+    const runSubprocess = (...args: string[]) =>
       spawnSync(
         process.execPath,
         [
@@ -121,18 +122,29 @@ it("CLI reports preflight errors with a failing exit code and accepts metadata w
         { cwd: f.root, encoding: "utf8", windowsHide: true, timeout: 15000 },
       );
     f.write("bad.txt", "\u0000binary");
-    const bad = run("bad.txt", "--collect-only");
+    const bad = await runWikiDropCli(["bad.txt", "--collect-only"], { root: f.root });
     expect(bad.status).toBe(1);
     expect(JSON.parse(bad.stdout).issues).toHaveLength(1);
     f.write("good.md", "第一章：缓存。\n");
-    const good = run("good.md", "--collect-only", "--identity", "official:guide", "--version", "v1");
+    // Keep 1 real subprocess smoke test to lock tsx entrypoint, cwd, stdio, and exit-code wiring.
+    const good = runSubprocess(
+      "good.md",
+      "--collect-only",
+      "--identity",
+      "official:guide",
+      "--version",
+      "v1",
+    );
     expect(good.status, good.stderr).toBe(0);
     expect(JSON.parse(good.stdout)).toMatchObject({
       state: "collecting",
       calls: [],
       sources: [{ identity: "official:guide", version: "v1" }],
     });
-    expect(run("good.md", "--url", "https://example.com", "--dry-run").status).toBe(1);
+    expect(
+      (await runWikiDropCli(["good.md", "--url", "https://example.com", "--dry-run"], { root: f.root }))
+        .status,
+    ).toBe(1);
   } finally {
     f.cleanup();
   }

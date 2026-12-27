@@ -69,7 +69,7 @@ test("1A 异构 EP32、双 EP16、双行 16px 容量尺与两个一级入口", a
   await expect(page.getByTestId("wb2-hardware")).toHaveAttribute("data-links", "0");
   await expect(page.getByTestId("wb2-ep31")).toHaveCount(0);
   await mode.selectOption("dp2");
-  await expect(page.getByTestId("wb2-deployment")).toContainText("进入运行时切至双 EP16");
+  await expect(page.getByTestId("wb2-deployment")).toContainText("保留 A 侧 EP32 并在 B 侧提供双 EP16 对照");
   await page.getByTestId("wb25-tab-live").click();
   await expect(page.getByTestId("wb2-pd-flow")).toContainText("D02", { timeout: 30000 });
   await expect(tabs.getByRole("button")).toHaveCount(2);
@@ -174,8 +174,7 @@ test("独立硬件页与退役深链统一安全回落到 v25 推理工作台", 
   await expect(page.locator(".experience-frame canvas").first()).toBeVisible();
   await expect(page.getByTestId("wb2-canvas")).toHaveCount(0);
   await page.goto("/#/tools");
-  await page.setViewportSize({ width: 375, height: 812 });
   await expect(page.getByTestId("wb2-deployment")).toBeVisible();
-  await assertNoHorizontalOverflow(page, "1A mobile");
+  await assertNoHorizontalOverflow(page, "1A desktop");
   expect(errors).toEqual([]);
 });

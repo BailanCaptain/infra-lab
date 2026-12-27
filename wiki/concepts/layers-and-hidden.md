@@ -150,7 +150,7 @@ file: layers-stack-qwen3
 | 层数与层型切换 | `36` 层，0 次切换 | 第 `0–35` 层全部为同构 GQA + SwiGLU |
 | 层间残差流规格 | 单条 `[T, 4096]` | 每 token 残差占 $4{,}096 \times 2\text{ B} = 8{,}192\text{ B}$（`8 KiB`） |
 | 主干 RMSNorm 次数 | 合计 `73` 次 | `36 × 2` 子层入口 Pre-RMSNorm + `1` 次最终 `model.norm`（不含注意力内部逐头 `q/k_norm`） |
-| 主干残差相加次数 | `72` 次（`36 × 2`） | 昇腾侧常与下一处入口 RMSNorm 融合为 `npu_add_rms_norm` |
+| 主干残差相加次数 | `72` 次（`36 × 2`） | 昇腾侧常与下一处入口 RMSNorm 融合（`v0.30.0` `AscendRMSNorm` 调用 `npu_add_rms_norm_bias`，`v0.34.0+` 按需分派 `_bias` 与 `npu_add_rms_norm`） |
 
 稀疏 MoE 同构标尺 **`Qwen3-30B-A3B`**（48 层、`hidden_size = 2048`）依然保持同一条单残差流 `[T, 2048]`，仅将每层稠密 SwiGLU 替换为 128 选 8 的 MoE 路由专家（见 [MoE](moe.md)）。
 
@@ -197,10 +197,10 @@ file: layers-stack-qwen3
 
 ### 开销和什么时候别开
 
-层数与 `hidden_size` 为模型本体决定，不能在推理期削减。`Qwen3-8B` 单条残差流每 token 占 `8 KiB`（BF16），整栈 `72` 次残差相加在昇腾上通过 `npu_add_rms_norm` 与下一处 Pre-RMSNorm 融合执行，降低中间激活访存[C6][D]。当显存或通信成为瓶颈时，应通过张量并行、序列并行或流水线并行分摊，而非改变残差结构。
+层数与 `hidden_size` 为模型本体决定，不能在推理期削减。`Qwen3-8B` 单条残差流每 token 占 `8 KiB`（BF16），整栈 `72` 次残差相加在昇腾上与下一处 Pre-RMSNorm 融合执行（`v0.30.0` 走 `_C_ascend.npu_add_rms_norm_bias`，`v0.34.0+` 按需分派 `_bias` 与 `npu_add_rms_norm`），降低中间激活访存[C6][D]。当显存或通信成为瓶颈时，应通过张量并行、序列并行或流水线并行分摊，而非改变残差结构。
 
 ### 源码位置
 
-- **标准单流堆叠与逐层循环**：`vllm/model_executor/models/qwen3.py`（`Qwen3DecoderLayer` 两段 Pre-RMSNorm 与残差更新，`Qwen3Model` 继承 `Qwen2Model`）[C4]；`vllm/model_executor/models/qwen2.py`（`Qwen2Model.forward` 逐层循环传递 `hidden_states, residual` 及末层最终 `self.norm`）[C5]。
-- **昇腾残差融合与多流扩展**：`vllm_ascend/ops/layernorm.py`（`AscendRMSNorm` 带残差调用 `npu_add_rms_norm`）[C6]；异构多流 `hc_post_pre` 与 AscendC 算子注册位于 `vllm_ascend/models/glm5next/model.py`[C7] 与 `csrc/torch_binding.cpp`[C8]。
+- **标准单流堆叠与逐层循环**：`vllm/model_executor/models/qwen3.py`（`Qwen3DecoderLayer` 两段 Pre-RMSNorm 与残差更新，`v0.30.0`–`v0.34.0` 中 `Qwen3Model` 继承 `Qwen2Model`，`main` 合并独立于 `qwen3.py`）[C4]；`vllm/model_executor/models/qwen2.py`（`v0.30.0` 逐层循环传递 `hidden_states, residual` 及末层最终 `self.norm(hidden_states, residual)`）[C5]。
+- **昇腾残差融合与多流扩展**：`vllm_ascend/ops/layernorm.py`（`v0.30.0` `AscendRMSNorm` 带残差调用 `_C_ascend.npu_add_rms_norm_bias`，`v0.34.0+` 分派 `_bias` 与 `npu_add_rms_norm`）[C6]；异构多流 `hc_post_pre` 与 AscendC 算子注册位于 `vllm_ascend/models/glm5next/model.py`[C7] 与 `csrc/torch_binding.cpp`[C8]。
 - **论文与推导说明**：深度残差恒等映射（ResNet）[S2]、流形约束超连接与 Sinkhorn 双随机稳定分析（mHC）[S3]；文中 4 维手算示例（`[2, 1, 2, 0] → [2.8, 1.9, 2.1, 0.6]`）为教学设定[A]，`Qwen3-8B` `73` 次主干 RMSNorm、`72` 次残差相加与每 token `8 KiB` 由配置与 BF16 推导得出[D]，不含 NPU 实机耗时实测[I]。

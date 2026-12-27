@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { auditDiagram, detectSuspectedTextCardSvg } from "./diagram-audit";
+import { auditDiagram, auditNativeSvgTextCardAdvisories, enclosingPythonDefinitions } from "./diagram-audit";
 import { diagramSpecSchema } from "./diagrams";
 import { parsePage } from "./pages";
 
@@ -35,7 +35,7 @@ it("requires each wiki-diagram pin's symbols to exist in its own pinned blob", (
       caption: "演示",
       size: [200, 100],
       boxes: [{ at: [0, 0], size: [160, 40], title: "Runner", tone: "ascend" }],
-      pins: [{ source: "r@abcdef0:a.py#L1-L9", symbols: [symbol] }],
+      pins: [{ source: "r@abcdef0:a.py#L1-L2", symbols: [symbol] }],
     });
   const deps = (symbol: string) => ({
     repoRoots: { r: "repo" },
@@ -55,6 +55,33 @@ it("requires each wiki-diagram pin's symbols to exist in its own pinned blob", (
     },
   ]);
   expect(auditDiagram(page, deps("ModelRunner"))).toEqual([]);
+
+  // Out-of-range #L1-L9 on a 2-line file MUST be rejected even when symbol exists on line 1
+  const outOfRange = diagramSpecSchema.parse({
+    layout: "scene",
+    id: "demo",
+    caption: "演示",
+    size: [200, 100],
+    boxes: [{ at: [0, 0], size: [160, 40], title: "Runner", tone: "ascend" }],
+    pins: [{ source: "r@abcdef0:a.py#L1-L9", symbols: ["ModelRunner"] }],
+  });
+  expect(
+    auditDiagram(page, {
+      ...deps("ModelRunner"),
+      diagrams: new Map([
+        [
+          "demo",
+          { id: "demo", spec: outOfRange, specFile: "diagrams/demo.yaml", svgFile: "diagrams/demo.svg" },
+        ],
+      ]),
+    }),
+  ).toEqual([
+    {
+      file: "diagrams/demo.yaml",
+      rule: "diagram-symbol",
+      message: expect.stringContaining("越界"),
+    },
+  ]);
 });
 
 it("allows diagram pins independent of page.sources while still enforcing missing spec, unreadable/out-of-range source, and AC11 symbol checks", () => {
@@ -160,27 +187,65 @@ it("allows diagram pins independent of page.sources while still enforcing missin
   ]);
 });
 
-it("flags suspected text-card native-svg diagrams without false positives on plates, grids, or rich blueprints", () => {
-  const makeTags = (tag: string, n: number) => Array.from({ length: n }, () => `<${tag}/>`).join("");
-  const defsWithManyPaths = `<defs>${makeTags("path", 10)}${makeTags("line", 10)}</defs>`;
+it("enforces anchored #Lstart-Lend range (±5 buffer) while allowing enclosing Python class/def definitions", () => {
+  const pyLines = [
+    "class OuterRunner:", // L1
+    "    def big_method(", // L2
+    "        self,", // L3
+    "        x: int,", // L4
+    "    ):", // L5
+    '        """def fake_in_docstring(): pass"""', // L6
+    ...Array.from({ length: 18 }, (_, i) => `        v${i} = ${i}`), // L7..L24
+    "        target_expr = compute_now(x)", // L25
+    "        return target_expr", // L26
+    ...Array.from({ length: 12 }, (_, i) => `        pad_${i} = ${i}`), // L27..L38
+    "", // L39
+    "def unrelated_far_away():", // L40
+    "    return 42", // L41
+  ];
+  const pyBlob = `${pyLines.join("\n")}\n`;
 
-  // 高卡片 + 密集多行文字 + 低连线（<defs> 内的 marker path 不应稀释告警）
-  const textCardSvg = `<svg>${defsWithManyPaths}${makeTags("rect", 14)}${makeTags("text", 28)}${makeTags("path", 2)}</svg>`;
-  const hit = detectSuspectedTextCardSvg("demo-myths", "diagrams/demo-myths.svg", textCardSvg);
-  expect(hit).not.toBeNull();
-  expect(hit?.rects).toBe(14);
-  expect(hit?.edges).toBe(2);
-  expect(hit?.edgeRectRatio).toBe(0.14);
+  expect([...enclosingPythonDefinitions(pyLines, 25)].sort()).toEqual(["OuterRunner", "big_method"]);
+  expect(enclosingPythonDefinitions(pyLines, 25).has("fake_in_docstring")).toBe(false);
+  expect([...enclosingPythonDefinitions(pyLines, 41)]).toEqual(["unrelated_far_away"]);
 
-  // PLATE 剖面图（含 <image>）不误报
-  const plateSvg = `<svg><image href="./a.webp"/>${makeTags("rect", 16)}${makeTags("text", 30)}</svg>`;
-  expect(detectSuspectedTextCardSvg("demo-plate", "diagrams/demo-plate.svg", plateSvg)).toBeNull();
+  const page = parsePage(
+    "concepts/a.md",
+    "---\nid: a\ntitle: A\ntype: concept\nsummary: A\nsources: [r@abcdef0:a.py#L25-L26]\nevidence: C\nupdated: '2026-12-27'\n---\n## 机制\n\n看图。\n\n```wiki-diagram\nfile: demo\n```\n",
+  ).page!;
 
-  // 矩阵分格图（文字/格子比 < 1.5）不误报
-  const matrixSvg = `<svg>${makeTags("rect", 32)}${makeTags("text", 18)}${makeTags("line", 2)}</svg>`;
-  expect(detectSuspectedTextCardSvg("demo-grid", "diagrams/demo-grid.svg", matrixSvg)).toBeNull();
+  const makeDeps = (symbols: string[]) => ({
+    repoRoots: { r: "repo" },
+    readBlob: () => ({ kind: "ok" as const, text: pyBlob }),
+    diagrams: new Map([
+      [
+        "demo",
+        {
+          id: "demo",
+          spec: diagramSpecSchema.parse({
+            layout: "scene",
+            id: "demo",
+            caption: "演示",
+            size: [200, 100],
+            pins: [{ source: "r@abcdef0:a.py#L25-L26", symbols }],
+          }),
+          specFile: "diagrams/demo.yaml",
+          svgFile: "diagrams/demo.svg",
+        },
+      ],
+    ]),
+  });
 
-  // 具备足够语义连线的系统蓝图不误报
-  const blueprintSvg = `<svg>${makeTags("rect", 16)}${makeTags("text", 32)}${makeTags("path", 8)}</svg>`;
-  expect(detectSuspectedTextCardSvg("demo-arch", "diagrams/demo-arch.svg", blueprintSvg)).toBeNull();
+  // In-range symbol + enclosing class + enclosing method all pass
+  expect(auditDiagram(page, makeDeps(["target_expr", "OuterRunner", "big_method"]))).toEqual([]);
+  // Symbol outside ±5 buffer and not enclosing fails with range hint
+  expect(auditDiagram(page, makeDeps(["unrelated_far_away"]))).toEqual([
+    {
+      file: "diagrams/demo.yaml",
+      rule: "diagram-symbol",
+      message: expect.stringContaining("锚定行范围"),
+    },
+  ]);
+  // Retired edges/rects < 0.35 advisory returns empty list
+  expect(auditNativeSvgTextCardAdvisories(new Map(), ".")).toEqual([]);
 });

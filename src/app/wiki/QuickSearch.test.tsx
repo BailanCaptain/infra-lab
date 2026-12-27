@@ -1783,4 +1783,198 @@ describe("Wiki 快捷搜索状态机与视图（Task 751 第 2 短轮）", () =>
       "inference-troubleshooting",
     ]);
   });
+
+  it("A1.4 & A2.1: GLM 288 选 8 文案、慢分片未移光标回顶、离线文章优先于问答、超长命令走内存 handoff", async () => {
+    vi.useFakeTimers();
+    try {
+      const { createQuickSearchController, matchQuickSearchActionItems, TIER0_COALESCING_GRACE_MS } =
+        QuickSearchModule;
+      const { workbenchHandoffStore } = await import("../tools/workbenchHandoffStore");
+
+      // 1. Curated GLM-5.3-Flash blurb uses accurate 288 选 8
+      const idleCtl = createQuickSearchController({
+        search: async () => [],
+        getPages: () => [],
+        onNavigate: () => {},
+      });
+      idleCtl.openSearch("", "articles");
+      const glmCurated = idleCtl.getState().items.find((i) => i.id === "glm-5-3-flash");
+      expect(glmCurated?.summary).toContain("288 选 8");
+      expect(glmCurated?.summary).not.toContain("128 选 8");
+      idleCtl.closeSearch();
+
+      // 2. Slow shard (>50ms) when user has NOT moved cursor resets default highlight to final #1 (index 0)
+      let resolveFinal!: (hits: Hit[]) => void;
+      const slowCtl = createQuickSearchController({
+        search: async () => [],
+        searchProgressive: (_q, opts) =>
+          new Promise<Hit[]>((resolve) => {
+            resolveFinal = resolve;
+            opts.onTier0({
+              hits: [
+                { id: "p-a", title: "Page A", summary: "Tier-0", evidence: "C", score: 10, how: "keyword" },
+              ],
+              isComplete: false,
+              pagesMeta: [
+                { id: "p-a", type: "concept" },
+                { id: "p-top", type: "concept" },
+              ],
+            });
+          }),
+        getPages: () => [],
+        onNavigate: () => {},
+      });
+      slowCtl.openSearch();
+      const pending = slowCtl.setQuery("capture");
+      await vi.advanceTimersByTimeAsync(TIER0_COALESCING_GRACE_MS);
+      expect(slowCtl.getState().items[0]?.id).toBe("p-a");
+      expect(slowCtl.getState().selectedIndex).toBe(0);
+      resolveFinal([
+        { id: "p-top", title: "Top Match", summary: "Final #1", evidence: "C", score: 25, how: "keyword" },
+        { id: "p-a", title: "Page A", summary: "Tier-0", evidence: "C", score: 10, how: "keyword" },
+      ]);
+      await pending;
+      expect(slowCtl.getState().items[0]?.id).toBe("p-top");
+      expect(slowCtl.getState().selectedIndex).toBe(0);
+      slowCtl.closeSearch();
+
+      // 3. Offline mode prioritizes matched article hits above Q&A even for conversational queries
+      const offlineCtl = createQuickSearchController({
+        search: async () => [
+          { id: "acl-graph", title: "ACLGraph", summary: "静态图", evidence: "C", score: 15, how: "keyword" },
+        ],
+        getPages: () => [{ id: "acl-graph", type: "feature" }],
+        onNavigate: () => {},
+        onAskAssistant: () => {},
+        getBackendAvailable: () => "offline",
+      });
+      offlineCtl.openSearch();
+      await offlineCtl.setQuery("为什么开 full graph 会 OOM？");
+      expect(offlineCtl.getState().items[0]?.id).toBe("acl-graph");
+      expect(offlineCtl.getState().items.at(-1)?.id).toBe("action:ask-assistant");
+      offlineCtl.closeSearch();
+
+      // 4. Oversized vllm serve command falls back to workbenchHandoffStore instead of dropping the command
+      workbenchHandoffStore.consumeDoctor();
+      const longCmd = `vllm serve Qwen/Qwen3-8B ${"--env-note x ".repeat(260)}`;
+      const actions = matchQuickSearchActionItems(longCmd);
+      expect(actions[0]?.commandAction?.kind).toBe("doctor-handoff");
+      const navigated: string[] = [];
+      const handoffCtl = createQuickSearchController({
+        search: async () => [],
+        getPages: () => [],
+        onNavigate: (target) => navigated.push(target),
+      });
+      handoffCtl.openSearch();
+      await handoffCtl.setQuery(longCmd);
+      handoffCtl.pickItem(0);
+      expect(navigated[0]).toMatch(/^\/tools\?stage=deploy&handoffSeq=\d+&hw=A2&ver=v0\.30\.0$/);
+      const seq = Number(new URLSearchParams(navigated[0]!.split("?")[1]).get("handoffSeq"));
+      expect(workbenchHandoffStore.consumeDoctor(seq)?.commandText).toContain("vllm serve Qwen/Qwen3-8B");
+
+      // 5. #32-7a: Exact title/ID article hits stay Row 0 even when title contains conversational trigger words
+      const exactTitleCtl = createQuickSearchController({
+        search: async () => [
+          {
+            id: "data-parallel",
+            title: "数据并行：多张卡怎么一起接请求",
+            summary: "DP 多实例组并行机制",
+            evidence: "C",
+            score: 100,
+            how: "exact",
+          },
+        ],
+        getPages: () => [{ id: "data-parallel", type: "concept" }],
+        onNavigate: () => {},
+        onAskAssistant: () => {},
+        getBackendAvailable: () => "online",
+      });
+      exactTitleCtl.openSearch();
+      await exactTitleCtl.setQuery("数据并行：多张卡怎么一起接请求");
+      expect(exactTitleCtl.getState().items[0]?.id).toBe("data-parallel");
+      expect(exactTitleCtl.getState().items.at(-1)?.id).toBe("action:ask-assistant");
+      exactTitleCtl.closeSearch();
+
+      // 6. #32-7b: Pressing Enter after 50ms Tier-0 paint while shards are pending waits and commits final #1 when cursor didn't move
+      let resolvePendingShard!: (hits: Hit[]) => void;
+      const enterNav: string[] = [];
+      const shardEnterCtl = createQuickSearchController({
+        search: async () => [],
+        searchProgressive: (_q, opts) =>
+          new Promise<Hit[]>((resolve) => {
+            resolvePendingShard = resolve;
+            opts.onTier0({
+              hits: [
+                { id: "p-a", title: "Page A", summary: "Tier-0", evidence: "C", score: 10, how: "keyword" },
+              ],
+              isComplete: false,
+              pagesMeta: [
+                { id: "p-a", type: "concept" },
+                { id: "p-top", type: "concept" },
+              ],
+            });
+          }),
+        getPages: () => [],
+        onNavigate: (target) => enterNav.push(target),
+      });
+      shardEnterCtl.openSearch();
+      const enterSearchP = shardEnterCtl.setQuery("capture");
+      await vi.advanceTimersByTimeAsync(TIER0_COALESCING_GRACE_MS);
+      expect(shardEnterCtl.getState().items[0]?.id).toBe("p-a");
+      expect(shardEnterCtl.handleKeyDown({ key: "Enter", preventDefault: () => {} })).toBe(true);
+      expect(enterNav).toEqual([]);
+      resolvePendingShard([
+        { id: "p-top", title: "Top Match", summary: "Final #1", evidence: "C", score: 25, how: "keyword" },
+        { id: "p-a", title: "Page A", summary: "Tier-0", evidence: "C", score: 10, how: "keyword" },
+      ]);
+      await enterSearchP;
+      expect(enterNav).toEqual(["p-top"]);
+      shardEnterCtl.closeSearch();
+
+      // 7. #32-7c & #39-1: vllm serve command with use_fused_overlap infers A3 on action items AND intent:doctor preview card (short + oversized)
+      const a3ShortCmd = `vllm serve Qwen/Qwen3-32B --additional-config '{"use_fused_overlap":true}'`;
+      const a3ShortActions = matchQuickSearchActionItems(a3ShortCmd);
+      expect(a3ShortActions[0]?.route).toContain("hw=A3");
+      const a3ShortIntent = QuickSearchModule.detectOmniboxIntent(a3ShortCmd);
+      expect(a3ShortIntent?.id).toBe("intent:doctor");
+      expect(a3ShortIntent?.route).toContain("hw=A3");
+
+      const a3LongCmd = `vllm serve Qwen/Qwen3-32B --additional-config '{"use_fused_overlap":true}' ${"--env-note x ".repeat(320)}`;
+      const a3LongActions = matchQuickSearchActionItems(a3LongCmd);
+      expect(a3LongActions[0]?.commandAction).toMatchObject({
+        kind: "doctor-handoff",
+        hardwareFamily: "A3",
+      });
+      const a3LongIntent = QuickSearchModule.detectOmniboxIntent(a3LongCmd);
+      expect(a3LongIntent?.commandAction).toMatchObject({
+        kind: "doctor-handoff",
+        hardwareFamily: "A3",
+      });
+
+      // 8. #32-7a full-corpus gate: all 202 real wiki pages rank #1 by exact title in online QuickSearch controller
+      const { getReaderState, retrieve } = await import("../../content/wiki/index");
+      const allPages = getReaderState().pages;
+      expect(allPages.length).toBeGreaterThanOrEqual(202);
+      const corpusCtl = createQuickSearchController({
+        search: (q, opts) => retrieve(q, opts),
+        getPages: () => allPages,
+        onNavigate: () => {},
+        onAskAssistant: () => {},
+        getBackendAvailable: () => "online",
+      });
+      corpusCtl.openSearch();
+      const missed: Array<{ id: string; title: string; topId: string | undefined }> = [];
+      for (const page of allPages) {
+        await corpusCtl.setQuery(page.title);
+        const topId = corpusCtl.getState().items[0]?.id;
+        if (topId !== page.id) {
+          missed.push({ id: page.id, title: page.title, topId });
+        }
+      }
+      expect(missed).toEqual([]);
+      corpusCtl.closeSearch();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

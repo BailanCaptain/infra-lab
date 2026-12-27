@@ -454,16 +454,49 @@ export function RooflineMatmulInteractive({
               <span>本步 HBM 读写构成</span>
               <span className="mono">{`总流量 ${state.totalMiB.toFixed(2)} MiB`}</span>
             </div>
-            <div className="wiki-edu-track">
+            <div
+              className="wiki-edu-track"
+              style={{
+                display: "flex",
+                height: 28,
+                borderRadius: 6,
+                overflow: "hidden",
+                border: "1px solid var(--color-line-strong)",
+                background: "var(--color-surface)",
+              }}
+            >
               <div
                 className="wiki-edu-op is-piece"
-                style={{ flex: Math.max(0.06, state.weightMiB / state.totalMiB) }}
+                style={{
+                  flex: Math.max(0.06, state.weightMiB / state.totalMiB),
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: "0 8px",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                  background: "var(--color-weight-soft)",
+                  color: "var(--color-weight-ink)",
+                  borderRight: "1px solid var(--color-weight)",
+                }}
               >
                 {`权重 ${state.weightMiB.toFixed(0)}M`}
               </div>
               <div
                 className="wiki-edu-op is-full"
-                style={{ flex: Math.max(0.03, state.actMiB / state.totalMiB) }}
+                style={{
+                  flex: Math.max(0.03, state.actMiB / state.totalMiB),
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: state.actMiB / state.totalMiB >= 0.14 ? "0 8px" : "0 2px",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  whiteSpace: "nowrap",
+                  background: "var(--color-token-soft)",
+                  color: "var(--color-token-ink)",
+                }}
               >
                 {state.actMiB / state.totalMiB >= 0.14 ? `激活 ${state.actMiB.toFixed(2)}M` : ""}
               </div>

@@ -14,8 +14,6 @@
    ========================================================================== */
 
 /** Two-stage engineering workflow: Stage 1 establishes the system; Stage 2 observes it. */
-export type WorkbenchStage = "deploy" | "live";
-
 /** Service topology mode shared between deployment planning and live execution. */
 export type WorkbenchTopologyMode = "mixed" | "pd";
 
@@ -718,9 +716,6 @@ export interface EventPin {
   readonly targetFocus?: WorkbenchFocusTarget;
 }
 
-/** Alias for readability in timeline sub-components. */
-export type TimelineEventPin = EventPin;
-
 export interface TimelineBacklogSample {
   readonly clockMs: number;
   readonly waitingCount: number;
@@ -822,99 +817,4 @@ export interface WorkbenchQuickTrialItem {
   readonly label: string;
   readonly badge?: string;
   readonly isActive: boolean;
-}
-
-export interface WorkbenchLiveTopBarProps {
-  readonly model: ModelDisclosureSummary;
-  readonly topologyMode: WorkbenchTopologyMode;
-  readonly topologySummaryLabel: string;
-  readonly focus: WorkbenchFocusTarget;
-  readonly focusBreadcrumbLabel?: string | null;
-  /** The single inline-editable core experiment condition in the top bar. */
-  readonly primaryKnob: EditableKnobSpec;
-  /** True ONLY after the user modifies a condition and generates a candidate run. */
-  readonly hasCandidateComparison: boolean;
-  readonly activeAbTrack?: "candidate" | "baseline";
-  readonly quickTrials?: readonly WorkbenchQuickTrialItem[];
-  readonly onApplyQuickTrial?: (trialId: string) => void;
-  readonly liveLinkageDeltaSummary?: string | null;
-  readonly onBackToDeploy: () => void;
-  readonly onClearFocus: () => void;
-  readonly onChangePrimaryKnob: (knobId: WorkbenchKnobId, nextValue: EditableKnobValue) => void;
-  readonly onResetToBaseline?: () => void;
-  readonly onSwitchAbTrack?: (track: "candidate" | "baseline") => void;
-  readonly onOpenSettingsSheet: () => void;
-}
-
-export interface WorkbenchSettingsSheetProps {
-  readonly isOpen: boolean;
-  readonly model: ModelDisclosureSummary;
-  readonly topologyMode: WorkbenchTopologyMode;
-  readonly knobs: readonly EditableKnobSpec[];
-  readonly startupScriptText: string;
-  readonly classifiedParams: readonly ClassifiedScriptParam[];
-  readonly hasCandidateComparison: boolean;
-  readonly onClose: () => void;
-  readonly onChangeKnob: (knobId: WorkbenchKnobId, nextValue: EditableKnobValue) => void;
-  readonly onApplyCustomScript?: (scriptText: string) => void;
-  readonly onImportCustomConfigJson?: (rawConfigJson: string, rawWorkloadCsv?: string) => void;
-  readonly onExportVerificationPlanMarkdown?: () => void;
-  readonly onResetAllToBaseline?: () => void;
-}
-
-/* ==========================================================================
-   8. V22 Open-Space Stage 01 & Stage 02 Spatial Flow Contracts (M3 + M4)
-   ========================================================================== */
-
-export type DeployAlignmentRiskStatus = "blocked" | "tight-risk" | "ready";
-
-export interface DeployAlignmentOptionV22 {
-  readonly id:
-    | "raw-baseline"
-    | "context-8192"
-    | "keep-context-batch-4096"
-    | "keep-context-util-94"
-    | "switch-pd-2p1d";
-  readonly ordinalLabel: string;
-  readonly title: string;
-  readonly subtitle: string;
-  readonly jointNote?: string;
-  readonly usableBlocks: number;
-  readonly requiredBlocks: number;
-  readonly deltaBlocks: number;
-  readonly usableBlocksRange: readonly [number, number];
-  readonly peakWorkloadBlocks: number;
-  readonly riskStatus: DeployAlignmentRiskStatus;
-  readonly isReferenceBaseline: boolean;
-  readonly isSelected: boolean;
-}
-
-export interface ThreadRectV22 {
-  readonly reqId: number;
-  readonly label: string;
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-  readonly zone:
-    | "ingress"
-    | "unarrived"
-    | "local-reserved"
-    | "batch"
-    | "handoff"
-    | "transfer"
-    | "decode-slot"
-    | "completed";
-  readonly hostId: string | null;
-  readonly dpLaneIndex: number | null;
-  readonly slotIndex: number | null;
-  readonly compact: boolean;
-  readonly tiny: boolean;
-}
-
-export interface WritebackPulseTickV22 {
-  readonly id: number;
-  readonly spawnedWallMs: number;
-  readonly tokenCount: number;
-  readonly recipientLabel: string | null;
 }

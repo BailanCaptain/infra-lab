@@ -55,7 +55,7 @@
   <line x1="450" y1="246" x2="450" y2="270" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ksi-arr)"/>
 
   <!-- Row 3: Grouping -->
-  <rect x="14" y="274" width="872" height="68" rx="9" fill="#17211f"/>
-  <text x="450" y="302" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">3. 按兼容管理方式编成缓存组（KVCacheGroupSpec）</text>
-  <text x="450" y="326" text-anchor="middle" font-size="13.5" fill="#ddf4ef">同组各层共用 1 张 block_table（同一串块号），各层数据仍写入各自独立的物理页</text>
+  <rect x="14" y="274" width="872" height="68" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.6"/>
+  <text x="450" y="302" text-anchor="middle" font-size="15" font-weight="700" fill="#065f56">3. 按兼容管理方式编成缓存组（KVCacheGroupSpec）</text>
+  <text x="450" y="326" text-anchor="middle" font-size="13.5" fill="#17211f">同组各层共用 1 张 block_table（同一串块号），各层数据仍写入各自独立的物理页</text>
 </svg>

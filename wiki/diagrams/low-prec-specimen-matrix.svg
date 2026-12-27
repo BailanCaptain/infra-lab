@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 772" width="1160" height="772" role="img" aria-label="昇腾四族硬件三段精度真相、动态范围标尺与源码拦截门禁全景：顶部展示 FP32/BF16/FP16/FP8/MXFP/INT8 动态范围对数标尺；中区展示磁盘文件、加载后 HBM 驻留与 Cube 矩阵乘三段分离及 Ascend 950、Atlas A2/A3、300I DUO 310P 四族路由；底部展示 v0.30.0 到 main 的源码门禁与实测口径边界" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>昇腾四族硬件三段精度真相、动态范围标尺与源码拦截门禁全景（v0.30.0 → main）</title>
-  <desc>上区用对数动态范围标尺对照 FP32/BF16、FP16/E5M2、FP8 E4M3、MXFP8/MXFP4（每 32 项共用 E8M0 共享指数）与 INT8/INT4 的范围与分辨率特征；中区按磁盘文件、加载后 HBM 驻留与 Cube 实际计算三段展开 Ascend 950（FP8_OPTIMIZED 重组 MXFP8 与 v0.34+ native）、Atlas A2/A3（加载原生 FP8 在 v0.30.0 静默展开 BF16 而 v0.34+ 启动阻断；主力为 BF16/INT8 W8A8）与 Atlas 300I DUO 310P（COMPATIBILITY 仅 FP16/INT8）四条路径；底区汇总源码校验门禁、950 双轨与排错实测边界。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 636" width="1160" height="636" role="img" aria-label="昇腾四族硬件三段精度真相与动态范围标尺全景：上区展示 FP32/BF16/FP16/FP8/MXFP/INT8 动态范围对数标尺；下区展示磁盘文件、加载后 HBM 驻留与 Cube 矩阵乘三段分离及 Ascend 950、Atlas A2/A3、300I DUO 310P 四族路由" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>昇腾四族硬件三段精度真相与动态范围标尺全景（v0.30.0 → main）</title>
+  <desc>上区用对数动态范围标尺对照 FP32/BF16、FP16/E5M2、FP8 E4M3、MXFP8/MXFP4（每 32 项共用 E8M0 共享指数）与 INT8/INT4 的范围与分辨率特征；下区按磁盘文件、加载后 HBM 驻留与 Cube 实际计算三段展开 Ascend 950（FP8_OPTIMIZED 重组 MXFP8 与 v0.34+ native）、Atlas A2/A3（加载原生 FP8 在 v0.30.0 静默展开 BF16 而 v0.34+ 启动阻断；主力为 BF16/INT8 W8A8）与 Atlas 300I DUO 310P（COMPATIBILITY 仅 FP16/INT8）四条路径。</desc>
   <defs>
     <marker id="lp-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -17,7 +17,7 @@
   </defs>
 
   <!-- Title and Two-Row Semantic Legend -->
-  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾四族硬件三段精度真相、动态范围标尺与源码拦截门禁全景（v0.30.0 → main）</text>
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">昇腾四族硬件三段精度真相与动态范围标尺全景（v0.30.0 → main）</text>
   <text x="1144" y="25" text-anchor="end" font-size="12.5" fill="#66716d">文件存储 ≠ HBM 驻留 ≠ Cube 计算 · 先核硬件族再判显存</text>
 
   <rect x="16" y="34" width="1128" height="48" rx="7" fill="#ece9df" fill-opacity="0.55" stroke="#d8d8cf" stroke-width="1"/>
@@ -154,23 +154,4 @@
   <rect x="860" y="546" width="272" height="54" rx="7" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
   <text x="996" y="568" text-anchor="middle" font-size="12.5" font-weight="700" fill="#936300">FP16 / INT8 兼容算子执行</text>
   <text x="996" y="588" text-anchor="middle" font-size="12" fill="#8f3229">仅注册 AscendModelSlimConfig310</text>
-
-  <!-- ROW C: THREE SOURCE GUARD & BOUNDARY CARDS (y=634..758) -->
-  <rect x="16" y="634" width="368" height="124" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
-  <text x="30" y="658" font-size="13" font-weight="700" fill="#8f3229">门禁 ① · 原生 FP8 配置与硬件拦截</text>
-  <text x="30" y="684" font-size="12" fill="#17211f">• 缺 weight_block_size 或非 dynamic 激活即抛错</text>
-  <text x="30" y="710" font-size="12" fill="#4d5652">• v0.34.0+ 新增 _require_fp8_weight_matmul()</text>
-  <text x="30" y="736" font-size="12" fill="#8f3229">• A2/A3 不再静默展开，启动直抛 NotImplementedError</text>
-
-  <rect x="396" y="634" width="368" height="124" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="410" y="658" font-size="13" font-weight="700" fill="#065f56">门禁 ② · Ascend 950 双轨与 C8-MXFP</text>
-  <text x="410" y="684" font-size="12" fill="#17211f">• 默认重组 MXFP8（32×E4M3+E8M0 = 1.03125 B）</text>
-  <text x="410" y="710" font-size="12" fill="#4d5652">• v0.34+ fp8_mode: native 限 128×128 关 EPLB/MC2</text>
-  <text x="410" y="736" font-size="12" fill="#065f56">• C8-MXFP 缓存限 950 全注意力，与权重独立配置</text>
-
-  <rect x="776" y="634" width="368" height="124" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="790" y="658" font-size="13" font-weight="700" fill="#3a4f93">门禁 ③ · 排错红线与实测口径边界</text>
-  <text x="790" y="684" font-size="12" fill="#17211f">• 载荷与 scale 错配或错读位域常静默出乱码</text>
-  <text x="790" y="710" font-size="12" fill="#4d5652">• 910B3 微基准：BF16 320.19 µs vs W8A8 292.45 µs</text>
-  <text x="790" y="736" font-size="12" fill="#8f3229">• MXFP8/MXFP4 端到端吞吐暂无本站 910B3/950 实测</text>
 </svg>

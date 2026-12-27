@@ -7,16 +7,14 @@
  */
 
 /* ---------- 1. Full-Viewport Unbound Shell Override ---------- */
-@media (min-width: 1025px) {
-  .wiki-shell:has([data-constellation-immersive="true"]) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .wiki-shell:has([data-constellation-immersive="true"]) > .reader-directory {
-    display: none;
-  }
-  .wiki-shell:not(.is-panel-closed):has([data-constellation-immersive="true"]) {
-    padding-right: var(--reader-assistant-size, 420px);
-  }
+.wiki-shell:has([data-constellation-immersive="true"]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.wiki-shell:has([data-constellation-immersive="true"]) > .reader-directory {
+  display: none;
+}
+.wiki-shell:not(.is-panel-closed):has([data-constellation-immersive="true"]) {
+  padding-right: var(--reader-assistant-size, 420px);
 }
 
 .wiki-main:has([data-constellation-immersive="true"]) {
@@ -2083,53 +2081,5 @@
   .wiki-param-directory {
     position: static;
     max-height: 360px;
-  }
-}
-
-@media (max-width: 860px) {
-  .constellation-topbar,
-  .constellation-observatory[data-active-mode="all"] .constellation-topbar {
-    position: relative;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: auto;
-    padding: 8px 12px;
-    border-radius: 0;
-    border-inline: 0;
-    border-top: 0;
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
-  .constellation-search-box,
-  .constellation-search-box:focus-within {
-    width: 160px;
-  }
-  .constellation-nebula-bar {
-    position: relative;
-    left: auto;
-    bottom: auto;
-    max-width: none;
-    margin: 0 12px 8px;
-  }
-  .constellation-specimen-card {
-    position: relative;
-    right: auto;
-    bottom: auto;
-    width: auto;
-    max-height: none;
-    margin: 0 12px 12px;
-  }
-  .constellation-observatory[data-active-mode="all"] {
-    height: auto;
-    overflow: visible;
-  }
-  .constellation-observatory[data-active-mode="all"] .constellation-canvas-host {
-    height: 62vh;
-    min-height: 420px;
-  }
-  .wiki-param-impact-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
   }
 }

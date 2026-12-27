@@ -1,7 +1,7 @@
 import matter from "gray-matter";
 import { z } from "zod";
+import { citationProse } from "../../src/content/wiki/citation-check";
 import { EVIDENCE_MARK_RE } from "../../src/content/wiki/evidenceMarks";
-import { citationProse } from "../../src/content/wiki/retrieve";
 import type { RunAgent } from "./batch";
 import { inputByteLimit, jsonBytes, textChunks } from "./context-window";
 import { auditPageFactDispositionsWithAgent } from "./fact-disposition-agent";

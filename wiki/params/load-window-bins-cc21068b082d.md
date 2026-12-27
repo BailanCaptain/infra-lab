@@ -3,7 +3,7 @@ id: load-window-bins-cc21068b082d
 title: load_window_bins
 type: param
 summary: >-
-  STAIR 在分析上游 EPLB 负载窗口前按时间顺序压缩的最多分段数：默认 64，合法范围 2–256。每段保留段均负载与步数权重，后续均衡度、p95 峰均比、方差与协方差均基于压缩后的分段计算；v0.34.0 起支持按 1D slot_indices 索引直接分箱。
+  STAIR 在分析上游 EPLB 负载窗口前按时间顺序压缩的最多分段数：默认 64，合法范围 2–256。每段保留段均负载与步数权重，后续均衡度、p95 峰均比、方差与协方差均基于压缩后的分段计算。
 aliases:
   - stair_config.load_window_bins
   - 负载窗口分段数

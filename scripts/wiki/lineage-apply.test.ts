@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { runWikiLineageApplyCli } from "../wiki-lineage-apply";
 import { replaceSection } from "./lineage";
 import { buildParamPage, PARAM_SECTION } from "./params/pages";
 import { scanSources } from "./params/scan";
@@ -41,7 +42,7 @@ it("skips a manual parameter page without blocking updates to pinned definitions
   }
 });
 
-it("recomputes distinct verified lineage for same-name parameter pages with contextual display titles without overwriting lineage json", () => {
+it("recomputes distinct verified lineage for same-name parameter pages with contextual display titles without overwriting lineage json", async () => {
   const f = wikiFixture();
   try {
     const file = "vllm_ascend/config.py";
@@ -80,7 +81,7 @@ it("recomputes distinct verified lineage for same-name parameter pages with cont
         pageId: "size-kvpp",
       }).replace(/^title:.*$/m, "title: KVPP 组大小（KVPPConfig.size）"),
     );
-    const result = f.cli("wiki-lineage-apply", ["--seeds", "seeds.yaml"]);
+    const result = await runWikiLineageApplyCli(["--seeds", "seeds.yaml"], { root: f.root });
     expect(result.status, result.stderr).toBe(0);
     expect(result.stderr).not.toContain("跳过");
     const compOut = readFileSync(join(f.root, "wiki/params/size-comp.md"), "utf8");

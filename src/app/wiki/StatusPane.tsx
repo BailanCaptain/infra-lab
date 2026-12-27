@@ -497,8 +497,8 @@ export function StatusContent({
           )}
         </dl>
         <p className="w-note">
-          Claude 的美元费用和 Codex 的 token 用量分别记账；实际作答模型从 9 月 23
-          日晚这次改动起才记，更早的调用不计入上面的次数。模型不可用时会报错，不自动切换接入方式。
+          支持 Claude CLI、Codex、OpenAI 兼容接口、Anthropic 兼容接口与自定义 Harness 5
+          种接入方式，按各自服务商口径分别记账；仅含模型回执的新调用计入上方换模型统计。当前接入不可用时会直接报错，不自动切换接入方式。
         </p>
       </section>
 
@@ -524,7 +524,6 @@ export function StatusContent({
             {t.gaps}
             {t.mergedGaps ? `（其中 ${t.mergedGaps} 条合并了不同说法）` : ""}
           </Row>
-          <Row label="已关闭的历史缺口">{t.closedGaps ?? 0}</Row>
         </dl>
         {!!t.missingTerms.length && (
           <details>
@@ -547,7 +546,7 @@ export function StatusContent({
         )}
         {!!t.gapEntries?.length && (
           <details>
-            <summary>查看缺口与关闭记录</summary>
+            <summary>查看问答缺口记录</summary>
             <ul>
               {t.gapEntries.map((gap) => (
                 <li key={gap.key}>

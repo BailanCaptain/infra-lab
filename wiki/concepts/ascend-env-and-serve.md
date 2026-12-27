@@ -45,7 +45,7 @@ sources:
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/pipeline_parallel.md#L437-L441'
   - 'vllm-ascend@c09d3e20:mkdocs.yml#L171-L181'
   - 'vllm-ascend@c09d3e20:Dockerfile#L17-L68'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/envs.py#L31-L91'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/envs.py#L31-L93'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L30-L98'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L478-L1481'
   - 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L120-L756'
@@ -59,6 +59,9 @@ sources:
   - 'vllm@ced6857a:vllm/config/model.py#L2176-L2188'
   - 'vllm@ced6857a:vllm/entrypoints/launchers/api_server/app_state.py#L49-L61'
   - 'vllm@ced6857a:vllm/entrypoints/openai/models/serving.py#L47-L77'
+  - 'vllm@ced6857a:vllm/config/cache.py#L102-L106'
+  - 'vllm@ced6857a:vllm/config/model.py#L214-L303'
+  - 'vllm@ced6857a:vllm/entrypoints/openai/chat_completion/api_router.py#L40-L60'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -163,9 +166,12 @@ python3 -c 'import torch, vllm, vllm_ascend; assert torch.npu.is_available(); pr
 
 摆脱“玄学抄脚本”最稳妥的办法，是按**两仓代码里到底有没有真实读取点**，把所有变量切进四层来看：
 
-```wiki-diagram
-file: env-serve-env-hierarchy
-```
+| 分层 | 代表变量 / 入口 | 真实消费方与线上红线 |
+| --- | --- | --- |
+| **1. 底层 CANN / ATB 脚本** | `ascend-toolkit/set_env.sh`、`nnal/atb/set_env.sh`；默认 `TASK_QUEUE_ENABLE=1`、`OMP_NUM_THREADS=1` | 官方镜像已固化；裸机或自建镜像漏 `source` 第二句即报缺 `libatb.so` |
+| **2. 框架入口与显存分配器** | `ASCEND_RT_VISIBLE_DEVICES`、`PYTORCH_NPU_ALLOC_CONF`、`VLLM_USE_MODELSCOPE`、`VLLM_WORKER_MULTIPROC_METHOD=spawn`、`VLLM_HOST_IP` / `VLLM_PORT` | `vllm/envs.py` 与 `platform.py` 实读；非睡眠模式自动追加 `expandable_segments:True`，`VLLM_PORT` 须纯整数 |
+| **3. 插件与通信仓内实读** | `vllm_ascend/envs.py` 14 项（`VLLM_VERSION` / `ASCEND_HOME_PATH` / `HCCL_SO_PATH` 等）、`HCCL_BUFFSIZE`、`HCCL_OP_EXPANSION_MODE` | 开源两仓 C++/Python 明确读点；注意 `6` 项已退役旧开关（`ENABLE_NZ` 等）在 `v0.30.0` 零读取，须改传 `--additional-config` |
+| **4. 两仓零读取底层变量** | `HCCL_BUFFSIZE_EP`、`HCCL_SOCKET_IFNAME` 等 `45+` 项 | 开源两仓无读点，闭源 `libhccl.so` 可能底层消费；诚实标 `unknown`，单机最小起服不盲抄 |
 
 ### 1. 底层 CANN 与加速库 ATB 脚本（裸机必跑，官方镜像已内置）
 
@@ -188,7 +194,7 @@ source /usr/local/Ascend/nnal/atb/set_env.sh
 这一层由 `vllm` 与 `vllm-ascend` 的 Python 代码直接读取，管的是可见卡切分、显存分配策略、权重拉取、子进程派生和网络地址五件基本事：
 
 - **`ASCEND_RT_VISIBLE_DEVICES`**：昇腾平台上唯一被 `NPUPlatform` 和 CPU 绑核逻辑认可的可见卡变量。设置 `export ASCEND_RT_VISIBLE_DEVICES=2,3` 后，进程内的逻辑 `NPU 0, 1` 就对应宿主机设备 `2, 3`。千万别顺手写成 `CUDA_VISIBLE_DEVICES`，也别漏掉中间的 `RT_` 写成 `ASCEND_VISIBLE_DEVICES`——这两者框架都不会认。
-- **`PYTORCH_NPU_ALLOC_CONF`**：控制 `torch_npu` 如何切分与复用片上高带宽显存（**HBM**）。平台初始化顺序有两步联动：第 5 步 `rl_config.apply()` 在开启强化学习模式（`rl_config.enabled=true`）时会先剥离 `expandable_segments`；到了第 10 步 `_set_pytorch_npu_alloc_env()`，只要未开睡眠模式（`--enable-sleep-mode`）且未配置互斥项 `max_split_size_mb` 或 `garbage_collection_threshold`，代码仍会自动注入或追加 `expandable_segments:True` 以减少显存碎片。因此 RL 场景下须配合 `--enable-sleep-mode` 才能保持剥离生效（跨流提前复用与禁切大块细则见[PYTORCH_NPU_ALLOC_CONF 调优](ascend-runtime-and-tuning.md#pytorch_npu_alloc_conf跨流显存提前复用-vs-禁切大块)）。
+- **`PYTORCH_NPU_ALLOC_CONF`**：控制 `torch_npu` 如何切分与复用片上高带宽显存（**HBM**）。平台初始化顺序有两步联动：第 5 步 `rl_config.apply()` 在开启强化学习模式（`rl_config.enabled=true`）时会先剥离所有的 `expandable_segments:*`（连同用户手写的 `expandable_segments:False` 也会一并删去）；到了第 10 步 `_set_pytorch_npu_alloc_env()`，只要未开睡眠模式（`--enable-sleep-mode`）、此时串中不存在 `expandable_segments:False`，且未配置互斥项 `max_split_size_mb` 或 `garbage_collection_threshold`，代码就会自动注入或回填 `expandable_segments:True` 以减少显存碎片。因此 RL 场景下不能靠手写 `expandable_segments:False` 保持剥离（会被第 5 步剥除后在第 10 步重新回填为 `True`），须配合 `--enable-sleep-mode` 或配置互斥项（如 `max_split_size_mb`）保持剥离生效（跨流提前复用与禁切大块细则见[PYTORCH_NPU_ALLOC_CONF 调优](ascend-runtime-and-tuning.md#pytorch_npu_alloc_conf跨流显存提前复用-vs-禁切大块)）。
 - **`VLLM_USE_MODELSCOPE=True`**：机器无法直连 HuggingFace 时，设为 `True` 即可改从魔搭社区（ModelScope）拉取权重，官方镜像已预装 `modelscope<1.38`。直接加载本地磁盘权重目录时不需要设置这一项。
 - **`VLLM_WORKER_MULTIPROC_METHOD=spawn`**：决定多进程执行器（`--distributed-executor-backend mp`）用“全新拉起（`spawn`）”还是“原地分叉（`fork`）”派生子进程。在线运行 `vllm serve` 且未手设该变量时，服务入口会自动注入 `"spawn"`；但在自写 Python 离线脚本里调用 `LLM(...)` 时默认仍为 `"fork"`，一旦父进程提前碰过 NPU 上下文再 `fork`，子进程极易死锁卡死，此时必须显式设为 `spawn`。
 - **`VLLM_HOST_IP` 与 `VLLM_PORT`**：多网卡环境下固定本机通信 IP 与内部起始端口。特别注意 `VLLM_PORT` 必须是纯整数：如果在 Kubernetes 里刚好建了同名 Service，集群会自动往容器注入形如 `tcp://10.x.x.x:8000` 的环境变量，导致启动时解析端口直接抛 `ValueError`。
@@ -229,19 +235,15 @@ source /usr/local/Ascend/nnal/atb/set_env.sh
 
 ## 第三道关：单机 `vllm serve` 最小起服务与三步冒烟闭环
 
-容器验活过了、环境变量也清干净了，单机拉起在线服务只需盯牢六个基础命令行参数。跨机分离部署和高阶算子融合都留到跑通后再加，首轮验证越干净越容易定位问题：
-
-```wiki-diagram
-file: env-serve-startup-probes
-```
+容器验活过了、环境变量也清干净了，单机拉起在线服务只需盯牢六个基础命令行参数（就绪后依次过 `GET /health → GET /v1/models → POST /v1/chat/completions` 三步递进冒烟，详见下方模板与探针）。跨机分离部署和高阶算子融合都留到跑通后再加，首轮验证越干净越容易定位问题：
 
 | 核心参数 | 首轮验证推荐写法 | 为什么必须配准（漏配会怎样） |
 | --- | --- | --- |
 | `<model>` 与 `--served-model-name` | `/root/.cache/Qwen3-8B --served-model-name qwen3-8b` | 指定本地权重路径并给接口起短名；省略 `--served-model-name` 时服务端会把整串绝对路径当模型 ID，客户端发短名请求会直接收到 `404`（见[请求入口](api-server-entry.md)） |
-| `--tensor-parallel-size`（`-tp`） | 单卡 `1`；四卡 `4`（MoE 叠开 `--enable-expert-parallel`） | 指定 **TP**（张量并行）卡数，须与 `ASCEND_RT_VISIBLE_DEVICES` 放出的逻辑卡数一致；MoE 模型开启 **EP**（专家并行）时补 `--enable-expert-parallel` |
+| `--tensor-parallel-size`（`-tp`） | 单卡 `1`；四卡 `4`（MoE 叠开 `--enable-expert-parallel`） | 指定 **TP**（张量并行）卡数；本地并行所需总卡数（`TP × PP × PCP`）须与 `ASCEND_RT_VISIBLE_DEVICES` 放出的逻辑卡数匹配；MoE 模型开启 **EP**（专家并行）时补 `--enable-expert-parallel` |
 | `--max-model-len` | 首轮传 `8192` 或 `16384` | 给单条请求的“输入 + 输出总 token”封顶；不传时默认取 `config.json` 原生上限（常见 `32768` 或 `40960`），显存较小卡容易在启动预检报错 |
 | `--gpu-memory-utilization` | 稠密显式传 `0.85`、MoE 传 `0.88`（`v0.30.0` 默认 `0.92`） | `Ascend 910B3` 进程可见显存基数为 `60.96 GiB`，默认 `0.92` 只留 `4.88 GiB` 预算外空间，极易在录图期 OOM（实测 `Qwen3-0.6B` 在 `u=0.90` 捕获失败、降至 `0.82` 成功）；显式降到 `0.85 / 0.88` 给图池和集合通信留足余量（见[KV 显存探测](kv-cache-memory-profiling.md)） |
-| `--dtype` 与 `--quantization` | A2 / A3 / 950DT 浮点免传（默认 `BF16`），ModelSlim 量化传 `--quantization ascend`；**`310P` 必传 `--dtype float16`** | `310P` 硬件不支持 `BF16`，跑浮点模型漏传 `--dtype float16` 会当场失败 |
+| `--dtype` 与 `--quantization` | A2 / A3 / 950DT 浮点免传（默认 `auto`，对 Qwen3 自动解析为 `BF16`），ModelSlim 量化传 `--quantization ascend`；**`310P` 必传 `--dtype float16`** | `310P` 硬件不支持 `BF16`，跑浮点模型漏传 `--dtype float16` 会当场失败 |
 | `--compilation-config` 与 `--additional-config` | A2 / A3 显式传 `'{"cudagraph_mode":"FULL_DECODE_ONLY"}'`；**`310P` 必关 `enable_npugraph_ex`** | `v0.30.0` 默认 `FULL_AND_PIECEWISE` 会静默关闭 `npugraph_ex` 融合编译；显式传 `FULL_DECODE_ONLY` 兼顾整图回放与融合加速（见[ACL Graph](acl-graph.md)）；`310P` 不支持 `npugraph_ex`，还须收窄捕获尺寸或切 `PIECEWISE` |
 
 ### 1. 三套最小单机启动清单（A2/A3 单卡、四卡 MoE 与 310P）
@@ -292,16 +294,16 @@ vllm serve /root/.cache/Qwen3-0.6B \
 
 ### 2. 第四道关：三步递进冒烟探针与优雅停服
 
-敲下 `vllm serve` 后，后台 Worker 还要走完设备自检、权重加载、显存摸底与整图捕获四步（见[NPUWorker 启动](npu-worker-lifecycle.md)）。**必须等到终端刷出 `INFO: Application startup complete.` 与 `Uvicorn running on http://0.0.0.0:8000`**，再新开终端依次跑通三条 `curl` 探针（注意 `/health` 返回 `200` 只代表引擎进程存活，必须补跑 `/v1/models` 核对注册短名与 `/v1/chat/completions` 确认非空吐字才算真正打通）：
+敲下 `vllm serve` 后，后台 Worker 还要走完设备自检、权重加载、显存摸底与整图捕获四步（见[NPUWorker 启动](npu-worker-lifecycle.md)）。**必须等到终端刷出 `INFO: Application startup complete.` 并通过 `/health` 确认返回 `200`**（注：Uvicorn `0.35` 在预绑定 socket 模式下不会再打印 `Uvicorn running on http://...` 日志行），再新开终端依次跑通三条 `curl` 探针（注意 `/health` 返回 `200` 只代表引擎进程存活，必须补跑 `/v1/models` 核对注册短名与 `/v1/chat/completions` 确认非空吐字才算真正打通；下方探针 3 以清单 A 的 `qwen3-8b` 为例，若用清单 B / C 启动，请将 `"model"` 替换为探针 2 返回的 `qwen3-30b-a3b` / `qwen3-310p` 以免 `404`）：
 
 ```bash
 # 探针 1：健康检查 —— 返回 HTTP/1.1 200 OK（空响应体）代表引擎存活；崩溃返回 503
 curl -i --fail http://localhost:8000/health
 
-# 探针 2：核对模型注册表 —— 确认返回的 id 为 "qwen3-8b" 且 max_model_len 生效
+# 探针 2：核对模型注册表 —— 确认返回的 id（清单 A 为 "qwen3-8b"，清单 B/C 对应 "qwen3-30b-a3b" / "qwen3-310p"）与 max_model_len 生效
 curl --fail http://localhost:8000/v1/models
 
-# 探针 3：端到端对话吐字验证 —— 确认 choices[0].message.content 返回非空正常文本
+# 探针 3：端到端对话吐字验证 —— model 须与探针 2 返回的 id 一致，确认 choices[0].message.content 返回非空正常文本
 curl --fail http://localhost:8000/v1/chat/completions \
     -H "Content-Type: application/json" \
     -d '{
@@ -351,4 +353,4 @@ curl --fail http://localhost:8000/v1/chat/completions \
 
 - **官方镜像、五类卡型挂载、裸机脚本、发布基线与 `310P`/跨机约束**：四大硬件族镜像标签与 Ubuntu/openEuler 变体见 `prebuilt_image.inc.md`[S1]；Atlas A2、Atlas A3 双裸片成对挂载、Atlas 200I Pro 特权与附加节点及 Atlas 950DT `--net=host` + `hccn_tool` 模板见各自 quick-start 文档[S2][S3][S4][S5]；裸机依次执行 `ascend-toolkit/set_env.sh` 与 `nnal/atb/set_env.sh` 见 `existing_cann_environment.inc.md`[S6]；`310P` 必选 `--dtype float16`、限制捕获尺寸、关 `enable_npugraph_ex` 与 `kill -2` 优雅停服见 `qwen3-0.6b-310p.inc.md`[S7]；`6` 项已退役环境变量收口至 `--additional-config` 见 `additional_config.md`[S8]；跨机 RoCE MoE 禁止 `PP > 1` 与 `DP > 1` 同开见 `pipeline_parallel.md`[S9]；`v0.30.0` 裸机发布配套版本（CANN `9.2.0`、NNAL `9.2.0`、`torch 2.10.0`、`torch-npu 2.10.0.post7`、`triton-ascend 3.6.0.post2`）见 `mkdocs.yml`[S10]。
 - **容器默认变量、插件 14 项表、分配器注入与 HCCL 读取点（`vllm-ascend@c09d3e20`）**：`Dockerfile` 固化 `cann:9.2.1`、`modelscope<1.38`、`TASK_QUEUE_ENABLE=1` 与 `OMP_NUM_THREADS=1`[C11]；`vllm_ascend/envs.py` 定义 `v0.30.0` 全部 `14` 项变量（`8` 编译期 + `6` 运行期）[C12]；`platform.py` 模块导入期设 `VLLM_DISABLE_SHARED_EXPERTS_STREAM=1`、`VLLM_USE_BREAKABLE_CUDAGRAPH=0` 与 `device_control_env_var = "ASCEND_RT_VISIBLE_DEVICES"`[C13]，`check_and_update_config()` 第 5 步初始化配置、第 10 步调用 `_set_pytorch_npu_alloc_env()` 在非睡眠模式注入 `expandable_segments:True`，并对 `FULL_AND_PIECEWISE` 关闭 `npugraph_ex`[C14]；`ascend_config.py` 包含 `AscendCompilationConfig`、第 5 步 `rl_config.apply()` 剥离逻辑、`weight_nz_mode`（默认 `1`）及 `VLLM_ASCEND_ENABLE_FLASHCOMM1` 的 `os.getenv` 回退[C15]；`utils.py` 中 `vllm_version_is()` 读取 `VLLM_VERSION` 并剥离 `+empty`[C16]；MC2 C++ tiling 读取 `HCCL_BUFFSIZE`（默认 `200` MB）[C17]，`device_op.py` 读取 `HCCL_OP_EXPANSION_MODE` 切 `"ccu"`[C18]，`kv_transfer/utils/utils.py` 读取 `HCCL_RDMA_TIMEOUT`、`HCCL_RDMA_RETRY_CNT` 与 `ASCEND_TRANSFER_TIMEOUT`[C19]。
-- **上游框架变量、健康探针与 910B3 真机证据（`vllm@ced6857a` + 实测快照）**：`vllm/envs.py` 定义 `VLLM_HOST_IP`、`VLLM_PORT`（防 K8s URI `ValueError`）、`VLLM_USE_MODELSCOPE` 与 `VLLM_WORKER_MULTIPROC_METHOD`[C20]；`health.py` 实现 `/health` 存活返回 `200`、`EngineDeadError` 返回 `503`[C21]；`Ascend 910B3` `60.96 GiB` 显存基数、`u=0.85/0.88` 安全余量（`Qwen3-0.6B` `u=0.90` 捕获 OOM → `0.82` 成功）及 `VLLM_LOGGING_LEVEL=DEBUG` 单样本 `TTFT` `+39.48%`（`139.07 → 193.98 ms`）来自绑定实测快照[M22]。两仓零读取的 `45+` 项 `HCCL_*`/`ASCEND_*` 变量在无对应版本 CANN 官方手册佐证前保持 `unknown` 待核[I]。
+- **上游框架变量、启动参数、健康探针与 910B3 真机证据（`vllm@ced6857a` + 实测快照）**：`vllm/envs.py` 定义 `VLLM_HOST_IP`、`VLLM_PORT`（防 K8s URI `ValueError`）、`VLLM_USE_MODELSCOPE` 与 `VLLM_WORKER_MULTIPROC_METHOD`[C20]；`config/cache.py` 与 `config/model.py` 定义 `gpu_memory_utilization`、`max_model_len` 与 `served_model_name`[C26][C27]；`health.py` 实现 `/health` 存活返回 `200`、`EngineDeadError` 返回 `503`[C21]，`chat_completion/api_router.py` 提供 `create_chat_completion` 端到端对话探针入口[C28]；`Ascend 910B3` `60.96 GiB` 显存基数、`u=0.85/0.88` 安全余量（`Qwen3-0.6B` `u=0.90` 捕获 OOM → `0.82` 成功）及 `VLLM_LOGGING_LEVEL=DEBUG` 单样本 `TTFT` `+39.48%`（`139.07 → 193.98 ms`）来自绑定实测快照[M22]。两仓零读取的 `45+` 项 `HCCL_*`/`ASCEND_*` 变量在无对应版本 CANN 官方手册佐证前保持 `unknown` 待核[I]。

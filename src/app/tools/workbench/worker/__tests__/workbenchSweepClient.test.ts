@@ -175,19 +175,27 @@ describe("WorkbenchSweepClient — Worker Pool, Progressive Ordering, Cancellati
 
     // Watchdog test: stuck worker that ignores cancel is terminated & respawned within cancelWatchdogMs
     let terminatedCount = 0;
-    const stuckWorkerFactory = (): SweepWorkerLike => ({
-      onmessage: null,
-      onerror: null,
-      onmessageerror: null,
-      postMessage() {
-        // Deliberately silent (simulating an uninterruptible legacy synchronous loop)
-      },
-      terminate() {
-        terminatedCount++;
-      },
-    });
+    let spawnCount = 0;
+    const healthyFallbackFactory = createInMemorySweepWorkerFactory();
+    const stuckThenHealthyFactory = (): SweepWorkerLike => {
+      spawnCount++;
+      if (spawnCount === 1) {
+        return {
+          onmessage: null,
+          onerror: null,
+          onmessageerror: null,
+          postMessage() {
+            // Deliberately silent (simulating an uninterruptible legacy synchronous loop)
+          },
+          terminate() {
+            terminatedCount++;
+          },
+        };
+      }
+      return healthyFallbackFactory();
+    };
     const stuckClient = createWorkbenchSweepClient({
-      workerFactory: stuckWorkerFactory,
+      workerFactory: stuckThenHealthyFactory,
       poolSize: 1,
       cancelWatchdogMs: 25,
     });
@@ -203,6 +211,23 @@ describe("WorkbenchSweepClient — Worker Pool, Progressive Ordering, Cancellati
     const stuckReply = await stuckPromise;
     expect(stuckReply.type).toBe("cancelled");
     expect(terminatedCount).toBe(1);
+    expect(stuckClient.getPoolStats().activeWorkers).toBe(0);
+
+    // Verify the pool lazily respawns a healthy replacement worker and finishes a subsequent sweep cleanly
+    const recoveredReply = await stuckClient.startSweep(
+      makeSweepInput({
+        jobId: "stuck-recovered-2",
+        revision: 2,
+        side: "A",
+        axes: [{ kind: "closed", concurrency: 1 }],
+      }),
+    );
+    expect(spawnCount).toBe(2);
+    expect(stuckClient.getPoolStats().activeWorkers).toBe(1);
+    expect(recoveredReply.type).toBe("done");
+    if (recoveredReply.type === "done") {
+      expect(recoveredReply.finished).toBe(1);
+    }
     stuckClient.dispose();
   });
 
@@ -528,6 +553,96 @@ describe("WorkbenchSweepClient — Worker Pool, Progressive Ordering, Cancellati
     const h3 = await client.hydratePoint("hyd-dedupe", 1, pointId);
     expect(h3.pointId).toBe(pointId);
     expect(h3.summary.requests).toHaveLength(10);
+
+    client.dispose();
+  });
+
+  it("evicts/skips cached points from a watchdog-cancelling worker so restarted sweep hydrates cleanly without LEDGER_MISMATCH", async () => {
+    const baseFactory = createInMemorySweepWorkerFactory();
+    let spawnCount = 0;
+    let c2StartedResolve!: () => void;
+    const c2Started = new Promise<void>((r) => {
+      c2StartedResolve = r;
+    });
+
+    const flakyFirstWorkerFactory = (): SweepWorkerLike => {
+      spawnCount++;
+      const real = baseFactory();
+      if (spawnCount > 1) return real;
+      const origPost = real.postMessage.bind(real);
+      real.postMessage = (msg: SweepWorkerInboundMessage) => {
+        if (
+          msg.type === "start" &&
+          msg.input.axes.length === 1 &&
+          msg.input.axes[0]?.kind === "closed" &&
+          msg.input.axes[0].concurrency === 2
+        ) {
+          c2StartedResolve();
+          // Deliberately hang C=2 on worker 1 so watchdog must terminate & replace worker 1
+          return;
+        }
+        if (msg.type === "cancel") {
+          // Deliberately ignore cancel on worker 1 so watchdog triggers termination
+          return;
+        }
+        origPost(msg);
+      };
+      return real;
+    };
+
+    const client = createWorkbenchSweepClient({
+      workerFactory: flakyFirstWorkerFactory,
+      poolSize: 1,
+      cancelWatchdogMs: 25,
+    });
+    const axes: readonly Axis[] = [
+      { kind: "closed", concurrency: 1 },
+      { kind: "closed", concurrency: 2 },
+    ];
+    const jobs8 = makeJobs36().slice(0, 8);
+
+    // Start job 1: C=1 finishes on worker 1 and enters pointCache; C=2 hangs on worker 1
+    let c1DoneOnJob1!: () => void;
+    const c1Done = new Promise<void>((r) => {
+      c1DoneOnJob1 = r;
+    });
+    const p1 = client.startSweep(
+      makeSweepInput({ jobId: "wd-1", revision: 1, side: "A", jobs: jobs8, axes }),
+      {
+        onReply: (r) => {
+          if (r.type === "point" && r.point.axis.kind === "closed" && r.point.axis.concurrency === 1) {
+            c1DoneOnJob1();
+          }
+        },
+      },
+    );
+    await c1Done;
+    await c2Started;
+
+    // Supersede with job 2 on the same side BEFORE the 25ms watchdog fires:
+    // Job 2 must NOT reuse C=1 from cancelling worker 1, and must hydrate both C=1 and C=2 cleanly.
+    const job2Points = new Map<number, string>();
+    const p2 = client.startSweep(
+      makeSweepInput({ jobId: "wd-2", revision: 2, side: "A", jobs: jobs8, axes }),
+      {
+        onReply: (r) => {
+          if (r.type === "point" && r.point.axis.kind === "closed") {
+            job2Points.set(r.point.axis.concurrency, r.point.id);
+          }
+        },
+      },
+    );
+
+    const [r1, r2] = await Promise.all([p1, p2]);
+    expect(r1.type).toBe("cancelled");
+    expect(r2.type).toBe("done");
+    if (r2.type === "done") expect(r2.finished).toBe(2);
+    expect(spawnCount).toBe(2);
+
+    const hyd1 = await client.hydratePoint("wd-2", 2, job2Points.get(1)!);
+    const hyd2 = await client.hydratePoint("wd-2", 2, job2Points.get(2)!);
+    expect(hyd1.bundle.stepTimes.byteLength).toBeGreaterThan(0);
+    expect(hyd2.bundle.stepTimes.byteLength).toBeGreaterThan(0);
 
     client.dispose();
   });

@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 832" width="1160" height="832" role="img" aria-label="msprobe 精度排障全链路蓝图：上区展示 dump_config 互斥落盘、逐算子 PrecisionDebugger 与图模式 AclGraphDumper 双后端接入并统一落盘至 step/rank 目录；中区展示 Pass 1 全层 statistics 摘要断崖定位与 Pass 2 单层单步 tensor 聚焦及双侧 graph_visualize 三尺比对；底区展示 Runtime Guard、batch_invariant、高频红线与四版本演进基座" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 656" width="1160" height="656" role="img" aria-label="msprobe 精度排障全链路蓝图：上区展示 dump_config 互斥落盘、逐算子 PrecisionDebugger 与图模式 AclGraphDumper 双后端接入并统一落盘至 step/rank 目录；下区展示 Pass 1 全层 statistics 摘要断崖定位与 Pass 2 单层单步 tensor 聚焦及双侧 graph_visualize 三尺比对" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
   <title>msprobe 精度排障全链路：双后端接入、两轮由粗到细隔离与双侧比对（v0.30.0）</title>
-  <desc>展示 vllm-ascend v0.30.0 中 msprobe 从 AscendConfig._resolve_dump_config_path 互斥校验落盘、按 cudagraph_mode 分派 PrecisionDebugger（Eager 每步 start/forward/_finalize_dump_data）与 AclGraphDumper（图模式 load_model 捕图前提前启动）并统一写入 step/rank 目录树，到 Pass 1 全层 statistics 摘要断崖定位、Pass 2 单层单步 tensor 落盘与双侧 graph_visualize 三尺联合比对，以及底部 Runtime Guard、batch_invariant 与四版本演进基座。</desc>
+  <desc>展示 vllm-ascend v0.30.0 中 msprobe 从 AscendConfig._resolve_dump_config_path 互斥校验落盘、按 cudagraph_mode 分派 PrecisionDebugger（Eager 每步 start/forward/_finalize_dump_data）与 AclGraphDumper（图模式 load_model 捕图前提前启动）并统一写入 step/rank 目录树，到 Pass 1 全层 statistics 摘要断崖定位、Pass 2 单层单步 tensor 落盘与双侧 graph_visualize 三尺联合比对。</desc>
   <defs>
     <marker id="mp-arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M0 1.5L8.5 5L0 8.5Z" fill="#4c65b6"/>
@@ -30,9 +30,7 @@
   <rect x="466" y="44" width="16" height="12" rx="3" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
   <text x="488" y="55" font-size="12" fill="#7a3a6a">图模式 AclGraphDumper</text>
   <rect x="644" y="44" width="16" height="12" rx="3" fill="#fff0e9" stroke="#b54237" stroke-width="1.3" stroke-dasharray="3 2"/>
-  <text x="666" y="55" font-size="12" fill="#8f3229">首错层下钻与红线守卫</text>
-  <rect x="818" y="44" width="16" height="12" rx="3" fill="#ece9df" stroke="#17211f" stroke-width="1.6"/>
-  <text x="840" y="55" font-size="12" fill="#17211f">三级分诊与四版本演进基座</text>
+  <text x="666" y="55" font-size="12" fill="#8f3229">首错层下钻聚焦</text>
 
   <!-- Legend Row 2: Edge Semantics (strict 1:1 with drawn arrows) -->
   <text x="28" y="75" font-size="12" font-weight="700" fill="#17211f">连线语义：</text>
@@ -43,7 +41,7 @@
   <line x1="454" y1="71" x2="480" y2="71" stroke="#9a4b86" stroke-width="2"/>
   <text x="486" y="75" font-size="12" fill="#7a3a6a">图模式与 Pass 2 张量流</text>
   <line x1="644" y1="71" x2="670" y2="71" stroke="#b54237" stroke-width="2" stroke-dasharray="4 3"/>
-  <text x="676" y="75" font-size="12" fill="#8f3229">首错放大下钻 / 分诊红线约束</text>
+  <text x="676" y="75" font-size="12" fill="#8f3229">首错放大下钻聚焦</text>
 
   <!-- ROW A: CONFIG MATERIALIZATION, DUAL-BACKEND HOOKS, AND DUMP ARTIFACTS (y=98..282) -->
   <rect x="16" y="98" width="1128" height="184" rx="10" fill="#e8edff" fill-opacity="0.22" stroke="#4c65b6" stroke-width="1.4" stroke-dasharray="6 4"/>
@@ -199,46 +197,4 @@
   <text x="680" y="544" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" font-size="12" fill="#3a4f93">msprobe graph_visualize -tp &lt;NPU&gt; -gp &lt;标杆&gt; -o &lt;out&gt;</text>
   <text x="680" y="568" font-size="12" fill="#17211f">• 须 L0/mix 产 construct.json，用 TensorBoard 查高亮差值</text>
   <text x="680" y="592" font-size="12" fill="#4d5652">• 三尺同查：余弦看方向 + 绝对/相对误差防倍乘盲区 + NaN/Inf</text>
-
-  <!-- ROW C: THREE-LAYER TRIAGE AND FOUR-VERSION EVOLUTION BASE (y=674..818) -->
-  <line x1="160" y1="674" x2="160" y2="643" stroke="#b54237" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#mp-arr-red)"/>
-
-  <rect x="16" y="674" width="1128" height="144" rx="10" fill="#ece9df" stroke="#17211f" stroke-width="1.8"/>
-  <text x="28" y="695" font-size="13.5" font-weight="700" fill="#17211f">三级分诊协同与四版本演进基座（先低成本缩圈再离线显微切片 · v0.30.0 → main）</text>
-
-  <!-- Card C1: Runtime Guard -->
-  <rect x="28" y="708" width="264" height="98" rx="7" fill="#ffffff" stroke="#4c65b6" stroke-width="1.4"/>
-  <rect x="236" y="714" width="46" height="17" rx="4" fill="#4c65b6"/>
-  <text x="259" y="726.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">线上</text>
-  <text x="40" y="728" font-size="13" font-weight="700" fill="#3a4f93">1 · Runtime Guard</text>
-  <text x="40" y="751" font-size="12" fill="#17211f">v0.32.0rc+ MRV2 在线守卫</text>
-  <text x="40" y="772" font-size="12" fill="#4d5652">拦复读 / 非有限 logits / 投机异常</text>
-  <text x="40" y="793" font-size="12" fill="#4d5652">支持热更新与配额 dump_kv 取证</text>
-
-  <!-- Card C2: batch_invariant -->
-  <rect x="308" y="708" width="264" height="98" rx="7" fill="#ffffff" stroke="#c78300" stroke-width="1.4"/>
-  <rect x="516" y="714" width="46" height="17" rx="4" fill="#c78300"/>
-  <text x="539" y="726.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">快筛</text>
-  <text x="320" y="728" font-size="13" font-weight="700" fill="#936300">2 · batch_invariant</text>
-  <text x="320" y="751" font-size="12" fill="#17211f">VLLM_BATCH_INVARIANT=1 对照</text>
-  <text x="320" y="772" font-size="12" fill="#4d5652">强制 weight_nz_mode=0</text>
-  <text x="320" y="793" font-size="12" fill="#4d5652">同步关 vllm_ascend_C 须拆开复核</text>
-
-  <!-- Card C3: Red Lines -->
-  <rect x="588" y="708" width="264" height="98" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4" stroke-dasharray="4 2"/>
-  <rect x="796" y="714" width="46" height="17" rx="4" fill="#b54237"/>
-  <text x="819" y="726.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">红线</text>
-  <text x="600" y="728" font-size="13" font-weight="700" fill="#8f3229">3 · 高频踩坑守卫</text>
-  <text x="600" y="751" font-size="12" fill="#17211f">单卡 rank 留空 [] · 勿填 [0]</text>
-  <text x="600" y="772" font-size="12" fill="#8f3229">v0.30.0+ 须 probe &gt;= v26.2.0</text>
-  <text x="600" y="793" font-size="12" fill="#4d5652">禁在线上高并发节点全量落盘</text>
-
-  <!-- Card C4: Four-Version Evolution -->
-  <rect x="868" y="708" width="264" height="98" rx="7" fill="#ffffff" stroke="#17211f" stroke-width="1.5"/>
-  <rect x="1076" y="714" width="46" height="17" rx="4" fill="#17211f"/>
-  <text x="1099" y="726.5" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">演进</text>
-  <text x="880" y="728" font-size="13" font-weight="700" fill="#17211f">4 · 四版本演进</text>
-  <text x="880" y="751" font-size="12" fill="#3a4f93">v0.32.0rc 默认 MRV2 + Guard</text>
-  <text x="880" y="772" font-size="12" fill="#4d5652">v0.34.0+ 移除 worker/v1 目录</text>
-  <text x="880" y="793" font-size="12" fill="#4d5652">v0.34.0+ 切 deterministic_level(3)</text>
 </svg>

@@ -42,6 +42,10 @@ sources:
   - 'vllm@ced6857a:vllm/entrypoints/serve/dev/rlhf/api_router.py#L29-L65'
   - 'vllm@ced6857a:vllm/config/kv_events.py#L10-L52'
   - 'vllm@ced6857a:vllm/distributed/kv_events.py#L343-L481'
+  - 'vllm@65ada0c4:vllm/config/kv_events.py#L14-L54'
+  - 'vllm@65ada0c4:vllm/distributed/kv_events.py#L355-L363'
+  - 'vllm@65ada0c4:vllm/distributed/kv_events.py#L447-L451'
+  - 'vllm@65ada0c4:vllm/distributed/kv_events.py#L500-L532'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -120,6 +124,21 @@ file: cluster-specimen-routing
 
    还要区分两处积压。本地队列达到 `max_queue_size=100_000` 时，入队会等待。ZMQ 发布端达到高水位 `hwm=100_000` 时，慢订阅者可能漏收事件。网关应定期校准索引，缺口超出重放范围时重建。单机多副本须为各进程分配独立的发布和重放端口。
 3. **长短请求分池隔离（`dynamic_bucket_load_balancer`）**：哪怕前缀路由配好了，只要一个 32K 超长文档 Prefill 冲进正在跑几十条短问答的实例，短请求的词间间隔就会瞬间抖动。`vllm-ascend` 仓库的 `examples/dynamic_bucket_load_balancer/` 给出了一套经典解法：把后端独立实例按顺序拆成**短序列实例组**（配较小的 `max-model-len` 保低时延）和**长序列实例组**（配大容量 KV 显存池专扛长 Prefill）；新请求先按长度归入标准桶，再按相邻桶的负载差与长度亲和因子乘积（超过阈值 `0.12`）动态向更闲的邻居桶借调算力，既防长尾堵死短请求，又不至于让某一组白白空转。
+
+### `KVEventsConfig` 事件流契约：三类事件、单调序号与断线重放边界
+
+自研或接入前缀感知路由器时，不能把 ZMQ 广播当成“发完就忘的通知”，必须按引擎源码定义的三类 `KVEventBatch` 载荷与序号契约管理状态机：
+
+| 事件载荷 | 触发时机 | 网关索引必须执行的动作 |
+| --- | --- | --- |
+| `BlockStored` | 新前缀块写入完成（携带块哈希、父块哈希、词元范围与介质层级） | 登记该副本持有对应块，作为前缀亲和候选 |
+| `BlockRemoved` | 块被 LRU 淘汰或释放 | 立即从该副本索引摘除，避免把请求送进已淘汰的“假热副本” |
+| `AllBlocksCleared` | 整池清空（如重置前缀缓存、RL 换权或深睡唤醒） | 一次性清空该副本全量前缀索引 |
+
+每批消息通过独立 ZMQ 帧携带严格单调递增序号 `seq`（位于第 2 帧，在序列化 `KVEventBatch` 载荷之外）。发布端在环形缓冲区中保留最近 `buffer_steps = 10,000` 批事件（**包含当前最新这一批**），并为 `replay_endpoint` 设置重放高水位 $\text{HWM}_{\text{replay}} = 2 \times (\text{buffer\_steps} + 1) = \mathbf{20{,}002}$ 条 ZMQ 多帧消息。注意边界差 1 陷阱：设最后确认序号 $s_{\text{last}} = 0$、重连收到 $s_{\text{now}} = 10{,}001$（缺口 $\Delta s = 10{,}000$），此时缓冲里仅存 `2..10,001`，`seq = 1` 已被覆盖丢失！因此网关重连后不可只凭 $\Delta s \le 10{,}000$ 放行，必须按以下判据分流：
+
+- **可增量恢复**：已配 `replay_endpoint`、请求从 $s_{\text{last}} + 1$ 补发，且**校验重放返回的首批序号严格等于 $s_{\text{last}} + 1$**，按序回放即可恢复精确索引；
+- **必须全量重置**：重放返回首序号 $> s_{\text{last}} + 1$（已有缺口被环形缓冲覆盖）、副本重启导致 `seq` 归零，或未配置 `replay_endpoint` 时，网关必须丢弃该副本旧索引并回退至实时 `/load` 均衡，随后续 `BlockStored` 事件逐步重建热索引，切忌带着残缺索引继续强亲和路由。
 
 ## 长冷启动录图期的 `/health` 探针护栏
 
@@ -202,5 +221,5 @@ vllm serve /path/to/Qwen3-8B \
 ```
 
 - **外部 DP 拉起与动态分桶代理**：`examples/external_online_dp` 说明单机与双机拉起方式[S1]，`launch_online_dp.py` 按本地 DP 秩切分 `ASCEND_RT_VISIBLE_DEVICES` 与 `9000 + i` 端口[C2]，并发调用 `run_dp_template.sh` 传入 `--data-parallel-size` / `--data-parallel-rank` / `--data-parallel-address` / `--data-parallel-rpc-port`[C3]。上游 `cli/serve.py` 区分 `--headless` 无前端从节点、逐秩 `--data-parallel-external-lb` / `--data-parallel-hybrid-lb` 与单机多端口 `--data-parallel-multi-port-external-lb`（触发 `run_dp_supervisor`）[C5]。独立多副本可参考 `examples/dynamic_bucket_load_balancer` 将后端按顺序拆成短/长序列组并按负载差与长度亲和动态重定向[S4]。
-- **路由遥测、启动探针与优雅摘流**：`--enable-server-load-tracking` 默认 `False`[C12]，开启后 `GET /load` 返回挂载包装器的推理路由上未结束的 `server_load` 计数[C11]。`KVEventsConfig` 在 `enable_kv_cache_events=True` 时默认经 ZMQ `tcp://*:5557` 广播块写入与驱逐事件；默认 `replay_endpoint=None`，默认缓存近 `buffer_steps=10_000` 批，显式配置端点才对外提供重放。本地队列满会阻塞入队，ZMQ 发布高水位可能导致慢订阅者漏收[C14][C15]。单实例启动初先由 `setup_server()` 绑定套接字，完成 `build_async_engine_client()` 后再进 `build_and_serve()` 服务 HTTP[C7]；`GET /health` 调用 `client.check_health()` 返 `200` 或在 `EngineDeadError` 时返 `503`[C10]。`DPSupervisor` 等全部子 DP 服务就绪后才调用 `_start_server()` 监听聚合端口，监听后按 `is_ready` 对 `/health`、`/ready`、`/readyz` 返 `200` 或 `503`[C6]。退出时 `VllmConfig.shutdown_timeout` 默认 `0`[C9]，`handle_shutdown()` 按 `timeout == 0` 走 `abort`、否则走 `drain`，且同文件 `watchdog_loop` 每 `5.0 s` 巡检引擎异常[C8]；挂载控制面路由时可调 `POST /pause` 选 `abort`/`wait`/`keep` 三模式[C13]。
+- **路由遥测、启动探针与优雅摘流**：`--enable-server-load-tracking` 默认 `False`[C12]，开启后 `GET /load` 返回挂载包装器的推理路由上未结束的 `server_load` 计数[C11]。`KVEventsConfig` 在 `enable_kv_cache_events=True` 时默认经 ZMQ `tcp://*:5557` 广播 `BlockStored` / `BlockRemoved` / `AllBlocksCleared`；默认 `replay_endpoint=None`，默认缓存近 `buffer_steps=10_000` 批（含当前批）并在重放端设 `2 * (buffer_steps + 1) = 20,002` 高水位（`vllm@65ada0c4` 配置、第 2 帧 `seq` 协议与重放缓冲边界见来源 16–19）。本地队列满会阻塞入队，ZMQ 发布高水位可能导致慢订阅者漏收[C14][C15]。单实例启动初先由 `setup_server()` 绑定套接字，完成 `build_async_engine_client()` 后再进 `build_and_serve()` 服务 HTTP[C7]；`GET /health` 调用 `client.check_health()` 返 `200` 或在 `EngineDeadError` 时返 `503`[C10]。`DPSupervisor` 等全部子 DP 服务就绪后才调用 `_start_server()` 监听聚合端口，监听后按 `is_ready` 对 `/health`、`/ready`、`/readyz` 返 `200` 或 `503`[C6]。退出时 `VllmConfig.shutdown_timeout` 默认 `0`[C9]，`handle_shutdown()` 按 `timeout == 0` 走 `abort`、否则走 `drain`，且同文件 `watchdog_loop` 每 `5.0 s` 巡检引擎异常[C8]；挂载控制面路由时可调 `POST /pause` 选 `abort`/`wait`/`keep` 三模式[C13]。
 - **教学设定、推导与现场实测边界**：文中 `N = 4`、`2,000` 词元历史与 `50` 词元追问、示例探针预算 `60 × 10 s = 600 s` 及 `preStop` 起步等待 `10–15 s` 为教学示例设定[A]；独立会话单热副本的 $1/N$ 放置概率及 `terminationGracePeriodSeconds` 宽限不等式为逻辑推导[D]；Kubernetes 三层探针分工、网关索引重建与排空窗口校准属本站工程建议，须按目标集群存储带宽、录图耗时与业务长尾分布实测定标[I]。

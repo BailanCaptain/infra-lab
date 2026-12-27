@@ -232,12 +232,22 @@ export function useWorkbenchV25Live({
     getClient,
   ]);
 
-  // Automatically open / refresh live trace worker whenever user is on Stage 02 (or Stage 03 trace mode)
+  // Automatically open / refresh live trace worker whenever user is on Stage 02 (or Stage 03 trace mode).
+  // Also clear stale session immediately when switching to an unsimulatable model/config.
   useEffect(() => {
     if (disabled || typeof window === "undefined") return;
+    if (!reportA.canSimulateLive && !(overridesB && reportB?.canSimulateLive)) {
+      if (loadedKeyRef.current !== null || session !== null) {
+        openSeqRef.current++;
+        loadedKeyRef.current = null;
+        setSession(null);
+        setIsOpeningLive(false);
+        setLiveError(reportA.blockerHeadline ?? "当前配置存在阻断，无法进入运行现场。");
+      }
+      return;
+    }
     if (stage === "deploy") return;
     if (loadedKeyRef.current === desiredKey && session !== null) return;
-    if (!reportA.canSimulateLive && !(overridesB && reportB?.canSimulateLive)) return;
     void openOrSyncLiveSession();
   }, [
     disabled,
@@ -245,6 +255,7 @@ export function useWorkbenchV25Live({
     desiredKey,
     session,
     reportA.canSimulateLive,
+    reportA.blockerHeadline,
     overridesB,
     reportB?.canSimulateLive,
     openOrSyncLiveSession,

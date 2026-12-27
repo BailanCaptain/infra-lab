@@ -1,0 +1,143 @@
+/* Shared Act 01 / Act 02 Workbench Controls: LoadControl dialog & ExperimentMenu popover */
+.wb2 {
+  position: relative;
+  --wb5-sheet: var(--wb-pane);
+  --wb5-teal: var(--wb-teal-ink);
+  --wb5-ice: #e9effb;
+  --wb5-edge: #819ad5;
+  --wb5-jam: #fff4ee;
+  --wb5-slot: #427f7a;
+  --wb5-grey: #60656e;
+  --wb5-chip: #fcf8f7;
+  --wb5-warm: #fcfbf9;
+  --wb5-stone: #bdb9b2;
+}
+.wb2[data-night="true"] {
+  --wb5-grey: #92a2b9;
+  --wb5-ice: var(--wb-fog);
+  --wb5-edge: #728dbe;
+  --wb5-jam: var(--wb-critical-wash);
+  --wb5-slot: #619f99;
+  --wb5-chip: #261d20;
+  --wb5-warm: var(--wb-raised);
+  --wb5-stone: #888785;
+}
+.wb2 .wb2-load-dialog {
+  position: absolute;
+  top: 92px;
+  right: var(--wb-gap);
+  z-index: 10;
+  display: grid;
+  gap: 12px;
+  width: 300px;
+  padding: 16px;
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--wb-rule);
+  box-shadow: 0 8px 22px #0001;
+  border-radius: 7px;
+  font-size: 14px;
+}
+.wb2-load-dialog[data-live="true"] {
+  right: auto;
+  left: var(--wb-gap);
+}
+.wb2-load-dialog label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.wb2 .wb2-load-dialog :is(input, select, button) {
+  width: 120px;
+  padding: 5px 8px;
+  border: 1px solid var(--wb-stroke);
+  color: inherit;
+  border-radius: 5px;
+  background-color: var(--wb-paper);
+  font: inherit;
+}
+.wb2 .wb2-load-dialog button {
+  width: auto;
+}
+.wb2 .wb2-load-dialog select {
+  appearance: auto;
+  background-image: none;
+}
+.wb5-menu {
+  position: relative;
+  z-index: 21;
+}
+.wb2 .wb5-menu > button {
+  display: inline-flex;
+  max-width: 15vw;
+  align-items: center;
+  overflow: hidden;
+  white-space: nowrap;
+  gap: 4px;
+}
+.wb5-pop {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 0;
+  display: grid;
+  padding: 7px 10px;
+  background: var(--color-surface-floating);
+  box-shadow: 0 4px 14px rgba(17, 19, 21, 0.11);
+  border: 1px solid var(--wb-rule);
+  border-radius: 7px;
+  min-width: 430px;
+  white-space: nowrap;
+  font-weight: 450;
+  font-size: 15px;
+}
+.wb5-pop:before {
+  content: "";
+  position: absolute;
+  left: 52px;
+  top: -6px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-top: 1px solid var(--wb-rule);
+  border-left: 1px solid var(--wb-rule);
+  transform: rotate(45deg);
+}
+.wb2 .wb5-pop button {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: 11px;
+  padding: 11px 9px;
+  background: transparent;
+  border: 0;
+  font-size: 15px;
+}
+.wb2 .wb5-pop button:hover {
+  background: var(--wb-fog);
+}
+.wb2 .wb5-pop button + button {
+  border-top: 1px solid var(--wb-rule);
+}
+.wb5-pop svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: var(--wb-curve, var(--color-ink-muted));
+}
+.wb5-import {
+  gap: 12px;
+  white-space: normal;
+  padding: 20px;
+  width: 460px;
+  line-height: 1.6;
+}
+.wb5-import > button:first-child {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+}
+.wb5-import p {
+  color: var(--wb-critical);
+}
+.wb5-import input {
+  color: inherit;
+}

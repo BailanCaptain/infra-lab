@@ -47,33 +47,33 @@ rawSources:
 - **`0`（默认）**：关闭通算融合，走常规 `MC2` / `AllToAll` / `AllGather` 选路。
 - **`1`（`dispatch_ffn_combine`）**：常规通算融合算子，主要面向 Atlas A3 上的 W8A8 模型（需 `w1_scale_bias` / `w2_scale_bias`），要求 `ep_world_size <= 32`。
 - **`2`（`CANN MegaMoe`）**：借助 `cann_ops_transformer` 算子包提供的 `MegaMoe` 融合算子与独立对称缓冲（symmetric buffer）。在 `v0.30.0` 校验期内先探测包并记录 MegaMoe 标记，再把字段内部归一为 `1`。
-- **`3`（`v0.34.0+` 新增：`MegaMoe + 共享专家融合`）**：进一步把共享专家并入同一个 `MegaMoe` 算子，但严格限定在 Atlas A5 且非 Latent-MoE 模型上（详见 [megamoe_shared_expert_fusion](megamoe-shared-expert-fusion-5a99901d47e6.md)）。
+- **`3`（`v0.34.0+` 新增：`MegaMoe + 共享专家融合`）**：进一步把共享专家并入同一个 `MegaMoe` 算子，支持 **Atlas A5（MXFP）与 Atlas A3（INT8：`W8A8`/`W4A8` 路由 + `W8A8` 共享）** 的非 Latent-MoE 模型，仅 Atlas A2 / 310P 抛 `NotImplementedError`（详见 [megamoe_shared_expert_fusion](megamoe-shared-expert-fusion-5a99901d47e6.md)）。
 
 ## 事实表
 
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
 | 取值范围（`v0.30.0` / `v0.32.0rc`） | `0` / `1` / `2` | `0` 关闭；`1` 启用 `dispatch_ffn_combine`；`2` 尝试启用 `CANN MegaMoe`；传 `3` 直接报 `ValueError` |
-| 取值范围（`v0.34.0` / `main`） | `0` / `1` / `2` / `3` | `3` 额外派生内部标志 `megamoe_shared_expert_fusion=True`，仅 Atlas A5 有效 |
+| 取值范围（`v0.34.0` / `main`） | `0` / `1` / `2` / `3` | `3` 额外派生内部标志 `megamoe_shared_expert_fusion=True`，支持 Atlas A5（MXFP）与 Atlas A3（INT8）非 Latent-MoE |
 | Atlas A2 选路 | 不走 `FUSED_MC2` | A2 策略只选标准 `MC2` 或 `ALLGATHER`，传非零不进入融合路径 |
 | Atlas A3 选路 | `FUSED_OR_CAPACITY` | `use_cann_megamoe` 为真，或 `enable_fused_mc2 == 1` 且 `ep_world_size <= 32` 时进 `FUSED_MC2`（未装 `cann_ops_transformer` 传 `2` 会保留 `1` 走 `dispatch_ffn_combine`） |
 | Atlas A5 选路 | `CAPACITY_AND_WORLD_SIZE` | `enable_fused_mc2 == 1` 且支持 MegaMoe 时进入 `FUSED_MC2`；不兼容量化的投机草稿层自动绕过 |
-| 静默回退边界 | 已装 `cann_ops_transformer` 但模型不支持 MegaMoe | 打印告警并将 `enable_fused_mc2` 重置回 `0` |
-| 自动覆写互斥 | `multistream_overlap_shared_expert` | `enable_fused_mc2=1`（含 `2/3` 归一后）自动把共享专家多流重叠改回 `False` |
+| 告警回退边界 | 已装 `cann_ops_transformer` 但模型不支持 MegaMoe，或命中限幅 SwiGLU | 打印告警并将 `enable_fused_mc2` 重置回 `0`；`v0.34.0`/`main` 中限幅 SwiGLU 降级先于多流互斥执行，保留 `multistream_overlap_shared_expert` |
+| 自动覆写互斥 | `multistream_overlap_shared_expert` | `enable_fused_mc2=1`（含 `2/3` 归一且未退回 `0`）打印 warning 告警并把共享专家多流重叠改回 `False` |
 | 旁路与硬报错 | LoRA+EP 旁路 `ALLTOALL`；`hierarchy` / MiniMax M3=`1` 报错 | `mc2_comm_alg == "hierarchy"` 抛 `ValueError`；MiniMax M3 无 MegaMoe 用 `1` 抛 `AssertionError` |
 
 ## 开了的代价与常见坑
 
-1. **与共享专家多流重叠静默打架**：同时配置 `multistream_overlap_shared_expert: true` 和 `enable_fused_mc2: 1`（或 `2` / `3`）时，校验器会把 `multistream_overlap_shared_expert` 无条件写回 `False` 并只打一次 warning，不会叠加「双重加速」。
+1. **与共享专家多流重叠存在告警覆盖互斥（限幅 SwiGLU 降级优先）**：同时配置 `multistream_overlap_shared_expert: true` 和 `enable_fused_mc2: 1`（或 `2` / `3`）且未退回 `0` 时，校验器会打印 warning 告警并把 `multistream_overlap_shared_expert` 无条件写回 `False`，不会叠加「双重加速」。但在 `v0.34.0`/`main`（`ascend_config.py#L921-L944`）中，若模型命中逐层 SwiGLU 限幅回退，会**先于**该互斥校验将 `enable_fused_mc2` 降为 `0`，从而保留 `multistream_overlap_shared_expert`。
 2. **传 `2` 时的两类不同回退**：校验期先把 `2` 归一成 `1` 并探测 `cann_ops_transformer` 包。若已装包但当前模型结构不支持 MegaMoe，会把 `enable_fused_mc2` 清零为 `0`；若环境压根没装 `cann_ops_transformer`，清零分支不触发、`enable_fused_mc2` 仍保留为 `1`，结果 A3（`ep <= 32`）会继续走 `dispatch_ffn_combine`，而 A5 退回常规选路。
-3. **LoRA 旁路与启动硬报错边界**：MoE + LoRA + EP 在正常推理前向与 `_dummy_run` 中会被 `select_moe_comm_method()` 提前旁路到 `MoECommType.ALLTOALL`（不报错也不改字段值）；`lora/fused_moe.py` 的 `AssertionError` 只是绕过前向上下文直调融合路径时的防御断言。真正会在启动期直接失败的是：`mc2_comm_alg: "hierarchy"`、MiniMax M3 无 MegaMoe 传 `1`，以及 `v0.34.0+` 在非 A5 或 Latent-MoE 上设 `3`。
+3. **LoRA 旁路与启动硬报错边界**：MoE + LoRA + EP 在正常推理前向与 `_dummy_run` 中会被 `select_moe_comm_method()` 提前旁路到 `MoECommType.ALLTOALL`（不报错也不改字段值）；`lora/fused_moe.py` 的 `AssertionError` 只是绕过前向上下文直调融合路径时的防御断言。真正会在启动期直接失败的是：`mc2_comm_alg: "hierarchy"`、MiniMax M3 无 MegaMoe 传 `1`，以及 `v0.34.0+` 在 Atlas A2 / 310P 或 Latent-MoE 上设 `3`。
 
 ## 何时改用其他组合
 
-- **Atlas A3 / A5 大 EP 低延迟 Decode（无 LoRA、无 `hierarchy`）**：评估 `1`（A3 W8A8 且 `ep <= 32`）或 `2`（A3 / A5 `MegaMoe`）；A5 带共享专家模型在 `v0.34.0+` 可评估 `3`。
+- **Atlas A3 / A5 大 EP 低延迟 Decode（无 LoRA、无 `hierarchy`）**：评估 `1`（A3 W8A8 且 `ep <= 32`）或 `2`（A3 / A5 `MegaMoe`）；A3（INT8）或 A5（MXFP）带共享专家模型在 `v0.34.0+` 可评估 `3`。
 - **开启 MoE LoRA、使用 `mc2_comm_alg: "hierarchy"`，或依赖多流共享专家重叠**：保持 `enable_fused_mc2: 0`。
 
-想逐档对比 `enable_fused_mc2` 与 `multistream_overlap_shared_expert`、`HCCL_BUFFSIZE`、`weight_nz_mode` 的互斥与依赖，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-fused-mc2-782bf6f2bf48)，并结合[昇腾附加配置体系](../concepts/ascend-config-system.md)核对各档位约束。
+想逐档对比 `enable_fused_mc2` 与 `multistream_overlap_shared_expert`、`HCCL_BUFFSIZE`、`weight_nz_mode` 的互斥与依赖，可以[在推理工作台中试配与校验本参数 →](#/tools?fromPage=enable-fused-mc2-782bf6f2bf48&knob=cfg_enable_fused_mc2)，并结合[昇腾附加配置体系](../concepts/ascend-config-system.md)核对各档位约束。
 
 ## 对照源码
 

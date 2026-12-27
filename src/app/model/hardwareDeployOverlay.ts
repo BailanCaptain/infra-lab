@@ -193,8 +193,11 @@ const ALLOWED_CUDAGRAPH_MODES = new Set<CudaGraphMode>([
   "FULL_AND_PIECEWISE",
 ]);
 
+export type DeployOverlayPdGatewayPolicy = "round-robin-proxy" | "motor-kv-aware";
+
 export interface HardwareDeployCalculatorRoundTrip {
   readonly subMode?: "static" | "reconcile" | undefined;
+  readonly presetId?: string | undefined;
   readonly cliModelName?: string | undefined;
   readonly weightPrecision?: WeightPrecision | undefined;
   readonly activationDtype?: "bfloat16" | "float16" | undefined;
@@ -216,7 +219,9 @@ export interface HardwareDeployCalculatorRoundTrip {
   readonly maxNumBatchedTokens?: number | undefined;
   readonly maxNumSeqs?: number | undefined;
   readonly cudagraphMode?: CudaGraphMode | undefined;
+  readonly maxCudagraphCaptureSize?: number | undefined;
   readonly useV2ModelRunner?: boolean | undefined;
+  readonly pdGatewayPolicy?: DeployOverlayPdGatewayPolicy | undefined;
   readonly prefillTokens?: number | undefined;
   readonly decodeBatchSize?: number | undefined;
   readonly decodeContextLen?: number | undefined;
@@ -414,9 +419,28 @@ const wireEnumCodec = <T extends string>(
 
 const ALLOWED_SUB_MODES = new Set<"static" | "reconcile">(["static", "reconcile"]);
 const ALLOWED_AUTO_MAX_LENS = new Set<"auto" | "-1">(["auto", "-1"]);
+const ALLOWED_PD_GATEWAY_POLICIES = new Set<DeployOverlayPdGatewayPolicy>([
+  "round-robin-proxy",
+  "motor-kv-aware",
+]);
+const SAFE_PRESET_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 
 const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
   wireEnumCodec("sm", "subMode", ALLOWED_SUB_MODES, { encodeOnly: "reconcile" }),
+  {
+    wireKey: "pid",
+    encode: (c, w) => {
+      const s = c.presetId?.trim();
+      if (s && SAFE_PRESET_ID_RE.test(s)) w.pid = s;
+    },
+    decode: (raw, out) => {
+      if (typeof raw !== "string") return false;
+      const s = raw.trim();
+      if (!SAFE_PRESET_ID_RE.test(s)) return false;
+      out.presetId = s;
+      return true;
+    },
+  },
   {
     wireKey: "mn",
     encode: (c, w) => {
@@ -487,6 +511,7 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
   wireIntCodec("bt", "maxNumBatchedTokens", 1, 1_048_576, { omitIf: 2048 }),
   wireIntCodec("ms", "maxNumSeqs", 1, 65_536, { omitIf: 256 }),
   wireEnumCodec("cm", "cudagraphMode", ALLOWED_CUDAGRAPH_MODES, { omitIf: "PIECEWISE" }),
+  wireIntCodec("gm", "maxCudagraphCaptureSize", 1, 1_048_576),
   {
     wireKey: "v2",
     encode: (c, w) => {
@@ -499,13 +524,14 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
       return true;
     },
   },
+  wireEnumCodec("gp", "pdGatewayPolicy", ALLOWED_PD_GATEWAY_POLICIES),
   wireIntCodec("pf", "prefillTokens", 1, 1_048_576, { omitIf: 512 }),
   wireIntCodec("db", "decodeBatchSize", 1, 65_536, { omitIf: 16 }),
   wireIntCodec("dc", "decodeContextLen", 1, 1_048_576, { omitIf: 4096 }),
   {
     wireKey: "vr",
     encode: (c, w) => {
-      if (c.version && c.version !== "v0.30.0") w.vr = c.version;
+      if (c.version) w.vr = c.version;
     },
     decode: (raw, out) => {
       if (!isAscendTargetVersion(raw)) return false;
@@ -973,6 +999,7 @@ export function canRestoreDeployModelOnReturn(
   payload: HardwareDeployOverlayPayload,
   preserveParams?: URLSearchParams,
 ): boolean {
+  if (payload.calc?.presetId && SAFE_PRESET_ID_RE.test(payload.calc.presetId)) return true;
   if (PRESET_MODEL_KEYS.has(payload.modelKey)) return true;
   return sanitizeCompactCustomModelParam(preserveParams?.get("customModel")) !== null;
 }
@@ -996,12 +1023,16 @@ function assembleHardwareDeployHref(opts: {
   encoded: string;
   preserveParams?: URLSearchParams | undefined;
   customModelCompact?: string | null | undefined;
+  rank?: number | undefined;
+  node?: number | undefined;
 }): string {
   const next = new URLSearchParams();
   next.set("vendor", "ascend");
   next.set("model", opts.hardwareModel);
   next.set("level", opts.level);
   next.set("deploy", opts.encoded);
+  if (opts.rank !== undefined) next.set("rank", String(opts.rank));
+  if (opts.node !== undefined) next.set("node", String(opts.node));
   if (!PRESET_MODEL_KEYS.has(opts.modelKey)) {
     const safeCustom = sanitizeCompactCustomModelParam(
       opts.customModelCompact ?? opts.preserveParams?.get("customModel"),
@@ -1074,8 +1105,10 @@ export function buildCalculatorReturnToFromDeploy(
   const next = new URLSearchParams();
   copySafeWikiContext(next, preserveParams);
   const c = payload.calc;
-  if (c?.subMode === "reconcile") next.set("panel", "reconcile");
-  if (PRESET_MODEL_KEYS.has(payload.modelKey)) {
+  const safePresetId = c?.presetId && SAFE_PRESET_ID_RE.test(c.presetId) ? c.presetId : undefined;
+  if (safePresetId) {
+    next.set("preset", safePresetId);
+  } else if (PRESET_MODEL_KEYS.has(payload.modelKey)) {
     next.set("preset", payload.modelKey);
   } else {
     const safeCustom = sanitizeCompactCustomModelParam(preserveParams?.get("customModel"));
@@ -1111,7 +1144,11 @@ export function buildCalculatorReturnToFromDeploy(
     next.set("cudagraph", c.cudagraphMode);
     if (c.cudagraphMode === "NONE") next.set("eager", "1");
   }
+  if (c?.maxCudagraphCaptureSize !== undefined) {
+    next.set("graphMax", String(c.maxCudagraphCaptureSize));
+  }
   if (c?.useV2ModelRunner !== undefined) next.set("v2", c.useV2ModelRunner ? "1" : "0");
+  if (c?.pdGatewayPolicy) next.set("pdGatewayPolicy", c.pdGatewayPolicy);
   applyReturnQueryFields(c, RETURN_QUERY_TAIL_FIELDS.slice(3), next);
   return `/tools?${next.toString()}`;
 }
@@ -1127,6 +1164,7 @@ export interface DeployModelStructuralSpec {
   readonly isMoe: boolean;
   readonly firstKDenseLayers: number;
   readonly moeLayerMask?: readonly boolean[] | undefined;
+  readonly linearLayerMask?: readonly boolean[] | undefined;
   readonly numExperts: number;
   readonly topK: number;
   readonly numSharedExperts: number;
@@ -1159,6 +1197,7 @@ function projectModelStructure(modelKey: DeployOverlayModelKey, spec: ModelSpec)
     isMoe: firstMoe >= 0,
     firstKDenseLayers: firstMoe >= 0 ? firstMoe : spec.numLayers,
     moeLayerMask: spec.layers.map((l) => l.mlp.kind === "moe"),
+    linearLayerMask: spec.layers.map((l) => l.attention.kind === "linear_kda"),
     numExperts: mlp?.kind === "moe" ? mlp.numExperts : 0,
     topK: mlp?.kind === "moe" ? mlp.topK : 0,
     numSharedExperts: mlp?.kind === "moe" ? mlp.numSharedExperts : 0,
@@ -1212,7 +1251,11 @@ export const DEPLOY_MODEL_STRUCTURAL_SPECS: Readonly<
   "hybrid-kda-gqa": projectPreset("hybrid-kda-gqa"),
   "csa2-sparse-mla": projectPreset("csa2-sparse-mla"),
   "engram-conditional": projectPreset("engram-conditional"),
-  "custom-dense": { ...customTemplate("custom-dense", "hybrid-kda-gqa"), hasKda: false },
+  "custom-dense": {
+    ...customTemplate("custom-dense", "hybrid-kda-gqa"),
+    hasKda: false,
+    linearLayerMask: undefined,
+  },
   "custom-kda": customTemplate("custom-kda", "hybrid-kda-gqa"),
   "custom-moe": customTemplate("custom-moe", "qwen3-30b-a3b"),
   "custom-mla": customTemplate("custom-mla", "deepseek-v3-mla"),
@@ -1246,6 +1289,25 @@ import {
   type PpLayerRange,
   parallelCoordinates,
 } from "../../sim/modelspec/placement";
+
+function countStageKdaAndFullLayers(
+  spec: DeployModelStructuralSpec,
+  ppRange: PpLayerRange,
+): { kdaLayersInStage: number; fullLayersInStage: number } {
+  if (ppRange.layerCount <= 0) {
+    return { kdaLayersInStage: 0, fullLayersInStage: 0 };
+  }
+  if (!spec.hasKda) {
+    return { kdaLayersInStage: 0, fullLayersInStage: ppRange.layerCount };
+  }
+  const hasMask = Boolean(spec.linearLayerMask && spec.linearLayerMask.length === spec.numLayers);
+  let kdaCount = 0;
+  for (let l = ppRange.startLayer; l <= ppRange.endLayer; l += 1) {
+    const isLin = hasMask ? Boolean(spec.linearLayerMask![l]) : (l + 1) % 4 !== 0;
+    if (isLin) kdaCount += 1;
+  }
+  return { kdaLayersInStage: kdaCount, fullLayersInStage: ppRange.layerCount - kdaCount };
+}
 
 function countStageMoeAndDenseLayers(
   spec: DeployModelStructuralSpec,
@@ -1400,39 +1462,55 @@ export function computeRankShardSummary(
   let kvReplicationNotice: string | null = null;
   let mlaLatentNotice: string | null = null;
   const dcpSuffix = dcp > 1 ? `；DCP=${dcp} 按历史序列位置切 1/${dcp}` : "";
+  const { kdaLayersInStage, fullLayersInStage } = countStageKdaAndFullLayers(spec, ppRange);
 
-  if (spec.hasMla) {
-    const lora = spec.kvLoraRank ?? 512;
-    const rope = spec.qkRopeHeadDim ?? 64;
-    const cedDim = spec.cedKvHeadDim ?? lora;
-    const latentVec =
-      spec.cedKvSourceCount && spec.cedKvSourceCount > 0
-        ? `${cedDim} 维（含 ${rope} 维 RoPE）`
-        : rope > 0
-          ? `c_KV(${lora}) + k_R(${rope})`
-          : `c_KV(${lora})`;
-    const csa2Note =
-      spec.cedKvSourceCount && spec.cedKvSourceCount > 0
-        ? `（CED ${spec.cedKvSourceCount} 源跨层共享长历史 KV + SWA 滑窗，含稀疏索引缓存全卡驻留）`
-        : spec.hasCsa2
-          ? "（含 Lightning Indexer 索引缓存全卡驻留）"
-          : "";
-    mlaLatentNotice = `MLA 潜向量全卡驻留：单头低秩潜向量 ${latentVec} 在 TP 各卡完整驻留，不随 TP 切头${csa2Note}${dcpSuffix}`;
-    kvSummary = mlaLatentNotice;
-  } else if (tp > spec.numKvHeads) {
-    kvHeadReplicated = true;
-    const replicasPerKv = Math.max(1, Math.floor(tp / spec.numKvHeads));
-    const kvIdx = Math.min(spec.numKvHeads - 1, Math.floor(tpRank / replicasPerKv));
-    kvReplicationNotice = `KV 头复制 (TP > numKvHeads)：总 KV 头仅 ${spec.numKvHeads} 个 < TP=${tp}，本卡驻留 KV${kvIdx} 完整副本（每 ${replicasPerKv} 张 TP 卡共享同一 KV 头）${dcpSuffix}`;
-    kvSummary = kvReplicationNotice;
-  } else if (tp === 1) {
-    kvSummary = `完整持有全部 ${spec.numKvHeads} 个 KV 头（KV0–KV${spec.numKvHeads - 1}）${spec.hasKda ? "；KDA 线性层固定状态整份常驻" : ""}${dcpSuffix}`;
+  if (ppRange.layerCount === 0) {
+    kvSummary = "空流水段：本卡无层驻留（不承载 KV 缓存或线性状态）";
+  } else if (spec.hasKda && fullLayersInStage === 0) {
+    kvSummary =
+      tp === 1
+        ? `本流水段（第 ${ppRange.startLayer}–${ppRange.endLayer} 层）全为 KDA 线性层（${kdaLayersInStage} 层）：无全注意力 KV Cache；KDA 固定状态整份常驻`
+        : `本流水段（第 ${ppRange.startLayer}–${ppRange.endLayer} 层）全为 KDA 线性层（${kdaLayersInStage} 层）：无全注意力 KV Cache；KDA 递归/卷积状态按 1/${tp} 切头`;
   } else {
-    const kvPerRank = Math.max(1, Math.ceil(spec.numKvHeads / tp));
-    const kvStart = Math.min(spec.numKvHeads - 1, tpRank * kvPerRank);
-    const kvEnd = Math.min(spec.numKvHeads - 1, kvStart + kvPerRank - 1);
-    const kvRangeTxt = kvStart === kvEnd ? `KV${kvStart}` : `KV${kvStart}–KV${kvEnd}`;
-    kvSummary = `持有 ${kvPerRank}/${spec.numKvHeads} 个 KV 头（${kvRangeTxt}）${spec.hasKda ? `；KDA 线性层递归/卷积状态按 1/${tp} 切头` : ""}${dcpSuffix}`;
+    const kdaSuffix =
+      kdaLayersInStage > 0
+        ? spec.hasMla
+          ? `；本段另含 ${kdaLayersInStage} 层 KDA 线性层，${tp === 1 ? "固定状态整份常驻" : `递归/卷积状态按 1/${tp} 切头`}（其余 ${fullLayersInStage} 层为 MLA）`
+          : `；KDA 线性层${tp === 1 ? "固定状态整份常驻" : `递归/卷积状态按 1/${tp} 切头`}（本段 ${kdaLayersInStage} 层 KDA + ${fullLayersInStage} 层 GQA）`
+        : "";
+    if (spec.hasMla) {
+      const lora = spec.kvLoraRank ?? 512;
+      const rope = spec.qkRopeHeadDim ?? 64;
+      const cedDim = spec.cedKvHeadDim ?? lora;
+      const latentVec =
+        spec.cedKvSourceCount && spec.cedKvSourceCount > 0
+          ? `${cedDim} 维（含 ${rope} 维 RoPE）`
+          : rope > 0
+            ? `c_KV(${lora}) + k_R(${rope})`
+            : `c_KV(${lora})`;
+      const csa2Note =
+        spec.cedKvSourceCount && spec.cedKvSourceCount > 0
+          ? `（CED ${spec.cedKvSourceCount} 源跨层共享长历史 KV + SWA 滑窗，含稀疏索引缓存全卡驻留）`
+          : spec.hasCsa2
+            ? "（含 Lightning Indexer 索引缓存全卡驻留）"
+            : "";
+      mlaLatentNotice = `MLA 潜向量全卡驻留：单头低秩潜向量 ${latentVec} 在 TP 各卡完整驻留，不随 TP 切头${csa2Note}${kdaSuffix}${dcpSuffix}`;
+      kvSummary = mlaLatentNotice;
+    } else if (tp > spec.numKvHeads) {
+      kvHeadReplicated = true;
+      const replicasPerKv = Math.max(1, Math.floor(tp / spec.numKvHeads));
+      const kvIdx = Math.min(spec.numKvHeads - 1, Math.floor(tpRank / replicasPerKv));
+      kvReplicationNotice = `KV 头复制 (TP > numKvHeads)：总 KV 头仅 ${spec.numKvHeads} 个 < TP=${tp}，本卡驻留 KV${kvIdx} 完整副本（每 ${replicasPerKv} 张 TP 卡共享同一 KV 头，不额外省单卡 KV 显存）${kdaSuffix}${dcpSuffix}`;
+      kvSummary = kvReplicationNotice;
+    } else if (tp === 1) {
+      kvSummary = `完整持有全部 ${spec.numKvHeads} 个 KV 头（KV0–KV${spec.numKvHeads - 1}）${kdaSuffix}${dcpSuffix}`;
+    } else {
+      const kvPerRank = Math.max(1, Math.ceil(spec.numKvHeads / tp));
+      const kvStart = Math.min(spec.numKvHeads - 1, tpRank * kvPerRank);
+      const kvEnd = Math.min(spec.numKvHeads - 1, kvStart + kvPerRank - 1);
+      const kvRangeTxt = kvStart === kvEnd ? `KV${kvStart}` : `KV${kvStart}–KV${kvEnd}`;
+      kvSummary = `持有 ${kvPerRank}/${spec.numKvHeads} 个 KV 头（${kvRangeTxt}）${kdaSuffix}${dcpSuffix}`;
+    }
   }
 
   const { moeLayersInStage, denseLayersInStage } = countStageMoeAndDenseLayers(spec, ppRange);
@@ -2649,6 +2727,24 @@ export function buildHardwareDeployHrefV2(
   const mapping = CARD_TO_3D_HARDWARE_MAP[primary.cardId];
   const layout = computeHardwareNodeSlotLayout(primary);
   const defaultLevel = payload.mode === "pd" ? "pd-overview" : layout.nodeCount > 1 ? "cluster" : "2";
+  const rawRank = preserveParams?.get("rank")?.trim();
+  let validRank: number | undefined;
+  if (rawRank && /^\d{1,4}$/.test(rawRank)) {
+    const parsed = Number(rawRank);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed < primary.totalRanks) {
+      validRank = parsed;
+    }
+  }
+  const rawNode = preserveParams?.get("node")?.trim();
+  let validNode: number | undefined;
+  if (rawNode && /^\d{1,4}$/.test(rawNode)) {
+    const parsed = Number(rawNode);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed < layout.nodeCount) {
+      validNode = parsed;
+    }
+  } else if (validRank !== undefined && layout.nodeCount > 1) {
+    validNode = Math.floor(validRank / layout.ranksPerNode);
+  }
   return assembleHardwareDeployHref({
     modelKey: payload.modelKey,
     hardwareModel: mapping.hardwareModel,
@@ -2656,6 +2752,8 @@ export function buildHardwareDeployHrefV2(
     encoded: encodeHardwareDeployOverlayV2(payload),
     preserveParams,
     customModelCompact,
+    rank: validRank,
+    node: validNode,
   });
 }
 

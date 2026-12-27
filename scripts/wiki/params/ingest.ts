@@ -21,10 +21,10 @@ export async function ingestParam(
   root: string,
   input: { repo: string; ref: string; commit: string; entry: ParamEntry; source: string },
   policy: WorkflowPolicy,
-  deps: { runAgent?: RunAgent; retry?: boolean } = {},
+  deps: { runAgent?: RunAgent; retry?: boolean; repoDir?: string } = {},
 ) {
   const existing = loadPages(join(root, "wiki")).pages;
-  const repoDir = resolveConfiguredRepoDir(root, input.repo);
+  const repoDir = deps.repoDir ?? resolveConfiguredRepoDir(root, input.repo);
   const id = parameterPageId(root, input.repo, input.entry, existing, repoDir);
   if (!id) return { id, skipped: true as const, reason: "引用身份不单独补写" };
   const path = localFile(root, `wiki/params/${id}.md`);

@@ -1,7 +1,7 @@
 mode: native-svg
 id: hccl-buffer
-caption: HCCL buffer 逐域配置分派、四元组注册表去重与 HBM 双向拉扯架构（v0.30.0 主基线）：上区串联 GroupCoordinatorPatch 五分支分派、_HCCL_PG_REGISTRY 三隔离域去重与 libhccl.so 收发双份常驻 non_torch 显存；中区对照上限挤压（before_create 快照扣减 KV 预算及 Ascend 910B3 真机 non_torch 跳变，非纯 HCCL 单项）与下限硬拦截（MC2 DispatchFFNCombine 读 HCCL_BUFFSIZE 按 (m×k×topK×1B)×3 + 10 MiB 校验）；底部横切汇总逐域优先级、HCCL_BUFFSIZE_EP 全仓零读取、DP CPU Gloo 同步与四版本演进。
-size: [1160, 824]
+caption: HCCL buffer 逐域配置分派、四元组注册表去重与 HBM 双向拉扯架构（v0.30.0 主基线）：上区串联 GroupCoordinatorPatch 五分支分派、_HCCL_PG_REGISTRY 三隔离域去重与 libhccl.so 收发双份常驻 non_torch 显存；下区对照上限挤压（before_create 快照扣减 KV 预算及 Ascend 910B3 真机 non_torch 跳变，非纯 HCCL 单项）与下限硬拦截（MC2 DispatchFFNCombine 读 HCCL_BUFFSIZE 按 (m×k×topK×1B)×3 + 10 MiB 校验）。
+size: [1160, 690]
 pins:
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/utils.py#L73-L77'
     symbols: ['_DEFAULT_BUFFER_SIZE', '_MIN_DP_BUFFER_SIZE', 'SLEEP_LIFECYCLE_ANCHOR_BUFFER_SIZE', '_DYNAMIC_EPLB_BUFFER_SIZE']

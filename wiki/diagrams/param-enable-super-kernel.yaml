@@ -1,7 +1,7 @@
 mode: native-svg
 id: param-enable-super-kernel
 caption: >-
-  enable_super_kernel 的三级依赖与双生效点：省略键在 v0.30.0/main 由 before validator 跟随 enable_static_kernel（显式 null 被拒），须依次通过 cudagraph_mode 全图分支、HardwareCapability.NPUGRAPH_EX 能力检查与三级硬依赖断言，才会在编译 options 与 ACL Graph 捕获期注入优化并写入 compute_hash。
+  enable_super_kernel 的三级联动与双生效点：省略键在四版本均由 before validator 跟随 enable_static_kernel（显式 null 被拒）；须通过 HardwareCapability.NPUGRAPH_EX 与 super <= static 断言（v0.30.0/v0.32.0rc 另断言 static <= npugraph_ex 且仅 FULL* 保留，v0.34.0/main 改为普通分段图保留，仅 NONE 或不支持硬件全关闭，可断图仅关闭 enable_npugraph_ex 而保留静态核与超核），才会在编译 options 与 ACL Graph 捕获期注入优化并写入缓存键。
 size: [900, 600]
 pins:
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L112-L170'
@@ -21,7 +21,10 @@ pins:
     symbols:
       - super_kernel_scope
       - super_kernel_optimize
-  - source: 'vllm-ascend@9228f19e:vllm_ascend/compilation/acl_graph.py#L215-L260'
+  - source: 'vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1707-L1752'
     symbols:
-      - super_kernel_scope
-      - super_kernel_optimize
+      - _setup_compile_backend
+  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L129-L169'
+    symbols:
+      - AscendCompilationConfig
+      - enable_super_kernel

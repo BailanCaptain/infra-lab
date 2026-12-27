@@ -326,6 +326,23 @@ export function emptyStepFamilyTotals(): Record<StepOpFamily, number> {
   return emptyFamilyTotals();
 }
 
+const stepFamilyTotalsCache = new WeakMap<
+  readonly StepChargeInput[],
+  { readonly numLayers: number; readonly totals: Readonly<Record<StepOpFamily, number>> }
+>();
+
+function sameLayerGroup(a: readonly number[] | undefined, b: readonly number[] | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  const len = a.length;
+  if (len === 0) return true;
+  if (a[0] !== b[0] || a[len - 1] !== b[len - 1]) return false;
+  for (let i = 1; i < len - 1; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 /**
  * Compute exact 9-family duration totals (in ms) for a step's grouped charges
  * without expanding all per-layer `CompiledStepOperation` objects.
@@ -335,31 +352,62 @@ export function computeStepFamilyTotalsMs(
   charges: readonly StepChargeInput[],
   numLayers: number,
 ): Readonly<Record<StepOpFamily, number>> {
-  const totals = emptyFamilyTotals();
-  if (!charges.length || numLayers < 1) return Object.freeze(totals);
+  if (!charges.length || numLayers < 1) return Object.freeze(emptyFamilyTotals());
+  const cached = stepFamilyTotalsCache.get(charges);
+  if (cached && cached.numLayers === numLayers) return cached.totals;
 
-  const grouped = new Map<string, { readonly isEndpoint: boolean; readonly charges: StepChargeInput[] }>();
-  for (const charge of charges) {
+  const totals = emptyFamilyTotals();
+  // Typical models have 1–4 distinct layer groups per step; flat structural matching avoids
+  // allocating hundreds of thousands of `rawLayers.join(",")` strings across long sweeps.
+  const buckets: {
+    readonly layers: readonly number[] | undefined;
+    readonly isEndpoint: boolean;
+    readonly charges: StepChargeInput[];
+    hasFfnUp: boolean;
+    hasRouterLinear: boolean;
+  }[] = [];
+
+  for (let i = 0; i < charges.length; i++) {
+    const charge = charges[i]!;
     if (!Number.isFinite(charge.us) || charge.us <= 0) continue;
     const rawLayers = charge.layers;
     const isEndpoint = !rawLayers || rawLayers.length === 0;
-    const key = isEndpoint ? "__endpoint__" : rawLayers.join(",");
-    let bucket = grouped.get(key);
+    let bucket: (typeof buckets)[number] | undefined;
+    for (let bi = 0; bi < buckets.length; bi++) {
+      const candidate = buckets[bi]!;
+      if (
+        isEndpoint
+          ? candidate.isEndpoint
+          : !candidate.isEndpoint && sameLayerGroup(candidate.layers, rawLayers)
+      ) {
+        bucket = candidate;
+        break;
+      }
+    }
     if (!bucket) {
-      bucket = { isEndpoint, charges: [] };
-      grouped.set(key, bucket);
+      bucket = {
+        layers: isEndpoint ? undefined : rawLayers,
+        isEndpoint,
+        charges: [],
+        hasFfnUp: false,
+        hasRouterLinear: false,
+      };
+      buckets.push(bucket);
     }
     bucket.charges.push(charge);
+    const k = charge.semanticOp ?? charge.operator;
+    if (k === "ffn_up") bucket.hasFfnUp = true;
+    else if (k === "router_linear") bucket.hasRouterLinear = true;
   }
 
-  for (const bucket of grouped.values()) {
-    const { isEndpoint } = bucket;
-    const isDenseGroup =
-      bucket.charges.some((c) => (c.semanticOp ?? c.operator) === "ffn_up") &&
-      !bucket.charges.some((c) => (c.semanticOp ?? c.operator) === "router_linear");
+  for (let bi = 0; bi < buckets.length; bi++) {
+    const bucket = buckets[bi]!;
+    const { isEndpoint, charges: bucketCharges } = bucket;
+    const isDenseGroup = bucket.hasFfnUp && !bucket.hasRouterLinear;
     let seenFfnUpInPhase = false;
 
-    for (const c of bucket.charges) {
+    for (let i = 0; i < bucketCharges.length; i++) {
+      const c = bucketCharges[i]!;
       const totalGroupMs = c.us / 1000;
       if (!(totalGroupMs > 0)) continue;
       const semKey = c.semanticOp ?? c.operator;
@@ -379,7 +427,9 @@ export function computeStepFamilyTotalsMs(
     }
   }
 
-  return Object.freeze(totals);
+  const frozen = Object.freeze(totals);
+  stepFamilyTotalsCache.set(charges, { numLayers, totals: frozen });
+  return frozen;
 }
 
 export function compileStepLayerClock(

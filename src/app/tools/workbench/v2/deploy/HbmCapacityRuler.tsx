@@ -3,6 +3,7 @@ import { blocksAtLength } from "@/sim/modelspec/kvAdmission";
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import type { DeploymentDie, DeploymentHost } from "@/sim/pareto/a3/workbenchSnapshots";
 import { HBM_RULER_HEIGHT, placeRulerLabels, rulerSegments } from "@/viz2d/workbench/v2/rulerGeometry";
+import { HBM_CAUSAL_SEGMENT_META, type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
 import { parallelLabel } from "./ModelParallelTree";
 
 const gib = (n: number) => (n / GIB).toFixed(2);
@@ -11,10 +12,16 @@ export function HbmCapacityRuler({
   host,
   die,
   compare = false,
+  activeSegment = null,
+  onHoverSegment,
+  onTogglePinSegment,
 }: {
   host: DeploymentHost;
   die: DeploymentDie;
   compare?: boolean;
+  activeSegment?: HbmCausalSegment | null;
+  onHoverSegment?: (seg: HbmCausalSegment | null) => void;
+  onTogglePinSegment?: (seg: HbmCausalSegment) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -49,12 +56,16 @@ export function HbmCapacityRuler({
     segments
       .filter((s) => s.bytes > 0 && !(oom && s.kind === "reserve"))
       .map((s) => {
-        const title = `${(s.kind === "runtime" ? "运行时 " : "") + gib(s.bytes)} GiB`;
+        const span = s.right - s.left;
+        const fullTitle = `${(s.kind === "runtime" ? "运行时 " : "") + gib(s.bytes)} GiB`;
+        const fullWidth = fullTitle.length * 8 + 10;
+        const useCompactReserve = s.kind === "reserve" && span < fullWidth + 8 && span >= 46;
+        const title = useCompactReserve ? `${gib(s.bytes)}G` : fullTitle;
         return {
           key: s.kind,
           center: (s.left + s.right) / 2,
-          span: s.kind === "runtime" ? 0 : s.right - s.left,
-          width: title.length * 8 + 10,
+          span: s.kind === "runtime" ? 0 : span,
+          width: useCompactReserve ? title.length * 7 + 4 : fullWidth,
         };
       }),
     width,
@@ -62,7 +73,11 @@ export function HbmCapacityRuler({
     Math.min(width, compare ? 335 : 365),
   );
   const rows = Math.max(1, ...labels.map((l) => l.row + 1));
-  const ticks = [0, 16, 32, 48].map((n) => n * GIB).filter((n) => n < c.budget && x(c.budget - n) > 62);
+  const hbmGiB = c.hbm / GIB;
+  const tickStep = hbmGiB <= 32 ? 8 : hbmGiB <= 64 ? 16 : 32;
+  const tickValues: number[] = [];
+  for (let g = 0; g < hbmGiB; g += tickStep) tickValues.push(g);
+  const ticks = tickValues.map((n) => n * GIB).filter((n) => n < c.budget && x(c.budget - n) > 62);
   const demandOutside = domain > c.hbm;
   const hardAtEnd = x(domain - c.hbm) < 45;
   const narrowLimit = x(c.hbm - c.budget) < 94;
@@ -86,12 +101,8 @@ export function HbmCapacityRuler({
   const perLaneReq =
     blocksPerRefReq > 0 ? Math.min(linearLimit, Math.floor(c.availableBlocks / blocksPerRefReq)) : 0;
   const roleType = host.role.role;
-  const poolReq =
-    roleType === "decode"
-      ? perLaneReq * host.role.dpSize * (host.role.nodesPerInstance > 1 ? 1 : host.role.instanceCount)
-      : perLaneReq * host.role.dpSize;
-  const scheduleSlots =
-    host.role.maxNumSeqs * host.role.dpSize * (host.role.nodesPerInstance > 1 ? 1 : host.role.instanceCount);
+  const poolReq = perLaneReq * host.role.dpSize * host.role.instanceCount;
+  const scheduleSlots = host.role.maxNumSeqs * host.role.dpSize * host.role.instanceCount;
   const showRatioBadge = kvRatio !== null && kvRatio > 1.2;
 
   return (
@@ -145,10 +156,47 @@ export function HbmCapacityRuler({
             </span>
           )}
         </div>
-        <div className="wb2-track" style={{ top, height: HBM_RULER_HEIGHT }} data-testid="wb2-track">
-          {segments.map((s) => (
-            <i key={s.kind} className={`wb2-${s.kind}`} style={{ left: s.left, width: s.right - s.left }} />
-          ))}
+        <div
+          className="wb2-track"
+          style={{ top, height: HBM_RULER_HEIGHT }}
+          data-testid="wb2-track"
+          data-causal-active={activeSegment ?? ""}
+        >
+          {segments.map((s) => {
+            const causal = toHbmCausalSegment(s.kind);
+            const isHot = causal !== null && activeSegment === causal;
+            const isDim = activeSegment !== null && causal !== activeSegment;
+            const segMeta = causal ? HBM_CAUSAL_SEGMENT_META[causal] : null;
+            if (!causal) {
+              return (
+                <i
+                  key={s.kind}
+                  className={`wb2-${s.kind}`}
+                  data-hbm-seg={s.kind}
+                  style={{ left: s.left, width: s.right - s.left }}
+                />
+              );
+            }
+            return (
+              <button
+                type="button"
+                key={s.kind}
+                className={`wb2-${s.kind}`}
+                data-hbm-seg={causal}
+                data-causal-active={isHot ? "true" : undefined}
+                data-causal-dim={isDim ? "true" : undefined}
+                aria-label={segMeta ? `${segMeta.fullLabel} ${gib(s.bytes)} GiB` : undefined}
+                aria-pressed={isHot}
+                title={segMeta ? `${segMeta.fullLabel} · ${segMeta.deployFormula}` : undefined}
+                style={{ left: s.left, width: s.right - s.left }}
+                onMouseEnter={() => onHoverSegment?.(causal)}
+                onMouseLeave={() => onHoverSegment?.(null)}
+                onFocus={() => onHoverSegment?.(causal)}
+                onBlur={() => onHoverSegment?.(null)}
+                onClick={() => onTogglePinSegment?.(causal)}
+              />
+            );
+          })}
           {oom && (
             <i
               className="wb2-gap"
@@ -164,30 +212,76 @@ export function HbmCapacityRuler({
         </div>
         {labels.map((l) => {
           const y = l.row < 0 ? top : 21 * l.row;
-          const detour = oom && l.row >= 0 && Math.abs(l.x - x(c.hbm)) < 210;
-          const labelX = detour ? Math.max(62, Math.min(l.x, x(c.hbm) - 195)) : l.x;
-          const bytes = segments.find((s) => s.kind === l.key)!.bytes;
+          const nearRightTick = l.row >= 0 && Math.abs(l.x - x(c.hbm)) < (oom ? 210 : 120);
+          const detour = nearRightTick;
+          const labelX = detour
+            ? oom
+              ? Math.max(62, Math.min(l.x, x(c.hbm) - 195))
+              : Math.max(62, Math.min(l.x, x(c.budget) - 56))
+            : l.x;
+          const seg = segments.find((s) => s.kind === l.key)!;
+          const bytes = seg.bytes;
+          const compactInside =
+            l.key === "reserve" && l.row < 0 && seg.right - seg.left < `${gib(bytes)} GiB`.length * 8 + 18;
+          const causal = toHbmCausalSegment(l.key);
+          const isHot = causal !== null && activeSegment === causal;
+          if (!causal || l.row < 0) {
+            return (
+              <span
+                key={l.key}
+                data-hbm-seg-label={l.key}
+                data-causal-active={isHot ? "true" : undefined}
+                className="wb2-seg-label"
+                style={{ left: labelX, top: y, pointerEvents: l.row < 0 ? "none" : undefined }}
+              >
+                {l.row >= 0 && (
+                  <svg aria-hidden="true" width="1" height="1">
+                    <path
+                      d={
+                        detour
+                          ? oom
+                            ? `M0 0 v${top - 19 - y} H${l.center - labelX} v7`
+                            : `M0 0 v${top - 4 - y} H${l.center - labelX} v4`
+                          : `M0 0 H${l.center - labelX - 16} L${l.center - labelX} ${top - 12 - y}`
+                      }
+                    />
+                  </svg>
+                )}
+                {compactInside
+                  ? `${gib(bytes)}G`
+                  : `${l.key === "runtime" ? "运行时 " : ""}${gib(bytes)} GiB`}
+              </span>
+            );
+          }
           return (
-            <span
+            <button
+              type="button"
               key={l.key}
               data-hbm-seg-label={l.key}
+              data-causal-active={isHot ? "true" : undefined}
               className="wb2-seg-label"
               style={{ left: labelX, top: y }}
+              onMouseEnter={() => onHoverSegment?.(causal)}
+              onMouseLeave={() => onHoverSegment?.(null)}
+              onFocus={() => onHoverSegment?.(causal)}
+              onBlur={() => onHoverSegment?.(null)}
+              onClick={() => onTogglePinSegment?.(causal)}
             >
               {l.row >= 0 && (
                 <svg aria-hidden="true" width="1" height="1">
                   <path
                     d={
                       detour
-                        ? `M0 0 v${top - 19 - y} H${l.center - labelX} v7`
+                        ? oom
+                          ? `M0 0 v${top - 19 - y} H${l.center - labelX} v7`
+                          : `M0 0 v${top - 4 - y} H${l.center - labelX} v4`
                         : `M0 0 H${l.center - labelX - 16} L${l.center - labelX} ${top - 12 - y}`
                     }
                   />
                 </svg>
               )}
-              {l.key === "runtime" ? "运行时 " : ""}
-              {gib(bytes)} GiB
-            </span>
+              {compactInside ? `${gib(bytes)}G` : `${l.key === "runtime" ? "运行时 " : ""}${gib(bytes)} GiB`}
+            </button>
           );
         })}
       </div>

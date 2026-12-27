@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { WikiPage } from "./pages";
-import { compareRange, crossCheck, withVerified } from "./versions";
+import { configuredPins, configuredRefs } from "./repo-roots";
+import {
+  activeVersionWindow,
+  compareRange,
+  crossCheck,
+  resolveCompanionVllmRef,
+  resolveVersionSha,
+  retiredWindowRegex,
+  VERSION_REGISTRY,
+  withVerified,
+} from "./versions";
 
 const lines = (s: string) => s.split("\n");
 
@@ -95,5 +105,118 @@ describe("withVerified", () => {
   it("保留 CRLF", () => {
     const crlf = text.replace(/\n/g, "\r\n");
     expect(withVerified(crlf, ["main"])).toContain('verified: ["main"]\r\nevidence');
+  });
+
+  it("A1.3: 支持多行 block YAML verified 列表并保留缩进、前后字段与换行符", () => {
+    const block = [
+      "---",
+      "id: p",
+      "verified:",
+      "  - releases/v0.30.0",
+      "  - releases/v0.32.0rc",
+      'evidence: "C"',
+      'updated: "2026-10-01"',
+      "---",
+      "",
+      "正文",
+      "",
+    ].join("\n");
+    const updated = withVerified(block, ["releases/v0.34.0", "releases/v0.30.0", "main"]);
+    expect(updated).toContain(
+      'verified:\n  - releases/v0.30.0\n  - releases/v0.32.0rc\n  - releases/v0.34.0\n  - main\nevidence: "C"',
+    );
+    expect(withVerified(updated, ["main"])).toBe(updated);
+
+    const blockCrlf = block.replace(/\n/g, "\r\n");
+    expect(withVerified(blockCrlf, ["main"])).toContain(
+      "verified:\r\n  - releases/v0.30.0\r\n  - releases/v0.32.0rc\r\n  - main\r\nevidence",
+    );
+  });
+});
+
+describe("wiki/versions.json single version registry", () => {
+  it("stays in 100% SHA parity with wiki/seeds/vllm-ascend*.yaml active refs & exception pins", () => {
+    const refs = configuredRefs(process.cwd());
+    const pins = configuredPins(process.cwd());
+
+    expect(activeVersionWindow()).toEqual([
+      "releases/v0.30.0",
+      "releases/v0.32.0rc",
+      "releases/v0.34.0",
+      "main",
+    ]);
+
+    for (const ref of VERSION_REGISTRY.activeWindow) {
+      const entry = VERSION_REGISTRY.versions[ref]!;
+      expect(entry.repos["vllm-ascend"]).toBe(refs["vllm-ascend"]?.[ref]);
+      expect(entry.repos.vllm).toBe(refs.vllm?.[entry.vllmRef]);
+      expect(resolveVersionSha("vllm-ascend", ref)).toBe(entry.repos["vllm-ascend"]);
+      expect(resolveVersionSha("vllm", entry.vllmRef)).toBe(entry.repos.vllm);
+      expect(resolveCompanionVllmRef(ref)).toBe(entry.vllmRef);
+    }
+
+    expect(VERSION_REGISTRY.exceptions.rfork.repos["vllm-ascend"]).toBe(
+      pins["vllm-ascend"]?.["main-baseline"],
+    );
+    expect(VERSION_REGISTRY.exceptions["glm-5-3-flash"].repos["vllm-ascend"]).toBe(
+      pins["vllm-ascend"]?.["glm-5-3-flash"],
+    );
+    expect(VERSION_REGISTRY.exceptions["glm-5-3-flash"].repos.vllm).toBe(pins.vllm?.["glm-5-3-flash-vllm"]);
+  });
+
+  it("derives retiredWindowRegex matching retired tags/SHAs while never retiring active versions or Exception B", () => {
+    const re = retiredWindowRegex();
+    for (const sample of [
+      "v0.23.0",
+      "0.26.0rc",
+      "v0.30.0rc2",
+      "2c59ff10",
+      "2c59ff10abcdef0123456789abcdef0123456789",
+      "2ed6cbba",
+      "7d825229",
+      "568afb3a",
+    ]) {
+      expect(re.test(sample), sample).toBe(true);
+    }
+    for (const active of ["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "c09d3e20", "0fc695fc", "db701c1f"]) {
+      expect(re.test(active), active).toBe(false);
+    }
+  });
+
+  it("withVerified handles inline comments on verified: and quoted following YAML keys", () => {
+    const raw = [
+      "---",
+      "id: demo",
+      "verified: # tracked active window",
+      "  - releases/v0.30.0",
+      '"evidence": C',
+      "---",
+      "body",
+    ].join("\n");
+    const updated = withVerified(raw, ["releases/v0.34.0"]);
+    expect(updated).toBe(
+      [
+        "---",
+        "id: demo",
+        "verified:",
+        "  - releases/v0.30.0",
+        "  - releases/v0.34.0",
+        '"evidence": C',
+        "---",
+        "body",
+      ].join("\n"),
+    );
+
+    const quotedKeyRaw = [
+      "---",
+      "id: demo",
+      '"verified": ["releases/v0.30.0"]',
+      "evidence: C",
+      "---",
+      "body",
+    ].join("\n");
+    const quotedUpdated = withVerified(quotedKeyRaw, ["releases/v0.34.0"]);
+    expect(quotedUpdated.match(/verified/g)).toHaveLength(1);
+    expect(quotedUpdated).toContain('verified: ["releases/v0.30.0", "releases/v0.34.0"]');
   });
 });

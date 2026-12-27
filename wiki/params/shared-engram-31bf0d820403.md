@@ -77,7 +77,7 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
-| 配置入口 | `--additional-config '{"shared_engram": {...}}'` | 默认 `None`（走各实例本地 Engram 加载），开启时至少必填 `backend` 与 `endpoint` |
+| 配置入口 | `--additional-config '{"shared_engram": {...}}'` | 默认 `None`（走各实例本地 Engram 加载），开启时至少必填 `backend` 与 `endpoint`（`main` 起新增 `endpoints: list[str]` 多地址入口并兼容旧单地址 `endpoint`） |
 | 支持后端 | `"a3"`（MemFabric BM 共享页）与 `"a2"` / `"a5"`（HIXL RDMA / 灵衢 UB 远端取行） | 字面量受 `Literal["a2", "a3", "a5"]` 限制，未知子键直接触发 `extra="forbid"` 报错 |
 | 必填模型与并行条件 | `engram_config.cpu_offload=True`、DeepSeek V4.1、`TP ∈ {1,2,4,8}`、`DCP = 1` 且未开弹性 EP（`enable_elastic_ep`） | 未开主机卸载或违反昇腾 Engram 并行约束时，启动校验阶段直接抛 `ValueError` |
 | A3 专属前提 | 禁止 `--load-format dummy` 与休眠模式 `enable_sleep_mode`，禁传非默认 A2/A5 专属子键 | A3 走 MemFabric BM 内存映射，传入自定义 `capacity` 或 `listen_port` 会直接报错 |
@@ -91,7 +91,7 @@ vllm serve /models/DeepSeek-V4.1-Flash \
 | 子键路径 | 类型 | 默认值 | 校验范围与后端归属 |
 | --- | --- | --- | --- |
 | `shared_engram.backend` | `Literal["a2", "a3", "a5"]` | 必填 | 选择底层共享传输栈：`"a3"` 走 MemFabric BM；`"a2"` 与 `"a5"` 走 HIXL RDMA / UB |
-| `shared_engram.endpoint` | `str` | 必填 | Owner 控制面地址，必须符合 `host:port` 且端口满足 `1 <= port <= 65535` |
+| `shared_engram.endpoint` | `str`（`main` 起另支持 `endpoints: list[str]`） | 必填（与 `endpoints` 二选一） | Owner 控制面地址，必须符合 `host:port` 且端口满足 `1 <= port <= 65535`；`main` 兼容旧单地址 `endpoint` 并支持多地址 `endpoints` 列表 |
 | `shared_engram.capacity` | `int` | `65536` | 单次查找选中行数的启动期下限，配置范围 `[1, 262144]`；仅 `"a2"` / `"a5"` 允许修改 |
 | `shared_engram.library_path` | `str \| None` | `None` | HIXL 原生适配动态库路径覆盖；仅 `"a2"` / `"a5"` 可设，`"a3"` 显式设非空报错 |
 | `shared_engram.listen_port` | `int \| None` | `None` | 消费者本地 HIXL 监听端口，范围 `[1, 65535]`，与 `local_comm_res` 严格互斥；仅 `"a2"` / `"a5"` |

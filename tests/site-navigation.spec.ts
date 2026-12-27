@@ -93,7 +93,9 @@ test("四个入口来回切换，记录导航与内容就绪时间", async ({ pa
       await expect(hardware.locator("#loading")).toBeHidden();
     }
     const events = await page.evaluate(() =>
-      (window as Window & { navigationEvents: { type: string; time: number }[] }).navigationEvents.slice(-3),
+      (window as unknown as { navigationEvents: { type: string; time: number }[] }).navigationEvents.slice(
+        -3,
+      ),
     );
     timings.push({ target, navigationMs, readyMs: Date.now() - start, events });
   }

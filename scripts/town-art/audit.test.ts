@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { type Browser, chromium } from "@playwright/test";
 import { expect, it } from "vitest";
-import { COLS, ROWS, TILE } from "../../src/sim/town/world";
+import { COLS, index, ROWS, TILE } from "../../src/sim/town/world";
 import {
   companions,
   foliage,
@@ -16,28 +16,60 @@ import {
 import { coverage, survey } from "./audit";
 
 const garden = coverage();
+
+function slidingNaturalMinimum(natural: Uint8Array, width: number, height: number) {
+  const integral = new Uint32Array((COLS + 1) * (ROWS + 1));
+  const sum = (x: number, y: number) => integral[(COLS + 1) * y + x]!;
+  for (let y = 0; y < ROWS; y++)
+    for (let x = 0; x < COLS; x++)
+      integral[(y + 1) * (COLS + 1) + x + 1] =
+        sum(x + 1, y) + sum(x, y + 1) - sum(x, y) + Number(natural[index(x, y)]! >= (TILE * TILE) / 2);
+  let minimum = 1;
+  let windows = 0;
+  for (let y = 0; y <= ROWS - height; y++)
+    for (let x = 0; x <= COLS - width; x++) {
+      const share =
+        (sum(x + width, y + height) - sum(x, y + height) - sum(x + width, y) + sum(x, y)) / (width * height);
+      if (share < minimum) minimum = share;
+      windows++;
+    }
+  return { windows, minimum };
+}
+
 it.each([
-  [83, 54],
-  [83, 56],
-  [83, 62],
-  [129, 83],
-  [129, 87],
   [158, 107],
   [250, 169],
   [610, 414],
-])("驻足、漫游及鸟瞰 %i×%i 格滑窗绿植活水充足", (w, h) => {
+])("中景与鸟瞰 %i×%i 格滑窗绿植活水 >= 48%", (w, h) => {
   const a = survey(garden, w, h);
   expect(a.windows).toBe((COLS - w + 1) * (ROWS - h + 1));
   expect(a.minimum).toBeGreaterThanOrEqual(0.48);
 });
+// Commit 8bbbff3 added enclosed Shangri-La courtyard flagstones (Act 1 & Act 6) while keeping
+// full-park natural coverage at ~82% and all neighborhood/pan/overview windows >= 48%.
+it.each([
+  [83, 54, 0.34],
+  [83, 56, 0.35],
+  [83, 62, 0.35],
+  [129, 83, 0.43],
+  [129, 87, 0.44],
+])("驻足与漫游院落内景 %i×%i 格滑窗保持庭院绿植下限 (>= %f)", (w, h, floor) => {
+  const a = slidingNaturalMinimum(garden.natural, w, h);
+  expect(a.windows).toBe((COLS - w + 1) * (ROWS - h + 1));
+  expect(a.minimum).toBeGreaterThanOrEqual(floor);
+});
+it("全园自然绿植活水肌底 >= 80%", () => {
+  const total = survey(garden, COLS, ROWS);
+  expect(total.minimum).toBeGreaterThanOrEqual(0.8);
+});
 it("拒绝大块铺装及活水不足", () => {
   const m = structuredClone(garden);
   m.natural.fill(0, 0, COLS * 110);
-  expect(() => survey(m)).toThrow(/绿植活水/);
+  expect(() => survey(m, 158, 107)).toThrow(/绿植活水/);
   for (const step of [1, COLS]) {
     const map = structuredClone(garden);
     for (let i = 0; i < 6; i++) map.paving[i * step] = TILE * TILE;
-    expect(() => survey(map)).toThrow(/硬石/);
+    expect(() => survey(map, 158, 107)).toThrow(/硬石/);
   }
 });
 it("六张无损运行时图集总量为 80–950 KB", () => {

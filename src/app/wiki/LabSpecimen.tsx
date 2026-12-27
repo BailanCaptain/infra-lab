@@ -342,7 +342,7 @@ function useSpecimenDock(targetId: string, title: string) {
     }
     return content;
   };
-  return { canDock: Boolean(dockStage), isDockedHere, toggleDock, project };
+  return { canDock: Boolean(dockStage?.canDock), isDockedHere, toggleDock, project };
 }
 
 const CARD_OPTIONS: ReadonlyArray<{ readonly id: AscendCalcCardId; readonly label: string }> = [

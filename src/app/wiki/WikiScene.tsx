@@ -13,12 +13,14 @@ import { collectiveFrame, collectiveSeconds, collectiveTeaching } from "./scene-
 import { SWIGLU_SECONDS, swigluTimeline } from "./scene-compute-data";
 import {
   acquireCanvasSlot,
+  cancelCanvasSlotReservation,
   clearFrozenSnapshot,
   releaseCanvasSlot,
+  reserveCanvasSlot,
   setCanvasSlotPinned,
   touchCanvasSlot,
 } from "./scene-engine/canvasSlotPool";
-import { createFrameFuse, probeGpuTier } from "./scene-engine/gpuFuse";
+import { createFrameFuse, type GpuTier, probeGpuTier } from "./scene-engine/gpuFuse";
 import { type SceneLessonId, sceneAnchorIds } from "./scene-ids";
 import { inferenceFrame, inferenceLesson, inferenceTeaching } from "./scene-inference";
 import { SCENE_LESSONS } from "./scene-lessons";
@@ -59,7 +61,7 @@ import {
 } from "./scene-request-data";
 import { RESIDUAL_SECONDS, residualMotion } from "./scene-residual-data";
 import { modelTeaching, requestTeaching, spatialTeaching } from "./scene-teaching";
-import { compute2DSemanticKey, type Scene2DPlaybackHandle, Scene2DRouter } from "./scenes-2d/Scene2DRouter";
+import { type Scene2DPlaybackHandle, Scene2DRouter } from "./scenes-2d/Scene2DRouter";
 import {
   compute2DCanvasDataset,
   isMigrated2DScene,
@@ -72,21 +74,35 @@ import {
   compute2DMechanismTeaching,
 } from "./scenes-2d/scene2dNarrative";
 import { DEFAULT_SCENE_2D_STATE, type Scene2DLabState } from "./scenes-2d/scene2dState";
+import { compute2DSemanticKey } from "./scenes-2d/semanticKey";
 import "./WikiScene.css";
 import "./WikiRequestScene.css";
 import "./WikiInferenceScene.css";
 import "./WikiCollectiveScene.css";
+
+const IS_APPLE_PLATFORM =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+const DOCK_SHORTCUT_LABEL = IS_APPLE_PLATFORM ? "⌘\\" : "Ctrl \\";
 
 type View = {
   update(step: number): void;
   animate(progress: number): void;
   reset(): void;
   dispose(): void;
+  setGpuTier?: (tier: GpuTier) => void;
   setTpFocus?: (cell: TpCellSelection) => void;
   setDpExperiment?: (exp: DpExperiment) => void;
 };
 
-function sync2DHostDatasetDom(hostEl: HTMLDivElement | null, data: Scene2DCanvasDataset): void {
+export function dockedStubLabel(is2D: boolean): string {
+  return is2D ? "交互机制实验台已在右侧分屏运行" : "交互 3D 实验台已在右侧分屏运行";
+}
+
+export function shouldProbeWebGLFuse(is2D: boolean): boolean {
+  return !is2D;
+}
+
+export function sync2DHostDatasetDom(hostEl: HTMLDivElement | null, data: Scene2DCanvasDataset): void {
   if (!hostEl) return;
   const ds = hostEl.dataset;
   ds.step = data.step;
@@ -152,13 +168,6 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
   const { step, progress } = playback;
   const [status, setStatus] = useState(is2D ? "ready" : "waiting");
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    if (!cache) return;
-    const narrow = window.matchMedia("(max-width: 650px)");
-    const resize = () => setAttempt((value) => value + 1);
-    narrow.addEventListener("change", resize);
-    return () => narrow.removeEventListener("change", resize);
-  }, [cache]);
   const [reloadModule, setReloadModule] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const expandedRef = useRef(false);
@@ -169,8 +178,8 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
   const dockTitle = section === undefined ? lesson.title : (lesson.steps[section]?.title ?? lesson.title);
   useEffect(() => {
     if (!registerDockTarget) return;
-    return registerDockTarget({ id: anchor, kind: "scene", title: dockTitle });
-  }, [registerDockTarget, anchor, dockTitle]);
+    return registerDockTarget({ id: anchor, kind: "scene", title: dockTitle, media: is2D ? "2d" : "webgl" });
+  }, [registerDockTarget, anchor, dockTitle, is2D]);
   const isDockedHere = Boolean(
     dockStage?.docked && dockStage.activeTargetId === anchor && dockStage.stageHost,
   );
@@ -365,7 +374,11 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
     element.addEventListener("webglcontextlost", lost, true);
     const slotId = slotIdRef.current;
     const teardown = (resetStatus: boolean, releasePool = true, preserveSnapshot = false) => {
-      if (!mounted && !mountAbort && !activeView) return;
+      cancelCanvasSlotReservation(slotId);
+      if (!mounted && !mountAbort && !activeView) {
+        if (!preserveSnapshot) clearFrozenSnapshot(element);
+        return;
+      }
       disposing = true;
       mounted = false;
       mountAbort?.abort();
@@ -395,20 +408,15 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
       clearFrozenSnapshot(element);
       const controller = new AbortController();
       mountAbort = controller;
+      // Free an unpinned WebGL context (or oldest pending mount) BEFORE allocating a new one so live contexts stay <= MAX.
+      reserveCanvasSlot(slotId, () => {
+        setPlaying(false);
+        teardown(true, false, false);
+      });
       setStatus("loading");
       let imported = false;
       const mount = async (): Promise<View | null> => {
-        if (collective) {
-          const { mountCollectiveScene } = await import("./wiki-collective-renderer");
-          imported = true;
-          return mountCollectiveScene(element, controller.signal);
-        }
         if (inference) {
-          if (section === 6) {
-            const { mountOffloadScene } = await import("./wiki-optimization-renderer");
-            imported = true;
-            return mountOffloadScene(element, controller.signal);
-          }
           const { mountInferenceScene } = await import("./wiki-inference-renderer");
           imported = true;
           return mountInferenceScene(element, section!, controller.signal);
@@ -452,6 +460,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
       void mount()
         .then((result) => {
           if (!result) {
+            cancelCanvasSlotReservation(slotId);
             if (mountAbort === controller) {
               mountAbort = null;
               mounted = false;
@@ -459,6 +468,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
             return;
           }
           if (controller.signal.aborted || effectDisposed) {
+            cancelCanvasSlotReservation(slotId);
             disposing = true;
             try {
               result.dispose();
@@ -486,6 +496,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
           setStatus("ready");
         })
         .catch(() => {
+          cancelCanvasSlotReservation(slotId);
           if (mountAbort === controller) {
             mountAbort = null;
             mounted = false;
@@ -511,7 +522,8 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
       (entries) => {
         const entry = entries.at(-1);
         if (!entry) return;
-        if (!entry.isIntersecting && !preloadIntersecting && !expandedRef.current) {
+        if (!entry.isIntersecting && !expandedRef.current) {
+          preloadIntersecting = false;
           teardown(true, true, true);
         }
       },
@@ -526,6 +538,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
       keepaliveObserver.disconnect();
       element.removeEventListener("webglcontextlost", lost, true);
       teardown(false, true, false);
+      clearFrozenSnapshot(element);
     };
   }, [id, attempt, section, isDockedHere]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: locate uses the current section ref; time is advanced independently by the player.
@@ -556,11 +569,12 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
     let ringLen = 0;
     let ringIdx = 0;
     let ringSum = 0;
-    const fuse = is2D
-      ? null
-      : createFrameFuse(probeGpuTier(), (tier) => {
+    const fuse = shouldProbeWebGLFuse(is2D)
+      ? createFrameFuse(probeGpuTier(), (tier) => {
           if (host.current) host.current.dataset.gpuTier = tier;
-        });
+          view.current?.setGpuTier?.(tier);
+        })
+      : null;
     if (fuse && host.current) host.current.dataset.gpuTier = fuse.getTier();
     const tick = (now: number) => {
       frame = 0;
@@ -649,7 +663,9 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
   }, [mechanism, fixedStep, dpExperiment]);
   const current = lesson.steps[step]!;
   const isStrategy = mechanism && step >= TP_KIND && step <= 7;
+  const { attnQ0, pdArchMode, offloadHoldBarrier, pcpMode } = labState;
   const textSizes = useMemo(() => {
+    const textLabState = { ...DEFAULT_SCENE_2D_STATE, attnQ0, pdArchMode, offloadHoldBarrier, pcpMode };
     const frames = Array.from({ length: 101 }, (_, i) => i / 100).flatMap((p) =>
       collective
         ? [collectiveTeaching(step, p)]
@@ -657,16 +673,16 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
           ? [
               is2D
                 ? compute2DInferenceTeaching(step, p, {
-                    q0: labState.attnQ0,
-                    pdArchMode: labState.pdArchMode,
-                    offloadHoldBarrier: labState.offloadHoldBarrier,
+                    q0: attnQ0,
+                    pdArchMode,
+                    offloadHoldBarrier,
                   })
                 : inferenceTeaching(step, p),
             ]
           : isStrategy
             ? [strategyTeaching(step, p)]
             : mechanism
-              ? [is2D ? compute2DMechanismTeaching(step, p, labState) : mechanismTeaching(step, p)]
+              ? [is2D ? compute2DMechanismTeaching(step, p, textLabState) : mechanismTeaching(step, p)]
               : id === "model-compute"
                 ? [spatial ? spatialTeaching(p) : modelTeaching(step, p)]
                 : [0, 1, 2, 3].map((part) => requestTeaching(part, p)),
@@ -675,7 +691,7 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
       ? Array.from({ length: 101 }, (_, i) => strategyCue(step, i / 100))
       : mechanism
         ? Array.from({ length: 101 }, (_, i) =>
-            is2D ? compute2DMechanismCue(step, i / 100, labState) : mechanismCue(step, i / 100),
+            is2D ? compute2DMechanismCue(step, i / 100, textLabState) : mechanismCue(step, i / 100),
           )
         : [];
     return {
@@ -685,7 +701,20 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
       cueTitle: [...new Set(cues.map((f) => f.title))],
       cueDetail: [...new Set(cues.map((f) => f.detail))],
     };
-  }, [collective, inference, isStrategy, mechanism, id, spatial, step, is2D, labState]);
+  }, [
+    collective,
+    inference,
+    isStrategy,
+    mechanism,
+    id,
+    spatial,
+    step,
+    is2D,
+    attnQ0,
+    pdArchMode,
+    offloadHoldBarrier,
+    pcpMode,
+  ]);
   const teaching = collective
     ? collectiveTeaching(step, progress)
     : inference
@@ -826,18 +855,18 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
           <option value={1}>1×</option>
           <option value={2}>2×</option>
         </select>
-        {dockStage && !expanded && (
+        {dockStage?.canDock && !expanded && (
           <button
             type="button"
             className="wiki-scene-dock"
             data-testid={`scene-dock-${anchor}`}
-            title="停靠至右侧分屏实验台 (⌘\)"
+            title={`停靠至右侧分屏实验台 (${DOCK_SHORTCUT_LABEL})`}
             aria-label={isDockedHere ? "收回正文内嵌" : "停靠实验台"}
             onClick={() => dockStage.toggleDock(anchor)}
           >
             <PanelRight size={14} aria-hidden="true" />
             <span>{isDockedHere ? "收回正文" : "停靠实验台"}</span>
-            <kbd className="wiki-kbd-chip">⌘\</kbd>
+            <kbd className="wiki-kbd-chip">{DOCK_SHORTCUT_LABEL}</kbd>
           </button>
         )}
         {(mechanism || inference || collective) && !isDockedHere && (
@@ -958,6 +987,8 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
                   setLabState(DEFAULT_SCENE_2D_STATE);
                   seek(0, true);
                 } else {
+                  setTpFocus(TP_DEFAULT_FOCUS_CELL);
+                  setDpPresetId("A");
                   view.current?.reset();
                 }
               }}
@@ -1199,11 +1230,11 @@ export function WikiScene({ id, section }: { id: SceneLessonId; section?: number
           <div className="wiki-scene-docked-stub" data-testid={`scene-docked-stub-${anchor}`}>
             <span className="wiki-scene-docked-stub-label">
               <PanelRight size={13} aria-hidden="true" />
-              <span>{is2D ? "交互机制实验台已在右侧分屏运行" : "交互 3D 实验台已在右侧分屏运行"}</span>
+              <span>{dockedStubLabel(is2D)}</span>
             </span>
             <button type="button" className="wiki-scene-dock" onClick={() => dockStage.undock()}>
               <span>收回正文</span>
-              <kbd className="wiki-kbd-chip">⌘\</kbd>
+              <kbd className="wiki-kbd-chip">{DOCK_SHORTCUT_LABEL}</kbd>
             </button>
           </div>
           {createPortal(

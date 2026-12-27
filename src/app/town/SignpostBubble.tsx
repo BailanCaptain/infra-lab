@@ -1,17 +1,22 @@
 import { X } from "lucide-react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { districtMeta, signpostArmsWithLabels } from "../../content/town/atlasMap";
 import type { ActId, WaypointTarget } from "../../sim/town/districts";
-import { signpostById, walkDistanceMetres } from "../../sim/town/signposts";
+import { type SignpostNode, signpostById } from "../../sim/town/signposts";
 import type { Point, World } from "../../sim/town/world";
 import type { View } from "../../viz2d/town/camera";
 import { signpostScreenAnchor } from "../../viz2d/town/signposts";
+import { cachedWalkDistanceMetres, type TownLiveStore } from "./liveStore";
+import type { Tour } from "./tour";
 
 export interface SignpostBubbleProps {
   signpostId: string | null;
   hoveredSignpostId?: string | null;
-  view: View | null;
+  view?: View | null;
+  tour?: Tour;
+  liveStore?: TownLiveStore;
   world?: World | null;
-  heroPoint: Point;
+  heroPoint?: Point;
   activeWaypoint: WaypointTarget | null;
   mainlineChapter?: number | undefined;
   maxUnlockedAct?: ActId | undefined;
@@ -20,10 +25,28 @@ export interface SignpostBubbleProps {
   onClose?: () => void;
 }
 
+const NOOP_SUBSCRIBE = () => () => {};
+
+function computeSignpostPlacement(post: SignpostNode, armCount: number, view: View) {
+  const anchor = signpostScreenAnchor(post, view);
+  if (!anchor.visible) return null;
+  const is2k = view.w >= 1800;
+  const halfW = is2k ? 172 : 140;
+  const estHeight = (is2k ? 54 : 46) + armCount * (is2k ? 40 : 34);
+  const flipBelow = anchor.y < Math.max(210, estHeight + 28);
+  const clampedX = Math.round(Math.max(halfW + 12, Math.min(view.w - halfW - 12, anchor.x)));
+  const clampedY = flipBelow
+    ? Math.round(Math.max(16, Math.min(view.h - estHeight - 28, anchor.y)))
+    : Math.round(Math.max(estHeight + 24, Math.min(view.h - 24, anchor.y)));
+  return { clampedX, clampedY, flipBelow };
+}
+
 export function SignpostBubble({
   signpostId,
   hoveredSignpostId,
   view,
+  tour,
+  liveStore,
   world,
   heroPoint,
   activeWaypoint,
@@ -33,36 +56,65 @@ export function SignpostBubble({
   onSelectArm,
   onClose,
 }: SignpostBubbleProps) {
-  if (suppressed || !view) return null;
-  const activeId = signpostId ?? hoveredSignpostId;
-  if (!activeId) return null;
-  const post = signpostById(activeId);
+  const bubbleRef = useRef<HTMLElement>(null);
+  const activeId = suppressed ? null : (signpostId ?? hoveredSignpostId ?? null);
+  const post = activeId ? signpostById(activeId) : undefined;
+  const arms = post ? signpostArmsWithLabels(post.id) : [];
+
+  // Subscribe to quantized 0.5 m hero cell updates ONLY while a signpost is actually shown.
+  useSyncExternalStore(
+    post && liveStore ? liveStore.subscribeCell : NOOP_SUBSCRIBE,
+    () => (post && liveStore ? liveStore.getHeroCellKey() : ""),
+    () => "",
+  );
+
+  useLayoutEffect(() => {
+    if (!post || !tour) return;
+    const place = (v: View) => {
+      const el = bubbleRef.current;
+      if (!el) return;
+      const placement = computeSignpostPlacement(post, arms.length, v);
+      if (!placement) {
+        el.hidden = true;
+        return;
+      }
+      el.hidden = false;
+      el.dataset.placement = placement.flipBelow ? "below" : "above";
+      el.style.left = `${placement.clampedX}px`;
+      el.style.top = `${placement.clampedY}px`;
+    };
+    return tour.attach(place);
+  }, [arms.length, post, tour]);
+
   if (!post) return null;
 
-  const anchor = signpostScreenAnchor(post, view);
-  if (!anchor.visible) return null;
-  const arms = signpostArmsWithLabels(post.id);
+  const initialView = view ?? tour?.projection?.view ?? liveStore?.getView() ?? null;
+  if (!initialView) return null;
+  const placement = computeSignpostPlacement(post, arms.length, initialView);
+  if (!placement && !tour) return null;
+
+  const liveHeroPoint = liveStore ? liveStore.getTelemetry().worldPoint : heroPoint;
+  if (!liveHeroPoint) return null;
+
   const title = `${districtMeta(post.act).shortName}岔路木牌`;
-  const is2k = view.w >= 1800;
-  const halfW = is2k ? 172 : 140;
-  const estHeight = (is2k ? 54 : 46) + arms.length * (is2k ? 40 : 34);
-  const flipBelow = anchor.y < Math.max(210, estHeight + 28);
-  const clampedX = Math.round(Math.max(halfW + 12, Math.min(view.w - halfW - 12, anchor.x)));
-  const clampedY = flipBelow
-    ? Math.round(Math.max(16, Math.min(view.h - estHeight - 28, anchor.y)))
-    : Math.round(Math.max(estHeight + 24, Math.min(view.h - 24, anchor.y)));
 
   return (
     <aside
+      ref={bubbleRef}
       className="town-signpost-bubble"
       data-testid={`signpost-bubble-${post.id}`}
       data-pinned={signpostId === post.id || undefined}
-      data-placement={flipBelow ? "below" : "above"}
+      data-placement={placement?.flipBelow ? "below" : "above"}
+      hidden={!placement}
       aria-label={`${title}指引`}
-      style={{
-        left: `${clampedX}px`,
-        top: `${clampedY}px`,
-      }}
+      style={
+        placement
+          ? {
+              left: `${placement.clampedX}px`,
+              top: `${placement.clampedY}px`,
+            }
+          : undefined
+      }
     >
       <div className="town-signpost-header">
         <span className="town-signpost-title">• {title}</span>
@@ -73,7 +125,7 @@ export function SignpostBubble({
         )}
       </div>
       {arms.map((arm) => {
-        const dist = walkDistanceMetres(world, heroPoint, arm.target.point, maxUnlockedAct);
+        const dist = cachedWalkDistanceMetres(world, liveHeroPoint, arm.target.point, maxUnlockedAct);
         const pinned = activeWaypoint?.id === arm.target.id;
         const isMainline =
           mainlineChapter !== undefined &&

@@ -223,7 +223,7 @@ const STATIC_DIAGRAMS = [
   "eplb-cycle",
   "mooncake-connector",
   "worker-lifecycle",
-  "v030-mig-fig-checklist",
+  "v030-mig-fig-fp8-memory-hardware",
   "rfork-troubleshooting",
   "prefill-fig-compute-vs-bw",
   "low-prec-specimen-bits",

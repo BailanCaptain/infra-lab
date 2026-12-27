@@ -346,26 +346,3 @@
     width: min(1220px, calc(100vw - 120px));
   }
 }
-@media (max-width: 960px) {
-  .town-film-wrap {
-    padding: 58px 12px 14px;
-  }
-  .town-film {
-    width: 100%;
-  }
-  .town-playlist {
-    display: none;
-  }
-}
-@media (max-width: 760px) {
-  .town-start {
-    bottom: 67px;
-    left: 12px;
-  }
-  .town-film-head {
-    overflow-x: auto;
-  }
-  .town-film h2 {
-    min-width: 100px;
-  }
-}

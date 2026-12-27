@@ -152,7 +152,7 @@ export function matchesConfirmedParamDefinition(
 function isConfirmedExistingPage(
   previous: string | undefined,
   old: matter.GrayMatterFile<string> | undefined,
-  input: { repo: string; commit: string; pageId?: string; repoDir?: string },
+  input: { repo: string; commit: string; pageId?: string; repoDir?: string; workspaceRoot?: string },
   entry: ParamEntry,
 ): boolean {
   const { pageId, commit, repo } = input;
@@ -160,7 +160,7 @@ function isConfirmedExistingPage(
   if (!protectedParamSection(previous)) return old.data.title === entry.name;
   const pinned = parsePinnedParamIdentity(previous);
   if (!pinned) return false;
-  const repoDir = input.repoDir ?? resolveConfiguredRepoDir(process.cwd(), repo);
+  const repoDir = input.repoDir ?? resolveConfiguredRepoDir(input.workspaceRoot ?? process.cwd(), repo);
   return matchesConfirmedParamDefinition({ repo, commit, repoDir, sources: old.data.sources, pinned }, entry);
 }
 
@@ -173,6 +173,7 @@ export function buildParamPage(
     date: string;
     pageId?: string;
     repoDir?: string;
+    workspaceRoot?: string;
   },
   previous?: string,
 ) {

@@ -25,16 +25,37 @@ export function wikiFixture() {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   };
-  const git = (args: string[], dir = "repo") =>
-    execFileSync("git", ["-c", "core.autocrlf=false", ...args], {
-      cwd: join(root, dir),
+  mkdirSync(join(root, "repo"));
+  let gitInitialized = false;
+  const initGit = () => {
+    if (gitInitialized) return;
+    gitInitialized = true;
+    execFileSync("git", ["-c", "core.autocrlf=false", "init", "-b", "main"], {
+      cwd: join(root, "repo"),
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
-    }).trim();
-  mkdirSync(join(root, "repo"));
-  git(["init", "-b", "main"]);
-  git(["config", "user.name", "Wiki fixture"]);
-  git(["config", "user.email", "fixture@example.test"]);
+    });
+  };
+  const git = (args: string[], dir = "repo") => {
+    if (dir === "repo") initGit();
+    return execFileSync(
+      "git",
+      [
+        "-c",
+        "core.autocrlf=false",
+        "-c",
+        "user.name=Wiki fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        ...args,
+      ],
+      {
+        cwd: join(root, dir),
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    ).trim();
+  };
   const commit = (message: string) => {
     git(["add", "."]);
     git(["commit", "-m", message]);
@@ -68,5 +89,5 @@ export function wikiFixture() {
       throw new Error("Invalid fixture root");
     rmSync(root, { recursive: true, force: true });
   };
-  return { root, write, git, commit, cli, cleanup };
+  return { root, write, initGit, git, commit, cli, cleanup };
 }

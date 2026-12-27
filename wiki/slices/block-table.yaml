@@ -29,10 +29,10 @@ matrix:
       main: "延续 `ops/triton/block_table/compute_slot_mappings.py`"
   - aspect: 平台四路 `block_size` 对齐与 `using_paged_attention`
     cells:
-      releases/v0.30.0: "`refresh_block_size` 按 C8_MXFP `512` → `deepseek_v4` → hybrid → 通用/`xlite` `128` 四路对齐；`using_paged_attention` 仅作特定纯 decode 调优"
-      releases/v0.32.0rc: "延续四路对齐（`utils.py#L1427`）与 `using_paged_attention` 门控"
-      releases/v0.34.0: "延续四路对齐（`utils.py#L1559`）与 `using_paged_attention` 门控"
-      main: "同 `v0.34.0` [C15]"
+      releases/v0.30.0: "`refresh_block_size`（`utils.py#L1482`）按 C8_MXFP `512` → `deepseek_v4` → hybrid → 通用/`xlite` `128` 四路对齐；`using_paged_attention` 仅作特定纯 decode 调优"
+      releases/v0.32.0rc: "延续四路对齐（`utils.py#L1427`）与 `using_paged_attention` 门控 [C7]"
+      releases/v0.34.0: "延续四路对齐（`utils.py#L1557`）与 `using_paged_attention` 门控 [C11]"
+      main: "延续四路对齐（`utils.py#L1588-L1659`）与 `using_paged_attention` 门控 [C15]"
 notes: |
   ### 升级关注点
   - 从 `v0.30.0` 升级至 `v0.34.0+` 后，旧路径 `vllm_ascend/worker/block_table.py` 与 `vllm/v1/worker/block_table.py` 均已物理删除，块表维护与槽位内核全量收敛到 `vllm_ascend/worker/v2/block_table.py` 与 `vllm_ascend/ops/triton/block_table/compute_slot_mappings.py`。
@@ -48,11 +48,11 @@ sources:
   - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/block_table.py#L20-L127"
   - "vllm@62d4bc3c:vllm/v1/worker/gpu/block_table.py#L17-L75"
   - "vllm-ascend@7f89bbb5:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L1-L65"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L1555-L1630"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/block_table.py#L20-L127"
-  - "vllm@c410543d:vllm/v1/worker/gpu/block_table.py#L17-L75"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L1-L65"
-  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L1555-L1630"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1557-L1630"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/block_table.py#L20-L127"
+  - "vllm@65ada0c4:vllm/v1/worker/gpu/block_table.py#L17-L75"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/triton/block_table/compute_slot_mappings.py#L1-L65"
+  - "vllm-ascend@d9945916:vllm_ascend/utils.py#L1588-L1659"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -11,7 +11,7 @@ pins:
     symbols: ['_resolve_auto_dtype', '_get_and_verify_dtype']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/modelslim_config.py#L109-L115'
     symbols: ['MODELSLIM_CONFIG_FILENAME']
-  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/utils.py#L134-L215'
+  - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/utils.py#L134-L265'
     symbols: ['detect_quantization_method', 'maybe_auto_detect_quantization', 'quantization_config']
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/quantization/configs/fp8_config.py#L27-L60'
     symbols: ['AscendFp8Config', '_verify_block_quantization', 'weight_block_size', 'activation_scheme', 'NotImplementedError']

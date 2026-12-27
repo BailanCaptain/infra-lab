@@ -8,6 +8,7 @@ import {
   CONSTELLATION_CY,
   CONSTELLATION_H,
   CONSTELLATION_W,
+  type ConstellationLayout,
   type ConstellationNode,
   type ConstellationSectorId,
   classifyConstellationSpotlight,
@@ -31,6 +32,7 @@ export interface CausalConstellationStageProps {
   readonly pages: readonly RegistryEntry[];
   readonly toc: readonly TocPart<RegistryEntry>[];
   readonly edges: readonly WikiGraphEdge[];
+  readonly precomputedLayout?: ConstellationLayout | null | undefined;
   readonly graphReady: boolean;
   readonly filter: "all" | "spine-40" | "params";
   readonly nodeQuery: string;
@@ -58,14 +60,110 @@ interface Point2D {
   readonly y: number;
 }
 
-interface CameraState {
+export interface ConstellationCameraState {
   readonly zoom: number;
   readonly panX: number;
   readonly panY: number;
 }
 
+export interface ConstellationSvgProjection {
+  readonly scale: number;
+  readonly offsetX: number;
+  readonly offsetY: number;
+}
+
+export interface ConstellationPanDragState {
+  active: boolean;
+  originX: number;
+  originY: number;
+  startX: number;
+  startY: number;
+  lastClientX: number;
+  lastClientY: number;
+  lastScale: number;
+  panX: number;
+  panY: number;
+  moved: boolean;
+}
+
+type CameraState = ConstellationCameraState;
+
 function clampZoom(z: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number(z.toFixed(3))));
+}
+
+export function applyConstellationZoom(
+  prev: ConstellationCameraState,
+  factor: number,
+  opts?: {
+    readonly projection?: ConstellationSvgProjection | undefined;
+    readonly clientX?: number | undefined;
+    readonly clientY?: number | undefined;
+    readonly panDrag?: ConstellationPanDragState | undefined;
+  },
+): ConstellationCameraState | null {
+  const nextZoom = clampZoom(prev.zoom * factor);
+  if (Math.abs(nextZoom - prev.zoom) < 1e-4) return null;
+  const projection = opts?.projection;
+  const clientX = opts?.clientX;
+  const clientY = opts?.clientY;
+  let next: ConstellationCameraState;
+  if (!projection || clientX === undefined || clientY === undefined) {
+    const ratio = nextZoom / prev.zoom;
+    next = {
+      zoom: nextZoom,
+      panX: Number((prev.panX * ratio).toFixed(1)),
+      panY: Number((prev.panY * ratio).toFixed(1)),
+    };
+  } else {
+    const { scale, offsetX, offsetY } = projection;
+    const vx = (clientX - offsetX) / scale;
+    const vy = (clientY - offsetY) / scale;
+    const wx = (vx - CONSTELLATION_CX - prev.panX) / prev.zoom + CONSTELLATION_CX;
+    const wy = (vy - CONSTELLATION_CY - prev.panY) / prev.zoom + CONSTELLATION_CY;
+    next = {
+      zoom: nextZoom,
+      panX: Number((vx - CONSTELLATION_CX - (wx - CONSTELLATION_CX) * nextZoom).toFixed(1)),
+      panY: Number((vy - CONSTELLATION_CY - (wy - CONSTELLATION_CY) * nextZoom).toFixed(1)),
+    };
+  }
+  const pd = opts?.panDrag;
+  if (pd?.active) {
+    pd.panX = next.panX;
+    pd.panY = next.panY;
+    pd.startX = clientX ?? pd.lastClientX;
+    pd.startY = clientY ?? pd.lastClientY;
+    if (projection) pd.lastScale = projection.scale;
+  }
+  return next;
+}
+
+export function stepConstellationPanDrag(
+  pd: ConstellationPanDragState,
+  liveCamera: ConstellationCameraState,
+  clientX: number,
+  clientY: number,
+  scale: number,
+): ConstellationCameraState {
+  if (!pd.moved && Math.hypot(clientX - pd.originX, clientY - pd.originY) >= DRAG_CLICK_THRESHOLD_PX) {
+    pd.moved = true;
+  }
+  if (Math.abs(scale - pd.lastScale) > 1e-6) {
+    pd.panX = liveCamera.panX;
+    pd.panY = liveCamera.panY;
+    pd.startX = pd.lastClientX;
+    pd.startY = pd.lastClientY;
+    pd.lastScale = scale;
+  }
+  const dx = (clientX - pd.startX) / scale;
+  const dy = (clientY - pd.startY) / scale;
+  pd.lastClientX = clientX;
+  pd.lastClientY = clientY;
+  return {
+    zoom: liveCamera.zoom,
+    panX: Number((pd.panX + dx).toFixed(1)),
+    panY: Number((pd.panY + dy).toFixed(1)),
+  };
 }
 
 function getSvgProjection(svg: SVGSVGElement): {
@@ -80,10 +178,25 @@ function getSvgProjection(svg: SVGSVGElement): {
   return { scale, offsetX, offsetY };
 }
 
+function formatCameraTransform(cam: CameraState): string {
+  return `translate(${(CONSTELLATION_CX + cam.panX).toFixed(1)} ${(CONSTELLATION_CY + cam.panY).toFixed(1)}) scale(${cam.zoom.toFixed(3)}) translate(${-CONSTELLATION_CX} ${-CONSTELLATION_CY})`;
+}
+
+const EMPTY_CONSTELLATION_LAYOUT: ConstellationLayout = {
+  nodes: [],
+  nodesById: new Map(),
+  edges: [],
+  ambientPath: "",
+  skeletonEdgeIndices: [],
+  coreTrajectoryPath: "",
+  sectors: [],
+};
+
 export function CausalConstellationStage({
   pages,
   toc,
   edges,
+  precomputedLayout,
   graphReady,
   filter,
   nodeQuery,
@@ -103,10 +216,15 @@ export function CausalConstellationStage({
 }: CausalConstellationStageProps) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const cameraGroupRef = useRef<SVGGElement | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [camera, setCamera] = useState<CameraState>({ zoom: 1, panX: 0, panY: 0 });
   const cameraStateRef = useRef<CameraState>(camera);
-  cameraStateRef.current = camera;
+
+  const applyLiveCameraTransform = useCallback((next: CameraState) => {
+    cameraStateRef.current = next;
+    cameraGroupRef.current?.setAttribute("transform", formatCameraTransform(next));
+  }, []);
 
   // Per-node custom drag offsets (world coordinates) & live rubber-band drag state
   const [dragOffsets, setDragOffsets] = useState<Readonly<Record<string, Point2D>>>({});
@@ -114,17 +232,15 @@ export function CausalConstellationStage({
   const [isPanning, setIsPanning] = useState(false);
 
   const glideRafRef = useRef<number>(0);
-  const panDragRef = useRef<{
-    active: boolean;
-    startX: number;
-    startY: number;
-    panX: number;
-    panY: number;
-    moved: boolean;
-  }>({
+  const panDragRef = useRef<ConstellationPanDragState>({
     active: false,
+    originX: 0,
+    originY: 0,
     startX: 0,
     startY: 0,
+    lastClientX: 0,
+    lastClientY: 0,
+    lastScale: 1,
     panX: 0,
     panY: 0,
     moved: false,
@@ -151,10 +267,11 @@ export function CausalConstellationStage({
     deltaY: 0,
   });
 
-  const layout = useMemo(
-    () => buildConstellationLayout(pages, toc, edges, paramHubIds),
-    [pages, toc, edges, paramHubIds],
-  );
+  const layout = useMemo(() => {
+    if (precomputedLayout !== undefined) return precomputedLayout ?? EMPTY_CONSTELLATION_LAYOUT;
+    if (!graphReady && edges.length === 0) return EMPTY_CONSTELLATION_LAYOUT;
+    return buildConstellationLayout(pages, toc, edges, paramHubIds);
+  }, [precomputedLayout, graphReady, pages, toc, edges, paramHubIds]);
 
   // Fast 1-hop adjacency lookup for tactile elastic tug during node dragging
   const adjacencyById = useMemo(() => {
@@ -202,15 +319,24 @@ export function CausalConstellationStage({
     [livePosMap],
   );
 
-  // Cancel any in-flight camera glide cleanly
-  const cancelGlide = useCallback(() => {
+  // Cancel any in-flight camera glide cleanly, optionally committing live DOM camera transform into React state
+  const cancelGlide = useCallback((commit = true) => {
     if (glideRafRef.current) {
       cancelAnimationFrame(glideRafRef.current);
       glideRafRef.current = 0;
+      if (commit) setCamera(cameraStateRef.current);
     }
   }, []);
 
-  useEffect(() => () => cancelGlide(), [cancelGlide]);
+  useEffect(
+    () => () => {
+      if (glideRafRef.current) {
+        cancelAnimationFrame(glideRafRef.current);
+        glideRafRef.current = 0;
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     onZoomChange?.(camera.zoom);
@@ -218,12 +344,17 @@ export function CausalConstellationStage({
 
   const glideCameraTo = useCallback(
     (target: CameraState, durationMs = 320) => {
-      cancelGlide();
+      cancelGlide(false);
+      if (panDragRef.current.active) {
+        panDragRef.current.active = false;
+        setIsPanning(false);
+      }
       const prefersReduced =
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
         window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (prefersReduced || durationMs <= 0) {
+        applyLiveCameraTransform(target);
         setCamera(target);
         return;
       }
@@ -233,50 +364,41 @@ export function CausalConstellationStage({
         const u = Math.min(1, (now - t0) / durationMs);
         // Smooth cubic ease-out
         const ease = 1 - (1 - u) ** 3;
-        setCamera({
+        const frameCam: CameraState = {
           zoom: Number((start.zoom + (target.zoom - start.zoom) * ease).toFixed(3)),
           panX: Number((start.panX + (target.panX - start.panX) * ease).toFixed(1)),
           panY: Number((start.panY + (target.panY - start.panY) * ease).toFixed(1)),
-        });
+        };
         if (u < 1) {
+          applyLiveCameraTransform(frameCam);
           glideRafRef.current = requestAnimationFrame(tick);
         } else {
           glideRafRef.current = 0;
+          applyLiveCameraTransform(target);
+          setCamera(target);
         }
       };
       glideRafRef.current = requestAnimationFrame(tick);
     },
-    [cancelGlide],
+    [cancelGlide, applyLiveCameraTransform],
   );
 
   const zoomAroundPoint = useCallback(
     (factor: number, clientX?: number, clientY?: number) => {
-      cancelGlide();
-      setCamera((prev) => {
-        const nextZoom = clampZoom(prev.zoom * factor);
-        if (Math.abs(nextZoom - prev.zoom) < 1e-4) return prev;
-        const svg = svgRef.current;
-        if (!svg || clientX === undefined || clientY === undefined) {
-          const ratio = nextZoom / prev.zoom;
-          return {
-            zoom: nextZoom,
-            panX: Number((prev.panX * ratio).toFixed(1)),
-            panY: Number((prev.panY * ratio).toFixed(1)),
-          };
-        }
-        const { scale, offsetX, offsetY } = getSvgProjection(svg);
-        const vx = (clientX - offsetX) / scale;
-        const vy = (clientY - offsetY) / scale;
-        const wx = (vx - CONSTELLATION_CX - prev.panX) / prev.zoom + CONSTELLATION_CX;
-        const wy = (vy - CONSTELLATION_CY - prev.panY) / prev.zoom + CONSTELLATION_CY;
-        return {
-          zoom: nextZoom,
-          panX: Number((vx - CONSTELLATION_CX - (wx - CONSTELLATION_CX) * nextZoom).toFixed(1)),
-          panY: Number((vy - CONSTELLATION_CY - (wy - CONSTELLATION_CY) * nextZoom).toFixed(1)),
-        };
+      cancelGlide(false);
+      const svg = svgRef.current;
+      const projection = svg ? getSvgProjection(svg) : undefined;
+      const next = applyConstellationZoom(cameraStateRef.current, factor, {
+        projection,
+        clientX,
+        clientY,
+        panDrag: panDragRef.current,
       });
+      if (!next) return;
+      applyLiveCameraTransform(next);
+      setCamera(next);
     },
-    [cancelGlide],
+    [cancelGlide, applyLiveCameraTransform],
   );
 
   const focusNodeCamera = useCallback(
@@ -520,10 +642,16 @@ export function CausalConstellationStage({
     cancelGlide();
     e.currentTarget.setPointerCapture(e.pointerId);
     setIsPanning(true);
+    const { scale } = getSvgProjection(e.currentTarget);
     panDragRef.current = {
       active: true,
+      originX: e.clientX,
+      originY: e.clientY,
       startX: e.clientX,
       startY: e.clientY,
+      lastClientX: e.clientX,
+      lastClientY: e.clientY,
+      lastScale: scale,
       panX: cameraStateRef.current.panX,
       panY: cameraStateRef.current.panY,
       moved: false,
@@ -552,18 +680,11 @@ export function CausalConstellationStage({
     }
 
     if (panDragRef.current.active) {
-      const pd = panDragRef.current;
-      if (!pd.moved && Math.hypot(e.clientX - pd.startX, e.clientY - pd.startY) >= DRAG_CLICK_THRESHOLD_PX) {
-        pd.moved = true;
-      }
       const { scale } = getSvgProjection(svg);
-      const dx = (e.clientX - pd.startX) / scale;
-      const dy = (e.clientY - pd.startY) / scale;
-      setCamera((prev) => ({
-        ...prev,
-        panX: Number((pd.panX + dx).toFixed(1)),
-        panY: Number((pd.panY + dy).toFixed(1)),
-      }));
+      // Mutate outer <g transform> directly during active drag for 60fps zero-reconcile panning
+      applyLiveCameraTransform(
+        stepConstellationPanDrag(panDragRef.current, cameraStateRef.current, e.clientX, e.clientY, scale),
+      );
     }
   };
 
@@ -586,16 +707,84 @@ export function CausalConstellationStage({
       const wasMoved = panDragRef.current.moved;
       panDragRef.current.active = false;
       setIsPanning(false);
-      if (!wasMoved) {
+      if (wasMoved) {
+        setCamera(cameraStateRef.current);
+      } else {
         onClearFocus?.();
       }
     }
   };
 
-  const transformAttr = `translate(${(CONSTELLATION_CX + camera.panX).toFixed(1)} ${(CONSTELLATION_CY + camera.panY).toFixed(1)}) scale(${camera.zoom.toFixed(3)}) translate(${-CONSTELLATION_CX} ${-CONSTELLATION_CY})`;
+  const transformAttr = formatCameraTransform(cameraStateRef.current);
   const glowFilterId = `${uid}-star-glow`;
   const arrowUpId = `${uid}-arrow-up`;
   const arrowDownId = `${uid}-arrow-down`;
+
+  // Memoize static Layer 0 astrolabe geometry & field dust so focus/hover re-renders never rebuild 150+ static nodes
+  const astrolabeLayer = useMemo(
+    () => (
+      <g className="constellation-astrolabe-layer" pointerEvents="none">
+        <ellipse
+          cx={CONSTELLATION_CX}
+          cy={CONSTELLATION_CY}
+          rx={245}
+          ry={146}
+          className="constellation-astrolabe-ring"
+        />
+        <ellipse
+          cx={CONSTELLATION_CX}
+          cy={CONSTELLATION_CY}
+          rx={495}
+          ry={292}
+          className="constellation-astrolabe-ring"
+        />
+        <ellipse
+          cx={CONSTELLATION_CX}
+          cy={CONSTELLATION_CY}
+          rx={745}
+          ry={430}
+          className="constellation-astrolabe-ring is-outer"
+        />
+        <path
+          d={`M ${CONSTELLATION_CX - 760} ${CONSTELLATION_CY + 250} Q ${CONSTELLATION_CX} ${CONSTELLATION_CY - 80} ${CONSTELLATION_CX + 760} ${CONSTELLATION_CY - 250}`}
+          className="constellation-astrolabe-ecliptic"
+        />
+        {Array.from({ length: 36 }, (_, k) => k * 10).map((deg) => {
+          const angle = (deg * Math.PI) / 180;
+          const isMajor = deg % 30 === 0;
+          const innerRx = isMajor ? 724 : 736;
+          const innerRy = isMajor ? 418 : 425;
+          const outerRx = isMajor ? 756 : 748;
+          const outerRy = isMajor ? 436 : 432;
+          const x1 = Number((CONSTELLATION_CX + Math.cos(angle) * innerRx).toFixed(1));
+          const y1 = Number((CONSTELLATION_CY + Math.sin(angle) * innerRy).toFixed(1));
+          const x2 = Number((CONSTELLATION_CX + Math.cos(angle) * outerRx).toFixed(1));
+          const y2 = Number((CONSTELLATION_CY + Math.sin(angle) * outerRy).toFixed(1));
+          return (
+            <line
+              key={`az-${deg}`}
+              x1={x1}
+              y1={y1}
+              x2={x2}
+              y2={y2}
+              className={`constellation-astrolabe-tick${isMajor ? " is-major" : ""}`}
+            />
+          );
+        })}
+        {FIELD_DUST_STARS.map((dust) => (
+          <circle
+            key={`dust-${dust.x}-${dust.y}`}
+            cx={dust.x}
+            cy={dust.y}
+            r={dust.r}
+            opacity={dust.opacity}
+            className="constellation-field-dust"
+          />
+        ))}
+      </g>
+    ),
+    [],
+  );
 
   const hasSpotlight = Boolean(spotlight || activeSectorId || queryNorm.length > 0);
   const ambientStrokeWidth = Number((0.75 / Math.sqrt(Math.max(0.8, camera.zoom))).toFixed(2));
@@ -667,67 +856,9 @@ export function CausalConstellationStage({
           </marker>
         </defs>
 
-        <g transform={transformAttr}>
+        <g ref={cameraGroupRef} transform={transformAttr}>
           {/* Layer 0: Deep-Cosmos Celestial Astrolabe Grid & Deterministic Background Star Dust */}
-          <g className="constellation-astrolabe-layer" pointerEvents="none">
-            <ellipse
-              cx={CONSTELLATION_CX}
-              cy={CONSTELLATION_CY}
-              rx={245}
-              ry={146}
-              className="constellation-astrolabe-ring"
-            />
-            <ellipse
-              cx={CONSTELLATION_CX}
-              cy={CONSTELLATION_CY}
-              rx={495}
-              ry={292}
-              className="constellation-astrolabe-ring"
-            />
-            <ellipse
-              cx={CONSTELLATION_CX}
-              cy={CONSTELLATION_CY}
-              rx={745}
-              ry={430}
-              className="constellation-astrolabe-ring is-outer"
-            />
-            <path
-              d={`M ${CONSTELLATION_CX - 760} ${CONSTELLATION_CY + 250} Q ${CONSTELLATION_CX} ${CONSTELLATION_CY - 80} ${CONSTELLATION_CX + 760} ${CONSTELLATION_CY - 250}`}
-              className="constellation-astrolabe-ecliptic"
-            />
-            {Array.from({ length: 36 }, (_, k) => k * 10).map((deg) => {
-              const angle = (deg * Math.PI) / 180;
-              const isMajor = deg % 30 === 0;
-              const innerRx = isMajor ? 724 : 736;
-              const innerRy = isMajor ? 418 : 425;
-              const outerRx = isMajor ? 756 : 748;
-              const outerRy = isMajor ? 436 : 432;
-              const x1 = Number((CONSTELLATION_CX + Math.cos(angle) * innerRx).toFixed(1));
-              const y1 = Number((CONSTELLATION_CY + Math.sin(angle) * innerRy).toFixed(1));
-              const x2 = Number((CONSTELLATION_CX + Math.cos(angle) * outerRx).toFixed(1));
-              const y2 = Number((CONSTELLATION_CY + Math.sin(angle) * outerRy).toFixed(1));
-              return (
-                <line
-                  key={`az-${deg}`}
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
-                  className={`constellation-astrolabe-tick${isMajor ? " is-major" : ""}`}
-                />
-              );
-            })}
-            {FIELD_DUST_STARS.map((dust) => (
-              <circle
-                key={`dust-${dust.x}-${dust.y}`}
-                cx={dust.x}
-                cy={dust.y}
-                r={dust.r}
-                opacity={dust.opacity}
-                className="constellation-field-dust"
-              />
-            ))}
-          </g>
+          {astrolabeLayer}
           {/* Layer 1: 6 Organic Soft Radial Nebula Clouds + Quiet Typographic Watermarks */}
           <g className="constellation-nebulae">
             {layout.sectors.map((sec) => {

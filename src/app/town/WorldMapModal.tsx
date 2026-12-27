@@ -26,7 +26,7 @@ import {
   worldMapAssetUrl,
   worldToMapUv,
 } from "../../content/town/atlasMap";
-import { signs } from "../../content/town/catalogue";
+import { signs, sites } from "../../content/town/catalogue";
 import { getReaderState, subscribeReader } from "../../content/wiki";
 import type { ActId, HeroTelemetry, WaypointTarget } from "../../sim/town/districts";
 import {
@@ -40,11 +40,16 @@ import {
 } from "../../sim/town/progression";
 import { walkDistanceMetres } from "../../sim/town/signposts";
 import type { World } from "../../sim/town/world";
+import { cachedWalkDistanceMetres, type TownLiveStore } from "./liveStore";
+
+const noopSubscribe = () => () => {};
+const emptyCell = () => "";
 
 export interface WorldMapModalProps {
   open: boolean;
   night: boolean;
   world?: World | null;
+  liveStore?: TownLiveStore;
   telemetry: HeroTelemetry;
   activeChapter: number;
   visitedActs: readonly number[];
@@ -100,13 +105,14 @@ const FILTERS: readonly { key: AtlasFilter; label: string }[] = [
   { key: "all", label: "全部" },
   { key: "courts", label: "八幕主院 40" },
   { key: "piers", label: "渡口驿站 9" },
-  { key: "guilds", label: "行会藏书 202" },
+  { key: "guilds", label: `行会藏书 ${sites.length}` },
 ];
 
 export function WorldMapModal({
   open,
   night,
   world,
+  liveStore,
   telemetry,
   activeChapter,
   visitedActs,
@@ -123,6 +129,12 @@ export function WorldMapModal({
   onOpenWikiSite,
 }: WorldMapModalProps) {
   const { pages } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
+  const liveCellKey = useSyncExternalStore(
+    open && liveStore ? liveStore.subscribeCell : noopSubscribe,
+    open && liveStore ? liveStore.getHeroCellKey : emptyCell,
+    emptyCell,
+  );
+  void liveCellKey;
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<AtlasFilter>("all");
@@ -187,10 +199,11 @@ export function WorldMapModal({
 
   if (!open) return null;
 
-  const heroUv = worldToMapUv(telemetry.x, telemetry.z);
-  const distToSelected = walkDistanceMetres(
+  const liveTelemetry = liveStore ? liveStore.getTelemetry() : telemetry;
+  const heroUv = worldToMapUv(liveTelemetry.x, liveTelemetry.z);
+  const distToSelected = (liveStore ? cachedWalkDistanceMetres : walkDistanceMetres)(
     world,
-    telemetry.worldPoint,
+    liveTelemetry.worldPoint,
     selected.target.point,
     !progression.freeRoam ? unlockedActFor(progression) : undefined,
   );
@@ -251,7 +264,7 @@ export function WorldMapModal({
               ref={searchRef}
               type="search"
               value={query}
-              placeholder="搜章号、院名或 202 篇藏书…"
+              placeholder={`搜章号、院名或 ${sites.length} 篇藏书…`}
               aria-label="搜索大地图地标与知识节点"
               onChange={(e) => setQuery(e.currentTarget.value)}
               onKeyDown={(e) => {

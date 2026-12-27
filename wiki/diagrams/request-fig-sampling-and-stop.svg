@@ -17,14 +17,14 @@
   <text x="32" y="122" font-size="13.5" fill="#4d5652">本页全程采用，直接调用 greedy_sample</text>
   <rect x="32" y="140" width="358" height="54" rx="6" fill="#cbe9e2" stroke="#087f73" stroke-width="1.3"/>
   <text x="211" y="164" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">必选最高分 +2.1 → 3 号「猫」</text>
-  <text x="211" y="185" text-anchor="middle" font-size="13.5" fill="#087f73">每次运行结果 100% 唯一确定</text>
+  <text x="211" y="185" text-anchor="middle" font-size="13.5" fill="#065f56">每次运行结果 100% 唯一确定</text>
   <text x="32" y="226" font-size="13.5" fill="#4d5652">适用：算例核验、代码生成等确定性场景</text>
   <text x="32" y="252" font-size="13.5" font-weight="700" fill="#065f56">无需温度缩放与随机数抽签</text>
 
   <!-- Right Card: Random Sampling -->
   <rect x="420" y="68" width="462" height="204" rx="8" fill="#ece9df" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="436" y="96" font-size="15" font-weight="700" fill="#4c65b6">② 随机采样（temperature &gt; 0）</text>
-  <text x="436" y="120" font-size="13.5" fill="#4d5652">apply_temperature → Softmax → topk_topp_sampler</text>
+  <text x="436" y="120" font-size="13.5" fill="#4d5652">apply_temperature → topk_topp_sampler → Softmax</text>
 
   <text x="518" y="148" text-anchor="end" font-size="13.5" font-weight="700" fill="#3a4f93">3「猫」</text>
   <rect x="528" y="133" width="168" height="18" rx="3" fill="#4c65b6"/>

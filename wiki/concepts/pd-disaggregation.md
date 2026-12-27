@@ -51,7 +51,7 @@ sources:
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/disaggregated_prefill.md#L1-L105'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/__init__.py#L21-L135'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L175-L245'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L789-L900'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L789-L1060'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake_connector.py#L1875-L2250'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_scheduler.py#L40-L85'
   - 'vllm-ascend@c09d3e20:vllm_ascend/distributed/kv_transfer/kv_p2p/mooncake/base_worker.py#L110-L122'
@@ -65,6 +65,9 @@ sources:
   - 'vllm@ced6857a:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L30-L165'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1079-L1390'
   - 'raw:sha256-98d6d73e95b70ca222595dae1ec4a72589432e386f6e09b0ac90a1dc34696aef.md#L1788-L2130'
+  - 'vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_scheduler.py#L256-L298'
+  - 'vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/pull_worker.py#L128-L208'
+  - 'vllm@65ada0c4:vllm/distributed/kv_transfer/kv_connector/v1/nixl/base_worker.py#L789-L791'
 verified:
   - releases/v0.30.0
 evidence: C
@@ -215,13 +218,21 @@ $$t_{\text{expire}}' = \max(t_{\text{expire}},\; t_{\text{hb}} + 20)$$
 | 在 $t = 5\text{ s}$ 收到心跳（旧到期 `30 s`） | $\max(30,\; 5 + 20)$ | **仍为 30 s** |
 | 在 $t = 15\text{ s}$ 收到心跳（旧到期 `30 s`） | $\max(30,\; 15 + 20)$ | **延至 35 s** |
 
-一旦全部消费者汇报读完，P 立刻停心跳并释放源块；D 失联断心跳则由执行循环在短租约到期后回收。跨进程时钟差异在 `v0.30.0` 配套上游中通过 `scheduler_clock` 折算剩余 TTL（生存时间），并在 P 跨轮读回旧 D 前预留 `5.0 s` 安全余量。
+心跳由 D 侧持续发往 P 侧；一旦 D 接收完毕，D 侧停止发送心跳并向 P 汇报读完，P 收到全部消费者读完通知后立即释放源块；D 失联断心跳则由执行循环在短租约到期后回收。跨进程时钟差异在 `v0.30.0` 配套上游中通过 `scheduler_clock` 折算剩余 TTL（生存时间），并在 P 跨轮读回旧 D 前预留 `5.0 s` 安全余量。
+
+### 到期拒读（Declined Read）与重启代次诊断
+
+当 D 端排队过久或心跳延迟时，真正发起远端读取前，Worker 会用安全余量 $\min(5\text{ s},\; T_{\text{lease}} / 6)$ 核对租约是否即将失效：
+
+$$t_{\text{now}} + \min\!\left(5\text{ s},\; \frac{T_{\text{lease}}}{6}\right) \ge \max\!\left(t_{\text{exported}} - \Delta_{\text{clock}},\; t_{\text{renewed}}\right)$$
+
+只要满足上式，D 端会**主动拒绝发起远端读取（declined expired read）**，而不是冒险去读一块可能已被 P 回收复写的显存块；且即使读请求已发出、但完成落盘时刻发现远端租约可能已过安全窗，同样会判定本次读回作废——两种情形都会累加监控计数 `vllm:nixl_num_declined_expired_reads` 并把该请求交由 `kv_load_failure_policy`（`"fail"` 或 `"recompute"`）处置。从 `v0.34.0` 与 `main` 起，NIXL 进一步追踪对端显存登记代次 `_remote_registration_generations`：一旦检测到同地址 P 节点经历原地重启或休眠唤醒导致代次变化，旧句柄立即作废并触发安全清理与重握手，排障时优先对照 `nixl_num_declined_expired_reads` 与代次重连日志即可一秒区分“排队超租约”与“对端换代失配”。
 
 ### 交接定位信息以后，D 还需要原来的输入吗？
 
 **需要。远端地址和块号只告诉 D 去哪读历史状态，不会替 D 重建输入 token。** 普通拉取路径下，D 按自己收到的提示词长度算命中数，整段命中后留出最后一个位置用 D 自己的输入 token 重算并采样。因此路由代理必须把完整原输入传给 D，绝不能改成占位文本。
 
-在多轮对话中，开启 `bidirectional_kv_xfer = true` 后，NIXL 还支持**双向复用**：首轮结束时旧 D 暂留本轮块（`decoder_kv_blocks_ttl = 480 s` 固定 TTL，**不走 P 的心跳续约**），代理按 `conversation_id` 暂存旧 D 定位（默认 `450 s`，取出即删）；下一轮到达时 P 先从旧 D 读回历史（需复用长度 `< kv_recompute_threshold = 64` 时直接重算），再算新增输入并交棒新 D。路由层须自行确保下轮前缀与旧 D 一致（例如客户端删掉 `<think>` 推理块会破坏前缀对齐）。上述 NIXL 双向设备复用属于上游 CUDA 路径机制，不直接替代昇腾 Mooncake 协议。
+在多轮对话中，开启 `bidirectional_kv_xfer = true` 后，NIXL 还支持**双向复用**：首轮结束时旧 D 暂留本轮块（`decoder_kv_blocks_ttl = 480 s` 固定 TTL，**不走 P 的心跳续约**），代理按 `conversation_id` 暂存旧 D 定位（默认 `450 s`，取出即删）；下一轮到达时 P 先从旧 D 读回历史（剩余未缓存复用长度 `< kv_recompute_threshold = 64` 个 token、即 `1..63` token 时直接重算），再算新增输入并交棒新 D。路由层须自行确保下轮前缀与旧 D 一致（例如客户端删掉 `<think>` 推理块会破坏前缀对齐）。上述 NIXL 双向设备复用属于上游 CUDA 路径机制，不直接替代昇腾 Mooncake 协议。
 
 ## 真机实测：Ascend 910B3 上短输入 PD 首词放大与 Eager 组合劣化
 
@@ -299,5 +310,5 @@ python3 examples/disaggregated_prefill_v1/load_balance_proxy_server_example.py \
 
 - **官方设计与 910B3 真机实测快照**：PD 分离动机、拉取/逐层推送架构见设计文档[S1]；`Ascend 910B3`（`v0.30.0`）8B `2P2D` / 30B `4P4D` 压测明细及实机报错标本 `err1`（`2 % 4 != 0`）与 `err2`（`V2 + kv_both`）见实测快照[M16][M17]。
 - **昇腾 Mooncake V1 / V2 交接、拓扑与角色校验（`vllm-ascend@c09d3e20`）**：连接器注册见 `kv_transfer/__init__.py`[C2]；V1 超时追踪、批量读取、混合截断、延迟释块、`kv_consumer` 的 `PCP == 1` 与 `decode pp == 1` 校验见 `mooncake_connector.py`[C3][C4][C5]；V2 单角色守卫与 `failed_recving` 上报见 `mooncake/{base_scheduler,base_worker,pull_scheduler}.py`[C6][C7][C8]；非 MLA TP 整除与 GQA+C8 `MooncakeConnector` 拦截见 `ascend_config.py`[C9]；`recompute_scheduler_enable` 在 `kv_producer` 静默重置与非 `kv_consumer` 报 `ValueError` 见 `platform.py`[C10]；前端 P→D 代理串联见 `load_balance_proxy_server_example.py`[C11]。
-- **上游调度挂起与 NIXL 动态租约（`vllm@ced6857a`）**：`WAITING_FOR_REMOTE_KVS` 挂起见 `scheduler.py`[C12]；NIXL 心跳间隔、`scheduler_clock` 校时、`remote_blocks_expiry_time` 与 `5.0 s` 读回安全余量见 `nixl/{base_scheduler,pull_scheduler,pull_worker}.py`[C13][C14][C15]。
+- **上游调度挂起与 NIXL 动态租约（`vllm@ced6857a` / `main@65ada0c4`）**：`WAITING_FOR_REMOTE_KVS` 挂起见 `scheduler.py`[C12]；NIXL 心跳间隔、`scheduler_clock` 校时、`remote_blocks_expiry_time` 与 `5.0 s` 读回安全余量见 `nixl/{base_scheduler,pull_scheduler,pull_worker}.py`[C13][C14][C15]；`main` 分支的安全余量定义、读前/读后双重过期拒读 `vllm:nixl_num_declined_expired_reads` 与 `_remote_registration_generations` 代次校验见 `pull_scheduler.py`、`pull_worker.py` 与 `base_worker.py`[C18][C19][C20]。
 - **推导与待核边界**：`P#7→D#3`、`P#12→D#5` 块号示例、二维交互机制图与 NIXL `5s / 15s` 续约节点为教学设定与公式推导[A][D]。待核：同拓扑同缓存条件下的「混部 Eager」与「PD Graph」单变量对照格尚待补测，以精确拆分 `4P4D + Eager` 中纯 PD 与纯 Eager 各自占比[I]。

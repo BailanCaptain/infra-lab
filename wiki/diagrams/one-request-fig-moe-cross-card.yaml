@@ -8,7 +8,7 @@ pins:
     symbols:
       - AscendGlm5NextDecoderLayer
       - AscendGlm5NextMoE
-  - source: 'vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/fused_moe.py#L845-L895'
+  - source: 'vllm-ascend@db701c1f:vllm_ascend/ops/fused_moe/fused_moe.py#L845-L894'
     symbols:
       - shared_forward_impl
       - _forward_shared_experts

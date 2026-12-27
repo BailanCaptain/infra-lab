@@ -1,5 +1,5 @@
+import { citedPageLinks, matchesCitedPage } from "../src/content/wiki/citation-check";
 import { pageDisplayTitle } from "../src/content/wiki/param-display";
-import { citedPageLinks, matchesCitedPage } from "../src/content/wiki/retrieve";
 import type { KnowledgeSnapshot } from "./snapshot";
 
 /** Navigation comes from the same snapshot as the answer, not invented link labels from the model. */

@@ -5,29 +5,15 @@ import {
   assertNoHorizontalOverflow,
   attachErrorCollector,
   collectDiagramSvgIssues,
-  detectHorizontalOverflow,
   expandAndVerifySourceMatrix,
   scrubScene,
 } from "./helpers/e2e-assertions";
 
 test.use({ trace: { mode: "retain-on-failure", screenshots: false, snapshots: true } });
 
-test("1. PD 分离 Cutaway PLATE 与 3D 场景全程播放/拖动/零 WebGL 上下文丢失验收", async ({ page }) => {
+test("1. PD 分离 Cutaway PLATE 与 2D 交互场景全程播放/拖动/混合模式切换验收", async ({ page }) => {
   test.setTimeout(120_000);
   const errors = attachErrorCollector(page);
-  await page.addInitScript(() => {
-    window.addEventListener(
-      "webglcontextlost",
-      (event) => {
-        const target = event.target as HTMLElement | null;
-        if (target?.isConnected) {
-          (window as unknown as { __liveContextLost?: number }).__liveContextLost =
-            ((window as unknown as { __liveContextLost?: number }).__liveContextLost ?? 0) + 1;
-        }
-      },
-      true,
-    );
-  });
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/#/wiki/pd-disaggregation");
@@ -36,53 +22,75 @@ test("1. PD 分离 Cutaway PLATE 与 3D 场景全程播放/拖动/零 WebGL 上�
   await assertCutawayPlateLoaded(page, "pd-plate-mooncake-cutaway");
   await assertDiagramSvgsClean(page, "pd-disaggregation");
 
-  // Play & scrub the <WikiScene> 3D scene across start / mid / end frames
+  // Play, scrub, and toggle architecture branch on the migrated 2D <WikiScene>
   const scene = page.locator(".wiki-scene").first();
   await expect(scene).toBeVisible({ timeout: 30_000 });
   await scene.locator(".wiki-scene-player").scrollIntoViewIfNeeded();
   await expect(scene).toHaveAttribute("data-ready", "true", { timeout: 45_000 });
-  await expect(scene.locator("canvas")).toHaveCount(1);
+  await expect(scene).toHaveAttribute("data-media", "2d");
+  await expect(scene.locator("canvas")).toHaveCount(0);
+  await expect(scene.locator('[data-scene-2d="pd-disaggregation"]')).toBeVisible();
   const playBtn = scene.getByRole("button", { name: "连续播放", exact: true });
   await expect(playBtn).toBeEnabled({ timeout: 15_000 });
   await expect(page.getByText("图解暂未载入，步骤讲解仍可阅读。")).toHaveCount(0);
 
+  const stageHost = scene.locator(".wiki-scene-canvas");
+
   // Start frame (t = 0)
   await scrubScene(scene, 0);
-  await page.waitForTimeout(200);
-  await expect(scene).toHaveAttribute("data-ready", "true");
-  await expect(playBtn).toBeEnabled();
-  const startProgress = Number(await scene.locator(".wiki-scene-canvas").getAttribute("data-progress"));
-  expect(startProgress).toBeLessThanOrEqual(0.05);
+  await expect
+    .poll(async () => Number(await stageHost.getAttribute("data-progress")))
+    .toBeLessThanOrEqual(0.05);
+  const startProgress = Number(await stageHost.getAttribute("data-progress"));
 
   // Live playback advancing timeline
   await playBtn.click();
   await expect(scene).toHaveAttribute("data-playing", "true");
-  await page.waitForTimeout(450);
+  await expect
+    .poll(async () => Number(await stageHost.getAttribute("data-progress")), { timeout: 10_000 })
+    .toBeGreaterThan(startProgress);
   await scene.getByRole("button", { name: "暂停", exact: true }).click();
   await expect(scene).toHaveAttribute("data-playing", "false");
-  const playedProgress = Number(await scene.locator(".wiki-scene-canvas").getAttribute("data-progress"));
-  expect(playedProgress).toBeGreaterThan(startProgress);
 
   // Mid frame scrub
   const maxSeconds = Number(await scene.getByRole("slider").getAttribute("max"));
   expect(maxSeconds).toBeGreaterThan(1);
   await scrubScene(scene, Number((maxSeconds * 0.5).toFixed(2)));
-  await page.waitForTimeout(200);
-  const midProgress = Number(await scene.locator(".wiki-scene-canvas").getAttribute("data-progress"));
-  expect(midProgress).toBeGreaterThan(0.4);
-  expect(midProgress).toBeLessThan(0.6);
+  await expect.poll(async () => Number(await stageHost.getAttribute("data-progress"))).toBeGreaterThan(0.4);
+  expect(Number(await stageHost.getAttribute("data-progress"))).toBeLessThan(0.6);
 
-  // End frame scrub
+  // End frame scrub + counterfactual hybrid-state branch toggle
   await scrubScene(scene, maxSeconds);
-  await page.waitForTimeout(200);
-  const endProgress = Number(await scene.locator(".wiki-scene-canvas").getAttribute("data-progress"));
-  expect(endProgress).toBeGreaterThanOrEqual(0.95);
+  await expect
+    .poll(async () => Number(await stageHost.getAttribute("data-progress")))
+    .toBeGreaterThanOrEqual(0.95);
+  await expect(stageHost).toHaveAttribute("data-result", "P=released;D=ready");
+
+  await scene.getByTestId("pd-mode-hybrid").click();
+  await expect(scene.getByTestId("pd-mode-hybrid")).toHaveAttribute("aria-pressed", "true");
+  await expect(stageHost).toHaveAttribute("data-result", "P=released;D=ready-s4");
+
+  // Live Dock -> Undock continuity: hybrid mode & end-state survive portal transfer without resetting
+  await scene.getByTestId("scene-dock-scene-inference-mechanism-2").click();
+  const dockStage = page.getByTestId("wiki-dock-stage");
+  await expect(dockStage).toBeVisible();
+  await expect(dockStage.getByTestId("pd-mode-hybrid")).toHaveAttribute("aria-pressed", "true");
+  await expect(dockStage.locator(".wiki-scene-canvas")).toHaveAttribute(
+    "data-result",
+    "P=released;D=ready-s4",
+  );
+  await page
+    .getByTestId("scene-docked-stub-scene-inference-mechanism-2")
+    .getByRole("button", { name: /收回正文/ })
+    .click();
+  await expect(dockStage).toBeHidden();
+  await expect(scene.getByTestId("pd-mode-hybrid")).toHaveAttribute("aria-pressed", "true");
+  await expect(stageHost).toHaveAttribute("data-result", "P=released;D=ready-s4");
+
+  await scene.getByTestId("pd-mode-attention").click();
+  await expect(stageHost).toHaveAttribute("data-result", "P=released;D=ready");
 
   await expect(page.getByText("图解暂未载入，步骤讲解仍可阅读。")).toHaveCount(0);
-  const liveLost = await page.evaluate(
-    () => (window as unknown as { __liveContextLost?: number }).__liveContextLost ?? 0,
-  );
-  expect(liveLost).toBe(0);
   expect(errors).toEqual([]);
 });
 
@@ -156,7 +164,7 @@ test("3. v0.30.0 升级参数页零 rc2 劫持、四版本演进矩阵置顶与�
   expect(errors).toEqual([]);
 });
 
-test("4. sampling 旧锚点跳转、learning-guide 首页回退、GLM-5.3-Flash 活跃食谱增量与核心页窄屏零溢出", async ({
+test("4. sampling 旧锚点跳转、learning-guide 首页回退、GLM-5.3-Flash 活跃食谱增量与核心页桌面零溢出", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -235,15 +243,12 @@ test("4. sampling 旧锚点跳转、learning-guide 首页回退、GLM-5.3-Flash 
   await page.locator("details summary").filter({ hasText: "对照源码" }).first().click();
   await expect(page.locator("body")).toContainText("model_runner_v1.py");
 
-  // (e) Core polished pages: desktop 1440 and mobile 375 zero horizontal overflow
+  // (e) Core polished pages: desktop 1440 zero horizontal overflow
   for (const slug of ["ai-core", "ascend-env-and-serve", "core-cli-params", "quantization"]) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/#/wiki/${slug}`);
     await expect(page.locator("article h1").first()).toBeVisible();
     await assertNoHorizontalOverflow(page, `${slug}@1440`);
-
-    await page.setViewportSize({ width: 375, height: 812 });
-    await assertNoHorizontalOverflow(page, `${slug}@375`);
   }
 
   expect(errors).toEqual([]);
@@ -268,7 +273,7 @@ const BATCH_MONOGRAPH_PAGE_IDS = [
   "cluster-serving",
 ] as const;
 
-test("5. 16 篇核心架构与工程专著页全量 SVG 零越界零重叠、对照源码展开与 1440/359 零横向溢出", async ({
+test("5. 16 篇核心架构与工程专著页全量 SVG 零越界零重叠、对照源码展开与 1440 桌面零横向溢出", async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -287,31 +292,26 @@ test("5. 16 篇核心架构与工程专著页全量 SVG 零越界零重叠、对
     allOverflows.push(...issues.overflows);
     allCollisions.push(...issues.collisions);
 
-    const sourceToggle = page.locator("details summary").filter({ hasText: "对照源码" }).first();
-    if ((await sourceToggle.count()) > 0) {
+    const sourceDetails = page
+      .locator("details")
+      .filter({ has: page.locator("summary", { hasText: "对照源码" }) })
+      .first();
+    const sourceToggle = sourceDetails.locator("summary").first();
+    await expect(sourceToggle, `${pageId}: 对照源码 summary visible`).toBeVisible();
+    if ((await sourceDetails.getAttribute("open")) === null) {
       await sourceToggle.click();
-      await expect(page.locator("body")).toContainText("v0.30.0");
     }
-  }
-
-  const mobileOverflows: string[] = [];
-  await page.setViewportSize({ width: 359, height: 844 });
-  for (const mobileId of BATCH_MONOGRAPH_PAGE_IDS) {
-    await page.goto(`/#/wiki/${mobileId}`);
-    await expect(page.locator("article h1, .wiki-article h1, main h1").first()).toBeVisible();
-    const detail = await detectHorizontalOverflow(page);
-    if (detail) mobileOverflows.push(`[${mobileId}] ${detail}`);
+    await expect(sourceDetails, `${pageId}: 对照源码 expanded`).toHaveAttribute("open", "");
+    await expect(sourceDetails, `${pageId}: contains v0.30.0`).toContainText("v0.30.0");
   }
 
   expect({
     allOverflows,
     allCollisions,
-    mobileOverflows,
     errors,
   }).toEqual({
     allOverflows: [],
     allCollisions: [],
-    mobileOverflows: [],
     errors: [],
   });
 });

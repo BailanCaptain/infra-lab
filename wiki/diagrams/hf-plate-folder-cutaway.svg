@@ -55,7 +55,7 @@
     <circle cx="249" cy="26" r="3.2" fill="#b54237"/>
     <text x="264" y="31" font-size="15" font-weight="700" fill="#17211f">分词配置 tokenizer</text>
     <text x="234" y="56" font-size="13.5" font-weight="600" fill="#b54237">缺对话模板请求即报错</text>
-    <text x="234" y="78" font-size="13.5" fill="#4d5652">model_max_length 取 min</text>
+    <text x="234" y="78" font-size="13.5" fill="#4d5652">绝对位置 pooling 取 min</text>
   </g>
 
   <g>
@@ -71,7 +71,7 @@
     <circle cx="697" cy="26" r="3.2" fill="#c78300"/>
     <text x="712" y="31" font-size="15" font-weight="700" fill="#17211f">昇腾量化识别门禁</text>
     <text x="682" y="56" font-size="13.5" fill="#4d5652">ModelSlim 自动转 ascend</text>
-    <text x="682" y="78" font-size="13.5" font-weight="600" fill="#c78300">原生 fp8 按硬件与分块门禁</text>
+    <text x="682" y="78" font-size="13.5" font-weight="600" fill="#936300">原生 fp8 按硬件与分块门禁</text>
   </g>
 
   <!-- Bottom Open Band: 3 Wide Borderless Callouts -->

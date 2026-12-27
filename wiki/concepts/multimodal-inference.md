@@ -85,7 +85,7 @@ contradicts: []
 updated: '2026-12-02'
 ---
 
-沿[请求全景](request-overview.md)与[分词入口](token.md)进入语言模型时，纯文本请求可以直接用编号查 [Embedding](embedding.md) 词表，过程见[模型探索 3D 沙盘](/#/model)。图像或视频则先分成图像块（Patch），由视觉编码器（通常为 ViT，即 Vision Transformer）提取特征。音频走模型对应的采样和编码路径。下面以图像为例，看看视觉特征如何替换序列中的占位槽，再送入语言模型逐词生成。
+沿[请求全景](request-overview.md)与[分词入口](token.md)进入语言模型时，纯文本请求可以直接用编号查 [Embedding](embedding.md) 词表，过程见[模型探索 3D 沙盘](#/model)。图像或视频则先分成图像块（Patch），由视觉编码器（通常为 ViT，即 Vision Transformer）提取特征。音频走模型对应的采样和编码路径。下面以图像为例，看看视觉特征如何替换序列中的占位槽，再送入语言模型逐词生成。
 
 ```wiki-diagram
 file: multimodal-plate-cutaway

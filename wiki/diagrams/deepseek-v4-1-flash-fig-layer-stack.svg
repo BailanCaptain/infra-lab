@@ -106,6 +106,6 @@
   <rect x="462" y="352" width="424" height="122" rx="7" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
   <text x="476" y="378" font-size="14" font-weight="700" fill="#8f3229">账目 C · 主机 8 位条件记忆表（非历史缓存）</text>
   <text x="476" y="404" font-size="13" fill="#17211f">A3 暴露 16 逻辑卡 vs 24 个头（24÷16=1.5 不可均分）</text>
-  <text x="476" y="428" font-size="12.5" fill="#4d5652">须同开主机卸载、同机共享内存与宿主机共享命名空间</text>
-  <text x="476" y="454" font-size="12.5" font-weight="700" fill="#8f3229">同机 4 副本共享使主机表 4 份缩为 1 份（查表带宽不合并）</text>
+  <text x="476" y="428" font-size="12.5" fill="#4d5652">须同开主机卸载、同机共享与 --ipc=host（缺后者直报错）</text>
+  <text x="476" y="454" font-size="12.5" font-weight="700" fill="#8f3229">相对 4 份独立全表 4E→1E（不回退复制；带宽不合并）</text>
 </svg>

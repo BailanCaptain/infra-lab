@@ -3,16 +3,22 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import ReactMarkdown from "react-markdown";
+import remarkParse from "remark-parse";
+import remarkRehype from "remark-rehype";
+import { unified } from "unified";
 import { sceneAnchorIds } from "../../src/app/wiki/scene-ids";
 import { fragmentId, headingSlug, resolveLegacyAnchorTarget } from "../../src/content/wiki/anchors";
 import { CHAPTER_IDS } from "../../src/content/wiki/chapters";
+import { citationProse } from "../../src/content/wiki/citation-check";
 import { EVIDENCE_MARK_RE, NUMBERED_EVIDENCE_LEVELS } from "../../src/content/wiki/evidenceMarks";
-import { createWikiRehypePlugins, WIKI_REMARK_PLUGINS } from "../../src/content/wiki/markdown";
+import {
+  createWikiRehypePlugins,
+  type HastNode,
+  textOf,
+  WIKI_REHYPE_PLUGINS,
+  WIKI_REMARK_PLUGINS,
+} from "../../src/content/wiki/markdown";
 import { findPageByName } from "../../src/content/wiki/page-names";
-import { citationProse } from "../../src/content/wiki/retrieve";
 import {
   collectLegacyIdConflicts,
   formatLegacyIdConflict,
@@ -107,13 +113,41 @@ interface RenderedBody {
   links: { href: string; line: number }[];
 }
 
-const HTML_ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  "#x27": "'",
-  "#39": "'",
+const HEADING_TAG_RE = /^h[1-6]$/;
+const SAFE_URL_PROTOCOL_RE = /^(https?|ircs?|mailto|xmpp)$/i;
+
+/** Mirrors ReactMarkdown's defaultUrlTransform so href filtering matches the reader exactly. */
+function defaultUrlTransform(value: string): string {
+  const colon = value.indexOf(":");
+  const questionMark = value.indexOf("?");
+  const numberSign = value.indexOf("#");
+  const slash = value.indexOf("/");
+  if (
+    colon === -1 ||
+    (slash !== -1 && colon > slash) ||
+    (questionMark !== -1 && colon > questionMark) ||
+    (numberSign !== -1 && colon > numberSign) ||
+    SAFE_URL_PROTOCOL_RE.test(value.slice(0, colon))
+  ) {
+    return value;
+  }
+  return "";
+}
+
+/**
+ * Shared HAST processor for anchor/link linting: mirrors compile-markdown.ts with the exact
+ * reader remark + rehype pipeline (including allowDangerousHtml & full WIKI_REHYPE_PLUGINS),
+ * while avoiding per-page unified rebuilds, React VDOM rendering, and HTML serialization.
+ */
+const anchorLintProcessor = unified()
+  .use(remarkParse)
+  .use(WIKI_REMARK_PLUGINS ?? [])
+  .use(remarkRehype, { allowDangerousHtml: true })
+  .use(WIKI_REHYPE_PLUGINS ?? []);
+
+type PositionedHastNode = HastNode & {
+  position?: { start?: { line?: number } };
+  children?: PositionedHastNode[];
 };
 
 /**
@@ -124,36 +158,44 @@ const HTML_ENTITIES: Record<string, string> = {
  * 链接也取渲染结果里真正的 <a>，代码里的 `[x](y.md#z)` 不算，引用式链接照样算。
  */
 function renderBody(body: string, legacyAnchors?: Readonly<Record<string, string>>): RenderedBody {
+  const hasLegacy = Boolean(legacyAnchors && Object.keys(legacyAnchors).length > 0);
+  const processor = hasLegacy
+    ? unified()
+        .use(remarkParse)
+        .use(WIKI_REMARK_PLUGINS ?? [])
+        .use(remarkRehype, { allowDangerousHtml: true })
+        .use(createWikiRehypePlugins(legacyAnchors) ?? [])
+    : anchorLintProcessor;
+  const tree = processor.runSync(processor.parse(body)) as PositionedHastNode;
+  const ids = new Set<string>();
+  const headingIds = new Set<string>();
   const links: RenderedBody["links"] = [];
-  const html = renderToStaticMarkup(
-    createElement(
-      ReactMarkdown,
-      {
-        remarkPlugins: WIKI_REMARK_PLUGINS,
-        rehypePlugins: createWikiRehypePlugins(legacyAnchors),
-        components: {
-          code: ({ className, children }) => {
-            if (className === "language-wiki-scene") {
-              const ids = sceneAnchorIds(String(children));
-              if (ids.length) return ids.map((id) => createElement("span", { key: id, id }));
-            }
-            return createElement("code", { className }, children);
-          },
-          a: ({ href, node, children }) => {
-            links.push({ href: href ?? "", line: node?.position?.start.line ?? 1 });
-            return createElement("a", { href }, children);
-          },
-        },
-      },
-      body,
-    ),
-  );
-  const decodeId = (raw: string) =>
-    raw.replace(/&(amp|lt|gt|quot|#x27|#39);/g, (all, e: string) => HTML_ENTITIES[e] ?? all);
-  const ids = new Set([...html.matchAll(/\sid="([^"]*)"/g)].map((m) => decodeId(m[1] ?? "")));
-  const headingIds = new Set(
-    [...html.matchAll(/<h[1-6]\b[^>]*\sid="([^"]*)"/g)].map((m) => decodeId(m[1] ?? "")),
-  );
+
+  const walk = (node: PositionedHastNode): void => {
+    if (node.type === "element") {
+      const id = node.properties?.id;
+      if (typeof id === "string") {
+        ids.add(id);
+        if (HEADING_TAG_RE.test(node.tagName ?? "")) headingIds.add(id);
+      }
+      if (node.tagName === "code") {
+        const cls = node.properties?.className;
+        const isScene = Array.isArray(cls)
+          ? cls.includes("language-wiki-scene")
+          : cls === "language-wiki-scene";
+        if (isScene) {
+          for (const sceneId of sceneAnchorIds(textOf(node))) ids.add(sceneId);
+          return;
+        }
+      }
+      if (node.tagName === "a") {
+        const rawHref = typeof node.properties?.href === "string" ? node.properties.href : "";
+        links.push({ href: defaultUrlTransform(rawHref), line: node.position?.start?.line ?? 1 });
+      }
+    }
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(tree);
   return { ids, headingIds, links };
 }
 
@@ -240,6 +282,14 @@ function anchorProblems(pages: WikiPage[]): PageProblem[] {
   for (const p of pages) {
     const dir = posix.dirname(p.file);
     for (const { href, line } of rendered.get(p.file)?.links ?? []) {
+      if (href.startsWith("/#/")) {
+        out.push({
+          file: p.file,
+          rule: "broken-link",
+          message: `第 ${(p.bodyLine ?? 1) + line - 1} 行：站内哈希路由链接「${href}」不能带前导 /，请改写为「${href.slice(1)}」（否则在子路径部署下会跳到根域 404）`,
+        });
+        continue;
+      }
       const cut = href.indexOf("#");
       if (cut < 0 || /^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("#/") || href.startsWith("/"))
         continue;
@@ -887,17 +937,37 @@ export function lintPages(pages: WikiPage[], opts: LintOptions): PageProblem[] {
         .map((m) => `${normalize(m[1]!)}\n${normalize(m[2]!)}`),
     );
   };
+  const linkTargetCache = new Map<WikiPage, Set<string>>();
+  const targetsOf = (p: WikiPage): Set<string> => {
+    let cached = linkTargetCache.get(p);
+    if (!cached) {
+      cached = new Set(linkTargets(p));
+      linkTargetCache.set(p, cached);
+    }
+    return cached;
+  };
   const linked = (a: WikiPage, b: WikiPage) =>
     a.fm.relations.some((r) => r.to === b.fm.id) ||
     a.fm.related.includes(b.fm.id) ||
-    linkTargets(a).includes(b.file);
+    targetsOf(a).has(b.file);
   const fingerprints = pages.map(signatures);
-  for (let i = 0; i < pages.length; i++)
+  for (let i = 0; i < pages.length; i++) {
+    const fpI = fingerprints[i]!;
+    if (fpI.size === 0) continue;
     for (let j = i + 1; j < pages.length; j++) {
+      const fpJ = fingerprints[j]!;
+      if (fpJ.size === 0) continue;
+      let shared = false;
+      for (const s of fpI) {
+        if (fpJ.has(s)) {
+          shared = true;
+          break;
+        }
+      }
+      if (!shared) continue;
       const a = pages[i]!;
       const b = pages[j]!;
-      if (linked(a, b) || linked(b, a) || ![...fingerprints[i]!].some((s) => fingerprints[j]!.has(s)))
-        continue;
+      if (linked(a, b) || linked(b, a)) continue;
       for (const [page, other] of [
         [a, b],
         [b, a],
@@ -908,6 +978,7 @@ export function lintPages(pages: WikiPage[], opts: LintOptions): PageProblem[] {
           message: `与 ${other.file} 的非模板标题和首段重复，缺少交叉引用`,
         });
     }
+  }
   return problems;
 }
 

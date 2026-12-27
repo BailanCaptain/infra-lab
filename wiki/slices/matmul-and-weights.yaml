@@ -25,8 +25,8 @@ matrix:
     cells:
       releases/v0.30.0: "支持 `prepare_input_for_overlap` 提前量化二维输入供共享专家多流重叠复用（`shared_experts.py#L462`）[C3]"
       releases/v0.32.0rc: "延续 `prepare_input_for_overlap` 预量化调用（`shared_experts.py#L462`）[C6]"
-      releases/v0.34.0: "延续 `prepare_input_for_overlap` 预量化调用（重构移至 `shared_experts.py#L1034`）[C10]"
-      main: "同 `v0.34.0`，位于 `shared_experts.py#L1034` [C14]"
+      releases/v0.34.0: "延续 `prepare_input_for_overlap` 预量化调用（重构移至 `shared_experts.py#L1081`）[C10]"
+      main: "延续 `prepare_input_for_overlap` 预量化调用（位于 `shared_experts.py#L1089`）[C14]"
   - aspect: AscendRowParallelLinear 偏置防重加校验
     cells:
       releases/v0.30.0: "`ops/linear.py` 禁止同时设置 `reduce_results=False` 与 `bias` 未设 `skip_bias_add`（抛 `ValueError`）[C7]"
@@ -41,17 +41,17 @@ sources:
   - "vllm@ced6857a:vllm/model_executor/layers/linear.py#L1623-L1785"
   - "vllm-ascend@c09d3e20:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144"
   - "vllm-ascend@c09d3e20:vllm_ascend/ops/fused_moe/shared_experts.py#L455-L470"
-  - "vllm@5df63a72:vllm/model_executor/layers/linear.py#L253-L375"
+  - "vllm@5df63a72:vllm/model_executor/layers/linear.py#L1626-L1796"
   - "vllm-ascend@8b228fa5:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/fused_moe/shared_experts.py#L455-L470"
-  - "vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L305-L375"
-  - "vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L259-L380"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/fused_moe/shared_experts.py#L1028-L1042"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/linear.py#L140-L175"
-  - "vllm@c410543d:vllm/model_executor/layers/linear.py#L259-L380"
-  - "vllm-ascend@9228f19e:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/fused_moe/shared_experts.py#L1028-L1042"
+  - "vllm-ascend@c09d3e20:vllm_ascend/ops/linear.py#L360-L395"
+  - "vllm@62d4bc3c:vllm/model_executor/layers/linear.py#L1686-L1866"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L144"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/fused_moe/shared_experts.py#L1075-L1090"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/linear.py#L360-L395"
+  - "vllm@65ada0c4:vllm/model_executor/layers/linear.py#L1722-L1903"
+  - "vllm-ascend@d9945916:vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py#L61-L152"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/fused_moe/shared_experts.py#L1082-L1096"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -5,6 +5,7 @@ import { type ABComparisonSnapshot, type Pair, tokenGoodput } from "@/sim/pareto
 import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
 import { DISTRIBUTION_HEIGHT, distributionGeometry } from "@/viz2d/workbench/v2/distributionGeometry";
 import { tag } from "./RuntimeDetails";
+import { TelemetrySplitStrip } from "./TelemetrySplitStrip";
 import type { ReplaySource } from "./useRuntimeSweep";
 
 const stats: Stat[] = ["Avg", "P50", "P90", "P95", "P99"];
@@ -308,6 +309,7 @@ export function MeasurementReport({
       <h3>
         真机实测 × 推演估算　<small>{measured.name}</small>
       </h3>
+      <TelemetrySplitStrip meta={measured.telemetryMeta} boundary={measured.report.boundary} />
       {issues.length ? (
         <div role="alert">口径不兼容，暂停计算偏差。{issues.join(" · ")}</div>
       ) : (

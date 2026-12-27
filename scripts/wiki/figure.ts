@@ -1708,7 +1708,8 @@ function paint(spec: FigureSpec): Run {
       for (const [c, v] of row.entries()) {
         const a = hi === lo ? 1 : (v - lo) / (hi - lo);
         if (a < -1e-9 || a > 1 + 1e-9) r.tight.push(`${r.where}：数值 ${v} 超出色阶 [${lo}, ${hi}]`);
-        const op = 0.08 + 0.92 * Math.min(1, Math.max(0, a));
+        const clamped = Math.min(1, Math.max(0, a));
+        const op = 0.08 + 0.92 * clamped;
         const x = x0 + c * cw;
         const y = y0 + k * ch;
         r.parts.push(
@@ -1719,7 +1720,7 @@ function paint(spec: FigureSpec): Run {
           fitted(r, `${r.where} 格子 (${k}, ${c})`, s, 13, cw - 4);
           text(r, x + cw / 2, y + ch / 2 + 4.5, s, {
             size: 13,
-            fill: op > 0.55 ? INVERSE : INK,
+            fill: op > 0.55 ? "var(--color-rail, #12151c)" : INK,
             anchor: "middle",
             ink: false,
           });

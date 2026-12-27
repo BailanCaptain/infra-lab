@@ -969,4 +969,13 @@ describe("legacy-anchor & invalid-wiki-tool：阻塞级门禁", () => {
     const res3 = splitProblems(lintPages([cyc3A, cyc3B, cyc3C], opts)).errors;
     expect(res3.some((p) => p.rule === "relation-cycle" && p.message.includes("3 页"))).toBe(true);
   });
+
+  it("A1.4: 拦截根路径 /#/ hash-router 内部链接（GitHub Pages 子路径 404），放行相对 #/ 链接", () => {
+    const badPage = mk("a", {}, "## 入口\n\n前往 [模型舞台](/#/model) 查看。\n");
+    const goodPage = mk("a", {}, "## 入口\n\n前往 [模型舞台](#/model) 查看。\n");
+    const badProblems = splitProblems(lintPages([badPage], opts)).errors;
+    expect(badProblems.some((p) => p.rule === "broken-link" && p.message.includes("/#/model"))).toBe(true);
+    const goodProblems = splitProblems(lintPages([goodPage], opts)).errors;
+    expect(goodProblems.some((p) => p.rule === "broken-link")).toBe(false);
+  });
 });

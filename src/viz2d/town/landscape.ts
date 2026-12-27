@@ -1,5 +1,5 @@
 import * as T from "three";
-import { besideStand, markers } from "../../sim/town/markers";
+import { besideStand, sceneryMarkers } from "../../sim/town/markers";
 import {
   atStop,
   backdrop,
@@ -44,7 +44,7 @@ import { workshops } from "./texels";
 // mesh vertices so even a long reading walk adds no draws or texture taps.
 function footings() {
   const pads: { x: number; z: number; width: number; depth: number; round?: boolean }[] = [
-    ...markers,
+    ...sceneryMarkers,
     ...stops,
     ...trees.map((t) => ({ ...t, width: 0.53, depth: 0.48 })),
     ...ridges.map((t) => ({ ...t, width: t.w * 0.83, depth: t.d * 0.83 })),
@@ -206,7 +206,7 @@ export function copses(k: Kit) {
   const saplings = seeded(291);
   // A valve extends over a metre above its socket. Its visible top can
   // overlap a sapling well outside the socket's horizontal footprint.
-  const signs = markers.map(({ kind, x, z, width }) => {
+  const signs = sceneryMarkers.map(({ kind, x, z, width }) => {
     const bottom = z * sin - meadowHeight(x, z) * cos + 0.11;
     return { x, width, bottom, top: bottom - workshops.frames[kind].height };
   });

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { DropReceipt } from "../../content/wiki/drop";
-import { ReviewMarkdownLink } from "./DropReviewPreview";
+import { ReviewMarkdownLink } from "./ReviewMarkdownLink";
 
 const kinds = {
   page: "页面",

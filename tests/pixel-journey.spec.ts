@@ -164,14 +164,26 @@ test("正式入口只加载 6 张核心 VP8L（零旧精灵与退役预加载）
       stem,
     ).toBe(true);
   }
-  await button(page, "切换月夜").click();
+  await expect(page.locator(".town-theme-pill")).toHaveCount(0);
+  await expect(page.locator(".town-time-atlas")).toHaveCount(0);
+  await page.getByTestId("theme-toggle").click();
   await expect(page.locator(".town")).toHaveAttribute("data-theme", "basalt");
-  await button(page, "切换晴昼").click();
+  await page.getByTestId("theme-toggle").click();
   await expect(page.locator(".town")).toHaveAttribute("data-theme", "porcelain");
   await expect(page.locator(".town-time output")).toHaveCount(0);
   await expect(page.getByTestId("waypoint-indicator")).toHaveCount(0);
   await expect(page.locator(".town-signpost-bubble")).toHaveCount(0);
   await expect(page.locator(".town-start .town-guide-insight")).toBeVisible();
+  const truncated = await page.locator(".town-start").evaluate((nav) => {
+    const badge = nav.querySelector<HTMLElement>(".town-guide-badge")!;
+    const insight = nav.querySelector<HTMLElement>(".town-guide-insight")!;
+    return {
+      badgeClipped: badge.scrollWidth > badge.clientWidth + 1,
+      insightClipped: insight.scrollWidth > insight.clientWidth + 1,
+      insightEllipsis: getComputedStyle(insight).textOverflow === "ellipsis",
+    };
+  });
+  expect(truncated).toEqual({ badgeClipped: false, insightClipped: false, insightEllipsis: false });
   await expectIdleSleep(page);
 });
 
@@ -315,9 +327,9 @@ test("原版 2D 机制动画按需载入，支持播放暂停、拖动回拨、�
   await setRange(slider(page), 1.04);
   expect(await filmFrame(page)).toEqual(first);
 
-  await button(page, "切换月夜").click();
+  await page.getByTestId("theme-toggle").click();
   await expect.poll(async () => (await filmFrame(page)).color).not.toBe(first.color);
-  await button(page, "切换晴昼").click();
+  await page.getByTestId("theme-toggle").click();
 
   // Select act, continuous playlist across act boundary, reset from start
   const actSelect = page.getByRole("combobox", { name: "选择动画幕" });
@@ -654,7 +666,7 @@ test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软
   await expect(hudRoam).toHaveAttribute("aria-pressed", "false");
   await expect(hudRoam).toContainText("循序主线 (0/40)");
   const guideBtn = page.getByTestId("mainline-guide-btn");
-  await expect(guideBtn).toContainText("#01 源流递信台");
+  await expect(guideBtn).toContainText("开启本站 #01 源流递信台");
   await expect(page.getByRole("button", { name: /闯关|街机/ })).toHaveCount(0);
   await expect(page.locator(".town-arcade-cabinet")).toHaveCount(0);
 
@@ -667,7 +679,7 @@ test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软
   await expect(unlockToast).toContainText("下一站解锁：#02");
   await expect(hudRoam).toContainText("循序主线 (1/40)");
   await button(page, "收起动画").click();
-  await expect(guideBtn).toContainText("#02");
+  await expect(guideBtn).toContainText("前往下一站 #02");
 
   // 3. Clicking a locked Act 2 chapter in Docks triggers soft boundary prompt with auto-guide CTA
   await button(page, "导览").click();
@@ -730,7 +742,7 @@ test("方案 A 循序主线：出生 #01 源流、逐章点亮解锁、跨幕软
   await expect(page.locator("main")).toContainText(/推理排障|最后正常点/);
 });
 
-test("五层导航与 202 篇藏书亭：1 鸟瞰/滚轮不弹图、M 大地图快传、藏书亭与工作台深链往返", async ({ page }) => {
+test("五层导航与 203 篇藏书亭：1 鸟瞰/滚轮不弹图、M 大地图快传、藏书亭与工作台深链往返", async ({ page }) => {
   test.setTimeout(90000);
   await open(page, "?free=1");
   // 5-control .town-lens bar: 1 鸟瞰 -> 2 漫游 -> 3 驻足 -> 回到创客
@@ -779,25 +791,25 @@ test("五层导航与 202 篇藏书亭：1 鸟瞰/滚轮不弹图、M 大地图�
   await expect(mapModal).toHaveCount(0);
   await expect(page.getByTestId("town-minimap")).toContainText("08 南湾灯塔");
 
-  // Open GuildPavilionDrawer (202 total articles), switch shelves & search parameter valve
+  // Open GuildPavilionDrawer (203 total articles), switch shelves & search parameter valve
   await button(page, "行会藏书亭").click();
   const drawer = page.locator(".town-pavilion-drawer");
   await expect(drawer).toBeVisible();
-  await expect(drawer).toContainText("全园 202 篇");
+  await expect(drawer).toContainText("全园 203 篇");
   await drawer.getByLabel("搜索藏书亭词条").fill("首错");
   await expect(drawer.locator(".town-pavilion-item").first()).toBeVisible();
   await button(page, "关闭藏书亭").click();
   await expect(drawer).toHaveCount(0);
 
-  // Full 202-entry Library index via 导览 -> 园区索引
+  // Full 203-entry Library index via 导览 -> 园区索引
   await button(page, "导览").click();
   await page.locator(".town-index-open").click();
-  await expect(page.getByTestId("coverage")).toHaveText("202 / 202 篇");
+  await expect(page.getByTestId("coverage")).toHaveText("203 / 203 篇");
   const items = page.locator(".town-results a");
-  await expect(items).toHaveCount(202);
+  await expect(items).toHaveCount(203);
   for (const [kind, n] of Object.entries({
     court: 40,
-    wiki_lectern: 115,
+    wiki_lectern: 116,
     param_valve: 45,
     archive_board: 2,
   })) {
@@ -807,7 +819,7 @@ test("五层导航与 202 篇藏书亭：1 鸟瞰/滚轮不弹图、M 大地图�
   await query.fill("mlapo");
   await expect(page.locator(".town-results a[data-kind=param_valve]").first()).toBeVisible();
   await query.press("Escape");
-  await expect(items).toHaveCount(202);
+  await expect(items).toHaveCount(203);
   await query.fill("paged-attention");
   await query.press("Enter");
   await expect(page).toHaveURL(/#\/journey\?node=paged-attention$/);

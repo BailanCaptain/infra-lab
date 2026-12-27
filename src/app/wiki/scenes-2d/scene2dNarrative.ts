@@ -1,4 +1,4 @@
-import { formatMathNumber } from "../scene-engine/monographPalette";
+import { formatMathNumber } from "../scene-engine/monographTokens";
 import { INFERENCE_LESSONS, inferenceFrame, inferenceTeaching, pdStageStatus } from "../scene-inference";
 import { OFFLOAD_LESSON, offloadStageDetail, offloadState } from "../scene-optimization";
 import {

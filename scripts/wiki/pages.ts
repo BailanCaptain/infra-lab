@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import matter from "gray-matter";
 import { type PageFrontmatter, pageFrontmatterSchema } from "../../src/content/wiki/schema";
 import {
+  collectNumberedMarks,
   composePageWithVersionSlice,
   parseVersionSlice,
   SLICE_DIR,
@@ -110,12 +111,34 @@ export function composeRawMarkdownFromParsed(
   );
   if (!composed.hasSlice) return rawText;
   const prefix = rawText.endsWith(page.body) ? rawText.slice(0, rawText.length - page.body.length) : "";
-  const refTag = (src: string) => (/^https?:\/\//.test(src) ? "S" : "C");
-  const sliceSourcesBlock = slice.sources.length
-    ? `\n\n#### 版本切片来源索引\n\n${slice.sources
-        .map((src, i) => `- [${refTag(src)}${composed.sliceSourceOffset + i + 1}] ${src}`)
-        .join("\n")}\n`
+  const citedLevelByIndex = new Map<number, string>();
+  const collectLevels = (text: string | undefined) => {
+    if (!text) return;
+    for (const mark of collectNumberedMarks(text)) {
+      if (!citedLevelByIndex.has(mark.index)) {
+        citedLevelByIndex.set(mark.index, mark.level);
+      }
+    }
+  };
+  collectLevels(slice.summary);
+  collectLevels(slice.notes);
+  for (const row of slice.matrix) {
+    collectLevels(row.aspect);
+    for (const cell of Object.values(row.cells)) collectLevels(cell);
+  }
+  const refTag = (src: string, oneBasedIndex: number) =>
+    citedLevelByIndex.get(oneBasedIndex) ??
+    (/^https?:\/\//.test(src) || /:docs\/[^#]*\.md(?:#|$)/i.test(src) ? "S" : "C");
+  const effectiveMetaLine = composed.verified.length
+    ? `\n\n> 有效已核对版本（含 \`${sliceRelPath(page.fm.id)}\` 切片）：${composed.verified.map((v) => `\`${v}\``).join("、")}；有效来源共 ${composed.sources.length} 条（正文 ${composed.sliceSourceOffset} + 切片 ${slice.sources.length}）。`
     : "";
+  const sliceSourcesBlock = slice.sources.length
+    ? `${effectiveMetaLine}\n\n#### 版本切片来源索引\n\n${slice.sources
+        .map((src, i) => `- [${refTag(src, i + 1)}${composed.sliceSourceOffset + i + 1}] ${src}`)
+        .join("\n")}\n`
+    : effectiveMetaLine
+      ? `${effectiveMetaLine}\n`
+      : "";
   return `${prefix}${composed.body.trimEnd()}${sliceSourcesBlock}`;
 }
 
@@ -159,6 +182,79 @@ export function loadVersionSlices(wikiRoot: string): {
     problems.push(...r.problems);
   }
   return structuredClone({ slices, problems });
+}
+
+/**
+ * 从冻结内存文件映射（如 Drop `base.json` / 候选 `after`）按与 `loadPages` 完全一致的
+ * 目录顺序、解析与 `wiki/slices/<id>.yaml` 合成规则构造 `WikiPage[]`，确保基线快照与影响范围同源。
+ */
+export function loadPagesFromFiles(
+  files: ReadonlyMap<string, string>,
+  opts: { includeSlices?: boolean } = {},
+): { pages: WikiPage[]; problems: PageProblem[] } {
+  const pages: WikiPage[] = [];
+  const problems: PageProblem[] = [];
+  const entriesByDir = new Map<string, Array<{ rel: string; text: string }>>();
+  for (const dir of PAGE_DIRS) entriesByDir.set(dir, []);
+  const sliceEntries: Array<{ file: string; stem: string; text: string }> = [];
+
+  for (const [path, text] of files) {
+    const pageMatch = /^wiki\/(concepts|params|sources)\/([^/]+)\.md$/.exec(path);
+    if (pageMatch) {
+      const dir = pageMatch[1]!;
+      entriesByDir.get(dir)!.push({ rel: `${dir}/${pageMatch[2]!}.md`, text });
+      continue;
+    }
+    const sliceMatch = new RegExp(`^wiki/${SLICE_DIR}/([^/]+)\\.yaml$`).exec(path);
+    if (sliceMatch) {
+      sliceEntries.push({
+        file: `${SLICE_DIR}/${sliceMatch[1]!}.yaml`,
+        stem: sliceMatch[1]!,
+        text,
+      });
+    }
+  }
+
+  for (const dir of PAGE_DIRS) {
+    const items = entriesByDir.get(dir)!.sort((a, b) => a.rel.localeCompare(b.rel));
+    for (const item of items) {
+      const parsed = parsePage(item.rel, item.text);
+      if (parsed.page) pages.push(parsed.page);
+      problems.push(...parsed.problems);
+    }
+  }
+
+  if (opts.includeSlices !== false && sliceEntries.length > 0) {
+    const slices = new Map<string, LoadedVersionSlice>();
+    sliceEntries.sort((a, b) => a.file.localeCompare(b.file));
+    for (const entry of sliceEntries) {
+      try {
+        const slice = parseVersionSlice(entry.text, entry.stem);
+        slices.set(slice.pageId, { file: entry.file, raw: entry.text, slice });
+      } catch (e) {
+        problems.push({ file: entry.file, rule: "slice-schema", message: (e as Error).message });
+      }
+    }
+    const matched = new Set<string>();
+    for (let i = 0; i < pages.length; i++) {
+      const page = pages[i]!;
+      const entry = slices.get(page.fm.id);
+      if (entry) {
+        matched.add(page.fm.id);
+        pages[i] = composeWikiPage(page, entry.slice);
+      }
+    }
+    for (const [id, entry] of slices) {
+      if (!matched.has(id)) {
+        problems.push({
+          file: entry.file,
+          rule: "orphan-slice",
+          message: `版本切片 ${entry.file} 对应的页面 id「${id}」不存在`,
+        });
+      }
+    }
+  }
+  return structuredClone({ pages, problems });
 }
 
 /** Unchanged page files are not reparsed; every caller gets its own copies. */

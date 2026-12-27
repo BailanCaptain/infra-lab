@@ -1,13 +1,43 @@
 /**
- * Chromium 真实渲染几何门禁：检查 wiki/diagrams/*.svg 的画布越界、内框文字溢出、文字重叠、最小字号（≥12px），
- * 以及 PLATE 宽高比/透明靶心/引线歪斜与跨栏、纯矢量 z-order 遮挡箭头与连线横穿文字。
+ * Chromium 真实渲染几何与昼夜双主题（Porcelain + Basalt）像素对比度门禁：
+ * 检查 wiki/diagrams/*.svg 的画布越界、内框文字溢出、文字重叠、最小字号（≥12px）、
+ * PLATE 宽高比/透明靶心/引线歪斜与跨栏、纯矢量 z-order 遮挡箭头与连线横穿文字，
+ * 以及 Porcelain (#fcfbf9) 与 Basalt (#161a23 + syncObsidianSvgDom) 双主题真实渲染像素背景 WCAG 对比度。
  * 用法：pnpm wiki:svg-geometry [diagram-id ...]
  */
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, normalize } from "node:path";
+import { join, normalize, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium } from "@playwright/test";
+import { chromium, type Page } from "@playwright/test";
+import ts from "typescript";
+
+export const PORCELAIN_PAPER_HEX = "#fcfbf9";
+export const BASALT_SURFACE_HEX = "#161a23";
+export const LARGE_BOLD_MIN_CONTRAST = 3.0;
+export const LABEL_MIN_CONTRAST = 3.8;
+
+export type DiagramTheme = "porcelain" | "basalt";
+
+export interface ContrastThresholdOptions {
+  largeBoldMinRatio?: number;
+  labelMinRatio?: number;
+}
+
+export interface SvgAuditInput {
+  id: string;
+  svg: string;
+  checkAlign?: boolean;
+}
+
+export interface SvgAuditOutcome {
+  id: string;
+  geometry: string[];
+  align: string[];
+  porcelainContrast: string[];
+  basaltContrast: string[];
+  issues: string[];
+}
 
 /**
  * 存量 CORE_26 页面配图对齐检查临时豁免清单（仅豁免新增对齐/宽高比/穿字/遮挡门禁，不豁免既有越界/重叠/字号检查）。
@@ -455,8 +485,480 @@ const BROWSER_ALIGN_SCAN_EXPR = `(async () => {
   return out;
 })()`;
 
+interface BrowserContrastParams {
+  theme: DiagramTheme;
+  bgHex: string;
+  varNames: readonly string[];
+  largeBoldMinRatio: number;
+  labelMinRatio: number;
+}
+
+/**
+ * 提取 src/design/tokens.css 的真实双主题语义变量（将 Tailwind v4 @theme 块展开为 :root），
+ * 确保无头 Chromium 舞台与生产阅读器在 Porcelain / Basalt 下的 CSS var(--color-*) 解析完全一致。
+ */
+export function buildThemeTokensCss(repoRoot: string): { css: string; colorVarNames: string[] } {
+  const tokensPath = join(repoRoot, "src", "design", "tokens.css");
+  const raw = readFileSync(tokensPath, "utf8");
+  const css = raw
+    .replace(/@import\s+[^;]+;/g, "")
+    .replace(/@source\s+[^;]+;/g, "")
+    .replace(/@theme\s*\{/g, ":root {");
+  const colorVarNames = Array.from(
+    new Set(Array.from(css.matchAll(/(--color-[a-z0-9-]+)\s*:/gi), (m) => m[1]!)),
+  ).sort();
+  return { css, colorVarNames };
+}
+
+/**
+ * 直接从单一真相源 src/content/wiki/svg-obsidian.ts 转译浏览器可执行脚本，
+ * 保证门禁执行的 Basalt 夜间重映射与 WikiDiagram 生产实现零漂移。
+ */
+export function buildObsidianRuntimeScript(repoRoot: string): string {
+  const obsidianPath = join(repoRoot, "src", "content", "wiki", "svg-obsidian.ts");
+  const source = readFileSync(obsidianPath, "utf8");
+  const transpiled = ts
+    .transpileModule(source, {
+      compilerOptions: {
+        module: ts.ModuleKind.ESNext,
+        target: ts.ScriptTarget.ES2022,
+      },
+    })
+    .outputText.replace(/^export\s+/gm, "");
+  return `(() => {\n${transpiled}\nwindow.syncObsidianSvgDom = syncObsidianSvgDom;\n})();`;
+}
+
+export function inlineLocalSvgImages(markup: string, repoRoot: string): string {
+  return markup.replace(
+    /(<image\b[^>]*\b(?:href|xlink:href)=["'])(\.\/wiki-illustrations\/[^"']+)(["'])/gi,
+    (full, prefix: string, relHref: string, suffix: string) => {
+      const diskPath = normalize(join(repoRoot, "public", relHref.slice(2)));
+      if (!diskPath.startsWith(repoRoot) || !existsSync(diskPath)) return full;
+      const mimeType = diskPath.endsWith(".png") ? "image/png" : "image/webp";
+      const b64 = readFileSync(diskPath).toString("base64");
+      return `${prefix}data:${mimeType};base64,${b64}${suffix}`;
+    },
+  );
+}
+
+const BROWSER_CONTRAST_RUNTIME_JS = `window.__scanContrastInTheme = async (cfg) => {
+  const isDark = cfg.theme === "basalt";
+  if (isDark) document.documentElement.setAttribute("data-theme", "basalt");
+  else document.documentElement.removeAttribute("data-theme");
+  document.body.style.background = cfg.bgHex;
+
+  const stage = document.getElementById("stage");
+  const svg = document.querySelector("svg");
+  if (!stage || !svg) return ["[" + cfg.theme + "] missing <svg> root"];
+
+  if (typeof window.syncObsidianSvgDom !== "function") {
+    return ["[" + cfg.theme + "] missing syncObsidianSvgDom runtime"];
+  }
+  window.syncObsidianSvgDom(stage, isDark);
+  svg.style.backgroundColor = cfg.bgHex;
+  stage.getBoundingClientRect();
+
+  const vb = svg.viewBox && svg.viewBox.baseVal;
+  const vx = vb ? vb.x : 0;
+  const vy = vb ? vb.y : 0;
+  const vw = vb && vb.width > 0 ? vb.width : Number(svg.getAttribute("width")) || 900;
+  const vh = vb && vb.height > 0 ? vb.height : Number(svg.getAttribute("height")) || 600;
+  const svgCtm = svg.getScreenCTM();
+  if (!svgCtm) return ["[" + cfg.theme + "] missing SVG screen CTM"];
+  const rootInv = svgCtm.inverse();
+
+  const parseColor = (raw) => {
+    const s = raw.trim().toLowerCase();
+    if (!s || s === "none" || s === "transparent") return null;
+    const m = /^rgba?\\(\\s*([\\d.]+)\\s*,\\s*([\\d.]+)\\s*,\\s*([\\d.]+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)$/.exec(s);
+    if (!m) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] !== undefined ? Number(m[4]) : 1];
+  };
+
+  const relLum = (r, g, b) => {
+    const lin = (c) => {
+      const s = c / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+
+  const contrastRatio = (c1, c2) => {
+    const l1 = relLum(c1[0], c1[1], c1[2]);
+    const l2 = relLum(c2[0], c2[1], c2[2]);
+    return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+  };
+
+  const toHex = (r, g, b) => {
+    const h = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0");
+    return "#" + h(r) + h(g) + h(b);
+  };
+
+  const ancestorGroupOpacity = (textEl) => {
+    let op = 1;
+    let cur = textEl.parentElement;
+    while (cur && cur !== document.body) {
+      const o = Number.parseFloat(getComputedStyle(cur).opacity || "1");
+      if (Number.isFinite(o)) op *= o;
+      if (cur === svg) break;
+      cur = cur.parentElement;
+    }
+    return op;
+  };
+
+  const selfTextOpacity = (parentEl, textEl) => {
+    let op = 1;
+    let cur = parentEl;
+    while (cur && cur !== document.body) {
+      const o = Number.parseFloat(getComputedStyle(cur).opacity || "1");
+      if (Number.isFinite(o)) op *= o;
+      if (cur === textEl) break;
+      cur = cur.parentElement;
+    }
+    return op;
+  };
+
+  const issues = [];
+  const runs = [];
+  const textEls = Array.from(svg.querySelectorAll("text")).filter(
+    (t) => !t.closest("defs, clipPath, mask, pattern, symbol"),
+  );
+  textEls.forEach((t, tIdx) => {
+    const walker = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+      const txt = (node.nodeValue || "").trim();
+      const parentEl = node.parentElement;
+      if (txt && parentEl) {
+        const cs = getComputedStyle(parentEl);
+        if (cs.display !== "none" && cs.visibility !== "hidden") {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0.5 && r.height > 0.5);
+          if (rects.length > 0) {
+            const parsed = parseColor(cs.fill || "");
+            if (!parsed) {
+              issues.push(
+                "[" + cfg.theme + "] unmeasurable or invisible text fill (" + (cs.fill || "none") + '): "' +
+                txt.slice(0, 32) + '"',
+              );
+            } else {
+              const foRaw = Number.parseFloat(cs.fillOpacity || "1");
+              const fo = Number.isFinite(foRaw) ? foRaw : 1;
+              const selfOp = selfTextOpacity(parentEl, t);
+              const groupOp = ancestorGroupOpacity(t);
+              const fs = Number.parseFloat(cs.fontSize || "14") || 14;
+              const fw = Number.parseInt(cs.fontWeight || "400", 10) || (cs.fontWeight === "bold" ? 700 : 400);
+              const parentCtm = t.parentElement && t.parentElement.getScreenCTM ? t.parentElement.getScreenCTM() : svgCtm;
+              const parentInv = parentCtm ? parentCtm.inverse() : rootInv;
+              for (const cr of rects) {
+                const p1 = new DOMPoint(cr.left, cr.top).matrixTransform(rootInv);
+                const p2 = new DOMPoint(cr.right, cr.bottom).matrixTransform(rootInv);
+                const x = Math.min(p1.x, p2.x);
+                const y = Math.min(p1.y, p2.y);
+                const w = Math.abs(p2.x - p1.x);
+                const h = Math.abs(p2.y - p1.y);
+                if (w >= 1 && h >= 1) {
+                  const lp1 = new DOMPoint(cr.left, cr.top).matrixTransform(parentInv);
+                  const lp2 = new DOMPoint(cr.right, cr.bottom).matrixTransform(parentInv);
+                  runs.push({
+                    tIdx,
+                    label: txt.slice(0, 32),
+                    box: { x, y, w, h },
+                    localBox: {
+                      x: Math.min(lp1.x, lp2.x),
+                      y: Math.min(lp1.y, lp2.y),
+                      w: Math.abs(lp2.x - lp1.x),
+                      h: Math.abs(lp2.y - lp1.y),
+                    },
+                    fg: [parsed[0], parsed[1], parsed[2], parsed[3] * fo * selfOp],
+                    rawFill: cs.fill,
+                    fillOpacity: fo,
+                    selfOpacity: selfOp,
+                    groupOpacity: groupOp,
+                    fontSize: fs,
+                    fontWeight: fw,
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+      node = walker.nextNode();
+    }
+  });
+
+  if (runs.length === 0) return issues;
+
+  const rootCs = getComputedStyle(document.documentElement);
+  const decls = [];
+  for (const v of cfg.varNames) {
+    const val = rootCs.getPropertyValue(v).trim();
+    if (val) decls.push(v + ":" + val + ";");
+  }
+  const inheritedColor = getComputedStyle(svg).color;
+
+  const rasterizeSvgClone = async (cloneEl, canvasKey) => {
+    cloneEl.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+    cloneEl.setAttribute("width", String(vw));
+    cloneEl.setAttribute("height", String(vh));
+    cloneEl.setAttribute("viewBox", vx + " " + vy + " " + vw + " " + vh);
+    cloneEl.style.backgroundColor = "";
+    cloneEl.style.color = inheritedColor;
+    const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
+    styleEl.textContent = ":root, svg { " + decls.join(" ") + " }";
+    cloneEl.insertBefore(styleEl, cloneEl.firstChild);
+
+    const xml = new XMLSerializer().serializeToString(cloneEl);
+    const blob = new Blob([xml], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const img = await new Promise((resolveImg) => {
+      const im = new Image();
+      im.onload = () => resolveImg(im);
+      im.onerror = () => resolveImg(null);
+      im.src = url;
+    });
+    URL.revokeObjectURL(url);
+    if (!img) return null;
+
+    const cw = Math.max(1, Math.ceil(vw));
+    const ch = Math.max(1, Math.ceil(vh));
+    const canvas = window[canvasKey] || document.createElement("canvas");
+    window[canvasKey] = canvas;
+    if (canvas.width !== cw) canvas.width = cw;
+    if (canvas.height !== ch) canvas.height = ch;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.fillStyle = cfg.bgHex;
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(img, 0, 0, vw, vh);
+    return { pixels: ctx.getImageData(0, 0, cw, ch).data, cw, ch };
+  };
+
+  const bgClone = svg.cloneNode(true);
+  for (const t of Array.from(bgClone.querySelectorAll("text"))) {
+    t.setAttribute("visibility", "hidden");
+  }
+  const bgRaster = await rasterizeSvgClone(bgClone, "__svgGeoCanvas");
+  if (!bgRaster) return [...issues, "[" + cfg.theme + "] failed to rasterize SVG backdrop for contrast scan"];
+
+  // When any text run sits inside a semi-transparent ancestor group (<g opacity < 1>),
+  // rasterize a second probe pass placing solid foreground rects inside the exact same
+  // ancestor groups so Skia performs bit-exact SVG group-opacity compositing.
+  const needsGroupProbe = runs.some((r) => r.groupOpacity < 0.999);
+  let fgPixels = null;
+  if (needsGroupProbe) {
+    const fgClone = svg.cloneNode(true);
+    const cloneTexts = Array.from(fgClone.querySelectorAll("text")).filter(
+      (t) => !t.closest("defs, clipPath, mask, pattern, symbol"),
+    );
+    for (const r of runs) {
+      if (r.groupOpacity >= 0.999) continue;
+      const targetText = cloneTexts[r.tIdx];
+      if (!targetText || !targetText.parentElement) continue;
+      const probe = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      probe.setAttribute("x", String(r.localBox.x));
+      probe.setAttribute("y", String(r.localBox.y));
+      probe.setAttribute("width", String(r.localBox.w));
+      probe.setAttribute("height", String(r.localBox.h));
+      probe.setAttribute("fill", r.rawFill);
+      probe.setAttribute("fill-opacity", String(r.fillOpacity));
+      probe.setAttribute("opacity", String(r.selfOpacity));
+      probe.setAttribute("stroke", "none");
+      targetText.parentElement.insertBefore(probe, targetText);
+    }
+    for (const t of Array.from(fgClone.querySelectorAll("text"))) {
+      t.setAttribute("visibility", "hidden");
+    }
+    const fgRaster = await rasterizeSvgClone(fgClone, "__svgGeoFgCanvas");
+    if (!fgRaster) return [...issues, "[" + cfg.theme + "] failed to rasterize SVG group-opacity foreground probe"];
+    fgPixels = fgRaster.pixels;
+  }
+
+  const { pixels, cw, ch } = bgRaster;
+  for (const r of runs) {
+    const bx = r.box.x - vx;
+    const by = r.box.y - vy;
+    const padX = Math.min(2, r.box.w * 0.16);
+    const padY = Math.min(3, r.box.h * 0.25);
+    const x0 = bx + padX;
+    const x1 = bx + r.box.w - padX;
+    const y0 = by + padY;
+    const y1 = by + r.box.h - padY;
+    const nx = Math.min(11, Math.max(3, Math.ceil(Math.max(1, x1 - x0) / 10)));
+    const ny = 3;
+    const samples = [];
+    const fa = Math.max(0, Math.min(1, r.fg[3]));
+    const useFgProbe = Boolean(fgPixels && r.groupOpacity < 0.999);
+    for (let iy = 0; iy < ny; iy++) {
+      const sy = ny === 1 ? (y0 + y1) / 2 : y0 + ((y1 - y0) * iy) / (ny - 1);
+      const py = Math.max(0, Math.min(ch - 1, Math.round(sy)));
+      for (let ix = 0; ix < nx; ix++) {
+        const sx = nx === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * ix) / (nx - 1);
+        const px = Math.max(0, Math.min(cw - 1, Math.round(sx)));
+        const idx = (py * cw + px) * 4;
+        const br = pixels[idx];
+        const bg = pixels[idx + 1];
+        const bb = pixels[idx + 2];
+        const er = useFgProbe ? fgPixels[idx] : r.fg[0] * fa + br * (1 - fa);
+        const eg = useFgProbe ? fgPixels[idx + 1] : r.fg[1] * fa + bg * (1 - fa);
+        const eb = useFgProbe ? fgPixels[idx + 2] : r.fg[2] * fa + bb * (1 - fa);
+        samples.push({
+          cr: contrastRatio([er, eg, eb], [br, bg, bb]),
+          bgHex: toHex(br, bg, bb),
+          fgHex: toHex(er, eg, eb),
+        });
+      }
+    }
+    samples.sort((a, b) => a.cr - b.cr);
+    const med = samples[Math.floor(samples.length / 2)];
+    const required = r.fontSize >= 14.95 || r.fontWeight >= 700 ? cfg.largeBoldMinRatio : cfg.labelMinRatio;
+    if (med.cr < required) {
+      issues.push(
+        "[" + cfg.theme + "] low contrast (" + med.cr.toFixed(2) + ":1 < " + required.toFixed(1) +
+        ":1, fg " + med.fgHex + " on bg " + med.bgHex + ", " + r.fontSize.toFixed(1) +
+        "px w" + r.fontWeight + '): "' + r.label + '"',
+      );
+    }
+  }
+  return issues;
+};`;
+
+async function scanContrastInTheme(page: Page, params: BrowserContrastParams): Promise<string[]> {
+  return (await page.evaluate(
+    (cfg: BrowserContrastParams) =>
+      (
+        window as unknown as {
+          __scanContrastInTheme: (c: BrowserContrastParams) => Promise<string[]>;
+        }
+      ).__scanContrastInTheme(cfg),
+    params,
+  )) as string[];
+}
+
+export function buildStageHtml(repoRoot: string): { html: string; colorVarNames: string[] } {
+  const { css: tokensCss, colorVarNames } = buildThemeTokensCss(repoRoot);
+  const obsidianJs = buildObsidianRuntimeScript(repoRoot);
+  const fontUrl = (rel: string) => pathToFileURL(join(repoRoot, rel)).href;
+  const html = `<!doctype html><html><head><meta charset="utf-8">
+    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource-variable/inter/index.css")}">
+    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/400.css")}">
+    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/500.css")}">
+    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/700.css")}">
+    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/jetbrains-mono/400.css")}">
+    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/jetbrains-mono/700.css")}">
+    <style>
+      ${tokensCss}
+      :root {
+        --font-sans: "Inter Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+        --font-mono: "JetBrains Mono", "Consolas", "Menlo", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
+      }
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+      body { margin: 0; padding: 0; background: ${PORCELAIN_PAPER_HEX}; color: var(--color-ink); font-family: var(--font-sans); }
+      svg { font-family: var(--font-sans); display: block; }
+    </style>
+    <script>${obsidianJs}\n${BROWSER_CONTRAST_RUNTIME_JS}</script>
+  </head><body id="stage"></body></html>`;
+  return { html, colorVarNames };
+}
+
+export async function auditSvgBatch(
+  items: readonly SvgAuditInput[],
+  options: ContrastThresholdOptions & { repoRoot?: string; concurrency?: number } = {},
+): Promise<SvgAuditOutcome[]> {
+  if (items.length === 0) return [];
+  const repoRoot = options.repoRoot ?? process.cwd();
+  const largeBoldMinRatio = options.largeBoldMinRatio ?? LARGE_BOLD_MIN_CONTRAST;
+  const labelMinRatio = options.labelMinRatio ?? LABEL_MIN_CONTRAST;
+  const { html: stageHtml, colorVarNames } = buildStageHtml(repoRoot);
+
+  const stageDir = mkdtempSync(join(tmpdir(), "wiki-svg-geo-"));
+  const stageFile = join(stageDir, "stage.html");
+  writeFileSync(stageFile, stageHtml, "utf8");
+  const stageUrl = pathToFileURL(stageFile).href;
+
+  const browser = await chromium.launch({ headless: true });
+  const workerCount = Math.max(1, Math.min(options.concurrency ?? 4, items.length));
+  const outcomes = new Array<SvgAuditOutcome>(items.length);
+  let cursor = 0;
+
+  try {
+    const pages = await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        const p = await browser.newPage({ viewport: { width: 1200, height: 1600 } });
+        await p.goto(stageUrl, { waitUntil: "load" });
+        return p;
+      }),
+    );
+
+    await Promise.all(
+      pages.map(async (page) => {
+        while (true) {
+          const idx = cursor++;
+          if (idx >= items.length) break;
+          const item = items[idx]!;
+          const svgMarkup = inlineLocalSvgImages(item.svg, repoRoot);
+
+          await page.evaluate(
+            async ({ markup, bgHex }) => {
+              document.documentElement.removeAttribute("data-theme");
+              document.body.style.background = bgHex;
+              const stage = document.getElementById("stage");
+              if (stage) {
+                stage.innerHTML = markup;
+                stage.getBoundingClientRect();
+              }
+              const svgEl = document.querySelector("svg");
+              if (svgEl) {
+                for (const t of Array.from(svgEl.querySelectorAll("text"))) t.getBBox();
+              }
+              await document.fonts.ready;
+              await new Promise((r) => requestAnimationFrame(() => r(undefined)));
+            },
+            { markup: svgMarkup, bgHex: PORCELAIN_PAPER_HEX },
+          );
+
+          const geometry = (await page.evaluate(BROWSER_SCAN_EXPR)) as string[];
+          const shouldCheckAlign = item.checkAlign ?? !FROZEN_CORE_26_ALIGN_ALLOWLIST.has(item.id);
+          const align = shouldCheckAlign ? ((await page.evaluate(BROWSER_ALIGN_SCAN_EXPR)) as string[]) : [];
+          const porcelainContrast = await scanContrastInTheme(page, {
+            theme: "porcelain",
+            bgHex: PORCELAIN_PAPER_HEX,
+            varNames: colorVarNames,
+            largeBoldMinRatio,
+            labelMinRatio,
+          });
+          const basaltContrast = await scanContrastInTheme(page, {
+            theme: "basalt",
+            bgHex: BASALT_SURFACE_HEX,
+            varNames: colorVarNames,
+            largeBoldMinRatio,
+            labelMinRatio,
+          });
+          const issues = [...geometry, ...align, ...porcelainContrast, ...basaltContrast];
+          outcomes[idx] = {
+            id: item.id,
+            geometry,
+            align,
+            porcelainContrast,
+            basaltContrast,
+            issues,
+          };
+        }
+      }),
+    );
+  } finally {
+    await browser.close();
+    rmSync(stageDir, { recursive: true, force: true });
+  }
+
+  return outcomes;
+}
+
 async function main(): Promise<void> {
-  const diagramsDir = join(process.cwd(), "wiki", "diagrams");
+  const root = process.cwd();
+  const diagramsDir = join(root, "wiki", "diagrams");
   const filterIds = new Set(process.argv.slice(2).map((s) => s.replace(/\.svg$/i, "")));
   const allSvgs = readdirSync(diagramsDir)
     .filter((f) => f.endsWith(".svg"))
@@ -468,76 +970,19 @@ async function main(): Promise<void> {
     process.exit(1);
   }
 
-  const root = process.cwd();
-  const fontUrl = (rel: string) => pathToFileURL(join(root, rel)).href;
-  const stageHtml = `<!doctype html><html><head><meta charset="utf-8">
-    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource-variable/inter/index.css")}">
-    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/400.css")}">
-    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/500.css")}">
-    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/noto-sans-sc/700.css")}">
-    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/jetbrains-mono/400.css")}">
-    <link rel="stylesheet" href="${fontUrl("node_modules/@fontsource/jetbrains-mono/700.css")}">
-    <style>
-      :root {
-        --font-sans: "Inter Variable", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-        --font-mono: "JetBrains Mono", "Consolas", "Menlo", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", monospace;
-      }
-      body { margin: 0; padding: 0; background: #fbfaf6; font-family: var(--font-sans); }
-      svg { font-family: var(--font-sans); }
-    </style></head><body id="stage"></body></html>`;
+  const inputs: SvgAuditInput[] = allSvgs.map((file) => {
+    const id = file.slice(0, -4);
+    return {
+      id,
+      svg: readFileSync(join(diagramsDir, file), "utf8"),
+      checkAlign: !FROZEN_CORE_26_ALIGN_ALLOWLIST.has(id),
+    };
+  });
 
-  const inlineLocalImages = (markup: string): string =>
-    markup.replace(
-      /(<image\b[^>]*\b(?:href|xlink:href)=["'])(\.\/wiki-illustrations\/[^"']+)(["'])/gi,
-      (full, prefix: string, relHref: string, suffix: string) => {
-        const diskPath = normalize(join(root, "public", relHref.slice(2)));
-        if (!diskPath.startsWith(root) || !existsSync(diskPath)) return full;
-        const mimeType = diskPath.endsWith(".png") ? "image/png" : "image/webp";
-        const b64 = readFileSync(diskPath).toString("base64");
-        return `${prefix}data:${mimeType};base64,${b64}${suffix}`;
-      },
-    );
-
-  const stageDir = mkdtempSync(join(tmpdir(), "wiki-svg-geo-"));
-  const stageFile = join(stageDir, "stage.html");
-  writeFileSync(stageFile, stageHtml, "utf8");
-
-  const browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage({ viewport: { width: 1200, height: 1600 } });
-  const defects: SvgDefect[] = [];
-
-  try {
-    await page.goto(pathToFileURL(stageFile).href, { waitUntil: "load" });
-    for (const file of allSvgs) {
-      const svgMarkup = inlineLocalImages(readFileSync(join(diagramsDir, file), "utf8"));
-      await page.evaluate(async (markup) => {
-        const stage = document.getElementById("stage");
-        if (stage) {
-          stage.innerHTML = markup;
-          stage.getBoundingClientRect();
-        }
-        const svgEl = document.querySelector("svg");
-        if (svgEl) {
-          for (const t of Array.from(svgEl.querySelectorAll("text"))) t.getBBox();
-        }
-        await document.fonts.ready;
-        await new Promise((r) => requestAnimationFrame(() => r(undefined)));
-      }, svgMarkup);
-
-      const issues = (await page.evaluate(BROWSER_SCAN_EXPR)) as string[];
-      const diagramId = file.slice(0, -4);
-      if (!FROZEN_CORE_26_ALIGN_ALLOWLIST.has(diagramId)) {
-        const alignIssues = (await page.evaluate(BROWSER_ALIGN_SCAN_EXPR)) as string[];
-        issues.push(...alignIssues);
-      }
-      if (issues.length > 0) {
-        defects.push({ file, issues });
-      }
-    }
-  } finally {
-    await browser.close();
-    rmSync(stageDir, { recursive: true, force: true });
-  }
+  const outcomes = await auditSvgBatch(inputs, { repoRoot: root });
+  const defects: SvgDefect[] = outcomes
+    .filter((o) => o.issues.length > 0)
+    .map((o) => ({ file: `${o.id}.svg`, issues: o.issues }));
 
   if (defects.length > 0) {
     for (const d of defects) {
@@ -550,14 +995,19 @@ async function main(): Promise<void> {
       }
     }
     console.error(
-      `\nSVG 几何检查失败：${defects.length} / ${allSvgs.length} 张图存在越界、重叠、字号或对齐违例`,
+      `\nSVG 几何与双主题对比度检查失败：${defects.length} / ${allSvgs.length} 张图存在越界、重叠、字号、对齐或 Porcelain/Basalt 对比度违例`,
     );
     process.exit(1);
   }
 
   console.log(
-    `ok SVG 几何检查通过（${allSvgs.length} 张图零越界、零碰撞、字号 ≥12px；非 CORE_26 全量通过对齐/宽高比/遮挡/穿字门禁，冻结豁免 CORE_26 ${FROZEN_CORE_26_ALIGN_ALLOWLIST.size} 张）`,
+    `ok SVG 几何与双主题对比度检查通过（${allSvgs.length} 张图零越界、零碰撞、字号 ≥12px，Porcelain + Basalt 双主题像素对比度全绿；非 CORE_26 全量通过对齐/宽高比/遮挡/穿字门禁，冻结豁免 CORE_26 ${FROZEN_CORE_26_ALIGN_ALLOWLIST.size} 张）`,
   );
 }
 
-void main();
+const isDirectRun =
+  process.argv[1] !== undefined && pathToFileURL(resolve(process.argv[1])).href === import.meta.url;
+
+if (isDirectRun) {
+  void main();
+}

@@ -71,7 +71,7 @@
   text-align: left;
 }
 .wiki-inference-chapters :where(button) span {
-  font: 11px var(--font-mono);
+  font: 12px var(--font-mono);
   opacity: 0.72;
 }
 .wiki-inference-chapters button[aria-pressed="true"] {
@@ -80,7 +80,7 @@
   font-weight: 650;
 }
 .wiki-inference-eyebrow {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.1em;
 }
 :is(.wiki-inference-current, .wiki-cache-current) h4 {
@@ -241,21 +241,5 @@
   .wiki-inference-ledger {
     border-top: 0;
     padding-top: 0;
-  }
-}
-@media (max-width: 650px) {
-  .wiki-scene[data-kind="inference-mechanism"] .wiki-scene-canvas {
-    min-width: 620px;
-    height: 760px;
-  }
-  .wiki-inference-readout {
-    display: block;
-  }
-  .wiki-inference-current {
-    margin-bottom: 20px;
-  }
-  .wiki-scene[data-cache] .wiki-scene-canvas {
-    min-width: 0;
-    height: 520px;
   }
 }

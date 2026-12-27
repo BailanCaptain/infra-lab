@@ -48,7 +48,7 @@
     <g>
       <rect x="459" y="45" width="428" height="54" rx="11" fill="#cbe9e2"/>
       <text x="474" y="69" font-size="16" font-weight="700" fill="#065f56">✓ FlashAttention：片上分块流式归约</text>
-      <text x="474" y="90" font-weight="600" fill="#087f73">不改数学结果，显存收敛回 O(N) 线性规模</text>
+      <text x="474" y="90" font-weight="600" fill="#065f56">不改数学结果，显存收敛回 O(N) 线性规模</text>
     </g>
     <g>
       <rect x="474" y="112" width="398" height="68" rx="8" fill="#ddf4ef" stroke="#79aaa1" stroke-width="1.2"/>

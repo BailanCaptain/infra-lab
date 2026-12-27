@@ -1,3 +1,5 @@
+import type { CompareWorkbenchRunsOptions } from "./trace/exportBuilder";
+import type { WorkbenchComparisonReport, WorkbenchSimulationRun } from "./trace/types";
 import type {
   ComparisonReportV2,
   DivergenceFact,
@@ -9,11 +11,6 @@ import type {
   RequestLifecycleV2,
   RequestPhaseV2,
 } from "./workbenchContracts";
-import type {
-  CompareWorkbenchRunsOptions,
-  WorkbenchComparisonReport,
-  WorkbenchSimulationRun,
-} from "./workbenchTrace";
 import { getOrBuildWorkbenchV2Ledger, type WorkbenchV2Ledger } from "./workbenchV2Ledger";
 import { createPlayableSourceFromLedger, queryPlayableStageSnapshotV2 } from "./workbenchV2Query";
 

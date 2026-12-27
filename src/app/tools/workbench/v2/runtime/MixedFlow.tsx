@@ -18,7 +18,7 @@ import {
 } from "./RuntimeDetails";
 
 const pct = (v: number) => `${v * 100}%`;
-function BatchBudget({ lane }: { lane: RuntimeLane }) {
+function BatchBudget({ lane, highlight }: { lane: RuntimeLane; highlight?: boolean }) {
   const { step } = lane;
   const total = step?.scheduledTokens ?? 0;
   const budget = step?.tokenBudget ?? lane.ld.tokenBudget;
@@ -29,7 +29,7 @@ function BatchBudget({ lane }: { lane: RuntimeLane }) {
   const g = batchRulerGeometry(budget, decode, prefill);
   const first = chunks[0];
   return (
-    <section className="wb2-budget-panel">
+    <section className="wb2-budget-panel" data-causal-match={highlight ? "true" : undefined}>
       <h3>
         本步混合批次与 Token 预算尺（{num(total)} / {num(budget)} tok）
       </h3>
@@ -72,7 +72,7 @@ function BatchBudget({ lane }: { lane: RuntimeLane }) {
   );
 }
 
-function StepStretch({ lane }: { lane: RuntimeLane }) {
+function StepStretch({ lane, highlight }: { lane: RuntimeLane; highlight?: boolean }) {
   const { step, previous } = lane;
   const prev = previous ? durationOf(previous) : null,
     current = step ? durationOf(step) : 0;
@@ -82,7 +82,12 @@ function StepStretch({ lane }: { lane: RuntimeLane }) {
   const pure = previous?.members.every((m) => m.phase === "decode");
   const delta = g.delta === null ? "" : ` (${g.delta >= 0 ? "+" : ""}${g.delta.toFixed(1)} ms)`;
   return (
-    <section className="wb2-stretch" data-testid="wb2-stretch" data-domain={g.domain}>
+    <section
+      className="wb2-stretch"
+      data-testid="wb2-stretch"
+      data-domain={g.domain}
+      data-causal-match={highlight ? "true" : undefined}
+    >
       <h3>
         单步耗时拉伸对照尺 <small>（同批 ITL 毛刺成因）</small>
       </h3>
@@ -143,11 +148,13 @@ function Preemption({
   seek,
   pending,
   trace,
+  highlight,
 }: {
   trace: SceneProps["trace"];
   lane: RuntimeLane;
   seek: SceneProps["seek"];
   pending: number[];
+  highlight?: boolean;
 }) {
   const p = lane.preemption;
   const e = p?.event;
@@ -165,7 +172,12 @@ function Preemption({
       ]
     : ["KV 不足时触发", "选择队尾请求回退", "释放已分配的 KV 块", "回到等待队列重算"];
   return (
-    <article className="wb2-node wb2-preempt" data-testid="wb2-preemption" data-passive={!!trace && !p}>
+    <article
+      className="wb2-node wb2-preempt"
+      data-testid="wb2-preemption"
+      data-passive={!!trace && !p}
+      data-causal-match={highlight ? "true" : undefined}
+    >
       <h3>{trace && p ? "④ " : ""}Preempted · 抢占释放链</h3>
       {p ? (
         <button className="wb2-jump" type="button" onClick={() => seek(p.timeMs)}>
@@ -275,25 +287,35 @@ export function MixedFlow(props: SceneProps) {
       <article className="wb2-node wb2-engine">
         <header>
           <h3>
-            {trace ? "③ " : ""}单机混部执行引擎 · Node 0{" "}
+            {trace ? "③ " : ""}
+            {c.instanceCount > 1
+              ? `多实例混部执行引擎 · ${c.instanceCount} 实例`
+              : "单机混部执行引擎 · Node 0"}{" "}
             <small>
-              （{hardware.totalPhysicalCards} 卡 {hardware.totalRanks} Die · Step #{step?.stepIndex ?? "—"}）
+              （{hardware.totalPhysicalCards} 卡 {hardware.totalRanks} Die
+              {c.dpSize > 1 ? ` · DP${c.dpSize}` : ""} · Step #{step?.stepIndex ?? "—"}）
             </small>
           </h3>
           <InspectButton lane={lane} inspect={inspect} />
         </header>
-        <BatchBudget lane={lane} />
-        <StepStretch lane={lane} />
+        <BatchBudget lane={lane} highlight={props.causalSegment === "activation"} />
+        <StepStretch
+          lane={lane}
+          highlight={props.causalSegment === "weight" || props.causalSegment === "activation"}
+        />
         <LayerProgress playing={props.playing} replay={replay} lane={lane} t={fact.t} wide />
-        <section className="wb2-die-section">
+        <section
+          className="wb2-die-section"
+          data-causal-match={props.causalSegment === "kv" ? "true" : undefined}
+        >
           <b>
             {hardware.totalRanks} Die 对称 Paged KV 细槽尺（{num(resource.usedBlocks)} /{" "}
             {num(resource.totalBlocks)} 块 · {(100 * ratio).toFixed(1)}%）
           </b>
           <div className="wb2-die-tracks">
             {replay.src.deployment.rankBindings.map((rank) => (
-              <span key={rank.rank} data-die={rank.rank}>
-                D{rank.rank}
+              <span key={`${rank.instanceId}:${rank.rank}`} data-die={rank.rank}>
+                {c.instanceCount > 1 ? `${rank.instanceId}·D${rank.rank}` : `D${rank.rank}`}
                 <i>
                   <b style={{ width: pct(ratio) }} />
                 </i>
@@ -308,6 +330,7 @@ export function MixedFlow(props: SceneProps) {
           seek={seek}
           pending={g.preempted.map((r) => r.id)}
           trace={trace}
+          highlight={props.causalSegment === "kv" || props.causalSegment === "reserve"}
         />
         <Pulse lane={lane} trace={trace} />
       </div>

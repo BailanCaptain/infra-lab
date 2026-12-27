@@ -2,7 +2,7 @@ mode: native-svg
 id: paged-attention-specimen-exec-flow
 caption: >-
   PagedAttention 主机块池调度到昇腾 NPU 原地分页读写链路（v0.30.0 主基线）：上层由主机侧 KVCacheManager 与 BlockPool 在双向空闲链表上流转块号，同步 block_table 到设备，再由设备计算 slot_mapping；下层在 NPU 上经 reshape_and_cache 离散落槽写入 HBM 物理块池，再由融合算子 FIA 原地跨块读取。
-size: [1160, 684]
+size: [1040, 684]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/core/block_pool.py#L143-L203'
     symbols: ['BlockPool', 'free_block_queue', 'null_block']

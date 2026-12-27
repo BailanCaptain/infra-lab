@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 import { gapKey, listGaps, recordGapObservation, selfContained, splitGapAlias } from "./gap-ledger";
-import { enqueueTask, listTasks, readTask, runTask } from "./queue";
+import { listTasks } from "./queue";
 import { wikiFixture } from "./test-fixture";
 
 const fixtures: ReturnType<typeof wikiFixture>[] = [];
@@ -82,25 +82,18 @@ it("read-only inspection creates nothing and a damaged ledger is not reset", asy
   expect(readFileSync(join(f.root, "wiki/_gaps.json"), "utf8")).toBe("damaged");
 });
 
-it("reopens a closed gap only after three new observations while retaining its old acceptance and ignoring corrupt queue files", async () => {
+it("ignores legacy retired _jobs/queue files completely when listing or recording gaps", async () => {
   const f = setup();
-  // Corrupt queue file before _gaps.json exists must not cause listGaps to throw or scan queue
+  // Corrupt or retired queue files under wiki/_jobs/queue must never be scanned or cause errors
   f.write(`wiki/_jobs/queue/${"f".repeat(64)}.json`, "{corrupt-legacy-queue-json");
   expect(listGaps(f.root)).toEqual([]);
 
   for (let i = 0; i < 3; i++) await recordGapObservation(f.root, observation());
-  const key = listGaps(f.root)[0]!.key;
-  const old = await enqueueTask(f.root, { kind: "gap", key });
-  await runTask(f.root, old.id, async () => ({ state: "closed", result: { closureObservationCount: 3 } }));
-  expect(listGaps(f.root)[0]).toMatchObject({ state: "closed", count: 3, pendingCount: 0 });
-  for (let i = 0; i < 2; i++) await recordGapObservation(f.root, observation());
-  expect(listGaps(f.root)[0]).toMatchObject({ state: "collecting", count: 5, pendingCount: 2 });
+  expect(listGaps(f.root)[0]).toMatchObject({ state: "awaiting-assessment", count: 3, pendingCount: 3 });
   const event = observation();
   await recordGapObservation(f.root, event);
   await recordGapObservation(f.root, event);
-  expect(listGaps(f.root)[0]).toMatchObject({ state: "awaiting-assessment", count: 6, pendingCount: 3 });
-  // Only the explicitly created historical closed task exists (plus the ignored corrupt file); no auto-enqueued gap task
-  expect(readTask(f.root, old.id).state).toBe("closed");
+  expect(listGaps(f.root)[0]).toMatchObject({ state: "awaiting-assessment", count: 4, pendingCount: 4 });
 });
 
 // 2026-09-23：HCCL 那一问因为先聊过 Block Table、后来又直接问，被记成了两条缺口。
@@ -166,7 +159,7 @@ it("判为同一题的不同说法记成那条缺口的别名；之后同样的�
   expect(listGaps(f.root)).toHaveLength(2);
 });
 
-it("判错了人可以拆开：别名那几次提问拆回自己的缺口，已关闭任务的关闭计数同步减掉", async () => {
+it("判错了人可以拆开：别名那几次提问拆回自己的缺口，且不读写已退役的队列目录", async () => {
   const f = setup();
   const original = "chunk_config 在 main 上默认开启吗？";
   const paraphrase = "main 分支里 chunk_config 是不是默认就打开的？";
@@ -175,8 +168,6 @@ it("判错了人可以拆开：别名那几次提问拆回自己的缺口，已�
   const sameAs = { entryKey: key, decision: "d".repeat(64) };
   await recordGapObservation(f.root, observation(paraphrase), undefined, sameAs);
   await recordGapObservation(f.root, observation(original));
-  const task = await enqueueTask(f.root, { kind: "gap", key });
-  await runTask(f.root, task.id, async () => ({ state: "closed", result: { closureObservationCount: 3 } }));
   await recordGapObservation(f.root, observation(paraphrase));
 
   await splitGapAlias(f.root, gapKey(paraphrase, []));
@@ -186,8 +177,7 @@ it("判错了人可以拆开：别名那几次提问拆回自己的缺口，已�
     [paraphrase, 2],
   ]);
   expect(gaps[0]!.aliases ?? []).toEqual([]);
-  // 关闭时数到的 3 次里有 1 次是被拆走的说法；关闭后才来的那次不在 3 次之内，不多减，且不自动新建队列任务
-  expect(readTask(f.root, task.id).result?.closureObservationCount).toBe(2);
-  expect(listTasks(f.root)).toHaveLength(1);
+  expect(existsSync(join(f.root, "wiki/_jobs/queue"))).toBe(false);
+  expect(listTasks(f.root)).toEqual([]);
   await expect(splitGapAlias(f.root, "f".repeat(64))).rejects.toThrow(/别名/);
 });

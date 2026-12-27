@@ -1,10 +1,10 @@
 import { inferEffectiveSpeculativeMethod } from "../../doctor/cliParser";
-import type { AscendFamily, AscendTargetVersion } from "../../rules/types";
+import type { AscendTargetVersion } from "../../rules/types";
 import type { Model } from "../catalog";
-import type { WeightPrecision } from "../deployCalculator";
 import { getAscendCalcCard } from "../deployCards";
 import { defaultSpeculativeMethod } from "../draftWeights";
 import type { PoolDeployInput } from "../pdDeployCalculator";
+import { SUPPORT_MATRIX_PRECISION_LABEL } from "../precisions";
 import { matrixRepos } from "./identity";
 import models from "./models.csv?raw";
 import versions from "./versions.csv?raw";
@@ -29,21 +29,6 @@ for (const row of matrix) {
 }
 const examples = read(weights);
 const software = read(versions);
-const docker: Record<AscendFamily, string> = {
-  A2: "Dockerfile",
-  A3: "Dockerfile.a3",
-  A5: "Dockerfile.a5",
-  "310P": "Dockerfile.310p",
-};
-const precision: Record<WeightPrecision, string> = {
-  bf16: "BF16",
-  fp16: "FP16",
-  w4a8: "W4A8",
-  w8a8_dynamic: "W8A8",
-  w8a8: "W8A8",
-  fp8_block: "FP8 Block",
-  w8a8sc_310p: "W8A8SC",
-};
 
 export type SupportMark = "yes" | "no" | "unverified" | "retired" | "experimental" | "unknown";
 function mark(x?: string): SupportMark {
@@ -70,8 +55,8 @@ function official(m: Model) {
 }
 
 export function ascendSupport(m: Model, version: AscendTargetVersion, p: PoolDeployInput, split: boolean) {
-  const family = getAscendCalcCard(p.cardId).family;
-  const hardware = family === "A5" ? "950DT" : family;
+  const card = getAscendCalcCard(p.cardId);
+  const hardware = card.supportMatrixHardwareKey;
   const identity = official(m);
   const onBoard = (row: Record<string, string>) =>
     row.version === version && row.hardware!.split("/").includes(hardware);
@@ -92,7 +77,7 @@ export function ascendSupport(m: Model, version: AscendTargetVersion, p: PoolDep
   const state = mark(row?.state);
   // Newer matrices group the two series but explicitly limit feature cells to A3.
   const a2Restricted = hardware === "A2" && row?.onlyA3 === "1";
-  const mode = precision[p.weightPrecision];
+  const mode = SUPPORT_MATRIX_PRECISION_LABEL[p.weightPrecision];
   const relevant: string[] = [];
   if (p.tpSize > 1) relevant.push("TP");
   if (p.dpSize > 1) relevant.push("DP");
@@ -169,7 +154,7 @@ export function ascendSupport(m: Model, version: AscendTargetVersion, p: PoolDep
       torch: env.torch!,
       npu: env.npu!,
       transformers: env.transformers!,
-      image: base + docker[family],
+      image: base + card.dockerfileName,
       dependencies: base + "requirements.txt",
     },
   };

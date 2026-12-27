@@ -9,11 +9,13 @@ import {
 } from "@/sim/pareto/a3/workbenchSnapshots";
 import { leaderPath, type Point } from "@/viz2d/workbench/v2/leaderLayout";
 import type { DeploymentScene } from "../scene/mountDeploymentScene";
+import { type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
 
 interface Props {
   plan: DeploymentPlanSnapshot;
   selected: DeploymentDie;
   night: boolean;
+  causalSegment?: HbmCausalSegment | null;
   onPick: (die: DeploymentDie) => void;
 }
 
@@ -49,10 +51,11 @@ function drawLeader(canvas: HTMLCanvasElement, end: Point) {
 function Elevation({
   host,
   selected,
+  causalSegment,
   onPick,
-}: Pick<Props, "selected" | "onPick"> & { host: DeploymentHost }) {
+}: Pick<Props, "selected" | "causalSegment" | "onPick"> & { host: DeploymentHost }) {
   return (
-    <div className="wb2-elevation">
+    <div className="wb2-elevation" data-causal-segment={causalSegment ?? ""}>
       {host.dies.map((die) => (
         <button
           type="button"
@@ -61,13 +64,20 @@ function Elevation({
           aria-label={`${host.label} Card ${die.cardIndex} Die ${die.dieIndex}`}
           aria-pressed={die.key === selected.key}
         >
-          {capacityVolumes(die.capacity).map((v) => (
-            <i
-              key={v.kind}
-              className={`wb2-${v.kind}`}
-              style={{ bottom: `${v.bottom * 100}%`, height: `${v.height * 100}%` }}
-            />
-          ))}
+          {capacityVolumes(die.capacity).map((v) => {
+            const seg = toHbmCausalSegment(v.kind);
+            const active = seg !== null && causalSegment === seg;
+            const dim = causalSegment != null && seg !== causalSegment;
+            return (
+              <i
+                key={v.kind}
+                className={`wb2-${v.kind}`}
+                data-causal-active={active ? "true" : undefined}
+                data-causal-dim={dim ? "true" : undefined}
+                style={{ bottom: `${v.bottom * 100}%`, height: `${v.height * 100}%` }}
+              />
+            );
+          })}
           {die.capacity.physicalOverflow > 0 && (
             <i
               className="wb2-ghost"
@@ -80,16 +90,17 @@ function Elevation({
   );
 }
 
-export function HardwareStage({ plan, selected, onPick, night }: Props) {
+export function HardwareStage({ plan, selected, onPick, night, causalSegment = null }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<DeploymentScene | null>(null);
   const [mode, setMode] = useState<"loading" | "webgl" | "fallback">("loading");
-  const latest = useRef({ plan, night, onPick, selected });
+  const latest = useRef({ plan, night, onPick, selected, causalSegment });
   useEffect(() => {
-    latest.current = { plan, night, onPick, selected };
+    latest.current = { plan, night, onPick, selected, causalSegment };
     scene.current?.update(plan, night);
     scene.current?.select(selected.key);
-  }, [plan, night, onPick, selected]);
+    scene.current?.highlightSegment?.(causalSegment);
+  }, [plan, night, onPick, selected, causalSegment]);
   useEffect(() => {
     const node = canvas.current!;
     let stopped = false;
@@ -108,6 +119,7 @@ export function HardwareStage({ plan, selected, onPick, night }: Props) {
       scene.current = current;
       current.update(latest.current.plan, latest.current.night);
       current.select(latest.current.selected.key);
+      current.highlightSegment?.(latest.current.causalSegment);
     }
     void start().catch((error) => {
       if (stopped) return;
@@ -149,9 +161,13 @@ export function HardwareStage({ plan, selected, onPick, night }: Props) {
         const kvRatio =
           repDie && otherDie && otherDie.capacity.kv > 0 ? repDie.capacity.kv / otherDie.capacity.kv : 1;
         const firstMoeLayer = plan.report.model.spec.layers.find((l) => l.mlp.kind === "moe");
-        const numExperts = firstMoeLayer?.mlp.kind === "moe" ? firstMoeLayer.mlp.numExperts : 0;
+        const baseExperts = firstMoeLayer?.mlp.kind === "moe" ? firstMoeLayer.mlp.numExperts : 0;
+        const numExperts =
+          baseExperts > 0 && role.enableEp && role.plan.inputSummary.enableEplb
+            ? baseExperts + (role.plan.inputSummary.numRedundantExperts ?? 0)
+            : baseExperts;
         const epWorld = role.enableEp ? role.plan.inputSummary.epWorldSize : 0;
-        const expPerDie = numExperts > 0 && epWorld > 0 ? Math.round(numExperts / epWorld) : 0;
+        const expPerDie = numExperts > 0 && epWorld > 0 ? Math.ceil(numExperts / epWorld) : 0;
         const instanceDies = role.nodesPerInstance * (repHost?.dies.length ?? 0);
         const repKvGiB = repDie ? (repDie.capacity.kv / GIB).toFixed(1) : "0.0";
         return (
@@ -187,7 +203,9 @@ export function HardwareStage({ plan, selected, onPick, night }: Props) {
                     </button>
                   )}
                   <div data-host={h.id}>
-                    {mode !== "webgl" && <Elevation host={h} selected={selected} onPick={onPick} />}
+                    {mode !== "webgl" && (
+                      <Elevation host={h} selected={selected} causalSegment={causalSegment} onPick={onPick} />
+                    )}
                   </div>
                 </div>
               ))}
@@ -271,10 +289,13 @@ export function HardwareStage({ plan, selected, onPick, night }: Props) {
           })}
           {single &&
             h.dies.map((d) => (
-              <span key={d.key} data-die-key={d.key}>
-                Die
-                <br />
-                {d.dieIndex}
+              <span key={d.key} data-die-key={d.key} data-die-index={d.dieIndex}>
+                <em className="wb2-die-full">
+                  Die
+                  <br />
+                  {d.dieIndex}
+                </em>
+                <em className="wb2-die-short">D{d.dieIndex}</em>
               </span>
             ))}
         </div>

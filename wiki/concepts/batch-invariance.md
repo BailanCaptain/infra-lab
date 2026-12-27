@@ -189,12 +189,9 @@ VLLM_BATCH_INVARIANT=1 vllm serve Qwen/Qwen3-8B \
 - **环境变量与配置联动**：`VLLM_BATCH_INVARIANT` 默认值为 `0`，由上游 `vllm/envs.py` 解析 [C10]；也可在 `rl_config.enabled` 与 `rl_config.enable_batch_invariant` 同时为真时由 `RlConfig.apply()` 写入同一环境变量 [C9]。上游环境注释中的 CUDA `compute capability >= 9.0` 仅面向 GPU，昇腾支持 Atlas A2 / A3 / 950PR & 950DT [C10][S15]。
 - **算子包构建与离线安装**：源码编译可在构建 `vllm-ascend` 前设置 `VLLM_BATCH_INVARIANT=1` 一并安装批不变算子库，或在已有环境中取匹配版本源码运行 `csrc/build_batch_invariant_ops.sh`（按芯片传入 `ascend910b`、`ascend910_93` 或 `ascend950`）[C12][S14]。
 
-### 版本差异
-
-完整四版本（`releases/v0.30.0 | releases/v0.32.0rc | releases/v0.34.0 | main`）演进矩阵与升级关注点见下方由 `wiki/slices/batch-invariance.yaml` 自动合成的对照表（涵盖 `v0.32.0rc` 平台后端选择器避让，以及 `v0.34.0+` 切换 `set_deterministic_level(3)`、无条件前置拆分 `npu_add_rms_norm` 与批不变 FIA 图捕获工作区查询防 `EZ1010`）。
-
 ### 源码位置与核验说明
 
+- **四版本演进对账**：`releases/v0.30.0 | releases/v0.32.0rc | releases/v0.34.0 | main` 的平台后端避让、`set_deterministic_level(3)`、无条件前置拆分 `npu_add_rms_norm` 与批不变 FIA 图捕获工作区查询防 `EZ1010` 详见本节上方「版本差异」。
 - **初始化与双供应链注册**：Worker 在 `_init_worker_distributed_environment()` 建立通信域前调用 `init_batch_invariance()` [C7]；入口校验 AscendC `batch_invariant_ops` 或 Triton 至少一套可用后，依次执行 `override_envs_for_invariance()`（置 `weight_nz_mode = 0`、`HCCL_DETERMINISTIC=strict`、`LCCL_DETERMINISTIC=1` 与 `torch.use_deterministic_algorithms(True, warn_only=True)`）与 `enable_batch_invariant_mode()`（通过 `torch.library.Library("aten", "IMPL")` 挂接 NPU 派发核，并直接覆写 `torch_npu.npu_fused_infer_attention_score`、`torch_npu.npu_add_rms_norm`、`torch.sum` 与 `torch.Tensor.sum`，其中 `reduce_sum` 限制仅最后一维 `float16/float32/bfloat16` 走批不变核）[C1]。
 - **自定义核总门禁与采样回退**：`utils.py` 中的 `enable_custom_op()` 在进程首次求值时检查 `envs.VLLM_BATCH_INVARIANT` 或芯片缺少 `RUNTIME_CUSTOM_OPS` 并缓存 `False`，跳过 `vllm_ascend_C` 扩展导入 [C2]；`AscendTopKTopPSampler.forward_native()` 在开启批不变时直接退回上游 `super().forward_native(...)` [C8]。
 - **Triton 确定性回退核与 FIA 混批拆分**：`matmul_persistent` 固定 `BLOCK_M = 128, BLOCK_N = 128, BLOCK_K = 64` 并设 `allow_tf32 = False` 供 `mm / bmm / addmm / matmul` 复用 [C3]；`linear_persistent` 固定 `BLOCK_K = 256`（`float32` 为 `128`）并按核数划分 `M / N` [C4]；`softmax_batch_invariant` 拆分为 `amax`、减、指数、求和与除五步 [C5]；`attention_v1.py` 在 `VLLM_BATCH_INVARIANT` 开启且同时含 prefill 与 decode 时调用 `_forward_fia_chunked_prefill_split` 拆开计算 [C6]。

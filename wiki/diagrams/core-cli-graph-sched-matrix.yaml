@@ -1,8 +1,8 @@
 mode: native-svg
 id: core-cli-graph-sched-matrix
 caption: >-
-  跨子系统三大护栏全景：（一）cudagraph_mode × 三级图融合（npugraph_ex / static_kernel / super_kernel）与 FA3 / 310P 二维兼容矩阵；（二）扩展调度器 scheduler_cls 的后写胜出覆盖链；（三）P/D 分离 MooncakeConnector 跨实例拓扑配比（TP_P % TP_D == 0、PP_D=1、PCP_D=1）与 GQA+C8 量化红线。
-size: [900, 584]
+  v0.30.0 跨子系统三大护栏机制图：（一）cudagraph_mode × 三级图融合（npugraph_ex → static_kernel → super_kernel）决策树、默认 FULL_AND_PIECEWISE 静默清空、310P 请求时告警降级与 FA3 硬拦停；（二）scheduler_cls 单槽后写覆盖链与互斥红墙；（三）P/D 分离 Mooncake 跨实例秩对齐管线（TP_P % TP_D == 0、PP_D=1/PCP_D=1）与 GQA+C8 逐层连接器分流。
+size: [900, 564]
 pins:
   - source: "vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L131-L170"
     symbols:

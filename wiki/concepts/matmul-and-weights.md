@@ -303,7 +303,7 @@ file: matmul-forward-qwen3
 | `vllm_ascend/quantization/methods/w8a8/w8a8_dynamic.py`（`AscendW8A8DynamicLinearMethod`） | `get_weight`、`prepare_input_for_overlap`、`apply` 与 `process_weights_after_loading` | 容量、转置/`FRACTAL_NZ` 物理布局、量化输入与 `x.dtype` 还原输出分开 [C9] |
 | `vllm_ascend/ops/fused_moe/shared_experts.py`（`#L455-L470`） | 多流重叠分支调用 `prepare_input_for_overlap` | 预量化用于多流重叠隐藏时延，不支持二维外张量或禁用时回退普通路径 [C10] |
 
-**来源索引与边界说明**（编号对应页头 `sources`，四版本演进矩阵见下方合成切片）：
+**来源索引与边界说明**（编号对应页头 `sources`，四版本演进矩阵见上方版本切片）：
 
 - 线性层矩阵乘与转置存储 `[out, in]`、偏置仿射变换定义依据 PyTorch `nn.Linear` 官方文档 [S1]；`Qwen3-8B` 36 层、`hidden_size=4096`、`intermediate_size=12288` 及无偏置设定依据模型配置 [S2]；分层 Roofline 上限分析依据 Yang 等人论文 [S3]；离线核验快照见 [S11]。
 - 权重与配置概念区分、三形态（数学/创建/设备布局）界定及 `output_dtype=x.dtype` 非 INT8 输出结论由前述源码静态路径归纳得出 [I]；`Qwen3-8B` 单层七投影 `368 MiB`（`q/o` 各 `32 MiB`、`k/v` 各 `8 MiB`、`gate/up/down` 各 `96 MiB` BF16 / `48 MiB` INT8）与整模主体 `15.26 GiB` 按配置与字节宽推导 [D]；`3 × 4` 小矩阵数值、算术强度 `100 次/B` 示意阈值与双卡切表算例属教学设定 [A]。待核：不同批大小下 `FRACTAL_NZ` 转换收益、真实访存字节与目标 NPU 设备的算力/带宽实测交点须以实机 profiling 为准。

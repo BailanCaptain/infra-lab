@@ -204,7 +204,7 @@
   font-size: 16px;
 }
 :where(.wiki-sp-token-rows small) {
-  font-size: 11px;
+  font-size: 12px;
 }
 :where(.wiki-cp-read-result),
 :where(.wiki-mechanism-label.channel, .wiki-mechanism-label.value.pp-context-value) {
@@ -465,11 +465,10 @@
   padding: 24px 22px;
 }
 :where(.wiki-scene) .wiki-scene-explanation {
-  contain: size;
+  contain: none;
   min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
+  overflow: visible;
+  scrollbar-gutter: auto;
 }
 .wiki-scene-explanation :where(.wiki-scene-stable-stack) > [aria-hidden="true"],
 .wiki-scene-explanation h4 {
@@ -954,7 +953,7 @@
   font: 600 15px / 1.35 var(--font-sans);
 }
 .wiki-compute-label.ffn-structure-label small {
-  font: 11px / 1.4 var(--font-mono);
+  font: 12px / 1.4 var(--font-mono);
 }
 .ffn-structure-label[data-active="true"] {
   border-left: 2px solid var(--scene-result);
@@ -1073,12 +1072,7 @@
   outline: 1.5px solid var(--scene-signal);
   outline-offset: 1px;
 }
-/* ---------- Container & Viewport Responsive Rules ---------- */
-@media (max-width: 700px) {
-  .wiki-scene-workbench:not([data-expanded]) .wiki-scene-player {
-    scroll-margin-top: 180px;
-  }
-}
+/* ---------- Container & Desktop Viewport Rules ---------- */
 @media (max-width: 1200px) {
   .wiki-scene:not([data-media="2d"]):is(
       [data-kind="inference-mechanism"],

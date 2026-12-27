@@ -228,23 +228,3 @@
     height: 650px;
   }
 }
-@media (max-width: 700px) {
-  .wiki-scene[data-journey] .wiki-scene-workbench {
-    scroll-margin-top: 180px;
-  }
-  .wiki-request-anchor {
-    scroll-margin-top: 190px;
-  }
-  .wiki-request-chapters {
-    padding-inline: 10px;
-    gap: 0;
-  }
-  .wiki-request-chapters button span {
-    display: none;
-  }
-}
-@media (max-width: 650px) {
-  .wiki-scene[data-kind="token-flow"] .wiki-scene-canvas {
-    min-width: 640px;
-  }
-}

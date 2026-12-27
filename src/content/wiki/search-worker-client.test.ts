@@ -371,4 +371,63 @@ describe("search-worker-client & search.worker", () => {
 
     client.dispose();
   });
+
+  it("#32-4d: reports fallback usage from Worker on preload/query so live reconnect bumps sessionEpoch and resets sticky fallback session", async () => {
+    let apiOnline = false;
+    const requestedUrls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes("/api/wiki/pages")) {
+        if (!apiOnline) return new Response("offline", { status: 503 });
+        if (url.includes(`view=search-tier0&revision=${revLive}`)) {
+          return new Response(JSON.stringify(encodedLive.tier0), { status: 200 });
+        }
+        const apiShard = /view=search-shard&bucket=([0-3][0-9a-f])&revision=([a-f0-9]{64})/.exec(url);
+        if (apiShard && apiShard[2] === revLive) {
+          return new Response(JSON.stringify(encodedLive.shards[apiShard[1]!]!), { status: 200 });
+        }
+      }
+      if (url.endsWith(`/tier0-${revBuild}.json`)) {
+        return new Response(JSON.stringify(encodedBuild.tier0), { status: 200 });
+      }
+      const shardMatch = /\/shard-([0-3][0-9a-f])-([a-f0-9]{64})\.json$/.exec(url);
+      if (shardMatch && shardMatch[2] === revBuild) {
+        return new Response(JSON.stringify(encodedBuild.shards[shardMatch[1]!]!), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const env = createFakeWorkerEnv(fetchMock);
+    let sessionEpoch = 0;
+    const fallbackEvents: Array<{ loaded: string; expected: string }> = [];
+    const client = createSearchWorkerClient({
+      getRevision: () => revLive,
+      getSessionEpoch: () => sessionEpoch,
+      buildRevision: revBuild,
+      onFallbackUsed: (loaded, expected) => {
+        fallbackEvents.push({ loaded, expected });
+      },
+      createWorker: () => env.worker,
+      canUseWorker: () => true,
+      resolveSearchBaseUrl: () => "https://example.github.io/infra-lab/wiki-search/",
+      resolveApiPagesUrl: () => "https://example.github.io/api/wiki/pages",
+      fallbackRetrieve: async () => [],
+    });
+
+    // Offline search under revLive falls back to revBuild and invokes onFallbackUsed
+    const offlineHits = await client.retrieve("cumsum_group_list");
+    expect(offlineHits.map((h) => h.id)).toEqual(["kv-cache"]);
+    expect(fallbackEvents).toEqual([{ loaded: revBuild, expected: revLive }]);
+    expect(await client.retrieve("live_hot_token_99")).toEqual([]);
+
+    // Live API recovers and reader bumps liveSyncEpoch -> Worker resets session and finds live_hot_token_99
+    apiOnline = true;
+    sessionEpoch += 1;
+    const liveHits = await client.retrieve("live_hot_token_99");
+    expect(liveHits.map((h) => h.id)).toEqual(["fresh-live-page"]);
+    expect(requestedUrls.some((u) => u.includes(`view=search-tier0&revision=${revLive}`))).toBe(true);
+
+    client.dispose();
+  });
 });

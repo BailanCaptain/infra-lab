@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import { createEvidenceViewController, readerPageEvidenceSchema } from "../../content/wiki/evidence-schema";
 import { Article } from "../pages/WikiPage";
-import { EvidencePane } from "./EvidencePane";
+import { buildWikiErrataIssueUrl, EvidencePane, readActiveWikiSectionAnchor } from "./EvidencePane";
 import { ReviewSvgAssets } from "./ReviewPane";
 import { shouldStopChatOnPanelClose } from "./WikiPanel";
 
@@ -434,5 +434,125 @@ describe("离线证据面板 UI 第 1 段（Task 045 · 000868）", () => {
         else g[k] = v;
       }
     }
+  });
+
+  it("A2.2: 超过 6 条来源时不截断，提供含当前选中项与末条的窗口化切换条及全部展开按钮", async () => {
+    const rev = "e".repeat(64);
+    const total = 15;
+    const pageSources = Array.from(
+      { length: total },
+      (_, i) => `vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/f${i + 1}.py#L1-L2`,
+    );
+    const entries: Record<string, unknown> = {};
+    for (const ref of pageSources) {
+      entries[ref] = {
+        ref,
+        kind: "repo",
+        status: "ok",
+        repo: "vllm-ascend",
+        commit: "c09d3e20b9c45c80b34ae3781440d90904a44023",
+        path: ref.split(":")[1]!.split("#")[0]!,
+        versionRefs: ["releases/v0.30.0"],
+        lineStart: 1,
+        lineEnd: 2,
+        totalLines: 10,
+        lines: [
+          { number: 1, text: "line 1" },
+          { number: 2, text: "line 2" },
+        ],
+        externalHref: null,
+      };
+    }
+    const ctl = createEvidenceViewController({
+      loadPageEvidence: async () =>
+        readerPageEvidenceSchema.parse({
+          version: 1,
+          revision: rev,
+          pageId: "many-sources",
+          pageSources,
+          diagrams: [],
+          entries,
+        }),
+    });
+    await ctl.openForSource("many-sources", rev, 11);
+    const html = renderToStaticMarkup(
+      createElement(EvidencePane, { id: "ev-many", hidden: false, controller: ctl, revision: rev }),
+    );
+    expect(html).toContain("[1]");
+    expect(html).toContain("[12]");
+    expect(html).toContain("[15]");
+    expect(html).toContain('data-testid="evidence-source-switcher-toggle"');
+    expect(html).toContain("全部 15 条");
+  });
+
+  it("Global 4: 证据面板与正文页头渲染 1-Click 勘误链接，预填 bug_or_errata.yml 全部字段", async () => {
+    const url = buildWikiErrataIssueUrl({
+      pageId: "acl-graph",
+      sectionAnchor: "capture-modes",
+      repo: "vllm-ascend",
+      commit: "c09d3e20b9c45c80b34ae3781440d90904a44023",
+      versionRefs: ["v0.30.0"],
+      pinnedUrl:
+        "https://github.com/vllm-project/vllm-ascend/blob/c09d3e20b9c45c80b34ae3781440d90904a44023/vllm_ascend/worker/model_runner_v1.py#L40-L60",
+      sourceRef:
+        "vllm-ascend@c09d3e20b9c45c80b34ae3781440d90904a44023:vllm_ascend/worker/model_runner_v1.py#L40-L60",
+    });
+    const parsed = new URL(url);
+    expect(parsed.origin + parsed.pathname).toBe("https://github.com/BailanCaptain/infra-lab/issues/new");
+    expect(parsed.searchParams.get("template")).toBe("bug_or_errata.yml");
+    expect(parsed.searchParams.get("area")).toBe("知识库正文 / 图示勘误（wiki）");
+    expect(parsed.searchParams.get("page_url")).toBe("/#/wiki/acl-graph#capture-modes");
+    expect(parsed.searchParams.get("version_env")).toContain("v0.30.0");
+    expect(parsed.searchParams.get("version_env")).toContain("vllm-ascend@c09d3e20");
+    expect(parsed.searchParams.get("description")).toContain("acl-graph");
+    expect(parsed.searchParams.get("description")).toContain("#capture-modes");
+    expect(parsed.searchParams.get("description")).toContain("c09d3e20b9c45c80b34ae3781440d90904a44023");
+    expect(parsed.searchParams.get("description")).toContain("model_runner_v1.py#L40-L60");
+
+    expect(readActiveWikiSectionAnchor("#/wiki/acl-graph#capture-modes")).toBe("capture-modes");
+    expect(readActiveWikiSectionAnchor("#/wiki/acl-graph")).toBeUndefined();
+
+    const rev = "f".repeat(64);
+    const ref = "vllm-ascend@c09d3e20:src/graph.py#L10-L10";
+    const ctl = createEvidenceViewController({
+      loadPageEvidence: async () =>
+        readerPageEvidenceSchema.parse({
+          version: 1,
+          revision: rev,
+          pageId: "acl-graph",
+          pageSources: [ref],
+          diagrams: [],
+          entries: {
+            [ref]: {
+              ref,
+              kind: "repo",
+              status: "ok",
+              repo: "vllm-ascend",
+              commit: "c09d3e20",
+              path: "src/graph.py",
+              versionRefs: ["v0.30.0"],
+              lineStart: 10,
+              lineEnd: 10,
+              totalLines: 100,
+              lines: [{ number: 10, text: "def capture(): pass" }],
+              externalHref: "https://github.com/vllm-project/vllm-ascend/blob/c09d3e20/src/graph.py#L10",
+            },
+          },
+        }),
+    });
+    await ctl.openForSource("acl-graph", rev, 0);
+    const evHtml = renderToStaticMarkup(
+      createElement(EvidencePane, {
+        id: "ev-errata",
+        hidden: false,
+        controller: ctl,
+        revision: rev,
+        activeSection: "capture-modes",
+      }),
+    );
+    expect(evHtml).toContain('data-testid="evidence-report-errata"');
+    expect(evHtml).toContain("源码过期 / 提勘误 ↗");
+    expect(evHtml).toContain("template=bug_or_errata.yml");
+    expect(evHtml).toContain("c09d3e20");
   });
 });

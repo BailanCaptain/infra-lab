@@ -18,8 +18,8 @@ test("Block Table 正式页和旧版书签都直达同一篇正文", async ({ pa
   await expect(page.getByTestId("wiki-edition-bar")).toHaveCount(0);
 });
 
-test("窄屏点击角标能看到长段落下方的行内批注", async ({ page }) => {
-  await openArticle(page, "prefill", 840);
+test("桌面紧凑宽点击角标能看到长段落下方的行内批注", async ({ page }) => {
+  await openArticle(page, "prefill", 1280);
   const ref = page.locator(".wiki-sidenote-ref").first();
   await ref.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await ref.click();
@@ -44,8 +44,8 @@ test("宽屏批注中的公式只出现一次，定位正文后角标高亮", as
   await expect(page.locator(".wiki-sidenote-ref").first()).toHaveClass(/is-anchor-target/);
 });
 
-test("窄屏打开块表全图时左右完整，仍能缩放和退出", async ({ page }) => {
-  await openArticle(page, "block-table", 840);
+test("桌面紧凑宽打开块表全图时左右完整，仍能缩放和退出", async ({ page }) => {
+  await openArticle(page, "block-table", 1280);
   await page.locator('[data-testid^="diagram-zoom-"]').first().click();
   const canvas = page.locator(".wiki-diagram-lightbox-canvas svg");
   await expect(canvas).toBeVisible();
@@ -60,7 +60,7 @@ test("窄屏打开块表全图时左右完整，仍能缩放和退出", async ({
 });
 
 test("请求 E 进入显存池后才显示它的查表结果", async ({ page }) => {
-  await openArticle(page, "paged-attention", 840);
+  await openArticle(page, "paged-attention", 1280);
   const pool = page.getByTestId("paged-micro-pool");
   const result = pool.locator(".pmp-lookup-result");
   await expect(result).toContainText("2 号物理块第 1 格");

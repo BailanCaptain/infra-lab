@@ -51,7 +51,7 @@
   <text x="65" y="285" text-anchor="middle" font-size="14" font-weight="700" fill="#17211f">单 token</text>
   <text x="65" y="310" text-anchor="middle" font-family="var(--font-mono)" font-size="13.5" font-weight="700" fill="#087f73">H=4096</text>
   <line x1="114" y1="292" x2="138" y2="292" stroke="#c78300" stroke-width="1.6" marker-end="url(#ahAmber)"/>
-  <rect x="142" y="252" width="290" height="80" rx="8" fill="#c78300" stroke="#17211f" stroke-width="1.4"/>
+  <rect x="142" y="252" width="290" height="80" rx="8" fill="#936300" stroke="#17211f" stroke-width="1.4"/>
   <text x="287" y="284" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">单个稠密 MLP（gate/up/down）</text>
   <text x="287" y="311" text-anchor="middle" font-size="13.5" fill="#ffffff">I = 12,288 · 单层 151.0M 全乘加</text>
   <text x="16" y="366" font-size="14" font-weight="700" fill="#17211f">全模型 8.19B 驻留（15.26 GiB）= 单步全激活</text>

@@ -219,7 +219,7 @@ describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与
 
     const benCounts = [0, 1, 2].map((s) => runBpeSimulation("ben", true, s).activeRootNodes.length);
     expect(benCounts).toEqual([3, 2, 2]);
-    expect(runBpeSimulation("ben", true, 2).tokenIds).toEqual([1420, 135]);
+    expect(runBpeSimulation("ben", true, 2).tokenIds).toEqual([148201, 135]);
 
     const benHtml = renderToStaticMarkup(
       createElement(TokenBpeInteractive, {
@@ -420,5 +420,18 @@ describe("精选 8 套交互式 2D 沙盘：深度事实核验、重做回归与
         expect(html.match(/#[0-9a-fA-F]{3,8}\b/g)).toBeNull();
       }
     }
+  });
+
+  it("9. WikiEduSandboxShell 静态原图模式隐藏交互控件栏、动态步态文案与滑块联动详情抽屉", () => {
+    const svgModeHtml = renderToStaticMarkup(
+      createElement(TokenBpeInteractive, {
+        ...baseProps("token-bpe"),
+        initialMode: "svg",
+      }),
+    );
+    expect(svgModeHtml).toContain('data-mode="svg"');
+    expect(svgModeHtml).not.toContain("wiki-diagram-toolbar");
+    expect(svgModeHtml).toContain("原静态图");
+    expect(svgModeHtml).not.toContain("wiki-edu-details");
   });
 });

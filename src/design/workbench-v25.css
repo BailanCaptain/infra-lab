@@ -1,6 +1,3 @@
-@import "./workbench-v25-live.css";
-@import "./workbench-v25-perf.css";
-
 /* ==========================================================================
    V25 Three-Act Unified Shell Styles (§2.1–§2.2, DESIGN.md)
    Strictly scoped to `.wb25-shell[data-workbench="v25"]` and `[data-workbench="v25"]`.
@@ -346,7 +343,7 @@
 
 .wb25-shell[data-compact-scroll="true"] .wb25-stage-body {
   overflow-y: auto;
-  overflow-x: hidden;
+  overflow-x: auto;
 }
 
 .wb25-shell .wb25-perf-wrapper {
@@ -1019,21 +1016,5 @@
   .wb25-shell .wb25-live-readouts {
     flex: 0 1 360px;
     width: auto;
-  }
-}
-
-@media (max-width: 768px) {
-  .wb25-shell .wb25-bar-model-btn,
-  .wb25-shell .wb25-bar-context,
-  .wb25-shell .wb25-bar-ab,
-  .wb25-shell .wb25-live-readouts,
-  .wb25-shell .wb25-perf-slo-tag {
-    display: none;
-  }
-  .wb25-shell .wb25-transport {
-    padding: 0 12px;
-  }
-  .wb25-shell .wb25-rx-group {
-    overflow-x: auto;
   }
 }

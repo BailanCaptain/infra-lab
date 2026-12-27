@@ -7,14 +7,14 @@ versions:
   - main
 updated: "2026-12-02"
 summary: >-
-  四版本目录架构的核心演进是从双运行器并存向纯二代运行器（MRV2）收敛：v0.30.0 以 model_runner_v1.py 为默认并与 worker/v2/ 并存；v0.32.0rc 将一代运行器迁入 worker/v1/ 回退目录并由 mrv2_utils.py 切换默认 MRV2；v0.34.0 与 main 物理删除 worker/v1/、顶层 eplb/ 与 sample/，并新增 hisparse/、kv_trace/ 及 csrc/engram_hixl/。
+  四版本目录架构的核心演进是从双运行器并存向纯二代运行器（MRV2）收敛：v0.30.0 以 model_runner_v1.py 为默认并与 worker/v2/ 并存；v0.32.0rc 将一代运行器迁入 worker/v1/ 回退目录并由 mrv2_utils.py 切换默认 MRV2；v0.34.0 物理删除 worker/v1/、顶层 eplb/ 与 sample/ 并新增 hisparse/、kv_trace/ 及 csrc/engram_hixl/；main 进一步移出 kv_trace/（顶层 38 项含 23 个子目录）并新增 triton_kernel_overrides.py。
 matrix:
   - aspect: vllm_ascend/ 顶层直接树项与子目录
     cells:
       releases/v0.30.0: "直接树项 `36` 项（含 `24` 个子目录）：顶层保留 `eplb/`、`sample/`、`spec_decode/`、`ec_manager/`、`observability/`、`weight_switch/`"
       releases/v0.32.0rc: "直接树项 `37` 项（含 `23` 个子目录）：新增 `mrv2_utils.py` 与 `watch_dog.py`，移出顶层 `spec_decode/`（归入 `worker/v1/` 与 `worker/v2/`），`observability/` 扩出 `ms_metrics/`、`runtime_config/`、`runtime_guard/` [C1]"
       releases/v0.34.0: "直接树项 `38` 项（含 `24` 个子目录）：**物理移除顶层 `eplb/`、`sample/`、`mrv2_utils.py`、`watch_dog.py`**，新增 `hisparse/`、`kv_offload/`、`kv_trace/`、`shared_engram.py`、`shared_engram_rdma.py`"
-      main: "直接树项 `38` 项（含 `24` 个子目录）：延续 `v0.34.0` 顶层目录布局，无顶层 `eplb/`、`sample/` 与 `spec_decode/`"
+      main: "直接树项 `38` 项（含 `23` 个子目录）：较 `v0.34.0` 移出 `kv_trace/` 并新增顶层模块 `triton_kernel_overrides.py`，延续无顶层 `eplb/`、`sample/` 与 `spec_decode/` 的布局"
   - aspect: worker/ 与 Model Runner 运行器演进
     cells:
       releases/v0.30.0: "默认 `worker/model_runner_v1.py`（一代运行器），与 `worker/v2/` 并存，由 `patch_use_v2_model_runner.py` 按环境变量 `VLLM_USE_V2_MODEL_RUNNER` 控制切换"

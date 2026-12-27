@@ -19,7 +19,9 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
+  buildRevision,
   ensureWikiGraph,
+  getLoadedPageRevisions,
   getReaderState,
   getWikiGraph,
   type ReaderGraph,
@@ -33,14 +35,14 @@ import {
   PRIMARY_READING_STOP_IDS,
   PRIMARY_READING_STOP_SET,
 } from "../../content/wiki/reading-paths";
-import { neighborhood } from "../../content/wiki/relations";
 import {
   type Backlink,
   INVERSE_KIND,
   isSymmetric,
   type RegistryEntry,
   type Relation,
-} from "../../content/wiki/schema";
+} from "../../content/wiki/refs";
+import { neighborhood } from "../../content/wiki/relations";
 import { buildToc, type TocPart } from "../../content/wiki/toc";
 import {
   CausalConstellationStage,
@@ -261,15 +263,24 @@ export function resolveAlignedGraphEdges(options: {
   readonly pages: readonly RegistryEntry[];
   readonly skipped?: ReadonlySet<string> | undefined;
   readonly graph: ReaderGraph | undefined;
+  readonly fallbackRevision?: string | undefined;
+  readonly pageRevisions?: ReadonlyMap<string, string> | undefined;
 }): { readonly ready: boolean; readonly edges: WikiGraphEdge[] } {
-  const { revision, mode, pages, skipped, graph } = options;
-  const graphMatches = graph?.revision === revision;
+  const { revision, mode, pages, skipped, graph, fallbackRevision, pageRevisions } = options;
+  const graphMatchesExact = Boolean(graph && graph.revision === revision);
+  const graphMatchesFallback = Boolean(
+    graph && mode === "local" && fallbackRevision && graph.revision === fallbackRevision,
+  );
+  const graphUsable = graphMatchesExact || graphMatchesFallback;
   const liveHydratedIds = new Set<string>();
   const rawEdges: WikiGraphEdge[] = [];
 
   if (mode === "local") {
+    const targetRev = graphUsable ? graph!.revision : revision;
     for (const page of pages) {
       if (page.relations.length > 0) {
+        const pageRev = pageRevisions?.get(page.id);
+        if (pageRevisions && pageRev !== targetRev) continue;
         liveHydratedIds.add(page.id);
         for (const rel of page.relations) {
           rawEdges.push({ from: page.id, to: rel.to, kind: rel.kind, note: rel.note });
@@ -278,8 +289,8 @@ export function resolveAlignedGraphEdges(options: {
     }
   }
 
-  if (graphMatches) {
-    for (const edge of graph.edges) {
+  if (graphUsable) {
+    for (const edge of graph!.edges) {
       if (!liveHydratedIds.has(edge.from)) rawEdges.push(edge);
     }
   } else if (rawEdges.length === 0) {
@@ -298,7 +309,7 @@ export function resolveAlignedGraphEdges(options: {
     normalized.push({ from, to, kind: edge.kind, note: edge.note });
   }
   return {
-    ready: Boolean(graphMatches || (mode === "local" && liveHydratedIds.size > 0)),
+    ready: Boolean(graphUsable || (mode === "local" && liveHydratedIds.size > 0)),
     edges: normalized,
   };
 }
@@ -1388,15 +1399,16 @@ export function WikiCausalGraphPanel({
     : pages.length - referenceArchiveCount;
 
   const layout = useMemo(
-    () => buildConstellationLayout(pages, toc, edges, PARAM_HUB_IDS),
-    [pages, toc, edges],
+    () =>
+      graphReady || edges.length > 0 ? buildConstellationLayout(pages, toc, edges, PARAM_HUB_IDS) : null,
+    [pages, toc, edges, graphReady],
   );
 
   const sectorCountById = useMemo(
-    () => new Map(layout.sectors.map((s) => [s.spec.id, s.count])),
-    [layout.sectors],
+    () => new Map((layout?.sectors ?? []).map((s) => [s.spec.id, s.count])),
+    [layout],
   );
-  const focusSectorLabel = focusId ? layout.nodesById.get(focusId)?.sectorLabel : undefined;
+  const focusSectorLabel = focusId ? layout?.nodesById.get(focusId)?.sectorLabel : undefined;
 
   const causal = useMemo(
     () =>
@@ -1720,6 +1732,7 @@ export function WikiCausalGraphPanel({
             pages={pages}
             toc={toc}
             edges={edges}
+            precomputedLayout={layout}
             graphReady={graphReady}
             filter="all"
             nodeQuery={nodeQuery}
@@ -1925,7 +1938,7 @@ export function resolveUrlGraphMode(
 export function WikiCausalGraphView({ initialFocusParam }: { initialFocusParam?: string | undefined }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { pages, revision, mode, skipped } = useSyncExternalStore(
+  const { pages, revision, liveSyncEpoch, mode, skipped } = useSyncExternalStore(
     subscribeReader,
     getReaderState,
     getReaderState,
@@ -1950,7 +1963,16 @@ export function WikiCausalGraphView({ initialFocusParam }: { initialFocusParam?:
 
   const toc = useMemo(() => buildToc(pages), [pages]);
   const aligned = useMemo(
-    () => resolveAlignedGraphEdges({ revision, mode, pages, skipped, graph }),
+    () =>
+      resolveAlignedGraphEdges({
+        revision,
+        mode,
+        pages,
+        skipped,
+        graph,
+        fallbackRevision: mode === "local" ? buildRevision : undefined,
+        pageRevisions: getLoadedPageRevisions(),
+      }),
     [revision, mode, pages, skipped, graph],
   );
 
@@ -1968,7 +1990,7 @@ export function WikiCausalGraphView({ initialFocusParam }: { initialFocusParam?:
     }
   }, [location.search, searchParams, initialFocusParam]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retryTick triggers an explicit reload attempt on user retry.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: liveSyncEpoch & retryTick trigger reload on live reconnect or user retry.
   useEffect(() => {
     setGraphError("");
     if (getWikiGraph()?.revision === revision) return;
@@ -1979,7 +2001,7 @@ export function WikiCausalGraphView({ initialFocusParam }: { initialFocusParam?:
     return () => {
       active = false;
     };
-  }, [revision, retryTick]);
+  }, [revision, liveSyncEpoch, retryTick]);
 
   const effectiveFocus = useMemo(
     () => resolveGraphFocus({ requestedFocusId: urlFocus, filter, pages, toc, skipped }).focusId,

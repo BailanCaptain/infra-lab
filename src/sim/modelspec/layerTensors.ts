@@ -14,8 +14,8 @@ export interface Tensor {
 export function residualMixers(n: number, h: number): Tensor[] {
   const count = n * (n + 2) * (n * h + 1) + 3;
   return ["attn", "ffn"].map((part) => ({
-    id: "hc_" + part,
-    label: "mHC · " + part,
+    id: `hc_${part}`,
+    label: `mHC · ${part}`,
     formula: "m(m + 2) × (mH + 1) + 3",
     count,
     out: 0,
@@ -52,7 +52,7 @@ export function layerTensors(layer: LayerSpec, h: number, tp = 1) {
   }
   if (layer.attentionResidual) {
     for (const part of ["attn", "ffn"])
-      fixed("hc_" + part, "Attention Residual · " + part, "2 × H", 2 * h, 2, "norm");
+      fixed(`hc_${part}`, `Attention Residual · ${part}`, "2 × H", 2 * h, 2, "norm");
   }
   if (m.kind === "moe" && m.routedHidden) {
     const r = m.routedHidden;
@@ -68,8 +68,8 @@ export function layerTensors(layer: LayerSpec, h: number, tp = 1) {
     const width = streams * h;
     for (const group of ["attn", "ffn"])
       fixed(
-        "hc_" + group,
-        "Gated Residual · " + group,
+        `hc_${group}`,
+        `Gated Residual · ${group}`,
         "mH × (2r + m)",
         width * (2 * rank + streams),
         2,
@@ -102,8 +102,8 @@ export function layerTensors(layer: LayerSpec, h: number, tp = 1) {
     for (const proj of ["f", "g"] as const) {
       if (proj === "g" && a.separateGate) continue;
       // f_a and g_a are replicated; only f_b/g_b are column sharded.
-      linear("kda_" + proj + "_a", proj + "_a_proj", "H × d", h, d, `${proj}_a_proj`);
-      linear("kda_" + proj + "_b", proj + "_b_proj", "d × n × d", d, w, `${proj}_b_proj`);
+      linear(`kda_${proj}_a`, `${proj}_a_proj`, "H × d", h, d, `${proj}_a_proj`);
+      linear(`kda_${proj}_b`, `${proj}_b_proj`, "d × n × d", d, w, `${proj}_b_proj`);
     }
     fixed("kda_decay", "dt_bias + A_log", "n × d + n", w + n, 4);
     fixed("kda_norm", "o_norm", "d", d, 2);

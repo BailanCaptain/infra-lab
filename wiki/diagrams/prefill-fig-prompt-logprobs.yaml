@@ -5,6 +5,6 @@ caption: >-
 size: [900, 388]
 pins:
   - source: vllm@ced6857a:vllm/v1/worker/gpu_model_runner.py#L5643-L5750
-    symbols: [_get_prompt_logprobs_dict, prompt_logprobs, compute_logits]
+    symbols: [_get_prompt_logprobs_dict, num_prompt_logprobs, compute_logits]
   - source: vllm@ced6857a:vllm/sampling_params.py#L540-L645
     symbols: [prompt_logprobs, skip_reading_prefix_cache]

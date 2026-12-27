@@ -388,7 +388,7 @@
   padding: 0 4px;
   box-sizing: border-box;
   border-right: 1px solid var(--color-canvas, #f7f6f2);
-  color: #fcfbf9;
+  color: var(--color-ink-inverse, #fcfbf9);
   font-size: 12px;
   line-height: 16px;
   overflow: hidden;
@@ -435,7 +435,7 @@
   margin: 0;
   border: 0;
   border-right: 1px solid var(--color-canvas, #f7f6f2);
-  color: #fcfbf9;
+  color: var(--color-ink-inverse, #fcfbf9);
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
@@ -642,19 +642,19 @@
 [data-theme="basalt"] [data-workbench="v25"] .wb25-anchor-state[data-state="prefill"],
 [data-theme="basalt"] [data-workbench="v25"] .wb25-anchor-state[data-state="decode"],
 [data-theme="basalt"] [data-workbench="v25"] .wb25-anchor-state[data-state="mixed"] {
-  color: #f0b24a;
+  color: var(--color-weight, #f0b24a);
 }
 
 [data-theme="basalt"] [data-workbench="v25"] .wb25-anchor-state[data-state="holding"] {
-  color: #7293ff;
+  color: var(--color-kv, #7293ff);
 }
 
 [data-theme="basalt"] [data-workbench="v25"] .wb25-anchor-state[data-state="transferring"] {
-  color: #cc7aff;
+  color: var(--color-comm, #cc7aff);
 }
 
 [data-theme="basalt"] [data-workbench="v25"] .wb25-anchor-seq[data-full="true"] {
-  color: #ff5c5c;
+  color: var(--color-danger, #ff5c5c);
 }
 
 [data-theme="basalt"] [data-workbench="v25"] .wb25-layer-lens {

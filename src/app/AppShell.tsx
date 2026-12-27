@@ -1,4 +1,3 @@
-import { MessageSquareText, Search } from "lucide-react";
 import {
   Component,
   type ComponentProps,
@@ -27,7 +26,6 @@ import {
 } from "./wiki/quickSearchEvents";
 import type { WikiPanelProps } from "./wiki/WikiPanel";
 import "../design/knowledge-reader.css";
-import "../design/wiki.css";
 import "../design/site.css";
 
 const preloadQuickSearchModules = () =>
@@ -172,7 +170,7 @@ function LazyQuickSearchHost({
   }, [activated, triggerOpen]);
 
   const shortcutHint =
-    typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
+    typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent)
       ? "⌘K"
       : "Ctrl K";
 
@@ -188,7 +186,6 @@ function LazyQuickSearchHost({
       onFocus={() => void preloadQuickSearchModules()}
       onClick={(event) => triggerOpen(event.currentTarget)}
     >
-      <Search size={15} className="optical-narrow-icon" aria-hidden="true" />
       <span className="optical-cmd-placeholder">检索源码、参数、故障码…</span>
       <kbd className="optical-kbd">{shortcutHint}</kbd>
     </button>
@@ -281,7 +278,7 @@ function AppShellView({ reader, isHome }: { reader: boolean; isHome: boolean }) 
   const panelClass = inspectorOpen ? ` is-panel-open is-panel-${assistant.panel}` : "";
   const homeClass = reader && isHome ? ` is-home-merged${homeScrolled ? " is-home-scrolled" : ""}` : "";
   const inspectorShortcut =
-    typeof navigator !== "undefined" && /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent)
+    typeof navigator !== "undefined" && /Mac/i.test(navigator.platform || navigator.userAgent)
       ? "⌘I"
       : "Ctrl I";
 
@@ -399,7 +396,6 @@ function AppShellView({ reader, isHome }: { reader: boolean; isHome: boolean }) 
                 onFocus={() => void preloadWikiPanelModules()}
                 onClick={(event) => handleToggleInspector(event.currentTarget)}
               >
-                <MessageSquareText size={15} className="optical-narrow-icon" aria-hidden="true" />
                 <span className="optical-inspector-label">源码与问答</span>
                 <kbd className="optical-kbd">{inspectorShortcut}</kbd>
               </button>

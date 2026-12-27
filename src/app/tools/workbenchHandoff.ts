@@ -533,11 +533,6 @@ export const DOCTOR_SHARE_QUERY_KEYS = [
   "dcmd",
 ] as const;
 
-export function hasExplicitDoctorQueryParams(params?: URLSearchParams): boolean {
-  if (!params) return false;
-  return DOCTOR_SHARE_QUERY_KEYS.some((k) => params.has(k));
-}
-
 /** Slice `str` to at most `maxChars` UTF-16 code units without splitting a surrogate pair. */
 function sliceCodePointSafe(str: string, maxChars: number): string {
   if (str.length <= maxChars) return str;
@@ -1160,7 +1155,7 @@ export function buildDeployChatAnalysis(input: {
     out.hcclBuffsizeMiB = Math.trunc(input.hcclBuffsizeMiB);
   }
   if (input.cudagraphMode) out.cudagraphMode = input.cudagraphMode;
-  return out as DeployChatAnalysisPayload;
+  return out as unknown as DeployChatAnalysisPayload;
 }
 
 export type DoctorChatAnalysisResult =

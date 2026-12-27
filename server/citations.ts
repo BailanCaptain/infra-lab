@@ -1,14 +1,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { composeWikiPage, parsePage } from "../scripts/wiki/pages";
-import { NUMBERED_EVIDENCE_LEVELS } from "../src/content/wiki/evidenceMarks";
 import {
   type CitationVerdict,
   citationCheck,
   citedPageLinks,
   extractVisibleEvidenceMarks,
   matchesCitedPage,
-} from "../src/content/wiki/retrieve";
+} from "../src/content/wiki/citation-check";
+import { NUMBERED_EVIDENCE_LEVELS } from "../src/content/wiki/evidenceMarks";
 import { parseVersionSlice, sliceRelPath } from "../src/content/wiki/slices";
 
 export interface CitationSliceContext {

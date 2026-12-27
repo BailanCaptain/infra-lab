@@ -35,6 +35,15 @@ export function isContentPage(path: string): boolean {
   return /^wiki\/(concepts|params|sources)\/[^/]+\.md$/.test(path);
 }
 
+/** 协议 v4 的外部版本切片（`wiki/slices/<id>.yaml`）承载四版本矩阵与新增来源，属于主审阅内容 */
+export function isVersionSliceFile(path: string): boolean {
+  return /^wiki\/slices\/[^/]+\.yaml$/.test(path);
+}
+
+export function isPrimaryReviewFile(path: string): boolean {
+  return isContentPage(path) || isVersionSliceFile(path);
+}
+
 /** 一删一增相邻成对时，标出两行之间真正不同的那一段 */
 function markPair(del: DiffLine, add: DiffLine): void {
   const a = del.text;

@@ -1026,6 +1026,23 @@ function buildIssues(report: WorkbenchDeploymentReport): readonly DeploymentIssu
     pushPlanFindings(report.primaryPlan, "mixed");
   }
 
+  const unsupportedSupport =
+    (report.ascendSupport?.primary?.unsupported ? report.ascendSupport.primary : null) ??
+    (report.ascendSupport?.decode?.unsupported ? report.ascendSupport.decode : null);
+  if (unsupportedSupport) {
+    pushUnique({
+      id: "blocker-ascend-support-unsupported",
+      severity: "blocker",
+      pool: report.ascendSupport?.primary?.unsupported ? (report.pdPlan ? "prefill" : "mixed") : "decode",
+      code: "ASCEND_SUPPORT_UNSUPPORTED",
+      title: `vLLM-Ascend ${unsupportedSupport.version} 官方支持矩阵标记不支持`,
+      detail:
+        report.blockerHeadline ??
+        `${unsupportedSupport.hardware} 上官方支持矩阵存在明确不支持项，仅保留静态容量估算。`,
+      actionPrescriptionId: null,
+    });
+  }
+
   return Object.freeze(issues);
 }
 

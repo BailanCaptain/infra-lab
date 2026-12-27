@@ -1,0 +1,42 @@
+{
+  "name": "@infra-lab/mcp",
+  "version": "0.1.0",
+  "description": "Standalone zero-clone read-only MCP server for vLLM & Huawei Ascend (vLLM-Ascend): source-pinned wiki, 43-model HBM/PD/Workbench evaluators, serve CLI linter, startup log reconciler, and portable agent skills.",
+  "license": "MIT",
+  "author": "BailanCaptain",
+  "type": "module",
+  "engines": {
+    "node": "^22.21.0 || >=24.5.0"
+  },
+  "bin": {
+    "infra-lab-mcp": "./dist/cli.mjs"
+  },
+  "scripts": {
+    "prepack": "node -e \"import('node:fs').then(fs=>{for(const f of ['dist/cli.mjs','dist/kernels.json','dist/presets/modelslim.json','dist/data/wiki.snapshot.json','dist/data/search/tier0.json']){if(!fs.existsSync(f)){console.error('Missing built artifact:',f,'— run pnpm mcp:build from repo root first');process.exit(1);}}})\""
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "vllm",
+    "vllm-ascend",
+    "ascend-npu",
+    "llm-inference",
+    "kv-cache",
+    "hbm-calculator"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BailanCaptain/infra-lab.git",
+    "directory": "packages/mcp"
+  },
+  "homepage": "https://bailancaptain.github.io/infra-lab/",
+  "bugs": {
+    "url": "https://github.com/BailanCaptain/infra-lab/issues"
+  },
+  "dependencies": {}
+}

@@ -1,4 +1,4 @@
-import { layerParams } from "./analyze";
+import { layerParams, type ParamItem } from "./analyze";
 import { groupedHeadCount } from "./deepseekV41";
 import { outputNormCount } from "./layerTensors";
 import type { BundledDsparkSpec, LayerSpec, ModelSpec } from "./types";
@@ -94,4 +94,131 @@ export function draftParameters(spec: ModelSpec) {
     total += d.projectionParams + d.normParams + d.fp32Params + decoder(d.layer, spec.hidden);
   }
   return total;
+}
+
+export interface ResolvedCatalogLayer {
+  readonly layer: LayerSpec;
+  readonly hidden: number;
+  readonly isDraft: boolean;
+  readonly draftKind: "mtp" | "dspark" | null;
+  readonly draftOffset: number;
+  readonly tag: string | null;
+}
+
+export function getCatalogDraftLayerCount(spec: ModelSpec): number {
+  return spec.bundledDspark?.numLayers ?? spec.numMtpLayers;
+}
+
+/**
+ * Resolves either a backbone layer (`0 .. numLayers - 1`) or a bundled speculative
+ * draft layer (`numLayers .. numLayers + draftCount - 1`) without mutating `spec.layers`.
+ */
+export function resolveCatalogLayerSpec(spec: ModelSpec, index: number): ResolvedCatalogLayer | null {
+  if (!Number.isInteger(index) || index < 0) return null;
+  if (index < spec.numLayers) {
+    const layer = spec.layers[index];
+    if (!layer) return null;
+    return {
+      layer,
+      hidden: spec.hidden,
+      isDraft: false,
+      draftKind: null,
+      draftOffset: -1,
+      tag: null,
+    };
+  }
+  const draftCount = getCatalogDraftLayerCount(spec);
+  const offset = index - spec.numLayers;
+  if (offset < 0 || offset >= draftCount) return null;
+  if (spec.bundledDspark) {
+    const ds = spec.bundledDspark;
+    return {
+      layer: { index, attention: ds.attention, mlp: ds.mlp },
+      hidden: ds.hidden,
+      isDraft: true,
+      draftKind: "dspark",
+      draftOffset: offset,
+      tag: "DSpark 草稿层",
+    };
+  }
+  const mtp = mtpWeights(spec, offset);
+  return {
+    layer: mtp.layer,
+    hidden: spec.hidden,
+    isDraft: true,
+    draftKind: "mtp",
+    draftOffset: offset,
+    tag: "MTP 草稿层",
+  };
+}
+
+/**
+ * Draft-head adapter, normalization, and FP32 mixer weights that belong to a
+ * bundled speculative draft layer alongside its transformer block weights.
+ */
+export function draftAdapterParams(spec: ModelSpec, resolved: ResolvedCatalogLayer): ParamItem[] {
+  if (!resolved.isDraft) return [];
+  const items: ParamItem[] = [];
+  if (resolved.draftKind === "dspark" && spec.bundledDspark) {
+    if (resolved.draftOffset === 0) {
+      const heads = dsparkHeads(spec.bundledDspark, spec.hidden);
+      if (heads.projectionParams > 0) {
+        items.push({
+          id: "dspark_fc",
+          label: "dspark.fc_proj",
+          formula: "k · H × H_draft",
+          count: heads.projectionParams,
+          active: true,
+        });
+      }
+      if (heads.normAndHeads > 0) {
+        items.push({
+          id: "dspark_heads",
+          label: "dspark.{norms,heads}",
+          formula: "dspark_heads",
+          count: heads.normAndHeads,
+          active: true,
+        });
+      }
+      if (heads.fp32Params > 0) {
+        items.push({
+          id: "dspark_fp32",
+          label: "dspark.residual_head",
+          formula: "grouped_head",
+          count: heads.fp32Params,
+          active: true,
+        });
+      }
+    }
+    return items;
+  }
+  const mtp = mtpWeights(spec, resolved.draftOffset);
+  if (mtp.projectionParams > 0) {
+    items.push({
+      id: "mtp_eh_proj",
+      label: spec.modelType.startsWith("qwen") ? "mtp.fc" : "mtp.eh_proj",
+      formula: "2H × H",
+      count: mtp.projectionParams,
+      active: true,
+    });
+  }
+  if (mtp.normParams > 0) {
+    items.push({
+      id: "mtp_norms",
+      label: "mtp.{enorm,hnorm,shared_head_norm}",
+      formula: "mtp_norms",
+      count: mtp.normParams,
+      active: true,
+    });
+  }
+  if (mtp.fp32Params > 0) {
+    items.push({
+      id: "mtp_fp32",
+      label: "mtp.output_mixer",
+      formula: "grouped_head",
+      count: mtp.fp32Params,
+      active: true,
+    });
+  }
+  return items;
 }

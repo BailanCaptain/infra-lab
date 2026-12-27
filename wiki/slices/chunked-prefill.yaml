@@ -30,7 +30,7 @@ matrix:
   - aspect: Worker 执行标签 `AscendAttentionState` 与 `batch_invariance`
     cells:
       releases/v0.30.0: "MRV1 `_build_attn_state` 与 MRV2 `attn_utils.py` 并存；`batch_invariance.md` 明确要求关闭分块与前缀缓存配 `--block-size 128` [C4]"
-      releases/v0.32.0rc: "默认切至 MRV2 `worker/v2/attn_utils.py:build_attn_state`（新增 `pooling` 分支） [C8]"
+      releases/v0.32.0rc: "默认切至 MRV2 `worker/v2/attn_utils.py:build_attn_state`（将纯编码器分支判定改为检查空的 `kv_cache_groups`） [C8]"
       releases/v0.34.0: "移除 MRV1，全量走 MRV2 `worker/v2/attn_utils.py`；确定性模式仍要求显式关分块"
       main: "同 `v0.34.0`"
 notes: |

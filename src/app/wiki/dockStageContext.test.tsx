@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
@@ -62,15 +60,29 @@ describe("DockStageProvider multi-scene registration stability (#42 P1 regressio
     expect(pickDefaultTargetId(withoutSpecimen)).toBe("scene-one-0");
   });
 
-  it("keeps registerTarget/toggleDock/undock decoupled from full dockStage object in all caller effects", () => {
-    const wikiSceneSrc = readFileSync(resolve("src/app/wiki/WikiScene.tsx"), "utf8");
-    const labSpecimenSrc = readFileSync(resolve("src/app/wiki/LabSpecimen.tsx"), "utf8");
-    const dockCtxSrc = readFileSync(resolve("src/app/wiki/dockStageContext.tsx"), "utf8");
+  it("updates target metadata when title/kind changes and safely handles removing missing targets without mutating references", () => {
+    const s0: DockableTarget = { id: "scene-one-0", kind: "scene", title: "Step 1" };
+    const s1: DockableTarget = { id: "scene-one-1", kind: "scene", title: "Step 2" };
+    const list = upsertDockTarget(upsertDockTarget([], s0), s1);
 
-    // Regression guard: neither WikiScene nor LabSpecimen may put the whole `dockStage` context value in useEffect deps
-    expect(wikiSceneSrc).not.toMatch(/registerTarget[\s\S]{0,160}\[\s*dockStage\b/);
-    expect(labSpecimenSrc).not.toMatch(/registerTarget[\s\S]{0,160}\[\s*dockStage\b/);
-    // Regression guard: pageId reset in DockStageProvider runs inside useEffect, never during render
-    expect(dockCtxSrc).toMatch(/useEffect\(\(\)\s*=>\s*\{\s*if\s*\(prevPageRef\.current\s*===\s*pageId\)/);
+    // Removing a non-existent id is a no-op preserving array identity
+    expect(removeDockTarget(list, "non-existent")).toBe(list);
+
+    // Updating title produces a new array with updated metadata while keeping order
+    const renamed = upsertDockTarget(list, { ...s1, title: "Step 2 (Updated)" });
+    expect(renamed).not.toBe(list);
+    expect(renamed.map((t) => `${t.id}:${t.title}`)).toEqual([
+      "scene-one-0:Step 1",
+      "scene-one-1:Step 2 (Updated)",
+    ]);
+
+    // Switching pageId under SSR renders cleanly without render-phase throws
+    const page2Html = renderToStaticMarkup(
+      <DockStageProvider pageId="kv-cache">
+        <DockProbe />
+      </DockStageProvider>,
+    );
+    expect(page2Html).toContain('data-docked="0"');
+    expect(page2Html).toContain('data-count="0"');
   });
 });

@@ -1,4 +1,16 @@
 import { z } from "zod";
+import { ASCEND_CALC_CARD_IDS } from "../../modelspec/deployCards";
+import { WEIGHT_PRECISION_IDS } from "../../modelspec/precisions";
+import { CUDA_GRAPH_MODES, RULE_VERSIONS } from "../../rules/types";
+import {
+  ACTIVATION_DTYPES,
+  EXPERIMENT_FIELD_LIMITS,
+  EXPERIMENT_FORMAT,
+  KV_CACHE_DTYPES,
+  PD_GATEWAY_POLICIES,
+  SUPPORTED_PD_CONNECTORS,
+  WORKBENCH_TOPOLOGIES,
+} from "./experimentFieldRegistry";
 import type { RuntimeLoad } from "./workbenchSnapshots";
 import {
   evaluateWorkbenchDeployment,
@@ -7,12 +19,15 @@ import {
   type WorkbenchModelInput,
 } from "./workbenchTrace";
 
-export const EXPERIMENT_FORMAT = "infra-lab/workbench-v2@1";
+export { EXPERIMENT_FORMAT };
+
 const bounded = (max: number) => z.number().int().positive().max(max);
-const degree = bounded(128),
-  length = bounded(16777216),
-  ratio = z.number().positive().max(1);
-const devices = z.array(z.number().int().min(0).max(1023)).max(128);
+const degree = bounded(EXPERIMENT_FIELD_LIMITS.maxDegree),
+  length = bounded(EXPERIMENT_FIELD_LIMITS.maxLength),
+  ratio = z.number().positive().max(EXPERIMENT_FIELD_LIMITS.maxGpuMemoryUtilization);
+const devices = z
+  .array(z.number().int().min(0).max(EXPERIMENT_FIELD_LIMITS.maxDeviceId))
+  .max(EXPERIMENT_FIELD_LIMITS.maxDevicesArrayLength);
 const limit = z.number().finite().nonnegative().nullable();
 const safeSpecKey = z.string().regex(/^[a-z][a-z0-9_]{0,63}$/);
 const safeSpecVal = z.union([z.boolean(), z.number().finite(), z.string().regex(/^[A-Za-z0-9._-]{1,64}$/)]);
@@ -25,6 +40,7 @@ const experiment = z
         displayName: z.string().max(512).optional(),
         configJson: z.string().optional(),
         quantDescriptionJson: z.string().optional(),
+        weightRevision: z.string().max(128).optional(),
       })
       .strict(),
     load: z.object({
@@ -54,11 +70,11 @@ const experiment = z
       .optional(),
     overrides: z
       .object({
-        topology: z.enum(["pd", "mixed"]),
-        version: z.enum(["v0.30.0", "v0.32.0rc", "v0.34.0", "main", "rfork"]),
-        cardId: z.enum(["a2-64g", "a2-32g", "a3-die64g", "310p-24g", "950dt-128g"]),
-        weightPrecision: z.enum(["bf16", "fp16", "w8a8", "w8a8_dynamic", "w4a8", "fp8_block", "w8a8sc_310p"]),
-        kvCacheDtype: z.enum(["auto", "int8", "mxfp8"]),
+        topology: z.enum(WORKBENCH_TOPOLOGIES),
+        version: z.enum(RULE_VERSIONS),
+        cardId: z.enum(ASCEND_CALC_CARD_IDS),
+        weightPrecision: z.enum(WEIGHT_PRECISION_IDS),
+        kvCacheDtype: z.enum(KV_CACHE_DTYPES),
         tpSize: degree,
         dpSize: degree,
         ppSize: degree,
@@ -69,24 +85,34 @@ const experiment = z
         enableSharedExpertDp: z.boolean().optional(),
         enableEplb: z.boolean().optional(),
         dynamicEplb: z.boolean().optional(),
-        numRedundantExperts: z.number().int().min(0).max(4096).optional(),
-        eplbRedundantExperts: z.number().int().min(0).max(4096).optional(),
+        numRedundantExperts: z
+          .number()
+          .int()
+          .min(0)
+          .max(EXPERIMENT_FIELD_LIMITS.maxRedundantExperts)
+          .optional(),
+        eplbRedundantExperts: z
+          .number()
+          .int()
+          .min(0)
+          .max(EXPERIMENT_FIELD_LIMITS.maxRedundantExperts)
+          .optional(),
         gpuMemoryUtilization: ratio,
         maxModelLen: length,
         allowLongMaxModelLen: z.boolean().optional(),
         maxNumBatchedTokens: length,
-        maxNumSeqs: bounded(65536),
-        blockSize: bounded(65536).optional(),
-        numSpecTokens: z.number().int().min(0).max(64).optional(),
+        maxNumSeqs: bounded(EXPERIMENT_FIELD_LIMITS.maxNumSeqs),
+        blockSize: bounded(EXPERIMENT_FIELD_LIMITS.maxBlockSize).optional(),
+        numSpecTokens: z.number().int().min(0).max(EXPERIMENT_FIELD_LIMITS.maxNumSpecTokens).optional(),
         speculativeConfig: z.record(safeSpecKey, safeSpecVal).optional(),
-        cudagraphMode: z.enum(["NONE", "PIECEWISE", "FULL_DECODE_ONLY", "FULL", "FULL_AND_PIECEWISE"]),
+        cudagraphMode: z.enum(CUDA_GRAPH_MODES),
         enforceEager: z.boolean().optional(),
         maxCudagraphCaptureSize: length.optional(),
-        hcclBuffsizeMiB: bounded(65536).optional(),
+        hcclBuffsizeMiB: bounded(EXPERIMENT_FIELD_LIMITS.maxHcclBuffsizeMiB).optional(),
         weightNzMode: z.union([z.literal(0), z.literal(1), z.literal(2)]),
         enableMlapo: z.boolean().optional(),
         useV2ModelRunner: z.boolean().optional(),
-        activationDtype: z.enum(["float16", "bfloat16"]).optional(),
+        activationDtype: z.enum(ACTIVATION_DTYPES).optional(),
         visibleDevices: devices.optional(),
         instanceCount: degree,
         prefillInstances: degree,
@@ -100,10 +126,18 @@ const experiment = z
         decodeEnableEp: z.boolean().optional(),
         decodeVisibleDevices: devices.optional(),
         decodeMaxNumBatchedTokens: length.optional(),
-        decodeMaxNumSeqs: bounded(65536).optional(),
+        decodeMaxNumSeqs: bounded(EXPERIMENT_FIELD_LIMITS.maxNumSeqs).optional(),
         decodeGpuMemoryUtilization: ratio.optional(),
         decodeMaxModelLen: length.optional(),
         payloadGiBps: z.number().finite().positive(),
+        kvConnector: z.enum(SUPPORTED_PD_CONNECTORS).optional(),
+        totalDeviceGiB: z.number().finite().positive().max(EXPERIMENT_FIELD_LIMITS.maxDeviceGiB).optional(),
+        weightRevision: z.string().max(EXPERIMENT_FIELD_LIMITS.maxWeightRevisionLength).optional(),
+        exportBlockReasons: z
+          .array(z.string().min(1).max(EXPERIMENT_FIELD_LIMITS.maxExportBlockReasonLength))
+          .min(1)
+          .max(EXPERIMENT_FIELD_LIMITS.maxExportBlockReasons)
+          .optional(),
         shortRequestFirst: z
           .object({
             enabled: z.boolean(),
@@ -111,8 +145,9 @@ const experiment = z
             maxLongWaitMs: z.number().nonnegative().optional(),
           })
           .optional(),
-        pdGatewayPolicy: z.enum(["round-robin-proxy", "motor-kv-aware"]).optional(),
+        pdGatewayPolicy: z.enum(PD_GATEWAY_POLICIES).optional(),
         pdGatewayApiReplicas: degree.optional(),
+        includeVisionEncoder: z.boolean().optional(),
       })
       .strict(),
   })
@@ -124,13 +159,32 @@ export function saveExperiment(
   load: RuntimeLoad,
   jobs?: WorkbenchDeploymentReport["jobs"],
 ) {
-  const { allowTightBudgetConditional: _, ...overrides } = report.effectiveConfig;
+  const { allowTightBudgetConditional: _, ...rawOverrides } = report.effectiveConfig;
+  const unmodeledParams =
+    report.unmodeledScriptParams.length > 0
+      ? report.unmodeledScriptParams
+      : (report.scriptAudit?.unmodeledParams.map((p) => p.name) ?? []);
+  const existingBlockers = rawOverrides.exportBlockReasons ?? [];
+  const mergedBlockers = Array.from(
+    new Set([
+      ...existingBlockers,
+      ...(unmodeledParams.length > 0 ? [`启动脚本包含未建模执行参数（${unmodeledParams.join("、")}）`] : []),
+    ]),
+  ).slice(0, 8);
+  const overrides = {
+    ...rawOverrides,
+    ...(mergedBlockers.length > 0 ? { exportBlockReasons: mergedBlockers } : {}),
+  };
+  const cleanModel = {
+    ...model,
+    configJson: typeof model.configJson === "object" ? JSON.stringify(model.configJson) : model.configJson,
+  };
+  if (overrides.weightRevision === undefined) {
+    delete cleanModel.weightRevision;
+  }
   const value = experiment.parse({
     format: EXPERIMENT_FORMAT,
-    model: {
-      ...model,
-      configJson: typeof model.configJson === "object" ? JSON.stringify(model.configJson) : model.configJson,
-    },
+    model: cleanModel,
     load,
     jobs,
     overrides,

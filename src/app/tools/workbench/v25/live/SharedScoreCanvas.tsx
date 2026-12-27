@@ -64,7 +64,21 @@ export function SharedScoreCanvas(props: SharedScoreCanvasProps) {
     if (!hit) return;
 
     if (hit.kind === "subpixel-diamond") {
-      props.onZoomSubPixel(hit.primary, hit.candidates, hit.zoomRangeMs);
+      const revealed = hit.candidates.filter((seg) => seg.startMs <= snapshot.clockMs);
+      if (revealed.length > 0) {
+        const primary = hit.primary.startMs <= snapshot.clockMs ? hit.primary : revealed[0]!;
+        props.onZoomSubPixel(primary, revealed, hit.zoomRangeMs);
+        return;
+      }
+      if (props.onSeekClock) {
+        const seekMs =
+          layout.timeScale.spanMs > 0
+            ? layout.timeScale.startMs +
+              ((x - layout.timeScale.timeStartX) / Math.max(1, layout.timeScale.timeWidth)) *
+                layout.timeScale.spanMs
+            : snapshot.clockMs;
+        props.onSeekClock(Math.max(0, seekMs));
+      }
       return;
     }
     if (hit.kind === "itl-gap") {
@@ -95,17 +109,24 @@ export function SharedScoreCanvas(props: SharedScoreCanvasProps) {
   const handleSvgMove = (event: React.MouseEvent<SVGSVGElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const hit = hitTestScore(layout, event.clientX - rect.left, event.clientY - rect.top);
-    if (hit?.kind === "subpixel-diamond") setHoveredEventId(hit.primary.eventId);
-    else if (hit?.kind === "segment") setHoveredEventId(hit.segment.eventId);
+    if (hit?.kind === "subpixel-diamond") {
+      const revealed = hit.candidates.find((seg) => seg.startMs <= snapshot.clockMs);
+      setHoveredEventId(revealed ? revealed.eventId : null);
+    } else if (hit?.kind === "segment") setHoveredEventId(hit.segment.eventId);
     else setHoveredEventId(null);
   };
 
-  // Collect sub-pixel diamond interactive hitboxes for accessible keyboard & pointer precision (24x24px)
+  // Collect revealed sub-pixel diamond interactive hitboxes (never expose future unrevealed diamonds, C-13)
   const subPixelDiamonds: ScoreLayoutSegmentV25[] = [];
   for (const row of layout.rows) {
     if (row.kind === "handoff" || row.kind === "prefillInstance" || row.kind === "decodeInstance") {
       for (const seg of row.segments) {
-        if (seg.isSubPixel && seg.kind === "transfer-payload" && seg.diamondCenter) {
+        if (
+          seg.isSubPixel &&
+          seg.kind === "transfer-payload" &&
+          seg.diamondCenter &&
+          seg.startMs <= snapshot.clockMs
+        ) {
           subPixelDiamonds.push(seg);
         }
       }

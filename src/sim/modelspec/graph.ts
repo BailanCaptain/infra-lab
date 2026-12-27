@@ -1,4 +1,5 @@
 import { kvBytesPerTokenLayer, layerParams, linearStateBytesPerSeqLayer, type ParamItem } from "./analyze";
+import { draftAdapterParams, getCatalogDraftLayerCount, resolveCatalogLayerSpec } from "./draftWeights";
 import type { AttentionSpec, ModelSpec } from "./types";
 
 export function attentionName(a: AttentionSpec) {
@@ -83,16 +84,19 @@ export interface LayerGraph {
   kvBytesPerToken: number;
   stateBytesPerSeq: number;
   residualStreams: number;
+  isDraft?: boolean;
+  draftKind?: "mtp" | "dspark" | null;
 }
 
-/** Operator graph of the logical text backbone, before TP or fusion. T is the number of new tokens. */
+/** Operator graph of the logical text backbone or bundled MTP/DSpark draft layer, before TP or fusion. T is the number of new tokens. */
 export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
-  const layer = spec.layers[index];
-  if (!layer) throw new RangeError("层号超出文本主干范围");
+  const resolved = resolveCatalogLayerSpec(spec, index);
+  if (!resolved) throw new RangeError("层号超出模型主干与草稿层范围");
+  const { layer, hidden: H, isDraft, draftKind, draftOffset } = resolved;
   const { attention: a, mlp: m } = layer;
-  const H = spec.hidden;
   const hidden = shape("T", H);
-  const params = layerParams(layer, H);
+  const adapterParams = draftAdapterParams(spec, resolved);
+  const params = [...layerParams(layer, H), ...adapterParams];
   const grouped = a.v4 ?? a.v41;
   const streams = layer.residualStreams ?? grouped?.streams ?? layer.hyperConnection?.streams;
   const residualShape = streams && streams > 1 ? shape("T", streams, H) : hidden;
@@ -129,13 +133,24 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
   const input = add(
     "input",
     "input",
-    index === 0 ? "Embedding" : `L${index - 1} 输出`,
+    isDraft
+      ? draftOffset === 0
+        ? `主干输出 + ${draftKind === "dspark" ? "DSpark" : "MTP"} 拼接`
+        : `L${index - 1} 草稿输出`
+      : index === 0
+        ? "Embedding"
+        : `L${index - 1} 输出`,
     [],
     residualShape,
-    index === 0
-      ? `词表 ${spec.vocab} 行，每个 token 查表得到 ${H} 个通道。` +
+    isDraft
+      ? draftOffset === 0
+        ? `将主干最后一层 L${spec.numLayers - 1} 隐状态与目标 token 嵌入经 eh_proj / 投影适配后送入独立 ${draftKind === "dspark" ? "DSpark" : "MTP"} 投机草稿层。`
+        : `承接前一层草稿层 L${index - 1} 输出，继续预测下一步投机草稿 token。`
+      : index === 0
+        ? `词表 ${spec.vocab} 行，每个 token 查表得到 ${H} 个通道。` +
           (merge ? `进入主干时展开为 ${streams} 条残差流。` : "")
-      : "承接前一层的残差流，保留这份输入供本层的注意力分支写回。",
+        : "承接前一层的残差流，保留这份输入供本层的注意力分支写回。",
+    ...adapterParams.map((w) => w.id),
   );
   const memory =
     spec.engram?.enabled && spec.engram.layerIds.includes(index)
@@ -332,10 +347,16 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
                 "index",
                 reuseIndex ? "复用索引" : a.v41 && !a.isKvSource ? "重新索引" : "稀疏索引",
                 reuseIndex ? [cache] : [qLow, cache],
-                a.sparseTopK ? indexLimit(a.sparseTopK) : "T × ≤K",
+                a.sparseTopK
+                  ? (a.indexKpool ?? 1) > 1
+                    ? indexLimit(Math.ceil(a.sparseTopK / (a.indexKpool ?? 1)), "blocks")
+                    : indexLimit(a.sparseTopK)
+                  : "T × ≤K",
                 reuseIndex
                   ? `沿用 L${sourceIndex} 筛选的历史位置，不重复执行索引投影。`
-                  : `${a.indexNumHeads ?? 64} 个索引头，每头 ${a.indexHeadDim ?? 128} 维，筛选候选位置。`,
+                  : (a.indexKpool ?? 1) > 1
+                    ? `${a.indexNumHeads ?? 64} 个索引头，每头 ${a.indexHeadDim ?? 128} 维；按 ${a.indexKpool}:1 池化压缩索引键，筛出 ≤${Math.ceil((a.sparseTopK ?? 2048) / (a.indexKpool ?? 1))} 个完整池（展开至 ≤${a.sparseTopK ?? 2048} 个历史位置，未满 ${a.indexKpool} 词的尾块免打分直选）。`
+                    : `${a.indexNumHeads ?? 64} 个索引头，每头 ${a.indexHeadDim ?? 128} 维，筛选候选位置。`,
                 "dsa_indexer",
                 "index_weight",
                 "index_compressor",
@@ -500,18 +521,23 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
         (shared.length ? "，加上共享分支。" : "。"),
     );
   }
+  const totalInspectableLayers = spec.numLayers + getCatalogDraftLayerCount(spec);
   add(
     "output",
     "add",
-    "层输出",
+    isDraft ? "草稿层输出" : "层输出",
     [residual, ffn],
     residualShape,
     (streams || layer.attentionResidual ? mix : "残差相加") +
-      (index === spec.numLayers - 1
-        ? merge
-          ? "后，多路残差归并，最终输出接到词表投影。"
-          : "后，主干经最终归一化接到词表投影。"
-        : `，交给 L${index + 1}。`),
+      (isDraft
+        ? index + 1 < totalInspectableLayers
+          ? `后，送入下一草稿层 L${index + 1}。`
+          : "后，经草稿归一化接入共享 LM Head 输出投机候选 token。"
+        : index === spec.numLayers - 1
+          ? merge
+            ? "后，多路残差归并，最终输出接到词表投影。"
+            : "后，主干经最终归一化接到词表投影。"
+          : `，交给 L${index + 1}。`),
     "hc_ffn",
   );
   return {
@@ -521,5 +547,6 @@ export function buildLayerGraph(spec: ModelSpec, index: number): LayerGraph {
     kvBytesPerToken: kvBytesPerTokenLayer(a, 2),
     residualStreams: streams ?? 1,
     stateBytesPerSeq: linearStateBytesPerSeqLayer(a).totalBytes,
+    ...(isDraft ? { isDraft: true, draftKind } : {}),
   };
 }

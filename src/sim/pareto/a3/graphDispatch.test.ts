@@ -1,6 +1,5 @@
 import { expect, it } from "vitest";
 import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
-import { prepareClosedFleet } from "./closedFleet";
 import { limitsFromPlan, withSamples } from "./events";
 import { operatorClock } from "./operatorClock";
 import { replayOperators, simulatePlan } from "./simulatePlan";
@@ -160,26 +159,11 @@ it("pads only dense/projection rows on non-EP multi-DP decode without inflating 
 it("validates execution support and injected operatorClock execution parity before replay", () => {
   const legacy = evaluateDeployPlan({ ...config, version: "v0.30.0" });
   const jobs = [{ arrivalMs: 0, input: 128, output: 4 }];
-  const burst = {
-    input: 128,
-    output: 4,
-    concurrency: 1,
-    isolated: false,
-    waves: 1,
-    percentile: "P95" as const,
-    first: 6000,
-    next: 60,
-    qps: 1,
-    budget: 1,
-    reserve: 0,
-  };
   const legacyClock = operatorClock(legacy);
   expect(() => replayOperators(legacy, limitsFromPlan(legacy), jobs, 1, mode, legacyClock)).toThrow(/录图/);
-  expect(() => prepareClosedFleet(legacy, burst, mode, legacyClock)).toThrow(/录图/);
 
   const unpaddedV34 = operatorClock(p, {});
   expect(() => replayOperators(p, limitsFromPlan(p), jobs, 1, mode, unpaddedV34)).toThrow(/执行配置/);
-  expect(() => prepareClosedFleet(p, burst, mode, unpaddedV34)).toThrow(/执行配置/);
 
   // Matching explicit execution remains accepted.
   const paddedV34 = operatorClock(p, { graphPadding: true, useProxies: true });

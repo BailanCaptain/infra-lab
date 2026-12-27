@@ -70,5 +70,5 @@
   <line x1="768" y1="280" x2="768" y2="294" stroke="#087f73" stroke-width="1.6"/>
   <rect x="650" y="294" width="236" height="60" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="662" y="319" font-size="14.5" font-weight="700" fill="#087f73">③ 加载后比对张量数值</text>
-  <text x="662" y="342" font-size="13.5" fill="#4d5652">相等合并，不等保留独立头</text>
+  <text x="662" y="342" font-size="13" fill="#4d5652">单未量化同形相等才合，否则独立</text>
 </svg>

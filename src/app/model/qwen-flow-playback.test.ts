@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   buildStackLayerPlan,
@@ -198,14 +197,11 @@ describe("Qwen 3D playback sync, anti-flicker, and folded layer stack semantics 
     expect(b4Heads.size).toBe(1);
     expect(b7Heads.size).toBe(1);
 
-    // Stage threshold parity and removal of % 1 runner wrap & unconditional hideLensOverlay
+    // Sum reveal threshold parity (arrival-before-reveal gate shared by trace & stage)
     expect(SUM_REVEAL_U).toBe(0.72);
-    const stageSrc = readFileSync("experiences/qwen-flow/qwen-stage.js", "utf8");
-    expect(stageSrc).not.toContain("pu >= 0.42");
-    expect(stageSrc).not.toContain("(vis.phaseU * 1.4) % 1");
-    expect(stageSrc).not.toContain("(vis.phaseU * 6) % 1");
-    expect(stageSrc).toContain("完整同构层容器");
-    expect(stageSrc).toContain("segOrderByBlock.get(b.id)");
+    const seg8BeforeReveal = getStepVisual(8, 1, 0.55, spec8);
+    expect(seg8BeforeReveal.phase === "sum" ? seg8BeforeReveal.phaseU < SUM_REVEAL_U : true).toBe(true);
+    expect(seg8BeforeReveal.pill.val).toBe("?");
   });
 
   it("enforces continuous bijective full-timeline scrubbing forward/backward and segment boundaries for 8b & 30b-a3b", () => {
@@ -334,21 +330,9 @@ describe("Qwen 3D playback sync, anti-flicker, and folded layer stack semantics 
       expect(getStepVisual(9, 0, 0.3, spec).stems.x.valText).toMatch(/^S=/);
       expect(getStepVisual(9, 2, 0.5, spec).stems.x.valText).toMatch(/^p=/);
     }
-
-    const indexSrc = readFileSync("experiences/qwen-flow/index.js", "utf8");
-    expect(indexSrc).toContain("#scroll{position:relative;flex:1;overflow-y:auto;");
-    expect(indexSrc).not.toContain(
-      "#scroll{flex:1;overflow-y:auto;padding:16px 18px 36px;scroll-behavior:smooth}",
-    );
-    expect(indexSrc).not.toContain("barNow.innerHTML");
-    expect(indexSrc).toContain("locateTime(frac * totalDuration, true, 'auto')");
-    expect(indexSrc).toContain("experience:step-change");
-    expect(indexSrc).toContain("setStep(nextStep)");
-    expect(indexSrc).toContain(".l.bl{transform:translate(0,0)}");
-    expect(indexSrc).toContain(".l.br{transform:translate(-100%,0)}");
   });
 
-  it("keeps Seg 16 bar count invariant across beats, Seg 6 rot2D ASCII glyph clean, and stage orbit-reset/wire invariants intact", () => {
+  it("keeps Seg 16 bar count invariant across beats and Seg 6 rot2D ASCII glyph clean", () => {
     for (const variant of ["8b", "30b-a3b"] as const) {
       const spec = QWEN_MODELS[variant];
       expect(getStepVisual(6, 2, 0.5, spec).pill.pre).toContain("rot2D(");
@@ -359,11 +343,5 @@ describe("Qwen 3D playback sync, anti-flicker, and folded layer stack semantics 
         }
       }
     }
-    const stageSrc = readFileSync("experiences/qwen-flow/qwen-stage.js", "utf8");
-    expect(stageSrc).toContain("key === 'reset' && lastSegN > 0 && activeFocusBlocks.length > 0");
-    expect(stageSrc).toContain(
-      "const hasOut = vis.phase === 'place' || vis.phase === 'sweep' || vis.phase === 'done'",
-    );
-    expect(stageSrc).toContain("corridorObstacles");
   });
 });

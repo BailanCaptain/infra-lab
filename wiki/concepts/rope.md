@@ -140,7 +140,7 @@ file: rope-fig-pairing-freq-partial
 
 $$(R(p)q)^\top (R(r)k) = q^\top R(p)^\top R(r) k = q^\top R(r - p) k$$
 
-右边只含 $r - p$。按分量对拆开看更直观：第 $i$ 对的贡献等于两段箭头的长度相乘，再乘 $\cos(\text{内容夹角} + (p - r)\cdot\omega_i)$；首图里就是 $1 \times 1 \times \cos(30^\circ + 2 \times 20^\circ) = \cos 70^\circ = 0.342$。内容夹角由 `q`、`k` 本身的数值决定，位置只通过 $p - r$ 进入。
+右边只含 $r - p$。按分量对拆开看更直观：记第 $i$ 对的原始有向夹角为 $\Delta\phi_i = \arg q_i - \arg k_i$，则该对的点积贡献等于两段箭头的长度相乘，再乘 $\cos(\Delta\phi_i + (p - r)\cdot\omega_i)$；首图里 $q$ 在 $50^\circ$、$k$ 在 $20^\circ$，有向角 $\Delta\phi = 50^\circ - 20^\circ = +30^\circ$，$p - r = 5 - 3 = 2$，正是 $1 \times 1 \times \cos(30^\circ + 2 \times 20^\circ) = \cos 70^\circ = 0.342$。内容有向夹角 $\Delta\phi_i$ 由 `q`、`k` 本身的数值决定，位置只通过 $p - r$ 进入。
 
 这个等式有三条边界：
 
@@ -232,5 +232,5 @@ RoPE 是模型架构固有组件，由 Hugging Face 模型配置的 `rope_parame
 
 - **论文与模型配置**：RoPE 二维旋转公式、相对位置性质、远程衰减与线性注意力用法见 RoFormer 论文 [S1]；PI / NTK-aware / NTK-by-parts / YaRN 温度公式与续训收益见 YaRN 论文 [S2]；`Qwen3-8B` 全维 128 维与 `rope_theta = 1,000,000` 见官方配置 [S3]，离线核验快照见 [S16]。
 - **上游 `vllm` 核心实现（`vllm@ced6857a`）**：`get_rope` 参数校验与缩放类型分派见 `rotary_embedding/__init__.py#L32-L71, #L240-L348` [C4][C5]；`inv_freq`、`cos_sin_cache` 预计算与部分旋转前向见 `base.py#L80-L103, #L203-L245` [C6][C7]；NeoX 与 GPT-J 双配对见 `common.py#L138-L180` [C8]；`Qwen3Attention` 先 QK-Norm 后 RoPE 见 `qwen3.py#L150-L170` [C10]；`max_model_len` 推导校验与 `VLLM_ALLOW_LONG_MAX_MODEL_LEN` 见 `config/model.py#L2510-L2544` [C9]。
-- **昇腾 `vllm-ascend` 实现（`vllm-ascend@c09d3e20`）**：启动期替换 5 类 Ascend 旋转子类见 `utils.py#L852-L925` [C15]；派生 `cos`/`sin` 非持久 buffer 登记、各类旋转算子及 `FUSED_ROTARY_MUL_INTERLEAVE` 分派见 `ops/rotary_embedding.py#L155-L185, #L257-L426, #L601-L740` [C11][C12][C13]；`positions` 位置编号构造见 `worker/model_runner_v1.py#L1324-L1335` [C14]（四版本 MRV2 迁移与行号对照见下方合成切片）。
+- **昇腾 `vllm-ascend` 实现（`vllm-ascend@c09d3e20`）**：启动期替换 5 类 Ascend 旋转子类见 `utils.py#L852-L925` [C15]；派生 `cos`/`sin` 非持久 buffer 登记、各类旋转算子及 `FUSED_ROTARY_MUL_INTERLEAVE` 分派见 `ops/rotary_embedding.py#L155-L185, #L257-L426, #L601-L740` [C11][C12][C13]；`positions` 位置编号构造见 `worker/model_runner_v1.py#L1324-L1335` [C14]（四版本 MRV2 迁移与行号对照见上方版本切片）。
 - **推导、示意与待核边界**：每位置 `20°` 平面旋转、$d_r=8$ 多频表与 $s=2$ 缩放演算为教学示意设定 [A]；`Qwen3-8B` 64 对半维配对、$\omega_{63} \approx 1.24 \times 10^{-6}\text{ rad/位置}$ 与 $R(p)^\top R(r)=R(r-p)$ 为严格代数推导（仅表达理想实数等式，不保证有限精度逐位一致）[D]。待核：不同批大小下 NPU 旋转算子的实机耗时及超长上下文实际质量需结合目标硬件与评测集实测。

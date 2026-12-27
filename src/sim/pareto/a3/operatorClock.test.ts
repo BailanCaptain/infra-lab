@@ -3,7 +3,6 @@ import { evaluateDeployPlan } from "../../modelspec/deployCalculator";
 import * as costBasisModule from "./costBasis";
 import { semanticOps } from "./costBasis";
 import { type Batch, limitsFromPlan, simulate, withSamples } from "./events";
-import { simulateFleet } from "./fleet";
 import { kdaProxy, kernelSources, lookupKernel, resolveCurve } from "./kernels";
 import {
   allToAllTransferVolume,
@@ -471,21 +470,6 @@ describe("critical path and per-rank charges", () => {
         ms: bills[0]!.ms + 0.1,
       }),
     ).toThrow(/不守恒/);
-
-    const fleet = simulateFleet(
-      dense,
-      2,
-      [
-        { input: 64, output: 4, arrivalMs: 0 },
-        { input: 64, output: 4, arrivalMs: 0 },
-      ],
-      2,
-    );
-    const fleetBasisSum = Object.values(fleet.basisMs).reduce((a, b) => a + b, 0);
-    const fleetOpSum = fleet.operatorTimes.reduce((a, b) => a + b.us, 0) / 1000;
-    const fleetSemSum = fleet.semanticTimes.reduce((a, b) => a + b.us, 0) / 1000;
-    expect(fleetOpSum).toBeCloseTo(fleetBasisSum, 6);
-    expect(fleetSemSum).toBeCloseTo(fleetBasisSum, 6);
 
     // P2-02: Reject NaN in charges / stageUs / basisUs, swapped categories with equal total, and custom replayOperators drift.
     const ref = operatorClock(dense)({ chunks: [], contexts: [512], logits: 1 }, 1);
@@ -1124,26 +1108,6 @@ describe("critical path and per-rank charges", () => {
     expect(paddedReplay.execution.graphPadding).toBe(true);
     expect(paddedReplay.graph).not.toBeNull();
     expect(paddedReplay.graph?.paddedSteps).toBeGreaterThan(0);
-
-    let fleetPrequeueReads = 0;
-    const singleFleetMode = {
-      get prequeue() {
-        fleetPrequeueReads++;
-        return true;
-      },
-    };
-    const fleetWithSingleMode = simulateFleet(
-      dense,
-      2,
-      [
-        { input: 16, output: 2, arrivalMs: 0 },
-        { input: 16, output: 2, arrivalMs: 0 },
-      ],
-      2,
-      singleFleetMode,
-    );
-    expect(fleetPrequeueReads).toBe(1);
-    expect(fleetWithSingleMode.critical.execution.prequeue).toBe(true);
 
     // (3) P2-03: nativeClocks admits only default Execution without research callbacks.
     expect(isNativeClock(operatorClock(padPlanV34, {}))).toBe(true);

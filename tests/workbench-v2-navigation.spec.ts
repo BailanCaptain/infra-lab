@@ -2,16 +2,16 @@ import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { attachErrorCollector } from "./helpers/e2e-assertions";
 
-const coldLinks = [
+const coldLinks: ReadonlyArray<readonly [string, string, ...(string | RegExp)[]]> = [
   ["wb.recipe=s1", "wb2-deployment", "70,000", "部署受阻"],
   ["wb.recipe=s2", "wb25-stage-body", "ITL 2.439 s", "8192/8192"],
   ["wb.recipe=s3", "wb25-stage-body", "#17 在 P01 等 D01 空出序列槽", "槽 4/4"],
   ["wb.recipe=s4", "wb25-stage-body", "首个分歧 #05 @ 68ms", "D 选路 D02→D04"],
   ["wb.recipe=s5", "wb25-perf-stage", "−38.4%", "0.521 → 0.321"],
-  ["stage=deploy", "wb2-deployment", "5 台 40 卡 / 80 Die", "EP32"],
+  ["stage=deploy", "wb2-deployment", /5\s*台\s*40\s*卡\s*\/\s*80\s*Die/, "EP32"],
   ["stage=live", "wb25-stage-body", "A01", "批预算 8192/8192"],
   ["stage=perf", "wb25-perf-stage", "并发 24", "Output tok/s"],
-] as const;
+];
 
 for (const [link, id, ...facts] of coldLinks) {
   test(`冷启动 · ${link}`, async ({ page }) => {
@@ -200,7 +200,7 @@ test("生产抽检 · WebGL、Worker 回包与浏览器 USTAR 下载", async ({ 
   await expect.poll(async () => Number(await canvas.getAttribute("data-triangles"))).toBeGreaterThan(0);
   const triangles = await canvas.getAttribute("data-triangles");
   await live(page);
-  expect(workers.some((url) => url.includes("workbenchSweep"))).toBe(true);
+  expect(workers.some((url) => url.includes("workbenchUnified"))).toBe(true);
   const output = page.locator('[data-series="outputTokPerSec"]').first();
   expect(Number(await output.getAttribute("data-value"))).toBeGreaterThan(0);
   await page.locator(".wb5-menu>button").click();

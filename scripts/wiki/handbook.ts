@@ -17,8 +17,8 @@ export const HANDBOOK_H2 = {
 export type HandbookSliceKey = keyof typeof HANDBOOK_H2;
 
 /**
- * 「页面格式」下另切两个 H3，给只读页、不写页的角色：问答拿「读页约定 + 可引来源 + 查询」，
- * 覆盖判定拿「读页约定 + 覆盖判定」。这两节仍留在「页面格式」里，写页的 agent 照样读到——
+ * 「页面格式」下另切两个 H3，给只读页、不写页的角色：问答拿「读页约定 + 可引来源 + 查询」；
+ * 「覆盖判定」切片保留作兼容协议与历史参考。这两节仍留在「页面格式」里，写页的 agent 照样读到——
  * 记号的含义只写一处。2026-09-23 前问答整片拿「页面格式」，约 1.55 万字里大半是写页规则。
  */
 export const HANDBOOK_H3 = {
@@ -86,7 +86,7 @@ export function sliceHandbook(content: string): HandbookSlices {
  * 术语叫法表（2026-09-25）：全库同一个东西用同一个叫法，第一次出现时用表里的白话解释。
  * 它单独放在 wiki/TERMS.md，会越加越长、改得勤，和写作规则分开维护；
  * 写页的 agent 没有读文件的工具，只看得到注入的规则，所以拼到「页面格式」末尾一起给它。
- * 问答、覆盖判定只读页不写页，它们的切片不带这张表。
+ * 问答与其他只读切片不带这张表。
  */
 export const TERMS_FILE = "TERMS.md";
 
@@ -99,41 +99,123 @@ function stripMarkdownSection(text: string, level: "##" | "###", heading: string
 const COMPACT_VISUAL_SPEC_BULLET =
   '   - **2D 纯矢量视觉与配色铁律（Edition-A 暖纸矿物色板）**：自动化 Drop / 纯文本模型严禁输出 `<image href="./wiki-illustrations/...">` 虚构位图，空间剖面与机制图一律用纯矢量 `mode: "native-svg"`（等距/分层多边形几何）或 `layout: "figure"`；主色 `#087f73`/`#c78300`/`#4c65b6`/`#9a4b86`/`#b54237`/`#66716d`/`#fbfaf6`（浅底 `#ddf4ef`/`#fff4cf`/`#e8edff`/`#f5e6f0`/`#fbe5e2`），字号 `>=13.5px`，画布宽 `<=900`，不画外层边框或仪表盘黑条。\n';
 
+const NON_AUTHORING_H2_HEADINGS = new Set(["审查与修订流程", "样板页", "自动检查", "整理依据"]);
+
+/**
+ * 基于结构化块与稳定技术标识识别「仅面向人类编辑/CLI/宿主审计」段落，
+ * 替代脆弱的中文前缀硬编码正则，同时 100% 保留所有事实、引用、版本与写作底线。
+ */
+function isHumanOnlyBlock(block: string): boolean {
+  if (/^\d+\.\s+\*\*底线/.test(block)) return false;
+  if (/<!--\s*human-only\s*-->/i.test(block)) return true;
+  // 人类选图决策矩阵表 / CLI 生成与消毒内部机制 / 16 处 wiki-scene 迁移名单 / 宿主侧五出口机审实现
+  if (block.includes("首选媒介") && block.includes("禁区与说明")) return true;
+  if (block.includes("diagram-sanitize.ts") && block.includes("layout: figure")) return true;
+  if (block.includes("3d-teaching-standard.md") && block.includes("wiki-scene")) return true;
+  if (block.includes("fact-disposition.ts") && block.includes("supersede.claims")) return true;
+  if (block.includes("pnpm wiki:diagrams --check") && block.includes("rocm.blogs.amd.com")) return true;
+  if (block.includes("核心概念错误、前置概念先用后讲") && block.includes("P1")) return true;
+  if ((block.includes("column parallel") || block.includes("routed experts")) && block.includes("直觉图示例"))
+    return true;
+  return false;
+}
+
+function isVerboseVisualLayerBullet(line: string): boolean {
+  return (
+    /^[ \t]+-\s+\*\*/.test(line) &&
+    (line.includes("wiki-illustrations/") ||
+      (line.includes('layout: "figure"') && line.includes("native-svg")))
+  );
+}
+
+/** 将 Markdown 按顶层块（标题、顶层列表项及其缩进续行、普通段落）做结构切分，不拆散围栏块。 */
+function splitMarkdownTopLevelBlocks(markdown: string): string[] {
+  const lines = markdown.split(/\r?\n/);
+  const blocks: string[] = [];
+  let cur: string[] = [];
+  let inFence = false;
+
+  const flush = () => {
+    if (cur.length > 0) {
+      blocks.push(cur.join("\n"));
+      cur = [];
+    }
+  };
+
+  const isTopLevelItem = (line: string) => /^(?:-|\d+\.)\s+\*\*/.test(line);
+
+  for (const line of lines) {
+    if (/^\s*(?:`{3,}|~{3,})/.test(line)) {
+      inFence = !inFence;
+      cur.push(line);
+      continue;
+    }
+    if (inFence) {
+      cur.push(line);
+      continue;
+    }
+    if (/^##\s+/.test(line)) {
+      flush();
+      cur.push(line);
+      flush();
+      continue;
+    }
+    if (isTopLevelItem(line)) {
+      flush();
+      cur.push(line);
+      continue;
+    }
+    if (line.trim() === "") {
+      // Keep indented continuation lines/tables attached to a top-level bullet/numbered item
+      if (cur.length > 0 && isTopLevelItem(cur[0]!)) {
+        cur.push(line);
+      } else {
+        flush();
+      }
+      continue;
+    }
+    if (cur.length > 0 && isTopLevelItem(cur[0]!) && !/^[ \t]/.test(line)) {
+      flush();
+    }
+    cur.push(line);
+  }
+  flush();
+  return blocks;
+}
+
 export function stripNonAuthoringStandard(
   standard: string,
   options: { keepVisualSpec?: boolean } = {},
 ): string {
   let out = standard;
-  for (const nonAuthoringHeading of ["审查与修订流程", "样板页", "自动检查", "整理依据"]) {
-    out = stripMarkdownSection(out, "##", nonAuthoringHeading);
+  for (const heading of NON_AUTHORING_H2_HEADINGS) {
+    out = stripMarkdownSection(out, "##", heading);
   }
+
   let replacedVisual = false;
-  out = out
-    .replace(/^[ \t]*-\s+\*\*层[一二]\s*·[^\r\n]*\r?\n?/gm, () => {
-      if (options.keepVisualSpec && !replacedVisual) {
-        replacedVisual = true;
-        return COMPACT_VISUAL_SPEC_BULLET;
+  const keptBlocks: string[] = [];
+  for (const block of splitMarkdownTopLevelBlocks(out)) {
+    if (isHumanOnlyBlock(block)) continue;
+    const processedLines: string[] = [];
+    for (const line of block.split("\n")) {
+      if (isVerboseVisualLayerBullet(line)) {
+        if (options.keepVisualSpec && !replacedVisual) {
+          replacedVisual = true;
+          processedLines.push(COMPACT_VISUAL_SPEC_BULLET.trimEnd());
+        }
+        continue;
       }
-      return "";
-    })
-    .replace(/^\*\*(?:TP|EP) 直觉图示例：\*\*[^\r\n]*\r?\n?/gm, "");
-  // Trim human editorial media-selection matrix, responsive layout/CLI internals, 16-scene WebGL/2D
-  // migration roster, manual visual-research/CLI instructions, and host-side fact-disposition audit mechanics
-  // across all automated Drop paths (keepVisualSpec already injects COMPACT_VISUAL_SPEC_BULLET and
-  // diagramContract, and host enforces fact-disposition.ts) while retaining 100% of factual, citation,
-  // version, and writing rules.
-  out = out
-    .replace(/^- \*\*以读者的判断、预测与推演为图的最高标尺[\s\S]*?(?=^- \*\*|^## |$(?![\s\S]))/m, "")
-    .replace(/^- \*\*静态图与正文交互图的宽度与双通道规则：[\s\S]*?(?=^- \*\*|^## |$(?![\s\S]))/m, "")
-    .replace(/^- \*\*既有教学场景保护与媒介迁移：[\s\S]*?(?=^- \*\*|^## |$(?![\s\S]))/m, "")
-    .replace(/^讲不清时先看参考资料的实际图像[^\r\n]*\r?\n?/m, "")
-    .replace(/^逐节让初学者用自己的话复述[^\r\n]*\r?\n?/m, "")
-    .replace(/^- \*\*重写丢信息与旧事实五出口守恒\*\*[\s\S]*?(?=^- \*\*|^## |$(?![\s\S]))/m, "");
-  if (options.keepVisualSpec && !replacedVisual) {
-    out = `${out.trimEnd()}\n\n${COMPACT_VISUAL_SPEC_BULLET}`;
+      processedLines.push(line);
+    }
+    const next = processedLines.join("\n").trimEnd();
+    if (next) keptBlocks.push(next);
   }
-  out = out.replace(/\n{3,}/g, "\n\n");
-  return out;
+
+  let joined = keptBlocks.join("\n\n");
+  if (options.keepVisualSpec && !replacedVisual) {
+    joined = `${joined.trimEnd()}\n\n${COMPACT_VISUAL_SPEC_BULLET}`;
+  }
+  return joined.replace(/\n{3,}/g, "\n\n");
 }
 
 const GENERIC_REPO_NAMES = new Set(["pytorch", "docs", "vllm", "vllm-ascend"]);

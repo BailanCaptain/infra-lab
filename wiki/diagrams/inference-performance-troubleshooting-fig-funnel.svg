@@ -1,99 +1,121 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" width="900" height="520" role="img" aria-label="基于请求全生命周期阶段锚定的六分支性能排障决策图：从入队、单步计算、主机下发、历史缓存、多卡同步到响应返回逐段对应首取证据与单变量实验" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
-  <title>性能排障六阶段锚定图：先定位最长等待阶段，再选单变量区分实验</title>
-  <desc>Lifecycle-anchored 6-branch performance troubleshooting map linking queue, long step, host gap, cache preemption, multi-card straggler, and return stall to evidence, discriminating experiments, and tradeoff guardrails</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 532" width="900" height="532" role="img" aria-label="性能排障端到端时间尺与六分支诊断分诊树：按排队、设备执行四叉与返回三段锁定主瓶颈及单变量区分实验" font-family="'Inter Variable','Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif">
+  <title>性能排障分诊树：先切开排队、设备执行与返回三段，再沿四叉定位芯片根因</title>
+  <desc>End-to-end latency ruler splitting Queue, Device Execution, and Return segments feeding a structured 6-branch triage decision tree: outer bypass branches for Queue (Branch 1) and Return (Branch 6), and a 4-branch execution trunk (Branch 2 long step/chunked prefill, Branch 3 host gap/graph fallback, Branch 4 KV preemption storm, Branch 5 multi-card straggler/HCCL), ending with the acceptance verification rule.</desc>
   <defs>
-    <marker id="ipt-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M 0 1 L 9 5 L 0 9 z" fill="#4d5652"/>
+    <marker id="pf6-arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>
+    </marker>
+    <marker id="pf6-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#087f73"/>
+    </marker>
+    <marker id="pf6-arr-r" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#b54237"/>
+    </marker>
+    <marker id="pf6-arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4c65b6"/>
+    </marker>
+    <marker id="pf6-arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#9a4b86"/>
+    </marker>
+    <marker id="pf6-arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#4d5652"/>
     </marker>
   </defs>
 
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">性能排障六阶段锚定图：把慢请求先落到时间轴上的一段，再做单变量对照</text>
+  <!-- Title -->
+  <text x="16" y="25" font-size="16" font-weight="700" fill="#17211f">性能排障诊断分诊树：先沿请求时间尺切出最长一段，再顺分支做单变量实验</text>
 
-  <!-- Top Lifecycle Rail: 6 sequential stages across x=16..884 -->
-  <rect x="16" y="44" width="132" height="46" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
-  <text x="82" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">① 入队等待</text>
-  <text x="82" y="83" text-anchor="middle" font-size="13" fill="#4d5652">首词前排长队</text>
-  <line x1="148" y1="67" x2="162" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+  <!-- ==================== BAND 1: SINGLE-REQUEST LATENCY RULER (y=38..94) ==================== -->
+  <text x="16" y="48" font-size="12.5" font-weight="700" fill="#4d5652">第 1 刀 · 把单请求端到端等待拆成三段物理时间（先量谁占比最大，再决定往哪侧分诊）：</text>
+  <!-- Segment 1: Queue (x=16..238) -->
+  <rect x="16" y="56" width="222" height="38" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
+  <text x="127" y="79.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">A. 排队等待段（入队 → 开算）</text>
+  <!-- Segment 2: Device Execution (x=242..668) -->
+  <rect x="242" y="56" width="426" height="38" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
+  <text x="455" y="79.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">B. 设备执行段（排入后：单步算 / 气泡 / KV / 多卡同步）</text>
+  <!-- Segment 3: Return (x=672..884) -->
+  <rect x="672" y="56" width="212" height="38" rx="6" fill="#ece9df" stroke="#66716d" stroke-width="1.5"/>
+  <text x="778" y="79.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">C. 响应返回段（算完 → 上屏）</text>
 
-  <rect x="164" y="44" width="132" height="46" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="230" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">② 单步长批</text>
-  <text x="230" y="83" text-anchor="middle" font-size="13" fill="#4d5652">长短混算/长文</text>
-  <line x1="296" y1="67" x2="310" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+  <!-- Drop Arrows from Band 1 -->
+  <line x1="127" y1="94" x2="127" y2="120" stroke="#c78300" stroke-width="2" marker-end="url(#pf6-arr-a)"/>
+  <line x1="778" y1="94" x2="778" y2="120" stroke="#4d5652" stroke-width="2" marker-end="url(#pf6-arr-g)"/>
+  <!-- Center Trunk drop straight past Band 2 into Band 3! -->
+  <line x1="455" y1="94" x2="455" y2="216" stroke="#087f73" stroke-width="2.2" marker-end="url(#pf6-arr-t)"/>
+  <rect x="403" y="148" width="104" height="24" rx="12" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="455" y="164" text-anchor="middle" font-size="12" font-weight="700" fill="#065f56">执行段最长 ▼</text>
 
-  <rect x="312" y="44" width="132" height="46" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.5"/>
-  <text x="378" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">③ 主机下发</text>
-  <text x="378" y="83" text-anchor="middle" font-size="13" fill="#4d5652">芯片空转等活</text>
-  <line x1="444" y1="67" x2="458" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+  <!-- ==================== BAND 2: OUTER BYPASS BRANCHES ① AND ⑥ (y=122..204) ==================== -->
+  <!-- Branch 1: Queue Dominated (x=16..388) -->
+  <rect x="16" y="122" width="372" height="82" rx="8" fill="#fff4cf" fill-opacity="0.55" stroke="#c78300" stroke-width="1.4"/>
+  <text x="28" y="143" font-size="13.5" font-weight="700" fill="#936300">① 排队主导（request_queue_time 占比最高）</text>
+  <text x="28" y="165" font-size="12.5" fill="#17211f">实验：降到达率 + 分组查偏斜 → 限流 / 均衡路由 / 扩容</text>
+  <text x="28" y="189" font-size="12" font-weight="700" fill="#8f3229">边界：降压变快仅作坐实证据，绝不等同同负载下提速</text>
 
-  <rect x="460" y="44" width="132" height="46" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="526" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">④ 历史缓存池</text>
-  <text x="526" y="83" text-anchor="middle" font-size="13" fill="#4d5652">抢占与重算多</text>
-  <line x1="592" y1="67" x2="606" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+  <!-- Branch 6: Return Stall (x=522..884) -->
+  <rect x="522" y="122" width="362" height="82" rx="8" fill="#ece9df" fill-opacity="0.72" stroke="#66716d" stroke-width="1.4"/>
+  <text x="534" y="143" font-size="13.5" font-weight="700" fill="#17211f">⑥ 返回卡顿（芯片早完，客户端迟迟无字）</text>
+  <text x="534" y="165" font-size="12.5" fill="#17211f">实验：直连端口 vs 代理对照 → 关代理缓冲 / 查前端解码</text>
+  <text x="534" y="189" font-size="12" font-weight="700" fill="#8f3229">边界：勿拿缩小步预算治返回卡顿；区分 TTFC / TTFA</text>
 
-  <rect x="608" y="44" width="132" height="46" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
-  <text x="674" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">⑤ 多卡同步</text>
-  <text x="674" y="83" text-anchor="middle" font-size="13" fill="#4d5652">掉队卡/通信慢</text>
-  <line x1="740" y1="67" x2="754" y2="67" stroke="#4d5652" stroke-width="1.4" marker-end="url(#ipt-arr)"/>
+  <!-- ==================== BAND 3: DEVICE EXECUTION 4-WAY DECISION TREE (y=220..464) ==================== -->
+  <rect x="16" y="220" width="868" height="244" rx="9" fill="#fbfaf6" stroke="#087f73" stroke-width="1.4"/>
+  <text x="28" y="242" font-size="13.5" font-weight="700" fill="#065f56">第 2 刀 · 设备执行段四叉分诊（打开多轨时间轴与指标，命中哪条症状就走对应单变量实验）：</text>
 
-  <rect x="756" y="44" width="128" height="46" rx="6" fill="#ece9df" stroke="#8a928f" stroke-width="1.5"/>
-  <text x="820" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">⑥ 响应返回</text>
-  <text x="820" y="83" text-anchor="middle" font-size="13" fill="#4d5652">算完未到屏幕</text>
+  <!-- Column headers inside tree -->
+  <text x="150" y="264" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">时间轴 / 监控症状</text>
+  <text x="416" y="264" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">单变量区分实验</text>
+  <text x="720" y="264" text-anchor="middle" font-size="12" font-weight="700" fill="#66716d">优先调优杠杆（括号为必检代价）</text>
 
-  <!-- Subtle divider with routing cue -->
-  <text x="16" y="114" font-size="13.5" font-weight="700" fill="#4d5652">▼ 命中哪一段，就只进入对应分支取最小证据并执行单变量对照：</text>
+  <!-- Vertical tree spine at x=34 connecting rows 2, 3, 4, 5 -->
+  <line x1="34" y1="274" x2="34" y2="434" stroke="#087f73" stroke-width="2"/>
 
-  <!-- Row 1: Branches 1, 2, 3 (y=128..274) -->
-  <rect x="16" y="128" width="278" height="146" rx="8" fill="#ffffff" stroke="#c78300" stroke-width="1.5"/>
-  <rect x="17" y="129" width="276" height="34" rx="7" fill="#fff4cf"/>
-  <text x="30" y="151" font-size="14.5" font-weight="700" fill="#936300">① 没轮到计算（排队主导）</text>
-  <text x="30" y="185" font-size="13" fill="#17211f">证据：入队到开算占比最高</text>
-  <text x="30" y="210" font-size="13" fill="#4d5652">实验：降到达率 + 分组查偏斜</text>
-  <text x="30" y="235" font-size="13" font-weight="700" fill="#936300">办法：限流 / 均衡路由 / 扩容</text>
-  <text x="30" y="260" font-size="13" fill="#8f3229">边界：降压变快 ≠ 同负载加速</text>
+  <!-- Branch ②: Long Step (y=274..312) -->
+  <line x1="34" y1="293" x2="54" y2="293" stroke="#087f73" stroke-width="2" marker-end="url(#pf6-arr-t)"/>
+  <rect x="58" y="274" width="218" height="38" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="167" y="297.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">② 满载但单步长（长短混算）</text>
+  <line x1="276" y1="293" x2="300" y2="293" stroke="#087f73" stroke-width="1.8" marker-end="url(#pf6-arr-t)"/>
+  <rect x="304" y="274" width="224" height="38" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.2"/>
+  <text x="416" y="297.5" text-anchor="middle" font-size="12.5" fill="#17211f">缩单步预算验是否真切块</text>
+  <line x1="528" y1="293" x2="552" y2="293" stroke="#087f73" stroke-width="1.8" marker-end="url(#pf6-arr-t)"/>
+  <rect x="556" y="274" width="316" height="38" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.3"/>
+  <text x="714" y="297.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#065f56">分块预填充 / 量化 / 投机（切小拉长首词）</text>
 
-  <rect x="311" y="128" width="278" height="146" rx="8" fill="#ffffff" stroke="#087f73" stroke-width="1.5"/>
-  <rect x="312" y="129" width="276" height="34" rx="7" fill="#ddf4ef"/>
-  <text x="325" y="151" font-size="14.5" font-weight="700" fill="#065f56">② 已安排但单步很长</text>
-  <text x="325" y="185" font-size="13" fill="#17211f">证据：同批待算词数与历史长</text>
-  <text x="325" y="210" font-size="13" fill="#4d5652">实验：缩单步预算看是否真切块</text>
-  <text x="325" y="235" font-size="13" font-weight="700" fill="#065f56">办法：分块预填充 / 量化 / 投机</text>
-  <text x="325" y="260" font-size="13" fill="#8f3229">边界：切小稳吐字但拉长首词</text>
+  <!-- Branch ③: Host Bubbles (y=321..359) -->
+  <line x1="34" y1="340" x2="54" y2="340" stroke="#b54237" stroke-width="2" marker-end="url(#pf6-arr-r)"/>
+  <rect x="58" y="321" width="218" height="38" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="167" y="344.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">③ 芯片算子间反复空档气泡</text>
+  <line x1="276" y1="340" x2="300" y2="340" stroke="#b54237" stroke-width="1.8" marker-end="url(#pf6-arr-r)"/>
+  <rect x="304" y="321" width="224" height="38" rx="6" fill="#ffffff" stroke="#b54237" stroke-width="1.2"/>
+  <text x="416" y="344.5" text-anchor="middle" font-size="12.5" fill="#17211f">拆主机迟交 vs 等设备依赖</text>
+  <line x1="528" y1="340" x2="552" y2="340" stroke="#b54237" stroke-width="1.8" marker-end="url(#pf6-arr-r)"/>
+  <rect x="556" y="321" width="316" height="38" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.3"/>
+  <text x="714" y="344.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f3229">静态图 / 绑核 / 异步 / 关 DEBUG（核图命中）</text>
 
-  <rect x="606" y="128" width="278" height="146" rx="8" fill="#ffffff" stroke="#b54237" stroke-width="1.5"/>
-  <rect x="607" y="129" width="276" height="34" rx="7" fill="#fff0e9"/>
-  <text x="620" y="151" font-size="14.5" font-weight="700" fill="#8f3229">③ 计算卡两段活间反复空着</text>
-  <text x="620" y="185" font-size="13" fill="#17211f">证据：时间线空档多、单算子快</text>
-  <text x="620" y="210" font-size="13" fill="#4d5652">实验：拆主机迟交与等设备依赖</text>
-  <text x="620" y="235" font-size="13" font-weight="700" fill="#8f3229">办法：静态图录播 / 绑核 / 异步</text>
-  <text x="620" y="260" font-size="13" fill="#66716d">边界：核实图回放与运行器版本</text>
+  <!-- Branch ④: KV Preemption Storm (y=368..406) -->
+  <line x1="34" y1="387" x2="54" y2="387" stroke="#4c65b6" stroke-width="2" marker-end="url(#pf6-arr-b)"/>
+  <rect x="58" y="368" width="218" height="38" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="167" y="391.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">④ 空闲块枯竭 · 抢占重算飙升</text>
+  <line x1="276" y1="387" x2="300" y2="387" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#pf6-arr-b)"/>
+  <rect x="304" y="368" width="224" height="38" rx="6" fill="#ffffff" stroke="#4c65b6" stroke-width="1.2"/>
+  <text x="416" y="391.5" text-anchor="middle" font-size="12.5" fill="#17211f">降并发或控长文看抢占回落</text>
+  <line x1="528" y1="387" x2="552" y2="387" stroke="#4c65b6" stroke-width="1.8" marker-end="url(#pf6-arr-b)"/>
+  <rect x="556" y="368" width="316" height="38" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="714" y="391.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#3a4f93">控并发 / 缓存量化 / 卸载（扩 KV 挤占录图）</text>
 
-  <!-- Row 2: Branches 4, 5, 6 (y=290..436) -->
-  <rect x="16" y="290" width="278" height="146" rx="8" fill="#ffffff" stroke="#4c65b6" stroke-width="1.5"/>
-  <rect x="17" y="291" width="276" height="34" rx="7" fill="#e8edff"/>
-  <text x="30" y="313" font-size="14.5" font-weight="700" fill="#3a4f93">④ 缓存告急与抢占风暴</text>
-  <text x="30" y="347" font-size="13" fill="#17211f">证据：空闲块枯竭、重算计数飙升</text>
-  <text x="30" y="372" font-size="13" fill="#4d5652">实验：降并发或控长文看抢占降</text>
-  <text x="30" y="397" font-size="13" font-weight="700" fill="#3a4f93">办法：控并发 / 缓存量化 / 卸载</text>
-  <text x="30" y="422" font-size="13" fill="#8f3229">边界：扩缓存会挤占录图与通信</text>
+  <!-- Branch ⑤: Multi-Card Straggler / HCCL (y=415..453) -->
+  <line x1="34" y1="434" x2="54" y2="434" stroke="#9a4b86" stroke-width="2" marker-end="url(#pf6-arr-p)"/>
+  <rect x="58" y="415" width="218" height="38" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="167" y="438.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">⑤ 多卡一起慢 · HCCL 区间长</text>
+  <line x1="276" y1="434" x2="300" y2="434" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pf6-arr-p)"/>
+  <rect x="304" y="415" width="224" height="38" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.2"/>
+  <text x="416" y="438.5" text-anchor="middle" font-size="12.5" fill="#17211f">核对全卡抵达时刻找掉队卡</text>
+  <line x1="528" y1="434" x2="552" y2="434" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#pf6-arr-p)"/>
+  <rect x="556" y="415" width="316" height="38" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="714" y="438.5" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7a3a6a">组间均衡 / EPLB / 换并行（跨门槛切路）</text>
 
-  <rect x="311" y="290" width="278" height="146" rx="8" fill="#ffffff" stroke="#9a4b86" stroke-width="1.5"/>
-  <rect x="312" y="291" width="276" height="34" rx="7" fill="#f7e7f2"/>
-  <text x="325" y="313" font-size="14.5" font-weight="700" fill="#7a3a6a">⑤ 多卡一起慢（通信区间长）</text>
-  <text x="325" y="347" font-size="13" fill="#17211f">证据：全部计算卡设备抵达时刻</text>
-  <text x="325" y="372" font-size="13" fill="#4d5652">实验：控掉队卡工作量对比链路</text>
-  <text x="325" y="397" font-size="13" font-weight="700" fill="#7a3a6a">办法：组间均衡 / 专家重排 / 换并行</text>
-  <text x="325" y="422" font-size="13" fill="#8f3229">边界：批宽跨门槛会切通信路径</text>
-
-  <rect x="606" y="290" width="278" height="146" rx="8" fill="#ffffff" stroke="#8a928f" stroke-width="1.5"/>
-  <rect x="607" y="291" width="276" height="34" rx="7" fill="#ece9df"/>
-  <text x="620" y="313" font-size="14.5" font-weight="700" fill="#17211f">⑥ 芯片算完，客户端还在等</text>
-  <text x="620" y="347" font-size="13" fill="#17211f">证据：芯片早结束但字晚到屏幕</text>
-  <text x="620" y="372" font-size="13" fill="#4d5652">实验：直连对比代理流式回传</text>
-  <text x="620" y="397" font-size="13" font-weight="700" fill="#17211f">办法：关代理缓冲 / 查前端解码</text>
-  <text x="620" y="422" font-size="13" fill="#8f3229">边界：勿拿缩步预算治返回卡顿</text>
-
-  <!-- Bottom Acceptance Guardrail -->
-  <rect x="16" y="454" width="868" height="54" rx="8" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="450" y="478" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">验收铁律：关掉性能采集回目标配置复测 → 同报达标吞吐、首词与词间时延、失败数、显存与质量</text>
-  <text x="450" y="499" text-anchor="middle" font-size="13" fill="#4d5652">联动核验：改完配置必记运行器版本、实际静态图命中率、专家通信选路与历史缓存显存余量</text>
+  <!-- ==================== BAND 4: COMPACT ACCEPTANCE BAR (y=476..522) ==================== -->
+  <rect x="16" y="476" width="868" height="46" rx="7" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
+  <text x="450" y="497" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">验收铁律：关采集回目标负载复测 → 同报达标吞吐、TTFT/ITL、失败数、显存余量与输出质量</text>
+  <text x="450" y="514" text-anchor="middle" font-size="12" fill="#4d5652">每次调参同步记录：运行器版本（V1/V2）、静态图实际命中率与专家通信选路</text>
 </svg>

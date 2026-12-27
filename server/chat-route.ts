@@ -20,9 +20,10 @@ import {
 } from "../scripts/wiki/sync-config";
 import { digest } from "../scripts/wiki/workflow";
 import type { AnswerQuality } from "../src/content/wiki/answer-quality";
+import type { CitationVerdict } from "../src/content/wiki/citation-check";
 import { type CorpusDocument, errorFragments } from "../src/content/wiki/corpus-retrieve";
 import { neighborhood } from "../src/content/wiki/relations";
-import { type CitationVerdict, retrieve } from "../src/content/wiki/retrieve";
+import { retrieve } from "../src/content/wiki/retrieve";
 import { judgeAnswer } from "./answer-quality";
 import { captureAnswer } from "./answers";
 import {

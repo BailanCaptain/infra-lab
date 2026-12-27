@@ -131,12 +131,6 @@
   row-gap: 16px;
 }
 
-@media (max-width: 960px) {
-  [data-workbench="v25"] .wb25-perf-quad-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 [data-workbench="v25"] .wb25-perf-plot-card {
   position: relative;
   background: transparent;

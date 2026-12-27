@@ -27,9 +27,31 @@ export function lazyWeight(
 }
 
 const SQRT3 = Math.sqrt(3);
+const INV_2_31 = 1 / 2147483648;
+const rowSeedsCache = new WeakMap<
+  LazyWeight,
+  { readonly seed: number; readonly rows: number; readonly cols: number; readonly seeds: Uint32Array }
+>();
 
 function mixRowSeed(seed: number, row: number, cols: number): number {
   return mixSeed(seed, row ^ Math.imul(cols, 0x9e3779b1));
+}
+
+function getRowSeeds(w: LazyWeight): Uint32Array {
+  const rows = w.shape[0];
+  const cols = w.shape[1];
+  const seed = w.seed;
+  const cached = rowSeedsCache.get(w);
+  if (cached && cached.seed === seed && cached.rows === rows && cached.cols === cols) {
+    return cached.seeds;
+  }
+  const colSalt = Math.imul(cols, 0x9e3779b1);
+  const seeds = new Uint32Array(rows);
+  for (let i = 0; i < rows; i++) {
+    seeds[i] = mixSeed(seed, i ^ colSalt);
+  }
+  rowSeedsCache.set(w, { seed, rows, cols, seeds });
+  return seeds;
 }
 
 /** 元素 (i, j)，i∈[0,in)，j∈[0,out) */
@@ -37,18 +59,24 @@ export function weightAt(w: LazyWeight, i: number, j: number): number {
   const cols = w.shape[1];
   const h = mixSeed(mixRowSeed(w.seed, i, cols), j);
   // 32 位 → [−1, 1) → 乘 √3σ
-  return ((h / 2147483648 - 1) * SQRT3 * w.std) as number;
+  return ((h * INV_2_31 - 1) * SQRT3 * w.std) as number;
 }
 
 /** 填充第 j 列（长度 in），供 matmul 逐列计算复用 */
 export function weightColumn(w: LazyWeight, j: number, out: Float32Array): void {
   const rows = w.shape[0];
-  const cols = w.shape[1];
-  const seed = w.seed;
+  const rowSeeds = getRowSeeds(w);
+  const jMix = Math.imul(j + 0x9e3779b9, 0x85ebca6b);
   const k = SQRT3 * w.std;
   for (let i = 0; i < rows; i++) {
-    const h = mixSeed(mixRowSeed(seed, i, cols), j);
-    out[i] = (h / 2147483648 - 1) * k;
+    let x = (rowSeeds[i]! ^ jMix) >>> 0;
+    x ^= x >>> 16;
+    x = Math.imul(x, 0x7feb352d) >>> 0;
+    x ^= x >>> 15;
+    x = Math.imul(x, 0x846ca68b) >>> 0;
+    x ^= x >>> 16;
+    const h = x >>> 0 || 0x1234567;
+    out[i] = (h * INV_2_31 - 1) * k;
   }
 }
 

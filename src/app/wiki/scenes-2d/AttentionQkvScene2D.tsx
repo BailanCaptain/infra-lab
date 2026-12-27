@@ -106,7 +106,9 @@ export function AttentionQkvScene2D({
           <tbody>
             {POS8.map((i) => {
               const kRow = model.keys[i]!;
-              const scored = f.phase > 1 || (f.phase === 1 && i <= activeRow);
+              const scored =
+                f.phase > 1 || (f.phase === 1 && (i < activeRow || (i === activeRow && rowLocal >= 0.45)));
+              const scoreReceiving = f.phase === 1 && i === activeRow && !scored;
               const normalized = f.phase >= 2;
               const rowContributing = f.phase === 3 && i === activeRow && rowLocal >= 0.2 && !rowSettled;
               const rowDone =
@@ -142,7 +144,7 @@ export function AttentionQkvScene2D({
                         tone="partial"
                         palette={palette}
                         partialFrame
-                        receiving={f.phase === 1 && i === activeRow && !scored}
+                        receiving={scoreReceiving}
                       />
                     </div>
                   </td>
