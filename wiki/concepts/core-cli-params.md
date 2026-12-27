@@ -110,15 +110,15 @@ updated: '2026-12-12'
 
 $$M_{\text{KV,base}} = M_{\text{total}} \times u - \bigl(M_{\text{weights}} + M_{\text{act}}(B_{\text{tokens}}) + M_{\text{non-torch}}\bigr)$$
 
-如果还开了多 KV 组、层复用、卸载或 KVPP，框架会在这份基础池上继续裁剪（七级明细见 [KV cache 显存预算](kv-cache-memory-profiling.md)）。把稠密模型 `Qwen3-8B` 和 MoE 模型 `Qwen3-30B-A3B` 在 `910B3` 上的真机显存明细并排摆开，五块显存各自归谁管，一眼就能看透：
+如果还开了多 KV 组、层复用、卸载或 KVPP（KV 池流水并行），框架会在这份基础池上继续裁剪（七级明细见 [KV cache 显存预算](kv-cache-memory-profiling.md)）。把稠密模型 `Qwen3-8B` 和 MoE 模型 `Qwen3-30B-A3B` 在 `910B3` 上的 BF16 真机显存明细并排摆开，五块显存各自归谁管，一眼就能看透：
 
 ```wiki-diagram
 file: core-cli-four-knobs
 ```
 
-下面这份真机实测核对表采自 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)。其中 `Qwen3-8B` 设 `u=0.85`、`max_model_len=32768`，`Qwen3-30B-A3B` 设 `u=0.88`；单卡与八卡 `Qwen3-8B` 的输入长度不同，跨组对照请盯稳态 `TPOT`：
+下面这份 **BF16 精度**真机实测核对表采自 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)（其中 `Qwen3-8B` 设 `u=0.85`、`max_model_len=32768`，`Qwen3-30B-A3B` 设 `u=0.88`；表内 `15.29 / 14.27 / 7.52 GiB` 均为 BF16 权重实测，若如后文配方 B 改用 W8A8 量化权重，单卡权重占用会进一步约减半；单卡与八卡 `Qwen3-8B` 的输入长度不同，跨组对照请盯稳态 `TPOT`）：
 
-| 模型与并行拓扑（910B3 真机） | 单卡权重 | `non_torch` | 单卡可用 KV | 总 KV 容量（tokens） | 预算外录图占用 | 单请求 `TPOT` | `c=16` 总吞吐 |
+| 模型与并行拓扑（910B3 · BF16 真机） | 单卡权重（BF16） | `non_torch` | 单卡可用 KV | 总 KV 容量（tokens） | 预算外录图占用 | 单请求 `TPOT` | `c=16` 总吞吐 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | `Qwen3-8B` · `TP=1`（单卡） | `15.29 GiB` | `0.03 GiB` | `36.29 GiB` | `264,192` | `2.59 GiB` | **`78.54 ms`** | **`195.28 tok/s`** |
 | `Qwen3-8B` · `TP=2`（2 卡） | `7.66 GiB` | `0.43 GiB` | `43.52 GiB` | `633,728` | `2.93 GiB` | `87.12 ms` | `171.13 tok/s` |
@@ -133,9 +133,9 @@ file: core-cli-four-knobs
 
 **第二，加 TP 首先换来的是容量，不保证单请求更快。** 网上很多教程习惯把“加 TP”和“降延迟”画等号，但这组 `910B3` 实测给出了相反的结果：`Qwen3-8B` 从单卡扩到八卡，总 KV 容量涨了十倍（单卡可用 KV 池也从 `36.29 GiB` 涨到 `49.27 GiB`），单请求吐字间隔 `TPOT` 却从 `78.54 ms` 一路拖慢到 `94.42 ms`。原因很实在——每一层前向多出两次跨卡 `All-Reduce` 同步，叠加一项候选因素：`v0.30.0` 非连续 KV 视图在 Eager 解码实测中会触发整池复制，若线上 `FULL` 图同样重放该复制（尚待线上设备时间线实测），每卡缓存池变大还会加重这项开销。所以记住一条朴素原则：**单卡装得下且 KV 够用时，优先用多副本（独立实例或 DP）扩吞吐；装不下或真需要海量 KV 时再加 TP 与 EP。**
 
-**第三，KV 池吃紧时，先压单条占用，别急着猛拉 `u`。** 最立竿见影的办法是按业务截短 `--max-model-len`。这个参数默认取模型 `config.json` 上限（比如 `40960`），传 `-1` 则按剩余显存自动收敛；启动校验会先预留 `1` 个永久空块，确认至少装得下 `1` 条满长序列，如果超过模型训练上限且没设 `VLLM_ALLOW_LONG_MAX_MODEL_LEN=1` 会直接抛 `ValueError`。如果业务确实需要长上下文，还可以叠加 `--kv-cache-dtype`（用 C8 或 `mxfp8` 压低每词字节数）或者跨卡上下文并行 `PCP / DCP`，都比把水位拉到极限安全得多。
+**第三，KV 池吃紧时，先压单条占用，别急着猛拉 `u`。** 最立竿见影的办法是按业务截短 `--max-model-len`。这个参数默认取模型 `config.json` 上限（比如 `40960`），传 `-1` 则按剩余显存自动收敛；启动校验会先预留 `1` 个永久空块，确认至少装得下 `1` 条满长序列，如果超过模型训练上限且没设 `VLLM_ALLOW_LONG_MAX_MODEL_LEN=1` 会直接抛 `ValueError`。如果业务确实需要长上下文，还可以叠加 `--kv-cache-dtype`（用 C8［INT8 8 位整数 KV 缓存量化］或 `mxfp8` 压低每词字节数）或者跨卡上下文并行 `PCP / DCP`，都比把水位拉到极限安全得多。
 
-**第四，昇腾先切 KV 池，再录图。** 自动规划下可用于录图的预算外余量是 $(1-u) \times M_{\text{total}}$。按下图的 `910B3` 可见 `60.96 GiB` 计算，默认 `u = 0.92` 留出 `4.88 GiB`。改成 `0.90` 后，实例预算为 `54.86 GiB`，余量为 `6.10 GiB`。若提高到 `0.96`，余量只剩 `2.44 GiB`。
+**第四，昇腾先切 KV 池，再录图。** 切完 KV 池后，名义预算外空间是 $(1-u) \times M_{\text{total}}$，但真机上启动前已有约 `0.37~0.39 GiB` 初始上下文占用，因此**真正留给录图的空闲余量是 $F - u \times M_{\text{total}}$**（$F$ 为启动初始空闲显存，详见[推理排障总纲](inference-troubleshooting.md)）。按下图 `910B3` 进程可见总量 $T = 60.96\text{ GiB}$、启动空闲 $F \approx 60.57\text{–}60.59\text{ GiB}$ 核算：默认 `u = 0.92` 对应名义余量 `4.88 GiB`（实际初始空闲余量仅 **`4.49 GiB`**）；改成 `0.90` 后，实例预算为 `54.86 GiB`，名义余量 `6.10 GiB`（实际空闲余量 **`5.71 GiB`**）；若拉到 `0.96`，名义余量仅剩 `2.44 GiB`（实际约 `2.05 GiB`）。
 
 ```wiki-diagram
 file: core-cli-myths-vs-truth
@@ -165,9 +165,9 @@ file: core-cli-batch-tokens-tree
 
 上游 vLLM 在决定默认批预算和默认并发数时，会先查设备总显存与卡名，再按容量对号入座：
 
-- **第一档（`>= 160 GiB`，不看卡名）**：在线服务（`OPENAI_API_SERVER`）和离线批推理（`LLM_CLASS`）批预算都从 `16384` 起算，并发上限 `1024`。
+- **第一档（`>= 160 GiB`，不看卡名）**：在线 API 服务（`OPENAI_API_SERVER`，如 `vllm serve`）和离线 Python 批推理（`LLM_CLASS`，如 `LLM(...)`）批预算都从 `16384` 起算，并发上限 `1024`。
 - **第二档（`70 GiB` 到 `< 160 GiB`，且卡名不含 `"a100"`）**：在线 `8192`、离线 `16384`，并发上限 `1024`。
-- **第三档（`< 70 GiB` 含 `64 GiB`、`70~<160 GiB` 但名含 `"a100"`，或查询失败归零）**：在线 `2048`、离线 `8192`，并发上限 **`256`**；如果调用入口没标明场景，就退回最保守常量 `2048` 和并发 **`128`**。
+- **第三档（`< 70 GiB` 含 `64 GiB`、`70~<160 GiB` 但名含 `"a100"`，或查询失败归零）**：在线 `2048`、离线 `8192`，并发上限 **`256`**；如果调用入口未标注在线/离线场景，就退回最保守常量 `2048` 和并发 **`128`**。
 
 问题恰好卡在**启动时序**上。标准 `vllm serve` 解析命令行参数时，还没开始派生 Worker 子进程，底层的 `torch_npu` 运行时也还没初始化（完整顺序见 [昇腾运行时与调优](ascend-runtime-and-tuning.md)）。如果这时候强行去读 NPU 显存，就会提前拉起全局设备上下文，干扰后面的多卡子进程派生。所以 `v0.30.0` 的昇腾平台干脆在 `torch_npu` 未初始化时主动抛出 `NotImplementedError`。上游捕获这个异常后，会把显存记成 `0`、卡名记成空串，于是所有标准命令行启动都稳稳落进了第三档 **`2048`**。
 
@@ -235,11 +235,11 @@ file: core-cli-graph-sched-matrix
 
 | 联检维度 | `v0.30.0` 启动期硬性拦截规则 | 修正动作 |
 |---|---|---|
-| **三级融合跳级与 `FA3`** | A2/A3/950 缺前置单开 `static_kernel` 或 `super_kernel` 抛 `AssertionError`；未开 `--enforce-eager` 的 `FA3` 配 `FULL_DECODE_ONLY` 抛 `ValueError`；开 `PCP > 1` 不支持 `FULL` 全路径录图 | 按 `npugraph_ex → static_kernel → super_kernel` 补齐；用 `FA3` 则换回默认 FIA、改 `PIECEWISE` 或加 `--enforce-eager` |
+| **三级融合跳级与 `FA3`** | A2/A3/950 缺前置单开 `static_kernel` 或 `super_kernel` 抛 `AssertionError`；未开 `--enforce-eager` 的 `FA3`（第三代闪电注意力适配层）配 `FULL_DECODE_ONLY` 抛 `ValueError`；开 `PCP > 1` 不支持 `FULL` 全路径录图 | 按 `npugraph_ex → static_kernel → super_kernel` 补齐；用 `FA3` 则换回默认 `FIA`（昇腾融合推理注意力）、改 `PIECEWISE` 或加 `--enforce-eager` |
 | **调度器角色与互斥门禁** | 单机混部开重算调度抛 `ValueError`；细粒度 TP（`finegrained_tp_config` 投影或前馈并行 >0）漏开重算调度报错；`short_request_first` 禁与 `batch_job_sched` 同开且禁用于解码端；`dyntra_lb` 限单机 `DP > 1` 解码端，禁与均衡调度或动态分块流水同开 | 单实例只保留一种扩展调度策略，并核对角色（`kv_producer` / `kv_consumer`） |
 | **P/D 双端并行拓扑配比** | D 端强制 **`PP_D == 1`** 且 **`PCP_D == 1`**；任意一端禁同开 `PP > 1` 与 `PCP > 1`；非 MLA 普通分离模式须满足 **`TP_P % TP_D == 0`** | D 端保持 `PP=1, PCP=1`，靠 `DP + EP` 扩吞吐；令 P 端 TP 为 D 端整数倍 |
 | **GQA 配 C8 与混合量化** | `MooncakeConnector` / `V1` / `V2` 在 GQA 模型开 `enable_c8_quant: true` 抛 `ValueError`（P 端裸存 `BF16`、D 端按 `INT8` 读会字节错位） | 改用 `MooncakeLayerwiseConnector` 或关 C8；另注意 P 动 D 静注册名为 `W8A8_MIX`（非 `W8A8_PDMIX`），`cache_dtype="mxfp8"` 要求 `block_size` 为 `512` 倍数 |
-| **上下文并行与 MRV2** | 开 `PCP > 1` 必须显式导出 `VLLM_USE_V2_MODEL_RUNNER=1`（不会自动代开）；SFA 复制索引器 DCP 路径只允许 `dcp_size ∈ {PCP, TP×PCP}`；GQA/MQA 同开 `PCP > 1` 与 `DCP > 1` 强制 `PCP == DCP`（草稿模型另须 `DCP <= draft_TP // total_num_kv_heads`） | 开上下文并行前先导出二代执行器变量并核对 PCP/DCP 整除关系 |
+| **上下文并行与 MRV2** | 开 `PCP > 1` 必须显式导出 `VLLM_USE_V2_MODEL_RUNNER=1`（不会自动代开 MRV2 二代模型运行器）；SFA（稀疏闪电注意力）复制索引器 DCP 路径只允许 `dcp_size ∈ {PCP, TP×PCP}`；GQA/MQA 同开 `PCP > 1` 与 `DCP > 1` 强制 `PCP == DCP`（草稿模型另须 `DCP <= draft_TP // total_num_kv_heads`） | 开上下文并行前先导出二代执行器变量并核对 PCP/DCP 整除关系 |
 
 动手上线前，可直接打开 [推理工作台](#/tools?stage=deploy&preset=qwen3-30b-a3b&tp=4&ep=1) 导入启动命令、试算单实例或 P/D 分离的并行拓扑与显存水位；想按目标查阅环境变量与 JSON 开关体系，可对照 [昇腾附加配置体系](ascend-config-system.md)。
 
@@ -265,7 +265,7 @@ vllm serve /path/to/Qwen3-8B \
     --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":true,"enable_static_kernel":true}}'
 ```
 
-- **为什么这样配**：单卡装得下就不拆 TP，避开 `910B3` 的 TP 负扩展；水位压在 `0.85`，为切完 KV 后的录图留足 `9.14 GiB` 预算外空间；`--max-model-len` 按业务截短到 `16384`、批预算放宽到 `4096` 减少长文分块；显式指定 `FULL_DECODE_ONLY` 确保三级整图融合真正生效。
+- **为什么这样配**：单卡装得下就不拆 TP，避开 `910B3` 的 TP 负扩展；水位压在 `0.85`，为切完 KV 后的录图留足 `9.14 GiB` 名义预算外空间（扣除约 `0.38 GiB` 启动初始占用后实际空闲余量约 `8.76 GiB`）；`--max-model-len` 按业务截短到 `16384`、批预算放宽到 `4096` 减少长文分块；显式指定 `FULL_DECODE_ONLY` 确保三级整图融合真正生效。
 
 **配方 B：四卡 MoE `Qwen3-30B-A3B`（W8A8 + `TP4+EP4` 均衡生产主力）**
 
@@ -286,19 +286,19 @@ vllm serve /path/to/Qwen3-30B-A3B-W8A8 \
     --additional-config '{"ascend_compilation_config":{"enable_npugraph_ex":true,"enable_static_kernel":true}}'
 ```
 
-- **为什么这样配**：先用 ModelSlim `W8A8`（`--quantization ascend`）压低权重和带宽压力，再用 `TP=4` 配 `--enable-expert-parallel` 把路由专家均摊到四张卡；四卡权重变轻后，水位设 `0.88` 留出约 `7.3 GiB` 预算外空间，同时把批预算放到 `8192` 压低长提示词首字时延。如果后续扩到八卡扛高并发或超长上下文，可在配方 B 上加 `--data-parallel-size 2`（升级为 `DP2+TP4+EP8` 把单卡路由专家权重再腰斩，注意低并发下跨 DP 通信会略抬高单请求 `TPOT`），或叠加 `--kv-cache-dtype` / `PCP` 并先导出 `VLLM_USE_V2_MODEL_RUNNER=1`。
+- **为什么这样配**：先用 ModelSlim `W8A8`（`--quantization ascend`）压低权重和带宽压力，再用 `TP=4` 配 `--enable-expert-parallel` 把路由专家均摊到四张卡；四卡权重变轻后，水位设 `0.88` 留出约 `7.32 GiB` 名义预算外空间（实际初始空闲余量约 `6.9 GiB`），同时把批预算放到 `8192` 压低长提示词首字时延。如果后续扩到八卡扛高并发或超长上下文，**须先将可见卡扩为 `export ASCEND_RT_VISIBLE_DEVICES=0,1,2,3,4,5,6,7`**，再在配方 B 上加 `--data-parallel-size 2`（升级为 `DP2+TP4+EP8` 把单卡路由专家权重再腰斩，注意低并发下跨 DP 通信会略抬高单请求 `TPOT`），或叠加 `--kv-cache-dtype` / `PCP` 并先导出 `VLLM_USE_V2_MODEL_RUNNER=1`。
 
 **配方 C：上线核验命令（核对默认批预算、四项显存实测与最终 KV 块数）**
 
 ```bash
-grep -E "Defaulting max_num_batched_tokens|Actual usage:|Available KV cache memory|kv-cache-memory" serve.log
+grep -E "Defaulting max_num_batched_tokens|Actual usage:|Available KV cache memory|KV cache size|kv-cache-memory" serve.log
 ```
 
 ## 线上调参异常与配置边界核对
 
 | 线上现象 / 调参目标 | `v0.30.0` 物理根因与触发边界 | 推荐核查与处置动作 |
 |---|---|---|
-| **切完 KV 之后录图阶段直接 OOM** | 源码默认 `gpu_memory_utilization=0.92`（在 `910B3` 可见 `60.96 GiB` 下仅留 `4.88 GiB` 预算外余量），图捕获在切完 KV 后占用预算外空间 | 下调 `--gpu-memory-utilization` 至 `0.85~0.90`（`FULL` 图大档位可低至 `0.82`），或收窄 `cudagraph_capture_sizes` |
+| **切完 KV 之后录图阶段直接 OOM** | 源码默认 `gpu_memory_utilization=0.92`（在 `910B3` 可见 `60.96 GiB` 下名义余量 `4.88 GiB`，扣除启动初始占用后实际空闲余量仅约 `4.49 GiB`），图捕获在切完 KV 后占用预算外空间 | 下调 `--gpu-memory-utilization` 至 `0.85~0.90`（`FULL` 图大档位可低至 `0.82`），或收窄 `cudagraph_capture_sizes` |
 | **MoE 模型四卡显存吃紧，单调 `u` 救不回来** | 权重和专家路由占了大头，调高 `u` 只会挤爆录图区 | 优先上 ModelSlim `W8A8` 量化，或扩 `DP + EP` 均摊路由专家权重（如 `30B-A3B` 单卡权重 `14.27 → 7.52 GiB`） |
 | **单卡装得下却拉高 `TP`，低并发吐字反而变慢** | 每层前向多出 2 次跨卡 All-Reduce，叠加候选因素——`v0.30.0` 非连续 KV 视图整池复制（Eager 实测坐实，线上 `FULL` 图重放属待测候选）随每卡池变大加重（`910B3` `Qwen3-8B` `TP=1→8` `TPOT` `78.54→94.42 ms`） | 单卡够放时保持 `TP=1`，改用多副本独立实例或 DP 扩整机吞吐 |
 | **开了 `enable_super_kernel` 或默认 `npugraph_ex` 毫无加速** | 未传 `--compilation-config` 默认走 `FULL_AND_PIECEWISE`，或手配了 `PIECEWISE`/`NONE`，或硬件是 `310P`，平台静默清空三级融合 | 显式加 `--compilation-config '{"cudagraph_mode":"FULL_DECODE_ONLY"}'`（若用 `FA3` 则避开该模式），并用 [推理工作台](#/tools) 复核 |

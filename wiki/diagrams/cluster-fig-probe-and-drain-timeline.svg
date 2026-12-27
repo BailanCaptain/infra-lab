@@ -25,8 +25,6 @@
     </pattern>
   </defs>
 
-  <rect x="0" y="0" width="1160" height="680" fill="#fbfaf6"/>
-
   <!-- Header -->
   <text x="16" y="26" font-size="17" font-weight="700" fill="#17211f">昇腾在线容器探针护栏与四步优雅摘流时序（启动探针 → 摘流钩子 → 优雅退出）</text>
   <text x="16" y="46" font-size="12.5" fill="#66716d">左侧总结 4 条上线与发版红线；右侧按四阶段展开编排层、接口前端、引擎核心与计算进程的交互（重点对比默认立即掐断与优雅排空）</text>
@@ -67,7 +65,7 @@
   <text x="38" y="518" font-size="13.5" font-weight="700" fill="#7a3a6a">4. 原地停流维护（不杀进程换权重）</text>
   <text x="38" y="542" font-size="12.5" font-weight="700" font-family="'JetBrains Mono',Consolas,Menlo,'Noto Sans SC','PingFang SC','Microsoft YaHei',monospace" fill="#7a3a6a">POST /pause?mode=wait</text>
   <text x="38" y="566" font-size="12.5" fill="#17211f">已挂载控制面路由时，等在途排空再原地换权重</text>
-  <text x="38" y="589" font-size="12.5" fill="#4d5652">区分 abort（中止）与 keep（冻结排队）模式</text>
+  <text x="38" y="589" font-size="12.5" fill="#4d5652">换权重禁选 keep（仅限不变权重与缓存维护）</text>
 
   <!-- Left Legend -->
   <line x1="26" y1="624" x2="370" y2="624" stroke="#d8d8cf" stroke-width="1"/>

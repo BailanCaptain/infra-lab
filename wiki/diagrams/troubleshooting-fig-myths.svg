@@ -1,12 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 312" width="900" height="312" role="img" aria-label="四卡推理排障首错反查时间轴图（12 ms 首错 vs 40 ms EI0002 / EI0006）" font-family="var(--font-sans)">
-<title>推理排障四卡日志时间轴：Rank 3 12 ms 首错 vs Rank 0/1/2 40 ms 刷屏 EI0002 / EI0006</title>
-<desc>按线性时间比例展示 Rank 3 在 12 ms 首发设备算子错误、牵连 Rank 0/1/2 在 40 ms 报 EI0002/EI0006 通信超时的四卡时间轴，并附首错 Rank 分流判据、VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS 与 abort_requests_async 清理要点。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 312" width="900" height="312" role="img" aria-label="四卡推理排障首错反查时间轴图（12 ms 首错 vs 40 ms 次生 EI0002 执行超时）" font-family="var(--font-sans)">
+<title>推理排障四卡日志时间轴：Rank 3 12 ms 首错 vs Rank 0/1/2 40 ms 刷屏次生 EI0002（区别于建链期 EI0006）</title>
+<desc>按线性时间比例展示 Rank 3 在 12 ms 首发设备算子错误、牵连 Rank 0/1/2 在 40 ms 报执行期次生超时 EI0002（另注建链期 Socket 超时为 EI0006）的四卡时间轴，并附首错 Rank 分流判据、VLLM_EXECUTE_MODEL_TIMEOUT_SECONDS 与 abort_requests_async 清理要点。</desc>
 
-<rect x="0" y="0" width="900" height="312" fill="#fbfaf6"/>
 <text x="16" y="29" font-size="16" font-weight="700" fill="#17211f">四卡排障时间轴：按时间戳反查 12 ms 首发故障，勿死盯 40 ms 次生超时</text>
 
 <!-- 4-Rank Fault Propagation Timeline -->
-<rect x="14" y="42" width="872" height="256" rx="10" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
 <text x="28" y="65" font-size="14" font-weight="700" fill="#065f56">四卡时间轴（示意）：卡 3 在 12 ms 首发算子错，牵连卡 0/1/2 在 40 ms 刷屏次生超时</text>
 
 <g font-size="12" font-weight="700" text-anchor="middle">
@@ -71,7 +69,7 @@
 <text x="626" y="103" font-size="13" font-weight="700" fill="#065f56">首错卡分流判据</text>
 <text x="626" y="126" font-size="12" fill="#b54237">✗ 误盯卡 0 或盲目调大通信超时</text>
 <text x="626" y="149" font-size="12" fill="#17211f">✓ 查首错卡 12 ms 显存/算子报错栈</text>
-<text x="626" y="172" font-size="12" fill="#4d5652">· 全卡同时超时才排查网卡与交换机</text>
+<text x="626" y="172" font-size="12" fill="#4d5652">· 确认全组无更早首错再查网卡链路</text>
 <text x="626" y="195" font-size="12" fill="#4d5652">· 次生码区分：执行期 EI0002</text>
 <text x="626" y="216" font-size="12" fill="#4d5652">  建链期 EI0006（均可能由早退引起）</text>
 <text x="626" y="238" font-size="12" font-weight="700" fill="#32478c">· 超时 &lt;1836s 时平台自动抬至 3000s</text>

@@ -56,7 +56,7 @@
 <rect x="332" y="88" width="236" height="76" rx="7" fill="#fbfaf6" stroke="#9a4b86" stroke-width="1.2"/>
 <text x="450" y="110" text-anchor="middle" font-size="12" font-weight="700" fill="#7a3a6a">握手 ② 布局校验（v0.30.0–main）</text>
 <text x="450" y="132" text-anchor="middle" font-size="12" fill="#17211f">缓存策略：两端模式必须一致</text>
-<text x="450" y="152" text-anchor="middle" font-size="12" fill="#4d5652">张量清单：核对名称、元素数与顺序</text>
+<text x="450" y="152" text-anchor="middle" font-size="12" fill="#4d5652">清单：核对名称/元素数（v0.34+ 增顺序）</text>
 
 <text x="450" y="193" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">① 先发权重矩阵（6 字节）</text>
 <text x="450" y="224" text-anchor="middle" font-size="12" fill="#66716d">临时双卡通信组卡间直传</text>

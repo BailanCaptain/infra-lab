@@ -84,22 +84,11 @@ updated: '2026-12-06'
 
 ## 同样是慢，为什么不先找一个参数调大
 
-想象餐厅出菜慢的三种截然不同的原因：第一桌在门口排了半小时队才落座；第二桌一进门就点单，但后厨正在炖一锅大菜耗时二十分钟；第三桌菜早就出锅了，却一直晾在传菜口没人端。推理服务变慢同样如此——请求甲堵在**等调度**队列里，请求乙耗在**芯片执行**上，请求丙算完了却卡在**返回路上**。没分清最长的是哪一段就去改计算参数，就像后厨拼命换猛火灶，却救不了门口排队或传菜口堵车。
+同样表现成“响应慢”，现场往往是三段完全不同的等待：请求甲堵在**等调度**队列里，请求乙耗在**芯片执行**上，请求丙算完了却卡在**返回路上**。没分清最长的是哪一段就去改计算参数，往往既改不对症又把原有基线搅乱。
 
 先统一四个马上用到的核心词：模型把文本切成 **token（词元）** 来算；一次性读完提示词并吐出第 1 个输出词的阶段叫 **Prefill（预填充）**；随后借助历史缓存每轮再吐一个新词叫 **Decode（逐词解码）**；调度器每挑出一批请求送上计算卡跑完一轮叫“一步”。开启 **Chunked Prefill（分块预填充）** 时，调度器会把长提示词拆成几截分步算，避免一口气霸占芯片把同批正在吐字的请求卡死。
 
-动手查“慢在哪一段”前，先对齐业界不能混用的六把时间尺子（完整时钟边界见[敲下回车之后](request-journey.md#第一程敲下回车到首字上屏ttfb--ttft--ttfc--ttfa-各量哪一段)）：
-
-| 业界指标 | 量的是哪一段（起点 → 终点） | 排障时最容易踩的口径坑 |
-| --- | --- | --- |
-| **`TTFB`**（首字节时延） | 客户端发出 HTTP 请求 → 收到 HTTP 响应首字节 | 最先到达的通常是响应头，此时预填充可能仍未完成 |
-| **推理引擎内部 `TTFT`**（`vllm:time_to_first_token_seconds`） | 请求进入 `API Server` 开始渲染 → 前端收到含首词的结果批次时取时，随后拆批记账 | 覆盖模板分词、首次排队与芯片 Prefill 产出第 1 个输出 token；**早于反分词、流式打包与网络回传**，不含外部网关往返 |
-| **压测客户端 `TTFT`**（`vllm bench serve` / `AISBench`） | 压测端发出请求 → 收到首个有效输出流式片段 | 在引擎内部 `TTFT` 之上叠加内网收发与前端流式组装耗时 |
-| **`TTFC` / `TTFVT`**（首可见字符时延） | 用户敲回车 → 屏幕真正渲染出第 1 个非空可见字符 | 跳过仅声明 `role` 的空首帧、等齐多字节汉字，并叠加公网网关与前端渲染耗时 |
-| **`TTFA`**（首答案时延） | 用户敲回车 → 屏幕出现正式回答第 1 个正文词 | 带 `<think>...</think>` 的思考模型即便 `TTFT` 和 `TTFC` 很快停表，用户看到正文答案仍要等思考结束 |
-| **`ITL`**（词间间隔）与 **`TPOT`**（每输出词均耗） | `ITL` 量相邻输出 token 间隔；`TPOT` 将首词后耗时平摊给后续每词 | `ITL` 专抓吐字中途卡顿毛刺；**只看平均 `TPOT` 会把单次几百毫秒长停顿悄悄摊平** |
-
-下面把三种慢请求并排切开——先对齐尺子锁定最长那一段，再决定往哪条分支伸手：
+查“慢在哪一段”前须对齐指标口径（`TTFB` / 引擎 `TTFT` / 压测 `TTFT` / `TTFC` / `TTFA` 与 `ITL`/`TPOT` 完整定义见[敲下回车之后](request-journey.md#第一程敲下回车到首字上屏ttfb--ttft--ttfc--ttfa-各量哪一段)与[推理测量](inference-benchmarking.md#先把一个请求的几种等待分开)）：尤其注意别把只量到响应头的 `TTFB` 或早于网络回传的引擎 `TTFT` 当作用户首字体验，也不要只看平均 `TPOT` 而放过单次几百毫秒的 `ITL` 卡顿毛刺。下面把三种慢请求并排切开——先对齐尺子锁定最长那一段，再决定往哪条分支伸手：
 
 ```wiki-diagram
 file: inference-performance-choice
@@ -144,7 +133,7 @@ file: inference-performance-troubleshooting-fig-funnel
 
 **根因与蝴蝶效应**：每轮实际算多久，取决于同批塞进了多少 Prefill/Decode 有效词元、补齐后的批宽度，以及在跑请求已攒了多长历史上下文（注意力层需要把前文键值全读一遍，访存开销见[attention 成本](attention-cost.md)）。更隐蔽的是，**单步预算（`--max-num-batched-tokens`）一旦越过门槛会引发连锁反应**：批宽度拉大不仅增加算量，还可能把命中静态图的步骤推回逐算子执行，甚至改变 MoE 专家通信选路。
 
-**区分实验与调优边界**：固定输入与到达时间表，只调单步预算，确认调度日志里长提示词是否真被切成了更多步、单步耗时是否下降。开启 Chunked Prefill 时，上游优化文档给出的经典取舍是：**预算调小（如 `2048`）减少同轮预填充对解码的干扰，利好 `ITL`；预算调大让单步多算提示词，利好 `TTFT`**。但切忌生搬硬套：上游提到的“追求极高吞吐可试 `> 8192`”面向**大显存 GPU 跑较小模型**，不能直接当成多机昇腾 NPU 的推荐值（流水线并行动态分块另见 `v0.30.0` 的 [`profiling_chunk_config`](../params/profiling-chunk-config.md)，`main` 已移除）。同样，**量化**会改变位宽与算子路径，必须同步验收精度（见[量化总览](quantization.md)）；**投机解码**（如 **MTP 多词元预测**）是否提速取决于猜中率与验证开销，猜得越多不等于吐得越快（见[投机解码](speculative-decoding.md)）。
+**区分实验与调优边界**：固定输入与到达时间表，只调单步预算，确认调度日志里长提示词是否真被切成了更多步、单步耗时是否下降。开启 Chunked Prefill 时，上游优化文档给出的经典取舍是：**预算调小（如 `2048`）减少同轮预填充对解码的干扰，利好 `ITL`；预算调大让单步多算提示词，利好 `TTFT`**。但切忌生搬硬套：上游提到的“追求极高吞吐可试 `> 8192`”面向**大显存 GPU 跑较小模型**，不能直接当成多机昇腾 NPU 的推荐值（流水线并行动态分块另见 `v0.30.0` 的 [`profiling_chunk_config`](../params/profiling-chunk-config.md)，`v0.34.0+` 已移除）。同样，**量化**会改变位宽与算子路径，必须同步验收精度（见[量化总览](quantization.md)）；**投机解码**（如 **MTP 多词元预测**）是否提速取决于猜中率与验证开销，猜得越多不等于吐得越快（见[投机解码](speculative-decoding.md)）。
 
 **真机反直觉负扩展提醒**：没看时间线前别靠“多加卡”赌提速。在 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md) 中，固定 `u = 0.85` 将 `Qwen3-8B` 从单卡（`TP=1`）扩到八卡（`TP=8`），单并发 `c = 1` 的 `TPOT` 反从 **`78.54 ms` 升至 `94.42 ms`**，`c = 16` 并发吞吐从 **`195.28` 降至 `160.38 tok/s`**（单卡本地 KV 容量变大叠加非连续整池切分候选与行并行 `AllReduce` 通信开销）；`Qwen3-30B-A3B` 在 `4P4D` 叠加 `--enforce-eager`、关前缀缓存及不同最大长度/显存比例下，`c = 1` 的 `TPOT` 较四卡混部图模式飙升至 **`3.952×`**（`77.90 → 307.83 ms`，多变量同时变化，不能单独归因于拆池本身）。
 
@@ -154,7 +143,7 @@ file: inference-performance-troubleshooting-fig-funnel
 
 **按顺序排查四个常见真凶**（时间线因果判定见[关键路径分析](inference-performance-analysis.md#时间线怎样告诉你应该先优化哪一段)与[昇腾运行时与调优](ascend-runtime-and-tuning.md)）：
 
-1. **主机喂活跟不上与 `DEBUG` 热路径拖累**：NPU 算完手头任务后，主机 Python 还在拼输入张量、等锁或逐条下发，芯片只能干等。对比主机输入准备（`_prepare_inputs`）完成时刻与设备开跑时刻即可坐实；首选对策是开启[异步调度](async-scheduling.md)并检查邻近进程抢 CPU。同时严查是否忘关 `VLLM_LOGGING_LEVEL=DEBUG`：`NPUWorker.execute_model` 每步都会调用 `log_memory_stats()` 读取设备显存并在 `DEBUG` 级别打印，在 `910B3` `TP=8 c=1` 单样本对照中直接把 `TTFT` 从 `139.07 ms` 拖到 `193.98 ms`（`+39.48%`）。
+1. **主机喂活跟不上与 `DEBUG` 热路径拖累**：NPU 算完手头任务后，主机 Python 还在拼输入张量、等锁或逐条下发，芯片只能干等。对比主机输入准备（`_prepare_inputs`）完成时刻与设备开跑时刻即可坐实；首选对策是开启[异步调度](async-scheduling.md)并检查邻近进程抢 CPU。同时严查是否忘关 `VLLM_LOGGING_LEVEL=DEBUG`：`DEBUG` 级别会在热路径同时触发 `NPUWorker.execute_model` 每步调用 `log_memory_stats()`（读取 `memory_reserved` / `memory_allocated`）以及 `acl_graph.py` 逐张量 `data_ptr()` 指针校验，在 `910B3` `TP=8 c=1` 单样本对照中该组合路径将 `TTFT` 从 `139.07 ms` 拖到 `193.98 ms`（`+39.48%`，两处分支的独立占比尚未拆测）。
 2. **跨 NUMA 节点绕路**：多路服务器的 CPU 与内存分为多个 **NUMA** 分区，每张 NPU 只就近挂在一路总线上。若 Worker 进程漂移到远端 CPU 或内存落在跨路节点，输入整理和拷贝就会在时间线上拖出锯齿状微停顿。核对[CPU 绑核](cpu-binding.md)是否锁在亲和核并完成 `migratepages` 迁页——注意容器核数不足或缺少亲和拓扑时，绑核会打印警告并回退全局切片（`global-slice`），服务能启动不代表绑核生效。
 3. **静态图回退（Graph Fallback）与重编译**：昇腾 **ACLGraph** 把固定尺寸的算子序列提前录成静态图，解码时 CPU 一键回放即可抹平下发气泡（见[图模式分层](graph-mode-layer.md)、[ACLGraph](acl-graph.md) 与 [NPUGraph-ex](npugraph-ex.md)）。一旦批里混入未算完的 Prefill、批宽越过已录档位、多组并行里隔壁 DP 组退回逐算子（`eager`）拖低全员，或动态形状反复触发重编译，气泡立刻卷土重来。特别注意：**不能只数本步 token 数就断定是纯 Decode**——混合架构或上下文并行下，提示词尾块宽度可能恰好与投机解码批相同，因此 `v0.30.0` 判定 `uniform_decode` 时会先核验全部请求的提示词是否已算完，再经图分派与跨 DP 协调拍板。
 4. **真正在等设备前序依赖，或把冷启动耗时错当稳态卡顿**：若主机早在芯片空闲前就完成了入队，芯片却未开跑，请翻看时间线的跨流同步与集合通信依赖——此时折腾 CPU 绑核完全不对症。此外别把一次性冷启动抖动混进稳态排查：`910B3` 实测八进程无 `.pyc` 并发导入耗 `24.311s`（预编译后降至 `12.598s`），首次 `npu_format_cast(NZ)` 懒加载耗 `7.1618s`（二次仅 `0.0007s`），均只发生在启动或首步预热期。老脚本残留的 `weight_prefetch_config`、`multistream_overlap_gate`、`enable_async_exponential` 等退市键会在 `v0.30.0+` 触发严格拒收，动手前先过一遍[推理工作台](#/tools)与[v0.30 升级基线](v030-release-baseline.md)。
@@ -188,7 +177,7 @@ file: inference-performance-troubleshooting-fig-funnel
 - **直连也延迟**：查前端进程 CPU 竞争、流式合包策略，以及输出是否被停止词匹配、工具调用解析器或 UTF-8 多字节汉字拼装暂扣（机制见[流式输出](streaming-output.md)）；
 - **勿把空首帧或思考段当故障**：仅带 `role` 的空首帧早到不等于首字上屏（核对 `TTFC`），思考模型仍在 `<think>` 段也不等于卡死（核对 `TTFA`）。
 
-若缩小单步预算后芯片每步确实变短、客户端吐字间隔却纹丝不动，立刻停止调计算参数，转查返回链路（原始流复现方法见[推理排障总入口](inference-troubleshooting.md#把没反应变成能继续查的一条记录)）。
+若缩小单步预算后芯片每步确实变短、客户端吐字间隔却纹丝不动，须先确认目标请求在新设置下没有因调度频次下降或队列延后而变慢；排除调度与重算干扰后，立刻停止调计算参数，转查返回链路（原始流复现方法见[推理排障总入口](inference-troubleshooting.md#把没反应变成能继续查的一条记录)）。
 
 ## 没有故障，怎样选择下一项优化
 
@@ -246,8 +235,11 @@ python3 -c 'from torch_npu.profiler.profiler import analyse; analyse("./vllm_pro
 
 ```bash
 export SERVICE_PROF_CONFIG_PATH=./ms_service_profiler_config.json
+# 1. 启动服务并热开启采集开关，向服务发送复现压测负载数秒后再将 enable 改回 0
 sed -i 's/"enable":\s*0/"enable": 1/' ./ms_service_profiler_config.json
-msserviceprofiler parse --input-path /root/.ms_server_profiler/<run_dir> --output-path ./ms_prof_out
+# （此处执行复现请求或短窗口压测，结束后改回 "enable": 0）
+# 2. 解析生成的实际采集目录（请将 <run_dir> 替换为实际目录名并保留引号）
+msserviceprofiler parse --input-path "/root/.ms_server_profiler/<run_dir>" --output-path ./ms_prof_out
 ```
 
 - **为什么这样查**：当需要对齐 `request.csv`、`batch.csv`、`kvcache.csv` 与框架级 `chrome_tracing.json`（确认调度、KV 与下发阶段归因）时，比纯算子级 Trace 更容易把请求编号和批步号串起来。
@@ -269,7 +261,7 @@ curl -N -s -w "\nTTFB=%{time_starttransfer}s TOTAL=%{time_total}s\n" \
 | --- | --- | --- |
 | **“我每次只改了一个参数，肯定只有一个机制变了”** | 单步预算或并发越过门槛，会同时改变批次补齐宽度、静态图命中率与 MoE 通信选路 | 每次实验把实际生效配置、运行器版本、图模式与通信路径一并留档 |
 | **“把静态图关掉问题消失了，就拿这组数据报优化收益”** | `--enforce-eager` 只是定位实验手段，改变了原本的线上执行路径 | 定位结束后必须回到目标生产配置、关掉调试采集复测最终收益 |
-| **“开着 Profiler 或 `VLLM_LOGGING_LEVEL=DEBUG` 测优化前后对比”** | `DEBUG` 每步调 `log_memory_stats()` 查询显存（910B3 `TP=8 c=1` 单样本 `TTFT` `+39.48%`），Profiler 也会扰动流水线 | 基准测速与短窗剖析严格分跑：先无采集测基线 → 开短窗定位 → 关采集复测 |
+| **“开着 Profiler 或 `VLLM_LOGGING_LEVEL=DEBUG` 测优化前后对比”** | `DEBUG` 在热路径同时触发 `log_memory_stats()` 显存查询与 `acl_graph.py` 指针校验（910B3 `TP=8 c=1` 单样本 `TTFT` `+39.48%`），Profiler 也会扰动流水线 | 基准测速与短窗剖析严格分跑：先无采集测基线 → 开短窗定位 → 关采集复测 |
 | **“设了 `VLLM_TORCH_PROFILER_DIR` 或直打 PD 代理 `/start_profile` 却报 404”** | 上游已弃用 `VLLM_TORCH_PROFILER_DIR`，漏配 `--profiler-config` 不注册端点；PD 主代理不转发剖析命令 | 统一用 `--profiler-config` 启动；PD 分离下直连 P 与 D 各自端口并分目录保存 |
 | **“只改算子/预算，不管老脚本残留键和跨卡掉队”** | 退市键在 `v0.30.0+` 触发严格拒收；无报错多卡变慢常是单张掉队卡拖住全员 HCCL，而多卡通信超时报错往往另有更早崩溃的首错卡 | 升级扫雷走[推理工作台](#/tools)；无报错慢卡先比对各卡抵达屏障时刻与 DP/专家负载区分掉队偏斜与物理通信瓶颈，伴随报错退出时再转[推理排障总纲](inference-troubleshooting.md)按时间戳反查首错 Rank |
 | **“拿 GPU 文档的 `> 8192` 预算或单卡调优直套多机 NPU”** | 上游 `> 8192` 建议面向大显存 GPU 跑小模型；多卡 NPU 还受跨卡通信、静态图档位与整池显存约束 | 先用[推理工作台](#/tools)摸底显存，再在真实流量下逐档验收 `TTFT`、`ITL` 与 Goodput |

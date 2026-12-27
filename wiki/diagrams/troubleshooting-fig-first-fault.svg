@@ -10,7 +10,6 @@
     </pattern>
   </defs>
 
-  <rect x="0" y="0" width="900" height="464" fill="#fbfaf6"/>
   <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">多卡通信慢或报 EI0002：三种截然不同的时间线，先分清类型再查网络</text>
   <text x="884" y="26" text-anchor="end" font-size="13" fill="#66716d">相对阶段示意（非实测时长）</text>
 

@@ -29,11 +29,12 @@
   <text x="121" y="150" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">多词元投机草稿通道</text>
   <text x="121" y="170" text-anchor="middle" font-size="12" fill="#4d5652">主端口再偏移 + 10000</text>
 
-  <!-- Center Protocol Steps -->
-  <path d="M 228 96 L 274 96" fill="none" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#nl-arr-p)"/>
-  <path d="M 622 96 L 668 96" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#nl-arr-t)"/>
-  <path d="M 228 154 L 274 154" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#nl-arr-t)"/>
-  <path d="M 622 154 L 668 154" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#nl-arr-t)"/>
+  <!-- Center Protocol Steps: Both Main & Draft route sequentially through Step 1 (Handshake) -> Step 2 (Transfer) -->
+  <path d="M 214 101 L 246 101 L 246 78 L 274 78" fill="none" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#nl-arr-p)"/>
+  <path d="M 214 155 L 246 155 L 246 78" fill="none" stroke="#9a4b86" stroke-width="1.6" stroke-dasharray="4 3"/>
+  <path d="M 450 112 L 450 119" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#nl-arr-t)"/>
+  <path d="M 622 156 L 648 156 L 648 101 L 668 101" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#nl-arr-t)"/>
+  <path d="M 648 156 L 668 156" fill="none" stroke="#087f73" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#nl-arr-t)"/>
 
   <rect x="278" y="44" width="344" height="68" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
   <text x="450" y="65" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">第 1 步 · 网络握手校验（不校文件内容哈希）</text>

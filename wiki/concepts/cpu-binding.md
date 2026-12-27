@@ -111,7 +111,7 @@ file: cpu-binding-plate-numa-cutaway
 - **ACL 线程与 release 线程**：ACL（Ascend Computing Language）是昇腾底层设备接口层。运行时会自动拉起两条后台线程——`acl_thread` 专管向设备提交接口调用，`release_thread` 专管异步回收资源。在 Atlas A2/A3/310P 上，绑核会把它们各单独钉在一个核上。
 - **页迁移开关（`migrate_memory`）**：绑核默认会尝试调用 `migratepages` 把进程已经分配出来的主机内存页搬到就近 NUMA 节点；在 `v0.30.0` 起，如果开启了 [Engram 条件记忆](engram-conditional-memory.md) 的主机内存卸载，Worker 会主动传 `migrate_memory=False`，跳过全进程迁页，以免破坏已经钉死的统一虚拟寻址锁页共享区（`HOST_UVA`）。
 
-这件事刻意安排在 **Worker 启动的最后一步**——等权重加载完、显存摸底测完、decode 图捕获完、ATB 预热结束后、正式对外接请求之前执行（完整冷启动顺序见 [NPU Worker 生命周期](npu-worker-lifecycle.md)）。这样可以让热路径上的主机内存先全部分配定型，再一次性完成页迁移与线程钉核。绑核只管主机侧节奏，不改变设备侧算子实现与模型权重数值（未开启 [批不变性](batch-invariance.md) 的在线服务中，只有当主机喂活节奏间接改变动态合批形状时，才可能连带出现批次相关的浮点末位差异）。
+这件事刻意安排在 **Worker 启动的最后一步**——等权重加载完、显存摸底测完、decode 图捕获完、ATB（昇腾加速库）算子预热结束后、正式对外接请求之前执行（完整冷启动顺序见 [NPU Worker 生命周期](npu-worker-lifecycle.md)）。这样可以让热路径上的主机内存先全部分配定型，再一次性完成页迁移与线程钉核。绑核只管主机侧节奏，不改变设备侧算子实现与模型权重数值（未开启 [批不变性](batch-invariance.md) 的在线服务中，只有当主机喂活节奏间接改变动态合批形状时，才可能连带出现批次相关的浮点末位差异）。
 
 ## 不绑核时会发生什么，绑核又要付出什么代价？
 
@@ -200,7 +200,7 @@ file: cpu-binding-fig-numa-topology
 
 把服务扩到双机 16 卡（例如两台 8 卡 Atlas A2，跨机组成 `TP8 / DP2` 或 `EP16`）时，常有人把“全局通信编号”和“本机绑核编号”搞混。规则其实非常干净：**跨机集合通信用的全局 `rank` 是 `0–15`，但每台机器的 CPU 绑核一律只认本机可见设备号 `0–7`**——第二台机器（`node1`）的 8 个 Worker 同样从本机 NPU0 开始数起，各自对照自己主板上的 PCIe 与 NUMA 物理拓扑去挑核。[八卡服务器 3D 图](#/hardware?level=2)示意主板和加速模组的位置，图中的左右关系不能用来判断 NUMA 归属。
 
-| 决定本机 Worker 绑在哪的五个输入 | 多机每台 8 卡场景下的对应关系 |
+| 决定本机 Worker 绑在哪的五个输入（以 Atlas A2/310P 默认拓扑亲和为例） | 多机每台 8 卡场景下的对应关系 |
 | --- | --- |
 | 本机 Worker 序号 | 每台机器独立从 `0–7` 起算（与跨机全局通信 `rank 0–15` 解耦） |
 | 对应的物理 NPU | 按本机可见卡号 `0–7` 映射到本机物理设备号 |
@@ -208,7 +208,7 @@ file: cpu-binding-fig-numa-topology
 | 初始核池与扩池规则 | 取「本卡亲和核 $\cap$ 进程 `cpuset`」；全落单节点时补入编号下一节点的允许核 |
 | 多卡同池防重叠切分 | 同机多张卡命中同一扩展池时按卡序平分（末卡收余数），且会把本进程不可见但亲和核与 `cpuset` 有重叠的同机卡一并纳入分组计数 |
 
-上面这套规则适用于所有多机多卡昇腾部署；历史双机 16 卡异构旗舰模型 `GLM-5.3-Flash` 的 20 进程排布与专属绑核实录，已独立归档至 [GLM-5.3-Flash 分册六：双机 CPU 绑核实录](glm-5-3-flash-ascend-runtime.md#双机-cpu-绑核性能剖析与-glm5-教程同文件分叉)。各机房服务器的实际 NUMA 节点数、每节点核数与卡到核的实测映射并不相同，硬件规格与设备映射边界统一归 [硬件与设备](hardware-devices.md#主机内存和设备显存分别记什么账)。
+上述按本机设备号独立分核的原则适用于所有多机昇腾部署，具体挑核路径仍按上节机型表区分（Atlas A3 默认走本机 `global_slice` 全局均分，Ascend 950 走亲和节点内 8/16 核整簇且不回退 `global_slice`）；历史双机 16 卡异构旗舰模型 `GLM-5.3-Flash` 的 20 进程排布与专属绑核实录，已独立归档至 [GLM-5.3-Flash 分册六：双机 CPU 绑核实录](glm-5-3-flash-ascend-runtime.md#双机-cpu-绑核性能剖析与-glm5-教程同文件分叉)。各机房服务器的实际 NUMA 节点数、每节点核数与卡到核的实测映射并不相同，硬件规格与设备映射边界统一归 [硬件与设备](hardware-devices.md#主机内存和设备显存分别记什么账)。
 
 ## 真机观测：Ascend 910B3 容器回退 `global-slice` 实录与实测边界
 
@@ -240,12 +240,16 @@ vllm serve Qwen/Qwen3-8B \
   --additional-config '{"enable_cpu_binding": false}'
 ```
 
-启动前后可在容器内运行下面三条只读巡检命令，核对 NUMA 核表、卡到 CPU 亲和拓扑与进程允许核上限（也可配合 [推理工作台](#/tools) 与 [昇腾附加配置体系](ascend-config-system.md) 校验配置组合）：
+启动前可在容器内运行下面三条只读巡检命令，核对本机 NUMA 核表、卡到 CPU 亲和拓扑与**容器进程允许核上限**；服务启动完成后，再对目标 Worker 进程逐线程核验实际落地的亲和核（也可配合 [推理工作台](#/tools) 与 [昇腾附加配置体系](ascend-config-system.md) 校验配置组合）：
 
 ```bash
+# 1. 启动前巡检：本机 NUMA 分布、NPU 亲和拓扑与容器 cpuset 上限
 lscpu -e=CPU,NODE
 npu-smi info -t topo
 grep Cpus_allowed_list /proc/self/status
+
+# 2. 启动后核验：检查目标 Worker 进程内各线程（主线程 / acl_thread / release_thread）实际绑核结果
+grep -H Cpus_allowed_list /proc/<worker-pid>/task/*/status
 ```
 
 ### 日志与报错速查

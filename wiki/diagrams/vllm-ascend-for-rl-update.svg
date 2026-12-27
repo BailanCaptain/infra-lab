@@ -21,7 +21,7 @@
   <text x="28" y="40" font-size="14.5" font-weight="700" fill="#17211f">控制面：训练框架先排空在途请求，再经状态机守卫开启换装</text>
 
   <rect x="28" y="54" width="252" height="78" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.5"/>
-  <text x="154" y="78" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">① 首次传输握手</text>
+  <text x="154" y="78" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">① 首次传输握手（仅首轮一次）</text>
   <text x="154" y="101" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">初始化权重传输通道与通信组</text>
   <text x="154" y="122" text-anchor="middle" font-size="12.5" fill="#4d5652">建通信域或初始化发送端</text>
 

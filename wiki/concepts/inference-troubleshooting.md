@@ -103,7 +103,7 @@ updated: '2026-12-06'
 
 聊天页面一直转圈，业务方报上来的现象都叫“模型卡住了”。可机房里的真相往往截然不同：服务压根没完成启动；请求进门后堵在调度队列里没上车；或者 NPU 早就把结果算好了，只是文字积压在代理缓冲或回传路上。拿同一套调参动作往上套，不仅修不好，还会把原始现场冲掉。
 
-把整条服务链路收成四道交接界：先把机器、插件和权重准备好（启动阶段），接着 `API Server` 收下请求、套模板分词并交给**调度器**（决定每步让哪些请求上车的控制面）排班，然后昇腾 NPU 计算卡执行模型、产出以整数编号表示的 **token（词元）**，最后前端增量反分词并流式送回屏幕。排障的核心，就是沿这四道交接界找“上一步已确认成功、下一步断掉”的那条线：
+把整条服务链路（对应[请求全景七站](request-overview.md)）收成四道交接界：先把机器、插件和权重准备好（启动阶段），接着 `API Server` 收下请求、套模板分词并交给**调度器**（决定每步让哪些请求上车的控制面）排班，然后昇腾 NPU 计算卡执行模型、产出以整数编号表示的 **token（词元）**，最后前端增量反分词并流式送回屏幕。排障的核心，就是沿这四道交接界找“上一步已确认成功、下一步断掉”的那条线：
 
 ```wiki-diagram
 file: inference-troubleshooting-boundary
@@ -175,7 +175,7 @@ file: inference-troubleshooting-experiment
 
 服务能稳定产出正常文本、没有崩溃也没有报错，却感觉首字慢或吞吐低，先别急着瞎调参。第一步对齐口径（见 [敲下回车之后](request-journey.md#第一程敲下回车到首字上屏ttfb--ttft--ttfc--ttfa-各量哪一段) 与 [推理测量](inference-benchmarking.md)）：引擎内部 `TTFT` 只量进门到产出第 1 个输出 token，不含公网往返和客户端拼字上屏的 `TTFC / TTFVT`，也不等同于网关刚回 HTTP 头的 `TTFB` 或思考模型跳出 `<think>` 后的 `TTFA`。
 
-在 `v0.30.0` 下，本页只用一份 `/metrics` 快照做第一刀切分，随后把深度调优交给 [性能排障](inference-performance-troubleshooting.md)：
+在 `v0.30.0` 下，本页先用 `/metrics` 做第一刀切分（单次 `curl /metrics` 可直接核对瞬时水位 Gauge 如 `num_requests_waiting`/`kv_cache_usage_perc` 及非零抢占计数；若要判断吞吐趋势或时延直方图分布，则须做两次对齐差分或用 PromQL `rate(...)` 窗口计算），随后把深度调优交给 [性能排障](inference-performance-troubleshooting.md)：
 
 - **显存缓存枯竭型（调度抢占风暴）**：`vllm:kv_cache_usage_perc` 长期顶在 `0.95` 以上，同时 `vllm:num_preemptions`（抢占计数）一路攀升、`vllm:num_requests_waiting > 0`。触发抢占并非写死 `0.95` 阈值，而是调度器给在跑请求借 KV 块时拿不到空槽，且当前没有挂起待释放的传输块、队尾又存在可立刻回收块的请求，只能暂停队尾请求腾出块，等有空位再退回重算。
 - **缓存很空却依然很慢（先排除两类常见误配）**：若 KV 占比很低且等待队列为 `0`，先查两颗最常见“自伤雷”——① 首字 `TTFT` 偏高时，除核对 [Chunked Prefill](chunked-prefill.md) 单步预算外，立刻查是否误留 `VLLM_LOGGING_LEVEL=DEBUG`（热路径每步读分配器并校验图指针，在 `Ascend 910B3` `Qwen3-8B` 八卡单并发下把 `TTFT` 从 `139.07 ms` 拖到 `193.98 ms`，恶化 `+39.48%`）；② 吐字间隔 `ITL` / 平均单词耗时 `TPOT` 偏高时，检查是否误加 `--enforce-eager` 关闭静态图（`Qwen3-30B-A3B` 实测对照中，误走逐算子叠加拆池配置使单并发 `TPOT` 从 `77.90 ms` 放大到 `307.83 ms`），以及是否盲目扩 **TP** 导致通信与整池复制反噬（完整实测见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）。
@@ -291,7 +291,7 @@ grep -rnE "ERROR|CRITICAL|FATAL|OutOfMemoryError|NPU out of memory|507015|507034
 # 3. 退出码 137 先查宿主机/容器内存 OOM，切勿直接砍 NPU KV
 dmesg -T | grep -iE "killed process|oom-killer" | tail -n 20
 
-# 4. 运行期采集 Prometheus /metrics（分流 KV 抢占风暴 vs 低 KV 高延迟）
+# 4. 运行期采集 Prometheus /metrics（单次快照核对瞬时 Gauge 与非零抢占；时延直方图与增速趋势须做两点差分或 PromQL rate()）
 curl -s http://127.0.0.1:8000/metrics | grep -E "vllm:(kv_cache_usage_perc|num_requests_running|num_requests_waiting|num_preemptions|time_to_first_token_seconds|inter_token_latency_seconds)"
 ```
 

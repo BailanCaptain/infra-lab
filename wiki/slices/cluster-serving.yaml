@@ -31,8 +31,8 @@ notes: |
   - 从 `v0.30.0` / `v0.32.0rc` 升至 `v0.34.0+` 时，若团队自维护了 `run_dp_template.sh` 自定义模板，须按 9 参数契约补充 `$8`（`PCP`）与 `$9`（`PP`），且模板内不要使用 `setsid` 或后台守护化进程，以免破坏启动器的进程组联动清理。
   - 四个活跃版本中 `--shutdown-timeout` 始终默认为 `0`、`--enable-server-load-tracking` 始终默认为 `False`，线上模板升级时不可省略显式传参。
 sources:
-  - "vllm-ascend@7f89bbb5:examples/external_online_dp/README.md#L1-L80"
-  - "vllm-ascend@7f89bbb5:examples/external_online_dp/launch_online_dp.py#L11-L46"
+  - "vllm-ascend@4fdaeb39:examples/external_online_dp/README.md#L1-L80"
+  - "vllm-ascend@4fdaeb39:examples/external_online_dp/launch_online_dp.py#L11-L46"
   - "vllm@5df63a72:vllm/entrypoints/rl/online/api_router.py#L31-L66"
   - "vllm@62d4bc3c:vllm/entrypoints/rl/online/api_router.py#L31-L66"
   - "vllm@62d4bc3c:vllm/entrypoints/common/cli_args.py#L155-L165"

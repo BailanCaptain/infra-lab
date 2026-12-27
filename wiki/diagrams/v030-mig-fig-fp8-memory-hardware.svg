@@ -64,7 +64,8 @@
   </g>
 
   <rect x="438" y="292" width="446" height="48" rx="4" fill="#ddf4ef" stroke="#087f73" stroke-width="1"/>
-  <text x="448" y="321" font-size="12.5" font-weight="700" fill="#065f56">Atlas A2/A3</text>
+  <text x="448" y="311" font-size="12.5" font-weight="700" fill="#065f56">Atlas A2/A3</text>
+  <text x="448" y="331" font-size="12" fill="#065f56">(此三项同档)</text>
   <text x="580" y="321" text-anchor="middle" font-size="12.5" fill="#065f56">✓ 全支持</text>
   <text x="692" y="311" text-anchor="middle" font-size="12" fill="#936300">v0.30.0 反量化</text>
   <text x="692" y="331" text-anchor="middle" font-size="12" fill="#8f3229">v0.34.0+ 拒绝</text>

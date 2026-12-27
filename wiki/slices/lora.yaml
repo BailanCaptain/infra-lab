@@ -41,11 +41,11 @@ notes: |
 sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/lora/punica_npu.py#L650-L672"
   - "vllm@5df63a72:vllm/config/lora.py#L80-L92"
-  - "vllm-ascend@7f89bbb5:docs/source/user_guide/feature_guide/lora.md#L15-L25"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/lora/fused_moe.py#L171-L189"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/lora/lora_ops.py#L458-L485"
+  - "vllm-ascend@4fdaeb39:docs/source/user_guide/feature_guide/lora.md#L15-L25"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/lora/fused_moe.py#L171-L189"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/lora/lora_ops.py#L458-L485"
   - "vllm@62d4bc3c:vllm/config/lora.py#L90-L152"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_forward_context.py#L433-L443"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_forward_context.py#L433-L443"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

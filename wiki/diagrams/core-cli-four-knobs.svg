@@ -2,24 +2,24 @@
   <title>昇腾 910B3 单卡显存全景账本（Dense 与 MoE 真机实测）与五类参数归属</title>
   <desc>Proportional Ascend 910B3 (60.96 GiB OS-visible) HBM ledger comparing Qwen3-8B TP=1 (u=0.85) and Qwen3-30B-A3B TP4+EP4 vs DP2+TP4+EP8 (u=0.88), mapped 1:1 to all five parameter families governing weights, KV pool, activation, non-torch HCCL overhead, and outside-budget ACL Graph capture.</desc>
 
-  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">昇腾 910B3 单卡显存全景账（进程可见 60.96 GiB，非 64 GiB）：稠密 vs MoE 真机实测</text>
+  <text x="16" y="26" font-size="16" font-weight="700" fill="#17211f">昇腾 910B3 单卡显存全景账（BF16 真机 · 进程可见 60.96 GiB）：稠密 vs MoE</text>
 
   <!-- Scale header (x=176..884, 708px = 60.96 GiB -> 11.614 px/GiB) -->
   <line x1="176" y1="52" x2="884" y2="52" stroke="#b8bcb5" stroke-width="1.2"/>
   <g font-family="var(--font-mono)" font-size="12.5" fill="#66716d" text-anchor="middle">
     <text x="176" y="45">0</text>
     <text x="354" y="45">15.3 GiB</text>
-    <text x="560" y="45">可用 KV 缓存池（切块供并发与长上下文）</text>
-    <text x="799" y="45" font-weight="700" fill="#3a4f93">预算线 u</text>
+    <text x="554" y="45">可用 KV 缓存池（切块供并发与长上下文）</text>
+    <text x="786" y="45" font-weight="700" fill="#3a4f93">预算线 u (0.85/0.88)</text>
     <text x="866" y="45" fill="#8f3229">60.96</text>
   </g>
 
   <!-- Bar 1: Dense Qwen3-8B TP=1, u=0.85 (budget x=778) -->
   <text x="16" y="80" font-size="13.5" font-weight="700" fill="#17211f">稠密 Qwen3-8B</text>
-  <text x="16" y="99" font-size="12.5" fill="#4d5652">TP=1 · u=0.85</text>
+  <text x="16" y="99" font-size="12.5" fill="#4d5652">BF16 · TP1 · u=0.85</text>
 
   <rect x="176" y="62" width="178" height="44" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="265" y="89" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">权重 15.29 GiB</text>
+  <text x="265" y="89" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">BF16 权重 15.29 GiB</text>
 
   <rect x="354" y="62" width="8" height="44" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
   <rect x="362" y="62" width="416" height="44" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
@@ -31,10 +31,10 @@
 
   <!-- Bar 2: MoE Qwen3-30B-A3B TP=4+EP=4, u=0.88 (budget x=799) -->
   <text x="16" y="138" font-size="13.5" font-weight="700" fill="#17211f">MoE 30B-A3B</text>
-  <text x="16" y="157" font-size="12.5" fill="#4d5652">TP4+EP4 · u=0.88</text>
+  <text x="16" y="157" font-size="12.5" fill="#4d5652">BF16 · TP4+EP4</text>
 
   <rect x="176" y="120" width="166" height="44" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="259" y="147" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">权重 14.27 GiB</text>
+  <text x="259" y="147" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">BF16 权重 14.27 GiB</text>
 
   <rect x="342" y="120" width="12" height="44" rx="2" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.2"/>
   <rect x="354" y="120" width="445" height="44" rx="5" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
@@ -46,7 +46,7 @@
 
   <!-- Bar 3: MoE Qwen3-30B-A3B DP=2+TP=4+EP=8, u=0.88 (budget x=799) -->
   <text x="16" y="196" font-size="13.5" font-weight="700" fill="#065f56">MoE 30B-A3B</text>
-  <text x="16" y="215" font-size="12.5" fill="#065f56">DP2+TP4+EP8 · 8卡</text>
+  <text x="16" y="215" font-size="12.5" fill="#065f56">BF16 · DP2+TP4+EP8</text>
 
   <rect x="176" y="178" width="87" height="44" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.5"/>
   <text x="219" y="205" text-anchor="middle" font-size="13" font-weight="700" fill="#936300">7.52</text>
