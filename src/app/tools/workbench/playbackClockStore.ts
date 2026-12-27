@@ -21,6 +21,8 @@ export interface PlaybackClockStore {
     clockMs: number,
     options?: { readonly playing?: boolean; readonly durationMs?: number },
   ) => void;
+  /** Re-entrant pause + rAF cancellation safe for React 19 StrictMode effect cleanup. */
+  readonly stop: () => void;
   readonly dispose: () => void;
 }
 
@@ -235,6 +237,15 @@ export function createPlaybackClockStore(options: CreatePlaybackClockStoreOption
         playing: nextPlaying && clampedClock < safeDur,
       });
       syncLoop();
+    },
+    stop() {
+      stopLoop();
+      if (!disposed && snapshot.playing) {
+        updateSnapshot({
+          ...snapshot,
+          playing: false,
+        });
+      }
     },
     dispose() {
       disposed = true;

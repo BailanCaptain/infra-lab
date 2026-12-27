@@ -9,7 +9,8 @@ const coldLinks: ReadonlyArray<readonly [string, string, ...(string | RegExp)[]]
   ["wb.recipe=s4", "wb25-stage-body", "首个分歧 #05 @ 68ms", "D 选路 D02→D04"],
   ["wb.recipe=s5", "wb25-perf-stage", "−38.4%", "0.521 → 0.321"],
   ["stage=deploy", "wb2-deployment", /5\s*台\s*40\s*卡\s*\/\s*80\s*Die/, "EP32"],
-  ["stage=live", "wb25-stage-body", "A01", "批预算 8192/8192"],
+  ["stage=live", "wb2-runtime", "A01"],
+  ["stage=live&wb.surface=v25", "wb25-stage-body", "A01", "批预算 8192/8192"],
   ["stage=perf", "wb25-perf-stage", "并发 24", "Output tok/s"],
 ];
 

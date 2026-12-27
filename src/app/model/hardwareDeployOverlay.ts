@@ -26,6 +26,10 @@ import {
   type CudaGraphMode,
   isAscendTargetVersion,
 } from "../../sim/rules/types";
+import {
+  sanitizeDiagnosticBlockerReasonFast,
+  sanitizeDiagnosticConnectorLabel,
+} from "../../sim/shared/fastCredentialRedactor";
 import { type DeployOverlayModelKey, matchDeployPresetModelKey } from "./presetModelMatcher";
 
 export { type DeployOverlayModelKey, matchDeployPresetModelKey };
@@ -220,10 +224,12 @@ export interface HardwareDeployCalculatorRoundTrip {
   readonly maxNumBatchedTokens?: number | undefined;
   readonly maxNumSeqs?: number | undefined;
   readonly cudagraphMode?: CudaGraphMode | undefined;
+  readonly enforceEager?: boolean | undefined;
   readonly maxCudagraphCaptureSize?: number | undefined;
   readonly useV2ModelRunner?: boolean | undefined;
   readonly pdGatewayPolicy?: DeployOverlayPdGatewayPolicy | undefined;
   readonly totalDeviceGiB?: number | undefined;
+  readonly weightRevision?: string | undefined;
   readonly includeVisionEncoder?: boolean | undefined;
   readonly rawConnector?: string | undefined;
   readonly exportBlockReasons?: readonly string[] | undefined;
@@ -430,19 +436,15 @@ const ALLOWED_PD_GATEWAY_POLICIES = new Set<DeployOverlayPdGatewayPolicy>([
 ]);
 const SAFE_PRESET_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
 const SAFE_RAW_CONNECTOR_RE = /^[A-Za-z0-9._-]{1,64}$/;
+const SAFE_WEIGHT_REVISION_RE = /^[A-Za-z0-9._-]{1,128}$/;
 
 function sanitizeExportBlockReasons(raw: unknown): readonly string[] | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 8) return null;
   const cleaned: string[] = [];
   for (const item of raw) {
     if (typeof item !== "string") return null;
-    const stripped = Array.from(item, (ch) => {
-      const code = ch.charCodeAt(0);
-      return code < 32 || code === 127 ? " " : ch;
-    })
-      .join("")
-      .trim();
-    if (!stripped || stripped.length > 240) return null;
+    const stripped = sanitizeDiagnosticBlockerReasonFast(item, 240);
+    if (!stripped) return null;
     if (!cleaned.includes(stripped)) cleaned.push(stripped);
   }
   return cleaned.length > 0 ? cleaned : null;
@@ -534,6 +536,7 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
   wireIntCodec("bt", "maxNumBatchedTokens", 1, 1_048_576, { omitIf: 2048 }),
   wireIntCodec("ms", "maxNumSeqs", 1, 65_536, { omitIf: 256 }),
   wireEnumCodec("cm", "cudagraphMode", ALLOWED_CUDAGRAPH_MODES, { omitIf: "PIECEWISE" }),
+  wireFlagCodec("ee", "enforceEager"),
   wireIntCodec("gm", "maxCudagraphCaptureSize", 1, 1_048_576),
   {
     wireKey: "v2",
@@ -563,18 +566,36 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
       return true;
     },
   },
+  {
+    wireKey: "wr",
+    encode: (c, w) => {
+      const s = c.weightRevision?.trim();
+      if (s && SAFE_WEIGHT_REVISION_RE.test(s)) w.wr = s;
+    },
+    decode: (raw, out) => {
+      if (typeof raw !== "string") return false;
+      const s = raw.trim();
+      if (!SAFE_WEIGHT_REVISION_RE.test(s)) return false;
+      out.weightRevision = s;
+      return true;
+    },
+  },
   wireFlagCodec("vit", "includeVisionEncoder"),
   {
     wireKey: "rc",
     encode: (c, w) => {
       const s = c.rawConnector?.trim();
-      if (s && SAFE_RAW_CONNECTOR_RE.test(s)) w.rc = s;
+      if (!s) return;
+      const safe = sanitizeDiagnosticConnectorLabel(s);
+      if (SAFE_RAW_CONNECTOR_RE.test(safe)) w.rc = safe;
     },
     decode: (raw, out) => {
       if (typeof raw !== "string") return false;
       const s = raw.trim();
-      if (!SAFE_RAW_CONNECTOR_RE.test(s)) return false;
-      out.rawConnector = s;
+      if (!s || s.length > 128) return false;
+      const safe = sanitizeDiagnosticConnectorLabel(s);
+      if (!SAFE_RAW_CONNECTOR_RE.test(safe)) return false;
+      out.rawConnector = safe;
       return true;
     },
   },
@@ -1191,6 +1212,8 @@ export function buildCalculatorReturnToFromDeploy(
   if (c?.cudagraphMode) {
     next.set("cudagraph", c.cudagraphMode);
     if (c.cudagraphMode === "NONE") next.set("eager", "1");
+  } else if (c?.enforceEager) {
+    next.set("eager", "1");
   }
   if (c?.maxCudagraphCaptureSize !== undefined) {
     next.set("graphMax", String(c.maxCudagraphCaptureSize));
@@ -1199,10 +1222,14 @@ export function buildCalculatorReturnToFromDeploy(
   if (c?.totalDeviceGiB !== undefined && Number.isFinite(c.totalDeviceGiB) && c.totalDeviceGiB > 0) {
     next.set("hbm", String(Number(c.totalDeviceGiB.toFixed(4))));
   }
+  if (c?.weightRevision && SAFE_WEIGHT_REVISION_RE.test(c.weightRevision)) {
+    next.set("weightRev", c.weightRevision);
+  }
   if (c?.includeVisionEncoder) next.set("vit", "1");
   if (c?.pdGatewayPolicy) next.set("pdGatewayPolicy", c.pdGatewayPolicy);
-  if (c?.exportBlockReasons && c.exportBlockReasons.length > 0) {
-    next.set("wb.blockers", JSON.stringify(c.exportBlockReasons));
+  const safeBlockers = sanitizeExportBlockReasons(c?.exportBlockReasons);
+  if (safeBlockers && safeBlockers.length > 0) {
+    next.set("wb.blockers", JSON.stringify(safeBlockers));
   }
   applyReturnQueryFields(c, RETURN_QUERY_TAIL_FIELDS.slice(3), next);
   return `/tools?${next.toString()}`;
@@ -2203,6 +2230,10 @@ export interface PpStageBarV2 {
 
 export interface PoolOverlaySliceV2 {
   readonly cardId: AscendCalcCardId;
+  readonly weightPrecision?: WeightPrecision | undefined;
+  readonly cudagraphMode?: CudaGraphMode | undefined;
+  readonly enforceEager?: boolean | undefined;
+  readonly numSpecTokens?: number | undefined;
   readonly tp: number;
   readonly pp: number;
   readonly dp: number;
@@ -2301,6 +2332,14 @@ function encodePoolSliceV2Wire(
   anatomyMode: "all" | "first-only" | "none",
 ): Record<string, unknown> {
   const wire = encodeCorePoolWire(pool);
+  if (pool.weightPrecision !== undefined) wire.wp = pool.weightPrecision;
+  if (pool.cudagraphMode !== undefined && pool.cudagraphMode !== "PIECEWISE") {
+    wire.cm = pool.cudagraphMode;
+  }
+  if (pool.enforceEager) wire.ee = 1;
+  if (pool.numSpecTokens !== undefined && pool.numSpecTokens > 0) {
+    wire.st = Math.trunc(pool.numSpecTokens);
+  }
   if (pool.totalDeviceGiB !== undefined) wire.vg = pool.totalDeviceGiB;
   if (pool.postKvGiB !== undefined) wire.pk = roundGiB(pool.postKvGiB);
   if (pool.pcp > 1) wire.pcp = pool.pcp;
@@ -2335,10 +2374,52 @@ function encodePoolSliceV2Wire(
   return wire;
 }
 
+function buildCompactSafetyCalc(calc: HardwareDeployCalculatorRoundTrip): HardwareDeployCalculatorRoundTrip {
+  const sanitizedReasons = sanitizeExportBlockReasons(calc.exportBlockReasons);
+  const compactReasons = sanitizedReasons
+    ? sanitizedReasons.slice(0, 2).map((r) => (r.length > 110 ? `${r.slice(0, 109)}…` : r))
+    : undefined;
+  return {
+    ...(calc.presetId ? { presetId: calc.presetId } : {}),
+    ...(calc.weightPrecision ? { weightPrecision: calc.weightPrecision } : {}),
+    ...(calc.activationDtype ? { activationDtype: calc.activationDtype } : {}),
+    ...(calc.kvCacheDtype ? { kvCacheDtype: calc.kvCacheDtype } : {}),
+    ...(calc.weightNzMode !== undefined ? { weightNzMode: calc.weightNzMode } : {}),
+    ...(calc.blockSize !== undefined ? { blockSize: calc.blockSize } : {}),
+    ...(calc.numSpecTokens !== undefined ? { numSpecTokens: calc.numSpecTokens } : {}),
+    ...(calc.maxModelLen !== undefined ? { maxModelLen: calc.maxModelLen } : {}),
+    ...(calc.autoMaxModelLen ? { autoMaxModelLen: calc.autoMaxModelLen } : {}),
+    ...(calc.allowLongMaxModelLen ? { allowLongMaxModelLen: true } : {}),
+    ...(calc.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: calc.hcclBuffsizeMiB } : {}),
+    ...(calc.maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens: calc.maxNumBatchedTokens } : {}),
+    ...(calc.maxNumSeqs !== undefined ? { maxNumSeqs: calc.maxNumSeqs } : {}),
+    ...(calc.cudagraphMode ? { cudagraphMode: calc.cudagraphMode } : {}),
+    ...(calc.enforceEager ? { enforceEager: true } : {}),
+    ...(calc.useV2ModelRunner !== undefined ? { useV2ModelRunner: calc.useV2ModelRunner } : {}),
+    ...(calc.pdGatewayPolicy ? { pdGatewayPolicy: calc.pdGatewayPolicy } : {}),
+    ...(calc.totalDeviceGiB !== undefined ? { totalDeviceGiB: calc.totalDeviceGiB } : {}),
+    ...(calc.weightRevision ? { weightRevision: calc.weightRevision } : {}),
+    ...(calc.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
+    ...(calc.rawConnector ? { rawConnector: sanitizeDiagnosticConnectorLabel(calc.rawConnector) } : {}),
+    ...(compactReasons && compactReasons.length > 0 ? { exportBlockReasons: compactReasons } : {}),
+    ...(calc.version ? { version: calc.version } : {}),
+  };
+}
+
 export function encodeHardwareDeployOverlayV2(payload: HardwareDeployOverlayPayloadV2): string {
+  const hasMandatorySafetyMetadata = Boolean(
+    (payload.calc?.exportBlockReasons && payload.calc.exportBlockReasons.length > 0) ||
+      payload.calc?.rawConnector ||
+      payload.calc?.totalDeviceGiB !== undefined ||
+      payload.calc?.weightRevision ||
+      payload.pool?.totalDeviceGiB !== undefined ||
+      payload.prefill?.totalDeviceGiB !== undefined ||
+      payload.decode?.totalDeviceGiB !== undefined,
+  );
+
   const buildWire = (
     anatomyMode: "all" | "first-only" | "none" | "drop-bars",
-    includeCalc: boolean,
+    calcMode: "full" | "compact-safety" | "none",
   ): string => {
     const encodeSlice = (slice: PoolOverlaySliceV2): Record<string, unknown> => {
       if (anatomyMode === "drop-bars") {
@@ -2371,25 +2452,44 @@ export function encodeHardwareDeployOverlayV2(payload: HardwareDeployOverlayPayl
     } else if (payload.pool) {
       wire.pl = encodeSlice(payload.pool);
     }
-    if (includeCalc && payload.calc) {
-      const cc = encodeCalcRoundTripWire(payload.calc);
+    if (calcMode !== "none" && payload.calc) {
+      const calcSrc = calcMode === "compact-safety" ? buildCompactSafetyCalc(payload.calc) : payload.calc;
+      const cc = encodeCalcRoundTripWire(calcSrc);
       if (Object.keys(cc).length > 0) wire.cc = cc;
     }
     return encodeBase64UrlUtf8(JSON.stringify(wire));
   };
 
-  for (const [mode, withCalc] of [
-    ["all", true],
-    ["first-only", true],
-    ["none", true],
-    ["drop-bars", true],
-    ["none", false],
-    ["drop-bars", false],
-  ] as const) {
-    const encoded = buildWire(mode, withCalc);
+  const strategies: readonly (readonly [
+    "all" | "first-only" | "none" | "drop-bars",
+    "full" | "compact-safety" | "none",
+  ])[] = hasMandatorySafetyMetadata
+    ? [
+        ["all", "full"],
+        ["first-only", "full"],
+        ["none", "full"],
+        ["drop-bars", "full"],
+        ["drop-bars", "compact-safety"],
+      ]
+    : [
+        ["all", "full"],
+        ["first-only", "full"],
+        ["none", "full"],
+        ["drop-bars", "full"],
+        ["none", "none"],
+        ["drop-bars", "none"],
+      ];
+
+  for (const [mode, calcMode] of strategies) {
+    const encoded = buildWire(mode, calcMode);
     if (encoded.length <= MAX_DEPLOY_OVERLAY_PARAM_CHARS) return encoded;
   }
-  return buildWire("drop-bars", false);
+  if (hasMandatorySafetyMetadata) {
+    throw new Error(
+      "Hardware deploy overlay exceeds 4096-char budget while preserving mandatory safety metadata",
+    );
+  }
+  return buildWire("drop-bars", "none");
 }
 
 function parsePoolSliceV2Wire(raw: unknown): PoolOverlaySliceV2 | null {
@@ -2397,6 +2497,15 @@ function parsePoolSliceV2Wire(raw: unknown): PoolOverlaySliceV2 | null {
   const obj = raw as Record<string, unknown>;
   const core = parseCorePoolWire(obj);
   if (!core) return null;
+
+  const weightPrecision = obj.wp === undefined ? undefined : parseWireEnum(obj.wp, ALLOWED_PRECISIONS);
+  if (weightPrecision === null) return null;
+  const cudagraphMode = obj.cm === undefined ? undefined : parseWireEnum(obj.cm, ALLOWED_CUDAGRAPH_MODES);
+  if (cudagraphMode === null) return null;
+  const enforceEager = parseOptionalWireBool(obj.ee, false);
+  if (enforceEager === null) return null;
+  const numSpecTokens = obj.st === undefined ? undefined : parseBoundedInt(obj.st, 0, 64);
+  if (numSpecTokens === null) return null;
 
   let instanceCount = 1;
   if (obj.ic !== undefined) {
@@ -2462,6 +2571,10 @@ function parsePoolSliceV2Wire(raw: unknown): PoolOverlaySliceV2 | null {
 
   return {
     cardId: core.cardId,
+    ...(weightPrecision !== undefined ? { weightPrecision } : {}),
+    ...(cudagraphMode !== undefined ? { cudagraphMode } : {}),
+    ...(enforceEager ? { enforceEager: true } : {}),
+    ...(numSpecTokens !== undefined && numSpecTokens > 0 ? { numSpecTokens } : {}),
     tp: core.tp,
     pp: core.pp,
     dp: core.dp,
@@ -2680,6 +2793,10 @@ export function buildPoolOverlaySliceFromPlan(
   );
   return {
     cardId: plan.card.id,
+    weightPrecision: s.weightPrecision,
+    ...(s.cudagraphMode ? { cudagraphMode: s.cudagraphMode } : {}),
+    ...(s.enforceEager || s.cudagraphMode === "NONE" ? { enforceEager: true } : {}),
+    ...(s.numSpecTokens > 0 ? { numSpecTokens: s.numSpecTokens } : {}),
     tp: s.tpSize,
     pp: s.ppSize,
     dp: s.dpSize,
@@ -2835,7 +2952,22 @@ export function buildCalculatorReturnToFromDeployAny(
   }
   if (payload.decode) {
     const d = payload.decode;
+    const p = payload.prefill;
     params.set("dCount", String(d.instanceCount));
+    if (d.cardId !== p?.cardId) params.set("d.card", d.cardId);
+    const pPrecision = p?.weightPrecision ?? payload.calc?.weightPrecision;
+    if (d.weightPrecision && d.weightPrecision !== pPrecision) {
+      params.set("d.precision", d.weightPrecision);
+    }
+    const pCg = p?.cudagraphMode ?? payload.calc?.cudagraphMode ?? "PIECEWISE";
+    const dCg = d.cudagraphMode ?? "PIECEWISE";
+    if (dCg !== pCg) params.set("d.cudagraph", dCg);
+    const pEager = Boolean(p?.enforceEager || payload.calc?.enforceEager || pCg === "NONE");
+    const dEager = Boolean(d.enforceEager || dCg === "NONE");
+    if (dEager !== pEager) params.set("d.eager", dEager ? "1" : "0");
+    if (d.numSpecTokens !== undefined && d.numSpecTokens > 0) {
+      params.set("d.specTokens", String(d.numSpecTokens));
+    }
     params.set("d.tp", String(d.tp));
     params.set("d.pp", String(d.pp));
     params.set("d.dp", String(d.dp));
@@ -2851,7 +2983,9 @@ export function buildCalculatorReturnToFromDeployAny(
     }
     if (d.maxModelLen !== undefined) params.set("d.maxLen", String(d.maxModelLen));
   }
-  const effectiveConnector = payload.calc?.rawConnector ?? payload.connector;
+  const effectiveConnector = payload.calc?.rawConnector
+    ? sanitizeDiagnosticConnectorLabel(payload.calc.rawConnector)
+    : payload.connector;
   if (effectiveConnector) {
     params.set("connector", effectiveConnector);
   }

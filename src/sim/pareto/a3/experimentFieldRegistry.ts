@@ -195,7 +195,7 @@ export const EXPERIMENT_FIELD_DESCRIPTORS: readonly ExperimentFieldDescriptor[] 
   {
     key: "numSpecTokens",
     kind: "int",
-    urlEligible: false,
+    urlEligible: true,
     experimentEligible: true,
     min: 0,
     max: EXPERIMENT_FIELD_LIMITS.maxNumSpecTokens,
@@ -252,6 +252,28 @@ export const EXPERIMENT_FIELD_DESCRIPTORS: readonly ExperimentFieldDescriptor[] 
   instCount("instanceCount"),
   instCount("prefillInstances"),
   instCount("decodeInstances"),
+  {
+    key: "decodeCardId",
+    kind: "enum",
+    urlEligible: true,
+    experimentEligible: true,
+    allowedValues: ASCEND_CALC_CARD_IDS,
+  },
+  {
+    key: "decodeWeightPrecision",
+    kind: "enum",
+    urlEligible: true,
+    experimentEligible: true,
+    allowedValues: WEIGHT_PRECISION_IDS,
+  },
+  {
+    key: "decodeTotalDeviceGiB",
+    kind: "float",
+    urlEligible: true,
+    experimentEligible: true,
+    min: 0.001,
+    max: EXPERIMENT_FIELD_LIMITS.maxDeviceGiB,
+  },
   degree("decodeTpSize"),
   degree("decodeDpSize"),
   degree("decodeDpLocalSize"),
@@ -299,6 +321,23 @@ export const EXPERIMENT_FIELD_DESCRIPTORS: readonly ExperimentFieldDescriptor[] 
     min: 1,
     max: EXPERIMENT_FIELD_LIMITS.maxLength,
   },
+  {
+    key: "decodeCudagraphMode",
+    kind: "enum",
+    urlEligible: true,
+    experimentEligible: true,
+    allowedValues: CUDA_GRAPH_MODES,
+  },
+  boolField("decodeEnforceEager"),
+  {
+    key: "decodeNumSpecTokens",
+    kind: "int",
+    urlEligible: true,
+    experimentEligible: true,
+    min: 0,
+    max: EXPERIMENT_FIELD_LIMITS.maxNumSpecTokens,
+  },
+  { key: "decodeSpeculativeConfig", kind: "record", urlEligible: false, experimentEligible: true },
   {
     key: "payloadGiBps",
     kind: "float",
@@ -408,12 +447,12 @@ export function sanitizeOverrideFieldValue(key: string, value: unknown): FieldSa
     return { ok: true, value };
   }
   if (desc.kind === "enum") {
-    if (key === "cardId") {
+    if (key === "cardId" || key === "decodeCardId") {
       return isAscendCalcCardId(value)
         ? { ok: true, value }
         : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `不支持的硬件卡型：${String(value)}。` };
     }
-    if (key === "weightPrecision") {
+    if (key === "weightPrecision" || key === "decodeWeightPrecision") {
       return isWeightPrecision(value)
         ? { ok: true, value }
         : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `不支持的权重精度：${String(value)}。` };

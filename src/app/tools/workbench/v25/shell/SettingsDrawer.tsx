@@ -606,34 +606,39 @@ export function SettingsDrawer({
                   </select>
                 </label>
 
-                {osVisibleHbmPreset !== null && (
-                  <label className="wb25-field">
-                    <span>单芯显存口径</span>
-                    <select
-                      className="wb25-select-full wb25-mono"
-                      data-testid="wb25-visible-hbm-select"
-                      value={
-                        (editingDecode ? cfg.decodeTotalDeviceGiB : cfg.totalDeviceGiB) !== undefined
-                          ? String(editingDecode ? cfg.decodeTotalDeviceGiB : cfg.totalDeviceGiB)
-                          : "nominal"
-                      }
-                      onChange={(e) =>
-                        patchActivePool({
-                          totalDeviceGiB: e.target.value === "nominal" ? undefined : Number(e.target.value),
-                        })
-                      }
-                    >
-                      <option value="nominal">标称 {activeCard.hbmGiB} GiB</option>
-                      <option value={String(osVisibleHbmPreset)}>OS 实机可见 {osVisibleHbmPreset} GiB</option>
-                      {cfg.totalDeviceGiB !== undefined &&
-                        Math.abs(cfg.totalDeviceGiB - osVisibleHbmPreset) > 1e-3 && (
-                          <option value={String(cfg.totalDeviceGiB)}>
-                            自定义可见 {cfg.totalDeviceGiB} GiB
+                {osVisibleHbmPreset !== null &&
+                  (() => {
+                    const activePoolHbm = editingDecode ? cfg.decodeTotalDeviceGiB : cfg.totalDeviceGiB;
+                    const isNominalHbm =
+                      activePoolHbm === undefined || Math.abs(activePoolHbm - activeCard.hbmGiB) < 1e-3;
+                    const selectVal = isNominalHbm ? "nominal" : String(activePoolHbm);
+                    return (
+                      <label className="wb25-field">
+                        <span>单芯显存口径</span>
+                        <select
+                          className="wb25-select-full wb25-mono"
+                          data-testid="wb25-visible-hbm-select"
+                          value={selectVal}
+                          onChange={(e) =>
+                            patchActivePool({
+                              totalDeviceGiB:
+                                e.target.value === "nominal" ? undefined : Number(e.target.value),
+                            })
+                          }
+                        >
+                          <option value="nominal">标称 {activeCard.hbmGiB} GiB</option>
+                          <option value={String(osVisibleHbmPreset)}>
+                            OS 实机可见 {osVisibleHbmPreset} GiB
                           </option>
-                        )}
-                    </select>
-                  </label>
-                )}
+                          {!isNominalHbm &&
+                            activePoolHbm !== undefined &&
+                            Math.abs(activePoolHbm - osVisibleHbmPreset) > 1e-3 && (
+                              <option value={String(activePoolHbm)}>自定义可见 {activePoolHbm} GiB</option>
+                            )}
+                        </select>
+                      </label>
+                    );
+                  })()}
               </div>
 
               {modelCheckpoints.length > 0 && (

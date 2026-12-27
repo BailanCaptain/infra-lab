@@ -308,5 +308,27 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     expect(returnedSp.get("layer")).toBe("5");
     expect(returnedSp.get("fromPage")).toBe("gqa");
     expect(returnedSp.get("fromAnchor")).toBe("sec");
+
+    // GPT P3-2: ?customModel= deep link gates built-in model handoff links while lazy catalogPlan resolves
+    const customParam = encodeURIComponent(
+      JSON.stringify({
+        model_type: "qwen3",
+        hidden_size: 2048,
+        intermediate_size: 6144,
+        num_hidden_layers: 12,
+        num_attention_heads: 16,
+        num_key_value_heads: 4,
+        vocab_size: 151936,
+      }),
+    );
+    const pendingCustomHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        { initialEntries: [`/model?catalog=1&customModel=${customParam}&name=Custom12L`] },
+        createElement(ModelCatalogExplorer),
+      ),
+    );
+    expect(pendingCustomHtml).toContain("解析中…");
+    expect(pendingCustomHtml).not.toContain('href="/tools?preset=');
   });
 });

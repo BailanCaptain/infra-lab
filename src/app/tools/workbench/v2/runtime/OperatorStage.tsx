@@ -77,7 +77,7 @@ export function OperatorStage({
           stepIndex: step.stepIndex,
           clock,
         }
-      : step || transportPlaying
+      : step
         ? heldFrameRef.current
         : null;
   const isUpdatingFrame = Boolean(step && (!clock || activeFrame?.stepIndex !== step.stepIndex));

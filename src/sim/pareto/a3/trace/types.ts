@@ -6,6 +6,7 @@ import type { SupportedPdConnector } from "../../../modelspec/scriptImporter";
 import type { AscendSupport } from "../../../modelspec/support";
 import type { ModelSpec, QuantPrecisionMap } from "../../../modelspec/types";
 import type { CudaGraphMode, RuleVersion } from "../../../rules/types";
+import { sanitizeDiagnosticConnectorLabel } from "../../../shared/fastCredentialRedactor";
 import type { Job, MixedStepTraceFrame, ShortRequestFirstPolicy } from "../events";
 import type { StepBill } from "../operatorClock";
 import type {
@@ -56,7 +57,7 @@ export interface WorkbenchConfigOverrides {
   readonly ppSize?: number;
   readonly pcpSize?: number;
   readonly dcpSize?: number;
-  readonly dpLocalSize?: number;
+  readonly dpLocalSize?: number | undefined;
   readonly enableEp?: boolean;
   readonly enableSharedExpertDp?: boolean;
   readonly enableEplb?: boolean;
@@ -89,7 +90,7 @@ export interface WorkbenchConfigOverrides {
   readonly decodeTotalDeviceGiB?: number | undefined;
   readonly decodeTpSize?: number;
   readonly decodeDpSize?: number;
-  readonly decodeDpLocalSize?: number;
+  readonly decodeDpLocalSize?: number | undefined;
   readonly decodePpSize?: number;
   readonly decodePcpSize?: number;
   readonly decodeDcpSize?: number;
@@ -150,7 +151,8 @@ export function normalizeSupportedPdConnector(raw: unknown): SupportedPdConnecto
 export const UNSUPPORTED_KV_CONNECTOR_PREFIX = "不支持的 P/D KV 连接器";
 
 export function formatUnsupportedPdConnectorBlocker(rawConnector: string): string {
-  return `${UNSUPPORTED_KV_CONNECTOR_PREFIX} "${rawConnector}"（仅支持 MooncakeConnectorV1 / MooncakeLayerwiseConnector / NixlConnector），已阻断动态回放与部署包导出`;
+  const safeLabel = sanitizeDiagnosticConnectorLabel(rawConnector);
+  return `${UNSUPPORTED_KV_CONNECTOR_PREFIX} "${safeLabel}"（仅支持 MooncakeConnectorV1 / MooncakeLayerwiseConnector / NixlConnector），已阻断动态回放与部署包导出`;
 }
 
 export interface ParsedWorkbenchScript {

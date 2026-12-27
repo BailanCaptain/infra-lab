@@ -1,3 +1,4 @@
+import { EXPERIMENT_FIELD_BY_KEY } from "./experimentFieldRegistry";
 import type { RoleDeployment } from "./workbenchContracts";
 import type { WorkbenchDeploymentReport } from "./workbenchTrace";
 
@@ -15,73 +16,15 @@ const VALID_PD_GATEWAY_POLICIES = new Set(["round-robin-proxy", "motor-kv-aware"
 const VALID_PD_CONNECTORS = new Set(["MooncakeConnectorV1", "MooncakeLayerwiseConnector", "NixlConnector"]);
 const SAFE_SPEC_KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
 const SAFE_SPEC_STR_RE = /^[A-Za-z0-9._-]{1,64}$/;
-const KNOWN_EFFECTIVE_CONFIG_KEYS = new Set([
-  "topology",
-  "version",
-  "cardId",
-  "weightPrecision",
-  "kvCacheDtype",
-  "tpSize",
-  "dpSize",
-  "ppSize",
-  "pcpSize",
-  "dcpSize",
-  "dpLocalSize",
-  "enableEp",
-  "enableSharedExpertDp",
-  "enableEplb",
-  "dynamicEplb",
-  "numRedundantExperts",
-  "eplbRedundantExperts",
-  "gpuMemoryUtilization",
-  "maxModelLen",
-  "allowLongMaxModelLen",
-  "maxNumBatchedTokens",
-  "maxNumSeqs",
-  "blockSize",
-  "cudagraphMode",
-  "enforceEager",
-  "maxCudagraphCaptureSize",
-  "hcclBuffsizeMiB",
-  "weightNzMode",
-  "enableMlapo",
-  "useV2ModelRunner",
-  "activationDtype",
-  "visibleDevices",
-  "instanceCount",
-  "prefillInstances",
-  "decodeInstances",
-  "decodeTpSize",
-  "decodeDpSize",
-  "decodeDpLocalSize",
-  "decodePpSize",
-  "decodePcpSize",
-  "decodeDcpSize",
-  "decodeEnableEp",
-  "decodeVisibleDevices",
-  "decodeMaxNumBatchedTokens",
-  "decodeMaxNumSeqs",
-  "decodeGpuMemoryUtilization",
-  "decodeMaxModelLen",
-  "payloadGiBps",
-  "kvConnector",
-  "totalDeviceGiB",
-  "weightRevision",
-  "exportBlockReasons",
-  "shortRequestFirst",
-  "pdGatewayPolicy",
-  "pdGatewayApiReplicas",
-  "allowTightBudgetConditional",
-  "includeVisionEncoder",
-  "numSpecTokens",
-  "speculativeConfig",
-]);
+const KNOWN_EFFECTIVE_CONFIG_KEYS = new Set<string>(EXPERIMENT_FIELD_BY_KEY.keys());
 
 type ExtendedEffectiveConfig = WorkbenchDeploymentReport["effectiveConfig"] & {
   readonly dynamicEplb?: boolean;
   readonly eplbRedundantExperts?: number;
   readonly numSpecTokens?: number;
   readonly speculativeConfig?: Readonly<Record<string, unknown>>;
+  readonly decodeNumSpecTokens?: number;
+  readonly decodeSpeculativeConfig?: Readonly<Record<string, unknown>>;
   readonly allowLongMaxModelLen?: boolean;
 };
 
@@ -186,6 +129,9 @@ function assertSupportedEffectiveConfig(c: ExtendedEffectiveConfig) {
   if (c.cudagraphMode !== undefined && !VALID_CUDAGRAPH_MODES.has(c.cudagraphMode)) {
     throw Error(`部署包导出受阻：不支持的 cudagraph_mode（${String(c.cudagraphMode)}）。`);
   }
+  if (c.decodeCudagraphMode !== undefined && !VALID_CUDAGRAPH_MODES.has(c.decodeCudagraphMode)) {
+    throw Error(`部署包导出受阻：不支持的 decode cudagraph_mode（${String(c.decodeCudagraphMode)}）。`);
+  }
   if (c.weightNzMode !== undefined && c.weightNzMode !== 0 && c.weightNzMode !== 1 && c.weightNzMode !== 2) {
     throw Error(`部署包导出受阻：不支持的 weight_nz_mode（${String(c.weightNzMode)}）。`);
   }
@@ -194,6 +140,12 @@ function assertSupportedEffectiveConfig(c: ExtendedEffectiveConfig) {
   }
   if (c.kvConnector !== undefined && !VALID_PD_CONNECTORS.has(c.kvConnector)) {
     throw Error(`部署包导出受阻：不支持的 P/D KV 连接器（${String(c.kvConnector)}）。`);
+  }
+  if (c.speculativeConfig !== undefined) {
+    sanitizeSpeculativeConfig(c.speculativeConfig, c.numSpecTokens);
+  }
+  if (c.decodeSpeculativeConfig !== undefined) {
+    sanitizeSpeculativeConfig(c.decodeSpeculativeConfig, c.decodeNumSpecTokens);
   }
 }
 
@@ -278,11 +230,20 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
     throw Error("显存比例越界");
   }
 
-  const eager = Boolean(c.enforceEager || c.cudagraphMode === "NONE");
+  const roleCudagraphMode =
+    pool === "decode"
+      ? c.decodeEnforceEager
+        ? "NONE"
+        : (c.decodeCudagraphMode ?? summary.cudagraphMode ?? c.cudagraphMode)
+      : (summary.cudagraphMode ?? c.cudagraphMode);
+  const eager =
+    pool === "decode"
+      ? Boolean(c.decodeEnforceEager || roleCudagraphMode === "NONE")
+      : Boolean(c.enforceEager || roleCudagraphMode === "NONE");
   const compilationConfig: Record<string, unknown> | undefined = eager
     ? undefined
     : {
-        cudagraph_mode: c.cudagraphMode,
+        cudagraph_mode: roleCudagraphMode,
         ...(c.maxCudagraphCaptureSize !== undefined
           ? { max_cudagraph_capture_size: int(c.maxCudagraphCaptureSize, 1048576) }
           : {}),
@@ -299,11 +260,28 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
       }
     : undefined;
 
-  const numSpecTokens = c.numSpecTokens ?? (summary.numSpecTokens > 0 ? summary.numSpecTokens : undefined);
-  const rawSpecConfig = c.speculativeConfig ?? summary.speculativeConfig;
+  // Align exported speculative flags strictly with each role's evaluated plan:
+  // in PD mode, Prefill NEVER carries speculative draft flags (evaluated = 0); Decode & Mixed follow summary/role overrides.
+  const decodeSpecDisabled = pool === "decode" && c.decodeNumSpecTokens === 0;
+  const roleSpecTokens =
+    pool === "prefill" || decodeSpecDisabled
+      ? undefined
+      : pool === "decode"
+        ? summary.numSpecTokens > 0
+          ? summary.numSpecTokens
+          : (c.decodeNumSpecTokens ?? c.numSpecTokens)
+        : summary.numSpecTokens > 0
+          ? summary.numSpecTokens
+          : c.numSpecTokens;
+  const rawSpecConfig =
+    pool === "prefill" || decodeSpecDisabled
+      ? undefined
+      : pool === "decode"
+        ? (summary.speculativeConfig ?? c.decodeSpeculativeConfig ?? c.speculativeConfig)
+        : (summary.speculativeConfig ?? c.speculativeConfig);
   const speculativeConfig =
-    rawSpecConfig || (numSpecTokens !== undefined && numSpecTokens > 0)
-      ? sanitizeSpeculativeConfig(rawSpecConfig, numSpecTokens)
+    rawSpecConfig || (roleSpecTokens !== undefined && roleSpecTokens > 0)
+      ? sanitizeSpeculativeConfig(rawSpecConfig, roleSpecTokens)
       : undefined;
 
   const additionalConfig: Record<string, unknown> = {};
@@ -331,6 +309,7 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
     };
   }
 
+  const roleWeightPrecision = summary.weightPrecision;
   const config: Record<string, unknown> = {
     model: "/mnt/weight/model",
     served_model_name: "infra-lab",
@@ -341,13 +320,13 @@ function serializeRole(report: WorkbenchDeploymentReport, role: RoleDeployment):
     ...(role.enableEp ? { enable_expert_parallel: true } : {}),
     ...(enableEplb ? { enable_eplb: true, eplb_config: eplbConfig } : {}),
     ...(eager ? { enforce_eager: true } : { compilation_config: compilationConfig }),
-    ...(c.weightPrecision.startsWith("w") ? { quantization: "ascend" } : {}),
+    ...(roleWeightPrecision.startsWith("w") ? { quantization: "ascend" } : {}),
     ...(c.kvCacheDtype === "int8"
       ? { kv_cache_dtype: "int8" }
       : c.kvCacheDtype === "mxfp8"
         ? { kv_cache_dtype: "mxfp8" }
         : {}),
-    dtype: c.activationDtype === "float16" || c.weightPrecision === "fp16" ? "float16" : "bfloat16",
+    dtype: c.activationDtype === "float16" || roleWeightPrecision === "fp16" ? "float16" : "bfloat16",
     max_model_len: int(role.maxModelLen, 16777216),
     max_num_seqs: int(role.maxNumSeqs),
     block_size: int(role.blockSizeTokens),

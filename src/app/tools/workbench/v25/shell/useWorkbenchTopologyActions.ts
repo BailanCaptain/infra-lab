@@ -226,7 +226,11 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       setActivePrescriptionId(null);
       setActiveRecipe(null);
       const prevBase = overridesB ?? overridesA;
-      const merged = { ...prevBase, ...patch };
+      const rawMerged = { ...prevBase, ...patch } as Record<string, unknown>;
+      for (const [k, v] of Object.entries(patch)) {
+        if (v === undefined) delete rawMerged[k];
+      }
+      const merged = rawMerged as WorkbenchConfigOverrides;
       const nextB = areOverridesEqual(overridesA, merged) ? null : merged;
       if (acceptTightBudgetRisk && nextB !== null && validateDeploymentBounds(nextB) === null) {
         try {
@@ -466,7 +470,8 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       const nextModel: WorkbenchModelInput = { presetId: GLM52_CHALLENGE_ID };
       const nextOverridesA = { ...cfg.overridesA };
       const nextOverridesB = cfg.overridesB ? { ...cfg.overridesB } : null;
-      const nextModern = cfg.stage !== "perf";
+      // S1 opens on modern Act 01 deployment; S2–S4 carry legacy ScoreStageV25 focus/divergence anchors.
+      const nextModern = recipeId === "s1";
       const nextTopo: "mixed" | "pd" = nextOverridesA.topology === "pd" ? "pd" : "mixed";
       const nextSlo: Slo = nextModern ? defaultRuntimeLoad(nextTopo).slo : { ...DEFAULT_V25_SLO };
       setPlaying(false);

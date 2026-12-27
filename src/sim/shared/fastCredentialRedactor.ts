@@ -463,3 +463,74 @@ export function sanitizeDiagnosticTextFast(raw: string): { sanitized: string; re
   const pass2 = redactDiagnosticCredentialsFast(stripped, WORKBENCH_REDACTION_MASKS);
   return { sanitized: pass2.text, redactionCount: pass1.count + pass2.count };
 }
+
+/**
+ * Known public vLLM / vLLM-Ascend P/D KV connector names that are safe to preserve verbatim
+ * in diagnostic blockers and shareable URLs. Any unknown or private connector identifier from
+ * a locally imported script collapses to `"UnsupportedConnector"` so private tokens, hostnames,
+ * or internal names can never leak into shareable links.
+ */
+const KNOWN_PUBLIC_PD_CONNECTORS = new Set<string>([
+  "MooncakeConnector",
+  "MooncakeConnectorV1",
+  "MooncakeConnectorV2",
+  "MooncakeLayerwiseConnector",
+  "MooncakeStoreConnector",
+  "NixlConnector",
+  "LMCacheConnector",
+  "LMCacheConnectorV1",
+  "SharedStorageConnector",
+  "P2pNcclConnector",
+  "LLMDataDistCMgrConnector",
+  "MultiConnector",
+  "OffloadingConnector",
+  "UnsupportedConnector",
+]);
+
+function sanitizeSingleConnectorToken(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "UnsupportedConnector";
+  const { sanitized, redactionCount } = sanitizeDiagnosticTextFast(trimmed);
+  const clean = sanitized.trim();
+  if (redactionCount > 0 || !KNOWN_PUBLIC_PD_CONNECTORS.has(clean)) {
+    return "UnsupportedConnector";
+  }
+  return clean;
+}
+
+/**
+ * Sanitize an untrusted P/D KV connector identifier before placing it into export blockers or
+ * shareable URLs. Supports `"ConnA / ConnB"` dual-pool mismatch labels.
+ */
+export function sanitizeDiagnosticConnectorLabel(raw: string | null | undefined): string {
+  if (!raw || typeof raw !== "string") return "UnsupportedConnector";
+  const parts = raw.split(/\s*\/\s*/);
+  if (parts.length === 2 && parts[0]?.trim() && parts[1]?.trim()) {
+    return `${sanitizeSingleConnectorToken(parts[0]!)} / ${sanitizeSingleConnectorToken(parts[1]!)}`;
+  }
+  return sanitizeSingleConnectorToken(raw);
+}
+
+const UNSUPPORTED_CONN_QUOTED_RE = /(不支持的 P\/D KV 连接器\s*)"([^"]+)"/g;
+
+/**
+ * Redact credentials, IPs, private connector identifiers, and control characters from a
+ * diagnostic export-blocker reason before persisting it in URLs or hardware overlays.
+ */
+export function sanitizeDiagnosticBlockerReasonFast(raw: string, maxLength = 240): string | null {
+  if (typeof raw !== "string") return null;
+  const connRedacted = raw.replace(
+    UNSUPPORTED_CONN_QUOTED_RE,
+    (_full, prefix: string, conn: string) => `${prefix}"${sanitizeDiagnosticConnectorLabel(conn)}"`,
+  );
+  const { sanitized } = sanitizeDiagnosticTextFast(connRedacted);
+  const collapsed = Array.from(sanitized, (ch) => {
+    const code = ch.charCodeAt(0);
+    return code < 32 || code === 127 ? " " : ch;
+  })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!collapsed) return null;
+  return collapsed.length > maxLength ? `${collapsed.slice(0, Math.max(1, maxLength - 1))}…` : collapsed;
+}

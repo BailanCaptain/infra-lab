@@ -126,25 +126,54 @@ export function ModelCatalogExplorer() {
   focusRef.current = focus;
 
   const isCatalogModel = useMemo(() => catalog.some((c) => c.id === m.id), [m.id]);
-  const hasCustomModelParam = Boolean(params.get("customModel")?.trim());
+  const customParamKey = useMemo(() => {
+    const raw = params.get("customModel")?.trim();
+    return raw ? `${raw}::${params.get("name") ?? ""}` : null;
+  }, [params]);
+  const hasCustomModelParam = Boolean(customParamKey);
+  const [catalogPlanError, setCatalogPlanError] = useState<string | null>(null);
+  const [settledCustomKey, setSettledCustomKey] = useState<string | null>(null);
   const needsFullCatalogPlan = hasCustomModelParam || !isCatalogModel || rankLocatorOpen;
 
   useEffect(() => {
-    if (!needsFullCatalogPlan || catalogPlanMod) return;
+    if (!hasCustomModelParam && catalogPlanError) {
+      setCatalogPlanError(null);
+    }
+  }, [hasCustomModelParam, catalogPlanError]);
+
+  useEffect(() => {
+    if (!needsFullCatalogPlan || catalogPlanMod || catalogPlanError) return;
     let cancelled = false;
-    void import("./catalogPlan").then((mod) => {
-      if (!cancelled) setCatalogPlanMod(mod);
-    });
+    void import("./catalogPlan")
+      .then((mod) => {
+        if (!cancelled) {
+          setCatalogPlanMod(mod);
+          setCatalogPlanError(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCatalogPlanError("自定义模型解析模块加载失败，请刷新页面重试或切换内置模型。");
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [needsFullCatalogPlan, catalogPlanMod]);
+  }, [needsFullCatalogPlan, catalogPlanMod, catalogPlanError]);
+
+  const isCustomModelPending = Boolean(
+    customParamKey && settledCustomKey !== customParamKey && !catalogPlanError,
+  );
+  const isCustomHandoffGated = Boolean(customParamKey && (isCustomModelPending || catalogPlanError));
 
   const plan = useMemo(() => resolveCatalogDeployPlan(m, params), [m, params]);
   const totalCards = Math.max(1, plan.fourQuestions.q2Capacity.currentTotalCards);
   const rank = Math.max(0, Math.min(Math.trunc(selectedRank), totalCards - 1));
 
   const workbenchHandoff = useMemo(() => {
+    if (isCustomHandoffGated) {
+      return { href: "/tools", customModelOversized: false };
+    }
     if (isCatalogModel) {
       return buildBuiltinCatalogWorkbenchHandoff(m, plan, params, rank);
     }
@@ -152,7 +181,7 @@ export function ModelCatalogExplorer() {
       return catalogPlanMod.buildCatalogWorkbenchHandoff(m, plan, params, rank);
     }
     return { href: "/tools", customModelOversized: false };
-  }, [isCatalogModel, catalogPlanMod, m, plan, params, rank]);
+  }, [isCustomHandoffGated, isCatalogModel, catalogPlanMod, m, plan, params, rank]);
 
   const hardwareHref = useMemo(
     () =>
@@ -198,9 +227,7 @@ export function ModelCatalogExplorer() {
   // Resolve ?customModel= deep links asynchronously once the full catalogPlan module loads
   const lastResolvedCustomRef = useRef<string | null>(null);
   useEffect(() => {
-    const customKey = params.get("customModel")?.trim()
-      ? `${params.get("customModel")?.trim()}::${params.get("name") ?? ""}`
-      : null;
+    const customKey = customParamKey;
     if (!customKey || !catalogPlanMod || lastResolvedCustomRef.current === customKey) return;
     lastResolvedCustomRef.current = customKey;
     const resolved = catalogPlanMod.resolveCatalogModelFromParams(params);
@@ -224,8 +251,9 @@ export function ModelCatalogExplorer() {
       focusRef.current = nextFocus;
       setFocus(nextFocus);
     }
+    setSettledCustomKey(customKey);
     setNotice(resolved.error);
-  }, [catalogPlanMod, params]);
+  }, [catalogPlanMod, customParamKey, params]);
 
   // Sync external URL changes (browser Back/Forward or deep links) without discarding in-memory `imported` models.
   useEffect(() => {
@@ -360,7 +388,9 @@ export function ModelCatalogExplorer() {
   );
 
   const activeNotice =
-    notice || (oversizedNoticeDismissedFor === m.id ? "" : (workbenchHandoff.notice ?? ""));
+    catalogPlanError ||
+    notice ||
+    (oversizedNoticeDismissedFor === m.id ? "" : (workbenchHandoff.notice ?? ""));
   const visionAvailable = Boolean(plan.visionEncoderAvailable && plan.visionEncoderLedger);
   const visionLedger = plan.visionEncoderLedger ?? null;
   const includeVisionEncoder = Boolean(plan.inputSummary.includeVisionEncoder && visionAvailable);
@@ -443,27 +473,52 @@ export function ModelCatalogExplorer() {
           ))}
         </fieldset>
         <div className="st-tools">
-          <Link
-            className="mc-head-link"
-            to={nativeModelHref}
-            title={
-              isNativeTeaching
-                ? "打开该模型的 3D 逐层前向教学舞台"
-                : "当前模型暂无专属 3D 舞台，打开近似代表架构（Qwen3 / GLM）3D 前向并保留返回当前目录参数"
-            }
-            data-native-teaching={isNativeTeaching ? "true" : undefined}
-            data-fallback={isNativeTeaching ? undefined : "true"}
-          >
-            {isNativeTeaching ? "3D 逐层教学模型" : "代表架构 3D 教学"}
-          </Link>
-          <Link
-            className="mc-btn st-save"
-            to={workbenchHandoff.href}
-            title={workbenchHandoff.notice}
-            data-custom-oversized={workbenchHandoff.customModelOversized ? "true" : undefined}
-          >
-            带入工作台
-          </Link>
+          {isCustomHandoffGated ? (
+            <>
+              <button
+                type="button"
+                className="mc-head-link"
+                disabled
+                aria-busy={isCustomModelPending || undefined}
+                title={catalogPlanError ?? "正在解析自定义模型配置，解析完成后开放 3D 跳转"}
+              >
+                {catalogPlanError ? "3D 教学不可用" : "解析模型中…"}
+              </button>
+              <button
+                type="button"
+                className="mc-btn st-save"
+                disabled
+                aria-busy={isCustomModelPending || undefined}
+                title={catalogPlanError ?? "正在解析自定义模型配置，解析完成后开放带入工作台"}
+              >
+                {catalogPlanError ? "带入不可用" : "解析中…"}
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                className="mc-head-link"
+                to={nativeModelHref}
+                title={
+                  isNativeTeaching
+                    ? "打开该模型的 3D 逐层前向教学舞台"
+                    : "当前模型暂无专属 3D 舞台，打开近似代表架构（Qwen3 / GLM）3D 前向并保留返回当前目录参数"
+                }
+                data-native-teaching={isNativeTeaching ? "true" : undefined}
+                data-fallback={isNativeTeaching ? undefined : "true"}
+              >
+                {isNativeTeaching ? "3D 逐层教学模型" : "代表架构 3D 教学"}
+              </Link>
+              <Link
+                className="mc-btn st-save"
+                to={workbenchHandoff.href}
+                title={workbenchHandoff.notice}
+                data-custom-oversized={workbenchHandoff.customModelOversized ? "true" : undefined}
+              >
+                带入工作台
+              </Link>
+            </>
+          )}
         </div>
       </div>
 
@@ -474,7 +529,8 @@ export function ModelCatalogExplorer() {
             type="button"
             aria-label="关闭提示"
             onClick={() => {
-              if (notice) setNotice("");
+              if (catalogPlanError) setCatalogPlanError(null);
+              else if (notice) setNotice("");
               else setOversizedNoticeDismissedFor(m.id);
             }}
           >

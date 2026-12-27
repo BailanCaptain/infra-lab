@@ -1,5 +1,6 @@
 import type { WeightPrecision } from "../../modelspec/deployCalculator";
-import type { AscendCalcCardId } from "../../modelspec/deployCards";
+import { type AscendCalcCardId, getCardMaxRanksPerNode } from "../../modelspec/deployCards";
+import { evaluatePdDeployPlan } from "../../modelspec/pdDeployCalculator";
 import type { CudaGraphMode } from "../../rules/types";
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "./trace/types";
 
@@ -58,10 +59,24 @@ export function materializePdOverrides(
     maxNumBatchedTokens: current.maxNumBatchedTokens ?? cfg.maxNumBatchedTokens,
     maxNumSeqs: current.maxNumSeqs ?? cfg.maxNumSeqs,
     gpuMemoryUtilization: current.gpuMemoryUtilization ?? cfg.gpuMemoryUtilization,
+    ...(current.totalDeviceGiB !== undefined
+      ? { totalDeviceGiB: current.totalDeviceGiB }
+      : cfg.totalDeviceGiB !== undefined
+        ? { totalDeviceGiB: cfg.totalDeviceGiB }
+        : {}),
+    ...(current.cudagraphMode !== undefined ? { cudagraphMode: current.cudagraphMode } : {}),
+    ...(current.enforceEager !== undefined ? { enforceEager: current.enforceEager } : {}),
 
     // Explicit Decode pool state (decoupled from Prefill edits)
     decodeCardId: current.decodeCardId ?? cfg.decodeCardId ?? cfg.cardId,
     decodeWeightPrecision: current.decodeWeightPrecision ?? cfg.decodeWeightPrecision ?? cfg.weightPrecision,
+    ...(current.decodeTotalDeviceGiB !== undefined
+      ? { decodeTotalDeviceGiB: current.decodeTotalDeviceGiB }
+      : cfg.decodeTotalDeviceGiB !== undefined
+        ? { decodeTotalDeviceGiB: cfg.decodeTotalDeviceGiB }
+        : cfg.totalDeviceGiB !== undefined
+          ? { decodeTotalDeviceGiB: cfg.totalDeviceGiB }
+          : {}),
     decodeInstances: current.decodeInstances ?? cfg.decodeInstances,
     decodeTpSize: current.decodeTpSize ?? decodeRole?.tpSize ?? cfg.decodeTpSize ?? cfg.tpSize,
     decodeDpSize: current.decodeDpSize ?? decodeRole?.dpSize ?? cfg.decodeDpSize ?? cfg.dpSize,
@@ -80,6 +95,16 @@ export function materializePdOverrides(
     decodeMaxNumSeqs: current.decodeMaxNumSeqs ?? cfg.decodeMaxNumSeqs ?? cfg.maxNumSeqs,
     decodeGpuMemoryUtilization:
       current.decodeGpuMemoryUtilization ?? cfg.decodeGpuMemoryUtilization ?? cfg.gpuMemoryUtilization,
+    ...(current.decodeCudagraphMode !== undefined
+      ? { decodeCudagraphMode: current.decodeCudagraphMode }
+      : cfg.decodeCudagraphMode !== undefined
+        ? { decodeCudagraphMode: cfg.decodeCudagraphMode }
+        : {}),
+    ...(current.decodeEnforceEager !== undefined
+      ? { decodeEnforceEager: current.decodeEnforceEager }
+      : cfg.decodeEnforceEager !== undefined
+        ? { decodeEnforceEager: cfg.decodeEnforceEager }
+        : {}),
     ...(current.decodeNumSpecTokens !== undefined
       ? { decodeNumSpecTokens: current.decodeNumSpecTokens }
       : cfg.decodeNumSpecTokens !== undefined
@@ -101,10 +126,17 @@ export function buildPoolPatch(
   const isPd = cfg.topology === "pd";
 
   if (!isPd || role === "prefill") {
+    const hasTotalDeviceGiBPatch = Object.hasOwn(patch, "totalDeviceGiB");
+    const hasCudagraphPatch = Object.hasOwn(patch, "cudagraphMode") || Object.hasOwn(patch, "enforceEager");
+    const decodeNominalGiB = report.decodePlan?.card.hbmGiB ?? report.primaryPlan.card.hbmGiB;
+    const pinnedDecodeGiB =
+      cfg.decodeTotalDeviceGiB ??
+      (hasTotalDeviceGiBPatch ? (cfg.totalDeviceGiB ?? decodeNominalGiB) : undefined);
     const pinDecode: Partial<WorkbenchConfigOverrides> = isPd
       ? {
           decodeCardId: cfg.decodeCardId ?? cfg.cardId,
           decodeWeightPrecision: cfg.decodeWeightPrecision ?? cfg.weightPrecision,
+          ...(pinnedDecodeGiB !== undefined ? { decodeTotalDeviceGiB: pinnedDecodeGiB } : {}),
           decodeTpSize: cfg.decodeTpSize ?? cfg.tpSize,
           decodeDpSize: cfg.decodeDpSize ?? cfg.dpSize,
           ...(cfg.decodeDpLocalSize !== undefined ? { decodeDpLocalSize: cfg.decodeDpLocalSize } : {}),
@@ -116,6 +148,20 @@ export function buildPoolPatch(
           decodeMaxNumBatchedTokens: cfg.decodeMaxNumBatchedTokens ?? cfg.maxNumBatchedTokens,
           decodeMaxNumSeqs: cfg.decodeMaxNumSeqs ?? cfg.maxNumSeqs,
           decodeGpuMemoryUtilization: cfg.decodeGpuMemoryUtilization ?? cfg.gpuMemoryUtilization,
+          ...(hasCudagraphPatch
+            ? {
+                decodeCudagraphMode: cfg.decodeCudagraphMode ?? cfg.cudagraphMode,
+                decodeEnforceEager:
+                  cfg.decodeEnforceEager ?? Boolean(cfg.enforceEager || cfg.cudagraphMode === "NONE"),
+              }
+            : {
+                ...(cfg.decodeCudagraphMode !== undefined
+                  ? { decodeCudagraphMode: cfg.decodeCudagraphMode }
+                  : {}),
+                ...(cfg.decodeEnforceEager !== undefined
+                  ? { decodeEnforceEager: cfg.decodeEnforceEager }
+                  : {}),
+              }),
         }
       : {};
     return {
@@ -140,12 +186,24 @@ export function buildPoolPatch(
       ...(patch.gpuMemoryUtilization !== undefined
         ? { gpuMemoryUtilization: patch.gpuMemoryUtilization }
         : {}),
-      ...(patch.totalDeviceGiB !== undefined ? { totalDeviceGiB: patch.totalDeviceGiB } : {}),
+      ...(hasTotalDeviceGiBPatch ? { totalDeviceGiB: patch.totalDeviceGiB } : {}),
       ...(patch.cudagraphMode !== undefined ? { cudagraphMode: patch.cudagraphMode } : {}),
       ...(patch.enforceEager !== undefined ? { enforceEager: patch.enforceEager } : {}),
       ...(!isPd && patch.numSpecTokens !== undefined ? { numSpecTokens: patch.numSpecTokens } : {}),
     };
   }
+
+  const decodeNominalGiB = report.decodePlan?.card.hbmGiB ?? report.primaryPlan.card.hbmGiB;
+  const resolvedDecodeHbmPatch = Object.hasOwn(patch, "totalDeviceGiB")
+    ? {
+        decodeTotalDeviceGiB:
+          patch.totalDeviceGiB === undefined
+            ? cfg.totalDeviceGiB !== undefined
+              ? decodeNominalGiB
+              : undefined
+            : patch.totalDeviceGiB,
+      }
+    : {};
 
   return {
     ...(patch.cardId !== undefined ? { decodeCardId: patch.cardId } : {}),
@@ -166,7 +224,7 @@ export function buildPoolPatch(
     ...(patch.gpuMemoryUtilization !== undefined
       ? { decodeGpuMemoryUtilization: patch.gpuMemoryUtilization }
       : {}),
-    ...(patch.totalDeviceGiB !== undefined ? { decodeTotalDeviceGiB: patch.totalDeviceGiB } : {}),
+    ...resolvedDecodeHbmPatch,
     ...(patch.cudagraphMode !== undefined ? { decodeCudagraphMode: patch.cudagraphMode } : {}),
     ...(patch.enforceEager !== undefined ? { decodeEnforceEager: patch.enforceEager } : {}),
     ...(patch.numSpecTokens !== undefined ? { decodeNumSpecTokens: patch.numSpecTokens } : {}),
@@ -192,88 +250,362 @@ export function buildSyncDecodeFromPrefillPatch(
   };
 }
 
+interface SmartXpydCandidate {
+  readonly prefillInstances: number;
+  readonly tpSize: number;
+  readonly dpSize: number;
+  readonly ppSize: number;
+  readonly enableEp: boolean;
+  readonly gpuMemoryUtilization: number;
+  readonly maxNumBatchedTokens: number;
+  readonly decodeInstances: number;
+  readonly decodeTpSize: number;
+  readonly decodeDpSize: number;
+  readonly decodePpSize: number;
+  readonly decodeEnableEp: boolean;
+  readonly decodeGpuMemoryUtilization: number;
+  readonly decodeMaxNumBatchedTokens: number;
+  readonly decodeMaxNumSeqs: number;
+}
+
+function resolveCrossNodeDpLocal(
+  tp: number,
+  pp: number,
+  dp: number,
+  ranksPerNode: number,
+): number | undefined {
+  if (dp <= 1 || tp * pp * dp <= ranksPerNode) return undefined;
+  const maxLocal = Math.floor(ranksPerNode / Math.max(1, tp * pp));
+  if (maxLocal < 1) return undefined;
+  for (let d = Math.min(dp, maxLocal); d >= 1; d--) {
+    if (dp % d === 0) return d;
+  }
+  return 1;
+}
+
 /**
  * 1-click "智能 xPyD 推荐": proposes an asymmetric Prefill (compute/TTFT-optimized) vs
- * Decode (wide-KV/TPOT-optimized) configuration calibrated to the current model & card.
+ * Decode (wide-KV/TPOT-optimized) configuration calibrated to the current model & card,
+ * validating every candidate against Q1 parallelism/head divisibility, Q2 HBM fit, and
+ * cross-pool PD constraints so a bootable plan never degrades into a blocked config.
  */
 export function buildSmartXpydPatch(report: WorkbenchDeploymentReport): Partial<WorkbenchConfigOverrides> {
   const cfg = report.effectiveConfig;
   const isMoe = report.model.isMoe;
+  const ranksPerNode = getCardMaxRanksPerNode(cfg.cardId);
   const anatomy = report.primaryPlan.weightAnatomy;
   const perRankWeightGiB = (anatomy.attentionBytes + anatomy.routedExpertBytes) / 1024 ** 3;
   const isLargeMoe = isMoe && (report.model.spec.numLayers >= 55 || perRankWeightGiB >= 20);
   const isLargeDense = !isMoe && (report.model.spec.numLayers >= 48 || perRankWeightGiB >= 14);
 
+  const validTps: number[] = [];
+  for (const tp of [1, 2, 4, 8, 16]) {
+    if (tp > ranksPerNode) continue;
+    const headsOk = report.model.spec.layers.every((l) => {
+      if (l.attention.kind === "linear_kda") {
+        return (l.attention.numHeads ?? tp) % tp === 0;
+      }
+      return l.attention.numHeads % tp === 0;
+    });
+    if (headsOk) validTps.push(tp);
+  }
+  const maxValidTp = validTps[validTps.length - 1] ?? Math.min(ranksPerNode, cfg.tpSize);
+  const pickTpAtMost = (target: number): number => {
+    for (let i = validTps.length - 1; i >= 0; i--) {
+      if (validTps[i]! <= target) return validTps[i]!;
+    }
+    return validTps[0] ?? 1;
+  };
+
+  const candidates: SmartXpydCandidate[] = [];
+  const seen = new Set<string>();
+  const pushCand = (c: SmartXpydCandidate) => {
+    const pWorld = c.tpSize * c.dpSize * c.ppSize;
+    const dWorld = c.decodeTpSize * c.decodeDpSize * c.decodePpSize;
+    if (pWorld > 128 || dWorld > 128) return;
+    if (c.prefillInstances * pWorld + c.decodeInstances * dWorld > 2048) return;
+    const key = `${c.prefillInstances}:${c.tpSize}:${c.dpSize}:${c.ppSize}:${c.enableEp}|${c.decodeInstances}:${c.decodeTpSize}:${c.decodeDpSize}:${c.decodePpSize}:${c.decodeEnableEp}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push(c);
+  };
+
   if (isLargeMoe) {
-    // Large MoE (e.g. GLM-5.2 743B, DeepSeek-V3/V4): 3P (compute-dense EP16) + 1D (wide cross-node EP32, u=0.94)
-    return {
-      topology: "pd",
-      prefillInstances: 3,
-      tpSize: 16,
-      dpSize: 1,
-      ppSize: 1,
+    const preferredTps = Array.from(
+      new Set([pickTpAtMost(16), pickTpAtMost(8), pickTpAtMost(4), maxValidTp]),
+    ).sort((a, b) => b - a);
+    for (const tp of preferredTps) {
+      pushCand({
+        prefillInstances: 3,
+        tpSize: tp,
+        dpSize: 1,
+        ppSize: 1,
+        enableEp: true,
+        gpuMemoryUtilization: 0.9,
+        maxNumBatchedTokens: 4096,
+        decodeInstances: 1,
+        decodeTpSize: tp,
+        decodeDpSize: 2,
+        decodePpSize: 1,
+        decodeEnableEp: true,
+        decodeGpuMemoryUtilization: 0.94,
+        decodeMaxNumBatchedTokens: 2048,
+        decodeMaxNumSeqs: 16,
+      });
+      pushCand({
+        prefillInstances: 2,
+        tpSize: tp,
+        dpSize: 2,
+        ppSize: 1,
+        enableEp: true,
+        gpuMemoryUtilization: 0.9,
+        maxNumBatchedTokens: 4096,
+        decodeInstances: 1,
+        decodeTpSize: tp,
+        decodeDpSize: 4,
+        decodePpSize: 1,
+        decodeEnableEp: true,
+        decodeGpuMemoryUtilization: 0.94,
+        decodeMaxNumBatchedTokens: 2048,
+        decodeMaxNumSeqs: 16,
+      });
+    }
+    pushCand({
+      prefillInstances: 2,
+      tpSize: maxValidTp,
+      dpSize: 2,
+      ppSize: 2,
       enableEp: true,
       gpuMemoryUtilization: 0.9,
       maxNumBatchedTokens: 4096,
-      decodeCardId: cfg.cardId,
-      decodeWeightPrecision: cfg.weightPrecision,
       decodeInstances: 1,
-      decodeTpSize: 16,
-      decodeDpSize: 2,
-      decodeDpLocalSize: 1,
-      decodePpSize: 1,
+      decodeTpSize: maxValidTp,
+      decodeDpSize: 4,
+      decodePpSize: 2,
       decodeEnableEp: true,
       decodeGpuMemoryUtilization: 0.94,
       decodeMaxNumBatchedTokens: 2048,
       decodeMaxNumSeqs: 16,
-    };
+    });
+  } else if (isMoe) {
+    const preferredTps = Array.from(
+      new Set([pickTpAtMost(4), pickTpAtMost(8), pickTpAtMost(16), pickTpAtMost(2), maxValidTp]),
+    );
+    for (const tp of preferredTps) {
+      pushCand({
+        prefillInstances: 2,
+        tpSize: tp,
+        dpSize: 1,
+        ppSize: 1,
+        enableEp: true,
+        gpuMemoryUtilization: 0.9,
+        maxNumBatchedTokens: 4096,
+        decodeInstances: 1,
+        decodeTpSize: tp,
+        decodeDpSize: 2,
+        decodePpSize: 1,
+        decodeEnableEp: true,
+        decodeGpuMemoryUtilization: 0.94,
+        decodeMaxNumBatchedTokens: 1024,
+        decodeMaxNumSeqs: 32,
+      });
+      pushCand({
+        prefillInstances: 2,
+        tpSize: tp,
+        dpSize: 2,
+        ppSize: 1,
+        enableEp: true,
+        gpuMemoryUtilization: 0.9,
+        maxNumBatchedTokens: 4096,
+        decodeInstances: 1,
+        decodeTpSize: tp,
+        decodeDpSize: 4,
+        decodePpSize: 1,
+        decodeEnableEp: true,
+        decodeGpuMemoryUtilization: 0.94,
+        decodeMaxNumBatchedTokens: 1024,
+        decodeMaxNumSeqs: 32,
+      });
+    }
+  } else {
+    const pTp = pickTpAtMost(isLargeDense ? 4 : 2);
+    const dTp = pickTpAtMost(isLargeDense ? 2 : 1);
+    const higherTp = pickTpAtMost(Math.min(ranksPerNode, Math.max(pTp * 2, 4)));
+    for (const [prefillTp, decodeTp] of [
+      [pTp, dTp],
+      [pTp, pTp],
+      [higherTp, pTp],
+      [higherTp, higherTp],
+      [maxValidTp, maxValidTp],
+    ] as const) {
+      pushCand({
+        prefillInstances: 2,
+        tpSize: prefillTp,
+        dpSize: 1,
+        ppSize: 1,
+        enableEp: false,
+        gpuMemoryUtilization: 0.9,
+        maxNumBatchedTokens: 4096,
+        decodeInstances: 2,
+        decodeTpSize: decodeTp,
+        decodeDpSize: 1,
+        decodePpSize: 1,
+        decodeEnableEp: false,
+        decodeGpuMemoryUtilization: 0.94,
+        decodeMaxNumBatchedTokens: 1024,
+        decodeMaxNumSeqs: 64,
+      });
+    }
   }
 
-  if (isMoe) {
-    // Mid-size MoE (e.g. Qwen3-30B-A3B, GLM-5.3-Flash): 2P (TP4·EP4, u=0.90) + 1D (DP2·TP4·EP8, u=0.94)
+  // Always include a current-parallelism-preserving asymmetric fallback so a bootable plan never regresses.
+  pushCand({
+    prefillInstances: Math.max(2, cfg.prefillInstances ?? 2),
+    tpSize: cfg.tpSize,
+    dpSize: cfg.dpSize,
+    ppSize: cfg.ppSize,
+    enableEp: isMoe ? cfg.enableEp : false,
+    gpuMemoryUtilization: Math.max(0.9, cfg.gpuMemoryUtilization),
+    maxNumBatchedTokens: Math.min(4096, Math.max(1024, cfg.maxNumBatchedTokens)),
+    decodeInstances: Math.max(1, cfg.decodeInstances ?? 1),
+    decodeTpSize: cfg.decodeTpSize ?? cfg.tpSize,
+    decodeDpSize: cfg.decodeDpSize ?? cfg.dpSize,
+    decodePpSize: cfg.decodePpSize ?? cfg.ppSize,
+    decodeEnableEp: isMoe ? (cfg.decodeEnableEp ?? cfg.enableEp) : false,
+    decodeGpuMemoryUtilization: Math.min(0.95, Math.max(0.92, cfg.decodeGpuMemoryUtilization ?? 0.94)),
+    decodeMaxNumBatchedTokens: Math.min(2048, Math.max(1024, cfg.decodeMaxNumBatchedTokens ?? 1024)),
+    decodeMaxNumSeqs: Math.max(16, cfg.decodeMaxNumSeqs ?? (isMoe ? 32 : 64)),
+  });
+
+  const toPatch = (c: SmartXpydCandidate): Partial<WorkbenchConfigOverrides> => {
+    const pDpLocal = resolveCrossNodeDpLocal(c.tpSize, c.ppSize, c.dpSize, ranksPerNode);
+    const dDpLocal = resolveCrossNodeDpLocal(c.decodeTpSize, c.decodePpSize, c.decodeDpSize, ranksPerNode);
     return {
       topology: "pd",
-      prefillInstances: 2,
-      tpSize: 4,
-      dpSize: 1,
-      ppSize: 1,
-      enableEp: true,
-      gpuMemoryUtilization: 0.9,
-      maxNumBatchedTokens: 4096,
+      prefillInstances: c.prefillInstances,
+      tpSize: c.tpSize,
+      dpSize: c.dpSize,
+      dpLocalSize: pDpLocal,
+      ppSize: c.ppSize,
+      enableEp: c.enableEp,
+      gpuMemoryUtilization: c.gpuMemoryUtilization,
+      maxNumBatchedTokens: c.maxNumBatchedTokens,
       decodeCardId: cfg.cardId,
       decodeWeightPrecision: cfg.weightPrecision,
-      decodeInstances: 1,
-      decodeTpSize: 4,
-      decodeDpSize: 2,
-      decodePpSize: 1,
-      decodeEnableEp: true,
-      decodeGpuMemoryUtilization: 0.94,
-      decodeMaxNumBatchedTokens: 1024,
-      decodeMaxNumSeqs: 32,
+      decodeInstances: c.decodeInstances,
+      decodeTpSize: c.decodeTpSize,
+      decodeDpSize: c.decodeDpSize,
+      decodeDpLocalSize: dDpLocal,
+      decodePpSize: c.decodePpSize,
+      decodeEnableEp: c.decodeEnableEp,
+      decodeGpuMemoryUtilization: c.decodeGpuMemoryUtilization,
+      decodeMaxNumBatchedTokens: c.decodeMaxNumBatchedTokens,
+      decodeMaxNumSeqs: c.decodeMaxNumSeqs,
     };
+  };
+
+  let bestTight: SmartXpydCandidate | null = null;
+  let bestValid: SmartXpydCandidate | null = null;
+  const activeQuantMap =
+    report.model.quantPrecisionMap &&
+    (!report.model.quantHint?.suggestedPrecision ||
+      report.model.quantHint.suggestedPrecision === cfg.weightPrecision)
+      ? report.model.quantPrecisionMap
+      : undefined;
+  const targetMaxLen = cfg.maxModelLen;
+  const decodeTargetMaxLen = cfg.decodeMaxModelLen ?? targetMaxLen;
+  const decodeNumSpecTokens = cfg.decodeNumSpecTokens ?? cfg.numSpecTokens;
+
+  for (const cand of candidates) {
+    try {
+      const pDpLocal = resolveCrossNodeDpLocal(cand.tpSize, cand.ppSize, cand.dpSize, ranksPerNode);
+      const dDpLocal = resolveCrossNodeDpLocal(
+        cand.decodeTpSize,
+        cand.decodePpSize,
+        cand.decodeDpSize,
+        ranksPerNode,
+      );
+      const pdEval = evaluatePdDeployPlan({
+        model: report.model.source,
+        version: cfg.version,
+        connector: cfg.kvConnector ?? "MooncakeConnectorV1",
+        ...(cfg.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
+        ...(activeQuantMap ? { quantPrecisionMap: activeQuantMap } : {}),
+        prefill: {
+          cardId: cfg.cardId,
+          instanceCount: cand.prefillInstances,
+          weightPrecision: cfg.weightPrecision,
+          ...(cfg.activationDtype ? { activationDtype: cfg.activationDtype } : {}),
+          kvCacheDtype: cfg.kvCacheDtype,
+          weightNzMode: cfg.weightNzMode,
+          tpSize: cand.tpSize,
+          ppSize: cand.ppSize,
+          dpSize: cand.dpSize,
+          ...(pDpLocal !== undefined ? { dpLocalSize: pDpLocal } : {}),
+          pcpSize: cfg.pcpSize,
+          dcpSize: cfg.dcpSize,
+          enableEp: cand.enableEp,
+          ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: cfg.totalDeviceGiB } : {}),
+          gpuMemoryUtilization: cand.gpuMemoryUtilization,
+          maxModelLen: targetMaxLen,
+          ...(cfg.allowLongMaxModelLen ? { allowLongMaxModelLen: true } : {}),
+          maxNumBatchedTokens: cand.maxNumBatchedTokens,
+          maxNumSeqs: cfg.maxNumSeqs,
+          cudagraphMode: cfg.cudagraphMode,
+          enforceEager: cfg.cudagraphMode === "NONE",
+          ...(cfg.blockSize ? { blockSize: cfg.blockSize, userSpecifiedBlockSize: true } : {}),
+          ...(cfg.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
+        },
+        decode: {
+          cardId: cfg.cardId,
+          instanceCount: cand.decodeInstances,
+          weightPrecision: cfg.weightPrecision,
+          ...(cfg.activationDtype ? { activationDtype: cfg.activationDtype } : {}),
+          kvCacheDtype: cfg.kvCacheDtype,
+          weightNzMode: cfg.weightNzMode,
+          tpSize: cand.decodeTpSize,
+          ppSize: cand.decodePpSize,
+          dpSize: cand.decodeDpSize,
+          ...(dDpLocal !== undefined ? { dpLocalSize: dDpLocal } : {}),
+          pcpSize: cfg.decodePcpSize ?? cfg.pcpSize,
+          dcpSize: cfg.decodeDcpSize ?? cfg.dcpSize,
+          enableEp: cand.decodeEnableEp,
+          ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: cfg.totalDeviceGiB } : {}),
+          gpuMemoryUtilization: cand.decodeGpuMemoryUtilization,
+          maxModelLen: decodeTargetMaxLen,
+          ...(cfg.allowLongMaxModelLen ? { allowLongMaxModelLen: true } : {}),
+          maxNumBatchedTokens: cand.decodeMaxNumBatchedTokens,
+          maxNumSeqs: cand.decodeMaxNumSeqs,
+          cudagraphMode: cfg.decodeEnforceEager ? "NONE" : (cfg.decodeCudagraphMode ?? cfg.cudagraphMode),
+          enforceEager: Boolean(
+            cfg.decodeEnforceEager || (cfg.decodeCudagraphMode ?? cfg.cudagraphMode) === "NONE",
+          ),
+          ...(cfg.blockSize ? { blockSize: cfg.blockSize, userSpecifiedBlockSize: true } : {}),
+          ...(decodeNumSpecTokens && decodeNumSpecTokens > 0 ? { numSpecTokens: decodeNumSpecTokens } : {}),
+        },
+      });
+      const q1Ok =
+        pdEval.prefillPlan.fourQuestions.q1Fit.verdict !== "blocked" &&
+        pdEval.decodePlan.fourQuestions.q1Fit.verdict !== "blocked" &&
+        pdEval.crossPoolChecks.verdict !== "blocked";
+      if (!q1Ok) continue;
+      const pOom = pdEval.prefillPlan.fourQuestions.q2Capacity.oomStatus;
+      const dOom = pdEval.decodePlan.fourQuestions.q2Capacity.oomStatus;
+      if (pOom === "fits" && dOom === "fits") {
+        return toPatch(cand);
+      }
+      if (
+        !bestTight &&
+        (pOom === "fits" || pOom === "tight_budget_oom_risk") &&
+        (dOom === "fits" || dOom === "tight_budget_oom_risk")
+      ) {
+        bestTight = cand;
+      }
+      if (!bestValid) bestValid = cand;
+    } catch {
+      // Skip invalid candidate
+    }
   }
 
-  // Dense model (e.g. Qwen3-8B / 32B): higher-TP Prefill for fast TTFT, lower-TP multi-instance Decode for KV density
-  const prefillTp = isLargeDense ? 4 : 2;
-  const decodeTp = isLargeDense ? 2 : 1;
-  return {
-    topology: "pd",
-    prefillInstances: 2,
-    tpSize: prefillTp,
-    dpSize: 1,
-    ppSize: 1,
-    enableEp: false,
-    gpuMemoryUtilization: 0.9,
-    maxNumBatchedTokens: 4096,
-    decodeCardId: cfg.cardId,
-    decodeWeightPrecision: cfg.weightPrecision,
-    decodeInstances: 2,
-    decodeTpSize: decodeTp,
-    decodeDpSize: 1,
-    decodePpSize: 1,
-    decodeEnableEp: false,
-    decodeGpuMemoryUtilization: 0.94,
-    decodeMaxNumBatchedTokens: 1024,
-    decodeMaxNumSeqs: 64,
-  };
+  return toPatch(bestTight ?? bestValid ?? candidates[0]!);
 }

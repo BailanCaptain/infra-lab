@@ -43,10 +43,16 @@ export function HbmCapacityRuler({
   const c = die.capacity;
   const kvRatio = c.kv > 0 && siblingKvBytes && siblingKvBytes > 0 ? c.kv / siblingKvBytes : null;
   const poolUtil = c.hbm > 0 ? c.budget / c.hbm : 0.9;
-  const utilOptions = UTIL_PRESETS.some((v) => Math.abs(v - poolUtil) < 1e-3)
+  const roundedPoolUtil = Number(poolUtil.toFixed(4));
+  const formatUtilOption = (u: number): string => {
+    const fixed2 = Number(u.toFixed(2));
+    return Math.abs(u - fixed2) < 1e-4 ? fixed2.toFixed(2) : String(Number(u.toFixed(4)));
+  };
+  const utilOptions = UTIL_PRESETS.some((v) => Math.abs(v - roundedPoolUtil) < 1e-4)
     ? [...UTIL_PRESETS]
-    : [...UTIL_PRESETS, Number(poolUtil.toFixed(2))].sort((a, b) => a - b);
-  const matchedUtil = utilOptions.find((v) => Math.abs(v - poolUtil) < 1e-3) ?? utilOptions[0]!;
+    : [...UTIL_PRESETS, roundedPoolUtil].sort((a, b) => a - b);
+  const matchedUtil = utilOptions.find((v) => Math.abs(v - roundedPoolUtil) < 1e-4) ?? utilOptions[0]!;
+  const matchedUtilStr = formatUtilOption(matchedUtil);
   const { x, domain, segments } = rulerSegments(c, width);
   const oom = c.budgetGap > 0;
   const labels = placeRulerLabels(
@@ -125,19 +131,25 @@ export function HbmCapacityRuler({
             </span>
           )}
           {onChangeUtil && (
-            <label className="wb2-inline-u" title={`${roleType === "decode" ? "Decode" : roleType === "prefill" ? "Prefill" : "当前"} 池显存利用率 u`}>
+            <label
+              className="wb2-inline-u"
+              title={`${roleType === "decode" ? "Decode" : roleType === "prefill" ? "Prefill" : "当前"} 池显存利用率 u`}
+            >
               <span>u</span>
               <select
                 aria-label={`${roleType === "decode" ? "Decode" : roleType === "prefill" ? "Prefill" : "当前"} 显存利用率`}
                 data-testid={`wb2-ruler-u-${roleType}`}
-                value={matchedUtil.toFixed(2)}
+                value={matchedUtilStr}
                 onChange={(e) => onChangeUtil(Number(e.target.value))}
               >
-                {utilOptions.map((u) => (
-                  <option key={u.toFixed(2)} value={u.toFixed(2)}>
-                    {u.toFixed(2)}
-                  </option>
-                ))}
+                {utilOptions.map((u) => {
+                  const label = formatUtilOption(u);
+                  return (
+                    <option key={label} value={label}>
+                      {label}
+                    </option>
+                  );
+                })}
               </select>
             </label>
           )}

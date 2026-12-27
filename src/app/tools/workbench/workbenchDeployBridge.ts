@@ -17,11 +17,16 @@ import { parseWorkbenchScript, parseWorkbenchTrafficCsv } from "../../../sim/par
 import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "../../../sim/pareto/a3/trace/types";
 import { isAscendTargetVersion } from "../../../sim/rules/types";
 import {
+  sanitizeDiagnosticBlockerReasonFast,
+  sanitizeDiagnosticConnectorLabel,
+} from "../../../sim/shared/fastCredentialRedactor";
+import {
   buildHardwareDeployHrefV2,
   buildOverlayV2FromPdReport,
   buildOverlayV2FromSinglePlan,
   type DeployOverlayModelKey,
   MAX_DEPLOY_OVERLAY_RANKS,
+  parseHardwareDeployOverlayV2,
 } from "../../model/hardwareDeployOverlay";
 import { serializeCustomModelForShare } from "../workbenchHandoff";
 import type { ClassifiedScriptParam, WorkbenchTopologyMode } from "./types";
@@ -294,13 +299,23 @@ export function buildNativeHardwareOverlayParams(
     const unsupportedConnMatch = cfg.exportBlockReasons
       ?.map((r) => /^不支持的 P\/D KV 连接器 "([^"]+)"/.exec(r)?.[1])
       .find((x): x is string => Boolean(x));
-    const rawConnector =
-      unsupportedConnMatch ??
-      (preserveConnector && /^[A-Za-z0-9._-]{1,64}$/.test(preserveConnector) ? preserveConnector : undefined);
+    const rawConnectorCandidate = unsupportedConnMatch ?? preserveConnector;
+    const rawConnector = rawConnectorCandidate
+      ? sanitizeDiagnosticConnectorLabel(rawConnectorCandidate)
+      : undefined;
+    const sanitizedBlockReasons = cfg.exportBlockReasons
+      ?.map((r) => sanitizeDiagnosticBlockerReasonFast(r, 240))
+      .filter((r): r is string => Boolean(r));
+    const uniqueBlockReasons = sanitizedBlockReasons
+      ? Array.from(new Set(sanitizedBlockReasons)).slice(0, 8)
+      : undefined;
+    const effectiveSpecConfig = cfg.decodeSpeculativeConfig ?? cfg.speculativeConfig;
+    const effectiveNumSpecTokens = cfg.topology === "pd" ? undefined : cfg.numSpecTokens;
     const calcRoundTrip = {
       ...(report.model.id && report.model.id !== "custom-hf-config" ? { presetId: report.model.id } : {}),
       cardId: cfg.cardId,
       ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: cfg.totalDeviceGiB } : {}),
+      ...(cfg.weightRevision ? { weightRevision: cfg.weightRevision } : {}),
       tpSize: cfg.tpSize,
       ppSize: cfg.ppSize,
       dpSize: cfg.dpSize,
@@ -316,6 +331,10 @@ export function buildNativeHardwareOverlayParams(
       kvCacheDtype: cfg.kvCacheDtype,
       ...(cfg.weightNzMode !== undefined ? { weightNzMode: cfg.weightNzMode } : {}),
       ...(cfg.blockSize !== undefined ? { blockSize: cfg.blockSize } : {}),
+      ...(effectiveNumSpecTokens !== undefined && effectiveNumSpecTokens > 0
+        ? { numSpecTokens: effectiveNumSpecTokens }
+        : {}),
+      ...(effectiveSpecConfig ? { speculativeConfig: effectiveSpecConfig } : {}),
       ...(cfg.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: cfg.hcclBuffsizeMiB } : {}),
       ...(cfg.useV2ModelRunner !== undefined ? { useV2ModelRunner: cfg.useV2ModelRunner } : {}),
       ...(cfg.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
@@ -325,14 +344,15 @@ export function buildNativeHardwareOverlayParams(
         : {}),
       ...(cfg.pdGatewayPolicy ? { pdGatewayPolicy: cfg.pdGatewayPolicy } : {}),
       ...(rawConnector ? { rawConnector } : {}),
-      ...(cfg.exportBlockReasons && cfg.exportBlockReasons.length > 0
-        ? { exportBlockReasons: cfg.exportBlockReasons }
+      ...(uniqueBlockReasons && uniqueBlockReasons.length > 0
+        ? { exportBlockReasons: uniqueBlockReasons }
         : {}),
       gpuMemoryUtilization: cfg.gpuMemoryUtilization,
       maxModelLen: cfg.maxModelLen,
       maxNumBatchedTokens: cfg.maxNumBatchedTokens,
       maxNumSeqs: cfg.maxNumSeqs,
       ...(cfg.cudagraphMode ? { cudagraphMode: cfg.cudagraphMode } : {}),
+      ...(cfg.enforceEager ? { enforceEager: true } : {}),
       ...(isAscendTargetVersion(cfg.version) ? { version: cfg.version } : {}),
     };
 
@@ -363,6 +383,22 @@ export function buildNativeHardwareOverlayParams(
     const queryPart = link.split("?")[1];
     if (!queryPart) return null;
     const params = new URLSearchParams(queryPart);
+    const verified = parseHardwareDeployOverlayV2(params.get("deploy"));
+    if (!verified) return null;
+    if (
+      uniqueBlockReasons &&
+      uniqueBlockReasons.length > 0 &&
+      !(verified.calc?.exportBlockReasons && verified.calc.exportBlockReasons.length > 0)
+    ) {
+      return null;
+    }
+    if (rawConnector && verified.calc?.rawConnector !== rawConnector) {
+      return null;
+    }
+    if (report.pdPlan && verified.mode === "pd") {
+      const expectedDecodeCard = cfg.decodeCardId ?? cfg.cardId;
+      if (verified.decode?.cardId !== expectedDecodeCard) return null;
+    }
     if (report.pdPlan) {
       params.set("pool", "prefill");
     }

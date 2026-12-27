@@ -117,6 +117,14 @@ const experiment = z
         instanceCount: degree,
         prefillInstances: degree,
         decodeInstances: degree,
+        decodeCardId: z.enum(ASCEND_CALC_CARD_IDS).optional(),
+        decodeWeightPrecision: z.enum(WEIGHT_PRECISION_IDS).optional(),
+        decodeTotalDeviceGiB: z
+          .number()
+          .finite()
+          .positive()
+          .max(EXPERIMENT_FIELD_LIMITS.maxDeviceGiB)
+          .optional(),
         decodeTpSize: degree.optional(),
         decodeDpSize: degree.optional(),
         decodeDpLocalSize: degree.optional(),
@@ -129,6 +137,10 @@ const experiment = z
         decodeMaxNumSeqs: bounded(EXPERIMENT_FIELD_LIMITS.maxNumSeqs).optional(),
         decodeGpuMemoryUtilization: ratio.optional(),
         decodeMaxModelLen: length.optional(),
+        decodeCudagraphMode: z.enum(CUDA_GRAPH_MODES).optional(),
+        decodeEnforceEager: z.boolean().optional(),
+        decodeNumSpecTokens: z.number().int().min(0).max(EXPERIMENT_FIELD_LIMITS.maxNumSpecTokens).optional(),
+        decodeSpeculativeConfig: z.record(safeSpecKey, safeSpecVal).optional(),
         payloadGiBps: z.number().finite().positive(),
         kvConnector: z.enum(SUPPORTED_PD_CONNECTORS).optional(),
         totalDeviceGiB: z.number().finite().positive().max(EXPERIMENT_FIELD_LIMITS.maxDeviceGiB).optional(),

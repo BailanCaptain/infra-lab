@@ -114,6 +114,11 @@ export function computeEffectiveInputKey(
     ...(cfg.weightRevision !== undefined ? { weightRevision: cfg.weightRevision } : {}),
   };
 
+  const effDecodeTotalDeviceGiB = cfg.decodeTotalDeviceGiB ?? cfg.totalDeviceGiB;
+  const effDecodeCudagraphMode = cfg.decodeEnforceEager
+    ? "NONE"
+    : (cfg.decodeCudagraphMode ?? cfg.cudagraphMode);
+
   const canonical =
     cfg.topology === "pd"
       ? {
@@ -127,6 +132,16 @@ export function computeEffectiveInputKey(
           ...(cfg.decodeCardId && cfg.decodeCardId !== cfg.cardId ? { decodeCardId: cfg.decodeCardId } : {}),
           ...(cfg.decodeWeightPrecision && cfg.decodeWeightPrecision !== cfg.weightPrecision
             ? { decodeWeightPrecision: cfg.decodeWeightPrecision }
+            : {}),
+          ...(effDecodeTotalDeviceGiB !== undefined && effDecodeTotalDeviceGiB !== cfg.totalDeviceGiB
+            ? { decodeTotalDeviceGiB: Number(effDecodeTotalDeviceGiB.toFixed(6)) }
+            : {}),
+          ...(effDecodeCudagraphMode !== cfg.cudagraphMode
+            ? { decodeCudagraphMode: effDecodeCudagraphMode }
+            : {}),
+          ...(cfg.decodeEnforceEager !== undefined &&
+          Boolean(cfg.decodeEnforceEager) !== Boolean(cfg.enforceEager)
+            ? { decodeEnforceEager: Boolean(cfg.decodeEnforceEager) }
             : {}),
           ...(cfg.decodeNumSpecTokens && cfg.decodeNumSpecTokens > 0
             ? { decodeNumSpecTokens: cfg.decodeNumSpecTokens }

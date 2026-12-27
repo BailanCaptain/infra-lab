@@ -168,6 +168,11 @@ export function extractDecodeOverridesFromAudit(
   if (ex.maxNumBatchedTokens !== undefined) out.decodeMaxNumBatchedTokens = ex.maxNumBatchedTokens;
   if (ex.gpuMemoryUtilization !== undefined) out.decodeGpuMemoryUtilization = ex.gpuMemoryUtilization;
   if (ex.maxModelLen !== undefined) out.decodeMaxModelLen = ex.maxModelLen;
+  if (ex.weightPrecision !== undefined) out.decodeWeightPrecision = ex.weightPrecision;
+  if (ex.cudagraphMode !== undefined) out.decodeCudagraphMode = ex.cudagraphMode;
+  if (ex.enforceEager !== undefined) out.decodeEnforceEager = ex.enforceEager;
+  if (ex.numSpecTokens !== undefined) out.decodeNumSpecTokens = ex.numSpecTokens;
+  if (ex.speculativeConfig !== undefined) out.decodeSpeculativeConfig = ex.speculativeConfig;
   if (ex.kvConnector !== undefined) {
     const pConnector = pAudit?.extractedOverrides.kvConnector;
     if (pConnector === undefined) {
@@ -333,8 +338,13 @@ export function resolveWorkbenchUrlSnapshot(
 ): ResolvedUrlWorkbenchSnapshot {
   const parsed = parseV25UrlParams(params);
   const rawSurfaceParam = params.get("wb.surface")?.trim().toLowerCase() ?? "";
+  const explicitModern = rawSurfaceParam === "2" || rawSurfaceParam === "modern";
   const explicitV25 = rawSurfaceParam === "v25" || rawSurfaceParam === "1";
-  const preferModern = parsed.stage !== "perf" && !explicitV25;
+  // Golden replay recipes S2–S4 carry legacy ScoreStageV25 focus/divergence anchors unless wb.surface=2 is requested.
+  const isLegacyGoldenReplayRecipe =
+    parsed.recipe === "s2" || parsed.recipe === "s3" || parsed.recipe === "s4";
+  const preferModern =
+    parsed.stage !== "perf" && !explicitV25 && (!isLegacyGoldenReplayRecipe || explicitModern);
   const view: WorkbenchView =
     preferModern && (parsed.stage === "deploy" || parsed.stage === "live")
       ? { surface: "modern", stage: parsed.stage }
@@ -585,6 +595,16 @@ export function resolveWorkbenchUrlSnapshot(
       ? { maxModelLen: 8192 }
       : {};
 
+  const shouldDropRecipe = Boolean(
+    parsed.recipe &&
+      (inboundExportBlockers.length > 0 ||
+        hasExplicitCmd ||
+        hasExplicitPdCmd ||
+        Boolean(parsed.customModelJson) ||
+        (parsed.presetId !== null && parsed.presetId !== GLM52_CHALLENGE_ID)),
+  );
+  const resolvedParsed: ParsedV25UrlState = shouldDropRecipe ? { ...parsed, recipe: null } : parsed;
+
   const overridesA: WorkbenchConfigOverrides = isBareLanding
     ? DEPLOYMENT_DEFAULTS
     : {
@@ -595,7 +615,16 @@ export function resolveWorkbenchUrlSnapshot(
         ...parsed.initialOverridesA,
         ...(inboundExportBlockers.length > 0 ? { exportBlockReasons: inboundExportBlockers } : {}),
       };
-  const overridesB: WorkbenchConfigOverrides | null = parsed.initialOverridesB;
+  const mergePlanBBlockers = (existing?: readonly string[]): readonly string[] =>
+    Array.from(new Set([...(existing ?? []), ...inboundExportBlockers])).slice(0, 8);
+  const overridesB: WorkbenchConfigOverrides | null = parsed.initialOverridesB
+    ? inboundExportBlockers.length > 0
+      ? {
+          ...parsed.initialOverridesB,
+          exportBlockReasons: mergePlanBBlockers(parsed.initialOverridesB.exportBlockReasons),
+        }
+      : parsed.initialOverridesB
+    : null;
 
   if (!parseError) {
     const scriptExtracted = primaryAudit?.extractedOverrides;
@@ -651,7 +680,7 @@ export function resolveWorkbenchUrlSnapshot(
   }
 
   return {
-    parsed,
+    parsed: resolvedParsed,
     parseError,
     modelInput,
     scriptText,

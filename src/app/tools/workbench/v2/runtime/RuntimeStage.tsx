@@ -581,7 +581,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
     const unsub = clockStore.subscribe(syncDomAndMemory);
     return () => {
       unsub();
-      clockStore.dispose();
+      clockStore.stop();
     };
   }, [clockStore, source, memory]);
 

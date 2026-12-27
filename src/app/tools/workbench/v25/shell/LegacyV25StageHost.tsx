@@ -264,7 +264,7 @@ export function LegacyV25StageHost({ wb }: { wb: WorkbenchControllerResult }): R
 
   useEffect(() => {
     return () => {
-      clockStore.dispose();
+      clockStore.stop();
     };
   }, [clockStore]);
 

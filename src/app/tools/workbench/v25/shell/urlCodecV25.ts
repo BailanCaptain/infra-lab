@@ -1,5 +1,8 @@
 import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/customConfigResolution";
-import type { KvCacheDtype } from "../../../../../sim/modelspec/deployCalculator";
+import {
+  type KvCacheDtype,
+  sanitizeSpeculativeConfigRecord,
+} from "../../../../../sim/modelspec/deployCalculator";
 import {
   ASCEND_CALC_CARD_ID_SET,
   type AscendCalcCardId,
@@ -38,6 +41,10 @@ import {
   RULE_VERSIONS,
   type RuleVersion,
 } from "../../../../../sim/rules/types";
+import {
+  sanitizeDiagnosticBlockerReasonFast,
+  sanitizeDiagnosticConnectorLabel,
+} from "../../../../../sim/shared/fastCredentialRedactor";
 import { preserveWikiBackParams } from "../../../workbenchHandoffStore";
 import { buildCleanPdChallengeOverrides } from "../../workbenchDeployBridge";
 
@@ -310,9 +317,12 @@ function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): F
     case "topology":
     case "version":
     case "cardId":
+    case "decodeCardId":
     case "weightPrecision":
+    case "decodeWeightPrecision":
     case "kvCacheDtype":
     case "cudagraphMode":
+    case "decodeCudagraphMode":
     case "weightNzMode":
     case "pdGatewayPolicy":
     case "numRedundantExperts":
@@ -320,6 +330,8 @@ function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): F
     case "maxNumSeqs":
     case "decodeMaxNumSeqs":
     case "hcclBuffsizeMiB":
+    case "numSpecTokens":
+    case "decodeNumSpecTokens":
       return sanitizeOverrideFieldValue(k, v);
     case "activationDtype":
       if (v === "bfloat16" || v === "bf16") return { ok: true, value: "bfloat16" };
@@ -364,9 +376,10 @@ function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): F
           };
     }
     case "totalDeviceGiB":
+    case "decodeTotalDeviceGiB":
       return isFiniteInRange(v, 1, 1024)
         ? { ok: true, value: Number(v.toFixed(4)) }
-        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `totalDeviceGiB=${String(v)} 超出范围。` };
+        : { ok: false, code: "INVALID_CONFIG_RECIPE", reason: `${k}=${String(v)} 超出范围。` };
     case "weightRevision":
       return typeof v === "string" && (v === "" || /^[A-Za-z0-9._-]{1,128}$/.test(v))
         ? { ok: true, value: v }
@@ -392,19 +405,15 @@ function sanitizeOverrideField(k: keyof WorkbenchConfigOverrides, v: unknown): F
             reason: "exportBlockReasons 元素必须为字符串。",
           };
         }
-        const cleanedChars = Array.from(item, (ch) => {
-          const code = ch.charCodeAt(0);
-          return code < 32 || code === 127 ? " " : ch;
-        }).join("");
-        const trimmed = cleanedChars.trim();
-        if (!trimmed || trimmed.length > 240) {
+        const sanitized = sanitizeDiagnosticBlockerReasonFast(item, 240);
+        if (!sanitized) {
           return {
             ok: false,
             code: "INVALID_CONFIG_RECIPE",
             reason: "exportBlockReasons 原因长度超出 1–240 字符范围。",
           };
         }
-        cleaned.push(trimmed);
+        if (!cleaned.includes(sanitized)) cleaned.push(sanitized);
       }
       return { ok: true, value: cleaned };
     }
@@ -1240,9 +1249,37 @@ function parseExternalDeploymentOverrides(
   const eager = parseBoolParam(params.get("eager"));
   if (eager !== null) out.enforceEager = eager;
 
+  const specTokens = parseBoundedInt(params.get("specTokens"), 0, 64);
+  if (specTokens !== null) out.numSpecTokens = specTokens;
+  const specConfigRaw = params.get("specConfig")?.trim();
+  if (specConfigRaw && specConfigRaw.length <= 1024) {
+    try {
+      const parsedSc = sanitizeSpeculativeConfigRecord(JSON.parse(specConfigRaw));
+      if (parsedSc) out.speculativeConfig = parsedSc;
+    } catch {
+      // Ignore malformed specConfig
+    }
+  }
+
   readBoundedInstances("replicas", "instanceCount");
 
   // Asymmetric Decode pool keys (`d.*`)
+  const dCardRaw = params.get("d.card")?.trim();
+  if (dCardRaw && ALLOWED_EXTERNAL_CARDS.has(dCardRaw as AscendCalcCardId)) {
+    out.decodeCardId = dCardRaw as AscendCalcCardId;
+  }
+  const dPrecisionRaw = params.get("d.precision")?.trim();
+  if (dPrecisionRaw && ALLOWED_EXTERNAL_PRECISIONS.has(dPrecisionRaw as WeightPrecision)) {
+    out.decodeWeightPrecision = dPrecisionRaw as WeightPrecision;
+  }
+  const dCgRaw = params.get("d.cudagraph")?.trim();
+  if (dCgRaw && ALLOWED_EXTERNAL_CUDAGRAPH_MODES.has(dCgRaw as CudaGraphMode)) {
+    out.decodeCudagraphMode = dCgRaw as CudaGraphMode;
+  }
+  const dEager = parseBoolParam(params.get("d.eager"));
+  if (dEager !== null) out.decodeEnforceEager = dEager;
+  const dSpecTokens = parseBoundedInt(params.get("d.specTokens"), 0, 64);
+  if (dSpecTokens !== null) out.decodeNumSpecTokens = dSpecTokens;
   readBoundedDegree("d.tp", "decodeTpSize");
   readBoundedDegree("d.dp", "decodeDpSize");
   readBoundedDegree("d.dpLocal", "decodeDpLocalSize");
@@ -1282,11 +1319,12 @@ function parseExternalDeploymentOverrides(
   const connectorRaw = params.get("connector")?.trim();
   const safeConnector = connectorRaw && SAFE_CONNECTOR_RE.test(connectorRaw) ? connectorRaw : null;
   const normalizedConnector = safeConnector ? normalizeSupportedPdConnector(safeConnector) : null;
-  const connector = normalizedConnector ?? safeConnector;
+  const connector =
+    normalizedConnector ?? (connectorRaw ? sanitizeDiagnosticConnectorLabel(connectorRaw) : null);
   if (normalizedConnector) {
     out.kvConnector = normalizedConnector;
   } else if (connectorRaw) {
-    const label = safeConnector ?? connectorRaw.slice(0, 48);
+    const label = sanitizeDiagnosticConnectorLabel(connectorRaw);
     out.exportBlockReasons = [
       ...((out.exportBlockReasons as readonly string[] | undefined) ?? []),
       formatUnsupportedPdConnectorBlocker(label),
@@ -1540,7 +1578,11 @@ export function serializeV25UrlParams(input: SerializeV25UrlInput): URLSearchPar
   if (input.pointId) params.set("wb.point", input.pointId);
   if (input.runId) params.set("wb.run", input.runId);
   let markImported = Boolean(input.sessionOnlyImport);
-  if (input.recipe && isGoldenRecipeId(input.recipe)) {
+  const hasExportBlockers = Boolean(
+    (input.overridesA?.exportBlockReasons && input.overridesA.exportBlockReasons.length > 0) ||
+      (input.overridesB?.exportBlockReasons && input.overridesB.exportBlockReasons.length > 0),
+  );
+  if (input.recipe && isGoldenRecipeId(input.recipe) && !hasExportBlockers) {
     params.set("wb.recipe", input.recipe);
   } else if (
     input.overridesA ||

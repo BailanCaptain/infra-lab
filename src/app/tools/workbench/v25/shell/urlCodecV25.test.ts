@@ -4,6 +4,8 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { describe, expect, it } from "vitest";
 import { mainSite, siteAt } from "../../../../../content/town/catalogue";
 import { workshopLink } from "../../../../../content/town/handoff";
+import { deployPackTar } from "../../../../../sim/pareto/a3/deployPackTar";
+import { evaluateWorkbenchDeployment } from "../../../../../sim/pareto/a3/trace/deploymentEvaluator";
 import { encodeDoctorCommandParam } from "../../../quickDoctorLink";
 import { InferenceWorkbench } from "../../InferenceWorkbench";
 import {
@@ -952,7 +954,7 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
     const parsedSlo = parseV25UrlParams(serializedSlo);
     expect(parsedSlo.slo).toEqual(customSlo);
 
-    // P2-9: bare ?stage=live routes to modern; explicit wb.surface=v25 opts into legacy V25
+    // P2-9 & GPT P2-7: bare ?stage=live & S1 route to modern; S2–S4 preserve legacy V25 focus/divergence anchors unless wb.surface=2
     const bareLiveSnap = resolveWorkbenchUrlSnapshot(new URLSearchParams("stage=live"), presets);
     expect(bareLiveSnap.view).toEqual({ surface: "modern", stage: "live" });
     const legacyLiveSnap = resolveWorkbenchUrlSnapshot(
@@ -960,5 +962,88 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
       presets,
     );
     expect(legacyLiveSnap.view).toEqual({ surface: "v25", stage: "live" });
+    expect(resolveWorkbenchUrlSnapshot(new URLSearchParams("wb.recipe=s1"), presets).view).toEqual({
+      surface: "modern",
+      stage: "deploy",
+    });
+    for (const recipe of ["s2", "s3", "s4"] as const) {
+      const snap = resolveWorkbenchUrlSnapshot(new URLSearchParams(`wb.recipe=${recipe}`), presets);
+      expect(snap.view).toEqual({ surface: "v25", stage: "live" });
+      const optModern = resolveWorkbenchUrlSnapshot(
+        new URLSearchParams(`wb.recipe=${recipe}&wb.surface=2`),
+        presets,
+      );
+      expect(optModern.view).toEqual({ surface: "modern", stage: "live" });
+    }
+
+    // GPT P1-4: recipe + conflicting preset/cmd drops wb.recipe on canonicalization and propagates blockers to both Plan A & Plan B
+    const cmd32b = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-32B -tp 4");
+    const recipeConflictSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`wb.recipe=s4&preset=qwen3-8b&cmd=${cmd32b}`),
+      presets,
+    );
+    expect(recipeConflictSnap.parsed.recipe).toBeNull();
+    expect(recipeConflictSnap.overridesA.exportBlockReasons?.length).toBeGreaterThan(0);
+    expect(recipeConflictSnap.overridesB?.exportBlockReasons?.length).toBeGreaterThan(0);
+    const canonicalized = serializeV25UrlParams({
+      stage: recipeConflictSnap.view.stage,
+      side: "A",
+      experimentId: "exp-conflict",
+      axis: null,
+      pointId: null,
+      runId: null,
+      focus: null,
+      align: "absolute",
+      recipe: "s4", // even if caller passes stale recipe, serializer refuses to drop exportBlockReasons
+      presetId: recipeConflictSnap.modelInput.presetId ?? null,
+      overridesA: recipeConflictSnap.overridesA,
+      overridesB: recipeConflictSnap.overridesB,
+      modern: recipeConflictSnap.modern,
+    });
+    expect(canonicalized.get("wb.recipe")).toBeNull();
+    expect(canonicalized.get("wb.cfg")).toContain("exportBlockReasons");
+    const reloadedConflict = resolveWorkbenchUrlSnapshot(canonicalized, presets);
+    expect(reloadedConflict.overridesA.exportBlockReasons?.length).toBeGreaterThan(0);
+    expect(reloadedConflict.overridesB?.exportBlockReasons?.length).toBeGreaterThan(0);
+    const reloadedReport = evaluateWorkbenchDeployment({
+      model: reloadedConflict.modelInput,
+      scriptText: reloadedConflict.scriptText,
+      overrides: reloadedConflict.overridesA,
+    });
+    expect(() => deployPackTar(reloadedReport)).toThrow(/部署包导出受阻/);
+
+    // GPT P1-5: PD speculative decoding parity across evaluator, dcmd extraction, and deployPackTar
+    const pNoSpec = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B --tp 2");
+    const dWithNgram = encodeDoctorCommandParam(
+      `vllm serve Qwen/Qwen3-8B --tp 1 --speculative-config '{"method":"ngram","num_speculative_tokens":2}'`,
+    );
+    const pdSpecSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`topology=pd&pcmd=${pNoSpec}&dcmd=${dWithNgram}`),
+      presets,
+    );
+    expect(pdSpecSnap.parseError).toBeNull();
+    expect(pdSpecSnap.overridesA.decodeNumSpecTokens).toBe(2);
+    expect(pdSpecSnap.overridesA.decodeSpeculativeConfig).toMatchObject({
+      method: "ngram",
+      num_speculative_tokens: 2,
+    });
+    const pdSpecReport = evaluateWorkbenchDeployment({
+      model: pdSpecSnap.modelInput,
+      scriptText: pdSpecSnap.scriptText,
+      overrides: { ...pdSpecSnap.overridesA, maxModelLen: 8192, decodeMaxModelLen: 8192 },
+    });
+    expect(pdSpecReport.primaryPlan.inputSummary.numSpecTokens).toBe(0);
+    expect(pdSpecReport.decodePlan?.inputSummary.numSpecTokens).toBe(2);
+    const tarBytes = deployPackTar(pdSpecReport);
+    const tarText = new TextDecoder().decode(tarBytes);
+    const motorMatch = /"motor_engine_prefill_config"[\s\S]*?"motor_engine_decode_config"[\s\S]*?\}\n/.exec(
+      tarText,
+    );
+    expect(motorMatch).not.toBeNull();
+    const prefillSection = motorMatch![0].split('"motor_engine_decode_config"')[0]!;
+    const decodeSection = motorMatch![0].split('"motor_engine_decode_config"')[1]!;
+    expect(prefillSection).not.toContain("speculative_config");
+    expect(decodeSection).toContain('"method": "ngram"');
+    expect(decodeSection).toContain('"num_speculative_tokens": 2');
   });
 });

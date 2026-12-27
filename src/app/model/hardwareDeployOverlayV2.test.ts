@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
 import { resolveModelFromPreset } from "../../sim/modelspec/modelResolution";
 import { evaluatePdDeployPlan } from "../../sim/modelspec/pdDeployCalculator";
+import { deployPackTar } from "../../sim/pareto/a3/deployPackTar";
 import { evaluateWorkbenchDeployment } from "../../sim/pareto/a3/trace/deploymentEvaluator";
 import { resolveWorkbenchUrlSnapshot } from "../tools/workbench/v25/shell/urlSnapshotResolver";
 import {
@@ -458,5 +459,153 @@ describe("hardwareDeployOverlay v2 与 3 项事实纠偏", () => {
       vlmBeforeReport.effectiveConfig.exportBlockReasons,
     );
     expect(vlmAfterReport.effectiveConfig).toEqual(vlmBeforeReport.effectiveConfig);
+  });
+
+  it("GPT P1-1 / P1-2 / P1-3: redacts private script connector tokens, fails closed when mandatory safety metadata overflows 4096 chars, and round-trips asymmetric Decode card/precision/cudagraph/specTokens/weightRevision", () => {
+    const presets = listWorkbenchModelPresets();
+
+    // GPT P1-1: Locally imported script with dummy secret inside unsupported kv_connector must NEVER leak into URLs
+    const secretToken = "sk-live-9876543210abcdef123456";
+    const secretScript = `vllm serve Qwen/Qwen3-8B --tp 2 --kv-transfer-config '{"kv_connector":"PrivateConn_${secretToken}","kv_role":"kv_producer"}'`;
+    const secretReport = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b" },
+      scriptText: secretScript,
+      overrides: { topology: "pd", cardId: "a3-die64g", maxModelLen: 8192 },
+    });
+    expect(secretReport.canSimulateLive).toBe(false);
+    expect(() => deployPackTar(secretReport)).toThrow(/部署包导出受阻/);
+    const secretHwQuery = buildNativeHardwareOverlayParams(secretReport);
+    expect(secretHwQuery).not.toBeNull();
+    expect(secretHwQuery!).not.toContain(secretToken);
+    const secretHwParams = new URLSearchParams(secretHwQuery!);
+    const secretParsed = parseHardwareDeployOverlayAny(secretHwParams.get("deploy"));
+    expect(secretParsed).not.toBeNull();
+    const secretReturnHref = buildCalculatorReturnToFromDeployAny(secretParsed!, secretHwParams);
+    expect(secretReturnHref).not.toContain(secretToken);
+    expect(secretReturnHref).toContain("connector=UnsupportedConnector");
+    expect(secretReturnHref).toContain("wb.blockers=");
+    const secretAfterSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(secretReturnHref.slice("/tools?".length)),
+      presets,
+    );
+    const secretAfterReport = evaluateWorkbenchDeployment({
+      model: secretAfterSnap.modelInput,
+      scriptText: secretAfterSnap.scriptText,
+      overrides: secretAfterSnap.overridesA,
+    });
+    expect(secretAfterReport.canSimulateLive).toBe(false);
+    expect(() => deployPackTar(secretAfterReport)).toThrow(/部署包导出受阻/);
+
+    // GPT P1-2: Oversized payload with mandatory safety blockers must NEVER fail open by dropping calc/blockers
+    const qwen8b = resolveModelFromPreset("qwen3-8b");
+    const pdSmall = evaluatePdDeployPlan({
+      model: qwen8b,
+      connector: "MooncakeConnectorV1",
+      prefill: {
+        cardId: "a3-die64g",
+        instanceCount: 1,
+        weightPrecision: "bf16",
+        kvCacheDtype: "auto",
+        tpSize: 1,
+        ppSize: 16,
+        dpSize: 1,
+        pcpSize: 1,
+        dcpSize: 1,
+        enableEp: false,
+        gpuMemoryUtilization: 0.9,
+        maxModelLen: 8192,
+        maxNumBatchedTokens: 4096,
+        maxNumSeqs: 4,
+        cudagraphMode: "PIECEWISE",
+      },
+      decode: {
+        cardId: "a3-die64g",
+        instanceCount: 1,
+        weightPrecision: "bf16",
+        kvCacheDtype: "auto",
+        tpSize: 1,
+        ppSize: 16,
+        dpSize: 1,
+        pcpSize: 1,
+        dcpSize: 1,
+        enableEp: false,
+        gpuMemoryUtilization: 0.9,
+        maxModelLen: 8192,
+        maxNumBatchedTokens: 4096,
+        maxNumSeqs: 4,
+        cudagraphMode: "PIECEWISE",
+      },
+    });
+    const longBlockers = Array.from(
+      { length: 4 },
+      (_, idx) => `不支持的 P/D KV 连接器 "MooncakeConnectorV2" · 阻断细节 #${idx + 1} ${"X".repeat(160)}`,
+    );
+    const safetyOverlay = buildOverlayV2FromPdReport(pdSmall, {
+      modelKey: "qwen3-8b",
+      calc: {
+        presetId: "qwen3-8b",
+        rawConnector: "MooncakeConnectorV2",
+        exportBlockReasons: longBlockers,
+      },
+    });
+    const encodedSafety = encodeHardwareDeployOverlayV2(safetyOverlay);
+    expect(encodedSafety.length).toBeLessThanOrEqual(MAX_DEPLOY_OVERLAY_PARAM_CHARS);
+    const decodedSafety = parseHardwareDeployOverlayV2(encodedSafety);
+    expect(decodedSafety?.calc?.rawConnector).toBe("MooncakeConnectorV2");
+    expect(decodedSafety?.calc?.exportBlockReasons?.length).toBeGreaterThan(0);
+
+    // GPT P1-3: Asymmetric Decode hardware (310p-24g), precision, cudagraph/eager, specTokens, and weightRevision survive round-trip
+    const asymBefore = evaluateWorkbenchDeployment({
+      model: { presetId: "qwen3-8b", weightRevision: "rev-2026-q4" },
+      overrides: {
+        topology: "pd",
+        cardId: "a3-die64g",
+        weightPrecision: "bf16",
+        tpSize: 2,
+        ppSize: 1,
+        dpSize: 1,
+        prefillInstances: 1,
+        decodeInstances: 1,
+        decodeCardId: "310p-24g",
+        decodeWeightPrecision: "w8a8sc_310p",
+        decodeTpSize: 2,
+        decodePpSize: 1,
+        decodeDpSize: 1,
+        decodeCudagraphMode: "NONE",
+        decodeEnforceEager: true,
+        decodeNumSpecTokens: 2,
+        maxModelLen: 8192,
+        decodeMaxModelLen: 8192,
+        weightRevision: "rev-2026-q4",
+      },
+    });
+    const asymHwQuery = buildNativeHardwareOverlayParams(asymBefore);
+    expect(asymHwQuery).not.toBeNull();
+    const asymHwParams = new URLSearchParams(asymHwQuery!);
+    const asymOverlay = parseHardwareDeployOverlayAny(asymHwParams.get("deploy"));
+    expect(asymOverlay).not.toBeNull();
+    const asymReturnHref = buildCalculatorReturnToFromDeployAny(asymOverlay!, asymHwParams);
+    const asymReturnParams = new URLSearchParams(asymReturnHref.slice("/tools?".length));
+    expect(asymReturnParams.get("d.card")).toBe("310p-24g");
+    expect(asymReturnParams.get("d.precision")).toBe("w8a8sc_310p");
+    expect(asymReturnParams.get("d.cudagraph")).toBe("NONE");
+    expect(asymReturnParams.get("d.eager")).toBe("1");
+    expect(asymReturnParams.get("d.specTokens")).toBe("2");
+    expect(asymReturnParams.get("weightRev")).toBe("rev-2026-q4");
+
+    const asymAfterSnap = resolveWorkbenchUrlSnapshot(asymReturnParams, presets);
+    expect(asymAfterSnap.parseError).toBeNull();
+    const asymAfter = evaluateWorkbenchDeployment({
+      model: asymAfterSnap.modelInput,
+      scriptText: asymAfterSnap.scriptText,
+      overrides: asymAfterSnap.overridesA,
+    });
+    expect(asymAfter.canBoot).toBe(asymBefore.canBoot);
+    expect(asymAfter.decodePlan?.card.id).toBe("310p-24g");
+    expect(asymAfter.effectiveConfig.decodeWeightPrecision).toBe("w8a8sc_310p");
+    expect(asymAfter.effectiveConfig.decodeCudagraphMode).toBe("NONE");
+    expect(asymAfter.effectiveConfig.decodeEnforceEager).toBe(true);
+    expect(asymAfter.effectiveConfig.decodeNumSpecTokens).toBe(2);
+    expect(asymAfter.effectiveConfig.weightRevision).toBe("rev-2026-q4");
   });
 });

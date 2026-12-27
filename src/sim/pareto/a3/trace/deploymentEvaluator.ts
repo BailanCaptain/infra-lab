@@ -36,6 +36,7 @@ import {
   type ResolvedWorkbenchModel,
   type ScriptParamAuditEntry,
   UNSUPPORTED_KV_CONNECTOR_PREFIX,
+  type WorkbenchConfigOverrides,
   WorkbenchDeploymentBoundsError,
   type WorkbenchDeploymentInput,
   type WorkbenchDeploymentReport,
@@ -546,7 +547,10 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
   const decodeNumSpecTokens =
     effectiveConfig.decodeNumSpecTokens !== undefined
       ? Math.max(0, Math.trunc(effectiveConfig.decodeNumSpecTokens))
-      : resolvedNumSpecTokens;
+      : typeof decodeSpecConfig?.num_speculative_tokens === "number" &&
+          Number.isFinite(decodeSpecConfig.num_speculative_tokens)
+        ? Math.max(0, Math.trunc(decodeSpecConfig.num_speculative_tokens))
+        : resolvedNumSpecTokens;
 
   const buildPoolInput = (
     poolInstances: number,
@@ -942,41 +946,70 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
       rationale: `每 DP 通道可用 ${q2.usableBlocksPoint} 个 KV 块（单条满上下文需 ${q2.blocksPerMaxSeq} 块，最长请求需 ${blocksNeededForLongestJob} 块），可启动确定性事件推演。`,
     });
   } else if (primaryInsufficient || decodeInsufficient) {
-    const badQ2 = primaryInsufficient ? q2 : decodeQ2!;
+    const decodeOnly = !primaryInsufficient && decodeInsufficient;
+    const bothInsufficient = primaryInsufficient && decodeInsufficient;
+    const badQ2 = decodeOnly ? decodeQ2! : q2;
+    const failingMaxLen = decodeOnly ? (effectiveConfig.decodeMaxModelLen ?? maxModelLen) : maxModelLen;
+    const fitsAllFailingPools = (len: number): boolean =>
+      (!primaryInsufficient || maxBlocksAcrossPagedStages(q2, len) <= q2.usableBlocksPoint) &&
+      (!decodeInsufficient || maxBlocksAcrossPagedStages(decodeQ2!, len) <= decodeQ2!.usableBlocksPoint);
     const badBlocksForTokens = (tokens: number): number => maxBlocksAcrossPagedStages(badQ2, tokens);
     const minValid = Math.max(2048, longestJobTokens);
     const candidateLens = [8192, 16384, 32768, 65536, 4096, 2048].filter(
-      (len) =>
-        len >= minValid &&
-        len <= model.spec.maxPosition &&
-        badBlocksForTokens(len) <= badQ2.usableBlocksPoint,
+      (len) => len >= minValid && len <= model.spec.maxPosition && fitsAllFailingPools(len),
     );
-    const recLen =
-      candidateLens[0] ??
-      Math.min(model.spec.maxPosition, Math.floor(badQ2.usableBlocksPoint * badQ2.effectiveBlockSize));
-    if (recLen >= longestJobTokens && badBlocksForTokens(recLen) <= badQ2.usableBlocksPoint) {
+    const minPoolMaxLen = Math.min(
+      primaryInsufficient ? Math.floor(q2.usableBlocksPoint * q2.effectiveBlockSize) : model.spec.maxPosition,
+      decodeInsufficient
+        ? Math.floor(decodeQ2!.usableBlocksPoint * decodeQ2!.effectiveBlockSize)
+        : model.spec.maxPosition,
+    );
+    const recLen = candidateLens[0] ?? Math.min(model.spec.maxPosition, minPoolMaxLen);
+    if (recLen >= longestJobTokens && fitsAllFailingPools(recLen)) {
+      const lenPatch: Partial<WorkbenchConfigOverrides> = decodeOnly
+        ? { decodeMaxModelLen: recLen }
+        : bothInsufficient
+          ? { maxModelLen: recLen, decodeMaxModelLen: recLen }
+          : { maxModelLen: recLen };
+      const poolPrefix = decodeOnly ? "Decode " : "";
       recommendedAction = Object.freeze({
         kind: "adjust-max-model-len",
-        label: `改按 ${recLen.toLocaleString("en-US")} 上下文试算`,
-        rationale: `当前 ${maxModelLen.toLocaleString("en-US")} 上下文需 ${badQ2.blocksPerMaxSeq} 块 > 可用 ${badQ2.usableBlocksPoint} 块；流量最长请求仅 ${longestJobTokens} Token（${badBlocksForTokens(longestResidentTokens)} 块），下调 --max-model-len 至 ${recLen}（需 ${badBlocksForTokens(recLen)} 块）即可通过准入校验。`,
-        patch: Object.freeze({ maxModelLen: recLen }),
+        label: `改按 ${poolPrefix}${recLen.toLocaleString("en-US")} 上下文试算`,
+        rationale: `当前 ${poolPrefix}${failingMaxLen.toLocaleString("en-US")} 上下文需 ${badQ2.blocksPerMaxSeq} 块 > 可用 ${badQ2.usableBlocksPoint} 块；流量最长请求仅 ${longestJobTokens} Token（${badBlocksForTokens(longestResidentTokens)} 块），下调 ${poolPrefix}--max-model-len 至 ${recLen}（需 ${badBlocksForTokens(recLen)} 块）即可通过准入校验。`,
+        patch: Object.freeze(lenPatch),
       });
     } else {
       const nextTp = Math.min(16, tpSize * 2);
+      const nextDecodeTp = Math.min(16, (effectiveConfig.decodeTpSize ?? tpSize) * 2);
+      const tpPatch: Partial<WorkbenchConfigOverrides> = decodeOnly
+        ? { decodeTpSize: nextDecodeTp }
+        : bothInsufficient
+          ? { tpSize: nextTp, decodeTpSize: nextDecodeTp }
+          : { tpSize: nextTp };
       recommendedAction = Object.freeze({
         kind: "adjust-parallelism",
-        label: `上调 TP 至 ${nextTp} 扩容 KV 池`,
-        rationale: `当前单通道仅剩 ${q2.usableBlocksPoint} 块，不足以容纳目标上下文，请增加张量并行分摊常驻权重。`,
-        patch: Object.freeze({ tpSize: nextTp }),
+        label: decodeOnly
+          ? `上调 Decode TP 至 ${nextDecodeTp} 扩容 KV 池`
+          : `上调 TP 至 ${nextTp} 扩容 KV 池`,
+        rationale: `当前${decodeOnly ? " Decode " : ""}单通道仅剩 ${badQ2.usableBlocksPoint} 块，不足以容纳目标上下文，请增加张量并行分摊常驻权重。`,
+        patch: Object.freeze(tpPatch),
       });
     }
   } else if (primaryOverBudget || decodeOverBudget) {
+    const decodeOnly = !primaryOverBudget && decodeOverBudget;
+    const bothOverBudget = primaryOverBudget && decodeOverBudget;
     const nextTp = Math.min(16, tpSize * 2);
+    const nextDecodeTp = Math.min(16, (effectiveConfig.decodeTpSize ?? tpSize) * 2);
+    const tpPatch: Partial<WorkbenchConfigOverrides> = decodeOnly
+      ? { decodeTpSize: nextDecodeTp }
+      : bothOverBudget
+        ? { tpSize: nextTp, decodeTpSize: nextDecodeTp }
+        : { tpSize: nextTp };
     recommendedAction = Object.freeze({
       kind: "adjust-parallelism",
-      label: `上调 TP 至 ${nextTp}`,
-      rationale: "单 Die 常驻权重与激活峰值超出预算，需提高并行度切分权重。",
-      patch: Object.freeze({ tpSize: nextTp }),
+      label: decodeOnly ? `上调 Decode TP 至 ${nextDecodeTp}` : `上调 TP 至 ${nextTp}`,
+      rationale: `${decodeOnly ? "Decode " : ""}单 Die 常驻权重与激活峰值超出预算，需提高并行度切分权重。`,
+      patch: Object.freeze(tpPatch),
     });
   } else {
     recommendedAction = Object.freeze({
