@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-label="多模态编码器缓存媒体键命中引用 2→1→0 入可回收队列、显式评分分支与视觉编码 256 档装箱双流事件同步" font-family="var(--font-sans)">
 <title>多模态缓存与视觉图回放：媒体键引用 2→1→0 演进、显式 10 万主机槽分支与 256 档装箱事件同步</title>
-<desc>上半展示同图 X 在两条请求中按 mm_hash(X) 经 check_and_update_cache 命中免跑 ViT、引用 2→1→0 后由 _preempt_request/free 转入 freeable 可回收队列，以及默认单级 EncoderCacheManager (FIFO) 与显式配置的 ScoreEncoderCacheManager 分支内 Pinned CPU 100,000 槽按频次×O(s²) 晋升（v0.30.0 MRV1）；下半展示未命中时按 cudagraph_mm_encoder=True 与 token_budget 做 96+160=256 与 192 余 64 槽装箱（超档退 Eager）、EncoderAclGraphManager 主流拷入 input_buffers→replay() 与侧流 update_encoder_graph_params 刷 cu_seqlens 后 Event Record 放行跑 FIA、Scatter 散回原序，以及 msmodelslim + msprobe（PrecisionDebugger / AclGraphDumper）工具闭环。</desc>
+<desc>上半展示同图 X 在两条请求中按 mm_hash(X) 经 check_and_update_cache 命中免跑 ViT、引用 2→1→0 后由 _preempt_request/free 转入 freeable 可回收队列，以及默认单级 EncoderCacheManager (FIFO) 与显式配置的 ScoreEncoderCacheManager 分支内 Pinned CPU 100,000 槽按 freq×cal_cost 晋升（不含 clock；NPU 淘汰按 (freq+clock)×cal_cost，v0.30.0 MRV1）；下半展示未命中时按 cudagraph_mm_encoder=True 与 token_budget 做 96+160=256 与 192 余 64 槽装箱（超档退 Eager）、EncoderAclGraphManager 主流拷入 input_buffers→replay() 与侧流 update_encoder_graph_params 刷 cu_seqlens 后 Event Record 放行跑 FIA、Scatter 散回原序，以及 msmodelslim + msprobe（PrecisionDebugger / AclGraphDumper）工具闭环。</desc>
 <defs>
   <marker id="mm-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
     <path d="M1 1.5L8.5 5L1 8.5Z" fill="#087f73"/>

@@ -230,7 +230,7 @@ file: attention-causal
 
 [^dcp-sparse-zero]: **算子 `sparse_mode = 0` 不等于取消因果约束**：在解码上下文并行（[DCP](context-parallel.md)）稀疏路径中，前序索引器已完成因果筛选，坐标重映射后局部 KV 与全局查询不再按对角线对齐，故底层算子改传 `sparse_mode = 0` 关闭二次裁剪，查询依然无法访问未来位置。
 
-左图为 Prefill 整段算位置 `0–2`（本轮查询数 $T = 3$、可见历史长 $S = 3$）；右图为 Decode 生成位置 `3`（仅算 `1` 个新查询 $T = 1$、可见历史 $S = 4$，位置 `0–2` 的 `K, V` 直接从 [KV cache](kv-cache.md) 读取，旧 `q` 用完即弃；投机解码单步验多词时 $T > 1$，各行间仍按因果顺序遮挡，多请求拼批隔离见[并发请求](concurrent-requests.md)）。
+左图为 Prefill 整段算位置 `0–2`（本轮查询数 $T = 3$、可见历史长 $S = 3$，末位产出位置 `3` 的词）；右图为 Decode 输入 Prefill 产出的位置 `3` 以预测位置 `4`（仅算 `1` 个新查询 $T = 1$、可见历史 $S = 4$，位置 `0–2` 的 `K, V` 直接从 [KV cache](kv-cache.md) 读取，位置 `3` 的 `k₃, v₃` 本步新算并追加写回，旧 `q` 用完即弃；投机解码单步验多词时 $T > 1$，各行间仍按因果顺序遮挡，多请求拼批隔离见[并发请求](concurrent-requests.md)）。
 
 ## 多头：同一个位置同时按几套方式去读
 
@@ -264,7 +264,7 @@ file: attention-qkv-specimen-qwen3
 
 - **无偏置合并投影**：隐藏宽 `4096`，`32` 个 Q 头共享 `8` 个 KV 头（`4:1` GQA），每头宽 $d_h = 128$，四处线性层均无偏置（`bias = false`）。vLLM 将三路输入投影合为一次 `QKVParallelLinear`（`qkv_proj`），末尾由 `RowParallelLinear`（`o_proj`）汇回隐藏宽并在 `TP > 1` 时触发跨卡 All-Reduce。
 - **先逐头 QK-Norm、再 RoPE，`V` 旁路直通**：`Q`、`K` 投影后必须**先**各自做 `128` 维逐头均方根归一化（同层所有 Q 头共一套 `q_norm [128]` 增益，所有 K 头共另一套独立 `k_norm [128]` 增益，见 [Q/K Norm](mlp-residual-norm.md#qk-norm先按头归一化再加入位置)），**再**施加旋转位置编码 [RoPE](rope.md)；`V` 既不归一化也不旋转，直接落槽参与加权汇合。
-- **缩放打分与昇腾 FIA 执行**：`scale` 固定为 $1/\sqrt{128} \approx 0.0884$；新 `K/V` 经 `reshape_and_cache` 写入 `128`-token 物理块池后，普通后端在纯解码（`DecodeOnly`）、没有滑动窗口且 `using_paged_attention` 判定通过时改走分页注意力（PA）。其余情形走融合路径。图中预填充示例调用融合推理注意力算子 **FIA**（`npu_fused_infer_attention_score`，见 [Ascend FlashAttention](ascend-flash-attention.md)）以右下对齐因果掩码 `sparse_mode = 3` 完成片上打分与汇合。
+- **缩放打分与昇腾 FIA 执行**：`scale` 固定为 $1/\sqrt{128} \approx 0.0884$；新 `K/V` 经 `reshape_and_cache` 写入 `128`-token 物理块池后，普通后端在纯解码（`DecodeOnly`）、没有滑动窗口且 `using_paged_attention` 判定通过时改走分页注意力（PA）。其余情形走融合路径。图中预填充示例调用融合推理注意力算子 **FIA**（`npu_fused_infer_attention_score`，见 [Ascend FlashAttention](ascend-flash-attention.md)）以右下对齐因果掩码 `sparse_mode = 3` 完成片上打分与汇合（首次整段无历史缓存的 `PrefillNoCache` 传入 `block_table=None` 不回读 KV 块表，仅在命中前缀缓存或分块预填充续跑时按 `block_table` 读取历史 KV）。
 
 | `Qwen3-8B` 单层注意力步骤（`TP=1`，本步 $T$ 个 token） | 形状变化 | 关键设定 |
 | --- | --- | --- |

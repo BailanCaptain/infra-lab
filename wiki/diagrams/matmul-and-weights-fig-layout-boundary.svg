@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 274" width="900" height="274" role="img" aria-label="矩阵乘权重形状变换、昇腾 NZ 分块布局与动态 W8A8 执行链" font-family="var(--font-sans)">
-  <title>权重从数学形状 [H, F] 到内存创建 [F, H]、昇腾加载后转置与 FRACTAL_NZ 分块及动态 W8A8 执行链的三道形态边界。</title>
-  <desc>展示线性层权重在数学公式、PyTorch 创建、昇腾加载后处理转置加 FRACTAL_NZ 转换以及 npu_quant_matmul 执行时的四重形态与排查口诀。</desc>
+  <title>权重从数学形状 [H, F] 到内存创建 [F, H]、昇腾按 BF16 与 W8A8 分流的加载后布局及执行链边界。</title>
+  <desc>展示线性层权重在数学公式、PyTorch 创建、昇腾加载后处理（BF16 保持 [F, H] 并按需转 NZ，W8A8 动态量化转置为 [H, F] 并条件转 FRACTAL_NZ）以及分别走 unquantized_gemm 或 npu_quant_matmul 执行的四重形态。</desc>
   <defs>
     <marker id="mm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
       <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#c78300"/>
@@ -33,22 +33,22 @@
   <path d="M 442 127 L 464 127" fill="none" stroke="#c78300" stroke-width="2" marker-end="url(#mm-arr)"/>
 
   <rect x="470" y="46" width="202" height="162" rx="9" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.5"/>
-  <text x="571" y="72" text-anchor="middle" font-size="15" font-weight="700" fill="#7a3a6a">3. 加载后处理布局</text>
-  <text x="571" y="99" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" font-weight="700" fill="#7a3a6a">.transpose(0, 1)</text>
-  <text x="571" y="126" text-anchor="middle" font-size="13.5" fill="#17211f">转回 [H, F] 并连续化</text>
-  <text x="571" y="150" text-anchor="middle" font-size="13.5" fill="#4d5652">条件调用 <tspan font-family="var(--font-mono)" font-weight="700">maybe_trans_nz</tspan></text>
-  <text x="571" y="174" text-anchor="middle" font-size="13.5" fill="#4d5652">转为昇腾 FRACTAL_NZ</text>
-  <text x="571" y="196" text-anchor="middle" font-size="13.5" fill="#4d5652">（Cube 单元分块读取）</text>
+  <text x="571" y="72" text-anchor="middle" font-size="15" font-weight="700" fill="#7a3a6a">3. 加载后处理（分流）</text>
+  <text x="571" y="99" text-anchor="middle" font-size="13" font-family="var(--font-mono)" font-weight="700" fill="#7a3a6a">W8A8: .transpose(0,1)</text>
+  <text x="571" y="123" text-anchor="middle" font-size="13" fill="#17211f">转回 [H, F] + <tspan font-family="var(--font-mono)" font-weight="700">maybe_trans_nz</tspan></text>
+  <text x="571" y="148" text-anchor="middle" font-size="13" font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">BF16: 保持 [F, H]</text>
+  <text x="571" y="172" text-anchor="middle" font-size="13" fill="#4d5652">按 weight_nz_mode 可选转 NZ</text>
+  <text x="571" y="196" text-anchor="middle" font-size="12.5" fill="#4d5652">（Cube 单元分块读取）</text>
 
   <path d="M 672 127 L 694 127" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#mm-arr-t)"/>
 
   <rect x="700" y="46" width="186" height="162" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="793" y="72" text-anchor="middle" font-size="15" font-weight="700" fill="#065f56">4. 动态 W8A8 执行</text>
-  <text x="793" y="99" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" font-weight="700" fill="#065f56">npu_dynamic_quant</text>
-  <text x="793" y="126" text-anchor="middle" font-size="13.5" fill="#17211f">输入逐 token 量化 INT8</text>
-  <text x="793" y="150" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" font-weight="700" fill="#065f56">npu_quant_matmul</text>
-  <text x="793" y="174" text-anchor="middle" font-size="13.5" fill="#4d5652">带双 scale 反量化输出</text>
-  <text x="793" y="196" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">输出恢复 x.dtype(BF16)</text>
+  <text x="793" y="72" text-anchor="middle" font-size="15" font-weight="700" fill="#065f56">4. 昇腾 GEMM 执行</text>
+  <text x="793" y="99" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" font-weight="700" fill="#065f56">W8A8: npu_dynamic_quant</text>
+  <text x="793" y="123" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" font-weight="700" fill="#065f56">→ npu_quant_matmul</text>
+  <text x="793" y="148" text-anchor="middle" font-size="12.5" font-family="var(--font-mono)" font-weight="700" fill="#3a4f93">BF16: unquantized_gemm</text>
+  <text x="793" y="172" text-anchor="middle" font-size="13" fill="#4d5652">W8A8 带双 scale 反量化</text>
+  <text x="793" y="196" text-anchor="middle" font-size="13" font-weight="700" fill="#065f56">输出保持 x.dtype(BF16)</text>
 
   <rect x="14" y="220" width="872" height="40" rx="7" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>
   <text x="28" y="245" font-size="13.5" fill="#17211f"><tspan font-weight="700" fill="#936300">排查形状报错口诀：</tspan>先标明看的是「数学形状」「加载前创建形状」还是「加载后转置/NZ 形状」，再核对是否做了 TP 切分。</text>

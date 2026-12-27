@@ -44,11 +44,11 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L2630-L2650"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L938-L958"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1765-L1805"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/vocab_parallel_embedding.py#L452-L630"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1045-L1065"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/vocab_parallel_embedding.py#L452-L630"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1045-L1065"
   - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L1300-L1318"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1465-L1480"
-  - "vllm@c410543d:vllm/model_executor/layers/vocab_parallel_embedding.py#L583-L647"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1491-L1506"
+  - "vllm@65ada0c4:vllm/model_executor/layers/vocab_parallel_embedding.py#L583-L647"
   - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1367-L1385"
 verified:
   - releases/v0.30.0

@@ -25,7 +25,7 @@ matrix:
 notes: |
   ### 升级关注点
   - 开启 `--compilation-config '{"cudagraph_mm_encoder": true}'` 并使用多维捕获轴（`axis_keys`）的多模态模型需升至 `v0.32.0rc+`。
-  - 在 `v0.34.0` / `main` 下 `worker/v1/` 已彻底移除：若仍配置 `ScoreEncoderCacheManager`，调度器下发的 CPU 晋升条目在 `MRV2` `EncoderRunner` 会触发 `Encoder cache miss`；请等待 MRV2 搬运消费者合入或切换默认单级缓存 / EPD 分离。
+  - 在 `v0.34.0` / `main` 下 `worker/v1/` 已彻底移除：标准 MRV2 调度器仅通过 `get_freed_mm_hashes()` 走单级释放通路、未接通 `ec_manager_metadata` 下发与 Worker 侧 Score CPU 搬运消费（若仍配置 `ScoreEncoderCacheManager`，设备侧缺项时 `EncoderRunner` 报 `Encoder cache miss`）；请等待 MRV2 搬运消费者合入或切换默认单级缓存 / EPD 分离。
 sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/model_runner_v1.py#L1107-L1279"
   - "vllm-ascend@c09d3e20:vllm_ascend/worker/encoder_acl_graph.py#L257-L368"
@@ -34,8 +34,8 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/encoder_acl_graph.py#L335-L450"
   - "vllm-ascend@8b228fa5:vllm_ascend/patch/worker/patch_model_state.py#L1-L48"
   - "vllm@62d4bc3c:vllm/v1/worker/gpu/mm/encoder_runner.py#L250-L290"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/quantization/configs/fp8_config.py#L20-L180"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ec_manager/score_ec_manager.py#L1-L120"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/quantization/configs/fp8_config.py#L20-L180"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

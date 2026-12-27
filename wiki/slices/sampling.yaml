@@ -44,9 +44,9 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/sample/sampler.py#L18-L115"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L50-L74"
   - "vllm@62d4bc3c:vllm/v1/worker/gpu/sample/sampler.py#L42-L100"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38"
-  - "vllm@c410543d:vllm/v1/worker/gpu/sample/sampler.py#L42-L100"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L38"
+  - "vllm@65ada0c4:vllm/v1/worker/gpu/sample/sampler.py#L42-L100"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/sample/apply_top_k_top_p.py#L1-L83"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

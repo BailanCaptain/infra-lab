@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="两个头各算一遍（位置 2，数为示意）：q、k、v 的 4 个数按列切成两半，头 0 用前两个数、头 1 用后两个数，各自打分（除以 √2）、softmax、汇合 v；头 0 的权重大部分给位置 0，头 1 在位置 0、1 之间平分；两个头的输出拼回 4 个数，再乘输出权重回到隐藏宽度">
-  <title>两个头各算一遍（位置 2，数为示意）：q、k、v 的 4 个数按列切成两半，头 0 用前两个数、头 1 用后两个数，各自打分（除以 √2）、softmax、汇合 v；头 0 的权重大部分给位置 0，头 1 在位置 0、1 之间平分；两个头的输出拼回 4 个数，再乘输出权重回到隐藏宽度</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 480" width="900" height="480" role="img" aria-label="两个头各算一遍（位置 2，数为示意）：q、k、v 的 4 个数按列切成两半，头 0 用前两个数、头 1 用后两个数，各自打分（除以 √2）、softmax、汇合 v；头 0 权重主要落在位置 0（0.73），头 1 权重为 0.40/0.40/0.20（位置 0、1 并列领先）；两个头的输出拼回 4 个数，再乘输出权重回到隐藏宽度">
+  <title>两个头各算一遍（位置 2，数为示意）：q、k、v 的 4 个数按列切成两半，头 0 用前两个数、头 1 用后两个数，各自打分（除以 √2）、softmax、汇合 v；头 0 权重主要落在位置 0（0.73），头 1 权重为 0.40/0.40/0.20（位置 0、1 并列领先）；两个头的输出拼回 4 个数，再乘输出权重回到隐藏宽度</title>
   <defs><marker id="attention-heads-ah-token" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--color-token, #087f73)"/></marker></defs>
   <rect x="30" y="140" width="410" height="250" rx="16" fill="none" stroke="var(--color-line-strong, #b8bcb5)" stroke-width="1.5"/>
   <text x="46" y="128" font-family="'Inter Variable','Noto Sans SC',system-ui,sans-serif" font-size="15" font-weight="700" fill="var(--color-ink, #17211f)">头 0：前两个数</text>

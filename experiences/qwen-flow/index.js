@@ -242,6 +242,7 @@ p.sub{color:var(--ink-secondary);font-size:12.6px;line-height:1.58;margin:0 0 10
 .tok-badge.active{border-color:var(--signal);border-width:1.5px;background:var(--bg-elevated);color:var(--signal)}
 #stage.inseg>#title,#stage.inseg>#legend,#stage.inseg .l:not(.seg){display:none!important}
 #dotcard{position:absolute;display:none;background:color-mix(in srgb,var(--bg-elevated) 97%,transparent);border:1px solid var(--hairline-strong);border-top:2.5px solid var(--dot-accent,var(--signal));border-radius:8px;padding:9px 13px;z-index:6;box-shadow:0 10px 28px rgba(17,19,21,.10);overflow-y:auto;scrollbar-width:thin}
+#dotcard.is-scrollable{pointer-events:auto}
 .dot-tag{font:700 12.8px/1.32 var(--sans);color:var(--ink-primary)}
 .dot-shape{font:11.6px/1.46 var(--sans);color:var(--ink-secondary);margin-top:3.5px;padding-left:42px;text-indent:-42px}
 .dot-shape>i{display:inline-block;min-width:38px;padding:0 4px;margin-right:4px;text-indent:0;font-style:normal;font-weight:700;font-size:10px;color:var(--ch-token);background:var(--ch-token-wash);border-radius:3px;text-align:center;line-height:1.4}
@@ -624,7 +625,10 @@ export async function mountQwenExperience(host, opts = {}) {
           siteMode,
           initialStep: 0,
           onVariantChange: (v) => applyVariantSwitch(v, { notify: true }),
-          onReload: () => boot(),
+          onReload: () => {
+            preservedPlay = { ...livePlayState };
+            boot();
+          },
           onFirstFrame: notifyReady,
         });
       })
@@ -663,7 +667,7 @@ export async function mountQwenExperience(host, opts = {}) {
     const ffnLabel = variant === '30b-a3b' ? '128选8 MoE' : segShortTitle(segByN(12), variant);
     const mapHtml = `
       <section id="map">
-        <div class="mh"><b>ARCHITECTURE MAP · 本章地图</b><span>16 段实算 · 点击直达</span></div>
+        <div class="mh"><b>ARCHITECTURE MAP · 本章地图</b><span>16 段演示（L00 全维实算，折叠层与候选打分为教学简化）· 点击直达</span></div>
         ${mrow('mrow-2', '输入', [mbox(1), mbox(2)])}
         <div class="mlayer">
           <div class="top">
@@ -1255,7 +1259,10 @@ export async function mountQwenExperience(host, opts = {}) {
           onVariantChange: (v) => {
             applyVariantSwitch(v, { notify: true });
           },
-          onReload: () => boot(),
+          onReload: () => {
+            preservedPlay = { ...livePlayState };
+            boot();
+          },
           onFirstFrame: notifyReady,
         });
         if (curSeg > 0) locateInSeg(curSeg, elapsed - segStarts[curSeg - 1], true, 'none');

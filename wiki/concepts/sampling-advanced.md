@@ -91,7 +91,7 @@ updated: '2026-12-02'
 
 基础的[采样入门](sampling.md)（也可在[模型探索 3D 沙盘](#/model)末尾直观查看输出头到选词的衔接）已经讲清了单个温度参数和贪心解码怎样工作。但在真实线上推理中，只调温度往往管不住模型：低温度容易陷入复读机死循环，高温度又会在低概率词上胡言乱语；评测和生成式打分任务需要拿回精确的候选对数概率（`Logprobs`，候选概率取自然对数）；而机器翻译或结构化摘要有时需要同时维护多条高概率候选路径。
 
-**高阶采样（Advanced Sampling）**覆盖单步选词管线与外层多路径搜索两层机制：在单步内，`Sampler`（采样器）对输出头 `lm_head` 产出的全词表原始打分（`logits`）依次施加改分与惩罚（白名单、禁词、偏置、重复惩罚及自定义处理器）、筛选候选（`min_p`、`top_k`、`top_p`）并记录 `Logprobs`；在单步引擎之外，入口层还可循环扩展多条候选路径并按联合概率剪枝（如 V1 外置束搜索 **Beam Search**）。在昇腾 NPU 上，每多开一项采样特性都可能决定请求走 **约 `1 ms` 异步快路径**还是掉进 **CPU–NPU 同步慢路径**。
+**高阶采样（Advanced Sampling）**覆盖单步选词管线与外层多路径搜索两层机制：在单步内，`Sampler`（采样器）对输出头 `lm_head` 产出的全词表原始打分（`logits`）依次施加改分与惩罚（白名单、禁词、偏置、重复惩罚及自定义处理器）、筛选候选（`min_p`、`top_k`、`top_p`）并记录 `Logprobs`；在单步引擎之外，入口层还可循环扩展多条候选路径并按联合概率剪枝（如 V1 外置束搜索 **Beam Search**）。在昇腾 NPU 上，每多开一项采样特性都可能决定 Top-k/Top-p 排序核走 **约 `1 ms` 快路径**（注：仅指 `sort+mask` 算子耗时，非整条异步管线）还是掉进回退慢路径。
 
 ## `Sampler.forward` 为什么严格区分「不可保序」与「可保序」？
 
@@ -103,9 +103,9 @@ file: sampling-adv-fig-pipeline
 
 `temperature < 1e-5` 判断的是 `SamplingParams` 预处理后的温度。合法的正温度若小于 `0.01` 会先升到 `0.01`。要走贪心分支，应显式传 `0`。这会影响下列处理步骤。
 
-1. **不可保序阶段（贪心也会受影响）**：依次施加 `allowed_token_ids` 白名单、`bad_words` 禁词、`min_tokens`（未达最短长度前屏蔽 **EOS** 结束标记，End of Sequence）、`logit_bias` 分数偏置、`is_argmax_invariant() == False` 的自定义处理器，以及三类重复惩罚。这些步骤都会改变谁是最高分，因此必须在 `greedy_sample`（`argmax`）之前完成。
+1. **不可保序阶段（贪心也会受影响）**：依次施加 `allowed_token_ids` 白名单、`bad_words` 禁词、`min_tokens`（未达最短长度前屏蔽 **EOS** 结束标记，End of Sequence）、`logit_bias` 分数偏置、`is_argmax_invariant() == False` 的自定义处理器、三类重复惩罚，以及思考预算干预（`thinking_token_budget`）。这些步骤都会改变谁是最高分，因此必须在 `greedy_sample`（`argmax`）之前完成，整批贪心快退同样会受思考预算约束。
 2. **整批贪心快退**：若整批请求都是贪心（`sampling_metadata.all_greedy`），算完 `argmax` 就直接返回，跳过温度除法、`min_p`、全词表排序与随机数生成。**只要同一批里混进 1 条随机请求，整批就必须跑完随机采样管线**，最后再用 `torch.where(temperature < 1e-5, greedy, random)` 挑回贪心结果。
-3. **可保序阶段（仅影响随机采样）**：温度缩放（`logits /= temperature`）、`is_argmax_invariant() == True` 的自定义处理器（含 `min_p`）与 Top-k / Top-p 截断都不改变最高分冠军，因此统一排在贪心分支之后。思考预算（`thinking_token_budget`）则在筛选与罚分之后按预算抬高思考结束串分数。另外，[结构化输出](structured-output.md#每张卡把-bitmask-作用到-logits)在进入 `Sampler` 之前就先把非法词压成 $-\infty$，所以默认的原始 `logprobs` 不会撤销已施加的文法掩码。
+3. **可保序阶段（仅影响随机采样）**：温度缩放（`logits /= temperature`）、`is_argmax_invariant() == True` 的自定义处理器（含 `min_p`）与 Top-k / Top-p 截断都不改变最高分冠军，因此统一排在贪心分支之后。另外，[结构化输出](structured-output.md#每张卡把-bitmask-作用到-logits)在进入 `Sampler` 之前就先把非法词压成 $-\infty$，所以默认的原始 `logprobs` 不会撤销已施加的文法掩码。
 
 ## 白名单、禁词与分数偏置：改偏好 vs 删候选
 
@@ -122,7 +122,7 @@ file: sampling-adv-fig-pipeline
 - **分数偏置**：给猫 `-2`（变 `1`）、给你 `+0.5`（变 `2.5`），贪心采样立刻从猫改选你；随机路径还要再走温度、截断和 Softmax，因此 `+0.5` 不是“概率加 `0.5`”。
 - **白名单**：只允许猫、你时，其余四项变 $-\infty$，在 $T=1$ 下概率直接归一为猫 $\approx 0.731$、你 $\approx 0.269$。即使白名单只留 2 个编号，引擎仍构造整张 `[batch_size, vocab_size]` 掩码，**不会缩小词表或省掉 `lm_head` 计算**；要约束完整多 token 标签或 JSON 语法，应使用[结构化输出](structured-output.md)。
 - **禁词的分词与匹配边界**：服务对每个禁词做两次不带特殊标记的分词——去前导空白后直接编码，以及前面补 1 个空格再编码（仅在首编号不同且长度相同时保留空格变体）。若禁「喜欢猫」（两枚 token），生成「喜欢」时尚不拦截，直到末尾已有「喜欢」才屏蔽下一枚「猫」；单 token 禁词则每步屏蔽。匹配**不跨提示词与输出边界**，也不做大小写或同义词审查。
-- **多限制叠加冲突**：执行顺序是白名单 → 禁词 → 最少长度 → 偏置 → 罚分。$-\infty$ 加任何有限偏置仍是 $-\infty$，正偏置救不回被屏蔽的词；偏置改变正负号还会影响后续 `repetition_penalty` 的乘/除分支。若白名单、禁词、`min_tokens` 或结构化输出交集为空（全 $-\infty$），或白名单未放行 EOS，生成会卡死或一直跑满 `max_tokens`。
+- **多限制叠加冲突**：执行顺序是白名单 → 禁词 → 最少长度 → 偏置 → 罚分。$-\infty$ 加任何有限偏置仍是 $-\infty$，正偏置救不回被屏蔽的词；偏置改变正负号还会影响后续 `repetition_penalty` 的乘/除分支。若白名单、禁词、`min_tokens` 或结构化输出交集为空（全 $-\infty$），或白名单未放行 EOS，生成会异常退化或一直跑满 `max_tokens`（注：`MinTokensLogitsProcessor` 与结构化输出联用时，若屏蔽停止词导致全行无合法候选，会临时放行原本分数有限的停止词以避开死锁）。
 
 ## 三类重复惩罚：公式差别与小算例
 
@@ -162,7 +162,7 @@ file: sampling-adv-fig-penalties-shift
 
 温度缩放后，为砍掉长尾噪声词，采样器严格按 **`min_p` → `top_k` → `top_p`** 顺序过滤，把落选位置的 logits 原地置为 $-\infty$。三项关闭值分别为 `min_p=0`、`top_k=0` 或 `-1`、`top_p=1`；当 `top_k > vocab_size` 时，输入批次路径按词表大小截断。
 
-- **`min_p`（相对峰值门槛）**：先做一次 Softmax 找出本步最高概率 $p_{\max} = \max_v p_v$，凡 $p_v < \text{min\_p} \cdot p_{\max}$ 的候选一律剔除。分布尖峰时（如 $p_{\max} = 0.90$、$\text{min\_p} = 0.1$）门槛拉高到 `0.09` 迅速收紧；分布平坦时（$p_{\max} = 0.20$）门槛放宽到 `0.02` 保留多样性。因 $p_{\max} \ge \text{min\_p} \cdot p_{\max}$，`MinPLogitsProcessor.is_argmax_invariant()` 恒为 `True`。**投机解码限制**：非贪心且归一化后的有效 `min_p > 1e-5` 时与 `speculative_config` 互斥被拒；贪心请求（`temperature=0`）会先将合法 `min_p` 归零再进检查，因此 `temperature=0, min_p=0.1` 放行，而非法 `min_p=1.1` 在归零前就会报错。
+- **`min_p`（相对峰值门槛）**：先做一次 Softmax 找出本步最高概率 $p_{\max} = \max_v p_v$，凡 $p_v < \text{min\_p} \cdot p_{\max}$ 的候选一律剔除。分布尖峰时（如 $p_{\max} = 0.90$、$\text{min\_p} = 0.1$）门槛拉高到 `0.09` 迅速收紧；分布平坦时（$p_{\max} = 0.20$）门槛放宽到 `0.02` 保留多样性。因 $p_{\max} \ge \text{min\_p} \cdot p_{\max}$，`MinPLogitsProcessor.is_argmax_invariant()` 恒为 `True`。**投机解码限制**：在 `v0.30.0`–`v0.34.0` 中，非贪心且归一化后的有效 `min_p > 1e-5` 时与 `speculative_config` 互斥被拒（贪心请求 `temperature=0` 会先将合法 `min_p` 归零再进检查，因此 `temperature=0, min_p=0.1` 放行，而非法 `min_p=1.1` 在归零前就会报错）；`main` 已移除这条统一的入口拦截，但昇腾各后端的实际投机支持仍以具体运行器实现为准。
 - **`top_k`（固定名次门槛与同分并列）**：只保留最高的前 $k$ 档。上游 PyTorch 排序掩码路径以第 $k$ 大分数为门槛，仅屏蔽**严格低于**门槛的词。若示意分数为 `[5, 4, 4, 1]` 且 `k=2`，并列的两项 `4` 会一并保留（共留 `3` 项）。
 - **`top_p`（核采样，Nucleus Sampling）与重归一差异**：将概率排序并累加，丢弃落在累计阈值之外的长尾，并强制保留最大概率词防止全空。**在 `v0.30.0` 主基线上，上游 PyTorch 与昇腾普通排序路径在 `top_k + top_p` 联合截断上存在数值分岔**：上游先按 `top_k` 屏蔽后**在保留集上重算 Softmax** 再做 `top_p`；`vllm-ascend` `v0.30.0`（及 `v0.32.0rc`）的 `_apply_top_k_top_p_pytorch` 只在过滤前算一次 Softmax，随后沿用过滤前概率做 `top_p`（仅开启[批不变模式](batch-invariance.md) `VLLM_BATCH_INVARIANT=1` 才回退上游路径；高版本 `v0.34.0` / `main` 的 MRV2 演进见文末切片）。
 
@@ -181,7 +181,7 @@ file: sampling-adv-fig-topk-topp-renorm
 
 `thinking_token_budget` 是面向推理模型的逐请求顶层字段（Chat / Completions / `SamplingParams` 均支持），默认 `None`。HTTP 省略、`null` 或 `-1` 表示不限制，非负整数有效（含 `0`），用于限制**思考段最多继续生成多少 token**。它与 `max_tokens`（到达直接截断整条请求）、模板 `reasoning_effort`（提示模型少思考）以及流式隐藏思考字段（仅改返回格式，见[流式输出](streaming-output.md#隐藏思考少思考和不思考是同一个开关吗)）分属不同层次。
 
-- **机制与预算计数**：服务需通过 `--reasoning-parser` 或 `--reasoning-config`（指定 `reasoning_start_str` / `reasoning_end_str`，由服务分词）建立起止边界。若提示词已带未闭合的思考段，开始标记后的已有位置也计入预算。一旦模型未提前结束且用满预算，采样器会在常规筛选与罚分**之后**，按结束串的 token 序列逐枚抬高对应分数（结束串可含过渡文字，不是发 EOS 或前端截断），迫使模型闭合思考并进入正文回答。
+- **机制与预算计数**：服务需通过 `--reasoning-parser` 或 `--reasoning-config`（指定 `reasoning_start_str` / `reasoning_end_str`，由服务分词）建立起止边界。若提示词已带未闭合的思考段，开始标记后的已有位置也计入预算。一旦模型未提前结束且用满预算，采样器会在重复惩罚**之后**、贪心与温度分流**之前**，按结束串的 token 序列逐枚抬高对应分数（结束串可含过渡文字，不是发 EOS 或前端截断），迫使模型闭合思考并进入正文回答。
 - **总长度预留与约束边界**：设预算为 `4` 枚、结束标记占 `2` 枚；若把 `max_tokens` 也设成 `4`，请求会先因长度截断，连结束标记都写不完，更无答案空间。总输出上限必须覆盖「预算 + 结束标记 + 答案」。强制改分不能与白名单或结构化输出禁止结束编号相冲突；`thinking_token_budget=0` 也不等价于模型模板的 `enable_thinking=false`。在 `v0.30.0` 主基线上，昇腾普通采样与 MTP 验证均已完整接通预算状态创建、刷新与消费（投机解码路径会把草稿候选与额外 token 位置纳入预算状态推进）。
 
 ## Logprobs 四模式、扁平容器与指定编号查询
@@ -193,7 +193,7 @@ file: sampling-adv-fig-beam-logprobs
 对数概率是条件概率 $p$ 的自然对数 $\ln(p) \le 0$，越接近 `0` 概率越高，取 $\exp(\text{logprob})$ 可还原概率。沿用 6 词示意，同一枚「猫」在不同抓取口径下的数值完全不同：原始分布 $p \approx 0.634$ 对应 $\ln(0.634) \approx -0.456$；经 $T=1, k=3, p=0.8$ 截断后的分布 $p \approx 0.731$ 对应 $\ln(0.731) \approx -0.313$。只返回前 $k$ 名时它们之和通常小于 `1`，不可直接再归一冒充全词表概率。整句累计对数概率等价于各步条件概率连乘，既不是事实正确率，也不能直接作为不同长度回答的公平评分。
 
 - **四种服务级模式（`--logprobs-mode`）**：`raw_logprobs`（默认）在采样器入口抓取，早于罚分、温度与截断；`processed_logprobs` 抓取处理后分布（纯贪心路径不做随机温度与截断，不会把所选词强变成概率 `1`）。`raw_logits` 与 `processed_logits` 返回未归一化打分，可为正数，不可取 $\exp$ 当概率，但内部字段名仍叫 `logprob` 且累计字段仍直接相加。HTTP 普通返回会把低于 `-9999` 的值（含 $-\infty$）夹到 `-9999`。提示词的 `prompt_logprobs` 见 [Prefill](prefill.md#提示词已经给定为什么还要算它的概率)。
-- **前 $k$ 名 vs 指定编号（`logprob_token_ids`）**：请求前 $k$ 名时，若实际抽中的词不在前 $k$ 名里也会一并附上，因此至多返回 $k+1$ 个不同编号；设 `0` 仍记录所选词，仅 `None`/`false` 关闭。传入 `logprob_token_ids`（最多 `128` 项，`0 <= id < vocab_size`）走 `gather_specific_token_logprobs` 定向采集，只观察这些编号而不限制生成；其 `rank` 按列表枚举填入（若与所选词重合还可能覆盖名次），不能当真实词表排名。
+- **前 $k$ 名 vs 指定编号（`logprob_token_ids`）**：在引擎内部结果字典里请求前 $k$ 名时，若实际抽中的词不在前 $k$ 名里也会一并附上，因此至多返回 $k+1$ 个不同编号；而在 HTTP Chat 响应中，`top_logprobs` 数组最多返回 $k$ 项（实际抽中的词单独放在外层 `token` / `logprob` 字段中）。逐请求设 `0` 仍记录所选词、仅 `None`/`false` 关闭；请求级传 `-1` 在协议上合法（Chat 需同时设 `logprobs=true`）并按全词表大小参与校验，在默认 `--max-logprobs 20` 下会被容量上限拒绝，仅当服务启动时显式放宽 `--max-logprobs -1` 才允许返回全词表。传入 `logprob_token_ids`（最多 `128` 项，`0 <= id < vocab_size`）走 `gather_specific_token_logprobs` 定向采集，只观察这些编号而不限制生成；其 `rank` 按列表枚举填入（若与所选词重合还可能覆盖名次），不能当真实词表排名。
 - **容器与 HTTP 格式**：Python 开启 `flat_logprobs=True`（HTTP 未暴露）时，改用 `FlatLogprobs` 把 `token_ids`、`logprobs`、`ranks`、`decoded_tokens` 存在四条连续数组里，按半开区间 `[start_indices[i], end_indices[i])` 定位每步以降低 Python 小对象垃圾回收（**GC**）开销（所选词命中前 $k$ 时底层数组存两份，按索引取字典时合并）。HTTP Chat 在 `choices[i].logprobs.content` 逐 token 返回 `token / logprob / bytes / top_logprobs`（`bytes` 为 UTF-8）；Completion 返回 `tokens / token_logprobs / top_logprobs / text_offset` 四条并行列表。带 `return_tokens_as_token_ids=true` 可用 `token_id:<id>` 避免同名文本键合并。
 - **MTP / 投机解码边界**：MTP 仅保留最终被接受的输出 token 记录，滤掉被拒候选（勿与草稿接受概率混淆）。`v0.30.0` 快照中 `logprob_token_ids` 未贯通候选验证与额外 token 拼接，且 `processed` 模式下额外 token 的 `logprobs_mode_override` 传递存在边界；定向查标签或生成式评分应在非投机实例核验。
 
@@ -235,9 +235,9 @@ $$\text{score}(y) = \frac{\sum_{t} \log p(y_t \mid x, y_{<t})}{\max(L_{\text{eff
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 |---|---|---|
 | **惩罚参数范围与关闭值混淆** | `presence_penalty` / `frequency_penalty` 超出 `[-2, 2]`；`repetition_penalty <= 0`（误传 `0` 关闭）或非有限数 | 入口校验直接报错；关闭 `repetition_penalty` 必须传 `1.0`（HTTP 省略会先继承 `generation_config.json`） |
-| **投机解码与 `min_p` / `logit_bias` / 自定义处理器冲突** | 开启 `speculative_config` 时传有效 `min_p > 1e-5`、任意非空 `logit_bias`（含全 `0`）或显式 `--logits-processors` | 启动或请求校验直接拒绝；纯 entry point 插件在投机 Worker 静默跳过 `apply` 仅留 `MinTokensLogitsProcessor` |
+| **投机解码与 `min_p` / `logit_bias` / 自定义处理器冲突** | `v0.30.0`–`v0.34.0` 开启 `speculative_config` 时传有效 `min_p > 1e-5`、任意非空 `logit_bias`（含全 `0`）或显式 `--logits-processors`（`main` 已移除 `min_p`/`logit_bias` 的统一入口拦截，但昇腾各后端支持仍待按路径核验） | 触发拦截版本下启动或请求校验直接拒绝；纯 entry point 插件在投机 Worker 静默跳过 `apply` 仅留 `MinTokensLogitsProcessor` |
 | **白名单 / 禁词 / 偏置校验越界** | 非整数偏置键、越界 token ID、`allowed_token_ids=[]`、`bad_words` 含空串或超 `VLLM_MAX_NUM_BAD_WORDS`（默认 `128`） | 报 `out-of-vocab token ids`、`allowed_token_ids is not None and empty!` 或 `Too many bad words`；先用 `/tokenize` 核对单枚编号 |
-| **Logprobs 与 Beam 上限门槛** | Chat 设 `top_logprobs` 未开 `logprobs=true`；请求超 `--max-logprobs`（默认 `20`）；`logprob_token_ids` 超 `128` 或配 beam / MTP | 报参数校验错；Beam Search 必须保证 `2 * beam_width <= max_logprobs`；定向查标签请避开 MTP 实例 |
+| **Logprobs 与 Beam 上限门槛** | Chat 设 `top_logprobs` 未开 `logprobs=true`；请求超 `--max-logprobs`（默认 `20`）；`logprob_token_ids` 超 `128` 或配 beam | 前述非法组合报参数校验错；Beam Search 必须保证 `2 * beam_width <= max_logprobs`；另注意 MTP 不会被参数校验直接拒收，但 `v0.30.0` 未端到端贯通 `logprob_token_ids` 采集，定向查标签请避开 MTP 实例 |
 | **缺少 `triton-ascend` 或批量独立 `seed` 降速** | 环境 `HAS_TRITON=False` 导致惩罚退回 PyTorch scatter；或同批请求各带独立 `seed` 触发 `for` 循环 | `AscendSampler.apply_penalties` 告警退回慢路径；生产环境须预装 `triton-ascend` 并仅在严格验收时开 `VLLM_BATCH_INVARIANT=1` |
 | **Beam Search 入口组合限制** | 传入预计算嵌入、开启水印、Completion `stream=true` 或独立 Chat render 配合 `use_beam_search=true` | 抛 `NotImplementedError` 或参数拒绝；Completion 流式与 HTTP beam 文法均不支持 |
 

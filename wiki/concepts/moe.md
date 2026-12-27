@@ -91,7 +91,7 @@ file: moe-intuition
 
 图里有三件事值得记住。第一，本页采用权重常驻部署：发给专家的是这个 token 的隐藏向量，专家权重留在所在设备上。第二，没被这个 token 选中的专家不为它计算，但仍可能服务同批的其他 token，参数也仍占着显存。第三，出口把几个专家的输出**按权重相加**，这一层保持相同的隐藏宽度，后续层无需因专家数改变输入形状。同一个 token 进入下一层 MoE 时，那一层有自己的 router 和自己的一池专家，要重新打分选人。
 
-这一池要经过 router 打分、才有机会被选中的专家叫**路由专家**（routed expert），图里就是全部 `6` 个候选（在 `Qwen3-30B-A3B` 中则是每层全部 `128` 个候选）：**它指整个可供挑选的集合，不是某个 token 这一次选中的那 2 个或 8 个子集**。像 `Qwen3-30B-A3B` 这样的纯路由稀疏 MoE 只设路由专家（`num_shared_experts = 0`）；另一些模型（如 DeepSeek-V3 与 GLM-5.3-Flash）还会额外配**共享专家**（shared expert，不经 router 竞争、所有 token 都要经过的固定前馈分支），在后文[偏置路由、分组选择与共享专家变体](#偏置路由分组选择与共享专家变体)展开。
+这一池要经过 router 打分、才有机会被选中的专家叫**路由专家**（routed expert），图里就是全部 `6` 个候选（在 `Qwen3-30B-A3B` 中则是每层全部 `128` 个候选）：**它指整个可供挑选的集合，不是某个 token 这一次选中的那 2 个或 8 个子集**。像 `Qwen3-30B-A3B` 这样的纯路由稀疏 MoE 只设路由专家（配置中未设共享专家，即无 `shared_expert_intermediate_size`）；另一些模型（如 DeepSeek-V3 与 GLM-5.3-Flash）还会额外配**共享专家**（shared expert，不经 router 竞争、所有 token 都要经过的固定前馈分支），在后文[偏置路由、分组选择与共享专家变体](#偏置路由分组选择与共享专家变体)展开。
 
 ## 为什么需要 MoE，代价在哪？
 
@@ -119,7 +119,7 @@ file: moe-intuition
 
 **标准 Softmax Top-k 重归一路由（`Qwen3-30B-A3B` 采用）按下图分五步完成：router 先给全池专家打分并转为概率，挑出前 `k` 个后将入选概率重归一化，最后把选中专家的输出按权重相加。** 重归一化（`norm_topk_prob = true`）使入选专家的组合权重在数学上和为 `1`；router 分数既**决定选谁**，也决定**按什么组合权重合并**。
 
-下面取选出专家 2、3 的单个 token（即后文批示例里的「了」，隐藏向量缩成 `4` 维，数均为教学演示所编，算法与 `Qwen3-30B-A3B` 的 `128` 选 `8` 完全一致；可直接点击图中步进控件交互演算）走一遍 `6` 选 `2` 标准路径：
+下面取选出专家 2、3 的单个 token（即后文批示例里的「了」，隐藏向量缩成 `4` 维，数均为教学演示所编，算法与 `Qwen3-30B-A3B` 的 `128` 选 `8` 完全一致）走一遍 `6` 选 `2` 标准路径：
 
 ```wiki-diagram
 file: moe-router-calc-qwen3
@@ -151,7 +151,7 @@ $$p_j = \frac{e^{z_j}}{\sum_{m=1}^{N} e^{z_m}}, \qquad S = \text{TopK}_k(p_j), \
 
 六个专家足够算清一次路由选择，却看不出稀疏模型为什么能存下数百亿参数。下面换到 `v0.30.0` 主基线的标准 MoE 标尺 **`Qwen3-30B-A3B`**，沿用上式路由规则放大到真实规模。
 
-**在 `Qwen3-30B-A3B` 上，全部 `48` 层均为纯稀疏 MoE（无前几层稠密 FFN、零共享专家 `num_shared_experts = 0`）：隐藏宽度 `H = 2048`，每层设 `128` 个路由专家、单专家中间维 `I_moe = 768`，每个 token 经全量 FP32 Softmax 选出 `top_k = 8` 个并重归一（`norm_topk_prob = true`，8 项权重在数学上和为 `1`）。全模型总参数约 `30.5B`，单 token 激活参数约 `3.3B`。**
+**在 `Qwen3-30B-A3B` 上，全部 `48` 层均为纯稀疏 MoE（无前几层稠密 FFN、无共享专家，配置中不含 `shared_expert_intermediate_size`）：隐藏宽度 `H = 2048`，每层设 `128` 个路由专家、单专家中间维 `I_moe = 768`，每个 token 经全量 FP32 Softmax 选出 `top_k = 8` 个并重归一（`norm_topk_prob = true`，8 项权重在数学上和为 `1`）。全模型总参数约 `30.5B`，单 token 激活参数约 `3.3B`。**
 
 先用上节同一口径算清 `Qwen3-30B-A3B` 单层与全模型的静态参数规模（仅计路由专家 `gate` / `up` / `down` 三片无偏置矩阵；完整模型分项核算见 [HF 模型目录解剖](hf-model-anatomy.md#完整算账对照qwen3-8b-vs-qwen3-30b-a3b)）：
 
@@ -167,7 +167,7 @@ $$P_{\text{expert}} = 3 \times H \times I_{\text{moe}} = 3 \times 2{,}048 \times
 
 注意上表里 `8 / 128 = 6.25%` 只描述路由专家矩阵的激活占比，不能拿整模总参数直接乘 `8 / 128` 当成单 token 计算量：注意力、router 与共享专家（若有）都由每个 token 全量参与，而入口词表 Embedding 则是按 token 编号查行，不应把整张词表当成每 token 矩阵乘。三个关键工程特征让 `Qwen3-30B-A3B` 成为理解稀疏 MoE 的最干净标尺：
 
-1. **零共享专家，无双支合并开销**：`num_shared_experts = 0`，没有独立的共享分支投影与多流重叠路径，路由分支加权求和就是整层前馈输出。
+1. **零共享专家，无双支合并开销**：未配置 `shared_expert_intermediate_size`（0 共享专家），没有独立的共享分支投影与多流重叠路径，路由分支加权求和就是整层前馈输出。
 2. **全量 FP32 Softmax + Top-8 重归一**：每层 router 仅 `[2048, 128]`（`262,144` 个参数），全池做 FP32 Softmax 后直接取 Top-8 并除以这 `8` 项之和，使组合权重在数学上和为 `1`（浮点计算受舍入影响）；没有分组选择（`n_group`）也没有额外缩放因子。
 3. **小专家、高稀疏度**：单个专家仅 `9.0 MiB`（BF16），单层放 `128` 个却只激活 `8` 个（`1/16`），训练期依靠极小辅助损失系数（`router_aux_loss_coef = 0.001`）约束均衡；推理期跨卡走专家并行（EP）时，仍需配合通信调度与负载均衡机制。
 
@@ -247,7 +247,7 @@ file: moe-fig-router-shared-flow-qwen3
 
 | 边界项 / 常见踩坑 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 |---|---|---|
-| **不支持的路由器打分函数** | `scoring_func` 不在 `softmax`、`sigmoid`、`sqrtsoftplus` 三者之内 | `router_factory.py` 直接拒绝报错；须与模型 `config.json` 声明一致 |
+| **不支持的路由器打分函数** | `scoring_func` 不在 `softmax`、`sigmoid`、`sqrtsoftplus` 三者之内 | 经 `router_factory.py` 回落后在 `grouped_topk_router.py` 抛 `ValueError` 拦截；须与模型 `config.json` 声明一致 |
 | **模块化 MoE 两端排布或能力失配** | 通信端 `prepare` 与计算端 `experts` 的 `activation_format`（`Standard` / `BatchedExperts`）不一致、`BatchedExperts` 缺容量参数，或向 DeepEP 低时延传 `defer_input_quant=True` | 触发配对检查抛 `ValueError` 或 `NotImplementedError`；勿用有效行数冒充容量或重复乘权重 |
 | **共享专家多流重叠与权重复制误判** | 认为开启序列并行（SP）会自动复制共享专家权重，或认为有重叠入口就一定命中 | 权重复制仅由 `enable_shared_expert_dp` 控制；多流重叠受多流配置、LoRA 与量化能力共同约束，需看实际 profiling |
 | **单卡装不下总专家权重 / 跨卡热点拖尾** | 把 MoE 当成按激活参数 `3.3B` 算显存，或跨卡 EP 后未关注热点专家倾斜 | 权重仍按总参数 `30.5B` 常驻 HBM 导致显存溢出（OOM，Out of Memory）；多卡热点不均需配合 [EP](expert-parallel.md) 与 [EPLB](eplb.md) |

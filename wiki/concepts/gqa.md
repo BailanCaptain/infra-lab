@@ -71,7 +71,7 @@ relations:
     note: Q、K 按头完成 QK-Norm 与 RoPE 旋转后，GQA 让同组多个 Q 头共读同一组已旋转的 K 与原样 V
   - to: mla
     kind: alternative-to
-    note: MLA 把每位置历史压成一条共享潜向量、用时按头还原，而不是减少 K、V 的组数
+    note: MLA 缓存压缩潜向量 c_KV 与解耦 k_pe，解码靠矩阵吸收免逐头解压，而不是减少 K、V 的组数
   - to: linear-attention
     kind: alternative-to
     note: 线性注意力不存逐位置的 K、V，而把历史累积进固定大小的递推状态
@@ -230,7 +230,7 @@ export VLLM_USE_MODELSCOPE=True
 vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --enable-expert-parallel --gpu-memory-utilization 0.85
 ```
 
-启动后分别核对 `Available KV cache memory` 和 `NPU KV cache size`。若初始化中止，先查头数整除断言。启用相关功能时再查 `_check_mooncake_c8_kv_cache_quant` 与 `_validate_target_dcp_config`。
+启动后分别核对 `Available KV cache memory` 和 `NPU KV cache size`。若初始化中止，先查头数整除断言。启用相关功能时再查 `_check_mooncake_c8_kv_cache_quant` 与 `_validate_model_pcp_dcp_config`（`v0.34.0+` 拆出 `_validate_target_dcp_config`）。
 
 ## 对照源码
 

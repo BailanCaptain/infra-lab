@@ -170,7 +170,7 @@ file: structured-output
 
 - **编译文法**：在引擎进程（`EngineCore`）CPU 线程池里异步编译，编好前请求停在等待状态；相同 schema 可命中编译缓存。
 - **每步填 bitmask**：`EngineCore` 派发本步 NPU 前向后，趁 NPU 计算时在 CPU 上为受约束请求填表；填得比前向慢，采样就得等它。
-- **把 bitmask 作用到 logits**：在昇腾 `v0.30.0` 主基线默认的第一代执行器 `MRV1`（`model_runner_v1`）下，会把整张 logits 拷回宿主机 CPU 改写再拷回 NPU；显式开启 `VLLM_USE_V2_MODEL_RUNNER=1`（或在 `v0.34.0` / `main` 默认全量 `MRV2` 下）则改走 NPU 原地 **Triton** 融合核，零 logits 往返。
+- **把 bitmask 作用到 logits**：在昇腾 `v0.30.0` 主基线默认的第一代执行器 `MRV1`（`model_runner_v1`）下，会把整张 logits 拷回宿主机 CPU 改写再拷回 NPU；显式开启 `VLLM_USE_V2_MODEL_RUNNER=1`（`v0.32.0rc` 起昇腾默认切至 `MRV2`，`v0.34.0` 与 `main` 物理移除 `MRV1`）则改走 NPU 原地 **Triton** 融合核，零 logits 往返。
 - **与投机解码配合**：[投机解码](speculative-decoding.md)草拟出的多个候选位置各占一行 bitmask；草稿本身不受文法约束，非法草稿会在验证前被截断。
 - **异步调度推迟整批采样**：开启[异步调度](async-scheduling.md)后，只要本步批里有受约束请求依赖上一步未确认的占位 token，整批采样都会推迟等待上一步结果回传并填完 bitmask。
 
@@ -191,7 +191,7 @@ file: structured-output
 
 **不一定。工具解析器（`tool_call_parser`）把生成文本拆成函数名和参数，结构化输出则在生成过程中限制下一步能写什么。** 例如工具 `check` 要求布尔参数 `ok`，解析器能从文本里拆出 `{"ok":"yes"}`，并不表示字符串 `"yes"` 满足布尔类型；应用端仍须校验参数并自行执行函数。
 
-当走通用工具调整路径且 `tool_choice` 为 `required` 或指定函数名时，框架会把工具 schema 转成 JSON 约束；采用专用标签格式的模型则通过 **structural tag（结构标签）** 在标签内外切换约束。注意区分两处 `strict` 字段：`response_format.json_schema.strict` 管回答格式，`tools[].function.strict` 管某个工具的参数要求——后者生效须同时满足：解析器声明支持的模型格式、环境变量 `VLLM_ENFORCE_STRICT_TOOL_CALLING` 为真（`v0.30.0` 默认 `True`）、带工具且 `tool_choice != "none"`（`auto` 另需启用 `--enable-auto-tool-choice` 且至少一个工具 `strict=true`）。模板、解析器与插件的分工见 [API 入口工具链](api-server-entry.md#工具模板解析器和插件分别接在哪一侧)。
+当走通用工具调整路径且 `tool_choice` 为 `required` 或指定函数名时，框架会把工具 schema 转成 JSON 约束；采用专用标签格式的模型则通过 **structural tag（结构标签）** 在标签内外切换约束。注意区分两处 `strict` 字段：`response_format.json_schema.strict` 在入口协议层（`entrypoints/generate/base/protocol.py`）并不会透传给文法引擎，真正生效的是 `tools[].function.strict`——后者须同时满足：解析器声明支持的模型格式、环境变量 `VLLM_ENFORCE_STRICT_TOOL_CALLING` 为真（`v0.30.0` 默认 `True`）、带工具且 `tool_choice != "none"`（`auto` 另需启用 `--enable-auto-tool-choice` 且至少一个工具 `strict=true`）。模板、解析器与插件的分工见 [API 入口工具链](api-server-entry.md#工具模板解析器和插件分别接在哪一侧)。
 
 ## 一个带 JSON Schema 的请求怎样走完五步？
 
@@ -207,7 +207,7 @@ file: structured-output
 
 请求进入引擎核心进程 `EngineCore` 后，由 `StructuredOutputManager` 交给线程池异步编译（线程数取 `max(1, (cpu_count() + 1) // 2)`，至少 `1` 个；`xgrammar` 编译器内部最多另开 `8` 线程，并按 `VLLM_XGRAMMAR_CACHE_MB` 默认 `512 MiB` 缓存编译结果）。编好前请求停在 `WAITING_FOR_STRUCTURED_OUTPUT_GRAMMAR` 状态，调度器每轮最多等 `100 微秒` 检查完成状态（这是单次检查上限，不是编译耗时）。若是 `external_launcher`（外部多进程分布式启动模式，每个 TP rank 独立跑调度器），为避免各卡放行时刻错位，编译改为同步执行。
 
-位图宽度严格对齐模型 logits 的列数。`Qwen3-8B` 词表 `151,936` 恰好是 `32` 的整数倍（$151{,}936 \div 32 = 4{,}748$ 个 `int32`），每行 bitmask 占 `18,992 B`（约 `18.55 KiB`）；满载 `B = 32` 条非投机请求整块预分配 CPU 缓冲上限仅 $32 \times 18{,}992\text{ B} = 607{,}744\text{ B} \approx \mathbf{593.5\text{ KiB}}$（惰性分配于首次填表）。
+位图宽度严格对齐模型 logits 的列数。`Qwen3-8B` 词表 `151,936` 恰好是 `32` 的整数倍（$151{,}936 \div 32 = 4{,}748$ 个 `int32`），每行 bitmask 占 `18,992 B`（约 `18.55 KiB`）；满载 `B = 32` 条非投机请求的当步有效位图载荷为 $32 \times 18{,}992\text{ B} = 607{,}744\text{ B} \approx \mathbf{593.5\text{ KiB}}$（注意引擎预分配的 CPU 位图缓冲按 `max_num_seqs × (1 + num_spec_tokens)` 计，例如 `max_num_seqs = 256`、无投机时惰性分配约 `4.64 MiB`，与当步实际拷贝的 `B` 行载荷是两笔账）。
 
 ### 3. 每一步：趁前向时在 CPU 上填 bitmask
 
@@ -221,7 +221,7 @@ file: structured-output
 
 $$V_{\text{roundtrip}} = \underbrace{32 \times 151{,}936 \times 2\text{ B}}_{\approx 9.27\text{ MiB (BF16)}} + \underbrace{32 \times 151{,}936 \times 4\text{ B}}_{\approx 18.55\text{ MiB (FP32)}} \approx 27.82\text{ MiB / 卡 / 步}$$
 
-- **`V2` / `v0.34+` NPU 原地 Triton 快路径**：`v0.30.0` 显式设 `VLLM_USE_V2_MODEL_RUNNER=1`（`v0.34.0` 与 `main` 全量默认）时，只向 NPU 单向拷贝受约束行的紧致位图与索引（单请求 `1` 行仅 `18.55 KiB`，满载 `32` 行上限 `593.5 KiB`），由 NPU 原地 Triton 核 `_apply_grammar_bitmask_kernel_impl` 直接在 HBM 上按位改写 $-\infty$，实现 **`0 MiB` logits 往返**。
+- **`V2` / `v0.32.0rc+` NPU 原地 Triton 快路径**：`v0.30.0` 显式设 `VLLM_USE_V2_MODEL_RUNNER=1`（`v0.32.0rc` 起昇腾默认切至 `MRV2`，`v0.34.0` 与 `main` 物理移除 `MRV1`）时，只向 NPU 单向拷贝受约束行的紧致位图与索引（单请求 `1` 行仅 `18.55 KiB`，满载 `32` 行当步载荷 `593.5 KiB`），由 NPU 原地 Triton 核 `_apply_grammar_bitmask_kernel_impl` 直接在 HBM 上按位改写 $-\infty$，实现 **`0 MiB` logits 往返**。
 
 ```wiki-diagram
 file: structured-output-fig-bitmask-pipeline
@@ -273,9 +273,9 @@ $$T_{\text{exposed}} = \max(0,\; d + t_{\text{mask}} - t_{\text{fwd}})$$
 | **昇腾单后端限制（`auto` 混用报错）** | 引擎首个受约束请求定了 `xgrammar`，后续请求因高级特性解析到 `guidance` | 昇腾补丁直接报 `V1 structured outputs only supports one backend per engine.`；启动时显式指定 `--structured-outputs-config '{"backend": "xgrammar"}'` 或 `"guidance"` |
 | **六类约束互斥与错误关闭写法** | `structured_outputs` 六字段（`json` / `json_object` / `choice` / `regex` / `grammar` / `structural_tag`）全空、多选，或用 `json_object: false` / `choice: []` / `grammar: ""` 关闭 | 抛 `VLLMValidationError`；关闭约束应直接省略或传 `null`，并注意同传 `response_format` 与 `structured_outputs` 会按字段合并导致双约束冲突 |
 | **服务级格式开关与后端兼容限制** | `disable_any_whitespace=true` 仅限显式 `xgrammar` / `guidance`；`disable_additional_properties=true` 仅限显式 `guidance`（含 `auto` 在内均拒） | 启动校验直接报错；`outlines` 无 `json_object`/`grammar`/`structural_tag` 分支，`lm-format-enforcer` 不支持正草稿数 |
-| **请求级空白/额外属性开关静默无效** | 在单条请求 `structured_outputs` 中传 `disable_any_whitespace`、`disable_additional_properties` 或 `whitespace_pattern` | 这三项在 V1 链路中未送进编译器，不会逐请求生效；格式选项须改配服务级 `--structured-outputs-config`，逐请求禁额外属性请写在 schema 的 `"additionalProperties": false` 中 |
+| **请求级空白/额外属性开关静默无效** | 在单条请求 `structured_outputs` 中传 `disable_any_whitespace`、`disable_additional_properties` 或 `whitespace_pattern` | 这三项在 V1 链路中未送进编译器，不会逐请求生效；需禁空白或额外属性时须改配服务级 `--structured-outputs-config` 的 `disable_any_whitespace` / `disable_additional_properties`（服务级基线无 `whitespace_pattern` 字段），逐请求禁额外属性请写在 schema 的 `"additionalProperties": false` 中 |
 | **思考模型未配 `--reasoning-parser`** | 如 `Qwen3-8B` 默认开启思考但启动命令未传 `--reasoning-parser qwen3` | 第 `1` 个输出词起即受 JSON 约束，无法自由输出 `<think>`；须配解析器且保持 `enable_in_reasoning=false` |
-| **`v0.30.0` V1 大批 logits CPU 往返带宽打满** | `MRV1` 默认每步整批搬运 `32×151,936` logits 往返（约 `27.82 MiB/卡/步`） | 高并发开启约束时 Decode 时延骤增；可切 `VLLM_USE_V2_MODEL_RUNNER=1` 或升级至默认全量 MRV2 的 `v0.34.0` / `main` |
+| **`v0.30.0` V1 大批 logits CPU 往返带宽打满** | `MRV1` 默认每步整批搬运 `32×151,936` logits 往返（约 `27.82 MiB/卡/步`） | 高并发开启约束时 Decode 时延骤增；可切 `VLLM_USE_V2_MODEL_RUNNER=1` 或升级至 `v0.32.0rc+`（默认 MRV2；`v0.34.0`/`main` 已移除 MRV1） |
 
 ## 对照源码
 

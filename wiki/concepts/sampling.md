@@ -104,7 +104,7 @@ origin: gap
 file: sampling-intuition
 ```
 
-图里有两条路：**greedy（贪心）**一路最干脆，不管概率，永远选最高分「猫」；**随机采样**一路走四步——先把分数除以温度 `temperature` 调节拉开程度，再按 `top_k`（按排名留前几个）剪掉尾部，接着在保留集上经 `softmax` 换成概率并按 `top_p`（按累计概率留头部）截断重归一，最后按概率抽签。在 `T = 1, top_k = 3, top_p = 0.8` 下，最终只剩「猫」（`73%`）和「你」（`27%`）。
+图里有两条路：**greedy（贪心）**一路最干脆，不管概率，永远选最高分「猫」；**随机采样**一路走四步——先把分数除以温度 `temperature` 调节拉开程度，再经 `softmax` 换成概率并配合 `top_k`（按排名留前几个）与 `top_p`（按累计概率留头部）截断重归一，最后按概率抽签（中列示出全词表 `T = 1` 概率 `0.634 / 0.233 / 0.086`，与昇腾 `v0.30.0` 全词表 Softmax 口径一致；上游 PyTorch 排序路径会先按 `top_k = 3` 掩码重归一为 `0.665 / 0.245 / 0.090` 再判 `top_p`，在 `top_p = 0.8` 下两者同样只留「猫」`73.1%` 和「你」`26.9%`）。
 
 ## 为什么不总是选分数最高的词？
 
@@ -114,7 +114,7 @@ file: sampling-intuition
 - **全词表直抽的短板**：真实词表有十几万词，每个尾部词概率虽极小，但十几万个小概率加起来相当可观；一旦抽错一个词，后续每一步都只能顺着这个错词继续偏航。
 - **三个核心旋钮**：
   - **`temperature`（温度 $T$）**：调节分布尖锐程度——$T < 1$ 拉大分差、头部更稳；$T > 1$ 压平分布、更有随机性；$T = 0$ 退化为贪心。
-  - **`top_k`**：只保留得分最高的前 $k$ 个词，其余置零。
+  - **`top_k`**：只保留得分最高的前 $k$ 个词，其余概率归零。
   - **`top_p`（nucleus sampling，核采样）**：按概率从高到低累加，留下刚好跨过门槛 $p$ 的最小集合；模型笃定时自动只留一两个词，拿不准时多留几个。
 
 开启随机截断的代价是每步要对十几万维全词表做除法、`softmax` 与排序（并发批次越大越耗时），且结果不再默认固定；做标准答案评测时通常把 `temperature` 设为 `0` 关闭随机抽签。
@@ -163,7 +163,7 @@ file: sampling-fig-temp-and-axis
 
 ### ③ top-k 和 top-p：只留排在前面的词
 
-**`top_k` 按最高分留前 $k$ 个词，`top_p` 从高到低累加概率，把刚好跨过 $p$ 的那一项也留下来；其余词置为 $-\infty$ 后重新归一。** 取 `T = 1`、`top_k = 3`、`top_p = 0.8` 手算（`top_k` 后 $Z_k = 30.20$，`top_p` 后 $Z_p = 27.48$）：
+**`top_k` 按最高分留前 $k$ 个词，`top_p` 从高到低累加概率，把刚好跨过 $p$ 的那一项也留下来；其余词置为 $-\infty$ 后重新归一。** 取 `T = 1`、`top_k = 3`、`top_p = 0.8` 按上游 PyTorch 先 `top_k` 重归一（$Z_k = 30.20$，保留集上猫 `0.665`、你 `0.245`）再判 `top_p` 手算（`top_p` 后 $Z_p = 27.48$；若按昇腾 `v0.30.0` 或上方直觉图的全词表 Softmax 分母 `31.71`，猫 `0.634 < 0.8`、猫+你 `0.867 >= 0.8`，此例仍留同两词，边界差异见[采样进阶](sampling-advanced.md#top-ktop-p-与-min_p静态门槛动态门槛与并列重归一差异)）：
 
 | 候选词 | `top_k = 3` 重归一概率 | 累计概率（对比 $p = 0.8$） | `top_p = 0.8` 最终概率 |
 | --- | --- | --- | --- |
@@ -189,7 +189,7 @@ file: sampling-fig-temp-and-axis
 
 **每条请求的采样规则打包在 `SamplingParams` 中，在[API 入口](api-server-entry.md#怎么做从-json-到一串编号①-到-④)按「请求显式值 → 启动覆盖 `--override-generation-config` → 模型 `generation_config.json` → vLLM 中性默认」四级优先级定案，采样阶段只负责照单执行。**
 
-vLLM 中性默认值为 `temperature = 1.0`、`top_p = 1.0`、`top_k = 0`、`min_p = 0.0` 且罚分全关；启动参数 `--generation-config` 默认为 `auto`，会从模型目录读取 `generation_config.json` 并提取其中六项（`temperature`、`top_p`、`top_k`、`min_p`、`repetition_penalty`、`max_new_tokens`）替换服务默认（想强制回归中性默认须设 `--generation-config vllm`）。以一组示意配置演示四级覆盖：
+vLLM 中性默认值为 `temperature = 1.0`、`top_p = 1.0`、`top_k = 0`、`min_p = 0.0` 且罚分全关；启动参数 `--generation-config` 默认为 `auto`，会从模型目录读取 `generation_config.json` 并提取其中常规采样默认项（`temperature`、`top_p`、`top_k`、`min_p`、`repetition_penalty`）替换服务默认（想强制回归中性默认须设 `--generation-config vllm`）。注意输出长度上限不走普通默认值覆盖表：最终 `max_tokens` 是对请求值、服务覆盖上限与剩余上下文预算取最小值 `min(...)` 硬封顶。以一组示意配置演示四级采样默认覆盖：
 
 | 生效层级 | `temperature` | `top_p` | `top_k` |
 | --- | ---: | ---: | ---: |
@@ -232,7 +232,7 @@ file: sampling-flow-qwen3
 
 > **架构扩展（多卡同步采样与投机解码验证）**：当服务开启 MTP（多 token 预测）等投机解码时，Decode 步每条请求不再只采 `1` 行，而是用多行分数依次验证草稿候选并在全通过时多采 `1` 枚。双机 TP8 下 `8` 卡各采一遍（同设 `--seed 1024`）留本地供 MTP 草拟、仅 `0` 号卡交回引擎及 `1+3` 验证明细已归档于 [GLM 词表进出与分段采样分册](glm-5-3-flash-mhc-and-moe.md#词表进出与分段采样154880-词表并行共享-lm_head-与-mtp-验证)（通用算法见[投机解码](speculative-decoding.md)）。
 
-单轮选词到此走通。下一站进入 [Prefill 与 Decode](prefill.md)，拆清首轮并排预填充与后续逐词续写的分工（全链路服务视图另见 [敲下回车之后](request-journey.md)）。
+单轮选词到此走通。按顺读主线下一站进入 [Prefill 与 Decode](prefill.md)，拆清首轮并排预填充与后续逐词续写的分工（若按目录继续浏览模型结构与高阶变体，可接着看 [MoE](moe.md) 与[采样进阶](sampling-advanced.md)；全链路服务视图另见 [敲下回车之后](request-journey.md)）。
 
 ## 高阶采样、Beam、Logprobs 与生成式评分延伸导览
 
@@ -251,7 +251,7 @@ file: sampling-flow-qwen3
 | --- | --- | --- |
 | **模型 `generation_config.json` 静默覆盖中性默认** | `--generation-config` 默认 `auto`，自动读取模型六项采样参数覆盖 vLLM 中性默认 | 请求省略 `top_p / top_k` 时意外继承模型截断；需中性默认时启动加 `--generation-config vllm`，或请求侧显式传关闭值 |
 | **采样参数越界与 `0 < T < 0.01` 抬升** | `temperature` 须有限且在 `[0, 2]`、`top_p ∈ (0, 1]`、`top_k >= -1`、`min_p ∈ [0, 1]`、`0 <= min_tokens <= max_tokens` | 越界在入口直接抛 `VLLMValidationError` 拒绝；`0 < T < 0.01` 抬至 `0.01` 并打印告警（想贪心须精确传 `0`） |
-| **混合批次破坏贪心早退** | 仅当整批全部请求均为贪心（`all_greedy`）才走 `argmax` 快路 | 只要混入 `1` 条随机请求，整批须跑完 `top_k / top_p` 排序管线，拉高该步批处理采样耗时 |
+| **混合批次破坏贪心早退** | 仅当整批全部请求均为贪心（`all_greedy`）才走 `argmax` 快路 | 只要混入 `1` 条随机请求，整批即失去全贪心早退；当批内同时启用 `top_k` 或 `top_p` 时还会触发全词表排序管线（两者均关闭时跳过排序） |
 | **离线 Python 直接改属性不重跑校验** | 直接修改已有 `SamplingParams` 对象的 `.temperature` 等字段会绕过 `__post_init__` | 不会重置 `top_p / top_k` 或检查非法值；应基于 `llm.get_default_sampling_params()` 重新构造新对象 |
 | **全局 `--seed` 32 位上限与 MRV2 迁移** | 全局 `--seed` 交由 NumPy 旧接口初始化，须落在 `[0, 2^32 - 1]`；`v0.34.0+` 物理删除旧代 MRV1（Model Runner V1）的 `vllm_ascend/sample/sampler.py`，统一收口至新一代 MRV2（Model Runner V2，`vllm-ascend` 设备侧模型运行器） | 越界种子启动即失败；升级 `v0.34.0+` 须移除任何直接引用旧 MRV1 `sample/sampler.py` 的外部代码 |
 
@@ -282,7 +282,7 @@ file: sampling-flow-qwen3
 
 ### 开销和什么时候别开
 
-采样的主要开销是每步将 `[B, V]` 转 `FP32` 并对十几万维全词表做排序截断[D]。评测与确定性回归优先设 `temperature = 0` 并配合 [batch invariance](batch-invariance.md)；无需复现时避免给每条随机请求分配独立 `seed`（省去逐条填充设备发生器的额外调度）；无强制最短回复需求时保持 `min_tokens = 0`。
+采样的主要开销是每步将 `[B, V]` 转 `FP32`；当批内启用 `top_k` 或 `top_p` 时，还会对十几万维全词表做排序截断（两者均关闭时可跳过排序）[D]。评测与确定性回归优先设 `temperature = 0` 并配合 [batch invariance](batch-invariance.md)；无需复现时避免给每条随机请求分配独立 `seed`（省去逐条填充设备发生器的额外调度）；无强制最短回复需求时保持 `min_tokens = 0`。
 
 ### 源码位置
 
