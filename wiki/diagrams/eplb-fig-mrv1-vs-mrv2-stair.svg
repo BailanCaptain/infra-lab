@@ -32,47 +32,49 @@
 
   <!-- V1 sub-strip -->
   <rect x="24" y="134" width="850" height="38" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.1"/>
-  <text x="36" y="158" font-size="12.5" fill="#4d5652"><tspan font-weight="700" fill="#17211f">通信与退场：</tspan>走独立 <tspan font-family="var(--font-mono)" fill="#7a3a6a">dynamic_eplb</tspan> 通信组并原子切换两张映射表；<tspan font-weight="700" fill="#8f3229">v0.32.0rc</tspan> 迁至回退，<tspan font-weight="700" fill="#8f3229">v0.34.0</tspan> 物理删除旧代码</text>
+  <text x="36" y="158" font-size="12.5" fill="#4d5652"><tspan font-weight="700" fill="#17211f">通信与退场：</tspan>走独立 <tspan font-family="var(--font-mono)" fill="#7a3a6a">dynamic_eplb</tspan> 组，步末边界换表并落盘（下步无中间态）；<tspan font-weight="700" fill="#8f3229">v0.32.0rc</tspan> 迁回退，<tspan font-weight="700" fill="#8f3229">v0.34.0</tspan> 删除</text>
 
   <!-- Swimlane 2: V2 STAIR (y=198..388) -->
   <rect x="12" y="198" width="876" height="190" rx="9" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
   <text x="24" y="220" font-size="14" font-weight="700" fill="#065f56">轨 2 · 新一代阶梯控面（v0.30.0 引入；v0.32.0rc 默认；v0.34.0+ 唯一且增静态）</text>
   <text x="874" y="220" font-size="12" font-family="var(--font-mono)" text-anchor="end" fill="#065f56">--enable-eplb + AscendEPLBController</text>
 
-  <!-- V2 Stage 1 -->
-  <rect x="24" y="234" width="224" height="100" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <text x="136" y="256" font-size="13" font-weight="700" text-anchor="middle" fill="#065f56">① 长滑窗与分阶段采集</text>
-  <text x="36" y="278" font-size="12" fill="#4d5652">• 默认滑窗 <tspan font-family="var(--font-mono)" fill="#065f56">1000</tspan> 步防抖</text>
-  <text x="36" y="298" font-size="12" fill="#4d5652">• 默认重排间隔 <tspan font-family="var(--font-mono)" fill="#065f56">3000</tspan> 步</text>
-  <text x="36" y="318" font-size="12" fill="#4d5652">• 可按全量/预填充/解码过滤</text>
-  <path d="M 248 284 L 264 284" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#eplb-arr-teal)"/>
-
-  <!-- V2 Stage 2 -->
-  <rect x="270" y="234" width="234" height="100" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <text x="387" y="256" font-size="13" font-weight="700" text-anchor="middle" fill="#065f56">② 阶梯渐进重均衡（STAIR）</text>
-  <text x="282" y="278" font-size="12" fill="#4d5652">• 平台默认切阶梯策略限额搬运</text>
-  <text x="282" y="298" font-size="12" fill="#4d5652">• 异步重叠前向，隔离草稿层</text>
-  <text x="282" y="318" font-size="12" fill="#4d5652">• v0.34.0+ 增静态 JSON 放置模式</text>
-  <path d="M 504 284 L 520 284" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#eplb-arr-teal)"/>
-
-  <!-- V2 Stage 3: Consensus Branching -->
-  <rect x="526" y="234" width="124" height="100" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="588" y="258" font-size="12.5" font-weight="700" text-anchor="middle" fill="#3a4f93">③ 全组协商</text>
-  <text x="588" y="280" font-size="12" text-anchor="middle" fill="#4d5652">核验全部卡的</text>
-  <text x="588" y="299" font-size="12" text-anchor="middle" fill="#3a4f93">直连库 HIXL</text>
-  <text x="588" y="318" font-size="12" text-anchor="middle" fill="#4d5652">绑定是否一致？</text>
+  <!-- V2 Stage 1 (Init, before online loop): Consensus Branching -->
+  <rect x="24" y="234" width="136" height="100" rx="7" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
+  <text x="92" y="256" font-size="12.5" font-weight="700" text-anchor="middle" fill="#3a4f93">① 启动期全组协商</text>
+  <text x="92" y="278" font-size="12" text-anchor="middle" fill="#4d5652">初始化仅执行 1 次</text>
+  <text x="92" y="298" font-size="12" text-anchor="middle" fill="#3a4f93">核验全卡 HIXL 绑定</text>
+  <text x="92" y="318" font-size="12" text-anchor="middle" fill="#4d5652">决定后端与迁移限额</text>
 
   <!-- Branch A: HIXL OK -->
-  <path d="M 650 264 L 672 264" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#eplb-arr-teal)"/>
-  <rect x="678" y="234" width="196" height="46" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
-  <text x="776" y="253" font-size="12.5" font-weight="700" text-anchor="middle" fill="#065f56">全组一致 ✓ → HIXL 直连</text>
-  <text x="776" y="271" font-size="12" text-anchor="middle" fill="#4d5652">高速数据面直连搬运专家权重</text>
+  <path d="M 160 260 L 176 260" fill="none" stroke="#087f73" stroke-width="1.8" marker-end="url(#eplb-arr-teal)"/>
+  <rect x="182" y="234" width="184" height="46" rx="6" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="274" y="253" font-size="12.5" font-weight="700" text-anchor="middle" fill="#065f56">一致 ✓ → HIXL 直连</text>
+  <text x="274" y="271" font-size="12" text-anchor="middle" fill="#4d5652">高速数据面直连搬运权重</text>
 
   <!-- Branch B: Gloo Fallback -->
-  <path d="M 650 308 L 672 308" fill="none" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#eplb-arr-plum)"/>
-  <rect x="678" y="288" width="196" height="46" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="776" y="307" font-size="12.5" font-weight="700" text-anchor="middle" fill="#7a3a6a">任一不齐 ✗ → 回退 CPU 通道</text>
-  <text x="776" y="325" font-size="12" text-anchor="middle" fill="#4d5652">切 Gloo 并把未设搬运限额压为 1</text>
+  <path d="M 160 308 L 176 308" fill="none" stroke="#9a4b86" stroke-width="1.8" marker-end="url(#eplb-arr-plum)"/>
+  <rect x="182" y="288" width="184" height="46" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>
+  <text x="274" y="307" font-size="12.5" font-weight="700" text-anchor="middle" fill="#7a3a6a">不齐 ✗ → 回退 Gloo</text>
+  <text x="274" y="325" font-size="12" text-anchor="middle" fill="#4d5652">CPU 通道，默认限额压为 1</text>
+
+  <!-- Arrow from Init to Online Loop -->
+  <path d="M 366 284 L 386 284" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#eplb-arr-teal)"/>
+
+  <!-- V2 Stage 2: Online Window Collection -->
+  <rect x="392" y="234" width="224" height="100" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="504" y="256" font-size="13" font-weight="700" text-anchor="middle" fill="#065f56">② 在线滑窗与分阶段采集</text>
+  <text x="404" y="278" font-size="12" fill="#4d5652">• 默认滑窗 <tspan font-family="var(--font-mono)" fill="#065f56">1000</tspan> 步防抖</text>
+  <text x="404" y="298" font-size="12" fill="#4d5652">• 默认重排间隔 <tspan font-family="var(--font-mono)" fill="#065f56">3000</tspan> 步</text>
+  <text x="404" y="318" font-size="12" fill="#4d5652">• 可按全量/预填充/解码过滤</text>
+  <path d="M 616 284 L 634 284" fill="none" stroke="#087f73" stroke-width="2" marker-end="url(#eplb-arr-teal)"/>
+
+  <!-- V2 Stage 3: STAIR Rebalance -->
+  <rect x="640" y="234" width="234" height="100" rx="7" fill="#ffffff" stroke="#087f73" stroke-width="1.3"/>
+  <text x="757" y="256" font-size="13" font-weight="700" text-anchor="middle" fill="#065f56">③ 阶梯渐进重均衡（STAIR）</text>
+  <text x="652" y="278" font-size="12" fill="#4d5652">• 按协商后端与限额渐进搬运</text>
+  <text x="652" y="298" font-size="12" fill="#4d5652">• 异步重叠前向，隔离草稿层</text>
+  <text x="652" y="318" font-size="12" fill="#4d5652">• v0.34.0+ 增静态 JSON 落位</text>
 
   <text x="26" y="370" font-size="12" fill="#065f56">全组协商入口：<tspan font-family="var(--font-mono)">resolve_ascend_eplb_communicator</tspan>；静态放置（v0.34.0+）：<tspan font-family="var(--font-mono)">ACTIVE_STATIC_CONTROLLER</tspan></text>
 
@@ -104,7 +106,7 @@
   <rect x="614" y="442" width="274" height="118" rx="9" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
   <text x="626" y="465" font-size="14" font-weight="700" fill="#3a4f93">3. 拒绝与跨版分歧格式 ✗ / ⚠</text>
   <rect x="624" y="478" width="254" height="32" rx="5" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="632" y="498" font-size="12" fill="#8f3229"><tspan font-weight="700">✗ W4A16 及其微缩放</tspan>（不支持搬运）</text>
+  <text x="632" y="498" font-size="12" fill="#8f3229"><tspan font-weight="700">✗ W4A16/微缩放</tspan>；<tspan font-weight="700">main 拒分块 FP8</tspan></text>
   <rect x="624" y="518" width="254" height="32" rx="5" fill="#fff4cf" stroke="#c78300" stroke-width="1.2"/>
   <text x="632" y="538" font-size="12" fill="#936300"><tspan font-weight="700">⚠ W4A8 微缩放</tspan>：v0.32/0.34 拒；main 启</text>
 </svg>

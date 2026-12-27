@@ -139,7 +139,7 @@ file: expert-parallel-vs-tp
 | 了 | 卡 2 | 3 | E3（0.5）、E7（0.5） | 卡 1、卡 3 |
 | 苹果 | 卡 3 | 4 | E3（0.75）、E5（0.25） | 卡 1、卡 2 |
 
-最后一列就是专家编号 $\div 2$ 向下取整。每行两个组合权重加起来是 1，这是为了好算取的示意值；实际模型还可能再乘一个缩放系数，和就不是 1 了（见 [MoE 的手算](moe.md#moe-怎么算跟着一个-token-走一遍)第 ⑤ 步）。下图以四张虚线 NPU 卡域自上而下展开一次完整 EP 分发、本地计算与聚合：顶部区分每张卡常驻的路由专家全池（`E0–E7`，其中 `E0/E6` 灰框未选中、`E3` 红框为热点瓶颈）与源 token 选路；紫色总线与灰色虚线分别标出跨卡 `token_dispatch` / `token_combine` 与本卡直达路径；中段给出各卡分组计算与负载计数（`N0–N3`），底部横切基座同步收束昇腾 `MC2 / AllGather` 选路门槛与单机 8 卡 / 跨机 HCCL 故障域边界：
+最后一列就是专家编号 $\div 2$ 向下取整。每行两个组合权重加起来是 1，这是为了好算取的示意值；实际模型还可能再乘一个缩放系数，和就不是 1 了（见 [MoE 的手算](moe.md#moe-怎么算跟着一个-token-走一遍)第 ⑤ 步）。下图以四张虚线 NPU 卡域自上而下展开一次完整 EP 分发、本地计算与聚合：顶部区分每张卡常驻的路由专家全池（`E0–E7`，其中 `E0/E6` 灰框未选中、`E3` 红框为热点瓶颈）与源 token 选路；紫色总线与灰色虚线分别标出跨卡 `token_dispatch` / `token_combine` 与本卡直达路径；中段给出各卡分组计算与负载计数（`N0–N3`），底行汇总「我」「吃」「了」「苹果」四个 token 的最终路由输出（`7 / 8 / 15 / 14`）：
 
 ```wiki-diagram
 file: expert-parallel-flow
@@ -275,7 +275,7 @@ parallel-mechanism:7
 下图以 `rank 0` 上单个 token 的 `top-8` 选中 `rank 0` 本地 `2` 个专家、`rank 1` 与 `rank 3` 各 `3` 个专家为示意——`rank 2` 不持有本次选中的任何目标专家，对该 token 承担 **0 份本地专家计算**。阅读时注意区分逻辑归属与底层通信路线：
 
 - **按目的地派发路径（如满足门槛的通算融合 `MC2` 或点对点 `ALLTOALL`）**：只向持有目标专家的卡发副本，`rank 2` 收到 `0` 份跨卡载荷，算完再送回源卡加权。
-- **Atlas A2 默认 `ALLGATHER` 路径（A2 无低秩微调 LoRA 时要求 `EP ≥ 16` 才进 `MC2`，故四卡 `EP=4` 选中名为 `ALLGATHER` 的路径）**：在**关闭 MoE 序列并行**时，`prepare_finalize.py` 中的跨 DP 收集（`all_gather`）与跨 DP 回切（`reduce_scatter`）均以 **`dp_size > 1` 为触发条件**——本例 `DP = 1`，4 张 TP 卡进层前本就持有同一份完整批次输入，**不会执行四卡全收集或跨 DP 回切**，各卡直接在本地筛出命中本卡 `32` 个专家的行计算，末尾经一次机内 `TP=4 All-Reduce` 合并部分和（`rank 2` 本地专家贡献为 `0`，但仍作为组员参加末尾归约）；开启 MoE 序列并行后的接法见[序列并行](sequence-parallel.md#历史镜像-db701c1f-路径与共享专家moe-接法)。
+- **Atlas A2 默认 `ALLGATHER` 路径（A2 无低秩微调 LoRA 时要求 `EP ≥ 16` 才进 `MC2`，故四卡 `EP=4` 选中名为 `ALLGATHER` 的路径）**：在**关闭 MoE 序列并行**时，`prepare_finalize.py` 中的跨 DP 收集（`all_gather`）与跨 DP 回切（`reduce_scatter`）均以 **`dp_size > 1` 为触发条件**——本例 `DP = 1`，4 张 TP 卡进层前本就持有同一份完整批次输入，**不会执行四卡全收集或跨 DP 回切**，各卡直接在本地筛出命中本卡 `32` 个专家的行计算，末尾经一次机内 `TP=4 All-Reduce` 合并部分和（`rank 2` 本地专家贡献为 `0`，但仍作为组员参加末尾归约）；开启 MoE 序列并行后的接法见[序列并行](sequence-parallel.md#vllm-ascend-里的-sp-是怎样接进去的)。
 
 ```wiki-diagram
 file: expert-parallel-assign-qwen3
@@ -300,7 +300,7 @@ summary: 对照路由专家总数与 top-k 激活率、EP 开启 vs 关闭的单
 
 ### 真机实测：Ascend 910B3 上 MoE 反超稠密与扩至 EP=8 的负扩展
 
-在单机八卡 `Ascend 910B3`（`CANN 9.1.0` 昇腾异构计算架构、`vllm-ascend 0.30.0`、`INFO` 干净态）下，以统一脚本（平均 `262` 提示词 token、`128` 输出 token）实测 BF16 `Qwen3-30B-A3B` 的四卡 `TP4+EP4`、八卡 `DP2+TP4+EP8`（见 [Atlas 800T A2 3D 八卡驻留视图](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjkyLCJ3Ijo3LjQ4Niwia3YiOjQ5LjA1LCJydCI6NC40NDYsIm9vbSI6ImZpdHMiLCJtbiI6IlF3ZW4vUXdlbjMtMzBCLUEzQiIsInByIjoiYmYxNiIsIm1sIjo0MDk2MH0)）与四卡稠密 `Qwen3-8B TP4`（完整环境指纹与核对摘录见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）。其中 **TTFT** 为引擎首词延迟，**TPOT** 为生成阶段平均单输出词耗时：
+在单机八卡 `Ascend 910B3`（`CANN 9.1.0` 昇腾异构计算架构、`vllm-ascend 0.30.0`、`INFO` 干净态）下，以统一脚本（平均 `262` 提示词 token、`128` 输出 token）实测 BF16 `Qwen3-30B-A3B` 的四卡 `TP4+EP4`、八卡 `DP2+TP4+EP8`（见 [Atlas 800T A2 3D 八卡驻留视图](#/hardware?vendor=ascend&model=atlas-800t-a2&level=2&deploy=eyJ2IjoxLCJtIjoicXdlbjMtMzBiLWEzYiIsImMiOiJhMi02NGciLCJ0cCI6NCwicHAiOjEsImRwIjoyLCJlcCI6MSwiciI6OCwiY2ciOjY0LCJ1IjowLjg4LCJ3Ijo3LjUyLCJrdiI6NDUuMjEsInJ0Ijo0LjQ0Niwib29tIjoiZml0cyIsIm1uIjoiUXdlbi9Rd2VuMy0zMEItQTNCIiwicHIiOiJiZjE2IiwibWwiOjQwOTYwfQ)）与四卡稠密 `Qwen3-8B TP4`（完整环境指纹与核对摘录见 [Ascend 910B3 真机实测基线](../sources/ascend-910b3-measured-baseline.md)）。其中 **TTFT** 为客户端实测请求发出至收到首词耗时，**TPOT** 为生成阶段平均单输出词耗时：
 
 ```wiki-diagram
 file: ep-fig-910b3-moe-vs-dense-and-ep8
@@ -338,11 +338,11 @@ $$W_{\text{EP8, card}} = \frac{48 \times 128 \times 3 \times 2048 \times 768 \ti
 file: ep-fig-four-hw-dispatch
 ```
 
-把两条最常见的 A2 跨机路径放在一起对照——当存在共享专家且 `DP > 1` 时，两条路径每层同样触发 **`4` 次集合通信**，只是搬运的内容与归约时机截然不同：
+把两条最常见的 A2 跨机路径放在一起对照——在**非序列并行（关 SP）、`PCP = 1`、机内 `TP > 1` 且共享专家按 TP 分片、同时存在跨组 `DP > 1`** 的常规布局下，两条路径每层同样触发 **`4` 次集合通信**（若改开 SP、关闭共享专家或 `DP = 1`，实际次数随分支增减），只是搬运的内容与归约时机截然不同：
 
 | 对比维度 | 按目的卡派发（`MC2` 路径） | 先全收齐再过滤（`AllGather` 路径） |
 | --- | --- | --- |
-| **输入怎样送到专家** | 先按 TP 切分源行，再按选中专家经 EP `dispatch` 发送（W8A8 下传 INT8 向量 + 缩放系数） | 跨机同槽 DP 通信组做两次 `All-Gather`，收集两组完整 BF16 隐藏向量与 FP32 router 分数 |
+| **输入怎样送到专家** | 先按 TP 切分源行，再按选中专家经 EP `dispatch` 发送（W8A8 动态量化路径传 INT8 向量 + 缩放系数） | 非 SP 下跨机同槽 DP 通信组做两次 `All-Gather`，收集两组完整 BF16 隐藏向量与 FP32 router 分数（开启 SP 且 W8A8 时才按 INT8 + 缩放收集） |
 | **结果怎样收齐** | EP `combine` 回源卡加权，机内 TP `All-Gather` 拼回行；共享专家单独一次 TP `All-Reduce` | 卡内本地算完后经 DP `Reduce-Scatter` 切回本组，叠加共享部分和一起做一次 TP `All-Reduce` |
 | **每层集合通信次数（含共享专家）** | `4` 次（EP dispatch、EP combine、TP All-Gather、共享 TP All-Reduce） | `4` 次（2 次 DP All-Gather、1 次 DP Reduce-Scatter、1 次合并 TP All-Reduce） |
 | **通信量取决于什么** | 有效 token–expert 对数、路由目的地分布与补齐宽度 | 两组对齐补齐后的完整宽度（即使一组空闲陪跑，宽度也被忙组拉齐） |
@@ -390,7 +390,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 
 ### 运行开销与什么时候别扩 EP
 
-EP 用每卡常驻 $1/N$ 完整专家换来更大的单卡 KV 空间与分组矩阵乘效率，代价是每层跨卡派发/收回通信、重排缓冲、热点专家拖慢同步屏障、`DP > 1` 下的空闲组陪跑，以及跨组耦合带来的**更大单故障域**。对于四卡已装下的模型（如 `Qwen3-30B-A3B`），在 910B3 真机实测中扩至八卡 `DP=2+TP=4+EP=8` 虽把路由专家权重减半并解锁 `3.95M` KV 容量，但在 `c≤16` 下因未达 A2 `MC2` 门槛触发跨 DP `ALLGATHER + ReduceScatter`、低并发批度稀释与双池前缀隔离，总吞吐反由 `179.70` 跌至 `149.45 tok/s`（单卡效率暴跌 `58.4%`）。在确认四卡 KV 容量见底或稳定并发显著高于 `c=16` 之前，用 **2 套独立 `TP=4+EP=4` 副本**配合外层网关负载均衡，比拉成单一 `DP=2+TP=4+EP=8` 故障域更稳更快。
+EP 用每卡常驻 $1/N$ 完整专家换来更大的单卡 KV 空间与分组矩阵乘效率，代价是每层跨卡派发/收回通信、重排缓冲、热点专家拖慢同步屏障、`DP > 1` 下的空闲组陪跑，以及跨组耦合带来的**更大单故障域**。对于四卡已装下的模型（如 `Qwen3-30B-A3B`），在 910B3 真机实测中扩至八卡 `DP=2+TP=4+EP=8` 虽把路由专家权重减半并解锁 `3.95M` KV 容量，但在 `c≤16` 下因未达 A2 `MC2` 门槛触发跨 DP `ALLGATHER + ReduceScatter`、低并发批度稀释与双池前缀隔离，总吞吐反由 `179.70` 跌至 `149.45 tok/s`（单卡效率暴跌 `58.4%`）。在确认四卡 KV 容量见底或稳定并发显著高于 `c=16` 之前，基于单套 `TP=4+EP=4` 实测吞吐与故障域隔离架构外推（非双实例并发实测），优先采用 **2 套独立 `TP=4+EP=4` 副本**配合外层网关负载均衡，比拉成单一 `DP=2+TP=4+EP=8` 故障域更稳更快。
 
 ## 多卡 EP 边界与常见误区核对
 

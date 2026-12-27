@@ -45,12 +45,12 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L775-L815"
   - "vllm-ascend@8b228fa5:vllm_ascend/utils.py#L1022-L1040"
   - "vllm@5df63a72:vllm/config/parallel.py#L764-L790"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L844-L905"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L1102-L1135"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L844-L905"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1102-L1135"
   - "vllm@62d4bc3c:vllm/config/parallel.py#L859-L886"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L844-L905"
-  - "vllm-ascend@9228f19e:vllm_ascend/utils.py#L1102-L1135"
-  - "vllm@c410543d:vllm/config/parallel.py#L864-L891"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L844-L905"
+  - "vllm-ascend@d9945916:vllm_ascend/utils.py#L1102-L1135"
+  - "vllm@65ada0c4:vllm/config/parallel.py#L864-L891"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

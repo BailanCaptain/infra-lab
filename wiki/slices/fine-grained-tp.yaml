@@ -35,7 +35,7 @@ matrix:
       main: "延续 `all_to_all_single`"
 notes: |
   ### 升级关注点
-  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，字段默认值由 `0` 变为 `1`，脚本若用 `== 0` 判断“未开启细粒度 TP”需同步改为 `<= 1`。
+  - 从 `v0.30.0` 升级至 `v0.32.0rc+` 后，字段默认值由 `0` 变为 `1`（注意 `v0.30.0` 下若对未启用模块显式传 `1` 仍可能命中部分 `> 0` 校验，未启用字段在 `v0.30.0` 应保持默认 `0`），脚本若用 `== 0` 判断“未开启细粒度 TP”需同步改为 `<= 1`。
   - `v0.34.0+` 新增 `shared_expert_tensor_parallel_size`（仅限含共享专家的 MoE 模型且禁 LoRA 与 `enable_shared_expert_dp`）、`qkv_iproj_tensor_parallel_size`（限 GLM-5.3-Flash / Kimi-K3.1）与 `gproj_tensor_parallel_size`（限 Kimi K3.1 Pro）。
   - 历史大 `TP8` 小 `DP2` 双机反例（硬开细粒度 TP 令 `lm_head` 每卡权重由 `151.25 MiB` 反涨至 `605 MiB` 且跨机通信）已归档至 [GLM 双机并行与通信分册](glm-5-3-flash-parallel-comm.md#高阶并行耦合边界sp细粒度-tppp-段间交接与-dcp-与-kvpp)。
 sources:
@@ -43,9 +43,9 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1148-L1160"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1320-L1430"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1298-L1312"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1455-L1575"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1486-L1500"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1455-L1575"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1455-L1575"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1486-L1500"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1455-L1575"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

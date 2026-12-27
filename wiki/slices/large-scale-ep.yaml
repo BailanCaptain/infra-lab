@@ -31,8 +31,8 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/utils.py#L1378-L1435"
   - "vllm@ced6857a:vllm/engine/arg_utils.py#L2215-L2260"
   - "vllm@5df63a72:vllm/config/parallel.py#L960-L970"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_forward_context.py#L410-L465"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/utils.py#L1450-L1525"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_forward_context.py#L410-L465"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/utils.py#L1450-L1525"
   - "vllm@62d4bc3c:vllm/config/parallel.py#L1075-L1080"
 verified:
   - releases/v0.30.0

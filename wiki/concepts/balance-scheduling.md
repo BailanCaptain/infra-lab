@@ -88,7 +88,7 @@ file: balance-scheduling
 
 **跨组 MoE 部署中，所有 DP 组每一步都要齐步进出专家通信，谁最慢谁就决定整步耗时；Balance Scheduling 要防的，是负载已经偏斜时轻载组继续放新请求进来，把跨组差距越拉越大。**
 
-当 MoE 模型开启跨组专家并行时，路由专家分散在全部组的 NPU 上，任何一组算到 MoE 层都离不开其余组同时到场；每一步前向开始前，各组还要把当前步的 token 宽度对齐到最宽那一组一起走（见[MoE 模型里，两组为什么不能各跑各的](data-parallel.md#moe-模型里两组为什么不能各跑各的)）。
+当 MoE 模型开启跨组专家并行时，路由专家分散在全部组的 NPU 上，任何一组算到 MoE 层都离不开其余组同时到场；每一步前向开始前，各组还要按最宽那组统一选路（在图模式、`ALLGATHER` 或 `MC2` 等满足补齐条件时各组步宽还会统一拉齐；逐算子 eager `ALLTOALL` 路径下允许各组保留不等步宽，见[MoE 模型里，两组为什么不能各跑各的](data-parallel.md#moe-模型里两组为什么不能各跑各的)）。
 
 另一方面，新请求由前端路由进某一组后终生不迁移，KV cache（键值缓存）也留在该组池中（见[请求怎样派进某一组](data-parallel.md#请求怎样派进某一组)）。一旦某组请求扎堆顶满 `running`，就容易演变成滚雪球失衡：
 
@@ -131,7 +131,7 @@ Balance Scheduling 的对策非常克制：只要有一组顶满，所有组先�
 
 每个 DP 组有一个引擎核心进程（`EngineCore`），按步循环运转：收取新请求、调度并执行前向、检查全局是否还有未完成请求。调度器在「调度」阶段先为 `running` 里的在跑请求分配本步 token 预算，再用剩余预算从 `waiting` 逐条取新请求。每取一条之前，上游原本就检查「本组 `running` 是否已满」；Balance Scheduling 紧接着多问一句「计数表最大值是否等于上限」，等于就直接跳出接纳循环。因此它只拦截 `waiting`，已在 `running` 中的请求每一步照常计算。
 
-需要注意时序：本步调度所用的计数表，是**上一步末尾**交换来的快照；本步调度期间新进来的请求只待在 `waiting`，各组本步的变化要到本步末尾才再交换一次。
+需要注意时序：本步调度所用的计数表，是**上一步末尾**交换来的快照；本步执行期间新抵达的新请求先暂存在引擎输入队列（ZMQ buffer），要到下一圈开头才被收进 `waiting`，各组本步的变化也到本步末尾才再交换一次。
 
 **为什么互报不能写进调度器里？** `All-Gather` 集合通信要求全体 DP 组成员同时到场，少一个就会永久阻塞死锁。但在 MoE 开数据并行时，手上没有任何请求的空闲组**根本不进入调度器**——只要全局还有活，它直接拿占位假批（`dummy batch`）陪跑前向（见[空闲的组由谁叫起来陪跑](data-parallel.md#空闲的组由谁叫起来陪跑陪跑时算什么)）。如果把 `All-Gather` 放进调度器，空闲组跳过调度器后就会让忙组永远卡死。
 
@@ -153,7 +153,7 @@ file: balance-scheduling-fig-gate-vs-width
 
 $$\max(4,\, 3) = 4 < 32 \quad \Longrightarrow \quad \text{闸门不落，DP0 照常接纳长预填充}$$
 
-因为 `4` 离上限 `32` 很远，闸门不会落下；`DP0` 接纳该请求后本步宽度飙升至 $4 + 4{,}096 = 4{,}100$ token，而 `DP1` 只有 `3` 个真实 token，却被迫按跨组对齐规则强行补齐到 `4,100` token，同时双双退出录好的计算图（graph mode）、退回逐算子执行（eager）。这是按 token 宽度产生的对齐浪费，只数请求条数的 Balance Scheduling 管不到它。若失衡主要来自长上下文导致的 KV 显存压力，PD 分离解码端可改用按 KV 块数衡量的 [DyntraLB](dyntra-lb.md)（两者互斥）。
+因为 `4` 离上限 `32` 很远，闸门不会落下；在 Atlas A2 `ALLGATHER` 路线或图模式等触发步宽对齐的条件下，`DP0` 接纳该请求后本步宽度飙升至 $4 + 4{,}096 = 4{,}100$ token，而 `DP1` 只有 `3` 个真实 token，却被迫按跨组对齐规则强行补齐到 `4,100` token，同时双双退出录好的计算图（graph mode）、退回逐算子执行（eager；若在 A3 上未命中补齐条件且走逐算子 eager `ALLTOALL`，两组的步宽仍可保持不等，但快组依旧要在通信屏障等慢组）。这是按 token 宽度产生的对齐与拖尾浪费，只数请求条数的 Balance Scheduling 管不到它。若失衡主要来自长上下文导致的 KV 显存压力，PD 分离解码端可改用按 KV 块数衡量的 [DyntraLB](dyntra-lb.md)（两者互斥）。
 
 > **延伸对照（双机 16 卡历史混合部署）**：固定双机 `2×Atlas 800 A2`（`TP8 / DP2 / EP16`）下 `GLM-5.3-Flash` 配方默认关闭本特性，以及假设开启后在上限 `32`、场景 M（`12` vs `7`）下不落闸与步宽对齐的对照推演，统一归档于 [GLM-5.3-Flash 分册四：双机 TP8/DP2/EP16 组网、通信开销与并行耦合](glm-5-3-flash-parallel-comm.md#机内-tp8-与-dp2-协同kda-与稀疏-mla-切分差异场景-m-与空闲陪跑)。
 
@@ -164,7 +164,7 @@ $$\max(4,\, 3) = 4 < 32 \quad \Longrightarrow \quad \text{闸门不落，DP0 照
 | **沿用旧环境变量 `VLLM_ASCEND_BALANCE_SCHEDULING=1`** | 该环境变量在 `v0.30.0` 及后续版本已彻底删除，配了服务照常启动但闸门静默不开启 | 统一写入 `--additional-config '{"scheduler_config": {"enable_balance_scheduling": true}}'`（顶层键虽兼容但会打弃用告警） |
 | **在 PD 分离的 P 或 D 节点开启** | 启动直接抛 `ValueError: enable_balance_scheduling only supports PD-mixed mode` | 仅限 PD 混部（预填充与解码同实例混跑，即未配 `kv_transfer_config` 或 `kv_role='kv_both'`）；PD 分离 D 节点请改用 [DyntraLB](dyntra-lb.md) |
 | **与 `DyntraLB` 或 `profiling_chunk_config` 同开** | 启动配置校验直接抛 `ValueError` 互斥报错；引擎补丁层 `DyntraLB` 优先 | 三者择一启用；升级至 `v0.34.0+` 后 `profiling_chunk_config` 已移除 |
-| **显式指定自定义 `scheduler_cls` 或稠密模型开启** | 指定其他调度器类时绕过 `BalanceScheduler`；稠密模型与 `DP=1` 静默不生效 | 核对启动日志确认生效，避免误以为已开闸门 |
+| **显式指定自定义 `scheduler_cls` 或稠密模型开启** | `BalanceDPEngineCoreProc` 步末仍会调用 `scheduler.balance_gather()`：若自定义 `scheduler_cls` 未实现该方法会直接抛 `AttributeError`（不会静默绕过）；稠密模型与 `DP=1` 则静默不生效 | 开启均衡调度时勿同时覆盖不兼容的 `scheduler_cls`；核对启动日志确认生效 |
 | **升级至 `v0.34.0` / `main` 的弃用提醒** | 自 `v0.33.0` 起开启会打印 `warning_once` 弃用告警（计划未来移除，当前仍生效） | 评估回归默认调度器或配合外部路由网关 / PD 分离 `DyntraLB` 替代 |
 
 ## 对照源码
@@ -178,7 +178,7 @@ vllm serve Qwen/Qwen3-30B-A3B --tensor-parallel-size 4 --data-parallel-size 2 --
   --additional-config '{"scheduler_config":{"enable_balance_scheduling":true}}'
 ```
 
-- **生效条件与触发阈值**：`--data-parallel-size > 1`、模型为 MoE、PD 混部（无 `kv_transfer_config` 或 `kv_role == "kv_both"`），且未通过 `scheduler_cls` 覆写为其他专用调度器；闸门比较的 `max_num_running_reqs` 即启动参数 `--max-num-seqs`，调整它会同时改变单组最大并发与全局落闸阈值。
+- **生效条件与触发阈值**：`--data-parallel-size > 1`、模型为 MoE、PD 混部（无 `kv_transfer_config` 或 `kv_role == "kv_both"`），且未通过 `scheduler_cls` 覆写为缺少 `balance_gather()` 的自定义调度器（否则运行期抛 `AttributeError`）；闸门比较的 `max_num_running_reqs` 即启动参数 `--max-num-seqs`，调整它会同时改变单组最大并发与全局落闸阈值。
 
 ### 会报什么错
 

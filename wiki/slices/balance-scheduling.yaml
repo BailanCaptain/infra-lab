@@ -37,9 +37,9 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1035-L1105"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L740-L775"
   - "vllm-ascend@8b228fa5:vllm_ascend/platform.py#L1198-L1268"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1848-L1864"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L1385-L1442"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1848-L1864"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1848-L1864"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L1385-L1442"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1848-L1864"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc
