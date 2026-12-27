@@ -12,5 +12,5 @@ pins:
     symbols: [register_ascend_customop, COMPATIBILITY_OP_IMPLEMENTATIONS]
   - source: vllm-ascend@c09d3e20:vllm_ascend/ops/layernorm.py#L81-L102
     symbols: [forward_oot, npu_add_rms_norm_bias, npu_rms_norm]
-  - source: vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L88-L110
+  - source: vllm-ascend@d9945916:vllm_ascend/ops/layernorm.py#L88-L110
     symbols: [forward_oot, enable_custom_op, npu_add_rms_norm_bias]

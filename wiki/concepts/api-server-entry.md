@@ -339,7 +339,7 @@ file: api-server-entry-fig-variants-and-tools
 | 边界项 / 常见现象 | 触发条件与精确约束（`v0.30.0` 主基线） | 失败表现与工程处置 |
 | --- | --- | --- |
 | **流式返回 HTTP `200` 后流内报错** | 第 ①–④ 步通过后 FastAPI 先发 `200` SSE 头，迭代生成器才触发第 ⑤ 步 `AsyncLLM` 词表/DP 组号校验 | 客户端不可仅凭 HTTP `200` 判成功，必须检查流内 `error` 事件帧 |
-| **`/v1/completions` 省略 `max_tokens` 只吐 16 词** | Completions 省略输出上限默认仅 `16` 且忽略 Chat 专用 `max_completion_tokens` | 补全接口须显式传 `max_tokens`（或传 `null` 走上下文余量推算） |
+| **`/v1/completions` 省略 `max_tokens` 只吐 16 词** | Completions 省略输出上限默认仅 `16` 且忽略 Chat 专用 `max_completion_tokens`；即使显式传 `max_tokens: null`，也会被 `normalize_null_max_tokens` 回落为 `16` | 补全接口须显式传入所需正整数 `max_tokens`（不要传 `null` 指望自动按上下文余量推算） |
 | **仅换 `--tool-parser-plugin` 工具仍解析失败** | 解析器只管输出端文本拆解，不改输入端聊天模板格式 | 必须将 `--chat-template` 与 `--tool-call-parser` 按模型训练格式成对配置 |
 | **Responses API 误当成 Prefix Caching 或持久化存储** | `previous_response_id` 仅存于单 API 进程内存字典，且默认 `VLLM_ENABLE_RESPONSES_API_STORE=0` 不保存、开启亦无自动淘汰 | 多前端或重启后历史即失；开启后须评估进程内存增长 |
 | **独立 CPU 服务流式 `/derender` 叠加解析器失败** | `v0.30.0` 下 `/derender` 传 `stream=true` 仅限单 choice，且配置思考或工具解析器会直接抛 `NotImplementedError` | 需在流式 `/derender` 用解析器时升级至 `v0.32.0rc+` 并附原 `chat_request` 与 `prompt_token_ids` |

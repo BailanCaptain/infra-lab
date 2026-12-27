@@ -1,6 +1,6 @@
 layout: figure
 id: npu-model-runner-code-flow
-caption: 一步里 NPUModelRunner 的先后顺序和岔路。左列是第一次调用（主线第 3、4 站）：先确认上一份执行状态已被取走，再对账持久批次、准备输入、定执行方式、建注意力元数据、前向，最后只把选中的行变成词表分数，存进执行状态并返回空。右列是第二次调用（第 5 站）：取出并清空执行状态，有结构化输出时先套允许词表，再采样、整理结果（仅在开启 MTP/投机解码时追加草拟下一步候选与接受数记录）、打包交回。淡色框是提前离开主路的出口；虚线表示两次调用之间由引擎转手。
+caption: 一步里 NPUModelRunner 的先后顺序和岔路。左列是第一次调用（主线第 3、4 站）：先确认上一份执行状态已被取走，再对账持久批次、准备输入、定执行方式、建注意力元数据、前向，最后只把选中的行变成词表分数，存进执行状态并返回空。右列是第二次调用（第 5 站）：取出并清空执行状态，有结构化输出时先套允许词表，再采样、整理结果；开启 MTP/投机解码时草拟下一步候选，而接受数记录（need_accepted_tokens）与混合状态收尾仅由 kv_cache_config.has_mamba_layers 为真触发，最后打包交回。淡色框是提前离开主路的出口；虚线表示两次调用之间由引擎转手。
 size: [900, 640]
 frames:
   - { at: [16, 36], size: [428, 588], label: 第一次调用：准备并前向（第 3、4 站） }
@@ -24,7 +24,7 @@ items:
   - { at: [470, 260], size: [236, 52], text: 整理结果, sub: 按请求拆行，丢掉提示词没算完的, tone: token }
   - { at: [470, 328], size: [236, 52], text: 草拟下一步候选, sub: 开启 MTP/投机时才执行, tone: weight, style: plain }
   - { at: [470, 396], size: [236, 52], text: 打包输出, sub: 每条请求这一步的新 token, tone: token }
-  - { at: [470, 464], size: [236, 52], text: 记下接受数与状态收尾, sub: 开启投机或混合状态层时更新, tone: kv, style: plain }
+  - { at: [470, 464], size: [236, 52], text: 记接受数与 Mamba 状态收尾, sub: 仅 has_mamba_layers 为真时启用, tone: kv, style: plain }
   - { at: [470, 532], size: [236, 52], text: 交回引擎, sub: 异步调度时结果稍后拷回 CPU, tone: control }
   - { at: [720, 532], size: [156, 52], text: 多卡 TP 同跑, sub: 仅主回复卡发回结果, tone: control, style: faded }
 links:

@@ -19,8 +19,8 @@ matrix:
     cells:
       releases/v0.30.0: "`HardwareProfile.default_worker_cls` 定 `NPUWorker`（310P / Xlite 按硬件画像分流）"
       releases/v0.32.0rc: "延续 `HardwareProfile.default_worker_cls`（`platform.py#L1527`）"
-      releases/v0.34.0: "延续 `HardwareProfile.default_worker_cls`（`platform.py#L1768`）"
-      main: "延续 `HardwareProfile.default_worker_cls`（`platform.py#L1768`）"
+      releases/v0.34.0: "延续 `HardwareProfile.default_worker_cls`（`platform.py#L1769`）"
+      main: "延续 `HardwareProfile.default_worker_cls`（`platform.py#L1840`）"
   - aspect: Worker 前向与采样入口
     cells:
       releases/v0.30.0: "`execute_model` + `sample_tokens`（非末尾 PP 仍区分 V1/V2 返回分支）[C2]"
@@ -45,10 +45,10 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/worker.py#L874-L952"
   - "vllm-ascend@8b228fa5:vllm_ascend/mrv2_utils.py#L69-L149"
   - "vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L756"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L962-L1030"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/worker.py#L170-L240"
-  - "vllm@c410543d:vllm/v1/engine/core.py#L726-L770"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/worker.py#L962-L1030"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L962-L1030"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/worker.py#L187-L245"
+  - "vllm@65ada0c4:vllm/v1/engine/core.py#L701-L745"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/worker.py#L977-L1045"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

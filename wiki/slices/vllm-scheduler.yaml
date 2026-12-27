@@ -7,12 +7,12 @@ versions:
   - main
 updated: "2026-12-07"
 summary: >-
-  vLLM V1 统一调度器的双预算（调度位置预算 + 输入容量预算）与延迟释放抢占止损在 v0.30.0 已就位（早期 ascend_scheduler_config 已在 v0.30.0 前退市）；四版本演进集中在 v0.32.0rc 引入自适应长提示词阈值与 PAUSED_NEW、v0.34.0 增设 loads_only 纯异步远端 KV 拉取与临时本地节律（main 保留 loads_only 并移除 local_prefill_interval），以及昇腾侧在 v0.34.0 移除 profiling_chunk 调度器。
+  vLLM V1 统一调度器的双预算（调度位置预算 + 输入容量预算）与延迟释放抢占止损在 v0.30.0 已就位（早期 ascend_scheduler_config 已在 v0.30.0 前退市）；四版本演进集中在 v0.32.0rc 引入自适应长提示词阈值并细化 PAUSED_NEW 准入语义（v0.30.0 枚举已存在）、v0.34.0 增设 loads_only 纯异步远端 KV 拉取与临时本地节律（main 保留 loads_only 并移除 local_prefill_interval），以及昇腾侧在 v0.34.0 移除 profiling_chunk 调度器。
 matrix:
   - aspect: 双预算、抢占止损与准入闸门（`scheduler.py`）
     cells:
       releases/v0.30.0: "拆分 `token_budget` 与 `input_budget`（扣 `draft_slots`）；加 `has_pending_block_frees` / `_request_blocks_can_be_freed` 抢占止损 [C1]"
-      releases/v0.32.0rc: "延续双预算与止损；细化 `PAUSED_NEW`（允许已持 KV 请求进场）与自适应阈值 `long_prefill_token_threshold_adaptive` [C3]"
+      releases/v0.32.0rc: "延续双预算与止损；细化 `PAUSED_NEW`（v0.30.0 枚举已存在，允许已持 KV 请求进场）与自适应阈值 `long_prefill_token_threshold_adaptive` [C3]"
       releases/v0.34.0: "新增 `loads_only`（满额/无预算下仍可发起异步远端 KV 拉取）与单组本地 `local_prefill_interval` 节律 [C5]"
       main: "保留双预算、止损、`PAUSED_NEW` 与 `loads_only`；**移除 `local_prefill_interval`** [C7]"
   - aspect: 自动预算表与设备显存查询

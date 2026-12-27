@@ -8,5 +8,5 @@ pins:
     symbols: [get_attn_backend_cls, AscendFABackend, AscendAttentionBackend, AscendMLABackend, AscendSFABackend, AscendDSABackend, AscendAttentionBackend310]
   - source: vllm-ascend@c09d3e20:vllm_ascend/attention/fa3_v1.py#L11-L60
     symbols: [AscendFABackend]
-  - source: vllm-ascend@7f89bbb5:vllm_ascend/platform.py#L462-L511
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/platform.py#L462-L512
     symbols: [_validate_flash_attn_backend, _validate_flash_attn_npu_3]

@@ -17,7 +17,7 @@ matrix:
       main: "同 `v0.34.0`，唯一 MRV2 执行栈（`worker.py#L706-L735`）[C9]"
   - aspect: EngineCore 双 RPC 与批次队列骨架
     cells:
-      releases/v0.30.0: "`step` / `step_with_batch_queue` 先 `execute_model`，返回 `None` 再 `sample_tokens`；支持 `level=0` 仅停调度"
+      releases/v0.30.0: "同步 `step` 等 `execute_model` 返回 `None` 后再调 `sample_tokens`；默认异步 `step_with_batch_queue` 普通步直接异步提交 `sample_tokens`（仅结构化输出跨步依赖时延后）；支持 `level=0` 仅停调度"
       releases/v0.32.0rc: "延续双 RPC 与批次队列骨架（`core.py#L657-L760`），新增 `call_utility_all_async` 等控制面工具"
       releases/v0.34.0: "延续双 RPC 与批次队列骨架（`core.py#L713-L815`），同步移除上游 V1 GPU runner"
       main: "延续双 RPC 与批次队列骨架（`core.py#L701-L805`）"

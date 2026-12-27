@@ -43,13 +43,14 @@
   <line x1="628" y1="80" x2="654" y2="80" stroke="#4c65b6" stroke-width="1.6" marker-end="url(#gm-arr-indigo)"/>
 
   <rect x="658" y="44" width="226" height="72" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="771" y="72" text-anchor="middle" font-size="14.5" font-weight="700" fill="#3a4f93">fusion_pass_compile</text>
-  <text x="771" y="96" text-anchor="middle" font-size="13.5" fill="#4d5652">主动关闭 npugraph_ex</text>
+  <text x="771" y="72" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">fusion_pass_compile</text>
+  <text x="771" y="96" text-anchor="middle" font-size="12" fill="#4d5652">v0.30/32rc 关 ex（v0.34+ 留）</text>
 
   <!-- Lane B: Full Compilation -->
   <rect x="16" y="132" width="166" height="72" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.4"/>
-  <text x="99" y="160" text-anchor="middle" font-size="14.5" font-weight="700" fill="#065f56">纯整图编译路线</text>
-  <text x="99" y="184" text-anchor="middle" font-size="13.5" font-family="var(--font-mono)" fill="#4d5652">FULL / FULL_DEC</text>
+  <text x="99" y="158" text-anchor="middle" font-size="14" font-weight="700" fill="#065f56">纯整图编译路线</text>
+  <text x="99" y="182" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#4d5652">FULL /</text>
+  <text x="99" y="197" text-anchor="middle" font-size="12" font-family="var(--font-mono)" fill="#4d5652">FULL_DECODE_ONLY</text>
 
   <line x1="184" y1="168" x2="208" y2="168" stroke="#087f73" stroke-width="1.6" marker-end="url(#gm-arr-teal)"/>
 
@@ -101,7 +102,7 @@
   <rect x="452" y="346" width="228" height="34" rx="4" fill="#fff4cf" stroke="#c78300" stroke-width="1.1"/>
   <text x="566" y="368" text-anchor="middle" font-size="13.5" fill="#936300">分段图（切口 eager）</text>
   <rect x="688" y="346" width="196" height="34" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.1"/>
-  <text x="786" y="368" text-anchor="middle" font-size="13.5" fill="#3a4f93">分段 FX · 本地 pass</text>
+  <text x="786" y="368" text-anchor="middle" font-size="12.5" fill="#3a4f93">分段(v0.30/32 本地 pass)</text>
 
   <!-- Row 3: FULL_AND_PIECEWISE -->
   <rect x="16" y="384" width="214" height="34" rx="4" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1.1"/>

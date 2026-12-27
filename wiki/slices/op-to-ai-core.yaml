@@ -49,11 +49,11 @@ sources:
   - "vllm-ascend@c09d3e20:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108"
   - "vllm-ascend@8b228fa5:vllm_ascend/ops/layernorm.py#L81-L124"
   - "vllm-ascend@8b228fa5:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ops/layernorm.py#L88-L130"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/device/hardware_profile.py#L501-L565"
-  - "vllm-ascend@9228f19e:vllm_ascend/ops/layernorm.py#L88-L130"
-  - "vllm-ascend@9228f19e:vllm_ascend/device/hardware_profile.py#L502-L566"
-  - "vllm-ascend@9228f19e:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ops/layernorm.py#L88-L130"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/device/hardware_profile.py#L501-L525"
+  - "vllm-ascend@d9945916:vllm_ascend/ops/layernorm.py#L88-L130"
+  - "vllm-ascend@d9945916:vllm_ascend/device/hardware_profile.py#L502-L526"
+  - "vllm-ascend@d9945916:csrc/moe/add_rms_norm_bias/op_host/add_rms_norm_bias_tiling.cpp#L19-L108"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

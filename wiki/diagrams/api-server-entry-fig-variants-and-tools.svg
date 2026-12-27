@@ -61,7 +61,7 @@
   <text x="768" y="71" text-anchor="middle" font-family="var(--font-mono)" font-size="13" font-weight="700" fill="#3a4f93">--enable-prompt-embeds</text>
   <text x="664" y="97" font-family="var(--font-sans)" font-size="12.5" fill="#17211f">• 省查嵌入表，仍占长度与前向</text>
   <text x="664" y="118" font-family="var(--font-sans)" font-size="12.5" fill="#17211f">• Chat 块套模板；Comp 不套</text>
-  <text x="664" y="139" font-family="var(--font-sans)" font-size="12.5" fill="#17211f">• Comp 禁配 echo / logprobs</text>
+  <text x="664" y="139" font-family="var(--font-sans)" font-size="12" fill="#17211f">• Comp 禁配 echo / prompt_logprobs</text>
   <line x1="664" y1="152" x2="872" y2="152" stroke="#d8d8cf" stroke-width="1"/>
   <text x="664" y="172" font-family="var(--font-sans)" font-size="12.5" font-weight="700" fill="#8f3229">v0.30.0+ 通用安全护栏：</text>
   <text x="664" y="193" font-family="var(--font-sans)" font-size="12.5" fill="#8f3229">✗ 拒绝 encoder-decoder 模型</text>

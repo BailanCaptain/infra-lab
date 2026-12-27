@@ -27,43 +27,43 @@
   <g id="callout-tiling">
     <circle cx="23" cy="26" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
     <circle cx="23" cy="26" r="3.2" fill="#c78300"/>
-    <text x="38" y="31" font-size="14" font-weight="700" fill="#17211f">主机侧分块规划</text>
-    <text x="38" y="55" font-size="12.5" fill="#4d5652">按输入形状与片上容量切核数块长</text>
-    <text x="38" y="77" font-size="12.5" fill="#4d5652">选定分块策略键，打包切分参数</text>
-    <text x="38" y="99" font-size="12.5" fill="#936300">在主机定分工，不替设备算张量</text>
+    <text x="38" y="31" font-size="14" font-weight="700" fill="#17211f">Host Tiling（op_host）</text>
+    <text x="38" y="55" font-size="12.5" fill="#4d5652">按形状与 UB 容量切核数块长</text>
+    <text x="38" y="77" font-size="12.5" fill="#4d5652">选定 tilingKey，打包 TilingData</text>
+    <text x="38" y="99" font-size="12.5" fill="#936300">在 Host 定分工，不替设备算张量</text>
   </g>
 
   <g id="callout-gm">
     <circle cx="303" cy="26" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
     <circle cx="303" cy="26" r="3.2" fill="#4c65b6"/>
-    <text x="318" y="31" font-size="14" font-weight="700" fill="#17211f">全局显存分块切片</text>
-    <text x="318" y="55" font-size="12.5" fill="#4d5652">大张量驻全局显存，超缓存分批搬</text>
-    <text x="318" y="77" font-size="12.5" fill="#4d5652">未融合算子须写出中间量再重读</text>
-    <text x="318" y="99" font-size="12.5" fill="#3a4f93">残差融合在同次核内复用搬入行</text>
+    <text x="318" y="31" font-size="14" font-weight="700" fill="#17211f">GM TILES 全局显存分片</text>
+    <text x="318" y="55" font-size="12.5" fill="#4d5652">大张量驻 GM，超 UB 分批搬入</text>
+    <text x="318" y="77" font-size="12.5" fill="#4d5652">未融合算子须写回 GM 再重读</text>
+    <text x="318" y="99" font-size="12.5" fill="#3a4f93">AddRMSNorm 在同次核内复用行</text>
   </g>
 
   <g id="callout-aicore-pipe">
     <circle cx="583" cy="26" r="7.5" fill="#ffffff" stroke="#087f73" stroke-width="2.2"/>
     <circle cx="583" cy="26" r="3.2" fill="#087f73"/>
-    <text x="598" y="31" font-size="14" font-weight="700" fill="#17211f">计算核心双路缓冲</text>
-    <text x="598" y="55" font-size="12" fill="#4d5652">矩阵路：一级缓存→微缓存→矩阵单元</text>
-    <text x="598" y="77" font-size="12" fill="#4d5652">向量路：片上缓存→向量单元（归约）</text>
-    <text x="598" y="99" font-size="12.5" fill="#065f56">双缓冲让搬运与计算在时间上重叠</text>
+    <text x="598" y="31" font-size="14" font-weight="700" fill="#17211f">AI Core 双路片上缓冲</text>
+    <text x="598" y="55" font-size="12" fill="#4d5652">矩阵路：L1 → L0A/L0B → Cube</text>
+    <text x="598" y="77" font-size="12" fill="#4d5652">向量路：UB → Vector（逐元素归约）</text>
+    <text x="598" y="99" font-size="12.5" fill="#065f56">双缓冲让搬运与计算时间重叠</text>
   </g>
 
   <g id="callout-stream">
     <circle cx="23" cy="500" r="7.5" fill="#ffffff" stroke="#c78300" stroke-width="2.2"/>
     <circle cx="23" cy="500" r="3.2" fill="#c78300"/>
-    <text x="38" y="505" font-size="14" font-weight="700" fill="#17211f">异步任务流下发</text>
-    <text x="38" y="529" font-size="12.5" fill="#4d5652">主机把核启动描述符排进设备流后立即继续</text>
-    <text x="38" y="552" font-size="12.5" fill="#936300">算子融合还能把两次独立下发合并成一次核启动</text>
+    <text x="38" y="505" font-size="14" font-weight="700" fill="#17211f">异步 TASK STREAM 下发</text>
+    <text x="38" y="529" font-size="12.5" fill="#4d5652">Host 把核启动描述符排进设备流后立即继续</text>
+    <text x="38" y="552" font-size="12.5" fill="#936300">算子融合把两次独立下发合并成一次核启动</text>
   </g>
 
   <g id="callout-mte">
     <circle cx="435" cy="500" r="7.5" fill="#ffffff" stroke="#4c65b6" stroke-width="2.2"/>
     <circle cx="435" cy="500" r="3.2" fill="#4c65b6"/>
-    <text x="450" y="505" font-size="14" font-weight="700" fill="#17211f">搬入、计算、写出三级流水</text>
-    <text x="450" y="529" font-size="12" fill="#4d5652">累加器→后处理管线→全局显存 或 片上缓存→搬出引擎→全局显存</text>
-    <text x="450" y="552" font-size="12.5" fill="#3a4f93">图中写出段概括两路写出；后续仍用的残差照常回写</text>
+    <text x="450" y="505" font-size="14" font-weight="700" fill="#17211f">CopyIn / Compute / CopyOut 写回</text>
+    <text x="450" y="529" font-size="12" fill="#4d5652">L0C → FixPipe → GM 或 UB → MTE3 → GM</text>
+    <text x="450" y="552" font-size="12.5" fill="#3a4f93">图中 MTE OUT 概括写出段；残差仍照常写回 GM</text>
   </g>
 </svg>

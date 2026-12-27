@@ -24,7 +24,7 @@ matrix:
   - aspect: 单槽 `ExecuteModelState` 与 CPU 语法掩码
     cells:
       releases/v0.30.0: "MRV1 保留 12 项 `ExecuteModelState`（#L353）、`State error` 护栏与 CPU `apply_grammar_bitmask` 路径"
-      releases/v0.32.0rc: "MRV2 按常驻设备状态与 V2 采样栈组织；仅 `=0` 回退 `worker/v1/` 时走旧 12 项状态表"
+      releases/v0.32.0rc: "MRV2 按常驻设备状态与 V2 采样栈组织；命中 7 类黑名单或设 `=0` 回退 `worker/v1/` 时走旧 12 项状态表"
       releases/v0.34.0: "V1 12 项状态表随 `worker/v1/` 移除，全部走 `worker/v2/` 状态与采样栈"
       main: "同 `v0.34.0`"
   - aspect: 混合模型接受数判定与投机草拟顺序

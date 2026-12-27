@@ -5,7 +5,7 @@ size: [900, 660]
 items:
   - { at: [24, 16], size: [500, 60], text: 取出本轮的模式与描述符, sub: Runner 已算好并放进执行上下文, tone: control }
   - { at: [24, 116], size: [500, 64], text: 模式是 NONE，或与本包装的模式不同？, style: plain }
-  - { at: [560, 116], size: [316, 64], text: 是：直接调用原模型, sub: 本轮逐个提交任务, style: plain }
+  - { at: [560, 116], size: [316, 64], text: 是：透传调用被包装对象, sub: 本包装不回放（内层仍可能分段回放/eager）, style: plain }
   - { at: [24, 220], size: [500, 64], text: 否：按描述符在缓存里查这张图, sub: 描述符含宽度与是否整齐 decode, tone: token }
   - { at: [24, 324], size: [500, 64], text: 查到了吗？, style: plain }
   - { at: [560, 324], size: [316, 76], text: 没查到：只有启动捕获窗口里才录, sub: 窗口之外，合法性检查直接报错, tone: danger }

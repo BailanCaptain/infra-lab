@@ -64,7 +64,7 @@
     <circle cx="31" cy="492" r="7.5" fill="#ffffff" stroke="#b54237" stroke-width="2.2"/>
     <circle cx="31" cy="492" r="3.2" fill="#b54237"/>
     <text x="48" y="497" font-size="15" font-weight="700" fill="#17211f">严格依赖链与硬件门控 (<tspan font-family="var(--font-mono)">AscendCompilationConfig</tspan>)</text>
-    <text x="48" y="523" font-size="14" fill="#4d5652">A2/A3/A5 上越级单开 static 或 super 直接断言报错</text>
+    <text x="48" y="523" font-size="13.5" fill="#4d5652">v0.30/32rc A2/A3/A5 越级开报错（v0.34+ 仅 super≤static）</text>
     <text x="48" y="548" font-size="14" fill="#4d5652">310P 等不支持硬件告警并将三级开关静默刷回 False</text>
     <text x="48" y="573" font-size="13.5" fill="#8f3229">规则一次注册双路消费，命中仍须满足精度与图结构条件</text>
   </g>
