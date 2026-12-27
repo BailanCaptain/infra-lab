@@ -21,43 +21,43 @@
   <text x="122" y="82" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">旁路：模型层直报</text>
 
   <rect x="28" y="114" width="188" height="72" rx="6" fill="#ffffff" stroke="#9a4b86" stroke-width="1.3"/>
-  <text x="122" y="140" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">线性注意力层</text>
-  <text x="122" y="164" text-anchor="middle" font-size="13.5" fill="#4d5652">不经过平台后端表</text>
+  <text x="122" y="140" text-anchor="middle" font-size="14" font-weight="700" fill="#7a3a6a">KDA / GDN 线性层</text>
+  <text x="122" y="164" text-anchor="middle" font-size="13" fill="#4d5652">不经过平台后端表</text>
 
   <line x1="122" y1="188" x2="122" y2="220" stroke="#4d5652" stroke-width="1.6" marker-end="url(#ab-arr-ink)"/>
 
   <rect x="28" y="224" width="188" height="72" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
-  <text x="122" y="250" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">昇腾门控线性后端</text>
-  <text x="122" y="272" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">（层直报专用）</text>
+  <text x="122" y="250" text-anchor="middle" font-size="12" font-weight="700" font-family="var(--font-mono)" fill="#7a3a6a">AscendGDNAttention</text>
+  <text x="122" y="272" text-anchor="middle" font-size="13" font-weight="700" fill="#7a3a6a">Backend（层直报）</text>
 
   <rect x="28" y="314" width="188" height="62" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.2"/>
-  <text x="122" y="340" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">v0.30 拒上下文并行</text>
-  <text x="122" y="362" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.34+ 开预填、拒解码并行</text>
+  <text x="122" y="340" text-anchor="middle" font-size="13" font-weight="700" fill="#8f3229">v0.30.0 拒 PCP / DCP</text>
+  <text x="122" y="362" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.34+ 开 PCP、仍拒 DCP</text>
 
   <rect x="28" y="390" width="188" height="58" rx="6" fill="#ffffff" stroke="#b8bcb5" stroke-width="1.1"/>
-  <text x="122" y="414" text-anchor="middle" font-size="13.5" fill="#4d5652">线性状态层固定由层直报，</text>
-  <text x="122" y="434" text-anchor="middle" font-size="13.5" fill="#4d5652">不进入右侧通用查表</text>
+  <text x="122" y="414" text-anchor="middle" font-size="13" fill="#4d5652">线性状态层固定由层直报，</text>
+  <text x="122" y="434" text-anchor="middle" font-size="13" fill="#4d5652">不进入右侧通用查表</text>
 
   <!-- RIGHT MAIN TREE: NPUPlatform.get_attn_backend_cls -->
   <rect x="248" y="48" width="636" height="44" rx="6" fill="#087f73"/>
-  <text x="566" y="75" text-anchor="middle" font-size="14.5" font-weight="700" fill="#ffffff">平台后端选择器（按潜向量、稀疏、压缩三布尔分派）</text>
+  <text x="566" y="75" text-anchor="middle" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#ffffff">NPUPlatform.get_attn_backend_cls(use_mla, use_sparse, use_compress)</text>
 
   <!-- Spine down left of main tree at x=362 -->
   <line x1="362" y1="92" x2="362" y2="112" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
 
   <!-- Check 1: FA3 / main FA -->
   <rect x="248" y="116" width="228" height="66" rx="6" fill="#fff0e9" stroke="#b54237" stroke-width="1.4"/>
-  <text x="362" y="142" text-anchor="middle" font-size="14" font-weight="700" fill="#8f3229">关口 1 · 前置闪存注意力特判</text>
-  <text x="362" y="165" text-anchor="middle" font-size="13.5" fill="#4d5652">0.30+：关预填并行且训推一致</text>
+  <text x="362" y="142" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">关口 1 · 前置 FA 特判</text>
+  <text x="362" y="165" text-anchor="middle" font-size="12.5" fill="#4d5652">v0.30.0：无 PCP + RL 一致</text>
 
   <line x1="478" y1="149" x2="514" y2="149" stroke="#b54237" stroke-width="1.7" marker-end="url(#ab-arr-red)"/>
   <text x="494" y="141" text-anchor="middle" font-size="13.5" font-weight="700" fill="#8f3229">是</text>
 
   <rect x="518" y="108" width="366" height="84" rx="6" fill="#fff0e9" stroke="#d88c82" stroke-width="1.3"/>
-  <text x="530" y="128" font-size="13" font-weight="700" fill="#8f3229">闪存注意力后端（须分段图或急切模式）</text>
-  <text x="530" y="147" font-size="12.5" fill="#4d5652">拒全图解码、潜向量、稀疏融合与滑窗注意力；</text>
-  <text x="530" y="166" font-size="12.5" fill="#3a4f93">v0.32.0rc+ 另增一代闪存（A5 草稿）与</text>
-  <text x="530" y="184" font-size="12.5" fill="#3a4f93">三代闪存注意力（A2/A3 兼容族）</text>
+  <text x="530" y="128" font-size="12.5" font-weight="700" fill="#8f3229">AscendFABackend (fa3_v1)：须 PIECEWISE / eager</text>
+  <text x="530" y="147" font-size="12" fill="#4d5652">拒 FULL_DECODE_ONLY、MLA、SFA 与 sliding_window；</text>
+  <text x="530" y="166" font-size="12" fill="#3a4f93">v0.32.0rc+ 后续增 fa_v1（A5 草稿）与</text>
+  <text x="530" y="184" font-size="12" fill="#3a4f93">flash_attention_v3（A2/A3 兼容模型）独立分支</text>
 
   <!-- Spine Check 1 -> Check 2 -->
   <line x1="362" y1="184" x2="362" y2="206" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
@@ -65,15 +65,15 @@
 
   <!-- Check 2: 310P Compatibility -->
   <rect x="248" y="210" width="228" height="58" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="362" y="235" text-anchor="middle" font-size="14" font-weight="700" fill="#936300">关口 2 · 硬件兼容族？</text>
-  <text x="362" y="256" text-anchor="middle" font-size="13.5" fill="#4d5652">310P 硬件兼容模式</text>
+  <text x="362" y="235" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">关口 2 · COMPATIBILITY？</text>
+  <text x="362" y="256" text-anchor="middle" font-size="13" fill="#4d5652">310P 硬件兼容族</text>
 
   <line x1="478" y1="239" x2="514" y2="239" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
   <text x="494" y="231" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">是</text>
 
   <rect x="518" y="210" width="366" height="58" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
-  <text x="530" y="235" font-size="14" font-weight="700" fill="#936300">310P 专用注意力后端</text>
-  <text x="530" y="256" font-size="13.5" fill="#4d5652">走 310P 专用算子路径（不走融合注意力）</text>
+  <text x="530" y="235" font-size="13.5" font-weight="700" font-family="var(--font-mono)" fill="#936300">AscendAttentionBackend310</text>
+  <text x="530" y="256" font-size="13" fill="#4d5652">走 310P 专用算子路径（不走 FIA）</text>
 
   <!-- Spine Check 2 -> Check 3 -->
   <line x1="362" y1="270" x2="362" y2="292" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
@@ -81,15 +81,15 @@
 
   <!-- Check 3: MRV2 PCP -->
   <rect x="248" y="296" width="228" height="58" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="362" y="321" text-anchor="middle" font-size="14" font-weight="700" fill="#3a4f93">关口 3 · 上下文并行？</text>
-  <text x="362" y="342" text-anchor="middle" font-size="13.5" fill="#4d5652">开启预填充上下文并行</text>
+  <text x="362" y="321" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">关口 3 · use_pcp == True？</text>
+  <text x="362" y="342" text-anchor="middle" font-size="13" fill="#4d5652">开启 PCP 预填充上下文并行</text>
 
   <line x1="478" y1="325" x2="514" y2="325" stroke="#4d5652" stroke-width="1.7" marker-end="url(#ab-arr-ink)"/>
   <text x="494" y="317" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">是</text>
 
   <rect x="518" y="296" width="366" height="58" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
-  <text x="530" y="321" font-size="14" font-weight="700" fill="#3a4f93">独立二代运行器预填并行映射表</text>
-  <text x="530" y="342" font-size="13.5" fill="#4d5652">按表取上下文并行后端（缺项即报错）</text>
+  <text x="530" y="321" font-size="13.5" font-weight="700" fill="#3a4f93">独立 MRV2 PCP 映射表</text>
+  <text x="530" y="342" font-size="13" fill="#4d5652">按表取 PCP 后端（缺项抛 NotImplementedError）</text>
 
   <!-- Spine Check 3 -> Leaf 4-Tuple Grid -->
   <line x1="362" y1="356" x2="362" y2="376" stroke="#087f73" stroke-width="1.8" marker-end="url(#ab-arr-teal)"/>
@@ -97,24 +97,24 @@
 
   <!-- Leaf 4-Tuple Matrix -->
   <rect x="248" y="380" width="152" height="80" rx="6" fill="#ddf4ef" stroke="#087f73" stroke-width="1.5"/>
-  <text x="324" y="403" text-anchor="middle" font-size="13.5" font-weight="700" fill="#065f56">三项全否</text>
-  <text x="324" y="426" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">标准昇腾注意力</text>
-  <text x="324" y="447" text-anchor="middle" font-size="13.5" fill="#4d5652">Qwen3：融合/分页</text>
+  <text x="324" y="403" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#065f56">(F, F, F)</text>
+  <text x="324" y="426" text-anchor="middle" font-size="12.5" font-weight="700" fill="#17211f">AscendAttention</text>
+  <text x="324" y="447" text-anchor="middle" font-size="12.5" fill="#4d5652">Qwen3：FIA / PA</text>
 
   <rect x="410" y="380" width="152" height="80" rx="6" fill="#e8edff" stroke="#4c65b6" stroke-width="1.4"/>
-  <text x="486" y="403" text-anchor="middle" font-size="13.5" font-weight="700" fill="#3a4f93">仅开潜向量</text>
-  <text x="486" y="426" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">昇腾潜注意力</text>
-  <text x="486" y="447" text-anchor="middle" font-size="13.5" fill="#4d5652">标准压缩潜向量</text>
+  <text x="486" y="403" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#3a4f93">(T, F, F)</text>
+  <text x="486" y="426" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">AscendMLA</text>
+  <text x="486" y="447" text-anchor="middle" font-size="12.5" fill="#4d5652">标准压缩 MLA</text>
 
   <rect x="572" y="380" width="152" height="80" rx="6" fill="#fff4cf" stroke="#c78300" stroke-width="1.4"/>
-  <text x="648" y="403" text-anchor="middle" font-size="13.5" font-weight="700" fill="#936300">潜向量+稀疏</text>
-  <text x="648" y="426" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">稀疏融合后端</text>
-  <text x="648" y="447" text-anchor="middle" font-size="13.5" fill="#4d5652">稀疏融合注意力</text>
+  <text x="648" y="403" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#936300">(T, T, F)</text>
+  <text x="648" y="426" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">AscendSFA</text>
+  <text x="648" y="447" text-anchor="middle" font-size="12.5" fill="#4d5652">稀疏融合 SFA</text>
 
   <rect x="734" y="380" width="150" height="80" rx="6" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.4"/>
-  <text x="809" y="403" text-anchor="middle" font-size="13.5" font-weight="700" fill="#7a3a6a">潜向量+压缩</text>
-  <text x="809" y="426" text-anchor="middle" font-size="13.5" font-weight="700" fill="#17211f">稀疏压缩后端</text>
-  <text x="809" y="447" text-anchor="middle" font-size="13.5" fill="#4d5652">稀疏压缩变体</text>
+  <text x="809" y="403" text-anchor="middle" font-size="12.5" font-weight="700" font-family="var(--font-mono)" fill="#7a3a6a">(T, F, T)</text>
+  <text x="809" y="426" text-anchor="middle" font-size="13" font-weight="700" fill="#17211f">AscendDSA</text>
+  <text x="809" y="447" text-anchor="middle" font-size="12.5" fill="#4d5652">动态稀疏 DSA</text>
 
   <!-- Bottom 5-Alignment Rule Strip -->
   <rect x="16" y="478" width="868" height="48" rx="6" fill="#ece9df" stroke="#b8bcb5" stroke-width="1.2"/>

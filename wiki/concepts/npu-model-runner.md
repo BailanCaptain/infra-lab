@@ -143,7 +143,7 @@ file: npu-model-runner-code-flow
 
 - **入口顺序闸**：先检查 `execute_model_state` 是否为空；上一份尚未被采样取走就直接抛 `State error`。
 - **异步投机防护与零 token 早退**：开着[异步调度](async-scheduling.md)与投机解码时，状态同步前会把两类请求的 `prev_num_draft_len`（上一步草稿数）清零——上一步被丢弃的请求以及因 KV 加载失败须重算的请求，避免父类补记进度时找不到行。若本步安排 0 个 token，则提前返回（开启外置启动器配 DP 或跨实例 KV 传输时仍先完成对应协作）。
-- **定执行方式、补齐宽度与跨 DP `cpu_group` 对齐**：由 `_determine_batch_execution_and_padding` 判定本步走静态图回放（[ACL Graph](acl-graph.md)）还是逐算子即时执行（eager）、补齐到哪一档宽度。在多数据并行（`dp_size > 1`）且需要跨组对齐的 MoE 路径上，`_sync_metadata_across_dp` 把本组 `num_tokens` 与 `cudagraph_mode.value` 打成 `[2, dp_size]` 的 CPU `int32` 张量，经 `get_dp_group().cpu_group`（`gloo` 通信域）做 `all_reduce` 对齐步宽、图模式与 MoE 通信方式（`ALLGATHER` / `MC2` / `FUSED_MC2`）。注意早期 `dp_allreduce_on_npu` 选项已在 `v0.30.0` 前移除，且源码明确标注单靠 `--enforce-eager` 不能跳过同步。稠密模型和部分分离部署的解码端可由 `should_skip_allreduce_across_dp_group` 判定跳过，见[跳过条件](data-parallel.md#2-条件补齐与跳过门控)。投机解码下须按「已算位置数 $\ge$ 提示词长度」判断是否进入 Decode，防止单 token 提示词尾块误判。
+- **定执行方式、补齐宽度与跨 DP `cpu_group` 对齐**：由 `_determine_batch_execution_and_padding` 判定本步走静态图回放（[ACL Graph](acl-graph.md)）还是逐算子即时执行（eager）、补齐到哪一档宽度。在多数据并行（`dp_size > 1`）且需要跨组对齐的 MoE 路径上，`_sync_metadata_across_dp` 把本组 `num_tokens` 与 `cudagraph_mode.value` 打成 `[2, dp_size]` 的 CPU `int32` 张量，经 `get_dp_group().cpu_group`（`gloo` 通信域）做 `all_reduce` 对齐步宽、图模式与 MoE 通信方式（`ALLGATHER` / `MC2` / `FUSED_MC2`）。注意早期 `dp_allreduce_on_npu` 选项已在 `v0.30.0` 前移除，且源码明确标注单靠 `--enforce-eager` 不能跳过同步。稠密模型和部分分离部署的解码端可由 `should_skip_allreduce_across_dp_group` 判定跳过，见[跳过条件](data-parallel.md#2-条件补齐与跳过门控)。注意 `uniform_decode` 整图档位看的是输入形态（各条 `num_computed > 0` 且查询宽一致，例如 129 token 提示词命中 128 缓存仅剩 1 token 亦可满足）；仅在投机解码等需要严格区分阶段的路径上，才另按「已算位置数 $\ge$ 提示词长度」防止单 token 提示词尾块误入投机 Decode 分支。
 - **在前向上下文跑模型**：通过 `set_ascend_forward_context` 把宽度、图模式、MC2/SP 开关与按「后端类名 + 缓存规格」归组构建好的注意力元数据写进前向上下文，驱动 `_model_forward` 逐层前向。
 - **特殊出口与事后进度修正**：[流水线并行](pipeline-parallel.md)（PP）非末段在未开 `broadcast_pp_output` 时直接交出中间张量返回；句向量等池化模型直接交出池化结果，均不写执行状态。常规生成路径存好执行状态后，异步调度下再调用延迟修正函数补上一步的真实进度。
 
@@ -196,7 +196,7 @@ file: npu-model-runner-fig-v2-gather
 
 在 `v0.30.0` 主基线下，**Qwen3-8B**（36 层同构分组查询注意力 GQA、词表 `151,936`、默认不开投机）走最干净的一条主干：
 
-1. **`execute_model`**：检查状态槽为空并同步 `input_batch`，拍平 `input_ids [T]`、`positions [T]` 与 `slot_mapping [T]`；纯 Decode 且命中捕获档位时回放 `ACL Graph`，含 Prefill 时走 eager 或分段图；构建全 36 层共用的 **1 份 `AscendMetadata`** 跑完前向后，只取每条请求末行过 `lm_head`（多卡张量并行 **TP** 下由 `LogitsProcessor` 经全收集通信 **All-Gather** 拼齐 `[B, 151936]`），写入 `ExecuteModelState` 并返回 `None`。
+1. **`execute_model`**：检查状态槽为空并同步 `input_batch`，拍平 `input_ids [T]`、`positions [T]` 与 `slot_mapping [T]`；满足 `uniform_decode` 形态（各条 `num_computed > 0` 且查询宽一致，含前缀命中仅剩 1 词的提示词尾块）且命中捕获档位时回放 `ACL Graph`，其余含 Prefill 批次走 eager 或分段图；构建全 36 层共用的 **1 份 `AscendMetadata`** 跑完前向后，只取每条请求末行过 `lm_head`（多卡张量并行 **TP** 下由 `LogitsProcessor` 经全收集通信 **All-Gather** 拼齐 `[B, 151936]`），写入 `ExecuteModelState` 并返回 `None`。
 2. **`sample_tokens`**：取出并清空状态槽，按需叠加语法掩码后由 `AscendSampler` 为每条请求选出 1 个 `next_token_id`，过滤未完分块预填充请求后交回引擎（`TP > 1` 时并非只有 0 号卡在采样——同组各卡在 All-Gather 拿到完整 logits 后各自同步采样，执行器只是在回程仅收取 `output_rank`、即单段流水线 0 号卡那一路结果）。因无投机与线性注意力层，不触发草拟也不统计接受数。
 
 ## 投机验证怎样在两次调用间交接

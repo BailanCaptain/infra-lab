@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "`step()` L589、`step_with_batch_queue()` L630、`run_busy_loop()` L1403、DP 空批陪跑 L2217 [C1]"
       releases/v0.32.0rc: "`step()` L657、`step_with_batch_queue()` L698、`run_busy_loop()` L1547、DP 空批陪跑 L2363 [C3]"
       releases/v0.34.0: "`step()` L713、`step_with_batch_queue()` L758，抽离 `_wait_for_output()` 统一收口回执等待 [C5]"
-      main: "`step()` L726、`step_with_batch_queue()` L773、`run_busy_loop()` L1824，延续 `_wait_for_output()` [C7]"
+      main: "`step()` L701、`step_with_batch_queue()` L746、`run_busy_loop()` L1801，延续 `_wait_for_output()` [C7]"
   - aspect: 异步调度自动判定与 MRV1/MRV2 并发批数
     cells:
       releases/v0.30.0: "默认 MRV1 下异步且 PP=1 时 `batch_queue=2`，MRV2 为 `pp_size + 1`；自动判定放行 `draft_model` 等投机方法"
@@ -37,9 +37,9 @@ sources:
   - "vllm@5df63a72:vllm/v1/engine/core.py#L657-L760"
   - "vllm-ascend@8b228fa5:vllm_ascend/patch/platform/patch_engine_core.py#L33-L75"
   - "vllm@62d4bc3c:vllm/v1/engine/core.py#L713-L810"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/patch/platform/patch_engine_core.py#L30-L65"
-  - "vllm@c410543d:vllm/v1/engine/core.py#L726-L820"
-  - "vllm-ascend@9228f19e:vllm_ascend/patch/platform/patch_engine_core.py#L30-L65"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/patch/platform/patch_engine_core.py#L30-L50"
+  - "vllm@65ada0c4:vllm/v1/engine/core.py#L701-L795"
+  - "vllm-ascend@d9945916:vllm_ascend/patch/platform/patch_engine_core.py#L30-L50"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

@@ -132,20 +132,20 @@ $$N_{\text{ref}} = 2 + 2 = 4, \qquad N_{\text{used}} = 2 + 2 - 1 = 3\text{ 块},
 
 ## 引用计数什么时候大于 1：共享、登记与驱逐
 
-开启自动前缀缓存（[Prefix Caching](prefix-caching.md)，`v0.30.0` 下生成式混合模型亦默认支持）后，`FreeKVCacheBlockQueue` 双向链表按五条规则完成共享与 LRU 驱逐：
+开启自动前缀缓存（[Prefix Caching](prefix-caching.md)，`v0.30.0` 下生成式混合模型亦默认支持）后，`FreeKVCacheBlockQueue` 双向链表按四条规则完成共享与 LRU 驱逐：
 
 ```wiki-diagram
 file: vllm-kv-block-allocation-fig-lru-queue
 ```
 
 - **整块登记与部分尾块边界**。前缀哈希串起上一块的哈希、本块的 token 和额外区分键。通常缓存块长等于哈希块长，只登记写满的块。缓存块更大时，`_cache_partial_tail_block` 只检查提示词最后一个完整哈希边界。若还没算到该处、找不到对应块，或该处恰好是物理块末尾，就跳过部分尾块登记，不向前另找一个边界。Mamba 的 `align` 模式另有状态检查点。
-- **命中空闲队列中的 `ref_cnt == 0` 缓存块同样可捡回**：`ref_cnt` 归 `0` 但尚未滑到队头被新请求覆写驱逐的带哈希块，新请求仍可命中——`touch` 会先将其从空闲队列 `remove` 摘出再把 `ref_cnt` 加 `1`（因此命中此类块同样消耗本次可借容量）。
+- **先核对容量再 `touch`，命中空闲队列中的 `ref_cnt == 0` 缓存块计入本次容量**：`ref_cnt` 归 `0` 但尚未滑到队头被新请求覆写驱逐的带哈希块，新请求仍可在 `get_computed_blocks` 中查到作为候选；随后 `allocate_slots` 会把「待新借块数 + 需要从空闲队列摘出的 `ref_cnt == 0` 命中块数」合并与空闲池容量原子比较——**仅当总量足够时**才对命中块调 `touch`（从空闲队列 `remove` 摘出并 `ref_cnt + 1`）并调 `get_new_blocks` 借新块，容量不足则直接返回 `None`、不修改任何块的 `ref_cnt`。
 - **全命中仍须重算末词**：`get_computed_blocks` 将命中上限压至 `num_tokens - 1` 以便产出首个新词的 `logits`；当提示词恰好填满整数块时，最后一整块都须重算。
 - **倒序扫描、分头回队**：释放单条请求时按块表倒序（从末尾块到首块）送入 `free_blocks`——带哈希满块 `append_n` 追加到队尾（越靠前的公共前缀越晚入队尾、留存越久），无哈希尾块或关缓存时的全部块 `prepend_n` 前插到队头优先复用。
 
 ## 标准主干走读：Qwen3-8B 单池单组的借块、共享与归还
 
-在单卡 **`TP=1`、`BF16`、无外部 KV connector** 的 **Qwen3-8B** 上，全 `36` 层同属单一 `FullAttentionSpec`（`8` KV 头、头维 `128`、`block_size = 128`），单块容量为 $128 \times 2 \times 8 \times 128 \times 2 \times 36\text{ B} = \mathbf{18\text{ MiB}}$，若做张量并行，TP 不超过 8 且整除 8 时每卡持有 `8 / TP` 个 KV 头，TP 大于 8 的合法配置会跨卡复制 KV 头，单卡占用不能再按比例缩小。这里仍按单卡算，全实例只维护 `1` 个 `BlockPool`（下图对应[请求七站](request-journey.md)的第 2 站借块与第 7 站退块）：
+在单卡 **`TP=1`、`BF16`、无外部 KV connector** 的 **Qwen3-8B** 上，全 `36` 层同属单一 `FullAttentionSpec`（`8` KV 头、头维 `128`、`block_size = 128`），单块容量为 $128 \times 2 \times 8 \times 128 \times 2 \times 36\text{ B} = \mathbf{18\text{ MiB}}$，若做张量并行，TP 不超过 8 且整除 8 时每卡持有 `8 / TP` 个 KV 头，TP 大于 8 的合法配置会跨卡复制 KV 头，单卡占用不能再按比例缩小。这里仍按单卡算，全实例只维护 `1` 个 `BlockPool`（下图对应[七站调用链](request-call-chain.md#七站逐站从哪个函数进往下调谁)的第 2 站调度借块/抢占与第 6 站正常收尾退块）：
 
 ```wiki-diagram
 file: block-allocation-flow-qwen3
@@ -153,9 +153,9 @@ file: block-allocation-flow-qwen3
 
 | 阶段动作（`Qwen3-8B`，`TP=1`、BF16、无 connector） | 核心函数 | 池与计数变化 |
 | --- | --- | --- |
-| **1. 前缀命中共享** | `get_computed_blocks` + `touch` | 命中块 `ref_cnt + 1`，原为 `0` 则移出空闲队列 |
-| **2. 单组借出新块**（如 `300` tok 需 `3` 块，命中 `2` 块后还剩 `300 − 2 × 128 = 44` 个位置，仅新借 `1` 块） | `allocate_slots` → `get_new_blocks` | 队头弹出，`ref_cnt: 0 → 1`；不够则一块都不借并返回 `None` |
-| **3. 收尾或抢占还块** | `free` → `free_blocks` | 倒序 `ref_cnt - 1`（跳过 `null_block`）；归 `0` 时带哈希块回队尾、无哈希尾块插队头 |
+| **1. 查前缀候选并原子判定容量**（如 `300` tok 需 `3` 块，查得 `2` 个候选满块，还剩 `300 − 2 × 128 = 44` 个位置需 `1` 新块） | `get_computed_blocks` → `allocate_slots` | 先合并核算「待新借块 + 候选中的 `ref_cnt == 0` 块」是否不超空闲池；不够则不改任何 `ref_cnt`、一块不借并返回 `None` |
+| **2. 容量足够才 `touch` 共享并借新块** | `touch` → `get_new_blocks` | 先 `touch` 命中块（`ref_cnt + 1`，原为 `0` 则移出空闲队列），再从队头弹出新块（`ref_cnt: 0 → 1`） |
+| **3. 第 6 站正常收尾（或第 2 站抢占）还块** | `free` → `free_blocks` | 倒序 `ref_cnt - 1`（跳过 `null_block`）；归 `0` 时带哈希块回队尾、无哈希尾块插队头 |
 
 ## 多缓存组共用同池：滑窗、线性状态与跨组协同
 
@@ -170,7 +170,7 @@ file: block-allocation-flow-qwen3
 
 正常路径下借不到块**不会抛异常报错**——`allocate_slots` 返回 `None`，由调度器按请求所在队列分流处理：
 
-- **`running` 在跑请求缺块**：在无外部 connector 延迟释放阻塞时，默认 `fcfs` 从 `running` 队尾弹出最晚进场的请求抢占（`priority` 挑优先级最低、到达最晚者），将其所有组的块归还池子、已算进度清零、候选清空、`num_preemptions` 加 `1` 并退回 `waiting` 队首再试（若被抢占的正是当前条，`running` 扫描随即结束；全程不打 Error 日志）。开启前缀缓存时，被抢占请求归还的已登记满块留在空闲队尾，重进时若尚未被驱逐即可直接命中免重算；若关闭前缀缓存或包含不可部分复用的线性递推状态，才须从头重算。
+- **`running` 在跑请求缺块**：在无外部 connector 延迟释放阻塞时，默认 `fcfs` 从 `running` 队尾弹出最晚进场的请求抢占（`priority` 挑优先级最低、到达最晚者），将其所有组的块归还池子、已算进度清零、候选清空、`num_preemptions` 加 `1` 并调用 `waiting.prepend_request()` 放回 `waiting` 再试（`fcfs` 插回队首，`priority` 按 `(priority, arrival_time)` 重入堆；若被抢占的正是当前条，`running` 扫描随即结束；全程不打 Error 日志）。开启前缀缓存时，被抢占请求归还的已登记满块留在空闲队尾，重进时若尚未被驱逐即可直接命中免重算；若关闭前缀缓存或包含不可部分复用的线性递推状态，才须从头重算。
 - **`waiting` 新请求缺块（或本步已发生过抢占）**：不抢占任何在跑请求，本步立即停止接纳新请求，留待下一步重试。
 
 ## 块池容量与抢占排查边界核对

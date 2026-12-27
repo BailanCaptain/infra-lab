@@ -10,5 +10,5 @@ pins:
     symbols: [_pad_query_start_loc_for_fia]
   - source: vllm-ascend@c09d3e20:vllm_ascend/worker/block_table.py#L151-L185
     symbols: [compute_slot_mapping]
-  - source: vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/input_batch.py#L29-L85
+  - source: vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/input_batch.py#L29-L85
     symbols: [AscendInputBuffers, AscendInputBatch]

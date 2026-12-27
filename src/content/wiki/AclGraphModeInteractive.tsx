@@ -10,13 +10,23 @@ export type AclDiagramMode = "svg" | "sandbox";
 export type BatchExecPath = "FULL_REPLAY" | "PIECEWISE_REPLAY" | "HOST_EAGER";
 
 export const ASCEND_910B3_VISIBLE_GIB = 60.96;
+/** 910B3 实测设备总容量（exact ~60.955 GiB，日志打印 60.96 GiB）与启动时初始空闲 F = 60.57 GiB */
+const ASCEND_910B3_EXACT_TOTAL_GIB = 60.955;
+export const ASCEND_910B3_STARTUP_FREE_GIB = 60.57;
+const ASCEND_910B3_STARTUP_BASE_GIB = Number(
+  (ASCEND_910B3_VISIBLE_GIB - ASCEND_910B3_STARTUP_FREE_GIB).toFixed(2),
+);
 const MIN_UTILIZATION = 0.82;
 const MAX_UTILIZATION = 0.97;
+
+export type AclBasisTag = "实测" | "教学估算" | "无捕获";
+export type AclDemandBasisTag = "实测" | "实测稳态+估算尖峰" | "教学估算" | "无捕获";
 
 interface ModeDemandSpec {
   readonly steadyGiB: number;
   readonly transientGiB: number;
-  readonly basisTag: "实测" | "示意" | "无捕获";
+  /** 仅当 (profileId, captureMode, utilization) 精确命中已归档 910B3 日志配置时才允许标“实测” */
+  readonly measuredUtilizations?: readonly number[];
   readonly detail: string;
 }
 
@@ -36,75 +46,70 @@ const HARDWARE_PROFILES: Record<AclHardwareProfileId, HardwareProfileSpec> = {
     id: "qwen3-8b",
     shortLabel: "Qwen3-8B TP=1（实测）",
     title: "Qwen3-8B TP=1（910B3 实测基线）",
-    nonKvFixedGiB: 15.53,
+    nonKvFixedGiB: 15.52,
     weightsGiB: 15.29,
     defaultUtilization: 0.85,
     modes: {
       NONE: {
         steadyGiB: 0,
         transientGiB: 0,
-        basisTag: "无捕获",
         detail: "--enforce-eager 关闭图捕获，录图显存为 0；成功试跑后仍打印扣 150 MiB 冗余的 KV 建议字节。",
       },
       PIECEWISE: {
         steadyGiB: 1.3,
         transientGiB: 0,
-        basisTag: "示意",
-        detail: "仅录分段子图（1.30 GiB 为相对实测双池 2.59 GiB 的示意拆算），注意力切口回 Host eager。",
+        detail: "仅录分段子图（1.30 GiB 为相对实测双池 2.59 GiB 的教学估算拆算），注意力切口回 Host eager。",
       },
       FULL_DECODE_ONLY: {
         steadyGiB: 1.85,
         transientGiB: 0,
-        basisTag: "示意",
-        detail: "仅纯解码步录整图（1.85 GiB 为示意拆算，可叠 npugraph_ex），混合/Prefill 步退回 eager。",
+        detail: "仅纯解码步录整图（1.85 GiB 为教学估算拆算，可叠 npugraph_ex），混合/Prefill 步退回 eager。",
       },
       FULL_AND_PIECEWISE: {
         steadyGiB: 2.59,
         transientGiB: 0,
-        basisTag: "实测",
+        measuredUtilizations: [0.85],
         detail:
-          "910B3 u=0.85 INFO rank 0 实测：权重 15.29 GiB、KV 36.29 GiB，双池捕获前后空闲差值 2.59 GiB（22 s）；扩 TP=2/4/8 时反升至 2.92/3.10/3.21 GiB。",
+          "910B3 u=0.85 归档 DEBUG 启动日志 rank 0 实测（初始空闲 F=60.57/60.96 GiB）：权重 15.29 GiB、非 KV 15.52 GiB、KV 36.29 GiB，双池录图 2.59 GiB（28 s）；扩 TP=2/4/8 时反升至 2.93/3.10/3.21 GiB（40/40/43 s）。其余 u 档位为教学估算。",
       },
     },
     hardwareFootnote:
-      "910B3 标称 64G、acl.rt.get_mem_info 可见 60.96 GiB；Qwen3-8B TP=1 u=0.85 实测 KV 36.29 GiB、双池录图 2.59 GiB（22 s）。",
+      "910B3 标称 64G、acl.rt.get_mem_info 可见 60.96 GiB、启动初始空闲 F=60.57 GiB（基底 0.39 GiB）；Qwen3-8B TP=1 u=0.85 归档 DEBUG rank 0 实测 KV 36.29 GiB、双池录图 2.59 GiB（28 s）。",
   },
   "qwen3-0.6b-oom": {
     id: "qwen3-0.6b-oom",
     shortLabel: "Qwen3-0.6B（u=0.90 真机 OOM）",
     title: "Qwen3-0.6B 35 档（910B3 真机 OOM 现场）",
     nonKvFixedGiB: 1.39,
-    weightsGiB: 1.2,
+    weightsGiB: 1.14,
     defaultUtilization: 0.9,
     modes: {
       NONE: {
         steadyGiB: 0,
         transientGiB: 0,
-        basisTag: "无捕获",
         detail: "关闭图捕获，无 35 档 FIA 捕获峰值，u=0.90 可正常启动，但逐算子下发会放大 TPOT。",
       },
       PIECEWISE: {
         steadyGiB: 2.1,
-        transientGiB: 2.29,
-        basisTag: "示意",
-        detail: "真机 u=0.90 下 35 档 PIECEWISE 全部录完（分配器 reserved 升至 58.75 GiB），尚未触发 OOM。",
+        transientGiB: 1.9,
+        detail:
+          "教学估算拆分：真机 u=0.90 下 35 档 PIECEWISE 全部录完（分配器 reserved 升至 58.75 GiB），尚未触发 OOM。",
       },
       FULL_DECODE_ONLY: {
         steadyGiB: 2.8,
-        transientGiB: 1.6,
-        basisTag: "示意",
-        detail: "省去 35 档分段子图池（示意值），减轻分配器 reserved 占用，给纯解码整图留出更多余量。",
+        transientGiB: 1.4,
+        detail: "省去 35 档分段子图池（教学估算值），减轻分配器 reserved 占用，给纯解码整图留出更多余量。",
       },
       FULL_AND_PIECEWISE: {
         steadyGiB: 3.9,
-        transientGiB: 2.47,
-        basisTag: "实测",
+        transientGiB: 2.08,
+        measuredUtilizations: [0.82, 0.9],
         detail:
-          "真机 u=0.90 录完 35 档分段图后 reserved 达 58.75 GiB、仅剩 1.71 GiB，FULL 第 1/35 档 FIA 申请 1.98 GiB 当场 OOM（缺口 −0.27 GiB）；降到 u=0.82 后 21 s 稳态 3.90 GiB 通过。",
+          "归档 910B3 实测（F=60.57/60.96 GiB）：u=0.90 划 KV 53.47 GiB 后，35 档分段图完 reserved 达 58.75 GiB、仅剩 1.71 GiB，FULL 第 1/35 档 FIA 申请 1.98 GiB 当场 OOM（缺口 −0.27 GiB）；降到 u=0.82（KV 48.59 GiB）后 21 s 稳态 3.90 GiB 通过。注：+2.08 GiB 瞬时尖峰及非 0.82/0.90 档位（如 u=0.89 安全上限）均为基于 −0.27 GiB 实测缺口的教学估算。",
       },
     },
     hardwareFootnote:
-      "真机实测：u=0.90 划 KV 53.47 GiB 后，reserved=58.75 GiB 仅余 1.71 GiB < FIA 1.98 GiB（−0.27 GiB OOM）；降 u=0.82 后 KV 48.59 GiB、3.90 GiB/21 s 全档通过。",
+      "归档 910B3 实测（初始空闲 F=60.57/60.96 GiB）：u=0.90 划 KV 53.47 GiB 后 reserved=58.75 GiB 仅余 1.71 GiB < FIA 1.98 GiB（−0.27 GiB OOM）；降 u=0.82 后 KV 48.59 GiB、3.90 GiB/21 s 全档通过。",
   },
 };
 
@@ -171,13 +176,16 @@ export interface AclGraphSandboxState {
   readonly decodePath: BatchExecPath;
   readonly mixedPath: BatchExecPath;
   readonly nonKvFixedGiB: number;
+  readonly startupBaseGiB: number;
   readonly budgetGiB: number;
   readonly kvPoolGiB: number;
   readonly headroomGiB: number;
   readonly steadyGraphGiB: number;
   readonly transientOverheadGiB: number;
   readonly captureDemandGiB: number;
-  readonly basisTag: "实测" | "示意" | "无捕获";
+  readonly basisTag: AclBasisTag;
+  readonly steadyBasisTag: AclBasisTag;
+  readonly demandBasisTag: AclDemandBasisTag;
   readonly isCaptureOom: boolean;
   readonly marginGiB: number;
   readonly note: string;
@@ -233,25 +241,42 @@ function computeAclGraphBudgetMetrics(
   const profile = HARDWARE_PROFILES[profileId];
   const meta = MODE_META[captureMode];
   const demandSpec = profile.modes[captureMode];
-  const budgetGiB = Number((ASCEND_910B3_VISIBLE_GIB * utilization).toFixed(2));
+  const budgetGiB = Number((ASCEND_910B3_EXACT_TOTAL_GIB * utilization).toFixed(2));
   const kvPoolGiB = Number(Math.max(0, budgetGiB - profile.nonKvFixedGiB).toFixed(2));
-  const headroomGiB = Number((ASCEND_910B3_VISIBLE_GIB - budgetGiB).toFixed(2));
+  const headroomGiB = Number(Math.max(0, ASCEND_910B3_STARTUP_FREE_GIB - budgetGiB).toFixed(2));
   const steadyGraphGiB = demandSpec.steadyGiB;
   const transientOverheadGiB = demandSpec.transientGiB;
   const captureDemandGiB = Number((steadyGraphGiB + transientOverheadGiB).toFixed(2));
   const marginGiB = Number((headroomGiB - captureDemandGiB).toFixed(2));
   const isCaptureOom = captureDemandGiB > headroomGiB;
+  const isMeasuredPoint =
+    demandSpec.measuredUtilizations?.some((u) => Math.abs(u - utilization) < 0.005) ?? false;
+  const basisTag: AclBasisTag = captureMode === "NONE" ? "无捕获" : isMeasuredPoint ? "实测" : "教学估算";
+  const steadyBasisTag: AclBasisTag =
+    captureMode === "NONE" ? "无捕获" : demandSpec.measuredUtilizations ? "实测" : "教学估算";
+  const demandBasisTag: AclDemandBasisTag =
+    captureMode === "NONE"
+      ? "无捕获"
+      : isMeasuredPoint
+        ? transientOverheadGiB > 0
+          ? "实测稳态+估算尖峰"
+          : "实测"
+        : "教学估算";
   return {
     profile,
     meta,
     demandSpec,
     utilization,
+    startupBaseGiB: ASCEND_910B3_STARTUP_BASE_GIB,
     budgetGiB,
     kvPoolGiB,
     headroomGiB,
     steadyGraphGiB,
     transientOverheadGiB,
     captureDemandGiB,
+    basisTag,
+    steadyBasisTag,
+    demandBasisTag,
     marginGiB,
     isCaptureOom,
   };
@@ -323,13 +348,16 @@ export function computeAclGraphSandboxState(
     decodePath: m.meta.decodePath,
     mixedPath: m.meta.mixedPath,
     nonKvFixedGiB: m.profile.nonKvFixedGiB,
+    startupBaseGiB: m.startupBaseGiB,
     budgetGiB: m.budgetGiB,
     kvPoolGiB: m.kvPoolGiB,
     headroomGiB: m.headroomGiB,
     steadyGraphGiB: m.steadyGraphGiB,
     transientOverheadGiB: m.transientOverheadGiB,
     captureDemandGiB: m.captureDemandGiB,
-    basisTag: m.demandSpec.basisTag,
+    basisTag: m.basisTag,
+    steadyBasisTag: m.steadyBasisTag,
+    demandBasisTag: m.demandBasisTag,
     isCaptureOom: m.isCaptureOom,
     marginGiB: m.marginGiB,
     note: m.demandSpec.detail,
@@ -543,6 +571,9 @@ export function AclGraphModeInteractive({
   const [isDraggingRuler, setIsDraggingRuler] = useState(false);
   const [detentActive, setDetentActive] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragStartRef = useRef<{ clientY: number; startRawU: number; startU: number; moved: boolean } | null>(
+    null,
+  );
   const sliderId = useId();
   const state = useMemo(
     () => computeAclGraphSandboxState(captureMode, utilization, profileId),
@@ -617,17 +648,28 @@ export function AclGraphModeInteractive({
   const tankTop = 50;
   const tankH = 186;
   const pxPerGiB = tankH / ASCEND_910B3_VISIBLE_GIB;
+  const startupBaseH = Number((state.startupBaseGiB * pxPerGiB).toFixed(1));
+  const freeTopY = Number((tankTop + startupBaseH).toFixed(1));
   const headroomH = Number((state.headroomGiB * pxPerGiB).toFixed(1));
   const fixedH = Number((state.nonKvFixedGiB * pxPerGiB).toFixed(1));
-  const kvH = Number(Math.max(0, tankH - headroomH - fixedH).toFixed(1));
-  const budgetY = Number((tankTop + headroomH).toFixed(1));
-  const fixedTopY = Number((tankTop + headroomH + kvH).toFixed(1));
-  const steadyH = Number(Math.min(tankH, state.steadyGraphGiB * pxPerGiB).toFixed(1));
-  const totalDemandH = Number(Math.min(tankH, state.captureDemandGiB * pxPerGiB).toFixed(1));
+  const kvH = Number(Math.max(0, tankH - startupBaseH - headroomH - fixedH).toFixed(1));
+  const budgetY = Number((freeTopY + headroomH).toFixed(1));
+  const fixedTopY = Number((budgetY + kvH).toFixed(1));
+  const usableTankH = tankH - startupBaseH;
+  const steadyH = Number(Math.min(usableTankH, state.steadyGraphGiB * pxPerGiB).toFixed(1));
+  const totalDemandH = Number(Math.min(usableTankH, state.captureDemandGiB * pxPerGiB).toFixed(1));
   const transientH = Number(Math.max(0, totalDemandH - steadyH).toFixed(1));
-  const demandEndY = Number((tankTop + totalDemandH).toFixed(1));
+  const demandEndY = Number((freeTopY + totalDemandH).toFixed(1));
   const safeCeilingY =
-    safeCeilingU !== null ? Number((tankTop + (1 - safeCeilingU) * tankH).toFixed(1)) : null;
+    safeCeilingU !== null
+      ? Number(
+          (
+            freeTopY +
+            Math.max(0, ASCEND_910B3_STARTUP_FREE_GIB - ASCEND_910B3_EXACT_TOTAL_GIB * safeCeilingU) *
+              pxPerGiB
+          ).toFixed(1),
+        )
+      : null;
   const isAtDetent =
     safeCeilingU !== null &&
     Math.abs(state.utilization - safeCeilingU) < 0.004 &&
@@ -644,11 +686,11 @@ export function AclGraphModeInteractive({
       const rect = svg.getBoundingClientRect();
       svgY = rect.height > 0 ? ((clientY - rect.top) / rect.height) * 272 : budgetY;
     }
-    return 1 - (svgY - tankTop) / tankH;
+    const headroomGiB = (svgY - freeTopY) / pxPerGiB;
+    return (ASCEND_910B3_STARTUP_FREE_GIB - headroomGiB) / ASCEND_910B3_EXACT_TOTAL_GIB;
   };
 
-  const applyDraggedPointer = (clientY: number) => {
-    const rawU = clientYToRawU(clientY);
+  const applyDraggedU = (rawU: number) => {
     const { utilization: nextU, snapped } = snapUtilizationWithMagneticDetent(
       rawU,
       safeCeilingU,
@@ -664,18 +706,28 @@ export function AclGraphModeInteractive({
     if (event.button !== 0) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
+    dragStartRef.current = {
+      clientY: event.clientY,
+      startRawU: clientYToRawU(event.clientY),
+      startU: state.utilization,
+      moved: false,
+    };
     setIsDraggingRuler(true);
-    applyDraggedPointer(event.clientY);
   };
 
   const handleRulerPointerMove = (event: PointerEvent<SVGGElement>) => {
-    if (!isDraggingRuler) return;
+    if (!isDraggingRuler || !dragStartRef.current) return;
     event.preventDefault();
-    applyDraggedPointer(event.clientY);
+    const drag = dragStartRef.current;
+    if (!drag.moved && Math.abs(event.clientY - drag.clientY) < 2) return;
+    drag.moved = true;
+    const deltaU = clientYToRawU(event.clientY) - drag.startRawU;
+    applyDraggedU(drag.startU + deltaU);
   };
 
   const handleRulerPointerEnd = (event: PointerEvent<SVGGElement>) => {
     if (!isDraggingRuler) return;
+    dragStartRef.current = null;
     setIsDraggingRuler(false);
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -816,16 +868,20 @@ export function AclGraphModeInteractive({
           </fieldset>
         </>
       }
-      takeawayBadge={state.isCaptureOom ? "捕获期 OOM 触发" : `显存账本安全（${state.basisTag}）`}
+      takeawayBadge={
+        state.isCaptureOom ? `捕获期 OOM 触发（${state.basisTag}）` : `显存账本安全（${state.basisTag}）`
+      }
       takeawayTone={state.isCaptureOom ? "danger" : "default"}
       takeaway={
         state.isCaptureOom ? (
           <>
-            <strong>捕获期 OOM</strong>：<span className="mono">{`u=${state.utilization.toFixed(2)}`}</span>{" "}
-            仅留 <strong>{`${state.headroomGiB.toFixed(2)} GiB`}</strong>（<span className="mono">1−u</span>
-            ），扛不住 <strong>{`${state.captureDemandGiB.toFixed(2)} GiB`}</strong> 录图峰值
+            <strong>捕获期 OOM（{state.basisTag}）</strong>：
+            <span className="mono">{`u=${state.utilization.toFixed(2)}`}</span> 下空闲余量{" "}
+            <span className="mono">F−u×T</span> 仅 <strong>{`${state.headroomGiB.toFixed(2)} GiB`}</strong>
+            （初始空闲 <span className="mono">F=60.57G</span>，基底 0.39G），扛不住{" "}
+            <strong>{`${state.captureDemandGiB.toFixed(2)} GiB`}</strong> 录图峰值
             {state.transientOverheadGiB > 0
-              ? `（稳态 ${state.steadyGraphGiB.toFixed(2)}G + 分配器 reserved/FIA 瞬时 +${state.transientOverheadGiB.toFixed(2)}G）`
+              ? `（稳态 ${state.steadyGraphGiB.toFixed(2)}G + 分配器/FIA 瞬时教学估算 +${state.transientOverheadGiB.toFixed(2)}G）`
               : ""}
             ，缺口 <strong>{`−${Math.abs(state.marginGiB).toFixed(2)} GiB`}</strong>。
             {state.remediation.summaryText}。
@@ -834,10 +890,23 @@ export function AclGraphModeInteractive({
           <>
             <strong>{state.profileTitle}</strong>：
             <span className="mono">{`u=${state.utilization.toFixed(2)}`}</span> 划出 KV 池{" "}
-            <strong>{`${state.kvPoolGiB.toFixed(2)} GiB`}</strong>，顶部 <span className="mono">1−u</span>{" "}
-            余量 <strong>{`${state.headroomGiB.toFixed(2)} GiB`}</strong> 可容纳{" "}
-            <strong>{`${state.captureDemandGiB.toFixed(2)} GiB`}</strong> 录图需求（{state.basisTag}，富余{" "}
-            <strong>{`+${state.marginGiB.toFixed(2)} GiB`}</strong>）。
+            <strong>{`${state.kvPoolGiB.toFixed(2)} GiB`}</strong>，空闲余量{" "}
+            <span className="mono">F−u×T</span> 为 <strong>{`${state.headroomGiB.toFixed(2)} GiB`}</strong>
+            （初始空闲 <span className="mono">F=60.57G</span>）
+            {state.transientOverheadGiB > 0 ? (
+              <>
+                {state.basisTag === "实测" ? "，真机实测通过；" : "，可容纳"}稳态{" "}
+                <strong>{`${state.steadyGraphGiB.toFixed(2)} GiB`}</strong>（{state.steadyBasisTag}）+
+                瞬时尖峰教学估算 <strong>{`+${state.transientOverheadGiB.toFixed(2)} GiB`}</strong> =
+                估算总峰值 <strong>{`${state.captureDemandGiB.toFixed(2)} GiB`}</strong>（估算富余{" "}
+                <strong>{`+${state.marginGiB.toFixed(2)} GiB`}</strong>）。
+              </>
+            ) : (
+              <>
+                可容纳 <strong>{`${state.captureDemandGiB.toFixed(2)} GiB`}</strong> 录图需求（
+                {state.demandBasisTag}，富余 <strong>{`+${state.marginGiB.toFixed(2)} GiB`}</strong>）。
+              </>
+            )}
           </>
         )
       }
@@ -961,12 +1030,13 @@ export function AclGraphModeInteractive({
               strokeWidth={state.isCaptureOom ? "1.8" : "1.5"}
             />
             <text x="472" y="32" fontSize="13" fontWeight="700" fill="var(--color-ink)">
-              ② 910B3 水箱 (可见 60.96G) · 可拖拽 u 切割尺
+              ② 910B3 水箱 (F=60.57 / T=60.96G) · 可拖拽 u 尺
             </text>
 
+            <rect x="472" y={tankTop} width="120" height={startupBaseH} fill="var(--color-surface-sunken)" />
             <rect
               x="472"
-              y={tankTop}
+              y={freeTopY}
               width="120"
               height={headroomH}
               fill="var(--color-surface-elevated)"
@@ -1059,7 +1129,7 @@ export function AclGraphModeInteractive({
             {steadyH > 0 && (
               <rect
                 x="608"
-                y={tankTop}
+                y={freeTopY}
                 width="38"
                 height={steadyH}
                 rx="3"
@@ -1070,7 +1140,7 @@ export function AclGraphModeInteractive({
             {transientH > 0 && (
               <rect
                 x="608"
-                y={tankTop + steadyH}
+                y={freeTopY + steadyH}
                 width="38"
                 height={transientH}
                 fill={`url(#${hatchId})`}
@@ -1192,10 +1262,10 @@ export function AclGraphModeInteractive({
             </g>
 
             <text x="662" y="68" fontSize="12" fontWeight="700" fill="var(--color-ink)">
-              {`留白 1−u：${state.headroomGiB.toFixed(2)} GiB`}
+              {`余量 F−uT：${state.headroomGiB.toFixed(2)} GiB`}
             </text>
             <text x="662" y="102" fontSize="12" fontWeight="700" fill="var(--color-comm-ink)">
-              {`稳态图：${state.steadyGraphGiB.toFixed(2)}G（${state.basisTag}）`}
+              {`稳态图：${state.steadyGraphGiB.toFixed(2)}G（${state.steadyBasisTag}）`}
             </text>
             <text
               x="662"
@@ -1204,8 +1274,8 @@ export function AclGraphModeInteractive({
               fill={state.transientOverheadGiB > 0 ? "var(--color-accent)" : "var(--color-ink-muted)"}
             >
               {state.transientOverheadGiB > 0
-                ? `分配器+FIA：+${state.transientOverheadGiB.toFixed(2)}G`
-                : "分配器尖峰：未叠加"}
+                ? `瞬时估算：+${state.transientOverheadGiB.toFixed(2)}G`
+                : "瞬时尖峰：未叠加"}
             </text>
             <text
               x="662"
@@ -1215,8 +1285,8 @@ export function AclGraphModeInteractive({
               fill={state.isCaptureOom ? "var(--color-accent)" : "var(--color-token)"}
             >
               {state.isCaptureOom
-                ? `缺口 −${Math.abs(state.marginGiB).toFixed(2)} GiB`
-                : `富余 +${state.marginGiB.toFixed(2)} GiB`}
+                ? `${state.basisTag === "实测" ? "实测缺口" : "估算缺口"} −${Math.abs(state.marginGiB).toFixed(2)} GiB`
+                : `${state.demandBasisTag === "实测" || state.demandBasisTag === "无捕获" ? "富余" : "估算富余"} +${state.marginGiB.toFixed(2)} GiB`}
             </text>
             <text x="662" y="198" fontSize="12" fill="var(--color-accent)" fontWeight="700">
               {`预算 u=${state.utilization.toFixed(2)} (${state.budgetGiB.toFixed(2)}G)`}
@@ -1237,8 +1307,8 @@ export function AclGraphModeInteractive({
               {state.isCaptureOom
                 ? "状态：侧尺刺破预算线!"
                 : isAtDetent && safeCeilingU !== null
-                  ? `卡点：磁吸安全上限 ${safeCeilingU.toFixed(2)}`
-                  : "状态：拖拽水箱切割尺"}
+                  ? `估算卡点：磁吸上限 ${safeCeilingU.toFixed(2)}`
+                  : `口径：${state.basisTag}（基底 0.39G）`}
             </text>
           </svg>
         </div>

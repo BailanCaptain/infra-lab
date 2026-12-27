@@ -44,7 +44,7 @@
   <rect x="390" y="172" width="178" height="38" rx="4" fill="#e8edff" stroke="#4c65b6" stroke-width="1.2"/>
   <text x="479" y="196" text-anchor="middle" font-size="13.5" fill="#3a4f93">分段回放（切口 eager）</text>
   <rect x="574" y="172" width="310" height="38" rx="4" fill="#f7f5ef" stroke="#d8d8cf" stroke-width="1.1"/>
-  <text x="586" y="196" font-size="13.5" fill="#4d5652">默认 O2 预设；保留切分表，关闭 npugraph_ex</text>
+  <text x="586" y="196" font-size="13.5" fill="#4d5652">默认 O2；v0.30.0/32rc 关 npugraph_ex</text>
 
   <!-- Row PIECEWISE -->
   <rect x="16" y="216" width="196" height="38" rx="4" fill="#f7e7f2" stroke="#9a4b86" stroke-width="1.3"/>

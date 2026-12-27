@@ -111,13 +111,13 @@ rawSources:
 调度器用同一道位置减法统一安排 prefill（首轮提示词编码，可分多步完成）与 decode（逐轮继续生成新 token）。它对每条请求只盯两个数：
 
 - **应该算到第几个位置**：提示词、已生成 token，加上开启投机解码时的待验证候选 token（异步调度下还计入在途输出占位）。
-- **已经算到第几个位置**：历史状态已经写进 [KV cache](kv-cache.md)（注意力键值缓存）的进度。
+- **已经算到第几个位置**（`num_computed_tokens`）：调度器账本里记为已推进的位置进度。同步模式下对应已提交计算的 [KV cache](kv-cache.md)（注意力键值缓存）进度；经 `_update_after_schedule()` 提前推进或开启异步调度重叠后，该计数允许领先设备实际写完进度（步末回调再按真实接受数与在途占位对账回退）。
 
 两者相减就是这条请求还差的工作量，每一步在预算内尽量补齐。刚到的请求整段提示词都没算；标准单缓存组请求（如 `Qwen3-8B`）在普通 decode 阶段只差上一步刚产出的 `1` 个输入位置。因为两者算的是同一道减法，prefill 和 decode 可以直接混排进同一步（至于计划送到 Worker 后，底层算子或图模式是否区分两阶段，属于 Worker 自决边界）。
 
 统一调度需要承担三类代价：先续已在运行的请求（`running` 队列），新请求（`waiting` 队列）会多等几步；长提示词被预算切段后，首个输出 token 出现更晚；KV 块不足时会抢占（暂停并收回块）部分在跑请求，留待后续补算。
 
-下面这张单步闭环架构蓝图把调度器一圈干的四件事全部铺开：上区是 `schedule()` 的双阶段排班（先给 `running` 续跑与抢占、再用余量接纳 `waiting`，并嵌入 A/B/C/D `20` 位置预算的教学示意条）与右侧常驻队列与块池状态；中区是打包增量 `SchedulerOutput` 发给 Worker 执行，并在步末由 `update_from_output()` 回写进度、判停和归还 KV 块；底栏汇总昇腾包装与退市旧键边界：
+下面这张单步闭环架构蓝图把调度器一圈干的四件事全部铺开：上区是 `schedule()` 的双阶段排班（先给 `running` 续跑与按策略抢占、再用余量接纳 `waiting`，并嵌入 A/B/C/D `20` 位置预算的教学示意条）与右侧常驻队列与块池状态；下区是打包增量 `SchedulerOutput` 发给 Worker 执行，并在步末由 `update_from_output()` 回写进度、判停和归还 KV 块：
 
 ```wiki-diagram
 file: scheduler-specimen-budget
@@ -166,7 +166,7 @@ file: vllm-scheduler-fig-dual-budget
 
 - **waiting 准入门槛**：在无外部 KV 传输连接器的标准 `v0.30.0` 下，同时满足「本步未发生抢占」「引擎未暂停」「活跃条数未满且双预算有余」时才接纳 `waiting`。关闭 [chunked prefill](chunked-prefill.md) 且单条上限为 `0` 时，队头新请求只要超剩余预算就直接 `break` 挡住后续请求。
 - **完整输入容量预检（`scheduler_reserve_full_isl`，ISL 即 Input Sequence Length 输入序列长度）**：默认对 `waiting` 开启。第 3 关先检验「整条完整输入折算后的块数」能否装下，防止刚接进来就在后续分块缺块触发抢占。**预检容量与当场借块是两件事**：预检通过后仍只借本步所需与候选预留块，不会提前为未知输出预留全部空间。
-- **running 缺块抢占与连接器止损（`fcfs` vs `priority`）**：`running` 借不到块时，在 `v0.30.0` 中会先检查两道止损条件——若外部 KV connector 仍有待异步释放的块（`has_pending_block_frees()`），或拟抢占对象的块无法立即释放（`_request_blocks_can_be_freed` 为假），本轮直接停止抢占跳出，避免白白踢掉请求却拿不到块。通过检查后，`fcfs`（先来先服务）挑 `running` 队尾，`priority` 挑「优先级数值、到达时间」最大者；被抢占者归还块、已算进度清零、清空候选并退回 `waiting` 队首（本步若已排入还会退回 `token_budget` 与 `input_budget`）。**只要本步发生过抢占，就不再接纳任何 `waiting`**。
+- **running 缺块抢占与连接器止损（`fcfs` vs `priority`）**：`running` 借不到块时，在 `v0.30.0` 中会先检查两道止损条件——若外部 KV connector 仍有待异步释放的块（`has_pending_block_frees()`），或拟抢占对象的块无法立即释放（`_request_blocks_can_be_freed` 为假），本轮直接停止抢占跳出，避免白白踢掉请求却拿不到块。通过检查后，`fcfs`（先来先服务）挑 `running` 队尾，`priority` 挑「优先级数值、到达时间」最大者；被抢占者归还块、已算进度清零、清空候选并调用 `waiting.prepend_request()` 放回等待队列（`fcfs` 策略下插回队首；`priority` 策略下 `PriorityRequestQueue.prepend_request` 按 `(priority, arrival_time)` 重新入堆，不保证下次调度必居队首；本步若已排入还会退回 `token_budget` 与 `input_budget`）。**只要本步发生过抢占，就不再接纳任何 `waiting`**。
 - **排入位置数 ≠ 产出 token 数**：截断会使安排量小于差额；分块 prefill 前几步只消化输入、无新输出；投机解码按实际接受数一次确认多个 token。余下预算无需强行填满，无符合条件请求时单步可远低于上限。
 
 ## 多个 DP 组怎样对齐 prefill 的节奏？
@@ -276,7 +276,7 @@ vllm serve Qwen/Qwen3-30B-A3B \
 ### 报错信号与取舍边界
 
 - **配置拦截**：预算/条数为 `0`、预算小于条数、关闭分块时预算小于 `max_model_len` 均抛 `ValueError`；混合模型 `mamba_cache_mode == "align"` 关分块触断言 `Chunked prefill is required for mamba cache mode 'align'.`。
-- **抢占时的状态变化**：抢占不报错；`_preempt_request` 将状态置 `PREEMPTED`、`num_computed_tokens = 0`、`num_preemptions += 1` 并插回 `waiting` 队首，排查须看抢占指标与 `PREEMPTED` 事件。
+- **抢占时的状态变化**：抢占不报错；`_preempt_request` 将状态置 `PREEMPTED`、`num_computed_tokens = 0`、`num_preemptions += 1` 并调用 `waiting.prepend_request()` 放回 `waiting`（`fcfs` 插回队首，`priority` 按 `(priority, arrival_time)` 重入堆），排查须看抢占指标与 `PREEMPTED` 事件。
 - **权衡取舍**：先扫 `running` 保护在跑请求的代价是高负载下新请求排队更久；调小 `long_prefill_token_threshold` 可让更多新请求同批进入，代价是长提示词拆成更多步、首字更晚；增大 `max_num_batched_tokens` 会抬高启动试跑激活峰值、压缩 KV 块池并拉长混排步 decode 时延。
 
 ## 调度受限时先检查哪个参数

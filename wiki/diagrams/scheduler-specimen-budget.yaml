@@ -1,7 +1,7 @@
 mode: native-svg
 id: scheduler-specimen-budget
 caption: "单步调度先分位置和缓存块，再把执行元数据交给运行器。恢复请求在 MRV1 走 cached，在 MRV2 走 new。停止字符串由前端判断。"
-size: [1040, 588]
+size: [1040, 606]
 pins:
   - source: 'vllm@ced6857a:vllm/v1/core/sched/scheduler.py#L561-L760'
     symbols: [schedule, num_computed_tokens, num_tokens_with_spec, allocate_slots, token_budget]

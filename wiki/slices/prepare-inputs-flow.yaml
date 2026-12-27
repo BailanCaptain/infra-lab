@@ -13,8 +13,8 @@ matrix:
     cells:
       releases/v0.30.0: "默认 MRV1 `model_runner_v1.py#L1279` `_prepare_inputs`（主机展平 + 非阻塞提交块表）[C1]；可选切 `worker/v2/model_runner.py#L789` `prepare_inputs`"
       releases/v0.32.0rc: "默认 MRV2 `worker/v2/model_runner.py#L1160` `prepare_inputs` → `_prepare_inputs_impl`（#L884）[C4]；设 `=0` 回退 `worker/v1/model_runner.py#L1390`"
-      releases/v0.34.0: "**物理删除 `worker/v1/`**；统一走 `worker/v2/model_runner.py#L1260` `prepare_inputs` → `_prepare_inputs_impl`（#L978）[C7]"
-      main: "同 `v0.34.0`，唯一 `worker/v2/model_runner.py#L1260` 入口"
+      releases/v0.34.0: "**物理删除 `worker/v1/`**；统一走 `worker/v2/model_runner.py#L1256` `prepare_inputs` → `_prepare_inputs_impl`（#L974）[C7]"
+      main: "同 `v0.34.0`，唯一 `worker/v2/model_runner.py#L1323` 入口（`_prepare_inputs_impl` #L1041）[C9]"
   - aspect: 持久批次与状态组织
     cells:
       releases/v0.30.0: "MRV1 主机 `NPUInputBatch` 增删压紧与四段重排；MRV2 由 `AscendRequestState` + `AscendInputBuffers` 固定行按索引收集"
@@ -43,10 +43,10 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/model_runner.py#L884-L930"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v1/model_runner.py#L1390-L1450"
   - "vllm-ascend@8b228fa5:vllm_ascend/worker/v2/input_batch.py#L29-L85"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/model_runner.py#L978-L1020"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/worker/v2/input_batch.py#L29-L85"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/model_runner.py#L1260-L1305"
-  - "vllm-ascend@9228f19e:vllm_ascend/worker/v2/input_batch.py#L29-L85"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/model_runner.py#L974-L1020"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/worker/v2/input_batch.py#L29-L85"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/model_runner.py#L1323-L1365"
+  - "vllm-ascend@d9945916:vllm_ascend/worker/v2/input_batch.py#L29-L85"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

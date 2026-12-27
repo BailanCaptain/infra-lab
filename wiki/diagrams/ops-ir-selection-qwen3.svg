@@ -57,7 +57,7 @@
 <rect x="276" y="250" width="302" height="106" rx="8" fill="#e8edff" stroke="#4c65b6" stroke-width="1.3"/>
 <text x="427" y="272" text-anchor="middle" font-family="var(--font-mono)" font-size="12.5" font-weight="700" fill="#3a4f93">PIECEWISE / FULL_AND_PIECEWISE</text>
 <text x="427" y="295" text-anchor="middle" font-size="12" font-weight="700" fill="#3a4f93">保留注意力 splitting_ops 切开 FX 子图</text>
-<text x="427" y="317" text-anchor="middle" font-size="12" fill="#4d5652">关 npugraph_ex · 子图走本地融合编译</text>
+<text x="427" y="317" text-anchor="middle" font-size="12" fill="#4d5652">v0.30/32rc 关 npugraph_ex · 走本地融合</text>
 <text x="427" y="339" text-anchor="middle" font-size="12" fill="#065f56">FULL+PIECEWISE 另在外层包整图包装器</text>
 
 <rect x="594" y="250" width="278" height="106" rx="8" fill="#fff4cf" stroke="#c78300" stroke-width="1.3"/>
