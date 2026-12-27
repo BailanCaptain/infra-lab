@@ -440,13 +440,24 @@ function niceCeiling(rawMax: number): number {
   return step * base;
 }
 
-function formatYTick(val: number, unit: string): string {
+function formatYTick(val: number, unit: string, minDecimals = 0): string {
   if (val === 0) return "0";
-  if (unit === "req/s") return val < 1 ? val.toFixed(2) : val.toFixed(1);
-  if (unit === "s") return val < 10 ? val.toFixed(1) : Math.round(val).toString();
-  if (val >= 100) return Math.round(val).toString();
-  if (val >= 10) return val.toFixed(1);
-  return val.toFixed(2);
+  const baseDecimals =
+    unit === "req/s"
+      ? val < 1
+        ? 2
+        : 1
+      : unit === "s"
+        ? val < 10
+          ? 1
+          : 0
+        : val >= 100
+          ? 0
+          : val >= 10
+            ? 1
+            : 2;
+  const decimals = Math.min(6, Math.max(baseDecimals, minDecimals));
+  return decimals === 0 ? Math.round(val).toString() : val.toFixed(decimals);
 }
 
 export function computeYAxisScale(
@@ -462,13 +473,15 @@ export function computeYAxisScale(
     maxVal = sloThresholdValue;
   }
   const yMax = niceCeiling(maxVal > 0 ? maxVal * 1.1 : 1);
+  const step = tickCount > 0 ? yMax / tickCount : yMax;
+  const minDecimals = step > 0 && step < 1 ? Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)) : 0;
   const ticks: { value: number; yPx: number; label: string }[] = [];
   for (let i = 0; i <= tickCount; i++) {
     const value = (yMax * i) / tickCount;
     ticks.push({
       value,
       yPx: mapYToPx(value, 0, yMax, plotHeight),
-      label: formatYTick(value, unit),
+      label: formatYTick(value, unit, minDecimals),
     });
   }
   const sloLineYPx =
@@ -697,15 +710,21 @@ export function detectGoodputFeaturePoints(
     const outDelta = outB - outA;
     const gpDelta = gpB - gpA;
     if ((outDelta > 1e-9 && gpDelta < -1e-9) || (outDelta < -1e-9 && gpDelta > 1e-9)) {
-      const outPct = outA > 0 ? ((outDelta / outA) * 100).toFixed(1) : "0.0";
-      const gpPct = gpA > 0 ? ((gpDelta / gpA) * 100).toFixed(1) : "0.0";
+      const outFmt =
+        outA > 0
+          ? `${outDelta >= 0 ? "+" : "−"}${Math.abs((outDelta / outA) * 100).toFixed(1)}%`
+          : `${outDelta >= 0 ? "+" : "−"}${Math.abs(outDelta).toFixed(1)} tok/s`;
+      const gpFmt =
+        gpA > 0
+          ? `${gpDelta >= 0 ? "+" : "−"}${Math.abs((gpDelta / gpA) * 100).toFixed(1)}%`
+          : `${gpDelta >= 0 ? "+" : "−"}${Math.abs(gpDelta).toFixed(3)} req/s`;
       annotations.push({
         kind: "divergence",
         side: "AB",
         pointId: pB.point.id,
         xValue: pB.xValue,
         label: "吞吐与达标反向",
-        detail: `${pB.xLabel}：输出吞吐 ${outDelta >= 0 ? "+" : ""}${outPct}%，但 Goodput ${gpDelta >= 0 ? "+" : "−"}${Math.abs(Number(gpPct)).toFixed(1)}%`,
+        detail: `${pB.xLabel}：输出吞吐 ${outFmt}，但 Goodput ${gpFmt}`,
       });
     }
   }

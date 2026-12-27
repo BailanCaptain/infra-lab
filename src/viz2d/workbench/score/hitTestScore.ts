@@ -93,6 +93,9 @@ function isSegmentRevealedAtClock(seg: ScoreLayoutSegmentV25, clockMs: number): 
   if (seg.kind === "output-token" || seg.kind === "control-event") {
     return seg.startMs <= clockMs + 1e-6;
   }
+  if (seg.kind === "transfer-payload" && (!seg.isSubPixel || !seg.diamondCenter)) {
+    return seg.startMs <= clockMs + 1e-6;
+  }
   return true;
 }
 
@@ -143,9 +146,10 @@ export function hitTestScore(layout: ScoreLayoutGeometryV25, x: number, y: numbe
     });
   }
 
-  // 2. Request ruler ITL gaps
+  // 2. Request ruler ITL gaps (reverse order to match paint order)
   if (rectContains(layout.ruler.rect, x, y)) {
-    for (const gap of layout.ruler.itlGaps) {
+    for (let i = layout.ruler.itlGaps.length - 1; i >= 0; i--) {
+      const gap = layout.ruler.itlGaps[i]!;
       if (rectContains(gap.hitRect, x, y)) {
         return Object.freeze({ kind: "itl-gap", gap });
       }

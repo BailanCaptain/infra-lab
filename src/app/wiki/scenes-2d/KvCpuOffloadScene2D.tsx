@@ -9,6 +9,22 @@ import { useMonographPalette } from "./useMonographPalette";
 const KV_HEADERS = ["K₀", "K₁", "V₀", "V₁"] as const;
 const NPU_POOL_SAMPLE = [0, 1, 2, 5, 7, 8, 9, 10, 11] as const;
 
+/** Keep DMA progress strictly monotonic: byte copies fill 0..90%, final 90..100% requires completion notification. */
+function computeDmaProgressPct(
+  notifiedDone: boolean,
+  transferring: boolean,
+  stageIndex: number,
+  travel: number,
+  page0Done: boolean,
+  page1Done: boolean,
+): number {
+  if (notifiedDone) return 100;
+  if (transferring) return Math.round(((stageIndex + travel) / 2) * 90);
+  if (page1Done) return 90;
+  if (page0Done) return 45;
+  return 0;
+}
+
 export interface KvCpuOffloadScene2DProps {
   readonly progress: number;
   readonly holdBarrier?: boolean;
@@ -41,10 +57,10 @@ export function KvCpuOffloadScene2D({
         const nfSaving = nf.phase === 1 || nf.phase === 2;
         const nfLoading = nf.allocated && (nf.phase === 5 || nf.phase === 6);
         if (d2hBarRef.current) {
-          d2hBarRef.current.style.width = `${nf.hostReady ? 100 : nfSaving ? Math.round(((nf.phase - 1 + nf.travel) / 2) * 100) : nf.saved[1] ? 90 : nf.saved[0] ? 50 : 0}%`;
+          d2hBarRef.current.style.width = `${computeDmaProgressPct(nf.hostReady, nfSaving, nf.phase - 1, nf.travel, nf.saved[0]!, nf.saved[1]!)}%`;
         }
         if (h2dBarRef.current) {
-          h2dBarRef.current.style.width = `${nf.ready ? 100 : nfLoading ? Math.round(((nf.phase - 5 + nf.travel) / 2) * 100) : nf.loaded[1] ? 90 : nf.loaded[0] ? 50 : 0}%`;
+          h2dBarRef.current.style.width = `${computeDmaProgressPct(nf.ready, nfLoading, nf.phase - 5, nf.travel, nf.loaded[0]!, nf.loaded[1]!)}%`;
         }
       },
     };
@@ -151,13 +167,11 @@ export function KvCpuOffloadScene2D({
             f.allocated
               ? f.ready
                 ? "B 新页 9, 10（已就绪）"
-                : f.barrierHeld && f.loaded[1]
-                  ? "B 新页 9, 10（字节已达·通知暂扣）"
-                  : "B 新页 9, 10（待回装）"
+                : "B 新页 9, 10（待回装）"
               : showC
                 ? "C 已覆盖页 2, 7"
                 : f.overwriting
-                  ? "C 正在覆写页 2, 7"
+                  ? "C 正在覆写 A 旧页 2, 7"
                   : f.released
                     ? "A 已归还引用"
                     : "A 持有页 2, 7"
@@ -171,13 +185,19 @@ export function KvCpuOffloadScene2D({
               const isLoaded = f.loaded[pageIdx]!;
               const pageWritten = f.allocated ? isLoaded : true;
               const activeRows = f.allocated ? rows : showC ? cRows : rows;
-              const ownerTag = f.allocated ? "请求 B" : showC || f.overwriting ? "请求 C" : "请求 A";
+              const ownerTag = f.allocated
+                ? "请求 B"
+                : showC
+                  ? "请求 C"
+                  : f.overwriting
+                    ? "旧 A → 覆写为 C"
+                    : "请求 A";
               const pageLabel = f.allocated
                 ? `显存新页 ${[9, 10][pageIdx]}`
                 : showC
                   ? `页 ${[2, 7][pageIdx]}（淘汰 A）`
                   : f.overwriting
-                    ? `页 ${[2, 7][pageIdx]}（覆写中）`
+                    ? `页 ${[2, 7][pageIdx]}（A 旧值覆写中）`
                     : `显存页 ${[2, 7][pageIdx]}`;
               const isPendingCommit = (f.allocated && !f.ready) || f.overwriting;
 
@@ -198,7 +218,9 @@ export function KvCpuOffloadScene2D({
                       {pageWritten
                         ? f.allocated && !f.ready
                           ? "字节已达·等通知"
-                          : "有效 KV"
+                          : f.overwriting
+                            ? "C 正在覆写 A 旧页"
+                            : "有效 KV"
                         : loadActive
                           ? "H2D 写回中"
                           : "空页挂起"}
@@ -216,7 +238,9 @@ export function KvCpuOffloadScene2D({
                     const pos = pageIdx * 2 + r;
                     return (
                       <div key={r} className="wiki-s2d-matrix-row">
-                        <span className="wiki-s2d-row-tag">{showC ? `C·p${pos}` : `p${pos}`}</span>
+                        <span className="wiki-s2d-row-tag">
+                          {showC ? `C·p${pos}` : f.overwriting ? `旧A·p${pos}` : `p${pos}`}
+                        </span>
                         <div className="wiki-s2d-vec4">
                           {[0, 1, 2, 3].map((c) => (
                             <OpticalCell
@@ -247,7 +271,7 @@ export function KvCpuOffloadScene2D({
               <div
                 ref={d2hBarRef}
                 style={{
-                  width: `${f.hostReady ? 100 : saving ? Math.round(((f.phase - 1 + f.travel) / 2) * 100) : f.saved[1] ? 90 : f.saved[0] ? 50 : 0}%`,
+                  width: `${computeDmaProgressPct(f.hostReady, saving, f.phase - 1, f.travel, f.saved[0]!, f.saved[1]!)}%`,
                   backgroundColor: palette.roles.kv.ink,
                 }}
               />
@@ -282,7 +306,7 @@ export function KvCpuOffloadScene2D({
               <div
                 ref={h2dBarRef}
                 style={{
-                  width: `${f.ready ? 100 : loading ? Math.round(((f.phase - 5 + f.travel) / 2) * 100) : f.loaded[1] ? 90 : f.loaded[0] ? 50 : 0}%`,
+                  width: `${computeDmaProgressPct(f.ready, loading, f.phase - 5, f.travel, f.loaded[0]!, f.loaded[1]!)}%`,
                   backgroundColor: palette.roles.output.ink,
                 }}
               />
@@ -302,6 +326,7 @@ export function KvCpuOffloadScene2D({
         <OpticalSectionFrame
           tone="kv"
           palette={palette}
+          dashed={!f.hostReady && (f.saved[0] || saving)}
           active={f.saved[0] || saving}
           header="右池 · CPU 主机内存（DRAM 按段 Chunk 管理）"
           badge={f.hostReady ? "完整段已就绪（常驻可复用）" : `${f.saved.filter(Boolean).length} / 2 页到达`}
@@ -311,11 +336,15 @@ export function KvCpuOffloadScene2D({
               const rows = OFFLOAD_DATA.slice(slotIdx * 2, slotIdx * 2 + 2);
               const saveActive = f.phase === slotIdx + 1;
               const isSaved = f.saved[slotIdx]!;
+              const isHostPendingCommit = isSaved && !f.hostReady;
               return (
                 <div
                   key={slotIdx}
                   className="wiki-s2d-block-card"
-                  style={{ borderColor: palette.structLine }}
+                  style={{
+                    borderColor: isHostPendingCommit ? palette.roles.partial.ink : palette.structLine,
+                    borderStyle: isHostPendingCommit ? "dashed" : "solid",
+                  }}
                 >
                   <div className="wiki-s2d-block-head">
                     <strong>
@@ -349,6 +378,7 @@ export function KvCpuOffloadScene2D({
                             value={isSaved ? rows[r]![c]! : null}
                             tone="kv"
                             palette={palette}
+                            partialFrame={isHostPendingCommit}
                             receiving={saveActive && !isSaved}
                             valueClassName="wiki-inference-label value"
                           />

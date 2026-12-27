@@ -1,6 +1,6 @@
 import { RotateCcw } from "lucide-react";
 import { useState } from "react";
-import { CP_TOKENS, mechanismFrame, PCP_EXAMPLE } from "../scene-parallel-mechanisms";
+import { CP_TOKENS, mechanismFrame, PCP_EXAMPLE, pcpMotion } from "../scene-parallel-mechanisms";
 import {
   formatMathText,
   MatrixGroupFrame,
@@ -46,38 +46,44 @@ export function PcpCausalBalancerScene2D({
 
   const model = computePcpCausalModel(mode, inspectedRow);
   const f = mechanismFrame(2, progress);
-  const slotFloat = f.local * 4;
-  const slot = Math.min(3, Math.max(0, Math.floor(slotFloat)));
-  const slotLocal = slotFloat - slot;
-  const cardReads = [
-    computeDynamicCpReadFrame(2, progress, 0, { pcpMode: mode }),
-    computeDynamicCpReadFrame(2, progress, 1, { pcpMode: mode }),
-  ] as const;
-  const isRowDone = (ownerCard: 0 | 1, q: number, cardSlot: number): boolean => {
-    if (f.phase > 2) return true;
-    if (f.phase < 2) return false;
-    const read = cardReads[ownerCard]!;
-    if (q === read.query) return read.complete;
-    return cardSlot < slot || (cardSlot === slot && slotLocal >= 0.86);
+  const motion = pcpMotion(progress);
+  // Single source of truth shared with WikiScene CPReadout & semanticKey.ts
+  const read0 = computeDynamicCpReadFrame(2, progress, 0, { pcpMode: mode });
+  const read1 = computeDynamicCpReadFrame(2, progress, 1, { pcpMode: mode });
+  const getRowProgress = (q: number, ownerCard: 0 | 1) => {
+    const cardRead = ownerCard === 0 ? read0 : read1;
+    const computed = f.phase > 2 || cardRead.complete;
+    const isTracked = q === cardRead.query;
+    const consumed = computed
+      ? q + 1
+      : f.phase < 2
+        ? 0
+        : isTracked
+          ? cardRead.consumed
+          : Math.min(q, Math.floor((cardRead.consumed / (cardRead.query + 1)) * (q + 1)));
+    const scanning = f.phase === 2 && !computed && isTracked;
+    return { computed, consumed, scanning };
   };
-  const activeQ0 = model.cardRows[0]![slot]!;
-  const activeQ1 = model.cardRows[1]![slot]!;
-  const inspectedSlot = model.cardRows[model.inspectedOwner]!.indexOf(model.inspectedRow);
-  const inspectedRead = cardReads[model.inspectedOwner]!;
-  const inspectedComputed = isRowDone(model.inspectedOwner, model.inspectedRow, inspectedSlot);
-  const inspectedScanning =
-    f.phase === 2 &&
-    !inspectedComputed &&
-    (model.inspectedRow === inspectedRead.query ? inspectedRead.running : inspectedSlot === slot);
+  const inspectedState = getRowProgress(model.inspectedRow, model.inspectedOwner);
+  const inspectedComputed = inspectedState.computed;
+  const inspectedScanning = f.phase === 2 && !inspectedComputed;
+  const inspectedConsumed = inspectedState.consumed;
+  const inspectedRunningU = model.visibleKeys
+    .slice(0, inspectedConsumed)
+    .reduce((sum, p) => sum + PCP_EXAMPLE.values[p]![0]!, 0);
   const isModified = mode !== "paired" || inspectedRow !== 7;
 
   const phaseBanner =
     f.phase === 0
       ? `1/4 完整 8 位序列 [p0..p7] 切分 · 卡0 领 [${model.cardRows[0]!.join(",")}]，卡1 领 [${model.cardRows[1]!.join(",")}]`
       : f.phase === 1
-        ? "2/4 各卡投影生成本地 Q/K/V · All-Gather 临时补齐远端 K/V（p0..p7 全键列就绪）"
+        ? motion.gather >= 1
+          ? "2/4 各卡投影生成本地 Q/K/V · All-Gather 已补齐远端 K/V（p0..p7 全键列就绪）"
+          : "2/4 各卡投影生成本地 Q/K/V · 正在 All-Gather 临时补齐远端 K/V…"
         : f.phase === 2
-          ? `3/4 并行扫描因果下三角（槽 ${slot + 1}/4）：卡0 算 q${activeQ0}（${activeQ0 + 1}对）· 卡1 算 q${activeQ1}（${activeQ1 + 1}对）`
+          ? read0.complete && read1.complete
+            ? `3/4 因果下三角全部算完：卡0 [${model.cardRows[0]!.map((r) => `q${r}`).join(",")}] · 卡1 [${model.cardRows[1]!.map((r) => `q${r}`).join(",")}]`
+            : `3/4 并行扫描因果下三角：卡0 追踪 q${read0.query}（${read0.consumed}/${read0.query + 1}对）· 卡1 追踪 q${read1.query}（${read1.consumed}/${read1.query + 1}对）`
           : `4/4 输出留在负责卡：卡0 [${model.cardRows[0]!.map((r) => `o${r}`).join(",")}] | 卡1 [${model.cardRows[1]!.map((r) => `o${r}`).join(",")}]`;
 
   return (
@@ -146,10 +152,10 @@ export function PcpCausalBalancerScene2D({
             </div>
             {[0, 1, 2, 3, 4, 5, 6, 7].map((q) => {
               const ownerCard: 0 | 1 = model.cardRows[0]!.includes(q) ? 0 : 1;
-              const cardSlot = model.cardRows[ownerCard]!.indexOf(q);
-              const rowComputed = isRowDone(ownerCard, q, cardSlot);
-              const rowScanning = f.phase === 2 && !rowComputed && cardSlot === slot;
-              const cellRole = rowComputed ? palette.roles.output : palette.roles.kv;
+              const { computed: rowComputed, consumed: rowConsumed, scanning: rowScanning } = getRowProgress(
+                q,
+                ownerCard,
+              );
               const isSelected = model.inspectedRow === q;
               return (
                 <button
@@ -168,6 +174,8 @@ export function PcpCausalBalancerScene2D({
                   </span>
                   {[0, 1, 2, 3, 4, 5, 6, 7].map((p) => {
                     const causalVisible = p <= q;
+                    const cellDone = rowComputed || p < rowConsumed;
+                    const cellRole = cellDone ? palette.roles.output : palette.roles.kv;
                     return (
                       <span
                         key={p}
@@ -276,15 +284,21 @@ export function PcpCausalBalancerScene2D({
                     {model.visibleKeys.length} = {model.inspectedCh0Sum} ÷ {model.visibleKeys.length} ={" "}
                     <strong>{formatMathNumber(model.inspectedOutput[0]!)}</strong>
                   </>
-                ) : inspectedScanning &&
-                  model.inspectedRow === inspectedRead.query &&
-                  inspectedRead.consumed > 0 ? (
-                  <>
-                    正在累计首通道（已读 {inspectedRead.consumed}/{model.visibleKeys.length} 项）：
-                    {formatMathNumber(inspectedRead.total.u)} ÷ {inspectedRead.total.z} ={" "}
-                    <strong>{formatMathNumber(inspectedRead.output ?? 0)}</strong>（待收齐全部{" "}
-                    {model.visibleKeys.length} 项）
-                  </>
+                ) : inspectedScanning ? (
+                  inspectedConsumed > 0 ? (
+                    <>
+                      正在累计首通道（已读 {inspectedConsumed}/{model.visibleKeys.length} 项）：
+                      {formatMathNumber(inspectedRunningU)} ÷ {inspectedConsumed} ={" "}
+                      <strong>
+                        {formatMathNumber(+(inspectedRunningU / inspectedConsumed).toFixed(2))}
+                      </strong>
+                      （待收齐全部 {model.visibleKeys.length} 项）
+                    </>
+                  ) : (
+                    <>
+                      正在累计首通道（开始扫描 p0，共 {model.visibleKeys.length} 项合法键）
+                    </>
+                  )
                 ) : (
                   <>
                     待卡 {model.inspectedOwner} 扫描合法键 p0..p{model.inspectedRow}（共{" "}

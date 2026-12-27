@@ -40,7 +40,7 @@ relations:
     note: 对应 FinegrainedTPConfig 子配置类，由 _validate_preconditions 与 derive_and_validate 执行整除、图容量、重算调度与采样互斥校验
 verified:
   - releases/v0.30.0
-updated: '2026-12-06'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 七个子键分工与前置条件
@@ -84,12 +84,12 @@ vllm serve /models/DeepSeek-R1 \
 
 | 项 | 值 | 意味着什么 |
 | --- | --- | --- |
-| 配置入口 | `--additional-config '{"finegrained_tp_config": {...}}'` | `v0.30.0` 含 4 个非负整数键（默认 `0`）；`v0.32.0rc` 默认改 `1`；`v0.34.0+` 扩至 7 键（均仅 `> 1` 启用） |
+| 配置入口 | `--additional-config '{"finegrained_tp_config": {...}}'` | `v0.30.0` 含 4 个非负整数键（默认 `0`，校验期按 `> 0` 触发——显式传 `1` 也会命中 `lmhead` 采样互斥等检查）；`v0.32.0rc` 默认改 `1` 并按 `> 1` 启用（兼容 `0`）；`v0.34.0+` 扩至 7 键 |
 | 通用硬前提 | 必须为 MoE 模型（`model_config.is_moe`），且每个 `> 1` 的子键必须整除 `data_parallel_size` | 稠密模型或无法整除 `DP` 会在 `_validate_preconditions` 直接抛 `AssertionError` |
 | 图模式 + PD 解码 | `oproj`、`mlp` 及 `v0.34.0+` 的 `shared_expert`、`gproj`、Kimi `qkv_iproj` 均要求开启图模式且为 PD 解码节点（`is_kv_consumer`） | 跨 DP 集合通信需要各 Rank 每步 token 数严格一致，仅图模式统一补齐步长能保证不死锁 |
 | 重算调度 + 抢占卸载 | 所有图模式子键强制要求 `scheduler_config.recompute_scheduler_enable: true` **且** `--kv-transfer-config` 通过多连接器组合挂载 `PreemptOffloadConnector` | 缺任一项启动期直接抛 `AssertionError`：既要保持解码步形状，又要防止抢占请求退回 P 节点重算损失精度 |
 | 捕获上限门禁 | 最大图捕获尺寸必须覆盖 `min(max_num_batched_tokens, max_num_seqs × (1 + num_speculative_tokens))` | 不满足时，`oproj`/`mlp` 会告警并静默重置为禁用值（`v0.30.0` 重置为 `0`，`v0.32.0rc+` 重置为 `1`）；`v0.34.0+` 新键直接抛 `ValueError` |
-| 批量分片采样互斥 | `lmhead_tensor_parallel_size` 启用时与 `--enable-batch-sharded-sampling` 互斥 | 同时开启在 `derive_and_validate` 直接抛 `ValueError` |
+| 批量分片采样互斥 | `lmhead_tensor_parallel_size` 启用时与 `--enable-batch-sharded-sampling` 互斥（`v0.30.0` 按 `> 0` 判定，`v0.32.0rc+` 按 `> 1` 判定） | 同时开启在 `derive_and_validate` 直接抛 `ValueError` |
 | 版本演进 | `v0.30.0` 4 键（默认 `0`）→ `v0.32.0rc` 默认改 `1` → `v0.34.0` / `main` 扩至 7 键 | `v0.30.0` / `v0.32.0rc` 传入三个新子键会在解析期报未知字段错误 |
 
 ## 七个子键分工与前置条件

@@ -25,26 +25,26 @@ relations:
       RuntimeConfig 实例
 verified:
   - releases/v0.30.0
-updated: '2026-12-02'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 用途与配置入口
   为什么存在: 关联路径键与六大配置分区
   开了的代价: 代价与互斥边界
 sources:
   - >-
-    vllm-ascend@9228f19e678b3a1a8e6a399641f87fd638901419:vllm_ascend/ascend_config.py#L711
-  - 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L708-L711'
-  - 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L2053-L2062'
-  - 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L2129-L2132'
-  - 'vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/__init__.py#L65-L115'
-  - 'vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/config.py#L510-L695'
+    vllm-ascend@d99459164dddfb6115d7ec6b07fe476a77706a92:vllm_ascend/ascend_config.py#L725
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L722-L725'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2079-L2086'
+  - 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2157-L2160'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/__init__.py#L65-L115'
+  - 'vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L510-L695'
   - >-
-    vllm-ascend@9228f19e:docs/source/user_guide/configuration/runtime_config.md#L1-L46
+    vllm-ascend@d9945916:docs/source/user_guide/configuration/runtime_config.md#L1-L46
   - >-
-    vllm-ascend@9228f19e:docs/source/user_guide/feature_guide/runtime_guard.md#L11-L58
+    vllm-ascend@d9945916:docs/source/user_guide/feature_guide/runtime_guard.md#L11-L58
 rawSources:
   - >-
-    raw/sha256-a32318f528e820e35d2696b603125b541a63a9489e72352ceb5367f8b56b2f06.md
+    raw/sha256-27988ca52516dabf271f55525313e11df905a8c42523db21dc3d7e8476f6f8e9.md
 ---
 ## 用途与配置入口
 
@@ -97,7 +97,7 @@ vllm serve /models/Qwen3-30B-A3B \
 
 ## 对照源码
 
-- **顶层字段、启动剥离与引导落盘**：`main` 字段定义见 `ascend_config.py#L708-L711` [C1][C2]，`init_ascend_config` 剥离并注入 `RuntimeConfig` 实例见 `ascend_config.py#L2053-L2062, #L2129-L2132` [C3][C4]；`build_runtime_config_from_additional` 与 `RuntimeConfig._bootstrap` 持久化覆写逻辑见 `observability/runtime_config/__init__.py#L65-L115` 与 `config.py#L510-L695` [C5][C6]。
+- **顶层字段、启动剥离与引导落盘**：`main` 字段定义见 `ascend_config.py#L722-L725` [C1][C2]，`init_ascend_config` 剥离并注入 `RuntimeConfig` 实例见 `ascend_config.py#L2079-L2086, #L2157-L2160` [C3][C4]；`build_runtime_config_from_additional` 与 `RuntimeConfig._bootstrap` 持久化覆写逻辑见 `observability/runtime_config/__init__.py#L65-L115` 与 `config.py#L510-L695` [C5][C6]。
 - **官方文档对照**：`runtime_config.md#L1-L46`（JSON 结构、启动覆写契约与水位线 dump 规程）[S7] 与 `runtime_guard.md#L11-L58`（检测器默认关闭、热路径门控及运维用法）[S8] 与源码实现一致 [D]。
 - **待核**：本工作区未挂载 NPU 实机，尚无开启各在线检测器与连续 dump 时的单步延迟增量实测 [!]。
 
@@ -111,8 +111,8 @@ vllm serve /models/Qwen3-30B-A3B \
 | 所属类 | `AscendConfig` |
 | 类型 | `Any` |
 | 默认表达式 | `None` |
-| 定义 | `vllm_ascend/ascend_config.py:711` [C1] |
-| 版本 | main · 9228f19e678b3a1a8e6a399641f87fd638901419 |
+| 定义 | `vllm_ascend/ascend_config.py:725` [C1] |
+| 版本 | main · d99459164dddfb6115d7ec6b07fe476a77706a92 |
 
 字段注释：
 
@@ -128,5 +128,5 @@ Runtime object constructed in init_ascend_config (not from additional_config dic
 | --- | --- | --- |
 | releases/v0.30.0 | 无 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

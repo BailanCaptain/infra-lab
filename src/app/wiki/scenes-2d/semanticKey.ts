@@ -106,15 +106,16 @@ export function compute2DSemanticKey(
     }
     if (step === 2) {
       const f = mechanismFrame(2, progress);
-      const assigned = Number(pcpMotion(progress).assign === 1);
-      const slot = f.phase === 2 ? Math.min(3, Math.max(0, Math.floor(f.local * 4))) : -1;
+      const motion = pcpMotion(progress);
+      const assigned = Number(motion.assign === 1);
+      const gatherReady = Number(motion.gather >= 1);
       const cp = ([0, 1] as const)
         .map((card) => {
           const read = computeDynamicCpReadFrame(2, progress, card, { pcpMode: labState.pcpMode });
           return `${read.phase}:${read.position}:${read.consumed}:${Number(read.scored)}:${Number(read.weighted)}:${Number(read.pending)}:${Number(read.complete)}`;
         })
         .join("|");
-      return `pcp:${labState.pcpMode}:${f.phase}:${assigned}:${slot}:${cp}:${done}`;
+      return `pcp:${labState.pcpMode}:${f.phase}:${assigned}:${gatherReady}:${cp}:${done}`;
     }
     if (step === 3) {
       const frame = mechanismFrame(3, progress);

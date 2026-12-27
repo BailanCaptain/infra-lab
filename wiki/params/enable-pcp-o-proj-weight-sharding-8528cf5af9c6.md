@@ -22,7 +22,7 @@ chapters:
 verified:
   - releases/v0.30.0
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-27'
 relations:
   - to: context-parallel
     kind: builds-on
@@ -127,7 +127,7 @@ file: param-pcp-o-proj-sharding
 
 ## 通信代价、回退机制与部署边界
 
-- **Prefill 与 Decode 的通信权衡**：Decode 侧多一次 PCP 组内 All-Reduce，通信量随本步 token 数线性增长。Prefill 侧多一次 PCP 组内权重 All-Gather，通信量固定等于整层投影权重，因此小批量短序列 Prefill 频繁时最难摊平这笔固定开销。
+- **Prefill 与 Decode 的通信权衡**：Decode 侧多一次 PCP 组内 All-Reduce，通信量随本步 token 数线性增长。Prefill 侧多一次 PCP 组内权重 All-Gather，每卡按固定权重规模净接收 $(1 - 1/\text{pcp\_size}) \times \text{本 TP 分片的输出投影权重}$（恢复为当前 TP rank 所需的完整 TP-local 矩阵；`TP = 1` 时即整层投影权重），因此小批量短序列 Prefill 频繁时最难摊平这笔固定开销。
 - **整除约束、量化接口与回退机制**：SFA-PCP 要求本地分区输入维 `input_size_per_partition % pcp_size == 0`（DSA-PCP 要求本地组数 `n_local_groups` 可被 `pcp_size` 整除），且线性层量化方法须实现 `WeightSwitchMixin` 并声明 `supports_weight_switch` 为真（同一层重复安装加载器会抛 `Loader-time weight sharding has already been installed`）。前置检查不满足时，框架会打印告警并**回退为未切分权重**，因此「默认 `True`」并不保证每种量化方法最终都启用分片；`v0.32.0rc` 起 SFA-PCP 与 DSA-PCP 统一收拢至 `ParallelOProjection.prepare_weight_load()` 并捕获 `(RuntimeError, ValueError)` 告警回退（详见文末四版本演进对照）。
 - **Runner 与并行边界**：`v0.30.0` 与 `v0.32.0rc` 要求 V2 model runner 才允许 `PCP > 1`（`v0.34.0+` 已统一为 V2）；`PCP = 1` 或走旧 `enable_dsa_cp` 路径时不触发本分片，`PCP + DCP`（预填充与解码双上下文并行）叠加组合仍待独立实测。历史双机算例因 `PCP = 1` 不进入本路径的边界见[固定双机的参数边界](../concepts/glm-5-3-flash-two-node.md#固定双机的参数边界)（TP8 行切形状见 [TP 页](../concepts/tensor-parallel.md#稀疏-mla头投影切开压缩历史逐卡复制)）。
 
@@ -136,17 +136,6 @@ file: param-pcp-o-proj-sharding
 - **配置定义、缓存与运行前提**：`v0.30.0` 基线字段定义见 `ascend_config.py#L581` [C1]，读取函数与缓存清理见 `utils.py#L240-L246, #L1686-L1692` [C6][C7]，`PCP > 1` 要求 V2 runner 见 `platform.py#L1652-L1658` [C8]，官方配置表说明见 `additional_config.md#L65` [S9]。
 - **加载期缩片、缓冲池与通信路径**：`weight_switch/linear.py#L42-L95, #L390-L470` 实现 `WeightSwitchConfig` 与 `prepare_layer_for_parallel_weight_load` [C4][C5]；`sfa_cp.py#L80-L155` 与 `dsa_cp.py#L2585-L2655` 分别负责 SFA-PCP 与 DSA-PCP 的前置检查回退、Prefill 权重拼装及 Decode 先 PCP 后 TP 的两级 All-Reduce [C2][C3]。
 - **待核**：常驻 `1/pcp_size`、净省估式与小批 Prefill 权重 All-Gather 摊薄代价均为按切法推导，本仓库缺目标 NPU 的实际显存、时延对照与 `PCP+DCP` 组合端到端实测 [D][!]。
-
-## 版本谱系
-
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.enable_pcp_o_proj_weight_sharding` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
 
 ## 参数定义（自动生成）
 
@@ -166,3 +155,14 @@ file: param-pcp-o-proj-sharding
 源码未提供字段注释。
 
 约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.enable_pcp_o_proj_weight_sharding` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。未核定字段的精确引入／移除提交，不以同名文本的历史代替。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.30.0 | 有 | `c09d3e20` |
+| releases/v0.32.0rc | 有 | `8b228fa5` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

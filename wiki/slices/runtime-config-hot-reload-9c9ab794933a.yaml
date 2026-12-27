@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   v0.30.0 尚未引入 `runtime_config_hot_reload`；v0.32.0rc 正式引入该仅启动期开关、3.0 秒固定轮询周期、内容摘要校验与末级 PP 的 TP 组总线广播；v0.34.0 与 main 延续相同拓扑与摘要校验，并将内部 `config_version` 升级为单调递增应用版本号以修复同秒 NFS 编辑刷新问题。
 matrix:
@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "无此字段（标准环境拒收未知键）"
       releases/v0.32.0rc: "`AscendConfig.runtime_config_hot_reload: bool = False` (`#L627`)；`_parse_hot_reload` 仅认 `None`/`bool`/`0`/`1` [C2]"
       releases/v0.34.0: "延续 `bool = False` (`#L709`) 与 `_parse_hot_reload` 严格解析"
-      main: "同 `v0.34.0` (`#L709`)"
+      main: "同 `v0.34.0` (`#L723`)"
   - aspect: 轮询周期与变更识别机制
     cells:
       releases/v0.30.0: "—"
@@ -37,12 +37,12 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_config/__init__.py#L46-L70"
   - "vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_config/config.py#L497-L508"
   - "vllm-ascend@8b228fa5:vllm_ascend/observability/runtime_config/dist.py#L120-L150"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L709"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/observability/runtime_config/__init__.py#L46-L70"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/observability/runtime_config/config.py#L1275-L1370"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/observability/runtime_config/dist.py#L120-L150"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L709"
-  - "vllm-ascend@9228f19e:vllm_ascend/observability/runtime_config/config.py#L1275-L1370"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L709"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/__init__.py#L46-L70"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/config.py#L1275-L1370"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/observability/runtime_config/dist.py#L120-L150"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L723"
+  - "vllm-ascend@d9945916:vllm_ascend/observability/runtime_config/config.py#L1275-L1370"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

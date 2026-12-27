@@ -21,7 +21,7 @@ origin: seed
 verified:
   - releases/v0.30.0
 evidence: C
-updated: '2026-12-02'
+updated: '2026-12-27'
 relations:
   - to: kvpp
     kind: builds-on
@@ -98,17 +98,6 @@ vllm serve /models/DeepSeek-V3 --tensor-parallel-size 8 --enforce-eager \
 - **建组、分层、缓存分配与平台校验**：`c09d3e20:distributed/parallel_state.py#L108-L122` [C5]、`core/kv_cache_placement.py#L155-L190` [C6]、`worker/worker.py#L1133-L1160` [C7] 与 `platform.py#L1659-L1662` [C8]；官方文档见 [S9]。
 - **待核**：本工作区无 NPU 实机，尚缺开启 KVPP 前后的整层广播耗时、端到端时延与显存实测对比 [D][!]。
 
-## 版本谱系
-
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.kvpp_config` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有（内部派生对象） | `c09d3e20` |
-| releases/v0.32.0rc | 有（内部派生对象） | `8b228fa5` |
-| releases/v0.34.0 | 有（内部派生对象） | `7f89bbb5` |
-| main | 有（内部派生对象） | `9228f19e` |
-
 ## 参数定义（自动生成）
 
 > 此节由参数扫描结果生成；静态定义不保证运行时最终值。
@@ -126,3 +115,14 @@ vllm serve /models/DeepSeek-V3 --tensor-parallel-size 8 --enforce-eager \
 源码未提供字段注释。
 
 约束线索（须结合 validator 的控制流核对，不作为独立运行时保证）：
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `AscendConfig.kvpp_config` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.30.0 | 有（内部派生对象） | `c09d3e20` |
+| releases/v0.32.0rc | 有（内部派生对象） | `8b228fa5` |
+| releases/v0.34.0 | 有（内部派生对象） | `4fdaeb39` |
+| main | 有（内部派生对象） | `d9945916` |

@@ -33,7 +33,7 @@ sources:
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1075-L1115'
   - 'vllm-ascend@c09d3e20:vllm_ascend/platform.py#L1386-L1397'
   - 'vllm-ascend@c09d3e20:vllm_ascend/core/profiling_chunk_predictor.py#L166-L466'
-  - 'vllm-ascend@c09d3e20:vllm_ascend/core/scheduler_profiling_chunk.py#L104-L360'
+  - 'vllm-ascend@c09d3e20:vllm_ascend/core/scheduler_profiling_chunk.py#L104-L470'
   - 'vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/dynamic_chunk_pipeline_parallel.md#L7-L297'
   - 'vllm-ascend@c09d3e20:docs/source/developer_guide/Design_Documents/dynamic_chunked_pipeline_parallel.md#L7-L153'
   - 'vllm@ced6857a:vllm/config/vllm.py#L1438-L1487'
@@ -51,7 +51,7 @@ relations:
     kind: conflicts-with
     note: v0.30.0 异步动态切块硬性要求 Model Runner V2（VLLM_USE_V2_MODEL_RUNNER=1），MRV1 下须关异步调度；v0.34.0+ 已整体移除
 contradicts: []
-updated: '2026-12-02'
+updated: '2026-12-27'
 origin: seed
 rawSources:
   - raw/sha256-2a352fc9453bfcd0bd297b7e521f82bf11365fda371d6e0ed69185712bcf375f.md
@@ -116,7 +116,7 @@ align      = max(page_size, 64)
 chunk_size = ceil(chunk_size / align) * align
 ```
 
-公式复核示例（**示意**）：取 `base_chunk_size = 8192`、原始预测 $x = 3000$、`smooth_factor = 0.5`、`min_chunk = 4096`、`page_size = 128`。平滑得 $8192 + 0.5 \times (3000 - 8192) = 5596$，高于下限 `4096`，再向上对齐到 `128` 的倍数得 **5632**。注意一处文档与源码差异：设计文档写了向下取整，源码实际是向上取整，应以源码为准。调度器拿到有效预测后执行 `num_new_tokens = min(predicted_chunk, num_new_tokens)`，只截短不放大；若求根无解且预算已被前序请求消耗，则停止本轮继续装入后续请求。
+公式复核示例（**示意**）：取 `base_chunk_size = 8192`、原始预测 $x = 3000$、`smooth_factor = 0.5`、`min_chunk = 4096`、`page_size = 128`。平滑得 $8192 + 0.5 \times (3000 - 8192) = 5596$，高于下限 `4096`，再向上对齐到 `128` 的倍数得 **5632**。注意一处文档与源码差异：设计文档写了向下取整，源码实际是向上取整，应以源码为准。调度器拿到有效预测后执行 `num_new_tokens = min(predicted_chunk, num_new_tokens)`，只截短不放大；若求根无解（无有效正根）：当 `need_timing=True` 时，记录日志并跳过截短、沿用剩余预算继续调度以收集在线校准样本；仅在 `need_timing=False` 且预算已被前序请求消耗时，才跳出本轮循环、停止装入后续请求。
 
 ### 在线校准怎么启动、切换与停止？
 
@@ -147,7 +147,7 @@ chunk_size = ceil(chunk_size / align) * align
 ## 对照源码
 
 - **配置定义、顶层兼容与互斥校验**：`v0.30.0` 字段与 `need_timing`/`min_chunk`/`max_fit_chunk`/`smooth_factor` 校验见 `c09d3e20:ascend_config.py#L711-L737, #L1478-L1514, #L1629-L1680` [C1][C2][C3][C4]；平台层 `PP > 1`、负载均衡互斥及 MRV2 异步调度要求见 `platform.py#L1075-L1115, #L1386-L1397` [C5][C6]；上游默认异步调度选择见 `vllm@ced6857a:vllm/config/vllm.py#L1438-L1487` [C11]。
-- **预测公式、向上对齐与在线停表**：启动采样拟合、二次方程求根、向上对齐（与设计文档向下取整存在分歧 [!]）及非负最小二乘历史模型见 `c09d3e20:profiling_chunk_predictor.py#L166-L466` [C7][D]；调度器截断预算与停表通知见 `scheduler_profiling_chunk.py#L104-L360` [C8]。
+- **预测公式、向上对齐与在线停表**：启动采样拟合、二次方程求根、向上对齐（与设计文档向下取整存在分歧 [!]）及非负最小二乘历史模型见 `c09d3e20:profiling_chunk_predictor.py#L166-L466` [C7][D]；调度器截断预算、求根无解的 `need_timing` 分支回退与停表通知见 `scheduler_profiling_chunk.py#L104-L470` [C8]。
 - **官方指南与设计文档**：P 节点定位、校准建议与基准数见 `dynamic_chunk_pipeline_parallel.md` [S9] 及 `dynamic_chunked_pipeline_parallel.md` [S10]。
 - **待核**：本工作区无 NPU 实机，尚无不同 `smooth_factor`、启动测量显存峰值或短序列负载下的实机对照数据。
 
@@ -159,5 +159,5 @@ chunk_size = ceil(chunk_size / align) * align
 | --- | --- | --- |
 | releases/v0.30.0 | 有 | `c09d3e20` |
 | releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 无（PR #21310 移除） | `7f89bbb5` |
-| main | 无（PR #21310 移除） | `9228f19e` |
+| releases/v0.34.0 | 无（PR #21310 移除） | `4fdaeb39` |
+| main | 无（PR #21310 移除） | `d9945916` |

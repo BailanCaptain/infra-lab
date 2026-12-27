@@ -268,32 +268,58 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
   let takeaway: string;
 
   if (mode === "kv-token-bytes") {
-    const isPureLinear = attn.kind === "linear_kda";
+    const localFullAttnLayers = wave4Arch.kda
+      ? wave4Arch.kda.localFullAttnLayerCount
+      : attn.kind === "linear_kda"
+        ? 0
+        : layers;
+    const localLinearLayers = wave4Arch.kda ? wave4Arch.kda.localLinearLayerCount : 0;
+    const isPureLinear = localFullAttnLayers === 0;
+    const isHybridLinear = localLinearLayers > 0 && localFullAttnLayers > 0;
     const csa2 = wave4Arch.csa2?.indexerBytesPerTokenPerLayer ?? 0;
     const perLayer = isPureLinear
       ? 0
       : wave4Arch.mla
         ? wave4Arch.mla.latentBytesPerTokenPerLayer + csa2
         : 2 * getPerRankKvHeadLayout(attn, tp).localKvDim * kvElemBytes + csa2;
+    const extraSlotBytes = isPureLinear
+      ? 0
+      : Math.round(q2.kvBytesPerTokenPerRank - perLayer * localFullAttnLayers);
+    const mlaPerLayerExpr = wave4Arch.mla
+      ? inputSummary.kvCacheDtype === "int8"
+        ? `d_c=${wave4Arch.mla.kvLoraRank}×1B + d_R=${wave4Arch.mla.qkRopeHeadDim}×2B`
+        : `(${wave4Arch.mla.kvLoraRank}+${wave4Arch.mla.qkRopeHeadDim})×${kvElemBytes}B`
+      : "";
     equation = isPureLinear ? (
       <>
         <span>纯线性 KDA 分页 KV = </span>
         <Tok tone="kv">0 B/tok</Tok>
         <span className="fr-op">｜</span>
-        <span>固定状态 = </span>
-        <Tok tone="weight">{fmtGiB(q2.perSeqFixedLinearStateBytes)} / 并发</Tok>
+        <span>{localLinearLayers || layers}线性层固定状态 = </span>
+        <Tok tone="weight">{fmtBytes(q2.perSeqFixedLinearStateBytes)} / 并发</Tok>
       </>
     ) : wave4Arch.mla ? (
       <>
         <span>单层 1 token = </span>
         <Tok tone="kv">
-          ({wave4Arch.mla.kvLoraRank}+{wave4Arch.mla.qkRopeHeadDim})×{kvElemBytes}B
+          {mlaPerLayerExpr}
           {csa2 > 0 ? `+${csa2}B` : ""}
         </Tok>
         <span className="fr-op"> = </span>
         <strong className="fr-eq-result">{perLayer.toLocaleString("en-US")} B</strong>
-        <span className="fr-op"> × {layers}层 = </span>
+        <span className="fr-op">
+          {" "}
+          × {isHybridLinear ? `${localFullAttnLayers}全注意层` : `${localFullAttnLayers}层`}
+          {extraSlotBytes > 0 ? ` + ${extraSlotBytes.toLocaleString("en-US")} B 共享/草拟槽` : ""} ={" "}
+        </span>
         <Tok tone="accent">{fmtKiB(q2.kvBytesPerTokenPerRank)}/tok</Tok>
+        {isHybridLinear && (
+          <>
+            <span className="fr-op">｜</span>
+            <span>{localLinearLayers}线性层固定状态 = </span>
+            <Tok tone="comm">{fmtBytes(q2.perSeqFixedLinearStateBytes)}/并发</Tok>
+          </>
+        )}
         <span className="fr-op"> → </span>
         <Tok tone="weight">{(q2.kvBytesPerBlock / MIB).toFixed(3)} MiB/块</Tok>
       </>
@@ -305,8 +331,19 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
         </Tok>
         <span className="fr-op"> = </span>
         <strong className="fr-eq-result">{perLayer.toLocaleString("en-US")} B</strong>
-        <span className="fr-op"> × {layers}层 = </span>
+        <span className="fr-op">
+          {" "}
+          × {isHybridLinear ? `${localFullAttnLayers}全注意层` : `${localFullAttnLayers}层`}
+          {extraSlotBytes > 0 ? ` + ${extraSlotBytes.toLocaleString("en-US")} B 共享/草拟槽` : ""} ={" "}
+        </span>
         <Tok tone="accent">{fmtKiB(q2.kvBytesPerTokenPerRank)}/tok</Tok>
+        {isHybridLinear && (
+          <>
+            <span className="fr-op">｜</span>
+            <span>{localLinearLayers}线性层固定状态 = </span>
+            <Tok tone="comm">{fmtBytes(q2.perSeqFixedLinearStateBytes)}/并发</Tok>
+          </>
+        )}
         <span className="fr-op"> → </span>
         <Tok tone="weight">{(q2.kvBytesPerBlock / MIB).toFixed(3)} MiB/块</Tok>
       </>
@@ -340,6 +377,20 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
           <span>线性状态池 = </span>
           <Tok tone="weight">{fmtGiB(q2.totalFixedLinearStateBytes)}</Tok>
         </>
+      ) : wave4Arch.hasMla && wave4Arch.mla ? (
+        <>
+          <span>MLA 字节压缩比 = </span>
+          <Tok tone="weight">{wave4Arch.mla.equivalentMhaBytesPerTokenPerLayer.toLocaleString("en-US")} B</Tok>
+          <span className="fr-op"> ÷ </span>
+          <Tok tone="kv">{wave4Arch.mla.latentBytesPerTokenPerLayer.toLocaleString("en-US")} B</Tok>
+          <span className="fr-op"> = </span>
+          <strong className="fr-eq-result">{ratio.toFixed(1)}×</strong>
+          <span className="fr-op"> ｜ </span>
+          <span>TP={tp} 每卡缓存 = </span>
+          <Tok tone={tp > 1 ? "comm" : "accent"}>
+            {tp > 1 ? `潜向量整份复制（跨 ${tp} 卡）` : "潜向量整份复制（纯 TP 不切分）"}
+          </Tok>
+        </>
       ) : (
         <>
           <span>压缩比 = </span>
@@ -360,18 +411,22 @@ export function FormulaEquationStrip({ mode, plan }: { mode: FormulaRulerMode; p
     takeaway =
       fullLayers === 0
         ? `该模型全部为线性 KDA 注意力层，不按 token 增长分页 KV，改为按并发数固定预留线性状态。`
-        : headsIndivisible
-          ? `当前 TP=${tp} 不能整除头数（${nQ}Q : ${nKv}KV），无法直接启动，请调整 TP。`
-          : replicated
-            ? `TP=${tp} 已超过模型的 ${nKv} 个 KV 头，每张卡保底留 1 个完整 KV 头（每头被复制 ${replicas} 份），再加卡也不会减少单卡 KV 显存。`
-            : `相比同头宽 MHA，当前把单 token KV 压缩了 ${ratio.toFixed(1)}×；在 TP ≤ ${nKv} 之前，KV 头都能均分到各卡。`;
+        : wave4Arch.hasMla && wave4Arch.mla
+          ? `MLA 通过压缩潜向量把单层 KV 从同头宽 MHA 的 ${wave4Arch.mla.equivalentMhaBytesPerTokenPerLayer.toLocaleString("en-US")} B 降到 ${wave4Arch.mla.latentBytesPerTokenPerLayer.toLocaleString("en-US")} B（${ratio.toFixed(1)}×）；但共享潜向量不按 KV 头切分，纯 TP=${tp} 时每张卡均潜向量整份复制。`
+          : headsIndivisible
+            ? `当前 TP=${tp} 不能整除头数（${nQ}Q : ${nKv}KV），无法直接启动，请调整 TP。`
+            : replicated
+              ? `TP=${tp} 已超过模型的 ${nKv} 个 KV 头，每张卡保底留 1 个完整 KV 头（每头被复制 ${replicas} 份），再加卡也不会减少单卡 KV 显存。`
+              : `相比同头宽 MHA，当前把单 token KV 压缩了 ${ratio.toFixed(1)}×；在 TP ≤ ${nKv} 之前，KV 头都能均分到各卡。`;
   } else if (mode === "mla-compression") {
     const mla = wave4Arch.mla;
     equation = mla ? (
       <>
         <span>MLA 单层 = </span>
         <Tok tone="kv">
-          (d_c={mla.kvLoraRank} + d_R={mla.qkRopeHeadDim}) × 2B
+          {inputSummary.kvCacheDtype === "int8"
+            ? `d_c=${mla.kvLoraRank}×1B + d_R=${mla.qkRopeHeadDim}×2B`
+            : `(d_c=${mla.kvLoraRank} + d_R=${mla.qkRopeHeadDim}) × 2B`}
         </Tok>
         <span className="fr-op"> = </span>
         <strong className="fr-eq-result">{mla.latentBytesPerTokenPerLayer.toLocaleString("en-US")} B</strong>

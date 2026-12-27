@@ -23,7 +23,7 @@ relations:
     note: 该参数嵌套在 AscendConfig 的 EPLB 子配置中，依赖分层解析与校验机制
 verified:
   - releases/v0.30.0
-updated: '2026-12-02'
+updated: '2026-12-27'
 legacyAnchors:
   一句话: 它管什么束宽在三处起作用
   为什么存在: 为什么用粗分数截断并强制保留份数不变
@@ -96,17 +96,6 @@ file: param-stair-replica-search-tree
 - **官方文档**：`v0.30.0` 官方文档 `expert_parallelism_load_balancer.md#L437-L456` 列出默认 `64` 与范围 `1–128` [S7]。
 - **待核**：本工作区无 NPU 实机环境，尚无副本数搜索与带约束 LPT 摆放两端的真实耗时占比，以及不同束宽下的均衡度实测对照。
 
-## 版本谱系
-
-范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_beam_size` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
-
-| 版本 | 定义是否存在 | 固定提交 |
-| --- | --- | --- |
-| releases/v0.30.0 | 有 | `c09d3e20` |
-| releases/v0.32.0rc | 有 | `8b228fa5` |
-| releases/v0.34.0 | 有 | `7f89bbb5` |
-| main | 有 | `9228f19e` |
-
 ## 参数定义（自动生成）
 
 > 此节由参数扫描结果生成；静态定义不保证运行时最终值。
@@ -130,3 +119,14 @@ file: param-stair-replica-search-tree
 if not 1 <= self.replica_search_beam_size <= 128:
     raise ValueError('stair_config.replica_search_beam_size must be between 1 and 128')
 ````
+
+## 版本谱系
+
+范围限定为 `vllm_ascend/ascend_config.py` 中的 `StairConfig.replica_search_beam_size` 字段定义。定义存在不等于配置可写或运行时可用；行为条件见本页正文与四版本演进对照。
+
+| 版本 | 定义是否存在 | 固定提交 |
+| --- | --- | --- |
+| releases/v0.30.0 | 有 | `c09d3e20` |
+| releases/v0.32.0rc | 有 | `8b228fa5` |
+| releases/v0.34.0 | 有 | `4fdaeb39` |
+| main | 有 | `d9945916` |

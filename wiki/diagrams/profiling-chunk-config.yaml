@@ -18,5 +18,5 @@ pins:
     symbols: [predict_chunk_size, predicted_chunk, num_new_tokens]
   - source: 'vllm-ascend@c09d3e20:vllm_ascend/ascend_config.py#L711-L737'
     symbols: [max_num_batched_tokens, profiling_chunk_config, enable_balance_scheduling]
-  - source: 'vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L2110-L2125'
+  - source: 'vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L2138-L2149'
     symbols: [unknown_keys]

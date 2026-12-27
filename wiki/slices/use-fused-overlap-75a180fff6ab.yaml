@@ -5,7 +5,7 @@ versions:
   - releases/v0.32.0rc
   - releases/v0.34.0
   - main
-updated: "2026-12-02"
+updated: "2026-12-27"
 summary: >-
   四版本均将 `use_fused_overlap` 置于 `SparseKVOffloadConfig`（默认 `False`）并通过 `use_fused_copy_sfa` 只读属性与 Copy-SFA 二选一，且均限定 Atlas A3 并保留两处 `kv_offload_decode_config` 报错文案；主要演进在 v0.34.0 起新增 `store_port_base=8500` 端口隔离字段并因统一至 MRv2 而移除旧的 DSpark Runner 校验。
 matrix:
@@ -14,7 +14,7 @@ matrix:
       releases/v0.30.0: "`SparseKVOffloadConfig.use_fused_overlap: bool = False` (`ascend_config.py:1695`) [C1]"
       releases/v0.32.0rc: "`SparseKVOffloadConfig.use_fused_overlap: bool = False` (`ascend_config.py:1697`)"
       releases/v0.34.0: "`ascend_config.py:1880`；同块新增 `store_port_base: int = 8500`（校验合法 TCP 端口）用于多服务 MemFabric 端口隔离 [C7]"
-      main: "同 `v0.34.0` (`ascend_config.py:1880`)"
+      main: "同 `v0.34.0` (`ascend_config.py:1906`)"
   - aspect: 与 Copy-SFA 关系及 DSpark 校验
     cells:
       releases/v0.30.0: "`@property use_fused_copy_sfa = enabled and not use_fused_overlap`；叠加 DSpark 时校验 `use_v2_model_runner`"
@@ -38,11 +38,11 @@ sources:
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1686-L1707"
   - "vllm-ascend@8b228fa5:vllm_ascend/ascend_config.py#L1726-L1772"
   - "vllm-ascend@8b228fa5:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L658-L725"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1865-L1896"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/ascend_config.py#L1911-L1955"
-  - "vllm-ascend@7f89bbb5:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L710-L776"
-  - "vllm-ascend@9228f19e:vllm_ascend/ascend_config.py#L1865-L1896"
-  - "vllm-ascend@9228f19e:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L710-L776"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1865-L1896"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/ascend_config.py#L1911-L1955"
+  - "vllm-ascend@4fdaeb39:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L710-L776"
+  - "vllm-ascend@d9945916:vllm_ascend/ascend_config.py#L1890-L1978"
+  - "vllm-ascend@d9945916:vllm_ascend/distributed/kv_transfer/sparse_kv_offload/sparse_kv_offload_manager.py#L710-L776"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc
