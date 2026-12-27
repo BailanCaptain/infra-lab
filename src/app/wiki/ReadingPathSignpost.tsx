@@ -2,8 +2,13 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
+import { getBootstrapReaderMeta } from "../../content/wiki/reader-bootstrap";
 import type { ReadingStopContext } from "../../content/wiki/reading-paths";
 import "../../design/reading-path.css";
+
+function getLiveWikiPageCount(): number {
+  return new Set(Object.values(getBootstrapReaderMeta().canonicalByRouteId)).size;
+}
 
 /** 页面 ID → 展示标题；缺省时退回页面 ID，保证路标在目录数据未到位时仍可读 */
 export type ReadingTitleOf = (pageId: string) => string;
@@ -141,7 +146,7 @@ export function ReadingPathExitCard({
           to="/?section=toc&mode=all"
           data-testid="reading-path-exit-next"
         >
-          回到全书目录，按 202 篇图鉴继续深读 <ArrowRight size={14} aria-hidden="true" />
+          回到全书目录，按 {getLiveWikiPageCount()} 篇图鉴继续深读 <ArrowRight size={14} aria-hidden="true" />
         </Link>
       )}
       <p className="reading-path-exit-note">

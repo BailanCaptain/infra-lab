@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { catalog } from "../../../src/sim/modelspec/catalog";
+import { DEPLOY_TOOL_NUMERIC_BOUNDS } from "../../../src/sim/modelspec/deploy/findings";
 import { ASCEND_CALC_CARD_IDS } from "../../../src/sim/modelspec/deployCards";
 import { WAVE4_DEMO_PRESETS } from "../../../src/sim/modelspec/deployCalculator";
 import { WEIGHT_PRECISION_IDS } from "../../../src/sim/modelspec/precisions";
@@ -67,9 +68,21 @@ export const DEPLOY_INPUT_JSON_SCHEMA_PROPERTIES = {
   enableEplb: { type: "boolean" },
   dynamicEplb: { type: "boolean" },
   engramCpuOffload: { type: "boolean" },
-  numSpecTokens: { type: "integer", minimum: 0, maximum: 16 },
-  gpuMemoryUtilization: { type: "number", minimum: 0.1, maximum: 0.99 },
-  maxModelLen: { type: "integer", minimum: 64, maximum: 1_048_576 },
+  numSpecTokens: {
+    type: "integer",
+    minimum: DEPLOY_TOOL_NUMERIC_BOUNDS.numSpecTokens.min,
+    maximum: DEPLOY_TOOL_NUMERIC_BOUNDS.numSpecTokens.max,
+  },
+  gpuMemoryUtilization: {
+    type: "number",
+    minimum: DEPLOY_TOOL_NUMERIC_BOUNDS.gpuMemoryUtilization.min,
+    maximum: DEPLOY_TOOL_NUMERIC_BOUNDS.gpuMemoryUtilization.max,
+  },
+  maxModelLen: {
+    type: "integer",
+    minimum: DEPLOY_TOOL_NUMERIC_BOUNDS.maxModelLen.min,
+    maximum: DEPLOY_TOOL_NUMERIC_BOUNDS.maxModelLen.max,
+  },
   maxNumBatchedTokens: { type: "integer", minimum: 1, maximum: 1_048_576 },
   maxNumSeqs: { type: "integer", minimum: 1, maximum: 65_536 },
   cudagraphMode: { type: "string", enum: [...CUDAGRAPH_MODE_VALUES] },

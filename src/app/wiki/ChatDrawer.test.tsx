@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import * as ChatDrawerModule from "./ChatDrawer";
-import { CHAT_HISTORY_KEY, readChatHistory } from "./chat-history";
+import { CHAT_HISTORY_KEY, readChatHistory } from "./chat-history-runtime";
 
 interface FakeStorage {
   data: Map<string, string>;

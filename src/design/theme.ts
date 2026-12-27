@@ -218,12 +218,20 @@ export function toggleTheme(): ThemeMode {
 export function subscribeTheme(listener: () => void): () => void {
   if (typeof window === "undefined") return () => {};
 
-  const onThemeEvent = () => listener();
+  let lastNotified: ThemeMode = getTheme();
+  const notifyIfChanged = () => {
+    const current = getTheme();
+    if (current === lastNotified) return;
+    lastNotified = current;
+    listener();
+  };
+
+  const onThemeEvent = () => notifyIfChanged();
   const onStorage = (event: StorageEvent) => {
     if (event.key !== THEME_STORAGE_KEY) return;
     const synced = isThemeMode(event.newValue) ? event.newValue : DEFAULT_THEME;
     applyTheme(synced, { persist: false, emit: false });
-    listener();
+    notifyIfChanged();
   };
 
   window.addEventListener(THEME_CHANGE_EVENT, onThemeEvent);
@@ -231,7 +239,7 @@ export function subscribeTheme(listener: () => void): () => void {
 
   let observer: MutationObserver | null = null;
   if (typeof MutationObserver === "function" && typeof document !== "undefined" && document.documentElement) {
-    observer = new MutationObserver(() => listener());
+    observer = new MutationObserver(() => notifyIfChanged());
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-theme"],

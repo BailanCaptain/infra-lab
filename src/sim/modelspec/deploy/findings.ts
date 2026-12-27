@@ -1225,19 +1225,23 @@ export function collectQ1Findings(params: {
   return { blockers, silentRewrites, warnings };
 }
 
-export interface DoctorModelTraitOverride {
-  isMoe?: boolean;
-  useMla?: boolean;
-  sfaDcpReplicatedIndexer?: boolean;
-  numExperts?: number;
-  numExpertsPerTok?: number;
-  numAttentionHeads?: number;
-  numKvHeads?: number;
-  headDim?: number;
-  modelType?: string;
-  hasKda?: boolean;
-  linearNumHeads?: number;
-}
+import {
+  DEPLOY_TOOL_NUMERIC_BOUNDS,
+  DOCTOR_MODEL_TRAIT_BOUNDS,
+  DOCTOR_MODEL_TRAIT_JSON_SCHEMA_PROPERTIES,
+  DOCTOR_MODEL_TRAIT_KEYS,
+  type DoctorModelTraitKey,
+  type DoctorModelTraitOverride,
+} from "../../shared/doctorTraitContract";
+
+export {
+  DEPLOY_TOOL_NUMERIC_BOUNDS,
+  DOCTOR_MODEL_TRAIT_BOUNDS,
+  DOCTOR_MODEL_TRAIT_JSON_SCHEMA_PROPERTIES,
+  DOCTOR_MODEL_TRAIT_KEYS,
+  type DoctorModelTraitKey,
+  type DoctorModelTraitOverride,
+};
 
 export function extractDoctorModelTraitsFromSpec(spec: ModelSpec): DoctorModelTraitOverride {
   const moe = getMoeInfo(spec);

@@ -2,7 +2,7 @@ import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { pageDisplayTitle } from "../../content/wiki/param-display";
 import type { RegistryEntry } from "../../content/wiki/schema";
 import type { BackendAvailability } from "./api";
-import type { OpenChatOptions } from "./assistant-context";
+import { canSubmitLiveWikiChat, type OpenChatOptions } from "./assistant-context";
 import { requestOpenQuickSearch } from "./quickSearchEvents";
 
 export const YIELD_TARGET_SELECTOR =
@@ -74,7 +74,7 @@ export function isOfflineAskMode(
   backendAvailable: BackendAvailability,
   readerMode: "build" | "local",
 ): boolean {
-  return backendAvailable === "offline" || readerMode === "build";
+  return !canSubmitLiveWikiChat(backendAvailable, readerMode);
 }
 
 export function shouldIgnoreSlashShortcut(target: EventTarget | null, hasModalOpen = false): boolean {
@@ -134,7 +134,9 @@ export function WikiAskDock({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [hidden, offline, onOpenChat]);
 
-  // Yield smoothly whenever a 3D scene player or caliper specimen occupies the bottom 96px viewport band
+  // Yield smoothly whenever a 3D scene player or caliper specimen occupies the bottom 96px viewport band.
+  // Maintains observed yield targets incrementally across DOM mutations instead of disconnecting and
+  // re-querying the entire article body on every interactive tick.
   useEffect(() => {
     if (hidden) {
       setYielding(false);
@@ -144,12 +146,14 @@ export function WikiAskDock({
     if (!bodyEl || typeof IntersectionObserver === "undefined") return;
 
     let observer: IntersectionObserver | null = null;
+    const observed = new Set<Element>();
     const intersecting = new Set<Element>();
+    let currentTopInset = -1;
 
-    const rebuildObserver = () => {
+    const createObserverForInset = (topInset: number) => {
       observer?.disconnect();
       intersecting.clear();
-      const topInset = Math.max(0, window.innerHeight - 96);
+      currentTopInset = topInset;
       observer = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
@@ -163,25 +167,76 @@ export function WikiAskDock({
         },
         { root: null, rootMargin: `-${topInset}px 0px 0px 0px`, threshold: 0 },
       );
-      for (const el of bodyEl.querySelectorAll(YIELD_TARGET_SELECTOR)) {
+      for (const el of [...observed]) {
+        if (!el.isConnected) {
+          observed.delete(el);
+          continue;
+        }
         observer.observe(el);
+      }
+      setYielding(false);
+    };
+
+    const registerTargetsInSubtree = (node: Node) => {
+      if (node.nodeType !== 1) return;
+      const rootEl = node as Element;
+      if (rootEl.matches(YIELD_TARGET_SELECTOR) && !observed.has(rootEl)) {
+        observed.add(rootEl);
+        observer?.observe(rootEl);
+      }
+      for (const child of rootEl.querySelectorAll(YIELD_TARGET_SELECTOR)) {
+        if (!observed.has(child)) {
+          observed.add(child);
+          observer?.observe(child);
+        }
       }
     };
 
-    rebuildObserver();
+    for (const el of bodyEl.querySelectorAll(YIELD_TARGET_SELECTOR)) {
+      observed.add(el);
+    }
+    createObserverForInset(Math.max(0, window.innerHeight - 96));
+
     const mutationObserver =
       typeof MutationObserver !== "undefined"
-        ? new MutationObserver(() => {
-            rebuildObserver();
+        ? new MutationObserver((records) => {
+            let hadRemovals = false;
+            for (const record of records) {
+              for (const added of record.addedNodes) {
+                registerTargetsInSubtree(added);
+              }
+              for (const removed of record.removedNodes) {
+                if (removed.nodeType === 1) hadRemovals = true;
+              }
+            }
+            if (hadRemovals && observed.size > 0) {
+              let intersectingChanged = false;
+              for (const tracked of [...observed]) {
+                if (!tracked.isConnected) {
+                  observer?.unobserve(tracked);
+                  observed.delete(tracked);
+                  if (intersecting.delete(tracked)) intersectingChanged = true;
+                }
+              }
+              if (intersectingChanged) {
+                setYielding(intersecting.size > 0);
+              }
+            }
           })
         : null;
     mutationObserver?.observe(bodyEl, { childList: true, subtree: true });
-    window.addEventListener("resize", rebuildObserver, { passive: true });
+
+    const onResize = () => {
+      const nextTopInset = Math.max(0, window.innerHeight - 96);
+      if (nextTopInset === currentTopInset) return;
+      createObserverForInset(nextTopInset);
+    };
+    window.addEventListener("resize", onResize, { passive: true });
 
     return () => {
       observer?.disconnect();
       mutationObserver?.disconnect();
-      window.removeEventListener("resize", rebuildObserver);
+      window.removeEventListener("resize", onResize);
     };
   }, [hidden, bodyRef]);
 

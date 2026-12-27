@@ -7,6 +7,7 @@ import {
   TOOL_EVIDENCE_LIMITS,
 } from "../../../server/tool-evidence";
 import { runPdConfigDoctor, runSingleConfigDoctor } from "../../../src/sim/doctor/configDoctor";
+import { DOCTOR_MODEL_TRAIT_JSON_SCHEMA_PROPERTIES } from "../../../src/sim/modelspec/deploy/findings";
 import {
   buildCurrentPlanCliHint,
   GIB,
@@ -152,17 +153,8 @@ export const TOOLS = [
         modelTraitOverride: {
           type: "object",
           additionalProperties: false,
-          description: "Optional structural traits for custom models (MoE / MLA / head counts).",
-          properties: {
-            isMoe: { type: "boolean" },
-            useMla: { type: "boolean" },
-            sfaDcpReplicatedIndexer: { type: "boolean" },
-            numExperts: { type: "integer", minimum: 1, maximum: 16_384 },
-            numExpertsPerTok: { type: "integer", minimum: 1, maximum: 1_024 },
-            numAttentionHeads: { type: "integer", minimum: 1, maximum: 4_096 },
-            numKvHeads: { type: "integer", minimum: 1, maximum: 4_096 },
-            headDim: { type: "integer", minimum: 1, maximum: 4_096 },
-          },
+          description: "Optional structural traits for custom models (MoE / MLA / KDA / head counts).",
+          properties: DOCTOR_MODEL_TRAIT_JSON_SCHEMA_PROPERTIES,
         },
       },
       required: ["command"],

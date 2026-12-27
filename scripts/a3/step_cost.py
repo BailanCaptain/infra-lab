@@ -8,7 +8,7 @@ from pathlib import Path
 
 from build_profile import REV, TARGET, load, samples
 
-TABLE = Path(__file__).with_name("steps.json")
+TABLE = Path(__file__).resolve().parents[2] / "src/sim/pareto/a3/steps.json"
 OPS = json.loads(TARGET.read_bytes())["operators"]
 QMM, BF, UP, DOWN = "QuantBatchMatmulV3", "MatMulV2", "GroupedMatmulSwigluQuant", "GroupedMatmul"
 

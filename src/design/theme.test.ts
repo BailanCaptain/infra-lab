@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyTheme, getThemePalette, normalizeThemeColor, THEME_META_COLORS } from "./theme";
+import {
+  applyTheme,
+  getThemePalette,
+  normalizeThemeColor,
+  subscribeTheme,
+  THEME_CHANGE_EVENT,
+  THEME_META_COLORS,
+} from "./theme";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -70,5 +77,82 @@ describe("theme optical truth source & Three.js hex guard", () => {
 
     applyTheme("porcelain", { persist: false, emit: false });
     expect(createdMeta).toEqual({ name: "theme-color", content: "#f7f6f2" });
+  });
+
+  it("P3-3: subscribeTheme deduplicates CustomEvent + MutationObserver notifications to 1 call per actual theme change", () => {
+    const winListeners = new Map<string, Set<EventListener>>();
+    const observerHolder: { fire: (() => void) | null } = { fire: null };
+    const dataset: Record<string, string> = { theme: "porcelain" };
+    const fakeRoot = {
+      dataset,
+      style: { colorScheme: "light" },
+      classList: { add: () => {}, remove: () => {} },
+      dispatchEvent: (ev: Event) => {
+        for (const fn of winListeners.get(ev.type) ?? []) fn(ev);
+        return true;
+      },
+    };
+    class FakeMutationObserver {
+      constructor(cb: () => void) {
+        observerHolder.fire = cb;
+      }
+      observe() {}
+      disconnect() {
+        observerHolder.fire = null;
+      }
+    }
+    vi.stubGlobal("document", {
+      documentElement: fakeRoot,
+      querySelector: () => null,
+      head: null,
+    });
+    vi.stubGlobal("MutationObserver", FakeMutationObserver);
+    vi.stubGlobal("window", {
+      localStorage: { getItem: () => null, setItem: () => {} },
+      matchMedia: () => ({ matches: false }),
+      requestAnimationFrame: (cb: FrameRequestCallback) => {
+        cb(0);
+        return 0;
+      },
+      addEventListener: (type: string, fn: EventListener) => {
+        let set = winListeners.get(type);
+        if (!set) {
+          set = new Set();
+          winListeners.set(type, set);
+        }
+        set.add(fn);
+      },
+      removeEventListener: (type: string, fn: EventListener) => {
+        winListeners.get(type)?.delete(fn);
+      },
+      dispatchEvent: (ev: Event) => {
+        for (const fn of winListeners.get(ev.type) ?? []) fn(ev);
+        return true;
+      },
+    });
+
+    let calls = 0;
+    const unsubscribe = subscribeTheme(() => {
+      calls += 1;
+    });
+
+    // Toggle porcelain -> basalt fires BOTH THEME_CHANGE_EVENT and data-theme MutationObserver:
+    // listener must fire ONCE, not twice!
+    applyTheme("basalt", { persist: false, emit: true });
+    expect(winListeners.get(THEME_CHANGE_EVENT)?.size).toBe(1);
+    observerHolder.fire?.();
+    expect(calls).toBe(1);
+
+    // Re-applying identical theme ("basalt") fires 0 notifications
+    applyTheme("basalt", { persist: false, emit: true });
+    observerHolder.fire?.();
+    expect(calls).toBe(1);
+
+    // Toggle basalt -> porcelain fires exactly 1 more notification
+    applyTheme("porcelain", { persist: false, emit: true });
+    observerHolder.fire?.();
+    expect(calls).toBe(2);
+
+    unsubscribe();
   });
 });

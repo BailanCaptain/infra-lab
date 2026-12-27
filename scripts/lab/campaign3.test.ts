@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 import {
@@ -8,9 +9,10 @@ import {
   readReaderSnapshot,
   readReaderSnapshotWithEvidenceLock,
 } from "../../server/snapshot";
+import { buildMcpPackage } from "../build-mcp-package";
 import { checkContent } from "../check-content";
-import { buildLabDagNodes, collectLabStatus, LAB_COMMAND_TARGETS, parseLabCliArgs } from "../lab";
-import { createCachedAgentWikiLoader } from "../wiki/agent-access";
+import { buildLabDagNodes, collectLabStatus, LAB_COMMAND_TARGETS, parseLabCliArgs, runPnpm } from "../lab";
+import { createCachedAgentWikiLoader, readLiveAgentPagesFromDisk } from "../wiki/agent-access";
 import { buildRegistry, renderIndex } from "../wiki/build";
 import { diagramSpecSchema, renderDiagram } from "../wiki/diagrams";
 import { loadPages } from "../wiki/pages";
@@ -360,5 +362,78 @@ describe("Campaign 3: Zero-Divergence MCP Loader & Unified pnpm lab DAG CLI", ()
     expect(() => checkContent(f.root)).toThrow(/registry\.json 与磁盘正文不一致/);
     expect(readFileSync(join(f.root, "src/content/wiki/registry.json"), "utf8")).toBe(initialRegistry);
     expect(readFileSync(join(f.root, "wiki/index.md"), "utf8")).toBe(initialIndex);
+  });
+
+  it("P2-8, P3-5 & P3-7: lab --json captures child stdout cleanly, serve/mcp honor --dry-run, and buildMcpPackage fails fast on malformed pages", async () => {
+    const { f, makePage } = createBasicWikiFixture();
+    f.write("wiki/concepts/s1.md", makePage("s1", "状态测试页", "## 状态\n\n正文。"));
+    f.write(
+      "package.json",
+      JSON.stringify(
+        {
+          name: "lab-json-fixture",
+          private: true,
+          scripts: {
+            "noisy:ok": "node -e \"console.log('ok 依赖方向检查通过')\"",
+            "noisy:fail":
+              "node -e \"console.log('step stdout'); console.error('fatal lint error'); process.exit(1)\"",
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    // 1. P2-8: runPnpm with captureOutput=true suppresses child stdout leakage and captures error tails
+    const writeSpy = vi.spyOn(process.stdout, "write");
+    const okOutcome = await runPnpm(f.root, ["run", "noisy:ok"], { captureOutput: true });
+    expect(okOutcome).toEqual({ ok: true, detail: undefined });
+    const failOutcome = await runPnpm(f.root, ["run", "noisy:fail"], { captureOutput: true });
+    expect(failOutcome.ok).toBe(false);
+    expect(failOutcome.detail).toContain("fatal lint error");
+    const leakedCalls = writeSpy.mock.calls.filter(([chunk]) => String(chunk).includes("依赖方向检查通过"));
+    expect(leakedCalls).toEqual([]);
+    writeSpy.mockRestore();
+
+    // 2. Real CLI execution: `lab status --json`, `lab serve --dry-run [--json]`, `lab mcp --dry-run [--json]`
+    const tsxCliPath = resolve(process.cwd(), "node_modules/tsx/dist/cli.mjs");
+    const labCliPath = resolve(process.cwd(), "scripts/lab.ts");
+    const runLabSubprocess = (args: readonly string[]) =>
+      execFileSync(process.execPath, [tsxCliPath, labCliPath, ...args], {
+        cwd: f.root,
+        encoding: "utf8",
+      });
+
+    const statusParsed = JSON.parse(runLabSubprocess(["status", "--json"])) as { pages: number };
+    expect(statusParsed.pages).toBe(1);
+
+    const serveDryJson = JSON.parse(runLabSubprocess(["serve", "--dry-run", "--json"])) as {
+      ok: boolean;
+      command: string;
+      dryRun: boolean;
+      target: string;
+    };
+    expect(serveDryJson).toEqual({
+      ok: true,
+      command: "serve",
+      dryRun: true,
+      target: "pnpm run dev:all",
+    });
+
+    const mcpDryText = runLabSubprocess(["mcp", "--dry-run"]);
+    expect(mcpDryText).toContain("DRY-RUN mcp -> pnpm run wiki:mcp");
+
+    // Live `lab mcp --json` (without `--dry-run`) rejects `--json` cleanly (exit 2) instead of swallowing MCP JSON-RPC stdio
+    expect(() => runLabSubprocess(["mcp", "--json"])).toThrow(
+      /--json is not supported on live "mcp" sessions/,
+    );
+
+    // 3. P3-7 / Rebuttal R1: live MCP loader tolerates mid-edit malformed page, while buildMcpPackage fails fast!
+    f.write("packages/mcp/src/cli.ts", "export {};\n");
+    f.write("wiki/concepts/broken.md", "---\nid: broken\ntitle: [unclosed yaml\n---\n正文\n");
+    expect(readLiveAgentPagesFromDisk(f.root).map((p) => p.id)).toEqual(["s1"]);
+    await expect(buildMcpPackage(f.root)).rejects.toThrow(
+      /Cannot build @infra-lab\/mcp with malformed wiki pages/,
+    );
   });
 });

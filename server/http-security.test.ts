@@ -6,6 +6,7 @@ import { runBuild } from "../scripts/wiki/build";
 import { saveRawSnapshot } from "../scripts/wiki/raw";
 import { handbookFixture, wikiFixture } from "../scripts/wiki/test-fixture";
 import { handleAnswers } from "./answers";
+import { dispatchWikiRequest } from "./app";
 import { handleChat } from "./chat-route";
 import { handleDrop } from "./drop";
 import { handlePages } from "./pages";
@@ -143,26 +144,24 @@ describe("HTTP 畸形 URL 与非 origin-form 请求防御", () => {
   });
 });
 
-describe("敏感只读接口本机 Host 与跨站读取防护", () => {
-  it("拒绝非回环 Host（DNS rebinding）与 cross-site 读取，保留本机正常访问", async () => {
+describe("敏感只读与写接口本机 Host、跨站与统一入口 dispatchWikiRequest 防护", () => {
+  it("生产路由 dispatchWikiRequest 全量拦截敏感接口的 DNS rebinding / cross-site 读取与跨域写请求，并放行本机合法访问", async () => {
     const f = createPreparedFixture();
-    const port = await listen(async (req, res) => {
-      if (await handleDrop(req, res, f.root)) return;
-      if (handleRawSource(req, res, join(f.root, "wiki"))) return;
-      if (await handleReview(req, res, f.root)) return;
-      if (await handleStatus(req, res, f.root)) return;
-      res.writeHead(404);
-      res.end();
-    });
+    const port = await listen((req, res) => dispatchWikiRequest(req, res, f.root));
 
-    const paths = [
+    const pagesBoot = await fetch(`http://127.0.0.1:${port}/api/wiki/pages`);
+    expect(pagesBoot.status).toBe(200);
+    const { revision } = (await pagesBoot.json()) as { revision: string };
+
+    const sensitiveReadPaths = [
       "/api/wiki/drops",
       `/api/wiki/raw?ref=${encodeURIComponent(f.rawRef)}`,
       "/api/wiki/reviews",
       "/api/wiki/status",
+      `/api/wiki/evidence?page=a&revision=${revision}`,
     ];
 
-    for (const path of paths) {
+    for (const path of sensitiveReadPaths) {
       const rebind = await sendRawHttp(
         port,
         `GET ${path} HTTP/1.1\r\nHost: attacker.example:${port}\r\nConnection: close\r\n\r\n`,
@@ -181,6 +180,38 @@ describe("敏感只读接口本机 Host 与跨站读取防护", () => {
 
       const ok = await fetch(`http://127.0.0.1:${port}${path}`);
       expect(ok.status, `loopback ${path}`).toBe(200);
+    }
+
+    // Write endpoints through production dispatchWikiRequest reject missing x-wiki-review / cross-origin POSTs
+    for (const writePath of [
+      "/api/wiki/chat",
+      "/api/wiki/drops",
+      `/api/wiki/reviews/${"a".repeat(64)}/approve`,
+      `/api/wiki/answers/${"a".repeat(64)}/save`,
+    ]) {
+      const noHeader = await fetch(`http://127.0.0.1:${port}${writePath}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: "{}",
+      });
+      expect(noHeader.status, `missing review header ${writePath}`).toBe(403);
+
+      const evilOrigin = await fetch(`http://127.0.0.1:${port}${writePath}`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-wiki-review": "1",
+          origin: "https://evil.example",
+        },
+        body: "{}",
+      });
+      expect(evilOrigin.status, `cross-origin write ${writePath}`).toBe(403);
+    }
+
+    // Public local reader endpoints through dispatchWikiRequest remain accessible on loopback
+    for (const readerPath of ["/api/wiki/health", "/api/wiki/pages", "/api/wiki/pages/a"]) {
+      const ok = await fetch(`http://127.0.0.1:${port}${readerPath}`);
+      expect(ok.status, `reader endpoint ${readerPath}`).toBe(200);
     }
   });
 });
