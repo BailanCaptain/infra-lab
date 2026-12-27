@@ -95,7 +95,7 @@ export function layerSpec(tc, T, li = 0) {
     vec('dt_bias', 'dt_bias', 'kda', d, heads, [HD], 'forget_gate.dt_bias', DOWN);
     vec('A_log', 'A_log（每头 1 个）', 'kda', 1, heads, [H], 'forget_gate.A_log');
     data('g', '衰减门 g', 'kda', d, heads, [T, H, d], CUT);
-    step('forget_gate', '衰减门 g', 'attn', 'linear', ['f_a'], ['W_f_b', 'dt_bias', 'A_log'], ['g'], '314–318 · 323–330', `g = ${lb} · sigmoid(e^A_log · (f_a·W_f_b + dt_bias))，每个值在 (${lb}, 0) 之间（下限取配置 gate_lower_bound；配置类不在参考代码里，按字段名对应）`);
+    step('forget_gate', '衰减门 g', 'attn', 'linear', ['f_a'], ['W_f_b', 'dt_bias', 'A_log'], ['g'], '314–318 · 323–330', `g = ${lb} · sigmoid(e^A_log · (f_a·W_f_bᵀ + dt_bias))，每个值在 (${lb}, 0) 之间（下限取配置 gate_lower_bound；配置类不在参考代码里，按字段名对应）`);
     weight('W_g_b', 'W_g_b', 'kda', d, d, heads, [HD, d], 'g_b_proj', DOWN); data('gate', '输出门', 'kda', d, heads, [T, H, d], CUT);
     step('proj_g_b', '输出门 · 展开到 64 头', 'attn', 'linear', ['g_a'], ['W_g_b'], ['gate'], '623 · 731');
     tensors.push({ id: 'state', name: '记忆矩阵 S（推理时才有）', kind: 'state', comp: 'kda', rows: dim(d), cols: d, deck: heads, shape: [H, d, d], note: '每读一个词更新一次；画的是读完 6 个词之后的 S（会存进缓存给下一个词用）', ...CUT });

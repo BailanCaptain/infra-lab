@@ -125,7 +125,7 @@ const metricsData = [
   {
     k: '每 token 激活参数',
     v: `${activeWithEmbedB}B (不含 embedding ${activeNoEmbedB}B)`,
-    s: `每层 ${E_ROUTED} 选 ${K_EXP} + ${E_SHARED} 共享 · 模型卡标称 18B`,
+    s: `MoE 层 ${E_ROUTED} 选 ${K_EXP} + ${E_SHARED} 共享 · 模型卡标称 18B`,
   },
   {
     k: '主干层数与投机草拟层',

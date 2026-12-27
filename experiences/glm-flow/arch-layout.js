@@ -34,20 +34,28 @@ export const GRIDS = {
     expert_swiglu: [1, 4, 2], expert_down: [1, 5, 2], combine: [1, 6, 2], moe_sum: [1, 7, 4], 'out:ffn_out': [1, 8, 4] },
   // the mHC around a half: the 4 streams in, the 24 mixing numbers, one stream out to the half, the write-back
   mhc: { 'in:residual_in': [0, 0, 3], mix_attn: [0, 1], collapse_attn: [1, 2], 'sub': [1, 3], write_attn: [1, 4], 'out:residual_mid': [1, 5] },
+  mhc_ffn: { 'in:residual_mid': [0, 0, 3], mix_ffn: [0, 1], collapse_ffn: [1, 2], 'sub': [1, 3], write_ffn: [1, 4], 'out:residual_out': [1, 5] },
 };
 // an arrow out of a wide box that must come down another column than its target's, to clear the boxes in between
-export const VIA = { mhc: { 'in:residual_in>write_attn': 2 } };
+export const VIA = {
+  mhc: { 'in:residual_in>write_attn': 2 },
+  mhc_ffn: { 'in:residual_mid>write_ffn': 2 },
+};
 // names on the arrows where a step writes two things, or where the name says what goes where
-export const EDGE_NAMES = { topk_i: '挑中的 8 个', topk_w: '8 个权重', coef_attn: '24 个系数', q_resid: 'q_resid', KV: 'K | V', attn_out: '子层输出' };
+export const EDGE_NAMES = { topk_i: '挑中的 8 个', topk_w: '8 个权重', coef_attn: '24 个系数', coef_ffn: '24 个系数', q_resid: 'q_resid', KV: 'K | V', attn_out: '子层输出', ffn_out: '子层输出' };
 
 // a panel's graph: its steps (+ the mHC panel's stand-in for the half it wraps), the tensors that come in from
 // outside (one `in:` box each) and the ones it hands on (`out:`); an edge for every (writer → reader) of a tensor
 export function panelGraph(spec, key) {
   const grid = GRIDS[key];
   let steps;
-  if (key === 'mhc') {
-    const sub = { id: 'sub', title: '子层：RMSNorm → 注意力（或前馈）', reads: ['collapsed_attn'], writes: ['attn_out'], params: [], half: 'attn', pseudo: true };
-    steps = [...spec.steps.filter(s => ['mix_attn', 'collapse_attn', 'write_attn'].includes(s.id)), sub];
+  if (key === 'mhc' || key === 'mhc_ffn') {
+    const isFfn = key === 'mhc_ffn';
+    const sub = isFfn
+      ? { id: 'sub', title: 'RMSNorm → 前馈', reads: ['collapsed_ffn'], writes: ['ffn_out'], params: [], half: 'ffn', pseudo: true }
+      : { id: 'sub', title: '子层：RMSNorm → 注意力（或前馈）', reads: ['collapsed_attn'], writes: ['attn_out'], params: [], half: 'attn', pseudo: true };
+    const mhcIds = isFfn ? ['mix_ffn', 'collapse_ffn', 'write_ffn'] : ['mix_attn', 'collapse_attn', 'write_attn'];
+    steps = [...spec.steps.filter(s => mhcIds.includes(s.id)), sub];
   } else steps = panelSteps(spec, key === 'kda' || key === 'mla' ? 'attn' : 'ffn').map(id => spec.steps.find(s => s.id === id));
   const writer = new Map(); for (const s of steps) for (const w of s.writes) writer.set(w, s.id);
   const read = new Set(steps.flatMap(s => s.reads));

@@ -90,6 +90,7 @@ function mountPlayView({ host, rootEl, cfg, getTheme, params, baseUrl, onReady, 
     if (!SPECS.has(l)) SPECS.set(l, layerSpec(cfg, 6, l));
     return SPECS.get(l);
   };
+  const panelKeyOf = (s) => (s?.panel === 'mhc' && s.rows?.some((r) => r === 'mhc2' || r === 'write2') ? 'mhc_ffn' : s?.panel);
   const stepsOfBeat = (b) => {
     const op = b.op;
     const s = SEGMENTS.find((x) => x.beats.includes(b));
@@ -103,7 +104,8 @@ function mountPlayView({ host, rootEl, cfg, getTheme, params, baseUrl, onReady, 
     if (op.merge) outs.push(s.merge[op.merge].out);
     if (op.lesson) outs.push(...op.lesson.writes);
     const st = op.tour ? SPEC0.steps.filter((x) => x.half === op.tour) : SPEC0.steps.filter((x) => x.writes.some((w) => outs.includes(w)));
-    return st.map((x) => SITE_STEP_ALIAS[x.id] || x.id);
+    const pKey = panelKeyOf(s);
+    return st.map((x) => (pKey === 'mhc_ffn' ? x.id : SITE_STEP_ALIAS[x.id] || x.id));
   };
   const panelSvg = (key) => {
     const p = ARCH.titled(key, 4, 4);
@@ -160,7 +162,7 @@ function mountPlayView({ host, rootEl, cfg, getTheme, params, baseUrl, onReady, 
     const s = built.get(n);
     const el = $(`#s${n} .panel2d`);
     if (!s || !el || el.firstChild) return;
-    el.innerHTML = panelSvg(s.panel);
+    el.innerHTML = panelSvg(panelKeyOf(s));
     const mine = new Set(s.beats.flatMap(stepsOfBeat));
     for (const g of el.querySelectorAll('.box')) {
       g.classList.remove('box');

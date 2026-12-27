@@ -7,14 +7,14 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  本页遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 在布局与张量采集代码上完全一致，已具备三条件分流、NPU 流同步、两道 MoE 临时钩子与单一项 topk_indices_buffer 排除；v0.34.0 与 main 源码完全一致，合并了 PR #16734 共享 weight_state.py 两阶段最短路径 BFS 内核、三项运行期排除名单以及 Engram 本地宿主表非 NPU 豁免。
+  本页遵循三级基线契约的显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 在布局与张量采集代码上完全一致，已具备三条件分流、NPU 流同步、两道 MoE 临时钩子与单一项 topk_indices_buffer 排除；v0.34.0 合并了 PR #16734 共享 weight_state.py 两阶段最短路径 BFS 内核、三项运行期排除名单以及 Engram 本地宿主表非 NPU 豁免；main 在此基础上增补 MLA W_UV/W_UK_T 稠密化后处理。
 matrix:
   - aspect: 处理后布局判定与收尾
     cells:
       releases/v0.30.0: "量化、`weight_nz_mode == 2`、`FORCE_NZ` 三条件分流；含 NPU 流同步、两道 MoE 临时钩子、FlatQuant 刷新与读前稠密步长复验 [C2]"
       releases/v0.32.0rc: "与 `v0.30.0` 完全一致"
       releases/v0.34.0: "延续三条件与两道 MoE 钩子，`AscendMoERunner` 同时兼容 `quant_method` 与 `_quant_method` 属性名"
-      main: "与 `v0.34.0` 完全一致"
+      main: "在 `v0.34.0` 基础上新增 MLA `W_UV`/`W_UK_T` 稠密化后处理，防止转置视图或非连续布局触发传输校验失败 [C5]"
   - aspect: 张量采集内核与去重策略
     cells:
       releases/v0.30.0: "采集逻辑位于 `rfork/tensor_layout.py`，支持结构摘要与逐张量 NPU 格式核对 [S4]"
@@ -42,6 +42,7 @@ sources:
   - "vllm-ascend@c09d3e20:vllm_ascend/model_loader/rfork/rfork_loader.py#L459-L469"
   - "vllm-ascend@7f89bbb5:vllm_ascend/model_loader/weight_state.py#L441-L502"
   - "vllm-ascend@c09d3e20:docs/source/user_guide/feature_guide/rfork.md#L1-L120"
+  - "vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619"
 verified:
   - releases/v0.30.0
   - releases/v0.32.0rc

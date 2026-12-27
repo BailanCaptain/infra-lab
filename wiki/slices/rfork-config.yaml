@@ -7,7 +7,7 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  RFork 配置遵循显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 均为 11 项配置（缺必填会话地址/策略名抛 ValueError 走回退）且强制要求协调器返回 LEASE_TTL_SEC；v0.34.0 与 main 扩展至 13 项配置（新增可读模型头与撤回接口开关）、引入 RForkConfigurationError 硬中止与未知键告警、将 LEASE_TTL_SEC 改为可选兼容旧协调器，并由 safety.py 统一收口 EPLB 绕过检查。
+  RFork 配置遵循显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 均为 11 项配置（缺必填会话地址/策略名抛 ValueError 走回退）且强制要求协调器返回 LEASE_TTL_SEC；v0.34.0 与 main 在配置与端口契约上保持一致，扩展至 13 项配置（新增可读模型头与撤回接口开关）、引入 RForkConfigurationError 硬中止与未知键告警、将 LEASE_TTL_SEC 改为可选兼容旧协调器，并由 safety.py 统一收口 EPLB 绕过检查。
 matrix:
   - aspect: 客户端配置项与校验严格度
     cells:

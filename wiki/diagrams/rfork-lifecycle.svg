@@ -22,8 +22,6 @@
     </marker>
   </defs>
 
-  <rect x="0" y="0" width="1160" height="700" fill="#fbfaf6"/>
-
   <!-- Header -->
   <text x="16" y="26" font-size="17" font-weight="700" fill="#17211f">RFork 会话八状态流转，以及权重传完后的「交模型 / 还租约」双线并行时序</text>
   <text x="16" y="46" font-size="12.5" fill="#66716d">左栏看单张卡会话的八个状态与清理回环；右栏看传完权重后，启动主线程与后台还租约线程如何彻底解耦</text>
@@ -87,7 +85,7 @@
 
   <!-- Direct path note: fallback disk load can also enter READY -->
   <path d="M 202 128 L 365 128 L 365 168" fill="none" stroke="#4c65b6" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#lc-arr-i)"/>
-  <text x="288" y="121" text-anchor="middle" font-size="12" fill="#3a4f93">磁盘默认加载直达 READY</text>
+  <text x="326" y="121" text-anchor="middle" font-size="12" fill="#3a4f93">磁盘默认加载直达 READY（重登成功）</text>
 
   <!-- State 8 Hub: CLEANUP_REQUIRED -->
   <rect x="48" y="406" width="394" height="114" rx="8" fill="#fff0e9" stroke="#b54237" stroke-width="1.7"/>

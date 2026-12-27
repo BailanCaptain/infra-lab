@@ -400,4 +400,7 @@ export const BASALT_CSS = `
 .glm-root[data-theme="basalt"] .panel2d svg tspan[fill="#E04F26"]{fill:#FF6842}
 .glm-root[data-theme="basalt"] .panel2d svg .box2 text{fill:#111315}
 .glm-root[data-theme="basalt"] .panel2d svg .box2 text.sub{fill:#283138}
+.glm-root[data-theme="basalt"] .panel2d svg .box2 rect[fill="#fcfcfa"]{fill:#1C212C;stroke:#394254}
+.glm-root[data-theme="basalt"] .panel2d svg .box2 rect[fill="#fcfcfa"] ~ text{fill:#E6E8EC}
+.glm-root[data-theme="basalt"] .panel2d svg .box2 rect[fill="#fcfcfa"] ~ text.sub{fill:#939BA8}
 `;

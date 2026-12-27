@@ -7,7 +7,7 @@ versions:
   - main
 updated: "2026-12-03"
 summary: >-
-  RFork 生命周期遵循三级基线契约的显式例外 A，以社区上游 main（9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 已具备八状态机、快慢归还重试与延期挂牌，但强依赖协调器返回 LEASE_TTL_SEC 且直接调用 /remove_seed；v0.34.0 与 main 源码完全一致，改为可选 LEASE_TTL_SEC 兼容旧协调器，新增无 TTL 租约关停尾次归还与 rfork_seed_removal_supported 排空开关。
+  RFork 生命周期遵循三级基线契约的显式例外 A，以社区上游 main（当前基线 d9945916，逐行核验归档快照 9228f19e）为主基线。四版本窗口内，v0.30.0 与 v0.32.0rc 已具备八状态机、快慢归还重试与延期挂牌，但强依赖协调器返回 LEASE_TTL_SEC 且直接调用 /remove_seed；v0.34.0 与 main 在会话与租约生命周期行为上保持一致，改为可选 LEASE_TTL_SEC 兼容旧协调器，新增无 TTL 租约关停尾次归还与 rfork_seed_removal_supported 排空开关。
 matrix:
   - aspect: 会话状态机与后台归还重试
     cells:

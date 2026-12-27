@@ -189,7 +189,7 @@ file: engram-specimen-sharing
    ```
 
    在 `v0.30.0` 中 `cpu_offload` 缺省读取 `VLLM_PLE_CPU_OFFLOAD`（默认开启）；`dp_shared_memory` 要求 `cpu_offload=True` 且 `DP > 1` 或 `PCP > 1`（`patch_engram_config.py` 将上游条件放宽至含 `PCP > 1` 并解除 CUDA 限制）。
-2. **跨实例共享池（`v0.34.0` 及 `main`）**：A3 先用 `python -m vllm_ascend.shared_engram --backend a3 --model /models/immutable-checkpoint --endpoint OWNER_ADDRESS:29500 --device 0` 启动 Owner 并等待日志打印 `POOL_READY`，各消费端保持 `--engram-config '{"cpu_offload":true,"dp_shared_memory":true}'` 并向 `--additional-config` 合并 `{"shared_engram":{"backend":"a3","endpoint":"OWNER_ADDRESS:29500"}}`；A2/A5 须先编译 `libengram_hixl.so`，启动 Owner（`--backend a2|a5` 加 `--fabric ub|roce`、配 `--engine-endpoint` 及互斥的 `--listen-port` 或 `--local-comm-res`），消费端须加 `--shutdown-timeout > 0` 并遵循先停消费者再停 Owner 的停服顺序。
+2. **跨实例共享池（`v0.34.0` 及 `main`）**：A3 先用 `python -m vllm_ascend.shared_engram --backend a3 --model /models/immutable-checkpoint --endpoint OWNER_ADDRESS:29500 --device 0` 启动 Owner 并等待日志打印 `POOL_READY`，各消费端保持 `--engram-config '{"cpu_offload":true,"dp_shared_memory":true}'` 并向 `--additional-config` 合并 `{"shared_engram":{"backend":"a3","endpoint":"OWNER_ADDRESS:29500"}}`；A2/A5 须先编译 `libengram_hixl.so`，启动 Owner（`--backend a2|a5` 加 `--fabric ub|roce`、配 `--engine-endpoint` 及互斥的 `--listen-port` 或 `--local-comm-res`），消费端须显式设置正数退出超时（如 `--shutdown-timeout 30`，默认 0 会直接拒启）并遵循先停消费者再停 Owner 的停服顺序。
 
 ### 会报什么错
 

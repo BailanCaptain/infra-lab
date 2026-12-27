@@ -3,7 +3,7 @@ id: rfork-maintenance
 title: RFork 版本维护：四版本演进脉络、历史补丁归档与升级隔离
 type: feature
 summary: >-
-  RFork 已完成从早期外部补丁链到社区上游 vllm-ascend main（9228f19e）的完整演进。本页用白话讲清 rfork/ 模块如何从 v0.30.0 一路演化到 v0.32.0rc、v0.34.0 与 main，早期七份补丁为何曾经分叉并退役归档，为什么升级代码不会自动改变 seed_key、必须靠更换部署策略名隔开新旧源池，以及本地静态门禁与真机现场验收的硬边界。
+  RFork 已完成从早期外部补丁链到社区上游 vllm-ascend main（d9945916，归档快照 9228f19e）的完整演进。本页梳理 rfork/ 从 v0.30.0 到 main 的演化、早期七份补丁的分叉与退役归档、升级为何须更换部署策略名隔离新旧源池，以及静态核验与真机验收边界。
 aliases:
   - RFork 版本
   - RFork patch7
@@ -39,13 +39,14 @@ sources:
   - 'vllm-ascend@9228f19e:vllm_ascend/model_loader/weight_state.py#L310-L320'
   - 'vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/safety.py#L9-L21'
   - 'vllm-ascend@9228f19e:vllm_ascend/model_loader/rfork/local_weights.py#L61-L97'
+  - 'vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619'
 verified:
   - main
 evidence: C
 relations:
   - to: rfork
     kind: builds-on
-    note: 本章全部机制已对齐社区上游 main（9228f19e），升级维护时须保持整章与代码同步演进
+    note: 本章全部机制已对齐社区上游 main（d9945916，既有逐行核验归档快照 9228f19e），升级维护时须保持整章与代码同步演进
   - to: rfork-identity
     kind: builds-on
     note: 兼容性指纹不含 RFork 代码提交号，升级时须在配置侧更换 model_deploy_strategy_name 隔离旧源实例池
@@ -77,7 +78,7 @@ updated: '2026-12-03'
 1. **`v0.30.0`（完整架构正式落地上游）**：彻底告别 `v0.30.0` 之前的早期 6 文件雏形，直接以 **13 个模块**的完整结构进入社区上游——内置八状态会话机（`RForkSession`）、显存先预登记再借租约、五门张量清单与昇腾 NPU 格式校验、主模型与草稿双槽端口、后台先快后慢归还租约以及周期续租；同时直接复用社区原生的硬件档案模块（`vllm_ascend.device.hardware_profile`），把可变权重拦截独立收口进 `safety.py`。
 2. **`v0.32.0rc`（只修了一处细粒度切分判定）**：整个 `rfork/` 目录相对 `v0.30.0` 只改了 `identity.py` 里的一行逻辑，将细粒度张量并行（TP）下决定是否把数据并行编号写进配对键的条件统一收口为 `size > 1`，其余会话、传输与配置完全沿用 `v0.30.0`。
 3. **`v0.34.0`（能力补齐与共享枚举内核）**：模块扩展为 **14 个文件**，新增 `local_weights.py` 支持条件记忆表（Engram）宿主侧加载；新增多词元预测（MTP）与 DSpark 草稿模型的权重归属恢复；把协调器的租约有效期字段 `LEASE_TTL_SEC` 改为可选以兼容旧协调器，并把撤销登记 `/remove_seed` 交给 `rfork_seed_removal_supported` 开关（配合示例协调器的 `409 draining` 排空保护）；把可变权重绕过守卫统一收敛到 `safety.py`（涵盖休眠模式、在线换权重与动态专家负载均衡 `enable_eplb`）；还把规范最短路径广度优先（BFS）张量枚举抽入与 NetLoader、BigTensorLoader 共用的 `weight_state.py`，同时排除了运行期临时缓冲 `topk_indices_buffer` 与派生位置编码缓存 `_rope_derived_cos_cache` / `_rope_derived_sin_cache`。
-4. **`main`（`9228f19e`，本专题主基线）**：在 `rfork/` 模块及示例协调器行为上与 `v0.34.0` 保持完全一致，是当前全专题统一对齐的上游代码基线。
+4. **`main`（当前基线 `d9945916`，既有逐行核验归档快照 `9228f19e`）**：在 `rfork/` 主架构、会话状态机与示例协调器行为上延续 `v0.34.0`，并进一步在 `rfork_loader.py` 中补充了 MLA 模块 `W_UV` / `W_UK_T` 投影权重稠密化后处理（`#L604-L619`），防止转置视图或非连续布局触发跨卡传输校验失败。
 
 判断现行行为永远只认目标环境实际运行的社区上游源码提交，并同步记下配套的 `vllm`、`torch_npu`、昇腾计算架构 `CANN` 与元戎数据系统 `yr.datasystem` 版本。至于更早期的外部独立工作分支补丁，如今已经全部退役归档，仅用来追溯当年某道安全护栏为何诞生，绝不能拿来当现行代码看。
 
@@ -114,7 +115,7 @@ file: rfork-patch-history
 
 本知识库围绕 RFork 的代码核验以社区上游为唯一真相源，历史演进材料已明确分界：
 
-- **社区上游完整克隆（`tools/repos/vllm-ascend/`）**：唯一现行代码真相源，同时钉住 `main@9228f19e` 以及四版本窗口的 `v0.30.0` / `v0.32.0rc` / `v0.34.0`，所有行号核验与源码审计都以它为准。
+- **社区上游 `vllm-project/vllm-ascend` 源码仓库**：唯一现行代码真相源，对齐 `main@d9945916`（同时保留逐行核验归档快照 `9228f19e`）以及四版本窗口的 `v0.30.0` / `v0.32.0rc` / `v0.34.0`，所有行号核验与源码审计均以社区上游为准。
 - **已退役的历史补丁归档**：早期七份原始补丁、衔接差异与独立工作版归档曾在开源前完成逐字节重放核验并已退役移出公开仓库，仅保留上述演进记录供追溯，**不再作为现行实现基线**。
 
 翻阅归档材料或示例文件时始终记住三条红线：仓库里带单元测试不等于已经在真实昇腾 NPU 上跑通；示例协调器只示范最小协议形态，不代表生产级高可用调度器；任何历史说明与目标环境源码冲突时，一律以目标环境实际运行的上游源码为准。
@@ -144,9 +145,9 @@ file: rfork-fig-upgrade-isolation
 
 ## 静态门禁能证明什么，哪些必须上真机现场验证
 
-开发机上跑通 `wiki:audit`、`wiki:lint` 与 `wiki:diagrams --check`，能严格证明两件事：上游 `main@9228f19e` 与四版本窗口的源码路径、行号和图钉点符号真实存在；页面结构、链接、锚点与图表几何无误（早期历史七份补丁与衔接差异归档亦在开源退役前完成了离线逐字节重放核验）。**但本地静态检查全绿，永远证明不了真实昇腾 NPU 上已经安全把几十 GiB 权重传通。**
+纯源码静态核验（核对上游提交号、路径、行号、图钉点符号以及页面链接与几何边界），能严格证明两件事：社区上游 `main`（当前基线 `d9945916`，逐行核验归档快照 `9228f19e`）与四版本窗口的源码路径、行号和图钉点符号真实存在；页面结构、链接、锚点与图表几何无误（早期历史七份补丁与衔接差异归档亦在开源退役前完成了离线逐字节重放核验）。**但静态核验全绿，永远证明不了真实昇腾 NPU 上已经安全把几十 GiB 权重传通。**
 
-本轮未接入真实昇腾 NPU、CANN 与元戎数据系统运行环境，不声称执行过设备级集成测试。上线复测前须先采集运行期软件栈与环境变量指纹（见 [CANN Runtime 与任务下发调优](ascend-runtime-and-tuning.md)），再到实机逐项核实五件事：① 显存扩展登记/注销契约与清理失败保活安全门；② 多词元预测（MTP）/ DSpark 草稿共享与权重归属恢复；③ Engram 宿主侧条件记忆表加载与回退释放；④ 与默认磁盘加载的输出结果及概率分布（logits）一致性；⑤ 并发扩容长尾耗时以及源实例被借权重期间的在线推理延迟变化。
+本文档基于源码静态核验编写，尚未在真实昇腾 NPU、CANN 与元戎数据系统环境中执行设备级集成测试。上线复测前须先采集运行期软件栈与环境变量指纹（见 [CANN Runtime 与任务下发调优](ascend-runtime-and-tuning.md)），再到实机逐项核实五件事：① 显存扩展登记/注销契约与清理失败保活安全门；② 多词元预测（MTP）/ DSpark 草稿共享与权重归属恢复；③ Engram 宿主侧条件记忆表加载与回退释放；④ 与默认磁盘加载的输出结果及概率分布（logits）一致性；⑤ 并发扩容长尾耗时以及源实例被借权重期间的在线推理延迟变化。
 
 其中「清理失败保护」在现场最容易被漏测：当 RFork 失败准备回退时，只要「服务已停且显存已注销」双门没同时通过，加载器必须直接报错中止，并**继续保活旧张量存储持有者、坚决阻止分配第二份模型**。现场验收不仅要看有没有抛错，还要确认保活引用未释放且第二份模型确实没有分配。
 
@@ -156,7 +157,7 @@ file: rfork-fig-upgrade-isolation
 
 | 常见现象或误解 | 底层真实机制与风险 | 推荐处理策略 |
 | --- | --- | --- |
-| 以为 RFork 仍停留在外部私有补丁分支 | 全专题已对齐社区上游 `vllm-ascend` `main`（`9228f19e`），早期七份补丁与衔接差异在核验完成后已于开源前退役移出仓库 | 排障与改代码一律以目标环境运行的社区上游源码为准，不照搬老补丁说明 |
+| 以为 RFork 仍停留在外部私有补丁分支 | 全专题已对齐社区上游 `vllm-ascend` `main`（当前基线 `d9945916`，逐行核验归档快照 `9228f19e`），早期七份补丁与衔接差异在核验完成后已于开源前退役移出仓库 | 排障与改代码一律以目标环境运行的社区上游源码为准，不照搬老补丁说明 |
 | 以为升级了 RFork 代码，`seed_key` 就会自动变化 | 兼容性指纹含模型版本与策略名，但不含 RFork 代码提交号；协议和结构摘要未变时新旧版本仍会算出同一配对键 | 升级或灰度切换时显式更换 `model_deploy_strategy_name` 实现自然分池隔离 |
 | 滚动重启时直接清空协调器注册记录就立刻停旧源实例 | 清空注册记录只挡住新借用方，挡不住已经拿到显存地址、正在跨卡直读的活跃读者，强停会导致读端崩溃或脏读 | 先切新策略名或走协调器 `draining` 排空，确认活跃读者传完并清理后再下线旧源 |
 | 以为补丁合入且本地审计/单测全绿就能直接推生产 | 静态门禁只验源码行号、符号与文档格式，无法验证元戎传输库接口、NPU 显存注销和在线精度一致性 | 上线前必过真机五项验收（含清理失败保活安全门与输出一致性比对） |
@@ -167,7 +168,7 @@ file: rfork-fig-upgrade-isolation
 
 ### 怎么开
 
-- 本专题全部 RFork 页面遵循三级基线契约显式例外 A，统一锚定在社区上游 `vllm-project/vllm-ascend` `main`（`9228f19e`，钉点登记于 `wiki/seeds/vllm-ascend.yaml`，各页 `verified: [main]`），四版本演化矩阵存放于同名外部切片 `wiki/slices/<id>.yaml`；早期独立分支钉点与七份补丁归档已完成历史核验并于开源发布前退役。
+- 本专题全部 RFork 页面遵循三级基线契约显式例外 A，统一锚定社区上游 `vllm-project/vllm-ascend` `main`（当前基线 `d9945916`，逐行核验归档快照 `9228f19e`，钉点登记于 `wiki/versions.json` 与 `wiki/seeds/vllm-ascend.yaml`，各页 `verified: [main]`），四版本演化矩阵存放于同名外部切片 `wiki/slices/<id>.yaml`；早期独立分支钉点与七份补丁归档已完成历史核验并于开源发布前退役。
 - 常用静态核验命令：`pnpm wiki:audit` 核验上游提交、路径、行号与图 `pins` 符号；`pnpm wiki:lint` 与 `pnpm check:content` 核验正文格式、锚点、链接与写作标准；`pnpm wiki:diagrams --check` 与 `pnpm wiki:svg-geometry` 核验图表白名单与几何边界。
 - 灰度或滚动升级时，可在 `--model-loader-extra-config`（或环境变量）中更换 `model_deploy_strategy_name` 实现新旧源实例池自然隔离。
 
@@ -182,9 +183,9 @@ file: rfork-fig-upgrade-isolation
 
 ### 源码位置
 
-以下路径相对社区上游 `vllm-ascend@9228f19e`（`main`）的 `vllm_ascend/model_loader/`：
+以下路径中未另注提交号的条目相对社区上游 `vllm-ascend@9228f19e`（`main` 逐行核验归档快照）的 `vllm_ascend/model_loader/`，当前 `main` 基线为 `vllm-ascend@d9945916`：
 
-- `rfork/rfork_loader.py#L85-L404`、`#L729-L957`：`_RForkLoadCoordinator` 协调器、DeepSeek MTP/DSpark 权重归属恢复、原生 `hardware_profile` 判定、主加载流程与两轮清理回退安全门。
+- `rfork/rfork_loader.py#L85-L404`、`#L729-L957`（归档快照 `9228f19e`）及 `vllm-ascend@d9945916:vllm_ascend/model_loader/rfork/rfork_loader.py#L604-L619`：`_RForkLoadCoordinator` 协调器、DeepSeek MTP/DSpark 权重归属恢复、原生 `hardware_profile` 判定、主加载流程、两轮清理回退安全门，以及 `d9945916` 新增的 MLA `W_UV`/`W_UK_T` 稠密化后处理。
 - `rfork/session.py#L289-L478`、`#L588-L659`：后台快慢归还重试、`REJECTED` 与线程启动失败停止、延期补办与双槽端口服务启动。
 - `weight_state.py#L310-L320`：与 NetLoader、BigTensorLoader 共用的运行期临时缓冲排除名单 `_RUNTIME_ONLY_TENSOR_NAMES`（`topk_indices_buffer`、`_rope_derived_cos_cache`、`_rope_derived_sin_cache`）。
 - `rfork/safety.py#L9-L21`：可变权重统一绕过守卫 `mutable_weights_bypass_reason`（休眠模式、在线权重传输与 `enable_eplb`）。
@@ -194,9 +195,9 @@ file: rfork-fig-upgrade-isolation
 
 - 上游官方指南升级与滚动重启规则（含策略名隔离与排空要求）、主架构合入 PR `#12995` 与共享枚举内核 PR `#16734` [S1][S2][S3]。
 - 协调器、MTP/DSpark 归属恢复、主加载流程与双门回退中止 [C4][C5]；后台快慢归还、延期补办与双槽服务启动 [C6][C7]。
-- 共享运行期排除名单、可变权重统一守卫与 Engram 宿主表加载实现 [C8][C9][C10]。
+- 共享运行期排除名单、可变权重统一守卫、Engram 宿主表加载实现与 `d9945916` MLA `W_UV`/`W_UK_T` 稠密化后处理 [C8][C9][C10][C11]。
 - 早期七份补丁与衔接差异重放逐字节核验为开源退役前完成的确定性推导记录 [D]；升级切换时绝不以清空账本代替活跃读者排空，由显存裸地址直读机制推得 [I]。
 
 **待核：**
 
-1. 真实昇腾 NPU、CANN 与元戎数据系统环境下的五项现场验收记录（显存 Ex 登记注销与清理失败保活安全门、MTP/DSpark 归属恢复、Engram 宿主表回退释放、与默认加载的输出/logits 一致性、并发扩容长尾与被借源实例延迟影响）：本轮未接入真机环境，待实机补齐。
+1. 真实昇腾 NPU、CANN 与元戎数据系统环境下的五项现场验收记录（显存 Ex 登记注销与清理失败保活安全门、MTP/DSpark 归属恢复、Engram 宿主表回退释放、与默认加载的输出/logits 一致性、并发扩容长尾与被借源实例延迟影响）：本文档基于源码静态核验编写，尚缺真实 NPU 设备级集成实测，待实机补齐。
