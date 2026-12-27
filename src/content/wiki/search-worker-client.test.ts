@@ -430,4 +430,98 @@ describe("search-worker-client & search.worker", () => {
 
     client.dispose();
   });
+
+  it("transmits pagesMeta over the Worker message channel exactly once per session/revision (including immediate Tier-0 completion)", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith(`/tier0-${revBuild}.json`)) {
+        return new Response(JSON.stringify(encodedBuild.tier0), { status: 200 });
+      }
+      const shardMatch = /\/shard-([0-3][0-9a-f])-([a-f0-9]{64})\.json$/.exec(url);
+      if (shardMatch && shardMatch[2] === revBuild) {
+        return new Response(JSON.stringify(encodedBuild.shards[shardMatch[1]!]!), { status: 200 });
+      }
+      if (url.includes(`view=search-tier0&revision=${revLive}`)) {
+        return new Response(JSON.stringify(encodedLive.tier0), { status: 200 });
+      }
+      const apiShard = /view=search-shard&bucket=([0-3][0-9a-f])&revision=([a-f0-9]{64})/.exec(url);
+      if (apiShard && apiShard[2] === revLive) {
+        return new Response(JSON.stringify(encodedLive.shards[apiShard[1]!]!), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const postedResponses: SearchWorkerResponse[] = [];
+    let terminated = false;
+    const worker: SearchWorkerLike = {
+      onmessage: null,
+      onerror: null,
+      onmessageerror: null,
+      postMessage(msg) {
+        if (terminated) return;
+        queueMicrotask(() => {
+          if (!terminated) handler(msg);
+        });
+      },
+      terminate() {
+        terminated = true;
+      },
+    };
+    const handler = createSearchWorkerHandler((res: SearchWorkerResponse) => {
+      postedResponses.push(res);
+      if (!terminated) worker.onmessage?.({ data: res });
+    }, fetchMock);
+
+    let currentRev = revBuild;
+    const client = createSearchWorkerClient({
+      getRevision: () => currentRev,
+      buildRevision: revBuild,
+      createWorker: () => worker,
+      canUseWorker: () => true,
+      resolveSearchBaseUrl: () => "https://example.github.io/infra-lab/wiki-search/",
+      resolveApiPagesUrl: () => "https://example.github.io/api/wiki/pages",
+      fallbackRetrieve: async () => [],
+    });
+
+    // 1. Query that finishes immediately on Tier-0 (no preload before it) delivers pagesMeta once on final-hits
+    const immediateHits = await client.retrieveProgressive("kv-cache");
+    expect(immediateHits[0]?.id).toBe("kv-cache");
+    expect(client.getCachedPagesMeta()).toEqual([
+      { id: "kv-cache", type: "concept" },
+      { id: "acl-graph", type: "feature" },
+    ]);
+
+    // 2. Subsequent queries on the same revision reuse cached pagesMeta without re-cloning over postMessage
+    const tier0Snaps: TieredProgressiveSnapshot[] = [];
+    await client.retrieveProgressive("cumsum_group_list", { onTier0: (s) => tier0Snaps.push(s) });
+    await client.retrieve("ACLGraph");
+    const metasForBuildRev = postedResponses.filter(
+      (m) =>
+        (m.type === "tier0-ready" || m.type === "tier0-hits" || m.type === "final-hits") &&
+        m.revision === revBuild &&
+        Array.isArray(m.pagesMeta) &&
+        m.pagesMeta.length > 0,
+    );
+    expect(metasForBuildRev.length).toBe(1);
+    expect(tier0Snaps[0]?.pagesMeta).toEqual([
+      { id: "kv-cache", type: "concept" },
+      { id: "acl-graph", type: "feature" },
+    ]);
+
+    // 3. Revision switch transmits the new revision's pagesMeta exactly once
+    currentRev = revLive;
+    await client.retrieve("live_hot_token_99");
+    await client.retrieve("ACLGraph");
+    const metasForLiveRev = postedResponses.filter(
+      (m) =>
+        (m.type === "tier0-ready" || m.type === "tier0-hits" || m.type === "final-hits") &&
+        m.revision === revLive &&
+        Array.isArray(m.pagesMeta) &&
+        m.pagesMeta.length > 0,
+    );
+    expect(metasForLiveRev.length).toBe(1);
+    expect(client.getCachedPagesMeta().map((p) => p.id)).toContain("fresh-live-page");
+
+    client.dispose();
+  });
 });

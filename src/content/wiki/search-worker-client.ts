@@ -31,6 +31,7 @@ export type SearchWorkerResponse =
       readonly revision: string;
       readonly loadedRevision?: string | undefined;
       readonly usedFallback?: boolean | undefined;
+      readonly pagesMeta?: ReadonlyArray<TieredPageMeta> | undefined;
     }
   | {
       readonly type: "tier0-hits";
@@ -39,7 +40,7 @@ export type SearchWorkerResponse =
       readonly loadedRevision?: string | undefined;
       readonly usedFallback?: boolean | undefined;
       readonly hits: Hit[];
-      readonly pagesMeta: ReadonlyArray<TieredPageMeta>;
+      readonly pagesMeta?: ReadonlyArray<TieredPageMeta> | undefined;
       readonly isComplete: boolean;
     }
   | {
@@ -49,7 +50,7 @@ export type SearchWorkerResponse =
       readonly loadedRevision?: string | undefined;
       readonly usedFallback?: boolean | undefined;
       readonly hits: Hit[];
-      readonly pagesMeta: ReadonlyArray<TieredPageMeta>;
+      readonly pagesMeta?: ReadonlyArray<TieredPageMeta> | undefined;
       readonly fetchedShards: number;
       readonly elapsedMs: number;
     }
@@ -161,9 +162,11 @@ export function createSearchWorkerClient(config: {
           const msg = event.data;
           if (!msg || typeof msg !== "object") return;
           if (msg.type === "tier0-ready") {
+            if (initializedRevision !== null && msg.revision !== initializedRevision) return;
             if (msg.usedFallback || (msg.loadedRevision && msg.loadedRevision !== msg.revision)) {
               config.onFallbackUsed?.(msg.loadedRevision ?? config.buildRevision, msg.revision);
             }
+            if (msg.pagesMeta && msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
             return;
           }
           const entry = pending.get(msg.seq);
@@ -172,11 +175,11 @@ export function createSearchWorkerClient(config: {
             if (msg.usedFallback || (msg.loadedRevision && msg.loadedRevision !== msg.revision)) {
               config.onFallbackUsed?.(msg.loadedRevision ?? config.buildRevision, msg.revision);
             }
-            if (msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
+            if (msg.pagesMeta && msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
             entry.opts?.onTier0?.({
               hits: msg.hits,
               isComplete: msg.isComplete,
-              pagesMeta: msg.pagesMeta,
+              pagesMeta: msg.pagesMeta ?? cachedPagesMeta,
             });
             return;
           }
@@ -185,7 +188,7 @@ export function createSearchWorkerClient(config: {
             if (msg.usedFallback || (msg.loadedRevision && msg.loadedRevision !== msg.revision)) {
               config.onFallbackUsed?.(msg.loadedRevision ?? config.buildRevision, msg.revision);
             }
-            if (msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
+            if (msg.pagesMeta && msg.pagesMeta.length > 0) cachedPagesMeta = msg.pagesMeta;
             entry.resolve(msg.hits);
             return;
           }
@@ -214,6 +217,7 @@ export function createSearchWorkerClient(config: {
     const epochChanged = initializedSessionEpoch !== sessionEpoch;
     if (initializedRevision !== revision || epochChanged || preloadTier0) {
       if (initializedRevision !== null && (initializedRevision !== revision || epochChanged)) {
+        cachedPagesMeta = [];
         const staleSeqs: number[] = [];
         for (const [oldSeq, oldEntry] of [...pending.entries()]) {
           if (oldEntry.revision !== revision || epochChanged) {

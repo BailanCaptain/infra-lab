@@ -130,14 +130,17 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
     const preloadedFontRel = fontPreloadMatch![1]!.replace(/^\.\//, "");
     expect(fs.existsSync(path.join(DIST_DIR, preloadedFontRel)), preloadedFontRel).toBe(true);
 
-    // 2. Entry closure stays lean (zero Three.js, zero wiki-snapshot, zero heavy sim/doctor/route modules)
+    // 2. Entry / AppShell closure stays lean (zero Three.js, zero wiki-snapshot, zero yaml, zero heavy sim/doctor/route modules)
     const entryChunk = findChunkByPrefix(graph.files, "index");
     const entryClosure = collectStaticClosure(graph, [entryChunk]);
     for (const forbidden of [
       "three-vendor",
       "wiki-snapshot",
+      "sim-yaml-ast",
+      "yaml",
       "HomePage",
       "WikiPage",
+      "QuickSearch",
       "cityScene",
       "sim-modelspec",
       "sim-doctor",
@@ -145,7 +148,7 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
     ]) {
       expect(
         hasChunkWithPrefix(entryClosure, forbidden),
-        `Entry closure must not statically pull ${forbidden}`,
+        `Entry / AppShell closure must not statically pull ${forbidden}`,
       ).toBeUndefined();
     }
 
@@ -240,7 +243,55 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
       ).toBeUndefined();
     }
 
-    // 7. Sanity budget check: incremental HomePage JS above Entry stays well under 35 KiB gzip (was ~106 KiB)
+    // 7. QuickSearch (Ctrl+K) stays decoupled from wiki-snapshot & yaml AST parser (~68%+ smaller cold closure)
+    const quickSearchChunk = findChunkByPrefix(graph.files, "QuickSearch");
+    const quickSearchClosure = collectStaticClosure(graph, [quickSearchChunk]);
+    for (const forbidden of [
+      "wiki-snapshot",
+      "sim-yaml-ast",
+      "yaml",
+      "three-vendor",
+      "sim-doctor",
+      "sim-modelspec",
+      "hardwareDeployOverlay",
+    ]) {
+      expect(
+        hasChunkWithPrefix(quickSearchClosure, forbidden),
+        `QuickSearch static closure must not pull ${forbidden}`,
+      ).toBeUndefined();
+    }
+    expect(
+      hasChunkWithPrefix(quickSearchClosure, "sim-redactor-fast"),
+      "QuickSearch must consume compact synchronous sim-redactor-fast chunk",
+    ).toBeDefined();
+    expect(
+      graph.files.some((f) => f.startsWith("sim-yaml-ast-")),
+      "dist/assets must emit lazy sim-yaml-ast chunk for multi-document YAML AST redaction",
+    ).toBe(true);
+    const quickSearchAboveEntryGz = sumGzipBytes(graph, quickSearchClosure, entryClosure);
+    expect(
+      quickSearchAboveEntryGz,
+      `QuickSearch above Entry must stay compact (<= 70 KiB gzip, was 199.15 KiB; got ${(quickSearchAboveEntryGz / 1024).toFixed(2)} KiB)`,
+    ).toBeLessThanOrEqual(70 * 1024);
+
+    // 8. ExperiencePage shell stays decoupled from wiki-snapshot, Three.js, and deploy overlay
+    const expChunk = findChunkByPrefix(graph.files, "ExperiencePage");
+    const expClosure = collectStaticClosure(graph, [expChunk]);
+    for (const forbidden of [
+      "wiki-snapshot",
+      "three-vendor",
+      "hardwareDeployOverlay",
+      "qwen-frame",
+      "sim-modelspec",
+      "sim-yaml-ast",
+    ]) {
+      expect(
+        hasChunkWithPrefix(expClosure, forbidden),
+        `ExperiencePage static closure must not pull ${forbidden}`,
+      ).toBeUndefined();
+    }
+
+    // 9. Sanity budget check: incremental HomePage JS above Entry stays well under 35 KiB gzip (was ~106 KiB)
     const homeAboveEntryGz = sumGzipBytes(graph, homeClosure, entryClosure);
     expect(homeAboveEntryGz).toBeLessThan(35 * 1024);
   });

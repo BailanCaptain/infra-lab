@@ -1,6 +1,5 @@
 import {
   Component,
-  type ComponentProps,
   lazy,
   type ReactNode,
   Suspense,
@@ -18,7 +17,7 @@ import { isPlainPrimaryLinkClick } from "../content/wiki/links";
 import { DEFAULT_THEME, getTheme, subscribeTheme, toggleTheme } from "../design/theme";
 import { SiteNav } from "./SiteNav";
 import { useWikiAssistant, WikiAssistantProvider } from "./wiki/assistant-context";
-import type { QuickSearchOpenRequest, WikiQuickSearch } from "./wiki/QuickSearch";
+import type { QuickSearchOpenRequest } from "./wiki/QuickSearch";
 import {
   isQuickSearchShortcut,
   OPEN_QUICK_SEARCH_EVENT,
@@ -28,19 +27,11 @@ import type { WikiPanelProps } from "./wiki/WikiPanel";
 import "../design/knowledge-reader.css";
 import "../design/site.css";
 
-const preloadQuickSearchModules = () =>
-  Promise.all([import("./wiki/QuickSearch"), import("../content/wiki/index")]);
+const preloadQuickSearchModules = () => import("./wiki/QuickSearch");
 
 const LazyWikiQuickSearch = lazy(async () => {
-  const [{ WikiQuickSearch: SearchComp }, { getReaderState, subscribeReader }] =
-    await preloadQuickSearchModules();
-  function ConnectedWikiQuickSearch(
-    props: Omit<ComponentProps<typeof WikiQuickSearch>, "pages" | "revision">,
-  ) {
-    const { pages, revision } = useSyncExternalStore(subscribeReader, getReaderState, getReaderState);
-    return <SearchComp {...props} pages={pages} revision={revision} />;
-  }
-  return { default: ConnectedWikiQuickSearch };
+  const { WikiQuickSearch: SearchComp } = await preloadQuickSearchModules();
+  return { default: SearchComp };
 });
 
 const preloadWikiPanelModules = () =>

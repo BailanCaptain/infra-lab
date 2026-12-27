@@ -362,6 +362,8 @@ export function mountGlmLayerStage({
 
   const _lodA = new THREE.Vector3();
   const _lodC = new THREE.Vector3();
+  let lastFar = null;
+  let lastGateNear = null;
   function lod() {
     const t = controls.target;
     _lodA.copy(t).project(camera);
@@ -369,7 +371,11 @@ export function mountGlmLayerStage({
     _lodC.x += 100;
     _lodC.project(camera);
     const ppu = ((_lodC.x - _lodA.x) / 2) * W / 100;
-    stageEl.classList.toggle('far', ppu < 1.05);
+    const nextFar = ppu < 1.05;
+    if (nextFar !== lastFar) {
+      stageEl.classList.toggle('far', nextFar);
+      lastFar = nextFar;
+    }
   }
   function syncDynamic() {
     camera.updateMatrixWorld();
@@ -380,8 +386,11 @@ export function mountGlmLayerStage({
       const gapPx = ((pSpine.x - pNear.x) / 2) * W;
       const lw = gateEntry.w > 0 ? gateEntry.w : gateEntry.el.offsetWidth || 96;
       const near = gapPx >= lw + 8;
-      gateEntry.el.classList.toggle('bl', near);
-      gateEntry.el.classList.toggle('r', !near);
+      if (near !== lastGateNear) {
+        gateEntry.el.classList.toggle('bl', near);
+        gateEntry.el.classList.toggle('r', !near);
+        lastGateNear = near;
+      }
       if (near) gateEntry.p.set(b.x1 + 2.6, b.y0 + 0.6, 0);
       else gateEntry.p.set(spineX, (b.y0 + b.y1) / 2, spineZ);
     }
@@ -426,15 +435,15 @@ export function mountGlmLayerStage({
     }
     return best;
   };
+  const LAYER_UI_HIDE_IDS = ['title', 'legend', 'views', 'tensor-tip'];
   let frameRequest = 0;
   let disposed = false;
   let firstFrameFired = false;
   function renderFrame() {
-    renderer.render(scene, camera);
     lod();
     syncDynamic();
-    place();
-    hideUnderUI(['title', 'legend', 'views', 'tensor-tip']);
+    viewApi.frameLabels({ hideIds: LAYER_UI_HIDE_IDS });
+    renderer.render(scene, camera);
     if (!firstFrameFired) {
       firstFrameFired = true;
       onFirstFrame?.();
@@ -540,7 +549,7 @@ export function mountGlmLayerStage({
       controls.removeEventListener('change', frame);
       controls.dispose();
       for (const bm of batchMeshes) {
-        bm.geometry.dispose();
+        if (!bm.geometry?.userData?.sharedStackTemplate) bm.geometry.dispose();
         const mats = Array.isArray(bm.material) ? bm.material : [bm.material];
         for (const mat of mats) {
           mat.uniforms?.uTex?.value?.dispose?.();

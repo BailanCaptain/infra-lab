@@ -215,8 +215,13 @@ export default defineConfig({
               priority: 32,
             },
             {
-              name: "sim-shared",
-              test: /[\\/]src[\\/]sim[\\/]shared[\\/](?:diagnosticSanitizer|yamlRedactor)\.ts/,
+              name: "sim-redactor-fast",
+              test: /[\\/]src[\\/]sim[\\/]shared[\\/](?:redactorCore|fastCredentialRedactor)\.ts$/,
+              priority: 32,
+            },
+            {
+              name: "sim-yaml-ast",
+              test: /[\\/]src[\\/]sim[\\/]shared[\\/](?:yamlAstRedactor|yamlRedactor|diagnosticSanitizer)\.ts$|node_modules[\\/]yaml[\\/]/,
               priority: 30,
             },
             {

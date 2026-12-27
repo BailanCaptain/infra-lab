@@ -6,19 +6,29 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router";
 import { FAULT_SIGNATURE_CATALOG, type FaultSignatureSpec } from "../../content/wiki/fault-signatures";
-import { preloadSearchTier0, retrieve, retrieveProgressive } from "../../content/wiki/index";
-import { getBootstrapReaderMeta } from "../../content/wiki/reader-bootstrap";
+import {
+  getBootstrapReaderMeta,
+  resolveKnownWikiRouteId,
+  subscribeBootstrapReaderMeta,
+} from "../../content/wiki/reader-bootstrap";
 import type { Hit, RetrieveOptions } from "../../content/wiki/retrieve";
 import type { RegistryEntry } from "../../content/wiki/schema";
+import {
+  getSearchPagesMeta,
+  preloadSearchTier0,
+  retrieve,
+  retrieveProgressive,
+} from "../../content/wiki/search-session";
 import type { TieredPageMeta } from "../../content/wiki/tiered-index";
 import { applyTheme, getTheme, type ThemeMode, toggleTheme } from "../../design/theme";
 import { QUICK_SEARCH_KNOB_CATALOG, type QuickSearchKnobEntry } from "../../sim/catalog/quickSearchCatalog";
 import type { AscendFamily } from "../../sim/rules";
-import { sanitizeDiagnosticText } from "../../sim/shared/diagnosticSanitizer";
+import { needsYamlAstRedaction, sanitizeDiagnosticTextFast } from "../../sim/shared/fastCredentialRedactor";
 import { matchDeployPresetModelKey } from "../model/presetModelMatcher";
 import { getQuickPresetHardwareHref, getQuickTpHardwareHref } from "../model/quickSearchDeployHrefs";
 import { buildQuickDoctorSingleShareRoute } from "../tools/quickDoctorLink";
@@ -80,12 +90,14 @@ export type QuickSearchCommandAction =
   | {
       readonly kind: "ask";
       readonly prompt: string;
+      readonly pendingRawQuery?: string | undefined;
       readonly targetPageId?: string | undefined;
       readonly targetRoute?: string | undefined;
     }
   | {
       readonly kind: "doctor-handoff";
       readonly commandText: string;
+      readonly pendingRawCommand?: string | undefined;
       readonly hardwareFamily: AscendFamily;
       readonly version: "v0.30.0";
     };
@@ -199,12 +211,101 @@ function resolveOfflineAskTarget(items: readonly QuickSearchItem[]): OfflineAskE
   return undefined;
 }
 
+type AstSanitizeFn = (raw: string) => { sanitized: string; redactionCount: number };
+
+let loadedAstSanitize: AstSanitizeFn | null = null;
+let astRedactorLoaderPromise: Promise<AstSanitizeFn | null> | null = null;
+const astRedactorListeners = new Set<() => void>();
+
+function subscribeAstRedactorLoaded(listener: () => void): () => void {
+  astRedactorListeners.add(listener);
+  return () => {
+    astRedactorListeners.delete(listener);
+  };
+}
+
+/**
+ * Asynchronously prewarm the full YAML 1.2 AST redactor (`import("yaml")`) when QuickSearch opens
+ * or when a pasted query contains YAML document/mapping syntax.
+ */
+export function preloadYamlAstRedactor(): Promise<AstSanitizeFn | null> {
+  if (loadedAstSanitize) return Promise.resolve(loadedAstSanitize);
+  if (!astRedactorLoaderPromise) {
+    astRedactorLoaderPromise = import("../../sim/shared/yamlAstRedactor")
+      .then((mod) => {
+        loadedAstSanitize = mod.sanitizeDiagnosticText;
+        for (const listener of astRedactorListeners) listener();
+        return loadedAstSanitize;
+      })
+      .catch(() => {
+        astRedactorLoaderPromise = null;
+        return null;
+      });
+  }
+  return astRedactorLoaderPromise;
+}
+
+/** Reset lazy YAML AST redactor cache (unit test helper). */
+export function resetYamlAstRedactorForTest(): void {
+  loadedAstSanitize = null;
+  astRedactorLoaderPromise = null;
+}
+
+function sanitizeQuickSearchTextSync(raw: string): {
+  readonly sanitized: string;
+  readonly redactionCount: number;
+  readonly pendingAst: boolean;
+} {
+  if (loadedAstSanitize) {
+    return { ...loadedAstSanitize(raw), pendingAst: false };
+  }
+  if (needsYamlAstRedaction(raw)) {
+    return { sanitized: "", redactionCount: 0, pendingAst: true };
+  }
+  return { ...sanitizeDiagnosticTextFast(raw), pendingAst: false };
+}
+
 function buildSearchToAskItem(
   query: string,
   backendAvailable?: BackendAvailability,
   offlineTarget?: OfflineAskEvidenceTarget,
 ): QuickSearchItem {
-  const safeQuery = sanitizeDiagnosticText(query).sanitized;
+  const { sanitized: safeQuery, pendingAst } = sanitizeQuickSearchTextSync(query);
+  if (pendingAst) {
+    if (backendAvailable === "offline" && offlineTarget) {
+      return {
+        id: "action:ask-assistant",
+        title: `✦ 静态离线模式 · 直达「${offlineTarget.title}」并查阅 AST 源码证据`,
+        type: "ask",
+        typeLabel: "源码证据",
+        summary: "正在完成多行 / YAML 凭证安全脱敏…",
+        evidence: "",
+        how: "exact",
+        meta: "↵",
+        commandAction: {
+          kind: "ask",
+          prompt: "",
+          pendingRawQuery: query,
+          ...(offlineTarget.pageId ? { targetPageId: offlineTarget.pageId } : {}),
+          targetRoute: offlineTarget.route,
+        },
+      };
+    }
+    return {
+      id: "action:ask-assistant",
+      title:
+        backendAvailable === "service-down"
+          ? "✦ 正在完成安全脱敏并准备暂存问题…"
+          : "✦ 正在完成安全脱敏，准备向知识库问答深挖…",
+      type: "ask",
+      typeLabel: backendAvailable === "service-down" ? "服务待机" : "知识问答",
+      summary: "检测到 YAML / 多行结构，等待完整 YAML AST 脱敏完成后展示并提交（绝不暴露原文凭证）",
+      evidence: "",
+      how: "exact",
+      meta: "↵",
+      commandAction: { kind: "ask", prompt: "", pendingRawQuery: query },
+    };
+  }
   if (backendAvailable === "offline" && offlineTarget) {
     return {
       id: "action:ask-assistant",
@@ -457,20 +558,33 @@ export function detectOmniboxIntent(rawQuery: string): OmniboxIntentCard | null 
 
   if (hasCliSignal) {
     const isBareKeyword = /^vllm\s+serve$/i.test(q);
-    const { sanitized } = sanitizeDiagnosticText(q);
+    const { sanitized, pendingAst } = sanitizeQuickSearchTextSync(q);
     let doctorRoute = "/tools?stage=deploy";
     let commandAction: QuickSearchCommandAction | undefined;
-    if (!isBareKeyword) {
+    if (!isBareKeyword && pendingAst) {
+      commandAction = {
+        kind: "doctor-handoff",
+        commandText: "",
+        pendingRawCommand: q,
+        hardwareFamily: inferFenceHardwareFamily(q),
+        version: "v0.30.0",
+      };
+    } else if (!isBareKeyword) {
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
       const hardwareFamily = inferFenceHardwareFamily(cmdForDoctor);
-      const shareRes = buildQuickDoctorSingleShareRoute({
-        hardwareFamily,
-        version: "v0.30.0",
-        modelHint: "auto",
-        commandText: cmdForDoctor,
-      });
+      const shareRes = buildQuickDoctorSingleShareRoute(
+        {
+          hardwareFamily,
+          version: "v0.30.0",
+          modelHint: "auto",
+          commandText: cmdForDoctor,
+        },
+        undefined,
+        undefined,
+        loadedAstSanitize ?? undefined,
+      );
       if (shareRes.ok) {
         doctorRoute = `/tools?${shareRes.params.toString()}`;
       } else {
@@ -552,14 +666,38 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
         ),
       );
     } else {
-      const { sanitized } = sanitizeDiagnosticText(q);
+      const { sanitized, pendingAst } = sanitizeQuickSearchTextSync(q);
+      if (pendingAst) {
+        actions.push({
+          ...makeActionItem(
+            "action:doctor-check-cmd",
+            "tool",
+            "带入推理工作台：体检这条 vllm serve 命令",
+            "检测到 YAML / 多行片段，完成完整 YAML AST 安全脱敏后带入工作台",
+            "/tools?stage=deploy",
+          ),
+          commandAction: {
+            kind: "doctor-handoff" as const,
+            commandText: "",
+            pendingRawCommand: q,
+            hardwareFamily: inferFenceHardwareFamily(q),
+            version: "v0.30.0" as const,
+          },
+        });
+        return actions.slice(0, 2);
+      }
       const hardwareFamily = inferFenceHardwareFamily(sanitized);
-      const shareRes = buildQuickDoctorSingleShareRoute({
-        hardwareFamily,
-        version: "v0.30.0",
-        modelHint: "auto",
-        commandText: sanitized,
-      });
+      const shareRes = buildQuickDoctorSingleShareRoute(
+        {
+          hardwareFamily,
+          version: "v0.30.0",
+          modelHint: "auto",
+          commandText: sanitized,
+        },
+        undefined,
+        undefined,
+        loadedAstSanitize ?? undefined,
+      );
       const doctorRoute = shareRes.ok ? `/tools?${shareRes.params.toString()}` : "/tools?stage=deploy";
       actions.push({
         ...makeActionItem(
@@ -740,17 +878,42 @@ export function matchQuickSearchActionItems(rawQuery: string): QuickSearchItem[]
       hasExplicitVal &&
       (parsedTp === undefined || !Number.isSafeInteger(parsedTp) || parsedTp < 1 || parsedTp > 64)
     ) {
-      const { sanitized } = sanitizeDiagnosticText(q);
+      const { sanitized, pendingAst } = sanitizeQuickSearchTextSync(q);
+      if (pendingAst) {
+        return [
+          {
+            ...makeActionItem(
+              "action:doctor-check-cmd",
+              "tool",
+              "带入推理工作台：诊断 TP 张量并行度参数越界或格式异常",
+              "检测到 YAML / 多行片段，完成完整 YAML AST 安全脱敏后带入工作台",
+              "/tools?stage=deploy",
+            ),
+            commandAction: {
+              kind: "doctor-handoff" as const,
+              commandText: "",
+              pendingRawCommand: q,
+              hardwareFamily: inferFenceHardwareFamily(q),
+              version: "v0.30.0" as const,
+            },
+          },
+        ];
+      }
       const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
         ? sanitized
         : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
       const hardwareFamily = inferFenceHardwareFamily(cmdForDoctor);
-      const shareRes = buildQuickDoctorSingleShareRoute({
-        hardwareFamily,
-        version: "v0.30.0",
-        modelHint: "auto",
-        commandText: cmdForDoctor,
-      });
+      const shareRes = buildQuickDoctorSingleShareRoute(
+        {
+          hardwareFamily,
+          version: "v0.30.0",
+          modelHint: "auto",
+          commandText: cmdForDoctor,
+        },
+        undefined,
+        undefined,
+        loadedAstSanitize ?? undefined,
+      );
       const doctorRoute = shareRes.ok ? `/tools?${shareRes.params.toString()}` : "/tools?stage=deploy";
       return [
         {
@@ -1225,9 +1388,12 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
   const hydrateServeCmd3dAction = (trimmed: string, targetScope: QuickSearchScope, seq: number): void => {
     if (!/\bvllm\s+serve\b/i.test(trimmed) || /^vllm\s+serve$/i.test(trimmed)) return;
     if (state.items.some((item) => item.id === "action:hw3d-cmd")) return;
-    const { sanitized } = sanitizeDiagnosticText(trimmed);
-    void ensureBuildDeployHref().then((buildFn) => {
-      if (!buildFn) return;
+    const syncSan = sanitizeQuickSearchTextSync(trimmed);
+    const sanitizedPromise = syncSan.pendingAst
+      ? preloadYamlAstRedactor().then((fn) => (fn ? fn(trimmed).sanitized : null))
+      : Promise.resolve(syncSan.sanitized);
+    void Promise.all([sanitizedPromise, ensureBuildDeployHref()]).then(([sanitized, buildFn]) => {
+      if (!sanitized || !buildFn) return;
       if (seq !== requestSeq || !state.open || (state.scope ?? "all") !== targetScope) return;
       if (state.items.some((item) => item.id === "action:hw3d-cmd")) return;
       const hwItem = buildServeCmd3dActionItem(sanitized, buildFn);
@@ -1248,6 +1414,25 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
             )
           : 0;
       emit({ items: nextItems, selectedIndex: nextSelectedIndex });
+    });
+  };
+
+  const hydratePendingAstItems = (
+    trimmed: string,
+    targetScope: QuickSearchScope,
+    seq: number,
+    rebuildItems: () => QuickSearchItem[],
+  ): void => {
+    if (loadedAstSanitize || !needsYamlAstRedaction(trimmed)) return;
+    void preloadYamlAstRedactor().then((fn) => {
+      if (!fn) return;
+      if (seq !== requestSeq || !state.open || (state.scope ?? "all") !== targetScope) return;
+      if (state.query.trim() !== trimmed) return;
+      const selectedId = state.items[state.selectedIndex]?.id;
+      const nextItems = rebuildItems();
+      const preservedIdx =
+        selectedId !== undefined ? nextItems.findIndex((item) => item.id === selectedId) : -1;
+      emit({ items: nextItems, selectedIndex: preservedIdx >= 0 ? preservedIdx : 0 });
     });
   };
 
@@ -1406,6 +1591,9 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
         tier0Emitted = true;
         pendingShardSeq = snap.isComplete ? undefined : seq;
         emit({ status: "ready", items, selectedIndex: 0, error: "" });
+        hydratePendingAstItems(trimmed, scope, seq, () =>
+          buildAsyncResultItems(trimmed, scope, snap.hits, latestPagesMeta),
+        );
         if (scope !== "articles") hydrateServeCmd3dAction(trimmed, scope, seq);
       };
 
@@ -1448,6 +1636,9 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
         selectedIndex: preservedIdx >= 0 ? preservedIdx : 0,
         error: "",
       });
+      hydratePendingAstItems(trimmed, scope, seq, () =>
+        buildAsyncResultItems(trimmed, scope, hits, latestPagesMeta),
+      );
       if (scope !== "articles") hydrateServeCmd3dAction(trimmed, scope, seq);
       if (pendingEnter?.seq === seq) {
         const commitWorkshop = pendingEnter.inWorkshop;
@@ -1512,21 +1703,29 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       appendOrPromoteAskEscapeHatch(scopedItems, trimmed, { allowWhenNonConversational: false });
 
     if (scope === "knobs") {
-      const knobItems = withScopedAskEscapeHatch(matchUnifiedCatalogKnobs(trimmed, 12));
+      const buildKnobItems = () => withScopedAskEscapeHatch(matchUnifiedCatalogKnobs(trimmed, 12));
+      const knobItems = buildKnobItems();
       emit({ query: rawQuery, scope, status: "ready", items: knobItems, selectedIndex: 0, error: "" });
+      hydratePendingAstItems(trimmed, scope, seq, buildKnobItems);
       return;
     }
     if (scope === "faults") {
-      const faultItems = withScopedAskEscapeHatch(matchFaultSignatures(trimmed, 10));
+      const buildFaultItems = () => withScopedAskEscapeHatch(matchFaultSignatures(trimmed, 10));
+      const faultItems = buildFaultItems();
       emit({ query: rawQuery, scope, status: "ready", items: faultItems, selectedIndex: 0, error: "" });
+      hydratePendingAstItems(trimmed, scope, seq, buildFaultItems);
       return;
     }
     if (scope === "actions") {
-      const actionItems = matchQuickSearchActionItems(trimmed);
-      const cmdMatches = matchQuickSearchCommands(`>${trimmed}`);
-      const seen = new Set(actionItems.map((x) => x.id));
-      const merged = withScopedAskEscapeHatch([...actionItems, ...cmdMatches.filter((c) => !seen.has(c.id))]);
+      const buildActionItems = () => {
+        const actionItems = matchQuickSearchActionItems(trimmed);
+        const cmdMatches = matchQuickSearchCommands(`>${trimmed}`);
+        const seen = new Set(actionItems.map((x) => x.id));
+        return withScopedAskEscapeHatch([...actionItems, ...cmdMatches.filter((c) => !seen.has(c.id))]);
+      };
+      const merged = buildActionItems();
       emit({ query: rawQuery, scope, status: "ready", items: merged, selectedIndex: 0, error: "" });
+      hydratePendingAstItems(trimmed, scope, seq, buildActionItems);
       hydrateServeCmd3dAction(trimmed, scope, seq);
       return;
     }
@@ -1562,6 +1761,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
     requestSeq++;
     const trimmed = initialQuery.trim();
     deps.preloadTier0?.();
+    void preloadYamlAstRedactor();
     emit({
       open: true,
       query: initialQuery,
@@ -1617,7 +1817,7 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
       return;
     }
     if (item.commandAction?.kind === "ask") {
-      const { prompt, targetPageId, targetRoute } = item.commandAction;
+      const { prompt, pendingRawQuery, targetPageId, targetRoute } = item.commandAction;
       closeSearch({ restoreFocus: false });
       const meta =
         targetPageId !== undefined || targetRoute !== undefined
@@ -1626,18 +1826,43 @@ export function createQuickSearchController(deps: QuickSearchDeps) {
               ...(targetRoute !== undefined ? { targetRoute } : {}),
             }
           : undefined;
+      if (pendingRawQuery !== undefined) {
+        void preloadYamlAstRedactor().then((fn) => {
+          if (!fn) return;
+          deps.onAskAssistant?.(fn(pendingRawQuery).sanitized, meta);
+        });
+        return;
+      }
       deps.onAskAssistant?.(prompt, meta);
       return;
     }
     if (item.commandAction?.kind === "doctor-handoff") {
       const action = item.commandAction;
+      closeSearch({ restoreFocus: false });
+      if (action.pendingRawCommand !== undefined) {
+        void preloadYamlAstRedactor().then((fn) => {
+          if (!fn) return;
+          const sanitized = fn(action.pendingRawCommand!).sanitized;
+          const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
+            ? sanitized
+            : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
+          const hw = inferFenceHardwareFamily(cmdForDoctor);
+          const payload = workbenchHandoffStore.sendToDoctor({
+            commandText: cmdForDoctor,
+            hardwareFamily: hw,
+            version: action.version,
+            sourceLabel: "快捷搜索 · Ctrl+K",
+          });
+          deps.onNavigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${action.version}`);
+        });
+        return;
+      }
       const payload = workbenchHandoffStore.sendToDoctor({
         commandText: action.commandText,
         hardwareFamily: action.hardwareFamily,
         version: action.version,
         sourceLabel: "快捷搜索 · Ctrl+K",
       });
-      closeSearch({ restoreFocus: false });
       deps.onNavigate(
         `/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${action.hardwareFamily}&ver=${action.version}`,
       );
@@ -1787,12 +2012,25 @@ export function QuickSearchDialog({
   onClose,
   onInputKeyDown,
 }: QuickSearchDialogProps) {
+  const [, setAstReadyTick] = useState(0);
+  const queryNeedsAst = !loadedAstSanitize && needsYamlAstRedaction(state.query);
+  useEffect(() => {
+    if (!queryNeedsAst) return;
+    const unsub = subscribeAstRedactorLoaded(() => setAstReadyTick((n) => n + 1));
+    void preloadYamlAstRedactor();
+    return unsub;
+  }, [queryNeedsAst]);
+
   const resolvedPageCount =
     pageCount ?? new Set(Object.values(getBootstrapReaderMeta().canonicalByRouteId)).size;
   const activeScope: QuickSearchScope = state.scope ?? "all";
   const hasReadyItems = state.status === "ready" && state.items.length > 0;
   const intentCard = state.status !== "idle" ? detectOmniboxIntent(state.query) : null;
   const isCmdMode = isOmniboxCommandQuery(state.query);
+  const emptyQuerySan =
+    state.status === "ready" && state.items.length === 0 && !isCmdMode
+      ? sanitizeQuickSearchTextSync(state.query.trim())
+      : null;
   const activeOptionId =
     hasReadyItems && state.items[state.selectedIndex]
       ? `wiki-quick-search-option-${state.items[state.selectedIndex]!.id}`
@@ -2035,9 +2273,11 @@ export function QuickSearchDialog({
             <p className="wiki-quick-search-hint" role="status">
               {isCmdMode
                 ? "未匹配到指令，可尝试 > theme、> basalt、> porcelain、> tools。"
-                : isStaticOffline
-                  ? `未找到与「${sanitizeDiagnosticText(state.query.trim()).sanitized}」匹配的页面；当前为纯静态离线构建（无在线问答服务），可尝试缩写、参数名或相近术语。`
-                  : `未找到与「${sanitizeDiagnosticText(state.query.trim()).sanitized}」匹配的页面，可尝试缩写、参数名或相近术语。`}
+                : emptyQuerySan?.pendingAst
+                  ? "未找到匹配的页面，正在完成输入安全脱敏…"
+                  : isStaticOffline
+                    ? `未找到与「${emptyQuerySan?.sanitized ?? ""}」匹配的页面；当前为纯静态离线构建（无在线问答服务），可尝试缩写、参数名或相近术语。`
+                    : `未找到与「${emptyQuerySan?.sanitized ?? ""}」匹配的页面，可尝试缩写、参数名或相近术语。`}
             </p>
           )}
 
@@ -2175,12 +2415,18 @@ export function WikiQuickSearch({
   onAfterNavigate,
   initialOpenRequest,
 }: {
-  pages: readonly RegistryEntry[];
-  revision: string;
+  pages?: readonly RegistryEntry[] | undefined;
+  revision?: string | undefined;
   slot?: HTMLElement | null | undefined;
   onAfterNavigate?: (() => void) | undefined;
   initialOpenRequest?: QuickSearchOpenRequest | null | undefined;
 }) {
+  const bootstrapMeta = useSyncExternalStore(
+    subscribeBootstrapReaderMeta,
+    getBootstrapReaderMeta,
+    getBootstrapReaderMeta,
+  );
+  const effectiveRevision = revision ?? bootstrapMeta.revision;
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const pathRef = useRef(pathname);
@@ -2212,10 +2458,15 @@ export function WikiQuickSearch({
           : !target.startsWith("/")
             ? target.split(/[?#]/, 1)[0]
             : undefined;
-        const page =
-          rawWikiId && pagesRef.current.find((p) => p.id === rawWikiId || p.legacyIds?.includes(rawWikiId));
-        if (page) {
-          navigate({ pathname: local ? here : "/journey", search: `?node=${encodeURIComponent(page.id)}` });
+        const matchedPageId = rawWikiId
+          ? (pagesRef.current?.find((p) => p.id === rawWikiId || p.legacyIds?.includes(rawWikiId))?.id ??
+            resolveKnownWikiRouteId(rawWikiId))
+          : undefined;
+        if (matchedPageId) {
+          navigate({
+            pathname: local ? here : "/journey",
+            search: `?node=${encodeURIComponent(matchedPageId)}`,
+          });
           return;
         }
       }
@@ -2240,7 +2491,8 @@ export function WikiQuickSearch({
       preloadTier0: () => {
         void preloadSearchTier0();
       },
-      getPages: () => pagesRef.current,
+      getPages: () =>
+        pagesRef.current && pagesRef.current.length > 0 ? pagesRef.current : getSearchPagesMeta(),
       onNavigate: (target, meta) => {
         navigateQuickTargetRef.current(target, meta);
       },
@@ -2281,7 +2533,7 @@ export function WikiQuickSearch({
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision intentionally triggers re-query on snapshot swap.
   useEffect(() => {
     controller.onSnapshotChanged();
-  }, [controller, revision]);
+  }, [controller, effectiveRevision]);
 
   useLayoutEffect(() => {
     setHeaderSlot(slot ?? document.getElementById("reader-quick-search-slot"));
@@ -2408,7 +2660,7 @@ export function WikiQuickSearch({
         createPortal(
           <QuickSearchDialog
             state={state}
-            pageCount={pages.length}
+            pageCount={pages && pages.length > 0 ? pages.length : undefined}
             isStaticOffline={assistant?.backendAvailable === "offline"}
             dialogRef={dialogRef}
             inputRef={inputRef}
@@ -2424,6 +2676,24 @@ export function WikiQuickSearch({
               if (card.commandAction?.kind === "doctor-handoff") {
                 afterNavRef.current?.();
                 const action = card.commandAction;
+                if (action.pendingRawCommand !== undefined) {
+                  void preloadYamlAstRedactor().then((fn) => {
+                    if (!fn) return;
+                    const sanitized = fn(action.pendingRawCommand!).sanitized;
+                    const cmdForDoctor = /\bvllm\s+serve\b/i.test(sanitized)
+                      ? sanitized
+                      : `vllm serve Qwen/Qwen3-32B ${sanitized.startsWith("-") ? sanitized : `--${sanitized}`}`;
+                    const hw = inferFenceHardwareFamily(cmdForDoctor);
+                    const payload = workbenchHandoffStore.sendToDoctor({
+                      commandText: cmdForDoctor,
+                      hardwareFamily: hw,
+                      version: action.version,
+                      sourceLabel: "快捷搜索 · Ctrl+K",
+                    });
+                    navigate(`/tools?stage=deploy&handoffSeq=${payload.seq}&hw=${hw}&ver=${action.version}`);
+                  });
+                  return;
+                }
                 const payload = workbenchHandoffStore.sendToDoctor({
                   commandText: action.commandText,
                   hardwareFamily: action.hardwareFamily,

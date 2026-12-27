@@ -51,7 +51,7 @@ function resolveDemoBaseUrl(base) {
  * Lazy per-slab demo store: downloads only `chain.json` + the slab required by the active segment
  * (`ends` 2.3 MB / `l00` 8.8 MB / `l04` 11.1 MB / `l03` 6.7 MB) instead of blocking startup on all 28.9 MB.
  */
-export function createDemoStore(base, { signal, wordIds } = {}) {
+export function createDemoStore(base, { signal, wordIds, preloadedChain } = {}) {
   const baseUrl = resolveDemoBaseUrl(base);
   const fetchOpt = signal ? { signal } : undefined;
 
@@ -86,11 +86,16 @@ export function createDemoStore(base, { signal, wordIds } = {}) {
 
   let chainPromise = null;
   const slabPromises = new Map();
+  let pendingPreloadedChain = preloadedChain ?? null;
 
   function ensureChain() {
     if (container.chain) return Promise.resolve(container.chain);
     if (!chainPromise) {
-      chainPromise = fetchJson('chain.json', 'Missing continuous layer data')
+      const source = pendingPreloadedChain
+        ? Promise.resolve(pendingPreloadedChain).catch(() => fetchJson('chain.json', 'Missing continuous layer data'))
+        : fetchJson('chain.json', 'Missing continuous layer data');
+      pendingPreloadedChain = null;
+      chainPromise = source
         .then((chain) => {
           container.chain = chain;
           return chain;
@@ -190,6 +195,7 @@ export function createDemoStore(base, { signal, wordIds } = {}) {
     hasSlab,
     hasForSegment,
     ensureForSegment,
+    requiredSlabsForSegment,
     prefetchNext,
     slabKeyForSegment,
   };

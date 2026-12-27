@@ -453,19 +453,26 @@ const FRAG_INST = FRAG_INST_HEADER + FRAG_CORE;
 export const SLAB_MODES = ['touch', 'gap', 'elide'];
 const ELIDE_FRONT = 3, ELIDE_STEP = 3;
 const STACKS = new Map();
+let activeFlowLookMounts = 0;
+
 function stackGeometry(H, frac) {
   const key = H + ':' + frac; if (STACKS.has(key)) return STACKS.get(key);
   const pos = [], nrm = [], slab = [], idx = [], box = new THREE.BoxGeometry(1, 1, frac / H), bp = box.attributes.position.array, bn = box.attributes.normal.array, bi = box.index.array;
   for (let i = 0; i < H; i++) {
     const zc = .5 - (i + frac / 2) / H, o = pos.length / 3;
-    for (let v = 0; v < bp.length; v += 3) { pos.push(bp[v], bp[v + 1], bp[v + 2] + zc); nrm.push(bn[v], bn[v + 1], bn[v + 2]); slab.push(zc, frac / H / 2, 1 / frac) }
+    for (let v = 0; v < bp.length; v += 3) { pos.push(bp[v], bp[v + 1], bp[v + 2] + zc); nrm.push(bn[v], bn[v + 1], bn[v + 2]); slab.push(zc, frac / H / 2, 1 / frac); }
     for (const j of bi) idx.push(o + j);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
   g.setAttribute('aSlab', new THREE.Float32BufferAttribute(slab, 3)); g.setIndex(idx); g.computeBoundingSphere();
+  g.userData.sharedStackTemplate = true;
   box.dispose();
   STACKS.set(key, g); return g;
+}
+
+export function getSharedStackTemplateCountForTest() {
+  return STACKS.size;
 }
 function headSlabs(b) {
   const H = b.div[2], p = (b.z1 - b.z0) / H, one = (i, z1, t) => ({ ...b, z0: z1 - t, z1, div: [b.div[0], b.div[1], 1], alt: null, head: i });
@@ -507,6 +514,8 @@ function buildArrowVertices(pts, { w = 2, z = -2.048, head = true, r = 2.4 }) {
 const NUM_AXES = { col: [0, 1], row: [1, 0], wl: [1, 1], wt: [1, 1], rod: [0, 1], bar: [1, 0] };
 
 export function makeFlowLook({ px = 2, pal = 'user', minPx = 0, viewH = 0, slabs = 'gap', alt = false, fine = 16, hlines = true, fineWords = true, flat = false, lines = 'band', prism = false } = {}) {
+  activeFlowLookMounts += 1;
+  let lookDisposed = false;
   const LINES = { now: 0, bold: 1, seam: 2, band: 3 }[lines] ?? 3;
   const P = loadPalette(pal), uPx = { value: px }, uPage = { value: srgb(PAGE) }, UNIT = new THREE.BoxGeometry(1, 1, 1);
   UNIT.setAttribute('aSlab', new THREE.Float32BufferAttribute(new Float32Array(UNIT.attributes.position.count * 3), 3));
@@ -626,6 +635,7 @@ export function makeFlowLook({ px = 2, pal = 'user', minPx = 0, viewH = 0, slabs
     const batchMeshes = [];
     for (const [geo, indices] of groups) {
       const instGeo = geo.clone();
+      delete instGeo.userData.sharedStackTemplate;
       instGeo.setAttribute('aBlockIdx', new THREE.InstancedBufferAttribute(new Float32Array(indices), 1));
       const mat = new THREE.ShaderMaterial({
         vertexShader: VERT_INST,
@@ -799,16 +809,27 @@ export function makeFlowLook({ px = 2, pal = 'user', minPx = 0, viewH = 0, slabs
     else if (color && typeof color.x === 'number') uPage.value.copy(color);
   }
   function dispose() {
+    if (lookDisposed) return;
+    lookDisposed = true;
     UNIT.dispose();
     if (batchState) {
       batchState.staticTex.dispose();
       batchState.dynTex.dispose();
       batchState = null;
     }
-    for (const g of ownedGeos) g.dispose();
+    for (const g of ownedGeos) {
+      if (!g.userData?.sharedStackTemplate) g.dispose();
+    }
     ownedGeos.length = 0;
     for (const mat of ownedMaterials) mat.dispose();
     ownedMaterials.length = 0;
+    activeFlowLookMounts = Math.max(0, activeFlowLookMounts - 1);
+    if (activeFlowLookMounts === 0) {
+      for (const sharedGeo of STACKS.values()) {
+        sharedGeo.dispose();
+      }
+      STACKS.clear();
+    }
   }
   return { addBlock, addBlockBatch, addArrow, addArrowBatch, colorOf, setColor, setDim, setResolution, setPage, dispose, meshes, byId, grow, front, downHeads, focus, dimOne, setRecv, resetOne, resetAll, palette: P, elided };
 }
