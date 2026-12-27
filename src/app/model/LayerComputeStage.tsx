@@ -260,9 +260,11 @@ export const LayerComputeStage = memo(
           }
         }
         if (commRingRef.current) {
-          if (step.isCommStep && (inProc || inRead)) {
+          if (step.isCommStep && (inProc || inRead) && layout.laneYs.length > 0) {
             const prog = inRead ? m.read * 0.35 : 0.35 + m.process * 0.65;
-            const cy = layout.laneTop + (layout.bodyBottom - 16 - layout.laneTop) * prog;
+            const firstCy = layout.laneYs[0]! + layout.laneH * 0.5;
+            const lastCy = layout.laneYs[layout.laneYs.length - 1]! + layout.laneH * 0.5;
+            const cy = firstCy + (lastCy - firstCy) * prog;
             commRingRef.current.setAttribute("opacity", "1");
             commRingRef.current.setAttribute("cy", cy.toFixed(1));
           } else {
@@ -339,11 +341,39 @@ export const LayerComputeStage = memo(
       applyFraction(initialFraction);
     }, [applyFraction, initialFraction]);
 
-    // Left zone Input X geometry: thick Prefill brick vs slim 1-row Decode vector
+    // Left zone Input X geometry: thick Prefill brick vs batched Decode matrix vs 1-row Decode vector
     const isPrefill = plan.phase === "prefill";
-    const xBoxH = isPrefill ? Math.min(138, Math.max(92, tankH * 0.78)) : 32;
+    const isBatchedDecode = !isPrefill && plan.decodeBatch > 1;
+    const xRows = isPrefill ? 6 : isBatchedDecode ? Math.min(4, plan.decodeBatch) : 1;
+    const xBoxH = isPrefill
+      ? Math.min(138, Math.max(92, tankH * 0.78))
+      : isBatchedDecode
+        ? Math.min(64, 24 + xRows * 8)
+        : 32;
     const xBoxY = midY - xBoxH * 0.5;
-    const xRows = isPrefill ? 6 : 1;
+    const isMatMulStep = step.unit === "cube" && !step.isCommStep;
+    const inputOpTag = step.isCommStep
+      ? "跨卡通信同步"
+      : !isMatMulStep
+        ? step.unit === "mte"
+          ? "访存搬运"
+          : "逐元素 / 归约"
+        : isPrefill
+          ? "多词 GEMM"
+          : isBatchedDecode
+            ? `小批 GEMM (B=${plan.decodeBatch})`
+            : "单行 GEMV";
+    const isMlaPureLatent = plan.kvMode === "mla" && (plan.mlaSplit?.ropeDim ?? 64) <= 0;
+    const mlaDividerRatio =
+      plan.kvMode === "mla" && !isMlaPureLatent && plan.mlaSplit
+        ? Math.min(
+            0.84,
+            Math.max(
+              0.65,
+              plan.mlaSplit.latentDim / Math.max(1, plan.mlaSplit.latentDim + plan.mlaSplit.ropeDim),
+            ),
+          )
+        : 0.78;
     const xCols = 6;
     const xInnerX = LEFT_X + 18;
     const xInnerW = LEFT_W - 30;
@@ -582,7 +612,7 @@ export const LayerComputeStage = memo(
                 className="mx-svg-muted"
                 fontSize={14}
               >
-                {isPrefill ? "多词 GEMM" : "瘦向量 GEMV"}
+                {inputOpTag}
               </text>
               {plan.residualStreams > 1 && (
                 <text
@@ -976,12 +1006,20 @@ export const LayerComputeStage = memo(
                 strokeWidth={2.5}
                 opacity={0}
               />
-              {/* Paired K/V vertical divider */}
-              {plan.kvMode !== "linear_state" && (
+              {/* Paired K/V vertical divider (standard/SWA/shared/compressed) vs asymmetric c_KV|k_pe (MLA); none for linear_state or NoPE MLA */}
+              {plan.kvMode !== "linear_state" && !isMlaPureLatent && (
                 <line
-                  x1={RIGHT_X + RIGHT_W * 0.5}
+                  x1={
+                    plan.kvMode === "mla"
+                      ? RIGHT_X + 14 + (RIGHT_W - 28) * mlaDividerRatio
+                      : RIGHT_X + RIGHT_W * 0.5
+                  }
                   y1={tankTop + 2}
-                  x2={RIGHT_X + RIGHT_W * 0.5}
+                  x2={
+                    plan.kvMode === "mla"
+                      ? RIGHT_X + 14 + (RIGHT_W - 28) * mlaDividerRatio
+                      : RIGHT_X + RIGHT_W * 0.5
+                  }
                   y2={tankTop + tankH - 2}
                   stroke="var(--mx-role-kv-ink)"
                   strokeOpacity={0.35}
@@ -995,7 +1033,13 @@ export const LayerComputeStage = memo(
                 className="mx-svg-kv-ink"
                 fontSize={14}
               >
-                {plan.kvMode === "linear_state" ? "固定状态" : "K │ V 槽"}
+                {plan.kvMode === "linear_state"
+                  ? "固定状态"
+                  : plan.kvMode === "mla"
+                    ? isMlaPureLatent
+                      ? "c_KV 纯潜向量"
+                      : "c_KV │ k_pe"
+                    : "K │ V 槽"}
               </text>
               <text
                 ref={kvBytesTextRef}

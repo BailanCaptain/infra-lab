@@ -44,7 +44,7 @@ export function SensitivityProbeCard({ plan, baselinePdRatio = 1, docked = false
   const [draftK, setDraftK] = useState(defaultSpec.draftTokensK);
   const [batchSize, setBatchSize] = useState(defaultSpec.batchSize);
 
-  const blockSize = Math.max(1, plan.inputSummary.effectiveBlockSize);
+  const blockSize = Math.max(1, defaultPrefix.blockSize ?? plan.inputSummary.effectiveBlockSize);
   const maxPrompt = Math.max(blockSize * 4, Math.min(16384, Math.max(4096, plan.inputSummary.maxModelLen)));
   const effectivePromptTokens = Math.min(maxPrompt, Math.max(blockSize, promptTokens));
   const clampedShared = Math.min(sharedPrefixTokens, effectivePromptTokens);
@@ -112,11 +112,24 @@ export function SensitivityProbeCard({ plan, baselinePdRatio = 1, docked = false
     ).breakEvenAlpha;
   }, [specRes.breakEvenByBatch, batchSize]);
 
-  const currentCrossoverBatch = useMemo(() => {
+  const currentCrossover = useMemo(() => {
     return specRes.crossoverByAlpha.reduce((best, item) =>
       Math.abs(item.alpha - alpha) < Math.abs(best.alpha - alpha) ? item : best,
-    ).crossoverBatchSize;
+    );
   }, [specRes.crossoverByAlpha, alpha]);
+  const currentCrossoverLabel = useMemo(() => {
+    const { crossoverBatchSize: maxB, minBeneficialBatchSize: minB, crossoverExceedsCap } = currentCrossover;
+    if (maxB === null) return "任意批均不回本";
+    if (crossoverExceedsCap) {
+      return minB && minB > 1
+        ? `B ≥ ${minB}（超出 ${maxB}+ 上限仍净加速）`
+        : `B > ${maxB}（超出扫描上限仍净加速）`;
+    }
+    if (minB && minB > 1) {
+      return `${minB} ≤ B ≤ ${maxB}`;
+    }
+    return `B ≤ ${maxB}`;
+  }, [currentCrossover]);
 
   const curPrefixX = PAD_L + (clampedShared / Math.max(1, prefixRes.promptTokens)) * PLOT_W;
   const curPrefixY = PAD_T + (1 - prefixRes.current.prefillWorkRatio) * PLOT_H;
@@ -163,7 +176,7 @@ export function SensitivityProbeCard({ plan, baselinePdRatio = 1, docked = false
               data-testid="wb2-probe-tab-prefix"
               onClick={() => setTab("prefix")}
             >
-              128-tok 块对齐 Prefix-Cache 复用
+              {`${blockSize}-tok 块对齐 Prefix-Cache 复用`}
             </button>
             <button
               type="button"
@@ -265,7 +278,7 @@ export function SensitivityProbeCard({ plan, baselinePdRatio = 1, docked = false
                   className="wb2-probe-svg"
                   viewBox={`0 0 ${CHART_W} ${CHART_H}`}
                   role="img"
-                  aria-label="128-token 块对齐 Prefill 计算量阶梯悬崖曲线"
+                  aria-label={`${blockSize}-token 块对齐 Prefill 计算量阶梯悬崖曲线`}
                 >
                   {[0.25, 0.5, 0.75, 1].map((tick) => {
                     const y = PAD_T + (1 - tick) * PLOT_H;
@@ -367,10 +380,8 @@ export function SensitivityProbeCard({ plan, baselinePdRatio = 1, docked = false
                     </dd>
                   </div>
                   <div>
-                    <dt>当前接受率拐点批大小 B*(α)</dt>
-                    <dd>
-                      {currentCrossoverBatch !== null ? `B ≤ ${currentCrossoverBatch}` : "任意批均不回本"}
-                    </dd>
+                    <dt>当前接受率净加速批窗口 B*(α)</dt>
+                    <dd data-testid="wb2-probe-crossover-window">{currentCrossoverLabel}</dd>
                   </div>
                 </dl>
               </div>

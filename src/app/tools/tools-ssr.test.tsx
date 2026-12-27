@@ -53,22 +53,34 @@ describe("Unified InferenceWorkbench, WikiFormulaRulerBlock & PagedMicroPoolView
     expect(s1).toContain("保住 70K");
   });
 
-  it("renders stage=live (mixed and PD) and stage=perf cleanly via SSR", async () => {
+  it("renders stage=live (Two-Act modern default + opt-in V25) and stage=perf cleanly via SSR", async () => {
     await ensureKernelsLoaded();
 
-    const liveMixed = await renderWorkbench("http://localhost/tools?stage=live");
-    expect(liveMixed).toContain('data-testid="tools-workbench"');
-    expect(liveMixed).toContain('data-workbench="v25"');
-    expect(liveMixed).toContain('data-stage="live"');
-    expect(liveMixed).toContain('data-testid="v25-score-stage"');
-    expect(liveMixed).toContain('data-testid="wb25-live-player"');
-    expect(liveMixed).toContain("#01");
+    // P2-9: Bare ?stage=live & ?stage=live&topology=pd default to Two-Act modern RuntimeStage
+    const liveModern = await renderWorkbench("http://localhost/tools?stage=live");
+    expect(liveModern).toContain('data-testid="tools-workbench"');
+    expect(liveModern).toContain('data-stage="live"');
+    expect(liveModern).toContain('data-testid="wb2-runtime"');
 
-    const livePd = await renderWorkbench("http://localhost/tools?stage=live&topology=pd");
-    expect(livePd).toContain('data-stage="live"');
-    expect(livePd).toContain('data-topology="pd"');
-    expect(livePd).toContain('data-testid="v25-score-stage"');
-    expect(livePd).toContain("#17");
+    const liveModernPd = await renderWorkbench("http://localhost/tools?stage=live&topology=pd");
+    expect(liveModernPd).toContain('data-stage="live"');
+    expect(liveModernPd).toContain('data-topology="pd"');
+    expect(liveModernPd).toContain('data-testid="wb2-runtime"');
+
+    // Explicit opt-in wb.surface=v25 preserves legacy V25 ScoreStageV25 deep links
+    const liveV25Mixed = await renderWorkbench("http://localhost/tools?stage=live&wb.surface=v25");
+    expect(liveV25Mixed).toContain('data-testid="tools-workbench"');
+    expect(liveV25Mixed).toContain('data-workbench="v25"');
+    expect(liveV25Mixed).toContain('data-stage="live"');
+    expect(liveV25Mixed).toContain('data-testid="v25-score-stage"');
+    expect(liveV25Mixed).toContain('data-testid="wb25-live-player"');
+    expect(liveV25Mixed).toContain("#01");
+
+    const liveV25Pd = await renderWorkbench("http://localhost/tools?stage=live&topology=pd&wb.surface=v25");
+    expect(liveV25Pd).toContain('data-stage="live"');
+    expect(liveV25Pd).toContain('data-topology="pd"');
+    expect(liveV25Pd).toContain('data-testid="v25-score-stage"');
+    expect(liveV25Pd).toContain("#17");
 
     const perf = await renderWorkbench("http://localhost/tools?stage=perf");
     expect(perf).toContain('data-stage="perf"');

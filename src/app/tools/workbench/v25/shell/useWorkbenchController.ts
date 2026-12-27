@@ -2,18 +2,17 @@ import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import type { Measurement } from "@/sim/pareto/a3/aisBenchReconcile";
-import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/modelResolution";
+import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/customConfigResolution";
 import { ensureModelslimLoaded, isModelslimLoaded } from "../../../../../sim/modelspec/modelslim";
 import { projectDeployment } from "../../../../../sim/modelspec/workbenchPlacement";
 import type { AisBenchImportResult } from "../../../../../sim/pareto/a3/aisBenchImport";
-import type { GoodputMigrationAuditMember } from "../../../../../sim/pareto/a3/aisBenchMetrics";
+import type { Job } from "../../../../../sim/pareto/a3/events";
+import { clearWorkbenchDeploymentCache } from "../../../../../sim/pareto/a3/trace/deploymentEvaluator";
 import type {
-  MetricQuery,
-  SampleRef,
-  StatMetric,
-  WindowMetric,
-} from "../../../../../sim/pareto/a3/aisBenchTypes";
-import { locateContributor } from "../../../../../sim/pareto/a3/metricEvidence";
+  ParsedWorkbenchScript,
+  WorkbenchConfigOverrides,
+  WorkbenchModelInput,
+} from "../../../../../sim/pareto/a3/trace/types";
 import type { InstanceId, PoolRole, RequestId } from "../../../../../sim/pareto/a3/workbenchContracts";
 import {
   DEPLOYMENT_DEFAULTS,
@@ -21,12 +20,6 @@ import {
   defaultRuntimeLoad,
   type RuntimeLoad,
 } from "../../../../../sim/pareto/a3/workbenchSnapshots";
-import {
-  clearWorkbenchDeploymentCache,
-  type ParsedWorkbenchScript,
-} from "../../../../../sim/pareto/a3/workbenchTrace";
-import { computeWorkloadIdentityKey } from "../../../../../sim/pareto/a3/workbenchV2Deployment";
-import type { WorkbenchPlayableSource } from "../../../../../sim/pareto/a3/workbenchV2Query";
 import type {
   Focus,
   LoadPoint,
@@ -36,15 +29,12 @@ import type {
   Stage,
   TimeRange,
 } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
-import { queryScoreAt } from "../../../../../sim/pareto/a3/workbenchV25Selectors";
-import { computeSweepConfigKey } from "../../../../../sim/pareto/a3/workloadSweepEngine";
 import {
   type DoctorHandoffPayload,
   preserveWikiBackParams,
   resolveToolsBackTarget,
   workbenchHandoffStore,
 } from "../../../workbenchHandoffStore";
-import { isInteractiveOrEditableTarget } from "../../keyboard";
 import { workbenchSessionKey } from "../../sessionKey";
 import type { HbmCausalSegment } from "../../v2/deploy/causalHover";
 import type { ModelSelection } from "../../v2/deploy/ModelImportDrawer";
@@ -55,13 +45,9 @@ import {
   formatPrecisionLabel,
   GLM52_CHALLENGE_ID,
   GLM52_SYNTHETIC_TRACE_CSV,
-  type Job,
   listWorkbenchModelPresets,
   parseWorkbenchTrafficCsv,
-  type WorkbenchConfigOverrides,
-  type WorkbenchModelInput,
-} from "../../workbenchSimBridge";
-import type { EnterStepLensPayloadV25 } from "../live/ScoreStageV25";
+} from "../../workbenchDeployBridge";
 import type { ReportSubView } from "../perf/AisBenchReportTable";
 import type { PerformanceViewMode } from "../perf/PerformanceStageV25";
 import type { SettingsDrawerTabId } from "./SettingsDrawer";
@@ -77,7 +63,6 @@ import {
   collectScriptExportBlockers,
   detectPdCmdMismatch,
   extractDecodeOverridesFromAudit,
-  findStepInPlayableSource,
   hardwareFamilyToCardId,
   isConcreteCliModelArg,
   MAX_IMPORT_CSV_BYTES,
@@ -85,29 +70,38 @@ import {
   MAX_IMPORT_SCRIPT_BYTES,
   matchPresetFromScriptArg,
   type ResolvedUrlWorkbenchSnapshot,
-  resolvePrimaryViolatingMetric,
   resolveWorkbenchUrlSnapshot,
   safeParseWorkbenchScript,
   utf8ByteLength,
   type WorkbenchView,
 } from "./urlSnapshotResolver";
 import { type SyncUrlPatch, useWorkbenchTopologyActions } from "./useWorkbenchTopologyActions";
-import { useWorkbenchV25Live } from "./useWorkbenchV25Live";
-import { useWorkbenchV25Sweep } from "./useWorkbenchV25Sweep";
 import { useWorkbenchV25Viewport } from "./useWorkbenchV25Viewport";
-import {
-  collectEventClockAnchors,
-  collectStepClockAnchors,
-  formatDefaultScriptForPreset,
-  formatShortModelBadge,
-  type OriginCellContextV25,
-  resolveDefaultLiveAnchorV25,
-  stepClockToNeighbor,
-} from "./workbenchV25State";
+import { formatDefaultScriptForPreset, formatShortModelBadge } from "./workbenchV25State";
+
+export interface LegacyV25HostUrlMeta {
+  readonly activeLoadPoint: LoadPoint | null;
+  readonly selectedXValue: number | null;
+  readonly activeLiveSourceRunId: string | null;
+  readonly activeLiveSourceDurationMs: number;
+  readonly clockMs: number;
+  readonly focusedReqId: RequestId | null;
+  readonly drilledFocus: Focus | null;
+}
+
+export interface LegacyV25HostBridge {
+  readonly pause: () => void;
+  readonly setClockMs: (ms: number) => void;
+  readonly clearDrill: () => void;
+  readonly setSelectedXValue: (x: number) => void;
+  readonly hasValidDrilledSource: () => boolean;
+  readonly getUrlMeta: () => LegacyV25HostUrlMeta;
+}
 
 export function useWorkbenchController(prefetchers: {
   readonly loadRuntimeStage: () => Promise<unknown>;
   readonly loadSettingsDrawer: () => Promise<unknown>;
+  readonly loadLegacyV25StageHost?: () => Promise<unknown>;
 }) {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -200,10 +194,8 @@ export function useWorkbenchController(prefetchers: {
   const selectedLayerIndex = initialParsed.layer ?? 33;
   const [selectedPool, setSelectedPool] = useState<PoolRole>("mixed");
 
-  const [clockMs, setClockMs] = useState<number>(() => initialParsed.clockMs ?? 0);
-  const [playing, setPlaying] = useState<boolean>(false);
-  const [playbackSpeed, setPlaybackSpeed] = useState<0.25 | 0.5 | 1 | 2>(1);
-  const [liveMode, setLiveMode] = useState<"fleet" | "follow" | "isolatedCompare">("fleet");
+  const v25BridgeRef = useRef<LegacyV25HostBridge | null>(null);
+  const pendingClockMsRef = useRef<number>(initialParsed.clockMs ?? 0);
   const [focusedReqId, setFocusedReqId] = useState<RequestId | null>(() => initialParsed.reqId);
   const [focusedInstanceId, setFocusedInstanceId] = useState<InstanceId | null>(null);
   const [viewRangeMs, setViewRangeMs] = useState<TimeRange | undefined>(
@@ -211,26 +203,29 @@ export function useWorkbenchController(prefetchers: {
   );
   const [layerLensTarget, setLayerLensTarget] = useState<ScoreLayerLensTargetV25 | null>(null);
   const [activeFocusEventId, setActiveFocusEventId] = useState<string | null>(() => initialParsed.eventId);
-  const [drilledLiveState, setDrilledLiveState] = useState<{
-    readonly source: WorkbenchPlayableSource;
-    readonly contextSig: string;
-  } | null>(null);
-  const [drilledFocus, setDrilledFocus] = useState<Focus | null>(null);
-  const [originContext, setOriginContext] = useState<OriginCellContextV25 | null>(null);
-  const clearDrillState = useCallback(() => {
-    setDrilledLiveState(null);
-    setDrilledFocus(null);
-    setOriginContext(null);
+  const [selectedAxisX, setSelectedAxisX] = useState<number | null>(() => initialParsed.axisX);
+
+  const setPlaying: React.Dispatch<React.SetStateAction<boolean>> = useCallback((next) => {
+    const wantPlay = typeof next === "function" ? next(false) : next;
+    if (!wantPlay) v25BridgeRef.current?.pause();
   }, []);
+  const setClockMs: React.Dispatch<React.SetStateAction<number>> = useCallback((next) => {
+    const resolved =
+      typeof next === "function"
+        ? next(v25BridgeRef.current?.getUrlMeta().clockMs ?? pendingClockMsRef.current)
+        : next;
+    pendingClockMsRef.current = resolved;
+    v25BridgeRef.current?.setClockMs(resolved);
+  }, []);
+  const clearDrillState = useCallback(() => {
+    v25BridgeRef.current?.clearDrill();
+  }, []);
+  const setSelectedSweepXValue = useCallback((x: number) => {
+    setSelectedAxisX(x);
+    v25BridgeRef.current?.setSelectedXValue(x);
+  }, []);
+
   const [modelslimReady, setModelslimReady] = useState<boolean>(() => isModelslimLoaded());
-  const pendingRestoreScrollTopRef = useRef<number | null>(null);
-  const preIsolatedRestoreRef = useRef<{
-    readonly clockMs: number;
-    readonly viewRangeMs: TimeRange | undefined;
-  } | null>(null);
-  const isolatedTriggeredKeyRef = useRef<string | null>(null);
-  const coldTraceVerifiedRef = useRef<boolean>(false);
-  const coldRestoreSawSweepRef = useRef<boolean>(false);
   const anchoredRunIdRef = useRef<string | null>(null);
 
   const [perfAxisKind, setPerfAxisKind] = useState<PerfAxisKindV25>(
@@ -250,6 +245,7 @@ export function useWorkbenchController(prefetchers: {
   const paramsButtonRef = useRef<HTMLButtonElement | null>(null);
   const prefetchedRuntimeRef = useRef<boolean>(false);
   const prefetchedSettingsRef = useRef<boolean>(false);
+  const prefetchedLegacyRef = useRef<boolean>(false);
   const [modelDrawer, showModelDrawer] = useState(false);
   const [measurement, setMeasurement] = useState<Measurement | null>(null);
 
@@ -257,22 +253,49 @@ export function useWorkbenchController(prefetchers: {
     if (settingsOpen) setSettingsMounted(true);
   }, [settingsOpen]);
 
+  // Prewarm Stage 02/03 chunks immediately on ?stage= deep links without blocking Stage 01 initial load.
+  useEffect(() => {
+    if (stage === "live" && modern && !prefetchedRuntimeRef.current) {
+      prefetchedRuntimeRef.current = true;
+      void prefetchers.loadRuntimeStage();
+    } else if (
+      (!modern || stage === "perf") &&
+      !prefetchedLegacyRef.current &&
+      prefetchers.loadLegacyV25StageHost
+    ) {
+      prefetchedLegacyRef.current = true;
+      void prefetchers.loadLegacyV25StageHost();
+    }
+  }, [stage, modern, prefetchers]);
+
   const handleIntentPrefetch = useCallback(
     (target: EventTarget | null) => {
       if (!(target instanceof Element)) return;
+      if (target.closest('[data-testid="wb25-tab-live"], [data-testid="wb25-enter-live-btn"]')) {
+        if (modern) {
+          if (!prefetchedRuntimeRef.current) {
+            prefetchedRuntimeRef.current = true;
+            void prefetchers.loadRuntimeStage();
+          }
+        } else if (!prefetchedLegacyRef.current && prefetchers.loadLegacyV25StageHost) {
+          prefetchedLegacyRef.current = true;
+          void prefetchers.loadLegacyV25StageHost();
+        }
+      }
       if (
-        !prefetchedRuntimeRef.current &&
-        target.closest('[data-testid="wb25-tab-live"], [data-testid="wb25-enter-live-btn"]')
+        !prefetchedLegacyRef.current &&
+        prefetchers.loadLegacyV25StageHost &&
+        target.closest('[data-testid="wb25-tab-perf"]')
       ) {
-        prefetchedRuntimeRef.current = true;
-        void prefetchers.loadRuntimeStage();
+        prefetchedLegacyRef.current = true;
+        void prefetchers.loadLegacyV25StageHost();
       }
       if (!prefetchedSettingsRef.current && target.closest('[data-testid="wb25-open-settings"]')) {
         prefetchedSettingsRef.current = true;
         void prefetchers.loadSettingsDrawer();
       }
     },
-    [prefetchers],
+    [modern, prefetchers],
   );
 
   // Absorb in-app Doctor/CLI handoff payloads ONLY after navigation commits to this destination workbench.
@@ -328,25 +351,54 @@ export function useWorkbenchController(prefetchers: {
       }
 
       const handoffMismatch = detectPdCmdMismatch(pRes.audit, decodeAuditObj, modelPresets);
-      const handoffExportBlockers = collectScriptExportBlockers(pRes.audit, decodeAuditObj, handoffMismatch);
+      const pMatched = matchPresetFromScriptArg(pRes.audit.rawModelArg, modelPresets);
+      const dMatched = matchPresetFromScriptArg(decodeModelArg, modelPresets);
+      const pUnresolved =
+        !pMatched && isConcreteCliModelArg(pRes.audit.rawModelArg) ? pRes.audit.rawModelArg!.trim() : null;
+      const dUnresolved = !dMatched && isConcreteCliModelArg(decodeModelArg) ? decodeModelArg!.trim() : null;
+      const explicitPayloadModel =
+        payload.modelId && modelPresets.some((m) => m.id === payload.modelId) ? payload.modelId : null;
 
-      const matchedPreset =
-        (payload.modelId && modelPresets.some((m) => m.id === payload.modelId) ? payload.modelId : null) ??
-        matchPresetFromScriptArg(pRes.audit.rawModelArg, modelPresets) ??
-        matchPresetFromScriptArg(decodeModelArg, modelPresets);
+      const extraHandoffBlockers: string[] = [];
+      let handoffNotice: string | null = null;
+      if (explicitPayloadModel) {
+        const conflicts: string[] = [];
+        if (pMatched && pMatched !== explicitPayloadModel) conflicts.push(pMatched);
+        else if (pUnresolved) conflicts.push(pUnresolved);
+        if (dMatched && dMatched !== explicitPayloadModel && !conflicts.includes(dMatched)) {
+          conflicts.push(dMatched);
+        } else if (dUnresolved && !conflicts.includes(dUnresolved)) {
+          conflicts.push(dUnresolved);
+        }
+        if (conflicts.length > 0) {
+          handoffNotice = `交接指定的模型预设「${explicitPayloadModel}」与启动命令中的模型（${conflicts.join(" / ")}）不一致，已阻断导出可执行部署包。`;
+          extraHandoffBlockers.push(handoffNotice);
+        }
+      }
 
-      if (!matchedPreset) {
-        const unresolvedArg = pRes.audit.rawModelArg ?? decodeModelArg ?? null;
-        if (isConcreteCliModelArg(unresolvedArg)) {
+      const matchedPreset = explicitPayloadModel ?? pMatched ?? dMatched;
+
+      if (!explicitPayloadModel) {
+        const unresolvedArg = pUnresolved ?? dUnresolved;
+        if (unresolvedArg) {
           setPlaying(false);
           setRestoreState({
             kind: "unrecoverable",
             code: "UNKNOWN_CLI_MODEL",
-            reason: `交接的启动命令包含未知模型标识「${unresolvedArg}」，请手动选择模型或导入对应 config.json。`,
+            reason: matchedPreset
+              ? `交接的 P/D 启动命令包含未知模型标识「${unresolvedArg}」（另一池匹配「${matchedPreset}」），请统一模型或导入对应 config.json。`
+              : `交接的启动命令包含未知模型标识「${unresolvedArg}」，请手动选择模型或导入对应 config.json。`,
           });
           return;
         }
       }
+
+      const handoffExportBlockers = collectScriptExportBlockers(
+        pRes.audit,
+        decodeAuditObj,
+        handoffMismatch,
+        extraHandoffBlockers,
+      );
 
       const isPd = payload.topology === "pd" || Boolean(cmd && dCmd);
       const nextOverrides: WorkbenchConfigOverrides = {
@@ -387,6 +439,7 @@ export function useWorkbenchController(prefetchers: {
       setSide("A");
       setActiveRecipe(null);
       setPdCmdMismatchWarning(handoffMismatch ?? handoffExportBlockers[0] ?? null);
+      setUrlNotice(handoffNotice);
       clearDrillState();
       setLayerLensTarget(null);
       setImportedAisBench(null);
@@ -410,6 +463,7 @@ export function useWorkbenchController(prefetchers: {
         externalWorkload: null,
         runtimeLoad: null,
         slo,
+        modern,
         sessionOnlyImport: false,
         acceptTightBudgetRisk: false,
         existingParams: searchParams,
@@ -459,6 +513,7 @@ export function useWorkbenchController(prefetchers: {
     searchParams,
     setSearchParams,
     setStage,
+    setPlaying,
     clearDrillState,
   ]);
 
@@ -611,399 +666,6 @@ export function useWorkbenchController(prefetchers: {
     return checked.canSimulateLive ? candidate : null;
   }, [activeReport, modelInput, scriptText, overridesA, overridesB, effectiveSide, customJobs]);
 
-  const coldRestoreTarget = useMemo(() => {
-    if (!coldRestoreActive || restoreState.kind === "unrecoverable") return null;
-    if (initialParsed.axisKind !== "closed" && initialParsed.axisKind !== "open") return null;
-    if (initialParsed.axisX === null) return null;
-    return {
-      side: initialParsed.side,
-      axisKind: initialParsed.axisKind,
-      xValue: initialParsed.axisX,
-    } as const;
-  }, [coldRestoreActive, restoreState.kind, initialParsed.side, initialParsed.axisKind, initialParsed.axisX]);
-
-  const live = useWorkbenchV25Live({
-    stage,
-    side: effectiveSide,
-    revision,
-    modelInput,
-    scriptText,
-    customJobs,
-    overridesA: effectiveOverridesA,
-    overridesB: effectiveOverridesB,
-    reportA,
-    reportB,
-    acceptTightBudgetRisk,
-    disabled: runtime || restoreState.kind === "unrecoverable" || coldRestoreTarget !== null,
-  });
-
-  const sweep = useWorkbenchV25Sweep({
-    stage,
-    activeSide: effectiveSide,
-    onChangeSide: (nextSide) => {
-      setPlaying(false);
-      setSide(nextSide);
-    },
-    experimentId,
-    revision,
-    modelInput,
-    scriptText,
-    rawTrafficCsv,
-    customJobs,
-    overridesA: effectiveOverridesA,
-    overridesB: effectiveOverridesB,
-    acceptTightBudgetRisk,
-    conditionalA: Boolean(projectionA.capability?.kind === "sim" && projectionA.capability.conditional),
-    conditionalB: Boolean(projectionB?.capability?.kind === "sim" && projectionB.capability.conditional),
-    slo,
-    perfAxisKind,
-    perfWorkloadPreset,
-    initialAxisX: initialParsed.axisX,
-    liveSourceA: live.liveSourceA,
-    liveSourceB: live.liveSourceB,
-    importedAisBench,
-    coldRestoreTarget,
-    keepPinnedPointId: drilledFocus?.pointId ?? null,
-    disabled: restoreState.kind === "unrecoverable",
-  });
-
-  const drillWorkloadSig = useMemo(
-    () => (customJobs ? computeWorkloadIdentityKey(customJobs) : `csv:${rawTrafficCsv.length}`),
-    [customJobs, rawTrafficCsv],
-  );
-  const activeDrillContextSig = useMemo(
-    () => `${computeSweepConfigKey(activeReport)}|${drillWorkloadSig}`,
-    [activeReport, drillWorkloadSig],
-  );
-  const validDrilledLiveSource: WorkbenchPlayableSource | null = useMemo(() => {
-    if (!drilledLiveState) return null;
-    if (!activeReport.canSimulateLive) return null;
-    if (drilledLiveState.contextSig !== activeDrillContextSig) return null;
-    return drilledLiveState.source;
-  }, [drilledLiveState, activeReport.canSimulateLive, activeDrillContextSig]);
-
-  const activeLiveSource: WorkbenchPlayableSource | null = useMemo(() => {
-    if (validDrilledLiveSource) return validDrilledLiveSource;
-    return effectiveSide === "B" ? live.liveSourceB : live.liveSourceA;
-  }, [validDrilledLiveSource, effectiveSide, live.liveSourceA, live.liveSourceB]);
-
-  const comparisonLiveSource: WorkbenchPlayableSource | null = useMemo(() => {
-    if (validDrilledLiveSource) return null;
-    if (!live.liveSourceA || !live.liveSourceB) return null;
-    return effectiveSide === "A" ? live.liveSourceB : live.liveSourceA;
-  }, [validDrilledLiveSource, effectiveSide, live.liveSourceA, live.liveSourceB]);
-
-  useEffect(() => {
-    if (!coldRestoreTarget || restoreState.kind === "unrecoverable") return;
-    if (sweep.isSweeping) coldRestoreSawSweepRef.current = true;
-    const targetEntry = coldRestoreTarget.side === "B" ? sweep.activeEntryB : sweep.activeEntryA;
-    const targetSource = coldRestoreTarget.side === "B" ? sweep.activeSourceB : sweep.activeSourceA;
-    if (!targetEntry) {
-      if (coldRestoreSawSweepRef.current && !sweep.isSweeping) {
-        setColdRestoreActive(false);
-        setRestoreState({
-          kind: "unrecoverable",
-          code: "POINT_REBUILD_FAILED",
-          reason: `无法按配方重建目标负载档位（${coldRestoreTarget.side} · ${coldRestoreTarget.axisKind}=${coldRestoreTarget.xValue}）。`,
-        });
-      }
-      return;
-    }
-    if (targetEntry.point.evidence.kind !== "sim") {
-      setColdRestoreActive(false);
-      setRestoreState({
-        kind: "unrecoverable",
-        code: "POINT_NOT_SIMULATABLE",
-        reason: "该负载点无逐事件离散仿真现场，无法恢复运行现场。",
-      });
-      return;
-    }
-    if (!targetSource) return;
-
-    if (initialParsed.runId && initialParsed.runId !== targetSource.identity.runId) {
-      setColdRestoreActive(false);
-      setRestoreState({
-        kind: "unrecoverable",
-        code: "RUN_ID_MISMATCH",
-        reason: `重建运行身份不匹配（期望 ${initialParsed.runId}，实际 ${targetSource.identity.runId}）。`,
-      });
-      return;
-    }
-    if (initialParsed.reqId !== null && !targetSource.requests.some((r) => r.id === initialParsed.reqId)) {
-      setColdRestoreActive(false);
-      setRestoreState({
-        kind: "unrecoverable",
-        code: "INVALID_REQ_ID",
-        reason: `目标运行中不存在请求编号 #${initialParsed.reqId + 1}。`,
-      });
-      return;
-    }
-
-    const matchedStep =
-      initialParsed.stepIndex !== null
-        ? findStepInPlayableSource(
-            targetSource,
-            initialParsed.stepIndex,
-            initialParsed.lane,
-            initialParsed.reqId,
-          )
-        : null;
-    if (initialParsed.stepIndex !== null && !matchedStep) {
-      setColdRestoreActive(false);
-      setRestoreState({
-        kind: "unrecoverable",
-        code: "INVALID_STEP_INDEX",
-        reason: `目标运行中不存在计算步 Step ${initialParsed.stepIndex}。`,
-      });
-      return;
-    }
-
-    const fallbackAnchor = resolveDefaultLiveAnchorV25(targetSource, {
-      reqId: initialParsed.reqId,
-      clockMs: initialParsed.clockMs,
-    });
-    const exactClockMs =
-      initialParsed.clockMs !== null
-        ? Math.max(0, Math.min(targetSource.playbackEndMs, initialParsed.clockMs))
-        : matchedStep
-          ? matchedStep.startMs + (matchedStep.frameEndMs - matchedStep.startMs) / 2
-          : fallbackAnchor.clockMs;
-    const restoredRange: TimeRange = initialParsed.rangeMs ?? [0, Math.max(1, targetSource.playbackEndMs)];
-    const restoredFocus: Focus = {
-      pointId: targetEntry.point.id,
-      runId: targetSource.identity.runId,
-      reqId: initialParsed.reqId ?? fallbackAnchor.reqId,
-      eventId: initialParsed.eventId,
-      intervalIndex: initialParsed.intervalIndex,
-      lane: matchedStep?.lane ?? initialParsed.lane,
-      stepIndex: matchedStep?.stepIndex ?? null,
-      rank: null,
-      layer: matchedStep ? (initialParsed.layer ?? 33) : initialParsed.layer,
-      opIndex: initialParsed.opIndex,
-      clockMs: exactClockMs,
-      rangeMs: restoredRange,
-    };
-
-    anchoredRunIdRef.current = targetSource.identity.runId;
-    const restoredDep = coldRestoreTarget.side === "B" && reportB ? reportB : reportA;
-    setDrilledLiveState({
-      source: targetSource,
-      contextSig: `${computeSweepConfigKey(restoredDep)}|${drillWorkloadSig}`,
-    });
-    setDrilledFocus(restoredFocus);
-    setSide(coldRestoreTarget.side);
-    setClockMs(exactClockMs);
-    setFocusedReqId(restoredFocus.reqId);
-    setViewRangeMs(initialParsed.rangeMs ?? undefined);
-    setActiveFocusEventId(initialParsed.eventId);
-
-    if (matchedStep) {
-      const dur = Math.max(1e-6, matchedStep.frameEndMs - matchedStep.startMs);
-      const parentSpan = Math.max(1e-6, restoredRange[1] - restoredRange[0]);
-      setLayerLensTarget(
-        Object.freeze({
-          runId: targetSource.identity.runId,
-          lane: matchedStep.lane,
-          stepIndex: matchedStep.stepIndex,
-          stepRangeMs: [matchedStep.startMs, matchedStep.frameEndMs] as const,
-          parentRangeMs: restoredRange,
-          zoomScale: dur < 1 ? "us" : dur < 1000 ? "ms" : "s",
-          zoomFactor: Math.max(1, parentSpan / dur),
-          layerIndex: initialParsed.layer ?? 33,
-          opIndex: initialParsed.opIndex,
-          reqId: restoredFocus.reqId,
-          intervalIndex: initialParsed.intervalIndex,
-        }),
-      );
-    }
-
-    setColdRestoreActive(false);
-    setRestoreState({ kind: "ready", focus: restoredFocus });
-  }, [
-    coldRestoreTarget,
-    restoreState.kind,
-    sweep.activeEntryA,
-    sweep.activeEntryB,
-    sweep.activeSourceA,
-    sweep.activeSourceB,
-    sweep.isSweeping,
-    initialParsed,
-    reportA,
-    reportB,
-    drillWorkloadSig,
-  ]);
-
-  useEffect(() => {
-    if (
-      coldTraceVerifiedRef.current ||
-      coldRestoreTarget !== null ||
-      restoreState.kind === "unrecoverable" ||
-      !initialParsed.isV25DeepLink ||
-      initialParsed.stage !== "live" ||
-      !activeLiveSource
-    ) {
-      return;
-    }
-    coldTraceVerifiedRef.current = true;
-    if (initialParsed.runId && initialParsed.runId !== activeLiveSource.identity.runId) {
-      setRestoreState({
-        kind: "unrecoverable",
-        code: "RUN_ID_MISMATCH",
-        reason: `链接指向的运行身份 ${initialParsed.runId} 与当前重建结果不一致。`,
-      });
-      return;
-    }
-    if (
-      initialParsed.reqId !== null &&
-      !activeLiveSource.requests.some((r) => r.id === initialParsed.reqId)
-    ) {
-      setRestoreState({
-        kind: "unrecoverable",
-        code: "INVALID_REQ_ID",
-        reason: `当前运行中不存在请求 #${initialParsed.reqId + 1}。`,
-      });
-      return;
-    }
-    if (initialParsed.stepIndex !== null) {
-      const matched = findStepInPlayableSource(
-        activeLiveSource,
-        initialParsed.stepIndex,
-        initialParsed.lane,
-        initialParsed.reqId,
-      );
-      if (!matched) {
-        setRestoreState({
-          kind: "unrecoverable",
-          code: "INVALID_STEP_INDEX",
-          reason: `当前运行中不存在计算步 Step ${initialParsed.stepIndex}。`,
-        });
-        return;
-      }
-      const range: TimeRange = initialParsed.rangeMs ?? [0, Math.max(1, activeLiveSource.playbackEndMs)];
-      const dur = Math.max(1e-6, matched.frameEndMs - matched.startMs);
-      setLayerLensTarget(
-        Object.freeze({
-          runId: activeLiveSource.identity.runId,
-          lane: matched.lane,
-          stepIndex: matched.stepIndex,
-          stepRangeMs: [matched.startMs, matched.frameEndMs] as const,
-          parentRangeMs: range,
-          zoomScale: dur < 1 ? "us" : dur < 1000 ? "ms" : "s",
-          zoomFactor: Math.max(1, (range[1] - range[0]) / dur),
-          layerIndex: initialParsed.layer ?? 33,
-          opIndex: initialParsed.opIndex,
-          reqId: initialParsed.reqId,
-          intervalIndex: initialParsed.intervalIndex,
-        }),
-      );
-    }
-  }, [coldRestoreTarget, restoreState.kind, initialParsed, activeLiveSource]);
-
-  useEffect(() => {
-    if (!activeLiveSource) return;
-    if (anchoredRunIdRef.current === activeLiveSource.identity.runId) return;
-    anchoredRunIdRef.current = activeLiveSource.identity.runId;
-    if (drilledFocus && drilledFocus.runId === activeLiveSource.identity.runId) {
-      setClockMs(drilledFocus.clockMs);
-      setFocusedReqId(drilledFocus.reqId);
-      setViewRangeMs(drilledFocus.rangeMs);
-      return;
-    }
-    const anchorCfg = parsedAnchorRef.current;
-    const anchor = resolveDefaultLiveAnchorV25(activeLiveSource, {
-      reqId: anchorCfg.reqId,
-      clockMs: anchorCfg.clockMs,
-    });
-    setClockMs(anchor.clockMs);
-    setFocusedReqId(anchor.reqId);
-    setViewRangeMs(anchorCfg.rangeMs ?? undefined);
-  }, [activeLiveSource, drilledFocus]);
-
-  const effectiveRenderAnchor = useMemo(() => {
-    if (!activeLiveSource) return { clockMs, reqId: focusedReqId };
-    if (anchoredRunIdRef.current === activeLiveSource.identity.runId) {
-      return { clockMs, reqId: focusedReqId };
-    }
-    if (drilledFocus && drilledFocus.runId === activeLiveSource.identity.runId) {
-      return { clockMs: drilledFocus.clockMs, reqId: drilledFocus.reqId };
-    }
-    const anchorCfg = parsedAnchorRef.current;
-    return resolveDefaultLiveAnchorV25(activeLiveSource, {
-      reqId: anchorCfg.reqId,
-      clockMs: anchorCfg.clockMs,
-    });
-  }, [activeLiveSource, clockMs, focusedReqId, drilledFocus]);
-
-  const displayClockMs = effectiveRenderAnchor.clockMs;
-  const displayFocusedReqId = effectiveRenderAnchor.reqId;
-
-  const isolatedBaselineSource = useMemo(() => {
-    if (!activeLiveSource || displayFocusedReqId === null) return null;
-    return sweep.isolatedCache[`${activeLiveSource.identity.runId}:${displayFocusedReqId}`] ?? null;
-  }, [activeLiveSource, displayFocusedReqId, sweep.isolatedCache]);
-
-  const handleRequestIsolatedRerun = useCallback(
-    (reqId: RequestId) => {
-      if (!activeLiveSource) return;
-      const sideOv = effectiveSide === "B" && effectiveOverridesB ? effectiveOverridesB : effectiveOverridesA;
-      isolatedTriggeredKeyRef.current = `${activeLiveSource.identity.runId}:${reqId}`;
-      void sweep.runIsolatedSingleRequest(activeLiveSource, reqId, effectiveSide, sideOv);
-    },
-    [activeLiveSource, effectiveSide, effectiveOverridesA, effectiveOverridesB, sweep],
-  );
-
-  useEffect(() => {
-    if (
-      stage !== "live" ||
-      liveMode !== "isolatedCompare" ||
-      !activeLiveSource ||
-      displayFocusedReqId === null ||
-      isolatedBaselineSource !== null
-    ) {
-      return;
-    }
-    const key = `${activeLiveSource.identity.runId}:${displayFocusedReqId}`;
-    if (isolatedTriggeredKeyRef.current === key) return;
-    isolatedTriggeredKeyRef.current = key;
-    const sideOv = effectiveSide === "B" && effectiveOverridesB ? effectiveOverridesB : effectiveOverridesA;
-    void sweep.runIsolatedSingleRequest(activeLiveSource, displayFocusedReqId, effectiveSide, sideOv);
-  }, [
-    stage,
-    liveMode,
-    activeLiveSource,
-    displayFocusedReqId,
-    isolatedBaselineSource,
-    effectiveSide,
-    effectiveOverridesA,
-    effectiveOverridesB,
-    sweep,
-  ]);
-
-  const handleChangeLiveMode = useCallback(
-    (nextMode: "fleet" | "follow" | "isolatedCompare") => {
-      setLiveMode((prevMode) => {
-        if (nextMode === "isolatedCompare" && prevMode !== "isolatedCompare") {
-          preIsolatedRestoreRef.current = {
-            clockMs: displayClockMs,
-            viewRangeMs,
-          };
-        } else if (prevMode === "isolatedCompare" && nextMode !== "isolatedCompare") {
-          const saved = preIsolatedRestoreRef.current;
-          preIsolatedRestoreRef.current = null;
-          if (saved) {
-            setClockMs(saved.clockMs);
-            setViewRangeMs(saved.viewRangeMs);
-          }
-        }
-        return nextMode;
-      });
-      if (nextMode === "isolatedCompare" && displayFocusedReqId !== null && !isolatedBaselineSource) {
-        handleRequestIsolatedRerun(displayFocusedReqId);
-      }
-    },
-    [displayClockMs, viewRangeMs, displayFocusedReqId, isolatedBaselineSource, handleRequestIsolatedRerun],
-  );
-
   const isRestoringPopRef = useRef<boolean>(false);
   const syncUrl = useCallback(
     (next: SyncUrlPatch, mode: "push" | "replace") => {
@@ -1014,6 +676,7 @@ export function useWorkbenchController(prefetchers: {
       ) {
         return;
       }
+      const v25Meta = v25BridgeRef.current?.getUrlMeta();
       const targetStage = next.stage;
       const targetSide = next.side ?? effectiveSide;
       const targetModern = next.modern !== undefined ? next.modern : modern;
@@ -1023,7 +686,7 @@ export function useWorkbenchController(prefetchers: {
         next.baseline !== undefined ? null : next.overridesB !== undefined ? next.overridesB : overridesB;
       const targetWorkloadPreset = next.workloadPreset ?? perfWorkloadPreset;
       const targetAxisKind = next.axisKind ?? perfAxisKind;
-      const targetAxisX = next.axisX !== undefined ? next.axisX : sweep.selectedXValue;
+      const targetAxisX = next.axisX !== undefined ? next.axisX : (v25Meta?.selectedXValue ?? selectedAxisX);
       const targetExternalWorkload =
         next.externalWorkload !== undefined ? next.externalWorkload : externalWorkload;
       const targetLoadDraft = next.loadDraft !== undefined ? next.loadDraft : loadDraft;
@@ -1036,11 +699,12 @@ export function useWorkbenchController(prefetchers: {
         ? null
         : next.point !== undefined
           ? next.point
-          : sweep.activeLoadPoint;
-      const targetClock = next.clockMs ?? displayClockMs;
-      const targetReq = next.reqId !== undefined ? next.reqId : displayFocusedReqId;
+          : (v25Meta?.activeLoadPoint ?? null);
+      const targetClock = next.clockMs ?? v25Meta?.clockMs ?? pendingClockMsRef.current;
+      const targetReq = next.reqId !== undefined ? next.reqId : (v25Meta?.focusedReqId ?? focusedReqId);
       const targetRange = next.rangeMs !== undefined ? next.rangeMs : viewRangeMs;
-      const runId = next.baseline ? null : (targetPoint?.runId ?? activeLiveSource?.identity.runId ?? null);
+      const runId = next.baseline ? null : (targetPoint?.runId ?? v25Meta?.activeLiveSourceRunId ?? null);
+      const drilledFocus = v25Meta?.drilledFocus ?? null;
       const focusObj: Focus | null =
         next.focus !== undefined
           ? next.focus
@@ -1057,7 +721,7 @@ export function useWorkbenchController(prefetchers: {
                 layer: layerLensTarget?.layerIndex ?? drilledFocus?.layer ?? null,
                 opIndex: layerLensTarget?.opIndex ?? drilledFocus?.opIndex ?? null,
                 clockMs: targetClock,
-                rangeMs: targetRange ?? [0, Math.max(1, activeLiveSource?.playbackEndMs ?? 1)],
+                rangeMs: targetRange ?? [0, Math.max(1, v25Meta?.activeLiveSourceDurationMs ?? 1)],
               }
             : null;
 
@@ -1084,6 +748,7 @@ export function useWorkbenchController(prefetchers: {
         externalWorkload: targetExternalWorkload,
         runtimeLoad: targetLoadDraft,
         slo: targetSlo,
+        modern: targetModern,
         sessionOnlyImport: targetSessionOnlyImport,
         acceptTightBudgetRisk: next.acceptTightBudgetRisk ?? acceptTightBudgetRisk,
         existingParams: searchParams,
@@ -1099,13 +764,9 @@ export function useWorkbenchController(prefetchers: {
       restoreState.kind,
       modern,
       effectiveSide,
-      sweep.activeLoadPoint,
-      sweep.selectedXValue,
-      displayClockMs,
-      displayFocusedReqId,
+      selectedAxisX,
+      focusedReqId,
       viewRangeMs,
-      activeLiveSource,
-      drilledFocus,
       activeFocusEventId,
       layerLensTarget,
       experimentId,
@@ -1205,7 +866,7 @@ export function useWorkbenchController(prefetchers: {
         setOverridesB(snap.overridesB);
         setPerfWorkloadPreset(parsed.workloadPreset ?? "sweep144");
         setPerfAxisKind(parsed.axisKind ?? (parsed.stage === "perf" ? "closed" : "trace"));
-        if (parsed.axisX !== null) sweep.setSelectedXValue(parsed.axisX);
+        if (parsed.axisX !== null) setSelectedSweepXValue(parsed.axisX);
         setLoadDraft(snap.loadDraft);
         setSlo(snap.slo);
         setExternalWorkload(parsed.externalWorkload);
@@ -1232,7 +893,9 @@ export function useWorkbenchController(prefetchers: {
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [
-    sweep,
+    setSelectedSweepXValue,
+    setPlaying,
+    setClockMs,
     modelPresets,
     sessionOnlyImport,
     modelInput.configJson,
@@ -1242,113 +905,6 @@ export function useWorkbenchController(prefetchers: {
     rawTrafficCsv,
     clearDrillState,
   ]);
-
-  const durationMs = Math.max(1, activeLiveSource?.playbackEndMs ?? 1);
-  useEffect(() => {
-    if (
-      !playing ||
-      stage !== "live" ||
-      !activeLiveSource ||
-      restoreState.kind !== "ready" ||
-      typeof window === "undefined"
-    ) {
-      return;
-    }
-    let rafId = 0;
-    let lastTs = performance.now();
-    const tick = (now: number) => {
-      const dt = Math.min(100, Math.max(0, now - lastTs));
-      lastTs = now;
-      setClockMs((prev) => {
-        const next = prev + dt * playbackSpeed;
-        if (next >= durationMs) {
-          setPlaying(false);
-          return durationMs;
-        }
-        return next;
-      });
-      rafId = window.requestAnimationFrame(tick);
-    };
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [playing, stage, activeLiveSource, restoreState.kind, playbackSpeed, durationMs]);
-
-  const eventAnchors = useMemo(() => collectEventClockAnchors(activeLiveSource), [activeLiveSource]);
-  const stepAnchors = useMemo(() => collectStepClockAnchors(activeLiveSource), [activeLiveSource]);
-
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      runtime ||
-      stage !== "live" ||
-      settingsOpen ||
-      restoreState.kind !== "ready" ||
-      !activeLiveSource
-    ) {
-      return;
-    }
-    const onKeyDown = (ev: KeyboardEvent) => {
-      if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      if (isInteractiveOrEditableTarget(ev.target)) return;
-      if (ev.code === "Space") {
-        ev.preventDefault();
-        setPlaying((p) => !p);
-      } else if (ev.key === "ArrowLeft" || ev.key === "ArrowRight") {
-        ev.preventDefault();
-        setPlaying(false);
-        const dir: -1 | 1 = ev.key === "ArrowRight" ? 1 : -1;
-        const anchors = ev.shiftKey ? stepAnchors : eventAnchors;
-        setClockMs((prev) => stepClockToNeighbor(anchors, prev, dir));
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [runtime, stage, settingsOpen, restoreState.kind, activeLiveSource, eventAnchors, stepAnchors]);
-
-  const liveSnapshot = useMemo(() => {
-    if (stage !== "live" || !activeLiveSource || restoreState.kind === "unrecoverable") return null;
-    const effectiveRange: TimeRange = viewRangeMs ?? [0, durationMs];
-    const spanMs = Math.max(1e-6, effectiveRange[1] - effectiveRange[0]);
-    const subPixelThresholdMs = (spanMs * 1.5) / Math.max(1, viewport.layoutSpec.timeWidth);
-    return queryScoreAt(activeLiveSource, displayClockMs, {
-      ...(sweep.activeLoadPoint?.id ? { pointId: sweep.activeLoadPoint.id } : {}),
-      mode: liveMode,
-      focusedReqId: displayFocusedReqId,
-      focusedInstanceId,
-      viewRangeMs: effectiveRange,
-      layerLensTarget,
-      isolatedBaselineSource,
-      subPixelThresholdMs,
-    });
-  }, [
-    stage,
-    activeLiveSource,
-    restoreState.kind,
-    displayClockMs,
-    sweep.activeLoadPoint?.id,
-    liveMode,
-    displayFocusedReqId,
-    focusedInstanceId,
-    viewRangeMs,
-    durationMs,
-    viewport.layoutSpec.timeWidth,
-    layerLensTarget,
-    isolatedBaselineSource,
-  ]);
-
-  useEffect(() => {
-    if (stage !== "perf" || pendingRestoreScrollTopRef.current === null || typeof window === "undefined") {
-      return;
-    }
-    const targetTop = pendingRestoreScrollTopRef.current;
-    pendingRestoreScrollTopRef.current = null;
-    window.requestAnimationFrame(() => {
-      const scrollEl =
-        document.querySelector<HTMLElement>(".wb25-ais-scroll") ??
-        document.querySelector<HTMLElement>(".wb25-perf-stage");
-      if (scrollEl) scrollEl.scrollTop = targetTop;
-    });
-  }, [stage]);
 
   const topologyActions = useWorkbenchTopologyActions({
     stage,
@@ -1363,16 +919,17 @@ export function useWorkbenchController(prefetchers: {
     customJobs,
     overridesA,
     overridesB,
+    acceptTightBudgetRisk,
     reportA,
     activeReport,
     runtimeLoad,
     measurement,
     pdCmdMismatchWarning,
     canEnterLiveFromDeploy,
-    hasValidDrilledSource: Boolean(validDrilledLiveSource),
+    hasValidDrilledSource: Boolean(v25BridgeRef.current?.hasValidDrilledSource()),
     calibratedOverrides,
     anchoredRunIdRef,
-    setSelectedSweepXValue: sweep.setSelectedXValue,
+    setSelectedSweepXValue,
     syncUrl,
     setStage,
     setView,
@@ -1409,255 +966,6 @@ export function useWorkbenchController(prefetchers: {
     clearDrillState,
   });
 
-  const capturePerfScrollTop = useCallback((): number => {
-    if (typeof document === "undefined") return 0;
-    const scrollEl =
-      document.querySelector<HTMLElement>(".wb25-ais-scroll") ??
-      document.querySelector<HTMLElement>(".wb25-perf-stage");
-    return scrollEl ? scrollEl.scrollTop : 0;
-  }, []);
-
-  const handleLocateFromPerf = useCallback(
-    (ref: SampleRef, metric: StatMetric | WindowMetric, query: MetricQuery | null) => {
-      let targetSide: Side = effectiveSide;
-      if (sweep.reportB && (ref.runId === sweep.reportB.runId || query?.runId === sweep.reportB.runId)) {
-        targetSide = "B";
-      } else if (
-        sweep.reportA &&
-        (ref.runId === sweep.reportA.runId || query?.runId === sweep.reportA.runId)
-      ) {
-        targetSide = "A";
-      }
-      const targetSource = targetSide === "B" ? sweep.activeSourceB : sweep.activeSourceA;
-      const targetReport = targetSide === "B" ? sweep.reportB : sweep.reportA;
-      if (!targetSource || !targetReport) return;
-
-      const located = locateContributor(ref, metric, {
-        pointId: targetReport.pointId,
-        runId: targetReport.runId,
-        evidence: targetReport.evidence,
-        runBoundsMs: [0, targetSource.playbackEndMs],
-        playableSource: targetSource,
-      });
-      if (!located) return;
-
-      setPlaying(false);
-      setLayerLensTarget(null);
-      setOriginContext({
-        pointId: targetReport.pointId,
-        metric,
-        column: query?.cell.stat ?? "value",
-        scrollTop: capturePerfScrollTop(),
-        perfViewMode,
-        reportSubView,
-        axisKind: perfAxisKind,
-        side: targetSide,
-        selectedXValue: sweep.selectedXValue,
-      });
-      const targetDepReport = targetSide === "B" && reportB ? reportB : reportA;
-      setDrilledLiveState({
-        source: targetSource,
-        contextSig: `${computeSweepConfigKey(targetDepReport)}|${drillWorkloadSig}`,
-      });
-      setDrilledFocus(located.focus);
-      setActiveFocusEventId(located.focus.eventId);
-      setSide(targetSide);
-      setFocusedReqId(located.focus.reqId);
-      setClockMs(located.focus.clockMs);
-      setViewRangeMs(located.focus.rangeMs);
-      anchoredRunIdRef.current = targetSource.identity.runId;
-      setView({ surface: "v25", stage: "live" });
-      syncUrl(
-        {
-          stage: "live",
-          modern: false,
-          side: targetSide,
-          focus: located.focus,
-          clockMs: located.focus.clockMs,
-          reqId: located.focus.reqId,
-          rangeMs: located.focus.rangeMs,
-        },
-        "push",
-      );
-    },
-    [
-      sweep,
-      effectiveSide,
-      capturePerfScrollTop,
-      perfViewMode,
-      reportSubView,
-      perfAxisKind,
-      syncUrl,
-      reportA,
-      reportB,
-      drillWorkloadSig,
-    ],
-  );
-
-  const handleSelectMigrationReq = useCallback(
-    (reqId: RequestId, kind: "lost" | "gained", member?: GoodputMigrationAuditMember) => {
-      if (member?.targetRef && member.targetPointId && member.targetRunId) {
-        handleLocateFromPerf(member.targetRef, member.primaryMetric, {
-          pointId: member.targetPointId,
-          runId: member.targetRunId,
-          cell: { scope: "samples", metric: member.primaryMetric, stat: "Avg" },
-        });
-        return;
-      }
-      const targetSide: Side = kind === "lost" ? "B" : "A";
-      const targetSource = targetSide === "B" ? sweep.activeSourceB : sweep.activeSourceA;
-      const targetReport = targetSide === "B" ? sweep.reportB : sweep.reportA;
-      if (!targetSource || !targetReport) return;
-      const lc = targetSource.requests.find((r) => r.id === reqId);
-      if (!lc) return;
-      const primaryMetric = resolvePrimaryViolatingMetric(lc, slo);
-      handleLocateFromPerf(
-        {
-          runId: targetReport.runId,
-          reqId: lc.id,
-          sourceKey: member?.sourceKey ?? `req:${lc.id}`,
-          intervalIndex: null,
-          eventId: null,
-          lane: null,
-          stepIndex: null,
-          rangeMs: null,
-          value: 0,
-          weight: 1,
-        },
-        primaryMetric,
-        {
-          pointId: targetReport.pointId,
-          runId: targetReport.runId,
-          cell: { scope: "samples", metric: primaryMetric, stat: "Avg" },
-        },
-      );
-    },
-    [sweep, slo, handleLocateFromPerf],
-  );
-
-  const handleJumpToLivePoint = useCallback(
-    async (point: LoadPoint) => {
-      if (point.evidence.kind !== "sim") return;
-      let targetSource: WorkbenchPlayableSource | null =
-        point.side === "B" ? sweep.activeSourceB : sweep.activeSourceA;
-      if (!targetSource) {
-        const entry = point.side === "B" ? sweep.activeEntryB : sweep.activeEntryA;
-        if (entry) targetSource = await sweep.hydrateEntry(entry);
-      }
-      if (!targetSource) return;
-      const anchor = resolveDefaultLiveAnchorV25(targetSource);
-      setPlaying(false);
-      setLayerLensTarget(null);
-      setActiveFocusEventId(null);
-      setOriginContext({
-        pointId: point.id,
-        metric: "Goodput",
-        column: "value",
-        scrollTop: capturePerfScrollTop(),
-        perfViewMode,
-        reportSubView,
-        axisKind: perfAxisKind,
-        side: point.side,
-        selectedXValue: sweep.selectedXValue,
-      });
-      const targetDepReport = point.side === "B" && reportB ? reportB : reportA;
-      setDrilledLiveState({
-        source: targetSource,
-        contextSig: `${computeSweepConfigKey(targetDepReport)}|${drillWorkloadSig}`,
-      });
-      setDrilledFocus(null);
-      setSide(point.side);
-      setClockMs(anchor.clockMs);
-      setFocusedReqId(anchor.reqId);
-      setViewRangeMs(undefined);
-      anchoredRunIdRef.current = targetSource.identity.runId;
-      setView({ surface: "v25", stage: "live" });
-      syncUrl(
-        {
-          stage: "live",
-          modern: false,
-          side: point.side,
-          point,
-          clockMs: anchor.clockMs,
-          reqId: anchor.reqId,
-        },
-        "push",
-      );
-    },
-    [
-      sweep,
-      capturePerfScrollTop,
-      perfViewMode,
-      reportSubView,
-      perfAxisKind,
-      syncUrl,
-      reportA,
-      reportB,
-      drillWorkloadSig,
-    ],
-  );
-
-  const handleReturnToOriginCell = useCallback(() => {
-    setPlaying(false);
-    setLayerLensTarget(null);
-    const savedOrigin = originContext;
-    clearDrillState();
-    if (savedOrigin) {
-      setPerfViewMode(savedOrigin.perfViewMode);
-      setReportSubView(savedOrigin.reportSubView);
-      setPerfAxisKind(savedOrigin.axisKind);
-      setSide(savedOrigin.side);
-      if (savedOrigin.selectedXValue !== null) {
-        sweep.setSelectedXValue(savedOrigin.selectedXValue);
-      }
-      pendingRestoreScrollTopRef.current = savedOrigin.scrollTop;
-    }
-    setView({ surface: "v25", stage: "perf" });
-    syncUrl(
-      {
-        stage: "perf",
-        modern: false,
-        ...(savedOrigin ? { side: savedOrigin.side } : {}),
-      },
-      "push",
-    );
-  }, [originContext, sweep, syncUrl, clearDrillState]);
-
-  const handleEnterStepLens = useCallback(
-    (payload: EnterStepLensPayloadV25) => {
-      setPlaying(false);
-      setClockMs(payload.clockMs);
-      setFocusedReqId(payload.reqId);
-      const runId = activeLiveSource?.identity.runId ?? sweep.activeLoadPoint?.runId ?? null;
-      if (runId) {
-        const nextFocus: Focus = {
-          pointId: sweep.activeLoadPoint?.id ?? drilledFocus?.pointId ?? `live-${effectiveSide}`,
-          runId,
-          reqId: payload.reqId,
-          eventId: activeFocusEventId,
-          intervalIndex: payload.intervalIndex,
-          lane: payload.lane,
-          stepIndex: payload.stepIndex,
-          rank: null,
-          layer: payload.layerIndex,
-          opIndex: null,
-          clockMs: payload.clockMs,
-          rangeMs: payload.parentRangeMs,
-        };
-        syncUrl(
-          {
-            stage: "live",
-            clockMs: payload.clockMs,
-            reqId: payload.reqId,
-            focus: nextFocus,
-          },
-          "replace",
-        );
-      }
-    },
-    [activeLiveSource, sweep.activeLoadPoint, drilledFocus, effectiveSide, activeFocusEventId, syncUrl],
-  );
-
   const handleResetFromUnrecoverable = useCallback(() => {
     setPlaying(false);
     setColdRestoreActive(false);
@@ -1671,7 +979,8 @@ export function useWorkbenchController(prefetchers: {
     setCustomJobs(undefined);
     setExternalWorkload(null);
     setLoadDraft(null);
-    setSlo(defaultRuntimeLoad("pd").slo);
+    const defaultResetSlo = defaultRuntimeLoad("pd").slo;
+    setSlo(defaultResetSlo);
     setImportedAisBench(null);
     setMeasurement(null);
     setSessionOnlyImport(false);
@@ -1695,11 +1004,13 @@ export function useWorkbenchController(prefetchers: {
       align: "absolute",
       recipe: null,
       overridesA: DEPLOYMENT_DEFAULTS,
+      slo: defaultResetSlo,
+      modern: true,
       existingParams: searchParams,
     });
     cleanParams.set("wb.surface", "2");
     setSearchParams(cleanParams, { replace: true });
-  }, [searchParams, setSearchParams, clearDrillState]);
+  }, [searchParams, setSearchParams, clearDrillState, setPlaying]);
 
   const handleImportModelSelection = useCallback(
     ({ model, scriptText: script, overrides, load, jobs }: ModelSelection) => {
@@ -1707,7 +1018,12 @@ export function useWorkbenchController(prefetchers: {
         setLoadDraft(load);
         setSlo(load.slo);
         setCustomJobs(jobs);
+        setExternalWorkload(null);
         showModelDrawer(false);
+      } else {
+        setCustomJobs(jobs);
+        setExternalWorkload(null);
+        if (!jobs) setRawTrafficCsv(GLM52_SYNTHETIC_TRACE_CSV);
       }
       setPlaying(false);
       clearDrillState();
@@ -1736,6 +1052,7 @@ export function useWorkbenchController(prefetchers: {
           modelInput: model,
           baseline: overrides,
           overridesB: null,
+          externalWorkload: null,
           recipe: null,
           acceptTightBudgetRisk: false,
           ...(load ? { loadDraft: load, slo: load.slo } : {}),
@@ -1744,30 +1061,49 @@ export function useWorkbenchController(prefetchers: {
         "replace",
       );
     },
-    [stage, clearDrillState, syncUrl],
+    [stage, clearDrillState, syncUrl, setPlaying, setClockMs],
   );
 
   const handleSelectModelPreset = useCallback(
     (presetId: string) => {
-      setModelInput({ presetId });
+      const nextModel: WorkbenchModelInput = { presetId };
+      const nextOverrides: WorkbenchConfigOverrides = {};
+      setModelInput(nextModel);
       setScriptText(formatDefaultScriptForPreset(presetId));
-      setOverridesA({});
+      setOverridesA(nextOverrides);
       setOverridesB(null);
       setCustomJobs(undefined);
+      setRawTrafficCsv(GLM52_SYNTHETIC_TRACE_CSV);
       setExternalWorkload(null);
       setAcceptTightBudgetRisk(false);
       setSide("A");
       setActiveRecipe(null);
       setActivePrescriptionId(null);
       setPdCmdMismatchWarning(null);
+      setUrlNotice(null);
       setConnectorNote(null);
       clearDrillState();
       setLayerLensTarget(null);
       setImportedAisBench(null);
+      setMeasurement(null);
       setSessionOnlyImport(false);
       setRevision((r) => r + 1);
+      syncUrl(
+        {
+          stage,
+          side: "A",
+          modelInput: nextModel,
+          baseline: nextOverrides,
+          overridesB: null,
+          externalWorkload: null,
+          recipe: null,
+          acceptTightBudgetRisk: false,
+          sessionOnlyImport: false,
+        },
+        "push",
+      );
     },
-    [clearDrillState],
+    [stage, clearDrillState, syncUrl],
   );
 
   const handleApplyScript = useCallback(
@@ -1945,43 +1281,6 @@ export function useWorkbenchController(prefetchers: {
   ]);
 
   const classifiedParams = useMemo(() => buildClassifiedScriptParams(activeReport), [activeReport]);
-  const canJumpLiveFromPerf = Boolean(sweep.activeLoadPoint && sweep.activeLoadPoint.evidence.kind === "sim");
-  const perfJumpDisabledReason = useMemo(() => {
-    const ev = sweep.activeLoadPoint?.evidence;
-    if (!ev) return "请先选择有效负载点";
-    if (ev.kind === "physics") return "模型估算 · 无逐事件运行现场";
-    if (ev.kind === "measured" && ev.detail === "summary") return "仅汇总导入 · 无逐请求事件明细";
-    if (ev.kind === "blocked" || ev.kind === "unsupported") return "当前配置不可仿真";
-    if (ev.kind === "interpolation") return "插值点 · 无逐事件现场";
-    return null;
-  }, [sweep.activeLoadPoint]);
-
-  const perfDeltaSummary = useMemo(() => {
-    if (importedAisBench) {
-      return `已导入实测：${importedAisBench.importedReport.tool.sourceKey}`;
-    }
-    if (sweep.isSweeping && sweep.seriesA.length === 0) {
-      return "正在后台 Worker 扫描负载档位…";
-    }
-    const ptA = sweep.seriesA.find((p) => p.xValue === sweep.selectedXValue) ?? null;
-    const ptB = sweep.seriesB.find((p) => p.xValue === sweep.selectedXValue) ?? null;
-    if (ptA && ptB && ptA.summary.outputTokPerSec !== null && ptB.summary.outputTokPerSec !== null) {
-      const gpA = ptA.summary.goodputReqPerSec;
-      const gpB = ptB.summary.goodputReqPerSec;
-      const gpPart =
-        gpA !== null && gpB !== null ? ` · Goodput ${gpA.toFixed(3)}→${gpB.toFixed(3)} req/s` : "";
-      return `A→B 输出 ${ptA.summary.outputTokPerSec.toFixed(1)}→${ptB.summary.outputTokPerSec.toFixed(1)} tok/s${gpPart}`;
-    }
-    const singlePt = effectiveSide === "B" ? ptB : ptA;
-    if (singlePt && singlePt.summary.outputTokPerSec !== null) {
-      return `输出 ${singlePt.summary.outputTokPerSec.toFixed(1)} tok/s${
-        singlePt.summary.goodputReqPerSec !== null
-          ? ` · Goodput ${singlePt.summary.goodputReqPerSec.toFixed(3)} req/s`
-          : ""
-      }`;
-    }
-    return "03 性能与 AISBench 统计对账";
-  }, [importedAisBench, sweep.isSweeping, sweep.seriesA, sweep.seriesB, sweep.selectedXValue, effectiveSide]);
 
   const deployDeficitLabel = useMemo(() => {
     const kv = activeProjection.kvAdmission;
@@ -2001,6 +1300,11 @@ export function useWorkbenchController(prefetchers: {
 
   return {
     searchParams,
+    initialParsed,
+    parsedAnchorRef,
+    anchoredRunIdRef,
+    v25BridgeRef,
+    pendingClockMsRef,
     modelPresets,
     backTarget,
     viewport,
@@ -2023,49 +1327,44 @@ export function useWorkbenchController(prefetchers: {
     effectiveOverridesB,
     acceptTightBudgetRisk,
     stage,
+    modern,
     runtime,
+    setView,
     effectiveSide,
     hasSideB,
     setSide,
     reportA,
+    reportB,
     activeReport,
     runtimeLoad,
     changeLoad,
     replayMemory,
     projectionA,
+    projectionB,
     activeProjection,
     activePrescriptionId,
     canEnterLiveFromDeploy,
     isConditionalSim,
     calibratedOverrides,
+    coldRestoreActive,
+    setColdRestoreActive,
     restoreState,
+    setRestoreState,
     selectedPool,
     setSelectedPool,
-    liveMode,
-    displayClockMs,
-    displayFocusedReqId,
-    focusedInstanceId,
+    selectedAxisX,
+    focusedReqId,
     setFocusedReqId,
+    focusedInstanceId,
     setFocusedInstanceId,
-    setClockMs,
     viewRangeMs,
     setViewRangeMs,
-    playing,
-    setPlaying,
-    playbackSpeed,
-    setPlaybackSpeed,
-    durationMs,
+    activeFocusEventId,
+    setActiveFocusEventId,
     layerLensTarget,
     setLayerLensTarget,
-    live,
-    sweep,
-    activeLiveSource,
-    validDrilledLiveSource,
-    comparisonLiveSource,
-    isolatedBaselineSource,
-    liveSnapshot,
-    liveMetricsSoFar: liveSnapshot?.metricsSoFar ?? null,
-    originContext,
+    setPlaying,
+    setClockMs,
     perfAxisKind,
     setPerfAxisKind,
     perfWorkloadPreset,
@@ -2076,6 +1375,7 @@ export function useWorkbenchController(prefetchers: {
     setReportSubView,
     slo,
     setSlo,
+    importedAisBench,
     importedTelemetryMeta: importedAisBench?.telemetryMeta ?? null,
     setImportedAisBench,
     setMeasurement,
@@ -2092,13 +1392,6 @@ export function useWorkbenchController(prefetchers: {
     syncUrl,
     setStage,
     handleIntentPrefetch,
-    handleChangeLiveMode,
-    handleRequestIsolatedRerun,
-    handleLocateFromPerf,
-    handleSelectMigrationReq,
-    handleJumpToLivePoint,
-    handleReturnToOriginCell,
-    handleEnterStepLens,
     handleResetFromUnrecoverable,
     handleImportModelSelection,
     handleSelectModelPreset,
@@ -2110,10 +1403,9 @@ export function useWorkbenchController(prefetchers: {
     modelShortLabel,
     topologySummary,
     classifiedParams,
-    canJumpLiveFromPerf,
-    perfJumpDisabledReason,
-    perfDeltaSummary,
     deployDeficitLabel,
     shellStyle,
   };
 }
+
+export type WorkbenchControllerResult = ReturnType<typeof useWorkbenchController>;

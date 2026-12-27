@@ -12,7 +12,6 @@ import {
   getCardMaxRanksPerNode,
   validDeviceTotal,
 } from "../../../modelspec/deployCards";
-import { blocksAtLength } from "../../../modelspec/kvAdmission";
 import { isModelslimLoaded } from "../../../modelspec/modelslim";
 import { evaluatePdDeployPlan, type PdDeployPlanReport } from "../../../modelspec/pdDeployCalculator";
 import { type AscendSupport, ascendSupport } from "../../../modelspec/support";
@@ -25,6 +24,7 @@ import {
   buildPlanRankMemories,
   buildRankBindings,
   buildRoleDeployments,
+  maxBlocksAcrossPagedStages,
 } from "../workbenchV2Deployment";
 import { parseWorkbenchScript, resolveWorkbenchModel } from "./scriptParser";
 import {
@@ -557,7 +557,9 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
     decode = false,
   ) => {
     const poolCardId = decode ? (effectiveConfig.decodeCardId ?? cardId) : cardId;
-    const poolPrecision = decode ? (effectiveConfig.decodeWeightPrecision ?? weightPrecision) : weightPrecision;
+    const poolPrecision = decode
+      ? (effectiveConfig.decodeWeightPrecision ?? weightPrecision)
+      : weightPrecision;
     const poolTotalDeviceGiB = decode
       ? (effectiveConfig.decodeTotalDeviceGiB ?? totalDeviceGiB)
       : totalDeviceGiB;
@@ -717,20 +719,20 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
     ? buildPdBoundaryChecks(pdPlan, jobs)
     : Object.freeze([]);
 
-  const bottleneckRank = ranks.find((r) => r.isBottleneckStage) ?? ranks[0];
-  const stageSlice =
-    (bottleneckRank ? q2.ppStageSlices?.[bottleneckRank.pp] : undefined) ?? q2.ppStageSlices?.[0];
-  const blocksForTokens = (tokens: number): number =>
-    stageSlice ? blocksAtLength(stageSlice.layout, tokens) : Math.ceil(tokens / q2.effectiveBlockSize);
+  const blocksForTokens = (tokens: number): number => maxBlocksAcrossPagedStages(q2, tokens);
+  const decodeQ2 = decodePlan?.fourQuestions.q2Capacity;
 
   const longestJobTokens = jobs.reduce((mx, j) => Math.max(mx, j.input + j.output), 0);
   const longestResidentTokens = jobs.reduce((mx, j) => Math.max(mx, j.input + j.output - 1), 0);
   const blocksNeededForLongestJob = longestResidentTokens > 0 ? blocksForTokens(longestResidentTokens) : 0;
+  const decodeBlocksNeededForLongestJob =
+    decodeQ2 !== undefined && longestResidentTokens > 0
+      ? maxBlocksAcrossPagedStages(decodeQ2, longestResidentTokens)
+      : 0;
 
   const visibleInsufficient =
     Boolean(effectiveConfig.visibleDevices) &&
     effectiveConfig.visibleDevices!.length < Math.min(perNode, tpSize * dpSize * ppSize * pcpSize);
-  const decodeQ2 = decodePlan?.fourQuestions.q2Capacity;
   const primaryInsufficient = q2.oomStatus === "insufficient_for_single_max_len_seq";
   const decodeInsufficient = decodeQ2?.oomStatus === "insufficient_for_single_max_len_seq";
   const isOverBudgetOom = (status: typeof q2.oomStatus | undefined): boolean =>
@@ -885,7 +887,7 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
   const traceExceedsLen = longestJobTokens > maxModelLen;
   const traceExceedsBlocks =
     blocksNeededForLongestJob > q2.usableBlocksPoint ||
-    (decodeQ2 !== undefined && blocksNeededForLongestJob > decodeQ2.usableBlocksPoint);
+    (decodeQ2 !== undefined && decodeBlocksNeededForLongestJob > decodeQ2.usableBlocksPoint);
   const srfInvalid = Boolean(shortRequestFirst?.enabled) && version !== "v0.30.0";
 
   const unsupportedSupportEntry =
@@ -940,19 +942,23 @@ export function evaluateWorkbenchDeployment(input?: WorkbenchDeploymentInput): W
       rationale: `每 DP 通道可用 ${q2.usableBlocksPoint} 个 KV 块（单条满上下文需 ${q2.blocksPerMaxSeq} 块，最长请求需 ${blocksNeededForLongestJob} 块），可启动确定性事件推演。`,
     });
   } else if (primaryInsufficient || decodeInsufficient) {
+    const badQ2 = primaryInsufficient ? q2 : decodeQ2!;
+    const badBlocksForTokens = (tokens: number): number => maxBlocksAcrossPagedStages(badQ2, tokens);
     const minValid = Math.max(2048, longestJobTokens);
     const candidateLens = [8192, 16384, 32768, 65536, 4096, 2048].filter(
       (len) =>
-        len >= minValid && len <= model.spec.maxPosition && blocksForTokens(len) <= q2.usableBlocksPoint,
+        len >= minValid &&
+        len <= model.spec.maxPosition &&
+        badBlocksForTokens(len) <= badQ2.usableBlocksPoint,
     );
     const recLen =
       candidateLens[0] ??
-      Math.min(model.spec.maxPosition, Math.floor(q2.usableBlocksPoint * q2.effectiveBlockSize));
-    if (recLen >= longestJobTokens && blocksForTokens(recLen) <= q2.usableBlocksPoint) {
+      Math.min(model.spec.maxPosition, Math.floor(badQ2.usableBlocksPoint * badQ2.effectiveBlockSize));
+    if (recLen >= longestJobTokens && badBlocksForTokens(recLen) <= badQ2.usableBlocksPoint) {
       recommendedAction = Object.freeze({
         kind: "adjust-max-model-len",
         label: `改按 ${recLen.toLocaleString("en-US")} 上下文试算`,
-        rationale: `当前 ${maxModelLen.toLocaleString("en-US")} 上下文需 ${q2.blocksPerMaxSeq} 块 > 可用 ${q2.usableBlocksPoint} 块；流量最长请求仅 ${longestJobTokens} Token（${blocksNeededForLongestJob} 块），下调 --max-model-len 至 ${recLen}（需 ${blocksForTokens(recLen)} 块）即可通过准入校验。`,
+        rationale: `当前 ${maxModelLen.toLocaleString("en-US")} 上下文需 ${badQ2.blocksPerMaxSeq} 块 > 可用 ${badQ2.usableBlocksPoint} 块；流量最长请求仅 ${longestJobTokens} Token（${badBlocksForTokens(longestResidentTokens)} 块），下调 --max-model-len 至 ${recLen}（需 ${badBlocksForTokens(recLen)} 块）即可通过准入校验。`,
         patch: Object.freeze({ maxModelLen: recLen }),
       });
     } else {

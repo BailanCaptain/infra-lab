@@ -1,0 +1,377 @@
+import { catalog } from "../../../sim/modelspec/catalog";
+import type { WeightPrecision } from "../../../sim/modelspec/deployCalculator";
+import { ASCEND_CALC_CARDS } from "../../../sim/modelspec/deployCards";
+import { blocksAtLength } from "../../../sim/modelspec/kvAdmission";
+import { EXTENDED_MODEL_PRESETS } from "../../../sim/modelspec/modelResolution";
+import {
+  GLM52_BASELINE_SCRIPT,
+  GLM52_CHALLENGE_ID,
+  GLM52_SYNTHETIC_TRACE_CSV,
+} from "../../../sim/pareto/a3/glm52ChallengePreset";
+import {
+  checkWorkbenchDeploymentBounds,
+  clearWorkbenchDeploymentCache,
+  evaluateWorkbenchDeployment,
+} from "../../../sim/pareto/a3/trace/deploymentEvaluator";
+import { parseWorkbenchScript, parseWorkbenchTrafficCsv } from "../../../sim/pareto/a3/trace/scriptParser";
+import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "../../../sim/pareto/a3/trace/types";
+import { isAscendTargetVersion } from "../../../sim/rules/types";
+import {
+  buildHardwareDeployHrefV2,
+  buildOverlayV2FromPdReport,
+  buildOverlayV2FromSinglePlan,
+  type DeployOverlayModelKey,
+  MAX_DEPLOY_OVERLAY_RANKS,
+} from "../../model/hardwareDeployOverlay";
+import { serializeCustomModelForShare } from "../workbenchHandoff";
+import type { ClassifiedScriptParam, WorkbenchTopologyMode } from "./types";
+
+export {
+  ASCEND_CALC_CARDS,
+  checkWorkbenchDeploymentBounds,
+  clearWorkbenchDeploymentCache,
+  evaluateWorkbenchDeployment,
+  GLM52_BASELINE_SCRIPT,
+  GLM52_CHALLENGE_ID,
+  GLM52_SYNTHETIC_TRACE_CSV,
+  parseWorkbenchScript,
+  parseWorkbenchTrafficCsv,
+};
+
+export interface WorkbenchModelPresetOption {
+  readonly id: string;
+  readonly displayName: string;
+  readonly badge: string;
+  readonly numLayers: number;
+  readonly isMoe: boolean;
+  readonly visionConfigOmitted: boolean;
+}
+
+export function listWorkbenchModelPresets(): readonly WorkbenchModelPresetOption[] {
+  const challenge: WorkbenchModelPresetOption = {
+    id: GLM52_CHALLENGE_ID,
+    displayName: "GLM-5.2 (W8A8 实测基线包)",
+    badge: "78L · DSA+MoE",
+    numLayers: 78,
+    isMoe: true,
+    visionConfigOmitted: false,
+  };
+  const fromCatalog: WorkbenchModelPresetOption[] = catalog.map((m) => {
+    const firstAtt = m.spec.layers[0]?.attention.kind ?? "gqa";
+    const attTag =
+      firstAtt === "dsa" ? "DSA" : firstAtt === "mla" ? "MLA" : firstAtt === "linear_kda" ? "KDA" : "GQA";
+    const vlm = Boolean(m.spec.visionConfigOmitted);
+    return {
+      id: m.id,
+      displayName: m.name,
+      badge: `${m.spec.numLayers}L · ${attTag}${m.moe ? "+MoE" : ""}${vlm ? " · 仅文本主干" : ""}`,
+      numLayers: m.spec.numLayers,
+      isMoe: m.moe,
+      visionConfigOmitted: vlm,
+    };
+  });
+  return [challenge, ...fromCatalog];
+}
+
+export function formatPrecisionLabel(precision: WeightPrecision): string {
+  switch (precision) {
+    case "w8a8_dynamic":
+      return "W8A8 Dynamic";
+    case "w8a8":
+      return "W8A8";
+    case "w8a8sc_310p":
+      return "W8A8SC";
+    case "w4a8":
+      return "W4A8";
+    case "fp8_block":
+      return "FP8 Block";
+    case "fp16":
+      return "FP16";
+    case "bf16":
+      return "BF16";
+    default:
+      return String(precision).toUpperCase();
+  }
+}
+
+export function buildClassifiedScriptParams(
+  report: WorkbenchDeploymentReport,
+): readonly ClassifiedScriptParam[] {
+  const entries = report.scriptAudit?.entries ?? [];
+  return entries.map((entry, idx) => ({
+    key: `${entry.name}-${entry.line}-${idx}`,
+    rawFlagOrEnv: entry.name,
+    rawValue: entry.rawValue,
+    scriptValue: entry.scriptValue,
+    ...(entry.effectiveValue !== undefined ? { effectiveValue: entry.effectiveValue } : {}),
+    ...(entry.isOverridden ? { isOverridden: true } : {}),
+    tier: entry.tier,
+    summary: `${entry.impact}：${entry.explanation}`,
+  }));
+}
+
+export function buildPdGatewayAbOverrides(
+  current: WorkbenchConfigOverrides,
+  apiReplicas = 1,
+): { readonly a: WorkbenchConfigOverrides; readonly b: WorkbenchConfigOverrides } {
+  const shared: WorkbenchConfigOverrides = {
+    ...current,
+    topology: "pd",
+    pdGatewayApiReplicas: Math.max(1, Math.floor(apiReplicas)),
+  };
+  return {
+    a: { ...shared, pdGatewayPolicy: "round-robin-proxy" },
+    b: { ...shared, pdGatewayPolicy: "motor-kv-aware" },
+  };
+}
+
+export function buildCleanPdChallengeOverrides(
+  variant: "2P1D" | "1P2D",
+  currentOverrides?: WorkbenchConfigOverrides,
+): WorkbenchConfigOverrides {
+  return {
+    ...(currentOverrides?.cardId ? { cardId: currentOverrides.cardId } : {}),
+    topology: "pd",
+    maxModelLen: 8192,
+    maxNumBatchedTokens: 8192,
+    maxNumSeqs: 4,
+    prefillInstances: variant === "2P1D" ? 2 : 1,
+    decodeInstances: variant === "2P1D" ? 1 : 2,
+    payloadGiBps: 20,
+    pdGatewayPolicy: "round-robin-proxy",
+    pdGatewayApiReplicas: 1,
+  };
+}
+
+export function extractCleanPdPoolOverrides(
+  overrides?: WorkbenchConfigOverrides,
+): Partial<WorkbenchConfigOverrides> {
+  if (!overrides) return {};
+  return {
+    ...(overrides.prefillInstances !== undefined ? { prefillInstances: overrides.prefillInstances } : {}),
+    ...(overrides.decodeInstances !== undefined ? { decodeInstances: overrides.decodeInstances } : {}),
+    ...(overrides.decodeTpSize !== undefined ? { decodeTpSize: overrides.decodeTpSize } : {}),
+    ...(overrides.decodeDpSize !== undefined ? { decodeDpSize: overrides.decodeDpSize } : {}),
+    ...(overrides.decodeDpLocalSize !== undefined ? { decodeDpLocalSize: overrides.decodeDpLocalSize } : {}),
+    ...(overrides.decodePpSize !== undefined ? { decodePpSize: overrides.decodePpSize } : {}),
+    ...(overrides.decodePcpSize !== undefined ? { decodePcpSize: overrides.decodePcpSize } : {}),
+    ...(overrides.decodeDcpSize !== undefined ? { decodeDcpSize: overrides.decodeDcpSize } : {}),
+    ...(overrides.decodeEnableEp !== undefined ? { decodeEnableEp: overrides.decodeEnableEp } : {}),
+    ...(overrides.decodeVisibleDevices !== undefined
+      ? { decodeVisibleDevices: overrides.decodeVisibleDevices }
+      : {}),
+    ...(overrides.decodeMaxNumBatchedTokens !== undefined
+      ? { decodeMaxNumBatchedTokens: overrides.decodeMaxNumBatchedTokens }
+      : {}),
+    ...(overrides.decodeMaxNumSeqs !== undefined ? { decodeMaxNumSeqs: overrides.decodeMaxNumSeqs } : {}),
+    ...(overrides.decodeGpuMemoryUtilization !== undefined
+      ? { decodeGpuMemoryUtilization: overrides.decodeGpuMemoryUtilization }
+      : {}),
+    ...(overrides.decodeMaxModelLen !== undefined ? { decodeMaxModelLen: overrides.decodeMaxModelLen } : {}),
+    ...(overrides.payloadGiBps !== undefined ? { payloadGiBps: overrides.payloadGiBps } : {}),
+    ...(overrides.pdGatewayPolicy !== undefined ? { pdGatewayPolicy: overrides.pdGatewayPolicy } : {}),
+    ...(overrides.pdGatewayApiReplicas !== undefined
+      ? { pdGatewayApiReplicas: overrides.pdGatewayApiReplicas }
+      : {}),
+    ...(overrides.maxNumSeqs !== undefined ? { maxNumSeqs: overrides.maxNumSeqs } : {}),
+  };
+}
+
+export function buildCleanTopologySwitchOverrides(
+  nextTopo: WorkbenchTopologyMode,
+  safeMaxModelLen: number,
+  currentOverrides?: WorkbenchConfigOverrides,
+  savedPdPool?: Partial<WorkbenchConfigOverrides>,
+): WorkbenchConfigOverrides {
+  const {
+    instanceCount,
+    prefillInstances,
+    decodeInstances,
+    decodeTpSize: _dTp,
+    decodeDpSize: _dDp,
+    decodeDpLocalSize: _dDpLocal,
+    decodePpSize: _dPp,
+    decodePcpSize: _dPcp,
+    decodeDcpSize: _dDcp,
+    decodeEnableEp: _dEp,
+    decodeVisibleDevices: _dVis,
+    decodeMaxNumBatchedTokens: _dBatch,
+    decodeMaxNumSeqs: _dSeqs,
+    decodeGpuMemoryUtilization: _dMem,
+    decodeMaxModelLen: _dMaxLen,
+    payloadGiBps,
+    kvConnector: _kvConn,
+    pdGatewayPolicy,
+    pdGatewayApiReplicas,
+    topology: prevTopo,
+    maxNumBatchedTokens,
+    maxNumSeqs,
+    ...shared
+  } = currentOverrides ?? {};
+
+  if (nextTopo === "pd") {
+    if (savedPdPool && Object.keys(savedPdPool).length > 0) {
+      return {
+        ...shared,
+        ...savedPdPool,
+        topology: "pd",
+        maxModelLen: safeMaxModelLen,
+        ...(maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens } : {}),
+      };
+    }
+    return {
+      ...shared,
+      topology: "pd",
+      maxModelLen: safeMaxModelLen,
+      maxNumBatchedTokens: maxNumBatchedTokens ?? 8192,
+      maxNumSeqs: prevTopo === "mixed" && maxNumSeqs === 64 ? 4 : (maxNumSeqs ?? 4),
+      prefillInstances: prefillInstances ?? 2,
+      decodeInstances: decodeInstances ?? 1,
+      payloadGiBps: payloadGiBps ?? 20,
+      pdGatewayPolicy: pdGatewayPolicy ?? "round-robin-proxy",
+      pdGatewayApiReplicas: pdGatewayApiReplicas ?? 1,
+    };
+  }
+  const nextMixedMaxNumSeqs = prevTopo === "pd" && maxNumSeqs === 4 ? 64 : maxNumSeqs;
+  return {
+    ...shared,
+    topology: "mixed",
+    instanceCount: instanceCount ?? 1,
+    maxModelLen: safeMaxModelLen,
+    ...(maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens } : {}),
+    ...(nextMixedMaxNumSeqs !== undefined ? { maxNumSeqs: nextMixedMaxNumSeqs } : {}),
+  };
+}
+
+export function computePeakWorkloadKvBlocks(report: WorkbenchDeploymentReport): number {
+  const q2 = report.primaryPlan.fourQuestions.q2Capacity;
+  const blocksForTokens = (tokens: number): number => {
+    const slices = q2.ppStageSlices;
+    if (!slices || slices.length === 0) return Math.ceil(tokens / Math.max(1, q2.effectiveBlockSize));
+    let maxBlocks = 0;
+    let sawPaged = false;
+    for (const slice of slices) {
+      const b = blocksAtLength(slice.layout, tokens);
+      if (b > 0) {
+        sawPaged = true;
+        if (b > maxBlocks) maxBlocks = b;
+      }
+    }
+    return sawPaged ? maxBlocks : blocksAtLength(slices[0]!.layout, tokens);
+  };
+  return report.jobs.reduce((sum, job) => sum + blocksForTokens(Math.max(1, job.input + job.output)), 0);
+}
+
+export function buildNativeHardwareOverlayParams(
+  report: WorkbenchDeploymentReport,
+  options?: {
+    readonly defaultLevel?: "1" | "2" | "auto";
+    readonly preserveParams?: URLSearchParams | undefined;
+  },
+): string | null {
+  if (report.hardware.totalRanks > MAX_DEPLOY_OVERLAY_RANKS) {
+    return null;
+  }
+  if (
+    report.decodePlan &&
+    report.decodePlan.fourQuestions.q2Capacity.currentTotalCards > MAX_DEPLOY_OVERLAY_RANKS
+  ) {
+    return null;
+  }
+  try {
+    const modelKey: DeployOverlayModelKey =
+      EXTENDED_MODEL_PRESETS.find((p) => p.id === report.model.id)?.overlayModelKey ??
+      (report.model.spec.layers.some((l) => l.attention.kind === "linear_kda")
+        ? "custom-kda"
+        : report.model.spec.layers.some((l) => l.attention.kvLoraRank)
+          ? "custom-mla"
+          : report.model.isMoe
+            ? "custom-moe"
+            : "custom-dense");
+
+    const cfg = report.effectiveConfig;
+    const preserveConnector = options?.preserveParams?.get("connector")?.trim();
+    const unsupportedConnMatch = cfg.exportBlockReasons
+      ?.map((r) => /^不支持的 P\/D KV 连接器 "([^"]+)"/.exec(r)?.[1])
+      .find((x): x is string => Boolean(x));
+    const rawConnector =
+      unsupportedConnMatch ??
+      (preserveConnector && /^[A-Za-z0-9._-]{1,64}$/.test(preserveConnector) ? preserveConnector : undefined);
+    const calcRoundTrip = {
+      ...(report.model.id && report.model.id !== "custom-hf-config" ? { presetId: report.model.id } : {}),
+      cardId: cfg.cardId,
+      ...(cfg.totalDeviceGiB !== undefined ? { totalDeviceGiB: cfg.totalDeviceGiB } : {}),
+      tpSize: cfg.tpSize,
+      ppSize: cfg.ppSize,
+      dpSize: cfg.dpSize,
+      pcp: cfg.pcpSize,
+      dcp: cfg.dcpSize,
+      enableEp: cfg.enableEp,
+      ...(cfg.dpLocalSize !== undefined ? { dpLocal: cfg.dpLocalSize } : {}),
+      ...(cfg.enableSharedExpertDp ? { enableSharedExpertDp: true } : {}),
+      ...(cfg.enableEplb ? { enableEplb: true } : {}),
+      ...(cfg.numRedundantExperts ? { numRedundantExperts: cfg.numRedundantExperts } : {}),
+      weightPrecision: cfg.weightPrecision,
+      ...(cfg.activationDtype ? { activationDtype: cfg.activationDtype } : {}),
+      kvCacheDtype: cfg.kvCacheDtype,
+      ...(cfg.weightNzMode !== undefined ? { weightNzMode: cfg.weightNzMode } : {}),
+      ...(cfg.blockSize !== undefined ? { blockSize: cfg.blockSize } : {}),
+      ...(cfg.hcclBuffsizeMiB !== undefined ? { hcclBuffsizeMiB: cfg.hcclBuffsizeMiB } : {}),
+      ...(cfg.useV2ModelRunner !== undefined ? { useV2ModelRunner: cfg.useV2ModelRunner } : {}),
+      ...(cfg.includeVisionEncoder ? { includeVisionEncoder: true } : {}),
+      ...(cfg.allowLongMaxModelLen ? { allowLongMaxModelLen: true } : {}),
+      ...(cfg.maxCudagraphCaptureSize !== undefined
+        ? { maxCudagraphCaptureSize: cfg.maxCudagraphCaptureSize }
+        : {}),
+      ...(cfg.pdGatewayPolicy ? { pdGatewayPolicy: cfg.pdGatewayPolicy } : {}),
+      ...(rawConnector ? { rawConnector } : {}),
+      ...(cfg.exportBlockReasons && cfg.exportBlockReasons.length > 0
+        ? { exportBlockReasons: cfg.exportBlockReasons }
+        : {}),
+      gpuMemoryUtilization: cfg.gpuMemoryUtilization,
+      maxModelLen: cfg.maxModelLen,
+      maxNumBatchedTokens: cfg.maxNumBatchedTokens,
+      maxNumSeqs: cfg.maxNumSeqs,
+      ...(cfg.cudagraphMode ? { cudagraphMode: cfg.cudagraphMode } : {}),
+      ...(isAscendTargetVersion(cfg.version) ? { version: cfg.version } : {}),
+    };
+
+    const payload = report.pdPlan
+      ? buildOverlayV2FromPdReport(report.pdPlan, {
+          modelKey,
+          modelDisplayName: report.model.displayName,
+          prefillVisibleDevices: report.primaryPlan.placement.order,
+          decodeVisibleDevices: report.decodePlan?.placement.order,
+          calc: calcRoundTrip,
+        })
+      : buildOverlayV2FromSinglePlan(report.primaryPlan, {
+          modelKey,
+          modelDisplayName: report.model.displayName,
+          instanceCount: cfg.instanceCount,
+          visibleDevices: report.primaryPlan.placement.order,
+          calc: calcRoundTrip,
+        });
+
+    const compact = report.model.source.compactConfigJson
+      ? serializeCustomModelForShare(report.model.source.compactConfigJson)
+      : null;
+    const link = buildHardwareDeployHrefV2(
+      payload,
+      options?.preserveParams,
+      compact?.ok ? compact.compact : null,
+    );
+    const queryPart = link.split("?")[1];
+    if (!queryPart) return null;
+    const params = new URLSearchParams(queryPart);
+    if (report.pdPlan) {
+      params.set("pool", "prefill");
+    }
+    const desiredLevel = options?.defaultLevel ?? "auto";
+    if (!report.pdPlan && report.hardware.totalNodes <= 1 && desiredLevel !== "auto") {
+      params.set("level", desiredLevel);
+    }
+    return params.toString();
+  } catch {
+    return null;
+  }
+}

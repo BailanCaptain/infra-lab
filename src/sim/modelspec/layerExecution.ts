@@ -136,6 +136,7 @@ export interface LayerExecutionPlan {
   readonly foldedRankCount: number;
   readonly kvMode: KvMode;
   readonly kvLabel: string;
+  readonly mlaSplit?: { readonly latentDim: number; readonly ropeDim: number } | undefined;
   readonly kvBeforeBytesPerRank: number;
   readonly kvAfterBytesPerRank: number;
   readonly kvWriteStepIndex: number;
@@ -1578,6 +1579,14 @@ export function buildLayerExecution(
     if (s.isCommStep) commStepCount += 1;
   }
 
+  const mlaSplit =
+    kvMode === "mla"
+      ? {
+          latentDim: a.kvLoraRank ?? 512,
+          ropeDim: a.qkRopeHeadDim !== undefined ? a.qkRopeHeadDim : 64,
+        }
+      : undefined;
+
   return {
     layerIndex: safeLayer,
     graph,
@@ -1596,6 +1605,7 @@ export function buildLayerExecution(
     foldedRankCount: Math.max(0, totalWidth - visibleRanks),
     kvMode,
     kvLabel,
+    ...(mlaSplit ? { mlaSplit } : {}),
     kvBeforeBytesPerRank: kvBeforePerRank,
     kvAfterBytesPerRank: kvAfterPerRank,
     kvWriteStepIndex,

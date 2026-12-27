@@ -1,3 +1,4 @@
+import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/customConfigResolution";
 import type { KvCacheDtype } from "../../../../../sim/modelspec/deployCalculator";
 import {
   ASCEND_CALC_CARD_ID_SET,
@@ -5,7 +6,6 @@ import {
   getAscendCalcCard,
   normalizeAscendCalcCardAlias,
 } from "../../../../../sim/modelspec/deployCards";
-import { resolveModelFromHfConfigJson } from "../../../../../sim/modelspec/modelResolution";
 import { WEIGHT_PRECISION_ID_SET, type WeightPrecision } from "../../../../../sim/modelspec/precisions";
 import {
   BOOLEAN_FIELD_KEYS,
@@ -16,13 +16,13 @@ import {
   sanitizeOverrideFieldValue,
   URL_CFG_ALLOWED_KEYS,
 } from "../../../../../sim/pareto/a3/experimentFieldRegistry";
-import type { LaneKey, RequestId, RunId } from "../../../../../sim/pareto/a3/workbenchContracts";
-import type { RuntimeLoad } from "../../../../../sim/pareto/a3/workbenchSnapshots";
 import {
   formatUnsupportedPdConnectorBlocker,
   normalizeSupportedPdConnector,
   type WorkbenchConfigOverrides,
-} from "../../../../../sim/pareto/a3/workbenchTrace";
+} from "../../../../../sim/pareto/a3/trace/types";
+import type { LaneKey, RequestId, RunId } from "../../../../../sim/pareto/a3/workbenchContracts";
+import { defaultRuntimeLoad, type RuntimeLoad } from "../../../../../sim/pareto/a3/workbenchSnapshots";
 import {
   type Axis,
   DEFAULT_V25_SLO,
@@ -39,7 +39,7 @@ import {
   type RuleVersion,
 } from "../../../../../sim/rules/types";
 import { preserveWikiBackParams } from "../../../workbenchHandoffStore";
-import { buildCleanPdChallengeOverrides } from "../../workbenchSimBridge";
+import { buildCleanPdChallengeOverrides } from "../../workbenchDeployBridge";
 
 export type GoldenRecipeIdV25 = "s1" | "s2" | "s3" | "s4" | "s5";
 
@@ -128,6 +128,7 @@ export interface SerializeV25UrlInput {
   readonly externalWorkload?: ExternalWorkloadV25 | null;
   readonly runtimeLoad?: RuntimeLoad | null;
   readonly slo?: Slo | null;
+  readonly modern?: boolean;
   readonly sessionOnlyImport?: boolean;
   readonly acceptTightBudgetRisk?: boolean;
   readonly existingParams?: URLSearchParams | null;
@@ -563,14 +564,14 @@ function areFieldValuesEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
-function isDefaultSlo(slo: Slo): boolean {
+function areSlosEqual(a: Slo, b: Slo): boolean {
   return (
-    slo.ttftMs === DEFAULT_V25_SLO.ttftMs &&
-    slo.tpotMs === DEFAULT_V25_SLO.tpotMs &&
-    slo.e2elMs === DEFAULT_V25_SLO.e2elMs &&
-    slo.maxItlMs === DEFAULT_V25_SLO.maxItlMs &&
-    slo.singleToken === DEFAULT_V25_SLO.singleToken &&
-    slo.requireUntruncated === DEFAULT_V25_SLO.requireUntruncated
+    a.ttftMs === b.ttftMs &&
+    a.tpotMs === b.tpotMs &&
+    a.e2elMs === b.e2elMs &&
+    a.maxItlMs === b.maxItlMs &&
+    a.singleToken === b.singleToken &&
+    a.requireUntruncated === b.requireUntruncated
   );
 }
 
@@ -592,6 +593,7 @@ function encodeCompactConfigRecipe(payload: {
   readonly externalWorkload?: ExternalWorkloadV25 | null;
   readonly runtimeLoad?: RuntimeLoad | null;
   readonly slo?: Slo | null;
+  readonly defaultSlo?: Slo | null;
 }):
   | { readonly ok: true; readonly json: string | null; readonly hasOmittedSessionFields: boolean }
   | { readonly ok: false; readonly overflow: true } {
@@ -647,7 +649,8 @@ function encodeCompactConfigRecipe(payload: {
     };
   }
   const activeSlo = payload.slo ?? payload.runtimeLoad?.slo ?? null;
-  if (activeSlo && !isDefaultSlo(activeSlo)) {
+  const targetDefaultSlo = payload.defaultSlo ?? DEFAULT_V25_SLO;
+  if (activeSlo && !areSlosEqual(activeSlo, targetDefaultSlo)) {
     compact.sl = {
       t: activeSlo.ttftMs,
       p: activeSlo.tpotMs,
@@ -925,6 +928,7 @@ const V25_OWNED_QUERY_KEYS: ReadonlySet<string> = new Set([
   "pCount",
   "dCount",
   "connector",
+  "pdGatewayPolicy",
   "inflight",
   "rank",
   "layer",
@@ -1179,8 +1183,8 @@ function parseExternalDeploymentOverrides(
       out.maxModelLen = maxLen;
     } else if (maxLenRaw) {
       notice = `URL 参数 maxLen=${params.get("maxLen")} 超出有效范围，已回退默认上下文长度。`;
-    } else if (stage === "live" && topoRaw !== "pd" && !hasCliCommand) {
-      // §6.3: `?stage=live` without explicit URL maxLen or CLI command keeps safe 8192
+    } else if (stage === "live" && topoRaw !== "pd" && !hasCliCommand && params.get("wb.surface") !== "2") {
+      // §6.3: legacy bare `?stage=live` without explicit URL maxLen, wb.surface=2, or CLI command keeps safe 8192
       out.maxModelLen = 8192;
     }
   }
@@ -1255,10 +1259,24 @@ function parseExternalDeploymentOverrides(
   if (dU !== null && dU >= 0.1 && dU <= 1.0) {
     out.decodeGpuMemoryUtilization = Number(dU.toFixed(4));
   }
+  const dHbmRaw = parseFiniteNumber(params.get("d.hbm"));
+  if (dHbmRaw !== null && dHbmRaw > 0 && dHbmRaw <= 1024) {
+    const dCardTotalGiB = getAscendCalcCard(
+      (out.decodeCardId as AscendCalcCardId | undefined) ?? effectiveCardId,
+    ).hbmGiB;
+    if (dHbmRaw <= dCardTotalGiB) {
+      out.decodeTotalDeviceGiB = Number(dHbmRaw.toFixed(4));
+    }
+  }
   const dMaxLenRaw = params.get("d.maxLen")?.trim().toLowerCase();
   if (dMaxLenRaw !== "auto") {
     const dMaxLen = parseBoundedInt(params.get("d.maxLen"), 32, 1_048_576);
     if (dMaxLen !== null) out.decodeMaxModelLen = dMaxLen;
+  }
+
+  const gwPolicyRaw = params.get("pdGatewayPolicy")?.trim();
+  if (gwPolicyRaw === "round-robin-proxy" || gwPolicyRaw === "motor-kv-aware") {
+    out.pdGatewayPolicy = gwPolicyRaw;
   }
 
   const connectorRaw = params.get("connector")?.trim();
@@ -1273,6 +1291,24 @@ function parseExternalDeploymentOverrides(
       ...((out.exportBlockReasons as readonly string[] | undefined) ?? []),
       formatUnsupportedPdConnectorBlocker(label),
     ];
+  }
+
+  const blockersRaw = params.get("wb.blockers")?.trim();
+  if (blockersRaw && blockersRaw.length <= 2400) {
+    try {
+      const parsedBlockers: unknown = JSON.parse(blockersRaw);
+      const checked = sanitizeOverrideField("exportBlockReasons", parsedBlockers);
+      if (checked.ok) {
+        const existing = (out.exportBlockReasons as readonly string[] | undefined) ?? [];
+        const merged: string[] = [...existing];
+        for (const item of checked.value as readonly string[]) {
+          if (!merged.includes(item) && merged.length < 8) merged.push(item);
+        }
+        if (merged.length > 0) out.exportBlockReasons = merged;
+      }
+    } catch {
+      // Ignore malformed wb.blockers
+    }
   }
 
   const overrides = out as WorkbenchConfigOverrides;
@@ -1514,6 +1550,8 @@ export function serializeV25UrlParams(input: SerializeV25UrlInput): URLSearchPar
     input.runtimeLoad ||
     input.slo
   ) {
+    const targetTopo: "mixed" | "pd" = input.overridesA?.topology === "pd" ? "pd" : "mixed";
+    const targetDefaultSlo = input.modern ? defaultRuntimeLoad(targetTopo).slo : DEFAULT_V25_SLO;
     const compactCfg = encodeCompactConfigRecipe({
       a: input.overridesA ?? null,
       b: input.overridesB ?? null,
@@ -1521,6 +1559,7 @@ export function serializeV25UrlParams(input: SerializeV25UrlInput): URLSearchPar
       externalWorkload: input.externalWorkload ?? null,
       runtimeLoad: input.runtimeLoad ?? null,
       slo: input.slo ?? null,
+      defaultSlo: targetDefaultSlo,
     });
     if (!compactCfg.ok) {
       markImported = true;

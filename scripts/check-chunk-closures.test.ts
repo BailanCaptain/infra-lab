@@ -294,6 +294,87 @@ describe("Production bundle static chunk-closure & preload invariants", () => {
     // 9. Sanity budget check: incremental HomePage JS above Entry stays well under 35 KiB gzip (was ~106 KiB)
     const homeAboveEntryGz = sumGzipBytes(graph, homeClosure, entryClosure);
     expect(homeAboveEntryGz).toBeLessThan(35 * 1024);
+
+    // 10. Wave 4 Track B — Zero Model/Workbench chunk back-edges & clean Stage 01 / modelspec / catalog decoupling
+    const modelCatalogChunk = findChunkByPrefix(graph.files, "ModelCatalogExplorer");
+    const modelCatalogClosure = collectStaticClosure(graph, [modelCatalogChunk]);
+    for (const forbidden of [
+      "qwen-frame",
+      "wiki-snapshot",
+      "hardwareDeployOverlay",
+      "sim-doctor",
+      "sim-yaml-ast",
+      "three-vendor",
+    ]) {
+      expect(
+        hasChunkWithPrefix(modelCatalogClosure, forbidden),
+        `ModelCatalogExplorer static closure must not pull ${forbidden}`,
+      ).toBeUndefined();
+    }
+
+    const modelSceneChunk = findChunkByPrefix(graph.files, "ModelScene");
+    const modelSceneClosure = collectStaticClosure(graph, [modelSceneChunk]);
+    expect(
+      hasChunkWithPrefix(modelSceneClosure, "ModelCatalogExplorer"),
+      "ModelScene must not have a chunk back-edge into ModelCatalogExplorer",
+    ).toBeUndefined();
+    expect(
+      hasChunkWithPrefix(modelSceneClosure, "sim-yaml-ast"),
+      "ModelScene must not statically pull sim-yaml-ast",
+    ).toBeUndefined();
+    expect(
+      hasChunkWithPrefix(modelSceneClosure, "model-scene-leaf"),
+      "ModelScene should consume leaf model-scene-leaf",
+    ).toBeDefined();
+
+    const mountDeployChunk = findChunkByPrefix(graph.files, "mountDeploymentScene");
+    const mountDeployClosure = collectStaticClosure(graph, [mountDeployChunk]);
+    expect(
+      hasChunkWithPrefix(mountDeployClosure, "InferenceWorkbench"),
+      "mountDeploymentScene must not have a chunk back-edge into InferenceWorkbench",
+    ).toBeUndefined();
+    expect(
+      hasChunkWithPrefix(mountDeployClosure, "sim-yaml-ast"),
+      "mountDeploymentScene must not statically pull sim-yaml-ast",
+    ).toBeUndefined();
+    expect(
+      hasChunkWithPrefix(mountDeployClosure, "wb-scene-leaf"),
+      "mountDeploymentScene should consume leaf wb-scene-leaf",
+    ).toBeDefined();
+
+    const simModelspecChunk = graph.files.find(
+      (f) => f.startsWith("sim-modelspec-") && !f.startsWith("sim-modelspec-extract-") && f.endsWith(".js"),
+    );
+    expect(simModelspecChunk, "dist/assets must emit sim-modelspec-*.js").toBeDefined();
+    const simModelspecClosure = collectStaticClosure(graph, [simModelspecChunk!]);
+    expect(
+      hasChunkWithPrefix(simModelspecClosure, "sim-yaml-ast"),
+      "sim-modelspec must not statically pull sim-yaml-ast",
+    ).toBeUndefined();
+    expect(
+      hasChunkWithPrefix(simModelspecClosure, "sim-modelspec-extract"),
+      "sim-modelspec must not depend on sim-modelspec-extract",
+    ).toBeUndefined();
+
+    const wbChunk = findChunkByPrefix(graph.files, "InferenceWorkbench");
+    const wbClosure = collectStaticClosure(graph, [wbChunk]);
+    for (const forbidden of [
+      "RuntimeStage",
+      "LegacyV25StageHost",
+      "ScoreStageV25",
+      "PerformanceStageV25",
+      "SettingsDrawer",
+      "aisBenchMetrics",
+      "workbenchV2Query",
+      "workbenchWorkerRuntime",
+      "three-vendor",
+      "wiki-snapshot",
+    ]) {
+      expect(
+        hasChunkWithPrefix(wbClosure, forbidden),
+        `InferenceWorkbench Stage 01 static closure must not pull ${forbidden}`,
+      ).toBeUndefined();
+    }
   });
 
   it("sanitizeSvgForBuild covers every SVG in wiki/diagrams/ with preserved <text>/<tspan> whitespace and rejects forged placeholders", () => {

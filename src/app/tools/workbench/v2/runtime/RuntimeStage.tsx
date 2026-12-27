@@ -1,7 +1,19 @@
 import "../../../../../design/workbench-v2-runtime.css";
 import { Box, ChartColumn, ChevronLeft, Pause, Play, Settings2 } from "lucide-react";
-import { lazy, type RefObject, Suspense, useEffect, useEffectEvent, useMemo, useState } from "react";
+import {
+  lazy,
+  memo,
+  type RefObject,
+  Suspense,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link } from "react-router";
+import type { WorkbenchConfigOverrides } from "@/sim/pareto/a3/trace/types";
 import { requestMetrics, summarizeRunTtftAttribution } from "@/sim/pareto/a3/workbenchRequestMetrics";
 import {
   durationOf,
@@ -15,10 +27,14 @@ import {
   stepTimes,
 } from "@/sim/pareto/a3/workbenchRuntime";
 import { DUAL_DECODE, type RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
-import type { WorkbenchConfigOverrides } from "@/sim/pareto/a3/workbenchTrace";
 import { classifyPdHandoffWaitAt } from "@/sim/pareto/a3/workbenchV2Query";
 import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
 import { isInteractiveOrEditableTarget } from "../../keyboard";
+import {
+  createPlaybackClockStore,
+  type PlaybackClockStore,
+  usePlaybackClock,
+} from "../../playbackClockStore";
 import { stepClockToNeighbor } from "../../v25/shell/workbenchV25State";
 import { HBM_CAUSAL_SEGMENT_META, type HbmCausalSegment } from "../deploy/causalHover";
 import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
@@ -338,67 +354,282 @@ function Conservation({ fact }: { fact: RuntimeFactSnapshot }) {
     </span>
   );
 }
+const MemoSensitivityProbeCard = memo(SensitivityProbeCard);
+
+function RuntimeHeaderTransport({
+  clockStore,
+  hasSource,
+  steps,
+  onSeek,
+}: {
+  clockStore: PlaybackClockStore;
+  hasSource: boolean;
+  steps: readonly number[];
+  onSeek: (ms: number) => void;
+}) {
+  const { clockMs, durationMs, playing, speed } = usePlaybackClock(clockStore);
+  return (
+    <div className="wb2-transport">
+      <button
+        type="button"
+        data-testid="wb2-play"
+        aria-label={playing ? "暂停" : "播放"}
+        disabled={!hasSource}
+        onClick={() => clockStore.togglePlay()}
+      >
+        {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
+      </button>
+      <output>{(clockMs / 1000).toFixed(2)}s</output>
+      <input
+        aria-label="回放时钟"
+        data-testid="wb2-scrub"
+        type="range"
+        min={0}
+        max={durationMs}
+        step="any"
+        value={clockMs}
+        disabled={!hasSource}
+        onPointerDown={() => clockStore.setPlaying(false)}
+        onChange={(e) => onSeek(Number(e.target.value))}
+      />
+      <button
+        type="button"
+        disabled={!hasSource || clockMs >= durationMs}
+        onClick={() => onSeek(nextStepAt(steps, clockMs))}
+      >
+        单步
+      </button>
+      <button
+        type="button"
+        aria-label="播放倍速"
+        onClick={() => clockStore.setSpeed((cur) => (cur === 4 ? 0.25 : cur * 2))}
+      >
+        {speed}×
+      </button>
+    </div>
+  );
+}
+
+function RuntimeConservation({
+  clockStore,
+  source,
+}: {
+  clockStore: PlaybackClockStore;
+  source: ReplaySource | null;
+}) {
+  const { clockMs } = usePlaybackClock(clockStore);
+  const fact = useMemo(() => (source ? runtimeFacts(source.src, clockMs) : null), [source, clockMs]);
+  return fact ? <Conservation fact={fact} /> : <span>计算负载点…</span>;
+}
+
+function RuntimeOperatorHost({
+  clockStore,
+  source,
+  laneIndex,
+  causalSegment,
+  onCausalSegmentChange,
+  choose,
+  back,
+}: {
+  clockStore: PlaybackClockStore;
+  source: ReplaySource;
+  laneIndex: number;
+  causalSegment: HbmCausalSegment | null;
+  onCausalSegmentChange?: ((seg: HbmCausalSegment | null) => void) | undefined;
+  choose: (lane: number) => void;
+  back: () => void;
+}) {
+  const { clockMs, playing } = usePlaybackClock(clockStore);
+  const fact = useMemo(() => runtimeFacts(source.src, clockMs), [source, clockMs]);
+  return (
+    <Suspense
+      fallback={
+        <div className="wb2-pending" role="status">
+          正在加载算子排布视图…
+        </div>
+      }
+    >
+      <LazyOperatorStage
+        replay={source}
+        fact={fact}
+        index={laneIndex}
+        transportPlaying={playing}
+        causalSegment={causalSegment}
+        onCausalSegmentChange={onCausalSegmentChange}
+        choose={choose}
+        back={back}
+      />
+    </Suspense>
+  );
+}
+
+function RuntimeLiveFlowView({
+  clockStore,
+  source,
+  pd,
+  load,
+  sweepX,
+  focus,
+  trace,
+  causalSegment,
+  onCausalSegmentChange,
+  onClearFocus,
+  onCompare,
+  seek,
+  pick,
+  inspect,
+}: {
+  clockStore: PlaybackClockStore;
+  source: ReplaySource;
+  pd: boolean;
+  load: RuntimeLoad;
+  sweepX: number;
+  focus: number | null;
+  trace: ReturnType<typeof requestMetrics> | null;
+  causalSegment: HbmCausalSegment | null;
+  onCausalSegmentChange?: ((seg: HbmCausalSegment | null) => void) | undefined;
+  onClearFocus: () => void;
+  onCompare: (variable?: "budget" | "ratio") => void;
+  seek: (ms: number) => void;
+  pick: (id: number) => void;
+  inspect: (lane: RuntimeLane) => void;
+}) {
+  const { clockMs, playing } = usePlaybackClock(clockStore);
+  const fact = useMemo(() => runtimeFacts(source.src, clockMs), [source, clockMs]);
+  const scene = useMemo(
+    () => ({
+      replay: source,
+      fact,
+      focus,
+      trace,
+      playing,
+      causalSegment,
+      seek,
+      pick,
+      inspect,
+    }),
+    [source, fact, focus, trace, playing, causalSegment, seek, pick, inspect],
+  );
+
+  return (
+    <>
+      <div className="wb2-live-top">
+        {trace ? (
+          <TraceStrip trace={trace} exit={onClearFocus} />
+        ) : causalSegment ? (
+          <div className="wb2-causal-banner" data-testid="wb2-runtime-causal-banner" role="status">
+            <span>
+              <strong>跨幕因果聚焦 · {HBM_CAUSAL_SEGMENT_META[causalSegment].fullLabel}</strong>：
+              {HBM_CAUSAL_SEGMENT_META[causalSegment].runtimeLink}
+            </span>
+            {onCausalSegmentChange && (
+              <button type="button" className="wb2-plain" onClick={() => onCausalSegmentChange(null)}>
+                清除聚焦 ×
+              </button>
+            )}
+          </div>
+        ) : (
+          <DiagnosisStrip fact={fact} source={source} load={load} x={sweepX} onCompare={onCompare} />
+        )}
+      </div>
+      {pd ? <PdFlow {...scene} /> : <MixedFlow {...scene} />}
+    </>
+  );
+}
+
 function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; source: ReplaySource | null }) {
   const { sweep, source, memory, night, load, onLoad, config: c, onPatch } = props;
+  const sectionRef = useRef<HTMLElement | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
   const [panel, open] = useState<"ab" | "report" | null>(null);
   const [bottomDeckTab, setBottomDeckTab] = useState<"perf" | "probe">("perf");
   const [abVariable, setAbVariable] = useState<"budget" | "ratio">("budget");
   const [laneIndex, inspectLane] = useState<number | null>(null);
-  const [playing, play] = useState(false);
-  const [clock, setClock] = useState(() =>
-    source ? (memory.current.get(source.id)?.clock ?? representativeClock(source.src)) : 0,
-  );
-  const [speed, setSpeed] = useState(() => (source ? (memory.current.get(source.id)?.speed ?? 1) : 1));
   const end = source?.src.playbackEndMs ?? 1;
   const steps = useMemo(() => (source ? stepTimes(source.src) : []), [source]);
-  const fact = useMemo(() => (source ? runtimeFacts(source.src, clock) : null), [source, clock]);
+  const clockStore = useMemo(
+    () =>
+      createPlaybackClockStore({
+        initialClockMs: source
+          ? (memory.current.get(source.id)?.clock ?? representativeClock(source.src))
+          : 0,
+        durationMs: end,
+        initialSpeed: source ? (memory.current.get(source.id)?.speed ?? 1) : 1,
+        minFrameIntervalMs: 14,
+        maxDeltaMs: 1000,
+      }),
+    [source, end, memory],
+  );
   const pd = c.topology === "pd";
   const measuring = !!props.experiment.measurement;
-  useEffect(() => {
-    if (!source) return;
-    const cache = memory.current;
-    cache.set(source.id, { clock, speed });
-    if (cache.size > 64) cache.delete(cache.keys().next().value!);
-  }, [clock, speed, source, memory]);
-  useEffect(() => {
-    if (!playing || !source) return;
-    let last = performance.now(),
-      id = 0;
-    const tick = (now: number) => {
-      if (document.hidden) {
-        last = now;
-      } else if (now - last >= 14) {
-        const dt = (now - last) * speed;
-        last = now;
-        setClock((t) => Math.min(end, t + dt));
-      }
-      id = requestAnimationFrame(tick);
-    };
-    id = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(id);
-  }, [playing, source, end, speed]);
-  useEffect(() => {
-    if (clock >= end) play(false);
-  }, [clock, end]);
 
-  function seek(ms: number) {
-    play(false);
-    setClock(Math.min(ms, end));
-  }
-  function choose(x: number) {
-    if (x !== sweep.x) onLoad({ ...load, [load.kind === "closed" ? "concurrency" : "qps"]: x });
-  }
+  useEffect(() => {
+    const syncDomAndMemory = () => {
+      const snap = clockStore.getSnapshot();
+      const el = sectionRef.current;
+      if (el) {
+        el.dataset.clock = String(snap.clockMs);
+        el.dataset.playing = String(snap.playing);
+      }
+      if (source) {
+        const cache = memory.current;
+        cache.set(source.id, { clock: snap.clockMs, speed: snap.speed });
+        if (cache.size > 64) cache.delete(cache.keys().next().value!);
+      }
+    };
+    syncDomAndMemory();
+    const unsub = clockStore.subscribe(syncDomAndMemory);
+    return () => {
+      unsub();
+      clockStore.dispose();
+    };
+  }, [clockStore, source, memory]);
+
+  const seek = useCallback(
+    (ms: number) => {
+      clockStore.seek(ms);
+    },
+    [clockStore],
+  );
+  const pause = useCallback(() => {
+    clockStore.setPlaying(false);
+  }, [clockStore]);
+  const choose = useCallback(
+    (x: number) => {
+      if (x !== sweep.x) onLoad({ ...load, [load.kind === "closed" ? "concurrency" : "qps"]: x });
+    },
+    [sweep.x, onLoad, load],
+  );
+  const pick = useCallback(
+    (id: number) => {
+      clockStore.setPlaying(false);
+      setFocus((prev) => (id === prev ? null : id));
+    },
+    [clockStore],
+  );
+  const inspect = useCallback(
+    (lane: RuntimeLane) => {
+      clockStore.setPlaying(false);
+      inspectLane(lane.ld.flatLaneIndex);
+    },
+    [clockStore],
+  );
+  const openCompare = useCallback(
+    (variable: "budget" | "ratio" = "budget") => {
+      clockStore.setPlaying(false);
+      setAbVariable(variable);
+      open("ab");
+    },
+    [clockStore],
+  );
+  const clearFocus = useCallback(() => setFocus(null), []);
+
   const selected = source?.src.requests.find((r) => r.id === focus);
   const trace = useMemo(
     () => (source && selected ? requestMetrics(source.src, selected) : null),
     [source, selected],
   );
-  const inspecting = laneIndex !== null && fact && source;
-  const togglePlayback = () => {
-    if (clock >= end) setClock(0);
-    play(!playing);
-  };
+  const inspecting = laneIndex !== null && Boolean(source);
   const shortcut = useEffectEvent((e: KeyboardEvent) => {
     if (
       !source ||
@@ -417,10 +648,11 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
       else return;
     } else {
       if (laneIndex !== null || isInteractiveOrEditableTarget(e.target)) return;
+      const curClock = clockStore.getSnapshot().clockMs;
       if (e.code === "Space") {
-        if (!e.repeat) togglePlayback();
-      } else if (e.key === "ArrowRight") seek(nextStepAt(steps, clock));
-      else if (e.key === "ArrowLeft") seek(stepClockToNeighbor(steps, clock, -1));
+        if (!e.repeat) clockStore.togglePlay();
+      } else if (e.key === "ArrowRight") seek(nextStepAt(steps, curClock));
+      else if (e.key === "ArrowLeft") seek(stepClockToNeighbor(steps, curClock, -1));
       else return;
     }
     e.preventDefault();
@@ -430,34 +662,17 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
     document.addEventListener("keydown", handle);
     return () => document.removeEventListener("keydown", handle);
   }, []);
-  const scene =
-    source && fact
-      ? {
-          replay: source,
-          fact,
-          focus,
-          trace,
-          playing,
-          causalSegment: props.causalSegment ?? null,
-          seek,
-          pick: (id: number) => {
-            play(false);
-            setFocus(id === focus ? null : id);
-          },
-          inspect: (lane: RuntimeLane) => {
-            play(false);
-            inspectLane(lane.ld.flatLaneIndex);
-          },
-        }
-      : null;
+
+  const initialClockSnap = clockStore.getSnapshot();
   return (
     <section
+      ref={sectionRef}
       className="wb2 wb2-live"
       data-testid="wb2-runtime"
       data-night={night}
-      data-playing={playing}
+      data-playing={initialClockSnap.playing}
       data-topology={c.topology}
-      data-clock={clock}
+      data-clock={initialClockSnap.clockMs}
       data-run={source?.src.identity.runId}
     >
       {panel || measuring ? (
@@ -474,7 +689,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
             experiment={props.experiment}
             initial={measuring ? "report" : (panel ?? "report")}
             initialVariable={abVariable}
-            clock={clock}
+            clock={clockStore.getSnapshot().clockMs}
             deploy={props.onDeploy}
             close={() => {
               open(null);
@@ -501,12 +716,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
               )}
               <Box size={23} strokeWidth={1.45} />
               infra-lab · 推理工作台
-              <ExperimentMenu
-                live
-                actions={props.experiment}
-                label={props.modelName}
-                pause={() => play(false)}
-              />
+              <ExperimentMenu live actions={props.experiment} label={props.modelName} pause={pause} />
               <small>{props.conditional ? "条件仿真" : "推演估算"}</small>
             </div>
             <nav data-testid="wb25-stage-tabs" aria-label="工作台视图">
@@ -517,64 +727,23 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                 02 运行与性能
               </button>
             </nav>
-            <div className="wb2-transport">
-              <button
-                type="button"
-                data-testid="wb2-play"
-                aria-label={playing ? "暂停" : "播放"}
-                disabled={!source}
-                onClick={togglePlayback}
-              >
-                {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
-              </button>
-              <output>{(clock / 1000).toFixed(2)}s</output>
-              <input
-                aria-label="回放时钟"
-                data-testid="wb2-scrub"
-                type="range"
-                min={0}
-                max={end}
-                step="any"
-                value={clock}
-                disabled={!source}
-                onPointerDown={() => play(false)}
-                onChange={(e) => seek(Number(e.target.value))}
-              />
-              <button
-                type="button"
-                disabled={!source || clock >= end}
-                onClick={() => seek(nextStepAt(steps, clock))}
-              >
-                单步
-              </button>
-              <button
-                type="button"
-                aria-label="播放倍速"
-                onClick={() => setSpeed(speed === 4 ? 0.25 : speed * 2)}
-              >
-                {speed}×
-              </button>
-            </div>
+            <RuntimeHeaderTransport
+              clockStore={clockStore}
+              hasSource={Boolean(source)}
+              steps={steps}
+              onSeek={seek}
+            />
           </header>
-          {inspecting && source && fact && laneIndex !== null ? (
-            <Suspense
-              fallback={
-                <div className="wb2-pending" role="status">
-                  正在加载算子排布视图…
-                </div>
-              }
-            >
-              <LazyOperatorStage
-                replay={source}
-                fact={fact}
-                index={laneIndex}
-                transportPlaying={playing}
-                causalSegment={props.causalSegment ?? null}
-                onCausalSegmentChange={props.onCausalSegmentChange}
-                choose={inspectLane}
-                back={() => inspectLane(null)}
-              />
-            </Suspense>
+          {inspecting && source && laneIndex !== null ? (
+            <RuntimeOperatorHost
+              clockStore={clockStore}
+              source={source}
+              laneIndex={laneIndex}
+              causalSegment={props.causalSegment ?? null}
+              onCausalSegmentChange={props.onCausalSegmentChange}
+              choose={inspectLane}
+              back={() => inspectLane(null)}
+            />
           ) : (
             <>
               <div className="wb2-summary wb2-live-tools">
@@ -630,16 +799,8 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                       </option>
                     ))}
                 </select>
-                {fact ? <Conservation fact={fact} /> : <span>计算负载点…</span>}
-                <button
-                  type="button"
-                  className="wb2-plain"
-                  onClick={() => {
-                    play(false);
-                    setAbVariable("budget");
-                    open("ab");
-                  }}
-                >
+                <RuntimeConservation clockStore={clockStore} source={source} />
+                <button type="button" className="wb2-plain" onClick={() => openCompare("budget")}>
                   <Settings2 size={15} /> 调参 A/B 对比
                 </button>
                 <button
@@ -647,60 +808,36 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                   className="wb2-plain"
                   disabled={!source}
                   onClick={() => {
-                    play(false);
+                    pause();
                     open("report");
                   }}
                 >
                   <ChartColumn size={15} /> 展开完整压测表
                 </button>
               </div>
-              {source && fact && scene ? (
+              {source ? (
                 <div
                   className="wb2-live-body"
                   data-testid="wb2-live-body"
                   data-trace={!!trace}
                   data-causal-segment={props.causalSegment ?? ""}
                 >
-                  <div className="wb2-live-top">
-                    {trace ? (
-                      <TraceStrip trace={trace} exit={() => setFocus(null)} />
-                    ) : props.causalSegment ? (
-                      <div
-                        className="wb2-causal-banner"
-                        data-testid="wb2-runtime-causal-banner"
-                        role="status"
-                      >
-                        <span>
-                          <strong>
-                            跨幕因果聚焦 · {HBM_CAUSAL_SEGMENT_META[props.causalSegment].fullLabel}
-                          </strong>
-                          ：{HBM_CAUSAL_SEGMENT_META[props.causalSegment].runtimeLink}
-                        </span>
-                        {props.onCausalSegmentChange && (
-                          <button
-                            type="button"
-                            className="wb2-plain"
-                            onClick={() => props.onCausalSegmentChange?.(null)}
-                          >
-                            清除聚焦 ×
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <DiagnosisStrip
-                        fact={fact}
-                        source={source}
-                        load={load}
-                        x={sweep.x}
-                        onCompare={(variable = "budget") => {
-                          play(false);
-                          setAbVariable(variable);
-                          open("ab");
-                        }}
-                      />
-                    )}
-                  </div>
-                  {pd ? <PdFlow {...scene} /> : <MixedFlow {...scene} />}
+                  <RuntimeLiveFlowView
+                    clockStore={clockStore}
+                    source={source}
+                    pd={pd}
+                    load={load}
+                    sweepX={sweep.x}
+                    focus={focus}
+                    trace={trace}
+                    causalSegment={props.causalSegment ?? null}
+                    onCausalSegmentChange={props.onCausalSegmentChange}
+                    onClearFocus={clearFocus}
+                    onCompare={openCompare}
+                    seek={seek}
+                    pick={pick}
+                    inspect={inspect}
+                  />
                   {trace ? (
                     <RequestTrace
                       key={trace.request.id}
@@ -708,11 +845,7 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                       trace={trace}
                       load={load}
                       seek={seek}
-                      compare={() => {
-                        play(false);
-                        setAbVariable("budget");
-                        open("ab");
-                      }}
+                      compare={() => openCompare("budget")}
                     />
                   ) : (
                     <div className="wb2-bottom-deck" data-testid="wb2-bottom-deck">
@@ -743,11 +876,13 @@ function Replay(props: Props & { sweep: ReturnType<typeof useRuntimeSweep>; sour
                           load={load}
                           choose={choose}
                           report={source.report}
-                          fact={fact}
+                          topology={c.topology}
+                          runId={source.src.identity.runId}
+                          clockStore={clockStore}
                           src={source.src}
                         />
                       ) : (
-                        <SensitivityProbeCard
+                        <MemoSensitivityProbeCard
                           docked
                           plan={source.src.deployment.primaryPlan}
                           baselinePdRatio={

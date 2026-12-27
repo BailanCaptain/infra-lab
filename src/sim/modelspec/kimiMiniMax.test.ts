@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
 import { analyzeParams, kvBytesPerTokenLayer } from "./analyze";
 import { type DeployPlanInput, evaluateDeployFit, evaluateDeployPlan } from "./deployCalculator";
+import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
 import { buildLayerGraph } from "./graph";
-import { extractStructuralHfConfig, parseHfConfig } from "./parseHfConfig";
+import { parseHfConfig } from "./parseHfConfig";
 import { requireSnapshot } from "./presets/snapshots";
 
 const read = (id: string) => requireSnapshot(id).raw;

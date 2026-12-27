@@ -4,11 +4,12 @@ import {
   type RunTtftAttribution,
   summarizeRunTtftAttribution,
 } from "@/sim/pareto/a3/workbenchRequestMetrics";
-import type { RuntimeFactSnapshot } from "@/sim/pareto/a3/workbenchRuntime";
+import { type RuntimeFactSnapshot, runtimeFacts } from "@/sim/pareto/a3/workbenchRuntime";
 import type { RuntimeLoad } from "@/sim/pareto/a3/workbenchSnapshots";
 import type { WorkbenchPlayableSource } from "@/sim/pareto/a3/workbenchV2Query";
 import type { SweepPointSummary } from "@/sim/pareto/a3/workbenchV25Contracts";
 import { chartScale, chartSlots, metricPath } from "@/viz2d/workbench/v2/performanceGeometry";
+import { type PlaybackClockStore, usePlaybackClock } from "../../playbackClockStore";
 import { usePlotBounds } from "./usePlotBounds";
 import type { useRuntimeSweep } from "./useRuntimeSweep";
 
@@ -363,21 +364,67 @@ const TTFT_LINES: Serie[] = [ttft];
 const TPOT_MIXED_LINES: Serie[] = [tpot, itl];
 const TPOT_PD_LINES: Serie[] = [tpot];
 
-export function PerformancePanel({
+function LivePeakKvSpan({
+  clockStore,
+  src,
+  fallbackFact,
+}: {
+  clockStore?: PlaybackClockStore | undefined;
+  src?: WorkbenchPlayableSource | undefined;
+  fallbackFact?: RuntimeFactSnapshot | undefined;
+}) {
+  if (clockStore && src) {
+    return <LivePeakKvSubscribed clockStore={clockStore} src={src} />;
+  }
+  const high = fallbackFact
+    ? Math.max(
+        0,
+        ...fallbackFact.lanes.map((l) => l.resource.usedBlocks / Math.max(1, l.resource.totalBlocks)),
+      )
+    : 0;
+  return <span>当前最高 KV {fmt(high * 100)}%</span>;
+}
+
+function LivePeakKvSubscribed({
+  clockStore,
+  src,
+}: {
+  clockStore: PlaybackClockStore;
+  src: WorkbenchPlayableSource;
+}) {
+  const snap = usePlaybackClock(clockStore);
+  const fact = runtimeFacts(src, snap.clockMs);
+  const high = Math.max(
+    0,
+    ...fact.lanes.map((l) => l.resource.usedBlocks / Math.max(1, l.resource.totalBlocks)),
+  );
+  return <span>当前最高 KV {fmt(high * 100)}%</span>;
+}
+
+export const PerformancePanel = memo(function PerformancePanel({
   report,
   fact,
+  topology: explicitTopology,
+  runId: explicitRunId,
+  clockStore,
   src,
   ...plot
-}: PlotProps & { report: AisBenchPerfReport; fact: RuntimeFactSnapshot; src?: WorkbenchPlayableSource }) {
-  const mixed = fact.topology === "mixed";
+}: PlotProps & {
+  report: AisBenchPerfReport;
+  fact?: RuntimeFactSnapshot | undefined;
+  topology?: "pd" | "mixed" | undefined;
+  runId?: string | undefined;
+  clockStore?: PlaybackClockStore | undefined;
+  src?: WorkbenchPlayableSource | undefined;
+}) {
+  const topology = explicitTopology ?? src?.topology ?? fact?.topology ?? "pd";
+  const runId = explicitRunId ?? src?.identity.runId ?? fact?.runId;
+  const mixed = topology === "mixed";
   const sloTtft = report.slo?.ttftMs ?? null;
   const attribution = useMemo(() => (src ? summarizeRunTtftAttribution(src, sloTtft) : null), [src, sloTtft]);
   const totals = report.totals;
   const axis = plot.load.kind === "closed" ? "并发度 C" : "到达率 QPS";
   const loadLabel = plot.load.kind === "closed" ? `并发 C=${plot.x}` : `${plot.x} QPS`;
-  const high = Math.max(
-    ...fact.lanes.map((l) => l.resource.usedBlocks / Math.max(1, l.resource.totalBlocks)),
-  );
   const goodputVal = totals.Goodput.scalar.value;
   const rpsVal = totals.RequestThroughput.scalar.value;
   const goodputLow = goodputVal !== null && rpsVal !== null && rpsVal > 0 && goodputVal < rpsVal * 0.7;
@@ -424,13 +471,13 @@ export function PerformancePanel({
   ]);
 
   return (
-    <section className="wb2-performance" data-testid="wb2-performance" data-run={fact.runId}>
+    <section className="wb2-performance" data-testid="wb2-performance" data-run={runId}>
       <div className="wb2-table-wrap">
         <div className="wb2-perf-head">
           <h3>AISBench (default_perf) 实时压测摘要</h3>
           <small>{loadLabel}</small>
         </div>
-        <ReportTable report={report} topology={fact.topology} src={src} />
+        <ReportTable report={report} topology={topology} src={src} />
         <div className="wb2-totals">
           <span>
             Output <b>{fmt(totals.OutputTokenThroughput.scalar.value)}</b> tok/s
@@ -443,7 +490,7 @@ export function PerformancePanel({
           </span>
         </div>
         <div className="wb2-totals">
-          <span>当前最高 KV {fmt(high * 100)}%</span>
+          <LivePeakKvSpan clockStore={clockStore} src={src} fallbackFact={fact} />
           <span>抢占 {totals.Preemptions.scalar.value ?? "—"} 次</span>
           <span>全程 · {report.requestCount} 请求</span>
         </div>
@@ -481,4 +528,4 @@ export function PerformancePanel({
       </div>
     </section>
   );
-}
+});

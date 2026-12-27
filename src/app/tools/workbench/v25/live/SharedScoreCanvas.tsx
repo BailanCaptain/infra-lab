@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { LIVE_SCORE_COPY_V25 } from "../../../../../content/workbench/v25";
 import type { LaneKey, RequestId } from "../../../../../sim/pareto/a3/workbenchContracts";
 import type { ScoreSnapshotV25, TimeRange } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
@@ -28,13 +28,21 @@ export interface SharedScoreCanvasProps {
   readonly onSelectItlGap: (reqId: RequestId, intervalIndex: number, startMs: number, endMs: number) => void;
 }
 
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export function SharedScoreCanvas(props: SharedScoreCanvasProps) {
   const { layout, snapshot, theme, pinnedReqId, reducedMotion } = props;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hoverRafRef = useRef<number>(0);
+  const pendingHoverRef = useRef<{ x: number; y: number } | null>(null);
+  const latestLayoutRef = useRef(layout);
+  latestLayoutRef.current = layout;
+  const latestClockRef = useRef(snapshot.clockMs);
+  latestClockRef.current = snapshot.clockMs;
   const [hoveredEventId, setHoveredEventId] = useState<string | null>(null);
   const palette = SCORE_PALETTES_V25[theme];
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const dpr = typeof window !== "undefined" ? Math.min(2, window.devicePixelRatio || 1) : 1;
@@ -54,6 +62,16 @@ export function SharedScoreCanvas(props: SharedScoreCanvasProps) {
       reducedMotion: Boolean(reducedMotion),
     });
   }, [layout, snapshot, theme, pinnedReqId, hoveredEventId, reducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverRafRef.current !== 0 && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(hoverRafRef.current);
+        hoverRafRef.current = 0;
+      }
+      pendingHoverRef.current = null;
+    };
+  }, []);
 
   const handleSvgClick = (event: React.MouseEvent<SVGSVGElement>) => {
     const svg = event.currentTarget;
@@ -108,12 +126,32 @@ export function SharedScoreCanvas(props: SharedScoreCanvasProps) {
 
   const handleSvgMove = (event: React.MouseEvent<SVGSVGElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const hit = hitTestScore(layout, event.clientX - rect.left, event.clientY - rect.top);
-    if (hit?.kind === "subpixel-diamond") {
-      const revealed = hit.candidates.find((seg) => seg.startMs <= snapshot.clockMs);
-      setHoveredEventId(revealed ? revealed.eventId : null);
-    } else if (hit?.kind === "segment") setHoveredEventId(hit.segment.eventId);
-    else setHoveredEventId(null);
+    pendingHoverRef.current = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    if (hoverRafRef.current !== 0) return;
+    hoverRafRef.current = requestAnimationFrame(() => {
+      hoverRafRef.current = 0;
+      const pt = pendingHoverRef.current;
+      pendingHoverRef.current = null;
+      if (!pt) return;
+      const hit = hitTestScore(latestLayoutRef.current, pt.x, pt.y);
+      if (hit?.kind === "subpixel-diamond") {
+        const revealed = hit.candidates.find((seg) => seg.startMs <= latestClockRef.current);
+        setHoveredEventId(revealed ? revealed.eventId : null);
+      } else if (hit?.kind === "segment") {
+        setHoveredEventId(hit.segment.eventId);
+      } else {
+        setHoveredEventId(null);
+      }
+    });
+  };
+
+  const handleSvgLeave = () => {
+    if (hoverRafRef.current !== 0 && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(hoverRafRef.current);
+      hoverRafRef.current = 0;
+    }
+    pendingHoverRef.current = null;
+    setHoveredEventId(null);
   };
 
   // Collect revealed sub-pixel diamond interactive hitboxes (never expose future unrevealed diamonds, C-13)
@@ -167,7 +205,7 @@ export function SharedScoreCanvas(props: SharedScoreCanvasProps) {
           }
         }}
         onMouseMove={handleSvgMove}
-        onMouseLeave={() => setHoveredEventId(null)}
+        onMouseLeave={handleSvgLeave}
         aria-label="共享时间总谱交互层"
       >
         <title>共享时间总谱交互层</title>

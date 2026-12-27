@@ -12,6 +12,7 @@ import {
   resolveCatalogDeployPlan,
   resolveCatalogModelFromParams,
 } from "./catalogPlan";
+import { buildCatalogHrefFromNative } from "./experienceFrameLite";
 import {
   extractPrimaryOverlayPayload,
   isHardwareDeployOverlayV2,
@@ -198,8 +199,11 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
       ),
     );
     expect(html).toContain('data-testid="catalog-explorer"');
-    expect(html).toContain('href="/model?model=qwen3-8b&amp;variant=30b-a3b&amp;view=model"');
-    expect(html).toContain("教学模型");
+    expect(html).toContain('data-native-teaching="true"');
+    expect(html).toContain("3D 逐层教学模型");
+    expect(html).toContain(
+      'href="/model?model=qwen3-8b&amp;variant=30b-a3b&amp;view=model&amp;card=a3-die64g&amp;tp=4&amp;pp=2&amp;dp=3&amp;ep=1&amp;rank=23"',
+    );
     expect(html).toContain("preset=qwen3-30b-a3b");
     expect(html).toContain("card=a3-die64g");
     expect(html).toContain("tp=4");
@@ -262,5 +266,47 @@ describe("ModelCatalogExplorer 与 catalogPlan", () => {
     expect(qwenVlHtml).toContain('data-testid="catalog-vlm-vit-toggle"');
     expect(qwenVlHtml).toContain("含视觉编码器 (ViT + EC-Cache)");
     expect(qwenVlHtml).toContain("vit=1");
+
+    // P2-7: Non-native catalog model exposes honest representative-architecture 3D label + returnCatalogId round-trip
+    const nonNativeHtml = renderToStaticMarkup(
+      createElement(
+        MemoryRouter,
+        {
+          initialEntries: [
+            "/model?catalog=1&id=qwen3-14b&card=a2-64g&precision=w8a8_dynamic&tp=2&pp=1&dp=1&ep=0&rank=1&layer=5&fromPage=gqa&fromAnchor=sec",
+          ],
+        },
+        createElement(ModelCatalogExplorer),
+      ),
+    );
+    expect(nonNativeHtml).toContain('data-fallback="true"');
+    expect(nonNativeHtml).toContain("代表架构 3D 教学");
+    const linkMatch = /href="(\/model\?[^"]+returnCatalogId=qwen3-14b[^"]*)"/.exec(nonNativeHtml);
+    expect(linkMatch).not.toBeNull();
+    const nativeQuery = new URLSearchParams(linkMatch![1]!.slice("/model?".length).replace(/&amp;/g, "&"));
+    expect(nativeQuery.get("returnCatalogId")).toBe("qwen3-14b");
+    expect(nativeQuery.get("card")).toBe("a2-64g");
+    expect(nativeQuery.get("precision")).toBe("w8a8_dynamic");
+    expect(nativeQuery.get("tp")).toBe("2");
+    expect(nativeQuery.get("rank")).toBe("1");
+    expect(nativeQuery.get("returnLayer")).toBe("5");
+    expect(nativeQuery.get("fromPage")).toBe("gqa");
+    expect(nativeQuery.get("fromAnchor")).toBe("sec");
+
+    const returnedHref = buildCatalogHrefFromNative({
+      edition: "qwen3-8b",
+      variant: "8b",
+      params: nativeQuery,
+    });
+    const returnedSp = new URLSearchParams(returnedHref.slice("/model?".length));
+    expect(returnedSp.get("catalog")).toBe("1");
+    expect(returnedSp.get("id")).toBe("qwen3-14b");
+    expect(returnedSp.get("card")).toBe("a2-64g");
+    expect(returnedSp.get("precision")).toBe("w8a8_dynamic");
+    expect(returnedSp.get("tp")).toBe("2");
+    expect(returnedSp.get("rank")).toBe("1");
+    expect(returnedSp.get("layer")).toBe("5");
+    expect(returnedSp.get("fromPage")).toBe("gqa");
+    expect(returnedSp.get("fromAnchor")).toBe("sec");
   });
 });

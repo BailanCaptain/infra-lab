@@ -3,12 +3,9 @@ import {
   GLM52_BASELINE_SCRIPT,
   GLM52_SYNTHETIC_TRACE_CSV,
 } from "../../../../../sim/pareto/a3/glm52ChallengePreset";
+import { parseWorkbenchTrafficCsv } from "../../../../../sim/pareto/a3/trace/scriptParser";
+import type { WorkbenchConfigOverrides, WorkbenchModelInput } from "../../../../../sim/pareto/a3/trace/types";
 import type { RequestId } from "../../../../../sim/pareto/a3/workbenchContracts";
-import type {
-  WorkbenchConfigOverrides,
-  WorkbenchModelInput,
-} from "../../../../../sim/pareto/a3/workbenchTrace";
-import { parseWorkbenchTrafficCsv } from "../../../../../sim/pareto/a3/workbenchTrace";
 import type { WorkbenchPlayableSource } from "../../../../../sim/pareto/a3/workbenchV2Query";
 import type {
   Axis,

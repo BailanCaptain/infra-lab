@@ -21,11 +21,12 @@ import {
   buildSyncDecodeFromPrefillPatch,
   type PdPoolRole,
 } from "../../../../../sim/pareto/a3/pdPoolConfig";
+import { defaultRuntimeLoad } from "../../../../../sim/pareto/a3/workbenchSnapshots";
 import type {
   WorkbenchConfigOverrides,
   WorkbenchDeploymentReport,
 } from "../../../../../sim/pareto/a3/workbenchTrace";
-import type { Slo } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
+import { DEFAULT_V25_SLO, type Slo } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
 import type { RuleVersion } from "../../../../../sim/rules/types";
 import type { ClassifiedScriptParam } from "../../types";
 import {
@@ -50,6 +51,7 @@ export interface SettingsDrawerProps {
   readonly rawTrafficCsv: string;
   readonly classifiedParams: readonly ClassifiedScriptParam[];
   readonly slo: Slo;
+  readonly modern?: boolean;
   readonly onClose: () => void;
   readonly onSelectModelPreset: (presetId: string) => void;
   readonly onPatchDraftB: (patch: Partial<WorkbenchConfigOverrides>) => void;
@@ -119,6 +121,7 @@ export function SettingsDrawer({
   rawTrafficCsv,
   classifiedParams,
   slo,
+  modern = true,
   onClose,
   onSelectModelPreset,
   onPatchDraftB,
@@ -547,7 +550,8 @@ export function SettingsDrawer({
                       onClick={() => setEditPool("decode")}
                     >
                       Decode 池 ({cfg.decodeInstances}D · TP{cfg.decodeTpSize ?? cfg.tpSize}
-                      {(cfg.decodeDpSize ?? cfg.dpSize) > 1 ? `·DP${cfg.decodeDpSize ?? cfg.dpSize}` : ""} · u=
+                      {(cfg.decodeDpSize ?? cfg.dpSize) > 1 ? `·DP${cfg.decodeDpSize ?? cfg.dpSize}` : ""} ·
+                      u=
                       {(cfg.decodeGpuMemoryUtilization ?? cfg.gpuMemoryUtilization).toFixed(2)})
                     </button>
                   </fieldset>
@@ -945,7 +949,13 @@ export function SettingsDrawer({
             </div>
           )}
 
-          {tab === "slo" && <SettingsSloTab slo={slo} onChangeSlo={onChangeSlo} />}
+          {tab === "slo" && (
+            <SettingsSloTab
+              slo={slo}
+              defaultSlo={modern ? defaultRuntimeLoad(cfg.topology).slo : DEFAULT_V25_SLO}
+              onChangeSlo={onChangeSlo}
+            />
+          )}
 
           {tab === "import" && (
             <SettingsImportTab

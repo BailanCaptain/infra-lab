@@ -290,6 +290,26 @@ function formatReqTag(id: number): string {
   return `#${String(id + 1).padStart(2, "0")}`;
 }
 
+export function maxBlocksAcrossPagedStages(
+  q2: Pick<DeployPlanReport["fourQuestions"]["q2Capacity"], "ppStageSlices" | "effectiveBlockSize">,
+  tokens: number,
+): number {
+  const slices = q2.ppStageSlices;
+  if (!slices || slices.length === 0) {
+    return Math.ceil(tokens / Math.max(1, q2.effectiveBlockSize));
+  }
+  let maxBlocks = 0;
+  let sawPaged = false;
+  for (const slice of slices) {
+    const blocks = blocksAtLength(slice.layout, tokens);
+    if (blocks > 0) {
+      sawPaged = true;
+      if (blocks > maxBlocks) maxBlocks = blocks;
+    }
+  }
+  return sawPaged ? maxBlocks : blocksAtLength(slices[0]!.layout, tokens);
+}
+
 export function buildPdBoundaryChecks(
   pdPlan: PdDeployPlanReport,
   jobs: readonly Job[],
@@ -298,15 +318,11 @@ export function buildPdBoundaryChecks(
   const dPlan = pdPlan.decodePlan;
   const pQ2 = pPlan.fourQuestions.q2Capacity;
   const dQ2 = dPlan.fourQuestions.q2Capacity;
-  const pSlice = pQ2.ppStageSlices?.[0];
-  const dSlice = dQ2.ppStageSlices?.[0];
   const pMaxLen = pPlan.inputSummary.maxModelLen;
   const dMaxLen = dPlan.inputSummary.maxModelLen;
 
-  const pBlocksFor = (tokens: number): number =>
-    pSlice ? blocksAtLength(pSlice.layout, tokens) : Math.ceil(tokens / Math.max(1, pQ2.effectiveBlockSize));
-  const dBlocksFor = (tokens: number): number =>
-    dSlice ? blocksAtLength(dSlice.layout, tokens) : Math.ceil(tokens / Math.max(1, dQ2.effectiveBlockSize));
+  const pBlocksFor = (tokens: number): number => maxBlocksAcrossPagedStages(pQ2, tokens);
+  const dBlocksFor = (tokens: number): number => maxBlocksAcrossPagedStages(dQ2, tokens);
 
   const isMooncakePull = pdPlan.connector === "MooncakeConnectorV1";
   const boundaryCache = new Map<number, ReturnType<typeof pullBoundary>>();

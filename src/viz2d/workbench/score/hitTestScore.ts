@@ -99,8 +99,57 @@ function isSegmentRevealedAtClock(seg: ScoreLayoutSegmentV25, clockMs: number): 
   return true;
 }
 
+const SPATIAL_BIN_WIDTH_PX = 32;
+
+interface ScoreSpatialIndexV25 {
+  readonly diamondsByBin: ReadonlyMap<number, readonly ScoreLayoutSegmentV25[]>;
+  readonly rowSegmentsByBin: ReadonlyMap<string, ReadonlyMap<number, readonly ScoreLayoutSegmentV25[]>>;
+}
+
+const spatialIndexCache = new WeakMap<ScoreLayoutGeometryV25, ScoreSpatialIndexV25>();
+
+function insertIntoBins(bins: Map<number, ScoreLayoutSegmentV25[]>, seg: ScoreLayoutSegmentV25): void {
+  const b0 = Math.floor(seg.hitRect.x / SPATIAL_BIN_WIDTH_PX);
+  const b1 = Math.floor((seg.hitRect.x + Math.max(0, seg.hitRect.width)) / SPATIAL_BIN_WIDTH_PX);
+  for (let b = b0; b <= b1; b++) {
+    let list = bins.get(b);
+    if (!list) {
+      list = [];
+      bins.set(b, list);
+    }
+    list.push(seg);
+  }
+}
+
+function getSpatialIndex(layout: ScoreLayoutGeometryV25): ScoreSpatialIndexV25 {
+  const cached = spatialIndexCache.get(layout);
+  if (cached) return cached;
+
+  const diamondsByBin = new Map<number, ScoreLayoutSegmentV25[]>();
+  const rowSegmentsByBin = new Map<string, Map<number, ScoreLayoutSegmentV25[]>>();
+
+  for (const row of layout.rows) {
+    const rowBins = new Map<number, ScoreLayoutSegmentV25[]>();
+    // Insert non-sub-pixel segments in reverse paint order so the first matching hit wins
+    for (let i = row.segments.length - 1; i >= 0; i--) {
+      const seg = row.segments[i]!;
+      if (seg.isSubPixel) {
+        insertIntoBins(diamondsByBin, seg);
+      } else {
+        insertIntoBins(rowBins, seg);
+      }
+    }
+    rowSegmentsByBin.set(row.rowId, rowBins);
+  }
+
+  const index: ScoreSpatialIndexV25 = { diamondsByBin, rowSegmentsByBin };
+  spatialIndexCache.set(layout, index);
+  return index;
+}
+
 /**
- * Deterministic reverse lookup against `ScoreLayoutGeometryV25` using content-relative CSS px `(x, y)`.
+ * Deterministic $O(1)$ spatial-bucket reverse lookup against `ScoreLayoutGeometryV25`
+ * using content-relative CSS px `(x, y)`.
  *
  * Priority order:
  * 1. Sub-pixel `< 1.5px` diamond `24×24px` transparent hitboxes (collecting all overlapping candidates in time order)
@@ -114,36 +163,37 @@ export function hitTestScore(layout: ScoreLayoutGeometryV25, x: number, y: numbe
     return null;
   }
 
-  // 1. Sub-pixel diamond hitboxes (check across rows, collect overlapping candidates sorted by startMs)
-  const diamondHits: ScoreLayoutSegmentV25[] = [];
-  for (const row of layout.rows) {
-    for (const seg of row.segments) {
-      if (
-        seg.isSubPixel &&
-        isSegmentRevealedAtClock(seg, layout.clockMs) &&
-        rectContains(seg.hitRect, x, y)
-      ) {
+  const index = getSpatialIndex(layout);
+  const bin = Math.floor(x / SPATIAL_BIN_WIDTH_PX);
+
+  // 1. Sub-pixel diamond hitboxes (O(1) spatial bucket lookup; collect overlapping candidates sorted by startMs)
+  const diamondCandidates = index.diamondsByBin.get(bin);
+  if (diamondCandidates && diamondCandidates.length > 0) {
+    const diamondHits: ScoreLayoutSegmentV25[] = [];
+    for (let i = 0; i < diamondCandidates.length; i++) {
+      const seg = diamondCandidates[i]!;
+      if (isSegmentRevealedAtClock(seg, layout.clockMs) && rectContains(seg.hitRect, x, y)) {
         diamondHits.push(seg);
       }
     }
-  }
-  if (diamondHits.length > 0) {
-    // Prefer transfer-payload first if coincident at same timestamp, otherwise chronological startMs
-    diamondHits.sort(
-      (a, b) =>
-        a.startMs - b.startMs ||
-        (a.kind === "transfer-payload" ? 0 : 1) - (b.kind === "transfer-payload" ? 0 : 1) ||
-        a.eventId.localeCompare(b.eventId),
-    );
-    const primary = diamondHits[0]!;
-    const fallbackRange: TimeRange = [primary.startMs, primary.endMs] as const;
-    return Object.freeze({
-      kind: "subpixel-diamond",
-      rowId: primary.rowId,
-      primary,
-      candidates: Object.freeze(diamondHits),
-      zoomRangeMs: primary.zoomRangeMs ?? fallbackRange,
-    });
+    if (diamondHits.length > 0) {
+      // Prefer transfer-payload first if coincident at same timestamp, otherwise chronological startMs
+      diamondHits.sort(
+        (a, b) =>
+          a.startMs - b.startMs ||
+          (a.kind === "transfer-payload" ? 0 : 1) - (b.kind === "transfer-payload" ? 0 : 1) ||
+          a.eventId.localeCompare(b.eventId),
+      );
+      const primary = diamondHits[0]!;
+      const fallbackRange: TimeRange = [primary.startMs, primary.endMs] as const;
+      return Object.freeze({
+        kind: "subpixel-diamond",
+        rowId: primary.rowId,
+        primary,
+        candidates: Object.freeze(diamondHits),
+        zoomRangeMs: primary.zoomRangeMs ?? fallbackRange,
+      });
+    }
   }
 
   // 2. Request ruler ITL gaps (reverse order to match paint order)
@@ -169,22 +219,21 @@ export function hitTestScore(layout: ScoreLayoutGeometryV25, x: number, y: numbe
     const anchorHit = hitAnchor(matchedRow, x, y);
     if (anchorHit) return anchorHit;
 
-    // Non-sub-pixel timeline segments (reverse iteration so top-painted segment wins)
-    for (let i = matchedRow.segments.length - 1; i >= 0; i--) {
-      const seg = matchedRow.segments[i]!;
-      if (
-        !seg.isSubPixel &&
-        isSegmentRevealedAtClock(seg, layout.clockMs) &&
-        rectContains(seg.hitRect, x, y)
-      ) {
-        return Object.freeze({
-          kind: "segment",
-          rowId: matchedRow.rowId,
-          segment: seg,
-          reqId: seg.reqId,
-          lane: seg.lane,
-          stepIndex: seg.stepIndex,
-        });
+    // Non-sub-pixel timeline segments (O(1) spatial bin, pre-sorted in reverse paint order)
+    const rowBinSegments = index.rowSegmentsByBin.get(matchedRow.rowId)?.get(bin);
+    if (rowBinSegments) {
+      for (let i = 0; i < rowBinSegments.length; i++) {
+        const seg = rowBinSegments[i]!;
+        if (isSegmentRevealedAtClock(seg, layout.clockMs) && rectContains(seg.hitRect, x, y)) {
+          return Object.freeze({
+            kind: "segment",
+            rowId: matchedRow.rowId,
+            segment: seg,
+            reqId: seg.reqId,
+            lane: seg.lane,
+            stepIndex: seg.stepIndex,
+          });
+        }
       }
     }
   }

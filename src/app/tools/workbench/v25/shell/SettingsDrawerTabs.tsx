@@ -9,7 +9,13 @@ import type { ClassifiedScriptParam } from "../../types";
 
 export interface SettingsSloTabProps {
   readonly slo: Slo;
+  readonly defaultSlo?: Slo;
   readonly onChangeSlo: (next: Slo) => void;
+}
+
+function formatSloLimitLabel(ms: number | null): string {
+  if (ms === null) return "不限";
+  return ms >= 1000 && ms % 1000 === 0 ? `${ms / 1000}s` : `${ms}ms`;
 }
 
 function parseNullablePositive(raw: string): number | null {
@@ -19,7 +25,11 @@ function parseNullablePositive(raw: string): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-export function SettingsSloTab({ slo, onChangeSlo }: SettingsSloTabProps): React.ReactElement {
+export function SettingsSloTab({
+  slo,
+  defaultSlo = DEFAULT_V25_SLO,
+  onChangeSlo,
+}: SettingsSloTabProps): React.ReactElement {
   return (
     <div className="wb25-drawer-section" data-testid="wb25-drawer-slo-panel">
       <p className="wb25-drawer-hint">
@@ -113,8 +123,8 @@ export function SettingsSloTab({ slo, onChangeSlo }: SettingsSloTabProps): React
         <span>要求请求未被长度截断（finish_reason ≠ length）</span>
       </label>
 
-      <button type="button" className="wb25-quiet-btn" onClick={() => onChangeSlo({ ...DEFAULT_V25_SLO })}>
-        恢复默认 SLO（TTFT≤8s · TPOT≤150ms · E2EL≤30s）
+      <button type="button" className="wb25-quiet-btn" onClick={() => onChangeSlo({ ...defaultSlo })}>
+        {`恢复默认 SLO（TTFT≤${formatSloLimitLabel(defaultSlo.ttftMs)} · TPOT≤${formatSloLimitLabel(defaultSlo.tpotMs)} · E2EL≤${formatSloLimitLabel(defaultSlo.e2elMs)}）`}
       </button>
     </div>
   );

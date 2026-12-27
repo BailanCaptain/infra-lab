@@ -17,8 +17,9 @@ import {
   MIB,
   type WeightAnatomyBreakdown,
 } from "./deployCalculator";
+import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
 import { resolveModelFromPreset } from "./modelResolution";
-import { extractStructuralHfConfig, parseHfConfig } from "./parseHfConfig";
+import { parseHfConfig } from "./parseHfConfig";
 import { evaluatePdDeployPlan } from "./pdDeployCalculator";
 import { rankMemoryBudget } from "./rankMemory";
 

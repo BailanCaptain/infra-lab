@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { kvBytesPerTokenLayer } from "./analyze";
-import { extractStructuralHfConfig, parseHfConfig } from "./parseHfConfig";
+import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
+import { parseHfConfig } from "./parseHfConfig";
 
 const validQwen3 = {
   model_type: "qwen3",

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseDraftModelConfigJson } from "./customConfigResolution";
 import {
   evaluateDeployPlan,
   GIB,
@@ -7,7 +8,6 @@ import {
   type WeightAnatomyBreakdown,
 } from "./deployCalculator";
 import {
-  parseDraftModelConfigJson,
   parseQuantModelDescription,
   resolveEstimatedSkeletonFromPath,
   resolveModelFromPreset,

@@ -5,7 +5,7 @@ import { fmtCount } from "../../sim/modelspec/analyze";
 import { catalog, type Model } from "../../sim/modelspec/catalog";
 import type { DeployPlanReport } from "../../sim/modelspec/deployCalculator";
 import { rankLocation } from "../../sim/modelspec/placement";
-import { importCustomCatalogModel, MAX_CUSTOM_CONFIG_BYTES } from "./catalogPlan";
+import { MAX_CUSTOM_CONFIG_BYTES } from "./catalogPlanLite";
 
 type ArchFilter = "all" | "moe" | "dense" | "vlm";
 
@@ -52,13 +52,21 @@ export function CatalogModelPicker({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileSeqRef = useRef(0);
+  const importSeqRef = useRef(0);
   const [tab, setTab] = useState<"catalog" | "import">("catalog");
   const [query, setQuery] = useState("");
   const [arch, setArch] = useState<ArchFilter>("all");
   const [customName, setCustomName] = useState("");
   const [jsonText, setJsonText] = useState("");
   const [isReadingFile, setIsReadingFile] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (tab === "import") {
+      void import("./catalogPlan");
+    }
+  }, [tab]);
 
   useModalDialogFocusRestore(dialogRef, returnFocusTo);
 
@@ -112,14 +120,23 @@ export function CatalogModelPicker({
     }
   };
 
-  const handleImport = () => {
-    if (isReadingFile || !jsonText.trim()) return;
+  const handleImport = async () => {
+    if (isReadingFile || isImporting || !jsonText.trim()) return;
+    const seq = ++importSeqRef.current;
+    setIsImporting(true);
     try {
+      const { importCustomCatalogModel } = await import("./catalogPlan");
+      if (importSeqRef.current !== seq) return;
       const model = importCustomCatalogModel(jsonText, customName);
       setError("");
       onSelect(model);
     } catch (err) {
+      if (importSeqRef.current !== seq) return;
       setError(err instanceof Error ? err.message : "无法解析该 config.json。");
+    } finally {
+      if (importSeqRef.current === seq) {
+        setIsImporting(false);
+      }
     }
   };
 
@@ -262,10 +279,10 @@ export function CatalogModelPicker({
             <button
               type="button"
               className="mc-primary"
-              disabled={isReadingFile || !jsonText.trim()}
-              onClick={handleImport}
+              disabled={isReadingFile || isImporting || !jsonText.trim()}
+              onClick={() => void handleImport()}
             >
-              {isReadingFile ? "正在读取文件…" : "解析并查看结构"}
+              {isReadingFile ? "正在读取文件…" : isImporting ? "正在解析…" : "解析并查看结构"}
             </button>
           </div>
         </div>

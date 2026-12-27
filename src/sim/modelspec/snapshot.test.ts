@@ -1,12 +1,9 @@
 import { expect, it } from "vitest";
 import { analyzeParams } from "./analyze";
 import { catalog } from "./catalog";
+import { resolveModelFromHfConfigJson } from "./customConfigResolution";
 import { evaluateWave3ModelGate } from "./deployCalculator";
-import {
-  matchExtendedPresetId,
-  resolveModelFromHfConfigJson,
-  resolveModelFromPreset,
-} from "./modelResolution";
+import { matchExtendedPresetId, resolveModelFromPreset } from "./modelResolution";
 import { parseHfConfig, UnsupportedModelError } from "./parseHfConfig";
 
 it("preserves Qwen3.5 GDN, gated attention and the separate MTP declaration across import and export", () => {

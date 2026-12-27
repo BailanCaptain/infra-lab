@@ -220,9 +220,29 @@ export default defineConfig({
               priority: 32,
             },
             {
+              name: "model-scene-leaf",
+              test: /[\\/]src[\\/]app[\\/]model[\\/](?:layerIdentity|layerFlow|layerLayout)\.ts$/,
+              priority: 31,
+            },
+            {
+              name: "wb-scene-leaf",
+              test: /[\\/]src[\\/]viz2d[\\/]workbench[\\/]v2[\\/](?:leaderLayout|ridgeLabels)\.ts$/,
+              priority: 31,
+            },
+            {
               name: "sim-yaml-ast",
               test: /[\\/]src[\\/]sim[\\/]shared[\\/](?:yamlAstRedactor|yamlRedactor|diagnosticSanitizer)\.ts$|node_modules[\\/]yaml[\\/]/,
               priority: 30,
+            },
+            {
+              name: "sim-modelspec",
+              test: /[\\/]src[\\/]sim[\\/]modelspec[\\/](?!(?:extractStructuralHfConfig|customConfigResolution)\.ts$)/,
+              priority: 26,
+            },
+            {
+              name: "sim-modelspec-extract",
+              test: /[\\/]src[\\/]sim[\\/]modelspec[\\/](?:extractStructuralHfConfig|customConfigResolution)\.ts$/,
+              priority: 25,
             },
             {
               name: "sim-catalog",
@@ -253,11 +273,6 @@ export default defineConfig({
               name: "sim-rules",
               test: /[\\/]src[\\/]sim[\\/]rules[\\/]/,
               priority: 22,
-            },
-            {
-              name: "sim-modelspec",
-              test: /[\\/]src[\\/]sim[\\/]modelspec[\\/]/,
-              priority: 20,
             },
             {
               name: "sim-doctor",

@@ -24,6 +24,27 @@ describe("SensitivityProbeCard & TelemetrySplitStrip", () => {
     expect(html).not.toContain('data-testid="wb2-sensitivity-probe-body"');
   });
 
+  it("consumes DCP-scaled defaultPrefix.blockSize (#74 P2 #3) and renders docked prefix probe cleanly", () => {
+    const dcpPlan = evaluateDeployPlan({
+      model: "deepseek-v3-mla",
+      cardId: "a3-die64g",
+      weightPrecision: "w8a8_dynamic",
+      tpSize: 8,
+      dpSize: 2,
+      ppSize: 1,
+      dcpSize: 2,
+      enableEp: true,
+      maxModelLen: 8192,
+    });
+    const dockedHtml = renderToStaticMarkup(
+      <SensitivityProbeCard docked plan={dcpPlan} baselinePdRatio={1} />,
+    );
+    expect(dockedHtml).toContain('data-testid="wb2-sensitivity-probe-body"');
+    expect(dockedHtml).toContain('data-testid="wb2-probe-panel-prefix"');
+    expect(dockedHtml).toContain("256-tok 块对齐 Prefix-Cache 复用");
+    expect(dockedHtml).toContain("块长 B=256");
+  });
+
   it("TelemetrySplitStrip renders mixed boundary label and suppresses proportional bar on mismatched/single stats", () => {
     const mismatchedHtml = renderToStaticMarkup(
       <TelemetrySplitStrip

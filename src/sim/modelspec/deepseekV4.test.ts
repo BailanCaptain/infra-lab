@@ -3,7 +3,8 @@ import { analyzeParams } from "./analyze";
 import { v4Blocks, v4Layout } from "./deepseekV4Cache";
 import { type DeployPlanInput, evaluateDeployPlan } from "./deployCalculator";
 import { draftParameters } from "./draftWeights";
-import { extractStructuralHfConfig, parseHfConfig } from "./parseHfConfig";
+import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
+import { parseHfConfig } from "./parseHfConfig";
 
 const raw = {
   model_type: "deepseek_v4",

@@ -2,17 +2,17 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import deepSeek from "@/sim/modelspec/presets/DeepSeek-V3.2.config.json";
 import { EXPERIMENT_FORMAT } from "@/sim/pareto/a3/experimentFieldRegistry";
+import { evaluateWorkbenchDeployment } from "@/sim/pareto/a3/trace/deploymentEvaluator";
+import { parseWorkbenchScript } from "@/sim/pareto/a3/trace/scriptParser";
+import type {
+  WorkbenchConfigOverrides,
+  WorkbenchDeploymentReport,
+  WorkbenchModelInput,
+} from "@/sim/pareto/a3/trace/types";
 import type { RestoredExperiment } from "@/sim/pareto/a3/workbenchExperiment";
 import { DEPLOYMENT_DEFAULTS } from "@/sim/pareto/a3/workbenchSnapshots";
-import {
-  evaluateWorkbenchDeployment,
-  parseWorkbenchScript,
-  type WorkbenchConfigOverrides,
-  type WorkbenchDeploymentReport,
-  type WorkbenchModelInput,
-} from "@/sim/pareto/a3/workbenchTrace";
 import { formatDefaultScriptForPreset } from "../../v25/shell/workbenchV25State";
-import { GLM52_CHALLENGE_ID } from "../../workbenchSimBridge";
+import { GLM52_CHALLENGE_ID } from "../../workbenchDeployBridge";
 
 const EXPERIMENT_FORMAT_ID = EXPERIMENT_FORMAT;
 

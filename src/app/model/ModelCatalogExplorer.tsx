@@ -8,13 +8,13 @@ import { getCatalogDraftLayerCount } from "../../sim/modelspec/draftWeights";
 import type { ModelSpec } from "../../sim/modelspec/types";
 import { CatalogModelPicker, RankLocatorDialog } from "./CatalogModelPicker";
 import {
-  buildCatalogHardwareHref,
-  buildCatalogWorkbenchHandoff,
+  buildBuiltinCatalogWorkbenchHandoff,
+  buildCatalogHardwareFallbackHref,
+  resolveBuiltinCatalogModelFromParams,
   resolveCatalogDeployPlan,
-  resolveCatalogModelFromParams,
-} from "./catalogPlan";
+} from "./catalogPlanLite";
+import { copyValidatedCatalogContextParams, resolveLiteExperienceBackTarget } from "./experienceFrameLite";
 import { type ModelFocus, ModelStructure } from "./ModelStructure";
-import { resolveExperienceBackTarget } from "./qwen-frame";
 import "./modelCatalogExplorer.css";
 
 function clampLayer(raw: string | null, spec: ModelSpec): number {
@@ -38,8 +38,11 @@ const EXPLORER_MODES = [
   ["计算演示", Play],
 ] as const;
 
-function buildNativeTeachingHref(modelId: string, focus: ModelFocus, params: URLSearchParams): string {
+const SAFE_CATALOG_RETURN_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+
+function buildNativeTeachingHref(model: Model, focus: ModelFocus, params: URLSearchParams): string {
   const sp = new URLSearchParams();
+  const modelId = model.id;
   if (modelId === "glm-5-3-flash") {
     sp.set("model", "glm-5-3-flash");
     const rawViewId = NATIVE_VIEW_IDS[focus.view] ?? "play";
@@ -59,6 +62,29 @@ function buildNativeTeachingHref(modelId: string, focus: ModelFocus, params: URL
     sp.set("model", "qwen3-8b");
     sp.set("variant", "8b");
     sp.set("view", NATIVE_VIEW_IDS[focus.view] ?? "play");
+  } else {
+    const usesMla = model.spec.layers.some(
+      (l) => l.attention.kind === "mla" || l.attention.kvLoraRank !== undefined,
+    );
+    if (usesMla) {
+      sp.set("model", "glm-5-3-flash");
+      sp.set("view", NATIVE_VIEW_IDS[focus.view] ?? "play");
+    } else if (model.moe) {
+      sp.set("model", "qwen3-8b");
+      sp.set("variant", "30b-a3b");
+      sp.set("view", NATIVE_VIEW_IDS[focus.view] ?? "play");
+    } else {
+      sp.set("model", "qwen3-8b");
+      sp.set("variant", "8b");
+      sp.set("view", NATIVE_VIEW_IDS[focus.view] ?? "play");
+    }
+    if (SAFE_CATALOG_RETURN_ID_RE.test(modelId) && !modelId.startsWith("local-")) {
+      sp.set("returnCatalogId", modelId);
+    }
+  }
+  copyValidatedCatalogContextParams(sp, params);
+  if (focus.layer > 0 && !sp.has("layer")) {
+    sp.set("returnLayer", String(focus.layer));
   }
   const fromPage = params.get("fromPage")?.trim();
   if (fromPage) sp.set("fromPage", fromPage);
@@ -75,12 +101,11 @@ function resetFocus(layer = 0): ModelFocus {
 export function ModelCatalogExplorer() {
   const [params, setSearchParams] = useSearchParams();
   const paramsQuery = params.toString();
-  const [initial] = useState(() => resolveCatalogModelFromParams(params));
+  const [catalogPlanMod, setCatalogPlanMod] = useState<typeof import("./catalogPlan") | null>(null);
+  const [initial] = useState(() => resolveBuiltinCatalogModelFromParams(params));
   const [m, setModel] = useState<Model>(initial.model);
-  const [imported, setImported] = useState<Model[]>(() =>
-    catalog.some((c) => c.id === initial.model.id) ? [] : [initial.model],
-  );
-  const [notice, setNotice] = useState(initial.error);
+  const [imported, setImported] = useState<Model[]>([]);
+  const [notice, setNotice] = useState(() => (params.get("customModel")?.trim() ? "" : initial.error));
   const [oversizedNoticeDismissedFor, setOversizedNoticeDismissedFor] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [rankLocatorOpen, setRankLocatorOpen] = useState(false);
@@ -100,36 +125,132 @@ export function ModelCatalogExplorer() {
   const focusRef = useRef(focus);
   focusRef.current = focus;
 
+  const isCatalogModel = useMemo(() => catalog.some((c) => c.id === m.id), [m.id]);
+  const hasCustomModelParam = Boolean(params.get("customModel")?.trim());
+  const needsFullCatalogPlan = hasCustomModelParam || !isCatalogModel || rankLocatorOpen;
+
+  useEffect(() => {
+    if (!needsFullCatalogPlan || catalogPlanMod) return;
+    let cancelled = false;
+    void import("./catalogPlan").then((mod) => {
+      if (!cancelled) setCatalogPlanMod(mod);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsFullCatalogPlan, catalogPlanMod]);
+
   const plan = useMemo(() => resolveCatalogDeployPlan(m, params), [m, params]);
   const totalCards = Math.max(1, plan.fourQuestions.q2Capacity.currentTotalCards);
   const rank = Math.max(0, Math.min(Math.trunc(selectedRank), totalCards - 1));
 
-  const workbenchHandoff = useMemo(
-    () => buildCatalogWorkbenchHandoff(m, plan, params, rank),
-    [m, plan, params, rank],
-  );
+  const workbenchHandoff = useMemo(() => {
+    if (isCatalogModel) {
+      return buildBuiltinCatalogWorkbenchHandoff(m, plan, params, rank);
+    }
+    if (catalogPlanMod) {
+      return catalogPlanMod.buildCatalogWorkbenchHandoff(m, plan, params, rank);
+    }
+    return { href: "/tools", customModelOversized: false };
+  }, [isCatalogModel, catalogPlanMod, m, plan, params, rank]);
+
   const hardwareHref = useMemo(
-    () => buildCatalogHardwareHref(m, plan, rank, params),
-    [m, plan, rank, params],
+    () =>
+      rankLocatorOpen && catalogPlanMod
+        ? catalogPlanMod.buildCatalogHardwareHref(m, plan, rank, params)
+        : buildCatalogHardwareFallbackHref(plan, rank),
+    [rankLocatorOpen, catalogPlanMod, m, plan, rank, params],
   );
+  const fromPageRaw = params.get("fromPage")?.trim() || "";
+  const [fromPageTitle, setFromPageTitle] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fromPageRaw) {
+      setFromPageTitle(null);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([
+      import("virtual:wiki-home-directory-meta"),
+      import("../../content/wiki/reader-bootstrap"),
+      import("../../content/wiki/param-display"),
+    ])
+      .then(([homeMeta, bootstrap, paramDisplay]) => {
+        if (cancelled) return;
+        const canonical = bootstrap.resolveKnownWikiRouteId(fromPageRaw) ?? fromPageRaw;
+        const found = homeMeta.pages.find(
+          (p) => p.id === canonical || p.id === fromPageRaw || p.legacyIds?.includes(fromPageRaw),
+        );
+        setFromPageTitle(found ? paramDisplay.pageDisplayTitle(found) : null);
+      })
+      .catch(() => {
+        if (!cancelled) setFromPageTitle(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [fromPageRaw]);
   const backTarget = useMemo(
-    () => (params.has("fromPage") ? resolveExperienceBackTarget(params) : null),
-    [params],
+    () => (params.has("fromPage") ? resolveLiteExperienceBackTarget(params, fromPageTitle) : null),
+    [params, fromPageTitle],
   );
-  const nativeModelHref = useMemo(() => buildNativeTeachingHref(m.id, focus, params), [m.id, focus, params]);
+  const nativeModelHref = useMemo(() => buildNativeTeachingHref(m, focus, params), [m, focus, params]);
+
+  // Resolve ?customModel= deep links asynchronously once the full catalogPlan module loads
+  const lastResolvedCustomRef = useRef<string | null>(null);
+  useEffect(() => {
+    const customKey = params.get("customModel")?.trim()
+      ? `${params.get("customModel")?.trim()}::${params.get("name") ?? ""}`
+      : null;
+    if (!customKey || !catalogPlanMod || lastResolvedCustomRef.current === customKey) return;
+    lastResolvedCustomRef.current = customKey;
+    const resolved = catalogPlanMod.resolveCatalogModelFromParams(params);
+    const isCatalogResolved = catalog.some((c) => c.id === resolved.model.id);
+    const matchedImported = isCatalogResolved
+      ? null
+      : (importedRef.current.find(
+          (item) =>
+            item.source.compactConfigJson === resolved.model.source.compactConfigJson &&
+            item.name === resolved.model.name,
+        ) ?? null);
+    const nextModel = matchedImported ?? resolved.model;
+    const nextLayer = clampLayer(params.get("layer"), nextModel.spec);
+    if (nextModel.id !== modelRef.current.id) {
+      modelRef.current = nextModel;
+      setModel(nextModel);
+      if (!isCatalogResolved && !matchedImported) {
+        setImported((prev) => [nextModel, ...prev.filter((item) => item.id !== nextModel.id)]);
+      }
+      const nextFocus = resetFocus(nextLayer);
+      focusRef.current = nextFocus;
+      setFocus(nextFocus);
+    }
+    setNotice(resolved.error);
+  }, [catalogPlanMod, params]);
 
   // Sync external URL changes (browser Back/Forward or deep links) without discarding in-memory `imported` models.
   useEffect(() => {
     if (paramsQuery === lastSyncedQueryRef.current) return;
     lastSyncedQueryRef.current = paramsQuery;
+    const customRaw = params.get("customModel")?.trim();
+    if (customRaw && !catalogPlanMod) {
+      lastResolvedCustomRef.current = null;
+      return;
+    }
     const requestedId = params.get("id")?.trim();
     const inMemoryById =
-      requestedId && !params.get("customModel")?.trim()
+      requestedId && !customRaw
         ? (importedRef.current.find((item) => item.id === requestedId) ?? null)
         : null;
     const resolved = inMemoryById
       ? { model: inMemoryById, error: "" }
-      : resolveCatalogModelFromParams(params);
+      : customRaw && catalogPlanMod
+        ? catalogPlanMod.resolveCatalogModelFromParams(params)
+        : resolveBuiltinCatalogModelFromParams(params);
+    if (customRaw) {
+      lastResolvedCustomRef.current = `${customRaw}::${params.get("name") ?? ""}`;
+    } else {
+      lastResolvedCustomRef.current = null;
+    }
     const isCatalogResolved = catalog.some((c) => c.id === resolved.model.id);
     const matchedImported = isCatalogResolved
       ? null
@@ -161,7 +282,7 @@ export function ModelCatalogExplorer() {
     }
     setSelectedRank(nextRank);
     setNotice(resolved.error);
-  }, [params, paramsQuery]);
+  }, [catalogPlanMod, params, paramsQuery]);
 
   useEffect(() => {
     document.title = `${m.name} · 模型目录 · AI Infra`;
@@ -326,11 +447,14 @@ export function ModelCatalogExplorer() {
             className="mc-head-link"
             to={nativeModelHref}
             title={
-              isNativeTeaching ? "查看该模型的交互教学模型" : "当前模型暂无专属页面，打开通用教学模型视图"
+              isNativeTeaching
+                ? "打开该模型的 3D 逐层前向教学舞台"
+                : "当前模型暂无专属 3D 舞台，打开近似代表架构（Qwen3 / GLM）3D 前向并保留返回当前目录参数"
             }
+            data-native-teaching={isNativeTeaching ? "true" : undefined}
             data-fallback={isNativeTeaching ? undefined : "true"}
           >
-            教学模型
+            {isNativeTeaching ? "3D 逐层教学模型" : "代表架构 3D 教学"}
           </Link>
           <Link
             className="mc-btn st-save"

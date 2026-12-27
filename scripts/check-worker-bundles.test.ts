@@ -88,6 +88,9 @@ describe("Workbench worker bundle split & JSON minification guard", () => {
     const unifiedText = fs.readFileSync(unifiedPath, "utf8");
     expect(unifiedText).not.toContain('"indexPrefill:');
     expect(unifiedText).not.toContain('"dsv3_dc_1tok.csv"');
+    // Built-in preset & worker config parsing must not statically bundle the `yaml` AST parser
+    expect(unifiedText).not.toContain("YAMLParseError");
+    expect(unifiedText).not.toContain("yamlAstRedactor");
 
     // Required emitted simulation JSON assets must exist, parse as valid JSON, and be strictly minified.
     for (const stem of ["kernels-", "public-"]) {

@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { ScoreSnapshotV25 } from "../../../sim/pareto/a3/workbenchV25Contracts";
 import { hitTestScore } from "./hitTestScore";
 import type { ScoreLayoutGeometryV25, ScoreLayoutSegmentV25 } from "./layoutScore";
+import { paintScoreCanvas } from "./paintScoreCanvas";
 
 function makeLayout(clockMs: number, segments: ScoreLayoutSegmentV25[]): ScoreLayoutGeometryV25 {
   const trackRect = { x: 100, y: 40, width: 400, height: 48 };
@@ -143,5 +145,181 @@ describe("hitTestScore", () => {
     if (hit?.kind === "itl-gap") {
       expect(hit.gap.intervalIndex).toBe(1);
     }
+  });
+
+  it("matches exact reverse-paint-order and multi-bucket spatial lookup across 240 segments", () => {
+    const segments: ScoreLayoutSegmentV25[] = [];
+    for (let i = 0; i < 200; i++) {
+      const x0 = 100 + i * 2;
+      segments.push({
+        eventId: `seg-${i}`,
+        rowId: "handoff",
+        kind: "compute-decode",
+        startMs: i * 0.5,
+        endMs: i * 0.5 + 1.5,
+        reqId: i % 5,
+        reqIds: [i % 5],
+        lane: { instanceId: "D01", laneIndex: 0 },
+        stepIndex: i,
+        label: `step ${i}`,
+        x0,
+        x1: x0 + 6,
+        widthPx: 6,
+        y0: 56,
+        y1: 72,
+        centerY: 64,
+        isSubPixel: false,
+        diamondCenter: null,
+        hitRect: { x: x0, y: 56, width: 6, height: 16 },
+        zoomRangeMs: null,
+      });
+    }
+    // Overlapping top segment spanning multiple 32px buckets
+    segments.push({
+      eventId: "top-wide",
+      rowId: "handoff",
+      kind: "compute-mixed",
+      startMs: 10,
+      endMs: 40,
+      reqId: 3,
+      reqIds: [3],
+      lane: { instanceId: "D01", laneIndex: 0 },
+      stepIndex: 999,
+      label: "top-wide",
+      x0: 140,
+      x1: 260,
+      widthPx: 120,
+      y0: 56,
+      y1: 72,
+      centerY: 64,
+      isSubPixel: false,
+      diamondCenter: null,
+      hitRect: { x: 140, y: 56, width: 120, height: 16 },
+      zoomRangeMs: null,
+    });
+
+    const layout = makeLayout(200, segments);
+    // Inside top-wide across multiple 32px buckets -> top-wide wins
+    for (const probeX of [145, 192, 255]) {
+      const hit = hitTestScore(layout, probeX, 64);
+      expect(hit?.kind).toBe("segment");
+      if (hit?.kind === "segment") expect(hit.segment.eventId).toBe("top-wide");
+    }
+    // Outside top-wide -> highest-index overlapping segment wins (reverse paint order)
+    const lateHit = hitTestScore(layout, 303, 64);
+    expect(lateHit?.kind).toBe("segment");
+    if (lateHit?.kind === "segment") {
+      // x0 = 100 + i*2 <= 303 <= x0 + 6 => i in [99, 101], highest index is 101
+      expect(lateHit.segment.eventId).toBe("seg-101");
+    }
+  });
+
+  it("batches paintScoreCanvas draw calls while preserving vector diagonal KV hatch", () => {
+    const segments: ScoreLayoutSegmentV25[] = [];
+    for (let i = 0; i < 80; i++) {
+      const x0 = 100 + i * 4;
+      segments.push({
+        eventId: `c-${i}`,
+        rowId: "handoff",
+        kind: "compute-decode",
+        startMs: i,
+        endMs: i + 1,
+        reqId: 1,
+        reqIds: [1],
+        lane: { instanceId: "D01", laneIndex: 0 },
+        stepIndex: i,
+        label: `c-${i}`,
+        x0,
+        x1: x0 + 3,
+        widthPx: 3,
+        y0: 56,
+        y1: 72,
+        centerY: 64,
+        isSubPixel: false,
+        diamondCenter: null,
+        hitRect: { x: x0, y: 56, width: 3, height: 16 },
+        zoomRangeMs: null,
+      });
+      segments.push({
+        eventId: `tok-${i}`,
+        rowId: "handoff",
+        kind: "output-token",
+        startMs: i,
+        endMs: i,
+        reqId: 1,
+        reqIds: [1],
+        lane: { instanceId: "D01", laneIndex: 0 },
+        stepIndex: null,
+        label: `tok-${i}`,
+        x0: x0 + 1,
+        x1: x0 + 1,
+        widthPx: 0,
+        y0: 56,
+        y1: 72,
+        centerY: 64,
+        isSubPixel: false,
+        diamondCenter: null,
+        hitRect: { x: x0, y: 56, width: 2, height: 16 },
+        zoomRangeMs: null,
+      });
+    }
+    segments.push({
+      eventId: "kv-1",
+      rowId: "handoff",
+      kind: "kv-hold",
+      startMs: 5,
+      endMs: 25,
+      reqId: 1,
+      reqIds: [1],
+      lane: null,
+      stepIndex: null,
+      label: "kv",
+      x0: 120,
+      x1: 200,
+      widthPx: 80,
+      y0: 56,
+      y1: 72,
+      centerY: 64,
+      isSubPixel: false,
+      diamondCenter: null,
+      hitRect: { x: 120, y: 56, width: 80, height: 16 },
+      zoomRangeMs: null,
+    });
+
+    const fillSpy = vi.fn();
+    const strokeSpy = vi.fn();
+    const fillRectSpy = vi.fn();
+    const createPatternSpy = vi.fn();
+    const mockCtx = {
+      save: vi.fn(),
+      restore: vi.fn(),
+      setTransform: vi.fn(),
+      beginPath: vi.fn(),
+      closePath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
+      fill: fillSpy,
+      stroke: strokeSpy,
+      fillRect: fillRectSpy,
+      strokeRect: vi.fn(),
+      setLineDash: vi.fn(),
+      createPattern: createPatternSpy,
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      globalAlpha: 1,
+    } as unknown as CanvasRenderingContext2D;
+
+    const layout = makeLayout(100, segments);
+    const snapshot = { clockMs: 100, focusedRequestPath: null } as unknown as ScoreSnapshotV25;
+    paintScoreCanvas(mockCtx, layout, snapshot, { theme: "porcelain", dpr: 2, pinnedReqId: null });
+
+    // 80 compute rects + 80 output ticks + 1 kv-hold batched into very few fill/stroke calls (<< 20 vs > 320 unbatched)
+    expect(fillSpy.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(strokeSpy.mock.calls.length).toBeLessThanOrEqual(6);
+    // Exact vector diagonal KV hatch (never CanvasPattern)
+    expect(createPatternSpy).not.toHaveBeenCalled();
   });
 });

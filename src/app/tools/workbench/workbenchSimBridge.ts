@@ -1,25 +1,12 @@
-import { catalog } from "../../../sim/modelspec/catalog";
-import type { WeightPrecision } from "../../../sim/modelspec/deployCalculator";
-import { ASCEND_CALC_CARDS, type AscendCalcCardId } from "../../../sim/modelspec/deployCards";
-import { blocksAtLength } from "../../../sim/modelspec/kvAdmission";
-import { EXTENDED_MODEL_PRESETS } from "../../../sim/modelspec/modelResolution";
+import type { AscendCalcCardId } from "../../../sim/modelspec/deployCards";
 import type { Job } from "../../../sim/pareto/a3/events";
-import {
-  GLM52_BASELINE_SCRIPT,
-  GLM52_CHALLENGE_ID,
-  GLM52_SYNTHETIC_TRACE_CSV,
-} from "../../../sim/pareto/a3/glm52ChallengePreset";
 import type { CompiledLayerSlice, CompiledStepOperation } from "../../../sim/pareto/a3/stepLayerClock";
 import {
-  checkWorkbenchDeploymentBounds,
   compareWorkbenchRuns,
-  evaluateWorkbenchDeployment,
   exportVerificationPlanMarkdown,
   findPdShowcaseFrame,
   findPdTransferShowcaseFrame,
   formatRequestLabel,
-  parseWorkbenchScript,
-  parseWorkbenchTrafficCsv,
   queryWorkbenchStageAt,
   runWorkbenchSimulation,
   runWorkbenchSimulationSync,
@@ -37,20 +24,10 @@ import {
   type WorkbenchSimulationRun,
   type WorkbenchStageSnapshot,
 } from "../../../sim/pareto/a3/workbenchTrace";
-import { isAscendTargetVersion } from "../../../sim/rules/types";
-import {
-  buildHardwareDeployHrefV2,
-  buildOverlayV2FromPdReport,
-  buildOverlayV2FromSinglePlan,
-  type DeployOverlayModelKey,
-  MAX_DEPLOY_OVERLAY_RANKS,
-} from "../../model/hardwareDeployOverlay";
-import { serializeCustomModelForShare } from "../workbenchHandoff";
 import type {
   AdmissionBlockReason,
   AdmissionRulerSegment,
   AdmissionRulerState,
-  ClassifiedScriptParam,
   EditableKnobOption,
   EditableKnobSpec,
   EditableKnobValue,
@@ -97,59 +74,54 @@ import type {
   WorkbenchTokenWritebackSummary,
   WorkbenchTopologyMode,
 } from "./types";
-
-export {
+import {
   ASCEND_CALC_CARDS,
+  buildClassifiedScriptParams,
+  buildCleanPdChallengeOverrides,
+  buildCleanTopologySwitchOverrides,
+  buildNativeHardwareOverlayParams,
+  buildPdGatewayAbOverrides,
   checkWorkbenchDeploymentBounds,
-  compareWorkbenchRuns,
+  computePeakWorkloadKvBlocks,
   evaluateWorkbenchDeployment,
-  exportVerificationPlanMarkdown,
-  findPdShowcaseFrame,
-  findPdTransferShowcaseFrame,
+  extractCleanPdPoolOverrides,
+  formatPrecisionLabel,
   GLM52_BASELINE_SCRIPT,
   GLM52_CHALLENGE_ID,
   GLM52_SYNTHETIC_TRACE_CSV,
+  listWorkbenchModelPresets,
+  parseWorkbenchScript,
+  parseWorkbenchTrafficCsv,
+  type WorkbenchModelPresetOption,
+} from "./workbenchDeployBridge";
+
+export {
+  ASCEND_CALC_CARDS,
+  buildClassifiedScriptParams,
+  buildCleanPdChallengeOverrides,
+  buildCleanTopologySwitchOverrides,
+  buildNativeHardwareOverlayParams,
+  buildPdGatewayAbOverrides,
+  checkWorkbenchDeploymentBounds,
+  compareWorkbenchRuns,
+  computePeakWorkloadKvBlocks,
+  evaluateWorkbenchDeployment,
+  exportVerificationPlanMarkdown,
+  extractCleanPdPoolOverrides,
+  findPdShowcaseFrame,
+  findPdTransferShowcaseFrame,
+  formatPrecisionLabel,
+  GLM52_BASELINE_SCRIPT,
+  GLM52_CHALLENGE_ID,
+  GLM52_SYNTHETIC_TRACE_CSV,
+  listWorkbenchModelPresets,
   parseWorkbenchScript,
   parseWorkbenchTrafficCsv,
   queryWorkbenchStageAt,
   runWorkbenchSimulation,
   runWorkbenchSimulationSync,
+  type WorkbenchModelPresetOption,
 };
-
-export interface WorkbenchModelPresetOption {
-  readonly id: string;
-  readonly displayName: string;
-  readonly badge: string;
-  readonly numLayers: number;
-  readonly isMoe: boolean;
-  readonly visionConfigOmitted: boolean;
-}
-
-export function listWorkbenchModelPresets(): readonly WorkbenchModelPresetOption[] {
-  const challenge: WorkbenchModelPresetOption = {
-    id: GLM52_CHALLENGE_ID,
-    displayName: "GLM-5.2 (W8A8 实测基线包)",
-    badge: "78L · DSA+MoE",
-    numLayers: 78,
-    isMoe: true,
-    visionConfigOmitted: false,
-  };
-  const fromCatalog: WorkbenchModelPresetOption[] = catalog.map((m) => {
-    const firstAtt = m.spec.layers[0]?.attention.kind ?? "gqa";
-    const attTag =
-      firstAtt === "dsa" ? "DSA" : firstAtt === "mla" ? "MLA" : firstAtt === "linear_kda" ? "KDA" : "GQA";
-    const vlm = Boolean(m.spec.visionConfigOmitted);
-    return {
-      id: m.id,
-      displayName: m.name,
-      badge: `${m.spec.numLayers}L · ${attTag}${m.moe ? "+MoE" : ""}${vlm ? " · 仅文本主干" : ""}`,
-      numLayers: m.spec.numLayers,
-      isMoe: m.moe,
-      visionConfigOmitted: vlm,
-    };
-  });
-  return [challenge, ...fromCatalog];
-}
 
 /** Parse `"#06"` -> `5` (`0`-based request index in `workbenchTrace.ts`). */
 export function parseRequestIndexFromId(requestId: string | null | undefined): number | null {
@@ -262,27 +234,6 @@ export function toggleOperatorInspectionFocus(
   });
 }
 
-export function formatPrecisionLabel(precision: WeightPrecision): string {
-  switch (precision) {
-    case "w8a8_dynamic":
-      return "W8A8 Dynamic";
-    case "w8a8":
-      return "W8A8";
-    case "w8a8sc_310p":
-      return "W8A8SC";
-    case "w4a8":
-      return "W4A8";
-    case "fp8_block":
-      return "FP8 Block";
-    case "fp16":
-      return "FP16";
-    case "bf16":
-      return "BF16";
-    default:
-      return String(precision).toUpperCase();
-  }
-}
-
 export function buildModelDisclosureSummary(report: WorkbenchDeploymentReport): ModelDisclosureSummary {
   const { model, effectiveConfig } = report;
   const attKinds = new Set(model.spec.layers.map((l) => l.attention.kind));
@@ -326,22 +277,6 @@ export function buildModelDisclosureSummary(report: WorkbenchDeploymentReport): 
     ...(precisionSummary ? { precisionSummary } : {}),
     unrecognizedFields: model.unrecognizedFields,
   };
-}
-
-export function buildClassifiedScriptParams(
-  report: WorkbenchDeploymentReport,
-): readonly ClassifiedScriptParam[] {
-  const entries = report.scriptAudit?.entries ?? [];
-  return entries.map((entry, idx) => ({
-    key: `${entry.name}-${entry.line}-${idx}`,
-    rawFlagOrEnv: entry.name,
-    rawValue: entry.rawValue,
-    scriptValue: entry.scriptValue,
-    ...(entry.effectiveValue !== undefined ? { effectiveValue: entry.effectiveValue } : {}),
-    ...(entry.isOverridden ? { isOverridden: true } : {}),
-    tier: entry.tier,
-    summary: `${entry.impact}：${entry.explanation}`,
-  }));
 }
 
 /* ==========================================================================
@@ -593,143 +528,6 @@ export function buildExperimentKnobs(
     }),
     ...gatewayKnobs,
   ];
-}
-
-/**
- * Round 2 §9.1 frozen A/B pair for the pluggable P/D gateway: identical workload / model /
- * hardware / scheduler, A fixed to `round-robin-proxy`, B fixed to `motor-kv-aware`.
- */
-export function buildPdGatewayAbOverrides(
-  current: WorkbenchConfigOverrides,
-  apiReplicas = 1,
-): { readonly a: WorkbenchConfigOverrides; readonly b: WorkbenchConfigOverrides } {
-  const shared: WorkbenchConfigOverrides = {
-    ...current,
-    topology: "pd",
-    pdGatewayApiReplicas: Math.max(1, Math.floor(apiReplicas)),
-  };
-  return {
-    a: { ...shared, pdGatewayPolicy: "round-robin-proxy" },
-    b: { ...shared, pdGatewayPolicy: "motor-kv-aware" },
-  };
-}
-
-export function buildCleanPdChallengeOverrides(
-  variant: "2P1D" | "1P2D",
-  currentOverrides?: WorkbenchConfigOverrides,
-): WorkbenchConfigOverrides {
-  return {
-    ...(currentOverrides?.cardId ? { cardId: currentOverrides.cardId } : {}),
-    topology: "pd",
-    maxModelLen: 8192,
-    maxNumBatchedTokens: 8192,
-    maxNumSeqs: 4,
-    prefillInstances: variant === "2P1D" ? 2 : 1,
-    decodeInstances: variant === "2P1D" ? 1 : 2,
-    payloadGiBps: 20,
-    pdGatewayPolicy: "round-robin-proxy",
-    pdGatewayApiReplicas: 1,
-  };
-}
-
-export function extractCleanPdPoolOverrides(
-  overrides?: WorkbenchConfigOverrides,
-): Partial<WorkbenchConfigOverrides> {
-  if (!overrides) return {};
-  return {
-    ...(overrides.prefillInstances !== undefined ? { prefillInstances: overrides.prefillInstances } : {}),
-    ...(overrides.decodeInstances !== undefined ? { decodeInstances: overrides.decodeInstances } : {}),
-    ...(overrides.decodeTpSize !== undefined ? { decodeTpSize: overrides.decodeTpSize } : {}),
-    ...(overrides.decodeDpSize !== undefined ? { decodeDpSize: overrides.decodeDpSize } : {}),
-    ...(overrides.decodeDpLocalSize !== undefined ? { decodeDpLocalSize: overrides.decodeDpLocalSize } : {}),
-    ...(overrides.decodePpSize !== undefined ? { decodePpSize: overrides.decodePpSize } : {}),
-    ...(overrides.decodePcpSize !== undefined ? { decodePcpSize: overrides.decodePcpSize } : {}),
-    ...(overrides.decodeDcpSize !== undefined ? { decodeDcpSize: overrides.decodeDcpSize } : {}),
-    ...(overrides.decodeEnableEp !== undefined ? { decodeEnableEp: overrides.decodeEnableEp } : {}),
-    ...(overrides.decodeVisibleDevices !== undefined
-      ? { decodeVisibleDevices: overrides.decodeVisibleDevices }
-      : {}),
-    ...(overrides.decodeMaxNumBatchedTokens !== undefined
-      ? { decodeMaxNumBatchedTokens: overrides.decodeMaxNumBatchedTokens }
-      : {}),
-    ...(overrides.decodeMaxNumSeqs !== undefined ? { decodeMaxNumSeqs: overrides.decodeMaxNumSeqs } : {}),
-    ...(overrides.decodeGpuMemoryUtilization !== undefined
-      ? { decodeGpuMemoryUtilization: overrides.decodeGpuMemoryUtilization }
-      : {}),
-    ...(overrides.decodeMaxModelLen !== undefined ? { decodeMaxModelLen: overrides.decodeMaxModelLen } : {}),
-    ...(overrides.payloadGiBps !== undefined ? { payloadGiBps: overrides.payloadGiBps } : {}),
-    ...(overrides.pdGatewayPolicy !== undefined ? { pdGatewayPolicy: overrides.pdGatewayPolicy } : {}),
-    ...(overrides.pdGatewayApiReplicas !== undefined
-      ? { pdGatewayApiReplicas: overrides.pdGatewayApiReplicas }
-      : {}),
-    ...(overrides.maxNumSeqs !== undefined ? { maxNumSeqs: overrides.maxNumSeqs } : {}),
-  };
-}
-
-export function buildCleanTopologySwitchOverrides(
-  nextTopo: WorkbenchTopologyMode,
-  safeMaxModelLen: number,
-  currentOverrides?: WorkbenchConfigOverrides,
-  savedPdPool?: Partial<WorkbenchConfigOverrides>,
-): WorkbenchConfigOverrides {
-  const {
-    instanceCount,
-    prefillInstances,
-    decodeInstances,
-    decodeTpSize: _dTp,
-    decodeDpSize: _dDp,
-    decodeDpLocalSize: _dDpLocal,
-    decodePpSize: _dPp,
-    decodePcpSize: _dPcp,
-    decodeDcpSize: _dDcp,
-    decodeEnableEp: _dEp,
-    decodeVisibleDevices: _dVis,
-    decodeMaxNumBatchedTokens: _dBatch,
-    decodeMaxNumSeqs: _dSeqs,
-    decodeGpuMemoryUtilization: _dMem,
-    decodeMaxModelLen: _dMaxLen,
-    payloadGiBps,
-    kvConnector: _kvConn,
-    pdGatewayPolicy,
-    pdGatewayApiReplicas,
-    topology: prevTopo,
-    maxNumBatchedTokens,
-    maxNumSeqs,
-    ...shared
-  } = currentOverrides ?? {};
-
-  if (nextTopo === "pd") {
-    if (savedPdPool && Object.keys(savedPdPool).length > 0) {
-      return {
-        ...shared,
-        ...savedPdPool,
-        topology: "pd",
-        maxModelLen: safeMaxModelLen,
-        ...(maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens } : {}),
-      };
-    }
-    return {
-      ...shared,
-      topology: "pd",
-      maxModelLen: safeMaxModelLen,
-      maxNumBatchedTokens: maxNumBatchedTokens ?? 8192,
-      maxNumSeqs: prevTopo === "mixed" && maxNumSeqs === 64 ? 4 : (maxNumSeqs ?? 4),
-      prefillInstances: prefillInstances ?? 2,
-      decodeInstances: decodeInstances ?? 1,
-      payloadGiBps: payloadGiBps ?? 20,
-      pdGatewayPolicy: pdGatewayPolicy ?? "round-robin-proxy",
-      pdGatewayApiReplicas: pdGatewayApiReplicas ?? 1,
-    };
-  }
-  const nextMixedMaxNumSeqs = prevTopo === "pd" && maxNumSeqs === 4 ? 64 : maxNumSeqs;
-  return {
-    ...shared,
-    topology: "mixed",
-    instanceCount: instanceCount ?? 1,
-    maxModelLen: safeMaxModelLen,
-    ...(maxNumBatchedTokens !== undefined ? { maxNumBatchedTokens } : {}),
-    ...(nextMixedMaxNumSeqs !== undefined ? { maxNumSeqs: nextMixedMaxNumSeqs } : {}),
-  };
 }
 
 export function applyKnobPatchToOverrides(
@@ -991,116 +789,6 @@ export function buildDeployInstancesViewModel(
     const id = `A${String(idx + 1).padStart(2, "0")}`;
     return buildInstance(id, id, "mixed", cfg.maxNumSeqs, cfg.maxNumBatchedTokens);
   });
-}
-
-/**
- * Total KV blocks required if every request in the workload were concurrently resident
- * at full prompt + output length (e.g. `795` blocks for GLM-5.2 36 requests, illustrating why batching is needed).
- */
-export function computePeakWorkloadKvBlocks(report: WorkbenchDeploymentReport): number {
-  const q2 = report.primaryPlan.fourQuestions.q2Capacity;
-  const bottleneckRank = report.hardware.ranks.find((r) => r.isBottleneckStage) ?? report.hardware.ranks[0];
-  const stageSlice =
-    (bottleneckRank ? q2.ppStageSlices?.[bottleneckRank.pp] : undefined) ?? q2.ppStageSlices?.[0];
-  const blocksForTokens = (tokens: number): number =>
-    stageSlice ? blocksAtLength(stageSlice.layout, tokens) : Math.ceil(tokens / q2.effectiveBlockSize);
-  return report.jobs.reduce((sum, job) => sum + blocksForTokens(Math.max(1, job.input + job.output)), 0);
-}
-
-/**
- * Build serialized query parameters (`model=...&level=...&deploy=...`) for mounting
- * the repository's native 5-level 3D hardware viewer (`mountHardwareExperience`).
- */
-export function buildNativeHardwareOverlayParams(
-  report: WorkbenchDeploymentReport,
-  options?: {
-    readonly defaultLevel?: "1" | "2" | "auto";
-    readonly preserveParams?: URLSearchParams | undefined;
-  },
-): string | null {
-  if (report.hardware.totalRanks > MAX_DEPLOY_OVERLAY_RANKS) {
-    return null;
-  }
-  if (
-    report.decodePlan &&
-    report.decodePlan.fourQuestions.q2Capacity.currentTotalCards > MAX_DEPLOY_OVERLAY_RANKS
-  ) {
-    return null;
-  }
-  try {
-    const modelKey: DeployOverlayModelKey =
-      EXTENDED_MODEL_PRESETS.find((p) => p.id === report.model.id)?.overlayModelKey ??
-      (report.model.spec.layers.some((l) => l.attention.kind === "linear_kda")
-        ? "custom-kda"
-        : report.model.spec.layers.some((l) => l.attention.kvLoraRank)
-          ? "custom-mla"
-          : report.model.isMoe
-            ? "custom-moe"
-            : "custom-dense");
-
-    const cfg = report.effectiveConfig;
-    const calcRoundTrip = {
-      ...(report.model.id && report.model.id !== "custom-hf-config" ? { presetId: report.model.id } : {}),
-      cardId: cfg.cardId,
-      tpSize: cfg.tpSize,
-      ppSize: cfg.ppSize,
-      dpSize: cfg.dpSize,
-      pcp: cfg.pcpSize,
-      dcp: cfg.dcpSize,
-      enableEp: cfg.enableEp,
-      ...(cfg.dpLocalSize !== undefined ? { dpLocal: cfg.dpLocalSize } : {}),
-      ...(cfg.enableSharedExpertDp ? { enableSharedExpertDp: true } : {}),
-      ...(cfg.enableEplb ? { enableEplb: true } : {}),
-      ...(cfg.numRedundantExperts ? { numRedundantExperts: cfg.numRedundantExperts } : {}),
-      weightPrecision: cfg.weightPrecision,
-      ...(cfg.activationDtype ? { activationDtype: cfg.activationDtype } : {}),
-      kvCacheDtype: cfg.kvCacheDtype,
-      gpuMemoryUtilization: cfg.gpuMemoryUtilization,
-      maxModelLen: cfg.maxModelLen,
-      maxNumBatchedTokens: cfg.maxNumBatchedTokens,
-      maxNumSeqs: cfg.maxNumSeqs,
-      ...(cfg.cudagraphMode ? { cudagraphMode: cfg.cudagraphMode } : {}),
-      ...(isAscendTargetVersion(cfg.version) ? { version: cfg.version } : {}),
-    };
-
-    const payload = report.pdPlan
-      ? buildOverlayV2FromPdReport(report.pdPlan, {
-          modelKey,
-          modelDisplayName: report.model.displayName,
-          prefillVisibleDevices: report.primaryPlan.placement.order,
-          decodeVisibleDevices: report.decodePlan?.placement.order,
-          calc: calcRoundTrip,
-        })
-      : buildOverlayV2FromSinglePlan(report.primaryPlan, {
-          modelKey,
-          modelDisplayName: report.model.displayName,
-          instanceCount: cfg.instanceCount,
-          visibleDevices: report.primaryPlan.placement.order,
-          calc: calcRoundTrip,
-        });
-
-    const compact = report.model.source.compactConfigJson
-      ? serializeCustomModelForShare(report.model.source.compactConfigJson)
-      : null;
-    const link = buildHardwareDeployHrefV2(
-      payload,
-      options?.preserveParams,
-      compact?.ok ? compact.compact : null,
-    );
-    const queryPart = link.split("?")[1];
-    if (!queryPart) return null;
-    const params = new URLSearchParams(queryPart);
-    if (report.pdPlan) {
-      params.set("pool", "prefill");
-    }
-    const desiredLevel = options?.defaultLevel ?? "auto";
-    if (!report.pdPlan && report.hardware.totalNodes <= 1 && desiredLevel !== "auto") {
-      params.set("level", desiredLevel);
-    }
-    return params.toString();
-  } catch {
-    return null;
-  }
 }
 
 export interface WorkbenchDeployPrescriptionSpec extends WorkbenchDeployPrescription {

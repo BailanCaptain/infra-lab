@@ -880,4 +880,85 @@ describe("V25 URL Codec & Route Truth Table (§6.3)", () => {
     const vlLiveHtml = renderToolsSsr(`/tools?stage=live&cmd=${vlCmd}`);
     expect(vlLiveHtml).not.toContain('data-testid="wb25-unrecoverable-state"');
   });
+
+  it("P1-2, P2-1, P2-2, P2-9: validates mixed known+unknown pcmd/dcmd, preset vs cmd conflicts, modern A/B maxLen preservation, surface-aware SLO, and modern default", () => {
+    const presets = listWorkbenchModelPresets();
+
+    // P1-2(a): 1-known + 1-unknown pcmd/dcmd flags UNKNOWN_CLI_MODEL instead of silently passing
+    const knownP = encodeDoctorCommandParam("vllm serve Qwen/Qwen3-8B -tp 2");
+    const unknownD = encodeDoctorCommandParam("vllm serve /models/Private-70B-Internal -tp 2");
+    const mixedSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`topology=pd&pcmd=${knownP}&dcmd=${unknownD}`),
+      presets,
+    );
+    expect(mixedSnap.parseError?.code).toBe("UNKNOWN_CLI_MODEL");
+    expect(mixedSnap.pdCmdMismatchWarning).toContain("Private-70B-Internal");
+
+    // P1-2(b): explicit preset= conflicting with cmd= surfaces urlNotice + export blocker
+    const conflictSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams(`preset=qwen3-32b&cmd=${knownP}`),
+      presets,
+    );
+    expect(conflictSnap.parseError).toBeNull();
+    expect(conflictSnap.urlNotice).toContain("qwen3-32b");
+    expect(conflictSnap.overridesA.exportBlockReasons?.some((r) => r.includes("qwen3-8b"))).toBe(true);
+
+    // P2-1: modern wb.surface=2 A/B share link preserves Plan A maxModelLen (16384) without bare 8192 mutation
+    const modernAbParams = serializeV25UrlParams({
+      stage: "live",
+      side: "B",
+      experimentId: "exp-ab",
+      axis: null,
+      pointId: null,
+      runId: null,
+      focus: null,
+      align: "absolute",
+      recipe: null,
+      presetId: "qwen3-30b-a3b",
+      overridesA: { maxModelLen: 16384, tpSize: 4 },
+      overridesB: { maxModelLen: 8192, tpSize: 4 },
+      modern: true,
+    });
+    modernAbParams.set("wb.surface", "2");
+    const modernAbSnap = resolveWorkbenchUrlSnapshot(modernAbParams, presets);
+    expect(modernAbSnap.view).toEqual({ surface: "modern", stage: "live" });
+    expect(modernAbSnap.overridesA.maxModelLen).toBe(16384);
+    expect(modernAbSnap.overridesB?.maxModelLen).toBe(8192);
+
+    // P2-2: surface-aware SLO serialization omits modern default on modern links and preserves non-default overrides in wb.cfg
+    const customSlo = {
+      ttftMs: 1200,
+      tpotMs: 42,
+      maxItlMs: 85,
+      e2elMs: null,
+      singleToken: "exclude" as const,
+      requireUntruncated: true,
+    };
+    const serializedSlo = serializeV25UrlParams({
+      stage: "deploy",
+      side: "A",
+      experimentId: "exp-slo",
+      axis: null,
+      pointId: null,
+      runId: null,
+      focus: null,
+      align: "absolute",
+      recipe: null,
+      overridesA: { topology: "pd" },
+      slo: customSlo,
+      modern: true,
+    });
+    expect(serializedSlo.get("wb.cfg")).toContain('"sl"');
+    const parsedSlo = parseV25UrlParams(serializedSlo);
+    expect(parsedSlo.slo).toEqual(customSlo);
+
+    // P2-9: bare ?stage=live routes to modern; explicit wb.surface=v25 opts into legacy V25
+    const bareLiveSnap = resolveWorkbenchUrlSnapshot(new URLSearchParams("stage=live"), presets);
+    expect(bareLiveSnap.view).toEqual({ surface: "modern", stage: "live" });
+    const legacyLiveSnap = resolveWorkbenchUrlSnapshot(
+      new URLSearchParams("stage=live&wb.surface=v25"),
+      presets,
+    );
+    expect(legacyLiveSnap.view).toEqual({ surface: "v25", stage: "live" });
+  });
 });

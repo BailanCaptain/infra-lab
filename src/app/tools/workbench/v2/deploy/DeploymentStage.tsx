@@ -5,11 +5,11 @@ import { getWeightPrecisionSpec, WEIGHT_PRECISION_REGISTRY } from "@/sim/modelsp
 import { GIB } from "@/sim/modelspec/workbenchCapacity";
 import { GLM52_CHALLENGE_ID } from "@/sim/pareto/a3/glm52ChallengePreset";
 import { buildPoolPatch } from "@/sim/pareto/a3/pdPoolConfig";
+import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "@/sim/pareto/a3/trace/types";
 import { DUAL_DECODE, defaultDie, deploymentSnapshot, LARGE_EP } from "@/sim/pareto/a3/workbenchSnapshots";
-import type { WorkbenchConfigOverrides, WorkbenchDeploymentReport } from "@/sim/pareto/a3/workbenchTrace";
 import type { DeploymentPrescriptionV25 } from "@/sim/pareto/a3/workbenchV25Contracts";
 import type { ToolsBackTarget } from "../../../workbenchHandoffStore";
-import { buildNativeHardwareOverlayParams, formatPrecisionLabel } from "../../workbenchSimBridge";
+import { buildNativeHardwareOverlayParams, formatPrecisionLabel } from "../../workbenchDeployBridge";
 import { type ExperimentActions, ExperimentMenu } from "../ExperimentMenu";
 import { LoadControl, type LoadProps } from "../LoadControl";
 import { HBM_CAUSAL_SEGMENT_META, type HbmCausalSegment } from "./causalHover";

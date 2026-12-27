@@ -84,6 +84,7 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
   let cachedObstacles: { left: number; right: number; top: number; bottom: number }[] = [];
   let cachedHostCells = new Map<string, { left: number; right: number; top: number; bottom: number }>();
   let cachedLabelSizes = new WeakMap<HTMLElement, { width: number; height: number }>();
+  let cachedDieLabelSizes = new WeakMap<HTMLElement, { compact: boolean; width: number; height: number }>();
   let selected = "",
     hovered = "";
   let activeCausalSegment: HbmCausalSegment | null = null;
@@ -202,6 +203,7 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
       }
     }
     cachedLabelSizes = new WeakMap();
+    cachedDieLabelSizes = new WeakMap();
     invalidate();
   }
   function draw(now: number) {
@@ -216,11 +218,42 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     lastOrbit = moving && controls.enableDamping ? now : 0;
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     camera.updateMatrixWorld();
+
+    // Phase 1 (Read & 3D Transform): read container rects once before any DOM mutation.
     const rect = canvas.getBoundingClientRect();
     const area = stage.closest(".wb2-deploy")!.getBoundingClientRect();
     let leader: Point | undefined;
+    let anchorWorldJson: string | undefined;
+    let viewProjectionJson: string | undefined;
     const obstacles = cachedObstacles;
     const single = views.length === 1;
+
+    interface PreparedDieEntry {
+      readonly element: HTMLElement;
+      readonly screenWidth: number;
+      readonly x: number;
+      readonly y: number;
+      readonly priority: number;
+    }
+    interface PreparedCardEntry {
+      readonly element: HTMLElement;
+      readonly card: number;
+      readonly x: number;
+      readonly y: number;
+      readonly priority: number;
+    }
+    interface PreparedHostPlan {
+      readonly label: HTMLElement;
+      readonly show: boolean;
+      readonly cell: { left: number; right: number; top: number; bottom: number };
+      readonly cardEntries: PreparedCardEntry[];
+      readonly allCardEls: HTMLElement[];
+      readonly dieEntries: PreparedDieEntry[];
+      readonly orphanDieEls: HTMLElement[];
+      readonly useCompactDies: boolean;
+    }
+
+    const hostPlans: PreparedHostPlan[] = [];
     for (const view of views) {
       const { root, scale, center, targets } = view;
       root.scale.setScalar(scale);
@@ -241,89 +274,166 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
       if (active) {
         leader = project(active.anchor, root, rect, area);
         // Independent reprojection in browser tests, in CSS coordinates.
-        canvas.dataset.anchorWorld = JSON.stringify(root.localToWorld(active.anchor.clone()).toArray());
-        canvas.dataset.viewProjection = JSON.stringify(
+        anchorWorldJson = JSON.stringify(root.localToWorld(active.anchor.clone()).toArray());
+        viewProjectionJson = JSON.stringify(
           new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements,
         );
       }
       const label = stage.querySelector<HTMLElement>(`[data-card-labels="${root.name}"]`);
       if (!label) continue;
-      label.hidden = !active && !hot;
-      if (label.hidden) continue;
-      const labels = [...label.querySelectorAll<HTMLElement>("[data-card]")];
+      const show = Boolean(active || hot);
+      if (!show) {
+        hostPlans.push({
+          label,
+          show: false,
+          cell: { left: 0, right: rect.width, top: 0, bottom: rect.height },
+          cardEntries: [],
+          allCardEls: [],
+          dieEntries: [],
+          orphanDieEls: [],
+          useCompactDies: false,
+        });
+        continue;
+      }
+      const allCardEls = [...label.querySelectorAll<HTMLElement>("[data-card]")];
       const cell = cachedHostCells.get(root.name) ?? {
         left: 0,
         right: rect.width,
         top: 0,
         bottom: rect.height,
       };
-      const items = labels.flatMap((element) => {
+      const cardEntries: PreparedCardEntry[] = [];
+      for (const element of allCardEls) {
         const card = Number(element.dataset.card);
         const member = targets.find((t) => t.die.cardIndex === card);
-        if (!member) return [];
-        element.hidden = false;
-        let sz = cachedLabelSizes.get(element);
-        if (!sz || sz.width === 0) {
-          sz = { width: element.offsetWidth, height: element.offsetHeight };
-          if (sz.width > 0) cachedLabelSizes.set(element, sz);
-        }
+        if (!member) continue;
         const p = project(member.top, root, rect, rect);
-        return [
-          {
-            card,
-            x: p.x,
-            y: p.y - (single ? 5 : 4),
-            width: sz.width,
-            height: sz.height,
-            priority: card === active?.die.cardIndex ? 2 : card === hot?.die.cardIndex ? 1 : 0,
-          },
-        ];
-      });
-      const placed = ridgeLabels(items, obstacles, cell, single);
-      for (const element of labels) {
-        const pos = placed.get(Number(element.dataset.card));
-        element.hidden = !pos;
-        if (pos) element.style.transform = `translate(${pos.x}px,${pos.y}px) translate(-50%,-100%)`;
+        cardEntries.push({
+          element,
+          card,
+          x: p.x,
+          y: p.y - (single ? 5 : 4),
+          priority: card === active?.die.cardIndex ? 2 : card === hot?.die.cardIndex ? 1 : 0,
+        });
       }
       const dieEls = [...label.querySelectorAll<HTMLElement>("[data-die-key]")];
-      const dieEntries = dieEls.flatMap((element) => {
+      const dieEntries: PreparedDieEntry[] = [];
+      const orphanDieEls: HTMLElement[] = [];
+      let minScreenBlade = Number.POSITIVE_INFINITY;
+      for (const element of dieEls) {
         const t = targets.find((item) => item.die.key === element.dataset.dieKey);
         if (!t) {
-          element.hidden = true;
-          return [];
+          orphanDieEls.push(element);
+          continue;
         }
         const screenWidth = t.width * scale * camera.zoom;
+        if (screenWidth < minScreenBlade) minScreenBlade = screenWidth;
         const pos = t.anchor.clone();
         pos.y = 1.57;
         const p = project(pos, root, rect, rect);
         const priority = t.die.key === selected ? 2 : t.die.key === hovered ? 1 : 0;
-        return [{ element, target: t, screenWidth, x: p.x, y: p.y, priority }];
-      });
-      const minScreenBlade = dieEntries.reduce(
-        (m, e) => Math.min(m, e.screenWidth),
-        Number.POSITIVE_INFINITY,
-      );
+        dieEntries.push({ element, screenWidth, x: p.x, y: p.y, priority });
+      }
       // Use compact D0/D1 badges whenever blades are narrow (4+ dual-die cards) so adjacent dies never collide.
       const useCompactDies = dieEntries.length >= 6 || minScreenBlade < 36;
-      for (const entry of dieEntries) {
-        entry.element.dataset.compact = useCompactDies ? "true" : "false";
-        entry.element.style.transform = `translate(${entry.x}px,${entry.y}px) translate(-50%,-50%)`;
-        entry.element.hidden = false;
+      hostPlans.push({
+        label,
+        show: true,
+        cell,
+        cardEntries,
+        allCardEls,
+        dieEntries,
+        orphanDieEls,
+        useCompactDies,
+      });
+    }
+
+    // Phase 2 (Cold-only batched measurement): measure only labels not yet in WeakMap cache.
+    // On steady-state orbit/hover frames this block performs 0 DOM reads (zero forced reflow).
+    const uncachedContainers = new Set<HTMLElement>();
+    const uncachedCardEls: HTMLElement[] = [];
+    const uncachedDieEls: { element: HTMLElement; compact: boolean }[] = [];
+    for (const hp of hostPlans) {
+      if (!hp.show) continue;
+      for (const entry of hp.cardEntries) {
+        const sz = cachedLabelSizes.get(entry.element);
+        if (!sz || sz.width === 0) {
+          uncachedCardEls.push(entry.element);
+          uncachedContainers.add(hp.label);
+        }
       }
+      for (const entry of hp.dieEntries) {
+        const sz = cachedDieLabelSizes.get(entry.element);
+        if (!sz || sz.width === 0 || sz.compact !== hp.useCompactDies) {
+          uncachedDieEls.push({ element: entry.element, compact: hp.useCompactDies });
+          uncachedContainers.add(hp.label);
+        }
+      }
+    }
+    if (uncachedCardEls.length > 0 || uncachedDieEls.length > 0) {
+      const hiddenRestore: HTMLElement[] = [];
+      for (const container of uncachedContainers) {
+        if (container.hidden) {
+          container.style.visibility = "hidden";
+          container.hidden = false;
+          hiddenRestore.push(container);
+        }
+      }
+      for (const el of uncachedCardEls) {
+        if (el.hidden) el.hidden = false;
+      }
+      for (const item of uncachedDieEls) {
+        const compactStr = item.compact ? "true" : "false";
+        if (item.element.dataset.compact !== compactStr) item.element.dataset.compact = compactStr;
+        if (item.element.hidden) item.element.hidden = false;
+      }
+      // Single batched read pass after the cold write batch above.
+      for (const el of uncachedCardEls) {
+        const w = el.offsetWidth;
+        const h = el.offsetHeight;
+        if (w > 0) cachedLabelSizes.set(el, { width: w, height: h });
+      }
+      for (const item of uncachedDieEls) {
+        const w = item.element.offsetWidth;
+        const h = item.element.offsetHeight;
+        if (w > 0) cachedDieLabelSizes.set(item.element, { compact: item.compact, width: w, height: h });
+      }
+      for (const container of hiddenRestore) {
+        container.style.visibility = "";
+      }
+    }
+
+    // Phase 3 (Pure JS Project & Collision): compute card & die placements with zero DOM access.
+    const computedLayouts = hostPlans.map((hp) => {
+      if (!hp.show) {
+        return {
+          hp,
+          placedCards: null as Map<number, { x: number; y: number }> | null,
+          visibleDies: null as Set<HTMLElement> | null,
+        };
+      }
+      const cardItems = hp.cardEntries.map((entry) => {
+        const sz = cachedLabelSizes.get(entry.element) ?? { width: 0, height: 0 };
+        return {
+          card: entry.card,
+          x: entry.x,
+          y: entry.y,
+          width: sz.width,
+          height: sz.height,
+          priority: entry.priority,
+        };
+      });
+      const placedCards = ridgeLabels(cardItems, obstacles, hp.cell, single);
       // Deterministic pairwise X-collision guard (selected/hovered dies win priority; guarantees 0 overlaps).
       const placedDies: { left: number; right: number; top: number; bottom: number }[] = [];
-      const sortedDies = [...dieEntries].sort((a, b) => b.priority - a.priority || a.x - b.x);
+      const visibleDies = new Set<HTMLElement>();
+      const sortedDies = [...hp.dieEntries].sort((a, b) => b.priority - a.priority || a.x - b.x);
       for (const entry of sortedDies) {
-        if (entry.screenWidth < 11) {
-          entry.element.hidden = true;
-          continue;
-        }
-        const estW = Math.max(
-          entry.element.offsetWidth || (useCompactDies ? 16 : 24),
-          useCompactDies ? 15 : 22,
-        );
-        const estH = Math.max(entry.element.offsetHeight || (useCompactDies ? 14 : 26), 12);
-        const padX = useCompactDies ? 1 : 2;
+        if (entry.screenWidth < 11) continue;
+        const cached = cachedDieLabelSizes.get(entry.element);
+        const estW = Math.max(cached?.width || (hp.useCompactDies ? 16 : 24), hp.useCompactDies ? 15 : 22);
+        const estH = Math.max(cached?.height || (hp.useCompactDies ? 14 : 26), 12);
+        const padX = hp.useCompactDies ? 1 : 2;
         const box = {
           left: entry.x - estW / 2 - padX,
           right: entry.x + estW / 2 + padX,
@@ -337,12 +447,37 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
             box.top < other.bottom &&
             box.bottom > other.top,
         );
-        if (collides) {
-          entry.element.hidden = true;
-        } else {
-          entry.element.hidden = false;
+        if (!collides) {
+          visibleDies.add(entry.element);
           placedDies.push(box);
         }
+      }
+      return { hp, placedCards, visibleDies };
+    });
+
+    // Phase 4 (Batched DOM Write): apply all visibility, compact mode, and transforms without any read.
+    if (anchorWorldJson !== undefined) canvas.dataset.anchorWorld = anchorWorldJson;
+    if (viewProjectionJson !== undefined) canvas.dataset.viewProjection = viewProjectionJson;
+    for (const { hp, placedCards, visibleDies } of computedLayouts) {
+      if (hp.label.hidden !== !hp.show) hp.label.hidden = !hp.show;
+      if (!hp.show || !placedCards || !visibleDies) continue;
+      for (const element of hp.allCardEls) {
+        const pos = placedCards.get(Number(element.dataset.card));
+        const shouldHide = !pos;
+        if (element.hidden !== shouldHide) element.hidden = shouldHide;
+        if (pos) element.style.transform = `translate(${pos.x}px,${pos.y}px) translate(-50%,-100%)`;
+      }
+      for (const orphan of hp.orphanDieEls) {
+        if (!orphan.hidden) orphan.hidden = true;
+      }
+      const compactStr = hp.useCompactDies ? "true" : "false";
+      for (const entry of hp.dieEntries) {
+        const shouldHide = !visibleDies.has(entry.element);
+        if (entry.element.dataset.compact !== compactStr) entry.element.dataset.compact = compactStr;
+        if (!shouldHide) {
+          entry.element.style.transform = `translate(${entry.x}px,${entry.y}px) translate(-50%,-50%)`;
+        }
+        if (entry.element.hidden !== shouldHide) entry.element.hidden = shouldHide;
       }
     }
     // Project the centre ports on a common plane behind the two cutaways.
@@ -455,6 +590,8 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     focus = undefined;
     hover = undefined;
     baselineMatLook = undefined;
+    cachedLabelSizes = new WeakMap();
+    cachedDieLabelSizes = new WeakMap();
   }
   function update(next: DeploymentPlanSnapshot, dark: boolean) {
     const nextGeomKey = computeGeometryKey(next);
@@ -594,6 +731,14 @@ export function mountDeploymentScene(canvas: HTMLCanvasElement, options: SceneOp
     invalidate();
   });
   intersection.observe(canvas);
+  if (typeof document !== "undefined" && "fonts" in document && document.fonts?.ready) {
+    void document.fonts.ready.then(() => {
+      if (disposed) return;
+      cachedLabelSizes = new WeakMap();
+      cachedDieLabelSizes = new WeakMap();
+      invalidate();
+    });
+  }
   return {
     update,
     select(key) {

@@ -2,7 +2,7 @@ import { catalog, getCatalogModel } from "../../../modelspec/catalog";
 import type { KvCacheDtype, WeightPrecision } from "../../../modelspec/deployCalculator";
 import {
   type ResolvedModelSource,
-  resolveModelFromHfConfigJson,
+  resolveModelFromHfConfigJsonFast,
   resolveModelFromPreset,
 } from "../../../modelspec/modelResolution";
 import { bindCheckpoint, isModelslimLoaded } from "../../../modelspec/modelslim";
@@ -1446,7 +1446,7 @@ export function resolveWorkbenchModel(
     const rawObj =
       typeof input.configJson === "string" ? (JSON.parse(input.configJson) as unknown) : input.configJson;
     const directParsed = parseHfConfig(rawObj);
-    const res = resolveModelFromHfConfigJson(jsonText, {
+    const res = resolveModelFromHfConfigJsonFast(jsonText, {
       ...(input.displayName ? { displayName: input.displayName } : {}),
       ...(input.quantDescriptionJson ? { quantDescriptionJson: input.quantDescriptionJson } : {}),
     });

@@ -14,12 +14,6 @@ const loadWorkbench = async () => {
 const createLazyWorkbench = () => lazy(loadWorkbench);
 let LazyWorkbench = createLazyWorkbench();
 
-export async function preloadToolsRouteModules(
-  _scope: "all" | "standalone" | "studio" | "workbench" = "all",
-): Promise<void> {
-  await loadWorkbench();
-}
-
 type ActiveToolTab = string;
 export interface ToolTabErrorBoundaryProps {
   tabId: ActiveToolTab;

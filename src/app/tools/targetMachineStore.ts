@@ -4,7 +4,8 @@ import {
   type AscendCalcCardId,
   WAVE4_DEMO_PRESETS,
 } from "../../sim/modelspec/deployCalculator";
-import { extractStructuralHfConfig, parseHfConfig } from "../../sim/modelspec/parseHfConfig";
+import { extractStructuralHfConfig } from "../../sim/modelspec/extractStructuralHfConfig";
+import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import { getPresetSpec, MODEL_PRESETS } from "../../sim/modelspec/presets";
 import type { ModelSpec } from "../../sim/modelspec/types";
 import { evaluateCalculatorModelGate } from "./workbenchHandoff";

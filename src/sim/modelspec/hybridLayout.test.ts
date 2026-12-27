@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { analyzeKvPerToken, analyzeParams } from "./analyze";
 import { evaluateDeployPlan } from "./deployCalculator";
-import { extractStructuralHfConfig, parseHfConfig } from "./parseHfConfig";
+import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
+import { parseHfConfig } from "./parseHfConfig";
 import glm52 from "./presets/GLM-5.2.config.json";
 import glm53 from "./presets/GLM-5.3.config.json";
 import qwen from "./presets/Qwen3.5-397B-A17B.config.json";

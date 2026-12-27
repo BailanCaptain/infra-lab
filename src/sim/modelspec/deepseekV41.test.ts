@@ -2,9 +2,10 @@ import { expect, it } from "vitest";
 import { analyzeKvPerToken, analyzeParams, indexerBytesPerTokenLayer } from "./analyze";
 import { groupedTensors } from "./deepseekV41";
 import { evaluateDeployPlan } from "./deployCalculator";
+import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
 import { buildLayerGraph } from "./graph";
 import { parseQuantModelDescription, resolveModelFromPreset } from "./modelResolution";
-import { extractStructuralHfConfig, parseHfConfig } from "./parseHfConfig";
+import { parseHfConfig } from "./parseHfConfig";
 import config from "./presets/DeepSeek-V4.1-Flash.config.json";
 
 const spec = parseHfConfig(config);

@@ -7,15 +7,15 @@ import {
   buildSmartXpydPatch,
   buildSyncDecodeFromPrefillPatch,
 } from "@/sim/pareto/a3/pdPoolConfig";
+import type { WorkbenchConfigOverrides } from "@/sim/pareto/a3/trace/types";
 import {
   type DeploymentDie,
   type DeploymentHost,
   type DeploymentPlanSnapshot,
   defaultDie,
 } from "@/sim/pareto/a3/workbenchSnapshots";
-import type { WorkbenchConfigOverrides } from "@/sim/pareto/a3/workbenchTrace";
 import { leaderPath, type Point } from "@/viz2d/workbench/v2/leaderLayout";
-import { formatPrecisionLabel } from "../../workbenchSimBridge";
+import { formatPrecisionLabel } from "../../workbenchDeployBridge";
 import type { DeploymentScene } from "../scene/mountDeploymentScene";
 import { type HbmCausalSegment, toHbmCausalSegment } from "./causalHover";
 
@@ -210,7 +210,9 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                     aria-label={`${title}实例数`}
                     value={role.instanceCount}
                     onChange={(e) =>
-                      onPatch(buildPoolPatch(plan.report, poolRoleKey, { instanceCount: Number(e.target.value) }))
+                      onPatch(
+                        buildPoolPatch(plan.report, poolRoleKey, { instanceCount: Number(e.target.value) }),
+                      )
                     }
                   >
                     {instChoices.map((n) => (
@@ -259,7 +261,8 @@ export function HardwareStage({ plan, selected, onPick, onPatch, night, causalSe
                   >
                     {precisionChoices.map((p) => (
                       <option key={p} value={p}>
-                        {getWeightPrecisionSpec(p)?.shortLabel ?? formatPrecisionLabel(p).replace(" Dynamic", "")}
+                        {getWeightPrecisionSpec(p)?.shortLabel ??
+                          formatPrecisionLabel(p).replace(" Dynamic", "")}
                       </option>
                     ))}
                   </select>

@@ -5,7 +5,8 @@ import { ExpertCoverage } from "./expertLayout";
  */
 
 import { evaluateWave3ModelGate, WAVE4_DEMO_PRESETS, type WeightPrecision } from "./deployCalculator";
-import { extractStructuralHfConfig, parseHfConfig } from "./parseHfConfig";
+import { extractStructuralHfConfigFast } from "./extractStructuralHfConfigFast";
+import { parseHfConfig } from "./parseHfConfig";
 import { getPresetSpec, MODEL_PRESETS } from "./presets";
 import { findSnapshot, snapshots } from "./presets/snapshots";
 import type {
@@ -747,7 +748,7 @@ export function resolveModelFromPreset(
   const snapshot = findSnapshot(item.id);
   if (snapshot) {
     spec = getPresetSpec(item.id);
-    if (item.rawConfig) compactConfigJson = JSON.stringify(extractStructuralHfConfig(snapshot.raw));
+    if (item.rawConfig) compactConfigJson = JSON.stringify(extractStructuralHfConfigFast(snapshot.raw));
   } else if (item.wave4DemoId) {
     const gate = evaluateWave3ModelGate(item.wave4DemoId);
     if (!gate.ok || !gate.supportedInWave3) {
@@ -756,7 +757,7 @@ export function resolveModelFromPreset(
     spec = gate.spec;
   } else if (item.rawConfig) {
     spec = parseHfConfig(item.rawConfig, { id: item.id, name: item.name });
-    compactConfigJson = JSON.stringify(extractStructuralHfConfig(item.rawConfig));
+    compactConfigJson = JSON.stringify(extractStructuralHfConfigFast(item.rawConfig));
   } else {
     throw new Error(`预设 ${presetId} 缺少配置定义`);
   }
@@ -775,9 +776,10 @@ export function resolveModelFromPreset(
 }
 
 /**
- * L2 解析：从用户粘贴/拖入的 HuggingFace `config.json`（及可选 `quant_model_description.json`）构造精确 `ResolvedModelSource`。
+ * 零 `yaml` 依赖的内部 HF `config.json` 解析器，供 Worker 内部对主线程已脱敏配置执行快速重建。
+ * 所有用户输入/分享链接/持久化入口必须调用 `customConfigResolution.ts` 中的 `resolveModelFromHfConfigJson`。
  */
-export function resolveModelFromHfConfigJson(
+export function resolveModelFromHfConfigJsonFast(
   rawConfigJson: string,
   options?: {
     displayName?: string | undefined;
@@ -806,7 +808,7 @@ export function resolveModelFromHfConfigJson(
   if (!gate.ok) return { ok: false, error: gate.error };
   if (!gate.supportedInWave3) return { ok: false, error: gate.reason };
 
-  const compact = JSON.stringify(extractStructuralHfConfig(parsedObj));
+  const compact = JSON.stringify(extractStructuralHfConfigFast(parsedObj));
   const quantHint = options?.quantDescriptionJson
     ? (parseQuantModelDescription(options.quantDescriptionJson, gate.spec.numLayers) ?? undefined)
     : undefined;
@@ -828,63 +830,6 @@ export function resolveModelFromHfConfigJson(
       needsWeightConfirmation: false,
     },
   };
-}
-
-function inferDraftArchHint(spec: ModelSpec): ParsedDraftModelConfig["draftArchHint"] {
-  const tokens = [spec.modelType, ...spec.architectures].join(" ").toLowerCase();
-  if (tokens.includes("dspark")) return "dspark";
-  if (tokens.includes("dflash")) return "dflash";
-  if (tokens.includes("eagle")) return "eagle";
-  if (tokens.includes("mtp")) return "mtp";
-  return "generic";
-}
-
-/**
- * 解析可选粘贴的独立草稿模型 `config.json`（如 DSpark / DFlash / Eagle3 / Draft Model）为标准 `ModelSpec`，
- * 失败时返回清晰的中文报错，供 UI 表单直接展示。
- */
-export function parseDraftModelConfigJson(
-  rawConfigJson: string,
-  options?: { displayName?: string | undefined },
-): { ok: true; draft: ParsedDraftModelConfig } | { ok: false; error: string } {
-  const trimmed = rawConfigJson.trim();
-  if (!trimmed) {
-    return { ok: false, error: "草稿模型 config.json 内容为空，请粘贴合法的 HuggingFace config.json。" };
-  }
-  let parsedObj: unknown;
-  try {
-    parsedObj = JSON.parse(trimmed);
-  } catch (err) {
-    return {
-      ok: false,
-      error: `草稿模型 config.json 不是合法 JSON：${err instanceof Error ? err.message : String(err)}`,
-    };
-  }
-  if (!parsedObj || typeof parsedObj !== "object" || Array.isArray(parsedObj)) {
-    return { ok: false, error: "草稿模型 config.json 顶层必须是 JSON 对象（键值对结构）。" };
-  }
-  try {
-    const parsedSpec = parseHfConfig(parsedObj);
-    const compactConfigJson = JSON.stringify(extractStructuralHfConfig(parsedObj));
-    const displayName =
-      options?.displayName?.trim() || parsedSpec.architectures[0] || parsedSpec.name || parsedSpec.modelType;
-    const spec: ModelSpec = { ...parsedSpec, name: displayName };
-    return {
-      ok: true,
-      draft: {
-        spec,
-        displayName,
-        compactConfigJson,
-        rawConfigJson: trimmed,
-        draftArchHint: inferDraftArchHint(spec),
-      },
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      error: `草稿模型 config.json 解析失败：${err instanceof Error ? err.message : String(err)}`,
-    };
-  }
 }
 
 function roundUpToMultiple(v: number, mult: number, minVal: number): number {
@@ -1089,7 +1034,7 @@ export function resolveModelFromQuickSkeleton(
     id: `skeleton-${input.archKind}`,
     name: displayName,
   });
-  const compactConfigJson = JSON.stringify(extractStructuralHfConfig(rawConfig));
+  const compactConfigJson = JSON.stringify(extractStructuralHfConfigFast(rawConfig));
 
   return {
     tier: "quick-skeleton",

@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { analyzeParams } from "./analyze";
 import { catalog, getCatalogModel } from "./catalog";
+import { parseDraftModelConfigJson, resolveModelFromHfConfigJson } from "./customConfigResolution";
 import {
   EXTENDED_MODEL_PRESETS,
   inferSkeletonFromModelPath,
   isFloatPrecisionToken,
   matchExtendedPresetId,
-  parseDraftModelConfigJson,
   parseQuantModelDescription,
   resolveEstimatedSkeletonFromPath,
-  resolveModelFromHfConfigJson,
   resolveModelFromPreset,
   resolveModelFromQuickSkeleton,
   tryResolveModelFromHint,

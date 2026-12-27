@@ -18,7 +18,8 @@ import {
   resolveDoctorModelTraits,
   WAVE4_DEMO_PRESETS,
 } from "../../sim/modelspec/deployCalculator";
-import { extractStructuralHfConfig, parseHfConfig } from "../../sim/modelspec/parseHfConfig";
+import { extractStructuralHfConfig } from "../../sim/modelspec/extractStructuralHfConfig";
+import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import { parseAscendStartupLog, reconcileStartupLog } from "../../sim/modelspec/startupLogParser";
 import { admissionFixture } from "../../sim/modelspec/testFixtures/swa";
 import type { CouplingCheckInput } from "../../sim/rules";

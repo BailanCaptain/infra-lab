@@ -11,16 +11,19 @@ import {
 } from "../../../../../sim/modelspec/deployCards";
 import { matchExtendedPresetId } from "../../../../../sim/modelspec/modelResolution";
 import type { StatMetric } from "../../../../../sim/pareto/a3/aisBenchTypes";
+import type { Job } from "../../../../../sim/pareto/a3/events";
+import {
+  formatUnsupportedPdConnectorBlocker,
+  type ParsedWorkbenchScript,
+  type WorkbenchConfigOverrides,
+  type WorkbenchModelInput,
+} from "../../../../../sim/pareto/a3/trace/types";
 import type { LaneKey, RequestId } from "../../../../../sim/pareto/a3/workbenchContracts";
 import {
   DEPLOYMENT_DEFAULTS,
   defaultRuntimeLoad,
   type RuntimeLoad,
 } from "../../../../../sim/pareto/a3/workbenchSnapshots";
-import {
-  formatUnsupportedPdConnectorBlocker,
-  type ParsedWorkbenchScript,
-} from "../../../../../sim/pareto/a3/workbenchTrace";
 import type { WorkbenchPlayableSource } from "../../../../../sim/pareto/a3/workbenchV2Query";
 import { DEFAULT_V25_SLO, type Slo } from "../../../../../sim/pareto/a3/workbenchV25Contracts";
 import { matchDeployPresetModelKey } from "../../../../model/presetModelMatcher";
@@ -28,12 +31,9 @@ import { decodeSafeDoctorCmdParam } from "../../../workbenchHandoff";
 import {
   checkWorkbenchDeploymentBounds,
   GLM52_CHALLENGE_ID,
-  type Job,
   parseWorkbenchScript,
-  type WorkbenchConfigOverrides,
-  type WorkbenchModelInput,
   type WorkbenchModelPresetOption,
-} from "../../workbenchSimBridge";
+} from "../../workbenchDeployBridge";
 import {
   type ExternalWorkloadV25,
   type ParsedV25UrlError,
@@ -222,8 +222,16 @@ export function detectPdCmdMismatch(
   const conflicts: string[] = [];
   const pPreset = matchPresetFromScriptArg(pAudit.rawModelArg, modelPresets);
   const dPreset = matchPresetFromScriptArg(dAudit.rawModelArg, modelPresets);
+  const pConcrete = isConcreteCliModelArg(pAudit.rawModelArg);
+  const dConcrete = isConcreteCliModelArg(dAudit.rawModelArg);
   if (pPreset && dPreset && pPreset !== dPreset) {
     conflicts.push(`模型不同（P: ${pPreset} vs D: ${dPreset}）`);
+  } else if (Boolean(pPreset) !== Boolean(dPreset) && (pConcrete || dConcrete)) {
+    const pLabel = pPreset ?? pAudit.rawModelArg?.trim() ?? "未指定";
+    const dLabel = dPreset ?? dAudit.rawModelArg?.trim() ?? "未指定";
+    if (pConcrete && dConcrete) {
+      conflicts.push(`模型不同（P: ${pLabel} vs D: ${dLabel}）`);
+    }
   } else if (
     !pPreset &&
     !dPreset &&
@@ -324,9 +332,9 @@ export function resolveWorkbenchUrlSnapshot(
   modelPresets: readonly WorkbenchModelPresetOption[],
 ): ResolvedUrlWorkbenchSnapshot {
   const parsed = parseV25UrlParams(params);
-  const preferModern =
-    parsed.stage !== "perf" &&
-    (params.get("wb.surface") === "2" || (parsed.stage === "deploy" && !parsed.recipe));
+  const rawSurfaceParam = params.get("wb.surface")?.trim().toLowerCase() ?? "";
+  const explicitV25 = rawSurfaceParam === "v25" || rawSurfaceParam === "1";
+  const preferModern = parsed.stage !== "perf" && !explicitV25;
   const view: WorkbenchView =
     preferModern && (parsed.stage === "deploy" || parsed.stage === "live")
       ? { surface: "modern", stage: parsed.stage }
@@ -464,6 +472,18 @@ export function resolveWorkbenchUrlSnapshot(
   }
 
   let urlNotice: string | null = parsed.notice;
+  const extraExportBlockers: string[] = [];
+  const pMatchedFromCmd = matchPresetFromScriptArg(primaryAudit?.rawModelArg ?? null, modelPresets);
+  const dMatchedFromCmd = matchPresetFromScriptArg(decodeAudit?.rawModelArg ?? null, modelPresets);
+  const pUnresolvedArg =
+    !pMatchedFromCmd && isConcreteCliModelArg(primaryAudit?.rawModelArg)
+      ? primaryAudit!.rawModelArg!.trim()
+      : null;
+  const dUnresolvedArg =
+    !dMatchedFromCmd && isConcreteCliModelArg(decodeAudit?.rawModelArg)
+      ? decodeAudit!.rawModelArg!.trim()
+      : null;
+
   let modelInput: WorkbenchModelInput;
   if (parsed.customModelJson) {
     modelInput = {
@@ -471,8 +491,27 @@ export function resolveWorkbenchUrlSnapshot(
       displayName: parsed.customModelDisplayName ?? "自定义 HF 模型",
     };
   } else if (parsed.presetId && modelPresets.some((m) => m.id === parsed.presetId)) {
+    const explicitPresetId = parsed.presetId;
+    if (hasExplicitCmd || hasExplicitPdCmd) {
+      const conflicts: string[] = [];
+      if (pMatchedFromCmd && pMatchedFromCmd !== explicitPresetId) {
+        conflicts.push(pMatchedFromCmd);
+      } else if (pUnresolvedArg) {
+        conflicts.push(pUnresolvedArg);
+      }
+      if (dMatchedFromCmd && dMatchedFromCmd !== explicitPresetId) {
+        if (!conflicts.includes(dMatchedFromCmd)) conflicts.push(dMatchedFromCmd);
+      } else if (dUnresolvedArg && !conflicts.includes(dUnresolvedArg)) {
+        conflicts.push(dUnresolvedArg);
+      }
+      if (conflicts.length > 0) {
+        const conflictMsg = `URL 指定的模型预设「${explicitPresetId}」与启动命令中的模型（${conflicts.join(" / ")}）不一致，已阻断导出可执行部署包，请统一模型后再导出。`;
+        urlNotice = urlNotice ?? conflictMsg;
+        extraExportBlockers.push(conflictMsg);
+      }
+    }
     modelInput = {
-      presetId: parsed.presetId,
+      presetId: explicitPresetId,
       ...(parsed.weightRevision ? { weightRevision: parsed.weightRevision } : {}),
     };
   } else {
@@ -480,17 +519,16 @@ export function resolveWorkbenchUrlSnapshot(
       urlNotice =
         urlNotice ?? `URL 中的模型预设 "${parsed.presetId}" 未在内置目录中找到，已回退默认模型继续展示。`;
     }
-    const matchedFromCmd =
-      matchPresetFromScriptArg(primaryAudit?.rawModelArg ?? null, modelPresets) ??
-      matchPresetFromScriptArg(decodeAudit?.rawModelArg ?? null, modelPresets);
-    if (!parseError && !matchedFromCmd && (hasExplicitCmd || hasExplicitPdCmd)) {
-      const unresolvedArg = primaryAudit?.rawModelArg ?? decodeAudit?.rawModelArg ?? null;
-      if (isConcreteCliModelArg(unresolvedArg)) {
-        parseError = {
-          code: "UNKNOWN_CLI_MODEL",
-          reason: `启动命令中的模型标识「${unresolvedArg}」未匹配到已知预设，请手动选择模型或导入对应 config.json，避免静默回退到默认模型。`,
-        };
-      }
+    const matchedFromCmd = pMatchedFromCmd ?? dMatchedFromCmd;
+    const unresolvedArg = pUnresolvedArg ?? dUnresolvedArg;
+    if (!parseError && (hasExplicitCmd || hasExplicitPdCmd) && unresolvedArg) {
+      parseError = {
+        code: "UNKNOWN_CLI_MODEL",
+        reason: matchedFromCmd
+          ? `P/D 启动命令存在未匹配模型标识「${unresolvedArg}」（另一池匹配「${matchedFromCmd}」），无法按单模型口径核算，请统一模型或导入对应 config.json。`
+          : `启动命令中的模型标识「${unresolvedArg}」未匹配到已知预设，请手动选择模型或导入对应 config.json，避免静默回退到默认模型。`,
+      };
+      extraExportBlockers.push(parseError.reason);
     }
     modelInput = {
       presetId: matchedFromCmd ?? GLM52_CHALLENGE_ID,
@@ -499,12 +537,10 @@ export function resolveWorkbenchUrlSnapshot(
   }
 
   const pdCmdMismatchWarning = detectPdCmdMismatch(primaryAudit, decodeAudit, modelPresets);
-  const inboundExportBlockers = collectScriptExportBlockers(
-    primaryAudit,
-    decodeAudit,
-    pdCmdMismatchWarning,
-    parsed.initialOverridesA.exportBlockReasons,
-  );
+  const inboundExportBlockers = collectScriptExportBlockers(primaryAudit, decodeAudit, pdCmdMismatchWarning, [
+    ...(parsed.initialOverridesA.exportBlockReasons ?? []),
+    ...extraExportBlockers,
+  ]);
 
   const scriptText =
     primaryCmdText ??
@@ -534,7 +570,10 @@ export function resolveWorkbenchUrlSnapshot(
       }
     : {};
 
+  const isLegacyBareLive =
+    !modern && params.get("wb.surface") !== "2" && !params.get("wb.cfg")?.trim() && !parsed.initialOverridesB;
   const bareLiveMaxLenFallback =
+    isLegacyBareLive &&
     parsed.stage === "live" &&
     !params.get("maxLen") &&
     primaryAudit?.extractedOverrides.maxModelLen === undefined &&

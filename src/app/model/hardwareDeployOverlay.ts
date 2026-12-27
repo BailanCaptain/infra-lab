@@ -14,7 +14,8 @@ import {
   type WeightAnatomyBreakdown,
   type WeightPrecision,
 } from "../../sim/modelspec/deployCalculator";
-import { extractStructuralHfConfig, parseHfConfig } from "../../sim/modelspec/parseHfConfig";
+import { sanitizeCompactCustomModelJson } from "../../sim/modelspec/extractStructuralHfConfig";
+import { parseHfConfig } from "../../sim/modelspec/parseHfConfig";
 import type { PdDeployPlanReport } from "../../sim/modelspec/pdDeployCalculator";
 import { rankMemoryBudget } from "../../sim/modelspec/rankMemory";
 import type { SupportedPdConnector } from "../../sim/modelspec/scriptImporter";
@@ -222,6 +223,10 @@ export interface HardwareDeployCalculatorRoundTrip {
   readonly maxCudagraphCaptureSize?: number | undefined;
   readonly useV2ModelRunner?: boolean | undefined;
   readonly pdGatewayPolicy?: DeployOverlayPdGatewayPolicy | undefined;
+  readonly totalDeviceGiB?: number | undefined;
+  readonly includeVisionEncoder?: boolean | undefined;
+  readonly rawConnector?: string | undefined;
+  readonly exportBlockReasons?: readonly string[] | undefined;
   readonly prefillTokens?: number | undefined;
   readonly decodeBatchSize?: number | undefined;
   readonly decodeContextLen?: number | undefined;
@@ -424,6 +429,24 @@ const ALLOWED_PD_GATEWAY_POLICIES = new Set<DeployOverlayPdGatewayPolicy>([
   "motor-kv-aware",
 ]);
 const SAFE_PRESET_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const SAFE_RAW_CONNECTOR_RE = /^[A-Za-z0-9._-]{1,64}$/;
+
+function sanitizeExportBlockReasons(raw: unknown): readonly string[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > 8) return null;
+  const cleaned: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== "string") return null;
+    const stripped = Array.from(item, (ch) => {
+      const code = ch.charCodeAt(0);
+      return code < 32 || code === 127 ? " " : ch;
+    })
+      .join("")
+      .trim();
+    if (!stripped || stripped.length > 240) return null;
+    if (!cleaned.includes(stripped)) cleaned.push(stripped);
+  }
+  return cleaned.length > 0 ? cleaned : null;
+}
 
 const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
   wireEnumCodec("sm", "subMode", ALLOWED_SUB_MODES, { encodeOnly: "reconcile" }),
@@ -525,6 +548,49 @@ const CALC_WIRE_CODECS: readonly WireFieldCodec[] = [
     },
   },
   wireEnumCodec("gp", "pdGatewayPolicy", ALLOWED_PD_GATEWAY_POLICIES),
+  {
+    wireKey: "vg",
+    poolScoped: true,
+    encode: (c, w) => {
+      if (typeof c.totalDeviceGiB === "number" && Number.isFinite(c.totalDeviceGiB) && c.totalDeviceGiB > 0) {
+        w.vg = Number(c.totalDeviceGiB.toFixed(4));
+      }
+    },
+    decode: (raw, out) => {
+      const n = parseBoundedFloat(raw, 0, 1024, 4, true);
+      if (n === null) return false;
+      out.totalDeviceGiB = n;
+      return true;
+    },
+  },
+  wireFlagCodec("vit", "includeVisionEncoder"),
+  {
+    wireKey: "rc",
+    encode: (c, w) => {
+      const s = c.rawConnector?.trim();
+      if (s && SAFE_RAW_CONNECTOR_RE.test(s)) w.rc = s;
+    },
+    decode: (raw, out) => {
+      if (typeof raw !== "string") return false;
+      const s = raw.trim();
+      if (!SAFE_RAW_CONNECTOR_RE.test(s)) return false;
+      out.rawConnector = s;
+      return true;
+    },
+  },
+  {
+    wireKey: "ebr",
+    encode: (c, w) => {
+      const cleaned = sanitizeExportBlockReasons(c.exportBlockReasons);
+      if (cleaned) w.ebr = cleaned;
+    },
+    decode: (raw, out) => {
+      const cleaned = sanitizeExportBlockReasons(raw);
+      if (!cleaned) return false;
+      out.exportBlockReasons = cleaned;
+      return true;
+    },
+  },
   wireIntCodec("pf", "prefillTokens", 1, 1_048_576, { omitIf: 512 }),
   wireIntCodec("db", "decodeBatchSize", 1, 65_536, { omitIf: 16 }),
   wireIntCodec("dc", "decodeContextLen", 1, 1_048_576, { omitIf: 4096 }),
@@ -973,26 +1039,8 @@ const SAFE_WIKI_SLUG_RE = /^[a-z0-9][a-z0-9-_]{0,127}$/i;
 const UNSAFE_ANCHOR_RE = /[\r\n\0/\\]/;
 const MAX_CUSTOM_MODEL_SHARE_CHARS = 4096;
 
-function hasNonFiniteJsonValue(val: unknown): boolean {
-  if (typeof val === "number") return !Number.isFinite(val);
-  if (Array.isArray(val)) return val.some(hasNonFiniteJsonValue);
-  if (val && typeof val === "object") return Object.values(val).some(hasNonFiniteJsonValue);
-  return false;
-}
-
 export function sanitizeCompactCustomModelParam(raw: string | null | undefined): string | null {
-  const trimmed = raw?.trim();
-  if (!trimmed || trimmed.length > MAX_CUSTOM_MODEL_SHARE_CHARS || !trimmed.startsWith("{")) return null;
-  try {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    if (hasNonFiniteJsonValue(parsed)) return null;
-    const clean = extractStructuralHfConfig(parsed);
-    const compact = JSON.stringify(clean);
-    return compact.length <= MAX_CUSTOM_MODEL_SHARE_CHARS ? compact : null;
-  } catch {
-    return null;
-  }
+  return sanitizeCompactCustomModelJson(raw, MAX_CUSTOM_MODEL_SHARE_CHARS);
 }
 
 export function canRestoreDeployModelOnReturn(
@@ -1148,7 +1196,14 @@ export function buildCalculatorReturnToFromDeploy(
     next.set("graphMax", String(c.maxCudagraphCaptureSize));
   }
   if (c?.useV2ModelRunner !== undefined) next.set("v2", c.useV2ModelRunner ? "1" : "0");
+  if (c?.totalDeviceGiB !== undefined && Number.isFinite(c.totalDeviceGiB) && c.totalDeviceGiB > 0) {
+    next.set("hbm", String(Number(c.totalDeviceGiB.toFixed(4))));
+  }
+  if (c?.includeVisionEncoder) next.set("vit", "1");
   if (c?.pdGatewayPolicy) next.set("pdGatewayPolicy", c.pdGatewayPolicy);
+  if (c?.exportBlockReasons && c.exportBlockReasons.length > 0) {
+    next.set("wb.blockers", JSON.stringify(c.exportBlockReasons));
+  }
   applyReturnQueryFields(c, RETURN_QUERY_TAIL_FIELDS.slice(3), next);
   return `/tools?${next.toString()}`;
 }
@@ -2327,6 +2382,7 @@ export function encodeHardwareDeployOverlayV2(payload: HardwareDeployOverlayPayl
     ["all", true],
     ["first-only", true],
     ["none", true],
+    ["drop-bars", true],
     ["none", false],
     ["drop-bars", false],
   ] as const) {
@@ -2561,10 +2617,12 @@ export function poolSliceV2ToLegacyPayload(
     enableSharedExpertDp: _dropSedp,
     enableEplb: _dropEplb,
     numRedundantExperts: _dropRedExp,
+    totalDeviceGiB: _dropTotalDeviceGiB,
     ...sharedCalc
   } = v2.calc ?? {};
   const mergedCalc: HardwareDeployCalculatorRoundTrip = {
     ...sharedCalc,
+    ...(slice.totalDeviceGiB !== undefined ? { totalDeviceGiB: slice.totalDeviceGiB } : {}),
     ...(slice.dpLocal !== undefined ? { dpLocal: slice.dpLocal } : {}),
     ...(slice.pcp > 1 ? { pcp: slice.pcp } : {}),
     ...(slice.dcp > 1 ? { dcp: slice.dcp } : {}),
@@ -2788,10 +2846,14 @@ export function buildCalculatorReturnToFromDeployAny(
     if (d.maxNumSeqs !== undefined) params.set("d.maxSeqs", String(d.maxNumSeqs));
     if (d.maxNumBatchedTokens !== undefined) params.set("d.batchTokens", String(d.maxNumBatchedTokens));
     params.set("d.u", formatUtilizationParam(d.u));
+    if (d.totalDeviceGiB !== undefined && Number.isFinite(d.totalDeviceGiB) && d.totalDeviceGiB > 0) {
+      params.set("d.hbm", String(Number(d.totalDeviceGiB.toFixed(4))));
+    }
     if (d.maxModelLen !== undefined) params.set("d.maxLen", String(d.maxModelLen));
   }
-  if (payload.connector) {
-    params.set("connector", payload.connector);
+  const effectiveConnector = payload.calc?.rawConnector ?? payload.connector;
+  if (effectiveConnector) {
+    params.set("connector", effectiveConnector);
   }
   return `/tools?${params.toString()}`;
 }

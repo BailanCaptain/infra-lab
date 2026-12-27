@@ -1,14 +1,19 @@
 import { useCallback, useRef } from "react";
 import type { Measurement } from "@/sim/pareto/a3/aisBenchReconcile";
 import type { AisBenchImportResult } from "../../../../../sim/pareto/a3/aisBenchImport";
+import type { Job } from "../../../../../sim/pareto/a3/events";
 import type { PdGatewayPolicy } from "../../../../../sim/pareto/a3/pdEvents";
-import type { RequestId } from "../../../../../sim/pareto/a3/workbenchContracts";
-import { DUAL_DECODE, type RuntimeLoad } from "../../../../../sim/pareto/a3/workbenchSnapshots";
 import type {
   WorkbenchConfigOverrides,
   WorkbenchDeploymentReport,
   WorkbenchModelInput,
-} from "../../../../../sim/pareto/a3/workbenchTrace";
+} from "../../../../../sim/pareto/a3/trace/types";
+import type { RequestId } from "../../../../../sim/pareto/a3/workbenchContracts";
+import {
+  DUAL_DECODE,
+  defaultRuntimeLoad,
+  type RuntimeLoad,
+} from "../../../../../sim/pareto/a3/workbenchSnapshots";
 import {
   DEFAULT_V25_SLO,
   type DeploymentPrescriptionV25,
@@ -27,8 +32,7 @@ import {
   evaluateWorkbenchDeployment,
   extractCleanPdPoolOverrides,
   GLM52_CHALLENGE_ID,
-  type Job,
-} from "../../workbenchSimBridge";
+} from "../../workbenchDeployBridge";
 import {
   type ExternalWorkloadV25,
   GOLDEN_RECIPE_CONFIGS_V25,
@@ -36,6 +40,7 @@ import {
   type PerfAxisKindV25,
   type PerfWorkloadPresetV25,
   type RestoreStateV25,
+  validateDeploymentBounds,
 } from "./urlCodecV25";
 import type { WorkbenchView } from "./urlSnapshotResolver";
 import { areOverridesEqual, formatDefaultScriptForPreset } from "./workbenchV25State";
@@ -78,6 +83,7 @@ export interface WorkbenchTopologyActionsInput {
   readonly customJobs: readonly Job[] | undefined;
   readonly overridesA: WorkbenchConfigOverrides;
   readonly overridesB: WorkbenchConfigOverrides | null;
+  readonly acceptTightBudgetRisk: boolean;
   readonly reportA: WorkbenchDeploymentReport;
   readonly activeReport: WorkbenchDeploymentReport;
   readonly runtimeLoad: RuntimeLoad;
@@ -137,6 +143,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
     customJobs,
     overridesA,
     overridesB,
+    acceptTightBudgetRisk,
     reportA,
     activeReport,
     runtimeLoad,
@@ -218,22 +225,58 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       setImportedAisBench(null);
       setActivePrescriptionId(null);
       setActiveRecipe(null);
-      setOverridesB((prev) => {
-        const base = prev ?? overridesA;
-        const merged = { ...base, ...patch };
-        return areOverridesEqual(overridesA, merged) ? null : merged;
-      });
+      const prevBase = overridesB ?? overridesA;
+      const merged = { ...prevBase, ...patch };
+      const nextB = areOverridesEqual(overridesA, merged) ? null : merged;
+      if (acceptTightBudgetRisk && nextB !== null && validateDeploymentBounds(nextB) === null) {
+        try {
+          const prevEval = evaluateWorkbenchDeployment({
+            model: modelInput,
+            scriptText,
+            overrides: { ...prevBase, allowTightBudgetConditional: false },
+            ...(customJobs ? { jobs: customJobs } : {}),
+          });
+          const nextEval = evaluateWorkbenchDeployment({
+            model: modelInput,
+            scriptText,
+            overrides: { ...nextB, allowTightBudgetConditional: false },
+            ...(customJobs ? { jobs: customJobs } : {}),
+          });
+          const prevKv = prevEval.kvCapacity;
+          const nextKv = nextEval.kvCapacity;
+          const pressureIncreased =
+            nextKv.usableBlocksPerDpLane < prevKv.usableBlocksPerDpLane ||
+            nextKv.blocksNeededForMaxModelLen > prevKv.blocksNeededForMaxModelLen ||
+            nextKv.singleSeqBlockDeficit > prevKv.singleSeqBlockDeficit ||
+            !nextEval.canBoot;
+          if (pressureIncreased) {
+            setAcceptTightBudgetRisk(false);
+            syncUrl({ stage, acceptTightBudgetRisk: false }, "replace");
+          }
+        } catch {
+          setAcceptTightBudgetRisk(false);
+        }
+      }
+      setOverridesB(nextB);
       setSide("B");
       setRevision((r) => r + 1);
     },
     [
       overridesA,
+      overridesB,
+      acceptTightBudgetRisk,
+      modelInput,
+      scriptText,
+      customJobs,
+      stage,
+      syncUrl,
       clearDrillState,
       setPlaying,
       setLayerLensTarget,
       setImportedAisBench,
       setActivePrescriptionId,
       setActiveRecipe,
+      setAcceptTightBudgetRisk,
       setOverridesB,
       setSide,
       setRevision,
@@ -423,7 +466,9 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       const nextModel: WorkbenchModelInput = { presetId: GLM52_CHALLENGE_ID };
       const nextOverridesA = { ...cfg.overridesA };
       const nextOverridesB = cfg.overridesB ? { ...cfg.overridesB } : null;
-      const nextSlo: Slo = { ...DEFAULT_V25_SLO };
+      const nextModern = cfg.stage !== "perf";
+      const nextTopo: "mixed" | "pd" = nextOverridesA.topology === "pd" ? "pd" : "mixed";
+      const nextSlo: Slo = nextModern ? defaultRuntimeLoad(nextTopo).slo : { ...DEFAULT_V25_SLO };
       setPlaying(false);
       clearDrillState();
       lastPdPoolRef.current = null;
@@ -453,7 +498,11 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
       setClockMs(cfg.defaultClockMs ?? 0);
       setViewRangeMs(undefined);
       setActiveRecipe(recipeId);
-      setView({ surface: "v25", stage: cfg.stage });
+      setView(
+        nextModern
+          ? { surface: "modern", stage: cfg.stage === "live" ? "live" : "deploy" }
+          : { surface: "v25", stage: cfg.stage },
+      );
       anchoredRunIdRef.current = null;
       setRevision((r) => r + 1);
       syncUrl(
@@ -467,7 +516,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
           workloadPreset: cfg.workloadPreset,
           axisKind: cfg.axisKind,
           axisX: cfg.axisX,
-          modern: false,
+          modern: nextModern,
           loadDraft: null,
           slo: nextSlo,
           sessionOnlyImport: false,
@@ -560,13 +609,17 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
   const enterV2 = useCallback(() => {
     showModelDrawer(false);
     if (!calibratedOverrides) {
-      handleSelectStage("live");
+      setPlaying(false);
+      if (restoreState.kind === "unrecoverable") return;
+      if (!canEnterLiveFromDeploy && !hasValidDrilledSource) return;
+      setView({ surface: "modern", stage: "live" });
+      syncUrl({ stage: "live", modern: true }, "push");
       return;
     }
     handleRevertB();
     setActiveRecipe(null);
     setOverridesA(calibratedOverrides);
-    setStage("live");
+    setView({ surface: "modern", stage: "live" });
     setClockMs(0);
     setImportedAisBench(null);
     syncUrl(
@@ -575,6 +628,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
         side: "A",
         baseline: calibratedOverrides,
         recipe: null,
+        modern: true,
         acceptTightBudgetRisk: false,
       },
       "push",
@@ -582,11 +636,14 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
   }, [
     showModelDrawer,
     calibratedOverrides,
-    handleSelectStage,
+    restoreState.kind,
+    canEnterLiveFromDeploy,
+    hasValidDrilledSource,
     handleRevertB,
+    setPlaying,
     setActiveRecipe,
     setOverridesA,
-    setStage,
+    setView,
     setClockMs,
     setImportedAisBench,
     syncUrl,
@@ -616,7 +673,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
           setOverridesA(measuredA);
           setOverridesB(calibratedOverrides);
           setSide("B");
-          setStage("live");
+          setView({ surface: "modern", stage: "live" });
           setClockMs(0);
           setImportedAisBench(null);
           syncUrl(
@@ -626,6 +683,7 @@ export function useWorkbenchTopologyActions(input: WorkbenchTopologyActionsInput
               overridesA: measuredA,
               overridesB: calibratedOverrides,
               recipe: null,
+              modern: true,
               acceptTightBudgetRisk: false,
             },
             "push",

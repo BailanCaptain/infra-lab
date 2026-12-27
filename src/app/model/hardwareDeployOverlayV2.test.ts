@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { evaluateDeployPlan } from "../../sim/modelspec/deployCalculator";
 import { resolveModelFromPreset } from "../../sim/modelspec/modelResolution";
 import { evaluatePdDeployPlan } from "../../sim/modelspec/pdDeployCalculator";
+import { evaluateWorkbenchDeployment } from "../../sim/pareto/a3/trace/deploymentEvaluator";
+import { resolveWorkbenchUrlSnapshot } from "../tools/workbench/v25/shell/urlSnapshotResolver";
+import {
+  buildNativeHardwareOverlayParams,
+  listWorkbenchModelPresets,
+} from "../tools/workbench/workbenchDeployBridge";
 import {
   buildCalculatorReturnToFromDeployAny,
   buildHardwareDeployHrefV2,
@@ -358,5 +364,99 @@ describe("hardwareDeployOverlay v2 与 3 项事实纠偏", () => {
 
     const hrefOutOfRange = buildHardwareDeployHrefV2(v2, new URLSearchParams("rank=999"));
     expect(new URLSearchParams(hrefOutOfRange.slice("#/hardware?".length)).get("rank")).toBeNull();
+  });
+
+  it("P1-1: lossless /#/tools <-> /#/hardware round-trip preserves hbm, connector, exportBlockReasons, pdGatewayPolicy, vit, bs, hcclBuff, v2, nz", () => {
+    const presets = listWorkbenchModelPresets();
+
+    // Case 1: Asymmetric PD with custom hbm=48 / d.hbm=48 + unsupported MooncakeConnectorV2 + pdGatewayPolicy + bs/hcclBuff/v2/nz
+    const inboundPdParams = new URLSearchParams(
+      "preset=qwen3-30b-a3b&topology=pd&card=a3-die64g&hbm=48&tp=2&dp=1&pp=1&ep=1&u=0.9&maxLen=8192&batchTokens=8192&maxSeqs=4&pCount=1&dCount=1&d.tp=4&d.pp=1&d.dp=1&d.ep=1&d.u=0.92&d.hbm=48&d.maxLen=8192&d.batchTokens=4096&d.maxSeqs=16&connector=MooncakeConnectorV2&pdGatewayPolicy=motor-kv-aware&bs=128&hcclBuff=512&v2=1&nz=2",
+    );
+    const beforeSnap = resolveWorkbenchUrlSnapshot(inboundPdParams, presets);
+    expect(beforeSnap.parseError).toBeNull();
+    const beforeReport = evaluateWorkbenchDeployment({
+      model: beforeSnap.modelInput,
+      scriptText: beforeSnap.scriptText,
+      overrides: beforeSnap.overridesA,
+    });
+    expect(beforeReport.effectiveConfig.totalDeviceGiB).toBe(48);
+    expect(beforeReport.effectiveConfig.pdGatewayPolicy).toBe("motor-kv-aware");
+    expect(beforeReport.effectiveConfig.blockSize).toBe(128);
+    expect(beforeReport.effectiveConfig.hcclBuffsizeMiB).toBe(512);
+    expect(beforeReport.effectiveConfig.useV2ModelRunner).toBe(true);
+    expect(beforeReport.effectiveConfig.weightNzMode).toBe(2);
+    expect(
+      beforeReport.effectiveConfig.exportBlockReasons?.some((r) => r.includes("MooncakeConnectorV2")),
+    ).toBe(true);
+
+    const hwQueryStr = buildNativeHardwareOverlayParams(beforeReport, {
+      preserveParams: inboundPdParams,
+    });
+    expect(hwQueryStr).not.toBeNull();
+    const hwParams = new URLSearchParams(hwQueryStr!);
+    const parsedOverlay = parseHardwareDeployOverlayAny(hwParams.get("deploy"));
+    expect(parsedOverlay).not.toBeNull();
+
+    const returnHref = buildCalculatorReturnToFromDeployAny(parsedOverlay!, hwParams);
+    const returnParams = new URLSearchParams(returnHref.slice("/tools?".length));
+    expect(returnParams.get("hbm")).toBe("48");
+    expect(returnParams.get("connector")).toBe("MooncakeConnectorV2");
+    expect(returnParams.get("pdGatewayPolicy")).toBe("motor-kv-aware");
+    expect(returnParams.get("bs")).toBe("128");
+    expect(returnParams.get("hcclBuff")).toBe("512");
+    expect(returnParams.get("v2")).toBe("1");
+    expect(returnParams.get("nz")).toBe("2");
+
+    const afterSnap = resolveWorkbenchUrlSnapshot(returnParams, presets);
+    expect(afterSnap.parseError).toBeNull();
+    const afterReport = evaluateWorkbenchDeployment({
+      model: afterSnap.modelInput,
+      scriptText: afterSnap.scriptText,
+      overrides: afterSnap.overridesA,
+    });
+
+    expect(afterReport.canBoot).toBe(beforeReport.canBoot);
+    expect(afterReport.effectiveConfig.exportBlockReasons).toEqual(
+      beforeReport.effectiveConfig.exportBlockReasons,
+    );
+    expect(afterReport.effectiveConfig).toEqual(beforeReport.effectiveConfig);
+
+    // Case 2: VLM single-pool with vit=1 + custom hbm=60.96
+    const inboundVlmParams = new URLSearchParams(
+      "preset=qwen3-vl-8b-instruct&card=a3-die64g&hbm=60.96&tp=2&vit=1&bs=64&hcclBuff=256&v2=0&nz=0&maxLen=8192",
+    );
+    const vlmBeforeSnap = resolveWorkbenchUrlSnapshot(inboundVlmParams, presets);
+    const vlmBeforeReport = evaluateWorkbenchDeployment({
+      model: vlmBeforeSnap.modelInput,
+      scriptText: vlmBeforeSnap.scriptText,
+      overrides: vlmBeforeSnap.overridesA,
+    });
+    expect(vlmBeforeReport.effectiveConfig.includeVisionEncoder).toBe(true);
+    expect(vlmBeforeReport.effectiveConfig.totalDeviceGiB).toBe(60.96);
+
+    const vlmHwQuery = buildNativeHardwareOverlayParams(vlmBeforeReport, {
+      preserveParams: inboundVlmParams,
+    });
+    expect(vlmHwQuery).not.toBeNull();
+    const vlmHwParams = new URLSearchParams(vlmHwQuery!);
+    const vlmParsed = parseHardwareDeployOverlayAny(vlmHwParams.get("deploy"));
+    expect(vlmParsed).not.toBeNull();
+    const vlmReturnHref = buildCalculatorReturnToFromDeployAny(vlmParsed!, vlmHwParams);
+    const vlmReturnParams = new URLSearchParams(vlmReturnHref.slice("/tools?".length));
+    expect(vlmReturnParams.get("vit")).toBe("1");
+    expect(vlmReturnParams.get("hbm")).toBe("60.96");
+
+    const vlmAfterSnap = resolveWorkbenchUrlSnapshot(vlmReturnParams, presets);
+    const vlmAfterReport = evaluateWorkbenchDeployment({
+      model: vlmAfterSnap.modelInput,
+      scriptText: vlmAfterSnap.scriptText,
+      overrides: vlmAfterSnap.overridesA,
+    });
+    expect(vlmAfterReport.canBoot).toBe(vlmBeforeReport.canBoot);
+    expect(vlmAfterReport.effectiveConfig.exportBlockReasons).toEqual(
+      vlmBeforeReport.effectiveConfig.exportBlockReasons,
+    );
+    expect(vlmAfterReport.effectiveConfig).toEqual(vlmBeforeReport.effectiveConfig);
   });
 });

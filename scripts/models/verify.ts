@@ -1,8 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
 import { analyzeParams } from "../../src/sim/modelspec/analyze";
 import { evaluateDeployPlan } from "../../src/sim/modelspec/deployCalculator";
+import { extractStructuralHfConfig } from "../../src/sim/modelspec/extractStructuralHfConfig";
 import { buildLayerGraph } from "../../src/sim/modelspec/graph";
-import { extractStructuralHfConfig, parseHfConfig } from "../../src/sim/modelspec/parseHfConfig";
+import { parseHfConfig } from "../../src/sim/modelspec/parseHfConfig";
 import type { ModelSpec } from "../../src/sim/modelspec/types";
 import type { Raw } from "./registry";
 

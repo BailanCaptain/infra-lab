@@ -1,9 +1,10 @@
 import { expect, it } from "vitest";
 import { analyzeKvPerToken, analyzeParams } from "./analyze";
 import { type DeployPlanInput, evaluateDeployPlan } from "./deployCalculator";
+import { extractStructuralHfConfig } from "./extractStructuralHfConfig";
 import { buildLayerGraph } from "./graph";
 import { qsaLayout } from "./hybridCache";
-import { extractStructuralHfConfig, parseHfConfig } from "./parseHfConfig";
+import { parseHfConfig } from "./parseHfConfig";
 import raw from "./presets/Qwen3.8-Flash-Next.config.json";
 import { pleRows } from "./qwenFlashNext";
 

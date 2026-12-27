@@ -18,9 +18,9 @@ import {
   type Wave3ModelGateResult,
   type WeightPrecision,
 } from "../../sim/modelspec/deployCalculator";
+import { extractStructuralHfConfig } from "../../sim/modelspec/extractStructuralHfConfig";
 import { type CaptureSettings, captureSettings } from "../../sim/modelspec/graphCapture";
 import { EXTENDED_MODEL_PRESETS } from "../../sim/modelspec/modelResolution";
-import { extractStructuralHfConfig } from "../../sim/modelspec/parseHfConfig";
 import { MODEL_PRESETS } from "../../sim/modelspec/presets";
 import {
   type AscendFamily,

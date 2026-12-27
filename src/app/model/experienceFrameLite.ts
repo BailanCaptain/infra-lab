@@ -142,6 +142,51 @@ export function buildHardwareNonDeployParams(params: URLSearchParams): URLSearch
   return next;
 }
 
+const SAFE_CATALOG_ID_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const SAFE_CATALOG_CARD_RE = /^[a-z0-9-]{1,32}$/i;
+const SAFE_CATALOG_PRECISION_RE = /^[a-z0-9_]{1,32}$/i;
+
+function parseBoundedCatalogInt(raw: string | null, min: number, max: number): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const n = Number(trimmed);
+  return Number.isSafeInteger(n) && n >= min && n <= max ? String(n) : null;
+}
+
+function parseCatalogBoolFlag(raw: string | null): string | null {
+  const v = raw?.trim().toLowerCase();
+  if (v === "1" || v === "true") return "1";
+  if (v === "0" || v === "false") return "0";
+  return null;
+}
+
+/** Preserve validated `/model?catalog=1` deployment params when moving between catalog and native 3D teaching views. */
+export function copyValidatedCatalogContextParams(target: URLSearchParams, source: URLSearchParams): void {
+  const card = source.get("card")?.trim();
+  if (card && SAFE_CATALOG_CARD_RE.test(card)) target.set("card", card);
+  const precision = source.get("precision")?.trim();
+  if (precision && SAFE_CATALOG_PRECISION_RE.test(precision)) target.set("precision", precision);
+  const tp = parseBoundedCatalogInt(source.get("tp"), 1, 64);
+  if (tp !== null) target.set("tp", tp);
+  const pp = parseBoundedCatalogInt(source.get("pp"), 1, 64);
+  if (pp !== null) target.set("pp", pp);
+  const dp = parseBoundedCatalogInt(source.get("dp"), 1, 64);
+  if (dp !== null) target.set("dp", dp);
+  const ep = parseCatalogBoolFlag(source.get("ep"));
+  if (ep !== null) target.set("ep", ep);
+  const rank = parseBoundedCatalogInt(source.get("rank"), 0, 4095);
+  if (rank !== null) target.set("rank", rank);
+  const vit = parseCatalogBoolFlag(source.get("vit"));
+  if (vit !== null) target.set("vit", vit);
+  const returnCatalogId = source.get("returnCatalogId")?.trim();
+  if (returnCatalogId && SAFE_CATALOG_ID_RE.test(returnCatalogId) && !returnCatalogId.startsWith("local-")) {
+    target.set("returnCatalogId", returnCatalogId);
+  }
+  const returnLayer = parseBoundedCatalogInt(source.get("returnLayer"), 1, 512);
+  if (returnLayer !== null) target.set("returnLayer", returnLayer);
+}
+
 function preserveContextParams(
   target: URLSearchParams,
   params: URLSearchParams,
@@ -157,6 +202,7 @@ function preserveContextParams(
   if (fromPage) target.set("fromPage", fromPage);
   const fromAnchor = sanitizeAnchor(params.get("fromAnchor"));
   if (fromAnchor) target.set("fromAnchor", fromAnchor);
+  copyValidatedCatalogContextParams(target, params);
 }
 
 /** 构造演示视图 Tab 链接，完整保留模型、变体、GLM 段号与 Wiki 原路返回参数 */
@@ -229,7 +275,7 @@ export function buildModelSwitchTo({
   return `${base}?${next.toString()}`;
 }
 
-/** 从原生 `/model` 教学舞台跳往 `/model?catalog=1` 时完整保留当前模型、层号与 Wiki 溯源 */
+/** 从原生 `/model` 教学舞台跳往 `/model?catalog=1` 时完整保留当前/来源目录模型、部署参数、层号与 Wiki 溯源 */
 export function buildCatalogHrefFromNative({
   edition,
   variant,
@@ -241,12 +287,24 @@ export function buildCatalogHrefFromNative({
 }): string {
   const next = new URLSearchParams();
   next.set("catalog", "1");
+  const returnCatalogId = params.get("returnCatalogId")?.trim();
   const targetId =
-    edition === "glm-5-3-flash" ? "glm-5-3-flash" : variant === "30b-a3b" ? "qwen3-30b-a3b" : "qwen3-8b";
+    returnCatalogId && SAFE_CATALOG_ID_RE.test(returnCatalogId) && !returnCatalogId.startsWith("local-")
+      ? returnCatalogId
+      : edition === "glm-5-3-flash"
+        ? "glm-5-3-flash"
+        : variant === "30b-a3b"
+          ? "qwen3-30b-a3b"
+          : "qwen3-8b";
   next.set("id", targetId);
-  const rawLayer = params.get("layer")?.trim();
-  if (rawLayer && /^\d+$/.test(rawLayer) && Number(rawLayer) > 0) {
-    next.set("layer", rawLayer);
+  copyValidatedCatalogContextParams(next, params);
+  next.delete("returnCatalogId");
+  next.delete("returnLayer");
+  const rawLayer = parseBoundedCatalogInt(params.get("layer"), 1, 512);
+  const rawReturnLayer = parseBoundedCatalogInt(params.get("returnLayer"), 1, 512);
+  const resolvedLayer = rawLayer ?? rawReturnLayer;
+  if (resolvedLayer !== null) {
+    next.set("layer", resolvedLayer);
   }
   const fromPage = params.get("fromPage")?.trim();
   if (fromPage) next.set("fromPage", fromPage);
