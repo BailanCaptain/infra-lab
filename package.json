@@ -84,7 +84,8 @@
     "wiki:trace": "tsx scripts/wiki-trace.ts",
     "wiki:github-trace": "tsx scripts/wiki-github-trace.ts",
     "wiki:refusal-probe": "tsx scripts/wiki-refusal-probe.ts",
-    "wiki:svg-geometry": "tsx scripts/wiki-svg-geometry.ts"
+    "wiki:svg-geometry": "tsx scripts/wiki-svg-geometry.ts",
+    "media:readme": "tsx scripts/capture-readme-media.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
